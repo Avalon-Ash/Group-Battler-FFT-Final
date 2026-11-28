@@ -1786,7 +1786,7 @@ const K3_FOE_LIFT_STEPS = [1, 2, 3, 4];
 /**
  * 暫停後鏡頭還會緩動一陣子：等到相鄰兩次取樣之間，畫面上最遠的點（離中心 CAMERA_SETTLE_REACH_PX）移動小於
  * CAMERA_SETTLE_EPS_PX 才取目標（最多等 CAMERA_SETTLE_MAX_MS）。鏡頭朝目標指數緩動，每 100 ms 走剩下距離的約三成：
- * 舊門檻（每 100 ms 0.5 px）放行時還剩 1.5～3 px 沒走完，取在格界附近的點會在點下去前換格（WORKLOG §2 DX）。
+ * 舊門檻（每 100 ms 0.5 px）放行時還剩約 1～1.5 px 沒走完，取在格界或地圖邊附近的點會在點下去前換格（WORKLOG §2 DX）。
  */
 const CAMERA_SETTLE_EPS_PX = 0.05;
 /** 最大的 PLAY 版面（1280×800）中心到角落的距離 */
