@@ -1268,6 +1268,17 @@
 | 派工單「先重現、定位根因、再修；不改驗收內容去湊」 | 先加局面記錄重跑，才看出 K4 是在暫停中換格（鏡頭還在動）、K3 一串紅是前一項留下的瞄準，不是單位在走 | helped |
 | 顧問「改完要證明命中點真的和產品一致，查浮空單位那 40 px 是不是產品的錯」 | 探針量到是 `physics.z` 約 43 的浮空單位，身體框照畫的位置，不是產品的錯 | helped |
 
+### DY. 2026-11-29 換很多場後頁面會當：是探針自己的錯（輪班 QUEUE 第 10 包 soak-hang；B 線 Opus 5.5 子代理，分支 `fix/soak-hang`，工作樹 `_wt_soak_hang`；指揮合併時寫本節）
+
+- **結論**：產品沒有當。舊探針 `input-latency3b.mjs` 的三個等待迴圈只會等模擬時間前進；一場打完 `VictorySystem` 呼叫 `engine.stop()`、PLAY 的結算畫面不自己換場，`page.evaluate` 就永遠回不來。「第 27 輪」是迴圈序號不是場數；重現時在第 1 場就卡住，頁面 90 秒內照畫 17,801 幀。三個迴圈加「引擎停了就跳出」後整輪跑完（115 s，exit 0）。
+- **產品長跑**：`npm run perf:soak -- --mode=<showcase|play-ui|play-direct> --lit=<1|0>` 三種換場 × 打光開關各 56～61 場，沒有一次當、停住或變慢。工具自我驗證（`--inject-leak`，每場多留一張 2048² 畫布）30 場會紅。
+- **renderer 行程記憶體**（`npm run perf:soak-raw`，不經 Playwright、展示 1×）：開頭幾分鐘長到 0.9～1.1 GB，之後約 +9 MB／分還在慢慢長，沒量到真正持平；打光關掉也長（8.5 分 20 場：lit=1 198→1,080 MB、lit=0 197→943 MB）；分頁進背景時瀏覽器放到約 505 MB。懷疑是 2D 畫布點陣工作集（存活畫布約 1,050→2,100 張、120→150 MPx，30 場後大致平；長的是 VFXPartStore、CoreFactory／UnitFactory、UnitIndicatorPainter）；GL 貼圖、ImageBitmap、JS heap 都平。手機會不會因此被回收分頁沒量。
+- **Playwright 下 browser 行程每抓一次單位圖集多留一份**（每場約 +9.3 MB，關分頁才放）：不經 Playwright 三次都平，指向工具；所以 `perf:soak` 現在在 main 上會因 browserMB、rendererMB 紅，**不是閘門**，判紅條件沒為了綠改。
+- **指揮抽查**：讀 diff（只改 `tools/ui-e2e/` 的 `soak.mjs`、`soak-raw.mjs`、`lib/lifecycle-probe.mjs`（`procMemory` 移來共用）、`perf-lifecycle-soak.mjs`、`package.json` 兩個 scripts，與 `docs/plans/soak-hang.md`）；合併結果上 lint、`npm test` 過。B 線在工作樹跑過 knip、build（254.4 kB）、`runtime-smoke`。
+- **HEAVY 互斥的違規**（B 線自己記在 `.agent/shift/LOG-B.md`）：23:17～23:22、23:29～23:42、00:28～00:29 有和別的線重疊的可能；那幾段別條線量的幀時間只當參考。
+- **沒驗**：iPhone／Safari、有頭瀏覽器、正式建置；`--reuse-atlas-blob` 沒跑；play-ui 每場多約 2.4 個 CDP 監聽的來源沒查。細節與提案在 `docs/plans/soak-hang.md` §7、§8。
+- **回退**：revert 本節的合併 commit（只有工具與文件）。
+
 ### DZ. 2026-11-29 打光看得到的缺陷：屍體的光（輪班 QUEUE 第 4 包 lit-defects；主席 Opus 5.5 子代理，分支 `feat/lit-defects`；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
 - **結論**：四項做了一項。4a 屍體與死亡時的光做了（`fee39db1`）；4b 狀態層不被壓暗試了兩種做法，盲評不過、不做；4c 精靈形狀的月光影子試了三版，盲評不過、擱置；4d 地塊側面沒做（評估不必動排序與座標，提案可以直接照做：`docs/plans/lighting-pass.md` §7 G，連同「被前方高地塊擋住的單位遮罩多一塊」一起修；這一輪的時間花在 4b、4c 的三輪盲評）。
 - **4a 機制**（kept -> `fee39db1`）：以前 `LightingPass.tag` 對 CORPSE 直接返回，死亡那一幀單位離開幾何遮罩（保底受光、彩度跳成環境的）、點光瞬間消失；逐幀條帶看到單位在死亡白閃後先變黑再彈回。現在：`deathMotion.computeDeathFade`（純函式，只由 `deathTimer` 導出倒下進度 `fall` 與精靈淡出 `alpha`／`sink`）是唯一出處，`UnitDeathPainter` 改讀它（行為不變，Canvas 2D 保真 0 變化）；屍體經 `UnitRenderSystem.drawCorpseSilhouette`（同一個死亡 painter 的剪影，經 `SpriteCapture`）和活人同一類進幾何遮罩、在特效與標示遮罩挖洞；點光乘 `1 − fall`（倒下動畫 0.75 秒內熄掉）；屍體不當投影物。光跟精靈淡出的版本也拍了（死後約 4.3 秒才開始減弱）：屍體頂著和活人一樣亮的光池躺著，分不出誰還活著，不採用。RenderSpec §1 尾段、`LightingPass` 檔頭同步。
