@@ -48,8 +48,11 @@ const EXTRA_QUERY = arg('query', '');
 const HEAVY_FILE = arg('heavy', '');
 /** 寫進 HEAVY 那一行的開頭（PROTOCOL 的格式是 <線> <在跑什麼> <時間>） */
 const HEAVY_WHO = arg('heavy-who', 'soak');
-const REUSE_ATLAS_BLOB = flag('reuse-atlas-blob');
-/** 單位圖集的網址（SpriteAtlasStore 從這裡 fetch；劑量計數與 --reuse-atlas-blob 只看這些） */
+/** 預設開（canvas-workset.md §6）：Playwright 掛著 CDP 時，圖集 fetch 的本體被探針的連線留住，browser 行程每場約多 1 MB（8.5 分鐘 72 → 644 MB）；
+ *  沒有 Playwright 的同一頁，browser 行程 66～82 MB 不長。開了這個 browser 行程不再長（72 → 72 MB），renderer 與 GPU 的數字不受影響。
+ *  要量「圖集每次重新 fetch」本身的成本才用 --no-reuse-atlas-blob。 */
+const REUSE_ATLAS_BLOB = !flag('no-reuse-atlas-blob');
+/** 單位圖集的網址（SpriteAtlasStore 從這裡 fetch；劑量計數與圖集 blob 重用只看這些） */
 const ATLAS_URL_RE_SRC = '/assets/units/[^?]*[.]webp';
 /** 物件圖普查每幾場做一次（一次約 0.3 秒；每場都做，展示 60 場塞不進 10 分鐘） */
 const WALK_EVERY = 5;
@@ -122,7 +125,7 @@ function installSoakTrackers({ injectSide, reuseAtlasBlob, atlasUrlSrc }) {
         if (atlasRe.test(u)) { S.atlasFetches++; S.atlasFetchBytes += Number(res.headers.get('content-length') || 0); }
         return res;
     };
-    // 「拿掉它」的對照（--reuse-atlas-blob）：同一張圖集第二次起，Response.blob() 回第一次的 Blob、不再讀新的本體
+    // 「拿掉它」的對照（預設開，--no-reuse-atlas-blob 關）：同一張圖集第二次起，Response.blob() 回第一次的 Blob、不再讀新的本體
     // （模擬提案「每張圖集只留一份編碼資料」；只在探針裡，不改產品）
     if (reuseAtlasBlob) {
         const kept = new Map();

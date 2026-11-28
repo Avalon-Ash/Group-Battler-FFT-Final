@@ -12,6 +12,8 @@
 //              一次「原樣」傾印、一次強制 GC 後的普查與傾印（GC 會改曲線，所以主跑不強制 GC，只在結尾做一次，兩種數都報）。
 //   calibrate  校準頁（/__calib.html）：照 --calib-sizes 與 willReadFrequently 開關建一批批畫布、畫進去並顯示，每批量 renderer／GPU 行程的增量，
 //              得到「每百萬像素多少 MB 在哪個行程」。不推論 GPU 或 CPU，直接量。
+//              批次之後固定再做兩組「丟棄」測試（--no-churn 跳過）：① 開了就丟的畫布（64²～1024²，各約 24 MPx）② 引擎用的讀回與解碼路徑
+//              （getImageData、createImageBitmap＋close，單位圖集大小）；每組量丟完、再呼叫 gc 之後 renderer／GPU 的變化。
 // 其他參數：--lit=1|0（網址 ?lit=）、--minutes=8.5、--matches=20（到了就停）、--scale=1（時間倍率；1＝真實速度）、--census-s=15、
 //   --calib-gc（校準每批畫完先強制 GC 再量：量「活著的畫布」的成本，不含還沒收的垃圾）、
 //   --gc-every=<秒>（對照實驗：頁面每 N 秒強制 GC；預設 0＝不強制）、
@@ -43,6 +45,14 @@ const CENSUS_S = Number(arg('census-s', 15));
 const DUMPS_S = arg('dumps', '').split(',').filter(Boolean).map(Number);
 const INJECT_LEAK = flag('inject-leak');
 const CALIB_GC = flag('calib-gc');
+const NO_CHURN = flag('no-churn');
+/** churn 每種尺寸開出來的總像素（MPx）；張數＝這個除以單張像素，夾在 8～4000 */
+const CHURN_MPX = 24;
+const CHURN_SIZES = [[64, 64], [128, 128], [256, 256], [512, 512], [1024, 1024]];
+/** 讀回與解碼的丟棄測試：[操作, 寬, 高, 次數]；1024×1166 是單位圖集的實際大小（SpriteAtlasStore），次數×單張 ≈ 200 MB */
+const NATIVE_CHURN = [['readback', 1024, 1166, 42], ['bitmap', 1024, 1166, 42], ['readback', 2048, 1024, 24], ['fetchblob', 0, 0, 120], ['fetchbitmap', 0, 0, 120]];
+/** fetchblob／fetchbitmap 用的單位圖集（public/assets/units，約 1.2 MB 的 WebP；遊戲載入圖集走同一條 fetch → blob → createImageBitmap） */
+const NATIVE_ATLAS_URL = '/assets/units/blue_mage_female.webp';
 const GC_EVERY_S = Number(arg('gc-every', 0));
 const SAVE_TRACE = !flag('no-save-trace');
 const DUMPS_EVERY_S = Number(arg('dumps-every', 0));
@@ -282,6 +292,43 @@ function calibPage() {
             const r = await (await fetch('/__cmd')).json();
             for (const c of r.cmds || []) {
                 if (c.op === 'batch') { const px = batch(c); if (c.gc && typeof window.gc === 'function') { window.gc(); window.gc(); } await post('/__ack', { id: c.id, n: c.n, px }); }
+                if (c.op === 'churn') {
+                    // 開了就丟（不留參考、不呼叫 gc）：量「死掉但還沒回收的畫布」在 renderer 留多少
+                    let px = 0;
+                    for (let i = 0; i < c.n; i++) {
+                        const cv = document.createElement('canvas');
+                        cv.width = c.w; cv.height = c.h;
+                        const x = cv.getContext('2d');
+                        x.fillStyle = `rgb(${(i * 7) % 255},80,${(i * 13) % 255})`; x.fillRect(0, 0, c.w / 2, c.h / 2);
+                        sx.drawImage(cv, 0, 0, 32, 32);
+                        px += c.w * c.h;
+                    }
+                    await post('/__ack', { id: c.id, n: c.n, px });
+                }
+                if (c.op === 'readback' || c.op === 'bitmap') {
+                    // 引擎裡這兩條路（SpriteAtlasStore／PoisonMaterialStore 的 getImageData，圖集的 createImageBitmap＋close）：
+                    // 做 n 次、不留參考、不呼叫 gc，量 renderer 留下多少
+                    const cv = document.createElement('canvas');
+                    cv.width = c.w; cv.height = c.h;
+                    const x = cv.getContext('2d', { willReadFrequently: c.op === 'readback' });
+                    x.fillStyle = 'rgb(200,60,20)'; x.fillRect(0, 0, c.w / 2, c.h / 2);
+                    for (let i = 0; i < c.n; i++) {
+                        if (c.op === 'readback') { const d = x.getImageData(0, 0, c.w, c.h); if (d.data[3] > 300) sx.fillRect(0, 0, 1, 1); } else { const b = await createImageBitmap(cv); b.close(); }
+                    }
+                    await post('/__ack', { id: c.id, n: c.n, px: c.n * c.w * c.h });
+                }
+                if (c.op === 'fetchblob' || c.op === 'fetchbitmap') {
+                    // SpriteAtlasStore 的載入路徑：fetch → blob（→ createImageBitmap → close）；n 次、不留參考、不呼叫 gc。px＝位元組÷4（讓表格的「緩衝 MB」＝編碼位元組）
+                    let bytes = 0;
+                    for (let i = 0; i < c.n; i++) {
+                        const res = await fetch(c.url);
+                        const b = await res.blob();
+                        bytes += b.size;
+                        if (c.op === 'fetchbitmap') { const bm = await createImageBitmap(b); bm.close(); }
+                    }
+                    await post('/__ack', { id: c.id, n: c.n, px: bytes / 4 });
+                }
+                if (c.op === 'gc') { if (typeof window.gc === 'function') { window.gc(); window.gc(); } await post('/__ack', { id: c.id }); }
                 if (c.op === 'hello') await post('/__ack', { id: 'hello' });
             }
         } catch { /* 伺服器關了 */ }
@@ -343,11 +390,11 @@ async function connectBrowser(port) {
 }
 
 /** Tracing 的 memory-infra 傾印：start → requestMemoryDump → end → 讀 stream；回傳各行程的分配器表 */
-async function readMemoryDump(cdp, label) {
+async function readMemoryDump(cdp, label, level = 'detailed') {
     const t0 = Date.now();
     await cdp.send('Tracing.start', { transferMode: 'ReturnAsStream', streamFormat: 'json', traceConfig: { recordMode: 'recordUntilFull', includedCategories: ['disabled-by-default-memory-infra'], memoryDumpConfig: { triggers: [] } } });
     let ok = null;
-    try { ok = await cdp.send('Tracing.requestMemoryDump', { deterministic: true, levelOfDetail: 'detailed' }); } catch (e) {
+    try { ok = await cdp.send('Tracing.requestMemoryDump', { deterministic: true, levelOfDetail: level }); } catch (e) {
         try { ok = await cdp.send('Tracing.requestMemoryDump', {}); } catch (e2) { ok = { error: String(e2.message).slice(0, 100) }; }
     }
     const done = cdp.once('Tracing.tracingComplete');
@@ -514,6 +561,10 @@ function printReport(data) {
         log('\n### 結尾拆解：renderer／GPU／browser 私有記憶體（MB）');
         log('| 步驟 | renderer／GPU／browser |');
         log('| :-- | :-- |');
+        if (t.beforeLight) {
+            log(`| light 傾印「end_light」之前 | ${f(t.beforeLight)} |`);
+            log(`| light 傾印之後 | ${f(t.afterLight)} |`);
+        }
         log(`| 傾印「end」之前 | ${f(t.beforeDump)} |`);
         log(`| 傾印「end」之後 | ${f(t.afterDump)} |`);
         log(`| 強制 GC（普查 end_gc）之後 3 s | ${f(t.afterGc)} |`);
@@ -629,6 +680,18 @@ function printCalib(data, log) {
         const m = b.px / 1e6;
         log(`| ${b.w}x${b.h} | ${b.wrf} | ${b.n} | ${fmt(m, 1)} | ${fmt(estMB(b.px), 0)} | ${fmt(b.dRenderer, 0)} | ${fmt(b.dGpu, 0)} | ${fmt(b.dBrowser, 0)} | ${fmt(b.dRenderer / m, 2)} | ${fmt(b.dGpu / m, 2)} | ${fmt((b.dRenderer + b.dGpu) / m, 2)} |`);
     }
+    if (data.churn?.length) {
+        log('\n### 丟棄的畫布：開出來、畫一下、不留參考、不呼叫 gc；然後呼叫 gc 兩次（renderer／GPU 行程私有 MB 的變化）');
+        log('| 尺寸 | 張數 | MPx | 預期 MB（×4 B） | 丟完 renderer Δ | 丟完 GPU Δ | gc 後 renderer Δ | gc 後 GPU Δ | 丟完 renderer KB／張 |');
+        log('| :-- | --: | --: | --: | --: | --: | --: | --: | --: |');
+        for (const b of data.churn) log(`| ${b.w}x${b.h} | ${b.n} | ${fmt(b.px / 1e6, 1)} | ${fmt(estMB(b.px), 0)} | ${fmt(b.dRenderer, 0)} | ${fmt(b.dGpu, 0)} | ${fmt(b.gcRenderer, 0)} | ${fmt(b.gcGpu, 0)} | ${fmt((b.dRenderer * 1024) / b.n, 1)} |`);
+    }
+    if (data.nativeChurn?.length) {
+        log('\n### 讀回與解碼：做 n 次、不留參考、不呼叫 gc；然後 gc 兩次（renderer／GPU 行程私有 MB 的變化）');
+        log('| 操作 | 尺寸 | 次數 | 緩衝合計 MB（×4 B） | 做完 renderer Δ | 做完 GPU Δ | gc 後 renderer Δ | gc 後 GPU Δ |');
+        log('| :-- | :-- | --: | --: | --: | --: | --: | --: |');
+        for (const b of data.nativeChurn) log(`| ${b.op} | ${b.w}x${b.h} | ${b.n} | ${fmt(estMB(b.px), 0)} | ${fmt(b.dRenderer, 0)} | ${fmt(b.dGpu, 0)} | ${fmt(b.gcRenderer, 0)} | ${fmt(b.gcGpu, 0)} |`);
+    }
     for (const d of data.dumps ?? []) {
         log(`\n### memory-infra 傾印「${d.label}」`);
         const rp = d.renderer;
@@ -707,6 +770,8 @@ let cdp = null;
 const rows = [];
 const dumps = [];
 const calib = [];
+const churn = [];
+const nativeChurn = [];
 const tail = {};
 let env = {};
 const t0 = Date.now();
@@ -731,10 +796,10 @@ try {
         });
     };
 
-    const dumpNow = async (label) => {
+    const dumpNow = async (label, level = 'detailed') => {
         await procChain;
         const procAtDump = await procMB(cdp);
-        const raw = await readMemoryDump(cdp, label);
+        const raw = await readMemoryDump(cdp, label, level);
         if (SAVE_TRACE) writeFileSync(join(outDir, `${NAME}.${label}.trace.gz`), gzipSync(raw.text));
         const d = parseTrace(raw);
         dumps.push({ ...compactDump(d, procAtDump), t: +wall().toFixed(0) });
@@ -763,6 +828,11 @@ try {
         console.log(`[cw] 主跑結束 t=${fmt(wall(), 0)}s match=${rows.filter((r) => r.c.tag === 'tick').at(-1)?.c.match}`);
         // 結尾的拆解：傾印本身、強制 GC、記憶體壓力（清可回收快取）各自讓 renderer 私有記憶體掉多少，逐步量
         await procChain;
+        // 先做一次 light 傾印（不列舉 V8 物件、不逐張畫布；看它本身會不會讓 renderer 掉記憶體），再做 detailed
+        tail.beforeLight = await procMB(cdp);
+        await dumpNow('end_light', 'light');
+        tail.afterLight = await procMB(cdp);
+        await sleep(2000);
         tail.beforeDump = await procMB(cdp);
         await dumpNow('end');
         tail.afterDump = await procMB(cdp);
@@ -810,9 +880,52 @@ try {
             if (wrf === 0) await dumpNow('after_wrf0');
         }
         await dumpNow('after_wrf1');
+        // 開了就丟：每種尺寸開 n 張不留參考，量 renderer／GPU 的變化，再 gc 一次看還給多少
+        if (!NO_CHURN) {
+            for (const [w, h] of CHURN_SIZES) {
+                const n = Math.max(8, Math.min(4000, Math.ceil((CHURN_MPX * 1e6) / (w * h))));
+                const before = await procMB(cdp);
+                const id = `ch${bi++}`;
+                const ack = waitAck(id);
+                state.cmds.push({ op: 'churn', id, w, h, n });
+                const a = await ack;
+                if (!a) throw new Error(`churn ${id} 沒有回應`);
+                await sleep(CALIB_SETTLE_MS);
+                const mid = await procMB(cdp);
+                const gid = `g${bi++}`;
+                const gack = waitAck(gid);
+                state.cmds.push({ op: 'gc', id: gid });
+                await gack;
+                await sleep(CALIB_SETTLE_MS);
+                const aft = await procMB(cdp);
+                const rec = { w, h, n, px: a.px, dRenderer: mid.rendererMB - before.rendererMB, dGpu: mid.gpuMB - before.gpuMB, gcRenderer: aft.rendererMB - mid.rendererMB, gcGpu: aft.gpuMB - mid.gpuMB };
+                churn.push(rec);
+                console.log(`[cw] churn ${w}x${h} n=${n} (${fmt(a.px / 1e6, 1)} MPx): 丟完 renderer ${fmt(rec.dRenderer, 0)} gpu ${fmt(rec.dGpu, 0)}；gc 後 renderer ${fmt(rec.gcRenderer, 0)} gpu ${fmt(rec.gcGpu, 0)} MB`);
+            }
+            // 讀回與解碼：getImageData、createImageBitmap＋close 各做 n 次不留參考
+            for (const [op, w, h, n] of NATIVE_CHURN) {
+                const before = await procMB(cdp);
+                const id = `nc${bi++}`;
+                const ack = waitAck(id);
+                state.cmds.push({ op, id, w, h, n, url: NATIVE_ATLAS_URL });
+                const a = await ack;
+                if (!a) throw new Error(`${op} ${id} 沒有回應`);
+                await sleep(CALIB_SETTLE_MS);
+                const mid = await procMB(cdp);
+                const gid = `g${bi++}`;
+                const gack = waitAck(gid);
+                state.cmds.push({ op: 'gc', id: gid });
+                await gack;
+                await sleep(CALIB_SETTLE_MS);
+                const aft = await procMB(cdp);
+                const rec = { op, w, h, n, px: a.px, dRenderer: mid.rendererMB - before.rendererMB, dGpu: mid.gpuMB - before.gpuMB, gcRenderer: aft.rendererMB - mid.rendererMB, gcGpu: aft.gpuMB - mid.gpuMB };
+                nativeChurn.push(rec);
+                console.log(`[cw] ${op} ${w}x${h} n=${n} (${fmt(estMB(a.px), 0)} MB 緩衝): 做完 renderer ${fmt(rec.dRenderer, 0)} gpu ${fmt(rec.dGpu, 0)}；gc 後 renderer ${fmt(rec.gcRenderer, 0)} gpu ${fmt(rec.gcGpu, 0)} MB`);
+            }
+        }
     }
     await procChain;
-    const data = { name: NAME, env, config: { MODE, LIT, MINUTES, MATCHES, SCALE, CENSUS_S, INJECT_LEAK, DUMPS_S, GC_EVERY_S, CALIB_GC }, rows, dumps, calib, tail };
+    const data = { name: NAME, env, config: { MODE, LIT, MINUTES, MATCHES, SCALE, CENSUS_S, INJECT_LEAK, DUMPS_S, GC_EVERY_S, CALIB_GC }, rows, dumps, calib, churn, nativeChurn, tail };
     writeFileSync(OUT, JSON.stringify(data));
     console.log(`[cw] 寫入 ${OUT}`);
     printReport(data);
