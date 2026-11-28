@@ -1764,6 +1764,13 @@ const spyUiCommands = (page) => page.evaluate(() => {
     }
 });
 const takeSent = (page) => page.evaluate(() => { const s = window.__k3Sent ?? []; window.__k3Sent = []; return s; });
+/** 失敗時一併記下的局面：模擬有沒有在跑、主角死活、這一場是否已分出勝負、瞄準、鏡頭（區分「點偏」「局面變了」「規則」） */
+const playStateNow = (page) => page.evaluate(() => {
+    const e = window.__TACTICAL_ENGINE__;
+    const hero = e.agents.find((a) => a.id === e.matchFlow.playHeroId);
+    const c = e.renderer.camera;
+    return { running: e.isRunning, tick: e.state.time.tick, heroHp: hero?.hp ?? null, finishing: e.state.victory.isFinishing, aim: e.state.aim, cam: { x: +c.x.toFixed(1), y: +c.y.toFixed(1), z: +c.zoom.toFixed(3) }, focus: document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName };
+}).catch((err) => ({ error: String(err).slice(0, 120) }));
 /** 畫面上（HUD 上方）的一格空地與一個敵人的螢幕座標 */
 /** 拖鏡頭的起點離 HUD 至少這麼遠（px） */
 const K3_PAN_MARGIN = 80;
@@ -1772,30 +1779,57 @@ const K3_PAN_MARGIN = 80;
  * 加觸控容差再多留這麼多（螢幕 px），鏡頭還有微小收斂也不會翻面
  */
 const K3_PICK_SLACK_PX = 6;
-/** 選來點的敵人，腳下的點離其他活著的單位至少這麼遠（螢幕 px）：重疊時會點到前面那一個（UnitPick 取 sortY 大者） */
-const K3_FOE_CLEAR_PX = 56;
 /** 點敵人時點在腳下往上這麼多（世界 px，乘上鏡頭縮放）：腳下那一點在身體框的下緣，差一點就落到上一格的空地 */
 const K3_FOE_BODY_LIFT = 12;
-/** 暫停後鏡頭還會緩動一陣子：等到相鄰兩次取樣的位移與縮放都小於門檻才取目標（最多等 CAMERA_SETTLE_MAX_MS） */
-const CAMERA_SETTLE_EPS = 0.5;
+/** 腳下往上依序試這幾倍的 K3_FOE_BODY_LIFT，取第一個經身體框命中確認是這個敵人的點 */
+const K3_FOE_LIFT_STEPS = [1, 2, 3, 4];
+/**
+ * 暫停後鏡頭還會緩動一陣子：等到相鄰兩次取樣之間，畫面上最遠的點（離中心 CAMERA_SETTLE_REACH_PX）移動小於
+ * CAMERA_SETTLE_EPS_PX 才取目標（最多等 CAMERA_SETTLE_MAX_MS）。鏡頭朝目標指數緩動，每 100 ms 走剩下距離的約三成：
+ * 舊門檻（每 100 ms 0.5 px）放行時還剩約 1～1.5 px 沒走完，取在格界或地圖邊附近的點會在點下去前換格（WORKLOG §2 DX）。
+ */
+const CAMERA_SETTLE_EPS_PX = 0.05;
+/** 最大的 PLAY 版面（1280×800）中心到角落的距離 */
+const CAMERA_SETTLE_REACH_PX = 760;
 const CAMERA_SETTLE_POLL_MS = 100;
-const CAMERA_SETTLE_MAX_MS = 3000;
+const CAMERA_SETTLE_MAX_MS = 5000;
 const waitCameraSettled = async (page) => {
     const camAt = () => page.evaluate(() => { const c = window.__TACTICAL_ENGINE__.renderer.camera; return { x: c.x, y: c.y, z: c.zoom }; });
     let prev = await camAt();
     for (let waited = 0; waited < CAMERA_SETTLE_MAX_MS; waited += CAMERA_SETTLE_POLL_MS) {
         await page.waitForTimeout(CAMERA_SETTLE_POLL_MS);
         const now = await camAt();
-        const moved = Math.max(Math.abs(now.x - prev.x), Math.abs(now.y - prev.y)) * now.z;
-        if (moved < CAMERA_SETTLE_EPS && Math.abs(now.z - prev.z) < CAMERA_SETTLE_EPS / 100) return;
+        const moved = Math.max(Math.abs(now.x - prev.x), Math.abs(now.y - prev.y)) * now.z + Math.abs(now.z - prev.z) / now.z * CAMERA_SETTLE_REACH_PX;
+        if (moved < CAMERA_SETTLE_EPS_PX) return true;
         prev = now;
     }
+    return false;
 };
 const playScreenTargets = async (page) => {
-    await waitCameraSettled(page);
-    return playScreenTargetsNow(page);
+    const settled = await waitCameraSettled(page);
+    return { ...(await playScreenTargetsNow(page)), settled };
 };
-const playScreenTargetsNow = (page) => page.evaluate(async ({ panMargin, pickSlack, foeClear, foeLift }) => {
+/**
+ * 檢查需要的目標（need＝'foe' 要點的敵人、'behind' 己方身體蓋住的地面）畫面裡沒有時，先把鏡頭對到合適的單位再取一次：
+ * foe 對到離其他單位最遠的敵人，behind 對到主角（手機可視範圍小、敵人擠在一起或主角在畫面邊緣時會沒有；
+ * 測的是點擊與拖放，不是鏡頭；CAMERA_SNAP 是既有指令；暫停中導播不改鏡頭目標，對好就停在那裡）。
+ */
+const playTargetsFor = async (page, need) => {
+    const t = await playScreenTargets(page);
+    if (t[need]) return t;
+    await page.evaluate((need) => {
+        const e = window.__TACTICAL_ENGINE__;
+        const hero = e.agents.find((a) => a.id === e.matchFlow.playHeroId);
+        const living = e.agents.filter((a) => a.hp > 0);
+        const gap = (a) => Math.min(...living.filter((o) => o !== a).map((o) => Math.hypot(o.px - a.px, o.py - a.py)));
+        const unit = need === 'behind' ? hero : living.filter((a) => hero && a.side !== hero.side).sort((a, b) => gap(b) - gap(a))[0];
+        if (!unit) return;
+        const th = e.map?.getTerrainHeight ? e.map.getTerrainHeight(unit.q, unit.r) : 0;
+        e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: unit.px, y: unit.py - th });
+    }, need);
+    return playScreenTargets(page);
+};
+const playScreenTargetsNow = (page) => page.evaluate(async ({ panMargin, pickSlack, foeLift, foeLiftSteps }) => {
     const { GAME_INPUT_PARAM } = await import('/constants.ts');
     const e = window.__TACTICAL_ENGINE__;
     const hero = e.agents.find((a) => a.id === e.matchFlow.playHeroId);
@@ -1823,11 +1857,30 @@ const playScreenTargetsNow = (page) => page.evaluate(async ({ panMargin, pickSla
         return { id: a.id, side: a.side, x: rect.left + (a.px - cam.x) * cam.zoom + rect.width / 2, y: rect.top + (a.py - th - cam.y) * cam.zoom + rect.height / 2 };
     };
     const living = e.agents.filter((a) => a.hp > 0).map(screenOf);
-    const foe = living.filter((p) => hero && p.side !== hero.side)
-        .filter((p) => p.x > rect.left + 40 && p.x < rect.right - 40 && p.y > rect.top + 100 && p.y < rect.top + bottom)
-        .find((p) => living.every((o) => o.id === p.id || Math.hypot(o.x - p.x, o.y - p.y) >= foeClear)) ?? null;
-    return { ground, behind, foe: foe && { id: foe.id, x: foe.x, y: foe.y - foeLift * cam.zoom }, center: { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + Math.min(rect.height / 2, bottom - panMargin)) } };
-}, { panMargin: K3_PAN_MARGIN, pickSlack: K3_PICK_SLACK_PX, foeClear: K3_FOE_CLEAR_PX, foeLift: K3_FOE_BODY_LIFT }).catch(() => ({ ground: null, behind: null, foe: null, center: null }));
+    // 點下去的那一點要經產品自己的身體框命中（UnitPick，讀這一幀的 UnitFrame）確認是這個敵人：
+    // 腳點用 px／py 與邏輯格高度估的，和畫出來的身體框不一定對得上：浮空的單位 physics.z 約 43（框底比估的腳點高 40～45 世界 px），
+    // 走在高低差上的腳下高度和邏輯格差到 12（11-28 量，WORKLOG §2 DX）。不加容差點得到它，加上觸控容差也還是它（不會被前面的人蓋住）
+    const pickedAt = (p, lift) => {
+        const x = p.x, y = p.y - lift * cam.zoom;
+        const wx = (x - rect.left - rect.width / 2) / cam.zoom + cam.x, wy = (y - rect.top - rect.height / 2) / cam.zoom + cam.y;
+        const exact = e.renderer.unit.pickAgent(wx, wy, 0)?.id;
+        const padded = e.renderer.unit.pickAgent(wx, wy, (GAME_INPUT_PARAM.PICK_PAD_TOUCH_PX + pickSlack) / cam.zoom)?.id;
+        return exact === p.id && padded === p.id && document.elementFromPoint(x, y) === canvas ? { id: p.id, x, y } : null;
+    };
+    let foe = null;
+    const nearest = (p) => Math.min(...living.filter((q) => q.id !== p.id).map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
+    const foes = living.filter((o) => hero && o.side !== hero.side);
+    // 離別人最遠的先試；擠在一起的敵人也可以，只要身體框命中確認點得到它（被前面的人蓋住的點 pickedAt 會退回 null）
+    for (const p of foes
+        .filter((o) => o.x > rect.left + 40 && o.x < rect.right - 40 && o.y > rect.top + 100 && o.y < rect.top + bottom)
+        .sort((a, b) => nearest(b) - nearest(a))) {
+        for (const k of foeLiftSteps) { foe = pickedAt(p, foeLift * k); if (foe) break; }
+        if (foe) break;
+    }
+    // 沒有敵人時記下每個敵人的位置與離最近單位的距離（失敗訊息用）
+    const foeMisses = foe ? undefined : foes.map((p) => `${p.id}@${Math.round(p.x)},${Math.round(p.y)} near=${Math.round(nearest(p))}`);
+    return { ground, behind, foe, foeMisses, band: [100, Math.round(bottom)], center: { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + Math.min(rect.height / 2, bottom - panMargin)) } };
+}, { panMargin: K3_PAN_MARGIN, pickSlack: K3_PICK_SLACK_PX, foeLift: K3_FOE_BODY_LIFT, foeLiftSteps: K3_FOE_LIFT_STEPS }).catch(() => ({ ground: null, behind: null, foe: null, center: null }));
 /** 主畫面進選主角畫面：入口鈕若還是模擬，先按交換鈕 */
 const openPlaySetup = async (page) => {
     if (await page.locator('[data-testid="showcase-play-btn"]').count() === 0) await page.click('[data-testid="showcase-mode-swap"]');
@@ -1847,8 +1900,10 @@ const isOrder = (t) => typeof t === 'string' && t.startsWith('ORDER_');
 const runPlayMouseChecks = async (page, tag) => {
     await page.keyboard.press(' ');
     await page.waitForTimeout(K3_SETTLE_MS);
+    // 前面的流程（例如「tapping an enemy while aiming」失敗時）可能留下瞄準：瞄準普攻時點空地本來就不下令、再按技能鍵會變成取消，先清掉（同 K4）
+    await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_AIM', aim: null }));
     await spyUiCommands(page);
-    const t = await playScreenTargets(page);
+    const t = await playTargetsFor(page, 'behind');
     if (!t.ground || !t.center) { ok(`PLAY ${tag} K3: an empty ground hex is on screen`, false, JSON.stringify(t)); await page.keyboard.press(' '); return; }
 
     // 11-26：主角或隊友的身體框蓋到的地面，照指標那一格下移動指令
@@ -1974,8 +2029,8 @@ const runPlayQuickCastCheck = async (page, tag) => {
     await page.keyboard.press(' ');
     await page.waitForTimeout(K3_SETTLE_MS);
     await spyUiCommands(page);
-    const t = await playScreenTargets(page);
-    if (!t.foe) { ok(`PLAY ${tag} K3: an enemy is on screen for Quick Cast`, false, 'no enemy in view'); return; }
+    const t = await playTargetsFor(page, 'foe');
+    if (!t.foe) { ok(`PLAY ${tag} K3: an enemy is on screen for Quick Cast`, false, JSON.stringify({ t, state: await playStateNow(page) })); return; }
     await page.mouse.move(t.foe.x, t.foe.y);
     await page.waitForTimeout(K3_SETTLE_MS);
     await takeSent(page);
@@ -1985,7 +2040,7 @@ const runPlayQuickCastCheck = async (page, tag) => {
     const aim = await page.evaluate(() => window.__TACTICAL_ENGINE__.state.aim);
     ok(`PLAY ${tag} K3: with Quick Cast on, the skill key casts at the enemy under the cursor without aiming`,
         sent.some((c) => c.type === 'ORDER_CAST' && c.targetId === t.foe.id) && aim === null,
-        JSON.stringify({ sent, aim, foe: t.foe.id }));
+        JSON.stringify({ sent, aim, foe: t.foe, state: await playStateNow(page) }));
     // 設定要留著：下次進選主角畫面仍是開的；關回去，不影響之後的執行
     await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: 5 }));
     await page.keyboard.press(' ');
@@ -2055,7 +2110,7 @@ const runPlayTouchChecks = async (page, tag) => {
     await recordCanvasPointers(page);
     const heroHp = await page.evaluate(() => { const e = window.__TACTICAL_ENGINE__; return e.agents.find((a) => a.id === e.matchFlow.playHeroId)?.hp ?? 0; });
     if (heroHp <= 0) { ok(`PLAY ${tag} K4: the hero is alive for the touch checks (probe check)`, false, String(heroHp)); await page.keyboard.press(' '); return; }
-    const t = await playScreenTargets(page);
+    const t = await playTargetsFor(page, 'behind');
     if (!t.ground || !t.center) { ok(`PLAY ${tag} K4: an empty ground hex is on screen`, false, JSON.stringify(t)); await page.keyboard.press(' '); return; }
     const g = { x: t.ground.x, y: t.ground.y, id: 0 };
 
@@ -2154,24 +2209,8 @@ const runPlayTouchChecks = async (page, tag) => {
     // 技能鈕拖到敵人放開：拖曳中瞄準該槽，放開對它施放並結束瞄準（鏡頭動過，重找目標）
     const box = await page.locator(`[data-testid="play-skill-${K3_AIM_SLOT}"]`).boundingBox();
     const b = box ? { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 0 } : null;
-    let t2 = await playScreenTargets(page);
-    if (!t2.foe) {
-        // 手機橫向可視範圍小：先把鏡頭對到最近的敵人（測的是拖曳，不是鏡頭；CAMERA_SNAP 是既有指令）
-        await page.evaluate(() => {
-            const e = window.__TACTICAL_ENGINE__;
-            const hero = e.agents.find((a) => a.id === e.matchFlow.playHeroId);
-            // 選離其他單位最遠的敵人（playScreenTargets 只收沒被別人蓋住的敵人）
-            const living = e.agents.filter((a) => a.hp > 0);
-            const gap = (a) => Math.min(...living.filter((o) => o !== a).map((o) => Math.hypot(o.px - a.px, o.py - a.py)));
-            const foe = living.filter((a) => hero && a.side !== hero.side).sort((a, b) => gap(b) - gap(a))[0];
-            if (!foe) return;
-            const th = e.map?.getTerrainHeight ? e.map.getTerrainHeight(foe.q, foe.r) : 0;
-            e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: foe.px, y: foe.py - th });
-        });
-        await page.waitForTimeout(K3_SETTLE_MS * 2);
-        await takeSent(page);
-        t2 = await playScreenTargets(page);
-    }
+    const t2 = await playTargetsFor(page, 'foe');
+    await takeSent(page);
     if (!b || !t2.foe) {
         ok(`PLAY ${tag} K4: a skill button and an enemy are on screen for the skill drag`, false, JSON.stringify({ box, foe: t2.foe }));
     } else {
@@ -2199,7 +2238,7 @@ const runPlayTouchChecks = async (page, tag) => {
             midAim?.slot === K3_AIM_SLOT && orders(dragHold).length === 0, JSON.stringify({ midAim, dragHold }));
         ok(`PLAY ${tag} K4: releasing a dragged skill button on an enemy casts at it and ends aiming`,
             dropped.some((c) => c.type === 'ORDER_CAST' && c.targetId === t2.foe.id) && afterDrop === null,
-            JSON.stringify({ dropped, afterDrop, foe: t2.foe.id, dropNow }));
+            JSON.stringify({ dropped, afterDrop, foe: t2.foe, dropNow, state: await playStateNow(page) }));
     }
 
     if (b) {
@@ -2302,25 +2341,20 @@ const runPlaySuite = async () => {
         await page.waitForTimeout(150);
         const cancelled = await page.evaluate(() => window.__TACTICAL_ENGINE__.state.aim);
         ok(`PLAY ${tag}: the aim cancel button ends aiming`, cancelled === null, JSON.stringify(cancelled));
+        // 暫停中瞄準、點敵人（局面與鏡頭不動，同 K3／K4；即時進行時敵人會走開、導播會移鏡頭），恢復後看指令紀錄
+        const togglePause = () => (touch ? page.click('[data-testid="play-pause-btn"]') : page.keyboard.press(' '));
+        await togglePause();
+        await page.waitForTimeout(K3_SETTLE_MS);
         await page.click('[data-testid="play-skill-2"]');
-        const hudTop = hudBox ? hudBox.y : viewport.height;
-        const foe = await page.evaluate((bottom) => {
-            const e = window.__TACTICAL_ENGINE__;
-            const hero = e.agents.find((a) => a.id === e.matchFlow.playHeroId);
-            const canvas = document.querySelector('canvas');
-            const rect = canvas.getBoundingClientRect();
-            const cam = e.renderer.camera;
-            const inView = e.agents.filter((a) => a.side !== hero.side && a.hp > 0).map((a) => {
-                const h = e.map?.getTerrainHeight ? e.map.getTerrainHeight(a.q, a.r) : 0;
-                return { id: a.id, x: rect.left + (a.px - cam.x) * cam.zoom + rect.width / 2, y: rect.top + (a.py - h - cam.y) * cam.zoom + rect.height / 2 };
-            }).filter((p) => p.x > 20 && p.x < rect.width - 20 && p.y > 80 && p.y < bottom - 20);
-            return inView[0] ?? null;
-        }, hudTop);
+        const aimTargets = await playTargetsFor(page, 'foe');
+        const foe = aimTargets.foe;
         if (foe) {
             // 前面的 K4 技能鈕拖曳也會送同一槽的 ORDER_CAST：比點擊前後的筆數，只算這次點擊送出的
             const castCount = () => page.evaluate(() => { const e = window.__TACTICAL_ENGINE__; return e.commands.log.filter((r) => r.cmd.type === 'ORDER_CAST' && r.cmd.agentId === e.matchFlow.playHeroId && r.cmd.slot === 2).length; });
             const castsBefore = await castCount();
             await page.mouse.click(foe.x, foe.y);
+            await page.waitForTimeout(K3_SETTLE_MS);
+            await togglePause();
             await page.waitForTimeout(300);
             const castsAfter = await castCount();
             const cast = await page.evaluate(() => {
@@ -2329,9 +2363,11 @@ const runPlaySuite = async () => {
                 // 射程內的話指令可能已經放完清掉：看指令紀錄
                 return { aim: e.state.aim, heroId: hero?.id };
             }).then((c) => ({ ...c, logged: castsAfter > castsBefore, castsBefore, castsAfter }));
-            ok(`PLAY ${tag}: tapping an enemy while aiming issues a cast order and ends aiming`, cast.logged && cast.aim === null, JSON.stringify(cast));
+            ok(`PLAY ${tag}: tapping an enemy while aiming issues a cast order and ends aiming`, cast.logged && cast.aim === null, JSON.stringify({ ...cast, foe, state: await playStateNow(page) }));
         } else {
-            ok(`PLAY ${tag}: an enemy is on screen to aim at`, false, 'no enemy in view');
+            ok(`PLAY ${tag}: an enemy is on screen to aim at`, false, JSON.stringify({ aimTargets, state: await playStateNow(page) }));
+            await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_AIM', aim: null }));
+            await togglePause();
         }
         if (touch) await page.click('[data-testid="play-stop-btn"]'); else await page.keyboard.press('s');
         await page.waitForTimeout(200);
