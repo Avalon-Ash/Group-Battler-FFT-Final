@@ -48,6 +48,16 @@
 | play-ui | 61（60 列） | 281 s | 無 | browserMB 89.4 → 243.2（ρ 1.00）、rendererMB 365.6 → 582.5（ρ 0.99）、CDP JSEventListeners 296 → 435（ρ 0.99） | heap 47→54、自己掛的監聽 189、GL 79→78、bus 16 |
 | play-direct | 61（60 列） | 187 s | 無 | browserMB 86 → 171.2（ρ 1.00）；rendererMB 353 → 457（ρ 0.98，未過門檻） | 同上 |
 
+| showcase lit=0（最終版工具） | 59（58 列） | 564 s | 無 | browserMB 150 → 600.8（ρ 1.00）；rendererMB 333.4 → 412.2（ρ 0.94，未過門檻） | 同上；GL 0（打光關） |
+| play-ui lit=0 | 61（60 列） | 273 s | 無 | browserMB 87.5 → 232.2、CDP JSEventListeners 283 → 426（ρ 1.00）；rendererMB 303.7 → 377.5（未過門檻） | 自己掛的監聽 189 平 |
+| play-direct lit=0 | 61（60 列） | 185 s | 無 | browserMB 88.1 → 177.2；rendererMB 278.1 → 345.6（未過門檻）；CDP 監聽 256 → 256 平 | 同上 |
+
+圖集抓取劑量（lit=0 那三支，包 `window.fetch` 計 `/assets/units/*.webp` 的 content-length）：showcase 694 次 524.4 MB／59 場（每場 8.9 MB，browserMB 每場約 +9.3 MB）、play-ui 227 次 175.4 MB、play-direct 155 次 122 MB；browserMB 的斜率和劑量對得上。
+
+Playwright 下 rendererMB：lit=1 的 showcase 392.5 → 715（紅），lit=0 的 showcase 333.4 → 412.2（未紅）；不經 Playwright 時 lit=1／lit=0 都長到 0.9～1.1 GB（§4）。打光可能讓它長得多一些，但 lit=0 也長，打光不是主因。
+
+play-ui（lit 1 與 0 都是）CDP 的 JSEventListeners 每場多約 2.4 個、自己掛的監聽計數（不含 `once`）是平的；play-direct 不長。差別是 play-ui 每場會出現結算畫面、按鈕；疑似 PLAY 結算／HUD 元件每場留下 `once` 或掛在已移除節點上的監聽。沒查到是哪一個（§8）。
+
 每場的前提都成立：每場都有 8～20 個單位、五種場景都出現過、場數由產品訊號數。
 
 收尾三次量（原樣 → `Memory.simulatePressureNotification critical`＋GC → 關分頁）：showcase browser 619.3 → 619.3 → 59.3、renderer 713.5 → 792.7 → （分頁關了）；play-ui browser 262.5 → 261.4 → 54.6。
@@ -99,6 +109,7 @@
 
 - iPhone／Safari：記憶體上限小，renderer 約 1 GB 的工作集會不會讓分頁被回收，完全沒量。
 - 有頭的瀏覽器、正式建置（Pages 的快取標頭）沒跑；全部是無頭 Edge 158 加開發伺服器。
+- play-ui 每場多約 2.4 個 CDP 監聽的來源沒查（量級小，60 場 +143 個，不會讓頁面當）。
 - 一次性的對照腳本（`latency3-watch.mjs`、`raw-browser.mjs`、`fetch-mem.mjs`、`fetch-loop.html`、`paused-render.mjs`）只在工作樹的 `tools/ui-e2e/out/soak/`，不進版控；進版控的是 `soak.mjs` 與 `soak-raw.mjs`。
 - `--reuse-atlas-blob` 寫了沒跑。
 - renderer 工作集具體在哪一塊沒定位（§4 只排除了 GL 貼圖、ImageBitmap、JS 物件）。
