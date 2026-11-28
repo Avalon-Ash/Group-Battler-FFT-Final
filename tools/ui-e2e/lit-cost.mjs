@@ -17,8 +17,8 @@
  * (unlit) when its first part is.
  * --ult <skillId> (plan docs/plans/gpu-vfx-mask.md §4): same frozen battle, but right after the untimed window one
  * alive unit of the skill's team is given that skill (its ULT slot) with full mana and made to cast it at the nearest
- * enemy; use short windows (e.g. --frames 20 --windows 8) and read the 'peak' column. --ult-nocast does the same setup
- * without the cast (the control). The run fails when a cast did not start or did not finish inside the timed windows.
+ * enemy; use short windows (e.g. --frames 20 --windows 8) and read the 'peak' column. --ult-nocast leaves the scene
+ * untouched (the control, same windows). The run fails when a cast did not start or did not finish inside the timed windows.
  * Output:
  *   tools/ui-e2e/out/lit-cost.json and a table: ms per frame for each variant, its noise (largest spread of one window
  *   position over the --repeat pages),
@@ -127,6 +127,7 @@ const VARIANTS = {
     drape_compose_only: 'ground drape on every canvas: plane canvases composed, no per-tile blits (raised planes not drawn)',
     drape_no_hexmask: 'ground drape on every canvas: blits read the unmasked composed canvas (no 3-colour hex layers; wrong picture)',
     drape_one_src_all: 'ground drape on every canvas: same blits, all reading one canvas that is never redrawn',
+    drape_hexclip_all: 'ground drape on every canvas: no 3-colour hex layers, each tile blit clipped by its hexagon path (candidate fix)',
     drape_cap512: 'ground drape offscreen canvases capped at 512 px a side (GROUND_DRAPE.MAX_CANVAS_PX)',
     count_glow: 'diagnostic, not a timing: counts what is drawn into the VFX mask per frame (drawImage, sources, save, clip, area) by phase',
 };
@@ -246,6 +247,24 @@ async function install({ id, P4 }) {
                         try { return f.call(this, ctx, ...rest); } finally { delete ctx.drawImage; }
                     };
                 }
+                return;
+            }
+            case 'drape_hexclip_all': {
+                // Candidate fix (same picture): no 3-colour hex layers; each per-tile blit reads the composed canvas inside a
+                // hexagon path clip of that tile (the clip the layers replaced for iPhone, WORKLOG §2 BH)
+                const [{ HexGeometry }, { GROUND_DRAPE }] = await Promise.all([import('/engine/graphics/utils/HexGeometry.ts'), import('/constants.ts')]);
+                const drape = drapeLayer();
+                drape.maskedLayer = function (e) { return e.canvas; };
+                const clipped = (f, cx, cy) => function (ctx, ...rest) {
+                    const [x, y, r, layout] = cx(rest);
+                    ctx.save();
+                    HexGeometry.traceHex(ctx, x, y, r + GROUND_DRAPE.CLIP_EXPAND_PX, true, layout);
+                    ctx.clip();
+                    try { return f.call(this, ctx, ...rest); } finally { ctx.restore(); }
+                };
+                // blitPlane(ctx, plane, op, snapX, topY, hexR, layout); blit(ctx, e, op, ox, oy, hexX, hexTopY, hexR, layout, t)
+                drape.blitPlane = clipped(drape.blitPlane, (a) => [a[2], a[3], a[4], a[5]]);
+                drape.blit = clipped(drape.blit, (a) => [a[4], a[5], a[6], a[7]]);
                 return;
             }
             case 'drape_cap512': {
@@ -604,6 +623,9 @@ async function armUlt({ skillId, cast }) {
     const idle = e.agents.filter((a) => a.hp > 0 && a.castingSkillIdx === -1).sort((a, b) => (a.id < b.id ? -1 : 1));
     const caster = idle.find((a) => a.team === skill.team && a.role === skill.role) ?? idle.find((a) => a.team === skill.team) ?? idle[0];
     if (!caster) throw new Error('--ult: no idle unit to cast');
+    // --ult-nocast: the same frozen battle with nothing changed (giving the skill and full mana lets the AI cast it a
+    // tick later, 2026-11-29 run b5d), so the control is the untouched scene measured with the same windows
+    if (!cast) { window.__ultInfo = { skillId, caster: caster.id, cast, started: null, finished: null, broke: null, refused: null }; return; }
     const target = e.agents.filter((a) => a.hp > 0 && a.team !== caster.team).sort((a, b) => HexUtils.dist(caster, a) - HexUtils.dist(caster, b))[0] ?? null;
     let slot = caster.skills.findIndex((s) => s?.tag === 'ULT');
     if (slot < 0) slot = caster.skills.length - 1;
@@ -618,7 +640,6 @@ async function armUlt({ skillId, cast }) {
         if (ev.type === 'CAST_FINISH') info.finished ??= tick;
         if (ev.type === 'CAST_BREAK' || ev.type === 'CAST_CANCEL') info.broke ??= tick;
     });
-    if (!cast) return;
     const update = e.combat.update;
     e.combat.update = function (...args) {
         // the engine clears its events at the start of the tick: start the cast inside combat.update, after that clear
