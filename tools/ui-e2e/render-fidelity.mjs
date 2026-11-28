@@ -5,7 +5,7 @@
  *   Verify fidelity: `node tools/ui-e2e/render-fidelity.mjs`
  *   Lighting pass on (ADR 0029/0030): add `--lit` to either command. It is a separate set in baseline/fidelity-lit/
  *   with its own limits (LIT_LIMITS); the Canvas 2D set (baseline/fidelity/, lit=0) is never touched by --lit.
- *   Every run prints the WebGL renderer string ([fidelity] gpu); the lit set pins the high-performance GPU and
+ *   Every run pins the high-performance GPU and prints its WebGL renderer string ([fidelity] gpu); the lit set also
  *   stores the recording GPU in
  *   baseline/fidelity-lit/gpu.json and refuses to compare frames shot on another GPU (shader output is GPU-specific).
  *   Every current frame is written to out/fidelity[-lit]/<scene>_curr.png (evidence for re-recording).
@@ -52,9 +52,11 @@ const LIT_LIMITS = { meanAbsDiff: 0.01, badPixelPct: 0.01 };
 const LIMITS = isLit ? LIT_LIMITS : C2D_LIMITS;
 
 const launchBrowser = async () => {
-    const args = ['--enable-gpu-rasterization', '--ignore-gpu-blocklist'];
-    // The lit set renders shaders, whose output depends on the GPU: pin the high-performance GPU (dual-GPU machine).
-    if (isLit) args.push('--force_high_performance_gpu');
+    // Both sets pin the high-performance GPU (dual-GPU machine). The Canvas 2D numbers depend on which GPU rasterizes:
+    // forced AMD iGPU gives VOID 0.295 / battle_frozen 0.160, the RTX 4070 0.207 / 0.000; unpinned runs on 2026-11-28
+    // gave both families (0.296 / 0.177 before 18:41, 0.207 / 0.000 after 19:43), so the unpinned choice is inferred to
+    // have switched (WORKLOG §2 DW). The lit set needs it regardless: shader output is GPU-specific.
+    const args = ['--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--force_high_performance_gpu'];
     if (process.env.E2E_BROWSER_PATH) {
         return chromium.launch({ executablePath: process.env.E2E_BROWSER_PATH, headless: true, args });
     }
