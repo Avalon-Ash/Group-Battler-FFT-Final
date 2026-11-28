@@ -1267,3 +1267,30 @@
 | :-- | :-- | :-- |
 | 派工單「先重現、定位根因、再修；不改驗收內容去湊」 | 先加局面記錄重跑，才看出 K4 是在暫停中換格（鏡頭還在動）、K3 一串紅是前一項留下的瞄準，不是單位在走 | helped |
 | 顧問「改完要證明命中點真的和產品一致，查浮空單位那 40 px 是不是產品的錯」 | 探針量到是 `physics.z` 約 43 的浮空單位，身體框照畫的位置，不是產品的錯 | helped |
+
+### DZ. 2026-11-29 打光看得到的缺陷：屍體的光（輪班 QUEUE 第 4 包 lit-defects；主席 Opus 5.5 子代理，分支 `feat/lit-defects`；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
+- **結論**：四項做了一項。4a 屍體與死亡時的光做了（`fee39db1`）；4b 狀態層不被壓暗試了兩種做法，盲評不過、不做；4c 精靈形狀的月光影子試了三版，盲評不過、擱置；4d 地塊側面只寫提案（`docs/plans/lighting-pass.md` §7 G，連同「被前方高地塊擋住的單位遮罩多一塊」一起修）。
+- **4a 機制**（kept -> `fee39db1`）：以前 `LightingPass.tag` 對 CORPSE 直接返回，死亡那一幀單位離開幾何遮罩（保底受光、彩度跳成環境的）、點光瞬間消失；逐幀條帶看到單位在死亡白閃後先變黑再彈回。現在：`deathMotion.computeDeathFade`（純函式，只由 `deathTimer` 導出倒下進度 `fall` 與精靈淡出 `alpha`／`sink`）是唯一出處，`UnitDeathPainter` 改讀它（行為不變，Canvas 2D 保真 0 變化）；屍體經 `UnitRenderSystem.drawCorpseSilhouette`（同一個死亡 painter 的剪影，經 `SpriteCapture`）和活人同一類進幾何遮罩、在特效與標示遮罩挖洞；點光乘 `1 − fall`（倒下動畫 0.75 秒內熄掉）；屍體不當投影物。光跟精靈淡出的版本也拍了（死後約 4.3 秒才開始減弱）：屍體頂著和活人一樣亮的光池躺著，分不出誰還活著，不採用。RenderSpec §1 尾段、`LightingPass` 檔頭同步。
+- **4a 驗證**：對照板 `tools/ui-e2e/out/lit-defects/4a/`（`death-strip.mjs`：凍結戰鬥第 40 幀殺掉離其他人最遠的單位，-6～+340 幀逐格裁切；`before`＝main、`after_fall`＝採用、`after_body`＝跟精靈淡出）。盲評兩位 Sonnet（`blind/4a_r1.png`、`4a_r2.png`，新版一上一下）都判新版較好（7 對 5），理由都是「舊版 0～6 幀單位突然變黑再彈回」。`npm run lint` 過；`npm test` 1714 項過；`npm run build` 過（進入點 254.5／257.5 kB）；`npm run knip` 無輸出；`node tools/ui-e2e/runtime-smoke.mjs` PASS；`npm run perf:guard` 過：Canvas 2D 0.207／0.695／0.359／0.668／0.529／0.000（和 22:41 在同一分支改前跑的 `npm run perf:fidelity` 相同）、打光六張 0.000（保真畫面在第 36、120 幀，第一個死亡在第 310 幀，所以不必重錄）、效能護欄過（工作樹 `C:\Git\_wt_lit_defects_gate`，23:40 前後；主資料夾收尾再跑一次見下）。
+- **成本**（`node tools/ui-e2e/lit-cost.mjs --repeat 2 --only direct,full_again,direct_again`，RTX 4070、2560×1440，HEAVY 由 A 線獨占時量，時間見表）：主程式與 4a 在同一次 HEAVY 占用裡交替量兩輪（01:00 前後，工作樹 `C:\Git\_wt_lit_defects_gate` 依序切 `2899d5b1`、`fee39db1`），只比同一頁組裡的差：
+
+  | 輪 | 版本 | full − direct | full_again − direct_again | 最大雜訊欄 |
+  | :-- | :-- | --: | --: | --: |
+  | 1 | main `2899d5b1` | 3.01 | 3.97 | 4.15 |
+  | 1 | 4a `fee39db1` | 4.21 | 3.12 | 2.13 |
+  | 2 | main | 3.18 | 4.35 | 3.29 |
+  | 2 | 4a | 3.37 | 3.00 | 1.73 |
+
+  四個數平均 main 3.63、4a 3.43 ms，差在雜訊內（同一版本兩個參考之間就差到 1 ms），量不出 0.2 ms 這一級；4a 只在有屍體時多畫一次剪影、多一盞光（量測場景 1 具屍體）。之前 22:47、00:40 兩次量到的（2.33 ms、5.05／6.51 ms）都有別條線的瀏覽器同時在跑（C 線 LOG 00:40 寫「獨占」的量測和我的 HEAVY 重疊），不採用。
+- **4b 不做**：狀態層（`StatusOrchestrator.draw`：狀態零件、護盾）畫在世界畫布、被當成環境打光。試一：重畫進特效遮罩，半透明護盾把底下單位的光池換成自發光，盾裡的單位反而變暗，主席看 `4b/cmp_strip.png` 就否決。試二（`b1e8a934`，本機分支 `backup/lit-defects-4b`）：打光時改在 `present` 之後以同一個相機變換畫主畫布（不受光、不降彩），打光基準 battle_frozen 因此變 0.045（狀態層有出現在那一幀）。盲評（`blind/4b_close_*`、`4b_board_*`）：一位兩張都判新版較差（護盾變淡、回血光球與加速拖尾失去零件光與泛光），一位拉近判新版較好（盾裡的單位不再發白）、整盤分不出。照規則不留，打光基準沒重錄。
+- **4c 擱置**（`54606caa`，本機分支 `backup/lit-defects-4c`）：地面像素的月光影子改讀一張 GL 畫的影子貼圖：同一批幾何遮罩 instance 當成轉向月亮的看板投到腳底平面（照螢幕平面的看板投，月光從側面來時只剩細線，`4c/dbg_shadow.png`）。三版：原寬（盲評一位判冰原較差：影子太淡、碎）；加四角柔邊（主席看圖太淡，沒送評）；寬 1.6、柔邊 0.75（盲評一位判沙漠較差、低信心：岩柱旁的方塊暗區；另三個判斷是較好或分不出）。對照板 `4c/close/`（`shadow-shot.mjs`）。兩位評審在新舊兩版都看到岩柱與冰晶腳下一塊方正、階梯邊的暗塊，不是這一項造成的，沒查。
+- **量測的干擾**：22:59～23:49 HEAVY 互斥有幾段失效（指揮通知：B 線凍結分段時頁面照跑、一支殘留 node 占用），那段時間量的成本差不採用；保真與 runtime-smoke 是逐像素或功能判定，不受影響。A 線的 HEAVY 輪詢從 60 秒改成 15 秒（60 秒時連續四次被 B、C 搶先）。主席用 PID 結束過兩個自己留下的殘留行程（`batch2.sh` 39276、`heavy.sh` 22212）。
+- **收尾驗證**（主資料夾，HEAD 是 4a 加文件）：01:03～01:20：`node tools/ui-e2e/runtime-smoke.mjs` PASS（battleTime 0.52→4.60 s）；`npm run perf:guard` 過（Canvas 2D 0.207／0.695／0.359／0.668／0.529／0.000、打光六張 0.000、效能護欄過）；`npm run e2e:ui` 352 項全過；`npm run e2e:play` 100 項全過。文件 commit 前 `npm run lint` 過；`npm test` 第一次 2 個檔紅（`StatusResume` 整檔載入失敗、`AgentRunner` 時序），單獨重跑 9 項全過，第二次全跑只剩 `AgentRunner`（Windows 專用的已知偶發），當時 B、C 線也在跑。
+- **沒驗的**：iPhone；屍體在 PLAY 主角死亡觀戰時的樣子；4d 提案沒有原型。
+- **回退**：`git revert fee39db1`。
+
+| 合約改動 | 實際造成的行為差異（在哪看到） | 判定 |
+| :-- | :-- | :-- |
+| 派工單「淡出進度取自既有死亡動畫的擁有者，不另記時間」 | 把 `UnitDeathPainter` 裡的區域計算抽成 `computeDeathFade`，painter 與打光都讀它；兩種光曲線都只由 `deathTimer` 導出，可以拍兩版比 | helped |
+| 派工單「有一位認為變差就不留」 | 4b、4c 各自有一位判某張較差（其他判斷偏好新版），照規則不留，程式留在本機分支 | helped |
+| 顧問「4b 要在正好是 4b 的樹上錄、4c 先停放」 | 4c 先 stash，4b 在工作樹切到它的 commit 拍、跑打光保真，兩項差異沒混在一起 | helped |
