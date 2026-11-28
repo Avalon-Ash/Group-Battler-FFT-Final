@@ -20,7 +20,9 @@
 // ║   tag 在 SpriteCapture 的擷取畫布上跑一次同一個 painter，    ║
 // ║   取得貼圖與變換，present 一趟 instanced 畫進遮罩貼圖。      ║
 // ║   特效遮罩、玩法標示遮罩仍是 Canvas 2D 畫布（直立物在上面    ║
-// ║   挖洞）。同時收集點光（存活單位）與投影物（腳印）。        ║
+// ║   挖洞）。同時收集點光（單位）與投影物（腳印）。屍體照樣進  ║
+// ║   幾何遮罩（UnitDeathPainter 的剪影，隨精靈淡出），光跟著倒  ║
+// ║   下動畫熄掉（deathMotion.computeDeathFade），不當投影物。   ║
 // ║   地塊 op 順帶畫的基礎疊層進玩法標示遮罩、貼地法陣進特效    ║
 // ║   遮罩（否則會被當成地面壓暗）。                            ║
 // ║  [ARCH] 仿光效零件的光（ADR 0031，PartLightSink）：drawPart  ║
@@ -40,6 +42,9 @@
 
 import { ISO_SCALE_Y, LIGHTING, RENDER_QUALITY, type LightingLook } from '../../../constants';
 import type { HexLayout } from '../../../types';
+import type { Agent } from '../../core/Agent';
+import { computeDeathFade, type DeathFade } from '../../../data/units/appearance/deathMotion';
+import type { UnitFrame } from '../frame/UnitFrame';
 import type { UnitRenderSystem } from '../../presentation/unit';
 import { SpriteManager } from '../../sprites';
 import type { GroundDrapeLayer } from '../GroundDrape';
@@ -170,6 +175,8 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
     /** 特效餘光（GLOW_LIGHT）：A 留到下一幀給著色讀，B 是模糊的暫存 */
     private tGlowA: Target | null = null;
     private tGlowB: Target | null = null;
+    /** 屍體光的暫存（corpseLight，每幀不配置） */
+    private readonly fade: DeathFade = { fall: 0, alpha: 1, sink: 0 };
     /** 群系外觀（BASE 疊上 BIOME 覆寫）；每個群系合併一次 */
     private readonly looks = new Map<string, LightingLook>();
 
@@ -425,6 +432,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
      * RenderPipeline 每畫完一個 op 呼叫一次：把「這個 op 是哪一類」另外記在遮罩畫布上，並收集光源與投影物。
      * - 單位 → 幾何遮罩（剪影 drawSilhouette 在 SpriteCapture 擷取畫布上跑一次，貼圖交給 GeoMaskGpu，覆蓋率 GEO.UNIT_COVERAGE）
      *   ＋一盞點光＋一個投影物；並從特效遮罩挖掉自己（比它早畫的特效被它擋住）。
+     * - 屍體 → 同上（剪影 drawCorpseSilhouette），光乘上 corpseLight，沒有投影物。
      * - 障礙物 → 幾何遮罩（同上，RenderDispatcher.dispatch）＋一個投影物；並從特效、玩法標示遮罩挖掉自己。
      * - 特效、投射物、施法圈、危害（熔岩、毒沼）→ 特效遮罩：照原樣再分發一次。
      * - 射程、預警、縮圈格（OVERLAY）→ 玩法標示遮罩：照原樣再分發一次。
@@ -440,7 +448,6 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         this.opWorldCalls = this.partWorldCalls;
         this.partWorldCalls = this.partMaskCalls = 0;
         const type = op.type;
-        if (type === RenderOpType.CORPSE) return;
         if (this.maskStale) {
             this.maskStale = false;
             const m = this.cam = this.worldCtx.getTransform();
@@ -457,28 +464,31 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
             return;
         }
         const G = LIGHTING.GEO;
-        if (type === RenderOpType.UNIT) {
+        if (type === RenderOpType.UNIT || type === RenderOpType.CORPSE) {
             const f = op.unitFrame;
-            if (!f || f.isCorpse) return;
+            if (!f) return;
+            // 屍體照樣是直立物（剪影隨精靈淡出，不透明度在擷取時就含在內），腳下的光跟著死亡動畫減弱
+            const life = f.isCorpse ? this.corpseLight(f.agent) : 1;
             const height = f.floorY - f.hudAnchorY;
             const halfW = height * G.UNIT_HALF_WIDTH;
             const x0 = f.footX - halfW, y0 = f.floorY - G.MAX_HEIGHT;
-            units.drawSilhouette(SpriteCapture.begin(this.cam), f, t, layout);
+            this.unitShape(SpriteCapture.begin(this.cam), f, t, layout, units);
             this.addCaptured(SpriteCapture.end(), x0, y0, halfW * 2, true, G.UNIT_COVERAGE);
             for (const mctx of [this.glowCtx, this.infoCtx]) {
                 mctx.globalCompositeOperation = 'destination-out';
                 mctx.globalAlpha = G.UNIT_COVERAGE;
-                units.drawSilhouette(mctx, f, t, layout);
+                this.unitShape(mctx, f, t, layout, units);
                 mctx.globalAlpha = 1;
                 mctx.globalCompositeOperation = 'source-over';
             }
 
-            this.pushCaster(f.footX, f.floorY, halfW * 2, height);
-            if (this.lightCount < LIGHTING.MAX_LIGHTS) {
+            // 屍體倒在地上，不當投影物
+            if (!f.isCorpse) this.pushCaster(f.footX, f.floorY, halfW * 2, height);
+            if (life > 0 && this.lightCount < LIGHTING.MAX_LIGHTS) {
                 const U = LIGHTING.UNIT_LIGHT;
                 this.pushInstance(this.lightData, this.lightCount++,
                     f.footX, (f.floorY + f.transition) * GROUND_PER_SCREEN_Y + U.FRONT, U.HEIGHT + f.agent.physics.z, U.RANGE,
-                    U.COLOR[f.agent.team] ?? U.FALLBACK, U.INTENSITY);
+                    U.COLOR[f.agent.team] ?? U.FALLBACK, U.INTENSITY * life);
             }
         } else if (type === RenderOpType.OBSTACLE) {
             const ob = SpriteManager.getObstacleSprite(op.ttype, layout, op.tq, op.tr, t);
@@ -496,6 +506,20 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
             this.opRedrawn = true;
             RenderDispatcher.dispatch(type === RenderOpType.OVERLAY ? this.infoCtx : this.glowCtx, op, layout, t, units);
         }
+    }
+
+    /** 單位的形狀（活著＝drawSilhouette；屍體＝drawCorpseSilhouette，同一個死亡 painter） */
+    private unitShape(ctx: CanvasRenderingContext2D, f: UnitFrame, t: number, layout: HexLayout, units: UnitRenderSystem): void {
+        if (f.isCorpse) units.drawCorpseSilhouette(ctx, f, t);
+        else units.drawSilhouette(ctx, f, t, layout);
+    }
+
+    /**
+     * 屍體腳下的光還剩多少（0～1）：跟著倒下動畫熄掉（computeDeathFade.fall，和精靈同一個出處）。
+     * 不跟精靈淡出（alpha）：那要到死後約 4.3 秒才開始，屍體會頂著和活人一樣亮的光池躺著，分不出誰還活著（WORKLOG §2 DZ 4a 對照板）。
+     */
+    private corpseLight(agent: Agent): number {
+        return 1 - computeDeathFade(agent.deathTimer, agent.DEATH_ANIM_DURATION, this.fade).fall;
     }
 
     /** SpriteCapture 剛擷取到的 n 張貼圖交給 GL 幾何遮罩（章的世界矩形 x0, y0, w） */
