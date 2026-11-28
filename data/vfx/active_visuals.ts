@@ -72,7 +72,7 @@ export const ACTIVE_VISUALS: Record<string, ActiveVisualDef> = {
     'mb_m2': { archetype: 'BURST_AOE', color: '#a855f7', secondaryColor: '#d8b4fe', scale: 1.4, impactFx: 'FX_ACTIVE_BLUE_ARCANE_RIPPLE' },
 
     // --- SUPPORT ---
-    'sb_a1': { archetype: 'BUFF_AURA', color: '#86efac', secondaryColor: '#dcfce7', scale: 1.2, impactFx: 'FX_ACTIVE_BLUE_HOLY_SMITE' },
+    'sb_a1': { archetype: 'BUFF_AURA', color: '#86efac', secondaryColor: '#dcfce7', scale: 1.2, impactFx: 'FX_ACTIVE_BLUE_HOLY_MEND' },
     'sb_a2': { archetype: 'BUFF_AURA', color: '#ffffff', secondaryColor: '#e0f2fe', scale: 1.3, impactFx: 'FX_ACTIVE_BLUE_AEGIS_WARD' },
     'sb_a3': { archetype: 'BUFF_AURA', color: '#fde047', secondaryColor: '#fef3c7', scale: 1.0, impactFx: 'FX_HIT_BLUE_HOLY' },
     'sb_a4': { archetype: 'BURST_AOE', color: '#a7f3d0', secondaryColor: '#6ee7b7', scale: 1.5, impactFx: 'FX_HIT_BLUE_HOLY' },
