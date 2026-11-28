@@ -11,7 +11,9 @@
 //   --heavy=<HEAVY 檔路徑>（開跑前占、跑完放；沒有分段：同一頁不能暫停又不重載，CDP 的 Page.setWebLifecycleState frozen
 //   在無頭下頁面照跑，2026-11-28 量過，見 soak-hang.md）、
 //   --inject-leak（工具自我驗證：每開一場在頁面裡多留一張 INJECT_SIDE² 畫布，偵測器應該紅；不是產品的問題）、
-//   --bare（對照：不掛 init script、不聽 console、不開 Performance，每場只量瀏覽器各行程的記憶體；分辨「探針自己累積」）。
+//   --bare（對照：不掛 init script、不聽 console、不開 Performance，每場只量瀏覽器各行程的記憶體；分辨「探針自己累積」）、
+//   --no-reuse-atlas-blob（預設是開著的：同一張單位圖集第二次起 Response.blob() 回第一次的 Blob，所以 Playwright 下 browser 行程不再每場多一份；
+//   開著時 browserMB 的 GROWTH 不再看圖集 fetch 那條路，要看它就加這個旗標；來由與數字在 docs/plans/canvas-workset.md §5）。
 // 每場都量瀏覽器各行程的私有記憶體（browser、renderer、GPU，Windows PowerShell）；跑完再量三次：原樣、模擬記憶體壓力＋GC 後、
 // 關掉分頁後（分辨可回收的快取、頁面擁有的、瀏覽器自己的）。
 //

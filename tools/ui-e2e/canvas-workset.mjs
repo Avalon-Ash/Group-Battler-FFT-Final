@@ -50,7 +50,7 @@ const NO_CHURN = flag('no-churn');
 const CHURN_MPX = 24;
 const CHURN_SIZES = [[64, 64], [128, 128], [256, 256], [512, 512], [1024, 1024]];
 /** 讀回與解碼的丟棄測試：[操作, 寬, 高, 次數]；1024×1166 是單位圖集的實際大小（SpriteAtlasStore），次數×單張 ≈ 200 MB */
-const NATIVE_CHURN = [['readback', 1024, 1166, 42], ['bitmap', 1024, 1166, 42], ['readback', 2048, 1024, 24], ['fetchblob', 0, 0, 120], ['fetchbitmap', 0, 0, 120]];
+const NATIVE_CHURN = [['readback0', 1024, 1166, 42], ['readback', 1024, 1166, 42], ['bitmap', 1024, 1166, 42], ['readback', 2048, 1024, 24], ['fetchbitmap', 0, 0, 120], ['fetchblob', 0, 0, 120], ['fetchbitmap', 0, 0, 120]];
 /** fetchblob／fetchbitmap 用的單位圖集（public/assets/units，約 1.2 MB 的 WebP；遊戲載入圖集走同一條 fetch → blob → createImageBitmap） */
 const NATIVE_ATLAS_URL = '/assets/units/blue_mage_female.webp';
 const GC_EVERY_S = Number(arg('gc-every', 0));
@@ -305,15 +305,15 @@ function calibPage() {
                     }
                     await post('/__ack', { id: c.id, n: c.n, px });
                 }
-                if (c.op === 'readback' || c.op === 'bitmap') {
+                if (c.op === 'readback' || c.op === 'readback0' || c.op === 'bitmap') {
                     // 引擎裡這兩條路（SpriteAtlasStore／PoisonMaterialStore 的 getImageData，圖集的 createImageBitmap＋close）：
                     // 做 n 次、不留參考、不呼叫 gc，量 renderer 留下多少
                     const cv = document.createElement('canvas');
                     cv.width = c.w; cv.height = c.h;
-                    const x = cv.getContext('2d', { willReadFrequently: c.op === 'readback' });
+                    const x = cv.getContext('2d', { willReadFrequently: c.op === 'readback' });  // readback0＝一般畫布（GPU 加速）上讀回：SpriteAtlasStore 的實際情況
                     x.fillStyle = 'rgb(200,60,20)'; x.fillRect(0, 0, c.w / 2, c.h / 2);
                     for (let i = 0; i < c.n; i++) {
-                        if (c.op === 'readback') { const d = x.getImageData(0, 0, c.w, c.h); if (d.data[3] > 300) sx.fillRect(0, 0, 1, 1); } else { const b = await createImageBitmap(cv); b.close(); }
+                        if (c.op !== 'bitmap') { const d = x.getImageData(0, 0, c.w, c.h); if (d.data[3] > 300) sx.fillRect(0, 0, 1, 1); } else { const b = await createImageBitmap(cv); b.close(); }
                     }
                     await post('/__ack', { id: c.id, n: c.n, px: c.n * c.w * c.h });
                 }
@@ -688,9 +688,9 @@ function printCalib(data, log) {
     }
     if (data.nativeChurn?.length) {
         log('\n### 讀回與解碼：做 n 次、不留參考、不呼叫 gc；然後 gc 兩次（renderer／GPU 行程私有 MB 的變化）');
-        log('| 操作 | 尺寸 | 次數 | 緩衝合計 MB（×4 B） | 做完 renderer Δ | 做完 GPU Δ | gc 後 renderer Δ | gc 後 GPU Δ |');
-        log('| :-- | :-- | --: | --: | --: | --: | --: | --: |');
-        for (const b of data.nativeChurn) log(`| ${b.op} | ${b.w}x${b.h} | ${b.n} | ${fmt(estMB(b.px), 0)} | ${fmt(b.dRenderer, 0)} | ${fmt(b.dGpu, 0)} | ${fmt(b.gcRenderer, 0)} | ${fmt(b.gcGpu, 0)} |`);
+        log('| 操作 | 尺寸 | 次數 | 緩衝合計 MB（×4 B） | 做完 renderer Δ | 做完 GPU Δ | 做完 browser Δ | gc 後 renderer Δ | gc 後 GPU Δ | gc 後 browser Δ |');
+        log('| :-- | :-- | --: | --: | --: | --: | --: | --: | --: | --: |');
+        for (const b of data.nativeChurn) log(`| ${b.op} | ${b.w}x${b.h} | ${b.n} | ${fmt(estMB(b.px), 0)} | ${fmt(b.dRenderer, 0)} | ${fmt(b.dGpu, 0)} | ${fmt(b.dBrowser ?? NaN, 0)} | ${fmt(b.gcRenderer, 0)} | ${fmt(b.gcGpu, 0)} | ${fmt(b.gcBrowser ?? NaN, 0)} |`);
     }
     for (const d of data.dumps ?? []) {
         log(`\n### memory-infra 傾印「${d.label}」`);
@@ -918,9 +918,9 @@ try {
                 await gack;
                 await sleep(CALIB_SETTLE_MS);
                 const aft = await procMB(cdp);
-                const rec = { op, w, h, n, px: a.px, dRenderer: mid.rendererMB - before.rendererMB, dGpu: mid.gpuMB - before.gpuMB, gcRenderer: aft.rendererMB - mid.rendererMB, gcGpu: aft.gpuMB - mid.gpuMB };
+                const rec = { op, w, h, n, px: a.px, dRenderer: mid.rendererMB - before.rendererMB, dGpu: mid.gpuMB - before.gpuMB, dBrowser: mid.browserMB - before.browserMB, gcRenderer: aft.rendererMB - mid.rendererMB, gcGpu: aft.gpuMB - mid.gpuMB, gcBrowser: aft.browserMB - mid.browserMB };
                 nativeChurn.push(rec);
-                console.log(`[cw] ${op} ${w}x${h} n=${n} (${fmt(estMB(a.px), 0)} MB 緩衝): 做完 renderer ${fmt(rec.dRenderer, 0)} gpu ${fmt(rec.dGpu, 0)}；gc 後 renderer ${fmt(rec.gcRenderer, 0)} gpu ${fmt(rec.gcGpu, 0)} MB`);
+                console.log(`[cw] ${op} ${w}x${h} n=${n} (${fmt(estMB(a.px), 0)} MB 緩衝): 做完 renderer ${fmt(rec.dRenderer, 0)} gpu ${fmt(rec.dGpu, 0)} browser ${fmt(rec.dBrowser, 0)}；gc 後 renderer ${fmt(rec.gcRenderer, 0)} gpu ${fmt(rec.gcGpu, 0)} browser ${fmt(rec.gcBrowser, 0)} MB`);
             }
         }
     }
