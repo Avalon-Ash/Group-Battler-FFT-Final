@@ -12,8 +12,8 @@ import { ULT_SEQUENCE } from "../ult_visuals";
 const NO_COLOR: string[] = [];
 const still = { speed: 0, shape: 'POINT', colors: NO_COLOR } as const;
 
-/** 命中柔光的不透明度：奧義命中包的柔光與 basic_parts.flash 共用（vfx-relook S2） */
-export const IMPACT_GLOW_ALPHA = 0.65;
+/** 奧義命中包柔光的不透明度（範圍版與單體版共用） */
+const IMPACT_GLOW_ALPHA = 0.65;
 
 /** 零件 emitter 的共通預設 */
 export function part(cfg: Omit<EmitterConfig, 'colors' | 'speed' | 'shape'> & Partial<Pick<EmitterConfig, 'speed' | 'shape' | 'shapeRadius'>>): EmitterConfig {
