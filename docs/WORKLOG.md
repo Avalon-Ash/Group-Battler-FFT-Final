@@ -1306,3 +1306,38 @@
 | 派工單「淡出進度取自既有死亡動畫的擁有者，不另記時間」 | 把 `UnitDeathPainter` 裡的區域計算抽成 `computeDeathFade`，painter 與打光都讀它；兩種光曲線都只由 `deathTimer` 導出，可以拍兩版比 | helped |
 | 派工單「有一位認為變差就不留」 | 4b、4c 各自有一位判某張較差（其他判斷偏好新版），照規則不留，程式留在本機分支 | helped |
 | 顧問「4b 要在正好是 4b 的樹上錄、4c 先停放」 | 4c 先 stash，4b 在工作樹切到它的 commit 拍、跑打光保真，兩項差異沒混在一起 | helped |
+
+### EA. 2026-11-29 打光的方塊暗影、屍體淡出跳變、4c 重評（輪班 QUEUE 第 12 包 lit-shadow；A 線 Opus 5.5 子代理，分支 `feat/lit-shadow`，從 main `d2e89615` 開、中途合進 `498329f0`；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
+- **結論**：三項做了一項。12a 方塊暗影查到來源並修好（`c3d8c7f8`，盲評兩位都沒判較差）；12b 屍體淡出跳變修好了，但三版做法都會動到所有直立物的邊緣，第三版盲評一位多張低信心判較差，照規則不留（本機分支 `backup/lit-shadow-12b` `1a24fd05`）；12c 4c 接在 12a 上重評，一位多張低信心判較差，照規則擱置（本機分支 `backup/lit-shadow-12c` `c100717b`）。
+- **12a 來源**（探針 `tools/ui-e2e/out/lit-shadow/close-shot.mjs`，凍結戰鬥、拉近 2.4 倍，可在頁面裡暫改 `LIGHTING` 欄位分離成因，`--geo` 讀出 GL 幾何遮罩）：把月光影子、全部投影、接觸暗部、邊光、單位點光各自關掉，暗塊都還在；打光關閉（`lit=0`）時那裡是前方高地塊的側面；幾何遮罩把那塊標成直立物（`close/zoom_DESERT.png`、`close/zoom_ICE.png`：lit／off／geo 三欄）。原因：障礙物（與單位）的精靈下半部被前方高地塊蓋住，`LightingPass.tag` 不重畫地塊，幾何遮罩不知道它被擋，那些地塊像素被當成直立物打光（法線朝鏡頭，吃不到月光），邊緣是半解析度遮罩放大後的階梯。這正是 HANDOFF §2 O 第 3 點「被前方高地塊擋住的單位遮罩會多一塊」，障礙物也一樣。
+- **12a 做法**：地塊 op 在 `GeoMaskGpu` 裡當遮擋物：地塊柱的外形與頂面中心和遮擋剪影同一套（`SilhouetteMask.columnShape`、新的 `columnTopOf`，RenderSpec §13），先只寫深度（深度＝本幀 op 順序，24 位元深度，掛在幾何遮罩的 render target 上），直立物貼圖再做深度測試（不寫深度，直立物之間照舊 source-over）。掉落中的地塊（`op.z < 0`，淡出中）不當遮擋物。不改排序鍵與座標，RenderSpec §1 尾段、`GeoMaskGpu`／`LightingPass` 檔頭同步。特效、玩法標示遮罩的挖洞仍不受地塊擋；岩柱旁沿地面找投影物的月光影子仍有階梯邊（16 步取樣，評審在 12a 新版也看到）。
+- **12a 驗證**：近拍 `close/cmp12a_DESERT.png`、`cmp12a_ICE.png`；`perf:lit` 對照板 `tools/ui-e2e/out/lit-shadow/before/`（改前）與 `a12/`（`node tools/ui-e2e/lit-shots.mjs --walk 60 --out lit-shadow/a12`），打光那欄只差障礙物腳下被地塊擋住的區域（各場景 657～1889 個像素，`a12` 對 `before` 逐像素比）。盲評兩位 Sonnet、九張板（`blind/12a_*`，左右對調，答案在 scratchpad）：一位 8 張判新版較好、1 張分不出；一位 7 張較好、2 張分不出（其中沙漠近拍「分不出、微偏舊版、低信心」）。沒有人判較差。
+- **12a 閘門**（主資料夾，HEAD `c3d8c7f8`）：`npm run lint` 過；`npm test` 186 檔 1714 項過（第一次 `AgentOwnership` 把新欄位名 `order` 當成 Agent 欄位，改名 `opOrder`）；`npm run build` 過（進入點 254.6／257.5 kB）；`npm run knip` 無輸出；`node tools/ui-e2e/runtime-smoke.mjs` PASS；`node tools/ui-e2e/perf-ab.mjs --assert` 過（ratio 1.00，04:14～04:17；這段 HEAVY 的那一行在我占用中被刪掉，不知道是誰，量測期間 B 線的 LOG 寫它 04:14:18 已放掉）。
+- **保真（今晚文字漂移，不重錄、不碰基準）**：容差照指揮的定義，用分支起點（`d2e89615`，引擎與 `498329f0` 相同）連拍兩次（`tools/ui-e2e/out/lit-shadow/fid2.sh start1`、`start2`，02:51、02:57），兩次之間的差就是容差：Canvas 2D 只有 ICE 23 px（最大差 2 級）、battle_frozen 26 px（2 級），其餘 0；打光那組 ICE 14 px（1 級），其餘 0。另外今晚參考點（指揮的 `night-ref-2899`）對 start2 是 ICE 30 px，所以 ICE 容差取三對裡最大的 30 px。判定腳本 `tools/ui-e2e/out/lit-shadow/pixeq.py`（逐像素，退出碼判）：
+  - Canvas 2D 六張（`fid/a12/c2d`）對 start1、start2、night-ref 三個參考都在容差內（`python pixeq.py <ref> fid/a12/c2d --tol ICE:30:2,battle_frozen:26:2` 退出碼 0；最多是 ICE 21 px／2 級）。
+  - 打光六張對 start2：VOID 1123、FOREST 740、ICE 827、MAGMA 916、DESERT 2016、battle_frozen 156 個像素不同，差異圖 `fid/a12/litdiff/*_refdiff.png`、合併裁切 `fid/a12/litdiff_crops.png`：五個群系都只在障礙物腳下被前方地塊擋住的區域（預期元素）；battle_frozen 是畫面下方一個單位臉部的一條細帶（156 px、最大差 7 級），推測是被擋掉的那一小塊遮罩在半解析度邊緣的取樣，沒逐像素查證。`perf:fidelity:lit` 因此五張超門檻（battle_frozen 0.018 是今晚起點本來就有的文字漂移）——打光基準待白天照 `rebaseline-fidelity` §3 重錄，這一輪沒碰 `tools/ui-e2e/baseline/`。
+- **12a 成本**（`node tools/ui-e2e/lit-cost.mjs --repeat 2 --only direct,full_again,direct_again`，RTX 4070、2560×1440，工作樹 `C:\Git\_wt_lit_shadow_gate` 在同一次 HEAVY 占用裡依序切 `498329f0`、`c3d8c7f8` 兩輪，腳本 `tools/ui-e2e/out/lit-shadow/batch-cost.sh`，輸出 `cost.log`）：
+  | 輪 | 版本 | full − direct | full_again − direct_again | 最大雜訊欄 |
+  | :-- | :-- | --: | --: | --: |
+  | 1 | main `498329f0` | 3.00 | 2.96 | 0.53 |
+  | 1 | 12a `c3d8c7f8` | 2.95 | 3.35 | 1.64 |
+  | 2 | main | 2.97 | 2.91 | 0.89 |
+  | 2 | 12a | 3.00 | 3.05 | 1.04 |
+
+  四個數平均 main 2.96、12a 3.09 ms，差 +0.13 ms，在雜訊內（同一版本兩個參考之間就差到 0.4 ms，雜訊欄到 1.6 ms），沒超過 0.2 ms 的上限，但也量不出這一級。顯示卡字串四次都是 RTX 4070。這段占用的 HEAVY 那一行也在中途被刪掉（放掉時已不存在），B 線同時段的 LOG 沒寫在跑東西。
+- **12b 不留**：以前著色器用 `step(0.5, 覆蓋率)` 判斷是不是直立物；屍體覆蓋率是 `GEO.UNIT_COVERAGE` 0.68 × 淡出值，淡出到 0.735 那一幀整具屍體從單位翻成地面。量法：`tools/ui-e2e/out/lit-shadow/death-strip.mjs`（第 250～300 幀逐格），`lumjump.py` 算屍體方框的平均亮度、相鄰幀最大差，門檻 2.5 級（`lit=0` 同一段自然起伏最大 1.36 的約兩倍）。改前 8.33 級（276→277 幀），紅。三版：
+  1. 權重＝覆蓋率 ÷ 0.68（夾到 1）：跳變消失；盲評一位判新版死亡板較好，另一位沙漠近拍判新版較差（岩柱邊多一圈橘色亮邊，中低信心）。
+  2. smoothstep 窄帶 [0.6, 0.85]：淡出最陡那一幀仍跳 2.60 級，過不了自己的門檻，沒送評。
+  3. 線性帶 [0.55, 0.9]（`UPRIGHT_RAMP`，帶中間約等於舊門檻）：最大跳 2.22 級（落在 285 幀，三個版本與 `lit=0` 都有的自然起伏），`lit=0` 死亡連拍和改前逐像素相同（`UnitDeathPainter` 的 `globalAlpha` 改成乘上去，主畫布不變）。盲評兩位新評審、十二張板（`blind/12bs_*`）：死亡板兩位都判新版較好；靜態畫面只差 1 px 的輪廓明暗，一位偏好新版的暗輪廓，另一位偏好舊版較亮的輪廓，七張低信心、一張中信心（森林近拍）判新版較差。照規則不留。
+  結論：只用覆蓋率一個數，邊緣的反鋸齒和屍體的淡出分不開，任何連續權重都會動到所有直立物的邊緣。要再做，得把淡出另外帶進幾何遮罩（例如另一個通道），讓沒有屍體的畫面和現在逐像素相同，只拿死亡板去盲評；那是遮罩格式的改動，沒做。
+- **12c 擱置**：`54606caa` 接到 12a 上（`GeoMaskGpu` 衝突合併：`iStamp.w` 給影子不透明度、`iOrder.x` 給 op 順序；幾何遮罩的 render target 掛深度，月光影子那一趟不做深度測試，因為影子落在之後才畫的地塊上）。對照板 `c12/`、近拍 `close/*_c12_base.png`，和 12a 比。盲評兩位新評審、十一張板（`blind/12c_*`）：一位冰原兩張、VOID 近拍判新版較好，其他分不出；另一位沙漠近拍、森林全景判新版較好，冰原兩張、沙漠全景、凍結戰鬥判新版較差（都是低信心，理由是舊版沿地面找投影物的長影「方向感、立體感較強」），連拍兩位都看不出閃爍。照規則擱置。
+- **HEAVY**：每一行帶 PID（`tools/ui-e2e/out/lit-shadow/heavy.sh`，60 秒輪詢）；單次占用都在 10 分鐘內，批與批之間隔 2 分鐘。第一次探針外層用 `timeout 600` 包住等待迴圈，排隊時被殺，什麼都沒跑；之後只把 `timeout 540` 包在實際指令上。
+- **e2e**：`npm run e2e:play`（04:26，HEAD `c3d8c7f8`）ALL PASSED，100 項全過。
+- **沒驗的**：iPhone；`e2e:ui`（12a 不動單位邊緣，只跑 `e2e:play`）；單位走到高台後面時遮擋物邊緣的接縫（`--walk 60` 那段沒有經過高台）；地塊柱的外形是凸包，不是地塊精靈的實際像素，地塊頂面邊緣的細節差一兩個像素。
+- **回退**：`git revert c3d8c7f8`（遮擋物只加在 `GeoMaskGpu` 與 `LightingPass.tag` 的地塊分支，`SilhouetteMask.columnTopOf` 是抽出來的同一個計算，回退不影響遮擋剪影）。
+
+| 合約改動 | 實際造成的行為差異（在哪看到） | 判定 |
+| :-- | :-- | :-- |
+| 派工單「先查明來源再修」 | 先用暫改 `LIGHTING` 的變體逐項關掉，五種光與影都排除後才讀幾何遮罩，找到真正的成因（不是影子） | helped |
+| 指揮「保真容差用起點連拍兩次的差」 | ICE、battle_frozen 有 23～30 px 的同版本差，逐像素相同的要求會讓不打光的畫面也判紅；照容差判，三個參考都過 | helped |
+| 派工單「有一位判較差就不留」 | 12b 第三版、12c 各有一位多張低信心判較差，另一位偏好新版；照規則不留，程式在本機分支 | neutral |

@@ -48,6 +48,7 @@ export class RenderSpec {
         s += "屍體（CORPSE op）和活著的單位同一類：剪影（UnitRenderSystem.drawCorpseSilhouette，同一個 UnitDeathPainter）進幾何遮罩，點光乘上倒下動畫的剩餘比例（deathMotion.computeDeathFade.fall，精靈淡出也讀它），不當投影物。\n";
         s += "幾何遮罩（單位剪影、障礙物，ADR 0032）由 GL 畫：painter 貼精靈經 SpriteCapture.blit，tag 在擷取畫布上跑同一個 painter（drawSilhouette、RenderDispatcher.dispatch），\n";
         s += "取得來源圖、來源矩形、目的矩形與當下變換，GeoMaskGpu 用 instanced quad 畫進同解析度的遮罩貼圖；位置與變換全部來自 painter，打光目錄不重算。\n";
+        s += "幾何遮罩裡地塊 op 是遮擋物：外形與頂面中心和 §13 同一套（SilhouetteMask.columnShape、columnTopOf），只寫深度（深度＝本幀 op 順序），比它早畫的直立物被它蓋住的部分不進遮罩（畫面上那裡是地塊）；掉落中的地塊（z < 0）不當遮擋物。不改任何排序鍵與座標。\n";
         s += "仿光效零件（ADR 0031）：通道啟用時，柔邊加法的 glow（PartSpec.partLight 唯一定義）由 drawPart 在世界畫布上登記成一盞點光（中心＝drawPart 當下變換的畫點，不另算高度），\n";
         s += "只畫縮小核心（LIGHTING.PART_LIGHT.CORE_SCALE）；遮罩重畫同一個 op 時照世界那一趟的盞數一一對應。排不進上限、其他畫布（鋪設平面、主畫布）照舊貼圖。不改任何繪製點與排序鍵。\n\n";
 
