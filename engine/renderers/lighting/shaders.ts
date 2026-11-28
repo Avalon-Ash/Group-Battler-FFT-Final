@@ -205,7 +205,8 @@ void main(){
     light += s.unit * uUnitFill;
 
     vec3 lit = albedo * mix(mix(light, vec3(uInfoGain), info), vec3(uEmissiveGain), glow);
-    o = vec4(mix(sky, lit, w.a), 1.0);
+    // alpha＝特效權重：合成那一步依它在環境的色調映射與特效的保色相曲線之間混合（rgb 不動，泛光照舊）
+    o = vec4(mix(sky, lit, w.a), glow * w.a);
 }`;
 
 export const BRIGHT_FRAG = `#version 300 es
@@ -222,17 +223,34 @@ void main(){ vec3 c = texture(tColor, vUv).rgb * 0.227027;
   c += (texture(tColor, vUv + uDir * 3.2308).rgb + texture(tColor, vUv - uDir * 3.2308).rgb) * 0.070270;
   o = vec4(c, 1.0); }`;
 
-/** 泛光、曝光、暗角、色調映射、暗部偏藍亮部偏暖；輸出 sRGB、不透明 */
+/**
+ * 泛光、曝光、暗角、色調映射、暗部偏藍亮部偏暖；輸出 sRGB、不透明。
+ * 特效像素（tColor.a＝著色時的特效權重）的亮部保色相（ADR 0033）：逐通道 filmic 會把飽和的亮色壓成奶白
+ * （vfx-relook §2.2）。特效先乘 uFxNorm（＝FX_TONE.EXPOSURE ÷（EMISSIVE_GAIN × 曝光），相對畫出來的顏色），
+ * 中間調照環境同一條曲線（暗部的彩度照舊），最大通道映射後落在 uHueFrom～uHueTo 之間逐步換成
+ * 「三通道同比例、最大通道走 filmic」的保色相版本。
+ */
 export const COMPOSITE_FRAG = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o;
-uniform sampler2D tColor, tBloom; uniform float uBloom, uExposure, uSplit, uVignette;
+uniform sampler2D tColor, tBloom; uniform float uBloom, uExposure, uSplit, uVignette, uFxNorm, uHueFrom, uHueTo;
 vec3 filmic(vec3 x){ x = max(x, 0.0); return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 tone(vec3 x){
+    vec3 c = filmic(x);
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return c * mix(vec3(1.0 - uSplit, 1.0, 1.0 + uSplit * 1.4), vec3(1.0 + uSplit, 1.0, 1.0 - uSplit * 0.8), smoothstep(0.08, 0.6, l));
+}
 void main(){
-    vec3 c = (texture(tColor, vUv).rgb + texture(tBloom, vUv).rgb * uBloom) * uExposure;
+    vec4 hdr = texture(tColor, vUv);
+    vec3 c = (hdr.rgb + texture(tBloom, vUv).rgb * uBloom) * uExposure;
     vec2 q = (vUv - 0.5) * vec2(1.0, 0.92);
     c *= mix(1.0 - uVignette, 1.0, smoothstep(0.95, 0.3, length(q) * 1.25));
-    c = filmic(c);
-    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c *= mix(vec3(1.0 - uSplit, 1.0, 1.0 + uSplit * 1.4), vec3(1.0 + uSplit, 1.0, 1.0 - uSplit * 0.8), smoothstep(0.08, 0.6, l));
-    o = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
+    vec3 e = tone(c);
+    if (hdr.a > 0.0) {
+        vec3 x = max(c * uFxNorm, 0.0);
+        float m = max(x.r, max(x.g, x.b));
+        float fm = filmic(vec3(m)).r;
+        vec3 keep = x * (fm / max(m, 1e-4));
+        e = mix(e, mix(tone(x), keep, smoothstep(uHueFrom, uHueTo, fm)), hdr.a);
+    }
+    o = vec4(pow(e, vec3(1.0 / 2.2)), 1.0);
 }`;

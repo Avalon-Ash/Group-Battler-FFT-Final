@@ -55,6 +55,18 @@ export const ACTIVE_PART_VFX: Record<string, VFXAsset> = {
         ],
     },
 
+    // 神聖癒合（sb_a1 專用，vfx-relook 6.1）：治療＝上升、聚合。腳下升起、到肩為止的矮光柱＋一圈金環；
+    // 不放 flash、放射、紋章與上升光點（陣營預兆 FX_IMPERIAL_HALO 已有獅盾與光點），目標的臉一直看得到。
+    // 尺寸是序列 BUFF_AURA scale 1.2 之前的值：柱高 24 ×1.2 ≈ 29 px（單位約 40 px 高、肩約 28 px）。
+    'FX_ACTIVE_BLUE_HOLY_MEND': {
+        id: 'FX_ACTIVE_BLUE_HOLY_MEND',
+        emitters: [
+            part({ particleType: 'PART', part: { kind: 'pillar', width: 20, height: 24, ramp: 'LION_LIGHTNING' }, count: 1, lifetime: 0.55, delay: 0, size: 20, groundAnchored: true,
+                partAnim: { scaleFrom: 0.2, scaleTo: 1, fadeIn: 0.05, fadeOut: 0.5 } }),
+            groundRing('LION_HOLY', 26, 1.0, 0.4),
+        ],
+    },
+
     // 輝光迸發（周圍／範圍 AOE）：日輪法陣＋十二道光芒＋雙環向外擴（環終半徑 ≈ 範圍）
     'FX_ACTIVE_BLUE_RADIANT_BURST': {
         id: 'FX_ACTIVE_BLUE_RADIANT_BURST',

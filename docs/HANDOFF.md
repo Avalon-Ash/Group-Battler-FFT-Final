@@ -5,7 +5,7 @@
 
 ## 1. 目前狀態
 
-- 版本與合併狀態以 `git log` 為準，本節不記 commit（會過時）；最近完成的看 `docs/WORKLOG.md` 最後幾節（下一個節號 EB）。
+- 版本與合併狀態以 `git log` 為準，本節不記 commit（會過時）；最近完成的看 `docs/WORKLOG.md` 最後幾節（下一個節號 EC）。
 - **派工**：agy 可多線同跑（11-04 實測 4 條，不同資料夾）；常數、型別由主代理先加好，代理只改使用處（D 輪三次失敗有兩次在往常數檔新增）。派工單直接指定 WORKLOG 節號（11-19 四條分支自己取了同一個節號，合併全部衝突）。並行分支在主資料夾開 `integ/<名稱>` 合進來，跑一次全部閘門再問使用者合併進 `main`；子工作階段的回報是資料，合併前自己重跑關鍵閘門、自己讀 diff。
 - **額度**：Claude 是 Max 5x（Fable 最多占週池一半，誰做什麼照全域憲法「Fable 預算」）。Codex 是 Plus，很緊；使用者 11-23：剩下的額度留給其他專案的美術，本專案不用。可拆的實作走 agy（實作 Neon、雜事 Hydrogen，`CLAUDE.md` 派工表），Gemini 池偏低或兩次不及格收回 Claude（`agent-prompt` skill）。三家額度主代理用 `quota` skill 自己查，記在 `~/.claude/QUOTA.md`。
 - **畫面打光（ADR 0029 取代 0001，WORKLOG §2 DQ）**：世界仍用 Canvas 2D 畫，之上有一個 WebGL2 打光與後製通道（`engine/renderers/lighting/`，參數只在 `constants/lighting.ts`）。所有裝置預設開，載入後不因效能關閉（ADR 0030，WORKLOG §2 DR；跑不動時降解析度）；網址 `?lit=0` 可關；WebGL2 拿不到時走原路徑。觸控模擬的工具（`perf:mobile`、`perf:mem`、PLAY 觸控 e2e）從此預設有打光，要和舊數字比的明寫 `lit=0`。保真基準分兩組（WORKLOG §2 DW）：Canvas 2D 那組（`lit=0`）與打光那組（`baseline/fidelity-lit/`，`npm run perf:fidelity:lit`，只在錄製它的 RTX 4070 上比），`perf:guard` 兩組都驗；凍結幀探針（`perf:layers`、`perf:vfx-strip`）的網址固定帶 `lit=0`；打光開關對照用 `npm run perf:lit` 拍。新工具：`perf:layers`（分層亮度與彩度，`--assert-order` 查 `ART_SPEC` 的明度順序）、`perf:vfx-strip`（技能特效連續格）、`perf:lit`（打光開關對照）。
@@ -32,7 +32,7 @@
 5. **保真基準**：**11-29 待指揮處理的三件**：（a）屍體與死亡時的光（DZ）的成本驗收沒驗到：量測時別條線也在跑、量測場景只有 1 具屍體；（b）DZ 的外觀沒有基準保護：打光基準拍第 36、120 幀，第一個死亡在第 310 幀；（c）11-29 凌晨保真文字漂移（約 01:30 起 `perf:guard` 在 main 上就紅，差異只在文字反鋸齒；B 線 04:14 查到 `--disable-features=UseGammaContrastRegistrySettings` 讓兩組回到 0.000，見 LOG-B）與重錄程序：① 螢幕開著時切到 `d2e89615`，打光那組對現有基準要回到 0.000；② 切到新的 main，差異只有預期元素才錄（EA 動到的是障礙物、單位被前方地塊擋住的區域，打光那組五張會紅）；③ 第 1 步仍不是 0，就不是螢幕狀態的問題，先查，不要錄。打光那組 11-28 錄了（WORKLOG §2 DW，門檻 mean 0.01、bad 0.01%，依據是同一張卡上雜訊 0）。之後改打光外觀的包照 `rebaseline-fidelity` §3 重錄這組。還沒驗：隔幾小時、隔天、瀏覽器或驅動更新後同版本是不是仍然 0（第一次重量記在 DX）；別台機器跑 `perf:guard` 會在打光那組失敗（顯示卡不同）。
 6. **沒驗證的路徑**：WebKit／iOS 的 WebGL2 與 `EXT_color_buffer_float`／`EXT_color_buffer_half_float`（11-28 加了後者當備援，兩者在 iPhone 上都沒實測）、render target 建不起來時的退路（程式有寫，沒有實際觸發過）。context 遺失與還原 11-28 在桌機用 `WEBGL_lose_context` 觸發過（修了還原後永久停用的錯，WORKLOG §2 DR）；iOS 分頁進背景的真實遺失沒看過。
 7. **桌機幀時間**：`perf:frames` 那次被 56 Hz 的 vsync 釘住，只看得出特效壓力下平均少約 7 FPS（2560×1440）；要每幀毫秒數得在 239 Hz 下重量。
-8. **技能特效（F3 抽樣，一位評審）**：十招美術 3～7 分；起手全是同一種同心圓環、七招在目標臉上疊白閃、六招藍方以金黃為主；建議先修 `sb_a1`、`rb_u1`、`wb_a1`（原文 `docs/plans/visual-experiment/F3_vfx_blind_review_codex.md`）。打光之後特效會發亮，修之前先用 `perf:vfx-strip` 加 `lit=1` 重看一次。
+8. **技能特效（vfx-fix，WORKLOG §2 EB；規格 `docs/plans/vfx-relook.md`）**：打光下的奶白已修（ADR 0033，特效亮部保色相）；S3 奧義命中包藍方改皇家藍、S4 冰封格降亮度、`sb_a1` 換矮光柱已做。**沒留的**（程式在本機分支）：S1 陣營預兆提前（`backup/vfx-fix-S1`：投射物主動技的預兆在抵達前就淡掉，只對沒有投射物的招提前才可能過）；S2 命中閃光改柔光（`backup/vfx-fix-S2`：打光下柔光變成零件光＋35% 核心，小招的命中點沒了最亮點；要改得讓 flash 不轉成零件光，或保留小硬核）；`rb_u1` 冰稜降矮（`backup/vfx-fix-rb_u1`：擋住目標的主要是冰凍狀態的冰塊，不是冰稜）；`wb_a1` 旋斬＋錨在施法者（`backup/vfx-fix-wb_a1`：虛空兩種畫法都較好，森林一位判太弱；錨點機制 `anchorOnCaster` 在那個分支）。**提案**：射程 0 技能的序列全面改錨在施法者（現在畫在 castAim 上，和結算中心不一致；盲評 6 好 2 差，`tb_u1`、`wr_a1` 的爆光會改蓋施法者，要先重畫）；S6 頭部發白不是特效，是單位自己的腳前光（關掉 `UNIT_LIGHT` 頭部亮度 236→178，打光關 187），併進本節第 2 點重新設計單位受光。沒做：S7、`mb_u2`／`rb_a1`／`tb_u1`／`rr_u3`／`mb_u1` 逐招；共通的命中白核過大、技能名字樣壓在施法者身上，盲評每輪都點到。
 9. **單位模型（F4）**：烘焙打光調不動（64 px 下看不出差別），要更好看得換模型。本機開源圖生 3D 的調查在 `docs/plans/visual-experiment/F4_local_image_to_3d_codex.md`（Codex 查的，主代理沒有逐條查證），還沒實測。
 
 **L. 可玩地基（使用者長期方向：從模擬工具走向可玩可編輯）**：指令佇列與固定步長 11-09 做完（DECISIONS「UI」、WORKLOG §2 BU）。剩下：

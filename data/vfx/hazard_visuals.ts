@@ -58,11 +58,12 @@ export const HAZARD_VISUALS: Record<HazardType, HazardVisualDef> = {
         spawnVfx: 'FX_HIT_RED_FEL',
     },
     /** 冰封：冰藍地面光＋矮冰塊（實心稜柱）＋冰晶與閃光 */
+    // 冰封格讀成冰面、不是發光地磚：地面光、冰塊、冰晶降亮度（vfx-relook S4；mb_u2 一次亮數十格）
     ICE: {
         layers: [
-            { spec: { kind: 'glow', radius: 40, ramp: 'LION_ICE' }, flat: true, alpha: 0.35 },
-            { spec: { kind: 'prism', radius: 38, height: 8, ramp: 'LION_ICE', style: 'solid' }, alpha: 0.7 },
-            { spec: { kind: 'shard', size: 14, shape: 'crystal', ramp: 'LION_ICE' }, count: 3, orbitRadius: 16, lift: 12, alpha: 0.95 },
+            { spec: { kind: 'glow', radius: 40, ramp: 'LION_ICE' }, flat: true, alpha: 0.2 },
+            { spec: { kind: 'prism', radius: 38, height: 8, ramp: 'LION_ICE', style: 'solid' }, alpha: 0.45 },
+            { spec: { kind: 'shard', size: 14, shape: 'crystal', ramp: 'LION_ICE' }, count: 3, orbitRadius: 16, lift: 12, alpha: 0.8 },
             { spec: { kind: 'glow', radius: 5, ramp: 'LION_ICE', hard: true }, lift: 20, pulse: { amp: 0.4, hz: 0.7 }, alpha: 0.7, decor: true },
         ],
         spawnVfx: 'FX_HIT_BLUE_ICE',
