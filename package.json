@@ -33,6 +33,8 @@
     "perf:mem": "node tools/ui-e2e/mem-probe.mjs",
     "perf:soak": "node tools/ui-e2e/soak.mjs",
     "perf:soak-raw": "node tools/ui-e2e/soak-raw.mjs",
+    "perf:canvas-workset": "node tools/ui-e2e/canvas-workset.mjs",
+    "perf:heavy": "node tools/ui-e2e/with-heavy.mjs",
     "gen:tokens": "node tools/run-ui-token-generator.mjs tools/gen-ui-tokens.ts",
     "gen:skill-glyphs": "node tools/assets/gen-skill-glyphs.mjs",
     "knip": "knip",
