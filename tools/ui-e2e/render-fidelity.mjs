@@ -56,7 +56,16 @@ const launchBrowser = async () => {
     // forced AMD iGPU gives VOID 0.295 / battle_frozen 0.160, the RTX 4070 0.207 / 0.000; unpinned runs on 2026-11-28
     // gave both families (0.296 / 0.177 before 18:41, 0.207 / 0.000 after 19:43), so the unpinned choice is inferred to
     // have switched (WORKLOG §2 DW). The lit set needs it regardless: shader output is GPU-specific.
-    const args = ['--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--force_high_performance_gpu'];
+    // Text anti-aliasing pin (docs/plans/fidelity-text.md): Chromium on Windows takes the canvas text gamma/contrast
+    // from the registry/DirectWrite of whichever display is primary at launch (ui/gfx/font_util_win.cc), so glyph
+    // coverage can change with the display topology (observed 2026-11-29 ~01:30: VOID 0.207 -> 0.208, battle_frozen
+    // 0.000 -> 0.018; the topology change itself is inferred, not proven). Disabling this feature makes Skia use its
+    // compiled-in constants instead. It does not pin ClearType on/off, pixel geometry or hinting (still read from the
+    // system); residual vs the old baseline and daytime checks: docs/plans/fidelity-text.md.
+    const args = [
+        '--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--force_high_performance_gpu',
+        '--disable-features=UseGammaContrastRegistrySettings',
+    ];
     if (process.env.E2E_BROWSER_PATH) {
         return chromium.launch({ executablePath: process.env.E2E_BROWSER_PATH, headless: true, args });
     }
