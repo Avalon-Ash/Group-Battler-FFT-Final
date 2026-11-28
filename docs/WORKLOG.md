@@ -1269,7 +1269,7 @@
 | 顧問「改完要證明命中點真的和產品一致，查浮空單位那 40 px 是不是產品的錯」 | 探針量到是 `physics.z` 約 43 的浮空單位，身體框照畫的位置，不是產品的錯 | helped |
 
 ### DZ. 2026-11-29 打光看得到的缺陷：屍體的光（輪班 QUEUE 第 4 包 lit-defects；主席 Opus 5.5 子代理，分支 `feat/lit-defects`；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
-- **結論**：四項做了一項。4a 屍體與死亡時的光做了（`fee39db1`）；4b 狀態層不被壓暗試了兩種做法，盲評不過、不做；4c 精靈形狀的月光影子試了三版，盲評不過、擱置；4d 地塊側面只寫提案（`docs/plans/lighting-pass.md` §7 G，連同「被前方高地塊擋住的單位遮罩多一塊」一起修）。
+- **結論**：四項做了一項。4a 屍體與死亡時的光做了（`fee39db1`）；4b 狀態層不被壓暗試了兩種做法，盲評不過、不做；4c 精靈形狀的月光影子試了三版，盲評不過、擱置；4d 地塊側面沒做（評估不必動排序與座標，提案可以直接照做：`docs/plans/lighting-pass.md` §7 G，連同「被前方高地塊擋住的單位遮罩多一塊」一起修；這一輪的時間花在 4b、4c 的三輪盲評）。
 - **4a 機制**（kept -> `fee39db1`）：以前 `LightingPass.tag` 對 CORPSE 直接返回，死亡那一幀單位離開幾何遮罩（保底受光、彩度跳成環境的）、點光瞬間消失；逐幀條帶看到單位在死亡白閃後先變黑再彈回。現在：`deathMotion.computeDeathFade`（純函式，只由 `deathTimer` 導出倒下進度 `fall` 與精靈淡出 `alpha`／`sink`）是唯一出處，`UnitDeathPainter` 改讀它（行為不變，Canvas 2D 保真 0 變化）；屍體經 `UnitRenderSystem.drawCorpseSilhouette`（同一個死亡 painter 的剪影，經 `SpriteCapture`）和活人同一類進幾何遮罩、在特效與標示遮罩挖洞；點光乘 `1 − fall`（倒下動畫 0.75 秒內熄掉）；屍體不當投影物。光跟精靈淡出的版本也拍了（死後約 4.3 秒才開始減弱）：屍體頂著和活人一樣亮的光池躺著，分不出誰還活著，不採用。RenderSpec §1 尾段、`LightingPass` 檔頭同步。
 - **4a 驗證**：對照板 `tools/ui-e2e/out/lit-defects/4a/`（`death-strip.mjs`：凍結戰鬥第 40 幀殺掉離其他人最遠的單位，-6～+340 幀逐格裁切；`before`＝main、`after_fall`＝採用、`after_body`＝跟精靈淡出）。盲評兩位 Sonnet（`blind/4a_r1.png`、`4a_r2.png`，新版一上一下）都判新版較好（7 對 5），理由都是「舊版 0～6 幀單位突然變黑再彈回」。`npm run lint` 過；`npm test` 1714 項過；`npm run build` 過（進入點 254.5／257.5 kB）；`npm run knip` 無輸出；`node tools/ui-e2e/runtime-smoke.mjs` PASS；`npm run perf:guard` 過：Canvas 2D 0.207／0.695／0.359／0.668／0.529／0.000（和 22:41 在同一分支改前跑的 `npm run perf:fidelity` 相同）、打光六張 0.000（保真畫面在第 36、120 幀，第一個死亡在第 310 幀，所以不必重錄）、效能護欄過（工作樹 `C:\Git\_wt_lit_defects_gate`，23:40 前後；主資料夾收尾再跑一次見下）。
 - **成本**（`node tools/ui-e2e/lit-cost.mjs --repeat 2 --only direct,full_again,direct_again`，RTX 4070、2560×1440，HEAVY 由 A 線獨占時量，時間見表）：主程式與 4a 在同一次 HEAVY 占用裡交替量兩輪（01:00 前後，工作樹 `C:\Git\_wt_lit_defects_gate` 依序切 `2899d5b1`、`fee39db1`），只比同一頁組裡的差：
@@ -1286,7 +1286,8 @@
 - **4c 擱置**（`54606caa`，本機分支 `backup/lit-defects-4c`）：地面像素的月光影子改讀一張 GL 畫的影子貼圖：同一批幾何遮罩 instance 當成轉向月亮的看板投到腳底平面（照螢幕平面的看板投，月光從側面來時只剩細線，`4c/dbg_shadow.png`）。三版：原寬（盲評一位判冰原較差：影子太淡、碎）；加四角柔邊（主席看圖太淡，沒送評）；寬 1.6、柔邊 0.75（盲評一位判沙漠較差、低信心：岩柱旁的方塊暗區；另三個判斷是較好或分不出）。對照板 `4c/close/`（`shadow-shot.mjs`）。兩位評審在新舊兩版都看到岩柱與冰晶腳下一塊方正、階梯邊的暗塊，不是這一項造成的，沒查。
 - **量測的干擾**：22:59～23:49 HEAVY 互斥有幾段失效（指揮通知：B 線凍結分段時頁面照跑、一支殘留 node 占用），那段時間量的成本差不採用；保真與 runtime-smoke 是逐像素或功能判定，不受影響。A 線的 HEAVY 輪詢從 60 秒改成 15 秒（60 秒時連續四次被 B、C 搶先）。主席用 PID 結束過兩個自己留下的殘留行程（`batch2.sh` 39276、`heavy.sh` 22212）。
 - **收尾驗證**（主資料夾，HEAD 是 4a 加文件）：01:03～01:20：`node tools/ui-e2e/runtime-smoke.mjs` PASS（battleTime 0.52→4.60 s）；`npm run perf:guard` 過（Canvas 2D 0.207／0.695／0.359／0.668／0.529／0.000、打光六張 0.000、效能護欄過）；`npm run e2e:ui` 352 項全過；`npm run e2e:play` 100 項全過。文件 commit 前 `npm run lint` 過；`npm test` 第一次 2 個檔紅（`StatusResume` 整檔載入失敗、`AgentRunner` 時序），單獨重跑 9 項全過，第二次全跑只剩 `AgentRunner`（Windows 專用的已知偶發），當時 B、C 線也在跑。
-- **沒驗的**：iPhone；屍體在 PLAY 主角死亡觀戰時的樣子；4d 提案沒有原型。
+- **看到、沒處理的**：屍體淡出中段還有一次小跳變。幾何遮罩的覆蓋率是 `GEO.UNIT_COVERAGE` 0.68 × 精靈淡出的不透明度，著色器以 0.5 為界判斷是不是直立物，所以淡出到約 0.735（死後約 4.62 秒）時屍體在一幀內從「單位」翻成「地面」，保底受光與彩度一起掉（逐幀條帶 `tools/ui-e2e/out/lit-defects/4a/fadecheck_death_strip.png`，276→277 幀看得出藍披風變暗、變灰；那時屍體已淡掉約三成）。死亡那一刻的跳變（這一項要修的）已經沒有。要修得讓著色器的「單位」權重連續（會動到所有單位的邊緣、要重錄打光基準），或讓覆蓋率不跟淡出走（跳變搬到最後一幀、而且淡出時地面會照單位打光），兩個都沒做。另外 `UnitDeathPainter.draw` 把 `globalAlpha` 設成淡出值（不是乘上去），所以屍體在特效與標示遮罩挖洞的強度是 1.0 × 淡出，活人是 0.68，兩者不一致。打光保真基準沒有蓋到屍體（畫面在第 36、120 幀），4a 的外觀沒有基準保護。
+- **沒驗的**：iPhone；屍體在 PLAY 主角死亡觀戰時的樣子；4d 提案沒有原型。`lit-cost.mjs` 的對照組是包住 `drawSilhouette` 來關掉單位遮罩重畫，屍體現在走 `drawCorpseSilhouette`，那些對照組關不到它（量測場景 1 具屍體）。
 - **回退**：`git revert fee39db1`。
 
 | 合約改動 | 實際造成的行為差異（在哪看到） | 判定 |
