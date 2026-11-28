@@ -3,6 +3,12 @@
  * Run:
  *   Record baseline: `node tools/ui-e2e/render-fidelity.mjs --record`
  *   Verify fidelity: `node tools/ui-e2e/render-fidelity.mjs`
+ *   Lighting pass on (ADR 0029/0030): add `--lit` to either command. It is a separate set in baseline/fidelity-lit/
+ *   with its own limits (LIT_LIMITS); the Canvas 2D set (baseline/fidelity/, lit=0) is never touched by --lit.
+ *   Every run pins the high-performance GPU and prints its WebGL renderer string ([fidelity] gpu); the lit set also
+ *   stores the recording GPU in
+ *   baseline/fidelity-lit/gpu.json and refuses to compare frames shot on another GPU (shader output is GPU-specific).
+ *   Every current frame is written to out/fidelity[-lit]/<scene>_curr.png (evidence for re-recording).
  *
  * Deterministic harness:
  *   - Fixes Math.random with mulberry32 (seeded).
@@ -17,20 +23,40 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const BASELINE_DIR = join(here, 'baseline', 'fidelity');
-const OUT_DIR = join(here, 'out', 'fidelity');
+const isRecord = process.argv.includes('--record');
+const isLit = process.argv.includes('--lit');
+const SET_NAME = isLit ? 'fidelity-lit' : 'fidelity';
+const BASELINE_DIR = join(here, 'baseline', SET_NAME);
+const OUT_DIR = join(here, 'out', SET_NAME);
+const GPU_META = join(BASELINE_DIR, 'gpu.json');
 mkdirSync(BASELINE_DIR, { recursive: true });
 mkdirSync(OUT_DIR, { recursive: true });
 
-const isRecord = process.argv.includes('--record');
 const START_TEXT = 'START SIMULATION';
 const DICE_TITLE = '\u96a8\u6a5f\u751f\u6210\u6230\u5834\u8207\u9663\u5bb9'; // 隨機生成戰場與陣容
 
-const MEAN_ABS_DIFF_LIMIT = 0.8;
-const BAD_PIXEL_PCT_LIMIT = 0.5;
+/** Canvas 2D set (lit=0). */
+const C2D_LIMITS = { meanAbsDiff: 0.8, badPixelPct: 0.5 };
+/**
+ * Lighting set (lit=1). Same metric as the Canvas 2D set (3x3-aligned mean |diff| and % of pixels off by >24 in a
+ * channel). Measured on 2026-11-28 (WORKLOG §2 DW), against the set recorded on the RTX 4070:
+ *   same GPU, same build: 5 verify runs x 6 scenes and the record-time determinism check, all exactly 0;
+ *   same build on the other GPU (AMD iGPU): mean 0.075-0.132, bad 0.00% (refused anyway by gpu.json);
+ *   LIGHTING.EMISSIVE_GAIN 1.2 -> 1.1: battle_frozen mean 0.241 (biomes 0-0.013, they hold few effects), bad 0.00%.
+ * Same-GPU noise is 0, so the limits are the smallest step the printout resolves above it, not a noise multiple:
+ * mean 0.01 (EMISSIVE_GAIN 1.1 turns VOID, MAGMA and battle_frozen red; ICE 0.002 still passes), bad 0.01% (about
+ * 92 px of 1280x720 off by >24). A change below both on every scene passes; tighten to 0 only if hours-later runs
+ * stay at 0 (re-measured after the next package, WORKLOG §2 DW/DX).
+ */
+const LIT_LIMITS = { meanAbsDiff: 0.01, badPixelPct: 0.01 };
+const LIMITS = isLit ? LIT_LIMITS : C2D_LIMITS;
 
 const launchBrowser = async () => {
-    const args = ['--enable-gpu-rasterization', '--ignore-gpu-blocklist'];
+    // Both sets pin the high-performance GPU (dual-GPU machine). The Canvas 2D numbers depend on which GPU rasterizes:
+    // forced AMD iGPU gives VOID 0.295 / battle_frozen 0.160, the RTX 4070 0.207 / 0.000; unpinned runs on 2026-11-28
+    // gave both families (0.296 / 0.177 before 18:41, 0.207 / 0.000 after 19:43), so the unpinned choice is inferred to
+    // have switched (WORKLOG §2 DW). The lit set needs it regardless: shader output is GPU-specific.
+    const args = ['--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--force_high_performance_gpu'];
     if (process.env.E2E_BROWSER_PATH) {
         return chromium.launch({ executablePath: process.env.E2E_BROWSER_PATH, headless: true, args });
     }
@@ -180,9 +206,14 @@ const createHarnessContext = async () => {
         };
     });
 
-    // lit=0: the baselines cover the Canvas 2D path (ADR 0029); the lighting pass has its own shots (perf:lit).
-    await page.goto(`${baseUrl}?quality=0&mute&lit=0`, { waitUntil: 'networkidle' });
+    // lit=0: the Canvas 2D set (ADR 0029); --lit: the lighting set, which must really run the pass (no silent fallback).
+    await page.goto(`${baseUrl}?quality=0&mute&lit=${isLit ? 1 : 0}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 10000 }).catch(() => {});
+    if (isLit) {
+        await page.waitForFunction(() => window.__LIGHTING__ && window.__LIGHTING__ !== 'loading', null, { timeout: 10000 });
+        const state = await page.evaluate(() => window.__LIGHTING__);
+        if (!state.startsWith('active')) throw new Error(`--lit: lighting pass not active (${state})`);
+    }
     // 開頭的展示戰鬥在模擬流種子化前會借用 Math.random，與特效抽籤共用同一條序列：特效改動會讓展示單位走位不同、
     // 鏡頭停在別處，第一個擷取的場景（VOID）因鏡頭還沒收斂而整張偏移。一開始就種子化，讓擷取與特效抽籤脫鉤。
     await page.evaluate(() => window.__resetSeed(1337));
@@ -271,11 +302,29 @@ const captureBattleFrozen = async (page) => {
     });
 };
 
+/** WebGL renderer string (UNMASKED_RENDERER_WEBGL) from a throwaway context, not the game's canvas. */
+const readGpu = (page) => page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    const gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return gpu;
+});
+
+const pngBuffer = (dataUrl) => Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
+
 try {
     const { ctx, page } = await createHarnessContext();
     const sceneIds = await page.evaluate(async () => {
         return (await import('/data/scenes.ts')).SCENE_DB.map((x) => x.id);
     });
+    const gpu = await readGpu(page);
+    console.log(`[fidelity] set=${SET_NAME} gpu: ${gpu}`);
+    if (isLit && isRecord) writeFileSync(GPU_META, `${JSON.stringify({ gpu }, null, 2)}\n`);
+    if (isLit && !isRecord && existsSync(GPU_META)) {
+        const recorded = JSON.parse(readFileSync(GPU_META, 'utf8')).gpu;
+        if (recorded !== gpu) throw new Error(`--lit: set recorded on "${recorded}", this run is on "${gpu}"; shader output is not comparable across GPUs`);
+    }
     // 暖機：先丟掉一張，讓鏡頭從展示戰鬥收斂到固定地圖（第一張擷取原本會因鏡頭起點不同而整張偏移）。
     // __resetSeed 會把合成時間重設，漂浮地圖的起伏相位不受暖機影響。
     // 一張不夠：鏡頭還沒收斂時，第一個場景的基準會跟著展示戰鬥的亂數走（2026-11-02 VOID 因此隨行為樹節點數變動）。
@@ -320,7 +369,7 @@ try {
             console.log(`WARN: battle_frozen is not deterministic (meanAbsDiff=${check.meanAbsDiff}, badPixelPct=${check.badPixelPct}%). Excluding battle_frozen from baseline.`);
         }
 
-        console.log('\n[RECORD COMPLETE] Baseline recorded to tools/ui-e2e/baseline/fidelity/');
+        console.log(`\n[RECORD COMPLETE] Baseline recorded to tools/ui-e2e/baseline/${SET_NAME}/`);
     } else {
         console.log('== VERIFYING FIDELITY AGAINST BASELINE ==');
         let failed = false;
@@ -354,14 +403,16 @@ try {
                 { curr: currentDataUrl, base: baselineDataUrl }
             );
 
-            const isPass = diff.meanAbsDiff <= MEAN_ABS_DIFF_LIMIT && diff.badPixelPct <= BAD_PIXEL_PCT_LIMIT;
+            const isPass = diff.meanAbsDiff <= LIMITS.meanAbsDiff && diff.badPixelPct <= LIMITS.badPixelPct;
             const status = isPass ? 'PASS' : 'FAIL';
-            console.log(`[fidelity] ${sid.padEnd(16)}: meanAbsDiff=${diff.meanAbsDiff.toFixed(3)} (<= ${MEAN_ABS_DIFF_LIMIT}), badPixelPct=${diff.badPixelPct.toFixed(2)}% (<= ${BAD_PIXEL_PCT_LIMIT}%) | strict(no alignment): mean=${diff.strictMeanAbsDiff} bad=${diff.strictBadPixelPct}% -> ${status}`);
+            const label = isLit ? 'fidelity-lit' : 'fidelity';
+            console.log(`[${label}] ${sid.padEnd(16)}: meanAbsDiff=${diff.meanAbsDiff.toFixed(3)} (<= ${LIMITS.meanAbsDiff}), badPixelPct=${diff.badPixelPct.toFixed(2)}% (<= ${LIMITS.badPixelPct}%) | strict(no alignment): mean=${diff.strictMeanAbsDiff} bad=${diff.strictBadPixelPct}% -> ${status}`);
+            writeFileSync(join(OUT_DIR, `${sid}_curr.png`), pngBuffer(currentDataUrl));
 
             if (!isPass) {
                 failed = true;
                 const outPath = join(OUT_DIR, `${sid}_diff_curr.png`);
-                writeFileSync(outPath, Buffer.from(currentDataUrl.replace(/^data:image\/png;base64,/, ''), 'base64'));
+                writeFileSync(outPath, pngBuffer(currentDataUrl));
                 console.error(`  -> Saved failed frame to ${outPath}`);
             }
         }

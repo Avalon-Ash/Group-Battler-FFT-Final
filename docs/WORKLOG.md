@@ -1208,3 +1208,30 @@
 | :-- | :-- | :-- |
 | 派工單「單位剪影的來源矩形要有單一出處的查詢介面，不要在打光目錄裡重算」 | 主席沒有在打光目錄算影格與變換，改成讓 painter 經 `SpriteCapture` 交出貼圖參數；旋轉、翻滾、淡出的單位不用另寫一份就對得上（比對內部 0 差） | helped |
 | 派工單「新舊兩條路輸出的幾何遮罩要能比對」＋顧問「比著色器實際取樣的貼圖」 | 探針同一幀兩條路都畫、用 `readPixels` 讀兩張貼圖，不經 `getImageData` 的解預乘；邊緣與內部分開數 | helped |
+
+### DW. 2026-11-28 打光畫面的保真基準、保真漂移的來源（輪班 QUEUE 第 2 包 lit-baseline；主席 Opus 5.5 子代理，分支 `feat/lit-baseline`；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
+- **結論**：`render-fidelity.mjs` 多一組打光開啟（`lit=1`）的基準 `tools/ui-e2e/baseline/fidelity-lit/`（同樣的六張），`npm run perf:guard` 兩組都驗；Canvas 2D 那組一個位元組沒變。同一張顯示卡上同版本重拍是 0 差，門檻定在 mean 0.01、bad 0.01%。今天保真數字的漂移查到來源：無頭 Edge 沒固定時選到的顯示卡不同（推論，見下），現在兩組都固定用高效能 GPU。
+- **機制**：
+  - kept -> `--lit`（commit `bd4d1138`）：網址 `lit=1`、基準與輸出另一個資料夾、門檻 `LIT_LIMITS`；等 `__LIGHTING__` 回報 `active` 才拍，拿不到就失敗（不會靜靜退回 Canvas 2D）。錄製時把 `UNMASKED_RENDERER_WEBGL` 寫進 `gpu.json`，比對時顯示卡不同直接失敗（著色器輸出依顯示卡而不同）。兩組每次都印 `[fidelity] gpu:`，每張當前畫面存 `out/fidelity[-lit]/<scene>_curr.png`。
+  - kept -> 基準（commit `15a63cf3`，`node tools/ui-e2e/render-fidelity.mjs --lit --record`）：RTX 4070；錄製時 battle_frozen 兩個 context 0 差。和 Canvas 2D 那組並排在 `tools/ui-e2e/out/lit-baseline/c2d_vs_lit_sheet.png`（看過：六張都是打光後的畫面）。
+  - kept -> `perf:fidelity:lit`、`perf:fidelity:record:lit`，`perf:guard` 改成兩組都驗（commit `2a731725`）；`rebaseline-fidelity` §3 寫重錄打光那組的做法（`--record` 只補缺的圖，要重錄先刪）、別台機器在這一步失敗要照實回報。
+  - kept -> Canvas 2D 那組也固定 `--force_high_performance_gpu`（commit `7cfc66c1`，可單獨拿掉）。
+- **門檻怎麼定的**（全部 RTX 4070，同一個晚上）：
+
+  | 情況 | 指令 | mean（六張） | bad |
+  | :-- | :-- | :-- | :-- |
+  | 同版本重拍 5 次 | `node tools/ui-e2e/render-fidelity.mjs --lit` ×5 | 全部 0.000 | 0.00% |
+  | 同版本換 AMD 內顯 | `out/` 探針加 `--force_low_power_gpu --lit` | 0.075～0.132 | 0.00%（嚴格比對 ≤0.001%） |
+  | `EMISSIVE_GAIN` 1.2→1.1 | `npm run perf:guard`（暫改後 `git checkout` 還原） | VOID 0.011、ICE 0.002、MAGMA 0.013、FOREST／DESERT 0、battle_frozen 0.241 | 0.00% |
+  | `EMISSIVE_GAIN` 1.2→1.0 | `node tools/ui-e2e/render-fidelity.mjs --lit` | 0.021／0.000／0.004／0.023／0.000／0.414 | 0.00% |
+
+  同一張卡上雜訊是 0，所以門檻不是雜訊的倍數，是輸出看得出來的最小一階：mean 0.01、bad 0.01%（1280×720 約 92 px 差超過 24）。`EMISSIVE_GAIN` 1.1 讓 VOID、MAGMA、battle_frozen 紅、`perf:guard` 退出碼 1（Canvas 2D 那組照舊過、效能護欄沒跑到）；放得過的是六張都低於 0.01 的改動（例：1.1 時的 ICE 0.002）。這 5 次是錄完後幾分鐘內連拍的，隔幾小時或隔天是不是仍然 0 還沒量（DX 重量一次）。
+- **漂移的來源**：今天同一份 main 的 Canvas 2D 保真在 18:41 前是 0.296／0.659／0.302／0.614／0.500／0.177（`out/q3-guard.log`、`gate_perf_guard.log`），19:43 後是 0.207／0.695／0.359／0.668／0.529／0.000（`geo-fid-head1.log` 起）。同一份程式只改啟動旗標（`out/fidelity-drift-probe.mjs`）：強制 AMD 內顯 0.295／0.659／0.303／0.615／0.500／0.160，強制 RTX 4070 和不帶旗標（這次選到 RTX）都是 0.207／0.695／0.359／0.668／0.529／0.000。地形五張和下午那組差 ≤0.001，所以推論下午沒固定時落在內顯；battle_frozen 0.160 對 0.177 沒對上，這 0.017 的來源沒查。不是 HUD 字型邊緣：同一張卡上重拍是 0 差。全域環境事實寫的「無頭 Chrome／Edge 預設選 AMD 內顯」今晚沒有成立（不帶旗標選到 RTX），沒改全域檔，回報給指揮。
+- **驗證**（HEAD `7cfc66c1`）：`npm run lint` 過；`npm test` 1714 項 1 項紅（`AgentRunner` 時序，Windows 專用的已知偶發），單獨重跑 `npx vitest run tests/AgentRunner.test.ts` 7 項過；`npm run build` 過（進入點 254.4／257.5 kB）；`npm run knip` 無輸出；`node tools/ui-e2e/runtime-smoke.mjs` PASS（battleTime 0.52→4.57 s）；`npm run perf:guard` Canvas 2D 0.207／0.695／0.359／0.668／0.529／0.000（和今天 main 20:06 的 `npm run perf:fidelity` 相同，兩邊都是 RTX 4070）、打光六張 0.000、效能護欄過；`git diff --quiet main -- tools/ui-e2e/baseline/fidelity` 退出碼 0。`npm run e2e:ui` 兩次各 2 項紅，全在 PLAY 觸控／瞄準的已知偶發類：第一次 iPhone 直向與橫向 K4「技能鈕拖到敵人放開」（直向打到另一個敵人 RED-0009、橫向沒送出指令），第二次 iPhone 橫向 K4「點己方身後地面」「單指滑動」（都沒送出指令，點都在 y=100）；這一包沒改 PLAY 與輸入程式，留給 DX。
+- **沒驗的**：別台機器（`gpu.json` 不同會直接失敗，這是刻意的）；隔幾小時以上的雜訊；瀏覽器或顯示卡驅動更新後的數字。
+- **回退**：`git revert 7cfc66c1`（只拿掉 Canvas 2D 固定顯示卡）；整包依序 revert 文件 commit、`7cfc66c1`、`2a731725`、`15a63cf3`、`bd4d1138`。
+
+| 合約改動 | 實際造成的行為差異（在哪看到） | 判定 |
+| :-- | :-- | :-- |
+| 派工單「門檻要定得住漂移，先連拍量同版本的差再定」 | 先量才發現同一張卡上是 0、漂移來自換顯示卡，改成固定顯示卡＋`gpu.json` 擋，而不是把門檻放大去吃漂移 | helped |
+| 顧問「紅色驗收要用最後的門檻、經 `perf:guard` 再跑一次」 | 第一次 `EMISSIVE_GAIN` 實驗用的是門檻 0；改成 0.01 後重跑才確認紅的是哪三張、`perf:guard` 退出碼 1 | helped |

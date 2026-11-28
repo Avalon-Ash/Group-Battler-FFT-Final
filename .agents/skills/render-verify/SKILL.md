@@ -23,8 +23,9 @@ node tools/ui-e2e/runtime-smoke.mjs --query=glow=1    # 有開關的功能，帶
 
 ## 3. 保真與效能
 ```bash
-npm run perf:guard      # 保真 6 張 + perf A/B；失敗時差異圖在 tools/ui-e2e/out/fidelity/
+npm run perf:guard      # 保真 Canvas 2D 6 張 + 打光 6 張 + perf A/B；失敗的畫面在 tools/ui-e2e/out/fidelity/、out/fidelity-lit/
 ```
+- 打光那組只能在錄製它的顯示卡上比（`baseline/fidelity-lit/gpu.json`）；別台機器在這一步失敗時寫「打光保真未驗（顯示卡不同）」，不改基準。
 - 保真失敗而變動是預期的：**不准直接重錄**，改走 `rebaseline-fidelity` skill。
 - 要證明「畫面沒變」（重構、搬常數），不能拿兩次執行的 meanAbsDiff 比：同一台機器、不同次執行就會漂移（2026-10-29 O5a：程式碼沒變，`battle_frozen` 0.001→0.164）。做法是同環境 A/B：同一次執行裡切換改前（HEAD）與改後程式碼，各截同一組場景，逐像素比較，要 0 差異；刻意的畫面變更則用遮罩證明差異只在預期範圍內。
 - 幀時間量測（`perf:frames`）只在使用者主螢幕跑，雲端與副螢幕的數字不可信。
