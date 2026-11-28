@@ -10,11 +10,10 @@
 //   env: PL_ANALYZE_ONLY=<json file under out/> re-runs only the analysis.
 import { createServer } from 'vite';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, getEnvInfo, assertMainGpu, START_TEXT, DICE_TITLE } from './lib/perf-common.mjs';
-import { cacheRegistryPlugin, installTrackers, takeFrames, collectSnapshot, frameStats } from './lib/lifecycle-probe.mjs';
+import { cacheRegistryPlugin, installTrackers, takeFrames, collectSnapshot, frameStats, procMemory } from './lib/lifecycle-probe.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -137,29 +136,6 @@ if (process.env.PL_ANALYZE_ONLY) {
     const rows = report(d.samples, d.config.SAMPLE_S);
     writeFileSync(join(outDir, 'perf_lifecycle_analysis.json'), JSON.stringify(rows, null, 2));
     process.exit(0);
-}
-
-// ---------------- process memory (browser process tree, Windows) ----------------
-async function procMemory(bcdp) {
-    try {
-        const info = (await bcdp.send('SystemInfo.getProcessInfo')).processInfo;
-        const ids = info.map((p) => p.id).join(',');
-        const raw = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Id ${ids} -ErrorAction SilentlyContinue | Select-Object Id,WorkingSet64,PrivateMemorySize64 | ConvertTo-Json -Compress`], { encoding: 'utf8', timeout: 30000 });
-        let rows = JSON.parse(raw);
-        if (!Array.isArray(rows)) rows = [rows];
-        const byId = new Map(rows.map((r) => [r.Id, r]));
-        const out = {};
-        for (const p of info) {
-            const r = byId.get(p.id);
-            if (!r) continue;
-            const t = String(p.type).replace(/[^a-z]/gi, '');
-            out[`${t}_wsMB`] = +(((out[`${t}_wsMB`] || 0) + r.WorkingSet64 / 1048576)).toFixed(1);
-            out[`${t}_privMB`] = +(((out[`${t}_privMB`] || 0) + r.PrivateMemorySize64 / 1048576)).toFixed(1);
-        }
-        return out;
-    } catch (e) {
-        return { error: String(e.message).slice(0, 80) };
-    }
 }
 
 // ---------------- run ----------------

@@ -1,6 +1,7 @@
 // Shared helpers for the performance-lifecycle investigation (terrain-float-probe.mjs, perf-lifecycle-soak.mjs).
 // Evidence only: nothing here edits engine/ sources. Module-level Map/Set caches that are not exported are
 // exposed through an in-memory Vite transform (dev server only, no file on disk is touched).
+import { execFileSync } from 'node:child_process';
 
 /** Vite plugin: append `globalThis.__CACHE_REG[file:name] = name` for every top-level `const x = new Map/Set`. */
 export function cacheRegistryPlugin() {
@@ -324,6 +325,29 @@ export async function collectSnapshot(opts) {
 }
 
 // ---------- node-side helpers ----------
+/** Browser process-tree memory by process type (Windows; bcdp = browser CDP session). */
+export async function procMemory(bcdp) {
+    try {
+        const info = (await bcdp.send('SystemInfo.getProcessInfo')).processInfo;
+        const ids = info.map((p) => p.id).join(',');
+        const raw = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Id ${ids} -ErrorAction SilentlyContinue | Select-Object Id,WorkingSet64,PrivateMemorySize64 | ConvertTo-Json -Compress`], { encoding: 'utf8', timeout: 30000 });
+        let rows = JSON.parse(raw);
+        if (!Array.isArray(rows)) rows = [rows];
+        const byId = new Map(rows.map((r) => [r.Id, r]));
+        const out = {};
+        for (const p of info) {
+            const r = byId.get(p.id);
+            if (!r) continue;
+            const t = String(p.type).replace(/[^a-z]/gi, '');
+            out[`${t}_wsMB`] = +(((out[`${t}_wsMB`] || 0) + r.WorkingSet64 / 1048576)).toFixed(1);
+            out[`${t}_privMB`] = +(((out[`${t}_privMB`] || 0) + r.PrivateMemorySize64 / 1048576)).toFixed(1);
+        }
+        return out;
+    } catch (e) {
+        return { error: String(e.message).slice(0, 80) };
+    }
+}
+
 export const median = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
 export const pct = (a, q) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor((q / 100) * (s.length - 1)))]; };
 export const frameStats = (frames) => {
