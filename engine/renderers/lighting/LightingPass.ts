@@ -24,7 +24,9 @@
 // ║   幾何遮罩（UnitDeathPainter 的剪影，隨精靈淡出），光跟著倒  ║
 // ║   下動畫熄掉（deathMotion.computeDeathFade），不當投影物。   ║
 // ║   地塊 op 順帶畫的基礎疊層進玩法標示遮罩、貼地法陣進特效    ║
-// ║   遮罩（否則會被當成地面壓暗）。                            ║
+// ║   遮罩（否則會被當成地面壓暗）。地塊 op 在幾何遮罩裡是遮擋  ║
+// ║   物（GeoMaskGpu.addOccluder）：比它早畫的直立物被它蓋住的   ║
+// ║   部分不算直立物（lit-shadow 12a，RenderSpec §1 尾段）。      ║
 // ║  [ARCH] 仿光效零件的光（ADR 0031，PartLightSink）：drawPart  ║
 // ║   在世界畫布上把柔邊加法 glow 登記成光（裝置像素），present  ║
 // ║   用本幀相機變換換回世界座標；遮罩那一趟（tag 重畫同一個    ║
@@ -53,6 +55,7 @@ import { RenderDispatcher } from '../RenderDispatcher';
 import { RenderOpType, type RenderOp } from '../RenderList';
 import { setPartLightSink, type PartLightRole, type PartLightSink } from './PartLightSink';
 import { SpriteCapture } from '../SpriteCapture';
+import { columnTopOf } from '../units/SilhouetteMask';
 import { GeoMaskGpu, type GlProgram, type GlProgramFactory } from './GeoMaskGpu';
 import {
     BLUR_FRAG, BRIGHT_FRAG, CASTER_FRAG, COMPOSITE_FRAG, FULLSCREEN_VERT, INSTANCE_VERT, lightFrag, shadeFrag,
@@ -177,6 +180,8 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
     private tGlowB: Target | null = null;
     /** 屍體光的暫存（corpseLight，每幀不配置） */
     private readonly fade: DeathFade = { fall: 0, alpha: 1, sink: 0 };
+    /** 地塊柱頂面中心的暫存（tag 的遮擋物，每幀不配置） */
+    private readonly columnTop = { x: 0, y: 0 };
     /** 群系外觀（BASE 疊上 BIOME 覆寫）；每個群系合併一次 */
     private readonly looks = new Map<string, LightingLook>();
 
@@ -436,7 +441,9 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
      * - 障礙物 → 幾何遮罩（同上，RenderDispatcher.dispatch）＋一個投影物；並從特效、玩法標示遮罩挖掉自己。
      * - 特效、投射物、施法圈、危害（熔岩、毒沼）→ 特效遮罩：照原樣再分發一次。
      * - 射程、預警、縮圈格（OVERLAY）→ 玩法標示遮罩：照原樣再分發一次。
-     * - 地塊本體不重畫（最多、最貴）：被前方高地塊擋住的單位，遮罩會多出一塊（開案書 §6）。
+     * - 地塊本體不重畫（最多、最貴），只在幾何遮罩記一個遮擋物（地塊柱，RenderSpec §13 的外形）：比它早畫的直立物
+     *   被它蓋住的部分不進幾何遮罩（以前那裡會被當成直立物打光，岩柱、冰晶腳下出現方塊暗影，lit-shadow 12a）。
+     *   掉落中的地塊（op.z < 0）在淡出，不當遮擋物。特效、玩法標示遮罩的挖洞仍不受地塊擋（開案書 §6）。
      *   地塊 op 順帶畫的兩樣要進遮罩，否則會被當成地面壓暗：基礎疊層（狀態底色、區域、地塊光）→ 玩法標示遮罩；
      *   貼地鋪設特效（法陣）→ 特效遮罩。繪製點和 RenderDispatcher 用同一個 snap。
      */
@@ -448,6 +455,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         this.opWorldCalls = this.partWorldCalls;
         this.partWorldCalls = this.partMaskCalls = 0;
         const type = op.type;
+        this.geo?.nextOp();
         if (this.maskStale) {
             this.maskStale = false;
             const m = this.cam = this.worldCtx.getTransform();
@@ -456,6 +464,10 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         }
         if (type === RenderOpType.TERRAIN) {
             const snapX = RenderDispatcher.snap(op.tx, 0), snapY = RenderDispatcher.snap(op.ty, 1);
+            if (op.z >= 0) {
+                const top = columnTopOf(op, this.columnTop);
+                this.geo?.addOccluder(top.x, top.y, layout);
+            }
             if (op.oStatus || op.oDanger || op.oHasUnit || (op.oLightCol && op.oLightInt > 0)) {
                 GridOverlays.drawOverlays(this.infoCtx, snapX, snapY, op.th, op.tsize, op.oStatus, op.oDanger, op.oLightCol, op.oLightInt,
                     false, '', false, false, false, op.oHasUnit, op.tq, op.tr, op.time, layout);

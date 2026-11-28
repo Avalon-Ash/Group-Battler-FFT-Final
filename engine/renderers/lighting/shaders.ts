@@ -83,12 +83,13 @@ void main(){
  * 幾何遮罩（GL 路徑，docs/plans/gpu-geo-mask.md）：一張精靈貼圖一個 instance。
  * iM0、iM1.xy＝drawImage 當下的畫布變換 (a,b,c,d,e,f)（裝置像素）；iDst＝局部目的矩形；iUv＝來源矩形（貼圖已上下翻轉）；
  * iM1.z＝不透明度，iM1.w＝是不是單位；iStamp＝章的世界矩形 (x0, y0, 寬)，高＝uStampH。uK＝遮罩相對主畫布的解析度。
+ * iOrder.x＝這張貼圖屬於本幀第幾個 op（繪製順序）→ 深度：之後才畫的地塊柱（OCCLUDER_VERT）把它擋掉。
  */
 export const GEO_VERT = `#version 300 es
 in vec2 aPos;
-in vec4 iM0, iM1, iDst, iUv, iStamp;
+in vec4 iM0, iM1, iDst, iUv, iStamp, iOrder;
 uniform vec2 uRes;
-uniform float uK;
+uniform float uK, uOrderScale;
 out vec2 vUv; out vec2 vFlags; out vec3 vStamp;
 void main(){
     vec2 t = aPos * 0.5 + 0.5;
@@ -96,8 +97,29 @@ void main(){
     vec2 px = (vec2(iM0.x * l.x + iM0.z * l.y, iM0.y * l.x + iM0.w * l.y) + iM1.xy) * uK;
     vUv = vec2(mix(iUv.x, iUv.z, t.x), mix(iUv.y, iUv.w, 1.0 - t.y));
     vFlags = iM1.zw; vStamp = iStamp.xyz;
-    gl_Position = vec4(px.x / uRes.x * 2.0 - 1.0, 1.0 - px.y / uRes.y * 2.0, 0.0, 1.0);
+    gl_Position = vec4(px.x / uRes.x * 2.0 - 1.0, 1.0 - px.y / uRes.y * 2.0, 1.0 - 2.0 * iOrder.x * uOrderScale, 1.0);
 }`;
+
+/**
+ * 幾何遮罩的遮擋物（GeoMaskGpu）：地塊柱（SilhouetteMask.columnShape，頂面六角往下 COLUMN_DEPTH 的凸包）只寫深度。
+ * aPos＝凸包頂點（相對頂面中心，世界像素，TRIANGLE_FAN）；iOcc＝(頂面中心 x, y, 第幾個 op)。
+ * 深度＝1 − 順序 × uOrderScale（越晚畫越近）；直立物的貼圖用同一個換算，比它晚畫的地塊柱蓋住的地方深度測試不過。
+ */
+export const OCCLUDER_VERT = `#version 300 es
+in vec2 aPos;
+in vec3 iOcc;
+uniform vec2 uRes, uOrigin;
+uniform float uScale, uOrderScale;
+void main(){
+    vec2 px = (iOcc.xy + aPos) * uScale + uOrigin;
+    gl_Position = vec4(px.x / uRes.x * 2.0 - 1.0, 1.0 - px.y / uRes.y * 2.0, 1.0 - 2.0 * iOcc.z * uOrderScale, 1.0);
+}`;
+
+/** 遮擋物只寫深度（畫的時候關掉顏色寫入） */
+export const OCCLUDER_FRAG = `#version 300 es
+precision highp float;
+out vec4 o;
+void main(){ o = vec4(0.0); }`;
 
 /** 漸層章（LightingPass 檔頭、LIGHTING.GEO）：r＝離腳底的高度、g＝是不是單位、b＝橫向位置；章的矩形外不畫；輸出預乘 alpha */
 export const GEO_FRAG = `#version 300 es

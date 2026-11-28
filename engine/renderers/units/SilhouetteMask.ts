@@ -55,6 +55,13 @@ export function columnShape(layout: HexLayout): Pt[] {
     return shape;
 }
 
+/** 地塊柱的頂面中心（世界座標）：本幀 TERRAIN op 的 snap(tx)、snap(ty) − th（RenderSpec §13；打光的幾何遮罩也讀它）。out 給每幀重用的暫存 */
+export function columnTopOf(op: RenderOp, out: Pt = { x: 0, y: 0 }): Pt {
+    out.x = RenderDispatcher.snap(op.tx, 0);
+    out.y = RenderDispatcher.snap(op.ty, 1) - op.th;
+    return out;
+}
+
 let scratch: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
 function scratchOfSize(w: number, h: number): CanvasRenderingContext2D {
     if (!scratch) scratch = createCanvas(w, h);
@@ -82,8 +89,7 @@ export const SilhouetteMask = {
             ctx.save();
             ctx.beginPath();
             for (const op of tileOps) {
-                const cx = RenderDispatcher.snap(op.tx, 0);
-                const cy = RenderDispatcher.snap(op.ty, 1) - op.th;
+                const { x: cx, y: cy } = columnTopOf(op);
                 ctx.moveTo(cx + shape[0].x, cy + shape[0].y);
                 for (let i = 1; i < shape.length; i++) ctx.lineTo(cx + shape[i].x, cy + shape[i].y);
                 ctx.closePath();

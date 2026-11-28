@@ -14,14 +14,22 @@
 // ║        （障礙物的加法疊層也是：舊路徑先把疊層加進自己那一格、║
 // ║        整格再 source-over，加法會把章的顏色疊到超過覆蓋率）；║
 // ║        同一張來源圖的連續 instance 合成一次繪製，不依貼圖重排。║
+// ║  [ARCH] 地塊擋住直立物（lit-shadow 12a）：本幀比直立物晚畫的 ║
+// ║        地塊 op 是遮擋物（地塊柱＝SilhouetteMask.columnShape、 ║
+// ║        頂面中心 columnTopOf，RenderSpec §13 同一套），先只寫  ║
+// ║        深度（深度＝op 順序），直立物的貼圖再做深度測試：被前方 ║
+// ║        高地塊蓋住的部分不進遮罩（畫面上那裡是地塊）。掉落中的  ║
+// ║        地塊（op.z < 0，淡出中）不當遮擋物。                    ║
 // ║  [ARCH] 精靈圖集第一次用到時上傳成貼圖（之後不再上傳）；     ║
 // ║        尺寸變了重傳；TEX_IDLE_FRAMES 幀沒用到就刪。context   ║
 // ║        還原時 LightingPass 重建整個物件。                    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { LIGHTING } from '../../../constants';
+import type { HexLayout } from '../../../types';
 import type { CapturedBlit } from '../SpriteCapture';
-import { GEO_FRAG, GEO_VERT } from './shaders';
+import { columnShape } from '../units/SilhouetteMask';
+import { GEO_FRAG, GEO_VERT, OCCLUDER_FRAG, OCCLUDER_VERT } from './shaders';
 
 export interface GlProgram {
     readonly id: WebGLProgram;
@@ -34,14 +42,21 @@ export interface GlProgramFactory {
     loc(p: GlProgram, name: string): WebGLUniformLocation | null;
 }
 
-/** 頂點屬性：0＝四邊形角（aPos，共用 LightingPass 的 QUAD 緩衝），之後每個 instance 五個 vec4 */
+/** 頂點屬性：0＝四邊形角（aPos，共用 LightingPass 的 QUAD 緩衝），之後每個 instance 六個 vec4（iOrder.x＝op 順序） */
 const ATTR_QUAD = 0;
-const INST_ATTRS = ['iM0', 'iM1', 'iDst', 'iUv', 'iStamp'] as const;
+const INST_ATTRS = ['iM0', 'iM1', 'iDst', 'iUv', 'iStamp', 'iOrder'] as const;
 const ATTRIBS: readonly string[] = ['aPos', ...INST_ATTRS];
 const VEC4 = 4;
 const STRIDE = INST_ATTRS.length * VEC4;
 const FLOAT_BYTES = Float32Array.BYTES_PER_ELEMENT;
 const QUAD_VERTS = 4;
+/** 遮擋物（地塊柱）：頂點屬性 0＝凸包頂點，1＝instance (頂面中心 x, y, op 順序) */
+const OCC_ATTRIBS: readonly string[] = ['aPos', 'iOcc'];
+const ATTR_OCC = 1;
+const OCC_STRIDE = 3;
+const VEC2 = 2;
+/** 遮擋物 instance 緩衝的起始容量（一幀的地塊 op 數超過就加倍） */
+const OCC_INITIAL = 256;
 /** 圖集貼圖只存 alpha（一個位元組一像素）：幾何遮罩只用形狀，顏色由章決定 */
 const ALPHA_BYTES = 1;
 
@@ -94,6 +109,19 @@ export class GeoMaskGpu {
     private targetW = 0;
     private targetH = 0;
     private targetOk = false;
+    private depthRb: WebGLRenderbuffer | null = null;
+    /** 本幀目前是第幾個 op（LightingPass.tag 每個 op 呼叫 nextOp 一次） */
+    private opOrder = 0;
+    private readonly occProg: GlProgram;
+    private readonly occVao: WebGLVertexArrayObject | null;
+    private readonly occShapeBuf: WebGLBuffer | null;
+    private readonly occBuf: WebGLBuffer | null;
+    private occData = new Float32Array(OCC_INITIAL * OCC_STRIDE);
+    private occBufFloats = 0;
+    private occCount = 0;
+    /** 凸包頂點緩衝目前對應的 layout 與頂點數 */
+    private occLayout: HexLayout | null = null;
+    private occVerts = 0;
     public readonly stats: GeoMaskStats = { instances: 0, runs: 0, dropped: 0, unsupported: 0, textures: 0, textureBytes: 0, uploads: 0 };
 
     constructor(private readonly gl: WebGL2RenderingContext, private readonly f: GlProgramFactory, quad: WebGLBuffer | null) {
@@ -115,6 +143,20 @@ export class GeoMaskGpu {
         }
         this.pointAttribs(0);
         gl.bindVertexArray(null);
+
+        this.occProg = f.program(OCCLUDER_VERT, OCCLUDER_FRAG, OCC_ATTRIBS);
+        this.occVao = gl.createVertexArray();
+        gl.bindVertexArray(this.occVao);
+        this.occShapeBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.occShapeBuf);
+        gl.enableVertexAttribArray(ATTR_QUAD);
+        gl.vertexAttribPointer(ATTR_QUAD, VEC2, gl.FLOAT, false, 0, 0);
+        this.occBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.occBuf);
+        gl.enableVertexAttribArray(ATTR_OCC);
+        gl.vertexAttribPointer(ATTR_OCC, OCC_STRIDE, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(ATTR_OCC, 1);
+        gl.bindVertexArray(null);
     }
 
     /** instance 屬性指到第 first 個 instance（WebGL2 沒有 baseInstance，每個 run 重設一次） */
@@ -129,6 +171,8 @@ export class GeoMaskGpu {
     /** 每幀開頭：清空 instance、刪掉太久沒用的圖集貼圖 */
     public begin(): void {
         this.count = 0;
+        this.opOrder = 0;
+        this.occCount = 0;
         this.frame++;
         this.stats.dropped = this.stats.unsupported = this.stats.uploads = 0;
         for (const [img, c] of this.cache) {
@@ -164,6 +208,37 @@ export class GeoMaskGpu {
         return c;
     }
 
+    /** 每個 op 開始時呼叫一次（不論類型）：之後 add／addOccluder 都記在這個順序上 */
+    public nextOp(): void {
+        this.opOrder++;
+    }
+
+    /**
+     * 加一個遮擋物：地塊柱，頂面中心 (cx, cy)（世界座標，columnTopOf）。它擋住順序比它早的直立物貼圖。
+     * 外形依 layout（SilhouetteMask.columnShape）；layout 換了就重傳凸包頂點。
+     */
+    public addOccluder(cx: number, cy: number, layout: HexLayout): void {
+        if (layout !== this.occLayout) {
+            const shape = columnShape(layout);
+            const verts = new Float32Array(shape.length * VEC2);
+            shape.forEach((p, i) => { verts[i * VEC2] = p.x; verts[i * VEC2 + 1] = p.y; });
+            const gl = this.gl;
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.occShapeBuf);
+            gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+            this.occLayout = layout;
+            this.occVerts = shape.length;
+        }
+        if ((this.occCount + 1) * OCC_STRIDE > this.occData.length) {
+            const grown = new Float32Array(this.occData.length * 2);
+            grown.set(this.occData);
+            this.occData = grown;
+        }
+        let i = this.occCount * OCC_STRIDE;
+        const d = this.occData;
+        d[i++] = cx; d[i++] = cy; d[i] = this.opOrder;
+        this.occCount++;
+    }
+
     /**
      * 加一張擷取到的貼圖：章的世界矩形 (x0, y0, w)（高＝MAX_HEIGHT ×（1 + FOOT_PAD），腳底在 y0 + MAX_HEIGHT），
      * isUnit 進 g，coverage 乘在擷取到的不透明度上。
@@ -180,17 +255,19 @@ export class GeoMaskGpu {
         d[i++] = b.e; d[i++] = b.f; d[i++] = b.alpha * coverage; d[i++] = isUnit ? 1 : 0;
         d[i++] = b.dx; d[i++] = b.dy; d[i++] = b.dw; d[i++] = b.dh;
         d[i++] = sx / t.w; d[i++] = 1 - sy / t.h; d[i++] = (sx + sw) / t.w; d[i++] = 1 - (sy + sh) / t.h;
-        d[i++] = x0; d[i++] = y0; d[i++] = w; d[i] = 0;
+        d[i++] = x0; d[i++] = y0; d[i++] = w; d[i++] = 0;
+        d[i++] = this.opOrder; d[i++] = 0; d[i++] = 0; d[i] = 0;
         this.texOf[n] = t.tex;
         this.count = n + 1;
     }
 
-    /** RGBA8、線性取樣的遮罩貼圖；尺寸沒變就沿用。建不起來回 false */
+    /** RGBA8、線性取樣的遮罩貼圖＋深度（遮擋物用）；尺寸沒變就沿用。建不起來回 false */
     private ensureTarget(w: number, h: number): boolean {
         const gl = this.gl;
         if (this.targetTex && this.targetW === w && this.targetH === h) return this.targetOk;
         gl.deleteTexture(this.targetTex);
         gl.deleteFramebuffer(this.targetFbo);
+        gl.deleteRenderbuffer(this.depthRb);
         const tex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -201,6 +278,13 @@ export class GeoMaskGpu {
         const fbo = gl.createFramebuffer();
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        // 深度只用來比 op 順序：一幀幾千個 op，24 位元下相鄰順序的深度差遠大於精度
+        const rb = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+        this.depthRb = rb;
         this.targetTex = tex;
         this.targetFbo = fbo;
         this.targetW = w;
@@ -211,15 +295,15 @@ export class GeoMaskGpu {
 
     /**
      * 把本幀的 instance 畫進遮罩貼圖（mW×mH＝遮罩解析度；cam＝世界畫布此刻的相機變換）。回傳遮罩貼圖；建不起來回 null。
-     * 結束時 GL 狀態還原成 LightingPass 預設的（不混合、blendFunc ONE, ONE、沒綁 VAO）。
-     * 加法疊層（障礙物 glint／glow）也用 source-over。
+     * 結束時 GL 狀態還原成 LightingPass 預設的（不混合、blendFunc ONE, ONE、沒綁 VAO、不做深度測試）。
+     * 加法疊層（障礙物 glint／glow）也用 source-over。先畫遮擋物（只寫深度），再畫貼圖（深度測試，不寫深度）。
      */
     public render(cam: DOMMatrixReadOnly, mW: number, mH: number): WebGLTexture | null {
         const gl = this.gl, p = this.prog, f = this.f;
         if (!this.ensureTarget(mW, mH)) return null;
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.targetFbo);
         gl.viewport(0, 0, mW, mH);
-        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         const n = this.count;
         const st = this.stats;
         st.instances = n;
@@ -229,7 +313,33 @@ export class GeoMaskGpu {
         for (const c of this.cache.values()) st.textureBytes += c.w * c.h * ALPHA_BYTES;
         if (n === 0) return this.targetTex;
         const G = LIGHTING.GEO, k = LIGHTING.MASK_SCALE;
+        // 深度＝1 − 順序 × orderScale，落在 (0, 1]
+        const orderScale = 1 / (this.opOrder + 1);
+        const occluded = this.occCount > 0;
+        if (occluded) {
+            const q = this.occProg;
+            gl.useProgram(q.id);
+            gl.uniform2f(f.loc(q, 'uRes'), mW, mH);
+            gl.uniform2f(f.loc(q, 'uOrigin'), cam.e * k, cam.f * k);
+            gl.uniform1f(f.loc(q, 'uScale'), cam.a * k);
+            gl.uniform1f(f.loc(q, 'uOrderScale'), orderScale);
+            gl.bindVertexArray(this.occVao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.occBuf);
+            if (this.occBufFloats < this.occData.length) {
+                gl.bufferData(gl.ARRAY_BUFFER, this.occData.byteLength, gl.DYNAMIC_DRAW);
+                this.occBufFloats = this.occData.length;
+            }
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.occData, 0, this.occCount * OCC_STRIDE);
+            gl.enable(gl.DEPTH_TEST);
+            gl.depthFunc(gl.LESS);
+            gl.colorMask(false, false, false, false);
+            gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, this.occVerts, this.occCount);
+            gl.colorMask(true, true, true, true);
+            // 貼圖只做測試、不寫深度：直立物之間照原本的 source-over 疊
+            gl.depthMask(false);
+        }
         gl.useProgram(p.id);
+        gl.uniform1f(f.loc(p, 'uOrderScale'), orderScale);
         gl.uniform2f(f.loc(p, 'uRes'), mW, mH);
         gl.uniform1f(f.loc(p, 'uK'), k);
         gl.uniform2f(f.loc(p, 'uOrigin'), cam.e * k, cam.f * k);
@@ -256,6 +366,10 @@ export class GeoMaskGpu {
         }
         gl.disable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE);
+        if (occluded) {
+            gl.disable(gl.DEPTH_TEST);
+            gl.depthMask(true);
+        }
         gl.bindVertexArray(null);
         return this.targetTex;
     }
