@@ -9,8 +9,16 @@
  *
  * Run:
  *   node tools/ui-e2e/lit-cost.mjs [--size 2560x1440] [--frames 120] [--windows 3] [--warmup 150] [--only a,b] [--repeat 1] [--no-warm-page] [--shot]
+ *     [--ult <skillId> [--ult-nocast]] [--tag <name>] [--paired] [--fresh-browser]
  * An untimed 'full' page runs first (the first page of a run measures ~1 ms slow); full_again / direct_again repeat
  * the two references on later pages so one run shows its own page-to-page noise.
+ * Variants compose with '+' in --only (e.g. no_fx_tag+terrain_no_drape): each part is installed in order and wraps
+ * what the previous part left, so a ladder of removals can be measured on one page each. A combination is direct
+ * (unlit) when its first part is.
+ * --ult <skillId> (plan docs/plans/gpu-vfx-mask.md §4): same frozen battle, but right after the untimed window one
+ * alive unit of the skill's team is given that skill (its ULT slot) with full mana and made to cast it at the nearest
+ * enemy; use short windows (e.g. --frames 20 --windows 8) and read the 'peak' column. --ult-nocast does the same setup
+ * without the cast (the control). The run fails when a cast did not start or did not finish inside the timed windows.
  * Output:
  *   tools/ui-e2e/out/lit-cost.json and a table: ms per frame for each variant, its noise (largest spread of one window
  *   position over the --repeat pages),
@@ -40,6 +48,8 @@ const WINDOWS = Number(arg('--windows', 3));
 const WARMUP = Number(arg('--warmup', 150));
 const only = arg('--only', '').split(',').filter(Boolean);
 const REPEAT = Number(arg('--repeat', 1));
+const ULT = arg('--ult', '');
+const ULT_CAST = !argv.includes('--ult-nocast');
 /** Roster seed: 20 units on the board (asserted below, so a changed dealer cannot silently shrink the scene). */
 const ROSTER_SEED = 42;
 const MIN_UNITS = 8;
@@ -93,239 +103,386 @@ const VARIANTS = {
     direct_no_vfx: 'direct path; VFX-type ops not drawn',
     full_again: 'lighting as shipped, measured again on a later page (page-to-page noise within one run)',
     direct_again: 'Canvas 2D direct path, measured again on a later page',
+    // ── vfx-mask-plan (docs/plans/gpu-vfx-mask.md): breakdown ladder and the ground-drape hypotheses ──
+    no_fx_tag: 'tag skips VFX / projectile / hazard / aura ops (OVERLAY still drawn into the info mask)',
+    no_overlay_tag: 'tag skips OVERLAY ops (range, telegraph, zone tiles into the info mask)',
+    no_particle_tag: 'tag skips VFX ops only (particles / parts into the VFX mask)',
+    no_hazard_tag: 'tag skips HAZARD ops only',
+    no_aura_tag: 'tag skips AURA ops only',
+    no_projectile_tag: 'tag skips PROJECTILE ops only',
+    no_gl_draws: 'every GL draw call skipped (geometry mask, casters, lights, shade, bloom, composite); uploads still run',
+    gl_no_post: 'GL draws of the bloom / glow-light programs (bright pass, blur) skipped',
+    gl_no_shade: 'GL draw of the shade program skipped',
+    direct_no_drape: 'direct path; ground drape not drawn at all',
+    full_no_drape: 'lighting on; ground drape not drawn at all (world and VFX mask)',
+    drape_dose25: 'VFX mask: ground drape drawn on 1/4 of the tiles (fixed hash of q, r); dose-response',
+    drape_dose50: 'VFX mask: ground drape drawn on 2/4 of the tiles',
+    drape_dose75: 'VFX mask: ground drape drawn on 3/4 of the tiles',
+    drape_static_src: 'VFX mask: same drape draw calls, but each source canvas is swapped for a same-size canvas that is never redrawn',
+    drape_one_src: 'VFX mask: same drape draw calls, all reading one canvas that is never redrawn',
+    drape_plane_noclip: 'VFX mask: raised-plane (cast ring) pieces without the clip (save / restore kept)',
+    drape_plane_bare: 'VFX mask: raised-plane pieces without save, path, clip, restore (the drawImage only)',
+    drape_smooth_off: 'VFX mask: ground drape drawn with imageSmoothingEnabled = false (downscale filter)',
+    count_glow: 'diagnostic, not a timing: counts what is drawn into the VFX mask per frame (drawImage, sources, save, clip, area) by phase',
 };
-const ids = Object.keys(VARIANTS).filter((id) => !only.length || only.includes(id) || id === 'full');
+// --only keeps the table order for single variants; '+' combinations follow in the given order
+for (const id of only) for (const part of id.split('+')) if (!VARIANTS[part]) throw new Error(`unknown variant ${part}`);
+// The vfx-mask-plan variants run only when named in --only, so a run without --only measures the same set as before
+const OPT_IN = new Set(Object.keys(VARIANTS).slice(Object.keys(VARIANTS).indexOf('no_fx_tag')));
+const ids = [...Object.keys(VARIANTS).filter((id) => only.length ? only.includes(id) || id === 'full' : !OPT_IN.has(id)), ...only.filter((id) => id.includes('+'))];
+const describeVariant = (id) => id.split('+').map((part) => VARIANTS[part]).join(' + ');
 
-/** Runs in the page: install the variant (or nothing for 'full' / 'direct'). */
+/** Runs in the page: install the variant (or nothing for 'full' / 'direct'); 'a+b' installs a, then b on top of it. */
 async function install({ id, P4 }) {
     const { RADIUS: P4_RADIUS, LIGHT_Z: P4_LIGHT_Z, INTENSITY: P4_INTENSITY, SPRITE_PX: P4_SPRITE_PX } = P4;
     const { RenderDispatcher } = await import('/engine/renderers/RenderDispatcher.ts');
     const { RenderOpType: T } = await import('/engine/renderers/RenderList.ts');
     const isVfx = (op) => op.type === T.VFX || op.type === T.PROJECTILE || op.type === T.HAZARD || op.type === T.AURA || op.type === T.OVERLAY;
+    const isFx = (op) => op.type === T.VFX || op.type === T.PROJECTILE || op.type === T.HAZARD || op.type === T.AURA;
     const skipVfxDraws = () => {
         const dispatch = RenderDispatcher.dispatch;
         if (typeof dispatch !== 'function') throw new Error('RenderDispatcher.dispatch missing');
         RenderDispatcher.dispatch = function (ctx, op, ...rest) { if (isVfx(op)) return; return dispatch.call(this, ctx, op, ...rest); };
     };
-    if (id === 'direct' || id === 'direct_again') return;
-    if (id === 'direct_no_vfx') { skipVfxDraws(); return; }
-    const { getLightingPass } = await import('/engine/renderers/lighting/LightingGate.ts');
-    const pass = getLightingPass();
-    if (!pass) throw new Error('lighting pass not loaded');
-    const proto = Object.getPrototypeOf(pass);
-    for (const m of ['tag', 'present', 'upload', 'blitUnlit']) if (typeof proto[m] !== 'function') throw new Error(`LightingPass.${m} missing`);
-    const tagUnless = (skip) => { pass.tag = function (op, ...rest) { if (skip(op)) return; return proto.tag.call(this, op, ...rest); }; };
+    const engine = window.__TACTICAL_ENGINE__;
+    const drapeLayer = () => {
+        const drape = engine.renderer.pipeline.groundDrape;
+        for (const m of ['drawOnTile', 'blitPlane', 'blit', 'drawPlaneOnTile']) if (typeof drape?.[m] !== 'function') throw new Error(`GroundDrapeLayer.${m} missing`);
+        return drape;
+    };
+    const parts = id.split('+');
+    const lit = !parts[0].startsWith('direct');
+    let pass = null, proto = null;
+    if (lit) {
+        const { getLightingPass } = await import('/engine/renderers/lighting/LightingGate.ts');
+        pass = getLightingPass();
+        if (!pass) throw new Error('lighting pass not loaded');
+        proto = Object.getPrototypeOf(pass);
+        for (const m of ['tag', 'present', 'upload', 'blitUnlit']) if (typeof proto[m] !== 'function') throw new Error(`LightingPass.${m} missing`);
+    }
+    // Each part wraps what is installed now (the prototype's method, or the previous part's wrapper)
+    const tagUnless = (skip) => { const prev = pass.tag; pass.tag = function (op, ...rest) { if (skip(op)) return; return prev.call(this, op, ...rest); }; };
     const blitOnly = () => { pass.present = function (main) { this.blitUnlit(main); }; };
-    switch (id) {
-        case 'full': case 'full_again': break;
-        case 'offscreen_only': pass.tag = () => {}; blitOnly(); break;
-        case 'no_gl': blitOnly(); break;
-        case 'no_tag': pass.tag = () => {}; break;
-        case 'no_unit_tag': tagUnless((op) => op.type === T.UNIT); break;
-        case 'no_obstacle_tag': tagUnless((op) => op.type === T.OBSTACLE); break;
-        case 'no_terrain_tag': tagUnless((op) => op.type === T.TERRAIN); break;
-        case 'no_vfx_tag': tagUnless(isVfx); break;
-        case 'item_no_cut': case 'item_no_info_cut': case 'item_no_glow_cut': {
-            const cutCtxs = { item_no_cut: [pass.glowCtx, pass.infoCtx], item_no_info_cut: [pass.infoCtx], item_no_glow_cut: [pass.glowCtx] }[id];
-            const isCut = (ctx) => cutCtxs.includes(ctx);
-            const dispatch = RenderDispatcher.dispatch;
-            RenderDispatcher.dispatch = function (ctx, op, ...rest) { if (op.type === T.OBSTACLE && isCut(ctx)) return; return dispatch.call(this, ctx, op, ...rest); };
-            const units = window.__TACTICAL_ENGINE__.renderer.unit;
-            const drawSilhouette = units.drawSilhouette;
-            if (typeof drawSilhouette !== 'function') throw new Error('UnitRenderSystem.drawSilhouette missing');
-            units.drawSilhouette = function (ctx, ...rest) { if (isCut(ctx)) return; return drawSilhouette.call(this, ctx, ...rest); };
-            break;
+    /** Replay queued tag calls after the world is drawn (hypothesis tests on the order of mask draws) */
+    const deferTags = (order) => {
+        const prevTag = pass.tag, prevPresent = pass.present;
+        const queue = [];
+        pass.tag = function (...a) { queue.push(a); };
+        pass.present = function (...a) {
+            for (const args of order(queue)) prevTag.apply(this, args);
+            queue.length = 0;
+            return prevPresent.apply(this, a);
+        };
+    };
+    const terrainFirst = (queue) => [...queue.filter((a) => a[0].type === T.TERRAIN), ...queue.filter((a) => a[0].type !== T.TERRAIN)];
+    /** GL draw calls skipped while one of `programs` is current (null: all) */
+    const skipGlDraws = (programs) => {
+        const gl = pass.gl;
+        let current = null;
+        const use = gl.useProgram.bind(gl);
+        gl.useProgram = (p) => { current = p; use(p); };
+        const skip = () => programs === null || programs.includes(current);
+        for (const m of ['drawArrays', 'drawArraysInstanced']) {
+            const f = gl[m].bind(gl);
+            gl[m] = (...a) => { if (!skip()) f(...a); };
         }
-        case 'no_upload': {
-            // Let the first frame upload so the textures have storage, then freeze them (4 canvas uploads per frame:
-            // world, background, VFX mask, info mask; the geometry mask is drawn by GL, ADR 0032)
-            const UPLOADS_PER_FRAME = 4;
-            let n = 0;
-            pass.upload = function (...a) { if (n++ < UPLOADS_PER_FRAME) return proto.upload.apply(this, a); };
-            break;
+    };
+    /** Ground drape: wrap one method for the VFX mask only (`run(original, ctx, args)`); other canvases unchanged */
+    const onGlowDrape = (method, run) => {
+        const drape = drapeLayer();
+        const f = drape[method];
+        drape[method] = function (ctx, ...rest) {
+            if (ctx !== pass.glowCtx) return f.call(this, ctx, ...rest);
+            return run((...a) => f.call(this, ...a), ctx, rest);
+        };
+    };
+    /** Stable per-tile bucket 0..3 for the dose-response variants */
+    const bucket = (op) => (((op.tq * 7 + op.tr * 13) % 4) + 4) % 4;
+
+    async function one(part) {
+        switch (part) {
+            case 'full': case 'full_again': case 'direct': case 'direct_again': return;
+            case 'direct_no_vfx': case 'full_no_vfx': skipVfxDraws(); return;
+            case 'direct_no_drape': case 'full_no_drape': { const drape = drapeLayer(); drape.drawOnTile = () => {}; return; }
         }
-        case 'no_back_upload': case 'no_mask_upload': case 'no_world_upload': {
-            // Skip the chosen textures after their first upload (so they have storage); the rest upload every frame
-            const skip = { no_back_upload: ['backTex'], no_mask_upload: ['glowTex', 'infoTex'], no_world_upload: ['worldTex'] }[id];
-            for (const m of skip) if (!(m in pass)) throw new Error(`LightingPass.${m} missing`);
-            const seen = new Set();
-            pass.upload = function (tex, source) {
-                if (skip.some((m) => this[m] === tex)) { if (seen.has(tex)) return; seen.add(tex); }
-                return proto.upload.call(this, tex, source);
-            };
-            break;
-        }
-        case 'terrain_no_overlay': {
-            const { GridOverlays } = await import('/engine/renderers/grid/GridOverlays.ts');
-            const draw = GridOverlays.drawOverlays;
-            if (typeof draw !== 'function') throw new Error('GridOverlays.drawOverlays missing');
-            GridOverlays.drawOverlays = function (ctx, ...rest) { if (ctx === pass.infoCtx) return; return draw.call(this, ctx, ...rest); };
-            break;
-        }
-        case 'terrain_no_drape': {
-            const drape = window.__TACTICAL_ENGINE__.renderer.pipeline.groundDrape;
-            const drawOnTile = drape?.drawOnTile;
-            if (typeof drawOnTile !== 'function') throw new Error('GroundDrapeLayer.drawOnTile missing');
-            drape.drawOnTile = function (ctx, ...rest) { if (ctx === pass.glowCtx) return; return drawOnTile.call(this, ctx, ...rest); };
-            break;
-        }
-        case 'mask_upload_twice': {
-            // Diagnosis: is a mask upload's cost per upload (doubles) or the rasterising of its recorded draws (second is free)?
-            pass.upload = function (tex, source) {
-                proto.upload.call(this, tex, source);
-                if (tex === this.glowTex || tex === this.infoTex) proto.upload.call(this, tex, source);
-            };
-            break;
-        }
-        case 'no_flip': {
-            // Diagnosis: does UNPACK_FLIP_Y_WEBGL force a slower canvas-to-texture copy? (picture upside down; timing only)
-            const gl = pass.gl;
-            pass.upload = function (tex, source) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); proto.upload.call(this, tex, source); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); };
-            break;
-        }
-        case 'drape_upload_only': {
-            // Feasibility of drawing the drape into the VFX mask on the GL side: no drape draws into the VFX mask, but
-            // every drape layer canvas used this frame is uploaded to a texture (what a GL path would have to pay)
-            const drape = window.__TACTICAL_ENGINE__.renderer.pipeline.groundDrape;
-            const drawOnTile = drape?.drawOnTile;
-            if (typeof drawOnTile !== 'function' || !(drape.planes instanceof Map) || !Array.isArray(drape.entries)) throw new Error('GroundDrapeLayer internals missing');
-            drape.drawOnTile = function (ctx, ...rest) { if (ctx === pass.glowCtx) return; return drawOnTile.call(this, ctx, ...rest); };
-            const gl = pass.gl;
-            const texs = [];
-            let uploads = 0;
-            window.__drapeUploads = () => uploads;
-            pass.present = function (...a) {
-                const layers = [];
-                for (const plane of drape.planes.values()) plane.layers.forEach((c, k) => { if (c && plane.layerStamps[k] === drape.stamp) layers.push(c); });
-                for (let i = 0; i < drape.count; i++) { const e = drape.entries[i]; if (!Number.isNaN(e.planeZ)) e.layers.forEach((c, k) => { if (c && e.layerStamps[k] === drape.stamp) layers.push(c); }); }
-                layers.forEach((c, i) => {
-                    if (!texs[i]) texs[i] = gl.createTexture();
-                    gl.bindTexture(gl.TEXTURE_2D, texs[i]);
-                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
-                    uploads++;
-                });
-                return proto.present.apply(this, a);
-            };
-            break;
-        }
-        case 'drape_no_blit': case 'drape_no_plane': {
-            // Split of terrain_no_drape: skip only the flat-plane blits, or only the raised-plane (cast ring) pieces,
-            // in the VFX mask
-            const drape = window.__TACTICAL_ENGINE__.renderer.pipeline.groundDrape;
-            const m = id === 'drape_no_blit' ? 'blitPlane' : 'drawPlaneOnTile';
-            const f = drape?.[m];
-            if (typeof f !== 'function') throw new Error(`GroundDrapeLayer.${m} missing`);
-            drape[m] = function (ctx, ...rest) { if (ctx === pass.glowCtx) return; return f.call(this, ctx, ...rest); };
-            break;
-        }
-        case 'drape_so': case 'drape_so_first': {
-            // Hypothesis test: ground-drape blits into the VFX mask without switching the blend mode per blit
-            // (screen and source-over give the same alpha), in order or grouped first
-            const drape = window.__TACTICAL_ENGINE__.renderer.pipeline.groundDrape;
-            const blit = drape?.blitPlane;
-            if (typeof blit !== 'function') throw new Error('GroundDrapeLayer.blitPlane missing');
-            drape.blitPlane = function (ctx, plane, ...rest) {
-                if (ctx !== pass.glowCtx) return blit.call(this, ctx, plane, ...rest);
-                const b = plane.blend; plane.blend = 'source-over';
-                try { return blit.call(this, ctx, plane, ...rest); } finally { plane.blend = b; }
-            };
-            if (id === 'drape_so') break;
-            const queue = [];
-            pass.tag = function (...a) { queue.push(a); };
-            pass.present = function (...a) {
-                for (const args of queue) if (args[0].type === T.TERRAIN) proto.tag.apply(this, args);
-                for (const args of queue) if (args[0].type !== T.TERRAIN) proto.tag.apply(this, args);
-                queue.length = 0;
-                return proto.present.apply(this, a);
-            };
-            break;
-        }
-        case 'tag_terrain_first': {
-            // Hypothesis test: all terrain-op mask draws (ground drape blits, base overlays) contiguous and first, then
-            // the other ops in order; measures whether contiguous same-source blits get cheaper (not the shipped order)
-            const queue = [];
-            pass.tag = function (...a) { queue.push(a); };
-            pass.present = function (...a) {
-                for (const args of queue) if (args[0].type === T.TERRAIN) proto.tag.apply(this, args);
-                for (const args of queue) if (args[0].type !== T.TERRAIN) proto.tag.apply(this, args);
-                queue.length = 0;
-                return proto.present.apply(this, a);
-            };
-            break;
-        }
-        case 'tag_deferred': {
-            // Hypothesis test: same mask draws, same order, but all of them after the world is drawn (no interleaving
-            // of world-canvas and mask-canvas draws)
-            const queue = [];
-            pass.tag = function (...a) { queue.push(a); };
-            pass.present = function (...a) {
-                for (const args of queue) proto.tag.apply(this, args);
-                queue.length = 0;
-                return proto.present.apply(this, a);
-            };
-            break;
-        }
-        case 'lights16': case 'lights32': case 'lights64': case 'lights64_wide':
-        case 'lightsns0': case 'lightsns16': case 'lightsns32': case 'lightsns64':
-        case 'glow16': case 'glow32': case 'glow64': {
-            // P4 (plan §5 C2 step 1): what N extra lights cost, with and without the ground shadow walk, against N glow
-            // sprites drawn the way a glow part is drawn under lighting (once into the world, once into the VFX mask).
-            // Same positions in every variant: N board tiles spread evenly.
-            const [{ LIGHTING, ISO_SCALE_Y }, { HexUtils }, { VisualMath }, { INSTANCE_VERT, lightFrag }] = await Promise.all([
-                import('/constants.ts'), import('/engine/utils.ts'), import('/engine/math/VisualMath.ts'), import('/engine/renderers/lighting/shaders.ts'),
-            ]);
-            const kind = id.startsWith('glow') ? 'glow' : id.startsWith('lightsns') ? 'noshadow' : 'shadow';
-            const n = Number(id.replace(/\D+/g, '').replace(/^$/, '0'));
-            const engine = window.__TACTICAL_ENGINE__;
-            const keys = [...engine.map.getMapKeys()].sort();
-            const spots = [];
-            for (let i = 0; i < n; i++) {
-                const [q, r] = keys[Math.floor((i + 0.5) * keys.length / n)].split(',').map(Number);
-                const { x, y } = HexUtils.toPx(q, r, engine.mapConfig);
-                spots.push({ x, y: VisualMath.getIsoVisualY(y, engine.getTerrainHeight(q, r)) });
+        if (!pass) throw new Error(`variant ${part} needs the lighting pass (put a lit part first)`);
+        switch (part) {
+            case 'offscreen_only': pass.tag = () => {}; blitOnly(); break;
+            case 'no_gl': blitOnly(); break;
+            case 'no_tag': pass.tag = () => {}; break;
+            case 'no_unit_tag': tagUnless((op) => op.type === T.UNIT); break;
+            case 'no_obstacle_tag': tagUnless((op) => op.type === T.OBSTACLE); break;
+            case 'no_terrain_tag': tagUnless((op) => op.type === T.TERRAIN); break;
+            case 'no_vfx_tag': tagUnless(isVfx); break;
+            case 'no_fx_tag': tagUnless(isFx); break;
+            case 'no_overlay_tag': tagUnless((op) => op.type === T.OVERLAY); break;
+            case 'no_particle_tag': tagUnless((op) => op.type === T.VFX); break;
+            case 'no_hazard_tag': tagUnless((op) => op.type === T.HAZARD); break;
+            case 'no_aura_tag': tagUnless((op) => op.type === T.AURA); break;
+            case 'no_projectile_tag': tagUnless((op) => op.type === T.PROJECTILE); break;
+            case 'item_no_cut': case 'item_no_info_cut': case 'item_no_glow_cut': {
+                const cutCtxs = { item_no_cut: [pass.glowCtx, pass.infoCtx], item_no_info_cut: [pass.infoCtx], item_no_glow_cut: [pass.glowCtx] }[part];
+                const isCut = (ctx) => cutCtxs.includes(ctx);
+                const dispatch = RenderDispatcher.dispatch;
+                RenderDispatcher.dispatch = function (ctx, op, ...rest) { if (op.type === T.OBSTACLE && isCut(ctx)) return; return dispatch.call(this, ctx, op, ...rest); };
+                const units = engine.renderer.unit;
+                const drawSilhouette = units.drawSilhouette;
+                if (typeof drawSilhouette !== 'function') throw new Error('UnitRenderSystem.drawSilhouette missing');
+                units.drawSilhouette = function (ctx, ...rest) { if (isCut(ctx)) return; return drawSilhouette.call(this, ctx, ...rest); };
+                break;
             }
-            /** Ground-plane radius of one extra light / glow (a glow part is far smaller than a unit light's 300) */
-            const radius = id === 'lights64_wide' ? LIGHTING.UNIT_LIGHT.RANGE : P4_RADIUS;
-            const gl = pass.gl;
-            if (kind === 'noshadow') pass.pLight = pass.program(INSTANCE_VERT, lightFrag(0));
-            if (kind === 'glow') {
-                const sprite = document.createElement('canvas');
-                sprite.width = sprite.height = P4_SPRITE_PX;
-                const sctx = sprite.getContext('2d');
-                const g = sctx.createRadialGradient(P4_SPRITE_PX / 2, P4_SPRITE_PX / 2, 0, P4_SPRITE_PX / 2, P4_SPRITE_PX / 2, P4_SPRITE_PX / 2);
-                g.addColorStop(0, 'rgba(255,170,90,0.9)'); g.addColorStop(1, 'rgba(255,170,90,0)');
-                sctx.fillStyle = g; sctx.fillRect(0, 0, P4_SPRITE_PX, P4_SPRITE_PX);
-                pass.present = function (...a) {
-                    for (const c of [this.worldCtx, this.glowCtx]) {
-                        c.globalCompositeOperation = 'lighter';
-                        for (const p of spots) c.drawImage(sprite, p.x - radius, p.y - radius * ISO_SCALE_Y, radius * 2, radius * 2 * ISO_SCALE_Y);
-                        c.globalCompositeOperation = 'source-over';
-                    }
-                    return proto.present.apply(this, a);
+            case 'no_upload': {
+                // Let the first frame upload so the textures have storage, then freeze them (4 canvas uploads per frame:
+                // world, background, VFX mask, info mask; the geometry mask is drawn by GL, ADR 0032)
+                const UPLOADS_PER_FRAME = 4;
+                let n = 0;
+                const prev = pass.upload;
+                pass.upload = function (...a) { if (n++ < UPLOADS_PER_FRAME) return prev.apply(this, a); };
+                break;
+            }
+            case 'no_back_upload': case 'no_mask_upload': case 'no_world_upload': {
+                // Skip the chosen textures after their first upload (so they have storage); the rest upload every frame
+                const skip = { no_back_upload: ['backTex'], no_mask_upload: ['glowTex', 'infoTex'], no_world_upload: ['worldTex'] }[part];
+                for (const m of skip) if (!(m in pass)) throw new Error(`LightingPass.${m} missing`);
+                const seen = new Set();
+                const prev = pass.upload;
+                pass.upload = function (tex, source) {
+                    if (skip.some((m) => this[m] === tex)) { if (seen.has(tex)) return; seen.add(tex); }
+                    return prev.call(this, tex, source);
                 };
                 break;
             }
-            // Room for the unit lights plus n extra
-            pass.lightData = new Float32Array((LIGHTING.MAX_LIGHTS + n) * 7);
-            gl.bindBuffer(gl.ARRAY_BUFFER, pass.instBuffer);
-            gl.bufferData(gl.ARRAY_BUFFER, Math.max(pass.lightData.byteLength, pass.casterData.byteLength), gl.DYNAMIC_DRAW);
-            const col = [1.0, 0.6, 0.3];
-            pass.present = function (...a) {
-                for (const p of spots) this.pushInstance(this.lightData, this.lightCount++, p.x, p.y / ISO_SCALE_Y, P4_LIGHT_Z, radius, col, P4_INTENSITY);
-                return proto.present.apply(this, a);
-            };
-            break;
+            case 'terrain_no_overlay': {
+                const { GridOverlays } = await import('/engine/renderers/grid/GridOverlays.ts');
+                const draw = GridOverlays.drawOverlays;
+                if (typeof draw !== 'function') throw new Error('GridOverlays.drawOverlays missing');
+                GridOverlays.drawOverlays = function (ctx, ...rest) { if (ctx === pass.infoCtx) return; return draw.call(this, ctx, ...rest); };
+                break;
+            }
+            case 'terrain_no_drape': onGlowDrape('drawOnTile', () => {}); break;
+            case 'mask_upload_twice': {
+                // Diagnosis: is a mask upload's cost per upload (doubles) or the rasterising of its recorded draws (second is free)?
+                const prev = pass.upload;
+                pass.upload = function (tex, source) {
+                    prev.call(this, tex, source);
+                    if (tex === this.glowTex || tex === this.infoTex) prev.call(this, tex, source);
+                };
+                break;
+            }
+            case 'no_flip': {
+                // Diagnosis: does UNPACK_FLIP_Y_WEBGL force a slower canvas-to-texture copy? (picture upside down; timing only)
+                const gl = pass.gl;
+                const prev = pass.upload;
+                pass.upload = function (tex, source) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); prev.call(this, tex, source); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); };
+                break;
+            }
+            case 'drape_upload_only': {
+                // Feasibility of drawing the drape into the VFX mask on the GL side: no drape draws into the VFX mask, but
+                // every drape layer canvas used this frame is uploaded to a texture (what a GL path would have to pay)
+                const drape = drapeLayer();
+                if (!(drape.planes instanceof Map) || !Array.isArray(drape.entries)) throw new Error('GroundDrapeLayer internals missing');
+                onGlowDrape('drawOnTile', () => {});
+                const gl = pass.gl;
+                const texs = [];
+                let uploads = 0;
+                window.__drapeUploads = () => uploads;
+                const prevPresent = pass.present;
+                pass.present = function (...a) {
+                    const layers = [];
+                    for (const plane of drape.planes.values()) plane.layers.forEach((c, k) => { if (c && plane.layerStamps[k] === drape.stamp) layers.push(c); });
+                    for (let i = 0; i < drape.count; i++) { const e = drape.entries[i]; if (!Number.isNaN(e.planeZ)) e.layers.forEach((c, k) => { if (c && e.layerStamps[k] === drape.stamp) layers.push(c); }); }
+                    layers.forEach((c, i) => {
+                        if (!texs[i]) texs[i] = gl.createTexture();
+                        gl.bindTexture(gl.TEXTURE_2D, texs[i]);
+                        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+                        uploads++;
+                    });
+                    return prevPresent.apply(this, a);
+                };
+                break;
+            }
+            // Split of terrain_no_drape: skip only the flat-plane blits, or only the raised-plane (cast ring) pieces, in the VFX mask
+            case 'drape_no_blit': onGlowDrape('blitPlane', () => {}); break;
+            case 'drape_no_plane': onGlowDrape('drawPlaneOnTile', () => {}); break;
+            case 'drape_so': case 'drape_so_first': {
+                // Hypothesis test: ground-drape blits into the VFX mask without switching the blend mode per blit
+                // (screen and source-over give the same alpha), in order or grouped first
+                onGlowDrape('blitPlane', (f, ctx, [plane, ...rest]) => {
+                    const b = plane.blend; plane.blend = 'source-over';
+                    try { return f(ctx, plane, ...rest); } finally { plane.blend = b; }
+                });
+                if (part === 'drape_so_first') deferTags(terrainFirst);
+                break;
+            }
+            // Hypothesis test: all terrain-op mask draws (ground drape blits, base overlays) contiguous and first, then
+            // the other ops in order; measures whether contiguous same-source blits get cheaper (not the shipped order)
+            case 'tag_terrain_first': deferTags(terrainFirst); break;
+            // Hypothesis test: same mask draws, same order, but all of them after the world is drawn (no interleaving
+            // of world-canvas and mask-canvas draws)
+            case 'tag_deferred': deferTags((queue) => queue); break;
+            case 'no_gl_draws': skipGlDraws(null); break;
+            case 'gl_no_post': skipGlDraws([pass.pBright.id, pass.pBlur.id]); break;
+            case 'gl_no_shade': skipGlDraws([pass.pShade.id]); break;
+            case 'drape_dose25': case 'drape_dose50': case 'drape_dose75': {
+                const keep = { drape_dose25: 1, drape_dose50: 2, drape_dose75: 3 }[part];
+                onGlowDrape('drawOnTile', (f, ctx, rest) => { if (bucket(rest[0]) < keep) return f(ctx, ...rest); });
+                break;
+            }
+            case 'drape_static_src': case 'drape_one_src': {
+                // Same drape draw calls into the VFX mask, but the source is a canvas nobody redraws: separates "the source
+                // was redrawn this frame" (snapshot / flush of the drape layer) from the cost of the call itself
+                const realDraw = CanvasRenderingContext2D.prototype.drawImage;
+                const stand = new Map();
+                const make = (w, h) => {
+                    const c = document.createElement('canvas');
+                    c.width = w; c.height = h;
+                    const x = c.getContext('2d');
+                    x.fillStyle = 'rgba(255,160,80,0.5)';
+                    x.fillRect(0, 0, w, h);
+                    return c;
+                };
+                let single = null;
+                const pick = (src) => {
+                    if (part === 'drape_one_src') {
+                        if (!single || single.width < src.width || single.height < src.height) single = make(Math.max(src.width, single?.width ?? 0), Math.max(src.height, single?.height ?? 0));
+                        return single;
+                    }
+                    let s = stand.get(src);
+                    if (!s || s.width !== src.width || s.height !== src.height) { s = make(src.width, src.height); stand.set(src, s); }
+                    return s;
+                };
+                for (const m of ['blitPlane', 'blit']) {
+                    onGlowDrape(m, (f, ctx, rest) => {
+                        ctx.drawImage = function (src, ...a) { return realDraw.call(this, pick(src), ...a); };
+                        try { return f(ctx, ...rest); } finally { delete ctx.drawImage; }
+                    });
+                }
+                break;
+            }
+            case 'drape_plane_noclip': case 'drape_plane_bare': {
+                const names = part === 'drape_plane_bare' ? ['clip', 'save', 'restore', 'beginPath', 'rect'] : ['clip'];
+                const noop = () => {};
+                onGlowDrape('drawPlaneOnTile', (f, ctx, rest) => {
+                    for (const n of names) ctx[n] = noop;
+                    try { return f(ctx, ...rest); } finally {
+                        for (const n of names) delete ctx[n];
+                        // without restore the blit's blend mode would leak into the next mask draw
+                        if (part === 'drape_plane_bare') ctx.globalCompositeOperation = 'source-over';
+                    }
+                });
+                break;
+            }
+            case 'drape_smooth_off': onGlowDrape('drawOnTile', (f, ctx, rest) => {
+                ctx.imageSmoothingEnabled = false;
+                try { return f(ctx, ...rest); } finally { ctx.imageSmoothingEnabled = true; }
+            }); break;
+            case 'count_glow': {
+                // Counts on the VFX mask's context, by phase; window.__glowCount() returns per-frame means since the last call
+                const g = pass.glowCtx;
+                let phase = 'other';
+                const zero = () => ({ frames: 0, byPhase: {} });
+                let acc = zero(), frameSources = new Set(), sizes = new Set();
+                const bump = (k, v = 1) => { const p = acc.byPhase[phase] ??= { drawImage: 0, save: 0, clip: 0, fill: 0, areaPx: 0, sources: 0 }; p[k] += v; };
+                const realDraw = CanvasRenderingContext2D.prototype.drawImage;
+                g.drawImage = function (src, ...a) {
+                    bump('drawImage');
+                    if (!frameSources.has(src)) { frameSources.add(src); bump('sources'); }
+                    if (phase.startsWith('drape')) sizes.add(`${src.width}x${src.height}`);
+                    const m = this.getTransform();
+                    const dw = a.length >= 8 ? a[6] : a.length >= 4 ? a[2] : src.width, dh = a.length >= 8 ? a[7] : a.length >= 4 ? a[3] : src.height;
+                    bump('areaPx', Math.abs(dw * dh * m.a * m.d));
+                    return realDraw.call(this, src, ...a);
+                };
+                for (const [n, k] of [['save', 'save'], ['clip', 'clip'], ['fill', 'fill'], ['fillRect', 'fill']]) {
+                    const real = CanvasRenderingContext2D.prototype[n];
+                    g[n] = function (...a) { bump(k); return real.apply(this, a); };
+                }
+                const drape = drapeLayer();
+                for (const [m, name] of [['blitPlane', 'drape_blit'], ['drawPlaneOnTile', 'drape_plane']]) {
+                    const f = drape[m];
+                    drape[m] = function (ctx, ...rest) {
+                        if (ctx !== g) return f.call(this, ctx, ...rest);
+                        const was = phase; phase = name;
+                        try { return f.call(this, ctx, ...rest); } finally { phase = was; }
+                    };
+                }
+                const prevTag = pass.tag;
+                pass.tag = function (op, ...rest) {
+                    const was = phase; phase = T[op.type];
+                    try { return prevTag.call(this, op, ...rest); } finally { phase = was; }
+                };
+                const prevPresent = pass.present;
+                pass.present = function (...a) { acc.frames++; frameSources = new Set(); return prevPresent.apply(this, a); };
+                window.__glowCount = () => {
+                    const out = { frames: acc.frames, drapeSourceSizes: [...sizes] };
+                    for (const [k, p] of Object.entries(acc.byPhase)) out[k] = Object.fromEntries(Object.entries(p).map(([n, v]) => [n, +(v / Math.max(1, acc.frames)).toFixed(1)]));
+                    acc = zero(); sizes = new Set();
+                    return out;
+                };
+                break;
+            }
+            case 'lights16': case 'lights32': case 'lights64': case 'lights64_wide':
+            case 'lightsns0': case 'lightsns16': case 'lightsns32': case 'lightsns64':
+            case 'glow16': case 'glow32': case 'glow64': {
+                // P4 (plan §5 C2 step 1): what N extra lights cost, with and without the ground shadow walk, against N glow
+                // sprites drawn the way a glow part is drawn under lighting (once into the world, once into the VFX mask).
+                // Same positions in every variant: N board tiles spread evenly.
+                const [{ LIGHTING, ISO_SCALE_Y }, { HexUtils }, { VisualMath }, { INSTANCE_VERT, lightFrag }] = await Promise.all([
+                    import('/constants.ts'), import('/engine/utils.ts'), import('/engine/math/VisualMath.ts'), import('/engine/renderers/lighting/shaders.ts'),
+                ]);
+                const kind = part.startsWith('glow') ? 'glow' : part.startsWith('lightsns') ? 'noshadow' : 'shadow';
+                const n = Number(part.replace(/\D+/g, '').replace(/^$/, '0'));
+                const keys = [...engine.map.getMapKeys()].sort();
+                const spots = [];
+                for (let i = 0; i < n; i++) {
+                    const [q, r] = keys[Math.floor((i + 0.5) * keys.length / n)].split(',').map(Number);
+                    const { x, y } = HexUtils.toPx(q, r, engine.mapConfig);
+                    spots.push({ x, y: VisualMath.getIsoVisualY(y, engine.getTerrainHeight(q, r)) });
+                }
+                /** Ground-plane radius of one extra light / glow (a glow part is far smaller than a unit light's 300) */
+                const radius = part === 'lights64_wide' ? LIGHTING.UNIT_LIGHT.RANGE : P4_RADIUS;
+                const gl = pass.gl;
+                const prevPresent = pass.present;
+                if (kind === 'noshadow') pass.pLight = pass.program(INSTANCE_VERT, lightFrag(0));
+                if (kind === 'glow') {
+                    const sprite = document.createElement('canvas');
+                    sprite.width = sprite.height = P4_SPRITE_PX;
+                    const sctx = sprite.getContext('2d');
+                    const g = sctx.createRadialGradient(P4_SPRITE_PX / 2, P4_SPRITE_PX / 2, 0, P4_SPRITE_PX / 2, P4_SPRITE_PX / 2, P4_SPRITE_PX / 2);
+                    g.addColorStop(0, 'rgba(255,170,90,0.9)'); g.addColorStop(1, 'rgba(255,170,90,0)');
+                    sctx.fillStyle = g; sctx.fillRect(0, 0, P4_SPRITE_PX, P4_SPRITE_PX);
+                    pass.present = function (...a) {
+                        for (const c of [this.worldCtx, this.glowCtx]) {
+                            c.globalCompositeOperation = 'lighter';
+                            for (const p of spots) c.drawImage(sprite, p.x - radius, p.y - radius * ISO_SCALE_Y, radius * 2, radius * 2 * ISO_SCALE_Y);
+                            c.globalCompositeOperation = 'source-over';
+                        }
+                        return prevPresent.apply(this, a);
+                    };
+                    break;
+                }
+                // Room for the unit lights plus n extra
+                pass.lightData = new Float32Array((LIGHTING.MAX_LIGHTS + n) * 7);
+                gl.bindBuffer(gl.ARRAY_BUFFER, pass.instBuffer);
+                gl.bufferData(gl.ARRAY_BUFFER, Math.max(pass.lightData.byteLength, pass.casterData.byteLength), gl.DYNAMIC_DRAW);
+                const col = [1.0, 0.6, 0.3];
+                pass.present = function (...a) {
+                    for (const p of spots) this.pushInstance(this.lightData, this.lightCount++, p.x, p.y / ISO_SCALE_Y, P4_LIGHT_Z, radius, col, P4_INTENSITY);
+                    return prevPresent.apply(this, a);
+                };
+                break;
+            }
+            case 'part_light_off': {
+                const { LIGHTING } = await import('/constants.ts');
+                if (!LIGHTING.PART_LIGHT) throw new Error('LIGHTING.PART_LIGHT missing');
+                LIGHTING.PART_LIGHT.MAX = 0;
+                break;
+            }
+            case 'no_lights': { const prev = pass.present; pass.present = function (...a) { this.lightCount = 0; return prev.apply(this, a); }; break; }
+            default: throw new Error(`unknown variant ${part}`);
         }
-        case 'part_light_off': {
-            const { LIGHTING } = await import('/constants.ts');
-            if (!LIGHTING.PART_LIGHT) throw new Error('LIGHTING.PART_LIGHT missing');
-            LIGHTING.PART_LIGHT.MAX = 0;
-            break;
-        }
-        case 'no_lights': pass.present = function (...a) { this.lightCount = 0; return proto.present.apply(this, a); }; break;
-        case 'full_no_vfx': skipVfxDraws(); break;
-        default: throw new Error(`unknown variant ${id}`);
     }
+    for (const part of parts) await one(part);
 }
 
 /** Runs in the page: step `frames` frames, then wait for the GPU; returns ms per frame and the scene's op counts. */
@@ -369,7 +526,55 @@ async function timeWindow(frames) {
     const list = engine.renderer.pipeline.renderList;
     const ops = {};
     for (let i = 0; i < list.count; i++) { const k = T[list.ops[i].type]; ops[k] = (ops[k] ?? 0) + 1; }
-    return { ms, ops, partLights, alive: engine.agents.filter((a) => a.hp > 0).length, particles: engine.renderer.vfx.state.particles.length, tick: engine.state.time.tick };
+    // count_glow's per-frame counts since the previous window; --ult: where the forced cast stands
+    const counts = window.__glowCount ? window.__glowCount() : null;
+    const ult = window.__ultInfo ? { ...window.__ultInfo } : null;
+    return { ms, ops, partLights, counts, ult, alive: engine.agents.filter((a) => a.hp > 0).length, particles: engine.renderer.vfx.state.particles.length, tick: engine.state.time.tick };
+}
+
+/**
+ * Runs in the page (--ult): give one alive unit the skill in its ULT slot (same team and role as the skill when the
+ * roster has one; lowest id first, so every page picks the same unit) and, unless `cast` is false, make it cast that
+ * skill at the nearest enemy on the next simulation tick (mana full, recovery cleared). Records CAST_START /
+ * CAST_FINISH / CAST_BREAK ticks in window.__ultInfo.
+ */
+async function armUlt({ skillId, cast }) {
+    const [{ NodeState }, { targetModeOf }, { HexUtils }] = await Promise.all([
+        import('/types.ts'), import('/engine/core/SkillQueries.ts'), import('/engine/utils.ts'),
+    ]);
+    const e = window.__TACTICAL_ENGINE__;
+    const skill = e.skillDB.find((s) => s.id === skillId);
+    if (!skill) throw new Error(`unknown skill ${skillId}`);
+    const idle = e.agents.filter((a) => a.hp > 0 && a.castingSkillIdx === -1).sort((a, b) => (a.id < b.id ? -1 : 1));
+    const caster = idle.find((a) => a.team === skill.team && a.role === skill.role) ?? idle.find((a) => a.team === skill.team) ?? idle[0];
+    if (!caster) throw new Error('--ult: no idle unit to cast');
+    const target = e.agents.filter((a) => a.hp > 0 && a.team !== caster.team).sort((a, b) => HexUtils.dist(caster, a) - HexUtils.dist(caster, b))[0] ?? null;
+    let slot = caster.skills.findIndex((s) => s?.tag === 'ULT');
+    if (slot < 0) slot = caster.skills.length - 1;
+    caster.skillIds[slot] = skillId;
+    caster.skills[slot] = skill;
+    caster.mp = caster.maxMp;
+    const info = window.__ultInfo = { skillId, caster: caster.id, role: caster.role, slot, cast, started: null, finished: null, broke: null, refused: null };
+    e.bus.on('GAME_EVENT', (ev) => {
+        if (ev.sourceId !== caster.id || (ev.skillId ?? ev.skill?.id) !== skillId) return;
+        const tick = e.state.time.tick;
+        if (ev.type === 'CAST_START') info.started ??= tick;
+        if (ev.type === 'CAST_FINISH') info.finished ??= tick;
+        if (ev.type === 'CAST_BREAK' || ev.type === 'CAST_CANCEL') info.broke ??= tick;
+    });
+    if (!cast) return;
+    const update = e.combat.update;
+    e.combat.update = function (...args) {
+        // the engine clears its events at the start of the tick: start the cast inside combat.update, after that clear
+        this.update = update;
+        caster.mp = caster.maxMp;
+        caster.curCDs[slot] = 0;
+        caster._castCompleteCooldown = caster._interruptCooldown = 0;
+        caster.target = target;
+        caster.targetHex = targetModeOf(skill) === 'SELF' || !target ? { q: caster.q, r: caster.r } : { q: target.q, r: target.r };
+        if (e.initiateCast(caster, slot) !== NodeState.RUNNING) info.refused = e.state.time.tick;
+        return update.apply(this, args);
+    };
 }
 
 /** Runs in the page: director off, camera on the whole board (same framing as lit-shots). */
@@ -424,6 +629,7 @@ async function measure(browser, url, id) {
         await page.evaluate(install, { id, P4 });
         // One untimed window so caches a variant touches for the first time are built before timing
         await page.evaluate(timeWindow, 10);
+        if (ULT) await page.evaluate(armUlt, { skillId: ULT, cast: ULT_CAST });
         const windows = [];
         for (let i = 0; i < WINDOWS; i++) windows.push(await page.evaluate(timeWindow, FRAMES));
         // --shot: the last frame of each variant, to check that a variant draws what it claims (e.g. the P4 lights)
@@ -439,16 +645,28 @@ let failed = false;
 try {
     await server.listen();
     const url = server.resolvedUrls.local[0];
-    browser = await launchBrowser({ headed: true, unthrottled: true, extraArgs: [`--window-size=${W},${H}`] });
+    const launch = () => launchBrowser({ headed: true, unthrottled: true, extraArgs: [`--window-size=${W},${H}`] });
+    // --fresh-browser: a new browser for every measured page (after its own untimed warm page unless --no-warm-page);
+    // diagnosis of the drift where later pages of one browser get slower (2026-11-28: second round ~25% slower)
+    const FRESH = argv.includes('--fresh-browser');
+    const WARM = !argv.includes('--no-warm-page');
+    browser = await launch();
     // The first page of a run is ~1 ms slower than later pages with the same code (2026-11-28: full 7.66 / 8.01 / 12.87,
     // full_again 7.31 / 7.01 / 11.86 ms in one run): warm up on an untimed page so every measured page starts equal
-    if (!argv.includes('--no-warm-page')) await measure(browser, url, 'full');
+    if (WARM && !FRESH) await measure(browser, url, 'full');
+    // --paired: a 'full' page between every two variant pages; each variant is also compared with the mean of the
+    // 'full' pages right before and after it (column 'paired'), which cancels drift that is slow compared with a page
+    const PAIRED = argv.includes('--paired');
+    const order = PAIRED ? ids.filter((id) => id !== 'full').flatMap((id) => ['full', id]).concat('full') : ids;
     // --repeat N: every variant on N pages, round-robin (drift over the run lands on all variants alike); its windows
     // from all pages are pooled
     const results = [];
+    const pages = [];
     for (let rep = 0; rep < REPEAT; rep++) {
-        for (const id of ids) {
+        for (const id of order) {
+            if (FRESH) { await browser.close(); browser = await launch(); if (WARM) await measure(browser, url, 'full'); }
             const r = await measure(browser, url, id);
+            pages.push({ id, rep, mean: r.windows.reduce((a, w) => a + w.ms, 0) / r.windows.length });
             if (results.length === 0) { assertMainGpu(r.env); console.log(`GPU: ${r.env.gpu}; ${r.env.viewport.join('x')} DPR ${r.env.dpr}`); }
             const prev = results.find((x) => x.id === id);
             if (prev) { prev.windows.push(...r.windows); prev.errors.push(...r.errors); } else results.push(r);
@@ -473,22 +691,53 @@ try {
         const partMax = Math.max(...pl.map((p) => p.max));
         const partAtCap = pl.reduce((a, b) => a + b.framesAtCap, 0);
         const partMismatch = pl.reduce((a, b) => a + b.mismatch, 0);
-        return { id: r.id, what: VARIANTS[r.id], msPerFrame: +mean.toFixed(3), noise: +noise.toFixed(3), partLights, partMax, partAtCap, partMismatch, sameScene: r.windows.map(sceneKey).join('|') === reference, errors: r.errors.length };
+        // peak: the most expensive window position (mean over the pages); what --ult reads, since a cast lasts 1-3 s
+        let peak = 0;
+        for (let k = 0; k < WINDOWS; k++) {
+            const same = ms.filter((_, j) => j % WINDOWS === k);
+            peak = Math.max(peak, same.reduce((a, b) => a + b, 0) / same.length);
+        }
+        return { id: r.id, what: describeVariant(r.id), msPerFrame: +mean.toFixed(3), peak: +peak.toFixed(3), noise: +noise.toFixed(3), partLights, partMax, partAtCap, partMismatch, sameScene: r.windows.map(sceneKey).join('|') === reference, errors: r.errors.length };
     });
-    const full = rows.find((r) => r.id === 'full').msPerFrame;
-    for (const r of rows) r.vsFull = +(r.msPerFrame - full).toFixed(3);
+    const fullRow = rows.find((r) => r.id === 'full');
+    const full = fullRow.msPerFrame;
+    for (const r of rows) { r.vsFull = +(r.msPerFrame - full).toFixed(3); r.peakVsFull = +(r.peak - fullRow.peak).toFixed(3); }
+    if (PAIRED) {
+        // paired: variant page minus the mean of its two neighbouring 'full' pages, averaged over the repeats;
+        // pairedNoise: spread of that difference over the repeats
+        for (const r of rows) {
+            if (r.id === 'full') continue;
+            const diffs = [];
+            pages.forEach((p, i) => { if (p.id === r.id) diffs.push(p.mean - (pages[i - 1].mean + pages[i + 1].mean) / 2); });
+            r.paired = +(diffs.reduce((a, b) => a + b, 0) / diffs.length).toFixed(3);
+            r.pairedNoise = +(Math.max(...diffs) - Math.min(...diffs)).toFixed(3);
+        }
+        const fulls = pages.filter((p) => p.id === 'full').map((p) => +p.mean.toFixed(2));
+        console.log(`paired: 'full' page means in run order ${fulls.join(' ')}`);
+        console.table(rows.filter((r) => r.id !== 'full').map(({ id, paired, pairedNoise }) => ({ id, paired, pairedNoise })));
+    }
     // partLights: glow parts drawn as lights per frame (mean), partMax: most in one frame, partAtCap: frames where some
     // stayed sprites because the cap was full, partMismatch: ops whose mask redraw saw a different glow-part count
-    console.table(rows.map(({ id, msPerFrame, vsFull, noise, partLights, partMax, partAtCap, partMismatch, sameScene, errors }) => ({ id, msPerFrame, vsFull, noise, partLights, partMax, partAtCap, partMismatch, sameScene, errors })));
+    console.table(rows.map(({ id, msPerFrame, vsFull, peak, peakVsFull, noise, partLights, partMax, partAtCap, partMismatch, sameScene, errors }) => ({ id, msPerFrame, vsFull, peak, peakVsFull, noise, partLights, partMax, partAtCap, partMismatch, sameScene, errors })));
     const direct = rows.find((r) => r.id === 'direct');
-    if (direct) console.log(`lighting overhead (full - direct): ${(full - direct.msPerFrame).toFixed(2)} ms per frame`);
+    if (direct) console.log(`lighting overhead (full - direct): ${(full - direct.msPerFrame).toFixed(2)} ms per frame; peak window ${(fullRow.peak - direct.peak).toFixed(2)} ms`);
     const last = results[0].windows.at(-1);
     console.log(`scene (full, last window): tick ${last.tick}, alive ${last.alive}, particles ${last.particles}, ops ${JSON.stringify(last.ops)}`);
-    writeFileSync(join(out, 'lit-cost.json'), JSON.stringify({
+    for (const r of results) if (r.windows.some((w) => w.counts)) console.log(`counts ${r.id}: ${JSON.stringify(r.windows.map((w) => w.counts))}`);
+    if (ULT) console.log(`ult ${ULT}${ULT_CAST ? '' : ' (no cast)'}: ${JSON.stringify(results[0].windows.at(-1).ult)}; ops per window (full) ${JSON.stringify(results[0].windows.map((w) => w.ops.VFX ?? 0))}`);
+    const json = {
         gpu: results[0].env.gpu, viewport: results[0].env.viewport, dpr: results[0].env.dpr, lighting: results[0].state,
-        frames: FRAMES, windows: WINDOWS, warmup: WARMUP, rows, scene: results[0].windows,
+        frames: FRAMES, windows: WINDOWS, warmup: WARMUP, paired: PAIRED, fresh: FRESH, pages, ult: ULT ? { skill: ULT, cast: ULT_CAST } : null, rows, scene: results[0].windows,
         detail: Object.fromEntries(results.map((r) => [r.id, r.windows.map((w) => +w.ms.toFixed(3))])),
-    }, null, 2) + '\n');
+    };
+    writeFileSync(join(out, 'lit-cost.json'), JSON.stringify(json, null, 2) + '\n');
+    // --tag <name>: also keep this run as out/lit-cost-<name>.json (lit-cost.json is overwritten by every run)
+    const tag = arg('--tag', '');
+    if (tag) writeFileSync(join(out, `lit-cost-${tag}.json`), JSON.stringify(json, null, 2) + '\n');
+    if (ULT && ULT_CAST) {
+        const bad = results.filter((r) => { const u = r.windows.at(-1).ult; return !u || u.refused !== null || u.started === null || u.finished === null || u.broke !== null; });
+        if (bad.length) { console.error(`FAIL: --ult ${ULT} did not start and finish inside the timed windows on ${bad.map((r) => r.id).join(', ')}`); failed = true; }
+    }
     if (last.alive < MIN_UNITS) { console.error(`FAIL: only ${last.alive} units alive in the measured scene (need >= ${MIN_UNITS})`); failed = true; }
     if (rows.some((r) => !r.sameScene)) { console.error('FAIL: a variant rendered a different scene (tick / alive count differs from full)'); failed = true; }
     if (rows.some((r) => r.partMismatch)) { console.error('FAIL: a mask redraw saw a different number of glow parts than the world draw (ADR 0031)'); failed = true; }
