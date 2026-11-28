@@ -279,7 +279,8 @@ async function install({ id, P4 }) {
             case 'offscreen_only': pass.tag = () => {}; blitOnly(); break;
             case 'no_gl': blitOnly(); break;
             case 'no_tag': pass.tag = () => {}; break;
-            case 'no_unit_tag': tagUnless((op) => op.type === T.UNIT); break;
+            // CORPSE: tag returns at once on code before feat/lit-defects 4a; after it corpses are tagged like units
+            case 'no_unit_tag': tagUnless((op) => op.type === T.UNIT || op.type === T.CORPSE); break;
             case 'no_obstacle_tag': tagUnless((op) => op.type === T.OBSTACLE); break;
             case 'no_terrain_tag': tagUnless((op) => op.type === T.TERRAIN); break;
             case 'no_vfx_tag': tagUnless(isVfx); break;
@@ -298,6 +299,9 @@ async function install({ id, P4 }) {
                 const drawSilhouette = units.drawSilhouette;
                 if (typeof drawSilhouette !== 'function') throw new Error('UnitRenderSystem.drawSilhouette missing');
                 units.drawSilhouette = function (ctx, ...rest) { if (isCut(ctx)) return; return drawSilhouette.call(this, ctx, ...rest); };
+                // corpses get their own silhouette once they stay in the geometry mask (feat/lit-defects 4a); absent on older code
+                const drawCorpse = units.drawCorpseSilhouette;
+                if (typeof drawCorpse === 'function') units.drawCorpseSilhouette = function (ctx, ...rest) { if (isCut(ctx)) return; return drawCorpse.call(this, ctx, ...rest); };
                 break;
             }
             case 'no_upload': {
