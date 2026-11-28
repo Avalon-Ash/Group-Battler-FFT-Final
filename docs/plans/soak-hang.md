@@ -103,7 +103,7 @@ play-ui（lit 1 與 0 都是）CDP 的 JSEventListeners 每場多約 2.4 個、�
 - 這包沒有改產品程式：原探針的問題在不進版控的一次性腳本，產品三種換場都沒當。
 - 長跑探針 `tools/ui-e2e/soak.mjs`（`npm run perf:soak`）留下當回歸工具。用法：`npm run perf:soak -- --mode=showcase --lit=1 --heavy=<HEAVY 檔>`。**它現在對產品會紅（browserMB、rendererMB）**：browserMB 是 Playwright 的（§5），rendererMB 是 §4 的工作集，在 Playwright 下 56 場還沒到平台。我沒有把這兩項拿出判紅（不為了綠改驗收）；要拿它當閘門，得先決定 rendererMB 的上限怎麼定（建議：用 1× 不經 Playwright 的平台值，桌機約 1 GB），或只在 `--bare` 下看 browserMB。
 - 提案（渲染線，不在這包動手）：要壓 renderer 工作集（手機才需要），先做一次「哪些畫布不在 GPU、各佔多少」的量測（Chrome 的 `chrome://tracing` memory-infra，或在探針裡依建立者列出畫布尺寸與 `willReadFrequently`），再決定是 VFX 零件快取設上限、還是換成 GPU 圖集。以 `perf:soak` 的 rendererMB 與 `raw-long.mjs` 的曲線當驗收。
-- 圖集的 blob（§5）：使用者那邊沒有長，不用改。若要讓 Playwright 下的工具不紅，可以讓 `SpriteAtlasStore.decodeAtlasImage` 每張圖集只抓一次、留著編碼的 Blob 重用（20 張約 16 MB 上限；不能退回 `<img>`，檔頭記著 10-27 量過 `<img>` 會依網址留解碼點陣）。探針有 `--reuse-atlas-blob` 可以先在工具裡模擬，但我沒有跑那一次，效果沒驗。
+- 圖集的 blob（§5）：使用者那邊沒有長，不用改。若要讓 Playwright 下的工具不紅，可以讓 `SpriteAtlasStore.decodeAtlasImage` 每張圖集只抓一次、留著編碼的 Blob 重用（20 張約 16 MB 上限；不能退回 `<img>`，檔頭記著 10-27 量過 `<img>` 會依網址留解碼點陣）。探針有 `--reuse-atlas-blob` 可以在工具裡模擬；11-29 canvas-workset 跑過（`docs/plans/canvas-workset.md`）：Playwright 下 browser 行程 8.5 分鐘 72→72 MB（原樣 72→644 MB），已改成預設開（`--no-reuse-atlas-blob` 關）。
 
 ## 8. 沒驗的、不確定的
 
@@ -111,7 +111,7 @@ play-ui（lit 1 與 0 都是）CDP 的 JSEventListeners 每場多約 2.4 個、�
 - 有頭的瀏覽器、正式建置（Pages 的快取標頭）沒跑；全部是無頭 Edge 158 加開發伺服器。
 - play-ui 每場多約 2.4 個 CDP 監聽的來源沒查（量級小，60 場 +143 個，不會讓頁面當）。
 - 一次性的對照腳本（`latency3-watch.mjs`、`raw-browser.mjs`、`fetch-mem.mjs`、`fetch-loop.html`、`paused-render.mjs`）只在工作樹的 `tools/ui-e2e/out/soak/`，不進版控；進版控的是 `soak.mjs` 與 `soak-raw.mjs`。
-- `--reuse-atlas-blob` 寫了沒跑。
+- `--reuse-atlas-blob` 11-29 已跑過並改成預設開（見 §7 與 `docs/plans/canvas-workset.md`）。
 - renderer 工作集具體在哪一塊沒定位（§4 只排除了 GL 貼圖、ImageBitmap、JS 物件）。
 - 背景讓出時「模擬停了」的判斷：兩次讀 battleTime 都是 0（剛好在換場），偏弱；佐證是 visibilityState=hidden、場數 25→25 沒動、GPU 記憶體 7 分鐘不變。
 - Chromium 為什麼在 Playwright 下留著每個 fetch 的 blob：查了上游沒找到確定的已知問題，沒驗。
