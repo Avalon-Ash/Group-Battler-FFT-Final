@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { desktopProbe, openFrozenPage, rebuildFrozenMap } from './lib/frozen-battle.mjs';
-import { launchBrowser } from './lib/perf-common.mjs';
+import { getEnvInfo, launchBrowser } from './lib/perf-common.mjs';
 
 const STEP_S = 0.05;
 const MAX_FRAMES = 60;
@@ -338,11 +338,15 @@ async function main() {
         browser = await launchBrowser({ headed: false, extraArgs: ['--disable-accelerated-2d-canvas'] });
         const context = await browser.newContext();
         let skills;
+        let gpu;
         try {
             const page = await context.newPage();
             await page.goto(url);
             skills = await page.evaluate(skillList, { ids: [...new Set(values.skill)], teamName, biome });
+            // The lit strips depend on the GPU (dual-GPU machine: the integrated one gives other numbers)
+            ({ gpu } = await getEnvInfo(page, true));
         } finally { await context.close(); }
+        console.log('[vfx-strip] gpu: ' + gpu);
 
         const rows = [];
         const failures = [];
@@ -365,7 +369,7 @@ async function main() {
             } catch (error) { failures.push(skill.id + ': ' + error.message); }
         }
         writeFileSync(join(out, 'strips.json'), JSON.stringify({
-            biome, lit: look.lit, lighting: look.lighting, stepSeconds: STEP_S, maxFrames: MAX_FRAMES, strips: rows, failures,
+            biome, lit: look.lit, lighting: look.lighting, gpu, stepSeconds: STEP_S, maxFrames: MAX_FRAMES, strips: rows, failures,
         }, null, 2) + '\n');
         console.log(out);
         for (const failure of failures) console.error(failure);

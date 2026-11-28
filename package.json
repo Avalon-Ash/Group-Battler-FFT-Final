@@ -20,6 +20,7 @@
     "perf:lit": "node tools/ui-e2e/lit-shots.mjs",
     "perf:lit-cost": "node tools/ui-e2e/lit-cost.mjs",
     "perf:vfx-strip": "node tools/ui-e2e/vfx-strip.mjs",
+    "perf:vfx-board": "python tools/ui-e2e/vfx-board.py",
     "perf:fidelity:record": "node tools/ui-e2e/render-fidelity.mjs --record",
     "perf:fidelity:lit": "node tools/ui-e2e/render-fidelity.mjs --lit",
     "perf:fidelity:record:lit": "node tools/ui-e2e/render-fidelity.mjs --lit --record",
