@@ -124,6 +124,16 @@ export class UnitRenderSystem {
         this.drawAssembly(ctx, agent, frame.footX, frame.floorY, globalTime, false, true, layout, frame.groundH);
     }
 
+    /** 屍體的剪影（打光幾何遮罩用；同一個 UnitDeathPainter，含擊飛彈跳、淡出不透明度與下沉，原點同 drawSilhouette） */
+    public drawCorpseSilhouette(ctx: CanvasRenderingContext2D, frame: UnitFrame, globalTime: number) {
+        const agent = frame.agent;
+        if (agent.hp > 0 || agent.fullyDead || agent.outOfBounds) return;
+        ctx.save();
+        ctx.translate(frame.footX, frame.floorY);
+        UnitDeathPainter.draw(ctx, agent, 0, 0, 1.0, globalTime, true);
+        ctx.restore();
+    }
+
     public drawAssembly(
         ctx: CanvasRenderingContext2D, 
         agent: Agent, 

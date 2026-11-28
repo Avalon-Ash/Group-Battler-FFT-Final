@@ -2,12 +2,10 @@ import { Agent } from "../../../../types";
 import { UNIT_SPRITE, UNIT_SCALE } from "../../../../constants";
 import { getAgentSkin } from "../../../../data/units/factionTint";
 import { SpriteUnitRenderer } from "../factions/SpriteUnitRenderer";
-import { DEFAULT_FRAME_COUNTS } from "../../../../data/units/appearance/selectSpriteFrame";
 import { VisualMath } from "../../../math/VisualMath";
-import { computeDeathOffset, DeathOffset } from "../../../../data/units/appearance/deathMotion";
+import { computeDeathFade, computeDeathOffset, DeathOffset, type DeathFade } from "../../../../data/units/appearance/deathMotion";
 
-/** 死亡淡出時間差下限（秒，避免除以零） */
-const MIN_FADE_SPAN_S = 0.01;
+const scratchFade: DeathFade = { fall: 0, alpha: 1, sink: 0 };
 
 export class UnitDeathPainter {
 
@@ -32,7 +30,8 @@ export class UnitDeathPainter {
     }
 
     /**
-     * 繪製死亡中的單位（hp <= 0 且尚未 fullyDead）
+     * 繪製死亡中的單位（hp <= 0 且尚未 fullyDead）。淡出與下沉只讀 computeDeathFade（打光通道的屍體光也讀它）。
+     * isSilhouette：只畫剪影形狀（打光幾何遮罩經 SpriteCapture 擷取；不畫備援圓形）
      */
     public static draw(
         ctx: CanvasRenderingContext2D,
@@ -41,21 +40,13 @@ export class UnitDeathPainter {
         visY: number,
         alpha: number,
         t: number,
+        isSilhouette = false,
     ): void {
         if (agent.fullyDead || agent.outOfBounds) return;
 
-        const totalAnimTime = DEFAULT_FRAME_COUNTS.death / UNIT_SPRITE.deathFps;
-        const duration = agent.DEATH_ANIM_DURATION;
-        const fadeDuration = UNIT_SPRITE.deathFadeDuration;
-        const fadeStart = Math.max(totalAnimTime, duration - fadeDuration);
-
-        let fadeAlpha = 1.0;
-        let sinkY = 0;
-        if (agent.deathTimer > fadeStart) {
-            const fadeProg = Math.min(1.0, (agent.deathTimer - fadeStart) / Math.max(MIN_FADE_SPAN_S, duration - fadeStart));
-            fadeAlpha = 1.0 - fadeProg;
-            sinkY = fadeProg * UNIT_SPRITE.deathSinkDistance;
-        }
+        const fade = computeDeathFade(agent.deathTimer, agent.DEATH_ANIM_DURATION, scratchFade);
+        const fadeAlpha = fade.alpha;
+        const sinkY = fade.sink;
 
         if (fadeAlpha <= 0) return;
 
@@ -70,8 +61,8 @@ export class UnitDeathPainter {
         ctx.translate(visX, bodyY + sinkY - knock.lift);
         ctx.scale(UNIT_SCALE, UNIT_SCALE);
         if (SpriteUnitRenderer.canRender(agent)) {
-            SpriteUnitRenderer.draw(ctx, agent, t, false);
-        } else {
+            SpriteUnitRenderer.draw(ctx, agent, t, isSilhouette);
+        } else if (!isSilhouette) {
             ctx.fillStyle = getAgentSkin(agent).fallbackBodyColor;
             ctx.beginPath();
             ctx.arc(0, 0, UNIT_SPRITE.fallbackRadius, 0, Math.PI * 2);
