@@ -120,9 +120,14 @@ const VARIANTS = {
     drape_dose75: 'VFX mask: ground drape drawn on 3/4 of the tiles',
     drape_static_src: 'VFX mask: same drape draw calls, but each source canvas is swapped for a same-size canvas that is never redrawn',
     drape_one_src: 'VFX mask: same drape draw calls, all reading one canvas that is never redrawn',
+    drape_small_src: 'VFX mask: same drape draw calls and source count, sources swapped for never-redrawn canvases of 1/4 the pixels',
     drape_plane_noclip: 'VFX mask: raised-plane (cast ring) pieces without the clip (save / restore kept)',
     drape_plane_bare: 'VFX mask: raised-plane pieces without save, path, clip, restore (the drawImage only)',
     drape_smooth_off: 'VFX mask: ground drape drawn with imageSmoothingEnabled = false (downscale filter)',
+    drape_compose_only: 'ground drape on every canvas: plane canvases composed, no per-tile blits (raised planes not drawn)',
+    drape_no_hexmask: 'ground drape on every canvas: blits read the unmasked composed canvas (no 3-colour hex layers; wrong picture)',
+    drape_one_src_all: 'ground drape on every canvas: same blits, all reading one canvas that is never redrawn',
+    drape_cap512: 'ground drape offscreen canvases capped at 512 px a side (GROUND_DRAPE.MAX_CANVAS_PX)',
     count_glow: 'diagnostic, not a timing: counts what is drawn into the VFX mask per frame (drawImage, sources, save, clip, area) by phase',
 };
 // --only keeps the table order for single variants; '+' combinations follow in the given order
@@ -162,6 +167,16 @@ async function install({ id, P4 }) {
     }
     // Each part wraps what is installed now (the prototype's method, or the previous part's wrapper)
     const tagUnless = (skip) => { const prev = pass.tag; pass.tag = function (op, ...rest) { if (skip(op)) return; return prev.call(this, op, ...rest); }; };
+    // Same, but a skipped op still does tag's glow-part hand-off (its world-pass part lights are not passed on to the
+    // next op's mask redraw, which would count as a mismatch, ADR 0031); for skipping ops whose neighbours are redrawn
+    const tagSkipping = (skip) => {
+        const prev = pass.tag;
+        pass.tag = function (op, ...rest) {
+            if (!skip(op)) return prev.call(this, op, ...rest);
+            this.checkPartRedraw();
+            this.maskQuota = this.partSinceTag = this.partWorldCalls = this.partMaskCalls = this.opWorldCalls = 0;
+        };
+    };
     const blitOnly = () => { pass.present = function (main) { this.blitUnlit(main); }; };
     /** Replay queued tag calls after the world is drawn (hypothesis tests on the order of mask draws) */
     const deferTags = (order) => {
@@ -204,6 +219,41 @@ async function install({ id, P4 }) {
             case 'full': case 'full_again': case 'direct': case 'direct_again': return;
             case 'direct_no_vfx': case 'full_no_vfx': skipVfxDraws(); return;
             case 'direct_no_drape': case 'full_no_drape': { const drape = drapeLayer(); drape.drawOnTile = () => {}; return; }
+            // Ground drape on every canvas (world or main, and the VFX mask); usable after 'direct' or 'full'
+            case 'drape_compose_only': { const drape = drapeLayer(); drape.blitPlane = () => {}; drape.drawPlaneOnTile = () => {}; return; }
+            case 'drape_no_hexmask': {
+                const drape = drapeLayer();
+                if (typeof drape.maskedLayer !== 'function') throw new Error('GroundDrapeLayer.maskedLayer missing');
+                drape.maskedLayer = function (e) { return e.canvas; };
+                return;
+            }
+            case 'drape_one_src_all': {
+                const drape = drapeLayer();
+                const realDraw = CanvasRenderingContext2D.prototype.drawImage;
+                let single = null;
+                const pick = (src) => {
+                    if (!single || single.width < src.width || single.height < src.height) {
+                        single = document.createElement('canvas');
+                        single.width = Math.max(src.width, single.width); single.height = Math.max(src.height, single.height);
+                        const x = single.getContext('2d'); x.fillStyle = 'rgba(255,160,80,0.5)'; x.fillRect(0, 0, single.width, single.height);
+                    }
+                    return single;
+                };
+                for (const m of ['blitPlane', 'blit']) {
+                    const f = drape[m];
+                    drape[m] = function (ctx, ...rest) {
+                        ctx.drawImage = function (src, ...a) { return realDraw.call(this, pick(src), ...a); };
+                        try { return f.call(this, ctx, ...rest); } finally { delete ctx.drawImage; }
+                    };
+                }
+                return;
+            }
+            case 'drape_cap512': {
+                // Drape offscreen canvases capped at 512 px a side (blurrier drape; diagnosis of the canvas-size dependence)
+                const { GROUND_DRAPE } = await import('/constants.ts');
+                GROUND_DRAPE.MAX_CANVAS_PX = 512;
+                return;
+            }
         }
         if (!pass) throw new Error(`variant ${part} needs the lighting pass (put a lit part first)`);
         switch (part) {
@@ -214,12 +264,12 @@ async function install({ id, P4 }) {
             case 'no_obstacle_tag': tagUnless((op) => op.type === T.OBSTACLE); break;
             case 'no_terrain_tag': tagUnless((op) => op.type === T.TERRAIN); break;
             case 'no_vfx_tag': tagUnless(isVfx); break;
-            case 'no_fx_tag': tagUnless(isFx); break;
-            case 'no_overlay_tag': tagUnless((op) => op.type === T.OVERLAY); break;
-            case 'no_particle_tag': tagUnless((op) => op.type === T.VFX); break;
-            case 'no_hazard_tag': tagUnless((op) => op.type === T.HAZARD); break;
-            case 'no_aura_tag': tagUnless((op) => op.type === T.AURA); break;
-            case 'no_projectile_tag': tagUnless((op) => op.type === T.PROJECTILE); break;
+            case 'no_fx_tag': tagSkipping(isFx); break;
+            case 'no_overlay_tag': tagSkipping((op) => op.type === T.OVERLAY); break;
+            case 'no_particle_tag': tagSkipping((op) => op.type === T.VFX); break;
+            case 'no_hazard_tag': tagSkipping((op) => op.type === T.HAZARD); break;
+            case 'no_aura_tag': tagSkipping((op) => op.type === T.AURA); break;
+            case 'no_projectile_tag': tagSkipping((op) => op.type === T.PROJECTILE); break;
             case 'item_no_cut': case 'item_no_info_cut': case 'item_no_glow_cut': {
                 const cutCtxs = { item_no_cut: [pass.glowCtx, pass.infoCtx], item_no_info_cut: [pass.infoCtx], item_no_glow_cut: [pass.glowCtx] }[part];
                 const isCut = (ctx) => cutCtxs.includes(ctx);
@@ -328,7 +378,7 @@ async function install({ id, P4 }) {
                 onGlowDrape('drawOnTile', (f, ctx, rest) => { if (bucket(rest[0]) < keep) return f(ctx, ...rest); });
                 break;
             }
-            case 'drape_static_src': case 'drape_one_src': {
+            case 'drape_static_src': case 'drape_one_src': case 'drape_small_src': {
                 // Same drape draw calls into the VFX mask, but the source is a canvas nobody redraws: separates "the source
                 // was redrawn this frame" (snapshot / flush of the drape layer) from the cost of the call itself
                 const realDraw = CanvasRenderingContext2D.prototype.drawImage;
@@ -347,13 +397,19 @@ async function install({ id, P4 }) {
                         if (!single || single.width < src.width || single.height < src.height) single = make(Math.max(src.width, single?.width ?? 0), Math.max(src.height, single?.height ?? 0));
                         return single;
                     }
+                    const w = Math.ceil(src.width / k), h = Math.ceil(src.height / k);
                     let s = stand.get(src);
-                    if (!s || s.width !== src.width || s.height !== src.height) { s = make(src.width, src.height); stand.set(src, s); }
+                    if (!s || s.width !== w || s.height !== h) { s = make(w, h); stand.set(src, s); }
                     return s;
                 };
+                // drape_small_src: stand-ins with a quarter of the pixels, the source rectangle scaled to match
+                const k = part === 'drape_small_src' ? 2 : 1;
                 for (const m of ['blitPlane', 'blit']) {
                     onGlowDrape(m, (f, ctx, rest) => {
-                        ctx.drawImage = function (src, ...a) { return realDraw.call(this, pick(src), ...a); };
+                        ctx.drawImage = function (src, ...a) {
+                            if (k !== 1 && a.length === 8) for (let i = 0; i < 4; i++) a[i] /= k;
+                            return realDraw.call(this, pick(src), ...a);
+                        };
                         try { return f(ctx, ...rest); } finally { delete ctx.drawImage; }
                     });
                 }
@@ -675,7 +731,8 @@ try {
         }
     }
     const sceneKey = (w) => JSON.stringify([w.tick, w.alive]);
-    const reference = results[0].windows.map(sceneKey).join('|');
+    // reference: the first page's windows (with --paired / --repeat the pooled windows repeat this pattern)
+    const reference = results[0].windows.slice(0, WINDOWS).map(sceneKey);
     const rows = results.map((r) => {
         const ms = r.windows.map((w) => w.ms);
         const mean = ms.reduce((a, b) => a + b, 0) / ms.length;
@@ -697,7 +754,7 @@ try {
             const same = ms.filter((_, j) => j % WINDOWS === k);
             peak = Math.max(peak, same.reduce((a, b) => a + b, 0) / same.length);
         }
-        return { id: r.id, what: describeVariant(r.id), msPerFrame: +mean.toFixed(3), peak: +peak.toFixed(3), noise: +noise.toFixed(3), partLights, partMax, partAtCap, partMismatch, sameScene: r.windows.map(sceneKey).join('|') === reference, errors: r.errors.length };
+        return { id: r.id, what: describeVariant(r.id), msPerFrame: +mean.toFixed(3), peak: +peak.toFixed(3), noise: +noise.toFixed(3), partLights, partMax, partAtCap, partMismatch, sameScene: r.windows.every((w, j) => sceneKey(w) === reference[j % WINDOWS]), errors: r.errors.length };
     });
     const fullRow = rows.find((r) => r.id === 'full');
     const full = fullRow.msPerFrame;
