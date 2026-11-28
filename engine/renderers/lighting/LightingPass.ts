@@ -36,7 +36,7 @@
 // ║  → 零件的光（同一種矩形，PART_LIGHT.SHADOW_STEPS）          ║
 // ║  → 著色（環境光、月光與投影、接觸暗部、邊光、自發光、背景   ║
 // ║  調色）→ 泛光 → 特效餘光（泛光再抹開，留給下一幀當光源）    ║
-// ║  → 合成（曝光、暗角、色調映射）。                           ║
+// ║  → 合成（曝光、暗角、色調映射；特效亮部保色相，ADR 0033）。 ║
 // ║  [ARCH] 通道不能用（render target 建不起來、context 遺失）  ║
 // ║         時 present 把世界畫布原樣疊回主畫布；context 還原   ║
 // ║         後重建資源、繼續打光。沒有主動釋放的路徑（ADR 0030）║
@@ -771,6 +771,10 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         this.f1(pComposite, 'uExposure', look.exposure);
         this.f1(pComposite, 'uSplit', LIGHTING.SPLIT_TONE);
         this.f1(pComposite, 'uVignette', LIGHTING.VIGNETTE);
+        // 特效的色調映射（ADR 0033）：先除掉著色時的 EMISSIVE_GAIN 與這裡的曝光、再乘 FX_TONE.EXPOSURE；亮部在 HUE_FROM～HUE_TO 換成保色相
+        this.f1(pComposite, 'uFxNorm', LIGHTING.FX_TONE.EXPOSURE / (LIGHTING.EMISSIVE_GAIN * look.exposure));
+        this.f1(pComposite, 'uHueFrom', LIGHTING.FX_TONE.HUE_FROM);
+        this.f1(pComposite, 'uHueTo', LIGHTING.FX_TONE.HUE_TO);
         this.drawTo(null, pW, pH);
 
         main.save();
