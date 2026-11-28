@@ -6,10 +6,12 @@
 
 ## 1. 結論
 
+> 注意：`npm run perf:soak` 現在在 main 上會以 exit 1（GROWTH）結束：browserMB 是 Playwright 下才有的（§5），rendererMB 是 §4 的工作集。它不是閘門，用法與怎麼讀見 §7。
+
 1. **HANDOFF 那句「頁面會當」是探針自己的錯，產品沒有當。** 原探針的三個等待迴圈只靠模擬時間前進離開；一場打完引擎停機、`battleTime` 不再走，PLAY 的結算又不會自己換場，`page.evaluate` 就永遠不回來。重現時是第 1 場就卡（A 段第 12 輪），頁面一直活著（§2）。「第 27 輪」是迴圈序號，不是第 27 場。
 2. **產品三種換場方式各跑 56～61 場，沒有一次當、停住或變慢**（HANG、STALL、SLOW 都沒出現；JS heap、DOM、監聽、GL 物件、匯流排訂閱、rAF 迴圈數都平），§3。
-3. **長跑另外看到：renderer 行程私有記憶體開頭幾分鐘長得很快，之後趨平**（不經 Playwright、展示 1×：前 4 分鐘 205 → 713 MB，22 分鐘作用中結束時 958 MB，最後 6 分鐘每分約 +5 MB）。lit=0 也一樣長（和打光無關）；分頁進背景時瀏覽器自己放掉約 390 MB（891 → 505），回到前景 30 秒又回到 849。沒有當、沒有被回收。看起來是有上限的工作集（快取、繪圖資源），不是一直漏；確切是哪一塊沒定位（§4、§6）。桌機上使用者不會因為它當掉；手機（記憶體小）會不會被系統回收分頁沒驗。
-4. Playwright 下 browser 行程每抓一次單位圖集就多留一份（展示每場約 +10 MB），**這是工具造成的**：不經 Playwright 的同一場景 browser 行程是平的（§5）。
+3. **長跑另外看到：renderer 行程私有記憶體開頭幾分鐘長得很快，之後變慢、但沒看到真正持平**（不經 Playwright、展示 1×，三次：8.5 分 1,080 MB（lit=1）、943 MB（lit=0）；長跑兩段各 11 分鐘前景，中間進背景 7 分：第一段 205 → 891 MB，進背景瀏覽器自己放掉到 505，回前景 30 秒回到 849，第二段結束 958 MB，最後 6 分鐘每分約 +9 MB）。lit=0 也長（和打光無關）。前景 11 分鐘內沒當、沒被回收；之後會不會持平沒量到（更長的連續前景沒跑）。看起來是內容變化時配置的繪圖工作集，不是 JS 物件；確切是哪一塊沒定位（§4、§8）。手機（記憶體小）會不會被系統回收分頁沒驗。
+4. Playwright 下 browser 行程每抓一次單位圖集就多留一份（展示每場約 +10 MB）。**只在 Playwright 無痕分頁的遊戲裡看到**；不經 Playwright 的遊戲三次 browser 都平（§5）。是 DevTools 工作階段、無痕設定檔、還是 Playwright 的啟動旗標造成，沒有分開。
 
 ## 2. 原探針為什麼會「當」
 
@@ -54,21 +56,21 @@
 
 | 對照 | renderer 私有記憶體 |
 | :-- | :-- |
-| 不經 Playwright（自己起 Edge 無頭、一般設定檔、頁面上沒有任何 DevTools 工作階段；`out/soak/raw-browser.mjs`），展示 1×、lit=1、8.5 分 20 場 | 198.2（1 s）→ 503.5（31 s）→ 1,079.9 MB（489 s），31 s 之後約 +68 MB／分，沒有平台 |
+| 不經 Playwright（自己起 Edge 無頭、一般設定檔、頁面上沒有任何 DevTools 工作階段；`out/soak/raw-browser.mjs` 只在工作樹，進版控的同一量法是 `tools/ui-e2e/soak-raw.mjs`），展示 1×、lit=1、8.5 分 20 場 | 198.2（1 s）→ 503.5（31 s）→ 1,079.9 MB（489 s），31 s 之後約 +68 MB／分，沒有平台 |
 | 同上 lit=0（8.5 分 20 場） | 197.4 → 802.8（245 s）→ 931～943 MB（275～489 s 平） |
-| 長跑：同上 lit=1，作用中 11 分 → 背景 7 分 → 作用中 11 分（`out/soak/raw-long.mjs`，48 場） | 205 → 713（214 s）→ 837（427 s）→ 891.5（609 s）；進背景 504.9（平 7 分）；回前景 849.2（30 s）→ 908.9 → 957.7 MB（結束，最後 6 分約 +5 MB／分） |
+| 長跑：同上 lit=1，前景 11 分 → 背景 7 分 → 前景 11 分（`npm run perf:soak-raw -- <HEAVY 檔> 11 130 1`，48 場） | 205 → 713（214 s）→ 837（427 s）→ 891.5（609 s）；進背景 504.9（平 7 分）；回前景 849.2（30 s）→ 908.9 → 957.7 MB（結束，最後 6 分約 +9 MB／分） |
 | PLAY 一場打完停在結算畫面（模擬停、畫面照畫；Playwright） | 383～399 MB，80 s 平 |
-| Playwright 倍率 5：showcase／play-ui／play-direct | 每分鐘 +42／+62／+33 MB（每場 +7.1／+4.6／+1.7 MB） |
+| Playwright 倍率 5：showcase／play-ui／play-direct（對場次與牆鐘的最小平方斜率） | 每分鐘 +42／+62／+55 MB（每場 +7.1／+4.6／+2.7 MB） |
 
 讀法：
 - lit=0 也長：和打光通道無關。
-- 靜止畫面不長、背景分頁放掉一大塊、回前景很快長回來：像是內容一變（新場景、新陣容、新特效）就配置的繪圖工作集（2D 畫布快取、Skia 資源、解碼點陣），瀏覽器在分頁進背景時回收。Playwright 下的記憶體壓力通知＋GC 沒放（713 → 793），所以它不是 JS 物件，也不是會因壓力通知而清的快取。
+- 靜止畫面不長、背景分頁放掉一大塊、回前景很快長回來：像是內容一變（新場景、新陣容、新特效）就配置的繪圖工作集（2D 畫布快取、Skia 資源、解碼點陣），瀏覽器在分頁進背景時回收。記憶體壓力通知＋GC 沒放（713 → 793；這只在 Playwright 下量過），所以它不是 JS 物件。
 - 存活畫布數從約 1,050 張長到約 2,100 張、像素 120 → 150 MPx，長的是 `VFXPartStore`、`CoreFactory`／`UnitFactory`、`VFXPartStore<UnitIndicatorPainter`（依建立者分的數在 `soak_*.json` 的 `canvasByWho`）；它們在 30 場後大致平。畫布像素若都在 renderer 裡（小畫布或 `willReadFrequently` 不上 GPU），150 MPx 約 600 MB，量級對得上，但「哪些畫布不在 GPU」沒驗。
 - 懷疑的資源種類（沒定位到模組）：2D 畫布的點陣（VFX 零件、單位、地塊的快取畫布），其次是 Skia／解碼快取。GL 貼圖（GL 物件存活數 60～89 平）、ImageBitmap（存活 0）、JS 物件（heap 平）可以排除。
 
 ## 5. Playwright 下 browser 行程每抓一次圖集多一份（工具的）
 
-`SpriteAtlasStore.decodeAtlasImage` 每次換陣容都 `fetch → blob → createImageBitmap → close`（展示每場平均抓 14 張、PLAY 9 張，每張 0.6～1.3 MB）。
+`SpriteAtlasStore.decodeAtlasImage` 每次換陣容都 `fetch → blob → createImageBitmap → close`（存活的圖集條目展示平均 14 個、PLAY 9 個，每張 0.6～1.3 MB；每場實際抓幾次見 lit=0 那三支的 `fetch=` 欄，§3）。
 
 | 對照（同一張 1,272,438 B 的 webp，120 次） | browser 私有記憶體 |
 | :-- | :-- |
@@ -79,12 +81,12 @@
 | 不經 Playwright，只讀 ArrayBuffer | 60.5 → 64.8 平 |
 | 不經 Playwright，**遊戲本身**展示 1× 8.5 分 20 場 | 61.9 → 66.5 **平** |
 
-迴圈裡連續抓（沒有別的配置）時 blob 會留著；遊戲裡（不經 Playwright）不留。Playwright 下遊戲裡也留，而且 GC 不放、關分頁才放。所以長跑工具裡 browserMB 的紅是工具的，不代表使用者會碰到。（Chromium 內部是誰留著沒有驗，查了上游沒找到確定的已知問題。）
+不經 Playwright 時，只有連續抓、沒有別的配置的迴圈頁會留；遊戲裡（三次）不留。Playwright 下遊戲裡也留，GC 不放、關分頁才放。所以長跑工具裡 browserMB 的紅，現有證據指向工具，但三個可能因素沒分開。（Chromium 內部是誰留著沒有驗，查了上游沒找到確定的已知問題。）
 
 ## 6. HANDOFF 那句的改寫建議
 
 把「瀏覽器探針換很多場（約 20～30 場）後頁面會當，main 也一樣，原因未查」換成：
-「頁面會當是探針自己的錯（等模擬時間前進、打完停機就永遠等，soak-hang.md §2），產品三種換場各 60 場沒當。renderer 行程記憶體開頭幾分鐘長到約 0.9 GB 後趨平（展示 1×、22 分鐘 958 MB，背景會放掉），桌機不會當；手機會不會被回收要實機看。長跑回歸用 `npm run perf:soak`（Playwright 下 browserMB 的紅是工具的，見 §5）。」
+「頁面會當是探針自己的錯（等模擬時間前進、打完停機就永遠等，soak-hang.md §2），產品三種換場各 60 場沒當。renderer 行程記憶體開頭幾分鐘長到 0.9～1.1 GB，之後每分約 +9 MB 還在慢慢長（展示 1×、前景兩段各 11 分鐘，背景會放掉約 390 MB），前景 11 分鐘內沒當；手機會不會被回收要實機看。長跑回歸用 `npm run perf:soak`（Playwright 下 browserMB 的紅是工具的，見 §5）。」
 
 ## 7. 修法與提案
 
@@ -97,7 +99,7 @@
 
 - iPhone／Safari：記憶體上限小，renderer 約 1 GB 的工作集會不會讓分頁被回收，完全沒量。
 - 有頭的瀏覽器、正式建置（Pages 的快取標頭）沒跑；全部是無頭 Edge 158 加開發伺服器。
-- 60 場的 lit=0 Playwright 矩陣（三種換場 × lit=0）沒跑；lit=0 只有不經 Playwright 的 1× 展示那一次。
+- 一次性的對照腳本（`latency3-watch.mjs`、`raw-browser.mjs`、`fetch-mem.mjs`、`fetch-loop.html`、`paused-render.mjs`）只在工作樹的 `tools/ui-e2e/out/soak/`，不進版控；進版控的是 `soak.mjs` 與 `soak-raw.mjs`。
 - `--reuse-atlas-blob` 寫了沒跑。
 - renderer 工作集具體在哪一塊沒定位（§4 只排除了 GL 貼圖、ImageBitmap、JS 物件）。
 - 背景讓出時「模擬停了」的判斷：兩次讀 battleTime 都是 0（剛好在換場），偏弱；佐證是 visibilityState=hidden、場數 25→25 沒動、GPU 記憶體 7 分鐘不變。
