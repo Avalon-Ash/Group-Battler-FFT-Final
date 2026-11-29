@@ -1398,7 +1398,7 @@
 | 派工單「有一位判較差就不留」 | S1、S2、`rb_u1`、`wb_a1` 都是多數判好、一位判差，照規則不留；理由都具體（預兆淡掉、命中點沒亮點、冰柱更清楚、森林太弱），可以直接當下一輪的修法 | neutral |
 
 ### ED. 2026-11-29 畫布記憶體的減量：丟掉的畫布明確釋放、換色變體共用讀回（輪班 QUEUE 第 19 包 canvas-release；A 線 Opus 5.5 子代理，分支 `perf/canvas-release`，從 main `94e3e0e5` 開；依據 `docs/plans/canvas-workset.md` §6；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
-- **結論**：P1 `67fd96c3`、P2 `59333af4`，都不改外觀。P1 讓 GPU 行程與畫布估計的峰值往下（各一次，方向對，但落在 B 線五次跑的帶子邊上，見下表）；P2 讓單位圖集的讀回少了約 70%（82.2 → 19.3 MPx／20 場），renderer 在 GC 前的峰值雜訊大，量不出差別（照實寫）。P3（降解析度，會改外觀）沒做。
+- **結論**：P1 `67fd96c3`、P2 `59333af4`，都不改外觀。P1 讓 GPU 行程與畫布估計的峰值往下（各一次，方向對，但落在 B 線五次跑的帶子邊上，見下表）；P2 讓換色變體的讀回少約三成（真實展示流程兩次 3 分鐘：31%、33%，見下面「P2 實際省多少」），renderer 在 GC 前的峰值雜訊大，量不出差別（照實寫）。P3（降解析度，會改外觀）沒做。
 - **P1 做法**：`engine/graphics/CanvasUtils.ts` 加 `releaseCanvas`（寬高設 0）與 `isCanvasReleased`，三檔都用它。
   - `TerrainBlockCache`：`clear`、`evictOtherScales`、`evictOtherThemes` 丟的 sprite 都釋放。確認沒人引用的方法：`git grep` 這個快取的 entry 在快取外只有 `TerrainRenderer.lastSpriteByTile`（當 `tileFallback` 傳回來）；它只在 `TerrainRenderer` 自己呼叫 `clear`／`evictOtherThemes` 時一起清，快取內部的三條路（材質簽章變了的 `clear`、容量滿的 `evictOtherScales` 與 `clear`）它不知道。釋放後再 `drawImage` 會丟 `InvalidStateError`，所以 `get` 不借用已釋放的 `tileFallback`，那一格改成強制烘焙（轉場中照舊延後）；`getStats` 加 `staleTileFallbacks` 計數。同一幀稍早已經畫過的不受影響（`drawImage` 當下取來源快照，GroundDrape 一直這樣做）。
   - `GlowTextCache`：淘汰與 `clear` 釋放；呼叫端（`HUDRenderer:73`、`TextPainter:129/212/219`）都是取了當場畫、不留參照。
@@ -1406,7 +1406,7 @@
   - 既有的重複沒動（回報）：`GroundDrape`、`SpriteAtlasStore` 仍各自寫 `width = height = 0`。
   - 測試 `tests/CanvasRelease.test.ts`（9 項：各條丟棄路徑都釋放、已釋放的 `tileFallback` 不再被傳回、活的照借）。
 - **P2 做法**：`SpriteAtlasStore` 的讀回只在換色變體（三個陣營以上，`hue` 不是 null）發生，內容是逐像素、有條件的 HSV 換色相（`retintRgb`）：合成運算重現不了逐位元相同，`getImageData` 也沒有讀進既有緩衝的 API。同一基底的換色變體讀回的原圖像素相同，所以同一基底還有別的換色變體在等著烘焙時，原圖整張讀一次留在 `retintSources`，各變體從它複製一段到共用的 `retintWork`（寬 × 256 列）換色、寫回；每個 job 結束與 `syncRoster` 時，沒有變體在等的基底就丟。沒有同基底在等時照原樣分段讀、就地換色。留著的像素不會比原本的垃圾多（原本 n 張就是 n 份讀回）。測試 `tests/AtlasRetintShare.test.ts`（假畫布：兩條路寫進換色畫布的值逐位元相同、讀回一半、批次結束後不留）。
-  - `PoisonMaterialStore` 沒改：每格讀回的是不同的來源格，結果依來源而變，沒有可共用的讀回；跨陣容保留頁面內容的收益只在同一鍵被釋放又回來、頁面還沒被別人占走時，又要假設重烘的圖集逐位元相同，這一輪不做。讀回量 11.1～14.7 MPx／20 場，是單位圖集改後的一半上下。
+  - `PoisonMaterialStore` 沒改：每格讀回的是不同的來源格，結果依來源而變，沒有可共用的讀回；跨陣容保留頁面內容的收益只在同一鍵被釋放又回來、頁面還沒被別人占走時，又要假設重烘的圖集逐位元相同，這一輪不做。讀回量 11.1～14.7 MPx／20 場（三次 workset）。
   - 沒採用的：只讀影格矩形（影格覆蓋圖集 84～89%，最多省約 15%）；跨陣容常駐原圖像素（10 個藍方基底 × 2.7 MB ≈ 27 MB 常駐，換掉的是會被 GC 收的垃圾，手機上不划算）；`ImageDecoder`／WebGL 讀回（半透明像素的預乘來回和現在不同，Safari 也沒有）。
 - **記憶體**（`node tools/ui-e2e/canvas-workset.mjs --lit=1 --minutes=8.5 --matches=20 --out=<名>`，外面包 `node tools/ui-e2e/with-heavy.mjs --who=A ...`；摘要 `node tools/ui-e2e/out/canvas-release/sum.mjs <名>`，t ≥ 30 s 的普查列；畫布 MB＝存活畫布像素 × 4 B，釋放過的畫布寬高 0 算 0；RTX 4070 `ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 …)`，各一次）：
 
@@ -1416,7 +1416,8 @@
   | P1 `cr_p1_lit1` | 21 | 759／1142 | 1983／2570 | 768／971 | 510 | 140／335 | 63.6／14.7 |
   | P1＋P2 `cr_p2_lit1` | 22 | 716／1187 | 1967／2641 | 827／1047 | 493 | 130／378 | 19.3／11.4 |
 
-  讀法：B 線同條件五次（`canvas-workset.md` §2）GPU 最大 2380～2560、畫布估計最大 1090～1171，這次改前那一次（3213／1316）在帶子之上，所以「P1 讓 GPU 峰值降 600 MB」不能照算，只能說方向對、改後落回帶子裡。地塊 sprite 的最大值 553 → 335／378 是直接的（改前包含丟了還沒回收的、改後丟了就是 0）。讀回是頁面計數器的累計像素，雜訊小，P2 的效果看這一欄。renderer 在 GC 前的峰值 988／971／1047、GC 後 509／510／493 都在雜訊內（B 線同條件 928～1022、491～500）。
+  讀法：B 線同條件五次（`canvas-workset.md` §2）GPU 最大 2380～2560、畫布估計最大 1090～1171，這次改前那一次（3213／1316）在帶子之上，所以「P1 讓 GPU 峰值降 600 MB」不能照算，只能說方向對、改後落回帶子裡。地塊 sprite 的最大值 553 → 335／378 是直接的（改前包含丟了還沒回收的、改後丟了就是 0）。讀回欄**不能**直接拿來比：展示模式的陣容是隨機的，改前與 P1 這兩次都沒有 P2，單位圖集讀回就差 82.2 對 63.6（換色烘焙約 124 對 96 次＝讀回次數 373／289 ÷ 每張 3 段），P1＋P2 那次的 19.3 有一大部分是那一輪換色變體少。P2 實際省多少看下一條。renderer 在 GC 前的峰值 988／971／1047、GC 後 509／510／493 都在雜訊內（B 線同條件 928～1022、491～500）。
+- **P2 實際省多少、原圖像素留多久**（`node tools/ui-e2e/out/canvas-release/retain-probe.mjs --minutes=3`，展示模式打光、時間倍率 5，包住 `bakeAtlas` 數換色烘焙與「不共用時要讀的像素」（每次 `img.width × img.height`），包住 `getImageData` 只算 `SpriteAtlasStore` 的；每 100 ms 取樣 `retintSources`）：兩次。第二次換色烘焙 95 次，不共用要讀 70.8 MPx、實際 47.7 MPx，省 33%；第一次 118 次、實際 61.0 MPx（當時沒記不共用的量，以每次 0.746 MPx 推約 88 MPx，省約 31%）。和陣容模擬的上限 34%（`sim.ts`：2000 個展示陣容，每陣容換色變體 5.61 個、換色基底 3.68 個）一致。`retintSources` 不是 0 的取樣 1.6%／1.3%，最多同時 3／4 個基底（10.6／12.8 MB，含工作緩衝），連續最久 1.2／1.0 s，結束時 0：只活在載入那一陣子，不是常駐快取。
 - **手機畫布**（`node tools/ui-e2e/mem-probe.mjs 420`，iPhone 解析度、DPR 3、打光預設開，展示模式不固定種子；量的是存活畫布的寬×高×4，寬高 0 不計）：main 兩次 中位 478／476、最高 597／698 MB；分支兩次 中位 496／492、最高 706／621 MB。量不出差別：最高那一刻的組成兩邊都可能是地塊 sprite 600～770 張活在快取裡（main 第二次 724 張 104 MB、分支第一次 665 張 126 MB），是那一刻的場景與縮放；四條時間線同一時刻差到 ±100 MB，中位的 16 MB 差在這個範圍內。
 - **畫面**：
   - `npm run perf:fidelity`（Canvas 2D）過，六張 0.207／0.695／0.359／0.668／0.529／0.002 同 main；逐像素對 main 只有 ICE 7 px／1 級。
@@ -1426,7 +1427,7 @@
   - 長跑截圖（`node tools/ui-e2e/out/canvas-release/shots.mjs --minutes=8 --every=20 --tag=br_shots`，展示模式打光、時間倍率 5，每 20 秒一張共 24 張，看縮圖板 `br_shots/sheet0.png`、`sheet1.png`）：沒有缺地塊、空白或破圖，光暈字（DOUBLE／TRIPLE KILL、詠唱字）正常，暗的幾張是換場轉場。結束時 `TerrainRenderer.store.getStats()`：misses 8053、evictions 7708、fallbacks 221194、deferrals 11673、`staleTileFallbacks` 0。
 - **閘門**（HEAD `59333af4`）：`npm run lint` 過；`npm test` 188 檔 1724 項過；`npm run build` 進入點 255.1／257.5 kB；`npm run knip` 無輸出；`node tools/ui-e2e/runtime-smoke.mjs` PASS（0 page errors）；`node tools/ui-e2e/perf-ab.mjs --assert` 過；`node tools/ui-e2e/windows.e2e.mjs --only=play` ALL PASSED。
 - **長跑**（`node tools/ui-e2e/soak.mjs --mode=showcase --lit=1 --minutes=8.5 --out=cr_soak_br.json`）：52 場，沒有 HANG、STALL、SLOW；判定 GROWTH 是 rendererMB（293 → 566，ρ 0.98），`soak-hang.md` 開頭記著 main 也是這樣結束（renderer 工作集，不是閘門）；canvasMPx 前 10 場中位 148.5 → 後 10 場 151.9、GPU 1974 → 1924 沒有長。頁面錯誤一筆 `Failed to load resource: 404`（截圖探針另外聽了所有 ≥ 400 的頁面回應，0 筆，同一行錯誤照樣出現：不是頁面發的請求，像是瀏覽器自己要 favicon；main 上沒跑 soak 對照）。
-- **沒驗的**：iPhone／WebKit 上釋放與讀回垃圾的實際效果（桌機數字）；`staleTileFallbacks` 只在截圖探針那一次 8 分鐘桌機讀過（0），手機（觸控、地塊倍率上限較低）沒讀；每個量測只跑一次（P2 的讀回差很大，P1 的峰值差和雜訊同量級）。
+- **沒驗的**：iPhone／WebKit 上釋放與讀回垃圾的實際效果（桌機數字）；`staleTileFallbacks` 只在截圖探針那一次 8 分鐘桌機讀過（0），手機（觸控、地塊倍率上限較低）沒讀；`npm run e2e:ui`、整套 `npm run perf:guard`（三段各自跑了）、main 上的 soak 對照沒跑；`--walk 60` 沒有達到字面上的「0 差」（main 對 main 也不是 0）；每個量測只跑一次（P2 的讀回差很大，P1 的峰值差和雜訊同量級）。
 - **偏離協議**：`with-heavy.mjs` 用 `npm` 當子指令在 Windows 會 `spawn npm ENOENT` 當掉、HEAVY 留著（內容是自己的那行，比對後刪掉，改用 `node tools/ui-e2e/windows.e2e.mjs --only=play`）；工具沒改。`perf:soak` 沒有截圖功能，截圖用臨時探針 `tools/ui-e2e/out/canvas-release/shots.mjs`。
 - **回退**：`git revert 59333af4`（P2，只動 `SpriteAtlasStore` 與它的測試）、`git revert 67fd96c3`（P1）；兩者獨立。
 
