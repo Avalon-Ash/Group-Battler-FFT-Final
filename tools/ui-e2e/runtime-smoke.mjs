@@ -10,7 +10,8 @@
  *      穩態沒有以畫布為來源的貼圖上傳、GL 緩衝與 CSS 尺寸和主畫布相同
  *   6. 模擬 context 遺失後能復原並繼續畫
  *   7. 兩張畫布對位（契約 K2）：裝置像素比 2、鏡頭有平移與縮放時，GL 畫的標記球中心
- *      和 Canvas 2D 公式算的同一個世界點在合成截圖上重合（差 < R3D_ALIGN_TOLERANCE_PX 個邏輯像素）
+ *      和 Canvas 2D 公式算的同一個世界點在合成截圖上重合（差 < R3D_ALIGN_TOLERANCE_PX 個邏輯像素）；
+ *      視窗縮小、放大、context 遺失還原之後各再驗一次
  * Run:
  *   node tools/ui-e2e/runtime-smoke.mjs [--seconds=4] [--query=glow=1] [--shot]
  *   --shot 會把最後一張畫面存到 tools/ui-e2e/out/runtime-smoke.png
@@ -35,7 +36,9 @@ const R3D = /(^|&)r3d=1(&|$)/.test(EXTRA_QUERY);
 /** 對位容許值（邏輯像素）：和 constants/render3d.ts 的 R3D_SPACE.K2_TOLERANCE_PX 同值 */
 const R3D_ALIGN_TOLERANCE_PX = 0.5;
 /** 對位檢查的頁面：寬高取奇數（主畫布的實體尺寸要取整）、裝置像素比 2、鏡頭縮放不是 1 */
-const R3D_ALIGN = { width: 901, height: 633, dpr: 2, zoom: 1.37, panX: 37.5, panY: -21.25, marks: 7, stride: 3, searchPx: 40 };
+const R3D_ALIGN = { width: 901, height: 633, dpr: 2, zoom: 1.37, panX: 37.5, panY: -21.25, marks: 7, stride: 3, searchPx: 40, shrinkW: 641, shrinkH: 455, growW: 1103, growH: 771 };
+/** 改視窗尺寸後等版面與主畫布重設完成（毫秒；遊戲迴圈每秒才檢查一次解析度） */
+const R3D_RESIZE_WAIT_MS = 1500;
 /** 模擬 context 遺失後等多久再看（毫秒）；還原延遲是 R3D_STATS.LOSS_RESTORE_DELAY_MS（1000） */
 const R3D_LOSS_WAIT_MS = 2500;
 const START_TEXT = 'START SIMULATION';
@@ -86,7 +89,10 @@ async function enterBattlefield(page) {
     await page.waitForTimeout(500);
 }
 
-/** 第 7 項：兩張畫布對位。在還沒開打的戰場上放標記球，藏起 2D 畫布，截合成畫面找球心 */
+/**
+ * 第 7 項：兩張畫布對位。在還沒開打的戰場上放標記球，只留 GL 畫布可見，截合成畫面找球心。
+ * 同一頁連驗四次：一開始、視窗縮小後、視窗放大後、模擬 context 遺失並還原後（還原後畫得出標記＝畫面不是黑的）。
+ */
 async function checkAlignment() {
     const ctx = await browser.newContext({ viewport: { width: R3D_ALIGN.width, height: R3D_ALIGN.height }, deviceScaleFactor: R3D_ALIGN.dpr });
     const page = await ctx.newPage();
@@ -96,65 +102,99 @@ async function checkAlignment() {
     await enterBattlefield(page);
     // 等換地圖後的自動置中做完，再把鏡頭移到有平移、有縮放的位置
     await page.waitForTimeout(600);
-    const expected = await page.evaluate(async (cfg) => {
-        const e = window.__TACTICAL_ENGINE__;
-        const tiles = e.renderer.tactical.gridCache.tileList;
-        const mid = tiles[Math.floor(tiles.length / 2)];
-        e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: mid.px + cfg.panX, y: mid.py + cfg.panY, zoom: cfg.zoom });
-        const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
-        await frame(); await frame();
-        // 取離鏡頭中心最近的幾圈格子、每隔幾格放一顆：都在畫面裡，而且彼此隔得夠遠不會認錯
-        const near = [...tiles].sort((a, b) => Math.hypot(a.px - mid.px, (a.py - mid.py) * 2) - Math.hypot(b.px - mid.px, (b.py - mid.py) * 2));
-        const picked = near.filter((_, i) => i % cfg.stride === 0).slice(0, cfg.marks);
-        const points = picked.map((t) => ({ px: t.px, py: t.py, h: e.getTerrainHeight(t.q, t.r) }));
-        window.__R3D__.setMarkers(points);
-        const main = document.querySelector('canvas');
-        main.style.visibility = 'hidden';
-        await frame(); await frame();
-        const cam = e.renderer.camera;
-        const rect = main.getBoundingClientRect();
-        // 主畫布的實體像素 ÷ 邏輯像素；Canvas 2D 的公式：螢幕點＝(世界點 − 鏡頭) × 縮放 ＋ 畫布中心，世界 Y＝py − 高度
-        const scale = main.width / rect.width;
-        return {
-            zoom: cam.zoom,
-            scale,
-            points: points.map((p) => ({
-                x: rect.left * scale + (p.px - cam.x) * cam.zoom * scale + main.width / 2,
-                y: rect.top * scale + (p.py - p.h - cam.y) * cam.zoom * scale + main.height / 2,
-            })),
-        };
-    }, R3D_ALIGN);
-    const shot = await page.screenshot();
-    if (SAVE_SHOT) {
-        mkdirSync(join(here, 'out'), { recursive: true });
-        writeFileSync(join(here, 'out', 'runtime-smoke-r3d-align.png'), shot);
-    }
-    // 在頁面裡解 PNG：每個預期點附近找洋紅像素（標記球）的重心
-    const found = await page.evaluate(async ({ b64, points, search }) => {
-        const blob = await (await fetch(`data:image/png;base64,${b64}`)).blob();
-        const bmp = await createImageBitmap(blob);
-        const c = document.createElement('canvas');
-        c.width = bmp.width; c.height = bmp.height;
-        const g = c.getContext('2d');
-        g.drawImage(bmp, 0, 0);
-        return points.map((p) => {
-            const x0 = Math.round(p.x) - search, y0 = Math.round(p.y) - search, size = search * 2 + 1;
-            if (x0 < 0 || y0 < 0 || x0 + size > c.width || y0 + size > c.height) return { skipped: true };
-            const d = g.getImageData(x0, y0, size, size).data;
-            let sx = 0, sy = 0, n = 0;
-            for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-                const i = (y * size + x) * 4;
-                // 洋紅經色調映射後偏粉紫：紅、藍都明顯高於綠（地塊是綠的、影子是暗青的，都不符合）
-                if (d[i] > 150 && d[i] - d[i + 1] > 50 && d[i + 2] - d[i + 1] > 50) { sx += x + 0.5; sy += y + 0.5; n++; }
-            }
-            return n ? { err: Math.hypot(x0 + sx / n - p.x, y0 + sy / n - p.y), n } : { err: Infinity, n: 0 };
+
+    const measure = async (label) => {
+        const expected = await page.evaluate(async (cfg) => {
+            const e = window.__TACTICAL_ENGINE__;
+            const tiles = e.renderer.tactical.gridCache.tileList;
+            const mid = tiles[Math.floor(tiles.length / 2)];
+            e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: mid.px + cfg.panX, y: mid.py + cfg.panY, zoom: cfg.zoom });
+            const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+            await frame(); await frame();
+            // 取離鏡頭中心最近的幾圈格子、每隔幾格放一顆：都在畫面裡，而且彼此隔得夠遠不會認錯
+            const near = [...tiles].sort((a, b) => Math.hypot(a.px - mid.px, (a.py - mid.py) * 2) - Math.hypot(b.px - mid.px, (b.py - mid.py) * 2));
+            const picked = near.filter((_, i) => i % cfg.stride === 0).slice(0, cfg.marks);
+            const points = picked.map((t) => ({ px: t.px, py: t.py, h: e.getTerrainHeight(t.q, t.r) }));
+            window.__R3D__.setMarkers(points);
+            const main = document.querySelector('canvas');
+            // 截圖時只留 GL 畫布：2D 疊層與浮在畫面上的工具列都會蓋住標記
+            const gl = main.parentElement.querySelectorAll('canvas')[1];
+            gl.setAttribute('data-r3d-probe', '');
+            const hide = document.createElement('style');
+            hide.id = 'r3d-probe-hide';
+            hide.textContent = 'body * { visibility: hidden !important; } canvas[data-r3d-probe] { visibility: visible !important; }';
+            document.head.appendChild(hide);
+            await frame(); await frame();
+            const cam = e.renderer.camera;
+            const rect = main.getBoundingClientRect();
+            const info = window.__R3D__.info();
+            // 主畫布的實體像素 ÷ 邏輯像素；Canvas 2D 的公式：螢幕點＝(世界點 − 鏡頭) × 縮放 ＋ 畫布中心，世界 Y＝py − 高度
+            const scale = main.width / rect.width;
+            return {
+                zoom: cam.zoom,
+                scale,
+                size: { bufferW: info.bufferW, bufferH: info.bufferH, cssW: info.cssW, cssH: info.cssH, mainW: main.width, mainH: main.height, mainCssW: rect.width, mainCssH: rect.height },
+                points: points.map((p) => ({
+                    x: rect.left * scale + (p.px - cam.x) * cam.zoom * scale + main.width / 2,
+                    y: rect.top * scale + (p.py - p.h - cam.y) * cam.zoom * scale + main.height / 2,
+                })),
+            };
+        }, R3D_ALIGN);
+        const shot = await page.screenshot();
+        if (SAVE_SHOT) {
+            mkdirSync(join(here, 'out'), { recursive: true });
+            writeFileSync(join(here, 'out', `runtime-smoke-r3d-align-${label}.png`), shot);
+        }
+        // 在頁面裡解 PNG：每個預期點附近找洋紅像素（標記球）的重心
+        const found = await page.evaluate(async ({ b64, points, search }) => {
+            const blob = await (await fetch(`data:image/png;base64,${b64}`)).blob();
+            const bmp = await createImageBitmap(blob);
+            const c = document.createElement('canvas');
+            c.width = bmp.width; c.height = bmp.height;
+            const g = c.getContext('2d');
+            g.drawImage(bmp, 0, 0);
+            return points.map((p) => {
+                const x0 = Math.round(p.x) - search, y0 = Math.round(p.y) - search, size = search * 2 + 1;
+                if (x0 < 0 || y0 < 0 || x0 + size > c.width || y0 + size > c.height) return { skipped: true };
+                const d = g.getImageData(x0, y0, size, size).data;
+                let sx = 0, sy = 0, n = 0;
+                for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+                    const i = (y * size + x) * 4;
+                    // 洋紅經色調映射後偏粉紫：紅、藍都明顯高於綠（地塊是綠的、影子是暗青的，都不符合）
+                    if (d[i] > 150 && d[i] - d[i + 1] > 50 && d[i + 2] - d[i + 1] > 50) { sx += x + 0.5; sy += y + 0.5; n++; }
+                }
+                return n ? { err: Math.hypot(x0 + sx / n - p.x, y0 + sy / n - p.y), n } : { err: Infinity, n: 0 };
+            });
+        }, { b64: shot.toString('base64'), points: expected.points, search: R3D_ALIGN.searchPx });
+        await page.evaluate(() => { document.getElementById('r3d-probe-hide')?.remove(); });
+        const measured = found.filter((f) => !f.skipped);
+        const worst = Math.max(...measured.map((f) => f.err / expected.scale));
+        const z = expected.size;
+        console.log(`[smoke] r3d alignment (${label}): ${measured.length}/${found.length} markers in view, buffer ${z.bufferW}x${z.bufferH} css ${z.cssW}x${z.cssH}, dpr ${expected.scale}, zoom ${expected.zoom.toFixed(2)}, worst offset ${worst.toFixed(3)} px (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
+        if (z.bufferW !== z.mainW || z.bufferH !== z.mainH) failures.push(`r3d alignment (${label}): buffer ${z.bufferW}x${z.bufferH} != main canvas ${z.mainW}x${z.mainH}`);
+        if (z.cssW !== z.mainCssW || z.cssH !== z.mainCssH) failures.push(`r3d alignment (${label}): css size ${z.cssW}x${z.cssH} != main canvas ${z.mainCssW}x${z.mainCssH}`);
+        if (measured.length < 3) failures.push(`r3d alignment (${label}): only ${measured.length} markers in view`);
+        else if (!(worst < R3D_ALIGN_TOLERANCE_PX)) failures.push(`r3d alignment (${label}): GL marker is ${worst.toFixed(3)} px away from the Canvas 2D position (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
+    };
+
+    await measure('initial');
+    // 視窗縮小再放大：主畫布會重新取整，GL 的緩衝與 CSS 尺寸要跟著（grid 版面不能把畫布撐住縮不回去）
+    for (const [label, w, h] of [['shrunk', R3D_ALIGN.shrinkW, R3D_ALIGN.shrinkH], ['grown', R3D_ALIGN.growW, R3D_ALIGN.growH]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.waitForTimeout(R3D_RESIZE_WAIT_MS);
+        const fits = await page.evaluate(() => {
+            const main = document.querySelector('canvas');
+            const box = main.parentElement.getBoundingClientRect();
+            const rect = main.getBoundingClientRect();
+            return { boxW: box.width, boxH: box.height, cssW: rect.width, cssH: rect.height };
         });
-    }, { b64: shot.toString('base64'), points: expected.points, search: R3D_ALIGN.searchPx });
-    const measured = found.filter((f) => !f.skipped);
-    const worst = Math.max(...measured.map((f) => f.err / expected.scale));
-    console.log(`[smoke] r3d alignment: ${measured.length}/${found.length} markers in view, dpr ${expected.scale}, zoom ${expected.zoom.toFixed(2)}, worst offset ${worst.toFixed(3)} px (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
-    if (measured.length < 3) failures.push(`r3d alignment: only ${measured.length} markers in view`);
-    else if (!(worst < R3D_ALIGN_TOLERANCE_PX)) failures.push(`r3d alignment: GL marker is ${worst.toFixed(3)} px away from the Canvas 2D position (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
+        if (fits.cssW > fits.boxW || fits.cssH > fits.boxH) failures.push(`r3d resize (${label}): main canvas ${fits.cssW}x${fits.cssH} is larger than its wrapper ${fits.boxW}x${fits.boxH}`);
+        await measure(label);
+    }
+    // context 遺失並還原後，標記還畫得出來、位置還對
+    await page.evaluate(() => window.__R3D__.simulateLoss());
+    await page.waitForTimeout(R3D_LOSS_WAIT_MS);
+    await measure('after-restore');
     await ctx.close();
 }
 const engineState = (page) => page.evaluate(() => {
