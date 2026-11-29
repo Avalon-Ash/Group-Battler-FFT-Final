@@ -52,9 +52,9 @@ if (flags.fog) {
 }
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, CAMERA.NEAR, CAMERA.FAR);
-const elevation = THREE.MathUtils.degToRad(CAMERA.ELEVATION_DEG);
-const focus = new THREE.Vector3(0, 0.6, 0);
-let zoom = 1;
+const elevation = THREE.MathUtils.degToRad(flags.el);
+const focus = new THREE.Vector3(flags.fx, flags.fy, flags.fz);
+let zoom = THREE.MathUtils.clamp(flags.zoom, CAMERA.ZOOM_MIN, CAMERA.ZOOM_MAX);
 
 function placeCamera(): void {
     camera.position.set(focus.x, focus.y + Math.sin(elevation) * CAMERA.DISTANCE, focus.z + Math.cos(elevation) * CAMERA.DISTANCE);
@@ -94,7 +94,7 @@ let gapLongestMs = 0;
 let lossNote = '';
 
 async function buildWorld(worldSeed: number): Promise<World> {
-    const terrain = buildTerrain(look, worldSeed);
+    const terrain = buildTerrain(look, worldSeed, flags.lineup || flags.turn !== '');
     const lighting = createLighting(look, flags);
     const units = await createUnits(terrain, flags, worldSeed);
     scene.add(terrain.group, lighting.group, units.group);
@@ -135,7 +135,7 @@ function reportText(full = true): string {
         s ? `cpu ms (median): anim ${fmt(s.animMs, 2)} | render submit ${fmt(s.renderMs, 2)} | hud ${fmt(s.hudMs, 2)}` : '',
         `draw calls ${lastInfo.calls} | triangles ${lastInfo.triangles}`,
         world
-            ? `units ${world.units.info.count} | meshes/unit ${fmt(world.units.info.meshesPerUnit, 2)} | tris/unit ${world.units.info.trianglesPerUnit} | unmerged parts ${world.units.info.keptParts}`
+            ? `units ${world.units.info.count} | meshes/unit ${fmt(world.units.info.meshesPerUnit, 2)} | tris/unit ${world.units.info.trianglesPerUnit} | unmerged parts ${world.units.info.keptParts} | skinned ${world.units.info.skinned} (raw fallback ${world.units.info.rawFallback})`
             : '',
         `texture uploads from canvas/ImageBitmap: loading ${up.loading} | steady ${up.steady} (canvas ${up.steadyCanvas}) | re-upload after restore ${up.restore}`,
         `page hidden ${hiddenCount} times | gaps > ${STATS.GAP_MS} ms while visible ${gapCount}${gapCount ? ` (longest ${fmt(gapLongestMs, 0)} ms)` : ''}`,
@@ -239,6 +239,8 @@ function buildPanel(f: Flags): void {
     addToggle('霧', f.fog, (v) => set({ fog: v }));
     addToggle('HUD 疊層', f.hud, (v) => set({ hud: v }));
     addToggle('合併子網格', f.merge, (v) => set({ merge: v }));
+    addToggle('套皮膚', f.skin, (v) => set({ skin: v }));
+    addToggle('排排站', f.lineup, (v) => set({ lineup: v }));
     addButton(`換場 ×${STRESS.REBUILDS}`, () => void stressRebuild());
     addButton('模擬 context 遺失', () => {
         const ok = backend?.simulateLoss(STRESS.RESTORE_DELAY_MS) ?? false;

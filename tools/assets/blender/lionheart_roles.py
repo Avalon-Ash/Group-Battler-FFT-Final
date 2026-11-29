@@ -14,7 +14,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 from lionheart_skin import (PROFILE, cape_texture, clean_face, hair, inside, material,
-                            palette_texture, rigid_mesh)
+                            palette_texture, rigid_mesh, scalp_template)
 
 ROLE_PROFILE = PROFILE.with_name('lionheartRolesSkin.json')
 
@@ -188,11 +188,7 @@ def apply_role_skin(rig, role, body, toon, output_dir, profile_path=ROLE_PROFILE
 
     # Same verified KayKit skin surface as the warrior; source head remains hidden.
     clean_face(profile, rig, body, output_dir, cfg['head'])
-    scalp_source = json.loads((PROFILE.parents[2] / config['scalpSource']).read_text(encoding='utf-8'))
-    scalp = bpy.data.meshes.new('LH_ScalpTemplate')
-    scalp.from_pydata(scalp_source['vertices'], [], scalp_source['faces'])
-    scalp.uv_layers.new(name='UnusedUV')
-    scalp.update()
+    scalp = scalp_template(config['scalpSource'])
     if 'hairStyles' in cfg:
         from ashen_hair import apply_ashen_hair
         apply_ashen_hair(profile, rig, mats, scalp, cfg['hairStyles'][body],

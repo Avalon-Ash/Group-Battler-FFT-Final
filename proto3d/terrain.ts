@@ -117,7 +117,10 @@ function buildObstacleGeometries(): { crown: THREE.BufferGeometry; trunk: THREE.
     return { crown, trunk };
 }
 
-export function buildTerrain(look: Look, seed: number): Terrain {
+/**
+ * @param flat 看造型用的平地：沒有高低差、沒有障礙物（排排站、轉一圈）
+ */
+export function buildTerrain(look: Look, seed: number, flat = false): Terrain {
     const group = new THREE.Group();
     const cells: Cell[] = [];
     const R = BOARD.RADIUS;
@@ -125,7 +128,7 @@ export function buildTerrain(look: Look, seed: number): Terrain {
         for (let r = Math.max(-R, -q - R); r <= Math.min(R, -q + R); r++) {
             const { x, z } = hexCenter(q, r);
             const n = smoothNoise(x * BOARD.NOISE_SCALE, z * BOARD.NOISE_SCALE, seed);
-            const steps = Math.min(BOARD.MAX_STEPS, Math.floor(n * (BOARD.MAX_STEPS + 1)));
+            const steps = flat ? 0 : Math.min(BOARD.MAX_STEPS, Math.floor(n * (BOARD.MAX_STEPS + 1)));
             cells.push({ q, r, steps, top: new THREE.Vector3(x, steps * BOARD.STEP_HEIGHT, z) });
         }
     }
@@ -159,7 +162,7 @@ export function buildTerrain(look: Look, seed: number): Terrain {
         .map((cell) => ({ cell, key: hash2(cell.q, cell.r, seed + 2) }))
         .sort((a, b) => a.key - b.key)
         .map((e) => e.cell);
-    const blocked = new Set(order.slice(0, BOARD.OBSTACLES));
+    const blocked = new Set(order.slice(0, flat ? 0 : BOARD.OBSTACLES));
     const { crown, trunk } = buildObstacleGeometries();
     const crownMat = new THREE.MeshLambertMaterial({ color: look.obstacle, flatShading: true });
     const trunkMat = new THREE.MeshLambertMaterial({ color: look.tileSide });

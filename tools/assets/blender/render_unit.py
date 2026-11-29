@@ -15,6 +15,7 @@ from bpy_extras.object_utils import world_to_camera_view
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bake_common import build_toon_ramp, add_key_sun   # bake lighting lives in bake_common.py
+from role_cfg import FACTION, ROLE_CFG
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 CHAR_DIR, OUT_ROOT, TEAM, ROLE = argv[0], argv[1], argv[2], argv[3]
@@ -51,54 +52,8 @@ DIRS = {'SE': 45.0, 'SW': -45.0, 'NE': 135.0, 'NW': -135.0}
 ANIM_FRAMES = {'idle': (6, True), 'walk': (6, True), 'attack': (6, False),
                'cast': (6, False), 'hit': (3, False), 'death': (6, False)}
 
-FACTION = {
-    'BLUE': {'cloth': (0.06, 0.16, 0.46), 'armor': (0.92, 0.96, 1.08), 'robe_support': (1.55, 1.50, 1.35)},
-    'RED':  {'cloth': (0.42, 0.04, 0.03), 'armor': (0.62, 0.54, 0.52), 'robe_support': (0.75, 0.60, 0.55)},
-}
-
-ROLE_CFG = {
-    'TANK': {
-        'glb': 'Knight.glb',
-        'show': ['Knight_ArmLeft', 'Knight_ArmRight', 'Knight_Body', 'Knight_Cape', 'Knight_Head',
-                 'Knight_Helmet', 'Knight_LegLeft', 'Knight_LegRight', '1H_Sword', 'Badge_Shield'],
-        'cloth': ['Knight_Cape'], 'support_robe': [],
-        'anims': {'idle': 'Idle', 'walk': 'Walking_A', 'attack': '1H_Melee_Attack_Slice_Diagonal',
-                  'hit': 'Hit_A', 'death': 'Death_A'},
-    },
-    'WARRIOR': {
-        'glb': 'Barbarian.glb',
-        'show': ['Barbarian_ArmLeft', 'Barbarian_ArmRight', 'Barbarian_Body', 'Barbarian_Cape', 'Barbarian_Hat',
-                 'Barbarian_Head', 'Barbarian_LegLeft', 'Barbarian_LegRight', '2H_Axe'],
-        'cloth': ['Barbarian_Cape'], 'support_robe': [],
-        'anims': {'idle': '2H_Melee_Idle', 'walk': 'Walking_A', 'attack': '2H_Melee_Attack_Slice',
-                  'hit': 'Hit_A', 'death': 'Death_B'},
-    },
-    'RANGER': {
-        'glb': 'Rogue_Hooded.glb',
-        'show': ['Rogue_ArmLeft', 'Rogue_ArmRight', 'Rogue_Body', 'Rogue_Cape', 'Rogue_Head_Hooded',
-                 'Rogue_LegLeft', 'Rogue_LegRight', '2H_Crossbow'],
-        'cloth': ['Rogue_Cape'], 'support_robe': [],
-        'anims': {'idle': 'Idle', 'walk': 'Walking_A', 'attack': '2H_Ranged_Shoot',
-                  'hit': 'Hit_A', 'death': 'Death_A'},
-    },
-    'MAGE': {
-        'glb': 'Mage.glb',
-        'show': ['Mage_ArmLeft', 'Mage_ArmRight', 'Mage_Body', 'Mage_Cape', 'Mage_Hat', 'Mage_Head',
-                 'Mage_LegLeft', 'Mage_LegRight', '2H_Staff'],
-        'cloth': ['Mage_Cape', 'Mage_Hat'], 'support_robe': [],
-        'anims': {'idle': 'Idle', 'walk': 'Walking_A', 'attack': 'Spellcast_Shoot', 'cast': 'Spellcasting',
-                  'hit': 'Hit_A', 'death': 'Death_A'},
-    },
-    'SUPPORT': {
-        'glb': 'Mage.glb',
-        'show': ['Mage_ArmLeft', 'Mage_ArmRight', 'Mage_Body', 'Mage_Cape', 'Mage_Head',
-                 'Mage_LegLeft', 'Mage_LegRight', '1H_Wand', 'Spellbook'],
-        'cloth': ['Mage_Cape'], 'support_robe': ['Mage_Body', 'Mage_ArmLeft', 'Mage_ArmRight'],
-        'anims': {'idle': 'Idle', 'walk': 'Walking_A', 'attack': '1H_Ranged_Shoot', 'cast': 'Spellcast_Raise',
-                  'hit': 'Hit_A', 'death': 'Death_A'},
-    },
-}
-
+# Faction palettes and the role table (model file, parts shown, clips) live in role_cfg.py,
+# shared with export_unit_glb.py.
 cfg = ROLE_CFG[ROLE]
 pal = FACTION[TEAM]
 
