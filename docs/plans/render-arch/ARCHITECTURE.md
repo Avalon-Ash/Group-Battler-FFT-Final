@@ -2,7 +2,7 @@
 
 > 這份是 2026-11-29～30 架構討論的定稿：三方研究的共識、使用者之後改的流程、以及主席讀碼後定的接法。
 > 位階：ADR 0036、0037、0038 是決定；開案書 `docs/plans/render-arch.md` 是範圍與順序；本檔講「怎麼組起來」。三者衝突時以 ADR 為準並回來改本檔。
-> 開案書 §5.1 的第 1 步（地基）、第 2 步（地形）2026-11-30 做完，`engine/render3d/` 現在有的東西見 §3；其餘描述的是要蓋的東西。標「未定」的要在做到那一步時定，並寫回本檔。
+> 開案書 §5.1 的第 1 步（地基）、第 2 步（地形）、第 3 步（單位）2026-11-30 做完，`engine/render3d/` 現在有的東西見 §3；其餘描述的是要蓋的東西。標「未定」的要在做到那一步時定，並寫回本檔。
 
 ## 1. 一句話
 
@@ -29,7 +29,7 @@ engine/render3d/
   backend/             只有這裡知道用哪個 three 渲染器；後製鏈；context 遺失計數；
                        貼圖上傳計數                                                  [有：WebGLRenderer]
   scene/terrain/       地塊（instanced 六角柱）、漂浮、崩塌、轉場落下                [有：讀 TERRAIN op]
-  scene/units/         單位模型載入與合併、動作狀態對應、位置與面向
+  scene/units/         單位模型載入與合併、動作狀態對應、位置與面向                    [有：§6 的表]
   bridge/              畫家橋：記錄 → 批次 → GL 四邊形；來源圖的貼圖快取
   lighting/            半球光、主光與陰影、補光、點光池；群系表的套用（BiomeLook）    [有：點光池以外]
 ```
@@ -43,6 +43,9 @@ engine/render3d/
 - `engine/renderer.ts`（Facade）的 `draw` 依旗標選用舊的 `RenderPipeline` 或新的 `Render3D`，`update` 不分新舊。`hooks/`、`components/` 只多知道兩件事：`worldBehind`（世界畫在主畫布下面，所以主畫布要透明）與 `attachWorldHost`（給一個放 GL 畫布的元素）。新渲染器還在載入的那幾幀主畫布只清空；建立失敗（拿不到 WebGL2）退回舊管線，`window.__R3D__.state` 會寫 `unsupported`。
 - 新舊共用的每幀資料與疊層不寫兩份：`RenderPipeline.prepareWorld`（繪製用地面高度、`UnitFrame`、排好序的 `RenderList`、鋪設登記；只建不畫）與 `drawOverlays`、`drawBlackout` 是公開方法，`Render3D` 直接呼叫。
 - 地塊不自己列舉地圖、不查地形高度：每根柱子對應 `RenderPipeline.worldOps` 裡的一個 TERRAIN op（`GridRenderStrategy` 提交的，舊管線畫的也是這一批），螢幕位移（轉場落下、漂浮、崩塌掉落）由 `WorldSpace.fromTileOp` 換成高度。所以這三件事在 3D 裡沒有另一份實作，和舊管線同一個時間點對得上（`RenderSpec` §15「地塊」，`tests/Render3DTerrain.test.ts`）。
+- 單位不自己列舉 `engine.agents`：每隻模型對應 `worldOps` 裡的一個 UNIT／CORPSE op，位置只讀 `op.unitFrame`，經 `WorldSpace.fromUnitFrame`（和地塊共用 `fromDrawn`，所以轉場與漂浮時跟著腳下的地塊動）。姿勢由 `UnitPose.computeUnitPose` 每幀從模擬狀態與戰鬥時間導出，**沒有跨幀狀態**：動作不靠 mixer 累加時間、不做交叉淡入，暫停、倍速、seek、回放都對得上（`RenderSpec` §15「單位」，`tests/Render3DUnitPose.test.ts`、`tests/Render3DUnits.test.ts`）。「現在是哪個動作」的判定只有一份：`selectUnitAnim`（`data/units/appearance/selectSpriteFrame.ts`），舊管線的精靈選格也讀它。
+- 模型的載入藏在 `UnitModelSource` 介面後面（`UnitModelStore` 用 GLTFLoader，只在瀏覽器跑）；場景層 `UnitLayer` 拿假原型就能在 node 測。型錄（哪個陣營職業體型用哪個檔、哪個動作播哪個 clip）在 `data/units/appearance/unitModels.ts`，動作表是 `tools/assets/blender/role_cfg.py` 的鏡像，`tests/UnitModelCatalog.test.ts` 逐項比對並打開每個 glb 驗 clip 存在。
+- 第一幀之後才到的素材（模型圖集）在 `UploadCounter` 的載入窗（`beginLoad`／`endLoad`）裡由 `Backend.uploadTexture` 立刻上傳，算載入、不算穩態。
 - `Render3D` 只讀，不寫模擬狀態。它讀的東西和舊管線一樣：`engine`（唯讀）、`GameRenderer` 已經持有的 `vfx`、`hud`、`camera`、`sequences`、`grid`、`unit`、`tactical`，以及每幀建好的 `UnitFrame`。
 - 表現層的狀態（特效粒子、HUD 文字、鏡頭、序列）仍由現有的系統更新，新渲染器不接管它們的 `update`，只換「畫」。
 
@@ -120,18 +123,32 @@ K2 讓「2D 世界座標加高度」對應到唯一的 3D 點。記下的變換�
 
 ## 6. 掛在單位身上的東西
 
-單位本體變成 3D 之後，下面這些原本是 2D 的要逐項決定。這是第 3、4 步之間最大的一塊，**每一項都未定**，做到時填這張表。
+單位本體變成 3D 之後，原本是 2D 的東西逐項決定如下（第 3 步定了本體相關的列；標「第 4 步」的和畫家橋一起接，標「未做」的還沒有做法）。
 
-| 東西 | 現在 | 候選接法 |
-| :-- | :-- | :-- |
-| 陣營色、受擊閃白、中毒、冰凍的色調 | 圖集頁或另一張圖 | 材質參數 |
-| 死亡淡出與倒下、擊飛、跳躍、出生下落 | painter 裡的變換 | 3D 的位置與旋轉加材質透明度 |
-| 殘影 | 染色的快取圖 | 多畫幾個半透明的同姿勢複本，或先不做 |
-| 變羊 | 另一套精靈 | 走橋當直立板，或另匯出羊的模型 |
-| 冰塊、護盾稜柱、核心寶石、狀態美術（藤蔓、火、暈星） | 貼圖或零件 | 走橋（直立或貼地），錨點讀 `UnitFrame` |
-| 棋座、影子 | 貼圖 | 棋座走橋或 instanced 環；影子由真的陰影取代 |
-| 被前方東西擋住時的剪影 | `SilhouetteMask` | 深度比較反過來再畫一次單位 |
-| PLAY 主角的輪廓光 | 離屏畫布疊畫 | 背面外殼或後製描邊 |
+| 東西 | 舊管線 | 新渲染器 | 狀態 |
+| :-- | :-- | :-- | :-- |
+| 陣營造型 | 圖集頁 | 套皮膚的模型，每個（皮膚陣營、職業）一個匯出檔（藍＝獅心、紅＝灰燼） | 做了 |
+| 換色相的陣營外觀（三個以上陣營，`FactionLook.hue`） | 圖集換色 | 沒有做法：用皮膚陣營的原色，探針計數 `hueIgnored` | 未做 |
+| 體型 | 男女各一套圖集 | 只匯出了男性；女性照 `BODY_TYPE_PROFILE` 的退路用男性模型，探針計數 `bodyFallback` | 部分 |
+| 動作（待機、走路、攻擊、施法、受擊、死亡） | 逐格選圖 | 同一個判定（`selectUnitAnim`）；clip 的時間每幀由狀態設定 | 做了 |
+| 面向 | 四個方向的圖 | 同一個判定（`selectSpriteDirection`）查 `R3D_UNIT.YAW_DEG`；轉向是瞬間的，沒有平滑 | 做了 |
+| 受擊閃白 | 另一張圖 | 材質參數：自發光加 `flash × HIT_FLASH_GAIN` | 做了 |
+| 死亡倒下、淡出、下沉 | painter 的變換 | 死亡 clip 的進度＝`computeDeathFade.fall`；材質不透明度；腳底高度減下沉 | 做了 |
+| 擊飛、跳躍 | painter 的變換 | `UnitFrame` 的腳點（已含屍體滑行）加 `physics.z`、屍體彈跳 | 做了 |
+| 掉出場外 | 翻滾、縮小、淡出 | 跟著 `physics.z` 往下掉、`unitFallAlpha` 淡出；翻滾與縮小沒帶 | 部分 |
+| 出生下落、待機浮動、高速前傾、奧義脈動、受擊位移（`visualOffset`）、暈眩搖晃 | `UnitBodyPainter` 裡的局部變換 | 沒帶過來。公式現在內嵌在 painter；要帶就先抽成共用函式（像 `fallMotion`），第 7 步功能對照時逐項決定 | 未做 |
+| 影子 | 貼圖 | 真的陰影（模型投影也受影）；影子貼圖不搬 | 做了 |
+| 棋座 | 貼圖 | 走橋（§5.2 第 2 點，UNIT op 帶的棋座）；現在沒有棋座 | 第 4 步 |
+| 核心寶石、冰塊、護盾稜柱、狀態美術（藤蔓、火、暈星） | 貼圖或零件 | 走橋（直立或貼地），錨點讀 `UnitFrame` | 第 4 步 |
+| 中毒、冰凍的色調 | 圖集頁 | 材質參數，和狀態零件層一起接 | 第 4 步 |
+| 變羊 | 另一套精靈 | 走橋當直立板，到時由 `UnitPose` 把本體藏起來；現在變羊中的單位照畫原本的模型 | 第 4 步 |
+| 殘影 | 染色的快取圖 | 沒有做法（候選：半透明的同姿勢複本） | 未做 |
+| 被前方東西擋住時的剪影 | `SilhouetteMask` | 候選：深度比較反過來再畫一次單位 | 未做（第 6 步） |
+| PLAY 主角的輪廓光 | 離屏畫布疊畫 | 仍畫在 2D 疊層（§11 第 10 點） | 未搬 |
+| 編輯模式拖曳預覽 | 只畫棋座與核心 | 照畫模型；棋座接上後再和舊管線一致 | 第 4 步 |
+
+模型的大小不是另外調的：縮放＝精靈的頭頂高度（`projectionHeadHeight`）÷ `R3D_UNIT.MODEL_HEAD_TOP`，血條錨點與點選身體框由同一個頭頂高度導出，所以對得上模型（帽子與髮束會高過血條錨點一些，和精靈一樣）。
+材質是能看的預設（卡通色帶三階加最低受光），外觀的定調（卡通色帶對風格化 PBR、描邊、頂點遮蔽）排在使用者看過圖之後（§8）。
 
 ## 7. 疊在上面的 2D
 
@@ -167,7 +184,7 @@ K2 讓「2D 世界座標加高度」對應到唯一的 3D 點。記下的變換�
 
 1. ~~世界單位的比例~~：第 1 步定了，見 §4 K2。
 2. 橋要用的 `lighting/` 檔案怎麼搬、和舊打光通道怎麼共用到它被刪為止（§5.1）。
-3. §6 那張表的每一列。
+3. ~~§6 那張表的每一列~~：第 3 步定了本體相關的列，其餘標了「第 4 步」或「未做」（§6）。**單位還沒有的**：模型檔和試作頁共用 `public/proto3d/units/`（`UNIT_MODEL_DIR`），試作頁刪掉時搬家；十個檔約 21 MB、沒做幾何壓縮，圖集十張 1024² 含 mip 約 53 MiB；context 還原後才第一次出現的模型變體，它的圖集重傳會落在還原寬限之外、被算成穩態上傳（還原當下場上有的變體不會）；淡出中的屍體影子不跟著變淡；這一幀不畫的單位（放逐中）直接拿掉、回來時重新複製一份；面向經 `selectSpriteDirection`，有 120 ms 的滯後記憶，seek 之後的頭 120 ms 可能和連續播到那裡時不同；模型第一次出現時的著色器編譯與下載沒量。
 4. 障礙物：這一輪用精靈當直立板。它們不受光、沒有影子，會是畫面上最不協調的東西；換成真模型排在最佳化階段。
 5. ~~轉場的地塊落下、漂浮地形在 3D 裡的樣子~~：第 2 步定了，讀 TERRAIN op、螢幕位移換成高度（§3 邊界規則）。**3D 地塊沒有帶過來的**（舊管線 `TerrainRenderer` 有的）：頂面與側面的貼圖（`TERRAIN_SKIN.themes`，現在是純色加每格亮度雜訊）；地表細節（`drawTerrainDetail`）；液面（`getTerrainAmbience` 的 liquid）；鄰格高度遮罩的崖邊亮邊與接觸陰影（`op.tEdge`，現在靠真的陰影與倒角）；島嶼底座的鐘形深度（`op.tBase`，現在每根柱子在高度 0 以下一樣深）；崩塌中的格是變暗不是變透明（instance 沒有逐根的不透明度）。地塊 op 帶的基礎疊層（狀態地色、縮圈染色、主角地塊光、有單位的格）與貼地鋪設走畫家橋（第 4 步）。背景（`BackgroundRenderer` 的星河、極光、沙丘與環境粒子）在新渲染器下不畫，現在是群系表的單色背景；要不要重做排在第 6 步。
 6. 保真基準：新渲染器要另一組基準，什麼時候錄、錄哪幾個畫面。

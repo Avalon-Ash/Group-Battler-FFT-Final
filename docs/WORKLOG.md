@@ -1695,3 +1695,41 @@
   - **最後的數字**（`npm run r3d:shots`，條件同上）：頂面亮度 VOID 57.9、FOREST 65.4、ICE 90.2、MAGMA 44.1、DESERT 82.9；23 個 draw call（多了格線那個材質）。圖：`docs/plans/render-arch/terrain/sheet_step2_five_biomes_and_transition.jpg`（五個地形與一張進場轉場）、`collapse_step2.png`（前排六格崩塌中）。
   - **重跑的閘門**：lint、`npm test`（195 檔 1776 項）、knip、build（255.9／257.5 kB）、兩種 `runtime-smoke`、`r3d:shots`、`ios:sim`（全綠；畫布記帳這次 68.2 MB 483 張，上次 140.2 MB：隨抽到的陣容變，確認不是這一步的東西）。`perf:guard` 沒重跑：第一次跑完之後沒有再動舊管線會執行到的程式。中間有一次 `npm test` 紅在 `AgentRunner` 的時序測試（METHODOLOGY §6 記的那個），單獨重跑通過；那次的文件 commit 是用 `&&` 接在篩過的輸出後面，所以紅的時候照樣提交了（METHODOLOGY §4 第 15 條又犯一次，內容只有文件）。
 - **回退**：revert 本節的 commit（三個程式、兩個文件）；新渲染器整個在旗標後面。`RenderDispatcher` 改讀 `terrainFallFade` 是等價搬移（保真十二張和 EM 同值）。
+
+### EO. 2026-11-30 新渲染器第 3 步：單位（主席 Fable 5.2，分支 `feat/r3d-units`，接在 `feat/r3d-terrain` 之後；開案書 `docs/plans/render-arch.md` §5.1 第 3 步）
+
+- **先做的事**：指揮彙整的 `integ/overnight`（韁繩、文件、邏輯、介面與音訊四條線）併進 `feat/r3d-terrain`（`a91db1e3`，自動合併無衝突），併完 lint、knip、build、`npm test`、兩種 `runtime-smoke`、`r3d:shots` 都過，才從它開 `feat/r3d-units`。
+- **做了什麼**：`?r3d=1` 下每隻單位是一個套皮膚的 3D 模型：依陣營、職業載入，位置與高度讀 `UnitFrame`，六種動作（待機、走路、攻擊、施法、受擊、死亡）、面向、跳躍與擊飛、死亡倒下淡出下沉、掉出場外淡出、受擊閃白、真的陰影。三個 commit：`7884fe87`（契約與驗收）、`9e4fed11`（實作）、`b73bce56`（審查修正）。沒帶旗標的預設路徑畫面不變。
+- **接法（為什麼這樣接）**：
+  - **位置**：`WorldSpace.fromUnitFrame`，和地塊的 `fromTileOp` 共用 `fromDrawn`（畫的 Y 與地面點的差全部算成高度）。單位站在格心時和那格 TERRAIN op 的頂面是同一個場景點，轉場落下與漂浮時跟著地塊動，沒有第二份換算。
+  - **姿勢**：`UnitPose.computeUnitPose` 每幀由模擬狀態與戰鬥時間導出，clip 的時間直接設定再求值，不累加真實時間、不做交叉淡入。試作頁是用 mixer 累加加輪播，那樣暫停、倍速、seek、回放會和模擬脫鉤，所以沒照搬。
+  - **動作判定只有一份**：從 `selectSpriteFrame` 抽出 `selectUnitAnim`（哪個動作＋動作自帶的進度），精靈選格只把它換成格。這動到舊管線：用 20000 組隨機單位狀態比對抽出前後的選格輸出逐項相同（六種動作都抽到），`perf:guard` 十二張保真在門檻內。
+  - **型錄**：`data/units/appearance/unitModels.ts`（陣營、職業、體型 → 檔；動作 → clip）。動作表是 `tools/assets/blender/role_cfg.py` 的鏡像，`tests/UnitModelCatalog.test.ts` 逐項比對並打開每個 glb 驗 clip 存在。
+  - **大小**：模型縮放＝精靈的頭頂高度（`projectionHeadHeight`）÷ `R3D_UNIT.MODEL_HEAD_TOP`（2.2，量十個皮膚檔的頭頂得到的），沒有沿用試作頁的 0.62；血條錨點與點選身體框由同一個頭頂高度導出，截圖上血條在頭頂正上方。
+  - **上傳記帳**：模型比第一幀晚到。`UploadCounter` 加載入窗（`beginLoad`／`endLoad`），圖集在窗內由 `Backend.uploadTexture` 立刻上傳，算載入；`runtime-smoke` 的穩態上傳仍要求 0。
+- **§6 那張表**：本體相關的列在這一步定了，其餘標「第 4 步」或「未做」，全文在 `docs/plans/render-arch/ARCHITECTURE.md` §6。這一步之後還看不到的：棋座、核心寶石、狀態外觀（含變羊、冰凍）、殘影、剪影、特效與障礙物；純繪製的小動態（出生下落、待機浮動、高速前傾、奧義脈動、受擊位移、暈眩搖晃）沒帶過來。
+- **誰做的**：主席做契約與驗收（座標函式、姿勢、型錄、共用動作判定、載入窗、紅色測試 15 項、`runtime-smoke` 第 8 項、派工單）；場景層 `UnitLayer`、合併 `UnitMerge`、載入 `UnitModelStore` 與接進 `Render3D` 派 agy `gemini-4-neon-high`（獨立 clone `C:\Git\_wt_r3d_units`），一次過：7 分 02 秒、輸入 18.2 萬／輸出 3.4 萬 token、沒有被拒的指令，只動了允許的四個檔，測試與驗收工具沒被改。主席審 diff 後補兩處（型錄查不到職業的檔算載入失敗、載入失敗留一行警告）。
+- **審查**（reviewer 子代理，Sonnet／high，審 `a91db1e3..9e4fed11`）：`selectSpriteFrame` 抽出前後逐行比對沒有不等價的輸入；座標與正負號對過舊 painter。確認的缺陷都在 `UnitLayer`，已修並各補一個測試（在修正前的程式上是紅的）：
+  - 移除單位時沒釋放每隻複製出來的骨架（骨頭貼圖只有 `Skeleton.dispose` 會放），每次重開、每次放逐都漏一張。
+  - `transparent` 切換時沒設 `needsUpdate`。**實跑和審查的推論不一樣**：探針先讓單位活著畫、再進淡出，拍不透明度 1／0.5／0.1 三張和空場比，修正前後差異量都是 1.00／0.53／0.16，淡出本來就看得到。原因是模型材質是雙面的，three 在雙面透明的路徑會自己重編。修正仍然留著，讓單面材質也成立。
+  - 沒併的零件會被換成圖集材質：改成只換原型材質的網格（現在十個檔沒併的零件都是 0）。
+- **審查提到、沒改的**：
+  - 這一幀不畫的單位（放逐中）直接從場景拿掉，回來時重新複製一份（放逐不是每幀的事，修了骨架釋放後不漏）。
+  - 面向經 `selectSpriteDirection`，它自己記著上次換向的時間（南北向 120 ms 的滯後）：seek 之後的頭 120 ms 面向可能和連續播到那裡時不同，精靈也是這樣。`UnitPose` 的檔頭照實寫了。
+  - 施法時間為 0 的技能會讓進度是 NaN、傳進骨架（舊管線同樣會拿到 NaN 的格）；資料裡最小的施法時間是 0.2，沒有證據，不加保護。
+  - 型錄是動作表的第三份（`role_cfg.py`、試作頁 `proto3d/unitCatalog.ts`、這份）：這份有測試對著 Python 那份與 glb；試作頁那份是凍結頁的，隨試作頁刪除。
+- **量到的**（主資料夾）：
+  - `runtime-smoke --query=r3d=1`：10 隻、每隻 1 個網格、沒併的零件 0、腳底對位 0.000 px（context 遺失還原後也是）、圖集上傳 loading 10／steady 0、43 個 draw call、約 11.2 萬個三角形。**反向驗證**：把模型抬高 5 px，第 8 項判紅（6.850 px＝5 × 縮放 1.37）。
+  - `r3d:shots`：兩陣營各五個職業十隻都畫；戰鬥時間不動時連拍兩張 0 像素變動，往前 0.37 秒有 5.9 萬像素變動。
+  - `ios:sim`（`index.html?r3d=1&mute`）：全綠；穩態畫布上傳 0 次／1462 幀、貼圖記帳 111.2 MB（上限 192；第 1 步只有地塊時 84.4）、畫布記帳 68.7 MB 516 張、內顯平均 121.8 FPS、WebKit 0 錯誤；有一則警告（用到設定檔沒有的擴充 `OES_texture_float_linear`、`WEBGL_multisampled_render_to_texture`，不判紅，沒查是不是這一步才有）。
+  - `perf:guard`（在 `7884fe87` 上，RTX 4070）：Canvas 2D 六張 0.207／0.695／0.359／0.668／0.529／0.002（和 EM、EN 同值），打光六張最大 0.007，效能對照過。之後的兩個 commit 只動 `engine/render3d/`、測試與工具，沒重跑。
+- **閘門**（`b73bce56`）：lint、knip、build（進入點 255.9／257.5 kB）、`npm test`（211 檔 1874 項，全過）、兩種 `runtime-smoke`、`r3d:shots`。新測試：`tests/Render3DUnitPose.test.ts`（13）、`tests/Render3DUnits.test.ts`（18）、`tests/UnitModelCatalog.test.ts`（6）。
+- **圖**：`docs/plans/render-arch/units/units_lineup_step3.jpg`（十個陣營職業）、`units_battle_step3.jpg`（開打 3.5 秒）。材質是能看的預設（卡通色帶三階加最低受光），照指揮的安排沒做盲評，外觀定調等使用者看過第 2、3 步的圖。
+- **沒驗、看得到的**：
+  - 截圖只看了森林一個地形、桌機；女性體型、三個以上陣營的換色、變羊中的單位只有計數或沒看。
+  - 淡出中的屍體影子不跟著變淡，淡完那一刻影子才消失。
+  - 轉向是瞬間的（四個方向之間跳 90 度）。
+  - 模型第一次出現時的著色器編譯與十個檔（約 21 MB）的下載沒量；載入中的單位那幾幀看不到（探針的 pending）。
+  - context 還原後才第一次出現的模型變體，圖集重傳會被算成穩態上傳。
+  - 真的打完一整場（大量死亡、擊飛、掉出場外）的連續畫面沒看，只看了開打 3.5 秒的一張與屍體淡出的三張。
+- **回退**：revert 本節的三個 commit；`selectUnitAnim` 的抽出是等價改寫，要單獨留著也可以。新渲染器整個在旗標後面。獨立 clone `C:\Git\_wt_r3d_units`（含 agy 的報告 `docs/R3D_UNITS_REPORT.md`）還在，確認不需要後可以整個刪掉（裡面的 `node_modules` 是實體複製，不是 junction）。
