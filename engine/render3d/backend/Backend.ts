@@ -15,7 +15,7 @@
 // ║  [ARCH] context 遺失由 WebGLRenderer 自己復原，這裡只計數。║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { AgXToneMapping, HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Scene } from 'three';
+import { AgXToneMapping, HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Scene, type Texture } from 'three';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
 import { R3D_POST } from '../../../constants/render3d';
 
@@ -34,6 +34,11 @@ export interface Backend {
     setBufferSize(width: number, height: number): void;
     setExposure(exposure: number): void;
     render(scene: Scene, camera: Camera): FrameInfo;
+    /**
+     * 現在就把這張貼圖上傳（不等第一次畫到）。載入時用：呼叫端在 UploadCounter 的載入窗裡呼叫，
+     * 這次上傳才算載入、不算穩態。
+     */
+    uploadTexture(texture: Texture): void;
     /** 主光陰影這一幀要更新 */
     requestShadowUpdate(sun: DirectionalLight): void;
     /** 模擬 context 遺失、隔一段時間還原；回傳這個後端能不能模擬 */
@@ -112,6 +117,9 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void)
             ensurePasses(scene, camera);
             composer.render();
             return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+        },
+        uploadTexture(texture) {
+            renderer.initTexture(texture);
         },
         requestShadowUpdate(sun) {
             sun.shadow.needsUpdate = true;

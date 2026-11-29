@@ -191,6 +191,33 @@ export const R3D_BIOME_PARAM = {
 } as const;
 
 /** 對位標記（window.__R3D__.setMarkers；tools/ui-e2e/runtime-smoke 用它驗兩張畫布重合） */
+/**
+ * 單位模型（engine/render3d/scene/units；開案書 §5.1 第 3 步）。哪個單位用哪個檔、哪個動作播哪個 clip
+ * 在 data/units/appearance/unitModels.ts；這裡只有擺放與材質的數值。
+ */
+export const R3D_UNIT = {
+    /**
+     * 模型空間裡腳底到頭頂的高度（不含帽子與髮束）：KayKit 角色的頭頂在 2.2（皮膚匯出檔 LH_HairCap 的上緣）。
+     * 模型縮放＝精靈的頭頂高度（projectionHeadHeight，世界像素，經 WorldSpace.heightLength）÷ 這個值，
+     * 所以血條錨點與點選身體框（都由同一個頭頂高度導出）對得上模型。
+     */
+    MODEL_HEAD_TOP: 2.2,
+    /** 面向：精靈的四個方向（selectSpriteDirection）各對到繞 Y 軸幾度。模型原本面向 +Z（朝鏡頭），45＝東南 */
+    YAW_DEG: { SE: 45, SW: -45, NE: 135, NW: -135 },
+    /** 循環動作（idle、walk、沒有計時器的 attack）的播放速率：每個戰鬥秒走幾秒 clip */
+    LOOP_RATE: 1,
+    /** 一次性動作最多播到 clip 長度的這個比例（到 1 會繞回第一格） */
+    CLIP_END: 0.999,
+    /** 卡通色帶三階（0.50／0.80／1.00，同 docs/ART_STYLE_BIBLE.md §11.1 的烘焙色帶） */
+    TOON_STEPS: [128, 204, 255],
+    /** 最低受光：自發光用底色貼圖乘這個強度，暗處不會變成黑剪影 */
+    MIN_LIGHT: 0.18,
+    /** 自發光的顏色（白＝不染色，出來的就是底色貼圖本身） */
+    MIN_LIGHT_COLOR: 0xffffff,
+    /** 受擊閃白：hitFlashTimer 滿的時候自發光再加這麼多，隨計時器線性退掉 */
+    HIT_FLASH_GAIN: 0.9,
+} as const;
+
 export const R3D_MARKER = {
     /** 標記球的半徑（世界像素） */
     RADIUS_PX: 6,

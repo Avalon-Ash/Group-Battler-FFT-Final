@@ -1,0 +1,438 @@
+// 新渲染器的單位場景層（engine/render3d/scene/units/UnitLayer、UnitMerge；開案書 render-arch §5.1 第 3 步、RenderSpec §15「單位」）。
+// 不經 GL、不載檔：模型來源是假的原型（一根骨頭一個方塊），骨架複製、AnimationMixer、材質在 node 裡都跑得起來。
+//   UnitLayer：每個看得到的 UNIT／CORPSE op 一隻模型；位置、動作、面向、不透明度全部照 computeUnitPose 與
+//              WorldSpace.fromUnitFrame，不自己讀 Agent 的計時器、不自己換算座標。
+//   UnitMerge：一隻角色的子網格併成一個 SkinnedMesh（一隻一個 draw call）。
+import { describe, it, expect } from 'vitest';
+import {
+    AnimationClip, Bone, BoxGeometry, BufferAttribute, DataTexture, Group, Mesh, MeshStandardMaterial, MeshToonMaterial,
+    Object3D, OrthographicCamera, Skeleton, SkinnedMesh, VectorKeyframeTrack, Vector3,
+} from 'three';
+import { UnitLayer } from '../engine/render3d/scene/units/UnitLayer';
+import { mergeUnit } from '../engine/render3d/scene/units/UnitMerge';
+import type { UnitModelSource, UnitPrototype } from '../engine/render3d/scene/units/UnitModelSource';
+import { computeUnitPose, createUnitPose } from '../engine/render3d/scene/units/UnitPose';
+import { WorldSpace } from '../engine/render3d/WorldSpace';
+import { RenderList, RenderOpType } from '../engine/renderers/RenderList';
+import { UnitFrameStore } from '../engine/renderers/frame/UnitFrame';
+import { UnitRenderSystem } from '../engine/presentation/unit/UnitSystem';
+import { PointerProjector } from '../engine/math/PointerProjector';
+import { Agent } from '../engine/core/Agent';
+import type { MapConfig } from '../engine/utils';
+import { projectionHeadHeight } from '../data/units/appearance/projection';
+import { resolveBodyType } from '../data/units/appearance/bodyTypes';
+import type { UnitAnimName } from '../data/units/appearance/selectSpriteFrame';
+import { resolveUnitModel } from '../data/units/appearance/unitModels';
+import { UNIT_SPRITE } from '../constants';
+import { R3D_SPACE, R3D_UNIT } from '../constants/render3d';
+import { AnimState, Role, Team } from '../types';
+
+const CFG: MapConfig = { w: 10, h: 10, offsetX: 40, offsetY: -25, layout: 'FLAT' };
+const VIEW = { x: 60, y: -10, zoom: 1.3 };
+const LW = 1280;
+const LH = 720;
+const HEIGHTS: Record<string, number> = { '0,0': 24, '1,0': 72, '2,1': 48 };
+const heightAt = (q: number, r: number) => HEIGHTS[`${q},${r}`] ?? 0;
+const T = 7.25;
+
+/** 假原型的每個動作：骨頭 tip 的 y 從 base 走到 base＋1，長度各不相同。讀 tip.position.y 就知道在播哪個動作、播到哪 */
+const ANIMS: Record<UnitAnimName, { base: number; duration: number }> = {
+    idle: { base: 10, duration: 1.0 },
+    walk: { base: 20, duration: 0.8 },
+    attack: { base: 30, duration: 1.5 },
+    cast: { base: 40, duration: 2.0 },
+    hit: { base: 50, duration: 0.5 },
+    death: { base: 60, duration: 2.5 },
+};
+
+function fakePrototype(file: string, kept = 0): UnitPrototype {
+    const rootBone = new Bone();
+    rootBone.name = 'root';
+    const tip = new Bone();
+    tip.name = 'tip';
+    rootBone.add(tip);
+    const geometry = new BoxGeometry(1, 2, 1);
+    const count = geometry.getAttribute('position').count;
+    const skinIndex = new Uint16Array(count * 4);
+    const skinWeight = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) skinWeight[i * 4] = 1;
+    geometry.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
+    geometry.setAttribute('skinWeight', new BufferAttribute(skinWeight, 4));
+    const map = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const material = new MeshToonMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: R3D_UNIT.MIN_LIGHT });
+    const mesh = new SkinnedMesh(geometry, material);
+    const root = new Group();
+    root.userData.file = file;
+    root.add(rootBone, mesh);
+    mesh.bind(new Skeleton([rootBone, tip]));
+    const clips: Partial<Record<UnitAnimName, AnimationClip>> = {};
+    for (const [name, a] of Object.entries(ANIMS) as [UnitAnimName, { base: number; duration: number }][]) {
+        clips[name] = new AnimationClip(name, a.duration, [new VectorKeyframeTrack('tip.position', [0, a.duration], [0, a.base, 0, 0, a.base + 1, 0])]);
+    }
+    return { root, clips, material, kept, triangles: 12 };
+}
+
+/** 假的模型來源：ready 裡有的檔回原型，其餘回 null（還沒載好）；記下每個檔被問過 */
+function fakeSource(readyFiles: string[]) {
+    const prototypes = new Map<string, UnitPrototype>();
+    const asked = new Set<string>();
+    const ready = new Set(readyFiles);
+    const source: UnitModelSource = {
+        failed: 0,
+        get(file) {
+            asked.add(file);
+            if (!ready.has(file)) return null;
+            let p = prototypes.get(file);
+            if (!p) { p = fakePrototype(file); prototypes.set(file, p); }
+            return p;
+        },
+    };
+    return { source, asked, ready, prototypes };
+}
+
+function agent(id: string, team: Team, q: number, r: number, role: Role = Role.WARRIOR): Agent {
+    const a = new Agent(id, team, q, r, CFG);
+    a.role = role;
+    return a;
+}
+
+const fileOf = (a: Agent) => resolveUnitModel(a).file;
+const ALL_FILES = [Team.BLUE, Team.RED].flatMap((team) => (Object.values(Role) as Role[]).map((role) => resolveUnitModel({ team, role }).file));
+
+/** 和遊戲同一條路：UnitFrameStore.build → UnitRenderSystem.submitRenderables；外加一個不相干的 op */
+function opsFor(agents: Agent[], time = T) {
+    const frames = new UnitFrameStore();
+    frames.build(agents, heightAt, CFG, 0, 'IDLE');
+    const list = new RenderList();
+    const terrain = list.next();
+    terrain.type = RenderOpType.TERRAIN;
+    terrain.tx = 9999; terrain.ty = 9999;
+    new UnitRenderSystem().submitRenderables(list, frames, time, null);
+    return { list, frames };
+}
+
+function tipY(layer: UnitLayer, a: Agent): number {
+    const root = layer.rootOf(a);
+    expect(root, `${a.id} 在場景裡`).not.toBeNull();
+    const tip = root!.getObjectByName('tip');
+    expect(tip, `${a.id} 的骨架`).toBeTruthy();
+    return tip!.position.y;
+}
+
+function meshOf(layer: UnitLayer, a: Agent): SkinnedMesh {
+    const found: SkinnedMesh[] = [];
+    layer.rootOf(a)!.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) found.push(o as SkinnedMesh); });
+    expect(found.length, `${a.id} 是一個網格`).toBe(1);
+    return found[0];
+}
+
+function fileIn(root: Object3D): string | undefined {
+    let file: string | undefined;
+    root.traverse((o) => { if (typeof o.userData.file === 'string') file = o.userData.file; });
+    return file;
+}
+
+describe('單位場景層 UnitLayer', () => {
+    it('每個看得到、模型已載好的 UNIT／CORPSE op 一隻；沒載好的算 pending、不畫的算 hidden', () => {
+        const alive = agent('alive', Team.BLUE, 0, 0, Role.TANK);
+        const alive2 = agent('alive2', Team.BLUE, 1, 0, Role.MAGE);
+        const corpse = agent('corpse', Team.BLUE, 2, 1, Role.RANGER);
+        corpse.hp = 0; corpse.deathTimer = 0.3;
+        const banished = agent('banished', Team.BLUE, 3, 0, Role.SUPPORT);
+        banished.banished = true;
+        const waiting = agent('waiting', Team.RED, 4, 0, Role.WARRIOR);
+        const recycled = agent('recycled', Team.RED, 5, 0, Role.TANK);
+        recycled.hp = 0; recycled.fullyDead = true;
+        const all = [alive, alive2, corpse, banished, waiting, recycled];
+        const { source, asked } = fakeSource([fileOf(alive), fileOf(alive2), fileOf(corpse), fileOf(banished)]);
+        const layer = new UnitLayer(source);
+        const { list } = opsFor(all);
+        layer.sync(list);
+
+        expect(layer.rootOf(alive)).not.toBeNull();
+        expect(layer.rootOf(alive2)).not.toBeNull();
+        expect(layer.rootOf(corpse)).not.toBeNull();
+        expect(layer.rootOf(banished)).toBeNull();
+        expect(layer.rootOf(waiting)).toBeNull();
+        expect(layer.rootOf(recycled)).toBeNull();
+        expect(asked.has(fileOf(waiting)), '沒載好的檔有去問來源（才會開始載）').toBe(true);
+        const info = layer.info();
+        // recycled 沒有 op（UnitFrame.visible 是 false，UnitRenderSystem 不提交）
+        expect(info).toMatchObject({ ops: 5, drawn: 3, pending: 1, hidden: 1, keptParts: 0, meshesPerUnit: 1 });
+        expect(layer.drawn).toBe(3);
+        // 場景裡真的只有這三隻（group 底下每隻一個根）
+        expect(layer.group.children.length).toBe(3);
+        const visited: string[] = [];
+        layer.forEach((a, root) => {
+            visited.push(a.id);
+            expect(root).toBe(layer.rootOf(a));
+            expect(root.parent).toBe(layer.group);
+        });
+        expect(visited.sort()).toEqual(['alive', 'alive2', 'corpse']);
+    });
+
+    it('位置＝WorldSpace.fromUnitFrame(frame, pose.airPx)，投回螢幕＝Canvas 2D 畫腳底的點', () => {
+        const a = agent('jump', Team.BLUE, 1, 0);
+        a.physics.x = 6; a.physics.y = -2; a.physics.z = 37;
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        const { list, frames } = opsFor([a]);
+        layer.sync(list);
+        const f = frames.list[0];
+        const root = layer.rootOf(a)!;
+        const pose = computeUnitPose(f, T, createUnitPose());
+        expect(root.position.distanceTo(WorldSpace.fromUnitFrame(f, pose.airPx, new Vector3()))).toBeLessThan(1e-9);
+        const camera = new OrthographicCamera();
+        WorldSpace.placeCamera(camera, VIEW.x, VIEW.y, VIEW.zoom, LW, LH);
+        const got = WorldSpace.toCanvas(root.position, camera, LW, LH, { x: 0, y: 0, depth: 0 });
+        const want = PointerProjector.worldToCanvas(f.footX, f.drawY - a.physics.z, LW, LH, VIEW);
+        expect(Math.hypot(got.x - want.x, got.y - want.y)).toBeLessThan(R3D_SPACE.K2_TOLERANCE_PX);
+    });
+
+    it('縮放由精靈的頭頂高度導出（血條與點選框對得上模型），面向照 pose.yawRad', () => {
+        const a = agent('s', Team.RED, 0, 0);
+        a.facing = -1;
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        const { list, frames } = opsFor([a]);
+        layer.sync(list);
+        const root = layer.rootOf(a)!;
+        const scale = WorldSpace.heightLength(projectionHeadHeight(resolveBodyType(a))) / R3D_UNIT.MODEL_HEAD_TOP;
+        expect(root.scale.x).toBeCloseTo(scale, 9);
+        expect(root.scale.y).toBeCloseTo(scale, 9);
+        expect(root.scale.z).toBeCloseTo(scale, 9);
+        expect(root.rotation.y).toBeCloseTo(computeUnitPose(frames.list[0], T, createUnitPose()).yawRad, 9);
+        expect(root.rotation.x).toBe(0);
+        expect(root.rotation.z).toBe(0);
+    });
+
+    it('動作由狀態導出：一次性動作播到 progress × clip 長度，循環動作播 loopTime 對 clip 長度取餘數', () => {
+        const idle = agent('idle', Team.BLUE, 0, 0);
+        const walk = agent('walk', Team.BLUE, 1, 0);
+        walk.animState = AnimState.MOVE;
+        const hit = agent('hit', Team.BLUE, 2, 1);
+        hit.view.hitFlashTimer = UNIT_SPRITE.hitFlashDuration * 0.75;
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        const { list, frames } = opsFor([idle, walk, hit]);
+        layer.sync(list);
+        const poseOf = (i: number) => computeUnitPose(frames.list[i], T, createUnitPose());
+        const loopFrac = (loopTime: number, duration: number) => (loopTime % duration) / duration;
+        expect(tipY(layer, idle)).toBeCloseTo(ANIMS.idle.base + loopFrac(poseOf(0).loopTime, ANIMS.idle.duration), 5);
+        expect(tipY(layer, walk)).toBeCloseTo(ANIMS.walk.base + loopFrac(poseOf(1).loopTime, ANIMS.walk.duration), 5);
+        expect(poseOf(2).progress).toBeCloseTo(0.25, 6);
+        expect(tipY(layer, hit)).toBeCloseTo(ANIMS.hit.base + 0.25, 5);
+    });
+
+    it('一次性動作播完停在最後（progress 1 不繞回第一格）', () => {
+        const dead = agent('dead', Team.RED, 0, 0);
+        dead.hp = 0; dead.deathTimer = 1.0;
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([dead]).list);
+        expect(tipY(layer, dead)).toBeCloseTo(ANIMS.death.base + R3D_UNIT.CLIP_END, 5);
+    });
+
+    it('沒有跨幀狀態：換動作立刻是新動作；時間倒回去得到原來的姿勢', () => {
+        const a = agent('seek', Team.BLUE, 0, 0);
+        a.animState = AnimState.MOVE;
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a], 3.1).list);
+        const first = tipY(layer, a);
+        // 往後播很久、中間換成受擊再換回來
+        layer.sync(opsFor([a], 9.9).list);
+        a.view.hitFlashTimer = UNIT_SPRITE.hitFlashDuration;
+        layer.sync(opsFor([a], 10).list);
+        expect(Math.floor(tipY(layer, a) / 10) * 10).toBe(ANIMS.hit.base);
+        a.view.hitFlashTimer = 0;
+        layer.sync(opsFor([a], 3.1).list);
+        expect(tipY(layer, a)).toBeCloseTo(first, 6);
+    });
+
+    it('材質每隻各一份（貼圖共用）：屍體淡出只動自己；受擊閃白加在自發光上', () => {
+        const fading = agent('fading', Team.RED, 0, 0);
+        fading.hp = 0;
+        fading.deathTimer = fading.DEATH_ANIM_DURATION - UNIT_SPRITE.deathFadeDuration / 2;
+        const healthy = agent('healthy', Team.RED, 1, 0);
+        const flashing = agent('flashing', Team.RED, 2, 1);
+        flashing.view.hitFlashTimer = UNIT_SPRITE.hitFlashDuration * 0.5;
+        const { source, prototypes } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        const { list, frames } = opsFor([fading, healthy, flashing]);
+        layer.sync(list);
+        const mat = (a: Agent) => meshOf(layer, a).material as MeshToonMaterial;
+        const proto = prototypes.get(fileOf(healthy))!;
+        expect(mat(fading)).not.toBe(mat(healthy));
+        expect(mat(healthy)).not.toBe(proto.material);
+        expect(mat(healthy).map).toBe(proto.material.map);
+        const fadePose = computeUnitPose(frames.list[0], T, createUnitPose());
+        expect(fadePose.alpha).toBeLessThan(1);
+        expect(mat(fading).opacity).toBeCloseTo(fadePose.alpha, 9);
+        expect(mat(fading).transparent).toBe(true);
+        expect(mat(healthy).opacity).toBe(1);
+        expect(mat(healthy).transparent).toBe(false);
+        expect(mat(healthy).emissiveIntensity).toBeCloseTo(R3D_UNIT.MIN_LIGHT, 9);
+        expect(mat(flashing).emissiveIntensity).toBeCloseTo(R3D_UNIT.MIN_LIGHT + 0.5 * R3D_UNIT.HIT_FLASH_GAIN, 6);
+        expect(proto.material.opacity, '原型的材質不被動到').toBe(1);
+        // 投影與視錐：骨架動畫會把網格帶出綁定姿勢的包圍盒，所以不做視錐剔除；單位要投影也要受影
+        expect(meshOf(layer, healthy).castShadow).toBe(true);
+        expect(meshOf(layer, healthy).receiveShadow).toBe(true);
+        expect(meshOf(layer, healthy).frustumCulled).toBe(false);
+    });
+
+    it('單位不在這一幀的 op 裡就從場景拿掉；模型後來載好就出現；復活的同一個單位照畫', () => {
+        const a = agent('a', Team.BLUE, 0, 0, Role.TANK);
+        const b = agent('b', Team.RED, 1, 0, Role.MAGE);
+        const { source, ready } = fakeSource([fileOf(a)]);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a, b]).list);
+        expect(layer.info()).toMatchObject({ drawn: 1, pending: 1 });
+        ready.add(fileOf(b));
+        layer.sync(opsFor([a, b]).list);
+        expect(layer.info()).toMatchObject({ drawn: 2, pending: 0 });
+        const rootA = layer.rootOf(a)!;
+        layer.sync(opsFor([b]).list);
+        expect(layer.rootOf(a)).toBeNull();
+        expect(rootA.parent, '拿掉的單位不留在場景圖裡').toBeNull();
+        expect(layer.group.children.length).toBe(1);
+        layer.sync(opsFor([a, b]).list);
+        expect(layer.rootOf(a)).not.toBeNull();
+        expect(layer.group.children.length).toBe(2);
+        // 沒有任何單位 op 的一幀：全部拿掉
+        layer.sync(new RenderList());
+        expect(layer.drawn).toBe(0);
+        expect(layer.group.children.length).toBe(0);
+    });
+
+    it('單位換了職業或陣營外觀（模型檔變了）就換成新的模型', () => {
+        const a = agent('swap', Team.BLUE, 0, 0, Role.TANK);
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a]).list);
+        expect(fileIn(layer.rootOf(a)!)).toBe(fileOf(a));
+        a.role = Role.MAGE;
+        layer.sync(opsFor([a]).list);
+        expect(fileIn(layer.rootOf(a)!)).toBe(resolveUnitModel({ team: Team.BLUE, role: Role.MAGE }).file);
+        expect(layer.group.children.length).toBe(1);
+    });
+
+    it('info 回報退回別的體型、沒換色相的隻數與每隻的網格數', () => {
+        const female = agent('female', Team.BLUE, 0, 0);
+        female.bodyType = 'FEMALE';
+        const recolored = agent('recolored', Team.BLUE, 1, 0);
+        recolored.look = { skinTeam: Team.RED, hue: 200 };
+        const plain = agent('plain', Team.RED, 2, 1);
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([female, recolored, plain]).list);
+        expect(layer.info()).toMatchObject({
+            ops: 3, drawn: 3, pending: 0, hidden: 0,
+            bodyFallback: resolveUnitModel(female).bodyFallback ? 1 : 0,
+            hueIgnored: 1, meshesPerUnit: 1, keptParts: 0,
+        });
+        expect(resolveUnitModel(female).bodyFallback, '現在只匯出了男性體型').toBe(true);
+    });
+
+    it('dispose 之後場景裡沒有單位', () => {
+        const a = agent('a', Team.BLUE, 0, 0);
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a]).list);
+        layer.dispose();
+        expect(layer.group.children.length).toBe(0);
+        expect(layer.rootOf(a)).toBeNull();
+    });
+});
+
+describe('模型合併 mergeUnit', () => {
+    /** 兩個骨架網格（同一組骨頭、同一個材質）加一個掛在骨頭上的剛性零件，像 KayKit 的身體各部加武器 */
+    function rig(extraMaterial = false) {
+        const material = new MeshStandardMaterial();
+        const hips = new Bone();
+        hips.name = 'hips';
+        const hand = new Bone();
+        hand.name = 'hand';
+        hand.position.set(0.5, 1, 0);
+        hips.add(hand);
+        const skinnedGeo = () => {
+            const g = new BoxGeometry(1, 1, 1);
+            const n = g.getAttribute('position').count;
+            const idx = new Uint16Array(n * 4);
+            const wgt = new Float32Array(n * 4);
+            for (let i = 0; i < n; i++) wgt[i * 4] = 1;
+            g.setAttribute('skinIndex', new BufferAttribute(idx, 4));
+            g.setAttribute('skinWeight', new BufferAttribute(wgt, 4));
+            return g;
+        };
+        const root = new Group();
+        root.add(hips);
+        const body = new SkinnedMesh(skinnedGeo(), material);
+        body.name = 'Body';
+        const head = new SkinnedMesh(skinnedGeo(), material);
+        head.name = 'Head';
+        root.add(body, head);
+        const bones = [hips, hand];
+        body.bind(new Skeleton(bones));
+        head.bind(new Skeleton(bones));
+        const sword = new Mesh(new BoxGeometry(0.2, 1, 0.2), extraMaterial ? new MeshStandardMaterial() : material);
+        sword.name = 'Sword';
+        hand.add(sword);
+        root.updateMatrixWorld(true);
+        return { root, material, bones };
+    }
+
+    const meshesIn = (root: Object3D) => {
+        const out: Mesh[] = [];
+        root.traverse((o) => { if ((o as Mesh).isMesh) out.push(o as Mesh); });
+        return out;
+    };
+
+    it('同骨架、同材質的骨架網格與掛在骨頭上的剛性零件併成一個 SkinnedMesh', () => {
+        const { root, material, bones } = rig();
+        const merged = mergeUnit(root, null);
+        expect(merged).not.toBeNull();
+        expect(merged!.merged).toBe(3);
+        expect(merged!.kept).toBe(0);
+        expect(merged!.triangles).toBe(36);
+        const meshes = meshesIn(root);
+        expect(meshes.length).toBe(1);
+        expect(meshes[0]).toBe(merged!.mesh);
+        expect(merged!.mesh.isSkinnedMesh).toBe(true);
+        expect(merged!.mesh.material).toBe(material);
+        expect(merged!.mesh.skeleton.bones.length).toBe(bones.length);
+        merged!.mesh.skeleton.bones.forEach((bone, i) => expect(bone, `骨頭 ${i}`).toBe(bones[i]));
+        // 剛性零件的頂點整個綁在它掛的那根骨頭上（權重 1）
+        const skinIndex = merged!.mesh.geometry.getAttribute('skinIndex');
+        const skinWeight = merged!.mesh.geometry.getAttribute('skinWeight');
+        const handIndex = bones.findIndex((b) => b.name === 'hand');
+        let onHand = 0;
+        for (let i = 0; i < skinIndex.count; i++) {
+            expect(skinWeight.getX(i)).toBe(1);
+            if (skinIndex.getX(i) === handIndex) onHand++;
+        }
+        expect(onHand).toBe(24);
+    });
+
+    it('材質不同的零件留著不併，並回報', () => {
+        const { root } = rig(true);
+        const merged = mergeUnit(root, null);
+        expect(merged!.merged).toBe(2);
+        expect(merged!.kept).toBe(1);
+        expect(meshesIn(root).length).toBe(2);
+    });
+
+    it('show 有給時只留清單裡的網格', () => {
+        const { root } = rig();
+        const merged = mergeUnit(root, ['Body', 'Sword']);
+        expect(merged!.merged).toBe(2);
+        expect(meshesIn(root).length).toBe(1);
+        expect(root.getObjectByName('Head')).toBeUndefined();
+    });
+
+    it('沒有骨架網格回 null', () => {
+        const root = new Group();
+        root.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial()));
+        expect(mergeUnit(root, null)).toBeNull();
+    });
+});

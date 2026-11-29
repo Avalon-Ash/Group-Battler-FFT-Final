@@ -14,8 +14,10 @@
 // ║    （tests/WorldSpace.test.ts 驗 < K2_TOLERANCE_PX）。     ║
 // ║  [ARCH] 兩種 Y 不能混：函式名寫明吃的是投影後的 py         ║
 // ║    （fromProjected）還是未投影的 Y（fromUnprojected）。    ║
-// ║  [ARCH] 地塊的位置讀舊管線排好的 TERRAIN op（fromTileOp）： ║
-// ║    螢幕位移（轉場、漂浮、崩塌）在這裡換成高度，別處不換。  ║
+// ║  [ARCH] 地塊的位置讀舊管線排好的 TERRAIN op（fromTileOp）、 ║
+// ║    單位讀 UnitFrame（fromUnitFrame）：兩者都經 fromDrawn，  ║
+// ║    把「畫在螢幕上的 Y」和地面點的差換成高度，所以轉場、    ║
+// ║    漂浮、崩塌的螢幕位移只在這裡換算，單位跟著腳下的地塊動。║
 // ║  [ARCH] 只 import three 的數學型別，不碰後端、後製、DOM，  ║
 // ║    node 測試才跑得起來。                                   ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -23,6 +25,7 @@
 import { Vector3, type OrthographicCamera } from 'three';
 import { ISO_SCALE_Y } from '../../constants';
 import { R3D_SPACE } from '../../constants/render3d';
+import type { UnitFrame } from '../renderers/frame/UnitFrame';
 import { HexUtils, type MapConfig } from '../utils';
 
 const UNIT = 1 / R3D_SPACE.PX_PER_UNIT;
@@ -76,7 +79,28 @@ export const WorldSpace = {
      */
     fromTileOp(q: number, r: number, mapConfig: MapConfig, drawY: number, heightPx: number, out: Vector3): Vector3 {
         const p = HexUtils.toPx(q, r, mapConfig);
-        return WorldSpace.fromProjected(p.x, p.y, heightPx - (drawY - p.y), out);
+        return WorldSpace.fromDrawn(p.x, p.y, drawY - heightPx, out);
+    },
+
+    /**
+     * 單位腳底的場景位置，由這一幀的 UnitFrame 換算（RenderSpec §15「單位」）。
+     * 地面點＝腳點 (footX, footY)；Canvas 2D 把腳底畫在 (footX, drawY − airPx)。drawY 已含腳下高度（含漂浮）
+     * 與轉場位移，和腳下那格的 TERRAIN op 是同一把尺，所以單位跟著地塊一起升降。
+     * @param airPx 腳底離腳下地面多高（physics.z、屍體彈跳減下沉；世界像素，往上為正）
+     */
+    fromUnitFrame(frame: Pick<UnitFrame, 'footX' | 'footY' | 'drawY'>, airPx: number, out: Vector3): Vector3 {
+        return WorldSpace.fromDrawn(frame.footX, frame.footY, frame.drawY - airPx, out);
+    },
+
+    /**
+     * 地面點 (px, py) 上方、Canvas 2D 畫在螢幕 Y＝drawnY 的那一點 → 場景位置。
+     * 「畫的 Y」和地面點 py 的差全部算成高度：東西只上下動，地面位置（X、Z）不動。
+     * 投回螢幕＝(px, drawnY)。fromTileOp、fromUnitFrame 都經這裡，換算只有這一份。
+     * @param py 地面點的世界 Y（投影後，已乘 ISO_SCALE_Y）
+     * @param drawnY 這一點在 Canvas 2D 世界座標裡的繪製 Y（往下為正）
+     */
+    fromDrawn(px: number, py: number, drawnY: number, out: Vector3): Vector3 {
+        return WorldSpace.fromProjected(px, py, py - drawnY, out);
     },
 
     /**

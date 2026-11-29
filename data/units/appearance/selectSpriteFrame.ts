@@ -10,6 +10,7 @@
  *  - 方向：依 agent.facing (+1 右, -1 左) 與垂直相對方向選取原生 SE/SW/NE/NW
  *  - 垂直方向滯後（Hysteresis）防止目標位置微動時來回閃爍
  *  - renderer 可傳入 out 重用選格物件；選格與時間規則不變。
+ *  - 「現在是哪個動作」只由 selectUnitAnim 判定；精靈（本檔）與 3D 模型（engine/render3d/scene/units）都讀它。
  */
 
 /** 動畫／序列參數 SSOT，保持原值。 */
@@ -154,8 +155,77 @@ export function selectSpriteDirection(
     return state.dir;
 }
 
+/** 單位的動作名（精靈圖集的列名；3D 模型的 clip 對應在 data/units/appearance/unitModels.ts） */
+export type UnitAnimName = 'idle' | 'walk' | 'attack' | 'cast' | 'hit' | 'death';
+
+export interface UnitAnimSelection {
+    anim: UnitAnimName;
+    /**
+     * 動作自己帶的進度 0～1：受擊（hitFlashTimer）、有計時器的施法與攻擊。
+     * 沒有的是 null：循環動作（idle、walk、沒有計時器的 attack）與死亡
+     * （死亡的進度讀 deathTimer：精靈照格數與 deathFps 算，其餘讀 deathMotion 的 computeDeathFade）。
+     */
+    progress: number | null;
+}
+
+const animScratch: UnitAnimSelection = { anim: 'idle', progress: null };
+
+function writeAnim(out: UnitAnimSelection | undefined, anim: UnitAnimName, progress: number | null): UnitAnimSelection {
+    const result = out ?? { anim, progress };
+    result.anim = anim; result.progress = progress;
+    return result;
+}
+
 /**
- * selectSpriteFrame — 核心選格純函式
+ * selectUnitAnim — 單位這一刻在做哪個動作（唯一的判定；精靈選格與 3D 模型都讀它）
+ * 優先序：死亡 > 受擊 > 施法/攻擊 > 移動 > 待機。只讀 Agent，不看時間，沒有副作用。
+ * @param hasCastAnim 有沒有 cast 專屬動作（沒有就退回 attack）；省略時照職業（MAGE、SUPPORT 有）
+ */
+export function selectUnitAnim(agent: Agent, hasCastAnim?: boolean, out?: UnitAnimSelection): UnitAnimSelection {
+    // 自動判斷職業是否原生支援 cast（MAGE 與 SUPPORT 原生支援）
+    const supportsCast = hasCastAnim !== undefined
+        ? hasCastAnim
+        : (agent.role === Role.MAGE || agent.role === Role.SUPPORT);
+
+    // 優先序 1：死亡
+    const isDead = agent.hp <= 0 || agent.animState === AnimState.DEAD || agent.fullyDead || agent.deathTimer > 0;
+    if (isDead) return writeAnim(out, 'death', null);
+
+    // 優先序 2：受擊（hitFlashTimer 從 flashDur 倒數至 0）
+    const isHit = agent.view.hitFlashTimer > SPRITE_FRAME_PARAM.HIT_THRESHOLD_S || agent.animState === AnimState.HIT;
+    if (isHit) {
+        const flashDur = UNIT_SPRITE.hitFlashDuration || SPRITE_FRAME_PARAM.HIT_FLASH_S;
+        return writeAnim(out, 'hit', Math.max(0, Math.min(1, 1 - (agent.view.hitFlashTimer / flashDur))));
+    }
+
+    // 優先序 3：施法或攻擊
+    const isCasting = agent.castingSkillIdx !== -1 || agent.actionState === ActionState.CASTING;
+    const isAttacking = agent.animState === AnimState.ATTACK ||
+                        agent.animState === AnimState.CAST_ULT ||
+                        agent.actionState === ActionState.ATTACKING;
+    if (isCasting || isAttacking) {
+        const anim: UnitAnimName = isCasting ? (supportsCast ? 'cast' : 'attack') : 'attack';
+        if (agent.castingSkillIdx !== -1) return writeAnim(out, anim, getCastProgress(agent));
+        if (agent.castingAnimationTimer > 0) {
+            return writeAnim(out, anim, Math.max(0, Math.min(1, 1 - (agent.castTimer / agent.castingAnimationTimer))));
+        }
+        // 沒有進度計時器：循環播
+        return writeAnim(out, anim, null);
+    }
+
+    // 優先序 4：移動
+    const isMoving = agent.animState === AnimState.MOVE ||
+                     agent.isMoving ||
+                     agent.actionState === ActionState.WALKING ||
+                     agent.actionState === ActionState.EVADING;
+    if (isMoving) return writeAnim(out, 'walk', null);
+
+    // 優先序 5：待機
+    return writeAnim(out, 'idle', null);
+}
+
+/**
+ * selectSpriteFrame — 核心選格純函式（動作由 selectUnitAnim 判定，這裡只把它換成格）
  * @param agent 單位資料實體
  * @param t 全域戰鬥時間 (battleTime)
  * @param hasCastAnim 是否具備 cast 專屬動畫（若為 false 且處於施法時退回 attack）
@@ -169,92 +239,43 @@ export function selectSpriteFrame(
     out?: SpriteFrameSelection
 ): SpriteFrameSelection {
     const dir = selectSpriteDirection(agent, t);
+    const sel = selectUnitAnim(agent, hasCastAnim, animScratch);
+    const anim = sel.anim;
 
-    // 自動判斷職業是否原生支援 cast（MAGE 與 SUPPORT 原生支援）
-    const supportsCast = hasCastAnim !== undefined
-        ? hasCastAnim
-        : (agent.role === Role.MAGE || agent.role === Role.SUPPORT);
-
-    // ══════════════════════════════════════════════════════════════
-    // 動畫優先序 1：死亡 (DEATH)
-    // ══════════════════════════════════════════════════════════════
-    const isDead = agent.hp <= 0 || agent.animState === AnimState.DEAD || agent.fullyDead || agent.deathTimer > 0;
-    if (isDead) {
-        const anim = 'death';
+    if (anim === 'death') {
         const totalFrames = frameCounts[anim] ?? SPRITE_FRAME_PARAM.DEFAULT_FRAMES;
         const fps = UNIT_SPRITE.deathFps || SPRITE_FRAME_PARAM.DEATH_FPS;
         const animDuration = totalFrames / fps; // 例如 6 格 / 8 fps = 0.75 秒
         const tDead = Math.max(0, agent.deathTimer);
         const progress = animDuration > 0 ? tDead / animDuration : 1.0;
+        // 死亡播完停在最後一格
         const frameIndex = Math.min(totalFrames - 1, Math.floor(progress * totalFrames));
         return writeSelection(out, anim, dir, frameIndex, progress >= 1.0);
     }
 
-    // ══════════════════════════════════════════════════════════════
-    // 動畫優先序 2：受擊 (HIT)
-    // ══════════════════════════════════════════════════════════════
-    const isHit = agent.view.hitFlashTimer > SPRITE_FRAME_PARAM.HIT_THRESHOLD_S || agent.animState === AnimState.HIT;
-    if (isHit) {
-        const anim = 'hit';
+    if (anim === 'hit') {
         const totalFrames = frameCounts[anim] ?? SPRITE_FRAME_PARAM.HIT_FRAMES;
-        const flashDur = UNIT_SPRITE.hitFlashDuration || SPRITE_FRAME_PARAM.HIT_FLASH_S;
-        // hitFlashTimer 從 flashDur 倒數至 0
-        const progress = Math.max(0, Math.min(1, 1 - (agent.view.hitFlashTimer / flashDur)));
-        const frameIndex = Math.min(totalFrames - 1, Math.floor(progress * totalFrames));
+        const frameIndex = Math.min(totalFrames - 1, Math.floor((sel.progress ?? 0) * totalFrames));
         return writeSelection(out, anim, dir, frameIndex);
     }
 
-    // ══════════════════════════════════════════════════════════════
-    // 動畫優先序 3：施法或攻擊 (CAST / ATTACK)
-    // ══════════════════════════════════════════════════════════════
-    const isCasting = agent.castingSkillIdx !== -1 || agent.actionState === ActionState.CASTING;
-    const isAttacking = agent.animState === AnimState.ATTACK ||
-                        agent.animState === AnimState.CAST_ULT ||
-                        agent.actionState === ActionState.ATTACKING;
-
-    if (isCasting || isAttacking) {
-        let anim = isCasting ? (supportsCast ? 'cast' : 'attack') : 'attack';
+    if (anim === 'attack' || anim === 'cast') {
         const totalFrames = frameCounts[anim] ?? SPRITE_FRAME_PARAM.DEFAULT_FRAMES;
-
-        let progress = 0;
-        if (agent.castingSkillIdx !== -1) {
-            progress = getCastProgress(agent);
-        } else if (agent.castingAnimationTimer > 0) {
-            progress = Math.max(0, Math.min(1, 1 - (agent.castTimer / agent.castingAnimationTimer)));
-        } else {
+        if (sel.progress === null) {
             // 無進度計時器時，沿用 t 循環
             const fps = UNIT_SPRITE.attackFps || SPRITE_FRAME_PARAM.ATTACK_FPS;
             const idx = Math.floor(t * fps) % totalFrames;
             return writeSelection(out, anim, dir, idx);
         }
-
-        const frameIndex = Math.min(totalFrames - 1, Math.floor(progress * totalFrames));
+        const frameIndex = Math.min(totalFrames - 1, Math.floor(sel.progress * totalFrames));
         return writeSelection(out, anim, dir, frameIndex);
     }
 
-    // ══════════════════════════════════════════════════════════════
-    // 動畫優先序 4：移動 (WALK)
-    // ══════════════════════════════════════════════════════════════
-    const isMoving = agent.animState === AnimState.MOVE ||
-                     agent.isMoving ||
-                     agent.actionState === ActionState.WALKING ||
-                     agent.actionState === ActionState.EVADING;
-
-    if (isMoving) {
-        const anim = 'walk';
-        const totalFrames = frameCounts[anim] ?? SPRITE_FRAME_PARAM.DEFAULT_FRAMES;
-        const fps = UNIT_SPRITE.walkFps || SPRITE_FRAME_PARAM.WALK_FPS;
-        const phase = getAgentPhaseOffset(agent.id);
-        const frameIndex = Math.floor((t + phase) * fps) % totalFrames;
-        return writeSelection(out, anim, dir, frameIndex);
-    }
-
-    // ══════════════════════════════════════════════════════════════
-    // 動畫優先序 5：閒置 (IDLE)
-    // ══════════════════════════════════════════════════════════════
-    const anim = 'idle';
+    // 循環動作（walk、idle）：以 t * fps 循環，依 agent.id 相位偏移避免整隊同步
     const totalFrames = frameCounts[anim] ?? SPRITE_FRAME_PARAM.DEFAULT_FRAMES;
-    const fps = UNIT_SPRITE.idleFps || SPRITE_FRAME_PARAM.IDLE_FPS;
+    const fps = anim === 'walk'
+        ? (UNIT_SPRITE.walkFps || SPRITE_FRAME_PARAM.WALK_FPS)
+        : (UNIT_SPRITE.idleFps || SPRITE_FRAME_PARAM.IDLE_FPS);
     const phase = getAgentPhaseOffset(agent.id);
     const frameIndex = Math.floor((t + phase) * fps) % totalFrames;
     return writeSelection(out, anim, dir, frameIndex);

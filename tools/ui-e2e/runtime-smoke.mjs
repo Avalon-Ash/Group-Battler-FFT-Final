@@ -6,6 +6,9 @@
  *   3. 引擎在走：state.time.battleTime 有前進
  *   4. 畫面沒凍結：相隔一段時間的兩張畫布截圖不相同
  * 新渲染器（--query=r3d=1，ADR 0037）另外檢查（不然只會抓到疊在上面的 2D 畫布，GL 壞了也綠）：
+ *   8. 單位（開案書 §5.1 第 3 步）：模型都載好（pending 0、failed 0）、場景裡有單位、每隻一個網格（沒併的零件 0）、
+ *      op 數＝畫的＋沒載好的＋不畫的；模型的圖集在載入窗裡上傳（第 5 項的穩態上傳仍是 0）；
+ *      每隻活著的單位的腳底（探針 unitPoints）和 Canvas 2D 公式 (footX, drawY − physics.z) 差 < 對位容許值。
  *   5. window.__R3D__ 是 active（印出顯示卡字串）、GL 幀數在走、context 沒有遺失、
  *      穩態沒有以畫布為來源的貼圖上傳、GL 緩衝與 CSS 尺寸和主畫布相同
  *   6. 模擬 context 遺失後能復原並繼續畫
@@ -41,6 +44,13 @@ const R3D_ALIGN = { width: 901, height: 633, dpr: 2, zoom: 1.37, panX: 37.5, pan
 const R3D_RESIZE_WAIT_MS = 1500;
 /** 模擬 context 遺失後等多久再看（毫秒）；還原延遲是 R3D_STATS.LOSS_RESTORE_DELAY_MS（1000） */
 const R3D_LOSS_WAIT_MS = 2500;
+/** 等單位模型載完最多等多久（毫秒）；十個皮膚檔共約 21 MB，本機開發伺服器 */
+const R3D_UNITS_READY_MS = 20000;
+/** 頁面裡用：模型都載好而且場景裡有單位 */
+const unitsReady = () => {
+    const u = window.__R3D__?.info?.().units;
+    return !!u && u.pending === 0 && u.drawn > 0;
+};
 const START_TEXT = 'START SIMULATION';
 const DICE_TITLE = '隨機生成戰場與陣容'; // 隨機生成戰場與陣容
 
@@ -189,6 +199,7 @@ async function checkAlignment() {
     };
 
     await measure('initial');
+    await checkUnits('initial');
     // 視窗縮小再放大：主畫布會重新取整，GL 的緩衝與 CSS 尺寸要跟著（grid 版面不能把畫布撐住縮不回去）
     for (const [label, w, h] of [['shrunk', R3D_ALIGN.shrinkW, R3D_ALIGN.shrinkH], ['grown', R3D_ALIGN.growW, R3D_ALIGN.growH]]) {
         await page.setViewportSize({ width: w, height: h });
@@ -206,7 +217,45 @@ async function checkAlignment() {
     await page.evaluate(() => window.__R3D__.simulateLoss());
     await page.waitForTimeout(R3D_LOSS_WAIT_MS);
     await measure('after-restore');
+    // 還原後單位還在、位置還對（圖集重新上傳算還原時重傳，不算穩態）
+    await checkUnits('after-restore');
     await ctx.close();
+
+    /** 第 8 項的對位：場景裡每隻活著的單位的腳底投到主畫布的點，和 Canvas 2D 公式算的同一點比 */
+    async function checkUnits(label) {
+        const ready = await page.waitForFunction(unitsReady, null, { timeout: R3D_UNITS_READY_MS }).then(() => true).catch(() => false);
+        if (!ready) {
+            const u = await page.evaluate(() => window.__R3D__?.info?.().units ?? null);
+            failures.push(`r3d units (${label}): not ready after ${R3D_UNITS_READY_MS} ms: ${JSON.stringify(u)}`);
+            return;
+        }
+        const got = await page.evaluate(async () => {
+            const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+            await frame(); await frame();
+            const e = window.__TACTICAL_ENGINE__;
+            const cam = e.renderer.camera;
+            const rect = document.querySelector('canvas').getBoundingClientRect();
+            const points = typeof window.__R3D__.unitPoints === 'function' ? window.__R3D__.unitPoints() : null;
+            if (!points) return { missing: true };
+            // 同一次 evaluate 裡讀：探針的點與 UnitFrame 都是最後畫的那一幀
+            const errors = [];
+            for (const f of e.renderer.pipeline.frames.list) {
+                if (!f.visible || f.agent.hp <= 0 || f.agent.banished) continue;
+                const p = points.find((o) => o.id === f.agent.id);
+                const x = (f.footX - cam.x) * cam.zoom + rect.width / 2;
+                const y = (f.drawY - (f.agent.physics.z || 0) - cam.y) * cam.zoom + rect.height / 2;
+                errors.push({ id: f.agent.id, err: p ? Math.hypot(p.x - x, p.y - y) : null });
+            }
+            return { units: window.__R3D__.info().units, errors };
+        });
+        if (got.missing) { failures.push(`r3d units (${label}): probe has no unitPoints()`); return; }
+        const lost = got.errors.filter((o) => o.err === null);
+        const worst = Math.max(0, ...got.errors.filter((o) => o.err !== null).map((o) => o.err));
+        console.log(`[smoke] r3d units (${label}): ${JSON.stringify(got.units)} | ${got.errors.length} living units compared, worst foot offset ${worst.toFixed(3)} px (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
+        if (got.errors.length === 0) failures.push(`r3d units (${label}): no living unit to compare`);
+        if (lost.length) failures.push(`r3d units (${label}): ${lost.length} living units have no model in the scene (${lost.slice(0, 5).map((o) => o.id).join(', ')})`);
+        if (!(worst < R3D_ALIGN_TOLERANCE_PX)) failures.push(`r3d units (${label}): a unit's foot is ${worst.toFixed(3)} px away from the Canvas 2D position (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
+    }
 }
 const engineState = (page) => page.evaluate(() => {
     const e = window.__TACTICAL_ENGINE__;
@@ -224,6 +273,8 @@ try {
     await page.evaluate(() => window.__TACTICAL_ENGINE__?.play());
     await page.waitForTimeout(500);
 
+    // 單位模型載完才開始算穩態（載入窗裡的上傳不算，但沒載完時畫面上沒有單位，後面的檢查沒有意義）
+    if (R3D) await page.waitForFunction(unitsReady, null, { timeout: R3D_UNITS_READY_MS }).catch(() => {});
     const before = await engineState(page);
     const r3dBefore = R3D ? await r3dInfo(page) : null;
     const shotA = await grab(page);
@@ -243,6 +294,17 @@ try {
             if (i.bufferW !== now.mainW || i.bufferH !== now.mainH) failures.push(`r3d buffer ${i.bufferW}x${i.bufferH} != main canvas ${now.mainW}x${now.mainH}`);
             if (i.cssW !== now.mainCssW || i.cssH !== now.mainCssH) failures.push(`r3d css size ${i.cssW}x${i.cssH} != main canvas ${now.mainCssW}x${now.mainCssH}`);
             if (!(i.calls > 0 && i.triangles > 0)) failures.push('r3d drew nothing (0 draw calls or 0 triangles)');
+            // 第 8 項：單位
+            const u = i.units;
+            console.log(`[smoke] r3d units: ${JSON.stringify(u ?? null)}`);
+            if (!u) failures.push('r3d info() has no units block (unit layer not wired)');
+            else {
+                if (!(u.drawn > 0)) failures.push('r3d drew no units');
+                if (u.pending !== 0) failures.push(`r3d units: ${u.pending} still waiting for their model after ${SECONDS}s of battle`);
+                if (u.failed !== 0) failures.push(`r3d units: ${u.failed} model files failed to load`);
+                if (u.ops !== u.drawn + u.pending + u.hidden) failures.push(`r3d units: ops ${u.ops} != drawn ${u.drawn} + pending ${u.pending} + hidden ${u.hidden}`);
+                if (u.drawn > 0 && (u.meshesPerUnit !== 1 || u.keptParts !== 0)) failures.push(`r3d units: not merged to one mesh each (meshesPerUnit ${u.meshesPerUnit}, keptParts ${u.keptParts})`);
+            }
             // 第 6 項：模擬 context 遺失，還原後要繼續畫
             const canLose = await page.evaluate(() => window.__R3D__.simulateLoss());
             await page.waitForTimeout(R3D_LOSS_WAIT_MS);
@@ -280,4 +342,4 @@ if (failures.length) {
     console.error(`FAIL:\n- ${failures.join('\n- ')}`);
     process.exit(1);
 }
-console.log(`PASS: runtime smoke (0 page errors, engine advancing, canvas changing${R3D ? ', r3d active + context restore + canvas alignment' : ''})`);
+console.log(`PASS: runtime smoke (0 page errors, engine advancing, canvas changing${R3D ? ', r3d active + context restore + canvas alignment + units' : ''})`);
