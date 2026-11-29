@@ -38,7 +38,7 @@ interface WindowRegistration {
 
 /**
  * id → body component. Titles, default rects and min sizes live in `data/ui/windows.ts`;
- * this map only binds an id to React content. Windows migrate here one by one (U3 → U8).
+ * this map only binds an id to React content.
  */
 const WINDOW_REGISTRY: Partial<Record<WindowId, WindowRegistration>> = {
     logs: {

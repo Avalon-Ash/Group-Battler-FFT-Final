@@ -186,7 +186,7 @@ export class MovementSystem {
 
                 if (canTrySqueeze) {
                     a.stuckTicks++;
-                    if (a.stuckTicks > MOVEMENT_RULES.MAX_STUCK_TICKS) { // 約 0.5 秒 (假設 30fps)
+                    if (a.stuckTicks > MOVEMENT_RULES.MAX_STUCK_TICKS) { // stuckTicks 每呼叫本函式一次加一（多半是一次 AI 決策），換算成秒數隨決策間隔而變
                         // [FIX] 卡住太久，放棄當前路徑，讓 AI 重新思考 (可能觸發背水一戰或重新尋路)
                         stopMovement(a);
                         a.stuckTicks = 0;

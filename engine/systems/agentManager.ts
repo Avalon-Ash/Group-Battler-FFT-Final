@@ -29,7 +29,7 @@ export class AgentManager {
 
     /**
      * 開戰／重開前的單位準備（P10 自 game.ts facade 移入）：依 skillIds 重建技能、重建行為樹、動畫與行動狀態歸 IDLE。
-     * @param resetAction false 時保留 actionState（restart 前已由 Agent.reset 清過，與舊行為逐位元相同）
+     * @param resetAction false 時保留 actionState（restart 前已由 resetAgent（engine/core/AgentLifecycle.ts）清過，與舊行為逐位元相同）
      */
     public static prepareForBattle(agent: Agent, engine: GameEngine, resetAction: boolean = true) {
         agent.skills = agent.skillIds.map(id => engine.skillDB.find(s => s.id === id) || null);

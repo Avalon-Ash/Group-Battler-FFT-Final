@@ -6,7 +6,8 @@ import { PROJECTILE_VISUALS } from '../vfx/projectile_visuals';
 
 /**
  * 技能資料庫編輯面板（SkillDbTab）可改的欄位：UICommandSystem 的 UPDATE_SKILL 只接受這些，
- * 表單（components/inspector/InspectorConstants.ts SKILL_FIELD_GROUPS）的欄位必須是它的子集（tests/SkillEditor.test.ts）。
+ * 實際表單是 components/inspector/tabs/SkillDbTab.tsx 的 FORM_GROUPS；FORM_GROUPS 的欄位必須是 SKILL_EDITABLE_FIELDS 的子集。
+ * tests/SkillEditor.test.ts 目前檢查的仍是舊表（components/inspector/InspectorConstants.ts 的 SKILL_FIELD_GROUPS），沒有涵蓋 FORM_GROUPS。
  */
 export const SKILL_EDITABLE_FIELDS = [
     'name', 'desc', 'tag', 'team', 'visual', 'visualHitEffect', 'visualProjectileEffect', 'specialVisualStatus', 'color',
