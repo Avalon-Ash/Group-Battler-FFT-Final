@@ -368,14 +368,14 @@ const runToolMenuSuite = async () => {
     await page.locator('[data-testid="system-menu-button"]').click();
     await page.waitForTimeout(300);
 
-    // Helper to check if indicator dot for a window is active (bg-cyan-400)
+    // Helper to check if indicator dot for a window is active (MENU_DOT_CLASSES); null = no dot found
     const isDotActive = (wid) => page.evaluate((id) => {
         const btn = document.querySelector(`[data-testid="menu-item-${id}"]`);
-        const dot = btn?.querySelector('.rounded-full:last-child');
-        return dot ? dot.classList.contains('bg-cyan-400') : false;
+        const dot = btn?.querySelector('.rounded-ui-pill:last-child');
+        return dot ? dot.classList.contains('bg-text-accent') : null;
     }, wid);
 
-    ok('logs dot inactive before open', !(await isDotActive('logs')));
+    ok('logs dot inactive before open', (await isDotActive('logs')) === false);
 
     // Click logs to open window
     await page.locator('[data-testid="menu-item-logs"]').click();
@@ -386,7 +386,7 @@ const runToolMenuSuite = async () => {
     // Reopen menu: dot should now be active
     await page.locator('[data-testid="system-menu-button"]').click();
     await page.waitForTimeout(300);
-    ok('logs dot active after open', await isDotActive('logs'));
+    ok('logs dot active after open', (await isDotActive('logs')) === true);
 
     // Click logs again to close window
     await page.locator('[data-testid="menu-item-logs"]').click();
@@ -397,7 +397,7 @@ const runToolMenuSuite = async () => {
     // Reopen menu: dot should be inactive again
     await page.locator('[data-testid="system-menu-button"]').click();
     await page.waitForTimeout(300);
-    ok('logs dot inactive after close', !(await isDotActive('logs')));
+    ok('logs dot inactive after close', (await isDotActive('logs')) === false);
 
     // 4. Test "Reset Layout":
     // Open logs window
