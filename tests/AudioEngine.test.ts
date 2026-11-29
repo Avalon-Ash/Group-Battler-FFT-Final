@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
-import { AUDIO } from '../constants';
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
+import { AUDIO, AUDIO_ASSET_RETRY } from '../constants';
 import {
     AudioEngine,
     acquireSharedAudioEngine,
@@ -369,6 +369,190 @@ describe('AudioEngine', () => {
         expect(sharedB.isEngineDestroyed()).toBe(true);
         expect(sharedB.getActiveMusicSourceCount()).toBe(0);
         expect(getMockState()).toBe('closed');
+    });
+
+    describe('asset load retry (AUDIO_ASSET_RETRY)', () => {
+        const URL = 'assets/audio/local/retry-probe.mp3';
+        let nowMs = 0;
+        const callsFor = (fetchMock: ReturnType<typeof vi.fn>, url: string) =>
+            fetchMock.mock.calls.filter(c => c[0] === url).length;
+
+        let nowSpy: ReturnType<typeof vi.spyOn> | null = null;
+        beforeEach(() => {
+            nowMs = 1000;
+            nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+        });
+        // 時鐘 stub 只活在這一組：之後的測試（節流等）要用真的 performance.now
+        afterEach(() => {
+            nowSpy?.mockRestore();
+            nowSpy = null;
+            vi.useRealTimers();
+        });
+
+        it('schedules its own retry for a failed music file, so a pad-only battle recovers without another playMusic call', async () => {
+            const MUSIC_FILE = 'assets/audio/music/battle_normal.ogg';
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            let ok = false;
+            const fetchMock = vi.fn(async () => (ok
+                ? { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }
+                : { ok: false, status: 404 }));
+            vi.stubGlobal('fetch', fetchMock);
+            const { ctx } = createMockAudioContext();
+            const engine = new AudioEngine({ audioContext: ctx, skipUrlCheck: true, forceMute: false });
+            engine.unlock();
+
+            engine.playMusic('BATTLE_NORMAL', 1.0);
+            await vi.advanceTimersByTimeAsync(0);
+            const attempts = callsFor(fetchMock, MUSIC_FILE);
+            expect(attempts).toBeGreaterThan(0);
+            const sourcesOnPad = (ctx.createBufferSource as ReturnType<typeof vi.fn>).mock.calls.length;
+            expect(sourcesOnPad).toBeGreaterThan(0);
+
+            // 檔案恢復、間隔到了：計時器自己重試，成功後換成真實曲目（沒有再叫 playMusic）
+            ok = true;
+            nowMs += AUDIO_ASSET_RETRY.MIN_INTERVAL_MS + AUDIO_ASSET_RETRY.TIMER_MARGIN_MS;
+            await vi.advanceTimersByTimeAsync(AUDIO_ASSET_RETRY.MIN_INTERVAL_MS + AUDIO_ASSET_RETRY.TIMER_MARGIN_MS);
+            expect(callsFor(fetchMock, MUSIC_FILE)).toBe(attempts + 1);
+            expect((ctx.createBufferSource as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(sourcesOnPad);
+
+            // 之後不再排計時器
+            const afterRecovery = callsFor(fetchMock, MUSIC_FILE);
+            await vi.advanceTimersByTimeAsync(AUDIO_ASSET_RETRY.MIN_INTERVAL_MS * 3);
+            expect(callsFor(fetchMock, MUSIC_FILE)).toBe(afterRecovery);
+            engine.stopMusic(0.1);
+            engine.destroy();
+        });
+
+        it('gives up scheduling music retries after MAX_ATTEMPTS and destroy clears the pending timer', async () => {
+            const MUSIC_FILE = 'assets/audio/music/battle_normal.ogg';
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            const fetchMock = vi.fn(async () => ({ ok: false, status: 404 }));
+            vi.stubGlobal('fetch', fetchMock);
+            const { ctx } = createMockAudioContext();
+            const engine = new AudioEngine({ audioContext: ctx, skipUrlCheck: true, forceMute: false });
+            engine.unlock();
+
+            engine.playMusic('BATTLE_NORMAL', 1.0);
+            await vi.advanceTimersByTimeAsync(0);
+            for (let i = 0; i < AUDIO_ASSET_RETRY.MAX_ATTEMPTS + 3; i++) {
+                nowMs += AUDIO_ASSET_RETRY.MIN_INTERVAL_MS + AUDIO_ASSET_RETRY.TIMER_MARGIN_MS;
+                await vi.advanceTimersByTimeAsync(AUDIO_ASSET_RETRY.MIN_INTERVAL_MS + AUDIO_ASSET_RETRY.TIMER_MARGIN_MS);
+            }
+            expect(callsFor(fetchMock, MUSIC_FILE)).toBe(AUDIO_ASSET_RETRY.MAX_ATTEMPTS);
+            expect(vi.getTimerCount()).toBe(0);
+
+            // destroy 清掉還沒觸發的計時器
+            engine.destroy();
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it('when the wanted track changes while a retry timer is pending, the timer retries the track that is wanted now', async () => {
+            const FILE_B = 'assets/audio/music/battle_void.ogg';
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            let ok = false;
+            const fetchMock = vi.fn(async () => (ok
+                ? { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }
+                : { ok: false, status: 404 }));
+            vi.stubGlobal('fetch', fetchMock);
+            const { ctx } = createMockAudioContext();
+            const engine = new AudioEngine({ audioContext: ctx, skipUrlCheck: true, forceMute: false });
+            engine.unlock();
+            // 時鐘與計時器一起小步前進（unlock 的背景預載也是計時器，不能讓它在 performance.now 已經跳過間隔時才跑）
+            const SLICE_MS = 100;
+            const step = async (ms: number) => {
+                for (let left = ms; left > 0; left -= SLICE_MS) {
+                    const dt = Math.min(SLICE_MS, left);
+                    nowMs += dt;
+                    await vi.advanceTimersByTimeAsync(dt);
+                }
+                await vi.advanceTimersByTimeAsync(0);
+            };
+
+            // 曲目 A 失敗並排了計時器；之後場景換成曲目 B，B 也失敗（計時器還是 A 的那一個）
+            engine.playMusic('BATTLE_NORMAL', 1.0);
+            await step(0);
+            await step(1000);
+            engine.playMusic('BATTLE_VOID', 1.0);
+            await step(0);
+            const bAttempts = callsFor(fetchMock, FILE_B);
+            expect(bAttempts).toBeGreaterThan(0);
+
+            // 檔案恢復：A 的計時器到期時改補試 B；B 的間隔還沒到就再排一次，到期後成功，沒有再叫 playMusic
+            ok = true;
+            await step(AUDIO_ASSET_RETRY.MIN_INTERVAL_MS + AUDIO_ASSET_RETRY.TIMER_MARGIN_MS);
+            await step(AUDIO_ASSET_RETRY.MIN_INTERVAL_MS);
+            expect(callsFor(fetchMock, FILE_B)).toBe(bAttempts + 1);
+            engine.destroy();
+        });
+
+        it('retries a failed asset after the interval and loads it once the fetch succeeds', async () => {
+            let ok = false;
+            const fetchMock = vi.fn(async () => (ok
+                ? { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }
+                : { ok: false, status: 503 }));
+            vi.stubGlobal('fetch', fetchMock);
+            const { ctx } = createMockAudioContext();
+            const engine = new AudioEngine({ audioContext: ctx, skipUrlCheck: true, forceMute: false });
+
+            expect(await engine.loadBuffer(URL)).toBeNull();
+            // 間隔內不重試（也不呼叫 fetch）
+            ok = true;
+            nowMs += AUDIO_ASSET_RETRY.MIN_INTERVAL_MS - 1;
+            expect(await engine.loadBuffer(URL)).toBeNull();
+            expect(callsFor(fetchMock, URL)).toBe(1);
+            // 隔夠久就重試，成功後進快取
+            nowMs += 1;
+            expect(await engine.loadBuffer(URL)).not.toBeNull();
+            expect(callsFor(fetchMock, URL)).toBe(2);
+            // 已在快取，不再 fetch
+            expect(await engine.loadBuffer(URL)).not.toBeNull();
+            expect(callsFor(fetchMock, URL)).toBe(2);
+        });
+
+        it('stops retrying after MAX_ATTEMPTS when the asset keeps failing', async () => {
+            const fetchMock = vi.fn(async () => ({ ok: false, status: 404 }));
+            vi.stubGlobal('fetch', fetchMock);
+            const { ctx } = createMockAudioContext();
+            const engine = new AudioEngine({ audioContext: ctx, skipUrlCheck: true, forceMute: false });
+
+            for (let i = 0; i < AUDIO_ASSET_RETRY.MAX_ATTEMPTS + 5; i++) {
+                expect(await engine.loadBuffer(URL)).toBeNull();
+                nowMs += AUDIO_ASSET_RETRY.MIN_INTERVAL_MS;
+            }
+            expect(callsFor(fetchMock, URL)).toBe(AUDIO_ASSET_RETRY.MAX_ATTEMPTS);
+        });
+
+        it('replaces the synth pad with the real music file when a later retry succeeds', async () => {
+            const MUSIC_FILE = 'assets/audio/music/battle_normal.ogg';
+            let ok = false;
+            const fetchMock = vi.fn(async () => (ok
+                ? { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }
+                : { ok: false, status: 404 }));
+            vi.stubGlobal('fetch', fetchMock);
+            const { ctx } = createMockAudioContext();
+            const engine = new AudioEngine({ audioContext: ctx, skipUrlCheck: true, forceMute: false });
+            engine.unlock();
+
+            engine.playMusic('BATTLE_NORMAL', 1.0);
+            await flush();
+            const afterPad = (ctx.createBufferSource as ReturnType<typeof vi.fn>).mock.calls.length;
+            expect(afterPad).toBeGreaterThan(0);
+            const attemptsAfterPad = callsFor(fetchMock, MUSIC_FILE);
+
+            // 間隔內再叫一次：不重試，鋪底照舊
+            engine.playMusic('BATTLE_NORMAL', 1.0);
+            await flush();
+            expect(callsFor(fetchMock, MUSIC_FILE)).toBe(attemptsAfterPad);
+
+            // 隔夠久、檔案恢復：重試成功，換成真實曲目
+            ok = true;
+            nowMs += AUDIO_ASSET_RETRY.MIN_INTERVAL_MS;
+            engine.playMusic('BATTLE_NORMAL', 1.0);
+            await flush();
+            expect(callsFor(fetchMock, MUSIC_FILE)).toBe(attemptsAfterPad + 1);
+            expect((ctx.createBufferSource as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(afterPad);
+            engine.stopMusic(0.1);
+        });
     });
 
     it('exclusive ANNOUNCER group: one line at a time, higher rank interrupts, same or lower rank is dropped', async () => {

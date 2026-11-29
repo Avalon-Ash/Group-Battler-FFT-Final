@@ -49,6 +49,16 @@ export const AUDIO_ENGINE_PARAM = {
     GESTURE_EVENTS: ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'],
 } as const;
 
+/** 外部音訊檔載入失敗後的重試（有限次數、有間隔；用到時才觸發，不開背景計時器） */
+export const AUDIO_ASSET_RETRY = {
+    /** 同一個檔案最多嘗試幾次（含第一次）；用完就整場不再重試 */
+    MAX_ATTEMPTS: 3,
+    /** 同一個檔案兩次嘗試之間至少隔多久（毫秒） */
+    MIN_INTERVAL_MS: 5000,
+    /** 曲目重試計時器比間隔多等的餘量（毫秒）：避免計時器早於 performance.now 的間隔判斷而白跑一次 */
+    TIMER_MARGIN_MS: 50,
+} as const;
+
 /** 具名參數：保持原值與運算次序。 */
 export const AUDIO_EVENT_PARAM = {
     /** 結算音樂淡化長度（秒） */
