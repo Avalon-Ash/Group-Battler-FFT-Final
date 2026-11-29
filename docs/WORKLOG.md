@@ -1404,8 +1404,8 @@
   - `UNIT_KEY`（新）：只打在單位像素上的方向主光，`DIR` [−0.85, 0.35, 0.4]（左側、略偏鏡頭，和 Blender 烘焙的太陽同側），`INTENSITY` 1.8，`WRAP` 0.1，色 [1, .95, .88]；主光看到的法線左右彎另放大 `BEVEL_GAIN` 2.5 倍（`GEO.BEVEL` 也管障礙物的月光，不動它）；`FOOT_SHADE` 0.9／`FOOT_REACH` 30 把腳邊的補光與主光壓一點。不算投影（成本）。
   - `UNIT_LIGHT.ON_UNIT` 0.2（新）：腳前光打在單位身上只剩兩成，地上的光池不變；`PART_LIGHT.ON_UNIT` 1（特效照舊）。著色器 `lightFrag` 多一個 `mix(1, uUnitLight, s.unit)`。
   - `UNIT_FILL` [0.46, 0.46, 0.5] → [0.2, 0.21, 0.27]（偏冷，背光面）。
-  - `PEDESTAL_INFO` 1（新）：活著的單位的棋座（陣營色框）以玩法標示的權重另畫進玩法標示遮罩（`UnitRenderSystem.drawPedestal`＝`UnitShadowPainter.drawBase`，和 `draw` 同一段程式；墜落淡出抽成 `applyFallAlpha` 共用），身體再把它挖掉。改前棋座被當成地面壓暗、降彩，打光下金框／紅框幾乎看不見（新舊版都一樣，第一輪一位評審在光池外板點名「棋座混濁」）。RenderSpec §1 加一句，`LightingPass` 檔頭同步。
-  - **回退**：`--lighting '{"UNIT_LIGHT":{"ON_UNIT":1},"UNIT_KEY":{"INTENSITY":0,"FOOT_SHADE":1},"UNIT_FILL":[0.46,0.46,0.5],"PEDESTAL_INFO":0}'` 和改版前逐像素相同（`oldov_zoom` 對 main 的 `old_zoom`：六張中五張 0 px、VOID 1 px 差 1 級，同一次執行的雜訊）；要整個拿掉就 `git revert 7e403842`。
+  - `PEDESTAL_INFO` 1（新）：活著的單位的棋座（陣營色框）以玩法標示的權重另畫進玩法標示遮罩（`UnitRenderSystem.drawPedestal`＝`UnitShadowPainter.drawBase`，和 `draw` 同一段程式；墜落淡出抽成 `applyFallAlpha` 共用），身體再把它挖掉。改前棋座被當成地面壓暗、降彩，打光下金框／紅框幾乎看不見（新舊版都一樣，第一輪一位評審在光池外板點名「棋座混濁」）。RenderSpec §1 加一句，`LightingPass` 檔頭同步。副作用：身體只把玩法標示遮罩挖掉 `GEO.UNIT_COVERAGE` 0.68，壓在棋座上的下半身還留約三成的「照畫出來的顏色」（`w2/` 對 `p10/` 只差 `PEDESTAL_INFO`，差異圖 `ped_*.png`：變的是棋座和下半身）；玩法標示遮罩不受地塊遮擋，單位站在較高的前方地塊後面時棋座可能透出地塊側面，這批畫面裡沒有那種站位，沒驗到。
+  - **回退**：`--lighting '{"UNIT_LIGHT":{"ON_UNIT":1},"UNIT_KEY":{"INTENSITY":0,"FOOT_SHADE":1},"UNIT_FILL":[0.46,0.46,0.5],"PEDESTAL_INFO":0}'` 和改版前逐像素相同（在 HEAD `7e403842` 重拍 `rb_head/` 對 main 程式拍的 `old_zoom/`：六張中五張 0 px、VOID 1 px 差 1 級，和同一版本連拍的雜訊同級）；要整個拿掉就 `git revert 7e403842`。
 - **工具**：`lit-shots.mjs` 加 `--lighting`（頁面裡改 `LIGHTING`，`overrideLighting` 從 `vfx-strip.mjs` 移到 `lib/frozen-battle.mjs` 共用）、`--zoom k`（鏡頭是整盤的 k 倍，對準存活單位的平均腳底）、`lit-shots.json` 多存單位的螢幕位置。量測腳本在 `tools/ui-e2e/out/unit-light/`（不進版控）：`um.py`（單位方框亮度、左右半、彩度）、`units.py`／`crops.py`（逐單位裁切）、`blind.py`（匿名板）。
 - **調參經過**（整盤 ×2.5 近拍 `--zoom 2.5`，`um.py` 是單位方框中位數，方框含少量背景，只比相對值）：
   | 版本 | 主光 | 補光 | 腳前光打單位 | 其他 | body | 左/右 | 彩度 藍／紅 |
@@ -1419,7 +1419,8 @@
   主光偏正面（v1～v3）左右幾乎沒差（左/右 ≈ 1.0）：遮罩估的法線左右彎只有 ±0.4，所以改成幾乎側光、另放大彎度。試過背光側的冷色邊光（`RIM` 0.5／0.8），近拍看不出來，拿掉沒留。
 - **頭部過曝**（`tb_a1` 施法者第 0 格頭部 16×15 px 平均亮度，`vfx-strip --skill tb_a1 --biome VOID`，方框 (87,93)–(103,108)）：打光關 194.3、改前 239.8、第一輪 212.1、第二輪 223.9、現值 226.7。
 - **光池外板**（定義在開案書 §4：同一組覆寫關掉所有點光，`UNIT_LIGHT.INTENSITY 0`、`PART_LIGHT.MAX 0`、`GLOW_LIGHT.STRENGTH 0`）：單位方框 body 改前 56.9、現值 69.6、打光關 71.4；彩度 改前 43.6（紅方 32.8）、現值 52.6（紅方 39.6）、打光關 60.7（紅方 53.1）。
-- **對照板**（`tools/ui-e2e/out/unit-light/`）：改前 `old/`（`node tools/ui-e2e/lit-shots.mjs --walk 60 --out unit-light/old`，main 的程式）、`old_zoom/`、`old_dark/`；現值 `new3/`（含 `battle_frozen_walk.png` 60 格）、`new3_zoom/`、`new3_dark/`；各輪 `new_*`、`new2_*`。移動中 60 格看過（`walk_cmp3.png`）：沒有跳動、沒有亮邊。
+- **對照板**（`tools/ui-e2e/out/unit-light/`）：改前 `old/`（`node tools/ui-e2e/lit-shots.mjs --walk 60 --out unit-light/old`，main 的程式）、`old_zoom/`、`old_dark/`；現值 `new3/`（含 `battle_frozen_walk.png` 60 格）、`new3_zoom/`、`new3_dark/`；各輪 `new_*`、`new2_*`。移動中 60 格看過（`walk_cmp3.png`）：沒有跳動、沒有亮邊。一般鏡頭（`old/` 對 `new3/` 的 VOID、FOREST，`full_cmp.png`）：棋座成了清楚的藍金／紅色小座，沒有貼紙感；白髮騎士不再發光；VOID 的紅方黑衣單位比改前暗。
+- **死亡那一刻**（`tools/ui-e2e/out/lit-shadow/death-strip.mjs`，HEAD 與回退覆寫 `--set` 同一批，輸出 `death/`）：擊殺前後 −4～24 格，兩版都在第 0 格整個換成死亡特效（棋座由死亡動畫拿掉，不是打光的跳變）；這一格的亮度跳 HEAD 57.8、回退 67.9（死亡閃光）。淡出段 250～300 格 `lum-jump` 兩版都是 2.46，而且逐格數值完全相同：量的方框沒落在屍體上，這個數字不算數；看圖（`fade_cmp.png`）兩版都沒有看得出的跳變。12b 的跳變在新受光下有沒有變大，沒有有效數字。
 - **盲評**（兩位 Sonnet `reviewer`，每輪換新評審，同一組 9 張板、第二位左右全部對調，答案鍵在 scratchpad；板子 `blind_r{1,2,3}{a,b}/`）：每張板問體積感、光池外認不認得出職業與陣營、整體好不好看三題。9 張＝近拍打光板 4 張（新對舊，VOID、FOREST、MAGMA、battle_frozen）＋光池外板 3 張（新對舊，ICE、DESERT、FOREST）＋光池外新版對打光關 2 張（VOID、MAGMA）。
   | 輪 | 評審 | 判新版較好／判較差（27 個判斷中） | 判較差（哪張、哪題、信心） |
   | :-- | :-- | --: | :-- |
@@ -1431,7 +1432,7 @@
   | 3 | B | 22／0 | 無 |
   評審的話：改前版本「白髮騎士頭部過曝成一團白光」「單位被暖光染橘、藍色被洗掉」三輪都被點到；新版被點的是「在暗藍底（VOID）偏暗、偏平」「亮岩漿底上單位融進去」。
 - **閘門**（HEAD `7e403842`）：`npm run lint` 過；`npm test` 186 檔 1714 項過（`tests/constants-snapshot.json` 的 `LIGHTING` 跟著新欄位更新）；`npm run build` 過（進入點 254.7／257.5 kB）；`npm run knip` 無輸出；`node tools/ui-e2e/runtime-smoke.mjs` PASS；`node tools/ui-e2e/perf-ab.mjs --assert` 過；`npm run e2e:play`（08:03）ALL PASSED，100 項全過。
-- **保真**：`npm run perf:fidelity`（Canvas 2D）過，VOID 0.207、FOREST 0.695、ICE 0.359、MAGMA 0.668、DESERT 0.529、battle_frozen 0.002，和今天 main 相同。`npm run perf:fidelity:lit` 紅：五個群系的數字和同一時段 main 一樣（main 自己也紅：vfx-fix 之後打光基準還沒重錄），分支對 main 的 curr 逐像素比，五個群系 0 px（這組畫面沒有單位）；battle_frozen 60,095 px 不同（>8 級 21,486 px），差異圖 `tools/ui-e2e/out/unit-light/fidlit_bf_diff.png`：只在單位與棋座上（含頭頂一點泛光），地形與障礙物沒動。沒有重錄、沒碰基準。
+- **保真**：`npm run perf:fidelity`（Canvas 2D）過，VOID 0.207、FOREST 0.695、ICE 0.359、MAGMA 0.668、DESERT 0.529、battle_frozen 0.002，和今天 main 相同。`npm run perf:fidelity:lit` 紅：五個群系的數字和同一時段 main 一樣（main 自己也紅：vfx-fix 之後打光基準還沒重錄），分支對 main 的 curr 逐像素比，五個群系 0 px（這組畫面沒有單位，看過 `DESERT_curr.png` 確認）；battle_frozen 60,095 px 不同（>8 級 21,486 px），差異圖 `tools/ui-e2e/out/unit-light/fidlit_bf_diff.png`：只在單位與棋座上（含頭頂一點泛光），地形與障礙物沒動。沒有重錄、沒碰基準。
 - **成本**：`node tools/ui-e2e/lit-cost.mjs --repeat 2 --only direct,full_again,direct_again`，RTX 4070、2560×1440，主資料夾在 HEAVY 占用裡切 `git checkout main`／`feat/unit-light` 交替四次（腳本 `tools/ui-e2e/out/unit-light/batch-cost{1,2,3}.sh`，輸出 `cost_*.log`）：
   | 順序 | 版本 | full − direct | full_again − direct_again | 最大雜訊欄 |
   | :-- | :-- | --: | --: | --: |
@@ -1440,8 +1441,8 @@
   | 3 | main | 2.83 | 3.28 | 0.54 |
   | 4 | 分支 | 3.11 | 3.15 | 1.32 |
 
-  平均 main 2.98、分支 3.15 ms，差 +0.18 ms，在 0.2 ms 上限內、也在雜訊內（同一版本兩次就差到 0.45 ms）。多出來的推論是棋座每個單位多畫一次進玩法標示遮罩（Canvas 2D，9 個單位）與著色器幾個運算，沒有拆開量。顯示卡字串四次都是 RTX 4070。
-- **沒驗的**：iPhone；`e2e:ui`；一般鏡頭（單位約 25～40 px 高）下的盲評（這次的板子都是 2.5 倍近拍）；`?lit=0` 路徑不受影響（棋座那一筆只在打光的 `tag`），但沒有另外跑 `lit=0` 的 e2e；屍體淡出跳變（12b）有沒有變大沒有量。
+  平均 main 2.98、分支 3.15 ms，差 +0.18 ms，兩輪方向相同（分支兩次都高於 main 兩次的 `full − direct`），貼著 0.2 ms 的上限；同一版本兩次之間差到 0.45 ms，單次不能下結論。多出來的推論是棋座每個單位多畫一次進玩法標示遮罩（Canvas 2D，9 個單位）與著色器幾個運算，沒有拆開量。顯示卡字串四次都是 RTX 4070。
+- **沒驗的**：iPhone；`e2e:ui`；一般鏡頭（單位約 25～40 px 高）下的盲評（這次的板子都是 2.5 倍近拍）；`?lit=0` 路徑不受影響（棋座那一筆只在打光的 `tag`），但沒有另外跑 `lit=0` 的 e2e；屍體淡出跳變（12b）有沒有變大沒有有效數字（量的方框沒落在屍體上）；單位站在較高前方地塊後面時棋座會不會透出。
 - **偏離協議**：派工單的停點是「三輪不過就停」，停了；但現值在第三輪兩位合計 38 對 5 偏新版，所以回報裡寫成「交給指揮／使用者決定」而不是「不合併」。棋座進玩法標示遮罩不在派工單列出的做法裡，是為了「保住陣營色」加的，動到 `engine/presentation/unit/UnitSystem.ts` 與 `UnitShadowPainter`（不改任何繪製點）。
 
 | 合約改動 | 實際造成的行為差異（在哪看到） | 判定 |
