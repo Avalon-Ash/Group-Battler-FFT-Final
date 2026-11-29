@@ -1,0 +1,28 @@
+{
+  "capturedAt": "2026-11-29T13:44:03.803Z",
+  "url": "https://felixturner.github.io/hex-map-wfc/",
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "refresh": 238,
+  "medianMs": 4.19999999999709,
+  "p95Ms": 4.299999999995634,
+  "webgpuAdapter": true,
+  "canvases": [
+    [
+      1920,
+      1080
+    ],
+    [
+      80,
+      48
+    ],
+    [
+      80,
+      48
+    ],
+    [
+      80,
+      48
+    ]
+  ],
+  "errors": []
+}

@@ -49,13 +49,19 @@
     "@tanstack/react-virtual": "3.14.21",
     "class-variance-authority": "0.7.1",
     "lucide-react": "1.61.0",
+    "postprocessing": "6.39.6",
     "radix-ui": "1.8.1",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3"
+    "react-dom": "^19.2.3",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
     "@types/node": "^22.14.0",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^5.0.0",
     "autoprefixer": "^10.6.1",
     "knip": "^6.41.0",
