@@ -5,7 +5,9 @@
 // ║        multiPointerGesture 分派手勢（PLAY 滑鼠左鍵按下下令、║
 // ║        中／右鍵拖鏡頭、右鍵點一下取消瞄準；PLAY 觸控單指放  ║
 // ║        開下令、兩指中點平移鏡頭、第二指取消單指指令；其餘   ║
-// ║        照舊放開才判斷），只轉送 UI_COMMAND，並透過         ║
+// ║        照舊放開才判斷；觸控兩指在所有模式都平移鏡頭，編輯模式║
+// ║        拖到一半第二指落下會先還原被拖的障礙物或單位），只  ║
+// ║        轉送 UI_COMMAND，並透過                             ║
 // ║        playPointerRef 提供 Quick Cast 與技能鈕拖曳查詢。    ║
 // ║  上游：components/GameCanvas.tsx                          ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -25,7 +27,7 @@ import {
     queryWorldAtScreenPoint,
 } from '../engine/systems/ui/editorQueries';
 import { pickAgentAt } from './pickAgentAt';
-import { pointerGesture, multiPointerGesture, resolveTap, resolveQuickCast, resolveSkillDrop, hoverHexOf, isPastDragSlop, type PointerGesture, type SkillDropIntent, type TapIntent, mouseChordChange, heldMouseButtons } from '../engine/systems/ui/tapIntent';
+import { pointerGesture, multiPointerGesture, dragAbortCommand, resolveTap, resolveQuickCast, resolveSkillDrop, hoverHexOf, isPastDragSlop, type DragInProgress, type PointerGesture, type SkillDropIntent, type TapIntent, mouseChordChange, heldMouseButtons } from '../engine/systems/ui/tapIntent';
 
 /** 編輯模式拖曳中的障礙物（pointerdown 建立，pointermove 補齊投影欄位）。 */
 export interface DraggedObstacle {
@@ -142,11 +144,25 @@ export const useGameInput = (props: GameInputProps) => {
         else if (intent.kind === 'SELECT') onSelect(intent.agent);
     };
 
+    /** 編輯模式拖到一半的東西被別的指標取消時還原它（規則在 tapIntent.dragAbortCommand），再結束整個手勢 */
+    const abortDragAndReset = () => {
+        const obs = draggedObstacleRef.current;
+        const unit = pressedAgentRef.current;
+        const drag: DragInProgress | null =
+            interactionMode.current === 'DRAG_OBS' && obs ? { kind: 'OBSTACLE', obstacleType: obs.type, originQ: obs.originQ, originR: obs.originR }
+            : interactionMode.current === 'DRAG_UNIT' && unit ? { kind: 'UNIT', agentId: unit.id, q: unit.q, r: unit.r }
+            : null;
+        const cmd = dragAbortCommand(drag);
+        if (cmd) engine.bus.emit('UI_COMMAND', cmd);
+        resetGesture();
+    };
+
     const handlePointerDown = (e: PointerEvent) => {
         activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (activePointers.current.size > 1) {
             const cvs = canvasRef.current;
-            const multi = multiPointerGesture(Boolean(engine.matchFlow?.isPlay), e.pointerType, activePointers.current.size);
+            abortDragAndReset();
+            const multi = multiPointerGesture(e.pointerType, activePointers.current.size);
             if (multi === 'CAMERA_TWO_FINGER') {
                 cvs?.setPointerCapture(e.pointerId);
                 interactionMode.current = 'TWO_FINGER_PAN';

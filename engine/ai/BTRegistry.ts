@@ -414,6 +414,25 @@ function isLiveEnemy(a: Agent, target: Agent, engine: GameEngine): boolean {
 }
 
 /**
+ * 玩家按後撤類機動技（選目標方式 SELF）時，射擊那一半要打誰：
+ * 戰鬥目標還活著就不動它；沒有（或已死）就借 FindOptimalTarget 挑一個，挑到射程外的丟掉
+ * （後撤技的射擊出手後不檢查射程，不能因此變成無限射程），戰鬥目標還原成原樣，只後撤、不射。
+ */
+function aimRetreatShot(a: Agent, engine: GameEngine, slot: number, skill: Skill): void {
+    const own = castAim(a);
+    if (own && isLiveEnemy(a, own, engine)) return;
+    BTConditions["FindOptimalTarget"](a, engine, { slot });
+    const picked = castAim(a);
+    if (!picked) return;
+    const inRange = isLiveEnemy(a, picked, engine)
+        && HexUtils.dist(a, picked) <= engine.getSkillRange(a, picked.q, picked.r, skill) + COMBAT_PARAM.RANGE_TOLERANCE;
+    if (!inRange) {
+        a.target = null; // 呼叫前沒有活著的戰鬥目標（有就已經 return）
+        aimCastAt(a, null);
+    }
+}
+
+/**
  * 對目前的瞄準（castAim／targetHex）放第 slot 槽：這招現在能放、目標在射程內才出手。
  * 回傳 RUNNING＝出手中；FAILURE＝現在放不了或不在射程內。判斷全部沿用 AI 用的同一批節點。
  */
@@ -571,8 +590,10 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
             aimCastAt(a, null);
             a.targetHex = { q: order.q, r: order.r };
         } else if (targetModeOf(skill) === 'SELF') {
-            // ADR 0026：選目標方式為 SELF 的招（射程 0、後撤類機動技）玩家下令就直接放，不經 FindOptimalTarget
+            // ADR 0026：選目標方式為 SELF 的招（射程 0、後撤類機動技）玩家下令就直接放：不問值不值得放、沒有目標也放
             aimCastAt(a, null);
+            // 後撤類（射程 > 0）出手時還要射擊：射程 0 的招傷害繞著自己，不需要目標
+            if (skill.range > 0) aimRetreatShot(a, engine, slot, skill);
             a.targetHex = { q: a.q, r: a.r };
         } else if (!BTConditions["FindOptimalTarget"](a, engine, { slot })) {
             // 這招現在沒有值得放的對象（例如身邊沒有敵人的範圍技）：等

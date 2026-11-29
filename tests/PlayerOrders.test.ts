@@ -6,6 +6,7 @@ import { captureMatch } from '../engine/core/MatchSnapshot';
 import { exportReplay, startReplay, stepSimulation, undoLastCommand } from '../engine/core/Replay';
 import { querySpawnableHexes } from '../engine/systems/ui/editorQueries';
 import { queryCastTargeting } from '../engine/systems/ui/castTargeting';
+import { castMotion } from '../engine/core/SkillQueries';
 import { BTActions, BTConditions } from '../engine/ai/BTRegistry';
 import { AI_MODE_GRAPH, PLAYER_MODE_GRAPH, type BTDef } from '../data/ai_profiles';
 import { CCManager } from '../engine/systems/combat/CCManager';
@@ -265,5 +266,65 @@ describe('玩家操控（契約 G3 以外的行為）', () => {
         runTicks(e, 60);
         expect(hero.curCDs[3]).toBeGreaterThan(0);
         expect(hero.order).toBeNull();
+    });
+
+    describe('後撤類機動技（射程 > 0，選目標方式 SELF）的射擊那一半', () => {
+        // 開戰後等出生保護結束（投射物在 spawnTimer > 0 時不發射）；modes：
+        // TARGET＝有活著的戰鬥目標（照原目標）、NONE＝沒有戰鬥目標、DEAD＝戰鬥目標已死、FAR＝沒有戰鬥目標且所有敵人都在射程外
+        type Mode = 'TARGET' | 'NONE' | 'DEAD' | 'FAR';
+        const run = (mode: Mode) => {
+            const { e, hero } = setup();
+            const retreat = e.skillDB.filter((s) => s.tag === 'MOBILITY' && s.range > 0 && castMotion(s) === 'BACK' && s.onHit?.some((h) => h.action === 'STATUS' && h.status === 'BLIND'));
+            expect(retreat.length).toBeGreaterThan(0);
+            const skill = retreat[0];
+            emit(e, { type: 'SET_AGENT_SKILL', agentId: hero.id, slot: 3, skillId: skill.id });
+            expect(queryCastTargeting(e, hero, 3)?.mode).toBe('SELF');
+            emit(e, { type: 'START_GAME', seed: 7 });
+            runTicks(e, 240);
+            const foes = e.agents.filter((a) => a.side !== hero.side).sort((a, b) => HexUtils.dist(a, hero) - HexUtils.dist(b, hero));
+            const foe = foes[0];
+            if (mode === 'FAR') {
+                const free = querySpawnableHexes(e).filter((h) => !e.agents.some((a) => a.q === h.q && a.r === h.r) && HexUtils.dist(h, hero) >= skill.range + 2);
+                expect(free.length).toBeGreaterThanOrEqual(foes.length);
+                foes.forEach((f, i) => emit(e, { type: 'MOVE_AGENT', agentId: f.id, q: free[i].q, r: free[i].r }));
+            } else {
+                const adj = HexUtils.neighbors(hero).find((h) => e.isValid(h.q, h.r) && !e.isBlocked(h.q, h.r, foe.id));
+                if (!adj) throw new Error('主角旁邊沒有空格');
+                emit(e, { type: 'MOVE_AGENT', agentId: foe.id, q: adj.q, r: adj.r });
+            }
+            runTicks(e, 1);
+            hero.target = null;
+            hero.castTarget = null;
+            if (mode === 'TARGET') hero.target = foe;
+            if (mode === 'DEAD') {
+                const corpse = foes[foes.length - 1];
+                corpse.hp = 0;
+                hero.target = corpse;
+            }
+            const distBefore = Math.min(...foes.map((f) => HexUtils.dist(f, hero)));
+            emit(e, { type: 'ORDER_CAST', agentId: hero.id, slot: 3 });
+            runTicks(e, 60);
+            const blinded = foes.filter((f) => f.effects.BLIND.remaining > 0).length;
+            return { hero, foes, distBefore, blinded, skill };
+        };
+
+        it('有戰鬥目標、沒有戰鬥目標、戰鬥目標已死：按一下都會對（最佳）目標射擊並後撤', () => {
+            for (const mode of ['TARGET', 'NONE', 'DEAD'] as const) {
+                const { hero, foes, blinded } = run(mode);
+                expect(hero.curCDs[3], `${mode} 有出手`).toBeGreaterThan(0);
+                expect(Math.min(...foes.map((f) => HexUtils.dist(f, hero))), `${mode} 有後撤`).toBeGreaterThanOrEqual(2);
+                // 致盲：機動技是這個局面唯一的致盲來源（修前 NONE、DEAD 為 0）
+                expect(blinded, `${mode} 射擊命中（致盲）`).toBeGreaterThan(0);
+            }
+        }, 60000);
+
+        it('沒有戰鬥目標且所有敵人都在射程外：只後撤、不射擊（挑到射程外的目標要丟掉，不能變成無限射程），也不留下戰鬥目標', () => {
+            const { hero, foes, blinded, distBefore, skill } = run('FAR');
+            expect(distBefore).toBeGreaterThan(skill.range);
+            expect(hero.curCDs[3]).toBeGreaterThan(0);
+            expect(blinded).toBe(0);
+            expect(hero.target).toBeNull();
+            expect(foes.every((f) => f.effects.BLIND.remaining === 0)).toBe(true);
+        }, 60000);
     });
 });

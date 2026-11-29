@@ -5,7 +5,7 @@ import type { GameEngine } from '../engine/game';
 import type { Agent } from '../engine/core/Agent';
 import type { Hex } from '../types';
 import { GAME_INPUT_PARAM } from '../constants';
-import { isPastDragSlop, pointerGesture, multiPointerGesture, mouseChordChange, heldMouseButtons, resolveQuickCast, resolveSkillDrop, resolveTap } from '../engine/systems/ui/tapIntent';
+import { isPastDragSlop, pointerGesture, multiPointerGesture, dragAbortCommand, mouseChordChange, heldMouseButtons, resolveQuickCast, resolveSkillDrop, resolveTap } from '../engine/systems/ui/tapIntent';
 import { querySpawnableHexes } from '../engine/systems/ui/editorQueries';
 import { buildBattle, emit } from './contracts/simState';
 
@@ -137,14 +137,32 @@ describe('resolveQuickCast：按技能鍵直接對游標下施放', () => {
 });
 
 describe('multiPointerGesture：同時按著多根指標（K4）', () => {
-    it('PLAY 模式觸控剛好兩指：拖曳平移鏡頭', () => {
-        expect(multiPointerGesture(true, 'touch', 2)).toBe('CAMERA_TWO_FINGER');
+    // 2026-11-29（B 線 input-audio）：觸控兩指原本只有 PLAY 平移鏡頭，手動與編輯是取消；編輯模式拖障礙物時放第二指，
+    // 取消會把障礙物留在「已移除」的狀態而消失。兩指改成所有模式一致（使用者派工單：第二指照 PLAY 觸控的規則）。
+    it('觸控剛好兩指：拖曳平移鏡頭（PLAY、手動、編輯一致）', () => {
+        expect(multiPointerGesture('touch', 2)).toBe('CAMERA_TWO_FINGER');
     });
 
-    it('其他情況一律取消還沒送出的單指動作：三指以上、非 PLAY 觸控（手動與編輯照舊）、觸控筆', () => {
-        expect(multiPointerGesture(true, 'touch', 3)).toBe('CANCEL');
-        expect(multiPointerGesture(false, 'touch', 2)).toBe('CANCEL');
-        expect(multiPointerGesture(true, 'pen', 2)).toBe('CANCEL');
+    it('其他情況一律取消還沒送出的單指動作：三指以上、觸控筆、滑鼠', () => {
+        expect(multiPointerGesture('touch', 3)).toBe('CANCEL');
+        expect(multiPointerGesture('pen', 2)).toBe('CANCEL');
+        expect(multiPointerGesture('mouse', 2)).toBe('CANCEL');
+    });
+});
+
+describe('dragAbortCommand：編輯模式拖到一半被第二指取消', () => {
+    it('障礙物放回原格（拖曳一開始就先移除了原格的障礙物）', () => {
+        expect(dragAbortCommand({ kind: 'OBSTACLE', obstacleType: 'WALL', originQ: 2, originR: -3 }))
+            .toEqual({ type: 'SET_OBSTACLE', q: 2, r: -3, obstacleType: 'WALL' });
+    });
+
+    it('單位在原格重新提交（MOVE_AGENT 會清掉拖曳預覽姿勢）', () => {
+        expect(dragAbortCommand({ kind: 'UNIT', agentId: 'BLU-0001', q: 1, r: 4 }))
+            .toEqual({ type: 'MOVE_AGENT', agentId: 'BLU-0001', q: 1, r: 4 });
+    });
+
+    it('沒有拖東西就不送指令', () => {
+        expect(dragAbortCommand(null)).toBeNull();
     });
 });
 

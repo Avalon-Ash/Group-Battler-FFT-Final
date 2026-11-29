@@ -1,4 +1,4 @@
-import { AUDIO_ENGINE_PARAM, AUDIO } from '../../constants';
+import { AUDIO_ENGINE_PARAM, AUDIO, AUDIO_ASSET_RETRY } from '../../constants';
 import { CueDef, CueId, CUE_TABLE, AudioBusType } from '../../data/audio/cues';
 import { TrackId, MUSIC_TABLE } from '../../data/audio/music';
 import { AudioPRNG, createSynthBuffer } from './Synth';
@@ -111,9 +111,12 @@ export class AudioEngine {
     private currentMusic: CurrentMusicTrack | null = null;
     private fadingMusicSources: Set<AudioBufferSourceNode> = new Set();
     private fadingTimers: Set<ReturnType<typeof setTimeout>> = new Set();
+    /** 曲目載入失敗後排的重試計時器（同時只有一個；也記在 fadingTimers 裡，destroy 一併清掉） */
+    private musicRetryTimer: ReturnType<typeof setTimeout> | null = null;
     private wantedTrackId: TrackId | null = null;
     private musicRequestSeq: number = 0;
-    private failedAssets: Set<string> = new Set();
+    /** 載入失敗紀錄：次數與最後一次失敗的時間（performance.now 毫秒）；重試規則見 AUDIO_ASSET_RETRY */
+    private failedAssets: Map<string, { failures: number; lastFailMs: number }> = new Map();
     private inflightLoads: Map<string, Promise<AudioBuffer | null>> = new Map();
     private synthCache: Map<string, AudioBuffer> = new Map();
     private hasPreloaded: boolean = false;
@@ -398,7 +401,17 @@ export class AudioEngine {
                 });
                 return;
             }
-            // 檔案永久不可用：改用合成鋪底（同一 trackId 已在播放鋪底則不重複建立）
+            // 檔案載入失敗：先用合成鋪底；失敗次數未滿且隔夠久就再試一次，成功後換成真實檔案
+            if (file && this.canAttemptAsset(file)) {
+                void this.loadBuffer(file).then(buf => {
+                    if (this.isDestroyed) return;
+                    if (!buf) this.scheduleMusicRetry(file, fadeSec);
+                    else if (this.wantedTrackId === trackId && this.musicRequestSeq === reqSeq) this.playMusic(trackId, fadeSec);
+                });
+            } else if (file) {
+                this.scheduleMusicRetry(file, fadeSec);
+            }
+            // 同一 trackId 已在播放鋪底則不重複建立
             if (this.currentMusic?.trackId === trackId) return;
             buffer = createSynthBuffer(this.ctx, 'BGM_PAD', this.prng);
             isFallback = true;
@@ -513,12 +526,44 @@ export class AudioEngine {
         this.fadingTimers.add(timer);
     }
 
-    /** 載入外部音訊檔案至快取（同一 URL 並行請求共用同一 Promise；失敗者記錄於 failedAssets） */
+    private recordAssetFailure(url: string): void {
+        const prev = this.failedAssets.get(url);
+        this.failedAssets.set(url, { failures: (prev?.failures ?? 0) + 1, lastFailMs: performance.now() });
+    }
+
+    /**
+     * 曲目檔案失敗後、次數未滿：等間隔到了自己再叫一次 playMusic（它會補試並在成功後換掉合成鋪底）。
+     * 一次只排一個計時器；playMusic 只在換場景時才被叫，不排的話一場戰鬥中途不會再試。
+     */
+    private scheduleMusicRetry(file: string, fadeSec: number): void {
+        const rec = this.failedAssets.get(file);
+        if (!rec || rec.failures >= AUDIO_ASSET_RETRY.MAX_ATTEMPTS || this.musicRetryTimer !== null) return;
+        const waitMs = Math.max(0, AUDIO_ASSET_RETRY.MIN_INTERVAL_MS - (performance.now() - rec.lastFailMs)) + AUDIO_ASSET_RETRY.TIMER_MARGIN_MS;
+        const timer = setTimeout(() => {
+            this.fadingTimers.delete(timer);
+            this.musicRetryTimer = null;
+            // 排程後想聽的曲目可能換了：補試現在想聽的那一首（它自己的失敗紀錄決定要不要再等）
+            const wanted = this.wantedTrackId;
+            if (!this.isDestroyed && wanted !== null) this.playMusic(wanted, fadeSec);
+        }, waitMs);
+        this.musicRetryTimer = timer;
+        this.fadingTimers.add(timer);
+    }
+
+    /** 這個檔案現在可以（再）試著載入嗎：沒失敗過，或失敗次數未滿且已隔夠久 */
+    private canAttemptAsset(url: string): boolean {
+        const rec = this.failedAssets.get(url);
+        if (!rec) return true;
+        return rec.failures < AUDIO_ASSET_RETRY.MAX_ATTEMPTS
+            && performance.now() - rec.lastFailMs >= AUDIO_ASSET_RETRY.MIN_INTERVAL_MS;
+    }
+
+    /** 載入外部音訊檔案至快取（同一 URL 並行請求共用同一 Promise；失敗者記錄於 failedAssets，隔一段時間後有限次重試） */
     public loadBuffer(url: string): Promise<AudioBuffer | null> {
         if (this.isMutedByUrl || !this.ctx || this.isDestroyed) return Promise.resolve(null);
         const cached = this.bufferCache.get(url);
         if (cached) return Promise.resolve(cached);
-        if (this.failedAssets.has(url)) return Promise.resolve(null);
+        if (!this.canAttemptAsset(url)) return Promise.resolve(null);
         const inflight = this.inflightLoads.get(url);
         if (inflight) return inflight;
 
@@ -535,7 +580,7 @@ export class AudioEngine {
         try {
             const resp = await fetch(url);
             if (!resp.ok) {
-                this.failedAssets.add(url);
+                this.recordAssetFailure(url);
                 this.warnAssetOnce(`Failed to fetch audio asset: ${url} (${resp.status})`);
                 return null;
             }
@@ -543,9 +588,10 @@ export class AudioEngine {
             const decoded = await ctx.decodeAudioData(arrayBuffer);
             if (this.isDestroyed) return null;
             this.bufferCache.set(url, decoded);
+            this.failedAssets.delete(url);
             return decoded;
         } catch (err: unknown) {
-            this.failedAssets.add(url);
+            this.recordAssetFailure(url);
             this.warnAssetOnce(`Failed to decode audio asset: ${url} (${err instanceof Error ? err.message : String(err)})`);
             return null;
         }
@@ -1011,7 +1057,7 @@ export class AudioEngine {
             }
             // 尚未載入：觸發背景載入，本次先用合成後備
             for (const f of cueDef.files) {
-                if (!this.failedAssets.has(f)) void this.loadBuffer(f);
+                if (this.canAttemptAsset(f)) void this.loadBuffer(f);
             }
         }
 
@@ -1026,7 +1072,7 @@ export class AudioEngine {
         return synthBuf;
     }
 
-    /** 曲目檔案是否已永久載入失敗（或根本沒有檔案），此時才允許使用合成鋪底 */
+    /** 曲目檔案是否載入失敗過（或根本沒有檔案），此時才允許使用合成鋪底；失敗次數未滿時 playMusic 會另外排重試 */
     private isMusicFileUnavailable(trackId: TrackId): boolean {
         const files = MUSIC_TABLE[trackId]?.files ?? [];
         if (files.length === 0) return true;

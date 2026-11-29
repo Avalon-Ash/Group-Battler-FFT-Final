@@ -4,7 +4,8 @@
 // ║        multiPointerGesture），以及把「選取中的單位＋游標   ║
 // ║        位置」翻成意圖：選取、下指令（含 Quick Cast、技能鈕 ║
 // ║        拖曳放開 resolveSkillDrop）、或不動作；以及按下後   ║
-// ║        漂移多少算開始拖（isPastDragSlop）。純函式只讀。    ║
+// ║        漂移多少算開始拖（isPastDragSlop）、拖到一半被第二指 ║
+// ║        取消時怎麼還原（dragAbortCommand）。純函式只讀。    ║
 // ║  上游：hooks/useGameInput.ts、PlayHUD（照回傳分派，        ║
 // ║        不自行判斷）。                                      ║
 // ║  [ARCH] 規則只寫在這裡，輸入層不自己判斷按鍵、指數、敵我。 ║
@@ -29,6 +30,14 @@ export type PointerGesture = 'ORDER_ON_DOWN' | 'ORDER_ON_UP' | 'TAP_ON_UP' | 'CA
  * - CANCEL：取消還沒送出的單指動作（不下令、不拖），直到所有指標放開。
  */
 export type MultiPointerGesture = 'CAMERA_TWO_FINGER' | 'CANCEL';
+
+/**
+ * 編輯模式拖到一半的東西（拖障礙物一開始就先把原格障礙物移除、拖單位時只改預覽姿勢），
+ * 手勢被第二根指標取消時要還原它（dragAbortCommand）。
+ */
+export type DragInProgress =
+    | { kind: 'OBSTACLE'; obstacleType: string | undefined; originQ: number; originR: number }
+    | { kind: 'UNIT'; agentId: string; q: number; r: number };
 
 /** 技能鈕拖曳放開時的意圖（ADR 0026 K4）：施放、改成一般瞄準（停在該槽）、或取消瞄準 */
 export type SkillDropIntent =
@@ -84,11 +93,19 @@ export function pointerGesture(isPlay: boolean, pointerType: string, button: num
 }
 
 /**
- * 同時按著 activeCount 根指標時要做什麼（ADR 0026 K4）：
- * 只有 PLAY 模式觸控且剛好兩指回傳 CAMERA_TWO_FINGER（平移鏡頭），其他一律 CANCEL。
+ * 同時按著 activeCount 根指標時要做什麼（ADR 0026 K4；2026-11-29 起不分模式）：
+ * 觸控且剛好兩指回傳 CAMERA_TWO_FINGER（平移鏡頭，PLAY、手動、編輯一致），其他一律 CANCEL。
+ * 編輯模式拖到一半時第二指落下，手勢取消前先照 dragAbortCommand 還原被拖的東西。
  */
-export function multiPointerGesture(isPlay: boolean, pointerType: string, activeCount: number): MultiPointerGesture {
-    return isPlay && pointerType === 'touch' && activeCount === 2 ? 'CAMERA_TWO_FINGER' : 'CANCEL';
+export function multiPointerGesture(pointerType: string, activeCount: number): MultiPointerGesture {
+    return pointerType === 'touch' && activeCount === 2 ? 'CAMERA_TWO_FINGER' : 'CANCEL';
+}
+
+/** 取消拖曳要送的指令：障礙物放回原格、單位在原格重新提交（清掉拖曳預覽姿勢）；沒有拖東西就不送 */
+export function dragAbortCommand(drag: DragInProgress | null): UICommand | null {
+    if (!drag) return null;
+    if (drag.kind === 'OBSTACLE') return { type: 'SET_OBSTACLE', q: drag.originQ, r: drag.originR, obstacleType: drag.obstacleType };
+    return { type: 'MOVE_AGENT', agentId: drag.agentId, q: drag.q, r: drag.r };
 }
 
 /**

@@ -2404,6 +2404,147 @@ const runPlaySuite = async () => {
     }
 };
 
+// ── 編輯模式觸控拖曳：拖到一半放第二指（B 線，docs/plans/input-audio.md 第 1 項）
+// 拖障礙物一開始就先把它從原格移除；第二根手指落下時，被拖的東西要回到原格，不能留在「移除」的狀態。
+// 紅色驗收的前提（METHODOLOGY §4 第 11 條）：畫布真的收到觸控指標、真的同時按過兩根、拖曳真的開始（原格障礙物在滑動後已不在）。
+const runEditTouchSuite = async () => {
+    console.log('\n── Edit-mode touch drag: second finger');
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true });
+    await ctx.addInitScript(([k]) => { localStorage.removeItem(k); }, [STORAGE_KEY]);
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message.slice(0, 300)));
+    page.on('console', (m) => {
+        if (m.type() === 'error' && !/favicon|404/.test(m.text())) consoleErrors.push('console.error: ' + m.text().slice(0, 200));
+    });
+    await enterManualMode(page);
+    await page.waitForTimeout(400);
+    const cdp = await ctx.newCDPSession(page);
+    const settle = () => page.waitForTimeout(K3_SETTLE_MS);
+    await page.locator('button[title="選取 / 移動"]').click();
+    await settle();
+
+    // 畫布上掃出格子的螢幕座標（和 Editor 組同一個掃法），取每一格取樣點的中心（不是第一個掃到的邊緣點：
+    // 鏡頭有一點點緩動就會翻到隔壁格）；挑沒單位沒障礙物的格子與一個有單位的格子
+    const scanCells = () => page.evaluate(() => {
+        const engine = window.__TACTICAL_ENGINE__;
+        const rect = document.querySelector('canvas').getBoundingClientRect();
+        const acc = new Map();
+        for (let y = 160; y < rect.height - 120; y += 15) {
+            for (let x = 400; x < rect.width - 120; x += 15) {
+                const h = engine.renderer.getHexAtScreenPoint(x, y, rect.width, rect.height, engine.renderer.camera, engine);
+                if (!h || !engine.map.isValid(h.q, h.r)) continue;
+                const key = `${h.q},${h.r}`;
+                const s = acc.get(key) ?? { q: h.q, r: h.r, sx: 0, sy: 0, n: 0 };
+                s.sx += x; s.sy += y; s.n++;
+                acc.set(key, s);
+            }
+        }
+        const all = [...acc.values()].map((s) => ({ q: s.q, r: s.r, x: Math.round(rect.left + s.sx / s.n), y: Math.round(rect.top + s.sy / s.n) }));
+        const empty = all.filter((c) => !engine.map.hasObstacle(c.q, c.r) && !engine.agents.some((a) => a.hp > 0 && a.q === c.q && a.r === c.r));
+        const unit = all.find((c) => engine.agents.some((a) => a.hp > 0 && a.q === c.q && a.r === c.r));
+        return { all, empty, unit: unit ?? null };
+    });
+    // 手勢前現場重掃一次，並確認那個螢幕點現在真的落在這一格（鏡頭可能還在動）；最多試 4 次
+    const locate = async (hex) => {
+        for (let i = 0; i < 4; i++) {
+            const c = (await scanCells()).all.find((h) => h.q === hex.q && h.r === hex.r);
+            if (c) {
+                const under = await page.evaluate(({ x, y }) => {
+                    const e = window.__TACTICAL_ENGINE__;
+                    const rect = document.querySelector('canvas').getBoundingClientRect();
+                    return e.renderer.getHexAtScreenPoint(x - rect.left, y - rect.top, rect.width, rect.height, e.renderer.camera, e);
+                }, c);
+                if (under && under.q === hex.q && under.r === hex.r) return c;
+            }
+            await settle();
+        }
+        return null;
+    };
+    // 手動模式一開始沒有單位：先在最後一個空格放一個
+    const firstScan = await scanCells();
+    if (firstScan.empty.length > 0 && !firstScan.unit) {
+        await page.evaluate(({ q, r }) => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'PLACE_AGENT', team: 0, q, r, hp: 1000 }), firstScan.empty[firstScan.empty.length - 1]);
+        await settle();
+    }
+    const cells = await scanCells();
+    if (cells.empty.length < 3 || !cells.unit) { ok('edit-touch: enough empty hexes and a unit on screen (probe check)', false, JSON.stringify({ empty: cells.empty.length, unit: cells.unit })); await ctx.close(); return; }
+    // 起點與終點拉開到遠大於觸控拖曳門檻，第二指放在另一個空格上
+    const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const hexA = cells.empty[0];
+    const hexB = cells.empty.find((c) => far(c, hexA) > 150) ?? cells.empty[1];
+    const hexC = cells.empty.find((c) => far(c, hexA) > 100 && far(c, hexB) > 100) ?? cells.empty[2];
+    const hexD = cells.empty.find((c) => far(c, cells.unit) > 150) ?? cells.empty[1];
+    const hasObs = (c) => page.evaluate(({ q, r }) => window.__TACTICAL_ENGINE__.map.hasObstacle(q, r), c);
+    await page.evaluate(({ q, r }) => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_OBSTACLE', q, r, obstacleType: 'WALL' }), hexA);
+    await settle();
+    ok('edit-touch: the obstacle exists on its start hex before the drag (probe check)', await hasObs(hexA) === true, JSON.stringify(hexA));
+
+    await recordCanvasPointers(page);
+    await spyUiCommands(page);
+    const finger = (id, p) => ({ id, x: p.x, y: p.y });
+    const shifted = (p, dx, dy) => ({ x: p.x + dx, y: p.y + dy });
+    // 兩指同向平移的距離（px，大於觸控拖曳門檻）
+    const PAN_PX = 60;
+
+    // 第一指按住障礙物、滑到 B（拖曳開始時原格障礙物會先被移除）
+    const A = await locate(hexA);
+    const B = await locate(hexB);
+    const C = await locate(hexC);
+    ok('edit-touch: the gesture points land on the intended hexes (probe check)', A !== null && B !== null && C !== null, JSON.stringify({ A, B, C }));
+    if (!A || !B || !C) { await ctx.close(); return; }
+    await takeSent(page);
+    await touchSend(cdp, 'touchStart', [finger(0, A)]);
+    await touchMoveAll(cdp, [finger(0, A)], [finger(0, B)]);
+    await settle();
+    const dragStarted = (await hasObs(hexA)) === false;
+    const rec1 = await page.evaluate(() => window.__k4Ptr);
+    ok('edit-touch: the canvas got touch pointers and the obstacle drag really started (probe check)', dragStarted && rec1.types.includes('touch'), JSON.stringify({ dragStarted, rec1 }));
+    // 第二指落下：兩指一起平移（鏡頭要動），再兩指都放開
+    await touchSend(cdp, 'touchStart', [finger(0, B), finger(1, C)]);
+    await settle();
+    await takeSent(page);
+    await touchMoveAll(cdp, [finger(0, B), finger(1, C)], [finger(0, shifted(B, PAN_PX, 0)), finger(1, shifted(C, PAN_PX, 0))]);
+    await settle();
+    const panSent = await takeSent(page);
+    await touchSend(cdp, 'touchEnd', []);
+    await settle();
+    const rec2 = await page.evaluate(() => window.__k4Ptr);
+    ok('edit-touch: two fingers were really down together (probe check)', rec2.maxActive >= 2, JSON.stringify(rec2));
+    ok('edit-touch: two fingers pan the camera in manual mode (CAMERA_PAN sent)', panSent.some((c) => c.type === 'CAMERA_PAN'), JSON.stringify(panSent.map((c) => c.type)));
+    const afterObs = { atStart: await hasObs(hexA), atDrop: await hasObs(hexB) };
+    ok('edit-touch: a second finger during an obstacle drag leaves the obstacle on its start hex', afterObs.atStart === true && afterObs.atDrop === false, JSON.stringify(afterObs));
+
+    // 單位拖曳同一條路徑：預覽姿勢要還原、不留拖曳預覽
+    const unitBefore = await page.evaluate(({ q, r }) => {
+        const a = window.__TACTICAL_ENGINE__.agents.find((u) => u.hp > 0 && u.q === q && u.r === r);
+        return { id: a.id, q: a.q, r: a.r, px: a.px, py: a.py };
+    }, cells.unit);
+    const U = await locate(cells.unit);
+    const D = await locate(hexD);
+    const C2 = await locate(hexC);
+    ok('edit-touch: the unit gesture points land on the intended hexes (probe check)', U !== null && D !== null && C2 !== null, JSON.stringify({ U, D, C2 }));
+    if (!U || !D || !C2) { await ctx.close(); return; }
+    await touchSend(cdp, 'touchStart', [finger(0, U)]);
+    await touchMoveAll(cdp, [finger(0, U)], [finger(0, D)]);
+    await settle();
+    const dragging = await page.evaluate((id) => window.__TACTICAL_ENGINE__.agents.find((u) => u.id === id).dragOverQ !== null, unitBefore.id);
+    ok('edit-touch: the unit drag really started (probe check)', dragging, JSON.stringify(unitBefore));
+    await touchSend(cdp, 'touchStart', [finger(0, D), finger(1, C2)]);
+    await settle();
+    await touchSend(cdp, 'touchEnd', []);
+    await settle();
+    const unitAfter = await page.evaluate((id) => {
+        const a = window.__TACTICAL_ENGINE__.agents.find((u) => u.id === id);
+        return { q: a.q, r: a.r, px: a.px, py: a.py, dragOverQ: a.dragOverQ, dragOverR: a.dragOverR };
+    }, unitBefore.id);
+    ok('edit-touch: a second finger during a unit drag puts the unit back and clears the drag preview',
+        unitAfter.q === unitBefore.q && unitAfter.r === unitBefore.r && unitAfter.dragOverQ === null && unitAfter.dragOverR === null
+        && Math.abs(unitAfter.px - unitBefore.px) < 1 && Math.abs(unitAfter.py - unitBefore.py) < 1,
+        JSON.stringify({ before: unitBefore, after: unitAfter }));
+    await ctx.close();
+};
+
 // 只跑某幾組：E2E_ONLY=play,editor，或 --only=play（npm run e2e:play；允許清單只收確切指令，不收環境變數前綴）
 const onlyArg = process.argv.find((a) => a.startsWith('--only='))?.slice('--only='.length);
 const onlySpec = onlyArg ?? process.env.E2E_ONLY;
@@ -2422,6 +2563,7 @@ try {
     if (!filterOnly || filterOnly.includes('tablet-edge')) await runTabletEdgeSuite();
     if (!filterOnly || filterOnly.includes('touch-scroll')) await runTouchScrollSuite();
     if (!filterOnly || filterOnly.includes('editor')) await runEditorSuite();
+    if (!filterOnly || filterOnly.includes('edit-touch')) await runEditTouchSuite();
     if (!filterOnly || filterOnly.includes('style-snapshot')) await runStyleSnapshotSuite();
     if (!filterOnly || filterOnly.includes('audio-settings')) await runAudioSettingsSuite();
     if (!filterOnly || filterOnly.includes('play')) await runPlaySuite();
