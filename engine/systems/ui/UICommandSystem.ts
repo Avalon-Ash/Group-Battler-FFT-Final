@@ -18,6 +18,7 @@ import { sameSide } from '../../core/Allegiance';
 import { stopMovement } from '../movement/MotionCommands';
 import { playerCastRefusal } from '../combat/SkillStateMachine';
 import { UINT32_RANGE } from '../../math/rng';
+import { AudioControls, storedAudioControls } from '../../audio/audioSettings';
 
 type NumericRange = { readonly min: number; readonly max: number };
 
@@ -93,6 +94,11 @@ export class UICommandSystem {
      */
     private startsNewMatch(): boolean {
         return !this.engine.battleStarted;
+    }
+
+    /** 沒有音訊系統（?mute、無畫面工具）時，設定仍要存得下來 */
+    private audioControls(): AudioControls {
+        return this.engine.audio?.getEngine() ?? storedAudioControls;
     }
 
     /** 指令的對象：存在、活著、而且是玩家控制的單位（契約 G3）；否則 null（指令無效） */
@@ -451,21 +457,21 @@ export class UICommandSystem {
             case 'SET_AUDIO_VOLUME': {
                 if (isFiniteNumber(cmd.volume) && (cmd.bus === 'master' || cmd.bus === 'music' || cmd.bus === 'sfx' || cmd.bus === 'ui')) {
                     const clamped = clampToRange(cmd.volume, { min: 0, max: 1 });
-                    this.engine.audio?.getEngine().setVolume(cmd.bus, clamped);
+                    this.audioControls().setVolume(cmd.bus, clamped);
                 }
                 break;
             }
 
             case 'SET_AUDIO_MUTED': {
                 if (typeof cmd.muted === 'boolean') {
-                    this.engine.audio?.getEngine().setMuted(cmd.muted);
+                    this.audioControls().setMuted(cmd.muted);
                 }
                 break;
             }
 
             case 'SET_AUDIO_ANNOUNCER': {
                 if (typeof cmd.enabled === 'boolean') {
-                    this.engine.audio?.getEngine().setAnnouncerEnabled(cmd.enabled);
+                    this.audioControls().setAnnouncerEnabled(cmd.enabled);
                 }
                 break;
             }
