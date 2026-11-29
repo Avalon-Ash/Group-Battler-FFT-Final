@@ -19,6 +19,9 @@ import { HexMath } from "../math/HexMath";
 
 const COLORS = GROUND_DRAPE.HEX_MASK_COLORS;
 
+/** 鋪設逐格裁切的六角半徑（世界座標）：三色層的預烘遮罩與打光特效遮罩的六角裁切（LightingPass）共用 */
+export const DRAPE_HEX_RADIUS = HEX_SIZE + GROUND_DRAPE.CLIP_EXPAND_PX;
+
 /** (q−r) mod 3：六個鄰格的差都是 ±1 或 ±2，所以相鄰格必不同色 */
 export function tileMaskColor(q: number, r: number): number {
     return (((q - r) % COLORS) + COLORS) % COLORS;
@@ -57,7 +60,7 @@ function bake(layout: HexLayout, ctx: CanvasRenderingContext2D): MaskTile | null
         for (let r = -reach; r <= reach; r++) {
             if (tileMaskColor(q, r) !== 0) continue;
             const p = HexMath.hexToPixel(q, r, 0, 0, layout);
-            HexGeometry.traceHex(mctx, p.x, p.y, HEX_SIZE + GROUND_DRAPE.CLIP_EXPAND_PX, true, layout);
+            HexGeometry.traceHex(mctx, p.x, p.y, DRAPE_HEX_RADIUS, true, layout);
             mctx.fill();
         }
     }

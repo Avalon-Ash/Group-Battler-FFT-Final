@@ -5,11 +5,15 @@
 // ║        每一次 drawImage 記下來源、矩形、當下的變換、不透明 ║
 // ║        度、混合與裁切（凸多邊形→裝置像素的半平面）。        ║
 // ║        交給 MaskStream 依繪製順序由 GL 畫。                 ║
-// ║  上游：LightingPass.tag（直立物挖洞）。                    ║
-// ║  [ARCH] 位置、旋轉、縮放、淡入淡出都不在這裡算：變換與      ║
-// ║        不透明度、混合由原生 context 自己累積（含 save／      ║
-// ║        restore），這裡只在 drawImage 當下讀（RenderSpec §1  ║
-// ║        尾段）。painter 不知道自己被記錄。                   ║
+// ║  上游：LightingPass.tag（特效 op、直立物挖洞）、            ║
+// ║        LightingPass 的 DrapeMaskSink（鋪設平面的成員）。     ║
+// ║  [ARCH] 位置、旋轉、縮放、淡入淡出都不在這裡算：不透明度、  ║
+// ║        混合由原生 context 自己累積（含 save／restore）；變換 ║
+// ║        由這裡照 Canvas 2D 的定義累積（translate、scale、     ║
+// ║        rotate、transform、setTransform，save／restore 一起   ║
+// ║        存取），只在 drawImage 當下讀（RenderSpec §1 尾段）。 ║
+// ║        不讀原生 getTransform：它每次配置一個 DOMMatrix。     ║
+// ║        painter 不知道自己被記錄。                           ║
 // ║  [ARCH] 記不下來的一律計數、不畫：不是 drawImage 的繪製     ║
 // ║        （路徑填色、文字、clearRect…）、曲線或凹的裁切、      ║
 // ║        alpha 規則不是「相加封頂／a + d(1 − a)／d(1 − a)」的  ║
@@ -111,7 +115,9 @@ export function convexPlanes(p: ArrayLike<number>, n: number, out: Float32Array,
     return w;
 }
 
-type Native = Pick<CanvasRenderingContext2D, 'save' | 'restore' | 'getTransform'>;
+type Native = Pick<CanvasRenderingContext2D, 'save' | 'restore'>;
+/** 2D 仿射變換 (a, b, c, d, e, f) 的分量數 */
+const MATRIX_FLOATS = 6;
 
 export class MaskRecorder {
     public readonly canvas: HTMLCanvasElement;
@@ -126,6 +132,9 @@ export class MaskRecorder {
     private planeFloats = 0;
     private clip: number = NO_CLIP;
     private readonly clipStack: number[] = [];
+    /** 目前的變換（裝置像素）與 save 存下的 */
+    private ma = 1; private mb = 0; private mc = 0; private md = 1; private me = 0; private mf = 0;
+    private readonly mStack: number[] = [];
     /** 目前的路徑（裝置像素）：只記單一子路徑的折線；complex＝曲線或多段 */
     private readonly pathPts = new Float64Array(MAX_PATH_POINTS * 2);
     private pathLen = 0;
@@ -140,7 +149,7 @@ export class MaskRecorder {
         if (!ctx) throw new Error('canvas2d');
         this.canvas = canvas;
         this.ctx = ctx;
-        this.native = { save: ctx.save.bind(ctx), restore: ctx.restore.bind(ctx), getTransform: ctx.getTransform.bind(ctx) };
+        this.native = { save: ctx.save.bind(ctx), restore: ctx.restore.bind(ctx) };
         this.install();
     }
 
@@ -151,8 +160,27 @@ export class MaskRecorder {
         const curve = (): void => { this.pathComplex = true; };
         const methods: Record<string, (...args: never[]) => void> = {
             drawImage: (image: CanvasImageSource, ...n: number[]) => this.record(image, n),
-            save: () => { nat.save(); this.clipStack.push(this.clip); },
-            restore: () => { nat.restore(); const c = this.clipStack.pop(); if (c !== undefined) this.clip = c; },
+            save: () => { nat.save(); this.clipStack.push(this.clip); this.mStack.push(this.ma, this.mb, this.mc, this.md, this.me, this.mf); },
+            restore: () => {
+                nat.restore();
+                const c = this.clipStack.pop();
+                if (c === undefined) return;
+                this.clip = c;
+                const k = this.mStack.length - MATRIX_FLOATS;
+                const s = this.mStack;
+                this.ma = s[k]; this.mb = s[k + 1]; this.mc = s[k + 2]; this.md = s[k + 3]; this.me = s[k + 4]; this.mf = s[k + MATRIX_FLOATS - 1];
+                s.length = k;
+            },
+            setTransform: (a?: number | DOMMatrix2DInit, b?: number, c?: number, d?: number, e?: number, f?: number) => {
+                if (typeof a === 'number') this.setM(a, b ?? 0, c ?? 0, d ?? 1, e ?? 0, f ?? 0);
+                else this.setM(a?.a ?? a?.m11 ?? 1, a?.b ?? a?.m12 ?? 0, a?.c ?? a?.m21 ?? 0, a?.d ?? a?.m22 ?? 1, a?.e ?? a?.m41 ?? 0, a?.f ?? a?.m42 ?? 0);
+            },
+            resetTransform: () => this.setM(1, 0, 0, 1, 0, 0),
+            transform: (a: number, b: number, c: number, d: number, e: number, f: number) => this.mul(a, b, c, d, e, f),
+            translate: (x: number, y: number) => { this.me += this.ma * x + this.mc * y; this.mf += this.mb * x + this.md * y; },
+            scale: (x: number, y: number) => { this.ma *= x; this.mb *= x; this.mc *= y; this.md *= y; },
+            rotate: (t: number) => { const cs = Math.cos(t), sn = Math.sin(t); this.mul(cs, sn, -sn, cs, 0, 0); },
+            getTransform: () => new DOMMatrix([this.ma, this.mb, this.mc, this.md, this.me, this.mf]),
             beginPath: () => { this.pathLen = 0; this.pathSubpaths = 0; this.pathComplex = false; },
             moveTo: (x: number, y: number) => { this.pathSubpaths++; this.point(x, y); },
             lineTo: (x: number, y: number) => { if (this.pathSubpaths === 0) this.pathSubpaths = 1; this.point(x, y); },
@@ -175,7 +203,8 @@ export class MaskRecorder {
      */
     public begin(base: DOMMatrixReadOnly, alpha: number, blend: GlobalCompositeOperation): CanvasRenderingContext2D {
         const ctx = this.ctx;
-        ctx.setTransform(base.a, base.b, base.c, base.d, base.e, base.f);
+        this.setM(base.a, base.b, base.c, base.d, base.e, base.f);
+        this.mStack.length = 0;
         ctx.globalAlpha = alpha;
         ctx.globalCompositeOperation = blend;
         ctx.filter = 'none';
@@ -209,12 +238,23 @@ export class MaskRecorder {
         return { start: this.clipStart[i] * PLANE_FLOATS, count: this.clipCount[i], planes: this.planes };
     }
 
+    private setM(a: number, b: number, c: number, d: number, e: number, f: number): void {
+        this.ma = a; this.mb = b; this.mc = c; this.md = d; this.me = e; this.mf = f;
+    }
+
+    /** 目前的變換右乘 (a..f)（Canvas 2D transform 的定義） */
+    private mul(a: number, b: number, c: number, d: number, e: number, f: number): void {
+        const { ma, mb, mc, md } = this;
+        this.me += ma * e + mc * f; this.mf += mb * e + md * f;
+        this.ma = ma * a + mc * b; this.mb = mb * a + md * b;
+        this.mc = ma * c + mc * d; this.md = mb * c + md * d;
+    }
+
     private point(x: number, y: number): void {
         if (this.pathLen >= MAX_PATH_POINTS) { this.pathComplex = true; return; }
-        const m = this.native.getTransform();
         const i = this.pathLen * 2;
-        this.pathPts[i] = m.a * x + m.c * y + m.e;
-        this.pathPts[i + 1] = m.b * x + m.d * y + m.f;
+        this.pathPts[i] = this.ma * x + this.mc * y + this.me;
+        this.pathPts[i + 1] = this.mb * x + this.md * y + this.mf;
         this.pathLen++;
     }
 
@@ -265,9 +305,8 @@ export class MaskRecorder {
         }
         this.count++;
         st.blits++;
-        const m = this.native.getTransform();
         b.image = image; b.sx = sx; b.sy = sy; b.sw = sw; b.sh = sh; b.dx = dx; b.dy = dy; b.dw = dw; b.dh = dh;
-        b.a = m.a; b.b = m.b; b.c = m.c; b.d = m.d; b.e = m.e; b.f = m.f;
+        b.a = this.ma; b.b = this.mb; b.c = this.mc; b.d = this.md; b.e = this.me; b.f = this.mf;
         b.alpha = alpha; b.blend = blend; b.clip = this.clip;
     }
 }

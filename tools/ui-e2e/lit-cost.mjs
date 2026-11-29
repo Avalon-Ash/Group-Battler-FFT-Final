@@ -130,6 +130,8 @@ const VARIANTS = {
     drape_hexclip_all: 'ground drape on every canvas: no 3-colour hex layers, each tile blit clipped by its hexagon path (candidate fix)',
     drape_cap512: 'ground drape offscreen canvases capped at 512 px a side (GROUND_DRAPE.MAX_CANVAS_PX)',
     count_glow: 'diagnostic, not a timing: counts what is drawn into the VFX mask per frame (drawImage, sources, save, clip, area) by phase',
+    mask_time: 'diagnostic, not a timing: per frame ms of the mask stream work: tag of effect ops, drape maskOnTile (JS), stream render (gl.finish before and after)',
+    mask_compare: 'diagnostic, not a timing: every frame the VFX mask is also drawn the Canvas 2D way (before ADR 0034) and compared with the mask stream r channel, interior vs edge',
 };
 // --only keeps the table order for single variants; '+' combinations follow in the given order
 for (const id of only) for (const part of id.split('+')) if (!VARIANTS[part]) throw new Error(`unknown variant ${part}`);
@@ -153,7 +155,7 @@ async function install({ id, P4 }) {
     const engine = window.__TACTICAL_ENGINE__;
     const drapeLayer = () => {
         const drape = engine.renderer.pipeline.groundDrape;
-        for (const m of ['drawOnTile', 'blitPlane', 'blit', 'drawPlaneOnTile']) if (typeof drape?.[m] !== 'function') throw new Error(`GroundDrapeLayer.${m} missing`);
+        for (const m of ['drawOnTile', 'maskOnTile', 'blitPlane', 'blit', 'drawPlaneOnTile']) if (typeof drape?.[m] !== 'function') throw new Error(`GroundDrapeLayer.${m} missing`);
         return drape;
     };
     const parts = id.split('+');
@@ -203,15 +205,27 @@ async function install({ id, P4 }) {
             gl[m] = (...a) => { if (!skip()) f(...a); };
         }
     };
-    /** Ground drape: wrap one method for the VFX mask only (`run(original, ctx, args)`); other canvases unchanged */
+    /**
+     * Ground drape: wrap one method for the VFX mask pass only (`run(original, ctx, args)`); the world pass is unchanged.
+     * The VFX mask is the GL mask stream (ADR 0034): its pass enters through maskOnTile(sink, ...) (wrapped when the
+     * variant names drawOnTile; `ctx` is then the sink) and calls blitPlane / blit / drawPlaneOnTile with ctx === null.
+     * Variants that draw on the mask's ctx therefore throw (there is no Canvas 2D VFX mask left to measure).
+     */
     const onGlowDrape = (method, run) => {
         const drape = drapeLayer();
+        if (method === 'drawOnTile') {
+            const f = drape.maskOnTile;
+            drape.maskOnTile = function (sink, ...rest) { return run((...a) => f.call(this, ...a), sink, rest); };
+            return;
+        }
         const f = drape[method];
         drape[method] = function (ctx, ...rest) {
-            if (ctx !== pass.glowCtx) return f.call(this, ctx, ...rest);
+            if (ctx !== null) return f.call(this, ctx, ...rest);
             return run((...a) => f.call(this, ...a), ctx, rest);
         };
     };
+    /** Variants that patch the Canvas 2D VFX mask: gone since ADR 0034 (the VFX mask is the GL mask stream) */
+    const needGlowCtx = (part) => { if (!pass.glowCtx) throw new Error(`variant ${part} measures the Canvas 2D VFX mask, which the mask stream replaced (ADR 0034)`); };
     /** Stable per-tile bucket 0..3 for the dose-response variants */
     const bucket = (op) => (((op.tq * 7 + op.tr * 13) % 4) + 4) % 4;
 
@@ -219,7 +233,7 @@ async function install({ id, P4 }) {
         switch (part) {
             case 'full': case 'full_again': case 'direct': case 'direct_again': return;
             case 'direct_no_vfx': case 'full_no_vfx': skipVfxDraws(); return;
-            case 'direct_no_drape': case 'full_no_drape': { const drape = drapeLayer(); drape.drawOnTile = () => {}; return; }
+            case 'direct_no_drape': case 'full_no_drape': { const drape = drapeLayer(); drape.drawOnTile = () => {}; drape.maskOnTile = () => {}; return; }
             // Ground drape on every canvas (world or main, and the VFX mask); usable after 'direct' or 'full'
             case 'drape_compose_only': { const drape = drapeLayer(); drape.blitPlane = () => {}; drape.drawPlaneOnTile = () => {}; return; }
             case 'drape_no_hexmask': {
@@ -291,8 +305,19 @@ async function install({ id, P4 }) {
             case 'no_aura_tag': tagSkipping((op) => op.type === T.AURA); break;
             case 'no_projectile_tag': tagSkipping((op) => op.type === T.PROJECTILE); break;
             case 'item_no_cut': case 'item_no_info_cut': case 'item_no_glow_cut': {
-                const cutCtxs = { item_no_cut: [pass.glowCtx, pass.infoCtx], item_no_info_cut: [pass.infoCtx], item_no_glow_cut: [pass.glowCtx] }[part];
+                const cutCtxs = { item_no_cut: [pass.infoCtx], item_no_info_cut: [pass.infoCtx], item_no_glow_cut: [] }[part];
                 const isCut = (ctx) => cutCtxs.includes(ctx);
+                // VFX-mask cuts are recorder sessions started with destination-out (ADR 0034): drop what they record
+                if (part !== 'item_no_info_cut') {
+                    for (const m of ['record', 'flushRecorded']) if (typeof proto[m] !== 'function') throw new Error(`LightingPass.${m} missing`);
+                    const prevRecord = pass.record, prevFlush = pass.flushRecorded;
+                    let drop = false;
+                    pass.record = function (base, alpha, blend, role) { drop = blend === 'destination-out'; return prevRecord.call(this, base, alpha, blend, role); };
+                    pass.flushRecorded = function () {
+                        if (!drop) return prevFlush.call(this);
+                        drop = false; this.recorder.end(); this.recorderRole = null; return 0;
+                    };
+                }
                 const dispatch = RenderDispatcher.dispatch;
                 RenderDispatcher.dispatch = function (ctx, op, ...rest) { if (op.type === T.OBSTACLE && isCut(ctx)) return; return dispatch.call(this, ctx, op, ...rest); };
                 const units = engine.renderer.unit;
@@ -307,7 +332,8 @@ async function install({ id, P4 }) {
             case 'no_upload': {
                 // Let the first frame upload so the textures have storage, then freeze them (4 canvas uploads per frame:
                 // world, background, VFX mask, info mask; the geometry mask is drawn by GL, ADR 0032)
-                const UPLOADS_PER_FRAME = 4;
+                // (3 since ADR 0034: world, background, info mask; the VFX mask is the GL mask stream)
+                const UPLOADS_PER_FRAME = 3;
                 let n = 0;
                 const prev = pass.upload;
                 pass.upload = function (...a) { if (n++ < UPLOADS_PER_FRAME) return prev.apply(this, a); };
@@ -315,7 +341,7 @@ async function install({ id, P4 }) {
             }
             case 'no_back_upload': case 'no_mask_upload': case 'no_world_upload': {
                 // Skip the chosen textures after their first upload (so they have storage); the rest upload every frame
-                const skip = { no_back_upload: ['backTex'], no_mask_upload: ['glowTex', 'infoTex'], no_world_upload: ['worldTex'] }[part];
+                const skip = { no_back_upload: ['backTex'], no_mask_upload: ['infoTex'], no_world_upload: ['worldTex'] }[part];
                 for (const m of skip) if (!(m in pass)) throw new Error(`LightingPass.${m} missing`);
                 const seen = new Set();
                 const prev = pass.upload;
@@ -338,7 +364,7 @@ async function install({ id, P4 }) {
                 const prev = pass.upload;
                 pass.upload = function (tex, source) {
                     prev.call(this, tex, source);
-                    if (tex === this.glowTex || tex === this.infoTex) prev.call(this, tex, source);
+                    if (tex === this.infoTex) prev.call(this, tex, source);
                 };
                 break;
             }
@@ -455,8 +481,140 @@ async function install({ id, P4 }) {
                 ctx.imageSmoothingEnabled = false;
                 try { return f(ctx, ...rest); } finally { ctx.imageSmoothingEnabled = true; }
             }); break;
+            case 'mask_time': {
+                // Where the mask stream's cost goes: real-clock ms per frame of (a) tag on effect ops (painter replay on the
+                // recorder + instances), (b) GroundDrape.maskOnTile (drape planes and tiles, JS), (c) MaskStream.render
+                // fenced by gl.finish on both sides (GPU and driver work of the stream). The fences change the frame timing.
+                if (!pass.stream) throw new Error('LightingPass.stream missing (mask stream, ADR 0034)');
+                const now = () => Performance.prototype.now.call(performance);
+                const zero = () => ({ frames: 0, fxTag: 0, drape: 0, render: 0, temps: 0, instances: 0, runs: 0, allocs: 0, uploads: 0, recorded: 0, planes: 0, tiles: 0, allocMs: 0, getMs: 0 });
+                let acc = zero();
+                window.__glowCount = () => { const r = acc, f = Math.max(1, r.frames); acc = zero(); return Object.fromEntries(Object.entries(r).map(([k2, v]) => [k2, k2 === 'frames' ? v : +(v / f).toFixed(3)])); };
+                const drape = drapeLayer(), prevMask = drape.maskOnTile, prevTag = pass.tag, stream = pass.stream, prevRender = stream.render;
+                drape.maskOnTile = function (...a) { const t0 = now(); try { return prevMask.apply(this, a); } finally { acc.drape += now() - t0; } };
+                // of the drape time: painting plane members into the temps (maskPlane) and the per-tile sink calls
+                const prevPlane = drape.maskPlane, prevTile = pass.tile;
+                drape.maskPlane = function (...a) { const t0 = now(); try { return prevPlane.apply(this, a); } finally { acc.planes += now() - t0; } };
+                pass.tile = function (...a) { const t0 = now(); try { return prevTile.apply(this, a); } finally { acc.tiles += now() - t0; } };
+                // temp-texture (re)allocations and first-use uploads of source images, per frame
+                const prevAlloc = stream.allocate;
+                stream.allocate = function (...a) { acc.allocs++; const t0 = now(); try { return prevAlloc.apply(this, a); } finally { acc.allocMs += now() - t0; } };
+                const prevGet = pass.cache.get;
+                pass.cache.get = function (...a) { const u = this.uploads; const t0 = now(); const r = prevGet.apply(this, a); acc.getMs += now() - t0; acc.uploads += this.uploads - u; acc.recorded++; return r; };
+                pass.tag = function (op, ...rest) {
+                    if (!isFx(op)) return prevTag.call(this, op, ...rest);
+                    const t0 = now(); try { return prevTag.call(this, op, ...rest); } finally { acc.fxTag += now() - t0; }
+                };
+                stream.render = function (...a) {
+                    const gl = pass.gl; gl.finish();
+                    const t0 = now();
+                    try { return prevRender.apply(this, a); } finally {
+                        gl.finish(); acc.render += now() - t0; acc.frames++;
+                        acc.temps += this.stats.temps; acc.instances += this.stats.instances; acc.runs += this.stats.runs;
+                    }
+                };
+                break;
+            }
+            case 'mask_compare': {
+                // Reference: the VFX mask drawn the way LightingPass.tag drew it before the mask stream (ADR 0034) on a
+                // Canvas 2D canvas of the mask's size; after present, its alpha is compared with the stream's r channel
+                // (what the shader reads). The pass's own tag runs first, so the glow parts' mask-pass answers
+                // (takeMaskLight) are logged and replayed to the reference, which therefore draws the same cores.
+                const [{ LIGHTING }, { RenderDispatcher: RD }] = await Promise.all([import('/constants.ts'), import('/engine/renderers/RenderDispatcher.ts')]);
+                for (const m of ['takeMaskLight', 'roleOf', 'beginWorld']) if (typeof proto[m] !== 'function') throw new Error(`LightingPass.${m} missing`);
+                if (!pass.stream || !pass.stream.target) throw new Error('LightingPass.stream missing (mask stream, ADR 0034)');
+                const ref = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+                let log = [], replay = null;
+                const prevTake = pass.takeMaskLight, prevRole = pass.roleOf, prevBegin = pass.beginWorld, prevTag = pass.tag, prevPresent = pass.present;
+                pass.takeMaskLight = function () { if (replay) return replay.length ? replay.shift() : -1; const v = prevTake.call(this); log.push(v); return v; };
+                pass.roleOf = function (c) { return c === ref.canvas ? 'mask' : prevRole.call(this, c); };
+                pass.beginWorld = function (...a) {
+                    const r = prevBegin.apply(this, a);
+                    const w = this.infoCtx.canvas.width, h = this.infoCtx.canvas.height;
+                    if (ref.canvas.width !== w || ref.canvas.height !== h) { ref.canvas.width = w; ref.canvas.height = h; }
+                    ref.resetTransform(); ref.clearRect(0, 0, w, h);
+                    return r;
+                };
+                const G = LIGHTING.GEO, k = LIGHTING.MASK_SCALE;
+                pass.tag = function (op, layout, t, units, drape) {
+                    log = [];
+                    prevTag.call(this, op, layout, t, units, drape);
+                    const m = this.cam;
+                    ref.setTransform(m.a * k, m.b * k, m.c * k, m.d * k, m.e * k, m.f * k);
+                    replay = log.slice();
+                    try {
+                        if (op.type === T.TERRAIN) drape.drawOnTile(ref, op, RD.snap(op.tx, 0), RD.snap(op.ty, 1), layout, t);
+                        else if (op.type === T.UNIT || op.type === T.CORPSE) {
+                            const f = op.unitFrame;
+                            if (!f) return;
+                            ref.globalCompositeOperation = 'destination-out'; ref.globalAlpha = G.UNIT_COVERAGE;
+                            if (f.isCorpse) units.drawCorpseSilhouette(ref, f, t); else units.drawSilhouette(ref, f, t, layout);
+                            ref.globalAlpha = 1; ref.globalCompositeOperation = 'source-over';
+                        } else if (op.type === T.OBSTACLE) {
+                            ref.globalCompositeOperation = 'destination-out';
+                            RD.dispatch(ref, op, layout, t, units);
+                            ref.globalCompositeOperation = 'source-over';
+                        } else if (op.type !== T.OVERLAY) RD.dispatch(ref, op, layout, t, units);
+                    } finally { replay = null; }
+                };
+                const zero = () => ({ frames: 0, refPx: 0, streamPx: 0, diff2: 0, diff2Interior: 0, diff8: 0, diff8Interior: 0, maxDiff: 0, maxInterior: 0, sumAbs: 0 });
+                let acc = zero(), worst = null;
+                window.__glowCount = () => { const r = acc; acc = zero(); return r; };
+                window.__maskCompareImg = () => worst;
+                pass.present = function (...a) {
+                    const r = prevPresent.apply(this, a);
+                    const gl = this.gl, w = ref.canvas.width, h = ref.canvas.height;
+                    const px = new Uint8Array(w * h * 4);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, this.stream.target.fbo);
+                    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                    const ra = ref.getImageData(0, 0, w, h).data;
+                    const refA = (x, y) => ra[(y * w + x) * 4 + 3];
+                    // interior: the reference is flat (same alpha) over the 3x3 neighbourhood and not empty
+                    const flat = (x, y) => {
+                        const v = refA(x, y);
+                        if (v === 0) return false;
+                        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                            const xx = x + dx, yy = y + dy;
+                            if (xx < 0 || yy < 0 || xx >= w || yy >= h || refA(xx, yy) !== v) return false;
+                        }
+                        return true;
+                    };
+                    let frameDiff = 0;
+                    const img = new ImageData(w, h);
+                    acc.frames++;
+                    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                        const a = refA(x, y), b = px[((h - 1 - y) * w + x) * 4];
+                        if (a) acc.refPx++; if (b) acc.streamPx++;
+                        const dlt = Math.abs(a - b);
+                        if (!dlt) continue;
+                        acc.sumAbs += dlt; frameDiff += dlt;
+                        const inner = flat(x, y);
+                        acc.maxDiff = Math.max(acc.maxDiff, dlt);
+                        if (inner) acc.maxInterior = Math.max(acc.maxInterior, dlt);
+                        if (dlt > 2) { acc.diff2++; if (inner) acc.diff2Interior++; }
+                        if (dlt > 8) { acc.diff8++; if (inner) acc.diff8Interior++; }
+                        // red: reference higher, green: stream higher, blue: interior (x4)
+                        const j = (y * w + x) * 4;
+                        img.data[j] = a > b ? Math.min(255, dlt * 4) : 0; img.data[j + 1] = b > a ? Math.min(255, dlt * 4) : 0;
+                        img.data[j + 2] = inner ? 255 : 0; img.data[j + 3] = 255;
+                    }
+                    if (!worst || frameDiff > worst.sum) {
+                        const c = document.createElement('canvas'); c.width = w; c.height = h;
+                        c.getContext('2d').putImageData(img, 0, 0);
+                        const view = document.createElement('canvas'); view.width = w * 2; view.height = h;
+                        const v = view.getContext('2d'); v.fillStyle = '#000'; v.fillRect(0, 0, w * 2, h);
+                        v.drawImage(ref.canvas, 0, 0);
+                        v.drawImage(c, w, 0);
+                        worst = { sum: frameDiff, tick: engine.state.time.tick, png: view.toDataURL('image/png').split(',')[1] };
+                    }
+                    return r;
+                };
+                break;
+            }
             case 'count_glow': {
                 // Counts on the VFX mask's context, by phase; window.__glowCount() returns per-frame means since the last call
+                needGlowCtx(part);
                 const g = pass.glowCtx;
                 let phase = 'other';
                 const zero = () => ({ frames: 0, byPhase: {} });
@@ -530,6 +688,7 @@ async function install({ id, P4 }) {
                     const g = sctx.createRadialGradient(P4_SPRITE_PX / 2, P4_SPRITE_PX / 2, 0, P4_SPRITE_PX / 2, P4_SPRITE_PX / 2, P4_SPRITE_PX / 2);
                     g.addColorStop(0, 'rgba(255,170,90,0.9)'); g.addColorStop(1, 'rgba(255,170,90,0)');
                     sctx.fillStyle = g; sctx.fillRect(0, 0, P4_SPRITE_PX, P4_SPRITE_PX);
+                    needGlowCtx(part);
                     pass.present = function (...a) {
                         for (const c of [this.worldCtx, this.glowCtx]) {
                             c.globalCompositeOperation = 'lighter';
@@ -715,6 +874,9 @@ async function measure(browser, url, id) {
         for (let i = 0; i < WINDOWS; i++) windows.push(await page.evaluate(timeWindow, FRAMES));
         // --shot: the last frame of each variant, to check that a variant draws what it claims (e.g. the P4 lights)
         if (argv.includes('--shot')) await page.screenshot({ path: join(out, `lit-cost-${id}.png`) });
+        // mask_compare: the frame with the largest summed difference (left: Canvas 2D reference alpha, right: diff map)
+        const worst = await page.evaluate(() => (window.__maskCompareImg ? window.__maskCompareImg() : null));
+        if (worst) writeFileSync(join(out, `lit-cost-${arg("--tag", "") || id}-mask-compare-t${worst.tick}.png`), Buffer.from(worst.png, 'base64'));
         return { id, env, state, windows, errors };
     } finally { await context.close(); }
 }
