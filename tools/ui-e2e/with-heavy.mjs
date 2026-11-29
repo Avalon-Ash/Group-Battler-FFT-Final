@@ -20,9 +20,14 @@ const lock = await acquireHeavy({ heavyPath, who, what, waitMin: Number(opt('wai
 let child = null;
 let code = 1;
 try {
-    child = spawn(cmd[0], cmd.slice(1), { stdio: 'inherit', shell: false });
+    // Windows 上 npm／npx 是 .cmd 批次檔，Node 不經 shell 會 spawn ENOENT（11-29 A 線踩到，鎖沒放）
+    const viaShell = process.platform === 'win32' && /^(npm|npx)$/i.test(cmd[0]);
+    child = spawn(cmd[0], cmd.slice(1), { stdio: 'inherit', shell: viaShell });
     console.log(`[with-heavy] 子行程 pid=${child.pid}，上限 ${maxMin} 分鐘`);
-    const done = new Promise((res) => child.on('exit', (c, sig) => res(c ?? (sig ? 1 : 0))));
+    const done = new Promise((res) => {
+        child.on('exit', (c, sig) => res(c ?? (sig ? 1 : 0)));
+        child.on('error', (e) => { console.error(`[with-heavy] 啟動失敗：${e.message}`); res(127); });
+    });
     let timer;
     const cap = new Promise((res) => { timer = setTimeout(() => res('cap'), maxMin * 60000); });
     const first = await Promise.race([done, cap]);
