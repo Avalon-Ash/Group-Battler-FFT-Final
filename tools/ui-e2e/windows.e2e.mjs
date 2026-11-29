@@ -521,6 +521,14 @@ const runShowcaseAndPinSuite = async () => {
     const { ctx, page } = await newPage({ id: 'logs', seed: { x: 40, y: 80, w: 640, h: 420 } });
     const requested = [];
     page.on('request', (r) => requested.push(r.url()));
+    await page.addInitScript(() => {
+        const live = new Set();
+        const add = window.addEventListener.bind(window);
+        const remove = window.removeEventListener.bind(window);
+        window.addEventListener = (type, fn, opts) => { if (type === 'resize') live.add(fn); add(type, fn, opts); };
+        window.removeEventListener = (type, fn, opts) => { if (type === 'resize') live.delete(fn); remove(type, fn, opts); };
+        window.__liveResizeListeners = () => live.size;
+    });
 
     // 1. Enter page in showcase mode (do NOT click START_TEXT)
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
@@ -534,11 +542,23 @@ const runShowcaseAndPinSuite = async () => {
     ok('showcase mode: standard window (logs) is hidden', logsInShowcase === null);
 
     // Open showcaseSettings from the system menu (the old top-left gear was removed 2026-10-19)
-    await page.locator('[data-testid="system-menu-button"]').click();
-    await page.locator('[data-testid="menu-item-showcaseSettings"]').click();
-    await page.waitForTimeout(500);
+    const openShowcaseSettings = async () => {
+        await page.locator('[data-testid="system-menu-button"]').click();
+        await page.locator('[data-testid="menu-item-showcaseSettings"]').click();
+        await page.waitForTimeout(500);
+    };
+    const resizeBefore = await page.evaluate(() => window.__liveResizeListeners());
+    await openShowcaseSettings();
     const scRect = await rectOf(page, 'showcaseSettings');
     ok('showcase mode: showcaseSettings window visible and interactive', scRect !== null);
+
+    // Only open windows listen to resize: opening adds listeners, closing removes them
+    const resizeOpen = await page.evaluate(() => window.__liveResizeListeners());
+    await page.locator(`[data-window-id=showcaseSettings] button[title="${CLOSE_TITLE}"]`).click();
+    await page.waitForTimeout(300);
+    const resizeClosed = await page.evaluate(() => window.__liveResizeListeners());
+    ok('closed tool windows hold no resize listener', resizeOpen > resizeBefore && resizeClosed === resizeBefore, JSON.stringify({ resizeBefore, resizeOpen, resizeClosed }));
+    await openShowcaseSettings();
 
     // Enter manual mode
     await page.getByText(START_TEXT).click();

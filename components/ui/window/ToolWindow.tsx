@@ -29,10 +29,16 @@ function subscribeResize(onChange: () => void): () => void {
     return () => window.removeEventListener('resize', onChange);
 }
 
+// 每次 render 都會讀現值：查詢物件只建一次，訂閱和讀值共用
+let coarseQuery: MediaQueryList | null | undefined;
+
 function coarsePointerQuery(): MediaQueryList | null {
-    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-        ? window.matchMedia('(pointer: coarse)')
-        : null;
+    if (coarseQuery === undefined) {
+        coarseQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+            ? window.matchMedia('(pointer: coarse)')
+            : null;
+    }
+    return coarseQuery;
 }
 
 function subscribeCoarsePointer(onChange: () => void): () => void {
