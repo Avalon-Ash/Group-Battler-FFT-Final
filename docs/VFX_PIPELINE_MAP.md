@@ -60,6 +60,14 @@
 - **像素對齊**：繪製點對齊裝置像素（`RenderDispatcher.setDeviceGrid` / `snap`），避免抗鋸齒模糊。
 - **生物群系增益**：加法零件乘群系增益 `VFX_BIOME_GAIN`（ICE 0.77、DESERT 0.94，RenderPipeline 每幀依場景設定），防止亮底發白。
 
+## 3.5 打光開啟時（ADR 0029～0034）
+
+上面的管線照樣把特效畫進世界畫布；打光通道（`engine/renderers/lighting/LightingPass.ts`）另外從同一批 painter 取得「哪裡是特效」，決定那些像素不被當成環境壓暗：
+- **特效遮罩**＝遮罩串流 `MaskStream` 的 r 通道（ADR 0034）：特效、投射物、危害、光環的 op 在記錄畫布 `MaskRecorder` 上照原樣再跑一次，記下的每次貼圖依繪製順序由 GL 畫；貼地鋪設（`GroundDrape`）的平面經 `DrapeMaskSink` 進暫存、逐格裁六角。記不下來的繪製（凹多邊形、其他混合、漸層填色）會計數，當失敗看。改 painter 時新用到的 Canvas 2D 呼叫要 `MaskRecorder` 認得。
+- **仿光效零件改成光**（ADR 0031）：柔邊加法的 `glow` 零件（判斷只在 `PartSpec.partLight`、決定只在 `drawPart`）登記成點光（`PartLightSink`）、只畫縮小的核心；打光關閉照舊貼圖。上限與高度在 `LIGHTING.PART_LIGHT`。
+- **合成**：特效像素的亮部走保色相的色調映射（ADR 0033，`LIGHTING.FX_TONE`），避免冰青、紫被壓成奶白；特效亮度另乘 `LIGHTING.EMISSIVE_GAIN`。
+- 看特效在打光下的樣子：`npm run perf:vfx-strip -- <招> --lit`、`npm run perf:vfx-board`（兩組排成對照板）；打光那組保真基準（`npm run perf:fidelity:lit`）會因特效外觀變動而紅，照 `rebaseline-fidelity` §3。
+
 ## 4. 操作與驗證命令入口
 
 | 命令／工具 | 用途說明 |
