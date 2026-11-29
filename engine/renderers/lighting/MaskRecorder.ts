@@ -101,7 +101,7 @@ export function maskBlendOf(op: string): MaskBlendKind | null {
  * 純色的 alpha（0～1）：Canvas 2D 讀回的 fillStyle／strokeStyle 是 '#rrggbb' 或 'rgba(r, g, b, a)'；
  * 漸層、圖樣與其他寫法回 −1（記不下來）。
  */
-export function colorAlpha(style: string | CanvasGradient | CanvasPattern): number {
+function colorAlpha(style: string | CanvasGradient | CanvasPattern): number {
     if (typeof style !== 'string') return -1;
     if (style.startsWith('#')) {
         if (style.length === HEX_COLOR_LEN) return 1;
