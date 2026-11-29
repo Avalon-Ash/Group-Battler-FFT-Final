@@ -106,6 +106,8 @@ export const POST = {
     BLOOM_SMOOTHING: 0.25,
     BLOOM_INTENSITY: 0.9,
     BLOOM_RADIUS: 0.7,
+    /** 多重取樣的樣本數（反鋸齒開啟時） */
+    MSAA_SAMPLES: 4,
 } as const;
 
 /** 明暗三檔：使用者在實機上挑（開案書 §2.1 的工作假設是「黃昏」） */
@@ -183,6 +185,10 @@ export const STATS = {
     WINDOW_S: 10,
     /** 面板多久重算一次 */
     REFRESH_MS: 500,
+    /** 長跑紀錄：每隔幾秒結算一筆（中位 FPS、p95、1% low、最長單幀），看發熱後掉多少 */
+    LOG_INTERVAL_S: 30,
+    /** 長跑紀錄最多留幾筆（30 秒一筆，80 筆＝40 分鐘） */
+    LOG_MAX: 80,
     /** 低於這個幀數的統計不顯示（剛換設定時） */
     MIN_FRAMES: 30,
     P95: 0.95,

@@ -23,7 +23,7 @@ export interface UnitAnchor {
     hp: number;
 }
 
-export interface UnitsInfo {
+interface UnitsInfo {
     count: number;
     /** 每隻單位的子網格數（合併後應為 1，加描邊為 2） */
     meshesPerUnit: number;

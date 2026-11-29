@@ -33,13 +33,41 @@ function quantile(sorted: number[], q: number): number {
     return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))];
 }
 
+/** 長跑紀錄的一筆：從載入起算第幾秒結算、那一段的統計 */
+export interface LogEntry {
+    atS: number;
+    medianFps: number;
+    p95Ms: number;
+    low1Fps: number;
+    maxMs: number;
+}
+
 export class FrameMeter {
     private samples: Sample[] = [];
+    /** 長跑紀錄：不受 reset() 影響，從載入一路累積 */
+    private bucket: number[] = [];
+    private bucketStart = -1;
+    readonly log: LogEntry[] = [];
 
     add(nowMs: number, dtMs: number, animMs: number, renderMs: number, hudMs: number): void {
         this.samples.push({ t: nowMs, dt: dtMs, anim: animMs, render: renderMs, hud: hudMs });
         const cutoff = nowMs - STATS.WINDOW_S * STATS.MS_PER_S;
         while (this.samples.length && this.samples[0].t < cutoff) this.samples.shift();
+        if (this.bucketStart < 0) this.bucketStart = nowMs;
+        this.bucket.push(dtMs);
+        if (nowMs - this.bucketStart >= STATS.LOG_INTERVAL_S * STATS.MS_PER_S) {
+            const dts = this.bucket.sort((a, b) => a - b);
+            this.log.push({
+                atS: Math.round(nowMs / STATS.MS_PER_S),
+                medianFps: STATS.MS_PER_S / Math.max(0.001, quantile(dts, 0.5)),
+                p95Ms: quantile(dts, STATS.P95),
+                low1Fps: STATS.MS_PER_S / Math.max(0.001, quantile(dts, STATS.P99)),
+                maxMs: dts[dts.length - 1],
+            });
+            if (this.log.length > STATS.LOG_MAX) this.log.shift();
+            this.bucket = [];
+            this.bucketStart = nowMs;
+        }
     }
 
     reset(): void {

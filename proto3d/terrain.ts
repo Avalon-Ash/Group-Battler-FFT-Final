@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOARD, type Look } from './config';
 
-export interface Cell {
+interface Cell {
     q: number;
     r: number;
     /** 頂面中心的世界座標 */

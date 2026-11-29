@@ -54,7 +54,8 @@ function gpuString(gl: WebGLRenderingContext | WebGL2RenderingContext | null): s
 }
 
 function createWebGL(canvas: HTMLCanvasElement, look: Look, flags: Flags): Backend {
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: !flags.bloom, alpha: false, stencil: false });
+    // 沒有後製時反鋸齒由畫布的多重取樣做；有後製時由合成器的多重取樣緩衝做（下面的 multisampling）
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: flags.aa && !flags.bloom, alpha: false, stencil: false });
     renderer.shadowMap.enabled = flags.shadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -69,7 +70,7 @@ function createWebGL(canvas: HTMLCanvasElement, look: Look, flags: Flags): Backe
     if (flags.bloom) {
         // 後製路徑：渲染器自己不做色調映射，交給合成那一步
         renderer.toneMapping = THREE.NoToneMapping;
-        composer = new EffectComposer(renderer, { frameBufferType: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, multisampling: 0 });
+        composer = new EffectComposer(renderer, { frameBufferType: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, multisampling: flags.aa ? POST.MSAA_SAMPLES : 0 });
     } else {
         renderer.toneMapping = THREE.AgXToneMapping;
         renderer.toneMappingExposure = look.exposure;
@@ -87,6 +88,8 @@ function createWebGL(canvas: HTMLCanvasElement, look: Look, flags: Flags): Backe
             mipmapBlur: true,
         });
         const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
+        // 曝光：這個合成器讀渲染器的 toneMappingExposure
+        renderer.toneMappingExposure = look.exposure;
         composer.addPass(new EffectPass(camera, bloom, tone));
     };
 
@@ -132,7 +135,7 @@ function createWebGL(canvas: HTMLCanvasElement, look: Look, flags: Flags): Backe
 async function createWebGPU(canvas: HTMLCanvasElement, look: Look, flags: Flags, forceWebGL: boolean, onLost: () => void): Promise<Backend> {
     const GPU = await import('three/webgpu');
     const TSL = await import('three/tsl');
-    const renderer = new GPU.WebGPURenderer({ canvas, antialias: !flags.bloom, forceWebGL });
+    const renderer = new GPU.WebGPURenderer({ canvas, antialias: flags.aa, forceWebGL });
     await renderer.init();
     renderer.shadowMap.enabled = flags.shadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;

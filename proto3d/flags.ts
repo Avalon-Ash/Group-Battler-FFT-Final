@@ -22,6 +22,8 @@ export interface Flags {
     /** 陰影每幾幀更新一次 */
     shadowEvery: number;
     bloom: boolean;
+    /** 多重取樣反鋸齒（4 倍）；和泛光各自獨立，量成本時才不會混在一起 */
+    aa: boolean;
     fog: boolean;
     hud: boolean;
     /** 單位子網格合併成一個（關掉可看合併省了多少） */
@@ -58,13 +60,14 @@ export function readFlags(search: string = location.search): Flags {
         shadows: bool(q.get('shadows'), true),
         shadowEvery: Math.max(1, num(q.get('shadowEvery'), 1)),
         bloom: bool(q.get('bloom'), true),
+        aa: bool(q.get('aa'), false),
         fog: bool(q.get('fog'), true),
         hud: bool(q.get('hud'), true),
         merge: bool(q.get('merge'), true),
     };
 }
 
-export function flagsToQuery(f: Flags): string {
+function flagsToQuery(f: Flags): string {
     const q = new URLSearchParams({
         r: f.renderer,
         units: String(f.units),
@@ -76,6 +79,7 @@ export function flagsToQuery(f: Flags): string {
         shadows: f.shadows ? '1' : '0',
         shadowEvery: String(f.shadowEvery),
         bloom: f.bloom ? '1' : '0',
+        aa: f.aa ? '1' : '0',
         fog: f.fog ? '1' : '0',
         hud: f.hud ? '1' : '0',
         merge: f.merge ? '1' : '0',

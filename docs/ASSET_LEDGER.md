@@ -111,6 +111,10 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 | `assets/units/red_mage_female.webp` | RED:MAGE:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
 | `assets/units/red_support_female.webp` | RED:SUPPORT:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
 | `assets/units/manifest.json` | MANIFEST | Manifest metadata | Principal Systems / Blender Pipeline | Internal | CC0 1.0 (Derived) | No | 2026-10-14 |
+| `proto3d/units/knight.glb` | M0 試作頁（proto3d）：Knight.glb 只留 14 組動作 | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-11-29 |
+| `proto3d/units/barbarian.glb` | M0 試作頁（proto3d）：Barbarian.glb 只留 14 組動作 | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-11-29 |
+| `proto3d/units/rogue_hooded.glb` | M0 試作頁（proto3d）：Rogue_Hooded.glb 只留 14 組動作 | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-11-29 |
+| `proto3d/units/mage.glb` | M0 試作頁（proto3d）：Mage.glb 只留 14 組動作 | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-11-29 |
 
 ---
 

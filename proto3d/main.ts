@@ -113,7 +113,7 @@ function fmt(n: number, digits = 1): string {
     return n.toFixed(digits);
 }
 
-function reportText(): string {
+function reportText(full = true): string {
     const s = meter.read();
     const up = uploads.read();
     const lines = [
@@ -134,9 +134,14 @@ function reportText(): string {
         `cold load to first frame: ${fmt(coldLoadMs, 0)} ms`,
         `context lost ${contextLost} / restored ${contextRestored}${lossNote ? ` | ${lossNote}` : ''}`,
         rebuildLog.length ? `rebuild x${rebuildLog.length}: max ${fmt(Math.max(...rebuildLog), 0)} ms | ${rebuildLog.map((v) => fmt(v, 0)).join(', ')}` : '',
+        meter.log.length ? `long run (every ${STATS.LOG_INTERVAL_S}s: t | median fps | p95 ms | 1% low | max ms):` : '',
+        ...(full ? meter.log : meter.log.slice(-LOG_ON_SCREEN)).map((e) => `  ${e.atS}s | ${fmt(e.medianFps)} | ${fmt(e.p95Ms)} | ${fmt(e.low1Fps)} | ${fmt(e.maxMs, 0)}`),
     ];
     return lines.filter(Boolean).join('\n');
 }
+
+/** 畫面上只顯示長跑紀錄的最後幾筆；「複製回報」給全部 */
+const LOG_ON_SCREEN = 4;
 
 let lastTime = performance.now();
 let lastRefresh = 0;
@@ -159,7 +164,7 @@ function tick(now: number): void {
     if (frame > 1) meter.add(now, dtMs, animMs, renderMs, hudMs);
     if (now - lastRefresh > STATS.REFRESH_MS) {
         lastRefresh = now;
-        readout.textContent = reportText();
+        readout.textContent = reportText(false);
     }
 }
 
@@ -214,6 +219,7 @@ function buildPanel(f: Flags): void {
     addToggle('陰影', f.shadows, (v) => set({ shadows: v }));
     addToggle('描邊', f.outline, (v) => set({ outline: v }));
     addToggle('泛光', f.bloom, (v) => set({ bloom: v }));
+    addToggle('反鋸齒', f.aa, (v) => set({ aa: v }));
     addToggle('霧', f.fog, (v) => set({ fog: v }));
     addToggle('HUD 疊層', f.hud, (v) => set({ hud: v }));
     addToggle('合併子網格', f.merge, (v) => set({ merge: v }));
