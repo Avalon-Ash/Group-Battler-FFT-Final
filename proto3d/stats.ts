@@ -96,8 +96,10 @@ export class FrameMeter {
 export interface UploadCounter {
     /** 載入完成後呼叫：之後的上傳才算「穩態」 */
     markSteady(): void;
-    /** 載入期間與穩態各有幾次 */
-    read(): { loading: number; steady: number; steadyCanvas: number };
+    /** context 或裝置還原時呼叫：接下來一小段時間的上傳是重傳，另外計 */
+    noteRestore(): void;
+    /** 載入期間、穩態、還原重傳各有幾次 */
+    read(): { loading: number; steady: number; steadyCanvas: number; restore: number };
 }
 
 function isCanvasSource(x: unknown): boolean {
@@ -114,8 +116,11 @@ export function installUploadCounter(): UploadCounter {
     let loading = 0;
     let steadyCount = 0;
     let steadyCanvas = 0;
+    let restore = 0;
+    let restoreUntil = 0;
     const note = (canvas: boolean) => {
         if (!steady) loading++;
+        else if (performance.now() < restoreUntil) restore++;
         else {
             steadyCount++;
             if (canvas) steadyCanvas++;
@@ -156,6 +161,9 @@ export function installUploadCounter(): UploadCounter {
         markSteady() {
             steady = true;
         },
-        read: () => ({ loading, steady: steadyCount, steadyCanvas }),
+        noteRestore() {
+            restoreUntil = performance.now() + STATS.RESTORE_GRACE_MS;
+        },
+        read: () => ({ loading, steady: steadyCount, steadyCanvas, restore }),
     };
 }

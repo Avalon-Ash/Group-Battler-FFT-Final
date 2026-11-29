@@ -37,6 +37,7 @@ function mountCanvas(): HTMLCanvasElement {
     });
     canvas.addEventListener('webglcontextrestored', () => {
         contextRestored++;
+        uploads.noteRestore();
         meter.reset();
     });
     return canvas;
@@ -84,6 +85,12 @@ let coldLoadMs = 0;
 let contextLost = 0;
 let contextRestored = 0;
 let rebuildLog: number[] = [];
+/** 頁面被切到背景的次數；回到前景後第一幀的間隔不算進統計 */
+let hiddenCount = 0;
+let skipNextSample = false;
+/** 頁面看得見時仍出現的長停頓（真的卡住）：次數與最長的一次 */
+let gapCount = 0;
+let gapLongestMs = 0;
 let lossNote = '';
 
 async function buildWorld(worldSeed: number): Promise<World> {
@@ -130,7 +137,8 @@ function reportText(full = true): string {
         world
             ? `units ${world.units.info.count} | meshes/unit ${fmt(world.units.info.meshesPerUnit, 2)} | tris/unit ${world.units.info.trianglesPerUnit} | unmerged parts ${world.units.info.keptParts}`
             : '',
-        `texture uploads from canvas/ImageBitmap: loading ${up.loading} | steady ${up.steady} (canvas ${up.steadyCanvas})`,
+        `texture uploads from canvas/ImageBitmap: loading ${up.loading} | steady ${up.steady} (canvas ${up.steadyCanvas}) | re-upload after restore ${up.restore}`,
+        `page hidden ${hiddenCount} times | gaps > ${STATS.GAP_MS} ms while visible ${gapCount}${gapCount ? ` (longest ${fmt(gapLongestMs, 0)} ms)` : ''}`,
         `cold load to first frame: ${fmt(coldLoadMs, 0)} ms`,
         `context lost ${contextLost} / restored ${contextRestored}${lossNote ? ` | ${lossNote}` : ''}`,
         rebuildLog.length ? `rebuild x${rebuildLog.length}: max ${fmt(Math.max(...rebuildLog), 0)} ms | ${rebuildLog.map((v) => fmt(v, 0)).join(', ')}` : '',
@@ -161,7 +169,15 @@ function tick(now: number): void {
     const renderMs = performance.now() - r0;
     const hudMs = hud ? hud.draw(world.units.anchors, camera, timeS) : 0;
     frame++;
-    if (frame > 1) meter.add(now, dtMs, animMs, renderMs, hudMs);
+    if (skipNextSample) {
+        // 剛從背景回來：這一幀的間隔是暫停的時間，不是畫面卡住
+        skipNextSample = false;
+    } else if (dtMs > STATS.GAP_MS) {
+        gapCount++;
+        gapLongestMs = Math.max(gapLongestMs, dtMs);
+    } else if (frame > 1) {
+        meter.add(now, dtMs, animMs, renderMs, hudMs);
+    }
     if (now - lastRefresh > STATS.REFRESH_MS) {
         lastRefresh = now;
         readout.textContent = reportText(false);
@@ -320,6 +336,7 @@ function onBackendLost(): void {
             glCanvas.remove();
             glCanvas = mountCanvas();
             try {
+                uploads.noteRestore();
                 backend = await createBackend(glCanvas, look, flags, onBackendLost);
                 resize();
                 contextRestored++;
@@ -346,6 +363,10 @@ async function start(): Promise<void> {
     if (flags.hud) hud = createHud(stage);
     resize();
     window.addEventListener('resize', resize);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') hiddenCount++;
+        else skipNextSample = true;
+    });
     world = await buildWorld(seed);
     requestAnimationFrame((t) => {
         tick(t);
