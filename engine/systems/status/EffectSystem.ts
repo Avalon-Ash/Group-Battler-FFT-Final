@@ -1,6 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║ EffectSystem — 原逐 tick 結算與 0.5s 回饋。              ║
-// ║ [ARCH] periodicKind/rate/tag 只補事件，不改結算或頻率。   ║
+// ║ EffectSystem — 持續傷害／治療逐 tick 結算與 0.5s 回饋。  ║
+// ║ [ARCH] 持續傷害的擊殺算 DOT.sourceId；致死當下交給       ║
+// ║        handleDeadState。                                 ║
 // ╚══════════════════════════════════════════════════════════╝
 import { Agent, GameEngine } from "../../game";
 import { DOT_COLORS, DAMAGE_TEXT_COLORS, COMBAT_PARAM } from "../../../constants";
@@ -34,7 +35,7 @@ export class EffectSystem {
             agent.effects.DOT.remaining = Math.max(0, agent.effects.DOT.remaining - dt);
             
             const damagePerSec = agent.effects.DOT.value;
-            const { absorbed, dealt: frameDamage } = applyDirectDamage(agent, damagePerSec * dt, false, null, 'PERIODIC');
+            const { absorbed, dealt: frameDamage } = applyDirectDamage(agent, damagePerSec * dt, false, agent.effects.DOT.sourceId, 'PERIODIC');
 
             // Periodic Visual Feedback
             if (dotTimer <= 0 && agent.effects.DOT.value > 0) { 
@@ -70,6 +71,12 @@ export class EffectSystem {
                 triggerHitFlash(agent, COMBAT_PARAM.HIT_FLASH_DURATION);
                 dotTimer = this.FEEDBACK_INTERVAL; // 無論有無 HoT 都先 reset
                 this.feedbackTimers.set(dotKey, dotTimer);
+            }
+
+            // 持續傷害致死：這個 tick 就走死亡流程，後面的持續治療不能把人救回來
+            if (agent.hp <= 0) {
+                engine.agentManager.handleDeadState(agent, engine);
+                return;
             }
         }
 

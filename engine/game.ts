@@ -403,6 +403,7 @@ export class GameEngine implements SpatialProvider {
             }
             this.cooldowns.update(a, dt);
             this.effects.update(a, dt, this);
+            if (a.hp <= 0) continue; // 這個 tick 被持續傷害打死：不再跑控制與移動
             this.controls.update(a, dt, this);
             if (a.isMoving && a.path.length > 0 && a.effects.STUN.remaining <= 0) {
                 this.movement.updateMovement(a, dt, this);
