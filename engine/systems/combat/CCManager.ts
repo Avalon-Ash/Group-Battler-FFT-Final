@@ -38,6 +38,7 @@ export const CCManager = {
         repeatHit: boolean = false
     ) {
         if (!type || type === 'NONE') return;
+        if (target.hp <= 0) return; // 死人不套任何狀態、位移或遞減層數
 
         const def = (type && type in EFFECT_DEFS) ? EFFECT_DEFS[type as EffectKind] : undefined;
         const isBuff = type === 'SHIELD' || def?.polarity === 'BUFF';
