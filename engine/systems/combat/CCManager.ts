@@ -15,7 +15,7 @@ import { triggerHitFlash } from "../../core/ViewCommands";
 import { applyDirectDamage } from "./DirectDamage";
 import { unitEventPos } from "../../events/EventPos";
 import { stopMovement, teleportTo } from "../movement/MotionCommands";
-import { syncBanished } from "../status/ControlSystem";
+import { endEffect, syncBanished } from "../status/ControlSystem";
 import { resolveForcedMove, isImpactBlock, computeImpactDamage } from "./ForcedMove";
 import type { ForcedMoveKind, ForcedMoveBlock } from "./ForcedMove";
 import { EFFECT_DEFS } from "../../../data/status/effect_defs";
@@ -59,6 +59,7 @@ export const CCManager = {
         // --- 1. Exclusion Table Logic ---
         if (def?.clearsOnApply && def.clearsOnApply.length > 0) {
             for (const clearedKind of def.clearsOnApply) {
+                if (target.effects[clearedKind].remaining > 0) endEffect(target, clearedKind);
                 target.effects[clearedKind].remaining = 0;
             }
             stopMovement(target);
@@ -478,7 +479,10 @@ export const CCManager = {
         for (let i = 0; i < EFFECT_KINDS.length; i++) {
             const kind = EFFECT_KINDS[i];
             if (EFFECT_DEFS[kind].polarity === polarity) {
-                if (target.effects[kind].remaining > 0) removedKindMask |= 1 << i;
+                if (target.effects[kind].remaining > 0) {
+                    removedKindMask |= 1 << i;
+                    endEffect(target, kind);
+                }
                 target.effects[kind].remaining = 0;
                 target.effects[kind].max = 0;
             }

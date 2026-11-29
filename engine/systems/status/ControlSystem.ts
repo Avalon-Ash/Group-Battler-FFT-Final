@@ -7,6 +7,7 @@ import { stopMovement } from "../movement/MotionCommands";
 import { EFFECT_KINDS, isIncapacitated } from "../../core/Effects";
 import { DR_CATEGORY_KINDS } from "../../../data/status/effect_defs";
 import type { DRCategory } from "../../../data/status/effect_defs";
+import type { EffectKind } from "../../../types";
 
 /** 狀態域 API：`banished` 只由本檔寫入，其餘模組透過這兩個函式。 */
 export function syncBanished(agent: Agent): void {
@@ -16,6 +17,15 @@ export function syncBanished(agent: Agent): void {
 /** 墜落出局等情境：強制清掉放逐旗標（計時器不動）。 */
 export function clearBanishedFlag(agent: Agent): void {
     agent.banished = false;
+}
+
+/**
+ * 效果結束（到期、被驅散、被別的效果清洗）時收掉附屬狀態：同名的身體外觀、指向施加者的來源。
+ * 剩餘時間由呼叫端歸零。放逐旗標與冰凍外觀由 update 依剩餘時間同步，不在這裡。
+ */
+export function endEffect(agent: Agent, kind: EffectKind): void {
+    if (agent.ccVisual === kind) agent.ccVisual = 'NONE';
+    if (kind === 'TAUNT') agent.effects[kind].sourceId = null;
 }
 
 export class ControlSystem {
@@ -47,20 +57,7 @@ export class ControlSystem {
 
             slot.remaining = Math.max(0, slot.remaining - dt);
             if (slot.remaining <= 0) {
-                switch (k) {
-                    case 'STASIS':
-                        if (agent.ccVisual === 'STASIS') agent.ccVisual = 'NONE';
-                        break;
-                    case 'POLYMORPH':
-                        if (agent.ccVisual === 'POLYMORPH') agent.ccVisual = 'NONE';
-                        break;
-                    case 'INVINCIBLE':
-                        if (agent.ccVisual === 'INVINCIBLE') agent.ccVisual = 'NONE';
-                        break;
-                    case 'TAUNT':
-                        slot.sourceId = null;
-                        break;
-                }
+                endEffect(agent, k);
             } else {
                 switch (k) {
                     case 'POLYMORPH':
