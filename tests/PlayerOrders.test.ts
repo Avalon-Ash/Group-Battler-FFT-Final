@@ -38,6 +38,8 @@ const nearbyHex = (e: GameEngine, hero: Agent) => {
 /** 後撤技按下後最多等幾個 tick 看它起手（命令下一 tick 才套用，所以不是 0 就是 1）；上限只是讓測試有終點 */
 const RETREAT_ORDER_START_TICKS = 2;
 const RETREAT_ORDER_WAIT_TICKS = 600;
+/** 起手後等位移落地的 tick 數（詠唱 0.2～0.3 秒加上後撤的移動，給足 1 秒） */
+const RETREAT_ORDER_SETTLE_TICKS = 60;
 
 describe('玩家操控（契約 G3 以外的行為）', () => {
     it('開戰前下的指令進開戰快照；沒有指令的單位不帶 order 欄位', () => {
@@ -353,6 +355,7 @@ describe('玩家操控（契約 G3 以外的行為）', () => {
                 expect(Math.min(...foes.map((f) => HexUtils.dist(f, hero))), `${id} 探針前提：敵人都在安全距離外`).toBeGreaterThanOrEqual(safeDist);
                 hero.target = null;
                 hero.castTarget = null;
+                const from = { q: hero.q, r: hero.r };
                 emit(e, { type: 'ORDER_CAST', agentId: hero.id, slot: 3 });
                 let castTick = -1;
                 for (let t = 0; t < RETREAT_ORDER_WAIT_TICKS && castTick < 0; t++) {
@@ -361,6 +364,9 @@ describe('玩家操控（契約 G3 以外的行為）', () => {
                 }
                 expect(castTick, `${id} 起手的 tick（-1＝等到上限仍沒放）`).toBeGreaterThanOrEqual(0);
                 expect(castTick, `${id} 起手的 tick`).toBeLessThanOrEqual(RETREAT_ORDER_START_TICKS);
+                // 起手之後真的後撤了（位移落地），不是只扣了冷卻
+                runTicks(e, RETREAT_ORDER_SETTLE_TICKS);
+                expect(HexUtils.dist(from, hero), `${id} 後撤的格數`).toBeGreaterThanOrEqual(1);
             }
         }, 60000);
     });
