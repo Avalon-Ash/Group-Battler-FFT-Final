@@ -1,5 +1,7 @@
 # PLAY 剩下的小問題（B 線，分支 `fix/play-leftovers`）
 
+> 11-29：本文件提到的不進版控檔（`tools/ui-e2e/out/` 下的 `replay-notice.png`、`ogglen.cjs` 等）在工作樹 `_wt_soak_hang` 拆掉時搬到 `C:/Git/_asset_staging/evidence/wt_soak_hang_out/`。
+
 > 日期：2026-11-29。從 main `6744aac6` 開出，一項一個 commit，不碰 `engine/renderers/**`、`engine/graphics/**`、`tools/ui-e2e/baseline/**`。
 
 ## 1. 後撤類 SELF 機動技，身邊沒敵人時指令掛著約 4.7 秒

@@ -40,7 +40,7 @@ Chromium 在 Windows 上算畫布文字的 gamma 與 contrast 時，**讀的是�
 - 沒有任何記錄顯示「DISPLAY1 何時離開桌面」；也不知道基準錄製當時主顯示器是哪一個，所以**不能說基準是在哪一組參數下錄的**。
 - 今晚驗不了「螢幕開著時是不是一樣」（第 7 節給白天步驟）。
 
-## 4. 證據表（全在工作樹 `C:\Git\_wt_soak_hang`，Edge 158.0.4370.45、RTX 4070；每筆附指令）
+## 4. 證據表（全在工作樹 `C:\Git\_wt_soak_hang`（11-29 工作樹拆掉，它的 `tools/ui-e2e/out/` 整個搬到 `C:\Git\_asset_staging\evidence\wt_soak_hang_out\`），Edge 158.0.4370.45、RTX 4070；每筆附指令）
 
 「未加旗標」＝原本的 `render-fidelity.mjs`；「加旗標」＝本分支的版本。差異像素數用 `tools/ui-e2e/out/fidelity-text-night/cmpruns.py` 算（任一通道有差就算）。
 

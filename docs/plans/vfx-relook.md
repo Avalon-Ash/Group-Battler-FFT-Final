@@ -1,7 +1,7 @@
 # 打光下的技能特效重看與修法規格（vfx-relook，2026-11-29，C 線）
 
 > 給 A 線（渲染線）直接照做的規格。本檔只量、只寫，不改 `engine/`、`data/`、`constants/`。前情：HANDOFF §2 O 第 8 點、`docs/plans/visual-experiment/F3_vfx_blind_review_codex.md`（打光前、一位評審）。
-> 對照板與數字都在不進版控的 `tools/ui-e2e/out/vfx-relook/`（工作樹 `C:\Git\_wt_lit_plan`），用附錄 B 的指令可重產。
+> 對照板與數字都在不進版控的 `tools/ui-e2e/out/vfx-relook/`（工作樹 `C:\Git\_wt_lit_plan`）（11-29 工作樹拆掉，它的 `tools/ui-e2e/out/` 整個搬到 `C:\Git\_asset_staging\evidence\wt_lit_plan_out\`），用附錄 B 的指令可重產。
 
 ## 0. 摘要
 

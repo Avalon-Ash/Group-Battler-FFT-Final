@@ -1,6 +1,6 @@
 # 打光剩下的成本：量測與下一片（2026-11-28／29，C 線）
 
-> 主席 Opus 5.5（C 線，工作樹 `C:\Git\_wt_lit_plan`，分支 `perf/vfx-mask-plan`）。只量測與開案，不改渲染程式；給 A 線照做。
+> 主席 Opus 5.5（C 線，工作樹 `C:\Git\_wt_lit_plan`，分支 `perf/vfx-mask-plan`）。文中 `out/lit-plan/` 的腳本與輸出（11-29 工作樹拆掉，它的 `tools/ui-e2e/out/` 整個搬到 `C:\Git\_asset_staging\evidence\wt_lit_plan_out\`）。只量測與開案，不改渲染程式；給 A 線照做。
 > 前情：`docs/plans/lighting-cost.md`（§2～§4 量到的數字、§4.2 試過沒用的）、`docs/plans/gpu-geo-mask.md`（G1 幾何遮罩已搬到 GL，ADR 0032）。
 > 量測場景同 `lighting-cost.md` §2：凍結戰鬥、2560×1440、DPR 1、RTX 4070（每次輸出的 `UNMASKED_RENDERER_WEBGL` 都是 `ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)`）、開發伺服器。
 
