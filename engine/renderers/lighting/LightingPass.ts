@@ -20,7 +20,11 @@
 // ║   tag 在 SpriteCapture 的擷取畫布上跑一次同一個 painter，    ║
 // ║   取得貼圖與變換，present 一趟 instanced 畫進遮罩貼圖。      ║
 // ║   特效遮罩、玩法標示遮罩仍是 Canvas 2D 畫布（直立物在上面    ║
-// ║   挖洞）。同時收集點光（單位）與投影物（腳印）。屍體照樣進  ║
+// ║   挖洞）；遮罩串流（MaskStream，ADR 0034，r＝特效、g＝玩法  ║
+// ║   標示）依繪製順序由 GL 畫，著色器把它和同一通道的 Canvas 2D ║
+// ║   取聯集，目前只有直立物挖洞（MaskRecorder 照 Canvas 2D 的  ║
+// ║   起始狀態重跑同一個 painter）。                            ║
+// ║   同時收集點光（單位）與投影物（腳印）。屍體照樣進          ║
 // ║   幾何遮罩（UnitDeathPainter 的剪影，隨精靈淡出），光跟著倒  ║
 // ║   下動畫熄掉（deathMotion.computeDeathFade），不當投影物。   ║
 // ║   地塊 op 順帶畫的基礎疊層進玩法標示遮罩、貼地法陣進特效    ║
@@ -57,6 +61,9 @@ import { setPartLightSink, type PartLightRole, type PartLightSink } from './Part
 import { SpriteCapture } from '../SpriteCapture';
 import { columnTopOf } from '../units/SilhouetteMask';
 import { GeoMaskGpu, type GlProgram, type GlProgramFactory } from './GeoMaskGpu';
+import { AlphaTextureCache } from './AlphaTextureCache';
+import { MaskRecorder, type MaskRecorderStats } from './MaskRecorder';
+import { MaskChannel, MaskStream } from './MaskStream';
 import {
     BLUR_FRAG, BRIGHT_FRAG, CASTER_FRAG, COMPOSITE_FRAG, FULLSCREEN_VERT, INSTANCE_VERT, lightFrag, shadeFrag,
 } from './shaders';
@@ -84,6 +91,9 @@ const TEX_INFO = 4;
 const TEX_GEO = 5;
 const TEX_CASTER = 6;
 const TEX_GLOW_LIGHT = 7;
+const TEX_STREAM = 8;
+/** 直立物挖洞寫的通道：特效與玩法標示遮罩都挖（同 Canvas 2D） */
+const CUT_CHANNELS = MaskChannel.FX | MaskChannel.INFO;
 
 type Program = GlProgram;
 /** LightingPass 自己的 program 用的頂點屬性（instance 矩形） */
@@ -109,6 +119,11 @@ function makeCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2
 const PART_GROUND_FLAG = 1;
 
 /** 診斷（量測工具讀）：零件光的累計數字；mismatch＝世界那一趟與遮罩那一趟的合格零件數不同的 op 數 */
+/** 遮罩串流的健康數字（累計；vfx-strip 與量測工具讀）：記不下來的、來源不能上傳的都要是 0 */
+export interface MaskHealth extends MaskRecorderStats {
+    unsupported: number;
+}
+
 interface PartLightStats {
     frames: number;
     lights: number;
@@ -134,6 +149,13 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
     public readonly gpu: string;
     /** 幾何遮罩（ADR 0032）；context 還原時重建 */
     private geo: GeoMaskGpu | null = null;
+    /** 遮罩串流（ADR 0034）與它和幾何遮罩共用的來源貼圖快取；context 還原時重建。記錄畫布不用 GL，只建一次 */
+    private cache: AlphaTextureCache | null = null;
+    private stream: MaskStream | null = null;
+    private readonly recorder = new MaskRecorder();
+    private streamTex: WebGLTexture | null = null;
+    /** 串流丟掉的筆數（來源不能上傳）累計 */
+    private streamUnsupported = 0;
     /** 本幀世界畫布的相機變換（tag 第一次呼叫時讀；SpriteCapture 的基準） */
     private cam: DOMMatrix = new DOMMatrix();
 
@@ -371,7 +393,9 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         this.pBlur = this.program(FULLSCREEN_VERT, BLUR_FRAG);
         this.pComposite = this.program(FULLSCREEN_VERT, COMPOSITE_FRAG);
         // 舊的圖集貼圖跟著遺失的 context 失效：整個重建
-        this.geo = new GeoMaskGpu(gl, this, quad);
+        this.cache = new AlphaTextureCache(gl);
+        this.geo = new GeoMaskGpu(gl, this, quad, this.cache);
+        this.stream = new MaskStream(gl, this, quad, this.cache);
     }
 
     private lookFor(biome: string): LightingLook {
@@ -415,7 +439,9 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         this.partCount = this.partSinceTag = this.maskQuota = 0;
         this.partWorldCalls = this.opWorldCalls = this.partMaskCalls = this.partRejectedFrame = 0;
         this.opRedrawn = false;
+        this.cache?.begin();
         this.geo?.begin();
+        this.stream?.begin();
         return ctx;
     }
 
@@ -486,6 +512,8 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
             const x0 = f.footX - halfW, y0 = f.floorY - G.MAX_HEIGHT;
             this.unitShape(SpriteCapture.begin(this.cam), f, t, layout, units);
             this.addCaptured(SpriteCapture.end(), x0, y0, halfW * 2, true, G.UNIT_COVERAGE);
+            this.unitShape(this.recorder.begin(this.cam, G.UNIT_COVERAGE, 'destination-out'), f, t, layout, units);
+            this.addCuts();
             for (const mctx of [this.glowCtx, this.infoCtx]) {
                 mctx.globalCompositeOperation = 'destination-out';
                 mctx.globalAlpha = G.UNIT_COVERAGE;
@@ -508,6 +536,8 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
             const x0 = op.tx - halfW, y0 = op.ty - G.MAX_HEIGHT;
             RenderDispatcher.dispatch(SpriteCapture.begin(this.cam), op, layout, t, units);
             this.addCaptured(SpriteCapture.end(), x0, y0, halfW * 2, false, 1);
+            RenderDispatcher.dispatch(this.recorder.begin(this.cam, 1, 'destination-out'), op, layout, t, units);
+            this.addCuts();
             for (const mctx of [this.glowCtx, this.infoCtx]) {
                 mctx.globalCompositeOperation = 'destination-out';
                 RenderDispatcher.dispatch(mctx, op, layout, t, units);
@@ -532,6 +562,19 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
      */
     private corpseLight(agent: Agent): number {
         return 1 - computeDeathFade(agent.deathTimer, agent.DEATH_ANIM_DURATION, this.fade).fall;
+    }
+
+    /**
+     * 記錄畫布剛記下的直立物（起始狀態同 Canvas 2D 遮罩的挖洞：destination-out＋覆蓋率）交給遮罩串流：
+     * 挖洞那幾筆進兩個通道；照原樣疊上去的那幾筆（障礙物的加法疊層）屬於通道內容，跟著 Canvas 2D 遮罩，這裡不加。
+     */
+    private addCuts(): void {
+        this.stream?.addRecorded(this.recorder, this.recorder.end(), 0, CUT_CHANNELS);
+    }
+
+    /** 累計的健康數字（vfx-strip、量測工具讀） */
+    public maskHealth(): MaskHealth {
+        return { ...this.recorder.stats, unsupported: this.streamUnsupported };
     }
 
     /** SpriteCapture 剛擷取到的 n 張貼圖交給 GL 幾何遮罩（章的世界矩形 x0, y0, w） */
@@ -660,6 +703,10 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         // 0. 幾何遮罩：直立物的貼圖一趟 instanced 畫進遮罩貼圖（和其他遮罩同解析度）；建不起來時整個通道停用，同 render target
         this.geoTex = this.geo ? this.geo.render(cam, this.glowCtx.canvas.width, this.glowCtx.canvas.height) : null;
         if (!this.geoTex) { this.lost = true; this.blitUnlit(main); return; }
+        // 0b. 遮罩串流：同一個解析度，依繪製順序
+        this.streamTex = this.stream ? this.stream.render(this.glowCtx.canvas.width, this.glowCtx.canvas.height, LIGHTING.MASK_SCALE, null) : null;
+        if (!this.streamTex) { this.lost = true; this.blitUnlit(main); return; }
+        if (this.stream) this.streamUnsupported += this.stream.stats.unsupported;
         gl.activeTexture(gl.TEXTURE0);
         this.upload(this.worldTex, world);
         this.upload(this.backTex, main.canvas);
@@ -715,6 +762,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         this.bindTexture(pShade, TEX_LIGHT, 'tLight', tLight.tex);
         this.bindTexture(pShade, TEX_GLOW, 'tGlow', this.glowTex);
         this.bindTexture(pShade, TEX_INFO, 'tInfo', this.infoTex);
+        this.bindTexture(pShade, TEX_STREAM, 'tStream', this.streamTex);
         // 上一幀留下的特效餘光（這一幀的在步驟 4 之後才更新）
         this.bindTexture(pShade, TEX_GLOW_LIGHT, 'tGlowLight', tGlowA.tex);
         this.f3(pShade, 'uUnitFill', LIGHTING.UNIT_FILL, 1);
