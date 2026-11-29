@@ -59,8 +59,8 @@ export const SCENE_OPTIONS: L1SelectOption[] = SCENE_DB.map((s) => ({
 }));
 
 export const MENU_DOT_CLASSES = {
-    active: 'rounded-full bg-cyan-400',
-    inactive: 'rounded-full bg-slate-600',
+    active: 'rounded-ui-pill bg-text-accent',
+    inactive: 'rounded-ui-pill bg-line-default',
 } as const;
 
 export const MENU_SECTIONS = {

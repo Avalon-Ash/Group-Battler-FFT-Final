@@ -40,7 +40,7 @@ export const Icons = {
     Open: FolderOpen,
     Warning: TriangleAlert,
 
-    // --- 之後換掉 emoji 用 ---
+    // --- 展開箭頭、行為樹節點與其他介面圖示 ---
     ChevronDown,
     ChevronRight,
     Crosshair,

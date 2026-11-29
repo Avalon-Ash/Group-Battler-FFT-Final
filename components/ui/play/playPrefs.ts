@@ -1,6 +1,6 @@
 /**
  * PLAY 模式本機偏好（ADR 0026 K3）：只被延遲載入的 PlaySetup／PlayHUD 引用，不進進入點。
- * 鍵名常數集中於此唯一擁有者（constants/ui.ts 的 UI_PIN 受 tests/ConstantsBarrel.test.ts 快照鎖定）。
+ * 鍵名常數集中於此唯一擁有者。
  */
 const PLAY_PREFS_STORAGE_KEY = 'tactical_play_prefs';
 const DEFAULT_QUICK_CAST = false;

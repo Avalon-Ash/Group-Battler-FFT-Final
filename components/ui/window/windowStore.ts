@@ -186,7 +186,7 @@ function isSameWindowState(a: WindowState, b: WindowState): boolean {
  *
  * `_windows` is the mutable working copy. Subscribers (useSyncExternalStore) only ever
  * see `_snapshot`, an immutable copy whose per-window objects keep their identity when
- * unchanged ??otherwise per-window hooks would never detect in-place mutations.
+ * unchanged — otherwise per-window hooks would never detect in-place mutations.
  */
 export class WindowStore {
     private _windows: Record<string, WindowState> = {};

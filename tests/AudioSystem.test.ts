@@ -84,6 +84,8 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
     let mockCtx: ReturnType<typeof createMockAudioContext>;
     let audioEngine: AudioEngine;
     let audioSystem: AudioSystem;
+    /** 戰場現況的替身：存活數由各測試自己扣；鏡頭固定把世界 X 0..1200 對到整個畫面寬 */
+    let alive: number;
 
     beforeEach(() => {
         vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));
@@ -94,7 +96,9 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
             skipUrlCheck: true,
             forceMute: false
         });
-        audioSystem = new AudioSystem(bus, { audioEngine });
+        alive = 10;
+        const field = { aliveCount: () => alive, screenRatioX: (worldX: number) => worldX / 1200 };
+        audioSystem = new AudioSystem(bus, { audioEngine, field });
         // 既有測試針對手動（非展示）模式
         bus.emit('UI_COMMAND', { type: 'SET_SHOWCASE_MODE', enabled: false });
     });
@@ -224,6 +228,7 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
 
         // Casualties accumulate towards tense music threshold (<= 4 remaining)
         for (let i = 0; i < 6; i++) {
+            alive--;
             bus.emit('AGENT_DIED', {
                 agent: {} as any,
                 groundZ: 0,
@@ -334,12 +339,14 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         // 3. 6 AGENT_DIED events (10 -> 4 remaining) -> triggers BATTLE_TENSE on 6th death
         playMusicSpy.mockClear();
         for (let i = 0; i < 6; i++) {
+            alive--;
             bus.emit('AGENT_DIED', { agent: {} as never, groundZ: 0, impactX: 600, impactY: 300 });
         }
         expect(playMusicSpy).toHaveBeenCalledTimes(1);
         expect(playMusicSpy).toHaveBeenCalledWith('BATTLE_TENSE', AUDIO.BGM_CROSSFADE_SEC);
 
         // Additional deaths (remaining = 3, 2) do not re-invoke playMusic('BATTLE_TENSE')
+        alive--;
         bus.emit('AGENT_DIED', { agent: {} as never, groundZ: 0, impactX: 600, impactY: 300 });
         expect(playMusicSpy).toHaveBeenCalledTimes(1);
 

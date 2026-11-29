@@ -4,10 +4,10 @@
 // ║        的光、霧、曝光、地塊配色）的數值都在這裡命名        ║
 // ║        （ADR 0037、開案書 render-arch §4.4）。             ║
 // ║  [ARCH] 不經 constants.ts 轉發：只有延後載入的             ║
-// ║  engine/render3d/** 直接 import 本檔。理由是轉發檔的匯出   ║
-// ║  清單與值被 tests/constants-snapshot.json 逐項鎖住，新     ║
-// ║  渲染器的參數還會大改；不是體積（LIGHTING 經轉發也沒進     ║
-// ║  進入點）。快照退役後可以搬回轉發檔。                      ║
+// ║  engine/render3d/** 直接 import 本檔。不是體積考量         ║
+// ║  （LIGHTING 經轉發也沒進進入點）；原本的理由（常數快照     ║
+// ║  逐項鎖值）已隨快照退役消失。要搬回轉發檔時，同時拿掉      ║
+// ║  tests/ConstantsBarrel.test.ts 不轉發清單裡的這一項。      ║
 // ║  開關的網址鍵在 RENDER_QUALITY.R3D_QUERY_KEY。             ║
 // ║  [ARCH] 場景比例與相機仰角是導出值：改 HEX_SIZE、          ║
 // ║  ISO_SCALE_Y 會一起動，K2 投影等價（RenderSpec §15）才成立。║

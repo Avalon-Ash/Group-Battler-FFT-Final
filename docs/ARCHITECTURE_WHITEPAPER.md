@@ -7,6 +7,7 @@
 - `GameEngine` 組合地圖、AI、移動、物理、戰鬥、狀態、縮圈及表現系統，並安排 tick 與生命週期；渲染入口由 `GameRenderer` 提供。（`engine/game.ts`、`engine/renderer.ts`）
 - 模擬系統計算戰場狀態，presentation 衍生動畫並將事件映射為 HUD、序列與特效，renderers 負責提交、排序及 Canvas 繪製。（`engine/game.ts`、`engine/presentation/AnimationSystem.ts`、`engine/presentation/VisualSystem.ts`、`engine/renderers/RenderPipeline.ts`）
 - 世界用 Canvas 2D 畫；打光開啟時之上有 WebGL2 打光與後製通道，遮罩由 GL 依繪製順序畫，關閉或拿不到 WebGL2 時走原路徑。（`engine/renderers/lighting/LightingPass.ts`、`constants/lighting.ts`、ADR 0029、0034）
+- 全 3D 即時渲染的新渲染器在旗標 `?r3d=1` 後面，由 `GameRenderer` 切換：世界畫在主畫布下面的 GL 畫布，主畫布畫疊層與 HUD。功能還沒搬齊（進度見 `docs/plans/render-arch.md`）；本文其他章節描述的是預設的現行管線。（`engine/render3d/Render3D.ts`、`engine/renderer.ts`、ADR 0035、0036、0037、0038）
 - UI 的遊戲操作透過 `UI_COMMAND` 交給 `UICommandSystem`；拖曳預覽座標與 `GameCanvas` 綁定 renderer 是現存的直接寫入用途。（`types.ts`、`engine/systems/ui/UICommandSystem.ts`、`components/GameCanvas.tsx`）
 - 下載動作由 hook actions 傳入系統選單，元件不直接匯入匯出器。（`App.tsx`、`hooks/useGameApp.ts`、`components/ui/SystemMenu.tsx`）
 
@@ -14,13 +15,13 @@
 
 - `EventBus` 以事件名稱對應 handler 集合，同步派發型別化通知，支援訂閱、取消與清空。（`engine/events/EventBus.ts`、`types.ts`）
 - 戰鬥視覺事件先由 `pushEvent` 取得池化物件並排入佇列，tick 尾端透過 `GAME_EVENT` 通知音訊，再交給 renderer 處理視覺；它與即時 bus 通知是不同通道。（`engine/game.ts`、`engine/events/GameEventPool.ts`、`engine/systems/audio/AudioSystem.ts`）
-- `Agent` 主要保存資料，仍有 `saveState`、`reset` 生命週期方法；欄位責任可查 ownership 定義，狀態效果保存在 `effects` 固定槽，其極性、控制及清除規則來自效果定義表。（`engine/core/Agent.ts`、`engine/core/AgentOwnership.ts`、`engine/core/Effects.ts`、`data/status/effect_defs.ts`）
+- `Agent` 是純資料，快照與重設由 `saveAgentState`、`resetAgent` 兩個函式處理；欄位責任可查 ownership 定義，狀態效果保存在 `effects` 固定槽，其極性、控制及清除規則來自效果定義表。（`engine/core/Agent.ts`、`engine/core/AgentLifecycle.ts`、`engine/core/AgentOwnership.ts`、`engine/core/Effects.ts`、`data/status/effect_defs.ts`）
 - `AnimationSystem` 衍生動畫與 `view.visualStatus`，並衰減受擊閃光及位移；模擬端以 view commands 觸發受擊表現。（`engine/presentation/AnimationSystem.ts`、`engine/core/ViewCommands.ts`）
 
 ## 3. SSOT 地圖
 
 - 全域型別入口為 `types.ts`，Agent、列舉及粒子細節分別在下列契約檔案。（`types.ts`、`engine/core/Agent.ts`、`engine/types/Enums.ts`、`types/VFXSchema.ts`）
-- `constants.ts` 只轉發領域常數：幾何、戰鬥、配色、單位、HUD、地形、VFX、UI、渲染、音訊及 AI；新增參數應放入對應領域檔案。（`constants.ts`、`tests/ConstantsBarrel.test.ts`）
+- `constants.ts` 只轉發領域常數：幾何、戰鬥、配色、單位、HUD、地形、VFX、UI、渲染、打光、音訊及 AI；新增參數應放入對應領域檔案。新渲染器的常數不經轉發檔，由使用端直接匯入。（`constants.ts`、`constants/render3d.ts`、`tests/ConstantsBarrel.test.ts`）
 - 技能、AI 樹、效果規則及陣營外觀由資料表供應，烘焙材質與 VFX 零件參數分開管理。（`skillDatabase.ts`、`data/ai_profiles.ts`、`data/status/effect_defs.ts`、`data/units/factionSkin.ts`、`data/vfx/materialConfig.ts`、`data/vfx/parts/partConfig.ts`）
 
 ## 4. 座標協議摘要
@@ -92,9 +93,19 @@
 - DocDrift：阻擋文件／註解失效路徑、部分檔頭名稱漂移與已移除狀態欄位名稱。（`tests/DocDrift.test.ts`）
 - CoordinateProtocol：以只減不增基準阻擋繞過座標協議的既定違規增加。（`tests/CoordinateProtocol.test.ts`）
 - RngSplit：阻擋模擬／表現亂數流混用，檢查同種子重現。（`tests/RngSplit.test.ts`）
-- ConstantsBarrel：鎖定常數匯出集合與各匯出值的結構快照。（`tests/ConstantsBarrel.test.ts`）
+- ConstantsBarrel：`constants.ts` 只准轉發、各領域檔不得重名匯出、`constants/` 每個檔要嘛被轉發要嘛列明不轉發的理由；不鎖匯出清單與值。（`tests/ConstantsBarrel.test.ts`）
 - LayerBoundary：阻擋受掃描模擬檔案匯入表現層；音訊橋接目錄是測試明列的排除範圍。（`tests/LayerBoundary.test.ts`）
 - WhitepaperDrift：阻擋白皮書佔位符無法在常數匯出解析，並驗證未知佔位符的匯出診斷。（`tests/WhitepaperDrift.test.ts`）
+- AgentOwnership：阻擋欄位擁有者以外的新寫入點，既有違規基準只減不增。（`tests/AgentOwnership.test.ts`）
+- EffectFieldsRatchet：阻擋已移除的舊狀態欄位重新出現。（`tests/EffectFieldsRatchet.test.ts`）
+- SimBusListeners：阻擋模擬層監聽 `UI_COMMAND` 以外的匯流排事件；例外清單列在測試裡，只減不增。（`tests/SimBusListeners.test.ts`）
+- UIBoundary：以只減不增基準阻擋 UI 直接寫入或呼叫引擎的次數增加。（`tests/UIBoundary.test.ts`）
+- UIAudit：UI 靜態稽核的違規數必須為零。（`tests/UIAudit.test.ts`、`tools/ui-e2e/ui-audit-static.mjs`）
+- Render3DContract：新渲染器的架構契約——圖形函式庫只准在列明的目錄匯入、座標換算只在 `WorldSpace`、不以 2D 畫布當貼圖來源。（`tests/Render3DContract.test.ts`、`engine/render3d/WorldSpace.ts`）
+- ReferenceIntegrity：阻擋新增查不到目標的字串鍵引用，基準只減不增。（`tests/ReferenceIntegrity.test.ts`）
+- AdrIndex：檢查架構決策紀錄的格式、取代鏈與索引。（`tests/AdrIndex.test.ts`、`tools/adr/check-adr.mjs`）
+- HarnessContract：檢查代理合約的 skill、子代理定義、hook 掛載、指令允許清單與環境事實格式。（`tests/HarnessContract.test.ts`）
+- 進入點預算：`npm run build` 在打包後檢查進入點與首屏載入大小，超過預算就失敗。（`package.json`、`tools/check-bundle-budget.mjs`）
 
 ## 15. 導播與鏡頭
 
@@ -107,5 +118,5 @@
 
 - 對局流程（展示回合、手動的隨機戰場、PLAY 模式）在引擎端，用真實時間推進；階段多半由引擎狀態推導，不監聽匯流排。佈陣只在 `Deployment`。（`engine/systems/match/MatchFlowSystem.ts`、`engine/systems/match/Deployment.ts`、ADR 0021）
 - 回放＝開戰快照＋種子＋開戰後指令；遊戲指令排到 tick 開頭套用並記錄，seek 與 undo 都從快照重跑。（`engine/core/MatchSnapshot.ts`、`engine/core/Replay.ts`、`engine/core/CommandQueue.ts`、ADR 0015、0018、0019）
-- 玩家操控＝換一張模式圖（`PLAYER_MODE_GRAPH`），指令（`ORDER_*`）驗證在 `UICommandSystem`、寫入在 `engine/core/Orders.ts`、執行在玩家圖的節點；沒指令時依姿態堅守或反擊。（`data/ai_profiles.ts`、`engine/ai/BTRegistry.ts`、ADR 0022）
+- 玩家操控＝換一張模式圖（`PLAYER_MODE_GRAPH`），指令（`ORDER_*`）驗證在 `UICommandSystem`，套用（取消前搖、停步、解除換路節流）在 `applyOrder`，指令欄位寫入在 `engine/core/Orders.ts`，執行在玩家圖的節點；沒指令時依姿態堅守或反擊。（`data/ai_profiles.ts`、`engine/ai/BTRegistry.ts`、`engine/systems/orders/OrderIntake.ts`、ADR 0022、0026、0027）
 - PLAY 模式：選目標的狀態 `engine.state.aim` 只由 `UICommandSystem` 寫，瞄準中放慢由 `effectiveTimeScale` 推導；「這招能點誰」只在 `castTargeting`，HUD、戰場高亮、點擊、`ORDER_CAST` 驗證共用；點到哪個單位只在 `UnitPick`。（`engine/core/FixedStep.ts`、`engine/systems/ui/castTargeting.ts`、`engine/renderers/frame/UnitPick.ts`、ADR 0025）

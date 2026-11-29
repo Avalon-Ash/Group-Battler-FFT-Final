@@ -1,7 +1,12 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║ SkillExecutor — 機動突進：單體要貼身才打中，範圍以落地格為 ║
-// ║ 中心。後撤技打的是跳開前瞄準的目標，落地超出射程也算。     ║
-// ║ 上游：CombatSystem 已完成 onCast 位移；其餘技能射程不變。  ║
+// ║ SkillExecutor — 瞬發結算與單次命中。                     ║
+// ║ 職責：決定打到誰，單發／多段分派；resolveHit 依序結算    ║
+// ║ 傷害或治療、反傷、吸血與魔力、斬殺、命中動作、死亡。     ║
+// ║ [ARCH] 機動突進：單體要貼身才打中，範圍以落地格為中心。  ║
+// ║ 後撤技打的是跳開前瞄準的目標，落地超出射程也算。         ║
+// ║ [ARCH] 打死人的一擊（含斬殺）照跑命中動作；對死人套狀態  ║
+// ║ 與位移由 CCManager.applyCC 擋下。                        ║
+// ║ 上游：CombatSystem（onCast 位移已完成）、投射物與多段。  ║
 // ╚══════════════════════════════════════════════════════════╝
 import { Agent, GameEngine } from "../../game";
 import { Skill, SkillStatus, Hex } from "../../../types";
@@ -338,17 +343,17 @@ export class SkillExecutor {
             engine.log(source, 'HEAL', '回魔', target.id, `回復 ${Math.floor(result.manaRestore)} MP`);
         }
 
-        // C. 反噬與控制（動作清單，engine/systems/combat/SkillActions.ts）
+        // C. 斬殺：在命中動作之前生效，之後的控制就不會套在他身上
+        if (result.isExecute) {
+            applyLethal(target, source.id);
+            engine.log(source, 'HIT', '斬殺', target.id, `造成 ${Math.abs(result.finalValue)} 傷害 (絕對執行)`);
+        }
+
+        // D. 反噬與控制（動作清單，engine/systems/combat/SkillActions.ts）
         runHitActions(source, target, skill, origin, engine, opts, this);
 
-        // D. Death Check & Absolute EXECUTE enforcement
-        if (result.isExecute || target.hp <= 0) {
-            if (result.isExecute) {
-                applyLethal(target, source.id); // Forced death logic
-                engine.log(source, 'HIT', '斬殺', target.id, `造成 ${Math.abs(result.finalValue)} 傷害 (絕對執行)`);
-            }
-            engine.agentManager.handleDeadState(target, engine);
-        }
+        // E. Death Check
+        if (target.hp <= 0) engine.agentManager.handleDeadState(target, engine);
         return { landed: true };
     }
 }

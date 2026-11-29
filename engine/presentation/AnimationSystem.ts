@@ -1,10 +1,13 @@
-import { ANIMATION_PARAM } from '../../constants';
-
 // ╔══════════════════════════════════════════════════════════╗
 // ║  AnimationSystem — 單位動畫狀態機                        ║
-// ║  職責：根據 Agent 狀態設定 AnimState（IDLE/MOVE/DEAD）   ║
-// ║  [ARCH] SSOT：AnimState 的設定只在此系統，不得在外部直改 ║
+// ║  職責：依 Agent 狀態推導 animState（DEAD／STUN／HIT／    ║
+// ║        ATTACK／CAST_ULT／MOVE／COMBAT_IDLE／IDLE），     ║
+// ║        衰減受擊閃光與視覺位移。                          ║
+// ║  [ARCH] 逐 tick 的 animState 推導只在本檔，外部不得直改  ║
+// ║        （重設與開戰準備另會歸回 IDLE）。                 ║
+// ║  [ARCH] agent.view.visualStatus 逐 tick 只由本檔寫。     ║
 // ╚══════════════════════════════════════════════════════════╝
+import { ANIMATION_PARAM } from '../../constants';
 
 import { Agent, GameEngine } from "../game";
 import { AnimState, ActionState } from "../../types";

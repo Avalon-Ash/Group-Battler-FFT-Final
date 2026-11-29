@@ -1,8 +1,10 @@
-import { BT_RULES, COMBAT_PARAM, MOVEMENT_RULES, GRID_OVERLAY, PATH_RULES } from '../../../constants';
 // ╔══════════════════════════════════════════════════════════╗
 // ║  MovementSystem — 單位移動路徑執行                      ║
-// ║  職責：路徑跟隨 / 等角 3D 座標插值 / 跳躍拋物線          ║
+// ║  職責：路徑排程（沿用／換路／堵住）、脫困強制步、        ║
+// ║        背水一戰向心牽引。逐 tick 推進與座標插值在        ║
+// ║        MotionEngine，同格排解在 StackingResolver。       ║
 // ╚══════════════════════════════════════════════════════════╝
+import { BT_RULES, COMBAT_PARAM, MOVEMENT_RULES, GRID_OVERLAY, PATH_RULES } from '../../../constants';
 
 import { Agent } from "../../core/Agent";
 import { HexUtils } from "../../utils";
@@ -184,7 +186,7 @@ export class MovementSystem {
 
                 if (canTrySqueeze) {
                     a.stuckTicks++;
-                    if (a.stuckTicks > MOVEMENT_RULES.MAX_STUCK_TICKS) { // 約 0.5 秒 (假設 30fps)
+                    if (a.stuckTicks > MOVEMENT_RULES.MAX_STUCK_TICKS) { // stuckTicks 每呼叫本函式一次加一（多半是一次 AI 決策），換算成秒數隨決策間隔而變
                         // [FIX] 卡住太久，放棄當前路徑，讓 AI 重新思考 (可能觸發背水一戰或重新尋路)
                         stopMovement(a);
                         a.stuckTicks = 0;

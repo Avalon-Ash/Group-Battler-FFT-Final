@@ -1,7 +1,7 @@
 // [SSOT] Agent 欄位所有權表（docs/STATE_OWNERSHIP_DESIGN.md §3.3 方案 C）。
 // 純資料、零執行期成本：只由 tests/AgentOwnership.test.ts 讀取，掃描原始碼中對每個欄位的寫入，
 // 不在 owners ∪ lifecycle 內的寫入點記為違規，違規清單以 tests/agent-ownership.baseline.json 棘輪往下收斂。
-// 目前只涵蓋 P0～P2 處理的欄位；後續各期把負責的欄位加進來，全部填完後改為 Record<AgentField, …>。
+// 只有表內欄位受檢查，表外欄位沒有任何保證；全部填完後改為 Record<AgentField, …>。
 // 路徑一律以 repo 根目錄為基準、使用 `/`。Agent.ts 本身（建構）與 AgentLifecycle.ts（saveAgentState／resetAgent）不掃描。
 
 import type { Agent } from './Agent';
@@ -38,7 +38,7 @@ export const AGENT_FIELD_OWNERS: Partial<Record<AgentField, AgentFieldOwnership>
             'engine/systems/movement/StackingResolver.ts',
         ],
         lifecycle: ['engine/systems/agentManager.ts'],
-        note: '積分與 z／vz 的直接改寫只在 PhysicsEngine（startVoidFall、absorbGroundShift 是給別人呼叫的 API）；MotionEngine 只在抵達時阻尼速度；其餘模組只准對速度／偏移 +=。',
+        note: '積分與 z／vz 的直接改寫只在 PhysicsEngine（startVoidFall、absorbGroundShift、raiseVerticalVelocity 是給別人呼叫的 API）；MotionEngine 只在抵達時阻尼速度；其餘模組只准對速度／偏移 +=。',
     },
     isMoving: {
         group: 'locomotion',
@@ -205,7 +205,11 @@ export const AGENT_FIELD_OWNERS: Partial<Record<AgentField, AgentFieldOwnership>
     view: {
         group: 'visual',
         kind: 'domain',
-        owners: ['engine/presentation/AnimationSystem.ts', 'engine/core/ViewCommands.ts'],
-        note: '視覺狀態容器（AgentView）；模擬層透過 ViewCommands 匯出的純函式寫入；AnimationSystem 推導與衰減。',
+        owners: [
+            'engine/presentation/AnimationSystem.ts',
+            'engine/presentation/StatusPresentationSystem.ts',
+            'engine/core/ViewCommands.ts',
+        ],
+        note: '視覺狀態容器（AgentView）；模擬層透過 ViewCommands 匯出的純函式寫入；AnimationSystem 推導與衰減；StatusPresentationSystem 依狀態事件寫 view.statusPresentation（經區域別名，掃描抓不到）。',
     },
 };

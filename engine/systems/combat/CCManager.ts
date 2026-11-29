@@ -1,10 +1,14 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║ CCManager — 拉扯無 origin 時止於施法者身邊；拉扯不出場。   ║
-// ║ 規則：機動擊退停在 EDGE 且不算撞擊；其他擊退可 ring-out。 ║
-// ║ 上游：SkillActions；ForcedMove 裁決路徑，MotionCommands 寫位移。║
-// ║ CCManager — 原控制流程；成功寫入後附純量觀測，不寫 view。 ║
-// ║ [ARCH] provenance 分開時間／強度／變體；不改 sourceId。   ║
-// ║ [ARCH] STASIS 觀測依獨立槽舊時間分類；不改寫入規則。     ║
+// ║ CCManager — 控制、增減益、強制位移、撞擊傷害與驅散        ║
+// ║ 職責：applyCC 寫效果槽、遞減層數、ccVisual、嘲諷／恐懼    ║
+// ║ 來源；目標 hp <= 0 時什麼都不做。dispelEffects 清槽。     ║
+// ║ 規則：拉扯無 origin 時止於施法者身邊、不出場；機動擊退停  ║
+// ║ 在 EDGE 且不算撞擊；其他擊退可 ring-out。                 ║
+// ║ 上游：SkillActions、HazardSystem。ForcedMove 裁決路徑，   ║
+// ║ MotionCommands 寫位移，ControlSystem.endEffect 收附屬狀態。║
+// ║ [ARCH] 成功寫入後附純量觀測（時間／強度／變體分開記），   ║
+// ║ 不寫 view；觀測本身不改效果槽或 sourceId。                ║
+// ║ [ARCH] STASIS 觀測依獨立槽舊時間分類；不改寫入規則。      ║
 // ╚══════════════════════════════════════════════════════════╝
 import { Agent, GameEngine } from "../../game";
 import { Skill } from "../../../types";
@@ -15,7 +19,7 @@ import { triggerHitFlash } from "../../core/ViewCommands";
 import { applyDirectDamage } from "./DirectDamage";
 import { unitEventPos } from "../../events/EventPos";
 import { stopMovement, teleportTo } from "../movement/MotionCommands";
-import { syncBanished } from "../status/ControlSystem";
+import { endEffect, syncBanished } from "../status/ControlSystem";
 import { resolveForcedMove, isImpactBlock, computeImpactDamage } from "./ForcedMove";
 import type { ForcedMoveKind, ForcedMoveBlock } from "./ForcedMove";
 import { EFFECT_DEFS } from "../../../data/status/effect_defs";
@@ -38,6 +42,7 @@ export const CCManager = {
         repeatHit: boolean = false
     ) {
         if (!type || type === 'NONE') return;
+        if (target.hp <= 0) return; // 死人不套任何狀態、位移或遞減層數
 
         const def = (type && type in EFFECT_DEFS) ? EFFECT_DEFS[type as EffectKind] : undefined;
         const isBuff = type === 'SHIELD' || def?.polarity === 'BUFF';
@@ -59,6 +64,7 @@ export const CCManager = {
         // --- 1. Exclusion Table Logic ---
         if (def?.clearsOnApply && def.clearsOnApply.length > 0) {
             for (const clearedKind of def.clearsOnApply) {
+                if (target.effects[clearedKind].remaining > 0) endEffect(target, clearedKind);
                 target.effects[clearedKind].remaining = 0;
             }
             stopMovement(target);
@@ -162,6 +168,7 @@ export const CCManager = {
                     target.effects.FEAR.remaining = effectiveDuration;
                     target.effects.FEAR.max = effectiveDuration;
                     changes |= STATUS_CHANGE.DURATION;
+                    target.effects.FEAR.sourceId = source.id;
                 }
                 statusText = STATUS_VISUALS.FEAR.label;
                 statusColor = STATUS_VISUALS.FEAR.primaryColor;
@@ -478,7 +485,10 @@ export const CCManager = {
         for (let i = 0; i < EFFECT_KINDS.length; i++) {
             const kind = EFFECT_KINDS[i];
             if (EFFECT_DEFS[kind].polarity === polarity) {
-                if (target.effects[kind].remaining > 0) removedKindMask |= 1 << i;
+                if (target.effects[kind].remaining > 0) {
+                    removedKindMask |= 1 << i;
+                    endEffect(target, kind);
+                }
                 target.effects[kind].remaining = 0;
                 target.effects[kind].max = 0;
             }

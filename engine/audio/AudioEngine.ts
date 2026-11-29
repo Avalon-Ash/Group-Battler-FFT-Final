@@ -2,19 +2,10 @@ import { AUDIO_ENGINE_PARAM, AUDIO, AUDIO_ASSET_RETRY } from '../../constants';
 import { CueDef, CueId, CUE_TABLE, AudioBusType } from '../../data/audio/cues';
 import { TrackId, MUSIC_TABLE } from '../../data/audio/music';
 import { AudioPRNG, createSynthBuffer } from './Synth';
-
-export interface AudioSettings {
-    master: number;
-    music: number;
-    sfx: number;
-    ui: number;
-    muted: boolean;
-    /** 擊殺播報（CueDef.exclusive 群組 ANNOUNCER）是否播放 */
-    announcer: boolean;
-}
+import { AudioSettings, AudioControls, clampVolume, loadAudioSettings, saveAudioSettings } from './audioSettings';
 
 export interface PlayCueOptions {
-    x?: number; // 左右聲像位置（0..1 螢幕比例，或 -1..1）
+    x?: number; // 左右聲像位置：螢幕 X 比例 0..1（0 左緣、1 右緣）；沒給就不偏左右
     intensity?: number; // 音量強弱加權（預設 1.0）
 }
 
@@ -90,7 +81,7 @@ export function peekSharedAudioEngine(): AudioEngine | null {
  * Web Audio 核心管理器
  * 負責匯流排管理、Voice pool 限額、節流、手勢解鎖、合成後備與音樂交叉淡化。
  */
-export class AudioEngine {
+export class AudioEngine implements AudioControls {
     private ctx: AudioContext | null = null;
     private masterGain: GainNode | null = null;
     private musicGain: GainNode | null = null;
@@ -137,7 +128,7 @@ export class AudioEngine {
         forceMute?: boolean;
     }) {
         this.prng = new AudioPRNG(AUDIO.PRNG_SEED);
-        this.settings = this.loadSettings();
+        this.settings = loadAudioSettings((context, err) => this.handleAudioException(context, err));
 
         // 檢查 ?mute 參數
         this.isMutedByUrl = injected?.forceMute ?? this.checkMuteFromUrl(injected?.skipUrlCheck);
@@ -199,8 +190,7 @@ export class AudioEngine {
 
     /** 設定特定 Bus 音量並持久化 */
     public setVolume(bus: AudioBusType, volume: number): void {
-        const clamped = Math.max(0, Math.min(1, volume));
-        this.settings[bus] = clamped;
+        this.settings[bus] = clampVolume(volume);
         this.saveSettings();
         this.applyBusGains();
     }
@@ -886,45 +876,8 @@ export class AudioEngine {
         }
     }
 
-    private loadSettings(): AudioSettings {
-        const defaults: AudioSettings = {
-            master: AUDIO.DEFAULT_MASTER_VOLUME,
-            music: AUDIO.DEFAULT_MUSIC_VOLUME,
-            sfx: AUDIO.DEFAULT_SFX_VOLUME,
-            ui: AUDIO.DEFAULT_UI_VOLUME,
-            muted: false,
-            announcer: AUDIO.DEFAULT_ANNOUNCER_ENABLED
-        };
-
-        if (typeof window === 'undefined' || !window.localStorage) {
-            return defaults;
-        }
-
-        try {
-            const raw = window.localStorage.getItem(AUDIO.STORAGE_KEY);
-            if (!raw) return defaults;
-            const parsed = JSON.parse(raw);
-            return {
-                master: typeof parsed.master === 'number' ? Math.max(0, Math.min(1, parsed.master)) : defaults.master,
-                music: typeof parsed.music === 'number' ? Math.max(0, Math.min(1, parsed.music)) : defaults.music,
-                sfx: typeof parsed.sfx === 'number' ? Math.max(0, Math.min(1, parsed.sfx)) : defaults.sfx,
-                ui: typeof parsed.ui === 'number' ? Math.max(0, Math.min(1, parsed.ui)) : defaults.ui,
-                muted: typeof parsed.muted === 'boolean' ? parsed.muted : defaults.muted,
-                announcer: typeof parsed.announcer === 'boolean' ? parsed.announcer : defaults.announcer
-            };
-        } catch (err: unknown) {
-            this.handleAudioException('loadSettings', err);
-            return defaults;
-        }
-    }
-
     private saveSettings(): void {
-        if (typeof window === 'undefined' || !window.localStorage) return;
-        try {
-            window.localStorage.setItem(AUDIO.STORAGE_KEY, JSON.stringify(this.settings));
-        } catch (err: unknown) {
-            this.handleAudioException('saveSettings', err);
-        }
+        saveAudioSettings(this.settings, (context, err) => this.handleAudioException(context, err));
     }
 
     /** 依 dB 感知曲線套用各 Bus 增益 */
@@ -1034,13 +987,9 @@ export class AudioEngine {
         }
     }
 
-    /** 計算聲像平移（限制在 [-PAN_RANGE, PAN_RANGE]） */
+    /** 螢幕 X 比例 [0, 1] 換成聲像平移（限制在 [-PAN_RANGE, PAN_RANGE]） */
     private calculatePan(x: number): number {
-        // 若輸入為螢幕比例 [0, 1]，映射至 [-1, 1]
-        let pan = x;
-        if (x >= 0 && x <= 1) {
-            pan = (x - 0.5) * 2;
-        }
+        const pan = (x - 0.5) * 2;
         return Math.max(-AUDIO.PAN_RANGE, Math.min(AUDIO.PAN_RANGE, pan));
     }
 

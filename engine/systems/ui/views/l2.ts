@@ -7,7 +7,8 @@ import type { GameEngine } from '../../../game';
 import { UI_SETTINGS, SHAKE_DIRECTOR_PARAM } from '../../../../constants';
 import { querySpawnableHexes } from '../editorQueries';
 import { cuesInExclusiveGroup, hasCueFiles } from '../../../audio/localAudioProbe';
-import type { DirectorSettingsViewModel, GameplaySettingsViewModel } from '../../../../types/ui/l2';
+import { loadAudioSettings } from '../../../audio/audioSettings';
+import type { AudioSettingsViewModel, DirectorSettingsViewModel, GameplaySettingsViewModel } from '../../../../types/ui/l2';
 
 interface CacheEntry<T> {
     signature: string;
@@ -16,6 +17,18 @@ interface CacheEntry<T> {
 
 const directorCaches = new WeakMap<GameEngine, CacheEntry<DirectorSettingsViewModel>>();
 const gameplayCaches = new WeakMap<GameEngine, CacheEntry<GameplaySettingsViewModel>>();
+const audioCaches = new WeakMap<GameEngine, CacheEntry<AudioSettingsViewModel>>();
+
+export function selectAudioSettingsView(engine: GameEngine): AudioSettingsViewModel {
+    const { master, music, sfx, ui, muted, announcer } = engine.audio?.getEngine().getSettings() ?? loadAudioSettings();
+    const signature = `${master}|${music}|${sfx}|${ui}|${muted}|${announcer}`;
+    const cached = audioCaches.get(engine);
+    if (cached && cached.signature === signature) return cached.view;
+
+    const view: AudioSettingsViewModel = Object.freeze({ master, music, sfx, ui, muted, announcer });
+    audioCaches.set(engine, { signature, view });
+    return view;
+}
 
 export function selectDirectorSettingsView(engine: GameEngine): DirectorSettingsViewModel {
     const directorEnabled = engine.director?.enabled ?? true;

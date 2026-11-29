@@ -200,6 +200,28 @@ export const COMBAT_PARAM = {
     HIT_TIME_EPSILON_S: 1e-6
 };
 
+/** 天降類奧義的落下資料：height＝落下高度（像素）；delay＝詠唱結束後到開始落下的等待（秒，未填 0；有 skill.hits 的奧義不得填）。 */
+export interface UltFall {
+    readonly height: number;
+    readonly delay?: number;
+}
+
+/**
+ * 天降類奧義（技能 id → 落下資料）。是不是天降、落多高只在這裡定義：
+ * 模擬用它算結算延遲（engine/math/UltFall.ts），畫面用它排落下物與命中時刻（data/vfx/ult_visuals.ts 據此標成 HEAVEN_FALL）。
+ */
+export const ULT_FALL: Readonly<Record<string, UltFall>> = {
+    tb_u3: { height: 1200 },
+    wb_u1: { height: 1000 },
+    rb_u1: { height: 1200 },
+    rb_u3: { height: 1000 },
+    sb_u2: { height: 1000 },
+    tr_u1: { height: 300 },
+    rr_u2: { height: 1000 },
+    mr_u1: { height: 1000 },
+    sr_u4: { height: 300 },
+};
+
 export const AGENT_CONSTANTS = {
     /** 無攻擊者時隨機死亡衝擊的強度倍率。 */
     RANDOM_DEATH_IMPACT_FACTOR: 0.6,

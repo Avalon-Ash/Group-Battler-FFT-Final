@@ -61,7 +61,7 @@ export const UI_Z = {
 } as const;
 
 /**
- * UI ??Engine tunable ranges (SSOT). Shared by UICommandSystem (clamping),
+ * UI ↔ Engine tunable ranges (SSOT). Shared by UICommandSystem (clamping),
  * the renderer (camera tuning) and the settings schema / sliders.
  */
 export const UI_SETTINGS = {
@@ -162,6 +162,13 @@ export const GAME_APP_PARAM = {
     RESULT_HOLD_MS: 2000,
     /** 陣營警告顯示時間（毫秒） */
     WARNING_MS: 2500,
+} as const;
+
+/** 矩陣雨的預設顏色（展示設定裡使用者可改，改過的存在 localStorage） */
+export const MATRIX_RAIN_COLORS = {
+    TEXT: '#06b6d4',
+    HEAD: '#ffffff',
+    BACKGROUND: '#020617',
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */

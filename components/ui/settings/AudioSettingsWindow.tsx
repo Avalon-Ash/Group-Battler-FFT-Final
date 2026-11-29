@@ -1,65 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { AUDIO } from '../../../constants';
-import { useCommands } from '../../../hooks/useEnginePort';
+import { useCommands, useView } from '../../../hooks/useEnginePort';
+import { refreshEngineViews } from '../../../hooks/useEngineView';
 import type { AudioBusType } from '../../../data/audio/cues';
-import { checkAnnouncerAvailable } from '../../../engine/systems/ui/views/l2';
+import { checkAnnouncerAvailable, selectAudioSettingsView } from '../../../engine/systems/ui/views/l2';
 import { AUDIO_BUS_SLIDERS } from '../../../data/ui/labels/l2';
 import { Icons } from '../icons';
 import { Card, SettingRow, Slider, Switch } from '../primitives';
+import type { UICommand } from '../../../types';
 
 export interface AudioSettingsWindowProps {
     engine?: unknown;
 }
 
-interface AudioSettingsState {
-    master: number;
-    music: number;
-    sfx: number;
-    ui: number;
-    muted: boolean;
-    announcer: boolean;
-}
-
 const VOLUME_STEP = 0.01;
 
-function loadInitialSettings(): AudioSettingsState {
-    const defaults: AudioSettingsState = {
-        master: AUDIO.DEFAULT_MASTER_VOLUME,
-        music: AUDIO.DEFAULT_MUSIC_VOLUME,
-        sfx: AUDIO.DEFAULT_SFX_VOLUME,
-        ui: AUDIO.DEFAULT_UI_VOLUME,
-        muted: false,
-        announcer: AUDIO.DEFAULT_ANNOUNCER_ENABLED,
-    };
-    if (typeof window === 'undefined' || !window.localStorage) {
-        return defaults;
-    }
-    try {
-        const raw = window.localStorage.getItem(AUDIO.STORAGE_KEY);
-        if (!raw) return defaults;
-        const parsed = JSON.parse(raw);
-        return {
-            master: typeof parsed.master === 'number' ? Math.max(0, Math.min(1, parsed.master)) : defaults.master,
-            music: typeof parsed.music === 'number' ? Math.max(0, Math.min(1, parsed.music)) : defaults.music,
-            sfx: typeof parsed.sfx === 'number' ? Math.max(0, Math.min(1, parsed.sfx)) : defaults.sfx,
-            ui: typeof parsed.ui === 'number' ? Math.max(0, Math.min(1, parsed.ui)) : defaults.ui,
-            muted: typeof parsed.muted === 'boolean' ? parsed.muted : defaults.muted,
-            announcer: typeof parsed.announcer === 'boolean' ? parsed.announcer : defaults.announcer,
-        };
-    } catch {
-        return defaults;
-    }
-}
-
-function saveSettings(settings: AudioSettingsState): void {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-        window.localStorage.setItem(AUDIO.STORAGE_KEY, JSON.stringify(settings));
-    } catch {}
-}
-
 export const AudioSettingsWindow: React.FC<AudioSettingsWindowProps> = () => {
-    const [settings, setSettings] = useState<AudioSettingsState>(loadInitialSettings);
+    const settings = useView(selectAudioSettingsView);
     const { send } = useCommands();
     const [announcerAvailable, setAnnouncerAvailable] = useState(false);
 
@@ -77,27 +34,16 @@ export const AudioSettingsWindow: React.FC<AudioSettingsWindowProps> = () => {
         ? new URLSearchParams(window.location.search).has(AUDIO.QUERY_MUTE_KEY)
         : false;
 
-    const handleVolumeChange = (bus: AudioBusType, value: number) => {
-        const clamped = Math.max(0, Math.min(1, value));
-        const updated = { ...settings, [bus]: clamped };
-        setSettings(updated);
-        saveSettings(updated);
-        send({ type: 'SET_AUDIO_VOLUME', bus, volume: clamped });
-    };
+    if (!settings) return null;
 
-    const handleToggleMute = (muted: boolean) => {
-        const updated = { ...settings, muted };
-        setSettings(updated);
-        saveSettings(updated);
-        send({ type: 'SET_AUDIO_MUTED', muted });
+    // 設定指令當場套用；立刻刷新，滑桿不等下一次輪詢
+    const apply = (cmd: UICommand) => {
+        send(cmd);
+        refreshEngineViews();
     };
-
-    const handleToggleAnnouncer = (announcer: boolean) => {
-        const updated = { ...settings, announcer };
-        setSettings(updated);
-        saveSettings(updated);
-        send({ type: 'SET_AUDIO_ANNOUNCER', enabled: announcer });
-    };
+    const handleVolumeChange = (bus: AudioBusType, volume: number) => apply({ type: 'SET_AUDIO_VOLUME', bus, volume });
+    const handleToggleMute = (muted: boolean) => apply({ type: 'SET_AUDIO_MUTED', muted });
+    const handleToggleAnnouncer = (enabled: boolean) => apply({ type: 'SET_AUDIO_ANNOUNCER', enabled });
 
     return (
         <div data-testid="audio-settings-window" className="w-full max-w-2xl mx-auto p-4 flex flex-col gap-4 ui-scroll overflow-y-auto select-none">

@@ -18,6 +18,7 @@
       "command(npm run audit:ui -- L2)",
       "command(npm run audit:ui -- L3)",
       "command(npm run audit:ui -- L4)",
+      "command(npm run audit:ui -- all)",
       "command(node tools/ui-e2e/ui-gallery.e2e.mjs)",
       "command(npm run e2e:ui)",
       "command(npm run balance:fingerprint)",

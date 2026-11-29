@@ -368,14 +368,14 @@ const runToolMenuSuite = async () => {
     await page.locator('[data-testid="system-menu-button"]').click();
     await page.waitForTimeout(300);
 
-    // Helper to check if indicator dot for a window is active (bg-cyan-400)
+    // Helper to check if indicator dot for a window is active (MENU_DOT_CLASSES); null = no dot found
     const isDotActive = (wid) => page.evaluate((id) => {
         const btn = document.querySelector(`[data-testid="menu-item-${id}"]`);
-        const dot = btn?.querySelector('.rounded-full:last-child');
-        return dot ? dot.classList.contains('bg-cyan-400') : false;
+        const dot = btn?.querySelector('.rounded-ui-pill:last-child');
+        return dot ? dot.classList.contains('bg-text-accent') : null;
     }, wid);
 
-    ok('logs dot inactive before open', !(await isDotActive('logs')));
+    ok('logs dot inactive before open', (await isDotActive('logs')) === false);
 
     // Click logs to open window
     await page.locator('[data-testid="menu-item-logs"]').click();
@@ -386,7 +386,7 @@ const runToolMenuSuite = async () => {
     // Reopen menu: dot should now be active
     await page.locator('[data-testid="system-menu-button"]').click();
     await page.waitForTimeout(300);
-    ok('logs dot active after open', await isDotActive('logs'));
+    ok('logs dot active after open', (await isDotActive('logs')) === true);
 
     // Click logs again to close window
     await page.locator('[data-testid="menu-item-logs"]').click();
@@ -397,7 +397,7 @@ const runToolMenuSuite = async () => {
     // Reopen menu: dot should be inactive again
     await page.locator('[data-testid="system-menu-button"]').click();
     await page.waitForTimeout(300);
-    ok('logs dot inactive after close', !(await isDotActive('logs')));
+    ok('logs dot inactive after close', (await isDotActive('logs')) === false);
 
     // 4. Test "Reset Layout":
     // Open logs window
@@ -519,6 +519,14 @@ const runShowcaseAndPinSuite = async () => {
     console.log('\n── Showcase & Pinned Toolbar (PlaybackHUD)');
     // Seed logs window open in localStorage
     const { ctx, page } = await newPage({ id: 'logs', seed: { x: 40, y: 80, w: 640, h: 420 } });
+    await page.addInitScript(() => {
+        const live = new Set();
+        const add = window.addEventListener.bind(window);
+        const remove = window.removeEventListener.bind(window);
+        window.addEventListener = (type, fn, opts) => { if (type === 'resize') live.add(fn); add(type, fn, opts); };
+        window.removeEventListener = (type, fn, opts) => { if (type === 'resize') live.delete(fn); remove(type, fn, opts); };
+        window.__liveResizeListeners = () => live.size;
+    });
 
     // 1. Enter page in showcase mode (do NOT click START_TEXT)
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
@@ -529,11 +537,23 @@ const runShowcaseAndPinSuite = async () => {
     ok('showcase mode: standard window (logs) is hidden', logsInShowcase === null);
 
     // Open showcaseSettings from the system menu (the old top-left gear was removed 2026-10-19)
-    await page.locator('[data-testid="system-menu-button"]').click();
-    await page.locator('[data-testid="menu-item-showcaseSettings"]').click();
-    await page.waitForTimeout(500);
+    const openShowcaseSettings = async () => {
+        await page.locator('[data-testid="system-menu-button"]').click();
+        await page.locator('[data-testid="menu-item-showcaseSettings"]').click();
+        await page.waitForTimeout(500);
+    };
+    const resizeBefore = await page.evaluate(() => window.__liveResizeListeners());
+    await openShowcaseSettings();
     const scRect = await rectOf(page, 'showcaseSettings');
     ok('showcase mode: showcaseSettings window visible and interactive', scRect !== null);
+
+    // Only open windows listen to resize: opening adds listeners, closing removes them
+    const resizeOpen = await page.evaluate(() => window.__liveResizeListeners());
+    await page.locator(`[data-window-id=showcaseSettings] button[title="${CLOSE_TITLE}"]`).click();
+    await page.waitForTimeout(300);
+    const resizeClosed = await page.evaluate(() => window.__liveResizeListeners());
+    ok('closed tool windows hold no resize listener', resizeOpen > resizeBefore && resizeClosed === resizeBefore, JSON.stringify({ resizeBefore, resizeOpen, resizeClosed }));
+    await openShowcaseSettings();
 
     // Enter manual mode
     await page.getByText(START_TEXT).click();

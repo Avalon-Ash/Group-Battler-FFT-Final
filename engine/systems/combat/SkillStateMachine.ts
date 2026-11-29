@@ -2,11 +2,13 @@
 // ║  SkillStateMachine — 技能槽的狀態機                      ║
 // ║  職責：回答「這招現在能不能放、為什麼不能」（activationBlock）║
 // ║        並且是施法狀態欄位的唯一寫入處（前搖開始、推進與   ║
-// ║        奧義逐步扣魔、結束、主動取消、結算進冷卻、打斷懲罰）║
+// ║        奧義逐步扣魔、結束、主動取消、結算進冷卻、打斷懲罰；║
+// ║        冷卻遞減在 CooldownSystem，重置在 AgentLifecycle） ║
 // ║  [ARCH] 狀態機管「這招做到哪」；AI_MODE_GRAPH 管「單位想  ║
-// ║  做什麼」。AI 只問 activationBlock 和呼叫施放，不直接判斷  ║
-// ║  冷卻、魔力或控制。階段由 castingSkillIdx 與 curCDs 推導，║
-// ║  不另存一份。                                             ║
+// ║  做什麼」。放行以 activationBlock 為準（AI 的 SkillReady  ║
+// ║  與 CombatSystem 起手都問它）。BTRegistry 與              ║
+// ║  TargetingSystem 另直接讀 curCDs、mp 挑招，尚未收斂。     ║
+// ║  階段由 castingSkillIdx 與 curCDs 推導，不另存一份。      ║
 // ║  [ARCH] 事件與結算不在這裡：CastingEngine 發打斷事件，     ║
 // ║  CombatSystem 決定結算方式（瞬發、投射物、天降）。         ║
 // ╚══════════════════════════════════════════════════════════╝

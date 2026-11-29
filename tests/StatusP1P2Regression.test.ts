@@ -13,7 +13,6 @@ import { VFXSystem } from '../engine/presentation/vfx';
 import { CameraSystem } from '../engine/presentation/CameraSystem';
 import { SequenceSystem } from '../engine/presentation/visuals/SequenceSystem';
 import { GridSystem } from '../engine/systems/grid';
-import { EventPool } from '../engine/events/GameEventPool';
 import { selectUnitStatusView } from '../engine/systems/ui/views/status';
 import { isStatusActive, isStatusVisible } from '../engine/renderers/status/StatusActivity';
 
@@ -30,7 +29,7 @@ function fixture() {
     const target = new Agent('target', Team.BLUE, 0, 0, MAP);
     engine.agents.push(a, b, target);
     const flush = () => {
-        for (const event of engine.events) { StatusPresentationSystem.process(event, engine.agents); EventPool.release(event); }
+        for (const event of engine.events) StatusPresentationSystem.process(event, engine.agents);
         engine.events.length = 0;
     };
     return { engine, a, b, target, flush };

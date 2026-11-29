@@ -7,6 +7,7 @@ import { stopMovement } from "../movement/MotionCommands";
 import { EFFECT_KINDS, isIncapacitated } from "../../core/Effects";
 import { DR_CATEGORY_KINDS } from "../../../data/status/effect_defs";
 import type { DRCategory } from "../../../data/status/effect_defs";
+import type { EffectKind } from "../../../types";
 
 /** 狀態域 API：`banished` 只由本檔寫入，其餘模組透過這兩個函式。 */
 export function syncBanished(agent: Agent): void {
@@ -16,6 +17,15 @@ export function syncBanished(agent: Agent): void {
 /** 墜落出局等情境：強制清掉放逐旗標（計時器不動）。 */
 export function clearBanishedFlag(agent: Agent): void {
     agent.banished = false;
+}
+
+/**
+ * 效果結束（到期、被驅散、被別的效果清洗）時收掉附屬狀態：同名的身體外觀、指向施加者的來源。
+ * 剩餘時間由呼叫端歸零。放逐旗標與冰凍外觀由 update 依剩餘時間同步，不在這裡。
+ */
+export function endEffect(agent: Agent, kind: EffectKind): void {
+    if (agent.ccVisual === kind) agent.ccVisual = 'NONE';
+    if (kind === 'TAUNT' || kind === 'FEAR') agent.effects[kind].sourceId = null;
 }
 
 export class ControlSystem {
@@ -47,20 +57,7 @@ export class ControlSystem {
 
             slot.remaining = Math.max(0, slot.remaining - dt);
             if (slot.remaining <= 0) {
-                switch (k) {
-                    case 'STASIS':
-                        if (agent.ccVisual === 'STASIS') agent.ccVisual = 'NONE';
-                        break;
-                    case 'POLYMORPH':
-                        if (agent.ccVisual === 'POLYMORPH') agent.ccVisual = 'NONE';
-                        break;
-                    case 'INVINCIBLE':
-                        if (agent.ccVisual === 'INVINCIBLE') agent.ccVisual = 'NONE';
-                        break;
-                    case 'TAUNT':
-                        slot.sourceId = null;
-                        break;
-                }
+                endEffect(agent, k);
             } else {
                 switch (k) {
                     case 'POLYMORPH':
@@ -106,16 +103,11 @@ export class ControlSystem {
         // State Logic: Fear (Fleeing Movement)
         if (agent.effects.FEAR.remaining > 0) {
             if (!agent.isMoving && agent.fearMoveTimer <= 0) {
-                // Determine Flee Target: Source position or center if no source
+                // 逃離中心：施加恐懼的人；他已不在場上時退回上一個打到自己的人，都沒有就以自己為中心
                 let sourcePos = { q: agent.q, r: agent.r };
-                // Attempt to find the source of fear from combat logs or current target (approximate)
-                const taunter = engine.agents.find(a => a.id === agent.effects.TAUNT.sourceId);
-                if (taunter) {
-                    sourcePos = { q: taunter.q, r: taunter.r };
-                } else if (agent.lastHitSourceId) {
-                    const attacker = engine.agents.find(a => a.id === agent.lastHitSourceId);
-                    if (attacker) sourcePos = { q: attacker.q, r: attacker.r };
-                }
+                const threat = engine.agents.find(a => a.id === agent.effects.FEAR.sourceId)
+                    ?? engine.agents.find(a => a.id === agent.lastHitSourceId);
+                if (threat) sourcePos = { q: threat.q, r: threat.r };
 
                 const range = CONTROL_RULES.FEAR_SEARCH_RADIUS;
                 const center = { q: agent.q, r: agent.r };

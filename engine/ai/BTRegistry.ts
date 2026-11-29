@@ -6,7 +6,7 @@
 import type { Agent, GameEngine } from "../game";
 import { NodeState, AIState, MovementType, ActionState, Hex, Skill } from "../../types";
 import { HexUtils } from "../utils";
-import { HEX_SIZE, CAST_LOCKOUT, BT_RULES, COMBAT_PARAM, TARGET_RULES, PLAY_PARAM } from "../../constants";
+import { HEX_SIZE, CAST_LOCKOUT, BT_RULES, COMBAT_PARAM, TARGET_RULES, PLAY_PARAM, SKILL_SLOTS } from "../../constants";
 import { stopMovement } from "../systems/movement/MotionCommands";
 import { isActionBlocked, isIncapacitated } from "../core/Effects";
 import { planDashLanding, planRetreatLanding } from "../systems/combat/LandingPlanner";
@@ -680,7 +680,6 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
                 const castSkill = a.skills[a.castingSkillIdx];
                 if (castSkill) {
                     const myKey = HexUtils.key(a);
-                    const hazard = engine.getSpatialHazardsAt(a.q, a.r).find(h => !sameSide(h, a));
                     const isWarning = engine.isWarningTile(myKey);
                     let isFatal = false;
 
@@ -697,7 +696,8 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
                         }
                     }
                     
-                    if (!isFatal && hazard && !sameSide(hazard, a) && hazard.duration < a.castTimer) isFatal = true;
+                    // 腳下的敵方危害扛不扛得住照 HazardRisk；扛得住就放完這招再走
+                    if (!isFatal && !hazardTolerable(a, engine.getSpatialHazardsAt(a.q, a.r))) isFatal = true;
                     
                     if (isFatal) {
                         engine.log(a, 'DECISION', '中斷詠唱', '', `地面即將塌陷 (${timeToCollapse.toFixed(1)}s)，放棄詠唱 ${castSkill.name}`);
@@ -877,21 +877,22 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
 
         if (!a.target || sameSide(a.target, a)) return NodeState.FAILURE;
 
-        // 非對敵技能（治療／友軍增益／自身增益）在 Smart Cast 未命中條件時：
-        // 若是 Ult (0) 或 Active (1)，不可攔截並追擊敵軍，必須回傳 FAILURE 讓 BT 繼續嘗試下一槽位技能（如普攻），
-        // 直到所有技能皆無法施放時才由 Gap Close (slot 2) 推進。
-        if (idx !== undefined && idx < 2 && !isHostileSkill(skill)) {
+        // 只有普攻槽可以「追到就位後佔住這一 tick」；其他槽（大招、主動、機動）沒事可做就回 FAILURE，讓後面的槽位出手。
+        const isBasic = idx === SKILL_SLOTS.BASIC;
+        // 非普攻槽的非對敵技能（治療／友軍增益／自身增益）在 Smart Cast 未命中條件時不可攔截並追擊敵軍，
+        // 直到所有技能皆無法施放時才由 Gap Close（普攻槽）推進。
+        if (!isBasic && !isHostileSkill(skill)) {
             return NodeState.FAILURE;
         }
 
         // 若技能 range === 0，對敵 PBAOE 追擊射程為 Math.max(1, skill.aoeRadius || 1)，非對敵技能用普攻射程
-        const basicRange = a.skills[2]?.range || 1;
+        const basicRange = a.skills[SKILL_SLOTS.BASIC]?.range || 1;
         const chaseRange = (skill.range === 0)
             ? (isHostileSkill(skill) ? Math.max(1, skill.aoeRadius || 1) : Math.max(1, basicRange))
             : skill.range;
 
         if (!BTConditions["CanMove"](a, engine, {})) {
-            if (idx !== undefined && idx < 2) return NodeState.FAILURE;
+            if (!isBasic) return NodeState.FAILURE;
             // 走不動但目標已在射程內：算「就位」（SUCCESS），不是失敗。
             const eff = engine.getEffectiveRange(a, a.target.q, a.target.r, chaseRange);
             return HexUtils.dist(a, a.target) <= eff + COMBAT_PARAM.RANGE_TOLERANCE ? NodeState.SUCCESS : NodeState.FAILURE;
@@ -914,8 +915,8 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
         if (state === NodeState.RUNNING) {
             a.aiState = AIState.TRACKING;
             a.actionState = ActionState.WALKING;
-        } else if (state === NodeState.SUCCESS && idx !== undefined && idx < 2) {
-            // Ult / Active 的 Smart Cast 已失敗且無需移動：回傳 FAILURE 交給下一槽位技能出手，不可空轉吞掉此 tick
+        } else if (state === NodeState.SUCCESS && !isBasic) {
+            // 非普攻槽的 Smart Cast 已失敗且無需移動：回傳 FAILURE 交給下一槽位技能出手，不可空轉吞掉此 tick
             return NodeState.FAILURE;
         }
         return state;
