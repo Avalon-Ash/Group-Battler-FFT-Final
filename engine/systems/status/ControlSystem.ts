@@ -25,7 +25,7 @@ export function clearBanishedFlag(agent: Agent): void {
  */
 export function endEffect(agent: Agent, kind: EffectKind): void {
     if (agent.ccVisual === kind) agent.ccVisual = 'NONE';
-    if (kind === 'TAUNT') agent.effects[kind].sourceId = null;
+    if (kind === 'TAUNT' || kind === 'FEAR') agent.effects[kind].sourceId = null;
 }
 
 export class ControlSystem {
@@ -103,16 +103,11 @@ export class ControlSystem {
         // State Logic: Fear (Fleeing Movement)
         if (agent.effects.FEAR.remaining > 0) {
             if (!agent.isMoving && agent.fearMoveTimer <= 0) {
-                // Determine Flee Target: Source position or center if no source
+                // 逃離中心：施加恐懼的人；他已不在場上時退回上一個打到自己的人，都沒有就以自己為中心
                 let sourcePos = { q: agent.q, r: agent.r };
-                // Attempt to find the source of fear from combat logs or current target (approximate)
-                const taunter = engine.agents.find(a => a.id === agent.effects.TAUNT.sourceId);
-                if (taunter) {
-                    sourcePos = { q: taunter.q, r: taunter.r };
-                } else if (agent.lastHitSourceId) {
-                    const attacker = engine.agents.find(a => a.id === agent.lastHitSourceId);
-                    if (attacker) sourcePos = { q: attacker.q, r: attacker.r };
-                }
+                const threat = engine.agents.find(a => a.id === agent.effects.FEAR.sourceId)
+                    ?? engine.agents.find(a => a.id === agent.lastHitSourceId);
+                if (threat) sourcePos = { q: threat.q, r: threat.r };
 
                 const range = CONTROL_RULES.FEAR_SEARCH_RADIUS;
                 const center = { q: agent.q, r: agent.r };

@@ -163,6 +163,7 @@ export const CCManager = {
                     target.effects.FEAR.remaining = effectiveDuration;
                     target.effects.FEAR.max = effectiveDuration;
                     changes |= STATUS_CHANGE.DURATION;
+                    target.effects.FEAR.sourceId = source.id;
                 }
                 statusText = STATUS_VISUALS.FEAR.label;
                 statusColor = STATUS_VISUALS.FEAR.primaryColor;
