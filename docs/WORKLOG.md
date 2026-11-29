@@ -1639,3 +1639,12 @@
 - **驗證**：B 線在工作樹跑 lint、`npm test`（1746 則）、build（256.1 kB）、knip、`runtime-smoke`、`windows.e2e.mjs --only=play`（99 PASS，1 FAIL 是工作樹字型 403）；指揮在合併結果上重跑 lint、test、build。
 - **沒驗**：取消奧義詠唱後粒子是否真的不再爆開（只驗到事件送達、清除函式有跑）；暫停中下的指令那一 tick 的 `CAST_CANCEL` 仍會被清掉；戰鬥中放置單位的 `SPAWN` 畫面。
 - **回退**：`8fe2a2ea` 可單獨 revert；其餘只有測試與文件。
+
+### EJ. 2026-11-29 回放的規則版本與畫面提示（B 線 Sonnet 5.5 子代理，分支 `feat/replay-rules`，工作樹 `_wt_soak_hang`，從 main `22b4591f`；使用者 11-29 同意改回放格式；文件 `docs/plans/play-leftovers.md` §3；指揮合併時寫本節）
+
+- **做法**：`ReplayFile.rules?`（選填），值是 `tools/balance/fingerprint.baseline.json` 去掉 CR 後的 sha1 前 12 碼，`vite.config.ts` 建置時算好、`define: __RULES_ID__` 注入（比照 `__BUILD_ID__`）。`exportReplay` 寫入；`isReplayFile` 接受沒有這欄的舊檔。`ReplayIO.check` 回傳 `versionMismatch`、`rulesMismatch`、`mayDiffer`：規則不同一定提示；沒有 `rules` 的舊檔視為規則未知，build 也不同才提示；規則相同、build 不同時靜默。提示是 `components/ui/ReplayNotice.tsx`（`React.lazy`，沿用 `FactionWarning` 的卡片樣式，英文「Recorded with older rules — playback may differ」，可關閉、不擋操作）。
+- **限制**：規則改了卻沒重錄指紋基準時，`RULES_ID` 不變、不會提示；沒有自動閘門檢查（`npm test` 不比對基準檔）。只因工具佈陣、步長這類原因重錄基準也會讓所有舊回放被提示（誤報不漏報）。
+- **效能基準回放**：`public/replays/bench-magma-20.json` 沒有 `rules`、build 是舊的，所以會提示；`perf-frames.mjs` 的 `replay_magma20` 場景載入後先按掉提示（卡片有 `backdrop-filter`）。這一行沒跑過 `perf:frames`；其他量測工具不用這份回放。
+- **驗證**：`tests/ReplayIO.test.ts` 11 則（新增 8 則，修前 7 則紅）；e2e `runReplayNoticeSuite`（`--only=replay-notice`，五種組合、可視區、關閉、關掉後回放繼續）全過。B 線在工作樹跑 lint、`npm test`（1754 則）、build（256.4 kB）、knip；`--only=play` 另有 PLAY K4 偶發一項（單跑 iPhone 橫向那組過）與工作樹字型 403。指揮在合併結果上重跑 lint、test、build。
+- **沒驗**：真的 K2 之前錄的回放的畫面；手機版面；`perf:frames` 的 `replay_magma20` 數字。
+- **回退**：revert 本節的合併 commit；新欄位選填，舊檔照常載入。
