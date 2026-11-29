@@ -46,7 +46,8 @@ describe('Constants Barrel Contract', () => {
 
     it('各領域檔之間沒有重名匯出（值與型別，含沒轉發的檔）', () => {
         const paths = domainFiles.map((f) => path.join(DOMAIN_DIR, f));
-        const program = ts.createProgram(paths, { target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, noLib: true, types: [] });
+        // noResolve：只解析領域檔本身（彼此的轉匯出仍接得起來），不順著 import 讀整個型別樹
+        const program = ts.createProgram(paths, { target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, noLib: true, noResolve: true, types: [] });
         const checker = program.getTypeChecker();
         const owners = new Map<string, string[]>();
         domainFiles.forEach((file, i) => {
