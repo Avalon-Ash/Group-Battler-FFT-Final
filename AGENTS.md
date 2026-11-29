@@ -30,9 +30,10 @@
    - To change state that another system owns, call the API that field's owner exports (owners are listed in `engine/core/AgentOwnership.ts`); never write another system's fields directly. `engine.bus` (`EventBus`) is for notifications only: its subscribers are presentation, audio, UI and the composition layer. Simulation code must not subscribe to the bus (except `UI_COMMAND`), because replay fast-forward mutes it (`tests/SimBusListeners.test.ts`, ADR 0019, ADR 0027).
    - Allocate events through `GameEventPool` (`engine/events/GameEventPool.ts`) to avoid GC pressure. Visual/game events pushed with `engine.pushEvent` are queued and dispatched at the end of the tick; `engine.bus` is the synchronous notification channel.
 
-4. **No heavy graphics dependencies**:
-   - The world is drawn with HTML5 Canvas 2D and procedural materials (`engine/graphics/materials/NoiseLib.ts`, `MaterialPainter.ts`). Today the WebGL code is the lighting and post pass in `engine/renderers/lighting/` (raw WebGL2 API, ADR 0029; its geometry mask draws sprite instances captured through `engine/renderers/SpriteCapture.ts`, ADR 0032). ADR 0035 (2026-11-29) sets the direction to draw the world with WebGL and lifts the restriction on where WebGL may be used. With the pass off or WebGL2 unavailable the frame must equal the Canvas 2D path.
-   - Rendering libraries are no longer banned (ADR 0035); which one, if any, is decided by the architecture plan, not by individual tasks.
+4. **Rendering technique is not restricted (ADR 0036, 2026-11-29)**:
+   - Libraries, graphics API, 2D or 3D, real-time lighting, post-processing and shader effects are all allowed. What the project actually uses is decided by the architecture plan `docs/plans/render-arch.md` (ADR 0037, proposed: real-time 3D world on three.js with a WebGL2 baseline), not by individual tasks.
+   - The current renderer is still the Canvas 2D world plus the WebGL2 lighting pass in `engine/renderers/lighting/` (ADR 0029 to 0034). When a task edits that old renderer, its ADRs and `engine/renderers/RenderSpec.ts` still apply, and with the lighting pass off or WebGL2 unavailable the frame must equal the Canvas 2D path. They do not constrain the new renderer.
+   - In the new renderer, import three.js only under `engine/render3d/` and build tools, and never upload a 2D canvas (or an `ImageBitmap` made from one) as a texture inside the render loop.
 
 5. **Mutation gate**:
    - Combat and status changes go through their System pipelines.
