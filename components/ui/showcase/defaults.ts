@@ -1,4 +1,5 @@
 
+import { MATRIX_RAIN_COLORS } from '../../../constants';
 import { MatrixConfig } from './types';
 
 const DEFAULT_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" +
@@ -18,9 +19,9 @@ export const DEFAULT_MATRIX_CONFIG: MatrixConfig = {
     streamGap: 0.2,       // Small gap by default
     volatility: 0.05,
     charSet: DEFAULT_CHARS,
-    textColor: '#06b6d4',
-    headColor: '#ffffff',
-    bgColor: '#020617',
+    textColor: MATRIX_RAIN_COLORS.TEXT,
+    headColor: MATRIX_RAIN_COLORS.HEAD,
+    bgColor: MATRIX_RAIN_COLORS.BACKGROUND,
     bgOpacity: 0.5,
     textOpacity: 1.0
 };

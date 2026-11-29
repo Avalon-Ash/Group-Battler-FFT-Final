@@ -164,6 +164,13 @@ export const GAME_APP_PARAM = {
     WARNING_MS: 2500,
 } as const;
 
+/** 矩陣雨的預設顏色（展示設定裡使用者可改，改過的存在 localStorage） */
+export const MATRIX_RAIN_COLORS = {
+    TEXT: '#06b6d4',
+    HEAD: '#ffffff',
+    BACKGROUND: '#020617',
+} as const;
+
 /** 具名參數：保持原值與運算次序。 */
 export const MATRIX_RAIN_PARAM = {
     /** 離畫面邊界的清除餘量（px） */
