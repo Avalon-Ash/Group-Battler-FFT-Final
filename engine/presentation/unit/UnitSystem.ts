@@ -124,6 +124,31 @@ export class UnitRenderSystem {
         this.drawAssembly(ctx, agent, frame.footX, frame.floorY, globalTime, false, true, layout, frame.groundH);
     }
 
+    /**
+     * 只畫棋座（打光的玩法標示遮罩用，LightingPass.tag）：原點、墜落淡出同 drawAssembly，棋座同 UnitShadowPainter.drawBase。回傳有沒有畫（死亡、出界不畫）。
+     */
+    public drawPedestal(ctx: CanvasRenderingContext2D, frame: UnitFrame, layout: HexLayout): boolean {
+        const agent = frame.agent;
+        if (agent.hp <= 0 || agent.fullyDead || agent.outOfBounds) return false;
+        ctx.save();
+        ctx.translate(frame.footX, frame.floorY);
+        UnitRenderSystem.applyFallAlpha(ctx, agent);
+        UnitShadowPainter.drawBase(ctx, agent, 0, 0, layout);
+        ctx.restore();
+        return true;
+    }
+
+    /** drawPedestal 畫的棋座矩形（世界座標，同一個原點；UnitShadowPainter.baseRect） */
+    public pedestalRect(frame: UnitFrame, out: { x0: number; y0: number; x1: number; y1: number }) {
+        return UnitShadowPainter.baseRect(frame.footX, frame.floorY, out);
+    }
+
+    /** 墜落（縮圈塌陷）：影子、本體、核心整組淡出（drawAssembly、drawPedestal 共用）；翻滾與縮小在 UnitBodyPainter */
+    private static applyFallAlpha(ctx: CanvasRenderingContext2D, agent: Agent): void {
+        const fall = agent.hp > 0 ? unitFallProgress(agent.physics.z) : 0;
+        if (fall > 0) ctx.globalAlpha *= unitFallAlpha(fall);
+    }
+
     /** 屍體的剪影（打光幾何遮罩用；同一個 UnitDeathPainter，含擊飛彈跳、淡出不透明度與下沉，原點同 drawSilhouette） */
     public drawCorpseSilhouette(ctx: CanvasRenderingContext2D, frame: UnitFrame, globalTime: number) {
         const agent = frame.agent;
@@ -148,9 +173,7 @@ export class UnitRenderSystem {
     ) {
         ctx.save();
         ctx.translate(drawX, drawY);
-        // 墜落（縮圈塌陷）：影子、本體、核心整組淡出；翻滾與縮小在 UnitBodyPainter
-        const fall = agent.hp > 0 ? unitFallProgress(agent.physics.z) : 0;
-        if (fall > 0) ctx.globalAlpha *= unitFallAlpha(fall);
+        UnitRenderSystem.applyFallAlpha(ctx, agent);
 
         if (!isSilhouette) {
             if (agent.hp > 0) {
