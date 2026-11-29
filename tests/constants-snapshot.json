@@ -2580,7 +2580,8 @@
       "HEIGHT": 95,
       "FRONT": 40,
       "KNEE": 0.1,
-      "ON_OBSTACLE": 0.45
+      "ON_OBSTACLE": 0.45,
+      "ON_UNIT": 0.2
     },
     "PART_LIGHT": {
       "MAX": 64,
@@ -2591,7 +2592,8 @@
       "KNEE": 0.15,
       "ON_OBSTACLE": 0.45,
       "SHADOW_STEPS": 0,
-      "CORE_SCALE": 0.35
+      "CORE_SCALE": 0.35,
+      "ON_UNIT": 1
     },
     "MASK_SCALE": 0.5,
     "EMISSIVE_GAIN": 1.2,
@@ -2604,9 +2606,9 @@
     "INFO_COVERAGE": 2.6,
     "GLOW_COVERAGE": 1.4,
     "UNIT_FILL": [
-      0.46,
-      0.46,
-      0.5
+      0.2,
+      0.21,
+      0.27
     ],
     "GLOW_LIGHT": {
       "DOWNSCALE": 8,
@@ -2691,6 +2693,23 @@
           0.92
         ]
       }
+    },
+    "UNIT_KEY": {
+      "COLOR": [
+        1,
+        0.95,
+        0.88
+      ],
+      "INTENSITY": 1.8,
+      "DIR": [
+        -0.85,
+        0.35,
+        0.4
+      ],
+      "WRAP": 0.1,
+      "BEVEL_GAIN": 2.5,
+      "FOOT_SHADE": 0.9,
+      "FOOT_REACH": 30
     }
   }
 }

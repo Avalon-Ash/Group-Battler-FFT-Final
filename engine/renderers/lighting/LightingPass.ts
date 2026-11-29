@@ -34,8 +34,8 @@
 // ║   PART_LIGHT.MAX 和單位的光分開算。                          ║
 // ║  每幀流程：幾何遮罩 → 投影物貼圖 → 點光（instance 矩形，加法，含投影） ║
 // ║  → 零件的光（同一種矩形，PART_LIGHT.SHADOW_STEPS）          ║
-// ║  → 著色（環境光、月光與投影、接觸暗部、邊光、自發光、背景   ║
-// ║  調色）→ 泛光 → 特效餘光（泛光再抹開，留給下一幀當光源）    ║
+// ║  → 著色（環境光、月光與投影、接觸暗部、邊光、單位的補光與   ║
+// ║  方向主光 UNIT_KEY、自發光、背景調色）→ 泛光 → 特效餘光（泛光再抹開，留給下一幀當光源）    ║
 // ║  → 合成（曝光、暗角、色調映射；特效亮部保色相，ADR 0033）。 ║
 // ║  [ARCH] 通道不能用（render target 建不起來、context 遺失）  ║
 // ║         時 present 把世界畫布原樣疊回主畫布；context 還原   ║
@@ -692,6 +692,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
             this.f1(pLight, 'uLift', LIGHTING.GEO.MAX_HEIGHT);
             this.f1(pLight, 'uKnee', LIGHTING.UNIT_LIGHT.KNEE);
             this.f1(pLight, 'uObstacleLight', LIGHTING.UNIT_LIGHT.ON_OBSTACLE);
+            this.f1(pLight, 'uUnitLight', LIGHTING.UNIT_LIGHT.ON_UNIT);
             this.drawInstances(this.lightData, this.lightCount);
         }
         // 2b. 仿光效零件的光：同一種矩形，加法疊在單位光之後（取樣步數 PART_LIGHT.SHADOW_STEPS，0＝不帶投影）
@@ -703,6 +704,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
             this.f1(pPartLight, 'uLift', LIGHTING.GEO.MAX_HEIGHT);
             this.f1(pPartLight, 'uKnee', P.KNEE);
             this.f1(pPartLight, 'uObstacleLight', P.ON_OBSTACLE);
+            this.f1(pPartLight, 'uUnitLight', P.ON_UNIT);
             this.drawInstances(this.partData, this.partCount);
         }
 
@@ -718,6 +720,13 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         // 上一幀留下的特效餘光（這一幀的在步驟 4 之後才更新）
         this.bindTexture(pShade, TEX_GLOW_LIGHT, 'tGlowLight', tGlowA.tex);
         this.f3(pShade, 'uUnitFill', LIGHTING.UNIT_FILL, 1);
+        const K = LIGHTING.UNIT_KEY;
+        this.f3(pShade, 'uKeyCol', K.COLOR, K.INTENSITY);
+        this.f3(pShade, 'uKeyDir', K.DIR, 1 / Math.hypot(K.DIR[0], K.DIR[1], K.DIR[2]));
+        this.f1(pShade, 'uKeyWrap', K.WRAP);
+        this.f1(pShade, 'uKeyBevel', K.BEVEL_GAIN);
+        this.f1(pShade, 'uFootShade', K.FOOT_SHADE);
+        this.f1(pShade, 'uFootReach', K.FOOT_REACH);
         this.f1(pShade, 'uGlowCoverage', LIGHTING.GLOW_COVERAGE);
         this.f1(pShade, 'uInfoCoverage', LIGHTING.INFO_COVERAGE);
         this.f1(pShade, 'uGlowLight', GL.STRENGTH);

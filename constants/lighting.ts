@@ -53,6 +53,32 @@ export const LIGHTING = {
         KNEE: 0.10,
         /** 點光打在障礙物（樹、岩柱、冰晶）上的倍率：它們整面朝鏡頭，不減弱會比地上的光池還亮 */
         ON_OBSTACLE: 0.45,
+        /**
+         * 這種光打在單位身上的倍率（unit-light，docs/plans/unit-light.md）：腳前光只負責地上的光池（單位在哪裡），
+         * 單位自己的亮度由 UNIT_KEY＋UNIT_FILL 撐起。1＝改版前（光高 95、往前 40，離頭最近，頭部過曝）。
+         * 0.2：留一點暖色，單位站在別人的光池裡仍看得出受光；和 UNIT_KEY、UNIT_FILL 一起調（三者加起來是單位的曝光預算）。
+         */
+        ON_UNIT: 0.2,
+    },
+
+    /**
+     * 單位的方向主光（角色光，只打在單位像素上；unit-light）：從畫面左上、偏向鏡頭照過來，和 Blender 烘焙的太陽同側，
+     * 讓單位有亮面與暗面（輪廓法線只左右彎，GEO.BEVEL）。DIR＝指向光源（地面座標，同 LightingLook.moonDir），不必正規化；
+     * 受光＝COLOR × INTENSITY × max((N·L + WRAP) ÷ (1 + WRAP), 0)，WRAP 讓背光面不掉到全黑（0＝背光面只剩 UNIT_FILL）。
+     * INTENSITY 0（加上 UNIT_LIGHT.ON_UNIT 1、UNIT_FILL [0.46, 0.46, 0.5]、FOOT_SHADE 1）＝改版前的畫面。
+     * 數值在 perf:lit --zoom 2.5 的單位近拍上調（WORKLOG §2 EC）：主光幾乎從側面來（x −0.85），亮暗面才分得出來；
+     * 中性偏暖白，不染陣營色（舊的腳前光是橘色，藍方的藍被吃掉）。
+     */
+    UNIT_KEY: {
+        COLOR: [1.0, 0.95, 0.88] as RGB,
+        INTENSITY: 1.8,
+        DIR: [-0.85, 0.35, 0.4] as RGB,
+        WRAP: 0.1,
+        /** 主光看到的左右彎＝GEO.BEVEL × 這個倍率（GEO.BEVEL 也管障礙物的月光，不能為單位單獨調）；1＝和月光同一個法線 */
+        BEVEL_GAIN: 2.5,
+        /** 腳邊的補光與主光壓到這個比例，往上 FOOT_REACH（世界像素，離腳底的高度）恢復；1＝不壓。壓太多棋座的陣營色框會暗掉 */
+        FOOT_SHADE: 0.9,
+        FOOT_REACH: 30,
     },
 
     /**
@@ -76,6 +102,8 @@ export const LIGHTING = {
         KNEE: 0.15,
         /** 打在障礙物上的倍率（同 UNIT_LIGHT.ON_OBSTACLE） */
         ON_OBSTACLE: 0.45,
+        /** 打在單位上的倍率（同 UNIT_LIGHT.ON_UNIT）：特效照亮施法者與目標是動態的重點，照舊全亮 */
+        ON_UNIT: 1,
         /** 沿地面找遮擋的取樣步數（0＝不帶投影；手機假設，P4 在桌機分不出兩者，lighting-cost.md §5.1） */
         SHADOW_STEPS: 0,
         /** 縮小核心：照原圖縮到這個比例再畫（世界畫布與特效遮罩各一次）；0＝只有光 */
@@ -104,8 +132,11 @@ export const LIGHTING = {
      */
     INFO_COVERAGE: 2.6,
     GLOW_COVERAGE: 1.4,
-    /** 單位的保底受光（加在環境光上）：沒站在任何光池裡的單位仍然認得出職業與陣營 */
-    UNIT_FILL: [0.46, 0.46, 0.50] as RGB,
+    /**
+     * 單位的補光（加在環境光上，背光面的亮度）：沒站在任何光池裡的單位仍然認得出職業與陣營。
+     * 偏冷、弱（亮面交給 UNIT_KEY）；改版前 [0.46, 0.46, 0.50] 加上腳前光把單位打到接近飽和（WORKLOG §2 EC）。
+     */
+    UNIT_FILL: [0.2, 0.21, 0.27] as RGB,
     /**
      * 特效照亮周圍：把上一幀泛光的亮部再縮小、抹開，當成一層光加在這一幀的受光面上（延遲一幀，肉眼看不出）。
      * DOWNSCALE＝相對主畫布的縮小倍率，PASSES＝模糊來回次數，STRENGTH＝光的強度。
