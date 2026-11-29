@@ -1,8 +1,10 @@
-import { BT_RULES, COMBAT_PARAM, MOVEMENT_RULES, GRID_OVERLAY, PATH_RULES } from '../../../constants';
 // ╔══════════════════════════════════════════════════════════╗
 // ║  MovementSystem — 單位移動路徑執行                      ║
-// ║  職責：路徑跟隨 / 等角 3D 座標插值 / 跳躍拋物線          ║
+// ║  職責：路徑排程（沿用／換路／堵住）、脫困強制步、        ║
+// ║        背水一戰向心牽引。逐 tick 推進與座標插值在        ║
+// ║        MotionEngine，同格排解在 StackingResolver。       ║
 // ╚══════════════════════════════════════════════════════════╝
+import { BT_RULES, COMBAT_PARAM, MOVEMENT_RULES, GRID_OVERLAY, PATH_RULES } from '../../../constants';
 
 import { Agent } from "../../core/Agent";
 import { HexUtils } from "../../utils";
