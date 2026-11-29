@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { HexUtils } from '../engine/utils';
-import { EventPool } from '../engine/events/GameEventPool';
+import { createGameEvent } from '../engine/events/GameEventPool';
 import { EventBus } from '../engine/events/EventBus';
 import { Selector, Sequence, Condition, Action } from '../engine/behaviorTree';
 import { Agent } from '../engine/core/Agent';
@@ -31,31 +31,18 @@ describe('HexUtils', () => {
     });
 });
 
-describe('GameEventPool', () => {
+describe('createGameEvent', () => {
     it('REGRESSION: HIT_FX keeps absorbed (shield spark depends on it)', () => {
-        const e = EventPool.get('HIT_FX', { x: 1, y: 2 }, { value: 50, absorbed: 12, text: 'FX' });
+        const e = createGameEvent('HIT_FX', { x: 1, y: 2 }, { value: 50, absorbed: 12, text: 'FX' });
         expect(e.absorbed).toBe(12);
         expect(e.pos).toEqual({ x: 1, y: 2 });
-        EventPool.release(e);
-        const e2 = EventPool.get('HIT_FX', { x: 0, y: 0 });
-        expect(e2.absorbed).toBeUndefined();
+        expect(createGameEvent('HIT_FX', { x: 0, y: 0 }).absorbed).toBeUndefined();
     });
 
-    it('REGRESSION: CAST_BREAK keeps hexes and clears reference on release', () => {
+    it('REGRESSION: CAST_BREAK keeps hexes', () => {
         const hexes = [{ q: 1, r: 2 }, { q: 2, r: 2 }] as const;
-        const e = EventPool.get('CAST_BREAK', { x: 1, y: 2 }, { hexes });
-        try {
-            expect(e.hexes).toBe(hexes);
-        } finally {
-            EventPool.release(e);
-        }
-        expect(e.hexes).toBeUndefined();
-        const e2 = EventPool.get('CAST_BREAK', { x: 0, y: 0 });
-        try {
-            expect(e2.hexes).toBeUndefined();
-        } finally {
-            EventPool.release(e2);
-        }
+        expect(createGameEvent('CAST_BREAK', { x: 1, y: 2 }, { hexes }).hexes).toBe(hexes);
+        expect(createGameEvent('CAST_BREAK', { x: 0, y: 0 }).hexes).toBeUndefined();
     });
 });
 

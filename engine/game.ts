@@ -4,15 +4,13 @@
 // ║  職責：tick 主迴圈、系統初始化、Agent 生命週期派發               ║
 // ║  [ARCH] engine.vfx 為 getter，指向 engine.renderer.vfx           ║
 // ║                                                                  ║
-// ║  [事件通道規範 SSOT Architecture Contract]                        ║
-// ║  1. 視覺事件 (Visual Events) → engine.events[] / pushEvent:      ║
-// ║     - 池化生命週期管理 (GameEventPool)，降低 GC 壓力             ║
-// ║     - 在 tick 結尾批次發送給 VisualSystem (HUD, VFX, Sequence)   ║
-// ║     - 嚴禁包含任何邏輯/系統間副作用                              ║
-// ║  2. 系統間通知 (System-to-System) → engine.bus (EventBus):        ║
-// ║     - 完全型別安全 (EventMap master contract)                     ║
-// ║     - 系統間解藕通訊 (Director, Announcer, Renderer, Zones)       ║
-// ║     - 發布/訂閱模型，嚴禁系統間直接跨越 facade 呼叫私有方法       ║
+// ║  [事件通道（ADR 0027）]                                          ║
+// ║  1. 視覺事件 → engine.events[] / pushEvent（每次新建物件）:      ║
+// ║     - tick 結尾批次交給表現層（HUD、VFX、序列）與音訊            ║
+// ║     - 不帶任何模擬邏輯                                           ║
+// ║  2. engine.bus（型別見 EventMap）只做通知:                       ║
+// ║     - 訂閱者是表現層、音訊、UI；模擬層只收 UI_COMMAND            ║
+// ║     - 改別的系統擁有的狀態，直接呼叫擁有者開的 API               ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
 import { factorySkills } from "./core/MatchSnapshot";
@@ -38,7 +36,7 @@ import { TimeSystem } from "./systems/TimeSystem";
 import { VictorySystem } from "./systems/VictorySystem"; 
 import { ZoneSystem } from "./systems/ZoneSystem"; 
 import { EventBus } from "./events/EventBus";
-import { EventPool } from "./events/GameEventPool";
+import { createGameEvent } from "./events/GameEventPool";
 import type { GameEventOpts } from "./events/GameEventPool"; 
 import { CooldownSystem } from "./systems/status/CooldownSystem";
 import { EffectSystem } from "./systems/status/EffectSystem";
@@ -241,7 +239,7 @@ export class GameEngine implements SpatialProvider {
      * 系統間通知請走 this.bus.emit()。
      */
     public pushEvent(type: GameEventType, pos: Point, opts: GameEventOpts = {}) {
-        const evt = EventPool.get(type, pos, opts);
+        const evt = createGameEvent(type, pos, opts);
         this.events.push(evt);
     }
 
