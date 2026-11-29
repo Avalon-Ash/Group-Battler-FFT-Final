@@ -29,6 +29,14 @@ export interface LightingLook {
     exposure: number;
     /** 環境（地形、障礙物、背景）打光前保留的彩度；單位、特效、玩法標示保留原彩度 */
     envChroma: number;
+    /**
+     * 單位的補光（加在環境光上，背光面的亮度；unit-light）：沒站在任何光池裡的單位仍然認得出職業與陣營。
+     * 改版前全群系 [0.46, 0.46, 0.50]，加上腳前光把單位打到接近飽和（WORKLOG §2 EC）。
+     */
+    unitFill: RGB;
+    /** 單位方向主光（UNIT_KEY）的顏色與強度（強度乘在顏色上）；方向、包覆、腳邊壓暗在 UNIT_KEY，全群系共用 */
+    unitKey: RGB;
+    unitKeyIntensity: number;
 }
 
 export const LIGHTING = {
@@ -55,8 +63,8 @@ export const LIGHTING = {
         ON_OBSTACLE: 0.45,
         /**
          * 這種光打在單位身上的倍率（unit-light，docs/plans/unit-light.md）：腳前光只負責地上的光池（單位在哪裡），
-         * 單位自己的亮度由 UNIT_KEY＋UNIT_FILL 撐起。1＝改版前（光高 95、往前 40，離頭最近，頭部過曝）。
-         * 0.2：留一點暖色，單位站在別人的光池裡仍看得出受光；和 UNIT_KEY、UNIT_FILL 一起調（三者加起來是單位的曝光預算）。
+         * 單位自己的亮度由 UNIT_KEY＋補光（LightingLook.unitFill）撐起。1＝改版前（光高 95、往前 40，離頭最近，頭部過曝）。
+         * 0.2：留一點暖色，單位站在別人的光池裡仍看得出受光；和主光、補光一起調（三者加起來是單位的曝光預算）。
          */
         ON_UNIT: 0.2,
     },
@@ -64,14 +72,12 @@ export const LIGHTING = {
     /**
      * 單位的方向主光（角色光，只打在單位像素上；unit-light）：從畫面左上、偏向鏡頭照過來，和 Blender 烘焙的太陽同側，
      * 讓單位有亮面與暗面（輪廓法線只左右彎，GEO.BEVEL）。DIR＝指向光源（地面座標，同 LightingLook.moonDir），不必正規化；
-     * 受光＝COLOR × INTENSITY × max((N·L + WRAP) ÷ (1 + WRAP), 0)，WRAP 讓背光面不掉到全黑（0＝背光面只剩 UNIT_FILL）。
-     * INTENSITY 0（加上 UNIT_LIGHT.ON_UNIT 1、UNIT_FILL [0.46, 0.46, 0.5]、FOOT_SHADE 1）＝改版前的畫面。
-     * 數值在 perf:lit --zoom 2.5 的單位近拍上調（WORKLOG §2 EC）：主光幾乎從側面來（x −0.85），亮暗面才分得出來；
-     * 中性偏暖白，不染陣營色（舊的腳前光是橘色，藍方的藍被吃掉）。
+     * 受光＝顏色 × 強度 × max((N·L + WRAP) ÷ (1 + WRAP), 0)，WRAP 讓背光面不掉到全黑（0＝背光面只剩補光）。
+     * 顏色與強度依群系（LightingLook.unitKey、unitKeyIntensity）；這裡是全群系共用的方向與形狀。
+     * 強度 0（加上 UNIT_LIGHT.ON_UNIT 1、補光 [0.46, 0.46, 0.5]、FOOT_SHADE 1）＝改版前的畫面。
+     * 數值在 perf:lit --zoom 2.5 的單位近拍上調（WORKLOG §2 EC）：主光幾乎從側面來（x −0.85），亮暗面才分得出來。
      */
     UNIT_KEY: {
-        COLOR: [1.0, 0.95, 0.88] as RGB,
-        INTENSITY: 1.8,
         DIR: [-0.85, 0.35, 0.4] as RGB,
         WRAP: 0.1,
         /** 主光看到的左右彎＝GEO.BEVEL × 這個倍率（GEO.BEVEL 也管障礙物的月光，不能為單位單獨調）；1＝和月光同一個法線 */
@@ -132,11 +138,6 @@ export const LIGHTING = {
      */
     INFO_COVERAGE: 2.6,
     GLOW_COVERAGE: 1.4,
-    /**
-     * 單位的補光（加在環境光上，背光面的亮度）：沒站在任何光池裡的單位仍然認得出職業與陣營。
-     * 偏冷、弱（亮面交給 UNIT_KEY）；改版前 [0.46, 0.46, 0.50] 加上腳前光把單位打到接近飽和（WORKLOG §2 EC）。
-     */
-    UNIT_FILL: [0.2, 0.21, 0.27] as RGB,
     /**
      * 特效照亮周圍：把上一幀泛光的亮部再縮小、抹開，當成一層光加在這一幀的受光面上（延遲一幀，肉眼看不出）。
      * DOWNSCALE＝相對主畫布的縮小倍率，PASSES＝模糊來回次數，STRENGTH＝光的強度。
@@ -216,6 +217,10 @@ export const LIGHTING = {
         skyMoon: 0.25,
         exposure: 1.25,
         envChroma: 0.5,
+        // 補光偏冷、弱（亮面交給主光）；主光中性偏暖白，不染陣營色（舊的腳前光是橘色，藍方的藍被吃掉）
+        unitFill: [0.2, 0.21, 0.27],
+        unitKey: [1.0, 0.95, 0.88],
+        unitKeyIntensity: 1.8,
     } as LightingLook,
 
     /** 群系覆寫（鍵＝SceneConfig.textureType）；沒列到的群系用 BASE */
@@ -226,5 +231,8 @@ export const LIGHTING = {
         FOREST: { envChroma: 0.64 },
         // 沙的橘色降彩後被藍色月光染成粉紫：月光與環境光往中性靠，彩度多留一點
         DESERT: { envChroma: 0.7, ambient: [0.10, 0.10, 0.165], moonColor: [0.82, 0.80, 0.92] },
+        // 暗藍底：環境光本身偏藍，冷補光疊上去單位的暗面也是藍的，和地面分不開（第三輪盲評「偏暗、偏平」）。
+        // 補光改中性、主光偏暖，冷暖對比把單位從地面分出來；強度受 tb_a1 頭部過曝上限 230 限制（開案書 §6，WORKLOG §2 EC）
+        VOID: { unitFill: [0.26, 0.25, 0.24], unitKey: [1.0, 0.86, 0.70], unitKeyIntensity: 2.0 },
     } as Readonly<Record<string, Partial<LightingLook>>>,
 } as const;

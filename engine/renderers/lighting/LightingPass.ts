@@ -719,9 +719,9 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         this.bindTexture(pShade, TEX_INFO, 'tInfo', this.infoTex);
         // 上一幀留下的特效餘光（這一幀的在步驟 4 之後才更新）
         this.bindTexture(pShade, TEX_GLOW_LIGHT, 'tGlowLight', tGlowA.tex);
-        this.f3(pShade, 'uUnitFill', LIGHTING.UNIT_FILL, 1);
+        this.f3(pShade, 'uUnitFill', look.unitFill, 1);
         const K = LIGHTING.UNIT_KEY;
-        this.f3(pShade, 'uKeyCol', K.COLOR, K.INTENSITY);
+        this.f3(pShade, 'uKeyCol', look.unitKey, look.unitKeyIntensity);
         this.f3(pShade, 'uKeyDir', K.DIR, 1 / Math.hypot(K.DIR[0], K.DIR[1], K.DIR[2]));
         this.f1(pShade, 'uKeyWrap', K.WRAP);
         this.f1(pShade, 'uKeyBevel', K.BEVEL_GAIN);

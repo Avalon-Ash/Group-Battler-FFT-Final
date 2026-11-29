@@ -39,7 +39,8 @@ export async function openFrozenPage(context, url, install, extraQuery = '&lit=0
 /**
  * Runs in the page: deep-merge a patch (parsed `--lighting` JSON) into the live LIGHTING table, e.g. '{"PART_LIGHT":{"MAX":0}}'.
  * Only for look comparisons (the shipped values stay in constants/lighting.ts). Fields the pass reads per frame take effect
- * on the next frame; BASE/BIOME are cached per biome by LightingPass.lookFor, so patching them does nothing.
+ * on the next frame; BASE/BIOME are merged and cached per biome by LightingPass.lookFor, so the cache is cleared here
+ * (a pass that does not exist yet starts with an empty cache).
  */
 export async function overrideLighting(patch) {
     const { LIGHTING } = await import('/constants.ts');
@@ -51,6 +52,8 @@ export async function overrideLighting(patch) {
         }
     };
     merge(LIGHTING, patch, '');
+    const { getLightingPass } = await import('/engine/renderers/lighting/LightingGate.ts');
+    getLightingPass()?.looks.clear();
 }
 
 export function rebuildFrozenMap(page, sceneId, seed) {

@@ -2605,11 +2605,6 @@
     "INFO_GAIN": 1,
     "INFO_COVERAGE": 2.6,
     "GLOW_COVERAGE": 1.4,
-    "UNIT_FILL": [
-      0.2,
-      0.21,
-      0.27
-    ],
     "GLOW_LIGHT": {
       "DOWNSCALE": 8,
       "PASSES": 3,
@@ -2671,7 +2666,18 @@
       "skyAmbient": 1.5,
       "skyMoon": 0.25,
       "exposure": 1.25,
-      "envChroma": 0.5
+      "envChroma": 0.5,
+      "unitFill": [
+        0.2,
+        0.21,
+        0.27
+      ],
+      "unitKey": [
+        1,
+        0.95,
+        0.88
+      ],
+      "unitKeyIntensity": 1.8
     },
     "BIOME": {
       "MAGMA": {
@@ -2692,15 +2698,22 @@
           0.8,
           0.92
         ]
+      },
+      "VOID": {
+        "unitFill": [
+          0.26,
+          0.25,
+          0.24
+        ],
+        "unitKey": [
+          1,
+          0.86,
+          0.7
+        ],
+        "unitKeyIntensity": 2
       }
     },
     "UNIT_KEY": {
-      "COLOR": [
-        1,
-        0.95,
-        0.88
-      ],
-      "INTENSITY": 1.8,
       "DIR": [
         -0.85,
         0.35,
