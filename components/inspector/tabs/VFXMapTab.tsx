@@ -26,13 +26,13 @@ const PartThumb: React.FC<{ entry: PartGalleryEntry }> = ({ entry }) => {
 
 const seg = (id: string, i: number) => id.split('_')[i] ?? '';
 const REGISTRY_GROUPS: ReadonlyArray<{ label: string; match: (id: string) => boolean }> = [
-    { label: '命中', match: (id) => seg(id, 1) === 'HIT' },
-    { label: '帝國奧義', match: (id) => seg(id, 1) === 'ULT' && seg(id, 2) === 'BLUE' },
-    { label: '誓約奧義', match: (id) => seg(id, 1) === 'ULT' && seg(id, 2) === 'RED' },
-    { label: '奧義共用', match: (id) => seg(id, 1) === 'ULT' },
-    { label: '詠唱與中斷', match: (id) => seg(id, 1) === 'CAST' || (seg(id, 1) === 'AOE' && seg(id, 2) === 'BREAK') },
-    { label: '危害', match: (id) => seg(id, 1) === 'HAZARD' },
-    { label: '其他', match: () => true },
+    { label: 'HIT', match: (id) => seg(id, 1) === 'HIT' },
+    { label: 'BLUE ULT', match: (id) => seg(id, 1) === 'ULT' && seg(id, 2) === 'BLUE' },
+    { label: 'RED ULT', match: (id) => seg(id, 1) === 'ULT' && seg(id, 2) === 'RED' },
+    { label: 'SHARED ULT', match: (id) => seg(id, 1) === 'ULT' },
+    { label: 'CAST & BREAK', match: (id) => seg(id, 1) === 'CAST' || (seg(id, 1) === 'AOE' && seg(id, 2) === 'BREAK') },
+    { label: 'HAZARD', match: (id) => seg(id, 1) === 'HAZARD' },
+    { label: 'OTHER', match: () => true },
 ];
 
 export const VFXMapTab: React.FC = () => {
@@ -91,7 +91,7 @@ export const VFXMapTab: React.FC = () => {
                         {groups.map((g) => (
                             <div key={g.label}>
                                 <h4 className="ui-heading text-ui-label text-fg-muted pb-1 mb-2 border-b border-line-subtle/10">
-                                    {g.label}（{g.items.length}）
+                                    {g.label} ({g.items.length})
                                 </h4>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                     {g.items.map((it) => (

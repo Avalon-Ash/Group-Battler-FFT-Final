@@ -95,6 +95,13 @@ for (const file of files) {
             console.log(`${file}:${text.slice(0, m.index).split('\n').length} button-override ${hit.join(' ')}`);
         }
     }
+    // 標題一律大寫英文（AGENTS §3a）。只查寫在標籤裡的字面文字，從資料表來的標題查不到
+    const source = lines.join('\n');
+    for (const m of source.matchAll(/(?:<(?:SectionHeading|h[1-6])\b[^>]*|<[A-Za-z][^<>]*\bui-heading\b[^<>]*)>[^<>{}]*\p{Script=Han}[^<>{}]*/gu)) {
+        violations++;
+        perRule['cjk-title'] = (perRule['cjk-title'] ?? 0) + 1;
+        console.log(`${file}:${source.slice(0, m.index).split('\n').length} cjk-title ${m[0].slice(m[0].lastIndexOf('>') + 1).trim()}`);
+    }
     lines.forEach((line, i) => {
         for (const rule of rules) {
             if (!rule.re.test(line)) continue;

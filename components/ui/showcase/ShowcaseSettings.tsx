@@ -198,7 +198,7 @@ export const ShowcaseSettings: React.FC<ShowcaseSettingsProps> = () => {
                     </Card>
 
                     <Card className="flex flex-col gap-3 p-3">
-                        <SectionHeading>展示排版預設</SectionHeading>
+                        <SectionHeading>LAYOUT PRESETS</SectionHeading>
                         <div className="grid grid-cols-2 gap-2">
                             {LAYOUT_OPTIONS.map((opt) => (
                                 <Button
@@ -236,7 +236,7 @@ export const ShowcaseSettings: React.FC<ShowcaseSettingsProps> = () => {
                     </Card>
 
                     <Card className="flex flex-col gap-3 p-3">
-                        <SectionHeading>流向設定</SectionHeading>
+                        <SectionHeading>FLOW DIRECTION</SectionHeading>
                         <Segmented
                             ariaLabel="流向設定"
                             value={activeConfig.direction}
@@ -285,7 +285,7 @@ export const ShowcaseSettings: React.FC<ShowcaseSettingsProps> = () => {
                     </Card>
 
                     <Card className="flex flex-col gap-2 p-3">
-                        <SectionHeading>自訂矩陣字元集</SectionHeading>
+                        <SectionHeading>MATRIX CHARSET</SectionHeading>
                         <Textarea
                             rows={3}
                             className="h-20 font-mono text-ui-label"
