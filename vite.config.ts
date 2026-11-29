@@ -4,6 +4,8 @@ import { defineConfig } from 'vite';
 import { configDefaults } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { execSync } from 'child_process';
+import { createHash } from 'crypto';
+import { readFileSync } from 'fs';
 
 /** 回放檔記下產生它的程式版本（engine/core/Replay.ts 的 BUILD_ID）；拿不到 git 時是 'dev' */
 function buildId(): string {
@@ -11,6 +13,24 @@ function buildId(): string {
         return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'dev';
     } catch {
         return 'dev';
+    }
+}
+
+/** 指紋基準檔：模擬規則一改就必須重錄的那份（docs/plans/play-leftovers.md §3），它的雜湊就是回放的「規則版本」 */
+const RULES_SOURCE = path.resolve(__dirname, 'tools/balance/fingerprint.baseline.json');
+/** 雜湊取前幾個十六進位字元：夠分辨不同版本，檔案裡不佔空間 */
+const RULES_ID_LENGTH = 12;
+
+/**
+ * 規則版本（engine/core/Replay.ts 的 RULES_ID）：指紋基準檔內容的 sha1。
+ * 先去掉 CR，免得 Windows（CRLF）與 CI（LF）的換行讓同一份內容算出不同的值。讀不到是 'unknown'。
+ */
+function rulesId(): string {
+    try {
+        const text = readFileSync(RULES_SOURCE, 'utf8').replace(/\r/g, '');
+        return createHash('sha1').update(text).digest('hex').slice(0, RULES_ID_LENGTH);
+    } catch {
+        return 'unknown';
     }
 }
 
@@ -43,6 +63,7 @@ export default defineConfig({
     plugins: [react()],
     define: {
         __BUILD_ID__: JSON.stringify(buildId()),
+        __RULES_ID__: JSON.stringify(rulesId()),
     },
     build: {
         rollupOptions: { output: { manualChunks } },
