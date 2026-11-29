@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-import { desktopProbe, openFrozenPage, rebuildFrozenMap } from './lib/frozen-battle.mjs';
+import { desktopProbe, openFrozenPage, overrideLighting, rebuildFrozenMap } from './lib/frozen-battle.mjs';
 import { getEnvInfo, launchBrowser } from './lib/perf-common.mjs';
 
 const STEP_S = 0.05;
@@ -268,22 +268,6 @@ async function captureStrip({ id, team, step, maxFrames }) {
         png, frameCount: frames.length, startIndex, hitIndex, impactIndex, impactKind, endIndex,
         capped: active, maxChangedPixels, crop, canvas: { width, height }, positions, sourceHex, targetHex,
     };
-}
-
-/**
- * Runs in the page: deep-merge `--lighting` (JSON) into the live LIGHTING table, e.g. '{"PART_LIGHT":{"MAX":0}}'.
- * Only for look comparisons (the shipped values stay in constants/lighting.ts).
- */
-async function overrideLighting(patch) {
-    const { LIGHTING } = await import('/constants.ts');
-    const merge = (target, src, path) => {
-        for (const [k, v] of Object.entries(src)) {
-            if (!(k in target)) throw new Error('LIGHTING has no ' + path + k);
-            if (v && typeof v === 'object' && !Array.isArray(v)) merge(target[k], v, path + k + '.');
-            else target[k] = v;
-        }
-    };
-    merge(LIGHTING, patch, '');
 }
 
 async function record(browser, url, biome, skill, { lit, lighting }) {

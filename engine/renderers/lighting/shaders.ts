@@ -154,7 +154,7 @@ void main(){
 export const lightFrag = (shadowSteps: number): string => `#version 300 es
 precision highp float;
 in vec4 vInst; in vec3 vCol; out vec4 o;
-uniform float uKnee, uSkipGround, uSkipUpright, uObstacleLight;
+uniform float uKnee, uSkipGround, uSkipUpright, uObstacleLight, uUnitLight;
 ${surfaceChunk(shadowSteps)}
 void main(){
     Surface s = surfaceAt(gl_FragCoord.xy);
@@ -167,7 +167,8 @@ void main(){
     float skip = mix(uSkipGround, uSkipUpright, s.upright);
     // 障礙物整面朝鏡頭，站在光旁邊會整棵被打亮、比地上的光池還搶眼：點光打在障礙物上時減弱
     float obstacle = s.upright * (1.0 - s.unit);
-    o = vec4(vCol * ndl * fall * mix(1.0, uObstacleLight, obstacle) * shadow(s.P, d, max(length(d.xy), skip + 1.0), skip), 1.0);
+    // 單位身上另有倍率（UNIT_LIGHT.ON_UNIT、PART_LIGHT.ON_UNIT）：腳前光只負責地上的光池，單位的亮度由方向主光撐起
+    o = vec4(vCol * ndl * fall * mix(1.0, uObstacleLight, obstacle) * mix(1.0, uUnitLight, s.unit) * shadow(s.P, d, max(length(d.xy), skip + 1.0), skip), 1.0);
 }`;
 
 /** 世界 × 光照；特效自發光、環境降彩、背景只調色；輸出線性 HDR */
@@ -180,7 +181,8 @@ uniform sampler2D tLight;   // 點光累加
 uniform sampler2D tGlow;    // 特效遮罩（alpha＝特效覆蓋率）
 uniform sampler2D tInfo;    // 玩法標示遮罩（射程、預警、縮圈格）：照原樣顯示，不打光、不降彩
 uniform sampler2D tGlowLight;   // 上一幀的特效餘光（泛光亮部再抹開）：特效照亮周圍
-uniform vec3 uAmbient, uMoonCol, uMoonDir, uSkyTint, uUnitFill;
+uniform vec3 uAmbient, uMoonCol, uMoonDir, uSkyTint, uUnitFill, uKeyCol, uKeyDir;
+uniform float uKeyWrap, uKeyBevel, uFootShade, uFootReach;
 uniform float uEmissiveGain, uInfoGain, uEnvChroma, uMoonShadowLen, uContact, uRim, uSkipGround, uSkipUpright;
 uniform float uGlowCoverage, uInfoCoverage, uGlowLight;
 ${surfaceChunk(shadowSteps)}
@@ -202,7 +204,11 @@ void main(){
     light += s.upright * uMoonCol * uRim * pow(max(dot(s.N, normalize(vec3(uMoonDir.xy, 0.15))), 0.0), 1.5);
     light += texture(tLight, vUv).rgb;
     light += texture(tGlowLight, vUv).rgb * uGlowLight;
-    light += s.unit * uUnitFill;
+    // 單位的方向主光（UNIT_KEY）：包覆式的 N·L，亮面在光源那側、背光面只剩補光與環境光；不算投影。
+    // 法線的左右彎另外放大 uKeyBevel 倍（N.x ÷ N.y 就是遮罩估的左右彎）；腳邊的補光與主光往下壓暗（uFootShade、uFootReach）
+    vec3 kn = normalize(vec3(s.N.x / max(s.N.y, 1e-3) * uKeyBevel, 1.0, s.N.z / max(s.N.y, 1e-3)));
+    float foot = mix(uFootShade, 1.0, smoothstep(0.0, uFootReach, s.P.z));
+    light += s.unit * foot * (uUnitFill + uKeyCol * max((dot(kn, uKeyDir) + uKeyWrap) / (1.0 + uKeyWrap), 0.0));
 
     vec3 lit = albedo * mix(mix(light, vec3(uInfoGain), info), vec3(uEmissiveGain), glow);
     // alpha＝特效權重：合成那一步依它在環境的色調映射與特效的保色相曲線之間混合（rgb 不動，泛光照舊）
