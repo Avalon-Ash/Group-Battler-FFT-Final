@@ -119,6 +119,16 @@ describe('HarnessContract', () => {
         expect(fs.readdirSync(path.join(ROOT, '.agents/skills')).sort()).toEqual(fs.readdirSync(path.join(ROOT, '.claude/skills')).sort());
     });
 
+    it('.codex/config.toml 的預設模型與強度對齊 CLAUDE.md 派工表 Codex 那一列', () => {
+        const row = fs.readFileSync(path.join(ROOT, 'CLAUDE.md'), 'utf8').split(/\r?\n/).find(l => l.startsWith('| Codex'));
+        // 那一列的「實作 `<模型>`／<強度>」是預設檔位的出處
+        const tier = row?.match(/實作 `([\w.-]+)`／(\w+)/);
+        expect(tier, 'CLAUDE.md 派工表的 Codex 列找不到「實作 `模型`／強度」').toBeTruthy();
+        const config = fs.readFileSync(path.join(ROOT, '.codex/config.toml'), 'utf8');
+        const value = (key: string) => config.match(new RegExp(`^${key}\\s*=\\s*"([^"]+)"`, 'm'))?.[1];
+        expect([value('model'), value('model_reasoning_effort')]).toEqual([tier![1], tier![2]]);
+    });
+
     it('子代理定義鎖定模型，且不是 Opus', () => {
         const dir = path.join(ROOT, '.claude/agents');
         const bad = fs.readdirSync(dir)

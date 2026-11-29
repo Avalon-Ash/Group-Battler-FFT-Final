@@ -1,6 +1,7 @@
-# 專案預設：長線實作檔位（CLAUDE.md 派工表）。使用者是 ChatGPT Plus，Astra 只在寫明理由時用。
-model = "gpt-6.1-sol"
-model_reasoning_effort = "medium"
+# 專案預設：CLAUDE.md 派工表 Codex 列的實作檔位（tests/HarnessContract.test.ts 檢查兩邊一致）。
+# 使用者是 ChatGPT Plus，Astra 只在寫明理由時用。
+model = "gpt-6.2-sol"
+model_reasoning_effort = "xhigh"
 
 [shell_environment_policy]
 inherit = "core"
