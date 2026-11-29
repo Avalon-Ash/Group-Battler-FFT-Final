@@ -132,6 +132,7 @@ const VARIANTS = {
     count_glow: 'diagnostic, not a timing: counts what is drawn into the VFX mask per frame (drawImage, sources, save, clip, area) by phase',
     mask_time: 'diagnostic, not a timing: per frame ms of the mask stream work: tag of effect ops, drape maskOnTile (JS), stream render (gl.finish before and after)',
     mask_compare: 'diagnostic, not a timing: every frame the VFX mask is also drawn the Canvas 2D way (before ADR 0034) and compared with the mask stream r channel, interior vs edge',
+    last_stand: 'every OVERLAY op also draws the last-stand hex (fill + outline stroke); a scene check for the recorder fill / stroke (S3), not a timing',
     mask_compare_info: 'diagnostic, not a timing: mask_compare for the info mask: drawn the Canvas 2D way (before S3) and compared with the mask stream g channel (or, on code before S3, with the info mask canvas itself: calibration)',
 };
 // --only keeps the table order for single variants; '+' combinations follow in the given order
@@ -286,6 +287,16 @@ async function install({ id, P4 }) {
                 // Drape offscreen canvases capped at 512 px a side (blurrier drape; diagnosis of the canvas-size dependence)
                 const { GROUND_DRAPE } = await import('/constants.ts');
                 GROUND_DRAPE.MAX_CANVAS_PX = 512;
+                return;
+            }
+            case 'last_stand': {
+                // Every OVERLAY op also draws the last-stand hex (fill + outline stroke) on every canvas it is dispatched
+                // to: puts the recorder's fill / stroke path (S3) in a real browser; combine with mask_compare_info
+                const dispatch = RenderDispatcher.dispatch;
+                RenderDispatcher.dispatch = function (ctx, op, ...rest) {
+                    if (op.type === T.OVERLAY) op.oLastStand = true;
+                    return dispatch.call(this, ctx, op, ...rest);
+                };
                 return;
             }
         }
