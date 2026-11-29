@@ -2545,6 +2545,59 @@ const runEditTouchSuite = async () => {
     await ctx.close();
 };
 
+/**
+ * 回放規則提示（docs/plans/play-leftovers.md §3）：載入的回放用別的模擬規則錄的，畫面上出現可關閉的小提示。
+ * 用 ?replay= 載入 public/replays/ 的效能基準檔，網路層把它換成指定 build／rules 的版本；現在的版本取自引擎模組。
+ */
+const runReplayNoticeSuite = async () => {
+    console.log('\n── replay rules notice');
+    const { BUILD_ID, RULES_ID } = await server.ssrLoadModule('/engine/core/Replay.ts');
+    ok('replay notice: the page build carries a real rules id', typeof RULES_ID === 'string' && RULES_ID !== 'dev', String(RULES_ID));
+    const bench = JSON.parse(readFileSync(join(here, '..', '..', 'public', 'replays', 'bench-magma-20.json'), 'utf8'));
+    const NOTICE = '[data-testid="replay-notice"]';
+    const cases = [
+        { name: 'different rules', patch: { build: BUILD_ID, rules: `${RULES_ID}-older` }, shows: true },
+        { name: 'same rules, other build', patch: { build: `${BUILD_ID}-older`, rules: RULES_ID }, shows: false },
+        { name: 'same rules, same build', patch: { build: BUILD_ID, rules: RULES_ID }, shows: false },
+        { name: 'no rules (old file), other build', patch: { build: `${BUILD_ID}-older`, rules: undefined }, shows: true },
+        { name: 'no rules (old file), same build', patch: { build: BUILD_ID, rules: undefined }, shows: false },
+    ];
+    for (const c of cases) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(15000);
+        page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message.slice(0, 300)));
+        await page.route('**/replays/rules-notice.json', (route) => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({ ...bench, ...c.patch }),
+        }));
+        await page.goto(`${baseUrl}&replay=rules-notice.json`);
+        await page.waitForFunction(() => window.__TACTICAL_ENGINE__?.commands?.replay?.active === true);
+        await page.waitForTimeout(400);
+        const shown = (await page.locator(NOTICE).count()) > 0;
+        ok(`replay notice (${c.name}): ${c.shows ? 'shown' : 'not shown'}`, shown === c.shows, `shown=${shown}`);
+        if (c.shows) {
+            const text = (await page.locator(NOTICE).innerText()).trim();
+            ok('replay notice: English short sentence', /older rules/i.test(text), text);
+            const box = await page.locator(NOTICE).boundingBox();
+            const inView = !!box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1280 && box.y + box.height <= 800;
+            ok('replay notice: fully inside the viewport', inView, JSON.stringify(box));
+            await page.screenshot({ path: join(OUT, 'replay-notice.png') });
+            // 不擋操作：外層不收滑鼠事件，只有關閉鈕收
+            const pe = await page.evaluate((sel) => {
+                const root = document.querySelector(sel);
+                return { root: getComputedStyle(root).pointerEvents, button: getComputedStyle(root.querySelector('button')).pointerEvents };
+            }, NOTICE);
+            ok('replay notice: does not block input (only the dismiss button takes pointer events)', pe.root === 'none' && pe.button === 'auto', JSON.stringify(pe));
+            await page.locator(`${NOTICE} button`).click();
+            await page.waitForTimeout(200);
+            ok('replay notice: dismiss button removes it', (await page.locator(NOTICE).count()) === 0);
+            ok('replay notice: replay keeps running after dismiss', await page.evaluate(() => window.__TACTICAL_ENGINE__.commands.replay?.active === true));
+        }
+        await ctx.close();
+    }
+};
+
 // 只跑某幾組：E2E_ONLY=play,editor，或 --only=play（npm run e2e:play；允許清單只收確切指令，不收環境變數前綴）
 const onlyArg = process.argv.find((a) => a.startsWith('--only='))?.slice('--only='.length);
 const onlySpec = onlyArg ?? process.env.E2E_ONLY;
@@ -2567,6 +2620,7 @@ try {
     if (!filterOnly || filterOnly.includes('style-snapshot')) await runStyleSnapshotSuite();
     if (!filterOnly || filterOnly.includes('audio-settings')) await runAudioSettingsSuite();
     if (!filterOnly || filterOnly.includes('play')) await runPlaySuite();
+    if (!filterOnly || filterOnly.includes('play') || filterOnly.includes('replay-notice')) await runReplayNoticeSuite();
 } catch (e) {
     failures++;
     console.log('SCRIPT ERROR: ' + String(e.message).slice(0, 500));
