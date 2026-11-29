@@ -31,8 +31,8 @@
    - Allocate events through `GameEventPool` (`engine/events/GameEventPool.ts`) to avoid GC pressure. Visual/game events pushed with `engine.pushEvent` are queued and dispatched at the end of the tick; `engine.bus` is the synchronous notification channel.
 
 4. **No heavy graphics dependencies**:
-   - The world is drawn with HTML5 Canvas 2D and procedural materials (`engine/graphics/materials/NoiseLib.ts`, `MaterialPainter.ts`). The only WebGL code is the lighting and post pass in `engine/renderers/lighting/` (raw WebGL2 API, ADR 0029; its geometry mask draws sprite instances captured through `engine/renderers/SpriteCapture.ts`, ADR 0032); do not use WebGL anywhere else. With the pass off or WebGL2 unavailable the frame must equal the Canvas 2D path.
-   - **Do not import Three.js, Pixi.js, or any other rendering library.**
+   - The world is drawn with HTML5 Canvas 2D and procedural materials (`engine/graphics/materials/NoiseLib.ts`, `MaterialPainter.ts`). Today the WebGL code is the lighting and post pass in `engine/renderers/lighting/` (raw WebGL2 API, ADR 0029; its geometry mask draws sprite instances captured through `engine/renderers/SpriteCapture.ts`, ADR 0032). ADR 0035 (2026-11-29) sets the direction to draw the world with WebGL and lifts the restriction on where WebGL may be used. With the pass off or WebGL2 unavailable the frame must equal the Canvas 2D path.
+   - Rendering libraries are no longer banned (ADR 0035); which one, if any, is decided by the architecture plan, not by individual tasks.
 
 5. **Mutation gate**:
    - Combat and status changes go through their System pipelines.
