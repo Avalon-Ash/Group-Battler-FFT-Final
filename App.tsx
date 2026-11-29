@@ -17,7 +17,8 @@ const PlayResult = lazy(() => import('./components/ui/play/PlayResult').then((m)
 const PlayHUD = lazy(() => import('./components/ui/play/PlayHUD').then((m) => ({ default: m.PlayHUD })));
 // 地圖編輯工具列只在手動模式（HUD 開著）出現，首屏的展示模式用不到；延遲載入讓出進入點預算（WORKLOG §2 DF）
 const MapEditorToolbar = lazy(() => import('./components/ui/MapEditorToolbar').then((m) => ({ default: m.MapEditorToolbar })));
-// 播放列在展示模式與 PLAY 模式是隱藏的（hidden），首屏用不到；一樣延遲載入讓出進入點預算（ADR 0026 K3 前置）
+// 播放列在展示模式與 PLAY 模式是隱藏的（hidden），首屏用不到：延遲載入讓出進入點預算（ADR 0026 K3 前置），
+// 而且第一次要露面才掛上（掛上就會下載那個區塊）
 const PlaybackHUD = lazy(() => import('./components/ui/PlaybackHUD').then((m) => ({ default: m.PlaybackHUD })));
 // 回放規則提示只在載入舊規則的回放時出現，首屏用不到：延遲載入讓出進入點預算
 const ReplayNotice = lazy(() => import('./components/ui/ReplayNotice').then((m) => ({ default: m.ReplayNotice })));
@@ -49,6 +50,9 @@ function App() {
 
   const isGameOver = state.appMode === 'GAME_OVER';
   const hideHUD = state.isShowcaseMode || isGameOver || state.isPlayMode;
+  // 掛上之後就留著：之後收起、再露面照樣有過場
+  const [playbackMounted, setPlaybackMounted] = useState(false);
+  if (!hideHUD && !playbackMounted) setPlaybackMounted(true);
 
   const handleEnterManualMode = () => {
     windowActions.close('showcaseSettings');
@@ -98,17 +102,19 @@ function App() {
         )}
       </Suspense>
 
-      <Suspense fallback={null}>
-        <PlaybackHUD
-            hidden={hideHUD}
-            isPlaying={state.isPlaying}
-            winner={state.winner}
-            onTogglePlay={actions.togglePlay}
-            onRestart={actions.handleReset}
-            onRandom={actions.handleRandomBattlefield}
-            onShowcase={actions.startShowcase}
-        />
-      </Suspense>
+      {playbackMounted && (
+        <Suspense fallback={null}>
+          <PlaybackHUD
+              hidden={hideHUD}
+              isPlaying={state.isPlaying}
+              winner={state.winner}
+              onTogglePlay={actions.togglePlay}
+              onRestart={actions.handleReset}
+              onRandom={actions.handleRandomBattlefield}
+              onShowcase={actions.startShowcase}
+          />
+        </Suspense>
+      )}
       {/* 有勝方就收起選單：手動模式的結算畫面，以及展示模式從分出勝負到下一局開打之間 */}
       {state.winner === null && (
           <SystemMenu 
