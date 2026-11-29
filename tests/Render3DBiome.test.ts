@@ -82,6 +82,9 @@ describe('群系表', () => {
             expect(luma(top), name).toBeLessThan(R3D_POST.BLOOM_THRESHOLD * R3D_BIOME_PARAM.TOP_MAX_OF_BLOOM);
             // 也不能暗到只剩輪廓
             expect(luma(top), name).toBeGreaterThan(0.02);
+            // 格線（倒角，法線大致朝上）：受光加上自己發的光，看得清楚但不進泛光
+            const rim = new Color(b.tileRim).multiply(light).multiplyScalar(1 / Math.PI).add(new Color(b.tileRim).multiplyScalar(b.rimGlow));
+            expect(luma(rim), `${name} rim`).toBeLessThan(R3D_POST.BLOOM_THRESHOLD * R3D_BIOME_PARAM.RIM_MAX_OF_BLOOM);
         }
     });
 });

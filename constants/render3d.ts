@@ -62,18 +62,18 @@ export const R3D_POST = {
 
 /** 地塊：程序六角柱（配色在群系表 R3D_BIOMES） */
 export const R3D_TILE = {
-    /** 頂面往內縮到這個比例，外圈是一圈往下斜的倒角，當格線 */
-    TOP_INSET: 0.94,
+    /** 頂面往內縮到這個比例，外圈是一圈往下斜的倒角，當格線（顏色在群系表的 tileRim） */
+    TOP_INSET: 0.92,
     /** 倒角外緣比頂面低多少（場景單位） */
     RIM_DROP: 0.05,
-    /** 倒角的頂點色（比頂面暗，格線才看得出來） */
-    RIM_SHADE: 0.62,
+    /** 頂面邊緣的頂點色（中心是 1）：每格中間亮、邊上暗一點，整片頂面才不是同一個顏色 */
+    TOP_EDGE_SHADE: 0.84,
     /** 側面的頂點色：越往下越暗（烘進頂點的接觸遮蔽；柱底融進暗色的背景） */
     SIDE_TOP_SHADE: 0.85,
     SIDE_BOTTOM_SHADE: 0.12,
     /** 柱子在高度 0 以下再往下延伸多深（場景單位；舊管線的島嶼底座約 55～120 世界像素） */
     BASE_DEPTH: 2.4,
-    /** 頂面每格亮度雜訊的種子（engine/math/hash 的 floatXorHash2） */
+    /** 每格亮度雜訊的種子（engine/math/hash 的 floatXorHash2） */
     TOP_JITTER_SEED: 4177,
     /** instance 緩衝一次配幾根的倍數（格數變多時整批重建，不逐根長） */
     CAPACITY_STEP: 64,
@@ -101,7 +101,10 @@ export interface R3dBiome {
     /** 地塊頂面與側面的底色 */
     tileTop: number;
     tileSide: number;
-    /** 頂面每格亮度的隨機幅度（±比例） */
+    /** 格線（頂面外圈的倒角）的顏色，與它自己發多少光（0＝只受光；格線是玩法資訊，不該被環境壓到看不見） */
+    tileRim: number;
+    rimGlow: number;
+    /** 每格亮度的隨機幅度（±比例；整根柱子一起，頂面最看得出來） */
     topJitter: number;
 }
 
@@ -119,8 +122,9 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fillColor: 0x5a4fb0, fillIntensity: 0.4,
         fogColor: 0x121433, fogFar: 0.5,
         exposure: 1.1,
-        tileTop: 0x525a84, tileSide: 0x2b2e4e,
-        topJitter: 0.06,
+        tileTop: 0x4a5078, tileSide: 0x2b2e4e,
+        tileRim: 0x6f8cff, rimGlow: 0.32,
+        topJitter: 0.1,
     },
     FOREST: {
         background: 0x08120f,
@@ -129,8 +133,9 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fillColor: 0x3f6f78, fillIntensity: 0.35,
         fogColor: 0x10221d, fogFar: 0.45,
         exposure: 1.1,
-        tileTop: 0x4d7a48, tileSide: 0x4b3a2c,
-        topJitter: 0.08,
+        tileTop: 0x3c6848, tileSide: 0x3c3026,
+        tileRim: 0x86b070, rimGlow: 0.14,
+        topJitter: 0.12,
     },
     ICE: {
         background: 0x06101e,
@@ -139,8 +144,9 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fillColor: 0x5a86c8, fillIntensity: 0.35,
         fogColor: 0x0f2238, fogFar: 0.5,
         exposure: 1.0,
-        tileTop: 0x6584ac, tileSide: 0x34547e,
-        topJitter: 0.05,
+        tileTop: 0x5c7aa2, tileSide: 0x34547e,
+        tileRim: 0xbfe0ff, rimGlow: 0.1,
+        topJitter: 0.08,
     },
     MAGMA: {
         background: 0x100505,
@@ -149,8 +155,9 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fillColor: 0xff5a2a, fillIntensity: 0.3,
         fogColor: 0x280b07, fogFar: 0.5,
         exposure: 1.1,
-        tileTop: 0x5e5054, tileSide: 0x5c2618,
-        topJitter: 0.08,
+        tileTop: 0x463c42, tileSide: 0x5c2618,
+        tileRim: 0xff6a1e, rimGlow: 0.3,
+        topJitter: 0.12,
     },
     DESERT: {
         background: 0x120d09,
@@ -159,8 +166,9 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fillColor: 0x6a5a8c, fillIntensity: 0.35,
         fogColor: 0x281a11, fogFar: 0.45,
         exposure: 1.0,
-        tileTop: 0x9c7850, tileSide: 0x70482c,
-        topJitter: 0.06,
+        tileTop: 0x806e50, tileSide: 0x5e4634,
+        tileRim: 0xd8b27c, rimGlow: 0.12,
+        topJitter: 0.1,
     },
 };
 
@@ -178,6 +186,8 @@ export const R3D_BIOME_PARAM = {
     BLEND_S: 0.5,
     /** 地塊頂面受光後的亮度不得超過泛光門檻的這個比例（地塊是最暗的一層，不該自己發亮） */
     TOP_MAX_OF_BLOOM: 0.6,
+    /** 格線受光加上自己發的光，亮度不得超過泛光門檻的這個比例（看得清楚，但不進泛光） */
+    RIM_MAX_OF_BLOOM: 0.9,
 } as const;
 
 /** 對位標記（window.__R3D__.setMarkers；tools/ui-e2e/runtime-smoke 用它驗兩張畫布重合） */

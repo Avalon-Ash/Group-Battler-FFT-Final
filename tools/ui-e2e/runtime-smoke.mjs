@@ -182,8 +182,10 @@ async function checkAlignment() {
         if (z.bufferW !== z.mainW || z.bufferH !== z.mainH) failures.push(`r3d alignment (${label}): buffer ${z.bufferW}x${z.bufferH} != main canvas ${z.mainW}x${z.mainH}`);
         if (z.cssW !== z.mainCssW || z.cssH !== z.mainCssH) failures.push(`r3d alignment (${label}): css size ${z.cssW}x${z.cssH} != main canvas ${z.mainCssW}x${z.mainCssH}`);
         if (measured.length < 3) failures.push(`r3d alignment (${label}): only ${measured.length} markers in view`);
-        if (!(worst < R3D_ALIGN_TOLERANCE_PX)) console.log(`[smoke] r3d alignment (${label}) per marker: ${measured.map((f, i) => `#${i} ${(f.err / expected.scale).toFixed(2)}px n=${f.n} at ${Math.round(expected.points[i].x)},${Math.round(expected.points[i].y)}`).join(' | ')}`);
-        else if (!(worst < R3D_ALIGN_TOLERANCE_PX)) failures.push(`r3d alignment (${label}): GL marker is ${worst.toFixed(3)} px away from the Canvas 2D position (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
+        else if (!(worst < R3D_ALIGN_TOLERANCE_PX)) {
+            failures.push(`r3d alignment (${label}): GL marker is ${worst.toFixed(3)} px away from the Canvas 2D position (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
+            console.log(`[smoke] r3d alignment (${label}) per marker: ${measured.map((f, i) => `#${i} ${(f.err / expected.scale).toFixed(2)}px n=${f.n} at ${Math.round(expected.points[i].x)},${Math.round(expected.points[i].y)}`).join(' | ')}`);
+        }
     };
 
     await measure('initial');

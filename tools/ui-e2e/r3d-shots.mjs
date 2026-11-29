@@ -4,7 +4,7 @@
  * 每個地形：固定種子重抽同尺寸的地圖、清空單位、鏡頭對到整個戰場，拍「合成畫面」與「只有 GL 畫布」各一張；
  * 在 GL 那張上取每格頂面中心的小塊量亮度（Rec.709，0～255；只取看得到整個頂面的格）。
  * 檢查（不過就退出碼 1）：
- *   1. 漂浮：戰鬥時間往前 FLOAT_STEP_S 秒再拍一張 GL，漂浮地形（VOID、MAGMA）要有像素變動、其他地形要完全相同。
+ *   1. 漂浮：戰鬥時間往前 FLOAT_STEP_S 秒再拍一張 GL，漂浮地形（VisualMath.isFloatingBiome）要有像素變動、其他地形要完全相同。
  *   2. 頁面沒有錯誤、新渲染器 active、穩態以畫布為來源的貼圖上傳 0 次。
  * 轉場與崩塌只拍圖給人看（最後一個地形上）：
  *   transition_in_<n>.png、transition_out_<n>.png：把 matchFlow.transition 暫時換成 IN／OUT，隔一段拍一張，當下的進度 T 記在 json。
@@ -28,7 +28,6 @@ mkdirSync(out, { recursive: true });
 const extraQuery = argList('--query')[0] ?? '';
 
 const ALL_BIOMES = ['VOID', 'FOREST', 'ICE', 'MAGMA', 'DESERT'];
-const FLOATING = new Set(['VOID', 'MAGMA']);
 const biomes = argList('--biome').length ? argList('--biome') : ALL_BIOMES;
 const VIEWPORT = { width: 1600, height: 900 };
 const MAP = { w: 12, h: 8 };
@@ -96,7 +95,9 @@ async function setBiome(biome) {
             x: rect.left + (t.px - cam.x) * cam.zoom + rect.width / 2,
             y: rect.top + (t.py - t.h - cam.y) * cam.zoom + rect.height / 2,
         }));
-        return { scene: e.currentScene.id, texture: e.currentScene.textureType, tiles: tiles.length, zoom: cam.zoom, tops };
+        // 這個地形會不會漂浮問 SSOT，不在工具裡另列一份
+        const floating = (await import('/engine/math/VisualMath.ts')).VisualMath.isFloatingBiome(e.currentScene.textureType);
+        return { scene: e.currentScene.id, texture: e.currentScene.textureType, tiles: tiles.length, zoom: cam.zoom, tops, floating };
     }, { biome, MAP, SEED, FIT_MARGIN });
 }
 
@@ -164,8 +165,8 @@ for (const biome of biomes) {
     await page.waitForTimeout(120);
     const later = await shotGl(null);
     const moved = await changedPixels(gl, later);
-    if (FLOATING.has(biome) && moved === 0) failures.push(`${biome}: floating biome did not move in ${FLOAT_STEP_S}s`);
-    if (!FLOATING.has(biome) && moved !== 0) failures.push(`${biome}: static biome changed ${moved} px with nothing moving`);
+    if (info.floating && moved === 0) failures.push(`${biome}: floating biome did not move in ${FLOAT_STEP_S}s`);
+    if (!info.floating && moved !== 0) failures.push(`${biome}: static biome changed ${moved} px with nothing moving`);
     const r3d = await page.evaluate(() => window.__R3D__.info());
     if (r3d.tiles !== info.tiles) failures.push(`${biome}: drew ${r3d.tiles} tile columns, map has ${info.tiles}`);
     report.biomes[biome] = { tiles: info.tiles, zoom: Math.round(info.zoom * 1000) / 1000, topLuma: luma, floatChangedPx: moved, calls: r3d.calls, triangles: r3d.triangles };

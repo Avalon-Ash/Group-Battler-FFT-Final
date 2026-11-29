@@ -14,8 +14,9 @@
 // ║  [ARCH] 柱子是剛體：柱深＝op.th＋BASE_DEPTH，位移只平移。  ║
 // ║  崩塌中的格照 terrainFallFade（和舊管線同一條規則）變暗，  ║
 // ║  淡到 0 不畫。instance 數＝這一幀要畫的 TERRAIN op 數。    ║
-// ║  [ARCH] 配色不在這裡定：頂面與側面各一個材質，底色與每格   ║
-// ║  亮度雜訊的幅度由 BiomeLook 給（setLook）。instance 的顏色  ║
+// ║  [ARCH] 配色不在這裡定：頂面、格線（倒角）、側面各一個     ║
+// ║  材質，底色、格線發的光與每格亮度雜訊的幅度由 BiomeLook     ║
+// ║  給（setLook）。instance 的顏色                            ║
 // ║  ＝崩塌淡出 × 每格雜訊（格座標的雜湊，engine/math/hash）。 ║
 // ╚══════════════════════════════════════════════════════════╝
 
@@ -32,13 +33,14 @@ import type { LookState } from '../../lighting/BiomeLook';
 import { WorldSpace } from '../../WorldSpace';
 
 const VERTEX_SIZE = 3;
-/** 材質順序：geometry 的 group 0＝頂面與倒角、group 1＝側面 */
+/** 材質順序＝geometry 的 group：頂面、格線（頂面外圈的倒角）、側面 */
 const TOP = 0;
-const SIDE = 1;
+const RIM = 1;
+const SIDE = 2;
 
 /**
  * 單位六角柱：頂面在 y＝0，底在 y＝−1（柱深由 instance 的 Y 縮放決定）。
- * 頂面內縮到 TOP_INSET，外圈一圈往下斜的倒角（頂點色 RIM_SHADE）當格線；
+ * 頂面內縮到 TOP_INSET（中心的頂點色 1、邊上 TOP_EDGE_SHADE），外圈一圈往下斜的倒角當格線（自己一個材質）；
  * 側面的頂點色由上到下從 SIDE_TOP_SHADE 降到 SIDE_BOTTOM_SHADE（烘進頂點的接觸遮蔽）。
  * 倒角的落差寫在單位柱裡，會跟著柱深縮放：以最淺的柱深（BASE_DEPTH）為準是 RIM_DROP，高台的倒角略深。
  */
@@ -60,25 +62,29 @@ function buildPrism(layout: HexLayout): BufferGeometry {
         const apothem = Math.hypot(a.x + b.x, a.z + b.z) / 2;
         return { a, b, nx: (a.x + b.x) / 2 / apothem, nz: (a.z + b.z) / 2 / apothem, apothem };
     });
-    for (const { a, b, nx, nz, apothem } of edges) {
+    for (const { a, b } of edges) {
         push(0, 0, 0, 0, 1, 0, 1);
-        push(b.x * inset, 0, b.z * inset, 0, 1, 0, 1);
-        push(a.x * inset, 0, a.z * inset, 0, 1, 0, 1);
-        // 倒角：從內縮的頂面邊斜到外緣；法線往外傾，受光和頂面不同
-        const run = apothem * (1 - inset);
-        const tilt = Math.hypot(run, R3D_TILE.RIM_DROP);
-        const rx = (nx * R3D_TILE.RIM_DROP) / tilt;
-        const ry = run / tilt;
-        const rz = (nz * R3D_TILE.RIM_DROP) / tilt;
-        const shade = R3D_TILE.RIM_SHADE;
-        push(a.x * inset, 0, a.z * inset, rx, ry, rz, shade);
-        push(b.x * inset, 0, b.z * inset, rx, ry, rz, shade);
-        push(b.x, rimY, b.z, rx, ry, rz, shade);
-        push(a.x * inset, 0, a.z * inset, rx, ry, rz, shade);
-        push(b.x, rimY, b.z, rx, ry, rz, shade);
-        push(a.x, rimY, a.z, rx, ry, rz, shade);
+        push(b.x * inset, 0, b.z * inset, 0, 1, 0, R3D_TILE.TOP_EDGE_SHADE);
+        push(a.x * inset, 0, a.z * inset, 0, 1, 0, R3D_TILE.TOP_EDGE_SHADE);
     }
     const topVertices = positions.length / VERTEX_SIZE;
+    for (const { a, b, nx, nz, apothem } of edges) {
+        // 倒角：從內縮的頂面邊斜到外緣；法線往外傾，受光和頂面不同
+        // 法線照「單位柱裡」的斜度算（落差 −rimY）：instance 的 Y 縮放會由 three 的法線變換換回實際斜度
+        const run = apothem * (1 - inset);
+        const drop = -rimY;
+        const tilt = Math.hypot(run, drop);
+        const rx = (nx * drop) / tilt;
+        const ry = run / tilt;
+        const rz = (nz * drop) / tilt;
+        push(a.x * inset, 0, a.z * inset, rx, ry, rz, 1);
+        push(b.x * inset, 0, b.z * inset, rx, ry, rz, 1);
+        push(b.x, rimY, b.z, rx, ry, rz, 1);
+        push(a.x * inset, 0, a.z * inset, rx, ry, rz, 1);
+        push(b.x, rimY, b.z, rx, ry, rz, 1);
+        push(a.x, rimY, a.z, rx, ry, rz, 1);
+    }
+    const rimEnd = positions.length / VERTEX_SIZE;
     for (const { a, b, nx, nz } of edges) {
         const top = R3D_TILE.SIDE_TOP_SHADE;
         const bottom = R3D_TILE.SIDE_BOTTOM_SHADE;
@@ -94,7 +100,8 @@ function buildPrism(layout: HexLayout): BufferGeometry {
     geo.setAttribute('normal', new Float32BufferAttribute(normals, VERTEX_SIZE));
     geo.setAttribute('color', new Float32BufferAttribute(colors, VERTEX_SIZE));
     geo.addGroup(0, topVertices, TOP);
-    geo.addGroup(topVertices, positions.length / VERTEX_SIZE - topVertices, SIDE);
+    geo.addGroup(topVertices, rimEnd - topVertices, RIM);
+    geo.addGroup(rimEnd, positions.length / VERTEX_SIZE - rimEnd, SIDE);
     return geo;
 }
 
@@ -107,9 +114,13 @@ export class TerrainMesh {
     /** 這一幀畫了幾根（探針用） */
     public drawn = 0;
 
-    /** 索引照 TOP、SIDE（geometry 的 group） */
-    private readonly materials = [new MeshLambertMaterial({ vertexColors: true }), new MeshLambertMaterial({ vertexColors: true })];
-    /** 頂面每格亮度雜訊的幅度（±比例）；BiomeLook 給 */
+    /** 索引照 TOP、RIM、SIDE（geometry 的 group） */
+    private readonly materials = [
+        new MeshLambertMaterial({ vertexColors: true }),
+        new MeshLambertMaterial({ vertexColors: true }),
+        new MeshLambertMaterial({ vertexColors: true }),
+    ];
+    /** 每格亮度雜訊的幅度（±比例；乘在 instance 的顏色上，整根柱子一起）；BiomeLook 給 */
     private jitter = 0;
     private mesh: InstancedMesh | null = null;
     private capacity = 0;
@@ -126,6 +137,9 @@ export class TerrainMesh {
     public setLook(look: LookState): void {
         this.materials[TOP].color.copy(look.tileTop);
         this.materials[SIDE].color.copy(look.tileSide);
+        this.materials[RIM].color.copy(look.tileRim);
+        this.materials[RIM].emissive.copy(look.tileRim);
+        this.materials[RIM].emissiveIntensity = look.rimGlow;
         this.jitter = look.topJitter;
     }
 

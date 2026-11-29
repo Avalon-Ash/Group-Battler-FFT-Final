@@ -175,6 +175,7 @@ export class Render3D {
             },
             info: () => {
                 const loss = this.backend.lossCounts();
+                const look = this.biomeLook.describe();
                 const rect = this.canvas.getBoundingClientRect();
                 return {
                     ...this.lastInfo,
@@ -186,8 +187,8 @@ export class Render3D {
                     contextLost: loss.lost,
                     contextRestored: loss.restored,
                     uploads: this.uploads.read(),
-                    biome: this.biomeLook.describe().biome,
-                    lookBlend: this.biomeLook.describe().blend,
+                    biome: look.biome,
+                    lookBlend: look.blend,
                     tiles: this.terrain.drawn,
                 };
             },

@@ -20,8 +20,8 @@ import { WorldSpace } from '../WorldSpace';
 type BiomeKey = SceneTheme['textureType'];
 
 /** 群系表的欄位分兩類（顏色、數值）；加欄位要加進其中一張，tests/Render3DBiome 會檢查沒有漏 */
-const COLOR_KEYS = ['background', 'hemiSky', 'hemiGround', 'sunColor', 'fillColor', 'fogColor', 'tileTop', 'tileSide'] as const;
-const NUMBER_KEYS = ['hemiIntensity', 'sunIntensity', 'fillIntensity', 'fogFar', 'exposure', 'topJitter'] as const;
+const COLOR_KEYS = ['background', 'hemiSky', 'hemiGround', 'sunColor', 'fillColor', 'fogColor', 'tileTop', 'tileSide', 'tileRim'] as const;
+const NUMBER_KEYS = ['hemiIntensity', 'sunIntensity', 'fillIntensity', 'fogFar', 'exposure', 'topJitter', 'rimGlow'] as const;
 type ColorKey = typeof COLOR_KEYS[number];
 type NumberKey = typeof NUMBER_KEYS[number];
 
@@ -97,8 +97,10 @@ export class BiomeLook {
         this.background.copy(look.background);
         this.fog.color.copy(look.fogColor);
         this.fog.near = WorldSpace.focusDepth() + R3D_FOG.START;
-        // 濃度 0＝沒有霧（遠端推到無限遠）
-        this.fog.far = look.fogFar > 0 ? this.fog.near + R3D_FOG.RANGE / look.fogFar : Infinity;
+        // 濃度 0＝沒有霧：整個拿掉，不把遠端設成無限遠（著色器裡會除出非數值）
+        const foggy = look.fogFar > 0;
+        if (foggy) this.fog.far = this.fog.near + R3D_FOG.RANGE / look.fogFar;
+        this.targets.scene.fog = foggy ? this.fog : null;
         this.targets.lighting.setLook(look);
         this.targets.terrain.setLook(look);
         this.targets.backend.setExposure(look.exposure);

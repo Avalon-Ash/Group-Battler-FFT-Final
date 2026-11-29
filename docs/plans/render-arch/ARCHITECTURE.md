@@ -146,9 +146,10 @@ K2 讓「2D 世界座標加高度」對應到唯一的 3D 點。記下的變換�
 
 - 結構：冷色半球光、一盞投影主光（方向固定左上）、一盞補光、不投影的點光池（手機先 4 盞）。
 - 零件光：`PartSpec.partLight` 仍是「這個零件要不要當光」的唯一判定（ADR 0031）；橋在記錄時把它登記進點光池，同一筆資料也決定核心的 HDR 增益。
-- 群系表（第 2 步做了）：`constants/render3d.ts` 的 `R3D_BIOMES`，每個地形（`textureType`）一列：背景、半球光、主光、補光、霧、曝光、地塊頂面與側面底色、每格亮度雜訊。唯一的套用點是 `engine/render3d/lighting/BiomeLook`，照 `engine.currentScene.textureType` 套到背景、霧、光、曝光、地塊材質；換地形時整組內插（`R3D_BIOME_PARAM.BLEND_S`），第一次直接套用。接收端（`SceneLighting`、`TerrainMesh`、`Backend`）只收值、不讀表。還沒進表的：飽和度與調色（後製還沒有這一級）、單位最低受光、點光池、特效增益，第 6 步加欄位時一起接在 `BiomeLook`。
+- 群系表（第 2 步做了）：`constants/render3d.ts` 的 `R3D_BIOMES`，每個地形（`textureType`）一列：背景、半球光、主光、補光、霧、曝光、地塊頂面與側面底色、格線（頂面外圈的倒角）的顏色與它自己發的光、每格亮度雜訊。唯一的套用點是 `engine/render3d/lighting/BiomeLook`，照 `engine.currentScene.textureType` 套到背景、霧、光、曝光、地塊材質；換地形時整組內插（`R3D_BIOME_PARAM.BLEND_S`），第一次直接套用。接收端（`SceneLighting`、`TerrainMesh`、`Backend`）只收值、不讀表。還沒進表的：飽和度與調色（後製還沒有這一級）、單位最低受光、點光池、特效增益，第 6 步加欄位時一起接在 `BiomeLook`。
 - 霧是 three 的線性霧（沿視線）：以畫面中心對到的地面點為基準，往後 `R3D_FOG.START` 開始、再 `R3D_FOG.RANGE` 到群系表的濃度。它跟著鏡頭走（畫面上方較濃），不是世界裡固定的霧；柱底融進背景靠的是側面由上到下變暗的頂點色，不是霧。要「越低越濃」的高度霧得改材質，排在第 6 步。
-- 地塊的明度規則：頂面受光後的亮度不超過泛光門檻的 `R3D_BIOME_PARAM.TOP_MAX_OF_BLOOM`（`tests/Render3DBiome.test.ts` 用光的公式算，不是量的）；`npm run r3d:shots` 量畫面上的頂面亮度（11-30：VOID 64、FOREST 70、ICE 92、MAGMA 54、DESERT 80，0～255）。
+- 地塊的明度規則：頂面受光後的亮度不超過泛光門檻的 `R3D_BIOME_PARAM.TOP_MAX_OF_BLOOM`（`tests/Render3DBiome.test.ts` 用光的公式算，不是量的）；`npm run r3d:shots` 量畫面上的頂面亮度（11-30：VOID 58、FOREST 65、ICE 90、MAGMA 44、DESERT 83，0～255）。格線受光加自己發的光不超過門檻的 `RIM_MAX_OF_BLOOM`（看得清楚但不進泛光）。
+- 第 2 步的兩輪盲評（WORKLOG §2 EN）留下的：頂面要有材質（裂紋、霜邊、沉積層）、崖腳要有接觸暗部；排在第 6 步，對照板在 `docs/plans/render-arch/terrain/`。
 - 單位材質兩個候選（卡通色帶、風格化 PBR）還沒盲評；頂點遮蔽還沒烘。這些是外觀定調，排在功能齊了之後。
 - 目標手機的硬限制（`tools/ui-e2e/ios-profile.json`，`MEASUREMENT.md` §8）：HDR 與要混合的緩衝一律半浮點（這支 iPhone 沒有 `EXT_float_blend`、沒有 `OES_texture_float_linear`）；多重取樣最多 4 倍；壓縮貼圖只有 ASTC、ETC、PVRTC。
 
