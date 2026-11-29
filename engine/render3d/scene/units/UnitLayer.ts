@@ -12,6 +12,9 @@
 // ║  pose 給的值再求值，不用 mixer 累加 dt、不做交叉淡入       ║
 // ║  （暫停、倍速、seek、回放才對得上）。                      ║
 // ║  [ARCH] 只讀不寫 Agent 與 UnitFrame。                      ║
+// ║  [ARCH] 每隻自己的東西（材質、複製出來的骨架）在移除時     ║
+// ║  釋放；幾何、貼圖、原型的材質屬於來源。這一幀不畫的單位    ║
+// ║  （放逐中、模型沒載好）直接拿掉，回來時重新複製。          ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import {
@@ -22,6 +25,7 @@ import {
     type Mesh,
     type MeshToonMaterial,
     type Object3D,
+    type SkinnedMesh,
 } from 'three';
 import { R3D_UNIT } from '../../../../constants/render3d';
 import { resolveBodyType } from '../../../../data/units/appearance/bodyTypes';
@@ -149,7 +153,12 @@ export class UnitLayer {
             this.applyAnimation(inst, pose.anim, pose.progress, pose.loopTime);
 
             inst.material.opacity = pose.alpha;
-            inst.material.transparent = pose.alpha < 1;
+            // three 把「不透明」編進著色器（OPAQUE 會把 alpha 釘成 1）：切換時要 needsUpdate 才會換，否則淡出不會顯示
+            const transparent = pose.alpha < 1;
+            if (inst.material.transparent !== transparent) {
+                inst.material.transparent = transparent;
+                inst.material.needsUpdate = true;
+            }
             inst.material.emissiveIntensity = R3D_UNIT.MIN_LIGHT + pose.flash * R3D_UNIT.HIT_FLASH_GAIN;
 
             drawn++;
@@ -213,7 +222,8 @@ export class UnitLayer {
         root.traverse((o) => {
             const mesh = o as Mesh;
             if (!mesh.isMesh) return;
-            mesh.material = material;
+            // 只換原型材質的那些網格；合併時留下沒併的零件（材質不同）保留它自己的
+            if (mesh.material === prototype.material) mesh.material = material;
             mesh.castShadow = true;
             mesh.receiveShadow = true;
             mesh.frustumCulled = false;
@@ -254,6 +264,11 @@ export class UnitLayer {
         inst.mixer.uncacheRoot(inst.root);
         inst.root.removeFromParent();
         inst.material.dispose();
+        // 骨架是每隻複製出來的，它的骨頭貼圖只有 Skeleton.dispose 會釋放
+        inst.root.traverse((o) => {
+            const skinned = o as SkinnedMesh;
+            if (skinned.isSkinnedMesh) skinned.skeleton.dispose();
+        });
         this.instances.delete(agent);
     }
 }

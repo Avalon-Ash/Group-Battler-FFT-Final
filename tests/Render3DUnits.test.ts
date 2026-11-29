@@ -69,11 +69,17 @@ function fakePrototype(file: string, kept = 0): UnitPrototype {
     for (const [name, a] of Object.entries(ANIMS) as [UnitAnimName, { base: number; duration: number }][]) {
         clips[name] = new AnimationClip(name, a.duration, [new VectorKeyframeTrack('tip.position', [0, a.duration], [0, a.base, 0, 0, a.base + 1, 0])]);
     }
+    // 合併時沒併成功的零件：掛在骨頭上的一般網格，材質和圖集的不同
+    for (let i = 0; i < kept; i++) {
+        const part = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial());
+        part.name = `Kept${i}`;
+        tip.add(part);
+    }
     return { root, clips, material, kept, triangles: 12 };
 }
 
 /** 假的模型來源：ready 裡有的檔回原型，其餘回 null（還沒載好）；記下每個檔被問過 */
-function fakeSource(readyFiles: string[]) {
+function fakeSource(readyFiles: string[], keptParts = 0) {
     const prototypes = new Map<string, UnitPrototype>();
     const asked = new Set<string>();
     const ready = new Set(readyFiles);
@@ -83,7 +89,7 @@ function fakeSource(readyFiles: string[]) {
             asked.add(file);
             if (!ready.has(file)) return null;
             let p = prototypes.get(file);
-            if (!p) { p = fakePrototype(file); prototypes.set(file, p); }
+            if (!p) { p = fakePrototype(file, keptParts); prototypes.set(file, p); }
             return p;
         },
     };
@@ -332,6 +338,56 @@ describe('單位場景層 UnitLayer', () => {
             hueIgnored: 1, meshesPerUnit: 1, keptParts: 0,
         });
         expect(resolveUnitModel(female).bodyFallback, '現在只匯出了男性體型').toBe(true);
+    });
+
+    it('淡出時切換不透明要通知 three 換著色器（material.version 變）；沒切換的幀不通知', () => {
+        // three 把「不透明」編進著色器，只改 transparent 旗標不會生效：淡出會看不到
+        const a = agent('fade', Team.RED, 0, 0);
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a]).list);
+        const material = meshOf(layer, a).material as MeshToonMaterial;
+        const opaqueVersion = material.version;
+        layer.sync(opsFor([a]).list);
+        expect(material.version, '活著的每一幀不重編').toBe(opaqueVersion);
+        a.hp = 0;
+        a.deathTimer = a.DEATH_ANIM_DURATION - UNIT_SPRITE.deathFadeDuration / 2;
+        layer.sync(opsFor([a]).list);
+        expect(meshOf(layer, a).material, '同一隻、同一份材質').toBe(material);
+        expect(material.transparent).toBe(true);
+        expect(material.version).toBeGreaterThan(opaqueVersion);
+        const fadingVersion = material.version;
+        a.deathTimer += 0.1;
+        layer.sync(opsFor([a]).list);
+        expect(material.version, '淡出中的每一幀不重編').toBe(fadingVersion);
+    });
+
+    it('拿掉單位時釋放它自己的材質與骨架（骨頭貼圖），不動原型的', () => {
+        const a = agent('gone', Team.BLUE, 0, 0);
+        const { source, prototypes } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a]).list);
+        const mesh = meshOf(layer, a);
+        const disposed = { skeleton: 0, material: 0, prototypeMaterial: 0 };
+        const skeleton = mesh.skeleton;
+        const disposeSkeleton = skeleton.dispose.bind(skeleton);
+        skeleton.dispose = () => { disposed.skeleton++; disposeSkeleton(); };
+        (mesh.material as MeshToonMaterial).addEventListener('dispose', () => { disposed.material++; });
+        prototypes.get(fileOf(a))!.material.addEventListener('dispose', () => { disposed.prototypeMaterial++; });
+        layer.sync(new RenderList());
+        expect(disposed).toEqual({ skeleton: 1, material: 1, prototypeMaterial: 0 });
+    });
+
+    it('合併時沒併的零件保留自己的材質，並算進每隻的網格數', () => {
+        const a = agent('kept', Team.BLUE, 0, 0);
+        const { source, prototypes } = fakeSource(ALL_FILES, 1);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a]).list);
+        const part = layer.rootOf(a)!.getObjectByName('Kept0') as Mesh;
+        const original = prototypes.get(fileOf(a))!.root.getObjectByName('Kept0') as Mesh;
+        expect(part.material).toBe(original.material);
+        expect(part.material).not.toBe(meshOf(layer, a).material);
+        expect(layer.info()).toMatchObject({ drawn: 1, meshesPerUnit: 2, keptParts: 1 });
     });
 
     it('dispose 之後場景裡沒有單位', () => {
