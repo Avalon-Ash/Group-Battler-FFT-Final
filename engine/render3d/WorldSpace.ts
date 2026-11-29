@@ -107,6 +107,11 @@ export const WorldSpace = {
         camera.updateMatrixWorld(true);
     },
 
+    /** 相機到畫面中心對到的地面點，沿視線的距離（場景單位）；線性霧的起點以它為基準 */
+    focusDepth(): number {
+        return R3D_SPACE.CAMERA_DISTANCE;
+    },
+
     /**
      * 場景位置 → 主畫布上的點（邏輯像素，原點在左上）。相機要先由 placeCamera 擺好。
      * 回傳的 depth 是正規化深度（−1 最近、1 最遠），給深度順序的測試與探針用。

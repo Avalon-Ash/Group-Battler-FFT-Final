@@ -16,12 +16,15 @@
 // ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
 // ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
 // ║  painter 畫。                                              ║
-// ║  [ARCH] 目前畫的只有參考地塊（第 1 步）；單位、特效、      ║
-// ║  障礙物還沒接（開案書 §5.1 第 2～4 步）。                  ║
+// ║  [ARCH] 目前畫的只有地塊（第 2 步：各地形的配色、漂浮、    ║
+// ║  崩塌、轉場落下，全部讀 pipeline.worldOps 的 TERRAIN op）； ║
+// ║  單位、特效、障礙物還沒接（開案書 §5.1 第 3～4 步）。      ║
+// ║  [ARCH] 外觀（背景、霧、光、曝光、地塊配色）只由 BiomeLook  ║
+// ║  照 engine.currentScene.textureType 套用。                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Color, Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3 } from 'three';
-import { R3D_LOOK, R3D_MARKER, R3D_STATS } from '../../constants/render3d';
+import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3 } from 'three';
+import { R3D_MARKER, R3D_STATS } from '../../constants/render3d';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
 import type { Camera, GameRenderer } from '../renderer';
@@ -29,6 +32,7 @@ import type { RenderPipeline } from '../renderers/RenderPipeline';
 import { getRenderDpr } from '../renderers/RenderQuality';
 import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
 import { installUploadCounter, type UploadCounter, type UploadCounts } from './backend/UploadCounter';
+import { BiomeLook } from './lighting/BiomeLook';
 import { SceneLighting } from './lighting/SceneLighting';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { WorldSpace } from './WorldSpace';
@@ -55,6 +59,11 @@ interface Render3DProbe {
         contextLost: number;
         contextRestored: number;
         uploads: UploadCounts;
+        /** 目前套用的地形與外觀內插進度（1＝已經是那個地形的樣子） */
+        biome: string;
+        lookBlend: number;
+        /** 這一幀畫了幾根地塊柱 */
+        tiles: number;
     };
     /** 場景相機把世界點投到主畫布的哪裡（邏輯像素）；驗 K2 用 */
     project(px: number, py: number, h: number): { x: number; y: number; depth: number };
@@ -71,6 +80,9 @@ export class Render3D {
     private readonly camera = new OrthographicCamera();
     private readonly lighting = new SceneLighting();
     private readonly terrain = new TerrainMesh();
+    private readonly biomeLook: BiomeLook;
+    /** 上一幀的真實時間（秒）；外觀內插用 */
+    private lastRealTime: number | null = null;
     private readonly markers = new Group();
     private readonly markerGeometry = new SphereGeometry(WorldSpace.groundLength(R3D_MARKER.RADIUS_PX));
     private readonly markerMaterial = new MeshBasicMaterial({ color: R3D_MARKER.COLOR, depthTest: false, fog: false });
@@ -91,8 +103,7 @@ export class Render3D {
         // 不定位：宿主和主畫布在同一個 grid 格，主畫布有定位，所以這張畫在它下面（components/GameCanvas）
         this.canvas.style.display = 'block';
         this.backend = createBackend(this.canvas, () => this.uploads.noteRestore());
-        this.backend.setExposure(R3D_LOOK.exposure);
-        this.scene.background = new Color(R3D_LOOK.background);
+        this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
         this.markers.renderOrder = 1;
         this.scene.add(this.lighting.group, this.terrain.group, this.markers);
         (window as unknown as { __R3D__?: Render3DProbe }).__R3D__ = this.createProbe();
@@ -120,6 +131,8 @@ export class Render3D {
         this.matchMainCanvas(main, pW, pH, lW, lH);
         const center = renderer.camera.getViewCenter(this.viewCenter);
         WorldSpace.placeCamera(this.camera, center.x, center.y, renderer.camera.zoom, lW, lH);
+        this.biomeLook.update(engine.currentScene.textureType, this.lastRealTime === null ? 0 : realTime - this.lastRealTime);
+        this.lastRealTime = realTime;
         const tiles = renderer.tactical.gridCache;
         tiles.ensure(engine);
         this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
@@ -173,6 +186,9 @@ export class Render3D {
                     contextLost: loss.lost,
                     contextRestored: loss.restored,
                     uploads: this.uploads.read(),
+                    biome: this.biomeLook.describe().biome,
+                    lookBlend: this.biomeLook.describe().blend,
+                    tiles: this.terrain.drawn,
                 };
             },
             project: (px, py, h) => WorldSpace.toCanvas(

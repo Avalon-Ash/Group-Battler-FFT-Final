@@ -1,7 +1,8 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  constants/render3d — 新渲染器（engine/render3d/）的參數   ║
-// ║  職責：場景比例、相機、陰影、後製、參考地塊、暫定外觀的    ║
-// ║        數值都在這裡命名（ADR 0037、開案書 render-arch）。  ║
+// ║  職責：場景比例、相機、陰影、後製、地塊、群系表（每個地形  ║
+// ║        的光、霧、曝光、地塊配色）的數值都在這裡命名        ║
+// ║        （ADR 0037、開案書 render-arch §4.4）。             ║
 // ║  [ARCH] 不經 constants.ts 轉發：只有延後載入的             ║
 // ║  engine/render3d/** 直接 import 本檔。理由是轉發檔的匯出   ║
 // ║  清單與值被 tests/constants-snapshot.json 逐項鎖住，新     ║
@@ -12,6 +13,7 @@
 // ║  ISO_SCALE_Y 會一起動，K2 投影等價（RenderSpec §15）才成立。║
 // ╚══════════════════════════════════════════════════════════╝
 
+import type { SceneTheme } from '../types';
 import { HEX_SIZE, ISO_SCALE_Y } from './geometry';
 
 /** 座標（engine/render3d/WorldSpace 是唯一的讀者） */
@@ -58,35 +60,124 @@ export const R3D_POST = {
     MSAA_SAMPLES: 4,
 } as const;
 
-/** 參考地塊（第 1 步的受光幾何；第 2 步換成各地形的正式地塊） */
+/** 地塊：程序六角柱（配色在群系表 R3D_BIOMES） */
 export const R3D_TILE = {
-    /** 頂面往內縮一點，格與格之間露出一條暗縫當格線 */
-    TOP_INSET: 0.96,
-    /** 側面的頂點色：越往下越暗（烘進頂點的接觸遮蔽） */
-    SIDE_TOP_SHADE: 0.72,
-    SIDE_BOTTOM_SHADE: 0.25,
-    /** 柱子在高度 0 以下再往下延伸多深（場景單位） */
-    BASE_DEPTH: 3.5,
+    /** 頂面往內縮到這個比例，外圈是一圈往下斜的倒角，當格線 */
+    TOP_INSET: 0.94,
+    /** 倒角外緣比頂面低多少（場景單位） */
+    RIM_DROP: 0.05,
+    /** 倒角的頂點色（比頂面暗，格線才看得出來） */
+    RIM_SHADE: 0.62,
+    /** 側面的頂點色：越往下越暗（烘進頂點的接觸遮蔽；柱底融進暗色的背景） */
+    SIDE_TOP_SHADE: 0.85,
+    SIDE_BOTTOM_SHADE: 0.12,
+    /** 柱子在高度 0 以下再往下延伸多深（場景單位；舊管線的島嶼底座約 55～120 世界像素） */
+    BASE_DEPTH: 2.4,
+    /** 頂面每格亮度雜訊的種子（engine/math/hash 的 floatXorHash2） */
+    TOP_JITTER_SEED: 4177,
     /** instance 緩衝一次配幾根的倍數（格數變多時整批重建，不逐根長） */
     CAPACITY_STEP: 64,
 } as const;
 
+/** 群系表的一列：一個地形的光、霧、曝光與地塊配色（顏色是 sRGB 十六進位） */
+export interface R3dBiome {
+    /** 戰場外的虛空 */
+    background: number;
+    /** 半球光：天空色（照頂面）、地面色（照朝下的面，側面各半）與強度 */
+    hemiSky: number;
+    hemiGround: number;
+    hemiIntensity: number;
+    /** 主光（唯一投影，方向 R3D_LIGHT_DIR.SUN） */
+    sunColor: number;
+    sunIntensity: number;
+    /** 補光（不投影，方向 R3D_LIGHT_DIR.FILL） */
+    fillColor: number;
+    fillIntensity: number;
+    /** 線性霧：顏色與戰場最遠處的濃度（0～1；距離範圍在 R3D_FOG） */
+    fogColor: number;
+    fogFar: number;
+    /** 色調映射前的曝光 */
+    exposure: number;
+    /** 地塊頂面與側面的底色 */
+    tileTop: number;
+    tileSide: number;
+    /** 頂面每格亮度的隨機幅度（±比例） */
+    topJitter: number;
+}
+
 /**
- * 暫定外觀「黃昏」（試作頁 proto3d/config.ts 的 dusk，使用者 2026-11-29 實機看過的那一檔）。
- * 第 6 步換成每個地形一列的群系表（開案書 §4.4），這個常數到時刪掉。
+ * 群系表（開案書 §4.4）：每個地形（data/scenes.ts 的 textureType）一列，唯一的套用點是
+ * engine/render3d/lighting/BiomeLook。美術方向「黃昏的桌上模型」（開案書 §2.1）：環境光偏冷、壓低，
+ * 主光偏暖，戰場浮在暗色的虛空裡；地塊是明度最低的一層（頂面受光後離泛光門檻很遠，tests/Render3DBiome）。
+ * 2026-11-30 第 2 步定的是只有地塊時的樣子；單位、特效接上後在第 6 步重看。
  */
-export const R3D_LOOK = {
-    background: 0x10131f,
-    hemiSky: 0x7d93cd,
-    hemiGround: 0x24283a,
-    hemiIntensity: 1.5,
-    sunColor: 0xffc58a,
-    sunIntensity: 3.2,
-    fillColor: 0x4a5f96,
-    fillIntensity: 0.35,
-    exposure: 1.1,
-    tileTop: 0x5c8a5a,
-    tileSide: 0x3c3a44,
+export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
+    VOID: {
+        background: 0x05060f,
+        hemiSky: 0x7a7ea8, hemiGround: 0x1b1a3c, hemiIntensity: 1.15,
+        sunColor: 0xffcdb4, sunIntensity: 2.6,
+        fillColor: 0x5a4fb0, fillIntensity: 0.4,
+        fogColor: 0x121433, fogFar: 0.5,
+        exposure: 1.1,
+        tileTop: 0x525a84, tileSide: 0x2b2e4e,
+        topJitter: 0.06,
+    },
+    FOREST: {
+        background: 0x08120f,
+        hemiSky: 0x848e98, hemiGround: 0x1f2a1c, hemiIntensity: 1.2,
+        sunColor: 0xffc58a, sunIntensity: 3.1,
+        fillColor: 0x3f6f78, fillIntensity: 0.35,
+        fogColor: 0x10221d, fogFar: 0.45,
+        exposure: 1.1,
+        tileTop: 0x4d7a48, tileSide: 0x4b3a2c,
+        topJitter: 0.08,
+    },
+    ICE: {
+        background: 0x06101e,
+        hemiSky: 0x86a6d6, hemiGround: 0x1c2c46, hemiIntensity: 1.2,
+        sunColor: 0xffdcb8, sunIntensity: 2.4,
+        fillColor: 0x5a86c8, fillIntensity: 0.35,
+        fogColor: 0x0f2238, fogFar: 0.5,
+        exposure: 1.0,
+        tileTop: 0x6584ac, tileSide: 0x34547e,
+        topJitter: 0.05,
+    },
+    MAGMA: {
+        background: 0x100505,
+        hemiSky: 0x74667a, hemiGround: 0xb23c0c, hemiIntensity: 1.25,
+        sunColor: 0xffc09a, sunIntensity: 2.8,
+        fillColor: 0xff5a2a, fillIntensity: 0.3,
+        fogColor: 0x280b07, fogFar: 0.5,
+        exposure: 1.1,
+        tileTop: 0x5e5054, tileSide: 0x5c2618,
+        topJitter: 0.08,
+    },
+    DESERT: {
+        background: 0x120d09,
+        hemiSky: 0x8c96c0, hemiGround: 0x3a2a1c, hemiIntensity: 1.2,
+        sunColor: 0xffb878, sunIntensity: 2.9,
+        fillColor: 0x6a5a8c, fillIntensity: 0.35,
+        fogColor: 0x281a11, fogFar: 0.45,
+        exposure: 1.0,
+        tileTop: 0x9c7850, tileSide: 0x70482c,
+        topJitter: 0.06,
+    },
+};
+
+/** 線性霧的範圍（場景單位，沿視線；0＝畫面中心對到的地面點）。正交相機下指數霧會整片蓋掉，所以用線性 */
+export const R3D_FOG = {
+    /** 從畫面中心往後這麼遠開始有霧 */
+    START: 2,
+    /** 再往後這麼遠，濃度到群系表的 fogFar */
+    RANGE: 16,
+} as const;
+
+/** 群系表的套用與守門 */
+export const R3D_BIOME_PARAM = {
+    /** 換地形時整組外觀內插多久（秒）；第一次套用不內插 */
+    BLEND_S: 0.5,
+    /** 地塊頂面受光後的亮度不得超過泛光門檻的這個比例（地塊是最暗的一層，不該自己發亮） */
+    TOP_MAX_OF_BLOOM: 0.6,
 } as const;
 
 /** 對位標記（window.__R3D__.setMarkers；tools/ui-e2e/runtime-smoke 用它驗兩張畫布重合） */

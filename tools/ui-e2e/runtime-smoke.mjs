@@ -35,8 +35,8 @@ const SAVE_SHOT = process.argv.includes('--shot');
 const R3D = /(^|&)r3d=1(&|$)/.test(EXTRA_QUERY);
 /** 對位容許值（邏輯像素）：和 constants/render3d.ts 的 R3D_SPACE.K2_TOLERANCE_PX 同值 */
 const R3D_ALIGN_TOLERANCE_PX = 0.5;
-/** 對位檢查的頁面：寬高取奇數（主畫布的實體尺寸要取整）、裝置像素比 2、鏡頭縮放不是 1 */
-const R3D_ALIGN = { width: 901, height: 633, dpr: 2, zoom: 1.37, panX: 37.5, panY: -21.25, marks: 7, stride: 3, searchPx: 40, shrinkW: 641, shrinkH: 455, growW: 1103, growH: 771 };
+/** 對位檢查的頁面：寬高取奇數（主畫布的實體尺寸要取整）、裝置像素比 2、鏡頭縮放不是 1；gapOfSearch＝兩顆標記在畫面上至少隔幾個搜尋框半邊長（實體像素） */
+const R3D_ALIGN = { width: 901, height: 633, dpr: 2, zoom: 1.37, panX: 37.5, panY: -21.25, marks: 7, stride: 3, searchPx: 40, gapOfSearch: 1.6, shrinkW: 641, shrinkH: 455, growW: 1103, growH: 771 };
 /** 改視窗尺寸後等版面與主畫布重設完成（毫秒；遊戲迴圈每秒才檢查一次解析度） */
 const R3D_RESIZE_WAIT_MS = 1500;
 /** 模擬 context 遺失後等多久再看（毫秒）；還原延遲是 R3D_STATS.LOSS_RESTORE_DELAY_MS（1000） */
@@ -113,8 +113,16 @@ async function checkAlignment() {
             await frame(); await frame();
             // 取離鏡頭中心最近的幾圈格子、每隔幾格放一顆：都在畫面裡，而且彼此隔得夠遠不會認錯
             const near = [...tiles].sort((a, b) => Math.hypot(a.px - mid.px, (a.py - mid.py) * 2) - Math.hypot(b.px - mid.px, (b.py - mid.py) * 2));
-            const picked = near.filter((_, i) => i % cfg.stride === 0).slice(0, cfg.marks);
-            const points = picked.map((t) => ({ px: t.px, py: t.py, h: e.getTerrainHeight(t.q, t.r) }));
+            // 高低差會讓隔了幾格的兩顆在畫面上疊在一起（一顆落進另一顆的搜尋框，重心就偏了）：
+            // 所以再要求畫面上的點（px, py − 高度）彼此至少隔一個搜尋框加一顆球
+            const main0 = document.querySelector('canvas');
+            const minGap = (cfg.searchPx * cfg.gapOfSearch) / (cfg.zoom * (main0.width / main0.getBoundingClientRect().width));
+            const points = [];
+            for (const t of near.filter((_, i) => i % cfg.stride === 0)) {
+                const p = { px: t.px, py: t.py, h: e.getTerrainHeight(t.q, t.r) };
+                if (points.every((o) => Math.hypot(o.px - p.px, (o.py - o.h) - (p.py - p.h)) >= minGap)) points.push(p);
+                if (points.length === cfg.marks) break;
+            }
             window.__R3D__.setMarkers(points);
             const main = document.querySelector('canvas');
             // 截圖時只留 GL 畫布：2D 疊層與浮在畫面上的工具列都會蓋住標記
@@ -174,6 +182,7 @@ async function checkAlignment() {
         if (z.bufferW !== z.mainW || z.bufferH !== z.mainH) failures.push(`r3d alignment (${label}): buffer ${z.bufferW}x${z.bufferH} != main canvas ${z.mainW}x${z.mainH}`);
         if (z.cssW !== z.mainCssW || z.cssH !== z.mainCssH) failures.push(`r3d alignment (${label}): css size ${z.cssW}x${z.cssH} != main canvas ${z.mainCssW}x${z.mainCssH}`);
         if (measured.length < 3) failures.push(`r3d alignment (${label}): only ${measured.length} markers in view`);
+        if (!(worst < R3D_ALIGN_TOLERANCE_PX)) console.log(`[smoke] r3d alignment (${label}) per marker: ${measured.map((f, i) => `#${i} ${(f.err / expected.scale).toFixed(2)}px n=${f.n} at ${Math.round(expected.points[i].x)},${Math.round(expected.points[i].y)}`).join(' | ')}`);
         else if (!(worst < R3D_ALIGN_TOLERANCE_PX)) failures.push(`r3d alignment (${label}): GL marker is ${worst.toFixed(3)} px away from the Canvas 2D position (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
     };
 

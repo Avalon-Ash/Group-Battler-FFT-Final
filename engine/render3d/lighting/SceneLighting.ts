@@ -1,7 +1,8 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  SceneLighting — 環境光、投影主光、補光                    ║
 // ║  職責：照開案書 §4.4 的結構擺燈；主光的陰影相機貼合戰場    ║
-// ║        （fitTo）。外觀數值來自 constants/render3d.ts。     ║
+// ║        （fitTo）。光色與強度由 BiomeLook 給（setLook），    ║
+// ║        這裡不讀群系表。                                    ║
 // ║  上游：從試作頁 proto3d/lighting.ts 搬來。點光池（零件光， ║
 // ║        PartSpec.partLight）在開案書 §5.1 第 6 步才接。     ║
 // ║  [ARCH] 陰影什麼時候更新由 Render3D 決定                   ║
@@ -9,7 +10,8 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';
-import { R3D_LIGHT_DIR, R3D_LOOK, R3D_SHADOW } from '../../../constants/render3d';
+import { R3D_LIGHT_DIR, R3D_SHADOW } from '../../../constants/render3d';
+import type { LookState } from './BiomeLook';
 
 const SUN_DIR = new Vector3(...R3D_LIGHT_DIR.SUN).normalize();
 const FILL_DIR = new Vector3(...R3D_LIGHT_DIR.FILL).normalize();
@@ -17,12 +19,11 @@ const FILL_DIR = new Vector3(...R3D_LIGHT_DIR.FILL).normalize();
 export class SceneLighting {
     public readonly group = new Group();
     public readonly sun: DirectionalLight;
-    private readonly fill: DirectionalLight;
+    private readonly hemi = new HemisphereLight();
+    private readonly fill = new DirectionalLight();
 
     constructor() {
-        this.group.add(new HemisphereLight(R3D_LOOK.hemiSky, R3D_LOOK.hemiGround, R3D_LOOK.hemiIntensity));
-
-        const sun = new DirectionalLight(R3D_LOOK.sunColor, R3D_LOOK.sunIntensity);
+        const sun = new DirectionalLight();
         sun.castShadow = true;
         sun.shadow.mapSize.set(R3D_SHADOW.MAP_SIZE, R3D_SHADOW.MAP_SIZE);
         sun.shadow.camera.near = R3D_SHADOW.NEAR;
@@ -32,8 +33,18 @@ export class SceneLighting {
         sun.shadow.autoUpdate = false;
         this.sun = sun;
 
-        this.fill = new DirectionalLight(R3D_LOOK.fillColor, R3D_LOOK.fillIntensity);
-        this.group.add(sun, sun.target, this.fill, this.fill.target);
+        this.group.add(this.hemi, sun, sun.target, this.fill, this.fill.target);
+    }
+
+    /** 這一幀的光色與強度（BiomeLook 內插好的值） */
+    public setLook(look: LookState): void {
+        this.hemi.color.copy(look.hemiSky);
+        this.hemi.groundColor.copy(look.hemiGround);
+        this.hemi.intensity = look.hemiIntensity;
+        this.sun.color.copy(look.sunColor);
+        this.sun.intensity = look.sunIntensity;
+        this.fill.color.copy(look.fillColor);
+        this.fill.intensity = look.fillIntensity;
     }
 
     /**

@@ -1,0 +1,87 @@
+// 群系表（constants/render3d.ts 的 R3D_BIOMES，開案書 render-arch §4.4）：每個地形一列，唯一的套用點是 BiomeLook。
+// 這裡不經 GL：只驗表本身、套用函式送出去的值、以及「地塊是最暗的一層」這條明度規則（算的，不是量的）。
+import { describe, it, expect } from 'vitest';
+import { Color, Scene, Vector3 } from 'three';
+import { BiomeLook, type LookState } from '../engine/render3d/lighting/BiomeLook';
+import { R3D_BIOMES, R3D_BIOME_PARAM, R3D_LIGHT_DIR, R3D_POST, type R3dBiome } from '../constants/render3d';
+import { SCENE_DB } from '../data/scenes';
+
+const UP = new Vector3(0, 1, 0);
+const luma = (c: Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+
+/** 記下 BiomeLook 送出去的值的假接收端 */
+function harness() {
+    const scene = new Scene();
+    const sent: { lighting: LookState | null; terrain: LookState | null; exposure: number | null } = { lighting: null, terrain: null, exposure: null };
+    const look = new BiomeLook({
+        scene,
+        lighting: { setLook: (l) => { sent.lighting = l; } },
+        terrain: { setLook: (l) => { sent.terrain = l; } },
+        backend: { setExposure: (e) => { sent.exposure = e; } },
+    });
+    return { scene, sent, look };
+}
+
+describe('群系表', () => {
+    it('data/scenes.ts 的每個 textureType 都有一列，沒有多的', () => {
+        const used = [...new Set(SCENE_DB.map((s) => s.textureType))].sort();
+        expect(Object.keys(R3D_BIOMES).sort()).toEqual(used);
+    });
+
+    it('套用函式把一列的每個欄位都送出去（加了欄位沒接上就紅）', () => {
+        const { sent, look, scene } = harness();
+        look.update('MAGMA', 0);
+        const row = R3D_BIOMES.MAGMA;
+        const state = sent.terrain;
+        expect(state).not.toBeNull();
+        expect(sent.lighting).toBe(state);
+        for (const key of Object.keys(row) as (keyof R3dBiome)[]) {
+            const value = state![key];
+            if (value instanceof Color) expect(value.getHex(), key).toBe(row[key]);
+            else expect(value, key).toBe(row[key]);
+        }
+        expect(sent.exposure).toBe(row.exposure);
+        expect((scene.background as Color).getHex()).toBe(row.background);
+        expect(scene.fog?.color.getHex()).toBe(row.fogColor);
+    });
+
+    it('第一次直接套用；換地形時整組內插，走完 BLEND_S 就是新的那一列', () => {
+        const { sent, look } = harness();
+        look.update('FOREST', 0);
+        expect(look.describe()).toEqual({ biome: 'FOREST', blend: 1 });
+        expect(sent.terrain!.tileTop.getHex()).toBe(R3D_BIOMES.FOREST.tileTop);
+
+        look.update('ICE', 0);
+        expect(look.describe().blend).toBe(0);
+        // 剛換的那一幀還是舊的樣子，不跳
+        expect(sent.terrain!.tileTop.getHex()).toBe(R3D_BIOMES.FOREST.tileTop);
+        look.update('ICE', R3D_BIOME_PARAM.BLEND_S / 2);
+        const mid = sent.terrain!.sunIntensity;
+        expect(mid).toBeCloseTo((R3D_BIOMES.FOREST.sunIntensity + R3D_BIOMES.ICE.sunIntensity) / 2, 6);
+        look.update('ICE', R3D_BIOME_PARAM.BLEND_S);
+        expect(look.describe()).toEqual({ biome: 'ICE', blend: 1 });
+        expect(sent.terrain!.tileTop.getHex()).toBe(R3D_BIOMES.ICE.tileTop);
+        expect(sent.exposure).toBe(R3D_BIOMES.ICE.exposure);
+
+        // 走完之後不再重送
+        sent.terrain = null;
+        look.update('ICE', 1);
+        expect(sent.terrain).toBeNull();
+    });
+
+    it('地塊是最暗的一層：每個地形的頂面受光後離泛光門檻很遠（冰原、沙漠不會自己發亮）', () => {
+        const sunDir = new Vector3(...R3D_LIGHT_DIR.SUN).normalize();
+        const fillDir = new Vector3(...R3D_LIGHT_DIR.FILL).normalize();
+        for (const [name, b] of Object.entries(R3D_BIOMES)) {
+            // three 的 Lambert：出射＝底色 ×（各光的顏色 × 強度 × N·L 加總）÷ π；半球光對朝上的面是整個天空色
+            const light = new Color(0, 0, 0)
+                .add(new Color(b.sunColor).multiplyScalar(b.sunIntensity * Math.max(0, sunDir.dot(UP))))
+                .add(new Color(b.fillColor).multiplyScalar(b.fillIntensity * Math.max(0, fillDir.dot(UP))))
+                .add(new Color(b.hemiSky).multiplyScalar(b.hemiIntensity));
+            const top = new Color(b.tileTop).multiply(light).multiplyScalar((1 + b.topJitter) / Math.PI);
+            expect(luma(top), name).toBeLessThan(R3D_POST.BLOOM_THRESHOLD * R3D_BIOME_PARAM.TOP_MAX_OF_BLOOM);
+            // 也不能暗到只剩輪廓
+            expect(luma(top), name).toBeGreaterThan(0.02);
+        }
+    });
+});
