@@ -9,6 +9,10 @@
  * 轉場與崩塌只拍圖給人看（最後一個地形上）：
  *   transition_in_<n>.png、transition_out_<n>.png：把 matchFlow.transition 暫時換成 IN／OUT，隔一段拍一張，當下的進度 T 記在 json。
  *   collapse.png：前排幾格放進 zones.collapsingTiles（不同的掉落深度）並從地圖移除。
+ * 單位（最後做，在 UNIT_BIOME 上）：
+ *   units_lineup.png、units_lineup_gl.png：兩個陣營各五個職業排兩排。檢查：十隻都畫了、每隻一個網格、
+ *     戰鬥時間不動時連拍兩張完全相同、時間往前後畫面有變（動作由戰鬥時間導出）、穩態貼圖上傳 0（圖集在載入窗裡上傳）。
+ *   units_battle.png：開打幾秒後的一張（只給人看）。
  *
  * 用法：node tools/ui-e2e/r3d-shots.mjs [--biome VOID ...] [--out r3d-shots] [--query '&k=v']
  * 輸出：tools/ui-e2e/out/<out>/<BIOME>.png、<BIOME>_gl.png、transition_*.png、collapse.png、r3d-shots.json
@@ -42,6 +46,15 @@ const TRANSITION_SHOTS = 3;
 const TRANSITION_GAP_MS = 180;
 /** 崩塌示意：這幾格的掉落深度（op.z，世界像素；−800 淡到 0） */
 const COLLAPSE_Z = [-30, -120, -240, -400, -560, -700];
+/** 單位：在哪個地形拍、每個陣營排哪幾個職業、等模型載完最多多久、鏡頭縮放、動作檢查往前幾秒、開打後多久拍 */
+const UNIT_BIOME = 'FOREST';
+const UNIT_ROLES = ['TANK', 'WARRIOR', 'RANGER', 'MAGE', 'SUPPORT'];
+const UNITS_READY_MS = 20000;
+const LINEUP_ZOOM = 2.4;
+/** 排排站的鏡頭中心比腳底的平均位置高多少（世界像素；把人放在畫面中間，不是腳） */
+const LINEUP_LIFT_PX = 20;
+const UNIT_ANIM_STEP_S = 0.37;
+const UNIT_BATTLE_MS = 3500;
 
 const failures = [];
 const { server, port } = await startServer(3231);
@@ -204,8 +217,78 @@ await page.waitForTimeout(200);
 await page.screenshot({ path: join(out, 'collapse.png') });
 report.collapse = { tiles: collapsed, z: COLLAPSE_Z };
 
+// 單位（開案書 §5.1 第 3 步）：兩個陣營各五個職業排兩排拍一張；再開打幾秒拍一張
+await page.evaluate(() => window.__TACTICAL_ENGINE__.zones.collapsingTiles.clear());
+await setBiome(UNIT_BIOME);
+const lineup = await page.evaluate(async ({ ROLES, UNITS_READY_MS, LINEUP_LIFT_PX }) => {
+    const e = window.__TACTICAL_ENGINE__;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    const tiles = e.renderer.tactical.gridCache.tileList;
+    const cx = tiles.reduce((s, t) => s + t.px, 0) / tiles.length;
+    const cy = tiles.reduce((s, t) => s + t.py, 0) / tiles.length;
+    // 離戰場中心最近、放得了單位的十格（有障礙物的格 PLACE_AGENT 會略過）：畫面上方的五格藍、下方的五格紅，各由左到右排職業
+    const near = tiles.filter((t) => !e.hasObstacle(t.q, t.r))
+        .sort((p, q) => Math.hypot(p.px - cx, (p.py - cy) * 2) - Math.hypot(q.px - cx, (q.py - cy) * 2))
+        .slice(0, ROLES.length * 2)
+        .sort((p, q) => p.py - q.py);
+    const placed = [];
+    [near.slice(0, ROLES.length), near.slice(ROLES.length)].forEach((cells, team) => {
+        cells.sort((p, q) => p.px - q.px).forEach((t, i) => {
+            e.bus.emit('UI_COMMAND', { type: 'PLACE_AGENT', team, q: t.q, r: t.r, role: ROLES[i], bodyType: 'MALE' });
+            placed.push({ px: t.px, py: t.py - t.h });
+        });
+    });
+    const t0 = performance.now();
+    for (;;) {
+        await frame();
+        const u = window.__R3D__.info().units;
+        if (u && u.pending === 0 && u.drawn === placed.length) break;
+        if (performance.now() - t0 > UNITS_READY_MS) break;
+    }
+    const mx = placed.reduce((s, p) => s + p.px, 0) / placed.length;
+    const my = placed.reduce((s, p) => s + p.py, 0) / placed.length;
+    return { placed: placed.length, agents: e.agents.length, focus: { x: mx, y: my - LINEUP_LIFT_PX }, units: window.__R3D__.info().units ?? null, calls: window.__R3D__.info().calls };
+}, { ROLES: UNIT_ROLES, UNITS_READY_MS, LINEUP_LIFT_PX });
+// 換地形的外觀內插走完才拍（不然「時間不動畫面就不動」那一項量到的是外觀在變）
+await page.waitForFunction((b) => { const i = window.__R3D__.info(); return i.biome === b && i.lookBlend === 1; }, UNIT_BIOME, { timeout: 5000 })
+    .catch(() => failures.push('units: biome look did not settle'));
+const snapToLineup = () => page.evaluate(({ focus, zoom }) => {
+    window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: focus.x, y: focus.y, zoom });
+}, { focus: lineup.focus, zoom: LINEUP_ZOOM });
+await page.waitForTimeout(600);
+await snapToLineup();
+await page.waitForTimeout(200);
+await page.screenshot({ path: join(out, 'units_lineup.png') });
+const stillA = await shotGl(join(out, 'units_lineup_gl.png'));
+const stillB = await shotGl();
+// 動作由戰鬥時間導出：時間不動畫面就不動，時間往前模型就換姿勢
+const frozen = await changedPixels(stillA, stillB);
+await page.evaluate((dt) => { window.__TACTICAL_ENGINE__.battleTime += dt; }, UNIT_ANIM_STEP_S);
+await page.waitForTimeout(120);
+const stepped = await changedPixels(stillA, await shotGl());
+report.units = { lineup, frozenChangedPx: frozen, steppedChangedPx: stepped };
+console.log(`[r3d-shots] units lineup: placed ${lineup.placed}, ${JSON.stringify(lineup.units)}, calls ${lineup.calls}, paused changed ${frozen} px, +${UNIT_ANIM_STEP_S}s changed ${stepped} px`);
+const lu = lineup.units;
+if (!lu) failures.push('units: probe has no units block');
+else {
+    if (lu.drawn !== lineup.placed || lu.pending !== 0 || lu.failed !== 0) failures.push(`units lineup: drawn ${lu.drawn}/${lineup.placed}, pending ${lu.pending}, failed ${lu.failed}`);
+    if (lu.meshesPerUnit !== 1 || lu.keptParts !== 0) failures.push(`units lineup: meshesPerUnit ${lu.meshesPerUnit}, keptParts ${lu.keptParts}`);
+}
+if (frozen !== 0) failures.push(`units: ${frozen} px changed while battle time stood still (animation is not derived from battle time)`);
+if (!(stepped > 0)) failures.push('units: nothing changed after battle time advanced (models are not animating)');
+
+// 開打幾秒：走路、攻擊、受擊、倒下混在一起的一張
+await page.evaluate(() => window.__TACTICAL_ENGINE__.play());
+await page.waitForTimeout(UNIT_BATTLE_MS);
+await snapToLineup();
+await page.waitForTimeout(120);
+await page.screenshot({ path: join(out, 'units_battle.png') });
+report.units.battle = await page.evaluate(() => ({ units: window.__R3D__.info().units ?? null, battleTime: window.__TACTICAL_ENGINE__.battleTime }));
+await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'STOP_GAME' }));
+
 const end = await page.evaluate(() => window.__R3D__.info());
 report.uploads = end.uploads;
+if (end.uploads.steady !== 0) failures.push(`steady uploads ${end.uploads.steady} (unit atlases must upload inside a load window)`);
 if (end.uploads.steadyCanvas !== 0) failures.push(`steady canvas uploads ${end.uploads.steadyCanvas}`);
 if (pageErrors.length) failures.push(`page errors: ${pageErrors.slice(0, 3).join(' | ')}`);
 report.badResponses = badResponses;

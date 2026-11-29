@@ -1,8 +1,8 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  Render3D — 新渲染器的根（ADR 0037、0038）                 ║
-// ║  職責：持有 GL 畫布、後端、場景、相機、光、地塊；每幀依序  ║
-// ║        建這一幀的資料 → 擺相機 → 畫 3D 場景 → 把主畫布     ║
-// ║        清成透明、畫疊層與 HUD。                            ║
+// ║  職責：持有 GL 畫布、後端、場景、相機、光、地塊、單位；    ║
+// ║        每幀依序建這一幀的資料 → 擺相機 → 畫 3D 場景 →      ║
+// ║        把主畫布清成透明、畫疊層與 HUD。                    ║
 // ║  上游：engine/renderer.ts（Facade）在 ?r3d=1 時呼叫 draw； ║
 // ║        由 Render3DGate 延後載入，three.js 不進進入點。     ║
 // ║  [ARCH] 只讀不寫：模擬狀態、GameRenderer 持有的表現層系統  ║
@@ -16,9 +16,10 @@
 // ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
 // ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
 // ║  painter 畫。                                              ║
-// ║  [ARCH] 目前畫的只有地塊（第 2 步：各地形的配色、漂浮、    ║
-// ║  崩塌、轉場落下，全部讀 pipeline.worldOps 的 TERRAIN op）； ║
-// ║  單位、特效、障礙物還沒接（開案書 §5.1 第 3～4 步）。      ║
+// ║  [ARCH] 目前畫地塊（第 2 步：各地形的配色、漂浮、崩塌、    ║
+// ║  轉場落下，讀 pipeline.worldOps 的 TERRAIN op）與單位      ║
+// ║  （第 3 步：UNIT／CORPSE op，UnitLayer＋UnitModelStore）； ║
+// ║  特效、障礙物、棋座、狀態外觀還沒接（開案書 §5.1 第 4 步）。║
 // ║  [ARCH] 外觀（背景、霧、光、曝光、地塊配色）只由 BiomeLook  ║
 // ║  照 engine.currentScene.textureType 套用。                 ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -35,6 +36,8 @@ import { installUploadCounter, type UploadCounter, type UploadCounts } from './b
 import { BiomeLook } from './lighting/BiomeLook';
 import { SceneLighting } from './lighting/SceneLighting';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
+import { UnitLayer, type UnitLayerInfo } from './scene/units/UnitLayer';
+import { UnitModelStore } from './scene/units/UnitModelStore';
 import { WorldSpace } from './WorldSpace';
 
 /** 對位標記的位置：投影後的世界座標（px、py）與高度（世界像素） */
@@ -64,9 +67,13 @@ interface Render3DProbe {
         lookBlend: number;
         /** 這一幀畫了幾根地塊柱 */
         tiles: number;
+        /** 這一幀的單位場景層統計與模型載入失敗檔數 */
+        units: UnitLayerInfo & { failed: number };
     };
     /** 場景相機把世界點投到主畫布的哪裡（邏輯像素）；驗 K2 用 */
     project(px: number, py: number, h: number): { x: number; y: number; depth: number };
+    /** 這一幀場景裡每隻單位的腳底投到主畫布的位置（邏輯像素） */
+    unitPoints(): { id: string; x: number; y: number }[];
     /** 在這些世界點放洋紅小球（不做深度測試）；傳空陣列清掉 */
     setMarkers(points: MarkerPoint[]): void;
     simulateLoss(): boolean;
@@ -80,6 +87,8 @@ export class Render3D {
     private readonly camera = new OrthographicCamera();
     private readonly lighting = new SceneLighting();
     private readonly terrain = new TerrainMesh();
+    private readonly unitModels: UnitModelStore;
+    private readonly units: UnitLayer;
     private readonly biomeLook: BiomeLook;
     /** 上一幀的真實時間（秒）；外觀內插用 */
     private lastRealTime: number | null = null;
@@ -103,9 +112,18 @@ export class Render3D {
         // 不定位：宿主和主畫布在同一個 grid 格，主畫布有定位，所以這張畫在它下面（components/GameCanvas）
         this.canvas.style.display = 'block';
         this.backend = createBackend(this.canvas, () => this.uploads.noteRestore());
+        this.unitModels = new UnitModelStore((texture) => {
+            this.uploads.beginLoad();
+            try {
+                this.backend.uploadTexture(texture);
+            } finally {
+                this.uploads.endLoad();
+            }
+        });
+        this.units = new UnitLayer(this.unitModels);
         this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
         this.markers.renderOrder = 1;
-        this.scene.add(this.lighting.group, this.terrain.group, this.markers);
+        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.markers);
         (window as unknown as { __R3D__?: Render3DProbe }).__R3D__ = this.createProbe();
     }
 
@@ -138,6 +156,7 @@ export class Render3D {
         const tiles = renderer.tactical.gridCache;
         tiles.ensure(engine);
         this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
+        this.units.sync(pipeline.worldOps);
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);
         this.lastInfo = this.backend.render(this.scene, this.camera);
@@ -192,11 +211,21 @@ export class Render3D {
                     biome: look.biome,
                     lookBlend: look.blend,
                     tiles: this.terrain.drawn,
+                    units: { ...this.units.info(), failed: this.unitModels.failed },
                 };
             },
             project: (px, py, h) => WorldSpace.toCanvas(
                 WorldSpace.fromProjected(px, py, h, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 },
             ),
+            unitPoints: () => {
+                const out: { id: string; x: number; y: number }[] = [];
+                const pt = { x: 0, y: 0, depth: 0 };
+                this.units.forEach((agent, root) => {
+                    WorldSpace.toCanvas(root.position, this.camera, this.logicalW, this.logicalH, pt);
+                    out.push({ id: agent.id, x: pt.x, y: pt.y });
+                });
+                return out;
+            },
             setMarkers: (points) => {
                 this.markers.clear();
                 for (const p of points) {

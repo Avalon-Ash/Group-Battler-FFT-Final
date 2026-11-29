@@ -14,10 +14,26 @@
 // ║  [ARCH] 只讀不寫 Agent 與 UnitFrame。                      ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Group, type Object3D } from 'three';
+import {
+    AnimationAction,
+    type AnimationClip,
+    AnimationMixer,
+    Group,
+    type Mesh,
+    type MeshToonMaterial,
+    type Object3D,
+} from 'three';
+import { R3D_UNIT } from '../../../../constants/render3d';
+import { resolveBodyType } from '../../../../data/units/appearance/bodyTypes';
+import { projectionHeadHeight } from '../../../../data/units/appearance/projection';
+import type { UnitAnimName } from '../../../../data/units/appearance/selectSpriteFrame';
+import { resolveUnitModel, type UnitModelChoice } from '../../../../data/units/appearance/unitModels';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Agent } from '../../../game';
-import type { RenderOpsView } from '../../../renderers/RenderList';
-import type { UnitModelSource } from './UnitModelSource';
+import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
+import { WorldSpace } from '../../WorldSpace';
+import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
+import { computeUnitPose, createUnitPose } from './UnitPose';
 
 /** 探針（window.__R3D__.info().units）與測試讀的統計；每次 sync 重算 */
 export interface UnitLayerInfo {
@@ -39,44 +55,205 @@ export interface UnitLayerInfo {
     keptParts: number;
 }
 
+interface UnitInstance {
+    readonly file: string;
+    readonly prototype: UnitPrototype;
+    readonly root: Object3D;
+    readonly material: MeshToonMaterial;
+    readonly mixer: AnimationMixer;
+    readonly actions: Partial<Record<UnitAnimName, AnimationAction>>;
+    readonly meshCount: number;
+    activeAction: AnimationAction | null;
+    seen: number;
+}
+
 export class UnitLayer {
     /** 掛進場景的群組；底下每隻單位一個根（rootOf 回傳的那個） */
     public readonly group = new Group();
 
+    private readonly source: UnitModelSource;
+    private readonly instances = new Map<Agent, UnitInstance>();
+    private readonly poseScratch = createUnitPose();
+    private readonly choiceScratch: UnitModelChoice = { file: '', bodyFallback: false, hueIgnored: false };
+    private readonly stats: UnitLayerInfo = {
+        ops: 0,
+        drawn: 0,
+        pending: 0,
+        hidden: 0,
+        bodyFallback: 0,
+        hueIgnored: 0,
+        meshesPerUnit: 0,
+        keptParts: 0,
+    };
+    private syncGen = 0;
+
     constructor(source: UnitModelSource) {
-        void source;
-        throw new Error('UnitLayer: not implemented');
+        this.source = source;
     }
 
     /** 這一幀畫了幾隻（＝info().drawn） */
     public get drawn(): number {
-        throw new Error('UnitLayer: not implemented');
+        return this.stats.drawn;
     }
 
     /** 照這一幀的 op 更新場景：逐一讀 UNIT／CORPSE op（op.unitFrame、op.time），其餘型別跳過 */
     public sync(frame: RenderOpsView): void {
-        void frame;
-        throw new Error('UnitLayer: not implemented');
+        const gen = ++this.syncGen;
+        let ops = 0;
+        let drawn = 0;
+        let pending = 0;
+        let hidden = 0;
+        let bodyFallback = 0;
+        let hueIgnored = 0;
+        let totalMeshes = 0;
+        let keptParts = 0;
+
+        for (let i = 0; i < frame.count; i++) {
+            const op = frame.ops[i];
+            if (op.type !== RenderOpType.UNIT && op.type !== RenderOpType.CORPSE) continue;
+            const unitFrame = op.unitFrame;
+            if (!unitFrame) continue;
+            const agent = unitFrame.agent;
+            ops++;
+
+            const pose = computeUnitPose(unitFrame, op.time, this.poseScratch);
+            if (!pose.visible) {
+                hidden++;
+                continue;
+            }
+
+            const choice = resolveUnitModel(agent, this.choiceScratch);
+            const proto = this.source.get(choice.file);
+            if (!proto) {
+                pending++;
+                continue;
+            }
+
+            let inst = this.instances.get(agent);
+            if (inst && (inst.file !== choice.file || inst.prototype !== proto)) {
+                this.removeInstance(agent, inst);
+                inst = undefined;
+            }
+            if (!inst) {
+                inst = this.createInstance(choice.file, proto);
+                this.instances.set(agent, inst);
+                this.group.add(inst.root);
+            }
+            inst.seen = gen;
+
+            WorldSpace.fromUnitFrame(unitFrame, pose.airPx, inst.root.position);
+            inst.root.rotation.set(0, pose.yawRad, 0);
+            const scale = WorldSpace.heightLength(projectionHeadHeight(resolveBodyType(agent))) / R3D_UNIT.MODEL_HEAD_TOP;
+            inst.root.scale.setScalar(scale);
+
+            this.applyAnimation(inst, pose.anim, pose.progress, pose.loopTime);
+
+            inst.material.opacity = pose.alpha;
+            inst.material.transparent = pose.alpha < 1;
+            inst.material.emissiveIntensity = R3D_UNIT.MIN_LIGHT + pose.flash * R3D_UNIT.HIT_FLASH_GAIN;
+
+            drawn++;
+            if (choice.bodyFallback) bodyFallback++;
+            if (choice.hueIgnored) hueIgnored++;
+            totalMeshes += inst.meshCount;
+            keptParts += proto.kept;
+        }
+
+        for (const [agent, inst] of this.instances) {
+            if (inst.seen !== gen) {
+                this.removeInstance(agent, inst);
+            }
+        }
+
+        this.stats.ops = ops;
+        this.stats.drawn = drawn;
+        this.stats.pending = pending;
+        this.stats.hidden = hidden;
+        this.stats.bodyFallback = bodyFallback;
+        this.stats.hueIgnored = hueIgnored;
+        this.stats.meshesPerUnit = drawn > 0 ? totalMeshes / drawn : 0;
+        this.stats.keptParts = keptParts;
     }
 
     public info(): UnitLayerInfo {
-        throw new Error('UnitLayer: not implemented');
+        return { ...this.stats };
     }
 
     /** 這隻單位在場景裡的根（position＝腳底、rotation.y＝面向、scale＝等比縮放）；這一幀沒畫就是 null */
     public rootOf(agent: Agent): Object3D | null {
-        void agent;
-        throw new Error('UnitLayer: not implemented');
+        return this.instances.get(agent)?.root ?? null;
     }
 
     /** 逐一走過這一幀畫了的單位（探針把每隻的腳底投到畫布上用） */
     public forEach(visit: (agent: Agent, root: Object3D) => void): void {
-        void visit;
-        throw new Error('UnitLayer: not implemented');
+        for (const [agent, inst] of this.instances) {
+            visit(agent, inst.root);
+        }
     }
 
     /** 拿掉所有單位、釋放每隻自己的材質（原型的幾何與貼圖屬於來源，不在這裡釋放） */
     public dispose(): void {
-        throw new Error('UnitLayer: not implemented');
+        for (const [agent, inst] of this.instances) {
+            this.removeInstance(agent, inst);
+        }
+        this.stats.ops = 0;
+        this.stats.drawn = 0;
+        this.stats.pending = 0;
+        this.stats.hidden = 0;
+        this.stats.bodyFallback = 0;
+        this.stats.hueIgnored = 0;
+        this.stats.meshesPerUnit = 0;
+        this.stats.keptParts = 0;
+    }
+
+    private createInstance(file: string, prototype: UnitPrototype): UnitInstance {
+        const root = cloneSkinned(prototype.root);
+        const material = prototype.material.clone();
+        let meshCount = 0;
+        root.traverse((o) => {
+            const mesh = o as Mesh;
+            if (!mesh.isMesh) return;
+            mesh.material = material;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
+            meshCount++;
+        });
+        const mixer = new AnimationMixer(root);
+        const actions: Partial<Record<UnitAnimName, AnimationAction>> = {};
+        for (const [name, clip] of Object.entries(prototype.clips) as [UnitAnimName, AnimationClip | undefined][]) {
+            if (clip) actions[name] = mixer.clipAction(clip);
+        }
+        return { file, prototype, root, material, mixer, actions, meshCount, activeAction: null, seen: this.syncGen };
+    }
+
+    private applyAnimation(inst: UnitInstance, anim: UnitAnimName, progress: number | null, loopTime: number): void {
+        const action = inst.actions[anim] ?? inst.actions.idle ?? null;
+        if (inst.activeAction && inst.activeAction !== action) {
+            inst.activeAction.stop();
+            inst.activeAction = null;
+        }
+        if (!action) return;
+        if (inst.activeAction !== action) {
+            action.reset().play();
+            inst.activeAction = action;
+        }
+        const duration = action.getClip().duration;
+        if (duration > 0) {
+            action.time = progress !== null
+                ? Math.min(Math.max(0, progress), R3D_UNIT.CLIP_END) * duration
+                : ((loopTime % duration) + duration) % duration;
+        } else {
+            action.time = 0;
+        }
+        inst.mixer.update(0);
+    }
+
+    private removeInstance(agent: Agent, inst: UnitInstance): void {
+        inst.mixer.stopAllAction();
+        inst.mixer.uncacheRoot(inst.root);
+        inst.root.removeFromParent();
+        inst.material.dispose();
+        this.instances.delete(agent);
     }
 }
