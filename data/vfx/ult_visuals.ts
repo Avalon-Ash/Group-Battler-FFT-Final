@@ -1,7 +1,10 @@
 import type { BeamStyleId } from "./beam_styles";
-import { COMBAT_PARAM, PHYSICS } from "../../constants";
+import { COMBAT_PARAM, ULT_FALL } from "../../constants";
 import { DEFAULT_SKILL_DB } from "../../skillDatabase";
 import { hitOffset } from "../../engine/math/HitCadence";
+import { ultImpactDelay } from "../../engine/math/UltFall";
+
+export { ultImpactDelay };
 
 /**
  * 奧義序列的時序與打擊感參數（data/vfx/SkillSequences.ts）。
@@ -16,8 +19,6 @@ export const ULT_SEQUENCE = {
     MIN_SHAKE: 0.55,
     /** 共用命中包（FX_ULT_IMPACT_<陣營>）的序列 scale＝奧義 scale × IMPACT_SCALE */
     IMPACT_SCALE: 0.6,
-    /** 隕石預設落下高度（px） */
-    DEFAULT_FALL_HEIGHT: 1000,
     /**
      * 充能式奧義（UltVisualDef.charged）的命中時刻＝奧義詠唱下限：資產時間軸從詠唱開始（0 s）排到命中（此值），
      * 整段詠唱都有起手→成形→峰值（ULT-V01）。詠唱比下限長的招式（rb_u3 2.0）序列延後 cast − 此值才開始，命中仍落在結算那一刻。
@@ -47,9 +48,7 @@ export interface UltVisualDef {
     scale: number;          // Size multiplier (default 1.0)
     
     // Optional params specific to archetypes
-    timing?: number;        // HEAVEN_FALL：落下前的延遲（秒）。有 skill.hits 的奧義不得填（時間讀技能資料）
     count?: number;         // SANCTUARY：光柱數。有 skill.hits 的奧義不得填（落點數讀技能資料）
-    height?: number;        // Fall height
     vfxOverride?: string;   // 命中／落點特效（VFX_REGISTRY 的鍵）
     beamStyle?: BeamStyleId; // BEAM_SNIPE：光束樣式（BEAM_STYLES 的鍵）
     windupFx?: string;      // STORM：施放時只播一次的起手效果（陣營紋章），落點效果才重播 count 次
@@ -61,7 +60,10 @@ export interface UltVisualDef {
     ownFallObject?: boolean;
 }
 
-export const ULT_VISUALS: Record<string, UltVisualDef> = {
+/** 天降類不在這裡宣告：落下是模擬行為（結算延遲），只列在 constants 的 ULT_FALL，下面據此標成 HEAVEN_FALL。 */
+type UltVisualEntry = Omit<UltVisualDef, 'archetype'> & { archetype?: Exclude<UltArchetype, 'HEAVEN_FALL'> };
+
+const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
     // ================= IMPERIAL (BLUE - Order/Tech/Holy) =================
     
     // --- TANK (Paladin/Mech) ---
@@ -70,7 +72,7 @@ export const ULT_VISUALS: Record<string, UltVisualDef> = {
     // tb_u2: 王者之風 -> 全場六邊形脈衝
     'tb_u2': { charged: true, archetype: 'DOMAIN', primaryColor: '#fcd34d', secondaryColor: '#fffbeb', scale: 2.5, vfxOverride: 'FX_ULT_BLUE_KINGS_BLESSING' },
     // tb_u3: 絕對防禦 -> 天降巨大六邊形光盾 (Monolith)
-    'tb_u3': { charged: true, ownFallObject: true, archetype: 'HEAVEN_FALL', primaryColor: '#60a5fa', secondaryColor: '#3b82f6', scale: 1.8, height: 1200, vfxOverride: 'FX_ULT_BLUE_AEGIS_IMPACT' },
+    'tb_u3': { charged: true, ownFallObject: true, primaryColor: '#60a5fa', secondaryColor: '#3b82f6', scale: 1.8, vfxOverride: 'FX_ULT_BLUE_AEGIS_IMPACT' },
     // tb_u4: 泰坦降臨 -> 六邊形地裂
     'tb_u4': { charged: true, archetype: 'INSTANT_IMPACT', primaryColor: '#d97706', secondaryColor: '#fcd34d', scale: 1.6, vfxOverride: 'FX_ULT_BLUE_TITAN_SMASH' },
     // tb_u5: 鋼鐵長城 -> 巨型全息網格
@@ -78,7 +80,7 @@ export const ULT_VISUALS: Record<string, UltVisualDef> = {
 
     // --- WARRIOR (Thunder/Blade) ---
     // wb_u1: 雷霆之怒 -> 天降雷霆六邊柱
-    'wb_u1': { charged: true, ownFallObject: true, archetype: 'HEAVEN_FALL', primaryColor: '#3b82f6', secondaryColor: '#22d3ee', scale: 1.4, height: 1000, vfxOverride: 'FX_ULT_BLUE_THUNDER_SLAM' },
+    'wb_u1': { charged: true, ownFallObject: true, primaryColor: '#3b82f6', secondaryColor: '#22d3ee', scale: 1.4, vfxOverride: 'FX_ULT_BLUE_THUNDER_SLAM' },
     // wb_u2: 破曉聖擊 -> 擴散的六邊形光爆
     'wb_u2': { charged: true, archetype: 'INSTANT_IMPACT', primaryColor: '#fef3c7', secondaryColor: '#f59e0b', scale: 1.8, vfxOverride: 'FX_ULT_BLUE_DAYBREAK' },
     // wb_u3: 誓約勝利 -> 光片聚成獅翼聖劍、在目標上空抬起，再重刃砸落插地（充能式，ULT-V01 代表作）
@@ -90,11 +92,11 @@ export const ULT_VISUALS: Record<string, UltVisualDef> = {
 
     // --- RANGER (Ice/Sniper) ---
     // rb_u1: 極地冰河 -> 天降巨大冰晶六邊體
-    'rb_u1': { charged: true, ownFallObject: true, archetype: 'HEAVEN_FALL', primaryColor: '#bae6fd', secondaryColor: '#fff', scale: 1.6, height: 1200, vfxOverride: 'FX_ULT_BLUE_GLACIAL_BURST' },
+    'rb_u1': { charged: true, ownFallObject: true, primaryColor: '#bae6fd', secondaryColor: '#fff', scale: 1.6, vfxOverride: 'FX_ULT_BLUE_GLACIAL_BURST' },
     // rb_u2: 星辰墜落 -> 六邊形流星雨
     'rb_u2': { charged: true, archetype: 'STORM', primaryColor: '#fcd34d', secondaryColor: '#fff', scale: 1.0, vfxOverride: 'FX_ULT_BLUE_STARFALL', windupFx: 'FX_ULT_BLUE_STARFALL_WINDUP' },
     // rb_u3: 穿日神矢 -> 衛星離子砲 (垂直巨型六邊柱)
-    'rb_u3': { charged: true, ownFallObject: true, archetype: 'HEAVEN_FALL', primaryColor: '#06b6d4', secondaryColor: '#22d3ee', scale: 1.8, height: 1000, vfxOverride: 'FX_ULT_BLUE_ORBITAL_BEAM' },
+    'rb_u3': { charged: true, ownFallObject: true, primaryColor: '#06b6d4', secondaryColor: '#22d3ee', scale: 1.8, vfxOverride: 'FX_ULT_BLUE_ORBITAL_BEAM' },
     // rb_u4: 絕對封鎖 -> 六邊形牢籠
     'rb_u4': { charged: true, archetype: 'DOMAIN', primaryColor: '#7c3aed', secondaryColor: '#8b5cf6', scale: 1.4, vfxOverride: 'FX_ULT_BLUE_LOCKDOWN' },
     // rb_u5: 疾風百矢 -> 自身周圍的高頻六邊形火花
@@ -116,7 +118,7 @@ export const ULT_VISUALS: Record<string, UltVisualDef> = {
     // sb_u1: 神聖干涉 -> 無敵六邊形結界
     'sb_u1': { charged: true, archetype: 'SANCTUARY', primaryColor: '#fef3c7', secondaryColor: '#fbbf24', scale: 1.6, count: 4, vfxOverride: 'FX_ULT_BLUE_INTERVENTION' },
     // sb_u2: 復活之光 -> 天降重生光柱
-    'sb_u2': { charged: true, ownFallObject: true, archetype: 'HEAVEN_FALL', primaryColor: '#86efac', secondaryColor: '#fff', scale: 1.4, height: 1000, vfxOverride: 'FX_ULT_BLUE_RESURRECTION' },
+    'sb_u2': { charged: true, ownFallObject: true, primaryColor: '#86efac', secondaryColor: '#fff', scale: 1.4, vfxOverride: 'FX_ULT_BLUE_RESURRECTION' },
     // sb_u3: 英勇讚美 -> 上升的音波紋
     'sb_u3': { charged: true, archetype: 'STORM', primaryColor: '#3b82f6', secondaryColor: '#fff', scale: 1.0, vfxOverride: 'FX_ULT_BLUE_HYMN', windupFx: 'FX_ULT_BLUE_HYMN_WINDUP' },
     // sb_u4: 神之怒火 -> 天譴
@@ -128,7 +130,7 @@ export const ULT_VISUALS: Record<string, UltVisualDef> = {
 
     // --- TANK (Blood/Undead) ---
     // tr_u1: 處決斷頭台 -> 巨大的紅色斷頭台刃 (Vertical Slash)
-    'tr_u1': { charged: true, ownFallObject: true, archetype: 'HEAVEN_FALL', primaryColor: '#7f1d1d', secondaryColor: '#000', scale: 1.5, height: 300, vfxOverride: 'FX_ULT_RED_GUILLOTINE_IMPACT' },
+    'tr_u1': { charged: true, ownFallObject: true, primaryColor: '#7f1d1d', secondaryColor: '#000', scale: 1.5, vfxOverride: 'FX_ULT_RED_GUILLOTINE_IMPACT' },
     // tr_u2: 亡靈瘟疫 -> 擴散的綠色毒霧領域
     'tr_u2': { charged: true, archetype: 'DOMAIN', primaryColor: '#3f6212', secondaryColor: '#a3e635', scale: 1.8, vfxOverride: 'FX_ULT_RED_PLAGUE' },
     // tr_u3: 不朽屍王 -> 血色晶體護甲
@@ -154,7 +156,7 @@ export const ULT_VISUALS: Record<string, UltVisualDef> = {
     // rr_u1: 灰燼穿心 -> 黑色電磁砲
     'rr_u1': { charged: true, archetype: 'BEAM_SNIPE', primaryColor: '#ea580c', secondaryColor: '#ef4444', scale: 3.5, beamStyle: 'PIERCE', vfxOverride: 'FX_ULT_RED_RAILGUN' },
     // rr_u2: 焦土衝擊 -> 核彈 (完美的 Heaven Fall)
-    'rr_u2': { archetype: 'HEAVEN_FALL', primaryColor: '#ef4444', secondaryColor: '#f97316', scale: 2.0, height: 1000, timing: 0, vfxOverride: 'FX_ULT_RED_NUKE_FLASH', charged: true, ownFallObject: true },
+    'rr_u2': { primaryColor: '#ef4444', secondaryColor: '#f97316', scale: 2.0, vfxOverride: 'FX_ULT_RED_NUKE_FLASH', charged: true, ownFallObject: true },
     // rr_u3: 煉獄火雨 -> 燃燒彈幕
     'rr_u3': { charged: true, archetype: 'STORM', primaryColor: '#f87171', secondaryColor: '#ea580c', scale: 1.0, vfxOverride: 'FX_ULT_RED_INFERNO', windupFx: 'FX_ULT_RED_INFERNO_WINDUP' },
     // rr_u4: 血腥獵殺 -> 鎖定標記 (Beam Snap)
@@ -171,7 +173,7 @@ export const ULT_VISUALS: Record<string, UltVisualDef> = {
 
     // --- MAGE (Fel/Void) ---
     // mr_u1: 毀滅隕石 -> 召喚巨大隕石 (Heaven Fall)
-    'mr_u1': { charged: true, ownFallObject: true, archetype: 'HEAVEN_FALL', primaryColor: '#f97316', secondaryColor: '#7c2d12', scale: 2.0, height: 1000, timing: 0, vfxOverride: 'FX_ULT_RED_METEOR_IMPACT' },
+    'mr_u1': { charged: true, ownFallObject: true, primaryColor: '#f97316', secondaryColor: '#7c2d12', scale: 2.0, vfxOverride: 'FX_ULT_RED_METEOR_IMPACT' },
     // mr_u2: 死亡一指 -> 紅色死光
     'mr_u2': { charged: true, archetype: 'BEAM_SNIPE', primaryColor: '#dc2626', secondaryColor: '#7f1d1d', scale: 2.0, beamStyle: 'BLOOD_LINK', vfxOverride: 'FX_ULT_RED_DEATH_FINGER' },
     // mr_u3: 虛空降臨 -> 虛空傳送門 (Domain)
@@ -189,20 +191,18 @@ export const ULT_VISUALS: Record<string, UltVisualDef> = {
     // sr_u3: 群體恐慌 -> 混亂迷霧
     'sr_u3': { charged: true, archetype: 'DOMAIN', primaryColor: '#4c1d95', secondaryColor: '#a78bfa', scale: 1.0, vfxOverride: 'FX_ULT_RED_VOODOO' },
     // sr_u4: 猩紅血月 -> 升起的紅月 (使用 Giant Hex 模擬月亮)
-    'sr_u4': { archetype: 'HEAVEN_FALL', primaryColor: '#be123c', secondaryColor: '#991b1b', scale: 2.0, height: 300, timing: 0, vfxOverride: 'FX_ULT_RED_BLOOD_MOON', charged: true, ownFallObject: true },
+    'sr_u4': { primaryColor: '#be123c', secondaryColor: '#991b1b', scale: 2.0, vfxOverride: 'FX_ULT_RED_BLOOD_MOON', charged: true, ownFallObject: true },
     // sr_u5: 惡靈附身 -> 附身儀式
     'sr_u5': { charged: true, archetype: 'DOMAIN', primaryColor: '#7f1d1d', secondaryColor: '#000', scale: 1.2, vfxOverride: 'FX_ULT_RED_POSSESSION' },
 };
 
-/** 天降類奧義的自由落體時間（落下高度 height，未設用 ULT_SEQUENCE.DEFAULT_FALL_HEIGHT）。 */
-function ultFallTime(def: UltVisualDef): number {
-    return Math.sqrt((2 * (def.height || ULT_SEQUENCE.DEFAULT_FALL_HEIGHT)) / PHYSICS.GRAVITY);
-}
+export const ULT_VISUALS: Record<string, UltVisualDef> = Object.fromEntries(
+    Object.entries(ULT_VISUAL_ENTRIES).map(([id, entry]) => [id, { ...entry, archetype: ULT_FALL[id] ? 'HEAVEN_FALL' : entry.archetype! }]),
+);
 
 /**
- * 奧義在詠唱結束後再過多久才結算傷害（秒）：天降類＝timing＋自由落體時間，其他＝0。
- * 單一來源：CombatSystem 的延遲結算、VisualSystem 的序列起點、SkillSequences 的命中時刻都讀它，
- * 特效命中因此落在真正傷害那一刻（ULT-V01，使用者決定保留天降延遲、玩法不變）。
+ * 傷害在詠唱結束後再等 ultImpactDelay（engine/math/UltFall.ts）才結算；CombatSystem、VisualSystem、SkillSequences
+ * 讀同一個函式，特效命中因此落在真正傷害那一刻（ULT-V01，使用者決定保留天降延遲、玩法不變）。
  */
 /** 充能式奧義的命中時刻（從資產開始＝詠唱開始起算）：CHARGED_HIT_AT＋ultImpactDelay（天降類的落下時間，其他 0）。配方用它排落地／生效。 */
 export function chargedImpactAt(skillId: string): number { return ULT_SEQUENCE.CHARGED_HIT_AT + ultImpactDelay(skillId); }
@@ -210,8 +210,4 @@ export function chargedImpactAt(skillId: string): number { return ULT_SEQUENCE.C
 export function ultHitSpan(skillId: string): number {
     const hits = DEFAULT_SKILL_DB.find((s) => s.id === skillId)?.hits;
     return hits ? hitOffset(hits, hits.count - 1) : 0;
-}
-export function ultImpactDelay(skillId: string | undefined): number {
-    const def = skillId ? ULT_VISUALS[skillId] : undefined;
-    return def?.archetype === 'HEAVEN_FALL' ? (def.timing || 0) + ultFallTime(def) : 0;
 }

@@ -12,7 +12,7 @@ import { ProjectileSystem } from "./ProjectileSystem";
 import { CastingEngine, BreakCastContext } from "./CastingEngine";
 import { SkillExecutor, DeferredCastSnapshot } from "./SkillExecutor";
 import { HexUtils } from "../../utils";
-import { ultImpactDelay } from '../../../data/vfx/ult_visuals';
+import { ultImpactDelay } from '../../math/UltFall';
 import { hexEventPos, unitEventPos } from "../../events/EventPos";
 import { runCastActions } from "./SkillActions";
 
@@ -160,7 +160,7 @@ export class CombatSystem {
         const center = SkillExecutor.castCenter(a, s);
         runCastActions(a, s, center, hexEventPos(center.q, center.r, engine), engine);
 
-        // 天降類：詠唱結束後再等 timing＋落下時間才結算（ultImpactDelay；特效命中也讀同一個值）。
+        // 天降類：詠唱結束後再等「等待＋落下時間」才結算（ultImpactDelay；特效命中也讀同一個值）。
         // 落點與目標在詠唱結束這一刻定下，之後施法者被暈、陣亡、換目標都照這個結算
         const delay = ultImpactDelay(s.id);
         if (delay > 0) {

@@ -19,6 +19,7 @@ import { slowSpeedMult } from '../engine/core/Effects';
 import { setRandomSource, resetRandomSource } from '../engine/math/rng';
 import { HexUtils } from '../engine/utils';
 import { ULT_VISUALS } from '../data/vfx/ult_visuals';
+import { ULT_FALL } from '../constants';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
 import { STATUS_VISUALS } from '../data/vfx/status_visuals';
 import { flatSkill } from './helpers/flatSkill';
@@ -364,7 +365,7 @@ describe('Multi-hit skills (hits → MultiHitScheduler → resolveHit)', () => {
                 expect(skill?.hits, id).toBeDefined();
                 expect(visual.archetype, id).toBe('STORM');
                 expect(visual.count, id).toBeUndefined();
-                expect(visual.timing, id).toBeUndefined();
+                expect(ULT_FALL[id], id).toBeUndefined();
             }
             const hole = DEFAULT_SKILL_DB.find(s => s.id === 'mb_u1')!;
             expect(hole.hits).toBeDefined();

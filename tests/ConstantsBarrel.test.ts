@@ -142,6 +142,7 @@ export const EXPECTED_EXPORTS = [
     'UI_SETTINGS',
     'UI_WINDOW',
     'UI_Z',
+    'ULT_FALL',
     'ULT_FEEL',
     'UNIT_BODY_MOTION',
     'UNIT_BODY_OFFSET',

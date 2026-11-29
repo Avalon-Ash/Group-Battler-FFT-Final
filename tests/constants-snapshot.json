@@ -1848,6 +1848,35 @@
     "OVERLAY": 200,
     "POPOVER": 210
   },
+  "ULT_FALL": {
+    "tb_u3": {
+      "height": 1200
+    },
+    "wb_u1": {
+      "height": 1000
+    },
+    "rb_u1": {
+      "height": 1200
+    },
+    "rb_u3": {
+      "height": 1000
+    },
+    "sb_u2": {
+      "height": 1000
+    },
+    "tr_u1": {
+      "height": 300
+    },
+    "rr_u2": {
+      "height": 1000
+    },
+    "mr_u1": {
+      "height": 1000
+    },
+    "sr_u4": {
+      "height": 300
+    }
+  },
   "ULT_FEEL": {
     "IMPACT_BURST_RADIUS_HEX": 2.4,
     "IMPACT_BURST_MAX_ALPHA": 0.32,
