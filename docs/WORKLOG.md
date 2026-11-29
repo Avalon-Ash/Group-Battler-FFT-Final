@@ -1587,3 +1587,12 @@
 | 顧問「S2 先量成本再收尾」 | 先量出第一版只少 0.97、`mask_time` 才找到暫存重配的 7～9 ms 同步，修完少 1.13 | helped |
 | 顧問「內部判斷太嚴」 | `mask_compare` 內部改局部平滑後，軟邊特效才真的被檢查到（內部像素占參考非零像素 37～57%） | helped |
 | 派工單「做不到 1 ms 就不收」 | 平均過、相鄰一對 0.92、奧義 `mb_u2` 0.86／0.98：照實寫在結論，留給指揮判斷 | neutral |
+
+### EF. 2026-11-29 輸入與音訊的三個既有缺陷（B 線 Sonnet 5.5 子代理，分支 `fix/input-audio`，工作樹 `_wt_soak_hang`，從 main `34db843b`；文件 `docs/plans/input-audio.md`；指揮合併時寫本節）
+
+- **編輯模式觸控拖障礙物時放第二指，障礙物會消失**（`7224f171`）：拖曳一開始就先 `REMOVE_OBSTACLE`，第二指落下時手勢被取消卻沒補回；拖單位也會留下預覽姿勢。修法：`tapIntent.dragAbortCommand` 還原被拖的東西（障礙物放回原格、單位在原格重新提交），`useGameInput` 在多指分支先送它再重設手勢；`multiPointerGesture` 不再看 `isPlay`，觸控兩指在 PLAY、手動、編輯都平移鏡頭（DECISIONS「UI」）。受保護的 `tests/PointerGesture.test.ts` 原本釘著「非 PLAY 兩指＝CANCEL」，照派工單的規則改了斷言，新增 `dragAbortCommand` 三則。e2e：`windows.e2e.mjs --only=edit-touch`（新增 `runEditTouchSuite`）修前障礙物與單位兩項紅，修後連跑 3 次各 9 PASS。
+- **後撤類 SELF 機動技**（`d8e13366`）：目標格設在腳下是設計，真正的錯是主角沒有戰鬥目標時射擊那一半落空（不射、不致盲）。修法 `aimRetreatShot`：戰鬥目標活著就不動；沒有或已死就借 `FindOptimalTarget` 挑一個，挑到射程外或已死的丟掉（後撤技出手後不檢查射程，不丟會變無限射程）；挑不到只後撤。`tests/PlayerOrders.test.ts` 新增兩則（TARGET／NONE／DEAD 都射中、FAR 只後撤）。這等於玩家按鈕多做一件事，要回退可以單獨 revert 這個 commit。
+- **音訊**（`b7e6905d`）：`failedAssets` 改成記失敗次數與時間，`AUDIO_ASSET_RETRY`（`MAX_ATTEMPTS` 3、`MIN_INTERVAL_MS` 5000）；音效在要播時補試，音樂另排一個計時器（`destroy` 會清），成功後換掉合成鋪底。`tests/AudioEngine.test.ts` 新增 6 則。
+- **驗證**：B 線在工作樹跑 lint、`npm test`（1735 則）、build、knip、`windows.e2e.mjs --only=play`（99 PASS，1 FAIL 是工作樹字型 403 的已知環境問題）；指揮在合併結果上重跑 lint、test、build。
+- **沒驗**：iOS Safari 真實兩指事件順序（只有 CDP 觸控模擬）；真實網路故障下的音訊；玩家按後撤技時挑到的敵人是不是玩家想射的那個；HANDOFF 的「身邊沒敵人時後撤指令掛約 4.7 秒」沒重現。
+- **回退**：三個 commit 互不相依，各自 revert。
