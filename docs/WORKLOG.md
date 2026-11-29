@@ -1664,11 +1664,12 @@
 - **搬進來的**：試作頁的 `WebGLRenderer` 後端與後製（泛光、AgX、4 倍多重取樣、半浮點）、半球光＋主光＋補光、貼圖上傳計數。`WebGPURenderer` 留在試作頁；點光池等第 6 步。
 - **畫布怎麼疊**：`GameCanvas` 在新渲染器下外層是 grid，主畫布與 GL 宿主同一格、主畫布有定位，所以宿主在下面；不用 z-index（第一版用 `-z-10` 被 `tests/UIBoundary.test.ts` 擋下，而且 `isolate` 會把勝利畫面的層級關住）。
 - **守門**：`tests/WorldSpace.test.ts`（400 組隨機取樣對 `applyTransform`＋`getIsoVisualY`，含震動、兩種六角排列、四種畫布尺寸；另驗深度順序）、`tests/Render3DContract.test.ts`（three 只在 `engine/render3d/`、試作頁、工具 import；座標換算只在 `WorldSpace`；不以畫布當貼圖來源；開關那一側不 import three）、`tests/LayerBoundary.test.ts` 把 `engine/render3d/` 列為表現端。
-- **實跑**（`node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1`，RTX 4070）：`__R3D__` active、GL 幀數 240 → 1202、19 個 draw call、緩衝 1280×720 半浮點、畫布來源上傳載入 0／穩態 0、模擬 context 遺失後還原 1 次並繼續畫；對位頁（裝置像素比 2、縮放 1.37、視窗 901×633）7 顆標記最大差 0.047 邏輯像素（容許 0.5）。對位檢查先用錯的做法驗過：把 GL 畫布故意拉寬 4 像素會判紅（3.77 像素）。預設路徑的 `runtime-smoke` 也過。
-- **舊管線沒變的證據**（`npm run perf:guard`，定稿後重跑，RTX 4070）：Canvas 2D 六張 meanAbsDiff 0.207／0.695／0.359／0.668／0.529／0.002（門檻 0.8），打光六張 0.001／0.000／0.000／0.001／0.000／0.007（門檻 0.01），效能對照全過。
+- **實跑**（`node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1`，RTX 4070）：`__R3D__` active、GL 幀數 240 → 1202、19 個 draw call、緩衝 1280×720 半浮點、畫布來源上傳載入 0／穩態 0、模擬 context 遺失後還原 1 次並繼續畫；對位頁（裝置像素比 2、縮放 1.37、視窗 901×633）7 顆標記最大差 0.047 邏輯像素（容許 0.5）。對位檢查先用錯的做法驗過：把 GL 畫布故意拉寬 4 像素會判紅（3.77 像素）。預設路徑的 `runtime-smoke` 也過。同一頁再驗三次都過：視窗縮到 641×455（緩衝 1282×910）、放大到 1103×771（緩衝 2206×1542）、模擬 context 遺失並還原之後，最大差都是 0.029 像素；還原後標記畫得出來，畫面不是黑的。截圖時只留 GL 畫布可見（放大視窗後播放列浮在畫面中間，會蓋住標記）。
+- **舊管線的保真**（`npm run perf:guard`，定稿後重跑，RTX 4070）：Canvas 2D 六張 meanAbsDiff 0.207／0.695／0.359／0.668／0.529／0.002（門檻 0.8），打光六張 0.001／0.000／0.000／0.001／0.000／0.007（門檻 0.01），效能對照全過。**同一天、同一張顯示卡在 main（`e3ca6ba6`）各跑一次 `perf:fidelity` 與 `perf:fidelity:lit`：十二張的 meanAbsDiff、badPixelPct、未對齊的 strict 平均（到小數四位）和分支逐項相同。**沒有做同一次執行內的逐像素 A/B。
 - **iPhone 基本驗證**（`npm run ios:sim`，`index.html?r3d=1&mute`）：全綠；穩態畫布上傳 0 次／1493 幀、貼圖記帳 84.4 MB、畫布記帳 75.3 MB 661 張（舊 store 仍在模組載入時建畫布，還沒清）、內顯平均 124 FPS、WebKit 0 錯誤。場景只有地塊，這個幀率不代表之後。
 - **閘門**：`npm run lint`、`npm test`（193 檔 1765 項）、`npm run knip`、`npm run build`（進入點 255.9／257.5 kB，main 同次量 255.4；three.js 不在首頁預載）。`e2e:ui` 沒跑（預設路徑的 DOM 與 class 沒變，只多一個條件式）。
 - **看得到、沒做**：影子邊緣有階梯（陰影相機包整個戰場、1024²）；地塊沒有漂浮、崩塌、轉場落下與各地形配色（第 2 步）。清單在 `docs/plans/render-arch/ARCHITECTURE.md` §11。
 - **順帶看到、沒動**：`GameCanvas` 的放置預覽與拖曳疊圖在 `renderer.draw` 之後又 `ctx.scale(dpr, dpr)` 一次，而舊管線結束時主畫布的變換還留著一次 dpr；裝置像素比不是 1 時位置可能偏（讀碼推論，沒實測）。
+- **稽核書點到、這一步就收掉的**（`docs/plans/walls-audit-recommendations.md` A1、A2.3）：上傳計數器整頁只裝一次（重複建立不會把 WebGL 的 prototype 包兩層）；預算測試只掃已追蹤的檔，所以新檔先 `git add` 再跑過一次 `npm test`。
 - **回退**：revert 本節的 commit；新渲染器整個在旗標後面，`RenderPipeline` 的抽段與 `getViewCenter` 是等價重排。
 
