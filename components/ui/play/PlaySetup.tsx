@@ -5,6 +5,7 @@ import { UI_Z } from '../../../constants';
 import { ROLE_LABEL, SKILL_TAG_LABEL } from '../../../data/ui/labels/l3';
 import { PLAY_TEXT } from '../../../data/ui/labels/play';
 import { playLoadoutOptions } from '../../../engine/systems/ui/views/play';
+import { selectSkillDbView } from '../../../engine/systems/ui/views/l4';
 import { useView } from '../../../hooks/useEnginePort';
 import { Button, Combobox, Segmented } from '../primitives';
 import { Icons } from '../icons';
@@ -30,7 +31,7 @@ const ROLE_ICON: Readonly<Record<Role, React.ComponentType<{ className?: string 
 const RANDOM = '';
 
 export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCancel }) => {
-    const db = useView((engine) => engine.skillDB);
+    const db = useView(selectSkillDbView)?.skills;
     const [role, setRole] = useState<Role>(Role.WARRIOR);
     const [picks, setPicks] = useState<Readonly<Partial<Record<Role, readonly string[]>>>>({});
     const [quickCast, setQuickCast] = useState<boolean>(() => readQuickCast());
