@@ -120,12 +120,12 @@ function makeCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2
 /** 零件光 instance 暫存的 z 欄：present 換算前先記「是不是貼地零件」 */
 const PART_GROUND_FLAG = 1;
 
-/** 診斷（量測工具讀）：零件光的累計數字；mismatch＝世界那一趟與遮罩那一趟的合格零件數不同的 op 數 */
 /** 遮罩串流的健康數字（累計；vfx-strip 與量測工具讀）：記不下來的、來源不能上傳的都要是 0 */
 export interface MaskHealth extends MaskRecorderStats {
     unsupported: number;
 }
 
+/** 診斷（量測工具讀）：零件光的累計數字；mismatch＝世界那一趟與遮罩那一趟的合格零件數不同的 op 數 */
 interface PartLightStats {
     frames: number;
     lights: number;
@@ -759,7 +759,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         this.geoTex = this.geo ? this.geo.render(cam, this.glowCtx.canvas.width, this.glowCtx.canvas.height) : null;
         if (!this.geoTex) { this.lost = true; this.blitUnlit(main); return; }
         // 0b. 遮罩串流：同一個解析度，依繪製順序
-        this.streamTex = this.stream ? this.stream.render(this.glowCtx.canvas.width, this.glowCtx.canvas.height, LIGHTING.MASK_SCALE, null) : null;
+        this.streamTex = this.stream ? this.stream.render(this.glowCtx.canvas.width, this.glowCtx.canvas.height, LIGHTING.MASK_SCALE) : null;
         if (!this.streamTex) { this.lost = true; this.blitUnlit(main); return; }
         if (this.stream) this.streamUnsupported += this.stream.stats.unsupported;
         gl.activeTexture(gl.TEXTURE0);

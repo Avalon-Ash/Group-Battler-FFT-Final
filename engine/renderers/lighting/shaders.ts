@@ -140,47 +140,41 @@ void main(){
 
 /**
  * 遮罩串流（MaskStream，ADR 0034）：一筆一個 instance。iM0、iM1.xy＝drawImage 當下的畫布變換 (a,b,c,d,e,f)（裝置像素）；
- * iM1.z＝不透明度；iM1.w＝要不要裁成本幀的鋪設六角（中心 iHex.xy，裝置像素）；iDst＝局部目的矩形；iUv＝來源矩形
- * （貼圖已上下翻轉）。uK＝目的相對裝置像素的解析度（主串流＝MASK_SCALE，鋪設暫存＝1）。
+ * iM1.z＝不透明度；iDst＝局部目的矩形；iUv＝來源矩形（貼圖已上下翻轉）。uK＝遮罩相對裝置像素的解析度（MASK_SCALE）。
  */
 export const STREAM_VERT = `#version 300 es
 in vec2 aPos;
-in vec4 iM0, iM1, iDst, iUv, iHex;
+in vec4 iM0, iM1, iDst, iUv;
 uniform vec2 uRes;
 uniform float uK;
-out vec2 vUv; out vec2 vDev; out vec3 vHex; out float vAlpha;
+out vec2 vUv; out vec2 vDev; out float vAlpha;
 void main(){
     vec2 t = aPos * 0.5 + 0.5;
     vec2 l = iDst.xy + iDst.zw * vec2(t.x, 1.0 - t.y);
     vec2 dev = vec2(iM0.x * l.x + iM0.z * l.y, iM0.y * l.x + iM0.w * l.y) + iM1.xy;
     vec2 px = dev * uK;
     vUv = vec2(mix(iUv.x, iUv.z, t.x), mix(iUv.y, iUv.w, 1.0 - t.y));
-    vDev = dev; vHex = vec3(iHex.xy, iM1.w); vAlpha = iM1.z;
+    vDev = dev; vAlpha = iM1.z;
     gl_Position = vec4(px.x / uRes.x * 2.0 - 1.0, 1.0 - px.y / uRes.y * 2.0, 0.0, 1.0);
 }`;
 
 /**
  * 覆蓋率＝來源 alpha × 不透明度 × 裁切。裁切：每個半平面 (n, c)（裝置像素，n·p + c ≥ 0 在裡面）的距離換成目的像素、
- * 加 0.5 當反鋸齒、取最小；uClip 是這一段的一般裁切（uClipN 個），uHex 是鋪設六角（相對格中心）。
- * 四個通道都輸出覆蓋率，寫哪個通道由 colorMask 選；混合在 MaskStream 依 Canvas 2D 的 alpha 規則設。
+ * 加 0.5 當反鋸齒、取最小（uClipN 個）。四個通道都輸出覆蓋率，寫哪個通道由 colorMask 選；混合在 MaskStream
+ * 依 Canvas 2D 的 alpha 規則設。
  */
-export const STREAM_FRAG = (maxClip: number, hexPlanes: number): string => `#version 300 es
+export const STREAM_FRAG = (maxClip: number): string => `#version 300 es
 precision highp float;
-in vec2 vUv; in vec2 vDev; in vec3 vHex; in float vAlpha; out vec4 o;
+in vec2 vUv; in vec2 vDev; in float vAlpha; out vec4 o;
 uniform sampler2D tSrc;
 uniform float uK;
 uniform int uClipN;
 uniform vec3 uClip[${maxClip}];
-uniform vec3 uHex[${hexPlanes}];
 void main(){
     float cov = 1.0;
     for (int i = 0; i < ${maxClip}; i++) {
         if (i >= uClipN) break;
         cov = min(cov, clamp((dot(uClip[i].xy, vDev) + uClip[i].z) * uK + 0.5, 0.0, 1.0));
-    }
-    if (vHex.z > 0.5) {
-        vec2 r = vDev - vHex.xy;
-        for (int i = 0; i < ${hexPlanes}; i++) cov = min(cov, clamp((dot(uHex[i].xy, r) + uHex[i].z) * uK + 0.5, 0.0, 1.0));
     }
     o = vec4(texture(tSrc, vUv).a * vAlpha * cov);
 }`;

@@ -5,8 +5,7 @@
 // ║        每一次 drawImage 記下來源、矩形、當下的變換、不透明 ║
 // ║        度、混合與裁切（凸多邊形→裝置像素的半平面）。        ║
 // ║        交給 MaskStream 依繪製順序由 GL 畫。                 ║
-// ║  上游：LightingPass.tag（特效 op、直立物挖洞）、            ║
-// ║        LightingPass 的鋪設暫存（GroundDrape 的 DrapeMaskSink）。║
+// ║  上游：LightingPass.tag（直立物挖洞）。                    ║
 // ║  [ARCH] 位置、旋轉、縮放、淡入淡出都不在這裡算：變換與      ║
 // ║        不透明度、混合由原生 context 自己累積（含 save／      ║
 // ║        restore），這裡只在 drawImage 當下讀（RenderSpec §1  ║
@@ -46,6 +45,11 @@ export const PLANE_FLOATS = 3;
 const MAX_PATH_POINTS = 16;
 /** 邊長小於這個（裝置像素）的邊不算（重複點） */
 const MIN_EDGE_PX = 1e-6;
+/** 裁切半平面表的起始容量（裁切狀態數，超過就加倍） */
+const INITIAL_CLIP_STATES = 8;
+/** drawImage 的參數個數：九參數形式（來源矩形＋目的矩形）、五參數形式（目的矩形） */
+const SLICE_ARGS = 8;
+const RECT_ARGS = 4;
 
 /** 不改 alpha 規則就能照原樣畫的混合：source-over 與所有 blend mode 的 alpha 都是 a + d(1 − a) */
 const OVER_MODES: ReadonlySet<string> = new Set([
@@ -118,12 +122,12 @@ export class MaskRecorder {
     /** 裁切狀態：每個狀態在 planes 裡的起點與半平面數；本次記錄內不可變（子狀態複製父狀態再加） */
     private readonly clipStart: number[] = [];
     private readonly clipCount: number[] = [];
-    private planes = new Float32Array(MAX_CLIP_PLANES * PLANE_FLOATS * 8);
+    private planes = new Float32Array(MAX_CLIP_PLANES * PLANE_FLOATS * INITIAL_CLIP_STATES);
     private planeFloats = 0;
     private clip: number = NO_CLIP;
     private readonly clipStack: number[] = [];
     /** 目前的路徑（裝置像素）：只記單一子路徑的折線；complex＝曲線或多段 */
-    private readonly path = new Float64Array(MAX_PATH_POINTS * 2);
+    private readonly pathPts = new Float64Array(MAX_PATH_POINTS * 2);
     private pathLen = 0;
     private pathSubpaths = 0;
     private pathComplex = false;
@@ -209,8 +213,8 @@ export class MaskRecorder {
         if (this.pathLen >= MAX_PATH_POINTS) { this.pathComplex = true; return; }
         const m = this.native.getTransform();
         const i = this.pathLen * 2;
-        this.path[i] = m.a * x + m.c * y + m.e;
-        this.path[i + 1] = m.b * x + m.d * y + m.f;
+        this.pathPts[i] = m.a * x + m.c * y + m.e;
+        this.pathPts[i + 1] = m.b * x + m.d * y + m.f;
         this.pathLen++;
     }
 
@@ -228,7 +232,7 @@ export class MaskRecorder {
         }
         const pl = this.planes;
         const o = this.planeFloats + parentCount * PLANE_FLOATS;
-        const added = convexPlanes(this.path, n, pl, o);
+        const added = convexPlanes(this.pathPts, n, pl, o);
         if (added < 0 || parentCount + added > MAX_CLIP_PLANES) { this.stats.badClip++; return; }
         if (parentCount > 0) pl.copyWithin(this.planeFloats, this.clipStart[parent] * PLANE_FLOATS, (this.clipStart[parent] + parentCount) * PLANE_FLOATS);
         this.clipStart.push(this.planeFloats / PLANE_FLOATS);
@@ -245,9 +249,9 @@ export class MaskRecorder {
         if (blend === null) { st.badBlend++; return; }
         if (ctx.filter !== 'none' || (ctx.shadowColor !== NO_SHADOW && (ctx.shadowBlur > 0 || ctx.shadowOffsetX !== 0 || ctx.shadowOffsetY !== 0))) st.badState++;
         let sx = 0, sy = 0, sw = WHOLE_IMAGE, sh = WHOLE_IMAGE, dx: number, dy: number, dw: number, dh: number;
-        if (n.length >= 8) {
+        if (n.length >= SLICE_ARGS) {
             [sx, sy, sw, sh, dx, dy, dw, dh] = n;
-        } else if (n.length >= 4) {
+        } else if (n.length >= RECT_ARGS) {
             [dx, dy, dw, dh] = n;
         } else {
             // 三參數形式（原尺寸）：painter 不用這種寫法，記不下尺寸就當成記不下來
