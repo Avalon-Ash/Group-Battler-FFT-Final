@@ -11,6 +11,7 @@ import { Skill, Team, AIState, ActionState, BattleSetup } from '../../../types';
 import { UI_SETTINGS } from '../../../constants';
 import { displayAiState } from '../../core/AgentDerived';
 import { querySpawnableHexes } from './editorQueries';
+import { stableView } from './stableView';
 
 export interface BattleSetupView {
     readonly factions: number;
@@ -18,12 +19,6 @@ export interface BattleSetupView {
     readonly pool: number;
     readonly maxFactions: number;
     readonly maxUnitsPerFaction: number;
-}
-
-interface ShakeTuningView {
-    readonly strength: number;
-    readonly offFocusScale: number;
-    readonly maxTrauma: number;
 }
 
 export interface DirectorTargetView {
@@ -40,13 +35,12 @@ export interface DirectorTargetView {
 
 let agentViewCaches = new WeakMap<GameEngine, Map<string, AgentView>>();
 let directorTargetViewCaches = new WeakMap<GameEngine, DirectorTargetView | null>();
-let prevDirectorView: DirectorView | null = null;
-let prevZoneView: ZoneView | null = null;
-let prevCameraTuningView: CameraTuningView | null = null;
-let prevLogView: LogView | null = null;
-let prevPlaybackView: GamePlaybackView | null = null;
-let prevShakeTuningView: ShakeTuningView | null = null;
-let prevBattleSetupView: BattleSetupView | null = null;
+let directorViewCaches = new WeakMap<GameEngine, DirectorView>();
+let zoneViewCaches = new WeakMap<GameEngine, ZoneView>();
+let cameraTuningViewCaches = new WeakMap<GameEngine, CameraTuningView>();
+let logViewCaches = new WeakMap<GameEngine, LogView>();
+let playbackViewCaches = new WeakMap<GameEngine, GamePlaybackView>();
+let battleSetupViewCaches = new WeakMap<GameEngine, BattleSetupView>();
 
 /**
  * Resets selector memoization caches. Primarily used in unit tests.
@@ -54,13 +48,12 @@ let prevBattleSetupView: BattleSetupView | null = null;
 export function clearSelectorCache(): void {
     agentViewCaches = new WeakMap();
     directorTargetViewCaches = new WeakMap();
-    prevDirectorView = null;
-    prevZoneView = null;
-    prevCameraTuningView = null;
-    prevLogView = null;
-    prevPlaybackView = null;
-    prevShakeTuningView = null;
-    prevBattleSetupView = null;
+    directorViewCaches = new WeakMap();
+    zoneViewCaches = new WeakMap();
+    cameraTuningViewCaches = new WeakMap();
+    logViewCaches = new WeakMap();
+    playbackViewCaches = new WeakMap();
+    battleSetupViewCaches = new WeakMap();
 }
 
 /**
@@ -148,23 +141,11 @@ export function selectDirectorView(engine: GameEngine): DirectorView {
     const targetAgentId = engine.state.director.targetId;
     const targetAgent = targetAgentId ? selectAgentView(engine, targetAgentId) : null;
 
-    if (
-        prevDirectorView &&
-        prevDirectorView.enabled === enabled &&
-        prevDirectorView.targetAgentId === targetAgentId &&
-        prevDirectorView.targetAgent === targetAgent
-    ) {
-        return prevDirectorView;
-    }
-
-    const next: DirectorView = {
+    return stableView(directorViewCaches, engine, {
         enabled,
         targetAgentId,
         targetAgent,
-    };
-
-    prevDirectorView = next;
-    return next;
+    });
 }
 
 /**
@@ -179,20 +160,7 @@ export function selectZoneView(engine: GameEngine): ZoneView {
     const nextShrinkCountdown = Math.max(0, Math.round(engine.zones.shrinkTimer ?? 0));
     const isLastStand = Boolean(engine.state.isLastStand);
 
-    if (
-        prevZoneView &&
-        prevZoneView.enabled === enabled &&
-        prevZoneView.currentRadius === currentRadius &&
-        prevZoneView.initialRadius === initialRadius &&
-        prevZoneView.shrinkInterval === shrinkInterval &&
-        prevZoneView.minRadius === minRadius &&
-        prevZoneView.nextShrinkCountdown === nextShrinkCountdown &&
-        prevZoneView.isLastStand === isLastStand
-    ) {
-        return prevZoneView;
-    }
-
-    const next: ZoneView = {
+    return stableView(zoneViewCaches, engine, {
         enabled,
         currentRadius,
         initialRadius,
@@ -200,10 +168,7 @@ export function selectZoneView(engine: GameEngine): ZoneView {
         minRadius,
         nextShrinkCountdown,
         isLastStand,
-    };
-
-    prevZoneView = next;
-    return next;
+    });
 }
 
 /**
@@ -214,46 +179,10 @@ export function selectCameraTuningView(engine: GameEngine): CameraTuningView {
     const zoomStiffness = engine.renderer?.camera.zoomStiffness ?? UI_SETTINGS.CAMERA_STIFFNESS.zoomDefault;
 
 
-    if (
-        prevCameraTuningView &&
-        prevCameraTuningView.followStiffness === followStiffness &&
-        prevCameraTuningView.zoomStiffness === zoomStiffness
-    ) {
-        return prevCameraTuningView;
-    }
-
-    const next: CameraTuningView = {
+    return stableView(cameraTuningViewCaches, engine, {
         followStiffness,
         zoomStiffness,
-    };
-
-    prevCameraTuningView = next;
-    return next;
-}
-
-/**
- * Returns a stable read-only ShakeTuningView snapshot.
- */
-function selectShakeTuningView(engine: GameEngine): ShakeTuningView {
-    const tuning = engine.director.getShakeTuning();
-
-    if (
-        prevShakeTuningView &&
-        prevShakeTuningView.strength === tuning.strength &&
-        prevShakeTuningView.offFocusScale === tuning.offFocusScale &&
-        prevShakeTuningView.maxTrauma === tuning.maxTrauma
-    ) {
-        return prevShakeTuningView;
-    }
-
-    const next: ShakeTuningView = {
-        strength: tuning.strength,
-        offFocusScale: tuning.offFocusScale,
-        maxTrauma: tuning.maxTrauma,
-    };
-
-    prevShakeTuningView = next;
-    return next;
+    });
 }
 
 /**
@@ -267,25 +196,13 @@ export function selectBattleSetupView(engine: GameEngine): BattleSetupView {
         UI_SETTINGS.BATTLE_UNITS_PER_FACTION.min,
         Math.floor(pool / factions)
     );
-    if (
-        prevBattleSetupView &&
-        prevBattleSetupView.factions === factions &&
-        prevBattleSetupView.unitsPerFaction === unitsPerFaction &&
-        prevBattleSetupView.pool === pool &&
-        prevBattleSetupView.maxFactions === maxFactions &&
-        prevBattleSetupView.maxUnitsPerFaction === maxUnitsPerFaction
-    ) {
-        return prevBattleSetupView;
-    }
-    const next: BattleSetupView = {
+    return stableView(battleSetupViewCaches, engine, {
         factions,
         unitsPerFaction,
         pool,
         maxFactions,
         maxUnitsPerFaction,
-    };
-    prevBattleSetupView = next;
-    return next;
+    });
 }
 
 /**
@@ -295,21 +212,10 @@ export function selectLogView(engine: GameEngine): LogView {
     const logs = engine.logs;
     const totalCount = logs.length;
 
-    if (
-        prevLogView &&
-        prevLogView.totalCount === totalCount &&
-        prevLogView.logs === logs
-    ) {
-        return prevLogView;
-    }
-
-    const next: LogView = {
+    return stableView(logViewCaches, engine, {
         logs,
         totalCount,
-    };
-
-    prevLogView = next;
-    return next;
+    });
 }
 
 
@@ -323,27 +229,13 @@ export function selectGamePlaybackView(engine: GameEngine): GamePlaybackView {
     const turn = Math.floor(engine.state.time.battleTime);
     const winner = engine.state.victory.winningTeam;
 
-    if (
-        prevPlaybackView &&
-        prevPlaybackView.isRunning === isRunning &&
-        prevPlaybackView.timeScale === timeScale &&
-        prevPlaybackView.targetTimeScale === targetTimeScale &&
-        prevPlaybackView.turn === turn &&
-        prevPlaybackView.winner === winner
-    ) {
-        return prevPlaybackView;
-    }
-
-    const next: GamePlaybackView = {
+    return stableView(playbackViewCaches, engine, {
         isRunning,
         timeScale,
         targetTimeScale,
         turn,
         winner,
-    };
-
-    prevPlaybackView = next;
-    return next;
+    });
 }
 
 /**
