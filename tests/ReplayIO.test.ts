@@ -8,7 +8,8 @@ import { buildBattle, emit } from './contracts/simState';
 /**
  * 回放檔載入時的版本偵測（engine/presentation/ReplayIO.ts）：
  * 格式版本 v 不對、結構不對一律拒收；產生它的程式版本（build）和現在不同只標 versionMismatch（照樣能播，由呼叫端警告）。
- * 模擬規則改過（例如 K2 奧義逐步扣魔）的回放重播會不同，build 不同就是目前唯一的訊號（docs/plans/play-leftovers.md §3）。
+ * 模擬規則改過（例如 K2 奧義逐步扣魔）的回放重播會不同：rules（指紋基準檔雜湊）不同才是規則改過的訊號；
+ * 沒有 rules 的舊檔是「規則未知」，只有 build 也不同才提示（docs/plans/play-leftovers.md §3）。
  */
 const fileOf = (patch: Record<string, unknown> = {}): Blob => {
     const e = buildBattle('TEAMS', 41);

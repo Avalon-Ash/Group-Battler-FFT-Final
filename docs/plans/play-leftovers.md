@@ -46,6 +46,13 @@
   3. 需要動的檔：`types.ts`（`ReplayFile`）、`engine/core/Replay.ts`、`engine/presentation/ReplayIO.ts`、`hooks/useGameApp.ts`、一個 UI 元件、`tests/Replay*.test.ts`；`public/replays/bench-magma-20.json` 要重錄（它是效能基準，不是行為基準）。
   4. 回退：新欄位是選填，刪掉欄位與提示即回到現況。
 - **沒驗的**：K2 之後其他規則改動（K3 觸控、DM／DN 的點選規則）是否也讓舊檔不同沒分開量（它們不進模擬或只影響玩家指令）；有玩家指令的舊回放（含 `ORDER_*`）是否也走出不同結局沒測（這次那份有 3 個佈陣指令，沒有 `ORDER_*`）；`?replay=` 開機路徑沒在瀏覽器實跑。
+- **已實作（2026-11-29，分支 `feat/replay-rules`，使用者同意加「規則版本」欄位）**：
+  - `ReplayFile.rules?`（`types/Match.ts`）：選填；`exportReplay` 寫入 `RULES_ID`（`engine/core/Replay.ts`）；`isReplayFile` 接受沒有這欄的舊檔、`rules` 不是字串則拒收。
+  - **規則版本的來源**：`tools/balance/fingerprint.baseline.json` 內容（去掉 CR 後）的 sha1 前 12 碼，`vite.config.ts` 建置時算好，用 `define: __RULES_ID__` 注入，比照 `__BUILD_ID__`；瀏覽器不讀基準檔。去掉 CR 是因為這台（CRLF）與 CI（LF）換行不同會算出不同的值。選它的理由（讀 `git log` 確認）：K2（`cedd9f7a`）、G1 數值、危害區 AI 這些改了模擬結果的 commit 都同時重錄了它；UI、素材改版不動它。讀不到檔時是 `'unknown'`，沒注入（例如腳本直接跑 TS）時是 `'dev'`。
+  - `ReplayIO.check` 回傳 `versionMismatch`（build 不同）、`rulesMismatch`（檔有 `rules` 且和現在不同）與 `mayDiffer`（要不要提示）：規則不同一定提示；沒有 `rules` 的舊檔視為「規則未知」，只有 build 也不同才提示；規則相同、build 不同靜默。`public/replays/bench-magma-20.json` 沒動（沒有 `rules`、build 是 `19be49c6`），所以 `?replay=bench-magma-20` 現在會顯示提示：那份是效能基準、不是行為基準，提示是文字層、不進畫布，量測不受影響。
+  - 畫面：`hud.replayNotice`（`hooks/useGameApp.ts`）→ `components/ui/ReplayNotice.tsx`（延遲載入，進入點 256.1 → 256.4 kB），文字「Recorded with older rules — playback may differ」，沿用 `FactionWarning` 的卡片樣式、`IconButton` 關閉鈕，外層 `pointer-events-none` 不擋操作；`playReplay` 依 `mayDiffer` 設定，`leaveReplay`（重開、換圖、切模式）清掉。console 警告保留（只在 `mayDiffer` 時）。
+  - 測試：`tests/ReplayIO.test.ts` 加 8 則（`RULES_ID` 等於基準檔雜湊、`exportReplay` 寫入 `rules`、`check` 四種情況加規則不同且 build 不同、`rules` 非字串拒收），修前 7 則紅（`stash` 掉實作後 `rulesMismatch` 是 `undefined`）。`node tools/ui-e2e/windows.e2e.mjs --only=replay-notice`（也包在 `--only=play`）：網路層把 bench 換成指定 build／rules，五種組合各一次，出現與否、關閉鈕、不擋操作、在可視區內都過；截圖 `tools/ui-e2e/out/replay-notice.png`（不進版控）。
+  - **限制與沒驗的**：(1) 基準檔是人重錄的，規則改了卻沒重錄指紋，`RULES_ID` 不會變、舊回放不會被提示（`npm test` 不比對基準檔；`balance:fingerprint` 要手動跑）。(2) 反過來，只因工具佈陣或步長這類「玩法沒改」的理由重錄基準，也會讓所有舊回放被提示（保守方向，誤報不漏報）。(3) 指紋只涵蓋 `SIM_SCENARIOS` 的三種情境與固定種子，沒涵蓋到的規則改動（例如只在 PLAY 玩家指令才走的路徑）不會讓雜湊變。(4) 沒有用「真的 K2 之前錄的回放」跑過畫面（e2e 是換掉欄位的 bench 檔）。(5) 手機版面沒截圖（只驗 1280×800）；卡片寬度 `w-11/12 max-w-md`、位置 `top-24` 與 `FactionWarning` 相同。(6) 提示沒有自動消失，要使用者按關閉或離開回放。
 
 ## 閘門與環境
 
