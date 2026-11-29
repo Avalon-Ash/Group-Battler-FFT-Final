@@ -20,7 +20,9 @@
 // ║   tag 在 SpriteCapture 的擷取畫布上跑一次同一個 painter，    ║
 // ║   取得貼圖與變換，present 一趟 instanced 畫進遮罩貼圖。      ║
 // ║   特效遮罩、玩法標示遮罩仍是 Canvas 2D 畫布（直立物在上面    ║
-// ║   挖洞）。同時收集點光（單位）與投影物（腳印）。屍體照樣進  ║
+// ║   挖洞）。同時收集點光（單位）與投影物（腳印）；活著的單位的  ║
+// ║   棋座（陣營色框）進玩法標示遮罩（LIGHTING.PEDESTAL_INFO），之後畫的地塊柱  ║
+// ║   在那裡把它挖掉（hidePedestalsBehind，和世界畫布的先後一致）。屍體照樣進  ║
 // ║   幾何遮罩（UnitDeathPainter 的剪影，隨精靈淡出），光跟著倒  ║
 // ║   下動畫熄掉（deathMotion.computeDeathFade），不當投影物。   ║
 // ║   地塊 op 順帶畫的基礎疊層進玩法標示遮罩、貼地法陣進特效    ║
@@ -55,7 +57,7 @@ import { RenderDispatcher } from '../RenderDispatcher';
 import { RenderOpType, type RenderOp } from '../RenderList';
 import { setPartLightSink, type PartLightRole, type PartLightSink } from './PartLightSink';
 import { SpriteCapture } from '../SpriteCapture';
-import { columnTopOf } from '../units/SilhouetteMask';
+import { columnShape, columnTopOf } from '../units/SilhouetteMask';
 import { GeoMaskGpu, type GlProgram, type GlProgramFactory } from './GeoMaskGpu';
 import {
     BLUR_FRAG, BRIGHT_FRAG, CASTER_FRAG, COMPOSITE_FRAG, FULLSCREEN_VERT, INSTANCE_VERT, lightFrag, shadeFrag,
@@ -182,6 +184,13 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
     private readonly fade: DeathFade = { fall: 0, alpha: 1, sink: 0 };
     /** 地塊柱頂面中心的暫存（tag 的遮擋物，每幀不配置） */
     private readonly columnTop = { x: 0, y: 0 };
+    /** 本幀已畫進玩法標示遮罩的棋座矩形（x0, y0, x1, y1 一組；hidePedestalsBehind 讀，beginWorld 清空） */
+    private pedestalRects: number[] = [];
+    private pedestalCount = 0;
+    private readonly pedRect = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    /** 地塊柱外形（columnShape）的外框，依 layout 快取 */
+    private colBoundsLayout: HexLayout | null = null;
+    private readonly colBounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
     /** 群系外觀（BASE 疊上 BIOME 覆寫）；每個群系合併一次 */
     private readonly looks = new Map<string, LightingLook>();
 
@@ -410,6 +419,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
             mctx.clearRect(0, 0, mW, mH);
         }
         this.maskStale = true;
+        this.pedestalCount = 0;
         this.lightCount = 0;
         this.casterCount = 0;
         this.partCount = this.partSinceTag = this.maskQuota = 0;
@@ -433,17 +443,55 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         this.pushInstance(this.casterData, this.casterCount++, footX, footScreenY * GROUND_PER_SCREEN_Y, height, radius, null, 0);
     }
 
+    /** 記下本幀畫進玩法標示遮罩的一個棋座矩形 */
+    private pushPedestal(r: { x0: number; y0: number; x1: number; y1: number }): void {
+        const i = this.pedestalCount++ * 4, a = this.pedestalRects;
+        a[i] = r.x0; a[i + 1] = r.y0; a[i + 2] = r.x1; a[i + 3] = r.y1;
+    }
+
+    /**
+     * 地塊柱（頂面中心 cx, cy）比本幀已畫的棋座晚畫：世界畫布裡它蓋在棋座上，玩法標示遮罩卻不受地塊擋，
+     * 不挖的話棋座的形狀會透出前方較高的地塊（照原色、不打光）。在玩法標示遮罩挖掉這根柱子（columnShape，
+     * 和幾何遮罩的遮擋物同一個外形），只限和它重疊的棋座矩形內，矩形外的玩法標示不動。
+     */
+    private hidePedestalsBehind(cx: number, cy: number, layout: HexLayout): void {
+        const shape = columnShape(layout);
+        const b = this.colBounds;
+        if (this.colBoundsLayout !== layout) {
+            b.x0 = Math.min(...shape.map(p => p.x)); b.x1 = Math.max(...shape.map(p => p.x));
+            b.y0 = Math.min(...shape.map(p => p.y)); b.y1 = Math.max(...shape.map(p => p.y));
+            this.colBoundsLayout = layout;
+        }
+        const r = this.pedestalRects, ctx = this.infoCtx;
+        for (let i = 0; i < this.pedestalCount * 4; i += 4) {
+            if (r[i + 2] <= cx + b.x0 || r[i] >= cx + b.x1 || r[i + 3] <= cy + b.y0 || r[i + 1] >= cy + b.y1) continue;
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(r[i], r[i + 1], r[i + 2] - r[i], r[i + 3] - r[i + 1]);
+            ctx.clip();
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.beginPath();
+            ctx.moveTo(cx + shape[0].x, cy + shape[0].y);
+            for (let k = 1; k < shape.length; k++) ctx.lineTo(cx + shape[k].x, cy + shape[k].y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
     /**
      * RenderPipeline 每畫完一個 op 呼叫一次：把「這個 op 是哪一類」另外記在遮罩畫布上，並收集光源與投影物。
      * - 單位 → 幾何遮罩（剪影 drawSilhouette 在 SpriteCapture 擷取畫布上跑一次，貼圖交給 GeoMaskGpu，覆蓋率 GEO.UNIT_COVERAGE）
-     *   ＋一盞點光＋一個投影物；並從特效遮罩挖掉自己（比它早畫的特效被它擋住）。
+     *   ＋一盞點光＋一個投影物；棋座（陣營色框，drawPedestal）以 PEDESTAL_INFO 的權重進玩法標示遮罩；
+     *   並從特效、玩法標示遮罩挖掉自己的身體（比它早畫的特效被它擋住）。
      * - 屍體 → 同上（剪影 drawCorpseSilhouette），光乘上 corpseLight，沒有投影物。
      * - 障礙物 → 幾何遮罩（同上，RenderDispatcher.dispatch）＋一個投影物；並從特效、玩法標示遮罩挖掉自己。
      * - 特效、投射物、施法圈、危害（熔岩、毒沼）→ 特效遮罩：照原樣再分發一次。
      * - 射程、預警、縮圈格（OVERLAY）→ 玩法標示遮罩：照原樣再分發一次。
      * - 地塊本體不重畫（最多、最貴），只在幾何遮罩記一個遮擋物（地塊柱，RenderSpec §13 的外形）：比它早畫的直立物
      *   被它蓋住的部分不進幾何遮罩（以前那裡會被當成直立物打光，岩柱、冰晶腳下出現方塊暗影，lit-shadow 12a）。
-     *   掉落中的地塊（op.z < 0）在淡出，不當遮擋物。特效、玩法標示遮罩的挖洞仍不受地塊擋（開案書 §6）。
+     *   掉落中的地塊（op.z < 0）在淡出，不當遮擋物。特效、玩法標示遮罩的挖洞仍不受地塊擋（開案書 §6）；
+     *   例外是棋座：之後畫的地塊柱在世界畫布裡蓋住它，所以也從玩法標示遮罩挖掉它（hidePedestalsBehind，限棋座矩形內）。
      *   地塊 op 順帶畫的兩樣要進遮罩，否則會被當成地面壓暗：基礎疊層（狀態底色、區域、地塊光）→ 玩法標示遮罩；
      *   貼地鋪設特效（法陣）→ 特效遮罩。繪製點和 RenderDispatcher 用同一個 snap。
      */
@@ -467,6 +515,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
             if (op.z >= 0) {
                 const top = columnTopOf(op, this.columnTop);
                 this.geo?.addOccluder(top.x, top.y, layout);
+                if (this.pedestalCount > 0) this.hidePedestalsBehind(top.x, top.y, layout);
             }
             if (op.oStatus || op.oDanger || op.oHasUnit || (op.oLightCol && op.oLightInt > 0)) {
                 GridOverlays.drawOverlays(this.infoCtx, snapX, snapY, op.th, op.tsize, op.oStatus, op.oDanger, op.oLightCol, op.oLightInt,
@@ -486,6 +535,12 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
             const x0 = f.footX - halfW, y0 = f.floorY - G.MAX_HEIGHT;
             this.unitShape(SpriteCapture.begin(this.cam), f, t, layout, units);
             this.addCaptured(SpriteCapture.end(), x0, y0, halfW * 2, true, G.UNIT_COVERAGE);
+            // 棋座（陣營色框）進玩法標示遮罩：權重 PEDESTAL_INFO（遮罩會再乘 INFO_COVERAGE，這裡先除掉）；身體接著把它挖掉
+            if (LIGHTING.PEDESTAL_INFO > 0 && !f.isCorpse) {
+                this.infoCtx.globalAlpha = Math.min(1, LIGHTING.PEDESTAL_INFO / LIGHTING.INFO_COVERAGE);
+                if (units.drawPedestal(this.infoCtx, f, layout)) this.pushPedestal(units.pedestalRect(f, this.pedRect));
+                this.infoCtx.globalAlpha = 1;
+            }
             for (const mctx of [this.glowCtx, this.infoCtx]) {
                 mctx.globalCompositeOperation = 'destination-out';
                 mctx.globalAlpha = G.UNIT_COVERAGE;

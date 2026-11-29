@@ -2602,6 +2602,7 @@
       "HUE_FROM": 0.45,
       "HUE_TO": 0.85
     },
+    "PEDESTAL_INFO": 1,
     "INFO_GAIN": 1,
     "INFO_COVERAGE": 2.6,
     "GLOW_COVERAGE": 1.4,

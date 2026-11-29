@@ -130,6 +130,11 @@ export const LIGHTING = {
      * 逐步換成保色相版本。
      */
     FX_TONE: { EXPOSURE: 1.5, HUE_FROM: 0.45, HUE_TO: 0.85 },
+    /**
+     * 單位棋座（陣營色框，UnitShadowPainter.drawBase）在玩法標示遮罩裡的權重（unit-light）：棋座畫在地上，原本被當成地面
+     * 壓暗、降彩，光池外的陣營色框看不出來。0＝改版前（當地面）；1＝照畫出來的顏色。和 INFO_COVERAGE 無關（畫的時候先除掉）。
+     */
+    PEDESTAL_INFO: 1,
     /** 玩法標示（射程、預警、縮圈格、狀態底色、地塊光）的亮度倍率：不受光，維持接近原本畫出來的亮度 */
     INFO_GAIN: 1.0,
     /**

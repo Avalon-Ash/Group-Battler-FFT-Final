@@ -45,6 +45,7 @@ export class RenderSpec {
         s += "畫完由 LightingPass.present 處理後貼回主畫布（背景之上、後製與疊層之前）。它不改 op 的任何座標與排序鍵；關閉或 WebGL2 拿不到時 drawWorld 直接畫主畫布。\n";
         s += "通道需要的每像素類別由 LightingPass.tag 取得：RenderPipeline 每分發完一個 op 呼叫一次，它用同一個 op（同一個繪製點）把特效、玩法標示\n";
         s += "另畫在半解析度的遮罩畫布上，並收集點光與投影物；單位的腳底與高度只讀 UnitFrame（footX、floorY、hudAnchorY、transition），障礙物讀精靈錨點，不自己算高度。地塊 op 不重畫。\n";
+        s += "活著的單位的棋座（陣營色框，UnitRenderSystem.drawPedestal＝UnitShadowPainter.drawBase，同一個原點）以 LIGHTING.PEDESTAL_INFO 的權重另畫進玩法標示遮罩（不打光、不降彩），身體再把它挖掉；之後畫的地塊柱（世界畫布裡蓋在它上面）也在棋座矩形內把它挖掉（LightingPass.hidePedestalsBehind，外形同幾何遮罩的遮擋物 columnShape）；不改棋座的繪製點與任何排序。\n";
         s += "屍體（CORPSE op）和活著的單位同一類：剪影（UnitRenderSystem.drawCorpseSilhouette，同一個 UnitDeathPainter）進幾何遮罩，點光乘上倒下動畫的剩餘比例（deathMotion.computeDeathFade.fall，精靈淡出也讀它），不當投影物。\n";
         s += "幾何遮罩（單位剪影、障礙物，ADR 0032）由 GL 畫：painter 貼精靈經 SpriteCapture.blit，tag 在擷取畫布上跑同一個 painter（drawSilhouette、RenderDispatcher.dispatch），\n";
         s += "取得來源圖、來源矩形、目的矩形與當下變換，GeoMaskGpu 用 instanced quad 畫進同解析度的遮罩貼圖；位置與變換全部來自 painter，打光目錄不重算。\n";
