@@ -42,6 +42,7 @@
 // ║  [ARCH] 通道不能用（render target 建不起來、context 遺失）  ║
 // ║         時 present 把世界畫布原樣疊回主畫布；context 還原   ║
 // ║         後重建資源、繼續打光。沒有主動釋放的路徑（ADR 0030）║
+// ║  [ARCH] ?perf 時有打光診斷與飛行記錄（LightingDiag，只觀察）。║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { ISO_SCALE_Y, LIGHTING, RENDER_QUALITY, type LightingLook } from '../../../constants';
@@ -59,6 +60,7 @@ import { setPartLightSink, type PartLightRole, type PartLightSink } from './Part
 import { SpriteCapture } from '../SpriteCapture';
 import { columnShape, columnTopOf } from '../units/SilhouetteMask';
 import { GeoMaskGpu, type GlProgram, type GlProgramFactory } from './GeoMaskGpu';
+import { LightingDiag } from './LightingDiag';
 import {
     BLUR_FRAG, BRIGHT_FRAG, CASTER_FRAG, COMPOSITE_FRAG, FULLSCREEN_VERT, INSTANCE_VERT, lightFrag, shadeFrag,
 } from './shaders';
@@ -130,6 +132,8 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
     private readonly glCanvas: HTMLCanvasElement;
     private readonly gl: WebGL2RenderingContext;
     private lost = false;
+    /** ?perf 時才有（只觀察，不影響畫面） */
+    private readonly diag: LightingDiag | null;
     /** 遮罩畫布的變換要不要重設（每幀第一次 tag 時照世界畫布此刻的相機變換設一次） */
     private maskStale = true;
     /** WEBGL_debug_renderer_info 的顯示卡字串；量測工具把它寫進證據 */
@@ -210,6 +214,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         });
         if (!gl) throw new Error('webgl2');
         this.gl = gl;
+        this.diag = LightingDiag.create(gl);
         const dbg = gl.getExtension('WEBGL_debug_renderer_info');
         this.gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : 'unknown';
         this.glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
@@ -496,6 +501,19 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
      *   貼地鋪設特效（法陣）→ 特效遮罩。繪製點和 RenderDispatcher 用同一個 snap。
      */
     public tag(op: RenderOp, layout: HexLayout, t: number, units: UnitRenderSystem, drape: GroundDrapeLayer): void {
+        const d = this.diag;
+        if (!d) { this.tagOp(op, layout, t, units, drape); return; }
+        const t0 = performance.now();
+        this.tagOp(op, layout, t, units, drape);
+        d.addTag(performance.now() - t0);
+    }
+
+    /** ?perf 畫面的打光行（tactical.drawDebug 讀）；沒有 ?perf 時是空的 */
+    public diagLines(): string[] {
+        return this.diag ? this.diag.lines() : [];
+    }
+
+    private tagOp(op: RenderOp, layout: HexLayout, t: number, units: UnitRenderSystem, drape: GroundDrapeLayer): void {
         // 零件光的交接在所有提早 return 之前：這個 op 世界那一趟登記的盞數，只給這個 op 的遮罩重畫用
         this.checkPartRedraw();
         this.maskQuota = this.partSinceTag;
@@ -712,14 +730,18 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         const look = this.lookFor(biome);
         this.finishPartLights(cam);
 
+        const d = this.diag;
+        d?.begin(pW, pH);
         // 0. 幾何遮罩：直立物的貼圖一趟 instanced 畫進遮罩貼圖（和其他遮罩同解析度）；建不起來時整個通道停用，同 render target
         this.geoTex = this.geo ? this.geo.render(cam, this.glowCtx.canvas.width, this.glowCtx.canvas.height) : null;
         if (!this.geoTex) { this.lost = true; this.blitUnlit(main); return; }
+        d?.lap('mask');
         gl.activeTexture(gl.TEXTURE0);
         this.upload(this.worldTex, world);
         this.upload(this.backTex, main.canvas);
         this.upload(this.glowTex, this.glowCtx.canvas);
         this.upload(this.infoTex, this.infoCtx.canvas);
+        d?.lap('upload');
         gl.bindVertexArray(this.quadVao);
 
         // 1. 投影物貼圖：每個投影物在腳底畫一個橢圓，取最大值
@@ -840,10 +862,12 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         this.f1(pComposite, 'uHueFrom', LIGHTING.FX_TONE.HUE_FROM);
         this.f1(pComposite, 'uHueTo', LIGHTING.FX_TONE.HUE_TO);
         this.drawTo(null, pW, pH);
+        d?.lap('gl');
 
         main.save();
         main.resetTransform();
         main.drawImage(glCanvas, 0, 0);
         main.restore();
+        if (d) { d.lap('blit'); d.end(); }
     }
 }

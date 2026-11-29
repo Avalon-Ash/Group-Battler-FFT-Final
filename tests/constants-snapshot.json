@@ -2393,6 +2393,7 @@
     "DEBUG_FPS_Y": 20,
     "DEBUG_SUMMARY_Y": 32,
     "DEBUG_SPIKE_Y": 44,
+    "DEBUG_LINE_H": 12,
     "SUDDEN_DEATH_BLINK_MS": 500,
     "SUDDEN_DEATH_TITLE_Y": 30,
     "SUDDEN_DEATH_SUBTITLE_Y": 45,
@@ -2633,6 +2634,10 @@
       "BEVEL": 1.15,
       "GPU_BLITS_PER_ITEM": 2,
       "TEX_IDLE_FRAMES": 600
+    },
+    "FLIGHT": {
+      "KEY": "tactical.litFlight",
+      "MS": 3000
     },
     "SHADOW": {
       "STEPS": 16,

@@ -10,6 +10,8 @@ import { HexUtils } from "../utils";
 import { TACTICAL_COLORS } from "../../constants";
 import { RenderStats } from "./RenderStats";
 import { getQualityTier } from "./RenderQuality";
+import { TerrainRenderer } from "./grid/TerrainRenderer";
+import { getLightingPass } from "./lighting/LightingGate";
 import { UnitFrameStore } from "./frame/UnitFrame";
 import { Hex, Skill, Projectile } from "../../types";
 import { RenderList } from "./RenderList";
@@ -257,6 +259,10 @@ export class TacticalRenderer {
             const text = summary ? `${summary} | tier:${getQualityTier()}` : `tier:${getQualityTier()}`;
             ctx.fillText(text, 10, TACTICAL_DRAW.DEBUG_SUMMARY_Y);
             ctx.fillText(RenderStats.formatSpikeSummary(), 10, TACTICAL_DRAW.DEBUG_SPIKE_Y);
+            // 地塊快取（打光關也看）＋打光通道的計數與上一次開頁的飛行記錄（fix/iphone-stall，LightingDiag）
+            const t = TerrainRenderer.store.getStats();
+            const lines = [`terrain bakes:${t.misses} fallbacks:${t.fallbacks} deferrals:${t.deferrals} stale:${t.staleTileFallbacks}`, ...(getLightingPass()?.diagLines() ?? [])];
+            lines.forEach((l, i) => ctx.fillText(l, 10, TACTICAL_DRAW.DEBUG_SPIKE_Y + (i + 1) * TACTICAL_DRAW.DEBUG_LINE_H));
         }
 
         // SUDDEN DEATH WARNING

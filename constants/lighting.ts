@@ -184,6 +184,9 @@ export const LIGHTING = {
         TEX_IDLE_FRAMES: 600,
     },
 
+    /** 打光的飛行記錄（LightingDiag，只在 ?perf 時）：每 MS 毫秒寫一次 localStorage 的 KEY，下次開頁在 ?perf 畫面顯示上一筆 */
+    FLIGHT: { KEY: 'tactical.litFlight', MS: 3000 },
+
     /** 地面投影（月光與點光共用）與接觸暗部 */
     SHADOW: {
         /** 沿地面往光源走的取樣次數（每個受光像素、每盞照到它的光各一次）；手機要降 */
