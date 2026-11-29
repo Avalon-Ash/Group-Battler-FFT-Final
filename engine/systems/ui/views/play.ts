@@ -12,8 +12,7 @@
 import type { CastTargeting, Role, Skill } from '../../../../types';
 import type { GameEngine } from '../../../game';
 import { activationBlock, playerCastRefusal, type ActivationBlock } from '../../combat/SkillStateMachine';
-import { queryCastTargeting } from '../castTargeting';
-import { roleSkills } from '../../../core/SkillQueries';
+import { roleSkills, skillTeams, targetModeOf } from '../../../core/SkillQueries';
 import { PLAY_HERO_TEAM } from '../../match/Deployment';
 import { SKILL_SLOT_TAGS } from '../../../../data/ui/labels/l3';
 
@@ -41,9 +40,9 @@ export interface HeroSkillSlotView {
     readonly skillId: string;
     readonly name: string;
     readonly tag: Skill['tag'];
-    /** 選目標方式（castTargeting） */
+    /** 選目標方式（SkillQueries.targetModeOf） */
     readonly mode: CastTargeting['mode'];
-    /** 對誰有效（castTargeting.teams）：HUD 的對象標記讀它 */
+    /** 對誰有效（SkillQueries.skillTeams）：HUD 的對象標記讀它 */
     readonly teams: CastTargeting['teams'];
     /** 現在放不放得出來；不能放時的原因（SkillStateMachine.activationBlock，和 AI 同一個判斷） */
     readonly block: ActivationBlock | null;
@@ -81,13 +80,12 @@ export function selectHeroBar(engine: GameEngine): HeroBarView | null {
     const slots: HeroSkillSlotView[] = [];
     hero.skillIds.forEach((id, slot) => {
         const skill = id ? engine.skillDB.find((s) => s.id === id) : undefined;
-        const targeting = queryCastTargeting(engine, hero, slot);
-        if (!skill || !targeting) return;
+        if (!skill) return;
         // 開戰前 skills 還是空的：activationBlock 讀 skills，開戰後才有意義
         const block = engine.battleStarted ? activationBlock(hero, slot) : null;
         const refusal = engine.battleStarted ? playerCastRefusal(hero, slot) : null;
         const cooldownFrac = skill.cd > 0 ? quantize(Math.min(1, Math.max(0, (hero.curCDs[slot] || 0) / skill.cd))) : 0;
-        slots.push({ slot, skillId: skill.id, name: skill.name, tag: skill.tag, mode: targeting.mode, teams: targeting.teams, block, refusal, cooldownFrac, visual: skill.visual, color: skill.color });
+        slots.push({ slot, skillId: skill.id, name: skill.name, tag: skill.tag, mode: targetModeOf(skill), teams: skillTeams(skill), block, refusal, cooldownFrac, visual: skill.visual, color: skill.color });
     });
     const aim = engine.state.aim;
     const view: HeroBarView = {
