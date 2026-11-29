@@ -346,6 +346,8 @@ export class GameEngine implements SpatialProvider {
 
     public tick(dt: number) {
         if (!this.isRunning) return;
+        // 上一個 tick 的事件已在結尾送完；先清空，指令套用時推進來的事件（例如玩家取消詠唱的 CAST_CANCEL）才會留到這個 tick 結尾送出
+        this.events.length = 0;
         // 戰鬥中收到的遊戲指令在 tick 開頭依序套用（engine/core/CommandQueue.ts）；套用後可能已停機
         this.uiCommands.flushQueued();
         if (!this.isRunning) return;
@@ -356,7 +358,6 @@ export class GameEngine implements SpatialProvider {
         }
 
         this.timeSystem.update(dt, this);
-        this.events.length = 0;
         // 回放快轉（匯流排靜音）時不跑導播、不送表現層事件；快轉結束由表現層重新同步一次（engine/core/Replay.ts）
         if (!this.fastForwarding) this.director.update(this, dt);
         this.zones.update(dt, this); 

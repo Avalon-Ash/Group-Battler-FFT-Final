@@ -14,3 +14,18 @@
   - 修前紅：把這份測試放到 `3a59fc62^` 的暫時工作樹跑，`AssertionError: rb_m1 起手的 tick: expected 107 to be less than or equal to 2`。
   - 現行綠：`Tests 16 passed (16)`。
 - **沒驗的**：真實戰鬥（不是把敵人搬走的測試局面）裡，主角被控制或剛放完別的招時按後撤鈕，起手要等 `RECOVERY`／`BUSY` 結束，這是既有且合理的行為，沒量；`hasLanding` 為 false（被擠在牆角、後面沒有落點）時指令會怎麼走，沒驗。
+
+## 2. `CAST_CANCEL` 的音效與粒子收尾
+
+- **結論：音效沒有殘留可修；粒子與詠唱字的收尾本來就寫好了，但 `CAST_CANCEL` 事件從來沒送到表現層——根因在 `engine/game.ts` 的 tick 順序（Facade 例外，單獨一個 commit，可單獨回退）。**
+- **根因**：`GameEngine.tick` 開頭先 `uiCommands.flushQueued()`（套用玩家指令，`applyOrder` → `CombatSystem.cancelCast` 把 `CAST_CANCEL` 推進 `engine.events`），之後才 `this.events.length = 0`，等於把剛推進去的事件清掉；結尾的 `flushVisualEvents` 送出去的是空的。所以 `VisualSystem.flush` 裡 `CAST_CANCEL` 的 `sequences.cancel`（清詠唱序列的佇列與已生成粒子）、`EventHUDMapper` 的收詠唱字，在戰鬥中從來沒有真的跑過（K1 起）。`CAST_BREAK`（被打斷）不受影響，因為它是在 `updateEntities` 之內推的。
+- **後果（推論，沒有看實機畫面）**：充能式奧義的粒子在詠唱開始就全部生成，靠自己的 delay 倒數；玩家取消詠唱後沒人清它們，會在原本的命中時刻爆開（`SequenceSystem.cancel` 的註解就是在防這件事）；詠唱字也沒收。
+- **修法**：把 `this.events.length = 0` 移到 `flushQueued()` 之前（`engine/game.ts` 兩行：移一行、加一行註解）。上一個 tick 的事件在結尾已送完，開頭先清再套用指令，指令推進來的事件才留到這個 tick 結尾送出。
+- **測試**：
+  - `npx vitest run tests/CastCancelCleanup.test.ts`（新檔，2 則）：真實引擎，主角主動技前搖中下 `ORDER_STOP`：發 `CAST_CANCEL`（帶技能與施法者）且不發 `CAST_BREAK`；普攻前搖取消不發任何 `CAST_*`。修前紅：`expected [] to have a length of 1 but got +0`（探針前提「詠唱開始時有發 `CAST_START`」是綠的）；修後 2 則綠。
+  - `npx vitest run tests/SequenceTargetBinding.test.ts`（新增 `CAST_CANCEL` 一則，鏡像既有的 `CAST_BREAK` 一則）：`VisualSystem.flush([CAST_CANCEL])` 後待派發的動作與詠唱序列已生成的粒子都清掉。這一則修前就綠（呈現端本來就對）；拿掉 `VisualSystem` 裡的 `|| event.type === 'CAST_CANCEL'` 它會紅（`expected 1 to be +0`），已試過再還原，所以它擋得住呈現端的回歸。兩則合起來才證明「事件有發、發了會收」。
+  - 完整 `npm test`：190 檔 1743 則全過（回放與指紋相關的測試沒有任何一則變動，沒有重錄任何東西）。
+- **這個修法的影響範圍**（`flushQueued` 期間能推事件的指令）：`grep` 找到的只有兩種：`ORDER_*`／`SET_CONTROLLER` 套用時取消前搖的 `CAST_CANCEL`，和戰鬥中 `PLACE_AGENT` 的 `SPAWN`（`agentManager.addAgent`）。前者是這次要修的；後者以前也被洗掉，現在戰鬥中放置的單位會多一個出場演出（本來就是這個事件的用途），是否可能在戰鬥中放單位沒查（`UICommandSystem` 有 `battleStarted` 的檢查，沒逐條讀）。`AnnouncerSystem` 讀 `engine.events`，它找的是擊殺類事件，不受影響。
+- **音效那一半（查了，沒有殘留）**：`CAST_START` 只播一次性的 `SPELL_CAST`（`data/audio/cues.ts`，三個檔 0.633、0.546、0.154 秒，無循環、無持續音；用 `tools/ui-e2e/out/ogglen.cjs` 讀 Ogg 最後一頁的 granule position 算的）。音訊系統不聽 `CAST_BREAK` 也不聽 `CAST_CANCEL`，沒有「詠唱中持續的聲音」可停；取消時起手音最多多響不到 0.7 秒，和被打斷（`CAST_BREAK`）一致。要在取消時把起手音掐掉或淡出是新功能（要追蹤每個施法者的聲音實例），沒做；`AudioSystem` 的 `CAST_START` 同時在匯流排與 `GAME_EVENT` 各訂一次，靠 `throttleMs: 100` 擋成一次，這也沒動。
+- **粒子那一半在 `engine/renderers/**`？** 否：序列收尾在 `engine/presentation/`（`VisualSystem`、`SequenceSystem`），沒有改，也沒有需要寫給渲染線的提案。
+- **沒驗的**：真實畫面上取消奧義詠唱後粒子是否真的不再爆開（只驗到事件有送達、呈現端的清除函式有跑，沒有看畫面）；暫停中（`isRunning` 為 false）下的指令是立即套用，不經 `flushQueued`，那一 tick 的 `CAST_CANCEL` 仍會在下一個 tick 開頭被清掉（和修前相同，沒有擴大修）；戰鬥中放置單位的 `SPAWN` 現在送達，沒看畫面。
