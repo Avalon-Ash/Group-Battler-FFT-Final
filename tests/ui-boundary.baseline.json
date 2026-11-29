@@ -5,7 +5,7 @@
   "directRendererAccess": 1,
   "asAny": 0,
   "setIntervalCount": 1,
-  "tailwindPaletteClasses": 22,
+  "tailwindPaletteClasses": 0,
   "zIndexClasses": 1,
   "directEngineMethodCalls": 0,
   "directPoseWrites": 6

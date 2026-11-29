@@ -19,6 +19,7 @@ import {
     SKILL_SPECIAL_VISUAL_STATUS_OPTIONS,
     SKILL_CC_TYPE_OPTIONS,
     SKILL_EFFECT_TYPE_OPTIONS,
+    skillSelectValue,
 } from '../data/ui/skillEditor';
 import { readFlatFields } from '../data/skills/flatView';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
@@ -26,7 +27,7 @@ import { GameEngine } from '../engine/game';
 import { Team, Skill } from '../types';
 import { VFX_REGISTRY } from '../data/vfx/VFXRegistry';
 import { PROJECTILE_VISUALS } from '../data/vfx/projectile_visuals';
-import { SKILL_FIELD_GROUPS } from '../components/inspector/InspectorConstants';
+import { FORM_GROUPS } from '../components/inspector/tabs/SkillDbTab';
 
 interface SkillPropertySnapshot {
     ref: Record<string, unknown>;
@@ -318,52 +319,39 @@ describe('SkillEditor Field Validation Rules', () => {
     });
 
     describe('Inspector Form Alignment', () => {
-        it('all fields in SKILL_FIELD_GROUPS are editable fields', () => {
-            for (const group of SKILL_FIELD_GROUPS) {
-                for (const fieldDef of group.fields) {
-                    expect(isSkillEditableField(fieldDef.key as string)).toBe(true);
-                }
-            }
+        const fields = FORM_GROUPS.flatMap((g) => g.fields);
+
+        it('all fields in FORM_GROUPS are editable fields, each listed once', () => {
+            for (const field of fields) expect(isSkillEditableField(field.key)).toBe(true);
+            expect(new Set(fields.map((f) => f.key)).size).toBe(fields.length);
         });
 
         it('select options only offer values the data layer accepts', () => {
-            const fields = SKILL_FIELD_GROUPS.flatMap((g) => g.fields);
-            const hit = fields.find((f) => f.key === 'visualHitEffect')!;
-            const proj = fields.find((f) => f.key === 'visualProjectileEffect')!;
-            for (const v of hit.simpleOptions!) if (v !== 'NONE') expect(VFX_REGISTRY[v]).toBeDefined();
-            for (const v of proj.simpleOptions!) if (v !== 'NONE') expect(PROJECTILE_VISUALS[v]).toBeDefined();
-            expect(fields.find((f) => f.key === 'visual')!.simpleOptions!.some((v) => v.startsWith('HEX_'))).toBe(false);
+            const valuesOf = (key: SkillEditableField) => fields.find((f) => f.key === key)!.options!.map((o) => o.value);
+            for (const v of valuesOf('visualHitEffect')) if (v !== 'NONE') expect(VFX_REGISTRY[v]).toBeDefined();
+            for (const v of valuesOf('visualProjectileEffect')) if (v !== 'NONE') expect(PROJECTILE_VISUALS[v]).toBeDefined();
+            expect(valuesOf('visual').some((v) => v.startsWith('HEX_'))).toBe(false);
         });
 
-        it('all select options in SKILL_FIELD_GROUPS convert via real form transforms to valid values', () => {
-            for (const group of SKILL_FIELD_GROUPS) {
-                for (const field of group.fields) {
-                    if (field.type !== 'select') continue;
-                    const rawOptions: string[] = [];
-                    if (field.options) {
-                        rawOptions.push(...field.options.map(o => o.value));
-                    }
-                    if (field.simpleOptions) {
-                        rawOptions.push(...field.simpleOptions);
-                    }
-
-                    for (const rawVal of rawOptions) {
-                        let convertedVal: unknown;
-                        if (field.key === 'ccSelf' || field.key === 'ccSelf2') {
-                            convertedVal = rawVal === 'true';
-                        } else if (field.key === 'team') {
-                            convertedVal = rawVal === 'BLUE' ? Team.BLUE : rawVal === 'RED' ? Team.RED : undefined;
-                        } else if (rawVal === 'NONE' || rawVal === 'ANY' || rawVal === '') {
-                            convertedVal = undefined;
-                        } else {
-                            convertedVal = rawVal;
-                        }
-
-                        const ok = validateSkillFieldValue(field.key as SkillEditableField, convertedVal);
-                        expect(ok).toBe(true);
-                    }
+        it('all select options in FORM_GROUPS convert via the real form transform to valid values', () => {
+            for (const field of fields) {
+                if (field.type !== 'select') continue;
+                const options = field.options ?? [];
+                expect(options.length, field.key).toBeGreaterThan(0);
+                for (const { value } of options) {
+                    expect(validateSkillFieldValue(field.key, skillSelectValue(field.key, value)), `${field.key}=${value}`).toBe(true);
                 }
             }
+        });
+
+        it('skillSelectValue maps booleans, teams and the empty choices', () => {
+            expect(skillSelectValue('ccSelf', 'false')).toBe(false);
+            expect(skillSelectValue('ccSelf2', 'true')).toBe(true);
+            expect(skillSelectValue('team', 'BLUE')).toBe(Team.BLUE);
+            expect(skillSelectValue('team', 'RED')).toBe(Team.RED);
+            expect(skillSelectValue('team', 'ANY')).toBeUndefined();
+            expect(skillSelectValue('hazardKind', 'NONE')).toBeUndefined();
+            expect(skillSelectValue('tag', 'ULT')).toBe('ULT');
         });
     });
 });
