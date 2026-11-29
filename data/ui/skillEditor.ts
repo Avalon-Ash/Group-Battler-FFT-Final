@@ -39,7 +39,7 @@ export const SKILL_CC_TYPE_OPTIONS = [
 export const SKILL_EFFECT_TYPE_OPTIONS = [
     'VAMP', 'MANA_BURN', 'EXECUTE', 'MANA_RESTORE', 'DASH', 'SELF_DAMAGE'
 ] as const satisfies readonly SkillEffectKind[];
-export const SKILL_HAZARD_KIND_OPTIONS = ['POISON', 'FIRE', 'ICE', 'GRAVITY'] as const satisfies readonly SpatialHazard['type'][];
+const SKILL_HAZARD_KIND_OPTIONS =['POISON', 'FIRE', 'ICE', 'GRAVITY'] as const satisfies readonly SpatialHazard['type'][];
 
 const TAG_SET = new Set<string>(SKILL_TAG_OPTIONS);
 const TYPE_SET = new Set<string>(SKILL_TYPE_OPTIONS);
