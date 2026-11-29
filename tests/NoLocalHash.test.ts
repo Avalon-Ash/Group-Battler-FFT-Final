@@ -10,7 +10,7 @@ const signatures = new Set([
 describe('deterministic hash ownership', () => {
     it('keeps hash algorithms in engine/math', () => {
         const files = execFileSync('git', ['-c', 'safe.directory=' + process.cwd().replace(/\\/g, '/'),
-            'ls-files', '-z', '--', 'engine/', 'components/', 'hooks/', 'data/'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+            'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'engine/', 'components/', 'hooks/', 'data/'], { encoding: 'utf8' }).split('\0').filter(Boolean);
         const offenders: string[] = [];
         for (const file of files) {
             if (file.startsWith('engine/math/')) continue;

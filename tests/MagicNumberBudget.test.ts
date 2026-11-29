@@ -61,11 +61,16 @@ function countColorLiterals(file: string): number {
     return count;
 }
 
+/** 掃描範圍：含還沒 git add 的新檔（不含 .gitignore 掉的），免得提交前才發現超出預算 */
+function sourceFiles(): string[] {
+    return execFileSync('git', ['-c', `safe.directory=${ROOT.replace(/\\/g, '/')}`, 'ls-files', '--cached', '--others', '--exclude-standard', '--', 'engine/', 'components/', 'hooks/'], { cwd: ROOT, encoding: 'utf8' })
+        .split(/\r?\n/).filter(file => /\.(ts|tsx)$/.test(file)).sort();
+}
+
 describe('Magic number budget', () => {
     it('allows decreases but rejects per-file increases and unbudgeted numbers', () => {
         const budget: Record<string, number> = JSON.parse(readFileSync(path.join(__dirname, 'magic-number-budget.json'), 'utf8'));
-        const files = execFileSync('git', ['-c', `safe.directory=${ROOT.replace(/\\/g, '/')}`, 'ls-files', '--', 'engine/', 'components/', 'hooks/'], { cwd: ROOT, encoding: 'utf8' })
-            .split(/\r?\n/).filter(file => /\.(ts|tsx)$/.test(file)).sort();
+        const files = sourceFiles();
         const violations: string[] = [];
         for (const file of files) {
             const current = countMagicNumbers(file);
@@ -79,8 +84,7 @@ describe('Magic number budget', () => {
 describe('Color literal budget', () => {
     it('allows decreases but rejects per-file increases and unbudgeted colors', () => {
         const budget: Record<string, number> = JSON.parse(readFileSync(path.join(__dirname, 'color-literal-budget.json'), 'utf8'));
-        const files = execFileSync('git', ['-c', `safe.directory=${ROOT.replace(/\\/g, '/')}`, 'ls-files', '--', 'engine/', 'components/', 'hooks/'], { cwd: ROOT, encoding: 'utf8' })
-            .split(/\r?\n/).filter(file => /\.(ts|tsx)$/.test(file)).sort();
+        const files = sourceFiles();
         const violations: string[] = [];
         for (const file of files) {
             const current = countColorLiterals(file);
