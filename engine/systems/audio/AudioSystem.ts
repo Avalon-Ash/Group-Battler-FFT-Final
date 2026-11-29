@@ -1,5 +1,5 @@
 import { KILL_SPREE_CUE_BY_TIER } from '../../../data/audio/cues';
-import { AUDIO_EVENT_PARAM, AUDIO, SCREEN_CONSTANTS, AUDIO_HEAVY_HIT_DAMAGE } from '../../../constants';
+import { AUDIO_EVENT_PARAM, AUDIO, AUDIO_HEAVY_HIT_DAMAGE } from '../../../constants';
 import { GameEvent, Team, UICommand } from '../../../types';
 import {
     AudioEngine,
@@ -10,11 +10,13 @@ import {
 import { EventBus } from '../../events/EventBus';
 import { isWatchedSide } from '../../core/Allegiance';
 import { WINNER_TO_VICTORY_TRACK, battleTrackForScene } from '../../../data/audio/music';
+import type { AudioField } from './audioField';
 
 /**
  * AudioSystem — 音訊系統控制器（事件驅動橋接器）
  * 遵守 AGENTS.md §1.2 與 §1.3 核心架構約束：
- * 1. 僅透過 EventBus 訂閱遊戲事件，絕不直接呼叫其他系統的方法。
+ * 1. 僅透過 EventBus 訂閱遊戲事件，絕不直接呼叫其他系統的方法；戰場現況（存活數、鏡頭投影）
+ *    讀建構時注入的唯讀查詢 AudioField。
  * 2. 嚴禁在 tick() 迴圈或事件處理內分配大量新物件。
  * 3. 負責事件至音效 Cue 對映、左右聲像計算、戰鬥張力與 BGM 交叉淡化調度。
  */
@@ -24,9 +26,9 @@ export class AudioSystem {
     private ownerToken: symbol;
     private usesSharedEngine: boolean;
     private isDestroyed: boolean = false;
+    private field: AudioField;
 
     // 戰鬥狀態追蹤（僅用於決定音樂張力層切換）
-    private remainingAgents: number = 10;
     private isBattleActive: boolean = false;
     private isTenseActive: boolean = false;
     private isShowcase: boolean = true;
@@ -36,10 +38,11 @@ export class AudioSystem {
     // 儲存事件取消訂閱用之引用
     private unsubscribers: (() => void)[] = [];
 
-    constructor(bus: EventBus, options?: { audioEngine?: AudioEngine; ownerToken?: symbol }) {
+    constructor(bus: EventBus, options: { field: AudioField; audioEngine?: AudioEngine; ownerToken?: symbol }) {
         this.bus = bus;
-        this.ownerToken = options?.ownerToken ?? Symbol('AudioSystemOwner');
-        if (options?.audioEngine) {
+        this.field = options.field;
+        this.ownerToken = options.ownerToken ?? Symbol('AudioSystemOwner');
+        if (options.audioEngine) {
             this.audioEngine = options.audioEngine;
             this.usesSharedEngine = false;
         } else {
@@ -92,12 +95,10 @@ export class AudioSystem {
         this.subscribe('GAME_START', (data?: { sceneId?: string } | void) => {
             this.isBattleActive = true;
             this.isTenseActive = false;
-            this.remainingAgents = 10;
             if (this.isShowcase) {
                 this.audioEngine.playMusic('SHOWCASE_AMBIENT', AUDIO.BGM_CROSSFADE_SEC);
                 return;
             }
-            this.audioEngine.playCue('UI_START');
             this.audioEngine.playMusic(battleTrackForScene(data ? data.sceneId : undefined), AUDIO.BGM_CROSSFADE_SEC);
         });
 
@@ -136,29 +137,23 @@ export class AudioSystem {
         });
 
 
-        this.subscribe('TILE_COLLAPSED', (data: { q: number; r: number; worldX?: number; worldY?: number }) => {
-            const x = data.worldX !== undefined ? data.worldX : (data.q + AUDIO_EVENT_PARAM.FALLBACK_Q_OFFSET) * AUDIO_EVENT_PARAM.FALLBACK_Q_SCALE;
-            const pan = this.calculateScreenXRatio(x);
-            this.audioEngine.playCue('COLLAPSE', { x: pan, intensity: AUDIO_EVENT_PARAM.IMPACT_GAIN });
+        this.subscribe('TILE_COLLAPSED', (data) => {
+            this.audioEngine.playCue('COLLAPSE', { x: this.panOf(data.worldX), intensity: AUDIO_EVENT_PARAM.IMPACT_GAIN });
         });
 
         this.subscribe('ZONE_SHRUNK', () => {
             this.audioEngine.playCue('COLLAPSE', { intensity: AUDIO_EVENT_PARAM.SHRINK_GAIN });
         });
 
-        this.subscribe('LAST_STAND_TRIGGERED', (data: { q: number; r: number }) => {
-            const pan = this.calculateScreenXRatio((data.q + AUDIO_EVENT_PARAM.FALLBACK_Q_OFFSET) * AUDIO_EVENT_PARAM.FALLBACK_Q_SCALE);
-            this.audioEngine.playCue('RUMBLE', { x: pan, intensity: AUDIO_EVENT_PARAM.LAST_STAND_GAIN });
+        this.subscribe('LAST_STAND_TRIGGERED', (data) => {
+            this.audioEngine.playCue('RUMBLE', { x: this.panOf(data.worldX), intensity: AUDIO_EVENT_PARAM.LAST_STAND_GAIN });
         });
 
-        this.subscribe('AGENT_DIED', (data: { impactX: number }) => {
-            const pan = this.calculateScreenXRatio(data.impactX);
-            this.audioEngine.playCue('DEATH', { x: pan });
-
+        // 只管音樂張力層；死亡音效由同一次死亡的 GAME_EVENT 'DEATH' 播（帶位置）
+        this.subscribe('AGENT_DIED', () => {
             if (this.isBattleActive && !this.isShowcase) {
-                this.remainingAgents = Math.max(0, this.remainingAgents - 1);
-                // 存活單位 <= 4 時切換至緊張音樂層（與 BATTLE_NORMAL 嚴格互斥，僅切換一次）
-                if (this.remainingAgents <= AUDIO_EVENT_PARAM.TENSE_AGENT_COUNT && !this.isTenseActive) {
+                // 存活單位降到門檻時切換至緊張音樂層（與 BATTLE_NORMAL 嚴格互斥，僅切換一次）
+                if (!this.isTenseActive && this.field.aliveCount() <= AUDIO_EVENT_PARAM.TENSE_AGENT_COUNT) {
                     this.isTenseActive = true;
                     this.audioEngine.playMusic('BATTLE_TENSE', AUDIO.BGM_CROSSFADE_SEC);
                 }
@@ -169,18 +164,18 @@ export class AudioSystem {
             this.audioEngine.playCue('HIT_HEAVY', { intensity: AUDIO_EVENT_PARAM.KILL_GAIN });
         });
 
-        this.subscribe('CAST_START', () => {
-            this.audioEngine.playCue('SPELL_CAST', { intensity: AUDIO_EVENT_PARAM.CAST_GAIN });
-        });
-
         this.subscribe('UI_COMMAND', (cmd: UICommand) => {
             if (!cmd) return;
             if (cmd.type === 'SET_SHOWCASE_MODE') {
                 this.setShowcaseMode(cmd.enabled);
-            } else if (cmd.type === 'START_GAME') {
-                if (!this.isShowcase) this.audioEngine.playCue('UI_START');
+                return;
+            }
+            // 回放快轉時匯流排只放行 UI_COMMAND（給模擬層套用紀錄），那不是使用者按的，不出聲
+            if (this.isShowcase || this.bus.muted) return;
+            if (cmd.type === 'START_GAME') {
+                this.audioEngine.playCue('UI_START');
             } else if (cmd.type === 'RESET_GAME' || cmd.type === 'CLEAR_BOARD') {
-                if (!this.isShowcase) this.audioEngine.playCue('UI_CLICK');
+                this.audioEngine.playCue('UI_CLICK');
             }
         });
     }
@@ -197,8 +192,7 @@ export class AudioSystem {
     }
 
     private handleGameEvent(evt: GameEvent): void {
-        const pan = this.calculateScreenXRatio(evt.pos.x);
-        const cueOpts: PlayCueOptions = { x: pan };
+        const cueOpts: PlayCueOptions = { x: this.panOf(evt.pos.x) };
 
         switch (evt.type) {
             case 'KILL_SPREE': {
@@ -238,6 +232,7 @@ export class AudioSystem {
             }
 
             case 'CAST_START': {
+                cueOpts.intensity = AUDIO_EVENT_PARAM.CAST_GAIN;
                 this.audioEngine.playCue('SPELL_CAST', cueOpts);
                 break;
             }
@@ -291,14 +286,9 @@ export class AudioSystem {
         }
     }
 
-    /**
-     * 計算螢幕 X 軸比例 (0..1) 供聲像平移
-     */
-    private calculateScreenXRatio(worldX: number): number {
-        const width = SCREEN_CONSTANTS.DEFAULT_WIDTH;
-        if (width <= 0) return 0.5;
-        const ratio = worldX / width;
-        return Math.max(0, Math.min(1, ratio));
+    /** 聲像位置（螢幕 X 比例）；事件沒帶位置、或沒有鏡頭時不偏左右 */
+    private panOf(worldX: number | undefined): number | undefined {
+        return worldX === undefined ? undefined : this.field.screenRatioX(worldX);
     }
 
     private subscribe<K extends keyof import('../../../types').EventMap>(

@@ -5,8 +5,9 @@
 // ╚══════════════════════════════════════════════════════════╝
 import type { GameEngine } from '../../../game';
 import type { PlaybackHUDView } from '../../../../types/ui/l1';
+import { stableView } from '../stableView';
 
-let prevPlaybackView: PlaybackHUDView | null = null;
+const playbackCaches = new WeakMap<GameEngine, PlaybackHUDView>();
 
 export function selectL1PlaybackView(engine: GameEngine): PlaybackHUDView {
     const isRunning = engine.isRunning;
@@ -14,22 +15,10 @@ export function selectL1PlaybackView(engine: GameEngine): PlaybackHUDView {
     const targetTimeScale = engine.state.time.targetTimeScale;
     const winner = engine.state.victory.winningTeam;
 
-    if (
-        prevPlaybackView &&
-        prevPlaybackView.isRunning === isRunning &&
-        prevPlaybackView.timeScale === timeScale &&
-        prevPlaybackView.targetTimeScale === targetTimeScale &&
-        prevPlaybackView.winner === winner
-    ) {
-        return prevPlaybackView;
-    }
-
-    const next: PlaybackHUDView = {
+    return stableView(playbackCaches, engine, {
         isRunning,
         timeScale,
         targetTimeScale,
         winner,
-    };
-    prevPlaybackView = next;
-    return next;
+    });
 }

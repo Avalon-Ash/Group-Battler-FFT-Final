@@ -20,7 +20,7 @@ export interface GameplaySettingsViewModel {
     readonly battleUnitsMax?: number;
 }
 
-interface AudioSettingsViewModel {
+export interface AudioSettingsViewModel {
     readonly master: number;
     readonly music: number;
     readonly sfx: number;

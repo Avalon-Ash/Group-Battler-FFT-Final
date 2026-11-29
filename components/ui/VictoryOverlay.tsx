@@ -52,7 +52,7 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
             >
                 <div className={isCompact ? 'space-y-1' : 'space-y-2'}>
                     <span className="ui-heading text-ui-label text-fg-muted block">
-                        戰鬥模擬演算結束
+                        SIMULATION COMPLETE
                     </span>
                     <h2
                         className={cn(

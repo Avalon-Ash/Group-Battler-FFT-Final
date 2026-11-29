@@ -22,21 +22,24 @@ export function useWindowState(id: WindowId): WindowState | undefined {
     );
 }
 
+// 動作只轉呼叫模組單例 windowStore，全 app 共用一個物件：呼叫端可以直接放進 effect 依賴
+const windowActions = {
+    open: (id: WindowId) => windowStore.open(id),
+    close: (id: WindowId) => windowStore.close(id),
+    toggle: (id: WindowId) => windowStore.toggle(id),
+    front: (id: WindowId) => windowStore.front(id),
+    setRect: (id: WindowId, rect: Partial<WindowRect>) => windowStore.setRect(id, rect),
+    maximize: (id: WindowId, viewport?: { width: number; height: number }) =>
+        windowStore.maximize(id, viewport),
+    collapse: (id: WindowId) => windowStore.collapse(id),
+    resetLayout: () => windowStore.resetLayout(),
+};
+
 /**
- * Hook providing memoized-stable window control actions.
+ * Hook providing referentially stable window control actions.
  */
 export function useWindowActions() {
-    return {
-        open: (id: WindowId) => windowStore.open(id),
-        close: (id: WindowId) => windowStore.close(id),
-        toggle: (id: WindowId) => windowStore.toggle(id),
-        front: (id: WindowId) => windowStore.front(id),
-        setRect: (id: WindowId, rect: Partial<WindowRect>) => windowStore.setRect(id, rect),
-        maximize: (id: WindowId, viewport?: { width: number; height: number }) =>
-            windowStore.maximize(id, viewport),
-        collapse: (id: WindowId) => windowStore.collapse(id),
-        resetLayout: () => windowStore.resetLayout(),
-    };
+    return windowActions;
 }
 
 /**

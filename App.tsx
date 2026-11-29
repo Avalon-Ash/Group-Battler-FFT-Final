@@ -133,7 +133,7 @@ function App() {
                 selectedObstacle={state.selectedObstacle}
                 hpInput={state.hpInput}
                 selectedAgent={state.selectedAgent}
-                hoveredSkill={state.hoveredSkill}
+                hoveredSkill={null}
                 isShowcaseMode={state.isShowcaseMode}
                 isPlayMode={state.isPlayMode}
                 spawnMode={state.spawnMode}

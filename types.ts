@@ -421,7 +421,7 @@ export interface EventMap {
     MATCH_ROSTER: { roster: readonly { team: Team; role: Role; bodyType: BodyTypeId; look?: FactionLook }[] };
     TILE_COLLAPSED: { q: number; r: number; worldX?: number; worldY?: number };
     ZONE_SHRUNK: { radius: number };
-    LAST_STAND_TRIGGERED: { q: number; r: number };
+    LAST_STAND_TRIGGERED: { q: number; r: number; worldX?: number };
     AGENT_RESET: { agentId: string };
     /** 單位死亡瞬間（同步發送，順序同原直接呼叫）。Renderer 訂閱後播放碎裂特效。 */
     AGENT_DIED: { agent: Agent; groundZ: number; impactX: number; impactY: number };

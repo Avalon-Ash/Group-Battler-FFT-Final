@@ -14,7 +14,7 @@ import { selectionStore, usePrimarySelectedId, useWatchSelectedId } from './useS
 import { useEngineView, refreshEngineViews } from './useEngineView';
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { GameEngine, Agent } from '../engine/game';
-import { ToolType, Team, Skill, Role, HexLayout, BodyTypeId, EventMap } from '../types';
+import { ToolType, Team, Role, HexLayout, BodyTypeId, EventMap } from '../types';
 import type { PlayHero } from '../types';
 // 佈陣流：種子都從它取，不碰模擬流（結果記在開戰快照裡，契約 S2）
 import { setupSeed } from '../engine/math/rng';
@@ -85,9 +85,7 @@ export const useGameApp = () => {
     });
 
     const [hud, setHud] = useState({
-        hoveredSkill: null as Skill | null,
         showFactionWarning: false,
-        showDirectorMonitor: false,
         /** 載入的回放用別的規則錄的：重播可能不同（ReplayIO 的 mayDiffer），畫面上提示直到使用者關掉或離開回放 */
         replayNotice: false
     });
@@ -179,9 +177,7 @@ export const useGameApp = () => {
         state: {
             appMode: appModeOf(session), isShowcaseMode: session.isShowcase, isPlayMode: session.isPlay, playOutcome: playOutcome(session), isPlaying: session.isPlaying, unitCount: session.unitCount, winner: session.winner, winnerId: session.winnerId, winnerSide: session.winnerSide, battleSetup: session.battleSetup,
             tool: editor.tool, selectedObstacle: editor.selectedObstacle, hpInput: editor.hpInput, mapW: board.mapW, mapH: board.mapH, currentSceneId: board.sceneId, spawnMode: editor.spawnMode, draftRole: editor.draftRole, draftBodyType: editor.draftBodyType, hexLayout: board.hexLayout,
-            selectedAgent: selectedAgentId ? (engineRef.current.agents.find((a) => a.id === selectedAgentId) ?? null) : null, hoveredSkill: hud.hoveredSkill, showFactionWarning: hud.showFactionWarning, replayNotice: hud.replayNotice,
-            showDirectorMonitor: hud.showDirectorMonitor,
-            logs: engineRef.current.logs
+            selectedAgent: selectedAgentId ? (engineRef.current.agents.find((a) => a.id === selectedAgentId) ?? null) : null, showFactionWarning: hud.showFactionWarning, replayNotice: hud.replayNotice
         },
         setters: {
             setTool: (tool: ToolType) => setEditor(p => ({...p, tool})),
@@ -190,8 +186,6 @@ export const useGameApp = () => {
             setSpawnMode: (spawnMode: 'RANDOM' | 'DRAFT') => setEditor(p => ({...p, spawnMode})),
             setDraftRole: (draftRole: Role) => setEditor(p => ({...p, draftRole})),
             setDraftBodyType: (draftBodyType?: BodyTypeId) => setEditor(p => ({...p, draftBodyType})),
-            setHoveredSkill: (hoveredSkill: Skill | null) => setHud(p => ({...p, hoveredSkill})),
-            setShowDirectorMonitor: (v: boolean) => setHud(p => ({...p, showDirectorMonitor: v})),
             dismissReplayNotice: () => setHud(p => ({...p, replayNotice: false}))
         },
         actions: {

@@ -3,7 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Role, Team } from '../../../types';
 import { useCommands, useView } from '../../../hooks/useEnginePort';
 import { selectSkillDbView } from '../../../engine/systems/ui/views/l4';
-import { readSkillField, type SkillEditableField } from '../../../data/ui/skillEditor';
+import { readSkillField, skillSelectValue, type SkillEditableField } from '../../../data/ui/skillEditor';
 import { rgbChannelsToHex, UI_TOKENS } from '../../../data/ui/tokens';
 import { SkillIcon } from '../parts/SkillIcon';
 import {
@@ -56,7 +56,8 @@ interface FormGroupDef {
     fields: FormFieldDef[];
 }
 
-const FORM_GROUPS: FormGroupDef[] = [
+/** 技能編輯表單的欄位表；tests/SkillEditor.test.ts 讀同一份。 */
+export const FORM_GROUPS: FormGroupDef[] = [
     {
         name: 'VISUAL & ASSETS',
         fields: [
@@ -137,11 +138,9 @@ export const SkillDbTab: React.FC = () => {
         getItemKey: (index) => filteredSkills[index]?.id ?? index,
     });
 
-    const updateSkill = (field: SkillEditableField, value: string | number | boolean | undefined) => {
+    const updateSkill = (field: SkillEditableField, value: string | number | boolean | Team | undefined) => {
         if (!selectedSkillId) return;
-        let v: string | number | boolean | Team | undefined = value;
-        if (field === 'team') v = value === 'BLUE' ? Team.BLUE : value === 'RED' ? Team.RED : undefined;
-        send({ type: 'UPDATE_SKILL', skillId: selectedSkillId, field, value: v });
+        send({ type: 'UPDATE_SKILL', skillId: selectedSkillId, field, value });
     };
 
     return (
@@ -278,15 +277,7 @@ export const SkillDbTab: React.FC = () => {
                                                                         <Select
                                                                             ariaLabel={field.label}
                                                                             value={String(displayVal)}
-                                                                            onValueChange={(nextVal) => {
-                                                                                if (field.key === 'ccSelf' || field.key === 'ccSelf2') {
-                                                                                    updateSkill(field.key, nextVal === 'true');
-                                                                                } else if (nextVal === 'NONE' || nextVal === 'ANY' || nextVal === '') {
-                                                                                    updateSkill(field.key, undefined);
-                                                                                } else {
-                                                                                    updateSkill(field.key, nextVal);
-                                                                                }
-                                                                            }}
+                                                                            onValueChange={(nextVal) => updateSkill(field.key, skillSelectValue(field.key, nextVal))}
                                                                             options={field.options}
                                                                             size="sm"
                                                                             className="w-full"

@@ -69,10 +69,6 @@ export const AUDIO_EVENT_PARAM = {
     SHAKE_MIN_GAIN: 0.4,
     /** 震動強度轉音量倍率（倍） */
     SHAKE_GAIN_MULT: 2,
-    /** 缺少世界座標時的格座標偏移（格） */
-    FALLBACK_Q_OFFSET: 6,
-    /** 缺少世界座標時每格換算距離（px／格） */
-    FALLBACK_Q_SCALE: 100,
     /** 塌陷與落地音效強度（倍） */
     IMPACT_GAIN: 1.1,
     /** 縮圈音效強度（倍） */

@@ -7,7 +7,7 @@ import { PROJECTILE_VISUALS } from '../vfx/projectile_visuals';
 /**
  * 技能資料庫編輯面板（SkillDbTab）可改的欄位：UICommandSystem 的 UPDATE_SKILL 只接受這些，
  * 實際表單是 components/inspector/tabs/SkillDbTab.tsx 的 FORM_GROUPS；FORM_GROUPS 的欄位必須是 SKILL_EDITABLE_FIELDS 的子集。
- * tests/SkillEditor.test.ts 目前檢查的仍是舊表（components/inspector/InspectorConstants.ts 的 SKILL_FIELD_GROUPS），沒有涵蓋 FORM_GROUPS。
+ * tests/SkillEditor.test.ts 檢查的就是那一份。
  */
 export const SKILL_EDITABLE_FIELDS = [
     'name', 'desc', 'tag', 'team', 'visual', 'visualHitEffect', 'visualProjectileEffect', 'specialVisualStatus', 'color',
@@ -39,7 +39,7 @@ export const SKILL_CC_TYPE_OPTIONS = [
 export const SKILL_EFFECT_TYPE_OPTIONS = [
     'VAMP', 'MANA_BURN', 'EXECUTE', 'MANA_RESTORE', 'DASH', 'SELF_DAMAGE'
 ] as const satisfies readonly SkillEffectKind[];
-export const SKILL_HAZARD_KIND_OPTIONS = ['POISON', 'FIRE', 'ICE', 'GRAVITY'] as const satisfies readonly SpatialHazard['type'][];
+const SKILL_HAZARD_KIND_OPTIONS =['POISON', 'FIRE', 'ICE', 'GRAVITY'] as const satisfies readonly SpatialHazard['type'][];
 
 const TAG_SET = new Set<string>(SKILL_TAG_OPTIONS);
 const TYPE_SET = new Set<string>(SKILL_TYPE_OPTIONS);
@@ -160,6 +160,13 @@ export function buildSkillUpdate(skill: Skill, field: SkillEditableField, value:
     const normalized = normalizeSkillCast(tag, cast);
     if (normalized !== cast) patch.cast = normalized;
     return patch;
+}
+
+/** 表單下拉選單的值 → UPDATE_SKILL 的值（布林欄位、隊伍、「無／任意」＝清掉） */
+export function skillSelectValue(field: SkillEditableField, raw: string): string | boolean | Team | undefined {
+    if (field === 'ccSelf' || field === 'ccSelf2') return raw === 'true';
+    if (field === 'team') return raw === 'BLUE' ? Team.BLUE : raw === 'RED' ? Team.RED : undefined;
+    return raw === 'NONE' || raw === 'ANY' || raw === '' ? undefined : raw;
 }
 
 /** 表單顯示的值：控制與效果欄位是動作清單的視圖（data/skills/flatView.ts） */

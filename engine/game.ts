@@ -46,6 +46,7 @@ import { validateAllVFXBindings } from "./systems/VFXValidator";
 import { UICommandSystem } from "./systems/ui/UICommandSystem";
 import { CommandQueue } from "./core/CommandQueue";
 import { AudioSystem } from "./systems/audio/AudioSystem";
+import { engineAudioField } from "./systems/audio/audioField";
 import type { GameRenderer } from "./renderer";
 
 export { Agent };
@@ -157,7 +158,7 @@ export class GameEngine implements SpatialProvider {
         const loc = typeof window !== 'undefined' ? window.location : (typeof globalThis !== 'undefined' ? (globalThis as { location?: Location }).location : undefined);
         const isMuted = loc && loc.search ? new URLSearchParams(loc.search).has(AUDIO.QUERY_MUTE_KEY) : false;
         if (!isMuted && options.audio !== false) {
-            this.audio = new AudioSystem(this.bus);
+            this.audio = new AudioSystem(this.bus, { field: engineAudioField(this) });
         }
     }
 

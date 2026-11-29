@@ -5,6 +5,7 @@ import type { SessionView } from '../types';
 import { playLoadoutOptions, selectHeroBar } from '../engine/systems/ui/views/play';
 import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
 import { playOutcome } from '../engine/systems/ui/views/session';
+import { queryCastTargeting } from '../engine/systems/ui/castTargeting';
 import { SKILL_SLOT_TAGS } from '../data/ui/labels/l3';
 
 /** PLAY P4 的 UI 投影：選主角的技能清單、結算的勝負。 */
@@ -51,6 +52,13 @@ describe('PLAY 的 UI 投影', () => {
         expect(bar.alive).toBe(true);
         expect(bar.slots.length).toBeGreaterThan(0);
         expect(selectHeroBar(e)).toBe(bar);
+        // 技能列的選目標方式與對象要和戰場上用的那一份一致
+        const me = e.agents.find((a) => a.id === bar.heroId);
+        if (!me) throw new Error('沒有主角');
+        for (const s of bar.slots) {
+            const targeting = queryCastTargeting(e, me, s.slot);
+            expect({ mode: s.mode, teams: s.teams }).toEqual({ mode: targeting?.mode, teams: targeting?.teams });
+        }
         const basic = bar.slots.find((s) => s.tag === 'BASIC');
         if (!basic) throw new Error('沒有普攻');
         e.bus.emit('UI_COMMAND', { type: 'SET_AIM', aim: { agentId: bar.heroId, slot: basic.slot } });
