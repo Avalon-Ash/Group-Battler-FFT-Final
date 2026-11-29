@@ -257,6 +257,7 @@ export class GameEngine implements SpatialProvider {
         this.logger.clear();
         this.victorySystem.reset(this);
         this.effects.reset();
+        this.combat.reset(this);
 
         this.sessionState.killStreaks.clear();
         this.sessionState.sideKills.clear();
@@ -278,6 +279,7 @@ export class GameEngine implements SpatialProvider {
         this.agents = [...this.initialRoster];
         this.victorySystem.reset(this);
         this.effects.reset();
+        this.combat.reset(this);
         this.zones.reset(this);
         this.state.isLastStand = false;
         this.state.finalHex = null;
@@ -298,7 +300,6 @@ export class GameEngine implements SpatialProvider {
             AgentManager.prepareForBattle(a, this, false);
             this.map.registerAgent(a);
         });
-        this.projectiles = [];
         
         this.log(null, 'SYSTEM', '重置', null, '戰場狀態已重置');
         this.bus.emit('GAME_START', { sceneId: this.currentScene.id }); // Use Game Start on restart
@@ -314,7 +315,7 @@ export class GameEngine implements SpatialProvider {
         this._entityCounter = 0; 
         this.agents = [];
         this.initialRoster = [];
-        this.projectiles = [];
+        this.combat.reset(this);
         this.map.clearAgents();
         this.state.spatialHazards = []; 
         this.map.obstacles.clear();
