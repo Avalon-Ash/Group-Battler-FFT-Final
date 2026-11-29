@@ -8,12 +8,15 @@ import { TERRAIN_CACHE_KEY } from "../../../constants";
  *  - 將耗時的 createLinearGradient、clip 與 overlay 顆粒在離屏 canvas 烘焙為 Sprite。
  *  - 依照 RENDER_CACHE.SCALE_STEPS 向上量化解析度，無字窗配置，純衍生快取不持遊戲狀態。
  *  - 內含 MATERIAL_CONFIG 逐欄數值簽章比對，即時調參時自動清空重建。
+ *  - 丟掉的 sprite（clear、evictOtherScales、evictOtherThemes）一律 releaseCanvas（寬高設 0），
+ *    不等 GC 才還 GPU 行程的點陣（docs/plans/canvas-workset.md §6 P1）。
+ *    快取外唯一還留著參照的是 TerrainRenderer.lastSpriteByTile（傳進來當 tileFallback）：get 不借用已釋放的那張。
  */
 
 import { RENDER_CACHE, TerrainTheme } from '../../../constants';
 import { HexLayout } from '../../../types';
 import { MATERIAL_CONFIG } from '../../../data/vfx/materialConfig';
-import { createCanvas } from '../../graphics/CanvasUtils';
+import { createCanvas, releaseCanvas, isCanvasReleased } from '../../graphics/CanvasUtils';
 import { RenderStats } from '../RenderStats';
 
 export interface TerrainSpriteEntry {
@@ -132,6 +135,8 @@ export function createTerrainSpriteStore(createSurface: SurfaceFactory = createC
     let evictions = 0;
     let fallbacks = 0;
     let deferrals = 0;
+    /** 超預算時同格上一張已被釋放、不能借的次數（P1 之後的新路徑：改成強制烘焙或延後） */
+    let staleTileFallbacks = 0;
     let bakeSpentMs = 0;
 
     // 材質簽章追蹤（逐欄數值比較，零字串配置）
@@ -186,7 +191,19 @@ export function createTerrainSpriteStore(createSurface: SurfaceFactory = createC
         }
     }
 
+    function releaseTypeMap(typeMap: Map<string, Map<HexLayout, Map<number, TerrainSpriteEntry>>>): number {
+        let released = 0;
+        for (const layoutMap of typeMap.values()) {
+            for (const intMap of layoutMap.values()) {
+                for (const entry of intMap.values()) releaseCanvas(entry.canvas);
+                released += intMap.size;
+            }
+        }
+        return released;
+    }
+
     function clear(): void {
+        for (const typeMap of themeMap.values()) releaseTypeMap(typeMap);
         themeMap.clear();
         totalSprites = 0;
         clears++;
@@ -199,6 +216,7 @@ export function createTerrainSpriteStore(createSurface: SurfaceFactory = createC
         evictions = 0;
         fallbacks = 0;
         deferrals = 0;
+        staleTileFallbacks = 0;
     }
 
     function lookup(key: TerrainKeyCompound, packed: number): TerrainSpriteEntry | undefined {
@@ -229,8 +247,9 @@ export function createTerrainSpriteStore(createSurface: SurfaceFactory = createC
         for (const typeMap of themeMap.values()) {
             for (const layoutMap of typeMap.values()) {
                 for (const intMap of layoutMap.values()) {
-                    for (const packed of intMap.keys()) {
+                    for (const [packed, entry] of intMap) {
                         if (((packed >> SCALE_BIT_SHIFT) & SCALE_BIT_MASK) !== currentScaleIdx) {
+                            releaseCanvas(entry.canvas);
                             intMap.delete(packed);
                             removed++;
                         }
@@ -247,9 +266,7 @@ export function createTerrainSpriteStore(createSurface: SurfaceFactory = createC
         let removed = 0;
         for (const [t, typeMap] of themeMap) {
             if (t === theme) continue;
-            for (const layoutMap of typeMap.values()) {
-                for (const intMap of layoutMap.values()) removed += intMap.size;
-            }
+            removed += releaseTypeMap(typeMap);
             themeMap.delete(t);
         }
         if (removed > 0) {
@@ -283,7 +300,10 @@ export function createTerrainSpriteStore(createSurface: SurfaceFactory = createC
         // 避免縮放／塌陷／換景時一幀內烘焙上百塊造成數百毫秒卡頓；無可借用者才強制烘焙（轉場中改為延後）。
         const now = performance.now();
         if (bakeSpentMs >= (opts?.budgetMs ?? RENDER_CACHE.BAKE_BUDGET_MS)) {
-            const fallback = findScaleFallback(key) ?? opts?.tileFallback;
+            // tileFallback 可能是已被本快取丟掉並釋放的那張（lastSpriteByTile 不知道內部的 clear／evict）：不借
+            const tile = opts?.tileFallback;
+            if (tile && isCanvasReleased(tile.canvas)) staleTileFallbacks++;
+            const fallback = findScaleFallback(key) ?? (tile && !isCanvasReleased(tile.canvas) ? tile : undefined);
             if (fallback) {
                 fallbacks++;
                 return fallback;
@@ -346,7 +366,7 @@ export function createTerrainSpriteStore(createSurface: SurfaceFactory = createC
         evictOtherThemes,
         resetStats,
         size: () => totalSprites,
-        getStats: () => ({ size: totalSprites, hits, misses, clears, evictions, fallbacks, deferrals }),
+        getStats: () => ({ size: totalSprites, hits, misses, clears, evictions, fallbacks, deferrals, staleTileFallbacks }),
         checkMaterialSignature,
     };
 }

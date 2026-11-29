@@ -18,7 +18,7 @@ import { spriteAtlasStore } from "../SpriteAtlasStore";
 import { SpriteUnitRenderer, createResolvedSpriteFrame } from "../factions/SpriteUnitRenderer";
 import { getQualityTier } from "../../RenderQuality";
 import type { UnitFrame } from "../../frame/UnitFrame";
-import { createCanvas } from "../../../graphics/CanvasUtils";
+import { createCanvas, releaseCanvas } from "../../../graphics/CanvasUtils";
 
 const tintedFrames = new Map<string, HTMLCanvasElement>();
 const resolved = createResolvedSpriteFrame();
@@ -27,7 +27,7 @@ const resolved = createResolvedSpriteFrame();
 spriteAtlasStore.onRelease(manifestKey => {
     for (const [key, canvas] of tintedFrames) {
         if (key.startsWith(`${manifestKey}|`)) {
-            canvas.width = canvas.height = 0;
+            releaseCanvas(canvas);
             tintedFrames.delete(key);
         }
     }
@@ -56,8 +56,7 @@ function getTintedFrame(
     if (tintedFrames.size >= AFTERIMAGE.MAX_TINTED_FRAMES) {
         const oldest = tintedFrames.keys().next().value;
         if (oldest !== undefined) {
-            const canvas = tintedFrames.get(oldest)!;
-            canvas.width = canvas.height = 0;
+            releaseCanvas(tintedFrames.get(oldest));
             tintedFrames.delete(oldest);
         }
     }
