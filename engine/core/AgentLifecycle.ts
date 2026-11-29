@@ -6,6 +6,9 @@
 // ║        UICommandSystem（手動加人後存檔）                 ║
 // ║  [ARCH] Agent 是純資料、不放方法；生命週期寫入集中在此。 ║
 // ║        新增 Agent 欄位時，重置預設值要與宣告處一致。     ║
+// ║        現有例外：spawnTimer 重置成 0.5（宣告是 0；和     ║
+// ║        AgentManager 生成時寫的值相同）。facing 重置回    ║
+// ║        宣告值 1，和建構子依隊伍給 ±1 不同。              ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { ActionState, AIState, AnimState } from "../types/Enums";

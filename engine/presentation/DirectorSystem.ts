@@ -6,12 +6,12 @@
 // ║  [ARCH] targetId 只在 update 開頭改，擊殺不切鏡           ║
 // ║  [ARCH] 主角是榜首：要贏過黏著分、至少看滿最短時間才換，  ║
 // ║  主角失效立刻換。計分在 DirectorRoster，取景在            ║
+// ║  DirectorFight／DirectorShot；鏡頭只收 CAMERA_MOVE。     ║
 // ║  玩家操控的單位（契約 G3）優先當主角，不看排分：玩家要   ║
 // ║  一直看得到自己控的那一隻，四周留 PLAYER_VIEW_RADIUS_PX。 ║
 // ║  [ARCH] 契約 R3：取景縮放、死區與焦點位移皆依              ║
 // ║  effectiveViewport(screenW, screenH, viewInsets) 計算，   ║
 // ║  主角落在未被 UI 蓋住的有效區域中央。                      ║
-// ║  DirectorFight／DirectorShot；鏡頭只收 CAMERA_MOVE。     ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { GameEngine, Agent } from "../game";

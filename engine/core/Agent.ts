@@ -86,7 +86,7 @@ export class Agent {
     // SSOT Update: Store terrain height 'h' to ensure trails respect topography
     public trailHistory: {x: number, y: number, z: number, h: number}[] = [];
 
-    // [ECS-lite S1] 狀態效果槽位（固定 13 槽，零每幀配置）
+    // [ECS-lite S1] 狀態效果槽位（每種 EffectKind 固定一槽，零每幀配置）
     public effects: EffectSlots = createEffectSlots();
 
     public banished: boolean = false;

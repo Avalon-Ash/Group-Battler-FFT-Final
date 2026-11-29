@@ -7,8 +7,9 @@
 // ║        回放（engine/core/Replay.ts）、工具與測試。          ║
 // ║  [ARCH] 起點（快照＋種子）與開戰後的指令紀錄存在           ║
 // ║  CommandQueue，唯一寫入者 UICommandSystem（START_GAME）。   ║
-// ║  restoreMatch 走既有的清盤與生成路徑（GameEngine.clear、    ║
-// ║  AgentManager.addAgent），不另寫一套初始化；                ║
+// ║  restoreMatch 清盤走 GameEngine.clear，生單位走             ║
+// ║  AgentManager.addAgent 再蓋上快照欄位；地圖與技能庫照快照   ║
+// ║  直接寫回（不重新生成地圖）。                              ║
 // ║  不得為了讓驗收通過而在這裡補個別欄位的特例。              ║
 // ╚══════════════════════════════════════════════════════════╝
 

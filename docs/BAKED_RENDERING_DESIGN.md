@@ -1,5 +1,7 @@
 # 「烘焙渲染」架構設計藍圖 (BAKED_RENDERING_DESIGN.md)
 
+**已凍結，新渲染器接管後刪除（ADR 0037）。**
+
 > **版本**: 1.0 (2026-10-11)  
 > **系統識別碼**: `tactical-battler:-kernel-v9.7`  
 > **關聯架構合約**: `AGENTS.md` §1 (SSOT & 零重型圖形依賴)、`types.ts`、`constants.ts`、`data/units/appearance/`  

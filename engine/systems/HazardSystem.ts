@@ -1,8 +1,9 @@
 
 // ╔══════════════════════════════════════════════════════════╗
 // ║  HazardSystem — 地形危害（毒地/火場/冰面）管理           ║
-// ║  職責：spatialHazard tick / 傷害觸發 / VFX 播放          ║
-// ║  [ARCH] spatialHazard 的 VFX hexKey 由此寫入             ║
+// ║  職責：spatialHazard tick / 傷害觸發 / 送視覺事件        ║
+// ║  [ARCH] 本檔不播特效：生成時送 HAZARD_SPAWN 事件，粒子的 ║
+// ║         hexKey 在表現層填（EventVFXMapper → VFXPlayer）。║
 // ║  [ARCH] 減速不寫 Agent：getHazardSpeedMult 是純函式，     ║
 // ║         由 MovementSystem 每 tick 算出再交給 MotionEngine ║
 // ║  [ARCH] 週期事件補 HAZARD/kind/source，不偽裝身上 DOT。 ║

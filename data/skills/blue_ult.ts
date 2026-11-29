@@ -1,6 +1,6 @@
 import { Role, Skill, Team } from '../../types';
 
-// 🔵 BLUE ULT: Cost 100, CD 5s
+// 🔵 BLUE ULT: Cost 85～100, CD 5s
 export const BLUE_ULT: Skill[] = [
     // --- TANK ---
     {

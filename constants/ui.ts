@@ -61,7 +61,7 @@ export const UI_Z = {
 } as const;
 
 /**
- * UI ??Engine tunable ranges (SSOT). Shared by UICommandSystem (clamping),
+ * UI ↔ Engine tunable ranges (SSOT). Shared by UICommandSystem (clamping),
  * the renderer (camera tuning) and the settings schema / sliders.
  */
 export const UI_SETTINGS = {

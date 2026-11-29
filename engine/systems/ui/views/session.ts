@@ -46,7 +46,7 @@ export function selectSessionView(engine: GameEngine): SessionView {
 
 /**
  * [契約 U1] 目前的應用模式：決定哪些視窗可用（WindowDef.modes）、要不要收起操作列。
- * 展示模式優先；PLAY 模式含它自己的結算（[契約 P1]）；手動模式分出勝方＝結算畫面。REPLAY、EDIT 之後由 S3、G5 接上。
+ * 展示模式優先；PLAY 模式含它自己的結算（[契約 P1]）；手動模式分出勝方＝結算畫面。AppMode 的 REPLAY、EDIT 目前不會從這裡回傳。
  */
 export function appModeOf(view: SessionView): AppMode {
     if (view.isShowcase) return 'SHOWCASE';
