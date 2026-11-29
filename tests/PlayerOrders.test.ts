@@ -35,6 +35,12 @@ const nearbyHex = (e: GameEngine, hero: Agent) => {
     return { q: hex.q, r: hex.r };
 };
 
+/** 後撤技按下後最多等幾個 tick 看它起手（命令下一 tick 才套用，所以不是 0 就是 1）；上限只是讓測試有終點 */
+const RETREAT_ORDER_START_TICKS = 2;
+const RETREAT_ORDER_WAIT_TICKS = 600;
+/** 起手後等位移落地的 tick 數（詠唱 0.2～0.3 秒加上後撤的移動，給足 1 秒） */
+const RETREAT_ORDER_SETTLE_TICKS = 60;
+
 describe('玩家操控（契約 G3 以外的行為）', () => {
     it('開戰前下的指令進開戰快照；沒有指令的單位不帶 order 欄位', () => {
         const { e, hero } = setup();
@@ -325,6 +331,43 @@ describe('玩家操控（契約 G3 以外的行為）', () => {
             expect(blinded).toBe(0);
             expect(hero.target).toBeNull();
             expect(foes.every((f) => f.effects.BLIND.remaining === 0)).toBe(true);
+        }, 60000);
+
+        it('身邊沒有敵人（全在 activation.enemyWithin 之外）：每一招後撤技按一下都立刻起手，不掛著等敵人靠近（K1 前會等 100～160 tick）', () => {
+            // 資料驅動：所有射程 > 0、後撤位移、選目標方式 SELF 的機動技（技能表一變測試就跟著變）
+            const retreatIds = buildBattle('TEAMS', 41).skillDB
+                .filter((s) => s.tag === 'MOBILITY' && s.range > 0 && castMotion(s) === 'BACK')
+                .map((s) => s.id);
+            expect(retreatIds.length).toBeGreaterThan(0);
+            for (const id of retreatIds) {
+                const { e, hero } = setup();
+                const skill = e.skillDB.find((s) => s.id === id)!;
+                emit(e, { type: 'SET_AGENT_SKILL', agentId: hero.id, slot: 3, skillId: id });
+                expect(queryCastTargeting(e, hero, 3)?.mode, id).toBe('SELF');
+                emit(e, { type: 'START_GAME', seed: 7 });
+                runTicks(e, 240);
+                const foes = e.agents.filter((a) => a.side !== hero.side);
+                const safeDist = Math.max(skill.range, skill.activation?.enemyWithin ?? 0) + 2;
+                const free = querySpawnableHexes(e).filter((h) => !e.agents.some((a) => a.q === h.q && a.r === h.r) && HexUtils.dist(h, hero) >= safeDist);
+                expect(free.length, id).toBeGreaterThan(0);
+                foes.forEach((f, i) => emit(e, { type: 'MOVE_AGENT', agentId: f.id, q: free[i % free.length].q, r: free[i % free.length].r }));
+                runTicks(e, 1);
+                expect(Math.min(...foes.map((f) => HexUtils.dist(f, hero))), `${id} 探針前提：敵人都在安全距離外`).toBeGreaterThanOrEqual(safeDist);
+                hero.target = null;
+                hero.castTarget = null;
+                const from = { q: hero.q, r: hero.r };
+                emit(e, { type: 'ORDER_CAST', agentId: hero.id, slot: 3 });
+                let castTick = -1;
+                for (let t = 0; t < RETREAT_ORDER_WAIT_TICKS && castTick < 0; t++) {
+                    runTicks(e, 1);
+                    if (hero.castingSkillIdx === 3 || hero.curCDs[3] > 0) castTick = t;
+                }
+                expect(castTick, `${id} 起手的 tick（-1＝等到上限仍沒放）`).toBeGreaterThanOrEqual(0);
+                expect(castTick, `${id} 起手的 tick`).toBeLessThanOrEqual(RETREAT_ORDER_START_TICKS);
+                // 起手之後真的後撤了（位移落地），不是只扣了冷卻
+                runTicks(e, RETREAT_ORDER_SETTLE_TICKS);
+                expect(HexUtils.dist(from, hero), `${id} 後撤的格數`).toBeGreaterThanOrEqual(1);
+            }
         }, 60000);
     });
 });
