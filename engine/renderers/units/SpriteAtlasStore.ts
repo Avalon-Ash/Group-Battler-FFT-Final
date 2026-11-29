@@ -7,6 +7,8 @@
  *    isPrefetchReady 讓生成端等圖集載好。
  *  - 解碼走 fetch → createImageBitmap，烘完 close()；不用 <img>，瀏覽器不會依網址留著解碼點陣（換隊不累積）。
  *  - 預烘焙「受擊白閃」剪影版本（source-in 填白，執行期零消耗直接 blit）。
+ *  - 換色變體（三個陣營以上，hue 不是 null）要讀回原圖像素逐點換色；同一基底還有別的換色變體在等著烘焙時，
+ *    原圖像素只讀一次留到那批烘完（retintSources），省掉重複的 getImageData 緩衝（要等 GC 才還，canvas-workset.md §6 P2）。
  *  - 預烘焙 UNIT_SPRITE.mipLevels 列出的縮小層級（目前只有 0.5：選層級的縮放 screenScale 約 0.37，
  *    從來選不到 1.0 與 0.25），原圖與全尺寸暫存畫布烘完即釋放。
  *  - 純衍生資源快取，不含遊戲狀態；提供 readyPromise 與 window.__UNIT_ASSETS_READY__。
@@ -21,6 +23,23 @@ import { getFactionSkinByAtlasKey } from '../../../data/units/factionSkin';
 
 /** 預烘焙受擊白閃剪影底色 */
 const SILHOUETTE_FILL = '#ffffff';
+/** 換色每次讀回／寫回的列數（一段的緩衝 = 寬 × 列 × 4 位元組） */
+const RETINT_CHUNK_ROWS = 256;
+/** RGBA 一個像素的位元組數與 alpha 的位移 */
+const RGBA_BYTES = 4;
+const ALPHA_OFFSET = 3;
+
+/** 前 len 位元組（RGBA）裡不透明像素的藍色系換成 hue（retintRgb），就地改 */
+function retintPixels(data: Uint8ClampedArray, len: number, hue: number): void {
+    for (let i = 0; i < len; i += RGBA_BYTES) {
+        if (data[i + ALPHA_OFFSET] > 0) {
+            const [nr, ng, nb] = retintRgb(data[i], data[i + 1], data[i + 2], hue);
+            data[i] = nr;
+            data[i + 1] = ng;
+            data[i + 2] = nb;
+        }
+    }
+}
 
 export interface UnitFrameDef {
     x: number;
@@ -144,6 +163,10 @@ export class SpriteAtlasStore {
     private activeLoads = 0;
     private queue: { key: string; finish: () => void }[] = [];
     private releaseListeners = new Set<(key: string) => void>();
+    /** 換色用的原圖像素（基底鍵 → 讀回的 ImageData）：只在同一基底還有換色變體在等時留著 */
+    private retintSources = new Map<string, ImageData>();
+    /** 從 retintSources 換色時共用的一段工作緩衝（寬 × RETINT_CHUNK_ROWS），retintSources 空了就丟 */
+    private retintWork: ImageData | null = null;
 
     constructor() {
         this.manifestPromise = this.loadManifest();
@@ -199,6 +222,7 @@ export class SpriteAtlasStore {
         for (const key of this.wantedKeys) {
             if (!this.atlases.has(key) && !this.loadingPromises.has(key) && !this.failedKeys.has(key)) void this.loadAtlas(key);
         }
+        this.pruneRetintSources();
         this.markReady();
     }
 
@@ -297,6 +321,7 @@ export class SpriteAtlasStore {
                 this.activeLoads--;
                 this.loadingPromises.delete(job.key);
                 job.finish();
+                this.pruneRetintSources();
                 this.markReady();
                 this.pumpQueue();
             });
@@ -343,23 +368,7 @@ export class SpriteAtlasStore {
             retintedCanvas.height = h;
             const rctx = retintedCanvas.getContext('2d', { willReadFrequently: true });
             if (rctx) {
-                rctx.drawImage(sourceImg, 0, 0);
-                const CHUNK_ROWS = 256;
-                for (let y = 0; y < h; y += CHUNK_ROWS) {
-                    const rows = Math.min(CHUNK_ROWS, h - y);
-                    const imgData = rctx.getImageData(0, y, w, rows);
-                    const data = imgData.data;
-                    const len = data.length;
-                    for (let i = 0; i < len; i += 4) {
-                        if (data[i + 3] > 0) {
-                            const [nr, ng, nb] = retintRgb(data[i], data[i + 1], data[i + 2], hue);
-                            data[i] = nr;
-                            data[i + 1] = ng;
-                            data[i + 2] = nb;
-                        }
-                    }
-                    rctx.putImageData(imgData, 0, y);
-                }
+                this.retintInto(rctx, sourceImg, w, h, hue, baseKey);
                 src = retintedCanvas;
             }
         }
@@ -422,6 +431,62 @@ export class SpriteAtlasStore {
         }
         if (!shared && baseKey !== '') this.sharedSilhouettes.set(baseKey, { mips: silhouetteMips, refs: 1 });
         return { normalMips, silhouetteMips, baseKey };
+    }
+
+    /**
+     * 把原圖換色（藍色系換成 hue）寫進 rctx（willReadFrequently、w×h）。
+     * 這一批沒有同基底的換色變體在等：照舊分段讀回、就地換色、寫回。有：原圖整張讀一次留在 retintSources，
+     * 各變體從它複製一段到 retintWork、換色、寫回（不再讀回）。兩條路的輸入是同一份讀回的像素、同一個 retintPixels，
+     * 寫進畫布的值相同（tests/AtlasRetintShare.test.ts）。
+     */
+    private retintInto(rctx: CanvasRenderingContext2D, sourceImg: AtlasImage, w: number, h: number, hue: number, baseKey: string): void {
+        let source = this.retintSources.get(baseKey);
+        if (source && (source.width !== w || source.height !== h)) {
+            this.retintSources.delete(baseKey);
+            source = undefined;
+        }
+        if (!source && !this.hasPendingRetint(baseKey, variantKey(baseKey, hue))) {
+            rctx.drawImage(sourceImg, 0, 0);
+            for (let y = 0; y < h; y += RETINT_CHUNK_ROWS) {
+                const rows = Math.min(RETINT_CHUNK_ROWS, h - y);
+                const imgData = rctx.getImageData(0, y, w, rows);
+                retintPixels(imgData.data, imgData.data.length, hue);
+                rctx.putImageData(imgData, 0, y);
+            }
+            return;
+        }
+        if (!source) {
+            rctx.drawImage(sourceImg, 0, 0);
+            source = rctx.getImageData(0, 0, w, h);
+            this.retintSources.set(baseKey, source);
+        }
+        let work = this.retintWork;
+        if (!work || work.width !== w) work = this.retintWork = new ImageData(w, RETINT_CHUNK_ROWS);
+        const rowBytes = w * RGBA_BYTES;
+        for (let y = 0; y < h; y += RETINT_CHUNK_ROWS) {
+            const rows = Math.min(RETINT_CHUNK_ROWS, h - y);
+            work.data.set(source.data.subarray(y * rowBytes, (y + rows) * rowBytes));
+            retintPixels(work.data, rows * rowBytes, hue);
+            rctx.putImageData(work, 0, y, 0, 0, w, rows);
+        }
+    }
+
+    /** 陣容裡還有同基底、還沒烘好也沒失敗的換色變體（selfKey 除外） */
+    private hasPendingRetint(baseKey: string, selfKey: string): boolean {
+        for (const key of this.wantedKeys) {
+            if (key === selfKey || this.atlases.has(key) || this.failedKeys.has(key)) continue;
+            const v = splitVariantKey(key);
+            if (v.hue !== null && v.baseKey === baseKey) return true;
+        }
+        return false;
+    }
+
+    /** 沒有換色變體在等的基底，丟掉留著的原圖像素（每張烘完、換陣容時呼叫） */
+    private pruneRetintSources(): void {
+        for (const baseKey of this.retintSources.keys()) {
+            if (!this.hasPendingRetint(baseKey, '')) this.retintSources.delete(baseKey);
+        }
+        if (this.retintSources.size === 0) this.retintWork = null;
     }
 
     private warnOnce(msg: string): void {

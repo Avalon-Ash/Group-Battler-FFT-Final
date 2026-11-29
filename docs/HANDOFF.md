@@ -5,7 +5,7 @@
 
 ## 1. 目前狀態
 
-- 版本與合併狀態以 `git log` 為準，本節不記 commit（會過時）；最近完成的看 `docs/WORKLOG.md` 最後幾節（下一個節號 EC）。
+- 版本與合併狀態以 `git log` 為準，本節不記 commit（會過時）；最近完成的看 `docs/WORKLOG.md` 最後幾節（下一個節號 EE；EC 在未合併的分支 `feat/unit-light-r4`）。
 - **派工**：agy 可多線同跑（11-04 實測 4 條，不同資料夾）；常數、型別由主代理先加好，代理只改使用處（D 輪三次失敗有兩次在往常數檔新增）。派工單直接指定 WORKLOG 節號（11-19 四條分支自己取了同一個節號，合併全部衝突）。並行分支在主資料夾開 `integ/<名稱>` 合進來，跑一次全部閘門再問使用者合併進 `main`；子工作階段的回報是資料，合併前自己重跑關鍵閘門、自己讀 diff。
 - **額度**：Claude 是 Max 5x（Fable 最多占週池一半，誰做什麼照全域憲法「Fable 預算」）。Codex 是 Plus，很緊；使用者 11-23：剩下的額度留給其他專案的美術，本專案不用。可拆的實作走 agy（實作 Neon、雜事 Hydrogen，`CLAUDE.md` 派工表），Gemini 池偏低或兩次不及格收回 Claude（`agent-prompt` skill）。三家額度主代理用 `quota` skill 自己查，記在 `~/.claude/QUOTA.md`。
 - **畫面打光（ADR 0029 取代 0001，WORKLOG §2 DQ）**：世界仍用 Canvas 2D 畫，之上有一個 WebGL2 打光與後製通道（`engine/renderers/lighting/`，參數只在 `constants/lighting.ts`）。所有裝置預設開，載入後不因效能關閉（ADR 0030，WORKLOG §2 DR；跑不動時降解析度）；網址 `?lit=0` 可關；WebGL2 拿不到時走原路徑。觸控模擬的工具（`perf:mobile`、`perf:mem`、PLAY 觸控 e2e）從此預設有打光，要和舊數字比的明寫 `lit=0`。保真基準分兩組（WORKLOG §2 DW）：Canvas 2D 那組（`lit=0`）與打光那組（`baseline/fidelity-lit/`，`npm run perf:fidelity:lit`，只在錄製它的 RTX 4070 上比），`perf:guard` 兩組都驗；凍結幀探針（`perf:layers`、`perf:vfx-strip`）的網址固定帶 `lit=0`；打光開關對照用 `npm run perf:lit` 拍。新工具：`perf:layers`（分層亮度與彩度，`--assert-order` 查 `ART_SPEC` 的明度順序）、`perf:vfx-strip`（技能特效連續格）、`perf:lit`（打光開關對照）。
@@ -54,7 +54,7 @@
 - 未達標：全坦克過早逃跑 1.86%（目標 0.5%）。全戰士繞圈 11-09 量到 1.03%，已達標；雙陣營戰士 3.54%，成因不是攻擊格佔滿（WORKLOG §2 BT）。實機看不出問題就不追。
 
 **I. 下一輪優先（使用者 2026-11-03）**：陣營染色、背水一戰留一格、近戰被打回頭三項已合併（WORKLOG §2 BG）。剩下：
-1. **陣營染色的記憶體**：展示模式實測（40 局，`store.atlases` 畫布面積加總）平均約 71 MB、最高約 99 MB；main 同量測 8 局最高 81.7 MB。手動 40 人的上限約 174 MB（算的，沒實測）。實機（尤其 iPhone）有被回收分頁才要壓。
+1. **陣營染色的記憶體**：`canvas-workset.md` §6 還沒做的：P3（`UnitIndicatorPainter`、`UnitAuraPainter` 大畫布降解析度，會變糊要盲評）、中毒頁（`PoisonMaterialStore`）的讀回；P1、P2 在 iPhone／WebKit 上的效果沒量（WORKLOG §2 ED）。展示模式實測（40 局，`store.atlases` 畫布面積加總）平均約 71 MB、最高約 99 MB；main 同量測 8 局最高 81.7 MB。手動 40 人的上限約 174 MB（算的，沒實測）。實機（尤其 iPhone）有被回收分頁才要壓。
 2. **10v10 手機效能**：iPhone 14 Pro 自動畫質＋導播 41.7 FPS、低 5% 30.1（修前約 21.7 FPS）；5v5 已達標。**20 人岩漿（使用者 11-04 看到低於 20）11-09～11-10 實機 A/B 四輪查無單一原因**（WORKLOG §2 BV）：固定階層 1 剛開始 40～55 FPS（每幀 18～25 ms），發熱後 30～35；JS 2～5 ms，瓶頸在 GPU 且分散。液面、漂浮、環境粒子、導播、警告格畫法都排除；同設定重跑的雜訊約 ±3.5 ms，分辨不出更小的差異。唯一沒排除的是縮圈（第二輪低 5% 19.8，但它的組成都排除了）與自動畫質選到階層 0（色調分級約 +3 ms）。有新證據（實機錄到某個操作一做就掉）才重開；要再量，得先降雜訊（固定奧義序列與站位、每段更長、跑前先放涼）。
 3. 下面 G 的未達標項目，與 A、E、F 的零碎。
 

@@ -9,10 +9,12 @@
  * （量化誤差 ≤ RENDER_HOTSPOT_CACHE.GLOW_SCALE_STEP）。
  *
  * 純衍生資源：不持遊戲狀態、容量上限保護。
+ * 淘汰與 clear 時 releaseCanvas（寬高設 0）：呼叫端（TextPainter、HUDRenderer）都是取了當場畫、不留參照，
+ * 所以被丟的那張之後不會再被畫（docs/plans/canvas-workset.md §6 P1）。
  */
 
 import { RENDER_HOTSPOT_CACHE } from '../../../constants';
-import { createCanvas } from '../../graphics/CanvasUtils';
+import { createCanvas, releaseCanvas } from '../../graphics/CanvasUtils';
 
 export interface GlowSprite {
     canvas: HTMLCanvasElement;
@@ -29,7 +31,10 @@ let measureCtx: CanvasRenderingContext2D | null = null;
 function store(key: string, sprite: GlowSprite): GlowSprite {
     if (cache.size >= RENDER_HOTSPOT_CACHE.MAX_GLOW_TEXT_SPRITES) {
         const firstKey = cache.keys().next().value;
-        if (firstKey !== undefined) cache.delete(firstKey);
+        if (firstKey !== undefined) {
+            releaseCanvas(cache.get(firstKey)?.canvas);
+            cache.delete(firstKey);
+        }
     }
     cache.set(key, sprite);
     return sprite;
@@ -110,6 +115,7 @@ export const GlowTextCache = {
     },
 
     clear(): void {
+        for (const sprite of cache.values()) releaseCanvas(sprite.canvas);
         cache.clear();
     },
 
