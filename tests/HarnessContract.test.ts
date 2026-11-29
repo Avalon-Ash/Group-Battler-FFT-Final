@@ -2,7 +2,7 @@
 // ║  HarnessContract — 主代理合約（skill／子代理／hook）守門測試     ║
 // ║  職責：① 每個 skill 有合法 frontmatter，且在 CLAUDE.md 有觸發句  ║
 // ║        （沒被點名的 skill 不會被打開）                           ║
-// ║    ② 子代理定義鎖定模型，且不是 Opus（使用者是 Pro 方案）        ║
+// ║    ② 子代理定義鎖定模型，且不是 Opus（Max 5x：Opus 要寫理由）    ║
 // ║    ③ settings.json 掛的 hook 腳本存在                            ║
 // ║    ④ agent-guardrails.mjs 以實際 payload 執行的判定              ║
 // ║    ⑤ METHODOLOGY §6 環境事實的條數、日期與禁用詞                 ║
@@ -31,13 +31,46 @@ function frontmatter(file: string): Record<string, string> {
     return out;
 }
 
-function runHook(payload: object, args: string[] = []): { permissionDecision?: string; additionalContext?: string } {
+interface HookOutput { permissionDecision?: string; permissionDecisionReason?: string; additionalContext?: string }
+
+function runHook(payload: object, args: string[] = []): HookOutput {
     const res = spawnSync(process.execPath, [HOOK, ...args], { input: JSON.stringify(payload), encoding: 'utf8' });
     expect(res.error).toBeUndefined();
     expect(res.status).toBe(0);
     if (!res.stdout.trim()) return {};
     return JSON.parse(res.stdout).hookSpecificOutput;
 }
+
+/**
+ * npm 安裝規則的資料夾樣本，全部在系統暫存目錄。junction（POSIX 上是 symlink）只指向樣本裡的空資料夾，
+ * 絕不指向真的 node_modules。路徑名刻意保留工作樹的樣子：決定擋不擋的是 node_modules 本身，不是路徑名。
+ */
+function npmFixture() {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tactical-harness-npm-'));
+    const shared = path.join(base, 'shared');
+    fs.mkdirSync(shared);
+    const project = (rel: string, modules: 'linked' | 'real' | 'none') => {
+        const dir = path.join(base, rel);
+        fs.mkdirSync(path.join(dir, 'tools'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'package.json'), '{}');
+        if (modules === 'linked') fs.symlinkSync(shared, path.join(dir, 'node_modules'), 'junction');
+        if (modules === 'real') fs.mkdirSync(path.join(dir, 'node_modules'));
+        return dir;
+    };
+    const linked = project('.claude/worktrees/linked', 'linked');
+    const outside = project('_wt_linked', 'linked');
+    const real = project('_wt_real', 'real');
+    const bare = project('.claude/worktrees/bare', 'none');
+    const cleanup = () => {
+        // 先拆連結再刪樣本
+        for (const dir of [linked, outside]) fs.unlinkSync(path.join(dir, 'node_modules'));
+        fs.rmSync(base, { recursive: true, force: true });
+    };
+    return { base, linked, outside, real, bare, cleanup };
+}
+
+/** 指令裡的路徑：正斜線、加引號 */
+const quoted = (dir: string) => `"${dir.replace(/\\/g, '/')}"`;
 
 describe('HarnessContract', () => {
     it('Gemini 允許清單（tools/agent/gemini-allow.json）：只有確切的 command(...)，沒有萬用字元、commit、push、合併、刪除', () => {
@@ -112,10 +145,15 @@ describe('HarnessContract', () => {
     describe('agent-guardrails hook', () => {
         const codex = (payload: object) => runHook(payload, ['--codex']);
 
-        it('Codex Bash payload blocks worktree npm and destructive push without unsupported ask', () => {
+        it('Codex Bash payload blocks npm on a linked node_modules and destructive push without unsupported ask', () => {
             const shell = (command: string, cwd = ROOT) => codex({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd });
-            expect(shell('cd .claude/worktrees/nonexistent && npm install').permissionDecision).toBe('deny');
-            expect(shell('npm ci', 'C:/Git/_wt_test').permissionDecision).toBe('deny');
+            const fx = npmFixture();
+            try {
+                expect(shell('cd .claude/worktrees/linked && npm install', fx.base).permissionDecision).toBe('deny');
+                expect(shell('npm ci', fx.outside).permissionDecision).toBe('deny');
+            } finally {
+                fx.cleanup();
+            }
             expect(shell('git push --force origin main').permissionDecision).toBe('deny');
             expect(shell('git push origin main').permissionDecision).toBeUndefined();
             expect(shell('codex exec "fix"').permissionDecision).toBe('deny');
@@ -232,12 +270,80 @@ describe('HarnessContract', () => {
             expect(bash('codex exec --help').permissionDecision).toBeUndefined();
         });
 
-        it('repo 外的 _wt_ 工作樹也不准 npm 安裝（node_modules 是 junction）', () => {
-            expect(bash('npm install', 'C:/Git/_wt_codex2').permissionDecision).toBe('deny');
-            expect(bash('cd /c/Git/_wt_x && npm ci').permissionDecision).toBe('deny');
-            expect(bash('npm install', 'C:/Git/.claude/worktrees/x').permissionDecision).toBe('deny');
-            expect(bash('npm install', 'C:/Git/Group-Battler-FFT-Final').permissionDecision).toBeUndefined();
-            expect(bash('npm run test', 'C:/Git/_wt_codex2').permissionDecision).toBeUndefined();
+        it('npm 安裝類指令只在作用資料夾的 node_modules 真的是 junction 時拒絕', () => {
+            const fx = npmFixture();
+            try {
+                const denied = (command: string, cwd: string) => expect(bash(command, cwd).permissionDecision, `${cwd} :: ${command}`).toBe('deny');
+                const allowed = (command: string, cwd: string) => expect(bash(command, cwd).permissionDecision, `${cwd} :: ${command}`).toBeUndefined();
+                // 兩種工作樹位置都擋；子資料夾裡跑 npm 改的是上層那一份
+                denied('npm install', fx.outside);
+                denied('npm i left-pad', fx.linked);
+                denied('npm ci', path.join(fx.linked, 'tools'));
+                // cd（相對、絕對、PowerShell）與 --prefix 決定作用資料夾
+                denied('cd _wt_linked && npm ci', fx.base);
+                denied(`cd ${quoted(fx.linked)} && npm uninstall left-pad`, fx.real);
+                denied(`Set-Location -Path ${quoted(fx.linked)}; npm.cmd update`, fx.real);
+                denied(`npm --prefix ${quoted(fx.linked)} ci`, fx.real);
+                denied(`npm install --prefix=${quoted(fx.outside)}`, fx.real);
+                // cd 目標解不出來（變數、不存在）時停在原資料夾
+                denied('cd "$WT"; npm ci', fx.linked);
+                // Windows 的 Git Bash 路徑寫法
+                if (process.platform === 'win32') {
+                    denied(`cd ${quoted(fx.linked.replace(/^([A-Za-z]):/, '/$1'))} && npm ci`, fx.real);
+                }
+                // 真目錄、沒有 node_modules、cd 到別處、非安裝指令、只是字串：放行
+                allowed('npm install', fx.real);
+                allowed('npm ci', fx.bare);
+                allowed(`cd ${quoted(fx.real)} && npm ci`, fx.linked);
+                allowed(`npm ci --prefix ${quoted(fx.real)}`, fx.linked);
+                allowed('npm run test', fx.outside);
+                allowed('git commit -m "npm ci notes"', fx.linked);
+                // 檢查本身不得動到樣本
+                expect(fs.lstatSync(path.join(fx.linked, 'node_modules')).isSymbolicLink()).toBe(true);
+            } finally {
+                fx.cleanup();
+            }
+        });
+
+        it('start_session 要指定 model；Opus 要寫 [opus-ok]；提案卡與 offer 卡放行', () => {
+            const start = (tool_input: object) => runHook({ tool_name: 'mcp__ccd_session__start_session', tool_input });
+            const brief = { title: 't', prompt: '整理文件' };
+            expect(start(brief).permissionDecision).toBe('deny');
+            expect(start({ ...brief, model: 'claude-sonnet-5-5' }).permissionDecision).toBeUndefined();
+            const opus = start({ ...brief, model: 'claude-opus-5-5' });
+            expect(opus.permissionDecision).toBe('deny');
+            expect(opus.permissionDecisionReason).toMatch(/Max 5x.*Fable.*\[opus-ok\]/);
+            expect(opus.permissionDecisionReason).not.toMatch(/Pro 方案/);
+            expect(start({ title: 't', prompt: '[opus-ok] 設計級推理', model: 'claude-opus-5-5' }).permissionDecision).toBeUndefined();
+            expect(start({ proposal_id: 'task_x' }).permissionDecision).toBeUndefined();
+            expect(start({ initiation: 'offer', title: 't' }).permissionDecision).toBeUndefined();
+            // offer 一旦帶了 brief 就照一般規則
+            expect(start({ initiation: 'offer', ...brief }).permissionDecision).toBe('deny');
+            expect(start({ title: 't', prompt: '修 engine/renderers 的排序鍵', model: 'claude-sonnet-5-5' }).permissionDecision).toBe('deny');
+        });
+
+        it('改到新渲染器時提醒新渲染器的驗證；舊路徑維持原提醒；兩類各提醒一次', () => {
+            const session = `test-r3d-${process.pid}-${Date.now()}`;
+            const edit = (file_path: string, id = session) => runHook({ hook_event_name: 'PostToolUse', session_id: id, tool_name: 'Edit', tool_input: { file_path } }).additionalContext;
+            try {
+                const fresh = edit('C:\\Git\\repo\\engine\\render3d\\scene\\terrain\\TerrainMesh.ts');
+                for (const need of [/runtime-smoke\.mjs --query=r3d=1/, /npm run ios:sim/, /RenderSpec\.ts §15/, /engine\/render3d\/WorldSpace\.ts/]) expect(fresh).toMatch(need);
+                expect(fresh).not.toMatch(/perf:guard/);
+                expect(edit('/repo/engine/render3d/WorldSpace.ts')).toBeUndefined();
+                // 新渲染器提醒過，舊路徑照樣提醒自己的那一段
+                const old = edit('/repo/engine/renderer.ts');
+                expect(old).toMatch(/render-verify.*perf:guard/);
+                expect(old).not.toMatch(/ios:sim/);
+                expect(edit('/repo/engine/renderers/RenderList.ts')).toBeUndefined();
+                // Codex 一次 apply_patch 同時改兩邊：兩段都給
+                const both = runHook({ hook_event_name: 'PostToolUse', session_id: `${session}-cx`, tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Update File: engine/render3d/Render3D.ts\n*** Update File: engine/renderers/RenderList.ts\n*** End Patch' } }, ['--codex']).additionalContext;
+                expect(both).toMatch(/ios:sim/);
+                expect(both).toMatch(/perf:guard/);
+            } finally {
+                for (const id of [session, `${session}-cx`]) {
+                    for (const kind of ['render', 'render3d']) fs.rmSync(path.join(os.tmpdir(), `tactical-${kind}-reminder-${id}`), { force: true });
+                }
+            }
         });
 
         it('不准 git worktree remove --force（會順著 node_modules junction 刪主資料夾套件）', () => {

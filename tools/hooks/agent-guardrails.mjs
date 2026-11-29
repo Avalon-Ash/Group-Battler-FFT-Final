@@ -9,8 +9,9 @@
  * 1. start_session must name a cheap model (CLAUDE.md tier table). Opus needs an explicit
  *    "[opus-ok]" marker in the prompt, so the reason is written down for the user to see.
  *    Accepting a proposal card (proposal_id only) passes through.
- * 2. No npm install/ci/uninstall/update inside .claude/worktrees or C:\Git\_wt_* worktrees: their
- *    node_modules is a junction to the main checkout, so npm would rewrite the shared folder.
+ * 2. No npm install/ci/uninstall/update where the target folder's node_modules really is a
+ *    junction (fs.lstatSync; the target follows cd and --prefix): worktrees often link it to the
+ *    main checkout, so npm would rewrite the shared folder. A real directory is allowed.
  * 3. start_session / writing sub-agent prompts that touch rendering or coordinates must name
  *    RenderSpec.ts (the coordinate-protocol SSOT); sub-agents do not read AGENTS.md on their own.
  *    Read-only sub-agents (explorer, reviewer, Explore) are exempt.
@@ -26,7 +27,8 @@
  *
  * PostToolUse
  * 5. The first edit of a rendering / lifecycle file in a session gets a reminder that green
- *    lint/test/build is not enough (METHODOLOGY §4 lesson 1).
+ *    lint/test/build is not enough (METHODOLOGY §4 lesson 1). The new renderer (engine/render3d/)
+ *    has its own reminder with its own runtime checks, also once per session.
  * 6. Re-recording a fidelity / style baseline gets the evidence checklist as a reminder
  *    (rebaseline-fidelity skill); it does not block.
  *
@@ -41,9 +43,9 @@
  * Reads the hook payload as JSON on stdin; prints a decision as JSON, or nothing to allow.
  * Behaviour is covered by tests/HarnessContract.test.ts (runs this script with sample payloads).
  */
-import { readFileSync, existsSync, writeFileSync, appendFileSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, appendFileSync, lstatSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 // 只認「指令位置」上的指令（開頭或 ; & | ( 換行之後），避免把字串／文件內容裡的字樣誤判
 const AT_CMD = '(^\\s*|[;&|(\\n]\\s*)';
@@ -113,16 +115,79 @@ const BASELINE_REMINDER = '你剛重錄了保真／樣式基準（rebaseline-fid
     + '只有本輪預期的元素變動；② 重錄獨立一個 commit，訊息寫明哪些元素變了、哪些基準 0 差異、證據圖路徑；'
     + '③ 重錄後再跑一次 npm run perf:fidelity 全部通過。合併衝突時不得「取一邊再重錄」。';
 
-// 改到這些路徑就是渲染或生命週期變更（CLAUDE.md：一定要本機實跑驗證）
-const RENDER_PATH = /(^|\/)(engine\/(renderers|graphics|presentation)\/|engine\/(renderer|game)\.ts$|engine\/math\/VisualMath\.ts$|data\/vfx\/|hooks\/useGameApp\.ts$|components\/GameCanvas)/;
-
-function isRenderPath(filePath) {
-    return RENDER_PATH.test(String(filePath || '').replace(/\\/g, '/'));
-}
-
 const RENDER_REMINDER = '你改到渲染或生命週期檔案。lint／test／build 全綠不代表畫面正常：結束前要本機實跑'
     + '（render-verify skill：createServer＋playwright-core 讀 window.__TACTICAL_ENGINE__，0 頁面錯誤），'
     + '再加 npm run perf:guard。動到位置／高度／排序時同一個 commit 更新 RenderSpec.ts 與檔頭。';
+const RENDER3D_REMINDER = '你改到新渲染器（engine/render3d/）。lint／test／build 全綠不代表畫面正常：結束前要先 npm run build，'
+    + '再本機實跑 node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1 與 npm run ios:sim（要帶 --name 與 --url，網址帶 r3d=1）。'
+    + '座標規則在 engine/renderers/RenderSpec.ts §15 與 engine/render3d/WorldSpace.ts，改規則時同一個 commit 更新兩者與檔頭。';
+
+// 改到這些路徑就是渲染或生命週期變更（CLAUDE.md：一定要本機實跑驗證）。新舊渲染器的驗證方式不同，
+// 各自帶提醒、各自每個工作階段提醒一次（kind 是提醒標記檔名的一段）
+const RENDER_KINDS = [
+    { kind: 'render3d', path: /(^|\/)engine\/render3d\//, reminder: RENDER3D_REMINDER },
+    { kind: 'render', path: /(^|\/)(engine\/(renderers|graphics|presentation)\/|engine\/(renderer|game)\.ts$|engine\/math\/VisualMath\.ts$|data\/vfx\/|hooks\/useGameApp\.ts$|components\/GameCanvas)/, reminder: RENDER_REMINDER },
+];
+
+/** 這批編輯路徑裡，這個工作階段還沒提醒過的類別 → 回傳提醒文字（可能多段）並記下已提醒 */
+function dueRenderReminders(filePaths, sessionId) {
+    const paths = filePaths.map(p => String(p || '').replace(/\\/g, '/'));
+    const session = String(sessionId || 'nosession').replace(/[^\w-]/g, '');
+    const due = [];
+    for (const { kind, path, reminder } of RENDER_KINDS) {
+        if (!paths.some(p => path.test(p))) continue;
+        const marker = join(tmpdir(), `tactical-${kind}-reminder-${session}`);
+        if (existsSync(marker)) continue;
+        try { writeFileSync(marker, ''); } catch { /* 提醒照發 */ }
+        due.push(reminder);
+    }
+    return due.join('\n');
+}
+
+// ── 工作樹的 npm 安裝 ──────────────────────────────────────────────
+// 指向主資料夾的 junction 上跑 npm 安裝類指令，改寫的是共用的套件；真目錄（獨立 clone 複製的）不擋。
+const NPM_PREFIX_ARG = String.raw`--prefix(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"']+))`;
+const NPM_MUTATING = new RegExp(String.raw`^\s*npm(?:\.cmd)?(?:\s+${NPM_PREFIX_ARG})?\s+(?:install|i|ci|uninstall|remove|rm|update|up|prune|dedupe)\b`, 'i');
+const CHANGE_DIR = /^\s*(?:cd|chdir|pushd|sl|Set-Location|Push-Location)(?![\w-])\s+(?:\/d\s+)?(?:-(?:LiteralPath|Path)\s+)?(?:"([^"]*)"|'([^']*)'|([^\s"'<>)]+))/i;
+
+/** 相對路徑接在 base 後面；Windows 上把 Git Bash 的 /c/... 轉成 c:/... */
+function resolveDir(base, target) {
+    const t = process.platform === 'win32' ? target.replace(/^\/([a-zA-Z])(?=\/|$)/, '$1:/') : target;
+    return resolve(base, t);
+}
+
+function isDirectory(dir) {
+    try { return statSync(dir).isDirectory(); } catch { return false; }
+}
+
+/** npm 沒給 --prefix 時的作用資料夾：往上找第一個有 package.json 或 node_modules 的 */
+function npmPrefix(dir) {
+    for (let d = dir; ; d = dirname(d)) {
+        if (existsSync(join(d, 'package.json')) || existsSync(join(d, 'node_modules'))) return d;
+        if (dirname(d) === d) return dir;
+    }
+}
+
+/**
+ * 指令裡的 npm 安裝類呼叫，作用資料夾的 node_modules 是 junction（POSIX 上是 symlink）就回傳那個路徑，否則 null。
+ * 依序追蹤 cd；目標不是現存資料夾（變數、打錯）時維持原資料夾：真的 shell 裡 cd 失敗也停在原地。
+ */
+function npmOnLinkedModules(cmd, cwd) {
+    let dir = resolveDir(process.cwd(), cwd || '.');
+    for (const seg of cmd.split(/[;&|(\n]/)) {
+        const cd = seg.match(CHANGE_DIR);
+        if (cd) {
+            const next = resolveDir(dir, cd[1] ?? cd[2] ?? cd[3]);
+            if (isDirectory(next)) dir = next;
+            continue;
+        }
+        if (!NPM_MUTATING.test(seg)) continue;
+        const prefix = seg.match(new RegExp(String.raw`\s${NPM_PREFIX_ARG}`));
+        const modules = join(prefix ? resolveDir(dir, prefix[1] ?? prefix[2] ?? prefix[3]) : npmPrefix(dir), 'node_modules');
+        try { if (lstatSync(modules).isSymbolicLink()) return modules; } catch { /* 沒有 node_modules：不是共用的 */ }
+    }
+    return null;
+}
 
 // 只讀的子代理不改程式，不需要座標協議
 const READ_ONLY_AGENTS = new Set(['explorer', 'reviewer', 'Explore', 'claude-code-guide']);
@@ -250,13 +315,10 @@ function main() {
         const nudge = shellTool ? loopGuard(payload, input.command) : null;
         if (nudge) {
             postContext(nudge);
-        } else if ((/^(Edit|Write|MultiEdit)$/.test(tool) && isRenderPath(input.file_path)) || patchPaths.some(isRenderPath)) {
-            // 每個工作階段只提醒一次，避免每次編輯都塞同一段話進上下文
-            const marker = join(tmpdir(), `tactical-render-reminder-${String(payload.session_id || 'nosession').replace(/[^\w-]/g, '')}`);
-            if (!existsSync(marker)) {
-                try { writeFileSync(marker, ''); } catch { /* 提醒照發 */ }
-                postContext(RENDER_REMINDER);
-            }
+        } else if (/^(Edit|Write|MultiEdit)$/.test(tool) || patchPaths.length) {
+            // 每一類每個工作階段只提醒一次，避免每次編輯都塞同一段話進上下文
+            const reminders = dueRenderReminders(patchPaths.length ? patchPaths : [input.file_path], payload.session_id);
+            if (reminders) postContext(reminders);
         } else if ((tool === 'Bash' || tool === 'PowerShell') && BASELINE_RECORD.test(String(input.command || ''))) {
             postContext(BASELINE_REMINDER);
         }
@@ -274,7 +336,7 @@ function main() {
                 deny('start_session 必須指定 model（CLAUDE.md 分級：機械性實作 Sonnet／medium、追根因與審查 Sonnet／high、找檔 Haiku／low）。');
             }
             if (/opus/i.test(model) && !prompt.includes('[opus-ok]')) {
-                deny('start_session 指定了 Opus。使用者是 Pro 方案；除非真的需要設計級推理，請改用 Sonnet。確有必要時在 prompt 寫明理由並加上 [opus-ok]。');
+                deny('start_session 指定了 Opus。使用者是 Max 5x（Opus、Fable、Sonnet 共用週額度，Fable 最多占一半）；除非真的需要設計級推理，請改用 Sonnet。確有必要時在 prompt 寫明理由並加上 [opus-ok]。');
             }
             requireRenderSpec(prompt, 'start_session', deny);
         }
@@ -295,12 +357,9 @@ function main() {
 
     if (tool === 'Bash' || tool === 'PowerShell') {
         const cmd = String(input.command || '');
-        const cwd = String(payload.cwd || '').replace(/\\/g, '/');
-        const npmMutating = new RegExp(`${AT_CMD}npm(\\.cmd)?\\s+(install|i|ci|uninstall|remove|rm|update|up|prune|dedupe)\\b`, 'i').test(cmd);
-        // 兩種工作樹都用 junction 共用主資料夾的 node_modules：.claude/worktrees 與 repo 外的 C:\Git\_wt_*
-        const inWorktree = /\/\.claude\/worktrees\/|\/_wt_[^/]*\//i.test(cwd + '/') || /\.claude[\\/]worktrees|[\\/]_wt_/i.test(cmd);
-        if (npmMutating && inWorktree) {
-            deny('不可在 .claude/worktrees 內執行 npm install/ci/uninstall：node_modules 是指向主資料夾的 junction，會改寫共用的套件。需要套件時停下並回報主代理。');
+        const linked = npmOnLinkedModules(cmd, String(payload.cwd || ''));
+        if (linked) {
+            deny(`不可在這裡執行 npm install/ci/uninstall：${linked} 是 junction（指向共用的套件資料夾），會改寫共用的套件。需要套件時停下並回報主代理。`);
         }
         // 2026-10-29：--force 跟著工作樹裡的 node_modules junction 刪掉了主資料夾的套件
         if (new RegExp(`${AT_CMD}git(\\s+-c\\s+\\S+)*\\s+worktree\\s+remove\\b[^;&|\\n]*(\\s--force\\b|\\s-f\\b)`, 'i').test(cmd)) {
