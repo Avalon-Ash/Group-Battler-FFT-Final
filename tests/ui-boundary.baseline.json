@@ -4,7 +4,7 @@
   "directAgentIndexWrite": 0,
   "directRendererAccess": 1,
   "asAny": 0,
-  "setIntervalCount": 2,
+  "setIntervalCount": 1,
   "tailwindPaletteClasses": 22,
   "zIndexClasses": 1,
   "directEngineMethodCalls": 0,
