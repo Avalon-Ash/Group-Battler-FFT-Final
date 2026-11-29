@@ -1,10 +1,14 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║ CCManager — 拉扯無 origin 時止於施法者身邊；拉扯不出場。   ║
-// ║ 規則：機動擊退停在 EDGE 且不算撞擊；其他擊退可 ring-out。 ║
-// ║ 上游：SkillActions；ForcedMove 裁決路徑，MotionCommands 寫位移。║
-// ║ CCManager — 原控制流程；成功寫入後附純量觀測，不寫 view。 ║
-// ║ [ARCH] provenance 分開時間／強度／變體；不改 sourceId。   ║
-// ║ [ARCH] STASIS 觀測依獨立槽舊時間分類；不改寫入規則。     ║
+// ║ CCManager — 控制、增減益、強制位移、撞擊傷害與驅散        ║
+// ║ 職責：applyCC 寫效果槽、遞減層數、ccVisual、嘲諷／恐懼    ║
+// ║ 來源；目標 hp <= 0 時什麼都不做。dispelEffects 清槽。     ║
+// ║ 規則：拉扯無 origin 時止於施法者身邊、不出場；機動擊退停  ║
+// ║ 在 EDGE 且不算撞擊；其他擊退可 ring-out。                 ║
+// ║ 上游：SkillActions、HazardSystem。ForcedMove 裁決路徑，   ║
+// ║ MotionCommands 寫位移，ControlSystem.endEffect 收附屬狀態。║
+// ║ [ARCH] 成功寫入後附純量觀測（時間／強度／變體分開記），   ║
+// ║ 不寫 view；觀測本身不改效果槽或 sourceId。                ║
+// ║ [ARCH] STASIS 觀測依獨立槽舊時間分類；不改寫入規則。      ║
 // ╚══════════════════════════════════════════════════════════╝
 import { Agent, GameEngine } from "../../game";
 import { Skill } from "../../../types";
