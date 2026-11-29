@@ -34,6 +34,8 @@ export interface Flags {
     lineup: boolean;
     /** 轉一圈：只放一種單位（例 `BLUE:WARRIOR`），同一個姿勢轉四個方向站一排；空字串＝不用 */
     turn: string;
+    /** 量測用：每幀畫完呼叫 gl.finish() 等顯示卡做完，幀間隔才等於真實的 GPU 時間（桌機解除幀率上限時用；只有 WebGL 路徑有效，平常不要開） */
+    sync: boolean;
     /** 看造型用的鏡頭：起始縮放、焦點（世界座標）、仰角（度）。不給就是預設的等距鏡頭 */
     /** 排排站與轉一圈的起始面向（度，繞 Y 軸；45＝現役精靈的東南向） */
     yaw: number;
@@ -81,6 +83,7 @@ export function readFlags(search: string = location.search): Flags {
         skin: bool(q.get('skin'), true),
         lineup: bool(q.get('lineup'), false),
         turn: q.get('turn') ?? '',
+        sync: bool(q.get('sync'), false),
         yaw: num(q.get('yaw'), UNITS.LINEUP_YAW_DEG),
         zoom: num(q.get('zoom'), 1),
         fx: num(q.get('fx'), 0),
@@ -109,6 +112,7 @@ function flagsToQuery(f: Flags): string {
         skin: f.skin ? '1' : '0',
         lineup: f.lineup ? '1' : '0',
         turn: f.turn,
+        sync: f.sync ? '1' : '0',
         yaw: String(f.yaw),
         zoom: String(f.zoom),
         fx: String(f.fx),

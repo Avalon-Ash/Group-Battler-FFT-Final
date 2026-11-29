@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { createBackend, type Backend, type FrameInfo } from './backend';
 import { CAMERA, DPR, LIGHT_POOL, LOOKS, STATS, STRESS, UNITS, type LookName } from './config';
+import { collectDeviceCaps } from './deviceCaps';
 import { readFlags, reloadWith, type Flags, type RendererKind, type UnitMaterialKind } from './flags';
 import { createHud, type Hud } from './hud';
 import { createLighting, type Lighting } from './lighting';
@@ -249,6 +250,13 @@ function buildPanel(f: Flags): void {
     addButton('重設統計', () => meter.reset());
     // 收起面板與統計，只看畫面（再按一次右上角的鈕展開）
     document.getElementById('toggle')?.addEventListener('click', () => document.body.classList.toggle('bare'));
+    // 在實機上按一次，把結果存成 tools/ui-e2e/ios-profile.json，桌機的模擬就照這份裁剪（tools/ui-e2e/ios-sim.mjs）
+    addButton('複製裝置能力', () => {
+        const text = JSON.stringify(collectDeviceCaps(), null, 2);
+        void navigator.clipboard?.writeText(text).catch(() => undefined);
+        readout.textContent = `${text}
+(已複製)`;
+    });
     addButton('複製回報', () => {
         const text = reportText();
         void navigator.clipboard?.writeText(text).catch(() => undefined);
@@ -388,6 +396,7 @@ async function start(): Promise<void> {
     stats: () => meter.read(),
     info: () => ({ ...lastInfo, units: world?.units.info ?? null, uploads: uploads.read(), coldLoadMs, contextLost, contextRestored, renderer: backend?.describe() ?? null }),
     stressRebuild,
+    caps: collectDeviceCaps,
     simulateLoss: () => backend?.simulateLoss(STRESS.RESTORE_DELAY_MS) ?? false,
 };
 

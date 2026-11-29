@@ -112,6 +112,8 @@ function createWebGL(canvas: HTMLCanvasElement, look: Look, flags: Flags): Backe
             } else {
                 renderer.render(scene, camera);
             }
+            // 量測模式：等顯示卡把這一幀做完再回來（否則繪製指令只是排隊，幀間隔量不到 GPU 時間）
+            if (flags.sync) gl.finish();
             return readInfo(renderer.info as unknown as RenderInfoLike);
         },
         setShadowNeedsUpdate(sun) {

@@ -31,7 +31,7 @@
    - Allocate events through `GameEventPool` (`engine/events/GameEventPool.ts`) to avoid GC pressure. Visual/game events pushed with `engine.pushEvent` are queued and dispatched at the end of the tick; `engine.bus` is the synchronous notification channel.
 
 4. **Rendering technique is not restricted (ADR 0036, 2026-11-29)**:
-   - Libraries, graphics API, 2D or 3D, real-time lighting, post-processing and shader effects are all allowed. What the project actually uses is decided by the architecture plan `docs/plans/render-arch.md` (ADR 0037, proposed: real-time 3D world on three.js with a WebGL2 baseline), not by individual tasks.
+   - Libraries, graphics API, 2D or 3D, real-time lighting, post-processing and shader effects are all allowed. What the project actually uses is decided by the architecture plan `docs/plans/render-arch.md` (ADR 0037: real-time 3D world on three.js with a WebGL2 baseline, built in `engine/render3d/` behind a flag), not by individual tasks.
    - The current renderer is still the Canvas 2D world plus the WebGL2 lighting pass in `engine/renderers/lighting/` (ADR 0029 to 0034). When a task edits that old renderer, its ADRs and `engine/renderers/RenderSpec.ts` still apply, and with the lighting pass off or WebGL2 unavailable the frame must equal the Canvas 2D path. They do not constrain the new renderer.
    - In the new renderer, import three.js only under `engine/render3d/` and build tools, and never upload a 2D canvas (or an `ImageBitmap` made from one) as a texture inside the render loop.
 

@@ -25,6 +25,7 @@
     "perf:fidelity:lit": "node tools/ui-e2e/render-fidelity.mjs --lit",
     "perf:fidelity:record:lit": "node tools/ui-e2e/render-fidelity.mjs --lit --record",
     "verify:coords": "node tools/ui-e2e/coord-guard.mjs",
+    "ios:sim": "node tools/ui-e2e/ios-sim.mjs",
     "perf:guard": "npm run perf:fidelity && npm run perf:fidelity:lit && node tools/ui-e2e/perf-ab.mjs --assert",
     "perf:headed": "node tools/ui-e2e/perf-headed.mjs",
     "perf:frames": "node tools/ui-e2e/perf-frames.mjs",
