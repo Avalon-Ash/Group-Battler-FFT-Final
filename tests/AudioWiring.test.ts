@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AUDIO, AUDIO_EVENT_PARAM } from '../constants';
 import { GameEngine } from '../engine/game';
+import { exportReplay, seekTo } from '../engine/core/Replay';
 import type { GameRenderer } from '../engine/renderer';
 import { HexUtils } from '../engine/utils';
 import { Team } from '../types';
@@ -117,6 +118,17 @@ describe('AudioSystem wired to a GameEngine', () => {
             spawn(4);
             engine.bus.emit('UI_COMMAND', { type: 'START_GAME' });
             expect(cueCalls('UI_START')).toHaveLength(1);
+        });
+
+        it('fast-forwarding a replay plays no UI cue', () => {
+            spawn(4);
+            engine.bus.emit('UI_COMMAND', { type: 'START_GAME' });
+            for (let i = 0; i < 10; i++) engine.tick(1 / 60);
+            const file = exportReplay(engine);
+            playCue.mockClear();
+            seekTo(engine, file, 5);
+            expect(engine.state.time.tick).toBe(5);
+            expect(playCue).not.toHaveBeenCalled();
         });
 
         it('resetting a match plays the click only', () => {

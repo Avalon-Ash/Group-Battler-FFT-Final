@@ -168,10 +168,14 @@ export class AudioSystem {
             if (!cmd) return;
             if (cmd.type === 'SET_SHOWCASE_MODE') {
                 this.setShowcaseMode(cmd.enabled);
-            } else if (cmd.type === 'START_GAME') {
-                if (!this.isShowcase) this.audioEngine.playCue('UI_START');
+                return;
+            }
+            // 回放快轉時匯流排只放行 UI_COMMAND（給模擬層套用紀錄），那不是使用者按的，不出聲
+            if (this.isShowcase || this.bus.muted) return;
+            if (cmd.type === 'START_GAME') {
+                this.audioEngine.playCue('UI_START');
             } else if (cmd.type === 'RESET_GAME' || cmd.type === 'CLEAR_BOARD') {
-                if (!this.isShowcase) this.audioEngine.playCue('UI_CLICK');
+                this.audioEngine.playCue('UI_CLICK');
             }
         });
     }
