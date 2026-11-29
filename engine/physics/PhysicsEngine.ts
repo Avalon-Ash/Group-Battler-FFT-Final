@@ -31,6 +31,11 @@ export class PhysicsEngine {
         agent.physics.z += deltaH;
     }
 
+    /** 起跳（突進的拋物線）：向上速度提到 minVz；本來就更快則不動。呼叫端是 MotionCommands.dashTo。 */
+    public static raiseVerticalVelocity(agent: Agent, minVz: number) {
+        if (minVz > agent.physics.vz) agent.physics.vz = minVz;
+    }
+
     public static applyImpulse(target: Agent, origin: {x: number, y: number}, force: number, randomness: number = 0) {
         const dx = target.px - origin.x;
         const dy = target.py - origin.y;
