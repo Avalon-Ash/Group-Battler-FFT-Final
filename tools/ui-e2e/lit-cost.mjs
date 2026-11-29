@@ -558,9 +558,10 @@ async function install({ id, P4 }) {
                     } finally { replay = null; }
                 };
                 const zero = () => ({ frames: 0, refPx: 0, streamPx: 0, interiorPx: 0, diff2: 0, diff2Interior: 0, diff8: 0, diff8Interior: 0, maxDiff: 0, maxInterior: 0, sumAbs: 0 });
-                let acc = zero(), worst = null;
+                let acc = zero(), worst = null, peak = null;
                 window.__glowCount = () => { const r = acc; acc = zero(); return r; };
                 window.__maskCompareImg = () => worst;
+                window.__maskComparePeak = () => peak;
                 pass.present = function (...a) {
                     const r = prevPresent.apply(this, a);
                     const gl = this.gl, w = ref.canvas.width, h = ref.canvas.height;
@@ -596,6 +597,7 @@ async function install({ id, P4 }) {
                         if (inner) acc.interiorPx++;
                         if (!dlt) continue;
                         acc.sumAbs += dlt; frameDiff += dlt;
+                        if (!peak || dlt > peak.d) peak = { d: dlt, x, y, a, b, tick: engine.state.time.tick, inner, crop: null, pending: true };
                         acc.maxDiff = Math.max(acc.maxDiff, dlt);
                         if (inner) acc.maxInterior = Math.max(acc.maxInterior, dlt);
                         if (dlt > 2) { acc.diff2++; if (inner) acc.diff2Interior++; }
@@ -604,6 +606,22 @@ async function install({ id, P4 }) {
                         const j = (y * w + x) * 4;
                         img.data[j] = a > b ? Math.min(255, dlt * 4) : 0; img.data[j + 1] = b > a ? Math.min(255, dlt * 4) : 0;
                         img.data[j + 2] = inner ? 255 : 0; img.data[j + 3] = 255;
+                    }
+                    if (peak && peak.pending) {
+                        // crop around the largest single-pixel difference: reference alpha | stream r | diff x4, 64 px each side
+                        peak.pending = false;
+                        const R = 64, cw = R * 2, x0 = Math.max(0, peak.x - R), y0 = Math.max(0, peak.y - R);
+                        const c = document.createElement('canvas'); c.width = cw * 3; c.height = cw;
+                        const cx = c.getContext('2d'), im = cx.createImageData(cw * 3, cw);
+                        for (let yy = 0; yy < cw; yy++) for (let xx = 0; xx < cw; xx++) {
+                            const X = x0 + xx, Y = y0 + yy;
+                            if (X >= w || Y >= h) continue;
+                            const ra2 = refA(X, Y), sb = px[((h - 1 - Y) * w + X) * 4], dd = Math.min(255, Math.abs(ra2 - sb) * 4);
+                            for (const [k2, v] of [[0, ra2], [1, sb], [2, dd]]) { const j = (yy * cw * 3 + k2 * cw + xx) * 4; im.data[j] = im.data[j + 1] = im.data[j + 2] = v; im.data[j + 3] = 255; }
+                        }
+                        const j = ((peak.y - y0) * cw * 3 + 2 * cw + (peak.x - x0)) * 4; im.data[j] = 255; im.data[j + 1] = 0; im.data[j + 2] = 0;
+                        cx.putImageData(im, 0, 0);
+                        peak.crop = c.toDataURL('image/png').split(',')[1];
                     }
                     if (!worst || frameDiff > worst.sum) {
                         const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -755,12 +773,17 @@ async function timeWindow(frames) {
     // Glow parts turned into lights (ADR 0031): the pass keeps running totals; this window's share is the difference
     const stats = () => ({ ...(getLightingPass()?.partStats ?? { frames: 0, lights: 0, rejected: 0, maxPerFrame: 0, framesAtCap: 0, mismatch: 0 }) });
     const s0 = stats();
+    const mask = () => { const h = getLightingPass()?.maskHealth?.(); return h ? { ...h } : null; };
+    const m0 = mask();
     window.__gpuSync();
     const t0 = realNow();
     window.__stepFrames(frames);
     window.__gpuSync();
     const ms = (realNow() - t0) / frames;
     const s1 = stats();
+    // Mask stream health (ADR 0034, plan gpu-vfx-mask §5.5): draws the recorder could not reproduce in GL this window
+    const m1 = mask();
+    const maskBad = m0 && m1 ? Object.keys(m1).filter((k) => !['blits', 'fxBlits', 'drapeTiles'].includes(k)).reduce((a, k) => a + (m1[k] - m0[k]), 0) : 0;
     const partFrames = s1.frames - s0.frames;
     const partLights = {
         perFrame: partFrames ? (s1.lights - s0.lights) / partFrames : 0, max: s1.maxPerFrame,
@@ -773,7 +796,7 @@ async function timeWindow(frames) {
     // count_glow's per-frame counts since the previous window; --ult: where the forced cast stands
     const counts = window.__glowCount ? window.__glowCount() : null;
     const ult = window.__ultInfo ? { ...window.__ultInfo } : null;
-    return { ms, ops, partLights, counts, ult, alive: engine.agents.filter((a) => a.hp > 0).length, particles: engine.renderer.vfx.state.particles.length, tick: engine.state.time.tick };
+    return { ms, ops, partLights, maskBad, counts, ult, alive: engine.agents.filter((a) => a.hp > 0).length, particles: engine.renderer.vfx.state.particles.length, tick: engine.state.time.tick };
 }
 
 /**
@@ -883,6 +906,12 @@ async function measure(browser, url, id) {
         // mask_compare: the frame with the largest summed difference (left: Canvas 2D reference alpha, right: diff map)
         const worst = await page.evaluate(() => (window.__maskCompareImg ? window.__maskCompareImg() : null));
         if (worst) writeFileSync(join(out, `lit-cost-${arg("--tag", "") || id}-mask-compare-t${worst.tick}.png`), Buffer.from(worst.png, 'base64'));
+        // mask_compare: the largest single-pixel difference of the run (position in mask pixels) and a crop around it
+        const pk = await page.evaluate(() => (window.__maskComparePeak ? window.__maskComparePeak() : null));
+        if (pk) {
+            console.log(`mask_compare peak: diff ${pk.d} at (${pk.x}, ${pk.y}) tick ${pk.tick}, reference ${pk.a}, stream ${pk.b}, interior ${pk.inner}`);
+            if (pk.crop) writeFileSync(join(out, `lit-cost-${arg("--tag", "") || id}-mask-peak-t${pk.tick}.png`), Buffer.from(pk.crop, 'base64'));
+        }
         return { id, env, state, windows, errors };
     } finally { await context.close(); }
 }
@@ -941,13 +970,14 @@ try {
         const partMax = Math.max(...pl.map((p) => p.max));
         const partAtCap = pl.reduce((a, b) => a + b.framesAtCap, 0);
         const partMismatch = pl.reduce((a, b) => a + b.mismatch, 0);
+        const maskBad = r.windows.reduce((a, w) => a + (w.maskBad ?? 0), 0);
         // peak: the most expensive window position (mean over the pages); what --ult reads, since a cast lasts 1-3 s
         let peak = 0;
         for (let k = 0; k < WINDOWS; k++) {
             const same = ms.filter((_, j) => j % WINDOWS === k);
             peak = Math.max(peak, same.reduce((a, b) => a + b, 0) / same.length);
         }
-        return { id: r.id, what: describeVariant(r.id), msPerFrame: +mean.toFixed(3), peak: +peak.toFixed(3), noise: +noise.toFixed(3), partLights, partMax, partAtCap, partMismatch, sameScene: r.windows.every((w, j) => sceneKey(w) === reference[j % WINDOWS]), errors: r.errors.length };
+        return { id: r.id, what: describeVariant(r.id), msPerFrame: +mean.toFixed(3), peak: +peak.toFixed(3), noise: +noise.toFixed(3), partLights, partMax, partAtCap, partMismatch, maskBad, sameScene: r.windows.every((w, j) => sceneKey(w) === reference[j % WINDOWS]), errors: r.errors.length };
     });
     const fullRow = rows.find((r) => r.id === 'full');
     const full = fullRow.msPerFrame;
@@ -968,7 +998,8 @@ try {
     }
     // partLights: glow parts drawn as lights per frame (mean), partMax: most in one frame, partAtCap: frames where some
     // stayed sprites because the cap was full, partMismatch: ops whose mask redraw saw a different glow-part count
-    console.table(rows.map(({ id, msPerFrame, vsFull, peak, peakVsFull, noise, partLights, partMax, partAtCap, partMismatch, sameScene, errors }) => ({ id, msPerFrame, vsFull, peak, peakVsFull, noise, partLights, partMax, partAtCap, partMismatch, sameScene, errors })));
+    // maskBad: draws the mask stream's recorder could not reproduce (non-blit, curved clip, other blend, filter, no texture)
+    console.table(rows.map(({ id, msPerFrame, vsFull, peak, peakVsFull, noise, partLights, partMax, partAtCap, partMismatch, maskBad, sameScene, errors }) => ({ id, msPerFrame, vsFull, peak, peakVsFull, noise, partLights, partMax, partAtCap, partMismatch, maskBad, sameScene, errors })));
     const direct = rows.find((r) => r.id === 'direct');
     if (direct) console.log(`lighting overhead (full - direct): ${(full - direct.msPerFrame).toFixed(2)} ms per frame; peak window ${(fullRow.peak - direct.peak).toFixed(2)} ms`);
     const last = results[0].windows.at(-1);
@@ -990,6 +1021,7 @@ try {
     }
     if (last.alive < MIN_UNITS) { console.error(`FAIL: only ${last.alive} units alive in the measured scene (need >= ${MIN_UNITS})`); failed = true; }
     if (rows.some((r) => !r.sameScene)) { console.error('FAIL: a variant rendered a different scene (tick / alive count differs from full)'); failed = true; }
+    if (rows.some((r) => r.maskBad)) { console.error('FAIL: the mask stream recorder met draws it cannot reproduce (ADR 0034; vfx-strip --lit names the counters)'); failed = true; }
     if (rows.some((r) => r.partMismatch)) { console.error('FAIL: a mask redraw saw a different number of glow parts than the world draw (ADR 0031)'); failed = true; }
     if (rows.some((r) => r.errors)) { console.error('FAIL: page errors'); for (const r of results) for (const e of r.errors.slice(0, 3)) console.error('  ', r.id, e); failed = true; }
 } finally {
