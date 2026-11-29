@@ -1,7 +1,7 @@
 // GameEvent.pos.z 只有一種意思：世界高度（engine/events/EventPos.ts、RenderSpec §3）。
 import { describe, it, expect } from 'vitest';
 import { unitEventPos, hexEventPos, pointEventPos } from '../engine/events/EventPos';
-import { EventPool } from '../engine/events/GameEventPool';
+import { createGameEvent } from '../engine/events/GameEventPool';
 import { EventVFXMapper } from '../engine/presentation/visuals/EventVFXMapper';
 import { Agent } from '../engine/core/Agent';
 import { HexUtils, type MapConfig } from '../engine/utils';
@@ -37,12 +37,9 @@ describe('EventPos helpers', () => {
         expect('z' in p).toBe(false);
     });
 
-    it('EventPool keeps z and drops it on reuse when absent', () => {
-        const withZ = EventPool.get('DAMAGE', { x: 1, y: 2, z: 7 });
-        expect(withZ.pos.z).toBe(7);
-        EventPool.release(withZ);
-        const without = EventPool.get('DAMAGE', { x: 1, y: 2 });
-        expect(without.pos.z).toBeUndefined();
+    it('createGameEvent keeps z and omits it when absent', () => {
+        expect(createGameEvent('DAMAGE', { x: 1, y: 2, z: 7 }).pos.z).toBe(7);
+        expect('z' in createGameEvent('DAMAGE', { x: 1, y: 2 }).pos).toBe(false);
     });
 });
 

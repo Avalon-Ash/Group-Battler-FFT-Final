@@ -6,7 +6,8 @@
 // ║        duration＝剩餘秒數，HazardSystem 每 tick 遞減）、    ║
 // ║        Pathfinder.stepsToSafety。                          ║
 // ║  [ARCH] BT 的危險判定（WantsRetreat、IsInUrgentDanger、    ║
-// ║  IsInWarningZone）對敵方危害區一律問這裡，不各自判斷。     ║
+// ║  IsInWarningZone、EscapeWarning 中斷詠唱）對敵方危害區一律 ║
+// ║  問這裡，不各自判斷。                                      ║
 // ║  縮圈警告格不歸這裡管：塌陷會直接出局，照舊一定逃。        ║
 // ╚══════════════════════════════════════════════════════════╝
 

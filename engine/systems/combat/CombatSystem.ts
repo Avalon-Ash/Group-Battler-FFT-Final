@@ -1,18 +1,25 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  CombatSystem — 戰鬥系統 Orchestrator                   ║
+// ║  職責：起手／取消／打斷詠唱；詠唱完成後提交技能、跑出手   ║
+// ║        動作，再分派天降延後結算、投射物或瞬發；每 tick    ║
+// ║        推進詠唱、落下中的奧義、投射物與多段命中。         ║
+// ║  上游：行為樹節點、OrderIntake；GameEngine.tick 呼叫      ║
+// ║        update，play／restart／clear 呼叫 reset。          ║
+// ║  [ARCH] 傷害與狀態在 SkillExecutor／DamageCalculator／    ║
+// ║         CCManager；施法欄位只經 SkillStateMachine 改。    ║
+// ║         跨局狀態（落下中奧義、多段排程、投射物）一律在    ║
+// ║         reset 清掉。                                      ║
+// ╚══════════════════════════════════════════════════════════╝
 import { COMBAT_PARAM, CAST_RULES } from '../../../constants';
 import { activationBlock, beginWindup, cancelWindup, castAim, commitSkill, extendInterruptLockout } from "./SkillStateMachine";
 import { announcesCast } from "../../core/SkillQueries";
-// ╔══════════════════════════════════════════════════════════╗
-// ║  CombatSystem — 戰鬥系統 Orchestrator                   ║
-// ║  職責：攻擊判定 / 傷害計算 / 技能效果觸發                ║
-// ╚══════════════════════════════════════════════════════════╝
-
 import { Agent, GameEngine } from "../../game";
 import { Skill, NodeState } from "../../../types";
 import { ProjectileSystem } from "./ProjectileSystem";
 import { CastingEngine, BreakCastContext } from "./CastingEngine";
 import { SkillExecutor, DeferredCastSnapshot } from "./SkillExecutor";
 import { HexUtils } from "../../utils";
-import { ultImpactDelay } from '../../../data/vfx/ult_visuals';
+import { ultImpactDelay } from '../../math/UltFall';
 import { hexEventPos, unitEventPos } from "../../events/EventPos";
 import { runCastActions } from "./SkillActions";
 
@@ -35,10 +42,11 @@ export class CombatSystem {
         this.skillExecutor = new SkillExecutor();
     }
 
-    public reset() {
-        // Projectiles are cleared by the GameEngine root container
+    /** 換局：落下中的奧義、多段排程、飛行中的投射物都屬於上一局。 */
+    public reset(engine: GameEngine) {
         this._deferredCasts = [];
         this.skillExecutor.multiHit.reset();
+        this.projectileSystem.reset(engine);
     }
 
     public initiateCast(a: Agent, skillIdx: number, engine: GameEngine): NodeState {
@@ -160,7 +168,7 @@ export class CombatSystem {
         const center = SkillExecutor.castCenter(a, s);
         runCastActions(a, s, center, hexEventPos(center.q, center.r, engine), engine);
 
-        // 天降類：詠唱結束後再等 timing＋落下時間才結算（ultImpactDelay；特效命中也讀同一個值）。
+        // 天降類：詠唱結束後再等「等待＋落下時間」才結算（ultImpactDelay；特效命中也讀同一個值）。
         // 落點與目標在詠唱結束這一刻定下，之後施法者被暈、陣亡、換目標都照這個結算
         const delay = ultImpactDelay(s.id);
         if (delay > 0) {

@@ -11,7 +11,7 @@ import { isActionBlocked } from "../../core/Effects";
 import { advanceWindup, applyInterruptPenalty, castAim, endWindup } from "./SkillStateMachine";
 import { CAST_LOCKOUT, CAST_RULES } from "../../../constants";
 import { unitEventPos } from "../../events/EventPos";
-import { EventPool } from "../../events/GameEventPool";
+import { createGameEvent } from "../../events/GameEventPool";
 
 export type BreakCastContext = Pick<GameEngine, 'log' | 'events' | 'getTerrainHeight' | 'mapConfig'>;
 
@@ -56,7 +56,7 @@ export class CastingEngine {
             const currentSkill = skillIdx !== -1 ? a.skills[skillIdx] : null;
             if (currentSkill && currentSkill.tag !== 'BASIC' && currentSkill.cast > 0) {
                 const progressPct = 1 - (a.castTimer / currentSkill.cast);
-                const ev = EventPool.get('CAST_BREAK', unitEventPos(a, engine), {
+                const ev = createGameEvent('CAST_BREAK', unitEventPos(a, engine), {
                     sourceId: a.id,
                     team: a.team,
                     skill: currentSkill,

@@ -6,7 +6,7 @@ import { CCManager } from '../engine/systems/combat/CCManager';
 import { runHitActions } from '../engine/systems/combat/SkillActions';
 import { StatusPresentationSystem } from '../engine/presentation/StatusPresentationSystem';
 import { resetAgentView } from '../engine/core/ViewCommands';
-import { EventPool } from '../engine/events/GameEventPool';
+import { createGameEvent } from '../engine/events/GameEventPool';
 import { selectUnitStatusView } from '../engine/systems/ui/views/status';
 import { statusDisplayKey } from '../engine/core/StatusQueries';
 
@@ -121,7 +121,7 @@ describe('status provenance', () => {
         expect(next.effects[0].sourceAvailability).toBe('UNKNOWN');
         expect(next.effects[0].sourceSkill).toBeNull();
     });
-    it('pool get/release clears every optional status scalar and receipts do not retain events', () => {
+    it('the factory carries every optional status scalar and receipts do not retain events', () => {
         const { engine, target } = fixture();
         const opts: Omit<GameEvent, 'type' | 'pos'> = {
             targetId: target.id, sourceId: 'from', effectKind: 'ROOT', skillId: 'snapshot', skillName: 'name', sourceSide: 7,
@@ -129,16 +129,11 @@ describe('status provenance', () => {
             grantedAmount: 50, removedKindMask: 1, periodicKind: 'DOT', rate: 20, dotVariant: 'BLEED', hazardKind: 'FIRE',
             feedbackKind: 'IMMUNE', statusReason: 'DR',
         };
-        const event = EventPool.get('STATUS_OBSERVATION', { x: 0, y: 0 }, opts);
+        const event = createGameEvent('STATUS_OBSERVATION', { x: 0, y: 0 }, opts);
         for (const key of Object.keys(opts)) expect(event[key], key).toEqual(opts[key]);
         StatusPresentationSystem.process(event, engine.agents);
-        EventPool.release(event);
-        for (const key of Object.keys(opts)) expect(event[key], key).toBeUndefined();
-        const reused = EventPool.get('DAMAGE', { x: 1, y: 2 });
-        expect(reused).toBe(event);
-        for (const key of Object.keys(opts)) expect(reused[key], key).toBeUndefined();
+        event.skillId = 'mutated';
         expect(target.view.statusPresentation.effects.ROOT.duration.skillId).toBe('snapshot');
-        EventPool.release(reused);
     });
     it('STASIS receives its own duration receipt', () => {
         const { engine, a, target, flush } = fixture();

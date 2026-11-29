@@ -24,7 +24,7 @@ import { DEFAULT_SKILL_DB } from '../skillDatabase';
 import { SKILL_SEQUENCES } from '../data/vfx/SkillSequences';
 import { ULT_VISUALS } from '../data/vfx/ult_visuals';
 import { VFX_REGISTRY } from '../data/vfx/VFXRegistry';
-import { VFX_BUDGET } from '../constants';
+import { ULT_FALL, VFX_BUDGET } from '../constants';
 import { Role, Team, type GameEvent, type Skill } from '../types';
 
 const HIT_SKILLS = DEFAULT_SKILL_DB.filter((s) => s.hits !== undefined);
@@ -78,7 +78,7 @@ describe('SkillSequences 的落點時間＝hitOffsets', () => {
         for (const s of HIT_SKILLS) {
             const v = ULT_VISUALS[s.id] as unknown as Record<string, unknown>;
             expect(v.count, s.id).toBeUndefined();
-            expect(v.timing, s.id).toBeUndefined();
+            expect(ULT_FALL[s.id]?.delay, s.id).toBeUndefined();
             expect(v.cadence, s.id).toBeUndefined();
             expect(VFX_REGISTRY[landingFx(s.id)], s.id).toBeDefined();
         }

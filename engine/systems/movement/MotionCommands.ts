@@ -18,6 +18,7 @@ import type { Agent } from "../../core/Agent";
 import type { GameEngine } from "../../game";
 import { HexUtils } from "../../utils";
 import { PHYSICS } from "../../../constants";
+import { PhysicsEngine } from "../../physics/PhysicsEngine";
 
 /** 停止移動：isMoving = false，path 換成新的空陣列；trajectory 保留給預覽與投射物。 */
 export function stopMovement(agent: Agent): void {
@@ -66,9 +67,7 @@ export function dashTo(agent: Agent, q: number, r: number, engine: GameEngine): 
         PHYSICS.VISUAL_JUMP_DASH,
         Math.sqrt(2 * PHYSICS.GRAVITY * (uphill + PHYSICS.DASH_ARC_HEIGHT))
     );
-    if (targetVz > agent.physics.vz) {
-        agent.physics.vz += targetVz - agent.physics.vz;
-    }
+    PhysicsEngine.raiseVerticalVelocity(agent, targetVz);
 }
 
 /**

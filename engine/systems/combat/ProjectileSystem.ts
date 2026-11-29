@@ -24,6 +24,12 @@ export class ProjectileSystem {
     for (let i = 0; i < 60; i++) this.pool.push(this.createEmptyProjectile());
   }
 
+  /** 換局：飛行中的投射物全部歸還。 */
+  public reset(engine: GameEngine) {
+    for (const p of engine.projectiles) this.release(p);
+    engine.projectiles = [];
+  }
+
   public update(dt: number, engine: GameEngine, skillExecutor: SkillExecutor) {
     const list = engine.projectiles;
     for (let i = list.length - 1; i >= 0; i--) {
