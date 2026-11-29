@@ -92,7 +92,7 @@
 - DocDrift：阻擋文件／註解失效路徑、部分檔頭名稱漂移與已移除狀態欄位名稱。（`tests/DocDrift.test.ts`）
 - CoordinateProtocol：以只減不增基準阻擋繞過座標協議的既定違規增加。（`tests/CoordinateProtocol.test.ts`）
 - RngSplit：阻擋模擬／表現亂數流混用，檢查同種子重現。（`tests/RngSplit.test.ts`）
-- ConstantsBarrel：鎖定常數匯出集合與各匯出值的結構快照。（`tests/ConstantsBarrel.test.ts`）
+- ConstantsBarrel：`constants.ts` 只准轉發、各領域檔不得重名匯出、`constants/` 每個檔要嘛被轉發要嘛列明不轉發的理由；不鎖匯出清單與值。（`tests/ConstantsBarrel.test.ts`）
 - LayerBoundary：阻擋受掃描模擬檔案匯入表現層；音訊橋接目錄是測試明列的排除範圍。（`tests/LayerBoundary.test.ts`）
 - WhitepaperDrift：阻擋白皮書佔位符無法在常數匯出解析，並驗證未知佔位符的匯出診斷。（`tests/WhitepaperDrift.test.ts`）
 

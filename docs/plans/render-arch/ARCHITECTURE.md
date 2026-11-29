@@ -34,7 +34,7 @@ engine/render3d/
   lighting/            半球光、主光與陰影、補光、點光池；群系表的套用                [有：前三項]
 ```
 
-參數在 `constants/render3d.ts`，**不經 `constants.ts` 轉發**（只有延後載入的 `engine/render3d/**` 直接 import；理由是轉發檔的匯出被 `tests/constants-snapshot.json` 逐項鎖住，而這些參數還會大改，不是體積問題）；開關的網址鍵在 `RENDER_QUALITY.R3D_QUERY_KEY`。
+參數在 `constants/render3d.ts`，**不經 `constants.ts` 轉發**（只有延後載入的 `engine/render3d/**` 直接 import；不是體積問題。原本的理由是常數快照逐項鎖值，快照 2026-11-30 退役後可以搬回轉發檔，還沒搬；不轉發清單在 `tests/ConstantsBarrel.test.ts`）；開關的網址鍵在 `RENDER_QUALITY.R3D_QUERY_KEY`。
 疊在上面的 2D 不另開目錄：直接呼叫 `RenderPipeline.drawOverlays`（§7）。
 
 邊界規則：
