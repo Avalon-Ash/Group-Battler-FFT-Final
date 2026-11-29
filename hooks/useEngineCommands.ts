@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { GameEngine } from '../engine/game';
 import { UICommand, Role } from '../types';
 
@@ -31,9 +31,6 @@ export function useEngineCommands(engine: GameEngine | null | undefined) {
         [send]
     );
 
-    return {
-        send,
-        editAgent,
-        rebuildAgentAI,
-    };
+    // 同一顆引擎回同一個物件：呼叫端可以直接放進 effect 依賴
+    return useMemo(() => ({ send, editAgent, rebuildAgentAI }), [send, editAgent, rebuildAgentAI]);
 }

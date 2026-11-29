@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo } from 'react';
+import React, { createContext, useCallback, useContext } from 'react';
 import type { GameEngine } from '../engine/game';
 import { useEngineCommands } from './useEngineCommands';
 import { useEngineView } from './useEngineView';
@@ -25,7 +25,5 @@ export function useViewOf<A, T>(selector: (engine: GameEngine, arg: A) => T, arg
 }
 
 export function useCommands() {
-    const engine = useContext(EngineContext);
-    const commands = useEngineCommands(engine);
-    return useMemo(() => commands, [commands]);
+    return useEngineCommands(useContext(EngineContext));
 }
