@@ -28,7 +28,8 @@ C 線量到打光的額外成本（`full − direct`）約 3 ms，其中兩張 C
 ## 後果
 
 - S0：每個直立物每幀在記錄畫布上多跑一次 painter，串流多一趟 GL 繪製（清空加挖洞），著色多讀一張貼圖。串流的兩個通道此時恆為 0，所以打光保真逐像素不變只證明沒有 GL 狀態外洩，不證明記錄與串流的正確性；正確性在搬第一個通道時用逐像素比對驗。實際成本見 `docs/plans/gpu-vfx-mask.md` §7。
-- 手機（WebKit）上 instanced 繪製、`gl.ALPHA` 上傳、記錄畫布覆寫 context 方法都沒有實測。第一次用到某張零件圖的那一幀要上傳它。
+- S2（特效遮罩搬進串流，Canvas 2D 特效遮罩刪掉）：鋪設照兩層混合，平面成員在 GL 暫存裡照世界那一趟再畫一次，每格由 GL 裁成同一個六角（`DrapeHexMask.DRAPE_HEX_RADIUS`），`GroundDrape.maskOnTile` 和 `drawOnTile` 共用逐格邏輯。凍結戰鬥的 `full − direct` 少約 1.1 ms（幾乎都是鋪設）；奧義本身多出來的那段沒有變便宜：特效 painter 每幀在世界與記錄畫布各跑一次，剩下的成本是這份 JS。暫存貼圖不問 FBO 完整性（RGBA8 一定可當 render target；問一次是數 ms 的同步）。玩法標示遮罩（S3）仍是 Canvas 2D。
+- - 手機（WebKit）上 instanced 繪製、`gl.ALPHA` 上傳、記錄畫布覆寫 context 方法都沒有實測。第一次用到某張零件圖的那一幀要上傳它。
 - 通道搬進串流之後，加入新的特效 painter 時只能用 `drawImage` 與凸多邊形 `clip`（其他繪製在打光開啟時不進遮罩，會被當成環境壓暗）；`vfx-strip --lit` 會把它當失敗。
 
 ## 證據
