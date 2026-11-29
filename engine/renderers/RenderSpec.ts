@@ -3,6 +3,7 @@
 // [ARCH] Section 12 also defines per-cell ground information priority.
 // [ARCH] §4: approved status attachments are part of the UNIT assembly.
 // [ARCH] §15: new renderer (engine/render3d/) coordinate contract K1/K2/K3; §1 and §2 apply to the old renderer only.
+// [ARCH] §15: 3D tiles read TERRAIN ops via RenderPipeline.worldOps; screen shifts become height only in WorldSpace.fromTileOp.
 // ║  RenderSpec — 渲染座標協議 SSOT（層序、排序鍵、座標、錨點）║
 // ║  職責：記錄所有「位置／高度／排序／發射點」規則的唯一文件 ║
 // ║  [ARCH] 改到任何一條規則，必須在同一個 commit 更新本檔與  ║
@@ -312,7 +313,13 @@ export class RenderSpec {
         s += "點選（PointerProjector、UnitPick、tapIntent）、HUD 錨點、導播、鏡頭平移縮放因此不分新舊渲染器。\n\n";
         s += "**兩張畫布**：GL 畫布疊在主畫布下面；它的緩衝寬高直接抄主畫布的 width、height（不另乘 dpr、不另取整），CSS 尺寸抄主畫布的 style；同一幀裡 GL 的相機與 2D 疊層讀同一次鏡頭狀態。主畫布每幀清成透明，只畫疊層與 HUD，永遠不當貼圖來源。\n\n";
         s += "**K3 深度取代排序**：同高度時 py 越大（越靠畫面下方）離相機越近。透明物（之後經畫家橋畫的特效、貼花、玩法標示）彼此的先後沿用 RenderList 排好的順序，細則在接上時補進本節。\n\n";
-        s += "**共用的每幀資料**：新舊渲染器都從 RenderPipeline.prepareWorld 取得 UnitFrame 與排好序的 RenderList，疊層與 HUD 都由 RenderPipeline.drawOverlays 畫；新渲染器不另建一份。\n";
+        s += "**共用的每幀資料**：新舊渲染器都從 RenderPipeline.prepareWorld 取得 UnitFrame 與排好序的 RenderList（新渲染器經 RenderPipeline.worldOps 唯讀），疊層與 HUD 都由 RenderPipeline.drawOverlays 畫；新渲染器不另建一份。\n\n";
+        s += "**地塊**（engine/render3d/scene/terrain/TerrainMesh）：每根六角柱對應 worldOps 裡的一個 TERRAIN op（一般格與崩塌中的格；GridRenderStrategy 提交，§3、§5），\n";
+        s += "不另外列舉地圖、不查地形高度（engine.getTerrainHeight 是模擬高度）、不呼叫 §5 的漂浮函式（FLOAT_CALLERS 不增加）。\n";
+        s += "op.ty − 格心 py＝這一幀的螢幕位移（轉場落下、漂浮、崩塌掉落；往下為正）。WorldSpace.fromTileOp 把位移全部換成高度：場景高度＝op.th − 位移，地面位置（X、Z）不動，\n";
+        s += "所以頂面投回螢幕＝(op.tx, op.ty − op.th)，和 TerrainRenderer.drawBlock 畫的頂面同一點、同一個時間點；別處不換算。\n";
+        s += "柱子是剛體：柱深＝op.th ＋ R3D_TILE.BASE_DEPTH，位移只平移整根。崩塌中的格（op.z＜0）照 RenderList.terrainFallFade 變暗（舊管線拿同一個值當 alpha），到 0 不畫。\n";
+        s += "戰場範圍（主光的陰影相機）看 GridCache.tileList，不看這一幀畫了幾根。驗收：tests/Render3DTerrain.test.ts、tests/Render3DContract.test.ts（不查地形高度）。\n";
         return s;
     }
 

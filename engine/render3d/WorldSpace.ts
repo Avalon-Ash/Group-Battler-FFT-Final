@@ -14,6 +14,8 @@
 // ║    （tests/WorldSpace.test.ts 驗 < K2_TOLERANCE_PX）。     ║
 // ║  [ARCH] 兩種 Y 不能混：函式名寫明吃的是投影後的 py         ║
 // ║    （fromProjected）還是未投影的 Y（fromUnprojected）。    ║
+// ║  [ARCH] 地塊的位置讀舊管線排好的 TERRAIN op（fromTileOp）： ║
+// ║    螢幕位移（轉場、漂浮、崩塌）在這裡換成高度，別處不換。  ║
 // ║  [ARCH] 只 import three 的數學型別，不碰後端、後製、DOM，  ║
 // ║    node 測試才跑得起來。                                   ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -62,6 +64,19 @@ export const WorldSpace = {
     fromHex(q: number, r: number, mapConfig: MapConfig, heightPx: number, out: Vector3): Vector3 {
         const p = HexUtils.toPx(q, r, mapConfig);
         return WorldSpace.fromProjected(p.x, p.y, heightPx, out);
+    },
+
+    /**
+     * 一格地塊頂面中心的場景位置，由舊管線排好的 TERRAIN op 換算（RenderSpec §15「地塊」）。
+     * op 的繪製 Y 裡除了格心 py 以外的螢幕位移（轉場落下、漂浮、崩塌掉落）全部換成高度：
+     * 地塊只上下動，地面位置（X、Z）不動。投回螢幕＝(格心 px, drawY − heightPx)，和 Canvas 2D 畫的頂面同一點。
+     * @param q、r op.tq、op.tr
+     * @param drawY op.ty：格心 py 加這一幀的螢幕位移（往下為正）
+     * @param heightPx op.th：這格的地形高度（世界像素）
+     */
+    fromTileOp(q: number, r: number, mapConfig: MapConfig, drawY: number, heightPx: number, out: Vector3): Vector3 {
+        const p = HexUtils.toPx(q, r, mapConfig);
+        return WorldSpace.fromProjected(p.x, p.y, heightPx - (drawY - p.y), out);
     },
 
     /**

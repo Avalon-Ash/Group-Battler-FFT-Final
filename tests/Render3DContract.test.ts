@@ -1,7 +1,8 @@
-// 新渲染器（engine/render3d/，ADR 0037）一路要守的三條，事後補不回來，所以用靜態檢查擋：
+// 新渲染器（engine/render3d/，ADR 0037）一路要守的四條，事後補不回來，所以用靜態檢查擋：
 //   1. three.js 與後製函式庫只准在 engine/render3d/、試作頁與建置工具 import。
 //   2. 座標換算只在 WorldSpace：engine/render3d/ 其他檔案不得自己碰投影常數、格心換算、2D 的高度公式。
 //   3. 不得以 2D 畫布（或由畫布產生的 ImageBitmap）當貼圖來源。
+//   4. 不自己查地形高度（engine.getTerrainHeight 是模擬高度，不含漂浮、轉場、崩塌）：地塊讀 TERRAIN op，單位讀 UnitFrame。
 // 基準都是空的：有違反就紅，沒有豁免清單。
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
@@ -47,6 +48,11 @@ describe('新渲染器的架構契約（engine/render3d/）', () => {
         const offenders = r3dFiles
             .filter((f) => f !== WORLD_SPACE)
             .filter((f) => SPACE_INGREDIENTS.test(read(f)));
+        expect(offenders).toEqual([]);
+    });
+
+    it('不自己查地形高度：地塊讀 TERRAIN op、單位讀 UnitFrame（RenderSpec §15）', () => {
+        const offenders = r3dFiles.filter((f) => /\bgetTerrainHeight\b/.test(read(f)));
         expect(offenders).toEqual([]);
     });
 

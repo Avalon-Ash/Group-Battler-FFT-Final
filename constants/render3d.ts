@@ -67,6 +67,8 @@ export const R3D_TILE = {
     SIDE_BOTTOM_SHADE: 0.25,
     /** 柱子在高度 0 以下再往下延伸多深（場景單位） */
     BASE_DEPTH: 3.5,
+    /** instance 緩衝一次配幾根的倍數（格數變多時整批重建，不逐根長） */
+    CAPACITY_STEP: 64,
 } as const;
 
 /**

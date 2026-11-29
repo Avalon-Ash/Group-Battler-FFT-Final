@@ -9,7 +9,7 @@ import { VisualMath } from '../engine/math/VisualMath';
 import { PointerProjector } from '../engine/math/PointerProjector';
 import { HexUtils, type MapConfig } from '../engine/utils';
 import { createRandomStream } from '../engine/math/rng';
-import { BLOCK_HEIGHT, HEX_SIZE, ISO_SCALE_Y, UI_SETTINGS } from '../constants';
+import { BLOCK_HEIGHT, GRID_TRANSITION_PARAM, HEX_SIZE, ISO_SCALE_Y, UI_SETTINGS } from '../constants';
 import { R3D_SPACE } from '../constants/render3d';
 import type { HexLayout } from '../types';
 
@@ -21,6 +21,8 @@ const MAX_TIERS = 6;
 const MAX_AIR_PX = 220;
 const VIEWPORTS: readonly (readonly [number, number])[] = [[393, 695], [844, 390], [1280, 720], [2560, 1440]];
 const LAYOUTS: readonly HexLayout[] = ['FLAT', 'POINTY'];
+/** 地塊繪製 Y 的螢幕位移取樣範圍：轉場位移的裁切上限（GRID_TRANSITION_PARAM.CULL_OFFSET_PX） */
+const TILE_SHIFT_PX = GRID_TRANSITION_PARAM.CULL_OFFSET_PX;
 
 /** 只記平移與縮放的假 2D context：算出 CameraSystem.applyTransform 之後世界點落在畫布的哪裡 */
 function recordTransform(apply: (ctx: CanvasRenderingContext2D) => void): (x: number, y: number) => { x: number; y: number } {
@@ -86,6 +88,43 @@ describe('WorldSpace：3D 投影與 Canvas 2D 公式等價（K2）', () => {
         const actual = WorldSpace.toCanvas(WorldSpace.fromHex(3, -2, cfg, height, new Vector3()), camera3, lW, lH, { x: 0, y: 0, depth: 0 });
         expect(actual.x).toBeCloseTo(expected.x, 6);
         expect(actual.y).toBeCloseTo(expected.y, 6);
+    });
+
+    it('地塊 op（fromTileOp）：螢幕位移換成高度，頂面投回 Canvas 2D 畫的同一點，地面位置不動', () => {
+        const rand = createRandomStream(SEED + 1);
+        const between = (lo: number, hi: number) => lo + (hi - lo) * rand();
+        const camera3 = new OrthographicCamera();
+        const scene = new Vector3();
+        const ground = new Vector3();
+        const out = { x: 0, y: 0, depth: 0 };
+        let worst = 0;
+        for (let i = 0; i < SAMPLES; i++) {
+            const layout = LAYOUTS[i % LAYOUTS.length];
+            const cfg: MapConfig = { w: 1, h: 1, offsetX: between(-300, 300), offsetY: between(-300, 300), layout };
+            const [lW, lH] = VIEWPORTS[i % VIEWPORTS.length];
+            const q = Math.round(between(-MAP_RADIUS, MAP_RADIUS));
+            const r = Math.round(between(-MAP_RADIUS, MAP_RADIUS));
+            const cell = HexUtils.toPx(q, r, cfg);
+            const th = Math.round(between(0, MAX_TIERS)) * BLOCK_HEIGHT;
+            // 轉場落下、漂浮、崩塌掉落：都是加在繪製 Y 上的螢幕位移（往下為正）
+            const shift = i % 4 === 0 ? 0 : between(-TILE_SHIFT_PX, TILE_SHIFT_PX);
+            const drawY = cell.y + shift;
+
+            const view = { x: between(-800, 800), y: between(-400, 400), zoom: between(UI_SETTINGS.CAMERA_ZOOM.min, UI_SETTINGS.CAMERA_ZOOM.max) };
+            WorldSpace.placeCamera(camera3, view.x, view.y, view.zoom, lW, lH);
+            // Canvas 2D：TerrainRenderer 把頂面畫在 (op.tx, op.ty − op.th)
+            const expected = PointerProjector.worldToCanvas(cell.x, VisualMath.getIsoVisualY(drawY, th), lW, lH, view);
+            const actual = WorldSpace.toCanvas(WorldSpace.fromTileOp(q, r, cfg, drawY, th, scene), camera3, lW, lH, out);
+            worst = Math.max(worst, Math.hypot(actual.x - expected.x, actual.y - expected.y));
+            expect(Math.abs(actual.depth)).toBeLessThan(1);
+
+            // 位移只變成高度：地面位置（X、Z）和沒有位移時相同
+            WorldSpace.fromHex(q, r, cfg, th, ground);
+            expect(scene.x).toBeCloseTo(ground.x, 9);
+            expect(scene.z).toBeCloseTo(ground.z, 9);
+            expect(scene.y - ground.y).toBeCloseTo(-WorldSpace.heightLength(shift), 9);
+        }
+        expect(worst).toBeLessThan(R3D_SPACE.K2_TOLERANCE_PX);
     });
 
     it('未投影 Y（特效粒子存的那一種）和投影後的 py 對到同一個場景點', () => {

@@ -21,6 +21,8 @@
 // ║  drawOverlays、drawBlackout 是公開的：新渲染器             ║
 // ║  （engine/render3d/Render3D，RenderSpec §15）也呼叫它們，   ║
 // ║  自己畫世界；draw 是舊管線的完整流程，行為不變。           ║
+// ║  [ARCH] worldOps：prepareWorld 排好的 op 的唯讀視圖；新     ║
+// ║  渲染器的地塊讀 TERRAIN op（位置、轉場、漂浮、崩塌）。      ║
 // ╚══════════════════════════════════════════════════════════╝
 
 
@@ -32,7 +34,7 @@ import { TacticalRenderer } from "./tactical";
 import { HUDRenderer } from "./HUDRenderer";
 import { UnitFrameStore, type FrameInterpolation } from "./frame/UnitFrame";
 import { PostProcessor } from "./PostProcessor"; 
-import { RenderList, RenderOpType, type RenderOp } from "./RenderList";
+import { RenderList, RenderOpType, type RenderOp, type RenderOpsView } from "./RenderList";
 import { SilhouetteMask } from "./units/SilhouetteMask";
 import { GroundDrapeLayer } from "./GroundDrape";
 import { RenderDispatcher } from "./RenderDispatcher";
@@ -320,6 +322,14 @@ export class RenderPipeline {
         }
 
         this.drawWorldTail(ctx, engine, t);
+    }
+
+    /**
+     * prepareWorld 排好序的這一幀 op（唯讀）。新渲染器的地塊讀其中的 TERRAIN op：位置、轉場位移、漂浮、崩塌
+     * 都已經在 op 裡（GridRenderStrategy），不另外算（RenderSpec §15）。下一次 prepareWorld 會覆寫。
+     */
+    public get worldOps(): RenderOpsView {
+        return this.renderList;
     }
 
     /**

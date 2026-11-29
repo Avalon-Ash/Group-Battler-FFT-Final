@@ -122,7 +122,7 @@ export class Render3D {
         WorldSpace.placeCamera(this.camera, center.x, center.y, renderer.camera.zoom, lW, lH);
         const tiles = renderer.tactical.gridCache;
         tiles.ensure(engine);
-        this.terrain.sync(engine, tiles.tileList);
+        this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);
         this.lastInfo = this.backend.render(this.scene, this.camera);
