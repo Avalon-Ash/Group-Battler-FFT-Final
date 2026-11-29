@@ -93,14 +93,14 @@ TACTICAL.OS 是一套可在瀏覽器中執行的 **5v5 Hex 戰術設計驗證平
 
 ## 系統架構
 
-整個引擎以 `GameEngine` 為核心，採 **單一真相來源（SSOT）** 原則設計，系統之間透過 `EventBus` 溝通，避免直接耦合。UI 只能透過 `UICommandSystem` 寫入引擎。
+整個引擎以 `GameEngine` 為核心，採 **單一真相來源（SSOT）** 原則設計。要改別的系統擁有的狀態，呼叫擁有者開的 API；`EventBus` 只做通知，模擬層不訂閱（`UI_COMMAND` 除外）。UI 只能透過 `UICommandSystem` 寫入引擎（`docs/adr/0027-direct-owner-calls-and-order-intake.md`）。
 
 ```
 ├── engine/
 │   ├── game.ts              ← [Facade] 主引擎：系統整合與 tick 迴圈
 │   ├── renderer.ts          ← [Facade] 渲染器根節點（持有 RenderPipeline、VFX、HUD）
 │   ├── behaviorTree.ts      ← 行為樹框架（Selector / Sequence / Leaf）
-│   ├── core/
+│   ├── core/                ← 單位資料與跨系統共用件（指令、回放、快照、效果槽位）
 │   │   └── Agent.ts         ← 單位實體（純資料：狀態、技能、AI 樹掛載點）
 │   ├── ai/
 │   │   ├── ModeMachine.ts       ← 狀態拓樸：依 data/ai_profiles.ts 的 AI_MODE_GRAPH 切模式
@@ -115,6 +115,8 @@ TACTICAL.OS 是一套可在瀏覽器中執行的 **5v5 Hex 戰術設計驗證平
 │   │   ├── unit/RagdollFactory.ts ← Ragdoll 快照
 │   │   ├── audio/AudioSystem.ts ← 遊戲事件 → 音效 Cue、BGM 切換
 │   │   ├── ui/UICommandSystem.ts← UI 寫入引擎的唯一閘門（UI_COMMAND 事件）
+│   │   ├── orders/OrderIntake.ts← 玩家指令的套用點（打斷前搖、停步、寫入指令）
+│   │   ├── match/               ← 對局流程（展示回合、隨機戰場、PLAY）與佈陣
 │   │   ├── agentManager.ts      ← 單位生命週期：生成、唯一死亡入口、死亡計時、回收
 │   │   ├── ZoneSystem.ts        ← 大逃殺縮圈：Flood-fill 深度、地形崩落、墜落出局
 │   │   ├── PhysicsSystem.ts     ← 物理積分：衝量、重力、自由落體
@@ -141,7 +143,9 @@ TACTICAL.OS 是一套可在瀏覽器中執行的 **5v5 Hex 戰術設計驗證平
 │   │   ├── units/               ← 精靈單位（SpriteUnitRenderer、SpriteAtlasStore）、詠唱光環、AOE 預警、死亡
 │   │   ├── grid/                ← 地形（烘焙快取）、格線疊層、危害（零件層）
 │   │   ├── status/              ← 狀態零件層（腳下／身體／頭頂）、護盾稜柱
-│   │   └── hud/                 ← 血條（預烘焙 sprite）、量表、浮動文字
+│   │   ├── hud/                 ← 血條（預烘焙 sprite）、量表、浮動文字
+│   │   └── lighting/            ← WebGL2 打光與後製通道、GL 遮罩
+│   ├── render3d/            ← 新的全 3D 渲染器（three.js，旗標 ?r3d=1；backend/、lighting/、scene/terrain/）
 │   ├── graphics/            ← 程序化材質（materials/NoiseLib、MaterialPainter）、Token／環境 Sprite 工廠
 │   ├── audio/AudioEngine.ts ← Web Audio 共享引擎（擁有者計數、BGM 請求序號、手勢與被打斷後喚醒）
 │   ├── events/              ← EventBus、GameEventPool（物件池，避免 GC 壓力）
@@ -161,8 +165,8 @@ TACTICAL.OS 是一套可在瀏覽器中執行的 **5v5 Hex 戰術設計驗證平
 ├── tests/                   ← Vitest 確定性單元測試
 ├── tools/                   ← UI e2e、效能量測與渲染保真腳本、特效截圖、批次對戰平衡模擬（balance/）、音訊預覽
 ├── types.ts                 ← 全域型別契約（VFX schema 另見 types/VFXSchema.ts）
-├── constants/               ← 全域參數 SSOT，依領域分檔（geometry、combat、palette、units、hud、terrain、vfx、ui、render、audio）
-├── constants.ts             ← 只轉發 constants/*.ts（import 一律從這裡）
+├── constants/               ← 全域參數 SSOT，依領域分檔（geometry、combat、palette、units、hud、terrain、vfx、ui、render、lighting、audio、ai；新渲染器的 render3d）
+├── constants.ts             ← 只轉發 constants/*.ts（import 一律從這裡；render3d 不經這裡，直接匯入）
 └── .github/workflows/       ← GitHub Pages 自動部署
 ```
 
@@ -202,7 +206,7 @@ TACTICAL.OS 是一套可在瀏覽器中執行的 **5v5 Hex 戰術設計驗證平
 | 框架 | React 19 + TypeScript 5.8 |
 | 建置 | Vite 6 |
 | 測試 | Vitest 單元測試、Playwright（`playwright-core` + Edge）UI e2e 與渲染保真比對 |
-| 渲染 | HTML5 Canvas（自製 2.5D Isometric 渲染器，零外部圖形依賴；不使用 WebGL／Three／Pixi） |
+| 渲染 | HTML5 Canvas 2D 畫世界（自製 2.5D Isometric 渲染器），打光開啟時之上有 WebGL2 打光與後製通道；新的全 3D 渲染器（three.js＋`postprocessing`，`engine/render3d/`）在旗標 `?r3d=1` 後面，功能還沒搬齊（進度見 `docs/plans/render-arch.md`；`docs/adr/0037-realtime-3d-world-renderer.md`） |
 | 美術 | KayKit／Kenney 3D 模型預渲染的單位、障礙物與地表裝飾圖集，貼圖地形（CC0／CC-BY，見 `CREDITS.md`）；特效與天氣是程式烘焙的六角零件 |
 | 音訊 | Web Audio（共享 AudioContext，事件驅動音效與 BGM） |
 | AI 協作開發 | 企劃主導：設計決策 → AI 實作 → 模擬器驗證（見下方「開發協作」） |
@@ -267,7 +271,7 @@ npm run perf:frames  # 真實幀間隔（平穩戰鬥／特效壓力／展示，
 | `AGENTS.md` | 實作代理（IDE 的 Gemini 等） | 嚴格的架構不變式、禁止事項、Git 與測試紀律、驗證流程 |
 | `CLAUDE.md` | 主代理（Claude Code） | 角色分工、少數鐵律、子代理與模型分級 |
 | `.claude/agents/*.md` | Claude Code 子代理 | 搜尋／執行／審查三種子代理，各自鎖定模型與權限 |
-| `docs/HANDOFF.md` | 主代理 | 目前的分支、進行中的工作、審查教訓、待辦池 |
+| `docs/HANDOFF.md` | 主代理 | 只放還沒做、還沒確認、還沒決定的事（完成紀錄在 `docs/WORKLOG.md`，工作方法與審查教訓在 `docs/METHODOLOGY.md`） |
 | `docs/*_AGENT_PROMPT.md` | 實作代理 | 單輪任務合約（合併後刪除，歷史在 git） |
 
 分工：主代理負責設計、審查與合併；長時間的機械性實作交給實作代理，在獨立分支完成後由主代理審查 diff 並本機實跑驗證，經使用者同意才合併進 `main`。

@@ -336,3 +336,8 @@ CC 施加者是 `combat/CCManager.ts`，衰減者是 `status/ControlSystem.ts`�
 
 驗證：lint、`vitest --dir tests` 589 全綠、build、保真 6 場景 0 差異、`br-soak --seeds=10 --shrinkInterval=3 --assert-ghost --assert-idle` 10/10。
 未做（可選）：P11 渲染系統搬到 `engine/presentation/`、P12 視覺欄位改 `agent.view` 子物件（都是機械性大搬移）。
+
+後續（2026-11-30 補記，上面各節的紀錄不改）：
+- P11 已做：commit `b2ac263f`（2026-10-19）把表現層系統搬到 `engine/presentation/`。
+- P12 已做：ECS-lite S3（見本檔開頭的現況）。
+- `escapeCooldown` 已在 commit `748815c8`（2026-11-02）移除；§1、§3、§4 與 P10 列提到它的地方只反映當時狀態。
