@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useSyncExternalStore } from 'react';
 import { WindowId, WindowRect } from '../../../types';
 import { UI_WINDOW } from '../../../constants';
 import { WINDOW_DEF_MAP } from '../../../data/ui/windows';
@@ -21,20 +21,35 @@ export interface ToolWindowProps {
     onClose?: () => void;
 }
 
-function readViewport(): { width: number; height: number } {
-    return typeof window !== 'undefined'
-        ? { width: window.innerWidth, height: window.innerHeight }
-        : UI_WINDOW.FALLBACK_VIEWPORT;
+// 關著的視窗仍掛在樹上（回傳 null）：訂閱瀏覽器事件只在開著時做；打開那次 render 直接讀現值
+const subscribeNothing = () => () => undefined;
+
+function subscribeResize(onChange: () => void): () => void {
+    window.addEventListener('resize', onChange);
+    return () => window.removeEventListener('resize', onChange);
 }
 
-function useViewportSize(): { width: number; height: number } {
-    const [viewport, setViewport] = useState(readViewport);
-    useEffect(() => {
-        const onResize = () => setViewport(readViewport());
-        window.addEventListener('resize', onResize);
-        return () => window.removeEventListener('resize', onResize);
-    }, []);
-    return viewport;
+function coarsePointerQuery(): MediaQueryList | null {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(pointer: coarse)')
+        : null;
+}
+
+function subscribeCoarsePointer(onChange: () => void): () => void {
+    const mq = coarsePointerQuery();
+    mq?.addEventListener?.('change', onChange);
+    return () => mq?.removeEventListener?.('change', onChange);
+}
+
+const readWidth = () => (typeof window !== 'undefined' ? window.innerWidth : UI_WINDOW.FALLBACK_VIEWPORT.width);
+const readHeight = () => (typeof window !== 'undefined' ? window.innerHeight : UI_WINDOW.FALLBACK_VIEWPORT.height);
+const readCoarsePointer = () => coarsePointerQuery()?.matches ?? false;
+
+function useViewportSize(active: boolean): { width: number; height: number } {
+    const subscribe = active ? subscribeResize : subscribeNothing;
+    const width = useSyncExternalStore(subscribe, readWidth, readWidth);
+    const height = useSyncExternalStore(subscribe, readHeight, readHeight);
+    return useMemo(() => ({ width, height }), [width, height]);
 }
 
 export const ToolWindow: React.FC<ToolWindowProps> = ({
@@ -51,23 +66,17 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
     const state = useWindowState(id);
     const actions = useWindowActions();
     const topmostOpenId = useTopmostOpenWindowId();
-    const [isCoarsePointer, setIsCoarsePointer] = useState(
-        () => typeof window !== 'undefined' &&
-            typeof window.matchMedia === 'function' &&
-            window.matchMedia('(pointer: coarse)').matches
+    const isOpen = state?.isOpen ?? false;
+    const isCoarsePointer = useSyncExternalStore(
+        isOpen ? subscribeCoarsePointer : subscribeNothing,
+        readCoarsePointer,
+        readCoarsePointer,
     );
-    useEffect(() => {
-        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-        const mq = window.matchMedia('(pointer: coarse)');
-        const update = () => setIsCoarsePointer(mq.matches);
-        mq.addEventListener?.('change', update);
-        return () => mq.removeEventListener?.('change', update);
-    }, []);
 
     const def = WINDOW_DEF_MAP[id];
     const displayTitle = title ?? def?.title ?? id;
     const minSize = def?.minSize;
-    const viewport = useViewportSize();
+    const viewport = useViewportSize(isOpen);
     const isNarrow = viewport.width <= UI_WINDOW.SHEET_BREAKPOINT;
 
     // Display rect is derived, never written back to the store: a saved layout survives a small
