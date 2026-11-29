@@ -1,0 +1,89 @@
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║  proto3d/flags — 試作頁的網址旗標                                ║
+// ║  職責：讀寫 ?r=…&units=… 這些開關；改任何一個就重新載入，        ║
+// ║        讓每一組設定都是乾淨的冷啟動（量測才能互相比）。          ║
+// ╚══════════════════════════════════════════════════════════════════╝
+
+import { DPR, LIGHT_POOL, UNITS, type LookName } from './config';
+
+/** webgl＝WebGLRenderer；webgpu＝WebGPURenderer 的 WebGPU 後端；webgpu-gl＝WebGPURenderer 強制 WebGL2 後端 */
+export type RendererKind = 'webgl' | 'webgpu' | 'webgpu-gl';
+export type UnitMaterialKind = 'toon' | 'pbr';
+
+export interface Flags {
+    renderer: RendererKind;
+    units: number;
+    lights: number;
+    dpr: number;
+    look: LookName;
+    material: UnitMaterialKind;
+    outline: boolean;
+    shadows: boolean;
+    /** 陰影每幾幀更新一次 */
+    shadowEvery: number;
+    bloom: boolean;
+    fog: boolean;
+    hud: boolean;
+    /** 單位子網格合併成一個（關掉可看合併省了多少） */
+    merge: boolean;
+}
+
+const RENDERERS: readonly RendererKind[] = ['webgl', 'webgpu', 'webgpu-gl'];
+const LOOK_NAMES: readonly LookName[] = ['bright', 'dusk', 'dark'];
+const MATERIALS: readonly UnitMaterialKind[] = ['toon', 'pbr'];
+
+function pick<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
+    return allowed.includes(value as T) ? (value as T) : fallback;
+}
+
+function num(value: string | null, fallback: number): number {
+    const n = value === null ? NaN : Number(value);
+    return Number.isFinite(n) ? n : fallback;
+}
+
+function bool(value: string | null, fallback: boolean): boolean {
+    return value === null ? fallback : value !== '0';
+}
+
+export function readFlags(search: string = location.search): Flags {
+    const q = new URLSearchParams(search);
+    return {
+        renderer: pick(q.get('r'), RENDERERS, 'webgl'),
+        units: num(q.get('units'), UNITS.COUNT_DEFAULT),
+        lights: num(q.get('lights'), LIGHT_POOL.DEFAULT),
+        dpr: num(q.get('dpr'), DPR.DEFAULT_CAP),
+        look: pick(q.get('look'), LOOK_NAMES, 'dusk'),
+        material: pick(q.get('mat'), MATERIALS, 'toon'),
+        outline: bool(q.get('outline'), false),
+        shadows: bool(q.get('shadows'), true),
+        shadowEvery: Math.max(1, num(q.get('shadowEvery'), 1)),
+        bloom: bool(q.get('bloom'), true),
+        fog: bool(q.get('fog'), true),
+        hud: bool(q.get('hud'), true),
+        merge: bool(q.get('merge'), true),
+    };
+}
+
+export function flagsToQuery(f: Flags): string {
+    const q = new URLSearchParams({
+        r: f.renderer,
+        units: String(f.units),
+        lights: String(f.lights),
+        dpr: String(f.dpr),
+        look: f.look,
+        mat: f.material,
+        outline: f.outline ? '1' : '0',
+        shadows: f.shadows ? '1' : '0',
+        shadowEvery: String(f.shadowEvery),
+        bloom: f.bloom ? '1' : '0',
+        fog: f.fog ? '1' : '0',
+        hud: f.hud ? '1' : '0',
+        merge: f.merge ? '1' : '0',
+    });
+    return `?${q.toString()}`;
+}
+
+/** 改一個旗標並重新載入 */
+export function reloadWith(current: Flags, patch: Partial<Flags>): void {
+    location.search = flagsToQuery({ ...current, ...patch });
+}
