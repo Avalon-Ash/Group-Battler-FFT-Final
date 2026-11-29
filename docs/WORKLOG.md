@@ -1648,3 +1648,10 @@
 - **驗證**：`tests/ReplayIO.test.ts` 11 則（新增 8 則，修前 7 則紅）；e2e `runReplayNoticeSuite`（`--only=replay-notice`，五種組合、可視區、關閉、關掉後回放繼續）全過。B 線在工作樹跑 lint、`npm test`（1754 則）、build（256.4 kB）、knip；`--only=play` 另有 PLAY K4 偶發一項（單跑 iPhone 橫向那組過）與工作樹字型 403。指揮在合併結果上重跑 lint、test、build。
 - **沒驗**：真的 K2 之前錄的回放的畫面；手機版面；`perf:frames` 的 `replay_magma20` 數字。
 - **回退**：revert 本節的合併 commit；新欄位選填，舊檔照常載入。
+
+### EK. 2026-11-29 文件對齊與清理（B 線 Opus 5.5 子代理，分支 `chore/docs-tidy`，工作樹 `_wt_soak_hang`，從 main `44468ce3`；使用者：「把落後文件補齊；整理專案，把沒用的剔除」）
+- **補齊**：HANDOFF §1 打光段與工具清單、§2 只留還開著的（PLAY 操控、O 第 2／3／5／8 點、D、K）、§3 加今晚上線的六項；PROJECT_MAP 補打光模組、`releaseCanvas`、回放規則與新量測工具；DECISIONS 補單位受光收下、回放 `rules`；VFX_PIPELINE_MAP 加「打光開啟時」一節；白皮書、視覺路線圖補打光；BAKED_RENDERING_DESIGN 的「WebGL 絕對禁止」改成 ADR 0029 的界線；`backup/*` 分支在現行文件改成 `archive/*` 標籤（使用者 11-29 把分支轉成標籤）。HANDOFF §1「下一個節號」那條與 §2 O 第 1 點沒動（A 線 drape-hexclip 會改）。
+- **刪掉**：`docs/BAKE_P2_AGENT_PROMPT.md`（規則搬進 BAKED_RENDERING_DESIGN §4.2）、`docs/plans/oncast-motion-decoupling.md`（已完成，DN）。HANDOFF D 的「Pages 部署」那條：拆 job 後 11-24～11-29 push 33 次第一次就成功（`gh run list --workflow deploy.yml --limit 40`），照它自己寫的條件刪掉。
+- **補記（原本只寫在 HANDOFF §2 O 第 5 點）**：打光那組保真基準 11-29 重錄（`765d449c`，直接在 main 上、接在 unit-light 合併 `5a6174fe` 之後）：12a、vfx-fix、unit-light 之後；重錄前照 `docs/plans/fidelity-text.md` §7 白天驗證（主顯示器 DISPLAY1；加文字旗標白天對半夜 0 差，ICE 7～15 px 雜訊；不加旗標白天對舊基準 0 差，凌晨的文字漂移是螢幕休眠時主顯示器換成內顯）；Canvas 2D 那組沒重錄（battle_frozen 在旗標下 0.002）；重錄後 `perf:guard` 全過。差異圖在工作樹 `_wt_lit_plan` 的 `tools/ui-e2e/out/rebase-lit/`（不進版控）。
+- **閘門**（工作樹，HEAD 在文件 commit 之前）：`npm run lint`、`npm run knip`、`npm run build`（進入點 256.4／257.5 kB）、`npm test`（191 檔 1755 項）都 exit 0。不動程式，沒跑 e2e、perf。
+- **回退**：revert 本分支的 commit（只有文件）。

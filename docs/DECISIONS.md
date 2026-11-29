@@ -16,6 +16,8 @@
 - 打光的合成對特效像素的亮部改用保色相的色調映射（特效權重經 HDR 貼圖的 alpha 傳到合成，權重 0 的像素照舊）；部分修訂 0029「色調映射」那一條（2026-11-29，打光下特效被壓成奶白），詳見 [0033](adr/0033-effect-hue-preserving-tonemap.md)。
 - 打光的特效遮罩與玩法標示遮罩改成依繪製順序由 WebGL 畫的一張串流貼圖（r＝特效、g＝玩法標示），painter 在記錄畫布上原樣重跑一次、記下每次貼圖；一個通道一次搬完，記不下來的繪製計數當失敗；補 0032 的範圍（2026-11-29，C 線量到兩張 Canvas 2D 遮罩占打光額外成本 2.1～2.5 ms），詳見 [0034](adr/0034-mask-stream-in-draw-order.md)。
 
+- 2026-11-29：打光下單位改成只打在單位上的方向主光（`UNIT_KEY`，左側）、腳前光打在單位身上只剩兩成（地上的光池不變）、補光降低偏冷、VOID 另有群系覆寫，棋座（陣營色框）進玩法標示遮罩；四輪盲評都沒全過（一位評審判暗底上的深色單位較難認），使用者看一般鏡頭對照板說「肉眼看沒有問題」收下（WORKLOG §2 EC）。之後要調的方向在 HANDOFF §2 O 第 2 點。
+
 ## 2. 素材策略與授權
 - 單位：AI 逐張生圖已放棄，改 KayKit 預渲染（Blender 可攜版在 `_asset_staging`）。AI 圖只用於地形材質與日後圖示。
 - 障礙物：選 CC0 3D 套件預渲染（KayKit Forest Nature／Dungeon Remastered／Medieval Hexagon、Kenney Nature Kit），不走改良程序化（`VISUAL_ROADMAP.md` D1）。
@@ -98,6 +100,7 @@
 - 遊戲指令於戰鬥中下一個 tick 開頭套用並記錄（2026-11-09，L1），詳見 [0015](adr/0015-game-commands-at-tick-start.md)。
 - 固定步長 1/60 秒與倍率控制（2026-11-09，L3），詳見 [0016](adr/0016-fixed-timestep-and-timescale.md)。
 - 回放以「開戰快照＋種子＋開戰後指令」為單位（2026-11-17，契約 S2），詳見 [0018](adr/0018-replay-snapshot-seed-commands.md)。
+- 回放檔多一個選填的 `rules`（行為指紋基準檔 `tools/balance/fingerprint.baseline.json` 的雜湊，建置時注入）；載入時規則不同、或舊檔沒有 `rules` 而且 build 也不同，畫面出提示卡（可關、不擋操作）（2026-11-29 使用者同意改格式，WORKLOG §2 EJ）。理由：K2 之前錄的回放在現行重播會不同，原本只在 console 警告。
 - undo 與 seek 用從開戰快照重跑、不做中途快照（2026-11-17，契約 S3），詳見 [0019](adr/0019-undo-by-rerun.md)。
 - 固定步長之上僅於 `UnitFrameStore.build` 做畫面插值（2026-11-17，契約 R1），詳見 [0020](adr/0020-frame-interpolation-in-unit-frame-store.md)。
 - 玩家操控＝換一張模式圖、即時可暫停下令、無指令時原地堅守（2026-11-17，契約 G3），詳見 [0022](adr/0022-player-control-mode-graph-and-orders.md)。
