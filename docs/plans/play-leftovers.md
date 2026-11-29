@@ -46,3 +46,10 @@
   3. 需要動的檔：`types.ts`（`ReplayFile`）、`engine/core/Replay.ts`、`engine/presentation/ReplayIO.ts`、`hooks/useGameApp.ts`、一個 UI 元件、`tests/Replay*.test.ts`；`public/replays/bench-magma-20.json` 要重錄（它是效能基準，不是行為基準）。
   4. 回退：新欄位是選填，刪掉欄位與提示即回到現況。
 - **沒驗的**：K2 之後其他規則改動（K3 觸控、DM／DN 的點選規則）是否也讓舊檔不同沒分開量（它們不進模擬或只影響玩家指令）；有玩家指令的舊回放（含 `ORDER_*`）是否也走出不同結局沒測（這次那份有 3 個佈陣指令，沒有 `ORDER_*`）；`?replay=` 開機路徑沒在瀏覽器實跑。
+
+## 閘門與環境
+
+- 第 1 項測試後來又加了一條：起手後再跑 60 tick（`RETREAT_ORDER_SETTLE_TICKS`），主角至少退 1 格（位移真的落地，六招都過）。
+- `npm run lint`、`npm run build`（進入點 256.1／257.5 kB）、`npm run knip`、`npm test`（191 檔 1746 則）皆 exit 0，沒有接管線。
+- `node tools/ui-e2e/with-heavy.mjs --who=B --what=play-leftovers-e2e-play -- node tools/ui-e2e/windows.e2e.mjs --only=play`：99 PASS、1 FAIL（`no console/page errors`，字型檔經 `node_modules` junction 回 403，已知的工作樹環境問題）。`engine/game.ts` 動了 tick 內事件清空的順序，所以另跑 `runtime-smoke`：PASS（0 page errors，引擎前進，畫面變動）。
+- 三點 diff（`git diff main...HEAD --stat`）沒有 `engine/renderers/**`、`engine/graphics/**`、`tools/ui-e2e/baseline/**`；`engine/game.ts` 是唯一的產品程式變動（Facade 例外，見 §2）。
