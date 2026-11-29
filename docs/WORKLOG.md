@@ -1673,3 +1673,18 @@
 - **稽核書點到、這一步就收掉的**（`docs/plans/walls-audit-recommendations.md` A1、A2.3）：上傳計數器整頁只裝一次（重複建立不會把 WebGL 的 prototype 包兩層）；預算測試只掃已追蹤的檔，所以新檔先 `git add` 再跑過一次 `npm test`。
 - **回退**：revert 本節的 commit；新渲染器整個在旗標後面，`RenderPipeline` 的抽段與 `getViewCenter` 是等價重排。
 
+### EN. 2026-11-30 新渲染器第 2 步：地形（主席 Fable 5.2，分支 `feat/r3d-terrain`，從 main `376a4e51`；開案書 `docs/plans/render-arch.md` §5.1 第 2 步，稽核計劃 `docs/plans/walls-audit-response.md` A2.1）
+
+- **做了什麼**：`?r3d=1` 下真實地圖的地塊有五個地形的配色、漂浮、崩塌、轉場落下。兩個 commit：`d6ef9d89`（A2.1）、`a3451835`（群系表與工具）。沒帶旗標的預設路徑不變。
+- **A2.1（地塊讀 TERRAIN op）**：`TerrainMesh` 不再讀 `engine.getTerrainHeight`，每根柱子對應 `RenderPipeline.worldOps`（新開的唯讀介面）裡的一個 TERRAIN op；`WorldSpace.fromTileOp` 把 `op.ty − 格心 py` 的螢幕位移（轉場、漂浮、崩塌掉落）全部換成高度，地面位置不動，所以頂面投回螢幕＝`(op.tx, op.ty − op.th)`，和 `TerrainRenderer` 畫的同一點、同一個時間點。op 夠用，沒有另外公開繪製用高度。柱子是剛體（柱深＝`op.th`＋`R3D_TILE.BASE_DEPTH`）；崩塌淡出規則集中成 `RenderList.terrainFallFade`，舊管線當 alpha、新渲染器當亮度（instance 沒有逐根的不透明度），到 0 不畫。沒有新增 `floatBobAt`／`isFloatingBiome` 的呼叫端；`engine/render3d/` 進了 `CoordinateProtocol` 的 `VISUAL_SCOPE`；`Render3DContract` 加一條「不查地形高度」。`RenderSpec` §15 加「地塊」。
+- **群系表**：`constants/render3d.ts` 的 `R3D_BIOMES`，五個 `textureType` 各一列（背景、半球光、主光、補光、霧、曝光、地塊頂面與側面底色、每格亮度雜訊），取代暫定的 `R3D_LOOK`。唯一的套用點 `engine/render3d/lighting/BiomeLook`：照 `engine.currentScene.textureType` 套到背景、線性霧、三盞光、曝光、地塊材質，換地形時整組內插 0.5 秒。方向照開案書 §2.1「黃昏的桌上模型」：環境光偏冷壓低、主光偏暖、背景近黑。地塊加了頂面外圈的倒角（當格線）、頂面與側面分兩個材質、每格固定的亮度雜訊；柱深 3.5 → 2.4。
+- **配色怎麼定的**：主席看 `npm run r3d:shots` 的對照板調了三輪（第一輪冰原太亮、熔岩太暗；第二輪熔岩太橘和沙漠太像、陰影處的藍太飽和；第三輪收下）。只有地塊、沒有單位與特效時定的，第 6 步重看。
+- **量到的**（`npm run r3d:shots`，1600×900、DPR 1、RTX 4070，12×8 的隨機地圖 169 格；頂面中心 7×7 像素的 Rec.709 亮度，0～255）：VOID 63.7、FOREST 70.3、ICE 91.9、MAGMA 53.5、DESERT 80.1（舊管線的地塊亮度預算是 45～90）。漂浮：戰鬥時間前進 1 秒，VOID、MAGMA 有像素變動，FOREST、ICE、DESERT 逐像素相同。每張圖畫的柱數＝地圖格數（169），21 個 draw call，穩態畫布上傳 0。地圖每次執行不一樣（鏡頭縮放 0.78～0.89），亮度數字跨次會差幾點。
+- **新工具**：`npm run r3d:shots`（`tools/ui-e2e/r3d-shots.mjs`）：五個地形各拍合成與只有 GL 兩張、量頂面亮度；轉場（暫時蓋掉 `matchFlow.transition`，進場退場各 3 張）與崩塌（前排六格各給一個掉落深度）只拍圖給人看；上面的檢查不過就退出碼 1。
+- **順帶修的量測工具**：`runtime-smoke --query=r3d=1` 的對位檢查偶發紅（某次 3.449 px）：高低差讓兩顆標記在畫面上靠到一顆落進另一顆的搜尋框，重心被拉偏。改成選標記時要求畫面上的點彼此隔開（搜尋框半邊長的 1.6 倍），容許值 0.5 px 與顏色門檻都沒動；失敗時印出每顆的偏差。修後連跑 3 次都是 0.047 px。
+- **實跑**（都在主資料夾、RTX 4070）：`runtime-smoke --query=r3d=1`（active、對位 0.047 px、context 遺失還原、穩態畫布上傳 0）與不帶旗標的 `runtime-smoke` 過。`npm run perf:guard`：Canvas 2D 六張 meanAbsDiff 0.207／0.695／0.359／0.668／0.529／0.002（門檻 0.8，和 EM 那次同值），打光六張 0.001／0.000／0.000／0.001／0.000／0.007（門檻 0.01），效能對照過。`npm run ios:sim`（`index.html?r3d=1&mute`）：全綠；穩態畫布上傳 0 次／1459 幀、貼圖記帳 84.4 MB、內顯平均 121.6 FPS、WebKit 0 錯誤 132 幀。畫布記帳 140.2 MB 524 張（EM 那次 75.3 MB 661 張）：這些是舊 store 在模組載入與抽陣容時建的畫布，新渲染器沒有建畫布（契約測試擋），差在哪沒查。警告一則：用到裝置設定檔沒有的擴充 `OES_texture_float_linear`、`WEBGL_multisampled_render_to_texture`（EM 那次有沒有這則沒記）。
+- **閘門**：`npm run lint`、`npm test`（195 檔 1776 項）、`npm run knip`、`npm run build`（進入點 255.9／257.5 kB，沒變）。新測試：`tests/Render3DTerrain.test.ts`（頂面投到 Canvas 2D 的同一點、剛體、崩塌淡出、0 根、戰場範圍）、`tests/Render3DBiome.test.ts`（每個地形一列、每個欄位都送出去、內插、頂面受光亮度不超過泛光門檻的 0.6）、`WorldSpace.test` 加 `fromTileOp` 的 400 組取樣。
+- **誰做的**：開案時打算把「`TerrainMesh` 改讀 op」與截圖工具派給 agy Neon；實際上前者只有三十幾行、後者是調配色當下就要用的，兩者都接在主席寫好的紅色驗收後面，主席自己做了，沒有派工（Gemini 池 5 小時窗當時剩 31.8%，接近偏低線）。
+- **看得到、沒做**：3D 地塊沒有貼圖、地表細節、液面、崖邊亮邊、島嶼底座的鐘形深度；背景只有單色（舊的星河、極光、環境粒子不畫）；崩塌中的格是變暗不是變透明；霧跟著鏡頭走、不是高度霧；陰影處的頂面只吃半球光，顏色偏冷偏飽和；影子邊緣的階梯（EM 就有）。清單在 `docs/plans/render-arch/ARCHITECTURE.md` §8、§11 第 5 點。
+- **沒驗**：真的轉場（展示模式換場）與真的縮圈崩塌在 `?r3d=1` 下的連續畫面（工具是把狀態塞進去拍靜止圖）；換地形時 0.5 秒內插的畫面（只有單元測試）；POINTY 排列的地圖；使用者還沒看過圖。
+- **回退**：revert 本節的兩個 commit；新渲染器整個在旗標後面。`RenderDispatcher` 改讀 `terrainFallFade` 是等價搬移（保真十二張和 EM 同值）。

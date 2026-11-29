@@ -2,7 +2,7 @@
 
 > 這份是 2026-11-29～30 架構討論的定稿：三方研究的共識、使用者之後改的流程、以及主席讀碼後定的接法。
 > 位階：ADR 0036、0037、0038 是決定；開案書 `docs/plans/render-arch.md` 是範圍與順序；本檔講「怎麼組起來」。三者衝突時以 ADR 為準並回來改本檔。
-> 開案書 §5.1 的第 1 步（地基）2026-11-30 做完，`engine/render3d/` 現在有的東西見 §3；其餘描述的是要蓋的東西。標「未定」的要在做到那一步時定，並寫回本檔。
+> 開案書 §5.1 的第 1 步（地基）、第 2 步（地形）2026-11-30 做完，`engine/render3d/` 現在有的東西見 §3；其餘描述的是要蓋的東西。標「未定」的要在做到那一步時定，並寫回本檔。
 
 ## 1. 一句話
 
@@ -28,10 +28,10 @@ engine/render3d/
   Render3D.ts          這個渲染器的根：持有下面各部分，每幀依序呼叫                  [有]
   backend/             只有這裡知道用哪個 three 渲染器；後製鏈；context 遺失計數；
                        貼圖上傳計數                                                  [有：WebGLRenderer]
-  scene/terrain/       地塊（instanced 六角柱）、漂浮、崩塌、轉場落下                [有：單色參考地塊]
+  scene/terrain/       地塊（instanced 六角柱）、漂浮、崩塌、轉場落下                [有：讀 TERRAIN op]
   scene/units/         單位模型載入與合併、動作狀態對應、位置與面向
   bridge/              畫家橋：記錄 → 批次 → GL 四邊形；來源圖的貼圖快取
-  lighting/            半球光、主光與陰影、補光、點光池；群系表的套用                [有：前三項]
+  lighting/            半球光、主光與陰影、補光、點光池；群系表的套用（BiomeLook）    [有：點光池以外]
 ```
 
 參數在 `constants/render3d.ts`，**不經 `constants.ts` 轉發**（只有延後載入的 `engine/render3d/**` 直接 import；理由是轉發檔的匯出被 `tests/constants-snapshot.json` 逐項鎖住，而這些參數還會大改，不是體積問題）；開關的網址鍵在 `RENDER_QUALITY.R3D_QUERY_KEY`。
@@ -42,6 +42,7 @@ engine/render3d/
 - three.js 只准在 `engine/render3d/` 與建置工具 import。
 - `engine/renderer.ts`（Facade）的 `draw` 依旗標選用舊的 `RenderPipeline` 或新的 `Render3D`，`update` 不分新舊。`hooks/`、`components/` 只多知道兩件事：`worldBehind`（世界畫在主畫布下面，所以主畫布要透明）與 `attachWorldHost`（給一個放 GL 畫布的元素）。新渲染器還在載入的那幾幀主畫布只清空；建立失敗（拿不到 WebGL2）退回舊管線，`window.__R3D__.state` 會寫 `unsupported`。
 - 新舊共用的每幀資料與疊層不寫兩份：`RenderPipeline.prepareWorld`（繪製用地面高度、`UnitFrame`、排好序的 `RenderList`、鋪設登記；只建不畫）與 `drawOverlays`、`drawBlackout` 是公開方法，`Render3D` 直接呼叫。
+- 地塊不自己列舉地圖、不查地形高度：每根柱子對應 `RenderPipeline.worldOps` 裡的一個 TERRAIN op（`GridRenderStrategy` 提交的，舊管線畫的也是這一批），螢幕位移（轉場落下、漂浮、崩塌掉落）由 `WorldSpace.fromTileOp` 換成高度。所以這三件事在 3D 裡沒有另一份實作，和舊管線同一個時間點對得上（`RenderSpec` §15「地塊」，`tests/Render3DTerrain.test.ts`）。
 - `Render3D` 只讀，不寫模擬狀態。它讀的東西和舊管線一樣：`engine`（唯讀）、`GameRenderer` 已經持有的 `vfx`、`hud`、`camera`、`sequences`、`grid`、`unit`、`tactical`，以及每幀建好的 `UnitFrame`。
 - 表現層的狀態（特效粒子、HUD 文字、鏡頭、序列）仍由現有的系統更新，新渲染器不接管它們的 `update`，只換「畫」。
 
@@ -145,7 +146,9 @@ K2 讓「2D 世界座標加高度」對應到唯一的 3D 點。記下的變換�
 
 - 結構：冷色半球光、一盞投影主光（方向固定左上）、一盞補光、不投影的點光池（手機先 4 盞）。
 - 零件光：`PartSpec.partLight` 仍是「這個零件要不要當光」的唯一判定（ADR 0031）；橋在記錄時把它登記進點光池，同一筆資料也決定核心的 HDR 增益。
-- 群系表：每個地形的光色、強度、霧、曝光、飽和度、地塊配色放一張表、一個函式套用。試作頁 `proto3d/config.ts` 的 `LOOKS` 是雛形。
+- 群系表（第 2 步做了）：`constants/render3d.ts` 的 `R3D_BIOMES`，每個地形（`textureType`）一列：背景、半球光、主光、補光、霧、曝光、地塊頂面與側面底色、每格亮度雜訊。唯一的套用點是 `engine/render3d/lighting/BiomeLook`，照 `engine.currentScene.textureType` 套到背景、霧、光、曝光、地塊材質；換地形時整組內插（`R3D_BIOME_PARAM.BLEND_S`），第一次直接套用。接收端（`SceneLighting`、`TerrainMesh`、`Backend`）只收值、不讀表。還沒進表的：飽和度與調色（後製還沒有這一級）、單位最低受光、點光池、特效增益，第 6 步加欄位時一起接在 `BiomeLook`。
+- 霧是 three 的線性霧（沿視線）：以畫面中心對到的地面點為基準，往後 `R3D_FOG.START` 開始、再 `R3D_FOG.RANGE` 到群系表的濃度。它跟著鏡頭走（畫面上方較濃），不是世界裡固定的霧；柱底融進背景靠的是側面由上到下變暗的頂點色，不是霧。要「越低越濃」的高度霧得改材質，排在第 6 步。
+- 地塊的明度規則：頂面受光後的亮度不超過泛光門檻的 `R3D_BIOME_PARAM.TOP_MAX_OF_BLOOM`（`tests/Render3DBiome.test.ts` 用光的公式算，不是量的）；`npm run r3d:shots` 量畫面上的頂面亮度（11-30：VOID 64、FOREST 70、ICE 92、MAGMA 54、DESERT 80，0～255）。
 - 單位材質兩個候選（卡通色帶、風格化 PBR）還沒盲評；頂點遮蔽還沒烘。這些是外觀定調，排在功能齊了之後。
 - 目標手機的硬限制（`tools/ui-e2e/ios-profile.json`，`MEASUREMENT.md` §8）：HDR 與要混合的緩衝一律半浮點（這支 iPhone 沒有 `EXT_float_blend`、沒有 `OES_texture_float_linear`）；多重取樣最多 4 倍；壓縮貼圖只有 ASTC、ETC、PVRTC。
 
@@ -165,7 +168,7 @@ K2 讓「2D 世界座標加高度」對應到唯一的 3D 點。記下的變換�
 2. 橋要用的 `lighting/` 檔案怎麼搬、和舊打光通道怎麼共用到它被刪為止（§5.1）。
 3. §6 那張表的每一列。
 4. 障礙物：這一輪用精靈當直立板。它們不受光、沒有影子，會是畫面上最不協調的東西；換成真模型排在最佳化階段。
-5. 轉場的地塊落下、漂浮地形在 3D 裡的樣子。
+5. ~~轉場的地塊落下、漂浮地形在 3D 裡的樣子~~：第 2 步定了，讀 TERRAIN op、螢幕位移換成高度（§3 邊界規則）。**3D 地塊沒有帶過來的**（舊管線 `TerrainRenderer` 有的）：頂面與側面的貼圖（`TERRAIN_SKIN.themes`，現在是純色加每格亮度雜訊）；地表細節（`drawTerrainDetail`）；液面（`getTerrainAmbience` 的 liquid）；鄰格高度遮罩的崖邊亮邊與接觸陰影（`op.tEdge`，現在靠真的陰影與倒角）；島嶼底座的鐘形深度（`op.tBase`，現在每根柱子在高度 0 以下一樣深）；崩塌中的格是變暗不是變透明（instance 沒有逐根的不透明度）。地塊 op 帶的基礎疊層（狀態地色、縮圈染色、主角地塊光、有單位的格）與貼地鋪設走畫家橋（第 4 步）。背景（`BackgroundRenderer` 的星河、極光、沙丘與環境粒子）在新渲染器下不畫，現在是群系表的單色背景；要不要重做排在第 6 步。
 6. 保真基準：新渲染器要另一組基準，什麼時候錄、錄哪幾個畫面。
 7. 陰影：現在陰影相機包住整個戰場、陰影圖 1024²，鏡頭拉近時影子邊緣看得到階梯。要改成貼合可見範圍（中心要對齊陰影圖的像素，否則鏡頭移動時邊緣會閃）、桌機 2048²，排在第 6 步。
 8. GL 的解析度現在跟主畫布（`getRenderDpr()`）；品質降階時合成器的緩衝會重建，和開案書 §4.5「固定 render target 加 viewport 縮放」不同。手機的世界解析度（DPR 1.5 起步）與 HUD 畫布的上限（DPR 2）要分開，排在第 6～8 步。
