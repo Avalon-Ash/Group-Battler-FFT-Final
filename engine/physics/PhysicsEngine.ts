@@ -85,10 +85,9 @@ export class PhysicsEngine {
             }
             return;
         }
-        
-        const isDead = a.hp <= 0;
-        
-        const stiffness = isDead ? 0 : PHYSICS.STIFFNESS_ALIVE * PHYSICS.STIFFNESS_FACTOR;
+
+        // 以下只有活著的單位會走到（死者在上面已返回）
+        const stiffness = PHYSICS.STIFFNESS_ALIVE * PHYSICS.STIFFNESS_FACTOR;
         const damping = PHYSICS.DAMPING_ALIVE * PHYSICS.DAMPING_FACTOR; 
         
         const fx = -stiffness * a.physics.x;
@@ -106,7 +105,7 @@ export class PhysicsEngine {
         a.physics.vAngle += fRot * dt;
 
         const isAirborne = a.physics.z > 0;
-        const isFlying = a.movementType === MovementType.FLYING && !isDead;
+        const isFlying = a.movementType === MovementType.FLYING;
         // 模擬層讀狀態計時器而非視覺欄位（FROZEN 必伴隨 effects.STUN）。
         const isDisabled = a.effects.STUN.remaining > 0 || a.effects.POLYMORPH.remaining > 0;
 
@@ -127,7 +126,7 @@ export class PhysicsEngine {
             a.physics.vz -= PHYSICS.GRAVITY * dt;
         }
 
-        const shouldTrackGroundShift = !isDead && isGroundValid && engine.mapConfig && (a.physics.x !== 0 || a.physics.y !== 0 || a.physics.vx !== 0 || a.physics.vy !== 0);
+        const shouldTrackGroundShift = isGroundValid && engine.mapConfig && (a.physics.x !== 0 || a.physics.y !== 0 || a.physics.vx !== 0 || a.physics.vy !== 0);
         const gBefore = shouldTrackGroundShift
             ? VisualMath.getUnitGroundHeight(a, (q, r) => engine.getTerrainHeight(q, r), engine.mapConfig)
             : 0;
@@ -153,12 +152,10 @@ export class PhysicsEngine {
         // Note: Trail Logic moved to PhysicsSystem.ts to centralize history management
 
         if (a.physics.z < PHYSICS.VOID_DESPAWN_Z) {
-            // Out of bounds anyone (alive or dead) who falls into the abyss
+            // 活著掉進虛空：當場判死（死者的墜落在上面處理）
             if (!a.outOfBounds) {
-                if (!isDead) {
-                    applyLethal(a);
-                    engine.agentManager.handleDeadState(a, engine, '墜落', 'RING_OUT');
-                }
+                applyLethal(a);
+                engine.agentManager.handleDeadState(a, engine, '墜落', 'RING_OUT');
                 a.outOfBounds = true; // Remove from battlefield rendering and logic; fullyDead 由 updateDeathState 回收
             }
         } else if (isGroundValid && a.physics.z < 0 && a.physics.vz <= 0) {
@@ -166,23 +163,21 @@ export class PhysicsEngine {
                 a.physics.z = 0;
                 if (a.physics.vz < -PHYSICS.SAFE_FALL_VELOCITY) {
                     const impactSpeed = Math.abs(a.physics.vz);
-                    if (!isDead) {
-                        const velocityOverhead = impactSpeed - PHYSICS.SAFE_FALL_VELOCITY;
-                        const scaling = PHYSICS.FATAL_FALL_VELOCITY - PHYSICS.SAFE_FALL_VELOCITY;
-                        const pct = Math.min(1.0, velocityOverhead / scaling);
-                        const rawDmg = Math.floor(a.maxHp * pct) + PHYSICS.FALL_DAMAGE_MIN;
-                        applyDirectDamage(a, rawDmg, true); // 墜落為真實傷害（無視護盾）
-                        engine.events.push({ type: 'DAMAGE', pos: unitEventPos(a, engine), value: -rawDmg, color: DAMAGE_TEXT_COLORS.RECOIL, text: "墜落" });
-                        engine.log(a, 'HAZARD', '墜落', '地面', `受到墜落傷害 ${rawDmg}`);
-                        
-                        engine.bus.emit('CAMERA_IMPACT', { kind: 'FALL', intensity: pct * 0.5, targetId: a.id });
+                    const velocityOverhead = impactSpeed - PHYSICS.SAFE_FALL_VELOCITY;
+                    const scaling = PHYSICS.FATAL_FALL_VELOCITY - PHYSICS.SAFE_FALL_VELOCITY;
+                    const pct = Math.min(1.0, velocityOverhead / scaling);
+                    const rawDmg = Math.floor(a.maxHp * pct) + PHYSICS.FALL_DAMAGE_MIN;
+                    applyDirectDamage(a, rawDmg, true); // 墜落為真實傷害（無視護盾）
+                    engine.events.push({ type: 'DAMAGE', pos: unitEventPos(a, engine), value: -rawDmg, color: DAMAGE_TEXT_COLORS.RECOIL, text: "墜落" });
+                    engine.log(a, 'HAZARD', '墜落', '地面', `受到墜落傷害 ${rawDmg}`);
+                    
+                    engine.bus.emit('CAMERA_IMPACT', { kind: 'FALL', intensity: pct * 0.5, targetId: a.id });
 
-                        if (a.hp <= 0) {
-                            engine.agentManager.handleDeadState(a, engine);
-                        } else {
-                            // SSOT: Set visual timer instead of imperative setAnim
-                            triggerHitFlash(a, PHYSICS.FALL_HIT_FLASH_DURATION);
-                        }
+                    if (a.hp <= 0) {
+                        engine.agentManager.handleDeadState(a, engine);
+                    } else {
+                        // SSOT: Set visual timer instead of imperative setAnim
+                        triggerHitFlash(a, PHYSICS.FALL_HIT_FLASH_DURATION);
                     }
                     a.physics.vz = -a.physics.vz * PHYSICS.FALL_BOUNCE_FACTOR;
                     a.physics.vx *= 0.5; a.physics.vy *= 0.5; a.physics.vAngle *= 0.5;
@@ -195,7 +190,7 @@ export class PhysicsEngine {
             }
         }
 
-        if (!isDead && !a.isMoving) {
+        if (!a.isMoving) {
             const targetPos = HexUtils.toPx(a.q, a.r, engine.mapConfig);
             const dx = targetPos.x - a.px, dy = targetPos.y - a.py;
             const distSq = dx*dx + dy*dy;
