@@ -6,9 +6,12 @@
  * frame (120 frames), camera snapped to the whole board.
  *
  * Run:
- *   node tools/ui-e2e/lit-shots.mjs [--scene FOREST ...] [--walk 60] [--query '&k=v'] [--out <dir>]
+ *   node tools/ui-e2e/lit-shots.mjs [--scene FOREST ...] [--walk 60] [--query '&k=v'] [--out <dir>] [--lighting '<json>'] [--zoom 2.5]
  *   --query: appended to both page URLs (e.g. a renderer switch under comparison); --out: output folder under
  *            tools/ui-e2e/out/ (default lit-engine), so two variants can be shot and compared pixel by pixel.
+ *   --lighting: deep-merged into the live LIGHTING table on the lit page (lib/frozen-battle.mjs overrideLighting), so a
+ *            look variant can be shot without editing constants/lighting.ts.
+ *   --zoom k: close-up — the camera zoom is k times the whole-board zoom, centred on the living units' mean foot point.
  * Output (tools/ui-e2e/out/lit-engine/):
  *   <scene>_off.png, <scene>_lit.png, <scene>_compare.png (off | lit), lit-shots.json (GPU string, page errors)
  *   --walk N: also <scene>_walk.png, a strip of N consecutive lit frames cropped around one moving unit
@@ -20,7 +23,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { clickDice, launchBrowser } from './lib/perf-common.mjs';
-import { desktopProbe, openFrozenPage, rebuildFrozenMap } from './lib/frozen-battle.mjs';
+import { desktopProbe, openFrozenPage, overrideLighting, rebuildFrozenMap } from './lib/frozen-battle.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const argv = process.argv.slice(2);
@@ -30,6 +33,8 @@ mkdirSync(out, { recursive: true });
 const extraQuery = argList('--query')[0] ?? '';
 const wanted = argList('--scene');
 const walkFrames = Number(argList('--walk')[0] ?? 0);
+const lighting = argList('--lighting')[0] ? JSON.parse(argList('--lighting')[0]) : null;
+const zoomK = Number(argList('--zoom')[0] ?? 1);
 
 const BIOME_FRAMES = 36;
 const BATTLE_FRAMES = 120;
@@ -50,8 +55,11 @@ async function seedRoster(page) {
     });
 }
 
-/** Runs in the page: step to the freeze frame, snap the camera to the whole board, return the canvas as PNG base64. */
-async function freezeAndGrab(frames) {
+/**
+ * Runs in the page: step to the freeze frame, snap the camera to the whole board (zoom > 1: that zoom times k, centred on
+ * the living units), return the canvas as PNG base64.
+ */
+async function freezeAndGrab({ frames, zoom }) {
     const [{ HexUtils }, { HEX_SIZE }, { VisualMath }] = await Promise.all([
         import('/engine/utils.ts'), import('/constants.ts'), import('/engine/math/VisualMath.ts'),
     ]);
@@ -66,12 +74,28 @@ async function freezeAndGrab(frames) {
     const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
     const padding = 4 * HEX_SIZE;
     engine.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
+    let cx = (left + right) / 2, cy = (top + bottom) / 2;
+    const feet = engine.agents.filter(a => a.hp > 0).map(a => engine.renderer.pipeline?.frames?.get?.(a)).filter(Boolean);
+    if (zoom > 1 && feet.length) {
+        cx = feet.reduce((s, f) => s + f.footX, 0) / feet.length;
+        cy = feet.reduce((s, f) => s + f.floorY, 0) / feet.length;
+    }
     engine.bus.emit('UI_COMMAND', {
-        type: 'CAMERA_SNAP', x: (left + right) / 2, y: (top + bottom) / 2,
-        zoom: Math.min(engine.screenW / (right - left + padding), engine.screenH / (bottom - top + padding)),
+        type: 'CAMERA_SNAP', x: cx, y: cy,
+        zoom: zoom * Math.min(engine.screenW / (right - left + padding), engine.screenH / (bottom - top + padding)),
     });
     window.__stepFrames(1);
-    return document.querySelector('canvas').toDataURL('image/png').split(',')[1];
+    // Living units on screen (device px): foot point, head (hud anchor), team, role — for unit crops in look probes
+    const cam = engine.renderer.camera, canvas = document.querySelector('canvas');
+    const dpr = canvas.width / engine.screenW;
+    const toScreen = (x, y) => [((x - cam.x) * cam.zoom + engine.screenW / 2) * dpr, ((y - cam.y) * cam.zoom + engine.screenH / 2) * dpr];
+    const units = engine.agents.filter(a => a.hp > 0).flatMap(a => {
+        const f = engine.renderer.pipeline?.frames?.get?.(a);
+        if (!f) return [];
+        const [fx, fy] = toScreen(f.footX, f.floorY), [, hy] = toScreen(f.footX, f.hudAnchorY);
+        return [{ id: a.id, team: a.team, role: a.role, foot: [fx, fy], headY: hy }];
+    });
+    return { png: canvas.toDataURL('image/png').split(',')[1], units };
 }
 
 /** Runs in the page: N more frames, each cropped around the first living unit that is moving; returns one strip PNG. */
@@ -120,6 +144,7 @@ async function shoot(browser, url, lit) {
     const context = await browser.newContext(desktopProbe);
     const errors = [];
     const shots = new Map();
+    const unitsByScene = {};
     let state = null, walk = null;
     const watch = (page) => {
         page.on('pageerror', (e) => errors.push(String(e)));
@@ -128,6 +153,7 @@ async function shoot(browser, url, lit) {
     const open = async () => {
         const page = await openFrozenPage(context, url, watch, `&lit=${lit ? 1 : 0}${extraQuery}`);
         if (lit) {
+            if (lighting) await page.evaluate(overrideLighting, lighting);
             await page.waitForFunction(() => typeof window.__LIGHTING__ === 'string' && window.__LIGHTING__ !== 'loading', null, { timeout: 15000 });
         }
         state = await page.evaluate(() => window.__LIGHTING__ ?? null);
@@ -143,7 +169,8 @@ async function shoot(browser, url, lit) {
             await seedRoster(page);
             await rebuildFrozenMap(page, sceneId, 1337);
             await page.evaluate(() => window.__TACTICAL_ENGINE__.play());
-            shots.set(sceneId, await page.evaluate(freezeAndGrab, BIOME_FRAMES));
+            shots.set(sceneId, await page.evaluate(freezeAndGrab, { frames: BIOME_FRAMES, zoom: zoomK }));
+            unitsByScene[sceneId] = shots.get(sceneId).units;
             await page.evaluate(() => window.__TACTICAL_ENGINE__.stop());
         }
         await page.close();
@@ -153,12 +180,13 @@ async function shoot(browser, url, lit) {
             await battle.evaluate(() => window.__stepFrames(5));
             await seedRoster(battle);
             await battle.evaluate(() => window.__TACTICAL_ENGINE__.play());
-            shots.set(BATTLE, await battle.evaluate(freezeAndGrab, BATTLE_FRAMES));
+            shots.set(BATTLE, await battle.evaluate(freezeAndGrab, { frames: BATTLE_FRAMES, zoom: zoomK }));
+            unitsByScene[BATTLE] = shots.get(BATTLE).units;
             if (lit && walkFrames > 0) {
                 walk = await battle.evaluate(walkStrip, { frames: walkFrames, crop: WALK_CROP, columns: WALK_COLUMNS });
             }
         }
-        return { shots, state, errors, walk };
+        return { shots, state, errors, walk, units: unitsByScene };
     } finally { await context.close(); }
 }
 
@@ -174,8 +202,8 @@ try {
     const lit = await shoot(browser, url, true);
     const page = await (await browser.newContext()).newPage();
     await page.setContent('<!doctype html><title>lit-shots</title>');
-    for (const [scene, b] of lit.shots) {
-        const a = off.shots.get(scene);
+    for (const [scene, { png: b }] of lit.shots) {
+        const a = off.shots.get(scene).png;
         writeFileSync(join(out, `${scene}_off.png`), Buffer.from(a, 'base64'));
         writeFileSync(join(out, `${scene}_lit.png`), Buffer.from(b, 'base64'));
         writeFileSync(join(out, `${scene}_compare.png`), Buffer.from(await page.evaluate(sideBySide, { a, b }), 'base64'));
@@ -186,8 +214,8 @@ try {
         console.log(`${BATTLE}_walk.png: ${walkFrames} frames around ${lit.walk.unit}`);
     }
     const report = {
-        lighting: lit.state, lightingWhenOff: off.state, scenes: [...lit.shots.keys()],
-        errors: { off: off.errors, lit: lit.errors }, walk: lit.walk ? { frames: walkFrames, unit: lit.walk.unit } : null,
+        lighting: lit.state, lightingWhenOff: off.state, override: lighting, zoom: zoomK, scenes: [...lit.shots.keys()],
+        errors: { off: off.errors, lit: lit.errors }, units: lit.units, walk: lit.walk ? { frames: walkFrames, unit: lit.walk.unit } : null,
     };
     writeFileSync(join(out, 'lit-shots.json'), JSON.stringify(report, null, 2) + '\n');
     console.log(`lighting (lit=1): ${lit.state}`);
