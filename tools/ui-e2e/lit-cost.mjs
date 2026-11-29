@@ -132,6 +132,7 @@ const VARIANTS = {
     count_glow: 'diagnostic, not a timing: counts what is drawn into the VFX mask per frame (drawImage, sources, save, clip, area) by phase',
     mask_time: 'diagnostic, not a timing: per frame ms of the mask stream work: tag of effect ops, drape maskOnTile (JS), stream render (gl.finish before and after)',
     mask_compare: 'diagnostic, not a timing: every frame the VFX mask is also drawn the Canvas 2D way (before ADR 0034) and compared with the mask stream r channel, interior vs edge',
+    mask_compare_info: 'diagnostic, not a timing: mask_compare for the info mask: drawn the Canvas 2D way (before S3) and compared with the mask stream g channel (or, on code before S3, with the info mask canvas itself: calibration)',
 };
 // --only keeps the table order for single variants; '+' combinations follow in the given order
 for (const id of only) for (const part of id.split('+')) if (!VARIANTS[part]) throw new Error(`unknown variant ${part}`);
@@ -305,35 +306,29 @@ async function install({ id, P4 }) {
             case 'no_aura_tag': tagSkipping((op) => op.type === T.AURA); break;
             case 'no_projectile_tag': tagSkipping((op) => op.type === T.PROJECTILE); break;
             case 'item_no_cut': case 'item_no_info_cut': case 'item_no_glow_cut': {
-                const cutCtxs = { item_no_cut: [pass.infoCtx], item_no_info_cut: [pass.infoCtx], item_no_glow_cut: [] }[part];
-                const isCut = (ctx) => cutCtxs.includes(ctx);
-                // VFX-mask cuts are recorder sessions started with destination-out (ADR 0034): drop what they record
-                if (part !== 'item_no_info_cut') {
-                    for (const m of ['record', 'flushRecorded']) if (typeof proto[m] !== 'function') throw new Error(`LightingPass.${m} missing`);
-                    const prevRecord = pass.record, prevFlush = pass.flushRecorded;
-                    let drop = false;
-                    pass.record = function (base, alpha, blend, role) { drop = blend === 'destination-out'; return prevRecord.call(this, base, alpha, blend, role); };
-                    pass.flushRecorded = function () {
-                        if (!drop) return prevFlush.call(this);
-                        drop = false; this.recorder.end(); this.recorderRole = null; return 0;
-                    };
-                }
-                const dispatch = RenderDispatcher.dispatch;
-                RenderDispatcher.dispatch = function (ctx, op, ...rest) { if (op.type === T.OBSTACLE && isCut(ctx)) return; return dispatch.call(this, ctx, op, ...rest); };
-                const units = engine.renderer.unit;
-                const drawSilhouette = units.drawSilhouette;
-                if (typeof drawSilhouette !== 'function') throw new Error('UnitRenderSystem.drawSilhouette missing');
-                units.drawSilhouette = function (ctx, ...rest) { if (isCut(ctx)) return; return drawSilhouette.call(this, ctx, ...rest); };
-                // corpses get their own silhouette once they stay in the geometry mask (feat/lit-defects 4a); absent on older code
-                const drawCorpse = units.drawCorpseSilhouette;
-                if (typeof drawCorpse === 'function') units.drawCorpseSilhouette = function (ctx, ...rest) { if (isCut(ctx)) return; return drawCorpse.call(this, ctx, ...rest); };
+                // Upright cuts are recorder sessions started with destination-out, flushed into both stream channels
+                // (VFX r and info g, since S3): drop the session, or keep only the other channel
+                for (const m of ['record', 'flushRecorded']) if (typeof proto[m] !== 'function') throw new Error(`LightingPass.${m} missing`);
+                if (pass.infoCtx) throw new Error('item_no_*cut: code before S3 (info mask canvas) is not supported by this tool version');
+                const { MaskChannel } = await import('/engine/renderers/lighting/MaskStream.ts');
+                const keep = { item_no_cut: 0, item_no_info_cut: MaskChannel.FX, item_no_glow_cut: MaskChannel.INFO }[part];
+                const prevRecord = pass.record, prevFlush = pass.flushRecorded;
+                let cut = false;
+                pass.record = function (base, alpha, blend, role) { cut = blend === 'destination-out'; return prevRecord.call(this, base, alpha, blend, role); };
+                pass.flushRecorded = function (channel, cutChannel) {
+                    if (!cut) return prevFlush.call(this, channel, cutChannel);
+                    cut = false;
+                    if (keep) return prevFlush.call(this, (channel ?? MaskChannel.FX) & keep, (cutChannel ?? MaskChannel.FX) & keep);
+                    this.recorder.end(); this.recorderRole = null; return 0;
+                };
                 break;
             }
             case 'no_upload': {
                 // Let the first frame upload so the textures have storage, then freeze them (4 canvas uploads per frame:
                 // world, background, VFX mask, info mask; the geometry mask is drawn by GL, ADR 0032)
                 // (3 since ADR 0034: world, background, info mask; the VFX mask is the GL mask stream)
-                const UPLOADS_PER_FRAME = 3;
+                // (2 since S3: world, background; the info mask is the stream's g channel)
+                const UPLOADS_PER_FRAME = pass.infoCtx ? 3 : 2;
                 let n = 0;
                 const prev = pass.upload;
                 pass.upload = function (...a) { if (n++ < UPLOADS_PER_FRAME) return prev.apply(this, a); };
@@ -355,12 +350,16 @@ async function install({ id, P4 }) {
                 const { GridOverlays } = await import('/engine/renderers/grid/GridOverlays.ts');
                 const draw = GridOverlays.drawOverlays;
                 if (typeof draw !== 'function') throw new Error('GridOverlays.drawOverlays missing');
-                GridOverlays.drawOverlays = function (ctx, ...rest) { if (ctx === pass.infoCtx) return; return draw.call(this, ctx, ...rest); };
+                // the info mask: the canvas before S3, the recorder (stream g channel) since; the world canvas still draws them
+                const target = pass.infoCtx ? pass.infoCtx.canvas : pass.recorder?.canvas;
+                if (!target) throw new Error('LightingPass info mask target missing (infoCtx or recorder)');
+                GridOverlays.drawOverlays = function (ctx, ...rest) { if (ctx.canvas === target) return; return draw.call(this, ctx, ...rest); };
                 break;
             }
             case 'terrain_no_drape': onGlowDrape('drawOnTile', () => {}); break;
             case 'mask_upload_twice': {
                 // Diagnosis: is a mask upload's cost per upload (doubles) or the rasterising of its recorded draws (second is free)?
+                if (!pass.infoTex) throw new Error('LightingPass.infoTex missing (no canvas mask left since S3)');
                 const prev = pass.upload;
                 pass.upload = function (tex, source) {
                     prev.call(this, tex, source);
@@ -515,27 +514,77 @@ async function install({ id, P4 }) {
                 };
                 break;
             }
-            case 'mask_compare': {
+            case 'mask_compare': case 'mask_compare_info': {
                 // Reference: the VFX mask drawn the way LightingPass.tag drew it before the mask stream (ADR 0034) on a
                 // Canvas 2D canvas of the mask's size; after present, its alpha is compared with the stream's r channel
                 // (what the shader reads). The pass's own tag runs first, so the glow parts' mask-pass answers
                 // (takeMaskLight) are logged and replayed to the reference, which therefore draws the same cores.
-                const [{ LIGHTING }, { RenderDispatcher: RD }] = await Promise.all([import('/constants.ts'), import('/engine/renderers/RenderDispatcher.ts')]);
+                // mask_compare_info: the info mask drawn the way tag drew it before S3 (pedestals, the terrain base
+                // overlays, OVERLAY ops, upright cuts, hidePedestalsBehind), compared with the stream's g channel; on code
+                // that still has the info mask canvas (pass.infoCtx) it is compared with that canvas (calibration: 0 diff).
+                const INFO = part === 'mask_compare_info';
+                const [{ LIGHTING }, { RenderDispatcher: RD }, { GridOverlays }, { columnShape, columnTopOf }] = await Promise.all([
+                    import('/constants.ts'), import('/engine/renderers/RenderDispatcher.ts'), import('/engine/renderers/grid/GridOverlays.ts'),
+                    import('/engine/renderers/units/SilhouetteMask.ts')]);
                 for (const m of ['takeMaskLight', 'roleOf', 'beginWorld']) if (typeof proto[m] !== 'function') throw new Error(`LightingPass.${m} missing`);
                 if (!pass.stream || !pass.stream.target) throw new Error('LightingPass.stream missing (mask stream, ADR 0034)');
                 const ref = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
                 let log = [], replay = null;
+                // the pedestal rectangles drawn into the reference this frame (hidePedestalsBehind before S3)
+                const peds = [];
                 const prevTake = pass.takeMaskLight, prevRole = pass.roleOf, prevBegin = pass.beginWorld, prevTag = pass.tag, prevPresent = pass.present;
                 pass.takeMaskLight = function () { if (replay) return replay.length ? replay.shift() : -1; const v = prevTake.call(this); log.push(v); return v; };
                 pass.roleOf = function (c) { return c === ref.canvas ? 'mask' : prevRole.call(this, c); };
+                const maskSize = (p) => p.infoCtx ? [p.infoCtx.canvas.width, p.infoCtx.canvas.height] : [p.maskW, p.maskH];
                 pass.beginWorld = function (...a) {
                     const r = prevBegin.apply(this, a);
-                    const w = this.infoCtx.canvas.width, h = this.infoCtx.canvas.height;
+                    const [w, h] = maskSize(this);
+                    if (!(w > 0 && h > 0)) throw new Error('LightingPass mask size missing (infoCtx or maskW / maskH)');
                     if (ref.canvas.width !== w || ref.canvas.height !== h) { ref.canvas.width = w; ref.canvas.height = h; }
                     ref.resetTransform(); ref.clearRect(0, 0, w, h);
+                    peds.length = 0;
                     return r;
                 };
                 const G = LIGHTING.GEO, k = LIGHTING.MASK_SCALE;
+                const hideBehind = (cx, cy, layout) => {
+                    const shape = columnShape(layout);
+                    const xs = shape.map((p) => p.x), ys = shape.map((p) => p.y);
+                    const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+                    for (const r of peds) {
+                        if (r.x1 <= cx + bx0 || r.x0 >= cx + bx1 || r.y1 <= cy + by0 || r.y0 >= cy + by1) continue;
+                        ref.save();
+                        ref.beginPath(); ref.rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); ref.clip();
+                        ref.globalCompositeOperation = 'destination-out';
+                        ref.beginPath(); ref.moveTo(cx + shape[0].x, cy + shape[0].y);
+                        for (let i = 1; i < shape.length; i++) ref.lineTo(cx + shape[i].x, cy + shape[i].y);
+                        ref.closePath(); ref.fill();
+                        ref.restore();
+                    }
+                };
+                const infoRef = (op, layout, t, units) => {
+                    if (op.type === T.TERRAIN) {
+                        if (op.z >= 0 && peds.length > 0) { const top = columnTopOf(op); hideBehind(top.x, top.y, layout); }
+                        if (op.oStatus || op.oDanger || op.oHasUnit || (op.oLightCol && op.oLightInt > 0)) {
+                            GridOverlays.drawOverlays(ref, RD.snap(op.tx, 0), RD.snap(op.ty, 1), op.th, op.tsize, op.oStatus, op.oDanger, op.oLightCol, op.oLightInt,
+                                false, '', false, false, false, op.oHasUnit, op.tq, op.tr, op.time, layout);
+                        }
+                    } else if (op.type === T.UNIT || op.type === T.CORPSE) {
+                        const f = op.unitFrame;
+                        if (!f) return;
+                        if (LIGHTING.PEDESTAL_INFO > 0 && !f.isCorpse) {
+                            ref.globalAlpha = Math.min(1, LIGHTING.PEDESTAL_INFO / LIGHTING.INFO_COVERAGE);
+                            if (units.drawPedestal(ref, f, layout)) peds.push(units.pedestalRect(f, { x0: 0, y0: 0, x1: 0, y1: 0 }));
+                            ref.globalAlpha = 1;
+                        }
+                        ref.globalCompositeOperation = 'destination-out'; ref.globalAlpha = G.UNIT_COVERAGE;
+                        if (f.isCorpse) units.drawCorpseSilhouette(ref, f, t); else units.drawSilhouette(ref, f, t, layout);
+                        ref.globalAlpha = 1; ref.globalCompositeOperation = 'source-over';
+                    } else if (op.type === T.OBSTACLE) {
+                        ref.globalCompositeOperation = 'destination-out';
+                        RD.dispatch(ref, op, layout, t, units);
+                        ref.globalCompositeOperation = 'source-over';
+                    } else if (op.type === T.OVERLAY) RD.dispatch(ref, op, layout, t, units);
+                };
                 pass.tag = function (op, layout, t, units, drape) {
                     log = [];
                     prevTag.call(this, op, layout, t, units, drape);
@@ -543,7 +592,8 @@ async function install({ id, P4 }) {
                     ref.setTransform(m.a * k, m.b * k, m.c * k, m.d * k, m.e * k, m.f * k);
                     replay = log.slice();
                     try {
-                        if (op.type === T.TERRAIN) drape.drawOnTile(ref, op, RD.snap(op.tx, 0), RD.snap(op.ty, 1), layout, t);
+                        if (INFO) infoRef(op, layout, t, units);
+                        else if (op.type === T.TERRAIN) drape.drawOnTile(ref, op, RD.snap(op.tx, 0), RD.snap(op.ty, 1), layout, t);
                         else if (op.type === T.UNIT || op.type === T.CORPSE) {
                             const f = op.unitFrame;
                             if (!f) return;
@@ -565,16 +615,24 @@ async function install({ id, P4 }) {
                 pass.present = function (...a) {
                     const r = prevPresent.apply(this, a);
                     const gl = this.gl, w = ref.canvas.width, h = ref.canvas.height;
-                    const px = new Uint8Array(w * h * 4);
-                    gl.bindFramebuffer(gl.FRAMEBUFFER, this.stream.target.fbo);
-                    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-                    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
                     const ra = ref.getImageData(0, 0, w, h).data;
                     const refA = (x, y) => ra[(y * w + x) * 4 + 3];
+                    // what the shader reads: stream r (VFX) or g (info); on code before S3 the info mask canvas's alpha
+                    let strA;
+                    if (INFO && this.infoCtx) {
+                        const ia = this.infoCtx.getImageData(0, 0, w, h).data;
+                        strA = (x, y) => ia[(y * w + x) * 4 + 3];
+                    } else {
+                        const px = new Uint8Array(w * h * 4);
+                        gl.bindFramebuffer(gl.FRAMEBUFFER, this.stream.target.fbo);
+                        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+                        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                        const ch = INFO ? 1 : 0;
+                        strA = (x, y) => px[((h - 1 - y) * w + x) * 4 + ch];
+                    }
                     // interior: away from edges. Over the 3x3 neighbourhood both images are smooth (max - min alpha <= SMOOTH)
                     // and the reference is not empty; a soft gradient counts as interior, a clip or silhouette edge does not
                     const SMOOTH = 8;
-                    const strA = (x, y) => px[((h - 1 - y) * w + x) * 4];
                     const flat = (x, y) => {
                         if (refA(x, y) === 0) return false;
                         let lo = 255, hi = 0, lo2 = 255, hi2 = 0;
@@ -590,7 +648,7 @@ async function install({ id, P4 }) {
                     const img = new ImageData(w, h);
                     acc.frames++;
                     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-                        const a = refA(x, y), b = px[((h - 1 - y) * w + x) * 4];
+                        const a = refA(x, y), b = strA(x, y);
                         if (a) acc.refPx++; if (b) acc.streamPx++;
                         const dlt = Math.abs(a - b);
                         const inner = (a || b) ? flat(x, y) : false;
@@ -616,7 +674,7 @@ async function install({ id, P4 }) {
                         for (let yy = 0; yy < cw; yy++) for (let xx = 0; xx < cw; xx++) {
                             const X = x0 + xx, Y = y0 + yy;
                             if (X >= w || Y >= h) continue;
-                            const ra2 = refA(X, Y), sb = px[((h - 1 - Y) * w + X) * 4], dd = Math.min(255, Math.abs(ra2 - sb) * 4);
+                            const ra2 = refA(X, Y), sb = strA(X, Y), dd = Math.min(255, Math.abs(ra2 - sb) * 4);
                             for (const [k2, v] of [[0, ra2], [1, sb], [2, dd]]) { const j = (yy * cw * 3 + k2 * cw + xx) * 4; im.data[j] = im.data[j + 1] = im.data[j + 2] = v; im.data[j + 3] = 255; }
                         }
                         const j = ((peak.y - y0) * cw * 3 + 2 * cw + (peak.x - x0)) * 4; im.data[j] = 255; im.data[j + 1] = 0; im.data[j + 2] = 0;
@@ -783,7 +841,7 @@ async function timeWindow(frames) {
     const s1 = stats();
     // Mask stream health (ADR 0034, plan gpu-vfx-mask §5.5): draws the recorder could not reproduce in GL this window
     const m1 = mask();
-    const maskBad = m0 && m1 ? Object.keys(m1).filter((k) => !['blits', 'fxBlits', 'drapeTiles'].includes(k)).reduce((a, k) => a + (m1[k] - m0[k]), 0) : 0;
+    const maskBad = m0 && m1 ? Object.keys(m1).filter((k) => !['blits', 'fxBlits', 'infoBlits', 'drapeTiles'].includes(k)).reduce((a, k) => a + (m1[k] - m0[k]), 0) : 0;
     const partFrames = s1.frames - s0.frames;
     const partLights = {
         perFrame: partFrames ? (s1.lights - s0.lights) / partFrames : 0, max: s1.maxPerFrame,
