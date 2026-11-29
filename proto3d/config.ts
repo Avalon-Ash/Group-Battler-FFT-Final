@@ -19,8 +19,11 @@ export const CAMERA = {
     VIEW_HEIGHT: 17,
     /** 畫面寬度至少要容納的世界單位（直向螢幕用它決定視野，戰場才不會被切掉） */
     VIEW_WIDTH: 27,
+    /** 鏡頭看向戰場中心上方這麼高的地方 */
+    FOCUS_Y: 0.6,
     ZOOM_MIN: 0.5,
-    ZOOM_MAX: 3,
+    /** 上限放寬到能貼近看單一單位的造型 */
+    ZOOM_MAX: 16,
     ZOOM_STEP: 1.15,
 } as const;
 
@@ -65,6 +68,12 @@ export const UNITS = {
     CLIP_HOLD_S: 2.4,
     CROSSFADE_S: 0.25,
     HUD_BAR_LIFT: 1.75,
+    /** 排排站：預設面向（繞 Y 軸，度；45＝現役精靈的東南向）與兩排各在第幾列 */
+    LINEUP_YAW_DEG: 45,
+    LINEUP_ROWS: [0, 2] as const,
+    /** 轉一圈：站幾個、每個多轉幾度（弧度） */
+    TURN_COUNT: 4,
+    TURN_STEP: Math.PI / 2,
 } as const;
 
 /** 主光陰影 */

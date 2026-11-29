@@ -62,18 +62,18 @@ function parentBone(obj: THREE.Object3D): THREE.Bone | null {
 
 /**
  * @param root GLTFLoader 載入後的場景根（還沒播任何動作）
- * @param show 要留下的網格節點名
+ * @param show 要留下的網格節點名；null＝檔案裡的網格全部留下（套皮膚的匯出檔）
  */
-export function mergeUnit(root: THREE.Object3D, show: readonly string[]): MergedUnit | null {
+export function mergeUnit(root: THREE.Object3D, show: readonly string[] | null): MergedUnit | null {
     root.updateMatrixWorld(true);
-    const wanted = new Set(show);
+    const wanted = show ? new Set(show) : null;
     const skinned: THREE.SkinnedMesh[] = [];
     const rigid: THREE.Mesh[] = [];
     const drop: THREE.Object3D[] = [];
     root.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
-        if (!wanted.has(o.name)) drop.push(o);
+        if (wanted && !wanted.has(o.name)) drop.push(o);
         else if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned.push(o as THREE.SkinnedMesh);
         else rigid.push(mesh);
     });

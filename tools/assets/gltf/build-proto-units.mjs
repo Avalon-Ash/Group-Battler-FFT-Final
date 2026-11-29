@@ -9,8 +9,10 @@
 // ╚══════════════════════════════════════════════════════════════════╝
 //
 // 用法：node tools/assets/gltf/build-proto-units.mjs <KayKit Characters/gltf 資料夾> [輸出資料夾]
+//       node tools/assets/gltf/build-proto-units.mjs --skins <export_unit_glb.py 的輸出資料夾> [輸出資料夾]
+//       （--skins：資料夾裡每個 skin_*.glb 都處理，檔名不變）
 
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -32,7 +34,9 @@ const SOURCES = {
     'Mage.glb': 'mage.glb',
 };
 
-const [srcDir, outArg] = process.argv.slice(2);
+const cli = process.argv.slice(2);
+const skins = cli[0] === '--skins';
+const [srcDir, outArg] = skins ? cli.slice(1) : cli;
 if (!srcDir) {
     console.error('usage: node tools/assets/gltf/build-proto-units.mjs <Characters/gltf dir> [out dir]');
     process.exit(1);
@@ -43,7 +47,13 @@ mkdirSync(outDir, { recursive: true });
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const KB = 1024;
 
-for (const [src, out] of Object.entries(SOURCES)) {
+/** 套了陣營皮膚的匯出檔（tools/assets/blender/export_unit_glb.py）：檔名照原樣 */
+const SKIN_FILE = /^skin_[a-z_]+\.glb$/;
+const jobs = skins
+    ? readdirSync(srcDir).filter((f) => SKIN_FILE.test(f)).map((f) => [f, f])
+    : Object.entries(SOURCES);
+
+for (const [src, out] of jobs) {
     const doc = await io.read(join(srcDir, src));
     const root = doc.getRoot();
     const before = root.listAnimations().length;

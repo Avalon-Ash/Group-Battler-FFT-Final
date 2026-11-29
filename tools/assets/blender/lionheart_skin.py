@@ -104,6 +104,14 @@ def rigid_mesh(name, vertices, faces, rig, mats, indices=None):
         for p,index in zip(mesh.polygons,indices): p.material_index=index
     return obj
 
+def scalp_template(path):
+    """Clean scalp surface shared by every head (KayKit heads are one shape). Caller removes the mesh."""
+    source=json.loads((PROFILE.parents[2]/path).read_text(encoding='utf-8'))
+    scalp=bpy.data.meshes.new('LH_ScalpTemplate')
+    scalp.from_pydata(source['vertices'],[],source['faces'])
+    scalp.uv_layers.new(name='UnusedUV');scalp.update()
+    return scalp
+
 def hair(profile, rig, body, mats, scalp=None, ornament_surface=None):
     cfg=profile['hair']
     cx,cy,cz=cfg['center']
@@ -283,6 +291,10 @@ def apply_skin(rig, body, toon, output_dir):
         for li in poly.loop_indices:
             p=cape.data.vertices[cape.data.loops[li].vertex_index].co
             cape.data.uv_layers.active.data[li].uv=((p.x-min(xs))/(max(xs)-min(xs)),(p.z-min(zs))/(max(zs)-min(zs)))
-    hair(profile,rig,body,mats)
+    # The warrior used to cut its cap out of the source head and drop faces by UV, which left the lower
+    # back of the head bare. With a scalp template in the profile it uses the same clean surface as the roles.
+    scalp=scalp_template(profile['hair']['scalpSource']) if 'scalpSource' in profile['hair'] else None
+    hair(profile,rig,body,mats,scalp=scalp)
+    if scalp is not None:bpy.data.meshes.remove(scalp)
     clean_face(profile,rig,body,output_dir)
     return profile

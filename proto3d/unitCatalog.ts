@@ -47,3 +47,27 @@ export const ROLES: Record<RoleName, RoleSpec> = {
 };
 
 export const ROLE_ORDER: readonly RoleName[] = ['TANK', 'WARRIOR', 'RANGER', 'MAGE', 'SUPPORT'];
+
+export type TeamName = 'BLUE' | 'RED';
+
+/**
+ * 已經匯出的陣營皮膚（tools/assets/blender/export_unit_glb.py → build-proto-units.mjs --skins）。
+ * 檔案裡只有這個變體要顯示的網格（藏起來的在匯出時就刪了），全部共用一張圖集、一個材質。
+ * 沒列在這裡的陣營職業在「套皮膚」開著時退回原始 KayKit 模型，統計面板會顯示退回了幾隻。
+ */
+export const SKINS: Partial<Record<TeamName, Partial<Record<RoleName, string>>>> = {
+    BLUE: {
+        TANK: 'skin_blue_tank_male.glb',
+        WARRIOR: 'skin_blue_warrior_male.glb',
+        RANGER: 'skin_blue_ranger_male.glb',
+        MAGE: 'skin_blue_mage_male.glb',
+        SUPPORT: 'skin_blue_support_male.glb',
+    },
+    RED: {
+        TANK: 'skin_red_tank_male.glb',
+        WARRIOR: 'skin_red_warrior_male.glb',
+        RANGER: 'skin_red_ranger_male.glb',
+        MAGE: 'skin_red_mage_male.glb',
+        SUPPORT: 'skin_red_support_male.glb',
+    },
+};

@@ -4,7 +4,7 @@
 // ║        讓每一組設定都是乾淨的冷啟動（量測才能互相比）。          ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
-import { DPR, LIGHT_POOL, UNITS, type LookName } from './config';
+import { CAMERA, DPR, LIGHT_POOL, UNITS, type LookName } from './config';
 
 /** webgl＝WebGLRenderer；webgpu＝WebGPURenderer 的 WebGPU 後端；webgpu-gl＝WebGPURenderer 強制 WebGL2 後端 */
 export type RendererKind = 'webgl' | 'webgpu' | 'webgpu-gl';
@@ -28,6 +28,20 @@ export interface Flags {
     hud: boolean;
     /** 單位子網格合併成一個（關掉可看合併省了多少） */
     merge: boolean;
+    /** 用套了陣營皮膚的模型（還沒匯出的陣營職業退回原始 KayKit） */
+    skin: boolean;
+    /** 排排站：兩個陣營各五個職業面向鏡頭站兩排（看造型用，不是量效能用） */
+    lineup: boolean;
+    /** 轉一圈：只放一種單位（例 `BLUE:WARRIOR`），同一個姿勢轉四個方向站一排；空字串＝不用 */
+    turn: string;
+    /** 看造型用的鏡頭：起始縮放、焦點（世界座標）、仰角（度）。不給就是預設的等距鏡頭 */
+    /** 排排站與轉一圈的起始面向（度，繞 Y 軸；45＝現役精靈的東南向） */
+    yaw: number;
+    zoom: number;
+    fx: number;
+    fy: number;
+    fz: number;
+    el: number;
 }
 
 const RENDERERS: readonly RendererKind[] = ['webgl', 'webgpu', 'webgpu-gl'];
@@ -64,6 +78,15 @@ export function readFlags(search: string = location.search): Flags {
         fog: bool(q.get('fog'), true),
         hud: bool(q.get('hud'), true),
         merge: bool(q.get('merge'), true),
+        skin: bool(q.get('skin'), true),
+        lineup: bool(q.get('lineup'), false),
+        turn: q.get('turn') ?? '',
+        yaw: num(q.get('yaw'), UNITS.LINEUP_YAW_DEG),
+        zoom: num(q.get('zoom'), 1),
+        fx: num(q.get('fx'), 0),
+        fy: num(q.get('fy'), CAMERA.FOCUS_Y),
+        fz: num(q.get('fz'), 0),
+        el: num(q.get('el'), CAMERA.ELEVATION_DEG),
     };
 }
 
@@ -83,6 +106,15 @@ function flagsToQuery(f: Flags): string {
         fog: f.fog ? '1' : '0',
         hud: f.hud ? '1' : '0',
         merge: f.merge ? '1' : '0',
+        skin: f.skin ? '1' : '0',
+        lineup: f.lineup ? '1' : '0',
+        turn: f.turn,
+        yaw: String(f.yaw),
+        zoom: String(f.zoom),
+        fx: String(f.fx),
+        fy: String(f.fy),
+        fz: String(f.fz),
+        el: String(f.el),
     });
     return `?${q.toString()}`;
 }
