@@ -217,8 +217,12 @@ async function checkAlignment() {
     await page.evaluate(() => window.__R3D__.simulateLoss());
     await page.waitForTimeout(R3D_LOSS_WAIT_MS);
     await measure('after-restore');
-    // 還原後單位還在、位置還對（圖集重新上傳算還原時重傳，不算穩態）
+    // 還原後單位還在、位置還對；圖集重新上傳算還原時重傳（restore），不算穩態
     await checkUnits('after-restore');
+    const uploads = await page.evaluate(() => window.__R3D__.info().uploads);
+    console.log(`[smoke] r3d uploads after context restore: ${JSON.stringify(uploads)}`);
+    if (uploads.steady !== 0) failures.push(`r3d uploads after context restore: ${uploads.steady} counted as steady-state (unit atlases re-uploaded outside the restore window?)`);
+    if (!(uploads.restore > 0)) failures.push('r3d uploads after context restore: no re-upload counted (unit atlases not restored, or the counter missed them)');
     await ctx.close();
 
     /** 第 8 項的對位：場景裡每隻活著的單位的腳底投到主畫布的點，和 Canvas 2D 公式算的同一點比 */

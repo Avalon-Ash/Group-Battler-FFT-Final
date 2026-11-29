@@ -82,14 +82,14 @@ L0～L2 不需要手機。L3 只有兩次是一定要的；另外只有在 L1 �
 
 | 檢查 | 門檻 | 怎麼量 |
 | :-- | :-- | :-- |
-| 穩態每幀「畫布或由畫布產生的 `ImageBitmap` → 貼圖」上傳 | 0 次 | 攔 `texImage2D`／`texSubImage2D`（WebGPU 是 `copyExternalImageToTexture`），載入完成後計數。試作頁的 `proto3d/stats.ts` 已有，搬進新渲染器 |
+| 穩態每幀「畫布或由畫布產生的 `ImageBitmap` → 貼圖」上傳 | 0 次 | 攔 `texImage2D`／`texSubImage2D`（WebGPU 是 `copyExternalImageToTexture`），載入完成後計數。試作頁的 `proto3d/stats.ts` 已有，搬進新渲染器（`UploadCounter`）。「載入」＝第一幀畫完之前，加上之後宣告的載入窗（`beginLoad`／`endLoad`，第 3 步加的：比第一幀晚到的單位模型圖集在窗內由 `Backend.uploadTexture` 立刻上傳）；context 還原後一小段時間內的重傳另外計（`restore`） |
 | 記錄畫布記不下來的繪製 | 0 筆（有就列出是哪個 painter 的哪種繪製） | 沿用 `MaskRecorder` 的計數 |
 | 戰鬥中才第一次上傳的零件圖 | 0 張（過渡期允許，但要列出清單） | 同第一列，分開計「載入」與「穩態」 |
 | 全幀 draw call | 20 隻 ≤ 90、40 隻 ≤ 140（開案書過關表） | `renderer.info` |
 | context 遺失後復原 | 還原後照常畫、接回戰局 | `WEBGL_lose_context` |
 | 同一份回放新舊渲染器的模擬結果 | 逐 tick 相同 | 既有的回放與指紋工具 |
 
-**怎麼跑（2026-11-30，第 1 步起）**：`node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1`。它在新渲染器下多驗五件事：`window.__R3D__` 是 active（印出顯示卡字串，退回舊管線會紅）、GL 幀數在走、穩態畫布上傳 0 次、GL 緩衝與 CSS 尺寸等於主畫布、模擬 context 遺失後復原並繼續畫；另外開一頁（裝置像素比 2、鏡頭有平移與縮放、視窗寬高取奇數）放標記球，驗兩張畫布對位（契約 K2，容許 0.5 邏輯像素）。記不下來的繪製、首次上傳的零件圖、回放等價三列要等畫家橋與單位接上才有東西可驗。
+**怎麼跑（2026-11-30，第 1 步起）**：`node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1`。它在新渲染器下多驗五件事：`window.__R3D__` 是 active（印出顯示卡字串，退回舊管線會紅）、GL 幀數在走、穩態畫布上傳 0 次、GL 緩衝與 CSS 尺寸等於主畫布、模擬 context 遺失後復原並繼續畫；另外開一頁（裝置像素比 2、鏡頭有平移與縮放、視窗寬高取奇數）放標記球，驗兩張畫布對位（契約 K2，容許 0.5 邏輯像素）。第 3 步起再多驗單位（第 8 項）：模型都載好（沒載好 0、載入失敗 0）、場景裡有單位、每隻一個網格（沒併的零件 0）、op 數＝畫的＋沒載好的＋不畫的；對位那一頁比每隻活著的單位腳底（探針 `unitPoints`）和 Canvas 2D 公式 `(footX, drawY − physics.z)`，容許 0.5 邏輯像素；context 還原後圖集的重傳要算在還原（`restore` > 0）、穩態仍是 0。記不下來的繪製、首次上傳的零件圖、回放等價三列要等畫家橋接上才有東西可驗。動到這支工具後做一次反向驗證（故意弄錯、確認會紅）。
 
 ## 5. L2 iOS 模擬器（還沒建，值得試一次）
 
