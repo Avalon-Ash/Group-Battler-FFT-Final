@@ -3,6 +3,7 @@
 // ║  CameraSystem — 鏡頭控制系統                             ║
 // ║  職責：viewport 平移、縮放、目標追蹤、跟隨平滑           ║
 // ║  取景在 DirectorFight／DirectorShot，這裡只追導播目標    ║
+// ║  [ARCH] 震動位移只有 getViewCenter 一個出口（RenderSpec §15）║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { UI_SETTINGS, CAMERA_PARAM, CAMERA_SHAKE_PARAM } from '../../constants';
@@ -147,21 +148,32 @@ export class CameraSystem {
         this.zoom += (this.targetZoom - this.zoom) * zoomFactor;
     }
 
-    public applyTransform(ctx: CanvasRenderingContext2D, width: number, height: number) {
-        const cx = width / 2;
-        const cy = height / 2;
-        
-        let shakeX = 0, shakeY = 0;
+    /**
+     * 這一幀畫面中心對到的世界點（鏡頭位置加震動位移，世界像素）。
+     * 震動公式只在這裡：applyTransform（Canvas 2D）與新渲染器的相機（engine/render3d/WorldSpace）都讀它。
+     */
+    public getViewCenter(out: { x: number; y: number }): { x: number; y: number } {
+        out.x = this.x;
+        out.y = this.y;
         if (this.trauma > 0) {
             const p = this.trauma * this.trauma;
             const maxShake = CAMERA_PARAM.MAX_SHAKE_PX * this.zoom; 
 
-            shakeX = Math.sin(this.shakeTime * CAMERA_SHAKE_PARAM.FREQ_X) * maxShake * p;
-            shakeY = Math.sin(this.shakeTime * CAMERA_SHAKE_PARAM.FREQ_Y + CAMERA_SHAKE_PARAM.PHASE_Y) * maxShake * p;
+            out.x += Math.sin(this.shakeTime * CAMERA_SHAKE_PARAM.FREQ_X) * maxShake * p;
+            out.y += Math.sin(this.shakeTime * CAMERA_SHAKE_PARAM.FREQ_Y + CAMERA_SHAKE_PARAM.PHASE_Y) * maxShake * p;
         }
+        return out;
+    }
 
-        const targetTx = cx - (this.x + shakeX) * this.zoom;
-        const targetTy = cy - (this.y + shakeY) * this.zoom;
+    private readonly viewCenterScratch = { x: 0, y: 0 };
+
+    public applyTransform(ctx: CanvasRenderingContext2D, width: number, height: number) {
+        const cx = width / 2;
+        const cy = height / 2;
+        const center = this.getViewCenter(this.viewCenterScratch);
+
+        const targetTx = cx - center.x * this.zoom;
+        const targetTy = cy - center.y * this.zoom;
         
         ctx.translate(targetTx, targetTy); 
         ctx.scale(this.zoom, this.zoom);

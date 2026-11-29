@@ -2,6 +2,7 @@
 // [ARCH] §3: capped corpse slide endpoint uses fixed initial velocity direction.
 // [ARCH] Section 12 also defines per-cell ground information priority.
 // [ARCH] §4: approved status attachments are part of the UNIT assembly.
+// [ARCH] §15: new renderer (engine/render3d/) coordinate contract K1/K2/K3; §1 and §2 apply to the old renderer only.
 // ║  RenderSpec — 渲染座標協議 SSOT（層序、排序鍵、座標、錨點）║
 // ║  職責：記錄所有「位置／高度／排序／發射點」規則的唯一文件 ║
 // ║  [ARCH] 改到任何一條規則，必須在同一個 commit 更新本檔與  ║
@@ -298,6 +299,20 @@ export class RenderSpec {
         s += "\n## 14. 核可狀態附件（§4 單位 assembly）\n\n";
         s += "STUN／ROOT／BURN／POISON 在 UnitBodyPainter 的精靈腳底（UNIT_SPRITE.footOffsetLocal）繪製，隨 UNIT op 的 UnitFrame 座標、轉場、高差、遮擋與排序，不新增 sortBias 或全場 overlay。藤後帶（圖格 y < 90、100 ≤ y < 106）→ 本體／毒材質／羊 → 火舌或毒泡 → 藤前帶（90 ≤ y < 100、y ≥ 106）→ 星環；兩片共用本體失衡變換，不重疊 alpha。暈眩本體繞腳底 sin(2πt)×0.065rad、scaleY=0.96；星環在實際 sprite 頭頂上方 7 world units。尺寸、職業對位與抽幀讀 data/vfx/statusArt.ts；時間只有 battleTime，暫停不流逝。其餘狀態仍走原 StatusPartPainter／ShieldPainter，原優先序勝者及截斷不變；HUD 不變。\n";
         s += "短腿羊四向各四幀，8fps，沿用 selectSpriteDirection；裁邊 draw rect 保留 Blender 腳錨，無項圈、無陣營上色、不另加跳躍。戰鬥毒材質固定 2048×1024（8MiB），八個完整外觀頁（每頁 512×512），以含 hue 的外觀鍵＋來源圖集／mip 識別，全頁準備後同時啟用全部動作／方向；活躍頁保護，僅 update 排程的分批 task 可準備，draw miss 畫原人物＋毒泡。\n";
+        s += "\n## 15. 新渲染器的座標（engine/render3d/，ADR 0037；網址 ?r3d=1）\n\n";
+        s += "適用範圍：新渲染器把世界畫成 3D 場景，不透明物的前後由深度緩衝決定，所以 §1 的層序與排序鍵、§2 的 sortBias、排序用腳下格與腳點死區**只適用舊渲染器**，直到它被刪除。\n";
+        s += "§3、§4 的高度、腳點、錨點、發射點（VisualMath、UnitFrame）兩邊都有效：新渲染器只讀它們，不自己算。\n\n";
+        s += "**K1 單一轉接**：engine/render3d/WorldSpace.ts 是唯一把世界座標換成場景位置、擺相機、把場景位置換回主畫布上的點的地方；engine/render3d/ 其他檔案不得碰 ISO_SCALE_Y、HexUtils.toPx、getIsoVisualY（tests/Render3DContract.test.ts）。\n";
+        s += "- 場景座標 X 向右、Y 向上、Z 朝鏡頭。P＝R3D_SPACE.PX_PER_UNIT（＝HEX_SIZE，一格的外接圓半徑是 1 個場景單位），θ＝R3D_SPACE.ELEVATION_RAD（＝asin(ISO_SCALE_Y)）：\n";
+        s += "  X＝px ÷ P；Z＝(py ÷ ISO_SCALE_Y) ÷ P（未投影的地面前後）；Y＝(高度 ÷ cos θ) ÷ P（高度在螢幕上仍是 1 單位＝1 像素）。\n";
+        s += "- 兩種 Y 不混用：WorldSpace.fromProjected 吃投影後的 py（HexUtils.toPx、UnitFrame 的腳點），fromUnprojected 吃未投影 Y（特效粒子存的，§3）。\n\n";
+        s += "**K2 相機等價**：正交相機、仰角 θ、看向畫面中心對到的地面點；畫面中心＝CameraSystem.getViewCenter()（鏡頭位置加震動，震動公式只有這一個出口，applyTransform 也讀它），一個邏輯像素＝1 ÷ zoom 個世界像素。\n";
+        s += "場景點投到主畫布的位置因此等於 Canvas 2D 的公式：((px − 中心X) × zoom ＋ 寬 ÷ 2，(py − 高度 − 中心Y) × zoom ＋ 高 ÷ 2)，差距小於 R3D_SPACE.K2_TOLERANCE_PX。\n";
+        s += "驗收：tests/WorldSpace.test.ts（隨機取樣，對 CameraSystem.applyTransform 與 getIsoVisualY）；tools/ui-e2e/runtime-smoke.mjs --query=r3d=1 的對位檢查（合成截圖上 GL 標記與 2D 公式的點重合）。\n";
+        s += "點選（PointerProjector、UnitPick、tapIntent）、HUD 錨點、導播、鏡頭平移縮放因此不分新舊渲染器。\n\n";
+        s += "**兩張畫布**：GL 畫布疊在主畫布下面；它的緩衝寬高直接抄主畫布的 width、height（不另乘 dpr、不另取整），CSS 尺寸抄主畫布的 style；同一幀裡 GL 的相機與 2D 疊層讀同一次鏡頭狀態。主畫布每幀清成透明，只畫疊層與 HUD，永遠不當貼圖來源。\n\n";
+        s += "**K3 深度取代排序**：同高度時 py 越大（越靠畫面下方）離相機越近。透明物（之後經畫家橋畫的特效、貼花、玩法標示）彼此的先後沿用 RenderList 排好的順序，細則在接上時補進本節。\n\n";
+        s += "**共用的每幀資料**：新舊渲染器都從 RenderPipeline.prepareWorld 取得 UnitFrame 與排好序的 RenderList，疊層與 HUD 都由 RenderPipeline.drawOverlays 畫；新渲染器不另建一份。\n";
         return s;
     }
 

@@ -89,6 +89,8 @@ L0～L2 不需要手機。L3 只有兩次是一定要的；另外只有在 L1 �
 | context 遺失後復原 | 還原後照常畫、接回戰局 | `WEBGL_lose_context` |
 | 同一份回放新舊渲染器的模擬結果 | 逐 tick 相同 | 既有的回放與指紋工具 |
 
+**怎麼跑（2026-11-30，第 1 步起）**：`node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1`。它在新渲染器下多驗五件事：`window.__R3D__` 是 active（印出顯示卡字串，退回舊管線會紅）、GL 幀數在走、穩態畫布上傳 0 次、GL 緩衝與 CSS 尺寸等於主畫布、模擬 context 遺失後復原並繼續畫；另外開一頁（裝置像素比 2、鏡頭有平移與縮放、視窗寬高取奇數）放標記球，驗兩張畫布對位（契約 K2，容許 0.5 邏輯像素）。記不下來的繪製、首次上傳的零件圖、回放等價三列要等畫家橋與單位接上才有東西可驗。
+
 ## 5. L2 iOS 模擬器（還沒建，值得試一次）
 
 GitHub Actions 的 macOS 機器可以開 iOS 模擬器並用 `xcrun simctl openurl booted <網址>` 讓模擬器裡的 Safari 開頁；頁面把回報送到同一台機器上的小伺服器，再用 `xcrun simctl io booted screenshot` 截圖。這是真的 iOS 版 WebKit，不需要手機。

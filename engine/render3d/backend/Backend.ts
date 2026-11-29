@@ -1,0 +1,129 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  Backend — 新渲染器的後端：three 的渲染器與後製鏈          ║
+// ║  職責：engine/render3d/ 裡唯一知道「用的是哪一個 three     ║
+// ║        渲染器」的地方（開案書 §4.3）；場景圖不依賴它。     ║
+// ║        現在只有 WebGLRenderer ＋ pmndrs/postprocessing     ║
+// ║        （泛光、AgX 色調映射、多重取樣）。                  ║
+// ║  上游：從試作頁 proto3d/backend.ts 搬來，這裡是正本；      ║
+// ║        試作頁那份是凍結的三種渲染器對照頁。                ║
+// ║        WebGPURenderer 要過開案書 §4.3 的五個條件才加進來。 ║
+// ║  [ARCH] 不設 powerPreference（WebKit bug 276959）。        ║
+// ║  [ARCH] 緩衝尺寸由呼叫端直接給實體像素（setBufferSize），  ║
+// ║  pixelRatio 固定 1：和主畫布同一組整數，不各自取整。       ║
+// ║  [ARCH] HDR 緩衝用半浮點；拿不到附件就退 8 位元            ║
+// ║  （使用者的 iPhone 沒有 EXT_float_blend，不能用 32 位元）。║
+// ║  [ARCH] context 遺失由 WebGLRenderer 自己復原，這裡只計數。║
+// ╚══════════════════════════════════════════════════════════╝
+
+import { AgXToneMapping, HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Scene } from 'three';
+import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
+import { R3D_POST } from '../../../constants/render3d';
+
+export interface FrameInfo {
+    /** 這一幀的 draw call（含陰影與後製） */
+    calls: number;
+    triangles: number;
+}
+
+export interface Backend {
+    /** 實際後端與顯示卡字串（寫進量測回報） */
+    describe(): string;
+    /** HDR 場景緩衝是不是半浮點（拿不到時是 8 位元） */
+    readonly hdr: boolean;
+    /** 緩衝尺寸，實體像素；和主畫布的 width、height 同值 */
+    setBufferSize(width: number, height: number): void;
+    setExposure(exposure: number): void;
+    render(scene: Scene, camera: Camera): FrameInfo;
+    /** 主光陰影這一幀要更新 */
+    requestShadowUpdate(sun: DirectionalLight): void;
+    /** 模擬 context 遺失、隔一段時間還原；回傳這個後端能不能模擬 */
+    simulateLoss(restoreDelayMs: number): boolean;
+    lossCounts(): { lost: number; restored: number };
+}
+
+function gpuString(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
+}
+
+/**
+ * @param onRestored context 還原時呼叫（上傳計數要把接下來的重傳另外算）
+ * @throws 拿不到 WebGL2 時（three 的 WebGLRenderer 建構失敗）
+ */
+export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void): Backend {
+    // 反鋸齒由合成器的多重取樣緩衝做，畫布本身不開
+    const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false });
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.info.autoReset = false;
+    renderer.outputColorSpace = SRGBColorSpace;
+    // 色調映射交給合成的最後一步，渲染器自己不做
+    renderer.toneMapping = NoToneMapping;
+    const gl = renderer.getContext();
+    const hdr = !!gl.getExtension('EXT_color_buffer_half_float') || !!gl.getExtension('EXT_color_buffer_float');
+    const composer = new EffectComposer(renderer, {
+        frameBufferType: hdr ? HalfFloatType : UnsignedByteType,
+        multisampling: R3D_POST.MSAA_SAMPLES,
+    });
+    let passesFor: Scene | null = null;
+    const ensurePasses = (scene: Scene, camera: Camera) => {
+        if (passesFor === scene) return;
+        passesFor = scene;
+        composer.removeAllPasses();
+        composer.addPass(new RenderPass(scene, camera));
+        const bloom = new BloomEffect({
+            luminanceThreshold: R3D_POST.BLOOM_THRESHOLD,
+            luminanceSmoothing: R3D_POST.BLOOM_SMOOTHING,
+            intensity: R3D_POST.BLOOM_INTENSITY,
+            radius: R3D_POST.BLOOM_RADIUS,
+            mipmapBlur: true,
+        });
+        composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX })));
+    };
+
+    let lost = 0;
+    let restored = 0;
+    canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        lost++;
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+        restored++;
+        onRestored();
+    });
+    let lossExt: WEBGL_lose_context | null = null;
+    const gpu = gpuString(gl);
+
+    return {
+        hdr,
+        describe: () => `WebGLRenderer r${REVISION} | ${gpu}`,
+        setBufferSize(width, height) {
+            renderer.setSize(width, height, false);
+            composer.setSize(width, height, false);
+        },
+        setExposure(exposure) {
+            // 合成器的色調映射讀渲染器的 toneMappingExposure
+            renderer.toneMappingExposure = exposure;
+        },
+        render(scene, camera) {
+            renderer.info.reset();
+            ensurePasses(scene, camera);
+            composer.render();
+            return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+        },
+        requestShadowUpdate(sun) {
+            sun.shadow.needsUpdate = true;
+            renderer.shadowMap.needsUpdate = true;
+        },
+        simulateLoss(restoreDelayMs) {
+            lossExt ??= gl.getExtension('WEBGL_lose_context');
+            if (!lossExt) return false;
+            lossExt.loseContext();
+            setTimeout(() => lossExt?.restoreContext(), restoreDelayMs);
+            return true;
+        },
+        lossCounts: () => ({ lost, restored }),
+    };
+}

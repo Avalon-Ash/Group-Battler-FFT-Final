@@ -2,7 +2,7 @@
 
 > 這份是 2026-11-29～30 架構討論的定稿：三方研究的共識、使用者之後改的流程、以及主席讀碼後定的接法。
 > 位階：ADR 0036、0037、0038 是決定；開案書 `docs/plans/render-arch.md` 是範圍與順序；本檔講「怎麼組起來」。三者衝突時以 ADR 為準並回來改本檔。
-> 還沒有任何一行 `engine/render3d/` 的程式；本檔描述的是要蓋的東西。標「未定」的要在做到那一步時定，並寫回本檔。
+> 開案書 §5.1 的第 1 步（地基）2026-11-30 做完，`engine/render3d/` 現在有的東西見 §3；其餘描述的是要蓋的東西。標「未定」的要在做到那一步時定，並寫回本檔。
 
 ## 1. 一句話
 
@@ -23,20 +23,25 @@
 
 ```
 engine/render3d/
-  WorldSpace.ts        唯一的座標轉接（§4）
-  Render3D.ts          這個渲染器的根：持有下面各部分，每幀依序呼叫
-  backend/             只有這裡知道用哪個 three 渲染器；後製鏈；context 遺失復原
-  scene/terrain/       地塊（instanced 六角柱）、漂浮、崩塌、轉場落下
+  Render3DGate.ts      開關（?r3d=1）與延後載入；在進入點那一側，不 import three      [有]
+  WorldSpace.ts        唯一的座標轉接（§4）                                          [有]
+  Render3D.ts          這個渲染器的根：持有下面各部分，每幀依序呼叫                  [有]
+  backend/             只有這裡知道用哪個 three 渲染器；後製鏈；context 遺失計數；
+                       貼圖上傳計數                                                  [有：WebGLRenderer]
+  scene/terrain/       地塊（instanced 六角柱）、漂浮、崩塌、轉場落下                [有：單色參考地塊]
   scene/units/         單位模型載入與合併、動作狀態對應、位置與面向
   bridge/              畫家橋：記錄 → 批次 → GL 四邊形；來源圖的貼圖快取
-  lighting/            半球光、主光與陰影、補光、點光池；群系表的套用
-  overlay/             疊在上面的 2D 畫布：呼叫現有的 HUD 與戰術繪製
+  lighting/            半球光、主光與陰影、補光、點光池；群系表的套用                [有：前三項]
 ```
+
+參數在 `constants/render3d.ts`，**不經 `constants.ts` 轉發**（只有延後載入的 `engine/render3d/**` 直接 import；理由是轉發檔的匯出被 `tests/constants-snapshot.json` 逐項鎖住，而這些參數還會大改，不是體積問題）；開關的網址鍵在 `RENDER_QUALITY.R3D_QUERY_KEY`。
+疊在上面的 2D 不另開目錄：直接呼叫 `RenderPipeline.drawOverlays`（§7）。
 
 邊界規則：
 
 - three.js 只准在 `engine/render3d/` 與建置工具 import。
-- `engine/renderer.ts`（Facade）依旗標選用舊的 `RenderPipeline` 或新的 `Render3D`，公開介面不變（`update`、`draw`、`getHexAtScreenPoint`…）。`hooks/`、`components/` 不知道底下是哪一個。
+- `engine/renderer.ts`（Facade）的 `draw` 依旗標選用舊的 `RenderPipeline` 或新的 `Render3D`，`update` 不分新舊。`hooks/`、`components/` 只多知道兩件事：`worldBehind`（世界畫在主畫布下面，所以主畫布要透明）與 `attachWorldHost`（給一個放 GL 畫布的元素）。新渲染器還在載入的那幾幀主畫布只清空；建立失敗（拿不到 WebGL2）退回舊管線，`window.__R3D__.state` 會寫 `unsupported`。
+- 新舊共用的每幀資料與疊層不寫兩份：`RenderPipeline.prepareWorld`（繪製用地面高度、`UnitFrame`、排好序的 `RenderList`、鋪設登記；只建不畫）與 `drawOverlays`、`drawBlackout` 是公開方法，`Render3D` 直接呼叫。
 - `Render3D` 只讀，不寫模擬狀態。它讀的東西和舊管線一樣：`engine`（唯讀）、`GameRenderer` 已經持有的 `vfx`、`hud`、`camera`、`sequences`、`grid`、`unit`、`tactical`，以及每幀建好的 `UnitFrame`。
 - 表現層的狀態（特效粒子、HUD 文字、鏡頭、序列）仍由現有的系統更新，新渲染器不接管它們的 `update`，只換「畫」。
 
@@ -55,7 +60,8 @@ engine/render3d/
   - `X = px`
   - `Z = py ÷ ISO_SCALE_Y`（未投影的地面前後）
   - `Y = 高度 ÷ cos 30°`（讓高度在螢幕上還是 1 單位＝1 像素）
-  - 單位長度先用「1＝1 個世界像素」，鏡頭縮放沿用 `CameraSystem` 的 zoom；要不要整體縮小成較小的數字（陰影與深度精度）在第 1 步定。**未定**
+  - 上面三式再全部除以 `R3D_SPACE.PX_PER_UNIT`（＝`HEX_SIZE`）：**1 個場景單位＝一格的外接圓半徑**（第 1 步定）。理由：試作頁的光、陰影偏移、點光距離都是在這個比例下調的，可以直接沿用；比例是導出值，改 `HEX_SIZE` 會一起動。鏡頭縮放沿用 `CameraSystem` 的 zoom，震動位移從 `CameraSystem.getViewCenter` 取（`applyTransform` 也讀它，公式只有一份）。
+  - 寫成規格在 `engine/renderers/RenderSpec.ts` §15；驗收是 `tests/WorldSpace.test.ts`（400 組隨機取樣對 `applyTransform`）與 `runtime-smoke --query=r3d=1` 的對位檢查（合成截圖上 GL 標記與 2D 公式的點，實測差 0.04 像素）。
 - **K3 深度取代排序**：不透明物的前後由深度緩衝決定。透明的東西（橋接的四邊形）彼此之間沿用 `RenderList` 排好的順序，不另訂一套。
 
 高度、腳點、錨點仍然只讀 `VisualMath` 與 `UnitFrame`（`RenderSpec` §4 照舊有效）。
@@ -130,6 +136,8 @@ K2 讓「2D 世界座標加高度」對應到唯一的 3D 點。記下的變換�
 
 - 現有那張主畫布留著，每幀清成透明，只畫：戰術疊層（連線、目的地、瞄準圈）、HUD（血條、狀態圖示列、量表、浮動文字、背水一戰橫幅）、玩家箭頭、導播框、除錯字。也就是 `RenderPipeline.draw` 第 4 段之後的東西，程式照原樣呼叫。
 - GL 畫布放在它下面，由瀏覽器合成。這張 2D 畫布永遠不當貼圖來源。
+- 疊法（第 1 步定）：`GameCanvas` 的外層在新渲染器下是 grid，主畫布和 GL 的宿主元素放同一格；主畫布有定位（`relative`）、宿主沒有，所以宿主畫在下面。不用 z-index、不另建 stacking context（勝利畫面等疊層的層級要出得去，`tests/UIBoundary.test.ts`）。DOM 順序主畫布在前，工具抓第一張 canvas 仍是主畫布。
+- GL 緩衝的寬高直接抄主畫布的 `width`、`height`，CSS 尺寸抄主畫布的 style；不各自取整。
 - 原本畫在主畫布上的全螢幕效果要搬家：震動色差、勝利與轉場的模糊、色調分級進 GL 後製；轉場黑幕可以留在 2D（一個半透明矩形）。
 - 這張畫布在手機上限 DPR 2。
 
@@ -153,9 +161,14 @@ K2 讓「2D 世界座標加高度」對應到唯一的 3D 點。記下的變換�
 
 ## 11. 還沒定的（依會碰到的順序）
 
-1. 世界單位的比例（§4 K2）。
+1. ~~世界單位的比例~~：第 1 步定了，見 §4 K2。
 2. 橋要用的 `lighting/` 檔案怎麼搬、和舊打光通道怎麼共用到它被刪為止（§5.1）。
 3. §6 那張表的每一列。
 4. 障礙物：這一輪用精靈當直立板。它們不受光、沒有影子，會是畫面上最不協調的東西；換成真模型排在最佳化階段。
 5. 轉場的地塊落下、漂浮地形在 3D 裡的樣子。
 6. 保真基準：新渲染器要另一組基準，什麼時候錄、錄哪幾個畫面。
+7. 陰影：現在陰影相機包住整個戰場、陰影圖 1024²，鏡頭拉近時影子邊緣看得到階梯。要改成貼合可見範圍（中心要對齊陰影圖的像素，否則鏡頭移動時邊緣會閃）、桌機 2048²，排在第 6 步。
+8. GL 的解析度現在跟主畫布（`getRenderDpr()`）；品質降階時合成器的緩衝會重建，和開案書 §4.5「固定 render target 加 viewport 縮放」不同。手機的世界解析度（DPR 1.5 起步）與 HUD 畫布的上限（DPR 2）要分開，排在第 6～8 步。
+9. 新渲染器下舊圖集的每幀準備（`SpriteAtlasStore.syncRoster`、中毒頁的 `beginFrame`）已經不跑，但那些 store 在模組載入時仍會抓圖、建畫布。等單位與畫家橋接上（第 3、4 步）後清掉用不到的載入。
+10. 還畫在 2D 疊層上、之後要搬的：奧義命中光爆（`UltWorldRenderer`）、PLAY 主角輪廓光。還沒重做的全螢幕效果：震動色差、勝利與轉場的模糊、色調分級（轉場黑幕已經沿用 2D 的）。
+11. 試作頁 `proto3d/` 是凍結的對照頁（三種渲染器、實機量測用），後端與光的正本在 `engine/render3d/`；`bench=auto` 的量測頁寫好後刪試作頁。

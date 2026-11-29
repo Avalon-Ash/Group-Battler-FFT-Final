@@ -11,9 +11,12 @@
 // ║         undefined。                                        ║
 // ║  [ARCH] 載入後不因效能關閉（ADR 0030）：跑不動時由自適應    ║
 // ║         品質降解析度，通道留著。這裡不讀品質階層。          ║
+// ║  [ARCH] 新渲染器（?r3d=1，ADR 0037）開啟時不載入：光照在    ║
+// ║         3D 場景裡算，這條通道沒有世界畫布可處理。          ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { RENDER_QUALITY } from '../../../constants';
+import { isRender3DRequested } from '../../render3d/Render3DGate';
 import type { LightingPass } from './LightingPass';
 
 let pass: LightingPass | null = null;
@@ -25,7 +28,7 @@ function report(state: string): void {
 
 /** 網址 ?lit=1|0 優先；沒寫時看 RENDER_QUALITY.LIT_DEFAULT_ON */
 function requested(): boolean {
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined' || isRender3DRequested()) return false;
     const v = new URLSearchParams(location.search).get(RENDER_QUALITY.LIT_QUERY_KEY);
     return v === null ? RENDER_QUALITY.LIT_DEFAULT_ON : v !== '0' && v !== 'false';
 }

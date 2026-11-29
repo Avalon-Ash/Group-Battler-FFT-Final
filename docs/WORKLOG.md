@@ -1655,3 +1655,20 @@
 - **補記（原本只寫在 HANDOFF §2 O 第 5 點）**：打光那組保真基準 11-29 重錄（`765d449c`，直接在 main 上、接在 unit-light 合併 `5a6174fe` 之後）：12a、vfx-fix、unit-light 之後；重錄前照 `docs/plans/fidelity-text.md` §7 白天驗證（主顯示器 DISPLAY1；加文字旗標白天對半夜 0 差，ICE 7～15 px 雜訊；不加旗標白天對舊基準 0 差，凌晨的文字漂移是螢幕休眠時主顯示器換成內顯）；Canvas 2D 那組沒重錄（battle_frozen 在旗標下 0.002）；重錄後 `perf:guard` 全過。差異圖在工作樹 `_wt_lit_plan` 的 `tools/ui-e2e/out/rebase-lit/`（不進版控）。
 - **閘門**（工作樹，HEAD 在文件 commit 之前）：`npm run lint`、`npm run knip`、`npm run build`（進入點 256.4／257.5 kB）、`npm test`（191 檔 1755 項）都 exit 0。不動程式，沒跑 e2e、perf。
 - **回退**：revert 本分支的 commit（只有文件）。
+
+### EM. 2026-11-30 新渲染器第 1 步：地基（主席 Fable 5.2，分支 `feat/r3d-foundation`，從 main `e3ca6ba6`；開案書 `docs/plans/render-arch.md` §5.1 第 1 步，ADR 0037、0038）
+
+- **做了什麼**：網址帶 `?r3d=1` 時，世界由 `engine/render3d/Render3D` 畫在主畫布下面的 GL 畫布，主畫布清成透明、只畫疊層與 HUD；沒帶旗標時走原本的 `RenderPipeline`，行為不變。現在 3D 場景裡只有單色的受光參考地塊（一個 `InstancedMesh`，讀真實地圖的格與高度）加主光陰影；單位、特效、障礙物還沒接。
+- **座標（K1、K2）**：`engine/render3d/WorldSpace.ts` 是唯一的轉接；1 個場景單位＝`HEX_SIZE` 像素，相機仰角＝`asin(ISO_SCALE_Y)`，都是導出值（`constants/render3d.ts`）。規格寫進 `RenderSpec` §15。震動位移收成 `CameraSystem.getViewCenter` 一個出口，`applyTransform` 與 3D 相機都讀它。
+- **新舊共用**：`RenderPipeline` 抽出三個公開方法 `prepareWorld`（建 `UnitFrame` 與 `RenderList`，不畫）、`drawOverlays`、`drawBlackout`；舊的 `draw` 改成呼叫它們。`Render3D` 用同一份，不另建。
+- **搬進來的**：試作頁的 `WebGLRenderer` 後端與後製（泛光、AgX、4 倍多重取樣、半浮點）、半球光＋主光＋補光、貼圖上傳計數。`WebGPURenderer` 留在試作頁；點光池等第 6 步。
+- **畫布怎麼疊**：`GameCanvas` 在新渲染器下外層是 grid，主畫布與 GL 宿主同一格、主畫布有定位，所以宿主在下面；不用 z-index（第一版用 `-z-10` 被 `tests/UIBoundary.test.ts` 擋下，而且 `isolate` 會把勝利畫面的層級關住）。
+- **守門**：`tests/WorldSpace.test.ts`（400 組隨機取樣對 `applyTransform`＋`getIsoVisualY`，含震動、兩種六角排列、四種畫布尺寸；另驗深度順序）、`tests/Render3DContract.test.ts`（three 只在 `engine/render3d/`、試作頁、工具 import；座標換算只在 `WorldSpace`；不以畫布當貼圖來源；開關那一側不 import three）、`tests/LayerBoundary.test.ts` 把 `engine/render3d/` 列為表現端。
+- **實跑**（`node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1`，RTX 4070）：`__R3D__` active、GL 幀數 240 → 1202、19 個 draw call、緩衝 1280×720 半浮點、畫布來源上傳載入 0／穩態 0、模擬 context 遺失後還原 1 次並繼續畫；對位頁（裝置像素比 2、縮放 1.37、視窗 901×633）7 顆標記最大差 0.047 邏輯像素（容許 0.5）。對位檢查先用錯的做法驗過：把 GL 畫布故意拉寬 4 像素會判紅（3.77 像素）。預設路徑的 `runtime-smoke` 也過。
+- **舊管線沒變的證據**（`npm run perf:guard`，定稿後重跑，RTX 4070）：Canvas 2D 六張 meanAbsDiff 0.207／0.695／0.359／0.668／0.529／0.002（門檻 0.8），打光六張 0.001／0.000／0.000／0.001／0.000／0.007（門檻 0.01），效能對照全過。
+- **iPhone 基本驗證**（`npm run ios:sim`，`index.html?r3d=1&mute`）：全綠；穩態畫布上傳 0 次／1493 幀、貼圖記帳 84.4 MB、畫布記帳 75.3 MB 661 張（舊 store 仍在模組載入時建畫布，還沒清）、內顯平均 124 FPS、WebKit 0 錯誤。場景只有地塊，這個幀率不代表之後。
+- **閘門**：`npm run lint`、`npm test`（193 檔 1765 項）、`npm run knip`、`npm run build`（進入點 255.9／257.5 kB，main 同次量 255.4；three.js 不在首頁預載）。`e2e:ui` 沒跑（預設路徑的 DOM 與 class 沒變，只多一個條件式）。
+- **看得到、沒做**：影子邊緣有階梯（陰影相機包整個戰場、1024²）；地塊沒有漂浮、崩塌、轉場落下與各地形配色（第 2 步）。清單在 `docs/plans/render-arch/ARCHITECTURE.md` §11。
+- **順帶看到、沒動**：`GameCanvas` 的放置預覽與拖曳疊圖在 `renderer.draw` 之後又 `ctx.scale(dpr, dpr)` 一次，而舊管線結束時主畫布的變換還留著一次 dpr；裝置像素比不是 1 時位置可能偏（讀碼推論，沒實測）。
+- **回退**：revert 本節的 commit；新渲染器整個在旗標後面，`RenderPipeline` 的抽段與 `getViewCenter` 是等價重排。
+

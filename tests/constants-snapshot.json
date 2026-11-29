@@ -1392,7 +1392,8 @@
     "GLOW_QUERY_KEY": "glow",
     "INTERP_QUERY_KEY": "interp",
     "LIT_QUERY_KEY": "lit",
-    "LIT_DEFAULT_ON": true
+    "LIT_DEFAULT_ON": true,
+    "R3D_QUERY_KEY": "r3d"
   },
   "SCREEN_CONSTANTS": {
     "DEFAULT_WIDTH": 1200,

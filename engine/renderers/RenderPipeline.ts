@@ -17,6 +17,10 @@
 // ║  畫布；背景、後製、疊層、HUD 照舊畫主畫布。座標不變。      ║
 // ║  啟用時不跑 applyToneGrade（通道自己做色調映射）。         ║
 // ║  [ARCH] statusOrchestrator.draw 另收 mapConfig 算狀態方向。║
+// ║  [ARCH] prepareWorld（建 UnitFrame 與 RenderList，不畫）與  ║
+// ║  drawOverlays、drawBlackout 是公開的：新渲染器             ║
+// ║  （engine/render3d/Render3D，RenderSpec §15）也呼叫它們，   ║
+// ║  自己畫世界；draw 是舊管線的完整流程，行為不變。           ║
 // ╚══════════════════════════════════════════════════════════╝
 
 
@@ -227,8 +231,31 @@ export class RenderPipeline {
         RenderStats.end('post');
         
         // 4. Overlays (Screen/World Hybrid)
+        this.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH, dpr);
+
+        // 5. Global Transition/Finish Blur
+        let blur = engine.victory.isFinishing ? 1.0 - (engine.victory.victoryTimer / VICTORY_PHASE_DURATION) : (engine.victory.winningTeam !== null ? 1.0 : 0);
+        if (this.transitionPhase === 'OUT') blur = 1.0;
+        else if (this.transitionPhase === 'IN') blur = 1.0 - this.transitionT;
+        if (blur > 0) this.post.applyFinishBlur(ctx, pW, pH, Math.max(0, Math.min(1, blur)));
+
+        // 6. 轉場黑幕（最上層、只在轉場中）：OUT 漸黑、IN 漸亮，換場景的色相跳動藏在黑底下
+        this.drawBlackout(ctx, pW, pH);
+
+        if (CtxOpCounter.enabled) {
+            CtxOpCounter.drawDebug(ctx);
+        }
+        CtxOpCounter.endFrame();
+    }
+
+    /**
+     * 疊層與 HUD（世界之上）：奧義命中光爆、戰術疊層、單位輪廓光、血條與文字、玩家箭頭、導播框、除錯字。
+     * 舊管線的 draw 與新渲染器（engine/render3d/Render3D，畫在疊於 GL 畫布上的透明 2D 畫布）都呼叫這一段；
+     * 進來時 ctx 的變換是「只乘過 dpr」，UnitFrame 已由 prepareWorld 建好。
+     */
+    public drawOverlays(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, battleTime: number, realTime: number, lW: number, lH: number, dpr: number): void {
         RenderStats.begin('overlay+hud');
-        ctx.save(); 
+        ctx.save();
         this.renderer.camera.applyTransform(ctx, lW, lH);
         CtxOpCounter.track('ult-world', () => {
             this.ultWorld.draw(ctx, battleTime);
@@ -257,30 +284,49 @@ export class RenderPipeline {
         }
         RenderStats.end('overlay+hud');
         this.tactical.drawDebug(ctx, fps, engine);
-        
-        // 5. Global Transition/Finish Blur
-        let blur = engine.victory.isFinishing ? 1.0 - (engine.victory.victoryTimer / VICTORY_PHASE_DURATION) : (engine.victory.winningTeam !== null ? 1.0 : 0);
-        if (this.transitionPhase === 'OUT') blur = 1.0; 
-        else if (this.transitionPhase === 'IN') blur = 1.0 - this.transitionT;
-        if (blur > 0) this.post.applyFinishBlur(ctx, pW, pH, Math.max(0, Math.min(1, blur)));
+    }
 
-        // 6. 轉場黑幕（最上層、只在轉場中）：OUT 漸黑、IN 漸亮，換場景的色相跳動藏在黑底下
-        if (this.blackout > 0) {
-            ctx.save();
-            ctx.resetTransform();
-            ctx.globalAlpha = this.blackout;
-            ctx.fillStyle = BACKGROUND_FX.BLACKOUT_COLOR;
-            ctx.fillRect(0, 0, pW, pH);
-            ctx.restore();
-        }
-
-        if (CtxOpCounter.enabled) {
-            CtxOpCounter.drawDebug(ctx);
-        }
-        CtxOpCounter.endFrame();
+    /** 轉場黑幕（最上層、只在轉場中）；舊管線與新渲染器共用 */
+    public drawBlackout(ctx: CanvasRenderingContext2D, pW: number, pH: number): void {
+        if (this.blackout <= 0) return;
+        ctx.save();
+        ctx.resetTransform();
+        ctx.globalAlpha = this.blackout;
+        ctx.fillStyle = BACKGROUND_FX.BLACKOUT_COLOR;
+        ctx.fillRect(0, 0, pW, pH);
+        ctx.restore();
     }
 
     private drawWorld(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, hoveredHex: Hex | null, hoveredSkill: Skill | null, t: number, dt: number, lit: LightingPass | null) {
+        const dpr = getRenderDpr();
+        this.prepareWorld(engine, camera, highlight, hoveredHex, hoveredSkill, t, ctx.canvas.width / dpr, ctx.canvas.height / dpr);
+
+        // 單一渲染 pass：依據深度排序後的順序進行繪製（包含存活單位與死亡布娃娃）
+        RenderDispatcher.setDeviceGrid(ctx);
+        for (let i = 0; i < this.renderList.count; i++) {
+            const op = this.renderList.ops[i];
+            if (CtxOpCounter.enabled) {
+                const scope = op.type === RenderOpType.TERRAIN ? 'terrain' :
+                              op.type === RenderOpType.UNIT || op.type === RenderOpType.CORPSE || op.type === RenderOpType.AURA ? 'units' :
+                              op.type === RenderOpType.VFX ? 'vfx' :
+                              op.type === RenderOpType.PROJECTILE ? 'projectile' :
+                              op.type === RenderOpType.HAZARD ? 'hazard' :
+                              op.type === RenderOpType.OBSTACLE ? 'obstacle' :
+                              op.type === RenderOpType.OVERLAY ? 'overlay' : 'other';
+                CtxOpCounter.setScope(scope);
+            }
+            RenderDispatcher.dispatch(ctx, op, engine.mapConfig.layout, t, this.renderer.unit, this.groundDrape);
+            lit?.tag(op, engine.mapConfig.layout, t, this.renderer.unit, this.groundDrape);
+        }
+
+        this.drawWorldTail(ctx, engine, t);
+    }
+
+    /**
+     * 這一幀的世界資料：繪製用地面高度、UnitFrame、排好序的 RenderList、貼地鋪設登記。只建資料，不畫。
+     * 舊管線的 drawWorld 與新渲染器（engine/render3d/Render3D）都從這裡開始；lW、lH 是畫布的邏輯尺寸。
+     */
+    public prepareWorld(engine: GameEngine, camera: Camera, highlight: Agent | null, hoveredHex: Hex | null, hoveredSkill: Skill | null, t: number, lW: number, lH: number): void {
         this.renderList.reset();
         this.groundDrape.begin();
 
@@ -302,10 +348,6 @@ export class RenderPipeline {
         setAdditiveGain(VFX_BIOME_GAIN[engine.currentScene.textureType] ?? 1);
         const terrainH = this._cachedTerrainH;
 
-        const dpr = getRenderDpr();
-        const lW = ctx.canvas.width / dpr;
-        const lH = ctx.canvas.height / dpr;
-
         CtxOpCounter.track('submit', () => {
             this.frames.build(engine.agents, terrainH, engine.mapConfig, this.transitionT, this.transitionPhase, this._hasGround ?? undefined, t, this.interpAt(engine.state.time.tick));
             this.tactical.submitRenderables(this.renderList, engine, hoveredHex, hoveredSkill, highlight, engine.projectiles, this.transitionT, this.transitionPhase, t);
@@ -319,25 +361,10 @@ export class RenderPipeline {
         CtxOpCounter.track('sort', () => {
             this.renderList.sort();
         });
+    }
 
-        // 單一渲染 pass：依據深度排序後的順序進行繪製（包含存活單位與死亡布娃娃）
-        RenderDispatcher.setDeviceGrid(ctx);
-        for (let i = 0; i < this.renderList.count; i++) {
-            const op = this.renderList.ops[i];
-            if (CtxOpCounter.enabled) {
-                const scope = op.type === RenderOpType.TERRAIN ? 'terrain' :
-                              op.type === RenderOpType.UNIT || op.type === RenderOpType.CORPSE || op.type === RenderOpType.AURA ? 'units' :
-                              op.type === RenderOpType.VFX ? 'vfx' :
-                              op.type === RenderOpType.PROJECTILE ? 'projectile' :
-                              op.type === RenderOpType.HAZARD ? 'hazard' :
-                              op.type === RenderOpType.OBSTACLE ? 'obstacle' :
-                              op.type === RenderOpType.OVERLAY ? 'overlay' : 'other';
-                CtxOpCounter.setScope(scope);
-            }
-            RenderDispatcher.dispatch(ctx, op, engine.mapConfig.layout, t, this.renderer.unit, this.groundDrape);
-            lit?.tag(op, engine.mapConfig.layout, t, this.renderer.unit, this.groundDrape);
-        }
-
+    /** drawWorld 的尾段：被遮擋單位的剪影、狀態零件層（都畫在世界畫布上） */
+    private drawWorldTail(ctx: CanvasRenderingContext2D, engine: GameEngine, t: number): void {
         // [FIX] 編輯模式（isRunning === false）下禁用 silhouette pass：
         // 地形高度被拖拉改變時，遮擋偵測會誤判，產生幽靈梯形。
         // Silhouette 只在戰鬥進行中有意義。

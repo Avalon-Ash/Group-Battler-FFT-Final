@@ -1,0 +1,192 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  Render3D — 新渲染器的根（ADR 0037、0038）                 ║
+// ║  職責：持有 GL 畫布、後端、場景、相機、光、地塊；每幀依序  ║
+// ║        建這一幀的資料 → 擺相機 → 畫 3D 場景 → 把主畫布     ║
+// ║        清成透明、畫疊層與 HUD。                            ║
+// ║  上游：engine/renderer.ts（Facade）在 ?r3d=1 時呼叫 draw； ║
+// ║        由 Render3DGate 延後載入，three.js 不進進入點。     ║
+// ║  [ARCH] 只讀不寫：模擬狀態、GameRenderer 持有的表現層系統  ║
+// ║  （camera、grid、tactical…）都只讀；它們的 update 仍由     ║
+// ║  Facade 呼叫，這裡只換「畫」。                             ║
+// ║  [ARCH] 這一幀的資料（UnitFrame、RenderList）與疊層沿用    ║
+// ║  RenderPipeline.prepareWorld／drawOverlays，不另寫一份。   ║
+// ║  [ARCH] 座標只經 WorldSpace（RenderSpec §15）。GL 緩衝的   ║
+// ║  寬高直接抄主畫布的 width／height，CSS 尺寸抄主畫布的      ║
+// ║  style；相機與疊層讀同一次 CameraSystem.getViewCenter。    ║
+// ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
+// ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
+// ║  painter 畫。                                              ║
+// ║  [ARCH] 目前畫的只有參考地塊（第 1 步）；單位、特效、      ║
+// ║  障礙物還沒接（開案書 §5.1 第 2～4 步）。                  ║
+// ╚══════════════════════════════════════════════════════════╝
+
+import { Color, Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3 } from 'three';
+import { R3D_LOOK, R3D_MARKER, R3D_STATS } from '../../constants/render3d';
+import type { Hex, Skill } from '../../types';
+import type { Agent, GameEngine } from '../game';
+import type { Camera, GameRenderer } from '../renderer';
+import type { RenderPipeline } from '../renderers/RenderPipeline';
+import { getRenderDpr } from '../renderers/RenderQuality';
+import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
+import { installUploadCounter, type UploadCounter, type UploadCounts } from './backend/UploadCounter';
+import { SceneLighting } from './lighting/SceneLighting';
+import { TerrainMesh } from './scene/terrain/TerrainMesh';
+import { WorldSpace } from './WorldSpace';
+
+/** 對位標記的位置：投影後的世界座標（px、py）與高度（世界像素） */
+interface MarkerPoint {
+    px: number;
+    py: number;
+    h: number;
+}
+
+/** window.__R3D__：量測與驗證工具讀的探針（tools/ui-e2e/runtime-smoke、ios-sim） */
+interface Render3DProbe {
+    /** 'active <後端與顯示卡字串>' */
+    readonly state: string;
+    /** GL 已經畫了幾幀 */
+    readonly frames: number;
+    info(): FrameInfo & {
+        bufferW: number;
+        bufferH: number;
+        cssW: number;
+        cssH: number;
+        hdr: boolean;
+        contextLost: number;
+        contextRestored: number;
+        uploads: UploadCounts;
+    };
+    /** 場景相機把世界點投到主畫布的哪裡（邏輯像素）；驗 K2 用 */
+    project(px: number, py: number, h: number): { x: number; y: number; depth: number };
+    /** 在這些世界點放洋紅小球（不做深度測試）；傳空陣列清掉 */
+    setMarkers(points: MarkerPoint[]): void;
+    simulateLoss(): boolean;
+}
+
+export class Render3D {
+    private readonly canvas: HTMLCanvasElement;
+    private readonly backend: Backend;
+    private readonly uploads: UploadCounter;
+    private readonly scene = new Scene();
+    private readonly camera = new OrthographicCamera();
+    private readonly lighting = new SceneLighting();
+    private readonly terrain = new TerrainMesh();
+    private readonly markers = new Group();
+    private readonly markerGeometry = new SphereGeometry(WorldSpace.groundLength(R3D_MARKER.RADIUS_PX));
+    private readonly markerMaterial = new MeshBasicMaterial({ color: R3D_MARKER.COLOR, depthTest: false, fog: false });
+
+    private frames = 0;
+    private lastInfo: FrameInfo = { calls: 0, triangles: 0 };
+    private bufferW = 0;
+    private bufferH = 0;
+    private logicalW = 0;
+    private logicalH = 0;
+    private readonly viewCenter = { x: 0, y: 0 };
+    private readonly scratch = new Vector3();
+
+    /** @throws 拿不到 WebGL2 時；Render3DGate 接住後退回舊管線 */
+    constructor() {
+        this.uploads = installUploadCounter();
+        this.canvas = document.createElement('canvas');
+        // 不定位：宿主和主畫布在同一個 grid 格，主畫布有定位，所以這張畫在它下面（components/GameCanvas）
+        this.canvas.style.display = 'block';
+        this.backend = createBackend(this.canvas, () => this.uploads.noteRestore());
+        this.backend.setExposure(R3D_LOOK.exposure);
+        this.scene.background = new Color(R3D_LOOK.background);
+        this.markers.renderOrder = 1;
+        this.scene.add(this.lighting.group, this.terrain.group, this.markers);
+        (window as unknown as { __R3D__?: Render3DProbe }).__R3D__ = this.createProbe();
+    }
+
+    /** 把 GL 畫布放進宿主元素（重複呼叫、換宿主都可以；不釋放任何資源） */
+    public mount(host: HTMLElement): void {
+        if (this.canvas.parentElement !== host) host.appendChild(this.canvas);
+    }
+
+    public draw(ctx: CanvasRenderingContext2D, renderer: GameRenderer, pipeline: RenderPipeline, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, hoveredSkill: Skill | null, battleTime: number, realTime: number): void {
+        const main = ctx.canvas;
+        const pW = main.width;
+        const pH = main.height;
+        if (pW === 0 || pH === 0) return;
+        const dpr = getRenderDpr();
+        const lW = pW / dpr;
+        const lH = pH / dpr;
+
+        // 1. 這一幀的資料（和舊管線同一段）
+        renderer.camera.sync(camera);
+        pipeline.prepareWorld(engine, camera, highlight, hoveredHex, hoveredSkill, battleTime, lW, lH);
+
+        // 2. 3D 場景
+        this.matchMainCanvas(main, pW, pH, lW, lH);
+        const center = renderer.camera.getViewCenter(this.viewCenter);
+        WorldSpace.placeCamera(this.camera, center.x, center.y, renderer.camera.zoom, lW, lH);
+        const tiles = renderer.tactical.gridCache;
+        tiles.ensure(engine);
+        this.terrain.sync(engine, tiles.tileList);
+        this.lighting.fitTo(this.terrain.center, this.terrain.radius);
+        this.backend.requestShadowUpdate(this.lighting.sun);
+        this.lastInfo = this.backend.render(this.scene, this.camera);
+        // 第一幀畫完才算載入完成；之後以畫布為來源的貼圖上傳都算穩態
+        if (this.frames === 0) this.uploads.markSteady();
+        this.frames++;
+
+        // 3. 主畫布：清成透明，只畫疊層與 HUD（由瀏覽器合成在 GL 畫布上面，不當貼圖來源）
+        ctx.resetTransform();
+        ctx.clearRect(0, 0, pW, pH);
+        ctx.scale(dpr, dpr);
+        pipeline.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH, dpr);
+        pipeline.drawBlackout(ctx, pW, pH);
+    }
+
+    /** GL 緩衝與 CSS 尺寸跟主畫布一致（主畫布已經取整過，這裡不再乘一次 dpr） */
+    private matchMainCanvas(main: HTMLCanvasElement, pW: number, pH: number, lW: number, lH: number): void {
+        this.logicalW = lW;
+        this.logicalH = lH;
+        if (this.bufferW !== pW || this.bufferH !== pH) {
+            this.bufferW = pW;
+            this.bufferH = pH;
+            this.backend.setBufferSize(pW, pH);
+        }
+        const width = main.style.width || '100%';
+        const height = main.style.height || '100%';
+        if (this.canvas.style.width !== width) this.canvas.style.width = width;
+        if (this.canvas.style.height !== height) this.canvas.style.height = height;
+    }
+
+    private createProbe(): Render3DProbe {
+        const self = this;
+        return {
+            state: `active ${this.backend.describe()}`,
+            get frames() {
+                return self.frames;
+            },
+            info: () => {
+                const loss = this.backend.lossCounts();
+                const rect = this.canvas.getBoundingClientRect();
+                return {
+                    ...this.lastInfo,
+                    bufferW: this.canvas.width,
+                    bufferH: this.canvas.height,
+                    cssW: rect.width,
+                    cssH: rect.height,
+                    hdr: this.backend.hdr,
+                    contextLost: loss.lost,
+                    contextRestored: loss.restored,
+                    uploads: this.uploads.read(),
+                };
+            },
+            project: (px, py, h) => WorldSpace.toCanvas(
+                WorldSpace.fromProjected(px, py, h, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 },
+            ),
+            setMarkers: (points) => {
+                this.markers.clear();
+                for (const p of points) {
+                    const ball = new Mesh(this.markerGeometry, this.markerMaterial);
+                    WorldSpace.fromProjected(p.px, p.py, p.h, ball.position);
+                    this.markers.add(ball);
+                }
+            },
+            simulateLoss: () => this.backend.simulateLoss(R3D_STATS.LOSS_RESTORE_DELAY_MS),
+        };
+    }
+}

@@ -33,6 +33,7 @@ const PRES_PREFIXES = [
     'engine/presentation/',
     'engine/renderers/',
     'engine/graphics/',
+    'engine/render3d/',
 ];
 const PRES_EXACT = [
     'engine/renderer.ts',

@@ -5,6 +5,12 @@
  *   2. 開戰後有單位（window.__TACTICAL_ENGINE__.agents）
  *   3. 引擎在走：state.time.battleTime 有前進
  *   4. 畫面沒凍結：相隔一段時間的兩張畫布截圖不相同
+ * 新渲染器（--query=r3d=1，ADR 0037）另外檢查（不然只會抓到疊在上面的 2D 畫布，GL 壞了也綠）：
+ *   5. window.__R3D__ 是 active（印出顯示卡字串）、GL 幀數在走、context 沒有遺失、
+ *      穩態沒有以畫布為來源的貼圖上傳、GL 緩衝與 CSS 尺寸和主畫布相同
+ *   6. 模擬 context 遺失後能復原並繼續畫
+ *   7. 兩張畫布對位（契約 K2）：裝置像素比 2、鏡頭有平移與縮放時，GL 畫的標記球中心
+ *      和 Canvas 2D 公式算的同一個世界點在合成截圖上重合（差 < R3D_ALIGN_TOLERANCE_PX 個邏輯像素）
  * Run:
  *   node tools/ui-e2e/runtime-smoke.mjs [--seconds=4] [--query=glow=1] [--shot]
  *   --shot 會把最後一張畫面存到 tools/ui-e2e/out/runtime-smoke.png
@@ -24,6 +30,14 @@ const arg = (name, fallback) => {
 const SECONDS = Number(arg('seconds', '4'));
 const EXTRA_QUERY = arg('query', '');
 const SAVE_SHOT = process.argv.includes('--shot');
+/** 這次跑的是不是新渲染器 */
+const R3D = /(^|&)r3d=1(&|$)/.test(EXTRA_QUERY);
+/** 對位容許值（邏輯像素）：和 constants/render3d.ts 的 R3D_SPACE.K2_TOLERANCE_PX 同值 */
+const R3D_ALIGN_TOLERANCE_PX = 0.5;
+/** 對位檢查的頁面：寬高取奇數（主畫布的實體尺寸要取整）、裝置像素比 2、鏡頭縮放不是 1 */
+const R3D_ALIGN = { width: 901, height: 633, dpr: 2, zoom: 1.37, panX: 37.5, panY: -21.25, marks: 7, stride: 3, searchPx: 40 };
+/** 模擬 context 遺失後等多久再看（毫秒）；還原延遲是 R3D_STATS.LOSS_RESTORE_DELAY_MS（1000） */
+const R3D_LOSS_WAIT_MS = 2500;
 const START_TEXT = 'START SIMULATION';
 const DICE_TITLE = '隨機生成戰場與陣容'; // 隨機生成戰場與陣容
 
@@ -48,7 +62,101 @@ const browser = await launchBrowser();
 
 const failures = [];
 const pageErrors = [];
-const grab = (page) => page.evaluate(() => document.querySelector('canvas')?.toDataURL('image/png') ?? '');
+// 新渲染器的世界在另一張 GL 畫布上（沒開 preserveDrawingBuffer，toDataURL 是空的），所以改截合成後的畫面
+const grab = (page) => R3D
+    ? page.screenshot().then((buf) => `data:image/png;base64,${buf.toString('base64')}`)
+    : page.evaluate(() => document.querySelector('canvas')?.toDataURL('image/png') ?? '');
+const r3dInfo = (page) => page.evaluate(() => {
+    const p = window.__R3D__;
+    const main = document.querySelector('canvas');
+    const rect = main?.getBoundingClientRect();
+    return { state: String(p?.state ?? 'missing'), frames: p?.frames ?? 0, info: p?.info?.() ?? null, mainW: main?.width ?? 0, mainH: main?.height ?? 0, mainCssW: rect?.width ?? 0, mainCssH: rect?.height ?? 0 };
+});
+
+/** 進手動模式並擲一次骰（隨機戰場與陣容） */
+async function enterBattlefield(page) {
+    await page.getByText(START_TEXT).click();
+    await page.waitForTimeout(400);
+    const clicked = await page.evaluate((title) => {
+        const btns = Array.from(document.querySelectorAll('button')).filter((b) => b.title === title);
+        btns.forEach((b) => b.click());
+        return btns.length;
+    }, DICE_TITLE);
+    if (clicked !== 1) failures.push(`dice button matched ${clicked} elements`);
+    await page.waitForTimeout(500);
+}
+
+/** 第 7 項：兩張畫布對位。在還沒開打的戰場上放標記球，藏起 2D 畫布，截合成畫面找球心 */
+async function checkAlignment() {
+    const ctx = await browser.newContext({ viewport: { width: R3D_ALIGN.width, height: R3D_ALIGN.height }, deviceScaleFactor: R3D_ALIGN.dpr });
+    const page = await ctx.newPage();
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    await page.goto(`${baseUrl}?quality=0&mute&${EXTRA_QUERY}`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 15000 }).catch(() => {});
+    await enterBattlefield(page);
+    // 等換地圖後的自動置中做完，再把鏡頭移到有平移、有縮放的位置
+    await page.waitForTimeout(600);
+    const expected = await page.evaluate(async (cfg) => {
+        const e = window.__TACTICAL_ENGINE__;
+        const tiles = e.renderer.tactical.gridCache.tileList;
+        const mid = tiles[Math.floor(tiles.length / 2)];
+        e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: mid.px + cfg.panX, y: mid.py + cfg.panY, zoom: cfg.zoom });
+        const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        await frame(); await frame();
+        // 取離鏡頭中心最近的幾圈格子、每隔幾格放一顆：都在畫面裡，而且彼此隔得夠遠不會認錯
+        const near = [...tiles].sort((a, b) => Math.hypot(a.px - mid.px, (a.py - mid.py) * 2) - Math.hypot(b.px - mid.px, (b.py - mid.py) * 2));
+        const picked = near.filter((_, i) => i % cfg.stride === 0).slice(0, cfg.marks);
+        const points = picked.map((t) => ({ px: t.px, py: t.py, h: e.getTerrainHeight(t.q, t.r) }));
+        window.__R3D__.setMarkers(points);
+        const main = document.querySelector('canvas');
+        main.style.visibility = 'hidden';
+        await frame(); await frame();
+        const cam = e.renderer.camera;
+        const rect = main.getBoundingClientRect();
+        // 主畫布的實體像素 ÷ 邏輯像素；Canvas 2D 的公式：螢幕點＝(世界點 − 鏡頭) × 縮放 ＋ 畫布中心，世界 Y＝py − 高度
+        const scale = main.width / rect.width;
+        return {
+            zoom: cam.zoom,
+            scale,
+            points: points.map((p) => ({
+                x: rect.left * scale + (p.px - cam.x) * cam.zoom * scale + main.width / 2,
+                y: rect.top * scale + (p.py - p.h - cam.y) * cam.zoom * scale + main.height / 2,
+            })),
+        };
+    }, R3D_ALIGN);
+    const shot = await page.screenshot();
+    if (SAVE_SHOT) {
+        mkdirSync(join(here, 'out'), { recursive: true });
+        writeFileSync(join(here, 'out', 'runtime-smoke-r3d-align.png'), shot);
+    }
+    // 在頁面裡解 PNG：每個預期點附近找洋紅像素（標記球）的重心
+    const found = await page.evaluate(async ({ b64, points, search }) => {
+        const blob = await (await fetch(`data:image/png;base64,${b64}`)).blob();
+        const bmp = await createImageBitmap(blob);
+        const c = document.createElement('canvas');
+        c.width = bmp.width; c.height = bmp.height;
+        const g = c.getContext('2d');
+        g.drawImage(bmp, 0, 0);
+        return points.map((p) => {
+            const x0 = Math.round(p.x) - search, y0 = Math.round(p.y) - search, size = search * 2 + 1;
+            if (x0 < 0 || y0 < 0 || x0 + size > c.width || y0 + size > c.height) return { skipped: true };
+            const d = g.getImageData(x0, y0, size, size).data;
+            let sx = 0, sy = 0, n = 0;
+            for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+                const i = (y * size + x) * 4;
+                // 洋紅經色調映射後偏粉紫：紅、藍都明顯高於綠（地塊是綠的、影子是暗青的，都不符合）
+                if (d[i] > 150 && d[i] - d[i + 1] > 50 && d[i + 2] - d[i + 1] > 50) { sx += x + 0.5; sy += y + 0.5; n++; }
+            }
+            return n ? { err: Math.hypot(x0 + sx / n - p.x, y0 + sy / n - p.y), n } : { err: Infinity, n: 0 };
+        });
+    }, { b64: shot.toString('base64'), points: expected.points, search: R3D_ALIGN.searchPx });
+    const measured = found.filter((f) => !f.skipped);
+    const worst = Math.max(...measured.map((f) => f.err / expected.scale));
+    console.log(`[smoke] r3d alignment: ${measured.length}/${found.length} markers in view, dpr ${expected.scale}, zoom ${expected.zoom.toFixed(2)}, worst offset ${worst.toFixed(3)} px (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
+    if (measured.length < 3) failures.push(`r3d alignment: only ${measured.length} markers in view`);
+    else if (!(worst < R3D_ALIGN_TOLERANCE_PX)) failures.push(`r3d alignment: GL marker is ${worst.toFixed(3)} px away from the Canvas 2D position (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
+    await ctx.close();
+}
 const engineState = (page) => page.evaluate(() => {
     const e = window.__TACTICAL_ENGINE__;
     return { agents: e?.agents?.length ?? 0, battleTime: e?.state?.time?.battleTime ?? 0, running: !!e?.isRunning };
@@ -61,23 +169,41 @@ try {
 
     await page.goto(`${baseUrl}?quality=0&mute${EXTRA_QUERY ? `&${EXTRA_QUERY}` : ''}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 10000 }).catch(() => {});
-    await page.getByText(START_TEXT).click();
-    await page.waitForTimeout(400);
-    const clicked = await page.evaluate((title) => {
-        const btns = Array.from(document.querySelectorAll('button')).filter((b) => b.title === title);
-        btns.forEach((b) => b.click());
-        return btns.length;
-    }, DICE_TITLE);
-    if (clicked !== 1) failures.push(`dice button matched ${clicked} elements`);
-    await page.waitForTimeout(500);
+    await enterBattlefield(page);
     await page.evaluate(() => window.__TACTICAL_ENGINE__?.play());
     await page.waitForTimeout(500);
 
     const before = await engineState(page);
+    const r3dBefore = R3D ? await r3dInfo(page) : null;
     const shotA = await grab(page);
     await page.waitForTimeout(SECONDS * 1000);
     const after = await engineState(page);
     const shotB = await grab(page);
+
+    if (R3D && r3dBefore) {
+        const now = await r3dInfo(page);
+        const i = now.info;
+        console.log(`[smoke] r3d ${now.state} | frames ${r3dBefore.frames} -> ${now.frames} | draw calls ${i?.calls} tris ${i?.triangles} | buffer ${i?.bufferW}x${i?.bufferH} hdr=${i?.hdr} | uploads ${JSON.stringify(i?.uploads)}`);
+        if (!now.state.startsWith('active')) failures.push(`r3d not active: ${now.state} (fell back to the old pipeline?)`);
+        else {
+            if (!(now.frames > r3dBefore.frames)) failures.push('r3d frame counter did not advance (GL not drawing)');
+            if (i.contextLost !== 0) failures.push(`r3d context lost ${i.contextLost} times`);
+            if (i.uploads.steady !== 0) failures.push(`r3d steady-state texture uploads from canvas/ImageBitmap: ${i.uploads.steady}`);
+            if (i.bufferW !== now.mainW || i.bufferH !== now.mainH) failures.push(`r3d buffer ${i.bufferW}x${i.bufferH} != main canvas ${now.mainW}x${now.mainH}`);
+            if (i.cssW !== now.mainCssW || i.cssH !== now.mainCssH) failures.push(`r3d css size ${i.cssW}x${i.cssH} != main canvas ${now.mainCssW}x${now.mainCssH}`);
+            if (!(i.calls > 0 && i.triangles > 0)) failures.push('r3d drew nothing (0 draw calls or 0 triangles)');
+            // 第 6 項：模擬 context 遺失，還原後要繼續畫
+            const canLose = await page.evaluate(() => window.__R3D__.simulateLoss());
+            await page.waitForTimeout(R3D_LOSS_WAIT_MS);
+            const restored = await r3dInfo(page);
+            await page.waitForTimeout(500);
+            const later = await r3dInfo(page);
+            console.log(`[smoke] r3d context loss: simulated=${canLose} lost ${restored.info?.contextLost} restored ${restored.info?.contextRestored} | frames ${restored.frames} -> ${later.frames} | draw calls ${later.info?.calls}`);
+            if (!canLose) failures.push('r3d context loss could not be simulated');
+            else if (restored.info.contextRestored !== 1) failures.push(`r3d context not restored (restored=${restored.info.contextRestored})`);
+            else if (!(later.frames > restored.frames) || !(later.info.calls > 0)) failures.push('r3d stopped drawing after context restore');
+        }
+    }
 
     console.log(`[smoke] agents=${after.agents} running=${after.running} battleTime ${before.battleTime.toFixed(2)} -> ${after.battleTime.toFixed(2)} s`);
     if (after.agents === 0) failures.push('no agents spawned');
@@ -93,6 +219,7 @@ try {
         console.log(`[smoke] screenshot ${dest}`);
     }
     await ctx.close();
+    if (R3D) await checkAlignment();
 } finally {
     await browser.close();
     await server.close();
@@ -102,4 +229,4 @@ if (failures.length) {
     console.error(`FAIL:\n- ${failures.join('\n- ')}`);
     process.exit(1);
 }
-console.log('PASS: runtime smoke (0 page errors, engine advancing, canvas changing)');
+console.log(`PASS: runtime smoke (0 page errors, engine advancing, canvas changing${R3D ? ', r3d active + context restore + canvas alignment' : ''})`);

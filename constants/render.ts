@@ -113,6 +113,8 @@ export const RENDER_QUALITY = {
      * 保真基準只對應 Canvas 2D 路徑，所以 render-fidelity 與凍結幀探針的網址固定帶 lit=0。
      */
     LIT_DEFAULT_ON: true,
+    /** 新渲染器（ADR 0037，engine/render3d/）：網址 ?r3d=1 才用；它的參數在 constants/render3d.ts（不經 constants.ts 轉發） */
+    R3D_QUERY_KEY: 'r3d',
 } as const;
 
 /**

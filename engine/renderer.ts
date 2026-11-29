@@ -4,6 +4,8 @@
 // ║  職責：持有 VFXSystem、RenderPipeline、HUD 的實例        ║
 // ║  [ARCH] 視覺主體 SSOT：data/units/appearance/ (Profile)  ║
 // ║  [ARCH] engine.vfx getter 指向此處的 this.vfx            ║
+// ║  [ARCH] draw 依 ?r3d=1 選用舊的 RenderPipeline 或新的    ║
+// ║  engine/render3d/Render3D（ADR 0037）；update 不分新舊。 ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Agent, GameEngine } from "./game";
@@ -26,6 +28,7 @@ import { TacticalRenderer } from "./renderers/tactical";
 import { PointerProjector } from "./math/PointerProjector";
 import { HexUtils } from "./utils";
 import { effectiveTimeScale } from "./core/FixedStep";
+import { getRender3D, isRender3DRequested, setRender3DHost } from "./render3d/Render3DGate";
 
 export { Camera };
 
@@ -41,6 +44,11 @@ export class GameRenderer {
     public sequences: SequenceSystem = new SequenceSystem();
     private visualSystem: VisualSystem = new VisualSystem();
     private pipeline: RenderPipeline;
+    /**
+     * 世界是不是畫在主畫布下面的另一張畫布（新渲染器）。是的話主畫布要建成透明的，
+     * 並且要有一個宿主元素交給 attachWorldHost。
+     */
+    public readonly worldBehind: boolean = isRender3DRequested();
     
     constructor() {
         this.grid.spatialCache = this.tactical.gridCache;
@@ -257,7 +265,21 @@ export class GameRenderer {
         this.visualSystem.flush(events, engine, this.vfx, this.hud, this.grid, this.camera, this.sequences); 
     }
     
+    /** 新渲染器的 GL 畫布放進這個元素（疊在主畫布下面）；元素被拿掉時傳 null */
+    public attachWorldHost(el: HTMLElement | null): void {
+        setRender3DHost(el);
+    }
+
     public draw(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, hoveredSkill: Skill | null, battleTime: number, realTime: number): void {
-        this.pipeline.draw(ctx, engine, camera, highlight, fps, hoveredHex, hoveredSkill, battleTime, realTime);
+        const r3d = getRender3D();
+        if (r3d === null) {
+            this.pipeline.draw(ctx, engine, camera, highlight, fps, hoveredHex, hoveredSkill, battleTime, realTime);
+        } else if (r3d === 'pending') {
+            // 新渲染器還在載入：主畫布保持透明，不閃過舊世界
+            ctx.resetTransform();
+            ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        } else {
+            r3d.draw(ctx, this, this.pipeline, engine, camera, highlight, fps, hoveredHex, hoveredSkill, battleTime, realTime);
+        }
     }
 }

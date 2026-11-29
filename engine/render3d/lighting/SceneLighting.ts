@@ -1,0 +1,57 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  SceneLighting — 環境光、投影主光、補光                    ║
+// ║  職責：照開案書 §4.4 的結構擺燈；主光的陰影相機貼合戰場    ║
+// ║        （fitTo）。外觀數值來自 constants/render3d.ts。     ║
+// ║  上游：從試作頁 proto3d/lighting.ts 搬來。點光池（零件光， ║
+// ║        PartSpec.partLight）在開案書 §5.1 第 6 步才接。     ║
+// ║  [ARCH] 陰影什麼時候更新由 Render3D 決定                   ║
+// ║        （Backend.requestShadowUpdate），這裡不自動更新。   ║
+// ╚══════════════════════════════════════════════════════════╝
+
+import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';
+import { R3D_LIGHT_DIR, R3D_LOOK, R3D_SHADOW } from '../../../constants/render3d';
+
+const SUN_DIR = new Vector3(...R3D_LIGHT_DIR.SUN).normalize();
+const FILL_DIR = new Vector3(...R3D_LIGHT_DIR.FILL).normalize();
+
+export class SceneLighting {
+    public readonly group = new Group();
+    public readonly sun: DirectionalLight;
+    private readonly fill: DirectionalLight;
+
+    constructor() {
+        this.group.add(new HemisphereLight(R3D_LOOK.hemiSky, R3D_LOOK.hemiGround, R3D_LOOK.hemiIntensity));
+
+        const sun = new DirectionalLight(R3D_LOOK.sunColor, R3D_LOOK.sunIntensity);
+        sun.castShadow = true;
+        sun.shadow.mapSize.set(R3D_SHADOW.MAP_SIZE, R3D_SHADOW.MAP_SIZE);
+        sun.shadow.camera.near = R3D_SHADOW.NEAR;
+        sun.shadow.camera.far = R3D_SHADOW.FAR;
+        sun.shadow.bias = R3D_SHADOW.BIAS;
+        sun.shadow.normalBias = R3D_SHADOW.NORMAL_BIAS;
+        sun.shadow.autoUpdate = false;
+        this.sun = sun;
+
+        this.fill = new DirectionalLight(R3D_LOOK.fillColor, R3D_LOOK.fillIntensity);
+        this.group.add(sun, sun.target, this.fill, this.fill.target);
+    }
+
+    /**
+     * 主光與補光對準戰場：陰影相機是以 center 為中心、半邊長 radius ＋ 邊界的方形。
+     * @param center 戰場中心（場景座標）
+     * @param radius 戰場半徑（場景單位）
+     */
+    public fitTo(center: Vector3, radius: number): void {
+        const half = radius + R3D_SHADOW.FRUSTUM_MARGIN;
+        const cam = this.sun.shadow.camera;
+        if (cam.right !== half) {
+            cam.left = cam.bottom = -half;
+            cam.right = cam.top = half;
+            cam.updateProjectionMatrix();
+        }
+        this.sun.target.position.copy(center);
+        this.sun.position.copy(SUN_DIR).multiplyScalar(R3D_SHADOW.SUN_DISTANCE).add(center);
+        this.fill.target.position.copy(center);
+        this.fill.position.copy(FILL_DIR).multiplyScalar(R3D_SHADOW.SUN_DISTANCE).add(center);
+    }
+}
