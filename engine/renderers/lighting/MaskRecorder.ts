@@ -1,0 +1,312 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  MaskRecorder — 遮罩串流的擷取畫布（ADR 0034）             ║
+// ║  職責：一張 1×1 的 Canvas 2D，自己的 drawImage、save／      ║
+// ║        restore、路徑與 clip 換成記錄：painter 照原樣跑一次，║
+// ║        每一次 drawImage 記下來源、矩形、當下的變換、不透明 ║
+// ║        度、混合與裁切（凸多邊形→裝置像素的半平面）。        ║
+// ║        交給 MaskStream 依繪製順序由 GL 畫。                 ║
+// ║  上游：LightingPass.tag（特效 op、直立物挖洞）、            ║
+// ║        LightingPass 的 DrapeMaskSink（鋪設平面的成員）。     ║
+// ║  [ARCH] 位置、旋轉、縮放、淡入淡出都不在這裡算：不透明度、  ║
+// ║        混合由原生 context 自己累積（含 save／restore）；變換 ║
+// ║        由這裡照 Canvas 2D 的定義累積（translate、scale、     ║
+// ║        rotate、transform、setTransform，save／restore 一起   ║
+// ║        存取），只在 drawImage 當下讀（RenderSpec §1 尾段）。 ║
+// ║        不讀原生 getTransform：它每次配置一個 DOMMatrix。     ║
+// ║        painter 不知道自己被記錄。                           ║
+// ║  [ARCH] 記不下來的一律計數、不畫：不是 drawImage 的繪製     ║
+// ║        （路徑填色、文字、clearRect…）、曲線或凹的裁切、      ║
+// ║        alpha 規則不是「相加封頂／a + d(1 − a)／d(1 − a)」的  ║
+// ║        混合、濾鏡與陰影。量測與 vfx-strip 把它們當失敗。     ║
+// ║  [ARCH] 對 alpha 來說：lighter＝相加封頂；source-over 與所有 ║
+// ║        blend mode（screen、multiply…）＝a + d(1 − a)；       ║
+// ║        destination-out＝d(1 − a)（W3C Compositing §9）。     ║
+// ╚══════════════════════════════════════════════════════════╝
+
+/** 混合（只看 alpha）：OVER＝a + d(1 − a)、ADD＝min(1, a + d)、OUT＝d(1 − a) */
+export const MaskBlend = { OVER: 0, ADD: 1, OUT: 2 } as const;
+export type MaskBlendKind = typeof MaskBlend[keyof typeof MaskBlend];
+
+/** 一次被記下的 drawImage。sw < 0＝整張圖；a..f＝當下的畫布變換；clip＝裁切狀態（MaskRecorder.clipAt），NO_CLIP＝沒有 */
+export interface RecordedBlit {
+    image: CanvasImageSource;
+    sx: number; sy: number; sw: number; sh: number;
+    dx: number; dy: number; dw: number; dh: number;
+    a: number; b: number; c: number; d: number; e: number; f: number;
+    alpha: number;
+    blend: MaskBlendKind;
+    clip: number;
+}
+
+export const NO_CLIP = -1;
+/** 整張圖的來源寬（sw）標記 */
+const WHOLE_IMAGE = -1;
+/** 一個裁切狀態最多幾個半平面（懸空平面施法者那格：六角 6＋矩形 4；詠唱環前半同樣） */
+export const MAX_CLIP_PLANES = 10;
+/** 一個半平面：(nx, ny, c)，nx·x + ny·y + c ≥ 0 在裡面，|n|＝1（裝置像素） */
+export const PLANE_FLOATS = 3;
+/** 一條路徑最多記幾個頂點（超過就當成記不下來的裁切） */
+const MAX_PATH_POINTS = 16;
+/** 邊長小於這個（裝置像素）的邊不算（重複點） */
+const MIN_EDGE_PX = 1e-6;
+/** 裁切半平面表的起始容量（裁切狀態數，超過就加倍） */
+const INITIAL_CLIP_STATES = 8;
+/** drawImage 的參數個數：九參數形式（來源矩形＋目的矩形）、五參數形式（目的矩形） */
+const SLICE_ARGS = 8;
+const RECT_ARGS = 4;
+
+/** 不改 alpha 規則就能照原樣畫的混合：source-over 與所有 blend mode 的 alpha 都是 a + d(1 − a) */
+const OVER_MODES: ReadonlySet<string> = new Set([
+    'source-over', 'screen', 'multiply', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn',
+    'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity',
+]);
+const NO_SHADOW = 'rgba(0, 0, 0, 0)';
+
+/** Canvas 2D 的混合對應到哪一種 alpha 規則；不在三種之內回 null */
+export function maskBlendOf(op: string): MaskBlendKind | null {
+    if (op === 'lighter') return MaskBlend.ADD;
+    if (op === 'destination-out') return MaskBlend.OUT;
+    return OVER_MODES.has(op) ? MaskBlend.OVER : null;
+}
+
+/** 記不下來的計數（累計；量測工具與 vfx-strip 讀） */
+export interface MaskRecorderStats {
+    blits: number;
+    /** 不是 drawImage 的繪製（fill、stroke、fillRect、fillText、clearRect、putImageData…） */
+    nonBlit: number;
+    /** 曲線、多段或凹的裁切、半平面超過上限、clip(Path2D) */
+    badClip: number;
+    /** alpha 規則不在三種之內的混合 */
+    badBlend: number;
+    /** 濾鏡或陰影 */
+    badState: number;
+}
+
+/**
+ * 凸多邊形（n 個頂點 x0, y0, x1, y1…，順逆時針皆可）→ 半平面，寫進 out[o..]，回寫了幾個；不是凸多邊形或退化回 −1。
+ * 邊長小於 MIN_EDGE_PX 的邊（重複點）不寫。
+ */
+export function convexPlanes(p: ArrayLike<number>, n: number, out: Float32Array, o: number): number {
+    if (n < 3) return -1;
+    let area = 0;
+    for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        area += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1];
+    }
+    if (area === 0) return -1;
+    const sign = area > 0 ? 1 : -1;
+    for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, k = (i + 2) % n;
+        const ex = p[j * 2] - p[i * 2], ey = p[j * 2 + 1] - p[i * 2 + 1];
+        const fx = p[k * 2] - p[j * 2], fy = p[k * 2 + 1] - p[j * 2 + 1];
+        if ((ex * fy - ey * fx) * sign < 0) return -1;
+    }
+    let w = 0;
+    for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const ex = p[j * 2] - p[i * 2], ey = p[j * 2 + 1] - p[i * 2 + 1];
+        const len = Math.hypot(ex, ey);
+        if (len <= MIN_EDGE_PX) continue;
+        // 內側：sign × cross(邊, q − p_i) ≥ 0 → n＝sign × (−ey, ex)／|邊|
+        const nx = -ey * sign / len, ny = ex * sign / len;
+        out[o++] = nx; out[o++] = ny; out[o++] = -(nx * p[i * 2] + ny * p[i * 2 + 1]);
+        w++;
+    }
+    return w;
+}
+
+type Native = Pick<CanvasRenderingContext2D, 'save' | 'restore'>;
+/** 2D 仿射變換 (a, b, c, d, e, f) 的分量數 */
+const MATRIX_FLOATS = 6;
+
+export class MaskRecorder {
+    public readonly canvas: HTMLCanvasElement;
+    private readonly ctx: CanvasRenderingContext2D;
+    private readonly native: Native;
+    private readonly pool: RecordedBlit[] = [];
+    private count = 0;
+    /** 裁切狀態：每個狀態在 planes 裡的起點與半平面數；本次記錄內不可變（子狀態複製父狀態再加） */
+    private readonly clipStart: number[] = [];
+    private readonly clipCount: number[] = [];
+    private planes = new Float32Array(MAX_CLIP_PLANES * PLANE_FLOATS * INITIAL_CLIP_STATES);
+    private planeFloats = 0;
+    private clip: number = NO_CLIP;
+    private readonly clipStack: number[] = [];
+    /** 目前的變換（裝置像素）與 save 存下的 */
+    private ma = 1; private mb = 0; private mc = 0; private md = 1; private me = 0; private mf = 0;
+    private readonly mStack: number[] = [];
+    /** 目前的路徑（裝置像素）：只記單一子路徑的折線；complex＝曲線或多段 */
+    private readonly pathPts = new Float64Array(MAX_PATH_POINTS * 2);
+    private pathLen = 0;
+    private pathSubpaths = 0;
+    private pathComplex = false;
+    public readonly stats: MaskRecorderStats = { blits: 0, nonBlit: 0, badClip: 0, badBlend: 0, badState: 0 };
+
+    constructor() {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('canvas2d');
+        this.canvas = canvas;
+        this.ctx = ctx;
+        this.native = { save: ctx.save.bind(ctx), restore: ctx.restore.bind(ctx) };
+        this.install();
+    }
+
+    /** 把這個 context 自己的方法換成記錄（只影響這一個 context） */
+    private install(): void {
+        const ctx = this.ctx, nat = this.native;
+        const nonBlit = (): void => { this.stats.nonBlit++; };
+        const curve = (): void => { this.pathComplex = true; };
+        const methods: Record<string, (...args: never[]) => void> = {
+            drawImage: (image: CanvasImageSource, ...n: number[]) => this.record(image, n),
+            save: () => { nat.save(); this.clipStack.push(this.clip); this.mStack.push(this.ma, this.mb, this.mc, this.md, this.me, this.mf); },
+            restore: () => {
+                nat.restore();
+                const c = this.clipStack.pop();
+                if (c === undefined) return;
+                this.clip = c;
+                const k = this.mStack.length - MATRIX_FLOATS;
+                const s = this.mStack;
+                this.ma = s[k]; this.mb = s[k + 1]; this.mc = s[k + 2]; this.md = s[k + 3]; this.me = s[k + 4]; this.mf = s[k + MATRIX_FLOATS - 1];
+                s.length = k;
+            },
+            setTransform: (a?: number | DOMMatrix2DInit, b?: number, c?: number, d?: number, e?: number, f?: number) => {
+                if (typeof a === 'number') this.setM(a, b ?? 0, c ?? 0, d ?? 1, e ?? 0, f ?? 0);
+                else this.setM(a?.a ?? a?.m11 ?? 1, a?.b ?? a?.m12 ?? 0, a?.c ?? a?.m21 ?? 0, a?.d ?? a?.m22 ?? 1, a?.e ?? a?.m41 ?? 0, a?.f ?? a?.m42 ?? 0);
+            },
+            resetTransform: () => this.setM(1, 0, 0, 1, 0, 0),
+            transform: (a: number, b: number, c: number, d: number, e: number, f: number) => this.mul(a, b, c, d, e, f),
+            translate: (x: number, y: number) => { this.me += this.ma * x + this.mc * y; this.mf += this.mb * x + this.md * y; },
+            scale: (x: number, y: number) => { this.ma *= x; this.mb *= x; this.mc *= y; this.md *= y; },
+            rotate: (t: number) => { const cs = Math.cos(t), sn = Math.sin(t); this.mul(cs, sn, -sn, cs, 0, 0); },
+            getTransform: () => new DOMMatrix([this.ma, this.mb, this.mc, this.md, this.me, this.mf]),
+            beginPath: () => { this.pathLen = 0; this.pathSubpaths = 0; this.pathComplex = false; },
+            moveTo: (x: number, y: number) => { this.pathSubpaths++; this.point(x, y); },
+            lineTo: (x: number, y: number) => { if (this.pathSubpaths === 0) this.pathSubpaths = 1; this.point(x, y); },
+            closePath: () => { /* 凸多邊形本來就封閉 */ },
+            rect: (x: number, y: number, w: number, h: number) => {
+                this.pathSubpaths++;
+                this.point(x, y); this.point(x + w, y); this.point(x + w, y + h); this.point(x, y + h);
+            },
+            clip: (...args: unknown[]) => this.clipPath(args.length > 0 && typeof args[0] !== 'string'),
+            arc: curve, arcTo: curve, ellipse: curve, quadraticCurveTo: curve, bezierCurveTo: curve, roundRect: curve,
+            fill: nonBlit, stroke: nonBlit, fillRect: nonBlit, strokeRect: nonBlit, clearRect: nonBlit,
+            fillText: nonBlit, strokeText: nonBlit, putImageData: nonBlit,
+        };
+        for (const [name, value] of Object.entries(methods)) Object.defineProperty(ctx, name, { value, configurable: true });
+    }
+
+    /**
+     * 開始記錄：回傳擷取畫布（變換＝base、不透明度 alpha、混合 blend、沒有裁切）。呼叫端把它交給 painter，畫完呼叫 end。
+     * 不能巢狀；記錄結果在下一次 begin 之前有效。
+     */
+    public begin(base: DOMMatrixReadOnly, alpha: number, blend: GlobalCompositeOperation): CanvasRenderingContext2D {
+        const ctx = this.ctx;
+        this.setM(base.a, base.b, base.c, base.d, base.e, base.f);
+        this.mStack.length = 0;
+        ctx.globalAlpha = alpha;
+        ctx.globalCompositeOperation = blend;
+        ctx.filter = 'none';
+        ctx.shadowBlur = 0;
+        ctx.shadowColor = NO_SHADOW;
+        this.count = 0;
+        this.clipStart.length = this.clipCount.length = 0;
+        this.planeFloats = 0;
+        this.clip = NO_CLIP;
+        this.clipStack.length = 0;
+        this.pathLen = this.pathSubpaths = 0;
+        this.pathComplex = false;
+        return ctx;
+    }
+
+    /** 結束記錄，回傳記到幾張（at(0..n-1)） */
+    public end(): number {
+        return this.count;
+    }
+
+    public at(i: number): RecordedBlit {
+        return this.pool[i];
+    }
+
+    public isWhole(b: RecordedBlit): boolean {
+        return b.sw === WHOLE_IMAGE;
+    }
+
+    /** 裁切狀態 i 的半平面（planes[start .. start + count × PLANE_FLOATS)） */
+    public clipPlanes(i: number): { start: number; count: number; planes: Float32Array } {
+        return { start: this.clipStart[i] * PLANE_FLOATS, count: this.clipCount[i], planes: this.planes };
+    }
+
+    private setM(a: number, b: number, c: number, d: number, e: number, f: number): void {
+        this.ma = a; this.mb = b; this.mc = c; this.md = d; this.me = e; this.mf = f;
+    }
+
+    /** 目前的變換右乘 (a..f)（Canvas 2D transform 的定義） */
+    private mul(a: number, b: number, c: number, d: number, e: number, f: number): void {
+        const { ma, mb, mc, md } = this;
+        this.me += ma * e + mc * f; this.mf += mb * e + md * f;
+        this.ma = ma * a + mc * b; this.mb = mb * a + md * b;
+        this.mc = ma * c + mc * d; this.md = mb * c + md * d;
+    }
+
+    private point(x: number, y: number): void {
+        if (this.pathLen >= MAX_PATH_POINTS) { this.pathComplex = true; return; }
+        const i = this.pathLen * 2;
+        this.pathPts[i] = this.ma * x + this.mc * y + this.me;
+        this.pathPts[i + 1] = this.mb * x + this.md * y + this.mf;
+        this.pathLen++;
+    }
+
+    /** 目前路徑（單一凸多邊形）和現在的裁切取交集，成為新的裁切狀態；記不下來的計數，裁切照舊 */
+    private clipPath(withPath2D: boolean): void {
+        const n = this.pathLen;
+        if (withPath2D || this.pathComplex || this.pathSubpaths > 1 || n < 3) { this.stats.badClip++; return; }
+        const parent = this.clip;
+        const parentCount = parent === NO_CLIP ? 0 : this.clipCount[parent];
+        const need = this.planeFloats + (parentCount + n) * PLANE_FLOATS;
+        if (need > this.planes.length) {
+            const grown = new Float32Array(Math.max(need, this.planes.length * 2));
+            grown.set(this.planes);
+            this.planes = grown;
+        }
+        const pl = this.planes;
+        const o = this.planeFloats + parentCount * PLANE_FLOATS;
+        const added = convexPlanes(this.pathPts, n, pl, o);
+        if (added < 0 || parentCount + added > MAX_CLIP_PLANES) { this.stats.badClip++; return; }
+        if (parentCount > 0) pl.copyWithin(this.planeFloats, this.clipStart[parent] * PLANE_FLOATS, (this.clipStart[parent] + parentCount) * PLANE_FLOATS);
+        this.clipStart.push(this.planeFloats / PLANE_FLOATS);
+        this.clipCount.push(parentCount + added);
+        this.planeFloats = o + added * PLANE_FLOATS;
+        this.clip = this.clipStart.length - 1;
+    }
+
+    private record(image: CanvasImageSource, n: number[]): void {
+        const ctx = this.ctx, st = this.stats;
+        const alpha = ctx.globalAlpha;
+        if (alpha <= 0) return;
+        const blend = maskBlendOf(ctx.globalCompositeOperation);
+        if (blend === null) { st.badBlend++; return; }
+        if (ctx.filter !== 'none' || (ctx.shadowColor !== NO_SHADOW && (ctx.shadowBlur > 0 || ctx.shadowOffsetX !== 0 || ctx.shadowOffsetY !== 0))) st.badState++;
+        let sx = 0, sy = 0, sw = WHOLE_IMAGE, sh = WHOLE_IMAGE, dx: number, dy: number, dw: number, dh: number;
+        if (n.length >= SLICE_ARGS) {
+            [sx, sy, sw, sh, dx, dy, dw, dh] = n;
+        } else if (n.length >= RECT_ARGS) {
+            [dx, dy, dw, dh] = n;
+        } else {
+            // 三參數形式（原尺寸）：painter 不用這種寫法，記不下尺寸就當成記不下來
+            st.nonBlit++;
+            return;
+        }
+        let b = this.pool[this.count];
+        if (!b) {
+            b = { image, sx, sy, sw, sh, dx, dy, dw, dh, a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, alpha, blend, clip: this.clip };
+            this.pool.push(b);
+        }
+        this.count++;
+        st.blits++;
+        b.image = image; b.sx = sx; b.sy = sy; b.sw = sw; b.sh = sh; b.dx = dx; b.dy = dy; b.dw = dw; b.dh = dh;
+        b.a = this.ma; b.b = this.mb; b.c = this.mc; b.d = this.md; b.e = this.me; b.f = this.mf;
+        b.alpha = alpha; b.blend = blend; b.clip = this.clip;
+    }
+}

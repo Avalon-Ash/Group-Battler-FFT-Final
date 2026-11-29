@@ -59,6 +59,9 @@ async function captureStrip({ id, team, step, maxFrames }) {
     const { getLightingPass } = await import('/engine/renderers/lighting/LightingGate.ts');
     const partStats = () => { const st = getLightingPass()?.partStats; return st ? { ...st } : null; };
     const partStart = partStats();
+    // Mask stream health (ADR 0034): draws the recorder could not reproduce in GL, null on the Canvas 2D path
+    const maskStats = () => { const st = getLightingPass()?.maskHealth?.(); return st ? { ...st } : null; };
+    const maskStart = maskStats();
     const skill = e.skillDB.find(entry => entry.id === id);
     if (!skill) throw new Error('Skill unavailable in the engine: ' + id);
     const substeps = Math.round(step / SIM_STEP_S);
@@ -263,8 +266,11 @@ async function captureStrip({ id, team, step, maxFrames }) {
         max: partEnd.maxPerFrame, framesAtCap: partEnd.framesAtCap - partStart.framesAtCap, mismatch: partEnd.mismatch - partStart.mismatch,
         perFrame: +((partEnd.lights - partStart.lights) / Math.max(1, partEnd.frames - partStart.frames)).toFixed(1),
     } : null;
+    const maskEnd = maskStats();
+    // Deltas over this strip: blits / fxBlits / drapeTiles are counts (fxBlits must be > 0 when lit: the sweep is not vacuous); the rest must be 0
+    const mask = maskStart && maskEnd ? Object.fromEntries(Object.keys(maskEnd).map(k => [k, maskEnd[k] - maskStart[k]])) : null;
     return {
-        partLights,
+        partLights, mask,
         png, frameCount: frames.length, startIndex, hitIndex, impactIndex, impactKind, endIndex,
         capped: active, maxChangedPixels, crop, canvas: { width, height }, positions, sourceHex, targetHex,
     };
@@ -342,6 +348,15 @@ async function main() {
                 const row = { ...skill, ...metadata, file };
                 rows.push(row);
                 if (!metadata.maxChangedPixels) failures.push(skill.id + ': no changed pixels in crop');
+                if (look.lit) {
+                    const m = metadata.mask;
+                    if (!m) failures.push(skill.id + ': lit run without mask stats');
+                    else {
+                        const bad = Object.entries(m).filter(([k, v]) => !['blits', 'fxBlits', 'drapeTiles'].includes(k) && v !== 0);
+                        if (bad.length) failures.push(skill.id + ': mask stream could not reproduce ' + bad.map(([k, v]) => k + '=' + v).join(' '));
+                        if (!(m.fxBlits > 0)) failures.push(skill.id + ': no effect blits recorded into the mask stream');
+                    }
+                }
                 if (values['check-determinism']) {
                     const second = await record(browser, url, biome, skill, look);
                     row.deterministic = png.equals(second.png);
@@ -349,7 +364,8 @@ async function main() {
                 }
                 console.log(skill.id + ': ' + metadata.frameCount + ' frames, hit=' + (metadata.hitIndex ?? '—') +
                     ', changed=' + metadata.maxChangedPixels + (metadata.capped ? ', capped' : '') +
-                    (row.deterministic === undefined ? '' : ', deterministic=' + row.deterministic));
+                    (row.deterministic === undefined ? '' : ', deterministic=' + row.deterministic) +
+                    (metadata.mask ? ', mask ' + JSON.stringify(metadata.mask) : ''));
             } catch (error) { failures.push(skill.id + ': ' + error.message); }
         }
         writeFileSync(join(out, 'strips.json'), JSON.stringify({

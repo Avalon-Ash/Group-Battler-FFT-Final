@@ -1533,3 +1533,57 @@
 | 顧問「改前批次先跑完再動 `engine/`」 | 改前的 workset、保真、walk、`perf:mem`、換色探針都是乾淨的 main，每一項都有改前的對照 | helped |
 | 顧問「`lastSpriteByTile` 是外部持有者」 | 找到一條會在釋放後 `drawImage` 0 寬畫布的路，先寫了紅色測試再修 | helped |
 | 派工單「量不出差別就照實寫」 | renderer 峰值寫成量不出；P1 的 GPU 峰值注明改前那次在帶子之上 | neutral |
+
+### EE. 2026-11-29 打光的特效遮罩搬到 GL 遮罩串流（輪班 QUEUE 第 13 包 gpu-vfx-mask；A 線 Opus 5.5 子代理，分支 `feat/gpu-vfx-mask`，接手被停的半成品 `26432658`、合進 main `34db843b`；開案書 `docs/plans/gpu-vfx-mask.md` §5；ADR 0034；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
+- **結論**：S0 `ec57a371`（地基，外觀不變）、S2 `863d3db8`＋`b20daead`（特效遮罩整張進串流、刪 Canvas 2D 特效遮罩）都收。凍結戰鬥的打光額外成本（`full − direct`，三視窗平均）main 3.19～3.48 → S2 2.22／2.27（平均少 1.13 ms）；鋪設多的第 3 視窗 4.48～4.94 → 2.17～2.88。**沒全過的兩項**（照實寫，見下面「驗收」）：相鄰那一對 s2d／mainD 只差 0.92；奧義 `mb_u2` 放出那個視窗只少 0.86／0.98（`rr_u3` 少 1.34）。S1、S3、S0b 沒做（派工單）。打光保真基準沒重錄：S2 之後六張仍在門檻內（battle_frozen mean 0.007 ≤ 0.01、bad 0%）。
+- **接手**：半成品裡用不到 S0 的（鋪設暫存、六角裁切）先拿掉、S2 再從 `26432658` 取回；`MaskRecorder` 的路徑欄改名（`AgentOwnership` 把 `path` 當成 Agent 欄位）、`drawImage` 參數個數具名；`vfx-strip --lit` 原本要求 S0 沒有的 `fxBlits`，S0 先拿掉、S2 加回；ADR 0034 草稿把 S2 寫成已採用、證據列了不存在的 `DrapeMaskGl.ts`，改寫成 S0 範圍，S2 做了再補後果。合 main 的衝突只在 `LightingPass.ts` 檔頭、單位分支（棋座與挖洞記錄兩邊都留）、`shaders.ts` 的 uniform 宣告。
+- **S0 做法**：`MaskStream`（一張遮罩解析度 RGBA8，r＝特效、g＝玩法標示；instance：來源貼圖、變換、來源矩形、不透明度、通道、混合、凸裁切的半平面）、`MaskRecorder`（1×1 Canvas 2D 換掉自己的 `drawImage`、`save/restore`、路徑與 `clip`，painter 照原樣跑一次，記下每次貼圖；記不下來的計數）、`AlphaTextureCache`（幾何遮罩與串流共用的來源貼圖快取）。S0 只把直立物挖洞放進串流（兩個通道的內容都還在 Canvas 2D，串流恆為 0、著色器取聯集）。**S0 的保真 0 差只證明沒有 GL 狀態外洩**，不證明記錄與串流正確（正確性在 S2 用逐像素比對驗）。
+- **S2 做法**：
+  - 特效、投射物、危害、光環：`LightingPass.tag` 在記錄畫布上重跑同一個 painter（零件光把記錄畫布當遮罩畫布，照世界那一趟的盞數一一對應），記下的貼圖依繪製順序進串流 r 通道。直立物挖洞與障礙物的加法疊層也只進 r（以前同時進兩張 Canvas 2D 遮罩；玩法標示遮罩的挖洞照舊在 Canvas 2D）。`glowCtx`、它的上傳、著色器的 `tGlow` 刪掉，著色器的特效覆蓋率只讀串流 r。
+  - 貼地鋪設：`GroundDrape` 多一個入口 `maskOnTile(sink, …)`，和 `drawOnTile` 共用同一段逐格邏輯（格子、範圍、來源矩形、混合只有一份）；遮罩那一趟不讀三色層，平面第一次用到時 `DrapeMaskSink.beginPlane` 開一張 GL 暫存、成員照世界那一趟的畫法在記錄畫布上再畫一次（`paintPlane`、`paintRaised`，世界那一趟也改用它們），每一格一筆：暫存裡的來源矩形、平面的混合、六角裁切的中心（＝三色層烘遮罩那一點，公式在 `blitPlane`／`blit` 裡由同一組數字算）。六角形狀 `DrapeHexMask.DRAPE_HEX_RADIUS` 和三色層的預烘遮罩共用；施法者那格的後半矩形也是同一組數字（`drawPlaneOnTile` 算一次，Canvas 2D 用來 `clip`、遮罩那一趟交給 sink）。
+  - 記錄畫布自己累積變換（`translate`、`scale`、`rotate`、`transform`、`setTransform` 照 Canvas 2D 定義，`save/restore` 一起存取），不讀原生 `getTransform`（每次配置一個 DOMMatrix）。量起來沒有差（`mask_time` 前後在雜訊內），留著是因為少配置。
+  - 成本、奧義、50 招掃描與第一次 `mask_compare` 都在 `863d3db8` 量（暫存池改最適配的 `b20daead` 之前）；保真、walk、`mask_compare` 第二次（`cmp2-*`、`cmp3-*`）與閘門在 `b20daead` 之後。
+  - **暫存貼圖重配的 GPU 同步**：第一版每次長大都 `checkFramebufferStatus`，一次約 7～9 ms（`mask_time` 的 `allocMs`：第 1 視窗每幀 1.64 ms）；改成 2 的次方長、暫存不問完整性（RGBA8 是 WebGL2 規定一定能當 render target 的格式）後 ≈0，`full − direct` 2.45／2.47 → 2.22／2.27。之後暫存池改成最適配＋`TEX_IDLE_FRAMES` 閒置回收（原本依開的順序指派、只長不縮，幾張都可能長到平面大小）。上限仍是「同時需要的張數 × 各自看過的最大尺寸」：一張長到平面大小之後每幀都被小暫存借走，就永遠不閒置、不縮。
+  - lit-cost：`drawOnTile` 類對照組改包 `maskOnTile`（`terrain_no_drape`、`direct_no_drape`、`full_no_drape`）、`ctx` 為 null 的遮罩那一趟（`blitPlane` 等）；`item_no_cut` 系列改成丟掉記錄畫布的挖洞；`no_upload` 每幀 3 張；畫 Canvas 2D 特效遮罩的診斷（`count_glow`、P4 光暈）改成丟錯。新增 `mask_compare`（每幀照 ADR 0034 之前的畫法畫一張 Canvas 2D 參考特效遮罩，和串流 r 逐像素比，分內部與邊）與 `mask_time`（特效 tag、鋪設、串流 GL 各段的毫秒，GL 用 `gl.finish` 夾住）。
+- **成本**（`node tools/ui-e2e/lit-cost.mjs --paired --repeat 2 --only direct,direct_no_drape,full_no_drape,terrain_no_drape,no_fx_tag --tag <名>`，外面包 `with-heavy.mjs --who=A`；main 與分支交替（`tools/ui-e2e/out/vfxmask/run-s0.sh`、`run-alt.sh`），每次 RTX 4070 `ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 …)`；數字是 `paired` 欄，括號 `pairedNoise`；`out/lit-cost-<名>.json`）：
+
+  | 執行 | `full − direct` | 第 1／2／3 視窗 | `terrain_no_drape` | `no_fx_tag` | `full_no_drape − direct_no_drape` |
+  | :-- | --: | :-- | --: | --: | --: |
+  | mainA（13:57） | 3.48 (0.22) | 2.84／2.45／4.84 | −1.18 | −0.55 | 1.76 |
+  | S0 s0a（13:52） | 3.54 (0.19) | 2.96／2.82／4.80 | −1.17 | −0.64 | 1.73 |
+  | S0 s0b（14:02） | 3.71 (0.15) | 3.20／2.76／4.88 | −1.23 | −0.66 | 1.92 |
+  | mainB（14:07） | 3.37 (0.94) | 2.78／2.75／4.94 | −1.50 | −0.58 | 1.41 |
+  | S2 s2c（14:42） | 2.22 (0.33) | 2.49／2.02／2.17 | −0.08 (0.27) | −0.27 (0.25) | 1.59 |
+  | mainC（14:46） | 3.46 (0.03) | 2.90／2.72／4.82 | −0.84 | −0.49 | 1.84 |
+  | S2 s2d（14:51） | 2.27 (0.32) | 2.05／1.91／2.88 | −0.29 (0.01) | −0.18 (0.29) | 1.62 |
+  | mainD（14:56） | 3.19 (0.07) | 2.72／2.36／4.48 | −1.23 | −0.48 | 1.57 |
+
+  讀法：S0 對 main 兩次都高 0.06～0.34，在 main 那列雜訊（0.94）內，判「不增加超過雜訊」。S2：每一次都比每一次 main 低，兩次 S2 對四次 main 的平均各少 1.16、1.11；相鄰配對 s2c−mainC −1.24、s2d−mainD −0.92。少掉的幾乎都是鋪設：拿掉鋪設之後的打光額外成本（最後一欄）兩邊都是 1.4～1.9，S2 沒動到；鋪設多的第 3 視窗少約 2 ms。`terrain_no_drape` 一次在雜訊內、一次 −0.29（雜訊 0.01，雜訊估得太小），`no_fx_tag` 兩次在雜訊內。s2a／s2b（暫存重配修正前）2.45／2.47。
+- **剩下的錢花在哪**（`node tools/ui-e2e/lit-cost.mjs --only mask_time --frames 30 --windows 3 --tag time6`，凍結戰鬥，每幀 ms，三個 30 幀視窗）：特效 op 重跑 painter 0.39～0.53、鋪設 0.23～0.43（其中成員畫進暫存 0.09～0.21、逐格 0.07～0.09）、串流 GL（`gl.finish` 夾住）0.07～0.15；每幀 189～243 筆、139～204 段、暫存 5.7～7.9 張。都是 JS（painter 重跑），這個做法裡沒有便宜的槓桿。
+- **奧義**（同上加 `--only direct,no_fx_tag --ult <招> --frames 20 --windows 8`；`run-ult.sh`、`run-ult2.sh`；每視窗 `full − direct`，視窗 5＝放出）：
+
+  | 招 | main | S2 |
+  | :-- | :-- | :-- |
+  | `rr_u3` | 2.98 4.38 3.95 3.89 **5.00** 4.36 4.44 3.46 | 1.51 1.64 1.96 2.44 **3.66** 2.98 3.02 3.05 |
+  | `mb_u2`（第一次） | 2.85 2.70 1.72 2.80 **4.08** 3.19 1.93 2.77 | 2.97 1.80 1.98 1.88 **3.22** 1.66 1.55 2.18 |
+  | `mb_u2`（第二次） | 2.77 2.53 2.03 2.97 **4.24** 2.65 2.03 2.29 | 2.79 2.19 1.56 2.08 **3.26** 1.98 1.57 1.87 |
+  | 不放（`rr_u3 --ult-nocast`） | 3.02 2.56 2.51 2.60 **2.85** 2.08 2.16 2.71 | 2.39 2.51 1.63 1.67 **1.73** 1.66 1.90 1.53 |
+
+  視窗 5：`rr_u3` 少 1.34、`mb_u2` 少 0.86／0.98（**未達開案書 §5.4 的 1 ms**）、不放的控制少 1.12。也就是說省下的是鋪設那一份（平時就有），奧義本身多出來的那一段沒有變便宜：`mask_time --ult mb_u2` 放出後特效 op 重跑 painter 每幀 0.7～0.83 ms（一幀記 370～440 筆）。
+- **畫面**：
+  - **記錄與串流對不對**（`node tools/ui-e2e/lit-cost.mjs --only mask_compare [--ult <招> --frames 20 --windows 8] --no-warm-page --tag cmp2-<名>`；內部＝3×3 內兩張都平滑（最大減最小 ≤ 8），軟邊漸層算內部；遮罩像素、0～255）：凍結戰鬥 60 幀、`rr_u4`（光束）、`mr_u4`（危害）、`mb_u5`、`rr_u3` 各 160 幀，內部差 > 8 的像素合計 0／0／43／0／53（160 幀、每幀 92 萬像素），內部最大差 8～11；邊上差 > 8 的每幀約 450～900 px，最大 94～180。**180 那一點查了**（`lit-cost` 加了最大單點的位置與裁圖，`--ult rr_u4` 重跑，`out/lit-cost-cmp3-rr_u4-mask-peak-t249.png`）：遮罩 (631, 471)、參考 180、串流 0，是光束（`PartPainter.drawBeam` 逐段 `drawImage` 的分段四邊形）兩段接縫上一個兩邊都沒蓋到的像素：GL 相鄰兩段的頂點各自算、浮點差一點，剛好落在縫裡的像素中心就沒人畫（Canvas 2D 有反鋸齒，接縫是半透明的淡線）。不是挖洞或混合的錯；光束上週期性的短線差異也是同一個接縫（兩邊的畫法不同）。沒修。最差幀（`out/lit-cost-cmp2-*-mask-compare-t*.png`，左＝參考、右＝差異圖、藍＝內部）看到的是鋪設六角的邊、格與格接縫、光束與特效外緣；大面積的危害平面上只有 ±1 的捨入。**沒逐一看 180 那一幀**（工具只存每次最差總和那一幀，最大單點不一定在它上面）。
+  - `npm run perf:fidelity`（Canvas 2D）過，六張 0.207／0.695／0.359／0.668／0.529／0.002，和 ED 記的 main 相同。
+  - `npm run perf:fidelity:lit` 過（S2 之後）：VOID、FOREST、ICE、MAGMA、DESERT mean 0.000、battle_frozen 0.007，bad 都 0%；**基準不用重錄**。
+  - `node tools/ui-e2e/lit-shots.mjs --walk 60 --out vfxmask/walk-<名>`（分支 `b20daead` 對 main，同一個小時）：打光關六張 0 px（ICE 2 px／1 級）；打光開 355～954 px、差 > 8 的 0～12 px、最大 15（battle_frozen 6152 px／25 px／14）；走路連續格 44285 px、差 > 8 的 101 px、最大 25，放大看在六角邊與特效外緣（`out/vfxmask/walk_crop.png`、`walkdiff_*.png`）。
+  - 50 招奧義（`node tools/ui-e2e/vfx-strip.mjs --lit --skill <50 招> --out vfxmask/strip-s2`）：每一招記錄畫布的 `nonBlit`、`badClip`、`badBlend`、`badState`、`unsupported`、`tempFailed` 全 0，`fxBlits` 都大於 0，退出碼 0。
+- **閘門**（HEAD `b20daead`）：`npm run lint` 過；`npm test` 189 檔 1728 項過；`npm run build` 進入點 255.6／257.5 kB；`npm run knip` 無輸出；`node tools/ui-e2e/runtime-smoke.mjs` PASS（0 page errors）；`npm run perf:guard` 過（兩組保真加效能護欄）；`node tools/ui-e2e/windows.e2e.mjs --only=play` ALL PASSED。`e2e:ui` 沒跑。
+- **回退**：S2 整片 `git revert b20daead 863d3db8`（回到 S0：特效遮罩回 Canvas 2D；`docs` 那幾個 commit 把 S2 寫成已收，只收 S0 時要另補文件）。S0 要連半成品一起退：`git revert ec57a371 26432658`（`MaskStream`、`MaskRecorder`、`AlphaTextureCache` 抽出都在 `26432658` 進來，`ec57a371` 只是在它上面的修正；只退 `ec57a371` 會停在沒驗過、四項測試紅的半成品）。lit-cost 對照組、`mask_compare`／`mask_time` 跟著退。
+- lit-cost 每列加 `maskBad`（記錄畫布記不下來的繪製，§5.5），不是 0 就失敗；`cmp3-rr_u4`（凍結戰鬥＋奧義）為 0。
+- **沒驗的**：iPhone／WebKit 上記錄畫布覆寫 context 方法、instanced 繪製、`gl.ALPHA` 上傳、暫存 RGBA8 不問完整性；第一次用到某張零件圖那一幀的上傳（桌機量不到，`out/vfxmask/upload-bench.mjs` 的計時解析度不夠）；context 遺失還原後的串流（`createResources` 重建，沒觸發過）。
+- **既有的重複（回報，沒動）**：`SpriteCapture`（幾何遮罩，painter 主動呼叫）與 `MaskRecorder`（串流，覆寫 context 方法）回答同一個問題，ADR 0034「放棄的做法」記了理由，合併列為後續；`UnitSystem.drawAura` 施法者那格的六角仍自己寫 `HEX_SIZE + GROUND_DRAPE.CLIP_EXPAND_PX`（`DRAPE_HEX_RADIUS` 之前就在）。
+
+| 合約改動 | 實際造成的行為差異（在哪看到） | 判定 |
+| :-- | :-- | :-- |
+| 顧問「S2 先量成本再收尾」 | 先量出第一版只少 0.97、`mask_time` 才找到暫存重配的 7～9 ms 同步，修完少 1.13 | helped |
+| 顧問「內部判斷太嚴」 | `mask_compare` 內部改局部平滑後，軟邊特效才真的被檢查到（內部像素占參考非零像素 37～57%） | helped |
+| 派工單「做不到 1 ms 就不收」 | 平均過、相鄰一對 0.92、奧義 `mb_u2` 0.86／0.98：照實寫在結論，留給指揮判斷 | neutral |
