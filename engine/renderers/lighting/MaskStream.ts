@@ -16,6 +16,8 @@
 // ║        暫存的內容每幀重畫，不進 AlphaTextureCache。暫存的像素 ║
 // ║        ＝鋪設平面畫布的像素（GroundDrape 的 drawnScale），所以 ║
 // ║        平面內的來源矩形照用。                                ║
+// ║        暫存貼圖跨幀沿用：每張挑本幀還沒用、放得下的最小一張， ║
+// ║        邊長是 2 的次方；LIGHTING.GEO.TEX_IDLE_FRAMES 幀沒用就刪。║
 // ║  [ARCH] 裁切：一般裁切（光束、施法者那格）是裝置像素的半平面，║
 // ║        換裁切就切段（uniform）；鋪設的六角是每格一個中心      ║
 // ║        （instance）＋本幀共用的形狀（uniform），不切段。      ║
@@ -24,6 +26,7 @@
 // ║        §1 尾段）。context 還原時 LightingPass 重建整個物件。   ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { LIGHTING } from '../../../constants';
 import type { AlphaTextureCache } from './AlphaTextureCache';
 import type { GlProgram, GlProgramFactory } from './GeoMaskGpu';
 import { MaskBlend, MAX_CLIP_PLANES, NO_CLIP, PLANE_FLOATS, type MaskBlendKind, type MaskRecorder } from './MaskRecorder';
@@ -67,6 +70,8 @@ interface Target {
     w: number;
     h: number;
     ok: boolean;
+    /** 暫存：最後一次用到的幀（池的最適配與閒置回收） */
+    used: number;
 }
 
 /** 診斷（量測與比對探針讀）：本幀的筆數、繪製段數、來源不能上傳而丟掉的、暫存張數與開不了的 */
@@ -94,12 +99,14 @@ export class MaskStream {
     /** 本幀的一般裁切（裝置像素的半平面），每個裁切 MAX_CLIP_PLANES × PLANE_FLOATS 個 float */
     private clips = new Float32Array(MAX_CLIP_PLANES * PLANE_FLOATS * INITIAL_CLIPS);
     private readonly clipN: number[] = [];
-    /** 暫存貼圖：池（跨幀沿用配置）與本幀的指派 */
+    /** 暫存貼圖：池（跨幀沿用配置，每張挑放得下的最小的一張；TEX_IDLE_FRAMES 幀沒用到就刪）與本幀的指派 */
+    private readonly pool: Target[] = [];
     private readonly temps: Target[] = [];
     private tempUsed = 0;
+    private frame = 0;
     private readonly tempOf = new Map<object, number>();
     private tempOpen = MAIN;
-    private readonly target: Target = { tex: null, fbo: null, w: 0, h: 0, ok: false };
+    private readonly target: Target = { tex: null, fbo: null, w: 0, h: 0, ok: false, used: 0 };
     private readonly maxTex: number;
     public readonly stats: MaskStreamStats = { instances: 0, runs: 0, unsupported: 0, temps: 0, tempFailed: 0 };
 
@@ -121,8 +128,16 @@ export class MaskStream {
         gl.bindVertexArray(null);
     }
 
-    /** 每幀開頭：清空 */
+    /** 每幀開頭：清空；太久沒用到的暫存貼圖刪掉 */
     public begin(): void {
+        this.frame++;
+        const pool = this.pool;
+        let kept = 0;
+        for (const t of pool) {
+            if (this.frame - t.used > LIGHTING.GEO.TEX_IDLE_FRAMES) { this.gl.deleteTexture(t.tex); this.gl.deleteFramebuffer(t.fbo); }
+            else pool[kept++] = t;
+        }
+        pool.length = kept;
         this.count = 0;
         this.clipN.length = 0;
         this.tempUsed = 0;
@@ -208,10 +223,19 @@ export class MaskStream {
     public beginTemp(key: object, w: number, h: number): boolean {
         const max = this.maxTex;
         if (w <= 0 || h <= 0 || w > max || h > max) { this.stats.tempFailed++; return false; }
-        let t = this.temps[this.tempUsed];
-        if (!t) { t = { tex: null, fbo: null, w: 0, h: 0, ok: false }; this.temps.push(t); }
+        // 本幀還沒用的裡面挑放得下的最小一張；都放不下就把最大的一張長大，池裡沒有空的才新建
+        let fit: Target | null = null, big: Target | null = null;
+        for (const c of this.pool) {
+            if (c.used === this.frame) continue;
+            if (c.w >= w && c.h >= h && (!fit || c.w * c.h < fit.w * fit.h)) fit = c;
+            if (!big || c.w * c.h > big.w * big.h) big = c;
+        }
+        let t = fit ?? big;
+        if (!t) { t = { tex: null, fbo: null, w: 0, h: 0, ok: false, used: 0 }; this.pool.push(t); }
         if (t.w < w || t.h < h) this.allocate(t, tempSize(Math.max(w, t.w), max), tempSize(Math.max(h, t.h), max), false);
+        t.used = this.frame;
         if (!t.ok) { this.stats.tempFailed++; return false; }
+        this.temps[this.tempUsed] = t;
         this.tempOf.set(key, this.tempUsed);
         this.tempOpen = this.tempUsed++;
         return true;

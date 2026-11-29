@@ -125,7 +125,7 @@ const VARIANTS = {
     drape_plane_bare: 'VFX mask: raised-plane pieces without save, path, clip, restore (the drawImage only)',
     drape_smooth_off: 'VFX mask: ground drape drawn with imageSmoothingEnabled = false (downscale filter)',
     drape_compose_only: 'ground drape on every canvas: plane canvases composed, no per-tile blits (raised planes not drawn)',
-    drape_no_hexmask: 'ground drape on every canvas: blits read the unmasked composed canvas (no 3-colour hex layers; wrong picture)',
+    drape_no_hexmask: 'ground drape on the world (or main) canvas: blits read the unmasked composed canvas (no 3-colour hex layers; wrong picture); the VFX mask stream clips in GL and is unchanged (ADR 0034)',
     drape_one_src_all: 'ground drape on every canvas: same blits, all reading one canvas that is never redrawn',
     drape_hexclip_all: 'ground drape on every canvas: no 3-colour hex layers, each tile blit clipped by its hexagon path (candidate fix)',
     drape_cap512: 'ground drape offscreen canvases capped at 512 px a side (GROUND_DRAPE.MAX_CANVAS_PX)',
@@ -557,7 +557,7 @@ async function install({ id, P4 }) {
                         } else if (op.type !== T.OVERLAY) RD.dispatch(ref, op, layout, t, units);
                     } finally { replay = null; }
                 };
-                const zero = () => ({ frames: 0, refPx: 0, streamPx: 0, diff2: 0, diff2Interior: 0, diff8: 0, diff8Interior: 0, maxDiff: 0, maxInterior: 0, sumAbs: 0 });
+                const zero = () => ({ frames: 0, refPx: 0, streamPx: 0, interiorPx: 0, diff2: 0, diff2Interior: 0, diff8: 0, diff8Interior: 0, maxDiff: 0, maxInterior: 0, sumAbs: 0 });
                 let acc = zero(), worst = null;
                 window.__glowCount = () => { const r = acc; acc = zero(); return r; };
                 window.__maskCompareImg = () => worst;
@@ -570,15 +570,20 @@ async function install({ id, P4 }) {
                     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
                     const ra = ref.getImageData(0, 0, w, h).data;
                     const refA = (x, y) => ra[(y * w + x) * 4 + 3];
-                    // interior: the reference is flat (same alpha) over the 3x3 neighbourhood and not empty
+                    // interior: away from edges. Over the 3x3 neighbourhood both images are smooth (max - min alpha <= SMOOTH)
+                    // and the reference is not empty; a soft gradient counts as interior, a clip or silhouette edge does not
+                    const SMOOTH = 8;
+                    const strA = (x, y) => px[((h - 1 - y) * w + x) * 4];
                     const flat = (x, y) => {
-                        const v = refA(x, y);
-                        if (v === 0) return false;
+                        if (refA(x, y) === 0) return false;
+                        let lo = 255, hi = 0, lo2 = 255, hi2 = 0;
                         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
                             const xx = x + dx, yy = y + dy;
-                            if (xx < 0 || yy < 0 || xx >= w || yy >= h || refA(xx, yy) !== v) return false;
+                            if (xx < 0 || yy < 0 || xx >= w || yy >= h) return false;
+                            const a = refA(xx, yy), b = strA(xx, yy);
+                            lo = Math.min(lo, a); hi = Math.max(hi, a); lo2 = Math.min(lo2, b); hi2 = Math.max(hi2, b);
                         }
-                        return true;
+                        return hi - lo <= SMOOTH && hi2 - lo2 <= SMOOTH;
                     };
                     let frameDiff = 0;
                     const img = new ImageData(w, h);
@@ -587,9 +592,10 @@ async function install({ id, P4 }) {
                         const a = refA(x, y), b = px[((h - 1 - y) * w + x) * 4];
                         if (a) acc.refPx++; if (b) acc.streamPx++;
                         const dlt = Math.abs(a - b);
+                        const inner = (a || b) ? flat(x, y) : false;
+                        if (inner) acc.interiorPx++;
                         if (!dlt) continue;
                         acc.sumAbs += dlt; frameDiff += dlt;
-                        const inner = flat(x, y);
                         acc.maxDiff = Math.max(acc.maxDiff, dlt);
                         if (inner) acc.maxInterior = Math.max(acc.maxInterior, dlt);
                         if (dlt > 2) { acc.diff2++; if (inner) acc.diff2Interior++; }

@@ -95,6 +95,20 @@ describe('MaskRecorder', () => {
             expect(at(21, 26)).toBe(false);
             expect([b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh, b.blend, b.clip]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, MaskBlend.OUT, NO_CLIP]);
             expect(rec.stats.nonBlit).toBe(1);
+            // 變換照 Canvas 2D 的定義累積（記錄畫布自己算，不讀原生 getTransform）：scale、rotate、setTransform
+            const T = (fn: () => void): number[] => {
+                rec.begin({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly, 1, 'source-over');
+                fn();
+                c.drawImage(img, 0, 0, 1, 1);
+                rec.end();
+                const r = rec.at(0);
+                return [r.a, r.b, r.c, r.d, r.e, r.f].map(v => Math.round(v * 1e6) / 1e6 + 0);
+            };
+            expect(T(() => { c.translate(3, 4); c.scale(2, 3); c.translate(1, 1); })).toEqual([2, 0, 0, 3, 5, 7]);
+            expect(T(() => { c.rotate(Math.PI / 2); c.translate(1, 0); })).toEqual([0, 1, -1, 0, 0, 1]);
+            expect(T(() => { c.save(); c.scale(5, 5); c.restore(); c.translate(1, 2); })).toEqual([1, 0, 0, 1, 1, 2]);
+            expect(T(() => { c.translate(9, 9); c.setTransform(2, 0, 0, 2, 10, 20); c.transform(1, 0, 0, 1, 3, 4); })).toEqual([2, 0, 0, 2, 16, 28]);
+            expect(T(() => { c.translate(9, 9); c.resetTransform(); })).toEqual([1, 0, 0, 1, 0, 0]);
             // 曲線裁切記不下來
             c.beginPath();
             (c as unknown as { arc: () => void }).arc();
