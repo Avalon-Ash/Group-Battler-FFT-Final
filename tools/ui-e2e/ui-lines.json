@@ -3,33 +3,40 @@
     "components/ui/PlaybackHUD.tsx",
     "components/ui/MapEditorToolbar.tsx",
     "components/ui/SystemMenu.tsx",
-    "components/ui/FactionWarning.tsx"
+    "components/ui/FactionWarning.tsx",
+    "components/ui/ReplayNotice.tsx",
+    "components/ui/play/PlayHUD.tsx"
   ],
   "L2": [
     "components/ui/settings/SchemaForm.tsx",
     "components/ui/settings/AudioSettingsWindow.tsx",
     "components/ui/settings/SettingsWindows.tsx",
     "components/ui/showcase/ShowcaseSettings.tsx",
-    "components/ui/showcase/ShowcaseOverlay.tsx"
+    "components/ui/showcase/ShowcaseOverlay.tsx",
+    "components/ui/play/PlaySetup.tsx"
   ],
   "L3": [
     "components/ui/inspector/UnitInspectorBody.tsx",
+    "components/ui/inspector/UnitEffectsPanel.tsx",
     "components/inspector/tabs/UnitStatusTab.tsx",
-    "components/ui/DirectorMonitorHUD.tsx"
+    "components/ui/DirectorMonitorHUD.tsx",
+    "components/ui/behaviorTree/BehaviorTreeWindow.tsx"
   ],
   "L4": [
     "components/inspector/tabs/SkillDbTab.tsx",
-    "components/inspector/parts/SkillNumberInput.tsx",
     "components/inspector/parts/SkillIcon.tsx",
     "components/inspector/tabs/LogTab.tsx",
     "components/inspector/tabs/VFXMapTab.tsx",
-    "components/ui/VictoryOverlay.tsx"
+    "components/ui/VictoryOverlay.tsx",
+    "components/ui/play/PlayResult.tsx"
   ],
   "P": [
-    "components/ui/primitives"
+    "components/ui/primitives",
+    "components/ui/icons/index.tsx"
   ],
   "M": [
     "App.tsx",
+    "components/GameCanvas.tsx",
     "components/ui/window/ToolWindow.tsx",
     "components/ui/window/WindowLayer.tsx",
     "components/ui/window/windowRegistry.tsx"

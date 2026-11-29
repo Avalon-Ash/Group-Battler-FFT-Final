@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import ts from 'typescript';
 
@@ -61,32 +61,48 @@ function countColorLiterals(file: string): number {
     return count;
 }
 
-describe('Magic number budget', () => {
-    it('allows decreases but rejects per-file increases and unbudgeted numbers', () => {
-        const budget: Record<string, number> = JSON.parse(readFileSync(path.join(__dirname, 'magic-number-budget.json'), 'utf8'));
-        const files = execFileSync('git', ['-c', `safe.directory=${ROOT.replace(/\\/g, '/')}`, 'ls-files', '--', 'engine/', 'components/', 'hooks/'], { cwd: ROOT, encoding: 'utf8' })
-            .split(/\r?\n/).filter(file => /\.(ts|tsx)$/.test(file)).sort();
-        const violations: string[] = [];
-        for (const file of files) {
-            const current = countMagicNumbers(file);
-            const baseline = budget[file] ?? 0;
-            if (current > baseline) violations.push(`${file}: current=${current}, baseline=${baseline}`);
-        }
-        expect(violations, `Magic number budget exceeded:\n${violations.join('\n')}`).toEqual([]);
-    });
-});
+/** 掃描範圍：含還沒 git add 的新檔（不含 .gitignore 掉的），免得提交前才發現超出預算 */
+function sourceFiles(): string[] {
+    return execFileSync('git', ['-c', `safe.directory=${ROOT.replace(/\\/g, '/')}`, 'ls-files', '--cached', '--others', '--exclude-standard', '--', 'engine/', 'components/', 'hooks/'], { cwd: ROOT, encoding: 'utf8' })
+        .split(/\r?\n/).filter(file => /\.(ts|tsx)$/.test(file)).sort();
+}
 
-describe('Color literal budget', () => {
-    it('allows decreases but rejects per-file increases and unbudgeted colors', () => {
-        const budget: Record<string, number> = JSON.parse(readFileSync(path.join(__dirname, 'color-literal-budget.json'), 'utf8'));
-        const files = execFileSync('git', ['-c', `safe.directory=${ROOT.replace(/\\/g, '/')}`, 'ls-files', '--', 'engine/', 'components/', 'hooks/'], { cwd: ROOT, encoding: 'utf8' })
-            .split(/\r?\n/).filter(file => /\.(ts|tsx)$/.test(file)).sort();
-        const violations: string[] = [];
-        for (const file of files) {
-            const current = countColorLiterals(file);
-            const baseline = budget[file] ?? 0;
-            if (current > baseline) violations.push(`${file}: current=${current}, baseline=${baseline}`);
-        }
-        expect(violations, `Color literal budget exceeded:\n${violations.join('\n')}`).toEqual([]);
+/**
+ * 預算是只減不增、而且要貼著實際值的棘輪，回傳三種違規：超出基準（沒列的檔基準是 0）、
+ * 實際值低於基準（沒收緊，會讓之後偷塞回來）、鍵指向不存在或不在掃描範圍的檔。
+ */
+function checkBudget(budgetFile: string, count: (file: string) => number) {
+    const budget: Record<string, number> = JSON.parse(readFileSync(path.join(__dirname, budgetFile), 'utf8'));
+    // 已刪除但還沒 git rm 的檔仍在 ls-files 裡：不算存在
+    const files = sourceFiles().filter(file => existsSync(path.join(ROOT, file)));
+    const exceeded: string[] = [];
+    const loose: string[] = [];
+    for (const file of files) {
+        const current = count(file);
+        const baseline = budget[file] ?? 0;
+        const line = `${file}: current=${current}, baseline=${baseline}`;
+        if (current > baseline) exceeded.push(line);
+        if (current < baseline) loose.push(line);
+    }
+    const missing = Object.keys(budget).filter(file => !files.includes(file));
+    return { exceeded, loose, missing };
+}
+
+describe.each([
+    { name: 'Magic number budget', budgetFile: 'magic-number-budget.json', count: countMagicNumbers },
+    { name: 'Color literal budget', budgetFile: 'color-literal-budget.json', count: countColorLiterals },
+])('$name', ({ name, budgetFile, count }) => {
+    const result = checkBudget(budgetFile, count);
+
+    it('rejects per-file increases and unbudgeted literals', () => {
+        expect(result.exceeded, `${name} exceeded:\n${result.exceeded.join('\n')}`).toEqual([]);
+    });
+
+    it('keeps the baseline tight: lower the number (or delete the key at 0) when literals are removed', () => {
+        expect(result.loose, `${budgetFile} 沒收緊:\n${result.loose.join('\n')}`).toEqual([]);
+    });
+
+    it('has no keys for missing or unscanned files', () => {
+        expect(result.missing, `${budgetFile} 的鍵指向不存在或不在掃描範圍的檔`).toEqual([]);
     });
 });
