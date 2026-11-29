@@ -29,3 +29,20 @@
 - **音效那一半（查了，沒有殘留）**：`CAST_START` 只播一次性的 `SPELL_CAST`（`data/audio/cues.ts`，三個檔 0.633、0.546、0.154 秒，無循環、無持續音；用 `tools/ui-e2e/out/ogglen.cjs` 讀 Ogg 最後一頁的 granule position 算的）。音訊系統不聽 `CAST_BREAK` 也不聽 `CAST_CANCEL`，沒有「詠唱中持續的聲音」可停；取消時起手音最多多響不到 0.7 秒，和被打斷（`CAST_BREAK`）一致。要在取消時把起手音掐掉或淡出是新功能（要追蹤每個施法者的聲音實例），沒做；`AudioSystem` 的 `CAST_START` 同時在匯流排與 `GAME_EVENT` 各訂一次，靠 `throttleMs: 100` 擋成一次，這也沒動。
 - **粒子那一半在 `engine/renderers/**`？** 否：序列收尾在 `engine/presentation/`（`VisualSystem`、`SequenceSystem`），沒有改，也沒有需要寫給渲染線的提案。
 - **沒驗的**：真實畫面上取消奧義詠唱後粒子是否真的不再爆開（只驗到事件有送達、呈現端的清除函式有跑，沒有看畫面）；暫停中（`isRunning` 為 false）下的指令是立即套用，不經 `flushQueued`，那一 tick 的 `CAST_CANCEL` 仍會在下一個 tick 開頭被清掉（和修前相同，沒有擴大修）；戰鬥中放置單位的 `SPAWN` 現在送達，沒看畫面。
+
+## 3. K2 之前錄的回放，用新規則重播會不同
+
+- **結論：偵測早就有了（格式版本 `v`＋產生它的 `build`，載入時算 `versionMismatch`），不需要改引擎；重播確實會不同（實測）；唯一的缺口是提示只寫在 console、而且 `build` 每次部署都變，分不出「模擬規則真的改過」。缺口的修法是改檔案格式，屬提案，這一項沒改。**
+- **現況（讀碼）**：`ReplayFile` 帶 `v: REPLAY_FILE_VERSION`（1）與 `build`（Vite 注入的 git 短雜湊，沒注入是 `'dev'`）。`isReplayFile` 只認 `v === 1` 與結構；`ReplayIO.check` 回傳 `versionMismatch = file.build !== BUILD_ID`；`useGameApp.playReplay` 看到不同只 `console.warn`，照樣播。回放檔的來源：`downloadReplay` 下載、選檔、`public/replays/<name>`（`?replay=`），所以舊檔可以進來。`public/replays/bench-magma-20.json`（11-18 錄，0 個指令，K2 之前）是目前唯一隨站台發布的回放。契約檢查：`tests/contracts/MANIFEST.json` 沒有回放相關項目。
+- **證據（指令與結果）**：用暫時探針（不進版控）在 K2 合併前一個 main commit `7d955603`（`11db0d47^1`，暫時工作樹，已移除）錄一場（`buildBattle('TEAMS', 41)`、種子 4100、`battleScript` 佈陣，跑 1800 tick 內打完，`endTick=1027`、3 個指令）並存下結束時的 `stateOf`：
+  - 在同一個 commit 重播：`replayed ticks=1027/1027 identicalToRecording=true`。
+  - 在現行分支重播同一個檔：`replayed ticks=1027/1027 identicalToRecording=false`。
+  所以 K2（奧義逐步扣魔，ADR 0026）之後，舊回放會走出不同的結局，而且載入時唯一的訊號是 `versionMismatch`（console 一行警告）。
+- **測試**：`npx vitest run tests/ReplayIO.test.ts`（新檔，3 則，綠；偵測本來就在，不需要修前紅）：同 build 不標不符；別的 build 照樣載入並標 `versionMismatch`；`v` 不認得或缺欄位拒收。
+- **為什麼不直接拒絕或在畫面提示**：`build` 每次 push 都變，用它拒絕等於拒絕所有舊檔（包括不影響模擬的 UI 改版）；畫面提示需要新的 UI 元件（現在沒有 toast 機制），而且還是分不出規則有沒有改。
+- **提案（需要使用者同意，沒動手）**：
+  1. `ReplayFile` 加一個 `rules` 欄位，值取自行為指紋基準檔（`tools/balance/` 的 `simFingerprint` 基準，模擬規則一改就必須重錄那份檔，所以它的雜湊自動代表「模擬規則版本」，不用靠人記得遞增）；`exportReplay` 寫入、`isReplayFile` 保持相容（缺 `rules` 的舊檔視為「規則版本未知」）。`ReplayIO.check` 把 `rulesMismatch` 和 `versionMismatch` 分開回傳。
+  2. 載入時 `rulesMismatch` 才提示使用者「這份回放是舊規則錄的，重播結果可能不同」（做法：先在 `playReplay` 發一個 `ReplayNotice` 之類的狀態給 UI 讀，位置由 UI 設計決定），`versionMismatch` 但規則相同則靜默。
+  3. 需要動的檔：`types.ts`（`ReplayFile`）、`engine/core/Replay.ts`、`engine/presentation/ReplayIO.ts`、`hooks/useGameApp.ts`、一個 UI 元件、`tests/Replay*.test.ts`；`public/replays/bench-magma-20.json` 要重錄（它是效能基準，不是行為基準）。
+  4. 回退：新欄位是選填，刪掉欄位與提示即回到現況。
+- **沒驗的**：K2 之後其他規則改動（K3 觸控、DM／DN 的點選規則）是否也讓舊檔不同沒分開量（它們不進模擬或只影響玩家指令）；有玩家指令的舊回放（含 `ORDER_*`）是否也走出不同結局沒測（這次那份有 3 個佈陣指令，沒有 `ORDER_*`）；`?replay=` 開機路徑沒在瀏覽器實跑。
