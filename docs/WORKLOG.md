@@ -1596,3 +1596,12 @@
 - **驗證**：B 線在工作樹跑 lint、`npm test`（1735 則）、build、knip、`windows.e2e.mjs --only=play`（99 PASS，1 FAIL 是工作樹字型 403 的已知環境問題）；指揮在合併結果上重跑 lint、test、build。
 - **沒驗**：iOS Safari 真實兩指事件順序（只有 CDP 觸控模擬）；真實網路故障下的音訊；玩家按後撤技時挑到的敵人是不是玩家想射的那個；HANDOFF 的「身邊沒敵人時後撤指令掛約 4.7 秒」沒重現。
 - **回退**：三個 commit 互不相依，各自 revert。
+
+### EH. 2026-11-29 PLAY 剩下的小問題（B 線 Sonnet 5.5 子代理，分支 `fix/play-leftovers`，工作樹 `_wt_soak_hang`，從 main `6744aac6`；文件 `docs/plans/play-leftovers.md`；指揮合併時寫本節）
+
+- **後撤 SELF 技身邊沒敵人時掛約 4.7 秒**：K1（11-25）之前的觀察，K1 起 `OrderCast` 的 SELF 分支直接放。同一份探針 K1 前六招起手 tick 107～164、現行全是 0；`tests/PlayerOrders.test.ts` 補「起手 ≤2 tick、60 tick 內退至少 1 格」（在 K1 前的樹上跑會紅）。
+- **`CAST_CANCEL` 收尾（真缺陷，`8fe2a2ea`，改 Facade `engine/game.ts` 兩行順序）**：`tick` 開頭先 `flushQueued()`（玩家下令 → `cancelCast` 推 `CAST_CANCEL`），之後才清空 `events`，事件在結尾送出前就被洗掉，`VisualSystem` 的 `sequences.cancel` 與詠唱字收尾在戰鬥中從沒跑過。修法：清空移到 `flushQueued()` 之前。`tests/CastCancelCleanup.test.ts` 修前紅、修後綠；完整 `npm test` 沒有指紋或回放測試變動。連帶：戰鬥中 `PLACE_AGENT` 的 `SPAWN` 事件現在會送達（以前也被洗掉），沒看畫面。音效是一次性取樣，沒有殘留可修。
+- **K2 之前錄的回放**：格式本來就有 `v` 與 `build`，`ReplayIO` 載入時算 `versionMismatch`、只在 console 警告；實測 K2 前錄的檔在現行重播 `identicalToRecording=false`。新增 `tests/ReplayIO.test.ts` 3 則；畫面提示與格式加 `rules` 欄位是提案，待使用者同意。
+- **驗證**：B 線在工作樹跑 lint、`npm test`（1746 則）、build（256.1 kB）、knip、`runtime-smoke`、`windows.e2e.mjs --only=play`（99 PASS，1 FAIL 是工作樹字型 403）；指揮在合併結果上重跑 lint、test、build。
+- **沒驗**：取消奧義詠唱後粒子是否真的不再爆開（只驗到事件送達、清除函式有跑）；暫停中下的指令那一 tick 的 `CAST_CANCEL` 仍會被清掉；戰鬥中放置單位的 `SPAWN` 畫面。
+- **回退**：`8fe2a2ea` 可單獨 revert；其餘只有測試與文件。

@@ -755,6 +755,34 @@ describe('SequenceTargetBinding (F02)', () => {
             }
         });
 
+        it('玩家取消詠唱（CAST_CANCEL，ADR 0026）和 CAST_BREAK 一樣：清掉待派發的序列動作與這次詠唱已生成的粒子', () => {
+            const caster = engine.agents[0];
+            const target = engine.agents[1];
+            const anchor = VisualMath.getUnitAnchor(target, engine);
+            const seq: VFXSequence = {
+                id: 'test_seq',
+                actions: [{ type: 'PARTICLE', id: 'FX_GRID_IMPACT_BLUE', delay: 0 }, { type: 'BEAM', style: 'GENERIC_BEAM', delay: 0.5 }],
+            };
+            const playSpy = vi.spyOn(vfxSystem, 'playEffect').mockImplementation(() => pushStubParticle(vfxSystem, anchor));
+            try {
+                sequenceSystem.run(seq, anchor, engine, vfxSystem, caster.id, 0, { castRun: true });
+                expect(vfxSystem.state.particles.length, '探針前提：詠唱序列已生成粒子').toBe(1);
+                expect(sequenceSystem['actionQueue'].length, '探針前提：還有待派發的動作').toBe(1);
+
+                const cancelEvent: GameEvent = {
+                    type: 'CAST_CANCEL',
+                    sourceId: caster.id,
+                    pos: { x: caster.px, y: caster.py },
+                };
+                visualSystem.flush([cancelEvent], engine, vfxSystem, hudSystem, gridSystem, cameraSystem, sequenceSystem);
+
+                expect(sequenceSystem['actionQueue'].length).toBe(0);
+                expect(vfxSystem.state.particles.length).toBe(0);
+            } finally {
+                playSpy.mockRestore();
+            }
+        });
+
         it('clears all queued actions on clear()', () => {
             const caster = engine.agents[0];
             const target = engine.agents[1];
