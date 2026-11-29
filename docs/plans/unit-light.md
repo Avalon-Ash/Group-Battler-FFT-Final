@@ -66,3 +66,7 @@
 6. 閘門：`npm run lint`、`npm test`、`npm run build`、`node tools/ui-e2e/runtime-smoke.mjs`、`node tools/ui-e2e/perf-ab.mjs --assert`、`npm run perf:fidelity`（Canvas 2D）過；收尾 `npm run e2e:play` 過。打光那組出差異圖，不重錄。
 
 **順序**：拆 commit → 棋座遮擋 → VOID 調參 → 頭部、屍體跳變 → 成本 → 定值 → 拍板 → 盲評。盲評之後不再動 `engine/`、`constants/`。
+
+## 7. 第四輪結果（2026-11-29 09:3x）
+
+兩個 commit 都沒過 §6：光模型一位評審 10 個判斷判較差（一般鏡頭的 VOID、DESERT、ICE、FOREST 與 VOID 近拍；理由是舊的暖色腳前光讓暗底上的紅方深色單位讀得出，新版偏灰偏平），棋座一位評審 1 個低信心判較差（MAGMA 整體）。其他條件都過：頭部 228.5（≤ 230）、屍體跳變 3.66（≤ 8.33）、成本合計 +0.09 ms、棋座遮擋已修（`hidePedestalsBehind`）、閘門。數字與板子在 WORKLOG §2 EC 第四輪。照 §6 停在分支 `feat/unit-light-r4`，不開第五輪。

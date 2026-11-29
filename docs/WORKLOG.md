@@ -1398,7 +1398,8 @@
 | 派工單「有一位判較差就不留」 | S1、S2、`rb_u1`、`wb_a1` 都是多數判好、一位判差，照規則不留；理由都具體（預兆淡掉、命中點沒亮點、冰柱更清楚、森林太弱），可以直接當下一輪的修法 | neutral |
 
 ### EC. 2026-11-29 單位受光重新設計（輪班 QUEUE 第 18 包 unit-light；A 線 Opus 5.5 子代理，分支 `feat/unit-light`，從 main `cd3da5e8` 開；開案書 `docs/plans/unit-light.md`；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
-- **結論**：程式做完、閘門過，**盲評三輪都沒有全過**（每輪都有一位評審在某一張判新版較差），照派工單停在本機分支、不建議直接合併；第三輪一位 0 張判較差、22 個判斷偏新版，另一位 16 對 5 偏新版，判較差的集中在 VOID（暗藍底）的打光板。法線圖（第 5 步）因為新受光沒過盲評而沒做。
+- **結論（第四輪之後，最終）**：四輪盲評都沒有全過，停在分支 `feat/unit-light-r4`，等使用者決定；第四輪在本節最後。
+- **前三輪的結論**：程式做完、閘門過，**盲評三輪都沒有全過**（每輪都有一位評審在某一張判新版較差），照派工單停在本機分支、不建議直接合併；第三輪一位 0 張判較差、22 個判斷偏新版，另一位 16 對 5 偏新版，判較差的集中在 VOID（暗藍底）的打光板。法線圖（第 5 步）因為新受光沒過盲評而沒做。
 - **定標**（開案書 §2）：Dead Cells 的 3D→2D 角色管線（以公開重現 Broxxar/PixelArtPipeline 的 `ToonLitSprite.shader` 讀碼：一盞方向主光，背光面換成環境色）、Cinderwatch（`C:\Git\_art_study\cinderwatch.md`，讀碼：冷色月光＋弱冷補光，暖色點光只當局部、衰減加常數不爆亮）、Octopath Traveler HD-2D（訪談：特效出手時同時放點光照角色）。方向：單位自帶只打在單位上的角色光，腳前光只負責地上光池，特效光照舊打單位。評分錨點在開工前寫進開案書 §3，三輪沒改。
 - **做法**（`7e403842`，一個 commit）：
   - `UNIT_KEY`（新）：只打在單位像素上的方向主光，`DIR` [−0.85, 0.35, 0.4]（左側、略偏鏡頭，和 Blender 烘焙的太陽同側），`INTENSITY` 1.8，`WRAP` 0.1，色 [1, .95, .88]；主光看到的法線左右彎另放大 `BEVEL_GAIN` 2.5 倍（`GEO.BEVEL` 也管障礙物的月光，不動它）；`FOOT_SHADE` 0.9／`FOOT_REACH` 30 把腳邊的補光與主光壓一點。不算投影（成本）。
@@ -1450,3 +1451,46 @@
 | 派工單「先定標再調」 | 定標時決定「腳前光只照地面、單位另外有角色光」，之後三輪只調數值，沒有回頭改方向 | helped |
 | 顧問「工具先做、舊板先拍」 | 改前板子是 main 的程式拍的，回退覆寫又在分支上逐像素對回去，新舊比較不必互相信任 | helped |
 | 派工單「有一位判較差就再調、三輪不過就停」 | 每輪都有一位在 VOID 判較差，第三輪另一位 0 張判較差；照規則停 | neutral |
+
+#### EC 第四輪（最後一輪；2026-11-29 08:15～09:30，A 線 Opus 5.5 子代理，分支 `feat/unit-light-r4`，從 main `bfa07024` 開）
+- **結論**：**兩個 commit 都沒過通過條件，停在分支，留給使用者決定**。通過條件在開工時寫進開案書 §6 並先 commit（`c116898c`），之後沒改。光模型：一位評審 10 個判斷判新版較差（一般鏡頭 VOID、DESERT、ICE、FOREST 與 VOID 近拍）。棋座：一位評審 1 個低信心判較差（MAGMA 整體「金框像貼紙」），其餘 23 個判斷較好或差不多。
+- **拆 commit**（從 `feat/unit-light` `0291e0a9` 逐檔 checkout 再拿掉另一邊的段落，非互動）：`c116898c` 工具＋開案書、`6fcc6d84` 光模型、`21c504a6` VOID 群系覆寫、`6968bf67` 棋座。拆完對 `0291e0a9` 比 `constants`、`engine`、`tests`、`tools/ui-e2e/{lit-shots,vfx-strip}.mjs`、`lib/`：只差 main 新加的 `heavy-lock.mjs`（VOID 之前驗的）。光模型那棵（`21c504a6`）單獨 `npm run lint`、`npm test` 1714 項過。舊分支 `feat/unit-light` 留著；棋座 commit 改順序前的版本在 `backup/unit-light-r4-ped`。
+- **棋座的遮擋**（探針 `tools/ui-e2e/out/unit-light/ped-occlude.mjs`：把一個單位搬到「前方鄰格比它高、頂面高出 36 px」的格子，同一幀拍 `PEDESTAL_INFO` 0／1）：**透出**。玩法標示遮罩不受地塊擋，棋座的形狀在前方地塊的側面照原色、不打光（`ped_FOREST_cmp2.png`）。一般鏡頭的 DESERT 也有（藍法師棋座右下一塊橘色亮斑，`r4c_desert_diff.png`），前三輪的對照板都帶著它。修法：之後畫的地塊柱在棋座矩形內從玩法標示遮罩挖掉自己（`LightingPass.hidePedestalsBehind`，外形同幾何遮罩的遮擋物 `columnShape`，矩形 `UnitShadowPainter.baseRect` 和 `drawBase` 同一個原點），和世界畫布的先後一致；不改排序、繪製點與 RenderSpec 的協議（RenderSpec §1 那一句補上）。修後地塊側面 0 變動（`ped_FOREST_fix.png`）；`PEDESTAL_INFO` 0 時修前修後逐像素相同。
+- **VOID**：補光與主光的顏色、強度搬進 `LightingLook`（`unitFill`、`unitKey`、`unitKeyIntensity`；`LIGHTING.UNIT_FILL`、`UNIT_KEY.COLOR`／`INTENSITY` 刪掉，不留兩份），`BIOME.VOID` 補光 [0.26, 0.25, 0.24]、主光 [1, 0.86, 0.70] × 2.0。試過（只拍 VOID，`r4v_*`、頭部 `r4h_*`）：
+  | 版本 | 補光 | 主光 | body | 紅方彩度 | tb_a1 頭部 |
+  | :-- | :-- | :-- | --: | --: | --: |
+  | 改前（舊版覆寫） | 0.46 | 0（腳前光 1） | 79.2 | 57.2 | 239.8 |
+  | 第三輪 | [.2,.21,.27] | 1.8 | 71.3 | 34.1 | 226.7 |
+  | 補光 .28 | [.28,.29,.36] | 1.8 | 72.7 | 34.2 | 228.6 |
+  | 主光 2.3 | 同第三輪 | 2.3 | 74.6 | 34.9 | 231.9 |
+  | 中性補光 .36 | [.36,.32,.22] | 1.8 | 73.3 | 35.9 | 229.4 |
+  | 暖主光 2.2 | [.26,.25,.24] | [1,.86,.70]×2.2 | 73.7 | 37.3 | 230.5 |
+  | 腳前光打單位 .45 | 同第三輪 | 1.8 | 76.4 | 42.1 | 235.6 |
+  | **採用** | [.26,.25,.24] | [1,.86,.70]×2.0 | 72.4 | 36.7 | 228.5 |
+  （`um.py` 單位方框中位數，一般鏡頭，方框含背景，只比相對值。）頭部上限 230（開案書 §6）把主光與腳前光卡住：能拉近改前的只有「腳前光打單位」，它正是頭部過曝的來源。其他群系逐像素不變（BASE 同值）。`lib/frozen-battle.mjs` 的 `overrideLighting` 改完會清掉 `LightingPass` 的群系外觀快取（以前改 BASE、BIOME 不生效）；舊版覆寫 `{"PEDESTAL_INFO":0,"UNIT_LIGHT":{"ON_UNIT":1},"UNIT_KEY":{"FOOT_SHADE":1},"BASE":{"unitFill":[0.46,0.46,0.5],"unitKeyIntensity":0},"BIOME":{"VOID":{"unitFill":[0.46,0.46,0.5],"unitKeyIntensity":0}}}` 在 HEAD 拍的六張和 main 的程式拍的 `old/` 逐像素相同（>2 級 0 px）。
+- **屍體淡出跳變**（`death-strip-r4.mjs`＝lit-shadow 那支加「`--set` 後清快取」，第 250～300 幀逐格；`lumjump.py` 的方框先畫在格子上看過，落在屍體上，`r4_death_box.png`）：舊版覆寫 8.33 級（276→277，和 12b 量到的改前值相同）、HEAD 3.66（276→277）、只有光模型 3.66。通過（≤ 8.33）。死亡條內建的方框（`death.json` 的 `lum`）落在屍體下方，三版都是 2.46，不採用。
+- **成本**（`node tools/ui-e2e/lit-cost.mjs --repeat 2 --only direct,full_again,direct_again`，RTX 4070、2560×1440，`batch-r4cost.sh`、`batch-r4cost2.sh`，兩次 HEAVY 占用，每次 main → 光模型 `21c504a6` → 加棋座 `6968bf67` 各一次，共兩輪）：
+  | 版本 | 第 1 輪 full−direct／again | 第 2 輪 | 平均 |
+  | :-- | :-- | :-- | --: |
+  | main `bfa07024` | 2.82／3.04 | 2.95／2.99 | 2.95 |
+  | 光模型 | 2.99／3.39 | 2.99／2.94 | 3.08 |
+  | 光模型＋棋座 | 3.05／3.07 | 3.02／3.00 | 3.04 |
+  合計 +0.09 ms（≤ 0.2，過）。光模型 +0.13、棋座 −0.04（相減，在雜訊內；沒有「只有棋座」的樹：沒試把棋座 commit 單獨 cherry-pick 到 main，用相減算）。顯示卡字串六次都是 RTX 4070。
+- **對照板**（全部在 HEAD `6968bf67` 用 `--lighting` 切版本，`batch-r4b.sh`）：`b_old`（舊版覆寫）、`b_old_zoom`、`b_light`（`PEDESTAL_INFO` 0，含 `battle_frozen_walk.png` 60 格）、`b_light_zoom`、`b_ped`（現值，含 60 格連拍，看過沒有跳動）。
+- **盲評**（兩位新的 Sonnet `reviewer`，沒看過前三輪；板子 `blind_r4a/`、`blind_r4b/`（第二位左右全部對調），L01～L08 光模型、P01～P06 棋座，`blind_r4.py`；答案鍵與解碼在 scratchpad）：
+  | 組 | 評審 | 新版較好／差不多／較差 | 判較差（板、題、信心） |
+  | :-- | :-- | --: | :-- |
+  | 光模型（24 判斷） | A | 8／12／4 | VOID 一般鏡頭體積（高）與整體（低）；MAGMA 近拍體積（低）；MAGMA 一般鏡頭體積（低） |
+  | 光模型 | B | 1／13／10 | VOID 一般鏡頭三題、VOID 近拍三題、DESERT 體積與整體、ICE 與 FOREST 辨識（全部低信心） |
+  | 棋座（12 判斷） | A | 6／5／1 | MAGMA 整體（低，「金框在熔岩上像貼紙」） |
+  | 棋座 | B | 10／2／0 | 無 |
+  評審的話：B 說舊版「暖色邊光那一邊的敵方（深色髮、紅髮）臉和身體較有明暗、較認得出，沒暖光那一邊偏灰偏平」「（新版）紅方法師近乎黑塊」；兩位都點名舊版「白髮騎士頭部燒成純白、五官消失」。棋座兩位都說底座附近的地塊沒有不自然的亮塊。
+- **閘門**（HEAD `6968bf67`）：`npm run lint` 過、`npm test` 186 檔 1714 項過、`npm run build` 過（進入點 254.8／257.5 kB）、`node tools/ui-e2e/runtime-smoke.mjs` PASS、`node tools/ui-e2e/perf-ab.mjs --assert` 過、`npm run perf:fidelity`（Canvas 2D）過且六張數字和第三輪的 main 相同（VOID 0.207…battle_frozen 0.002）、`npm run e2e:play`（09:13，HEAD `a77a53e5`＝`6968bf67`＋文件）ALL PASSED。`npm run perf:fidelity:lit` 紅，main（同一次占用裡切過去跑）也紅、五個群系數字相同；分支對 main 的 curr 逐像素：五個群系 0 px，battle_frozen 33,257 px（>8 級 21,486），差異圖 `r4_fidlit_bf_diff.png`。沒重錄、沒碰 `baseline/`。
+- **沒驗的**：iPhone；`e2e:ui`；`?lit=0` 不受影響（棋座與地塊挖洞都只在打光的 `tag`）但沒另外跑 `lit=0` 的 e2e；棋座遮擋只在一個人工擺的站位與五個群系的一般鏡頭看過，單位走上走下高台的連續畫面沒看。
+- **偏離協議**：開工前一次 `node tools/ui-e2e/lit-shots.mjs --help` 誤跑了整組拍攝（約 30 秒），沒有占 HEAVY（當時 HEAVY 檔不存在）。拆 commit 後棋座 commit 用 `--amend` 併入遮擋修正，之後用 `reset --hard` 回光模型 commit、再 cherry-pick 棋座，把 VOID 排在棋座之前（自己的分支，舊版留 `backup/unit-light-r4-ped`）。
+
+| 合約改動 | 實際造成的行為差異（在哪看到） | 判定 |
+| :-- | :-- | :-- |
+| 派工單「通過條件開工時寫死、最後一輪」 | 盲評結果出來後沒有調整空間，直接停；棋座只差一個低信心判斷也照寫好的條件不收，交給使用者 | neutral |
+| 派工單「棋座的遮擋先拍近拍」 | 找到前三輪板子裡就有的透出（DESERT 一般鏡頭），修掉 | helped |
+| 派工單「一般鏡頭為主」 | 近拍時看不出的「暗底上紅方深色單位讀不出」在一般鏡頭被一位評審集中指出，光模型的問題比前三輪看到的大 | helped |
