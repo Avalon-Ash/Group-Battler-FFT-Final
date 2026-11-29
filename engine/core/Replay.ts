@@ -37,6 +37,14 @@ declare const __BUILD_ID__: string | undefined;
 /** 這份程式的版本（Vite define 注入 git 短雜湊；沒注入時是 'dev'） */
 export const BUILD_ID: string = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
 
+declare const __RULES_ID__: string | undefined;
+
+/**
+ * 模擬規則版本：行為指紋基準檔（tools/balance/fingerprint.baseline.json）內容的雜湊，由 vite.config.ts 在建置時注入。
+ * 模擬規則一改那份檔就必須重錄，所以它變了就代表舊回放可能走出不同的結局；UI 改版、素材不會動它。沒注入時是 'dev'。
+ */
+export const RULES_ID: string = typeof __RULES_ID__ === 'string' ? __RULES_ID__ : 'dev';
+
 /** 一次回放的進度。active＝還在照紀錄餵指令。 */
 export interface ReplaySession {
     readonly file: ReplayFile;
@@ -55,6 +63,7 @@ export function exportReplay(engine: GameEngine): ReplayFile {
     return structuredClone({
         v: REPLAY_FILE_VERSION,
         build: BUILD_ID,
+        rules: RULES_ID,
         start: matchStartOf(engine),
         commands: simRecordsOf(engine.commands.battleLog),
         endTick: engine.state.time.tick,
@@ -67,6 +76,7 @@ export function isReplayFile(data: unknown): data is ReplayFile {
     const f = data as Partial<ReplayFile>;
     return f.v === REPLAY_FILE_VERSION
         && typeof f.build === 'string'
+        && (f.rules === undefined || typeof f.rules === 'string')
         && typeof f.endTick === 'number'
         && Array.isArray(f.commands)
         && !!f.start && typeof f.start.seed === 'number' && !!f.start.snapshot;

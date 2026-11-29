@@ -19,6 +19,8 @@ const PlayHUD = lazy(() => import('./components/ui/play/PlayHUD').then((m) => ({
 const MapEditorToolbar = lazy(() => import('./components/ui/MapEditorToolbar').then((m) => ({ default: m.MapEditorToolbar })));
 // 播放列在展示模式與 PLAY 模式是隱藏的（hidden），首屏用不到；一樣延遲載入讓出進入點預算（ADR 0026 K3 前置）
 const PlaybackHUD = lazy(() => import('./components/ui/PlaybackHUD').then((m) => ({ default: m.PlaybackHUD })));
+// 回放規則提示只在載入舊規則的回放時出現，首屏用不到：延遲載入讓出進入點預算
+const ReplayNotice = lazy(() => import('./components/ui/ReplayNotice').then((m) => ({ default: m.ReplayNotice })));
 
 function App() {
   const { engineRef, state, setters, actions } = useGameApp();
@@ -57,6 +59,11 @@ function App() {
     <EngineProvider engine={engineRef.current}>
     <div data-hud={hideHUD ? 'off' : 'on'} className="h-dvh w-screen bg-surface-base text-fg-secondary overflow-hidden font-sans flex flex-col relative select-none">
       <FactionWarning show={state.showFactionWarning} />
+      {state.replayNotice && (
+        <Suspense fallback={null}>
+          <ReplayNotice onDismiss={setters.dismissReplayNotice} />
+        </Suspense>
+      )}
       
       {state.isShowcaseMode && (
         <ShowcaseOverlay 

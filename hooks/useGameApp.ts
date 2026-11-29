@@ -21,7 +21,7 @@ import { setupSeed } from '../engine/math/rng';
 import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
 import { selectSessionView, selectBoardView, appModeOf, playOutcome } from '../engine/systems/ui/views/session';
 import { spriteAtlasStore } from '../engine/renderers/units/SpriteAtlasStore';
-import { BUILD_ID, exportReplay, startReplay, takeOver } from '../engine/core/Replay';
+import { BUILD_ID, RULES_ID, exportReplay, startReplay, takeOver } from '../engine/core/Replay';
 import { downloadReplay, fetchPublicReplay, pickReplayFile, readReplayFile, replayQuery, type LoadedReplay } from '../engine/presentation/ReplayIO';
 
 type DevWindow = Window & {
@@ -87,7 +87,9 @@ export const useGameApp = () => {
     const [hud, setHud] = useState({
         hoveredSkill: null as Skill | null,
         showFactionWarning: false,
-        showDirectorMonitor: false
+        showDirectorMonitor: false,
+        /** 載入的回放用別的規則錄的：重播可能不同（ReplayIO 的 mayDiffer），畫面上提示直到使用者關掉或離開回放 */
+        replayNotice: false
     });
 
     /** 送一串指令，送完立刻刷新 UI（不等輪詢），按鈕狀態才不會慢一拍 */
@@ -126,13 +128,15 @@ export const useGameApp = () => {
         const engine = engineRef.current;
         const playing = engine.commands.replay;
         if (playing) takeOver(engine, playing);
+        setHud(p => (p.replayNotice ? { ...p, replayNotice: false } : p));
     }, []);
 
-    /** 播一份回放檔（契約 S3）：離開展示模式、從它的開戰快照開始。版本不同只警告，照樣播 */
+    /** 播一份回放檔（契約 S3）：離開展示模式、從它的開戰快照開始。規則或版本不同只提示，照樣播 */
     const playReplay = useCallback((loaded: LoadedReplay) => {
-        if (loaded.versionMismatch) {
-            console.warn(`回放檔由 ${loaded.file.build} 產生，現在是 ${BUILD_ID}：模擬可能改過，結果不一定和當時相同`);
+        if (loaded.mayDiffer) {
+            console.warn(`回放檔由 ${loaded.file.build}（規則 ${loaded.file.rules ?? '未知'}）產生，現在是 ${BUILD_ID}（規則 ${RULES_ID}）：模擬可能改過，結果不一定和當時相同`);
         }
+        setHud(p => ({ ...p, replayNotice: loaded.mayDiffer }));
         act((engine) => {
             // 先離開展示模式（回放開始後展示流程送的清盤、佈陣都會被擋）
             engine.matchFlow?.setShowcase(false);
@@ -175,7 +179,7 @@ export const useGameApp = () => {
         state: {
             appMode: appModeOf(session), isShowcaseMode: session.isShowcase, isPlayMode: session.isPlay, playOutcome: playOutcome(session), isPlaying: session.isPlaying, unitCount: session.unitCount, winner: session.winner, winnerId: session.winnerId, winnerSide: session.winnerSide, battleSetup: session.battleSetup,
             tool: editor.tool, selectedObstacle: editor.selectedObstacle, hpInput: editor.hpInput, mapW: board.mapW, mapH: board.mapH, currentSceneId: board.sceneId, spawnMode: editor.spawnMode, draftRole: editor.draftRole, draftBodyType: editor.draftBodyType, hexLayout: board.hexLayout,
-            selectedAgent: selectedAgentId ? (engineRef.current.agents.find((a) => a.id === selectedAgentId) ?? null) : null, hoveredSkill: hud.hoveredSkill, showFactionWarning: hud.showFactionWarning,
+            selectedAgent: selectedAgentId ? (engineRef.current.agents.find((a) => a.id === selectedAgentId) ?? null) : null, hoveredSkill: hud.hoveredSkill, showFactionWarning: hud.showFactionWarning, replayNotice: hud.replayNotice,
             showDirectorMonitor: hud.showDirectorMonitor,
             logs: engineRef.current.logs
         },
@@ -187,7 +191,8 @@ export const useGameApp = () => {
             setDraftRole: (draftRole: Role) => setEditor(p => ({...p, draftRole})),
             setDraftBodyType: (draftBodyType?: BodyTypeId) => setEditor(p => ({...p, draftBodyType})),
             setHoveredSkill: (hoveredSkill: Skill | null) => setHud(p => ({...p, hoveredSkill})),
-            setShowDirectorMonitor: (v: boolean) => setHud(p => ({...p, showDirectorMonitor: v}))
+            setShowDirectorMonitor: (v: boolean) => setHud(p => ({...p, showDirectorMonitor: v})),
+            dismissReplayNotice: () => setHud(p => ({...p, replayNotice: false}))
         },
         actions: {
             /** 進入 PLAY：選好的主角開一場（P4） */

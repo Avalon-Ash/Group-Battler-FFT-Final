@@ -84,6 +84,8 @@ export interface ReplayFile {
     v: 1;
     /** 產生這份回放的程式版本（git 短雜湊）；和目前版本不同時載入要警告 */
     build: string;
+    /** 錄製當時的模擬規則版本（engine/core/Replay.ts 的 RULES_ID）；沒有這欄的舊檔是「規則未知」 */
+    rules?: string;
     start: MatchStart;
     commands: CommandRecord[];
     /** 匯出當下已跑完的 tick 數 */

@@ -223,6 +223,8 @@ async function runScenarioMeasurement(scenario, round) {
         await page.goto(`${baseUrl}&replay=${REPLAY_BENCH_FILE}`, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => window.__TACTICAL_ENGINE__?.commands?.replay?.active === true, null, { timeout: 15000 });
         await assertAgents(page, 2);
+        // 這份基準檔沒有 rules 欄、build 也舊：回放規則提示（backdrop-filter 的卡片）會一直蓋在畫布上，量測前先關掉
+        await page.locator('[data-testid="replay-notice"] button').click({ timeout: 3000 }).catch(() => {});
     } else if (scenario === 'showcase') {
         await page.goto(baseUrl, { waitUntil: 'networkidle' });
         await page.waitForTimeout(1000);
