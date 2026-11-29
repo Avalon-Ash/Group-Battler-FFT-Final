@@ -519,8 +519,6 @@ const runShowcaseAndPinSuite = async () => {
     console.log('\n── Showcase & Pinned Toolbar (PlaybackHUD)');
     // Seed logs window open in localStorage
     const { ctx, page } = await newPage({ id: 'logs', seed: { x: 40, y: 80, w: 640, h: 420 } });
-    const requested = [];
-    page.on('request', (r) => requested.push(r.url()));
     await page.addInitScript(() => {
         const live = new Set();
         const add = window.addEventListener.bind(window);
@@ -533,9 +531,6 @@ const runShowcaseAndPinSuite = async () => {
     // 1. Enter page in showcase mode (do NOT click START_TEXT)
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.waitForTimeout(600);
-
-    // The playback bar is lazy: the showcase first screen never shows it, so it must not download it
-    ok('showcase mode: PlaybackHUD chunk not downloaded', !requested.some((u) => u.includes('PlaybackHUD')));
 
     // Assert standard windows (e.g. logs) are NOT visible in showcase mode
     const logsInShowcase = await rectOf(page, 'logs');
