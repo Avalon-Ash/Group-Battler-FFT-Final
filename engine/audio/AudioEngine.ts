@@ -14,7 +14,7 @@ export interface AudioSettings {
 }
 
 export interface PlayCueOptions {
-    x?: number; // 左右聲像位置（0..1 螢幕比例，或 -1..1）
+    x?: number; // 左右聲像位置：螢幕 X 比例 0..1（0 左緣、1 右緣）；沒給就不偏左右
     intensity?: number; // 音量強弱加權（預設 1.0）
 }
 
@@ -1034,13 +1034,9 @@ export class AudioEngine {
         }
     }
 
-    /** 計算聲像平移（限制在 [-PAN_RANGE, PAN_RANGE]） */
+    /** 螢幕 X 比例 [0, 1] 換成聲像平移（限制在 [-PAN_RANGE, PAN_RANGE]） */
     private calculatePan(x: number): number {
-        // 若輸入為螢幕比例 [0, 1]，映射至 [-1, 1]
-        let pan = x;
-        if (x >= 0 && x <= 1) {
-            pan = (x - 0.5) * 2;
-        }
+        const pan = (x - 0.5) * 2;
         return Math.max(-AUDIO.PAN_RANGE, Math.min(AUDIO.PAN_RANGE, pan));
     }
 

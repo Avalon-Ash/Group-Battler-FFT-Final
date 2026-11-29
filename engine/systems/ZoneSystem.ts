@@ -214,7 +214,7 @@ export class ZoneSystem {
         const [q, r] = finalKey.split(',').map(Number);
         engine.state.isLastStand = true;
         engine.state.finalHex = { q, r };
-        engine.bus.emit('LAST_STAND_TRIGGERED', { q, r });
+        engine.bus.emit('LAST_STAND_TRIGGERED', { q, r, worldX: HexUtils.toPx(q, r, engine.mapConfig).x });
         engine.log(null, 'SYSTEM', '背水一戰', null, '最後一圈倒數，只留一格');
     }
 
