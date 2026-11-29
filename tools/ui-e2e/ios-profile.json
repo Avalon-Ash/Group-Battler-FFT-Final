@@ -1,4 +1,108 @@
 {
-  "source": "placeholder: not captured yet. On the real iPhone open proto3d.html, press the device-capabilities copy button, and replace this whole file with the copied JSON (docs/plans/render-arch/MEASUREMENT.md section 8).",
-  "webgl2": null
+  "source": "captured on the user's iPhone 14 Pro (Safari 27.2) with proto3d.html's device-capabilities button, 2026-11-30 (UTC 2026-11-29T16:36). Replace the whole file to re-capture.",
+  "capturedAt": "2026-11-29T16:36:15.233Z",
+  "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
+  "devicePixelRatio": 3,
+  "screen": {
+    "width": 393,
+    "height": 852
+  },
+  "hardwareConcurrency": 4,
+  "webgpu": true,
+  "webgl2": {
+    "renderer": "Apple GPU",
+    "extensions": [
+      "EXT_clip_control",
+      "EXT_color_buffer_float",
+      "EXT_color_buffer_half_float",
+      "EXT_conservative_depth",
+      "EXT_depth_clamp",
+      "EXT_polygon_offset_clamp",
+      "EXT_render_snorm",
+      "EXT_texture_filter_anisotropic",
+      "EXT_texture_mirror_clamp_to_edge",
+      "EXT_texture_norm16",
+      "KHR_parallel_shader_compile",
+      "NV_shader_noperspective_interpolation",
+      "OES_draw_buffers_indexed",
+      "OES_sample_variables",
+      "OES_shader_multisample_interpolation",
+      "WEBGL_blend_func_extended",
+      "WEBGL_clip_cull_distance",
+      "WEBGL_compressed_texture_astc",
+      "WEBGL_compressed_texture_etc",
+      "WEBGL_compressed_texture_etc1",
+      "WEBGL_compressed_texture_pvrtc",
+      "WEBGL_debug_renderer_info",
+      "WEBGL_debug_shaders",
+      "WEBGL_lose_context",
+      "WEBGL_multi_draw",
+      "WEBGL_polygon_mode",
+      "WEBGL_provoking_vertex",
+      "WEBGL_render_shared_exponent",
+      "WEBGL_stencil_texturing",
+      "WEBKIT_WEBGL_compressed_texture_pvrtc"
+    ],
+    "parameters": {
+      "3379": 16384,
+      "32883": 2048,
+      "34024": 16384,
+      "34076": 16384,
+      "34852": 8,
+      "34921": 16,
+      "34930": 16,
+      "35071": 2048,
+      "35375": 32,
+      "35376": 16384,
+      "35660": 16,
+      "35661": 32,
+      "36063": 8,
+      "36183": 4,
+      "36347": 1024,
+      "36348": 31,
+      "36349": 1024
+    },
+    "precision": {
+      "vertex.lowFloat": [
+        127,
+        127,
+        23
+      ],
+      "vertex.mediumFloat": [
+        127,
+        127,
+        23
+      ],
+      "vertex.highFloat": [
+        127,
+        127,
+        23
+      ],
+      "fragment.lowFloat": [
+        127,
+        127,
+        23
+      ],
+      "fragment.mediumFloat": [
+        127,
+        127,
+        23
+      ],
+      "fragment.highFloat": [
+        127,
+        127,
+        23
+      ],
+      "vertex.highInt": [
+        31,
+        30,
+        0
+      ],
+      "fragment.highInt": [
+        31,
+        30,
+        0
+      ]
+    }
+  }
 }

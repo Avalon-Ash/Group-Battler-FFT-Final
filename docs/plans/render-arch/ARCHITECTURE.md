@@ -139,6 +139,7 @@ K2 讓「2D 世界座標加高度」對應到唯一的 3D 點。記下的變換�
 - 零件光：`PartSpec.partLight` 仍是「這個零件要不要當光」的唯一判定（ADR 0031）；橋在記錄時把它登記進點光池，同一筆資料也決定核心的 HDR 增益。
 - 群系表：每個地形的光色、強度、霧、曝光、飽和度、地塊配色放一張表、一個函式套用。試作頁 `proto3d/config.ts` 的 `LOOKS` 是雛形。
 - 單位材質兩個候選（卡通色帶、風格化 PBR）還沒盲評；頂點遮蔽還沒烘。這些是外觀定調，排在功能齊了之後。
+- 目標手機的硬限制（`tools/ui-e2e/ios-profile.json`，`MEASUREMENT.md` §8）：HDR 與要混合的緩衝一律半浮點（這支 iPhone 沒有 `EXT_float_blend`、沒有 `OES_texture_float_linear`）；多重取樣最多 4 倍；壓縮貼圖只有 ASTC、ETC、PVRTC。
 
 ## 9. 生命週期
 

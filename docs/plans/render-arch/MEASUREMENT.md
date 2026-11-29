@@ -156,9 +156,20 @@ npm run perf:heavy -- --what=ios-sim -- node tools/ui-e2e/ios-sim.mjs --name <�
 - 不是：iPhone。綠不保證實機沒事；它不知道還沒被發現的 WebKit 問題、真實的顯示卡時間、發熱、系統實際什麼時候殺分頁。所以兩個實機量測點（§2）還是要量，量回來的數字用來校正這裡的門檻。
 - 位元組是估計值（不含驅動的額外配置）；畫布上限 384 MB 是取歷來 iOS 版本的說法，沒有在使用者的手機上驗過。
 
-**還缺一樣：裝置設定檔**
+**裝置設定檔**（2026-11-30 擷取）
 
-能力裁剪要一份 iPhone 的能力清單（擴充、數值上限）。沒有就不裁剪（上面兩次都是沒裁剪的結果）。試作頁加了一顆「複製裝置能力」鈕：在 iPhone 上按一次、把內容貼回來，存成 `tools/ui-e2e/ios-profile.json` 就生效，之後不用再做。這顆鈕要 push 之後線上才有。
+`tools/ui-e2e/ios-profile.json` 是使用者的 iPhone 14 Pro（Safari 27.2）用試作頁的「複製裝置能力」鈕擷取的：30 個 WebGL2 擴充、數值上限、著色器精度。有了它，模擬時 `getExtension`／`getParameter` 只回報這支手機有的。換手機或 iOS 大改版時重擷取一次、整檔換掉。
+
+裁剪後重跑的結果不變（試作頁綠、舊版紅），另外看到 three.js 會去要兩個這支手機沒有的擴充（要不到也能跑，實機已證實）：
+
+| 這支 iPhone 沒有的 | 對新渲染器的意思 |
+| :-- | :-- |
+| `OES_texture_float_linear` | 32 位元浮點貼圖不能線性取樣。HDR 緩衝與任何要取樣的浮點貼圖用半浮點（`RGBA16F`） |
+| `EXT_float_blend` | 32 位元浮點的 render target 不能混合。加法特效要畫進半浮點緩衝 |
+| `WEBGL_multisampled_render_to_texture` | 多重取樣要走 renderbuffer 再 resolve（three 會自己退回） |
+| S3TC、BPTC 壓縮貼圖 | 壓縮貼圖只有 ASTC、ETC、PVRTC；之後要壓零件圖集就用 ASTC（KTX2 轉碼） |
+
+這支手機有的、用得到的：`EXT_color_buffer_half_float`、`EXT_color_buffer_float`、`KHR_parallel_shader_compile`（編譯不卡主執行緒）、`WEBGL_multi_draw`、`EXT_clip_control`；多重取樣上限 4 倍；貼圖邊長上限 16384；有 WebGPU。
 
 **之後要做的**：新渲染器接上後，把 `ios:sim` 接成每一步都跑的檢查（量測用固定種子的回放）；量測點 A 的實機數字回來後校正門檻。
 
