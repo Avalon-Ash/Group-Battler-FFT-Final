@@ -38,7 +38,7 @@
 
 **0b. 稽核建議書與四條非渲染線（2026-11-30；稽核書 `docs/plans/walls-audit-recommendations.md`，主席的評估與計劃 `docs/plans/walls-audit-response.md`）**
 - 稽核書抽查 14 項、13 項和程式相符；修法照計劃書逐項判斷，C2 每一項動手前先寫出會紅的測試。
-- **使用者 11-30 的決定**：常數快照 `tests/constants-snapshot.json` 退役（`ConstantsBarrel` 測試改成只驗轉發檔只轉發、沒有重名匯出）；會改模擬結果的 bug 現在就修（邏輯線），指紋只重錄一次，**要在新渲染器第 4 步錄量測用的固定回放之前合併**；`tb_m1` 的嘲諷留著、記成例外（DECISIONS §5 已記）。
+- **使用者 11-30 的決定**：常數快照（原 `constants-snapshot.json`，11-30 已刪）退役（`ConstantsBarrel` 測試改成只驗轉發檔只轉發、沒有重名匯出）；會改模擬結果的 bug 現在就修（邏輯線），指紋只重錄一次，**要在新渲染器第 4 步錄量測用的固定回放之前合併**；`tb_m1` 的嘲諷留著、記成例外（DECISIONS §5 已記）。
 - **四條線**（各開獨立 clone，合併前在主資料夾 `integ/<名>` 跑全部閘門再問合併；渲染線擁有的檔案與受保護文件的清單在計劃書 §3）：**H 韁繩**（最先；hook 補 `engine/render3d/`、預算測試掃未追蹤檔、快照退役、預算檔清殘骸、派工範本補固定條款、`.codex` 模型對齊）→ 合併後開 **L 邏輯**、**U 介面與音訊**、**D 文件與檔頭**。都還沒開始。
 - **渲染線要記得的**：第 2 步的第一件事是 A2.1（3D 地塊改讀 `RenderList` 的 TERRAIN op，不新增 `floatBobAt` 呼叫端；`engine/render3d/` 加進 `tests/CoordinateProtocol.test.ts` 的 `VISUAL_SCOPE`）。第 4 步開工前先量兩個數字（一場用到幾張零件圖與 miss 次數、沒有標記的繪製有幾類），再寫 ADR 0039（記錄器留在 Canvas 2D 那一側、貼地或直立改明確標記、`screen` 用 screen 型係數、來源圖只在宣告的載入窗上傳），才動畫家橋；細節在計劃書 §1.1。
 
