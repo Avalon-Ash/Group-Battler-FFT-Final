@@ -6,7 +6,9 @@
 // ║        變換、來源矩形、不透明度、寫哪個通道、混合、裁切。    ║
 // ║        依（目的、來源、混合、通道、裁切）切段，一段一次      ║
 // ║        instanced 繪製；疊合順序＝加入的順序。                ║
-// ║  上游：LightingPass.tag（MaskRecorder 記下的 drawImage）、  ║
+// ║  上游：LightingPass.tag（MaskRecorder 記下的 drawImage 與    ║
+// ║        純色填色、描邊；特效進 r、玩法標示進 g、直立物挖洞    ║
+// ║        兩個通道一起）、                                       ║
 // ║        LightingPass 的 DrapeMaskSink（貼地鋪設的平面暫存與  ║
 // ║        逐格六角裁切，GroundDrape.drawOnTile 的遮罩那一趟）。 ║
 // ║  [ARCH] 混合照 Canvas 2D 的 alpha 規則（MaskRecorder 檔頭）：║
@@ -205,9 +207,9 @@ export class MaskStream {
                 if (b.clip === NO_CLIP) lastId = NO_CLIP;
                 else { const p = rec.clipPlanes(b.clip); lastId = this.addClip(p.planes, p.start, p.count); }
             }
-            const whole = rec.isWhole(b);
+            const whole = rec.isWhole(b), natural = rec.isNatural(b);
             this.push(t.tex, t.w, t.h, whole ? 0 : b.sx, whole ? 0 : b.sy, whole ? t.w : b.sw, whole ? t.h : b.sh,
-                b.dx, b.dy, b.dw, b.dh, b.a, b.b, b.c, b.d, b.e, b.f, b.alpha, b.blend, ch, lastId, 0, 0, false);
+                b.dx, b.dy, natural ? t.w : b.dw, natural ? t.h : b.dh, b.a, b.b, b.c, b.d, b.e, b.f, b.alpha, b.blend, ch, lastId, 0, 0, false);
         }
     }
 
