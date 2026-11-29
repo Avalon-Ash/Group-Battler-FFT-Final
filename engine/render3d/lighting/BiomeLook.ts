@@ -2,8 +2,8 @@
 // ║  BiomeLook — 群系表唯一的套用點（開案書 §4.4）             ║
 // ║  職責：照目前的地形（SceneTheme.textureType）把群系表的    ║
 // ║        一列套到背景、霧、三盞光、曝光、地塊配色；換地形時  ║
-// ║        整組一起內插（R3D_BIOME_PARAM.BLEND_S），第一次直接 ║
-// ║        套用。                                              ║
+// ║        整組一起內插（R3D_BIOME_PARAM.BLEND_S）；第一次、   ║
+// ║        以及轉場中換的（黑幕蓋著，看不到舊的樣子）直接套用。║
 // ║  上游：constants/render3d.ts 的 R3D_BIOMES（唯一來源）。   ║
 // ║  [ARCH] 外觀的數值只從這裡流出去：SceneLighting、          ║
 // ║  TerrainMesh、Backend、場景的背景與霧都不自己讀群系表。    ║
@@ -71,10 +71,12 @@ export class BiomeLook {
     /**
      * 每幀呼叫：地形換了就開始往新的那一列內插；沒在內插時什麼都不做。
      * @param dtS 離上一幀幾秒（真實時間）
+     * @param snap 這一幀換地形的話直接套用、不內插：轉場中（黑幕蓋著）換場時傳 true，
+     *             否則新地圖升上來的頭幾幀會帶著上一個地形的顏色
      */
-    public update(key: BiomeKey, dtS: number): void {
+    public update(key: BiomeKey, dtS: number, snap: boolean): void {
         if (this.key === key && this.blend >= 1) return;
-        if (this.key === null) {
+        if (this.key === null || (snap && this.key !== key)) {
             load(this.to, R3D_BIOMES[key]);
             this.blend = 1;
         } else if (this.key !== key) {

@@ -131,7 +131,9 @@ export class Render3D {
         this.matchMainCanvas(main, pW, pH, lW, lH);
         const center = renderer.camera.getViewCenter(this.viewCenter);
         WorldSpace.placeCamera(this.camera, center.x, center.y, renderer.camera.zoom, lW, lH);
-        this.biomeLook.update(engine.currentScene.textureType, this.lastRealTime === null ? 0 : realTime - this.lastRealTime);
+        // 轉場中換場是在黑幕下換的：外觀直接套用，不內插（和 Facade 餵給舊管線的是同一個轉場狀態）
+        const inTransition = (engine.matchFlow?.transition ?? 'IDLE') !== 'IDLE';
+        this.biomeLook.update(engine.currentScene.textureType, this.lastRealTime === null ? 0 : realTime - this.lastRealTime, inTransition);
         this.lastRealTime = realTime;
         const tiles = renderer.tactical.gridCache;
         tiles.ensure(engine);

@@ -30,7 +30,7 @@ describe('群系表', () => {
 
     it('套用函式把一列的每個欄位都送出去（加了欄位沒接上就紅）', () => {
         const { sent, look, scene } = harness();
-        look.update('MAGMA', 0);
+        look.update('MAGMA', 0, false);
         const row = R3D_BIOMES.MAGMA;
         const state = sent.terrain;
         expect(state).not.toBeNull();
@@ -47,26 +47,39 @@ describe('群系表', () => {
 
     it('第一次直接套用；換地形時整組內插，走完 BLEND_S 就是新的那一列', () => {
         const { sent, look } = harness();
-        look.update('FOREST', 0);
+        look.update('FOREST', 0, false);
         expect(look.describe()).toEqual({ biome: 'FOREST', blend: 1 });
         expect(sent.terrain!.tileTop.getHex()).toBe(R3D_BIOMES.FOREST.tileTop);
 
-        look.update('ICE', 0);
+        look.update('ICE', 0, false);
         expect(look.describe().blend).toBe(0);
         // 剛換的那一幀還是舊的樣子，不跳
         expect(sent.terrain!.tileTop.getHex()).toBe(R3D_BIOMES.FOREST.tileTop);
-        look.update('ICE', R3D_BIOME_PARAM.BLEND_S / 2);
+        look.update('ICE', R3D_BIOME_PARAM.BLEND_S / 2, false);
         const mid = sent.terrain!.sunIntensity;
         expect(mid).toBeCloseTo((R3D_BIOMES.FOREST.sunIntensity + R3D_BIOMES.ICE.sunIntensity) / 2, 6);
-        look.update('ICE', R3D_BIOME_PARAM.BLEND_S);
+        look.update('ICE', R3D_BIOME_PARAM.BLEND_S, false);
         expect(look.describe()).toEqual({ biome: 'ICE', blend: 1 });
         expect(sent.terrain!.tileTop.getHex()).toBe(R3D_BIOMES.ICE.tileTop);
         expect(sent.exposure).toBe(R3D_BIOMES.ICE.exposure);
 
         // 走完之後不再重送
         sent.terrain = null;
-        look.update('ICE', 1);
+        look.update('ICE', 1, false);
         expect(sent.terrain).toBeNull();
+    });
+
+    it('轉場中換地形（黑幕蓋著）直接套用，不內插：新地圖不會帶著上一個地形的顏色升上來', () => {
+        const { sent, look } = harness();
+        look.update('ICE', 0, false);
+        look.update('VOID', 0, true);
+        expect(look.describe()).toEqual({ biome: 'VOID', blend: 1 });
+        expect(sent.terrain!.tileTop.getHex()).toBe(R3D_BIOMES.VOID.tileTop);
+        expect(sent.lighting!.sunIntensity).toBe(R3D_BIOMES.VOID.sunIntensity);
+        // 內插到一半時進了轉場、地形沒再換：照原來的內插走完，不跳
+        look.update('MAGMA', 0, false);
+        look.update('MAGMA', R3D_BIOME_PARAM.BLEND_S / 2, true);
+        expect(look.describe().blend).toBeCloseTo(0.5, 6);
     });
 
     it('地塊是最暗的一層：每個地形的頂面受光後離泛光門檻很遠（冰原、沙漠不會自己發亮）', () => {
