@@ -1649,3 +1649,12 @@
 - **行為會變、等使用者看的**：持續傷害每一跳都把「最後打我的人」改成下毒者（中毒時「被打回頭」找下毒者）；小場面第一個人倒下就進緊張曲；重設後不再播開戰音效。
 - **沒做與已知缺口**：列在 HANDOFF §2 0b。
 - **回退**：各線的 commit 可以單獨 revert；L 線的行為修正要 revert 得連指紋基準 `9560483e` 一起重錄。
+
+### EX. 2026-12-01 回退遮罩串流（S0＋S2、S3），iPhone 打光恢復可用（主席 Opus 5.5 派 Sonnet 5.5 子代理在獨立 clone 做；使用者同意後合併並 push，線上 `4f49f6d9`）
+
+- **起因**：iPhone 14 Pro 線上 `44468ce3` 打光開 0.6 FPS、單幀最長 9.4 秒、換場崩潰（使用者：早上的 `4ffcd190` 還好）。`fix/iphone-stall` 的探針（EL，未合併）量到遮罩來源上傳張數由 47 增至 581，幾乎都是 `VFXPartStore` 的零件畫布；WebKit 每張同步整張讀回。
+- **做法**：分支 `fix/lit-revert` 接在線上 `376a4e51`：`git revert -m 1` 回退 `58ba4fdd`（S3）、`72e6cb9e`（S0＋S2），cherry-pick `4795510c`（`?perf` 打光診斷 LightingDiag）；ADR 0034 還原並加回退註記，0038 與架構文件刪掉指向已刪檔案的路徑。只 push 這 4 個 commit（本機 main 其餘 46 個照使用者指示不上）；本機 main 以 `ea5ebbfe` 合併。
+- **驗證**：clone 裡 lint、`npm test` 1762、build、`perf:guard`（打光組六張全 0.000，Canvas 2D 組在門檻內）、兩種 `runtime-smoke`；本機 main 合併後 lint、`npm test` 1822、build（進入點 255.5 kB）、`runtime-smoke`。Pages 部署成功。
+- **實機**（使用者 12-01 00:39，`?perf`）：不再崩潰；展示 9v9 29.2 FPS、1% low 23.8、world 29.4 ms、階層 2、遮罩來源上傳 0；20 人多奧義同時最低約 18。
+- **影響**：新渲染器的畫家橋依賴被刪的 `MaskRecorder`／`MaskStream`，`feat/r3d-bridge` 不得把 main 併回來（要併時在該線先回退這兩個 revert）。
+- **回退**：revert `ea5ebbfe`（本機 main）；線上 revert `193085b6`、`6828351c` 即回到遮罩串流版（會再卡）。
