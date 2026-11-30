@@ -2602,8 +2602,6 @@
       "ON_UNIT": 1
     },
     "MASK_SCALE": 0.5,
-    "MASK_SOLID": "#ffffff",
-    "MASK_DEFAULT_STYLE": "#000000",
     "EMISSIVE_GAIN": 1.2,
     "FX_TONE": {
       "EXPOSURE": 1.5,

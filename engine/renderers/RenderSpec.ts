@@ -44,9 +44,8 @@ export class RenderSpec {
         s += "RenderList 之外的螢幕層（RenderPipeline.draw 尾端，依序）：後製模糊 → 轉場黑幕（只在轉場中，OUT 漸黑、IN 漸亮，BACKGROUND_FX.BLACKOUT_FADE_S）。\n";
         s += "打光通道（ADR 0029，engine/renderers/lighting/）：啟用時整個 RenderList 與剪影、狀態層（drawWorld）畫進和主畫布同尺寸、同變換的世界畫布，\n";
         s += "畫完由 LightingPass.present 處理後貼回主畫布（背景之上、後製與疊層之前）。它不改 op 的任何座標與排序鍵；關閉或 WebGL2 拿不到時 drawWorld 直接畫主畫布。\n";
-        s += "通道需要的每像素類別由 LightingPass.tag 取得：RenderPipeline 每分發完一個 op 呼叫一次，它用同一個 op（同一個繪製點），\n";
-        s += "把特效（含貼地鋪設）與玩法標示（OVERLAY、地塊基礎疊層、棋座；直立物的挖洞兩者一起）在記錄畫布（MaskRecorder）上照原樣再跑一次，\n";
-        s += "記下的貼圖與純色六角由 GL 依繪製順序畫進半解析度的遮罩串流（MaskStream，ADR 0034；r＝特效、g＝玩法標示），\n";
+        s += "通道需要的每像素類別由 LightingPass.tag 取得：RenderPipeline 每分發完一個 op 呼叫一次，它用同一個 op（同一個繪製點）把玩法標示另畫在半解析度的遮罩畫布上，\n";
+        s += "特效（含貼地鋪設、直立物的挖洞）在記錄畫布（MaskRecorder）上照原樣再跑一次，記下的貼圖由 GL 依繪製順序畫進遮罩串流（MaskStream，ADR 0034），\n";
         s += "並收集點光與投影物；單位的腳底與高度只讀 UnitFrame（footX、floorY、hudAnchorY、transition），障礙物讀精靈錨點，不自己算高度。地塊 op 不重畫。\n";
         s += "活著的單位的棋座（陣營色框，UnitRenderSystem.drawPedestal＝UnitShadowPainter.drawBase，同一個原點）以 LIGHTING.PEDESTAL_INFO 的權重另畫進玩法標示遮罩（不打光、不降彩），身體再把它挖掉；之後畫的地塊柱（世界畫布裡蓋在它上面）也在棋座矩形內把它挖掉（LightingPass.hidePedestalsBehind，外形同幾何遮罩的遮擋物 columnShape）；不改棋座的繪製點與任何排序。\n";
         s += "屍體（CORPSE op）和活著的單位同一類：剪影（UnitRenderSystem.drawCorpseSilhouette，同一個 UnitDeathPainter）進幾何遮罩，點光乘上倒下動畫的剩餘比例（deathMotion.computeDeathFade.fall，精靈淡出也讀它），不當投影物。\n";

@@ -53,10 +53,6 @@ function fakeCtx() {
     const ctx = {
         globalAlpha: 1, globalCompositeOperation: 'source-over', filter: 'none', shadowBlur: 0, shadowColor: 'rgba(0, 0, 0, 0)',
         shadowOffsetX: 0, shadowOffsetY: 0,
-        fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineJoin: 'miter', miterLimit: 10,
-        getLineDash: (): number[] => [],
-        // 純色來源圖在 MaskRecorder 換掉方法之前畫（假 context 共用同一個物件）
-        fillRect() { /* 純色來源圖 */ },
         setTransform(a: number, b: number, c: number, d: number, e: number, f: number) { m = { a, b, c, d, e, f }; },
         getTransform: () => ({ ...m }),
         translate(x: number, y: number) { m = { ...m, e: m.a * x + m.c * y + m.e, f: m.b * x + m.d * y + m.f }; },
@@ -118,82 +114,6 @@ describe('MaskRecorder', () => {
             (c as unknown as { arc: () => void }).arc();
             c.clip();
             expect(rec.stats.badClip).toBe(1);
-        } finally {
-            (globalThis as { document?: unknown }).document = realDocument;
-        }
-    });
-
-    it('玩法標示（S3）：純色凸多邊形 fill、封閉凸多邊形 stroke、三參數 drawImage 都記得下來；漸層與開放路徑計數不畫', async () => {
-        const fake = fakeCtx();
-        const realDocument = (globalThis as { document?: unknown }).document;
-        (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => fake }) };
-        try {
-            const { MaskRecorder, NO_CLIP, MAX_CLIP_PLANES } = await import('../engine/renderers/lighting/MaskRecorder');
-            const rec = new MaskRecorder();
-            const img = { width: 8, height: 8 } as unknown as CanvasImageSource;
-            const planesAt = (clip: number) => {
-                const p = rec.clipPlanes(clip);
-                return (x: number, y: number) => {
-                    let cov = 1;
-                    for (let i = 0; i < p.count; i++) {
-                        const o = p.start + i * 3;
-                        cov = Math.min(cov, p.planes[o] * x + p.planes[o + 1] * y + p.planes[o + 2]);
-                    }
-                    return cov;
-                };
-            };
-            // fill：變換 ×2，正方形 (1,1)～(3,3) → 裝置 (2,2)～(6,6)；alpha＝globalAlpha × 顏色 alpha
-            const c = rec.begin({ a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 } as DOMMatrixReadOnly, 0.5, 'source-over');
-            c.fillStyle = 'rgba(10, 20, 30, 0.4)';
-            c.beginPath(); c.moveTo(1, 1); c.lineTo(3, 1); c.lineTo(3, 3); c.lineTo(1, 3); c.closePath();
-            c.fill();
-            // 漸層、開放路徑的描邊記不下來
-            (c as unknown as { fillStyle: unknown }).fillStyle = {};
-            c.fill();
-            c.strokeStyle = '#ffffff';
-            c.beginPath(); c.moveTo(1, 1); c.lineTo(3, 1); c.lineTo(3, 3);
-            c.stroke();
-            expect(rec.stats.nonBlit).toBe(2);
-            expect(rec.end()).toBe(1);
-            const f = rec.at(0);
-            expect(f.alpha).toBeCloseTo(0.2);
-            expect([f.a, f.b, f.c, f.d, f.e, f.f]).toEqual([1, 0, 0, 1, 0, 0]);
-            expect(f.dx).toBeLessThan(2); expect(f.dx + f.dw).toBeGreaterThan(6);
-            const inF = planesAt(f.clip);
-            expect(inF(4, 4)).toBeGreaterThan(0);
-            expect(inF(7, 4)).toBeLessThan(0);
-
-            // stroke：正方形 (0,0)～(10,10)、線寬 2 → 4 塊梯形；邊上的點在恰好一塊裡面，正中央與線外都不在
-            const s = rec.begin({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly, 1, 'source-over');
-            s.strokeStyle = '#ffffff';
-            s.lineWidth = 2;
-            s.beginPath(); s.moveTo(0, 0); s.lineTo(10, 0); s.lineTo(10, 10); s.lineTo(0, 10); s.closePath();
-            s.stroke();
-            expect(rec.end()).toBe(4);
-            const pieces = [0, 1, 2, 3].map(i => planesAt(rec.at(i).clip));
-            const hits = (x: number, y: number) => pieces.filter(p => p(x, y) > 0).length;
-            expect(hits(5, 0.5)).toBe(1);
-            expect(hits(10.5, 5)).toBe(1);
-            expect(hits(0.3, 0.6)).toBe(1);
-            expect(hits(5, 5)).toBe(0);
-            expect(hits(5, -1.5)).toBe(0);
-
-            // 三參數 drawImage＝原尺寸；矩形裁切 4 ＋ 八邊形填色 8 ＝ MAX_CLIP_PLANES 以內
-            const d = rec.begin({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly, 1, 'destination-out');
-            d.drawImage(img, 3, 4);
-            d.save();
-            d.beginPath(); d.rect(0, 0, 10, 10); d.clip();
-            d.beginPath();
-            for (let i = 0; i < 8; i++) d.lineTo(5 + 4 * Math.cos(i * Math.PI / 4), 5 + 4 * Math.sin(i * Math.PI / 4));
-            d.closePath();
-            d.fill();
-            d.restore();
-            expect(rec.end()).toBe(2);
-            expect(rec.isNatural(rec.at(0))).toBe(true);
-            expect([rec.at(0).dx, rec.at(0).dy, rec.at(1).blend]).toEqual([3, 4, MaskBlend.OUT]);
-            expect(rec.at(1).clip).not.toBe(NO_CLIP);
-            expect(rec.clipPlanes(rec.at(1).clip).count).toBe(12);
-            expect(MAX_CLIP_PLANES).toBeGreaterThanOrEqual(12);
         } finally {
             (globalThis as { document?: unknown }).document = realDocument;
         }

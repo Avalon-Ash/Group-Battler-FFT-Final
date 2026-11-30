@@ -267,7 +267,7 @@ async function captureStrip({ id, team, step, maxFrames }) {
         perFrame: +((partEnd.lights - partStart.lights) / Math.max(1, partEnd.frames - partStart.frames)).toFixed(1),
     } : null;
     const maskEnd = maskStats();
-    // Deltas over this strip: blits / fxBlits / infoBlits / drapeTiles are counts (fxBlits must be > 0 when lit: the sweep is not vacuous); the rest must be 0
+    // Deltas over this strip: blits / fxBlits / drapeTiles are counts (fxBlits must be > 0 when lit: the sweep is not vacuous); the rest must be 0
     const mask = maskStart && maskEnd ? Object.fromEntries(Object.keys(maskEnd).map(k => [k, maskEnd[k] - maskStart[k]])) : null;
     return {
         partLights, mask,
@@ -352,7 +352,7 @@ async function main() {
                     const m = metadata.mask;
                     if (!m) failures.push(skill.id + ': lit run without mask stats');
                     else {
-                        const bad = Object.entries(m).filter(([k, v]) => !['blits', 'fxBlits', 'infoBlits', 'drapeTiles'].includes(k) && v !== 0);
+                        const bad = Object.entries(m).filter(([k, v]) => !['blits', 'fxBlits', 'drapeTiles'].includes(k) && v !== 0);
                         if (bad.length) failures.push(skill.id + ': mask stream could not reproduce ' + bad.map(([k, v]) => k + '=' + v).join(' '));
                         if (!(m.fxBlits > 0)) failures.push(skill.id + ': no effect blits recorded into the mask stream');
                     }

@@ -5,15 +5,8 @@
 // ║        每一次 drawImage 記下來源、矩形、當下的變換、不透明 ║
 // ║        度、混合與裁切（凸多邊形→裝置像素的半平面）。        ║
 // ║        交給 MaskStream 依繪製順序由 GL 畫。                 ║
-// ║  上游：LightingPass.tag（特效 op、直立物挖洞、玩法標示：     ║
-// ║        OVERLAY op、地塊基礎疊層、棋座與它的挖洞）、          ║
+// ║  上游：LightingPass.tag（特效 op、直立物挖洞）、            ║
 // ║        LightingPass 的 DrapeMaskSink（鋪設平面的成員）。     ║
-// ║  [ARCH] 純色的凸多邊形 fill（六角填色）＝一張純白來源圖貼在  ║
-// ║        多邊形外框、裁成那個多邊形（和現在的裁切取交集）；     ║
-// ║        純色、miter 接角的封閉凸多邊形 stroke＝每條邊一塊梯形  ║
-// ║        （內外兩條邊反鋸齒，接角的兩條分角線是硬邊，相鄰兩塊  ║
-// ║        不重疊）。三參數 drawImage＝原尺寸（MaskStream 依貼圖  ║
-// ║        尺寸補）。不透明度＝globalAlpha × 顏色本身的 alpha。   ║
 // ║  [ARCH] 位置、旋轉、縮放、淡入淡出都不在這裡算：不透明度、  ║
 // ║        混合由原生 context 自己累積（含 save／restore）；變換 ║
 // ║        由這裡照 Canvas 2D 的定義累積（translate、scale、     ║
@@ -21,8 +14,8 @@
 // ║        存取），只在 drawImage 當下讀（RenderSpec §1 尾段）。 ║
 // ║        不讀原生 getTransform：它每次配置一個 DOMMatrix。     ║
 // ║        painter 不知道自己被記錄。                           ║
-// ║  [ARCH] 記不下來的一律計數、不畫：上面以外的繪製（漸層或     ║
-// ║        圖樣填色、曲線路徑、文字、clearRect…）、曲線或凹的裁切、║
+// ║  [ARCH] 記不下來的一律計數、不畫：不是 drawImage 的繪製     ║
+// ║        （路徑填色、文字、clearRect…）、曲線或凹的裁切、      ║
 // ║        alpha 規則不是「相加封頂／a + d(1 − a)／d(1 − a)」的  ║
 // ║        混合、濾鏡與陰影。量測與 vfx-strip 把它們當失敗。     ║
 // ║  [ARCH] 對 alpha 來說：lighter＝相加封頂；source-over 與所有 ║
@@ -30,13 +23,11 @@
 // ║        destination-out＝d(1 − a)（W3C Compositing §9）。     ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { LIGHTING } from '../../../constants';
-
 /** 混合（只看 alpha）：OVER＝a + d(1 − a)、ADD＝min(1, a + d)、OUT＝d(1 − a) */
 export const MaskBlend = { OVER: 0, ADD: 1, OUT: 2 } as const;
 export type MaskBlendKind = typeof MaskBlend[keyof typeof MaskBlend];
 
-/** 一次被記下的 drawImage。sw < 0＝整張圖；dw < 0＝原尺寸（三參數形式）；a..f＝當下的畫布變換；clip＝裁切狀態（MaskRecorder.clipAt），NO_CLIP＝沒有 */
+/** 一次被記下的 drawImage。sw < 0＝整張圖；a..f＝當下的畫布變換；clip＝裁切狀態（MaskRecorder.clipAt），NO_CLIP＝沒有 */
 export interface RecordedBlit {
     image: CanvasImageSource;
     sx: number; sy: number; sw: number; sh: number;
@@ -48,29 +39,10 @@ export interface RecordedBlit {
 }
 
 export const NO_CLIP = -1;
-/** 整張圖的來源寬（sw）標記；原尺寸的目的寬（dw）標記 */
+/** 整張圖的來源寬（sw）標記 */
 const WHOLE_IMAGE = -1;
-const NATURAL_SIZE = -1;
-/**
- * 一個裁切狀態最多幾個半平面：最多的是棋座矩形 4 ＋ 地塊柱外形（columnShape，兩個六角的凸包）最多 8
- * （LightingPass.hidePedestalsBehind）；其次是懸空平面施法者那格（六角 6＋矩形 4）。
- */
-export const MAX_CLIP_PLANES = 12;
-/** 描邊一塊梯形的半平面數：外緣、內緣、兩條分角線 */
-const STROKE_PIECE_PLANES = 4;
-/** 硬邊（描邊接角的分角線）：半平面乘這個倍數，著色器的反鋸齒寬度縮成 1／HARD_EDGE 個目的像素 */
-const HARD_EDGE = 256;
-/**
- * 填色、描邊的四邊形往外多蓋的裝置像素：裁切反鋸齒在邊外再推半個目的像素
- * （遮罩解析度 LIGHTING.MASK_SCALE ≥ 0.25 時 ≤ 2 裝置像素）。
- */
-const FILL_PAD_PX = 2;
-/** 純色來源圖（全白、不透明）的邊長；線性取樣下整張都是 1 */
-const SOLID_PX = 4;
-const HEX_COLOR_LEN = 7;
-const HEX_ALPHA_COLOR_LEN = 9;
-const BYTE_MAX = 255;
-const HEX_RADIX = 16;
+/** 一個裁切狀態最多幾個半平面（懸空平面施法者那格：六角 6＋矩形 4；詠唱環前半同樣） */
+export const MAX_CLIP_PLANES = 10;
 /** 一個半平面：(nx, ny, c)，nx·x + ny·y + c ≥ 0 在裡面，|n|＝1（裝置像素） */
 export const PLANE_FLOATS = 3;
 /** 一條路徑最多記幾個頂點（超過就當成記不下來的裁切） */
@@ -95,43 +67,6 @@ export function maskBlendOf(op: string): MaskBlendKind | null {
     if (op === 'lighter') return MaskBlend.ADD;
     if (op === 'destination-out') return MaskBlend.OUT;
     return OVER_MODES.has(op) ? MaskBlend.OVER : null;
-}
-
-/**
- * 純色的 alpha（0～1）：Canvas 2D 讀回的 fillStyle／strokeStyle 是 '#rrggbb' 或 'rgba(r, g, b, a)'；
- * 漸層、圖樣與其他寫法回 −1（記不下來）。
- */
-function colorAlpha(style: string | CanvasGradient | CanvasPattern): number {
-    if (typeof style !== 'string') return -1;
-    if (style.startsWith('#')) {
-        if (style.length === HEX_COLOR_LEN) return 1;
-        if (style.length === HEX_ALPHA_COLOR_LEN) return parseInt(style.slice(HEX_COLOR_LEN), HEX_RADIX) / BYTE_MAX;
-        return -1;
-    }
-    const m = RGB_FUNC.exec(style);
-    if (!m) return -1;
-    const parts = m[1].split(',');
-    if (parts.length === RGB_PARTS) return 1;
-    const a = Number(parts[RGB_PARTS]);
-    return parts.length === RGB_PARTS + 1 && Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : -1;
-}
-/** rgb(r, g, b) 或 rgba(r, g, b, a)：括號裡的內容 */
-const RGB_FUNC = /^rgba?\((.*)\)$/;
-const RGB_PARTS = 3;
-
-let solid: HTMLCanvasElement | null = null;
-/** 純色來源圖（全白、不透明；靜態，AlphaTextureCache 只上傳一次） */
-function solidSource(): HTMLCanvasElement {
-    if (!solid) {
-        const c = document.createElement('canvas');
-        c.width = c.height = SOLID_PX;
-        const x = c.getContext('2d');
-        if (!x) throw new Error('canvas2d');
-        x.fillStyle = LIGHTING.MASK_SOLID;
-        x.fillRect(0, 0, SOLID_PX, SOLID_PX);
-        solid = c;
-    }
-    return solid;
 }
 
 /** 記不下來的計數（累計；量測工具與 vfx-strip 讀） */
@@ -205,16 +140,9 @@ export class MaskRecorder {
     private pathLen = 0;
     private pathSubpaths = 0;
     private pathComplex = false;
-    private pathClosed = false;
-    /** 描邊的暫存：每個頂點往內的單位法向量（邊 i 的）、分角線方向與 miter 長度（每幀不配置） */
-    private readonly edgeN = new Float64Array(MAX_PATH_POINTS * 2);
-    private readonly edgeC = new Float64Array(MAX_PATH_POINTS);
-    private readonly piece = new Float32Array(STROKE_PIECE_PLANES * PLANE_FLOATS);
-    private readonly solid: HTMLCanvasElement;
     public readonly stats: MaskRecorderStats = { blits: 0, nonBlit: 0, badClip: 0, badBlend: 0, badState: 0 };
 
     constructor() {
-        this.solid = solidSource();
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 1;
         const ctx = canvas.getContext('2d');
@@ -253,21 +181,17 @@ export class MaskRecorder {
             scale: (x: number, y: number) => { this.ma *= x; this.mb *= x; this.mc *= y; this.md *= y; },
             rotate: (t: number) => { const cs = Math.cos(t), sn = Math.sin(t); this.mul(cs, sn, -sn, cs, 0, 0); },
             getTransform: () => new DOMMatrix([this.ma, this.mb, this.mc, this.md, this.me, this.mf]),
-            beginPath: () => { this.pathLen = 0; this.pathSubpaths = 0; this.pathComplex = false; this.pathClosed = false; },
+            beginPath: () => { this.pathLen = 0; this.pathSubpaths = 0; this.pathComplex = false; },
             moveTo: (x: number, y: number) => { this.pathSubpaths++; this.point(x, y); },
             lineTo: (x: number, y: number) => { if (this.pathSubpaths === 0) this.pathSubpaths = 1; this.point(x, y); },
-            // 填色與裁切的凸多邊形本來就封閉；描邊要知道有沒有封閉
-            closePath: () => { this.pathClosed = true; },
+            closePath: () => { /* 凸多邊形本來就封閉 */ },
             rect: (x: number, y: number, w: number, h: number) => {
                 this.pathSubpaths++;
                 this.point(x, y); this.point(x + w, y); this.point(x + w, y + h); this.point(x, y + h);
-                this.pathClosed = true;
             },
             clip: (...args: unknown[]) => this.clipPath(args.length > 0 && typeof args[0] !== 'string'),
             arc: curve, arcTo: curve, ellipse: curve, quadraticCurveTo: curve, bezierCurveTo: curve, roundRect: curve,
-            fill: (...args: unknown[]) => this.fillPath(args.length > 0 && typeof args[0] !== 'string'),
-            stroke: (...args: unknown[]) => this.strokePath(args.length > 0),
-            fillRect: nonBlit, strokeRect: nonBlit, clearRect: nonBlit,
+            fill: nonBlit, stroke: nonBlit, fillRect: nonBlit, strokeRect: nonBlit, clearRect: nonBlit,
             fillText: nonBlit, strokeText: nonBlit, putImageData: nonBlit,
         };
         for (const [name, value] of Object.entries(methods)) Object.defineProperty(ctx, name, { value, configurable: true });
@@ -286,14 +210,13 @@ export class MaskRecorder {
         ctx.filter = 'none';
         ctx.shadowBlur = 0;
         ctx.shadowColor = NO_SHADOW;
-        ctx.fillStyle = ctx.strokeStyle = LIGHTING.MASK_DEFAULT_STYLE;
         this.count = 0;
         this.clipStart.length = this.clipCount.length = 0;
         this.planeFloats = 0;
         this.clip = NO_CLIP;
         this.clipStack.length = 0;
         this.pathLen = this.pathSubpaths = 0;
-        this.pathComplex = this.pathClosed = false;
+        this.pathComplex = false;
         return ctx;
     }
 
@@ -308,11 +231,6 @@ export class MaskRecorder {
 
     public isWhole(b: RecordedBlit): boolean {
         return b.sw === WHOLE_IMAGE;
-    }
-
-    /** 三參數 drawImage（原尺寸）：目的寬高由使用者依來源圖的尺寸補 */
-    public isNatural(b: RecordedBlit): boolean {
-        return b.dw === NATURAL_SIZE;
     }
 
     /** 裁切狀態 i 的半平面（planes[start .. start + count × PLANE_FLOATS)） */
@@ -340,14 +258,13 @@ export class MaskRecorder {
         this.pathLen++;
     }
 
-    /**
-     * 新的裁切狀態＝現在的裁切 ∩ 新的半平面；fill(out, o) 把新的半平面寫進 out[o..]、回寫了幾個（−1＝記不下來）。
-     * 回新狀態的序號；記不下來（不凸、超過 MAX_CLIP_PLANES）回 NO_CLIP 且不改任何狀態。不改 this.clip。
-     */
-    private intersect(maxAdded: number, fill: (out: Float32Array, o: number) => number): number {
+    /** 目前路徑（單一凸多邊形）和現在的裁切取交集，成為新的裁切狀態；記不下來的計數，裁切照舊 */
+    private clipPath(withPath2D: boolean): void {
+        const n = this.pathLen;
+        if (withPath2D || this.pathComplex || this.pathSubpaths > 1 || n < 3) { this.stats.badClip++; return; }
         const parent = this.clip;
         const parentCount = parent === NO_CLIP ? 0 : this.clipCount[parent];
-        const need = this.planeFloats + (parentCount + maxAdded) * PLANE_FLOATS;
+        const need = this.planeFloats + (parentCount + n) * PLANE_FLOATS;
         if (need > this.planes.length) {
             const grown = new Float32Array(Math.max(need, this.planes.length * 2));
             grown.set(this.planes);
@@ -355,159 +272,41 @@ export class MaskRecorder {
         }
         const pl = this.planes;
         const o = this.planeFloats + parentCount * PLANE_FLOATS;
-        const added = fill(pl, o);
-        if (added < 0 || parentCount + added > MAX_CLIP_PLANES) return NO_CLIP;
+        const added = convexPlanes(this.pathPts, n, pl, o);
+        if (added < 0 || parentCount + added > MAX_CLIP_PLANES) { this.stats.badClip++; return; }
         if (parentCount > 0) pl.copyWithin(this.planeFloats, this.clipStart[parent] * PLANE_FLOATS, (this.clipStart[parent] + parentCount) * PLANE_FLOATS);
         this.clipStart.push(this.planeFloats / PLANE_FLOATS);
         this.clipCount.push(parentCount + added);
         this.planeFloats = o + added * PLANE_FLOATS;
-        return this.clipStart.length - 1;
-    }
-
-    /** 目前路徑是不是單一子路徑的折線（凸不凸由 convexPlanes 判斷） */
-    private simplePath(): boolean {
-        return !this.pathComplex && this.pathSubpaths <= 1 && this.pathLen >= 3;
-    }
-
-    /** 目前路徑（單一凸多邊形）和現在的裁切取交集，成為新的裁切狀態；記不下來的計數，裁切照舊 */
-    private clipPath(withPath2D: boolean): void {
-        if (withPath2D || !this.simplePath()) { this.stats.badClip++; return; }
-        const id = this.intersect(this.pathLen, (out, o) => convexPlanes(this.pathPts, this.pathLen, out, o));
-        if (id === NO_CLIP) { this.stats.badClip++; return; }
-        this.clip = id;
-    }
-
-    /** 這一次繪製的混合與不透明度（含顏色本身的 alpha）；記不下來或看不見回 null */
-    private drawState(colorA: number): { alpha: number; blend: MaskBlendKind } | null {
-        const ctx = this.ctx, st = this.stats;
-        const alpha = ctx.globalAlpha * colorA;
-        if (alpha <= 0) return null;
-        const blend = maskBlendOf(ctx.globalCompositeOperation);
-        if (blend === null) { st.badBlend++; return null; }
-        if (ctx.filter !== 'none' || (ctx.shadowColor !== NO_SHADOW && (ctx.shadowBlur > 0 || ctx.shadowOffsetX !== 0 || ctx.shadowOffsetY !== 0))) st.badState++;
-        return { alpha, blend };
-    }
-
-    /** 純色來源圖貼在裝置像素的外框 (x0, y0)～(x1, y1)（往外多蓋 FILL_PAD_PX），裁切狀態 clip */
-    private solidBlit(x0: number, y0: number, x1: number, y1: number, alpha: number, blend: MaskBlendKind, clip: number): void {
-        const P = FILL_PAD_PX;
-        this.push(this.solid, 0, 0, WHOLE_IMAGE, WHOLE_IMAGE, x0 - P, y0 - P, x1 - x0 + P * 2, y1 - y0 + P * 2, 1, 0, 0, 1, 0, 0, alpha, blend, clip);
-    }
-
-    /** 純色填一個凸多邊形（目前路徑）：純白來源圖貼在外框，裁成那個多邊形 */
-    private fillPath(withPath2D: boolean): void {
-        const st = this.stats;
-        const a = colorAlpha(this.ctx.fillStyle);
-        if (withPath2D || a < 0 || !this.simplePath()) { st.nonBlit++; return; }
-        const s = this.drawState(a);
-        if (!s) return;
-        const id = this.intersect(this.pathLen, (out, o) => convexPlanes(this.pathPts, this.pathLen, out, o));
-        if (id === NO_CLIP) { st.badClip++; return; }
-        const p = this.pathPts;
-        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        for (let i = 0; i < this.pathLen; i++) {
-            x0 = Math.min(x0, p[i * 2]); x1 = Math.max(x1, p[i * 2]);
-            y0 = Math.min(y0, p[i * 2 + 1]); y1 = Math.max(y1, p[i * 2 + 1]);
-        }
-        this.solidBlit(x0, y0, x1, y1, s.alpha, s.blend, id);
-    }
-
-    /**
-     * 純色描一個封閉凸多邊形（目前路徑，miter 接角、沒有虛線）：每條邊一塊梯形，外緣與內緣是那條邊往外、往內推半個線寬，
-     * 兩端是接角的分角線（硬邊，相鄰兩塊不重疊）。線寬照變換縮放（√|行列式|，等比變換才精確）。
-     */
-    private strokePath(withPath2D: boolean): void {
-        const ctx = this.ctx, st = this.stats;
-        const a = colorAlpha(ctx.strokeStyle);
-        const n = this.pathLen, p = this.pathPts;
-        if (withPath2D || a < 0 || !this.simplePath() || !this.pathClosed || ctx.lineJoin !== 'miter' || ctx.getLineDash().length > 0) { st.nonBlit++; return; }
-        const s = this.drawState(a);
-        if (!s) return;
-        let area = 0;
-        for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
-        if (area === 0) { st.badClip++; return; }
-        const sign = area > 0 ? 1 : -1;
-        // 每條邊往內的單位法向量 nI 與 c（nI·x + c ≥ 0 在多邊形內）
-        const N = this.edgeN, C = this.edgeC;
-        for (let i = 0; i < n; i++) {
-            const j = (i + 1) % n;
-            const ex = p[j * 2] - p[i * 2], ey = p[j * 2 + 1] - p[i * 2 + 1];
-            const len = Math.hypot(ex, ey);
-            if (len <= MIN_EDGE_PX) { st.badClip++; return; }
-            N[i * 2] = -ey * sign / len; N[i * 2 + 1] = ex * sign / len;
-            C[i] = -(N[i * 2] * p[i * 2] + N[i * 2 + 1] * p[i * 2 + 1]);
-        }
-        const hw = ctx.lineWidth / 2 * Math.sqrt(Math.abs(this.ma * this.md - this.mb * this.mc));
-        if (!(hw > 0)) return;
-        // 頂點 v 的接角（邊 v−1 與邊 v）：往內的分角線方向 u 與 miter 長度（沿 u，半個線寬 ÷ cos(半角)）
-        const joint = (v: number): { ux: number; uy: number; m: number } | null => {
-            const pv = (v + n - 1) % n;
-            const sx = N[pv * 2] + N[v * 2], sy = N[pv * 2 + 1] + N[v * 2 + 1];
-            const sl = Math.hypot(sx, sy);
-            if (sl <= MIN_EDGE_PX) return null;
-            const ux = sx / sl, uy = sy / sl;
-            const cos = ux * N[v * 2] + uy * N[v * 2 + 1];
-            // miter 超過 miterLimit 時 Canvas 2D 改成斜切（bevel），記不下來
-            if (cos <= 0 || 1 / cos > ctx.miterLimit) return null;
-            return { ux, uy, m: hw / cos };
-        };
-        const pc = this.piece;
-        for (let i = 0; i < n; i++) {
-            const j = (i + 1) % n;
-            const A = joint(i), B = joint(j);
-            if (!A || !B) { st.badClip++; return; }
-            const ax = p[i * 2], ay = p[i * 2 + 1], bx = p[j * 2], by = p[j * 2 + 1];
-            const nx = N[i * 2], ny = N[i * 2 + 1], c = C[i];
-            // 外緣：nI·x + c + hw ≥ 0；內緣：−(nI·x + c) + hw ≥ 0
-            pc[0] = nx; pc[1] = ny; pc[2] = c + hw;
-            pc[3] = -nx; pc[4] = -ny; pc[5] = hw - c;
-            // 兩端的分角線（過頂點、沿 u）：法向量垂直於 u、朝向這條邊的另一端，乘 HARD_EDGE 成硬邊
-            const cut = (o: number, px: number, py: number, ux: number, uy: number, tx: number, ty: number): void => {
-                let qx = -uy, qy = ux;
-                if (qx * (tx - px) + qy * (ty - py) < 0) { qx = -qx; qy = -qy; }
-                pc[o] = qx * HARD_EDGE; pc[o + 1] = qy * HARD_EDGE; pc[o + 2] = -(qx * px + qy * py) * HARD_EDGE;
-            };
-            cut(PLANE_FLOATS * 2, ax, ay, A.ux, A.uy, bx, by);
-            cut(PLANE_FLOATS * 3, bx, by, B.ux, B.uy, ax, ay);
-            const id = this.intersect(STROKE_PIECE_PLANES, (out, o) => { out.set(pc, o); return STROKE_PIECE_PLANES; });
-            if (id === NO_CLIP) { st.badClip++; return; }
-            // 外框：兩端的外、內 miter 點
-            const xs = [ax - A.ux * A.m, ax + A.ux * A.m, bx - B.ux * B.m, bx + B.ux * B.m];
-            const ys = [ay - A.uy * A.m, ay + A.uy * A.m, by - B.uy * B.m, by + B.uy * B.m];
-            this.solidBlit(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), s.alpha, s.blend, id);
-        }
+        this.clip = this.clipStart.length - 1;
     }
 
     private record(image: CanvasImageSource, n: number[]): void {
-        const st = this.stats;
-        const s = this.drawState(1);
-        if (!s) return;
-        let sx = 0, sy = 0, sw = WHOLE_IMAGE, sh = WHOLE_IMAGE, dx: number, dy: number, dw = NATURAL_SIZE, dh = NATURAL_SIZE;
+        const ctx = this.ctx, st = this.stats;
+        const alpha = ctx.globalAlpha;
+        if (alpha <= 0) return;
+        const blend = maskBlendOf(ctx.globalCompositeOperation);
+        if (blend === null) { st.badBlend++; return; }
+        if (ctx.filter !== 'none' || (ctx.shadowColor !== NO_SHADOW && (ctx.shadowBlur > 0 || ctx.shadowOffsetX !== 0 || ctx.shadowOffsetY !== 0))) st.badState++;
+        let sx = 0, sy = 0, sw = WHOLE_IMAGE, sh = WHOLE_IMAGE, dx: number, dy: number, dw: number, dh: number;
         if (n.length >= SLICE_ARGS) {
             [sx, sy, sw, sh, dx, dy, dw, dh] = n;
         } else if (n.length >= RECT_ARGS) {
             [dx, dy, dw, dh] = n;
-        } else if (n.length >= 2) {
-            // 三參數形式：原尺寸（MaskStream 依貼圖尺寸補 dw、dh）
-            [dx, dy] = n;
         } else {
+            // 三參數形式（原尺寸）：painter 不用這種寫法，記不下尺寸就當成記不下來
             st.nonBlit++;
             return;
         }
-        this.push(image, sx, sy, sw, sh, dx, dy, dw, dh, this.ma, this.mb, this.mc, this.md, this.me, this.mf, s.alpha, s.blend, this.clip);
-    }
-
-    private push(image: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number,
-        ma: number, mb: number, mc: number, md: number, me: number, mf: number, alpha: number, blend: MaskBlendKind, clip: number): void {
         let b = this.pool[this.count];
         if (!b) {
-            b = { image, sx, sy, sw, sh, dx, dy, dw, dh, a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, alpha, blend, clip };
+            b = { image, sx, sy, sw, sh, dx, dy, dw, dh, a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, alpha, blend, clip: this.clip };
             this.pool.push(b);
         }
         this.count++;
-        this.stats.blits++;
+        st.blits++;
         b.image = image; b.sx = sx; b.sy = sy; b.sw = sw; b.sh = sh; b.dx = dx; b.dy = dy; b.dw = dw; b.dh = dh;
-        b.a = ma; b.b = mb; b.c = mc; b.d = md; b.e = me; b.f = mf;
-        b.alpha = alpha; b.blend = blend; b.clip = clip;
+        b.a = this.ma; b.b = this.mb; b.c = this.mc; b.d = this.md; b.e = this.me; b.f = this.mf;
+        b.alpha = alpha; b.blend = blend; b.clip = this.clip;
     }
 }
