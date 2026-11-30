@@ -33,7 +33,7 @@
 - **第 1 步（地基）11-30 做完**（WORKLOG §2 EM，11-30 已合併進 `main`，**還沒 push**）：`?r3d=1` 時世界由 `engine/render3d/Render3D` 畫在主畫布下面的 GL 畫布（目前只有單色的受光參考地塊與陰影），主畫布清成透明畫疊層與 HUD；座標契約 K1、K2 寫進 `RenderSpec` §15。場景比例定為 1 單位＝`HEX_SIZE` 像素。預設路徑（沒帶旗標）不變。
 - **下一步是開案書 §5.1 的第 2 步（地形）**：五個地形的配色與群系表、漂浮、崩塌、轉場落下（`engine/render3d/scene/terrain/TerrainMesh.ts` 現在讀 `engine.getTerrainHeight`，沒有漂浮與轉場位移；舊管線的繪製用高度在 `RenderPipeline.prepareWorld` 的 `_cachedTerrainH`）。之後依序單位、畫家橋、HUD 的收尾、光與後製、功能對照。
 - **每一步都跑**：`node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1`（新渲染器 active、GL 在畫、穩態畫布上傳 0、context 遺失復原、兩張畫布對位；`MEASUREMENT.md` §4）與 `npm run ios:sim`（網址帶 `r3d=1`）。
-- **做的時候要知道的**：`engine/renderer.ts` 是 Facade，新舊渲染器在它的 `draw` 底下切換；新舊共用 `RenderPipeline.prepareWorld`（建 `UnitFrame` 與 `RenderList`）與 `drawOverlays`；`constants/render3d.ts` 不經 `constants.ts` 轉發（進入點預算 11-30 是 255.9／257.5 kB）；還沒定與之後要搬的列在 `ARCHITECTURE.md` §11；表現層的狀態（特效粒子、HUD、鏡頭、序列、`UnitFrame`）由現有系統更新，新渲染器只換「畫」；畫家橋要用的記錄機制在 `engine/renderers/lighting/MaskRecorder.ts`、`MaskStream.ts`（現在只記 alpha，要補顏色與深度）；舊管線的保真基準在新渲染器改預設前不能變。
+- **做的時候要知道的**：`engine/renderer.ts` 是 Facade，新舊渲染器在它的 `draw` 底下切換；新舊共用 `RenderPipeline.prepareWorld`（建 `UnitFrame` 與 `RenderList`）與 `drawOverlays`；`constants/render3d.ts` 不經 `constants.ts` 轉發（進入點預算 11-30 是 255.9／257.5 kB）；還沒定與之後要搬的列在 `ARCHITECTURE.md` §11；表現層的狀態（特效粒子、HUD、鏡頭、序列、`UnitFrame`）由現有系統更新，新渲染器只換「畫」；畫家橋要用的記錄機制在 `MaskRecorder`（已回退，檔案不存在）、`MaskStream.ts`（現在只記 alpha，要補顏色與深度）；舊管線的保真基準在新渲染器改預設前不能變。
 - **沒做的**：女性體型的皮膚；頂點遮蔽（使用者問過法線圖，主席建議不烘法線、改烘頂點遮蔽，還沒做也還沒得到要不要做的回覆）；單位材質的盲評；iOS 模擬器的雲端自動化（`MEASUREMENT.md` §5，沒驗證）；量測用的自動跑頁面（`bench=auto`，要在第 4 步之前寫好）；`fix/iphone-stall` 分支上舊管線的診斷版不再需要時刪掉。
 
 **0b. 稽核建議書與四條非渲染線（2026-11-30；稽核書 `docs/plans/walls-audit-recommendations.md`，主席的評估與計劃 `docs/plans/walls-audit-response.md`）**
