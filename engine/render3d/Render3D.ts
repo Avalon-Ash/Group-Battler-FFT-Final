@@ -89,6 +89,8 @@ interface Render3DProbe {
     unitPoints(): { id: string; x: number; y: number }[];
     /** 在這些世界點放洋紅小球（不做深度測試）；傳空陣列清掉 */
     setMarkers(points: MarkerPoint[]): void;
+    /** 畫家橋那一層畫不畫（只看地塊與單位的檢查用；預設畫） */
+    setBridgeVisible(visible: boolean): void;
     simulateLoss(): boolean;
 }
 
@@ -269,6 +271,9 @@ export class Render3D {
                     WorldSpace.fromProjected(p.px, p.py, p.h, ball.position);
                     this.markers.add(ball);
                 }
+            },
+            setBridgeVisible: (visible) => {
+                this.bridge.group.visible = visible;
             },
             simulateLoss: () => this.backend.simulateLoss(R3D_STATS.LOSS_RESTORE_DELAY_MS),
         };

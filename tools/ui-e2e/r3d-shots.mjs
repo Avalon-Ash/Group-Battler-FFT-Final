@@ -163,6 +163,8 @@ async function changedPixels(a, b) {
 }
 
 const report = { state, viewport: VIEWPORT, biomes: {}, transition: {} };
+// 地形的檢查只看地塊：畫家橋那一層（障礙物、格線標示，有些會隨時間動）先關掉，拍單位前再打開
+await page.evaluate(() => window.__R3D__.setBridgeVisible(false));
 for (const biome of biomes) {
     const info = await setBiome(biome);
     if (info.texture !== biome) failures.push(`${biome}: scene is ${info.texture}`);
@@ -217,6 +219,7 @@ await page.waitForTimeout(200);
 await page.screenshot({ path: join(out, 'collapse.png') });
 report.collapse = { tiles: collapsed, z: COLLAPSE_Z };
 
+await page.evaluate(() => window.__R3D__.setBridgeVisible(true));
 // 單位（開案書 §5.1 第 3 步）：兩個陣營各五個職業排兩排拍一張；再開打幾秒拍一張
 await page.evaluate(() => window.__TACTICAL_ENGINE__.zones.collapsingTiles.clear());
 await setBiome(UNIT_BIOME);
