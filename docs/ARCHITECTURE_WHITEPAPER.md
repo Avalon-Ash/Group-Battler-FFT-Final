@@ -14,7 +14,7 @@
 ## 2. 事件匯流排與狀態擁有權
 
 - `EventBus` 以事件名稱對應 handler 集合，同步派發型別化通知，支援訂閱、取消與清空。（`engine/events/EventBus.ts`、`types.ts`）
-- 戰鬥視覺事件先由 `pushEvent` 取得池化物件並排入佇列，tick 尾端透過 `GAME_EVENT` 通知音訊，再交給 renderer 處理視覺；它與即時 bus 通知是不同通道。（`engine/game.ts`、`engine/events/GameEventPool.ts`、`engine/systems/audio/AudioSystem.ts`）
+- 戰鬥視覺事件先由 `pushEvent` 建立事件物件並排入佇列，tick 尾端透過 `GAME_EVENT` 通知音訊，再交給 renderer 處理視覺；它與即時 bus 通知是不同通道。（`engine/game.ts`、`engine/events/GameEventPool.ts`、`engine/systems/audio/AudioSystem.ts`）
 - `Agent` 是純資料，快照與重設由 `saveAgentState`、`resetAgent` 兩個函式處理；欄位責任可查 ownership 定義，狀態效果保存在 `effects` 固定槽，其極性、控制及清除規則來自效果定義表。（`engine/core/Agent.ts`、`engine/core/AgentLifecycle.ts`、`engine/core/AgentOwnership.ts`、`engine/core/Effects.ts`、`data/status/effect_defs.ts`）
 - `AnimationSystem` 衍生動畫與 `view.visualStatus`，並衰減受擊閃光及位移；模擬端以 view commands 觸發受擊表現。（`engine/presentation/AnimationSystem.ts`、`engine/core/ViewCommands.ts`）
 

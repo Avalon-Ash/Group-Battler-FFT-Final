@@ -1673,3 +1673,13 @@
 - **稽核書點到、這一步就收掉的**（`docs/plans/walls-audit-recommendations.md` A1、A2.3）：上傳計數器整頁只裝一次（重複建立不會把 WebGL 的 prototype 包兩層）；預算測試只掃已追蹤的檔，所以新檔先 `git add` 再跑過一次 `npm test`。
 - **回退**：revert 本節的 commit；新渲染器整個在旗標後面，`RenderPipeline` 的抽段與 `getViewCenter` 是等價重排。
 
+
+### EP. 2026-11-30 稽核書的四條非渲染線：韁繩 H、文件 D、邏輯 L、介面與音訊 U（各線是 Sonnet 5.5 子工作階段，指揮 Fable 5.2 彙整在分支 `integ/overnight`，使用者 11-30 早上同意後合併進 `main`；稽核書 `docs/plans/walls-audit-recommendations.md`，計劃 `docs/plans/walls-audit-response.md` §3；指揮寫本節）
+- **H 韁繩**（8 個 commit，`a4a6fb5e`～`c4b8ed6b`）：hook 的渲染路徑補 `engine/render3d/`、新渲染器另有驗證提醒、npm 安裝規則改看 `node_modules` 是不是真的 junction；預算與雜湊測試改掃含未追蹤檔；常數快照退役（`ConstantsBarrel` 改驗轉發檔只轉發、沒有重名匯出）；預算檔清殘骸並收緊；派工範本補兩條固定條款；`.codex` 預設模型對齊派工表；agy 允許清單補 `audit:ui -- all`。
+- **D 文件**（3 個 commit，`0e6bf48f`、`bc534bff`、`b207fe44`）：核心文件、六個方框檔頭、落後的行內註解對齊現在的程式；程式面只刪一個空的 `if`。
+- **L 邏輯**（12 個 commit，`21f76905`～`d42f6763`；指紋基準只重錄一次，`9560483e`）：C2.1 開戰、重開、清盤時重置戰鬥系統（落下中的奧義、投射物）；C2.2 驅散與清洗走和到期相同的附屬狀態清理；C2.3 恐懼逃離施加恐懼的人，不再借用嘲諷來源；C2.4 持續傷害記擊殺歸屬，致死當下進死亡流程，那一 tick 不再回血、行動；C2.5 致死的一擊（含斬殺）之後不再對目標套控制與位移；C2.6 機動槽的追擊退路不再吞掉出手，中斷詠唱照 `HazardRisk` 判危害；C1 #4 突進起跳改呼叫 `PhysicsEngine` 的 API；C1 #5 假物件池換成工廠函式 `createGameEvent`（`pushEvent` 不再漏 `side`、`crit`）；C2.13 前半（天降奧義的落下資料移到 `ULT_FALL`）；C2.8 只刪走不到的死者分支。藍方勝率 51.0% → 50.9%（L 線回報的數字，指揮沒重量）。
+- **U 介面與音訊**（17 個 commit，`f7f950bb`～`752da657`）：C2.12 音訊（存活人數、左右聲像、重複觸發的音效；音訊設定視窗改走 selector 與指令，儲存只留一個寫手）；C2.10 音訊那一半（回放快轉不播 UI 音效）；C2.11 React（視窗動作與指令物件的參考在重繪之間穩定、展示模式首屏不下載播放列的區塊、關著的工具視窗不掛監聽、selector 快取以引擎為鍵、技能列不再每次掃目標單位；「播放列第一次露面才掛上」做了又撤回）；C1 #6（UI 稽核掃到 `components` 的 `.ts` 與 `data/ui/labels`、加 `cjk-title` 規則、三處中文標題改大寫英文）。
+- **驗證**：整合後在 `integ/overnight`（`e4a01f72`）跑 lint、`npm test` 206 檔 1825 項、knip、build 進入點 255.7／257.5 kB、`balance:fingerprint` 與新基準一致、`npm run audit:ui -- all` 0 違規。L、U 的 diff 各由 Sonnet `reviewer` 子代理複核；H 的 hook diff 與 D 由指揮讀過。併進渲染分支後指揮在 `feat/r3d-units`（`cfa56db3`）重跑：lint、`npm test` 211 檔 1874 項、build 進入點 255.9／257.5 kB、`runtime-smoke`（帶與不帶 `r3d=1`）、`perf:guard`（兩組保真與效能護欄）都過。完整 `e2e:ui` 跑兩次：第一次和文件測試同時跑，紅 5 項；單獨重跑 377 過、1 紅（`touchmove` 的主控台訊息，11-29 在 `main` 上就有）。knip 過，`balance:fingerprint` 三種模式各 60 場全部相同。
+- **行為會變、等使用者看的**：持續傷害每一跳都把「最後打我的人」改成下毒者（中毒時「被打回頭」找下毒者）；小場面第一個人倒下就進緊張曲；重設後不再播開戰音效。
+- **沒做與已知缺口**：列在 HANDOFF §2 0b。
+- **回退**：各線的 commit 可以單獨 revert；L 線的行為修正要 revert 得連指紋基準 `9560483e` 一起重錄。

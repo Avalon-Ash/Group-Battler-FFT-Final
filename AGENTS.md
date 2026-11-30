@@ -28,7 +28,7 @@
 
 3. **Event-driven communication**:
    - To change state that another system owns, call the API that field's owner exports (owners are listed in `engine/core/AgentOwnership.ts`); never write another system's fields directly. `engine.bus` (`EventBus`) is for notifications only: its subscribers are presentation, audio, UI and the composition layer. Simulation code must not subscribe to the bus (except `UI_COMMAND`), because replay fast-forward mutes it (`tests/SimBusListeners.test.ts`, ADR 0019, ADR 0027).
-   - Allocate events through `GameEventPool` (`engine/events/GameEventPool.ts`) to avoid GC pressure. Visual/game events pushed with `engine.pushEvent` are queued and dispatched at the end of the tick; `engine.bus` is the synchronous notification channel.
+   - Create events with `createGameEvent` (`engine/events/GameEventPool.ts`; a plain factory, there is no object pool). Visual/game events pushed with `engine.pushEvent` are queued and dispatched at the end of the tick; `engine.bus` is the synchronous notification channel.
 
 4. **Rendering technique is not restricted (ADR 0036, 2026-11-29)**:
    - Libraries, graphics API, 2D or 3D, real-time lighting, post-processing and shader effects are all allowed. What the project actually uses is decided by the architecture plan `docs/plans/render-arch.md` (ADR 0037: real-time 3D world on three.js with a WebGL2 baseline, built in `engine/render3d/` behind a flag), not by individual tasks.
@@ -176,7 +176,7 @@ Your IDE turns any tool call that runs longer than a few seconds into a backgrou
 │   ├── renderers/       # Canvas 2D render pipeline and painters
 │   ├── graphics/        # Procedural materials (materials/NoiseLib, MaterialPainter), factories
 │   ├── math/            # Coordinate transforms, pointer projection
-│   ├── events/          # EventBus, GameEventPool
+│   ├── events/          # EventBus, GameEventPool (event factory, no pool)
 │   ├── audio/           # AudioEngine
 │   ├── game.ts          # GameEngine facade and tick loop
 │   └── renderer.ts      # Renderer facade
