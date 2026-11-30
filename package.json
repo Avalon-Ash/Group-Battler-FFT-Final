@@ -31,6 +31,7 @@
     "verify:coords": "node tools/ui-e2e/coord-guard.mjs",
     "ios:sim": "node tools/ui-e2e/ios-sim.mjs",
     "r3d:shots": "node tools/ui-e2e/r3d-shots.mjs",
+    "r3d:xray-check": "node tools/ui-e2e/r3d-xray-check.mjs",
     "r3d:capture-check": "node tools/ui-e2e/bridge-capture-check.mjs",
 
     "r3d:drape-check": "node tools/ui-e2e/bridge-drape-check.mjs",

@@ -71,6 +71,8 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void)
     const composer = new EffectComposer(renderer, {
         frameBufferType: hdr ? HalfFloatType : UnsignedByteType,
         multisampling: R3D_POST.MSAA_SAMPLES,
+        // 模板緩衝：被擋住的單位的剪影只畫單位以外的像素（UnitXray、R3D_STENCIL）
+        stencilBuffer: true,
     });
     let passesFor: Scene | null = null;
     const ensurePasses = (scene: Scene, camera: Camera) => {

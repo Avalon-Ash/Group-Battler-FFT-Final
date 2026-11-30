@@ -220,6 +220,20 @@ describe('BridgeGeometry：屬性與分段', () => {
         ]);
     });
 
+    it('障礙物的不透明度混合段寫深度（獨立成段）；其他段、障礙物的加法疊層都不寫', () => {
+        const frame = new BridgeFrame();
+        add(frame, { segment: BridgeSegment.OBSTACLE, blend: BridgeBlend.OVER });
+        add(frame, { segment: BridgeSegment.OBSTACLE, blend: BridgeBlend.OVER });
+        add(frame, { segment: BridgeSegment.VFX, blend: BridgeBlend.OVER });
+        add(frame, { segment: BridgeSegment.OBSTACLE, blend: BridgeBlend.ADD });
+        add(frame, { segment: BridgeSegment.OBSTACLE, blend: BridgeBlend.OVER });
+        const g = new BridgeGeometry();
+        g.build(frame);
+        expect(g.runCount).toBe(4);
+        expect(Array.from({ length: g.runCount }, (_, i) => g.runWritesDepth(i))).toEqual([true, false, false, true]);
+        expect(Array.from({ length: g.runCount }, (_, i) => g.runAt(i).count)).toEqual([2, 1, 1, 1]);
+    });
+
     it('容量不夠就長大；夠的時候原地覆寫（屬性陣列不換）；空的一幀沒有東西可畫', () => {
         const big = new BridgeFrame();
         const many = R3D_BRIDGE.CAPACITY_STEP + 44;

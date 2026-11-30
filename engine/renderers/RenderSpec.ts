@@ -6,6 +6,7 @@
 // [ARCH] §15: 3D tiles read TERRAIN ops via RenderPipeline.worldOps; screen shifts become height only in WorldSpace.fromTileOp.
 // [ARCH] §15: painter bridge records are 2D-world parallelograms + explicit plane marks; WorldSpace.fromGroundPlane / fromUprightPlane decide depth only.
 // [ARCH] §15: 3D units read UNIT/CORPSE ops (op.unitFrame); WorldSpace.fromUnitFrame shares fromDrawn with tiles; pose is derived per frame (UnitPose), no cross-frame animation state.
+// [ARCH] §15: occlusion silhouette in the new renderer (UnitXray): reversed depth test + stencil; only OBSTACLE OVER bridge runs write depth; brightness/colour only, never position, height or order.
 // [ARCH] §15: unit material (UnitMaterial) multiplies baked vertex occlusion (COLOR_0.r) into the lit result and adds a rim light; brightness only, never position, height or order.
 // ║  RenderSpec — 渲染座標協議 SSOT（層序、排序鍵、座標、錨點）║
 // ║  職責：記錄所有「位置／高度／排序／發射點」規則的唯一文件 ║
@@ -331,12 +332,13 @@ export class RenderSpec {
         s += "離地高度＝physics.z（屍體再加擊飛彈跳、減淡出下沉）、淡出＝computeDeathFade 與 unitFallAlpha。模型縮放＝projectionHeadHeight（§4 的頭頂高度）÷ R3D_UNIT.MODEL_HEAD_TOP，血條錨點與點選身體框因此對得上模型。\n";
         s += "材質（UnitMaterial）：glb 的頂點色 COLOR_0 紅通道＝匯出管線烘進去的遮蔽（export_unit_glb.py：Cycles 環境遮蔽加腳下接觸漸層），乘在整個受光結果上；視角掠射處另加邊緣光。\n";
         s += "強度、冪次與顏色是 R3D_UNIT 的 AO_STRENGTH、RIM_STRENGTH、RIM_POWER、RIM_COLOR；只影響單位本體的亮度，不改位置、高度、排序與任何座標換算。\n";
+        s += "被擋住的剪影（UnitXray，§13 的新渲染器版）：每隻活著的（hp > 0、沒 fullyDead、沒 outOfBounds；屍體沒有，同 UnitRenderSystem.drawSilhouette）單位多一個共用主網格幾何與骨架的剪影網格（掛在 UnitLayer.xrayGroup），單色（UNIT_SPRITE.silhouetteFill）、不透明度 UNIT_SPRITE.silhouetteAlpha、不寫深度、深度測試反過來（比已有深度遠才畫；polygonOffset 往鏡頭 R3D_UNIT.XRAY_DEPTH_OFFSET_*），renderOrder R3D_UNIT.XRAY_RENDER_ORDER（橋之後）。模板緩衝（R3D_STENCIL）決定畫在哪：單位本體畫到的像素寫 UNIT；障礙物寫深度的段畫到的像素清回 NONE（它蓋住了單位）；剪影只畫 NONE 的像素、畫了加一（一個像素一層）。所以地塊柱與障礙物擋住的部分有剪影，沒被擋住的像素、單位自己擋自己、單位擋單位都沒有；舊管線的 GridSpatial 預篩（前方鄰格高出 UNIT_OCCLUSION.MIN_STEP、障礙物在範圍內）和 engine.isRunning 條件在這裡不用：深度測試本身就是精確判定。驗收：npm run r3d:xray-check、tests/Render3DUnits.test.ts。\n";
         s += "模型用哪個檔、哪個動作播哪個 clip 在 data/units/appearance/unitModels.ts。驗收：tests/Render3DUnitPose.test.ts、tests/Render3DUnits.test.ts、tests/UnitModelCatalog.test.ts、runtime-smoke --query=r3d=1 的單位對位。\n\n";
         s += "**畫家橋**（ADR 0038、0039）：特效、格線標示、危害區、棋座、核心、狀態外觀、障礙物不重寫。記錄端（engine/renderers/bridge/BridgeCapture）讓 painter 在記錄畫布上跑，\n";
         s += "每一筆貼圖寫成紀錄（BridgeFrame）：2D 世界座標的平行四邊形（和 painter 畫的同一個座標系，不含鏡頭、不對齊裝置像素）、平面標記、planeY、所屬的段。\n";
         s += "3D 那一側（engine/render3d/bridge）只吃紀錄：貼地的角＝WorldSpace.fromGroundPlane(x, 繪製 Y, planeY)，planeY＝所屬地面的高度；直立的角＝WorldSpace.fromUprightPlane(x, 繪製 Y, planeY, 推移)，\n";
         s += "planeY＝所屬 op 的排序鍵（op.y ＋ op.sortBias，§2 的鍵在這裡變成鉛直面站的那條地面線）。兩者投回螢幕都是 (x, 繪製 Y)：planeY 與推移只決定深度，不決定位置。\n";
-        s += "平面是明確標記不照形狀猜：drawPart 的 ground（engine/renderers/bridge/PlaneMark）蓋過段的預設（BRIDGE_SEGMENT_PLANE）。四邊形做深度測試、不寫深度，彼此的先後＝紀錄的順序＝RenderList 的順序（K3）。\n";
+        s += "平面是明確標記不照形狀猜：drawPart 的 ground（engine/renderers/bridge/PlaneMark）蓋過段的預設（BRIDGE_SEGMENT_PLANE）。四邊形做深度測試，彼此的先後＝紀錄的順序＝RenderList 的順序（K3）；只有障礙物（OBSTACLE 段）的不透明度混合（OVER）那幾段寫深度（片段不透明度 < R3D_BRIDGE.OBSTACLE_ALPHA_CUT 丟掉），其餘段（含障礙物的加法疊層）都不寫（BridgeGeometry 的 bridgeWritesDepth，寫不寫也是切段的條件之一）。障礙物寫深度是為了讓單位被它擋住的部分有深度可比（單位的剪影）；它之後才畫的透明四邊形（特效、棋座）因此被擋在它後面，和它們的直立面位置一致。\n";
         s += "- 貼地鋪設與懸空平面（DRAPE 段，engine/renderers/bridge/BridgeDrape）：GroundDrapeLayer 的每個成員每幀只在記錄畫布上畫一次（原點＝成員中心），不合成離屏圖、不讀三色層。\n";
         s += "  貼頂面的成員：對每個蓋到的 TERRAIN op（掉落中的不畫；接在格線標示之後）複製紀錄，位置加 (成員 x, 成員足跡 Y − planeY)，plane＝GROUND、planeY＝op.y −（op.ty − op.th），裁成那一格頂面的六角（writeDrapeHexClip，半徑 DRAPE_HEX_RADIUS）。\n";
         s += "  懸空平面（詠唱環）：整個成員在施法者腳下那格的 TERRAIN op 記一次（那格這一幀沒有 op 就在最後補），planeY＝planeZ、不裁切；被較高的地塊與單位擋住交給深度測試，AURA op 不補畫環的前半。\n";

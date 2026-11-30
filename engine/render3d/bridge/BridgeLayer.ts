@@ -4,8 +4,11 @@
 // ║        一份 BridgeGeometry；每一段（run）是幾何的一個      ║
 // ║        group，配一個材質（那一段的貼圖、混合、裁切）。     ║
 // ║  上游：Render3D 每幀呼叫 sync（紀錄來自 BridgeCapture）。  ║
-// ║  [ARCH] 先後（K3）：所有段都是透明物、做深度測試、不寫     ║
-// ║  深度；彼此的先後＝段的順序＝紀錄的順序（同一個 Mesh 的    ║
+// ║  [ARCH] 先後（K3）：所有段都是透明物、做深度測試；只有    ║
+// ║  障礙物的不透明度混合段寫深度（bridgeWritesDepth，片段     ║
+// ║  不透明度 < OBSTACLE_ALPHA_CUT 丟掉）並把模板清回 NONE，   ║
+// ║  單位被它擋住的部分剪影才畫得出來（UnitXray）。其餘段不寫。║
+// ║  彼此的先後＝段的順序＝紀錄的順序（同一個 Mesh 的          ║
 // ║  group 照加入的順序畫）。不透明的地塊與單位先畫。          ║
 // ║  [ARCH] 混合（來源圖是預乘 alpha 的）：                    ║
 // ║    OVER   來源 × 1 ＋ 目的 ×（1 − 來源 alpha）             ║
@@ -21,6 +24,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import {
+    AlwaysStencilFunc,
     CustomBlending,
     DoubleSide,
     Group,
@@ -28,12 +32,13 @@ import {
     OneFactor,
     OneMinusSrcAlphaFactor,
     OneMinusSrcColorFactor,
+    ReplaceStencilOp,
     ShaderMaterial,
     Vector3,
     type BlendingDstFactor,
     type Texture,
 } from 'three';
-import { R3D_BRIDGE } from '../../../constants/render3d';
+import { R3D_BRIDGE, R3D_STENCIL } from '../../../constants/render3d';
 import {
     BRIDGE_PLANE_FLOATS,
     BridgeBlend,
@@ -80,10 +85,15 @@ function createBridgeMaterial(): ShaderMaterial {
             gain: { value: 1 },
             clipCount: { value: 0 },
             clipPlanes: { value: clipPlanes },
+            alphaCut: { value: 0 },
         },
         transparent: true,
         depthTest: true,
         depthWrite: false,
+        // 模板只在寫深度的段開（sync 設 stencilWrite）；通過深度測試就寫 NONE
+        stencilFunc: AlwaysStencilFunc,
+        stencilRef: R3D_STENCIL.NONE,
+        stencilZPass: ReplaceStencilOp,
         toneMapped: false,
         fog: false,
         side: DoubleSide,
@@ -175,11 +185,16 @@ export class BridgeLayer {
                 this.materials.push(mat);
             }
 
+            const writesDepth = this.geom.runWritesDepth(i);
             const dst = BLEND_DST[run.blend];
             mat.blendDst = dst;
             mat.blendDstAlpha = dst;
             mat.uniforms.map.value = this.textures.get(run.image);
             mat.uniforms.gain.value = BLEND_GAIN[run.blend];
+            // 寫深度的段（障礙物）：丟掉透明的像素，畫到的像素把模板清回「沒有單位」（單位被它蓋住了，剪影才畫得出來）
+            mat.depthWrite = writesDepth;
+            mat.stencilWrite = writesDepth;
+            mat.uniforms.alphaCut.value = writesDepth ? R3D_BRIDGE.OBSTACLE_ALPHA_CUT : 0;
 
             if (run.clip === NO_BRIDGE_CLIP) {
                 mat.uniforms.clipCount.value = 0;

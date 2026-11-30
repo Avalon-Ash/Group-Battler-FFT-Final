@@ -91,6 +91,8 @@ interface Render3DProbe {
     setMarkers(points: MarkerPoint[]): void;
     /** 畫家橋那一層畫不畫（只看地塊與單位的檢查用；預設畫） */
     setBridgeVisible(visible: boolean): void;
+    /** 被擋住的單位的剪影畫不畫（檢查拍開與關的同一幀用；預設畫） */
+    setXrayVisible(visible: boolean): void;
     simulateLoss(): boolean;
 }
 
@@ -152,7 +154,7 @@ export class Render3D {
         this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
-        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.bridge.group, this.markers);
+        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.bridge.group, this.markers);
         (window as unknown as { __R3D__?: Render3DProbe }).__R3D__ = this.createProbe();
     }
 
@@ -274,6 +276,9 @@ export class Render3D {
             },
             setBridgeVisible: (visible) => {
                 this.bridge.group.visible = visible;
+            },
+            setXrayVisible: (visible) => {
+                this.units.setXrayEnabled(visible);
             },
             simulateLoss: () => this.backend.simulateLoss(R3D_STATS.LOSS_RESTORE_DELAY_MS),
         };

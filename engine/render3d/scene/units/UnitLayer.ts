@@ -11,6 +11,8 @@
 // ║  [ARCH] 動作由狀態導出：每幀把 clip 的時間直接設成         ║
 // ║  pose 給的值再求值，不用 mixer 累加 dt、不做交叉淡入       ║
 // ║  （暫停、倍速、seek、回放才對得上）。                      ║
+// ║  [ARCH] 被擋住的剪影（UnitXray）每隻一個網格，共用主網格的   ║
+// ║  幾何與骨架；顯示與否只看 Agent 的活著、出界（舊管線規則）。 ║
 // ║  [ARCH] 只讀不寫 Agent 與 UnitFrame。                      ║
 // ║  [ARCH] 每隻自己的東西（材質、複製出來的骨架）在移除時     ║
 // ║  釋放；幾何、貼圖、原型的材質屬於來源。這一幀不畫的單位    ║
@@ -23,6 +25,7 @@ import {
     AnimationMixer,
     Group,
     type Mesh,
+    type MeshBasicMaterial,
     type MeshToonMaterial,
     type Object3D,
     type SkinnedMesh,
@@ -39,6 +42,7 @@ import { WorldSpace } from '../../WorldSpace';
 import { cloneUnitMaterial } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
 import { computeUnitPose, createUnitPose } from './UnitPose';
+import { addXrayMeshes, createXrayMaterial } from './UnitXray';
 
 /** 探針（window.__R3D__.info().units）與測試讀的統計；每次 sync 重算 */
 export interface UnitLayerInfo {
@@ -68,6 +72,8 @@ interface UnitInstance {
     readonly mixer: AnimationMixer;
     readonly actions: Partial<Record<UnitAnimName, AnimationAction>>;
     readonly meshCount: number;
+    /** 被擋住時畫的剪影網格（UnitXray）；開關由 UnitLayer 依「活著」與全場開關設 */
+    readonly xray: readonly Mesh[];
     activeAction: AnimationAction | null;
     seen: number;
 }
@@ -75,6 +81,8 @@ interface UnitInstance {
 export class UnitLayer {
     /** 掛進場景的群組；底下每隻單位一個根（rootOf 回傳的那個） */
     public readonly group = new Group();
+    /** 被擋住的剪影網格（UnitXray）掛在這裡，不在單位的根底下；也要掛進場景 */
+    public readonly xrayGroup = new Group();
 
     private readonly source: UnitModelSource;
     private readonly instances = new Map<Agent, UnitInstance>();
@@ -91,9 +99,16 @@ export class UnitLayer {
         keptParts: 0,
     };
     private syncGen = 0;
+    private readonly xrayMaterial: MeshBasicMaterial = createXrayMaterial();
+    private xrayEnabled = true;
 
     constructor(source: UnitModelSource) {
         this.source = source;
+    }
+
+    /** 全場的剪影開關（只給工具用：量測時拍開與關的同一幀；預設開） */
+    public setXrayEnabled(enabled: boolean): void {
+        this.xrayEnabled = enabled;
     }
 
     /** 這一幀畫了幾隻（＝info().drawn） */
@@ -162,6 +177,12 @@ export class UnitLayer {
             }
             inst.material.emissiveIntensity = R3D_UNIT.MIN_LIGHT + pose.flash * R3D_UNIT.HIT_FLASH_GAIN;
 
+            // 剪影的規則照舊管線（UnitRenderSystem.drawSilhouette）：活著、沒出界才有
+            const xrayOn = this.xrayEnabled && agent.hp > 0 && !agent.fullyDead && !agent.outOfBounds;
+            for (const mesh of inst.xray) {
+                if (mesh.visible !== xrayOn) mesh.visible = xrayOn;
+            }
+
             drawn++;
             if (choice.bodyFallback) bodyFallback++;
             if (choice.hueIgnored) hueIgnored++;
@@ -206,6 +227,7 @@ export class UnitLayer {
         for (const [agent, inst] of this.instances) {
             this.removeInstance(agent, inst);
         }
+        this.xrayMaterial.dispose();
         this.stats.ops = 0;
         this.stats.drawn = 0;
         this.stats.pending = 0;
@@ -230,12 +252,13 @@ export class UnitLayer {
             mesh.frustumCulled = false;
             meshCount++;
         });
+        const xray = addXrayMeshes(root, material, this.xrayMaterial, this.xrayGroup);
         const mixer = new AnimationMixer(root);
         const actions: Partial<Record<UnitAnimName, AnimationAction>> = {};
         for (const [name, clip] of Object.entries(prototype.clips) as [UnitAnimName, AnimationClip | undefined][]) {
             if (clip) actions[name] = mixer.clipAction(clip);
         }
-        return { file, prototype, root, material, mixer, actions, meshCount, activeAction: null, seen: this.syncGen };
+        return { file, prototype, root, material, mixer, actions, meshCount, xray, activeAction: null, seen: this.syncGen };
     }
 
     private applyAnimation(inst: UnitInstance, anim: UnitAnimName, progress: number | null, loopTime: number): void {
@@ -264,6 +287,7 @@ export class UnitLayer {
         inst.mixer.stopAllAction();
         inst.mixer.uncacheRoot(inst.root);
         inst.root.removeFromParent();
+        for (const mesh of inst.xray) mesh.removeFromParent();
         inst.material.dispose();
         // 骨架是每隻複製出來的，它的骨頭貼圖只有 Skeleton.dispose 會釋放
         inst.root.traverse((o) => {

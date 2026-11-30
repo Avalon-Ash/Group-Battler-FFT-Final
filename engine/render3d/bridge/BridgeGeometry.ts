@@ -16,6 +16,7 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Vector3 } from 'three';
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import {
+    BridgeBlend,
     BridgePlane,
     BridgeSegment,
     type BridgeBlendKind,
@@ -59,6 +60,14 @@ export interface BridgeRun {
 }
 
 /**
+ * 這個四邊形寫不寫深度：障礙物（OBSTACLE）的不透明度混合（OVER）才寫。單位被它擋住的部分才有深度可比（剪影）；
+ * 障礙物的加法疊層、其他段（特效、棋座、標示）一律不寫，維持 K3 的「透明物不寫深度」。
+ */
+function bridgeWritesDepth(segment: BridgeSegmentKind, blend: BridgeBlendKind): boolean {
+    return segment === BridgeSegment.OBSTACLE && blend === BridgeBlend.OVER;
+}
+
+/**
  * 直立的四邊形照所屬的段沿地面推多少（未投影的世界像素，往鏡頭為正）：
  * 單位身上的前層（UNIT_ATTACH、CORE_FRONT、STATUS、AURA）與特效（VFX）＝＋R3D_BRIDGE.UNIT_DEPTH_PX；
  * CORE_BEHIND＝−R3D_BRIDGE.UNIT_DEPTH_PX；其餘（OBSTACLE、PROJECTILE、HAZARD…）＝0。
@@ -80,6 +89,8 @@ export class BridgeGeometry {
     private quads = 0;
     private runsCount = 0;
     private readonly runs: BridgeRun[] = [];
+    /** 每一段寫不寫深度（和 runs 同一個索引；BridgeRun 本身的形狀不動） */
+    private readonly runDepth: boolean[] = [];
 
     private posArr = new Float32Array(0);
     private uvArr = new Float32Array(0);
@@ -105,6 +116,11 @@ export class BridgeGeometry {
 
     public runAt(i: number): BridgeRun {
         return this.runs[i];
+    }
+
+    /** 第 i 段寫不寫深度（bridgeWritesDepth；同一段的四邊形都一樣，因為它是切段的條件之一） */
+    public runWritesDepth(i: number): boolean {
+        return this.runDepth[i];
     }
 
     /**
@@ -138,7 +154,8 @@ export class BridgeGeometry {
         for (let i = 0; i < count; i++) {
             const q = frame.at(i);
 
-            if (curRun && curRun.image === q.image && curRun.blend === q.blend && curRun.clip === q.clip) {
+            const depthWrite = bridgeWritesDepth(q.segment, q.blend);
+            if (curRun && curRun.image === q.image && curRun.blend === q.blend && curRun.clip === q.clip && this.runDepth[this.runsCount - 1] === depthWrite) {
                 curRun.count++;
             } else {
                 let run = this.runs[this.runsCount];
@@ -152,6 +169,7 @@ export class BridgeGeometry {
                     run.blend = q.blend;
                     run.clip = q.clip;
                 }
+                this.runDepth[this.runsCount] = depthWrite;
                 curRun = run;
                 this.runsCount++;
             }

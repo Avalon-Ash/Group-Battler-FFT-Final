@@ -205,6 +205,8 @@ export const UNIT_SPRITE = {
      */
     mipLevels: [0.5] as const,
     silhouetteAlpha: 0.25,
+    /** 剪影的底色（預烘焙的白閃剪影圖集與新渲染器的被擋住剪影共用） */
+    silhouetteFill: '#ffffff',
     shadowScale: 1.0,
     idleFps: 6,
     walkFps: 10,

@@ -11,13 +11,14 @@
 // ║        經 cloneUnitMaterial：clone 不帶 onBeforeCompile）。  ║
 // ║  [ARCH] 陰影、霧、骨架動畫、色調映射都走 three 原本的       ║
 // ║  路徑，只換兩段 chunk；遮蔽只影響單位，不碰地塊與畫家橋。   ║
+// ║  [ARCH] 材質也在這裡設模板：單位畫到的像素寫 R3D_STENCIL.UNIT（剪影用）。║
 // ║  [ARCH] 遮蔽強度 0＝和沒烘過一樣（頂點色不參與，        ║
 // ║  不像 vertexColors 預設那樣把底色整個乘上去）。              ║
 // ║  [ARCH] 每幀不配置：uniform 物件在模組載入時建一次。         ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Color, type MeshToonMaterial, type WebGLProgramParametersWithUniforms } from 'three';
-import { R3D_UNIT } from '../../../../constants/render3d';
+import { AlwaysStencilFunc, Color, ReplaceStencilOp, type MeshToonMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { R3D_STENCIL, R3D_UNIT } from '../../../../constants/render3d';
 
 /** 全場共用的單位著色參數；探針與定調時改 .value 就會立刻套到所有單位（不必重編） */
 export const unitShading = {
@@ -69,6 +70,11 @@ function patchShader(shader: WebGLProgramParametersWithUniforms): void {
 /** 讓這個材質吃頂點遮蔽與邊緣光（要求幾何有 color 屬性：UnitMerge 保證合併後的網格有） */
 export function applyUnitShading(material: MeshToonMaterial): void {
     material.vertexColors = true;
+    // 畫到的像素在模板緩衝記成「有單位」：被擋住的單位的剪影（UnitXray）只畫沒有單位的像素
+    material.stencilWrite = true;
+    material.stencilFunc = AlwaysStencilFunc;
+    material.stencilRef = R3D_STENCIL.UNIT;
+    material.stencilZPass = ReplaceStencilOp;
     material.onBeforeCompile = patchShader;
     material.customProgramCacheKey = () => PROGRAM_KEY;
 }

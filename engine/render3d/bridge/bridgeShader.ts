@@ -42,6 +42,8 @@ uniform sampler2D map;
 uniform float gain;
 uniform int clipCount;
 uniform vec3 clipPlanes[MAX_CLIP_PLANES];
+// 大於 0＝這一段寫深度：不透明度低於它的片段丟掉（不畫、不寫深度、不寫模板）
+uniform float alphaCut;
 
 varying vec2 vUv;
 varying vec4 vColor;
@@ -59,6 +61,8 @@ void main() {
     }
     if (coverage <= 0.0) discard;
     vec4 t = texture2D(map, vUv);
+    float alpha = t.a * vColor.a * coverage;
+    if (alpha < alphaCut) discard;
     gl_FragColor = vec4(t.rgb * vColor.rgb * vColor.a * gain, t.a * vColor.a) * coverage;
 }
 `;

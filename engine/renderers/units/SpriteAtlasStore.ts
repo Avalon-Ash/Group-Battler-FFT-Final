@@ -21,8 +21,6 @@ import { lookupSpriteAppearance } from '../../../data/units/appearance/sprite';
 import { resolveBodyType } from '../../../data/units/appearance/bodyTypes';
 import { getFactionSkinByAtlasKey } from '../../../data/units/factionSkin';
 
-/** 預烘焙受擊白閃剪影底色 */
-const SILHOUETTE_FILL = '#ffffff';
 /** 換色每次讀回／寫回的列數（一段的緩衝 = 寬 × 列 × 4 位元組） */
 const RETINT_CHUNK_ROWS = 256;
 /** RGBA 一個像素的位元組數與 alpha 的位移 */
@@ -414,7 +412,7 @@ export class SpriteAtlasStore {
             if (silCtx) {
                 silCtx.drawImage(normCanvas, 0, 0);
                 silCtx.globalCompositeOperation = 'source-in';
-                silCtx.fillStyle = SILHOUETTE_FILL;
+                silCtx.fillStyle = UNIT_SPRITE.silhouetteFill;
                 silCtx.fillRect(0, 0, mw, mh);
             }
             silhouetteMips.set(level, silCanvas);

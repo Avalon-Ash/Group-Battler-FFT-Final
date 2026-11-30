@@ -5,7 +5,7 @@
 //   UnitMerge：一隻角色的子網格併成一個 SkinnedMesh（一隻一個 draw call）。
 import { describe, it, expect } from 'vitest';
 import {
-    AnimationClip, Bone, BoxGeometry, BufferAttribute, DataTexture, Group, Mesh, MeshStandardMaterial, MeshToonMaterial,
+    AnimationClip, Bone, BoxGeometry, BufferAttribute, DataTexture, EqualStencilFunc, GreaterDepth, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, MeshToonMaterial,
     Object3D, OrthographicCamera, Skeleton, SkinnedMesh, VectorKeyframeTrack, Vector3,
 } from 'three';
 import { UnitLayer } from '../engine/render3d/scene/units/UnitLayer';
@@ -24,7 +24,7 @@ import { resolveBodyType } from '../data/units/appearance/bodyTypes';
 import type { UnitAnimName } from '../data/units/appearance/selectSpriteFrame';
 import { resolveUnitModel } from '../data/units/appearance/unitModels';
 import { UNIT_SPRITE } from '../constants';
-import { R3D_SPACE, R3D_UNIT } from '../constants/render3d';
+import { R3D_SPACE, R3D_STENCIL, R3D_UNIT } from '../constants/render3d';
 import { AnimState, Role, Team } from '../types';
 
 const CFG: MapConfig = { w: 10, h: 10, offsetX: 40, offsetY: -25, layout: 'FLAT' };
@@ -398,6 +398,73 @@ describe('單位場景層 UnitLayer', () => {
         layer.dispose();
         expect(layer.group.children.length).toBe(0);
         expect(layer.rootOf(a)).toBeNull();
+    });
+});
+
+describe('被擋住的剪影 UnitXray', () => {
+    const xrayMeshes = (layer: UnitLayer) => layer.xrayGroup.children as Mesh[];
+
+    it('每隻單位一個剪影網格，掛在剪影群組（不在單位的根底下）、共用主網格的幾何與骨架；材質全場共用一個', () => {
+        const a = agent('xa', Team.BLUE, 0, 0);
+        const b = agent('xb', Team.RED, 1, 0);
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a, b]).list);
+        const meshes = xrayMeshes(layer);
+        expect(meshes.length).toBe(2);
+        expect(meshes[0].material).toBe(meshes[1].material);
+        const body = meshOf(layer, a);
+        const mine = meshes.find((m) => (m as SkinnedMesh).skeleton === body.skeleton)!;
+        expect(mine, '共用骨架').toBeTruthy();
+        expect(mine.geometry).toBe(body.geometry);
+        expect(mine.parent).toBe(layer.xrayGroup);
+        expect(mine.material).not.toBe(body.material);
+    });
+
+    it('剪影的規則照舊管線：活著、沒出界才顯示；全場開關關掉就都不顯示；顏色與透明度讀 UNIT_SPRITE', () => {
+        const a = agent('xv', Team.BLUE, 0, 0);
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a]).list);
+        const [mesh] = xrayMeshes(layer);
+        const material = mesh.material as MeshBasicMaterial;
+        expect(material.opacity).toBe(UNIT_SPRITE.silhouetteAlpha);
+        expect(material.color.getHexString()).toBe(UNIT_SPRITE.silhouetteFill.replace('#', ''));
+        expect(mesh.visible).toBe(true);
+        layer.setXrayEnabled(false);
+        layer.sync(opsFor([a]).list);
+        expect(mesh.visible).toBe(false);
+        layer.setXrayEnabled(true);
+        layer.sync(opsFor([a]).list);
+        expect(mesh.visible).toBe(true);
+        a.hp = 0; a.deathTimer = 0.2;
+        layer.sync(opsFor([a]).list);
+        expect(mesh.visible, '屍體沒有剪影').toBe(false);
+    });
+
+    it('剪影材質：不寫深度、深度反向（比已有深度遠才畫）、只畫模板是 NONE 的像素；單位本體寫 UNIT', () => {
+        const a = agent('xs', Team.BLUE, 0, 0);
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a]).list);
+        const xray = xrayMeshes(layer)[0].material as MeshBasicMaterial;
+        expect(xray.depthWrite).toBe(false);
+        expect(xray.depthFunc).toBe(GreaterDepth);
+        expect(xray.stencilFunc).toBe(EqualStencilFunc);
+        expect(xray.stencilRef).toBe(R3D_STENCIL.NONE);
+        const body = meshOf(layer, a).material as MeshToonMaterial;
+        expect(body.stencilWrite).toBe(true);
+        expect(body.stencilRef).toBe(R3D_STENCIL.UNIT);
+    });
+
+    it('拿掉單位時剪影網格一起拿掉', () => {
+        const a = agent('xr', Team.BLUE, 0, 0);
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a]).list);
+        expect(xrayMeshes(layer).length).toBe(1);
+        layer.sync(opsFor([]).list);
+        expect(xrayMeshes(layer).length).toBe(0);
     });
 });
 

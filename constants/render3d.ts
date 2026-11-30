@@ -297,6 +297,28 @@ export const R3D_UNIT = {
     RIM_POWER: 3,
     /** 邊緣光的顏色：偏冷的天光色，對應「暖主光＋冷環境光」的方向（開案書第 6 步 §2） */
     RIM_COLOR: 0xbcd4ff,
+    /**
+     * 被擋住的剪影（舊管線的 SilhouetteMask，RenderSpec §13）：顏色與透明度沿用舊管線的 UNIT_SPRITE.silhouetteFill、
+     * UNIT_SPRITE.silhouetteAlpha，這裡只放新渲染器多出來的繪製參數。
+     * 排在橋那一層之後（橋的 renderOrder 是 0、對位標記是 R3D_MARKER 的 1）：障礙物先寫深度與模板，剪影才看得到它。
+     */
+    XRAY_RENDER_ORDER: 2,
+    /**
+     * 剪影的深度偏移（polygonOffset，往鏡頭）：剪影網格和單位本體是同一份幾何，偏移讓它在「比已有深度遠」的測試裡
+     * 不被自己（腳底和地面共面、浮點誤差）誤判成被擋住。偏移遠小於任何擋住單位的東西和單位之間的距離。
+     */
+    XRAY_DEPTH_OFFSET_FACTOR: -1,
+    XRAY_DEPTH_OFFSET_UNITS: -4,
+} as const;
+
+/**
+ * 模板緩衝的值（剪影用，只定義在這裡）：單位本體畫到的像素寫 UNIT；障礙物（寫深度的那一段）畫到的像素寫回 NONE
+ * （單位被它蓋住了）；剪影只畫在 NONE 的像素，畫了就加一，同一個像素只畫一層（不重疊加深）。
+ * 單位互相擋住的像素是 UNIT，所以單位擋單位不出剪影（和舊管線只對地塊與障礙物出剪影一致）。
+ */
+export const R3D_STENCIL = {
+    NONE: 0,
+    UNIT: 1,
 } as const;
 
 export const R3D_MARKER = {
@@ -332,6 +354,11 @@ export const R3D_BRIDGE = {
     MAX_CLIP_PLANES: 12,
     /** 頂點緩衝一次長多少個四邊形 */
     CAPACITY_STEP: 256,
+    /**
+     * 障礙物那一段（OBSTACLE、不透明度混合）寫深度，片段不透明度低於這個值的丟掉（不寫深度也不畫）：
+     * 單位被它擋住的部分才有深度可比（剪影）。soft 邊緣的半透明像素只混色、不寫深度。
+     */
+    OBSTACLE_ALPHA_CUT: 0.5,
 } as const;
 
 /**
