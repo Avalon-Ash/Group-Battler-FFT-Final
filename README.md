@@ -148,7 +148,7 @@ TACTICAL.OS 是一套可在瀏覽器中執行的 **5v5 Hex 戰術設計驗證平
 │   ├── render3d/            ← 新的全 3D 渲染器（three.js，旗標 ?r3d=1；backend/、lighting/、scene/terrain/）
 │   ├── graphics/            ← 程序化材質（materials/NoiseLib、MaterialPainter）、Token／環境 Sprite 工廠
 │   ├── audio/AudioEngine.ts ← Web Audio 共享引擎（擁有者計數、BGM 請求序號、手勢與被打斷後喚醒）
-│   ├── events/              ← EventBus、GameEventPool（物件池，避免 GC 壓力）
+│   ├── events/              ← EventBus、GameEventPool（事件工廠 createGameEvent，沒有物件池）
 │   ├── math/                ← VisualMath（ISO 座標 SSOT）、PointerProjector（指標逆投影）、rng（可注入確定性隨機源）
 │   └── physics/             ← 單位物理、碰撞
 ├── components/              ← React UI：GameCanvas、HUD、戰場編輯器、Inspector 分頁、視窗系統、展示頁
