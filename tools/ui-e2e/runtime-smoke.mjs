@@ -56,7 +56,8 @@ const START_TEXT = 'START SIMULATION';
 const DICE_TITLE = '隨機生成戰場與陣容'; // 隨機生成戰場與陣容
 
 const launchBrowser = async () => {
-    const args = ['--enable-gpu-rasterization', '--ignore-gpu-blocklist'];
+    // 固定用高效能顯示卡：這台無頭瀏覽器的預設顯示卡不固定，對位的逐像素比對與繪製數字會跟著變（顯示卡字串印在 r3d active 那一行）
+    const args = ['--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--force_high_performance_gpu'];
     if (process.env.E2E_BROWSER_PATH) {
         return chromium.launch({ executablePath: process.env.E2E_BROWSER_PATH, headless: true, args });
     }

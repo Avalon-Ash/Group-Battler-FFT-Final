@@ -21,6 +21,8 @@
       "command(npm run audit:ui -- all)",
       "command(node tools/ui-e2e/ui-gallery.e2e.mjs)",
       "command(npm run e2e:ui)",
+      "command(npm run e2e:ui:r3d)",
+      "command(npm run e2e:play:r3d)",
       "command(npm run balance:fingerprint)",
       "command(npm run perf:guard)",
       "command(node tools/ui-e2e/runtime-smoke.mjs)",

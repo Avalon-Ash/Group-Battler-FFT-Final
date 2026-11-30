@@ -11,6 +11,10 @@
     "test": "vitest run",
     "e2e:ui": "node tools/ui-e2e/windows.e2e.mjs",
     "e2e:play": "node tools/ui-e2e/windows.e2e.mjs --only=play",
+
+    "e2e:ui:r3d": "node tools/ui-e2e/windows.e2e.mjs --r3d",
+
+    "e2e:play:r3d": "node tools/ui-e2e/windows.e2e.mjs --only=play --r3d",
     "e2e:gallery": "node tools/ui-e2e/ui-gallery.e2e.mjs",
     "audit:ui": "node tools/ui-e2e/ui-audit-static.mjs",
     "perf:profile": "node tools/ui-e2e/perf-profile.mjs",

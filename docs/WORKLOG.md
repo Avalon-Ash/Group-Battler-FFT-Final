@@ -1776,3 +1776,10 @@
   - 量測點 A 的長跑（`bench=auto` 三份回放各跑完）沒做；使用者 11-30：實機最後一起測。
   - 畫布記帳 335 MB（上限 384）：舊的圖集與零件 store 在新渲染器下照樣建畫布，第 7 步清。
 - **回退**：`git revert` 這一步的 commit（`ddb1ed44`..本節那一個）；`drawPart` 的 `ground`（`2e343db3`）是等價改寫，可以留。
+
+### ER. 2026-11-30 新渲染器第 5 步：HUD 與戰術疊層的收尾（主席 Fable 5.2，分支 `feat/r3d-bridge`，接在 EQ 之後，沒合併沒 push；開案書 `docs/plans/render-arch.md` §5.1 第 5 步）
+- **結論**：疊法第 1 步就做了（主畫布清成透明疊在 GL 畫布上，`RenderPipeline.drawOverlays` 照原樣呼叫），這一步沒有要新寫的程式；做的是在新渲染器下把整套介面測試跑一遍，確認疊層與 HUD 的功能都在。
+- **數字**：`npm run e2e:ui:r3d`（`windows.e2e.mjs --r3d`，網址帶 `r3d=1`）377 項過、1 項紅；紅的是「no console/page errors」的 `touchmove` 主控台訊息，11-29 在 `main` 不帶旗標就有（HANDOFF §2 0b）。PLAY 的操控、瞄準、觸控、回放、編輯器、Inspector 各組在新渲染器下都過。
+- **工具**：`windows.e2e.mjs` 加 `--r3d`，npm script `e2e:ui:r3d`、`e2e:play:r3d`；`runtime-smoke` 固定用高效能顯示卡（指揮 11-30 重跑時落在 AMD 內顯；現在顯示卡字串印在「r3d active」那一行，這次是 RTX 4070）。`r3d:shots`、`bench:check` 經 `lib/perf-common` 本來就固定；`ios:sim` 的限制趟故意用內顯。
+- **主畫布的解析度**：手機上限 DPR 2 本來就是（`RENDER_QUALITY.MAX_DPR`）；`runtime-smoke` 的觸控頁量到主畫布 DPR 2、世界 1.5（worldScale 0.75）。
+- **測試看不到、新渲染器下還缺的**（都掛在舊的精靈繪製上，新渲染器不畫精靈；排進第 7 步）：PLAY 主角的輪廓光（`UnitOutlinePass` 由 `SpriteUnitRenderer` 餵）；變羊的羊（`PolymorphPainter`）；殘影與剪影。還畫在 2D 疊層、之後要搬進 GL 的：奧義命中光爆（`UltWorldRenderer`）；震動色差、勝利與轉場的模糊、色調分級（第 6 步的後製）。
