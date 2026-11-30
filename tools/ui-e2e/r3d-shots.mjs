@@ -4,6 +4,8 @@
  * 每個地形：固定種子重抽同尺寸的地圖、清空單位、鏡頭對到整個戰場，拍「合成畫面」與「只有 GL 畫布」各一張；
  * 在 GL 那張上取每格頂面中心的小塊量亮度（Rec.709，0～255；只取看得到整個頂面的格）。
  * 檢查（不過就退出碼 1）：
+ *   0. 地塊外觀（只量 GL 那張，五個地形每個都判）：朝光側面 ÷ 背光側面的平均亮度 ≥ SIDE_LIT_RATIO_MIN；單格頂面內的亮度標準差
+ *      ≥ TOP_STD_MIN；頂面中心平均亮度（沒被擋住、不在影子裡的格）在 TOP_LUMA_BUDGET 內；繪製呼叫數不比改前（TERRAIN_ONLY_CALLS）多。取樣位置見 planShading。
  *   1. 漂浮：戰鬥時間往前 FLOAT_STEP_S 秒再拍一張 GL，漂浮地形（VisualMath.isFloatingBiome）要有像素變動、其他地形要完全相同。
  *   2. 頁面沒有錯誤、新渲染器 active、穩態以畫布為來源的貼圖上傳 0 次。
  * 轉場與崩塌只拍圖給人看（最後一個地形上）：
@@ -41,6 +43,48 @@ const FIT_MARGIN = 0.88;
 /** 頂面亮度取樣：格心周圍的半邊長（像素） */
 const LUMA_PATCH = 3;
 const FLOAT_STEP_S = 1.0;
+/**
+ * 地塊外觀的取樣與門檻（開案書 look.md §4 A 項）。
+ * 側面：只取「這一面外面沒有鄰格、或鄰格比它低很多」的柱子，在頂面外緣往下 SIDE_SAMPLE_DEPTH 場景單位處取一小塊；
+ *   朝光面＝前向（朝鏡頭）的面裡法線與主光水平分量內積最大的，背光面＝最小的。
+ * 頂面：只取六個鄰格都不比它高的柱子（頂面不被擋、不被鄰格的影子切到），在格心周圍半徑 TOP_SAMPLE_RADIUS（佔六角外接圓半徑的比例）
+ *   的橢圓內取每個像素的亮度求標準差，再對柱子平均。
+ */
+const SIDE_LIT_RATIO_MIN = 1.4;
+const TOP_STD_MIN = 4;
+const TOP_LUMA_BUDGET = { min: 45, max: 90 };
+const SIDE_SAMPLE_DEPTH = 0.3;
+const SIDE_PATCH = 3;
+const SIDE_MIN_SAMPLES = 3;
+const TOP_SAMPLE_RADIUS = 0.55;
+const TOP_MIN_TILES = 5;
+/** 改前（e8d21571）只有地塊時的繪製呼叫數（陰影、後製、三個地塊材質）：外觀改動不得讓它變多 */
+const TERRAIN_ONLY_CALLS = 23;
+/** 取平均前先丟掉偏離中位數太多的樣本（被別的東西擋住的）：只留 [中位數 ÷ 這個值, 中位數 × 這個值] */
+const OUTLIER_FACTOR = 2;
+/** 朝鏡頭的面：法線的朝前（+Z）分量大於這個值 */
+const FRONT_MIN_NZ = 0.2;
+/** 找這一面外面的鄰格：離這一格的距離不超過最近鄰距離的這個倍數、方向與法線的夾角餘弦大於這個值 */
+const NEIGHBOR_DIST_MAX = 1.2;
+const NEIGHBOR_COS_MIN = 0.8;
+/** 拍參考圖前先等畫面穩：連拍兩張相同才算，最多重試這麼多次、每次隔這麼久（毫秒） */
+const SETTLE_SHOTS_MAX = 8;
+const SETTLE_GAP_MS = 150;
+/** 等鏡頭停住：連續這麼久（毫秒）位置（世界像素）與縮放的變動都小於容許值，最多等這麼久 */
+const CAMERA_STILL_MS = 700;
+const CAMERA_MAX_MS = 8000;
+const CAMERA_EPS_PX = 0.01;
+const CAMERA_EPS_ZOOM = 0.00001;
+/** 影子的方向範圍：施影柱子的方向與主光水平方向夾角的餘弦大於這個值才算（六角柱的寬度） */
+const SHADOW_COS_MIN = 0.5;
+/**
+ * 會蓋住取樣點的前方格：在這一格前方（離最近鄰距離 COVER_DY_MIN～COVER_DY_MAX 倍），往取樣的那一面的外側最多 COVER_DX_MAX 倍、
+ * 往另一側最多 COVER_DX_MIN 倍，而且頂面不比取樣點低。
+ */
+const COVER_DY_MIN = 0.3;
+const COVER_DY_MAX = 8;
+const COVER_DX_MIN = 0.3;
+const COVER_DX_MAX = 1.2;
 /** 轉場拍幾張、隔多久（毫秒） */
 const TRANSITION_SHOTS = 3;
 const TRANSITION_GAP_MS = 180;
@@ -78,8 +122,72 @@ if (!state.startsWith('active')) failures.push(`r3d not active: ${state}`);
 
 /** 換成指定地形的空戰場、鏡頭對到整個戰場；回傳每格頂面中心在畫面上的點 */
 async function setBiome(biome) {
-    return page.evaluate(async ({ biome, MAP, SEED, FIT_MARGIN }) => {
+    return page.evaluate(async ({ biome, MAP, SEED, FIT_MARGIN, SHADING }) => {
         const e = window.__TACTICAL_ENGINE__;
+        /** 地塊外觀的取樣計畫（在頁面裡，因為要讀六角外形、地圖格與主光方向；回傳畫面上的點，由工具端量亮度） */
+        async function planShading(e, tiles) {
+            const { HEX_SIZE, ISO_SCALE_Y } = await import('/constants/geometry.ts');
+            const { R3D_LIGHT_DIR } = await import('/constants/render3d.ts');
+            const { HexGeometry } = await import('/engine/graphics/utils/HexGeometry.ts');
+            const { RenderOpType } = await import('/engine/renderers/RenderList.ts');
+            const verts = HexGeometry.getVertices(HEX_SIZE, false, e.mapConfig.layout);
+            const faces = verts.map((a, i) => {
+                const b = verts[(i + 1) % verts.length];
+                const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, len = Math.hypot(mx, my);
+                const nx = mx / len, nz = my / len;
+                return { mx, my, nx, nz, lit: nx * R3D_LIGHT_DIR.SUN[0] + nz * R3D_LIGHT_DIR.SUN[2], front: nz > SHADING.FRONT_MIN_NZ };
+            });
+            const front = faces.filter((f) => f.front).sort((p, q) => q.lit - p.lit);
+            const litFace = front[0], darkFace = front[front.length - 1];
+            const apothem = Math.hypot(litFace.mx, litFace.my);
+            const cosEl = Math.sqrt(1 - ISO_SCALE_Y * ISO_SCALE_Y);
+            // 主光的水平方向（朝光源）與仰角的正切
+            const sunH = Math.hypot(R3D_LIGHT_DIR.SUN[0], R3D_LIGHT_DIR.SUN[2]);
+            const sunX = R3D_LIGHT_DIR.SUN[0] / sunH, sunZ = R3D_LIGHT_DIR.SUN[2] / sunH, tanElevation = R3D_LIGHT_DIR.SUN[1] / sunH;
+            const ops = e.renderer.pipeline.worldOps;
+            const opOf = new Map();
+            for (let i = 0; i < ops.count; i++) if (ops.ops[i].type === RenderOpType.TERRAIN) opOf.set(`${ops.ops[i].tq},${ops.ops[i].tr}`, ops.ops[i]);
+            const project = window.__R3D__.project;
+            const spacing = Math.min(...tiles.slice(1).map((o) => Math.hypot(o.px - tiles[0].px, (o.py - tiles[0].py) / ISO_SCALE_Y)));
+            const scenePerPx = 1 / cosEl / HEX_SIZE;
+            const neighborOf = (t, f) => tiles.find((o) => {
+                if (o === t) return false;
+                const dx = o.px - t.px, dy = (o.py - t.py) / ISO_SCALE_Y, d = Math.hypot(dx, dy);
+                return d <= spacing * SHADING.NEIGHBOR_DIST_MAX && (dx * f.nx + dy * f.nz) / d > SHADING.NEIGHBOR_COS_MIN;
+            });
+            /** 這一格取樣點（高度 heightPx）會不會被別的柱子擋住（前方更高的柱子）或落在它們的影子裡（只有受光的面才算影子）；side＝面外側的左右方向 */
+            const blocked = (t, heightPx, side, shadowCounts) => tiles.some((o) => {
+                const oo = opOf.get(`${o.q},${o.r}`);
+                if (o === t || !oo) return false;
+                const dx = (o.px - t.px), dy = (o.py - t.py) / ISO_SCALE_Y, dist = Math.hypot(dx, dy);
+                const above = (oo.th - heightPx) * scenePerPx;
+                if (above <= 0) return false;
+                const covers = dy > spacing * SHADING.COVER_DY_MIN && dy <= spacing * SHADING.COVER_DY_MAX
+                    && dx * side >= -spacing * SHADING.COVER_DX_MIN && dx * side <= spacing * SHADING.COVER_DX_MAX;
+                const shades = shadowCounts && (dx * sunX + dy * sunZ) / dist > SHADING.SHADOW_COS_MIN
+                    && above > (Math.max(0, dist - apothem) / HEX_SIZE) * tanElevation;
+                return covers || shades;
+            });
+            const view = { w: window.innerWidth, h: window.innerHeight };
+            const inView = (x, y, pad) => x - pad > 0 && x + pad < view.w && y - pad > 0 && y + pad < view.h;
+            const topPatches = [], lit = [], dark = [];
+            const sampleDropPx = SHADING.SIDE_DEPTH / scenePerPx;
+            for (const t of tiles) {
+                const op = opOf.get(`${t.q},${t.r}`);
+                if (!op) continue;
+                const c = project(t.px, op.ty, op.th);
+                const rx = Math.abs(project(t.px + SHADING.TOP_RADIUS * HEX_SIZE, op.ty, op.th).x - c.x);
+                const ry = Math.abs(project(t.px, op.ty + SHADING.TOP_RADIUS * HEX_SIZE * ISO_SCALE_Y, op.th).y - c.y);
+                if (inView(c.x, c.y, Math.max(rx, ry)) && !blocked(t, op.th, 0, true)) topPatches.push({ x: c.x, y: c.y, rx, ry });
+                // 側面：外面沒有鄰格（一路露到虛空），取樣點不被擋、朝光的那面也不在影子裡
+                for (const [face, list, shadowCounts] of [[litFace, lit, true], [darkFace, dark, false]]) {
+                    if (neighborOf(t, face) || blocked(t, op.th - sampleDropPx, Math.sign(face.mx), shadowCounts)) continue;
+                    const p = project(t.px + face.mx, op.ty + face.my * ISO_SCALE_Y, op.th - sampleDropPx);
+                    if (inView(p.x, p.y, SHADING.PATCH)) list.push({ x: p.x, y: p.y });
+                }
+            }
+            return { topPatches, lit, dark };
+        }
         (await import('/engine/math/rng.ts')).seedSetupStream(SEED);
         e.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
         e.bus.emit('UI_COMMAND', { type: 'RANDOMIZE_MAP', w: MAP.w, h: MAP.h, layout: 'FLAT', sceneId: biome, randomizeScene: false });
@@ -100,9 +208,21 @@ async function setBiome(biome) {
         const rect = main.getBoundingClientRect();
         const pad = 96;
         const zoom = Math.min(rect.width / (maxX - minX + pad * 2), rect.height / (maxY - minY + pad * 3)) * FIT_MARGIN;
-        e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: (minX + maxX) / 2, y: (minY + maxY) / 2 + pad / 2, zoom });
-        await frame(); await frame(); await frame();
+        // 鏡頭：換地圖後 React 的 centerCamera 會晚一點把鏡頭置中到全圖（hooks/useGameCamera），所以先等它動完，
+        // 再下我們的指令、再等一次；等的標準是「連續 CAMERA_STILL_MS 毫秒位置與縮放都沒變」，之後算的畫面座標才對得上截圖
         const cam = e.renderer.camera;
+        const waitStill = async () => {
+            const t0 = performance.now();
+            let lastMove = t0, last = { x: NaN, y: NaN, zoom: NaN };
+            while (performance.now() - lastMove < SHADING.CAMERA_STILL_MS && performance.now() - t0 < SHADING.CAMERA_MAX_MS) {
+                await frame();
+                if (Math.abs(cam.x - last.x) > SHADING.CAMERA_EPS_PX || Math.abs(cam.y - last.y) > SHADING.CAMERA_EPS_PX || Math.abs(cam.zoom - last.zoom) > SHADING.CAMERA_EPS_ZOOM) lastMove = performance.now();
+                last = { x: cam.x, y: cam.y, zoom: cam.zoom };
+            }
+        };
+        await waitStill();
+        e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: (minX + maxX) / 2, y: (minY + maxY) / 2 + pad / 2, zoom });
+        await waitStill();
         const tops = tiles.map((t) => ({
             q: t.q, r: t.r, h: t.h,
             x: rect.left + (t.px - cam.x) * cam.zoom + rect.width / 2,
@@ -110,8 +230,9 @@ async function setBiome(biome) {
         }));
         // 這個地形會不會漂浮問 SSOT，不在工具裡另列一份
         const floating = (await import('/engine/math/VisualMath.ts')).VisualMath.isFloatingBiome(e.currentScene.textureType);
-        return { scene: e.currentScene.id, texture: e.currentScene.textureType, tiles: tiles.length, zoom: cam.zoom, tops, floating };
-    }, { biome, MAP, SEED, FIT_MARGIN });
+        const plan = await planShading(e, tiles);
+        return { scene: e.currentScene.id, texture: e.currentScene.textureType, tiles: tiles.length, zoom: cam.zoom, cam: { x: cam.x, y: cam.y, zoom: cam.zoom }, tops, floating, plan };
+    }, { biome, MAP, SEED, FIT_MARGIN, SHADING: { TOP_RADIUS: TOP_SAMPLE_RADIUS, SIDE_DEPTH: SIDE_SAMPLE_DEPTH, PATCH: SIDE_PATCH, FRONT_MIN_NZ, NEIGHBOR_DIST_MAX, NEIGHBOR_COS_MIN, COVER_DY_MIN, COVER_DY_MAX, COVER_DX_MIN, COVER_DX_MAX, SHADOW_COS_MIN, CAMERA_STILL_MS, CAMERA_MAX_MS, CAMERA_EPS_PX, CAMERA_EPS_ZOOM } });
 }
 
 /** 只留 GL 畫布再截圖（2D 疊層與工具列都藏起來） */
@@ -153,6 +274,47 @@ async function topLuma(buf, tops) {
     return { tiles: values.length, mean: round(mean), min: round(values[0] ?? 0), max: round(values[values.length - 1] ?? 0) };
 }
 
+const lumaAt = (data, width, x, y) => { const i = (y * width + x) * 3; return 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]; };
+const round1 = (v) => Math.round(v * 10) / 10;
+
+/** 偏離中位數太多的樣本丟掉再平均 */
+function trimmedMean(values) {
+    if (!values.length) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    const kept = values.filter((v) => v >= median / OUTLIER_FACTOR && v <= median * OUTLIER_FACTOR);
+    return kept.reduce((a, b) => a + b, 0) / Math.max(1, kept.length);
+}
+
+/** 地塊外觀的數字（取樣計畫在 planShading）：朝光側面 ÷ 背光側面、單格頂面內亮度標準差 */
+async function measureShading(buf, plan) {
+    const { data, info } = await raw(buf);
+    const patchMean = (p, half = SIDE_PATCH) => {
+        let sum = 0, n = 0;
+        for (let y = Math.round(p.y) - half; y <= Math.round(p.y) + half; y++) for (let x = Math.round(p.x) - half; x <= Math.round(p.x) + half; x++) { sum += lumaAt(data, info.width, x, y); n++; }
+        return sum / n;
+    };
+    const lit = trimmedMean(plan.lit.map(patchMean));
+    const dark = trimmedMean(plan.dark.map(patchMean));
+    const stds = plan.topPatches.map((p) => {
+        let sum = 0, sum2 = 0, n = 0;
+        for (let y = Math.ceil(p.y - p.ry); y <= Math.floor(p.y + p.ry); y++) for (let x = Math.ceil(p.x - p.rx); x <= Math.floor(p.x + p.rx); x++) {
+            const u = (x - p.x) / p.rx, v = (y - p.y) / p.ry;
+            if (u * u + v * v > 1) continue;
+            const l = lumaAt(data, info.width, x, y);
+            sum += l; sum2 += l * l; n++;
+        }
+        return Math.sqrt(Math.max(0, sum2 / n - (sum / n) ** 2));
+    });
+    // 頂面中心亮度（預算 TOP_LUMA_BUDGET）：只算沒被前方柱子擋住、也不在影子裡的格（被擋與在影子裡的亮度不是這個地形的底色）
+    const topMean = plan.topPatches.length ? plan.topPatches.reduce((sum, p) => sum + patchMean(p, LUMA_PATCH), 0) / plan.topPatches.length : 0;
+    return {
+        topMean: round1(topMean), litSamples: plan.lit.length, darkSamples: plan.dark.length, litLuma: round1(lit), darkLuma: round1(dark),
+        sideRatio: dark > 0 ? Math.round((lit / dark) * 100) / 100 : Infinity,
+        topStdTiles: stds.length, topStd: round1(stds.reduce((a, b) => a + b, 0) / Math.max(1, stds.length)),
+    };
+}
+
 async function changedPixels(a, b) {
     const [ra, rb] = await Promise.all([raw(a), raw(b)]);
     let n = 0;
@@ -173,8 +335,19 @@ for (const biome of biomes) {
         .catch(() => failures.push(`${biome}: look did not settle`));
     await page.waitForTimeout(100);
     await page.screenshot({ path: join(out, `${biome}.png`) });
+    // 影子等延遲更新的東西要先走完：連拍兩張相同才算穩（時間沒動時畫面該完全不動），拍不穩就讓後面的漂浮檢查去報
+    for (let i = 0; i < SETTLE_SHOTS_MAX && (await changedPixels(await shotGl(), await shotGl())) !== 0; i++) await page.waitForTimeout(SETTLE_GAP_MS);
     const gl = await shotGl(join(out, `${biome}_gl.png`));
+    // 取樣計畫是在鏡頭停住時算的：拍照時鏡頭、戰鬥時間都不能動，否則量到的是別的位置
+    const camNow = await page.evaluate(() => { const c = window.__TACTICAL_ENGINE__.renderer.camera; return { x: c.x, y: c.y, zoom: c.zoom }; });
+    if (Math.abs(camNow.x - info.cam.x) > CAMERA_EPS_PX || Math.abs(camNow.y - info.cam.y) > CAMERA_EPS_PX || Math.abs(camNow.zoom - info.cam.zoom) > CAMERA_EPS_ZOOM) failures.push(`${biome}: camera moved between the sample plan and the shot (${JSON.stringify(info.cam)} -> ${JSON.stringify(camNow)})`);
     const luma = await topLuma(gl, info.tops);
+    const shading = await measureShading(gl, info.plan);
+    if (shading.litSamples < SIDE_MIN_SAMPLES || shading.darkSamples < SIDE_MIN_SAMPLES) failures.push(`${biome}: side samples lit ${shading.litSamples} dark ${shading.darkSamples} (< ${SIDE_MIN_SAMPLES})`);
+    else if (!(shading.sideRatio >= SIDE_LIT_RATIO_MIN)) failures.push(`${biome}: lit/dark side luma ${shading.litLuma}/${shading.darkLuma} = ${shading.sideRatio} < ${SIDE_LIT_RATIO_MIN}`);
+    if (shading.topStdTiles < TOP_MIN_TILES) failures.push(`${biome}: only ${shading.topStdTiles} tiles for the top std (< ${TOP_MIN_TILES})`);
+    else if (!(shading.topStd >= TOP_STD_MIN)) failures.push(`${biome}: top luma std ${shading.topStd} < ${TOP_STD_MIN}`);
+    if (!(shading.topMean >= TOP_LUMA_BUDGET.min && shading.topMean <= TOP_LUMA_BUDGET.max)) failures.push(`${biome}: top luma mean ${shading.topMean} outside ${TOP_LUMA_BUDGET.min}..${TOP_LUMA_BUDGET.max}`);
     // 漂浮：只把戰鬥時間往前推（編輯模式下它不會自己走），其他都不動
     await page.evaluate((dt) => { window.__TACTICAL_ENGINE__.battleTime += dt; }, FLOAT_STEP_S);
     await page.waitForTimeout(120);
@@ -184,8 +357,10 @@ for (const biome of biomes) {
     if (!info.floating && moved !== 0) failures.push(`${biome}: static biome changed ${moved} px with nothing moving`);
     const r3d = await page.evaluate(() => window.__R3D__.info());
     if (r3d.tiles !== info.tiles) failures.push(`${biome}: drew ${r3d.tiles} tile columns, map has ${info.tiles}`);
-    report.biomes[biome] = { tiles: info.tiles, zoom: Math.round(info.zoom * 1000) / 1000, topLuma: luma, floatChangedPx: moved, calls: r3d.calls, triangles: r3d.triangles };
-    console.log(`[r3d-shots] ${biome}: tiles ${info.tiles} zoom ${info.zoom.toFixed(3)} top luma mean ${luma.mean} (min ${luma.min} max ${luma.max}, ${luma.tiles} tiles) float moved ${moved} px, calls ${r3d.calls}`);
+    if (r3d.calls > TERRAIN_ONLY_CALLS) failures.push(`${biome}: ${r3d.calls} draw calls > ${TERRAIN_ONLY_CALLS} (terrain-only baseline)`);
+    report.biomes[biome] = { tiles: info.tiles, zoom: Math.round(info.zoom * 1000) / 1000, topLuma: luma, shading, floatChangedPx: moved, calls: r3d.calls, triangles: r3d.triangles };
+    console.log(`[r3d-shots] ${biome}: tiles ${info.tiles} zoom ${info.zoom.toFixed(3)} top luma mean ${luma.mean} (all tiles; unblocked ${shading.topMean}) (min ${luma.min} max ${luma.max}, ${luma.tiles} tiles) float moved ${moved} px, calls ${r3d.calls}`);
+    console.log(`[r3d-shots] ${biome}: side lit ${shading.litLuma} (${shading.litSamples}) dark ${shading.darkLuma} (${shading.darkSamples}) ratio ${shading.sideRatio}; top std ${shading.topStd} (${shading.topStdTiles} tiles)`);
 }
 
 // 轉場：暫時蓋掉 matchFlow.transition（渲染器每幀讀它），拍完還原

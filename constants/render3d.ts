@@ -69,14 +69,35 @@ export const R3D_TILE = {
     /** 頂面邊緣的頂點色（中心是 1）：每格中間亮、邊上暗一點，整片頂面才不是同一個顏色 */
     TOP_EDGE_SHADE: 0.84,
     /** 側面的頂點色：越往下越暗（烘進頂點的接觸遮蔽；柱底融進暗色的背景） */
-    SIDE_TOP_SHADE: 0.85,
-    SIDE_BOTTOM_SHADE: 0.12,
+    SIDE_TOP_SHADE: 0.95,
+    SIDE_BOTTOM_SHADE: 0.3,
     /** 柱子在高度 0 以下再往下延伸多深（場景單位；舊管線的島嶼底座約 55～120 世界像素） */
     BASE_DEPTH: 2.4,
     /** 每格亮度雜訊的種子（engine/math/hash 的 floatXorHash2） */
     TOP_JITTER_SEED: 4177,
     /** instance 緩衝一次配幾根的倍數（格數變多時整批重建，不逐根長） */
     CAPACITY_STEP: 64,
+    /**
+     * 側面的地層色帶（engine/render3d/scene/terrain/TerrainShading）：從格線外緣往下算，第一層到哪、第二層到哪（場景單位）。
+     * 三層的顏色在群系表（tileSide、tileSideMid、tileSideLow）；交界每根柱子各抖動 ±STRATA_JITTER。
+     */
+    STRATA_ENDS: [0.7, 1.7],
+    STRATA_JITTER: 0.25,
+    /** 層與層交界的柔邊半寬（場景單位） */
+    STRATA_SOFT: 0.06,
+    /** 兩個交界的抖動各用 STRATA_SEED、STRATA_SEED + 1（floatXorHash2 的種子） */
+    STRATA_SEED: 6131,
+    /** 格與格之間的暗縫：側面最上緣的壓暗強度（0～1）與它往下延伸多深（場景單位） */
+    SEAM_SIDE: 0.5,
+    SEAM_SIDE_DEPTH: 0.12,
+    /** 暗縫在格線（倒角）外側：從倒角寬度的這個比例往外開始壓暗，到外緣壓到 SEAM_RIM（0～1）；不超過格線亮邊本身 */
+    SEAM_RIM_FROM: 0.55,
+    SEAM_RIM: 0.7,
+    /** 頂面細粒（群系表 patGrain）的頻率＝圖樣尺度（patScale）乘這個倍數 */
+    PATTERN_GRAIN_RATIO: 5,
+    /** 頂面圖樣的裂紋線寬（Voronoi 最近兩個格點距離差，格點間距為 1）與它的平均覆蓋（用來把圖樣置中，整體亮度不跟著幅度跑） */
+    PATTERN_CRACK_WIDTH: 0.12,
+    PATTERN_CRACK_MEAN: 0.2,
 } as const;
 
 /** 群系表的一列：一個地形的光、霧、曝光與地塊配色（顏色是 sRGB 十六進位） */
@@ -98,9 +119,21 @@ export interface R3dBiome {
     fogFar: number;
     /** 色調映射前的曝光 */
     exposure: number;
-    /** 地塊頂面與側面的底色 */
+    /** 地塊頂面與側面的底色；側面由上往下分三層：tileSide（最上）、tileSideMid、tileSideLow（地層色帶，R3D_TILE.STRATA_*） */
     tileTop: number;
     tileSide: number;
+    tileSideMid: number;
+    tileSideLow: number;
+    /**
+     * 頂面圖樣（世界座標取樣的程序雜訊，跨格連續）：圖樣色 tilePattern（相對 tileTop 的色偏）、
+     * 尺度 patScale（每場景單位幾個圖樣週期）、幅度 patAmp（0～1，色偏乘上它）、
+     * 裂紋比例 patCells（0＝柔和斑塊、1＝裂紋線）、細粒 patGrain（高頻亮度起伏的幅度，±比例）。
+     */
+    tilePattern: number;
+    patScale: number;
+    patAmp: number;
+    patCells: number;
+    patGrain: number;
     /** 格線（頂面外圈的倒角）的顏色，與它自己發多少光（0＝只受光；格線是玩法資訊，不該被環境壓到看不見） */
     tileRim: number;
     rimGlow: number;
@@ -119,10 +152,11 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         background: 0x05060f,
         hemiSky: 0x7a7ea8, hemiGround: 0x1b1a3c, hemiIntensity: 1.15,
         sunColor: 0xffcdb4, sunIntensity: 2.6,
-        fillColor: 0x5a4fb0, fillIntensity: 0.4,
+        fillColor: 0x5a4fb0, fillIntensity: 1,
         fogColor: 0x121433, fogFar: 0.5,
         exposure: 1.1,
-        tileTop: 0x4a5078, tileSide: 0x2b2e4e,
+        tileTop: 0x4a5078, tileSide: 0x2b2e4e, tileSideMid: 0x3b3a66, tileSideLow: 0x22234a,
+        tilePattern: 0x7a84d0, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
         tileRim: 0x6f8cff, rimGlow: 0.32,
         topJitter: 0.1,
     },
@@ -130,10 +164,11 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         background: 0x08120f,
         hemiSky: 0x848e98, hemiGround: 0x1f2a1c, hemiIntensity: 1.2,
         sunColor: 0xffc58a, sunIntensity: 3.1,
-        fillColor: 0x3f6f78, fillIntensity: 0.35,
+        fillColor: 0x3f6f78, fillIntensity: 0.88,
         fogColor: 0x10221d, fogFar: 0.45,
         exposure: 1.1,
-        tileTop: 0x3c6848, tileSide: 0x3c3026,
+        tileTop: 0x3c6848, tileSide: 0x4a3a2a, tileSideMid: 0x3c3026, tileSideLow: 0x302a2c,
+        tilePattern: 0x6e9a5a, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
         tileRim: 0x86b070, rimGlow: 0.14,
         topJitter: 0.12,
     },
@@ -141,10 +176,11 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         background: 0x06101e,
         hemiSky: 0x86a6d6, hemiGround: 0x1c2c46, hemiIntensity: 1.2,
         sunColor: 0xffdcb8, sunIntensity: 2.4,
-        fillColor: 0x5a86c8, fillIntensity: 0.35,
+        fillColor: 0x5a86c8, fillIntensity: 0.88,
         fogColor: 0x0f2238, fogFar: 0.5,
         exposure: 1.0,
-        tileTop: 0x5c7aa2, tileSide: 0x34547e,
+        tileTop: 0x466088, tileSide: 0x4a6a96, tileSideMid: 0x34547e, tileSideLow: 0x264264,
+        tilePattern: 0x6c8dba, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
         tileRim: 0xbfe0ff, rimGlow: 0.1,
         topJitter: 0.08,
     },
@@ -152,10 +188,11 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         background: 0x100505,
         hemiSky: 0x74667a, hemiGround: 0xb23c0c, hemiIntensity: 1.25,
         sunColor: 0xffc09a, sunIntensity: 2.8,
-        fillColor: 0xff5a2a, fillIntensity: 0.3,
+        fillColor: 0xff5a2a, fillIntensity: 0.75,
         fogColor: 0x280b07, fogFar: 0.5,
         exposure: 1.1,
-        tileTop: 0x463c42, tileSide: 0x5c2618,
+        tileTop: 0x5e5158, tileSide: 0x44302e, tileSideMid: 0x5c2618, tileSideLow: 0x6e2a12,
+        tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xff6a1e, rimGlow: 0.3,
         topJitter: 0.12,
     },
@@ -163,10 +200,11 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         background: 0x120d09,
         hemiSky: 0x8c96c0, hemiGround: 0x3a2a1c, hemiIntensity: 1.2,
         sunColor: 0xffb878, sunIntensity: 2.9,
-        fillColor: 0x6a5a8c, fillIntensity: 0.35,
+        fillColor: 0x6a5a8c, fillIntensity: 0.88,
         fogColor: 0x281a11, fogFar: 0.45,
         exposure: 1.0,
-        tileTop: 0x806e50, tileSide: 0x5e4634,
+        tileTop: 0x736346, tileSide: 0x7a5e44, tileSideMid: 0x5e4634, tileSideLow: 0x6e4a38,
+        tilePattern: 0x887552, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.25,
         tileRim: 0xd8b27c, rimGlow: 0.12,
         topJitter: 0.1,
     },

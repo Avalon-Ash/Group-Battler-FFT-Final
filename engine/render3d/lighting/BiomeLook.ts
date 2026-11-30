@@ -1,7 +1,8 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  BiomeLook — 群系表唯一的套用點（開案書 §4.4）             ║
 // ║  職責：照目前的地形（SceneTheme.textureType）把群系表的    ║
-// ║        一列套到背景、霧、三盞光、曝光、地塊配色；換地形時  ║
+// ║        一列套到背景、霧、三盞光、曝光、地塊配色（含頂面圖樣、    ║
+// ║        側面地層色）；換地形時                              ║
 // ║        整組一起內插（R3D_BIOME_PARAM.BLEND_S）；第一次、   ║
 // ║        以及轉場中換的（黑幕蓋著，看不到舊的樣子）直接套用。║
 // ║  上游：constants/render3d.ts 的 R3D_BIOMES（唯一來源）。   ║
@@ -20,8 +21,8 @@ import { WorldSpace } from '../WorldSpace';
 type BiomeKey = SceneTheme['textureType'];
 
 /** 群系表的欄位分兩類（顏色、數值）；加欄位要加進其中一張，tests/Render3DBiome 會檢查沒有漏 */
-const COLOR_KEYS = ['background', 'hemiSky', 'hemiGround', 'sunColor', 'fillColor', 'fogColor', 'tileTop', 'tileSide', 'tileRim'] as const;
-const NUMBER_KEYS = ['hemiIntensity', 'sunIntensity', 'fillIntensity', 'fogFar', 'exposure', 'topJitter', 'rimGlow'] as const;
+const COLOR_KEYS = ['background', 'hemiSky', 'hemiGround', 'sunColor', 'fillColor', 'fogColor', 'tileTop', 'tileSide', 'tileSideMid', 'tileSideLow', 'tilePattern', 'tileRim'] as const;
+const NUMBER_KEYS = ['hemiIntensity', 'sunIntensity', 'fillIntensity', 'fogFar', 'exposure', 'topJitter', 'rimGlow', 'patScale', 'patAmp', 'patCells', 'patGrain'] as const;
 type ColorKey = typeof COLOR_KEYS[number];
 type NumberKey = typeof NUMBER_KEYS[number];
 
