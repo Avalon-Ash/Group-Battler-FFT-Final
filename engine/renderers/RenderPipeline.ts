@@ -55,6 +55,8 @@ import { getLightingPass } from './lighting/LightingGate';
 import type { LightingPass } from './lighting/LightingPass';
 import { statusArtStore } from './status/StatusArtStore';
 import { ccBodyStore } from './units/CcBodyStore';
+import type { StatusOrchestrator } from './status/StatusOrchestrator';
+import type { UnitRenderSystem } from '../presentation/unit/UnitSystem';
 import { VFX_BIOME_GAIN, RENDER_QUALITY, GAME_APP_PARAM, RENDER_PIPELINE_PARAM, BACKGROUND_FX } from "../../constants";
 
 let allAssetsReady = typeof Image === 'undefined';
@@ -71,6 +73,16 @@ void Promise.all([
         (window as unknown as { __ASSETS_READY__?: boolean }).__ASSETS_READY__ = true;
     }
 });
+
+/** RenderPipeline.bridgeInputs 的回傳（畫家橋的記錄端讀） */
+export interface BridgeInputs {
+    readonly ops: RenderOpsView;
+    readonly frames: UnitFrameStore;
+    readonly drape: GroundDrapeLayer;
+    readonly status: StatusOrchestrator;
+    readonly units: UnitRenderSystem;
+    readonly isTileValid: ((q: number, r: number) => boolean) | null;
+}
 
 export class RenderPipeline {
     private renderer: GameRenderer;
@@ -328,6 +340,21 @@ export class RenderPipeline {
      * prepareWorld 排好序的這一幀 op（唯讀）。新渲染器的地塊讀其中的 TERRAIN op：位置、轉場位移、漂浮、崩塌
      * 都已經在 op 裡（GridRenderStrategy），不另外算（RenderSpec §15）。下一次 prepareWorld 會覆寫。
      */
+    /**
+     * 畫家橋（engine/renderers/bridge/BridgeCapture，新渲染器才載入）要的這一幀的東西：prepareWorld 排好的 op、
+     * 單位快照、這一幀登記好的貼地鋪設、狀態零件層、單位的繪製入口、格子還在不在。唯讀；下一次 prepareWorld 會覆寫。
+     */
+    public bridgeInputs(): BridgeInputs {
+        return {
+            ops: this.renderList,
+            frames: this.frames,
+            drape: this.groundDrape,
+            status: this.renderer.statusOrchestrator,
+            units: this.renderer.unit,
+            isTileValid: this._isTileValid,
+        };
+    }
+
     public get worldOps(): RenderOpsView {
         return this.renderList;
     }

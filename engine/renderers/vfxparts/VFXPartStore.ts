@@ -19,6 +19,7 @@ import { createCanvas } from '../../graphics/CanvasUtils';
 import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
 import { type PartSpec, type PartKind, type PartLight, normalizePartSpec, partKey, partBounds, partBlend, partBakeScale, partLight, frameCountForTier, baseFrameCount, emblemCounterRotation } from './PartSpec';
 import { getPartLightSink } from '../lighting/PartLightSink';
+import { BridgePlane, UNMARKED_PLANE, planeMark } from '../bridge/PlaneMark';
 import { bakePart } from './PartBakers';
 
 export interface PartSprite {
@@ -196,6 +197,8 @@ export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: n
     const w = sprite.width * scale;
     const h = sprite.height * scale;
     const sy = opts.ground ? ISO_SCALE_Y : (opts.scaleY ?? 1);
+    // 貼圖的這一刻標明平面（記錄畫布讀它，ADR 0039）；貼完清掉
+    planeMark.current = opts.ground ? BridgePlane.GROUND : BridgePlane.UPRIGHT;
     if (opts.rotation || sy !== 1) {
         ctx.save();
         ctx.translate(x, y);
@@ -206,6 +209,7 @@ export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: n
     } else {
         ctx.drawImage(img, x - sprite.anchorX * scale, y - sprite.anchorY * scale, w, h);
     }
+    planeMark.current = UNMARKED_PLANE;
     ctx.globalAlpha = prevAlpha;
     ctx.globalCompositeOperation = prevBlend;
 }
