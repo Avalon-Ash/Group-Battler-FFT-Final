@@ -7,6 +7,11 @@
  *   0. 側面保底與熔岩裂芯（look.md A2）：背光面最暗取樣 ≥ SIDE_DARK_MIN；群系表有裂紋發光的地形，格內最亮 < 格線亮邊平均。
  *   0. 地塊外觀（只量 GL 那張，五個地形每個都判）：朝光側面 ÷ 背光側面的平均亮度 ≥ SIDE_LIT_RATIO_MIN；單格頂面內的亮度標準差
  *      ≥ TOP_STD_MIN；頂面中心平均亮度（沒被擋住、不在影子裡的格）在 TOP_LUMA_BUDGET 內；繪製呼叫數不比改前（TERRAIN_ONLY_CALLS）多。取樣位置見 planShading。
+ *   0. 影子（look.md B 項，五個地形每個都判；受控場景，見 shadowScene）：
+ *      高柱陣場景（稀疏的格點抬高 PILLAR_BLOCKS 層、其餘平地）：量「影子裡的頂面中心平均亮度 ÷ 同高度、沒在影子裡的頂面」
+ *      落在 SHADOW_RATIO、影內頂面的亮度標準差 ≥ SHADOW_STD_MIN；鏡頭平移整數像素 PAN_PX 前後，影子區對齊後差異像素比例 < PAN_DIFF_MAX。
+ *      單柱場景（一根 COLUMN_BLOCKS 層的高柱）：影子的兩條側邊與光的水平方向平行（直線），沿垂直方向取剖面（沿邊平均 EDGE_LINES 條），
+ *      亮度由 10% 到 90% 的過渡寬度 ≥ EDGE_WIDTH_MIN_PX 個畫面像素、而且單調（影子穿透率＝有影子 ÷ 同一批像素沒影子，百分比；從暗端往亮端的最大回落 ≤ EDGE_MONO_TOL 個百分點）。
  *   1. 漂浮：戰鬥時間往前 FLOAT_STEP_S 秒再拍一張 GL，漂浮地形（VisualMath.isFloatingBiome）要有像素變動、其他地形要完全相同。
  *   2. 頁面沒有錯誤、新渲染器 active、穩態以畫布為來源的貼圖上傳 0 次。
  * 轉場與崩塌只拍圖給人看（最後一個地形上）：
@@ -17,7 +22,7 @@
  *     戰鬥時間不動時連拍兩張完全相同、時間往前後畫面有變（動作由戰鬥時間導出）、穩態貼圖上傳 0（圖集在載入窗裡上傳）。
  *   units_battle.png：開打幾秒後的一張（只給人看）。
  *
- * 用法：node tools/ui-e2e/r3d-shots.mjs [--biome VOID ...] [--out r3d-shots] [--query '&k=v']
+ * 用法：node tools/ui-e2e/r3d-shots.mjs [--biome VOID ...] [--out r3d-shots] [--query '&k=v'] [--constrained] [--shadow-only]
  * 輸出：tools/ui-e2e/out/<out>/<BIOME>.png、<BIOME>_gl.png、transition_*.png、collapse.png、r3d-shots.json
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -36,7 +41,11 @@ const extraQuery = argList('--query')[0] ?? '';
 
 const ALL_BIOMES = ['VOID', 'FOREST', 'ICE', 'MAGMA', 'DESERT'];
 const biomes = argList('--biome').length ? argList('--biome') : ALL_BIOMES;
-const VIEWPORT = { width: 1600, height: 900 };
+/** --constrained：受限裝置（觸控，iPhone 14 Pro 的版面與 CSS 像素比的一半，世界解析度上限 1.5）：陰影圖 1024²、SceneLighting 用 R3D_SHADOW.RADIUS；--shadow-only：只做影子檢查 */
+const constrained = argv.includes('--constrained');
+const shadowOnly = argv.includes('--shadow-only');
+const CONSTRAINED_CONTEXT = { viewport: { width: 393, height: 852 }, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true };
+const VIEWPORT = constrained ? CONSTRAINED_CONTEXT.viewport : { width: 1600, height: 900 };
 const MAP = { w: 12, h: 8 };
 const SEED = 42;
 /** 鏡頭把戰場放進畫面時四周留的比例 */
@@ -89,6 +98,33 @@ const CAMERA_EPS_ZOOM = 0.00001;
 /** 影子的方向範圍：施影柱子的方向與主光水平方向夾角的餘弦大於這個值才算（六角柱的寬度） */
 const SHADOW_COS_MIN = 0.5;
 /**
+ * 影子檢查（look.md B 項）的受控場景與門檻。
+ * 高柱陣：格座標 (q − PILLAR_MUL × r) mod PILLAR_MOD ＝ 0 的格（均勻的稀疏格點）抬高 PILLAR_BLOCKS 層（BLOCK_HEIGHT），其餘平地；
+ *   平地格的 9 個點（格心加半徑 CLASS_RADIUS 的圓周 CLASS_POINTS 個，單位：六角外接圓半徑；ROW 是這個半徑也拿來當影子標準差的橢圓半徑）
+ *   朝光源走（步長 RAY_STEP，最遠到高柱頂的光線高度），全部碰到高柱＝影子格、全部碰不到＝受光格；
+ *   每個點朝鏡頭走（沿畫面往下的地面方向，仰角 asin(ISO_SCALE_Y)）碰到高柱的、也就是在畫面上被擋住的格不取。
+ *   影子格的頂面中心（LUMA_PATCH）平均亮度 ÷ 受光格的 ＝ 影內比；影子格的橢圓取樣亮度標準差再平均。
+ * 單柱：一根 COLUMN_BLOCKS 層的柱子；影子的側邊是六角頂點沿光的水平方向掃出來的直線，剖面取在這條線上離柱子 EDGE_TAU_MARGIN 以外、
+ *   同一格頂面內（離格心 ≤ EDGE_INTERIOR，避開格線）EDGE_LINES 條相距 EDGE_LINE_GAP 的平行線，剖面橫跨邊 ±EDGE_HALF_SPAN（單位：六角外接圓半徑），
+ *   取樣間隔 EDGE_STEP_PX 個畫面像素；兩端各 EDGE_PLATEAU_N 個樣本平均當暗、亮的平台，兩平台差不到 EDGE_MIN_DROP（相對亮平台）就不算有邊。
+ * 平移：鏡頭往右 PAN_PX 個畫面像素（世界像素＝PAN_PX ÷ 縮放），把後一張左移對齊；影子區＝影子格心周圍 PAN_REGION_RADIUS 的橢圓聯集；
+ *   任一色版差超過 PAN_CHANNEL_TOL 算差異像素。
+ */
+const SHADOW_PROBE = {
+    PILLAR_MOD: 7, PILLAR_MUL: 2, PILLAR_BLOCKS: 4, COLUMN_BLOCKS: 8,
+    CLASS_RADIUS: 0.45, CLASS_POINTS: 8, RAY_STEP: 0.05, CELL_RADIUS: 1.0,
+    EDGE_LINES: 5, EDGE_LINE_GAP: 0.1, EDGE_TAU_MARGIN: 0.4, EDGE_INTERIOR: 0.75, EDGE_HALF_SPAN: 0.4, EDGE_STEP_PX: 0.5,
+    EDGE_PLATEAU_N: 4, EDGE_MIN_DROP: 0.15,
+    PAN_PX: 1, PAN_REGION_RADIUS: 1.0, PAN_CHANNEL_TOL: 8,
+    SETTLE_FRAMES: 3,
+};
+const SHADOW_RATIO = { min: 0.35, max: 0.6 };
+const SHADOW_STD_MIN = 3;
+const EDGE_WIDTH_MIN_PX = 2;
+const EDGE_MONO_TOL = 2;
+const EDGE_MONO_MARGIN_PX = 1.5;
+const PAN_DIFF_MAX = 0.02;
+/**
  * 會蓋住取樣點的前方格：在這一格前方（離最近鄰距離 COVER_DY_MIN～COVER_DY_MAX 倍），往取樣的那一面的外側最多 COVER_DX_MAX 倍、
  * 往另一側最多 COVER_DX_MIN 倍，而且頂面不比取樣點低。
  */
@@ -114,7 +150,7 @@ const UNIT_BATTLE_MS = 3500;
 const failures = [];
 const { server, port } = await startServer(3231);
 const browser = await launchBrowser({ headed: false, unthrottled: false });
-const ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+const ctx = await browser.newContext(constrained ? CONSTRAINED_CONTEXT : { viewport: VIEWPORT, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(String(e)));
@@ -358,10 +394,313 @@ async function changedPixels(a, b) {
     return n;
 }
 
-const report = { state, viewport: VIEWPORT, biomes: {}, transition: {} };
+/**
+ * 受控的影子場景（看檔頭「影子」）：把目前這張地圖的地形高度改成高台或單柱、等畫面穩，回傳取樣計畫（畫面座標）。
+ * @param mode 'pillars'（影內比、影內標準差、平移用）、'column'（影子邊緣剖面用）或 'flat'（全平地，邊緣剖面的對照：沒有影子的同一批像素）
+ */
+async function shadowScene(mode) {
+    return page.evaluate(async ({ mode, P, DPR }) => {
+        const e = window.__TACTICAL_ENGINE__;
+        const { HEX_SIZE: HEX, ISO_SCALE_Y: ISO, BLOCK_HEIGHT } = await import('/constants/geometry.ts');
+        const { R3D_LIGHT_DIR: LD } = await import('/constants/render3d.ts');
+        const { HexGeometry } = await import('/engine/graphics/utils/HexGeometry.ts');
+        const { RenderOpType } = await import('/engine/renderers/RenderList.ts');
+        const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const cache = e.renderer.tactical.gridCache;
+        cache.ensure(e);
+        const sunH = Math.hypot(LD.SUN[0], LD.SUN[2]);
+        const sx = LD.SUN[0] / sunH, sz = LD.SUN[2] / sunH, tanEl = LD.SUN[1] / sunH;
+        const cosEl = Math.sqrt(1 - ISO * ISO);
+        const heightScene = (blocks) => (blocks * BLOCK_HEIGHT) / cosEl / HEX;
+        const plan = cache.tileList.map((t) => ({ key: t.key, q: t.q, r: t.r, px: t.px, py: t.py, x: t.px / HEX, z: t.py / ISO / HEX }));
+        const tall = new Set();
+        let blocks;
+        if (mode === 'pillars') {
+            blocks = P.PILLAR_BLOCKS;
+            for (const p of plan) if ((((p.q - P.PILLAR_MUL * p.r) % P.PILLAR_MOD) + P.PILLAR_MOD) % P.PILLAR_MOD === 0) tall.add(p.key);
+        } else if (mode === 'flat') {
+            blocks = 0;
+        } else {
+            blocks = P.COLUMN_BLOCKS;
+            const mx = plan.reduce((s, p) => s + p.x, 0) / plan.length, mz = plan.reduce((s, p) => s + p.z, 0) / plan.length;
+            tall.add(plan.reduce((best, p) => (Math.hypot(p.x - mx, p.z - mz) < Math.hypot(best.x - mx, best.z - mz) ? p : best)).key);
+        }
+        for (const p of plan) e.map.setHeight(p.key, tall.has(p.key) ? blocks * BLOCK_HEIGHT : 0);
+        e.mapVersion++;
+        for (let i = 0; i < P.SETTLE_FRAMES; i++) await frame();
+        cache.ensure(e);
+        for (let i = 0; i < P.SETTLE_FRAMES; i++) await frame();
+        const cam = e.renderer.camera;
+        const zoom = cam.zoom;
+        const ops = e.renderer.pipeline.worldOps;
+        const opOf = new Map();
+        for (let i = 0; i < ops.count; i++) if (ops.ops[i].type === RenderOpType.TERRAIN) opOf.set(`${ops.ops[i].tq},${ops.ops[i].tr}`, ops.ops[i]);
+        const project = window.__R3D__.project;
+        const heightsOk = plan.every((p) => { const op = opOf.get(`${p.q},${p.r}`); return op && Math.abs(op.th - (tall.has(p.key) ? blocks * BLOCK_HEIGHT : 0)) < 1e-6; });
+        const cellAt = (x, z) => {
+            let best = null, bd = Infinity;
+            for (const p of plan) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
+            return bd <= P.CELL_RADIUS ? best : null;
+        };
+        const opFor = (p) => opOf.get(`${p.q},${p.r}`);
+        /** 這個地面點在畫面上看不看得到：朝鏡頭走（plan 的 +z，每走 1 單位升 tan(仰角)），碰到比光線高的高柱就看不到 */
+        const camTan = ISO / cosEl;
+        const visibleAt = (x, z) => {
+            for (let s = P.RAY_STEP; s * camTan <= heightScene(blocks); s += P.RAY_STEP) { const c = cellAt(x, z + s); if (c && tall.has(c.key)) return false; }
+            return true;
+        };
+        const view = { w: window.innerWidth, h: window.innerHeight };
+        const base = { mode, camera: { x: cam.x, y: cam.y, zoom }, heightsOk, tall: tall.size, tiles: plan.length };
+        if (mode === 'flat') {
+            // 陰影圖的解析度（報告用）：戰場範圍同 TerrainMesh.measure（格心包圍盒中心、最遠格心加 1），陰影相機半邊長再加 FRUSTUM_MARGIN；光空間的包圍範圍用格心加 1
+            const { R3D_SHADOW: SH } = await import('/constants/render3d.ts');
+            const mapSize = window.matchMedia('(pointer: coarse)').matches ? SH.MAP_SIZE : SH.MAP_SIZE_DESKTOP;
+            const xs = plan.map((p) => p.x), zs = plan.map((p) => p.z);
+            const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+            const radius = Math.max(...plan.map((p) => Math.hypot(p.x - cx, p.z - cz))) + 1;
+            const half = radius + SH.FRUSTUM_MARGIN;
+            const L = { x: LD.SUN[0], y: LD.SUN[1], z: LD.SUN[2] };
+            const len = Math.hypot(L.x, L.y, L.z);
+            const f = { x: -L.x / len, y: -L.y / len, z: -L.z / len };
+            const rl = Math.hypot(f.z, f.x), right = { x: -f.z / rl, y: 0, z: f.x / rl };
+            const upL = { x: right.y * f.z - right.z * f.y, y: right.z * f.x - right.x * f.z, z: right.x * f.y - right.y * f.x };
+            const lx = plan.map((p) => (p.x - cx) * right.x + (p.z - cz) * right.z), ly = plan.map((p) => (p.x - cx) * upL.x + (p.z - cz) * upL.z);
+            const tightX = Math.max(...lx.map(Math.abs)) + 1, tightY = Math.max(...ly.map(Math.abs)) + 1;
+            const worldScale = window.__R3D__.info().worldScale;
+            const unitsPerTexel = (2 * half) / mapSize;
+            return { ...base, shadowMap: { mapSize, radius, half, unitsPerTexel, tightHalfX: tightX, tightHalfY: tightY, areaUsed: (4 * tightX * tightY) / (4 * half * half), bufferPxPerUnit: HEX * zoom * DPR * worldScale, bufferPxPerTexel: unitsPerTexel * HEX * zoom * DPR * worldScale, worldScale } };
+        }
+        if (mode === 'pillars') {
+            const lmax = heightScene(blocks) / tanEl;
+            const rayHits = (x, z) => {
+                for (let s = P.RAY_STEP; s <= lmax; s += P.RAY_STEP) { const c = cellAt(x + s * sx, z + s * sz); if (c && tall.has(c.key)) return true; }
+                return false;
+            };
+            const shadow = [], lit = [], region = [];
+            const dropped = { shadowKind: 0, litKind: 0, mixed: 0, offView: 0, covered: 0 };
+            for (const tp of plan) {
+                const op = opFor(tp);
+                if (tall.has(tp.key) || !op) continue;
+                const pts = [[0, 0]];
+                for (let k = 0; k < P.CLASS_POINTS; k++) pts.push([Math.cos((2 * Math.PI * k) / P.CLASS_POINTS) * P.CLASS_RADIUS, Math.sin((2 * Math.PI * k) / P.CLASS_POINTS) * P.CLASS_RADIUS]);
+                if (!pts.every(([dx, dz]) => visibleAt(tp.x + dx, tp.z + dz))) { dropped.covered++; continue; }
+                const hits = pts.filter(([dx, dz]) => rayHits(tp.x + dx, tp.z + dz)).length;
+                const kind = hits === pts.length ? 'shadow' : hits === 0 ? 'lit' : null;
+                if (!kind) { dropped.mixed++; continue; }
+                dropped[`${kind}Kind`]++;
+                const c = project(tp.px, op.ty, op.th);
+                const radii = (r) => ({ rx: Math.abs(project(tp.px + r * HEX, op.ty, op.th).x - c.x), ry: Math.abs(project(tp.px, op.ty + r * HEX * ISO, op.th).y - c.y) });
+                const { rx, ry } = radii(P.CLASS_RADIUS);
+                if (!(c.x - rx > 0 && c.x + rx < view.w && c.y - ry > 0 && c.y + ry < view.h)) { dropped.offView++; continue; }
+                (kind === 'shadow' ? shadow : lit).push({ x: c.x, y: c.y, rx, ry });
+                if (kind === 'shadow') region.push({ x: c.x, y: c.y, ...radii(P.PAN_REGION_RADIUS) });
+            }
+            return { ...base, shadow, lit, region, dropped };
+        }
+        const col = plan.find((p) => tall.has(p.key));
+        const verts = HexGeometry.getVertices(HEX, false, e.mapConfig.layout).map((v) => ({ x: v.x / HEX, z: v.y / HEX }));
+        const a = { x: -sx, z: -sz };
+        const n = { x: -a.z, z: a.x };
+        const length = heightScene(blocks) / tanEl;
+        const sides = [];
+        for (const sign of [1, -1]) {
+            const proj = verts.map((v) => sign * (v.x * n.x + v.z * n.z));
+            const best = Math.max(...proj);
+            const w = sign * best;
+            const tauV = Math.max(...verts.filter((v, i) => proj[i] >= best - 1e-6).map((v) => v.x * a.x + v.z * a.z));
+            const du = P.EDGE_STEP_PX / (HEX * zoom * DPR * Math.hypot(n.x, n.z * ISO));
+            const steps = Math.round((2 * P.EDGE_HALF_SPAN) / du);
+            let found = null;
+            for (let tau0 = tauV + P.EDGE_TAU_MARGIN; !found && tau0 + (P.EDGE_LINES - 1) * P.EDGE_LINE_GAP <= tauV + length - P.EDGE_TAU_MARGIN; tau0 += P.RAY_STEP) {
+                const lines = [];
+                let cellKey = null, ok = true;
+                for (let k = 0; k < P.EDGE_LINES && ok; k++) {
+                    const tau = tau0 + k * P.EDGE_LINE_GAP;
+                    const pts = [];
+                    for (let j = 0; j <= steps; j++) {
+                        const u = -P.EDGE_HALF_SPAN + j * du;
+                        const x = col.x + (w + u) * n.x + tau * a.x, z = col.z + (w + u) * n.z + tau * a.z;
+                        const c = cellAt(x, z);
+                        if (!c || tall.has(c.key) || Math.hypot(x - c.x, z - c.z) > P.EDGE_INTERIOR || (cellKey !== null && cellKey !== c.key)) { ok = false; break; }
+                        cellKey = c.key;
+                        const op = opFor(c);
+                        const sp = project(x * HEX, op.ty + (z - c.z) * HEX * ISO, op.th);
+                        if (!visibleAt(x, z)) { ok = false; break; }
+                        pts.push([sp.x, sp.y]);
+                    }
+                    lines.push(pts);
+                }
+                if (ok) found = lines;
+            }
+            sides.push({ sign, lines: found });
+        }
+        return { ...base, sides };
+    }, { mode, P: SHADOW_PROBE, DPR });
+}
+
+/**
+ * 鏡頭移動並等鏡頭停住（影子的平移與拉近用）。spec：{ dx }＝往右 dx 個世界像素；{ atScreen: {x, y}, zoom }＝把畫面（CSS 像素）上的這一點移到畫面中心並設縮放。
+ * 回傳停住後的鏡頭（世界座標與縮放）。
+ */
+async function snapCamera(spec) {
+    return page.evaluate(async ({ spec, STILL_MS, MAX_MS, EPS_PX, EPS_ZOOM }) => {
+        const e = window.__TACTICAL_ENGINE__;
+        const cam = e.renderer.camera;
+        const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        let x = cam.x, y = cam.y, zoom = cam.zoom;
+        if (spec.dx !== undefined) x += spec.dx;
+        if (spec.atScreen) {
+            const rect = document.querySelector('canvas').getBoundingClientRect();
+            x = cam.x + (spec.atScreen.x - rect.width / 2) / cam.zoom;
+            y = cam.y + (spec.atScreen.y - rect.height / 2) / cam.zoom;
+            zoom = spec.zoom;
+        }
+        e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x, y, zoom });
+        const t0 = performance.now();
+        let lastMove = t0, last = { x: NaN, y: NaN, zoom: NaN };
+        while (performance.now() - lastMove < STILL_MS && performance.now() - t0 < MAX_MS) {
+            await frame();
+            if (Math.abs(cam.x - last.x) > EPS_PX || Math.abs(cam.y - last.y) > EPS_PX || Math.abs(cam.zoom - last.zoom) > EPS_ZOOM) lastMove = performance.now();
+            last = { x: cam.x, y: cam.y, zoom: cam.zoom };
+        }
+        return { x: cam.x, y: cam.y, zoom: cam.zoom };
+    }, { spec, STILL_MS: CAMERA_STILL_MS, MAX_MS: CAMERA_MAX_MS, EPS_PX: CAMERA_EPS_PX, EPS_ZOOM: CAMERA_EPS_ZOOM });
+}
+
+/** 橢圓內的亮度標準差（單格頂面的圖樣還看不看得出來） */
+function ellipseStd(data, width, p) {
+    let sum = 0, sum2 = 0, n = 0;
+    for (let y = Math.ceil(p.y - p.ry); y <= Math.floor(p.y + p.ry); y++) for (let x = Math.ceil(p.x - p.rx); x <= Math.floor(p.x + p.rx); x++) {
+        const u = (x - p.x) / p.rx, v = (y - p.y) / p.ry;
+        if (u * u + v * v > 1) continue;
+        const l = lumaAt(data, width, x, y);
+        sum += l; sum2 += l * l; n++;
+    }
+    return n ? Math.sqrt(Math.max(0, sum2 / n - (sum / n) ** 2)) : 0;
+}
+
+const lumaBilinear = (data, width, height, x, y) => {
+    const x0 = Math.max(0, Math.min(width - 2, Math.floor(x))), y0 = Math.max(0, Math.min(height - 2, Math.floor(y)));
+    const fx = Math.max(0, Math.min(1, x - x0)), fy = Math.max(0, Math.min(1, y - y0));
+    return lumaAt(data, width, x0, y0) * (1 - fx) * (1 - fy) + lumaAt(data, width, x0 + 1, y0) * fx * (1 - fy)
+        + lumaAt(data, width, x0, y0 + 1) * (1 - fx) * fy + lumaAt(data, width, x0 + 1, y0 + 1) * fx * fy;
+};
+
+/** 影子邊緣的剖面（暗到亮或亮到暗都行）：10%～90% 的過渡寬度（畫面像素）與從暗端往亮端的最大回落（亮度） */
+function analyseEdge(profile) {
+    const n = profile.length, k = SHADOW_PROBE.EDGE_PLATEAU_N;
+    const mean = (xs) => xs.reduce((s, v) => s + v, 0) / xs.length;
+    const a = mean(profile.slice(0, k)), b = mean(profile.slice(n - k));
+    const dark = Math.min(a, b), bright = Math.max(a, b);
+    if (!(bright > 0) || bright - dark < SHADOW_PROBE.EDGE_MIN_DROP * bright) return { valid: false, dark: round1(dark), bright: round1(bright) };
+    const v = a <= b ? profile : [...profile].reverse();
+    const cross = (level, from) => {
+        for (let j = Math.max(1, from); j < n; j++) if (v[j] >= level && v[j - 1] < level) return j - 1 + (level - v[j - 1]) / (v[j] - v[j - 1]);
+        return NaN;
+    };
+    const i10 = cross(dark + 0.1 * (bright - dark), 1);
+    const i90 = cross(dark + 0.9 * (bright - dark), Number.isNaN(i10) ? 1 : Math.floor(i10));
+    // 單調只看邊緣本身（10% 點往暗端、90% 點往亮端各 EDGE_MONO_MARGIN_PX 內）：平台上的緩慢起伏（泛光、格線的光暈）不是邊緣的階梯
+    const marginN = Math.ceil(EDGE_MONO_MARGIN_PX / SHADOW_PROBE.EDGE_STEP_PX);
+    let runMax = -Infinity, drawdown = 0;
+    for (let j = Math.max(0, Math.floor(i10) - marginN); j <= Math.min(n - 1, Math.ceil(i90) + marginN); j++) { runMax = Math.max(runMax, v[j]); drawdown = Math.max(drawdown, runMax - v[j]); }
+    return { valid: true, dark: round1(dark), bright: round1(bright), widthPx: Math.round((i90 - i10) * SHADOW_PROBE.EDGE_STEP_PX * 100) / 100, drawdown: round1(drawdown) };
+}
+
+/** 一個地形的影子檢查：高台場景（影內比、影內標準差、平移）加單柱場景（邊緣）。回傳量到的數字，不過的寫進 failures */
+async function checkShadow(biome) {
+    const result = {};
+    const pillars = await shadowScene('pillars');
+    for (const p of [...pillars.shadow, ...pillars.lit, ...pillars.region]) { p.x *= DPR; p.y *= DPR; p.rx *= DPR; p.ry *= DPR; }
+    result.heightsOk = pillars.heightsOk;
+    if (!pillars.heightsOk) failures.push(`${biome}: shadow scene heights not applied`);
+    for (let i = 0; i < SETTLE_SHOTS_MAX && (await changedPixels(await shotGl(), await shotGl())) !== 0; i++) await page.waitForTimeout(SETTLE_GAP_MS);
+    const glA = await shotGl(join(out, `${biome}_shadow_gl.png`));
+    const shot = await raw(glA);
+    const patch = (p) => { let sum = 0, n = 0; for (let y = Math.round(p.y) - LUMA_PATCH; y <= Math.round(p.y) + LUMA_PATCH; y++) for (let x = Math.round(p.x) - LUMA_PATCH; x <= Math.round(p.x) + LUMA_PATCH; x++) { sum += lumaAt(shot.data, shot.info.width, x, y); n++; } return sum / n; };
+    const avg = (xs) => xs.reduce((s, v) => s + v, 0) / Math.max(1, xs.length);
+    const shadowMean = avg(pillars.shadow.map(patch)), litMean = avg(pillars.lit.map(patch));
+    const shadowStd = avg(pillars.shadow.map((p) => ellipseStd(shot.data, shot.info.width, p)));
+    result.dropped = pillars.dropped;
+    result.shadowTiles = pillars.shadow.length;
+    result.litTiles = pillars.lit.length;
+    result.shadowLuma = round1(shadowMean);
+    result.litLuma = round1(litMean);
+    result.ratio = litMean > 0 ? Math.round((shadowMean / litMean) * 1000) / 1000 : Infinity;
+    result.shadowStd = round1(shadowStd);
+    if (pillars.shadow.length < TOP_MIN_TILES || pillars.lit.length < TOP_MIN_TILES) failures.push(`${biome}: shadow samples shadow ${pillars.shadow.length} lit ${pillars.lit.length} (< ${TOP_MIN_TILES})`);
+    else {
+        if (!(result.ratio >= SHADOW_RATIO.min && result.ratio <= SHADOW_RATIO.max)) failures.push(`${biome}: shadow/lit top luma ${result.shadowLuma}/${result.litLuma} = ${result.ratio} outside ${SHADOW_RATIO.min}..${SHADOW_RATIO.max}`);
+        if (!(result.shadowStd >= SHADOW_STD_MIN)) failures.push(`${biome}: top luma std inside shadow ${result.shadowStd} < ${SHADOW_STD_MIN}`);
+    }
+    if (!(litMean >= TOP_LUMA_BUDGET.min && litMean <= TOP_LUMA_BUDGET.max)) failures.push(`${biome}: lit flat top luma ${result.litLuma} outside ${TOP_LUMA_BUDGET.min}..${TOP_LUMA_BUDGET.max}`);
+    result.calls = (await page.evaluate(() => window.__R3D__.info())).calls;
+    if (result.calls > TERRAIN_ONLY_CALLS) failures.push(`${biome}: shadow scene ${result.calls} draw calls > ${TERRAIN_ONLY_CALLS}`);
+    // 平移：鏡頭往右整數個畫面像素，後一張左移同樣的像素再比
+    const zoom = pillars.camera.zoom;
+    const camHome = await snapCamera({ dx: SHADOW_PROBE.PAN_PX / (DPR * zoom) });
+    for (let i = 0; i < SETTLE_SHOTS_MAX && (await changedPixels(await shotGl(), await shotGl())) !== 0; i++) await page.waitForTimeout(SETTLE_GAP_MS);
+    const glB = await shotGl(join(out, `${biome}_shadow_pan_gl.png`));
+    const moved = await raw(glB);
+    const w = shot.info.width, h = shot.info.height;
+    let region = 0, differing = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w - SHADOW_PROBE.PAN_PX; x++) {
+        if (!pillars.region.some((p) => ((x - p.x) / p.rx) ** 2 + ((y - p.y) / p.ry) ** 2 <= 1)) continue;
+        region++;
+        const ia = (y * w + x + SHADOW_PROBE.PAN_PX) * 3, ib = (y * w + x) * 3;
+        if (Math.abs(shot.data[ia] - moved.data[ib]) > SHADOW_PROBE.PAN_CHANNEL_TOL || Math.abs(shot.data[ia + 1] - moved.data[ib + 1]) > SHADOW_PROBE.PAN_CHANNEL_TOL || Math.abs(shot.data[ia + 2] - moved.data[ib + 2]) > SHADOW_PROBE.PAN_CHANNEL_TOL) differing++;
+    }
+    result.panRegionPx = region;
+    result.panDiffRatio = region ? Math.round((differing / region) * 10000) / 10000 : NaN;
+    if (!(region > 0)) failures.push(`${biome}: pan region is empty`);
+    else if (!(result.panDiffRatio < PAN_DIFF_MAX)) failures.push(`${biome}: pan by ${SHADOW_PROBE.PAN_PX}px changed ${(result.panDiffRatio * 100).toFixed(2)}% of the shadow region (>= ${PAN_DIFF_MAX * 100}%)`);
+    // 拉近一張給人看（影子邊緣的階梯在拉近時才看得出來；不量）：對準第一個影子格，再把鏡頭放回原位（剖面的畫面座標是在原位算的）
+    const home = { x: camHome.x - SHADOW_PROBE.PAN_PX / (DPR * zoom), y: camHome.y, zoom: camHome.zoom };
+    if (pillars.shadow.length) {
+        await snapCamera({ atScreen: { x: pillars.shadow[0].x / DPR, y: pillars.shadow[0].y / DPR }, zoom: LINEUP_ZOOM });
+        for (let i = 0; i < SETTLE_SHOTS_MAX && (await changedPixels(await shotGl(), await shotGl())) !== 0; i++) await page.waitForTimeout(SETTLE_GAP_MS);
+        await shotGl(join(out, `${biome}_shadow_zoom_gl.png`));
+    }
+    await page.evaluate(({ x, y, zoom }) => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x, y, zoom }), home);
+    await snapCamera({ dx: 0 });
+    const column = await shadowScene('column');
+    for (let i = 0; i < SETTLE_SHOTS_MAX && (await changedPixels(await shotGl(), await shotGl())) !== 0; i++) await page.waitForTimeout(SETTLE_GAP_MS);
+    const glC = await shotGl(join(out, `${biome}_shadow_edge_gl.png`));
+    const edgeShot = await raw(glC);
+    const flat = await shadowScene('flat');
+    result.shadowMap = flat.shadowMap;
+    for (let i = 0; i < SETTLE_SHOTS_MAX && (await changedPixels(await shotGl(), await shotGl())) !== 0; i++) await page.waitForTimeout(SETTLE_GAP_MS);
+    const refShot = await raw(await shotGl(join(out, `${biome}_shadow_edge_ref_gl.png`)));
+    result.edges = [];
+    for (const side of column.sides) {
+        if (side.lines) side.lines = side.lines.map((pts) => pts.map(([x, y]) => [x * DPR, y * DPR]));
+        if (!side.lines) { result.edges.push({ sign: side.sign, found: false }); continue; }
+        const m = side.lines[0].length;
+        const at = (shotData, j) => avg(side.lines.map((pts) => lumaBilinear(shotData.data, shotData.info.width, shotData.info.height, pts[j][0], pts[j][1])));
+        // 影子的穿透率（有影子 ÷ 同一批像素沒影子，百分比）：圖樣的亮度起伏在兩邊相同，除掉之後只剩影子
+        const profile = Array.from({ length: m }, (_, j) => (100 * at(edgeShot, j)) / Math.max(1, at(refShot, j)));
+        // 沿邊平均掉的雜訊要看得到：只用第一條線（不平均）再算一次
+        const single = Array.from({ length: m }, (_, j) => (100 * lumaBilinear(edgeShot.data, edgeShot.info.width, edgeShot.info.height, side.lines[0][j][0], side.lines[0][j][1])) / Math.max(1, lumaBilinear(refShot.data, refShot.info.width, refShot.info.height, side.lines[0][j][0], side.lines[0][j][1])));
+        const { widthPx: singleWidthPx, drawdown: singleDrawdown } = analyseEdge(single);
+        result.edges.push({ sign: side.sign, found: true, ...analyseEdge(profile), singleWidthPx, singleDrawdown, profile: profile.map((v) => Math.round(v * 10) / 10) });
+    }
+    const usable = result.edges.filter((x) => x.found && x.valid);
+    if (!usable.length) failures.push(`${biome}: no measurable shadow edge (${JSON.stringify(result.edges)})`);
+    for (const x of usable) {
+        if (!(x.widthPx >= EDGE_WIDTH_MIN_PX)) failures.push(`${biome}: shadow edge (side ${x.sign}) 10-90% width ${x.widthPx} px < ${EDGE_WIDTH_MIN_PX}`);
+        if (!(x.drawdown <= EDGE_MONO_TOL)) failures.push(`${biome}: shadow edge (side ${x.sign}) not monotone, drawdown ${x.drawdown} > ${EDGE_MONO_TOL}`);
+    }
+    return result;
+}
+
+const report = { state, viewport: VIEWPORT, constrained, biomes: {}, transition: {} };
+const DPR = await page.evaluate(() => window.devicePixelRatio);
+const coarse = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches);
+if (coarse !== constrained) failures.push(`pointer: coarse is ${coarse} but --constrained is ${constrained} (shadow map size and radius would be the wrong set)`);
+report.dpr = DPR;
 // 地形的檢查只看地塊：畫家橋那一層（障礙物、格線標示，有些會隨時間動）先關掉，拍單位前再打開
 await page.evaluate(() => window.__R3D__.setBridgeVisible(false));
-for (const biome of biomes) {
+for (const biome of shadowOnly ? [] : biomes) {
     const info = await setBiome(biome);
     if (info.texture !== biome) failures.push(`${biome}: scene is ${info.texture}`);
     // 等外觀內插走完（BiomeLook），拍到的才是這個地形的樣子
@@ -398,6 +737,27 @@ for (const biome of biomes) {
     console.log(`[r3d-shots] ${biome}: tiles ${info.tiles} zoom ${info.zoom.toFixed(3)} top luma mean ${luma.mean} (all tiles; unblocked ${shading.topMean}) (min ${luma.min} max ${luma.max}, ${luma.tiles} tiles) float moved ${moved} px, calls ${r3d.calls}`);
     console.log(`[r3d-shots] ${biome}: side lit ${shading.litLuma} (${shading.litSamples}) dark ${shading.darkLuma} (${shading.darkSamples}) ratio ${shading.sideRatio} (darkest ${shading.darkMin}, deep ${shading.darkDeepMin} of ${shading.darkDeepSamples}); rim mean ${shading.rimMean} (${shading.rimSamples}) in-tile max ${shading.coreMax}; top std ${shading.topStd} (${shading.topStdTiles} tiles)`);
 }
+
+// 影子（受控場景，每個地形各重抽一張地圖再改高度）；做完把最後一個地形的原圖換回來，轉場與崩塌的圖才和以前一樣
+for (const biome of biomes) {
+    await setBiome(biome);
+    await page.waitForFunction((b) => { const i = window.__R3D__.info(); return i.biome === b && i.lookBlend === 1; }, biome, { timeout: 5000 })
+        .catch(() => failures.push(`${biome}: look did not settle (shadow scene)`));
+    const shadow = await checkShadow(biome);
+    (report.biomes[biome] ??= {}).shadow = shadow;
+    const edges = shadow.edges.map((x) => (x.found && x.valid ? `${x.widthPx}px/dd${x.drawdown}` : x.found ? 'no-edge' : 'none')).join(',');
+    console.log(`[r3d-shots] ${biome}: shadow ${shadow.shadowLuma} (${shadow.shadowTiles}) / lit ${shadow.litLuma} (${shadow.litTiles}) = ${shadow.ratio}, shadow std ${shadow.shadowStd}, edge width ${edges}, pan diff ${shadow.panDiffRatio} of ${shadow.panRegionPx} px, calls ${shadow.calls}`);
+}
+if (shadowOnly) {
+    report.failures = failures;
+    writeFileSync(join(out, 'r3d-shots.json'), JSON.stringify(report, null, 2));
+    await browser.close();
+    await server.close();
+    console.log(failures.length ? `FAIL: ${failures.join('; ')}` : `PASS: r3d shadow only -> ${out}`);
+    process.exit(failures.length ? 1 : 0);
+}
+await setBiome(biomes[biomes.length - 1]);
+await page.waitForTimeout(800);
 
 // 轉場：暫時蓋掉 matchFlow.transition（渲染器每幀讀它），拍完還原
 for (const phase of ['OUT', 'IN']) {

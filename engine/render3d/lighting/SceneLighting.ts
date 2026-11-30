@@ -5,7 +5,9 @@
 // ║        這裡不讀群系表。                                    ║
 // ║  上游：從試作頁 proto3d/lighting.ts 搬來。點光池（零件光， ║
 // ║        PartSpec.partLight）在開案書 §5.1 第 6 步才接。     ║
-// ║  [ARCH] 陰影圖：受限裝置 MAP_SIZE、桌機 MAP_SIZE_DESKTOP。 ║
+// ║  [ARCH] 陰影圖：受限裝置 MAP_SIZE、桌機 MAP_SIZE_DESKTOP；  ║
+// ║  PCF 取樣圓盤半徑各自 RADIUS、RADIUS_DESKTOP（取樣數固定 5 ║
+// ║  點，three 的 shadowmap_pars_fragment；半徑不增加成本）。   ║
 // ║  [ARCH] 陰影什麼時候更新由 Render3D 決定                   ║
 // ║        （Backend.requestShadowUpdate），這裡不自動更新。   ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -31,6 +33,7 @@ export class SceneLighting {
         sun.shadow.mapSize.set(mapSize, mapSize);
         sun.shadow.camera.near = R3D_SHADOW.NEAR;
         sun.shadow.camera.far = R3D_SHADOW.FAR;
+        sun.shadow.radius = isMemoryConstrainedDevice() ? R3D_SHADOW.RADIUS : R3D_SHADOW.RADIUS_DESKTOP;
         sun.shadow.bias = R3D_SHADOW.BIAS;
         sun.shadow.normalBias = R3D_SHADOW.NORMAL_BIAS;
         sun.shadow.autoUpdate = false;

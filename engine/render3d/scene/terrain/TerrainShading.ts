@@ -7,10 +7,14 @@
 // ║        保底亮度（有色的暗，往柱底與暗縫淡出）；⑤ 冰原的階緣霜  ║
 // ║        （側面最上緣的霜帶、頂面稀疏的大斑塊）；⑥ 熔岩的裂紋    ║
 // ║        中線發光（壓在格線亮邊以下）。⑤⑥由群系表開關。         ║
+// ║        ⑦ 頂面與格線的影內保底（群系表 shadowFloor：輸出不低於  ║
+// ║        底色 × 偏冷的保底光色；影子裡仍看得出圖樣與格線）。     ║
 // ║  上游：群系表經 BiomeLook → TerrainMesh.setLook 送來的值；   ║
 // ║        形狀的參數在 constants/render3d.ts 的 R3D_TILE。     ║
 // ║  [ARCH] 受光仍是 three 的 Lambert（法線、主光、陰影、霧都    ║
-// ║  走原本的路），這裡只改 diffuseColor 與格線的自發光；        ║
+// ║  走原本的路），這裡只改 diffuseColor、格線的自發光與輸出的   ║
+// ║  下限（側面 sideFloor、頂面與格線 shadowFloor；都只是      ║
+// ║  max，亮處不動、亮度預算不變）；                            ║
 // ║  位置規則不動（RenderSpec §15「地塊」）。圖樣不取樣任何      ║
 // ║  貼圖：沒有貼圖上傳、不用 2D 畫布（tests/Render3DContract）。║
 // ║  [ARCH] 每柱的層界抖動走 instance 屬性 aTile（TerrainMesh    ║
@@ -80,6 +84,7 @@ uniform float uGrainRatio;
 uniform float uCrackWidth;
 uniform float uCrackMean;
 uniform vec3 uSideFloor;
+uniform vec3 uShadowFloor;
 uniform float uSideFloorFade;
 uniform vec3 uFrostColor;
 uniform float uFrostSide;
@@ -164,6 +169,12 @@ outgoingLight = max(outgoingLight, uSideFloor * vR3dFade * r3dSideSeam * smooths
 #include <envmap_fragment>
 `;
 
+/** 頂面與格線的影內保底：輸出不低於「底色 × 保底光色」（受光的地方一定比它亮，不受影響；影子裡的圖樣與格線因為乘了底色而保留） */
+const SHADOW_FLOOR = /* glsl */ `
+outgoingLight = max(outgoingLight, uShadowFloor * diffuseColor.rgb * vR3dFade);
+#include <envmap_fragment>
+`;
+
 const RIM_FRAGMENT = /* glsl */ `
 #include <color_fragment>
 float r3dSeam = 1.0 - uSeamRim * smoothstep(uSeamRimFrom, 1.0, vR3dEdge);
@@ -197,6 +208,7 @@ interface TileUniforms {
     uCrackWidth: Uniform<number>;
     uCrackMean: Uniform<number>;
     uSideFloor: Uniform<Color>;
+    uShadowFloor: Uniform<Color>;
     uSideFloorFade: Uniform<number>;
     uFrostColor: Uniform<Color>;
     uFrostSide: Uniform<number>;
@@ -238,6 +250,7 @@ export class TerrainShading {
             uCrackWidth: { value: R3D_TILE.PATTERN_CRACK_WIDTH },
             uCrackMean: { value: R3D_TILE.PATTERN_CRACK_MEAN },
             uSideFloor: { value: new Color(0, 0, 0) },
+            uShadowFloor: { value: new Color(0, 0, 0) },
             uSideFloorFade: { value: R3D_TILE.SIDE_FLOOR_FADE },
             uFrostColor: { value: new Color(0, 0, 0) },
             uFrostSide: { value: 0 },
@@ -263,7 +276,7 @@ export class TerrainShading {
                 .replace('#include <color_fragment>', fragment);
             if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE);
             if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE);
-            if (kind === 'side') frag = frag.replace('#include <envmap_fragment>', SIDE_FLOOR);
+            frag = frag.replace('#include <envmap_fragment>', kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR);
             shader.fragmentShader = frag;
         };
         const cacheKey = `r3dTile:${kind}`;
@@ -281,6 +294,7 @@ export class TerrainShading {
         u.uPatCells.value = look.patCells;
         u.uPatGrain.value = look.patGrain;
         u.uSideFloor.value.copy(look.sideFloor);
+        u.uShadowFloor.value.copy(look.shadowFloor);
         u.uFrostColor.value.copy(look.frostColor);
         u.uFrostSide.value = look.frostSide;
         u.uFrostPatch.value = look.frostPatch;

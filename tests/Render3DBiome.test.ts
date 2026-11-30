@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { Color, Scene, Vector3 } from 'three';
 import { BiomeLook, type LookState } from '../engine/render3d/lighting/BiomeLook';
-import { R3D_BIOMES, R3D_BIOME_PARAM, R3D_LIGHT_DIR, R3D_POST, type R3dBiome } from '../constants/render3d';
+import { R3D_BIOMES, R3D_BIOME_PARAM, R3D_LIGHT_DIR, R3D_POST, R3D_SHADOW, type R3dBiome } from '../constants/render3d';
 import { SCENE_DB } from '../data/scenes';
 
 const UP = new Vector3(0, 1, 0);
@@ -80,6 +80,31 @@ describe('群系表', () => {
         look.update('MAGMA', 0, false);
         look.update('MAGMA', R3D_BIOME_PARAM.BLEND_S / 2, true);
         expect(look.describe().blend).toBeCloseTo(0.5, 6);
+    });
+
+    it('影內保底（shadowFloor）：偏冷、亮度是受光頂面的 0.25～0.45 倍（線性光，算的；量到的 0.35～0.6 在 tools/ui-e2e/r3d-shots），而且不影響受光面', () => {
+        const sunDir = new Vector3(...R3D_LIGHT_DIR.SUN).normalize();
+        const fillDir = new Vector3(...R3D_LIGHT_DIR.FILL).normalize();
+        for (const [name, b] of Object.entries(R3D_BIOMES)) {
+            const floor = new Color(b.shadowFloor);
+            // 偏冷：藍分量不低於紅分量（暖色的影子會讓暗部更髒）
+            expect(floor.b, `${name} cool`).toBeGreaterThanOrEqual(floor.r);
+            const ambient = new Color(b.hemiSky).multiplyScalar(b.hemiIntensity)
+                .add(new Color(b.fillColor).multiplyScalar(b.fillIntensity * Math.max(0, fillDir.dot(UP)))).multiplyScalar(1 / Math.PI);
+            const lit = ambient.clone().add(new Color(b.sunColor).multiplyScalar((b.sunIntensity * Math.max(0, sunDir.dot(UP))) / Math.PI));
+            // 受光的頂面比保底亮得多：max(受光, 保底) 在受光處等於受光（保底不會把亮處墊高）
+            expect(lit.r, `${name} r`).toBeGreaterThan(floor.r);
+            expect(lit.g, `${name} g`).toBeGreaterThan(floor.g);
+            expect(lit.b, `${name} b`).toBeGreaterThan(floor.b);
+            expect(luma(floor) / luma(lit), `${name} floor/lit`).toBeGreaterThan(0.25);
+            expect(luma(floor) / luma(lit), `${name} floor/lit`).toBeLessThan(0.45);
+        }
+    });
+
+    it('影子邊緣的柔度：兩個陰影圖尺寸各有自己的 PCF 半徑，桌機（圖較大）的半徑不小於受限裝置', () => {
+        expect(R3D_SHADOW.RADIUS).toBeGreaterThanOrEqual(2);
+        expect(R3D_SHADOW.RADIUS_DESKTOP).toBeGreaterThanOrEqual(R3D_SHADOW.RADIUS);
+        expect(R3D_SHADOW.MAP_SIZE_DESKTOP).toBeGreaterThanOrEqual(R3D_SHADOW.MAP_SIZE);
     });
 
     it('地塊是最暗的一層：每個地形的頂面受光後離泛光門檻很遠（冰原、沙漠不會自己發亮）', () => {

@@ -9,6 +9,8 @@
 // ║  逐項鎖值）已隨快照退役消失。要搬回轉發檔時，同時拿掉      ║
 // ║  tests/ConstantsBarrel.test.ts 不轉發清單裡的這一項。      ║
 // ║  開關的網址鍵在 RENDER_QUALITY.R3D_QUERY_KEY。             ║
+// ║  [ARCH] 影子的柔度（R3D_SHADOW.RADIUS*）與影內保底（群系表    ║
+// ║  shadowFloor）只管亮度；陰影圖大小與取樣數見 R3D_SHADOW。    ║
 // ║  [ARCH] 場景比例與相機仰角是導出值：改 HEX_SIZE、          ║
 // ║  ISO_SCALE_Y 會一起動，K2 投影等價（RenderSpec §15）才成立。║
 // ╚══════════════════════════════════════════════════════════╝
@@ -44,6 +46,14 @@ export const R3D_SHADOW = {
     NORMAL_BIAS: 0.03,
     /** 主光離戰場中心的距離（場景單位） */
     SUN_DISTANCE: 60,
+    /**
+     * 影子邊緣的柔度：three 的 PCF 在陰影圖上取 5 個點（沿 Vogel 圓盤，每點再由硬體做 2×2 比較），這是圓盤的半徑，單位＝陰影圖的像素。
+     * 半徑 1 時邊緣只有約 1.5 個畫面像素寬，六角柱的影子輪廓讀成鋸齒；半徑越大過渡越寬、取樣數不變（成本不變），但 5 點取樣的雜訊也越明顯。
+     * 兩個值各自讓畫面上的 10%～90% 過渡寬度約 3 個畫面像素（受限裝置陰影圖 1024²＝RADIUS、桌機 2048²＝RADIUS_DESKTOP，
+     * 每個陰影圖像素在畫面上約 0.6～0.7 像素）。建議範圍 2～4；tools/ui-e2e/r3d-shots 的邊緣檢查在 EDGE_WIDTH_MIN_PX 以上才過。
+     */
+    RADIUS: 3,
+    RADIUS_DESKTOP: 4,
 } as const;
 
 /** 光的方向（指向光源；場景座標 X 右、Y 上、Z 朝鏡頭）。主光固定左上偏前（docs/ART_SPEC.md §1） */
@@ -157,6 +167,13 @@ export interface R3dBiome {
      */
     sideFloor: number;
     /**
+     * 影內保底（頂面與格線）：顏色＝影子裡「照到底色上的光」的最低值（偏冷；輸出 ＝ max(受光結果, 這個顏色 × 底色)）。
+     * 只在受光結果比它暗時（背光、影子裡）才有作用，受光的頂面不受影響；乘的是含圖樣與格內明暗的底色，所以影子裡仍看得出圖樣與格線。
+     * 不靠拉高環境光：環境光決定受光面的亮度（頂面中心亮度有預算 45～90）。黑色＝不保底。
+     * tools/ui-e2e/r3d-shots 量「影子裡的頂面 ÷ 受光頂面」要落在 0.35～0.6。
+     */
+    shadowFloor: number;
+    /**
      * 階緣霜（冰原）：霜的顏色 frostColor；frostSide（0～1）＝側面最上緣那一條霜帶的濃度（R3D_TILE.FROST_SIDE_DEPTH）；
      * frostPatch（0～1）＝頂面稀疏大斑塊的濃度。兩個都是 0＝不畫霜。
      */
@@ -185,7 +202,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x7a84d0, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
         tileRim: 0x6f8cff, rimGlow: 0.32,
         topJitter: 0.1,
-        sideFloor: 0x101330, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x000000,
+        sideFloor: 0x101330, shadowFloor: 0x666f95, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x000000,
     },
     FOREST: {
         background: 0x08120f,
@@ -198,7 +215,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x6e9a5a, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
         tileRim: 0x86b070, rimGlow: 0.14,
         topJitter: 0.12,
-        sideFloor: 0x121c18, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x000000,
+        sideFloor: 0x121c18, shadowFloor: 0x637a86, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x000000,
     },
     ICE: {
         background: 0x06101e,
@@ -211,7 +228,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x6c8dba, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
         tileRim: 0xbfe0ff, rimGlow: 0.1,
         topJitter: 0.08,
-        sideFloor: 0x0d1a38, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0.3, crackGlow: 0x000000,
+        sideFloor: 0x0d1a38, shadowFloor: 0x5b7599, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0.3, crackGlow: 0x000000,
     },
     MAGMA: {
         background: 0x100505,
@@ -224,7 +241,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xff6a1e, rimGlow: 0.3,
         topJitter: 0.12,
-        sideFloor: 0x230f16, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x440f04,
+        sideFloor: 0x230f16, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x440f04,
     },
     DESERT: {
         background: 0x120d09,
@@ -237,7 +254,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x887552, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.25,
         tileRim: 0xd8b27c, rimGlow: 0.12,
         topJitter: 0.1,
-        sideFloor: 0x261c17, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x000000,
+        sideFloor: 0x261c17, shadowFloor: 0x69728d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x000000,
     },
 };
 

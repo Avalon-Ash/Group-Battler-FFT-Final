@@ -320,7 +320,7 @@ export class RenderSpec {
         s += "**共用的每幀資料**：新舊渲染器都從 RenderPipeline.prepareWorld 取得 UnitFrame 與排好序的 RenderList（新渲染器經 RenderPipeline.worldOps 唯讀），疊層與 HUD 都由 RenderPipeline.drawOverlays 畫；新渲染器不另建一份。\n\n";
         s += "**地塊**（engine/render3d/scene/terrain/TerrainMesh）：每根六角柱對應 worldOps 裡的一個 TERRAIN op（一般格與崩塌中的格；GridRenderStrategy 提交，§3、§5），\n";
         s += "不另外列舉地圖、不查地形高度（engine.getTerrainHeight 是模擬高度）、不呼叫 §5 的漂浮函式（FLOAT_CALLERS 不增加）。\n";
-        s += "外觀（側面地層色帶、頂面程序圖樣、格間暗縫、側面保底亮度、冰原階緣霜、熔岩裂紋發光；TerrainShading）只在著色器裡，用世界座標與 instance 屬性取樣，不查貼圖、不改位置與排序；數值在群系表與 R3D_TILE。\n";
+        s += "外觀（側面地層色帶、頂面程序圖樣、格間暗縫、側面保底亮度、頂面與格線的影內保底、冰原階緣霜、熔岩裂紋發光；TerrainShading；主光陰影的柔邊半徑 R3D_SHADOW.RADIUS*，只影響亮度）只在著色器裡，用世界座標與 instance 屬性取樣，不查貼圖、不改位置與排序；數值在群系表與 R3D_TILE。\n";
         s += "op.ty − 格心 py＝這一幀的螢幕位移（轉場落下、漂浮、崩塌掉落；往下為正）。WorldSpace.fromTileOp 把位移全部換成高度：場景高度＝op.th − 位移，地面位置（X、Z）不動，\n";
         s += "所以頂面投回螢幕＝(op.tx, op.ty − op.th)，和 TerrainRenderer.drawBlock 畫的頂面同一點、同一個時間點；別處不換算。\n";
         s += "柱子是剛體：柱深＝op.th ＋ R3D_TILE.BASE_DEPTH，位移只平移整根。崩塌中的格（op.z＜0）照 RenderList.terrainFallFade 變暗（舊管線拿同一個值當 alpha），到 0 不畫。\n";
