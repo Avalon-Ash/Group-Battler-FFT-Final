@@ -33,7 +33,9 @@ export const R3D_SPACE = {
 
 /** 主光陰影（開案書 §3 D4） */
 export const R3D_SHADOW = {
+    /** 受限裝置（觸控）的陰影圖邊長；桌機用 MAP_SIZE_DESKTOP（影子邊緣的階梯減半，深度圖多 12 MB） */
     MAP_SIZE: 1024,
+    MAP_SIZE_DESKTOP: 2048,
     /** 陰影相機包住戰場：半邊長＝戰場半徑加這麼多（場景單位） */
     FRUSTUM_MARGIN: 3,
     NEAR: 1,

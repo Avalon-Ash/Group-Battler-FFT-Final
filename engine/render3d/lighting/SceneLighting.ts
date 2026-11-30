@@ -5,12 +5,14 @@
 // ║        這裡不讀群系表。                                    ║
 // ║  上游：從試作頁 proto3d/lighting.ts 搬來。點光池（零件光， ║
 // ║        PartSpec.partLight）在開案書 §5.1 第 6 步才接。     ║
+// ║  [ARCH] 陰影圖：受限裝置 MAP_SIZE、桌機 MAP_SIZE_DESKTOP。 ║
 // ║  [ARCH] 陰影什麼時候更新由 Render3D 決定                   ║
 // ║        （Backend.requestShadowUpdate），這裡不自動更新。   ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';
 import { R3D_LIGHT_DIR, R3D_SHADOW } from '../../../constants/render3d';
+import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import type { LookState } from './BiomeLook';
 
 const SUN_DIR = new Vector3(...R3D_LIGHT_DIR.SUN).normalize();
@@ -25,7 +27,8 @@ export class SceneLighting {
     constructor() {
         const sun = new DirectionalLight();
         sun.castShadow = true;
-        sun.shadow.mapSize.set(R3D_SHADOW.MAP_SIZE, R3D_SHADOW.MAP_SIZE);
+        const mapSize = isMemoryConstrainedDevice() ? R3D_SHADOW.MAP_SIZE : R3D_SHADOW.MAP_SIZE_DESKTOP;
+        sun.shadow.mapSize.set(mapSize, mapSize);
         sun.shadow.camera.near = R3D_SHADOW.NEAR;
         sun.shadow.camera.far = R3D_SHADOW.FAR;
         sun.shadow.bias = R3D_SHADOW.BIAS;
