@@ -33,6 +33,13 @@ const LIMITS = {
     /** 穩態每幀「畫布 → 貼圖」上傳：規則是 0（ADR 0037）。整段只有零星幾次當成「戰鬥中才第一次用到的圖」，警告不判紅 */
     STEADY_CANVAS_UPLOADS_WARN_TOTAL: 1,
     STEADY_CANVAS_UPLOADS_FAIL_PER_FRAME: 0.05,
+    /**
+     * 畫家橋的首次上傳（ADR 0039：零件圖第一次被橋用到時，在宣告的載入窗裡上傳一次）。不算上面那條的穩態上傳，
+     * 但每一次在 WebKit 上都是一次畫布讀回：每秒超過這個數就警告（實機量過再訂判紅的數字）；
+     * 平均每幀到這個數就判紅（那是披著首次上傳的每幀上傳，例如來源畫布每幀換新的）。
+     */
+    BRIDGE_FIRST_UPLOADS_WARN_PER_SEC: 2,
+    BRIDGE_FIRST_UPLOADS_FAIL_PER_FRAME: 0.5,
     /** 自己記帳的貼圖與 renderbuffer 最高值（開案書 §5 過關表：換場峰值 192 MiB） */
     GPU_LEDGER_PEAK_MB: 192,
     /** 存活畫布的像素記憶體。iOS 的 Safari 對所有畫布的總量有上限（歷來 256～384 MB，超過就拿不到 context）；取 384 */
@@ -107,9 +114,13 @@ async function limitsPass(url) {
     try {
         const { ctx, page, errors } = await openPage(browser, url, true);
         await page.waitForTimeout(opts.settle * 1000);
+        // 畫家橋累計上傳了幾張來源圖（沒有新渲染器或沒有橋就是 0）
+        const bridgeUploads = () => page.evaluate(() => window.__R3D__?.info?.().bridge?.uploads ?? 0);
         const a = await snap(page);
+        const bridgeA = await bridgeUploads();
         await page.waitForTimeout(opts.seconds * 1000);
         const b = await snap(page);
+        const bridgeB = await bridgeUploads();
         const gpu = await page.evaluate(() => {
             const gl = document.createElement('canvas').getContext('webgl2');
             const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
@@ -131,6 +142,8 @@ async function limitsPass(url) {
             frames,
             steadyCanvasUploads: b.uploads.canvas - a.uploads.canvas,
             steadyCanvasMB: mb(b.uploads.canvasBytes - a.uploads.canvasBytes),
+            bridgeFirstUploads: bridgeB - bridgeA,
+            seconds: opts.seconds,
             loadingCanvasUploads: a.uploads.canvas,
             loadingCanvasMB: mb(a.uploads.canvasBytes),
             slowFormatUploads: b.uploads.slowFormat,
@@ -174,9 +187,15 @@ function judge(l, e) {
         return checks;
     }
     add('頁面錯誤（限制趟）', l.errors.length ? 'FAIL' : 'PASS', l.errors.length ? l.errors.slice(0, 3).join(' | ') : '0 筆');
-    const perFrame = l.frames > 0 ? l.steadyCanvasUploads / l.frames : 0;
-    add('穩態畫布上傳', perFrame >= LIMITS.STEADY_CANVAS_UPLOADS_FAIL_PER_FRAME ? 'FAIL' : l.steadyCanvasUploads >= LIMITS.STEADY_CANVAS_UPLOADS_WARN_TOTAL ? 'WARN' : 'PASS',
-        `${l.steadyCanvasUploads} 次／${l.frames} 幀（每幀 ${perFrame.toFixed(2)} 次、共 ${l.steadyCanvasMB} MB）；載入期間 ${l.loadingCanvasUploads} 次 ${l.loadingCanvasMB} MB`);
+    // 量測期間的畫布上傳＝畫家橋的首次上傳（宣告的）＋其餘（穩態，規則是 0）
+    const undeclared = Math.max(0, l.steadyCanvasUploads - l.bridgeFirstUploads);
+    const perFrame = l.frames > 0 ? undeclared / l.frames : 0;
+    add('穩態畫布上傳', perFrame >= LIMITS.STEADY_CANVAS_UPLOADS_FAIL_PER_FRAME ? 'FAIL' : undeclared >= LIMITS.STEADY_CANVAS_UPLOADS_WARN_TOTAL ? 'WARN' : 'PASS',
+        `${undeclared} 次／${l.frames} 幀（每幀 ${perFrame.toFixed(2)} 次）；量測期間畫布上傳共 ${l.steadyCanvasUploads} 次 ${l.steadyCanvasMB} MB，其中畫家橋首次上傳 ${l.bridgeFirstUploads} 次；載入期間 ${l.loadingCanvasUploads} 次 ${l.loadingCanvasMB} MB`);
+    const firstPerFrame = l.frames > 0 ? l.bridgeFirstUploads / l.frames : 0;
+    const firstPerSec = l.seconds > 0 ? l.bridgeFirstUploads / l.seconds : 0;
+    add('畫家橋首次上傳', firstPerFrame >= LIMITS.BRIDGE_FIRST_UPLOADS_FAIL_PER_FRAME ? 'FAIL' : firstPerSec >= LIMITS.BRIDGE_FIRST_UPLOADS_WARN_PER_SEC ? 'WARN' : 'PASS',
+        `${l.bridgeFirstUploads} 次／${l.seconds} 秒（每秒 ${firstPerSec.toFixed(1)} 次、每幀 ${firstPerFrame.toFixed(2)} 次；警告線每秒 ${LIMITS.BRIDGE_FIRST_UPLOADS_WARN_PER_SEC}、判紅每幀 ${LIMITS.BRIDGE_FIRST_UPLOADS_FAIL_PER_FRAME}）`);
     add('WebKit 慢路徑（ALPHA／LUMINANCE、flipY 的畫布上傳）', l.slowFormatUploads + l.flipYUploads > 0 ? 'WARN' : 'PASS', `格式 ${l.slowFormatUploads} 次、flipY ${l.flipYUploads} 次`);
     add('貼圖與 renderbuffer 記帳', l.gpuLedgerMB > LIMITS.GPU_LEDGER_PEAK_MB ? 'FAIL' : 'PASS', `${l.gpuLedgerMB} MB（上限 ${LIMITS.GPU_LEDGER_PEAK_MB}）＝貼圖 ${l.textureMB}＋renderbuffer ${l.renderbufferMB}${l.r3d ? `；GL 緩衝 ${l.r3d.bufferW}x${l.r3d.bufferH}（worldScale ${l.r3d.worldScale}）、載入期貼圖上傳 ${l.r3d.unitAtlasUploads} 次` : ''}`);
     add('畫布記帳', l.canvasLedgerMB > LIMITS.CANVAS_LEDGER_PEAK_MB ? 'FAIL' : 'PASS', `${l.canvasLedgerMB} MB、${l.canvases} 張（上限 ${LIMITS.CANVAS_LEDGER_PEAK_MB}）；合計最高 ${l.peakMB} MB`);
