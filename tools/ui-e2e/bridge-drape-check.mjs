@@ -55,7 +55,7 @@ async function runSeed(seed) {
 
         const { BridgeCapture } = await mod('/engine/renderers/bridge/BridgeCapture.ts');
         const { BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, BRIDGE_PLANE_FLOATS } = await mod('/engine/renderers/bridge/BridgeFrame.ts');
-        const { DRAPE_HEX_PLANES, BRIDGE_IDENTITY, readImageSize, writeDrapeHexClip } = await mod('/engine/renderers/bridge/BridgeDrape.ts');
+        const { DRAPE_HEX_PLANES, BRIDGE_IDENTITY, isDrawableImage, writeDrapeHexClip } = await mod('/engine/renderers/bridge/BridgeDrape.ts');
         const { DRAPE_HEX_RADIUS } = await mod('/engine/renderers/DrapeHexMask.ts');
         const { MaskRecorder } = await mod('/engine/renderers/lighting/MaskRecorder.ts');
         const { RenderOpType } = await mod('/engine/renderers/RenderList.ts');
@@ -165,7 +165,7 @@ async function runSeed(seed) {
                         const b = probeRec.at(j);
                         const whole = probeRec.isWhole(b);
                         const natural = probeRec.isNatural(b);
-                        if (whole || natural) readImageSize(b.image, imgSize);
+                        if (!isDrawableImage(b.image, imgSize)) continue;
                         const dw = natural ? imgSize.w : b.dw;
                         const dh = natural ? imgSize.h : b.dh;
                         const ox = b.a * b.dx + b.c * b.dy + b.e;

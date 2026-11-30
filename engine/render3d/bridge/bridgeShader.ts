@@ -22,9 +22,14 @@ varying vec2 vUv;
 varying vec4 vColor;
 varying vec2 vWorld;
 
+// 紀錄的顏色是 sRGB 編碼值（CSS 色）；場景緩衝是線性色
+vec3 srgbToLinear(vec3 c) {
+    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+
 void main() {
     vUv = uv;
-    vColor = color;
+    vColor = vec4(srgbToLinear(color.rgb), color.a);
     vWorld = world;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }

@@ -386,6 +386,7 @@ export class RenderPipeline {
         const terrainH = this._cachedTerrainH;
 
         CtxOpCounter.track('submit', () => {
+            this.renderer.statusOrchestrator.setMapConfig(engine.mapConfig);
             this.frames.build(engine.agents, terrainH, engine.mapConfig, this.transitionT, this.transitionPhase, this._hasGround ?? undefined, t, this.interpAt(engine.state.time.tick));
             this.tactical.submitRenderables(this.renderList, engine, hoveredHex, hoveredSkill, highlight, engine.projectiles, this.transitionT, this.transitionPhase, t);
             this._viewportScratch.width = lW;

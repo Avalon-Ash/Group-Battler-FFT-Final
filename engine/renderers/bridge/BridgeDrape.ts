@@ -49,7 +49,13 @@ const INITIAL_MEMBER_PLANES = 24;
 export const BRIDGE_IDENTITY = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly;
 
 /** 讀取來源圖的原始寬高（圖片用 naturalWidth／naturalHeight，畫布與其他用 width／height），寫進 out 不配置 */
-export function readImageSize(img: CanvasImageSource, out: { w: number; h: number }): void {
+/** 這張來源圖現在畫不畫得出來：寬高是 0（還沒載完的圖片、被釋放的畫布）就畫不出來，Canvas 2D 的 drawImage 也是略過 */
+export function isDrawableImage(img: CanvasImageSource, scratch: { w: number; h: number }): boolean {
+    readImageSize(img, scratch);
+    return scratch.w > 0 && scratch.h > 0;
+}
+
+function readImageSize(img: CanvasImageSource, out: { w: number; h: number }): void {
     if (typeof HTMLImageElement !== 'undefined' && img instanceof HTMLImageElement) {
         out.w = img.naturalWidth;
         out.h = img.naturalHeight;
@@ -210,7 +216,7 @@ export class BridgeDrape {
 
                 const whole = rec.isWhole(b);
                 const natural = rec.isNatural(b);
-                if (whole || natural) readImageSize(b.image, size);
+                if (!isDrawableImage(b.image, size)) continue;
                 const sx = whole ? 0 : b.sx;
                 const sy = whole ? 0 : b.sy;
                 const sw = whole ? size.w : b.sw;

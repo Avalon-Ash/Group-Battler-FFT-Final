@@ -4,6 +4,8 @@ import { describe, it, expect } from 'vitest';
 import { BRIDGE_PLANE_FLOATS } from '../engine/renderers/bridge/BridgeFrame';
 import { DRAPE_HEX_PLANES, writeDrapeHexClip } from '../engine/renderers/bridge/BridgeDrape';
 import { ISO_SCALE_Y } from '../constants';
+import { R3D_BRIDGE } from '../constants/render3d';
+import { MAX_CLIP_PLANES } from '../engine/renderers/lighting/MaskRecorder';
 import type { HexLayout } from '../types';
 
 const CX = 320;
@@ -79,5 +81,11 @@ describe('writeDrapeHexClip', () => {
         let same = 0;
         for (let i = OFFSET; i < OFFSET + DRAPE_HEX_PLANES * BRIDGE_PLANE_FLOATS; i++) if (Math.abs(flat[i] - pointy[i]) < EPS) same++;
         expect(same).toBeLessThan(DRAPE_HEX_PLANES * BRIDGE_PLANE_FLOATS);
+    });
+});
+
+describe('裁切上限', () => {
+    it('記錄畫布與 3D 那一側的上限是同一個數（著色器的陣列長度＝記錄端最多記幾個半平面）', () => {
+        expect(R3D_BRIDGE.MAX_CLIP_PLANES).toBe(MAX_CLIP_PLANES);
     });
 });

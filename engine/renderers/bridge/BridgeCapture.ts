@@ -34,7 +34,7 @@ import {
     BRIDGE_SEGMENT_PLANE, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, bridgeBlendOf,
     type BridgePlaneKind, type BridgeSegmentKind,
 } from './BridgeFrame';
-import { BRIDGE_IDENTITY, BridgeDrape, readImageSize } from './BridgeDrape';
+import { BRIDGE_IDENTITY, BridgeDrape, isDrawableImage } from './BridgeDrape';
 import { MaskRecorder, NO_CLIP } from '../lighting/MaskRecorder';
 import { RenderDispatcher } from '../RenderDispatcher';
 import { RenderOpType } from '../RenderList';
@@ -188,7 +188,7 @@ export class BridgeCapture {
 
             const whole = rec.isWhole(b);
             const natural = rec.isNatural(b);
-            if (whole || natural) readImageSize(b.image, size);
+            if (!isDrawableImage(b.image, size)) continue;
             const sx = whole ? 0 : b.sx;
             const sy = whole ? 0 : b.sy;
             const sw = whole ? size.w : b.sw;

@@ -43,7 +43,12 @@ export class StatusOrchestrator {
         }
     }
 
-    /** 畫單一單位的狀態零件層與護盾（draw 與畫家橋共用；未另設 mapConfig 時沿用最近一次 draw 的設定） */
+    /** 這一幀的地圖設定（算狀態方向用）。RenderPipeline.prepareWorld 每幀設一次：新舊渲染器都經過它 */
+    public setMapConfig(mapConfig: MapConfig | null): void {
+        this._mapConfig = mapConfig;
+    }
+
+    /** 畫單一單位的狀態零件層與護盾（draw 與畫家橋共用；地圖設定用 setMapConfig 或最近一次 draw 給的） */
     public drawUnit(
         ctx: CanvasRenderingContext2D,
         frame: UnitFrame,
