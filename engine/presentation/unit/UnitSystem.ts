@@ -15,6 +15,8 @@
 // ║  的前方地塊會蓋掉它（看起來穿到地板下）。                  ║
 // ║  點擊命中（pickAgent）：記住最近一幀的 UnitFrame 快照，判斷  ║
 // ║  只在 renderers/frame/UnitPick.ts（身體框＋容差＋最前面優先）。║
+// ║  畫家橋（drawBridgePart，ADR 0039）：共用 drawAssembly 的原點、║
+// ║  墜落淡出與條件，分四段（棋座／核心後／附件／核心前）繪製。   ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Agent } from "../../game";
@@ -198,6 +200,41 @@ export class UnitRenderSystem {
         }
 
         ctx.restore(); 
+    }
+
+    /**
+     * 畫家橋分四段記錄單位組裝（ADR 0039）：共用 drawAssembly 的原點、墜落淡出與條件，
+     * 只畫棋座（不畫影子）、核心前後層或身上附件（UnitBodyPainter 的 attachmentsOnly 模式），不畫屍體。
+     */
+    public drawBridgePart(
+        ctx: CanvasRenderingContext2D,
+        part: 'PEDESTAL' | 'CORE_BEHIND' | 'UNIT_ATTACH' | 'CORE_FRONT',
+        agent: Agent,
+        drawX: number,
+        drawY: number,
+        globalTime: number,
+        isSelected: boolean,
+        layout: HexLayout,
+        terrainHeight: number,
+        frame: UnitFrame | null = null
+    ): void {
+        if (agent.hp <= 0) return;
+        ctx.save();
+        ctx.translate(drawX, drawY);
+        UnitRenderSystem.applyFallAlpha(ctx, agent);
+        if (part === 'PEDESTAL') {
+            UnitShadowPainter.drawBase(ctx, agent, 0, 0, layout);
+        } else if (part === 'CORE_BEHIND') {
+            UnitCorePainter.draw(ctx, agent, globalTime, layout, 'BEHIND');
+        } else if (part === 'UNIT_ATTACH') {
+            const isDragPreview = agent.dragOverQ !== null || agent.dragOverR !== null;
+            if (!isDragPreview) {
+                UnitBodyPainter.draw(ctx, agent, 0, 0, globalTime, false, isSelected, 1.0, terrainHeight, frame, true);
+            }
+        } else {
+            UnitCorePainter.draw(ctx, agent, globalTime, layout, 'FRONT');
+        }
+        ctx.restore();
     }
 
     public drawAura(

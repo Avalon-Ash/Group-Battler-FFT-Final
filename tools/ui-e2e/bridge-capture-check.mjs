@@ -8,8 +8,10 @@
  *   新的一邊：同一幀畫完立刻呼叫 BridgeCapture.capture（同一份 RenderList 與 UnitFrame）。
  *   兩邊逐筆配對（同來源圖、同來源矩形、同混合、不透明度與三個角在容許值內），不能多也不能少。
  * 另外檢查（都用和記錄端無關的來源算期望值）：
- *   段（segment）對、平面標記對（地面上的段與經 drawPart 壓扁的零件＝GROUND，其餘 UPRIGHT）；
- *   GROUND 的 planeY：四邊形中心往下推 planeY 落在某一格上，而且那一格的地形高度和 planeY 差不到 PLANE_TOL_PX；
+ *   段（segment）對、平面標記對（經 drawPart 的照它貼圖當下的標記 PlaneMark，直接貼圖的照段的預設）；
+ *   GROUND 的 planeY：格子上的段（基礎疊層、格線標示、危害區）＝四邊形中心往下推 planeY 落在某一格上，而且那一格的
+ *     地形高度和 planeY 差不到 PLANE_TOL_PX；單位身上的段＝某隻單位的腳下高度（UnitFrame.groundH）加上
+ *     「四邊形中心畫在腳底上方多高」（浮在空中的環；BridgeCapture 檔頭的規則）；
  *   UPRIGHT 的 planeY：等於這一幀某個同類 op 的排序鍵（op.y＋op.sortBias），單位身上的等於某隻單位的排序鍵；
  *   純色填色的筆數相等；記不下來的計數是 0。
  * 不搬的不比：地塊與單位本體（3D 畫）、影子貼圖（multiply）、殘影、剪影、貼地鋪設與懸空平面（第二階段）。
@@ -72,7 +74,7 @@ async function runSeed(seed) {
         const { StatusArtPainter } = await mod('/engine/renderers/status/painters/StatusArtPainter.ts');
         const { SilhouetteMask } = await mod('/engine/renderers/units/SilhouetteMask.ts');
         const { HexUtils } = await mod('/engine/utils.ts');
-        const { ISO_SCALE_Y } = await mod('/constants.ts');
+        const { planeMark, BridgePlane: MARK } = await mod('/engine/renderers/bridge/PlaneMark.ts');
 
         // BridgeSegment 是 enum：只取「名字 → 數字」那一半反過來
         const SEG_NAME = Object.fromEntries(Object.entries(BridgeSegment).filter(([, v]) => typeof v === 'number').map(([k, v]) => [v, k]));
@@ -141,20 +143,6 @@ async function runSeed(seed) {
         let nextId = 1;
         const idOf = (img) => { let i = ids.get(img); if (!i) { i = nextId++; ids.set(img, i); } return i; };
         const dims = (img) => (img instanceof HTMLImageElement ? [img.naturalWidth, img.naturalHeight] : [img.width, img.height]);
-        const classify = (m) => {
-            const { a, b, c, d } = m;
-            const l1 = Math.hypot(a, b), l2 = Math.hypot(c, d);
-            if (l1 < 1e-9 || l2 < 1e-9) return 'U';
-            const k = 1 / ISO_SCALE_Y;
-            const f1 = Math.hypot(a, b * k), f2 = Math.hypot(c, d * k);
-            const orthU = Math.abs(a * c + b * d) / (l1 * l2) < 0.03, uniU = Math.abs(l1 / l2 - 1) < 0.03;
-            const orthF = Math.abs(a * c + b * d * k * k) / (f1 * f2) < 0.03, uniF = Math.abs(f1 / f2 - 1) < 0.03;
-            if (orthU && uniU) return 'U';
-            if (orthF && uniF) return 'F';
-            return 'O';
-        };
-        const viaDrawPart = () => /VFXPartStore/.test((new Error().stack || '').split('\n').slice(2, 6).join('\n'));
-
         const P = CanvasRenderingContext2D.prototype;
         const origDrawImage = P.drawImage;
         P.drawImage = function (img, ...n) {
@@ -168,9 +156,9 @@ async function runSeed(seed) {
                 const dev = this.getTransform();
                 const w = camInv.multiply(dev);
                 const pt = (x, y) => [w.a * x + w.c * y + w.e, w.b * x + w.d * y + w.f];
-                const part = viaDrawPart();
-                const cls = classify(dev);
-                const ground = tag === 'TILE_OVERLAY' || tag === 'OVERLAY' || tag === 'PEDESTAL' || (tag === 'HAZARD' && !part) || (part && cls === 'F');
+                // drawPart 貼圖的那一刻自己標了平面；直接貼圖的（沒標）照段的預設：地面上的段是貼地
+                const mark = planeMark.current;
+                const ground = mark === MARK.GROUND || (mark !== MARK.UPRIGHT && (tag === 'TILE_OVERLAY' || tag === 'OVERLAY' || tag === 'PEDESTAL' || tag === 'HAZARD'));
                 old.push({ id: idOf(img), sx, sy, sw, sh, p0: pt(dx, dy), p1: pt(dx + dw, dy), p2: pt(dx, dy + dh), alpha: this.globalAlpha, blend: this.globalCompositeOperation, tag, ground, used: false });
             }
             return origDrawImage.call(this, img, ...n);
@@ -199,7 +187,9 @@ async function runSeed(seed) {
             // 期望的排序鍵：這一幀各類 op 的 y＋sortBias、每隻單位的排序鍵
             const opKeys = {};
             for (let i = 0; i < inputs.ops.count; i++) { const op = inputs.ops.ops[i]; (opKeys[OPNAME[op.type]] ??= []).push(op.y + op.sortBias); }
-            const unitKeys = inputs.frames.list.filter((f) => f.visible).map((f) => f.sortY + f.sortBias);
+            const visibleFrames = inputs.frames.list.filter((f) => f.visible);
+            const unitKeys = visibleFrames.map((f) => f.sortY + f.sortBias);
+            const UNIT_SEGS = ['PEDESTAL', 'CORE_BEHIND', 'CORE_FRONT', 'UNIT_ATTACH', 'STATUS', 'AURA'];
             const hasKey = (keys, v) => !!keys && keys.some((k) => Math.abs(k - v) < 0.01);
             for (const k of Object.keys(frame.stats)) M.stats[k] += frame.stats[k];
             let capFills = 0;
@@ -234,14 +224,18 @@ async function runSeed(seed) {
                 }
                 if (!Number.isFinite(q.planeY)) { bump(q.plane === BridgePlane.GROUND ? M.badGround : M.badUpright, `${seg}:NaN`); continue; }
                 if (q.plane === BridgePlane.GROUND) {
-                    // 特效的貼地零件可以在空中（粒子自己的高度），不對地形
-                    if (idle && seg !== 'VFX' && seg !== 'PROJECTILE') {
+                    if (UNIT_SEGS.includes(seg)) {
+                        // 單位身上的：某隻單位的腳下高度＋中心畫在腳底上方多高（狀態零件層用不含轉場位移的腳底）
+                        const ok = visibleFrames.some((f) => Math.abs(f.groundH + Math.max(0, (seg === 'STATUS' ? f.floorY : f.drawY) - cy) - q.planeY) < 0.05);
+                        if (!ok) { bump(M.badGround, seg); note('ground', `${seg} planeY ${q.planeY.toFixed(2)} at ${cx.toFixed(1)},${cy.toFixed(1)} matches no unit's ground height + lift`); }
+                    } else if (idle && seg !== 'VFX' && seg !== 'PROJECTILE') {
+                        // 特效的貼地零件可以在空中（粒子自己的高度），不對地形
                         const hex = HexUtils.fromPx(cx, cy + q.planeY, e.mapConfig);
                         const ok = e.isValid(hex.q, hex.r) && Math.abs(e.getTerrainHeight(hex.q, hex.r) - q.planeY) <= PLANE_TOL_PX;
                         if (!ok) { bump(M.badGround, seg); note('ground', `${seg} planeY ${q.planeY.toFixed(1)} at ${cx.toFixed(1)},${cy.toFixed(1)} → hex ${hex.q},${hex.r} valid ${e.isValid(hex.q, hex.r)} h ${e.isValid(hex.q, hex.r) ? e.getTerrainHeight(hex.q, hex.r) : '-'}`); }
                     }
                 } else {
-                    const unitSeg = seg === 'CORE_BEHIND' || seg === 'CORE_FRONT' || seg === 'UNIT_ATTACH' || seg === 'STATUS' || seg === 'AURA';
+                    const unitSeg = UNIT_SEGS.includes(seg);
                     const keys = unitSeg ? unitKeys : opKeys[seg === 'TILE_OVERLAY' ? 'TERRAIN' : seg];
                     // AURA op 的鍵是它自己的（濾波後足跡＋空中前緣），不是單位的
                     const ok = seg === 'AURA' ? hasKey(opKeys.AURA, q.planeY) : hasKey(keys, q.planeY);

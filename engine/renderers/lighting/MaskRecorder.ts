@@ -7,7 +7,10 @@
 // ║        交給 MaskStream 依繪製順序由 GL 畫。                 ║
 // ║  上游：LightingPass.tag（特效 op、直立物挖洞、玩法標示：     ║
 // ║        OVERLAY op、地塊基礎疊層、棋座與它的挖洞）、          ║
-// ║        LightingPass 的 DrapeMaskSink（鋪設平面的成員）。     ║
+// ║        LightingPass 的 DrapeMaskSink（鋪設平面的成員）、     ║
+// ║        bridge/BridgeCapture（畫家橋記錄端，ADR 0039：另外    ║
+// ║        讀每筆的原始混合 compositeOp、純色染色 cr/cg/cb 與    ║
+// ║        平面標記 plane）。                                    ║
 // ║  [ARCH] 純色的凸多邊形 fill（六角填色）＝一張純白來源圖貼在  ║
 // ║        多邊形外框、裁成那個多邊形（和現在的裁切取交集）；     ║
 // ║        純色、miter 接角的封閉凸多邊形 stroke＝每條邊一塊梯形  ║
@@ -31,6 +34,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { LIGHTING } from '../../../constants';
+import { planeMark, UNMARKED_PLANE } from '../bridge/PlaneMark';
 
 /** 混合（只看 alpha）：OVER＝a + d(1 − a)、ADD＝min(1, a + d)、OUT＝d(1 − a) */
 export const MaskBlend = { OVER: 0, ADD: 1, OUT: 2 } as const;
@@ -45,6 +49,12 @@ export interface RecordedBlit {
     alpha: number;
     blend: MaskBlendKind;
     clip: number;
+    /** 當下的 globalCompositeOperation（畫家橋用來區分 source-over／lighter／screen） */
+    compositeOp: string;
+    /** 染色（0～1）：貼圖是 1、1、1；純色填色／描邊是 fillStyle／strokeStyle 的 RGB */
+    cr: number; cg: number; cb: number;
+    /** 貼圖當下的平面標記（planeMark.current：BridgePlane 值或 UNMARKED_PLANE） */
+    plane: number;
 }
 
 export const NO_CLIP = -1;
@@ -69,6 +79,10 @@ const FILL_PAD_PX = 2;
 const SOLID_PX = 4;
 const HEX_COLOR_LEN = 7;
 const HEX_ALPHA_COLOR_LEN = 9;
+/** '#rrggbb' 各色板起點 */
+const HEX_R_START = 1;
+const HEX_G_START = 3;
+const HEX_B_START = 5;
 const BYTE_MAX = 255;
 const HEX_RADIX = 16;
 /** 一個半平面：(nx, ny, c)，nx·x + ny·y + c ≥ 0 在裡面，|n|＝1（裝置像素） */
@@ -97,23 +111,38 @@ export function maskBlendOf(op: string): MaskBlendKind | null {
     return OVER_MODES.has(op) ? MaskBlend.OVER : null;
 }
 
+function clamp01(v: number): number {
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+}
+
 /**
- * 純色的 alpha（0～1）：Canvas 2D 讀回的 fillStyle／strokeStyle 是 '#rrggbb' 或 'rgba(r, g, b, a)'；
- * 漸層、圖樣與其他寫法回 −1（記不下來）。
+ * 純色的 RGBA（0～1）：Canvas 2D 讀回的 fillStyle／strokeStyle 是 '#rrggbb' 或 'rgba(r, g, b, a)'；
+ * 漸層、圖樣與其他寫法回 −1（記不下來）。RGB 寫進 out，回傳 alpha。
  */
-function colorAlpha(style: string | CanvasGradient | CanvasPattern): number {
+function parseColor(style: string | CanvasGradient | CanvasPattern, out: { r: number; g: number; b: number }): number {
     if (typeof style !== 'string') return -1;
     if (style.startsWith('#')) {
-        if (style.length === HEX_COLOR_LEN) return 1;
-        if (style.length === HEX_ALPHA_COLOR_LEN) return parseInt(style.slice(HEX_COLOR_LEN), HEX_RADIX) / BYTE_MAX;
-        return -1;
+        if (style.length !== HEX_COLOR_LEN && style.length !== HEX_ALPHA_COLOR_LEN) return -1;
+        out.r = clamp01(parseInt(style.slice(HEX_R_START, HEX_G_START), HEX_RADIX) / BYTE_MAX);
+        out.g = clamp01(parseInt(style.slice(HEX_G_START, HEX_B_START), HEX_RADIX) / BYTE_MAX);
+        out.b = clamp01(parseInt(style.slice(HEX_B_START, HEX_COLOR_LEN), HEX_RADIX) / BYTE_MAX);
+        return style.length === HEX_COLOR_LEN ? 1 : parseInt(style.slice(HEX_COLOR_LEN), HEX_RADIX) / BYTE_MAX;
     }
     const m = RGB_FUNC.exec(style);
     if (!m) return -1;
     const parts = m[1].split(',');
-    if (parts.length === RGB_PARTS) return 1;
+    if (parts.length === RGB_PARTS) {
+        out.r = clamp01(Number(parts[0]) / BYTE_MAX);
+        out.g = clamp01(Number(parts[1]) / BYTE_MAX);
+        out.b = clamp01(Number(parts[2]) / BYTE_MAX);
+        return 1;
+    }
     const a = Number(parts[RGB_PARTS]);
-    return parts.length === RGB_PARTS + 1 && Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : -1;
+    if (parts.length !== RGB_PARTS + 1 || !Number.isFinite(a)) return -1;
+    out.r = clamp01(Number(parts[0]) / BYTE_MAX);
+    out.g = clamp01(Number(parts[1]) / BYTE_MAX);
+    out.b = clamp01(Number(parts[2]) / BYTE_MAX);
+    return Math.max(0, Math.min(1, a));
 }
 /** rgb(r, g, b) 或 rgba(r, g, b, a)：括號裡的內容 */
 const RGB_FUNC = /^rgba?\((.*)\)$/;
@@ -210,6 +239,7 @@ export class MaskRecorder {
     private readonly edgeN = new Float64Array(MAX_PATH_POINTS * 2);
     private readonly edgeC = new Float64Array(MAX_PATH_POINTS);
     private readonly piece = new Float32Array(STROKE_PIECE_PLANES * PLANE_FLOATS);
+    private readonly colorOut = { r: 1, g: 1, b: 1 };
     private readonly solid: HTMLCanvasElement;
     public readonly stats: MaskRecorderStats = { blits: 0, nonBlit: 0, badClip: 0, badBlend: 0, badState: 0 };
 
@@ -320,6 +350,26 @@ export class MaskRecorder {
         return { start: this.clipStart[i] * PLANE_FLOATS, count: this.clipCount[i], planes: this.planes };
     }
 
+    /** 本次記錄累積的裁切狀態數 */
+    public get clipStateCount(): number {
+        return this.clipStart.length;
+    }
+
+    /** 半平面緩衝（搭配 clipPlaneStart／clipPlaneCount，零配置） */
+    public clipPlaneBuffer(): Float32Array {
+        return this.planes;
+    }
+
+    /** 裁切狀態 i 在 clipPlaneBuffer 裡的浮點數起始偏移 */
+    public clipPlaneStart(i: number): number {
+        return this.clipStart[i] * PLANE_FLOATS;
+    }
+
+    /** 裁切狀態 i 的半平面個數 */
+    public clipPlaneCount(i: number): number {
+        return this.clipCount[i];
+    }
+
     private setM(a: number, b: number, c: number, d: number, e: number, f: number): void {
         this.ma = a; this.mb = b; this.mc = c; this.md = d; this.me = e; this.mf = f;
     }
@@ -389,15 +439,17 @@ export class MaskRecorder {
     }
 
     /** 純色來源圖貼在裝置像素的外框 (x0, y0)～(x1, y1)（往外多蓋 FILL_PAD_PX），裁切狀態 clip */
-    private solidBlit(x0: number, y0: number, x1: number, y1: number, alpha: number, blend: MaskBlendKind, clip: number): void {
+    private solidBlit(x0: number, y0: number, x1: number, y1: number, alpha: number, blend: MaskBlendKind, clip: number,
+        cr: number, cg: number, cb: number): void {
         const P = FILL_PAD_PX;
-        this.push(this.solid, 0, 0, WHOLE_IMAGE, WHOLE_IMAGE, x0 - P, y0 - P, x1 - x0 + P * 2, y1 - y0 + P * 2, 1, 0, 0, 1, 0, 0, alpha, blend, clip);
+        this.push(this.solid, 0, 0, WHOLE_IMAGE, WHOLE_IMAGE, x0 - P, y0 - P, x1 - x0 + P * 2, y1 - y0 + P * 2,
+            1, 0, 0, 1, 0, 0, alpha, blend, clip, this.ctx.globalCompositeOperation, cr, cg, cb, UNMARKED_PLANE);
     }
 
     /** 純色填一個凸多邊形（目前路徑）：純白來源圖貼在外框，裁成那個多邊形 */
     private fillPath(withPath2D: boolean): void {
         const st = this.stats;
-        const a = colorAlpha(this.ctx.fillStyle);
+        const a = parseColor(this.ctx.fillStyle, this.colorOut);
         if (withPath2D || a < 0 || !this.simplePath()) { st.nonBlit++; return; }
         const s = this.drawState(a);
         if (!s) return;
@@ -409,7 +461,7 @@ export class MaskRecorder {
             x0 = Math.min(x0, p[i * 2]); x1 = Math.max(x1, p[i * 2]);
             y0 = Math.min(y0, p[i * 2 + 1]); y1 = Math.max(y1, p[i * 2 + 1]);
         }
-        this.solidBlit(x0, y0, x1, y1, s.alpha, s.blend, id);
+        this.solidBlit(x0, y0, x1, y1, s.alpha, s.blend, id, this.colorOut.r, this.colorOut.g, this.colorOut.b);
     }
 
     /**
@@ -418,11 +470,12 @@ export class MaskRecorder {
      */
     private strokePath(withPath2D: boolean): void {
         const ctx = this.ctx, st = this.stats;
-        const a = colorAlpha(ctx.strokeStyle);
+        const a = parseColor(ctx.strokeStyle, this.colorOut);
         const n = this.pathLen, p = this.pathPts;
         if (withPath2D || a < 0 || !this.simplePath() || !this.pathClosed || ctx.lineJoin !== 'miter' || ctx.getLineDash().length > 0) { st.nonBlit++; return; }
         const s = this.drawState(a);
         if (!s) return;
+        const cr = this.colorOut.r, cg = this.colorOut.g, cb = this.colorOut.b;
         let area = 0;
         for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
         if (area === 0) { st.badClip++; return; }
@@ -474,7 +527,7 @@ export class MaskRecorder {
             // 外框：兩端的外、內 miter 點
             const xs = [ax - A.ux * A.m, ax + A.ux * A.m, bx - B.ux * B.m, bx + B.ux * B.m];
             const ys = [ay - A.uy * A.m, ay + A.uy * A.m, by - B.uy * B.m, by + B.uy * B.m];
-            this.solidBlit(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), s.alpha, s.blend, id);
+            this.solidBlit(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), s.alpha, s.blend, id, cr, cg, cb);
         }
     }
 
@@ -494,14 +547,16 @@ export class MaskRecorder {
             st.nonBlit++;
             return;
         }
-        this.push(image, sx, sy, sw, sh, dx, dy, dw, dh, this.ma, this.mb, this.mc, this.md, this.me, this.mf, s.alpha, s.blend, this.clip);
+        this.push(image, sx, sy, sw, sh, dx, dy, dw, dh, this.ma, this.mb, this.mc, this.md, this.me, this.mf,
+            s.alpha, s.blend, this.clip, this.ctx.globalCompositeOperation, 1, 1, 1, planeMark.current);
     }
 
     private push(image: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number,
-        ma: number, mb: number, mc: number, md: number, me: number, mf: number, alpha: number, blend: MaskBlendKind, clip: number): void {
+        ma: number, mb: number, mc: number, md: number, me: number, mf: number, alpha: number, blend: MaskBlendKind, clip: number,
+        compositeOp: string, cr: number, cg: number, cb: number, plane: number): void {
         let b = this.pool[this.count];
         if (!b) {
-            b = { image, sx, sy, sw, sh, dx, dy, dw, dh, a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, alpha, blend, clip };
+            b = { image, sx, sy, sw, sh, dx, dy, dw, dh, a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, alpha, blend, clip, compositeOp, cr, cg, cb, plane };
             this.pool.push(b);
         }
         this.count++;
@@ -509,5 +564,6 @@ export class MaskRecorder {
         b.image = image; b.sx = sx; b.sy = sy; b.sw = sw; b.sh = sh; b.dx = dx; b.dy = dy; b.dw = dw; b.dh = dh;
         b.a = ma; b.b = mb; b.c = mc; b.d = md; b.e = me; b.f = mf;
         b.alpha = alpha; b.blend = blend; b.clip = clip;
+        b.compositeOp = compositeOp; b.cr = cr; b.cg = cg; b.cb = cb; b.plane = plane;
     }
 }

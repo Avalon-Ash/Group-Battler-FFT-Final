@@ -18,6 +18,8 @@
 // ║  [ARCH] ROOT 前後深度帶不重疊 alpha，共用本體變換。       ║
 // ║  [ARCH] 新狀態附件在 UNIT assembly：藤後→本體→火／毒泡→藤前→星。║
 // ║  精靈腳底取 footOffsetLocal；暈眩繞腳底失衡，HUD／排序不變。║
+// ║  [ARCH] attachmentsOnly＝true（畫家橋用，ADR 0039）：共用本體 ║
+// ║  變換與狀態附件，跳過本體精靈、退路圓與衝刺殘影；預設 false。 ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Agent } from "../../../game";
@@ -44,7 +46,8 @@ export const UnitBodyPainter = {
         _isSelected: boolean,
         _scaleFactor: number,
         terrainHeight: number,
-        frame: UnitFrame | null = null
+        frame: UnitFrame | null = null,
+        attachmentsOnly: boolean = false
     ) {
         if (agent.hp <= 0 || agent.banished || agent.outOfBounds) return;
         
@@ -71,7 +74,7 @@ export const UnitBodyPainter = {
         const bodyFloat = Math.sin(t * bob.freq) * bob.amplitude;
 
         // 衝刺／高速移動殘影：本體之前、單位局部座標（原點＝腳底繪製點），偏移來自 UnitFrame（RenderSpec §10）
-        if (frame && frame.ghostCount > 0 && !isSilhouette && agent.view.visualStatus !== 'POLYMORPH') {
+        if (!attachmentsOnly && frame && frame.ghostCount > 0 && !isSilhouette && agent.view.visualStatus !== 'POLYMORPH') {
             UnitAfterimagePainter.draw(ctx, agent, frame, t, finalRotation, bodyFloat);
         }
 
@@ -120,14 +123,16 @@ export const UnitBodyPainter = {
 
         // 變羊：圖集已載入就換成羊；未載入時（回傳 false）畫原本的單位
         if (!(agent.view.visualStatus === 'POLYMORPH' && PolymorphPainter.draw(ctx, agent, t, isSilhouette))) {
-            // Layer 2: Main Body (Sprite Atlas with 5-line team circle fallback on load failure)
-            if (SpriteUnitRenderer.canRender(agent)) {
-                SpriteUnitRenderer.draw(ctx, agent, t, isSilhouette);
-            } else {
-                ctx.fillStyle = isSilhouette ? UNIT_SPRITE.fallbackSilhouetteColor : getAgentSkin(agent).fallbackBodyColor;
-                ctx.beginPath();
-                ctx.arc(0, 0, UNIT_SPRITE.fallbackRadius, 0, Math.PI * 2);
-                ctx.fill();
+            if (!attachmentsOnly) {
+                // Layer 2: Main Body (Sprite Atlas with 5-line team circle fallback on load failure)
+                if (SpriteUnitRenderer.canRender(agent)) {
+                    SpriteUnitRenderer.draw(ctx, agent, t, isSilhouette);
+                } else {
+                    ctx.fillStyle = isSilhouette ? UNIT_SPRITE.fallbackSilhouetteColor : getAgentSkin(agent).fallbackBodyColor;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, UNIT_SPRITE.fallbackRadius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
             }
 
             // Layer 3: Overlay Status (Ice Block：六角稜柱，烘焙一次)

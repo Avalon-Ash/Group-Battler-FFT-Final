@@ -29,6 +29,8 @@ L0～L2 不需要手機。L3 只有兩次是一定要的；另外只有在 L1 �
 2. 放著等它自己跑完（畫面上有進度與預估剩餘時間）。中途切走沒關係，切走的時間不算進統計，但那一段要重跑，頁面會自己處理。
 3. 跑完按「複製回報」，貼回對話。
 
+**現況（2026-11-30，第 4 步寫好了量測點 A 的部分）**：網址 `…/?r3d=1&bench=auto`（不帶 `r3d` 就量舊管線，回報裡渲染器寫 `canvas2d`）。程式在 `engine/bench/`（帶 `bench` 才延後載入），劇本與參數在 `data/bench/benchPlans.ts`，三份固定回放 `public/replays/bench-20.json`、`bench-40.json`、`bench-40-ult.json` 由 `npm run bench:record` 產生（模擬規則改了要重錄，`tests/BenchReplays.test.ts` 會紅）。跑完的回報頁有「COPY REPORT」與「RUN AGAIN」（進度存在這個分頁的 sessionStorage，要重跑按它）。出錯時訊息寫在畫面上。驗收 `npm run bench:check`（短秒數把整個劇本實跑一次；`node tools/ui-e2e/bench-check.mjs --dist` 在正式建置上跑）。**還沒有的**：量測點 B 的 20 分鐘長跑與換場那一組、「切到背景再回來 3 次」的提示。**要知道的**：一份回放只有 21～40 秒，播完從頭再播，重播那一幀的停頓會算進「最長一幀」；量測時鏡頭停在回放還原後的位置。
+
 頁面自己做的事（`bench=auto`，要在第 4 步之前寫好）：
 
 - 固定種子的回放當劇本（同一局、同一串技能），不是隨機展示，兩次量測才比得起來。
