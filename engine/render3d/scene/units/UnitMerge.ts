@@ -6,6 +6,9 @@
 // ║        draw call。                                         ║
 // ║  上游：從試作頁 proto3d/unitMerge.ts 搬來，這裡是正本      ║
 // ║        （描邊外殼 buildOutlineGeometry 不搬）。            ║
+// ║  [ARCH] 頂點色（匯出管線烘的遮蔽，COLOR_0）一併帶過來；    ║
+// ║  沒有頂點色的零件補白色（1＝不遮蔽），所以合併後每個網格    ║
+// ║  都有 color 屬性，單位材質（UnitMaterial）才不會讀到 0。    ║
 // ║  [ARCH] 只有「同一組骨頭、同一個材質」才併；不相容的留著   ║
 // ║  不併並回報（開案書 §4.7）。前提是骨架在綁定姿勢           ║
 // ║  （還沒播動作）。                                          ║
@@ -34,8 +37,23 @@ export interface MergedUnit {
 }
 
 const SKIN_ITEM_SIZE = 4;
+/** 合併後的頂點色一律是 RGB 三個分量（來源是 RGBA 時丟掉 alpha：單位的透明度只來自材質） */
+const COLOR_ITEM_SIZE = 3;
+/** 來源沒有頂點色時補的值：1＝這個頂點沒有遮蔽 */
+const COLOR_OPEN = 1;
 
-/** 取出只含合併需要的屬性的幾何副本（位置、法線、UV、骨頭索引與權重都轉成一致的型別） */
+/** 頂點色轉成 RGB 的 Float32；來源沒有就全補 COLOR_OPEN */
+function plainColor(src: BufferGeometry): BufferAttribute {
+    const count = src.getAttribute('position').count;
+    const attr = src.getAttribute('color');
+    const out = new Float32Array(count * COLOR_ITEM_SIZE);
+    for (let i = 0; i < count; i++) {
+        for (let c = 0; c < COLOR_ITEM_SIZE; c++) out[i * COLOR_ITEM_SIZE + c] = attr ? attr.getComponent(i, c) : COLOR_OPEN;
+    }
+    return new BufferAttribute(out, COLOR_ITEM_SIZE);
+}
+
+/** 取出只含合併需要的屬性的幾何副本（位置、法線、UV、頂點色、骨頭索引與權重都轉成一致的型別） */
 function plainGeometry(src: BufferGeometry): BufferGeometry {
     const geo = new BufferGeometry();
     const copy = (name: string, itemSize: number) => {
@@ -53,6 +71,7 @@ function plainGeometry(src: BufferGeometry): BufferGeometry {
     if (!copy('uv', 2)) {
         geo.setAttribute('uv', new BufferAttribute(new Float32Array(src.getAttribute('position').count * 2), 2));
     }
+    geo.setAttribute('color', plainColor(src));
     const index = src.getIndex();
     if (index) geo.setIndex(Array.from(index.array as ArrayLike<number>));
     return geo;

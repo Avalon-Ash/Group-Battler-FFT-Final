@@ -6,6 +6,7 @@
 // [ARCH] §15: 3D tiles read TERRAIN ops via RenderPipeline.worldOps; screen shifts become height only in WorldSpace.fromTileOp.
 // [ARCH] §15: painter bridge records are 2D-world parallelograms + explicit plane marks; WorldSpace.fromGroundPlane / fromUprightPlane decide depth only.
 // [ARCH] §15: 3D units read UNIT/CORPSE ops (op.unitFrame); WorldSpace.fromUnitFrame shares fromDrawn with tiles; pose is derived per frame (UnitPose), no cross-frame animation state.
+// [ARCH] §15: unit material (UnitMaterial) multiplies baked vertex occlusion (COLOR_0.r) into the lit result and adds a rim light; brightness only, never position, height or order.
 // ║  RenderSpec — 渲染座標協議 SSOT（層序、排序鍵、座標、錨點）║
 // ║  職責：記錄所有「位置／高度／排序／發射點」規則的唯一文件 ║
 // ║  [ARCH] 改到任何一條規則，必須在同一個 commit 更新本檔與  ║
@@ -328,6 +329,8 @@ export class RenderSpec {
         s += "所以單位站在格心、沒離地時和那一格 TERRAIN op 的頂面中心是同一個場景點，轉場落下與漂浮時跟著地塊動。前後由深度決定：§2 的 sortBias、腳下格滯後、腳點死區在新渲染器不使用。\n";
         s += "姿勢（UnitPose.computeUnitPose）每幀由模擬狀態與戰鬥時間導出，沒有跨幀狀態：動作判定＝selectUnitAnim（精靈選格也讀它）、面向＝selectSpriteDirection 的四個方向查 R3D_UNIT.YAW_DEG、\n";
         s += "離地高度＝physics.z（屍體再加擊飛彈跳、減淡出下沉）、淡出＝computeDeathFade 與 unitFallAlpha。模型縮放＝projectionHeadHeight（§4 的頭頂高度）÷ R3D_UNIT.MODEL_HEAD_TOP，血條錨點與點選身體框因此對得上模型。\n";
+        s += "材質（UnitMaterial）：glb 的頂點色 COLOR_0 紅通道＝匯出管線烘進去的遮蔽（export_unit_glb.py：Cycles 環境遮蔽加腳下接觸漸層），乘在整個受光結果上；視角掠射處另加邊緣光。\n";
+        s += "強度、冪次與顏色是 R3D_UNIT 的 AO_STRENGTH、RIM_STRENGTH、RIM_POWER、RIM_COLOR；只影響單位本體的亮度，不改位置、高度、排序與任何座標換算。\n";
         s += "模型用哪個檔、哪個動作播哪個 clip 在 data/units/appearance/unitModels.ts。驗收：tests/Render3DUnitPose.test.ts、tests/Render3DUnits.test.ts、tests/UnitModelCatalog.test.ts、runtime-smoke --query=r3d=1 的單位對位。\n\n";
         s += "**畫家橋**（ADR 0038、0039）：特效、格線標示、危害區、棋座、核心、狀態外觀、障礙物不重寫。記錄端（engine/renderers/bridge/BridgeCapture）讓 painter 在記錄畫布上跑，\n";
         s += "每一筆貼圖寫成紀錄（BridgeFrame）：2D 世界座標的平行四邊形（和 painter 畫的同一個座標系，不含鏡頭、不對齊裝置像素）、平面標記、planeY、所屬的段。\n";

@@ -11,6 +11,8 @@
 // ║  [ARCH] 載入窗記帳：圖集由建構子傳入的 uploadTexture 立刻  ║
 // ║  上傳（Render3D 包在 UploadCounter.beginLoad／endLoad 內），║
 // ║  模型比第一幀晚到也不算穩態上傳（ADR 0037）。              ║
+// ║  [ARCH] 材質建好後交給 UnitMaterial.applyUnitShading，加上 ║
+// ║  頂點遮蔽與邊緣光（不整個換成自寫的 ShaderMaterial）。     ║
 // ║  [ARCH] 即時材質不沿用 glb 的半透明混合設定，只讀 map、    ║
 // ║  alphaTest、side，重建不透明的 MeshToonMaterial；每隻單位  ║
 // ║  在 UnitLayer 各自 clone 材質、共用貼圖與幾何。            ║
@@ -37,6 +39,7 @@ import { R3D_UNIT } from '../../../../constants/render3d';
 import type { UnitAnimName } from '../../../../data/units/appearance/selectSpriteFrame';
 import { UNIT_MODEL_CLIPS, UNIT_MODEL_DIR, unitModelRole } from '../../../../data/units/appearance/unitModels';
 import { mergeUnit } from './UnitMerge';
+import { applyUnitShading } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
 
 interface SourceLook {
@@ -119,6 +122,7 @@ export class UnitModelStore implements UnitModelSource {
                 side: look.side,
                 gradientMap: this.gradient,
             });
+            applyUnitShading(material);
             merged.mesh.material = material;
             merged.mesh.castShadow = true;
             merged.mesh.receiveShadow = true;

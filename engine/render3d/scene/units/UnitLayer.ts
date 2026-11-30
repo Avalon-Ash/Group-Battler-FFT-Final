@@ -36,6 +36,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Agent } from '../../../game';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
 import { WorldSpace } from '../../WorldSpace';
+import { cloneUnitMaterial } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
 import { computeUnitPose, createUnitPose } from './UnitPose';
 
@@ -217,7 +218,7 @@ export class UnitLayer {
 
     private createInstance(file: string, prototype: UnitPrototype): UnitInstance {
         const root = cloneSkinned(prototype.root);
-        const material = prototype.material.clone();
+        const material = cloneUnitMaterial(prototype.material);
         let meshCount = 0;
         root.traverse((o) => {
             const mesh = o as Mesh;

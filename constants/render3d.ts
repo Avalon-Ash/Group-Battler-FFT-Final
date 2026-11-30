@@ -254,6 +254,18 @@ export const R3D_UNIT = {
     MIN_LIGHT_COLOR: 0xffffff,
     /** 受擊閃白：hitFlashTimer 滿的時候自發光再加這麼多，隨計時器線性退掉 */
     HIT_FLASH_GAIN: 0.9,
+    /**
+     * 頂點遮蔽的強度（0～1）：受光結果乘 mix(1, 烘進頂點色的遮蔽, 這個值)。0＝不吃遮蔽、1＝完全照烘的值。
+     * 遮蔽本身由匯出管線烘（export_unit_glb.py 的 AO_DISTANCE、AO_SAMPLES）；建議範圍 0.4～0.9，
+     * 烘的值整體偏暗（平均約 0.5），所以不要設到 1。
+     */
+    AO_STRENGTH: 0.8,
+    /** 邊緣光的強度（加在受光結果上的比例；0＝關）。建議範圍 0～0.3，預設要保守 */
+    RIM_STRENGTH: 0.12,
+    /** 邊緣光的冪次：越大越集中在輪廓邊緣（掠射角的 pow 指數）。建議範圍 2～5 */
+    RIM_POWER: 3,
+    /** 邊緣光的顏色：偏冷的天光色，對應「暖主光＋冷環境光」的方向（開案書第 6 步 §2） */
+    RIM_COLOR: 0xbcd4ff,
 } as const;
 
 export const R3D_MARKER = {
