@@ -5,12 +5,15 @@
  *  - 快取鍵只含參數與影格數，不含時間；超過當前品質階層的條目或位元組上限時丟 LRU；
  *    觸控裝置的上限至少取 CONSTRAINED_MIN_LIMIT_TIER（影格數仍跟實際階層）。
  *  - drawPart：執行期只用 drawImage／globalAlpha／globalCompositeOperation／平移縮放旋轉。
+ *  - 貼地或直立由 DrawPartOptions.ground 明確標記（ADR 0039）：貼地零件的壓扁（ISO_SCALE_Y）由它導出；
+ *    scaleY 只表示直立零件的拉長。零件光是不是貼地、新渲染器的畫家橋落在哪個平面，都讀這個標記。
  *  - drawPart 是「這個零件這一幀貼圖還是登記成光」唯一的決定點（ADR 0031，RenderSpec §1 尾段）：
  *    仿光效零件（PartSpec.partLight）在打光開啟時依畫布（PartLightSink.roleOf）：世界畫布登記成光、只畫縮小核心；
  *    遮罩畫布照同一個 op 世界那一趟的決定；其他畫布與排不進上限的照舊貼圖。各 painter 不判斷打光狀態。
  *  - 純衍生資源快取（不持遊戲狀態），可注入 createSurface 與 getTier 供測試。
  */
 
+import { ISO_SCALE_Y } from '../../../constants';
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
 import { createCanvas } from '../../graphics/CanvasUtils';
 import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
@@ -41,7 +44,12 @@ export type PartSurfaceFactory = (width: number, height: number) => { canvas: HT
 export interface DrawPartOptions {
     frame?: number;
     scale?: number;
-    /** 垂直額外縮放（貼地零件用 ISO_SCALE_Y 壓扁；在旋轉之後套用，等同先在地面旋轉再投影） */
+    /**
+     * 貼地零件（在地面上的法陣、環、光暈）：先在地面旋轉、再壓扁 ISO_SCALE_Y 投影到畫面。
+     * 貼地的唯一標記（ADR 0039）：零件光是不是貼地、畫家橋落在水平面還是鉛直面，都讀它。設了就不看 scaleY。
+     */
+    ground?: boolean;
+    /** 直立零件的垂直拉長（光柱依高度拉長；在旋轉之後套用）。貼地零件不用它，用 ground */
     scaleY?: number;
     /** 弧度 */
     rotation?: number;
@@ -155,9 +163,9 @@ export function setAdditiveGain(gain: number): void {
 
 /**
  * 仿光效零件在這張畫布上怎麼畫：−1＝照舊貼圖，0＝什麼都不畫，正數＝登記成光、只畫縮成這個比例的核心。
- * 位置與半徑用呼叫當下（平移、旋轉之前）的變換換成裝置像素；貼地零件＝有 scaleY 且不是 1（畫點就是腳底）。
+ * 位置與半徑用呼叫當下（平移、旋轉之前）的變換換成裝置像素；貼地零件＝DrawPartOptions.ground（畫點就是腳底）。
  */
-function partLightCore(ctx: CanvasRenderingContext2D, light: PartLight, x: number, y: number, scale: number, scaleY: number | undefined, strength: number): number {
+function partLightCore(ctx: CanvasRenderingContext2D, light: PartLight, x: number, y: number, scale: number, ground: boolean, strength: number): number {
     const sink = getPartLightSink();
     if (!sink) return -1;
     const role = sink.roleOf(ctx.canvas);
@@ -165,7 +173,7 @@ function partLightCore(ctx: CanvasRenderingContext2D, light: PartLight, x: numbe
     if (role !== 'world') return -1;
     const m = ctx.getTransform();
     return sink.addPartLight(m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f, light.radius * scale * Math.hypot(m.a, m.b),
-        scaleY !== undefined && scaleY !== 1, light.color, strength);
+        ground, light.color, strength);
 }
 
 export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, opts: DrawPartOptions = {}): void {
@@ -179,7 +187,7 @@ export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: n
     const blend = opts.blend ?? sprite.blend;
     const drawAlpha = prevAlpha * alpha * (blend === 'lighter' ? additiveGain : 1);
     if (sprite.light && blend === 'lighter') {
-        const core = partLightCore(ctx, sprite.light, x, y, scale, opts.scaleY, drawAlpha);
+        const core = partLightCore(ctx, sprite.light, x, y, scale, opts.ground === true, drawAlpha);
         if (core === 0) return;
         if (core > 0) scale *= core;
     }
@@ -187,7 +195,7 @@ export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: n
     ctx.globalCompositeOperation = blend;
     const w = sprite.width * scale;
     const h = sprite.height * scale;
-    const sy = opts.scaleY ?? 1;
+    const sy = opts.ground ? ISO_SCALE_Y : (opts.scaleY ?? 1);
     if (opts.rotation || sy !== 1) {
         ctx.save();
         ctx.translate(x, y);

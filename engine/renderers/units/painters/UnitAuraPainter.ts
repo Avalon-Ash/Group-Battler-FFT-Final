@@ -10,7 +10,7 @@
 // ║  內層，2026-10-19 重新設計）、聖域紋章＝陣營 sigil、光點＝   ║
 // ║  glow、能量柱＝pillar。色階＝陣營×技能屬性                   ║
 // ║  （data/vfx/element_ramps.ts），不吃技能顏色字串。平面零件   ║
-// ║  先在地面旋轉再壓扁（drawPart scaleY＝ISO_SCALE_Y），與舊的   ║
+// ║  先在地面旋轉再壓扁（drawPart 的 ground 標記），與舊的       ║
 // ║  traceRotatedHex 同一個投影；混合模式固定 CAST_RING.BLEND，   ║
 // ║  鋪設的離屏貼回與施法者那格直接畫的結果一致。                 ║
 // ║  sprite 依（色階、陣營）快取，每幀零配置。                    ║
@@ -96,23 +96,23 @@ export const UnitAuraPainter = {
         const fade = Math.min(1, elapsed / C.FADE_IN_S);
         if (skill.tag === 'ULT') {
             const rot = t * C.ULT_ROT_SPEED;
-            drawPart(ctx, s.sanctum, 0, 0, { rotation: align + rot, scaleY: ISO_SCALE_Y, scale: s.sanctumScale, alpha: C.ULT_SIGIL_ALPHA * fade, blend });
-            drawPart(ctx, s.ultRing, 0, 0, { rotation: align + rot, scaleY: ISO_SCALE_Y, scale: s.ultRingScale, alpha: C.ULT_RING_ALPHA * fade, blend });
-            drawPart(ctx, s.ultInner, 0, 0, { rotation: align - rot * C.ULT_INNER_ROT_MUL, scaleY: ISO_SCALE_Y, scale: s.ultRingScale, alpha: C.ULT_RING_ALPHA * fade, blend });
+            drawPart(ctx, s.sanctum, 0, 0, { rotation: align + rot, ground: true, scale: s.sanctumScale, alpha: C.ULT_SIGIL_ALPHA * fade, blend });
+            drawPart(ctx, s.ultRing, 0, 0, { rotation: align + rot, ground: true, scale: s.ultRingScale, alpha: C.ULT_RING_ALPHA * fade, blend });
+            drawPart(ctx, s.ultInner, 0, 0, { rotation: align - rot * C.ULT_INNER_ROT_MUL, ground: true, scale: s.ultRingScale, alpha: C.ULT_RING_ALPHA * fade, blend });
             const pulse = C.ULT_CORE_ALPHA + Math.sin(t * C.ULT_CORE_PULSE_FREQ) * C.ULT_CORE_PULSE;
-            drawPart(ctx, s.core, 0, 0, { scaleY: ISO_SCALE_Y, scale: s.coreScale, alpha: pulse * fade, blend });
+            drawPart(ctx, s.core, 0, 0, { ground: true, scale: s.coreScale, alpha: pulse * fade, blend });
             return;
         }
         // 一般詠唱：外層（光暈圓盤、雙環、符文）慢轉＋輕律動，內層（星形）反向慢轉
         const pulse = 1 + Math.sin(t * C.PULSE_FREQ) * C.PULSE;
-        drawPart(ctx, s.ring, 0, 0, { rotation: align + t * C.ROT_SPEED, scaleY: ISO_SCALE_Y, scale: s.ringScale * pulse, alpha: C.RING_ALPHA * fade, blend });
-        drawPart(ctx, s.inner, 0, 0, { rotation: align - t * C.INNER_ROT_SPEED, scaleY: ISO_SCALE_Y, scale: s.innerScale, alpha: C.INNER_ALPHA * fade, blend });
+        drawPart(ctx, s.ring, 0, 0, { rotation: align + t * C.ROT_SPEED, ground: true, scale: s.ringScale * pulse, alpha: C.RING_ALPHA * fade, blend });
+        drawPart(ctx, s.inner, 0, 0, { rotation: align - t * C.INNER_ROT_SPEED, ground: true, scale: s.innerScale, alpha: C.INNER_ALPHA * fade, blend });
         // AOE：環從中心擴張到技能範圍（ease-out），越接近完成越淡
         if (skill.type === 'AOE') {
             const progress = 1 - (agent.castTimer / skill.cast);
             const radius = (skill.aoeRadius || 1) * HEX_SIZE * (1 - Math.pow(1 - progress, 4));
             const ringR = HEX_SIZE * C.BASE_SIZE;
-            drawPart(ctx, s.ring, 0, 0, { rotation: align, scaleY: ISO_SCALE_Y, scale: s.ringScale * radius / ringR, alpha: (1 - progress) * C.AOE_ALPHA, blend });
+            drawPart(ctx, s.ring, 0, 0, { rotation: align, ground: true, scale: s.ringScale * radius / ringR, alpha: (1 - progress) * C.AOE_ALPHA, blend });
         }
     },
 

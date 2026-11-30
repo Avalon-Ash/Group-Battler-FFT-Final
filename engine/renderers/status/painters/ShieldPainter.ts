@@ -12,7 +12,7 @@
 import { Agent } from "../../../game";
 import { HexLayout, Team } from "../../../../types";
 import { getFactionSkin } from "../../../../data/units/factionSkin";
-import { SHIELD_VISUAL, ISO_SCALE_Y } from "../../../../constants";
+import { SHIELD_VISUAL } from "../../../../constants";
 import { VisualMath } from "../../../math/VisualMath";
 import { HexGeometry } from "../../../graphics/utils/HexGeometry";
 import { SpriteUnitRenderer } from "../../units/factions/SpriteUnitRenderer";
@@ -49,7 +49,7 @@ interface ShieldSprites {
 /** key＝((版面 × 2 ＋ 隊伍編號) × 高度上限) ＋ 四捨五入的高度（Team 是 0／1 的數值列舉） */
 const HEIGHT_SLOTS = 4096;
 const cache = new Map<number, ShieldSprites>();
-const OPTS: DrawPartOptions = { frame: 0, scale: 1, scaleY: 1, rotation: 0, alpha: 1 };
+const OPTS: DrawPartOptions = { frame: 0, scale: 1, ground: false, rotation: 0, alpha: 1 };
 
 function resolve(team: Team, layout: HexLayout, height: number): ShieldSprites {
     const h = Math.round(height);
@@ -72,7 +72,7 @@ function resolve(team: Team, layout: HexLayout, height: number): ShieldSprites {
 
 function drawFlat(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, scale: number, rotation: number, alpha: number): void {
     OPTS.scale = scale;
-    OPTS.scaleY = ISO_SCALE_Y;
+    OPTS.ground = true;
     OPTS.rotation = rotation;
     OPTS.alpha = alpha;
     OPTS.blend = SHIELD_VISUAL.BLEND;
@@ -98,7 +98,7 @@ export const ShieldPainter = {
 
         // 1. 稜柱本體（立體零件：不旋轉、不壓扁；高度量化到 PRISM.STEP，誤差 ≤ 1 px）
         OPTS.scale = 1;
-        OPTS.scaleY = 1;
+        OPTS.ground = false;
         OPTS.rotation = 0;
         OPTS.alpha = alpha;
         OPTS.blend = S.BLEND;

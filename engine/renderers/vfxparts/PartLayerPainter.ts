@@ -30,7 +30,7 @@ export interface ResolvedPartLayer<L extends PartLayer = PartLayer> {
 }
 
 /** 每幀暫存（重用，不配置） */
-const OPTS: DrawPartOptions = { frame: 0, scale: 1, scaleY: 1, rotation: 0, alpha: 1 };
+const OPTS: DrawPartOptions = { frame: 0, scale: 1, ground: false, rotation: 0, alpha: 1 };
 
 /** 貼地零件在這個版面要轉多少（FLAT 為 0） */
 export function layoutAlign(layout: HexLayout): number {
@@ -102,7 +102,7 @@ export function drawPartLayer(
         }
         OPTS.frame = frame;
         OPTS.scale = scale;
-        OPTS.scaleY = L.flat ? ISO_SCALE_Y : 1;
+        OPTS.ground = !!L.flat;
         OPTS.rotation = fan ? rotation + phase * TAU : rotation;
         OPTS.alpha = alpha;
         OPTS.blend = L.blend;

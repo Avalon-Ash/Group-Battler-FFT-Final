@@ -7,7 +7,7 @@
 // ║  （色階、陣營、範圍格數）快取，每幀零配置。                   ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { HEX_SIZE, ISO_SCALE_Y, AOE_INDICATOR } from "../../../../constants";
+import { HEX_SIZE, AOE_INDICATOR } from "../../../../constants";
 import { HexLayout, Team, type Skill } from "../../../../types";
 import { elementRamp } from "../../../../data/vfx/element_ramps";
 import type { VFXRampId } from "../../../../data/vfx/parts/vfxPalette";
@@ -22,7 +22,7 @@ interface IndicatorSprites {
 
 /** 依（色階、陣營、格數）快取 */
 const cache = new Map<VFXRampId, Map<number, IndicatorSprites>>();
-const OPTS: DrawPartOptions = { frame: 0, scale: 1, scaleY: ISO_SCALE_Y, rotation: 0, alpha: 1 };
+const OPTS: DrawPartOptions = { frame: 0, scale: 1, ground: true, rotation: 0, alpha: 1 };
 
 function resolve(ramp: VFXRampId, team: Team, cells: number): IndicatorSprites {
     let perRamp = cache.get(ramp);

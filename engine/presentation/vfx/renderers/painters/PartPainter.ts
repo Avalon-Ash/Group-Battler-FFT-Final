@@ -1,5 +1,5 @@
 import { Particle } from "../../state";
-import { ISO_SCALE_Y, VFX_PRESENTATION_PARAM } from "../../../../../constants";
+import { VFX_PRESENTATION_PARAM } from "../../../../../constants";
 import { drawPart, partFrameAt } from "../../../../renderers/vfxparts/VFXPartStore";
 import type { HexLayout } from "../../../../../types";
 import { VFX_PARTS } from "../../../../../data/vfx/parts/partConfig";
@@ -36,7 +36,7 @@ export const PartPainter = {
         drawPart(ctx, sprite, drawX, drawY, {
             frame: partFrameAt(sprite, p.maxLife - p.life),
             scale,
-            scaleY: ground ? ISO_SCALE_Y : 1,
+            ground,
             // 零件以 VFX_PARTS.HEX 的起始角（平頂）烘焙；貼地零件在地面平面轉到地圖版面方向（FLAT 為 0，POINTY 為 π/6）
             rotation: ground ? p.rotation + HexGeometry.alignRotation(layout, VFX_PARTS.HEX.ANGLE_OFFSET_RAD) : p.rotation,
             alpha,
