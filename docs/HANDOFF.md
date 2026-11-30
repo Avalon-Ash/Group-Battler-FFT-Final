@@ -41,10 +41,9 @@
 **0b. 稽核建議書與四條非渲染線（2026-11-30；稽核書 `docs/plans/walls-audit-recommendations.md`，主席的評估與計劃 `docs/plans/walls-audit-response.md`）**
 - 稽核書抽查 14 項、13 項和程式相符；修法照計劃書逐項判斷，C2 每一項動手前先寫出會紅的測試。
 - **使用者 11-30 的決定**：常數快照（原 `constants-snapshot.json`，11-30 已刪）退役（`ConstantsBarrel` 測試改成只驗轉發檔只轉發、沒有重名匯出）；會改模擬結果的 bug 現在就修（邏輯線），指紋只重錄一次，**要在新渲染器第 4 步錄量測用的固定回放之前合併**；`tb_m1` 的嘲諷留著、記成例外（DECISIONS §5 已記）。
-- **四條線**（H 韁繩、L 邏輯、U 介面與音訊、D 文件與檔頭）：11-30 清晨指揮彙整在分支 `integ/overnight`（指紋基準重錄過一次、常數快照已刪），已併進 `feat/r3d-terrain`（`a91db1e3`，渲染線併完重跑過閘門）；各線做了什麼在 WORKLOG §2 EP。合併進 `main` 與 push 等使用者。
-- **四條線要不要先合併進 `main`**：11-30 早上問了使用者（四條線不是新渲染器的一部分，但會改預設路徑的模擬規則與介面音訊），等回覆；沒回覆前不合、不 push。
+- **四條線**（H 韁繩、L 邏輯、U 介面與音訊、D 文件與檔頭）11-30 做完，使用者 11-30 早上同意後合併進 `main`（WORKLOG §2 EP；指紋基準重錄過一次、常數快照已刪），`main` 也併回這條分支了；push 等使用者。
 - **四條線的行為變化，使用者還沒實機看過**：持續傷害每一跳都把「最後打我的人」改成下毒者（使用者 11-30：維持現狀，DECISIONS §5）；小場面較早進緊張曲（存活數 ≤ `AUDIO_EVENT_PARAM.TENSE_AGENT_COUNT`）、重設後不再播開戰音效。
-- **四條線沒做的**：L：C2.13 後半（要動渲染線的呼叫端）、C2.8 物理子步長（法師懸浮高度會變）；測試缺口是範圍技或多段命中中途致死、恐懼來源消失後的退路。U：C2.9、部分 C2.11 效能項；`GameCanvas` 的 `hoveredSkill` 是沒人用的參數；`engine/systems/audio/audioField.ts` 在模擬層目錄卻讀鏡頭。H：`ios:sim` 沒進 agy 允許清單（要帶參數）；npm 安裝攔截只認指令段開頭的 `npm`（`cmd /c "npm install"` 這類沒實測）；hook 的 `requireRenderSpec` 會把提到 `engine/renderers` 的非渲染派工單當成渲染任務。主席：本檔瘦身到 15 kB 以下（現在約 47 kB；凍結的 2D 打光後續搬到 `docs/plans/` 一個檔）。沒實測的觀察：`GameCanvas` 的放置預覽與拖曳疊圖在 DPR≠1 時可能多乘一次 dpr。
+- **四條線沒做的**：L：C2.13 後半（要動渲染線的呼叫端）、C2.8 物理子步長（法師懸浮高度會變）；測試缺口是範圍技或多段命中中途致死、恐懼來源消失後的退路。U：C2.9、部分 C2.11 效能項；`GameCanvas` 的 `hoveredSkill` 是沒人用的參數；`engine/systems/audio/audioField.ts` 在模擬層目錄卻讀鏡頭。H：`ios:sim` 沒進 agy 允許清單（要帶參數）；npm 安裝攔截只認指令段開頭的 `npm`（`cmd /c "npm install"` 這類沒實測）；hook 的 `requireRenderSpec` 會把提到 `engine/renderers` 的非渲染派工單當成渲染任務。主席：本檔瘦身到 15 kB 以下（現在約 47 kB；凍結的 2D 打光後續搬到 `docs/plans/` 一個檔）。沒實測的觀察：`GameCanvas` 的放置預覽與拖曳疊圖在 DPR≠1 時可能多乘一次 dpr。`e2e:ui` 的「no console/page errors」因 `touchmove` 的主控台訊息固定紅 1 項（11-29 在 `main` 就有，原因沒查）。
 - **渲染線要記得的**：A2.1 第 2 步做了（WORKLOG §2 EN）。第 4 步開工前先量兩個數字（一場用到幾張零件圖與 miss 次數、沒有標記的繪製有幾類），再寫 ADR 0039（記錄器留在 Canvas 2D 那一側、貼地或直立改明確標記、`screen` 用 screen 型係數、來源圖只在宣告的載入窗上傳），才動畫家橋；細節在計劃書 §1.1。
 
 **O. 打光後續（2026-11-28，開案書 `docs/plans/lighting-pass.md` §7、`docs/plans/visual-experiment.md`）**
