@@ -11,6 +11,11 @@
 // ║  [ARCH] 貼圖設定：不翻轉（flipY false）、預乘 alpha、      ║
 // ║  sRGB、不建 mip、線性取樣、邊緣夾住：避開 WebKit 上傳時    ║
 // ║  的 CPU 轉換路徑，也不多佔 mip 的記憶體。                  ║
+// ║  [ARCH] 世界解析度比主畫布低時（sourceScale < 1），大張的  ║
+// ║  來源圖先在一張共用的暫存畫布上縮到世界解析度再上傳；      ║
+// ║  上傳完暫存畫布就拿去給下一張用，所以這種貼圖不能靠 three  ║
+// ║  在 context 還原後自己重傳：還原時 Render3D 呼叫           ║
+// ║  invalidate，全部丟掉、下一幀照第一次用到重新上傳。        ║
 // ║  [ARCH] 來源圖的內容之後又被改寫的話貼圖不會跟著變：       ║
 // ║  橋只收「畫一次就不變」的來源（量測見 bridge-measure.md）。║
 // ╚══════════════════════════════════════════════════════════╝
@@ -48,14 +53,20 @@ interface TextureEntry {
 
 export class BridgeTextures {
     private readonly upload: BridgeTextureUpload;
+    private readonly sourceScale: () => number;
+    /** 縮小用的共用暫存畫布（用到才建） */
+    private scratch: HTMLCanvasElement | null = null;
+    private scratchCtx: CanvasRenderingContext2D | null = null;
     private readonly cache = new Map<CanvasImageSource, TextureEntry>();
     private frame = 0;
     private totalBytes = 0;
     private uploads = 0;
     private evictions = 0;
 
-    constructor(upload: BridgeTextureUpload) {
+    /** @param sourceScale 世界解析度 ÷ 主畫布解析度（Render3D 的 worldScale）；1＝來源圖照原尺寸上傳 */
+    constructor(upload: BridgeTextureUpload, sourceScale: () => number = () => 1) {
         this.upload = upload;
+        this.sourceScale = sourceScale;
     }
 
     /** 一幀開始（幀數加一） */
@@ -74,7 +85,12 @@ export class BridgeTextures {
             return existing.texture;
         }
 
-        const texture = new Texture(image as TexImageSource);
+        const srcW = getBridgeImageWidth(image);
+        const srcH = getBridgeImageHeight(image);
+        const scaled = this.downscale(image, srcW, srcH);
+        const texW = scaled ? scaled.width : srcW;
+        const texH = scaled ? scaled.height : srcH;
+        const texture = new Texture((scaled ?? image) as TexImageSource);
         texture.flipY = false;
         texture.premultiplyAlpha = true;
         texture.colorSpace = SRGBColorSpace;
@@ -87,7 +103,7 @@ export class BridgeTextures {
 
         this.upload(texture);
 
-        const bytes = getBridgeImageWidth(image) * getBridgeImageHeight(image) * BYTES_PER_PIXEL;
+        const bytes = texW * texH * BYTES_PER_PIXEL;
         this.uploads++;
         this.totalBytes += bytes;
         this.cache.set(image, { texture, bytes, lastFrame: this.frame });
@@ -104,6 +120,26 @@ export class BridgeTextures {
                 this.cache.delete(image);
             }
         }
+    }
+
+    /** context 還原後呼叫：全部丟掉（算釋放），下一幀照第一次用到重新上傳 */
+    public invalidate(): void {
+        this.evictions += this.cache.size;
+        this.dispose();
+    }
+
+    /** 大張的來源圖縮到世界解析度：畫在共用的暫存畫布上回傳；不用縮或建不了畫布就回 null */
+    private downscale(image: CanvasImageSource, w: number, h: number): HTMLCanvasElement | null {
+        const scale = this.sourceScale();
+        if (!(scale < 1) || w * h < R3D_BRIDGE.DOWNSCALE_MIN_PIXELS || typeof document === 'undefined') return null;
+        const canvas = this.scratch ?? (this.scratch = document.createElement('canvas'));
+        const ctx = this.scratchCtx ?? (this.scratchCtx = canvas.getContext('2d'));
+        if (!ctx) return null;
+        // 設寬高會清空畫布：上一張的內容不會留下來
+        canvas.width = Math.max(1, Math.ceil(w * scale));
+        canvas.height = Math.max(1, Math.ceil(h * scale));
+        ctx.drawImage(image, 0, 0, w, h, 0, 0, canvas.width, canvas.height);
+        return canvas;
     }
 
     public stats(): BridgeTextureStats {

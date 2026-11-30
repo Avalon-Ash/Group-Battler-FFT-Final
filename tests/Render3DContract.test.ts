@@ -62,7 +62,8 @@ describe('新渲染器的架構契約（engine/render3d/）', () => {
     });
 
     it('不以 2D 畫布或 ImageBitmap 當貼圖來源', () => {
-        const offenders = r3dFiles.filter((f) => f !== UPLOAD_DETECTOR).filter((f) => CANVAS_TEXTURE.test(read(f)));
+        // 例外：上傳計數（要認得畫布來源）與畫家橋的貼圖快取（ADR 0039：來源圖在宣告的載入窗裡上傳，大張的先縮到世界解析度）
+        const offenders = r3dFiles.filter((f) => f !== UPLOAD_DETECTOR && f !== BRIDGE_TEXTURES).filter((f) => CANVAS_TEXTURE.test(read(f)));
         expect(offenders).toEqual([]);
     });
 

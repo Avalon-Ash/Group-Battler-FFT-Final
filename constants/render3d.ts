@@ -242,6 +242,11 @@ export const R3D_BRIDGE = {
     ADD_GAIN: 1,
     /** 一張來源圖連續這麼多幀沒被畫到就釋放它的貼圖（約 10 秒；再用到時重新上傳，算一次 miss） */
     TEXTURE_IDLE_FRAMES: 600,
+    /**
+     * 世界解析度比主畫布低時（受限裝置：R3D_RESOLUTION），來源圖的像素數到這個數就先縮到世界解析度再上傳：
+     * 零件圖是照主畫布的 DPR 烘的，世界用不到那麼細；小圖不縮（省不了多少，還多一次繪製）。
+     */
+    DOWNSCALE_MIN_PIXELS: 65536,
     /** 一個裁切狀態最多幾個半平面（和記錄畫布的上限一致：lighting/MaskRecorder 的 MAX_CLIP_PLANES） */
     MAX_CLIP_PLANES: 12,
     /** 頂點緩衝一次長多少個四邊形 */

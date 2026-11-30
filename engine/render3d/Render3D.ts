@@ -131,7 +131,10 @@ export class Render3D {
         this.canvas = document.createElement('canvas');
         // 不定位：宿主和主畫布在同一個 grid 格，主畫布有定位，所以這張畫在它下面（components/GameCanvas）
         this.canvas.style.display = 'block';
-        this.backend = createBackend(this.canvas, () => this.uploads.noteRestore());
+        this.backend = createBackend(this.canvas, () => {
+            this.uploads.noteRestore();
+            this.bridgeTextures.invalidate();
+        });
         const uploadInLoadWindow = (texture: Texture): void => {
             this.uploads.beginLoad();
             try {
@@ -142,7 +145,7 @@ export class Render3D {
         };
         this.unitModels = new UnitModelStore(uploadInLoadWindow);
         this.units = new UnitLayer(this.unitModels);
-        this.bridgeTextures = new BridgeTextures(uploadInLoadWindow);
+        this.bridgeTextures = new BridgeTextures(uploadInLoadWindow, () => this.worldScale);
         this.bridge = new BridgeLayer(this.bridgeTextures);
         this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住

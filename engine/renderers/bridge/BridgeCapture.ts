@@ -12,8 +12,12 @@
 // ║  進入點不 import 它。                                      ║
 // ║  [ARCH] 不畫的：地塊本體與地表細節、單位本體精靈與屍體     ║
 // ║  精靈（3D 畫）、單位的影子貼圖（真的陰影取代）、殘影、     ║
-// ║  剪影、貼地鋪設與懸空平面（DRAPE，第二階段）、AURA op 補   ║
-// ║  畫的詠唱環前半（它屬於懸空平面）。                        ║
+// ║  剪影、AURA op 補畫的詠唱環前半（drawAura 傳 frame = null，║
+// ║  不重複畫；完整詠唱環已作為懸空平面經 BridgeDrape 記錄在   ║
+// ║  DRAPE 段）。                                              ║
+// ║  [ARCH] 貼地鋪設與懸空平面（DRAPE，BridgeDrape）：TERRAIN  ║
+// ║  op 畫完格線標示之後依序接鋪設；施法者格不在本幀 TERRAIN   ║
+// ║  op 時於 op 迴圈結束後補 emit 懸空平面。                   ║
 // ║  [ARCH] 單位身上的貼地零件可以浮在空中（護盾的環、頭頂的   ║
 // ║  光圈）：它畫在腳底上方多高，水平面就在地面上方多高        ║
 // ║  （planeY＝腳下高度＋max(0, 腳底的繪製 Y − 四邊形中心的    ║
@@ -30,6 +34,7 @@ import {
     BRIDGE_SEGMENT_PLANE, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, bridgeBlendOf,
     type BridgePlaneKind, type BridgeSegmentKind,
 } from './BridgeFrame';
+import { BRIDGE_IDENTITY, BridgeDrape, readImageSize } from './BridgeDrape';
 import { MaskRecorder, NO_CLIP } from '../lighting/MaskRecorder';
 import { RenderDispatcher } from '../RenderDispatcher';
 import { RenderOpType } from '../RenderList';
@@ -39,34 +44,10 @@ import { GridOverlays } from '../grid/GridOverlays';
 const NO_FLOOR = Number.NEGATIVE_INFINITY;
 /** 平行四邊形的中心＝原點加兩條邊各一半 */
 const HALF = 0.5;
-/** 世界座標單位矩陣（記錄畫布起始變換，不含鏡頭） */
-const IDENTITY = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly;
-
-/** 讀取來源圖的原始寬高（圖片用 naturalWidth／naturalHeight，畫布與其他用 width／height），寫進 out 不配置 */
-function readImageSize(img: CanvasImageSource, out: { w: number; h: number }): void {
-    if (typeof HTMLImageElement !== 'undefined' && img instanceof HTMLImageElement) {
-        out.w = img.naturalWidth;
-        out.h = img.naturalHeight;
-        return;
-    }
-    if (typeof HTMLVideoElement !== 'undefined' && img instanceof HTMLVideoElement) {
-        out.w = img.videoWidth;
-        out.h = img.videoHeight;
-        return;
-    }
-    if ('width' in img && 'height' in img) {
-        const w = img.width;
-        const h = img.height;
-        out.w = typeof w === 'number' ? w : w.baseVal.value;
-        out.h = typeof h === 'number' ? h : h.baseVal.value;
-        return;
-    }
-    out.w = 0;
-    out.h = 0;
-}
 
 export class BridgeCapture {
     private recorder: MaskRecorder | null = null;
+    private readonly drape = new BridgeDrape();
     /** 同一次 begin／end 內，MaskRecorder 裁切序號 → BridgeFrame 裁切序號（去重、重用陣列） */
     private readonly clipMap: number[] = [];
     private readonly imgSize = { w: 0, h: 0 };
@@ -89,29 +70,31 @@ export class BridgeCapture {
 
         const prevSnapDisabled = RenderDispatcher.setSnapDisabled(true);
         try {
-            const { ops, units } = inputs;
+            const { ops, units, drape } = inputs;
+            this.drape.prepare(drape, rec, layout, t, out);
             for (let i = 0; i < ops.count; i++) {
                 const op = ops.ops[i];
                 const type = op.type;
                 if (type === RenderOpType.TERRAIN) {
                     if (op.z < 0) continue;
                     if (op.oStatus || op.oDanger || op.oHasUnit || (op.oLightCol && op.oLightInt > 0)) {
-                        const ctx = rec.begin(IDENTITY, 1, 'source-over');
+                        const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                         GridOverlays.drawOverlays(ctx, op.tx, op.ty, op.th, op.tsize, op.oStatus, op.oDanger, op.oLightCol, op.oLightInt,
                             false, '', false, false, false, op.oHasUnit, op.tq, op.tr, op.time, layout);
                         this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.TILE_OVERLAY, op.y - (op.ty - op.th), op.y + op.sortBias);
                     }
+                    this.drape.onTile(drape, op, layout, out);
                 } else if (type === RenderOpType.OVERLAY) {
-                    const ctx = rec.begin(IDENTITY, 1, 'source-over');
+                    const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                     RenderDispatcher.dispatch(ctx, op, layout, t, units);
                     this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.OVERLAY, op.y - (op.ty - op.th), op.y + op.sortBias);
                 } else if (type === RenderOpType.HAZARD) {
                     if (!op.oHazard) continue;
-                    const ctx = rec.begin(IDENTITY, 1, 'source-over');
+                    const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                     RenderDispatcher.dispatch(ctx, op, layout, t, units);
                     this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.HAZARD, op.y - op.ty, op.y + op.sortBias);
                 } else if (type === RenderOpType.OBSTACLE) {
-                    const ctx = rec.begin(IDENTITY, 1, 'source-over');
+                    const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                     RenderDispatcher.dispatch(ctx, op, layout, t, units);
                     this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.OBSTACLE, op.y - op.ty, op.y + op.sortBias);
                 } else if (type === RenderOpType.UNIT || type === RenderOpType.CORPSE) {
@@ -122,34 +105,35 @@ export class BridgeCapture {
                     const uprightY = frame ? frame.sortY + frame.sortBias : op.y + op.sortBias;
                     const floorY = frame ? frame.drawY : op.ty;
 
-                    units.drawBridgePart(rec.begin(IDENTITY, 1, 'source-over'), 'PEDESTAL', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
+                    units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'PEDESTAL', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
                     this.flush(rec, rec.end(), out, floorY, BridgeSegment.PEDESTAL, groundY, uprightY);
 
-                    units.drawBridgePart(rec.begin(IDENTITY, 1, 'source-over'), 'CORE_BEHIND', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
+                    units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'CORE_BEHIND', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
                     this.flush(rec, rec.end(), out, floorY, BridgeSegment.CORE_BEHIND, groundY, uprightY);
 
-                    units.drawBridgePart(rec.begin(IDENTITY, 1, 'source-over'), 'UNIT_ATTACH', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
+                    units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'UNIT_ATTACH', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
                     this.flush(rec, rec.end(), out, floorY, BridgeSegment.UNIT_ATTACH, groundY, uprightY);
 
-                    units.drawBridgePart(rec.begin(IDENTITY, 1, 'source-over'), 'CORE_FRONT', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
+                    units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'CORE_FRONT', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
                     this.flush(rec, rec.end(), out, floorY, BridgeSegment.CORE_FRONT, groundY, uprightY);
                 } else if (type === RenderOpType.AURA) {
                     if (!op.agent) continue;
                     const frame = op.unitFrame;
                     const groundY = frame ? frame.sortY - frame.drawY : op.y - op.ty;
-                    units.drawAura(rec.begin(IDENTITY, 1, 'source-over'), op.agent, op.tx, op.ty, op.time, layout, null);
+                    units.drawAura(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), op.agent, op.tx, op.ty, op.time, layout, null);
                     this.flush(rec, rec.end(), out, frame ? frame.drawY : op.ty, BridgeSegment.AURA, groundY, op.y + op.sortBias);
                 } else if (type === RenderOpType.VFX) {
                     if (!op.particle) continue;
-                    const ctx = rec.begin(IDENTITY, 1, 'source-over');
+                    const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                     RenderDispatcher.dispatch(ctx, op, layout, t, units);
                     this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.VFX, op.y - op.ty, op.y + op.sortBias);
                 } else if (type === RenderOpType.PROJECTILE) {
-                    const ctx = rec.begin(IDENTITY, 1, 'source-over');
+                    const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                     RenderDispatcher.dispatch(ctx, op, layout, t, units);
                     this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.PROJECTILE, op.y - op.pVisY, op.y + op.sortBias);
                 }
             }
+            this.drape.flushRemaining(out);
 
             const { frames, status, isTileValid } = inputs;
             const tileValid = isTileValid ?? undefined;
@@ -158,7 +142,7 @@ export class BridgeCapture {
                 const frame = list[i];
                 const groundY = frame.sortY - frame.drawY;
                 const uprightY = frame.sortY + frame.sortBias;
-                status.drawUnit(rec.begin(IDENTITY, 1, 'source-over'), frame, t, layout, tileValid);
+                status.drawUnit(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), frame, t, layout, tileValid);
                 this.flush(rec, rec.end(), out, frame.floorY, BridgeSegment.STATUS, groundY, uprightY);
             }
         } finally {
