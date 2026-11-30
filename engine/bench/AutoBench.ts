@@ -1,0 +1,484 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  AutoBench — 自動量測頁的執行器（?bench=<plan>）           ║
+// ║  職責：依劇本逐組載入固定回放、暖機並收集幀間隔與渲染探針、║
+// ║        每組完成存入 sessionStorage 後重載，全部完成後顯示  ║
+// ║        純文字回報面板與複製按鈕。                          ║
+// ║  上游：index.tsx（帶 bench 查詢參數時動態 import 啟動）；  ║
+// ║        data/bench/benchPlans.ts、engine/bench/BenchPlan.ts、║
+// ║        engine/bench/BenchSegment.ts、BenchStats.ts。       ║
+// ║  [ARCH] 引擎從 engine/core/ActiveEngine 拿（正式建置也有； ║
+// ║  window.__TACTICAL_ENGINE__ 只在開發模式才掛）。           ║
+// ║  [ARCH] 出錯（引擎沒就緒、回放檔讀不到）要寫在畫面上：     ║
+// ║  使用者在手機上看不到主控台。                              ║
+// ║  [ARCH] 只在網址帶 bench 參數時載入，不進進入點。不 import ║
+// ║  three 或 engine/render3d/**，探針只從 window.__R3D__ 讀。 ║
+// ║  狀態掛在 window.__BENCH__ 供 tools/ui-e2e/bench-check.mjs ║
+// ║  驗收。DOM 面板直接建元素、樣式集中於檔內具名常數，不新增  ║
+// ║  CSS 檔。                                                  ║
+// ╚══════════════════════════════════════════════════════════╝
+
+import { RENDER_QUALITY } from '../../constants';
+import { BENCH_PARAM, BENCH_PLANS, type BenchGroup } from '../../data/bench/benchPlans';
+import type { GameEngine } from '../game';
+import { activeEngine } from '../core/ActiveEngine';
+import { BUILD_ID, RULES_ID, startReplay } from '../core/Replay';
+import { fetchPublicReplay } from '../presentation/ReplayIO';
+import {
+    formatBenchReport, loadBenchState, nextBenchGroup, parseBenchQuery, recordBenchResult, saveBenchState,
+    type BenchEnv, type BenchGroupResult, type BenchQuery, type BenchState,
+} from './BenchPlan';
+import { BenchSegment, type BenchPhase } from './BenchSegment';
+import { frameStats } from './BenchStats';
+
+interface R3DProbeInfo {
+    calls?: number;
+    triangles?: number;
+    bufferW?: number;
+    bufferH?: number;
+    contextLost?: number;
+    contextRestored?: number;
+    uploads?: {
+        loading?: number;
+        steady?: number;
+        steadyCanvas?: number;
+        restore?: number;
+    };
+    bridge?: {
+        quads?: number;
+    };
+}
+
+interface R3DProbe {
+    readonly state: string;
+    readonly frames?: number;
+    info?: () => R3DProbeInfo;
+}
+
+interface BenchGlobal {
+    phase: 'running' | 'report';
+    state: BenchState;
+    report: string | null;
+}
+
+type BenchWindow = Window & {
+    __R3D__?: R3DProbe;
+    __BENCH__?: BenchGlobal;
+};
+
+/** 每秒取樣一次 GL 探針（毫秒） */
+const SAMPLE_INTERVAL_MS = 1000;
+/** 進度面板文字更新間隔（毫秒），避免每幀重排 DOM */
+const PROGRESS_UPDATE_MS = 200;
+/** 等待引擎與渲染器就緒的輪詢間隔（毫秒） */
+const READY_POLL_MS = 50;
+/** 等待引擎與渲染器就緒的上限（毫秒） */
+const READY_TIMEOUT_MS = 30000;
+/** 秒轉分 */
+const SECONDS_PER_MINUTE = 60;
+/** 未啟用新渲染器時的預設渲染器名稱 */
+const FALLBACK_RENDERER = 'canvas2d';
+/** 頁面文字（全英文，符合專案 UI 規則） */
+const LABELS = {
+    REPORT_TITLE: 'BENCHMARK REPORT',
+    COPY_IDLE: 'COPY REPORT',
+    COPY_DONE: 'COPIED',
+    COPY_FALLBACK: 'TEXT SELECTED - COPY MANUALLY',
+    RESTART: 'RUN AGAIN',
+    FAILED: 'BENCH FAILED',
+} as const;
+
+/** 內嵌樣式常數（集中定義顏色與尺寸，符合 MagicNumberBudget / ColorLiteralBudget） */
+const STYLES = {
+    PROGRESS_BOX: [
+        'position:fixed',
+        'top:12px',
+        'left:12px',
+        'z-index:99999',
+        'pointer-events:none',
+        'padding:10px 14px',
+        'border-radius:8px',
+        'background:rgba(2,6,23,0.86)',
+        'color:#e2e8f0',
+        'border:1px solid rgba(148,163,184,0.35)',
+        'font:12px/1.45 "JetBrains Mono",ui-monospace,monospace',
+        'white-space:pre',
+    ].join(';'),
+    REPORT_BACKDROP: [
+        'position:fixed',
+        'inset:0',
+        'z-index:99999',
+        'display:flex',
+        'flex-direction:column',
+        'gap:12px',
+        'padding:16px',
+        'background:rgba(2,6,23,0.94)',
+        'color:#e2e8f0',
+        'font-family:"JetBrains Mono",ui-monospace,monospace',
+        'box-sizing:border-box',
+    ].join(';'),
+    REPORT_HEADER: [
+        'display:flex',
+        'align-items:center',
+        'justify-content:space-between',
+        'gap:12px',
+        'flex-shrink:0',
+    ].join(';'),
+    REPORT_TITLE: [
+        'font-size:14px',
+        'font-weight:700',
+        'letter-spacing:0.06em',
+        'color:#f8fafc',
+    ].join(';'),
+    COPY_BUTTON: [
+        'padding:10px 16px',
+        'border-radius:6px',
+        'border:1px solid #38bdf8',
+        'background:#0284c7',
+        'color:#f8fafc',
+        'font:700 12px/1 "JetBrains Mono",ui-monospace,monospace',
+        'letter-spacing:0.04em',
+        'cursor:pointer',
+    ].join(';'),
+    REPORT_PRE: [
+        'flex:1',
+        'margin:0',
+        'padding:12px',
+        'overflow:auto',
+        'border-radius:8px',
+        'border:1px solid rgba(148,163,184,0.3)',
+        'background:#0f172a',
+        'color:#e2e8f0',
+        'font:12px/1.5 "JetBrains Mono",ui-monospace,monospace',
+        'user-select:text',
+        '-webkit-user-select:text',
+        'white-space:pre-wrap',
+        'word-break:break-word',
+    ].join(';'),
+} as const;
+
+let launched = false;
+
+function benchWindow(): BenchWindow {
+    return window as BenchWindow;
+}
+
+function isR3DRequested(): boolean {
+    const v = new URLSearchParams(window.location.search).get(RENDER_QUALITY.R3D_QUERY_KEY);
+    return v !== null && v !== '0' && v !== 'false';
+}
+
+function readProbeInfo(): R3DProbeInfo | null {
+    const r3d = benchWindow().__R3D__;
+    if (!r3d || typeof r3d.info !== 'function') return null;
+    return r3d.info();
+}
+
+function summarizeSamples(samples: readonly number[]): { median: number; max: number } | null {
+    if (samples.length === 0) return null;
+    const sorted = [...samples].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    const median = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    return { median, max: sorted[sorted.length - 1] };
+}
+
+function formatDuration(seconds: number): string {
+    const clamped = Math.max(0, Math.ceil(seconds));
+    const mins = Math.floor(clamped / SECONDS_PER_MINUTE);
+    const secs = clamped % SECONDS_PER_MINUTE;
+    return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+}
+
+function waitForReady(expectR3D: boolean, needEngine: boolean): Promise<GameEngine | null> {
+    return new Promise((resolve, reject) => {
+        const deadline = Date.now() + READY_TIMEOUT_MS;
+        const poll = () => {
+            const win = benchWindow();
+            const canvas = document.querySelector('canvas');
+            const canvasReady = canvas !== null && canvas.width > 0 && canvas.height > 0;
+            const engine = activeEngine.get();
+            const engineReady = !needEngine || (engine !== null && engine.renderer !== undefined);
+            let r3dReady = true;
+            if (expectR3D) {
+                const r3d = win.__R3D__;
+                if (!r3d || r3d.state === 'loading') {
+                    r3dReady = false;
+                } else if (typeof r3d.info === 'function') {
+                    const info = r3d.info();
+                    r3dReady = (r3d.frames ?? 0) > 0 && (info.bufferW ?? 0) > 0;
+                }
+            }
+            if (canvasReady && engineReady && r3dReady) {
+                resolve(engine);
+                return;
+            }
+            if (Date.now() >= deadline) {
+                reject(new Error(`AutoBench: timed out waiting for readiness (canvas=${canvasReady}, engine=${engineReady}, r3d=${r3dReady})`));
+                return;
+            }
+            window.setTimeout(poll, READY_POLL_MS);
+        };
+        poll();
+    });
+}
+
+function collectEnv(): BenchEnv {
+    const canvas = document.querySelector('canvas');
+    const r3d = benchWindow().__R3D__;
+    const info = readProbeInfo();
+    const buffer = info && typeof info.bufferW === 'number' && typeof info.bufferH === 'number'
+        ? { width: info.bufferW, height: info.bufferH }
+        : null;
+    return {
+        userAgent: navigator.userAgent,
+        query: window.location.search,
+        renderer: r3d ? r3d.state : FALLBACK_RENDERER,
+        devicePixelRatio: window.devicePixelRatio || 1,
+        canvas: { width: canvas?.width ?? 0, height: canvas?.height ?? 0 },
+        buffer,
+        build: BUILD_ID,
+        rules: RULES_ID,
+    };
+}
+
+function mountProgressOverlay(): HTMLDivElement {
+    const el = document.createElement('div');
+    el.setAttribute('data-bench-progress', '');
+    el.setAttribute('style', STYLES.PROGRESS_BOX);
+    document.body.appendChild(el);
+    return el;
+}
+
+function updateProgressOverlay(
+    el: HTMLDivElement,
+    groupIndex: number,
+    totalGroups: number,
+    group: BenchGroup,
+    phase: BenchPhase,
+    progress: number,
+    restarts: number,
+    query: BenchQuery,
+): void {
+    const groupDurationS = query.warmS + query.measureS;
+    const remainingS = (1 - progress) * groupDurationS + (totalGroups - 1 - groupIndex) * groupDurationS;
+    const pct = Math.round(progress * 100);
+    el.textContent = [
+        `BENCH ${groupIndex + 1}/${totalGroups}: ${group.label}`,
+        `STATUS: ${phase.toUpperCase()} (${pct}%) | ETA ${formatDuration(remainingS)}`,
+        `RESTARTS: ${restarts}`,
+    ].join('\n');
+}
+
+function selectElementText(el: HTMLElement): void {
+    const selection = window.getSelection();
+    if (!selection) return;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    selection.removeAllRanges();
+    selection.addRange(range);
+}
+
+function mountReportOverlay(report: string): void {
+    const backdrop = document.createElement('div');
+    backdrop.setAttribute('style', STYLES.REPORT_BACKDROP);
+
+    const header = document.createElement('div');
+    header.setAttribute('style', STYLES.REPORT_HEADER);
+
+    const title = document.createElement('div');
+    title.setAttribute('style', STYLES.REPORT_TITLE);
+    title.textContent = LABELS.REPORT_TITLE;
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.setAttribute('data-bench-copy', '');
+    copyBtn.setAttribute('style', STYLES.COPY_BUTTON);
+    copyBtn.textContent = LABELS.COPY_IDLE;
+
+    const pre = document.createElement('pre');
+    pre.setAttribute('data-bench-report', '');
+    pre.setAttribute('style', STYLES.REPORT_PRE);
+    pre.textContent = report;
+
+    copyBtn.addEventListener('click', () => {
+        const fallbackSelect = () => {
+            selectElementText(pre);
+            copyBtn.textContent = LABELS.COPY_FALLBACK;
+        };
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(report).then(() => {
+                copyBtn.textContent = LABELS.COPY_DONE;
+            }, fallbackSelect);
+        } else {
+            fallbackSelect();
+        }
+    });
+
+    // 進度存在這個分頁的 sessionStorage：要重跑就清掉再重新載入
+    const restartBtn = document.createElement('button');
+    restartBtn.type = 'button';
+    restartBtn.setAttribute('data-bench-restart', '');
+    restartBtn.setAttribute('style', STYLES.COPY_BUTTON);
+    restartBtn.textContent = LABELS.RESTART;
+    restartBtn.addEventListener('click', () => {
+        window.sessionStorage.removeItem(BENCH_PARAM.STORAGE_KEY);
+        window.location.reload();
+    });
+
+    header.append(title, restartBtn, copyBtn);
+    backdrop.append(header, pre);
+    document.body.appendChild(backdrop);
+}
+
+async function runGroup(query: BenchQuery, state: BenchState, groups: readonly BenchGroup[], group: BenchGroup): Promise<void> {
+    const overlay = mountProgressOverlay();
+    benchWindow().__BENCH__ = { phase: 'running', state, report: null };
+    updateProgressOverlay(overlay, state.index, groups.length, group, 'warming', 0, 0, query);
+
+    const [loaded, engine] = await Promise.all([
+        fetchPublicReplay(group.replay),
+        waitForReady(isR3DRequested(), true),
+    ]);
+    if (!engine) throw new Error('AutoBench: engine unavailable');
+
+    engine.matchFlow?.setShowcase(false);
+    startReplay(engine, loaded.file);
+
+    const segment = new BenchSegment(query.warmS * 1000, query.measureS * 1000, BENCH_PARAM.HIDDEN_GAP_MS);
+    const callSamples: number[] = [];
+    const triSamples: number[] = [];
+    const quadSamples: number[] = [];
+
+    let measuringStarted = false;
+    let unitsAtStart = engine.agents.length;
+    let lastSampleMs = 0;
+    let lastUiMs = 0;
+    let hasProbeAtStart = false;
+    let startSteady = 0;
+    let startSteadyCanvas = 0;
+    let startLost = 0;
+    let startRestored = 0;
+
+    const pushProbeSample = (info: R3DProbeInfo) => {
+        if (typeof info.calls === 'number') callSamples.push(info.calls);
+        if (typeof info.triangles === 'number') triSamples.push(info.triangles);
+        if (typeof info.bridge?.quads === 'number') quadSamples.push(info.bridge.quads);
+    };
+
+    const tick = (nowMs: number) => {
+        if (!engine.commands.replay?.active) {
+            engine.matchFlow?.setShowcase(false);
+            startReplay(engine, loaded.file);
+        }
+
+        const phase = segment.frame(nowMs, document.hidden);
+
+        if (phase === 'warming') {
+            if (measuringStarted) {
+                measuringStarted = false;
+                hasProbeAtStart = false;
+                callSamples.length = 0;
+                triSamples.length = 0;
+                quadSamples.length = 0;
+            }
+        } else {
+            if (!measuringStarted) {
+                measuringStarted = true;
+                unitsAtStart = engine.agents.length;
+                lastSampleMs = nowMs;
+                callSamples.length = 0;
+                triSamples.length = 0;
+                quadSamples.length = 0;
+                const info = readProbeInfo();
+                if (info) {
+                    hasProbeAtStart = true;
+                    startSteady = info.uploads?.steady ?? 0;
+                    startSteadyCanvas = info.uploads?.steadyCanvas ?? 0;
+                    startLost = info.contextLost ?? 0;
+                    startRestored = info.contextRestored ?? 0;
+                    pushProbeSample(info);
+                } else {
+                    hasProbeAtStart = false;
+                }
+            } else if (nowMs - lastSampleMs >= SAMPLE_INTERVAL_MS) {
+                lastSampleMs = nowMs;
+                const info = readProbeInfo();
+                if (info) pushProbeSample(info);
+            }
+        }
+
+        if (phase === 'done' || nowMs - lastUiMs >= PROGRESS_UPDATE_MS) {
+            lastUiMs = nowMs;
+            updateProgressOverlay(overlay, state.index, groups.length, group, phase, segment.progress(), segment.restarts, query);
+        }
+
+        if (phase === 'done') {
+            const endInfo = readProbeInfo();
+            const stats = frameStats(segment.intervals, BENCH_PARAM.CURVE_BUCKET_S * 1000);
+            const uploads = hasProbeAtStart && endInfo?.uploads
+                ? {
+                    steady: Math.max(0, (endInfo.uploads.steady ?? 0) - startSteady),
+                    steadyCanvas: Math.max(0, (endInfo.uploads.steadyCanvas ?? 0) - startSteadyCanvas),
+                }
+                : null;
+            const context = hasProbeAtStart && endInfo
+                ? {
+                    lost: Math.max(0, (endInfo.contextLost ?? 0) - startLost),
+                    restored: Math.max(0, (endInfo.contextRestored ?? 0) - startRestored),
+                }
+                : null;
+
+            const groupResult: BenchGroupResult = {
+                id: group.id,
+                stats,
+                replay: group.replay,
+                units: unitsAtStart,
+                restarts: segment.restarts,
+                drawCalls: summarizeSamples(callSamples),
+                triangles: summarizeSamples(triSamples),
+                quads: summarizeSamples(quadSamples),
+                uploads,
+                context,
+            };
+
+            const nextState = recordBenchResult(state, groupResult);
+            saveBenchState(window.sessionStorage, nextState);
+            benchWindow().__BENCH__ = { phase: 'running', state: nextState, report: null };
+            window.location.reload();
+            return;
+        }
+
+        window.requestAnimationFrame(tick);
+    };
+
+    window.requestAnimationFrame(tick);
+}
+
+async function showReport(state: BenchState, groups: readonly BenchGroup[]): Promise<void> {
+    const engine = await waitForReady(isR3DRequested(), false);
+    if (engine) {
+        engine.matchFlow?.setShowcase(false);
+        engine.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
+    }
+    const report = formatBenchReport(state, groups, collectEnv());
+    mountReportOverlay(report);
+    benchWindow().__BENCH__ = { phase: 'report', state, report };
+}
+
+/** 依網址參數啟動自動量測頁；沒帶有效劇本時什麼都不做。 */
+export function startAutoBench(): void {
+    if (launched) return;
+    const query = parseBenchQuery(window.location.search);
+    if (!query) return;
+    launched = true;
+
+    const groups = BENCH_PLANS[query.plan];
+    const state = loadBenchState(window.sessionStorage, query.plan);
+    const nextGroup = nextBenchGroup(state, groups);
+    const task = nextGroup ? runGroup(query, state, groups, nextGroup) : showReport(state, groups);
+    void task.catch((err: unknown) => {
+        console.error(err);
+        // 手機上看不到主控台：把錯誤寫在畫面上（沒有進度面板就建一個）
+        const box = document.querySelector<HTMLDivElement>('[data-bench-progress]') ?? mountProgressOverlay();
+        box.textContent = `${LABELS.FAILED}\n${err instanceof Error ? err.message : String(err)}`;
+    });
+}

@@ -8,11 +8,14 @@
  *   4. 回報文字和 window.__BENCH__.report 一樣，第一行是 'TACTICAL.OS bench auto'。
  *   5. 沒帶 bench 參數時不載入量測的程式、沒有 window.__BENCH__。
  *   6. 舊管線（不帶 r3d）也跑得完，回報裡渲染器是 canvas2d。
+ *   7. --dist：同一套檢查改在正式建置（dist/，要先 npm run build）上跑新渲染器那一趟：
+ *      量測是在正式建置上給手機跑的，開發模式才有的東西（例如 window.__TACTICAL_ENGINE__）不能依賴。
  * 不過就退出碼 1。
  *
- * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off]
+ * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off] [--dist]
  * window.__BENCH__（engine/bench/AutoBench 設）：{ phase: 'running' | 'report', state: BenchState, report: string | null }
  */
+import { preview } from 'vite';
 import { launchBrowser } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
 
@@ -24,8 +27,13 @@ const MEASURE_S = 3;
 const GROUP_TIMEOUT_MS = 60000;
 const PLAN = 'auto';
 /** 劇本（和 data/bench/benchPlans.ts 的 BENCH_PLANS.auto 對照；頁面裡再讀一次正本比對） */
+const DIST = argv.includes('--dist');
 const failures = [];
-const { server, port } = await startServer(3251);
+// 開發伺服器一律開：劇本從 TS 正本讀（ssrLoadModule）；--dist 時頁面改開正式建置的預覽伺服器
+const { server, port: devPort } = await startServer(3251);
+const { BENCH_PLANS } = await server.ssrLoadModule('/data/bench/benchPlans.ts');
+const distServer = DIST ? await preview({ preview: { port: 5194, strictPort: false }, logLevel: 'error' }) : null;
+const port = distServer ? distServer.config.preview.port : devPort;
 const browser = await launchBrowser({ headed: false, unthrottled: false });
 
 async function openPage(query) {
@@ -41,7 +49,7 @@ async function openPage(query) {
 
 async function runPlan(label, query) {
     const { ctx, page, errors, requests } = await openPage(`${query}&mute&bench=${PLAN}&benchWarm=${WARM_S}&benchSec=${MEASURE_S}`);
-    const groups = await page.evaluate(async () => (await import('/data/bench/benchPlans.ts')).BENCH_PLANS.auto.map((g) => ({ ...g })));
+    const groups = BENCH_PLANS[PLAN];
     let sawProgress = false;
     const seenIndex = new Set();
     const deadline = Date.now() + GROUP_TIMEOUT_MS * (groups.length + 1);
@@ -68,7 +76,7 @@ async function runPlan(label, query) {
         const b = window.__BENCH__;
         const copy = document.querySelector('[data-bench-copy]');
         const shown = document.querySelector('[data-bench-report]');
-        return { state: b.state, report: b.report, hasCopy: !!copy, copyIsButton: copy?.tagName === 'BUTTON', shownText: shown?.textContent ?? null };
+        return { state: b.state, report: b.report, hasCopy: !!copy, copyIsButton: copy?.tagName === 'BUTTON', hasRestart: document.querySelector('[data-bench-restart]')?.tagName === 'BUTTON', shownText: shown?.textContent ?? null };
     });
     const r3d = /(^|&)r3d=1(&|$)/.test(query);
     const lines = final.report.split('\n');
@@ -78,6 +86,7 @@ async function runPlan(label, query) {
     for (let i = 0; i < groups.length; i++) if (!seenIndex.has(i)) failures.push(`${label}: never observed group index ${i} running (did it skip a group?)`);
     if (lines[0] !== `TACTICAL.OS bench ${PLAN}`) failures.push(`${label}: report first line is "${lines[0]}"`);
     if (!final.hasCopy || !final.copyIsButton) failures.push(`${label}: no copy button [data-bench-copy]`);
+    if (!final.hasRestart) failures.push(`${label}: no run-again button [data-bench-restart]`);
     if (final.shownText === null || final.shownText.trim() !== final.report.trim()) failures.push(`${label}: the report shown on the page ([data-bench-report]) is not the same text as __BENCH__.report`);
     if (final.state.index !== groups.length || final.state.results.length !== groups.length) failures.push(`${label}: finished with index ${final.state.index}, ${final.state.results.length} results (expected ${groups.length})`);
     final.state.results.forEach((res, i) => {
@@ -99,15 +108,16 @@ async function runPlan(label, query) {
         if (!final.report.includes(g.id) || !final.report.includes(g.replay)) failures.push(`${where}: missing from the report text`);
     });
     if (r3d ? !/WebGLRenderer/.test(final.report) : !/canvas2d/.test(final.report)) failures.push(`${label}: the report does not name the renderer`);
-    if (!requests.some((u) => /engine\/bench\/AutoBench/.test(u))) failures.push(`${label}: AutoBench was not loaded as its own module`);
+    if (!DIST && !requests.some((u) => /engine\/bench\/AutoBench/.test(u))) failures.push(`${label}: AutoBench was not loaded as its own module`);
     if (errors.length) failures.push(`${label}: page errors: ${errors.slice(0, 3).join(' | ')}`);
     await ctx.close();
 }
 
 try {
-    if (!only || only === 'r3d') await runPlan('r3d', 'r3d=1');
-    if (!only || only === 'old') await runPlan('old pipeline', 'lit=0');
-    if (!only || only === 'off') {
+    if (DIST) await runPlan('r3d (dist)', 'r3d=1');
+    if (!DIST && (!only || only === 'r3d')) await runPlan('r3d', 'r3d=1');
+    if (!DIST && (!only || only === 'old')) await runPlan('old pipeline', 'lit=0');
+    if (!DIST && (!only || only === 'off')) {
         const { ctx, page, errors, requests } = await openPage('r3d=1&mute');
         await page.waitForTimeout(4000);
         const has = await page.evaluate(() => typeof window.__BENCH__ !== 'undefined' || !!document.querySelector('[data-bench-progress], [data-bench-report]'));
@@ -121,6 +131,7 @@ try {
 } finally {
     await browser.close();
     await server.close();
+    if (distServer) await new Promise((resolve) => distServer.httpServer.close(() => resolve()));
 }
 console.log(failures.length ? `FAIL:\n- ${failures.join('\n- ')}` : 'PASS: bench auto (plan runs group by group, report + copy button, lazy-loaded)');
 process.exit(failures.length ? 1 : 0);

@@ -22,6 +22,7 @@ import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
 import { selectSessionView, selectBoardView, appModeOf, playOutcome } from '../engine/systems/ui/views/session';
 import { spriteAtlasStore } from '../engine/renderers/units/SpriteAtlasStore';
 import { BUILD_ID, RULES_ID, exportReplay, startReplay, takeOver } from '../engine/core/Replay';
+import { activeEngine } from '../engine/core/ActiveEngine';
 import { downloadReplay, fetchPublicReplay, pickReplayFile, readReplayFile, replayQuery, type LoadedReplay } from '../engine/presentation/ReplayIO';
 
 type DevWindow = Window & {
@@ -39,6 +40,7 @@ export const useGameApp = () => {
         if (import.meta.env.DEV && typeof window !== 'undefined') {
             (window as DevWindow).__TACTICAL_ENGINE__ = eng;
         }
+        activeEngine.set(eng);
         return eng;
     });
     const engineRef = useRef<GameEngine>(initialEngine);
@@ -57,10 +59,12 @@ export const useGameApp = () => {
             const devWindow = window as DevWindow;
             devWindow.__TACTICAL_ENGINE__ = currentEngine;
         }
+        activeEngine.set(currentEngine);
         return () => {
             pendingDestroyRef.current = setTimeout(() => {
                 pendingDestroyRef.current = null;
                 currentEngine.destroy();
+                activeEngine.clear(currentEngine);
                 if (import.meta.env.DEV && typeof window !== 'undefined') {
                     const devWindow = window as DevWindow;
                     if (devWindow.__TACTICAL_ENGINE__ === currentEngine) {

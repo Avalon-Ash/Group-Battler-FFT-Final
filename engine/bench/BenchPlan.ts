@@ -4,12 +4,12 @@
 // ║        下一步（跑第幾組或出回報）、把全部結果排成一份      ║
 // ║        可以貼回對話的文字。                                ║
 // ║  上游：data/bench/benchPlans.ts（劇本與參數）；            ║
-// ║        同目錄的 AutoBench（在頁面上執行）。                ║
+// ║        engine/bench/AutoBench.ts（在頁面上執行）。         ║
 // ║  [ARCH] 不碰 window、document：儲存用傳進來的物件，        ║
 // ║  node 測試直接跑。                                         ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import type { BenchGroup } from '../../data/bench/benchPlans';
+import { BENCH_PARAM, BENCH_PLANS, type BenchGroup } from '../../data/bench/benchPlans';
 import type { FrameStats } from './BenchStats';
 
 /** 網址參數解析的結果 */
@@ -62,40 +62,75 @@ export interface BenchEnv {
     rules: string;
 }
 
+const FIXED_DECIMALS = 1;
+const NA_TEXT = 'n/a';
+
+function parsePositiveParam(raw: string | null, fallback: number): number {
+    if (raw === null || raw.trim() === '') return fallback;
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+function freshBenchState(plan: string): BenchState {
+    return { plan, index: 0, results: [] };
+}
+
+function formatMetric(value: number): string {
+    return Number.isInteger(value) ? String(value) : value.toFixed(FIXED_DECIMALS);
+}
+
+function formatPair(pair: { median: number; max: number } | null): string {
+    return pair ? `median ${formatMetric(pair.median)} / max ${formatMetric(pair.max)}` : NA_TEXT;
+}
+
 /**
  * 讀網址的查詢字串（例如 '?r3d=1&bench=auto&benchSec=3'）。
  * 沒有 bench 參數、或它不是 BENCH_PLANS 的鍵：回 null。暖機與量測秒數沒給、不是正數就用 BENCH_PARAM 的預設。
  */
 export function parseBenchQuery(search: string): BenchQuery | null {
-    void search;
-    throw new Error('parseBenchQuery: not implemented');
+    const params = new URLSearchParams(search);
+    const plan = params.get(BENCH_PARAM.QUERY_PLAN);
+    if (!plan || !Object.prototype.hasOwnProperty.call(BENCH_PLANS, plan)) return null;
+    return {
+        plan,
+        warmS: parsePositiveParam(params.get(BENCH_PARAM.QUERY_WARM_S), BENCH_PARAM.WARM_S),
+        measureS: parsePositiveParam(params.get(BENCH_PARAM.QUERY_MEASURE_S), BENCH_PARAM.MEASURE_S),
+    };
 }
 
 /** 讀存下來的進度；沒有、壞掉、或是別的劇本的：回這個劇本的全新進度（index 0、沒有結果） */
 export function loadBenchState(storage: Pick<Storage, 'getItem'>, plan: string): BenchState {
-    void storage;
-    void plan;
-    throw new Error('loadBenchState: not implemented');
+    const raw = storage.getItem(BENCH_PARAM.STORAGE_KEY);
+    if (!raw) return freshBenchState(plan);
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return freshBenchState(plan);
+        const rec = parsed as Partial<BenchState>;
+        if (rec.plan !== plan) return freshBenchState(plan);
+        if (typeof rec.index !== 'number' || !Number.isInteger(rec.index) || rec.index < 0) return freshBenchState(plan);
+        if (!Array.isArray(rec.results)) return freshBenchState(plan);
+        return { plan, index: rec.index, results: rec.results };
+    } catch {
+        return freshBenchState(plan);
+    }
 }
 
 export function saveBenchState(storage: Pick<Storage, 'setItem'>, state: BenchState): void {
-    void storage;
-    void state;
-    throw new Error('saveBenchState: not implemented');
+    storage.setItem(BENCH_PARAM.STORAGE_KEY, JSON.stringify(state));
 }
 
 /** 下一步：還有沒跑的組就回那一組，都跑完了回 null（出回報） */
 export function nextBenchGroup(state: BenchState, groups: readonly BenchGroup[]): BenchGroup | null {
-    void state;
-    void groups;
-    throw new Error('nextBenchGroup: not implemented');
+    return state.index >= 0 && state.index < groups.length ? groups[state.index] : null;
 }
 
 /** 記下一組的結果，回新的進度（不改傳進來的那個） */
 export function recordBenchResult(state: BenchState, result: BenchGroupResult): BenchState {
-    void state;
-    void result;
-    throw new Error('recordBenchResult: not implemented');
+    return {
+        plan: state.plan,
+        index: state.index + 1,
+        results: [...state.results, result],
+    };
 }
 
 /**
@@ -104,8 +139,45 @@ export function recordBenchResult(state: BenchState, result: BenchGroupResult): 
  * 四邊形、上傳、context、重來次數、回放檔與單位數）；沒有的數字寫 'n/a'。數字的小數位：FPS 與毫秒一位。
  */
 export function formatBenchReport(state: BenchState, groups: readonly BenchGroup[], env: BenchEnv): string {
-    void state;
-    void groups;
-    void env;
-    throw new Error('formatBenchReport: not implemented');
+    const lines: string[] = [
+        `TACTICAL.OS bench ${state.plan}`,
+        `UA: ${env.userAgent}`,
+        `Query: ${env.query}`,
+        `Renderer: ${env.renderer}`,
+        `DPR: ${env.devicePixelRatio} | Canvas: ${env.canvas.width}x${env.canvas.height} | Buffer: ${env.buffer ? `${env.buffer.width}x${env.buffer.height}` : NA_TEXT}`,
+        `Build: ${env.build} | Rules: ${env.rules}`,
+    ];
+
+    const groupById = new Map<string, BenchGroup>();
+    for (const g of groups) groupById.set(g.id, g);
+
+    for (const res of state.results) {
+        const group = groupById.get(res.id);
+        const label = group ? group.label : res.id;
+        const s = res.stats;
+        const curveText = s.curve.length > 0
+            ? s.curve.map((v) => v.toFixed(FIXED_DECIMALS)).join(', ')
+            : NA_TEXT;
+        const uploadsText = res.uploads
+            ? `steady ${res.uploads.steady} (canvas ${res.uploads.steadyCanvas})`
+            : NA_TEXT;
+        const contextText = res.context
+            ? `lost ${res.context.lost} / restored ${res.context.restored}`
+            : NA_TEXT;
+
+        lines.push(
+            '',
+            `[${res.id}] ${label} (${res.replay}, ${res.units} units)`,
+            `  frames: ${s.frames} (${s.seconds.toFixed(FIXED_DECIMALS)} s) | restarts: ${res.restarts}`,
+            `  fps: median ${s.medianFps.toFixed(FIXED_DECIMALS)} | 1% low ${s.low1Fps.toFixed(FIXED_DECIMALS)} | p95 ${s.p95FrameMs.toFixed(FIXED_DECIMALS)} ms | max ${s.maxFrameMs.toFixed(FIXED_DECIMALS)} ms`,
+            `  curve: ${curveText}`,
+            `  drawCalls: ${formatPair(res.drawCalls)}`,
+            `  triangles: ${formatPair(res.triangles)}`,
+            `  quads: ${formatPair(res.quads)}`,
+            `  uploads: ${uploadsText}`,
+            `  context: ${contextText}`,
+        );
+    }
+
+    return lines.join('\n');
 }

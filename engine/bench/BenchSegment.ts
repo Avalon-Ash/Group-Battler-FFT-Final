@@ -13,16 +13,26 @@ export class BenchSegment {
     /** 收到的幀間隔（毫秒，依先後）；重來時清空 */
     public readonly intervals: number[] = [];
 
+    private readonly warmMs: number;
+    private readonly measureMs: number;
+    private readonly hiddenGapMs: number;
+    private phase: BenchPhase = 'warming';
+    private restartCount = 0;
+    private started = false;
+    private warmStartMs = 0;
+    private lastMs = 0;
+    private warmElapsedMs = 0;
+    private measureElapsedMs = 0;
+
     /**
      * @param warmMs 暖機多久（毫秒）
      * @param measureMs 量多久（毫秒；收到的間隔加總達到就結束）
      * @param hiddenGapMs 兩幀之間超過這麼久就當成被切走過
      */
     constructor(warmMs: number, measureMs: number, hiddenGapMs: number) {
-        void warmMs;
-        void measureMs;
-        void hiddenGapMs;
-        throw new Error('BenchSegment: not implemented');
+        this.warmMs = Math.max(0, warmMs);
+        this.measureMs = Math.max(0, measureMs);
+        this.hiddenGapMs = hiddenGapMs;
     }
 
     /**
@@ -30,7 +40,16 @@ export class BenchSegment {
      * 那之前的背景幀不再算。
      */
     public get restarts(): number {
-        throw new Error('BenchSegment: not implemented');
+        return this.restartCount;
+    }
+
+    private restart(): void {
+        this.restartCount++;
+        this.started = false;
+        this.phase = 'warming';
+        this.intervals.length = 0;
+        this.warmElapsedMs = 0;
+        this.measureElapsedMs = 0;
     }
 
     /**
@@ -41,13 +60,58 @@ export class BenchSegment {
      * @returns 這一幀之後的階段。done 之後再呼叫都回 done、不再收。
      */
     public frame(nowMs: number, hidden: boolean): BenchPhase {
-        void nowMs;
-        void hidden;
-        throw new Error('BenchSegment: not implemented');
+        if (this.phase === 'done') return 'done';
+
+        if (hidden) {
+            if (this.started) this.restart();
+            return this.phase;
+        }
+
+        if (!this.started) {
+            this.started = true;
+            this.warmStartMs = nowMs;
+            this.lastMs = nowMs;
+            this.warmElapsedMs = 0;
+            if (this.warmMs === 0) {
+                this.phase = this.measureMs === 0 ? 'done' : 'measuring';
+            }
+            return this.phase;
+        }
+
+        const dt = nowMs - this.lastMs;
+        if (dt > this.hiddenGapMs) {
+            this.restart();
+            return this.phase;
+        }
+        this.lastMs = nowMs;
+
+        if (this.phase === 'warming') {
+            const elapsed = nowMs - this.warmStartMs;
+            if (elapsed >= this.warmMs) {
+                this.warmElapsedMs = this.warmMs;
+                this.phase = this.measureMs === 0 ? 'done' : 'measuring';
+            } else {
+                this.warmElapsedMs = Math.max(0, elapsed);
+            }
+            return this.phase;
+        }
+
+        if (dt > 0) {
+            this.intervals.push(dt);
+            this.measureElapsedMs += dt;
+            if (this.measureElapsedMs >= this.measureMs) {
+                this.phase = 'done';
+            }
+        }
+        return this.phase;
     }
 
     /** 這一組的進度 0～1（暖機與量測合在一起算；重來就回到 0） */
     public progress(): number {
-        throw new Error('BenchSegment: not implemented');
+        if (this.phase === 'done') return 1;
+        const total = this.warmMs + this.measureMs;
+        if (total <= 0) return 0;
+        const done = this.warmElapsedMs + this.measureElapsedMs;
+        return Math.max(0, Math.min(1, done / total));
     }
 }

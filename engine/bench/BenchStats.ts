@@ -23,13 +23,68 @@ export interface FrameStats {
     curve: number[];
 }
 
+const P95_QUANTILE = 0.95;
+const LOW1_QUANTILE = 0.01;
+const HALF_BUCKET_RATIO = 0.5;
+
+function medianSorted(sorted: readonly number[]): number {
+    const n = sorted.length;
+    if (n === 0) return 0;
+    const mid = Math.floor(n / 2);
+    return n % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
 /**
  * @param intervalsMs 依時間先後的幀間隔（毫秒），都要大於 0
  * @param bucketMs 曲線每一筆涵蓋多久（毫秒）
  * 沒有間隔時各欄位是 0、curve 是空的。
  */
 export function frameStats(intervalsMs: readonly number[], bucketMs: number): FrameStats {
-    void intervalsMs;
-    void bucketMs;
-    throw new Error('frameStats: not implemented');
+    const n = intervalsMs.length;
+    if (n === 0) {
+        return { frames: 0, seconds: 0, medianFps: 0, p95FrameMs: 0, low1Fps: 0, maxFrameMs: 0, curve: [] };
+    }
+
+    let totalMs = 0;
+    for (let i = 0; i < n; i++) totalMs += intervalsMs[i];
+
+    const sorted = [...intervalsMs].sort((a, b) => a - b);
+    const medianMs = medianSorted(sorted);
+    const p95Index = Math.min(n - 1, Math.max(0, Math.ceil(P95_QUANTILE * n) - 1));
+    const lowCount = Math.max(1, Math.floor(n * LOW1_QUANTILE));
+    let slowSum = 0;
+    for (let i = n - lowCount; i < n; i++) slowSum += sorted[i];
+    const slowMean = slowSum / lowCount;
+
+    const curve: number[] = [];
+    if (bucketMs > 0) {
+        const buckets: { values: number[]; sum: number }[] = [];
+        let elapsed = 0;
+        for (let i = 0; i < n; i++) {
+            const dt = intervalsMs[i];
+            const idx = Math.floor(elapsed / bucketMs);
+            while (buckets.length <= idx) buckets.push({ values: [], sum: 0 });
+            buckets[idx].values.push(dt);
+            buckets[idx].sum += dt;
+            elapsed += dt;
+        }
+        for (let i = 0; i < buckets.length; i++) {
+            const b = buckets[i];
+            if (b.values.length === 0) continue;
+            if (i === buckets.length - 1 && b.sum < bucketMs * HALF_BUCKET_RATIO) continue;
+            b.values.sort((a, bVal) => a - bVal);
+            const m = medianSorted(b.values);
+            curve.push(m > 0 ? 1000 / m : 0);
+        }
+    }
+
+    return {
+        frames: n,
+        seconds: totalMs / 1000,
+        medianFps: medianMs > 0 ? 1000 / medianMs : 0,
+        p95FrameMs: sorted[p95Index],
+        low1Fps: slowMean > 0 ? 1000 / slowMean : 0,
+        maxFrameMs: sorted[n - 1],
+        curve,
+    };
 }
