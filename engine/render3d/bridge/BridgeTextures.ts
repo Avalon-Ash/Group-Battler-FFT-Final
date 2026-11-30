@@ -15,7 +15,16 @@
 // ║  橋只收「畫一次就不變」的來源（量測見 bridge-measure.md）。║
 // ╚══════════════════════════════════════════════════════════╝
 
-import type { Texture } from 'three';
+import {
+    ClampToEdgeWrapping,
+    LinearFilter,
+    SRGBColorSpace,
+    Texture,
+} from 'three';
+import { R3D_BRIDGE } from '../../../constants/render3d';
+import { getBridgeImageHeight, getBridgeImageWidth } from './bridgeShared';
+
+const BYTES_PER_PIXEL = 4;
 
 /** 立刻把這張貼圖上傳（Render3D 傳進來：UploadCounter 的載入窗＋Backend.uploadTexture） */
 export type BridgeTextureUpload = (texture: Texture) => void;
@@ -31,15 +40,27 @@ export interface BridgeTextureStats {
     evictions: number;
 }
 
+interface TextureEntry {
+    readonly texture: Texture;
+    readonly bytes: number;
+    lastFrame: number;
+}
+
 export class BridgeTextures {
+    private readonly upload: BridgeTextureUpload;
+    private readonly cache = new Map<CanvasImageSource, TextureEntry>();
+    private frame = 0;
+    private totalBytes = 0;
+    private uploads = 0;
+    private evictions = 0;
+
     constructor(upload: BridgeTextureUpload) {
-        void upload;
-        throw new Error('BridgeTextures: not implemented');
+        this.upload = upload;
     }
 
     /** 一幀開始（幀數加一） */
     public beginFrame(): void {
-        throw new Error('BridgeTextures: not implemented');
+        this.frame++;
     }
 
     /**
@@ -47,21 +68,59 @@ export class BridgeTextures {
      * 每次呼叫都把它標成「這一幀用過」。
      */
     public get(image: CanvasImageSource): Texture {
-        void image;
-        throw new Error('BridgeTextures: not implemented');
+        const existing = this.cache.get(image);
+        if (existing) {
+            existing.lastFrame = this.frame;
+            return existing.texture;
+        }
+
+        const texture = new Texture(image as TexImageSource);
+        texture.flipY = false;
+        texture.premultiplyAlpha = true;
+        texture.colorSpace = SRGBColorSpace;
+        texture.generateMipmaps = false;
+        texture.minFilter = LinearFilter;
+        texture.magFilter = LinearFilter;
+        texture.wrapS = ClampToEdgeWrapping;
+        texture.wrapT = ClampToEdgeWrapping;
+        texture.needsUpdate = true;
+
+        this.upload(texture);
+
+        const bytes = getBridgeImageWidth(image) * getBridgeImageHeight(image) * BYTES_PER_PIXEL;
+        this.uploads++;
+        this.totalBytes += bytes;
+        this.cache.set(image, { texture, bytes, lastFrame: this.frame });
+        return texture;
     }
 
     /** 一幀結束：連續 R3D_BRIDGE.TEXTURE_IDLE_FRAMES 幀沒用到的貼圖 dispose 並從快取拿掉 */
     public endFrame(): void {
-        throw new Error('BridgeTextures: not implemented');
+        for (const [image, entry] of this.cache) {
+            if (this.frame - entry.lastFrame >= R3D_BRIDGE.TEXTURE_IDLE_FRAMES) {
+                entry.texture.dispose();
+                this.totalBytes -= entry.bytes;
+                this.evictions++;
+                this.cache.delete(image);
+            }
+        }
     }
 
     public stats(): BridgeTextureStats {
-        throw new Error('BridgeTextures: not implemented');
+        return {
+            textures: this.cache.size,
+            bytes: this.totalBytes,
+            uploads: this.uploads,
+            evictions: this.evictions,
+        };
     }
 
     /** 釋放全部貼圖（context 遺失後不需要呼叫：three 會自己重傳，重傳算在還原） */
     public dispose(): void {
-        throw new Error('BridgeTextures: not implemented');
+        for (const entry of this.cache.values()) {
+            entry.texture.dispose();
+        }
+        this.cache.clear();
+        this.totalBytes = 0;
     }
 }

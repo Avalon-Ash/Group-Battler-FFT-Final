@@ -18,6 +18,10 @@ import { R3D_BRIDGE, R3D_SPACE } from '../constants/render3d';
 const VIEW = { x: 60, y: -10, zoom: 1.3 };
 const LW = 1280;
 const LH = 720;
+/** 頂點緩衝是 Float32：場景座標（量級 1～10）只準到約 1e-7，投到畫布約 1e-5 px */
+const F32_DIGITS = 5;
+const F32_SCENE_EPS = 1e-5;
+const F32_SCREEN_EPS_PX = 1e-3;
 const VERTS_PER_QUAD = 4;
 const INDICES_PER_QUAD = 6;
 
@@ -74,8 +78,8 @@ describe('BridgeGeometry：位置與平面', () => {
             const got = project(v.position);
             const exp = canvas2d(want[c][0], want[c][1]);
             expect(Math.hypot(got.x - exp.x, got.y - exp.y), `角 ${c}`).toBeLessThan(R3D_SPACE.K2_TOLERANCE_PX);
-            expect(v.position.y).toBeCloseTo(WorldSpace.heightLength(48 + R3D_BRIDGE.GROUND_LIFT_PX), 9);
-            expect(v.position.distanceTo(WorldSpace.fromGroundPlane(want[c][0], want[c][1], 48 + R3D_BRIDGE.GROUND_LIFT_PX, new Vector3()))).toBeLessThan(1e-9);
+            expect(v.position.y).toBeCloseTo(WorldSpace.heightLength(48 + R3D_BRIDGE.GROUND_LIFT_PX), F32_DIGITS);
+            expect(v.position.distanceTo(WorldSpace.fromGroundPlane(want[c][0], want[c][1], 48 + R3D_BRIDGE.GROUND_LIFT_PX, new Vector3()))).toBeLessThan(F32_SCENE_EPS);
         }
     });
 
@@ -91,8 +95,8 @@ describe('BridgeGeometry：位置與平面', () => {
             const got = project(v.position);
             const exp = canvas2d(want[c][0], want[c][1]);
             expect(Math.hypot(got.x - exp.x, got.y - exp.y), `角 ${c}`).toBeLessThan(R3D_SPACE.K2_TOLERANCE_PX);
-            expect(v.position.z).toBeCloseTo(z0, 9);
-            expect(v.position.distanceTo(WorldSpace.fromUprightPlane(want[c][0], want[c][1], 260, uprightNudgePx(BridgeSegment.OBSTACLE), new Vector3()))).toBeLessThan(1e-9);
+            expect(v.position.z).toBeCloseTo(z0, F32_DIGITS);
+            expect(v.position.distanceTo(WorldSpace.fromUprightPlane(want[c][0], want[c][1], 260, uprightNudgePx(BridgeSegment.OBSTACLE), new Vector3()))).toBeLessThan(F32_SCENE_EPS);
         }
     });
 
@@ -109,7 +113,7 @@ describe('BridgeGeometry：位置與平面', () => {
             for (let c = 0; c < VERTS_PER_QUAD; c++) {
                 const pa = project(vertex(ga, 0, c).position);
                 const pb = project(vertex(gb, 0, c).position);
-                expect(Math.hypot(pa.x - pb.x, pa.y - pb.y)).toBeLessThan(1e-6);
+                expect(Math.hypot(pa.x - pb.x, pa.y - pb.y)).toBeLessThan(F32_SCREEN_EPS_PX);
                 expect(Math.abs(pa.depth - pb.depth)).toBeGreaterThan(1e-6);
             }
         }

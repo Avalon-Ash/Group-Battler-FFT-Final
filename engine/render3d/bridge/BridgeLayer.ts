@@ -20,9 +20,80 @@
 // ║  段數超過以前的最大值才多建。                              ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Group, type Mesh } from 'three';
-import type { BridgeFrame } from '../../renderers/bridge/BridgeFrame';
+import {
+    CustomBlending,
+    DoubleSide,
+    Group,
+    Mesh,
+    OneFactor,
+    OneMinusSrcAlphaFactor,
+    OneMinusSrcColorFactor,
+    ShaderMaterial,
+    Vector3,
+    type BlendingDstFactor,
+    type Texture,
+} from 'three';
+import { R3D_BRIDGE } from '../../../constants/render3d';
+import {
+    BRIDGE_PLANE_FLOATS,
+    BridgeBlend,
+    NO_BRIDGE_CLIP,
+    type BridgeBlendKind,
+    type BridgeFrame,
+} from '../../renderers/bridge/BridgeFrame';
+import { BridgeGeometry } from './BridgeGeometry';
+import { BRIDGE_FRAGMENT_SHADER, BRIDGE_VERTEX_SHADER } from './bridgeShader';
+import { BRIDGE_INDICES_PER_QUAD } from './bridgeShared';
 import type { BridgeTextures } from './BridgeTextures';
+
+const BLEND_DST: Readonly<Record<BridgeBlendKind, BlendingDstFactor>> = {
+    [BridgeBlend.OVER]: OneMinusSrcAlphaFactor,
+    [BridgeBlend.ADD]: OneFactor,
+    [BridgeBlend.SCREEN]: OneMinusSrcColorFactor,
+};
+
+const BLEND_GAIN: Readonly<Record<BridgeBlendKind, number>> = {
+    [BridgeBlend.OVER]: 1,
+    [BridgeBlend.ADD]: R3D_BRIDGE.ADD_GAIN,
+    [BridgeBlend.SCREEN]: 1,
+};
+
+const SHADER_DEFINES = { MAX_CLIP_PLANES: R3D_BRIDGE.MAX_CLIP_PLANES };
+
+interface GeometryGroup {
+    start: number;
+    count: number;
+    materialIndex: number;
+}
+
+function createBridgeMaterial(): ShaderMaterial {
+    const clipPlanes: Vector3[] = [];
+    for (let i = 0; i < R3D_BRIDGE.MAX_CLIP_PLANES; i++) {
+        clipPlanes.push(new Vector3());
+    }
+    return new ShaderMaterial({
+        vertexShader: BRIDGE_VERTEX_SHADER,
+        fragmentShader: BRIDGE_FRAGMENT_SHADER,
+        defines: SHADER_DEFINES,
+        uniforms: {
+            map: { value: null as Texture | null },
+            gain: { value: 1 },
+            clipCount: { value: 0 },
+            clipPlanes: { value: clipPlanes },
+        },
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        toneMapped: false,
+        fog: false,
+        side: DoubleSide,
+        blending: CustomBlending,
+        blendSrc: OneFactor,
+        blendDst: OneMinusSrcAlphaFactor,
+        blendSrcAlpha: OneFactor,
+        blendDstAlpha: OneMinusSrcAlphaFactor,
+    });
+}
 
 /** 探針（window.__R3D__.info().bridge）與測試讀的統計；每次 sync 重算 */
 export interface BridgeLayerInfo {
@@ -40,14 +111,31 @@ export class BridgeLayer {
     /** 掛進場景的群組 */
     public readonly group = new Group();
 
+    private readonly textures: BridgeTextures;
+    private readonly geom = new BridgeGeometry();
+    private readonly materials: ShaderMaterial[] = [];
+    private readonly groupPool: GeometryGroup[] = [];
+    private readonly quadMesh: Mesh;
+    private readonly stats: BridgeLayerInfo = {
+        quads: 0,
+        runs: 0,
+        nonBlit: 0,
+        badClip: 0,
+        badBlend: 0,
+        badState: 0,
+    };
+
     constructor(textures: BridgeTextures) {
-        void textures;
-        throw new Error('BridgeLayer: not implemented');
+        this.textures = textures;
+        this.quadMesh = new Mesh(this.geom.geometry, this.materials);
+        this.quadMesh.frustumCulled = false;
+        this.quadMesh.visible = false;
+        this.group.add(this.quadMesh);
     }
 
     /** 那一個 Mesh（geometry 是 BridgeGeometry 的、material 是材質陣列；測試與探針讀） */
     public get mesh(): Mesh {
-        throw new Error('BridgeLayer: not implemented');
+        return this.quadMesh;
     }
 
     /**
@@ -55,16 +143,87 @@ export class BridgeLayer {
      * （材質的貼圖＝textures.get(那一段的來源圖)）→ textures.endFrame。沒有紀錄時什麼都不畫（mesh.visible false）。
      */
     public sync(frame: BridgeFrame): void {
-        void frame;
-        throw new Error('BridgeLayer: not implemented');
+        this.textures.beginFrame();
+        this.geom.build(frame);
+
+        const runCount = this.geom.runCount;
+        this.stats.quads = this.geom.quadCount;
+        this.stats.runs = runCount;
+        this.stats.nonBlit = frame.stats.nonBlit;
+        this.stats.badClip = frame.stats.badClip;
+        this.stats.badBlend = frame.stats.badBlend;
+        this.stats.badState = frame.stats.badState;
+
+        const groups = this.geom.geometry.groups;
+        groups.length = runCount;
+
+        for (let i = 0; i < runCount; i++) {
+            const run = this.geom.runAt(i);
+            let grp = this.groupPool[i];
+            if (!grp) {
+                grp = { start: 0, count: 0, materialIndex: i };
+                this.groupPool.push(grp);
+            }
+            grp.start = run.start * BRIDGE_INDICES_PER_QUAD;
+            grp.count = run.count * BRIDGE_INDICES_PER_QUAD;
+            grp.materialIndex = i;
+            groups[i] = grp;
+
+            let mat = this.materials[i];
+            if (!mat) {
+                mat = createBridgeMaterial();
+                this.materials.push(mat);
+            }
+
+            const dst = BLEND_DST[run.blend];
+            mat.blendDst = dst;
+            mat.blendDstAlpha = dst;
+            mat.uniforms.map.value = this.textures.get(run.image);
+            mat.uniforms.gain.value = BLEND_GAIN[run.blend];
+
+            if (run.clip === NO_BRIDGE_CLIP) {
+                mat.uniforms.clipCount.value = 0;
+            } else {
+                const clip = frame.clipAt(run.clip);
+                const count = Math.min(clip.count, R3D_BRIDGE.MAX_CLIP_PLANES);
+                mat.uniforms.clipCount.value = count;
+                const dstPlanes = mat.uniforms.clipPlanes.value as Vector3[];
+                for (let p = 0; p < count; p++) {
+                    const base = clip.start + p * BRIDGE_PLANE_FLOATS;
+                    dstPlanes[p].set(clip.planes[base], clip.planes[base + 1], clip.planes[base + 2]);
+                }
+            }
+        }
+
+        for (let i = runCount; i < this.materials.length; i++) {
+            if (this.materials[i].uniforms.map.value !== null) {
+                this.materials[i].uniforms.map.value = null;
+            }
+        }
+
+        this.quadMesh.visible = runCount > 0;
+        this.textures.endFrame();
     }
 
     public info(): BridgeLayerInfo {
-        throw new Error('BridgeLayer: not implemented');
+        return { ...this.stats };
     }
 
     /** 釋放幾何與材質（貼圖屬於 BridgeTextures） */
     public dispose(): void {
-        throw new Error('BridgeLayer: not implemented');
+        this.quadMesh.removeFromParent();
+        this.geom.dispose();
+        for (const mat of this.materials) {
+            mat.uniforms.map.value = null;
+            mat.dispose();
+        }
+        this.materials.length = 0;
+        this.groupPool.length = 0;
+        this.stats.quads = 0;
+        this.stats.runs = 0;
+        this.stats.nonBlit = 0;
+        this.stats.badClip = 0;
+        this.stats.badBlend = 0;
+        this.stats.badState = 0;
     }
 }

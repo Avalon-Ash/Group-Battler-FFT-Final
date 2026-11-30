@@ -1,0 +1,57 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  bridgeShader — 畫家橋四邊形的頂點與片段著色器（ADR 0039）  ║
+// ║  職責：把 BridgeGeometry 產出的場景座標、UV、染色與 2D     ║
+// ║        世界座標畫進線性 HDR 緩衝；在片段著色器裡對         ║
+// ║        clipPlanes 做每條邊一像素寬的反鋸齒裁切。           ║
+// ║  下游：BridgeLayer（所有段共用同一份原始碼，three 共用     ║
+// ║        program）。                                         ║
+// ║  [ARCH] 貼圖已在 BridgeTextures 設為 premultiplyAlpha 與   ║
+// ║  sRGB，取樣到的 t 是預乘且線性的色；不做色調映射與色彩     ║
+// ║  空間轉換（由後製負責）。                                  ║
+// ║  [ARCH] MAX_CLIP_PLANES 經 ShaderMaterial.defines 由       ║
+// ║  R3D_BRIDGE.MAX_CLIP_PLANES 傳入，不寫死上限。裁切迴圈只   ║
+// ║  依 uniform clipCount 提早結束（一致控制流），discard 放   ║
+// ║  在迴圈外，避免影響多邊形轉角的 fwidth 導數。              ║
+// ╚══════════════════════════════════════════════════════════╝
+
+export const BRIDGE_VERTEX_SHADER = /* glsl */ `
+attribute vec4 color;
+attribute vec2 world;
+
+varying vec2 vUv;
+varying vec4 vColor;
+varying vec2 vWorld;
+
+void main() {
+    vUv = uv;
+    vColor = color;
+    vWorld = world;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+export const BRIDGE_FRAGMENT_SHADER = /* glsl */ `
+uniform sampler2D map;
+uniform float gain;
+uniform int clipCount;
+uniform vec3 clipPlanes[MAX_CLIP_PLANES];
+
+varying vec2 vUv;
+varying vec4 vColor;
+varying vec2 vWorld;
+
+void main() {
+    float coverage = 1.0;
+    for (int i = 0; i < MAX_CLIP_PLANES; i++) {
+        if (i >= clipCount) break;
+        vec3 plane = clipPlanes[i];
+        float d = dot(plane.xy, vWorld) + plane.z;
+        float w = fwidth(d);
+        float edge = w > 0.0 ? clamp(d / w + 0.5, 0.0, 1.0) : step(0.0, d);
+        coverage *= edge;
+    }
+    if (coverage <= 0.0) discard;
+    vec4 t = texture2D(map, vUv);
+    gl_FragColor = vec4(t.rgb * vColor.rgb * vColor.a * gain, t.a * vColor.a) * coverage;
+}
+`;

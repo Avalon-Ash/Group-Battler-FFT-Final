@@ -13,8 +13,40 @@
 // ║  貼圖（那是 BridgeTextures）。node 測試直接跑。            ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { BufferGeometry } from 'three';
-import type { BridgeBlendKind, BridgeFrame, BridgeSegmentKind } from '../../renderers/bridge/BridgeFrame';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Vector3 } from 'three';
+import { R3D_BRIDGE } from '../../../constants/render3d';
+import {
+    BridgePlane,
+    BridgeSegment,
+    type BridgeBlendKind,
+    type BridgeFrame,
+    type BridgeSegmentKind,
+} from '../../renderers/bridge/BridgeFrame';
+import { WorldSpace } from '../WorldSpace';
+import { BRIDGE_INDICES_PER_QUAD, getBridgeImageHeight, getBridgeImageWidth } from './bridgeShared';
+
+const VERTS_PER_QUAD = 4;
+const POS_SIZE = 3;
+const UV_SIZE = 2;
+const COLOR_SIZE = 4;
+const WORLD_SIZE = 2;
+const INDEX_SIZE = 1;
+
+const UPRIGHT_NUDGE_PX: Readonly<Record<BridgeSegmentKind, number>> = {
+    [BridgeSegment.TILE_OVERLAY]: 0,
+    [BridgeSegment.OVERLAY]: 0,
+    [BridgeSegment.HAZARD]: 0,
+    [BridgeSegment.OBSTACLE]: 0,
+    [BridgeSegment.PEDESTAL]: 0,
+    [BridgeSegment.CORE_BEHIND]: -R3D_BRIDGE.UNIT_DEPTH_PX,
+    [BridgeSegment.UNIT_ATTACH]: R3D_BRIDGE.UNIT_DEPTH_PX,
+    [BridgeSegment.CORE_FRONT]: R3D_BRIDGE.UNIT_DEPTH_PX,
+    [BridgeSegment.AURA]: R3D_BRIDGE.UNIT_DEPTH_PX,
+    [BridgeSegment.VFX]: R3D_BRIDGE.UNIT_DEPTH_PX,
+    [BridgeSegment.PROJECTILE]: 0,
+    [BridgeSegment.STATUS]: R3D_BRIDGE.UNIT_DEPTH_PX,
+    [BridgeSegment.DRAPE]: 0,
+};
 
 /** 一段：quads[start .. start＋count) 用同一張來源圖、同一種混合、同一個裁切狀態 */
 export interface BridgeRun {
@@ -32,8 +64,7 @@ export interface BridgeRun {
  * CORE_BEHIND＝−R3D_BRIDGE.UNIT_DEPTH_PX；其餘（OBSTACLE、PROJECTILE、HAZARD…）＝0。
  */
 export function uprightNudgePx(segment: BridgeSegmentKind): number {
-    void segment;
-    throw new Error('uprightNudgePx: not implemented');
+    return UPRIGHT_NUDGE_PX[segment];
 }
 
 export class BridgeGeometry {
@@ -45,19 +76,35 @@ export class BridgeGeometry {
      */
     public readonly geometry = new BufferGeometry();
 
+    private capacity = 0;
+    private quads = 0;
+    private runsCount = 0;
+    private readonly runs: BridgeRun[] = [];
+
+    private posArr = new Float32Array(0);
+    private uvArr = new Float32Array(0);
+    private colorArr = new Float32Array(0);
+    private worldArr = new Float32Array(0);
+
+    private posAttr: BufferAttribute | null = null;
+    private uvAttr: BufferAttribute | null = null;
+    private colorAttr: BufferAttribute | null = null;
+    private worldAttr: BufferAttribute | null = null;
+
+    private readonly cornerPos = new Vector3();
+
     /** 這一幀寫了幾筆四邊形 */
     public get quadCount(): number {
-        throw new Error('BridgeGeometry: not implemented');
+        return this.quads;
     }
 
     /** 這一幀有幾段（runAt(0..runCount−1)） */
     public get runCount(): number {
-        throw new Error('BridgeGeometry: not implemented');
+        return this.runsCount;
     }
 
     public runAt(i: number): BridgeRun {
-        void i;
-        throw new Error('BridgeGeometry: not implemented');
+        return this.runs[i];
     }
 
     /**
@@ -65,11 +112,155 @@ export class BridgeGeometry {
      * 夠的時候原地覆寫、只標 needsUpdate，不配置。寫完 geometry 的 drawRange＝這一幀的索引數。
      */
     public build(frame: BridgeFrame): void {
-        void frame;
-        throw new Error('BridgeGeometry: not implemented');
+        const count = frame.count;
+        this.quads = count;
+        this.runsCount = 0;
+        if (count === 0) {
+            this.geometry.setDrawRange(0, 0);
+            return;
+        }
+        if (count > this.capacity) {
+            this.grow(count);
+        }
+
+        const posArr = this.posArr;
+        const uvArr = this.uvArr;
+        const colorArr = this.colorArr;
+        const worldArr = this.worldArr;
+        const pt = this.cornerPos;
+
+        let curRun: BridgeRun | null = null;
+        let pOff = 0;
+        let uOff = 0;
+        let cOff = 0;
+        let wOff = 0;
+
+        for (let i = 0; i < count; i++) {
+            const q = frame.at(i);
+
+            if (curRun && curRun.image === q.image && curRun.blend === q.blend && curRun.clip === q.clip) {
+                curRun.count++;
+            } else {
+                let run = this.runs[this.runsCount];
+                if (!run) {
+                    run = { start: i, count: 1, image: q.image, blend: q.blend, clip: q.clip };
+                    this.runs.push(run);
+                } else {
+                    run.start = i;
+                    run.count = 1;
+                    run.image = q.image;
+                    run.blend = q.blend;
+                    run.clip = q.clip;
+                }
+                curRun = run;
+                this.runsCount++;
+            }
+
+            const x0 = q.ox;
+            const y0 = q.oy;
+            const x1 = x0 + q.ux;
+            const y1 = y0 + q.uy;
+            const x2 = x1 + q.vx;
+            const y2 = y1 + q.vy;
+            const x3 = x0 + q.vx;
+            const y3 = y0 + q.vy;
+
+            if (q.plane === BridgePlane.GROUND) {
+                const heightPx = q.planeY + R3D_BRIDGE.GROUND_LIFT_PX;
+                WorldSpace.fromGroundPlane(x0, y0, heightPx, pt);
+                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
+                WorldSpace.fromGroundPlane(x1, y1, heightPx, pt);
+                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
+                WorldSpace.fromGroundPlane(x2, y2, heightPx, pt);
+                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
+                WorldSpace.fromGroundPlane(x3, y3, heightPx, pt);
+                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
+            } else {
+                const nudge = UPRIGHT_NUDGE_PX[q.segment];
+                WorldSpace.fromUprightPlane(x0, y0, q.planeY, nudge, pt);
+                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
+                WorldSpace.fromUprightPlane(x1, y1, q.planeY, nudge, pt);
+                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
+                WorldSpace.fromUprightPlane(x2, y2, q.planeY, nudge, pt);
+                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
+                WorldSpace.fromUprightPlane(x3, y3, q.planeY, nudge, pt);
+                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
+            }
+
+            const imgW = getBridgeImageWidth(q.image);
+            const imgH = getBridgeImageHeight(q.image);
+            const invW = imgW > 0 ? 1 / imgW : 0;
+            const invH = imgH > 0 ? 1 / imgH : 0;
+            const u0 = q.sx * invW;
+            const v0 = q.sy * invH;
+            const u1 = (q.sx + q.sw) * invW;
+            const v1 = (q.sy + q.sh) * invH;
+
+            uvArr[uOff++] = u0; uvArr[uOff++] = v0;
+            uvArr[uOff++] = u1; uvArr[uOff++] = v0;
+            uvArr[uOff++] = u1; uvArr[uOff++] = v1;
+            uvArr[uOff++] = u0; uvArr[uOff++] = v1;
+
+            const r = q.r;
+            const g = q.g;
+            const b = q.b;
+            const a = q.alpha;
+            colorArr[cOff++] = r; colorArr[cOff++] = g; colorArr[cOff++] = b; colorArr[cOff++] = a;
+            colorArr[cOff++] = r; colorArr[cOff++] = g; colorArr[cOff++] = b; colorArr[cOff++] = a;
+            colorArr[cOff++] = r; colorArr[cOff++] = g; colorArr[cOff++] = b; colorArr[cOff++] = a;
+            colorArr[cOff++] = r; colorArr[cOff++] = g; colorArr[cOff++] = b; colorArr[cOff++] = a;
+
+            worldArr[wOff++] = x0; worldArr[wOff++] = y0;
+            worldArr[wOff++] = x1; worldArr[wOff++] = y1;
+            worldArr[wOff++] = x2; worldArr[wOff++] = y2;
+            worldArr[wOff++] = x3; worldArr[wOff++] = y3;
+        }
+
+        if (this.posAttr) this.posAttr.needsUpdate = true;
+        if (this.uvAttr) this.uvAttr.needsUpdate = true;
+        if (this.colorAttr) this.colorAttr.needsUpdate = true;
+        if (this.worldAttr) this.worldAttr.needsUpdate = true;
+        this.geometry.setDrawRange(0, count * BRIDGE_INDICES_PER_QUAD);
     }
 
     public dispose(): void {
         this.geometry.dispose();
+        this.runs.length = 0;
+        this.quads = 0;
+        this.runsCount = 0;
+    }
+
+    private grow(needed: number): void {
+        const nextCap = Math.ceil(needed / R3D_BRIDGE.CAPACITY_STEP) * R3D_BRIDGE.CAPACITY_STEP;
+        this.capacity = nextCap;
+
+        const verts = nextCap * VERTS_PER_QUAD;
+        this.posArr = new Float32Array(verts * POS_SIZE);
+        this.uvArr = new Float32Array(verts * UV_SIZE);
+        this.colorArr = new Float32Array(verts * COLOR_SIZE);
+        this.worldArr = new Float32Array(verts * WORLD_SIZE);
+
+        this.posAttr = new BufferAttribute(this.posArr, POS_SIZE).setUsage(DynamicDrawUsage);
+        this.uvAttr = new BufferAttribute(this.uvArr, UV_SIZE).setUsage(DynamicDrawUsage);
+        this.colorAttr = new BufferAttribute(this.colorArr, COLOR_SIZE).setUsage(DynamicDrawUsage);
+        this.worldAttr = new BufferAttribute(this.worldArr, WORLD_SIZE).setUsage(DynamicDrawUsage);
+
+        this.geometry.setAttribute('position', this.posAttr);
+        this.geometry.setAttribute('uv', this.uvAttr);
+        this.geometry.setAttribute('color', this.colorAttr);
+        this.geometry.setAttribute('world', this.worldAttr);
+
+        const indices = new Uint32Array(nextCap * BRIDGE_INDICES_PER_QUAD);
+        let iOff = 0;
+        for (let q = 0; q < nextCap; q++) {
+            const v = q * VERTS_PER_QUAD;
+            indices[iOff++] = v;
+            indices[iOff++] = v + 1;
+            indices[iOff++] = v + 2;
+            indices[iOff++] = v;
+            indices[iOff++] = v + 2;
+            indices[iOff++] = v + 3;
+        }
+        this.geometry.setIndex(new BufferAttribute(indices, INDEX_SIZE));
     }
 }
