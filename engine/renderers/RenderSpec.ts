@@ -4,6 +4,7 @@
 // [ARCH] §4: approved status attachments are part of the UNIT assembly.
 // [ARCH] §15: new renderer (engine/render3d/) coordinate contract K1/K2/K3; §1 and §2 apply to the old renderer only.
 // [ARCH] §15: 3D tiles read TERRAIN ops via RenderPipeline.worldOps; screen shifts become height only in WorldSpace.fromTileOp.
+// [ARCH] §15: painter bridge records are 2D-world parallelograms + explicit plane marks; WorldSpace.fromGroundPlane / fromUprightPlane decide depth only.
 // [ARCH] §15: 3D units read UNIT/CORPSE ops (op.unitFrame); WorldSpace.fromUnitFrame shares fromDrawn with tiles; pose is derived per frame (UnitPose), no cross-frame animation state.
 // ║  RenderSpec — 渲染座標協議 SSOT（層序、排序鍵、座標、錨點）║
 // ║  職責：記錄所有「位置／高度／排序／發射點」規則的唯一文件 ║
@@ -326,7 +327,13 @@ export class RenderSpec {
         s += "所以單位站在格心、沒離地時和那一格 TERRAIN op 的頂面中心是同一個場景點，轉場落下與漂浮時跟著地塊動。前後由深度決定：§2 的 sortBias、腳下格滯後、腳點死區在新渲染器不使用。\n";
         s += "姿勢（UnitPose.computeUnitPose）每幀由模擬狀態與戰鬥時間導出，沒有跨幀狀態：動作判定＝selectUnitAnim（精靈選格也讀它）、面向＝selectSpriteDirection 的四個方向查 R3D_UNIT.YAW_DEG、\n";
         s += "離地高度＝physics.z（屍體再加擊飛彈跳、減淡出下沉）、淡出＝computeDeathFade 與 unitFallAlpha。模型縮放＝projectionHeadHeight（§4 的頭頂高度）÷ R3D_UNIT.MODEL_HEAD_TOP，血條錨點與點選身體框因此對得上模型。\n";
-        s += "模型用哪個檔、哪個動作播哪個 clip 在 data/units/appearance/unitModels.ts。驗收：tests/Render3DUnitPose.test.ts、tests/Render3DUnits.test.ts、tests/UnitModelCatalog.test.ts、runtime-smoke --query=r3d=1 的單位對位。\n";
+        s += "模型用哪個檔、哪個動作播哪個 clip 在 data/units/appearance/unitModels.ts。驗收：tests/Render3DUnitPose.test.ts、tests/Render3DUnits.test.ts、tests/UnitModelCatalog.test.ts、runtime-smoke --query=r3d=1 的單位對位。\n\n";
+        s += "**畫家橋**（ADR 0038、0039）：特效、格線標示、危害區、棋座、核心、狀態外觀、障礙物不重寫。記錄端（engine/renderers/bridge/BridgeCapture）讓 painter 在記錄畫布上跑，\n";
+        s += "每一筆貼圖寫成紀錄（BridgeFrame）：2D 世界座標的平行四邊形（和 painter 畫的同一個座標系，不含鏡頭、不對齊裝置像素）、平面標記、planeY、所屬的段。\n";
+        s += "3D 那一側（engine/render3d/bridge）只吃紀錄：貼地的角＝WorldSpace.fromGroundPlane(x, 繪製 Y, planeY)，planeY＝所屬地面的高度；直立的角＝WorldSpace.fromUprightPlane(x, 繪製 Y, planeY, 推移)，\n";
+        s += "planeY＝所屬 op 的排序鍵（op.y ＋ op.sortBias，§2 的鍵在這裡變成鉛直面站的那條地面線）。兩者投回螢幕都是 (x, 繪製 Y)：planeY 與推移只決定深度，不決定位置。\n";
+        s += "平面是明確標記不照形狀猜：drawPart 的 ground（engine/renderers/bridge/PlaneMark）蓋過段的預設（BRIDGE_SEGMENT_PLANE）。四邊形做深度測試、不寫深度，彼此的先後＝紀錄的順序＝RenderList 的順序（K3）。\n";
+        s += "驗收：npm run r3d:capture-check（記到的＝舊管線這一幀真的畫的）、tests/BridgeFrame.test.ts、tests/Render3DBridge.test.ts。\n";
         return s;
     }
 

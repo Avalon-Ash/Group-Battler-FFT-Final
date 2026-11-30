@@ -18,6 +18,10 @@
 // ║    單位讀 UnitFrame（fromUnitFrame）：兩者都經 fromDrawn，  ║
 // ║    把「畫在螢幕上的 Y」和地面點的差換成高度，所以轉場、    ║
 // ║    漂浮、崩塌的螢幕位移只在這裡換算，單位跟著腳下的地塊動。║
+// ║  [ARCH] 畫家橋的四邊形（ADR 0039）也在這裡換：貼地＝       ║
+// ║    fromGroundPlane（水平面）、直立＝fromUprightPlane       ║
+// ║    （站在一條地面線上的鉛直面）。兩者都只決定深度：        ║
+// ║    投回螢幕一律是傳進來的那個 2D 點。                      ║
 // ║  [ARCH] 只 import three 的數學型別，不碰後端、後製、DOM，  ║
 // ║    node 測試才跑得起來。                                   ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -101,6 +105,27 @@ export const WorldSpace = {
      */
     fromDrawn(px: number, py: number, drawnY: number, out: Vector3): Vector3 {
         return WorldSpace.fromProjected(px, py, py - drawnY, out);
+    },
+
+    /**
+     * 畫家橋的貼地四邊形的一個角（RenderSpec §15「畫家橋」）：2D 世界座標的點 (px, drawnY) 在高度 heightPx 的水平面上。
+     * 地面點的 py＝drawnY＋heightPx，所以投回螢幕＝(px, drawnY)，和高度無關；高度只決定它被誰擋住。
+     * @param drawnY 這個角在 Canvas 2D 世界座標裡的繪製 Y
+     * @param heightPx 水平面離零平面的高度（世界像素）
+     */
+    fromGroundPlane(px: number, drawnY: number, heightPx: number, out: Vector3): Vector3 {
+        return WorldSpace.fromProjected(px, drawnY + heightPx, heightPx, out);
+    },
+
+    /**
+     * 畫家橋的直立四邊形的一個角：2D 世界座標的點 (px, drawnY) 在一個鉛直面上，鉛直面站在地面線 py＝linePy 上，
+     * 再沿地面往鏡頭（正）或往後（負）推 nudgeGroundPx。投回螢幕＝(px, drawnY)，和地面線在哪無關；
+     * 地面線只決定深度：同一個高度上，地面線越靠鏡頭的越近。
+     * @param linePy 地面線的世界 Y（投影後；紀錄的 planeY＝所屬 op 的排序鍵）
+     * @param nudgeGroundPx 沿地面推多少（未投影的世界像素，往鏡頭為正）
+     */
+    fromUprightPlane(px: number, drawnY: number, linePy: number, nudgeGroundPx: number, out: Vector3): Vector3 {
+        return WorldSpace.fromDrawn(px, linePy + nudgeGroundPx * ISO_SCALE_Y, drawnY, out);
     },
 
     /**

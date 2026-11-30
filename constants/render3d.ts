@@ -226,6 +226,29 @@ export const R3D_MARKER = {
 } as const;
 
 /**
+ * 畫家橋的 3D 那一側（engine/render3d/bridge；ADR 0039）。這些值只影響深度（誰擋住誰）與貼圖的生命週期，
+ * 不影響四邊形在螢幕上的位置（位置只由紀錄的平行四邊形決定）。
+ */
+export const R3D_BRIDGE = {
+    /** 貼地的四邊形比所屬的地面高多少（世界像素）：和地塊頂面共面會互搶深度 */
+    GROUND_LIFT_PX: 1,
+    /**
+     * 直立的四邊形沿地面往鏡頭推多少（未投影的世界像素）才不會被自己那隻單位的模型擋住：
+     * 單位身體的半寬約＝精靈的頭頂高度（59）× 點選框的半寬比（0.35）≈ 21，再留一成多。
+     * 掛在單位身上的前層與空中的特效往前推這麼多，後層往後推這麼多。
+     */
+    UNIT_DEPTH_PX: 24,
+    /** 加法（lighter）的顏色乘多少（1＝照原樣；之後定調時調高讓特效亮過泛光門檻） */
+    ADD_GAIN: 1,
+    /** 一張來源圖連續這麼多幀沒被畫到就釋放它的貼圖（約 10 秒；再用到時重新上傳，算一次 miss） */
+    TEXTURE_IDLE_FRAMES: 600,
+    /** 一個裁切狀態最多幾個半平面（和記錄畫布的上限一致：lighting/MaskRecorder 的 MAX_CLIP_PLANES） */
+    MAX_CLIP_PLANES: 12,
+    /** 頂點緩衝一次長多少個四邊形 */
+    CAPACITY_STEP: 256,
+} as const;
+
+/**
  * 世界（GL 畫布）的繪製解析度。主畫布（疊層與 HUD）的 DPR 仍由 getRenderDpr 決定（上限 RENDER_QUALITY.MAX_DPR）；
  * GL 畫布的 CSS 尺寸跟主畫布一樣，緩衝較小時由瀏覽器放大。
  */
