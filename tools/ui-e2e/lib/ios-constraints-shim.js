@@ -24,7 +24,7 @@
     const sim = {
         frames: 0,
         uploads: { canvas: 0, canvasBytes: 0, bitmap: 0, bitmapBytes: 0, slowFormat: 0, flipY: 0 },
-        memory: { textureBytes: 0, renderbufferBytes: 0, canvasBytes: 0, peakBytes: 0 },
+        memory: { textureBytes: 0, renderbufferBytes: 0, canvasBytes: 0, peakBytes: 0, peakTextureBytes: 0, peakRenderbufferBytes: 0, peakGpuBytes: 0 },
         denied: { extensions: {}, powerPreference: 0 },
         canvases: 0,
         snapshot() {
@@ -36,6 +36,11 @@
     const touchPeak = () => {
         const total = sim.memory.textureBytes + sim.memory.renderbufferBytes + sim.memory.canvasBytes;
         if (total > sim.memory.peakBytes) sim.memory.peakBytes = total;
+        // 貼圖與 renderbuffer 各自的最高值，以及兩者合計的最高值（r3d-bench-gate 用；不含畫布）
+        const m = sim.memory;
+        if (m.textureBytes > m.peakTextureBytes) m.peakTextureBytes = m.textureBytes;
+        if (m.renderbufferBytes > m.peakRenderbufferBytes) m.peakRenderbufferBytes = m.renderbufferBytes;
+        if (m.textureBytes + m.renderbufferBytes > m.peakGpuBytes) m.peakGpuBytes = m.textureBytes + m.renderbufferBytes;
     };
 
     // ── 幀計數 ───────────────────────────────────────────────────────
