@@ -20,23 +20,28 @@
 // ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
 // ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
 // ║  painter 畫。                                              ║
-// ║  [ARCH] 目前畫地塊（第 2 步：各地形的配色、漂浮、崩塌、    ║
-// ║  轉場落下，讀 pipeline.worldOps 的 TERRAIN op）與單位      ║
-// ║  （第 3 步：UNIT／CORPSE op，UnitLayer＋UnitModelStore）； ║
-// ║  特效、障礙物、棋座、狀態外觀還沒接（開案書 §5.1 第 4 步）。║
+// ║  [ARCH] 畫三層：地塊（讀 pipeline.worldOps 的 TERRAIN op）、║
+// ║  單位（UNIT／CORPSE op，UnitLayer＋UnitModelStore）、      ║
+// ║  畫家橋（ADR 0039：BridgeCapture 把特效、格線標示、棋座、  ║
+// ║  核心、狀態外觀、障礙物記成紀錄，BridgeLayer 畫成有深度的  ║
+// ║  四邊形）。橋的來源圖只在第一次用到時、包在載入窗裡上傳。  ║
 // ║  [ARCH] 外觀（背景、霧、光、曝光、地塊配色）只由 BiomeLook  ║
 // ║  照 engine.currentScene.textureType 套用。                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3 } from 'three';
+import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
 import { R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
 import type { Camera, GameRenderer } from '../renderer';
+import { BridgeCapture } from '../renderers/bridge/BridgeCapture';
+import { BridgeFrame } from '../renderers/bridge/BridgeFrame';
 import type { RenderPipeline } from '../renderers/RenderPipeline';
 import { getRenderDpr, isMemoryConstrainedDevice } from '../renderers/RenderQuality';
 import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
 import { installUploadCounter, type UploadCounter, type UploadCounts } from './backend/UploadCounter';
+import { BridgeLayer, type BridgeLayerInfo } from './bridge/BridgeLayer';
+import { BridgeTextures, type BridgeTextureStats } from './bridge/BridgeTextures';
 import { BiomeLook } from './lighting/BiomeLook';
 import { SceneLighting } from './lighting/SceneLighting';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
@@ -75,6 +80,8 @@ interface Render3DProbe {
         tiles: number;
         /** 這一幀的單位場景層統計與模型載入失敗檔數 */
         units: UnitLayerInfo & { failed: number };
+        /** 畫家橋：這一幀的四邊形與段數、記不下來的次數、貼圖快取（uploads＝miss 次數） */
+        bridge: BridgeLayerInfo & BridgeTextureStats;
     };
     /** 場景相機把世界點投到主畫布的哪裡（邏輯像素）；驗 K2 用 */
     project(px: number, py: number, h: number): { x: number; y: number; depth: number };
@@ -95,12 +102,16 @@ export class Render3D {
     private readonly terrain = new TerrainMesh();
     private readonly unitModels: UnitModelStore;
     private readonly units: UnitLayer;
+    private readonly bridgeCapture = new BridgeCapture();
+    private readonly bridgeFrame = new BridgeFrame();
+    private readonly bridgeTextures: BridgeTextures;
+    private readonly bridge: BridgeLayer;
     private readonly biomeLook: BiomeLook;
     /** 上一幀的真實時間（秒）；外觀內插用 */
     private lastRealTime: number | null = null;
     private readonly markers = new Group();
     private readonly markerGeometry = new SphereGeometry(WorldSpace.groundLength(R3D_MARKER.RADIUS_PX));
-    private readonly markerMaterial = new MeshBasicMaterial({ color: R3D_MARKER.COLOR, depthTest: false, fog: false });
+    private readonly markerMaterial = new MeshBasicMaterial({ color: R3D_MARKER.COLOR, depthTest: false, fog: false, transparent: true });
 
     private frames = 0;
     private lastInfo: FrameInfo = { calls: 0, triangles: 0 };
@@ -121,18 +132,22 @@ export class Render3D {
         // 不定位：宿主和主畫布在同一個 grid 格，主畫布有定位，所以這張畫在它下面（components/GameCanvas）
         this.canvas.style.display = 'block';
         this.backend = createBackend(this.canvas, () => this.uploads.noteRestore());
-        this.unitModels = new UnitModelStore((texture) => {
+        const uploadInLoadWindow = (texture: Texture): void => {
             this.uploads.beginLoad();
             try {
                 this.backend.uploadTexture(texture);
             } finally {
                 this.uploads.endLoad();
             }
-        });
+        };
+        this.unitModels = new UnitModelStore(uploadInLoadWindow);
         this.units = new UnitLayer(this.unitModels);
+        this.bridgeTextures = new BridgeTextures(uploadInLoadWindow);
+        this.bridge = new BridgeLayer(this.bridgeTextures);
         this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
+        // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
-        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.markers);
+        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.bridge.group, this.markers);
         (window as unknown as { __R3D__?: Render3DProbe }).__R3D__ = this.createProbe();
     }
 
@@ -166,6 +181,7 @@ export class Render3D {
         tiles.ensure(engine);
         this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
         this.units.sync(pipeline.worldOps);
+        this.bridge.sync(this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame));
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);
         this.lastInfo = this.backend.render(this.scene, this.camera);
@@ -228,6 +244,7 @@ export class Render3D {
                     lookBlend: look.blend,
                     tiles: this.terrain.drawn,
                     units: { ...this.units.info(), failed: this.unitModels.failed },
+                    bridge: { ...this.bridge.info(), ...this.bridgeTextures.stats() },
                 };
             },
             project: (px, py, h) => WorldSpace.toCanvas(

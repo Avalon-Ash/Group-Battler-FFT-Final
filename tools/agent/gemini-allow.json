@@ -32,6 +32,8 @@
       "command(npm run r3d:capture-check)",
       "command(node tools/ui-e2e/bridge-capture-check.mjs --seed 21 --seconds 12)",
       "command(npx vitest run tests/BridgeFrame.test.ts)",
+      "command(npx vitest run tests/BridgeDrape.test.ts)",
+      "command(npm run r3d:drape-check)",
       "command(npx vitest run tests/Render3DBridge.test.ts)",
       "command(npx vitest run tests/WorldSpace.test.ts)",
       "command(npm run perf:fidelity)",

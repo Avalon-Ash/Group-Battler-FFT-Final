@@ -28,6 +28,8 @@
     "ios:sim": "node tools/ui-e2e/ios-sim.mjs",
     "r3d:shots": "node tools/ui-e2e/r3d-shots.mjs",
     "r3d:capture-check": "node tools/ui-e2e/bridge-capture-check.mjs",
+
+    "r3d:drape-check": "node tools/ui-e2e/bridge-drape-check.mjs",
     "bench:record": "node tools/replay/record-bench.mjs --plan=auto",
     "bench:check": "node tools/ui-e2e/bench-check.mjs",
     "perf:guard": "npm run perf:fidelity && npm run perf:fidelity:lit && node tools/ui-e2e/perf-ab.mjs --assert",

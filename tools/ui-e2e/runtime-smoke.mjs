@@ -320,6 +320,16 @@ try {
                 if (u.ops !== u.drawn + u.pending + u.hidden) failures.push(`r3d units: ops ${u.ops} != drawn ${u.drawn} + pending ${u.pending} + hidden ${u.hidden}`);
                 if (u.drawn > 0 && (u.meshesPerUnit !== 1 || u.keptParts !== 0)) failures.push(`r3d units: not merged to one mesh each (meshesPerUnit ${u.meshesPerUnit}, keptParts ${u.keptParts})`);
             }
+            // 第 10 項：畫家橋（ADR 0039）：有在畫、沒有記不下來的、貼圖數＝上傳數 − 釋放數
+            const b = i.bridge;
+            console.log(`[smoke] r3d bridge: ${JSON.stringify(b ?? null)}`);
+            if (!b) failures.push('r3d info() has no bridge block (painter bridge not wired)');
+            else {
+                if (!(b.quads > 0 && b.runs > 0)) failures.push(`r3d bridge drew nothing (quads ${b.quads}, runs ${b.runs})`);
+                const lost = b.nonBlit + b.badClip + b.badBlend + b.badState;
+                if (lost !== 0) failures.push(`r3d bridge: ${lost} draws could not be recorded (nonBlit ${b.nonBlit}, badClip ${b.badClip}, badBlend ${b.badBlend}, badState ${b.badState})`);
+                if (b.textures !== b.uploads - b.evictions) failures.push(`r3d bridge: ${b.textures} textures cached != uploads ${b.uploads} - evictions ${b.evictions}`);
+            }
             // 第 6 項：模擬 context 遺失，還原後要繼續畫
             const canLose = await page.evaluate(() => window.__R3D__.simulateLoss());
             await page.waitForTimeout(R3D_LOSS_WAIT_MS);

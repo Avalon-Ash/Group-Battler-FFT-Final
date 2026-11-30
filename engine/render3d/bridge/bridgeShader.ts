@@ -31,6 +31,8 @@ void main() {
 `;
 
 export const BRIDGE_FRAGMENT_SHADER = /* glsl */ `
+// 裁切邊的寬度下限（2D 世界 px）：fwidth 是 0 時不除以 0，邊變成硬邊
+#define CLIP_MIN_WIDTH 0.000001
 uniform sampler2D map;
 uniform float gain;
 uniform int clipCount;
@@ -47,7 +49,7 @@ void main() {
         vec3 plane = clipPlanes[i];
         float d = dot(plane.xy, vWorld) + plane.z;
         float w = fwidth(d);
-        float edge = w > 0.0 ? clamp(d / w + 0.5, 0.0, 1.0) : step(0.0, d);
+        float edge = clamp(d / max(w, CLIP_MIN_WIDTH) + 0.5, 0.0, 1.0);
         coverage *= edge;
     }
     if (coverage <= 0.0) discard;
