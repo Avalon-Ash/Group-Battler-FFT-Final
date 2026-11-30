@@ -1,6 +1,6 @@
 # R3D 每幀 CPU 拆解與舊管線基準（2026-11-30）
 
-只量測，沒有改產品。`git status` 除本報告與 `tools/ui-e2e/out/`（不進版控）以外是乾淨的（暫時的計時與開關用 `git checkout` 還原、暫時檔 `engine/__tp.ts` 已刪）。`_wt_r3d_meas` ＝ `2be20479`。
+只量測，沒有改產品。`git status` 除本報告與 `tools/ui-e2e/out/`（不進版控）以外是乾淨的（暫時的計時與開關用 `git checkout` 還原、暫時檔 暫時的計時檔 `__tp.ts`（放在 engine 資料夾，量完已刪） 已刪）。`_wt_r3d_meas` ＝ `2be20479`。
 原始輸出：`tools/ui-e2e/out/cpu/raw/`（97 個 JSON、2 個 `.cpuprofile`）；腳本：`tools/ui-e2e/out/cpu/`（`tp-src.ts`＋`tp-patch.mjs` 插計時與開關、`cpu-meas.mjs` 量測、`agg.mjs`／`matrix.mjs`／`prof.mjs` 彙整、`runall.sh`／`runsup.sh` 批次）；彙整輸出 `agg.out.md`。
 
 ## 0. 先讀：這份數字的絕對值比上一份報告慢約 30%
@@ -140,4 +140,4 @@ OLD＝打光開（預設）、OLD0＝`lit=0`。舊管線的計時用 `dist-T`（
 - 兩個對照互相的差（§3，約 3～4 ms）沒有再拆；4070 的 (ii) 比 T 加總多 4 ms，原因沒查。
 - 不重錄比例是「同一幀序列的相鄰幀」，在 11～44 FPS 下量；60 FPS 的手機相鄰幀差得更少，比例會高於這裡的值（u40ult 6.6％ 與 u20 12.3％ 的差顯示趨勢，但沒有 60 FPS 的數字）。
 - 只量到 hash 的次數：u40ult 2 次、u40 與 u20 各 1 次（沒有雜訊估計）。
-- 量測完畢後兩個資料夾（`_wt_r3d_meas`）`git status` 只剩本報告（`docs/R3D_MEASURE_REPORT.md` 是上一位的未追蹤檔）；`tools/ui-e2e/out/cpu/dist-T|P|NB` 各約 70 MB 留著（不進版控）。
+- 量測完畢後兩個資料夾（`_wt_r3d_meas`）`git status` 只剩本報告（`docs/plans/render-arch/measure-fixed-replays.md` 是上一位的未追蹤檔）；`tools/ui-e2e/out/cpu/dist-T|P|NB` 各約 70 MB 留著（不進版控）。
