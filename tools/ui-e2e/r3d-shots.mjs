@@ -4,6 +4,7 @@
  * 每個地形：固定種子重抽同尺寸的地圖、清空單位、鏡頭對到整個戰場，拍「合成畫面」與「只有 GL 畫布」各一張；
  * 在 GL 那張上取每格頂面中心的小塊量亮度（Rec.709，0～255；只取看得到整個頂面的格）。
  * 檢查（不過就退出碼 1）：
+ *   0. 側面保底與熔岩裂芯（look.md A2）：背光面最暗取樣 ≥ SIDE_DARK_MIN；群系表有裂紋發光的地形，格內最亮 < 格線亮邊平均。
  *   0. 地塊外觀（只量 GL 那張，五個地形每個都判）：朝光側面 ÷ 背光側面的平均亮度 ≥ SIDE_LIT_RATIO_MIN；單格頂面內的亮度標準差
  *      ≥ TOP_STD_MIN；頂面中心平均亮度（沒被擋住、不在影子裡的格）在 TOP_LUMA_BUDGET 內；繪製呼叫數不比改前（TERRAIN_ONLY_CALLS）多。取樣位置見 planShading。
  *   1. 漂浮：戰鬥時間往前 FLOAT_STEP_S 秒再拍一張 GL，漂浮地形（VisualMath.isFloatingBiome）要有像素變動、其他地形要完全相同。
@@ -55,6 +56,16 @@ const TOP_STD_MIN = 4;
 const TOP_LUMA_BUDGET = { min: 45, max: 90 };
 const SIDE_SAMPLE_DEPTH = 0.3;
 const SIDE_PATCH = 3;
+/** 背光側面的保底（look.md A2）：背光面取樣裡最暗的一個（淺處在 SIDE_SAMPLE_DEPTH、深處在 SIDE_DEEP_DEPTH，場景單位）亮度（0～255）不得低於它 */
+const SIDE_DARK_MIN = 12;
+const SIDE_DEEP_DEPTH = 1.2;
+/**
+ * 格線亮邊與格內亮度（熔岩的裂紋發光不得讀成格界）：亮邊取每個沒被擋住的格、朝鏡頭的各面在倒角中段（內縮 TOP_INSET 到外緣的中點，
+ * 即六角外接半徑的 RIM_RING 倍）的單一像素亮度，全部平均；格內最亮取同一批格的頂面橢圓內最亮的像素。
+ * 群系表 crackGlow 不是黑色的地形，格內最亮要低於亮邊平均。
+ */
+const RIM_RING = 0.96;
+const RIM_DROP_HALF = 0.025;
 const SIDE_MIN_SAMPLES = 3;
 const TOP_SAMPLE_RADIUS = 0.55;
 const TOP_MIN_TILES = 5;
@@ -170,7 +181,8 @@ async function setBiome(biome) {
             });
             const view = { w: window.innerWidth, h: window.innerHeight };
             const inView = (x, y, pad) => x - pad > 0 && x + pad < view.w && y - pad > 0 && y + pad < view.h;
-            const topPatches = [], lit = [], dark = [];
+            const topPatches = [], lit = [], dark = [], darkDeep = [], rim = [];
+            const deepDropPx = SHADING.DEEP_DEPTH / scenePerPx;
             const sampleDropPx = SHADING.SIDE_DEPTH / scenePerPx;
             for (const t of tiles) {
                 const op = opOf.get(`${t.q},${t.r}`);
@@ -178,15 +190,25 @@ async function setBiome(biome) {
                 const c = project(t.px, op.ty, op.th);
                 const rx = Math.abs(project(t.px + SHADING.TOP_RADIUS * HEX_SIZE, op.ty, op.th).x - c.x);
                 const ry = Math.abs(project(t.px, op.ty + SHADING.TOP_RADIUS * HEX_SIZE * ISO_SCALE_Y, op.th).y - c.y);
-                if (inView(c.x, c.y, Math.max(rx, ry)) && !blocked(t, op.th, 0, true)) topPatches.push({ x: c.x, y: c.y, rx, ry });
+                if (inView(c.x, c.y, Math.max(rx, ry)) && !blocked(t, op.th, 0, true)) {
+                    topPatches.push({ x: c.x, y: c.y, rx, ry });
+                    for (const f of front) {
+                        const p = project(t.px + f.mx * SHADING.RIM_RING, op.ty + f.my * SHADING.RIM_RING * ISO_SCALE_Y, op.th - SHADING.RIM_DROP_HALF / scenePerPx);
+                        if (inView(p.x, p.y, 1)) rim.push({ x: p.x, y: p.y });
+                    }
+                }
                 // 側面：外面沒有鄰格（一路露到虛空），取樣點不被擋、朝光的那面也不在影子裡
                 for (const [face, list, shadowCounts] of [[litFace, lit, true], [darkFace, dark, false]]) {
                     if (neighborOf(t, face) || blocked(t, op.th - sampleDropPx, Math.sign(face.mx), shadowCounts)) continue;
                     const p = project(t.px + face.mx, op.ty + face.my * ISO_SCALE_Y, op.th - sampleDropPx);
                     if (inView(p.x, p.y, SHADING.PATCH)) list.push({ x: p.x, y: p.y });
                 }
+                if (!neighborOf(t, darkFace) && !blocked(t, op.th - deepDropPx, Math.sign(darkFace.mx), false)) {
+                    const p = project(t.px + darkFace.mx, op.ty + darkFace.my * ISO_SCALE_Y, op.th - deepDropPx);
+                    if (inView(p.x, p.y, SHADING.PATCH)) darkDeep.push({ x: p.x, y: p.y });
+                }
             }
-            return { topPatches, lit, dark };
+            return { topPatches, lit, dark, darkDeep, rim };
         }
         (await import('/engine/math/rng.ts')).seedSetupStream(SEED);
         e.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
@@ -231,8 +253,9 @@ async function setBiome(biome) {
         // 這個地形會不會漂浮問 SSOT，不在工具裡另列一份
         const floating = (await import('/engine/math/VisualMath.ts')).VisualMath.isFloatingBiome(e.currentScene.textureType);
         const plan = await planShading(e, tiles);
-        return { scene: e.currentScene.id, texture: e.currentScene.textureType, tiles: tiles.length, zoom: cam.zoom, cam: { x: cam.x, y: cam.y, zoom: cam.zoom }, tops, floating, plan };
-    }, { biome, MAP, SEED, FIT_MARGIN, SHADING: { TOP_RADIUS: TOP_SAMPLE_RADIUS, SIDE_DEPTH: SIDE_SAMPLE_DEPTH, PATCH: SIDE_PATCH, FRONT_MIN_NZ, NEIGHBOR_DIST_MAX, NEIGHBOR_COS_MIN, COVER_DY_MIN, COVER_DY_MAX, COVER_DX_MIN, COVER_DX_MAX, SHADOW_COS_MIN, CAMERA_STILL_MS, CAMERA_MAX_MS, CAMERA_EPS_PX, CAMERA_EPS_ZOOM } });
+        const crackGlowOn = (await import('/constants/render3d.ts')).R3D_BIOMES[e.currentScene.textureType].crackGlow !== 0;
+        return { crackGlowOn, scene: e.currentScene.id, texture: e.currentScene.textureType, tiles: tiles.length, zoom: cam.zoom, cam: { x: cam.x, y: cam.y, zoom: cam.zoom }, tops, floating, plan };
+    }, { biome, MAP, SEED, FIT_MARGIN, SHADING: { TOP_RADIUS: TOP_SAMPLE_RADIUS, SIDE_DEPTH: SIDE_SAMPLE_DEPTH, DEEP_DEPTH: SIDE_DEEP_DEPTH, RIM_RING, RIM_DROP_HALF, PATCH: SIDE_PATCH, FRONT_MIN_NZ, NEIGHBOR_DIST_MAX, NEIGHBOR_COS_MIN, COVER_DY_MIN, COVER_DY_MAX, COVER_DX_MIN, COVER_DX_MAX, SHADOW_COS_MIN, CAMERA_STILL_MS, CAMERA_MAX_MS, CAMERA_EPS_PX, CAMERA_EPS_ZOOM } });
 }
 
 /** 只留 GL 畫布再截圖（2D 疊層與工具列都藏起來） */
@@ -294,6 +317,16 @@ async function measureShading(buf, plan) {
         for (let y = Math.round(p.y) - half; y <= Math.round(p.y) + half; y++) for (let x = Math.round(p.x) - half; x <= Math.round(p.x) + half; x++) { sum += lumaAt(data, info.width, x, y); n++; }
         return sum / n;
     };
+    const darkMin = Math.min(...plan.dark.map((p) => patchMean(p)), ...plan.darkDeep.map((p) => patchMean(p)));
+    const darkDeepMin = Math.min(...plan.darkDeep.map((p) => patchMean(p)));
+    const rimMean = plan.rim.length ? plan.rim.reduce((sum, p) => sum + patchMean(p, 0), 0) / plan.rim.length : 0;
+    let coreMax = 0;
+    for (const p of plan.topPatches) {
+        for (let y = Math.ceil(p.y - p.ry); y <= Math.floor(p.y + p.ry); y++) for (let x = Math.ceil(p.x - p.rx); x <= Math.floor(p.x + p.rx); x++) {
+            const u = (x - p.x) / p.rx, v = (y - p.y) / p.ry;
+            if (u * u + v * v <= 1) coreMax = Math.max(coreMax, lumaAt(data, info.width, x, y));
+        }
+    }
     const lit = trimmedMean(plan.lit.map(patchMean));
     const dark = trimmedMean(plan.dark.map(patchMean));
     const stds = plan.topPatches.map((p) => {
@@ -309,6 +342,7 @@ async function measureShading(buf, plan) {
     // 頂面中心亮度（預算 TOP_LUMA_BUDGET）：只算沒被前方柱子擋住、也不在影子裡的格（被擋與在影子裡的亮度不是這個地形的底色）
     const topMean = plan.topPatches.length ? plan.topPatches.reduce((sum, p) => sum + patchMean(p, LUMA_PATCH), 0) / plan.topPatches.length : 0;
     return {
+        darkMin: round1(darkMin), darkDeepMin: round1(darkDeepMin), darkDeepSamples: plan.darkDeep.length, rimMean: round1(rimMean), rimSamples: plan.rim.length, coreMax: round1(coreMax),
         topMean: round1(topMean), litSamples: plan.lit.length, darkSamples: plan.dark.length, litLuma: round1(lit), darkLuma: round1(dark),
         sideRatio: dark > 0 ? Math.round((lit / dark) * 100) / 100 : Infinity,
         topStdTiles: stds.length, topStd: round1(stds.reduce((a, b) => a + b, 0) / Math.max(1, stds.length)),
@@ -345,6 +379,8 @@ for (const biome of biomes) {
     const shading = await measureShading(gl, info.plan);
     if (shading.litSamples < SIDE_MIN_SAMPLES || shading.darkSamples < SIDE_MIN_SAMPLES) failures.push(`${biome}: side samples lit ${shading.litSamples} dark ${shading.darkSamples} (< ${SIDE_MIN_SAMPLES})`);
     else if (!(shading.sideRatio >= SIDE_LIT_RATIO_MIN)) failures.push(`${biome}: lit/dark side luma ${shading.litLuma}/${shading.darkLuma} = ${shading.sideRatio} < ${SIDE_LIT_RATIO_MIN}`);
+    if (shading.darkDeepSamples >= SIDE_MIN_SAMPLES && !(shading.darkMin >= SIDE_DARK_MIN)) failures.push(`${biome}: darkest back-facing side sample ${shading.darkMin} < ${SIDE_DARK_MIN}`);
+    if (info.crackGlowOn && !(shading.coreMax < shading.rimMean)) failures.push(`${biome}: in-tile max luma ${shading.coreMax} >= rim mean ${shading.rimMean} (crack glow reads as a tile border)`);
     if (shading.topStdTiles < TOP_MIN_TILES) failures.push(`${biome}: only ${shading.topStdTiles} tiles for the top std (< ${TOP_MIN_TILES})`);
     else if (!(shading.topStd >= TOP_STD_MIN)) failures.push(`${biome}: top luma std ${shading.topStd} < ${TOP_STD_MIN}`);
     if (!(shading.topMean >= TOP_LUMA_BUDGET.min && shading.topMean <= TOP_LUMA_BUDGET.max)) failures.push(`${biome}: top luma mean ${shading.topMean} outside ${TOP_LUMA_BUDGET.min}..${TOP_LUMA_BUDGET.max}`);
@@ -360,7 +396,7 @@ for (const biome of biomes) {
     if (r3d.calls > TERRAIN_ONLY_CALLS) failures.push(`${biome}: ${r3d.calls} draw calls > ${TERRAIN_ONLY_CALLS} (terrain-only baseline)`);
     report.biomes[biome] = { tiles: info.tiles, zoom: Math.round(info.zoom * 1000) / 1000, topLuma: luma, shading, floatChangedPx: moved, calls: r3d.calls, triangles: r3d.triangles };
     console.log(`[r3d-shots] ${biome}: tiles ${info.tiles} zoom ${info.zoom.toFixed(3)} top luma mean ${luma.mean} (all tiles; unblocked ${shading.topMean}) (min ${luma.min} max ${luma.max}, ${luma.tiles} tiles) float moved ${moved} px, calls ${r3d.calls}`);
-    console.log(`[r3d-shots] ${biome}: side lit ${shading.litLuma} (${shading.litSamples}) dark ${shading.darkLuma} (${shading.darkSamples}) ratio ${shading.sideRatio}; top std ${shading.topStd} (${shading.topStdTiles} tiles)`);
+    console.log(`[r3d-shots] ${biome}: side lit ${shading.litLuma} (${shading.litSamples}) dark ${shading.darkLuma} (${shading.darkSamples}) ratio ${shading.sideRatio} (darkest ${shading.darkMin}, deep ${shading.darkDeepMin} of ${shading.darkDeepSamples}); rim mean ${shading.rimMean} (${shading.rimSamples}) in-tile max ${shading.coreMax}; top std ${shading.topStd} (${shading.topStdTiles} tiles)`);
 }
 
 // 轉場：暫時蓋掉 matchFlow.transition（渲染器每幀讀它），拍完還原

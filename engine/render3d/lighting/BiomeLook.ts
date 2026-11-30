@@ -21,8 +21,8 @@ import { WorldSpace } from '../WorldSpace';
 type BiomeKey = SceneTheme['textureType'];
 
 /** 群系表的欄位分兩類（顏色、數值）；加欄位要加進其中一張，tests/Render3DBiome 會檢查沒有漏 */
-const COLOR_KEYS = ['background', 'hemiSky', 'hemiGround', 'sunColor', 'fillColor', 'fogColor', 'tileTop', 'tileSide', 'tileSideMid', 'tileSideLow', 'tilePattern', 'tileRim'] as const;
-const NUMBER_KEYS = ['hemiIntensity', 'sunIntensity', 'fillIntensity', 'fogFar', 'exposure', 'topJitter', 'rimGlow', 'patScale', 'patAmp', 'patCells', 'patGrain'] as const;
+const COLOR_KEYS = ['background', 'hemiSky', 'hemiGround', 'sunColor', 'fillColor', 'fogColor', 'tileTop', 'tileSide', 'tileSideMid', 'tileSideLow', 'tilePattern', 'tileRim', 'sideFloor', 'frostColor', 'crackGlow'] as const;
+const NUMBER_KEYS = ['hemiIntensity', 'sunIntensity', 'fillIntensity', 'fogFar', 'exposure', 'topJitter', 'rimGlow', 'patScale', 'patAmp', 'patCells', 'patGrain', 'frostSide', 'frostPatch'] as const;
 type ColorKey = typeof COLOR_KEYS[number];
 type NumberKey = typeof NUMBER_KEYS[number];
 

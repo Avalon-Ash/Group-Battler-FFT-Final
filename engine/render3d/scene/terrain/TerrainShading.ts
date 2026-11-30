@@ -1,9 +1,12 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  TerrainShading — 地塊三個材質的外觀著色（地層、圖樣、暗縫）║
-// ║  職責：把 MeshLambertMaterial 補上三件事，不增加材質、       ║
+// ║  職責：把 MeshLambertMaterial 補上幾件事，不增加材質、       ║
 // ║        不增加繪製呼叫：① 側面沿深度分三層色帶（交界每根     ║
 // ║        柱子抖動）；② 頂面疊程序圖樣（世界座標取樣，跨格連續）；║
-// ║        ③ 格與格之間的暗縫（側面最上緣、格線外側）。         ║
+// ║        ③ 格與格之間的暗縫（側面最上緣、格線外側）；④ 側面的   ║
+// ║        保底亮度（有色的暗，往柱底與暗縫淡出）；⑤ 冰原的階緣霜  ║
+// ║        （側面最上緣的霜帶、頂面稀疏的大斑塊）；⑥ 熔岩的裂紋    ║
+// ║        中線發光（壓在格線亮邊以下）。⑤⑥由群系表開關。         ║
 // ║  上游：群系表經 BiomeLook → TerrainMesh.setLook 送來的值；   ║
 // ║        形狀的參數在 constants/render3d.ts 的 R3D_TILE。     ║
 // ║  [ARCH] 受光仍是 three 的 Lambert（法線、主光、陰影、霧都    ║
@@ -33,6 +36,8 @@ varying vec3 vR3dPos;
 varying float vR3dDepth;
 varying vec2 vR3dTile;
 varying float vR3dEdge;
+varying float vR3dAbove;
+varying float vR3dFade;
 `;
 
 const BEGIN_VERTEX = /* glsl */ `
@@ -41,6 +46,12 @@ vR3dPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
 vR3dDepth = (uRimY - transformed.y) * instanceMatrix[1].y;
 vR3dTile = aTile;
 vR3dEdge = aEdge;
+vR3dAbove = (transformed.y + 1.0) * instanceMatrix[1].y;
+#ifdef USE_INSTANCING_COLOR
+vR3dFade = instanceColor.r;
+#else
+vR3dFade = 1.0;
+#endif
 `;
 
 const COMMON_FRAGMENT = /* glsl */ `
@@ -49,6 +60,8 @@ varying vec3 vR3dPos;
 varying float vR3dDepth;
 varying vec2 vR3dTile;
 varying float vR3dEdge;
+varying float vR3dAbove;
+varying float vR3dFade;
 uniform vec3 uTintMid;
 uniform vec3 uTintLow;
 uniform vec2 uStrataEnds;
@@ -66,6 +79,16 @@ uniform float uPatGrain;
 uniform float uGrainRatio;
 uniform float uCrackWidth;
 uniform float uCrackMean;
+uniform vec3 uSideFloor;
+uniform float uSideFloorFade;
+uniform vec3 uFrostColor;
+uniform float uFrostSide;
+uniform float uFrostPatch;
+uniform float uFrostSideDepth;
+uniform float uFrostScale;
+uniform vec2 uFrostRange;
+uniform vec3 uCrackGlow;
+uniform float uCrackCore;
 
 float r3dHash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -82,8 +105,8 @@ float r3dValueNoise(vec2 p) {
 float r3dBlotch(vec2 p) {
     return 0.6 * r3dValueNoise(p) + 0.4 * r3dValueNoise(p * 2.07 + 17.3);
 }
-// 裂紋線：到最近兩個格點的距離差很小的地方（Voronoi 的邊）
-float r3dCracks(vec2 p) {
+// 到最近兩個格點的距離差（Voronoi 的邊上接近 0）：裂紋線與裂紋中線都由它切出來
+float r3dCrackDist(vec2 p) {
     vec2 i = floor(p);
     vec2 f = fract(p);
     float d1 = 8.0;
@@ -96,30 +119,49 @@ float r3dCracks(vec2 p) {
             if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
         }
     }
-    return 1.0 - smoothstep(0.0, uCrackWidth, d2 - d1);
+    return d2 - d1;
 }
 `;
 
 const TOP_FRAGMENT = /* glsl */ `
 #include <color_fragment>
+float r3dCore = 0.0;
 {
     vec2 wp = vR3dPos.xz * uPatScale;
-    float p = mix(r3dBlotch(wp) - 0.5, r3dCracks(wp) - uCrackMean, uPatCells);
+    float crackDist = r3dCrackDist(wp);
+    float p = mix(r3dBlotch(wp) - 0.5, 1.0 - smoothstep(0.0, uCrackWidth, crackDist) - uCrackMean, uPatCells);
     diffuseColor.rgb *= 1.0 + p * uPatAmp * (uPatTint - 1.0);
     diffuseColor.rgb *= 1.0 + (r3dHash(floor(wp * uGrainRatio)) - 0.5) * 2.0 * uPatGrain;
+    r3dCore = (1.0 - smoothstep(0.0, uCrackWidth * uCrackCore, crackDist)) * uPatCells;
+    float frost = smoothstep(uFrostRange.x, uFrostRange.y, r3dBlotch(vR3dPos.xz * uFrostScale + 91.7)) * uFrostPatch;
+    diffuseColor.rgb = mix(diffuseColor.rgb, uFrostColor * vColor.rgb, frost);
 }
+`;
+
+const TOP_EMISSIVE = /* glsl */ `
+#include <emissivemap_fragment>
+totalEmissiveRadiance += uCrackGlow * r3dCore * vR3dFade;
 `;
 
 const SIDE_FRAGMENT = /* glsl */ `
 #include <color_fragment>
+float r3dSideSeam = 1.0;
 {
     float j1 = vR3dTile.x * uStrataJitter;
     float j2 = vR3dTile.y * uStrataJitter;
     float b1 = smoothstep(uStrataEnds.x + j1 - uStrataSoft, uStrataEnds.x + j1 + uStrataSoft, vR3dDepth);
     float b2 = smoothstep(uStrataEnds.y + j2 - uStrataSoft, uStrataEnds.y + j2 + uStrataSoft, vR3dDepth);
     diffuseColor.rgb *= mix(mix(vec3(1.0), uTintMid, b1), uTintLow, b2);
-    diffuseColor.rgb *= 1.0 - uSeamSide * (1.0 - smoothstep(0.0, uSeamSideDepth, vR3dDepth));
+    float frostBand = uFrostSide * (1.0 - smoothstep(0.0, uFrostSideDepth, vR3dDepth));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uFrostColor * vColor.rgb, frostBand);
+    r3dSideSeam = 1.0 - uSeamSide * (1.0 - smoothstep(0.0, uSeamSideDepth, vR3dDepth));
+    diffuseColor.rgb *= r3dSideSeam;
 }
+`;
+
+const SIDE_FLOOR = /* glsl */ `
+outgoingLight = max(outgoingLight, uSideFloor * vR3dFade * r3dSideSeam * smoothstep(0.0, uSideFloorFade, vR3dAbove));
+#include <envmap_fragment>
 `;
 
 const RIM_FRAGMENT = /* glsl */ `
@@ -154,6 +196,16 @@ interface TileUniforms {
     uGrainRatio: Uniform<number>;
     uCrackWidth: Uniform<number>;
     uCrackMean: Uniform<number>;
+    uSideFloor: Uniform<Color>;
+    uSideFloorFade: Uniform<number>;
+    uFrostColor: Uniform<Color>;
+    uFrostSide: Uniform<number>;
+    uFrostPatch: Uniform<number>;
+    uFrostSideDepth: Uniform<number>;
+    uFrostScale: Uniform<number>;
+    uFrostRange: Uniform<readonly number[]>;
+    uCrackGlow: Uniform<Color>;
+    uCrackCore: Uniform<number>;
 }
 
 /** 分量相除（顏色比例）：out＝num ÷ den，den 太小時用下限 */
@@ -185,6 +237,16 @@ export class TerrainShading {
             uGrainRatio: { value: R3D_TILE.PATTERN_GRAIN_RATIO },
             uCrackWidth: { value: R3D_TILE.PATTERN_CRACK_WIDTH },
             uCrackMean: { value: R3D_TILE.PATTERN_CRACK_MEAN },
+            uSideFloor: { value: new Color(0, 0, 0) },
+            uSideFloorFade: { value: R3D_TILE.SIDE_FLOOR_FADE },
+            uFrostColor: { value: new Color(0, 0, 0) },
+            uFrostSide: { value: 0 },
+            uFrostPatch: { value: 0 },
+            uFrostSideDepth: { value: R3D_TILE.FROST_SIDE_DEPTH },
+            uFrostScale: { value: R3D_TILE.FROST_PATCH_SCALE },
+            uFrostRange: { value: [R3D_TILE.FROST_PATCH_FROM, R3D_TILE.FROST_PATCH_TO] },
+            uCrackGlow: { value: new Color(0, 0, 0) },
+            uCrackCore: { value: R3D_TILE.CRACK_CORE_RATIO },
         };
     }
 
@@ -200,6 +262,8 @@ export class TerrainShading {
                 .replace('#include <common>', COMMON_FRAGMENT)
                 .replace('#include <color_fragment>', fragment);
             if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE);
+            if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE);
+            if (kind === 'side') frag = frag.replace('#include <envmap_fragment>', SIDE_FLOOR);
             shader.fragmentShader = frag;
         };
         const cacheKey = `r3dTile:${kind}`;
@@ -216,5 +280,10 @@ export class TerrainShading {
         u.uPatAmp.value = look.patAmp;
         u.uPatCells.value = look.patCells;
         u.uPatGrain.value = look.patGrain;
+        u.uSideFloor.value.copy(look.sideFloor);
+        u.uFrostColor.value.copy(look.frostColor);
+        u.uFrostSide.value = look.frostSide;
+        u.uFrostPatch.value = look.frostPatch;
+        u.uCrackGlow.value.copy(look.crackGlow);
     }
 }
