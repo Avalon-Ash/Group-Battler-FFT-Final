@@ -19,21 +19,14 @@
 // ║   是不是單位、橫向位置），由 GL 畫（GeoMaskGpu，ADR 0032）：║
 // ║   tag 在 SpriteCapture 的擷取畫布上跑一次同一個 painter，    ║
 // ║   取得貼圖與變換，present 一趟 instanced 畫進遮罩貼圖。      ║
-// ║   特效遮罩＝遮罩串流的 r 通道（MaskStream，ADR 0034），依繪製║
-// ║   順序由 GL 畫：特效、投射物、危害、光環在記錄畫布           ║
-// ║   （MaskRecorder）上照原樣再跑一次，記下的貼圖進串流；貼地   ║
-// ║   鋪設經 DrapeMaskSink（平面成員畫進暫存、逐格六角裁切）；   ║
-// ║   直立物以 Canvas 2D 挖洞的起始狀態重跑同一個 painter，挖洞  ║
-// ║   ＝串流裡的 destination-out，特效、玩法標示兩個通道一起挖。 ║
-// ║   玩法標示遮罩＝串流的 g 通道（S3）：OVERLAY op、地塊基礎疊層║
-// ║   （六角填色＝純色來源圖裁成六角）在記錄畫布上照原樣再跑。   ║
-// ║   同時收集點光（單位）與投影物（腳印）；活著的單位的  ║
+// ║   特效遮罩、玩法標示遮罩仍是 Canvas 2D 畫布（直立物在上面    ║
+// ║   挖洞）。同時收集點光（單位）與投影物（腳印）；活著的單位的  ║
 // ║   棋座（陣營色框）進玩法標示遮罩（LIGHTING.PEDESTAL_INFO），之後畫的地塊柱  ║
 // ║   在那裡把它挖掉（hidePedestalsBehind，和世界畫布的先後一致）。屍體照樣進  ║
 // ║   幾何遮罩（UnitDeathPainter 的剪影，隨精靈淡出），光跟著倒  ║
 // ║   下動畫熄掉（deathMotion.computeDeathFade），不當投影物。   ║
 // ║   地塊 op 順帶畫的基礎疊層進玩法標示遮罩、貼地法陣進特效    ║
-// ║   遮罩（串流；否則會被當成地面壓暗）。地塊 op 在幾何遮罩裡是遮擋  ║
+// ║   遮罩（否則會被當成地面壓暗）。地塊 op 在幾何遮罩裡是遮擋  ║
 // ║   物（GeoMaskGpu.addOccluder）：比它早畫的直立物被它蓋住的   ║
 // ║   部分不算直立物（lit-shadow 12a，RenderSpec §1 尾段）。      ║
 // ║  [ARCH] 仿光效零件的光（ADR 0031，PartLightSink）：drawPart  ║
@@ -49,6 +42,7 @@
 // ║  [ARCH] 通道不能用（render target 建不起來、context 遺失）  ║
 // ║         時 present 把世界畫布原樣疊回主畫布；context 還原   ║
 // ║         後重建資源、繼續打光。沒有主動釋放的路徑（ADR 0030）║
+// ║  [ARCH] ?perf 時有打光診斷與飛行記錄（LightingDiag，只觀察）。║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { ISO_SCALE_Y, LIGHTING, RENDER_QUALITY, type LightingLook } from '../../../constants';
@@ -58,9 +52,7 @@ import { computeDeathFade, type DeathFade } from '../../../data/units/appearance
 import type { UnitFrame } from '../frame/UnitFrame';
 import type { UnitRenderSystem } from '../../presentation/unit';
 import { SpriteManager } from '../../sprites';
-import type { DrapeMaskSink, GroundDrapeLayer } from '../GroundDrape';
-import { DRAPE_HEX_RADIUS } from '../DrapeHexMask';
-import { HexGeometry } from '../../graphics/utils/HexGeometry';
+import type { GroundDrapeLayer } from '../GroundDrape';
 import { GridOverlays } from '../grid/GridOverlays';
 import { RenderDispatcher } from '../RenderDispatcher';
 import { RenderOpType, type RenderOp } from '../RenderList';
@@ -68,9 +60,7 @@ import { setPartLightSink, type PartLightRole, type PartLightSink } from './Part
 import { SpriteCapture } from '../SpriteCapture';
 import { columnShape, columnTopOf } from '../units/SilhouetteMask';
 import { GeoMaskGpu, type GlProgram, type GlProgramFactory } from './GeoMaskGpu';
-import { AlphaTextureCache } from './AlphaTextureCache';
-import { convexPlanes, maskBlendOf, MaskRecorder, PLANE_FLOATS, type MaskRecorderStats } from './MaskRecorder';
-import { HEX_PLANES, MaskChannel, MaskStream } from './MaskStream';
+import { LightingDiag } from './LightingDiag';
 import {
     BLUR_FRAG, BRIGHT_FRAG, CASTER_FRAG, COMPOSITE_FRAG, FULLSCREEN_VERT, INSTANCE_VERT, lightFrag, shadeFrag,
 } from './shaders';
@@ -93,16 +83,11 @@ const ATTR_INST_COL = 2;
 const TEX_WORLD = 0;
 const TEX_BACK = 1;
 const TEX_LIGHT = 2;
+const TEX_GLOW = 3;
+const TEX_INFO = 4;
 const TEX_GEO = 5;
 const TEX_CASTER = 6;
 const TEX_GLOW_LIGHT = 7;
-const TEX_STREAM = 8;
-/** 直立物挖洞寫的通道：特效、玩法標示兩張遮罩一起（同一個 painter、同一個覆蓋率） */
-const CUT_CHANNELS = MaskChannel.FX | MaskChannel.INFO;
-/** 鋪設暫存的記錄起點（GroundDrape 自己設平面畫布像素的變換） */
-const IDENTITY: DOMMatrixReadOnly = new DOMMatrix();
-/** 矩形裁切的頂點數 */
-const RECT_CORNERS = 4;
 
 type Program = GlProgram;
 /** LightingPass 自己的 program 用的頂點屬性（instance 矩形） */
@@ -127,17 +112,6 @@ function makeCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2
 /** 零件光 instance 暫存的 z 欄：present 換算前先記「是不是貼地零件」 */
 const PART_GROUND_FLAG = 1;
 
-/** 遮罩串流的健康數字（累計；vfx-strip 與量測工具讀）：記不下來的、來源不能上傳的都要是 0 */
-export interface MaskHealth extends MaskRecorderStats {
-    unsupported: number;
-    /** 暫存貼圖開不了（尺寸超過 GL 上限、FBO 建不起來）的次數 */
-    tempFailed: number;
-    /** 特效 op 記下的貼圖數、鋪設貼了幾格：打光開著時要大於 0（掃描不是空的）；玩法標示（OVERLAY、地塊基礎疊層）記下的筆數 */
-    fxBlits: number;
-    infoBlits: number;
-    drapeTiles: number;
-}
-
 /** 診斷（量測工具讀）：零件光的累計數字；mismatch＝世界那一趟與遮罩那一趟的合格零件數不同的 op 數 */
 interface PartLightStats {
     frames: number;
@@ -148,43 +122,24 @@ interface PartLightStats {
     mismatch: number;
 }
 
-export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskSink {
+export class LightingPass implements PartLightSink, GlProgramFactory {
     private readonly world: HTMLCanvasElement;
     private readonly worldCtx: CanvasRenderingContext2D;
-    /** 遮罩的解析度（主畫布的 LIGHTING.MASK_SCALE 倍；幾何遮罩、遮罩串流都由 GL 畫，geo、stream） */
-    private maskW = 1;
-    private maskH = 1;
+    /** 遮罩畫布（LIGHTING.MASK_SCALE 倍解析度，和世界畫布同一個相機變換）；幾何遮罩由 GL 畫（geo） */
+    private readonly glowCtx: CanvasRenderingContext2D;
+    private readonly infoCtx: CanvasRenderingContext2D;
+    private readonly maskCtxs: readonly CanvasRenderingContext2D[];
     private readonly glCanvas: HTMLCanvasElement;
     private readonly gl: WebGL2RenderingContext;
     private lost = false;
-    /** 本幀的相機變換要不要重讀（每幀第一次 tag 時讀世界畫布此刻的變換） */
+    /** ?perf 時才有（只觀察，不影響畫面） */
+    private readonly diag: LightingDiag | null;
+    /** 遮罩畫布的變換要不要重設（每幀第一次 tag 時照世界畫布此刻的相機變換設一次） */
     private maskStale = true;
     /** WEBGL_debug_renderer_info 的顯示卡字串；量測工具把它寫進證據 */
     public readonly gpu: string;
     /** 幾何遮罩（ADR 0032）；context 還原時重建 */
     private geo: GeoMaskGpu | null = null;
-    /** 遮罩串流（ADR 0034）與它和幾何遮罩共用的來源貼圖快取；context 還原時重建。記錄畫布不用 GL，只建一次 */
-    private cache: AlphaTextureCache | null = null;
-    private stream: MaskStream | null = null;
-    private readonly recorder = new MaskRecorder();
-    private streamTex: WebGLTexture | null = null;
-    /** 記錄畫布在零件光眼中是哪一種畫布：特效 op 與挖洞＝mask（同以前的遮罩畫布），鋪設成員＝null（同世界那一趟的平面畫布） */
-    private recorderRole: PartLightRole | null = null;
-    /** 健康數字的累計（maskHealth） */
-    private streamUnsupported = 0;
-    private streamTempFailed = 0;
-    private fxBlits = 0;
-    private infoBlits = 0;
-    private drapeTiles = 0;
-    /** 本幀鋪設六角的半平面（裝置像素，相對格中心）；第一次貼格時依相機變換與 layout 算 */
-    private readonly hexPlanes = new Float32Array(HEX_PLANES * PLANE_FLOATS);
-    private readonly hexPts = new Float64Array(HEX_PLANES * 2);
-    private hexLayout: HexLayout | null = null;
-    private hexOn = false;
-    /** 本幀 tag 的 layout（鋪設六角用） */
-    private tagLayout: HexLayout = 'FLAT';
-    private readonly rectPts = new Float64Array(RECT_CORNERS * 2);
-    private readonly rectPlanes = new Float32Array(RECT_CORNERS * PLANE_FLOATS);
     /** 本幀世界畫布的相機變換（tag 第一次呼叫時讀；SpriteCapture 的基準） */
     private cam: DOMMatrix = new DOMMatrix();
 
@@ -212,6 +167,8 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
     private backTex: WebGLTexture | null = null;
     /** 本幀 GL 畫好的幾何遮罩（GeoMaskGpu.render 的結果） */
     private geoTex: WebGLTexture | null = null;
+    private glowTex: WebGLTexture | null = null;
+    private infoTex: WebGLTexture | null = null;
     private pCaster: Program | null = null;
     private pLight: Program | null = null;
     private pPartLight: Program | null = null;
@@ -246,6 +203,9 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
         const world = makeCanvas();
         this.world = world.canvas;
         this.worldCtx = world.ctx;
+        this.glowCtx = makeCanvas().ctx;
+        this.infoCtx = makeCanvas().ctx;
+        this.maskCtxs = [this.glowCtx, this.infoCtx];
         this.glCanvas = document.createElement('canvas');
         // failIfMajorPerformanceCaveat：只有軟體算圖（沒有顯示卡加速）可用時不建 context，走原本的 Canvas 2D 路徑；
         // 軟體 WebGL 跑全螢幕打光會把幀率拖到個位數
@@ -254,6 +214,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
         });
         if (!gl) throw new Error('webgl2');
         this.gl = gl;
+        this.diag = LightingDiag.create(gl);
         const dbg = gl.getExtension('WEBGL_debug_renderer_info');
         this.gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : 'unknown';
         this.glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
@@ -264,7 +225,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
 
     public roleOf(canvas: HTMLCanvasElement): PartLightRole | null {
         if (canvas === this.world) return 'world';
-        if (canvas === this.recorder.canvas) return this.recorderRole;
+        for (const mctx of this.maskCtxs) if (mctx.canvas === canvas) return 'mask';
         return null;
     }
 
@@ -413,6 +374,8 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
 
         this.worldTex = this.canvasTexture(gl.NEAREST);
         this.backTex = this.canvasTexture(gl.NEAREST);
+        this.glowTex = this.canvasTexture(gl.LINEAR);
+        this.infoTex = this.canvasTexture(gl.LINEAR);
         const steps = LIGHTING.SHADOW.STEPS;
         this.pCaster = this.program(INSTANCE_VERT, CASTER_FRAG);
         this.pLight = this.program(INSTANCE_VERT, lightFrag(steps));
@@ -422,9 +385,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
         this.pBlur = this.program(FULLSCREEN_VERT, BLUR_FRAG);
         this.pComposite = this.program(FULLSCREEN_VERT, COMPOSITE_FRAG);
         // 舊的圖集貼圖跟著遺失的 context 失效：整個重建
-        this.cache = new AlphaTextureCache(gl);
-        this.geo = new GeoMaskGpu(gl, this, quad, this.cache);
-        this.stream = new MaskStream(gl, this, quad, this.cache);
+        this.geo = new GeoMaskGpu(gl, this, quad);
     }
 
     private lookFor(biome: string): LightingLook {
@@ -455,20 +416,21 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
         ctx.imageSmoothingQuality = RENDER_QUALITY.IMAGE_SMOOTHING;
         ctx.scale(dpr, dpr);
 
-        this.maskW = Math.max(1, Math.round(pW * LIGHTING.MASK_SCALE));
-        this.maskH = Math.max(1, Math.round(pH * LIGHTING.MASK_SCALE));
+        const mW = Math.max(1, Math.round(pW * LIGHTING.MASK_SCALE)), mH = Math.max(1, Math.round(pH * LIGHTING.MASK_SCALE));
+        for (const mctx of this.maskCtxs) {
+            const mask = mctx.canvas;
+            if (mask.width !== mW || mask.height !== mH) { mask.width = mW; mask.height = mH; }
+            mctx.resetTransform();
+            mctx.clearRect(0, 0, mW, mH);
+        }
         this.maskStale = true;
-        this.hexLayout = null;
-        this.hexOn = false;
         this.pedestalCount = 0;
         this.lightCount = 0;
         this.casterCount = 0;
         this.partCount = this.partSinceTag = this.maskQuota = 0;
         this.partWorldCalls = this.opWorldCalls = this.partMaskCalls = this.partRejectedFrame = 0;
         this.opRedrawn = false;
-        this.cache?.begin();
         this.geo?.begin();
-        this.stream?.begin();
         return ctx;
     }
 
@@ -505,12 +467,9 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
             b.y0 = Math.min(...shape.map(p => p.y)); b.y1 = Math.max(...shape.map(p => p.y));
             this.colBoundsLayout = layout;
         }
-        const r = this.pedestalRects;
-        let ctx: CanvasRenderingContext2D | null = null;
+        const r = this.pedestalRects, ctx = this.infoCtx;
         for (let i = 0; i < this.pedestalCount * 4; i += 4) {
             if (r[i + 2] <= cx + b.x0 || r[i] >= cx + b.x1 || r[i + 3] <= cy + b.y0 || r[i + 1] >= cy + b.y1) continue;
-            // 起點 source-over、挖洞在 clip 之後才切（和直立物挖洞的記錄分得開：量測工具依起始混合認直立物）
-            ctx ??= this.record(this.cam, 1, 'source-over', 'mask');
             ctx.save();
             ctx.beginPath();
             ctx.rect(r[i], r[i + 1], r[i + 2] - r[i], r[i + 3] - r[i + 1]);
@@ -523,7 +482,6 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
             ctx.fill();
             ctx.restore();
         }
-        if (ctx) this.flushRecorded(MaskChannel.INFO, MaskChannel.INFO);
     }
 
     /**
@@ -534,7 +492,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
      * - 屍體 → 同上（剪影 drawCorpseSilhouette），光乘上 corpseLight，沒有投影物。
      * - 障礙物 → 幾何遮罩（同上，RenderDispatcher.dispatch）＋一個投影物；並從特效、玩法標示遮罩挖掉自己。
      * - 特效、投射物、施法圈、危害（熔岩、毒沼）→ 特效遮罩：照原樣再分發一次。
-     * - 射程、預警、縮圈格（OVERLAY）→ 玩法標示遮罩（串流的 g 通道）：照原樣在記錄畫布上再分發一次。
+     * - 射程、預警、縮圈格（OVERLAY）→ 玩法標示遮罩：照原樣再分發一次。
      * - 地塊本體不重畫（最多、最貴），只在幾何遮罩記一個遮擋物（地塊柱，RenderSpec §13 的外形）：比它早畫的直立物
      *   被它蓋住的部分不進幾何遮罩（以前那裡會被當成直立物打光，岩柱、冰晶腳下出現方塊暗影，lit-shadow 12a）。
      *   掉落中的地塊（op.z < 0）在淡出，不當遮擋物。特效、玩法標示遮罩的挖洞仍不受地塊擋（開案書 §6）；
@@ -543,6 +501,19 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
      *   貼地鋪設特效（法陣）→ 特效遮罩。繪製點和 RenderDispatcher 用同一個 snap。
      */
     public tag(op: RenderOp, layout: HexLayout, t: number, units: UnitRenderSystem, drape: GroundDrapeLayer): void {
+        const d = this.diag;
+        if (!d) { this.tagOp(op, layout, t, units, drape); return; }
+        const t0 = performance.now();
+        this.tagOp(op, layout, t, units, drape);
+        d.addTag(performance.now() - t0);
+    }
+
+    /** ?perf 畫面的打光行（tactical.drawDebug 讀）；沒有 ?perf 時是空的 */
+    public diagLines(): string[] {
+        return this.diag ? this.diag.lines() : [];
+    }
+
+    private tagOp(op: RenderOp, layout: HexLayout, t: number, units: UnitRenderSystem, drape: GroundDrapeLayer): void {
         // 零件光的交接在所有提早 return 之前：這個 op 世界那一趟登記的盞數，只給這個 op 的遮罩重畫用
         this.checkPartRedraw();
         this.maskQuota = this.partSinceTag;
@@ -553,7 +524,9 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
         this.geo?.nextOp();
         if (this.maskStale) {
             this.maskStale = false;
-            this.cam = this.worldCtx.getTransform();
+            const m = this.cam = this.worldCtx.getTransform();
+            const k = LIGHTING.MASK_SCALE;
+            for (const mctx of this.maskCtxs) mctx.setTransform(m.a * k, m.b * k, m.c * k, m.d * k, m.e * k, m.f * k);
         }
         if (type === RenderOpType.TERRAIN) {
             const snapX = RenderDispatcher.snap(op.tx, 0), snapY = RenderDispatcher.snap(op.ty, 1);
@@ -563,12 +536,10 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
                 if (this.pedestalCount > 0) this.hidePedestalsBehind(top.x, top.y, layout);
             }
             if (op.oStatus || op.oDanger || op.oHasUnit || (op.oLightCol && op.oLightInt > 0)) {
-                GridOverlays.drawOverlays(this.record(this.cam, 1, 'source-over', 'mask'), snapX, snapY, op.th, op.tsize, op.oStatus, op.oDanger, op.oLightCol, op.oLightInt,
+                GridOverlays.drawOverlays(this.infoCtx, snapX, snapY, op.th, op.tsize, op.oStatus, op.oDanger, op.oLightCol, op.oLightInt,
                     false, '', false, false, false, op.oHasUnit, op.tq, op.tr, op.time, layout);
-                this.infoBlits += this.flushRecorded(MaskChannel.INFO, MaskChannel.INFO);
             }
-            this.tagLayout = layout;
-            drape.maskOnTile(this, op, snapX, snapY, layout, t);
+            drape.drawOnTile(this.glowCtx, op, snapX, snapY, layout, t);
             return;
         }
         const G = LIGHTING.GEO;
@@ -584,13 +555,17 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
             this.addCaptured(SpriteCapture.end(), x0, y0, halfW * 2, true, G.UNIT_COVERAGE);
             // 棋座（陣營色框）進玩法標示遮罩：權重 PEDESTAL_INFO（遮罩會再乘 INFO_COVERAGE，這裡先除掉）；身體接著把它挖掉
             if (LIGHTING.PEDESTAL_INFO > 0 && !f.isCorpse) {
-                const ped = this.record(this.cam, Math.min(1, LIGHTING.PEDESTAL_INFO / LIGHTING.INFO_COVERAGE), 'source-over', 'mask');
-                if (units.drawPedestal(ped, f, layout)) this.pushPedestal(units.pedestalRect(f, this.pedRect));
-                this.flushRecorded(MaskChannel.INFO, MaskChannel.INFO);
+                this.infoCtx.globalAlpha = Math.min(1, LIGHTING.PEDESTAL_INFO / LIGHTING.INFO_COVERAGE);
+                if (units.drawPedestal(this.infoCtx, f, layout)) this.pushPedestal(units.pedestalRect(f, this.pedRect));
+                this.infoCtx.globalAlpha = 1;
             }
-            // 身體從特效、玩法標示兩個通道一起挖（同一個覆蓋率）
-            this.unitShape(this.record(this.cam, G.UNIT_COVERAGE, 'destination-out', 'mask'), f, t, layout, units);
-            this.flushRecorded(CUT_CHANNELS, CUT_CHANNELS);
+            for (const mctx of [this.glowCtx, this.infoCtx]) {
+                mctx.globalCompositeOperation = 'destination-out';
+                mctx.globalAlpha = G.UNIT_COVERAGE;
+                this.unitShape(mctx, f, t, layout, units);
+                mctx.globalAlpha = 1;
+                mctx.globalCompositeOperation = 'source-over';
+            }
 
             // 屍體倒在地上，不當投影物
             if (!f.isCorpse) this.pushCaster(f.footX, f.floorY, halfW * 2, height);
@@ -606,14 +581,15 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
             const x0 = op.tx - halfW, y0 = op.ty - G.MAX_HEIGHT;
             RenderDispatcher.dispatch(SpriteCapture.begin(this.cam), op, layout, t, units);
             this.addCaptured(SpriteCapture.end(), x0, y0, halfW * 2, false, 1);
-            RenderDispatcher.dispatch(this.record(this.cam, 1, 'destination-out', 'mask'), op, layout, t, units);
-            this.flushRecorded(CUT_CHANNELS, CUT_CHANNELS);
+            for (const mctx of [this.glowCtx, this.infoCtx]) {
+                mctx.globalCompositeOperation = 'destination-out';
+                RenderDispatcher.dispatch(mctx, op, layout, t, units);
+                mctx.globalCompositeOperation = 'source-over';
+            }
             this.pushCaster(op.tx, op.ty, ob.width, Math.min(G.MAX_HEIGHT, ob.anchorY));
         } else {
             this.opRedrawn = true;
-            RenderDispatcher.dispatch(this.record(this.cam, 1, 'source-over', 'mask'), op, layout, t, units);
-            if (type === RenderOpType.OVERLAY) this.infoBlits += this.flushRecorded(MaskChannel.INFO, MaskChannel.INFO);
-            else this.fxBlits += this.flushRecorded(MaskChannel.FX, MaskChannel.FX);
+            RenderDispatcher.dispatch(type === RenderOpType.OVERLAY ? this.infoCtx : this.glowCtx, op, layout, t, units);
         }
     }
 
@@ -629,83 +605,6 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
      */
     private corpseLight(agent: Agent): number {
         return 1 - computeDeathFade(agent.deathTimer, agent.DEATH_ANIM_DURATION, this.fade).fall;
-    }
-
-    /** 開始在記錄畫布上記一個 painter（起始狀態：變換 base、不透明度、混合；role＝零件光把它當哪一種畫布） */
-    private record(base: DOMMatrixReadOnly, alpha: number, blend: GlobalCompositeOperation, role: PartLightRole | null): CanvasRenderingContext2D {
-        this.recorderRole = role;
-        return this.recorder.begin(base, alpha, blend);
-    }
-
-    /**
-     * 記錄畫布剛記下的交給遮罩串流（開著暫存時進暫存），回記了幾筆。channel＝照原樣疊上去的那幾筆寫的通道、cut＝挖洞
-     * （destination-out）那幾筆寫的通道：特效 op 與鋪設成員進特效通道；OVERLAY、地塊基礎疊層、棋座進玩法標示通道；
-     * 直立物（以 destination-out 起始）兩個通道一起（CUT_CHANNELS），障礙物的加法疊層也照 Canvas 2D 兩張遮罩上的結果。
-     */
-    private flushRecorded(channel: number = MaskChannel.FX, cut: number = MaskChannel.FX): number {
-        const n = this.recorder.end();
-        this.recorderRole = null;
-        this.stream?.addRecorded(this.recorder, n, channel, cut);
-        return n;
-    }
-
-    /** 累計的健康數字（vfx-strip、量測工具讀） */
-    public maskHealth(): MaskHealth {
-        return { ...this.recorder.stats, unsupported: this.streamUnsupported, tempFailed: this.streamTempFailed, fxBlits: this.fxBlits, infoBlits: this.infoBlits, drapeTiles: this.drapeTiles };
-    }
-
-    // ── DrapeMaskSink（GroundDrape.maskOnTile，特效遮罩那一趟的貼地鋪設） ──
-
-    public hasPlane(key: object): boolean {
-        return this.stream?.hasTemp(key) ?? false;
-    }
-
-    public beginPlane(key: object, w: number, h: number): CanvasRenderingContext2D | null {
-        if (!this.stream?.beginTemp(key, w, h)) return null;
-        return this.record(IDENTITY, 1, 'source-over', null);
-    }
-
-    public endPlane(): void {
-        this.flushRecorded();
-        this.stream?.endTemp();
-    }
-
-    public tile(key: object, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number,
-        blend: GlobalCompositeOperation, hx: number, hy: number, rx: number, ry: number, rw: number, rh: number): void {
-        const stream = this.stream;
-        if (!stream) return;
-        const kind = maskBlendOf(blend);
-        if (kind === null) { this.recorder.stats.badBlend++; return; }
-        if (this.hexLayout !== this.tagLayout) this.buildHex(this.tagLayout);
-        if (!this.hexOn) { this.recorder.stats.badClip++; return; }
-        let clip: Float32Array | null = null, clipCount = 0;
-        if (rw > 0) {
-            const m = this.cam, p = this.rectPts;
-            for (let i = 0; i < RECT_CORNERS; i++) {
-                // 角的順序：左上、右上、右下、左下
-                const x = i === 1 || i === 2 ? rx + rw : rx, y = i >= 2 ? ry + rh : ry;
-                p[i * 2] = m.a * x + m.c * y + m.e;
-                p[i * 2 + 1] = m.b * x + m.d * y + m.f;
-            }
-            clipCount = convexPlanes(p, RECT_CORNERS, this.rectPlanes, 0);
-            // 退化的矩形（高 0）在 Canvas 2D 是空的裁切：什麼都不畫
-            if (clipCount <= 0) return;
-            clip = this.rectPlanes;
-        }
-        stream.addTemp(key, sx, sy, sw, sh, dx, dy, dw, dh, this.cam, kind, MaskChannel.FX, hx, hy, clip, clipCount);
-        this.drapeTiles++;
-    }
-
-    /** 本幀鋪設六角的半平面：DRAPE_HEX_RADIUS 的六角（和三色層烘遮罩同一個形狀）經相機變換的線性部分 */
-    private buildHex(layout: HexLayout): void {
-        this.hexLayout = layout;
-        const m = this.cam;
-        const verts = HexGeometry.getVertices(DRAPE_HEX_RADIUS, true, layout);
-        const pts = this.hexPts;
-        this.hexOn = verts.length === HEX_PLANES;
-        if (!this.hexOn) return;
-        verts.forEach((v, i) => { pts[i * 2] = m.a * v.x + m.c * v.y; pts[i * 2 + 1] = m.b * v.x + m.d * v.y; });
-        this.hexOn = convexPlanes(pts, HEX_PLANES, this.hexPlanes, 0) === HEX_PLANES;
     }
 
     /** SpriteCapture 剛擷取到的 n 張貼圖交給 GL 幾何遮罩（章的世界矩形 x0, y0, w） */
@@ -831,20 +730,18 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
         const look = this.lookFor(biome);
         this.finishPartLights(cam);
 
+        const d = this.diag;
+        d?.begin(pW, pH);
         // 0. 幾何遮罩：直立物的貼圖一趟 instanced 畫進遮罩貼圖（和其他遮罩同解析度）；建不起來時整個通道停用，同 render target
-        const mW = this.maskW, mH = this.maskH;
-        this.geoTex = this.geo ? this.geo.render(cam, mW, mH) : null;
+        this.geoTex = this.geo ? this.geo.render(cam, this.glowCtx.canvas.width, this.glowCtx.canvas.height) : null;
         if (!this.geoTex) { this.lost = true; this.blitUnlit(main); return; }
-        // 0b. 遮罩串流（r＝特效遮罩、g＝玩法標示遮罩）：同一個解析度，依繪製順序；鋪設暫存先畫
-        this.streamTex = this.stream ? this.stream.render(mW, mH, LIGHTING.MASK_SCALE, this.hexOn ? this.hexPlanes : null) : null;
-        if (!this.streamTex) { this.lost = true; this.blitUnlit(main); return; }
-        if (this.stream) {
-            this.streamUnsupported += this.stream.stats.unsupported;
-            this.streamTempFailed += this.stream.stats.tempFailed;
-        }
+        d?.lap('mask');
         gl.activeTexture(gl.TEXTURE0);
         this.upload(this.worldTex, world);
         this.upload(this.backTex, main.canvas);
+        this.upload(this.glowTex, this.glowCtx.canvas);
+        this.upload(this.infoTex, this.infoCtx.canvas);
+        d?.lap('upload');
         gl.bindVertexArray(this.quadVao);
 
         // 1. 投影物貼圖：每個投影物在腳底畫一個橢圓，取最大值
@@ -895,7 +792,8 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
         this.bindTexture(pShade, TEX_WORLD, 'tWorld', this.worldTex);
         this.bindTexture(pShade, TEX_BACK, 'tBack', this.backTex);
         this.bindTexture(pShade, TEX_LIGHT, 'tLight', tLight.tex);
-        this.bindTexture(pShade, TEX_STREAM, 'tStream', this.streamTex);
+        this.bindTexture(pShade, TEX_GLOW, 'tGlow', this.glowTex);
+        this.bindTexture(pShade, TEX_INFO, 'tInfo', this.infoTex);
         // 上一幀留下的特效餘光（這一幀的在步驟 4 之後才更新）
         this.bindTexture(pShade, TEX_GLOW_LIGHT, 'tGlowLight', tGlowA.tex);
         this.f3(pShade, 'uUnitFill', look.unitFill, 1);
@@ -964,10 +862,12 @@ export class LightingPass implements PartLightSink, GlProgramFactory, DrapeMaskS
         this.f1(pComposite, 'uHueFrom', LIGHTING.FX_TONE.HUE_FROM);
         this.f1(pComposite, 'uHueTo', LIGHTING.FX_TONE.HUE_TO);
         this.drawTo(null, pW, pH);
+        d?.lap('gl');
 
         main.save();
         main.resetTransform();
         main.drawImage(glCanvas, 0, 0);
         main.restore();
+        if (d) { d.lap('blit'); d.end(); }
     }
 }

@@ -72,9 +72,9 @@ engine/render3d/
 
 | 檔案 | 現在做什麼 | 橋怎麼用 |
 | :-- | :-- | :-- |
-| `engine/renderers/lighting/MaskRecorder.ts` | 一張 1×1 的 2D 畫布，覆寫 `drawImage`、`save`／`restore`、變換、路徑與 `clip`；painter 照原樣跑，每次貼圖記下來源、矩形、變換、不透明度、混合類別、裁切 | 同一套記錄。要補：混合要記完整的種類（現在只分三種 alpha 規則），純色填色要記顏色 |
-| `engine/renderers/lighting/MaskStream.ts` | 把記下的貼圖依序用 GL instanced 四邊形畫進遮罩 | 參考它的批次與切段做法，改畫進 three 的場景（有顏色、有深度） |
-| `engine/renderers/lighting/AlphaTextureCache.ts` | 來源圖第一次用到時上傳成貼圖、之後重用 | 改成 RGBA、預乘、不翻轉（避開 WebKit 的 CPU 轉換路徑）；上傳挪到載入階段 |
+| `MaskRecorder`（已回退，檔案不存在） | 一張 1×1 的 2D 畫布，覆寫 `drawImage`、`save`／`restore`、變換、路徑與 `clip`；painter 照原樣跑，每次貼圖記下來源、矩形、變換、不透明度、混合類別、裁切 | 同一套記錄。要補：混合要記完整的種類（現在只分三種 alpha 規則），純色填色要記顏色 |
+| `MaskStream`（已回退，檔案不存在） | 把記下的貼圖依序用 GL instanced 四邊形畫進遮罩 | 參考它的批次與切段做法，改畫進 three 的場景（有顏色、有深度） |
+| `AlphaTextureCache`（已回退，檔案不存在） | 來源圖第一次用到時上傳成貼圖、之後重用 | 改成 RGBA、預乘、不翻轉（避開 WebKit 的 CPU 轉換路徑）；上傳挪到載入階段 |
 | `engine/renderers/RenderList.ts`、`RenderDispatcher.ts` | 每幀排好的 RenderOp 與分發 | 橋對每個 op 呼叫同一個 `RenderDispatcher.dispatch`，只是畫布換成記錄畫布 |
 
 這些檔案在 `lighting/` 底下、屬於舊的打光通道。橋要用的部分搬到 `engine/render3d/bridge/` 或抽成共用，**不在兩處各留一份**；怎麼搬在第 4 步定。**未定**

@@ -20,15 +20,14 @@
 // ║        深度（深度＝op 順序），直立物的貼圖再做深度測試：被前方 ║
 // ║        高地塊蓋住的部分不進遮罩（畫面上那裡是地塊）。掉落中的  ║
 // ║        地塊（op.z < 0，淡出中）不當遮擋物。                    ║
-// ║  [ARCH] 精靈圖集第一次用到時上傳成貼圖（AlphaTextureCache，  ║
-// ║        和遮罩串流共用一份）。context 還原時 LightingPass 重建 ║
-// ║        整個物件。                                            ║
+// ║  [ARCH] 精靈圖集第一次用到時上傳成貼圖（之後不再上傳）；     ║
+// ║        尺寸變了重傳；TEX_IDLE_FRAMES 幀沒用到就刪。context   ║
+// ║        還原時 LightingPass 重建整個物件。                    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { LIGHTING } from '../../../constants';
 import type { HexLayout } from '../../../types';
 import type { CapturedBlit } from '../SpriteCapture';
-import type { AlphaTextureCache } from './AlphaTextureCache';
 import { columnShape } from '../units/SilhouetteMask';
 import { GEO_FRAG, GEO_VERT, OCCLUDER_FRAG, OCCLUDER_VERT } from './shaders';
 
@@ -58,6 +57,32 @@ const OCC_STRIDE = 3;
 const VEC2 = 2;
 /** 遮擋物 instance 緩衝的起始容量（一幀的地塊 op 數超過就加倍） */
 const OCC_INITIAL = 256;
+/** 圖集貼圖只存 alpha（一個位元組一像素）：幾何遮罩只用形狀，顏色由章決定 */
+const ALPHA_BYTES = 1;
+
+interface CachedTexture {
+    readonly tex: WebGLTexture | null;
+    readonly w: number;
+    readonly h: number;
+    used: number;
+}
+
+/** 可以上傳成貼圖、也知道自己尺寸的來源（精靈與障礙物圖集實際用到的種類） */
+type SizedSource = HTMLCanvasElement | HTMLImageElement | ImageBitmap | OffscreenCanvas;
+
+function sized(image: CanvasImageSource): SizedSource | null {
+    if (typeof HTMLCanvasElement !== 'undefined' && image instanceof HTMLCanvasElement) return image;
+    if (typeof HTMLImageElement !== 'undefined' && image instanceof HTMLImageElement) return image;
+    if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) return image;
+    if (typeof OffscreenCanvas !== 'undefined' && image instanceof OffscreenCanvas) return image;
+    return null;
+}
+
+function sizeOf(s: SizedSource): { w: number; h: number } {
+    if (typeof HTMLImageElement !== 'undefined' && s instanceof HTMLImageElement) return { w: s.naturalWidth, h: s.naturalHeight };
+    return { w: s.width, h: s.height };
+}
+
 /** 診斷（量測與比對探針讀）：本幀的 instance 數、繪製次數、丟掉的；圖集貼圖的張數與位元組 */
 export interface GeoMaskStats {
     instances: number;
@@ -77,6 +102,8 @@ export class GeoMaskGpu {
     /** 每個 instance 的來源貼圖（run 的切分依據） */
     private readonly texOf: (WebGLTexture | null)[];
     private count = 0;
+    private frame = 0;
+    private readonly cache = new Map<CanvasImageSource, CachedTexture>();
     private targetTex: WebGLTexture | null = null;
     private targetFbo: WebGLFramebuffer | null = null;
     private targetW = 0;
@@ -97,8 +124,7 @@ export class GeoMaskGpu {
     private occVerts = 0;
     public readonly stats: GeoMaskStats = { instances: 0, runs: 0, dropped: 0, unsupported: 0, textures: 0, textureBytes: 0, uploads: 0 };
 
-    constructor(private readonly gl: WebGL2RenderingContext, private readonly f: GlProgramFactory, quad: WebGLBuffer | null,
-        private readonly cache: AlphaTextureCache) {
+    constructor(private readonly gl: WebGL2RenderingContext, private readonly f: GlProgramFactory, quad: WebGLBuffer | null) {
         const max = LIGHTING.MAX_CASTERS * LIGHTING.GEO.GPU_BLITS_PER_ITEM;
         this.data = new Float32Array(max * STRIDE);
         this.texOf = new Array<WebGLTexture | null>(max).fill(null);
@@ -142,12 +168,44 @@ export class GeoMaskGpu {
         }
     }
 
-    /** 每幀開頭：清空 instance（貼圖快取由 LightingPass 每幀 begin 一次） */
+    /** 每幀開頭：清空 instance、刪掉太久沒用的圖集貼圖 */
     public begin(): void {
         this.count = 0;
         this.opOrder = 0;
         this.occCount = 0;
-        this.stats.dropped = this.stats.unsupported = 0;
+        this.frame++;
+        this.stats.dropped = this.stats.unsupported = this.stats.uploads = 0;
+        for (const [img, c] of this.cache) {
+            if (this.frame - c.used > LIGHTING.GEO.TEX_IDLE_FRAMES) {
+                this.gl.deleteTexture(c.tex);
+                this.cache.delete(img);
+            }
+        }
+    }
+
+    private textureFor(image: CanvasImageSource): CachedTexture | null {
+        const s = sized(image);
+        if (!s) return null;
+        const { w, h } = sizeOf(s);
+        if (w <= 0 || h <= 0) return null;
+        let c = this.cache.get(image);
+        if (!c || c.w !== w || c.h !== h) {
+            const gl = this.gl;
+            if (c) gl.deleteTexture(c.tex);
+            const tex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            // UNPACK_FLIP_Y_WEBGL 在 LightingPass 是開著的：貼圖上下翻轉，來源矩形的 v 在 add 裡跟著翻
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.ALPHA, gl.ALPHA, gl.UNSIGNED_BYTE, s);
+            c = { tex, w, h, used: this.frame };
+            this.cache.set(image, c);
+            this.stats.uploads++;
+        }
+        c.used = this.frame;
+        return c;
     }
 
     /** 每個 op 開始時呼叫一次（不論類型）：之後 add／addOccluder 都記在這個順序上 */
@@ -188,7 +246,7 @@ export class GeoMaskGpu {
     public add(b: CapturedBlit, whole: boolean, x0: number, y0: number, w: number, isUnit: boolean, coverage: number): void {
         const n = this.count;
         if (n >= this.texOf.length) { this.stats.dropped++; return; }
-        const t = this.cache.get(b.image);
+        const t = this.textureFor(b.image);
         if (!t) { this.stats.unsupported++; return; }
         const sx = whole ? 0 : b.sx, sy = whole ? 0 : b.sy, sw = whole ? t.w : b.sw, sh = whole ? t.h : b.sh;
         const d = this.data;
@@ -250,9 +308,9 @@ export class GeoMaskGpu {
         const st = this.stats;
         st.instances = n;
         st.runs = 0;
-        st.textures = this.cache.count;
-        st.textureBytes = this.cache.bytes;
-        st.uploads = this.cache.uploads;
+        st.textures = this.cache.size;
+        st.textureBytes = 0;
+        for (const c of this.cache.values()) st.textureBytes += c.w * c.h * ALPHA_BYTES;
         if (n === 0) return this.targetTex;
         const G = LIGHTING.GEO, k = LIGHTING.MASK_SCALE;
         // 深度＝1 − 順序 × orderScale，落在 (0, 1]

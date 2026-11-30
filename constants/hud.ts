@@ -423,6 +423,8 @@ export const TACTICAL_DRAW = {
     DEBUG_SUMMARY_Y: 32,
     /** 尖峰摘要縱向位置（px） */
     DEBUG_SPIKE_Y: 44,
+    /** 尖峰摘要之後的診斷行（地塊快取、打光計數、飛行記錄）的行距（px），第一行在 DEBUG_SPIKE_Y 下一行 */
+    DEBUG_LINE_H: 12,
     /** 驟死警告閃爍半週期（ms） */
     SUDDEN_DEATH_BLINK_MS: 500,
     /** 驟死警告標題縱向位置（px） */

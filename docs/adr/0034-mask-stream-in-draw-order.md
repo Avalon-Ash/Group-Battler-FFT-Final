@@ -2,6 +2,7 @@
 
 狀態：採用
 日期：2026-11-29
+回退註記：2026-12-01 因 iPhone 打光 0.6 FPS，S0、S2、S3 的程式已從 main 線回退（分支 fix/lit-revert）；本文是被回退的設計，其中的檔案已不存在。
 
 ## 背景
 
@@ -11,7 +12,7 @@ C 線量到打光的額外成本（`full − direct`）約 3 ms，其中兩張 C
 
 ## 決定
 
-- 補 0032 的範圍：打光通道除了幾何遮罩，也用 GL 畫「依繪製順序的遮罩串流」（`engine/renderers/lighting/MaskStream.ts`）：一張遮罩解析度的 RGBA8 貼圖，r＝特效覆蓋率、g＝玩法標示覆蓋率。每一筆是一個 instance（來源貼圖、變換、來源矩形、不透明度、通道、混合、裁切），依加入的順序疊合，依（來源、混合、通道、裁切）切段。
+- 補 0032 的範圍：打光通道除了幾何遮罩，也用 GL 畫「依繪製順序的遮罩串流」（`MaskStreamts`）：一張遮罩解析度的 RGBA8 貼圖，r＝特效覆蓋率、g＝玩法標示覆蓋率。每一筆是一個 instance（來源貼圖、變換、來源矩形、不透明度、通道、混合、裁切），依加入的順序疊合，依（來源、混合、通道、裁切）切段。
 - 「painter 畫了什麼」只有一個出處：打光通道在一張記錄用的 1×1 Canvas 2D（`MaskRecorder`）上照原樣跑同一個 painter，記下每一次 `drawImage` 當下的變換、不透明度、混合與裁切（凸多邊形換成裝置像素的半平面）。painter 不知道自己被記錄，打光目錄不重算位置。
 - 混合照 Canvas 2D 的 alpha 規則：`lighter`＝相加封頂、`source-over` 與所有 blend mode＝a + d(1 − a)、`destination-out`＝d(1 − a)。記不下來的繪製（不是 `drawImage`、曲線或凹的裁切、其他混合、濾鏡與陰影）計數、不畫；`vfx-strip --lit` 把它們當失敗。一個通道搬進串流之前，要掃過 50 招奧義與凍結戰鬥全部是 0。
 - 一個通道一次搬完：同一個通道不留一半在 Canvas 2D、一半在串流（兩邊各自挖洞再取聯集，剪影內部會差 (1 − c)·c·a₁a₂，c＝單位覆蓋率 0.68 時最多約 0.22）。過渡期著色器把同一通道的 Canvas 2D 與串流取聯集，搬完的通道只讀一邊。
@@ -39,9 +40,9 @@ C 線量到打光的額外成本（`full − direct`）約 3 ms，其中兩張 C
 ## 證據
 
 - `docs/plans/gpu-vfx-mask.md`
-- `engine/renderers/lighting/MaskStream.ts`
-- `engine/renderers/lighting/MaskRecorder.ts`
-- `engine/renderers/lighting/AlphaTextureCache.ts`
+- `MaskStreamts`
+- `MaskRecorderts`
+- `AlphaTextureCachets`
 - `engine/renderers/lighting/LightingPass.ts`
-- `tests/MaskRecorder.test.ts`
+- `ts`
 - `docs/adr/0032-gpu-geometry-mask.md`

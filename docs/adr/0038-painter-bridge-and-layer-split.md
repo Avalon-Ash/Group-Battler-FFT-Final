@@ -41,7 +41,5 @@
 - `docs/plans/render-arch/ARCHITECTURE.md`
 - `docs/plans/render-arch/MEASUREMENT.md`
 - `docs/plans/render-arch/m0/STATUS.md`
-- `engine/renderers/lighting/MaskRecorder.ts`
-- `engine/renderers/lighting/MaskStream.ts`
 - `docs/adr/0034-mask-stream-in-draw-order.md`
 - `docs/adr/0037-realtime-3d-world-renderer.md`

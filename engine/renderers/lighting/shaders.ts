@@ -138,53 +138,6 @@ void main(){
     o = vec4(vec3(h, vFlags.y, rel.x) * a, a);
 }`;
 
-/**
- * 遮罩串流（MaskStream，ADR 0034）：一筆一個 instance。iM0、iM1.xy＝drawImage 當下的畫布變換 (a,b,c,d,e,f)（裝置像素）；
- * iM1.z＝不透明度；iM1.w＝要不要裁成本幀的鋪設六角（中心 iHex.xy，裝置像素）；iDst＝局部目的矩形；iUv＝來源矩形
- * （貼圖已上下翻轉）。uK＝目的相對裝置像素的解析度（主串流＝MASK_SCALE，鋪設暫存＝1）。
- */
-export const STREAM_VERT = `#version 300 es
-in vec2 aPos;
-in vec4 iM0, iM1, iDst, iUv, iHex;
-uniform vec2 uRes;
-uniform float uK;
-out vec2 vUv; out vec2 vDev; out vec3 vHex; out float vAlpha;
-void main(){
-    vec2 t = aPos * 0.5 + 0.5;
-    vec2 l = iDst.xy + iDst.zw * vec2(t.x, 1.0 - t.y);
-    vec2 dev = vec2(iM0.x * l.x + iM0.z * l.y, iM0.y * l.x + iM0.w * l.y) + iM1.xy;
-    vec2 px = dev * uK;
-    vUv = vec2(mix(iUv.x, iUv.z, t.x), mix(iUv.y, iUv.w, 1.0 - t.y));
-    vDev = dev; vHex = vec3(iHex.xy, iM1.w); vAlpha = iM1.z;
-    gl_Position = vec4(px.x / uRes.x * 2.0 - 1.0, 1.0 - px.y / uRes.y * 2.0, 0.0, 1.0);
-}`;
-
-/**
- * 覆蓋率＝來源 alpha × 不透明度 × 裁切。裁切：每個半平面 (n, c)（裝置像素，n·p + c ≥ 0 在裡面）的距離換成目的像素、
- * 加 0.5 當反鋸齒、取最小；uClip 是這一段的一般裁切（uClipN 個），uHex 是鋪設六角（相對格中心）。
- * 四個通道都輸出覆蓋率，寫哪個通道由 colorMask 選；混合在 MaskStream 依 Canvas 2D 的 alpha 規則設。
- */
-export const STREAM_FRAG = (maxClip: number, hexPlanes: number): string => `#version 300 es
-precision highp float;
-in vec2 vUv; in vec2 vDev; in vec3 vHex; in float vAlpha; out vec4 o;
-uniform sampler2D tSrc;
-uniform float uK;
-uniform int uClipN;
-uniform vec3 uClip[${maxClip}];
-uniform vec3 uHex[${hexPlanes}];
-void main(){
-    float cov = 1.0;
-    for (int i = 0; i < ${maxClip}; i++) {
-        if (i >= uClipN) break;
-        cov = min(cov, clamp((dot(uClip[i].xy, vDev) + uClip[i].z) * uK + 0.5, 0.0, 1.0));
-    }
-    if (vHex.z > 0.5) {
-        vec2 r = vDev - vHex.xy;
-        for (int i = 0; i < ${hexPlanes}; i++) cov = min(cov, clamp((dot(uHex[i].xy, r) + uHex[i].z) * uK + 0.5, 0.0, 1.0));
-    }
-    o = vec4(texture(tSrc, vUv).a * vAlpha * cov);
-}`;
-
 /** 投影物：腳底的橢圓，r＝高度（iPos.z）、g＝往外淡出的存在感；以 MAX 混合 */
 export const CASTER_FRAG = `#version 300 es
 precision highp float;
@@ -225,8 +178,9 @@ in vec2 vUv; out vec4 o;
 uniform sampler2D tWorld;   // 世界畫布（預乘 alpha，透明處＝沒有世界）
 uniform sampler2D tBack;    // 主畫布此刻的內容（只有背景）
 uniform sampler2D tLight;   // 點光累加
+uniform sampler2D tGlow;    // 特效遮罩（alpha＝特效覆蓋率）
+uniform sampler2D tInfo;    // 玩法標示遮罩（射程、預警、縮圈格）：照原樣顯示，不打光、不降彩
 uniform sampler2D tGlowLight;   // 上一幀的特效餘光（泛光亮部再抹開）：特效照亮周圍
-uniform sampler2D tStream;  // 遮罩串流（GL，ADR 0034）：r＝特效覆蓋率（特效遮罩）、g＝玩法標示覆蓋率（射程、預警、縮圈格：照原樣顯示，不打光、不降彩）
 uniform vec3 uAmbient, uMoonCol, uMoonDir, uSkyTint, uUnitFill, uKeyCol, uKeyDir;
 uniform float uKeyWrap, uKeyBevel, uFootShade, uFootReach;
 uniform float uEmissiveGain, uInfoGain, uEnvChroma, uMoonShadowLen, uContact, uRim, uSkipGround, uSkipUpright;
@@ -236,9 +190,8 @@ vec3 toLinear(vec3 c){ return pow(c, vec3(2.2)); }
 vec3 chroma(vec3 c, float k){ return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, k); }
 void main(){
     vec4 w = texture(tWorld, vUv);
-    vec2 mask = texture(tStream, vUv).rg;
-    float glow = min(1.0, mask.r * uGlowCoverage);
-    float info = min(1.0, mask.g * uInfoCoverage);
+    float glow = min(1.0, texture(tGlow, vUv).a * uGlowCoverage);
+    float info = min(1.0, texture(tInfo, vUv).a * uInfoCoverage);
     vec3 sky = chroma(toLinear(texture(tBack, vUv).rgb), uEnvChroma) * uSkyTint;
     Surface s = surfaceAt(gl_FragCoord.xy);
     vec3 albedo = chroma(toLinear(w.rgb / max(w.a, 1e-4)), mix(uEnvChroma, 1.0, max(s.unit, max(glow, info))));

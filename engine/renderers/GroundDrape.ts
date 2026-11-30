@@ -20,9 +20,6 @@
 // ║  不用路徑裁切（iPhone 上是最貴的一步）：貼頂面的特效依混合    ║
 // ║  模式合成一張圖，懸空平面各自一張，都與預烘六角遮罩合成成     ║
 // ║  三色層（DrapeHexMask），逐格只貼矩形。                       ║
-// ║  打光的特效遮罩那一趟（maskOnTile，ADR 0034）：同一段逐格邏輯， ║
-// ║  不貼進 Canvas 2D，交給 DrapeMaskSink（LightingPass）由 GL 畫：  ║
-// ║  平面成員在暫存裡再畫一次，每格裁成六角（不讀三色層）。         ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { Particle } from "../presentation/vfx/state";
@@ -36,21 +33,6 @@ import type { Agent } from "../core/Agent";
 
 /** 以單位為參數、畫在原點（特效中心＝地平面）的貼地繪製函式。必須是靜態函式參考（不每幀建立閉包）。 */
 export type DrapePainter = (ctx: CanvasRenderingContext2D, agent: Agent, battleTime: number, layout: HexLayout) => void;
-
-/**
- * 打光的特效遮罩那一趟（LightingPass，ADR 0034）：鋪設不貼進 Canvas 2D，交給 sink 由 GL 畫，格子、範圍、
- * 混合都照世界那一趟（maskOnTile 和 drawOnTile 共用同一段）。每個平面本幀第一次用到時 beginPlane 開一張暫存
- * （像素＝平面畫布的像素），回記錄畫布，成員照世界那一趟的畫法再畫一次；每一格 tile 一筆：來源矩形＝平面畫布
- * 像素、目的＝局部座標、混合、鋪設六角的中心（局部，即三色層烘遮罩時的那一格）；rw > 0 時另加矩形裁切
- * （施法者那格的後半）。
- */
-export interface DrapeMaskSink {
-    hasPlane(key: object): boolean;
-    beginPlane(key: object, w: number, h: number): CanvasRenderingContext2D | null;
-    endPlane(): void;
-    tile(key: object, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number,
-        blend: GlobalCompositeOperation, hx: number, hy: number, rx: number, ry: number, rw: number, rh: number): void;
-}
 
 interface DrapeEntry {
     p: Particle | null;
@@ -287,21 +269,11 @@ export class GroundDrapeLayer {
      * 掉落中的地塊（op.z < 0）不畫。
      */
     public drawOnTile(ctx: CanvasRenderingContext2D, op: RenderOp, snapX: number, snapY: number, layout: HexLayout, battleTime: number): void {
-        this.onTile(ctx, null, op, snapX, snapY, layout, battleTime);
-    }
-
-    /** 同 drawOnTile，畫進打光的特效遮罩（DrapeMaskSink）；要在同一幀世界那一趟畫過之後 */
-    public maskOnTile(sink: DrapeMaskSink, op: RenderOp, snapX: number, snapY: number, layout: HexLayout, battleTime: number): void {
-        this.onTile(null, sink, op, snapX, snapY, layout, battleTime);
-    }
-
-    private onTile(ctx: CanvasRenderingContext2D | null, sink: DrapeMaskSink | null, op: RenderOp, snapX: number, snapY: number, layout: HexLayout, battleTime: number): void {
         if (this.count === 0 || op.z < 0) return;
         const hexR = op.tsize;
         const topY = snapY - op.th;
         const bob = op.ty - op.y;
-        if (ctx) this.renderPlanes(ctx, layout, battleTime);
-        else if (this.planesStamp !== this.stamp) return;
+        this.renderPlanes(ctx, layout, battleTime);
         const tile = ++this.tileToken;
         let planes = 0;
         for (let i = 0; i < this.count; i++) {
@@ -316,7 +288,7 @@ export class GroundDrapeLayer {
             const plane = this.planes.get(this.blendOf(e));
             if (plane && plane.lastTile !== tile) {
                 plane.lastTile = tile;
-                this.blitPlane(ctx, plane, op, snapX, topY, hexR, layout, battleTime, sink);
+                this.blitPlane(ctx, plane, op, snapX, topY, hexR, layout);
             }
         }
         if (planes === 0) return;
@@ -327,7 +299,7 @@ export class GroundDrapeLayer {
             const dy = (op.y - e.footY) / ISO_SCALE_Y;
             const reach = e.reach + hexR;
             if (dx * dx + dy * dy > reach * reach) continue;
-            this.drawPlaneOnTile(ctx, e, op, snapX, hexR, bob, layout, battleTime, sink);
+            this.drawPlaneOnTile(ctx, e, op, snapX, hexR, bob, layout, battleTime);
         }
     }
 
@@ -335,62 +307,20 @@ export class GroundDrapeLayer {
      * 懸空平面在一格上的片段：平面高度上該格的六邊形（三色層的矩形）。該格頂面高過平面＝被擋住不畫；
      * 施法者那格只畫後半（平面中心線以上，矩形裁切），前半由 AURA op 補畫。
      */
-    private drawPlaneOnTile(ctx: CanvasRenderingContext2D | null, e: DrapeEntry, op: RenderOp, snapX: number, hexR: number, bob: number, layout: HexLayout, battleTime: number, sink: DrapeMaskSink | null): void {
+    private drawPlaneOnTile(ctx: CanvasRenderingContext2D, e: DrapeEntry, op: RenderOp, snapX: number, hexR: number, bob: number, layout: HexLayout, battleTime: number): void {
         const tileTop = op.th - bob;
         if (tileTop > e.planeZ + GROUND_DRAPE.PLANE_OCCLUDE_EPS) return;
         const clipY = Math.round(op.y - e.planeZ);
         const ox = Math.round(e.x);
         const oy = Math.round(e.footY - e.planeZ);
-        // 施法者那格的後半：矩形裁切（寬 0＝沒有）
-        const own = op.tq === e.ownQ && op.tr === e.ownR;
-        const rx = snapX - hexR * 2, ry = clipY - hexR * 2, rw = own ? hexR * 4 : 0, rh = oy - ry;
-        if (!ctx) {
-            if (sink) this.blit(null, e, op, ox, oy, snapX, clipY, hexR, layout, battleTime, sink, rx, ry, rw, rh);
-            return;
-        }
         ctx.save();
-        if (own) {
+        if (op.tq === e.ownQ && op.tr === e.ownR) {
             ctx.beginPath();
-            ctx.rect(rx, ry, rw, rh);
+            ctx.rect(snapX - hexR * 2, clipY - hexR * 2, hexR * 4, oy - (clipY - hexR * 2));
             ctx.clip();
         }
-        this.blit(ctx, e, op, ox, oy, snapX, clipY, hexR, layout, battleTime, null, rx, ry, rw, rh);
+        this.blit(ctx, e, op, ox, oy, snapX, clipY, hexR, layout, battleTime);
         ctx.restore();
-    }
-
-    /** 成員照世界那一趟畫一次（ctx 的變換由呼叫端設在特效中心） */
-    private paintMember(ctx: CanvasRenderingContext2D, e: DrapeEntry, layout: HexLayout, battleTime: number): void {
-        if (e.p) ParticleRenderer.drawSingleParticle(ctx, e.p, 0, 0, e.progress, layout, battleTime);
-        else if (e.painter && e.painterAgent) e.painter(ctx, e.painterAgent, battleTime, layout);
-    }
-
-    /** 貼頂面平面的成員畫進 octx（平面畫布的像素，縮放 s；混合＝平面的混合） */
-    private paintPlane(octx: CanvasRenderingContext2D, plane: DrapePlane, s: number, layout: HexLayout, battleTime: number): void {
-        for (const e of plane.members) {
-            octx.setTransform(s, 0, 0, s, (Math.round(e.x) - plane.minX) * s, (Math.round(e.footY) - plane.minY) * s);
-            octx.globalAlpha = 1;
-            octx.globalCompositeOperation = plane.blend;
-            this.paintMember(octx, e, layout, battleTime);
-        }
-        octx.setTransform(1, 0, 0, 1, 0, 0);
-    }
-
-    /** 懸空平面畫進 octx（離屏畫布的像素：中心＝特效中心，縮放 drawnScale） */
-    private paintRaised(octx: CanvasRenderingContext2D, e: DrapeEntry, layout: HexLayout, battleTime: number): void {
-        octx.setTransform(e.drawnScale, 0, 0, e.drawnScale, e.drawnW / 2, e.drawnH / 2);
-        this.paintMember(octx, e, layout, battleTime);
-        octx.setTransform(1, 0, 0, 1, 0, 0);
-    }
-
-    /** 特效遮罩那一趟：這個平面本幀的暫存（第一次用到時開，成員再畫一次）；開不了回 false */
-    private maskPlane(sink: DrapeMaskSink, key: DrapePlane | DrapeEntry, layout: HexLayout, battleTime: number): boolean {
-        if (sink.hasPlane(key)) return true;
-        const rec = sink.beginPlane(key, key.drawnW, key.drawnH);
-        if (!rec) return false;
-        if ('members' in key) this.paintPlane(rec, key, key.drawnScale, layout, battleTime);
-        else this.paintRaised(rec, key, layout, battleTime);
-        sink.endPlane();
-        return true;
     }
 
     private blendOf(e: DrapeEntry): GlobalCompositeOperation {
@@ -454,22 +384,26 @@ export class GroundDrapeLayer {
             octx.globalAlpha = 1;
             octx.globalCompositeOperation = 'source-over';
             octx.clearRect(0, 0, w, h);
-            this.paintPlane(octx, plane, s, layout, battleTime);
+            for (const e of plane.members) {
+                octx.setTransform(s, 0, 0, s, (Math.round(e.x) - plane.minX) * s, (Math.round(e.footY) - plane.minY) * s);
+                octx.globalAlpha = 1;
+                octx.globalCompositeOperation = plane.blend;
+                if (e.p) ParticleRenderer.drawSingleParticle(octx, e.p, 0, 0, e.progress, layout, battleTime);
+                else if (e.painter && e.painterAgent) e.painter(octx, e.painterAgent, battleTime, layout);
+            }
+            octx.setTransform(1, 0, 0, 1, 0, 0);
             plane.drawnW = w;
             plane.drawnH = h;
             plane.drawnScale = s;
         }
     }
 
-    /**
-     * 合成圖貼到這一格：來源矩形以格子在足跡平面的位置取，貼到該格頂面。
-     * sink（特效遮罩那一趟）：不讀三色層，交給 sink 裁成這一格的六角（中心＝三色層烘遮罩的那一點）。
-     */
-    private blitPlane(ctx: CanvasRenderingContext2D | null, plane: DrapePlane, op: RenderOp, snapX: number, topY: number, hexR: number, layout: HexLayout,
-        battleTime: number, sink: DrapeMaskSink | null): void {
+    /** 合成圖貼到這一格：來源矩形以格子在足跡平面的位置取，貼到該格頂面 */
+    private blitPlane(ctx: CanvasRenderingContext2D, plane: DrapePlane, op: RenderOp, snapX: number, topY: number, hexR: number, layout: HexLayout): void {
         if (plane.drawnW === 0) return;
         const s = plane.drawnScale;
-        const originX = (op.tx - plane.minX) * s, originY = (op.y - plane.minY) * s;
+        const layer = this.maskedLayer(plane, op, layout, (op.tx - plane.minX) * s, (op.y - plane.minY) * s);
+        if (!layer) return;
         const pad = GROUND_DRAPE.CLIP_EXPAND_PX + 1;
         const halfW = hexR + pad;
         const halfH = hexR * ISO_SCALE_Y + pad;
@@ -479,30 +413,17 @@ export class GroundDrapeLayer {
         const wx1 = Math.min(op.tx + halfW, plane.minX + plane.drawnW / s);
         const wy1 = Math.min(op.y + halfH, plane.minY + plane.drawnH / s);
         if (wx1 <= wx0 || wy1 <= wy0) return;
-        const sx = (wx0 - plane.minX) * s, sy = (wy0 - plane.minY) * s, dx = snapX + (wx0 - op.tx), dy = topY + (wy0 - op.y);
-        if (sink) {
-            if (this.maskPlane(sink, plane, layout, battleTime)) {
-                sink.tile(plane, sx, sy, (wx1 - wx0) * s, (wy1 - wy0) * s, dx, dy, wx1 - wx0, wy1 - wy0, plane.blend,
-                    dx + (originX - sx) / s, dy + (originY - sy) / s, 0, 0, 0, 0);
-            }
-            return;
-        }
-        const layer = this.maskedLayer(plane, op, layout, originX, originY);
-        if (!layer || !ctx) return;
         const prev = ctx.globalCompositeOperation;
         ctx.globalCompositeOperation = plane.blend;
-        ctx.drawImage(layer, sx, sy, (wx1 - wx0) * s, (wy1 - wy0) * s, dx, dy, wx1 - wx0, wy1 - wy0);
+        ctx.drawImage(layer, (wx0 - plane.minX) * s, (wy0 - plane.minY) * s, (wx1 - wx0) * s, (wy1 - wy0) * s, snapX + (wx0 - op.tx), topY + (wy0 - op.y), wx1 - wx0, wy1 - wy0);
         ctx.globalCompositeOperation = prev;
     }
 
-    /**
-     * 懸空平面的三色層貼到這一格：只複製與該格外框相交的部分。
-     * sink（特效遮罩那一趟，世界那一趟已畫好離屏畫布）：交給 sink 裁成六角，(rx, ry, rw, rh) 是另加的矩形裁切。
-     */
-    private blit(ctx: CanvasRenderingContext2D | null, e: DrapeEntry, op: RenderOp, ox: number, oy: number, hexX: number, hexTopY: number, hexR: number, layout: HexLayout, battleTime: number,
-        sink: DrapeMaskSink | null, rx: number, ry: number, rw: number, rh: number): void {
-        if (ctx ? !this.ensureRendered(ctx, e, layout, battleTime) : e.drawnStamp !== this.stamp || e.drawnW === 0) return;
-        const originX = e.drawnW / 2 + (op.tx - e.x) * e.drawnScale, originY = e.drawnH / 2 + (op.y - e.footY) * e.drawnScale;
+    /** 懸空平面的三色層貼到這一格：只複製與該格外框相交的部分 */
+    private blit(ctx: CanvasRenderingContext2D, e: DrapeEntry, op: RenderOp, ox: number, oy: number, hexX: number, hexTopY: number, hexR: number, layout: HexLayout, battleTime: number): void {
+        if (!this.ensureRendered(ctx, e, layout, battleTime)) return;
+        const canvas = this.maskedLayer(e, op, layout, e.drawnW / 2 + (op.tx - e.x) * e.drawnScale, e.drawnH / 2 + (op.y - e.footY) * e.drawnScale);
+        if (!canvas) return;
         const s = e.drawnScale;
         const w = e.drawnW, h = e.drawnH;
         // 離屏畫布中心 (w/2, h/2) 對應世界 (ox, oy)
@@ -515,18 +436,8 @@ export class GroundDrapeLayer {
         const ix0 = Math.max(dx0, bx0), ix1 = Math.min(dx0 + w / s, bx1);
         const iy0 = Math.max(dy0, by0), iy1 = Math.min(dy0 + h / s, by1);
         if (ix1 <= ix0 || iy1 <= iy0) return;
-        const sx = (ix0 - dx0) * s, sy = (iy0 - dy0) * s;
-        if (sink) {
-            if (this.maskPlane(sink, e, layout, battleTime)) {
-                sink.tile(e, sx, sy, (ix1 - ix0) * s, (iy1 - iy0) * s, ix0, iy0, ix1 - ix0, iy1 - iy0, GROUND_DRAPE.PLANE_BLEND,
-                    ix0 + (originX - sx) / s, iy0 + (originY - sy) / s, rx, ry, rw, rh);
-            }
-            return;
-        }
-        const canvas = this.maskedLayer(e, op, layout, originX, originY);
-        if (!canvas || !ctx) return;
         ctx.globalCompositeOperation = GROUND_DRAPE.PLANE_BLEND;
-        ctx.drawImage(canvas, sx, sy, (ix1 - ix0) * s, (iy1 - iy0) * s, ix0, iy0, ix1 - ix0, iy1 - iy0);
+        ctx.drawImage(canvas, (ix0 - dx0) * s, (iy0 - dy0) * s, (ix1 - ix0) * s, (iy1 - iy0) * s, ix0, iy0, ix1 - ix0, iy1 - iy0);
     }
 
     /**
@@ -588,10 +499,14 @@ export class GroundDrapeLayer {
         octx.globalAlpha = 1;
         octx.globalCompositeOperation = 'source-over';
         octx.clearRect(0, 0, w, h);
+        octx.setTransform(s, 0, 0, s, w / 2, h / 2);
+        if (e.p) ParticleRenderer.drawSingleParticle(octx, e.p, 0, 0, e.progress, layout, battleTime);
+        else if (e.painter && e.painterAgent) e.painter(octx, e.painterAgent, battleTime, layout);
+        octx.setTransform(1, 0, 0, 1, 0, 0);
+
         e.drawnW = w;
         e.drawnH = h;
         e.drawnScale = s;
-        this.paintRaised(octx, e, layout, battleTime);
         return true;
     }
 }

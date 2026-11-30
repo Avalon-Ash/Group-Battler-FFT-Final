@@ -121,12 +121,6 @@ export const LIGHTING = {
      * 半解析度的邊緣夠用，記憶體與上傳量是全解析度的四分之一。
      */
     MASK_SCALE: 0.5,
-    /**
-     * 遮罩記錄畫布（MaskRecorder）用的顏色：純色來源圖（全白不透明，填色、描邊貼它再乘不透明度）與每次記錄起點的
-     * 填色、描邊（Canvas 2D 的預設黑，只有 alpha 有意義）。
-     */
-    MASK_SOLID: '#ffffff',
-    MASK_DEFAULT_STYLE: '#000000',
     /** 特效像素的亮度倍率（HDR，不受環境光壓暗；超過 1 的部分進泛光） */
     EMISSIVE_GAIN: 1.2,
     /**
@@ -189,6 +183,9 @@ export const LIGHTING = {
         /** 精靈圖集的 GL 貼圖連續這麼多幀沒用到就刪掉（圖集被換掉或釋放後不留在顯示卡上） */
         TEX_IDLE_FRAMES: 600,
     },
+
+    /** 打光的飛行記錄（LightingDiag，只在 ?perf 時）：每 MS 毫秒寫一次 localStorage 的 KEY，下次開頁在 ?perf 畫面顯示上一筆 */
+    FLIGHT: { KEY: 'tactical.litFlight', MS: 3000 },
 
     /** 地面投影（月光與點光共用）與接觸暗部 */
     SHADOW: {
