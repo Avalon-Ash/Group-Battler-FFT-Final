@@ -27,6 +27,8 @@
     "verify:coords": "node tools/ui-e2e/coord-guard.mjs",
     "ios:sim": "node tools/ui-e2e/ios-sim.mjs",
     "r3d:shots": "node tools/ui-e2e/r3d-shots.mjs",
+    "bench:record": "node tools/replay/record-bench.mjs --plan=auto",
+    "bench:check": "node tools/ui-e2e/bench-check.mjs",
     "perf:guard": "npm run perf:fidelity && npm run perf:fidelity:lit && node tools/ui-e2e/perf-ab.mjs --assert",
     "perf:headed": "node tools/ui-e2e/perf-headed.mjs",
     "perf:frames": "node tools/ui-e2e/perf-frames.mjs",

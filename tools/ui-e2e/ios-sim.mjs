@@ -115,6 +115,11 @@ async function limitsPass(url) {
             const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
             return gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'no webgl2';
         });
+        // 新渲染器的探針（沒有就是 null）：GL 緩衝的尺寸、世界解析度的比例、載了幾種單位模型的圖集
+        const r3d = await page.evaluate(() => {
+            const i = window.__R3D__?.info?.();
+            return i ? { bufferW: i.bufferW, bufferH: i.bufferH, worldScale: i.worldScale ?? null, unitAtlasUploads: i.uploads?.loading ?? null, units: i.units ?? null } : null;
+        });
         await page.screenshot({ path: resolve(OUT, `${opts.name}_limits.png`) });
         await ctx.close();
         if (!a || !b) return { errors, missing: true };
@@ -131,6 +136,10 @@ async function limitsPass(url) {
             slowFormatUploads: b.uploads.slowFormat,
             flipYUploads: b.uploads.flipY,
             gpuLedgerMB: mb(b.memory.textureBytes + b.memory.renderbufferBytes),
+            // 拆開記：貼圖（單位圖集、之後的零件圖、解析後的場景緩衝）與 renderbuffer（多重取樣的色彩與深度）
+            textureMB: mb(b.memory.textureBytes),
+            renderbufferMB: mb(b.memory.renderbufferBytes),
+            r3d,
             canvasLedgerMB: mb(b.memory.canvasBytes),
             peakMB: mb(b.memory.peakBytes),
             canvases: b.canvases,
@@ -169,7 +178,7 @@ function judge(l, e) {
     add('穩態畫布上傳', perFrame >= LIMITS.STEADY_CANVAS_UPLOADS_FAIL_PER_FRAME ? 'FAIL' : l.steadyCanvasUploads >= LIMITS.STEADY_CANVAS_UPLOADS_WARN_TOTAL ? 'WARN' : 'PASS',
         `${l.steadyCanvasUploads} 次／${l.frames} 幀（每幀 ${perFrame.toFixed(2)} 次、共 ${l.steadyCanvasMB} MB）；載入期間 ${l.loadingCanvasUploads} 次 ${l.loadingCanvasMB} MB`);
     add('WebKit 慢路徑（ALPHA／LUMINANCE、flipY 的畫布上傳）', l.slowFormatUploads + l.flipYUploads > 0 ? 'WARN' : 'PASS', `格式 ${l.slowFormatUploads} 次、flipY ${l.flipYUploads} 次`);
-    add('貼圖與 renderbuffer 記帳', l.gpuLedgerMB > LIMITS.GPU_LEDGER_PEAK_MB ? 'FAIL' : 'PASS', `${l.gpuLedgerMB} MB（上限 ${LIMITS.GPU_LEDGER_PEAK_MB}）`);
+    add('貼圖與 renderbuffer 記帳', l.gpuLedgerMB > LIMITS.GPU_LEDGER_PEAK_MB ? 'FAIL' : 'PASS', `${l.gpuLedgerMB} MB（上限 ${LIMITS.GPU_LEDGER_PEAK_MB}）＝貼圖 ${l.textureMB}＋renderbuffer ${l.renderbufferMB}${l.r3d ? `；GL 緩衝 ${l.r3d.bufferW}x${l.r3d.bufferH}（worldScale ${l.r3d.worldScale}）、載入期貼圖上傳 ${l.r3d.unitAtlasUploads} 次` : ''}`);
     add('畫布記帳', l.canvasLedgerMB > LIMITS.CANVAS_LEDGER_PEAK_MB ? 'FAIL' : 'PASS', `${l.canvasLedgerMB} MB、${l.canvases} 張（上限 ${LIMITS.CANVAS_LEDGER_PEAK_MB}）；合計最高 ${l.peakMB} MB`);
     add('內顯平均 FPS（手機畫布、CPU 降速）', l.fps < LIMITS.IGPU_FPS_FAIL ? 'FAIL' : l.fps < LIMITS.IGPU_FPS_PASS ? 'WARN' : 'PASS', `${l.fps.toFixed(1)}（${l.gpu}）`);
     const denied = Object.keys(l.deniedExtensions);

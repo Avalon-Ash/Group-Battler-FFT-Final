@@ -1,0 +1,50 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  benchPlans — 自動量測（?bench=<plan>）的劇本與參數        ║
+// ║  職責：每個量測點跑哪幾組、每組播哪一份固定回放、暖機與    ║
+// ║        量測各多久。純資料；engine/bench/ 讀它。            ║
+// ║  上游：docs/plans/render-arch/MEASUREMENT.md §2.1。回放檔  ║
+// ║        由 npm run bench:record 產生（tools/replay/         ║
+// ║        record-bench.mjs），放在 public/replays/。          ║
+// ║  [ARCH] 回放檔記的是開戰快照＋種子＋指令：模擬規則改了     ║
+// ║  就要重錄（那時新舊量測不能直接比）。                      ║
+// ╚══════════════════════════════════════════════════════════╝
+
+export interface BenchGroup {
+    /** 回報裡的代號 */
+    id: string;
+    /** 給人看的名字 */
+    label: string;
+    /** public/replays/ 底下的檔名 */
+    replay: string;
+    /** 這份回放的單位數（回報與驗收用） */
+    units: number;
+}
+
+/** 量測點 A（畫家橋接上特效之後）：三組 */
+const POINT_A: readonly BenchGroup[] = [
+    { id: 'u20', label: '20 units', replay: 'bench-20.json', units: 20 },
+    { id: 'u40', label: '40 units', replay: 'bench-40.json', units: 40 },
+    { id: 'u40ult', label: '40 units, ultimates', replay: 'bench-40-ult.json', units: 40 },
+];
+
+/** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */
+export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
+    auto: POINT_A,
+};
+
+export const BENCH_PARAM = {
+    /** 每組先暖機幾秒（不計入統計） */
+    WARM_S: 10,
+    /** 每組量幾秒（MEASUREMENT.md §2.1：各 2 分鐘） */
+    MEASURE_S: 120,
+    /** 曲線每幾秒一筆 */
+    CURVE_BUCKET_S: 30,
+    /** 兩幀之間超過這麼久（毫秒）就當成分頁被切走過：這一段重跑 */
+    HIDDEN_GAP_MS: 1000,
+    /** 進度存在 sessionStorage 的鍵（每組跑完重新載入，從這裡接著跑） */
+    STORAGE_KEY: 'tactical.bench',
+    /** 網址參數：選劇本；測試用的覆寫（暖機秒數、量測秒數） */
+    QUERY_PLAN: 'bench',
+    QUERY_WARM_S: 'benchWarm',
+    QUERY_MEASURE_S: 'benchSec',
+} as const;

@@ -9,6 +9,7 @@
  *   8. 單位（開案書 §5.1 第 3 步）：模型都載好（pending 0、failed 0）、場景裡有單位、每隻一個網格（沒併的零件 0）、
  *      op 數＝畫的＋沒載好的＋不畫的；模型的圖集在載入窗裡上傳（第 5 項的穩態上傳仍是 0）；
  *      每隻活著的單位的腳底（探針 unitPoints）和 Canvas 2D 公式 (footX, drawY − physics.z) 差 < 對位容許值。
+ *   9. 受限裝置（觸控、DPR 3）再開一頁：世界的緩衝＝主畫布 × worldScale（< 1），標記與單位的對位仍在容許值內。
  *   5. window.__R3D__ 是 active（印出顯示卡字串）、GL 幀數在走、context 沒有遺失、
  *      穩態沒有以畫布為來源的貼圖上傳、GL 緩衝與 CSS 尺寸和主畫布相同
  *   6. 模擬 context 遺失後能復原並繼續畫
@@ -39,7 +40,7 @@ const R3D = /(^|&)r3d=1(&|$)/.test(EXTRA_QUERY);
 /** 對位容許值（邏輯像素）：和 constants/render3d.ts 的 R3D_SPACE.K2_TOLERANCE_PX 同值 */
 const R3D_ALIGN_TOLERANCE_PX = 0.5;
 /** 對位檢查的頁面：寬高取奇數（主畫布的實體尺寸要取整）、裝置像素比 2、鏡頭縮放不是 1；gapOfSearch＝兩顆標記在畫面上至少隔幾個搜尋框半邊長（實體像素） */
-const R3D_ALIGN = { width: 901, height: 633, dpr: 2, zoom: 1.37, panX: 37.5, panY: -21.25, marks: 7, stride: 3, searchPx: 40, gapOfSearch: 1.6, shrinkW: 641, shrinkH: 455, growW: 1103, growH: 771 };
+const R3D_ALIGN = { width: 901, height: 633, dpr: 2, touchDpr: 3, zoom: 1.37, panX: 37.5, panY: -21.25, marks: 7, stride: 3, searchPx: 40, gapOfSearch: 1.6, shrinkW: 641, shrinkH: 455, growW: 1103, growH: 771 };
 /** 改視窗尺寸後等版面與主畫布重設完成（毫秒；遊戲迴圈每秒才檢查一次解析度） */
 const R3D_RESIZE_WAIT_MS = 1500;
 /** 模擬 context 遺失後等多久再看（毫秒）；還原延遲是 R3D_STATS.LOSS_RESTORE_DELAY_MS（1000） */
@@ -103,8 +104,10 @@ async function enterBattlefield(page) {
  * 第 7 項：兩張畫布對位。在還沒開打的戰場上放標記球，只留 GL 畫布可見，截合成畫面找球心。
  * 同一頁連驗四次：一開始、視窗縮小後、視窗放大後、模擬 context 遺失並還原後（還原後畫得出標記＝畫面不是黑的）。
  */
-async function checkAlignment() {
-    const ctx = await browser.newContext({ viewport: { width: R3D_ALIGN.width, height: R3D_ALIGN.height }, deviceScaleFactor: R3D_ALIGN.dpr });
+async function checkAlignment(touch = false) {
+    const ctx = await browser.newContext(touch
+        ? { viewport: { width: R3D_ALIGN.width, height: R3D_ALIGN.height }, deviceScaleFactor: R3D_ALIGN.touchDpr, hasTouch: true, isMobile: true }
+        : { viewport: { width: R3D_ALIGN.width, height: R3D_ALIGN.height }, deviceScaleFactor: R3D_ALIGN.dpr });
     const page = await ctx.newPage();
     page.on('pageerror', (err) => pageErrors.push(err.message));
     await page.goto(`${baseUrl}?quality=0&mute&${EXTRA_QUERY}`, { waitUntil: 'networkidle' });
@@ -125,8 +128,7 @@ async function checkAlignment() {
             const near = [...tiles].sort((a, b) => Math.hypot(a.px - mid.px, (a.py - mid.py) * 2) - Math.hypot(b.px - mid.px, (b.py - mid.py) * 2));
             // 高低差會讓隔了幾格的兩顆在畫面上疊在一起（一顆落進另一顆的搜尋框，重心就偏了）：
             // 所以再要求畫面上的點（px, py − 高度）彼此至少隔一個搜尋框加一顆球
-            const main0 = document.querySelector('canvas');
-            const minGap = (cfg.searchPx * cfg.gapOfSearch) / (cfg.zoom * (main0.width / main0.getBoundingClientRect().width));
+            const minGap = (cfg.searchPx * cfg.gapOfSearch) / (cfg.zoom * window.devicePixelRatio);
             const points = [];
             for (const t of near.filter((_, i) => i % cfg.stride === 0)) {
                 const p = { px: t.px, py: t.py, h: e.getTerrainHeight(t.q, t.r) };
@@ -146,15 +148,16 @@ async function checkAlignment() {
             const cam = e.renderer.camera;
             const rect = main.getBoundingClientRect();
             const info = window.__R3D__.info();
-            // 主畫布的實體像素 ÷ 邏輯像素；Canvas 2D 的公式：螢幕點＝(世界點 − 鏡頭) × 縮放 ＋ 畫布中心，世界 Y＝py − 高度
-            const scale = main.width / rect.width;
+            // 截圖的像素 ÷ 邏輯像素（主畫布的 DPR 有上限，不能拿主畫布的寬來算）；
+            // Canvas 2D 的公式：螢幕點＝(世界點 − 鏡頭) × 縮放 ＋ 畫布中心，世界 Y＝py − 高度
+            const scale = window.devicePixelRatio;
             return {
                 zoom: cam.zoom,
                 scale,
-                size: { bufferW: info.bufferW, bufferH: info.bufferH, cssW: info.cssW, cssH: info.cssH, mainW: main.width, mainH: main.height, mainCssW: rect.width, mainCssH: rect.height },
+                size: { bufferW: info.bufferW, bufferH: info.bufferH, worldScale: info.worldScale, cssW: info.cssW, cssH: info.cssH, mainW: main.width, mainH: main.height, mainCssW: rect.width, mainCssH: rect.height },
                 points: points.map((p) => ({
-                    x: rect.left * scale + (p.px - cam.x) * cam.zoom * scale + main.width / 2,
-                    y: rect.top * scale + (p.py - p.h - cam.y) * cam.zoom * scale + main.height / 2,
+                    x: (rect.left + (p.px - cam.x) * cam.zoom + rect.width / 2) * scale,
+                    y: (rect.top + (p.py - p.h - cam.y) * cam.zoom + rect.height / 2) * scale,
                 })),
             };
         }, R3D_ALIGN);
@@ -188,8 +191,9 @@ async function checkAlignment() {
         const measured = found.filter((f) => !f.skipped);
         const worst = Math.max(...measured.map((f) => f.err / expected.scale));
         const z = expected.size;
-        console.log(`[smoke] r3d alignment (${label}): ${measured.length}/${found.length} markers in view, buffer ${z.bufferW}x${z.bufferH} css ${z.cssW}x${z.cssH}, dpr ${expected.scale}, zoom ${expected.zoom.toFixed(2)}, worst offset ${worst.toFixed(3)} px (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
-        if (z.bufferW !== z.mainW || z.bufferH !== z.mainH) failures.push(`r3d alignment (${label}): buffer ${z.bufferW}x${z.bufferH} != main canvas ${z.mainW}x${z.mainH}`);
+        console.log(`[smoke] r3d alignment (${label}): ${measured.length}/${found.length} markers in view, buffer ${z.bufferW}x${z.bufferH} (worldScale ${z.worldScale}) css ${z.cssW}x${z.cssH}, dpr ${expected.scale}, zoom ${expected.zoom.toFixed(2)}, worst offset ${worst.toFixed(3)} px (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
+        if (z.bufferW !== Math.round(z.mainW * z.worldScale) || z.bufferH !== Math.round(z.mainH * z.worldScale)) failures.push(`r3d alignment (${label}): buffer ${z.bufferW}x${z.bufferH} != main canvas ${z.mainW}x${z.mainH} x worldScale ${z.worldScale}`);
+        if (touch ? !(z.worldScale < 1) : z.worldScale !== 1) failures.push(`r3d alignment (${label}): worldScale ${z.worldScale} (${touch ? 'touch device: the world should render below the main canvas resolution' : 'desktop: expected 1'})`);
         if (z.cssW !== z.mainCssW || z.cssH !== z.mainCssH) failures.push(`r3d alignment (${label}): css size ${z.cssW}x${z.cssH} != main canvas ${z.mainCssW}x${z.mainCssH}`);
         if (measured.length < 3) failures.push(`r3d alignment (${label}): only ${measured.length} markers in view`);
         else if (!(worst < R3D_ALIGN_TOLERANCE_PX)) {
@@ -198,6 +202,13 @@ async function checkAlignment() {
         }
     };
 
+    if (touch) {
+        // 受限裝置：世界的解析度低於主畫布（R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED），只驗這一次的對位與單位
+        await measure('touch');
+        await checkUnits('touch');
+        await ctx.close();
+        return;
+    }
     await measure('initial');
     await checkUnits('initial');
     // 視窗縮小再放大：主畫布會重新取整，GL 的緩衝與 CSS 尺寸要跟著（grid 版面不能把畫布撐住縮不回去）
@@ -295,7 +306,7 @@ try {
             if (!(now.frames > r3dBefore.frames)) failures.push('r3d frame counter did not advance (GL not drawing)');
             if (i.contextLost !== 0) failures.push(`r3d context lost ${i.contextLost} times`);
             if (i.uploads.steady !== 0) failures.push(`r3d steady-state texture uploads from canvas/ImageBitmap: ${i.uploads.steady}`);
-            if (i.bufferW !== now.mainW || i.bufferH !== now.mainH) failures.push(`r3d buffer ${i.bufferW}x${i.bufferH} != main canvas ${now.mainW}x${now.mainH}`);
+            if (i.bufferW !== Math.round(now.mainW * i.worldScale) || i.bufferH !== Math.round(now.mainH * i.worldScale)) failures.push(`r3d buffer ${i.bufferW}x${i.bufferH} != main canvas ${now.mainW}x${now.mainH} x worldScale ${i.worldScale}`);
             if (i.cssW !== now.mainCssW || i.cssH !== now.mainCssH) failures.push(`r3d css size ${i.cssW}x${i.cssH} != main canvas ${now.mainCssW}x${now.mainCssH}`);
             if (!(i.calls > 0 && i.triangles > 0)) failures.push('r3d drew nothing (0 draw calls or 0 triangles)');
             // 第 8 項：單位
@@ -337,6 +348,7 @@ try {
     }
     await ctx.close();
     if (R3D) await checkAlignment();
+    if (R3D) await checkAlignment(true);
 } finally {
     await browser.close();
     await server.close();

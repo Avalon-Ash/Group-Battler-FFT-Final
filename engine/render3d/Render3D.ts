@@ -11,8 +11,12 @@
 // ║  [ARCH] 這一幀的資料（UnitFrame、RenderList）與疊層沿用    ║
 // ║  RenderPipeline.prepareWorld／drawOverlays，不另寫一份。   ║
 // ║  [ARCH] 座標只經 WorldSpace（RenderSpec §15）。GL 緩衝的   ║
-// ║  寬高直接抄主畫布的 width／height，CSS 尺寸抄主畫布的      ║
-// ║  style；相機與疊層讀同一次 CameraSystem.getViewCenter。    ║
+// ║  寬高＝主畫布的 width／height × worldScale（各自取整），   ║
+// ║  CSS 尺寸抄主畫布的 style；相機與疊層讀同一次              ║
+// ║  CameraSystem.getViewCenter。worldScale 一般是 1；受限     ║
+// ║  裝置（觸控）上世界的 DPR 壓在 R3D_RESOLUTION 的上限，     ║
+// ║  緩衝比主畫布小、由瀏覽器放大，相機照邏輯尺寸擺所以對位    ║
+// ║  不變（runtime-smoke 另開一頁觸控的驗）。                  ║
 // ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
 // ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
 // ║  painter 畫。                                              ║
@@ -25,12 +29,12 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3 } from 'three';
-import { R3D_MARKER, R3D_STATS } from '../../constants/render3d';
+import { R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
 import type { Camera, GameRenderer } from '../renderer';
 import type { RenderPipeline } from '../renderers/RenderPipeline';
-import { getRenderDpr } from '../renderers/RenderQuality';
+import { getRenderDpr, isMemoryConstrainedDevice } from '../renderers/RenderQuality';
 import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
 import { installUploadCounter, type UploadCounter, type UploadCounts } from './backend/UploadCounter';
 import { BiomeLook } from './lighting/BiomeLook';
@@ -56,6 +60,8 @@ interface Render3DProbe {
     info(): FrameInfo & {
         bufferW: number;
         bufferH: number;
+        /** GL 緩衝相對主畫布的比例（1＝同尺寸；受限裝置上小於 1） */
+        worldScale: number;
         cssW: number;
         cssH: number;
         hdr: boolean;
@@ -102,6 +108,9 @@ export class Render3D {
     private bufferH = 0;
     private logicalW = 0;
     private logicalH = 0;
+    /** 受限裝置（觸控）：世界的 DPR 有自己的上限 */
+    private readonly constrained = isMemoryConstrainedDevice();
+    private worldScale = 1;
     private readonly viewCenter = { x: 0, y: 0 };
     private readonly scratch = new Vector3();
 
@@ -146,7 +155,7 @@ export class Render3D {
         pipeline.prepareWorld(engine, camera, highlight, hoveredHex, hoveredSkill, battleTime, lW, lH);
 
         // 2. 3D 場景
-        this.matchMainCanvas(main, pW, pH, lW, lH);
+        this.matchMainCanvas(main, pW, pH, lW, lH, dpr);
         const center = renderer.camera.getViewCenter(this.viewCenter);
         WorldSpace.placeCamera(this.camera, center.x, center.y, renderer.camera.zoom, lW, lH);
         // 轉場中換場是在黑幕下換的：外觀直接套用，不內插（和 Facade 餵給舊管線的是同一個轉場狀態）
@@ -172,14 +181,20 @@ export class Render3D {
         pipeline.drawBlackout(ctx, pW, pH);
     }
 
-    /** GL 緩衝與 CSS 尺寸跟主畫布一致（主畫布已經取整過，這裡不再乘一次 dpr） */
-    private matchMainCanvas(main: HTMLCanvasElement, pW: number, pH: number, lW: number, lH: number): void {
+    /**
+     * GL 的 CSS 尺寸跟主畫布一致；緩衝＝主畫布的實體像素 × worldScale。
+     * worldScale＝世界的 DPR ÷ 主畫布的 DPR：一般是 1，受限裝置上世界的 DPR 不超過 R3D_RESOLUTION 的上限。
+     */
+    private matchMainCanvas(main: HTMLCanvasElement, pW: number, pH: number, lW: number, lH: number, dpr: number): void {
         this.logicalW = lW;
         this.logicalH = lH;
-        if (this.bufferW !== pW || this.bufferH !== pH) {
-            this.bufferW = pW;
-            this.bufferH = pH;
-            this.backend.setBufferSize(pW, pH);
+        this.worldScale = this.constrained ? Math.min(1, R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED / dpr) : 1;
+        const bW = Math.max(1, Math.round(pW * this.worldScale));
+        const bH = Math.max(1, Math.round(pH * this.worldScale));
+        if (this.bufferW !== bW || this.bufferH !== bH) {
+            this.bufferW = bW;
+            this.bufferH = bH;
+            this.backend.setBufferSize(bW, bH);
         }
         const width = main.style.width || '100%';
         const height = main.style.height || '100%';
@@ -202,6 +217,7 @@ export class Render3D {
                     ...this.lastInfo,
                     bufferW: this.canvas.width,
                     bufferH: this.canvas.height,
+                    worldScale: this.worldScale,
                     cssW: rect.width,
                     cssH: rect.height,
                     hdr: this.backend.hdr,

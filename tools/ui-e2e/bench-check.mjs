@@ -1,0 +1,126 @@
+/**
+ * 自動量測頁（?bench=auto，docs/plans/render-arch/MEASUREMENT.md §2.1）的實跑驗收。
+ *
+ * 用很短的暖機與量測秒數把整個劇本跑完一次，檢查：
+ *   1. 每一組照順序跑（中間重新載入、進度接得上），播的是劇本指定的回放、單位數對。
+ *   2. 跑的時候畫面上有進度（[data-bench-progress]）；跑完有回報文字與複製鈕（[data-bench-copy]）。
+ *   3. 每組的統計有數字（幀數、中位 FPS…）；新渲染器下 draw call、上傳、context 不是 n/a。
+ *   4. 回報文字和 window.__BENCH__.report 一樣，第一行是 'TACTICAL.OS bench auto'。
+ *   5. 沒帶 bench 參數時不載入量測的程式、沒有 window.__BENCH__。
+ *   6. 舊管線（不帶 r3d）也跑得完，回報裡渲染器是 canvas2d。
+ * 不過就退出碼 1。
+ *
+ * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off]
+ * window.__BENCH__（engine/bench/AutoBench 設）：{ phase: 'running' | 'report', state: BenchState, report: string | null }
+ */
+import { launchBrowser } from './lib/perf-common.mjs';
+import { startServer } from './lib/coord-probes.mjs';
+
+const argv = process.argv.slice(2);
+const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : null;
+const WARM_S = 1;
+const MEASURE_S = 3;
+/** 每組：載入＋暖機＋量測＋重新載入的上限（毫秒） */
+const GROUP_TIMEOUT_MS = 60000;
+const PLAN = 'auto';
+/** 劇本（和 data/bench/benchPlans.ts 的 BENCH_PLANS.auto 對照；頁面裡再讀一次正本比對） */
+const failures = [];
+const { server, port } = await startServer(3251);
+const browser = await launchBrowser({ headed: false, unthrottled: false });
+
+async function openPage(query) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    const requests = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('request', (r) => requests.push(r.url()));
+    await page.goto(`http://localhost:${port}/?${query}`, { waitUntil: 'domcontentloaded' });
+    return { ctx, page, errors, requests };
+}
+
+async function runPlan(label, query) {
+    const { ctx, page, errors, requests } = await openPage(`${query}&mute&bench=${PLAN}&benchWarm=${WARM_S}&benchSec=${MEASURE_S}`);
+    const groups = await page.evaluate(async () => (await import('/data/bench/benchPlans.ts')).BENCH_PLANS.auto.map((g) => ({ ...g })));
+    let sawProgress = false;
+    const seenIndex = new Set();
+    const deadline = Date.now() + GROUP_TIMEOUT_MS * (groups.length + 1);
+    let done = null;
+    while (Date.now() < deadline) {
+        // 重新載入的瞬間 evaluate 會失敗：當成這一輪沒讀到
+        const s = await page.evaluate(() => {
+            const b = window.__BENCH__;
+            return b ? { phase: b.phase, index: b.state?.index ?? -1, report: b.report ?? null, progress: !!document.querySelector('[data-bench-progress]') } : null;
+        }).catch(() => null);
+        if (s) {
+            seenIndex.add(s.index);
+            if (s.progress) sawProgress = true;
+            if (s.phase === 'report' && s.report) { done = s; break; }
+        }
+        await page.waitForTimeout(250);
+    }
+    if (!done) {
+        failures.push(`${label}: the plan did not finish (seen group indexes ${[...seenIndex].join(',')}, page errors ${errors.slice(0, 2).join(' | ')})`);
+        await ctx.close();
+        return;
+    }
+    const final = await page.evaluate(() => {
+        const b = window.__BENCH__;
+        const copy = document.querySelector('[data-bench-copy]');
+        const shown = document.querySelector('[data-bench-report]');
+        return { state: b.state, report: b.report, hasCopy: !!copy, copyIsButton: copy?.tagName === 'BUTTON', shownText: shown?.textContent ?? null };
+    });
+    const r3d = /(^|&)r3d=1(&|$)/.test(query);
+    const lines = final.report.split('\n');
+    console.log(`[bench-check] ${label}: ${final.state.results.length} groups | ${final.state.results.map((r) => `${r.id} units ${r.units} frames ${r.stats.frames} median ${r.stats.medianFps.toFixed(1)} fps p95 ${r.stats.p95FrameMs.toFixed(1)} ms restarts ${r.restarts}`).join(' | ')}`);
+    console.log(`[bench-check] ${label}: report ${lines.length} lines, first "${lines[0]}"`);
+    if (!sawProgress) failures.push(`${label}: never saw [data-bench-progress] while running`);
+    for (let i = 0; i < groups.length; i++) if (!seenIndex.has(i)) failures.push(`${label}: never observed group index ${i} running (did it skip a group?)`);
+    if (lines[0] !== `TACTICAL.OS bench ${PLAN}`) failures.push(`${label}: report first line is "${lines[0]}"`);
+    if (!final.hasCopy || !final.copyIsButton) failures.push(`${label}: no copy button [data-bench-copy]`);
+    if (final.shownText === null || final.shownText.trim() !== final.report.trim()) failures.push(`${label}: the report shown on the page ([data-bench-report]) is not the same text as __BENCH__.report`);
+    if (final.state.index !== groups.length || final.state.results.length !== groups.length) failures.push(`${label}: finished with index ${final.state.index}, ${final.state.results.length} results (expected ${groups.length})`);
+    final.state.results.forEach((res, i) => {
+        const g = groups[i];
+        const where = `${label} group ${g?.id ?? i}`;
+        if (!g || res.id !== g.id) { failures.push(`${where}: result id ${res.id}`); return; }
+        if (res.replay !== g.replay) failures.push(`${where}: played ${res.replay}, plan says ${g.replay}`);
+        if (res.units !== g.units) failures.push(`${where}: ${res.units} units on the field, plan says ${g.units}`);
+        const s = res.stats;
+        if (!(s.frames > 10) || !(s.medianFps > 0) || !(s.p95FrameMs > 0) || !(s.low1Fps > 0) || !(s.maxFrameMs > 0)) failures.push(`${where}: empty stats ${JSON.stringify(s)}`);
+        // 量到的長度要接近要求的秒數（收滿就結束，最多多一幀）
+        if (!(s.seconds >= MEASURE_S && s.seconds < MEASURE_S + 1)) failures.push(`${where}: measured ${s.seconds} s, asked for ${MEASURE_S}`);
+        if (res.restarts !== 0) failures.push(`${where}: ${res.restarts} restarts in a foreground headless run`);
+        if (r3d) {
+            if (!res.drawCalls || !(res.drawCalls.median > 0) || !res.triangles || !(res.triangles.median > 0)) failures.push(`${where}: no draw call / triangle samples under r3d`);
+            if (!res.uploads || !res.context) failures.push(`${where}: uploads / context are n/a under r3d`);
+            else if (res.context.lost !== 0) failures.push(`${where}: context lost ${res.context.lost} times`);
+        } else if (res.drawCalls !== null || res.uploads !== null || res.context !== null) failures.push(`${where}: the old pipeline has no GL probe, these should be null`);
+        if (!final.report.includes(g.id) || !final.report.includes(g.replay)) failures.push(`${where}: missing from the report text`);
+    });
+    if (r3d ? !/WebGLRenderer/.test(final.report) : !/canvas2d/.test(final.report)) failures.push(`${label}: the report does not name the renderer`);
+    if (!requests.some((u) => /engine\/bench\/AutoBench/.test(u))) failures.push(`${label}: AutoBench was not loaded as its own module`);
+    if (errors.length) failures.push(`${label}: page errors: ${errors.slice(0, 3).join(' | ')}`);
+    await ctx.close();
+}
+
+try {
+    if (!only || only === 'r3d') await runPlan('r3d', 'r3d=1');
+    if (!only || only === 'old') await runPlan('old pipeline', 'lit=0');
+    if (!only || only === 'off') {
+        const { ctx, page, errors, requests } = await openPage('r3d=1&mute');
+        await page.waitForTimeout(4000);
+        const has = await page.evaluate(() => typeof window.__BENCH__ !== 'undefined' || !!document.querySelector('[data-bench-progress], [data-bench-report]'));
+        const loaded = requests.filter((u) => /engine\/bench\//.test(u));
+        console.log(`[bench-check] no bench param: __BENCH__ present ${has}, bench modules requested ${loaded.length}`);
+        if (has) failures.push('no bench param: window.__BENCH__ or the bench overlay exists');
+        if (loaded.length) failures.push(`no bench param: bench modules were loaded (${loaded.slice(0, 2).join(', ')})`);
+        if (errors.length) failures.push(`no bench param: page errors: ${errors.slice(0, 3).join(' | ')}`);
+        await ctx.close();
+    }
+} finally {
+    await browser.close();
+    await server.close();
+}
+console.log(failures.length ? `FAIL:\n- ${failures.join('\n- ')}` : 'PASS: bench auto (plan runs group by group, report + copy button, lazy-loaded)');
+process.exit(failures.length ? 1 : 0);

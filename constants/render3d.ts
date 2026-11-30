@@ -225,6 +225,18 @@ export const R3D_MARKER = {
     COLOR: 0xff00ff,
 } as const;
 
+/**
+ * 世界（GL 畫布）的繪製解析度。主畫布（疊層與 HUD）的 DPR 仍由 getRenderDpr 決定（上限 RENDER_QUALITY.MAX_DPR）；
+ * GL 畫布的 CSS 尺寸跟主畫布一樣，緩衝較小時由瀏覽器放大。
+ */
+export const R3D_RESOLUTION = {
+    /**
+     * 受限裝置（觸控）上世界的 DPR 上限（開案書 render-arch §4.5 的起步值；ADR 0039 的貼圖預算）。
+     * 場景緩衝（HDR、多重取樣、泛光各級）跟著這個值的平方變：2 → 1.5 約少 44%。要調回來只動這裡。
+     */
+    WORLD_MAX_DPR_CONSTRAINED: 1.5,
+} as const;
+
 /** 量測與復原（window.__R3D__） */
 export const R3D_STATS = {
     /** context 還原後這段時間內的貼圖上傳算「還原時重傳」，不算穩態（毫秒） */
