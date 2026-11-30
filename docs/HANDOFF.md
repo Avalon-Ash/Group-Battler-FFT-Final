@@ -1,6 +1,6 @@
 # 交接：還沒做的事（TBD）
 
-> 更新：2026-11-29。**本檔只放還沒做、還沒確認、還沒決定的事**；做完就刪掉，紀錄寫進 `docs/WORKLOG.md`。開案書 `docs/plans/optimization-2026-11.md` 11-22 結案（剩下的 G1、G3 第二片、G5 都收進本檔 §2），留作契約、ADR 的出處與各包作法，查 G3 第二片清單、契約規則時才讀。
+> 更新：2026-11-30（深夜收尾）。**本檔只放還沒做、還沒確認、還沒決定的事**；做完就刪掉，紀錄寫進 `docs/WORKLOG.md`。開案書 `docs/plans/optimization-2026-11.md` 11-22 結案（剩下的 G1、G3 第二片、G5 都收進本檔 §2），留作契約、ADR 的出處與各包作法，查 G3 第二片清單、契約規則時才讀。
 > 其他文件：`docs/METHODOLOGY.md`（怎麼工作，與本檔一起自動載入）、`docs/DECISIONS.md`（已定決策的索引與小決定；架構級決策一決策一檔在 `docs/adr/`）、`docs/WORKLOG.md`（完成紀錄，平常不讀）、`AGENTS.md`（審查清單）、`docs/VISUAL_ROADMAP.md`、`docs/VFX_PIPELINE_MAP.md`。
 
 ## 1. 目前狀態
@@ -25,6 +25,31 @@
 - **等證據才動**：H 戰士互彈（可以用回放錄下來重播）、F 擊殺播報、G 繞圈與逃跑未達標、D。
 
 **0. 換架構：世界改為全 3D 即時渲染（最優先；ADR 0035、0036、0037、0038）**
+- **▶ 新工作階段從這裡接（2026-11-30 深夜收尾；使用者：「都停掉寫交接我開新的SESSION」）**。下面這幾條是現況，比本節後面較舊的各條優先；細節在 `docs/WORKLOG.md` §2 EQ～EW。
+  - **分支與 HEAD**：`feat/r3d-bridge`（接在 `feat/r3d-units` 的 `e366f915` 之後），沒合併、沒 push；HEAD 是寫這份交接的 commit，前一個程式 commit 是 `05146f7a`。主資料夾沒有未 commit 的改動（`.agent/` 是 agy 的探針設定，不進版控）。
+  - **做完的**：第 1～5 步（地基、地形、單位、畫家橋、HUD 疊層；WORKLOG EM～ER）。新渲染器在旗標 `?r3d=1` 後面，預設路徑逐像素不變（`npm run perf:guard` 兩組保真 12 個數字一直沒變）。
+  - **第 6 步（外觀）停在第四輪盲評，等使用者看圖**（WORKLOG ES、ET、EU；開案與評分錨點 `docs/plans/render-arch/look.md`）。對照板 `docs/plans/render-arch/look/board_terrain_r4.jpg`、`board_units_r4.jpg`，評審報告 `judge_r4_a.txt`、`judge_r4_b.txt`。過的：體積 4、地塊可讀性 4、單位本體 3～4、影子四個地形 3。**三格 2 分**：沙漠的影子（保底把淺色沙地的影子抬得太淡）、冰原的材質（缺沿落差分布的霜：要把鄰格高度帶進地塊的 instance 才做得出頂面崖邊那一圈）、戰鬥中的單位可讀性（樹冠淡出只開在頭肩；飛行的法師懸浮在棋座上方、看不出站哪一格，舊管線也一樣）。指揮裁定外觀全部延後到效能救回來之後；零件光、泛光、調色、陰影相機貼合可見範圍都還沒做。
+  - **效能不過關（最優先）**：過關表的硬條件在最重的固定回放沒過，第 4 步做完時就沒過（之前每一步跑的 `ios:sim` 是約 10 人的隨機展示局，量不到）。閘門 `npm run r3d:bench-gate`（先 `npm run build`，包在 `npm run perf:heavy -- --what=<名> -- npm run r3d:bench-gate` 裡；`MEASUREMENT.md` §9）**現在是紅的，這是預期**：
+
+    | 回放 | 繪製呼叫中位數（門檻） | 貼圖加 renderbuffer 峰值（上限 192 MB） |
+    | :-- | :-- | :-- |
+    | 20 人 | 451（90） | 179 |
+    | 40 人 | 1,037（140） | 220 |
+    | 40 人加奧義 | 2,472（140） | 240（另一次量測 240～256） |
+
+    FPS（內顯跑手機畫布、CPU 降速 2 倍）：最重回放 23（判紅線 30、警戒線 45），RTX 4070 也只有 22，瓶頸在 CPU。量測報告 `docs/plans/render-arch/measure-fixed-replays.md`、`measure-cpu-breakdown.md`。
+  - **CPU 拆解的結論**（最重回放一幀）：three 提交 40%（其中 uniform 上傳約一半）、記錄端 22%（記錄畫布的攔截 55%、舊 painter 本身 38%）、模擬 9%、疊層 5%。橋那一層不畫（記錄照跑）16.7 → 32 FPS；整個橋不跑 49。所以只做合批的上限約 32，記錄端也要降。每幀和上一幀相同的紀錄只有 6.6～12.3%（「不變的不重錄」不做）。貼地鋪設整段只花 1.85 ms；危害區（逐格重跑 painter，一場 118 萬筆）是記錄端的大宗。舊管線同條件 8～12 FPS。**替身的絕對 FPS 會漂（同一個 dist 兩天差過三成），只在同一趟內比。**
+  - **下一步：ADR 0040 的三包，依序做**（`docs/adr/0040-painter-bridge-batching-atlas-and-recording.md`；設計草稿 `docs/plans/render-arch/bridge-batching.md` §2、§4 有做法與拆包，是 Opus 只讀線寫的，沒有量測；它的 B1～B5 編號和 ADR 的 B1、B2 不是同一組）：
+    1. **A 合批與圖集**。A1（GL 側：裁切改成每筆四邊形的資料、寫進浮點資料貼圖；`source-over` 與 `lighter` 共用一個混合狀態；切段只看混合、寫不寫深度、貼圖物件）→ A2（來源圖進固定頁數的貼圖陣列圖集，鍵是零件鍵不是畫布物件，戰鬥中不淘汰不重傳，放不下的改當獨立貼圖並計數）。圖集先照峰值 192 MB 算頁數，頁數與尺寸做成一個有名字的預算值（一處可調）。**A1 的紅色驗收還沒寫**：規格在草稿 §4「方案 A」那張表（要改寫 `tests/Render3DBridge.test.ts` 裡描述現行切段與 uniform 裁切的幾條；先由主席在 `engine/render3d/bridge/` 放一個 `bridgeSampling.ts` 當 A1、A2 之間的介面）。做法：主席寫斷言規格 → 一個 Sonnet 先寫成測試、主席審 → 另一個 Sonnet 實作（不准改驗收）。畫面不變的證明：同一份固定回放同一個 tick 凍結，合批前後逐像素比（每通道差 ≤ 1／255），加 `r3d:capture-check`、`r3d:drape-check`、`r3d:xray-check`、兩種 `runtime-smoke`、`e2e:ui:r3d`、`perf:guard`。
+    2. **B1 危害區每種每幀只記一次、逐格複製紀錄加位移**（和鋪設現在的做法一樣）。開工先讀 `HazardPainter` 確認輸出在不同格之間只差位移；不成立的種類照舊逐格跑，並寫進 ADR 0040 的後果。驗收：`r3d:capture-check` 逐筆對上舊管線。
+    3. **B2 橋自己的輕量記錄畫布**。「一次 Canvas 2D 呼叫怎麼變成一筆紀錄」的規則只能有一份（抽共用核心，橋的記錄畫布與 `lighting/MaskRecorder` 都用它）；舊打光通道的行為不得變。
+    每包做完跑 `r3d:bench-gate`，用同一趟的對照寫出實得與上限（32／49）的差。
+  - **剪影拿掉模板緩衝：做到一半被中止，沒審、沒併**。背景：第 6 步的剪影那一包（`6448ec68`）讓場景緩衝多了模板，20 人回放內顯 95.6 → 67.9 FPS；只拿掉模板就回到 85.6。派了一個 Sonnet 在 `C:\Git\_wt_r3d_nostencil`（從 `030ae1c6` 開）改成不用模板的做法，11-30 深夜收尾時中止：那個資料夾有 12 個檔的未 commit 改動（`engine/render3d/backend/Backend.ts`、`bridge/BridgeLayer.ts`、`bridge/bridgeShader.ts`、`scene/units/UnitXray.ts`、`UnitLayer.ts`、`UnitMaterial.ts`、`Render3D.ts`、`constants/render3d.ts`、`RenderSpec.ts`、兩個測試、`tools/ui-e2e/r3d-xray-check.mjs`），**沒有報告、沒跑完驗收，狀態未知**。接手時二選一：讀它的 diff 判斷能不能接著做，或丟掉重派（派工單的要求：畫面行為不變、單位擋單位與自己擋自己不出剪影、`r3d:xray-check` 加兩種擺法、FPS 改前改後交錯量）。**這一包和 A1 動同一批檔，要先做完它再開 A1。**
+  - **單位那一側另開一案**（排在橋的三包之後）：只靠橋過不了「40 隻 ≤ 140 次繪製」，不含橋時 40 隻就約 145 次（單位本體、陰影、剪影各 40）。設計草稿在分支 `claude/bridge-batching-design-da0b13` 的 `1c99e6f5`，檔名 `unit-batching.md`（在那條分支的 docs/plans/render-arch/ 底下），**還沒併進這條分支**（用 `git show` 讀那個 commit 裡的這個檔）；它讀的是有模板時的剪影寫法，模板拿掉後那一節要重看。**和 ADR 0037 不符、還沒處理的**：0037 寫「自寫著色器集中在 `engine/render3d/backend/`」，現在 `engine/render3d/bridge/bridgeShader.ts`、`engine/render3d/scene/terrain/TerrainShading.ts`、`engine/render3d/scene/units/UnitMaterial.ts` 都在別處；開這一案的 ADR 時一併決定搬檔或修訂那一條，不要順手搬。
+  - **等使用者決定的**：一、過關表的記憶體有兩列，「常駐 ≤ 128 MiB」與「換場峰值 ≤ 192 MiB」；圖集是一開始就配好的記憶體，橋以外各項已約 104.5 MB（單位圖集 53.3、renderbuffer 30.5、其他場景貼圖 16.7、陰影圖 4.0），對常駐那一列放不下任何圖集。先照 192 做，做完實量兩個數字；常駐那一列過不了時的選項（圖集頁數減少、單位圖集降到 512² 約省 40 MB、MSAA 4→2 省 14 MB、零件圖長邊上限 512 約省 30 MB）都會動畫質，要問使用者。二、最重回放要多少 FPS 才算過：警戒線 45 是用試作頁校準的，要等實機校準，現在不動門檻。三、第 6 步那三格 2 分怎麼處理（看對照板）。
+  - **已知的小問題**：`r3d:drape-check` 偶發 `badClip=1`（一筆鋪設紀錄自帶的裁切加六角超過 12 個半平面；A1 把裁切改成每筆資料時一起看）；`r3d:bench-gate` 的 FPS 比值在 20 人、40 人兩份雜訊很大，只有最重那份穩；舊管線在替身上每約 15 秒停頓 1～7 秒（沒查）；`ios:sim` 用隨機展示局，只當冒煙測試；橋的首次上傳每秒 8～16 次（警告）。
+  - **使用者仍有效的指示**：新渲染器留在支線、全部做完驗過再一次上（半成品不合併進 `main`）；`main` 有 46 個 commit 沒 push（四條非渲染線），畫面相關做完再一起上；實機最後一起測；省 Fable：實作一律派 Sonnet 子代理，主席只做契約、紅色驗收與審 diff；Gemini 週池見底（12/3 重設），不派 agy；Codex 只做只讀的視覺盲評。合併進 `main` 與 push 都要使用者同意、分開問。
+  - **獨立 clone（都在 `C:\Git`，各有一份實體的 `node_modules`，不是 junction，可以直接刪資料夾；刪之前當下重查有沒有工作階段在用）**：做完、內容已經審過併進這條分支，可以刪：`_wt_r3d_units`、`_wt_r3d_bench`、`_wt_r3d_cap`、`_wt_r3d_gl`、`_wt_r3d_drape`（第 3、4 步）、`_wt_r3d_look`、`_wt_r3d_unitlook`、`_wt_r3d_look2`、`_wt_r3d_fix1`、`_wt_r3d_xray`、`_wt_r3d_shadow`、`_wt_r3d_xray2`（第 6 步）、`_wt_r3d_gate`（閘門）。**先別刪**：`_wt_r3d_nostencil`（上面那包做到一半的改動只在這裡）；`_wt_r3d_meas`（量測的原始輸出與一次性腳本 `tools/ui-e2e/out/meas.mjs`、`meas3.mjs`、`analyze.mjs`、`meas/`、`cpu/`、`bisect/`，沒進版控；`bench-gate` 已經把量法收進版控，確定不需要原始 JSON 再刪）、`_wt_r3d_meas_s4`（第 4 步 `ac218d3b` 的對照版本，重量對照時要用）。收尾時這台機器上有 15 個 `msedge.exe` 行程，分不出哪些是被中止的子代理留下的無頭瀏覽器、哪些是使用者自己的，沒有動。
 - **為什麼**：iPhone 14 Pro 上線上版打光開啟時 0.6 FPS、分頁被殺（11-29 實測；原因是「2D 畫布 → WebGL 貼圖」在 WebKit 要整張讀回，`docs/plans/ios-webgl-research.md`）；使用者另要求視覺不比 Cinderwatch 差、技術限制全面取消。線上版在新渲染器上線前仍會卡（使用者知情，不還原、不修舊管線）。
 - **決定了什麼**：three.js r187、WebGL2 基線、預設 `WebGLRenderer`；地塊與單位是真的 3D（單位用 KayKit 原模型加陣營皮膚）；現有的特效、格線標示、詠唱法陣等 painter 不重寫，經「畫家橋」記錄後畫成有深度的 GL 四邊形；HUD 留在 2D 疊在上面。三方（Fable、agy、Codex）研究兩輪的共識與簽署在開案書 §3。
 - **流程（使用者 11-29 晚、11-30）**：全部搬進新渲染器（`engine/render3d/`，旗標 `?r3d=1`）再量測與最佳化，中途不設實機關卡。其餘用自動的架構檢查與替身量測；使用者不要每次都拿手機跑。**11-30 上午使用者再改**（「最後一起測」「長鏈跑完畫面重構吧」「先不堆，畫面相關都作完再說」）：實機只在第 7 步做完後測一次，量測點 A、B 先用替身（`ios:sim`、內顯跑手機畫布尺寸、固定回放）記數字；第 4 → 5 → 6 → 7 步連續做（都接在 `feat/r3d-bridge` 這條線往下，每步寫 WORKLOG 並回報數字），第 6 步照 `art-benchmark` 定標、對照板、Codex 只讀盲評。**`main` 有 46 個 commit 沒 push（四條非渲染線），使用者 11-30：畫面相關做完再一起上。** 會停下來問的只有：貼圖記帳實量超過 192 MB 且要犧牲畫質才壓得下、要推翻 0037／0038 的其他條文、同一包兩次不及格且查不出原因、第 7 步做完。
