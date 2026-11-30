@@ -17,6 +17,10 @@
 // ║  [ARCH] 裁切：那一段的半平面（2D 世界 px）當 uniform，     ║
 // ║  片段著色器用頂點帶的 2D 世界座標算，邊上做一個像素寬的    ║
 // ║  反鋸齒；沒有裁切的段不算。                                ║
+// ║  [ARCH] 障礙物那幾段多一件事：單位頭肩範圍內、擋在單位前面的 ║
+// ║  片段局部淡出（RevealZones，著色器 bridgeShader）；淡出用    ║
+// ║  uniform 做，不多切段、不多一次繪製；淡出到門檻以下的片段    ║
+// ║  整個丟掉，深度與模板也讓出來，後面的單位才不被它擋。        ║
 // ║  [ARCH] 不受光、不吃霧、不做色調映射（後製那一級做）；     ║
 // ║  輸出是線性色，進 HDR 場景緩衝。                           ║
 // ║  [ARCH] 材質與 group 重用：每幀不建立新的材質或陣列，      ║
@@ -38,7 +42,7 @@ import {
     type BlendingDstFactor,
     type Texture,
 } from 'three';
-import { R3D_BRIDGE, R3D_STENCIL } from '../../../constants/render3d';
+import { R3D_BRIDGE, R3D_STENCIL, R3D_UNIT } from '../../../constants/render3d';
 import {
     BRIDGE_PLANE_FLOATS,
     BridgeBlend,
@@ -46,6 +50,8 @@ import {
     type BridgeBlendKind,
     type BridgeFrame,
 } from '../../renderers/bridge/BridgeFrame';
+import { RevealZones } from '../scene/units/RevealZones';
+import { WorldSpace } from '../WorldSpace';
 import { BridgeGeometry } from './BridgeGeometry';
 import { BRIDGE_FRAGMENT_SHADER, BRIDGE_VERTEX_SHADER } from './bridgeShader';
 import { BRIDGE_INDICES_PER_QUAD } from './bridgeShared';
@@ -63,7 +69,12 @@ const BLEND_GAIN: Readonly<Record<BridgeBlendKind, number>> = {
     [BridgeBlend.SCREEN]: 1,
 };
 
-const SHADER_DEFINES = { MAX_CLIP_PLANES: R3D_BRIDGE.MAX_CLIP_PLANES };
+const SHADER_DEFINES = { MAX_CLIP_PLANES: R3D_BRIDGE.MAX_CLIP_PLANES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES };
+
+/** 淡出到最低時障礙物的不透明度倍數：低於 OBSTACLE_ALPHA_CUT（R3D_BRIDGE），所以中心整個丟掉、深度與模板讓出來 */
+const REVEAL_MIN_OPACITY = R3D_BRIDGE.OBSTACLE_ALPHA_CUT * R3D_UNIT.REVEAL_MIN_OF_CUT;
+/** 障礙物要比單位的地面線近多少才算擋在它前面（場景單位）：一個身體的厚度，同單位身上前層往前推的距離 */
+const REVEAL_FRONT_MARGIN = WorldSpace.groundLength(R3D_BRIDGE.UNIT_DEPTH_PX);
 
 interface GeometryGroup {
     start: number;
@@ -71,7 +82,7 @@ interface GeometryGroup {
     materialIndex: number;
 }
 
-function createBridgeMaterial(): ShaderMaterial {
+function createBridgeMaterial(zones: RevealZones): ShaderMaterial {
     const clipPlanes: Vector3[] = [];
     for (let i = 0; i < R3D_BRIDGE.MAX_CLIP_PLANES; i++) {
         clipPlanes.push(new Vector3());
@@ -86,6 +97,13 @@ function createBridgeMaterial(): ShaderMaterial {
             clipCount: { value: 0 },
             clipPlanes: { value: clipPlanes },
             alphaCut: { value: 0 },
+            // 淡出的範圍與地面線直接用 RevealZones 的陣列（同一份參照，UnitLayer 每幀寫、這裡不複製）
+            revealCount: { value: 0 },
+            revealZones: { value: zones.ellipses },
+            revealGroundZ: { value: zones.groundZ },
+            revealMin: { value: REVEAL_MIN_OPACITY },
+            revealCore: { value: R3D_UNIT.REVEAL_CORE_RATIO },
+            revealMargin: { value: REVEAL_FRONT_MARGIN },
         },
         transparent: true,
         depthTest: true,
@@ -122,6 +140,7 @@ export class BridgeLayer {
     public readonly group = new Group();
 
     private readonly textures: BridgeTextures;
+    private readonly reveal: RevealZones;
     private readonly geom = new BridgeGeometry();
     private readonly materials: ShaderMaterial[] = [];
     private readonly groupPool: GeometryGroup[] = [];
@@ -135,8 +154,10 @@ export class BridgeLayer {
         badState: 0,
     };
 
-    constructor(textures: BridgeTextures) {
+    /** @param reveal 單位的頭肩淡出範圍（Render3D 持有、UnitLayer.sync 每幀填；sync 時讀它的 count；沒給＝永遠沒有範圍） */
+    constructor(textures: BridgeTextures, reveal: RevealZones = new RevealZones()) {
         this.textures = textures;
+        this.reveal = reveal;
         this.quadMesh = new Mesh(this.geom.geometry, this.materials);
         this.quadMesh.frustumCulled = false;
         this.quadMesh.visible = false;
@@ -181,7 +202,7 @@ export class BridgeLayer {
 
             let mat = this.materials[i];
             if (!mat) {
-                mat = createBridgeMaterial();
+                mat = createBridgeMaterial(this.reveal);
                 this.materials.push(mat);
             }
 
@@ -195,6 +216,8 @@ export class BridgeLayer {
             mat.depthWrite = writesDepth;
             mat.stencilWrite = writesDepth;
             mat.uniforms.alphaCut.value = writesDepth ? R3D_BRIDGE.OBSTACLE_ALPHA_CUT : 0;
+            // 局部淡出只在障礙物那幾段（單位被它們擋住才需要露出來）
+            mat.uniforms.revealCount.value = writesDepth ? this.reveal.count : 0;
 
             if (run.clip === NO_BRIDGE_CLIP) {
                 mat.uniforms.clipCount.value = 0;

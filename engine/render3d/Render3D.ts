@@ -25,11 +25,15 @@
 // ║  畫家橋（ADR 0039：BridgeCapture 把特效、格線標示、棋座、  ║
 // ║  核心、狀態外觀、障礙物記成紀錄，BridgeLayer 畫成有深度的  ║
 // ║  四邊形）。橋的來源圖只在第一次用到時、包在載入窗裡上傳。  ║
+// ║  [ARCH] 單位的頭肩淡出範圍（RevealZones）由 UnitLayer.sync    ║
+// ║  每幀填、BridgeLayer 的著色器讀；探針 setRevealVisible 只給    ║
+// ║  量測工具用（關＝這一幀不收範圍）。                           ║
 // ║  [ARCH] 外觀（背景、霧、光、曝光、地塊配色）只由 BiomeLook  ║
 // ║  照 engine.currentScene.textureType 套用。                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
+import { RENDER_QUALITY } from '../../constants';
 import { R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
@@ -45,6 +49,7 @@ import { BridgeTextures, type BridgeTextureStats } from './bridge/BridgeTextures
 import { BiomeLook } from './lighting/BiomeLook';
 import { SceneLighting } from './lighting/SceneLighting';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
+import { RevealZones, type RevealInput } from './scene/units/RevealZones';
 import { UnitLayer, type UnitLayerInfo } from './scene/units/UnitLayer';
 import { UnitModelStore } from './scene/units/UnitModelStore';
 import { WorldSpace } from './WorldSpace';
@@ -93,6 +98,8 @@ interface Render3DProbe {
     setBridgeVisible(visible: boolean): void;
     /** 被擋住的單位的剪影畫不畫（檢查拍開與關的同一幀用；預設畫） */
     setXrayVisible(visible: boolean): void;
+    /** 障礙物擋住單位頭肩時局部淡出（RevealZones）開不開（檢查拍開與關的同一幀用；預設開） */
+    setRevealVisible(visible: boolean): void;
     simulateLoss(): boolean;
 }
 
@@ -110,6 +117,10 @@ export class Render3D {
     private readonly bridgeFrame = new BridgeFrame();
     private readonly bridgeTextures: BridgeTextures;
     private readonly bridge: BridgeLayer;
+    /** 單位的頭肩淡出範圍：UnitLayer.sync 每幀填，BridgeLayer 的著色器讀；開關只給量測工具用 */
+    private readonly reveal = new RevealZones();
+    private revealEnabled = true;
+    private readonly revealInput: RevealInput = { zones: this.reveal, centerX: 0, centerY: 0 };
     private readonly biomeLook: BiomeLook;
     /** 上一幀的真實時間（秒）；外觀內插用 */
     private lastRealTime: number | null = null;
@@ -126,6 +137,8 @@ export class Render3D {
     /** 受限裝置（觸控）：世界的 DPR 有自己的上限 */
     private readonly constrained = isMemoryConstrainedDevice();
     private worldScale = 1;
+    /** 世界的 DPR ÷ 零件圖烘焙用的 DPR（裝置的 DPR，上限 RENDER_QUALITY.MAX_DPR，不含品質降階）：畫家橋的大張來源圖照這個比例縮 */
+    private sourceScale = 1;
     private readonly viewCenter = { x: 0, y: 0 };
     private readonly scratch = new Vector3();
 
@@ -149,8 +162,8 @@ export class Render3D {
         };
         this.unitModels = new UnitModelStore(uploadInLoadWindow);
         this.units = new UnitLayer(this.unitModels);
-        this.bridgeTextures = new BridgeTextures(uploadInLoadWindow, () => this.worldScale);
-        this.bridge = new BridgeLayer(this.bridgeTextures);
+        this.bridgeTextures = new BridgeTextures(uploadInLoadWindow, () => this.sourceScale);
+        this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal);
         this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
@@ -187,7 +200,10 @@ export class Render3D {
         const tiles = renderer.tactical.gridCache;
         tiles.ensure(engine);
         this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
-        this.units.sync(pipeline.worldOps);
+        this.reveal.begin();
+        this.revealInput.centerX = center.x;
+        this.revealInput.centerY = center.y;
+        this.units.sync(pipeline.worldOps, this.revealEnabled ? this.revealInput : null);
         this.bridge.sync(this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame));
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);
@@ -212,6 +228,9 @@ export class Render3D {
         this.logicalW = lW;
         this.logicalH = lH;
         this.worldScale = this.constrained ? Math.min(1, R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED / dpr) : 1;
+        // 品質降階會把主畫布的 DPR 壓低（worldScale 回到 1），但零件圖仍是照裝置的 DPR 烘的：來源圖的縮放要對烘焙的 DPR 算
+        const bakeDpr = Math.min(window.devicePixelRatio || 1, RENDER_QUALITY.MAX_DPR);
+        this.sourceScale = this.constrained ? Math.min(1, (dpr * this.worldScale) / bakeDpr) : 1;
         const bW = Math.max(1, Math.round(pW * this.worldScale));
         const bH = Math.max(1, Math.round(pH * this.worldScale));
         if (this.bufferW !== bW || this.bufferH !== bH) {
@@ -279,6 +298,9 @@ export class Render3D {
             },
             setXrayVisible: (visible) => {
                 this.units.setXrayEnabled(visible);
+            },
+            setRevealVisible: (visible) => {
+                this.revealEnabled = visible;
             },
             simulateLoss: () => this.backend.simulateLoss(R3D_STATS.LOSS_RESTORE_DELAY_MS),
         };

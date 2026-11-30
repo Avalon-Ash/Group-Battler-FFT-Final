@@ -10,6 +10,7 @@ import {
 import { BridgeGeometry, uprightNudgePx } from '../engine/render3d/bridge/BridgeGeometry';
 import { BridgeTextures } from '../engine/render3d/bridge/BridgeTextures';
 import { BridgeLayer } from '../engine/render3d/bridge/BridgeLayer';
+import { RevealZones } from '../engine/render3d/scene/units/RevealZones';
 import { WorldSpace } from '../engine/render3d/WorldSpace';
 import { BridgeBlend, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, type BridgeQuad } from '../engine/renderers/bridge/BridgeFrame';
 import { PointerProjector } from '../engine/math/PointerProjector';
@@ -410,5 +411,31 @@ describe('BridgeLayer', () => {
         l.sync(frame);
         expect(l.mesh.visible).toBe(true);
         expect(l.mesh.geometry.groups.length).toBe(2);
+    });
+});
+
+describe('BridgeLayer 的障礙物局部淡出（RevealZones）', () => {
+    it('只有寫深度的障礙物段帶淡出範圍數；uniform 的陣列就是 RevealZones 的陣列；淡出到最低低於不透明度門檻', () => {
+        const zones = new RevealZones();
+        const textures = new BridgeTextures(() => { /* 不經 GL */ });
+        const l = new BridgeLayer(textures, zones);
+        zones.begin();
+        zones.add(10, 20, 30, 40, 1.5, 0, 0);
+        zones.add(15, 25, 30, 40, 2.5, 0, 0);
+        const frame = new BridgeFrame();
+        add(frame, { image: IMG_A, segment: BridgeSegment.OBSTACLE, blend: BridgeBlend.OVER });
+        add(frame, { image: IMG_B, segment: BridgeSegment.OBSTACLE, blend: BridgeBlend.ADD });
+        add(frame, { image: IMG_A, segment: BridgeSegment.VFX, blend: BridgeBlend.OVER });
+        l.sync(frame);
+        const mats = l.mesh.material as ShaderMaterial[];
+        expect(mats.map((m) => m.uniforms.revealCount.value)).toEqual([2, 0, 0]);
+        for (const m of mats) {
+            expect(m.uniforms.revealZones.value).toBe(zones.ellipses);
+            expect(m.uniforms.revealGroundZ.value).toBe(zones.groundZ);
+            expect(m.uniforms.revealMin.value).toBeLessThan(R3D_BRIDGE.OBSTACLE_ALPHA_CUT);
+        }
+        zones.begin();
+        l.sync(frame);
+        expect(mats.map((m) => m.uniforms.revealCount.value)).toEqual([0, 0, 0]);
     });
 });

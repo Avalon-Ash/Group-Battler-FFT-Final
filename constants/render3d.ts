@@ -326,6 +326,29 @@ export const R3D_UNIT = {
      */
     XRAY_DEPTH_OFFSET_FACTOR: -1,
     XRAY_DEPTH_OFFSET_UNITS: -4,
+    /**
+     * 剪影的陣營色（新渲染器；舊管線的白色剪影 UNIT_SPRITE.silhouetteFill、silhouetteAlpha 不動）：
+     * 顏色＝單位的陣營色（getAgentSkin(agent).pedestal.topBase，三個以上陣營時是換色後的，同一個入口）往白色混這個比例（0＝純陣營色、1＝純白），
+     * 不透明度＝XRAY_ALPHA。起始值要讓剪影在深色的樹冠與暗色的柱壁上都看得出來，同時分得出紅藍。
+     */
+    XRAY_TINT_WHITE_MIX: 0.15,
+    XRAY_ALPHA: 0.65,
+    /** 障礙物局部淡出（RevealZones）：同時最多處理幾隻單位（超過的取離畫面中心近的） */
+    REVEAL_MAX_ZONES: 8,
+    /**
+     * 淡出範圍（以單位頭肩為中心的橢圓，2D 世界像素，隨單位的頭頂高度 projectionHeadHeight 縮放）：
+     * 半寬、半高各是頭頂高度的這個倍數；中心在頭頂往下 CENTER_DROP 倍頭頂高度（頭加肩的中間）；
+     * 橢圓內半徑的 CORE_RATIO 以內淡到最低，往外柔邊淡回不變。
+     */
+    REVEAL_RX_RATIO: 0.6,
+    REVEAL_RY_RATIO: 0.5,
+    REVEAL_CENTER_DROP: 0.2,
+    REVEAL_CORE_RATIO: 0.45,
+    /**
+     * 淡到最低時障礙物的不透明度＝OBSTACLE_ALPHA_CUT（R3D_BRIDGE）的這個比例。小於 1 才會低於門檻：
+     * 低於門檻的片段整個丟掉（深度與模板也讓出來，後面的單位不被它擋），所以中心是透空的，邊緣柔邊半透明。
+     */
+    REVEAL_MIN_OF_CUT: 0.5,
 } as const;
 
 /**

@@ -5,10 +5,12 @@
 //   UnitMerge：一隻角色的子網格併成一個 SkinnedMesh（一隻一個 draw call）。
 import { describe, it, expect } from 'vitest';
 import {
-    AnimationClip, Bone, BoxGeometry, BufferAttribute, DataTexture, EqualStencilFunc, GreaterDepth, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, MeshToonMaterial,
+    AnimationClip, Bone, BoxGeometry, BufferAttribute, Color, DataTexture, EqualStencilFunc, GreaterDepth, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, MeshToonMaterial,
     Object3D, OrthographicCamera, Skeleton, SkinnedMesh, VectorKeyframeTrack, Vector3,
 } from 'three';
+import { RevealZones } from '../engine/render3d/scene/units/RevealZones';
 import { UnitLayer } from '../engine/render3d/scene/units/UnitLayer';
+import { createXrayMaterial, xrayCssColor } from '../engine/render3d/scene/units/UnitXray';
 import { mergeUnit } from '../engine/render3d/scene/units/UnitMerge';
 import type { UnitModelSource, UnitPrototype } from '../engine/render3d/scene/units/UnitModelSource';
 import { computeUnitPose, createUnitPose } from '../engine/render3d/scene/units/UnitPose';
@@ -23,6 +25,7 @@ import { projectionHeadHeight } from '../data/units/appearance/projection';
 import { resolveBodyType } from '../data/units/appearance/bodyTypes';
 import type { UnitAnimName } from '../data/units/appearance/selectSpriteFrame';
 import { resolveUnitModel } from '../data/units/appearance/unitModels';
+import { FACTION_TINT } from '../data/units/factionTint';
 import { UNIT_SPRITE } from '../constants';
 import { R3D_SPACE, R3D_STENCIL, R3D_UNIT } from '../constants/render3d';
 import { AnimState, Role, Team } from '../types';
@@ -404,9 +407,9 @@ describe('單位場景層 UnitLayer', () => {
 describe('被擋住的剪影 UnitXray', () => {
     const xrayMeshes = (layer: UnitLayer) => layer.xrayGroup.children as Mesh[];
 
-    it('每隻單位一個剪影網格，掛在剪影群組（不在單位的根底下）、共用主網格的幾何與骨架；材質全場共用一個', () => {
+    it('每隻單位一個剪影網格，掛在剪影群組（不在單位的根底下）、共用主網格的幾何與骨架；同陣營色的單位共用一個材質（每個陣營色一個，不是每隻一個）', () => {
         const a = agent('xa', Team.BLUE, 0, 0);
-        const b = agent('xb', Team.RED, 1, 0);
+        const b = agent('xb', Team.BLUE, 1, 0);
         const { source } = fakeSource(ALL_FILES);
         const layer = new UnitLayer(source);
         layer.sync(opsFor([a, b]).list);
@@ -421,15 +424,15 @@ describe('被擋住的剪影 UnitXray', () => {
         expect(mine.material).not.toBe(body.material);
     });
 
-    it('剪影的規則照舊管線：活著、沒出界才顯示；全場開關關掉就都不顯示；顏色與透明度讀 UNIT_SPRITE', () => {
+    it('剪影的規則照舊管線：活著、沒出界才顯示；全場開關關掉就都不顯示；顏色與透明度是陣營色往白色混 XRAY_TINT_WHITE_MIX、XRAY_ALPHA', () => {
         const a = agent('xv', Team.BLUE, 0, 0);
         const { source } = fakeSource(ALL_FILES);
         const layer = new UnitLayer(source);
         layer.sync(opsFor([a]).list);
         const [mesh] = xrayMeshes(layer);
         const material = mesh.material as MeshBasicMaterial;
-        expect(material.opacity).toBe(UNIT_SPRITE.silhouetteAlpha);
-        expect(material.color.getHexString()).toBe(UNIT_SPRITE.silhouetteFill.replace('#', ''));
+        expect(material.opacity).toBe(R3D_UNIT.XRAY_ALPHA);
+        expect(material.color.getHexString()).toBe(createXrayMaterial(xrayCssColor(a)).color.getHexString());
         expect(mesh.visible).toBe(true);
         layer.setXrayEnabled(false);
         layer.sync(opsFor([a]).list);
@@ -557,5 +560,90 @@ describe('模型合併 mergeUnit', () => {
         const root = new Group();
         root.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial()));
         expect(mergeUnit(root, null)).toBeNull();
+    });
+});
+
+describe('剪影的陣營色與障礙物局部淡出（UnitXray、RevealZones）', () => {
+    const LOOKS = [
+        { skinTeam: Team.BLUE, hue: null },
+        { skinTeam: Team.RED, hue: null },
+        ...FACTION_TINT.HUES.map((hue) => ({ skinTeam: Team.BLUE, hue })),
+    ];
+
+    it('剪影色取自陣營外觀的唯一入口：藍方偏藍、紅方偏紅，三個以上陣營的每個外觀色都不一樣', () => {
+        const blue = createXrayMaterial(xrayCssColor(agent('cb', Team.BLUE, 0, 0))).color;
+        const red = createXrayMaterial(xrayCssColor(agent('cr', Team.RED, 0, 0))).color;
+        expect(blue.b).toBeGreaterThan(blue.r);
+        expect(red.r).toBeGreaterThan(red.b);
+        const seen = new Set<string>();
+        for (const look of LOOKS) {
+            const a = agent(`look${seen.size}`, look.skinTeam, 0, 0);
+            a.look = look;
+            seen.add(xrayCssColor(a));
+        }
+        expect(seen.size, `${LOOKS.length} 個外觀的剪影色互不相同`).toBe(LOOKS.length);
+    });
+
+    it('剪影材質每個陣營色一個：陣營色往白色混 XRAY_TINT_WHITE_MIX、不透明度 XRAY_ALPHA；換外觀就換材質', () => {
+        const a = agent('ta', Team.BLUE, 0, 0);
+        const b = agent('tb', Team.RED, 1, 0);
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        layer.sync(opsFor([a, b]).list);
+        const meshes = layer.xrayGroup.children as Mesh[];
+        expect(meshes.length).toBe(2);
+        expect(meshes[0].material).not.toBe(meshes[1].material);
+        const mine = (meshes.find((m) => (m as SkinnedMesh).skeleton === meshOf(layer, a).skeleton)!).material as MeshBasicMaterial;
+        const want = new Color(xrayCssColor(a));
+        expect(mine.color.r).toBeCloseTo(want.r + (1 - want.r) * R3D_UNIT.XRAY_TINT_WHITE_MIX, 5);
+        expect(mine.color.b).toBeCloseTo(want.b + (1 - want.b) * R3D_UNIT.XRAY_TINT_WHITE_MIX, 5);
+        expect(mine.opacity).toBe(R3D_UNIT.XRAY_ALPHA);
+        const before = meshes.map((m) => m.material);
+        a.look = { skinTeam: Team.BLUE, hue: FACTION_TINT.HUES[0] };
+        layer.sync(opsFor([a, b]).list);
+        const mesh = meshes.find((m) => (m as SkinnedMesh).skeleton === meshOf(layer, a).skeleton)!;
+        expect(mesh.material).not.toBe(before[meshes.indexOf(mesh)]);
+    });
+
+    it('RevealZones：沒滿全收；滿了只留離畫面中心近的；begin 清空', () => {
+        const zones = new RevealZones();
+        const max = R3D_UNIT.REVEAL_MAX_ZONES;
+        for (let i = 0; i < max; i++) zones.add(100 + i, 0, 10, 5, i, 0, 0);
+        expect(zones.count).toBe(max);
+        zones.add(5000, 0, 10, 5, 99, 0, 0);
+        expect(zones.count).toBe(max);
+        expect(zones.groundZ.includes(99), '最遠的不進來').toBe(false);
+        zones.add(1, 0, 10, 5, 77, 0, 0);
+        expect(zones.count).toBe(max);
+        expect(zones.groundZ.includes(77), '更近的換掉最遠的').toBe(true);
+        expect(zones.groundZ.includes(max - 1), '被換掉的是最遠的那個').toBe(false);
+        zones.begin();
+        expect(zones.count).toBe(0);
+    });
+
+    it('UnitLayer.sync 帶 RevealInput：每隻活著的單位一個頭肩橢圓與腳下地面線；屍體與沒帶輸入都沒有', () => {
+        const a = agent('ra', Team.BLUE, 1, 0);
+        const b = agent('rb', Team.RED, 3, 2);
+        const dead = agent('rc', Team.RED, 4, 4);
+        dead.hp = 0; dead.deathTimer = 0.2;
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        const zones = new RevealZones();
+        const { list, frames } = opsFor([a, b, dead]);
+        layer.sync(list);
+        expect(zones.count, '沒帶輸入就不收').toBe(0);
+        zones.begin();
+        layer.sync(list, { zones, centerX: 0, centerY: 0 });
+        expect(zones.count).toBe(2);
+        const frame = frames.get(a)!;
+        const pose = computeUnitPose(frame, T, createUnitPose());
+        const headHeight = projectionHeadHeight(resolveBodyType(a));
+        const slot = zones.groundZ.indexOf(layer.rootOf(a)!.position.z);
+        expect(slot, '地面線＝單位根的場景 Z').toBeGreaterThanOrEqual(0);
+        const e = zones.ellipses[slot];
+        expect(e.x).toBeCloseTo(frame.footX, 9);
+        expect(e.y).toBeCloseTo(frame.drawY - pose.airPx - headHeight * (1 - R3D_UNIT.REVEAL_CENTER_DROP), 9);
+        expect(e.z).toBeCloseTo(headHeight * R3D_UNIT.REVEAL_RX_RATIO, 9);
+        expect(e.w).toBeCloseTo(headHeight * R3D_UNIT.REVEAL_RY_RATIO, 9);
     });
 });

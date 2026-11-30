@@ -11,6 +11,8 @@
 // ║  [ARCH] 動作由狀態導出：每幀把 clip 的時間直接設成         ║
 // ║  pose 給的值再求值，不用 mixer 累加 dt、不做交叉淡入       ║
 // ║  （暫停、倍速、seek、回放才對得上）。                      ║
+// ║  [ARCH] sync 帶 RevealInput 時，每隻 isOcclusionVisible 的     ║
+// ║  單位把頭肩橢圓與腳下地面線收進 RevealZones（障礙物淡出）。    ║
 // ║  [ARCH] 被擋住的剪影（UnitXray）每隻一個網格，共用主網格的   ║
 // ║  幾何與骨架；顯示與否只看 Agent 的活著、出界（舊管線規則）。 ║
 // ║  [ARCH] 只讀不寫 Agent 與 UnitFrame。                      ║
@@ -42,7 +44,8 @@ import { WorldSpace } from '../../WorldSpace';
 import { cloneUnitMaterial } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
 import { computeUnitPose, createUnitPose } from './UnitPose';
-import { addXrayMeshes, createXrayMaterial } from './UnitXray';
+import type { RevealInput } from './RevealZones';
+import { addXrayMeshes, createXrayMaterial, isOcclusionVisible, xrayCssColor } from './UnitXray';
 
 /** 探針（window.__R3D__.info().units）與測試讀的統計；每次 sync 重算 */
 export interface UnitLayerInfo {
@@ -74,6 +77,10 @@ interface UnitInstance {
     readonly meshCount: number;
     /** 被擋住時畫的剪影網格（UnitXray）；開關由 UnitLayer 依「活著」與全場開關設 */
     readonly xray: readonly Mesh[];
+    /** 剪影現在用的陣營色（CSS 色碼）與據以算出它的陣營、外觀（換了才重算，免得每幀查皮膚） */
+    xrayCss: string;
+    xrayTeam: Agent['team'];
+    xrayLook: Agent['look'];
     activeAction: AnimationAction | null;
     seen: number;
 }
@@ -99,7 +106,8 @@ export class UnitLayer {
         keptParts: 0,
     };
     private syncGen = 0;
-    private readonly xrayMaterial: MeshBasicMaterial = createXrayMaterial();
+    /** 剪影材質：每個陣營色一個（鍵是 CSS 色碼），同色的單位共用 */
+    private readonly xrayMaterials = new Map<string, MeshBasicMaterial>();
     private xrayEnabled = true;
 
     constructor(source: UnitModelSource) {
@@ -116,8 +124,11 @@ export class UnitLayer {
         return this.stats.drawn;
     }
 
-    /** 照這一幀的 op 更新場景：逐一讀 UNIT／CORPSE op（op.unitFrame、op.time），其餘型別跳過 */
-    public sync(frame: RenderOpsView): void {
+    /**
+     * 照這一幀的 op 更新場景：逐一讀 UNIT／CORPSE op（op.unitFrame、op.time），其餘型別跳過。
+     * reveal 不是 null 時，順便把每隻有剪影的單位的頭肩範圍收進 reveal.zones（障礙物局部淡出用）。
+     */
+    public sync(frame: RenderOpsView, reveal: RevealInput | null = null): void {
         const gen = ++this.syncGen;
         let ops = 0;
         let drawn = 0;
@@ -155,7 +166,7 @@ export class UnitLayer {
                 inst = undefined;
             }
             if (!inst) {
-                inst = this.createInstance(choice.file, proto);
+                inst = this.createInstance(choice.file, proto, agent);
                 this.instances.set(agent, inst);
                 this.group.add(inst.root);
             }
@@ -163,7 +174,8 @@ export class UnitLayer {
 
             WorldSpace.fromUnitFrame(unitFrame, pose.airPx, inst.root.position);
             inst.root.rotation.set(0, pose.yawRad, 0);
-            const scale = WorldSpace.heightLength(projectionHeadHeight(resolveBodyType(agent))) / R3D_UNIT.MODEL_HEAD_TOP;
+            const headHeight = projectionHeadHeight(resolveBodyType(agent));
+            const scale = WorldSpace.heightLength(headHeight) / R3D_UNIT.MODEL_HEAD_TOP;
             inst.root.scale.setScalar(scale);
 
             this.applyAnimation(inst, pose.anim, pose.progress, pose.loopTime);
@@ -177,10 +189,21 @@ export class UnitLayer {
             }
             inst.material.emissiveIntensity = R3D_UNIT.MIN_LIGHT + pose.flash * R3D_UNIT.HIT_FLASH_GAIN;
 
-            // 剪影的規則照舊管線（UnitRenderSystem.drawSilhouette）：活著、沒出界才有
-            const xrayOn = this.xrayEnabled && agent.hp > 0 && !agent.fullyDead && !agent.outOfBounds;
+            // 剪影的規則照舊管線（UnitRenderSystem.drawSilhouette）：活著、沒出界才有；局部淡出用同一個條件
+            const occludable = isOcclusionVisible(agent);
+            const xrayOn = this.xrayEnabled && occludable;
+            if (inst.xrayTeam !== agent.team || inst.xrayLook !== agent.look) this.retintXray(inst, agent);
             for (const mesh of inst.xray) {
                 if (mesh.visible !== xrayOn) mesh.visible = xrayOn;
+            }
+            if (reveal && occludable) {
+                // 淡出範圍：以頭肩為中心的橢圓（2D 世界座標；腳底畫在 (footX, drawY − 離地高度)，頭頂再往上一個頭頂高度）
+                const headY = unitFrame.drawY - pose.airPx - headHeight * (1 - R3D_UNIT.REVEAL_CENTER_DROP);
+                reveal.zones.add(
+                    unitFrame.footX, headY,
+                    headHeight * R3D_UNIT.REVEAL_RX_RATIO, headHeight * R3D_UNIT.REVEAL_RY_RATIO,
+                    inst.root.position.z, reveal.centerX, reveal.centerY,
+                );
             }
 
             drawn++;
@@ -227,7 +250,8 @@ export class UnitLayer {
         for (const [agent, inst] of this.instances) {
             this.removeInstance(agent, inst);
         }
-        this.xrayMaterial.dispose();
+        for (const material of this.xrayMaterials.values()) material.dispose();
+        this.xrayMaterials.clear();
         this.stats.ops = 0;
         this.stats.drawn = 0;
         this.stats.pending = 0;
@@ -238,7 +262,28 @@ export class UnitLayer {
         this.stats.keptParts = 0;
     }
 
-    private createInstance(file: string, prototype: UnitPrototype): UnitInstance {
+    /** 這個陣營色的剪影材質（第一次用到才建） */
+    private xrayMaterialFor(css: string): MeshBasicMaterial {
+        let material = this.xrayMaterials.get(css);
+        if (!material) {
+            material = createXrayMaterial(css);
+            this.xrayMaterials.set(css, material);
+        }
+        return material;
+    }
+
+    /** 陣營或外觀換了（換局、換色）：剪影改用新的陣營色 */
+    private retintXray(inst: UnitInstance, agent: Agent): void {
+        inst.xrayTeam = agent.team;
+        inst.xrayLook = agent.look;
+        const css = xrayCssColor(agent);
+        if (css === inst.xrayCss) return;
+        inst.xrayCss = css;
+        const material = this.xrayMaterialFor(css);
+        for (const mesh of inst.xray) mesh.material = material;
+    }
+
+    private createInstance(file: string, prototype: UnitPrototype, agent: Agent): UnitInstance {
         const root = cloneSkinned(prototype.root);
         const material = cloneUnitMaterial(prototype.material);
         let meshCount = 0;
@@ -252,13 +297,14 @@ export class UnitLayer {
             mesh.frustumCulled = false;
             meshCount++;
         });
-        const xray = addXrayMeshes(root, material, this.xrayMaterial, this.xrayGroup);
+        const xrayCss = xrayCssColor(agent);
+        const xray = addXrayMeshes(root, material, this.xrayMaterialFor(xrayCss), this.xrayGroup);
         const mixer = new AnimationMixer(root);
         const actions: Partial<Record<UnitAnimName, AnimationAction>> = {};
         for (const [name, clip] of Object.entries(prototype.clips) as [UnitAnimName, AnimationClip | undefined][]) {
             if (clip) actions[name] = mixer.clipAction(clip);
         }
-        return { file, prototype, root, material, mixer, actions, meshCount, xray, activeAction: null, seen: this.syncGen };
+        return { file, prototype, root, material, mixer, actions, meshCount, xray, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, seen: this.syncGen };
     }
 
     private applyAnimation(inst: UnitInstance, anim: UnitAnimName, progress: number | null, loopTime: number): void {
