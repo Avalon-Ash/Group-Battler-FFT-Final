@@ -18,6 +18,7 @@
 // ║  [ARCH] 貼地鋪設與懸空平面（DRAPE，BridgeDrape）：TERRAIN  ║
 // ║  op 畫完格線標示之後依序接鋪設；施法者格不在本幀 TERRAIN   ║
 // ║  op 時於 op 迴圈結束後補 emit 懸空平面。                   ║
+// ║  [ARCH] 棋座（PEDESTAL）的水平面＝腳下高度，不推算。       ║
 // ║  [ARCH] 單位身上的貼地零件可以浮在空中（護盾的環、頭頂的   ║
 // ║  光圈）：它畫在腳底上方多高，水平面就在地面上方多高        ║
 // ║  （planeY＝腳下高度＋max(0, 腳底的繪製 Y − 四邊形中心的    ║
@@ -106,7 +107,8 @@ export class BridgeCapture {
                     const floorY = frame ? frame.drawY : op.ty;
 
                     units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'PEDESTAL', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
-                    this.flush(rec, rec.end(), out, floorY, BridgeSegment.PEDESTAL, groundY, uprightY);
+                    // 棋座貼在腳下那一格的地面：不套「懸空的貼地零件」的高度推算（它的圖畫在腳底上方幾 px，推算會把它抬到小腿）
+                    this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.PEDESTAL, groundY, uprightY);
 
                     units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'CORE_BEHIND', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
                     this.flush(rec, rec.end(), out, floorY, BridgeSegment.CORE_BEHIND, groundY, uprightY);

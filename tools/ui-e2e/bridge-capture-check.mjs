@@ -225,8 +225,8 @@ async function runSeed(seed) {
                 if (!Number.isFinite(q.planeY)) { bump(q.plane === BridgePlane.GROUND ? M.badGround : M.badUpright, `${seg}:NaN`); continue; }
                 if (q.plane === BridgePlane.GROUND) {
                     if (UNIT_SEGS.includes(seg)) {
-                        // 單位身上的：某隻單位的腳下高度＋中心畫在腳底上方多高（狀態零件層用不含轉場位移的腳底）
-                        const ok = visibleFrames.some((f) => Math.abs(f.groundH + Math.max(0, (seg === 'STATUS' ? f.floorY : f.drawY) - cy) - q.planeY) < 0.05);
+                        // 單位身上的：某隻單位的腳下高度＋中心畫在腳底上方多高（狀態零件層用不含轉場位移的腳底）；棋座貼地，就是腳下高度
+                        const ok = visibleFrames.some((f) => Math.abs(f.groundH + (seg === 'PEDESTAL' ? 0 : Math.max(0, (seg === 'STATUS' ? f.floorY : f.drawY) - cy)) - q.planeY) < 0.05);
                         if (!ok) { bump(M.badGround, seg); note('ground', `${seg} planeY ${q.planeY.toFixed(2)} at ${cx.toFixed(1)},${cy.toFixed(1)} matches no unit's ground height + lift`); }
                     } else if (idle && seg !== 'VFX' && seg !== 'PROJECTILE') {
                         // 特效的貼地零件可以在空中（粒子自己的高度），不對地形
