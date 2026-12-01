@@ -25,7 +25,7 @@
 - **等證據才動**：H 戰士互彈（可以用回放錄下來重播）、F 擊殺播報、G 繞圈與逃跑未達標、D。
 
 **0. 換架構：世界改為全 3D 即時渲染（最優先；ADR 0035、0036、0037、0038）**
-- **▶▶ 2026-12-01 起從這裡接（取代下一條）**：新架構改走 `docs/plans/render-arch/seams.md`（繪製資料縫的開案書，等 Astra 審與顧問定案後開工）；為什麼改、證據與檢討在 `docs/plans/render-arch/coordination-2026-12-01.md`。ADR 0040 的三包、`recovery.md` 都不做。主線 12-01 已回退遮罩串流（線上 `4f49f6d9`），這條分支不得把 main 併回來。
+- **▶▶ 2026-12-01 起從這裡接（取代下一條）**：新架構改走 `docs/plans/render-arch/seams.md`（繪製資料縫的開案書，12-01 定案）；為什麼改、證據與檢討在 `docs/plans/render-arch/coordination-2026-12-01.md`。ADR 0040 的三包、`recovery.md` 都不做。主線 12-01 已回退遮罩串流（線上 `4f49f6d9`），這條分支不得把 main 併回來。
 - **▶ 新工作階段從這裡接（2026-11-30 深夜收尾；使用者：「都停掉寫交接我開新的SESSION」）**。下面這幾條是現況，比本節後面較舊的各條優先；細節在 `docs/WORKLOG.md` §2 EQ～EW。
   - **分支與 HEAD**：`feat/r3d-bridge`（接在 `feat/r3d-units` 的 `e366f915` 之後），沒合併、沒 push；HEAD 是寫這份交接的 commit，前一個程式 commit 是 `05146f7a`。主資料夾沒有未 commit 的改動（`.agent/` 是 agy 的探針設定，不進版控）。
   - **做完的**：第 1～5 步（地基、地形、單位、畫家橋、HUD 疊層；WORKLOG EM～ER）。新渲染器在旗標 `?r3d=1` 後面，預設路徑逐像素不變（`npm run perf:guard` 兩組保真 12 個數字一直沒變）。
