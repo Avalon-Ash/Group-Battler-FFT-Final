@@ -1,0 +1,72 @@
+{
+  "at": "2026-12-01T06:37:22.672Z",
+  "setup": {
+    "cells": {
+      "FIRE_FRONT": {
+        "tree": {
+          "q": -1,
+          "r": 1,
+          "px": -72,
+          "py": 20.784609690826528
+        },
+        "fire": {
+          "q": -1,
+          "r": 2
+        },
+        "footScreen": {
+          "x": 627.2,
+          "y": 499.8830632579853
+        }
+      },
+      "FIRE_BEHIND": {
+        "tree": {
+          "q": 1,
+          "r": 0,
+          "px": 72,
+          "py": 20.784609690826528
+        },
+        "fire": {
+          "q": 1,
+          "r": -1
+        },
+        "footScreen": {
+          "x": 972.8,
+          "y": 499.8830632579853
+        }
+      }
+    },
+    "spacingScreenPx": 99.76612651596724,
+    "cam": {
+      "x": 0,
+      "y": 1.6144876362833046e-14,
+      "zoom": 2.4
+    }
+  },
+  "result": {
+    "onVsOffPx": 0,
+    "cells": {
+      "FIRE_FRONT": {
+        "box": [
+          582,
+          410,
+          673,
+          515
+        ],
+        "offVsNohazInTreeBoxPx": 8179,
+        "onVsNohazInTreeBoxPx": 8179
+      },
+      "FIRE_BEHIND": {
+        "box": [
+          927,
+          410,
+          1018,
+          515
+        ],
+        "offVsNohazInTreeBoxPx": 2238,
+        "onVsNohazInTreeBoxPx": 2238
+      }
+    }
+  },
+  "failures": [],
+  "pageErrors": []
+}
