@@ -44,6 +44,7 @@ import { readHazardDirectMode, type HazardCheckStats, type HazardDirectModeKind 
 import type { RenderPipeline } from '../renderers/RenderPipeline';
 import { getRenderDpr, isMemoryConstrainedDevice } from '../renderers/RenderQuality';
 import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
+import { readBackendKnobs } from './backend/BackendKnobs';
 import { installUploadCounter, type UploadCounter, type UploadCounts } from './backend/UploadCounter';
 import type { BridgeAreaReport } from './bridge/BridgeAreaProbe';
 import { BridgeLayer, type BridgeLayerInfo } from './bridge/BridgeLayer';
@@ -77,6 +78,10 @@ interface Render3DProbe {
         cssW: number;
         cssH: number;
         hdr: boolean;
+        /** 多重取樣樣本數 */
+        msaa: number;
+        /** 現在生效的受限裝置世界 DPR 上限（預設 R3D_RESOLUTION；量測可覆寫） */
+        worldMaxDpr: number;
         contextLost: number;
         contextRestored: number;
         uploads: UploadCounts;
@@ -109,6 +114,8 @@ interface Render3DProbe {
     setBridgeEnabled(enabled: boolean): void;
     /** 3D 場景緩衝的寬高再乘這個倍率（量測像素量 vs 繪製成本用，預設 1）；只動緩衝，不動特效密度、零件尺寸級、橋的四邊形或畫質階層 */
     setBufferScale(scale: number): void;
+    /** 量測用：覆寫受限裝置的世界 DPR 上限（ `?bench=knobs`；sourceScale 跟著變） */
+    setWorldMaxDpr(dpr: number): void;
     /**
      * 帶裁切的橋四邊形收縮到裁切區域外框（BridgeCrop）開不開，以及外擴多少個緩衝像素（預設 R3D_BRIDGE.CROP_MARGIN_BUFFER_PX，
      * 可以給負值驗證「裁小了逐像素比對會紅」）；驗畫面不變與量測前後對照用，預設開。
@@ -167,6 +174,8 @@ export class Render3D {
     private worldScale = 1;
     /** 量測用的緩衝倍率（?bench=pixels 經探針設定；預設 1）。只乘在 GL 緩衝的寬高上，sourceScale 與品質階層都不讀它 */
     private bufferScale = 1;
+    /** 受限裝置的世界 DPR 上限；量測探針可覆寫 */
+    private worldMaxDpr: number = R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED;
     /** 世界的 DPR ÷ 零件圖烘焙用的 DPR（裝置的 DPR，上限 RENDER_QUALITY.MAX_DPR，不含品質降階）：畫家橋的大張來源圖照這個比例縮 */
     private sourceScale = 1;
     private readonly viewCenter = { x: 0, y: 0 };
@@ -181,7 +190,7 @@ export class Render3D {
         this.backend = createBackend(this.canvas, () => {
             this.uploads.noteRestore();
             this.bridgeTextures.invalidate();
-        });
+        }, readBackendKnobs());
         const uploadInLoadWindow = (texture: Texture): void => {
             this.uploads.beginLoad();
             try {
@@ -273,7 +282,7 @@ export class Render3D {
     private matchMainCanvas(main: HTMLCanvasElement, pW: number, pH: number, lW: number, lH: number, dpr: number): void {
         this.logicalW = lW;
         this.logicalH = lH;
-        this.worldScale = this.constrained ? Math.min(1, R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED / dpr) : 1;
+        this.worldScale = this.constrained ? Math.min(1, this.worldMaxDpr / dpr) : 1;
         // 品質降階會把主畫布的 DPR 壓低（worldScale 回到 1），但零件圖仍是照裝置的 DPR 烘的：來源圖的縮放要對烘焙的 DPR 算
         const bakeDpr = Math.min(window.devicePixelRatio || 1, RENDER_QUALITY.MAX_DPR);
         this.sourceScale = this.constrained ? Math.min(1, (dpr * this.worldScale) / bakeDpr) : 1;
@@ -309,6 +318,8 @@ export class Render3D {
                     cssW: rect.width,
                     cssH: rect.height,
                     hdr: this.backend.hdr,
+                    msaa: this.backend.msaa,
+                    worldMaxDpr: this.worldMaxDpr,
                     contextLost: loss.lost,
                     contextRestored: loss.restored,
                     uploads: this.uploads.read(),
@@ -355,6 +366,9 @@ export class Render3D {
             },
             setBufferScale: (scale) => {
                 this.bufferScale = scale > 0 ? scale : 1;
+            },
+            setWorldMaxDpr: (dpr) => {
+                this.worldMaxDpr = dpr > 0 ? dpr : R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED;
             },
             setBridgeEnabled: (enabled) => {
                 this.bridgeEnabled = enabled;

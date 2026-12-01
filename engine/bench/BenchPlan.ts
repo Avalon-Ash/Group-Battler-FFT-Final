@@ -10,6 +10,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BENCH_PARAM, BENCH_PLANS, type BenchGroup } from '../../data/bench/benchPlans';
+import type { BackendKnobs } from '../render3d/backend/BackendKnobs';
 import type { FrameStats } from './BenchStats';
 
 /** 網址參數解析的結果 */
@@ -40,6 +41,8 @@ export interface BenchGroupDetail {
     qualityTier: number;
     /** 場上存活的單位數：量測開始與結束時各讀一次（單位數欄位 units 是回放開局的總數，量測期間會陣亡，存活數才會變） */
     alive?: { start: number; end: number };
+    /** 這一組實際的場景緩衝設定（從 __R3D__.info() 讀）；舊管線與舊結果沒有 */
+    gl?: { sceneFormat: string; msaa: number; worldMaxDpr: number };
 }
 
 /** 一組量完的結果 */
@@ -86,6 +89,8 @@ export interface BenchEnv {
     rules: string;
     /** 畫質階層與繪製 DPR 的解析結果（哪裡釘的）；沒給就不印那一行 */
     quality?: { tier: number; renderDpr: number; pinnedBy: string };
+    /** 報告頁上渲染器預設的場景緩衝格式與多重取樣（沒有 GL 就不印） */
+    scene?: { sceneFormat: string; msaa: number };
 }
 
 const FIXED_DECIMALS = 1;
@@ -115,12 +120,27 @@ function formatSize(size: BenchSize): string {
 function formatDetailLines(detail: BenchGroupDetail): string[] {
     const t = detail.r3dTiming;
     const b = detail.buffer;
-    return [
+    const lines = [
         `  bridge: ${detail.bridge === null ? NA_TEXT : detail.bridge ? 'ON' : 'OFF'} | quality tier at end: ${detail.qualityTier}${detail.alive ? ` | alive units: start ${detail.alive.start} / end ${detail.alive.end}` : ''}`,
         `  r3d ms/frame: ${t ? `capture ${t.captureMs.toFixed(TIMING_DECIMALS)} | bridgeSync ${t.bridgeSyncMs.toFixed(TIMING_DECIMALS)} | render ${t.renderMs.toFixed(TIMING_DECIMALS)}` : NA_TEXT}`,
         `  loop ms/frame: sim ${detail.loop.simMs.toFixed(TIMING_DECIMALS)} | draw callback ${detail.loop.drawMs.toFixed(TIMING_DECIMALS)}`,
         `  buffer during measure: ${b ? `min ${formatSize(b.min)} / max ${formatSize(b.max)}` : NA_TEXT}`,
     ];
+    if (detail.gl) lines.push(`  scene buffer: ${detail.gl.sceneFormat} | MSAA ${detail.gl.msaa} | world DPR cap ${detail.gl.worldMaxDpr}`);
+    return lines;
+}
+
+/** 這一組要的建立時旋鈕（沒有要求的欄位不寫） */
+export function groupBackendKnobs(group: BenchGroup): BackendKnobs {
+    const knobs: BackendKnobs = {};
+    if (group.msaa !== undefined) knobs.msaa = group.msaa;
+    if (group.sceneHdr !== undefined) knobs.hdr = group.sceneHdr;
+    return knobs;
+}
+
+/** 旋鈕存進 sessionStorage 的字串；沒有任何旋鈕是空字串（＝不存） */
+export function serializeBackendKnobs(knobs: BackendKnobs): string {
+    return Object.keys(knobs).length === 0 ? '' : JSON.stringify(knobs);
 }
 
 function formatPair(pair: { median: number; max: number } | null): string {
@@ -191,6 +211,7 @@ export function formatBenchReport(state: BenchState, groups: readonly BenchGroup
         `DPR: ${env.devicePixelRatio} | Canvas: ${env.canvas.width}x${env.canvas.height} | Buffer: ${env.buffer ? `${env.buffer.width}x${env.buffer.height}` : NA_TEXT}`,
         `Build: ${env.build} | Rules: ${env.rules}`,
     ];
+    if (env.scene) lines.push(`Scene buffer (renderer default on this page): ${env.scene.sceneFormat} | MSAA ${env.scene.msaa}`);
     if (env.quality) {
         lines.push(`Quality: tier ${env.quality.tier} | render DPR ${env.quality.renderDpr} | pinned by ${env.quality.pinnedBy}`);
     }

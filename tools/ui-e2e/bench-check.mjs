@@ -12,7 +12,7 @@
  *      量測是在正式建置上給手機跑的，開發模式才有的東西（例如 window.__TACTICAL_ENGINE__）不能依賴。
  * 不過就退出碼 1。
  *
- * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off] [--dist] [--plan=auto|bridge|pixels|split|split-old]
+ * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off] [--dist] [--plan=auto|bridge|pixels|split|split-old|knobs]
  * window.__BENCH__（engine/bench/AutoBench 設）：{ phase: 'running' | 'report', state: BenchState, report: string | null }
  */
 import { preview } from 'vite';
@@ -126,6 +126,22 @@ async function runPlan(label, query) {
         if (!offLow?.quads || offLow.quads.median !== 0 || offLow.quads.max !== 0) failures.push(`${label}: bridge-off group still has quads ${JSON.stringify(offLow?.quads)}`);
         for (const on of [onLow, onFull]) if (!on?.quads || !(on.quads.median > 0)) failures.push(`${label}: bridge-on group has no quads ${JSON.stringify(on?.quads)}`);
         if (!/Quality: tier 0/.test(final.report)) failures.push(`${label}: report has no "Quality: tier 0" line`);
+    }
+    if (PLAN === 'knobs') {
+        // 每段印出的場景緩衝設定要就是那一段要的值（建立時旋鈕經 sessionStorage＋重新載入生效）
+        const [base1, msaaOff, rgba8, res, base2] = final.state.results;
+        const gl = (r) => r?.detail?.gl;
+        console.log(`[bench-check] ${label}: scene buffer ${final.state.results.map((r) => `${r.id}=${gl(r)?.sceneFormat}/MSAA${gl(r)?.msaa}/cap${gl(r)?.worldMaxDpr}`).join(' ')}`);
+        const defaults = { msaa: groups[0].msaa ?? gl(base1)?.msaa, format: gl(base1)?.sceneFormat };
+        for (const r of [base1, base2, res]) if (gl(r)?.msaa !== defaults.msaa || gl(r)?.sceneFormat !== defaults.format) failures.push(`${label}: ${r?.id} is not on the default MSAA/format (${JSON.stringify(gl(r))})`);
+        if (!(gl(base1)?.msaa > 0)) failures.push(`${label}: baseline MSAA is not the default (> 0) ${JSON.stringify(gl(base1))}`);
+        if (gl(msaaOff)?.msaa !== 0 || gl(msaaOff)?.sceneFormat !== defaults.format) failures.push(`${label}: MSAA-off group is not MSAA 0 with the default format ${JSON.stringify(gl(msaaOff))}`);
+        if (!/UnsignedByte/.test(gl(rgba8)?.sceneFormat ?? '') || gl(rgba8)?.msaa !== defaults.msaa) failures.push(`${label}: RGBA8 group is not UnsignedByte with default MSAA ${JSON.stringify(gl(rgba8))}`);
+        for (const r of [base1, msaaOff, rgba8, base2]) if (gl(r)?.worldMaxDpr !== gl(base1)?.worldMaxDpr) failures.push(`${label}: ${r.id} changed the world DPR cap ${JSON.stringify(gl(r))}`);
+        if (!(Math.abs((gl(res)?.worldMaxDpr ?? 0) - 1.2) < 1e-9)) failures.push(`${label}: resolution group cap is not 1.2 ${JSON.stringify(gl(res))}`);
+        if (!/Scene buffer [(]renderer default/.test(final.report) || !final.report.includes('scene buffer:')) failures.push(`${label}: report lacks the scene buffer lines`);
+        const stored = await page.evaluate(() => window.sessionStorage.getItem('tactical.bench.knobs'));
+        if (stored) failures.push(`${label}: knobs were not cleared after the last group (${stored})`);
     }
     if (PLAN === 'split-old') {
         const [old] = final.state.results;

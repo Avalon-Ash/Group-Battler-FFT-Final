@@ -18,6 +18,7 @@
 import { AgXToneMapping, HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Scene, type Texture } from 'three';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
 import { R3D_POST } from '../../../constants/render3d';
+import type { BackendKnobs } from './BackendKnobs';
 
 export interface FrameInfo {
     /** 這一幀的 draw call（含陰影與後製） */
@@ -30,6 +31,8 @@ export interface Backend {
     describe(): string;
     /** HDR 場景緩衝是不是半浮點（拿不到時是 8 位元） */
     readonly hdr: boolean;
+    /** 多重取樣樣本數（量測旋鈕 BackendKnobs 可改；預設 R3D_POST.MSAA_SAMPLES） */
+    readonly msaa: number;
     /** 緩衝尺寸，實體像素；和主畫布的 width、height 同值 */
     setBufferSize(width: number, height: number): void;
     setExposure(exposure: number): void;
@@ -55,7 +58,7 @@ function gpuString(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
  * @param onRestored context 還原時呼叫（上傳計數要把接下來的重傳另外算）
  * @throws 拿不到 WebGL2 時（three 的 WebGLRenderer 建構失敗）
  */
-export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void): Backend {
+export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void, knobs: BackendKnobs = {}): Backend {
     // 反鋸齒由合成器的多重取樣緩衝做，畫布本身不開
     const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false });
     renderer.setPixelRatio(1);
@@ -67,10 +70,13 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void)
     // 色調映射交給合成的最後一步，渲染器自己不做
     renderer.toneMapping = NoToneMapping;
     const gl = renderer.getContext();
-    const hdr = !!gl.getExtension('EXT_color_buffer_half_float') || !!gl.getExtension('EXT_color_buffer_float');
+    // knobs：量測用的旋鈕（預設空＝不作用）；hdr 只能關、不能在裝置不支援時硬開
+    const hdrSupported = !!gl.getExtension('EXT_color_buffer_half_float') || !!gl.getExtension('EXT_color_buffer_float');
+    const hdr = hdrSupported && knobs.hdr !== false;
+    const msaa = knobs.msaa ?? R3D_POST.MSAA_SAMPLES;
     const composer = new EffectComposer(renderer, {
         frameBufferType: hdr ? HalfFloatType : UnsignedByteType,
-        multisampling: R3D_POST.MSAA_SAMPLES,
+        multisampling: msaa,
         // 模板緩衝：被擋住的單位的剪影只畫單位以外的像素（UnitXray、R3D_STENCIL）
         stencilBuffer: true,
     });
@@ -105,6 +111,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void)
 
     return {
         hdr,
+        msaa,
         describe: () => `WebGLRenderer r${REVISION} | ${gpu}`,
         setBufferSize(width, height) {
             renderer.setSize(width, height, false);

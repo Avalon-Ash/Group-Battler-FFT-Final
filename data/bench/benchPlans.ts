@@ -24,6 +24,15 @@ export interface BenchGroup {
     pinTier?: number;
     /** 這一組 3D 場景緩衝寬高的量測倍率（只降解析度，繪製次數與四邊形數不變）；沒寫＝1 */
     bufferScale?: number;
+    /**
+     * 建立渲染器時才能定的旋鈕（Backend）：這一組的多重取樣樣本數；沒寫＝預設（R3D_POST.MSAA_SAMPLES）。
+     * 和 sceneHdr 一樣，值不同於目前頁面時 AutoBench 會先存起來、重新載入頁面再開始這一組（引擎只在建立時讀）。
+     */
+    msaa?: number;
+    /** 建立時的旋鈕：false＝場景緩衝用 8 位元（RGBA8，不用半浮點 HDR）；沒寫＝預設（裝置支援就用半浮點） */
+    sceneHdr?: boolean;
+    /** 受限裝置的世界 DPR 上限（覆寫 R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED；sourceScale 跟著變）；沒寫＝預設。非受限裝置無作用 */
+    worldDpr?: number;
 }
 
 /** 量測點 A（畫家橋接上特效之後）：三組 */
@@ -66,6 +75,24 @@ const SPLIT_OLD: readonly BenchGroup[] = [
     { id: 'split-old', label: '40 units, ultimates, old Canvas 2D pipeline', replay: 'bench-40-ult.json', units: 40, pinTier: BRIDGE_AB_PIN_TIER },
 ];
 
+/**
+ * 旋鈕劇本（?bench=knobs）：最重回放、橋開、畫質釘 tier 0；以現行預設（世界 DPR 上限 0.9、MSAA 4、半浮點）為基準，
+ * 每段只動一個設定，最後再跑一次基準看手機狀態有沒有漂。
+ */
+/** 世界 DPR 上限在 2026-12-01 改成 0.9 之前的值：「解析度 0.8 倍」是相對它的倍率 */
+const KNOBS_RES_BASE_DPR = 1.5;
+const KNOBS_RES_ALT_SCALE = 0.8;
+/** 解析度那一段的世界 DPR 上限：1.5 × 0.8 ＝ 1.2（比現行預設 0.9 清楚，像素數是預設的 (1.2÷0.9)² ≈ 1.78 倍） */
+const KNOBS_RES_ALT_DPR = Number((KNOBS_RES_BASE_DPR * KNOBS_RES_ALT_SCALE).toFixed(2));
+const KNOBS_COMMON = { replay: 'bench-40-ult.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER } as const;
+const KNOBS_AB: readonly BenchGroup[] = [
+    { ...KNOBS_COMMON, id: 'knobs-base-1', label: 'baseline (world DPR cap 0.9, MSAA 4, half-float HDR) 1st' },
+    { ...KNOBS_COMMON, id: 'knobs-msaa-off', label: 'MSAA off (0 samples)', msaa: 0 },
+    { ...KNOBS_COMMON, id: 'knobs-rgba8', label: 'scene buffer RGBA8 (no half-float HDR; bloom effectively off)', sceneHdr: false },
+    { ...KNOBS_COMMON, id: 'knobs-res-0.8', label: `resolution x${KNOBS_RES_ALT_SCALE} of the old 1.5 (world DPR cap ${KNOBS_RES_ALT_DPR})`, worldDpr: KNOBS_RES_ALT_DPR },
+    { ...KNOBS_COMMON, id: 'knobs-base-2', label: 'baseline again (2nd, drift check)' },
+];
+
 /** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */
 export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     auto: POINT_A,
@@ -73,6 +100,7 @@ export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     pixels: PIXELS_AB,
     split: SPLIT_AB,
     'split-old': SPLIT_OLD,
+    knobs: KNOBS_AB,
 };
 
 export const BENCH_PARAM = {
@@ -86,6 +114,8 @@ export const BENCH_PARAM = {
     HIDDEN_GAP_MS: 1000,
     /** 進度存在 sessionStorage 的鍵（每組跑完重新載入，從這裡接著跑） */
     STORAGE_KEY: 'tactical.bench',
+    /** 建立渲染器時才能定的旋鈕（msaa、sceneHdr）存在 sessionStorage 的鍵；engine/render3d/backend/BackendKnobs 在建立時讀（只在有 bench 網址參數時） */
+    KNOBS_STORAGE_KEY: 'tactical.bench.knobs',
     /** 網址參數：選劇本；測試用的覆寫（暖機秒數、量測秒數） */
     QUERY_PLAN: 'bench',
     QUERY_WARM_S: 'benchWarm',

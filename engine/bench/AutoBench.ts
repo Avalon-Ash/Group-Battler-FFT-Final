@@ -26,9 +26,10 @@ import { fetchPublicReplay } from '../presentation/ReplayIO';
 import { loopTiming } from '../core/LoopTiming';
 import { getQualityTier, getRenderDpr, setPinnedTier, type QualityTier } from '../renderers/RenderQuality';
 import {
-    formatBenchReport, loadBenchState, nextBenchGroup, parseBenchQuery, recordBenchResult, saveBenchState,
+    formatBenchReport, groupBackendKnobs, loadBenchState, nextBenchGroup, parseBenchQuery, recordBenchResult, saveBenchState, serializeBackendKnobs,
     type BenchEnv, type BenchGroupDetail, type BenchGroupResult, type BenchQuery, type BenchSize, type BenchState,
 } from './BenchPlan';
+import type { BackendKnobs } from '../render3d/backend/BackendKnobs';
 import { BenchSegment, type BenchPhase } from './BenchSegment';
 import { frameStats } from './BenchStats';
 import { BenchWakeLock } from './BenchWakeLock';
@@ -49,6 +50,9 @@ interface R3DProbeInfo {
     bridge?: {
         quads?: number;
     };
+    hdr?: boolean;
+    msaa?: number;
+    worldMaxDpr?: number;
 }
 
 interface R3DProbe {
@@ -62,6 +66,8 @@ interface R3DProbe {
     setBridgeEnabled?: (enabled: boolean) => void;
     /** 3D 場景緩衝倍率（Render3D 探針） */
     setBufferScale?: (scale: number) => void;
+    /** 受限裝置的世界 DPR 上限（Render3D 探針） */
+    setWorldMaxDpr?: (dpr: number) => void;
 }
 
 interface BenchGlobal {
@@ -242,6 +248,12 @@ function waitForReady(expectR3D: boolean, needEngine: boolean): Promise<GameEngi
     });
 }
 
+/** 探針資料裡的場景緩衝設定（舊管線、探針沒有這幾個欄位就是 undefined） */
+function sceneOf(info: R3DProbeInfo | null): BenchGroupDetail['gl'] {
+    if (!info || typeof info.hdr !== 'boolean' || typeof info.msaa !== 'number') return undefined;
+    return { sceneFormat: info.hdr ? 'HalfFloat' : 'UnsignedByte (RGBA8)', msaa: info.msaa, worldMaxDpr: info.worldMaxDpr ?? 0 };
+}
+
 function collectEnv(pinnedBy: string): BenchEnv {
     const canvas = document.querySelector('canvas');
     const r3d = benchWindow().__R3D__;
@@ -259,6 +271,7 @@ function collectEnv(pinnedBy: string): BenchEnv {
         build: BUILD_ID,
         rules: RULES_ID,
         quality: { tier: getQualityTier(), renderDpr: getRenderDpr(), pinnedBy },
+        scene: sceneOf(info),
     };
 }
 
@@ -369,6 +382,11 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
     if (group.bridge !== undefined) {
         if (!r3d || typeof r3d.setBridgeEnabled !== 'function') throw new Error('AutoBench: this group switches the painter bridge, which needs ?r3d=1');
         r3d.setBridgeEnabled(group.bridge);
+    }
+
+    if (group.worldDpr !== undefined) {
+        if (!r3d || typeof r3d.setWorldMaxDpr !== 'function') throw new Error('AutoBench: this group sets the world DPR cap, which needs ?r3d=1');
+        r3d.setWorldMaxDpr(group.worldDpr);
     }
 
     if (group.bufferScale !== undefined) {
@@ -487,6 +505,7 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
                 buffer: bufferMin && bufferMax ? { min: bufferMin, max: bufferMax } : null,
                 qualityTier: getQualityTier(),
                 alive: { start: aliveAtStart, end: engine.agents.length },
+                gl: sceneOf(endInfo),
             };
 
             const groupResult: BenchGroupResult = {
@@ -527,6 +546,21 @@ async function showReport(state: BenchState, groups: readonly BenchGroup[]): Pro
     benchWindow().__BENCH__ = { phase: 'report', state, report };
 }
 
+/**
+ * 建立渲染器時才能定的旋鈕（多重取樣、場景緩衝格式）：這一組要的和存著的不同就存起來、重新載入頁面
+ * （Render3D 在建構時讀，見 BackendKnobs）。全部組跑完（沒有下一組）時清掉，報告頁就是預設的渲染器。
+ * @returns 有重新載入（呼叫端不要再往下跑）
+ */
+function syncBackendKnobs(required: BackendKnobs): boolean {
+    const want = serializeBackendKnobs(required);
+    const have = window.sessionStorage.getItem(BENCH_PARAM.KNOBS_STORAGE_KEY) ?? '';
+    if (want === have) return false;
+    if (want === '') window.sessionStorage.removeItem(BENCH_PARAM.KNOBS_STORAGE_KEY);
+    else window.sessionStorage.setItem(BENCH_PARAM.KNOBS_STORAGE_KEY, want);
+    window.location.reload();
+    return true;
+}
+
 /** 依網址參數啟動自動量測頁；沒帶有效劇本時什麼都不做。 */
 export function startAutoBench(): void {
     if (launched) return;
@@ -538,6 +572,7 @@ export function startAutoBench(): void {
     const groups = BENCH_PLANS[query.plan];
     const state = loadBenchState(window.sessionStorage, query.plan);
     const nextGroup = nextBenchGroup(state, groups);
+    if (syncBackendKnobs(nextGroup ? groupBackendKnobs(nextGroup) : {})) return;
     const task = nextGroup ? runGroup(query, state, groups, nextGroup) : showReport(state, groups);
     void task.catch((err: unknown) => {
         console.error(err);
