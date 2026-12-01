@@ -60,6 +60,8 @@ interface R3DProbe {
     resetTiming?: () => void;
     /** 畫家橋整個跑不跑（Render3D 探針） */
     setBridgeEnabled?: (enabled: boolean) => void;
+    /** 3D 場景緩衝倍率（Render3D 探針） */
+    setBufferScale?: (scale: number) => void;
 }
 
 interface BenchGlobal {
@@ -367,6 +369,11 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
     if (group.bridge !== undefined) {
         if (!r3d || typeof r3d.setBridgeEnabled !== 'function') throw new Error('AutoBench: this group switches the painter bridge, which needs ?r3d=1');
         r3d.setBridgeEnabled(group.bridge);
+    }
+
+    if (group.bufferScale !== undefined) {
+        if (!r3d || typeof r3d.setBufferScale !== 'function') throw new Error('AutoBench: this group scales the GL buffer, which needs ?r3d=1');
+        r3d.setBufferScale(group.bufferScale);
     }
 
     engine.matchFlow?.setShowcase(false);

@@ -12,7 +12,7 @@
  *      量測是在正式建置上給手機跑的，開發模式才有的東西（例如 window.__TACTICAL_ENGINE__）不能依賴。
  * 不過就退出碼 1。
  *
- * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off] [--dist] [--plan=auto|bridge]
+ * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off] [--dist] [--plan=auto|bridge|pixels]
  * window.__BENCH__（engine/bench/AutoBench 設）：{ phase: 'running' | 'report', state: BenchState, report: string | null }
  */
 import { preview } from 'vite';
@@ -30,6 +30,10 @@ const planArg = argv.find((a) => a.startsWith('--plan='));
 const PLAN = planArg ? planArg.slice('--plan='.length) : 'auto';
 /** 劇本（和 data/bench/benchPlans.ts 的 BENCH_PLANS.auto 對照；頁面裡再讀一次正本比對） */
 const DIST = argv.includes('--dist');
+/** --plan=pixels：降解析度那一組的緩衝像素數要小於原解析度的這個比例（劇本倍率 0.6 → 0.36） */
+const PIXELS_MAX_RATIO = 0.5;
+/** --plan=pixels：繪製次數與四邊形數的中位數，降解析度組和原解析度組相差在這個比例內才算同量級 */
+const SAME_SCALE_TOLERANCE = 0.3;
 const failures = [];
 // 開發伺服器一律開：劇本從 TS 正本讀（ssrLoadModule）；--dist 時頁面改開正式建置的預覽伺服器
 const { server, port: devPort } = await startServer(3251);
@@ -101,6 +105,18 @@ async function runPlan(label, query) {
         if (off?.detail && (off.detail.r3dTiming.captureMs !== 0 || off.detail.r3dTiming.bridgeSyncMs !== 0)) failures.push(`${label}: bridge-off group still spends capture/sync time ${JSON.stringify(off.detail.r3dTiming)}`);
         if (!/Quality: tier 0/.test(final.report)) failures.push(`${label}: report has no "Quality: tier 0" line`);
         for (const key of ['mean fps', 'loop ms/frame', 'r3d ms/frame', 'buffer during measure']) if (!final.report.includes(key)) failures.push(`${label}: report lacks "${key}"`);
+    }
+    if (PLAN === 'pixels') {
+        const [full1, low, full2] = final.state.results;
+        const area = (r) => (r?.detail?.buffer ? r.detail.buffer.max.width * r.detail.buffer.max.height : NaN);
+        console.log(`[bench-check] ${label}: buffer full1 ${area(full1)} low ${area(low)} full2 ${area(full2)} | drawCalls ${full1?.drawCalls?.median}/${low?.drawCalls?.median}/${full2?.drawCalls?.median} | quads ${full1?.quads?.median}/${low?.quads?.median}/${full2?.quads?.median}`);
+        if (!(area(low) < PIXELS_MAX_RATIO * area(full1))) failures.push(`${label}: low-resolution group buffer is not smaller enough (${area(low)} vs ${area(full1)})`);
+        if (area(full1) !== area(full2)) failures.push(`${label}: the two full-resolution groups differ in buffer size`);
+        for (const key of ['drawCalls', 'quads']) {
+            const base = full1?.[key]?.median;
+            const mid = low?.[key]?.median;
+            if (!(base > 0) || !(mid > 0) || Math.abs(mid - base) / base > SAME_SCALE_TOLERANCE) failures.push(`${label}: ${key} median differs between full and low groups (${base} vs ${mid})`);
+        }
     }
     if (!final.hasCopy || !final.copyIsButton) failures.push(`${label}: no copy button [data-bench-copy]`);
     if (!final.hasRestart) failures.push(`${label}: no run-again button [data-bench-restart]`);

@@ -59,3 +59,21 @@ describe('主迴圈粗計時 loopTiming', () => {
         expect(loopTiming.read().frames).toBe(0);
     });
 });
+
+describe('像素量對照劇本 ?bench=pixels', () => {
+    const pixels = BENCH_PLANS.pixels;
+
+    it('三組：原解析度、降解析度、原解析度；橋都開、同回放、同畫質階層，只有中間一組有緩衝倍率且像素數不到一半', () => {
+        expect(pixels).toBeDefined();
+        expect(pixels.map((g) => g.bufferScale !== undefined)).toEqual([false, true, false]);
+        expect(pixels.every((g) => g.bridge === true && g.replay === 'bench-40-ult.json' && g.units === 40)).toBe(true);
+        expect(new Set(pixels.map((g) => g.pinTier)).size).toBe(1);
+        const scale = pixels[1].bufferScale ?? 1;
+        expect(scale).toBeGreaterThan(0);
+        expect(scale * scale).toBeLessThan(0.5);
+    });
+
+    it('既有劇本不帶緩衝倍率', () => {
+        for (const g of [...BENCH_PLANS.auto, ...BENCH_PLANS.bridge]) expect(g.bufferScale).toBeUndefined();
+    });
+});

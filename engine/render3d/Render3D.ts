@@ -106,6 +106,8 @@ interface Render3DProbe {
     setBridgeVisible(visible: boolean): void;
     /** 畫家橋整個跑不跑：關＝跳過記錄端 capture、橋的 sync 與提交（和 setBridgeVisible 不同，那個記錄照跑）；量測關橋上限用，預設開 */
     setBridgeEnabled(enabled: boolean): void;
+    /** 3D 場景緩衝的寬高再乘這個倍率（量測像素量 vs 繪製成本用，預設 1）；只動緩衝，不動特效密度、零件尺寸級、橋的四邊形或畫質階層 */
+    setBufferScale(scale: number): void;
     /** 被擋住的單位的剪影畫不畫（檢查拍開與關的同一幀用；預設畫） */
     setXrayVisible(visible: boolean): void;
     /** 障礙物擋住單位頭肩時局部淡出（RevealZones）開不開（檢查拍開與關的同一幀用；預設開） */
@@ -150,6 +152,8 @@ export class Render3D {
     /** 受限裝置（觸控）：世界的 DPR 有自己的上限 */
     private readonly constrained = isMemoryConstrainedDevice();
     private worldScale = 1;
+    /** 量測用的緩衝倍率（?bench=pixels 經探針設定；預設 1）。只乘在 GL 緩衝的寬高上，sourceScale 與品質階層都不讀它 */
+    private bufferScale = 1;
     /** 世界的 DPR ÷ 零件圖烘焙用的 DPR（裝置的 DPR，上限 RENDER_QUALITY.MAX_DPR，不含品質降階）：畫家橋的大張來源圖照這個比例縮 */
     private sourceScale = 1;
     private readonly viewCenter = { x: 0, y: 0 };
@@ -259,8 +263,8 @@ export class Render3D {
         // 品質降階會把主畫布的 DPR 壓低（worldScale 回到 1），但零件圖仍是照裝置的 DPR 烘的：來源圖的縮放要對烘焙的 DPR 算
         const bakeDpr = Math.min(window.devicePixelRatio || 1, RENDER_QUALITY.MAX_DPR);
         this.sourceScale = this.constrained ? Math.min(1, (dpr * this.worldScale) / bakeDpr) : 1;
-        const bW = Math.max(1, Math.round(pW * this.worldScale));
-        const bH = Math.max(1, Math.round(pH * this.worldScale));
+        const bW = Math.max(1, Math.round(pW * this.worldScale * this.bufferScale));
+        const bH = Math.max(1, Math.round(pH * this.worldScale * this.bufferScale));
         if (this.bufferW !== bW || this.bufferH !== bH) {
             this.bufferW = bW;
             this.bufferH = bH;
@@ -334,6 +338,9 @@ export class Render3D {
             },
             setBridgeVisible: (visible) => {
                 this.bridge.group.visible = visible;
+            },
+            setBufferScale: (scale) => {
+                this.bufferScale = scale > 0 ? scale : 1;
             },
             setBridgeEnabled: (enabled) => {
                 this.bridgeEnabled = enabled;

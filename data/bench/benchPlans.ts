@@ -22,6 +22,8 @@ export interface BenchGroup {
     bridge?: boolean;
     /** 這一組把畫質階層釘在哪一階（RenderQuality 的 0～3）；沒寫＝不動（網址的 ?quality 或自適應） */
     pinTier?: number;
+    /** 這一組 3D 場景緩衝寬高的量測倍率（只降解析度，繪製次數與四邊形數不變）；沒寫＝1 */
+    bufferScale?: number;
 }
 
 /** 量測點 A（畫家橋接上特效之後）：三組 */
@@ -40,10 +42,23 @@ const BRIDGE_AB: readonly BenchGroup[] = [
     { id: 'bridge-on-2', label: '40 units, ultimates, bridge ON (2nd)', replay: 'bench-40-ult.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER },
 ];
 
+/**
+ * 像素量對照（?bench=pixels）降解析度那一組的緩衝倍率（寬高各乘）：0.6 → 像素數約 0.36 倍（< 一半），
+ * 又不到小得讓單位與四邊形看不清。畫質階層同 BRIDGE_AB_PIN_TIER，兩組之間只有這個倍率不同。
+ */
+const PIXELS_PROBE_BUFFER_SCALE = 0.6;
+/** 像素量對照：最重回放、橋都開，原解析度 → 只降解析度 → 原解析度（第三組看手機發熱的漂移） */
+const PIXELS_AB: readonly BenchGroup[] = [
+    { id: 'pixels-full-1', label: '40 units, ultimates, full buffer (1st)', replay: 'bench-40-ult.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER },
+    { id: 'pixels-low', label: `40 units, ultimates, buffer x${PIXELS_PROBE_BUFFER_SCALE}`, replay: 'bench-40-ult.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER, bufferScale: PIXELS_PROBE_BUFFER_SCALE },
+    { id: 'pixels-full-2', label: '40 units, ultimates, full buffer (2nd)', replay: 'bench-40-ult.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER },
+];
+
 /** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */
 export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     auto: POINT_A,
     bridge: BRIDGE_AB,
+    pixels: PIXELS_AB,
 };
 
 export const BENCH_PARAM = {
