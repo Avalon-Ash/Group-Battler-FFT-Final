@@ -190,7 +190,7 @@ export class UnitLayer {
             } else {
                 inst.body.position.set(0, liftSceneY * invScale, 0);
             }
-            inst.body.rotation.set(pose.leanRad + Math.abs(pose.tumbleRad), 0, pose.stunRollRad);
+            inst.body.rotation.set(pose.leanRad * R3D_UNIT.LEAN_GAIN + Math.abs(pose.tumbleRad), 0, pose.stunRollRad);
             inst.body.scale.set(pose.scale, pose.scale * pose.stunScaleY, pose.scale);
 
             this.applyAnimation(inst, pose.anim, pose.progress, pose.loopTime);

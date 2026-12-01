@@ -301,6 +301,11 @@ export const R3D_UNIT = {
      * 0.12 秒和換向滯後（SPRITE_FRAME_PARAM，120 ms）同量級：轉完之前不會再換一次向。
      */
     TURN_S: 0.12,
+    /**
+     * 3D 模型的前傾倍率（乘在 UnitPose.leanRad 上）：2D 精靈的前傾是畫面平面上的旋轉（上限 UNIT_BODY_MOTION.maxTilt 0.5 弧度），
+     * 3D 模型繞腳底朝前轉同樣的角度看起來像撲倒（12-02 特寫看過）；0.6 倍約 17 度。
+     */
+    LEAN_GAIN: 0.6,
     /** 循環動作（idle、walk、沒有計時器的 attack）的播放速率：每個戰鬥秒走幾秒 clip */
     LOOP_RATE: 1,
     /** 一次性動作最多播到 clip 長度的這個比例（到 1 會繞回第一格） */
@@ -360,6 +365,48 @@ export const R3D_UNIT = {
      * 低於門檻的片段整個丟掉（深度與模板也讓出來，後面的單位不被它擋），所以中心是透空的，邊緣柔邊半透明。
      */
     REVEAL_MIN_OF_CUT: 0.5,
+} as const;
+
+/**
+ * 單位衝刺拖曳光（engine/render3d/scene/units/UnitTrail；取代舊管線的身體殘影 UnitAfterimagePainter）。
+ * 路徑來源是 UnitFrame.ghosts（依賴 constants/units.ts 的 AFTERIMAGE.MAX_GHOSTS、ALPHA_NEAREST、LINGER_SEC），
+ * 陣營色只讀 constants/palette.ts 的 TEAM_COLORS。
+ */
+export const R3D_TRAIL = {
+    /** 光帶頭端（靠近單位腳底）的寬度（世界像素；經 WorldSpace.groundLength 依 R3D_SPACE.PX_PER_UNIT＝HEX_SIZE 換算成場景寬度，約半格寬） */
+    HEAD_WIDTH_PX: 24,
+    /** 光帶尾端（最舊軌跡點）的寬度（世界像素；小於 HEAD_WIDTH_PX，呈頭寬尾窄） */
+    TAIL_WIDTH_PX: 4,
+    /** 光帶頭端不透明度（0～1；高速期間滿值，停留期間乘 UnitFrame.ghosts[0].alpha ÷ AFTERIMAGE.ALPHA_NEAREST） */
+    HEAD_ALPHA: 0.85,
+    /** 光帶尾端不透明度（0～1；小於 HEAD_ALPHA，呈頭亮尾淡） */
+    TAIL_ALPHA: 0.05,
+    /** 光帶頭到尾不透明度的衰減次方（≥ 1；1＝線性，越大頭端越集中） */
+    ALPHA_POWER: 1.4,
+    /** 光帶中心離腳底地面抬升多少（世界像素；高於 R3D_BRIDGE.GROUND_LIFT_PX 避免與地塊頂面共面互搶深度） */
+    RIBBON_LIFT_PX: 4,
+    /** 起訖地面光環的基礎半徑（世界像素；依賴 HEX_SIZE，約半格略小） */
+    RING_RADIUS_PX: 22,
+    /** 光環淡出時外擴到的半徑倍率（≥ 1；1＝不外擴） */
+    RING_EXPAND_SCALE: 1.25,
+    /** 光環的內圈比例（0～1，相對外半徑；決定環帶粗細） */
+    RING_INNER_RATIO: 0.62,
+    /** 光環淡出的持續秒數（戰鬥時間；依賴 AFTERIMAGE.LINGER_SEC，小於 LINGER_SEC 讓起訖光環比光帶更短暫） */
+    RING_DURATION_SEC: 0.35,
+    /** 起點（最舊軌跡點）地面光環的不透明度（0～1） */
+    START_RING_ALPHA: 0.65,
+    /** 終點（單位腳底）地面光環的不透明度（0～1） */
+    END_RING_ALPHA: 0.8,
+    /** 地面光環離地塊頂面抬升多少（世界像素；高於 R3D_BRIDGE.GROUND_LIFT_PX 避免與地塊、棋座共面互搶深度） */
+    RING_LIFT_PX: 2,
+    /** 加法混合輸出到 HDR 緩衝的亮度倍率（依賴 R3D_POST.BLOOM_THRESHOLD＝1.2，頭端核心微進泛光、尾端自然落回門檻下） */
+    HDR_GAIN: 1.4,
+    /** 光帶與光環中線往白色混的比例（0～1；核心更亮而外緣維持陣營色） */
+    CORE_WHITE_MIX: 0.35,
+    /** 排在畫家橋（renderOrder 0，障礙物寫深度）之後、被擋住剪影（R3D_UNIT.XRAY_RENDER_ORDER＝2）之前 */
+    RENDER_ORDER: 1,
+    /** 動態頂點緩衝的初始與每次擴充容量（四邊形數；每隻衝刺單位最多 AFTERIMAGE.MAX_GHOSTS＋2 個） */
+    CAPACITY_STEP: 64,
 } as const;
 
 /**

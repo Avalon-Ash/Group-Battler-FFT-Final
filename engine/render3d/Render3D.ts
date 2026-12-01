@@ -21,10 +21,11 @@
 // ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
 // ║  painter 畫。                                              ║
 // ║  [ARCH] 畫三層：地塊（讀 pipeline.worldOps 的 TERRAIN op）、║
-// ║  單位（UNIT／CORPSE op，UnitLayer＋UnitModelStore）、      ║
-// ║  畫家橋（ADR 0039：BridgeCapture 把特效、格線標示、棋座、  ║
-// ║  核心、狀態外觀、障礙物記成紀錄，BridgeLayer 畫成有深度的  ║
-// ║  四邊形）。橋的來源圖只在第一次用到時、包在載入窗裡上傳。  ║
+// ║  單位（UNIT／CORPSE op，UnitLayer＋UnitModelStore＋衝刺    ║
+// ║  拖曳光 UnitTrail）、畫家橋（ADR 0039：BridgeCapture 把    ║
+// ║  特效、格線標示、棋座、核心、狀態外觀、障礙物記成紀錄，    ║
+// ║  BridgeLayer 畫成有深度的四邊形）。橋的來源圖只在第一次    ║
+// ║  用到時、包在載入窗裡上傳。                                ║
 // ║  [ARCH] 單位的頭肩淡出範圍（RevealZones）由 UnitLayer.sync    ║
 // ║  每幀填、BridgeLayer 的著色器讀；探針 setRevealVisible 只給    ║
 // ║  量測工具用（關＝這一幀不收範圍）。                           ║
@@ -55,6 +56,7 @@ import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { RevealZones, type RevealInput } from './scene/units/RevealZones';
 import { UnitLayer, type UnitLayerInfo } from './scene/units/UnitLayer';
 import { UnitModelStore } from './scene/units/UnitModelStore';
+import { UnitTrail } from './scene/units/UnitTrail';
 import { WorldSpace } from './WorldSpace';
 
 /** 對位標記的位置：投影後的世界座標（px、py）與高度（世界像素） */
@@ -142,6 +144,7 @@ export class Render3D {
     private readonly terrain = new TerrainMesh();
     private readonly unitModels: UnitModelStore;
     private readonly units: UnitLayer;
+    private readonly trails = new UnitTrail();
     private readonly bridgeCapture = new BridgeCapture();
     /** 要不要量每幀各段耗時：預設關（正式版不多叫 performance.now），resetTiming（量測開始）時才開 */
     private timingEnabled = false;
@@ -210,7 +213,7 @@ export class Render3D {
         this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
-        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.bridge.group, this.markers);
+        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.bridge.group, this.trails.group, this.markers);
         this.bridgeCapture.setHazardMode(readHazardDirectMode(typeof location === 'undefined' ? '' : location.search));
         (window as unknown as { __R3D__?: Render3DProbe }).__R3D__ = this.createProbe();
     }
@@ -248,6 +251,7 @@ export class Render3D {
         this.revealInput.centerX = center.x;
         this.revealInput.centerY = center.y;
         this.units.sync(pipeline.worldOps, this.revealEnabled ? this.revealInput : null);
+        this.trails.sync(pipeline.worldOps);
         const timed = this.timingEnabled;
         const tCapture = timed ? performance.now() : 0;
         let tBridge = tCapture;
