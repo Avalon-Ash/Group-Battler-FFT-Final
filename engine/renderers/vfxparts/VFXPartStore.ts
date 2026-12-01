@@ -177,9 +177,66 @@ function partLightCore(ctx: CanvasRenderingContext2D, light: PartLight, x: numbe
         ground, light.color, strength);
 }
 
-export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, opts: DrawPartOptions = {}): void {
+/**
+ * 一個零件實例怎麼畫的結果（placePart 填、drawPart 與直接提交共用）：
+ * 變換＝平移 (tx, ty) → 垂直壓扁 sy → 旋轉 rot（Canvas 2D 的 translate、scale(1, sy)、rotate 順序），
+ * 之後在原點畫 (dx, dy, w, h)。transformed＝false 時沒有任何變換呼叫（tx、ty 是 0，dx、dy 已是世界座標）。
+ */
+export interface PartPlacement {
+    img: HTMLCanvasElement;
+    alpha: number;
+    blend: GlobalCompositeOperation;
+    transformed: boolean;
+    tx: number;
+    ty: number;
+    sy: number;
+    rot: number;
+    dx: number;
+    dy: number;
+    w: number;
+    h: number;
+}
+
+export function createPartPlacement(): PartPlacement {
+    return { img: null as unknown as HTMLCanvasElement, alpha: 1, blend: 'source-over', transformed: false, tx: 0, ty: 0, sy: 1, rot: 0, dx: 0, dy: 0, w: 0, h: 0 };
+}
+
+/**
+ * 算一個零件實例的影格、不透明度、混合與幾何，不碰任何 context。回 false＝這個實例不畫（不透明度或縮放 ≤ 0）。
+ * @param scale 已含仿光效核心縮放的最終縮放（opts.scale 乘過核心比例）
+ * @param prevAlpha 呼叫當下的 globalAlpha（直接提交給 1）
+ */
+export function placePart(sprite: PartSprite, x: number, y: number, opts: DrawPartOptions, scale: number, prevAlpha: number, out: PartPlacement): boolean {
     const n = sprite.frames.length;
-    const img = sprite.frames[(((opts.frame ?? 0) % n) + n) % n];
+    const alpha = opts.alpha ?? 1;
+    if (alpha <= 0 || scale <= 0) return false;
+    const blend = opts.blend ?? sprite.blend;
+    out.img = sprite.frames[(((opts.frame ?? 0) % n) + n) % n];
+    out.blend = blend;
+    out.alpha = prevAlpha * alpha * (blend === 'lighter' ? additiveGain : 1);
+    out.w = sprite.width * scale;
+    out.h = sprite.height * scale;
+    out.sy = opts.ground ? ISO_SCALE_Y : (opts.scaleY ?? 1);
+    out.rot = opts.rotation ?? 0;
+    if (out.rot || out.sy !== 1) {
+        out.transformed = true;
+        out.tx = x;
+        out.ty = y;
+        out.dx = -sprite.anchorX * scale;
+        out.dy = -sprite.anchorY * scale;
+    } else {
+        out.transformed = false;
+        out.tx = 0;
+        out.ty = 0;
+        out.dx = x - sprite.anchorX * scale;
+        out.dy = y - sprite.anchorY * scale;
+    }
+    return true;
+}
+
+const PLACEMENT = createPartPlacement();
+
+export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, opts: DrawPartOptions = {}): void {
     let scale = opts.scale ?? 1;
     const alpha = opts.alpha ?? 1;
     if (alpha <= 0 || scale <= 0) return;
@@ -192,22 +249,21 @@ export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: n
         if (core === 0) return;
         if (core > 0) scale *= core;
     }
-    ctx.globalAlpha = drawAlpha;
-    ctx.globalCompositeOperation = blend;
-    const w = sprite.width * scale;
-    const h = sprite.height * scale;
-    const sy = opts.ground ? ISO_SCALE_Y : (opts.scaleY ?? 1);
+    const pl = PLACEMENT;
+    if (!placePart(sprite, x, y, opts, scale, prevAlpha, pl)) return;
+    ctx.globalAlpha = pl.alpha;
+    ctx.globalCompositeOperation = pl.blend;
     // 貼圖的這一刻標明平面（記錄畫布讀它，ADR 0039）；貼完清掉
     planeMark.current = opts.ground ? BridgePlane.GROUND : BridgePlane.UPRIGHT;
-    if (opts.rotation || sy !== 1) {
+    if (pl.transformed) {
         ctx.save();
-        ctx.translate(x, y);
-        if (sy !== 1) ctx.scale(1, sy);
-        if (opts.rotation) ctx.rotate(opts.rotation);
-        ctx.drawImage(img, -sprite.anchorX * scale, -sprite.anchorY * scale, w, h);
+        ctx.translate(pl.tx, pl.ty);
+        if (pl.sy !== 1) ctx.scale(1, pl.sy);
+        if (pl.rot) ctx.rotate(pl.rot);
+        ctx.drawImage(pl.img, pl.dx, pl.dy, pl.w, pl.h);
         ctx.restore();
     } else {
-        ctx.drawImage(img, x - sprite.anchorX * scale, y - sprite.anchorY * scale, w, h);
+        ctx.drawImage(pl.img, pl.dx, pl.dy, pl.w, pl.h);
     }
     planeMark.current = UNMARKED_PLANE;
     ctx.globalAlpha = prevAlpha;

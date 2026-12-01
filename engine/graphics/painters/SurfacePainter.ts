@@ -8,6 +8,19 @@ import { GRASS_DETAIL, ICE_SHEEN, SAND_RIPPLES, TERRAIN_LIQUID } from "../../../
 
 const TWO_PI = Math.PI * 2;
 
+/** 液面這一格貼哪張圖的哪一格、貼在哪（liquidPlacement 填、drawLiquid 與直接提交共用；來源矩形與目的矩形都是 drawImage 的 9 個參數） */
+export interface LiquidPlacement {
+    sheet: HTMLCanvasElement;
+    sx: number; sy: number; sw: number; sh: number;
+    dx: number; dy: number; dw: number; dh: number;
+}
+
+export function createLiquidPlacement(): LiquidPlacement {
+    return { sheet: null as unknown as HTMLCanvasElement, sx: 0, sy: 0, sw: 0, sh: 0, dx: 0, dy: 0, dw: 0, dh: 0 };
+}
+
+const LIQUID_PLACEMENT = createLiquidPlacement();
+
 export const SurfacePainter = {
     resetLiquidStats() {
         TerrainLoopAtlas.resetLiquid();
@@ -36,13 +49,38 @@ export const SurfacePainter = {
         if (RenderStats.enabled) RenderStats.beginSubPhase('liquid');
         if (CtxOpCounter.enabled) CtxOpCounter.setScope('liquid');
 
+        const p = LIQUID_PLACEMENT;
+        SurfacePainter.liquidPlacement(x, y, color, time, intensity, layout, variant, phase, renderScale, p);
+        ctx.drawImage(p.sheet, p.sx, p.sy, p.sw, p.sh, p.dx, p.dy, p.dw, p.dh);
+
+        if (RenderStats.enabled) RenderStats.endSubPhase('liquid');
+    },
+
+    /** drawLiquid 的幾何：選哪一組循環影格與哪一格、貼到哪裡。drawLiquid 與直接提交共用這一份 */
+    liquidPlacement(
+        x: number, y: number,
+        color: string,
+        time: number,
+        intensity: number,
+        layout: HexLayout,
+        variant: number,
+        phase: number,
+        renderScale: number,
+        out: LiquidPlacement
+    ): void {
         const loop = TERRAIN_LIQUID.loop;
         const set = TerrainLoopAtlas.getLiquid(color, layout, intensity, variant, renderScale);
         const sh = set.sheet;
         const i = loopFrameIndex(time, loop.period, sh.count, phase);
-        ctx.drawImage(sh.canvas, (i % sh.cols) * sh.fw, Math.floor(i / sh.cols) * sh.fh, sh.fw, sh.fh, x - set.anchorX, y - set.anchorY, set.width ?? sh.fw, set.height ?? sh.fh);
-
-        if (RenderStats.enabled) RenderStats.endSubPhase('liquid');
+        out.sheet = sh.canvas;
+        out.sx = (i % sh.cols) * sh.fw;
+        out.sy = Math.floor(i / sh.cols) * sh.fh;
+        out.sw = sh.fw;
+        out.sh = sh.fh;
+        out.dx = x - set.anchorX;
+        out.dy = y - set.anchorY;
+        out.dw = set.width ?? sh.fw;
+        out.dh = set.height ?? sh.fh;
     },
 
     /**

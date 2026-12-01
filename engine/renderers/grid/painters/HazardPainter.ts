@@ -3,6 +3,9 @@
 // ║  HazardPainter — 持續性空間危害（熔岩、毒沼、冰封、重力場）  ║
 // ║  職責：依 HAZARD_VISUALS 在一格畫液面底＋零件層；中心格另畫  ║
 // ║        centerLayers。執行期只有 drawImage／alpha／變換。      ║
+// ║  [ARCH] 一格怎麼展開成液面加零件實例只有 layout 一份；       ║
+// ║  draw 把它接上 Canvas 2D，直接提交（BridgeCapture，橋的 HAZARD 段）║
+// ║  接另一個 HazardSink，不另算一次。                         ║
 // ║  [ARCH] 錨點＝applyLayerBias(op.ty, 'HAZARD')（RenderSpec §2）；║
 // ║  不做鋪設（§9），flat 層待在那格內（FLAT_MAX_RADIUS）。sprite  ║
 // ║  依（危害、版面）快取，品質階層改變時重解；每幀零配置。       ║
@@ -15,7 +18,8 @@ import { variantFor, tileHash01 } from "../../../graphics/materials/NoiseLib";
 import { TERRAIN_LIQUID } from "../../../../data/vfx/terrainAmbience";
 import { VisualMath } from "../../../math/VisualMath";
 import { getQualityTier } from "../../RenderQuality";
-import { resolvePartLayer, drawPartLayer, layoutAlign, type ResolvedPartLayer } from "../../vfxparts/PartLayerPainter";
+import { resolvePartLayer, layoutPartLayer, layoutAlign, type PartInstanceSink, type ResolvedPartLayer } from "../../vfxparts/PartLayerPainter";
+import { drawPart, type DrawPartOptions, type PartSprite } from "../../vfxparts/VFXPartStore";
 
 import { groundPriority } from '../GroundPriority';
 
@@ -43,35 +47,62 @@ function resolve(type: HazardType, layout: HexLayout): ResolvedHazard {
     return r;
 }
 
-function drawLayers(ctx: CanvasRenderingContext2D, list: ResolvedPartLayer[], x: number, y: number, t: number, align: number, fade: number, cutDecor: boolean): void {
+/** 一格危害展開出來的每一個東西的去處 */
+export interface HazardSink extends PartInstanceSink {
+    /**
+     * 液面底（一次一張循環影格）。實際不透明度＝呼叫端當下的 globalAlpha × fade × priority（Canvas 2D 照這個乘；直接提交的 globalAlpha 是 1）。
+     * 其餘參數同 SurfacePainter.drawLiquid
+     */
+    liquid(x: number, y: number, color: string, time: number, intensity: number, layout: HexLayout, variant: number, phase: number, fade: number, priority: number): void;
+}
+
+/** 接上 Canvas 2D 的出口（每幀零配置：同一個物件換 ctx） */
+const CTX_SINK = {
+    ctx: null as unknown as CanvasRenderingContext2D,
+    part(sprite: PartSprite, x: number, y: number, opts: DrawPartOptions): void {
+        drawPart(this.ctx, sprite, x, y, opts);
+    },
+    liquid(x: number, y: number, color: string, time: number, intensity: number, layout: HexLayout, variant: number, phase: number, fade: number, priority: number): void {
+        const ctx = this.ctx;
+        const prev = ctx.globalAlpha;
+        ctx.globalAlpha = prev * fade * priority;
+        SurfacePainter.drawLiquid(ctx, x, y, color, time, intensity, layout, variant, phase);
+        ctx.globalAlpha = prev;
+    },
+};
+
+function layoutLayers(sink: HazardSink, list: ResolvedPartLayer[], x: number, y: number, t: number, align: number, fade: number, cutDecor: boolean): void {
     for (let i = 0; i < list.length; i++) {
         if (cutDecor && list[i].layer.decor) continue;
-        drawPartLayer(ctx, list[i], x, y, t, align, fade);
+        layoutPartLayer(sink, list[i], x, y, t, align, fade);
     }
 }
 
 export const HazardPainter = {
     /** (x, y)＝格子頂面中心；(q, r)＝這一格（判斷是不是危害中心格） */
     draw(ctx: CanvasRenderingContext2D, x: number, y: number, hazard: SpatialHazard, q: number, r: number, t: number, layout: HexLayout) {
+        CTX_SINK.ctx = ctx;
+        HazardPainter.layout(CTX_SINK, x, y, hazard, q, r, t, layout);
+    },
+
+    /** 這一格危害展開成液面加零件實例，交給 sink（算法的唯一一份）。參數同 draw */
+    layout(sink: HazardSink, x: number, y: number, hazard: SpatialHazard, q: number, r: number, t: number, layout: HexLayout) {
         const type: HazardType = hazard.type;
         const def = HAZARD_VISUALS[type];
         const fade = hazard.duration < HAZARD_RENDER.FADE_SEC ? Math.max(0, hazard.duration / HAZARD_RENDER.FADE_SEC) : 1;
         const drawY = VisualMath.applyLayerBias(y, 'HAZARD');
 
         if (def.liquid) {
-            const prev = ctx.globalAlpha;
-            ctx.globalAlpha = prev * fade * groundPriority.at(q, r).hazard;
-            SurfacePainter.drawLiquid(ctx, x, drawY + VisualMath.Z_LAYERS.LIQUID_OFFSET, def.liquid.color, t * def.liquid.speed, def.liquid.intensity, layout,
-                variantFor(q, r, TERRAIN_LIQUID.variants), tileHash01(q, r, TERRAIN_LIQUID.crust.seed));
-            ctx.globalAlpha = prev;
+            sink.liquid(x, drawY + VisualMath.Z_LAYERS.LIQUID_OFFSET, def.liquid.color, t * def.liquid.speed, def.liquid.intensity, layout,
+                variantFor(q, r, TERRAIN_LIQUID.variants), tileHash01(q, r, TERRAIN_LIQUID.crust.seed), fade, groundPriority.at(q, r).hazard);
         }
 
         const set = resolve(type, layout);
         const align = layoutAlign(layout);
         const cutDecor = getQualityTier() >= HAZARD_RENDER.DECOR_CUT_TIER;
-        drawLayers(ctx, set.layers, x, drawY, t, align, fade, cutDecor);
+        layoutLayers(sink, set.layers, x, drawY, t, align, fade, cutDecor);
         if (set.center.length > 0 && hazard.centerQ === q && hazard.centerR === r) {
-            drawLayers(ctx, set.center, x, drawY, t, align, fade, cutDecor);
+            layoutLayers(sink, set.center, x, drawY, t, align, fade, cutDecor);
         }
     },
 
