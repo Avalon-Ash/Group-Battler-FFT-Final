@@ -133,13 +133,23 @@ const TOP_FRAGMENT = /* glsl */ `
 float r3dCore = 0.0;
 {
     vec2 wp = vR3dPos.xz * uPatScale;
-    float crackDist = r3dCrackDist(wp);
-    float p = mix(r3dBlotch(wp) - 0.5, 1.0 - smoothstep(0.0, uCrackWidth, crackDist) - uCrackMean, uPatCells);
+    // 依地形早退（uniform 分支，整個繪製呼叫走同一邊）：裂紋的 Voronoi 只在 uPatCells > 0 的地形算、
+    // 斑塊只在 uPatCells < 1 算、霜斑只在 uFrostPatch > 0 算。權重是 0 的那一項本來就乘 0，結果不變。
+    float blotchTerm = 0.0;
+    if (uPatCells < 1.0) blotchTerm = r3dBlotch(wp) - 0.5;
+    float crackTerm = 0.0;
+    if (uPatCells > 0.0) {
+        float crackDist = r3dCrackDist(wp);
+        crackTerm = 1.0 - smoothstep(0.0, uCrackWidth, crackDist) - uCrackMean;
+        r3dCore = (1.0 - smoothstep(0.0, uCrackWidth * uCrackCore, crackDist)) * uPatCells;
+    }
+    float p = mix(blotchTerm, crackTerm, uPatCells);
     diffuseColor.rgb *= 1.0 + p * uPatAmp * (uPatTint - 1.0);
     diffuseColor.rgb *= 1.0 + (r3dHash(floor(wp * uGrainRatio)) - 0.5) * 2.0 * uPatGrain;
-    r3dCore = (1.0 - smoothstep(0.0, uCrackWidth * uCrackCore, crackDist)) * uPatCells;
-    float frost = smoothstep(uFrostRange.x, uFrostRange.y, r3dBlotch(vR3dPos.xz * uFrostScale + 91.7)) * uFrostPatch;
-    diffuseColor.rgb = mix(diffuseColor.rgb, uFrostColor * vColor.rgb, frost);
+    if (uFrostPatch > 0.0) {
+        float frost = smoothstep(uFrostRange.x, uFrostRange.y, r3dBlotch(vR3dPos.xz * uFrostScale + 91.7)) * uFrostPatch;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uFrostColor * vColor.rgb, frost);
+    }
 }
 `;
 
