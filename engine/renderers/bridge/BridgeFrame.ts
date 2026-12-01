@@ -196,6 +196,21 @@ export class BridgeFrame {
         return this.clipStart.length - 1;
     }
 
+    /** 裁切半平面的緩衝（零配置讀法：搭配 clipStartOf、clipCountOf；緩衝長大時會換新陣列，每次用都重取） */
+    public clipPlaneBuffer(): Float32Array {
+        return this.planes;
+    }
+
+    /** 裁切狀態 i 的半平面在 clipPlaneBuffer 的起點（浮點索引） */
+    public clipStartOf(i: number): number {
+        return this.clipStart[i];
+    }
+
+    /** 裁切狀態 i 的半平面個數 */
+    public clipCountOf(i: number): number {
+        return this.clipCount[i];
+    }
+
     /** 裁切狀態 i 的半平面：planes[start .. start＋count × BRIDGE_PLANE_FLOATS) */
     public clipAt(i: number): { planes: Float32Array; start: number; count: number } {
         return { planes: this.planes, start: this.clipStart[i], count: this.clipCount[i] };

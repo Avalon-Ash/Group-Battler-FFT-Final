@@ -223,13 +223,14 @@ export class BridgeLayer {
             if (run.clip === NO_BRIDGE_CLIP) {
                 mat.uniforms.clipCount.value = 0;
             } else {
-                const clip = frame.clipAt(run.clip);
-                const count = Math.min(clip.count, R3D_BRIDGE.MAX_CLIP_PLANES);
+                const planes = frame.clipPlaneBuffer();
+                const start = frame.clipStartOf(run.clip);
+                const count = Math.min(frame.clipCountOf(run.clip), R3D_BRIDGE.MAX_CLIP_PLANES);
                 mat.uniforms.clipCount.value = count;
                 const dstPlanes = mat.uniforms.clipPlanes.value as Vector3[];
                 for (let p = 0; p < count; p++) {
-                    const base = clip.start + p * BRIDGE_PLANE_FLOATS;
-                    dstPlanes[p].set(clip.planes[base], clip.planes[base + 1], clip.planes[base + 2]);
+                    const base = start + p * BRIDGE_PLANE_FLOATS;
+                    dstPlanes[p].set(planes[base], planes[base + 1], planes[base + 2]);
                 }
             }
         }

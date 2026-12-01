@@ -196,9 +196,8 @@ export class BridgeGeometry {
             let qsw = q.sw;
             let qsh = q.sh;
             if (cropMarginPx !== null && q.clip !== NO_BRIDGE_CLIP) {
-                const clip = frame.clipAt(q.clip);
                 const crop = this.crop;
-                if (cropToClip(qox, qoy, qux, quy, qvx, qvy, clip.planes, clip.start, clip.count, cropMarginPx, crop)) {
+                if (cropToClip(qox, qoy, qux, quy, qvx, qvy, frame.clipPlaneBuffer(), frame.clipStartOf(q.clip), frame.clipCountOf(q.clip), cropMarginPx, crop)) {
                     const ds = crop.s1 - crop.s0;
                     const dt = crop.t1 - crop.t0;
                     qox = q.ox + crop.s0 * q.ux + crop.t0 * q.vx;

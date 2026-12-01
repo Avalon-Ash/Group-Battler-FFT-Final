@@ -160,8 +160,7 @@ export function measureBridgeAreas(input: BridgeAreaInput): BridgeAreaReport {
         if (q.clip !== NO_BRIDGE_CLIP) {
             row.clipped++;
             total.clipped++;
-            const clip = frame.clipAt(q.clip);
-            if (cropToClip(q.ox, q.oy, q.ux, q.uy, q.vx, q.vy, clip.planes, clip.start, clip.count, marginPx, range, true)) {
+            if (cropToClip(q.ox, q.oy, q.ux, q.uy, q.vx, q.vy, frame.clipPlaneBuffer(), frame.clipStartOf(q.clip), frame.clipCountOf(q.clip), marginPx, range, true)) {
                 setSub(q.ox, q.oy, q.ux, q.uy, q.vx, q.vy, range.s0, range.s1, range.t0, range.t1);
                 after = areaOnScreen(quadBuf, 4, bufferW, bufferH) / screen;
             } else {
