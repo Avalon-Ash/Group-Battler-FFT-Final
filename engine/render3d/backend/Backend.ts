@@ -18,6 +18,7 @@
 import { AgXToneMapping, HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Scene, type Texture } from 'three';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
 import { R3D_POST } from '../../../constants/render3d';
+import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import type { BackendKnobs } from './BackendKnobs';
 
 export interface FrameInfo {
@@ -31,7 +32,7 @@ export interface Backend {
     describe(): string;
     /** HDR 場景緩衝是不是半浮點（拿不到時是 8 位元） */
     readonly hdr: boolean;
-    /** 多重取樣樣本數（量測旋鈕 BackendKnobs 可改；預設 R3D_POST.MSAA_SAMPLES） */
+    /** 多重取樣樣本數（量測旋鈕 BackendKnobs 可改；預設 R3D_POST.MSAA_SAMPLES，受限裝置 MSAA_SAMPLES_CONSTRAINED） */
     readonly msaa: number;
     /** 緩衝尺寸，實體像素；和主畫布的 width、height 同值 */
     setBufferSize(width: number, height: number): void;
@@ -73,7 +74,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
     // knobs：量測用的旋鈕（預設空＝不作用）；hdr 只能關、不能在裝置不支援時硬開
     const hdrSupported = !!gl.getExtension('EXT_color_buffer_half_float') || !!gl.getExtension('EXT_color_buffer_float');
     const hdr = hdrSupported && knobs.hdr !== false;
-    const msaa = knobs.msaa ?? R3D_POST.MSAA_SAMPLES;
+    const msaa = knobs.msaa ?? (isMemoryConstrainedDevice() ? R3D_POST.MSAA_SAMPLES_CONSTRAINED : R3D_POST.MSAA_SAMPLES);
     const composer = new EffectComposer(renderer, {
         frameBufferType: hdr ? HalfFloatType : UnsignedByteType,
         multisampling: msaa,

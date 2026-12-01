@@ -68,8 +68,14 @@ export const R3D_POST = {
     BLOOM_SMOOTHING: 0.25,
     BLOOM_INTENSITY: 0.9,
     BLOOM_RADIUS: 0.7,
-    /** 多重取樣的樣本數（使用者的 iPhone 上限是 4，tools/ui-e2e/ios-profile.json） */
+    /** 多重取樣的樣本數（桌機；使用者的 iPhone 上限是 4，tools/ui-e2e/ios-profile.json） */
     MSAA_SAMPLES: 4,
+    /**
+     * 受限裝置（isMemoryConstrainedDevice）的多重取樣樣本數。0＝關。
+     * iPhone 14 Pro 最重回放（?bench=knobs）MSAA 4 → 0：31.5 → 39.6 FPS，JS 以外約 23 → 15 ms；
+     * 使用者 2026-12-02 實機看過邊緣鋸齒說可以接受（診斷紀錄 knobs-iphone，在主資料夾的 render-arch/diag）。要調回來只動這裡。
+     */
+    MSAA_SAMPLES_CONSTRAINED: 0,
 } as const;
 
 /** 地塊：程序六角柱（配色在群系表 R3D_BIOMES） */

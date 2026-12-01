@@ -155,7 +155,7 @@ async function checkAlignment(touch = false) {
             return {
                 zoom: cam.zoom,
                 scale,
-                size: { bufferW: info.bufferW, bufferH: info.bufferH, worldScale: info.worldScale, cssW: info.cssW, cssH: info.cssH, mainW: main.width, mainH: main.height, mainCssW: rect.width, mainCssH: rect.height },
+                size: { bufferW: info.bufferW, bufferH: info.bufferH, worldScale: info.worldScale, msaa: info.msaa, cssW: info.cssW, cssH: info.cssH, mainW: main.width, mainH: main.height, mainCssW: rect.width, mainCssH: rect.height },
                 points: points.map((p) => ({
                     x: (rect.left + (p.px - cam.x) * cam.zoom + rect.width / 2) * scale,
                     y: (rect.top + (p.py - p.h - cam.y) * cam.zoom + rect.height / 2) * scale,
@@ -192,7 +192,7 @@ async function checkAlignment(touch = false) {
         const measured = found.filter((f) => !f.skipped);
         const worst = Math.max(...measured.map((f) => f.err / expected.scale));
         const z = expected.size;
-        console.log(`[smoke] r3d alignment (${label}): ${measured.length}/${found.length} markers in view, buffer ${z.bufferW}x${z.bufferH} (worldScale ${z.worldScale}) css ${z.cssW}x${z.cssH}, dpr ${expected.scale}, zoom ${expected.zoom.toFixed(2)}, worst offset ${worst.toFixed(3)} px (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
+        console.log(`[smoke] r3d alignment (${label}): ${measured.length}/${found.length} markers in view, buffer ${z.bufferW}x${z.bufferH} (worldScale ${z.worldScale}, msaa ${z.msaa}) css ${z.cssW}x${z.cssH}, dpr ${expected.scale}, zoom ${expected.zoom.toFixed(2)}, worst offset ${worst.toFixed(3)} px (tolerance ${R3D_ALIGN_TOLERANCE_PX})`);
         if (z.bufferW !== Math.round(z.mainW * z.worldScale) || z.bufferH !== Math.round(z.mainH * z.worldScale)) failures.push(`r3d alignment (${label}): buffer ${z.bufferW}x${z.bufferH} != main canvas ${z.mainW}x${z.mainH} x worldScale ${z.worldScale}`);
         if (touch ? !(z.worldScale < 1) : z.worldScale !== 1) failures.push(`r3d alignment (${label}): worldScale ${z.worldScale} (${touch ? 'touch device: the world should render below the main canvas resolution' : 'desktop: expected 1'})`);
         if (z.cssW !== z.mainCssW || z.cssH !== z.mainCssH) failures.push(`r3d alignment (${label}): css size ${z.cssW}x${z.cssH} != main canvas ${z.mainCssW}x${z.mainCssH}`);
