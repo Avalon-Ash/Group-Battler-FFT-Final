@@ -119,7 +119,7 @@ export const R3D_TILE = {
     /** 側面保底亮度（群系表 sideFloor）往柱底淡出的距離（場景單位，從柱底往上算）：最深的黑留給柱底，融進背景 */
     SIDE_FLOOR_FADE: 0.7,
     /** 階緣霜（群系表 frostSide）：側面最上緣往下的霜帶深度（場景單位）；帶內由頂緣的滿值線性退到 0 */
-    FROST_SIDE_DEPTH: 0.34,
+    FROST_SIDE_DEPTH: 0.26,
     /** 頂面霜斑（群系表 frostPatch）：斑塊頻率（每場景單位幾個週期，要比圖樣尺度低很多＝大塊）與取樣的起止門檻（低於起點 0、高於止點 1，所以是稀疏的斑） */
     FROST_PATCH_SCALE: 0.55,
     FROST_PATCH_FROM: 0.68,
@@ -234,7 +234,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x6c8dba, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
         tileRim: 0xbfe0ff, rimGlow: 0.1,
         topJitter: 0.08,
-        sideFloor: 0x0d1a38, shadowFloor: 0x5b7599, frostColor: 0xa8c8ee, frostSide: 0.95, frostPatch: 0.25, crackGlow: 0x000000,
+        sideFloor: 0x0d1a38, shadowFloor: 0x5b7599, frostColor: 0xa8c8ee, frostSide: 0.85, frostPatch: 0.25, crackGlow: 0x000000,
     },
     MAGMA: {
         background: 0x100505,
