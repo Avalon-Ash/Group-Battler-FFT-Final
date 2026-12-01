@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { frameStats } from '../engine/bench/BenchStats';
 import { BenchSegment } from '../engine/bench/BenchSegment';
 import {
-    formatBenchReport, loadBenchState, nextBenchGroup, parseBenchQuery, recordBenchResult, saveBenchState,
+    formatBenchReport, loadBenchState, markGroupStarted, nextBenchGroup, parseBenchQuery, recordBenchResult, resolveCrashedStart, saveBenchState,
     type BenchEnv, type BenchGroupResult, type BenchState,
 } from '../engine/bench/BenchPlan';
 import { BENCH_PARAM, BENCH_PLANS } from '../data/bench/benchPlans';
@@ -144,6 +144,28 @@ describe('進度與回報 BenchPlan', () => {
         expect(groups.map((g) => g.id)).toEqual(['u20', 'u40', 'u40ult']);
         expect(groups.map((g) => g.units)).toEqual([20, 40, 40]);
         expect(new Set(groups.map((g) => g.replay)).size).toBe(3);
+    });
+
+    it('中途死掉：重載後看到這一組開始過卻沒結果，就記成 CRASHED 跳下一組；跑完的組不受影響', () => {
+        const store = memory();
+        const begin: BenchState = { plan: 'auto', index: 1, results: [result('u20')] };
+        // 沒開始過：原樣（同一個物件）
+        expect(resolveCrashedStart(begin, groups)).toBe(begin);
+        // 開始 u40 並存起來；頁面死掉、重載後讀回
+        saveBenchState(store, markGroupStarted(begin));
+        const reloaded = loadBenchState(store, 'auto');
+        expect(reloaded.startedIndex).toBe(1);
+        const skipped = resolveCrashedStart(reloaded, groups);
+        expect(skipped).toEqual({ plan: 'auto', index: 2, results: [result('u20')], crashed: ['u40'] });
+        expect(nextBenchGroup(skipped, groups)?.id).toBe('u40ult');
+        // 下一組正常跑完：清掉 startedIndex、留著 crashed
+        const done = recordBenchResult(markGroupStarted(skipped), result('u40ult'));
+        expect(done.startedIndex).toBeUndefined();
+        expect(done.crashed).toEqual(['u40']);
+        expect(resolveCrashedStart(done, groups)).toBe(done);
+        const text = formatBenchReport(done, groups, env);
+        expect(text).toContain('CRASHED (page died mid-group and the tab reloaded; group skipped, no numbers): u40');
+        expect(text).not.toContain('[u40]');
     });
 
     it('網址參數：沒有 bench、或不是已知的劇本回 null；秒數可以覆寫，不合法就用預設', () => {

@@ -72,6 +72,13 @@ export interface BenchState {
     /** 下一組要跑的索引（＝已經跑完幾組） */
     index: number;
     results: BenchGroupResult[];
+    /**
+     * 開始跑、還沒記下結果的那一組的索引。頁面在一組中途死掉（分頁當掉後瀏覽器自動重載）時，
+     * 重載後看到 startedIndex 等於 index，就知道上一次載入死在這一組（resolveCrashedStart）。
+     */
+    startedIndex?: number;
+    /** 死在中途、被跳過的組（id，依發生順序）；這些組沒有數字 */
+    crashed?: string[];
 }
 
 /** 回報開頭的環境資訊 */
@@ -174,7 +181,10 @@ export function loadBenchState(storage: Pick<Storage, 'getItem'>, plan: string):
         if (rec.plan !== plan) return freshBenchState(plan);
         if (typeof rec.index !== 'number' || !Number.isInteger(rec.index) || rec.index < 0) return freshBenchState(plan);
         if (!Array.isArray(rec.results)) return freshBenchState(plan);
-        return { plan, index: rec.index, results: rec.results };
+        const state: BenchState = { plan, index: rec.index, results: rec.results };
+        if (typeof rec.startedIndex === 'number') state.startedIndex = rec.startedIndex;
+        if (Array.isArray(rec.crashed)) state.crashed = rec.crashed.filter((id): id is string => typeof id === 'string');
+        return state;
     } catch {
         return freshBenchState(plan);
     }
@@ -191,10 +201,31 @@ export function nextBenchGroup(state: BenchState, groups: readonly BenchGroup[])
 
 /** 記下一組的結果，回新的進度（不改傳進來的那個） */
 export function recordBenchResult(state: BenchState, result: BenchGroupResult): BenchState {
-    return {
+    const next: BenchState = {
         plan: state.plan,
         index: state.index + 1,
         results: [...state.results, result],
+    };
+    if (state.crashed) next.crashed = state.crashed;
+    return next;
+}
+
+/** 這一組要開始跑了：記下索引（跑完由 recordBenchResult 清掉） */
+export function markGroupStarted(state: BenchState): BenchState {
+    return { ...state, startedIndex: state.index };
+}
+
+/**
+ * 上一次載入死在這一組中途（startedIndex 等於 index）：把它記成 crashed、跳到下一組，回新的進度；
+ * 不是的話原樣回傳（同一個物件）。手動重新整理也會被當成死掉（量測中不要手動重整）。
+ */
+export function resolveCrashedStart(state: BenchState, groups: readonly BenchGroup[]): BenchState {
+    if (state.startedIndex !== state.index || state.index >= groups.length) return state;
+    return {
+        plan: state.plan,
+        index: state.index + 1,
+        results: state.results,
+        crashed: [...(state.crashed ?? []), groups[state.index].id],
     };
 }
 
@@ -215,6 +246,10 @@ export function formatBenchReport(state: BenchState, groups: readonly BenchGroup
     if (env.scene) lines.push(`Scene buffer (renderer default on this page): ${env.scene.sceneFormat} | MSAA ${env.scene.msaa}`);
     if (env.quality) {
         lines.push(`Quality: tier ${env.quality.tier} | render DPR ${env.quality.renderDpr} | pinned by ${env.quality.pinnedBy}`);
+    }
+
+    if (state.crashed && state.crashed.length > 0) {
+        lines.push(`CRASHED (page died mid-group and the tab reloaded; group skipped, no numbers): ${state.crashed.join(', ')}`);
     }
 
     const groupById = new Map<string, BenchGroup>();

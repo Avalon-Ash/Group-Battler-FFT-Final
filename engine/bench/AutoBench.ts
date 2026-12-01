@@ -26,7 +26,7 @@ import { fetchPublicReplay } from '../presentation/ReplayIO';
 import { loopTiming } from '../core/LoopTiming';
 import { getQualityTier, getRenderDpr, setPinnedTier } from '../renderers/RenderQuality';
 import {
-    formatBenchReport, groupBackendKnobs, loadBenchState, nextBenchGroup, parseBenchQuery, recordBenchResult, saveBenchState, serializeBackendKnobs,
+    formatBenchReport, groupBackendKnobs, loadBenchState, markGroupStarted, nextBenchGroup, parseBenchQuery, recordBenchResult, resolveCrashedStart, saveBenchState, serializeBackendKnobs,
     type BenchEnv, type BenchGroupDetail, type BenchGroupResult, type BenchQuery, type BenchSize, type BenchState,
 } from './BenchPlan';
 import type { BackendKnobs } from '../render3d/backend/BackendKnobs';
@@ -571,9 +571,13 @@ export function startAutoBench(): void {
     wakeLock.start();
 
     const groups = BENCH_PLANS[query.plan];
-    const state = loadBenchState(window.sessionStorage, query.plan);
+    const loaded = loadBenchState(window.sessionStorage, query.plan);
+    // 上一次載入死在某一組中途（分頁當掉、瀏覽器自動重載）：記成 CRASHED、跳到下一組，免得一直重載同一組
+    const state = resolveCrashedStart(loaded, groups);
+    if (state !== loaded) saveBenchState(window.sessionStorage, state);
     const nextGroup = nextBenchGroup(state, groups);
     if (syncBackendKnobs(nextGroup ? groupBackendKnobs(nextGroup) : {})) return;
+    if (nextGroup) saveBenchState(window.sessionStorage, markGroupStarted(state));
     const task = nextGroup ? runGroup(query, state, groups, nextGroup) : showReport(state, groups);
     void task.catch((err: unknown) => {
         console.error(err);
