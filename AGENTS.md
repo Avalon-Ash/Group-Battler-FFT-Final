@@ -105,6 +105,8 @@
 - **Never re-record test baselines** (`perf:fidelity:record`, `E2E_UPDATE_STYLE=1`, any `*baseline*` file) **and never loosen a threshold**, unless your task prompt explicitly says so for that baseline. When you are allowed to, first save an old/new/diff image, confirm only the expected elements changed, and list in the commit message what changed and which baselines stayed at 0 diff.
 - Keep each file's existing line endings (most source files are CRLF) and encoding (UTF-8).
 - If a check fails and the cause is outside your task, stop and report it. Do not "fix" unrelated code to make it pass.
+- Never delete a working folder (worktree, clone, scratch folder), yours or anyone else's. Cleanup belongs to the chair of the line that opened it.
+- Write reports, task prompts and measurement output to the repo path your task prompt names. Do not leave them as untracked files in the working folder.
 
 ---
 
