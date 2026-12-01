@@ -1,9 +1,9 @@
 /**
  * 帶裁切的橋四邊形收縮（BridgeCrop、BridgeGeometry.build）的量測與逐像素驗收（seams 的鋪設／危害區光柵化面積修正）。
  *
- * 手機條件（393x695、DPR 3、觸控 → 3D 緩衝 590x1043）、最重的固定回放（bench-40-ult）播到橋的四邊形夠多的那一幀就凍結
+ * 手機條件（393x695、DPR 3、觸控；3D 緩衝依受限裝置的世界解析度上限縮小）、最重的固定回放（bench-40-ult）播到橋的四邊形夠多的那一幀就凍結
  * （戰鬥時間停、導播關），之後同一頁、同一幀、同鏡位交替開關收縮：
- *   1. 前提：緩衝 590x1043、單位數對、DRAPE 帶裁切的筆數在數百到數千的量級；
+ *   1. 前提：緩衝比主畫布小（受限路徑在作用）、單位數對、DRAPE 帶裁切的筆數在數百到數千的量級；
  *   2. 面積表（每段一列，單位＝緩衝像素數的倍數）：before（整張）、after（收縮）、visible（裁切區域本身）、drawn（實際寫進
  *      頂點緩衝的幾何，開／關各量一次，要對得上 after／before）；
  *   3. A/A：收縮開、連拍兩張必須逐像素相同（否則畫面沒凍住，A/B 不算數）；
@@ -25,8 +25,8 @@ import { startServer } from './lib/coord-probes.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEVICE = { width: 393, height: 695, scale: 3 };
-/** 手機條件下 3D 緩衝的預期尺寸（ios-profile 的 DPR 3 → 世界 DPR 上限 1.5） */
-const EXPECT_BUFFER = { w: 590, h: 1043 };
+/** 手機條件下主畫布的裝置像素；受限裝置的 3D 緩衝要比它小（R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED 在作用），尺寸跟著那個常數變，不寫死 */
+const MAIN_CANVAS_PX = { w: DEVICE.width * DEVICE.scale, h: DEVICE.height * DEVICE.scale };
 const EXPECT_UNITS_MIN = 30;
 const DRAPE_CLIPPED_MIN = 100;
 /** 逐像素比對：每個通道最多差這麼多（0～255） */
@@ -191,7 +191,8 @@ async function runView(name, setup) {
     const offAreas = await areas();
     view.areasOff = offAreas;
     view.areasOn = onAreas;
-    if (onAreas.bufferW !== EXPECT_BUFFER.w || onAreas.bufferH !== EXPECT_BUFFER.h) failures.push(`${name}: buffer ${onAreas.bufferW}x${onAreas.bufferH}, expected ${EXPECT_BUFFER.w}x${EXPECT_BUFFER.h}`);
+    if (!(onAreas.bufferW > 0 && onAreas.bufferH > 0 && onAreas.bufferW < MAIN_CANVAS_PX.w && onAreas.bufferH < MAIN_CANVAS_PX.h)) failures.push(`${name}: buffer ${onAreas.bufferW}x${onAreas.bufferH}, expected a constrained buffer smaller than the main canvas ${MAIN_CANVAS_PX.w}x${MAIN_CANVAS_PX.h}`);
+    console.log(`[${name}] buffer ${onAreas.bufferW}x${onAreas.bufferH} (main canvas ${MAIN_CANVAS_PX.w}x${MAIN_CANVAS_PX.h})`);
     const drape = onAreas.rows.find((r) => r.segment === 'DRAPE');
     if (!drape || drape.clipped < DRAPE_CLIPPED_MIN) failures.push(`${name}: DRAPE clipped quads ${drape ? drape.clipped : 0} < ${DRAPE_CLIPPED_MIN} (frozen frame is not a drape-heavy frame)`);
     printTable(`${name}: 收縮關（drawn＝before）`, offAreas);
