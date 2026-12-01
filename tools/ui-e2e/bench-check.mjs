@@ -12,7 +12,7 @@
  *      量測是在正式建置上給手機跑的，開發模式才有的東西（例如 window.__TACTICAL_ENGINE__）不能依賴。
  * 不過就退出碼 1。
  *
- * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off] [--dist]
+ * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off] [--dist] [--plan=auto|bridge]
  * window.__BENCH__（engine/bench/AutoBench 設）：{ phase: 'running' | 'report', state: BenchState, report: string | null }
  */
 import { preview } from 'vite';
@@ -25,7 +25,9 @@ const WARM_S = 1;
 const MEASURE_S = 3;
 /** 每組：載入＋暖機＋量測＋重新載入的上限（毫秒） */
 const GROUP_TIMEOUT_MS = 60000;
-const PLAN = 'auto';
+/** --plan=bridge：關橋對照劇本（?bench=bridge；只跑新渲染器，另外查關橋那一組 quads 是 0） */
+const planArg = argv.find((a) => a.startsWith('--plan='));
+const PLAN = planArg ? planArg.slice('--plan='.length) : 'auto';
 /** 劇本（和 data/bench/benchPlans.ts 的 BENCH_PLANS.auto 對照；頁面裡再讀一次正本比對） */
 const DIST = argv.includes('--dist');
 const failures = [];
@@ -85,6 +87,21 @@ async function runPlan(label, query) {
     if (!sawProgress) failures.push(`${label}: never saw [data-bench-progress] while running`);
     for (let i = 0; i < groups.length; i++) if (!seenIndex.has(i)) failures.push(`${label}: never observed group index ${i} running (did it skip a group?)`);
     if (lines[0] !== `TACTICAL.OS bench ${PLAN}`) failures.push(`${label}: report first line is "${lines[0]}"`);
+    if (PLAN === 'bridge') {
+        const on1 = final.state.results[0];
+        const off = final.state.results[1];
+        const on2 = final.state.results[2];
+        console.log(`[bench-check] ${label}: quads on1 ${on1?.quads?.median} off ${off?.quads?.median} on2 ${on2?.quads?.median} | drawCalls on1 ${on1?.drawCalls?.median} off ${off?.drawCalls?.median} on2 ${on2?.drawCalls?.median}`);
+        if (!off?.quads || off.quads.median !== 0 || off.quads.max !== 0) failures.push(`${label}: bridge-off group still has quads ${JSON.stringify(off?.quads)}`);
+        for (const on of [on1, on2]) if (!on?.quads || !(on.quads.median > 0)) failures.push(`${label}: bridge-on group has no quads ${JSON.stringify(on?.quads)}`);
+        for (const res of final.state.results) {
+            if (!res.detail) failures.push(`${label} ${res.id}: no detail (timing / loop / buffer) in the result`);
+            else if (!(res.detail.loop.drawMs > 0) || !(res.detail.r3dTiming && res.detail.r3dTiming.renderMs > 0) || !res.detail.buffer) failures.push(`${label} ${res.id}: empty detail ${JSON.stringify(res.detail)}`);
+        }
+        if (off?.detail && (off.detail.r3dTiming.captureMs !== 0 || off.detail.r3dTiming.bridgeSyncMs !== 0)) failures.push(`${label}: bridge-off group still spends capture/sync time ${JSON.stringify(off.detail.r3dTiming)}`);
+        if (!/Quality: tier 0/.test(final.report)) failures.push(`${label}: report has no "Quality: tier 0" line`);
+        for (const key of ['mean fps', 'loop ms/frame', 'r3d ms/frame', 'buffer during measure']) if (!final.report.includes(key)) failures.push(`${label}: report lacks "${key}"`);
+    }
     if (!final.hasCopy || !final.copyIsButton) failures.push(`${label}: no copy button [data-bench-copy]`);
     if (!final.hasRestart) failures.push(`${label}: no run-again button [data-bench-restart]`);
     if (final.shownText === null || final.shownText.trim() !== final.report.trim()) failures.push(`${label}: the report shown on the page ([data-bench-report]) is not the same text as __BENCH__.report`);
@@ -116,8 +133,8 @@ async function runPlan(label, query) {
 try {
     if (DIST) await runPlan('r3d (dist)', 'r3d=1');
     if (!DIST && (!only || only === 'r3d')) await runPlan('r3d', 'r3d=1');
-    if (!DIST && (!only || only === 'old')) await runPlan('old pipeline', 'lit=0');
-    if (!DIST && (!only || only === 'off')) {
+    if (!DIST && PLAN === 'auto' && (!only || only === 'old')) await runPlan('old pipeline', 'lit=0');
+    if (!DIST && PLAN === 'auto' && (!only || only === 'off')) {
         const { ctx, page, errors, requests } = await openPage('r3d=1&mute');
         await page.waitForTimeout(4000);
         const has = await page.evaluate(() => typeof window.__BENCH__ !== 'undefined' || !!document.querySelector('[data-bench-progress], [data-bench-report]'));
@@ -133,5 +150,5 @@ try {
     await server.close();
     if (distServer) await new Promise((resolve) => distServer.httpServer.close(() => resolve()));
 }
-console.log(failures.length ? `FAIL:\n- ${failures.join('\n- ')}` : 'PASS: bench auto (plan runs group by group, report + copy button, lazy-loaded)');
+console.log(failures.length ? `FAIL:\n- ${failures.join('\n- ')}` : `PASS: bench ${PLAN} (plan runs group by group, report + copy button, lazy-loaded)`);
 process.exit(failures.length ? 1 : 0);

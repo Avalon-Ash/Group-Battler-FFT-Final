@@ -20,6 +20,26 @@ export interface BenchQuery {
     measureS: number;
 }
 
+/** 一個像素尺寸 */
+export interface BenchSize {
+    width: number;
+    height: number;
+}
+
+/** 一組量測期間的補充數字（關橋對照用；舊的結果沒有這一項，回報就不印那幾行） */
+export interface BenchGroupDetail {
+    /** 這一組畫家橋開不開 */
+    bridge: boolean;
+    /** __R3D__.timing() 在量測期間的每幀平均（毫秒）；舊管線沒有就是 null */
+    r3dTiming: { captureMs: number; bridgeSyncMs: number; renderMs: number } | null;
+    /** 主迴圈粗計時的每幀平均（毫秒）：模擬步進、整個繪製回呼 */
+    loop: { simMs: number; drawMs: number };
+    /** 量測期間 GL 緩衝尺寸（以像素數比大小）的最小與最大；舊管線沒有就是 null */
+    buffer: { min: BenchSize; max: BenchSize } | null;
+    /** 量測結束時的畫質階層 */
+    qualityTier: number;
+}
+
 /** 一組量完的結果 */
 export interface BenchGroupResult {
     id: string;
@@ -38,6 +58,8 @@ export interface BenchGroupResult {
     uploads: { steady: number; steadyCanvas: number } | null;
     /** 量測期間 context 遺失與還原的次數；舊管線沒有就是 null */
     context: { lost: number; restored: number } | null;
+    /** 補充數字；沒有這一項的結果（舊版）回報不印 */
+    detail?: BenchGroupDetail;
 }
 
 export interface BenchState {
@@ -60,10 +82,14 @@ export interface BenchEnv {
     buffer: { width: number; height: number } | null;
     build: string;
     rules: string;
+    /** 畫質階層與繪製 DPR 的解析結果（哪裡釘的）；沒給就不印那一行 */
+    quality?: { tier: number; renderDpr: number; pinnedBy: string };
 }
 
 const FIXED_DECIMALS = 1;
 const NA_TEXT = 'n/a';
+/** 每幀毫秒（模擬、繪製、各段）顯示到小數第幾位：這幾個數字常在 0.1～3 之間，要兩位 */
+const TIMING_DECIMALS = 2;
 
 function parsePositiveParam(raw: string | null, fallback: number): number {
     if (raw === null || raw.trim() === '') return fallback;
@@ -77,6 +103,22 @@ function freshBenchState(plan: string): BenchState {
 
 function formatMetric(value: number): string {
     return Number.isInteger(value) ? String(value) : value.toFixed(FIXED_DECIMALS);
+}
+
+function formatSize(size: BenchSize): string {
+    return `${size.width}x${size.height}`;
+}
+
+/** 補充數字的幾行（沒有 detail 的舊結果不印） */
+function formatDetailLines(detail: BenchGroupDetail): string[] {
+    const t = detail.r3dTiming;
+    const b = detail.buffer;
+    return [
+        `  bridge: ${detail.bridge ? 'ON' : 'OFF'} | quality tier at end: ${detail.qualityTier}`,
+        `  r3d ms/frame: ${t ? `capture ${t.captureMs.toFixed(TIMING_DECIMALS)} | bridgeSync ${t.bridgeSyncMs.toFixed(TIMING_DECIMALS)} | render ${t.renderMs.toFixed(TIMING_DECIMALS)}` : NA_TEXT}`,
+        `  loop ms/frame: sim ${detail.loop.simMs.toFixed(TIMING_DECIMALS)} | draw callback ${detail.loop.drawMs.toFixed(TIMING_DECIMALS)}`,
+        `  buffer during measure: ${b ? `min ${formatSize(b.min)} / max ${formatSize(b.max)}` : NA_TEXT}`,
+    ];
 }
 
 function formatPair(pair: { median: number; max: number } | null): string {
@@ -147,6 +189,9 @@ export function formatBenchReport(state: BenchState, groups: readonly BenchGroup
         `DPR: ${env.devicePixelRatio} | Canvas: ${env.canvas.width}x${env.canvas.height} | Buffer: ${env.buffer ? `${env.buffer.width}x${env.buffer.height}` : NA_TEXT}`,
         `Build: ${env.build} | Rules: ${env.rules}`,
     ];
+    if (env.quality) {
+        lines.push(`Quality: tier ${env.quality.tier} | render DPR ${env.quality.renderDpr} | pinned by ${env.quality.pinnedBy}`);
+    }
 
     const groupById = new Map<string, BenchGroup>();
     for (const g of groups) groupById.set(g.id, g);
@@ -158,6 +203,7 @@ export function formatBenchReport(state: BenchState, groups: readonly BenchGroup
         const curveText = s.curve.length > 0
             ? s.curve.map((v) => v.toFixed(FIXED_DECIMALS)).join(', ')
             : NA_TEXT;
+        const meanFpsText = s.seconds > 0 ? (s.frames / s.seconds).toFixed(FIXED_DECIMALS) : NA_TEXT;
         const uploadsText = res.uploads
             ? `steady ${res.uploads.steady} (canvas ${res.uploads.steadyCanvas})`
             : NA_TEXT;
@@ -169,6 +215,7 @@ export function formatBenchReport(state: BenchState, groups: readonly BenchGroup
             '',
             `[${res.id}] ${label} (${res.replay}, ${res.units} units)`,
             `  frames: ${s.frames} (${s.seconds.toFixed(FIXED_DECIMALS)} s) | restarts: ${res.restarts}`,
+            `  mean fps: ${meanFpsText} (frames / seconds; the median is capped by a 60 Hz display)`,
             `  fps: median ${s.medianFps.toFixed(FIXED_DECIMALS)} | 1% low ${s.low1Fps.toFixed(FIXED_DECIMALS)} | p95 ${s.p95FrameMs.toFixed(FIXED_DECIMALS)} ms | max ${s.maxFrameMs.toFixed(FIXED_DECIMALS)} ms`,
             `  curve: ${curveText}`,
             `  drawCalls: ${formatPair(res.drawCalls)}`,
@@ -177,6 +224,7 @@ export function formatBenchReport(state: BenchState, groups: readonly BenchGroup
             `  uploads: ${uploadsText}`,
             `  context: ${contextText}`,
         );
+        if (res.detail) lines.push(...formatDetailLines(res.detail));
     }
 
     return lines.join('\n');

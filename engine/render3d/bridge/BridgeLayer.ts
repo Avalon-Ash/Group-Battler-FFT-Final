@@ -247,6 +247,18 @@ export class BridgeLayer {
         return { ...this.stats };
     }
 
+    /**
+     * 橋整層關掉或打開（量測「畫家橋整個不跑」用，Render3D.setBridgeEnabled）：關的時候這一層不進場景、
+     * 統計歸零；呼叫端同時不再餵 sync（記錄端 capture 也跳過）。打開後下一次 sync 照常重建。
+     */
+    public setActive(active: boolean): void {
+        this.group.visible = active;
+        if (active) return;
+        this.stats.quads = 0;
+        this.stats.runs = 0;
+        this.quadMesh.visible = false;
+    }
+
     /** 釋放幾何與材質（貼圖屬於 BridgeTextures） */
     public dispose(): void {
         this.quadMesh.removeFromParent();

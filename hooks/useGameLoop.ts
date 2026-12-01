@@ -6,6 +6,7 @@ import { getRenderDpr, getDefaultQualityGovernor } from '../engine/renderers/Ren
 import { GAME_LOOP_PARAM } from '../constants';
 import { planFixedSteps, effectiveTimeScale } from '../engine/core/FixedStep';
 import { stepSimulation } from '../engine/core/Replay';
+import { loopTiming } from '../engine/core/LoopTiming';
 
 export const useGameLoop = (
     engine: GameEngine,
@@ -139,6 +140,7 @@ export const useGameLoop = (
             // 對局流程（契約 R2）用真實時間推進：每個畫面一次，在模擬步進之前（它這一幀開戰的話，下面就開始跑）
             engine.matchFlow?.update(dt / 1000);
 
+            const simStart = performance.now();
             if (engine.isRunning) {
                 // 固定步長：倍率只決定跑幾個 tick，每個 tick 的 dt 都一樣（engine/core/FixedStep.ts）。
                 // 倍率在 tick 裡緩動（TimeSystem），這一幀讀到的倍率套用到整幀，變化下一幀才反映。瞄準中另外放慢（ADR 0025）。
@@ -153,8 +155,10 @@ export const useGameLoop = (
             // 畫面插值（契約 R1）：累加餘量／步長＝這一幀落在最後一個 tick 之後多遠。沒在跑或暫停時畫最新狀態（1）
             const interpAlpha = engine.isRunning && effectiveTimeScale(engine.state) > 0 ? acc / step : 1;
             // Renderer update now handles time splitting internally using Engine state
+            const drawStart = performance.now();
             rendererRef.current.update(dt / 1000, engine, cameraRef, interpAlpha);
             drawCallbackRef.current(ctx, fpsRef.current);
+            loopTiming.addFrame(drawStart - simStart, performance.now() - drawStart);
 
             if (dt > 0 && (typeof document === 'undefined' || !document.hidden)) {
                 getDefaultQualityGovernor().feedFrame(dt, undefined, performance.now() - workStart);

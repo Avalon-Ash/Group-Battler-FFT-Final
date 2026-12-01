@@ -18,6 +18,10 @@ export interface BenchGroup {
     replay: string;
     /** 這份回放的單位數（回報與驗收用） */
     units: number;
+    /** 畫家橋（記錄端 capture、橋的 sync 與提交）這一組開不開；沒寫＝開。關的時候單位、陰影、打光、後製、模擬、HUD 疊層照跑 */
+    bridge?: boolean;
+    /** 這一組把畫質階層釘在哪一階（RenderQuality 的 0～3）；沒寫＝不動（網址的 ?quality 或自適應） */
+    pinTier?: number;
 }
 
 /** 量測點 A（畫家橋接上特效之後）：三組 */
@@ -27,9 +31,19 @@ const POINT_A: readonly BenchGroup[] = [
     { id: 'u40ult', label: '40 units, ultimates', replay: 'bench-40-ult.json', units: 40 },
 ];
 
+/** 關橋對照（?bench=bridge）釘住的畫質階層：三組同一個解析度，自適應畫質不在量測中改它 */
+const BRIDGE_AB_PIN_TIER = 0;
+/** 關橋對照：最重的回放，橋開、橋關、橋開各一組（第二組開橋用來看手機發熱的漂移） */
+const BRIDGE_AB: readonly BenchGroup[] = [
+    { id: 'bridge-on-1', label: '40 units, ultimates, bridge ON (1st)', replay: 'bench-40-ult.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER },
+    { id: 'bridge-off', label: '40 units, ultimates, bridge OFF', replay: 'bench-40-ult.json', units: 40, bridge: false, pinTier: BRIDGE_AB_PIN_TIER },
+    { id: 'bridge-on-2', label: '40 units, ultimates, bridge ON (2nd)', replay: 'bench-40-ult.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER },
+];
+
 /** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */
 export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     auto: POINT_A,
+    bridge: BRIDGE_AB,
 };
 
 export const BENCH_PARAM = {

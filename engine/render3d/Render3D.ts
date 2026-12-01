@@ -104,6 +104,8 @@ interface Render3DProbe {
     setMarkers(points: MarkerPoint[]): void;
     /** 畫家橋那一層畫不畫（只看地塊與單位的檢查用；預設畫） */
     setBridgeVisible(visible: boolean): void;
+    /** 畫家橋整個跑不跑：關＝跳過記錄端 capture、橋的 sync 與提交（和 setBridgeVisible 不同，那個記錄照跑）；量測關橋上限用，預設開 */
+    setBridgeEnabled(enabled: boolean): void;
     /** 被擋住的單位的剪影畫不畫（檢查拍開與關的同一幀用；預設畫） */
     setXrayVisible(visible: boolean): void;
     /** 障礙物擋住單位頭肩時局部淡出（RevealZones）開不開（檢查拍開與關的同一幀用；預設開） */
@@ -129,6 +131,8 @@ export class Render3D {
     /** 單位的頭肩淡出範圍：UnitLayer.sync 每幀填，BridgeLayer 的著色器讀；開關只給量測工具用 */
     private readonly reveal = new RevealZones();
     private revealEnabled = true;
+    /** 畫家橋整個跑不跑（記錄端、sync、提交）；只給量測用，預設跑 */
+    private bridgeEnabled = true;
     private readonly revealInput: RevealInput = { zones: this.reveal, centerX: 0, centerY: 0 };
     private readonly biomeLook: BiomeLook;
     /** 上一幀的真實時間（秒）；外觀內插用 */
@@ -215,10 +219,15 @@ export class Render3D {
         this.revealInput.centerY = center.y;
         this.units.sync(pipeline.worldOps, this.revealEnabled ? this.revealInput : null);
         const tCapture = performance.now();
-        const capture = this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame);
-        const tBridge = performance.now();
-        this.bridge.sync(capture);
-        const tSync = performance.now();
+        let tBridge = tCapture;
+        let tSync = tCapture;
+        // 橋關掉時整段跳過：記錄端 capture、橋的 sync 與提交都不跑（不是只把那一層藏起來）
+        if (this.bridgeEnabled) {
+            const capture = this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame);
+            tBridge = performance.now();
+            this.bridge.sync(capture);
+            tSync = performance.now();
+        }
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);
         this.lastInfo = this.backend.render(this.scene, this.camera);
@@ -325,6 +334,10 @@ export class Render3D {
             },
             setBridgeVisible: (visible) => {
                 this.bridge.group.visible = visible;
+            },
+            setBridgeEnabled: (enabled) => {
+                this.bridgeEnabled = enabled;
+                this.bridge.setActive(enabled);
             },
             setXrayVisible: (visible) => {
                 this.units.setXrayEnabled(visible);

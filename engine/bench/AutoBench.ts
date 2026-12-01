@@ -23,12 +23,15 @@ import type { GameEngine } from '../game';
 import { activeEngine } from '../core/ActiveEngine';
 import { BUILD_ID, RULES_ID, startReplay } from '../core/Replay';
 import { fetchPublicReplay } from '../presentation/ReplayIO';
+import { loopTiming } from '../core/LoopTiming';
+import { getQualityTier, getRenderDpr, setPinnedTier, type QualityTier } from '../renderers/RenderQuality';
 import {
     formatBenchReport, loadBenchState, nextBenchGroup, parseBenchQuery, recordBenchResult, saveBenchState,
-    type BenchEnv, type BenchGroupResult, type BenchQuery, type BenchState,
+    type BenchEnv, type BenchGroupDetail, type BenchGroupResult, type BenchQuery, type BenchSize, type BenchState,
 } from './BenchPlan';
 import { BenchSegment, type BenchPhase } from './BenchSegment';
 import { frameStats } from './BenchStats';
+import { BenchWakeLock } from './BenchWakeLock';
 
 interface R3DProbeInfo {
     calls?: number;
@@ -52,6 +55,11 @@ interface R3DProbe {
     readonly state: string;
     readonly frames?: number;
     info?: () => R3DProbeInfo;
+    /** 每幀各段的平均耗時（毫秒；resetTiming 之後累計） */
+    timing?: () => { captureMs: number; bridgeSyncMs: number; renderMs: number };
+    resetTiming?: () => void;
+    /** 畫家橋整個跑不跑（Render3D 探針） */
+    setBridgeEnabled?: (enabled: boolean) => void;
 }
 
 interface BenchGlobal {
@@ -157,6 +165,8 @@ const STYLES = {
 } as const;
 
 let launched = false;
+/** 螢幕喚醒鎖：每次載入（每組跑完會重新載入）都重新取得 */
+const wakeLock = new BenchWakeLock();
 
 function benchWindow(): BenchWindow {
     return window as BenchWindow;
@@ -171,6 +181,15 @@ function readProbeInfo(): R3DProbeInfo | null {
     const r3d = benchWindow().__R3D__;
     if (!r3d || typeof r3d.info !== 'function') return null;
     return r3d.info();
+}
+
+/** 把這個劇本要求釘的畫質階層釘上（沒有要求就不動）；回報用的「哪裡釘的」字串 */
+function applyQualityPin(group: BenchGroup | undefined): string {
+    if (group?.pinTier !== undefined) {
+        setPinnedTier(group.pinTier as QualityTier);
+        return `plan (tier ${group.pinTier})`;
+    }
+    return new URLSearchParams(window.location.search).has(RENDER_QUALITY.QUERY_KEY) ? 'URL ?quality' : 'nothing (adaptive)';
 }
 
 function summarizeSamples(samples: readonly number[]): { median: number; max: number } | null {
@@ -221,7 +240,7 @@ function waitForReady(expectR3D: boolean, needEngine: boolean): Promise<GameEngi
     });
 }
 
-function collectEnv(): BenchEnv {
+function collectEnv(pinnedBy: string): BenchEnv {
     const canvas = document.querySelector('canvas');
     const r3d = benchWindow().__R3D__;
     const info = readProbeInfo();
@@ -237,6 +256,7 @@ function collectEnv(): BenchEnv {
         buffer,
         build: BUILD_ID,
         rules: RULES_ID,
+        quality: { tier: getQualityTier(), renderDpr: getRenderDpr(), pinnedBy },
     };
 }
 
@@ -265,6 +285,7 @@ function updateProgressOverlay(
         `BENCH ${groupIndex + 1}/${totalGroups}: ${group.label}`,
         `STATUS: ${phase.toUpperCase()} (${pct}%) | ETA ${formatDuration(remainingS)}`,
         `RESTARTS: ${restarts}`,
+        wakeLock.status,
     ].join('\n');
 }
 
@@ -340,6 +361,14 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
     ]);
     if (!engine) throw new Error('AutoBench: engine unavailable');
 
+    // 這一組的條件（暖機之前就套上，暖機與量測同一個條件）：畫質階層釘住、畫家橋開或關
+    applyQualityPin(group);
+    const r3d = benchWindow().__R3D__;
+    if (group.bridge !== undefined) {
+        if (!r3d || typeof r3d.setBridgeEnabled !== 'function') throw new Error('AutoBench: this group switches the painter bridge, which needs ?r3d=1');
+        r3d.setBridgeEnabled(group.bridge);
+    }
+
     engine.matchFlow?.setShowcase(false);
     startReplay(engine, loaded.file);
 
@@ -347,6 +376,9 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
     const callSamples: number[] = [];
     const triSamples: number[] = [];
     const quadSamples: number[] = [];
+    /** 量測期間 GL 緩衝尺寸的最小與最大（以像素數比；每秒取樣一次） */
+    let bufferMin: BenchSize | null = null;
+    let bufferMax: BenchSize | null = null;
 
     let measuringStarted = false;
     let unitsAtStart = engine.agents.length;
@@ -362,6 +394,12 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
         if (typeof info.calls === 'number') callSamples.push(info.calls);
         if (typeof info.triangles === 'number') triSamples.push(info.triangles);
         if (typeof info.bridge?.quads === 'number') quadSamples.push(info.bridge.quads);
+        if (typeof info.bufferW === 'number' && typeof info.bufferH === 'number') {
+            const size = { width: info.bufferW, height: info.bufferH };
+            const area = size.width * size.height;
+            if (!bufferMin || area < bufferMin.width * bufferMin.height) bufferMin = size;
+            if (!bufferMax || area > bufferMax.width * bufferMax.height) bufferMax = size;
+        }
     };
 
     const tick = (nowMs: number) => {
@@ -379,6 +417,8 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
                 callSamples.length = 0;
                 triSamples.length = 0;
                 quadSamples.length = 0;
+                bufferMin = null;
+                bufferMax = null;
             }
         } else {
             if (!measuringStarted) {
@@ -388,6 +428,10 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
                 callSamples.length = 0;
                 triSamples.length = 0;
                 quadSamples.length = 0;
+                bufferMin = null;
+                bufferMax = null;
+                r3d?.resetTiming?.();
+                loopTiming.reset();
                 const info = readProbeInfo();
                 if (info) {
                     hasProbeAtStart = true;
@@ -426,6 +470,14 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
                     restored: Math.max(0, (endInfo.contextRestored ?? 0) - startRestored),
                 }
                 : null;
+            const timing = r3d?.timing?.();
+            const detail: BenchGroupDetail = {
+                bridge: group.bridge !== false,
+                r3dTiming: timing ? { captureMs: timing.captureMs, bridgeSyncMs: timing.bridgeSyncMs, renderMs: timing.renderMs } : null,
+                loop: { simMs: loopTiming.read().simMs, drawMs: loopTiming.read().drawMs },
+                buffer: bufferMin && bufferMax ? { min: bufferMin, max: bufferMax } : null,
+                qualityTier: getQualityTier(),
+            };
 
             const groupResult: BenchGroupResult = {
                 id: group.id,
@@ -438,6 +490,7 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
                 quads: summarizeSamples(quadSamples),
                 uploads,
                 context,
+                detail,
             };
 
             const nextState = recordBenchResult(state, groupResult);
@@ -459,7 +512,7 @@ async function showReport(state: BenchState, groups: readonly BenchGroup[]): Pro
         engine.matchFlow?.setShowcase(false);
         engine.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
     }
-    const report = formatBenchReport(state, groups, collectEnv());
+    const report = formatBenchReport(state, groups, collectEnv(applyQualityPin(groups.find((g) => g.pinTier !== undefined))));
     mountReportOverlay(report);
     benchWindow().__BENCH__ = { phase: 'report', state, report };
 }
@@ -470,6 +523,7 @@ export function startAutoBench(): void {
     const query = parseBenchQuery(window.location.search);
     if (!query) return;
     launched = true;
+    wakeLock.start();
 
     const groups = BENCH_PLANS[query.plan];
     const state = loadBenchState(window.sessionStorage, query.plan);
