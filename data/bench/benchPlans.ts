@@ -33,6 +33,8 @@ export interface BenchGroup {
     msaa?: number;
     /** 建立時的旋鈕：false＝場景緩衝用 8 位元（RGBA8，不用半浮點 HDR）；沒寫＝預設（裝置支援就用半浮點） */
     sceneHdr?: boolean;
+    /** 建立時的旋鈕：false＝後製不加泛光（色調映射照做）；沒寫＝開 */
+    bloom?: boolean;
     /** 受限裝置的世界 DPR 上限（覆寫 R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED；sourceScale 跟著變）；沒寫＝預設。非受限裝置無作用 */
     worldDpr?: number;
 }
@@ -95,6 +97,20 @@ const KNOBS_AB: readonly BenchGroup[] = [
     { ...KNOBS_COMMON, id: 'knobs-base-2', label: 'baseline again (2nd, drift check)' },
 ];
 
+/**
+ * 後製與反鋸齒劇本（?bench=post，2026-12-02）：受限裝置預設已是 MSAA 關、世界 DPR 上限 0.9；
+ * 量泛光那幾趟的成本，以及兩個把邊緣變清楚的候選（MSAA 2、世界 DPR 上限 1.0），頭尾各一次基準看漂移。
+ */
+const POST_MSAA_ALT = 2;
+const POST_RES_ALT_DPR = 1.0;
+const POST_AB: readonly BenchGroup[] = [
+    { ...KNOBS_COMMON, id: 'post-base-1', label: 'baseline (phone defaults: world DPR cap 0.9, MSAA off, bloom on) 1st' },
+    { ...KNOBS_COMMON, id: 'post-bloom-off', label: 'bloom off (tone mapping kept)', bloom: false },
+    { ...KNOBS_COMMON, id: 'post-msaa-2', label: `MSAA ${POST_MSAA_ALT} samples`, msaa: POST_MSAA_ALT },
+    { ...KNOBS_COMMON, id: 'post-res-1.0', label: `world DPR cap ${POST_RES_ALT_DPR}`, worldDpr: POST_RES_ALT_DPR },
+    { ...KNOBS_COMMON, id: 'post-base-2', label: 'baseline again (2nd, drift check)' },
+];
+
 /** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */
 export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     auto: POINT_A,
@@ -103,6 +119,7 @@ export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     split: SPLIT_AB,
     'split-old': SPLIT_OLD,
     knobs: KNOBS_AB,
+    post: POST_AB,
 };
 
 export const BENCH_PARAM = {

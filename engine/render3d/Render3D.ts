@@ -80,6 +80,8 @@ interface Render3DProbe {
         hdr: boolean;
         /** 多重取樣樣本數 */
         msaa: number;
+        /** 後製有沒有泛光 */
+        bloom: boolean;
         /** 現在生效的受限裝置世界 DPR 上限（預設 R3D_RESOLUTION；量測可覆寫） */
         worldMaxDpr: number;
         contextLost: number;
@@ -324,6 +326,7 @@ export class Render3D {
                     cssH: rect.height,
                     hdr: this.backend.hdr,
                     msaa: this.backend.msaa,
+                    bloom: this.backend.bloom,
                     worldMaxDpr: this.worldMaxDpr,
                     contextLost: loss.lost,
                     contextRestored: loss.restored,

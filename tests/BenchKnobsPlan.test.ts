@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { BENCH_PLANS, type BenchGroup } from '../data/bench/benchPlans';
 import { groupBackendKnobs, parseBenchQuery, serializeBackendKnobs } from '../engine/bench/BenchPlan';
 import { readBackendKnobs } from '../engine/render3d/backend/BackendKnobs';
-import { R3D_RESOLUTION } from '../constants/render3d';
+import { R3D_POST, R3D_RESOLUTION } from '../constants/render3d';
 
 const KNOB_KEYS = ['msaa', 'sceneHdr', 'worldDpr', 'bufferScale'] as const;
 
@@ -43,5 +43,30 @@ describe('建立時旋鈕', () => {
 
     it('預設不作用：沒有 window（或沒有 bench 參數）時是空物件', () => {
         expect(readBackendKnobs()).toEqual({});
+    });
+});
+
+describe('?bench=post（後製與反鋸齒）', () => {
+    const post = BENCH_PLANS.post;
+    const POST_KEYS = [...KNOB_KEYS, 'bloom'] as const;
+
+    it('五段：基準、泛光關、MSAA 2、解析度 1.0、基準；同回放、橋開、畫質釘同一階', () => {
+        expect(post.map((g) => g.id)).toEqual(['post-base-1', 'post-bloom-off', 'post-msaa-2', 'post-res-1.0', 'post-base-2']);
+        expect(new Set(post.map((g) => g.replay))).toEqual(new Set(['bench-40-ult.json']));
+        expect(post.every((g) => g.bridge === true)).toBe(true);
+        expect(new Set(post.map((g) => g.pinTier)).size).toBe(1);
+    });
+
+    it('每段最多動一個設定；兩個基準都不動；解析度那段比現行預設清楚', () => {
+        for (const g of post) expect(POST_KEYS.filter((k) => (g as BenchGroup)[k] !== undefined).length, g.id).toBeLessThanOrEqual(1);
+        expect(POST_KEYS.filter((k) => post[0][k] !== undefined)).toEqual([]);
+        expect(POST_KEYS.filter((k) => post[4][k] !== undefined)).toEqual([]);
+        expect(post[1].bloom).toBe(false);
+        expect(post[2].msaa as number).toBeGreaterThan(R3D_POST.MSAA_SAMPLES_CONSTRAINED);
+        expect(post[3].worldDpr as number).toBeGreaterThan(R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED);
+    });
+
+    it('泛光關是建立時旋鈕：只有那一段存 {"bloom":false}', () => {
+        expect(post.map((g) => serializeBackendKnobs(groupBackendKnobs(g)))).toEqual(['', '{"bloom":false}', `{"msaa":${post[2].msaa}}`, '', '']);
     });
 });

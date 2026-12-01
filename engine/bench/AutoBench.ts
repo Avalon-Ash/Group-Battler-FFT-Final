@@ -52,6 +52,7 @@ interface R3DProbeInfo {
     };
     hdr?: boolean;
     msaa?: number;
+    bloom?: boolean;
     worldMaxDpr?: number;
 }
 
@@ -251,7 +252,7 @@ function waitForReady(expectR3D: boolean, needEngine: boolean): Promise<GameEngi
 /** 探針資料裡的場景緩衝設定（舊管線、探針沒有這幾個欄位就是 undefined） */
 function sceneOf(info: R3DProbeInfo | null): BenchGroupDetail['gl'] {
     if (!info || typeof info.hdr !== 'boolean' || typeof info.msaa !== 'number') return undefined;
-    return { sceneFormat: info.hdr ? 'HalfFloat' : 'UnsignedByte (RGBA8)', msaa: info.msaa, worldMaxDpr: info.worldMaxDpr ?? 0 };
+    return { sceneFormat: info.hdr ? 'HalfFloat' : 'UnsignedByte (RGBA8)', msaa: info.msaa, bloom: info.bloom !== false, worldMaxDpr: info.worldMaxDpr ?? 0 };
 }
 
 function collectEnv(pinnedBy: string): BenchEnv {

@@ -15,6 +15,8 @@ export interface BackendKnobs {
     msaa?: number;
     /** false＝場景緩衝用 8 位元；沒寫＝裝置支援就用半浮點 */
     hdr?: boolean;
+    /** false＝不加泛光（色調映射照做）；沒寫＝開 */
+    bloom?: boolean;
 }
 
 export function readBackendKnobs(): BackendKnobs {
