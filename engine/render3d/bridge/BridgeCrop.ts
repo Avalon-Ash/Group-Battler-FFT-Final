@@ -89,7 +89,8 @@ function clipSquare(
         const ny = planes[base + 1];
         const a = nx * ux + ny * uy;
         const b = nx * vx + ny * vy;
-        const c = nx * ox + ny * oy + planes[base + 2] + margin;
+        // 外擴 margin 世界 px：半平面的距離是 |n|·px（描邊接角的分角線乘了 HARD_EDGE，不是單位法向量）
+        const c = nx * ox + ny * oy + planes[base + 2] + margin * Math.hypot(nx, ny);
         n = clipPoly(src, n, a, b, c, dst);
         const t = src;
         src = dst;
