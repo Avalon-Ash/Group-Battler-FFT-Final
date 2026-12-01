@@ -9,6 +9,7 @@ import { cropToClip, createCropRange } from '../engine/render3d/bridge/BridgeCro
 import { BridgeGeometry } from '../engine/render3d/bridge/BridgeGeometry';
 import { BridgeBlend, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP } from '../engine/renderers/bridge/BridgeFrame';
 import { R3D_BRIDGE } from '../constants/render3d';
+import { createRandomStream } from '../engine/math/rng';
 
 const SEED = 20261201;
 const CASES = 400;
@@ -19,17 +20,6 @@ const MARGIN_PX = 3;
 const EPS = 1e-9;
 /** 世界座標 → 來源圖座標的對應在 Float32 屬性上的容許誤差 */
 const F32_EPS = 1e-3;
-
-/** 簡單的可重現亂數（mulberry32；測試用，不進產品） */
-function rng(seed: number): () => number {
-    let t = seed >>> 0;
-    return () => {
-        t = (t + 0x6D2B79F5) >>> 0;
-        let r = Math.imul(t ^ (t >>> 15), t | 1);
-        r ^= r + Math.imul(r ^ (r >>> 7), r | 61);
-        return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-    };
-}
 
 /** 以 (cx, cy) 為中心、半徑 r 的正六角的半平面（nx·x＋ny·y＋c ≥ 0 在裡面，單位法線） */
 function hexPlanes(cx: number, cy: number, r: number, squashY: number): number[] {
@@ -58,7 +48,7 @@ function dist(planes: ArrayLike<number>, count: number, x: number, y: number): n
 
 describe('BridgeCrop.cropToClip', () => {
     it('著色器看得到的點（任一半平面外不超過 margin）一定在收縮後的 (s, t) 外框裡；旋轉、斜切的四邊形也成立', () => {
-        const rand = rng(SEED);
+        const rand = createRandomStream(SEED);
         const range = createCropRange();
         let inside = 0;
         for (let k = 0; k < CASES; k++) {
@@ -120,6 +110,20 @@ describe('BridgeCrop.cropToClip', () => {
         const xs = Array.from({ length: tight.polyCount }, (_, i) => tight.poly[i * 2]);
         expect(Math.min(...xs)).toBeCloseTo(tight.s0, 9);
         expect(Math.max(...xs)).toBeCloseTo(tight.s1, 9);
+    });
+
+    it('非單位法向量（描邊接角的硬邊半平面乘了 HARD_EDGE）外擴的世界 px 仍是 margin，和單位法向量的結果一樣', () => {
+        const HARD_EDGE = 256;
+        const unit = hexPlanes(50, 50, HEX_RADIUS, 0.5);
+        const scaled = unit.map((v) => v * HARD_EDGE);
+        const a = createCropRange();
+        const b = createCropRange();
+        cropToClip(0, 0, 100, 0, 0, 100, unit, 0, HEX_SIDES, 10, a);
+        cropToClip(0, 0, 100, 0, 0, 100, scaled, 0, HEX_SIDES, 10, b);
+        expect(b.s0).toBeCloseTo(a.s0, 9);
+        expect(b.s1).toBeCloseTo(a.s1, 9);
+        expect(b.t0).toBeCloseTo(a.t0, 9);
+        expect(b.t1).toBeCloseTo(a.t1, 9);
     });
 
     it('只用前 MAX_CLIP_PLANES 個半平面（著色器也只套這些）', () => {
