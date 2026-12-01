@@ -27,6 +27,10 @@
 // ║  精確得讓 drawPart 自己帶高度，還沒做。                    ║
 // ║  [ARCH] 不對齊裝置像素：記錄的座標是 op 的原始畫點         ║
 // ║  （舊管線的 RenderDispatcher.snap 是為了 2D 的格線）。     ║
+// ║  [ARCH] 危害區直出（HazardEmit，seams.md 包 1）：HAZARD op ║
+// ║  不經記錄畫布，用 HazardPainter.layout 直接寫進同一個      ║
+// ║  frame 的同一個位置（op 迴圈裡）；層序＝RenderList 的序。  ║
+// ║  setHazardMode 切換（OFF 照舊記錄；CHECK 兩條都跑比對）。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { HexLayout } from '../../../types';
@@ -39,6 +43,11 @@ import { BRIDGE_IDENTITY, BridgeDrape, isDrawableImage } from './BridgeDrape';
 import { MaskRecorder, NO_CLIP } from '../lighting/MaskRecorder';
 import { RenderDispatcher } from '../RenderDispatcher';
 import { RenderOpType } from '../RenderList';
+import { HazardPainter } from '../grid/painters/HazardPainter';
+import {
+    HazardDirectMode, HazardEmitter, compareQuadRanges, createHazardCheckStats,
+    type HazardCheckStats, type HazardDirectModeKind,
+} from './HazardEmit';
 import { GridOverlays } from '../grid/GridOverlays';
 
 /** 這一段不屬於任何單位（flush 的 floorDrawY） */
@@ -52,6 +61,21 @@ export class BridgeCapture {
     /** 同一次 begin／end 內，MaskRecorder 裁切序號 → BridgeFrame 裁切序號（去重、重用陣列） */
     private readonly clipMap: number[] = [];
     private readonly imgSize = { w: 0, h: 0 };
+    private readonly hazardEmitter = new HazardEmitter();
+    private hazardMode: HazardDirectModeKind = HazardDirectMode.ON;
+    /** CHECK 模式下直出那一份的暫存 frame（和記錄畫布那份比對，用完即丟） */
+    private readonly hazardScratch = new BridgeFrame();
+    /** CHECK 模式的累計比對結果 */
+    public readonly hazardCheck: HazardCheckStats = createHazardCheckStats();
+
+    /** 危害區怎麼記：ON＝直出、OFF＝記錄畫布、CHECK＝兩條都跑比對（紀錄照記錄畫布） */
+    public setHazardMode(mode: HazardDirectModeKind): void {
+        this.hazardMode = mode;
+    }
+
+    public getHazardMode(): HazardDirectModeKind {
+        return this.hazardMode;
+    }
 
     /**
      * 把這一幀橋要畫的東西記進 out（先 out.reset()），回 out。紀錄的順序＝舊管線的繪製順序
@@ -91,9 +115,25 @@ export class BridgeCapture {
                     this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.OVERLAY, op.y - (op.ty - op.th), op.y + op.sortBias);
                 } else if (type === RenderOpType.HAZARD) {
                     if (!op.oHazard) continue;
+                    const groundY = op.y - op.ty;
+                    const uprightY = op.y + op.sortBias;
+                    if (this.hazardMode === HazardDirectMode.ON) {
+                        // 直出：寫進這一幀同一個 frame 的這個位置（橋→火→橋的先後由此保留）
+                        this.hazardEmitter.begin(out, groundY, uprightY);
+                        HazardPainter.layout(this.hazardEmitter, op.tx, op.ty, op.oHazard, op.tq, op.tr, op.time, layout);
+                        continue;
+                    }
+                    const l0 = out.count;
                     const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                     RenderDispatcher.dispatch(ctx, op, layout, t, units);
-                    this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.HAZARD, op.y - op.ty, op.y + op.sortBias);
+                    this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.HAZARD, groundY, uprightY);
+                    if (this.hazardMode === HazardDirectMode.CHECK) {
+                        const scratch = this.hazardScratch;
+                        scratch.reset();
+                        this.hazardEmitter.begin(scratch, groundY, uprightY);
+                        HazardPainter.layout(this.hazardEmitter, op.tx, op.ty, op.oHazard, op.tq, op.tr, op.time, layout);
+                        compareQuadRanges(this.hazardCheck, out, l0, out.count, scratch, 0, scratch.count, `HAZARD ${op.oHazard.type} (${op.tq},${op.tr})`);
+                    }
                 } else if (type === RenderOpType.OBSTACLE) {
                     const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                     RenderDispatcher.dispatch(ctx, op, layout, t, units);

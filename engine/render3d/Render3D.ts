@@ -40,6 +40,7 @@ import type { Agent, GameEngine } from '../game';
 import type { Camera, GameRenderer } from '../renderer';
 import { BridgeCapture } from '../renderers/bridge/BridgeCapture';
 import { BridgeFrame } from '../renderers/bridge/BridgeFrame';
+import { readHazardDirectMode, type HazardCheckStats, type HazardDirectModeKind } from '../renderers/bridge/HazardEmit';
 import type { RenderPipeline } from '../renderers/RenderPipeline';
 import { getRenderDpr, isMemoryConstrainedDevice } from '../renderers/RenderQuality';
 import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
@@ -87,7 +88,14 @@ interface Render3DProbe {
         units: UnitLayerInfo & { failed: number };
         /** 畫家橋：這一幀的四邊形與段數、記不下來的次數、貼圖快取（uploads＝miss 次數） */
         bridge: BridgeLayerInfo & BridgeTextureStats;
+        /** 危害區直出的模式（HazardDirectMode）與檢查模式的累計比對結果 */
+        hazardDirect: { mode: HazardDirectModeKind; check: HazardCheckStats };
     };
+    /** 每幀各段的平均耗時（毫秒；resetTiming 之後累計）：記錄端 capture、橋同步、three 提交 */
+    timing(): { frames: number; captureMs: number; bridgeSyncMs: number; renderMs: number };
+    resetTiming(): void;
+    /** 危害區的記法（HazardDirectMode）；驗層序的工具在同一個畫面上交替開關直出用 */
+    setHazardDirect(mode: HazardDirectModeKind): void;
     /** 場景相機把世界點投到主畫布的哪裡（邏輯像素）；驗 K2 用 */
     project(px: number, py: number, h: number): { x: number; y: number; depth: number };
     /** 這一幀場景裡每隻單位的腳底投到主畫布的位置（邏輯像素） */
@@ -114,6 +122,7 @@ export class Render3D {
     private readonly unitModels: UnitModelStore;
     private readonly units: UnitLayer;
     private readonly bridgeCapture = new BridgeCapture();
+    private readonly timingSum = { frames: 0, captureMs: 0, bridgeSyncMs: 0, renderMs: 0 };
     private readonly bridgeFrame = new BridgeFrame();
     private readonly bridgeTextures: BridgeTextures;
     private readonly bridge: BridgeLayer;
@@ -168,6 +177,7 @@ export class Render3D {
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
         this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.bridge.group, this.markers);
+        this.bridgeCapture.setHazardMode(readHazardDirectMode(typeof location === 'undefined' ? '' : location.search));
         (window as unknown as { __R3D__?: Render3DProbe }).__R3D__ = this.createProbe();
     }
 
@@ -204,10 +214,19 @@ export class Render3D {
         this.revealInput.centerX = center.x;
         this.revealInput.centerY = center.y;
         this.units.sync(pipeline.worldOps, this.revealEnabled ? this.revealInput : null);
-        this.bridge.sync(this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame));
+        const tCapture = performance.now();
+        const capture = this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame);
+        const tBridge = performance.now();
+        this.bridge.sync(capture);
+        const tSync = performance.now();
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);
         this.lastInfo = this.backend.render(this.scene, this.camera);
+        const sum = this.timingSum;
+        sum.frames++;
+        sum.captureMs += tBridge - tCapture;
+        sum.bridgeSyncMs += tSync - tBridge;
+        sum.renderMs += performance.now() - tSync;
         // 第一幀畫完才算載入完成；之後以畫布為來源的貼圖上傳都算穩態
         if (this.frames === 0) this.uploads.markSteady();
         this.frames++;
@@ -271,7 +290,18 @@ export class Render3D {
                     tiles: this.terrain.drawn,
                     units: { ...this.units.info(), failed: this.unitModels.failed },
                     bridge: { ...this.bridge.info(), ...this.bridgeTextures.stats() },
+                    hazardDirect: { mode: this.bridgeCapture.getHazardMode(), check: { ...this.bridgeCapture.hazardCheck } },
                 };
+            },
+            timing: () => {
+                const t = this.timingSum;
+                const n = Math.max(1, t.frames);
+                return { frames: t.frames, captureMs: t.captureMs / n, bridgeSyncMs: t.bridgeSyncMs / n, renderMs: t.renderMs / n };
+            },
+            setHazardDirect: (mode) => this.bridgeCapture.setHazardMode(mode),
+            resetTiming: () => {
+                const t = this.timingSum;
+                t.frames = t.captureMs = t.bridgeSyncMs = t.renderMs = 0;
             },
             project: (px, py, h) => WorldSpace.toCanvas(
                 WorldSpace.fromProjected(px, py, h, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 },

@@ -373,6 +373,11 @@ export const R3D_MARKER = {
  * 不影響四邊形在螢幕上的位置（位置只由紀錄的平行四邊形決定）。
  */
 export const R3D_BRIDGE = {
+    /**
+     * 網址參數：危害區直出（HAZARD op 不經記錄畫布，直接用共用的版面算法寫紀錄；seams.md 包 1）。
+     * 沒設或 1＝直出；0＝照舊走記錄畫布（對照組）；check＝兩條路都跑、逐筆比對（紀錄照舊管線寫）。
+     */
+    HAZARD_DIRECT_QUERY_KEY: 'hazdirect',
     /** 貼地的四邊形比所屬的地面高多少（世界像素）：和地塊頂面共面會互搶深度 */
     GROUND_LIFT_PX: 1,
     /**
