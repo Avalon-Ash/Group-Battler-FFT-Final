@@ -386,17 +386,18 @@ export class Render3D {
             },
             bridgeAreas: async () => {
                 const { measureBridgeAreas } = await import('./bridge/BridgeAreaProbe');
-                const k = this.bufferW / this.logicalW;
+                const kx = this.bufferW / this.logicalW;
+                const ky = this.bufferH / this.logicalH;
                 const o = WorldSpace.toCanvas(WorldSpace.fromProjected(0, 0, 0, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 });
                 const ex = WorldSpace.toCanvas(WorldSpace.fromProjected(1, 0, 0, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 });
                 const ey = WorldSpace.toCanvas(WorldSpace.fromProjected(0, 1, 0, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 });
                 return measureBridgeAreas({
                     frame: this.bridgeFrame,
-                    positions: this.bridge.mesh.geometry.getAttribute('position').array,
+                    positions: this.bridge.mesh.geometry.getAttribute('position')?.array ?? null,
                     camera: this.camera,
                     bufferW: this.bufferW,
                     bufferH: this.bufferH,
-                    toBuffer: { ox: o.x * k, oy: o.y * k, ax: (ex.x - o.x) * k, ay: (ex.y - o.y) * k, bx: (ey.x - o.x) * k, by: (ey.y - o.y) * k },
+                    toBuffer: { ox: o.x * kx, oy: o.y * ky, ax: (ex.x - o.x) * kx, ay: (ex.y - o.y) * ky, bx: (ey.x - o.x) * kx, by: (ey.y - o.y) * ky },
                     marginPx: this.bridgeCropMarginPx,
                 });
             },

@@ -31,7 +31,7 @@ export interface WorldToBuffer {
 export interface BridgeAreaInput {
     frame: BridgeFrame;
     /** BridgeGeometry 的 position 屬性（每個頂點 3 個數，每筆 4 個頂點） */
-    positions: ArrayLike<number>;
+    positions: ArrayLike<number> | null;
     camera: OrthographicCamera;
     bufferW: number;
     bufferH: number;
@@ -128,6 +128,8 @@ export function measureBridgeAreas(input: BridgeAreaInput): BridgeAreaReport {
     const total = emptyRow('TOTAL');
     const range = createCropRange();
     const screen = bufferW * bufferH;
+    // 還沒有任何四邊形寫過幾何（沒有 position 屬性）或緩衝尺寸為 0：沒東西可量，回空表
+    if (!positions || !(screen > 0)) return { bufferW, bufferH, rows: [], total };
 
     /** 平行四邊形 o＋s·u＋t·v 的 (s, t) 子矩形 [s0,s1]×[t0,t1] → quadBuf 四個角（緩衝像素） */
     const setSub = (ox: number, oy: number, ux: number, uy: number, vx: number, vy: number, s0: number, s1: number, t0: number, t1: number): void => {
