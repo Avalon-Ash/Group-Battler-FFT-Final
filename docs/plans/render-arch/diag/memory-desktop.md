@@ -1,7 +1,7 @@
 # 手機條件下的記憶體（2026-12-02 凌晨，桌機替身量測，主席）
 
 > 起因：iPhone 上新渲染器跑 `?bench=post` 分頁當過一次（`post-iphone.md`）。顧問：先在桌機查記憶體有沒有超、會不會一直長。
-> 條件：`feat/r3d-seams` `1a7322fa` 的建置；無頭 Edge、RTX 4070；手機條件（393×695、DPR 3、觸控、`ios-constraints-shim` 的能力裁剪與記帳，`tools/ui-e2e/lib/phone-device.mjs`）；`?r3d=1`，最重回放 `bench-40-ult.json`、畫質釘 tier 0。
+> 條件：`feat/r3d-seams` `1a7322fa` 的建置；無頭 Edge、RTX 4070；手機條件（393×695、DPR 3、觸控、`ios-constraints-shim` 的能力裁剪與記帳；手機條件的共用設定在 `feat/r3d-seams` 的 tools/ui-e2e/lib 底下）；`?r3d=1`，最重回放 `bench-40-ult.json`、畫質釘 tier 0。
 > 數字是 shim 的記帳（貼圖、renderbuffer、2D 畫布點陣的位元組估計，不含驅動額外配置），不是 iPhone 的真實行程記憶體。探針是一次性的（`tools/ui-e2e/out/mem-probe.mjs`、`canvas-census.mjs`，不進版控）。
 
 ## 1. 會不會一直長：不會
