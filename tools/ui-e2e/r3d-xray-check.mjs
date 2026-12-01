@@ -145,6 +145,9 @@ const setup = await page.evaluate(async ({ MAP, SEED, BIOME, UNIT_ROLE, UNITS_RE
         const t = cells[c.name];
         e.bus.emit('UI_COMMAND', { type: 'PLACE_AGENT', team: c.team, q: t.q, r: t.r, role: UNIT_ROLE, bodyType: 'MALE' });
     }
+    // 這個場景要的是站定的單位：PLACE_AGENT 會設 spawnTimer（出生下落與淡入，CooldownSystem 在模擬跑時才遞減），
+    // 這裡模擬不跑，單位會一直停在出生的第一幀（從上方、近乎透明）。2026-12-02 新渲染器接上出生動態（bodyMotion）後才看得到差別。
+    for (const a of e.agents) a.spawnTimer = 0;
     const t0 = performance.now();
     for (;;) {
         await frame();
