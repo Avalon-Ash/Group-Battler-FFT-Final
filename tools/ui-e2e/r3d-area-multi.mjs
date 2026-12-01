@@ -16,15 +16,14 @@
  * 用法（先不需要 build，開發伺服器）：npm run perf:heavy -- --what=drape-clip -- npm run r3d:drape-clip
  *   選項：--min-quads=3300（凍結在橋的四邊形數至少這麼多的那一幀）、--gpu=high|low
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import sharp from 'sharp';
 import { chromium } from 'playwright-core';
 import { startServer } from './lib/coord-probes.mjs';
+import { attachIosSim, loadIosSimEnv, PHONE_CONTEXT_OPTIONS, phoneGpuLaunchArgs } from './lib/phone-device.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DEVICE = { width: 393, height: 695, scale: 3 };
 /** 手機條件下 3D 緩衝的預期尺寸（ios-profile 的 DPR 3 → 世界 DPR 上限 1.5） */
 const EXPECT_BUFFER = { w: 590, h: 1043 };
 const EXPECT_UNITS_MIN = 30;
@@ -43,7 +42,6 @@ const LOW_ZOOM = 0.45;
 const REPLAY = 'bench-40-ult.json';
 const FIND_TIMEOUT_MS = 120000;
 const SETTLE_FRAMES = 12;
-const GPU_FLAGS = ['--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--disable-features=UseGammaContrastRegistrySettings'];
 
 const argv = process.argv.slice(2);
 const opt = (name, dflt) => { const a = argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.split('=')[1] : dflt; };
@@ -56,18 +54,16 @@ const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const OUT = resolve(HERE, 'out/area-multi', stamp);
 mkdirSync(OUT, { recursive: true });
 const failures = [];
-const shim = readFileSync(resolve(HERE, 'lib/ios-constraints-shim.js'), 'utf8');
-const profile = (() => { try { const p = JSON.parse(readFileSync(resolve(HERE, 'ios-profile.json'), 'utf8')); return p && p.webgl2 ? p : null; } catch { return null; } })();
+const iosEnv = loadIosSimEnv();
 
 const { server, port } = await startServer(3262);
-const browser = await chromium.launch({ channel: 'msedge', headless: true, args: [...GPU_FLAGS, GPU === 'high' ? '--force_high_performance_gpu' : '--force_low_power_gpu'] });
-const ctx = await browser.newContext({ viewport: { width: DEVICE.width, height: DEVICE.height }, deviceScaleFactor: DEVICE.scale, hasTouch: true });
+const browser = await chromium.launch({ channel: 'msedge', headless: true, args: phoneGpuLaunchArgs(GPU) });
+const ctx = await browser.newContext(PHONE_CONTEXT_OPTIONS);
 const page = await ctx.newPage();
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) pageErrors.push(m.text()); });
-await page.addInitScript((cfg) => { window.__IOS_SIM_CONFIG__ = cfg; }, { profile });
-await page.addInitScript(shim);
+await attachIosSim(page, iosEnv);
 
 await page.goto(`http://localhost:${port}/?r3d=1&quality=0&mute`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 30000 });

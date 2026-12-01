@@ -205,3 +205,18 @@ npm run perf:heavy -- --what=r3d-bench-gate -- node tools/ui-e2e/r3d-bench-gate.
 | FPS 比值 新÷舊（lit=0） | ≥ 1.0，只在內顯判；`--gpu=high` 只印 | 指揮裁定 11-30；參考指揮的 CPU 拆解量測報告（measure-cpu-breakdown） |
 
 比值是同一趟量的，替身的絕對值每天漂（同一個 dist 兩天差過三成）時仍可用。
+
+## 10. 手機條件同鏡位對照板（`npm run r3d:phone-board`，2026-12-02）
+
+盲評必須看使用者在手機上實際看到的畫面（393×695、DPR 3、觸控、世界解析度上限 0.9、MSAA 關、含 HUD），不是桌機解析度的圖。`tools/ui-e2e/r3d-phone-board.mjs` 走正式建置（`dist/`，先 `npm run build`），在共用手機條件（`tools/ui-e2e/lib/phone-device.mjs`，含 `ios-constraints-shim` 與 `ios-profile.json`）與 `?quality=0` 下播放固定回放 `bench-40-ult.json`，於三個具名時刻（`opening` 開打不久、`melee` 近戰混戰、`ult_peak` 奧義高峰）凍結（戰鬥時間停、導播關），各拍一張新渲染器（`?r3d=1`，手機預設、不覆寫旋鈕）與舊管線開燈（不帶 `r3d`、`lit=1`）的同 tick、同鏡位合成截圖，並呼叫 `tools/ui-e2e/phone-board.py` 排成三欄等高對照板（舊管線開燈｜新渲染器｜裁成同比例的 Cinderwatch 參考；手機兩欄維持原尺寸，不放大不縮小）。
+
+**怎麼跑**（先 `npm run build`）：
+
+```
+npm run r3d:phone-board
+python tools/ui-e2e/phone-board.py   # 只重排既有截圖
+```
+
+**輸出**：`docs/plans/render-arch/look/phone/` 底下每時刻的 `<時刻>_r3d.png`、`<時刻>_old_lit.png`、`board_<時刻>.jpg` 與 `result.json`。
+
+**前提檢查**（寫進 `result.json`，任一不成立退出碼 1）：新渲染器 active、舊管線打光 active、`msaa === 0`、`worldScale < 1`、初始與各時刻單位數一致且模型無 pending/failed、兩邊 tick 與鏡位相同、頁面零錯誤、新渲染器同一幀連拍兩張逐像素相同（確認畫面凍住）。
