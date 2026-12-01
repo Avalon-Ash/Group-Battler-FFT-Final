@@ -303,7 +303,9 @@ export class UnitTrail {
         this.mesh = new Mesh(this.geometry, this.material);
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = R3D_TRAIL.RENDER_ORDER;
-        this.mesh.visible = false;
+        // 一直保持可見、沒有光帶時畫 0 個頂點：three 在判斷要畫幾個頂點之前就編譯著色器（renderBufferDirect 先 setProgram），
+        // 所以著色器在第一幀就編好，不會拖到戰鬥中第一次有人衝刺時才編（12-02 實測原本在戰鬥第 1.5 秒才編）
+        this.geometry.setDrawRange(0, 0);
         this.group.add(this.mesh);
     }
 
@@ -378,7 +380,6 @@ export class UnitTrail {
         }
 
         if (quads === 0) {
-            this.mesh.visible = false;
             this.geometry.setDrawRange(0, 0);
             return;
         }
@@ -388,7 +389,6 @@ export class UnitTrail {
         if (this.colorAttr) this.colorAttr.needsUpdate = true;
         if (this.kindAttr) this.kindAttr.needsUpdate = true;
         this.geometry.setDrawRange(0, quads * INDICES_PER_QUAD);
-        this.mesh.visible = true;
     }
 
     public dispose(): void {
