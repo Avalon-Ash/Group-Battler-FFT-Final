@@ -420,9 +420,12 @@ export const R3D_BRIDGE = {
 export const R3D_RESOLUTION = {
     /**
      * 受限裝置（觸控）上世界的 DPR 上限（開案書 render-arch §4.5 的起步值；ADR 0039 的貼圖預算）。
-     * 場景緩衝（HDR、多重取樣、泛光各級）跟著這個值的平方變：2 → 1.5 約少 44%。要調回來只動這裡。
+     * 場景緩衝（HDR、多重取樣、泛光各級）的像素數跟著這個值的平方變。
+     * 0.9＝原本的 1.5 × 0.6：iPhone 14 Pro 實測（?bench=split，最重回放）緩衝長寬乘 0.6（590×1043 → 354×626）時
+     * 21.2 → 31.5 FPS，使用者 2026-12-01 實機看過 0.6 倍的畫面說可以接受（診斷紀錄 pixels-iphone，在主資料夾的 render-arch/diag）。
+     * worldScale ＝ min(1, 這個值 ÷ 主畫布 DPR)；來源圖縮放 sourceScale 跟著 worldScale 走。要調回來只動這裡。
      */
-    WORLD_MAX_DPR_CONSTRAINED: 1.5,
+    WORLD_MAX_DPR_CONSTRAINED: 0.9,
 } as const;
 
 /** 量測與復原（window.__R3D__） */
