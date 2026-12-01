@@ -119,11 +119,11 @@ export const R3D_TILE = {
     /** 側面保底亮度（群系表 sideFloor）往柱底淡出的距離（場景單位，從柱底往上算）：最深的黑留給柱底，融進背景 */
     SIDE_FLOOR_FADE: 0.7,
     /** 階緣霜（群系表 frostSide）：側面最上緣往下的霜帶深度（場景單位）；帶內由頂緣的滿值線性退到 0 */
-    FROST_SIDE_DEPTH: 0.22,
+    FROST_SIDE_DEPTH: 0.34,
     /** 頂面霜斑（群系表 frostPatch）：斑塊頻率（每場景單位幾個週期，要比圖樣尺度低很多＝大塊）與取樣的起止門檻（低於起點 0、高於止點 1，所以是稀疏的斑） */
-    FROST_PATCH_SCALE: 0.3,
-    FROST_PATCH_FROM: 0.62,
-    FROST_PATCH_TO: 0.78,
+    FROST_PATCH_SCALE: 0.55,
+    FROST_PATCH_FROM: 0.68,
+    FROST_PATCH_TO: 0.74,
     /** 裂紋發光（群系表 crackGlow）：發光區（裂紋的中線）的寬度是裂紋線寬 PATTERN_CRACK_WIDTH 的這個比例 */
     CRACK_CORE_RATIO: 0.45,
 } as const;
@@ -234,7 +234,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x6c8dba, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
         tileRim: 0xbfe0ff, rimGlow: 0.1,
         topJitter: 0.08,
-        sideFloor: 0x0d1a38, shadowFloor: 0x5b7599, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0.3, crackGlow: 0x000000,
+        sideFloor: 0x0d1a38, shadowFloor: 0x5b7599, frostColor: 0xa8c8ee, frostSide: 0.95, frostPatch: 0.25, crackGlow: 0x000000,
     },
     MAGMA: {
         background: 0x100505,
@@ -251,7 +251,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
     },
     DESERT: {
         background: 0x120d09,
-        hemiSky: 0x8c96c0, hemiGround: 0x976d49, hemiIntensity: 1.2,
+        hemiSky: 0x8c96c0, hemiGround: 0x976d49, hemiIntensity: 1.05,
         sunColor: 0xffb878, sunIntensity: 2.9,
         fillColor: 0x6a5a8c, fillIntensity: 0.88,
         fogColor: 0x281a11, fogFar: 0.45,
@@ -260,7 +260,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x887552, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.25,
         tileRim: 0xd8b27c, rimGlow: 0.12,
         topJitter: 0.1,
-        sideFloor: 0x261c17, shadowFloor: 0x69728d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x000000,
+        sideFloor: 0x261c17, shadowFloor: 0x5e6682, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x000000,
     },
 };
 
@@ -296,6 +296,11 @@ export const R3D_UNIT = {
     MODEL_HEAD_TOP: 2.2,
     /** 面向：精靈的四個方向（selectSpriteDirection）各對到繞 Y 軸幾度。模型原本面向 +Z（朝鏡頭），45＝東南 */
     YAW_DEG: { SE: 45, SW: -45, NE: 135, NW: -135 },
+    /**
+     * 換面向時從舊面向轉到新面向花幾秒（戰鬥時間；由換向的時刻導出，不累加）。精靈是瞬間換圖，3D 模型瞬間轉 90～180 度很突兀。
+     * 0.12 秒和換向滯後（SPRITE_FRAME_PARAM，120 ms）同量級：轉完之前不會再換一次向。
+     */
+    TURN_S: 0.12,
     /** 循環動作（idle、walk、沒有計時器的 attack）的播放速率：每個戰鬥秒走幾秒 clip */
     LOOP_RATE: 1,
     /** 一次性動作最多播到 clip 長度的這個比例（到 1 會繞回第一格） */
