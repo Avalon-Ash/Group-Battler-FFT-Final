@@ -238,19 +238,19 @@ const PLACEMENT = createPartPlacement();
 
 export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, opts: DrawPartOptions = {}): void {
     let scale = opts.scale ?? 1;
-    const alpha = opts.alpha ?? 1;
-    if (alpha <= 0 || scale <= 0) return;
     const prevAlpha = ctx.globalAlpha;
     const prevBlend = ctx.globalCompositeOperation;
-    const blend = opts.blend ?? sprite.blend;
-    const drawAlpha = prevAlpha * alpha * (blend === 'lighter' ? additiveGain : 1);
-    if (sprite.light && blend === 'lighter') {
-        const core = partLightCore(ctx, sprite.light, x, y, scale, opts.ground === true, drawAlpha);
-        if (core === 0) return;
-        if (core > 0) scale *= core;
-    }
     const pl = PLACEMENT;
+    // 不透明度、混合、幾何只在 placePart 算一份；只有仿光效核心要縮小時才用縮過的比例重放一次
     if (!placePart(sprite, x, y, opts, scale, prevAlpha, pl)) return;
+    if (sprite.light && pl.blend === 'lighter') {
+        const core = partLightCore(ctx, sprite.light, x, y, scale, opts.ground === true, pl.alpha);
+        if (core === 0) return;
+        if (core > 0) {
+            scale *= core;
+            if (!placePart(sprite, x, y, opts, scale, prevAlpha, pl)) return;
+        }
+    }
     ctx.globalAlpha = pl.alpha;
     ctx.globalCompositeOperation = pl.blend;
     // 貼圖的這一刻標明平面（記錄畫布讀它，ADR 0039）；貼完清掉
