@@ -34,7 +34,7 @@
 
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
 import { RENDER_QUALITY } from '../../constants';
-import { R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
+import { R3D_BRIDGE, R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
 import type { Camera, GameRenderer } from '../renderer';
@@ -45,6 +45,7 @@ import type { RenderPipeline } from '../renderers/RenderPipeline';
 import { getRenderDpr, isMemoryConstrainedDevice } from '../renderers/RenderQuality';
 import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
 import { installUploadCounter, type UploadCounter, type UploadCounts } from './backend/UploadCounter';
+import type { BridgeAreaReport } from './bridge/BridgeAreaProbe';
 import { BridgeLayer, type BridgeLayerInfo } from './bridge/BridgeLayer';
 import { BridgeTextures, type BridgeTextureStats } from './bridge/BridgeTextures';
 import { BiomeLook } from './lighting/BiomeLook';
@@ -108,6 +109,13 @@ interface Render3DProbe {
     setBridgeEnabled(enabled: boolean): void;
     /** 3D 場景緩衝的寬高再乘這個倍率（量測像素量 vs 繪製成本用，預設 1）；只動緩衝，不動特效密度、零件尺寸級、橋的四邊形或畫質階層 */
     setBufferScale(scale: number): void;
+    /**
+     * 帶裁切的橋四邊形收縮到裁切區域外框（BridgeCrop）開不開，以及外擴多少個緩衝像素（預設 R3D_BRIDGE.CROP_MARGIN_BUFFER_PX，
+     * 可以給負值驗證「裁小了逐像素比對會紅」）；驗畫面不變與量測前後對照用，預設開。
+     */
+    setBridgeCrop(enabled: boolean, marginBufferPx?: number): void;
+    /** 這一幀橋每一段的光柵化面積表（BridgeAreaProbe；動態載入，不進入口 bundle）：before、after、visible、drawn */
+    bridgeAreas(): Promise<BridgeAreaReport>;
     /** 被擋住的單位的剪影畫不畫（檢查拍開與關的同一幀用；預設畫） */
     setXrayVisible(visible: boolean): void;
     /** 障礙物擋住單位頭肩時局部淡出（RevealZones）開不開（檢查拍開與關的同一幀用；預設開） */
@@ -135,6 +143,11 @@ export class Render3D {
     private revealEnabled = true;
     /** 畫家橋整個跑不跑（記錄端、sync、提交）；只給量測用，預設跑 */
     private bridgeEnabled = true;
+    /** 帶裁切的橋四邊形收縮到裁切區域外框：開不開、外擴幾個緩衝像素（量測探針可改，預設開、R3D_BRIDGE.CROP_MARGIN_BUFFER_PX） */
+    private bridgeCrop = true;
+    private bridgeCropMarginBufferPx: number = R3D_BRIDGE.CROP_MARGIN_BUFFER_PX;
+    /** 這一幀橋的收縮外擴（2D 世界 px；不論開不開都照目前的鏡頭與緩衝算，量測探針用它建模） */
+    private bridgeCropMarginPx = 0;
     private readonly revealInput: RevealInput = { zones: this.reveal, centerX: 0, centerY: 0 };
     private readonly biomeLook: BiomeLook;
     /** 上一幀的真實時間（秒）；外觀內插用 */
@@ -229,7 +242,8 @@ export class Render3D {
         if (this.bridgeEnabled) {
             const capture = this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame);
             tBridge = performance.now();
-            this.bridge.sync(capture);
+            this.bridgeCropMarginPx = this.bridgeCropMarginBufferPx * (lW / renderer.camera.zoom) / this.bufferW;
+            this.bridge.sync(capture, this.bridgeCrop ? this.bridgeCropMarginPx : null);
             tSync = performance.now();
         }
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
@@ -345,6 +359,26 @@ export class Render3D {
             setBridgeEnabled: (enabled) => {
                 this.bridgeEnabled = enabled;
                 this.bridge.setActive(enabled);
+            },
+            setBridgeCrop: (enabled, marginBufferPx) => {
+                this.bridgeCrop = enabled;
+                this.bridgeCropMarginBufferPx = marginBufferPx ?? R3D_BRIDGE.CROP_MARGIN_BUFFER_PX;
+            },
+            bridgeAreas: async () => {
+                const { measureBridgeAreas } = await import('./bridge/BridgeAreaProbe');
+                const k = this.bufferW / this.logicalW;
+                const o = WorldSpace.toCanvas(WorldSpace.fromProjected(0, 0, 0, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 });
+                const ex = WorldSpace.toCanvas(WorldSpace.fromProjected(1, 0, 0, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 });
+                const ey = WorldSpace.toCanvas(WorldSpace.fromProjected(0, 1, 0, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 });
+                return measureBridgeAreas({
+                    frame: this.bridgeFrame,
+                    positions: this.bridge.mesh.geometry.getAttribute('position').array,
+                    camera: this.camera,
+                    bufferW: this.bufferW,
+                    bufferH: this.bufferH,
+                    toBuffer: { ox: o.x * k, oy: o.y * k, ax: (ex.x - o.x) * k, ay: (ex.y - o.y) * k, bx: (ey.x - o.x) * k, by: (ey.y - o.y) * k },
+                    marginPx: this.bridgeCropMarginPx,
+                });
             },
             setXrayVisible: (visible) => {
                 this.units.setXrayEnabled(visible);

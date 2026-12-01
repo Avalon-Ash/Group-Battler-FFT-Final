@@ -170,12 +170,13 @@ export class BridgeLayer {
     }
 
     /**
+     * cropMarginPx：帶裁切的四邊形收縮到裁切區域外框的外擴量（2D 世界 px；BridgeGeometry.build），null＝不收縮。
      * 照這一幀的紀錄更新場景：textures.beginFrame → 幾何 build → 每一段一個 group 與材質
      * （材質的貼圖＝textures.get(那一段的來源圖)）→ textures.endFrame。沒有紀錄時什麼都不畫（mesh.visible false）。
      */
-    public sync(frame: BridgeFrame): void {
+    public sync(frame: BridgeFrame, cropMarginPx: number | null = null): void {
         this.textures.beginFrame();
-        this.geom.build(frame);
+        this.geom.build(frame, cropMarginPx);
 
         const runCount = this.geom.runCount;
         this.stats.quads = this.geom.quadCount;

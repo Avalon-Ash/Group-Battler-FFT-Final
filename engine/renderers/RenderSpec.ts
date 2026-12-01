@@ -5,6 +5,7 @@
 // [ARCH] §15: new renderer (engine/render3d/) coordinate contract K1/K2/K3; §1 and §2 apply to the old renderer only.
 // [ARCH] §15: 3D tiles read TERRAIN ops via RenderPipeline.worldOps; screen shifts become height only in WorldSpace.fromTileOp.
 // [ARCH] §15: painter bridge records are 2D-world parallelograms + explicit plane marks; WorldSpace.fromGroundPlane / fromUprightPlane decide depth only.
+// [ARCH] §15: clipped bridge quads (drape per-tile hex, hazard) are shrunk to the bounding box of their clip region in BridgeGeometry (BridgeCrop, margin = R3D_BRIDGE.CROP_MARGIN_BUFFER_PX buffer px); only the rasterised extent changes, uv/world stay the same affine function of the original quad, records/order/blend/colour untouched, the shader still anti-aliases every clip edge.
 // [ARCH] §15: 3D units read UNIT/CORPSE ops (op.unitFrame); WorldSpace.fromUnitFrame shares fromDrawn with tiles; pose is derived per frame (UnitPose), no cross-frame animation state.
 // [ARCH] §15: occlusion silhouette in the new renderer (UnitXray): reversed depth test + stencil, tinted with the unit's faction colour; only OBSTACLE OVER bridge runs write depth; brightness/colour only, never position, height or order.
 // [ARCH] §15: obstacle local fade (RevealZones + bridgeShader): obstacle fragments inside a unit's head/shoulder ellipse and nearer than the unit's ground line fade, below R3D_BRIDGE.OBSTACLE_ALPHA_CUT they are dropped (depth and stencil yield); opacity/depth only, never position, height or order.

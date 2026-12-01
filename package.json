@@ -36,6 +36,7 @@
     "r3d:xray-check": "node tools/ui-e2e/r3d-xray-check.mjs",
     "r3d:hazard-check": "node tools/ui-e2e/r3d-hazard-check.mjs",
     "r3d:hazard-order": "node tools/ui-e2e/r3d-hazard-order.mjs",
+    "r3d:drape-clip": "node tools/ui-e2e/r3d-drape-clip.mjs",
     "r3d:hazard-measure": "node tools/ui-e2e/r3d-hazard-measure.mjs",
     "r3d:capture-check": "node tools/ui-e2e/bridge-capture-check.mjs",
 

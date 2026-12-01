@@ -397,6 +397,13 @@ export const R3D_BRIDGE = {
     DOWNSCALE_MIN_PIXELS: 65536,
     /** 一個裁切狀態最多幾個半平面（和記錄畫布的上限一致：lighting/MaskRecorder 的 MAX_CLIP_PLANES） */
     MAX_CLIP_PLANES: 12,
+    /**
+     * 帶裁切的四邊形（鋪設、危害區的逐格六角）在 BridgeGeometry 收縮到「裁切區域的外框」時，外框往外多留多少個
+     * 場景緩衝像素（換成 2D 世界 px 再乘：1 ÷（鏡頭縮放 × 世界解析度）個世界 px 是一個緩衝像素）。
+     * 依賴 bridgeShader 的裁切反鋸齒：邊外延最多 √2 ÷ 2 個緩衝像素（fwidth），再留一個像素給 MSAA 取樣與捨入。
+     * 只能調大不能調小：小於約 1.7 會把反鋸齒帶切掉，逐像素比對（r3d:drape-clip）會紅。
+     */
+    CROP_MARGIN_BUFFER_PX: 2.5,
     /** 頂點緩衝一次長多少個四邊形 */
     CAPACITY_STEP: 256,
     /**

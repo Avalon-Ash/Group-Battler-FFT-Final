@@ -11,6 +11,12 @@
 // ║  uprightNudgePx）。本檔不自己換算。                        ║
 // ║  [ARCH] 不碰 2D context、不 import painter；不建立也不上傳 ║
 // ║  貼圖（那是 BridgeTextures）。node 測試直接跑。            ║
+// ║  [ARCH] 帶裁切的筆（貼地鋪設逐格六角、危害區）build 給    ║
+// ║  cropMarginPx 時收縮到裁切區域的外框（BridgeCrop）：只縮    ║
+// ║  四邊形與來源矩形（uv、world 仍是原四邊形的同一個仿射      ║
+// ║  函數），不改位置、順序、混合、顏色、段；紀錄（BridgeFrame）║
+// ║  不變，著色器照舊算反鋸齒。大圖被一格六角裁切時不再整張    ║
+// ║  光柵化 N 次。                                             ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Vector3 } from 'three';
@@ -19,11 +25,13 @@ import {
     BridgeBlend,
     BridgePlane,
     BridgeSegment,
+    NO_BRIDGE_CLIP,
     type BridgeBlendKind,
     type BridgeFrame,
     type BridgeSegmentKind,
 } from '../../renderers/bridge/BridgeFrame';
 import { WorldSpace } from '../WorldSpace';
+import { cropToClip, createCropRange } from './BridgeCrop';
 import { BRIDGE_INDICES_PER_QUAD, getBridgeImageHeight, getBridgeImageWidth } from './bridgeShared';
 
 const VERTS_PER_QUAD = 4;
@@ -103,6 +111,7 @@ export class BridgeGeometry {
     private worldAttr: BufferAttribute | null = null;
 
     private readonly cornerPos = new Vector3();
+    private readonly crop = createCropRange();
 
     /** 這一幀寫了幾筆四邊形 */
     public get quadCount(): number {
@@ -126,8 +135,10 @@ export class BridgeGeometry {
     /**
      * 把這一幀的紀錄寫進頂點緩衝並切段。容量不夠時以 R3D_BRIDGE.CAPACITY_STEP 為單位長大（換新的屬性陣列）；
      * 夠的時候原地覆寫、只標 needsUpdate，不配置。寫完 geometry 的 drawRange＝這一幀的索引數。
+     * cropMarginPx 不是 null 時，帶裁切的四邊形收縮到裁切區域的外框（外擴 cropMarginPx 個 2D 世界 px；BridgeCrop）：
+     * 位置、UV、紀錄都不變，只是不再整張光柵化再由著色器丟掉；null＝照原來的整張。
      */
-    public build(frame: BridgeFrame): void {
+    public build(frame: BridgeFrame, cropMarginPx: number | null = null): void {
         const count = frame.count;
         this.quads = count;
         this.runsCount = 0;
@@ -174,14 +185,47 @@ export class BridgeGeometry {
                 this.runsCount++;
             }
 
-            const x0 = q.ox;
-            const y0 = q.oy;
-            const x1 = x0 + q.ux;
-            const y1 = y0 + q.uy;
-            const x2 = x1 + q.vx;
-            const y2 = y1 + q.vy;
-            const x3 = x0 + q.vx;
-            const y3 = y0 + q.vy;
+            let qox = q.ox;
+            let qoy = q.oy;
+            let qux = q.ux;
+            let quy = q.uy;
+            let qvx = q.vx;
+            let qvy = q.vy;
+            let qsx = q.sx;
+            let qsy = q.sy;
+            let qsw = q.sw;
+            let qsh = q.sh;
+            if (cropMarginPx !== null && q.clip !== NO_BRIDGE_CLIP) {
+                const clip = frame.clipAt(q.clip);
+                const crop = this.crop;
+                if (cropToClip(qox, qoy, qux, quy, qvx, qvy, clip.planes, clip.start, clip.count, cropMarginPx, crop)) {
+                    const ds = crop.s1 - crop.s0;
+                    const dt = crop.t1 - crop.t0;
+                    qox = q.ox + crop.s0 * q.ux + crop.t0 * q.vx;
+                    qoy = q.oy + crop.s0 * q.uy + crop.t0 * q.vy;
+                    qux = q.ux * ds;
+                    quy = q.uy * ds;
+                    qvx = q.vx * dt;
+                    qvy = q.vy * dt;
+                    qsx = q.sx + crop.s0 * q.sw;
+                    qsy = q.sy + crop.t0 * q.sh;
+                    qsw = q.sw * ds;
+                    qsh = q.sh * dt;
+                } else {
+                    // 整筆都在裁切之外：寫成零面積（一筆都不少，段與索引照舊），不光柵化任何像素
+                    qux = quy = qvx = qvy = 0;
+                    qsw = qsh = 0;
+                }
+            }
+
+            const x0 = qox;
+            const y0 = qoy;
+            const x1 = x0 + qux;
+            const y1 = y0 + quy;
+            const x2 = x1 + qvx;
+            const y2 = y1 + qvy;
+            const x3 = x0 + qvx;
+            const y3 = y0 + qvy;
 
             if (q.plane === BridgePlane.GROUND) {
                 const heightPx = q.planeY + R3D_BRIDGE.GROUND_LIFT_PX;
@@ -209,10 +253,10 @@ export class BridgeGeometry {
             const imgH = getBridgeImageHeight(q.image);
             const invW = imgW > 0 ? 1 / imgW : 0;
             const invH = imgH > 0 ? 1 / imgH : 0;
-            const u0 = q.sx * invW;
-            const v0 = q.sy * invH;
-            const u1 = (q.sx + q.sw) * invW;
-            const v1 = (q.sy + q.sh) * invH;
+            const u0 = qsx * invW;
+            const v0 = qsy * invH;
+            const u1 = (qsx + qsw) * invW;
+            const v1 = (qsy + qsh) * invH;
 
             uvArr[uOff++] = u0; uvArr[uOff++] = v0;
             uvArr[uOff++] = u1; uvArr[uOff++] = v0;
