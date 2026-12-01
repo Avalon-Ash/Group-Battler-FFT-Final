@@ -1,15 +1,14 @@
 // ╔══════════════════════════════════════════════════════════════════╗
-// ║  r3d-direct-measure — 直接提交實驗的交錯量測                       ║
+// ║  r3d-hazard-measure — 危害區直出的交錯量測（seams.md 包 1）        ║
 // ║  職責：同一份固定回放（預設 bench-40-ult）、手機條件（393x695、    ║
 // ║    DPR 3、觸控、CPU 降速 2 倍、ios-constraints-shim）、內顯，      ║
-// ║    把幾種設定（direct=0 全關、direct=1 全開、direct=hazard 等、    ║
-// ║    old＝舊管線 lit=0）交錯跑 reps 輪，量：繪製呼叫中位數、FPS、    ║
-// ║    每幀 capture／橋同步／直接提交同步／three 提交毫秒、貼圖加      ║
-// ║    renderbuffer 記帳峰值、圖集與事件光統計、穩態畫布上傳。         ║
+// ║    把幾種設定（1＝直出開、0＝直出關即記錄畫布、old＝舊管線 lit=0） ║
+// ║    交錯跑 reps 輪，量：繪製呼叫中位數、FPS、每幀 capture／橋同步／ ║
+// ║    three 提交毫秒、貼圖加 renderbuffer 記帳峰值、穩態畫布上傳。    ║
 // ║  用法：先 npm run build，再包在 perf:heavy 裡：                    ║
-// ║    npm run perf:heavy -- --what=r3d-direct -- node tools/ui-e2e/r3d-direct-measure.mjs --variants=0,1,old --reps=3 ║
+// ║    npm run perf:heavy -- --what=r3d-seams -- node tools/ui-e2e/r3d-hazard-measure.mjs --variants=0,1,old --reps=3 ║
 // ║    選項：--sec=30（量測秒數）、--warm=8、--seed=2、--gpu=low|high  ║
-// ║  輸出：tools/ui-e2e/out/direct-measure/<時間>.json 與表格。        ║
+// ║  輸出：tools/ui-e2e/out/hazard-measure/<時間>.json 與表格。        ║
 // ║  [ARCH] 絕對 FPS 會漂（同一個 build 兩天差三成），只在同一趟內比。 ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
@@ -48,7 +47,7 @@ const shim = readFileSync(resolve(HERE, 'lib/ios-constraints-shim.js'), 'utf8');
 const profilePath = resolve(HERE, 'ios-profile.json');
 const loaded = existsSync(profilePath) ? JSON.parse(readFileSync(profilePath, 'utf8')) : null;
 const profile = loaded && loaded.webgl2 ? loaded : null;
-const OUT = resolve(ROOT, 'tools/ui-e2e/out/direct-measure');
+const OUT = resolve(ROOT, 'tools/ui-e2e/out/hazard-measure');
 mkdirSync(OUT, { recursive: true });
 
 /** 頁面端：記帳峰值、每幀各段耗時、舊管線的幀間隔 */
@@ -58,7 +57,7 @@ function pageProbe(cfg) {
     try {
         if (!sessionStorage.getItem(BENCH_KEY)) sessionStorage.setItem(BENCH_KEY, JSON.stringify({ plan: 'auto', index: cfg.seed, results: [] }));
     } catch { /* 無妨 */ }
-    const stash = { peakGpu: 0, peakTexture: 0, peakRenderbuffer: 0, canvasUploadsAtStart: null, canvasUploads: 0, measuring: false, timing: null, direct: null, bridge: null, calls: [] };
+    const stash = { peakGpu: 0, peakTexture: 0, peakRenderbuffer: 0, canvasUploadsAtStart: null, canvasUploads: 0, measuring: false, timing: null, hazard: null, bridge: null, calls: [] };
     let lastCall = 0;
     const tick = () => {
         try {
@@ -86,7 +85,7 @@ function pageProbe(cfg) {
             if (measuring && R && R.info) {
                 stash.timing = R.timing();
                 const info = R.info();
-                stash.direct = info.direct;
+                stash.hazard = info.hazardDirect;
                 stash.bridge = { quads: info.bridge.quads, runs: info.bridge.runs, uploads: info.bridge.uploads };
                 if (performance.now() - lastCall > 1000) { lastCall = performance.now(); stash.calls.push(info.calls); }
             }
@@ -134,7 +133,7 @@ async function runOne(variant) {
         await page.addInitScript(pageProbe, { seed: SEED, sampleMs: SAMPLE_MS, collectOld: variant === 'old', warmMs: WARM * 1000, measureMs: SEC * 1000, hiddenGapMs: OLD_HIDDEN_GAP_MS });
         const cdp = await ctx.newCDPSession(page);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE });
-        const query = variant === 'old' ? 'lit=0' : `r3d=1&direct=${variant}`;
+        const query = variant === 'old' ? 'lit=0' : `r3d=1&hazdirect=${variant}`;
         await page.goto(`http://localhost:${port}/?${query}${EXTRA ? `&${EXTRA}` : ''}&bench=auto&quality=0&mute&benchWarm=${WARM}&benchSec=${SEC}`, { waitUntil: 'load', timeout: 90000 });
         rec.gpu = await page.evaluate(() => {
             const gl = document.createElement('canvas').getContext('webgl2');
@@ -177,7 +176,7 @@ async function runOne(variant) {
                 rec.renderbufferMB = Math.round(stash.peakRenderbuffer / MB * 10) / 10;
                 rec.canvasUploadsInWindow = stash.canvasUploadsAtStart === null ? null : stash.canvasUploads - stash.canvasUploadsAtStart;
                 rec.bridge = stash.bridge;
-                rec.direct = stash.direct;
+                rec.hazard = stash.hazard;
                 rec.callsSamples = stash.calls.length ? median(stash.calls) : null;
             }
         }
@@ -198,7 +197,7 @@ try {
             rec.rep = rep;
             runs.push(rec);
             const t = rec.timing;
-            console.log(`rep ${rep} ${v.padEnd(6)} fps ${rec.fps ? rec.fps.toFixed(1) : 'n/a'}  calls ${rec.drawCallsMedian ?? '-'}  capture ${t ? t.captureMs.toFixed(2) : '-'}  bridgeSync ${t ? t.bridgeSyncMs.toFixed(2) : '-'}  directSync ${t ? t.directSyncMs.toFixed(2) : '-'}  render ${t ? t.renderMs.toFixed(2) : '-'}  gpuMB ${rec.gpuLedgerPeakMB ?? '-'}  ${rec.failed ?? ''}${rec.errors.length ? ` ERR ${rec.errors[0]}` : ''}`);
+            console.log(`rep ${rep} ${v.padEnd(6)} fps ${rec.fps ? rec.fps.toFixed(1) : 'n/a'}  calls ${rec.drawCallsMedian ?? '-'}  capture ${t ? t.captureMs.toFixed(2) : '-'}  bridgeSync ${t ? t.bridgeSyncMs.toFixed(2) : '-'}  render ${t ? t.renderMs.toFixed(2) : '-'}  gpuMB ${rec.gpuLedgerPeakMB ?? '-'}  ${rec.failed ?? ''}${rec.errors.length ? ` ERR ${rec.errors[0]}` : ''}`);
         }
     }
 } finally {
