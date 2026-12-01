@@ -20,6 +20,8 @@ class LoopTimingCounter {
     private frames = 0;
     private simMs = 0;
     private drawMs = 0;
+    /** 呼叫端要不要量時間：預設關（正式版不多叫 performance.now），reset（量測開始）時才開 */
+    public enabled = false;
 
     /** 記一幀：模擬步進與繪製回呼各花幾毫秒 */
     public addFrame(simMs: number, drawMs: number): void {
@@ -29,6 +31,7 @@ class LoopTimingCounter {
     }
 
     public reset(): void {
+        this.enabled = true;
         this.frames = 0;
         this.simMs = 0;
         this.drawMs = 0;

@@ -141,6 +141,8 @@ export class Render3D {
     private readonly unitModels: UnitModelStore;
     private readonly units: UnitLayer;
     private readonly bridgeCapture = new BridgeCapture();
+    /** 要不要量每幀各段耗時：預設關（正式版不多叫 performance.now），resetTiming（量測開始）時才開 */
+    private timingEnabled = false;
     private readonly timingSum = { frames: 0, captureMs: 0, bridgeSyncMs: 0, renderMs: 0 };
     private readonly bridgeFrame = new BridgeFrame();
     private readonly bridgeTextures: BridgeTextures;
@@ -244,25 +246,28 @@ export class Render3D {
         this.revealInput.centerX = center.x;
         this.revealInput.centerY = center.y;
         this.units.sync(pipeline.worldOps, this.revealEnabled ? this.revealInput : null);
-        const tCapture = performance.now();
+        const timed = this.timingEnabled;
+        const tCapture = timed ? performance.now() : 0;
         let tBridge = tCapture;
         let tSync = tCapture;
         // 橋關掉時整段跳過：記錄端 capture、橋的 sync 與提交都不跑（不是只把那一層藏起來）
         if (this.bridgeEnabled) {
             const capture = this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame);
-            tBridge = performance.now();
+            if (timed) tBridge = performance.now();
             this.bridgeCropMarginPx = this.bridgeCropMarginBufferPx * (lW / renderer.camera.zoom) / this.bufferW;
             this.bridge.sync(capture, this.bridgeCrop ? this.bridgeCropMarginPx : null);
-            tSync = performance.now();
+            if (timed) tSync = performance.now();
         }
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);
         this.lastInfo = this.backend.render(this.scene, this.camera);
-        const sum = this.timingSum;
-        sum.frames++;
-        sum.captureMs += tBridge - tCapture;
-        sum.bridgeSyncMs += tSync - tBridge;
-        sum.renderMs += performance.now() - tSync;
+        if (timed) {
+            const sum = this.timingSum;
+            sum.frames++;
+            sum.captureMs += tBridge - tCapture;
+            sum.bridgeSyncMs += tSync - tBridge;
+            sum.renderMs += performance.now() - tSync;
+        }
         // 第一幀畫完才算載入完成；之後以畫布為來源的貼圖上傳都算穩態
         if (this.frames === 0) this.uploads.markSteady();
         this.frames++;
@@ -338,6 +343,7 @@ export class Render3D {
             },
             setHazardDirect: (mode) => this.bridgeCapture.setHazardMode(mode),
             resetTiming: () => {
+                this.timingEnabled = true;
                 const t = this.timingSum;
                 t.frames = t.captureMs = t.bridgeSyncMs = t.renderMs = 0;
             },

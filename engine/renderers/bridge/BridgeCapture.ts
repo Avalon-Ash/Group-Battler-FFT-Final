@@ -64,7 +64,7 @@ export class BridgeCapture {
     private readonly hazardEmitter = new HazardEmitter();
     private hazardMode: HazardDirectModeKind = HazardDirectMode.ON;
     /** CHECK 模式下直出那一份的暫存 frame（和記錄畫布那份比對，用完即丟） */
-    private readonly hazardScratch = new BridgeFrame();
+    private hazardScratch: BridgeFrame | null = null;
     /** CHECK 模式的累計比對結果 */
     public readonly hazardCheck: HazardCheckStats = createHazardCheckStats();
 
@@ -128,7 +128,7 @@ export class BridgeCapture {
                     RenderDispatcher.dispatch(ctx, op, layout, t, units);
                     this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.HAZARD, groundY, uprightY);
                     if (this.hazardMode === HazardDirectMode.CHECK) {
-                        const scratch = this.hazardScratch;
+                        const scratch = this.hazardScratch ?? (this.hazardScratch = new BridgeFrame());
                         scratch.reset();
                         this.hazardEmitter.begin(scratch, groundY, uprightY);
                         HazardPainter.layout(this.hazardEmitter, op.tx, op.ty, op.oHazard, op.tq, op.tr, op.time, layout);
