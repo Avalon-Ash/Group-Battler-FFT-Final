@@ -371,7 +371,7 @@ export class Render3D {
                 this.bridge.group.visible = visible;
             },
             setBufferScale: (scale) => {
-                this.bufferScale = scale > 0 ? scale : 1;
+                this.bufferScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
             },
             setWorldMaxDpr: (dpr) => {
                 this.worldMaxDpr = dpr > 0 ? dpr : R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED;

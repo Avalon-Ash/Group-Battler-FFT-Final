@@ -25,10 +25,14 @@ const WAKE_TEXT = {
     DENIED: 'WAKE LOCK: DENIED - set Auto-Lock to Never',
 } as const;
 
+/** 鎖被系統釋放後最多自動重取幾次（授權後立刻被釋放的環境不致無限重試；回到前景的重取不算） */
+const WAKE_REACQUIRE_MAX = 5;
+
 export class BenchWakeLock {
     private text: string = WAKE_TEXT.PENDING;
     private pending = false;
     private held = false;
+    private releaseRetries = 0;
 
     /** 進度框顯示的一行 */
     public get status(): string {
@@ -39,7 +43,10 @@ export class BenchWakeLock {
     public start(): void {
         void this.acquire();
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') void this.acquire();
+            if (document.visibilityState === 'visible') {
+                this.releaseRetries = 0;
+                void this.acquire();
+            }
         });
     }
 
@@ -58,7 +65,10 @@ export class BenchWakeLock {
             sentinel.addEventListener('release', () => {
                 this.held = false;
                 this.text = WAKE_TEXT.PENDING;
-                if (document.visibilityState === 'visible') void this.acquire();
+                if (document.visibilityState === 'visible' && this.releaseRetries < WAKE_REACQUIRE_MAX) {
+                    this.releaseRetries++;
+                    void this.acquire();
+                }
             });
         } catch {
             this.text = WAKE_TEXT.DENIED;

@@ -9,6 +9,8 @@
 // ║  就要重錄（那時新舊量測不能直接比）。                      ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import type { QualityTier } from '../../engine/renderers/RenderQuality';
+
 export interface BenchGroup {
     /** 回報裡的代號 */
     id: string;
@@ -21,7 +23,7 @@ export interface BenchGroup {
     /** 畫家橋（記錄端 capture、橋的 sync 與提交）這一組開不開；沒寫＝開。關的時候單位、陰影、打光、後製、模擬、HUD 疊層照跑 */
     bridge?: boolean;
     /** 這一組把畫質階層釘在哪一階（RenderQuality 的 0～3）；沒寫＝不動（網址的 ?quality 或自適應） */
-    pinTier?: number;
+    pinTier?: QualityTier;
     /** 這一組 3D 場景緩衝寬高的量測倍率（只降解析度，繪製次數與四邊形數不變）；沒寫＝1 */
     bufferScale?: number;
     /**

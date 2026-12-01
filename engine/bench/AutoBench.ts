@@ -24,7 +24,7 @@ import { activeEngine } from '../core/ActiveEngine';
 import { BUILD_ID, RULES_ID, startReplay } from '../core/Replay';
 import { fetchPublicReplay } from '../presentation/ReplayIO';
 import { loopTiming } from '../core/LoopTiming';
-import { getQualityTier, getRenderDpr, setPinnedTier, type QualityTier } from '../renderers/RenderQuality';
+import { getQualityTier, getRenderDpr, setPinnedTier } from '../renderers/RenderQuality';
 import {
     formatBenchReport, groupBackendKnobs, loadBenchState, nextBenchGroup, parseBenchQuery, recordBenchResult, saveBenchState, serializeBackendKnobs,
     type BenchEnv, type BenchGroupDetail, type BenchGroupResult, type BenchQuery, type BenchSize, type BenchState,
@@ -194,7 +194,7 @@ function readProbeInfo(): R3DProbeInfo | null {
 /** 把這個劇本要求釘的畫質階層釘上（沒有要求就不動）；回報用的「哪裡釘的」字串 */
 function applyQualityPin(group: BenchGroup | undefined): string {
     if (group?.pinTier !== undefined) {
-        setPinnedTier(group.pinTier as QualityTier);
+        setPinnedTier(group.pinTier);
         return `plan (tier ${group.pinTier})`;
     }
     return new URLSearchParams(window.location.search).has(RENDER_QUALITY.QUERY_KEY) ? 'URL ?quality' : 'nothing (adaptive)';

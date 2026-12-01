@@ -117,7 +117,8 @@ export function cropToClip(
         out.polyCount = tightN;
     }
     const n = clipSquare(ox, oy, ux, uy, vx, vy, planes, start, used, margin);
-    if (n === 0) {
+    // 少於 3 個頂點（相切成點或線）沒有面積，當成空
+    if (n < 3) {
         out.s0 = out.s1 = out.t0 = out.t1 = 0;
         return false;
     }
