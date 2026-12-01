@@ -12,7 +12,7 @@
  *      量測是在正式建置上給手機跑的，開發模式才有的東西（例如 window.__TACTICAL_ENGINE__）不能依賴。
  * 不過就退出碼 1。
  *
- * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off] [--dist] [--plan=auto|bridge|pixels]
+ * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off] [--dist] [--plan=auto|bridge|pixels|split|split-old]
  * window.__BENCH__（engine/bench/AutoBench 設）：{ phase: 'running' | 'report', state: BenchState, report: string | null }
  */
 import { preview } from 'vite';
@@ -118,6 +118,22 @@ async function runPlan(label, query) {
             if (!(base > 0) || !(mid > 0) || Math.abs(mid - base) / base > SAME_SCALE_TOLERANCE) failures.push(`${label}: ${key} median differs between full and low groups (${base} vs ${mid})`);
         }
     }
+    if (PLAN === 'split') {
+        const [onLow, offLow, onFull] = final.state.results;
+        const area = (r) => (r?.detail?.buffer ? r.detail.buffer.max.width * r.detail.buffer.max.height : NaN);
+        console.log(`[bench-check] ${label}: buffer onLow ${area(onLow)} offLow ${area(offLow)} onFull ${area(onFull)} | quads ${onLow?.quads?.median}/${offLow?.quads?.median}/${onFull?.quads?.median} | alive ${final.state.results.map((r) => `${r.detail?.alive?.start}->${r.detail?.alive?.end}`).join(' ')}`);
+        if (!(area(onLow) === area(offLow) && area(onLow) < PIXELS_MAX_RATIO * area(onFull))) failures.push(`${label}: first two groups must share the 0.6x buffer, smaller than the full one (${area(onLow)} / ${area(offLow)} / ${area(onFull)})`);
+        if (!offLow?.quads || offLow.quads.median !== 0 || offLow.quads.max !== 0) failures.push(`${label}: bridge-off group still has quads ${JSON.stringify(offLow?.quads)}`);
+        for (const on of [onLow, onFull]) if (!on?.quads || !(on.quads.median > 0)) failures.push(`${label}: bridge-on group has no quads ${JSON.stringify(on?.quads)}`);
+        if (!/Quality: tier 0/.test(final.report)) failures.push(`${label}: report has no "Quality: tier 0" line`);
+    }
+    if (PLAN === 'split-old') {
+        const [old] = final.state.results;
+        console.log(`[bench-check] ${label}: old pipeline tier ${old?.detail?.qualityTier} | bridge ${old?.detail?.bridge} | buffer ${JSON.stringify(old?.detail?.buffer)} | alive ${JSON.stringify(old?.detail?.alive)}`);
+        if (old?.detail?.bridge !== null || old?.detail?.buffer !== null || old?.detail?.r3dTiming !== null) failures.push(`${label}: the old pipeline should report bridge / buffer / r3d timing as null (n/a) ${JSON.stringify(old?.detail)}`);
+        if (old?.detail?.qualityTier !== 0 || !/Quality: tier 0 \| render DPR \S+ \| pinned by plan \(tier 0\)/.test(final.report)) failures.push(`${label}: tier was not pinned to 0 on the old pipeline`);
+        if (!/bridge: n\/a/.test(final.report)) failures.push(`${label}: report does not say bridge n/a`);
+    }
     if (!final.hasCopy || !final.copyIsButton) failures.push(`${label}: no copy button [data-bench-copy]`);
     if (!final.hasRestart) failures.push(`${label}: no run-again button [data-bench-restart]`);
     if (final.shownText === null || final.shownText.trim() !== final.report.trim()) failures.push(`${label}: the report shown on the page ([data-bench-report]) is not the same text as __BENCH__.report`);
@@ -132,7 +148,8 @@ async function runPlan(label, query) {
         if (!(s.frames > 10) || !(s.medianFps > 0) || !(s.p95FrameMs > 0) || !(s.low1Fps > 0) || !(s.maxFrameMs > 0)) failures.push(`${where}: empty stats ${JSON.stringify(s)}`);
         // 量到的長度要接近要求的秒數（收滿就結束，最多多一幀）
         if (!(s.seconds >= MEASURE_S && s.seconds < MEASURE_S + 1)) failures.push(`${where}: measured ${s.seconds} s, asked for ${MEASURE_S}`);
-        if (res.restarts !== 0) failures.push(`${where}: ${res.restarts} restarts in a foreground headless run`);
+        // 舊管線在最重回放上每隔一陣有 1 秒以上的停頓（HANDOFF 已知），量測會因此重來；split-old 只印出來不判紅
+        if (res.restarts !== 0 && PLAN !== 'split-old') failures.push(`${where}: ${res.restarts} restarts in a foreground headless run`);
         if (r3d) {
             if (!res.drawCalls || !(res.drawCalls.median > 0) || !res.triangles || !(res.triangles.median > 0)) failures.push(`${where}: no draw call / triangle samples under r3d`);
             if (!res.uploads || !res.context) failures.push(`${where}: uploads / context are n/a under r3d`);
@@ -147,9 +164,9 @@ async function runPlan(label, query) {
 }
 
 try {
-    if (DIST) await runPlan('r3d (dist)', 'r3d=1');
-    if (!DIST && (!only || only === 'r3d')) await runPlan('r3d', 'r3d=1');
-    if (!DIST && PLAN === 'auto' && (!only || only === 'old')) await runPlan('old pipeline', 'lit=0');
+    if (DIST) await runPlan(PLAN === 'split-old' ? 'old pipeline (dist)' : 'r3d (dist)', PLAN === 'split-old' ? 'lit=0' : 'r3d=1');
+    if (!DIST && PLAN !== 'split-old' && (!only || only === 'r3d')) await runPlan('r3d', 'r3d=1');
+    if (!DIST && (PLAN === 'auto' || PLAN === 'split-old') && (!only || only === 'old')) await runPlan('old pipeline', 'lit=0');
     if (!DIST && PLAN === 'auto' && (!only || only === 'off')) {
         const { ctx, page, errors, requests } = await openPage('r3d=1&mute');
         await page.waitForTimeout(4000);

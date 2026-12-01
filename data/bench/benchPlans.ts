@@ -54,11 +54,25 @@ const PIXELS_AB: readonly BenchGroup[] = [
     { id: 'pixels-full-2', label: '40 units, ultimates, full buffer (2nd)', replay: 'bench-40-ult.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER },
 ];
 
+/** 像素量分離（?bench=split）：橋開、橋關、橋開。前兩組同緩衝倍率、只差橋；第三組回原解析度，對照上一趟的橋開數字，看手機狀態有沒有漂 */
+const SPLIT_AB: readonly BenchGroup[] = [
+    { id: 'split-on-low', label: `40 units, ultimates, bridge ON, buffer x${PIXELS_PROBE_BUFFER_SCALE}`, replay: 'bench-40-ult.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER, bufferScale: PIXELS_PROBE_BUFFER_SCALE },
+    { id: 'split-off-low', label: `40 units, ultimates, bridge OFF, buffer x${PIXELS_PROBE_BUFFER_SCALE}`, replay: 'bench-40-ult.json', units: 40, bridge: false, pinTier: BRIDGE_AB_PIN_TIER, bufferScale: PIXELS_PROBE_BUFFER_SCALE },
+    { id: 'split-on-full', label: '40 units, ultimates, bridge ON, full buffer', replay: 'bench-40-ult.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER },
+];
+
+/** 舊管線對照（?lit=0&bench=split-old，不帶 r3d）：同一份回放、同一個畫質階層釘法，一組。舊管線沒有橋與 GL 緩衝，所以不寫 bridge、bufferScale */
+const SPLIT_OLD: readonly BenchGroup[] = [
+    { id: 'split-old', label: '40 units, ultimates, old Canvas 2D pipeline', replay: 'bench-40-ult.json', units: 40, pinTier: BRIDGE_AB_PIN_TIER },
+];
+
 /** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */
 export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     auto: POINT_A,
     bridge: BRIDGE_AB,
     pixels: PIXELS_AB,
+    split: SPLIT_AB,
+    'split-old': SPLIT_OLD,
 };
 
 export const BENCH_PARAM = {

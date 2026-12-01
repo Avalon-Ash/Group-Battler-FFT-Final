@@ -388,7 +388,9 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
     let bufferMax: BenchSize | null = null;
 
     let measuringStarted = false;
-    let unitsAtStart = engine.agents.length;
+    /** 回放開局的單位總數（snapshot 裡的）：量測期間不變。engine.agents.length 是現在存活的數，量測一開始的那一刻剛好有人陣亡就差 1～3 */
+    const replayUnits = loaded.file.start.snapshot.units.length;
+    let aliveAtStart = engine.agents.length;
     let lastSampleMs = 0;
     let lastUiMs = 0;
     let hasProbeAtStart = false;
@@ -430,7 +432,7 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
         } else {
             if (!measuringStarted) {
                 measuringStarted = true;
-                unitsAtStart = engine.agents.length;
+                aliveAtStart = engine.agents.length;
                 lastSampleMs = nowMs;
                 callSamples.length = 0;
                 triSamples.length = 0;
@@ -479,18 +481,19 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
                 : null;
             const timing = r3d?.timing?.();
             const detail: BenchGroupDetail = {
-                bridge: group.bridge !== false,
+                bridge: r3d ? group.bridge !== false : null,
                 r3dTiming: timing ? { captureMs: timing.captureMs, bridgeSyncMs: timing.bridgeSyncMs, renderMs: timing.renderMs } : null,
                 loop: { simMs: loopTiming.read().simMs, drawMs: loopTiming.read().drawMs },
                 buffer: bufferMin && bufferMax ? { min: bufferMin, max: bufferMax } : null,
                 qualityTier: getQualityTier(),
+                alive: { start: aliveAtStart, end: engine.agents.length },
             };
 
             const groupResult: BenchGroupResult = {
                 id: group.id,
                 stats,
                 replay: group.replay,
-                units: unitsAtStart,
+                units: replayUnits,
                 restarts: segment.restarts,
                 drawCalls: summarizeSamples(callSamples),
                 triangles: summarizeSamples(triSamples),

@@ -28,8 +28,8 @@ export interface BenchSize {
 
 /** 一組量測期間的補充數字（關橋對照用；舊的結果沒有這一項，回報就不印那幾行） */
 export interface BenchGroupDetail {
-    /** 這一組畫家橋開不開 */
-    bridge: boolean;
+    /** 這一組畫家橋開不開；舊管線（沒有橋）是 null */
+    bridge: boolean | null;
     /** __R3D__.timing() 在量測期間的每幀平均（毫秒）；舊管線沒有就是 null */
     r3dTiming: { captureMs: number; bridgeSyncMs: number; renderMs: number } | null;
     /** 主迴圈粗計時的每幀平均（毫秒）：模擬步進、整個繪製回呼 */
@@ -38,6 +38,8 @@ export interface BenchGroupDetail {
     buffer: { min: BenchSize; max: BenchSize } | null;
     /** 量測結束時的畫質階層 */
     qualityTier: number;
+    /** 場上存活的單位數：量測開始與結束時各讀一次（單位數欄位 units 是回放開局的總數，量測期間會陣亡，存活數才會變） */
+    alive?: { start: number; end: number };
 }
 
 /** 一組量完的結果 */
@@ -114,7 +116,7 @@ function formatDetailLines(detail: BenchGroupDetail): string[] {
     const t = detail.r3dTiming;
     const b = detail.buffer;
     return [
-        `  bridge: ${detail.bridge ? 'ON' : 'OFF'} | quality tier at end: ${detail.qualityTier}`,
+        `  bridge: ${detail.bridge === null ? NA_TEXT : detail.bridge ? 'ON' : 'OFF'} | quality tier at end: ${detail.qualityTier}${detail.alive ? ` | alive units: start ${detail.alive.start} / end ${detail.alive.end}` : ''}`,
         `  r3d ms/frame: ${t ? `capture ${t.captureMs.toFixed(TIMING_DECIMALS)} | bridgeSync ${t.bridgeSyncMs.toFixed(TIMING_DECIMALS)} | render ${t.renderMs.toFixed(TIMING_DECIMALS)}` : NA_TEXT}`,
         `  loop ms/frame: sim ${detail.loop.simMs.toFixed(TIMING_DECIMALS)} | draw callback ${detail.loop.drawMs.toFixed(TIMING_DECIMALS)}`,
         `  buffer during measure: ${b ? `min ${formatSize(b.min)} / max ${formatSize(b.max)}` : NA_TEXT}`,
