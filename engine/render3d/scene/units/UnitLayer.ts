@@ -70,7 +70,8 @@ export interface UnitLayerInfo {
 interface UnitInstance {
     readonly file: string;
     readonly prototype: UnitPrototype;
-    readonly root: Object3D;
+    readonly root: Group;
+    readonly body: Object3D;
     readonly material: MeshToonMaterial;
     readonly mixer: AnimationMixer;
     readonly actions: Partial<Record<UnitAnimName, AnimationAction>>;
@@ -178,6 +179,20 @@ export class UnitLayer {
             const scale = WorldSpace.heightLength(headHeight) / R3D_UNIT.MODEL_HEAD_TOP;
             inst.root.scale.setScalar(scale);
 
+            // 純繪製身體動態只套在模型本體（inst.body）；腳底錨點（inst.root）、棋座、血條、點選框不動
+            const invScale = 1 / scale;
+            const liftSceneY = WorldSpace.heightLength(pose.bodyLiftPx - pose.offsetY);
+            if (pose.offsetX !== 0) {
+                const shiftSceneX = WorldSpace.groundLength(pose.offsetX);
+                const cosY = Math.cos(pose.yawRad);
+                const sinY = Math.sin(pose.yawRad);
+                inst.body.position.set(shiftSceneX * cosY * invScale, liftSceneY * invScale, shiftSceneX * sinY * invScale);
+            } else {
+                inst.body.position.set(0, liftSceneY * invScale, 0);
+            }
+            inst.body.rotation.set(pose.leanRad + Math.abs(pose.tumbleRad), 0, pose.stunRollRad);
+            inst.body.scale.set(pose.scale, pose.scale * pose.stunScaleY, pose.scale);
+
             this.applyAnimation(inst, pose.anim, pose.progress, pose.loopTime);
 
             inst.material.opacity = pose.alpha;
@@ -284,10 +299,12 @@ export class UnitLayer {
     }
 
     private createInstance(file: string, prototype: UnitPrototype, agent: Agent): UnitInstance {
-        const root = cloneSkinned(prototype.root);
+        const root = new Group();
+        const body = cloneSkinned(prototype.root);
+        root.add(body);
         const material = cloneUnitMaterial(prototype.material);
         let meshCount = 0;
-        root.traverse((o) => {
+        body.traverse((o) => {
             const mesh = o as Mesh;
             if (!mesh.isMesh) return;
             // 只換原型材質的那些網格；合併時留下沒併的零件（材質不同）保留它自己的
@@ -298,13 +315,13 @@ export class UnitLayer {
             meshCount++;
         });
         const xrayCss = xrayCssColor(agent);
-        const xray = addXrayMeshes(root, material, this.xrayMaterialFor(xrayCss), this.xrayGroup);
-        const mixer = new AnimationMixer(root);
+        const xray = addXrayMeshes(body, material, this.xrayMaterialFor(xrayCss), this.xrayGroup);
+        const mixer = new AnimationMixer(body);
         const actions: Partial<Record<UnitAnimName, AnimationAction>> = {};
         for (const [name, clip] of Object.entries(prototype.clips) as [UnitAnimName, AnimationClip | undefined][]) {
             if (clip) actions[name] = mixer.clipAction(clip);
         }
-        return { file, prototype, root, material, mixer, actions, meshCount, xray, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, seen: this.syncGen };
+        return { file, prototype, root, body, material, mixer, actions, meshCount, xray, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, seen: this.syncGen };
     }
 
     private applyAnimation(inst: UnitInstance, anim: UnitAnimName, progress: number | null, loopTime: number): void {
@@ -331,12 +348,12 @@ export class UnitLayer {
 
     private removeInstance(agent: Agent, inst: UnitInstance): void {
         inst.mixer.stopAllAction();
-        inst.mixer.uncacheRoot(inst.root);
+        inst.mixer.uncacheRoot(inst.body);
         inst.root.removeFromParent();
         for (const mesh of inst.xray) mesh.removeFromParent();
         inst.material.dispose();
         // 骨架是每隻複製出來的，它的骨頭貼圖只有 Skeleton.dispose 會釋放
-        inst.root.traverse((o) => {
+        inst.body.traverse((o) => {
             const skinned = o as SkinnedMesh;
             if (skinned.isSkinnedMesh) skinned.skeleton.dispose();
         });

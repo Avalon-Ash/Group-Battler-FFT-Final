@@ -70,12 +70,24 @@ export const DEFAULT_FRAME_COUNTS: Record<string, number> = {
     death: 6,
 };
 
+export interface SpriteDirectionState {
+    readonly dir: SpriteDirection;
+    readonly prevDir: SpriteDirection;
+    readonly lastSwitchTime: number;
+}
+
 // 避免 Agent 污染之外部方向狀態暫存（WeakMap 自動 GC）
 interface DirState {
     dir: SpriteDirection;
+    prevDir: SpriteDirection;
     lastSwitchTime: number;
 }
 const agentDirMap = new WeakMap<Agent, DirState>();
+
+/** 讀取 selectSpriteDirection 記下的面向狀態（含舊面向與上次換向時刻，供 3D 轉向平滑導出用） */
+export function getSpriteDirectionState(agent: Agent): SpriteDirectionState | undefined {
+    return agentDirMap.get(agent);
+}
 
 /**
  * 依 Agent ID 計算確定性雜湊偏移（0.0 ~ 1.0），用於錯開步頻與呼吸相位
@@ -106,7 +118,7 @@ export function selectSpriteDirection(
         const held = agentDirMap.get(agent);
         if (held) return held.dir;
         const dir: SpriteDirection = isFacingEast ? 'SE' : 'SW';
-        agentDirMap.set(agent, { dir, lastSwitchTime: currentTime });
+        agentDirMap.set(agent, { dir, prevDir: dir, lastSwitchTime: currentTime });
         return dir;
     }
 
@@ -136,7 +148,7 @@ export function selectSpriteDirection(
 
     const state = agentDirMap.get(agent);
     if (!state) {
-        agentDirMap.set(agent, { dir: desiredDir, lastSwitchTime: currentTime });
+        agentDirMap.set(agent, { dir: desiredDir, prevDir: desiredDir, lastSwitchTime: currentTime });
         return desiredDir;
     }
 
@@ -147,6 +159,7 @@ export function selectSpriteDirection(
     // 水平轉向立即響應（facing 改變），垂直轉向套用滯後防抖
     if (isHorizontalFlip || (currentTime - state.lastSwitchTime >= hysteresisSec)) {
         if (state.dir !== desiredDir) {
+            state.prevDir = state.dir;
             state.dir = desiredDir;
             state.lastSwitchTime = currentTime;
         }

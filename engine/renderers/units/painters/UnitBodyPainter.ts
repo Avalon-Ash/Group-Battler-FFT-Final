@@ -23,8 +23,8 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Agent } from "../../../game";
-import { AnimState, MovementType } from "../../../../types";
-import { UNIT_SCALE, VFX_PARAM, UNIT_SPRITE, UNIT_BODY_MOTION } from "../../../../constants";
+import { AnimState } from "../../../../types";
+import { UNIT_SCALE, UNIT_SPRITE } from "../../../../constants";
 import { SpriteUnitRenderer } from "../factions/SpriteUnitRenderer";
 import { PolymorphPainter } from "./PolymorphPainter";
 import { FrozenPainter } from "./FrozenPainter";
@@ -33,8 +33,21 @@ import { getAgentSkin } from "../../../../data/units/factionTint";
 import { UnitAfterimagePainter } from "./UnitAfterimagePainter";
 import type { UnitFrame } from "../../frame/UnitFrame";
 import { unitFallProgress } from "../../../../data/units/appearance/fallMotion";
+import {
+    unitBodyBob,
+    unitFallScale,
+    unitFallTumble,
+    unitSpawnMotion,
+    unitSpeedLean,
+    unitStunMotion,
+    unitUltPulseScale,
+    type SpawnMotion,
+    type StunMotion,
+} from "../../../../data/units/appearance/bodyMotion";
 import { StatusArtPainter } from '../../status/painters/StatusArtPainter';
-import { STATUS_ART } from '../../../../data/vfx/statusArt';
+
+const spawnScratch: SpawnMotion = { dropOffset: 0, alpha: 1 };
+const stunScratch: StunMotion = { rollRad: 0, scaleY: 1 };
 
 export const UnitBodyPainter = {
     draw(
@@ -51,27 +64,9 @@ export const UnitBodyPainter = {
     ) {
         if (agent.hp <= 0 || agent.banished || agent.outOfBounds) return;
         
-        const vx = agent.physics.vx;
-        const vy = agent.physics.vy;
-        const speedSq = vx*vx + vy*vy;
-        
-        let tiltAngle = 0;
-
-        if (speedSq > VFX_PARAM.SPEED_TRAIL_THRESHOLD_SQ) {
-            const speed = Math.sqrt(speedSq);
-            
-            const dirX = vx / speed;
-            const dot = dirX * agent.facing; 
-            const tiltFactor = Math.min(1.0, speed / VFX_PARAM.SPEED_MAX_TILT_REF) * UNIT_BODY_MOTION.maxTilt;
-
-            if (dot > 0) tiltAngle = tiltFactor * agent.facing;
-            else tiltAngle = -tiltFactor * agent.facing * UNIT_BODY_MOTION.brakeTiltMult;
-        }
-
+        const tiltAngle = unitSpeedLean(agent.physics.vx, agent.physics.vy, agent.facing) * agent.facing;
         const finalRotation = agent.physics.angle + tiltAngle;
-
-        const bob = agent.movementType === MovementType.FLYING ? UNIT_BODY_MOTION.flyingBob : UNIT_BODY_MOTION.groundBob;
-        const bodyFloat = Math.sin(t * bob.freq) * bob.amplitude;
+        const bodyFloat = unitBodyBob(agent.movementType, t);
 
         // 衝刺／高速移動殘影：本體之前、單位局部座標（原點＝腳底繪製點），偏移來自 UnitFrame（RenderSpec §10）
         if (!attachmentsOnly && frame && frame.ghostCount > 0 && !isSilhouette && agent.view.visualStatus !== 'POLYMORPH') {
@@ -86,23 +81,20 @@ export const UnitBodyPainter = {
         // 墜落：繞身體中心翻滾並縮小（淡出由 UnitRenderSystem.drawAssembly 整組套用）
         const fall = unitFallProgress(pz);
         if (fall > 0) {
-            ctx.rotate(fall * UNIT_BODY_MOTION.fallTumble * agent.facing);
-            const fs = 1 - fall * UNIT_BODY_MOTION.fallShrink;
+            ctx.rotate(unitFallTumble(fall, agent.facing));
+            const fs = unitFallScale(fall);
             ctx.scale(fs, fs);
         }
 
         if (agent.animState === AnimState.CAST_ULT) {
-            const progress = 1 - (agent.castTimer / (agent.castingAnimationTimer || 1));
-            const ultPulse = 1 + UNIT_BODY_MOTION.ultPulseAmp * Math.abs(Math.sin(progress * Math.PI * UNIT_BODY_MOTION.ultPulseCycles));
+            const ultPulse = unitUltPulseScale(agent.animState, agent.castTimer, agent.castingAnimationTimer);
             ctx.scale(ultPulse, ultPulse);
         }
 
         if (agent.spawnTimer > 0) {
-            const progress = 1 - (agent.spawnTimer / UNIT_SPRITE.spawnDuration); 
-            const eased = 1 - Math.pow(1 - progress, 3); 
-            const dropOffset = (1 - eased) * UNIT_BODY_MOTION.spawnDrop;
-            ctx.translate(0, dropOffset);
-            ctx.globalAlpha *= eased;
+            const spawn = unitSpawnMotion(agent.spawnTimer, spawnScratch);
+            ctx.translate(0, spawn.dropOffset);
+            ctx.globalAlpha *= spawn.alpha;
         }
 
         ctx.scale(UNIT_SCALE, UNIT_SCALE);
@@ -113,9 +105,10 @@ export const UnitBodyPainter = {
         const showArt = !isSilhouette && fall === 0;
         ctx.save();
         if (StatusArtPainter.stunned(agent)) {
+            const stun = unitStunMotion(true, t, stunScratch);
             ctx.translate(0, UNIT_SPRITE.footOffsetLocal);
-            ctx.rotate(Math.sin(t * Math.PI * 2) * STATUS_ART.stun.sway);
-            ctx.scale(1, STATUS_ART.stun.scaleY);
+            ctx.rotate(stun.rollRad);
+            ctx.scale(1, stun.scaleY);
             ctx.translate(0, -UNIT_SPRITE.footOffsetLocal);
         }
 
