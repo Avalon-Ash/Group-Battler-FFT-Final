@@ -156,16 +156,36 @@ describe('進度與回報 BenchPlan', () => {
         const reloaded = loadBenchState(store, 'auto');
         expect(reloaded.startedIndex).toBe(1);
         const skipped = resolveCrashedStart(reloaded, groups);
-        expect(skipped).toEqual({ plan: 'auto', index: 2, results: [result('u20')], crashed: ['u40'] });
+        expect(skipped).toEqual({ plan: 'auto', index: 2, results: [result('u20')], crashed: ['u40 (died before the first progress save)'] });
         expect(nextBenchGroup(skipped, groups)?.id).toBe('u40ult');
         // 下一組正常跑完：清掉 startedIndex、留著 crashed
         const done = recordBenchResult(markGroupStarted(skipped), result('u40ult'));
         expect(done.startedIndex).toBeUndefined();
-        expect(done.crashed).toEqual(['u40']);
+        expect(done.crashed).toEqual(['u40 (died before the first progress save)']);
         expect(resolveCrashedStart(done, groups)).toBe(done);
         const text = formatBenchReport(done, groups, env);
-        expect(text).toContain('CRASHED (page died mid-group and the tab reloaded; group skipped, no numbers): u40');
+        expect(text).toContain('): u40 (died before the first progress save)');
         expect(text).not.toContain('[u40]');
+    });
+
+    it('中途死掉帶位置；分頁轉到背景過的重載算回收、同一組重跑，不算當掉', () => {
+        const started = markGroupStarted({ plan: 'auto', index: 1, results: [result('u20')] });
+        const died = resolveCrashedStart({ ...started, lastProgress: { index: 1, phase: 'measuring', seconds: 47 } }, groups);
+        expect(died.crashed).toEqual(['u40 (died in measuring, about 47s into the group)']);
+        expect(died.index).toBe(2);
+        // 上一組留下的位置不算這一組的
+        expect(resolveCrashedStart({ ...started, lastProgress: { index: 0, phase: 'measuring', seconds: 9 } }, groups).crashed).toEqual(['u40 (died before the first progress save)']);
+        const evicted = resolveCrashedStart({ ...started, hiddenIndex: 1 }, groups);
+        expect(evicted).toEqual({ plan: 'auto', index: 1, results: [result('u20')], evicted: ['u40'] });
+        expect(nextBenchGroup(evicted, groups)?.id).toBe('u40');
+        const store = new Map<string, string>();
+        saveBenchState({ setItem: (k, v) => { store.set(k, v); } }, { ...evicted, hiddenIndex: 1, lastProgress: { index: 1, phase: 'warming', seconds: 3 } });
+        const back = loadBenchState({ getItem: (k) => store.get(k) ?? null }, 'auto');
+        expect(back.evicted).toEqual(['u40']);
+        expect(back.hiddenIndex).toBe(1);
+        expect(back.lastProgress).toEqual({ index: 1, phase: 'warming', seconds: 3 });
+        const text = formatBenchReport(recordBenchResult(evicted, result('u40')), groups, env);
+        expect(text).toContain('RE-RUN (tab went to the background, then reloaded; counted as evicted, not crashed): u40');
     });
 
     it('網址參數：沒有 bench、或不是已知的劇本回 null；秒數可以覆寫，不合法就用預設', () => {

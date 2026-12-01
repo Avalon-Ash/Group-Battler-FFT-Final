@@ -43,6 +43,8 @@ export interface BenchGroupDetail {
     alive?: { start: number; end: number };
     /** 這一組實際的場景緩衝設定（從 __R3D__.info() 讀）；舊管線與舊結果沒有 */
     gl?: { sceneFormat: string; msaa: number; bloom: boolean; worldMaxDpr: number };
+    /** 畫家橋的來源圖貼圖：量測結束時的張數與位元組、量測期間位元組的最高值（每秒取樣）；舊管線沒有 */
+    bridgeTextures?: { textures: number; bytes: number; peakBytes: number };
 }
 
 /** 一組量完的結果 */
@@ -77,8 +79,14 @@ export interface BenchState {
      * 重載後看到 startedIndex 等於 index，就知道上一次載入死在這一組（resolveCrashedStart）。
      */
     startedIndex?: number;
-    /** 死在中途、被跳過的組（id，依發生順序）；這些組沒有數字 */
+    /** 死在中途、被跳過的組（「id（死在哪一段第幾秒）」，依發生順序）；這些組沒有數字 */
     crashed?: string[];
+    /** 量測中最後一次存下的位置（每 PROGRESS_SAVE_MS）：哪一組、暖機或量測、那一段的第幾秒 */
+    lastProgress?: { index: number; phase: string; seconds: number };
+    /** 這一組跑的時候分頁曾轉到背景（使用者切走或鎖螢幕）的組索引：之後的重載算被系統回收，不算當掉 */
+    hiddenIndex?: number;
+    /** 因為分頁轉到背景後被重載而重跑的組（id，依發生順序） */
+    evicted?: string[];
 }
 
 /** 回報開頭的環境資訊 */
@@ -134,6 +142,8 @@ function formatDetailLines(detail: BenchGroupDetail): string[] {
         `  buffer during measure: ${b ? `min ${formatSize(b.min)} / max ${formatSize(b.max)}` : NA_TEXT}`,
     ];
     if (detail.gl) lines.push(`  scene buffer: ${detail.gl.sceneFormat} | MSAA ${detail.gl.msaa} | bloom ${detail.gl.bloom ? 'on' : 'off'} | world DPR cap ${detail.gl.worldMaxDpr}`);
+    const bt = detail.bridgeTextures;
+    if (bt) lines.push(`  bridge textures: end ${bt.textures} (${(bt.bytes / BENCH_PARAM.BYTES_PER_MB).toFixed(TIMING_DECIMALS)} MB) | peak ${(bt.peakBytes / BENCH_PARAM.BYTES_PER_MB).toFixed(TIMING_DECIMALS)} MB`);
     return lines;
 }
 
@@ -184,6 +194,10 @@ export function loadBenchState(storage: Pick<Storage, 'getItem'>, plan: string):
         const state: BenchState = { plan, index: rec.index, results: rec.results };
         if (typeof rec.startedIndex === 'number') state.startedIndex = rec.startedIndex;
         if (Array.isArray(rec.crashed)) state.crashed = rec.crashed.filter((id): id is string => typeof id === 'string');
+        if (Array.isArray(rec.evicted)) state.evicted = rec.evicted.filter((id): id is string => typeof id === 'string');
+        if (typeof rec.hiddenIndex === 'number') state.hiddenIndex = rec.hiddenIndex;
+        const p = rec.lastProgress;
+        if (p && typeof p.index === 'number' && typeof p.phase === 'string' && typeof p.seconds === 'number') state.lastProgress = p;
         return state;
     } catch {
         return freshBenchState(plan);
@@ -207,6 +221,7 @@ export function recordBenchResult(state: BenchState, result: BenchGroupResult): 
         results: [...state.results, result],
     };
     if (state.crashed) next.crashed = state.crashed;
+    if (state.evicted) next.evicted = state.evicted;
     return next;
 }
 
@@ -221,12 +236,15 @@ export function markGroupStarted(state: BenchState): BenchState {
  */
 export function resolveCrashedStart(state: BenchState, groups: readonly BenchGroup[]): BenchState {
     if (state.startedIndex !== state.index || state.index >= groups.length) return state;
-    return {
-        plan: state.plan,
-        index: state.index + 1,
-        results: state.results,
-        crashed: [...(state.crashed ?? []), groups[state.index].id],
-    };
+    const id = groups[state.index].id;
+    const base: BenchState = { plan: state.plan, index: state.index, results: state.results };
+    if (state.crashed) base.crashed = state.crashed;
+    if (state.evicted) base.evicted = state.evicted;
+    // 這一組跑的時候分頁轉到過背景：重載多半是系統回收背景分頁，不算當掉，同一組重跑
+    if (state.hiddenIndex === state.index) return { ...base, evicted: [...(state.evicted ?? []), id] };
+    const p = state.lastProgress && state.lastProgress.index === state.index ? state.lastProgress : null;
+    const where = p ? `${id} (died in ${p.phase}, about ${p.seconds}s into the group)` : `${id} (died before the first progress save)`;
+    return { ...base, index: state.index + 1, crashed: [...(state.crashed ?? []), where] };
 }
 
 /**
@@ -249,7 +267,10 @@ export function formatBenchReport(state: BenchState, groups: readonly BenchGroup
     }
 
     if (state.crashed && state.crashed.length > 0) {
-        lines.push(`CRASHED (page died mid-group and the tab reloaded; group skipped, no numbers): ${state.crashed.join(', ')}`);
+        lines.push(`CRASHED (page died mid-group and the tab reloaded while it stayed in front; group skipped, no numbers): ${state.crashed.join(', ')}`);
+    }
+    if (state.evicted && state.evicted.length > 0) {
+        lines.push(`RE-RUN (tab went to the background, then reloaded; counted as evicted, not crashed): ${state.evicted.join(', ')}`);
     }
 
     const groupById = new Map<string, BenchGroup>();

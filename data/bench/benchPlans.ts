@@ -35,6 +35,8 @@ export interface BenchGroup {
     sceneHdr?: boolean;
     /** 建立時的旋鈕：false＝後製不加泛光（色調映射照做）；沒寫＝開 */
     bloom?: boolean;
+    /** 這一組的量測秒數是網址（或預設）秒數的幾倍；沒寫＝1。長跑劇本用（網址的 benchSec 縮短測試時一起縮） */
+    measureScale?: number;
     /** 受限裝置的世界 DPR 上限（覆寫 R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED；sourceScale 跟著變）；沒寫＝預設。非受限裝置無作用 */
     worldDpr?: number;
 }
@@ -111,6 +113,22 @@ const POST_AB: readonly BenchGroup[] = [
     { ...KNOBS_COMMON, id: 'post-base-2', label: 'baseline again (2nd, drift check)' },
 ];
 
+/**
+ * 當掉分辨（2026-12-02，diag/post-iphone.md）：iPhone 上新渲染器的分頁在 post 劇本第 3、4 段各當過一次（第二次沒確認）。
+ * soak：同一個分頁不重載，手機預設連跑 SOAK_SCALE 倍的量測秒數（預設 120 × 5 ＝ 10 分鐘）；
+ * reload：同一個設定、每段 RELOAD_SCALE 倍秒數，重載 RELOAD_GROUPS 次。
+ * soak 會當、reload 不會＝玩久了會當；reload 會當、soak 不會＝重載累積（量測工具的問題）。
+ */
+const SOAK_SCALE = 5;
+const RELOAD_SCALE = 0.5;
+const RELOAD_GROUPS = 6;
+const SOAK_AB: readonly BenchGroup[] = [
+    { ...KNOBS_COMMON, id: 'soak', label: `phone defaults, one tab, no reload (${SOAK_SCALE}x measure time)`, measureScale: SOAK_SCALE },
+];
+const RELOAD_AB: readonly BenchGroup[] = Array.from({ length: RELOAD_GROUPS }, (_, i) => (
+    { ...KNOBS_COMMON, id: `reload-${i + 1}`, label: `phone defaults, reload ${i + 1} of ${RELOAD_GROUPS} (${RELOAD_SCALE}x measure time)`, measureScale: RELOAD_SCALE }
+));
+
 /** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */
 export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     auto: POINT_A,
@@ -120,6 +138,8 @@ export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     'split-old': SPLIT_OLD,
     knobs: KNOBS_AB,
     post: POST_AB,
+    soak: SOAK_AB,
+    reload: RELOAD_AB,
 };
 
 export const BENCH_PARAM = {
@@ -139,4 +159,8 @@ export const BENCH_PARAM = {
     QUERY_PLAN: 'bench',
     QUERY_WARM_S: 'benchWarm',
     QUERY_MEASURE_S: 'benchSec',
+    /** 量測中每隔這麼久把「跑到哪一組、哪一段、第幾秒」存進進度（死在中途時回報寫得出死在第幾秒） */
+    PROGRESS_SAVE_MS: 5000,
+    /** 回報裡位元組換成 MB（1 MB ＝ 1024 × 1024 位元組，和 ios-sim 的記帳同一個單位） */
+    BYTES_PER_MB: 1024 * 1024,
 } as const;

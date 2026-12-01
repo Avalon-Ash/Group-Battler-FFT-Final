@@ -49,6 +49,8 @@ interface R3DProbeInfo {
     };
     bridge?: {
         quads?: number;
+        textures?: number;
+        bytes?: number;
     };
     hdr?: boolean;
     msaa?: number;
@@ -398,7 +400,19 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
     engine.matchFlow?.setShowcase(false);
     startReplay(engine, loaded.file);
 
-    const segment = new BenchSegment(query.warmS * 1000, query.measureS * 1000, BENCH_PARAM.HIDDEN_GAP_MS);
+    const segment = new BenchSegment(query.warmS * 1000, query.measureS * (group.measureScale ?? 1) * 1000, BENCH_PARAM.HIDDEN_GAP_MS);
+    // 分頁轉到背景：記下這一組（之後的重載算被系統回收，不算當掉）
+    // 回到前景就清掉：之後在前景死掉仍算當掉
+    const markHidden = () => patchStoredState((s) => {
+        if (document.hidden) return { ...s, hiddenIndex: state.index };
+        const { hiddenIndex: _cleared, ...rest } = s;
+        return rest;
+    });
+    const markPageHide = () => patchStoredState((s) => ({ ...s, hiddenIndex: state.index }));
+    document.addEventListener('visibilitychange', markHidden);
+    window.addEventListener('pagehide', markPageHide);
+    let lastSaveMs = 0;
+    let bridgePeakBytes = 0;
     const callSamples: number[] = [];
     const triSamples: number[] = [];
     const quadSamples: number[] = [];
@@ -422,6 +436,7 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
         if (typeof info.calls === 'number') callSamples.push(info.calls);
         if (typeof info.triangles === 'number') triSamples.push(info.triangles);
         if (typeof info.bridge?.quads === 'number') quadSamples.push(info.bridge.quads);
+        if (typeof info.bridge?.bytes === 'number') bridgePeakBytes = Math.max(bridgePeakBytes, info.bridge.bytes);
         if (typeof info.bufferW === 'number' && typeof info.bufferH === 'number') {
             const size = { width: info.bufferW, height: info.bufferH };
             const area = size.width * size.height;
@@ -478,6 +493,13 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
             }
         }
 
+        if (nowMs - lastSaveMs >= BENCH_PARAM.PROGRESS_SAVE_MS) {
+            lastSaveMs = nowMs;
+            // progress() 是暖機加量測合起來的比例：換回這一組開始後的秒數
+            const seconds = Math.round(segment.progress() * (query.warmS + query.measureS * (group.measureScale ?? 1)));
+            patchStoredState((s) => ({ ...s, lastProgress: { index: state.index, phase, seconds } }));
+        }
+
         if (phase === 'done' || nowMs - lastUiMs >= PROGRESS_UPDATE_MS) {
             lastUiMs = nowMs;
             updateProgressOverlay(overlay, state.index, groups.length, group, phase, segment.progress(), segment.restarts, query);
@@ -508,6 +530,9 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
                 alive: { start: aliveAtStart, end: engine.agents.length },
                 gl: sceneOf(endInfo),
             };
+            if (typeof endInfo?.bridge?.textures === 'number' && typeof endInfo.bridge.bytes === 'number') {
+                detail.bridgeTextures = { textures: endInfo.bridge.textures, bytes: endInfo.bridge.bytes, peakBytes: Math.max(bridgePeakBytes, endInfo.bridge.bytes) };
+            }
 
             const groupResult: BenchGroupResult = {
                 id: group.id,
@@ -523,6 +548,8 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
                 detail,
             };
 
+            document.removeEventListener('visibilitychange', markHidden);
+            window.removeEventListener('pagehide', markPageHide);
             const nextState = recordBenchResult(state, groupResult);
             saveBenchState(window.sessionStorage, nextState);
             benchWindow().__BENCH__ = { phase: 'running', state: nextState, report: null };
@@ -534,6 +561,13 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
     };
 
     window.requestAnimationFrame(tick);
+}
+
+/** 讀出存著的進度、改一點、存回去（量測中的記號：最後位置、轉到背景過） */
+function patchStoredState(fn: (state: BenchState) => BenchState): void {
+    const plan = parseBenchQuery(window.location.search)?.plan;
+    if (!plan) return;
+    saveBenchState(window.sessionStorage, fn(loadBenchState(window.sessionStorage, plan)));
 }
 
 async function showReport(state: BenchState, groups: readonly BenchGroup[]): Promise<void> {

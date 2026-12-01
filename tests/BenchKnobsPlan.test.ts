@@ -70,3 +70,20 @@ describe('?bench=post（後製與反鋸齒）', () => {
         expect(post.map((g) => serializeBackendKnobs(groupBackendKnobs(g)))).toEqual(['', '{"bloom":false}', `{"msaa":${post[2].msaa}}`, '', '']);
     });
 });
+
+describe('當掉分辨劇本：?bench=soak、?bench=reload', () => {
+    it('soak 一組不重載、量測時間放長；reload 同設定六組、量測時間縮短；都是手機預設（不動旋鈕）', () => {
+        const soak = BENCH_PLANS.soak;
+        const reload = BENCH_PLANS.reload;
+        expect(soak).toHaveLength(1);
+        expect(soak[0].measureScale as number).toBeGreaterThan(1);
+        expect(reload.length).toBeGreaterThanOrEqual(6);
+        expect(new Set(reload.map((g) => g.measureScale)).size).toBe(1);
+        expect(reload[0].measureScale as number).toBeLessThan(1);
+        for (const g of [...soak, ...reload]) {
+            expect(KNOB_KEYS.filter((k) => (g as BenchGroup)[k] !== undefined), g.id).toEqual([]);
+            expect(g.bloom, g.id).toBeUndefined();
+            expect(g.replay).toBe('bench-40-ult.json');
+        }
+    });
+});
