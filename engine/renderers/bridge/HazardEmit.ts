@@ -134,6 +134,9 @@ export class HazardEmitter implements HazardSink {
     public liquid(x: number, y: number, color: string, time: number, intensity: number, layout: HexLayout, variant: number, phase: number, fade: number, priority: number): void {
         const out = this.out;
         if (!out) return;
+        const alpha = fade * priority;
+        // 舊路徑（MaskRecorder.drawState）alpha <= 0 不記錄
+        if (alpha <= 0) return;
         const p = this.liquidP;
         SurfacePainter.liquidPlacement(x, y, color, time, intensity, layout, variant, phase, TERRAIN_LIQUID.bakeScale, p);
         if (!isDrawableImage(p.sheet, this.size)) return;
@@ -145,7 +148,7 @@ export class HazardEmitter implements HazardSink {
         q.uy = 0;
         q.vx = 0;
         q.vy = p.dh;
-        q.alpha = fade * priority;
+        q.alpha = alpha;
         q.r = WHITE; q.g = WHITE; q.b = WHITE;
         q.blend = BridgeBlend.OVER;
         q.plane = BRIDGE_SEGMENT_PLANE[HAZARD_SEGMENT];
