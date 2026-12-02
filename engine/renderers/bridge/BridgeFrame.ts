@@ -71,6 +71,8 @@ export enum BridgeSegment {
     PROJECTILE,
     /** 世界尾段的狀態零件層（StatusOrchestrator，逐單位） */
     STATUS,
+    /** 奧義命中光爆（UltWorldRenderer；逐顆，在狀態零件層之後） */
+    ULT_IMPACT,
     /** 貼地鋪設與懸空平面（GroundDrape 的成員；第二階段才接） */
     DRAPE,
 }
@@ -90,6 +92,7 @@ export const BRIDGE_SEGMENT_PLANE: Readonly<Record<BridgeSegmentKind, BridgePlan
     [BridgeSegment.VFX]: BridgePlane.UPRIGHT,
     [BridgeSegment.PROJECTILE]: BridgePlane.UPRIGHT,
     [BridgeSegment.STATUS]: BridgePlane.UPRIGHT,
+    [BridgeSegment.ULT_IMPACT]: BridgePlane.UPRIGHT,
     [BridgeSegment.DRAPE]: BridgePlane.GROUND,
 };
 

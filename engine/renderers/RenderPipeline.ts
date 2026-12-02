@@ -94,6 +94,7 @@ export interface BridgeInputs {
     readonly frames: UnitFrameStore;
     readonly drape: GroundDrapeLayer;
     readonly status: StatusOrchestrator;
+    readonly ultWorld: UltWorldRenderer;
     readonly units: UnitRenderSystem;
     readonly isTileValid: ((q: number, r: number) => boolean) | null;
 }
@@ -258,16 +259,24 @@ export class RenderPipeline {
         });
         RenderStats.end('post');
         
-        // 4. Overlays (Screen/World Hybrid)
+        // 4. 奧義命中光爆（世界座標；新渲染器改由畫家橋記錄，所以不放進共用的 drawOverlays）
+        ctx.save();
+        this.renderer.camera.applyTransform(ctx, lW, lH);
+        CtxOpCounter.track('ult-world', () => {
+            this.ultWorld.draw(ctx, battleTime);
+        });
+        ctx.restore();
+
+        // 5. Overlays (Screen/World Hybrid)
         this.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH, dpr);
 
-        // 5. Global Transition/Finish Blur
+        // 6. Global Transition/Finish Blur
         let blur = engine.victory.isFinishing ? 1.0 - (engine.victory.victoryTimer / VICTORY_PHASE_DURATION) : (engine.victory.winningTeam !== null ? 1.0 : 0);
         if (this.transitionPhase === 'OUT') blur = 1.0;
         else if (this.transitionPhase === 'IN') blur = 1.0 - this.transitionT;
         if (blur > 0) this.post.applyFinishBlur(ctx, pW, pH, Math.max(0, Math.min(1, blur)));
 
-        // 6. 轉場黑幕（最上層、只在轉場中）：OUT 漸黑、IN 漸亮，換場景的色相跳動藏在黑底下
+        // 7. 轉場黑幕（最上層、只在轉場中）：OUT 漸黑、IN 漸亮，換場景的色相跳動藏在黑底下
         this.drawBlackout(ctx, pW, pH);
 
         if (CtxOpCounter.enabled) {
@@ -277,7 +286,7 @@ export class RenderPipeline {
     }
 
     /**
-     * 疊層與 HUD（世界之上）：奧義命中光爆、戰術疊層、單位輪廓光、血條與文字、玩家箭頭、導播框、除錯字。
+     * 疊層與 HUD（世界之上）：戰術疊層、單位輪廓光、血條與文字、玩家箭頭、導播框、除錯字。
      * 舊管線的 draw 與新渲染器（engine/render3d/Render3D，畫在疊於 GL 畫布上的透明 2D 畫布）都呼叫這一段；
      * 進來時 ctx 的變換是「只乘過 dpr」，UnitFrame 已由 prepareWorld 建好。
      */
@@ -285,9 +294,6 @@ export class RenderPipeline {
         RenderStats.begin('overlay+hud');
         ctx.save();
         this.renderer.camera.applyTransform(ctx, lW, lH);
-        CtxOpCounter.track('ult-world', () => {
-            this.ultWorld.draw(ctx, battleTime);
-        });
         CtxOpCounter.track('tactical-overlay', () => {
             this.tactical.drawOverlay(ctx, engine, highlight, this.renderer.grid, realTime, this.frames, hoveredHex);
             // 單位輪廓光（PLAY 主角）：世界層之後、血條之前，壓在擋住主角的單位與障礙物上面（UnitOutlinePass）
@@ -364,6 +370,7 @@ export class RenderPipeline {
             frames: this.frames,
             drape: this.groundDrape,
             status: this.renderer.statusOrchestrator,
+            ultWorld: this.ultWorld,
             units: this.renderer.unit,
             isTileValid: this._isTileValid,
         };

@@ -25,6 +25,9 @@
 // ║  繪製 Y)）。這是從位置推的近似：環的中心在單位軸線上時     ║
 // ║  是對的；繞著單位轉的小零件會把前後的偏移當成高低。要      ║
 // ║  精確得讓 drawPart 自己帶高度，還沒做。                    ║
+// ║  [ARCH] 奧義命中光爆（ULT_IMPACT）最後逐顆記：加法直立面，  ║
+// ║  planeY＝地面 Y＋這一顆的半徑（整顆在命中點前面，下半截     ║
+// ║  不會被自己腳下的地面切掉；前方的高地塊仍會擋住它）。       ║
 // ║  [ARCH] 不對齊裝置像素：記錄的座標是 op 的原始畫點         ║
 // ║  （舊管線的 RenderDispatcher.snap 是為了 2D 的格線）。     ║
 // ║  [ARCH] 危害區直出（HazardEmit，seams.md 包 1）：HAZARD op ║
@@ -186,6 +189,14 @@ export class BridgeCapture {
                 const uprightY = frame.sortY + frame.sortBias;
                 status.drawUnit(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), frame, t, layout, tileValid);
                 this.flush(rec, rec.end(), out, frame.floorY, BridgeSegment.STATUS, groundY, uprightY);
+            }
+
+            const { ultWorld } = inputs;
+            const impacts = ultWorld.activeImpacts(t);
+            for (let i = 0; i < impacts.length; i++) {
+                const imp = impacts[i];
+                ultWorld.drawImpact(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), imp, t);
+                this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.ULT_IMPACT, 0, imp.y + ultWorld.impactRadius(imp, t));
             }
         } finally {
             RenderDispatcher.setSnapDisabled(prevSnapDisabled);

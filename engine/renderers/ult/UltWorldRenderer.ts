@@ -5,10 +5,12 @@ import { ULT_IMPACT_COLORS } from "../../../data/vfx/parts/vfxPalette";
 // ║  [ARCH] 規則見 engine/renderers/RenderSpec.ts §11：       ║
 // ║  表現層狀態，畫在後製之後、tactical overlay 與 HUD 之前     ║
 // ║  （世界座標）。每幀零配置、sprite 一次性預烘焙。           ║
+// ║  新渲染器不走 draw：BridgeCapture 逐顆叫 drawImpact，記成  ║
+// ║  有深度的加法直立面（RenderSpec §15）。                    ║
 // ║  詠唱暗場＋聚光已移除（詠唱太短，只見亮暗交替；c7df349）。║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { ultFeelStore } from "../../presentation/vfx/UltFeelStore";
+import { ultFeelStore, type UltImpactRecord } from "../../presentation/vfx/UltFeelStore";
 import { ULT_FEEL, HEX_SIZE } from "../../../constants";
 import { createCanvas } from "../../graphics/CanvasUtils";
 import { Team } from "../../../types";
@@ -56,36 +58,43 @@ export class UltWorldRenderer {
      * 上下文：已套用 camera.applyTransform(ctx, lW, lH)
      */
     public draw(ctx: CanvasRenderingContext2D, battleTime: number): void {
-        const impacts = ultFeelStore.getActiveImpacts(battleTime);
+        const impacts = this.activeImpacts(battleTime);
         if (impacts.length === 0) return;
 
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-
-        const baseRadius = ULT_FEEL.IMPACT_BURST_RADIUS_HEX * HEX_SIZE;
-
-        for (let i = 0; i < impacts.length; i++) {
-            const imp = impacts[i];
-            const elapsed = battleTime - imp.time;
-            if (elapsed < 0 || elapsed >= ULT_FEEL.IMPACT_BURST_DURATION) continue;
-
-            const t = Math.min(1, Math.max(0, elapsed / ULT_FEEL.IMPACT_BURST_DURATION));
-            const alpha = ULT_FEEL.IMPACT_BURST_MAX_ALPHA * (1 - t);
-            if (alpha <= 0) continue;
-
-            const scale = ULT_FEEL.IMPACT_BURST_SCALE_FROM + (ULT_FEEL.IMPACT_BURST_SCALE_TO - ULT_FEEL.IMPACT_BURST_SCALE_FROM) * t;
-            const r = baseRadius * scale;
-            const diam = r * 2;
-            const visualY = imp.y - imp.z;
-
-            let sprite = this.impactSpriteNeutral;
-            if (imp.team === Team.RED) sprite = this.impactSpriteRed;
-            else if (imp.team === Team.BLUE) sprite = this.impactSpriteBlue;
-
-            ctx.globalAlpha = alpha;
-            ctx.drawImage(sprite, imp.x - r, visualY - r, diam, diam);
-        }
-
+        for (let i = 0; i < impacts.length; i++) this.drawImpact(ctx, impacts[i], battleTime);
         ctx.restore();
+    }
+
+    /** 這一刻進行中的命中光爆（下一次呼叫前有效） */
+    public activeImpacts(battleTime: number): readonly UltImpactRecord[] {
+        return ultFeelStore.getActiveImpacts(battleTime);
+    }
+
+    /** 這一顆這一刻的半徑（世界 px） */
+    public impactRadius(imp: UltImpactRecord, battleTime: number): number {
+        const t = this.progress(imp, battleTime);
+        return ULT_FEEL.IMPACT_BURST_RADIUS_HEX * HEX_SIZE
+            * (ULT_FEEL.IMPACT_BURST_SCALE_FROM + (ULT_FEEL.IMPACT_BURST_SCALE_TO - ULT_FEEL.IMPACT_BURST_SCALE_FROM) * t);
+    }
+
+    /** 畫一顆（加法；會改 ctx 的混合與不透明度，呼叫端自己 save／restore） */
+    public drawImpact(ctx: CanvasRenderingContext2D, imp: UltImpactRecord, battleTime: number): void {
+        const alpha = ULT_FEEL.IMPACT_BURST_MAX_ALPHA * (1 - this.progress(imp, battleTime));
+        if (alpha <= 0) return;
+        const r = this.impactRadius(imp, battleTime);
+        const diam = r * 2;
+
+        let sprite = this.impactSpriteNeutral;
+        if (imp.team === Team.RED) sprite = this.impactSpriteRed;
+        else if (imp.team === Team.BLUE) sprite = this.impactSpriteBlue;
+
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(sprite, imp.x - r, imp.y - imp.z - r, diam, diam);
+    }
+
+    private progress(imp: UltImpactRecord, battleTime: number): number {
+        return Math.min(1, Math.max(0, (battleTime - imp.time) / ULT_FEEL.IMPACT_BURST_DURATION));
     }
 }

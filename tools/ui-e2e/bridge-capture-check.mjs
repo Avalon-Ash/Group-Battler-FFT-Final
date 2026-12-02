@@ -196,7 +196,8 @@ async function runSeed(seed) {
             for (let i = 0; i < frame.count; i++) {
                 const q = frame.at(i);
                 const seg = SEG_NAME[q.segment] ?? `?${q.segment}`;
-                if (seg === 'DRAPE') continue;
+                // 命中光爆在舊管線不畫在世界畫布（後製之後才畫），這裡不比；由 tests/BridgeUltImpact.test.ts 驗
+                if (seg === 'DRAPE' || seg === 'ULT_IMPACT') continue;
                 bump(M.segments, seg);
                 const p0 = [q.ox, q.oy], p1 = [q.ox + q.ux, q.oy + q.uy], p2 = [q.ox + q.vx, q.oy + q.vy];
                 const id = ids.get(q.image) ?? 0;

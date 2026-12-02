@@ -66,6 +66,7 @@ const UPRIGHT_NUDGE_PX: Readonly<Record<BridgeSegmentKind, number>> = {
     [BridgeSegment.VFX]: R3D_BRIDGE.UNIT_DEPTH_PX,
     [BridgeSegment.PROJECTILE]: 0,
     [BridgeSegment.STATUS]: R3D_BRIDGE.UNIT_DEPTH_PX,
+    [BridgeSegment.ULT_IMPACT]: R3D_BRIDGE.UNIT_DEPTH_PX,
     [BridgeSegment.DRAPE]: 0,
 };
 
