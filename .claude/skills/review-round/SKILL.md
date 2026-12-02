@@ -7,6 +7,8 @@ description: 審查 Gemini（或子工作階段）跑完的分支 diff、決定�
 
 ## 1. 便宜地審查
 1. `git diff main...<branch> --stat`；只讀程式碼變更（`engine/`、`components/`、`data/`、`constants/`、`tests/`；動到 `tools/hooks/`、`.claude/`、`.codex/`、設定檔時這些也要讀）。報告只看數字表與回退指南，不整份讀。
+   - 每個問題標一種：**這次引入**、**這次弄壞**、**本來就有**（看原因，不看它在哪一行；分不清用 `git blame` 對照 base）。只有前兩種影響結論。
+   - **讀被刪掉的行**：刪掉又沒有等效替代才算弄壞。改到介面時照全域 `ui-review` skill；畫在畫布上的介面只套可讀性、對比、觸控大小、只靠顏色、動態。
 2. 對照 `AGENTS.md`（檢查清單）；動到位置／排序時對照 `engine/renderers/RenderSpec.ts`。需要第二意見才開 `reviewer` 子代理。
 3. 每個改動寫一行決定（取自 Harness² 合成者規則；沒有證據的決定，下一個讀者無法稽核）：
    ```

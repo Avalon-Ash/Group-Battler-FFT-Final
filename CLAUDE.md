@@ -37,14 +37,16 @@
 | 跑指令並彙整結果、小型機械性修改 | `worker` | Sonnet／medium |
 | 第二意見審查 diff、追 bug 根因 | `reviewer` | Sonnet／high |
 | 設計、架構、寫 Gemini 提示詞、合併判斷 | 自己做 | — |
-| 可拆、有可跑驗收的實作包（含長時間、無人值守） | 不開子代理，主代理先加型別、先寫紅色驗收與提示詞，用 agy 逐包派（`agent-prompt` skill；不順利才改 IDE `/goal`） | 規格明確的 `gemini-4-neon-medium`、難或跨檔的 `gemini-4-neon-high`；大範圍、多檔、要讀很多再整理的 `gemini-pro-orchestrator-neon`。Gemini 池偏低或同一包兩次不及格收回 Claude：最下面一列的 Sonnet 子代理（全域 `agy-call`） |
-| 讀檔摘要、機械性改動、補測試、小而具體的包（一次 ≤3 個任務） | agy 的 Hydrogen（只讀加 `--mode plan`） | `gemini-4-hydrogen-high`；依全域 `agy-call` 檔位表 |
+| 可拆、有可跑驗收的實作包（含長時間、無人值守） | 不開子代理，主代理先加型別、先寫紅色驗收與提示詞，用 agy 逐包派（`agent-prompt` skill；不順利才改 IDE `/goal`） | 預設 `gemini-4-neon-medium`（暫定）；開 `gemini-4-neon-high` 要同一包 medium 不及格一次且有新假設，或派工單標題下一行寫理由；大範圍、多檔、要讀很多再整理的 `gemini-pro-orchestrator-neon`。Gemini 池偏低或同一包兩次不及格收回 Claude：最下面一列的 Sonnet 子代理（全域 `agy-call`） |
+| 只讀的程式審查、根因、第二意見 | 主代理自己看；要第二雙眼派 Codex | `gpt-6.1-sol`；依全域 `codex-call` |
+| 外觀定調（材質、著色器長相、特效好不好看） | 不外派，主代理自己做 | — |
+| 只讀查找、讀檔摘要、機械性改動、補測試、小而具體的包（一次 ≤3 個任務） | agy 的 Hydrogen（只讀加 `--mode plan`） | `gemini-4-hydrogen-high`；依全域 `agy-call` 檔位表 |
 | Codex：整包設計＋實作（給整包目標與驗收，不只給步驟）、美術與視覺（概念稿、畫面判讀、渲染截圖審查）、邏輯根因、跨模型第二意見 | Codex，檔位表在全域 `codex-call` skill，本專案規則在 `codex-dispatch`。沙盒不能 commit，由主代理審查後代為 commit | 實作 `gpt-6.2-sol`／xhigh（要加 `[codex-cost-ok]`）；看圖為主 `gpt-6.2-astra`；其餘依 skill |
 | Gemini 池偏低、或 Neon 兩次不及格的實作包 | `general-purpose` 子代理，`model: sonnet`，在獨立 clone；prompt 開頭要求先讀 `AGENTS.md`（內建子代理讀不到本檔）。`worker` 有 3 檔上限，不適合 | Sonnet |
 
 **動手原則**（雲端工作階段讀不到全域憲法，這裡寫一份）：定調類工作（看截圖反覆調整、前後相依的一條鏈、一個上下文裝得下）由主代理自己做；能拆成互不相依、有明確目標圖或數字驗收的包才外派。誰外派、派給誰依全域憲法的「Fable 預算」與 `~/.claude/QUOTA.md`。
 
-**席位與授權**（全域憲法 2026-11-27 名冊，這裡寫一份給雲端與子工作階段）：每條線（一個工作資料夾）＝主席 1（Fable 或 Opus）＋幫手 ≤5，席位數就是上限；同一個額度池最多占 3 個幫手席；advisor 與 API 備援不算席位。**派工單就是授權**：主席開子工作階段或工作樹線時，派工單算使用者明確要求，那條線的主席可照上表開子代理、派 agy／Codex（本專案 Codex 照 HANDOFF 的額度安排）。派工單要有「分工」段，每包寫建議模型與強度、檔案範圍（包與包不重疊）、紅色驗收；同一資料夾多個寫手各開工作樹；幫手不 commit，由該線主席審 diff。
+**席位與授權**（全域憲法 2026-11-27 名冊，這裡寫一份給雲端與子工作階段）：每條線（一個工作資料夾）＝主席 1（Fable 或 Opus）＋幫手 ≤5，席位數就是上限；同一個額度池最多占 3 個幫手席；advisor 與 API 備援不算席位。**派工單就是授權**：主席開子工作階段或工作樹線時，派工單算使用者明確要求，那條線的主席可照上表開子代理、派 agy／Codex（派前用 `quota` skill 查額度，派給剩得多的池）。派工單要有「分工」段，每包寫建議模型與強度、檔案範圍（包與包不重疊）、紅色驗收；同一資料夾多個寫手各開工作樹；幫手不 commit，由該線主席審 diff。
 
 升級看問題難度和手上證據，不是固定「失敗兩次」；重試必須帶新的假設或新的證據，同一種探索跑兩次比直接升一級還貴。
 
@@ -64,11 +66,13 @@
 | 開新一輪、寫 Gemini／Codex 提示詞 | `agent-prompt` |
 | 某一輪跑完要審查，或合併後收尾 | `review-round` |
 | 呼叫 Codex，或改了 `.claude/skills`、`.claude/agents` 要同步副本 | `codex-dispatch` |
-| 開美術輪（新素材、概念稿、狀態或特效外觀改版），先過代表素材關卡 | `art-round` |
+| 開美術輪（新素材、概念稿、狀態或特效外觀改版），先定標、再過代表素材關卡 | `art-round` |
 
 ## 文件分工
-- `docs/HANDOFF.md`：只放 TBD（待確認、待決定、待辦）。做完就刪。
+- `docs/HANDOFF.md`：只放現在的進度狀態，和等使用者回答的事。過時就覆寫。
+- `docs/TODO.md`：已決定做法、排隊中的待辦。做完就刪。
+- `docs/archive/`：不再有效的紀錄，不和現行文件混放（平常不讀）。
 - `docs/METHODOLOGY.md`：怎麼工作、審查、量測、環境陷阱。
 - `docs/DECISIONS.md`：已定決策的索引與小決定（口味、小取捨）。
 - `docs/adr/`：架構級決策，一決策一檔；推翻時新開一份、舊的標「已取代」，不改原文（規則在 `docs/adr/README.md`；`tests/AdrIndex.test.ts` 呼叫 `tools/adr/check-adr.mjs` 檢查，腳本正本在全域 `adr` skill）。
-- `docs/WORKLOG.md`：完成紀錄（平常不讀）。一輪做完在這裡加一節，HANDOFF 同步刪掉對應項目。
+- `docs/WORKLOG.md`：舊的完成紀錄，已封存、不再加節；完成的經過寫在提交訊息。

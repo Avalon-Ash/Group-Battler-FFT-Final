@@ -10,7 +10,7 @@ description: 撰寫給 agy 低階代理（Claude Sonnet 5.5 或 Gemini，主代�
 ## 開一輪的流程（預設：主代理用 agy 派）
 1. 寫 `docs/<NAME>_AGENT_PROMPT.md`（本 skill 的範本），放在下一步開好的工作樹 clone 裡，派工時用絕對路徑。不放 scratchpad：那在 `C:\Git` 工作區外（憲法），代理不該去讀。
 2. **工作資料夾**：在 repo 外開**獨立 clone**（`git clone --no-hardlinks <主資料夾> C:\Git\_wt_<topic>`），切好分支 `feat/<topic>`，`node_modules` 用 `robocopy` 複製真目錄，不跑 npm 安裝。不可放在主資料夾或 `.claude/worktrees` 底下。
-3. **派工**（檔位、換池順序與韁繩只定義在全域 `agy-call` skill：規格明確的包 `gemini-4-neon-medium`，難或跨檔的 `gemini-4-neon-high`，大範圍多檔的 `gemini-pro-orchestrator-neon`，雜事 `gemini-4-hydrogen-high`；Gemini 池偏低或兩次不及格收回 Sonnet 子代理。agy 裡的 Claude 模型不派可寫的包。依 `~/.claude/QUOTA.md` 的額度換池；長線工作拆成多份逐份派）：背景 Bash 執行
+3. **派工**（檔位、換池順序與韁繩只定義在全域 `agy-call` skill，派前讀它的「檔位」「依額度切換」。摘要：可寫、主代理已寫好紅色驗收的包預設 `gemini-4-neon-medium`（暫定）；開 `gemini-4-neon-high` 要符合任一條：同一包 medium 已不及格一次且派工單寫了新的假設，或派工單標題下一行寫一句理由。大範圍多檔的 `gemini-pro-orchestrator-neon`；只讀查找、讀檔摘要、機械性改動、補測試、小而具體的包 `gemini-4-hydrogen-high`；只讀審查、根因、第二意見由主代理自己看，要第二雙眼派 Codex（讀碼用 6.1 Sol）；外觀定調不派。派前用 `quota` skill 查額度，再跑 `node ~/.claude/skills/quota/agy-usage.mjs`：Gemini 週池超前時間進度達到全域憲法的進度門檻時，Neon 只接可寫的包、不開新的 agy 線。agy 裡的 Claude 模型不派可寫的包。長線工作拆成多份逐份派）：背景 Bash 執行
    `cd C:/Git/_wt_<topic> && "$LOCALAPPDATA/agy/bin/agy.exe" --model <模型> --mode accept-edits --settings C:/Git/_wt_<topic>/tools/agent/gemini-allow.json --print-timeout 5400s --output-format json -p "讀 <提示詞絕對路徑> 並照做"`
    新 clone 沒有 `tools/ui-e2e/out/`（不進版控），要把輸出導到那裡就先建資料夾（2026-11-20 沒建，agy 立刻結束）。
    等 harness 通知，不輪詢。代理跑的期間主代理對該資料夾只讀不寫，也不跑 e2e／perf／Blender。
