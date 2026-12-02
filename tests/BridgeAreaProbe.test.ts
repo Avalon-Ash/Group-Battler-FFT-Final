@@ -9,7 +9,7 @@ const IDENTITY = { ox: 0, oy: 0, ax: 1, ay: 0, bx: 0, by: 1 };
 describe('measureBridgeAreas 邊界', () => {
     it('沒有 position 屬性：回空表', () => {
         const r = measureBridgeAreas({
-            frame: new BridgeFrame(), positions: null, camera: new OrthographicCamera(),
+            frame: new BridgeFrame(), positions: null, order: new Uint32Array(0), camera: new OrthographicCamera(),
             bufferW: 100, bufferH: 100, toBuffer: IDENTITY, marginPx: 0,
         });
         expect(r.rows).toEqual([]);
@@ -18,7 +18,7 @@ describe('measureBridgeAreas 邊界', () => {
 
     it('緩衝尺寸為 0：回空表', () => {
         const r = measureBridgeAreas({
-            frame: new BridgeFrame(), positions: new Float32Array(12), camera: new OrthographicCamera(),
+            frame: new BridgeFrame(), positions: new Float32Array(12), order: new Uint32Array(0), camera: new OrthographicCamera(),
             bufferW: 0, bufferH: 0, toBuffer: IDENTITY, marginPx: 0,
         });
         expect(r.rows).toEqual([]);

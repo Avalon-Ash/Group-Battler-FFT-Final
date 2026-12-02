@@ -2,8 +2,12 @@
 // ║  BridgeGeometry — 畫家橋：一幀的紀錄 → 頂點（ADR 0039）    ║
 // ║  職責：把 BridgeFrame 的每一筆四邊形寫進一個動態的         ║
 // ║        BufferGeometry（每筆 4 個頂點、6 個索引），並把     ║
-// ║        連續而且來源圖、混合、裁切都相同的切成一段（run）： ║
-// ║        一段一次繪製，段的順序＝紀錄的順序。                ║
+// ║        連續而且 GL 狀態相同的切成一段（run，一段一次繪製）。║
+// ║  [ARCH] 切段（ADR 0042）：只在「是不是 screen、寫不寫深度」 ║
+// ║  改變或來源圖超過 R3D_BRIDGE.BATCH_TEXTURES 張時切；裁切   ║
+// ║  是頂點屬性（到每條半平面的距離），貼圖槽與加法是 tag。    ║
+// ║  先後＝紀錄的順序，唯一例外：連續的 screen 互換先後結果不  ║
+// ║  變，照來源圖排在一起（drawOrder 是畫的次序 → 紀錄）。     ║
 // ║  上游：engine/renderers/bridge/BridgeFrame（純資料）。     ║
 // ║  [ARCH] 座標只經 WorldSpace：貼地的角＝fromGroundPlane     ║
 // ║  （高度＝planeY＋R3D_BRIDGE.GROUND_LIFT_PX）；直立的角＝   ║
@@ -22,6 +26,7 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Vector3 } from 'three';
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import {
+    BRIDGE_PLANE_FLOATS,
     BridgeBlend,
     BridgePlane,
     BridgeSegment,
@@ -40,6 +45,13 @@ const UV_SIZE = 2;
 const COLOR_SIZE = 4;
 const WORLD_SIZE = 2;
 const INDEX_SIZE = 1;
+/** tag：貼圖槽號、是不是加法（0／1） */
+const TAG_SIZE = 2;
+/** 半平面距離每個屬性裝 4 條（vec4） */
+const CLIP_ATTR_SIZE = 4;
+export const BRIDGE_CLIP_ATTRS = R3D_BRIDGE.MAX_CLIP_PLANES / CLIP_ATTR_SIZE;
+/** 沒用到的半平面：離邊很遠的裡面（著色器算出覆蓋率 1；2D 世界 px） */
+const CLIP_INSIDE = 1e6;
 
 const UPRIGHT_NUDGE_PX: Readonly<Record<BridgeSegmentKind, number>> = {
     [BridgeSegment.TILE_OVERLAY]: 0,
@@ -57,14 +69,15 @@ const UPRIGHT_NUDGE_PX: Readonly<Record<BridgeSegmentKind, number>> = {
     [BridgeSegment.DRAPE]: 0,
 };
 
-/** 一段：quads[start .. start＋count) 用同一張來源圖、同一種混合、同一個裁切狀態 */
+/** 一段：畫的第 start .. start＋count 筆，同一種 GL 混合、同一組來源圖 */
 export interface BridgeRun {
     start: number;
     count: number;
-    image: CanvasImageSource;
-    blend: BridgeBlendKind;
-    /** BridgeFrame 的裁切狀態序號；NO_BRIDGE_CLIP＝沒有 */
-    clip: number;
+    /** true＝screen；false＝不透明度混合與加法（同一個混合狀態，加法輸出的 alpha 是 0） */
+    screen: boolean;
+    /** 來源圖，索引＝頂點 tag 的槽號；有效的是前 imageCount 張（陣列重用） */
+    images: CanvasImageSource[];
+    imageCount: number;
 }
 
 /**
@@ -82,6 +95,16 @@ function bridgeWritesDepth(segment: BridgeSegmentKind, blend: BridgeBlendKind): 
  */
 export function uprightNudgePx(segment: BridgeSegmentKind): number {
     return UPRIGHT_NUDGE_PX[segment];
+}
+
+/** 這張圖在這一段的槽號；還沒有就加進去，滿了回 -1 */
+function slotOf(run: BridgeRun, image: CanvasImageSource): number {
+    for (let k = run.imageCount - 1; k >= 0; k--) {
+        if (run.images[k] === image) return k;
+    }
+    if (run.imageCount >= R3D_BRIDGE.BATCH_TEXTURES) return -1;
+    run.images[run.imageCount] = image;
+    return run.imageCount++;
 }
 
 export class BridgeGeometry {
@@ -110,6 +133,16 @@ export class BridgeGeometry {
     private colorAttr: BufferAttribute | null = null;
     private worldAttr: BufferAttribute | null = null;
 
+    private tagArr = new Float32Array(0);
+    private tagAttr: BufferAttribute | null = null;
+    private readonly clipArrs: Float32Array[] = [];
+    private readonly clipAttrs: BufferAttribute[] = [];
+    private slotToQuad = new Uint32Array(0);
+    /** 排 screen 用：一張來源圖在這一串裡的序號、每筆的序號、計數 */
+    private readonly imageRank = new Map<CanvasImageSource, number>();
+    private ranks = new Uint32Array(0);
+    private rankStart = new Uint32Array(0);
+
     private readonly cornerPos = new Vector3();
     private readonly crop = createCropRange();
 
@@ -125,6 +158,11 @@ export class BridgeGeometry {
 
     public runAt(i: number): BridgeRun {
         return this.runs[i];
+    }
+
+    /** 畫的第 i 筆是紀錄的第幾筆（有效的是前 quadCount 個） */
+    public drawOrder(): Uint32Array {
+        return this.slotToQuad;
     }
 
     /** 第 i 段寫不寫深度（bridgeWritesDepth；同一段的四邊形都一樣，因為它是切段的條件之一） */
@@ -156,6 +194,10 @@ export class BridgeGeometry {
         const worldArr = this.worldArr;
         const pt = this.cornerPos;
 
+        this.fillOrder(frame, count);
+        const order = this.slotToQuad;
+        const tagArr = this.tagArr;
+
         let curRun: BridgeRun | null = null;
         let pOff = 0;
         let uOff = 0;
@@ -163,26 +205,35 @@ export class BridgeGeometry {
         let wOff = 0;
 
         for (let i = 0; i < count; i++) {
-            const q = frame.at(i);
+            const q = frame.at(order[i]);
 
             const depthWrite = bridgeWritesDepth(q.segment, q.blend);
-            if (curRun && curRun.image === q.image && curRun.blend === q.blend && curRun.clip === q.clip && this.runDepth[this.runsCount - 1] === depthWrite) {
-                curRun.count++;
-            } else {
-                let run = this.runs[this.runsCount];
+            const screen = q.blend === BridgeBlend.SCREEN;
+            let slot = -1;
+            if (curRun && curRun.screen === screen && this.runDepth[this.runsCount - 1] === depthWrite) {
+                slot = slotOf(curRun, q.image);
+            }
+            if (curRun === null || slot < 0) {
+                let run: BridgeRun | undefined = this.runs[this.runsCount];
                 if (!run) {
-                    run = { start: i, count: 1, image: q.image, blend: q.blend, clip: q.clip };
+                    run = { start: i, count: 0, screen, images: [], imageCount: 0 };
                     this.runs.push(run);
-                } else {
-                    run.start = i;
-                    run.count = 1;
-                    run.image = q.image;
-                    run.blend = q.blend;
-                    run.clip = q.clip;
                 }
+                run.start = i;
+                run.count = 0;
+                run.screen = screen;
+                run.imageCount = 0;
                 this.runDepth[this.runsCount] = depthWrite;
                 curRun = run;
                 this.runsCount++;
+                slot = slotOf(run, q.image);
+            }
+            curRun.count++;
+            const isAdd = q.blend === BridgeBlend.ADD ? 1 : 0;
+            const tagBase = i * VERTS_PER_QUAD * TAG_SIZE;
+            for (let v = 0; v < VERTS_PER_QUAD; v++) {
+                tagArr[tagBase + v * TAG_SIZE] = slot;
+                tagArr[tagBase + v * TAG_SIZE + 1] = isAdd;
             }
 
             let qox = q.ox;
@@ -271,6 +322,8 @@ export class BridgeGeometry {
             colorArr[cOff++] = r; colorArr[cOff++] = g; colorArr[cOff++] = b; colorArr[cOff++] = a;
             colorArr[cOff++] = r; colorArr[cOff++] = g; colorArr[cOff++] = b; colorArr[cOff++] = a;
 
+            this.writeClip(frame, q.clip, i, x0, y0, x1, y1, x2, y2, x3, y3);
+
             worldArr[wOff++] = x0; worldArr[wOff++] = y0;
             worldArr[wOff++] = x1; worldArr[wOff++] = y1;
             worldArr[wOff++] = x2; worldArr[wOff++] = y2;
@@ -281,6 +334,8 @@ export class BridgeGeometry {
         if (this.uvAttr) this.uvAttr.needsUpdate = true;
         if (this.colorAttr) this.colorAttr.needsUpdate = true;
         if (this.worldAttr) this.worldAttr.needsUpdate = true;
+        if (this.tagAttr) this.tagAttr.needsUpdate = true;
+        for (const attr of this.clipAttrs) attr.needsUpdate = true;
         this.geometry.setDrawRange(0, count * BRIDGE_INDICES_PER_QUAD);
     }
 
@@ -289,6 +344,68 @@ export class BridgeGeometry {
         this.runs.length = 0;
         this.quads = 0;
         this.runsCount = 0;
+    }
+
+    /** 畫的順序：照紀錄，只有連續的 screen 那一串照來源圖第一次出現的先後排在一起（計數排序，同圖保持原先後） */
+    private fillOrder(frame: BridgeFrame, count: number): void {
+        const order = this.slotToQuad;
+        const ranks = this.ranks;
+        const starts = this.rankStart;
+        const rankOf = this.imageRank;
+        let i = 0;
+        while (i < count) {
+            if (frame.at(i).blend !== BridgeBlend.SCREEN) {
+                order[i] = i;
+                i++;
+                continue;
+            }
+            rankOf.clear();
+            let end = i;
+            while (end < count && frame.at(end).blend === BridgeBlend.SCREEN) {
+                const image = frame.at(end).image;
+                let rank = rankOf.get(image);
+                if (rank === undefined) {
+                    rank = rankOf.size;
+                    rankOf.set(image, rank);
+                    starts[rank] = 0;
+                }
+                ranks[end] = rank;
+                starts[rank]++;
+                end++;
+            }
+            let at = i;
+            for (let r = 0; r < rankOf.size; r++) {
+                const size = starts[r];
+                starts[r] = at;
+                at += size;
+            }
+            for (let k = i; k < end; k++) order[starts[ranks[k]]++] = k;
+            i = end;
+        }
+        rankOf.clear();
+    }
+
+    /** 第 quad 筆四個角到裁切每條半平面的距離（仿射，光柵化內插後和逐片段算的一樣） */
+    private writeClip(frame: BridgeFrame, clip: number, quad: number, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): void {
+        const count = clip === NO_BRIDGE_CLIP ? 0 : Math.min(frame.clipCountOf(clip), R3D_BRIDGE.MAX_CLIP_PLANES);
+        const planes = frame.clipPlaneBuffer();
+        const start = count > 0 ? frame.clipStartOf(clip) : 0;
+        for (let p = 0; p < R3D_BRIDGE.MAX_CLIP_PLANES; p++) {
+            const arr = this.clipArrs[Math.floor(p / CLIP_ATTR_SIZE)];
+            const o = quad * VERTS_PER_QUAD * CLIP_ATTR_SIZE + p % CLIP_ATTR_SIZE;
+            if (p >= count) {
+                for (let v = 0; v < VERTS_PER_QUAD; v++) arr[o + v * CLIP_ATTR_SIZE] = CLIP_INSIDE;
+                continue;
+            }
+            const base = start + p * BRIDGE_PLANE_FLOATS;
+            const nx = planes[base];
+            const ny = planes[base + 1];
+            const c = planes[base + 2];
+            arr[o] = nx * x0 + ny * y0 + c;
+            arr[o + CLIP_ATTR_SIZE] = nx * x1 + ny * y1 + c;
+            arr[o + CLIP_ATTR_SIZE * 2] = nx * x2 + ny * y2 + c;
+            arr[o + CLIP_ATTR_SIZE * 3] = nx * x3 + ny * y3 + c;
+        }
     }
 
     private grow(needed: number): void {
@@ -300,6 +417,21 @@ export class BridgeGeometry {
         this.uvArr = new Float32Array(verts * UV_SIZE);
         this.colorArr = new Float32Array(verts * COLOR_SIZE);
         this.worldArr = new Float32Array(verts * WORLD_SIZE);
+
+        this.tagArr = new Float32Array(verts * TAG_SIZE);
+        this.tagAttr = new BufferAttribute(this.tagArr, TAG_SIZE).setUsage(DynamicDrawUsage);
+        this.geometry.setAttribute('tag', this.tagAttr);
+        this.clipArrs.length = this.clipAttrs.length = 0;
+        for (let k = 0; k < BRIDGE_CLIP_ATTRS; k++) {
+            const arr = new Float32Array(verts * CLIP_ATTR_SIZE);
+            const attr = new BufferAttribute(arr, CLIP_ATTR_SIZE).setUsage(DynamicDrawUsage);
+            this.clipArrs.push(arr);
+            this.clipAttrs.push(attr);
+            this.geometry.setAttribute(`clip${k}`, attr);
+        }
+        this.slotToQuad = new Uint32Array(nextCap);
+        this.ranks = new Uint32Array(nextCap);
+        this.rankStart = new Uint32Array(nextCap);
 
         this.posAttr = new BufferAttribute(this.posArr, POS_SIZE).setUsage(DynamicDrawUsage);
         this.uvAttr = new BufferAttribute(this.uvArr, UV_SIZE).setUsage(DynamicDrawUsage);

@@ -575,6 +575,7 @@ export class Render3D {
                 const ey = WorldSpace.toCanvas(WorldSpace.fromProjected(0, 1, 0, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 });
                 return measureBridgeAreas({
                     frame: this.bridgeFrame,
+                    order: this.bridge.drawOrder(),
                     positions: this.bridge.mesh.geometry.getAttribute('position')?.array ?? null,
                     camera: this.camera,
                     bufferW: this.bufferW,

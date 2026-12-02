@@ -2,7 +2,7 @@
 // ║  BridgeLayer — 畫家橋在 3D 場景裡的那一層（ADR 0039）      ║
 // ║  職責：每幀把 BridgeFrame 畫成有深度的四邊形：一個 Mesh、  ║
 // ║        一份 BridgeGeometry；每一段（run）是幾何的一個      ║
-// ║        group，配一個材質（那一段的貼圖、混合、裁切）。     ║
+// ║        group，配一個材質（那一段的一組貼圖與混合）。       ║
 // ║  上游：Render3D 每幀呼叫 sync（紀錄來自 BridgeCapture）。  ║
 // ║  [ARCH] 先後（K3）：所有段都是透明物、做深度測試；只有    ║
 // ║  障礙物的不透明度混合段寫深度（bridgeWritesDepth，片段     ║
@@ -12,11 +12,11 @@
 // ║  group 照加入的順序畫）。不透明的地塊與單位先畫。          ║
 // ║  [ARCH] 混合（來源圖是預乘 alpha 的）：                    ║
 // ║    OVER   來源 × 1 ＋ 目的 ×（1 − 來源 alpha）             ║
-// ║    ADD    來源 × 1 ＋ 目的 × 1（顏色再乘 ADD_GAIN）        ║
+// ║    ADD    同 OVER 的混合狀態，輸出 alpha 0（顏色乘 ADD_GAIN）║
 // ║    SCREEN 來源 × 1 ＋ 目的 ×（1 − 來源色）                 ║
-// ║  [ARCH] 裁切：那一段的半平面（2D 世界 px）當 uniform，     ║
-// ║  片段著色器用頂點帶的 2D 世界座標算，邊上做一個像素寬的    ║
-// ║  反鋸齒；沒有裁切的段不算。                                ║
+// ║  [ARCH] 裁切是每筆的頂點資料（BridgeGeometry，ADR 0042），  ║
+// ║  一段綁最多 BATCH_TEXTURES 張來源圖；沒用到的槽一律 null，  ║
+// ║  不留已釋放的貼圖。                                        ║
 // ║  [ARCH] 障礙物那幾段多一件事：單位頭肩範圍內、擋在單位前面的 ║
 // ║  片段局部淡出（RevealZones，著色器 bridgeShader）；淡出用    ║
 // ║  uniform 做，不多切段、不多一次繪製；淡出到門檻以下的片段    ║
@@ -41,57 +41,43 @@ import {
     OneMinusSrcColorFactor,
     ReplaceStencilOp,
     ShaderMaterial,
-    Vector3,
-    type BlendingDstFactor,
     type Texture,
 } from 'three';
 import { R3D_BRIDGE, R3D_STENCIL, R3D_UNIT } from '../../../constants/render3d';
-import {
-    BRIDGE_PLANE_FLOATS,
-    BridgeBlend,
-    NO_BRIDGE_CLIP,
-    type BridgeBlendKind,
-    type BridgeFrame,
-} from '../../renderers/bridge/BridgeFrame';
+import type { BridgeFrame } from '../../renderers/bridge/BridgeFrame';
 import { RevealZones } from '../scene/units/RevealZones';
 import { WorldSpace } from '../WorldSpace';
-import { BridgeGeometry } from './BridgeGeometry';
+import { BRIDGE_CLIP_ATTRS, BridgeGeometry } from './BridgeGeometry';
 import { BRIDGE_FRAGMENT_SHADER, BRIDGE_VERTEX_SHADER } from './bridgeShader';
 import { BRIDGE_INDICES_PER_QUAD } from './bridgeShared';
 import type { BridgeTextures } from './BridgeTextures';
-
-const BLEND_DST: Readonly<Record<BridgeBlendKind, BlendingDstFactor>> = {
-    [BridgeBlend.OVER]: OneMinusSrcAlphaFactor,
-    [BridgeBlend.ADD]: OneFactor,
-    [BridgeBlend.SCREEN]: OneMinusSrcColorFactor,
-};
 
 /**
  * 一段的 GL 狀態（混合、寫不寫深度）套到材質上：每幀的 sync 與著色器暖機都經這裡，不各寫一份。
  * 寫深度的段（障礙物）：丟掉透明的像素，畫到的像素把模板清回「沒有單位」（單位被它蓋住了，剪影才畫得出來）。
  */
-function applyRunState(mat: ShaderMaterial, blend: BridgeBlendKind, writesDepth: boolean): void {
-    const dst = BLEND_DST[blend];
+function applyRunState(mat: ShaderMaterial, screen: boolean, writesDepth: boolean): void {
+    const dst = screen ? OneMinusSrcColorFactor : OneMinusSrcAlphaFactor;
     mat.blendDst = dst;
     mat.blendDstAlpha = dst;
-    mat.uniforms.gain.value = BLEND_GAIN[blend];
     mat.depthWrite = writesDepth;
     mat.stencilWrite = writesDepth;
     mat.uniforms.alphaCut.value = writesDepth ? R3D_BRIDGE.OBSTACLE_ALPHA_CUT : 0;
 }
 
-const BLEND_GAIN: Readonly<Record<BridgeBlendKind, number>> = {
-    [BridgeBlend.OVER]: 1,
-    [BridgeBlend.ADD]: R3D_BRIDGE.ADD_GAIN,
-    [BridgeBlend.SCREEN]: 1,
-};
+/** 把一段的貼圖槽全部清空 */
+function clearMaps(mat: ShaderMaterial): void {
+    (mat.uniforms.maps.value as (Texture | null)[]).fill(null);
+}
 
-const SHADER_DEFINES = { MAX_CLIP_PLANES: R3D_BRIDGE.MAX_CLIP_PLANES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES };
+const SHADER_DEFINES = { BATCH_TEXTURES: R3D_BRIDGE.BATCH_TEXTURES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES };
 const WARMUP_QUAD_VERTS = 4;
 const WARMUP_POS_SIZE = 3;
 const WARMUP_UV_SIZE = 2;
 const WARMUP_COLOR_SIZE = 4;
 const WARMUP_WORLD_SIZE = 2;
+const WARMUP_TAG_SIZE = 2;
+const WARMUP_CLIP_SIZE = 4;
 const WARMUP_QUAD_UV: readonly number[] = [0, 0, 1, 0, 1, 1, 0, 1];
 const WARMUP_QUAD_INDICES: readonly number[] = [0, 1, 2, 0, 2, 3];
 
@@ -107,19 +93,13 @@ interface GeometryGroup {
 }
 
 function createBridgeMaterial(zones: RevealZones): ShaderMaterial {
-    const clipPlanes: Vector3[] = [];
-    for (let i = 0; i < R3D_BRIDGE.MAX_CLIP_PLANES; i++) {
-        clipPlanes.push(new Vector3());
-    }
     return new ShaderMaterial({
         vertexShader: BRIDGE_VERTEX_SHADER,
         fragmentShader: BRIDGE_FRAGMENT_SHADER,
         defines: SHADER_DEFINES,
         uniforms: {
-            map: { value: null as Texture | null },
-            gain: { value: 1 },
-            clipCount: { value: 0 },
-            clipPlanes: { value: clipPlanes },
+            maps: { value: new Array<Texture | null>(R3D_BRIDGE.BATCH_TEXTURES).fill(null) },
+            addGain: { value: R3D_BRIDGE.ADD_GAIN },
             alphaCut: { value: 0 },
             // 淡出的範圍與地面線直接用 RevealZones 的陣列（同一份參照，UnitLayer 每幀寫、這裡不複製）
             revealCount: { value: 0 },
@@ -193,10 +173,15 @@ export class BridgeLayer {
         return this.quadMesh;
     }
 
+    /** 畫的第 i 筆是紀錄的第幾筆（BridgeGeometry.drawOrder；量測探針讀） */
+    public drawOrder(): Uint32Array {
+        return this.geom.drawOrder();
+    }
+
     /**
      * cropMarginPx：帶裁切的四邊形收縮到裁切區域外框的外擴量（2D 世界 px；BridgeGeometry.build），null＝不收縮。
      * 照這一幀的紀錄更新場景：textures.beginFrame → 幾何 build → 每一段一個 group 與材質
-     * （材質的貼圖＝textures.get(那一段的來源圖)）→ textures.endFrame。沒有紀錄時什麼都不畫（mesh.visible false）。
+     * （材質的貼圖槽＝textures.get(那一段的每張來源圖)）→ textures.endFrame。沒有紀錄時什麼都不畫（mesh.visible false）。
      */
     public sync(frame: BridgeFrame, cropMarginPx: number | null = null): void {
         this.textures.beginFrame();
@@ -232,30 +217,15 @@ export class BridgeLayer {
             }
 
             const writesDepth = this.geom.runWritesDepth(i);
-            applyRunState(mat, run.blend, writesDepth);
-            mat.uniforms.map.value = this.textures.get(run.image);
+            applyRunState(mat, run.screen, writesDepth);
+            const maps = mat.uniforms.maps.value as (Texture | null)[];
+            for (let k = 0; k < maps.length; k++) maps[k] = k < run.imageCount ? this.textures.get(run.images[k]) : null;
             // 局部淡出只在障礙物那幾段（單位被它們擋住才需要露出來）
             mat.uniforms.revealCount.value = writesDepth ? this.reveal.count : 0;
-
-            if (run.clip === NO_BRIDGE_CLIP) {
-                mat.uniforms.clipCount.value = 0;
-            } else {
-                const planes = frame.clipPlaneBuffer();
-                const start = frame.clipStartOf(run.clip);
-                const count = Math.min(frame.clipCountOf(run.clip), R3D_BRIDGE.MAX_CLIP_PLANES);
-                mat.uniforms.clipCount.value = count;
-                const dstPlanes = mat.uniforms.clipPlanes.value as Vector3[];
-                for (let p = 0; p < count; p++) {
-                    const base = start + p * BRIDGE_PLANE_FLOATS;
-                    dstPlanes[p].set(planes[base], planes[base + 1], planes[base + 2]);
-                }
-            }
         }
 
         for (let i = runCount; i < this.materials.length; i++) {
-            if (this.materials[i].uniforms.map.value !== null) {
-                this.materials[i].uniforms.map.value = null;
-            }
+            clearMaps(this.materials[i]);
         }
 
         this.quadMesh.visible = runCount > 0;
@@ -290,18 +260,22 @@ export class BridgeLayer {
         geo.setAttribute('uv', new BufferAttribute(new Float32Array(WARMUP_QUAD_UV), WARMUP_UV_SIZE));
         geo.setAttribute('color', new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_COLOR_SIZE).fill(1), WARMUP_COLOR_SIZE));
         geo.setAttribute('world', new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_WORLD_SIZE), WARMUP_WORLD_SIZE));
+        geo.setAttribute('tag', new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_TAG_SIZE), WARMUP_TAG_SIZE));
+        for (let k = 0; k < BRIDGE_CLIP_ATTRS; k++) {
+            geo.setAttribute(`clip${k}`, new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_CLIP_SIZE).fill(1), WARMUP_CLIP_SIZE));
+        }
         geo.setIndex([...WARMUP_QUAD_INDICES]);
 
-        // 每種混合 × 寫不寫深度都建一個（混合種類取 BridgeBlend 全部的值；段的狀態由 applyRunState 設，和 sync 同一份）
-        const variants: { blend: BridgeBlendKind; writesDepth: boolean }[] = [];
-        for (const blend of Object.values(BridgeBlend)) {
-            variants.push({ blend, writesDepth: false }, { blend, writesDepth: true });
+        // 每種混合狀態 × 寫不寫深度都建一個（段的狀態由 applyRunState 設，和 sync 同一份）
+        const variants: { screen: boolean; writesDepth: boolean }[] = [];
+        for (const screen of [false, true]) {
+            variants.push({ screen, writesDepth: false }, { screen, writesDepth: true });
         }
         const mats: ShaderMaterial[] = [];
         for (const variant of variants) {
             const mat = createBridgeMaterial(this.reveal);
-            applyRunState(mat, variant.blend, variant.writesDepth);
-            mat.uniforms.map.value = dummyTexture;
+            applyRunState(mat, variant.screen, variant.writesDepth);
+            (mat.uniforms.maps.value as (Texture | null)[]).fill(dummyTexture);
             mats.push(mat);
             const mesh = new Mesh(geo, mat);
             mesh.frustumCulled = false;
@@ -313,12 +287,12 @@ export class BridgeLayer {
                 group.clear();
                 geo.dispose();
                 for (const mat of mats) {
-                    mat.uniforms.map.value = null;
+                    clearMaps(mat);
                 }
             },
             disposeMaterials: () => {
                 for (const mat of mats) {
-                    mat.uniforms.map.value = null;
+                    clearMaps(mat);
                     mat.dispose();
                 }
             },
@@ -330,7 +304,7 @@ export class BridgeLayer {
         this.quadMesh.removeFromParent();
         this.geom.dispose();
         for (const mat of this.materials) {
-            mat.uniforms.map.value = null;
+            clearMaps(mat);
             mat.dispose();
         }
         this.materials.length = 0;

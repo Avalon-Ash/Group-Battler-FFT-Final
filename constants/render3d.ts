@@ -481,6 +481,8 @@ export const R3D_BRIDGE = {
     DOWNSCALE_EPS: 1e-4,
     /** 一個裁切狀態最多幾個半平面（和記錄畫布的上限一致：lighting/MaskRecorder 的 MAX_CLIP_PLANES） */
     MAX_CLIP_PLANES: 12,
+    /** 一次繪製最多綁幾張來源圖（WebGL2 保證片段著色器至少 16 個貼圖單元；橋的材質沒有別的貼圖） */
+    BATCH_TEXTURES: 16,
     /**
      * 帶裁切的四邊形（鋪設、危害區的逐格六角）在 BridgeGeometry 收縮到「裁切區域的外框」時，外框往外多留多少個
      * 場景緩衝像素（換成 2D 世界 px 再乘：1 ÷（鏡頭縮放 × 世界解析度）個世界 px 是一個緩衝像素）。

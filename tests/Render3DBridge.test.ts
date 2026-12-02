@@ -1,7 +1,7 @@
 // 畫家橋的 3D 那一側（engine/render3d/bridge；ADR 0039、RenderSpec §15「畫家橋」）。不經 GL、不經 2D 畫布：
 //   BridgeGeometry：一幀的紀錄 → 頂點與分段。四邊形在螢幕上的位置只由紀錄的平行四邊形決定（K2），平面只決定深度。
 //   BridgeTextures：一張來源圖一張貼圖、只上傳一次、閒置太久就釋放。
-//   BridgeLayer：每一段一個 group 與材質（貼圖、混合、裁切），先後＝紀錄的順序。
+//   BridgeLayer：每一段一個 group 與材質（一組貼圖、混合），先後＝紀錄的順序。
 import { describe, it, expect } from 'vitest';
 import {
     ClampToEdgeWrapping, CustomBlending, LinearFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera,
@@ -198,27 +198,73 @@ describe('BridgeGeometry：屬性與分段', () => {
         expect(g.geometry.drawRange.count).toBe(INDICES_PER_QUAD * 2);
     });
 
-    it('連續而且來源圖、混合、裁切都相同的合成一段；順序不動', () => {
+    const runsOf = (g: BridgeGeometry) => Array.from({ length: g.runCount }, (_, i) => {
+        const r = g.runAt(i);
+        return { start: r.start, count: r.count, screen: r.screen, images: r.images.slice(0, r.imageCount) };
+    });
+    const tag = (g: BridgeGeometry, quad: number) => {
+        const a = g.geometry.getAttribute('tag');
+        return [a.getX(quad * VERTS_PER_QUAD), a.getY(quad * VERTS_PER_QUAD)];
+    };
+
+    it('來源圖、裁切、疊加或加法不同都不斷段；順序不動；每筆帶貼圖槽號與是不是加法', () => {
         const frame = new BridgeFrame();
         const clip = frame.addClip([1, 0, -5, 0, 1, -7], 0, 2);
         add(frame, { image: IMG_A, blend: BridgeBlend.OVER });
-        add(frame, { image: IMG_A, blend: BridgeBlend.OVER });
         add(frame, { image: IMG_B, blend: BridgeBlend.OVER });
-        add(frame, { image: IMG_A, blend: BridgeBlend.ADD });
         add(frame, { image: IMG_A, blend: BridgeBlend.ADD, clip });
-        add(frame, { image: IMG_A, blend: BridgeBlend.ADD, clip });
+        add(frame, { image: IMG_B, blend: BridgeBlend.SCREEN });
         add(frame, { image: IMG_A, blend: BridgeBlend.OVER });
         const g = new BridgeGeometry();
         g.build(frame);
-        expect(g.runCount).toBe(5);
-        const runs = Array.from({ length: g.runCount }, (_, i) => ({ ...g.runAt(i) }));
-        expect(runs).toEqual([
-            { start: 0, count: 2, image: IMG_A, blend: BridgeBlend.OVER, clip: NO_BRIDGE_CLIP },
-            { start: 2, count: 1, image: IMG_B, blend: BridgeBlend.OVER, clip: NO_BRIDGE_CLIP },
-            { start: 3, count: 1, image: IMG_A, blend: BridgeBlend.ADD, clip: NO_BRIDGE_CLIP },
-            { start: 4, count: 2, image: IMG_A, blend: BridgeBlend.ADD, clip },
-            { start: 6, count: 1, image: IMG_A, blend: BridgeBlend.OVER, clip: NO_BRIDGE_CLIP },
+        expect(runsOf(g)).toEqual([
+            { start: 0, count: 3, screen: false, images: [IMG_A, IMG_B] },
+            { start: 3, count: 1, screen: true, images: [IMG_B] },
+            { start: 4, count: 1, screen: false, images: [IMG_A] },
         ]);
+        expect([0, 1, 2, 3, 4].map((i) => tag(g, i))).toEqual([[0, 0], [1, 0], [0, 1], [0, 0], [0, 0]]);
+    });
+
+    it('一段最多 BATCH_TEXTURES 張來源圖，超過就換段', () => {
+        const frame = new BridgeFrame();
+        const n = R3D_BRIDGE.BATCH_TEXTURES;
+        for (let i = 0; i <= n; i++) add(frame, { image: fakeImage(8, 8) });
+        const g = new BridgeGeometry();
+        g.build(frame);
+        expect(runsOf(g).map((r) => [r.start, r.count, r.images.length])).toEqual([[0, n, n], [n, 1, 1]]);
+    });
+
+    it('連續的 screen 可以換先後（結果和先後無關）：照來源圖排在一起；別的混合一筆都不動', () => {
+        const frame = new BridgeFrame();
+        add(frame, { image: IMG_A, blend: BridgeBlend.OVER, ox: 1 });
+        add(frame, { image: IMG_A, blend: BridgeBlend.SCREEN, ox: 2 });
+        add(frame, { image: IMG_B, blend: BridgeBlend.SCREEN, ox: 3 });
+        add(frame, { image: IMG_A, blend: BridgeBlend.SCREEN, ox: 4 });
+        add(frame, { image: IMG_B, blend: BridgeBlend.ADD, ox: 5 });
+        add(frame, { image: IMG_A, blend: BridgeBlend.OVER, ox: 6 });
+        const g = new BridgeGeometry();
+        g.build(frame);
+        expect([0, 1, 2, 3, 4, 5].map((i) => vertex(g, i, 0).world[0])).toEqual([1, 2, 4, 3, 5, 6]);
+        expect(Array.from(g.drawOrder().subarray(0, 6))).toEqual([0, 1, 3, 2, 4, 5]);
+    });
+
+    it('裁切是每個頂點到每條半平面的距離；沒用到的半平面永遠在裡面', () => {
+        const frame = new BridgeFrame();
+        const planes = [1, 0, -5, 0, 1, -7, -1, 0, 90, 0.6, 0.8, 3, 0, -1, 400];
+        const clip = frame.addClip(planes, 0, 5);
+        const q = add(frame, { clip });
+        add(frame);
+        const g = new BridgeGeometry();
+        g.build(frame);
+        const dist = (quad: number, corner: number, plane: number) => {
+            const a = g.geometry.getAttribute(`clip${Math.floor(plane / 4)}`);
+            return a.getComponent(quad * VERTS_PER_QUAD + corner, plane % 4);
+        };
+        corners2d(q).forEach(([x, y], c) => {
+            for (let p = 0; p < 5; p++) expect(dist(0, c, p)).toBeCloseTo(planes[p * 3] * x + planes[p * 3 + 1] * y + planes[p * 3 + 2], 3);
+            for (let p = 5; p < R3D_BRIDGE.MAX_CLIP_PLANES; p++) expect(dist(0, c, p)).toBeGreaterThan(0);
+            for (let p = 0; p < R3D_BRIDGE.MAX_CLIP_PLANES; p++) expect(dist(1, c, p)).toBeGreaterThan(0);
+        });
     });
 
     it('障礙物的不透明度混合段寫深度（獨立成段）；其他段、障礙物的加法疊層都不寫', () => {
@@ -230,9 +276,9 @@ describe('BridgeGeometry：屬性與分段', () => {
         add(frame, { segment: BridgeSegment.OBSTACLE, blend: BridgeBlend.OVER });
         const g = new BridgeGeometry();
         g.build(frame);
-        expect(g.runCount).toBe(4);
-        expect(Array.from({ length: g.runCount }, (_, i) => g.runWritesDepth(i))).toEqual([true, false, false, true]);
-        expect(Array.from({ length: g.runCount }, (_, i) => g.runAt(i).count)).toEqual([2, 1, 1, 1]);
+        expect(g.runCount).toBe(3);
+        expect(Array.from({ length: g.runCount }, (_, i) => g.runWritesDepth(i))).toEqual([true, false, true]);
+        expect(Array.from({ length: g.runCount }, (_, i) => g.runAt(i).count)).toEqual([2, 2, 1]);
     });
 
     it('容量不夠就長大；夠的時候原地覆寫（屬性陣列不換）；空的一幀沒有東西可畫', () => {
@@ -338,27 +384,25 @@ describe('BridgeLayer', () => {
         const { layer: l, textures } = layer();
         const frame = new BridgeFrame();
         add(frame, { image: IMG_A, blend: BridgeBlend.OVER });
-        add(frame, { image: IMG_A, blend: BridgeBlend.OVER });
         add(frame, { image: IMG_B, blend: BridgeBlend.ADD });
         add(frame, { image: IMG_B, blend: BridgeBlend.SCREEN });
         l.sync(frame);
-        expect(l.info()).toEqual({ quads: 4, runs: 3, nonBlit: 0, badClip: 0, badBlend: 0, badState: 0 });
+        expect(l.info()).toEqual({ quads: 3, runs: 2, nonBlit: 0, badClip: 0, badBlend: 0, badState: 0 });
         expect(l.group.children).toContain(l.mesh);
         expect(l.mesh.visible).toBe(true);
         expect(l.mesh.frustumCulled).toBe(false);
-        const groups = l.mesh.geometry.groups;
-        expect(groups.map((g) => [g.start, g.count, g.materialIndex])).toEqual([
-            [0, 2 * INDICES_PER_QUAD, 0], [2 * INDICES_PER_QUAD, INDICES_PER_QUAD, 1], [3 * INDICES_PER_QUAD, INDICES_PER_QUAD, 2],
+        expect(l.mesh.geometry.groups.map((g) => [g.start, g.count, g.materialIndex])).toEqual([
+            [0, 2 * INDICES_PER_QUAD, 0], [2 * INDICES_PER_QUAD, INDICES_PER_QUAD, 1],
         ]);
-        const mats = materials(l);
         const want = [
-            { image: IMG_A, dst: OneMinusSrcAlphaFactor },
-            { image: IMG_B, dst: OneFactor },
-            { image: IMG_B, dst: OneMinusSrcColorFactor },
+            { images: [IMG_A, IMG_B], dst: OneMinusSrcAlphaFactor },
+            { images: [IMG_B], dst: OneMinusSrcColorFactor },
         ];
         want.forEach((w, i) => {
-            const m = mats[i];
-            expect(m.uniforms.map.value, `段 ${i} 的貼圖`).toBe(textures.get(w.image));
+            const m = materials(l)[i];
+            const maps = m.uniforms.maps.value as (Texture | null)[];
+            expect(maps.length).toBe(R3D_BRIDGE.BATCH_TEXTURES);
+            expect(maps.filter((t) => t !== null)).toEqual(w.images.map((im) => textures.get(im)));
             expect(m.blending).toBe(CustomBlending);
             expect(m.blendSrc).toBe(OneFactor);
             expect(m.blendDst, `段 ${i} 的目的係數`).toBe(w.dst);
@@ -367,36 +411,30 @@ describe('BridgeLayer', () => {
             expect(m.depthWrite).toBe(false);
             expect(m.toneMapped).toBe(false);
             expect(m.fog).toBe(false);
-            expect(m.uniforms.clipCount.value).toBe(0);
+            expect(m.uniforms.addGain.value).toBe(R3D_BRIDGE.ADD_GAIN);
         });
-        // 加法的顏色增益是 uniform，其餘是 1
-        expect(mats[1].uniforms.gain.value).toBe(R3D_BRIDGE.ADD_GAIN);
-        expect(mats[0].uniforms.gain.value).toBe(1);
-        expect(mats[2].uniforms.gain.value).toBe(1);
     });
 
-    it('裁切：那一段的半平面進 uniform', () => {
+    it('一段用的圖變少時，多出來的槽要清掉（不留已釋放的貼圖）', () => {
         const { layer: l } = layer();
-        const frame = new BridgeFrame();
-        const clip = frame.addClip([1, 0, -5, 0, 1, -7, -1, 0, 90], 0, 3);
-        add(frame, { clip });
-        add(frame);
-        l.sync(frame);
-        const mats = materials(l);
-        expect(mats[0].uniforms.clipCount.value).toBe(3);
-        const planes = mats[0].uniforms.clipPlanes.value as Vector3[];
-        expect(planes.length).toBe(R3D_BRIDGE.MAX_CLIP_PLANES);
-        expect(planes[0].toArray()).toEqual([1, 0, -5]);
-        expect(planes[1].toArray()).toEqual([0, 1, -7]);
-        expect(planes[2].toArray()).toEqual([-1, 0, 90]);
-        expect(mats[1].uniforms.clipCount.value).toBe(0);
+        const two = new BridgeFrame();
+        add(two, { image: IMG_A });
+        add(two, { image: IMG_B });
+        l.sync(two);
+        const one = new BridgeFrame();
+        add(one, { image: IMG_A });
+        l.sync(one);
+        const maps = () => materials(l)[0].uniforms.maps.value as (Texture | null)[];
+        expect(maps().filter((t) => t !== null).length).toBe(1);
+        l.sync(new BridgeFrame());
+        expect(maps().every((t) => t === null)).toBe(true);
     });
 
     it('材質重用；空的一幀不畫；記不下來的計數照抄', () => {
         const { layer: l } = layer();
         const frame = new BridgeFrame();
         add(frame, { image: IMG_A });
-        add(frame, { image: IMG_B });
+        add(frame, { image: IMG_B, blend: BridgeBlend.SCREEN });
         l.sync(frame);
         const first = [...materials(l)];
         l.sync(frame);
@@ -428,7 +466,7 @@ describe('BridgeLayer 的障礙物局部淡出（RevealZones）', () => {
         add(frame, { image: IMG_A, segment: BridgeSegment.VFX, blend: BridgeBlend.OVER });
         l.sync(frame);
         const mats = l.mesh.material as ShaderMaterial[];
-        expect(mats.map((m) => m.uniforms.revealCount.value)).toEqual([2, 0, 0]);
+        expect(mats.map((m) => m.uniforms.revealCount.value)).toEqual([2, 0]);
         for (const m of mats) {
             expect(m.uniforms.revealZones.value).toBe(zones.ellipses);
             expect(m.uniforms.revealGroundZ.value).toBe(zones.groundZ);
@@ -436,6 +474,6 @@ describe('BridgeLayer 的障礙物局部淡出（RevealZones）', () => {
         }
         zones.begin();
         l.sync(frame);
-        expect(mats.map((m) => m.uniforms.revealCount.value)).toEqual([0, 0, 0]);
+        expect(mats.map((m) => m.uniforms.revealCount.value)).toEqual([0, 0]);
     });
 });

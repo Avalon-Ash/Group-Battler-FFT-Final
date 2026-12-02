@@ -31,6 +31,8 @@ export interface WorldToBuffer {
 export interface BridgeAreaInput {
     frame: BridgeFrame;
     /** BridgeGeometry 的 position 屬性（每個頂點 3 個數，每筆 4 個頂點） */
+    /** 畫的第 i 筆是紀錄的第幾筆（BridgeGeometry.drawOrder；positions 是照畫的次序） */
+    order: Uint32Array;
     positions: ArrayLike<number> | null;
     camera: OrthographicCamera;
     bufferW: number;
@@ -123,7 +125,7 @@ function emptyRow(segment: string): BridgeAreaRow {
 }
 
 export function measureBridgeAreas(input: BridgeAreaInput): BridgeAreaReport {
-    const { frame, positions, camera, bufferW, bufferH, toBuffer: m, marginPx } = input;
+    const { frame, positions, order, camera, bufferW, bufferH, toBuffer: m, marginPx } = input;
     const rows = new Map<number, BridgeAreaRow>();
     const total = emptyRow('TOTAL');
     const range = createCropRange();
@@ -146,7 +148,7 @@ export function measureBridgeAreas(input: BridgeAreaInput): BridgeAreaReport {
     };
 
     for (let i = 0; i < frame.count; i++) {
-        const q = frame.at(i);
+        const q = frame.at(order[i]);
         let row = rows.get(q.segment);
         if (!row) {
             row = emptyRow(BridgeSegment[q.segment]);
