@@ -19,7 +19,8 @@
 // ║  [ARCH] 新狀態附件在 UNIT assembly：藤後→本體→火／毒泡→藤前→星。║
 // ║  精靈腳底取 footOffsetLocal；暈眩繞腳底失衡，HUD／排序不變。║
 // ║  [ARCH] attachmentsOnly＝true（畫家橋用，ADR 0039）：共用本體 ║
-// ║  變換與狀態附件，跳過本體精靈、退路圓與衝刺殘影；預設 false。 ║
+// ║  變換與狀態附件，跳過本體精靈、退路圓與衝刺殘影。         ║
+// ║  變羊時也跳過 2D 羊和冰塊，由 3D 本體接手（§15）。        ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Agent } from "../../../game";
@@ -67,9 +68,10 @@ export const UnitBodyPainter = {
         const tiltAngle = unitSpeedLean(agent.physics.vx, agent.physics.vy, agent.facing) * agent.facing;
         const finalRotation = agent.physics.angle + tiltAngle;
         const bodyFloat = unitBodyBob(agent.movementType, t);
+        const polymorphed = agent.view.visualStatus === 'POLYMORPH';
 
         // 衝刺／高速移動殘影：本體之前、單位局部座標（原點＝腳底繪製點），偏移來自 UnitFrame（RenderSpec §10）
-        if (!attachmentsOnly && frame && frame.ghostCount > 0 && !isSilhouette && agent.view.visualStatus !== 'POLYMORPH') {
+        if (!attachmentsOnly && frame && frame.ghostCount > 0 && !isSilhouette && !polymorphed) {
             UnitAfterimagePainter.draw(ctx, agent, frame, t, finalRotation, bodyFloat);
         }
 
@@ -114,8 +116,9 @@ export const UnitBodyPainter = {
 
         if (showArt) StatusArtPainter.root(ctx, agent, t);
 
-        // 變羊：圖集已載入就換成羊；未載入時（回傳 false）畫原本的單位
-        if (!(agent.view.visualStatus === 'POLYMORPH' && PolymorphPainter.draw(ctx, agent, t, isSilhouette))) {
+        // 畫家橋由 3D 本體接手。舊管線等圖集載好才換成羊。
+        const bodyReplaced = polymorphed && (attachmentsOnly || PolymorphPainter.draw(ctx, agent, t, isSilhouette));
+        if (!bodyReplaced) {
             if (!attachmentsOnly) {
                 // Layer 2: Main Body (Sprite Atlas with 5-line team circle fallback on load failure)
                 if (SpriteUnitRenderer.canRender(agent)) {

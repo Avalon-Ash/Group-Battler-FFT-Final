@@ -1,7 +1,7 @@
 // ADR 0041 第 7 條（L2 紅色驗收）：閘門的等待邏輯與必備清單。實作在 engine/render3d/loading/WorldGate.ts。
 import { describe, it, expect } from 'vitest';
 import { settleWithTimeout, type GateTimers } from '../engine/render3d/loading/WorldGate';
-import { UNIT_MODEL_FILES, unitModelManifest } from '../data/units/appearance/unitModels';
+import { UNIT_BODY_SWAPS, UNIT_MODEL_FILES, unitModelManifest } from '../data/units/appearance/unitModels';
 
 /** 手動推進的假計時器 */
 function fakeTimers() {
@@ -58,6 +58,7 @@ describe('必備清單：單位模型', () => {
     it('unitModelManifest 是型錄裡全部的檔、不重複', () => {
         const all = new Set<string>();
         for (const byRole of Object.values(UNIT_MODEL_FILES)) for (const byBody of Object.values(byRole)) for (const f of Object.values(byBody)) if (f) all.add(f);
+        for (const swap of Object.values(UNIT_BODY_SWAPS)) all.add(swap.file);
         const m = unitModelManifest();
         expect(new Set(m)).toEqual(all);
         expect(m.length).toBe(all.size);

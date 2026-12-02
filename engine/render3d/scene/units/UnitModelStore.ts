@@ -9,7 +9,7 @@
 // ║        ADR 0041）。WebGL context 還原後只重抓、解碼與重傳  ║
 // ║        場上實際用到的圖集，不重建幾何與骨架。              ║
 // ║  上游：data/units/appearance/unitModels.ts（檔名目錄、     ║
-// ║        職業動作表 UNIT_MODEL_CLIPS）；常數在               ║
+// ║        各檔的動作表 unitModelSpec(file).clips）；常數在    ║
 // ║        constants/render3d.ts 的 R3D_UNIT、R3D_LOAD；合併在 ║
 // ║        UnitMerge.ts；由 Render3D 建立並交給 UnitLayer。    ║
 // ║  [ARCH] 載入排程與記帳（ADR 0041）：不用 loadAsync，拆成   ║
@@ -32,7 +32,7 @@
 // ║  在 UnitLayer 各自 clone 材質、共用貼圖與幾何。            ║
 // ║  [ARCH] 失敗不重試、不丟例外到渲染迴圈，記進 failed 並留   ║
 // ║  一行警告；preload 回傳的 Promise 在失敗時 reject 供閘門   ║
-// ║  計數；型錄裡查不到職業的檔也算失敗。                      ║
+// ║  計數；型錄裡查不到規格的檔也算失敗。                      ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import {
@@ -52,7 +52,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { R3D_LOAD, R3D_UNIT } from '../../../../constants/render3d';
 import type { UnitAnimName } from '../../../../data/units/appearance/selectSpriteFrame';
-import { UNIT_MODEL_CLIPS, UNIT_MODEL_DIR, unitModelRole } from '../../../../data/units/appearance/unitModels';
+import { UNIT_MODEL_DIR, unitModelSpec } from '../../../../data/units/appearance/unitModels';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import type { LoadScheduler } from '../../loading/LoadScheduler';
 import { mergeUnit } from './UnitMerge';
@@ -290,8 +290,8 @@ export class UnitModelStore implements UnitModelSource {
         try {
             if (!file) throw new Error('empty file name');
             // 型錄裡沒有這個檔就不知道播哪些 clip：先查型錄，沒列就不發網路請求
-            const role = unitModelRole(file);
-            if (!role) throw new Error('not in the unit model catalog');
+            const spec = unitModelSpec(file);
+            if (!spec) throw new Error('not in the unit model catalog');
             const baseDir = `${import.meta.env.BASE_URL}${UNIT_MODEL_DIR}`;
             const url = `${baseDir}${file}`;
             const prototype = await this.scheduler.run({
@@ -329,7 +329,7 @@ export class UnitModelStore implements UnitModelSource {
                     merged.mesh.frustumCulled = false;
 
                     const clips: Partial<Record<UnitAnimName, AnimationClip>> = {};
-                    for (const [anim, name] of Object.entries(UNIT_MODEL_CLIPS[role]) as [UnitAnimName, string | undefined][]) {
+                    for (const [anim, name] of Object.entries(spec.clips) as [UnitAnimName, string | undefined][]) {
                         if (!name) continue;
                         const clip = AnimationClip.findByName(gltf.animations, name);
                         if (clip) clips[anim] = clip;

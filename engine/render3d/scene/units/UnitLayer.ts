@@ -8,9 +8,10 @@
 // ║        時間）；模型來源是 UnitModelSource。                ║
 // ║  [ARCH] 位置只經 WorldSpace.fromUnitFrame（RenderSpec §15  ║
 // ║  「單位」），本檔不換算座標、不查地形高度。                ║
-// ║  [ARCH] 動作由狀態導出：每幀把 clip 的時間直接設成         ║
-// ║  pose 給的值再求值，不用 mixer 累加 dt、不做交叉淡入       ║
-// ║  （暫停、倍速、seek、回放才對得上）。                      ║
+// ║  [ARCH] 模型、縮放和換色讀型錄。縮放為 null 時按頭頂高度。   ║
+// ║  換模型重建本體，剪影、輪廓與合批跟著使用新的骨架。         ║
+// ║  [ARCH] 動作每幀照 pose 求值。缺 clip 時用待機循環時間。    ║
+// ║  mixer 不累加 dt、不做交叉淡入，暫停與回放才對得上。      ║
 // ║  [ARCH] sync 帶 RevealInput 時，每隻 isOcclusionVisible 的     ║
 // ║  單位把頭肩橢圓與腳下地面線收進 RevealZones（障礙物淡出）。    ║
 // ║  [ARCH] 被擋住的剪影（UnitXray）每隻一個網格，共用主網格的   ║
@@ -40,7 +41,7 @@ import { R3D_UNIT } from '../../../../constants/render3d';
 import { resolveBodyType } from '../../../../data/units/appearance/bodyTypes';
 import { projectionHeadHeight } from '../../../../data/units/appearance/projection';
 import type { UnitAnimName } from '../../../../data/units/appearance/selectSpriteFrame';
-import { resolveUnitModel, type UnitModelChoice } from '../../../../data/units/appearance/unitModels';
+import { createUnitModelChoice, resolveUnitModel, type UnitModelChoice } from '../../../../data/units/appearance/unitModels';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Agent } from '../../../game';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
@@ -107,7 +108,7 @@ export class UnitLayer implements UnitBatchSource {
     private readonly source: UnitModelSource;
     private readonly instances = new Map<Agent, UnitInstance>();
     private readonly poseScratch = createUnitPose();
-    private readonly choiceScratch: UnitModelChoice = { file: '', bodyFallback: false };
+    private readonly choiceScratch: UnitModelChoice = createUnitModelChoice();
     private readonly stats: UnitLayerInfo = {
         ops: 0,
         drawn: 0,
@@ -193,7 +194,7 @@ export class UnitLayer implements UnitBatchSource {
             WorldSpace.fromUnitFrame(unitFrame, pose.airPx, inst.root.position);
             inst.root.rotation.set(0, pose.yawRad, 0);
             const headHeight = projectionHeadHeight(resolveBodyType(agent));
-            const scale = WorldSpace.heightLength(headHeight) / R3D_UNIT.MODEL_HEAD_TOP;
+            const scale = choice.spec.scale ?? WorldSpace.heightLength(headHeight) / R3D_UNIT.MODEL_HEAD_TOP;
             inst.root.scale.setScalar(scale);
 
             // 純繪製身體動態只套在模型本體（inst.body）；腳底錨點（inst.root）、棋座、血條、點選框不動
@@ -221,7 +222,7 @@ export class UnitLayer implements UnitBatchSource {
             }
             inst.material.emissiveIntensity = R3D_UNIT.MIN_LIGHT + pose.flash * R3D_UNIT.HIT_FLASH_GAIN;
 
-            const hue = agent.look?.hue ?? UNIT_NO_HUE;
+            const hue = choice.spec.recolor ? agent.look?.hue ?? UNIT_NO_HUE : UNIT_NO_HUE;
             setUnitHue(inst.material, hue);
             if (inst.batch) {
                 inst.batch.hue = hue;
@@ -376,7 +377,8 @@ export class UnitLayer implements UnitBatchSource {
     }
 
     private applyAnimation(inst: UnitInstance, anim: UnitAnimName, progress: number | null, loopTime: number): void {
-        const action = inst.actions[anim] ?? inst.actions.idle ?? null;
+        const requested = inst.actions[anim];
+        const action = requested ?? inst.actions.idle ?? null;
         if (inst.activeAction && inst.activeAction !== action) {
             inst.activeAction.stop();
             inst.activeAction = null;
@@ -388,7 +390,7 @@ export class UnitLayer implements UnitBatchSource {
         }
         const duration = action.getClip().duration;
         if (duration > 0) {
-            action.time = progress !== null
+            action.time = requested && progress !== null
                 ? Math.min(Math.max(0, progress), R3D_UNIT.CLIP_END) * duration
                 : ((loopTime % duration) + duration) % duration;
         } else {

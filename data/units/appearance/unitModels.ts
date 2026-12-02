@@ -1,7 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  unitModels — 3D 單位模型的型錄（新渲染器，ADR 0037）      ║
-// ║  職責：哪個（皮膚陣營、職業、體型）用哪個 glb；每個職業的  ║
-// ║        六種動作各播檔案裡的哪個 clip。純資料，不 import    ║
+// ║  職責：依皮膚陣營、職業、體型或活著時的外觀狀態選 glb。     ║
+// ║        各檔的動作、縮放和換色都由規格提供。純資料，不匯入   ║
 // ║        three，node 測試與型別檢查都讀得到。                ║
 // ║  上游：tools/assets/blender/role_cfg.py 的 ROLE_CFG.anims  ║
 // ║        是離線烘焙與匯出的正本；這裡的動作表是它的鏡像，    ║
@@ -10,12 +10,12 @@
 // ║  [ARCH] 「現在是哪個動作」不在這裡判：selectUnitAnim       ║
 // ║  （selectSpriteFrame.ts）。沒有 cast 的職業由它退回 attack。║
 // ║  [ARCH] 沒有匯出檔的體型照 BODY_TYPE_PROFILE 的 fallback   ║
-// ║  鏈退回，並回報 bodyFallback（探針計數）。換色相  ║
-// ║  的陣營外觀（FactionLook.hue，三個以上陣營時）用皮膚陣營的 ║
-// ║  模型，色相在 UnitMaterial 的著色器換。                    ║
+// ║  鏈退回，並回報 bodyFallback（探針計數）。換色相的陣營外觀   ║
+// ║  用皮膚陣營的模型。一般模型按頭頂高度縮放、可換陣營色。     ║
+// ║  外觀替換可直接指定縮放與換色，屍體沿用一般模型（§15）。    ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Role, Team, type BodyTypeId, type FactionLook } from '../../../types';
+import { Role, Team, type BodyTypeId, type FactionLook, type SpecialVisualStatus } from '../../../types';
 import { BODY_TYPE_PROFILE, resolveBodyType } from './bodyTypes';
 import type { UnitAnimName } from './selectSpriteFrame';
 
@@ -29,6 +29,22 @@ export const UNIT_MODEL_CLIPS: Record<Role, Readonly<Partial<Record<UnitAnimName
     [Role.RANGER]: { idle: 'Idle', walk: 'Walking_A', attack: '2H_Ranged_Shoot', hit: 'Hit_A', death: 'Death_A' },
     [Role.MAGE]: { idle: 'Idle', walk: 'Walking_A', attack: 'Spellcast_Shoot', cast: 'Spellcasting', hit: 'Hit_A', death: 'Death_A' },
     [Role.SUPPORT]: { idle: 'Idle', walk: 'Walking_A', attack: '1H_Ranged_Shoot', cast: 'Spellcast_Raise', hit: 'Hit_A', death: 'Death_A' },
+};
+
+export interface UnitModelSpec {
+    readonly clips: Readonly<Partial<Record<UnitAnimName, string>>>;
+    /** null 用頭頂高度導出，數字直接用。 */
+    readonly scale: number | null;
+    /** 本體是否套用陣營色相。 */
+    readonly recolor: boolean;
+}
+
+const ROLE_MODEL_SPECS = Object.fromEntries(
+    Object.values(Role).map((role) => [role, { clips: UNIT_MODEL_CLIPS[role], scale: null, recolor: true }]),
+) as Record<Role, UnitModelSpec>;
+
+export const UNIT_BODY_SWAPS: Readonly<Partial<Record<SpecialVisualStatus, { file: string; spec: UnitModelSpec }>>> = {
+    POLYMORPH: { file: 'sheep.glb', spec: { clips: { idle: 'Idle', walk: 'Walk' }, scale: 1, recolor: false } },
 };
 
 /**
@@ -52,52 +68,76 @@ export const UNIT_MODEL_FILES: Record<Team, Record<Role, Readonly<Partial<Record
     },
 };
 
+const MODEL_SPECS_BY_FILE = new Map<string, UnitModelSpec>();
+for (const byRole of Object.values(UNIT_MODEL_FILES)) {
+    for (const role of Object.values(Role)) {
+        for (const file of Object.values(byRole[role])) {
+            if (file) MODEL_SPECS_BY_FILE.set(file, ROLE_MODEL_SPECS[role]);
+        }
+    }
+}
+for (const swap of Object.values(UNIT_BODY_SWAPS)) MODEL_SPECS_BY_FILE.set(swap.file, swap.spec);
+
 /** 型錄裡的所有模型檔（去重、排序）：載入流程的必備清單由它導出（ADR 0041） */
 export function unitModelManifest(): string[] {
-    const files = new Set<string>();
-    for (const byRole of Object.values(UNIT_MODEL_FILES)) {
-        for (const byBody of Object.values(byRole)) {
-            for (const f of Object.values(byBody)) if (f) files.add(f);
-        }
-    }
-    return [...files].sort();
+    return [...MODEL_SPECS_BY_FILE.keys()].sort();
 }
 
-/** 這個模型檔是哪個職業的（載入時查動作表用）；型錄裡沒有這個檔回 null */
-export function unitModelRole(file: string): Role | null {
-    for (const byRole of Object.values(UNIT_MODEL_FILES)) {
-        for (const role of Object.keys(byRole) as Role[]) {
-            if (Object.values(byRole[role]).includes(file)) return role;
-        }
-    }
-    return null;
+/** 依檔名取模型規格。查不到時回 null。 */
+export function unitModelSpec(file: string): UnitModelSpec | null {
+    return MODEL_SPECS_BY_FILE.get(file) ?? null;
 }
 
 /** 沒有任何體型可退時用的體型（每個陣營職業都一定有這個體型的檔，測試會驗） */
 const BASE_BODY: BodyTypeId = 'MALE';
+const BODY_TYPE_COUNT = Object.keys(BODY_TYPE_PROFILE).length;
 
 export interface UnitModelChoice {
     /** UNIT_MODEL_DIR 底下的檔名 */
     file: string;
+    spec: UnitModelSpec;
     /** 要的體型沒有匯出檔，退回了別的體型 */
     bodyFallback: boolean;
 }
 
-/** 這個單位用哪個模型檔。純函式；out 可重用。 */
+/** 建立可重用的輸出，選模型時會填入所有欄位。 */
+export function createUnitModelChoice(): UnitModelChoice {
+    return { file: '', spec: ROLE_MODEL_SPECS[Role.WARRIOR], bodyFallback: false };
+}
+
+/** 選出單位要用的模型。可重用 out。 */
 export function resolveUnitModel(
-    agent: { team: Team; role: Role; bodyType?: BodyTypeId; look?: FactionLook | null },
-    out: UnitModelChoice = { file: '', bodyFallback: false },
+    agent: {
+        team: Team;
+        role: Role;
+        bodyType?: BodyTypeId;
+        look?: FactionLook | null;
+        view?: { visualStatus: SpecialVisualStatus };
+        hp?: number;
+    },
+    out: UnitModelChoice = createUnitModelChoice(),
 ): UnitModelChoice {
+    const swap = agent.view && (agent.hp === undefined || agent.hp > 0)
+        ? UNIT_BODY_SWAPS[agent.view.visualStatus]
+        : undefined;
+    if (swap) {
+        out.file = swap.file;
+        out.spec = swap.spec;
+        out.bodyFallback = false;
+        return out;
+    }
+
     const skinTeam = agent.look?.skinTeam ?? agent.team;
     const files = UNIT_MODEL_FILES[skinTeam][agent.role];
     const wanted = resolveBodyType(agent);
     let body: BodyTypeId | null = wanted;
     // 體型的退路鏈很短（現在是 FEMALE → MALE）；走到底還沒有檔就用 BASE_BODY
-    for (let hops = Object.keys(BODY_TYPE_PROFILE).length; body && !files[body] && hops > 0; hops--) {
+    for (let hops = BODY_TYPE_COUNT; body && !files[body] && hops > 0; hops--) {
         body = BODY_TYPE_PROFILE[body]?.fallback ?? null;
     }
     const used: BodyTypeId = body && files[body] ? body : BASE_BODY;
     out.file = files[used] ?? '';
+    out.spec = ROLE_MODEL_SPECS[agent.role];
     out.bodyFallback = used !== wanted;
     return out;
 }

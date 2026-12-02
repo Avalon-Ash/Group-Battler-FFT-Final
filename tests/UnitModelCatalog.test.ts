@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
-import { UNIT_MODEL_CLIPS, UNIT_MODEL_DIR, UNIT_MODEL_FILES, resolveUnitModel, unitModelRole } from '../data/units/appearance/unitModels';
+import { UNIT_MODEL_CLIPS, UNIT_MODEL_DIR, UNIT_MODEL_FILES, resolveUnitModel, unitModelSpec } from '../data/units/appearance/unitModels';
 import { BODY_TYPE_PROFILE } from '../data/units/appearance/bodyTypes';
 import { Role, Team, type BodyTypeId } from '../types';
 
@@ -54,7 +54,7 @@ describe('3D 單位模型的型錄', () => {
                 const files = UNIT_MODEL_FILES[team][role];
                 expect(files.MALE, `${Team[team]} ${role} 一定要有 MALE`).toBeTruthy();
                 for (const file of Object.values(files)) {
-                    expect(unitModelRole(file), `${file} 查得回職業`).toBe(role);
+                    expect(unitModelSpec(file)?.clips, `${file} 查得到自己的動作表`).toBe(UNIT_MODEL_CLIPS[role]);
                     expect(existsSync(path.join(ROOT, 'public', UNIT_MODEL_DIR, file)), file).toBe(true);
                     const clips = glbClipNames(file);
                     for (const clip of Object.values(UNIT_MODEL_CLIPS[role])) expect(clips, `${file} 缺 ${clip}`).toContain(clip);
@@ -63,8 +63,8 @@ describe('3D 單位模型的型錄', () => {
         }
     });
 
-    it('型錄裡沒有的檔查不到職業', () => {
-        expect(unitModelRole('nope.glb')).toBeNull();
+    it('型錄裡沒有的檔查不到', () => {
+        expect(unitModelSpec('nope.glb')).toBeNull();
     });
 
     it('沒有匯出檔的體型照 BODY_TYPE_PROFILE 的退路退回，並回報', () => {
@@ -79,7 +79,8 @@ describe('3D 單位模型的型錄', () => {
 
     it('陣營外觀：用 look.skinTeam 的皮膚；色相不影響選哪個檔', () => {
         const plain = resolveUnitModel({ team: Team.BLUE, role: Role.TANK });
-        expect(plain).toEqual({ file: UNIT_MODEL_FILES[Team.BLUE][Role.TANK].MALE, bodyFallback: false });
+        expect(plain.file).toBe(UNIT_MODEL_FILES[Team.BLUE][Role.TANK].MALE);
+        expect(plain.bodyFallback).toBe(false);
         const recolored = resolveUnitModel({ team: Team.BLUE, role: Role.TANK, look: { skinTeam: Team.RED, hue: 120 } });
         expect(recolored.file).toBe(UNIT_MODEL_FILES[Team.RED][Role.TANK].MALE);
     });

@@ -14,7 +14,7 @@ import type { UnitAnimName } from '../../../../data/units/appearance/selectSprit
 export interface UnitPrototype {
     /** 原型的根：底下是骨架與合併好的 SkinnedMesh（合併成功時只有一個）。模型空間：腳底在原點、面向 +Z */
     readonly root: Object3D;
-    /** 這個職業的動作 → clip（照型錄 UNIT_MODEL_CLIPS 從檔案裡找好的；找不到的動作不在表裡） */
+    /** 這個模型的動作 → clip。照型錄 unitModelSpec(file).clips 從檔案找。 */
     readonly clips: Readonly<Partial<Record<UnitAnimName, AnimationClip>>>;
     /** 原型的材質；單位各自複製一份 */
     readonly material: MeshToonMaterial;
