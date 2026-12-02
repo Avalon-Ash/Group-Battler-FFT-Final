@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-01T20:13:18.663Z",
+  "at": "2026-12-02T01:11:48.016Z",
   "replay": "bench-40-ult.json",
   "sceneId": "MAGMA",
   "expectedInitialUnits": 40,
@@ -17,7 +17,7 @@
   "r3d": {
     "state": "active WebGLRenderer r187 | ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)",
     "initialUnits": 40,
-    "initialTick": 13,
+    "initialTick": 15,
     "msaa": 0,
     "worldScale": 0.45,
     "worldMaxDpr": 0.9,
@@ -32,7 +32,7 @@
   "oldLit": {
     "lightingState": "active ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)",
     "initialUnits": 40,
-    "initialTick": 14,
+    "initialTick": 1,
     "pointerCoarse": true,
     "dpr": 3,
     "pageErrors": []
@@ -50,21 +50,21 @@
       "oldLitUnits": 40,
       "aliveUnits": 40,
       "camera": {
-        "x": -1.9299620492287821,
-        "y": -3.6903404984880783,
-        "zoom": 0.4815409920575936
+        "x": -1.8836506636914507,
+        "y": -4.465643359159539,
+        "zoom": 0.4853201422790614
       },
       "oldLitCamera": {
-        "x": -1.9299620492287821,
-        "y": -3.6903404984880783,
-        "zoom": 0.4815409920575936
+        "x": -1.8836506636914507,
+        "y": -4.465643359159539,
+        "zoom": 0.4853201422790614
       },
       "cameraMatch": true,
       "r3dMetrics": {
-        "calls": 1705,
-        "triangles": 630861,
-        "bridgeQuads": 1894,
-        "bridgeRuns": 1561,
+        "calls": 1723,
+        "triangles": 630883,
+        "bridgeQuads": 1905,
+        "bridgeRuns": 1579,
         "unitsDrawn": 40,
         "unitsPending": 0,
         "unitsFailed": 0,
@@ -99,21 +99,21 @@
       "oldLitUnits": 40,
       "aliveUnits": 36,
       "camera": {
-        "x": -164.90518354432672,
-        "y": 13.278386132670422,
-        "zoom": 0.7606115075282499
+        "x": -164.911404794339,
+        "y": 13.358947013703185,
+        "zoom": 0.7604743321973725
       },
       "oldLitCamera": {
-        "x": -164.90518354432672,
-        "y": 13.278386132670422,
-        "zoom": 0.7606115075282499
+        "x": -164.911404794339,
+        "y": 13.358947013703185,
+        "zoom": 0.7604743321973725
       },
       "cameraMatch": true,
       "r3dMetrics": {
-        "calls": 2796,
-        "triangles": 574914,
-        "bridgeQuads": 3473,
-        "bridgeRuns": 2664,
+        "calls": 2799,
+        "triangles": 574896,
+        "bridgeQuads": 3464,
+        "bridgeRuns": 2667,
         "unitsDrawn": 37,
         "unitsPending": 0,
         "unitsFailed": 0,
@@ -148,21 +148,21 @@
       "oldLitUnits": 40,
       "aliveUnits": 33,
       "camera": {
-        "x": 59.11151025382169,
-        "y": -99.57951980821002,
-        "zoom": 0.6866047866682836
+        "x": 59.11761219699739,
+        "y": -99.57942877286284,
+        "zoom": 0.686647133682337
       },
       "oldLitCamera": {
-        "x": 59.11151025382169,
-        "y": -99.57951980821002,
-        "zoom": 0.6866047866682836
+        "x": 59.11761219699739,
+        "y": -99.57942877286284,
+        "zoom": 0.686647133682337
       },
       "cameraMatch": true,
       "r3dMetrics": {
-        "calls": 3435,
-        "triangles": 587514,
-        "bridgeQuads": 5042,
-        "bridgeRuns": 3302,
+        "calls": 3376,
+        "triangles": 587350,
+        "bridgeQuads": 4960,
+        "bridgeRuns": 3242,
         "unitsDrawn": 38,
         "unitsPending": 0,
         "unitsFailed": 0,
