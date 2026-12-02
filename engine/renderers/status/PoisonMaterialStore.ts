@@ -5,6 +5,7 @@
 // ║ 活躍頁保護；僅回收前兩幀均未取用的頁。無逐幀配置。       ║
 // ╚══════════════════════════════════════════════════════════╝
 import { POISON_MATERIAL as P, POISON_COMBAT_POOL } from '../../../data/vfx/statusArt';
+import { createRawCanvas } from '../../graphics/CanvasUtils';
 import { spriteAtlasStore, type UnitFrameDef } from '../units/SpriteAtlasStore';
 import type { SpriteDrawRect } from '../units/factions/SpriteUnitRenderer';
 
@@ -88,11 +89,9 @@ export class PoisonMaterialStore {
     private readonly pump = (): void => {
         this.scheduled = false;
         if (!this.image) {
-            this.image = document.createElement('canvas');
-            this.image.width = this.layout.width; this.image.height = this.layout.height;
+            this.image = createRawCanvas(this.layout.width, this.layout.height);
             this.ctx = this.image.getContext('2d');
-            this.scratch = document.createElement('canvas');
-            this.scratch.width = P.cellW; this.scratch.height = P.cellH;
+            this.scratch = createRawCanvas(P.cellW, P.cellH);
             this.scratchCtx = this.scratch.getContext('2d', { willReadFrequently: true });
         }
         const g = this.scratchCtx, target = this.ctx;

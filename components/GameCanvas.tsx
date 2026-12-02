@@ -82,6 +82,7 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
 
     const handleDraw = useCallback((ctx: CanvasRenderingContext2D, fps: number) => {
         if (!rendererRef.current) return;
+        if (ctx.canvas.width === 0 || ctx.canvas.height === 0) return;
         
         const highlight = pressedAgent || selectedAgent || null;
         // 滑鼠不動時游標格也跟著局面（瞄準中＝點下去會施放的位置，預覽＝點擊）

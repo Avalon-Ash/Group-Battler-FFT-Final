@@ -5,7 +5,9 @@
 // ║        排程（fetch 抓 ArrayBuffer、GLTFLoader.parseAsync   ║
 // ║        解析並合併成單一 SkinnedMesh、換上即時卡通材質      ║
 // ║        MeshToonMaterial、依型錄找齊動作 clip，並在載入窗內 ║
-// ║        立刻上傳圖集；ADR 0041）。                          ║
+// ║        立刻上傳圖集後關閉 ImageBitmap 不留 CPU 副本；      ║
+// ║        ADR 0041）。WebGL context 還原後只重抓、解碼與重傳  ║
+// ║        場上實際用到的圖集，不重建幾何與骨架。              ║
 // ║  上游：data/units/appearance/unitModels.ts（檔名目錄、     ║
 // ║        職業動作表 UNIT_MODEL_CLIPS）；常數在               ║
 // ║        constants/render3d.ts 的 R3D_UNIT、R3D_LOAD；合併在 ║
@@ -14,9 +16,15 @@
 // ║  fetch 與 parseAsync 交給 LoadScheduler，確保同時只有一件  ║
 // ║  在解碼與合併；暫存量取 R3D_LOAD.UNIT_MODEL_TRANSIENT_BYTES║
 // ║  ，上傳後的圖集常駐量記進 LoadLedger。                     ║
-// ║  [ARCH] 載入窗記帳：圖集由建構子傳入的 uploadTexture 立刻  ║
-// ║  上傳（Render3D 包在 UploadCounter.beginLoad／endLoad 內），║
-// ║  模型比第一幀晚到也不算穩態上傳（ADR 0037）。              ║
+// ║  [ARCH] 單位圖集單份保存：上傳完立即 close() ImageBitmap、 ║
+// ║  清掉 texture.image 並歸零 texture.version，防止 three 重  ║
+// ║  傳已關閉的圖；context 還原時由 Render3D 叫                ║
+// ║  invalidateAtlases()，之後被 get() 問到的原型才經          ║
+// ║  LoadScheduler 排程重抓重傳到原本的 Texture 實例並再關閉。 ║
+// ║  [ARCH] 載入窗記帳：首次上傳走 uploadTexture（Render3D 包  ║
+// ║  在 UploadCounter.beginLoad／endLoad 內），context 還原重  ║
+// ║  傳走 uploadRestoredTexture（算在 restore、不算穩態或開門  ║
+// ║  後上傳；ADR 0037）。                                      ║
 // ║  [ARCH] 材質建好後交給 UnitMaterial.applyUnitShading，加上 ║
 // ║  頂點遮蔽與邊緣光（不整個換成自寫的 ShaderMaterial）。     ║
 // ║  [ARCH] 即時材質不沿用 glb 的半透明混合設定，只讀 map、    ║
@@ -69,10 +77,81 @@ interface SourceLook {
     side: Side;
 }
 
+type ReadyEntry = {
+    readonly state: 'ready';
+    readonly prototype: UnitPrototype;
+    atlasLost: boolean;
+    restoring: boolean;
+    /** 這次還原已經重抓幾次（R3D_LOAD.ATLAS_RESTORE_TRIES 為上限） */
+    tries: number;
+};
+
 type StoreEntry =
     | { readonly state: 'loading'; readonly promise: Promise<UnitPrototype> }
     | { readonly state: 'failed'; readonly error: unknown }
-    | { readonly state: 'ready'; readonly prototype: UnitPrototype };
+    | ReadyEntry;
+
+/** 上傳後關閉 ImageBitmap 並清空來源與 version，避免 CPU 留副本或 three 重傳已關閉的圖 */
+function releaseTextureBitmap(tex: Texture): void {
+    const img: unknown = tex.image;
+    if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) {
+        img.close();
+    }
+    tex.image = null;
+    tex.version = 0;
+}
+
+/** 釋放 glb 解析出來的其餘貼圖的 ImageBitmap（保留 keep 這張，直到它自己上傳完） */
+function releaseUnusedGltfBitmaps(root: Object3D, keep: Texture | null): void {
+    const seen = new Set<Texture>();
+    root.traverse((o) => {
+        const mesh = o as Mesh;
+        if (!mesh.isMesh) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) {
+            if (!mat || typeof mat !== 'object') continue;
+            for (const val of Object.values(mat)) {
+                if (val && typeof val === 'object' && (val as Texture).isTexture) {
+                    const tex = val as Texture;
+                    if (tex === keep || seen.has(tex)) continue;
+                    seen.add(tex);
+                    releaseTextureBitmap(tex);
+                    tex.dispose();
+                }
+            }
+        }
+    });
+}
+
+/** 釋放 context 還原時暫時解析出來的整個 glb 場景（幾何、材質、剩餘貼圖與其 ImageBitmap） */
+function disposeTempGltfScene(root: Object3D): void {
+    const seenGeo = new Set<object>();
+    const seenMat = new Set<object>();
+    const seenTex = new Set<Texture>();
+    root.traverse((o) => {
+        const mesh = o as Mesh;
+        if (!mesh.isMesh) return;
+        if (mesh.geometry && !seenGeo.has(mesh.geometry)) {
+            seenGeo.add(mesh.geometry);
+            mesh.geometry.dispose();
+        }
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) {
+            if (!mat || typeof mat !== 'object' || seenMat.has(mat)) continue;
+            seenMat.add(mat);
+            for (const val of Object.values(mat)) {
+                if (val && typeof val === 'object' && (val as Texture).isTexture) {
+                    const tex = val as Texture;
+                    if (seenTex.has(tex)) continue;
+                    seenTex.add(tex);
+                    releaseTextureBitmap(tex);
+                    tex.dispose();
+                }
+            }
+            mat.dispose();
+        }
+    });
+}
 
 function createToonGradient(): DataTexture {
     const tex = new DataTexture(new Uint8Array(R3D_UNIT.TOON_STEPS), R3D_UNIT.TOON_STEPS.length, 1, RedFormat);
@@ -97,6 +176,7 @@ function readSourceLook(root: Object3D): SourceLook {
 
 export class UnitModelStore implements UnitModelSource {
     private readonly uploadTexture: (texture: Texture) => void;
+    private readonly uploadRestoredTexture: (texture: Texture) => void;
     private readonly scheduler: LoadScheduler;
     private readonly ledger: LoadLedger | null;
     private readonly loader = new GLTFLoader();
@@ -104,13 +184,17 @@ export class UnitModelStore implements UnitModelSource {
     private readonly entries = new Map<string, StoreEntry>();
     private atlasBytes = 0;
     private failedCount = 0;
+    private contextGen = 0;
+    private disposed = false;
 
     constructor(
         uploadTexture: (texture: Texture) => void,
         scheduler: LoadScheduler,
         ledger: LoadLedger | null = null,
+        uploadRestoredTexture: (texture: Texture) => void = uploadTexture,
     ) {
         this.uploadTexture = uploadTexture;
+        this.uploadRestoredTexture = uploadRestoredTexture;
         this.scheduler = scheduler;
         this.ledger = ledger;
     }
@@ -121,10 +205,28 @@ export class UnitModelStore implements UnitModelSource {
 
     public get(file: string): UnitPrototype | null {
         const entry = this.entries.get(file);
-        if (entry) return entry.state === 'ready' ? entry.prototype : null;
+        if (entry) {
+            if (entry.state !== 'ready') return null;
+            if (entry.atlasLost && !entry.restoring && entry.tries < R3D_LOAD.ATLAS_RESTORE_TRIES && entry.prototype.material.map && !this.disposed) {
+                void this.restoreAtlas(file, entry);
+            }
+            return entry.prototype;
+        }
         // 渲染迴圈觸發的載入：錯誤已由 load() 經 fail() 記帳與警告，這裡轉成 null 不讓 rejection 外洩
         void this.ensureLoad(file).then(undefined, () => null);
         return null;
+    }
+
+    /** WebGL context 還原時呼叫：標記既有原型的圖集已失，之後被 get() 問到的才經排程器重抓重傳 */
+    public invalidateAtlases(): void {
+        this.contextGen++;
+        for (const [file, entry] of this.entries) {
+            if (entry.state !== 'ready' || !entry.prototype.material.map) continue;
+            entry.atlasLost = true;
+            entry.restoring = false;
+            entry.tries = 0;
+            this.scheduler.forget(`unit-atlas:${file}`);
+        }
     }
 
     /** 必備清單預載（ADR 0041 第 7 條）：把這批檔排進排程器，回傳每個檔對應的 Promise（失敗會 reject） */
@@ -160,10 +262,14 @@ export class UnitModelStore implements UnitModelSource {
     }
 
     public dispose(): void {
+        this.disposed = true;
         for (const entry of this.entries.values()) {
             if (entry.state !== 'ready') continue;
             const proto = entry.prototype;
-            proto.material.map?.dispose();
+            if (proto.material.map) {
+                releaseTextureBitmap(proto.material.map);
+                proto.material.map.dispose();
+            }
             proto.material.dispose();
             proto.root.traverse((o) => {
                 const mesh = o as Mesh;
@@ -179,6 +285,8 @@ export class UnitModelStore implements UnitModelSource {
     }
 
     private async load(file: string): Promise<UnitPrototype> {
+        // 載入途中 context 還原過：上傳的那張可能已經沒了，當成遺失、用到時重抓
+        const gen = this.contextGen;
         try {
             if (!file) throw new Error('empty file name');
             // 型錄裡沒有這個檔就不知道播哪些 clip：先查型錄，沒列就不發網路請求
@@ -198,8 +306,12 @@ export class UnitModelStore implements UnitModelSource {
                     const gltf = await this.loader.parseAsync(buffer, baseDir);
                     const root = cloneSkinned(gltf.scene);
                     const look = readSourceLook(root);
+                    releaseUnusedGltfBitmaps(gltf.scene, look.map);
                     const merged = mergeUnit(root, null);
-                    if (!merged) throw new Error('no skinned mesh to merge');
+                    if (!merged) {
+                        if (look.map) releaseTextureBitmap(look.map);
+                        throw new Error('no skinned mesh to merge');
+                    }
 
                     const material = new MeshToonMaterial({
                         map: look.map,
@@ -226,7 +338,11 @@ export class UnitModelStore implements UnitModelSource {
                     if (look.map) {
                         const bytes = textureBytes(look.map);
                         if (bytes > 0) this.ledger?.makeRoom(bytes);
-                        this.uploadTexture(look.map);
+                        try {
+                            this.uploadTexture(look.map);
+                        } finally {
+                            releaseTextureBitmap(look.map);
+                        }
                         if (bytes > 0) {
                             this.ledger?.add(UNIT_ATLAS_LEDGER_OWNER, bytes);
                             this.atlasBytes += bytes;
@@ -242,11 +358,59 @@ export class UnitModelStore implements UnitModelSource {
                     } satisfies UnitPrototype;
                 },
             });
-            this.entries.set(file, { state: 'ready', prototype });
+            this.entries.set(file, { state: 'ready', prototype, atlasLost: gen !== this.contextGen, restoring: false, tries: 0 });
             return prototype;
         } catch (error) {
             this.fail(file, error);
             throw error;
+        }
+    }
+
+    /** context 還原後只重抓、解碼並重傳這一份圖集到原本的 Texture（不重建幾何與骨架），傳完再關掉 ImageBitmap */
+    private async restoreAtlas(file: string, entry: ReadyEntry): Promise<void> {
+        entry.restoring = true;
+        entry.tries++;
+        const gen = this.contextGen;
+        const baseDir = `${import.meta.env.BASE_URL}${UNIT_MODEL_DIR}`;
+        const url = `${baseDir}${file}`;
+        const key = `unit-atlas:${file}`;
+        try {
+            this.scheduler.forget(key);
+            await this.scheduler.run({
+                key,
+                transientBytes: R3D_LOAD.UNIT_MODEL_TRANSIENT_BYTES,
+                fetch: async () => {
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+                    return res.arrayBuffer();
+                },
+                process: async (buffer) => {
+                    if (this.disposed || gen !== this.contextGen) return;
+                    const gltf = await this.loader.parseAsync(buffer, baseDir);
+                    try {
+                        const look = readSourceLook(gltf.scene);
+                        const target = entry.prototype.material.map;
+                        if (look.map && target && !this.disposed && gen === this.contextGen) {
+                            const img = look.map.image;
+                            look.map.image = null;
+                            target.image = img;
+                            target.needsUpdate = true;
+                            try {
+                                this.uploadRestoredTexture(target);
+                            } finally {
+                                releaseTextureBitmap(target);
+                            }
+                            entry.atlasLost = false;
+                        }
+                    } finally {
+                        disposeTempGltfScene(gltf.scene);
+                    }
+                },
+            });
+        } catch (error) {
+            console.warn(`[UnitModelStore] restore ${file}: ${error instanceof Error ? error.message : String(error)}`);
+        } finally {
+            if (gen === this.contextGen) entry.restoring = false;
         }
     }
 

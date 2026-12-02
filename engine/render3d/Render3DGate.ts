@@ -1,7 +1,8 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  Render3DGate — 新渲染器的開關與延後載入（ADR 0037、0041） ║
 // ║  職責：讀網址 ?r3d=1；要用時動態載入 ./Render3D（three.js  ║
-// ║        不進進入點）；保管 GL 畫布的宿主元素；提供世界閘門  ║
+// ║        不進進入點）並開關 index.html 的 #boot-loading 讀取 ║
+// ║        頁；保管 GL 畫布的宿主元素；提供世界閘門            ║
 // ║        whenWorldReady（等 Render3D 建好、預載必備清單與著  ║
 // ║        色器暖機完成，同一頁多次呼叫回同一個 Promise）。    ║
 // ║  上游：engine/renderer.ts（Facade）每幀問 getRender3D()；  ║
@@ -12,6 +13,10 @@
 // ║         只清空，不畫舊世界。狀態寫在 window.__R3D__ 供    ║
 // ║         量測工具讀。沒有 window（node 測試、無頭工具）時  ║
 // ║         永遠是沒要求。                                    ║
+// ║  [ARCH] 讀取頁（#boot-loading）只跟同一份 requested 走：  ║
+// ║         要求新渲染器時立刻顯示，隨 Render3D.load() 更新進 ║
+// ║         度，閘門打開或建立失敗就關掉且不再重開（換場不出現 ║
+// ║         ，舊管線全程隱藏）。                               ║
 // ║  [ARCH] 宿主的掛上與拿掉可以重入（React StrictMode 會     ║
 // ║         先清理再掛一次）：拿掉時不釋放渲染器。            ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -39,9 +44,42 @@ function report(state: string): void {
     (window as unknown as { __R3D__?: unknown }).__R3D__ = { state };
 }
 
+let closeLoading: () => void = () => undefined;
+
 if (requested) {
     instance = 'pending';
     report('loading');
+    if (typeof document !== 'undefined') {
+        const el = document.getElementById('boot-loading');
+        if (el) {
+            const bar = document.getElementById('boot-bar');
+            const num = document.getElementById('boot-num');
+            let closed = false;
+            let rafId = 0;
+            el.setAttribute('data-open', '');
+            closeLoading = () => {
+                if (closed) return;
+                closed = true;
+                if (rafId) cancelAnimationFrame(rafId);
+                el.removeAttribute('data-open');
+            };
+            const tick = (): void => {
+                if (closed) return;
+                const r = instance && instance !== 'pending' ? instance.load() : null;
+                if (r) {
+                    const pct = r.required > 0 ? Math.min(100, Math.round((r.ready / r.required) * 100)) : 0;
+                    if (bar) bar.style.width = `${pct}%`;
+                    if (num) num.textContent = r.required > 0 ? `${r.ready} / ${r.required} (${pct}%)` : `${pct}%`;
+                    if (r.state === 'open') {
+                        closeLoading();
+                        return;
+                    }
+                }
+                rafId = requestAnimationFrame(tick);
+            };
+            rafId = requestAnimationFrame(tick);
+        }
+    }
     loadPromise = import('./Render3D').then((m) => {
         const created = new m.Render3D();
         if (host) created.mount(host);
@@ -50,6 +88,7 @@ if (requested) {
     }).catch((e: unknown) => {
         instance = null;
         report(`unsupported ${String(e)}`);
+        closeLoading();
         return null;
     });
 }
@@ -71,7 +110,9 @@ export function getRender3D(): Render3D | 'pending' | null {
 export function whenWorldReady(engine?: GameEngine): Promise<WorldGateReport | null> {
     if (!requested || !loadPromise) return Promise.resolve(null);
     if (!readyPromise) {
-        readyPromise = loadPromise.then((r3d) => (r3d ? r3d.preload(engine) : null));
+        readyPromise = loadPromise
+            .then((r3d) => (r3d ? r3d.preload(engine) : null))
+            .finally(closeLoading);
     }
     return readyPromise;
 }

@@ -32,6 +32,7 @@ import { GROUND_DRAPE, ISO_SCALE_Y, RENDER_QUALITY } from "../../constants";
 import type { RenderOp } from "./RenderList";
 import { applyHexMask, tileMaskColor } from "./DrapeHexMask";
 import { isMemoryConstrainedDevice } from "./RenderQuality";
+import { createRawCanvas } from "../graphics/CanvasUtils";
 import type { Agent } from "../core/Agent";
 
 /** 以單位為參數、畫在原點（特效中心＝地平面）的貼地繪製函式。必須是靜態函式參考（不每幀建立閉包）。 */
@@ -225,7 +226,7 @@ export class GroundDrapeLayer {
     private borrowSurface(e: DrapeEntry): PlaneSurface {
         let s = this.freeSurfaces.pop();
         if (!s) {
-            const canvas = document.createElement('canvas');
+            const canvas = createRawCanvas();
             s = { canvas, cctx: canvas.getContext('2d'), layers: [null, null, null], layerCtxs: [null, null, null], peakW: 0, peakH: 0 };
         }
         e.surface = s;
@@ -484,7 +485,7 @@ export class GroundDrapeLayer {
             const w = Math.ceil(worldW * s);
             const h = Math.ceil(worldH * s);
             if (!plane.canvas) {
-                plane.canvas = document.createElement('canvas');
+                plane.canvas = createRawCanvas();
                 plane.cctx = plane.canvas.getContext('2d');
             }
             const octx = plane.cctx;
@@ -586,7 +587,7 @@ export class GroundDrapeLayer {
         e.layerStamps[k] = this.stamp;
         let layer = e.layers[k];
         if (!layer) {
-            layer = document.createElement('canvas');
+            layer = createRawCanvas();
             e.layers[k] = layer;
             e.layerCtxs[k] = layer.getContext('2d');
         }

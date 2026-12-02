@@ -1,8 +1,35 @@
 
-export function createCanvas(w: number, h: number) {
+// ╔══════════════════════════════════════════════════════════╗
+// ║  CanvasUtils — 離屏與 2D 畫布的唯一建立與釋放入口          ║
+// ║  職責：集中 document.createElement('canvas')，以弱參照登記 ║
+// ║        這一頁建過的全部畫布（不延長壽命）；提供單張歸零    ║
+// ║        releaseCanvas 與整頁換頁歸零 releaseAllCanvases。   ║
+// ╚══════════════════════════════════════════════════════════╝
+
+const trackedCanvases = new Set<WeakRef<HTMLCanvasElement>>();
+const canvasCleanup = typeof FinalizationRegistry !== 'undefined'
+    ? new FinalizationRegistry<WeakRef<HTMLCanvasElement>>((ref) => { trackedCanvases.delete(ref); })
+    : null;
+
+function trackCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
+    if (typeof WeakRef !== 'undefined') {
+        const ref = new WeakRef(canvas);
+        trackedCanvases.add(ref);
+        canvasCleanup?.register(canvas, ref);
+    }
+    return canvas;
+}
+
+/** 建立一張未設 context 品質的畫布並登記（散在各檔的 document.createElement('canvas') 統一走這裡） */
+export function createRawCanvas(w?: number, h?: number): HTMLCanvasElement {
     const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
+    if (w !== undefined) canvas.width = w;
+    if (h !== undefined) canvas.height = h;
+    return trackCanvas(canvas);
+}
+
+export function createCanvas(w: number, h: number) {
+    const canvas = createRawCanvas(w, h);
     const ctx = canvas.getContext('2d')!;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
@@ -27,4 +54,19 @@ export function releaseCanvas(canvas: Sized | null | undefined): void {
 /** releaseCanvas 過的畫布（快取裡活著的畫布寬高都大於 0）：外面還留著參照的人用它判斷能不能再畫 */
 export function isCanvasReleased(canvas: Sized): boolean {
     return canvas.width === 0 || canvas.height === 0;
+}
+
+/** 換頁釋放（pagehide，persisted === false）：把這一頁登記過與 DOM 裡全部畫布歸零，立刻還回點陣記憶體 */
+export function releaseAllCanvases(): void {
+    for (const ref of trackedCanvases) {
+        const canvas = ref.deref();
+        if (canvas) releaseCanvas(canvas);
+    }
+    trackedCanvases.clear();
+    if (typeof document !== 'undefined') {
+        const domCanvases = document.querySelectorAll('canvas');
+        for (let i = 0; i < domCanvases.length; i++) {
+            releaseCanvas(domCanvases[i]);
+        }
+    }
 }

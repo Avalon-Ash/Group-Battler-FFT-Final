@@ -22,6 +22,7 @@ import { splitVariantKey, variantKey, retintRgb } from '../../../data/units/fact
 import { lookupSpriteAppearance } from '../../../data/units/appearance/sprite';
 import { resolveBodyType } from '../../../data/units/appearance/bodyTypes';
 import { getFactionSkinByAtlasKey } from '../../../data/units/factionSkin';
+import { createRawCanvas } from '../../graphics/CanvasUtils';
 import { isRender3DRequested } from '../../render3d/Render3DGate';
 
 /** 換色每次讀回／寫回的列數（一段的緩衝 = 寬 × 列 × 4 位元組） */
@@ -369,9 +370,7 @@ export class SpriteAtlasStore {
         let src: AtlasImage | HTMLCanvasElement = sourceImg;
         let retintedCanvas: HTMLCanvasElement | null = null;
         if (hue !== null && typeof document !== 'undefined') {
-            retintedCanvas = document.createElement('canvas');
-            retintedCanvas.width = w;
-            retintedCanvas.height = h;
+            retintedCanvas = createRawCanvas(w, h);
             const rctx = retintedCanvas.getContext('2d', { willReadFrequently: true });
             if (rctx) {
                 this.retintInto(rctx, sourceImg, w, h, hue, baseKey);
@@ -380,9 +379,7 @@ export class SpriteAtlasStore {
         }
         let tinted: HTMLCanvasElement | null = null;
         if (tint && tint.strength > 0) {
-            tinted = document.createElement('canvas');
-            tinted.width = w;
-            tinted.height = h;
+            tinted = createRawCanvas(w, h);
             const tctx = tinted.getContext('2d');
             if (tctx) {
                 tctx.drawImage(src, 0, 0);
@@ -399,9 +396,7 @@ export class SpriteAtlasStore {
             const mh = Math.max(1, Math.round(h * level / (this.manifest?.atlasScale ?? 1)));
 
             // 彩色層級
-            const normCanvas = document.createElement('canvas');
-            normCanvas.width = mw;
-            normCanvas.height = mh;
+            const normCanvas = createRawCanvas(mw, mh);
             const normCtx = normCanvas.getContext('2d');
             if (normCtx) {
                 normCtx.imageSmoothingEnabled = true;
@@ -413,9 +408,7 @@ export class SpriteAtlasStore {
 
             // 白閃剪影：同層級的彩色圖直接 source-in 填白（不另建全尺寸剪影）。同基底的變體已有就共用
             if (shared) continue;
-            const silCanvas = document.createElement('canvas');
-            silCanvas.width = mw;
-            silCanvas.height = mh;
+            const silCanvas = createRawCanvas(mw, mh);
             const silCtx = silCanvas.getContext('2d');
             if (silCtx) {
                 silCtx.drawImage(normCanvas, 0, 0);

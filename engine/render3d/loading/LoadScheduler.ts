@@ -6,8 +6,10 @@
 // ║  process」≤ maxFetch（抓好的原始資料不在記憶體裡排隊）。   ║
 // ║  [ARCH] process 開始前向帳本 makeRoom(transientBytes) 並   ║
 // ║  beginTransient，結束（成功或丟例外）一定釋放。            ║
-// ║  [ARCH] 同一個 key 只跑一次，回同一個 Promise；一件失敗    ║
-// ║  不擋後面的（失敗計數，Promise 照樣 reject）。順序先到先做。║
+// ║  [ARCH] 同一個 key 只跑一次，回同一個 Promise；需要重跑時  ║
+// ║  （例如 context 還原後重抓圖集）由呼叫端先 forget(key)。   ║
+// ║  一件失敗不擋後面的（失敗計數，Promise 照樣 reject）。     ║
+// ║  順序先到先做。                                            ║
 // ║  [ARCH] 新渲染器裡所有非同步資產（單位模型）只經這裡載入； ║
 // ║  tests/LoadReleaseContract.test.ts 擋繞過。                ║
 // ║  [ARCH] 驗收在 tests/LoadScheduler.test.ts。               ║
@@ -90,6 +92,11 @@ export class LoadScheduler {
         this.fetchQueue.push({ job: job as LoadJob<unknown, unknown>, resolve, reject });
         this.pump();
         return promise;
+    }
+
+    /** 忘掉已完成的 key，讓後續同 key 可以重新排程（例如 context 還原後重抓圖集） */
+    public forget(key: string): void {
+        this.byKey.delete(key);
     }
 
     /** 沒有排隊、在抓、在 process 的 */

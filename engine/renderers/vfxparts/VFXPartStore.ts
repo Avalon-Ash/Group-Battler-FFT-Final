@@ -15,6 +15,7 @@
  *  - 純衍生資源快取（不持遊戲狀態），可注入 createSurface 與 getTier 供測試。
  *  - 受限裝置開新渲染器時由 Render3D 經 setBakeScale 設定烘焙倍率；倍率改變時清空快取重烘，
  *    並在 sourceBakeScales 登記每張縮小畫布的倍率（getPartSourceScale 是唯一查詢點，畫家橋讀它以免重複縮圖）。
+ *  - 烘出的每張畫布皆登記進 partCanvases（WeakSet），由 isPartCanvas 回答；畫家橋據此不因閒置丟掉零件貼圖，只跟著 onRelease。
  */
 
 import { ISO_SCALE_Y } from '../../../constants';
@@ -72,6 +73,8 @@ function basePartFps(kind: PartKind): number {
 
 /** 畫布烘焙時套用的倍率（1 不登記）；「來源圖已是什麼倍率」的唯一來源，畫家橋讀它以免重複縮圖 */
 const bakedScales = new WeakMap<CanvasImageSource, number>();
+/** 零件快取烘出的畫布集合（弱參照，不延長壽命）；isPartCanvas 的唯一真相 */
+const partCanvases = new WeakSet<CanvasImageSource>();
 
 /** 查詢來源圖烘焙時套用的解析度倍率（1＝原倍率；VFXPartStore 縮小烘焙的畫布回當時倍率） */
 export function getPartSourceScale(image: CanvasImageSource): number {
@@ -112,9 +115,9 @@ interface CacheEntry {
     readonly bytes: number;
 }
 
-/** 這張來源圖是不是零件快取烘出來的（由零件快取管生命週期，橋不因閒置丟它的貼圖）。殼：待實作 */
-export function isPartCanvas(_image: CanvasImageSource): boolean {
-    return false;
+/** 這張來源圖是不是零件快取烘出來的（由零件快取管生命週期，橋不因閒置丟它的貼圖） */
+export function isPartCanvas(image: CanvasImageSource): boolean {
+    return typeof image === 'object' && image !== null && partCanvases.has(image);
 }
 
 export function createVFXPartStore(createSurface: PartSurfaceFactory = createCanvas, getTier: () => number = getQualityTier, constrained: boolean = isMemoryConstrainedDevice()) {
@@ -205,6 +208,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
             const { canvas, ctx } = createSurface(m.pw, m.ph);
             ctx.setTransform(m.s, 0, 0, m.s, m.b.anchorX * m.s, m.b.anchorY * m.s);
             bakePart(ctx, n, f, frameCount, emblemRotation, m.s);
+            partCanvases.add(canvas);
             if (bakeScaleMul !== 1) bakedScales.set(canvas, bakeScaleMul);
             frames.push(canvas);
         }

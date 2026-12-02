@@ -341,4 +341,21 @@ export class TerrainMesh {
         }
         this.radius = far + WorldSpace.groundLength(HEX_SIZE);
     }
+
+    public dispose(): void {
+        if (this.mesh) {
+            this.mesh.removeFromParent();
+            this.mesh.geometry.dispose();
+            this.mesh.dispose();
+            this.mesh = null;
+        }
+        for (const mat of this.materials) {
+            mat.dispose();
+        }
+        this.tileAttr = null;
+        this.dropAAttr = null;
+        this.dropBAttr = null;
+        this.capacity = 0;
+        this.drawn = 0;
+    }
 }

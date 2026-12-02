@@ -31,6 +31,10 @@ const DIFF_CHANNEL = 8;
 const DIFF_MAX_PCT = 0.1;
 /** 單位模型檔數（型錄十個） */
 const MODEL_FILES = 10;
+/** 釋放後再等多久看有沒有例外 */
+const AFTER_RELEASE_MS = 3000;
+/** 還原時每個檔最多抓幾次（R3D_LOAD.ATLAS_RESTORE_TRIES） */
+const RESTORE_TRIES_MAX = 3;
 
 const failures = [];
 const { server, port } = await startServer(3249);
@@ -184,6 +188,14 @@ const url = (q) => `http://localhost:${port}/${q}`;
         if (left.gl < 1 || left.lost !== left.gl) failures.push(`I: GL contexts not lost after pagehide (${left.lost}/${left.gl})`);
     }
     if (!reopened) failures.push('I: the page did not open again after the reload');
+    // 釋放之後還在跑的繪製與介面不得丟例外（畫布已是 0×0）
+    const thrown = [];
+    page.on('pageerror', (e) => thrown.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error') thrown.push(m.text()); });
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
+    await page.waitForTimeout(AFTER_RELEASE_MS);
+    console.log(`[boot-check] I: errors after the release: ${thrown.length} ${thrown[0] ?? ''}`);
+    if (thrown.length > 0) failures.push(`I: ${thrown.length} errors after the release, first: ${thrown[0]}`);
     await ctx.close();
 }
 
@@ -228,6 +240,14 @@ const url = (q) => `http://localhost:${port}/${q}`;
     if (!lossOk) failures.push('J: context loss could not be simulated');
     if (still > DIFF_MAX_PCT) failures.push(`J: the frozen picture moves by itself (${still.toFixed(3)}%)`);
     if (restored > DIFF_MAX_PCT) failures.push(`J: the picture differs after the context was restored (${restored.toFixed(3)}%)`);
+    // 還原時抓不到圖：重試有限次，不會每一幀重抓
+    let retries = 0;
+    await page.route('**/*.glb', (r) => { retries++; return r.abort(); });
+    await page.evaluate(() => window.__R3D__.simulateLoss());
+    await page.waitForTimeout(RESTORE_SETTLE_MS);
+    console.log(`[boot-check] J: model requests while the network is down after a restore: ${retries}`);
+    if (retries < 1) failures.push('J: no model was fetched again after the second loss (the check proves nothing)');
+    if (retries > MODEL_FILES * RESTORE_TRIES_MAX) failures.push(`J: ${retries} model requests in ${RESTORE_SETTLE_MS} ms with the network down (retries are not bounded)`);
     await ctx.close();
 }
 

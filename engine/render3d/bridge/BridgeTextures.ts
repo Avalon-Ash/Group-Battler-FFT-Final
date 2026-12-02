@@ -1,9 +1,11 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  BridgeTextures — 畫家橋的貼圖快取（ADR 0037、0039、0041） ║
 // ║  職責：來源圖（零件烘好的畫布、圖集圖片）→ three 的貼圖。  ║
-// ║        一張來源圖只建一張貼圖、只上傳一次；來源圖被擁有者  ║
-// ║        釋放時經 release 立刻釋放，其餘連續                 ║
-// ║        R3D_BRIDGE.TEXTURE_IDLE_FRAMES 幀沒用到就釋放。     ║
+// ║        一張來源圖只建一張貼圖、只上傳一次；VFX 零件畫布    ║
+// ║        （isPartCanvas）不由閒置幀數丟，只在擁有者經        ║
+// ║        onRelease 釋放（或帳本空間不足 evictBytes）時丟；   ║
+// ║        其餘來源連續 R3D_BRIDGE.TEXTURE_IDLE_FRAMES 幀沒用  ║
+// ║        到就釋放。                                          ║
 // ║  [ARCH] 整個新渲染器只有這個檔可以拿 2D 畫布當貼圖來源     ║
 // ║  （tests/Render3DContract.test.ts）。上傳一律經建構子      ║
 // ║  給的 upload：呼叫端（Render3D）把它包在 UploadCounter 的  ║
@@ -13,14 +15,17 @@
 // ║  sRGB、不建 mip、線性取樣、邊緣夾住：避開 WebKit 上傳時    ║
 // ║  的 CPU 轉換路徑，也不多佔 mip 的記憶體。                  ║
 // ║  [ARCH] 世界解析度比主畫布低時（sourceScale < 1），大張的  ║
-// ║  來源圖先在一張共用的暫存畫布上縮到世界解析度再上傳；      ║
+// ║  來源圖先在一張共用的暫存畫布（經 CanvasUtils.createRawCanvas ║
+// ║  建立，受換頁釋放追蹤）上縮到世界解析度再上傳；            ║
 // ║  已由 VFXPartStore 縮小烘焙的來源圖查 getPartSourceScale   ║
 // ║  只補縮剩餘比例（同倍率不再縮）；上傳完暫存畫布就拿去給下  ║
 // ║  一張用，所以這種貼圖不能靠 three 在 context 還原後自己    ║
 // ║  重傳：還原時 Render3D 呼叫 invalidate，全部丟掉、下一幀   ║
 // ║  照第一次用到重新上傳。                                    ║
 // ║  [ARCH] 接上 LoadLedger 時：上傳前 makeRoom、完成 add、    ║
-// ║  釋放（release／endFrame／dispose）時 remove。             ║
+// ║  釋放（release／endFrame／evictBytes／dispose）時 remove； ║
+// ║  快取 Map 維護最近使用順序（LRU），evictBytes 從最久沒用   ║
+// ║  的開始丟，這一幀用過的不丟。                              ║
 // ║  [ARCH] 來源圖的內容之後又被改寫的話貼圖不會跟著變：       ║
 // ║  橋只收「畫一次就不變」的來源（量測見 bridge-measure.md）。║
 // ╚══════════════════════════════════════════════════════════╝
@@ -32,19 +37,20 @@ import {
     Texture,
 } from 'three';
 import { R3D_BRIDGE } from '../../../constants/render3d';
-import { getPartSourceScale } from '../../renderers/vfxparts/VFXPartStore';
+import { createRawCanvas } from '../../graphics/CanvasUtils';
+import { getPartSourceScale, isPartCanvas } from '../../renderers/vfxparts/VFXPartStore';
 import type { LoadLedger } from '../loading/LoadLedger';
 import { getBridgeImageHeight, getBridgeImageWidth } from './bridgeShared';
 
 const BYTES_PER_PIXEL = 4;
 /** 畫家橋貼圖在帳本裡的擁有者名稱（ADR 0041） */
-const BRIDGE_LEDGER_OWNER = 'bridgeTextures';
+export const BRIDGE_LEDGER_OWNER = 'bridgeTextures';
 
 type ScratchSurface = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
 
 function defaultScratch(): ScratchSurface | null {
     if (typeof document === 'undefined') return null;
-    const canvas = document.createElement('canvas');
+    const canvas = createRawCanvas();
     const ctx = canvas.getContext('2d');
     return ctx ? { canvas, ctx } : null;
 }
@@ -112,7 +118,11 @@ export class BridgeTextures {
     public get(image: CanvasImageSource): Texture {
         const existing = this.cache.get(image);
         if (existing) {
-            existing.lastFrame = this.frame;
+            if (existing.lastFrame !== this.frame) {
+                existing.lastFrame = this.frame;
+                this.cache.delete(image);
+                this.cache.set(image, existing);
+            }
             return existing.texture;
         }
 
@@ -143,9 +153,10 @@ export class BridgeTextures {
         return texture;
     }
 
-    /** 一幀結束：連續 R3D_BRIDGE.TEXTURE_IDLE_FRAMES 幀沒用到的貼圖 dispose 並從快取拿掉 */
+    /** 一幀結束：非零件來源連續 R3D_BRIDGE.TEXTURE_IDLE_FRAMES 幀沒用到就 dispose 並從快取拿掉；零件畫布只隨 onRelease／evictBytes 釋放 */
     public endFrame(): void {
         for (const [image, entry] of this.cache) {
+            if (isPartCanvas(image)) continue;
             if (this.frame - entry.lastFrame >= R3D_BRIDGE.TEXTURE_IDLE_FRAMES) {
                 this.evictEntry(image, entry);
             }
@@ -162,9 +173,17 @@ export class BridgeTextures {
         this.evictEntry(image, entry);
     }
 
-    /** 帳本要空間：從最久沒用的開始丟，這一幀用過的不丟；回傳騰出的位元組。殼：待實作 */
-    public evictBytes(_needBytes: number): number {
-        throw new Error('BridgeTextures.evictBytes：待實作');
+    /** 帳本要空間：從最久沒用的開始丟，這一幀用過的不丟；回傳騰出的位元組 */
+    public evictBytes(needBytes: number): number {
+        if (needBytes <= 0) return 0;
+        let freed = 0;
+        for (const [image, entry] of this.cache) {
+            if (freed >= needBytes) break;
+            if (entry.lastFrame === this.frame) continue;
+            this.evictEntry(image, entry);
+            freed += entry.bytes;
+        }
+        return freed;
     }
 
     private evictEntry(image: CanvasImageSource, entry: TextureEntry): void {

@@ -20,12 +20,16 @@
 // ║  時同步交給 vfxPartStore.setBakeScale，讓零件圖直接以目標  ║
 // ║  倍率烘焙，不存原尺寸再縮圖。                              ║
 // ║  [ARCH] 載入與記憶體治理（ADR 0041）：持有 LoadLedger 與   ║
-// ║  LoadScheduler；把 vfxPartStore 接上帳本並登記淘汰函式，   ║
-// ║  且經 vfxPartStore.onRelease 讓 BridgeTextures 隨來源釋放  ║
-// ║  立刻丟掉貼圖；BridgeTextures 與 UnitModelStore 的圖集皆   ║
-// ║  記進同一本帳；preload() 預載必備清單（unitModelManifest） ║
-// ║  經 settleWithTimeout 等完或逾時，並做 ShaderWarmup 後開門 ║
-// ║  供探針 load() 回報；dispose 時解除監聽並 setLedger(null)。║
+// ║  LoadScheduler；把 BridgeTextures 與 vfxPartStore 接上帳本 ║
+// ║  並依序登記淘汰函式（先清橋貼圖再清零件），經              ║
+// ║  vfxPartStore.onRelease 讓橋隨來源釋放立刻丟貼圖；         ║
+// ║  UnitModelStore 圖集記進同一本帳、上傳完關閉 ImageBitmap， ║
+// ║  context 還原時經 invalidateAtlases 只重抓場上所需圖集；   ║
+// ║  preload() 預載必備清單（unitModelManifest）經             ║
+// ║  settleWithTimeout 等完或逾時，並做 ShaderWarmup 後開門供  ║
+// ║  load() 與探針回報；監聽 pagehide（persisted＝false 時先停 ║
+// ║  畫再 dispose 全部 GL 資源與丟棄 context、並經             ║
+// ║  CanvasUtils.releaseAllCanvases 歸零全部 2D 畫布）。       ║
 // ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
 // ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
 // ║  painter 畫。                                              ║
@@ -48,6 +52,7 @@ import { R3D_BRIDGE, R3D_LOAD, R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
+import { createRawCanvas, releaseAllCanvases } from '../graphics/CanvasUtils';
 import type { Camera, GameRenderer } from '../renderer';
 import { BridgeCapture } from '../renderers/bridge/BridgeCapture';
 import { BridgeFrame } from '../renderers/bridge/BridgeFrame';
@@ -60,7 +65,7 @@ import { readBackendKnobs } from './backend/BackendKnobs';
 import { installUploadCounter, type UploadCounter, type UploadCounts } from './backend/UploadCounter';
 import type { BridgeAreaReport } from './bridge/BridgeAreaProbe';
 import { BridgeLayer, type BridgeLayerInfo } from './bridge/BridgeLayer';
-import { BridgeTextures, type BridgeTextureStats } from './bridge/BridgeTextures';
+import { BRIDGE_LEDGER_OWNER, BridgeTextures, type BridgeTextureStats } from './bridge/BridgeTextures';
 import { BiomeLook } from './lighting/BiomeLook';
 import { SceneLighting } from './lighting/SceneLighting';
 import { LoadLedger, type LedgerStats } from './loading/LoadLedger';
@@ -217,16 +222,23 @@ export class Render3D {
     private requiredUploadsAfterOpen = 0;
     private gateOpenSnapshot: Omit<WorldGateReport, 'state' | 'programsNow' | 'requiredUploadsAfterOpen'> | null = null;
     private disposeWarmupMaterials: (() => void) | null = null;
+    private disposed = false;
+    private readonly handlePageHide = (e: PageTransitionEvent): void => {
+        if (e.persisted) return;
+        this.dispose();
+        releaseAllCanvases();
+    };
 
     /** @throws 拿不到 WebGL2 時；Render3DGate 接住後退回舊管線 */
     constructor() {
         this.uploads = installUploadCounter();
-        this.canvas = document.createElement('canvas');
+        this.canvas = createRawCanvas();
         // 不定位：宿主和主畫布在同一個 grid 格，主畫布有定位，所以這張畫在它下面（components/GameCanvas）
         this.canvas.style.display = 'block';
         this.backend = createBackend(this.canvas, () => {
             this.uploads.noteRestore();
             this.bridgeTextures.invalidate();
+            this.unitModels.invalidateAtlases();
         }, readBackendKnobs());
         const uploadInLoadWindow = (texture: Texture): void => {
             this.uploads.beginLoad();
@@ -236,15 +248,20 @@ export class Render3D {
                 this.uploads.endLoad();
             }
         };
-        vfxPartStore.setLedger(this.ledger);
-        this.ledger.registerEvictor(PART_LEDGER_OWNER, (need) => vfxPartStore.evictBytes(need));
         const uploadUnitAtlas = (texture: Texture): void => {
             if (this.gateOpen) this.requiredUploadsAfterOpen++;
             uploadInLoadWindow(texture);
         };
-        this.unitModels = new UnitModelStore(uploadUnitAtlas, this.scheduler, this.ledger);
+        const uploadRestoredUnitAtlas = (texture: Texture): void => {
+            this.uploads.noteRestore();
+            this.backend.uploadTexture(texture);
+        };
+        this.unitModels = new UnitModelStore(uploadUnitAtlas, this.scheduler, this.ledger, uploadRestoredUnitAtlas);
         this.units = new UnitLayer(this.unitModels);
         this.bridgeTextures = new BridgeTextures(uploadInLoadWindow, () => this.sourceScale, undefined, this.ledger);
+        vfxPartStore.setLedger(this.ledger);
+        this.ledger.registerEvictor(BRIDGE_LEDGER_OWNER, (need) => this.bridgeTextures.evictBytes(need));
+        this.ledger.registerEvictor(PART_LEDGER_OWNER, (need) => vfxPartStore.evictBytes(need));
         // 橋在 capture 記下來源圖、sync 才上傳、render 才畫：這之間淘汰的零件圖到 render 之後才歸零（draw 裡的 flushReleased）
         vfxPartStore.setDeferRelease(true);
         this.unbindPartRelease = vfxPartStore.onRelease((c) => this.bridgeTextures.release(c));
@@ -255,20 +272,39 @@ export class Render3D {
         this.markers.renderOrder = 1;
         this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.bridge.group, this.trails.group, this.markers);
         this.bridgeCapture.setHazardMode(readHazardDirectMode(typeof location === 'undefined' ? '' : location.search));
+        if (typeof window !== 'undefined') {
+            window.addEventListener('pagehide', this.handlePageHide);
+        }
         (window as unknown as { __R3D__?: Render3DProbe }).__R3D__ = this.createProbe();
     }
 
-    /** 銷毀渲染器：解除零件釋放監聽、卸下帳本並釋放已持有的 GPU 資源 */
+    /** 銷毀渲染器：先停畫，解除監聽與帳本，釋放全部 GPU 資源並丟棄 GL context */
     public dispose(): void {
+        if (this.disposed) return;
+        this.disposed = true;
+        if (typeof window !== 'undefined') {
+            window.removeEventListener('pagehide', this.handlePageHide);
+        }
         this.disposeWarmupMaterials?.();
         this.disposeWarmupMaterials = null;
         vfxPartStore.setDeferRelease(false);
         this.unbindPartRelease();
         vfxPartStore.setLedger(null);
+        this.bridge.dispose();
         this.bridgeTextures.dispose();
+        this.terrain.dispose();
+        this.trails.dispose();
         this.units.dispose();
         this.unitModels.dispose();
+        this.markerGeometry.dispose();
+        this.markerMaterial.dispose();
+        this.backend.dispose();
         this.canvas.remove();
+    }
+
+    /** 世界閘門進度報告（Render3DGate 讀取頁與探針共用） */
+    public load(): WorldGateReport | null {
+        return this.readGateReport();
     }
 
     /** 把 GL 畫布放進宿主元素（重複呼叫、換宿主都可以；不釋放任何資源） */
@@ -349,6 +385,7 @@ export class Render3D {
     }
 
     public draw(ctx: CanvasRenderingContext2D, renderer: GameRenderer, pipeline: RenderPipeline, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, hoveredSkill: Skill | null, battleTime: number, realTime: number): void {
+        if (this.disposed) return;
         const main = ctx.canvas;
         const pW = main.width;
         const pH = main.height;

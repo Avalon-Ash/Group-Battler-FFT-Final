@@ -4,7 +4,9 @@
 // ║        渲染器」的地方（開案書 §4.3）；場景圖不依賴它。     ║
 // ║        現在只有 WebGLRenderer ＋ pmndrs/postprocessing     ║
 // ║        （泛光、AgX 色調映射、多重取樣）。提供著色器暖機    ║
-// ║        （compileAsync、warmupRender）與 program 計數探針。 ║
+// ║        （compileAsync、warmupRender）、program 計數探針，  ║
+// ║        以及換頁釋放用的 dispose（釋放合成器、渲染器並主動  ║
+// ║        丟棄 WebGL context）。                              ║
 // ║  上游：從試作頁 proto3d/backend.ts 搬來，這裡是正本；      ║
 // ║        試作頁那份是凍結的三種渲染器對照頁。                ║
 // ║        WebGPURenderer 要過開案書 §4.3 的五個條件才加進來。 ║
@@ -13,7 +15,8 @@
 // ║  pixelRatio 固定 1：和主畫布同一組整數，不各自取整。       ║
 // ║  [ARCH] HDR 緩衝用半浮點；拿不到附件就退 8 位元            ║
 // ║  （使用者的 iPhone 沒有 EXT_float_blend，不能用 32 位元）。║
-// ║  [ARCH] context 遺失由 WebGLRenderer 自己復原，這裡只計數。║
+// ║  [ARCH] context 遺失由 WebGLRenderer 自己復原，這裡只計數；║
+// ║  dispose 時移除監聽並經 WEBGL_lose_context 主動還回系統。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Object3D, type Scene, type Texture } from 'three';
@@ -57,6 +60,8 @@ export interface Backend {
     /** 模擬 context 遺失、隔一段時間還原；回傳這個後端能不能模擬 */
     simulateLoss(restoreDelayMs: number): boolean;
     lossCounts(): { lost: number; restored: number };
+    /** 釋放合成器、渲染器並主動丟棄 GL context（換頁卸載用，可重複呼叫） */
+    dispose(): void;
 }
 
 function gpuString(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
@@ -114,14 +119,18 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
 
     let lost = 0;
     let restored = 0;
-    canvas.addEventListener('webglcontextlost', (e) => {
+    let disposed = false;
+    const onContextLost = (e: Event): void => {
         e.preventDefault();
         lost++;
-    });
-    canvas.addEventListener('webglcontextrestored', () => {
+    };
+    const onContextRestored = (): void => {
+        if (disposed) return;
         restored++;
         onRestored();
-    });
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
     let lossExt: WEBGL_lose_context | null = null;
     const gpu = gpuString(gl);
 
@@ -131,20 +140,24 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         bloom: bloomOn,
         describe: () => `WebGLRenderer r${REVISION} | ${gpu}`,
         setBufferSize(width, height) {
+            if (disposed) return;
             renderer.setSize(width, height, false);
             composer.setSize(width, height, false);
         },
         setExposure(exposure) {
+            if (disposed) return;
             // 合成器的色調映射讀渲染器的 toneMappingExposure
             renderer.toneMappingExposure = exposure;
         },
         render(scene, camera) {
+            if (disposed) return { calls: 0, triangles: 0 };
             renderer.info.reset();
             ensurePasses(scene, camera);
             composer.render();
             return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
         },
         async compileAsync(scene, camera, target) {
+            if (disposed) return;
             ensurePasses(scene, camera);
             // 場景實際由 RenderPass 畫進 composer.inputBuffer（線性色彩空間），在相同 renderTarget 下啟動編譯才不會多編一組 sRGB 變體
             const prev = renderer.getRenderTarget();
@@ -154,24 +167,42 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             await pending;
         },
         warmupRender(scene, camera) {
+            if (disposed) return;
             ensurePasses(scene, camera);
             composer.render();
         },
-        programCount: () => renderer.info.programs?.length ?? 0,
+        programCount: () => (disposed ? 0 : (renderer.info.programs?.length ?? 0)),
         uploadTexture(texture) {
+            if (disposed) return;
             renderer.initTexture(texture);
         },
         requestShadowUpdate(sun) {
+            if (disposed) return;
             sun.shadow.needsUpdate = true;
             renderer.shadowMap.needsUpdate = true;
         },
         simulateLoss(restoreDelayMs) {
+            if (disposed) return false;
             lossExt ??= gl.getExtension('WEBGL_lose_context');
             if (!lossExt) return false;
             lossExt.loseContext();
-            setTimeout(() => lossExt?.restoreContext(), restoreDelayMs);
+            setTimeout(() => {
+                if (!disposed) lossExt?.restoreContext();
+            }, restoreDelayMs);
             return true;
         },
         lossCounts: () => ({ lost, restored }),
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            canvas.removeEventListener('webglcontextlost', onContextLost);
+            canvas.removeEventListener('webglcontextrestored', onContextRestored);
+            composer.dispose();
+            renderer.dispose();
+            lossExt ??= gl.getExtension('WEBGL_lose_context');
+            if (lossExt && !gl.isContextLost()) {
+                lossExt.loseContext();
+            }
+        },
     };
 }

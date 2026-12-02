@@ -14,6 +14,7 @@
 
 import type { HexLayout } from "../../types";
 import { GROUND_DRAPE, HEX_SIZE } from "../../constants";
+import { createRawCanvas } from "../graphics/CanvasUtils";
 import { HexGeometry } from "../graphics/utils/HexGeometry";
 import { HexMath } from "../math/HexMath";
 
@@ -48,9 +49,7 @@ function periodOf(layout: HexLayout): { w: number; h: number } {
 
 function bake(layout: HexLayout, ctx: CanvasRenderingContext2D): MaskTile | null {
     const { w, h } = periodOf(layout);
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.ceil(w * GROUND_DRAPE.HEX_MASK_BAKE_SCALE);
-    canvas.height = Math.ceil(h * GROUND_DRAPE.HEX_MASK_BAKE_SCALE);
+    const canvas = createRawCanvas(Math.ceil(w * GROUND_DRAPE.HEX_MASK_BAKE_SCALE), Math.ceil(h * GROUND_DRAPE.HEX_MASK_BAKE_SCALE));
     const mctx = canvas.getContext('2d');
     if (!mctx) return null;
     mctx.scale(canvas.width / w, canvas.height / h);

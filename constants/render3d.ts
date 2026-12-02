@@ -521,6 +521,8 @@ export const R3D_LOAD = {
      * 依賴：十個單位模型（約 21 MB）一件一件解碼，手機上估幾秒；留到這麼久是給慢網路，不是給正常情況。
      */
     GATE_TIMEOUT_MS: 15000,
+    /** context 還原後每個單位圖集最多重抓幾次（網路斷了就停，下一次還原再從頭算） */
+    ATLAS_RESTORE_TRIES: 3,
 } as const;
 
 /**

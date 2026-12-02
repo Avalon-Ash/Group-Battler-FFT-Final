@@ -34,6 +34,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { LIGHTING } from '../../../constants';
+import { createRawCanvas } from '../../graphics/CanvasUtils';
 import { planeMark, UNMARKED_PLANE } from '../bridge/PlaneMark';
 
 /** 混合（只看 alpha）：OVER＝a + d(1 − a)、ADD＝min(1, a + d)、OUT＝d(1 − a) */
@@ -152,8 +153,7 @@ let solid: HTMLCanvasElement | null = null;
 /** 純色來源圖（全白、不透明；靜態，AlphaTextureCache 只上傳一次） */
 function solidSource(): HTMLCanvasElement {
     if (!solid) {
-        const c = document.createElement('canvas');
-        c.width = c.height = SOLID_PX;
+        const c = createRawCanvas(SOLID_PX, SOLID_PX);
         const x = c.getContext('2d');
         if (!x) throw new Error('canvas2d');
         x.fillStyle = LIGHTING.MASK_SOLID;
@@ -245,8 +245,7 @@ export class MaskRecorder {
 
     constructor() {
         this.solid = solidSource();
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 1;
+        const canvas = createRawCanvas(1, 1);
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('canvas2d');
         this.canvas = canvas;
