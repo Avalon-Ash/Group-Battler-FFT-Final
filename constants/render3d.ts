@@ -13,6 +13,7 @@
 // ║  shadowFloor）只管亮度；陰影圖大小與取樣數見 R3D_SHADOW。    ║
 // ║  [ARCH] 場景比例與相機仰角是導出值：改 HEX_SIZE、          ║
 // ║  ISO_SCALE_Y 會一起動，K2 投影等價（RenderSpec §15）才成立。║
+// ║  [ARCH] 單位輪廓在剪影後畫，模板只用 OUTLINE 位元（§15）。 ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { SceneTheme } from '../types';
@@ -306,6 +307,9 @@ export const R3D_BIOME_PARAM = {
     RIM_MAX_OF_BLOOM: 0.9,
 } as const;
 
+/** 剪影的繪製順序；主角輪廓的三步接在它後面 */
+const XRAY_RENDER_ORDER = 2;
+
 /** 對位標記（window.__R3D__.setMarkers；tools/ui-e2e/runtime-smoke 用它驗兩張畫布重合） */
 /**
  * 單位模型（engine/render3d/scene/units；開案書 §5.1 第 3 步）。哪個單位用哪個檔、哪個動作播哪個 clip
@@ -361,7 +365,11 @@ export const R3D_UNIT = {
      * UNIT_SPRITE.silhouetteAlpha，這裡只放新渲染器多出來的繪製參數。
      * 排在橋那一層之後（橋的 renderOrder 是 0、對位標記是 R3D_MARKER 的 1）：障礙物先寫深度與模板，剪影才看得到它。
      */
-    XRAY_RENDER_ORDER: 2,
+    XRAY_RENDER_ORDER,
+    /** 主角輪廓（RenderSpec §15）：剪影之後，先標本體，再畫實線與光暈 */
+    OUTLINE_MASK_RENDER_ORDER: XRAY_RENDER_ORDER + 1,
+    OUTLINE_LINE_RENDER_ORDER: XRAY_RENDER_ORDER + 2,
+    OUTLINE_GLOW_RENDER_ORDER: XRAY_RENDER_ORDER + 3,
     /**
      * 剪影的深度偏移（polygonOffset，往鏡頭）：剪影網格和單位本體是同一份幾何，偏移讓它在「比已有深度遠」的測試裡
      * 不被自己（腳底和地面共面、浮點誤差）誤判成被擋住。偏移遠小於任何擋住單位的東西和單位之間的距離。
@@ -436,13 +444,15 @@ export const R3D_TRAIL = {
 } as const;
 
 /**
- * 模板緩衝的值（剪影用，只定義在這裡）：單位本體畫到的像素寫 UNIT；障礙物（寫深度的那一段）畫到的像素寫回 NONE
+ * 模板緩衝的值（只定義在這裡）：單位本體畫到的像素寫 UNIT；障礙物（寫深度的那一段）畫到的像素寫回 NONE
  * （單位被它蓋住了）；剪影只畫在 NONE 的像素，畫了就加一，同一個像素只畫一層（不重疊加深）。
  * 單位互相擋住的像素是 UNIT，所以單位擋單位不出剪影（和舊管線只對地塊與障礙物出剪影一致）。
  */
 export const R3D_STENCIL = {
     NONE: 0,
     UNIT: 1,
+    /** 主角輪廓的獨立位元。輪廓的讀寫遮罩都只用這一位。 */
+    OUTLINE: 0x80,
 } as const;
 
 export const R3D_MARKER = {

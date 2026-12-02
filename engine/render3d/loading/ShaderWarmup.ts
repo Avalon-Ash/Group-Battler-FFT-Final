@@ -3,7 +3,8 @@
 // ║  職責：在世界閘門開門前把戰鬥中會用到的全部 WebGL program  ║
 // ║        編譯完：地塊三材質與實例陰影、每個已載單位原型的不  ║
 // ║        透明與透明（出生／屍體淡出）卡通材質與骨架陰影、    ║
-// ║        單位被擋剪影（UnitXray）、單位合批（UnitBatches）、衝刺拖曳光（UnitTrail）、 ║
+// ║        單位剪影（UnitXray）、主角輪廓（UnitOutline，§15）、 ║
+// ║        單位合批（UnitBatches）、衝刺拖曳光（UnitTrail）、  ║
 // ║        畫家橋各種混合與寫深度段（BridgeLayer）、對位標記球 ║
 // ║        以及後製合成鏈（泛光與色調映射）。                  ║
 // ║  上游：Render3D.preload() 在必備清單結算後呼叫。           ║
@@ -36,6 +37,7 @@ import type { TerrainMesh } from '../scene/terrain/TerrainMesh';
 import type { UnitBatches } from '../scene/units/UnitBatches';
 import { cloneUnitMaterial } from '../scene/units/UnitMaterial';
 import type { UnitPrototype } from '../scene/units/UnitModelSource';
+import { UnitOutline } from '../scene/units/UnitOutline';
 import type { UnitTrail } from '../scene/units/UnitTrail';
 import { addXrayMeshes, createXrayMaterial } from '../scene/units/UnitXray';
 import { WorldSpace } from '../WorldSpace';
@@ -114,6 +116,7 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
     const unitMaterials: MeshToonMaterial[] = [];
     const clonedBodies: Object3D[] = [];
     const xrayMaterial = createXrayMaterial(WARMUP_XRAY_COLOR);
+    const outlines = new UnitOutline();
     const bridgeWarmup = bridge.createWarmup(dummyTex);
     let succeeded = false;
 
@@ -122,6 +125,7 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
             const opaque = attachUnitVariant(proto, false, warmupGroup, unitMaterials, clonedBodies);
             attachUnitVariant(proto, true, warmupGroup, unitMaterials, clonedBodies);
             const xrayMeshes = addXrayMeshes(opaque.body, opaque.material, xrayMaterial, warmupGroup);
+            outlines.addWarmupMeshes(opaque.body, opaque.material, proto.material, warmupGroup);
             // 戰鬥中不透明的單位走合批（UnitBatches 持有材質）
             for (const mesh of unitBatches.warmupMeshes(proto)) warmupGroup.add(mesh);
             for (const mesh of xrayMeshes) {
@@ -169,12 +173,14 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
     } finally {
         warmupGroup.clear();
         unitBatches.endWarmup();
+        outlines.disposeGeometries();
         bridgeWarmup.disposeGeometry();
         for (const body of clonedBodies) disposeSkeletons(body);
         dummyTex.dispose();
         if (!succeeded) {
             bridgeWarmup.disposeMaterials();
             xrayMaterial.dispose();
+            outlines.disposeMaterials();
             for (const mat of unitMaterials) mat.dispose();
         }
     }
@@ -185,6 +191,7 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
         disposed = true;
         bridgeWarmup.disposeMaterials();
         xrayMaterial.dispose();
+        outlines.disposeMaterials();
         for (const mat of unitMaterials) mat.dispose();
     };
 }

@@ -42,6 +42,8 @@
 // ║  [ARCH] 單位的頭肩淡出範圍（RevealZones）由 UnitLayer.sync    ║
 // ║  每幀填、BridgeLayer 的著色器讀；探針 setRevealVisible 只給    ║
 // ║  量測工具用（關＝這一幀不收範圍）。                           ║
+// ║  [ARCH] 主角輪廓群組掛進 GL 場景，在剪影後畫（§15）。      ║
+// ║  有輪廓時每幀傳入畫布 CSS 寬高，粗細和緩衝大小無關。         ║
 // ║  [ARCH] 外觀（背景、霧、光、曝光、地塊配色）只由 BiomeLook  ║
 // ║  照 engine.currentScene.textureType 套用。                 ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -272,7 +274,7 @@ export class Render3D {
         this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
-        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
+        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
         // 世界矩陣更新完、還沒收集要畫的物件的那一刻：骨頭的矩陣是這一幀的
         this.scene.onBeforeRender = () => this.unitBatches.sync(this.units);
         this.bridgeCapture.setHazardMode(readHazardDirectMode(typeof location === 'undefined' ? '' : location.search));
@@ -421,6 +423,9 @@ export class Render3D {
         this.revealInput.centerX = center.x;
         this.revealInput.centerY = center.y;
         this.units.sync(pipeline.worldOps, this.revealEnabled ? this.revealInput : null);
+        if (this.units.outlineGroup.children.length > 0) {
+            this.units.setOutlineCanvasSize(lW, lH);
+        }
         this.trails.sync(pipeline.worldOps);
         const timed = this.timingEnabled;
         const tCapture = timed ? performance.now() : 0;

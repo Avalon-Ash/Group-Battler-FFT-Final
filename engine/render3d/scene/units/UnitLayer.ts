@@ -15,6 +15,8 @@
 // ║  單位把頭肩橢圓與腳下地面線收進 RevealZones（障礙物淡出）。    ║
 // ║  [ARCH] 被擋住的剪影（UnitXray）每隻一個網格，共用主網格的   ║
 // ║  幾何與骨架；顯示與否只看 Agent 的活著、出界（舊管線規則）。 ║
+// ║  [ARCH] 主角依 outlineKindOf 掛輪廓到 outlineGroup；各網格 ║
+// ║  共用本體骨架，在剪影後畫，外擴用畫布 CSS 尺寸（§15）。    ║
 // ║  [ARCH] 繪製由 UnitBatches 合批（ADR 0043）：本檔只擺骨架，  ║
 // ║  forEachBatchable 交出可以合批的；沒交出的照舊逐隻畫。       ║
 // ║  [ARCH] 只讀不寫 Agent 與 UnitFrame。                      ║
@@ -42,10 +44,12 @@ import { resolveUnitModel, type UnitModelChoice } from '../../../../data/units/a
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Agent } from '../../../game';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
+import { outlineKindOf } from '../../../renderers/units/UnitOutlinePass';
 import { WorldSpace } from '../../WorldSpace';
 import { UNIT_NO_HUE, cloneUnitMaterial, setUnitHue } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
 import type { UnitBatchItem, UnitBatchSource } from './UnitBatches';
+import { UnitOutline } from './UnitOutline';
 import { computeUnitPose, createUnitPose } from './UnitPose';
 import type { RevealInput } from './RevealZones';
 import { addXrayMeshes, createXrayMaterial, isOcclusionVisible, xrayCssColor } from './UnitXray';
@@ -83,6 +87,7 @@ interface UnitInstance {
     readonly batch: UnitBatchItem | null;
     /** 被擋住時畫的剪影網格（UnitXray）；開關由 UnitLayer 依「活著」與全場開關設 */
     readonly xray: readonly Mesh[];
+    outline: { kind: NonNullable<ReturnType<typeof outlineKindOf>>; meshes: readonly Mesh[] } | null;
     /** 剪影現在用的陣營色（CSS 色碼）與據以算出它的陣營、外觀（換了才重算，免得每幀查皮膚） */
     xrayCss: string;
     xrayTeam: Agent['team'];
@@ -96,6 +101,8 @@ export class UnitLayer implements UnitBatchSource {
     public readonly group = new Group();
     /** 被擋住的剪影網格（UnitXray）掛在這裡，不在單位的根底下；也要掛進場景 */
     public readonly xrayGroup = new Group();
+    /** 主角的遮罩、實線與光暈掛在這裡，由 Render3D 加進場景。 */
+    public readonly outlineGroup = new Group();
 
     private readonly source: UnitModelSource;
     private readonly instances = new Map<Agent, UnitInstance>();
@@ -112,6 +119,7 @@ export class UnitLayer implements UnitBatchSource {
         keptParts: 0,
     };
     private syncGen = 0;
+    private readonly outlines = new UnitOutline();
     /** 剪影材質：每個陣營色一個（鍵是 CSS 色碼），同色的單位共用 */
     private readonly xrayMaterials = new Map<string, MeshBasicMaterial>();
     private xrayEnabled = true;
@@ -123,6 +131,10 @@ export class UnitLayer implements UnitBatchSource {
     /** 全場的剪影開關（只給工具用：量測時拍開與關的同一幀；預設開） */
     public setXrayEnabled(enabled: boolean): void {
         this.xrayEnabled = enabled;
+    }
+
+    public setOutlineCanvasSize(width: number, height: number): void {
+        this.outlines.setCanvasSize(width, height);
     }
 
     /** 這一幀畫了幾隻（＝info().drawn） */
@@ -235,6 +247,15 @@ export class UnitLayer implements UnitBatchSource {
                 );
             }
 
+            const outlineKind = outlineKindOf(agent);
+            if (outlineKind !== (inst.outline?.kind ?? null)) {
+                this.removeOutline(inst);
+                if (outlineKind !== null) {
+                    const meshes = this.outlines.addMeshes(inst.body, inst.material, inst.prototype.material, outlineKind, this.outlineGroup);
+                    inst.outline = { kind: outlineKind, meshes };
+                }
+            }
+
             drawn++;
             if (choice.bodyFallback) bodyFallback++;
             if (hue !== UNIT_NO_HUE) recolored++;
@@ -281,13 +302,15 @@ export class UnitLayer implements UnitBatchSource {
         }
     }
 
-    /** 拿掉所有單位、釋放每隻自己的材質（原型的幾何與貼圖屬於來源，不在這裡釋放） */
+    /** 拿掉所有單位，釋放單位層持有的材質與輪廓幾何。原型的幾何與貼圖屬於來源。 */
     public dispose(): void {
         for (const [agent, inst] of this.instances) {
             this.removeInstance(agent, inst);
         }
         for (const material of this.xrayMaterials.values()) material.dispose();
         this.xrayMaterials.clear();
+        this.outlines.disposeGeometries();
+        this.outlines.disposeMaterials();
         this.stats.ops = 0;
         this.stats.drawn = 0;
         this.stats.pending = 0;
@@ -349,7 +372,7 @@ export class UnitLayer implements UnitBatchSource {
         for (const [name, clip] of Object.entries(prototype.clips) as [UnitAnimName, AnimationClip | undefined][]) {
             if (clip) actions[name] = mixer.clipAction(clip);
         }
-        return { file, prototype, root, body, material, mixer, actions, meshCount, batch, xray, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, seen: this.syncGen };
+        return { file, prototype, root, body, material, mixer, actions, meshCount, batch, xray, outline: null, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, seen: this.syncGen };
     }
 
     private applyAnimation(inst: UnitInstance, anim: UnitAnimName, progress: number | null, loopTime: number): void {
@@ -374,7 +397,14 @@ export class UnitLayer implements UnitBatchSource {
         inst.mixer.update(0);
     }
 
+    private removeOutline(inst: UnitInstance): void {
+        if (!inst.outline) return;
+        for (const mesh of inst.outline.meshes) mesh.removeFromParent();
+        inst.outline = null;
+    }
+
     private removeInstance(agent: Agent, inst: UnitInstance): void {
+        this.removeOutline(inst);
         inst.mixer.stopAllAction();
         inst.mixer.uncacheRoot(inst.body);
         inst.root.removeFromParent();
