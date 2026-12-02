@@ -643,7 +643,9 @@ const runInspectorCommandSuite = async () => {
                 const terrainH = engine.map?.getTerrainHeight ? engine.map.getTerrainHeight(u.q, u.r) : 0;
                 const sx = rect.left + (u.px - cam.x) * cam.zoom + cx;
                 const sy = rect.top + (u.py - terrainH - cam.y) * cam.zoom + cy;
-                return sx > 380 && sx < rect.width - 100 && sy > 120 && sy < rect.height - 120;
+                // 那一點要經產品自己的命中判斷（身體框）確認是這一隻：20 局有 3 局被旁邊那隻的身體蓋住，之後的斷言會驗錯對象
+                return sx > 380 && sx < rect.width - 100 && sy > 120 && sy < rect.height - 120
+                    && [u.id, undefined].includes(engine.renderer.unit.pickAgent((sx - rect.left - cx) / cam.zoom + cam.x, (sy - rect.top - cy) / cam.zoom + cam.y, 0)?.id);
             });
             const agent = (candidates.length > 0 ? candidates[idx % candidates.length] : null) || alive[idx % alive.length] || engine.agents[0];
             if (!agent) return null;
@@ -694,20 +696,22 @@ const runInspectorCommandSuite = async () => {
         ok('G3: PLAYER CONTROL switch hands the selected unit to the player', playerId !== null && await control.isChecked(), String(playerId));
         if (playerId) {
             // 掃畫面找一個沒人、沒障礙物的格子（避開左邊的 Inspector 與上下的操作列）
-            const cell = await page.evaluate(() => {
+            const cell = await page.evaluate((slack) => {
                 const engine = window.__TACTICAL_ENGINE__;
                 const rect = document.querySelector('canvas').getBoundingClientRect();
                 const cam = engine.renderer.camera;
                 for (let y = 180; y < rect.height - 160; y += 15) {
                     for (let x = 420; x < rect.width - 120; x += 15) {
                         const h = engine.renderer.getHexAtScreenPoint(x, y, rect.width, rect.height, cam, engine);
-                        if (h && engine.map.isValid(h.q, h.r) && !engine.map.hasObstacle(h.q, h.r) && !engine.agents.some((a) => a.q === h.q && a.r === h.r)) {
+                        if (h && engine.map.isValid(h.q, h.r) && !engine.map.hasObstacle(h.q, h.r) && !engine.agents.some((a) => a.q === h.q && a.r === h.r)
+                            // 空格上也可能蓋著別人的身體（點下去是選單位，不是移動）：用產品的命中判斷排除
+                            && !engine.renderer.unit.pickAgent((x - rect.width / 2) / cam.zoom + cam.x, (y - rect.height / 2) / cam.zoom + cam.y, slack / cam.zoom)) {
                             return { screenX: Math.round(rect.left + x), screenY: Math.round(rect.top + y), q: h.q, r: h.r };
                         }
                     }
                 }
                 return null;
-            });
+            }, K3_PICK_SLACK_PX);
             if (cell) {
                 await page.mouse.click(cell.screenX, cell.screenY);
                 await page.waitForTimeout(250);
@@ -1915,6 +1919,16 @@ const dragWith = async (page, from, button) => {
     await page.mouse.up({ button });
     await page.waitForTimeout(K3_SETTLE_MS);
 };
+/** 操作檢查期間每隔這麼久把主角補滿血（ms）：主角一倒下，點地面不下令、技能鈕消失，後面的操作檢查全部失去前提 */
+const HERO_TOPUP_MS = 30;
+const keepHeroAlive = (page) => page.evaluate((ms) => {
+    window.__E2E_HERO_TOPUP__ = setInterval(() => {
+        const e = window.__TACTICAL_ENGINE__;
+        const hero = e.agents.find((a) => a.id === e.matchFlow.playHeroId);
+        if (hero && hero.hp > 0) hero.hp = hero.maxHp;
+    }, ms);
+}, HERO_TOPUP_MS);
+const stopKeepingHeroAlive = (page) => page.evaluate(() => clearInterval(window.__E2E_HERO_TOPUP__));
 const isOrder = (t) => typeof t === 'string' && t.startsWith('ORDER_');
 
 const runPlayMouseChecks = async (page, tag) => {
@@ -2332,6 +2346,7 @@ const runPlaySuite = async () => {
         await page.click('[data-testid="play-role-RANGER"]');
         await page.click('[data-testid="play-start-btn"]');
         await page.waitForSelector('[data-testid="play-hud"]');
+        await keepHeroAlive(page);
         const start = await page.evaluate(() => {
             const e = window.__TACTICAL_ENGINE__;
             const hero = e.agents.find((a) => a.id === e.matchFlow.playHeroId);
@@ -2401,6 +2416,7 @@ const runPlaySuite = async () => {
         const resumed = await page.evaluate(() => window.__TACTICAL_ENGINE__.isRunning);
         ok(`PLAY ${tag}: pause (space / button) pauses and resumes`, paused && resumed, JSON.stringify({ paused, resumed }));
         if (!touch) await runPlayMouseChecks(page, tag);
+        await stopKeepingHeroAlive(page);
 
         await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: 5 }));
         await page.waitForSelector('[data-testid="play-result"]', { timeout: 120000 });
