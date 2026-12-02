@@ -5,9 +5,11 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { VFX_PARTS } from '../data/vfx/parts/partConfig';
 import { VFX_RAMPS, type VFXRampId } from '../data/vfx/parts/vfxPalette';
+import { R3D_BRIDGE } from '../constants/render3d';
+import { LoadLedger } from '../engine/render3d/loading/LoadLedger';
 import { BridgeTextures } from '../engine/render3d/bridge/BridgeTextures';
 import type { PartSpec } from '../engine/renderers/vfxparts/PartSpec';
-import { createVFXPartStore, PART_LEDGER_OWNER, type MemoryLedgerSink } from '../engine/renderers/vfxparts/VFXPartStore';
+import { createVFXPartStore, isPartCanvas, PART_LEDGER_OWNER, type MemoryLedgerSink } from '../engine/renderers/vfxparts/VFXPartStore';
 
 const BYTES_PER_PIXEL = 4;
 /** 最重回放的零件工作集（data/vfx/parts/partConfig.ts 的 R1 註解） */
@@ -159,6 +161,51 @@ describe('BridgeTextures.release（ADR 0041）', () => {
         expect(bridge.stats().evictions).toBe(1);
         bridge.get(img);
         expect(uploads).toBe(2);
+    });
+});
+
+describe('橋的貼圖：零件不因閒置丟，帳本要空間時丟沒在用的', () => {
+    const IDLE = R3D_BRIDGE.TEXTURE_IDLE_FRAMES + 1;
+    const idle = (b: BridgeTextures) => { for (let i = 0; i < IDLE; i++) { b.beginFrame(); b.endFrame(); } };
+    const image = (w: number) => ({ width: w, height: w }) as HTMLCanvasElement;
+
+    it('零件畫布閒置很久仍在，其他來源照舊閒置釋放；零件釋放時才丟', () => {
+        const surf = makeTrackedSurface();
+        const store = createVFXPartStore(surf.factory, () => 0, true);
+        const part = store.get(bigGlow(0)).frames[0];
+        expect(isPartCanvas(part)).toBe(true);
+        const other = image(32);
+        expect(isPartCanvas(other)).toBe(false);
+        const bridge = new BridgeTextures(() => {});
+        store.onRelease((c) => bridge.release(c));
+        bridge.beginFrame();
+        bridge.get(part);
+        bridge.get(other);
+        bridge.endFrame();
+        idle(bridge);
+        expect(bridge.stats().textures).toBe(1);
+        store.clear();
+        expect(bridge.stats().textures).toBe(0);
+    });
+
+    it('evictBytes 從最久沒用的丟起、夠了就停，這一幀用過的不丟', () => {
+        const ledger = new LoadLedger(1024 * 1024);
+        const bridge = new BridgeTextures(() => {}, () => 1, undefined, ledger);
+        const [a, b, c] = [image(16), image(16), image(16)];
+        const one = 16 * 16 * BYTES_PER_PIXEL;
+        bridge.beginFrame(); bridge.get(a); bridge.endFrame();
+        bridge.beginFrame(); bridge.get(b); bridge.endFrame();
+        bridge.beginFrame(); bridge.get(c);
+        expect(bridge.evictBytes(one)).toBe(one); // a
+        expect(bridge.stats().textures).toBe(2);
+        expect(bridge.evictBytes(one * 10)).toBe(one); // b；c 這一幀在用，留著
+        expect(bridge.stats().textures).toBe(1);
+        expect(ledger.stats().resident).toBe(one);
+    });
+
+    it('Render3D 把橋的淘汰函式登記給帳本', () => {
+        const s = readFileSync(path.resolve(__dirname, '..', 'engine/render3d/Render3D.ts'), 'utf8');
+        expect(s).toContain('this.bridgeTextures.evictBytes(');
     });
 });
 

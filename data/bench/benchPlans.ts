@@ -120,8 +120,9 @@ const POST_AB: readonly BenchGroup[] = [
  * soak 會當、reload 不會＝玩久了會當；reload 會當、soak 不會＝重載累積（量測工具的問題）。
  */
 const SOAK_SCALE = 5;
-const RELOAD_SCALE = 0.5;
-const RELOAD_GROUPS = 6;
+// 18 輪、每輪暖機 10 秒加量 12 秒：已知的閃退都在開打 5 秒內，零件約 20 秒長滿；輪數多才分得出「修好」和碰巧
+const RELOAD_SCALE = 0.1;
+const RELOAD_GROUPS = 18;
 const SOAK_AB: readonly BenchGroup[] = [
     { ...KNOBS_COMMON, id: 'soak', label: `phone defaults, one tab, no reload (${SOAK_SCALE}x measure time)`, measureScale: SOAK_SCALE },
 ];

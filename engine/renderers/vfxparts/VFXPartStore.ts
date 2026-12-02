@@ -112,6 +112,11 @@ interface CacheEntry {
     readonly bytes: number;
 }
 
+/** 這張來源圖是不是零件快取烘出來的（由零件快取管生命週期，橋不因閒置丟它的貼圖）。殼：待實作 */
+export function isPartCanvas(_image: CanvasImageSource): boolean {
+    return false;
+}
+
 export function createVFXPartStore(createSurface: PartSurfaceFactory = createCanvas, getTier: () => number = getQualityTier, constrained: boolean = isMemoryConstrainedDevice()) {
     const cache = new Map<string, CacheEntry>();
     const stats = { hits: 0, misses: 0, evictions: 0 };

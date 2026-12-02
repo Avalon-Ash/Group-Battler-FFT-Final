@@ -162,6 +162,11 @@ export class BridgeTextures {
         this.evictEntry(image, entry);
     }
 
+    /** 帳本要空間：從最久沒用的開始丟，這一幀用過的不丟；回傳騰出的位元組。殼：待實作 */
+    public evictBytes(_needBytes: number): number {
+        throw new Error('BridgeTextures.evictBytes：待實作');
+    }
+
     private evictEntry(image: CanvasImageSource, entry: TextureEntry): void {
         entry.texture.dispose();
         this.totalBytes -= entry.bytes;
