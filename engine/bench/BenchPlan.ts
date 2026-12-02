@@ -87,6 +87,8 @@ export interface BenchState {
     hiddenIndex?: number;
     /** 因為分頁轉到背景後被重載而重跑的組（id，依發生順序） */
     evicted?: string[];
+    /** 這份進度是哪個建置跑出來的（Replay.BUILD_ID）；讀進度時建置不同就當全新（不秀出上一版存的結果） */
+    build?: string;
 }
 
 /** 回報開頭的環境資訊 */
@@ -119,8 +121,8 @@ function parsePositiveParam(raw: string | null, fallback: number): number {
     return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-function freshBenchState(plan: string): BenchState {
-    return { plan, index: 0, results: [] };
+function freshBenchState(plan: string, build?: string): BenchState {
+    return build === undefined ? { plan, index: 0, results: [] } : { plan, index: 0, results: [], build };
 }
 
 function formatMetric(value: number): string {
@@ -181,17 +183,20 @@ export function parseBenchQuery(search: string): BenchQuery | null {
 }
 
 /** 讀存下來的進度；沒有、壞掉、或是別的劇本的：回這個劇本的全新進度（index 0、沒有結果） */
-export function loadBenchState(storage: Pick<Storage, 'getItem'>, plan: string): BenchState {
+export function loadBenchState(storage: Pick<Storage, 'getItem'>, plan: string, build?: string): BenchState {
     const raw = storage.getItem(BENCH_PARAM.STORAGE_KEY);
     if (!raw) return freshBenchState(plan);
     try {
         const parsed: unknown = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return freshBenchState(plan);
         const rec = parsed as Partial<BenchState>;
-        if (rec.plan !== plan) return freshBenchState(plan);
+        if (rec.plan !== plan) return freshBenchState(plan, build);
+        // 換了建置（例如重新部署後在同一個分頁再開同一個劇本）：上一版的結果不能算這一版的
+        if (build !== undefined && rec.build !== build) return freshBenchState(plan, build);
         if (typeof rec.index !== 'number' || !Number.isInteger(rec.index) || rec.index < 0) return freshBenchState(plan);
         if (!Array.isArray(rec.results)) return freshBenchState(plan);
         const state: BenchState = { plan, index: rec.index, results: rec.results };
+        if (typeof rec.build === 'string') state.build = rec.build;
         if (typeof rec.startedIndex === 'number') state.startedIndex = rec.startedIndex;
         if (Array.isArray(rec.crashed)) state.crashed = rec.crashed.filter((id): id is string => typeof id === 'string');
         if (Array.isArray(rec.evicted)) state.evicted = rec.evicted.filter((id): id is string => typeof id === 'string');
@@ -222,6 +227,7 @@ export function recordBenchResult(state: BenchState, result: BenchGroupResult): 
     };
     if (state.crashed) next.crashed = state.crashed;
     if (state.evicted) next.evicted = state.evicted;
+    if (state.build !== undefined) next.build = state.build;
     return next;
 }
 
@@ -238,6 +244,7 @@ export function resolveCrashedStart(state: BenchState, groups: readonly BenchGro
     if (state.startedIndex !== state.index || state.index >= groups.length) return state;
     const id = groups[state.index].id;
     const base: BenchState = { plan: state.plan, index: state.index, results: state.results };
+    if (state.build !== undefined) base.build = state.build;
     if (state.crashed) base.crashed = state.crashed;
     if (state.evicted) base.evicted = state.evicted;
     // 這一組跑的時候分頁轉到過背景：重載多半是系統回收背景分頁，不算當掉，同一組重跑

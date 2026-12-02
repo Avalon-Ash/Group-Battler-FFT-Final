@@ -188,6 +188,17 @@ describe('進度與回報 BenchPlan', () => {
         expect(text).toContain('RE-RUN (tab went to the background, then reloaded; counted as evicted, not crashed): u40');
     });
 
+    it('換了建置就從頭跑：上一版存的結果不秀出來；同一版照常接著跑', () => {
+        const store = memory();
+        saveBenchState(store, { plan: 'auto', index: 1, results: [result('u20')], crashed: ['u40 (x)'], build: 'old' });
+        expect(loadBenchState(store, 'auto', 'new')).toEqual({ plan: 'auto', index: 0, results: [], build: 'new' });
+        expect(loadBenchState(store, 'auto', 'old').index).toBe(1);
+        // 沒存建置的舊進度也當成別版
+        saveBenchState(store, { plan: 'auto', index: 1, results: [result('u20')] });
+        expect(loadBenchState(store, 'auto', 'new').index).toBe(0);
+        expect(recordBenchResult({ plan: 'auto', index: 0, results: [], build: 'b' }, result('u20')).build).toBe('b');
+    });
+
     it('網址參數：沒有 bench、或不是已知的劇本回 null；秒數可以覆寫，不合法就用預設', () => {
         expect(parseBenchQuery('?r3d=1')).toBeNull();
         expect(parseBenchQuery('?bench=nope')).toBeNull();

@@ -567,7 +567,7 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
 function patchStoredState(fn: (state: BenchState) => BenchState): void {
     const plan = parseBenchQuery(window.location.search)?.plan;
     if (!plan) return;
-    saveBenchState(window.sessionStorage, fn(loadBenchState(window.sessionStorage, plan)));
+    saveBenchState(window.sessionStorage, fn(loadBenchState(window.sessionStorage, plan, BUILD_ID)));
 }
 
 async function showReport(state: BenchState, groups: readonly BenchGroup[]): Promise<void> {
@@ -605,7 +605,7 @@ export function startAutoBench(): void {
     wakeLock.start();
 
     const groups = BENCH_PLANS[query.plan];
-    const loaded = loadBenchState(window.sessionStorage, query.plan);
+    const loaded = loadBenchState(window.sessionStorage, query.plan, BUILD_ID);
     // 上一次載入死在某一組中途（分頁當掉、瀏覽器自動重載）：記成 CRASHED、跳到下一組，免得一直重載同一組
     const state = resolveCrashedStart(loaded, groups);
     if (state !== loaded) saveBenchState(window.sessionStorage, state);
