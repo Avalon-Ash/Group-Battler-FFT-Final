@@ -23,6 +23,11 @@
 // ║  自己畫世界；draw 是舊管線的完整流程，行為不變。           ║
 // ║  [ARCH] worldOps：prepareWorld 排好的 op 的唯讀視圖；新     ║
 // ║  渲染器的地塊讀 TERRAIN op（位置、轉場、漂浮、崩塌）。      ║
+// ║  [ARCH] 資產就緒閘門（ADR 0041 第 7 條 L3）：新渲染器       ║
+// ║  （isRender3DRequested()）只等畫家橋會畫到的舊 store        ║
+// ║  （obstacleSpriteStore、statusArtStore、ccBodyStore），不   ║
+// ║  等不載的 spriteAtlasStore 與 terrainTextureStore；舊管線   ║
+// ║  照舊等全部五個，行為不變。                                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
 
@@ -55,19 +60,28 @@ import { getLightingPass } from './lighting/LightingGate';
 import type { LightingPass } from './lighting/LightingPass';
 import { statusArtStore } from './status/StatusArtStore';
 import { ccBodyStore } from './units/CcBodyStore';
+import { isRender3DRequested } from '../render3d/Render3DGate';
 import type { StatusOrchestrator } from './status/StatusOrchestrator';
 import type { UnitRenderSystem } from '../presentation/unit/UnitSystem';
 import { VFX_BIOME_GAIN, RENDER_QUALITY, GAME_APP_PARAM, RENDER_PIPELINE_PARAM, BACKGROUND_FX } from "../../constants";
 
 let allAssetsReady = typeof Image === 'undefined';
 
-void Promise.all([
-    spriteAtlasStore.readyPromise,
-    terrainTextureStore.readyPromise,
-    obstacleSpriteStore.readyPromise,
-    statusArtStore.readyPromise,
-    ccBodyStore.readyPromise,
-]).then(() => {
+const requiredAssetPromises = isRender3DRequested()
+    ? [
+        obstacleSpriteStore.readyPromise,
+        statusArtStore.readyPromise,
+        ccBodyStore.readyPromise,
+    ]
+    : [
+        spriteAtlasStore.readyPromise,
+        terrainTextureStore.readyPromise,
+        obstacleSpriteStore.readyPromise,
+        statusArtStore.readyPromise,
+        ccBodyStore.readyPromise,
+    ];
+
+void Promise.all(requiredAssetPromises).then(() => {
     allAssetsReady = true;
     if (typeof window !== 'undefined') {
         (window as unknown as { __ASSETS_READY__?: boolean }).__ASSETS_READY__ = true;

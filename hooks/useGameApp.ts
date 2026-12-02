@@ -9,7 +9,9 @@
 // ║  只注入「圖集載好了嗎」與種子來源，並轉接它公布的事件       ║
 // ║  （預載圖集、清選取、刷新 UI）。開機在 ?r3d=1 時先等        ║
 // ║  whenWorldReady（ADR 0041 第 7 條），網址帶有效 bench 劇本  ║
-// ║  時不開展示局（由 AutoBench 接手）；舊管線維持同步開機。    ║
+// ║  時不開展示局（由 AutoBench 接手）；新渲染器下不預載舊單位  ║
+// ║  精靈圖集（MATCH_ROSTER 略過、isRosterReady 立即回 true）； ║
+// ║  舊管線維持同步開機與原預載時序。                           ║
 // ╚══════════════════════════════════════════════════════════╝
 import { GAME_APP_PARAM, UI_SETTINGS } from '../constants';
 import { selectionStore, usePrimarySelectedId, useWatchSelectedId } from './useSelection';
@@ -38,8 +40,11 @@ export const useGameApp = () => {
     // [ARCH] Use a lazy initializer for the ref to avoid 'new GameEngine()' on every render
     const [initialEngine] = useState(() => {
         const eng = new GameEngine();
-        // 對局流程建構時自己掛到 eng.matchFlow。等圖集是表現層的事，由這裡注入
-        const flow = new MatchFlowSystem(eng, { isRosterReady: () => spriteAtlasStore.isPrefetchReady(), nextSeed: setupSeed });
+        // 對局流程建構時自己掛到 eng.matchFlow。等圖集是表現層的事，由這裡注入；新渲染器不載舊單位精靈圖集
+        const flow = new MatchFlowSystem(eng, {
+            isRosterReady: () => isRender3DRequested() || spriteAtlasStore.isPrefetchReady(),
+            nextSeed: setupSeed,
+        });
         // ?replay=<檔> 開機直接播回放檔（效能基準場景），不進展示模式；否則第一個畫面就照展示模式畫
         if (replayQuery() === null) flow.primeShowcase();
         if (import.meta.env.DEV && typeof window !== 'undefined') {
@@ -113,8 +118,10 @@ export const useGameApp = () => {
             if (data.phase === 'TRANSITION_IN') selectionStore.clear();
             refreshEngineViews();
         };
-        // 下一批陣容：此刻起預載圖集（退場＋進場約 2.7 秒內載完，單位生成時不用再解碼）
-        const onRoster = (data: EventMap['MATCH_ROSTER']) => spriteAtlasStore.prefetchRoster(data.roster);
+        // 下一批陣容：此刻起預載圖集（退場＋進場約 2.7 秒內載完，單位生成時不用再解碼）；新渲染器不載舊單位圖集
+        const onRoster = (data: EventMap['MATCH_ROSTER']) => {
+            if (!isRender3DRequested()) spriteAtlasStore.prefetchRoster(data.roster);
+        };
         // 玩法面板「套用並重新開局」
         const onApply = () => {
             engine.matchFlow?.applyBattleSetup();

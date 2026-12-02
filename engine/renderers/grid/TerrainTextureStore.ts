@@ -6,9 +6,12 @@
  *  - 於 CanvasRenderingContext2D 上建構重複平鋪模式 (createPattern)。
  *  - 載入完成前維持程序化外觀，完成後觸發 revision 遞增，令 TerrainBlockCache 重繪。
  *  - 提供 readyPromise 與 window.__TERRAIN_ASSETS_READY__ 供保真與效能測試等待。
+ *  - 新渲染器（isRender3DRequested()，ADR 0041 第 7 條 L3）的地塊改由 TerrainMesh／TerrainShading 程序著色，
+ *    本快取不抓地形貼圖、不建 Image；readyPromise 立即完成。
  */
 
 import { TERRAIN_SKIN } from '../../../constants';
+import { isRender3DRequested } from '../../render3d/Render3DGate';
 
 export function resolveAssetUrl(relativePath: string): string {
     const base = (typeof import.meta !== 'undefined' && import.meta.env && typeof import.meta.env.BASE_URL === 'string')
@@ -32,7 +35,7 @@ export class TerrainTextureStore {
     }
 
     private initLoads(): Promise<void> {
-        if (typeof Image === 'undefined') {
+        if (typeof Image === 'undefined' || isRender3DRequested()) {
             return Promise.resolve();
         }
 
