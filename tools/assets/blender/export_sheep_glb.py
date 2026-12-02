@@ -111,7 +111,8 @@ image.save()
 image = bpy.data.images.load(image.filepath_raw)
 mat = bpy.data.materials.new('Sheep')
 mat.use_nodes = True
-mat.use_backface_culling = True       # closed shapes: one side is enough
+# double sided like every other unit model: a different side compiles another shadow program in battle (r3d:load-check)
+mat.use_backface_culling = False
 tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
 tex.image = image
 mat.node_tree.links.new(tex.outputs['Color'], mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'])

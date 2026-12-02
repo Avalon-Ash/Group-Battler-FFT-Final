@@ -14,7 +14,7 @@
  *     「四邊形中心畫在腳底上方多高」（浮在空中的環；BridgeCapture 檔頭的規則）；
  *   UPRIGHT 的 planeY：等於這一幀某個同類 op 的排序鍵（op.y＋op.sortBias），單位身上的等於某隻單位的排序鍵；
  *   純色填色的筆數相等；記不下來的計數是 0。
- * 不搬的不比：地塊與單位本體（3D 畫）、影子貼圖（multiply）、殘影、剪影、貼地鋪設與懸空平面（第二階段）。
+ * 不搬的不比：地塊與單位本體（含變羊的羊，3D 畫）、影子貼圖（multiply）、殘影、剪影、貼地鋪設與懸空平面（第二階段）。
  *
  * 用法：node tools/ui-e2e/bridge-capture-check.mjs [--seed 21] [--seconds 20] [--every 12]
  * 不過就退出碼 1。
@@ -124,7 +124,7 @@ async function runSeed(seed) {
         wrap(SpriteUnitRenderer, 'draw', SKIP);
         wrap(UnitShadowPainter, 'draw', 'PEDESTAL');
         wrap(UnitCorePainter, 'draw', (args) => (args[4] === 'BEHIND' ? 'CORE_BEHIND' : 'CORE_FRONT'));
-        wrap(PolymorphPainter, 'draw', 'UNIT_ATTACH');
+        wrap(PolymorphPainter, 'draw', SKIP);
         wrap(FrozenPainter, 'draw', 'UNIT_ATTACH');
         wrap(UnitAfterimagePainter, 'draw', SKIP);
         for (const k of Object.keys(StatusArtPainter)) if (typeof StatusArtPainter[k] === 'function' && k !== 'stunned') wrap(StatusArtPainter, k, 'UNIT_ATTACH');

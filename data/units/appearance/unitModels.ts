@@ -7,6 +7,7 @@
 // ║        是離線烘焙與匯出的正本；這裡的動作表是它的鏡像，    ║
 // ║        tests/UnitModelCatalog.test.ts 逐項比對兩邊與每個   ║
 // ║        glb 裡實際有的 clip，漂掉就紅。                     ║
+// ║        羊由 tools/assets/blender/export_sheep_glb.py 匯出。║
 // ║  [ARCH] 「現在是哪個動作」不在這裡判：selectUnitAnim       ║
 // ║  （selectSpriteFrame.ts）。沒有 cast 的職業由它退回 attack。║
 // ║  [ARCH] 沒有匯出檔的體型照 BODY_TYPE_PROFILE 的 fallback   ║
