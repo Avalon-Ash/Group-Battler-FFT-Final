@@ -10,7 +10,7 @@
 // ║  [ARCH] 暫存（解碼中、上傳中的原始資料）用 beginTransient  ║
 // ║  記，回傳的釋放函式呼叫兩次只算一次。峰值 peak 是          ║
 // ║  resident ＋ transient 的歷史最大值。                      ║
-// ║  L0：只有型別與殼，實作是 L1（tests/LoadLedger.test.ts）。 ║
+// ║  [ARCH] 驗收在 tests/LoadLedger.test.ts。                  ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { MemoryLedgerSink } from '../../renderers/vfxparts/VFXPartStore';
@@ -33,38 +33,88 @@ export interface LedgerStats {
     byOwner: Record<string, number>;
 }
 
-const NOT_YET = 'LoadLedger：L1 實作';
-
 export class LoadLedger implements MemoryLedgerSink {
+    private readonly evictors: Array<{ owner: string; evict: LedgerEvictor }> = [];
+    private readonly owners = new Map<string, number>();
+    private resident = 0;
+    private transient = 0;
+    private peak = 0;
+    private evictions = 0;
+    private degraded = 0;
+
     /** @param peakBytes resident ＋ transient 的上限（R3D_LOAD.PEAK_BYTES） */
     constructor(public readonly peakBytes: number) {}
 
     /** 登記一個擁有者的淘汰函式；makeRoom 依登記順序叫 */
-    public registerEvictor(_owner: string, _evict: LedgerEvictor): void {
-        throw new Error(NOT_YET);
+    public registerEvictor(owner: string, evict: LedgerEvictor): void {
+        const idx = this.evictors.findIndex((e) => e.owner === owner);
+        if (idx >= 0) this.evictors[idx] = { owner, evict };
+        else this.evictors.push({ owner, evict });
     }
 
     /** 常駐量增加（配置完成後呼叫） */
-    public add(_owner: string, _bytes: number): void {
-        throw new Error(NOT_YET);
+    public add(owner: string, bytes: number): void {
+        if (bytes < 0) throw new Error(`LoadLedger.add: negative bytes (${bytes}) for ${owner}`);
+        if (bytes === 0) return;
+        this.owners.set(owner, (this.owners.get(owner) ?? 0) + bytes);
+        this.resident += bytes;
+        this.recordPeak();
     }
 
     /** 常駐量減少（釋放後呼叫）；超過該擁有者目前的量是程式錯誤，丟例外 */
-    public remove(_owner: string, _bytes: number): void {
-        throw new Error(NOT_YET);
+    public remove(owner: string, bytes: number): void {
+        if (bytes < 0) throw new Error(`LoadLedger.remove: negative bytes (${bytes}) for ${owner}`);
+        if (bytes === 0) return;
+        const current = this.owners.get(owner) ?? 0;
+        if (bytes > current) {
+            throw new Error(`LoadLedger.remove: ${owner} tried to remove ${bytes} bytes, holds ${current}`);
+        }
+        this.owners.set(owner, current - bytes);
+        this.resident -= bytes;
     }
 
     /** 要配置 bytes 之前呼叫：放得下回 true；放不下先淘汰，仍放不下記降級回 false */
-    public makeRoom(_bytes: number): boolean {
-        throw new Error(NOT_YET);
+    public makeRoom(bytes: number): boolean {
+        if (this.resident + this.transient + bytes <= this.peakBytes) return true;
+        for (const entry of this.evictors) {
+            const need = this.resident + this.transient + bytes - this.peakBytes;
+            if (need <= 0) return true;
+            this.evictions++;
+            entry.evict(need);
+            if (this.resident + this.transient + bytes <= this.peakBytes) return true;
+        }
+        this.degraded++;
+        return false;
     }
 
     /** 記一筆暫存，回傳釋放函式（呼叫兩次只算一次） */
-    public beginTransient(_bytes: number): () => void {
-        throw new Error(NOT_YET);
+    public beginTransient(bytes: number): () => void {
+        if (bytes < 0) throw new Error(`LoadLedger.beginTransient: negative bytes (${bytes})`);
+        this.transient += bytes;
+        this.recordPeak();
+        let released = false;
+        return () => {
+            if (released) return;
+            released = true;
+            this.transient -= bytes;
+        };
     }
 
     public stats(): LedgerStats {
-        throw new Error(NOT_YET);
+        const byOwner: Record<string, number> = {};
+        for (const [owner, amount] of this.owners) byOwner[owner] = amount;
+        return {
+            resident: this.resident,
+            transient: this.transient,
+            peak: this.peak,
+            evictions: this.evictions,
+            degraded: this.degraded,
+            byOwner,
+        };
+    }
+
+    private recordPeak(): void {
+        const total = this.resident + this.transient;
+        if (total > this.peak) this.peak = total;
     }
 }

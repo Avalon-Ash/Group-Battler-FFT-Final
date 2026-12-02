@@ -1,7 +1,8 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  BridgeTextures — 畫家橋的貼圖快取（ADR 0037、0039）       ║
+// ║  BridgeTextures — 畫家橋的貼圖快取（ADR 0037、0039、0041） ║
 // ║  職責：來源圖（零件烘好的畫布、圖集圖片）→ three 的貼圖。  ║
-// ║        一張來源圖只建一張貼圖、只上傳一次；連續            ║
+// ║        一張來源圖只建一張貼圖、只上傳一次；來源圖被擁有者  ║
+// ║        釋放時經 release 立刻釋放，其餘連續                 ║
 // ║        R3D_BRIDGE.TEXTURE_IDLE_FRAMES 幀沒用到就釋放。     ║
 // ║  [ARCH] 整個新渲染器只有這個檔可以拿 2D 畫布當貼圖來源     ║
 // ║  （tests/Render3DContract.test.ts）。上傳一律經建構子      ║
@@ -18,6 +19,8 @@
 // ║  一張用，所以這種貼圖不能靠 three 在 context 還原後自己    ║
 // ║  重傳：還原時 Render3D 呼叫 invalidate，全部丟掉、下一幀   ║
 // ║  照第一次用到重新上傳。                                    ║
+// ║  [ARCH] 接上 LoadLedger 時：上傳前 makeRoom、完成 add、    ║
+// ║  釋放（release／endFrame／dispose）時 remove。             ║
 // ║  [ARCH] 來源圖的內容之後又被改寫的話貼圖不會跟著變：       ║
 // ║  橋只收「畫一次就不變」的來源（量測見 bridge-measure.md）。║
 // ╚══════════════════════════════════════════════════════════╝
@@ -30,9 +33,12 @@ import {
 } from 'three';
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import { getPartSourceScale } from '../../renderers/vfxparts/VFXPartStore';
+import type { LoadLedger } from '../loading/LoadLedger';
 import { getBridgeImageHeight, getBridgeImageWidth } from './bridgeShared';
 
 const BYTES_PER_PIXEL = 4;
+/** 畫家橋貼圖在帳本裡的擁有者名稱（ADR 0041） */
+const BRIDGE_LEDGER_OWNER = 'bridgeTextures';
 
 type ScratchSurface = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
 
@@ -67,6 +73,7 @@ export class BridgeTextures {
     private readonly upload: BridgeTextureUpload;
     private readonly sourceScale: () => number;
     private readonly createScratch: () => ScratchSurface | null;
+    private readonly ledger: LoadLedger | null;
     /** 縮小用的共用暫存畫布（用到才建） */
     private scratch: HTMLCanvasElement | null = null;
     private scratchCtx: CanvasRenderingContext2D | null = null;
@@ -79,15 +86,18 @@ export class BridgeTextures {
     /**
      * @param sourceScale 世界解析度 ÷ 主畫布解析度（Render3D 的 sourceScale）；1＝來源圖照原尺寸上傳
      * @param createScratch 建立縮小用暫存畫布的工廠（預設 DOM canvas；測試可注入假畫布）
+     * @param ledger 記憶體帳本（ADR 0041）；null＝不記帳
      */
     constructor(
         upload: BridgeTextureUpload,
         sourceScale: () => number = () => 1,
         createScratch: () => ScratchSurface | null = defaultScratch,
+        ledger: LoadLedger | null = null,
     ) {
         this.upload = upload;
         this.sourceScale = sourceScale;
         this.createScratch = createScratch;
+        this.ledger = ledger;
     }
 
     /** 一幀開始（幀數加一） */
@@ -111,6 +121,8 @@ export class BridgeTextures {
         const scaled = this.downscale(image, srcW, srcH);
         const texW = scaled ? scaled.width : srcW;
         const texH = scaled ? scaled.height : srcH;
+        const bytes = texW * texH * BYTES_PER_PIXEL;
+        if (bytes > 0) this.ledger?.makeRoom(bytes);
         const texture = new Texture((scaled ?? image) as TexImageSource);
         texture.flipY = false;
         texture.premultiplyAlpha = true;
@@ -124,10 +136,10 @@ export class BridgeTextures {
 
         this.upload(texture);
 
-        const bytes = texW * texH * BYTES_PER_PIXEL;
         this.uploads++;
         this.totalBytes += bytes;
         this.cache.set(image, { texture, bytes, lastFrame: this.frame });
+        if (bytes > 0) this.ledger?.add(BRIDGE_LEDGER_OWNER, bytes);
         return texture;
     }
 
@@ -135,20 +147,27 @@ export class BridgeTextures {
     public endFrame(): void {
         for (const [image, entry] of this.cache) {
             if (this.frame - entry.lastFrame >= R3D_BRIDGE.TEXTURE_IDLE_FRAMES) {
-                entry.texture.dispose();
-                this.totalBytes -= entry.bytes;
-                this.evictions++;
-                this.cache.delete(image);
+                this.evictEntry(image, entry);
             }
         }
     }
 
     /**
      * 來源圖被它的擁有者釋放了（VFXPartStore.onRelease，ADR 0041）：立刻 dispose 對應的貼圖、算一次釋放；
-     * 沒有對應的貼圖就什麼都不做。L0 殼，L1 實作。
+     * 沒有對應的貼圖就什麼都不做。
      */
-    public release(_image: CanvasImageSource): void {
-        throw new Error('BridgeTextures.release：L1 實作');
+    public release(image: CanvasImageSource): void {
+        const entry = this.cache.get(image);
+        if (!entry) return;
+        this.evictEntry(image, entry);
+    }
+
+    private evictEntry(image: CanvasImageSource, entry: TextureEntry): void {
+        entry.texture.dispose();
+        this.totalBytes -= entry.bytes;
+        this.evictions++;
+        this.cache.delete(image);
+        if (entry.bytes > 0) this.ledger?.remove(BRIDGE_LEDGER_OWNER, entry.bytes);
     }
 
     /** context 還原後呼叫：全部丟掉（算釋放），下一幀照第一次用到重新上傳 */
@@ -186,10 +205,12 @@ export class BridgeTextures {
 
     /** 釋放全部貼圖（context 遺失後不需要呼叫：three 會自己重傳，重傳算在還原） */
     public dispose(): void {
+        const removed = this.totalBytes;
         for (const entry of this.cache.values()) {
             entry.texture.dispose();
         }
         this.cache.clear();
         this.totalBytes = 0;
+        if (removed > 0) this.ledger?.remove(BRIDGE_LEDGER_OWNER, removed);
     }
 }

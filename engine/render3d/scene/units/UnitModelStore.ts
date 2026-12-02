@@ -1,13 +1,18 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  UnitModelStore — 單位 3D 模型的載入、合併與原型快取       ║
 // ║  職責：實作 UnitModelSource：第一次被問到某個 glb 檔名時   ║
-// ║        以 GLTFLoader 非同步載入，合併成單一 SkinnedMesh，  ║
-// ║        換上即時卡通材質（MeshToonMaterial）、依型錄找齊    ║
-// ║        動作 clip，並在載入窗內立刻上傳圖集。               ║
+// ║        經 LoadScheduler 排程（fetch 抓 ArrayBuffer、       ║
+// ║        GLTFLoader.parseAsync 解析並合併成單一 SkinnedMesh、║
+// ║        換上即時卡通材質 MeshToonMaterial、依型錄找齊動作   ║
+// ║        clip，並在載入窗內立刻上傳圖集；ADR 0041）。        ║
 // ║  上游：data/units/appearance/unitModels.ts（檔名目錄、     ║
 // ║        職業動作表 UNIT_MODEL_CLIPS）；常數在               ║
-// ║        constants/render3d.ts 的 R3D_UNIT；合併在           ║
+// ║        constants/render3d.ts 的 R3D_UNIT、R3D_LOAD；合併在 ║
 // ║        UnitMerge.ts；由 Render3D 建立並交給 UnitLayer。    ║
+// ║  [ARCH] 載入排程與記帳（ADR 0041）：不用 loadAsync，拆成   ║
+// ║  fetch 與 parseAsync 交給 LoadScheduler，確保同時只有一件  ║
+// ║  在解碼與合併；暫存量取 R3D_LOAD.UNIT_MODEL_TRANSIENT_BYTES║
+// ║  ，上傳後的圖集常駐量記進 LoadLedger。                     ║
 // ║  [ARCH] 載入窗記帳：圖集由建構子傳入的 uploadTexture 立刻  ║
 // ║  上傳（Render3D 包在 UploadCounter.beginLoad／endLoad 內），║
 // ║  模型比第一幀晚到也不算穩態上傳（ADR 0037）。              ║
@@ -35,12 +40,26 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { R3D_UNIT } from '../../../../constants/render3d';
+import { R3D_LOAD, R3D_UNIT } from '../../../../constants/render3d';
 import type { UnitAnimName } from '../../../../data/units/appearance/selectSpriteFrame';
 import { UNIT_MODEL_CLIPS, UNIT_MODEL_DIR, unitModelRole } from '../../../../data/units/appearance/unitModels';
+import type { LoadLedger } from '../../loading/LoadLedger';
+import type { LoadScheduler } from '../../loading/LoadScheduler';
 import { mergeUnit } from './UnitMerge';
 import { applyUnitShading } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
+
+const BYTES_PER_PIXEL = 4;
+/** 單位模型圖集在帳本裡的擁有者名稱（ADR 0041） */
+const UNIT_ATLAS_LEDGER_OWNER = 'unitAtlases';
+
+function textureBytes(tex: Texture): number {
+    const img = tex.image as { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number } | undefined;
+    if (!img) return 0;
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    return w * h * BYTES_PER_PIXEL;
+}
 
 interface SourceLook {
     map: Texture | null;
@@ -76,13 +95,22 @@ function readSourceLook(root: Object3D): SourceLook {
 
 export class UnitModelStore implements UnitModelSource {
     private readonly uploadTexture: (texture: Texture) => void;
+    private readonly scheduler: LoadScheduler;
+    private readonly ledger: LoadLedger | null;
     private readonly loader = new GLTFLoader();
     private readonly gradient = createToonGradient();
     private readonly entries = new Map<string, StoreEntry>();
+    private atlasBytes = 0;
     private failedCount = 0;
 
-    constructor(uploadTexture: (texture: Texture) => void) {
+    constructor(
+        uploadTexture: (texture: Texture) => void,
+        scheduler: LoadScheduler,
+        ledger: LoadLedger | null = null,
+    ) {
         this.uploadTexture = uploadTexture;
+        this.scheduler = scheduler;
+        this.ledger = ledger;
     }
 
     public get failed(): number {
@@ -97,59 +125,95 @@ export class UnitModelStore implements UnitModelSource {
         return null;
     }
 
+    public dispose(): void {
+        for (const entry of this.entries.values()) {
+            if (entry.state !== 'ready') continue;
+            const proto = entry.prototype;
+            proto.material.map?.dispose();
+            proto.material.dispose();
+            proto.root.traverse((o) => {
+                const mesh = o as Mesh;
+                if (mesh.isMesh) mesh.geometry.dispose();
+            });
+        }
+        this.entries.clear();
+        this.gradient.dispose();
+        if (this.atlasBytes > 0) {
+            this.ledger?.remove(UNIT_ATLAS_LEDGER_OWNER, this.atlasBytes);
+            this.atlasBytes = 0;
+        }
+    }
+
     private async load(file: string): Promise<void> {
         try {
             if (!file) {
                 this.fail(file, 'empty file name');
                 return;
             }
-            const url = `${import.meta.env.BASE_URL}${UNIT_MODEL_DIR}${file}`;
-            const gltf = await this.loader.loadAsync(url);
-            const root = cloneSkinned(gltf.scene);
-            const look = readSourceLook(root);
-            const merged = mergeUnit(root, null);
-            if (!merged) {
-                this.fail(file, 'no skinned mesh to merge');
-                return;
-            }
-
-            const material = new MeshToonMaterial({
-                map: look.map,
-                emissive: R3D_UNIT.MIN_LIGHT_COLOR,
-                emissiveMap: look.map,
-                emissiveIntensity: R3D_UNIT.MIN_LIGHT,
-                alphaTest: look.alphaTest,
-                side: look.side,
-                gradientMap: this.gradient,
-            });
-            applyUnitShading(material);
-            merged.mesh.material = material;
-            merged.mesh.castShadow = true;
-            merged.mesh.receiveShadow = true;
-            merged.mesh.frustumCulled = false;
-
-            // 型錄裡沒有這個檔就不知道播哪些 clip：算失敗，不交出一個沒有動作的原型
+            // 型錄裡沒有這個檔就不知道播哪些 clip：先查型錄，沒列就不發網路請求
             const role = unitModelRole(file);
             if (!role) {
                 this.fail(file, 'not in the unit model catalog');
                 return;
             }
-            const clips: Partial<Record<UnitAnimName, AnimationClip>> = {};
-            for (const [anim, name] of Object.entries(UNIT_MODEL_CLIPS[role]) as [UnitAnimName, string | undefined][]) {
-                if (!name) continue;
-                const clip = AnimationClip.findByName(gltf.animations, name);
-                if (clip) clips[anim] = clip;
-            }
+            const baseDir = `${import.meta.env.BASE_URL}${UNIT_MODEL_DIR}`;
+            const url = `${baseDir}${file}`;
+            const prototype = await this.scheduler.run({
+                key: `unit:${file}`,
+                transientBytes: R3D_LOAD.UNIT_MODEL_TRANSIENT_BYTES,
+                fetch: async () => {
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+                    return res.arrayBuffer();
+                },
+                process: async (buffer) => {
+                    const gltf = await this.loader.parseAsync(buffer, baseDir);
+                    const root = cloneSkinned(gltf.scene);
+                    const look = readSourceLook(root);
+                    const merged = mergeUnit(root, null);
+                    if (!merged) throw new Error('no skinned mesh to merge');
 
-            if (look.map) this.uploadTexture(look.map);
+                    const material = new MeshToonMaterial({
+                        map: look.map,
+                        emissive: R3D_UNIT.MIN_LIGHT_COLOR,
+                        emissiveMap: look.map,
+                        emissiveIntensity: R3D_UNIT.MIN_LIGHT,
+                        alphaTest: look.alphaTest,
+                        side: look.side,
+                        gradientMap: this.gradient,
+                    });
+                    applyUnitShading(material);
+                    merged.mesh.material = material;
+                    merged.mesh.castShadow = true;
+                    merged.mesh.receiveShadow = true;
+                    merged.mesh.frustumCulled = false;
 
-            const prototype: UnitPrototype = {
-                root: merged.root,
-                clips,
-                material,
-                kept: merged.kept,
-                triangles: merged.triangles,
-            };
+                    const clips: Partial<Record<UnitAnimName, AnimationClip>> = {};
+                    for (const [anim, name] of Object.entries(UNIT_MODEL_CLIPS[role]) as [UnitAnimName, string | undefined][]) {
+                        if (!name) continue;
+                        const clip = AnimationClip.findByName(gltf.animations, name);
+                        if (clip) clips[anim] = clip;
+                    }
+
+                    if (look.map) {
+                        const bytes = textureBytes(look.map);
+                        if (bytes > 0) this.ledger?.makeRoom(bytes);
+                        this.uploadTexture(look.map);
+                        if (bytes > 0) {
+                            this.ledger?.add(UNIT_ATLAS_LEDGER_OWNER, bytes);
+                            this.atlasBytes += bytes;
+                        }
+                    }
+
+                    return {
+                        root: merged.root,
+                        clips,
+                        material,
+                        kept: merged.kept,
+                        triangles: merged.triangles,
+                    } satisfies UnitPrototype;
+                },
+            });
             this.entries.set(file, { state: 'ready', prototype });
         } catch (error) {
             this.fail(file, error);

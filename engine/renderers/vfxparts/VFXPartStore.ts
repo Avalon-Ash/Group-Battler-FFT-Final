@@ -1,9 +1,11 @@
 /**
- * VFXPartStore — 特效零件的烘焙快取與執行期繪製（ART_SPEC §7、§8）
+ * VFXPartStore — 特效零件的烘焙快取與執行期繪製（ART_SPEC §7、§8；ADR 0041）
  * -----------------------------------------------------------------------------
- *  - get(spec)：參數量化 → 依品質階層決定影格數 → 快取命中直接回傳，否則烘焙。
- *  - 快取鍵只含參數與影格數，不含時間；超過當前品質階層的條目或位元組上限時丟 LRU；
- *    觸控裝置的上限至少取 CONSTRAINED_MIN_LIMIT_TIER（影格數仍跟實際階層）。
+ *  - get(spec)：參數量化 → 依品質階層決定影格數 → 快取命中直接回傳；未命中時先算新零件位元組、
+ *    先淘汰到放得下（並向已接上的記憶體帳本 makeRoom）再建畫布烘焙，快取至少留一筆。
+ *  - 淘汰、clear()、setBakeScale 釋放的每張畫布先通知 onRelease（每張一次）、再把寬高設 0；
+ *    被淘汰但仍被持有的 sprite 讀 frames 時透明重取（必要時重烘），各 painter 不變。
+ *  - 快取鍵只含參數與影格數，不含時間；觸控裝置的上限至少取 CONSTRAINED_MIN_LIMIT_TIER（影格數仍跟實際階層）。
  *  - drawPart：執行期只用 drawImage／globalAlpha／globalCompositeOperation／平移縮放旋轉。
  *  - 貼地或直立由 DrawPartOptions.ground 明確標記（ADR 0039）：貼地零件的壓扁（ISO_SCALE_Y）由它導出；
  *    scaleY 只表示直立零件的拉長。零件光是不是貼地、新渲染器的畫家橋落在哪個平面，都讀這個標記。
@@ -92,8 +94,26 @@ export const PART_LEDGER_OWNER = 'vfxParts';
 /** 零件畫布被釋放（淘汰、清空、改倍率）時通知的對象；畫家橋用它立刻丟掉對應的貼圖（ADR 0041） */
 export type PartReleaseListener = (canvas: HTMLCanvasElement) => void;
 
+const BYTES_PER_PIXEL = 4;
+
+/** 烘焙尺寸與位元組（先淘汰判斷與實際建畫布共用這一份，不寫兩處） */
+function partMetrics(n: PartSpec, frameCount: number, scaleMul: number) {
+    const b = partBounds(n);
+    const s = partBakeScale(n) * scaleMul;
+    const pw = Math.max(1, Math.ceil(b.width * s));
+    const ph = Math.max(1, Math.ceil(b.height * s));
+    return { b, s, pw, ph, bytes: pw * ph * BYTES_PER_PIXEL * frameCount };
+}
+
+interface CacheEntry {
+    sprite: PartSprite;
+    /** 還活著的影格畫布；釋放（淘汰／清空／改倍率）後設為 null，不重複釋放 */
+    frames: HTMLCanvasElement[] | null;
+    readonly bytes: number;
+}
+
 export function createVFXPartStore(createSurface: PartSurfaceFactory = createCanvas, getTier: () => number = getQualityTier, constrained: boolean = isMemoryConstrainedDevice()) {
-    const cache = new Map<string, PartSprite>();
+    const cache = new Map<string, CacheEntry>();
     const stats = { hits: 0, misses: 0, evictions: 0 };
     /** 診斷用：依零件種類累計的未命中／擠出次數（tools/ui-e2e/lib/vfx-storm.mjs 讀） */
     const missesByKind: Record<string, number> = {};
@@ -103,9 +123,54 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     const releaseListeners = new Set<PartReleaseListener>();
     let ledger: MemoryLedgerSink | null = null;
 
+    function releaseEntry(entry: CacheEntry): void {
+        const fs = entry.frames;
+        if (!fs) return;
+        entry.frames = null;
+        bytes -= entry.bytes;
+        ledger?.remove(PART_LEDGER_OWNER, entry.bytes);
+        for (let i = 0; i < fs.length; i++) {
+            const c = fs[i];
+            for (const listener of releaseListeners) listener(c);
+            c.width = 0;
+            c.height = 0;
+        }
+    }
+
+    function evictOldest(): number {
+        const oldest = cache.keys().next().value;
+        if (oldest === undefined) return 0;
+        const old = cache.get(oldest)!;
+        cache.delete(oldest);
+        releaseEntry(old);
+        stats.evictions++;
+        const kind = /(?:^|\|)kind=([a-zA-Z]+)/.exec(oldest)?.[1] ?? '?';
+        evictionsByKind[kind] = (evictionsByKind[kind] ?? 0) + 1;
+        return old.bytes;
+    }
+
+    /** 給帳本的淘汰函式呼叫：由最舊開始淘汰，直到騰出 needBytes（至少留一筆） */
+    function evictBytes(needBytes: number): number {
+        let freed = 0;
+        while (freed < needBytes && cache.size > 1) {
+            const f = evictOldest();
+            if (f <= 0) break;
+            freed += f;
+        }
+        return freed;
+    }
+
     function clear(): void {
+        const entries = Array.from(cache.values());
         cache.clear();
-        bytes = 0;
+        for (let i = 0; i < entries.length; i++) releaseEntry(entries[i]);
+    }
+
+    function setLedger(sink: MemoryLedgerSink | null): void {
+        if (sink === ledger) return;
+        if (ledger && bytes > 0) ledger.remove(PART_LEDGER_OWNER, bytes);
+        ledger = sink;
+        if (ledger && bytes > 0) ledger.add(PART_LEDGER_OWNER, bytes);
     }
 
     function setBakeScale(scale: number): void {
@@ -116,29 +181,31 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         clear();
     }
 
-    function bake(n: PartSpec, frameCount: number, key: string, emblemRotation: number): PartSprite {
-        const b = partBounds(n);
-        const s = partBakeScale(n) * bakeScaleMul;
-        const pw = Math.max(1, Math.ceil(b.width * s));
-        const ph = Math.max(1, Math.ceil(b.height * s));
+    function bake(n: PartSpec, frameCount: number, key: string, emblemRotation: number, groundRotation: number, m: ReturnType<typeof partMetrics>): CacheEntry {
         const frames: HTMLCanvasElement[] = [];
         for (let f = 0; f < frameCount; f++) {
-            const { canvas, ctx } = createSurface(pw, ph);
-            ctx.setTransform(s, 0, 0, s, b.anchorX * s, b.anchorY * s);
-            bakePart(ctx, n, f, frameCount, emblemRotation, s);
+            const { canvas, ctx } = createSurface(m.pw, m.ph);
+            ctx.setTransform(m.s, 0, 0, m.s, m.b.anchorX * m.s, m.b.anchorY * m.s);
+            bakePart(ctx, n, f, frameCount, emblemRotation, m.s);
             if (bakeScaleMul !== 1) bakedScales.set(canvas, bakeScaleMul);
             frames.push(canvas);
         }
         const fps = basePartFps(n.kind) * (frameCount / baseFrameCount(n.kind));
-        return { frames, width: b.width, height: b.height, anchorX: b.anchorX, anchorY: b.anchorY, blend: partBlend(n), light: partLight(n), fps, bytes: pw * ph * 4 * frameCount, key };
+        const entry: CacheEntry = { sprite: null as unknown as PartSprite, frames, bytes: m.bytes };
+        let current = entry;
+        const sprite: PartSprite = {
+            get frames(): HTMLCanvasElement[] {
+                if (!current.frames) current = resolveEntry(n, groundRotation);
+                return current.frames!;
+            },
+            width: m.b.width, height: m.b.height, anchorX: m.b.anchorX, anchorY: m.b.anchorY,
+            blend: partBlend(n), light: partLight(n), fps, bytes: m.bytes, key,
+        };
+        entry.sprite = sprite;
+        return entry;
     }
 
-    /**
-     * @param groundRotation 貼地零件繪製時會再轉的角度（HexGeometry.alignRotation，FLAT 地圖為 0）。
-     *   有方向的法陣圖騰會另烘一張「圖騰反向轉」的版本，繪製旋轉後外框對齊格子、圖騰仍保持正向；其他零件忽略此參數。
-     */
-    function get(spec: PartSpec, groundRotation: number = 0): PartSprite {
-        const n = normalizePartSpec(spec);
+    function resolveEntry(n: PartSpec, groundRotation: number): CacheEntry {
         const tier = Math.max(0, Math.min(VFX_PARTS.MAX_BYTES_BY_TIER.length - 1, getTier()));
         const frameCount = frameCountForTier(n.kind, tier);
         const limitTier = constrained ? Math.max(tier, VFX_PARTS.CONSTRAINED_MIN_LIMIT_TIER) : tier;
@@ -153,20 +220,26 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         }
         stats.misses++;
         missesByKind[n.kind] = (missesByKind[n.kind] ?? 0) + 1;
-        const sprite = bake(n, frameCount, key, emblemRotation);
-        cache.set(key, sprite);
-        bytes += sprite.bytes;
-        while (cache.size > 1 && (cache.size > VFX_PARTS.MAX_ENTRIES_BY_TIER[limitTier] || bytes > VFX_PARTS.MAX_BYTES_BY_TIER[limitTier])) {
-            const oldest = cache.keys().next().value;
-            if (oldest === undefined) break;
-            const old = cache.get(oldest);
-            if (old) bytes -= old.bytes;
-            cache.delete(oldest);
-            stats.evictions++;
-            const kind = /(?:^|\|)kind=([a-zA-Z]+)/.exec(oldest)?.[1] ?? '?';
-            evictionsByKind[kind] = (evictionsByKind[kind] ?? 0) + 1;
+        const m = partMetrics(n, frameCount, bakeScaleMul);
+        const maxEntries = VFX_PARTS.MAX_ENTRIES_BY_TIER[limitTier];
+        const maxBytes = VFX_PARTS.MAX_BYTES_BY_TIER[limitTier];
+        while (cache.size > 0 && (cache.size + 1 > maxEntries || bytes + m.bytes > maxBytes)) {
+            evictOldest();
         }
-        return sprite;
+        ledger?.makeRoom(m.bytes);
+        const entry = bake(n, frameCount, key, emblemRotation, groundRotation, m);
+        cache.set(key, entry);
+        bytes += entry.bytes;
+        ledger?.add(PART_LEDGER_OWNER, entry.bytes);
+        return entry;
+    }
+
+    /**
+     * @param groundRotation 貼地零件繪製時會再轉的角度（HexGeometry.alignRotation，FLAT 地圖為 0）。
+     *   有方向的法陣圖騰會另烘一張「圖騰反向轉」的版本，繪製旋轉後外框對齊格子、圖騰仍保持正向；其他零件忽略此參數。
+     */
+    function get(spec: PartSpec, groundRotation: number = 0): PartSprite {
+        return resolveEntry(normalizePartSpec(spec), groundRotation).sprite;
     }
 
     return {
@@ -176,12 +249,11 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         stats: () => ({ ...stats }),
         statsByKind: () => ({ misses: { ...missesByKind }, evictions: { ...evictionsByKind } }),
         /** 診斷用：目前條目（鍵與位元組），依位元組由大到小 */
-        dump: () => Array.from(cache.values(), (sp) => ({ key: sp.key, bytes: sp.bytes })).sort((a, b) => b.bytes - a.bytes),
+        dump: () => Array.from(cache.values(), (e) => ({ key: e.sprite.key, bytes: e.bytes })).sort((a, b) => b.bytes - a.bytes),
         bakeScale: () => bakeScaleMul,
-        /** L0 殼（ADR 0041）：L1 實作淘汰與清空時通知、並把畫布歸零 */
         onRelease: (listener: PartReleaseListener): (() => void) => { releaseListeners.add(listener); return () => { releaseListeners.delete(listener); }; },
-        /** L0 殼（ADR 0041）：L1 實作烘焙前向帳本要空間 */
-        setLedger: (sink: MemoryLedgerSink | null): void => { ledger = sink; },
+        setLedger,
+        evictBytes,
         setBakeScale,
         clear,
     };

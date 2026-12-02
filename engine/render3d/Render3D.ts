@@ -1,8 +1,8 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  Render3D — 新渲染器的根（ADR 0037、0038）                 ║
-// ║  職責：持有 GL 畫布、後端、場景、相機、光、地塊、單位；    ║
-// ║        每幀依序建這一幀的資料 → 擺相機 → 畫 3D 場景 →      ║
-// ║        把主畫布清成透明、畫疊層與 HUD。                    ║
+// ║  Render3D — 新渲染器的根（ADR 0037、0038、0041）           ║
+// ║  職責：持有 GL 畫布、後端、記憶體帳本與載入排程器、場景、  ║
+// ║        相機、光、地塊、單位；每幀依序建這一幀的資料 → 擺相 ║
+// ║        機 → 畫 3D 場景 → 把主畫布清成透明、畫疊層與 HUD。  ║
 // ║  上游：engine/renderer.ts（Facade）在 ?r3d=1 時呼叫 draw； ║
 // ║        由 Render3DGate 延後載入，three.js 不進進入點。     ║
 // ║  [ARCH] 只讀不寫：模擬狀態、GameRenderer 持有的表現層系統  ║
@@ -19,6 +19,11 @@
 // ║  不變（runtime-smoke 另開一頁觸控的驗）；算出 sourceScale  ║
 // ║  時同步交給 vfxPartStore.setBakeScale，讓零件圖直接以目標  ║
 // ║  倍率烘焙，不存原尺寸再縮圖。                              ║
+// ║  [ARCH] 載入與記憶體治理（ADR 0041）：持有 LoadLedger 與   ║
+// ║  LoadScheduler；把 vfxPartStore 接上帳本並登記淘汰函式，   ║
+// ║  且經 vfxPartStore.onRelease 讓 BridgeTextures 隨來源釋放  ║
+// ║  立刻丟掉貼圖；BridgeTextures 與 UnitModelStore 的圖集皆   ║
+// ║  記進同一本帳；dispose 時解除監聽並 setLedger(null)。      ║
 // ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
 // ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
 // ║  painter 畫。                                              ║
@@ -37,7 +42,7 @@
 
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
 import { RENDER_QUALITY } from '../../constants';
-import { R3D_BRIDGE, R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
+import { R3D_BRIDGE, R3D_LOAD, R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
 import type { Camera, GameRenderer } from '../renderer';
@@ -46,7 +51,7 @@ import { BridgeFrame } from '../renderers/bridge/BridgeFrame';
 import { readHazardDirectMode, type HazardCheckStats, type HazardDirectModeKind } from '../renderers/bridge/HazardEmit';
 import type { RenderPipeline } from '../renderers/RenderPipeline';
 import { getRenderDpr, isMemoryConstrainedDevice } from '../renderers/RenderQuality';
-import { vfxPartStore } from '../renderers/vfxparts/VFXPartStore';
+import { PART_LEDGER_OWNER, vfxPartStore } from '../renderers/vfxparts/VFXPartStore';
 import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
 import { readBackendKnobs } from './backend/BackendKnobs';
 import { installUploadCounter, type UploadCounter, type UploadCounts } from './backend/UploadCounter';
@@ -55,6 +60,8 @@ import { BridgeLayer, type BridgeLayerInfo } from './bridge/BridgeLayer';
 import { BridgeTextures, type BridgeTextureStats } from './bridge/BridgeTextures';
 import { BiomeLook } from './lighting/BiomeLook';
 import { SceneLighting } from './lighting/SceneLighting';
+import { LoadLedger } from './loading/LoadLedger';
+import { LoadScheduler } from './loading/LoadScheduler';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { RevealZones, type RevealInput } from './scene/units/RevealZones';
 import { UnitLayer, type UnitLayerInfo } from './scene/units/UnitLayer';
@@ -141,6 +148,9 @@ export class Render3D {
     private readonly canvas: HTMLCanvasElement;
     private readonly backend: Backend;
     private readonly uploads: UploadCounter;
+    private readonly ledger = new LoadLedger(R3D_LOAD.PEAK_BYTES);
+    private readonly scheduler = new LoadScheduler({ maxFetch: R3D_LOAD.MAX_FETCH, ledger: this.ledger });
+    private readonly unbindPartRelease: () => void;
     private readonly scene = new Scene();
     private readonly camera = new OrthographicCamera();
     private readonly lighting = new SceneLighting();
@@ -209,10 +219,13 @@ export class Render3D {
                 this.uploads.endLoad();
             }
         };
-        this.unitModels = new UnitModelStore(uploadInLoadWindow);
+        vfxPartStore.setLedger(this.ledger);
+        this.ledger.registerEvictor(PART_LEDGER_OWNER, (need) => vfxPartStore.evictBytes(need));
+        this.unitModels = new UnitModelStore(uploadInLoadWindow, this.scheduler, this.ledger);
         this.units = new UnitLayer(this.unitModels);
+        this.bridgeTextures = new BridgeTextures(uploadInLoadWindow, () => this.sourceScale, undefined, this.ledger);
+        this.unbindPartRelease = vfxPartStore.onRelease((c) => this.bridgeTextures.release(c));
         this.updateSourceScale(getRenderDpr());
-        this.bridgeTextures = new BridgeTextures(uploadInLoadWindow, () => this.sourceScale);
         this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal);
         this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
@@ -220,6 +233,16 @@ export class Render3D {
         this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.bridge.group, this.trails.group, this.markers);
         this.bridgeCapture.setHazardMode(readHazardDirectMode(typeof location === 'undefined' ? '' : location.search));
         (window as unknown as { __R3D__?: Render3DProbe }).__R3D__ = this.createProbe();
+    }
+
+    /** 銷毀渲染器：解除零件釋放監聽、卸下帳本並釋放已持有的 GPU 資源 */
+    public dispose(): void {
+        this.unbindPartRelease();
+        vfxPartStore.setLedger(null);
+        this.bridgeTextures.dispose();
+        this.units.dispose();
+        this.unitModels.dispose();
+        this.canvas.remove();
     }
 
     /** 把 GL 畫布放進宿主元素（重複呼叫、換宿主都可以；不釋放任何資源） */

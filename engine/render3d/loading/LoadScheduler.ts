@@ -10,7 +10,7 @@
 // ║  不擋後面的（失敗計數，Promise 照樣 reject）。順序先到先做。║
 // ║  [ARCH] 新渲染器裡所有非同步資產（單位模型）只經這裡載入； ║
 // ║  tests/LoadReleaseContract.test.ts 擋繞過。                ║
-// ║  L0：只有型別與殼，實作是 L1（tests/LoadScheduler.test.ts）。║
+// ║  [ARCH] 驗收在 tests/LoadScheduler.test.ts。               ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { LoadLedger } from './LoadLedger';
@@ -47,22 +47,141 @@ export interface LoadSchedulerOptions {
     ledger: LoadLedger | null;
 }
 
-const NOT_YET = 'LoadScheduler：L1 實作';
+interface QueuedTask {
+    readonly job: LoadJob<unknown, unknown>;
+    readonly resolve: (value: unknown) => void;
+    readonly reject: (reason: unknown) => void;
+}
+
+interface ReadyTask {
+    readonly task: QueuedTask;
+    readonly fetched: unknown;
+}
 
 export class LoadScheduler {
-    constructor(public readonly options: LoadSchedulerOptions) {}
+    private readonly maxFetch: number;
+    private readonly ledger: LoadLedger | null;
+    private readonly byKey = new Map<string, Promise<unknown>>();
+    private readonly fetchQueue: QueuedTask[] = [];
+    private readonly processQueue: ReadyTask[] = [];
+    private activeFetches = 0;
+    private processingCount = 0;
+    private doneCount = 0;
+    private failedCount = 0;
+    private maxFetching = 0;
+    private maxProcessing = 0;
+
+    constructor(public readonly options: LoadSchedulerOptions) {
+        this.maxFetch = Math.max(1, Math.floor(options.maxFetch));
+        this.ledger = options.ledger;
+    }
 
     /** 排一件資產；同 key 回同一個 Promise */
-    public run<A, T>(_job: LoadJob<A, T>): Promise<T> {
-        throw new Error(NOT_YET);
+    public run<A, T>(job: LoadJob<A, T>): Promise<T> {
+        const existing = this.byKey.get(job.key);
+        if (existing) return existing as Promise<T>;
+        let resolve!: (value: unknown) => void;
+        let reject!: (reason: unknown) => void;
+        const promise = new Promise<T>((res, rej) => {
+            resolve = res as (value: unknown) => void;
+            reject = rej;
+        });
+        this.byKey.set(job.key, promise);
+        this.fetchQueue.push({ job: job as LoadJob<unknown, unknown>, resolve, reject });
+        this.pump();
+        return promise;
     }
 
     /** 沒有排隊、在抓、在 process 的 */
     public idle(): boolean {
-        throw new Error(NOT_YET);
+        return this.fetchQueue.length === 0
+            && this.activeFetches === 0
+            && this.processQueue.length === 0
+            && this.processingCount === 0;
     }
 
     public stats(): LoadSchedulerStats {
-        throw new Error(NOT_YET);
+        return {
+            queued: this.fetchQueue.length,
+            fetching: this.activeFetches + this.processQueue.length,
+            processing: this.processingCount,
+            done: this.doneCount,
+            failed: this.failedCount,
+            maxFetching: this.maxFetching,
+            maxProcessing: this.maxProcessing,
+        };
+    }
+
+    private pump(): void {
+        if (this.processingCount === 0 && this.processQueue.length > 0) {
+            const next = this.processQueue.shift()!;
+            this.startProcess(next);
+            return;
+        }
+        this.pumpFetch();
+    }
+
+    private pumpFetch(): void {
+        while (this.activeFetches + this.processQueue.length < this.maxFetch && this.fetchQueue.length > 0) {
+            const next = this.fetchQueue.shift()!;
+            this.startFetch(next);
+        }
+    }
+
+    private startFetch(task: QueuedTask): void {
+        this.activeFetches++;
+        const fetchingNow = this.activeFetches + this.processQueue.length;
+        if (fetchingNow > this.maxFetching) this.maxFetching = fetchingNow;
+        let promise: Promise<unknown>;
+        try {
+            promise = Promise.resolve(task.job.fetch());
+        } catch (err) {
+            promise = Promise.reject(err);
+        }
+        promise.then(
+            (fetched) => {
+                this.activeFetches--;
+                this.processQueue.push({ task, fetched });
+                this.pump();
+            },
+            (err) => {
+                this.activeFetches--;
+                this.failedCount++;
+                task.reject(err);
+                this.pump();
+            },
+        );
+    }
+
+    private startProcess(ready: ReadyTask): void {
+        this.processingCount = 1;
+        if (this.processingCount > this.maxProcessing) this.maxProcessing = this.processingCount;
+        this.pumpFetch();
+        void this.runProcess(ready);
+    }
+
+    private async runProcess(ready: ReadyTask): Promise<void> {
+        const { task, fetched } = ready;
+        let release: (() => void) | null = null;
+        try {
+            if (this.ledger) {
+                this.ledger.makeRoom(task.job.transientBytes);
+                release = this.ledger.beginTransient(task.job.transientBytes);
+            }
+            const result = await task.job.process(fetched);
+            release?.();
+            release = null;
+            this.processingCount = 0;
+            this.doneCount++;
+            task.resolve(result);
+            this.pump();
+        } catch (err) {
+            release?.();
+            release = null;
+            this.processingCount = 0;
+            this.failedCount++;
+            task.reject(err);
+            this.pump();
+        }
     }
 }

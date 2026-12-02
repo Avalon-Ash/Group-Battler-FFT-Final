@@ -510,6 +510,12 @@ export const R3D_LOAD = {
      * 記的是新渲染器自己持有的 CPU 來源（零件畫布、解碼圖）與 GPU 副本（貼圖、renderbuffer）。
      */
     PEAK_BYTES: 192 * 1024 * 1024,
+    /**
+     * 單一單位模型（glb）在 process 期間的暫存估計（位元組）：
+     * 依賴匯出管線（tools/assets/blender/export_unit_glb.py，單檔約 2.1 MB）與單位圖集解碼
+     * （1024×1024 RGBA＝4 MiB，連同原始檔與合併前幾何副本估 12 MiB）。
+     */
+    UNIT_MODEL_TRANSIENT_BYTES: 12 * 1024 * 1024,
 } as const;
 
 /**

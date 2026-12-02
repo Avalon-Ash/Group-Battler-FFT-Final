@@ -41,7 +41,7 @@ describe('LoadLedger（ADR 0041）', () => {
         const s = ledger.stats();
         expect(s.resident + 40 * MB).toBeLessThanOrEqual(100 * MB);
         expect(s.evictions).toBe(1);
-        expect(s.byOwner.a).toBe(40 * MB);
+        expect(s.byOwner.a).toBe(20 * MB); // 要騰 30：假擁有者一次丟 20，丟兩塊
         expect(s.byOwner.b).toBe(30 * MB);
     });
 
