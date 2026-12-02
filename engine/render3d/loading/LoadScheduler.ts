@@ -1,0 +1,68 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  LoadScheduler — 非同步資產的載入排程（ADR 0041）          ║
+// ║  職責：一件資產分兩段：fetch（網路，可並行）與 process     ║
+// ║        （解碼、合併、上傳、釋放來源，同時只有一件）。      ║
+// ║  [ARCH] 不變式：process 同時 ≤ 1；「在抓」加「抓好等       ║
+// ║  process」≤ maxFetch（抓好的原始資料不在記憶體裡排隊）。   ║
+// ║  [ARCH] process 開始前向帳本 makeRoom(transientBytes) 並   ║
+// ║  beginTransient，結束（成功或丟例外）一定釋放。            ║
+// ║  [ARCH] 同一個 key 只跑一次，回同一個 Promise；一件失敗    ║
+// ║  不擋後面的（失敗計數，Promise 照樣 reject）。順序先到先做。║
+// ║  [ARCH] 新渲染器裡所有非同步資產（單位模型）只經這裡載入； ║
+// ║  tests/LoadReleaseContract.test.ts 擋繞過。                ║
+// ║  L0：只有型別與殼，實作是 L1（tests/LoadScheduler.test.ts）。║
+// ╚══════════════════════════════════════════════════════════╝
+
+import type { LoadLedger } from './LoadLedger';
+
+export interface LoadJob<A, T> {
+    /** 去重用：同一個 key 只跑一次 */
+    readonly key: string;
+    /** process 期間的暫存估計（位元組），進帳本的 transient */
+    readonly transientBytes: number;
+    /** 網路那一段（可並行） */
+    readonly fetch: () => Promise<A>;
+    /** 解碼到釋放來源那一段（同時只有一件） */
+    readonly process: (fetched: A) => Promise<T> | T;
+}
+
+export interface LoadSchedulerStats {
+    /** 還沒開始抓的 */
+    queued: number;
+    /** 在抓或抓好等 process 的 */
+    fetching: number;
+    /** 在 process 的（0 或 1） */
+    processing: number;
+    done: number;
+    failed: number;
+    /** 歷史最大值：驗收用 */
+    maxFetching: number;
+    maxProcessing: number;
+}
+
+export interface LoadSchedulerOptions {
+    /** 「在抓」加「抓好等 process」的上限（R3D_LOAD.MAX_FETCH） */
+    maxFetch: number;
+    /** 帳本；null＝不記帳（測試或沒有帳本的頁面） */
+    ledger: LoadLedger | null;
+}
+
+const NOT_YET = 'LoadScheduler：L1 實作';
+
+export class LoadScheduler {
+    constructor(public readonly options: LoadSchedulerOptions) {}
+
+    /** 排一件資產；同 key 回同一個 Promise */
+    public run<A, T>(_job: LoadJob<A, T>): Promise<T> {
+        throw new Error(NOT_YET);
+    }
+
+    /** 沒有排隊、在抓、在 process 的 */
+    public idle(): boolean {
+        throw new Error(NOT_YET);
+    }
+
+    public stats(): LoadSchedulerStats {
+        throw new Error(NOT_YET);
+    }
+}

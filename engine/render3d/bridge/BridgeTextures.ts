@@ -143,6 +143,14 @@ export class BridgeTextures {
         }
     }
 
+    /**
+     * 來源圖被它的擁有者釋放了（VFXPartStore.onRelease，ADR 0041）：立刻 dispose 對應的貼圖、算一次釋放；
+     * 沒有對應的貼圖就什麼都不做。L0 殼，L1 實作。
+     */
+    public release(_image: CanvasImageSource): void {
+        throw new Error('BridgeTextures.release：L1 實作');
+    }
+
     /** context 還原後呼叫：全部丟掉（算釋放），下一幀照第一次用到重新上傳 */
     public invalidate(): void {
         this.evictions += this.cache.size;

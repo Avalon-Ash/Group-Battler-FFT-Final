@@ -76,6 +76,22 @@ export function getPartSourceScale(image: CanvasImageSource): number {
     return bakedScales.get(image) ?? 1;
 }
 
+/**
+ * 新渲染器的記憶體帳本在零件快取這一側看到的介面（ADR 0041；實作是 engine/render3d/loading/LoadLedger）。
+ * 烘焙前 makeRoom(新零件的位元組)、烘完 add、淘汰或清空時 remove；owner 固定是 PART_LEDGER_OWNER。
+ */
+export interface MemoryLedgerSink {
+    makeRoom(bytes: number): boolean;
+    add(owner: string, bytes: number): void;
+    remove(owner: string, bytes: number): void;
+}
+
+/** 零件快取在帳本裡的擁有者名稱 */
+export const PART_LEDGER_OWNER = 'vfxParts';
+
+/** 零件畫布被釋放（淘汰、清空、改倍率）時通知的對象；畫家橋用它立刻丟掉對應的貼圖（ADR 0041） */
+export type PartReleaseListener = (canvas: HTMLCanvasElement) => void;
+
 export function createVFXPartStore(createSurface: PartSurfaceFactory = createCanvas, getTier: () => number = getQualityTier, constrained: boolean = isMemoryConstrainedDevice()) {
     const cache = new Map<string, PartSprite>();
     const stats = { hits: 0, misses: 0, evictions: 0 };
@@ -84,6 +100,8 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     const evictionsByKind: Record<string, number> = {};
     let bytes = 0;
     let bakeScaleMul = 1;
+    const releaseListeners = new Set<PartReleaseListener>();
+    let ledger: MemoryLedgerSink | null = null;
 
     function clear(): void {
         cache.clear();
@@ -160,6 +178,10 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         /** 診斷用：目前條目（鍵與位元組），依位元組由大到小 */
         dump: () => Array.from(cache.values(), (sp) => ({ key: sp.key, bytes: sp.bytes })).sort((a, b) => b.bytes - a.bytes),
         bakeScale: () => bakeScaleMul,
+        /** L0 殼（ADR 0041）：L1 實作淘汰與清空時通知、並把畫布歸零 */
+        onRelease: (listener: PartReleaseListener): (() => void) => { releaseListeners.add(listener); return () => { releaseListeners.delete(listener); }; },
+        /** L0 殼（ADR 0041）：L1 實作烘焙前向帳本要空間 */
+        setLedger: (sink: MemoryLedgerSink | null): void => { ledger = sink; },
         setBakeScale,
         clear,
     };

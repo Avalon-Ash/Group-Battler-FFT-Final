@@ -498,6 +498,21 @@ export const R3D_BRIDGE = {
 } as const;
 
 /**
+ * 載入流程（ADR 0041）。
+ * 不變式：非同步資產的「解碼到釋放來源」同時只有一件；抓檔（網路）可以並行，但抓好還沒處理的也算在抓檔名額裡，
+ * 免得抓好的原始資料在記憶體裡排隊。
+ */
+export const R3D_LOAD = {
+    /** 同時在抓或抓好等處理的資產上限（網路並行 2～3 個就夠吃滿頻寬，再多只是把原始資料堆在記憶體） */
+    MAX_FETCH: 2,
+    /**
+     * 帳本的峰值上限（位元組）：沿用過關表「記憶體」列的換場峰值 192 MiB（MEASUREMENT.md §9 的 LIMITS），不新訂。
+     * 記的是新渲染器自己持有的 CPU 來源（零件畫布、解碼圖）與 GPU 副本（貼圖、renderbuffer）。
+     */
+    PEAK_BYTES: 192 * 1024 * 1024,
+} as const;
+
+/**
  * 世界（GL 畫布）的繪製解析度。主畫布（疊層與 HUD）的 DPR 仍由 getRenderDpr 決定（上限 RENDER_QUALITY.MAX_DPR）；
  * GL 畫布的 CSS 尺寸跟主畫布一樣，緩衝較小時由瀏覽器放大。
  */
