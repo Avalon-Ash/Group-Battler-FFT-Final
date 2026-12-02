@@ -34,6 +34,7 @@
     "r3d:bench-gate": "node tools/ui-e2e/r3d-bench-gate.mjs",
     "r3d:bench-gate:worst": "node tools/ui-e2e/r3d-bench-gate.mjs --only=u40ult",
     "r3d:xray-check": "node tools/ui-e2e/r3d-xray-check.mjs",
+    "r3d:load-check": "node tools/ui-e2e/r3d-load-check.mjs",
     "r3d:hazard-check": "node tools/ui-e2e/r3d-hazard-check.mjs",
     "r3d:hazard-order": "node tools/ui-e2e/r3d-hazard-order.mjs",
     "r3d:drape-clip": "node tools/ui-e2e/r3d-drape-clip.mjs",

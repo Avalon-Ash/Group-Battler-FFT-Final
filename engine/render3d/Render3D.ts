@@ -62,6 +62,7 @@ import { BiomeLook } from './lighting/BiomeLook';
 import { SceneLighting } from './lighting/SceneLighting';
 import { LoadLedger } from './loading/LoadLedger';
 import { LoadScheduler } from './loading/LoadScheduler';
+import type { WorldGateReport } from './loading/WorldGate';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { RevealZones, type RevealInput } from './scene/units/RevealZones';
 import { UnitLayer, type UnitLayerInfo } from './scene/units/UnitLayer';
@@ -111,6 +112,8 @@ interface Render3DProbe {
         /** 危害區直出的模式（HazardDirectMode）與檢查模式的累計比對結果 */
         hazardDirect: { mode: HazardDirectModeKind; check: HazardCheckStats };
     };
+    /** 載入閘門的報告（ADR 0041，L2）；閘門還沒開始等是 null。L0 殼：永遠 null */
+    load(): WorldGateReport | null;
     /** 每幀各段的平均耗時（毫秒；resetTiming 之後累計）：記錄端 capture、橋同步、three 提交 */
     timing(): { frames: number; captureMs: number; bridgeSyncMs: number; renderMs: number };
     resetTiming(): void;
@@ -352,6 +355,7 @@ export class Render3D {
             get frames() {
                 return self.frames;
             },
+            load: () => null,
             info: () => {
                 const loss = this.backend.lossCounts();
                 const look = this.biomeLook.describe();

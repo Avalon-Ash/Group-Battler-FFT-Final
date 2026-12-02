@@ -52,6 +52,17 @@ export const UNIT_MODEL_FILES: Record<Team, Record<Role, Readonly<Partial<Record
     },
 };
 
+/** 型錄裡的所有模型檔（去重、排序）：載入流程的必備清單由它導出（ADR 0041） */
+export function unitModelManifest(): string[] {
+    const files = new Set<string>();
+    for (const byRole of Object.values(UNIT_MODEL_FILES)) {
+        for (const byBody of Object.values(byRole)) {
+            for (const f of Object.values(byBody)) if (f) files.add(f);
+        }
+    }
+    return [...files].sort();
+}
+
 /** 這個模型檔是哪個職業的（載入時查動作表用）；型錄裡沒有這個檔回 null */
 export function unitModelRole(file: string): Role | null {
     for (const byRole of Object.values(UNIT_MODEL_FILES)) {

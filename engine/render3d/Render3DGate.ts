@@ -14,6 +14,7 @@
 
 import { RENDER_QUALITY } from '../../constants';
 import type { Render3D } from './Render3D';
+import type { WorldGateReport } from './loading/WorldGate';
 
 let instance: Render3D | 'pending' | null = null;
 let host: HTMLElement | null = null;
@@ -51,6 +52,15 @@ export function isRender3DRequested(): boolean {
 
 export function getRender3D(): Render3D | 'pending' | null {
     return instance;
+}
+
+/**
+ * 世界閘門（ADR 0041 第 7 條，L2）：開機流程與量測頁在開展示局或回放之前 await 它。
+ * 沒要求新渲染器（或建立失敗）時立刻回 null；要求了就等渲染器建好、必備清單載完（含著色器暖機）或逾時，回報告。
+ * 只擋「戰鬥從什麼時候開始」，不碰模擬（ADR 0027）。L0 殼：現在立刻回 null，L2 實作。
+ */
+export function whenWorldReady(): Promise<WorldGateReport | null> {
+    return Promise.resolve(null);
 }
 
 /** GL 畫布要放進去的元素（components/GameCanvas 給的）；null＝元素被拿掉 */
