@@ -36,6 +36,10 @@
 | :-- | :-- | --: | :-- | :-- | :-- |
 | M1 | 新渲染器在受限裝置上讓 `VFXPartStore` 直接以 `sourceScale` 烘（零件圖本來就會被縮到這個大小） | 約 178 → 40 MB | 中：舊管線也讀這個 store，只能在 r3d 受限路徑改；縮圖演算法從「先大後縮」變「直接小」，邊緣可能不同 | 手機板盲評同一幀；`r3d:capture-check`；舊管線 `perf:guard` 12 個數字不變 | 一個開關（受限裝置的烘焙倍率）改回 1 |
 | M2 | 橋上傳完就把該零件的 2D 畫布丟掉，之後要時再烘 | 約 178 → 接近 0（加重烘的峰值） | 中高：零件戰鬥中才烘、閒置又釋放，丟掉會讓重烘變多，首次上傳每秒 8～16 次的警告會變重 | 同上，另量 1% low 與上傳次數 | 同上 |
-| M3 | `TerrainLoopAtlas.bakeLiquid` 在新渲染器下不烘（新渲染器沒有畫液面） | 約 15 MB | 低 | `runtime-smoke --query=r3d=1`、舊管線不受影響 | 一行條件 |
+| M3 | ~~`TerrainLoopAtlas.bakeLiquid` 在新渲染器下不烘~~ **不成立（12-02 Neon 查到）**：FIRE 危害區經畫家橋 → `HazardPainter` → `SurfacePainter.liquidPlacement` 仍用液面圖集 | 約 15 MB | — | `runtime-smoke --query=r3d=1`、舊管線不受影響 | 一行條件 |
 
 M1 對準最大的一塊、而且不碰舊管線，主席建議先做 M1＋M3。**這些都是推測能減少當掉，沒有證據說當掉是記憶體造成的**：要等手機的 soak／reload 回報。
+
+## 4. 後續（12-02 清晨）
+
+使用者同意做 M1＋M3。M3 前提不成立（見上表）。M1 由 Neon high 實作（分支 `wip/m1-bake-scale`，`77a0699d`）：lint、test 過，但進入點超出預算 58 bytes（257,558 > 257,500），照規則停下；實機驗收（ios:sim 畫布記帳、smoke、capture-check、perf:guard）都還沒跑。要先從首屏騰出空間再接著做。
