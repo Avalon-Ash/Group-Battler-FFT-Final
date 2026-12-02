@@ -160,8 +160,7 @@ class InstanceSet {
         const tint = new InstancedBufferAttribute(new Float32Array(next * COLOR_ATTR_SIZE), COLOR_ATTR_SIZE).setUsage(DynamicDrawUsage);
         unit.array.set(this.unit.array);
         tint.array.set(this.tint.array);
-        // 換掉的實例屬性不留在 GPU：整個幾何的 VAO 重建，舊的緩衝由 three 隨屬性釋放
-        if (this.capacity > 0) this.geometry.dispose();
+        // 不呼叫 geometry.dispose：頂點屬性和原型共用，會把別人正在用的緩衝也刪掉；換下來的小緩衝隨物件回收
         this.unit = unit as InstancedBufferAttribute;
         this.tint = tint as InstancedBufferAttribute;
         this.geometry.setAttribute('aUnit', this.unit);
