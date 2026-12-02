@@ -213,11 +213,12 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
             {(aimed || shownBlock) && (
                 <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-2 p-4" style={{ zIndex: UI_Z.HUD }}>
                     {aimed && (
-                        <div data-testid="play-aim-hint" className={cn('pointer-events-auto rounded-ui-pill flex items-center gap-2 py-1 pl-3 pr-1 text-ui-label text-fg-secondary', shell)}>
+                        <div data-testid="play-aim-hint" className={cn('rounded-ui-pill flex items-center gap-2 py-1 pl-3 pr-1 text-ui-label text-fg-secondary', shell)}>
                             <span className="text-fg-primary">{aimed.name}</span>
                             <span>{isCoarsePointer() ? PLAY_TEXT.AIM_HINT_TOUCH : `${PLAY_TEXT.AIM_HINT_TOUCH} · ${PLAY_TEXT.AIM_HINT_KEYS}`}</span>
                             <IconButton
                                 data-testid="play-aim-cancel"
+                                className="pointer-events-auto"
                                 label={PLAY_TEXT.AIM_CANCEL}
                                 size="sm"
                                 variant="ghost"
