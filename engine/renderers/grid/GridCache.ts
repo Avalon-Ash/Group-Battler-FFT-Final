@@ -74,8 +74,55 @@ export function getEdgeTable(layout: HexLayout): EdgeTable {
     return table;
 }
 
+const edgeMaskScratch = new Float32Array(EDGE_COUNT);
+
+/**
+ * 計算單格六條邊（索引對應 HexGeometry.getVertices 的邊 i：頂點 i → i+1，經 getEdgeTable 對到鄰格方向）
+ * 的鄰格高度落差（純函式；heightAt 對不存在的格回傳 undefined）：
+ * - 有鄰格：h − 鄰格高度（正＝鄰格較低／崖落差，0＝平地，負＝鄰格較高）
+ * - 沒有鄰格（邊界格）：回傳 voidDrop（預設 TERRAIN_SKIN.edge.minStep，沿用舊管線把邊界無鄰格視為崖落差、
+ *   不視為較高鄰格的規則；呼叫端可傳自訂 voidDrop 區分有限高差與虛空）。
+ * 舊管線 computeEdgeMask 與新渲染器 TerrainMesh 共用此函式，鄰格判定只定義在此。
+ */
+export function computeEdgeDrops(
+    q: number,
+    r: number,
+    h: number,
+    layout: HexLayout,
+    heightAt: (q: number, r: number) => number | undefined,
+    out?: number[],
+    voidDrop?: number,
+): number[];
+export function computeEdgeDrops(
+    q: number,
+    r: number,
+    h: number,
+    layout: HexLayout,
+    heightAt: (q: number, r: number) => number | undefined,
+    out: Float32Array,
+    voidDrop?: number,
+): Float32Array;
+export function computeEdgeDrops(
+    q: number,
+    r: number,
+    h: number,
+    layout: HexLayout,
+    heightAt: (q: number, r: number) => number | undefined,
+    out: number[] | Float32Array = new Array<number>(EDGE_COUNT),
+    voidDrop: number = TERRAIN_SKIN.edge.minStep,
+): number[] | Float32Array {
+    const table = getEdgeTable(layout);
+    for (let i = 0; i < EDGE_COUNT; i++) {
+        const dir = HexMath.directions[table.edgeToDir[i]];
+        const nh = heightAt(q + dir.q, r + dir.r);
+        out[i] = nh === undefined ? voidDrop : h - nh;
+    }
+    return out;
+}
+
 /**
  * 計算單格的 6-bit 鄰格高度遮罩（純函式；heightAt 對不存在的格回傳 undefined）。
+ * 鄰格查詢與高度差由 computeEdgeDrops 統一計算。
  */
 export function computeEdgeMask(
     q: number,
@@ -86,13 +133,13 @@ export function computeEdgeMask(
     minStep: number = TERRAIN_SKIN.edge.minStep
 ): number {
     const table = getEdgeTable(layout);
+    // 舊管線規則：邊界沒有鄰格時，前側視為崖落差（>= minStep）、背側不視為較高鄰格（不 <= -minStep）
+    const drops = computeEdgeDrops(q, r, h, layout, heightAt, edgeMaskScratch, Math.max(minStep, 1));
     let mask = 0;
     for (let i = 0; i < EDGE_COUNT; i++) {
-        const dir = HexMath.directions[table.edgeToDir[i]];
-        const nh = heightAt(q + dir.q, r + dir.r);
         if (table.edgeIsFront[i]) {
-            if (nh === undefined || h - nh >= minStep) mask |= 1 << i;
-        } else if (nh !== undefined && nh - h >= minStep) {
+            if (drops[i] >= minStep) mask |= 1 << i;
+        } else if (drops[i] <= -minStep) {
             mask |= 1 << i;
         }
     }

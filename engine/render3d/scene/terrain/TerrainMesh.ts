@@ -1,11 +1,13 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  TerrainMesh — 地塊：一個 InstancedMesh 的六角柱           ║
 // ║  職責：每幀照舊管線排好的 TERRAIN op 更新每根柱子的位置、  ║
-// ║        柱深與亮度；回報戰場的中心與半徑給主光的陰影相機。  ║
+// ║        柱深、亮度與六向鄰格落差；回報戰場的中心與半徑給    ║
+// ║        主光的陰影相機。                                    ║
 // ║  上游：RenderPipeline.worldOps（GridRenderStrategy 提交的  ║
 // ║        TERRAIN op：op.ty＝格心 py＋轉場位移＋漂浮位移＋    ║
 // ║        崩塌掉落，op.th＝地形高度，op.z＜0＝崩塌中）；戰場  ║
-// ║        範圍看 GridCache.tileList；六角外形來自 HexGeometry。║
+// ║        範圍看 GridCache.tileList；六角外形來自 HexGeometry；║
+// ║        六向鄰格落差共用 GridCache.computeEdgeDrops。        ║
 // ║  [ARCH] 座標協議 RenderSpec §15「地塊」：漂浮、崩塌、轉場  ║
 // ║  落下都不在這裡算，位置只經 WorldSpace.fromTileOp（螢幕    ║
 // ║  位移換成高度），所以和舊管線同一個時間點對得上；不查      ║
@@ -17,9 +19,12 @@
 // ║  [ARCH] 配色不在這裡定：頂面、格線（倒角）、側面各一個     ║
 // ║  材質（三次繪製，不再多），底色、格線發的光與每格亮度雜訊   ║
 // ║  的幅度由 BiomeLook 給（setLook）；側面地層、頂面圖樣、     ║
-// ║  暗縫的著色在 TerrainShading。instance 的顏色              ║
+// ║  暗縫與崖邊效果的著色在 TerrainShading。instance 的顏色    ║
 // ║  ＝崩塌淡出 × 每格雜訊（格座標的雜湊，engine/math/hash）；  ║
-// ║  instance 屬性 aTile＝兩個地層交界的每柱抖動（同一個雜湊）。║
+// ║  instance 屬性 aTile＝兩個地層交界的每柱抖動（同一個雜湊），║
+// ║  aDropA／aDropB＝六條邊往外相鄰柱頂的高度落差（場景單位；   ║
+// ║  由本幀站立 TERRAIN op 的頂面高度經 computeEdgeDrops 算，   ║
+// ║  地圖改高、漂浮、轉場、崩塌每幀自動同步）。                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
@@ -28,7 +33,7 @@ import { R3D_TILE } from '../../../../constants/render3d';
 import type { HexLayout } from '../../../../types';
 import { HexGeometry } from '../../../graphics/utils/HexGeometry';
 import { floatXorHash2 } from '../../../math/hash';
-import type { CachedTile } from '../../../renderers/grid/GridCache';
+import { computeEdgeDrops, type CachedTile } from '../../../renderers/grid/GridCache';
 import { RenderOpType, terrainFallFade, type RenderOpsView } from '../../../renderers/RenderList';
 import type { MapConfig } from '../../../utils';
 import type { LookState } from '../../lighting/BiomeLook';
@@ -44,41 +49,63 @@ const SIDE = 2;
 const RIM_Y = -R3D_TILE.RIM_DROP / R3D_TILE.BASE_DEPTH;
 /** 地層交界抖動的兩個 instance 值（aTile）各佔幾個分量 */
 const TILE_ATTR_SIZE = 2;
+/** 六條邊的鄰格落差拆成兩個 vec3 instance 屬性（aDropA＝邊 0..2、aDropB＝邊 3..5） */
+const DROP_ATTR_SIZE = 3;
+const EDGE_COUNT = 6;
+/** 格座標整數鍵的平移與跨距（與 TerrainRenderer 同規格；避免每幀字串配置） */
+const TILE_KEY_OFFSET = 1024;
+const TILE_KEY_SPAN = 2048;
+
+function tileKey(q: number, r: number): number {
+    return (q + TILE_KEY_OFFSET) * TILE_KEY_SPAN + (r + TILE_KEY_OFFSET);
+}
+
+interface PrismEdge {
+    a: Vector3;
+    b: Vector3;
+    nx: number;
+    nz: number;
+    apothem: number;
+}
 
 /**
  * 單位六角柱：頂面在 y＝0，底在 y＝−1（柱深由 instance 的 Y 縮放決定）。
  * 頂面內縮到 TOP_INSET（中心的頂點色 1、邊上 TOP_EDGE_SHADE），外圈一圈往下斜的倒角當格線（自己一個材質）；
  * 側面的頂點色由上到下從 SIDE_TOP_SHADE 降到 SIDE_BOTTOM_SHADE（烘進頂點的接觸遮蔽）。
- * 頂點屬性 aEdge：倒角內緣 0、外緣 1（格線外側的暗縫用），其餘都是 0。
+ * 頂點屬性 aEdge：倒角內緣 0、外緣 1（格線外側的暗縫用），其餘都是 0；aFace：所屬邊索引 0..5（側面與倒角讀對應鄰格落差）。
  * 倒角的落差寫在單位柱裡，會跟著柱深縮放：以最淺的柱深（BASE_DEPTH）為準是 RIM_DROP，高台的倒角略深。
  */
-function buildPrism(layout: HexLayout): BufferGeometry {
+function buildPrism(layout: HexLayout): { geometry: BufferGeometry; edges: PrismEdge[] } {
     const corners = HexGeometry.getVertices(HEX_SIZE, false, layout).map((v) => WorldSpace.fromUnprojected(v.x, v.y, 0, new Vector3()));
     const positions: number[] = [];
     const normals: number[] = [];
     const colors: number[] = [];
     const edgeness: number[] = [];
-    const push = (x: number, y: number, z: number, nx: number, ny: number, nz: number, shade: number, edge = 0) => {
+    const faces: number[] = [];
+    const push = (x: number, y: number, z: number, nx: number, ny: number, nz: number, shade: number, face: number, edge = 0) => {
         positions.push(x, y, z);
         normals.push(nx, ny, nz);
         colors.push(shade, shade, shade);
         edgeness.push(edge);
+        faces.push(face);
     };
     const inset = R3D_TILE.TOP_INSET;
     const rimY = RIM_Y;
-    const edges = corners.map((a, i) => {
+    const edges: PrismEdge[] = corners.map((a, i) => {
         const b = corners[(i + 1) % corners.length];
         // 外法線是這條邊中點的方向；apothem＝中心到邊的距離
         const apothem = Math.hypot(a.x + b.x, a.z + b.z) / 2;
         return { a, b, nx: (a.x + b.x) / 2 / apothem, nz: (a.z + b.z) / 2 / apothem, apothem };
     });
-    for (const { a, b } of edges) {
-        push(0, 0, 0, 0, 1, 0, 1);
-        push(b.x * inset, 0, b.z * inset, 0, 1, 0, R3D_TILE.TOP_EDGE_SHADE);
-        push(a.x * inset, 0, a.z * inset, 0, 1, 0, R3D_TILE.TOP_EDGE_SHADE);
+    for (let i = 0; i < edges.length; i++) {
+        const { a, b } = edges[i];
+        push(0, 0, 0, 0, 1, 0, 1, i);
+        push(b.x * inset, 0, b.z * inset, 0, 1, 0, R3D_TILE.TOP_EDGE_SHADE, i);
+        push(a.x * inset, 0, a.z * inset, 0, 1, 0, R3D_TILE.TOP_EDGE_SHADE, i);
     }
     const topVertices = positions.length / VERTEX_SIZE;
-    for (const { a, b, nx, nz, apothem } of edges) {
+    for (let i = 0; i < edges.length; i++) {
+        const { a, b, nx, nz, apothem } = edges[i];
         // 倒角：從內縮的頂面邊斜到外緣；法線往外傾，受光和頂面不同
         // 法線照「單位柱裡」的斜度算（落差 −rimY）：instance 的 Y 縮放會由 three 的法線變換換回實際斜度
         const run = apothem * (1 - inset);
@@ -87,33 +114,35 @@ function buildPrism(layout: HexLayout): BufferGeometry {
         const rx = (nx * drop) / tilt;
         const ry = run / tilt;
         const rz = (nz * drop) / tilt;
-        push(a.x * inset, 0, a.z * inset, rx, ry, rz, 1);
-        push(b.x * inset, 0, b.z * inset, rx, ry, rz, 1);
-        push(b.x, rimY, b.z, rx, ry, rz, 1, 1);
-        push(a.x * inset, 0, a.z * inset, rx, ry, rz, 1);
-        push(b.x, rimY, b.z, rx, ry, rz, 1, 1);
-        push(a.x, rimY, a.z, rx, ry, rz, 1, 1);
+        push(a.x * inset, 0, a.z * inset, rx, ry, rz, 1, i);
+        push(b.x * inset, 0, b.z * inset, rx, ry, rz, 1, i);
+        push(b.x, rimY, b.z, rx, ry, rz, 1, i, 1);
+        push(a.x * inset, 0, a.z * inset, rx, ry, rz, 1, i);
+        push(b.x, rimY, b.z, rx, ry, rz, 1, i, 1);
+        push(a.x, rimY, a.z, rx, ry, rz, 1, i, 1);
     }
     const rimEnd = positions.length / VERTEX_SIZE;
-    for (const { a, b, nx, nz } of edges) {
+    for (let i = 0; i < edges.length; i++) {
+        const { a, b, nx, nz } = edges[i];
         const top = R3D_TILE.SIDE_TOP_SHADE;
         const bottom = R3D_TILE.SIDE_BOTTOM_SHADE;
-        push(a.x, rimY, a.z, nx, 0, nz, top);
-        push(b.x, rimY, b.z, nx, 0, nz, top);
-        push(b.x, -1, b.z, nx, 0, nz, bottom);
-        push(a.x, rimY, a.z, nx, 0, nz, top);
-        push(b.x, -1, b.z, nx, 0, nz, bottom);
-        push(a.x, -1, a.z, nx, 0, nz, bottom);
+        push(a.x, rimY, a.z, nx, 0, nz, top, i);
+        push(b.x, rimY, b.z, nx, 0, nz, top, i);
+        push(b.x, -1, b.z, nx, 0, nz, bottom, i);
+        push(a.x, rimY, a.z, nx, 0, nz, top, i);
+        push(b.x, -1, b.z, nx, 0, nz, bottom, i);
+        push(a.x, -1, a.z, nx, 0, nz, bottom, i);
     }
-    const geo = new BufferGeometry();
-    geo.setAttribute('position', new Float32BufferAttribute(positions, VERTEX_SIZE));
-    geo.setAttribute('normal', new Float32BufferAttribute(normals, VERTEX_SIZE));
-    geo.setAttribute('color', new Float32BufferAttribute(colors, VERTEX_SIZE));
-    geo.setAttribute('aEdge', new Float32BufferAttribute(edgeness, 1));
-    geo.addGroup(0, topVertices, TOP);
-    geo.addGroup(topVertices, rimEnd - topVertices, RIM);
-    geo.addGroup(rimEnd, positions.length / VERTEX_SIZE - rimEnd, SIDE);
-    return geo;
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, VERTEX_SIZE));
+    geometry.setAttribute('normal', new Float32BufferAttribute(normals, VERTEX_SIZE));
+    geometry.setAttribute('color', new Float32BufferAttribute(colors, VERTEX_SIZE));
+    geometry.setAttribute('aEdge', new Float32BufferAttribute(edgeness, 1));
+    geometry.setAttribute('aFace', new Float32BufferAttribute(faces, 1));
+    geometry.addGroup(0, topVertices, TOP);
+    geometry.addGroup(topVertices, rimEnd - topVertices, RIM);
+    geometry.addGroup(rimEnd, positions.length / VERTEX_SIZE - rimEnd, SIDE);
+    return { geometry, edges };
 }
 
 export class TerrainMesh {
@@ -135,6 +164,9 @@ export class TerrainMesh {
     ];
     /** 每根柱子兩個地層交界的抖動（−1～1），照 instance 順序；跟著 mesh 一起重建 */
     private tileAttr: InstancedBufferAttribute | null = null;
+    /** 每根柱子六條邊的鄰格高度落差（場景單位；aDropA＝邊 0..2、aDropB＝邊 3..5）；跟著 mesh 一起重建 */
+    private dropAAttr: InstancedBufferAttribute | null = null;
+    private dropBAttr: InstancedBufferAttribute | null = null;
     /** 每格亮度雜訊的幅度（±比例；乘在 instance 的顏色上，整根柱子一起）；BiomeLook 給 */
     private jitter = 0;
     private mesh: InstancedMesh | null = null;
@@ -147,6 +179,10 @@ export class TerrainMesh {
     private readonly rotation = new Quaternion();
     private readonly scale = new Vector3(1, 1, 1);
     private readonly tint = new Color();
+    /** 本幀所有站立（非崩塌）TERRAIN op 的頂面場景高度（tileKey → y）；重用不每幀配置 */
+    private readonly topYByKey = new Map<number, number>();
+    private readonly dropScratch = new Float32Array(EDGE_COUNT);
+    private readonly heightLookup = (q: number, r: number): number | undefined => this.topYByKey.get(tileKey(q, r));
 
     constructor() {
         this.shading.patch(this.materials[TOP], 'top');
@@ -172,8 +208,17 @@ export class TerrainMesh {
      */
     public sync(frame: RenderOpsView, mapConfig: MapConfig, tiles: readonly CachedTile[]): void {
         const layout = mapConfig.layout;
+        this.topYByKey.clear();
         let needed = 0;
-        for (let i = 0; i < frame.count; i++) if (frame.ops[i].type === RenderOpType.TERRAIN) needed++;
+        for (let i = 0; i < frame.count; i++) {
+            const op = frame.ops[i];
+            if (op.type !== RenderOpType.TERRAIN) continue;
+            needed++;
+            // 崩塌掉落中的地塊不算相鄰地面（同舊管線 GridRenderStrategy op.tEdge = 0）
+            if (op.z < 0) continue;
+            WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, op.th, this.position);
+            this.topYByKey.set(tileKey(op.tq, op.tr), this.position.y);
+        }
         if (!this.mesh || this.layout !== layout || this.capacity < needed) {
             this.rebuild(layout, Math.max(needed, tiles.length));
         }
@@ -196,6 +241,14 @@ export class TerrainMesh {
                 floatXorHash2(op.tq, op.tr, R3D_TILE.STRATA_SEED) * 2 - 1,
                 floatXorHash2(op.tq, op.tr, R3D_TILE.STRATA_SEED + 1) * 2 - 1,
             );
+            if (op.z < 0) {
+                this.dropAAttr?.setXYZ(drawn, 0, 0, 0);
+                this.dropBAttr?.setXYZ(drawn, 0, 0, 0);
+            } else {
+                computeEdgeDrops(op.tq, op.tr, this.position.y, layout, this.heightLookup, this.dropScratch, R3D_TILE.CLIFF_VOID_DROP);
+                this.dropAAttr?.setXYZ(drawn, this.dropScratch[0], this.dropScratch[1], this.dropScratch[2]);
+                this.dropBAttr?.setXYZ(drawn, this.dropScratch[3], this.dropScratch[4], this.dropScratch[5]);
+            }
             drawn++;
         }
         mesh.count = drawn;
@@ -203,6 +256,8 @@ export class TerrainMesh {
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         if (this.tileAttr) this.tileAttr.needsUpdate = true;
+        if (this.dropAAttr) this.dropAAttr.needsUpdate = true;
+        if (this.dropBAttr) this.dropBAttr.needsUpdate = true;
         if (this.boundsOf !== tiles) this.measure(tiles);
     }
 
@@ -215,10 +270,17 @@ export class TerrainMesh {
         this.layout = layout;
         // 整批配置：崩塌中的格是多出來的 op，不要每多一根就重建一次
         this.capacity = Math.ceil(Math.max(1, needed) / R3D_TILE.CAPACITY_STEP) * R3D_TILE.CAPACITY_STEP;
-        const geometry = buildPrism(layout);
+        const { geometry, edges } = buildPrism(layout);
+        this.shading.setEdgeNormals(edges);
         this.tileAttr = new InstancedBufferAttribute(new Float32Array(this.capacity * TILE_ATTR_SIZE), TILE_ATTR_SIZE);
         this.tileAttr.setUsage(DynamicDrawUsage);
         geometry.setAttribute('aTile', this.tileAttr);
+        this.dropAAttr = new InstancedBufferAttribute(new Float32Array(this.capacity * DROP_ATTR_SIZE), DROP_ATTR_SIZE);
+        this.dropAAttr.setUsage(DynamicDrawUsage);
+        geometry.setAttribute('aDropA', this.dropAAttr);
+        this.dropBAttr = new InstancedBufferAttribute(new Float32Array(this.capacity * DROP_ATTR_SIZE), DROP_ATTR_SIZE);
+        this.dropBAttr.setUsage(DynamicDrawUsage);
+        geometry.setAttribute('aDropB', this.dropBAttr);
         this.mesh = new InstancedMesh(geometry, this.materials, this.capacity);
         this.mesh.castShadow = true;
         this.mesh.receiveShadow = true;

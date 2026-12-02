@@ -124,6 +124,24 @@ export const R3D_TILE = {
     FROST_PATCH_SCALE: 0.3,
     FROST_PATCH_FROM: 0.62,
     FROST_PATCH_TO: 0.78,
+    /**
+     * 鄰格落差效果（TerrainMesh aDropA/aDropB、TerrainShading）：
+     * - CLIFF_DROP_MIN／FULL：開始出現效果與達到滿強度的落差高度（場景單位；平地漂浮差 ≤ 0.14 不觸發，1 階＝0.577、2 階＝1.155）。
+     * - CLIFF_VOID_DROP：邊界無鄰格方向填入的虛空落差值（場景單位；遠大於柱深，頂面吃滿落差、側面不出現懸空崖腳暗部）。
+     * - FROST_LIP_*：冰原頂面崖唇霜（群系表 frostLip）往格心淡出的起點（邊接近度 0～1，0＝格心、1＝頂面邊緣）與世界座標雜訊擾動（讓霜線有自然起伏）。
+     * - CLIFF_LIP_FROM：全地形頂面崖邊亮邊（群系表 cliffLip）的起始邊接近度（0～1）。
+     * - CLIFF_FOOT_DEPTH：側面崖腳接觸暗部（群系表 cliffAo）從較低鄰格頂面往上延伸的帶高（場景單位）。
+     * - CLIFF_TOP_AO_FROM：頂面緊貼較高鄰格牆腳處的接觸暗部（群系表 cliffAo）起始邊接近度（0～1）。
+     */
+    CLIFF_DROP_MIN: 0.18,
+    CLIFF_DROP_FULL: 0.95,
+    CLIFF_VOID_DROP: 100,
+    FROST_LIP_FROM: 0.45,
+    FROST_LIP_NOISE_SCALE: 2.2,
+    FROST_LIP_NOISE_AMP: 0.24,
+    CLIFF_LIP_FROM: 0.78,
+    CLIFF_FOOT_DEPTH: 0.36,
+    CLIFF_TOP_AO_FROM: 0.76,
     /** 裂紋發光（群系表 crackGlow）：發光區（裂紋的中線）的寬度是裂紋線寬 PATTERN_CRACK_WIDTH 的這個比例 */
     CRACK_CORE_RATIO: 0.45,
 } as const;
@@ -181,11 +199,17 @@ export interface R3dBiome {
     shadowFloor: number;
     /**
      * 階緣霜（冰原）：霜的顏色 frostColor；frostSide（0～1）＝側面最上緣那一條霜帶的濃度（R3D_TILE.FROST_SIDE_DEPTH）；
-     * frostPatch（0～1）＝頂面稀疏大斑塊的濃度。兩個都是 0＝不畫霜。
+     * frostPatch（0～1）＝頂面整片稀疏斑塊的濃度；frostLip（0～1）＝頂面有落差崖唇的霜濃度（往格心淡出，R3D_TILE.FROST_LIP_*）。
+     * 全是 0＝不畫霜。
      */
     frostColor: number;
     frostSide: number;
     frostPatch: number;
+    frostLip: number;
+    /** 全地形崖邊亮邊（0～1）：頂面有落差的邊緣往 tileRim 提亮的強度（0＝不畫，R3D_TILE.CLIFF_LIP_FROM） */
+    cliffLip: number;
+    /** 崖腳接觸暗部（0～1）：側面緊貼較低鄰格的崖腳段、以及頂面緊貼較高鄰格牆腳的壓暗強度（R3D_TILE.CLIFF_FOOT_DEPTH／CLIFF_TOP_AO_FROM） */
+    cliffAo: number;
     /** 熔岩的裂紋發光：裂紋中線自己發的光（顏色含強度，黑色＝不發光）；要壓在格線亮邊以下，免得格內裂紋被讀成格界 */
     crackGlow: number;
 }
@@ -208,7 +232,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x7a84d0, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
         tileRim: 0x6f8cff, rimGlow: 0.32,
         topJitter: 0.1,
-        sideFloor: 0x101330, shadowFloor: 0x666f95, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x000000,
+        sideFloor: 0x101330, shadowFloor: 0x666f95, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000,
     },
     FOREST: {
         background: 0x08120f,
@@ -221,7 +245,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x6e9a5a, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
         tileRim: 0x86b070, rimGlow: 0.14,
         topJitter: 0.12,
-        sideFloor: 0x121c18, shadowFloor: 0x637a86, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x000000,
+        sideFloor: 0x121c18, shadowFloor: 0x637a86, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000,
     },
     ICE: {
         background: 0x06101e,
@@ -234,7 +258,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x6c8dba, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
         tileRim: 0xbfe0ff, rimGlow: 0.1,
         topJitter: 0.08,
-        sideFloor: 0x0d1a38, shadowFloor: 0x5b7599, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0.3, crackGlow: 0x000000,
+        sideFloor: 0x0d1a38, shadowFloor: 0x5b7599, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000,
     },
     MAGMA: {
         background: 0x100505,
@@ -247,7 +271,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xff6a1e, rimGlow: 0.3,
         topJitter: 0.12,
-        sideFloor: 0x230f16, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x440f04,
+        sideFloor: 0x230f16, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x440f04,
     },
     DESERT: {
         background: 0x120d09,
@@ -260,7 +284,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x887552, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.25,
         tileRim: 0xd8b27c, rimGlow: 0.12,
         topJitter: 0.1,
-        sideFloor: 0x261c17, shadowFloor: 0x5e6682, frostColor: 0x000000, frostSide: 0, frostPatch: 0, crackGlow: 0x000000,
+        sideFloor: 0x261c17, shadowFloor: 0x5e6682, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000,
     },
 };
 
