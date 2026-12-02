@@ -115,6 +115,50 @@ export function writeDrapeHexClip(out: Float32Array, offset: number, cx: number,
     }
 }
 
+/** 一條邊離得比這個遠就算切不到（2D 世界 px；反鋸齒的柔邊在這之內） */
+const PRUNE_MARGIN_PX = 4;
+const pruneCorners = new Float64Array(DRAPE_HEX_PLANES * 2);
+
+/**
+ * planes[0..total) 裡去掉切不到東西的邊：六角的邊看四邊形的四個角，成員自己的邊看六角的六個角（六角的邊要照相鄰順序）。
+ * 就地壓縮，回剩下幾條；四邊形整個在六角某條邊外、或六角整個在某條成員邊外時回 0（這一格沒有東西）。
+ */
+export function pruneClipPlanes(
+    planes: Float32Array, hexPlanes: number, total: number,
+    quad: { ox: number; oy: number; ux: number; uy: number; vx: number; vy: number }, shiftX: number, shiftY: number,
+): number {
+    for (let i = 0; i < hexPlanes; i++) {
+        const a = i * BRIDGE_PLANE_FLOATS;
+        const b = ((i + 1) % hexPlanes) * BRIDGE_PLANE_FLOATS;
+        const det = planes[a] * planes[b + 1] - planes[b] * planes[a + 1];
+        pruneCorners[i * 2] = (planes[a + 1] * planes[b + 2] - planes[b + 1] * planes[a + 2]) / det;
+        pruneCorners[i * 2 + 1] = (planes[b] * planes[a + 2] - planes[a] * planes[b + 2]) / det;
+    }
+    let kept = 0;
+    for (let p = 0; p < total; p++) {
+        const base = p * BRIDGE_PLANE_FLOATS;
+        const nx = planes[base];
+        const ny = planes[base + 1];
+        const c = planes[base + 2];
+        let min = Infinity;
+        let max = -Infinity;
+        const isHex = p < hexPlanes;
+        const corners = isHex ? 4 : hexPlanes;
+        for (let k = 0; k < corners; k++) {
+            const x = isHex ? quad.ox + shiftX + (k & 1) * quad.ux + (k >> 1) * quad.vx : pruneCorners[k * 2];
+            const y = isHex ? quad.oy + shiftY + (k & 1) * quad.uy + (k >> 1) * quad.vy : pruneCorners[k * 2 + 1];
+            const d = nx * x + ny * y + c;
+            if (d < min) min = d;
+            if (d > max) max = d;
+        }
+        if (max < -PRUNE_MARGIN_PX) return 0;
+        if (min > PRUNE_MARGIN_PX) continue;
+        planes.copyWithin(kept * BRIDGE_PLANE_FLOATS, base, base + BRIDGE_PLANE_FLOATS);
+        kept++;
+    }
+    return kept;
+}
+
 /** 單一成員在原點記下的一筆四邊形（每幀重用物件池） */
 interface CapturedQuad {
     image: CanvasImageSource;
@@ -174,7 +218,7 @@ export class BridgeDrape {
     private memberPlaneFloats = 0;
     private hasSurface = false;
     private pendingRaised = 0;
-    private readonly clipScratch = new Float32Array(MAX_CLIP_PLANES * BRIDGE_PLANE_FLOATS);
+    private readonly clipScratch = new Float32Array((DRAPE_HEX_PLANES + MAX_CLIP_PLANES) * BRIDGE_PLANE_FLOATS);
     private readonly imgSize = { w: 0, h: 0 };
     private readonly memberInfo: DrapeMemberInfo = {
         x: 0, footY: 0, reach: 0, planeZ: NaN, ownQ: 0, ownR: 0, blend: 'source-over',
@@ -343,16 +387,22 @@ export class BridgeDrape {
                         }
                         clipId = tileClipId;
                     } else {
-                        const totalPlanes = DRAPE_HEX_PLANES + mq.clipCount;
-                        if (totalPlanes > MAX_CLIP_PLANES) {
-                            out.stats.badClip++;
-                            continue;
-                        }
                         if (!tileClipWritten) {
                             writeDrapeHexClip(this.clipScratch, 0, tileCx, tileCy, DRAPE_HEX_RADIUS, layout);
                             tileClipWritten = true;
                         }
                         this.copyShiftedPlanes(mq.clipStart, mq.clipCount, DRAPE_HEX_FLOATS, shiftX, shiftY);
+                        let totalPlanes = DRAPE_HEX_PLANES + mq.clipCount;
+                        if (totalPlanes > MAX_CLIP_PLANES) {
+                            // 邊太多：去掉切不到這一塊的邊（不改畫面）；去完還放不下才算記不下來
+                            totalPlanes = pruneClipPlanes(this.clipScratch, DRAPE_HEX_PLANES, totalPlanes, mq, shiftX, shiftY);
+                            tileClipWritten = false;
+                            if (totalPlanes === 0) continue;
+                            if (totalPlanes > MAX_CLIP_PLANES) {
+                                out.stats.badClip++;
+                                continue;
+                            }
+                        }
                         clipId = out.addClip(this.clipScratch, 0, totalPlanes);
                     }
 

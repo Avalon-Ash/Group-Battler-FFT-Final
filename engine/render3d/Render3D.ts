@@ -74,6 +74,7 @@ import { warmupShaders } from './loading/ShaderWarmup';
 import { settleWithTimeout, type WorldGateReport } from './loading/WorldGate';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { RevealZones, type RevealInput } from './scene/units/RevealZones';
+import { UnitBatches } from './scene/units/UnitBatches';
 import { UnitLayer, type UnitLayerInfo } from './scene/units/UnitLayer';
 import { UnitModelStore } from './scene/units/UnitModelStore';
 import { UnitTrail } from './scene/units/UnitTrail';
@@ -115,7 +116,7 @@ interface Render3DProbe {
         /** 這一幀畫了幾根地塊柱 */
         tiles: number;
         /** 這一幀的單位場景層統計與模型載入失敗檔數 */
-        units: UnitLayerInfo & { failed: number };
+        units: UnitLayerInfo & { batched: number; failed: number };
         /** 畫家橋：這一幀的四邊形與段數、記不下來的次數、貼圖快取（uploads＝miss 次數） */
         bridge: BridgeLayerInfo & BridgeTextureStats;
         /** 危害區直出的模式（HazardDirectMode）與檢查模式的累計比對結果 */
@@ -171,6 +172,7 @@ export class Render3D {
     private readonly terrain = new TerrainMesh();
     private readonly unitModels: UnitModelStore;
     private readonly units: UnitLayer;
+    private readonly unitBatches = new UnitBatches();
     private readonly trails = new UnitTrail();
     private readonly bridgeCapture = new BridgeCapture();
     /** 要不要量每幀各段耗時：預設關（正式版不多叫 performance.now），resetTiming（量測開始）時才開 */
@@ -270,7 +272,9 @@ export class Render3D {
         this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
-        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.bridge.group, this.trails.group, this.markers);
+        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
+        // 世界矩陣更新完、還沒收集要畫的物件的那一刻：骨頭的矩陣是這一幀的
+        this.scene.onBeforeRender = () => this.unitBatches.sync(this.units);
         this.bridgeCapture.setHazardMode(readHazardDirectMode(typeof location === 'undefined' ? '' : location.search));
         if (typeof window !== 'undefined') {
             window.addEventListener('pagehide', this.handlePageHide);
@@ -295,6 +299,7 @@ export class Render3D {
         this.terrain.dispose();
         this.trails.dispose();
         this.units.dispose();
+        this.unitBatches.dispose();
         this.unitModels.dispose();
         this.markerGeometry.dispose();
         this.markerMaterial.dispose();
@@ -333,6 +338,7 @@ export class Render3D {
                 terrain: this.terrain,
                 bridge: this.bridge,
                 trails: this.trails,
+                unitBatches: this.unitBatches,
                 prototypes: this.unitModels.prototypes(),
                 markerGeometry: this.markerGeometry,
                 markerMaterial: this.markerMaterial,
@@ -512,7 +518,7 @@ export class Render3D {
                     biome: look.biome,
                     lookBlend: look.blend,
                     tiles: this.terrain.drawn,
-                    units: { ...this.units.info(), failed: this.unitModels.failed },
+                    units: { ...this.units.info(), batched: this.unitBatches.count, failed: this.unitModels.failed },
                     bridge: { ...this.bridge.info(), ...this.bridgeTextures.stats() },
                     hazardDirect: { mode: this.bridgeCapture.getHazardMode(), check: { ...this.bridgeCapture.hazardCheck } },
                 };

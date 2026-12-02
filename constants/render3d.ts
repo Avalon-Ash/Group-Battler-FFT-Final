@@ -312,6 +312,8 @@ export const R3D_BIOME_PARAM = {
  * 在 data/units/appearance/unitModels.ts；這裡只有擺放與材質的數值。
  */
 export const R3D_UNIT = {
+    /** 合批的實例容量一次長多少隻（UnitBatches） */
+    BATCH_CAPACITY_STEP: 16,
     /**
      * 模型空間裡腳底到頭頂的高度（不含帽子與髮束）：KayKit 角色的頭頂在 2.2（皮膚匯出檔 LH_HairCap 的上緣）。
      * 模型縮放＝精靈的頭頂高度（projectionHeadHeight，世界像素，經 WorldSpace.heightLength）÷ 這個值，

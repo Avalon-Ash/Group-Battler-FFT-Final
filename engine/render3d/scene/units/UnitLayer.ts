@@ -15,6 +15,8 @@
 // ║  單位把頭肩橢圓與腳下地面線收進 RevealZones（障礙物淡出）。    ║
 // ║  [ARCH] 被擋住的剪影（UnitXray）每隻一個網格，共用主網格的   ║
 // ║  幾何與骨架；顯示與否只看 Agent 的活著、出界（舊管線規則）。 ║
+// ║  [ARCH] 繪製由 UnitBatches 合批（ADR 0043）：本檔只擺骨架，  ║
+// ║  forEachBatchable 交出可以合批的；沒交出的照舊逐隻畫。       ║
 // ║  [ARCH] 只讀不寫 Agent 與 UnitFrame。                      ║
 // ║  [ARCH] 每隻自己的東西（材質、複製出來的骨架）在移除時     ║
 // ║  釋放；幾何、貼圖、原型的材質屬於來源。這一幀不畫的單位    ║
@@ -43,6 +45,7 @@ import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList'
 import { WorldSpace } from '../../WorldSpace';
 import { cloneUnitMaterial } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
+import type { UnitBatchItem, UnitBatchSource } from './UnitBatches';
 import { computeUnitPose, createUnitPose } from './UnitPose';
 import type { RevealInput } from './RevealZones';
 import { addXrayMeshes, createXrayMaterial, isOcclusionVisible, xrayCssColor } from './UnitXray';
@@ -76,6 +79,8 @@ interface UnitInstance {
     readonly mixer: AnimationMixer;
     readonly actions: Partial<Record<UnitAnimName, AnimationAction>>;
     readonly meshCount: number;
+    /** 併成一個網格的單位交給 UnitBatches 的資料（物件重用）；沒併成就是 null，逐隻畫 */
+    readonly batch: UnitBatchItem | null;
     /** 被擋住時畫的剪影網格（UnitXray）；開關由 UnitLayer 依「活著」與全場開關設 */
     readonly xray: readonly Mesh[];
     /** 剪影現在用的陣營色（CSS 色碼）與據以算出它的陣營、外觀（換了才重算，免得每幀查皮膚） */
@@ -86,7 +91,7 @@ interface UnitInstance {
     seen: number;
 }
 
-export class UnitLayer {
+export class UnitLayer implements UnitBatchSource {
     /** 掛進場景的群組；底下每隻單位一個根（rootOf 回傳的那個） */
     public readonly group = new Group();
     /** 被擋住的剪影網格（UnitXray）掛在這裡，不在單位的根底下；也要掛進場景 */
@@ -204,10 +209,16 @@ export class UnitLayer {
             }
             inst.material.emissiveIntensity = R3D_UNIT.MIN_LIGHT + pose.flash * R3D_UNIT.HIT_FLASH_GAIN;
 
+            if (inst.batch) {
+                inst.batch.opaque = !transparent;
+                inst.batch.light = inst.material.emissiveIntensity;
+            }
+
             // 剪影的規則照舊管線（UnitRenderSystem.drawSilhouette）：活著、沒出界才有；局部淡出用同一個條件
             const occludable = isOcclusionVisible(agent);
             const xrayOn = this.xrayEnabled && occludable;
             if (inst.xrayTeam !== agent.team || inst.xrayLook !== agent.look) this.retintXray(inst, agent);
+            if (inst.batch) inst.batch.xrayOn = xrayOn;
             for (const mesh of inst.xray) {
                 if (mesh.visible !== xrayOn) mesh.visible = xrayOn;
             }
@@ -260,6 +271,13 @@ export class UnitLayer {
         }
     }
 
+    /** 逐一走過這一幀併成一個網格的單位（UnitBatches 合批用） */
+    public forEachBatchable(visit: (item: UnitBatchItem) => void): void {
+        for (const inst of this.instances.values()) {
+            if (inst.batch) visit(inst.batch);
+        }
+    }
+
     /** 拿掉所有單位、釋放每隻自己的材質（原型的幾何與貼圖屬於來源，不在這裡釋放） */
     public dispose(): void {
         for (const [agent, inst] of this.instances) {
@@ -296,6 +314,7 @@ export class UnitLayer {
         inst.xrayCss = css;
         const material = this.xrayMaterialFor(css);
         for (const mesh of inst.xray) mesh.material = material;
+        if (inst.batch) inst.batch.xrayColor = material.color;
     }
 
     private createInstance(file: string, prototype: UnitPrototype, agent: Agent): UnitInstance {
@@ -304,6 +323,7 @@ export class UnitLayer {
         root.add(body);
         const material = cloneUnitMaterial(prototype.material);
         let meshCount = 0;
+        let skinned: SkinnedMesh | null = null;
         body.traverse((o) => {
             const mesh = o as Mesh;
             if (!mesh.isMesh) return;
@@ -312,16 +332,21 @@ export class UnitLayer {
             mesh.castShadow = true;
             mesh.receiveShadow = true;
             mesh.frustumCulled = false;
+            if ((mesh as SkinnedMesh).isSkinnedMesh && mesh.material === material) skinned = mesh as SkinnedMesh;
             meshCount++;
         });
         const xrayCss = xrayCssColor(agent);
-        const xray = addXrayMeshes(body, material, this.xrayMaterialFor(xrayCss), this.xrayGroup);
+        const xrayMaterial = this.xrayMaterialFor(xrayCss);
+        const xray = addXrayMeshes(body, material, xrayMaterial, this.xrayGroup);
+        const batch: UnitBatchItem | null = skinned && meshCount === 1 && xray.length === 1
+            ? { prototype, mesh: skinned, xray: xray[0], opaque: true, light: material.emissiveIntensity, xrayOn: false, xrayColor: xrayMaterial.color }
+            : null;
         const mixer = new AnimationMixer(body);
         const actions: Partial<Record<UnitAnimName, AnimationAction>> = {};
         for (const [name, clip] of Object.entries(prototype.clips) as [UnitAnimName, AnimationClip | undefined][]) {
             if (clip) actions[name] = mixer.clipAction(clip);
         }
-        return { file, prototype, root, body, material, mixer, actions, meshCount, xray, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, seen: this.syncGen };
+        return { file, prototype, root, body, material, mixer, actions, meshCount, batch, xray, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, seen: this.syncGen };
     }
 
     private applyAnimation(inst: UnitInstance, anim: UnitAnimName, progress: number | null, loopTime: number): void {
