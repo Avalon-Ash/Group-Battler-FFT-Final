@@ -28,6 +28,8 @@ export const VFX_PARTS = {
     BAKE_SCALE: 2,
     /** 柔邊零件（非硬光暈 glow、煙）只有漸層、沒有線條，放大也不會糊；以 1 倍烘焙省 3/4 記憶體（壓力情境的最大條目就是 256 半徑光暈，4.2 MB） */
     SOFT_BAKE_SCALE: 1,
+    /** 受限裝置新渲染器壓低烘焙倍率時的下限（相對 BAKE_SCALE／SOFT_BAKE_SCALE；依賴 Render3D.sourceScale） */
+    MIN_BAKE_SCALE_MUL: 0.1,
     /** 動畫零件的影格數（品質階層 0） */
     FRAMES: { flame: 8, bolt: 3, beam: 4 } as const,
     /** 各品質階層影格係數 [Tier 0..3]；主形狀永遠保留，只減少影格 */

@@ -13,9 +13,11 @@
 // ║  的 CPU 轉換路徑，也不多佔 mip 的記憶體。                  ║
 // ║  [ARCH] 世界解析度比主畫布低時（sourceScale < 1），大張的  ║
 // ║  來源圖先在一張共用的暫存畫布上縮到世界解析度再上傳；      ║
-// ║  上傳完暫存畫布就拿去給下一張用，所以這種貼圖不能靠 three  ║
-// ║  在 context 還原後自己重傳：還原時 Render3D 呼叫           ║
-// ║  invalidate，全部丟掉、下一幀照第一次用到重新上傳。        ║
+// ║  已由 VFXPartStore 縮小烘焙的來源圖查 getPartSourceScale   ║
+// ║  只補縮剩餘比例（同倍率不再縮）；上傳完暫存畫布就拿去給下  ║
+// ║  一張用，所以這種貼圖不能靠 three 在 context 還原後自己    ║
+// ║  重傳：還原時 Render3D 呼叫 invalidate，全部丟掉、下一幀   ║
+// ║  照第一次用到重新上傳。                                    ║
 // ║  [ARCH] 來源圖的內容之後又被改寫的話貼圖不會跟著變：       ║
 // ║  橋只收「畫一次就不變」的來源（量測見 bridge-measure.md）。║
 // ╚══════════════════════════════════════════════════════════╝
@@ -27,9 +29,19 @@ import {
     Texture,
 } from 'three';
 import { R3D_BRIDGE } from '../../../constants/render3d';
+import { getPartSourceScale } from '../../renderers/vfxparts/VFXPartStore';
 import { getBridgeImageHeight, getBridgeImageWidth } from './bridgeShared';
 
 const BYTES_PER_PIXEL = 4;
+
+type ScratchSurface = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
+
+function defaultScratch(): ScratchSurface | null {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    return ctx ? { canvas, ctx } : null;
+}
 
 /** 立刻把這張貼圖上傳（Render3D 傳進來：UploadCounter 的載入窗＋Backend.uploadTexture） */
 export type BridgeTextureUpload = (texture: Texture) => void;
@@ -54,6 +66,7 @@ interface TextureEntry {
 export class BridgeTextures {
     private readonly upload: BridgeTextureUpload;
     private readonly sourceScale: () => number;
+    private readonly createScratch: () => ScratchSurface | null;
     /** 縮小用的共用暫存畫布（用到才建） */
     private scratch: HTMLCanvasElement | null = null;
     private scratchCtx: CanvasRenderingContext2D | null = null;
@@ -63,10 +76,18 @@ export class BridgeTextures {
     private uploads = 0;
     private evictions = 0;
 
-    /** @param sourceScale 世界解析度 ÷ 主畫布解析度（Render3D 的 worldScale）；1＝來源圖照原尺寸上傳 */
-    constructor(upload: BridgeTextureUpload, sourceScale: () => number = () => 1) {
+    /**
+     * @param sourceScale 世界解析度 ÷ 主畫布解析度（Render3D 的 sourceScale）；1＝來源圖照原尺寸上傳
+     * @param createScratch 建立縮小用暫存畫布的工廠（預設 DOM canvas；測試可注入假畫布）
+     */
+    constructor(
+        upload: BridgeTextureUpload,
+        sourceScale: () => number = () => 1,
+        createScratch: () => ScratchSurface | null = defaultScratch,
+    ) {
         this.upload = upload;
         this.sourceScale = sourceScale;
+        this.createScratch = createScratch;
     }
 
     /** 一幀開始（幀數加一） */
@@ -128,17 +149,21 @@ export class BridgeTextures {
         this.dispose();
     }
 
-    /** 大張的來源圖縮到世界解析度：畫在共用的暫存畫布上回傳；不用縮或建不了畫布就回 null */
+    /** 大張的來源圖縮到世界解析度：已由 VFXPartStore 縮小烘焙的來源圖只補縮剩餘比例（同倍率回 null）；不用縮或建不了畫布就回 null */
     private downscale(image: CanvasImageSource, w: number, h: number): HTMLCanvasElement | null {
-        const scale = this.sourceScale();
-        if (!(scale < 1) || w * h < R3D_BRIDGE.DOWNSCALE_MIN_PIXELS || typeof document === 'undefined') return null;
-        const canvas = this.scratch ?? (this.scratch = document.createElement('canvas'));
-        const ctx = this.scratchCtx ?? (this.scratchCtx = canvas.getContext('2d'));
-        if (!ctx) return null;
+        const scale = this.sourceScale() / getPartSourceScale(image);
+        if (!(scale < 1 - R3D_BRIDGE.DOWNSCALE_EPS) || w * h < R3D_BRIDGE.DOWNSCALE_MIN_PIXELS) return null;
+        if (!this.scratchCtx) {
+            const s = this.createScratch();
+            if (!s) return null;
+            this.scratch = s.canvas;
+            this.scratchCtx = s.ctx;
+        }
+        const canvas = this.scratch!;
         // 設寬高會清空畫布：上一張的內容不會留下來
         canvas.width = Math.max(1, Math.ceil(w * scale));
         canvas.height = Math.max(1, Math.ceil(h * scale));
-        ctx.drawImage(image, 0, 0, w, h, 0, 0, canvas.width, canvas.height);
+        this.scratchCtx.drawImage(image, 0, 0, w, h, 0, 0, canvas.width, canvas.height);
         return canvas;
     }
 

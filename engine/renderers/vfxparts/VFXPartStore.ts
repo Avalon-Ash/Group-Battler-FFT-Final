@@ -11,6 +11,8 @@
  *    仿光效零件（PartSpec.partLight）在打光開啟時依畫布（PartLightSink.roleOf）：世界畫布登記成光、只畫縮小核心；
  *    遮罩畫布照同一個 op 世界那一趟的決定；其他畫布與排不進上限的照舊貼圖。各 painter 不判斷打光狀態。
  *  - 純衍生資源快取（不持遊戲狀態），可注入 createSurface 與 getTier 供測試。
+ *  - 受限裝置開新渲染器時由 Render3D 經 setBakeScale 設定烘焙倍率；倍率改變時清空快取重烘，
+ *    並在 sourceBakeScales 登記每張縮小畫布的倍率（getPartSourceScale 是唯一查詢點，畫家橋讀它以免重複縮圖）。
  */
 
 import { ISO_SCALE_Y } from '../../../constants';
@@ -66,6 +68,14 @@ function basePartFps(kind: PartKind): number {
     return 0;
 }
 
+/** 畫布烘焙時套用的倍率（1 不登記）；「來源圖已是什麼倍率」的唯一來源，畫家橋讀它以免重複縮圖 */
+const bakedScales = new WeakMap<CanvasImageSource, number>();
+
+/** 查詢來源圖烘焙時套用的解析度倍率（1＝原倍率；VFXPartStore 縮小烘焙的畫布回當時倍率） */
+export function getPartSourceScale(image: CanvasImageSource): number {
+    return bakedScales.get(image) ?? 1;
+}
+
 export function createVFXPartStore(createSurface: PartSurfaceFactory = createCanvas, getTier: () => number = getQualityTier, constrained: boolean = isMemoryConstrainedDevice()) {
     const cache = new Map<string, PartSprite>();
     const stats = { hits: 0, misses: 0, evictions: 0 };
@@ -73,17 +83,32 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     const missesByKind: Record<string, number> = {};
     const evictionsByKind: Record<string, number> = {};
     let bytes = 0;
+    let bakeScaleMul = 1;
+
+    function clear(): void {
+        cache.clear();
+        bytes = 0;
+    }
+
+    function setBakeScale(scale: number): void {
+        if (!constrained) return;
+        const next = scale > 0 ? Math.max(VFX_PARTS.MIN_BAKE_SCALE_MUL, Math.min(1, scale)) : 1;
+        if (Math.abs(next - bakeScaleMul) <= VFX_PARTS.NORMALIZE.QUANTIZE_EPS) return;
+        bakeScaleMul = next;
+        clear();
+    }
 
     function bake(n: PartSpec, frameCount: number, key: string, emblemRotation: number): PartSprite {
         const b = partBounds(n);
-        const s = partBakeScale(n);
+        const s = partBakeScale(n) * bakeScaleMul;
         const pw = Math.max(1, Math.ceil(b.width * s));
         const ph = Math.max(1, Math.ceil(b.height * s));
         const frames: HTMLCanvasElement[] = [];
         for (let f = 0; f < frameCount; f++) {
             const { canvas, ctx } = createSurface(pw, ph);
             ctx.setTransform(s, 0, 0, s, b.anchorX * s, b.anchorY * s);
-            bakePart(ctx, n, f, frameCount, emblemRotation);
+            bakePart(ctx, n, f, frameCount, emblemRotation, s);
+            if (bakeScaleMul !== 1) bakedScales.set(canvas, bakeScaleMul);
             frames.push(canvas);
         }
         const fps = basePartFps(n.kind) * (frameCount / baseFrameCount(n.kind));
@@ -134,7 +159,9 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         statsByKind: () => ({ misses: { ...missesByKind }, evictions: { ...evictionsByKind } }),
         /** 診斷用：目前條目（鍵與位元組），依位元組由大到小 */
         dump: () => Array.from(cache.values(), (sp) => ({ key: sp.key, bytes: sp.bytes })).sort((a, b) => b.bytes - a.bytes),
-        clear: () => { cache.clear(); bytes = 0; },
+        bakeScale: () => bakeScaleMul,
+        setBakeScale,
+        clear,
     };
 }
 

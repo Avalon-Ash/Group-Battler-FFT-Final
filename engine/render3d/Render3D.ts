@@ -16,7 +16,9 @@
 // ║  CameraSystem.getViewCenter。worldScale 一般是 1；受限     ║
 // ║  裝置（觸控）上世界的 DPR 壓在 R3D_RESOLUTION 的上限，     ║
 // ║  緩衝比主畫布小、由瀏覽器放大，相機照邏輯尺寸擺所以對位    ║
-// ║  不變（runtime-smoke 另開一頁觸控的驗）。                  ║
+// ║  不變（runtime-smoke 另開一頁觸控的驗）；算出 sourceScale  ║
+// ║  時同步交給 vfxPartStore.setBakeScale，讓零件圖直接以目標  ║
+// ║  倍率烘焙，不存原尺寸再縮圖。                              ║
 // ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
 // ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
 // ║  painter 畫。                                              ║
@@ -44,6 +46,7 @@ import { BridgeFrame } from '../renderers/bridge/BridgeFrame';
 import { readHazardDirectMode, type HazardCheckStats, type HazardDirectModeKind } from '../renderers/bridge/HazardEmit';
 import type { RenderPipeline } from '../renderers/RenderPipeline';
 import { getRenderDpr, isMemoryConstrainedDevice } from '../renderers/RenderQuality';
+import { vfxPartStore } from '../renderers/vfxparts/VFXPartStore';
 import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
 import { readBackendKnobs } from './backend/BackendKnobs';
 import { installUploadCounter, type UploadCounter, type UploadCounts } from './backend/UploadCounter';
@@ -208,6 +211,7 @@ export class Render3D {
         };
         this.unitModels = new UnitModelStore(uploadInLoadWindow);
         this.units = new UnitLayer(this.unitModels);
+        this.updateSourceScale(getRenderDpr());
         this.bridgeTextures = new BridgeTextures(uploadInLoadWindow, () => this.sourceScale);
         this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal);
         this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
@@ -232,12 +236,14 @@ export class Render3D {
         const lW = pW / dpr;
         const lH = pH / dpr;
 
-        // 1. 這一幀的資料（和舊管線同一段）
+        // 1. 先同步 GL 緩衝與來源圖倍率（受限裝置下 VFXPartStore 照 sourceScale 烘焙，須在取零件前生效）
+        this.matchMainCanvas(main, pW, pH, lW, lH, dpr);
+
+        // 2. 這一幀的資料（和舊管線同一段）
         renderer.camera.sync(camera);
         pipeline.prepareWorld(engine, camera, highlight, hoveredHex, hoveredSkill, battleTime, lW, lH);
 
-        // 2. 3D 場景
-        this.matchMainCanvas(main, pW, pH, lW, lH, dpr);
+        // 3. 3D 場景
         const center = renderer.camera.getViewCenter(this.viewCenter);
         WorldSpace.placeCamera(this.camera, center.x, center.y, renderer.camera.zoom, lW, lH);
         // 轉場中換場是在黑幕下換的：外觀直接套用，不內插（和 Facade 餵給舊管線的是同一個轉場狀態）
@@ -286,6 +292,15 @@ export class Render3D {
         pipeline.drawBlackout(ctx, pW, pH);
     }
 
+    /** 依目前主畫布 DPR 算 worldScale 與 sourceScale，並同步告訴 VFXPartStore（受限裝置直接照此倍率烘焙） */
+    private updateSourceScale(dpr: number): void {
+        this.worldScale = this.constrained ? Math.min(1, this.worldMaxDpr / dpr) : 1;
+        // 品質降階會把主畫布的 DPR 壓低（worldScale 回到 1），但零件圖仍是照裝置的 DPR 烘的：來源圖的縮放要對烘焙的 DPR 算
+        const bakeDpr = Math.min(window.devicePixelRatio || 1, RENDER_QUALITY.MAX_DPR);
+        this.sourceScale = this.constrained ? Math.min(1, (dpr * this.worldScale) / bakeDpr) : 1;
+        vfxPartStore.setBakeScale(this.sourceScale);
+    }
+
     /**
      * GL 的 CSS 尺寸跟主畫布一致；緩衝＝主畫布的實體像素 × worldScale。
      * worldScale＝世界的 DPR ÷ 主畫布的 DPR：一般是 1，受限裝置上世界的 DPR 不超過 R3D_RESOLUTION 的上限。
@@ -293,10 +308,7 @@ export class Render3D {
     private matchMainCanvas(main: HTMLCanvasElement, pW: number, pH: number, lW: number, lH: number, dpr: number): void {
         this.logicalW = lW;
         this.logicalH = lH;
-        this.worldScale = this.constrained ? Math.min(1, this.worldMaxDpr / dpr) : 1;
-        // 品質降階會把主畫布的 DPR 壓低（worldScale 回到 1），但零件圖仍是照裝置的 DPR 烘的：來源圖的縮放要對烘焙的 DPR 算
-        const bakeDpr = Math.min(window.devicePixelRatio || 1, RENDER_QUALITY.MAX_DPR);
-        this.sourceScale = this.constrained ? Math.min(1, (dpr * this.worldScale) / bakeDpr) : 1;
+        this.updateSourceScale(dpr);
         const bW = Math.max(1, Math.round(pW * this.worldScale * this.bufferScale));
         const bH = Math.max(1, Math.round(pH * this.worldScale * this.bufferScale));
         if (this.bufferW !== bW || this.bufferH !== bH) {
@@ -382,6 +394,7 @@ export class Render3D {
             },
             setWorldMaxDpr: (dpr) => {
                 this.worldMaxDpr = dpr > 0 ? dpr : R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED;
+                this.updateSourceScale(getRenderDpr());
             },
             setBridgeEnabled: (enabled) => {
                 this.bridgeEnabled = enabled;

@@ -453,6 +453,8 @@ export const R3D_BRIDGE = {
      * 零件圖是照主畫布的 DPR 烘的，世界用不到那麼細；小圖不縮（省不了多少，還多一次繪製）。
      */
     DOWNSCALE_MIN_PIXELS: 65536,
+    /** 來源圖已烘焙倍率與目標 sourceScale 比值的容差（依賴 VFX_PARTS.NORMALIZE.QUANTIZE_EPS）：差距在容差內視為已達目標倍率，不再縮圖 */
+    DOWNSCALE_EPS: 1e-4,
     /** 一個裁切狀態最多幾個半平面（和記錄畫布的上限一致：lighting/MaskRecorder 的 MAX_CLIP_PLANES） */
     MAX_CLIP_PLANES: 12,
     /**
