@@ -245,6 +245,8 @@ export class Render3D {
         this.unitModels = new UnitModelStore(uploadUnitAtlas, this.scheduler, this.ledger);
         this.units = new UnitLayer(this.unitModels);
         this.bridgeTextures = new BridgeTextures(uploadInLoadWindow, () => this.sourceScale, undefined, this.ledger);
+        // 橋在 capture 記下來源圖、sync 才上傳、render 才畫：這之間淘汰的零件圖到 render 之後才歸零（draw 裡的 flushReleased）
+        vfxPartStore.setDeferRelease(true);
         this.unbindPartRelease = vfxPartStore.onRelease((c) => this.bridgeTextures.release(c));
         this.updateSourceScale(getRenderDpr());
         this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal);
@@ -260,6 +262,7 @@ export class Render3D {
     public dispose(): void {
         this.disposeWarmupMaterials?.();
         this.disposeWarmupMaterials = null;
+        vfxPartStore.setDeferRelease(false);
         this.unbindPartRelease();
         vfxPartStore.setLedger(null);
         this.bridgeTextures.dispose();
@@ -391,6 +394,8 @@ export class Render3D {
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);
         this.lastInfo = this.backend.render(this.scene, this.camera);
+        // 這一幀的貼圖都畫完了，才丟掉這段期間淘汰的零件圖（連同橋的貼圖）
+        vfxPartStore.flushReleased();
         if (timed) {
             const sum = this.timingSum;
             sum.frames++;

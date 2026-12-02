@@ -6,6 +6,7 @@
 //   B 一個模型 404：照樣開門（不逾時）、failed 1。
 //   C 一個模型永遠不回：到 GATE_TIMEOUT_MS 左右逾時開門。
 //   D 量測頁（?bench=auto）：開機不開展示局（window.__BOOT_SHOWCASE__ 不是 true），直接進回放。
+//   G 最重回放 CHURN_MS：沒有 0×0 的畫布上傳警告、零件淘汰數 ≤ 烘焙數 × CHURN_MAX_RATIO。
 //   E 新渲染器不抓舊管線的單位精靈圖集（UNIT_ATLAS_PATH 底下的圖；L3）：開門後展示局跑 BATTLE_MS 都是 0 次；
 //     同樣條件的舊管線至少 1 次（證明篩選真的抓得到）。
 //   F 換場先放後載（L3）：開門後強制換一個地形，SCENE_SETTLE_MS 後帳本的歷史峰值不得超過
@@ -28,6 +29,9 @@ const TIMEOUT_LATE_MS = 4000;
 const VICTIM = 'skin_red_mage_male.glb';
 /** 量測頁開門後多等多久再看有沒有開過展示局 */
 const BENCH_SETTLE_MS = 3000;
+/** 最重回放看多久；淘汰數最多佔烘焙數的比例（12-02 壞掉時 0.88，修好後 0） */
+const CHURN_MS = 30000;
+const CHURN_MAX_RATIO = 0.1;
 /** 舊管線的單位精靈圖集放在哪（engine/renderers/units/SpriteAtlasStore 的 assets/units/<檔>） */
 const UNIT_ATLAS_PATH = '/assets/units/';
 /** 換場後等多久再看帳本（毫秒）：轉場動畫與新地形的第一批繪製 */
@@ -156,6 +160,25 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
         if (boot.showcase) failures.push('D: the bench page started the showcase before the replay (two battles loaded)');
         if (!boot.replay) failures.push('D: the bench page is not playing its replay');
     }
+    await ctx.close();
+}
+
+// G 最重回放：零件不反覆重烘、沒有 0×0 的圖上傳
+{
+    const ctx = await browser.newContext(TOUCH_CONTEXT);
+    const page = await ctx.newPage();
+    let emptyUploads = 0;
+    page.on('console', (m) => { if (/no canvas|dimensions are not positive/.test(m.text())) emptyUploads++; });
+    await page.goto(`http://localhost:${port}/?r3d=1&mute&bench=soak&benchSec=24`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(CHURN_MS);
+    const s = await page.evaluate(async () => {
+        const { vfxPartStore } = await import('/engine/renderers/vfxparts/VFXPartStore.ts');
+        return { ...vfxPartStore.stats(), replay: Boolean(window.__TACTICAL_ENGINE__?.commands?.replay) };
+    });
+    console.log(`[load-check] G: ${JSON.stringify(s)} empty uploads ${emptyUploads}`);
+    if (!s.replay || s.misses < 1) failures.push('G: the heaviest replay did not run');
+    if (emptyUploads > 0) failures.push(`G: ${emptyUploads} zero-size canvas upload warning(s)`);
+    if (s.evictions > s.misses * CHURN_MAX_RATIO) failures.push(`G: ${s.evictions} evictions for ${s.misses} bakes (parts push each other out)`);
     await ctx.close();
 }
 

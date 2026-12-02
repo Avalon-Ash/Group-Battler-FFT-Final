@@ -185,16 +185,16 @@ export function parseBenchQuery(search: string): BenchQuery | null {
 /** 讀存下來的進度；沒有、壞掉、或是別的劇本的：回這個劇本的全新進度（index 0、沒有結果） */
 export function loadBenchState(storage: Pick<Storage, 'getItem'>, plan: string, build?: string): BenchState {
     const raw = storage.getItem(BENCH_PARAM.STORAGE_KEY);
-    if (!raw) return freshBenchState(plan);
+    if (!raw) return freshBenchState(plan, build);
     try {
         const parsed: unknown = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') return freshBenchState(plan);
+        if (!parsed || typeof parsed !== 'object') return freshBenchState(plan, build);
         const rec = parsed as Partial<BenchState>;
         if (rec.plan !== plan) return freshBenchState(plan, build);
         // 換了建置（例如重新部署後在同一個分頁再開同一個劇本）：上一版的結果不能算這一版的
         if (build !== undefined && rec.build !== build) return freshBenchState(plan, build);
-        if (typeof rec.index !== 'number' || !Number.isInteger(rec.index) || rec.index < 0) return freshBenchState(plan);
-        if (!Array.isArray(rec.results)) return freshBenchState(plan);
+        if (typeof rec.index !== 'number' || !Number.isInteger(rec.index) || rec.index < 0) return freshBenchState(plan, build);
+        if (!Array.isArray(rec.results)) return freshBenchState(plan, build);
         const state: BenchState = { plan, index: rec.index, results: rec.results };
         if (typeof rec.build === 'string') state.build = rec.build;
         if (typeof rec.startedIndex === 'number') state.startedIndex = rec.startedIndex;
@@ -205,7 +205,7 @@ export function loadBenchState(storage: Pick<Storage, 'getItem'>, plan: string, 
         if (p && typeof p.index === 'number' && typeof p.phase === 'string' && typeof p.seconds === 'number') state.lastProgress = p;
         return state;
     } catch {
-        return freshBenchState(plan);
+        return freshBenchState(plan, build);
     }
 }
 

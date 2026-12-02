@@ -123,6 +123,21 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     const releaseListeners = new Set<PartReleaseListener>();
     let ledger: MemoryLedgerSink | null = null;
 
+    /** 延後釋放（新渲染器）：記錄端先記下來源圖、稍後才上傳，所以淘汰的畫布留到 flushReleased 才通知並歸零 */
+    let deferRelease = false;
+    const pending: HTMLCanvasElement[] = [];
+
+    function releaseCanvas(c: HTMLCanvasElement): void {
+        for (const listener of releaseListeners) listener(c);
+        c.width = 0;
+        c.height = 0;
+    }
+
+    function flushReleased(): void {
+        for (let i = 0; i < pending.length; i++) releaseCanvas(pending[i]);
+        pending.length = 0;
+    }
+
     function releaseEntry(entry: CacheEntry): void {
         const fs = entry.frames;
         if (!fs) return;
@@ -130,10 +145,8 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         bytes -= entry.bytes;
         ledger?.remove(PART_LEDGER_OWNER, entry.bytes);
         for (let i = 0; i < fs.length; i++) {
-            const c = fs[i];
-            for (const listener of releaseListeners) listener(c);
-            c.width = 0;
-            c.height = 0;
+            if (deferRelease) pending.push(fs[i]);
+            else releaseCanvas(fs[i]);
         }
     }
 
@@ -221,7 +234,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         stats.misses++;
         missesByKind[n.kind] = (missesByKind[n.kind] ?? 0) + 1;
         const m = partMetrics(n, frameCount, bakeScaleMul);
-        const maxEntries = VFX_PARTS.MAX_ENTRIES_BY_TIER[limitTier];
+        const maxEntries = bakeScaleMul < 1 ? VFX_PARTS.SCALED_BAKE_MAX_ENTRIES : VFX_PARTS.MAX_ENTRIES_BY_TIER[limitTier];
         const maxBytes = VFX_PARTS.MAX_BYTES_BY_TIER[limitTier];
         while (cache.size > 0 && (cache.size + 1 > maxEntries || bytes + m.bytes > maxBytes)) {
             evictOldest();
@@ -253,6 +266,9 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         bakeScale: () => bakeScaleMul,
         onRelease: (listener: PartReleaseListener): (() => void) => { releaseListeners.add(listener); return () => { releaseListeners.delete(listener); }; },
         setLedger,
+        /** 開關延後釋放；關掉時把還排著的立刻釋放 */
+        setDeferRelease: (on: boolean): void => { deferRelease = on; if (!on) flushReleased(); },
+        flushReleased,
         evictBytes,
         setBakeScale,
         clear,

@@ -10,6 +10,8 @@ import type { PartSpec } from '../engine/renderers/vfxparts/PartSpec';
 import { createVFXPartStore, PART_LEDGER_OWNER, type MemoryLedgerSink } from '../engine/renderers/vfxparts/VFXPartStore';
 
 const BYTES_PER_PIXEL = 4;
+/** 最重回放的零件工作集（data/vfx/parts/partConfig.ts 的 R1 註解） */
+const WORKING_SET_ENTRIES = 459;
 /** 受限裝置的上限階層（tier 0 也會被抬到這一級） */
 const CAP = VFX_PARTS.MAX_BYTES_BY_TIER[VFX_PARTS.CONSTRAINED_MIN_LIMIT_TIER];
 
@@ -102,6 +104,43 @@ describe('VFXPartStore 先淘汰再烘、釋放即歸零（ADR 0041）', () => {
         expect(firstAdd).toBeGreaterThan(firstCreate);
         store.clear();
         expect(held).toBe(0);
+    });
+});
+
+describe('這一幀用到的圖，這一幀結束前不歸零（ADR 0041 第 4 條）', () => {
+    it('開了延後釋放：淘汰當下畫布還在、還沒通知；flushReleased 才通知並歸零，各一次', () => {
+        const surf = makeTrackedSurface();
+        const store = createVFXPartStore(surf.factory, () => 0, true);
+        const released: HTMLCanvasElement[] = [];
+        store.onRelease((c) => released.push(c));
+        store.setDeferRelease(true);
+        const recorded = store.get(bigGlow(0)).frames[0]; // 記錄端這一幀記下的來源圖
+        store.clear();
+        expect(recorded.width).toBeGreaterThan(0);
+        expect(released).toEqual([]);
+        expect(store.bytes()).toBe(0);
+        store.flushReleased();
+        expect(recorded.width).toBe(0);
+        expect(released).toEqual([recorded]);
+        store.flushReleased();
+        expect(released.length).toBe(1);
+    });
+
+    it('關掉延後釋放時，還排著的立刻釋放', () => {
+        const surf = makeTrackedSurface();
+        const store = createVFXPartStore(surf.factory, () => 0, true);
+        store.setDeferRelease(true);
+        const c = store.get(bigGlow(0)).frames[0];
+        store.clear();
+        store.setDeferRelease(false);
+        expect(c.width).toBe(0);
+    });
+});
+
+describe('縮小烘焙時的條目上限放得下最重回放的工作集', () => {
+    it('位元組沒超過時，459 條工作集不互相擠掉（partConfig 的工作集數字）', () => {
+        // 數字檢查；實際不重烘由 r3d:load-check 的 G 在最重回放上驗
+        expect(VFX_PARTS.SCALED_BAKE_MAX_ENTRIES).toBeGreaterThanOrEqual(WORKING_SET_ENTRIES);
     });
 });
 

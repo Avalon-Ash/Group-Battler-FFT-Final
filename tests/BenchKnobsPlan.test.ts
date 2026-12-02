@@ -1,7 +1,7 @@
 // 旋鈕劇本（?bench=knobs）：每段只動一個設定；建立時旋鈕的序列化；預設不作用。
 import { describe, it, expect } from 'vitest';
 import { BENCH_PLANS, type BenchGroup } from '../data/bench/benchPlans';
-import { groupBackendKnobs, parseBenchQuery, serializeBackendKnobs } from '../engine/bench/BenchPlan';
+import { groupBackendKnobs, loadBenchState, markGroupStarted, parseBenchQuery, serializeBackendKnobs } from '../engine/bench/BenchPlan';
 import { readBackendKnobs } from '../engine/render3d/backend/BackendKnobs';
 import { R3D_POST, R3D_RESOLUTION } from '../constants/render3d';
 
@@ -85,5 +85,14 @@ describe('當掉分辨劇本：?bench=soak、?bench=reload', () => {
             expect(g.bloom, g.id).toBeUndefined();
             expect(g.replay).toBe('bench-40-ult.json');
         }
+    });
+});
+
+describe('第一次開量測頁：進度一開始就記下建置', () => {
+    it('沒有存檔時讀到的全新進度帶建置，存回去再讀不會被當成別的建置丟掉', () => {
+        const fresh = loadBenchState({ getItem: () => null }, 'soak', 'b1');
+        expect(fresh.build).toBe('b1');
+        const started = markGroupStarted(fresh);
+        expect(loadBenchState({ getItem: () => JSON.stringify(started) }, 'soak', 'b1').startedIndex).toBe(0);
     });
 });
