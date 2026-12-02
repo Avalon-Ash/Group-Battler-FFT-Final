@@ -6,6 +6,10 @@
 //   B 一個模型 404：照樣開門（不逾時）、failed 1。
 //   C 一個模型永遠不回：到 GATE_TIMEOUT_MS 左右逾時開門。
 //   D 量測頁（?bench=auto）：開機不開展示局（window.__BOOT_SHOWCASE__ 不是 true），直接進回放。
+//   E 新渲染器不抓舊管線的單位精靈圖集（UNIT_ATLAS_PATH 底下的圖；L3）：開門後展示局跑 BATTLE_MS 都是 0 次；
+//     同樣條件的舊管線至少 1 次（證明篩選真的抓得到）。
+//   F 換場先放後載（L3）：開門後強制換一個地形，SCENE_SETTLE_MS 後帳本的歷史峰值不得超過
+//     「換場前的歷史峰值」與「換場後常駐＋一件模型的暫存」兩者的較大值。
 // 探針：window.__R3D__.load()（WorldGateReport，engine/render3d/loading/WorldGate.ts）。
 import { launchBrowser } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
@@ -24,6 +28,10 @@ const TIMEOUT_LATE_MS = 4000;
 const VICTIM = 'skin_red_mage_male.glb';
 /** 量測頁開門後多等多久再看有沒有開過展示局 */
 const BENCH_SETTLE_MS = 3000;
+/** 舊管線的單位精靈圖集放在哪（engine/renderers/units/SpriteAtlasStore 的 assets/units/<檔>） */
+const UNIT_ATLAS_PATH = '/assets/units/';
+/** 換場後等多久再看帳本（毫秒）：轉場動畫與新地形的第一批繪製 */
+const SCENE_SETTLE_MS = 4000;
 
 const failures = [];
 const { server, port } = await startServer(3247);
@@ -93,6 +101,47 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
         console.log(`[load-check] C open: ${JSON.stringify(report)}`);
         if (!report.timedOut) failures.push('C: expected a timed-out open');
         if (report.waitedMs < consts.gateTimeout - TIMEOUT_EARLY_MS || report.waitedMs > consts.gateTimeout + TIMEOUT_LATE_MS) failures.push(`C: opened after ${report.waitedMs} ms (timeout ${consts.gateTimeout})`);
+    }
+    await ctx.close();
+}
+
+// E 新渲染器不抓單位精靈圖集（舊管線對照）
+{
+    const countAtlas = async (query) => {
+        const ctx = await browser.newContext(TOUCH_CONTEXT);
+        const page = await ctx.newPage();
+        let n = 0;
+        page.on('request', (r) => { if (new URL(r.url()).pathname.includes(UNIT_ATLAS_PATH)) n++; });
+        await page.goto(`http://localhost:${port}/${query}`, { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => window.__ASSETS_READY__ === true || window.__R3D__?.load?.()?.state === 'open', null, { timeout: 60000, polling: 100 }).catch(() => {});
+        await page.waitForTimeout(BATTLE_MS);
+        await ctx.close();
+        return n;
+    };
+    const r3d = await countAtlas(QUERY);
+    const old = await countAtlas('?mute&quality=0&lit=0');
+    console.log(`[load-check] E: unit sprite atlas requests r3d ${r3d}, old pipeline ${old}`);
+    if (old < 1) failures.push(`E: the old pipeline made no ${UNIT_ATLAS_PATH} requests (the filter would prove nothing)`);
+    if (r3d !== 0) failures.push(`E: the new renderer fetched ${r3d} old unit sprite atlas file(s) it never draws`);
+}
+
+// F 換場先放後載
+{
+    const { ctx, page, consts, report } = await openPage('F scene change');
+    if (report) {
+        const res = await page.evaluate(async ({ SCENE_SETTLE_MS }) => {
+            const e = window.__TACTICAL_ENGINE__;
+            const before = window.__R3D__.ledger();
+            const current = e.currentScene?.textureType;
+            const next = ['VOID', 'FOREST', 'ICE', 'MAGMA', 'DESERT'].find((t) => t !== current);
+            e.bus.emit('UI_COMMAND', { type: 'RANDOMIZE_MAP', w: 12, h: 10, layout: 'FLAT', sceneId: next, randomizeScene: false });
+            await new Promise((r) => setTimeout(r, SCENE_SETTLE_MS));
+            return { before, after: window.__R3D__.ledger(), from: current, to: e.currentScene?.textureType };
+        }, { SCENE_SETTLE_MS });
+        console.log(`[load-check] F: ${res.from} -> ${res.to} peak ${res.before.peak} -> ${res.after.peak}, resident ${res.before.resident} -> ${res.after.resident}`);
+        if (res.from === res.to) failures.push(`F: the scene did not change (${res.from})`);
+        const allowed = Math.max(res.before.peak, res.after.resident + consts.transient);
+        if (res.after.peak > allowed) failures.push(`F: scene change peak ${res.after.peak} B > max(previous peak, resident after + one transient) ${allowed} B (old scene not released before the new one loaded)`);
     }
     await ctx.close();
 }

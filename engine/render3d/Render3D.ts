@@ -63,7 +63,7 @@ import { BridgeLayer, type BridgeLayerInfo } from './bridge/BridgeLayer';
 import { BridgeTextures, type BridgeTextureStats } from './bridge/BridgeTextures';
 import { BiomeLook } from './lighting/BiomeLook';
 import { SceneLighting } from './lighting/SceneLighting';
-import { LoadLedger } from './loading/LoadLedger';
+import { LoadLedger, type LedgerStats } from './loading/LoadLedger';
 import { LoadScheduler } from './loading/LoadScheduler';
 import { warmupShaders } from './loading/ShaderWarmup';
 import { settleWithTimeout, type WorldGateReport } from './loading/WorldGate';
@@ -118,6 +118,8 @@ interface Render3DProbe {
     };
     /** 載入閘門的報告（ADR 0041，L2）；閘門還沒開始等是 null */
     load(): WorldGateReport | null;
+    /** 記憶體帳本的現況（ADR 0041；量測工具 r3d-load-check 的換場情況讀） */
+    ledger(): LedgerStats;
     /** 每幀各段的平均耗時（毫秒；resetTiming 之後累計）：記錄端 capture、橋同步、three 提交 */
     timing(): { frames: number; captureMs: number; bridgeSyncMs: number; renderMs: number };
     resetTiming(): void;
@@ -446,6 +448,7 @@ export class Render3D {
                 return self.frames;
             },
             load: () => this.readGateReport(),
+            ledger: () => this.ledger.stats(),
             info: () => {
                 const loss = this.backend.lossCounts();
                 const look = this.biomeLook.describe();
