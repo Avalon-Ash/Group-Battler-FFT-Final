@@ -213,6 +213,8 @@ export interface R3dBiome {
     cliffAo: number;
     /** 熔岩的裂紋發光：裂紋中線自己發的光（顏色含強度，黑色＝不發光）；要壓在格線亮邊以下，免得格內裂紋被讀成格界 */
     crackGlow: number;
+    /** 障礙物的受光色（畫家橋的障礙物段乘上它；白色＝照原圖） */
+    obstacleTint: number;
 }
 
 /**
@@ -233,7 +235,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x7a84d0, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
         tileRim: 0x6f8cff, rimGlow: 0.32,
         topJitter: 0.1,
-        sideFloor: 0x101330, shadowFloor: 0x666f95, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000,
+        sideFloor: 0x101330, shadowFloor: 0x666f95, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff,
     },
     FOREST: {
         background: 0x08120f,
@@ -246,7 +248,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x6e9a5a, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
         tileRim: 0x86b070, rimGlow: 0.14,
         topJitter: 0.12,
-        sideFloor: 0x121c18, shadowFloor: 0x637a86, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000,
+        sideFloor: 0x121c18, shadowFloor: 0x637a86, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff,
     },
     ICE: {
         background: 0x06101e,
@@ -259,7 +261,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x6c8dba, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
         tileRim: 0xbfe0ff, rimGlow: 0.1,
         topJitter: 0.08,
-        sideFloor: 0x0d1a38, shadowFloor: 0x5b7599, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000,
+        sideFloor: 0x0d1a38, shadowFloor: 0x5b7599, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleTint: 0xffffff,
     },
     MAGMA: {
         background: 0x100505,
@@ -272,7 +274,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xff6a1e, rimGlow: 0.3,
         topJitter: 0.12,
-        sideFloor: 0x230f16, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x440f04,
+        sideFloor: 0x230f16, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x440f04, obstacleTint: 0xffffff,
     },
     DESERT: {
         background: 0x120d09,
@@ -285,7 +287,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x887552, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.25,
         tileRim: 0xd8b27c, rimGlow: 0.12,
         topJitter: 0.1,
-        sideFloor: 0x261c17, shadowFloor: 0x5e6682, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000,
+        sideFloor: 0x261c17, shadowFloor: 0x5e6682, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90,
     },
 };
 

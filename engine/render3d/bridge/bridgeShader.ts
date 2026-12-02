@@ -75,6 +75,8 @@ export const BRIDGE_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D maps[BATCH_TEXTURES];
 // 加法那一筆的顏色增益
 uniform float addGain;
+// 這一段的受光色（障礙物＝群系表 obstacleTint；其他段白色）
+uniform vec3 runTint;
 // 大於 0＝這一段寫深度：不透明度低於它的片段丟掉（不畫、不寫深度、不寫模板）
 uniform float alphaCut;
 // 局部淡出：這一幀有幾個單位的頭肩橢圓（0＝這一段不淡出）、每個橢圓（xy 中心、zw 半寬半高，2D 世界 px）、
@@ -120,6 +122,6 @@ void main() {
     float alpha = t.a * vColor.a * coverage * fade;
     if (alpha < alphaCut) discard;
     bool add = vTag.y == 1;
-    gl_FragColor = vec4(t.rgb * vColor.rgb * vColor.a * (add ? addGain : 1.0), add ? 0.0 : t.a * vColor.a) * coverage * fade;
+    gl_FragColor = vec4(t.rgb * vColor.rgb * runTint * vColor.a * (add ? addGain : 1.0), add ? 0.0 : t.a * vColor.a) * coverage * fade;
 }
 `;

@@ -21,7 +21,8 @@
 // ║  片段局部淡出（RevealZones，著色器 bridgeShader）；淡出用    ║
 // ║  uniform 做，不多切段、不多一次繪製；淡出到門檻以下的片段    ║
 // ║  整個丟掉，深度與模板也讓出來，後面的單位才不被它擋。        ║
-// ║  [ARCH] 不受光、不吃霧、不做色調映射（後製那一級做）；     ║
+// ║  [ARCH] 不受光（障礙物段只乘群系表 obstacleTint）、不吃霧、 ║
+// ║  不做色調映射（後製那一級做）；                            ║
 // ║  輸出是線性色，進 HDR 場景緩衝。                           ║
 // ║  [ARCH] 材質與 group 重用：每幀不建立新的材質或陣列，      ║
 // ║  段數超過以前的最大值才多建。著色器暖機由 createWarmup 涵蓋 ║
@@ -32,6 +33,7 @@ import {
     AlwaysStencilFunc,
     BufferAttribute,
     BufferGeometry,
+    Color,
     CustomBlending,
     DoubleSide,
     Group,
@@ -45,6 +47,7 @@ import {
 } from 'three';
 import { R3D_BRIDGE, R3D_STENCIL, R3D_UNIT } from '../../../constants/render3d';
 import type { BridgeFrame } from '../../renderers/bridge/BridgeFrame';
+import type { LookState } from '../lighting/BiomeLook';
 import { RevealZones } from '../scene/units/RevealZones';
 import { WorldSpace } from '../WorldSpace';
 import { BRIDGE_CLIP_ATTRS, BridgeGeometry } from './BridgeGeometry';
@@ -86,6 +89,9 @@ const REVEAL_MIN_OPACITY = R3D_BRIDGE.OBSTACLE_ALPHA_CUT * R3D_UNIT.REVEAL_MIN_O
 /** 障礙物要比單位的地面線近多少才算擋在它前面（場景單位）：一個身體的厚度，同單位身上前層往前推的距離 */
 const REVEAL_FRONT_MARGIN = WorldSpace.groundLength(R3D_BRIDGE.UNIT_DEPTH_PX);
 
+/** 障礙物以外的段不染色 */
+const UNTINTED = new Color(1, 1, 1);
+
 interface GeometryGroup {
     start: number;
     count: number;
@@ -101,6 +107,7 @@ function createBridgeMaterial(zones: RevealZones): ShaderMaterial {
             maps: { value: new Array<Texture | null>(R3D_BRIDGE.BATCH_TEXTURES).fill(null) },
             addGain: { value: R3D_BRIDGE.ADD_GAIN },
             alphaCut: { value: 0 },
+            runTint: { value: new Color(1, 1, 1) },
             // 淡出的範圍與地面線直接用 RevealZones 的陣列（同一份參照，UnitLayer 每幀寫、這裡不複製）
             revealCount: { value: 0 },
             revealZones: { value: zones.ellipses },
@@ -149,6 +156,7 @@ export class BridgeLayer {
     private readonly materials: ShaderMaterial[] = [];
     private readonly groupPool: GeometryGroup[] = [];
     private readonly quadMesh: Mesh;
+    private readonly obstacleTint = new Color(1, 1, 1);
     private readonly stats: BridgeLayerInfo = {
         quads: 0,
         runs: 0,
@@ -171,6 +179,11 @@ export class BridgeLayer {
     /** 那一個 Mesh（geometry 是 BridgeGeometry 的、material 是材質陣列；測試與探針讀） */
     public get mesh(): Mesh {
         return this.quadMesh;
+    }
+
+    /** 障礙物段的受光色（群系表 obstacleTint，BiomeLook 內插好的值） */
+    public setLook(look: LookState): void {
+        this.obstacleTint.copy(look.obstacleTint);
     }
 
     /** 畫的第 i 筆是紀錄的第幾筆（BridgeGeometry.drawOrder；量測探針讀） */
@@ -221,6 +234,7 @@ export class BridgeLayer {
             const maps = mat.uniforms.maps.value as (Texture | null)[];
             for (let k = 0; k < maps.length; k++) maps[k] = k < run.imageCount ? this.textures.get(run.images[k]) : null;
             // 局部淡出只在障礙物那幾段（單位被它們擋住才需要露出來）
+            (mat.uniforms.runTint.value as Color).copy(writesDepth ? this.obstacleTint : UNTINTED);
             mat.uniforms.revealCount.value = writesDepth ? this.reveal.count : 0;
         }
 

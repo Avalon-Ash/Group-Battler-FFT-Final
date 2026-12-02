@@ -271,7 +271,7 @@ export class Render3D {
         this.unbindPartRelease = vfxPartStore.onRelease((c) => this.bridgeTextures.release(c));
         this.updateSourceScale(getRenderDpr());
         this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal);
-        this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
+        this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend, obstacles: this.bridge });
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
         this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);

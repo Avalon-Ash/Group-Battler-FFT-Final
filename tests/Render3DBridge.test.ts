@@ -4,17 +4,18 @@
 //   BridgeLayer：每一段一個 group 與材質（一組貼圖、混合），先後＝紀錄的順序。
 import { describe, it, expect } from 'vitest';
 import {
-    ClampToEdgeWrapping, CustomBlending, LinearFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera,
+    ClampToEdgeWrapping, Color, CustomBlending, LinearFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera,
     SRGBColorSpace, Vector3, type ShaderMaterial, type Texture,
 } from 'three';
 import { BridgeGeometry, uprightNudgePx } from '../engine/render3d/bridge/BridgeGeometry';
 import { BridgeTextures } from '../engine/render3d/bridge/BridgeTextures';
 import { BridgeLayer } from '../engine/render3d/bridge/BridgeLayer';
+import type { LookState } from '../engine/render3d/lighting/BiomeLook';
 import { RevealZones } from '../engine/render3d/scene/units/RevealZones';
 import { WorldSpace } from '../engine/render3d/WorldSpace';
 import { BridgeBlend, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, type BridgeQuad } from '../engine/renderers/bridge/BridgeFrame';
 import { PointerProjector } from '../engine/math/PointerProjector';
-import { R3D_BRIDGE, R3D_SPACE } from '../constants/render3d';
+import { R3D_BIOMES, R3D_BRIDGE, R3D_SPACE } from '../constants/render3d';
 
 const VIEW = { x: 60, y: -10, zoom: 1.3 };
 const LW = 1280;
@@ -475,5 +476,28 @@ describe('BridgeLayer 的障礙物局部淡出（RevealZones）', () => {
         zones.begin();
         l.sync(frame);
         expect(mats.map((m) => m.uniforms.revealCount.value)).toEqual([0, 0]);
+    });
+});
+
+describe('BridgeLayer 的障礙物受光色（群系表 obstacleTint）', () => {
+    it('只有寫深度的障礙物段乘受光色，其他段是白色；材質重用時跟著段換', () => {
+        const l = new BridgeLayer(new BridgeTextures(() => { /* 不經 GL */ }));
+        l.setLook({ obstacleTint: new Color(0.5, 0.25, 0.125) } as LookState);
+        const tints = () => (l.mesh.material as ShaderMaterial[]).map((m) => (m.uniforms.runTint.value as Color).toArray());
+        const frame = new BridgeFrame();
+        add(frame, { image: IMG_A, segment: BridgeSegment.OBSTACLE, blend: BridgeBlend.OVER });
+        add(frame, { image: IMG_A, segment: BridgeSegment.VFX, blend: BridgeBlend.OVER });
+        l.sync(frame);
+        expect(tints()).toEqual([[0.5, 0.25, 0.125], [1, 1, 1]]);
+        const vfxOnly = new BridgeFrame();
+        add(vfxOnly, { image: IMG_A, segment: BridgeSegment.VFX, blend: BridgeBlend.OVER });
+        l.sync(vfxOnly);
+        expect(tints()[0]).toEqual([1, 1, 1]);
+    });
+
+    it('除了沙漠，其他地形是白色（畫面和沒有這項功能時一樣）', () => {
+        for (const [key, row] of Object.entries(R3D_BIOMES)) {
+            if (key !== 'DESERT') expect([key, row.obstacleTint]).toEqual([key, 0xffffff]);
+        }
     });
 });

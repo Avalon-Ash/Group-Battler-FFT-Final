@@ -17,6 +17,7 @@ function harness() {
         scene,
         lighting: { setLook: (l) => { sent.lighting = l; } },
         terrain: { setLook: (l) => { sent.terrain = l; } },
+        obstacles: { setLook: () => undefined },
         backend: { setExposure: (e) => { sent.exposure = e; } },
     });
     return { scene, sent, look };
