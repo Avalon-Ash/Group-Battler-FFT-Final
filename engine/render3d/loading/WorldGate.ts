@@ -5,7 +5,7 @@
 // ║        失敗、有沒有逾時。失敗不擋閘門。                    ║
 // ║  WorldGateReport：探針 __R3D__.load() 與量測工具           ║
 // ║  （tools/ui-e2e/r3d-load-check.mjs）讀的格式。             ║
-// ║  L0：只有型別與殼，實作是 L2（tests/WorldGate.test.ts）。  ║
+// ║  驗收：tests/WorldGate.test.ts、npm run r3d:load-check。   ║
 // ╚══════════════════════════════════════════════════════════╝
 
 export interface GateSettle {
@@ -24,11 +24,55 @@ export interface GateTimers {
     clearTimeout(handle: unknown): void;
 }
 
-const NOT_YET = 'WorldGate：L2 實作';
+const DEFAULT_TIMERS: GateTimers = {
+    setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+    clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
 
 /** 等 tasks 全部結束或 timeoutMs 到；不會 reject */
-export function settleWithTimeout(_tasks: readonly Promise<unknown>[], _timeoutMs: number, _timers?: GateTimers): Promise<GateSettle> {
-    throw new Error(NOT_YET);
+export function settleWithTimeout(
+    tasks: readonly Promise<unknown>[],
+    timeoutMs: number,
+    timers: GateTimers = DEFAULT_TIMERS,
+): Promise<GateSettle> {
+    const total = tasks.length;
+    if (total === 0) {
+        return Promise.resolve({ ready: 0, failed: 0, pending: 0, timedOut: false });
+    }
+    return new Promise<GateSettle>((resolve) => {
+        let ready = 0;
+        let failed = 0;
+        let done = false;
+
+        const finish = (timedOut: boolean): void => {
+            if (done) return;
+            done = true;
+            timers.clearTimeout(timerHandle);
+            resolve({
+                ready,
+                failed,
+                pending: total - ready - failed,
+                timedOut,
+            });
+        };
+
+        const timerHandle = timers.setTimeout(() => finish(true), timeoutMs);
+
+        for (const task of tasks) {
+            Promise.resolve(task).then(
+                () => {
+                    if (done) return;
+                    ready++;
+                    if (ready + failed === total) finish(false);
+                },
+                () => {
+                    if (done) return;
+                    failed++;
+                    if (ready + failed === total) finish(false);
+                },
+            );
+        }
+    });
 }
 
 /** 閘門的報告（量測工具讀；欄位都要填，不用 null 代替 0） */

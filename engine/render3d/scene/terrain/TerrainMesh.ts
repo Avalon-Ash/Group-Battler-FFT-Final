@@ -25,10 +25,13 @@
 // ║  aDropA／aDropB＝六條邊往外相鄰柱頂的高度落差（場景單位；   ║
 // ║  由本幀站立 TERRAIN op 的頂面高度經 computeEdgeDrops 算，   ║
 // ║  地圖改高、漂浮、轉場、崩塌每幀自動同步）。                 ║
+// ║  [ARCH] 著色器暖機（ADR 0041 第 7 條）：prepareWarmup 在   ║
+// ║  首幀前確保 InstancedMesh 與 instanceColor 已就緒，讓三種   ║
+// ║  地塊材質在開門前即以含 USE_INSTANCING_COLOR 的變體編譯。   ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
-import { HEX_SIZE } from '../../../../constants';
+import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../../../../constants';
 import { R3D_TILE } from '../../../../constants/render3d';
 import type { HexLayout } from '../../../../types';
 import { HexGeometry } from '../../../graphics/utils/HexGeometry';
@@ -55,6 +58,8 @@ const EDGE_COUNT = 6;
 /** 格座標整數鍵的平移與跨距（與 TerrainRenderer 同規格；避免每幀字串配置） */
 const TILE_KEY_OFFSET = 1024;
 const TILE_KEY_SPAN = 2048;
+/** 暖機用暫時地塊實例藏在畫面外的 Y 座標（場景單位） */
+const WARMUP_OFFSCREEN_Y = -10000;
 
 function tileKey(q: number, r: number): number {
     return (q + TILE_KEY_OFFSET) * TILE_KEY_SPAN + (r + TILE_KEY_OFFSET);
@@ -188,6 +193,31 @@ export class TerrainMesh {
         this.shading.patch(this.materials[TOP], 'top');
         this.shading.patch(this.materials[RIM], 'rim');
         this.shading.patch(this.materials[SIDE], 'side');
+    }
+
+    /** 著色器暖機用：確保地塊 InstancedMesh 與 instanceColor 已初始化（讓 USE_INSTANCING_COLOR 變體在開門前就編好）；回傳還原函式 */
+    public prepareWarmup(): () => void {
+        if (this.mesh && this.mesh.instanceColor && this.mesh.count > 0) {
+            return () => undefined;
+        }
+        if (!this.mesh) {
+            this.rebuild(DEFAULT_HEX_LAYOUT, 1);
+        }
+        const mesh = this.mesh;
+        if (!mesh) return () => undefined;
+        const prevCount = mesh.count;
+        this.position.set(0, WARMUP_OFFSCREEN_Y, 0);
+        this.scale.set(1, 1, 1);
+        mesh.setMatrixAt(0, this.matrix.compose(this.position, this.rotation, this.scale));
+        mesh.setColorAt(0, this.tint.setScalar(1));
+        mesh.count = Math.max(1, prevCount);
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        return () => {
+            if (prevCount === 0) {
+                mesh.count = 0;
+            }
+        };
     }
 
     /** 這一幀的地塊配色（BiomeLook 內插好的值） */

@@ -1,12 +1,13 @@
 // 新渲染器的載入閘門驗收（ADR 0041 第 7 條，L2；npm run r3d:load-check）。
 // 受限裝置條件（觸控、DPR 3）跑四種情況，任一條不成立就紅：
 //   A 正常：必備清單（全部單位模型）載完才開門、開門時戰鬥時間 0、帳本峰值減常駐 ≤ 一件模型的暫存；
-//     開打 BATTLE_MS 後 three 的 program 數和開門時一樣（著色器暖機做完）、必備資產沒有再上傳、沒有頁面錯誤。
+//     開門後展示局自己開打（不按 START：那是進手動佈陣），BATTLE_MS 後戰鬥時間有走、three 的 program 數和開門時一樣
+//     （著色器暖機做完）、必備資產沒有再上傳、沒有頁面錯誤。
 //   B 一個模型 404：照樣開門（不逾時）、failed 1。
 //   C 一個模型永遠不回：到 GATE_TIMEOUT_MS 左右逾時開門。
 //   D 量測頁（?bench=auto）：開機不開展示局（window.__BOOT_SHOWCASE__ 不是 true），直接進回放。
 // 探針：window.__R3D__.load()（WorldGateReport，engine/render3d/loading/WorldGate.ts）。
-import { launchBrowser, START_TEXT } from './lib/perf-common.mjs';
+import { launchBrowser } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
 
 /** 和 runtime-smoke 的觸控頁同一組條件（橫向、DPR 3、觸控：isMemoryConstrainedDevice 成立） */
@@ -63,11 +64,10 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
         if (report.battleTimeAtOpen !== 0) failures.push(`A: battle clock ran before the gate opened (${report.battleTimeAtOpen})`);
         const overshoot = report.ledgerPeakAtOpen - report.ledgerResidentAtOpen;
         if (overshoot > consts.transient) failures.push(`A: loading peak − resident ${overshoot} B > one asset's transient ${consts.transient} B`);
-        await page.getByText(START_TEXT).click();
         await page.waitForTimeout(BATTLE_MS);
         const after = await page.evaluate(() => ({ r: window.__R3D__.load(), t: window.__TACTICAL_ENGINE__?.battleTime ?? -1 }));
         console.log(`[load-check] A after ${BATTLE_MS} ms: battleTime ${after.t.toFixed(1)} ${JSON.stringify(after.r)}`);
-        if (!(after.t > 0)) failures.push(`A: battle did not advance after START (battleTime ${after.t})`);
+        if (!(after.t > 0)) failures.push(`A: the showcase battle did not advance after the gate opened (battleTime ${after.t})`);
         if (after.r.programsNow !== after.r.programsAtOpen) failures.push(`A: ${after.r.programsNow - after.r.programsAtOpen} shader program(s) compiled after the gate opened (warm-up missed them)`);
         if (after.r.requiredUploadsAfterOpen !== 0) failures.push(`A: ${after.r.requiredUploadsAfterOpen} required-asset upload(s) after the gate opened`);
     }

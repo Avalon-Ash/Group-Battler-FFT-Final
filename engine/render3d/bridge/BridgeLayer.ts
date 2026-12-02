@@ -24,11 +24,14 @@
 // ║  [ARCH] 不受光、不吃霧、不做色調映射（後製那一級做）；     ║
 // ║  輸出是線性色，進 HDR 場景緩衝。                           ║
 // ║  [ARCH] 材質與 group 重用：每幀不建立新的材質或陣列，      ║
-// ║  段數超過以前的最大值才多建。                              ║
+// ║  段數超過以前的最大值才多建。著色器暖機由 createWarmup 涵蓋 ║
+// ║  （各種混合與寫深度／不寫深度變體，ADR 0041 第 7 條）。     ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import {
     AlwaysStencilFunc,
+    BufferAttribute,
+    BufferGeometry,
     CustomBlending,
     DoubleSide,
     Group,
@@ -63,6 +66,20 @@ const BLEND_DST: Readonly<Record<BridgeBlendKind, BlendingDstFactor>> = {
     [BridgeBlend.SCREEN]: OneMinusSrcColorFactor,
 };
 
+/**
+ * 一段的 GL 狀態（混合、寫不寫深度）套到材質上：每幀的 sync 與著色器暖機都經這裡，不各寫一份。
+ * 寫深度的段（障礙物）：丟掉透明的像素，畫到的像素把模板清回「沒有單位」（單位被它蓋住了，剪影才畫得出來）。
+ */
+function applyRunState(mat: ShaderMaterial, blend: BridgeBlendKind, writesDepth: boolean): void {
+    const dst = BLEND_DST[blend];
+    mat.blendDst = dst;
+    mat.blendDstAlpha = dst;
+    mat.uniforms.gain.value = BLEND_GAIN[blend];
+    mat.depthWrite = writesDepth;
+    mat.stencilWrite = writesDepth;
+    mat.uniforms.alphaCut.value = writesDepth ? R3D_BRIDGE.OBSTACLE_ALPHA_CUT : 0;
+}
+
 const BLEND_GAIN: Readonly<Record<BridgeBlendKind, number>> = {
     [BridgeBlend.OVER]: 1,
     [BridgeBlend.ADD]: R3D_BRIDGE.ADD_GAIN,
@@ -70,6 +87,13 @@ const BLEND_GAIN: Readonly<Record<BridgeBlendKind, number>> = {
 };
 
 const SHADER_DEFINES = { MAX_CLIP_PLANES: R3D_BRIDGE.MAX_CLIP_PLANES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES };
+const WARMUP_QUAD_VERTS = 4;
+const WARMUP_POS_SIZE = 3;
+const WARMUP_UV_SIZE = 2;
+const WARMUP_COLOR_SIZE = 4;
+const WARMUP_WORLD_SIZE = 2;
+const WARMUP_QUAD_UV: readonly number[] = [0, 0, 1, 0, 1, 1, 0, 1];
+const WARMUP_QUAD_INDICES: readonly number[] = [0, 1, 2, 0, 2, 3];
 
 /** 淡出到最低時障礙物的不透明度倍數：低於 OBSTACLE_ALPHA_CUT（R3D_BRIDGE），所以中心整個丟掉、深度與模板讓出來 */
 const REVEAL_MIN_OPACITY = R3D_BRIDGE.OBSTACLE_ALPHA_CUT * R3D_UNIT.REVEAL_MIN_OF_CUT;
@@ -208,15 +232,8 @@ export class BridgeLayer {
             }
 
             const writesDepth = this.geom.runWritesDepth(i);
-            const dst = BLEND_DST[run.blend];
-            mat.blendDst = dst;
-            mat.blendDstAlpha = dst;
+            applyRunState(mat, run.blend, writesDepth);
             mat.uniforms.map.value = this.textures.get(run.image);
-            mat.uniforms.gain.value = BLEND_GAIN[run.blend];
-            // 寫深度的段（障礙物）：丟掉透明的像素，畫到的像素把模板清回「沒有單位」（單位被它蓋住了，剪影才畫得出來）
-            mat.depthWrite = writesDepth;
-            mat.stencilWrite = writesDepth;
-            mat.uniforms.alphaCut.value = writesDepth ? R3D_BRIDGE.OBSTACLE_ALPHA_CUT : 0;
             // 局部淡出只在障礙物那幾段（單位被它們擋住才需要露出來）
             mat.uniforms.revealCount.value = writesDepth ? this.reveal.count : 0;
 
@@ -259,6 +276,53 @@ export class BridgeLayer {
         this.stats.quads = 0;
         this.stats.runs = 0;
         this.quadMesh.visible = false;
+    }
+
+    /**
+     * 著色器暖機用：每種混合 × 寫不寫深度各建一個暫時四邊形（與 BridgeGeometry 相同頂點屬性）。
+     * disposeGeometry 立即釋放暫時幾何並解除貼圖參照；disposeMaterials 留到 Render3D.dispose() 才叫，
+     * 讓 three 的 WebGLPrograms 保持 program 參考計數 ≥ 1、不在開門前把剛編好的 program 刪掉。
+     */
+    public createWarmup(dummyTexture: Texture): { group: Group; disposeGeometry: () => void; disposeMaterials: () => void } {
+        const group = new Group();
+        const geo = new BufferGeometry();
+        geo.setAttribute('position', new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_POS_SIZE), WARMUP_POS_SIZE));
+        geo.setAttribute('uv', new BufferAttribute(new Float32Array(WARMUP_QUAD_UV), WARMUP_UV_SIZE));
+        geo.setAttribute('color', new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_COLOR_SIZE).fill(1), WARMUP_COLOR_SIZE));
+        geo.setAttribute('world', new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_WORLD_SIZE), WARMUP_WORLD_SIZE));
+        geo.setIndex([...WARMUP_QUAD_INDICES]);
+
+        // 每種混合 × 寫不寫深度都建一個（混合種類取 BridgeBlend 全部的值；段的狀態由 applyRunState 設，和 sync 同一份）
+        const variants: { blend: BridgeBlendKind; writesDepth: boolean }[] = [];
+        for (const blend of Object.values(BridgeBlend)) {
+            variants.push({ blend, writesDepth: false }, { blend, writesDepth: true });
+        }
+        const mats: ShaderMaterial[] = [];
+        for (const variant of variants) {
+            const mat = createBridgeMaterial(this.reveal);
+            applyRunState(mat, variant.blend, variant.writesDepth);
+            mat.uniforms.map.value = dummyTexture;
+            mats.push(mat);
+            const mesh = new Mesh(geo, mat);
+            mesh.frustumCulled = false;
+            group.add(mesh);
+        }
+        return {
+            group,
+            disposeGeometry: () => {
+                group.clear();
+                geo.dispose();
+                for (const mat of mats) {
+                    mat.uniforms.map.value = null;
+                }
+            },
+            disposeMaterials: () => {
+                for (const mat of mats) {
+                    mat.uniforms.map.value = null;
+                    mat.dispose();
+                }
+            },
+        };
     }
 
     /** 釋放幾何與材質（貼圖屬於 BridgeTextures） */

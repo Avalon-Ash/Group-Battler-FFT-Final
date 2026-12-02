@@ -7,7 +7,9 @@
 // ║  selectBoardView）。一局接一局的流程在                      ║
 // ║  engine/systems/match/MatchFlowSystem.ts（契約 R2），這裡   ║
 // ║  只注入「圖集載好了嗎」與種子來源，並轉接它公布的事件       ║
-// ║  （預載圖集、清選取、刷新 UI）。                            ║
+// ║  （預載圖集、清選取、刷新 UI）。開機在 ?r3d=1 時先等        ║
+// ║  whenWorldReady（ADR 0041 第 7 條），網址帶有效 bench 劇本  ║
+// ║  時不開展示局（由 AutoBench 接手）；舊管線維持同步開機。    ║
 // ╚══════════════════════════════════════════════════════════╝
 import { GAME_APP_PARAM, UI_SETTINGS } from '../constants';
 import { selectionStore, usePrimarySelectedId, useWatchSelectedId } from './useSelection';
@@ -24,9 +26,12 @@ import { spriteAtlasStore } from '../engine/renderers/units/SpriteAtlasStore';
 import { BUILD_ID, RULES_ID, exportReplay, startReplay, takeOver } from '../engine/core/Replay';
 import { activeEngine } from '../engine/core/ActiveEngine';
 import { downloadReplay, fetchPublicReplay, pickReplayFile, readReplayFile, replayQuery, type LoadedReplay } from '../engine/presentation/ReplayIO';
+import { isRender3DRequested, whenWorldReady } from '../engine/render3d/Render3DGate';
 
 type DevWindow = Window & {
     __TACTICAL_ENGINE__?: GameEngine;
+    /** 開機流程是否啟動過展示局（量測工具 tools/ui-e2e/r3d-load-check.mjs 讀） */
+    __BOOT_SHOWCASE__?: boolean;
 };
 
 export const useGameApp = () => {
@@ -147,14 +152,40 @@ export const useGameApp = () => {
         });
     }, [act]);
 
-    // 開機：?replay= 播回放檔；否則開第一個展示回合
+    // 開機：?r3d=1 先等世界閘門（ADR 0041）；帶有效 ?bench= 劇本時交給 AutoBench 不開展示局；?replay= 播回放檔；否則開第一個展示回合
     useEffect(() => {
-        const replayName = replayQuery();
-        if (replayName !== null) {
-            fetchPublicReplay(replayName).then(playReplay).catch((err: unknown) => console.error(err));
-            return;
+        let cancelled = false;
+        const startBoot = (): void => {
+            if (cancelled) return;
+            const replayName = replayQuery();
+            if (replayName !== null) {
+                fetchPublicReplay(replayName).then((loaded) => {
+                    if (!cancelled) playReplay(loaded);
+                }).catch((err: unknown) => console.error(err));
+                return;
+            }
+            if (typeof window !== 'undefined') {
+                (window as DevWindow).__BOOT_SHOWCASE__ = true;
+            }
+            act((engine) => engine.matchFlow?.setShowcase(true));
+        };
+
+        const hasBenchParam = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('bench');
+        if (!isRender3DRequested() && !hasBenchParam) {
+            // 舊管線維持原本的同步開機時序，不經過微任務也不載入 bench 模組
+            startBoot();
+            return () => { cancelled = true; };
         }
-        act((engine) => engine.matchFlow?.setShowcase(true));
+        void (async () => {
+            await whenWorldReady(engineRef.current);
+            if (cancelled) return;
+            if (hasBenchParam) {
+                const { parseBenchQuery } = await import('../engine/bench/BenchPlan');
+                if (cancelled || parseBenchQuery(window.location.search) !== null) return;
+            }
+            startBoot();
+        })();
+        return () => { cancelled = true; };
     }, []);
 
     // 點選的單位同步給引擎：導播關閉時擊殺播報只給它的陣營

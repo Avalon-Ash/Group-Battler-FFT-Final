@@ -3,7 +3,8 @@
 // ║  職責：engine/render3d/ 裡唯一知道「用的是哪一個 three     ║
 // ║        渲染器」的地方（開案書 §4.3）；場景圖不依賴它。     ║
 // ║        現在只有 WebGLRenderer ＋ pmndrs/postprocessing     ║
-// ║        （泛光、AgX 色調映射、多重取樣）。                  ║
+// ║        （泛光、AgX 色調映射、多重取樣）。提供著色器暖機    ║
+// ║        （compileAsync、warmupRender）與 program 計數探針。 ║
 // ║  上游：從試作頁 proto3d/backend.ts 搬來，這裡是正本；      ║
 // ║        試作頁那份是凍結的三種渲染器對照頁。                ║
 // ║        WebGPURenderer 要過開案書 §4.3 的五個條件才加進來。 ║
@@ -15,7 +16,7 @@
 // ║  [ARCH] context 遺失由 WebGLRenderer 自己復原，這裡只計數。║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { AgXToneMapping, HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Scene, type Texture } from 'three';
+import { HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Object3D, type Scene, type Texture } from 'three';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
 import { R3D_POST } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
@@ -40,6 +41,12 @@ export interface Backend {
     setBufferSize(width: number, height: number): void;
     setExposure(exposure: number): void;
     render(scene: Scene, camera: Camera): FrameInfo;
+    /** 著色器暖機（ADR 0041 第 7 條）：以合成器場景緩衝的色彩空間平行編譯 target（省略＝整個 scene）的材質 */
+    compileAsync(scene: Scene, camera: Camera, target?: Object3D): Promise<void>;
+    /** 暖機用單幀提交（走陰影圖與完整後製鏈，確保陰影與泛光／色調映射 program 在開門前都已編譯） */
+    warmupRender(scene: Scene, camera: Camera): void;
+    /** three 目前已編譯的 WebGL program 數（renderer.info.programs.length） */
+    programCount(): number;
     /**
      * 現在就把這張貼圖上傳（不等第一次畫到）。載入時用：呼叫端在 UploadCounter 的載入窗裡呼叫，
      * 這次上傳才算載入、不算穩態。
@@ -137,6 +144,20 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             composer.render();
             return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
         },
+        async compileAsync(scene, camera, target) {
+            ensurePasses(scene, camera);
+            // 場景實際由 RenderPass 畫進 composer.inputBuffer（線性色彩空間），在相同 renderTarget 下啟動編譯才不會多編一組 sRGB 變體
+            const prev = renderer.getRenderTarget();
+            renderer.setRenderTarget(composer.inputBuffer);
+            const pending = renderer.compileAsync(target ?? scene, camera, target ? scene : undefined);
+            renderer.setRenderTarget(prev);
+            await pending;
+        },
+        warmupRender(scene, camera) {
+            ensurePasses(scene, camera);
+            composer.render();
+        },
+        programCount: () => renderer.info.programs?.length ?? 0,
         uploadTexture(texture) {
             renderer.initTexture(texture);
         },

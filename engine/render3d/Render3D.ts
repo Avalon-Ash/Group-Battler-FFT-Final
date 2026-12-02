@@ -23,7 +23,9 @@
 // ║  LoadScheduler；把 vfxPartStore 接上帳本並登記淘汰函式，   ║
 // ║  且經 vfxPartStore.onRelease 讓 BridgeTextures 隨來源釋放  ║
 // ║  立刻丟掉貼圖；BridgeTextures 與 UnitModelStore 的圖集皆   ║
-// ║  記進同一本帳；dispose 時解除監聽並 setLedger(null)。      ║
+// ║  記進同一本帳；preload() 預載必備清單（unitModelManifest） ║
+// ║  經 settleWithTimeout 等完或逾時，並做 ShaderWarmup 後開門 ║
+// ║  供探針 load() 回報；dispose 時解除監聽並 setLedger(null)。║
 // ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
 // ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
 // ║  painter 畫。                                              ║
@@ -43,6 +45,7 @@
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
 import { RENDER_QUALITY } from '../../constants';
 import { R3D_BRIDGE, R3D_LOAD, R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
+import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
 import type { Camera, GameRenderer } from '../renderer';
@@ -62,7 +65,8 @@ import { BiomeLook } from './lighting/BiomeLook';
 import { SceneLighting } from './lighting/SceneLighting';
 import { LoadLedger } from './loading/LoadLedger';
 import { LoadScheduler } from './loading/LoadScheduler';
-import type { WorldGateReport } from './loading/WorldGate';
+import { warmupShaders } from './loading/ShaderWarmup';
+import { settleWithTimeout, type WorldGateReport } from './loading/WorldGate';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { RevealZones, type RevealInput } from './scene/units/RevealZones';
 import { UnitLayer, type UnitLayerInfo } from './scene/units/UnitLayer';
@@ -112,7 +116,7 @@ interface Render3DProbe {
         /** 危害區直出的模式（HazardDirectMode）與檢查模式的累計比對結果 */
         hazardDirect: { mode: HazardDirectModeKind; check: HazardCheckStats };
     };
-    /** 載入閘門的報告（ADR 0041，L2）；閘門還沒開始等是 null。L0 殼：永遠 null */
+    /** 載入閘門的報告（ADR 0041，L2）；閘門還沒開始等是 null */
     load(): WorldGateReport | null;
     /** 每幀各段的平均耗時（毫秒；resetTiming 之後累計）：記錄端 capture、橋同步、three 提交 */
     timing(): { frames: number; captureMs: number; bridgeSyncMs: number; renderMs: number };
@@ -203,6 +207,14 @@ export class Render3D {
     private sourceScale = 1;
     private readonly viewCenter = { x: 0, y: 0 };
     private readonly scratch = new Vector3();
+    /** 世界閘門狀態（ADR 0041 第 7 條，L2）：preload() 啟動一次、同一頁共等同一個 Promise */
+    private preloadPromise: Promise<WorldGateReport> | null = null;
+    private gateStartMs: number | null = null;
+    private gateRequired = 0;
+    private gateOpen = false;
+    private requiredUploadsAfterOpen = 0;
+    private gateOpenSnapshot: Omit<WorldGateReport, 'state' | 'programsNow' | 'requiredUploadsAfterOpen'> | null = null;
+    private disposeWarmupMaterials: (() => void) | null = null;
 
     /** @throws 拿不到 WebGL2 時；Render3DGate 接住後退回舊管線 */
     constructor() {
@@ -224,7 +236,11 @@ export class Render3D {
         };
         vfxPartStore.setLedger(this.ledger);
         this.ledger.registerEvictor(PART_LEDGER_OWNER, (need) => vfxPartStore.evictBytes(need));
-        this.unitModels = new UnitModelStore(uploadInLoadWindow, this.scheduler, this.ledger);
+        const uploadUnitAtlas = (texture: Texture): void => {
+            if (this.gateOpen) this.requiredUploadsAfterOpen++;
+            uploadInLoadWindow(texture);
+        };
+        this.unitModels = new UnitModelStore(uploadUnitAtlas, this.scheduler, this.ledger);
         this.units = new UnitLayer(this.unitModels);
         this.bridgeTextures = new BridgeTextures(uploadInLoadWindow, () => this.sourceScale, undefined, this.ledger);
         this.unbindPartRelease = vfxPartStore.onRelease((c) => this.bridgeTextures.release(c));
@@ -240,6 +256,8 @@ export class Render3D {
 
     /** 銷毀渲染器：解除零件釋放監聽、卸下帳本並釋放已持有的 GPU 資源 */
     public dispose(): void {
+        this.disposeWarmupMaterials?.();
+        this.disposeWarmupMaterials = null;
         this.unbindPartRelease();
         vfxPartStore.setLedger(null);
         this.bridgeTextures.dispose();
@@ -251,6 +269,78 @@ export class Render3D {
     /** 把 GL 畫布放進宿主元素（重複呼叫、換宿主都可以；不釋放任何資源） */
     public mount(host: HTMLElement): void {
         if (this.canvas.parentElement !== host) host.appendChild(this.canvas);
+    }
+
+    /**
+     * 世界閘門預載（ADR 0041 第 7 條，L2）：由 Render3DGate.whenWorldReady 呼叫。
+     * 把必備清單（unitModelManifest）排進排程器，經 settleWithTimeout 等完或逾時，接著暖機全部著色器，
+     * 開門時記下帳本峰值／常駐、已編 program 數與戰鬥時間。重複呼叫回同一個 Promise。
+     */
+    public preload(engine?: GameEngine): Promise<WorldGateReport> {
+        if (this.preloadPromise) return this.preloadPromise;
+        const manifest = unitModelManifest();
+        const startMs = performance.now();
+        this.gateStartMs = startMs;
+        this.gateRequired = manifest.length;
+        this.preloadPromise = (async () => {
+            const settled = await settleWithTimeout(this.unitModels.preload(manifest), R3D_LOAD.GATE_TIMEOUT_MS);
+            this.disposeWarmupMaterials = await warmupShaders({
+                scene: this.scene,
+                camera: this.camera,
+                backend: this.backend,
+                lighting: this.lighting,
+                terrain: this.terrain,
+                bridge: this.bridge,
+                trails: this.trails,
+                prototypes: this.unitModels.prototypes(),
+                markerGeometry: this.markerGeometry,
+                markerMaterial: this.markerMaterial,
+                hasDrawnFrame: this.frames > 0,
+            });
+            this.gateOpen = true;
+            const ledgerStats = this.ledger.stats();
+            const programsAtOpen = this.backend.programCount();
+            this.gateOpenSnapshot = {
+                required: manifest.length,
+                ready: settled.ready,
+                failed: settled.failed,
+                timedOut: settled.timedOut,
+                waitedMs: Math.round(performance.now() - startMs),
+                programsAtOpen,
+                ledgerPeakAtOpen: ledgerStats.peak,
+                ledgerResidentAtOpen: ledgerStats.resident,
+                battleTimeAtOpen: engine?.battleTime ?? 0,
+            };
+            return this.readGateReport()!;
+        })();
+        return this.preloadPromise;
+    }
+
+    private readGateReport(): WorldGateReport | null {
+        if (this.gateStartMs === null) return null;
+        const programsNow = this.backend.programCount();
+        if (this.gateOpenSnapshot) {
+            return {
+                state: 'open',
+                ...this.gateOpenSnapshot,
+                programsNow,
+                requiredUploadsAfterOpen: this.requiredUploadsAfterOpen,
+            };
+        }
+        return {
+            state: 'loading',
+            required: this.gateRequired,
+            ready: this.unitModels.prototypes().length,
+            failed: this.unitModels.failed,
+            timedOut: false,
+            waitedMs: Math.round(performance.now() - this.gateStartMs),
+            programsAtOpen: 0,
+            programsNow,
+            requiredUploadsAfterOpen: 0,
+            ledgerPeakAtOpen: 0,
+            ledgerResidentAtOpen: 0,
+            battleTimeAtOpen: 0,
+        };
     }
 
     public draw(ctx: CanvasRenderingContext2D, renderer: GameRenderer, pipeline: RenderPipeline, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, hoveredSkill: Skill | null, battleTime: number, realTime: number): void {
@@ -355,7 +445,7 @@ export class Render3D {
             get frames() {
                 return self.frames;
             },
-            load: () => null,
+            load: () => this.readGateReport(),
             info: () => {
                 const loss = this.backend.lossCounts();
                 const look = this.biomeLook.describe();

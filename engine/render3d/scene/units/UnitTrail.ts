@@ -13,7 +13,8 @@
 // ║  [ARCH] 純函式 computeUnitTrail 由 UnitFrame 導出點列與     ║
 // ║  起訖光環，無跨幀狀態；全部單位的光帶與光環共用一個動態網格 ║
 // ║  （一次繪製，加法混合、深度測試開、深度寫入關），每幀原地   ║
-// ║  重寫頂點緩衝，零每幀配置。                                ║
+// ║  重寫頂點緩衝，零每幀配置。著色器暖機由世界閘門的           ║
+// ║  ShaderWarmup 經 createWarmupMesh 涵蓋（ADR 0041 第 7 條）。║
 // ╚══════════════════════════════════════════════════════════╝
 
 import {
@@ -264,8 +265,6 @@ export class UnitTrail {
     private readonly geometry = new BufferGeometry();
     private readonly material: ShaderMaterial;
     private readonly mesh: Mesh;
-    /** 第一次同步之後 true：網格只在第一幀保持可見（畫 0 個頂點）讓著色器跟著第一批畫面編好，之後沒有光帶就藏起來、不佔繪製呼叫 */
-    private primed = false;
 
     private capacity = 0;
     private posArr = new Float32Array(0);
@@ -305,10 +304,17 @@ export class UnitTrail {
         this.mesh = new Mesh(this.geometry, this.material);
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = R3D_TRAIL.RENDER_ORDER;
-        // 第一幀保持可見、畫 0 個頂點：three 在判斷要畫幾個頂點之前就編譯著色器（renderBufferDirect 先 setProgram），
-        // 所以著色器在第一幀就編好，不會拖到戰鬥中第一次有人衝刺時才編（12-02 實測原本在戰鬥第 1.5 秒才編）
+        this.mesh.visible = false;
         this.geometry.setDrawRange(0, 0);
         this.group.add(this.mesh);
+    }
+
+    /** 著色器暖機用：建一個共用幾何與材質的可見暫時網格（不干擾 sync 的顯示狀態；幾何與材質由本類別擁有，暖機後勿釋放） */
+    public createWarmupMesh(): Mesh {
+        const mesh = new Mesh(this.geometry, this.material);
+        mesh.frustumCulled = false;
+        mesh.renderOrder = R3D_TRAIL.RENDER_ORDER;
+        return mesh;
     }
 
     /** 照這一幀的 worldOps 重寫所有衝刺單位的光帶與起訖光環頂點 */
@@ -381,12 +387,9 @@ export class UnitTrail {
             }
         }
 
-        const firstSync = !this.primed;
-        this.primed = true;
         if (quads === 0) {
             this.geometry.setDrawRange(0, 0);
-            // 第一次同步留著可見（這一幀編譯著色器），之後空的就藏起來
-            this.mesh.visible = firstSync;
+            this.mesh.visible = false;
             return;
         }
 

@@ -1,10 +1,11 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  UnitModelStore — 單位 3D 模型的載入、合併與原型快取       ║
 // ║  職責：實作 UnitModelSource：第一次被問到某個 glb 檔名時   ║
-// ║        經 LoadScheduler 排程（fetch 抓 ArrayBuffer、       ║
-// ║        GLTFLoader.parseAsync 解析並合併成單一 SkinnedMesh、║
-// ║        換上即時卡通材質 MeshToonMaterial、依型錄找齊動作   ║
-// ║        clip，並在載入窗內立刻上傳圖集；ADR 0041）。        ║
+// ║        （或由 preload 批次預載必備清單）經 LoadScheduler   ║
+// ║        排程（fetch 抓 ArrayBuffer、GLTFLoader.parseAsync   ║
+// ║        解析並合併成單一 SkinnedMesh、換上即時卡通材質      ║
+// ║        MeshToonMaterial、依型錄找齊動作 clip，並在載入窗內 ║
+// ║        立刻上傳圖集；ADR 0041）。                          ║
 // ║  上游：data/units/appearance/unitModels.ts（檔名目錄、     ║
 // ║        職業動作表 UNIT_MODEL_CLIPS）；常數在               ║
 // ║        constants/render3d.ts 的 R3D_UNIT、R3D_LOAD；合併在 ║
@@ -22,7 +23,8 @@
 // ║  alphaTest、side，重建不透明的 MeshToonMaterial；每隻單位  ║
 // ║  在 UnitLayer 各自 clone 材質、共用貼圖與幾何。            ║
 // ║  [ARCH] 失敗不重試、不丟例外到渲染迴圈，記進 failed 並留   ║
-// ║  一行警告；型錄裡查不到職業的檔也算失敗。                  ║
+// ║  一行警告；preload 回傳的 Promise 在失敗時 reject 供閘門   ║
+// ║  計數；型錄裡查不到職業的檔也算失敗。                      ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import {
@@ -68,8 +70,8 @@ interface SourceLook {
 }
 
 type StoreEntry =
-    | { readonly state: 'loading' }
-    | { readonly state: 'failed' }
+    | { readonly state: 'loading'; readonly promise: Promise<UnitPrototype> }
+    | { readonly state: 'failed'; readonly error: unknown }
     | { readonly state: 'ready'; readonly prototype: UnitPrototype };
 
 function createToonGradient(): DataTexture {
@@ -120,9 +122,41 @@ export class UnitModelStore implements UnitModelSource {
     public get(file: string): UnitPrototype | null {
         const entry = this.entries.get(file);
         if (entry) return entry.state === 'ready' ? entry.prototype : null;
-        this.entries.set(file, { state: 'loading' });
-        void this.load(file);
+        // 渲染迴圈觸發的載入：錯誤已由 load() 經 fail() 記帳與警告，這裡轉成 null 不讓 rejection 外洩
+        void this.ensureLoad(file).then(undefined, () => null);
         return null;
+    }
+
+    /** 必備清單預載（ADR 0041 第 7 條）：把這批檔排進排程器，回傳每個檔對應的 Promise（失敗會 reject） */
+    public preload(files: readonly string[]): Promise<UnitPrototype>[] {
+        return files.map((file) => this.ensureLoad(file));
+    }
+
+    /** 目前已載好的全部原型（著色器暖機用） */
+    public prototypes(): UnitPrototype[] {
+        const out: UnitPrototype[] = [];
+        for (const entry of this.entries.values()) {
+            if (entry.state === 'ready') out.push(entry.prototype);
+        }
+        return out;
+    }
+
+    private ensureLoad(file: string): Promise<UnitPrototype> {
+        const entry = this.entries.get(file);
+        if (entry) {
+            if (entry.state === 'ready') return Promise.resolve(entry.prototype);
+            if (entry.state === 'loading') return entry.promise;
+            return Promise.reject(entry.error);
+        }
+        let resolve!: (proto: UnitPrototype) => void;
+        let reject!: (reason: unknown) => void;
+        const promise = new Promise<UnitPrototype>((res, rej) => {
+            resolve = res;
+            reject = rej;
+        });
+        this.entries.set(file, { state: 'loading', promise });
+        void this.load(file).then(resolve, reject);
+        return promise;
     }
 
     public dispose(): void {
@@ -144,18 +178,12 @@ export class UnitModelStore implements UnitModelSource {
         }
     }
 
-    private async load(file: string): Promise<void> {
+    private async load(file: string): Promise<UnitPrototype> {
         try {
-            if (!file) {
-                this.fail(file, 'empty file name');
-                return;
-            }
+            if (!file) throw new Error('empty file name');
             // 型錄裡沒有這個檔就不知道播哪些 clip：先查型錄，沒列就不發網路請求
             const role = unitModelRole(file);
-            if (!role) {
-                this.fail(file, 'not in the unit model catalog');
-                return;
-            }
+            if (!role) throw new Error('not in the unit model catalog');
             const baseDir = `${import.meta.env.BASE_URL}${UNIT_MODEL_DIR}`;
             const url = `${baseDir}${file}`;
             const prototype = await this.scheduler.run({
@@ -215,15 +243,17 @@ export class UnitModelStore implements UnitModelSource {
                 },
             });
             this.entries.set(file, { state: 'ready', prototype });
+            return prototype;
         } catch (error) {
             this.fail(file, error);
+            throw error;
         }
     }
 
     /** 每個檔最多記一次；留一行警告（載入路徑，不在渲染迴圈裡），探針的 failed 會不是 0 */
     private fail(file: string, reason: unknown): void {
         if (this.entries.get(file)?.state === 'failed') return;
-        this.entries.set(file, { state: 'failed' });
+        this.entries.set(file, { state: 'failed', error: reason });
         this.failedCount++;
         console.warn(`[UnitModelStore] ${file || '(none)'}: ${reason instanceof Error ? reason.message : String(reason)}`);
     }

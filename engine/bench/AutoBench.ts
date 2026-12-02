@@ -11,7 +11,8 @@
 // ║  [ARCH] 出錯（引擎沒就緒、回放檔讀不到）要寫在畫面上：     ║
 // ║  使用者在手機上看不到主控台。                              ║
 // ║  [ARCH] 只在網址帶 bench 參數時載入，不進進入點。不 import ║
-// ║  three 或 engine/render3d/**，探針只從 window.__R3D__ 讀。 ║
+// ║  three 或 Render3D，只呼叫 Render3DGate.whenWorldReady     ║
+// ║  （ADR 0041 第 7 條），其餘探針只從 window.__R3D__ 讀。    ║
 // ║  狀態掛在 window.__BENCH__ 供 tools/ui-e2e/bench-check.mjs ║
 // ║  驗收。DOM 面板直接建元素、樣式集中於檔內具名常數，不新增  ║
 // ║  CSS 檔。                                                  ║
@@ -30,6 +31,7 @@ import {
     type BenchEnv, type BenchGroupDetail, type BenchGroupResult, type BenchQuery, type BenchSize, type BenchState,
 } from './BenchPlan';
 import type { BackendKnobs } from '../render3d/backend/BackendKnobs';
+import { whenWorldReady } from '../render3d/Render3DGate';
 import { BenchSegment, type BenchPhase } from './BenchSegment';
 import { frameStats } from './BenchStats';
 import { BenchWakeLock } from './BenchWakeLock';
@@ -397,6 +399,7 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
         r3d.setBufferScale(group.bufferScale);
     }
 
+    await whenWorldReady(engine);
     engine.matchFlow?.setShowcase(false);
     startReplay(engine, loaded.file);
 
