@@ -6,7 +6,7 @@
 
 ## 1. 後撤類 SELF 機動技，身邊沒敵人時指令掛著約 4.7 秒
 
-- **結論：已經在 11-25 的 K1（`3a59fc62`）修掉，HANDOFF §3 那條是 K1 之前（11-24）的觀察，現在重現不了。這一項只補回歸測試。**
+- **結論：已經在 11-25 的 K1（`3a59fc62`）修掉，[封存交接第 3 節](../archive/HANDOFF-2026-12-02.md#3-待使用者實機確認)記的是 K1 之前（11-24）的觀察，現在重現不了。這一項只補回歸測試。**
 - **為什麼會掛（K1 之前）**：後撤類機動技（`rb_m1`、`mb_m1`、`sb_m2`、`rr_m1`、`mr_m1`、`sr_m2` 六招）的資料都帶 `activation: { enemyWithin: 2 }`（AI 用：被貼身才後撤）。K1 之前玩家的 `ORDER_CAST` 對這類招走 `FindOptimalTarget`，它在 `TargetingSystem` 讀 `activation.enemyWithin`，2 格內沒有敵人就回 false，指令回 `standBy` 一直等到敵人靠近。
 - **現在為什麼不掛**：`OrderCast` 的 SELF 分支（ADR 0026「自身技玩家下令直接放」）不問值不值得放；`castIfAble` 用的 `SkillReady` 走 `activationBlock`，它只看冷卻、魔力、控制、前搖，不看 `enemyWithin`（那是 BT 的 `ActivationMet`，只有 AI 的模式圖用）。
 - **證據（指令與結果）**：同一份探針（把所有敵人移到 `max(range, enemyWithin) + 2` 格外、清掉主角的戰鬥目標、下 `ORDER_CAST`，記起手的 tick）跑兩個版本：

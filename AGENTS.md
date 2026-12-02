@@ -105,10 +105,15 @@
 - **Never re-record test baselines** (`perf:fidelity:record`, `E2E_UPDATE_STYLE=1`, any `*baseline*` file) **and never loosen a threshold**, unless your task prompt explicitly says so for that baseline. When you are allowed to, first save an old/new/diff image, confirm only the expected elements changed, and list in the commit message what changed and which baselines stayed at 0 diff.
 - Keep each file's existing line endings (most source files are CRLF) and encoding (UTF-8).
 - If a check fails and the cause is outside your task, stop and report it. Do not "fix" unrelated code to make it pass.
-- Never delete a working folder (worktree, clone, scratch folder), yours or anyone else's. Cleanup belongs to the chair of the line that opened it.
-- Write reports, task prompts and measurement output to the repo path your task prompt names. Do not leave them as untracked files in the working folder.
+- 幫手不得刪工作資料夾，包括工作樹、clone 和暫存資料夾。內容回到 `main` 後，才由開線的主席確認並清理。
+- 報告、派工單與產出寫到派工單指定的 repo 路徑。
 
 ---
+
+**文件分工**
+
+- [交接](docs/HANDOFF.md) 放目前進度和等使用者回答的事，最多 80 行。[待辦](docs/TODO.md) 放已定做法、還沒做的事。
+- 完成經過寫進 Git 提交訊息。有效的架構決策寫進 [ADR](docs/adr/README.md)，小決定寫進 [DECISIONS](docs/DECISIONS.md)。舊紀錄封存。需要時查 `docs/archive/` 或 [WORKLOG](docs/WORKLOG.md)。
 
 ## 5a. Architecture Contracts (`tests/contracts/`)
 

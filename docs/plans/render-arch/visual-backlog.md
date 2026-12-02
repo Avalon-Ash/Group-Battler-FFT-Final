@@ -1,7 +1,7 @@
 # 新渲染器的視覺重構積壓（2026-12-02，主席 Opus 5.5 彙整）
 
 > 使用者 12-02：「把視覺重構積壓列出來，然後讓顧問和 Neon H 一起檢視」。本檔只列還沒做的項目與出處，不排定。排序與取捨等兩份檢視回來再定。
-> 出處：`docs/HANDOFF.md` §2 第 0 點、`look.md`、`ARCHITECTURE.md` §6、§8、§11、`look/judge_r4_*.txt`、`diag/r2-direct.md`、`diag/glsl-studies-eval.md`、`diag/knobs-iphone.md`。
+> 出處：[封存交接第 2 節第 0 點](../../archive/HANDOFF-2026-12-02.md#2-下一步)、`look.md`、`ARCHITECTURE.md` §6、§8、§11、`look/judge_r4_*.txt`、`diag/r2-direct.md`、`diag/glsl-studies-eval.md`、`diag/knobs-iphone.md`。
 
 ## 0. 現況與限制（檢視時要帶著）
 
@@ -17,7 +17,7 @@
 
 | # | 項目 | 現況與已知原因 | 出處 |
 | :-- | :-- | :-- | :-- |
-| A1 | 沙漠的影子太淡 | 影內保底把淺色沙地的影子抬得太淡 | judge_r4、HANDOFF |
+| A1 | 沙漠的影子太淡 | 影內保底把淺色沙地的影子抬得太淡 | judge_r4、[待辦](../../TODO.md#新渲染器排程) |
 | A2 | 冰原的材質 | 缺沿落差分布的霜：要把鄰格高度帶進地塊的 instance，才做得出頂面崖邊那一圈 | judge_r4 |
 | A3 | 戰鬥中單位的可讀性 | 樹冠淡出只開在頭肩；飛行的法師浮在棋座上方，看不出站在哪一格（舊管線也一樣） | judge_r4 |
 
@@ -37,9 +37,9 @@
 
 | # | 項目 | 現況 | 出處 |
 | :-- | :-- | :-- | :-- |
-| C1 | 被擋住的單位的剪影 | 第 6 步用模板緩衝做了陣營色剪影，代價是 20 人回放內顯 95.6 → 67.9 FPS。拿掉模板的那一包做到一半（`_wt_r3d_nostencil`，12 個檔沒 commit、沒驗收、狀態未知） | HANDOFF |
+| C1 | 被擋住的單位的剪影 | 第 6 步用模板緩衝做了陣營色剪影，代價是 20 人回放內顯 95.6 → 67.9 FPS。拿掉模板的那一包做到一半（`_wt_r3d_nostencil`，12 個檔沒 commit、沒驗收、狀態未知） | [封存交接](../../archive/HANDOFF-2026-12-02.md#2-下一步) |
 | C2 | PLAY 主角的輪廓光 | 仍畫在 2D 疊層 | ARCHITECTURE §6、§11-10 |
-| C3 | 變羊 | 變羊中的單位照畫原模型；羊的模型本身也要重做（HANDOFF F） | ARCHITECTURE §6 |
+| C3 | 變羊 | 變羊中的單位照畫原模型；羊的模型本身也要重做（[待辦](../../TODO.md#新渲染器排程)） | ARCHITECTURE §6 |
 | C4 | 殘影 | 沒有做法（候選：半透明的同姿勢複本） | ARCHITECTURE §6 |
 | C5 | 奧義命中光爆 | `UltWorldRenderer` 仍畫在 2D 疊層 | ARCHITECTURE §11-10 |
 | C6 | 全螢幕效果 | 震動色差、勝利與轉場的模糊沒重做 | ARCHITECTURE §11-10 |
@@ -55,7 +55,7 @@
 | D5 | 女性體型 | 只匯出男性模型，女性退回男性 | ARCHITECTURE §6 |
 | D6 | 三個以上陣營的換色 | 模型上沒有做法 | ARCHITECTURE §6 |
 | D7 | 材質定調 | 卡通色帶與風格化 PBR 兩個候選沒盲評（第 6 步加了頂點遮蔽、邊緣光，在色帶上） | ARCHITECTURE §8 |
-| D8 | 單位那一側的繪製次數 | 不含橋時 40 隻約 145 次（本體、陰影、剪影各 40）；草稿 `unit-batching.md` 在分支 `claude/bridge-batching-design-da0b13`。實機顯示繪製次數不是第一槓桿，代理指標只記錄 | HANDOFF、seams.md |
+| D8 | 單位合批 | 已在程式 clone 提交。整套驗收還沒跑完 | [交接](../../HANDOFF.md) |
 
 ## E. 地形與場景物件
 
@@ -72,14 +72,14 @@
 | # | 項目 | 現況 | 出處 |
 | :-- | :-- | :-- | :-- |
 | F1 | 外部著色器庫 glsl-studies | 評估結論：即時跑在手機上太貴，只能當美術參考或建置期烘圖，第一個試刀光 | `diag/glsl-studies-eval.md` |
-| F2 | 舊 2D 線留下的特效提案 | 射程 0 技能的序列改錨在施法者；共通的命中白核過大；技能名字樣壓在施法者身上（盲評每輪都點到）。painter 沿用，所以新渲染器一樣有這些問題 | HANDOFF O-8 |
+| F2 | 舊 2D 線留下的特效提案 | 射程 0 技能的序列改錨在施法者；共通的命中白核過大；技能名字樣壓在施法者身上（盲評每輪都點到）。painter 沿用，所以新渲染器一樣有這些問題 | [封存交接 O.8](../../archive/HANDOFF-2026-12-02.md#2-下一步) |
 | F3 | 特效不受場景光 | 經畫家橋畫的障礙物、棋座、特效不受光（第 4 步的決定） | look §1 |
 
 ## G. 架構與驗收的債（不是畫面，但會擋住上面的工作）
 
 | # | 項目 | 現況 | 出處 |
 | :-- | :-- | :-- | :-- |
-| G1 | ADR 0037「自寫著色器集中在 `backend/`」 | `bridgeShader.ts`、`TerrainShading.ts`、`UnitMaterial.ts` 都在別處；要搬檔或修訂條文 | HANDOFF |
+| G1 | ADR 0037「自寫著色器集中在 `backend/`」 | `bridgeShader.ts`、`TerrainShading.ts`、`UnitMaterial.ts` 都在別處。程式 clone 的 ADR 0043 已修訂此條 | `f0432b8e` |
 | G2 | 新渲染器的保真基準 | 什麼時候錄、錄哪幾個畫面都還沒定 | ARCHITECTURE §11-6 |
 | G3 | 同鏡位的盲評對照板工具 | `r3d:shots` 拍地形與單位；戰鬥中、奧義高峰、手機解析度的同鏡位板要能重跑 | look §5 |
 

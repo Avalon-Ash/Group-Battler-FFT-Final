@@ -1,9 +1,9 @@
 # PLAY 模式開案書（2026-11-23，Opus 5.5 代 Fable 開案，Fable 終審後修訂）
 
-> **2026-11-23 結案**：P0～P7 全部完成（WORKLOG §2 CU、CW、CY）；剩下的實機手感回饋在 HANDOFF §3。本檔不刪：ADR 0025、DECISIONS 與受保護的 `tests/contracts/PLAY.contract.test.ts` 引用它。
+> **2026-11-23 結案**：P0～P7 全部完成（WORKLOG §2 CU、CW、CY）；尚待回饋的項目見 [實機清單](../TODO.md#play-與介面)。本檔不刪：ADR 0025、DECISIONS 與受保護的 `tests/contracts/PLAY.contract.test.ts` 引用它。
 > **2026-11-24 註記**：P5 的選目標規則（下面「機動技點地面或單位」「射程 0＝SELF，範圍技與機動技＝UNIT_OR_GROUND」）已改：射程 0 的機動技＝SELF；機動技照出手時實際位移分三種（突進／瞬移＝可點地面、後撤＝SELF、不動自己的照一般規則）。以程式 `engine/systems/ui/castTargeting.ts` 與 DECISIONS 2026-11-24 為準（WORKLOG §2 CZ、DA）。本文其餘不改。
-> 範圍：HANDOFF L2（手動模式改成主動式遊戲 UI）＋開案書 `docs/plans/optimization-2026-11.md` 的 G3 第二片。G5 行為編輯器不在本檔。
-> Fable 本週額度用完，由 Opus 開案；Fable 經 API 終審一次（2026-11-23，報告在 commit 訊息），本檔已照它修訂。執行者照本檔拆包做，覺得不合理就回報，不自己改方向。做完一包：`docs/WORKLOG.md` 加一節、本檔該包標「完成」；全部做完把剩下的併回 HANDOFF 再刪本檔。
+> 範圍：[封存交接 L2](../archive/HANDOFF-2026-12-02.md#2-下一步)（手動模式改成主動式遊戲 UI）＋開案書 `docs/plans/optimization-2026-11.md` 的 G3 第二片。G5 行為編輯器不在本檔。
+> Fable 本週額度用完，由 Opus 開案；Fable 經 API 終審一次（2026-11-23，報告在 commit 訊息），本檔已照它修訂。執行者照本檔拆包做，覺得不合理就回報，不自己改方向。舊實作經過見 [WORKLOG](../WORKLOG.md)。
 > 每個數字附產生它的指令；沒附的是讀程式碼的推論，標「推論」。
 
 ## 1. 使用者定的前提（2026-11-23）
@@ -50,7 +50,7 @@
 ```
 
 - **模式**：`SessionView.isPlay`、`playHeroId` 由對局流程擁有；`appModeOf` 回 `PLAY`。視窗用 `WindowDef.modes` 決定 PLAY 時顯示什麼：預設只有戰鬥 HUD 與系統選單。
-- **佈陣不另寫**：PLAY 是 `Deployment` 的一種陣容規則。可以擴充 `RosterSlot`（例如標出主角那一格）或讓 `deployRoster` 回傳生成的單位 id；每隊人數放 `constants/`（`PLAY_PARAM`）。HANDOFF L 第 4 項（工具各有一份佈陣）不在本案，但本案不得再多一份。
+- **佈陣不另寫**：PLAY 是 `Deployment` 的一種陣容規則。可以擴充 `RosterSlot`（例如標出主角那一格）或讓 `deployRoster` 回傳生成的單位 id；每隊人數放 `constants/`（`PLAY_PARAM`）。工具佈陣另由 [ADR 0028](../adr/0028-headless-tool-deployment-via-deployment.md) 統一。
 - **瞄準狀態放引擎**（Fable 終審）：`engine.state.aim: { agentId, slot } | null`，唯一寫入者 `UICommandSystem`：`SET_AIM`（畫面指令、不進紀錄；只收玩家單位、有技能的槽，其他當取消），開新的一場與 `RESET_GAME` 時取消。這樣 Canvas 疊層與 React HUD 讀同一份，放慢也不會帶進下一場或展示模式。
 - **放慢**：`effectiveTimeScale(state)`＝瞄準中 `timeScale × PLAY_PARAM.AIM_SLOWMO_FACTOR`，否則 `timeScale`。遊戲迴圈的 `planFixedSteps` 與 `renderer.update` 拆時間都改用它（不然放慢時特效照原速）。不做緩動（單一寫入者下做不出來，要做得放在遊戲迴圈用真實時間，先不做，試玩後再看）。暫停時 0 × 倍率＝0，不用特別處理。
 - **「這招能點誰」只判斷一次**：`engine/systems/ui/castTargeting.ts` 的 `isCastTarget`；`queryCastTargeting`（HUD、疊層）、`resolveTap`（點擊）、`UICommandSystem` 的 `ORDER_CAST` 驗證都用它。射程 0＝SELF，範圍技與機動技＝UNIT_OR_GROUND，其他＝UNIT。
