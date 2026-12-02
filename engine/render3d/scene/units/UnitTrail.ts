@@ -264,6 +264,8 @@ export class UnitTrail {
     private readonly geometry = new BufferGeometry();
     private readonly material: ShaderMaterial;
     private readonly mesh: Mesh;
+    /** 第一次同步之後 true：網格只在第一幀保持可見（畫 0 個頂點）讓著色器跟著第一批畫面編好，之後沒有光帶就藏起來、不佔繪製呼叫 */
+    private primed = false;
 
     private capacity = 0;
     private posArr = new Float32Array(0);
@@ -303,7 +305,7 @@ export class UnitTrail {
         this.mesh = new Mesh(this.geometry, this.material);
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = R3D_TRAIL.RENDER_ORDER;
-        // 一直保持可見、沒有光帶時畫 0 個頂點：three 在判斷要畫幾個頂點之前就編譯著色器（renderBufferDirect 先 setProgram），
+        // 第一幀保持可見、畫 0 個頂點：three 在判斷要畫幾個頂點之前就編譯著色器（renderBufferDirect 先 setProgram），
         // 所以著色器在第一幀就編好，不會拖到戰鬥中第一次有人衝刺時才編（12-02 實測原本在戰鬥第 1.5 秒才編）
         this.geometry.setDrawRange(0, 0);
         this.group.add(this.mesh);
@@ -379,8 +381,12 @@ export class UnitTrail {
             }
         }
 
+        const firstSync = !this.primed;
+        this.primed = true;
         if (quads === 0) {
             this.geometry.setDrawRange(0, 0);
+            // 第一次同步留著可見（這一幀編譯著色器），之後空的就藏起來
+            this.mesh.visible = firstSync;
             return;
         }
 
@@ -389,6 +395,7 @@ export class UnitTrail {
         if (this.colorAttr) this.colorAttr.needsUpdate = true;
         if (this.kindAttr) this.kindAttr.needsUpdate = true;
         this.geometry.setDrawRange(0, quads * INDICES_PER_QUAD);
+        this.mesh.visible = true;
     }
 
     public dispose(): void {
