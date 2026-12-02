@@ -9,8 +9,8 @@
 // ║        glb 裡實際有的 clip，漂掉就紅。                     ║
 // ║  [ARCH] 「現在是哪個動作」不在這裡判：selectUnitAnim       ║
 // ║  （selectSpriteFrame.ts）。沒有 cast 的職業由它退回 attack。║
-// ║  [ARCH] 只匯出了男性體型：其他體型照 BODY_TYPE_PROFILE 的  ║
-// ║  fallback 鏈退回，並回報 bodyFallback（探針計數）。換色相  ║
+// ║  [ARCH] 沒有匯出檔的體型照 BODY_TYPE_PROFILE 的 fallback   ║
+// ║  鏈退回，並回報 bodyFallback（探針計數）。換色相  ║
 // ║  的陣營外觀（FactionLook.hue，三個以上陣營時）還沒有對應的 ║
 // ║  模型做法：用皮膚陣營的原色並回報 hueIgnored。             ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -19,8 +19,8 @@ import { Role, Team, type BodyTypeId, type FactionLook } from '../../../types';
 import { BODY_TYPE_PROFILE, resolveBodyType } from './bodyTypes';
 import type { UnitAnimName } from './selectSpriteFrame';
 
-/** 模型檔所在的目錄（BASE_URL 之下）。現在和試作頁 proto3d 共用同一批匯出檔；試作頁刪掉時搬家只改這裡 */
-export const UNIT_MODEL_DIR = 'proto3d/units/';
+/** 模型檔所在的目錄（BASE_URL 之下）；試作頁 proto3d 自己另有一份舊的匯出檔 */
+export const UNIT_MODEL_DIR = 'assets/units3d/';
 
 /** 每個職業的動作 → glb 裡的 clip 名（role_cfg.py ROLE_CFG.anims 的鏡像）。沒列 cast 的職業施法時播 attack */
 export const UNIT_MODEL_CLIPS: Record<Role, Readonly<Partial<Record<UnitAnimName, string>>>> = {
@@ -32,23 +32,23 @@ export const UNIT_MODEL_CLIPS: Record<Role, Readonly<Partial<Record<UnitAnimName
 };
 
 /**
- * 已經匯出的皮膚模型（tools/assets/blender/export_unit_glb.py → build-proto-units.mjs --skins）：
+ * 已經匯出的皮膚模型（tools/assets/blender/export_unit_glb.py → tools/assets/gltf/build-units.mjs）：
  * [皮膚陣營][職業][體型] → 檔名。檔案裡只有這個變體要顯示的網格，全部共用一張圖集、一個材質。
  */
 export const UNIT_MODEL_FILES: Record<Team, Record<Role, Readonly<Partial<Record<BodyTypeId, string>>>>> = {
     [Team.BLUE]: {
-        [Role.TANK]: { MALE: 'skin_blue_tank_male.glb' },
-        [Role.WARRIOR]: { MALE: 'skin_blue_warrior_male.glb' },
-        [Role.RANGER]: { MALE: 'skin_blue_ranger_male.glb' },
-        [Role.MAGE]: { MALE: 'skin_blue_mage_male.glb' },
-        [Role.SUPPORT]: { MALE: 'skin_blue_support_male.glb' },
+        [Role.TANK]: { MALE: 'skin_blue_tank_male.glb', FEMALE: 'skin_blue_tank_female.glb' },
+        [Role.WARRIOR]: { MALE: 'skin_blue_warrior_male.glb', FEMALE: 'skin_blue_warrior_female.glb' },
+        [Role.RANGER]: { MALE: 'skin_blue_ranger_male.glb', FEMALE: 'skin_blue_ranger_female.glb' },
+        [Role.MAGE]: { MALE: 'skin_blue_mage_male.glb', FEMALE: 'skin_blue_mage_female.glb' },
+        [Role.SUPPORT]: { MALE: 'skin_blue_support_male.glb', FEMALE: 'skin_blue_support_female.glb' },
     },
     [Team.RED]: {
-        [Role.TANK]: { MALE: 'skin_red_tank_male.glb' },
-        [Role.WARRIOR]: { MALE: 'skin_red_warrior_male.glb' },
-        [Role.RANGER]: { MALE: 'skin_red_ranger_male.glb' },
-        [Role.MAGE]: { MALE: 'skin_red_mage_male.glb' },
-        [Role.SUPPORT]: { MALE: 'skin_red_support_male.glb' },
+        [Role.TANK]: { MALE: 'skin_red_tank_male.glb', FEMALE: 'skin_red_tank_female.glb' },
+        [Role.WARRIOR]: { MALE: 'skin_red_warrior_male.glb', FEMALE: 'skin_red_warrior_female.glb' },
+        [Role.RANGER]: { MALE: 'skin_red_ranger_male.glb', FEMALE: 'skin_red_ranger_female.glb' },
+        [Role.MAGE]: { MALE: 'skin_red_mage_male.glb', FEMALE: 'skin_red_mage_female.glb' },
+        [Role.SUPPORT]: { MALE: 'skin_red_support_male.glb', FEMALE: 'skin_red_support_female.glb' },
     },
 };
 

@@ -49,6 +49,8 @@ TILE_PAD = 8               # gutter around each tile, filled by repeating its ed
 SWATCH = 32                # flat colours: one square each, sampled at its centre
 ALPHA_CLIP = 0.5           # the hair clasp decal is cut out; everything else is opaque
 ROUGHNESS = 0.75
+MAX_PART_TRIANGLES = 1300  # a part with more than this is decimated to DECIMATED_TRIANGLES (the braids of the RED MAGE FEMALE
+DECIMATED_TRIANGLES = 700  # are 5,776 each: three of them were three quarters of the whole unit)
 AO_ATTRIBUTE = 'UnitAO'    # vertex colour attribute that holds the baked occlusion (exported as COLOR_0)
 AO_SAMPLES = 128           # Cycles samples per vertex
 AO_GROUND_FADE = 0.9       # height above the feet (model units) over which the floor contact darkening fades out
@@ -82,6 +84,17 @@ else:
     apply_role_skin(rig, args.role, args.body, keep_plain, OUT_DIR, profile_path=profile_path)
 
 meshes = [o for o in bpy.data.objects if o.type == 'MESH' and not o.hide_render]
+
+for obj in meshes:
+    obj.data.calc_loop_triangles()
+    count = len(obj.data.loop_triangles)
+    if count <= MAX_PART_TRIANGLES:
+        continue
+    mod = obj.modifiers.new('UnitDecimate', 'DECIMATE')
+    mod.ratio = DECIMATED_TRIANGLES / count
+    with bpy.context.temp_override(object=obj, active_object=obj):
+        bpy.ops.object.modifier_move_to_index(modifier=mod.name, index=0)   # before the armature
+        bpy.ops.object.modifier_apply(modifier=mod.name)
 
 
 # ── 3. bake all materials into one atlas ────────────────────────────

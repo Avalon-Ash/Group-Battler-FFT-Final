@@ -106,7 +106,7 @@ function agent(id: string, team: Team, q: number, r: number, role: Role = Role.W
 }
 
 const fileOf = (a: Agent) => resolveUnitModel(a).file;
-const ALL_FILES = [Team.BLUE, Team.RED].flatMap((team) => (Object.values(Role) as Role[]).map((role) => resolveUnitModel({ team, role }).file));
+const ALL_FILES = [Team.BLUE, Team.RED].flatMap((team) => (Object.values(Role) as Role[]).flatMap((role) => (['MALE', 'FEMALE'] as const).map((bodyType) => resolveUnitModel({ team, role, bodyType }).file)));
 
 /** 和遊戲同一條路：UnitFrameStore.build → UnitRenderSystem.submitRenderables；外加一個不相干的 op */
 function opsFor(agents: Agent[], time = T) {
@@ -340,7 +340,7 @@ describe('單位場景層 UnitLayer', () => {
             bodyFallback: resolveUnitModel(female).bodyFallback ? 1 : 0,
             hueIgnored: 1, meshesPerUnit: 1, keptParts: 0,
         });
-        expect(resolveUnitModel(female).bodyFallback, '現在只匯出了男性體型').toBe(true);
+        expect(resolveUnitModel(female).bodyFallback, '女性有自己的匯出檔').toBe(false);
     });
 
     it('淡出時切換不透明要通知 three 換著色器（material.version 變）；沒切換的幀不通知', () => {
