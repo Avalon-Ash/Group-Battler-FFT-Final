@@ -29,8 +29,6 @@ const RESTORE_SETTLE_MS = 8000;
 /** 逐像素比：任一通道差超過 DIFF_CHANNEL 才算，佔全圖的比例上限 */
 const DIFF_CHANNEL = 8;
 const DIFF_MAX_PCT = 0.1;
-/** 單位模型檔數（型錄十個） */
-const MODEL_FILES = 10;
 /** 釋放後再等多久看有沒有例外 */
 const AFTER_RELEASE_MS = 3000;
 /** 還原時每個檔最多抓幾次（R3D_LOAD.ATLAS_RESTORE_TRIES） */
@@ -38,6 +36,8 @@ const RESTORE_TRIES_MAX = 3;
 
 const failures = [];
 const { server, port } = await startServer(3249);
+/** 單位模型檔數：型錄的清單（載入流程的必備清單也是它） */
+const MODEL_FILES = (await server.ssrLoadModule('/data/units/appearance/unitModels.ts')).unitModelManifest().length;
 const browser = await launchBrowser({ headed: false, unthrottled: false });
 const open = (page) => page.waitForFunction(() => window.__R3D__?.load?.()?.state === 'open', null, { timeout: OPEN_WAIT_MS, polling: 100 }).then(() => true).catch(() => false);
 /** 只留 GL 畫布再截（主畫布和它在同一個容器；小工具圖示也有 canvas，所以找容器裡有兩張以上的那一組） */
