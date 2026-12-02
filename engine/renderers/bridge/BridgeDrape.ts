@@ -117,11 +117,13 @@ export function writeDrapeHexClip(out: Float32Array, offset: number, cx: number,
 
 /** 一條邊離得比這個遠就算切不到（2D 世界 px；反鋸齒的柔邊在這之內） */
 const PRUNE_MARGIN_PX = 4;
+/** pruneClipPlanes：這一格沒有東西可畫 */
+export const CLIP_EMPTY = -1;
 const pruneCorners = new Float64Array(DRAPE_HEX_PLANES * 2);
 
 /**
  * planes[0..total) 裡去掉切不到東西的邊：六角的邊看四邊形的四個角，成員自己的邊看六角的六個角（六角的邊要照相鄰順序）。
- * 就地壓縮，回剩下幾條；四邊形整個在六角某條邊外、或六角整個在某條成員邊外時回 0（這一格沒有東西）。
+ * 就地壓縮，回剩下幾條（0＝整塊都在裡面，不必裁）；四邊形整個在六角某條邊外、或六角整個在某條成員邊外時回 CLIP_EMPTY（這一格沒有東西）。
  */
 export function pruneClipPlanes(
     planes: Float32Array, hexPlanes: number, total: number,
@@ -151,7 +153,7 @@ export function pruneClipPlanes(
             if (d < min) min = d;
             if (d > max) max = d;
         }
-        if (max < -PRUNE_MARGIN_PX) return 0;
+        if (max < -PRUNE_MARGIN_PX) return CLIP_EMPTY;
         if (min > PRUNE_MARGIN_PX) continue;
         planes.copyWithin(kept * BRIDGE_PLANE_FLOATS, base, base + BRIDGE_PLANE_FLOATS);
         kept++;
@@ -397,13 +399,13 @@ export class BridgeDrape {
                             // 邊太多：去掉切不到這一塊的邊（不改畫面）；去完還放不下才算記不下來
                             totalPlanes = pruneClipPlanes(this.clipScratch, DRAPE_HEX_PLANES, totalPlanes, mq, shiftX, shiftY);
                             tileClipWritten = false;
-                            if (totalPlanes === 0) continue;
+                            if (totalPlanes === CLIP_EMPTY) continue;
                             if (totalPlanes > MAX_CLIP_PLANES) {
                                 out.stats.badClip++;
                                 continue;
                             }
                         }
-                        clipId = out.addClip(this.clipScratch, 0, totalPlanes);
+                        clipId = totalPlanes > 0 ? out.addClip(this.clipScratch, 0, totalPlanes) : NO_BRIDGE_CLIP;
                     }
 
                     this.emitQuad(mq, shiftX, shiftY, planeY, clipId, out);
