@@ -14,7 +14,7 @@
 // ║  chunk（attached 模式，bindMatrixInverse 和 modelMatrix     ║
 // ║  相消，所以直接得到世界座標）。                            ║
 // ║  [ARCH] 每隻的差異是實例屬性：骨頭起點、最低受光加閃白、   ║
-// ║  剪影色。每幀不配置（容量不夠才長大）。                    ║
+// ║  換色的目標色相（UnitMaterial）、剪影色。每幀不配置（容量不夠才長大）。                    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import {
@@ -51,6 +51,8 @@ export interface UnitBatchItem {
     opaque: boolean;
     /** 最低受光加受擊閃白（＝原本的 emissiveIntensity） */
     light: number;
+    /** 換色的目標色相（UNIT_NO_HUE＝不換） */
+    hue: number;
     xrayOn: boolean;
     xrayColor: Color;
 }
@@ -65,19 +67,20 @@ const FLOATS_PER_TEXEL = 4;
 /** 資料貼圖一列放幾個骨頭矩陣 */
 const MATRICES_PER_ROW = 64;
 const TEX_WIDTH = MATRICES_PER_ROW * TEXELS_PER_MATRIX;
-/** aUnit：骨頭起點、受光 */
-const UNIT_ATTR_SIZE = 2;
+/** aUnit：骨頭起點、受光、換色的色相 */
+const UNIT_ATTR_SIZE = 3;
 const COLOR_ATTR_SIZE = 3;
 const WHITE_CSS = '#ffffff';
 
 const SKIN_PARS = `
 attribute vec4 skinIndex;
 attribute vec4 skinWeight;
-attribute vec2 aUnit;
+attribute vec3 aUnit;
 attribute vec3 aTint;
 uniform highp sampler2D uUnitBones;
 uniform mat4 uUnitBind;
 varying float vUnitLight;
+varying float vUnitHue;
 varying vec3 vUnitTint;
 mat4 unitBone( const in float i ) {
     int m = int( aUnit.x ) + int( i );
@@ -94,6 +97,7 @@ objectNormal = ( unitSkinMatrix * vec4( objectNormal, 0.0 ) ).xyz;
 `;
 const SKIN_POSITION = `
 vUnitLight = aUnit.y;
+vUnitHue = aUnit.z;
 vUnitTint = aTint;
 `;
 
@@ -143,9 +147,9 @@ class InstanceSet {
         this.geometry.instanceCount = 0;
     }
 
-    public push(boneBase: number, light: number, tint: Color): void {
+    public push(boneBase: number, light: number, hue: number, tint: Color): void {
         if (this.count === this.capacity) this.grow(this.capacity + R3D_UNIT.BATCH_CAPACITY_STEP);
-        this.unit.setXY(this.count, boneBase, light);
+        this.unit.setXYZ(this.count, boneBase, light, hue);
         this.tint.setXYZ(this.count, tint.r, tint.g, tint.b);
         this.count++;
     }
@@ -185,6 +189,7 @@ function createBatch(proto: UnitPrototype, source: SkinnedMesh, bones: { value: 
     const shade = bodyMaterial.onBeforeCompile;
     const shadeKey = bodyMaterial.customProgramCacheKey();
     bodyMaterial.emissiveIntensity = 1;
+    bodyMaterial.defines = { ...bodyMaterial.defines, UNIT_HUE_VARYING: '' };
     bodyMaterial.onBeforeCompile = (shader, renderer) => {
         shade.call(bodyMaterial, shader, renderer);
         patchSkinning(uniforms, true, (s) => {
@@ -316,8 +321,8 @@ export class UnitBatches {
         this.data.set(skeleton.boneMatrices!.subarray(0, boneCount * FLOATS_PER_MATRIX), base * FLOATS_PER_MATRIX);
         this.matrixCount += boneCount;
         const batch = this.batchOf(item.prototype, item.mesh);
-        batch.body.push(base, item.light, item.xrayColor);
-        if (item.xrayOn) batch.xray.push(base, item.light, item.xrayColor);
+        batch.body.push(base, item.light, item.hue, item.xrayColor);
+        if (item.xrayOn) batch.xray.push(base, item.light, item.hue, item.xrayColor);
         this.batched++;
     }
 

@@ -77,11 +77,10 @@ describe('3D 單位模型的型錄', () => {
         }
     });
 
-    it('陣營外觀：用 look.skinTeam 的皮膚；要換色相的回報 hueIgnored', () => {
+    it('陣營外觀：用 look.skinTeam 的皮膚；色相不影響選哪個檔', () => {
         const plain = resolveUnitModel({ team: Team.BLUE, role: Role.TANK });
-        expect(plain).toEqual({ file: UNIT_MODEL_FILES[Team.BLUE][Role.TANK].MALE, bodyFallback: false, hueIgnored: false });
+        expect(plain).toEqual({ file: UNIT_MODEL_FILES[Team.BLUE][Role.TANK].MALE, bodyFallback: false });
         const recolored = resolveUnitModel({ team: Team.BLUE, role: Role.TANK, look: { skinTeam: Team.RED, hue: 120 } });
         expect(recolored.file).toBe(UNIT_MODEL_FILES[Team.RED][Role.TANK].MALE);
-        expect(recolored.hueIgnored).toBe(true);
     });
 });

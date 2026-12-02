@@ -11,8 +11,8 @@
 // ║  （selectSpriteFrame.ts）。沒有 cast 的職業由它退回 attack。║
 // ║  [ARCH] 沒有匯出檔的體型照 BODY_TYPE_PROFILE 的 fallback   ║
 // ║  鏈退回，並回報 bodyFallback（探針計數）。換色相  ║
-// ║  的陣營外觀（FactionLook.hue，三個以上陣營時）還沒有對應的 ║
-// ║  模型做法：用皮膚陣營的原色並回報 hueIgnored。             ║
+// ║  的陣營外觀（FactionLook.hue，三個以上陣營時）用皮膚陣營的 ║
+// ║  模型，色相在 UnitMaterial 的著色器換。                    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Role, Team, type BodyTypeId, type FactionLook } from '../../../types';
@@ -81,14 +81,12 @@ export interface UnitModelChoice {
     file: string;
     /** 要的體型沒有匯出檔，退回了別的體型 */
     bodyFallback: boolean;
-    /** 這個單位的陣營外觀要換色相，模型沒換（用皮膚陣營的原色） */
-    hueIgnored: boolean;
 }
 
 /** 這個單位用哪個模型檔。純函式；out 可重用。 */
 export function resolveUnitModel(
     agent: { team: Team; role: Role; bodyType?: BodyTypeId; look?: FactionLook | null },
-    out: UnitModelChoice = { file: '', bodyFallback: false, hueIgnored: false },
+    out: UnitModelChoice = { file: '', bodyFallback: false },
 ): UnitModelChoice {
     const skinTeam = agent.look?.skinTeam ?? agent.team;
     const files = UNIT_MODEL_FILES[skinTeam][agent.role];
@@ -101,6 +99,5 @@ export function resolveUnitModel(
     const used: BodyTypeId = body && files[body] ? body : BASE_BODY;
     out.file = files[used] ?? '';
     out.bodyFallback = used !== wanted;
-    out.hueIgnored = (agent.look?.hue ?? null) !== null;
     return out;
 }

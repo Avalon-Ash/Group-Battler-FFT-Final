@@ -10,7 +10,7 @@ import {
 } from 'three';
 import { R3D_UNIT } from '../constants/render3d';
 import { mergeUnit } from '../engine/render3d/scene/units/UnitMerge';
-import { applyUnitShading, cloneUnitMaterial, unitShading } from '../engine/render3d/scene/units/UnitMaterial';
+import { applyUnitShading, UNIT_NO_HUE, cloneUnitMaterial, setUnitHue, unitShading } from '../engine/render3d/scene/units/UnitMaterial';
 
 const BOX_VERTS = 24;
 const RGBA = 4;
@@ -97,7 +97,11 @@ describe('單位材質的著色器修改', () => {
         const copy = cloneUnitMaterial(material);
         expect(copy).not.toBe(material);
         expect(copy.vertexColors).toBe(true);
-        expect(copy.onBeforeCompile).toBe(material.onBeforeCompile);
+        // 每份材質的換色色相是自己的：改一份不影響另一份（著色器 program 共用，快取鍵相同）
+        const uniformsOf = (m: MeshToonMaterial) => { const s = toon(); m.onBeforeCompile(s, null as never); return s.uniforms; };
+        setUnitHue(copy, 135);
+        expect(uniformsOf(copy).uUnitHue.value).toBe(135);
+        expect(uniformsOf(material).uUnitHue.value).toBe(UNIT_NO_HUE);
         expect(copy.customProgramCacheKey()).toBe(material.customProgramCacheKey());
     });
 });

@@ -43,7 +43,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Agent } from '../../../game';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
 import { WorldSpace } from '../../WorldSpace';
-import { cloneUnitMaterial } from './UnitMaterial';
+import { UNIT_NO_HUE, cloneUnitMaterial, setUnitHue } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
 import type { UnitBatchItem, UnitBatchSource } from './UnitBatches';
 import { computeUnitPose, createUnitPose } from './UnitPose';
@@ -62,8 +62,8 @@ export interface UnitLayerInfo {
     hidden: number;
     /** 要的體型沒有匯出檔、退回別的體型的隻數（畫了的才算） */
     bodyFallback: number;
-    /** 陣營外觀要換色相但模型沒換的隻數（畫了的才算） */
-    hueIgnored: number;
+    /** 換了色相的隻數（三個以上陣營；畫了的才算） */
+    recolored: number;
     /** 每隻的網格數（畫了的平均；合併成功是 1；沒有單位時是 0） */
     meshesPerUnit: number;
     /** 合併時沒併成功的零件總數（畫了的加總；0 才是每隻一個 draw call） */
@@ -100,14 +100,14 @@ export class UnitLayer implements UnitBatchSource {
     private readonly source: UnitModelSource;
     private readonly instances = new Map<Agent, UnitInstance>();
     private readonly poseScratch = createUnitPose();
-    private readonly choiceScratch: UnitModelChoice = { file: '', bodyFallback: false, hueIgnored: false };
+    private readonly choiceScratch: UnitModelChoice = { file: '', bodyFallback: false };
     private readonly stats: UnitLayerInfo = {
         ops: 0,
         drawn: 0,
         pending: 0,
         hidden: 0,
         bodyFallback: 0,
-        hueIgnored: 0,
+        recolored: 0,
         meshesPerUnit: 0,
         keptParts: 0,
     };
@@ -141,7 +141,7 @@ export class UnitLayer implements UnitBatchSource {
         let pending = 0;
         let hidden = 0;
         let bodyFallback = 0;
-        let hueIgnored = 0;
+        let recolored = 0;
         let totalMeshes = 0;
         let keptParts = 0;
 
@@ -209,7 +209,10 @@ export class UnitLayer implements UnitBatchSource {
             }
             inst.material.emissiveIntensity = R3D_UNIT.MIN_LIGHT + pose.flash * R3D_UNIT.HIT_FLASH_GAIN;
 
+            const hue = agent.look?.hue ?? UNIT_NO_HUE;
+            setUnitHue(inst.material, hue);
             if (inst.batch) {
+                inst.batch.hue = hue;
                 inst.batch.opaque = !transparent;
                 inst.batch.light = inst.material.emissiveIntensity;
             }
@@ -234,7 +237,7 @@ export class UnitLayer implements UnitBatchSource {
 
             drawn++;
             if (choice.bodyFallback) bodyFallback++;
-            if (choice.hueIgnored) hueIgnored++;
+            if (hue !== UNIT_NO_HUE) recolored++;
             totalMeshes += inst.meshCount;
             keptParts += proto.kept;
         }
@@ -250,7 +253,7 @@ export class UnitLayer implements UnitBatchSource {
         this.stats.pending = pending;
         this.stats.hidden = hidden;
         this.stats.bodyFallback = bodyFallback;
-        this.stats.hueIgnored = hueIgnored;
+        this.stats.recolored = recolored;
         this.stats.meshesPerUnit = drawn > 0 ? totalMeshes / drawn : 0;
         this.stats.keptParts = keptParts;
     }
@@ -290,7 +293,7 @@ export class UnitLayer implements UnitBatchSource {
         this.stats.pending = 0;
         this.stats.hidden = 0;
         this.stats.bodyFallback = 0;
-        this.stats.hueIgnored = 0;
+        this.stats.recolored = 0;
         this.stats.meshesPerUnit = 0;
         this.stats.keptParts = 0;
     }
@@ -339,7 +342,7 @@ export class UnitLayer implements UnitBatchSource {
         const xrayMaterial = this.xrayMaterialFor(xrayCss);
         const xray = addXrayMeshes(body, material, xrayMaterial, this.xrayGroup);
         const batch: UnitBatchItem | null = skinned && meshCount === 1 && xray.length === 1
-            ? { prototype, mesh: skinned, xray: xray[0], opaque: true, light: material.emissiveIntensity, xrayOn: false, xrayColor: xrayMaterial.color }
+            ? { prototype, mesh: skinned, xray: xray[0], opaque: true, light: material.emissiveIntensity, hue: UNIT_NO_HUE, xrayOn: false, xrayColor: xrayMaterial.color }
             : null;
         const mixer = new AnimationMixer(body);
         const actions: Partial<Record<UnitAnimName, AnimationAction>> = {};

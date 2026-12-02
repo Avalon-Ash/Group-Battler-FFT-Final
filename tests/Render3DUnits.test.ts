@@ -326,7 +326,7 @@ describe('單位場景層 UnitLayer', () => {
         expect(layer.group.children.length).toBe(1);
     });
 
-    it('info 回報退回別的體型、沒換色相的隻數與每隻的網格數', () => {
+    it('info 回報退回別的體型、換了色相的隻數與每隻的網格數', () => {
         const female = agent('female', Team.BLUE, 0, 0);
         female.bodyType = 'FEMALE';
         const recolored = agent('recolored', Team.BLUE, 1, 0);
@@ -338,7 +338,7 @@ describe('單位場景層 UnitLayer', () => {
         expect(layer.info()).toMatchObject({
             ops: 3, drawn: 3, pending: 0, hidden: 0,
             bodyFallback: resolveUnitModel(female).bodyFallback ? 1 : 0,
-            hueIgnored: 1, meshesPerUnit: 1, keptParts: 0,
+            recolored: 1, meshesPerUnit: 1, keptParts: 0,
         });
         expect(resolveUnitModel(female).bodyFallback, '女性有自己的匯出檔').toBe(false);
     });

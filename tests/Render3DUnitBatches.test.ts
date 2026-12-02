@@ -36,7 +36,7 @@ function itemOf(proto: UnitPrototype, x: number): UnitBatchItem {
     const mesh = new SkinnedMesh(src.geometry, proto.material.clone());
     mesh.bind(new Skeleton(bones, [src.matrixWorld.clone(), src.matrixWorld.clone()]));
     bones[0].updateMatrixWorld(true);
-    return { prototype: proto, mesh, xray: new Mesh(src.geometry), opaque: true, light: 0.25, xrayOn: false, xrayColor: new Color(0.1, 0.2, 0.3) };
+    return { prototype: proto, mesh, xray: new Mesh(src.geometry), opaque: true, light: 0.25, hue: 135, xrayOn: false, xrayColor: new Color(0.1, 0.2, 0.3) };
 }
 
 const sync = (b: UnitBatches, items: UnitBatchItem[]) => b.sync({ forEachBatchable: (visit) => items.forEach(visit) });
