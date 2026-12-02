@@ -5,24 +5,19 @@
 - **12-03。** 程式在 `C:/Git/_wt_r3d_seams` 的 `feat/r3d-seams`。文件在主資料夾的 `feat/r3d-bridge`。兩條分支都還沒合併進 `main`、沒 push。
 - 查版本用 `git log -8 --oneline`、`git -C C:/Git/_wt_r3d_seams log -8 --oneline`。查工作目錄用 `git status -sb`。已定做法見 [待辦](TODO.md)。
 - 新渲染器仍用 `?r3d=1` 開啟。這次補上並提交：女性模型、三個以上陣營的換色、奧義爆光、PLAY 主角輪廓、3D 變羊、沙漠岩柱調暗。只在桌機驗過，手機都沒看。
-- Cloud Run 上次部署的是 `1fffc6ed`（revision 00016），iPhone 重載 18 輪過。之後的合批和上面這些改動沒有上手機。長時間連戰也沒驗。[重載紀錄](plans/render-arch/diag/reload-iphone.md)
-- 12-03 整套閘門跑在程式 clone 的 `ea05e493`。其他項目和保真數字都過。兩套介面測試有既有的 touchmove 紅；新渲染器那套多一項 PLAY K4 紅（技能拖到敵人放開沒施放），原因已查明、沒修。[K4 紀錄](TODO.md#等證據才動)
+- Cloud Run 12-03 部署了 revision 00017（程式 `e6adedb7`），手機還沒測。上一版 00016（`1fffc6ed`）iPhone 重載 18 輪過；長時間連戰沒驗。[重載紀錄](plans/render-arch/diag/reload-iphone.md)
+- 12-03 整套閘門跑在 `ea05e493`。兩套介面測試有既有的 touchmove 紅；新渲染器那套多一項 PLAY K4 紅，已在 `e6adedb7` 修（瞄準提示條不擋手指）。修完跑過 lint、單元測試、`e2e:play:r3d`、build，其他閘門沒重跑。
 - 沙漠：只收了岩柱調暗。岩柱影子沒提交（見下面的問題）。單位補畫被否決。戰鬥中單位可讀性沒有改善。[第七輪結果](plans/render-arch/look/r7/RESULT.md)
 - 法陣漏塊沒有重現，不能算修好。已修的是貼地檢查報紅（光束收窄到零），裁切邊界有單元測試保護。
 - 舊版打光的遮罩串流已在 `main` 回退。程式支線仍依賴它，整合方式見 [12-01 協調紀錄](plans/render-arch/coordination-2026-12-01.md)。
 - 派工前查即時額度（`quota` skill）。外派先用 Codex，同時最多一個任務。渲染程式同時只在一處改。
-- 12-03 的審查與派工規則已寫進 `AGENTS.md`。兩個 `.claude` skill 被 hook 擋下、還沒改，待套用文字見 [待辦](TODO.md#合約)。
+- 12-03 的審查與派工規則已寫進 `AGENTS.md`、`CLAUDE.md` 與兩份 `.claude` skill。
 - 手機過關後才切成預設畫面並清舊程式。
 
 ## 2. 需要使用者回答
 
-- 要不要部署新渲染器的測試版並上手機。合併、push 另外問。實機結果回來後，再確認最重回放的 FPS 門檻。記憶體若仍超標、必須降低畫質，才請使用者選取捨。
-- 沙漠岩柱影子：`r3d:shots` 的沙漠繪製次數上限要不要由 23 放寬到 25。加影子後是 25，所以沒提交。影子盲評只比舊版高 1 分，絕對分數仍低於及格的 3 分。[第七輪結果](plans/render-arch/look/r7/RESULT.md#影子為什麼沒有提交)
-- 手機橫向拖技能時，上方會跳出瞄準提示條。在提示條上放開目前算取消，被它蓋住的敵人拖不到。要不要改成拖曳中放開可以穿過提示條？建議改成提示條本體不吃指標、只有取消鈕吃（回放提示條就是這樣做）。沒回答前不改。
-- `CLAUDE.md` 要不要照下面改（沒有同意前不動）：
-  - 「文件分工」加上 `docs/TODO.md`（已定做法）和 `docs/archive/`（失效紀錄）。HANDOFF 改成只放現況與未答問題。拿掉「一輪做完在 WORKLOG 加一節」。
-  - 子代理表的 agy 檔位改成：可寫且有紅色驗收的包預設 `gemini-4-neon-medium`（暫定）；開 high 要符合全域 `agy-call` 的兩個條件之一。只讀查找給 `gemini-4-hydrogen-high`。只讀審查主代理自己看，要第二雙眼派 Codex 6.1 Sol。外觀定調不派。
-  - 席位段的「本專案 Codex 照 HANDOFF 的額度安排」改成查 `quota` skill。skill 表的美術輪加「先定標」。
+- 手機實測結果（revision 00017）：冷啟動、換場、長跑、最重回放。測完再決定最重回放的 FPS 門檻；記憶體超標、必須降畫質時才請使用者選。合併、push 另外問。
+- 沙漠岩柱影子：使用者 12-03 同意先不加，等手機測完再談。[第七輪結果](plans/render-arch/look/r7/RESULT.md#影子為什麼沒有提交)
 - [行為樹編輯器 G5](plans/optimization-2026-11.md#g5-行為編輯器) 的設計還要和使用者討論。手動模式是否放復原按鈕，以及突進落點是否也算瞬移，還沒定。
 
 ### 尚未回饋的實機確認
