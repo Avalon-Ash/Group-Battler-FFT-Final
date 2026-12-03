@@ -121,3 +121,17 @@ RE-RUN (tab went to the background, then reloaded; counted as evicted, not crash
 
 - 過：lint、build、2,068 項測試、兩種 runtime-smoke、`e2e:play:r3d`、boot、load、hazard、hazard-order、`perf:guard`、`perf:fidelity`。
 - 紅：`e2e:ui` 的 touchmove（既有）；`bench-gate` 的 draw calls 157／167／165（改前 `ab420a3f` 是 172／166／150，也紅）。
+
+### 00018（`06f7849a`）iPhone `?r3d=1&bench=soak-ab`（12-03 晚，使用者跑）：三組各 600 秒都跑完，沒閃退
+
+| 組 | 平均 FPS | 1% low | 最長一幀 ms | 繪製回呼 ms | context 遺失 |
+| :-- | --: | --: | --: | --: | --: |
+| soak-default | 45.5 | 23.1 | 133 | 5.52 | 0 |
+| soak-mute | 45.2 | 25.9 | 106 | 5.88 | 0 |
+| soak-bridge-off | 59.7 | 35.0 | 114 | 2.80 | 0 |
+
+- 報告沒有 CRASHED、RE-RUN；沒有更早的 429 秒閃退。一趟不能證明修好，也分不出是音樂、少送資料還是記錄畫布的功勞。
+- 音訊狀態是 interrupted／suspended，這趟沒驗到正在播放的聲音；解碼資料有載入（141.21 MB）。
+- 橋貼圖 41.9～42.1 MB，穩態上傳 0。default 的 FPS 曲線 20 段由 47.6 到 45.5，mute 持平 45.5。
+- 最重回放：關畫家橋快約 14 FPS。沒有記憶體數字。
+- 還沒驗：重載 18 輪、有聲、冷啟動、自己玩。
