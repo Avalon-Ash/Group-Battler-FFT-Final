@@ -41,3 +41,15 @@ RE-RUN (tab went to the background, then reloaded; counted as evicted, not crash
 - 更正：「這場只載需要的模型」在 bench-40-ult 只少一個檔，約省 1.3 MB，不當這次的主要修法。
 - Codex 無法跑 git（回報 Not a git repository），兩版差異它沒看。
 - 閃退原因仍未證實，建議先補手機診斷。
+
+### iPhone 系統紀錄（12-03，使用者提供，主席解讀）
+
+三份檔：JetsamEvent 08:51:13、JetsamEvent 09:11:26（`timeDelta` 11，照同一讀法前面 11 秒還有一份沒拿到）、WebContent cpu_resource 12-02 21:43。程序年齡用 24 MHz 換算（推定），只算手機醒著的時間，所以啟動時間是「最晚」，先後與間隔可信、幾點幾分不可信。原始檔含裝置識別碼，不進 repo。
+
+- **沒有一份涵蓋兩次閃退**。08:51 那份 `timeDelta` 49333；若它是距上一份的秒數（我的讀法，沒有文件佐證），約 13.7 小時內沒有別的 Jetsam 檔。閃退也可能是 WebKit 自己收掉網頁，不一定留檔。不能證實也不能排除記憶體不足。
+- 08:51 那份是測試後、遊戲分頁在背景時的整機記憶體吃緊：Safari 的 WebKit 程序都是 `suspended`，被 `sustained-memory-pressure` 收掉。不算新渲染器閃退。
+- **測試時另一個遊戲佔了大半記憶體**：另一個遊戲最晚 07:49 啟動，08:51 時 2,404 MB（峰值 2,516）、狀態 active；機器總共 5.53 GB。它在測試當下佔多少沒有直接紀錄，但程序之後沒重啟。不能當成閃退原因：它佔很多像是手機被擠爆，閃退當下沒有 Jetsam 檔又不像，未定。
+- 最大的網頁程序 589 MB（峰值 788），最晚 08:43:03 啟動，多半在貼出 soak 結果（08:38）之後；只用了 7.8 秒 CPU；是不是我們的頁面不知道。
+- WebKit GPU 程序最晚 08:38:57 啟動，SafariWebExtension 差 1 秒啟動，Safari 主程式最晚 08:21:48 啟動：GPU 程序可能在長跑閃退那一刻換過，未證實。
+- cpu_resource 是前一晚（12-02 21:40～21:43）：網頁 170 秒用了 90 秒 CPU（53%，上限 50%），`Action taken: none`；檔頭 ThermalPressure 20。緊接 00016 部署紀錄（21:35），多半是那趟 18 輪（推論），系統沒有因此收掉它。
+- 解析腳本：程式 clone `tools/ui-e2e/out/review/jet.py`、`j2.py`。
