@@ -120,3 +120,4 @@
 - 戰場上單位頭頂的詠唱量表維持 7 種類別圖示，不換成每招一個（2026-11-26，使用者）。理由：頭頂圖示太小、每招一個辨識不了，不值得為此重錄 `battle_frozen`；檢查器與 PLAY HUD 照舊每招一個。
 - 架構契約先行：型別、空殼與受保護紅色驗收（2026-11-17），詳見 [0017](adr/0017-contract-first-architecture.md)。
 - UI 採用現成基礎元件庫（Radix、lucide、TanStack Virtual、cva），詳見 [0014](adr/0014-ui-off-the-shelf-primitives.md)。
+- 新渲染器色調映射用 ACES，取代 AgX（使用者 2026-12-03 看同回放同鏡頭對照板選 A）。理由：AgX 把顏色洗淡；單項實驗裡它影響最大。
