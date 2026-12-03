@@ -32,6 +32,7 @@ import {
 } from './BenchPlan';
 import type { BackendKnobs } from '../render3d/backend/BackendKnobs';
 import { whenWorldReady } from '../render3d/Render3DGate';
+import { peekSharedAudioEngine } from '../audio/AudioEngine';
 import { BenchSegment, type BenchPhase } from './BenchSegment';
 import { frameStats } from './BenchStats';
 import { BenchWakeLock } from './BenchWakeLock';
@@ -532,6 +533,7 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
                 qualityTier: getQualityTier(),
                 alive: { start: aliveAtStart, end: engine.agents.length },
                 gl: sceneOf(endInfo),
+                audio: peekSharedAudioEngine()?.getMemoryInfo() ?? undefined,
             };
             if (typeof endInfo?.bridge?.textures === 'number' && typeof endInfo.bridge.bytes === 'number') {
                 detail.bridgeTextures = { textures: endInfo.bridge.textures, bytes: endInfo.bridge.bytes, peakBytes: Math.max(bridgePeakBytes, endInfo.bridge.bytes) };

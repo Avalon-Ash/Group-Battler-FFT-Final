@@ -9,6 +9,7 @@
 // ║  node 測試直接跑。                                         ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import type { AudioMemoryInfo } from '../audio/AudioEngine';
 import { BENCH_PARAM, BENCH_PLANS, type BenchGroup } from '../../data/bench/benchPlans';
 import type { BackendKnobs } from '../render3d/backend/BackendKnobs';
 import type { FrameStats } from './BenchStats';
@@ -43,6 +44,8 @@ export interface BenchGroupDetail {
     alive?: { start: number; end: number };
     /** 這一組實際的場景緩衝設定（從 __R3D__.info() 讀）；舊管線與舊結果沒有 */
     gl?: { sceneFormat: string; msaa: number; bloom: boolean; worldMaxDpr: number };
+    /** 解碼後的音訊（量測結束時）；靜音參數下沒有 */
+    audio?: AudioMemoryInfo;
     /** 畫家橋的來源圖貼圖：量測結束時的張數與位元組、量測期間位元組的最高值（每秒取樣）；舊管線沒有 */
     bridgeTextures?: { textures: number; bytes: number; peakBytes: number };
 }
@@ -146,6 +149,8 @@ function formatDetailLines(detail: BenchGroupDetail): string[] {
     if (detail.gl) lines.push(`  scene buffer: ${detail.gl.sceneFormat} | MSAA ${detail.gl.msaa} | bloom ${detail.gl.bloom ? 'on' : 'off'} | world DPR cap ${detail.gl.worldMaxDpr}`);
     const bt = detail.bridgeTextures;
     if (bt) lines.push(`  bridge textures: end ${bt.textures} (${(bt.bytes / BENCH_PARAM.BYTES_PER_MB).toFixed(TIMING_DECIMALS)} MB) | peak ${(bt.peakBytes / BENCH_PARAM.BYTES_PER_MB).toFixed(TIMING_DECIMALS)} MB`);
+    const au = detail.audio;
+    if (au) lines.push(`  audio: ${au.sampleRate} Hz | ${au.state} | decoded ${au.buffers} (${(au.bytes / BENCH_PARAM.BYTES_PER_MB).toFixed(TIMING_DECIMALS)} MB) | failed ${au.failed}`);
     return lines;
 }
 

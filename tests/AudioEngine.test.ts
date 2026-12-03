@@ -7,6 +7,7 @@ import {
     getSharedAudioEngineOwnerCount,
     peekSharedAudioEngine
 } from '../engine/audio/AudioEngine';
+import { MUSIC_TABLE } from '../data/audio/music';
 import { AudioPRNG, createSynthBuffer, clearSynthCache } from '../engine/audio/Synth';
 
 // Mock Web Audio Context & Nodes
@@ -245,6 +246,43 @@ describe('AudioEngine', () => {
 
         engine.stopMusic(1.0);
         expect(engine.getActiveMusicSourceCount()).toBe(0);
+    });
+
+    it('keeps only the music it still needs decoded: no idle preload, old tracks and stale loads are dropped', async () => {
+        const fetched: string[] = [];
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => { fetched.push(url); return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }; }));
+        const { ctx } = createMockAudioContext();
+        const engine = new AudioEngine({ audioContext: ctx, skipUrlCheck: true, forceMute: false });
+        const cached = () => [...(engine as unknown as { bufferCache: Map<string, unknown> }).bufferCache.keys()].filter(f => f.includes('/music/'));
+        engine.playMusic('SHOWCASE_AMBIENT', 0);
+        engine.unlock();
+        for (let i = 0; i < 20; i++) await flush();
+        expect(fetched.filter(f => f.includes('/music/'))).toEqual([MUSIC_TABLE.SHOWCASE_AMBIENT.files[0]]);
+
+        // 快速連換：過期的載入不留
+        engine.playMusic('BATTLE_ICE', 0);
+        engine.playMusic('BATTLE_VOID', 0);
+        await flush();
+        expect(engine.getCurrentTrackId()).toBe('BATTLE_VOID');
+        expect(cached().sort()).toEqual([MUSIC_TABLE.BATTLE_VOID.files[0], MUSIC_TABLE.SHOWCASE_AMBIENT.files[0]].sort());
+
+        // 氛圍曲只解碼一次、一直留著；切回舊曲要能再載入
+        engine.playMusic('VICTORY_STING', 0);
+        for (let i = 0; i < 3; i++) await flush();
+        expect(cached()).toContain(MUSIC_TABLE.SHOWCASE_AMBIENT.files[0]);
+        expect(cached()).toContain(MUSIC_TABLE.BATTLE_VOID.files[0]);
+        engine.playMusic('BATTLE_VOID', 0);
+        for (let i = 0; i < 3; i++) await flush();
+        expect(engine.getCurrentTrackId()).toBe('BATTLE_VOID');
+        expect(cached().sort()).toEqual([MUSIC_TABLE.BATTLE_VOID.files[0], MUSIC_TABLE.SHOWCASE_AMBIENT.files[0]].sort());
+        expect(fetched.filter(f => f === MUSIC_TABLE.SHOWCASE_AMBIENT.files[0])).toHaveLength(1);
+        // 換成別首戰鬥曲，前一首就丟
+        engine.playMusic('BATTLE_ICE', 0);
+        for (let i = 0; i < 3; i++) await flush();
+        expect(cached()).not.toContain(MUSIC_TABLE.BATTLE_VOID.files[0]);
+        // 音效留著
+        expect(engine.getMemoryInfo()!.buffers).toBeGreaterThan(1);
+        engine.destroy();
     });
 
     it('falls back to synth pad only when the music file permanently fails to load', async () => {
