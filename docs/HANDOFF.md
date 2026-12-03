@@ -9,6 +9,7 @@
 - 12-03 整套閘門跑在 `06f7849a`：`e2e:ui` 的 touchmove 紅（既有）、`bench-gate` 的繪製次數紅（改前也紅），其餘全過；`capture-check`、`drape-check`、`drape-clip`、`xray-check` 也過。
 - 沙漠：只收了岩柱調暗。岩柱影子沒提交（見下面的問題）。單位補畫被否決。戰鬥中單位可讀性沒有改善。[第七輪結果](plans/render-arch/look/r7/RESULT.md)
 - 待清：`C:/Git/_wt_r3d_upload`（`feat/r3d-upload`，內容已收進 `feat/r3d-seams`），回 `main` 那輪拆。
+- 12-03 晚排程：A 地面光影 → 一趟手機（外觀、B 對照、C 試玩）→ 設預設 → 合併。Codex（gpt-6.1-sol）、Neon medium（13.4 萬 token）、顧問討論過；地面的新舊數字鏡頭不同，只當參考。**使用者說手機解析度不用提高。** Codex 週剩 5%（RELAY DIORAMA 在用，等他重置），重置前不派。
 - 法陣漏塊沒有重現，不能算修好。已修的是貼地檢查報紅（光束收窄到零），裁切邊界有單元測試保護。
 - 舊版打光的遮罩串流已在 `main` 回退。程式支線仍依賴它，整合方式見 [12-01 協調紀錄](plans/render-arch/coordination-2026-12-01.md)。
 - 派工前查即時額度（`quota` skill）。外派先用 Codex，可以盡量用（使用者 12-03：最近常送重置），同時最多一個任務。渲染程式同時只在一處改。
