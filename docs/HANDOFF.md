@@ -11,13 +11,15 @@
 - 待清：`C:/Git/_wt_r3d_upload`（`feat/r3d-ambience`，內容已收進 `feat/r3d-seams`，只剩未追蹤的 `tools/ui-e2e/out/`），回 `main` 那輪拆。
 - 12-03 晚排程：A 地面光影 → 一趟手機（外觀、B 對照、C 試玩）→ 設預設 → 合併。Codex（gpt-6.1-sol）、Neon medium（13.4 萬 token）、顧問討論過；地面的新舊數字鏡頭不同，只當參考。**使用者說手機解析度不用提高。** Codex 週剩 5%（RELAY DIORAMA 在用，等他重置），重置前不派。
 - 使用者選熔岩 A，ACES 與四地形跟調在 `08b771c7`。12-04 再做完 A2：地面小物件 `993e8a76`（`?decor=0` 關）、背景與局部光 `c107a8ac`（`?backdrop=0`、`?evlights=0` 關）。只在桌機模擬手機看過靜止圖與戰鬥截圖，手機效能未驗，未部署。局部光是四盞點光，最可能拖慢手機，慢就先關它。
-- **接手先做**：`c107a8ac` 的整套檢查 00:27 在背景開跑，換班時過了 lint、build、兩種 smoke、`e2e:play:r3d`，`e2e:ui` 還在跑，其餘沒結果。先看 `_wt_r3d_seams/tools/ui-e2e/out/gates/*.log` 的時間與結尾；沒跑完就在 `_wt_r3d_seams` 跑 `bash tools/ui-e2e/out/final.sh`（含 260 秒記憶體）。跑完看 `git status`：hazard 會改 `docs/plans/render-arch/seams/hazard/`，要 `git checkout --` 還原。已知會紅：`e2e:ui` 的 touchmove、`bench` 的繪製次數（都是改前就紅；繪製次數可能再多，看增量）、`r3d:shots` 熔岩三項。
+- **接手先做**：`c107a8ac` 的整套檢查 00:27 在背景開跑，換班時過了 lint、build、兩種 smoke、`e2e:play:r3d`，`e2e:ui` 還在跑，其餘沒結果。先看 `_wt_r3d_seams/tools/ui-e2e/out/gates/*.log` 的時間與結尾；沒跑完就在 `_wt_r3d_seams` 跑 `bash tools/ui-e2e/out/final.sh`（含 260 秒記憶體）。（前主席會做完這段再傳結果。）跑完看 `git status`：hazard 會改 `docs/plans/render-arch/seams/hazard/`，要 `git checkout --` 還原。已知會紅：`e2e:ui` 的 touchmove、`bench` 的繪製次數（都是改前就紅；繪製次數可能再多，看增量）、`r3d:shots` 熔岩三項。
 - 熔岩三項：亮度兩項是 A 的樣子，門檻待使用者定，不自行放寬；影子邊緣那項把 `crackGlow` 關掉重量一次。還要看單位移動中的連續畫面，再叫顧問，然後一次問使用者門檻與部署。
 - 法陣漏塊沒有重現，不能算修好。已修的是貼地檢查報紅（光束收窄到零），裁切邊界有單元測試保護。
 - 舊版打光的遮罩串流已在 `main` 回退。程式支線仍依賴它，整合方式見 [12-01 協調紀錄](plans/render-arch/coordination-2026-12-01.md)。
 - 派工前查即時額度（`quota` skill）。外派先用 Codex，可以盡量用（使用者 12-03：最近常送重置），同時最多一個任務。渲染程式同時只在一處改。
 - 12-03 的審查與派工規則已寫進 `AGENTS.md`、`CLAUDE.md` 與兩份 `.claude` skill。
 - 手機過關後才切成預設畫面並清舊程式。
+- **回主線的條件（使用者 12-04）**：3D 畫面的光影氛圍要穩定達到 2D 那版才回，目前版本繼續做。手機過關與整套檢查照舊要過。2D 封存與合併的注意事項看 [待辦](TODO.md) 的「回主線」。
+- 12-04 換班：前主席（`local_60cbbf07`）還在 `_wt_r3d_seams` 跑檢查，跑完會還原 `seams/hazard/` 並傳結果。收到前不重跑、不改那個資料夾。每次開工前先讓顧問看，顧問可走 `api-call`。
 
 ## 2. 需要使用者回答
 
