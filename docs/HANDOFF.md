@@ -2,7 +2,7 @@
 
 ## 1. 目前狀態
 
-- **12-04。** 程式在 `C:/Git/_wt_r3d_seams` 的 `feat/r3d-seams`（`c107a8ac`）。文件在主資料夾的 `feat/r3d-bridge`。兩條分支都還沒合併進 `main`、沒 push。
+- **12-04。** 程式在 `C:/Git/_wt_r3d_seams` 的 `feat/r3d-seams`（`841311be`）。文件在主資料夾的 `feat/r3d-bridge`。兩條分支都還沒合併進 `main`、沒 push。
 - 查版本用 `git log -8 --oneline`、`git -C C:/Git/_wt_r3d_seams log -8 --oneline`。查工作目錄用 `git status -sb`。已定做法見 [待辦](TODO.md)。
 - 新渲染器仍用 `?r3d=1` 開啟。這次補上並提交：女性模型、三個以上陣營的換色、奧義爆光、PLAY 主角輪廓、3D 變羊、沙漠岩柱調暗。只在桌機驗過，手機都沒看。
 - Cloud Run 12-03 晚部署了 revision 00018（程式 `06f7849a`，使用者同意），iPhone `soak-ab` 三組各 10 分鐘跑完沒閃退，共兩趟（第二趟結束時音訊在播；仍不能證明是哪個改動有效）。重載 18 輪全過（一趟，機率上不足以證明修好）。前一版 00017（程式 `e6adedb7`），iPhone 重載 18 輪閃退 1 次（第 3 輪），沒過；長跑約 429 秒閃退，也沒過；自己玩還沒測。上一版 00016（`1fffc6ed`）iPhone 重載 18 輪過；長時間連戰沒驗。[重載紀錄](plans/render-arch/diag/reload-iphone.md) 桌機長跑其實一直變大，12-03 傍晚找到並修掉一個桌機原因（記錄畫布），手機未驗。Codex 檢查後撤回「音效不像原因」，「只載需要的模型」在最重回放幫助很小。閃退原因未證實。[Codex 檢查](plans/render-arch/diag/crash-review-codex.md) [長跑紀錄](plans/render-arch/diag/soak-iphone.md)
@@ -11,15 +11,16 @@
 - 待清：`C:/Git/_wt_r3d_upload`（`feat/r3d-ambience`，內容已收進 `feat/r3d-seams`，只剩未追蹤的 `tools/ui-e2e/out/`），回 `main` 那輪拆。
 - 12-03 晚排程：A 地面光影 → 一趟手機（外觀、B 對照、C 試玩）→ 設預設 → 合併。Codex（gpt-6.1-sol）、Neon medium（13.4 萬 token）、顧問討論過；地面的新舊數字鏡頭不同，只當參考。**使用者說手機解析度不用提高。** Codex 週剩 5%（RELAY DIORAMA 在用，等他重置），重置前不派。
 - 使用者選熔岩 A，ACES 與四地形跟調在 `08b771c7`。12-04 再做完 A2：地面小物件 `993e8a76`（`?decor=0` 關）、背景與局部光 `c107a8ac`（`?backdrop=0`、`?evlights=0` 關）。只在桌機模擬手機看過靜止圖與戰鬥截圖，手機效能未驗，未部署。局部光是四盞點光，最可能拖慢手機，慢就先關它。
-- **接手先做**：`c107a8ac` 的整套檢查 00:27 在背景開跑，換班時過了 lint、build、兩種 smoke、`e2e:play:r3d`，`e2e:ui` 還在跑，其餘沒結果。先看 `_wt_r3d_seams/tools/ui-e2e/out/gates/*.log` 的時間與結尾；沒跑完就在 `_wt_r3d_seams` 跑 `bash tools/ui-e2e/out/final.sh`（含 260 秒記憶體）。（前主席會做完這段再傳結果。）跑完看 `git status`：hazard 會改 `docs/plans/render-arch/seams/hazard/`，要 `git checkout --` 還原。已知會紅：`e2e:ui` 的 touchmove、`bench` 的繪製次數（都是改前就紅；繪製次數可能再多，看增量）、`r3d:shots` 熔岩三項。
-- 熔岩三項：亮度兩項是 A 的樣子，門檻待使用者定，不自行放寬；影子邊緣那項把 `crackGlow` 關掉重量一次。還要看單位移動中的連續畫面，再叫顧問，然後一次問使用者門檻與部署。
 - 法陣漏塊沒有重現，不能算修好。已修的是貼地檢查報紅（光束收窄到零），裁切邊界有單元測試保護。
 - 舊版打光的遮罩串流已在 `main` 回退。程式支線仍依賴它，整合方式見 [12-01 協調紀錄](plans/render-arch/coordination-2026-12-01.md)。
 - 派工前查即時額度（`quota` skill）。外派先用 Codex，可以盡量用（使用者 12-03：最近常送重置），同時最多一個任務。渲染程式同時只在一處改。
 - 12-03 的審查與派工規則已寫進 `AGENTS.md`、`CLAUDE.md` 與兩份 `.claude` skill。
 - 手機過關後才切成預設畫面並清舊程式。
 - **回主線的條件（使用者 12-04）**：3D 畫面的光影氛圍要穩定達到 2D 那版才回，目前版本繼續做。手機過關與整套檢查照舊要過。2D 封存與合併的注意事項看 [待辦](TODO.md) 的「回主線」。
-- 12-04 換班：前主席（`local_60cbbf07`）還在 `_wt_r3d_seams` 跑檢查，跑完會還原 `seams/hazard/` 並傳結果。收到前不重跑、不改那個資料夾。每次開工前先讓顧問看，顧問可走 `api-call`。
+- 12-04 深夜：`c107a8ac` 的整套檢查跑完（15 過 4 紅），接著改到 `841311be`：局部光加強並改走遊戲時間、環境與背景壓暗、冰面反光降（[對照板](plans/render-arch/look/r8/board_2d_3d.jpg)，上 2D 下 3D，同回放同刻同鏡頭；VOID 那格戰況略有出入）。光影比之前近 2D，但還沒到：中央單位偏白、2D 每個單位腳前有暖光 3D 沒有、障礙物偏灰、熔岩少紅。沒做盲評。畫面平均亮度與 2D 差 10 以內。
+- `841311be` 的檢查：lint、build、單元測試、兩種 smoke、play-r3d、boot、load、capture、xray、drape-clip 過。hazard、hazorder、guard、drape、fidelity 在修最後兩處之前過，之後沒重跑；記憶體同前：260 秒平穩約 560 MB。之前那次 1 GB 沒再出現，原因未知。`load` 中途有一趟多編 1 個著色器，之後三趟都過，偶發未查。紅的：`e2e:ui` touchmove、bench 繪製次數（165～170，改前約 150～172）、`r3d:shots` 見下。
+- `r3d:shots` 的紅：繪製 24～25 > 23（背景與小物件各 +1）、熔岩頂面亮度約 33（使用者選的 A）、影邊（熔岩是早就有；森林 5.5、冰原 5.3、沙漠 1.81 px 來自小物件或地面花紋，關 `?decor=0` 就沒有，哪一種沒分開）。格線寬 `TOP_INSET` 改細會讓 `drape-clip` 紅，先還原。點光實測強度 10 在地面看不見；熔岩光偏冷時地面會發綠。
+- 連續畫面只看熔岩 12 張，沒看到明顯閃跳，間隔粗，不算確認。手機沒驗。每次開工前讓顧問看，可走 `api-call`（這輪花 $0.82）。
 
 ## 2. 需要使用者回答
 
