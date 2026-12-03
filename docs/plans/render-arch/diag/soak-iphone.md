@@ -22,3 +22,11 @@ RE-RUN (tab went to the background, then reloaded; counted as evicted, not crash
 ## `e6adedb7`（revision 00017，12-03）
 
 `CRASHED: soak (died in measuring, about 429s into the group)`。前景、同一分頁沒重載。每 5 秒存一次進度，所以大約死在第 429～434 秒。同版 `?bench=reload` 18 輪當 1 次，大約死在該輪第 4～9 秒。長跑這種死法是新的；原因沒有證實。
+
+### 桌機查證（12-03，`e6adedb7`，模擬 iPhone）
+
+- 長跑 30～572 秒（取樣 19 次）：貼圖 81.2～81.6 MB、畫布 78.8～89.5 MB、頂點緩衝 23.4 MB、GC 後 JS heap 51.0～55.1 MB，頂點緩衝／VAO／程式數量不變。這些項目沒看到持續累積；瀏覽器與驅動內部的記憶體沒量，不能推論 iPhone 也沒有。滿 10 分鐘由 heavy 鎖結束，沒有跑到報告頁。
+- 另跑 90 秒量吞吐（60～90 秒，1,699 幀）：`bufferSubData` 共 3.92 GB，約 130 MB/s、每幀 2.3 MB；影像上傳 8 次、0.57 MB；新開畫布 718 個（約 24 個/秒）。前一次量測頁面中斷（當時外層時限 115 秒、排隊 94 秒），原因未證實；重跑 0 錯誤。
+- 音效：程式只在 context 為 running 且解鎖後建節點，播完 disconnect，有 voice 上限。依程式判斷不像原因，沒在 iPhone 驗。
+- 最值得先查的是每幀頂點上傳量與重複開畫布；和 iPhone 閃退的因果都沒證實。
+- 探針 `tools/ui-e2e/out/soakmem.mjs`、`churn.mjs`（程式 clone，不進版控）；指令 `npm run perf:heavy -- --what=churn -- node tools/ui-e2e/out/churn.mjs`。
