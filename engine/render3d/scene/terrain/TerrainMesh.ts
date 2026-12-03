@@ -22,25 +22,32 @@
 // ║  暗縫與崖邊效果的著色在 TerrainShading。instance 的顏色    ║
 // ║  ＝崩塌淡出 × 每格雜訊（格座標的雜湊，engine/math/hash）；  ║
 // ║  instance 屬性 aTile＝兩個地層交界的每柱抖動（同一個雜湊），║
+// ║  aTile.z 帶舊版變體與障礙物遮罩，與 G1 小物件共用；      ║
 // ║  aDropA／aDropB＝六條邊往外相鄰柱頂的高度落差（場景單位；   ║
 // ║  由本幀站立 TERRAIN op 的頂面高度經 computeEdgeDrops 算，   ║
 // ║  地圖改高、漂浮、轉場、崩塌每幀自動同步）。                 ║
 // ║  [ARCH] 著色器暖機（ADR 0041 第 7 條）：prepareWarmup 在   ║
 // ║  首幀前確保 InstancedMesh 與 instanceColor 已就緒，讓三種   ║
 // ║  地塊材質在開門前即以含 USE_INSTANCING_COLOR 的變體編譯。   ║
+// ║  G1 也用同一次暖機；借用的矩陣讓小物件和地塊一起移動。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
 import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../../../../constants';
-import { R3D_TILE } from '../../../../constants/render3d';
-import type { HexLayout } from '../../../../types';
+import { R3D_GROUND_DECOR, R3D_TILE } from '../../../../constants/render3d';
+import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
+import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
+import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
+import { variantFor } from '../../../graphics/materials/NoiseLib';
 import { HexGeometry } from '../../../graphics/utils/HexGeometry';
 import { floatXorHash2 } from '../../../math/hash';
 import { computeEdgeDrops, type CachedTile } from '../../../renderers/grid/GridCache';
 import { RenderOpType, terrainFallFade, type RenderOpsView } from '../../../renderers/RenderList';
+import type { MapSystem } from '../../../systems/map';
 import type { MapConfig } from '../../../utils';
 import type { LookState } from '../../lighting/BiomeLook';
 import { WorldSpace } from '../../WorldSpace';
+import { GroundDecor } from './GroundDecor';
 import { TerrainShading } from './TerrainShading';
 
 const VERTEX_SIZE = 3;
@@ -50,8 +57,8 @@ const RIM = 1;
 const SIDE = 2;
 /** 單位柱裡格線外緣（倒角底）的高度：頂面在 0，負值；側面的地層深度從這裡算起 */
 const RIM_Y = -R3D_TILE.RIM_DROP / R3D_TILE.BASE_DEPTH;
-/** 地層交界抖動的兩個 instance 值（aTile）各佔幾個分量 */
-const TILE_ATTR_SIZE = 2;
+/** aTile.xy＝地層界線抖動，z＝一基變體（負值代表有障礙物，0 代表 G1 關閉） */
+const TILE_ATTR_SIZE = 3;
 /** 六條邊的鄰格落差拆成兩個 vec3 instance 屬性（aDropA＝邊 0..2、aDropB＝邊 3..5） */
 const DROP_ATTR_SIZE = 3;
 const EDGE_COUNT = 6;
@@ -178,6 +185,10 @@ export class TerrainMesh {
     private capacity = 0;
     private layout: HexLayout | null = null;
     private boundsOf: readonly CachedTile[] | null = null;
+    private readonly decor: GroundDecor | null;
+    private decorMap: Pick<MapSystem, 'generation' | 'hasObstacle'> | null = null;
+    private decorGeneration: number | null = null;
+    private decorBiome: TerrainAmbienceBiome | null = null;
 
     private readonly matrix = new Matrix4();
     private readonly position = new Vector3();
@@ -189,15 +200,29 @@ export class TerrainMesh {
     private readonly dropScratch = new Float32Array(EDGE_COUNT);
     private readonly heightLookup = (q: number, r: number): number | undefined => this.topYByKey.get(tileKey(q, r));
 
-    constructor() {
+    constructor(search = '') {
+        this.decor = new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor();
         this.shading.patch(this.materials[TOP], 'top');
         this.shading.patch(this.materials[RIM], 'rim');
         this.shading.patch(this.materials[SIDE], 'side');
     }
 
+    /** 只在真正換地圖或地形時換模型。地圖版本也會因崩塌更新，不用它重新配置。 */
+    public setGroundDecor(biome: TerrainAmbienceBiome, map: Pick<MapSystem, 'generation' | 'hasObstacle'>): void {
+        if (!this.decor) return;
+        if (this.decorMap === map && this.decorGeneration === map.generation && this.decorBiome === biome) return;
+        this.decorMap = map;
+        this.decorGeneration = map.generation;
+        this.decorBiome = biome;
+        this.shading.setGroundDetail(TERRAIN_AMBIENCE[biome].detail.kind);
+        const decor = this.decor.rebuild(biome);
+        if (decor) this.group.add(decor);
+    }
+
     /** 著色器暖機用：確保地塊 InstancedMesh 與 instanceColor 已初始化（讓 USE_INSTANCING_COLOR 變體在開門前就編好）；回傳還原函式 */
     public prepareWarmup(): () => void {
         if (this.mesh && this.mesh.instanceColor && this.mesh.count > 0) {
+            if (this.tileAttr) this.decor?.syncFrom(this.mesh, this.tileAttr);
             return () => undefined;
         }
         if (!this.mesh) {
@@ -213,9 +238,13 @@ export class TerrainMesh {
         mesh.count = Math.max(1, prevCount);
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        if (this.tileAttr) this.decor?.syncFrom(mesh, this.tileAttr);
+        const warmupVersion = mesh.instanceMatrix.version;
         return () => {
-            if (prevCount === 0) {
+            // compileAsync 期間正式幀可能已更新矩陣或換地圖。
+            if (prevCount === 0 && mesh === this.mesh && mesh.instanceMatrix.version === warmupVersion) {
                 mesh.count = 0;
+                if (this.tileAttr) this.decor?.syncFrom(mesh, this.tileAttr);
             }
         };
     }
@@ -266,10 +295,12 @@ export class TerrainMesh {
             // 每格固定的亮度雜訊（−1～1 × 幅度）；同一格每幀同值
             const noise = (floatXorHash2(op.tq, op.tr, R3D_TILE.TOP_JITTER_SEED) * 2 - 1) * this.jitter;
             mesh.setColorAt(drawn, this.tint.setScalar(fade * (1 + noise)));
-            this.tileAttr?.setXY(
+            const variant = this.decorMap ? variantFor(op.tq, op.tr, MATERIAL_CONFIG.terrain.grain.variants) + 1 : 0;
+            this.tileAttr?.setXYZ(
                 drawn,
                 floatXorHash2(op.tq, op.tr, R3D_TILE.STRATA_SEED) * 2 - 1,
                 floatXorHash2(op.tq, op.tr, R3D_TILE.STRATA_SEED + 1) * 2 - 1,
+                this.decorMap?.hasObstacle(op.tq, op.tr) ? -variant : variant,
             );
             if (op.z < 0) {
                 this.dropAAttr?.setXYZ(drawn, 0, 0, 0);
@@ -288,6 +319,7 @@ export class TerrainMesh {
         if (this.tileAttr) this.tileAttr.needsUpdate = true;
         if (this.dropAAttr) this.dropAAttr.needsUpdate = true;
         if (this.dropBAttr) this.dropBAttr.needsUpdate = true;
+        if (this.tileAttr) this.decor?.syncFrom(mesh, this.tileAttr);
         if (this.boundsOf !== tiles) this.measure(tiles);
     }
 
@@ -312,6 +344,7 @@ export class TerrainMesh {
         this.dropBAttr.setUsage(DynamicDrawUsage);
         geometry.setAttribute('aDropB', this.dropBAttr);
         this.mesh = new InstancedMesh(geometry, this.materials, this.capacity);
+        this.mesh.count = 0;
         this.mesh.castShadow = true;
         this.mesh.receiveShadow = true;
         // 柱子每幀會動，不維護包圍球；整片戰場本來就幾乎都在畫面裡
@@ -343,6 +376,8 @@ export class TerrainMesh {
     }
 
     public dispose(): void {
+        this.decor?.dispose();
+        this.decorMap = null;
         if (this.mesh) {
             this.mesh.removeFromParent();
             this.mesh.geometry.dispose();

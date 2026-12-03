@@ -14,6 +14,7 @@
 // ║  [ARCH] 場景比例與相機仰角是導出值：改 HEX_SIZE、          ║
 // ║  ISO_SCALE_Y 會一起動，K2 投影等價（RenderSpec §15）才成立。║
 // ║  [ARCH] 單位輪廓在剪影後畫，模板只用 OUTLINE 位元（§15）。 ║
+// ║  [ARCH] G1 小物件外形與頂面細節的 3D 參數也在這裡。       ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { SceneTheme } from '../types';
@@ -145,6 +146,50 @@ export const R3D_TILE = {
     CLIFF_TOP_AO_FROM: 0.76,
     /** 裂紋發光（群系表 crackGlow）：發光區（裂紋的中線）的寬度是裂紋線寬 PATTERN_CRACK_WIDTH 的這個比例 */
     CRACK_CORE_RATIO: 0.45,
+} as const;
+
+/** G1 地表小物件：尺寸為世界像素；擺放點、數量和變體從 TERRAIN_AMBIENCE 讀。 */
+export const R3D_GROUND_DECOR = {
+    QUERY_KEY: 'decor',
+    /** 透明佇列最前，在淡出的單位與畫家橋之前。 */
+    RENDER_ORDER: -1,
+    LIFT_PX: 0.35,
+    /** 外形整體倍率：手機遠鏡頭下和舊版小物件佔格寬的比例接近 */
+    SIZE_SCALE: 1.8,
+    SIZE_JITTER: 0.12,
+    SIZE_SEED: 6247,
+    /** part＝[相對 X、相對 Z、半寬、高、半深、頂端 X 偏移] */
+    SHAPES: {
+        DECOR_GRASS: {
+            root: '#4f7d3a', tip: '#c4ec84',
+            facets: 3, rings: [[0, 0.4], [0.35, 1], [1, 0]],
+            parts: [[-1.6, 0, 1.8, 7, 0.8, -3.8], [0, -0.8, 2, 9.4, 1, -0.6], [1.5, 0.8, 1.8, 7.8, 0.9, 3.5]],
+        },
+        DECOR_PEBBLE: {
+            root: '#7a6248', tip: '#ecd6b2',
+            facets: 5, rings: [[0, 0.74], [0.47, 1], [1, 0.55]],
+            parts: [[0, 0, 3.8, 3.9, 3.1, -0.7], [4, 1.4, 1.6, 1.6, 1.5, 0.3]],
+        },
+        DECOR_ICE: {
+            root: '#48728a', tip: '#def8ff',
+            facets: 4, rings: [[0, 0.62], [0.55, 1], [1, 0]],
+            parts: [[-1, 0, 2.4, 8, 1.7, -1.8], [1.5, 1, 1.7, 5.4, 1.4, 2.2]],
+        },
+        DECOR_RUBBLE: {
+            root: '#4c5072', tip: '#c6c0e6',
+            facets: 5, rings: [[0, 0.79], [0.68, 1], [1, 0.36]],
+            parts: [[0, 0, 3.7, 4.7, 2.9, -1.1], [3, 0.8, 1.8, 2.4, 0.5, 0.5]],
+        },
+    },
+    SURFACE: {
+        SAND_CONTRAST: 1.5,
+        ICE_SCRATCH_ALPHA: 0.37,
+        ICE_SHEEN_ALPHA: 0.15,
+        ICE_SHEEN_CENTER: 0.51,
+        ICE_SHEEN_WIDTH_SCALE: 0.25,
+        RUNE_CONTRAST: 1.4,
+        MIN_AA_PX: 0.08,
+    },
 } as const;
 
 /** 群系表的一列：一個地形的光、霧、曝光與地塊配色（顏色是 sRGB 十六進位） */

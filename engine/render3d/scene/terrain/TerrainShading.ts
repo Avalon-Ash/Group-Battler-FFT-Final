@@ -10,6 +10,7 @@
 // ║        格線的影內保底（群系表 shadowFloor）；⑧ 鄰格落差驅動   ║
 // ║        的全地形頂面崖邊亮邊（cliffLip）與崖腳接觸暗部（側面   ║
 // ║        貼較低鄰格的柱身下段與頂面貼較高鄰格牆腳，cliffAo）。  ║
+// ║        G1 沙紋、冰面刮痕與反光、虛空刻紋只改頂面著色。    ║
 // ║  上游：群系表經 BiomeLook → TerrainMesh.setLook 送來的值；   ║
 // ║        形狀的參數在 constants/render3d.ts 的 R3D_TILE。     ║
 // ║  [ARCH] 受光仍是 three 的 Lambert（法線、主光、陰影、霧都    ║
@@ -18,14 +19,19 @@
 // ║  max，亮處不動、亮度預算不變）；                            ║
 // ║  位置規則不動（RenderSpec §15「地塊」）。圖樣不取樣任何      ║
 // ║  貼圖：沒有貼圖上傳、不用 2D 畫布（tests/Render3DContract）。║
-// ║  [ARCH] 每柱的層界抖動走 instance 屬性 aTile，六向鄰格落差   ║
+// ║  [ARCH] aTile.xy 是層界抖動，z 的絕對值提供 G1 變體；      ║
+// ║  紋路在格頂局部座標取樣。六向鄰格落差                       ║
 // ║  走 aDropA／aDropB（TerrainMesh 由 GridCache.computeEdgeDrops ║
 // ║  算好填進去），著色器不自己做亂數種子或查地形高度。          ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Color, Vector2, type Material, type MeshLambertMaterial } from 'three';
-import { R3D_TILE } from '../../../../constants/render3d';
+import { Color, Vector2, Vector3, type Material, type MeshLambertMaterial } from 'three';
+import { HEX_SIZE } from '../../../../constants';
+import { R3D_GROUND_DECOR, R3D_TILE } from '../../../../constants/render3d';
+import { ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
+import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
+import { WorldSpace } from '../../WorldSpace';
 
 /** 顏色比例的分母下限：底色接近黑時不除出非數值 */
 const MIN_BASE = 1e-4;
@@ -37,9 +43,65 @@ const DEFAULT_APOTHEM = Math.sqrt(3) / 2;
 /** 材質的種類：決定補哪一段著色器 */
 type TileMaterialKind = 'top' | 'rim' | 'side';
 
+const GROUND_DETAIL_MODE = { NONE: 0, GRASS: 0, SAND_RIPPLES: 1, ICE_SHEEN: 2, RUNES: 3 } as const;
+const { SURFACE } = R3D_GROUND_DECOR;
+const glslFloat = (value: number): string => value.toExponential();
+const glslPoint = (x: number, y: number): string => `vec2(${glslFloat(x)}, ${glslFloat(y)})`;
+const runeEnds = Array.from({ length: VOID_RUNES.arms }, (_, i) => {
+    const angle = i * (2 * Math.PI / VOID_RUNES.arms);
+    return glslPoint(Math.cos(angle) * VOID_RUNES.armLength, Math.sin(angle) * VOID_RUNES.armLength);
+});
+
+const TOP_DETAIL_FUNCTIONS = /* glsl */ `
+uniform int uGroundDetailMode;
+uniform vec2 uGroundPixel;
+uniform float uGroundSandPhases[${SAND_RIPPLES.variantPhases.length}];
+uniform float uGroundRuneMask[${VOID_RUNES.variantMask.length}];
+
+float r3dGroundSegment(vec2 p, vec2 a, vec2 b) {
+    vec2 v = b - a;
+    return length(p - a - v * clamp(dot(p - a, v) / dot(v, v), 0.0, 1.0));
+}
+
+vec3 r3dGroundDetail(vec3 base, vec2 local, int variant) {
+    if (uGroundDetailMode == ${GROUND_DETAIL_MODE.NONE}) return base;
+    vec2 px = local / uGroundPixel;
+    float aa = max(0.5 * length(fwidth(px)), ${glslFloat(SURFACE.MIN_AA_PX)});
+    if (uGroundDetailMode == ${GROUND_DETAIL_MODE.SAND_RIPPLES}) {
+        // 舊沙紋使用未壓縮的局部 Y，畫出的線才沿著地面。
+        px = local / uGroundPixel.x;
+        float offset = ${glslFloat(SAND_RIPPLES.offsetAmplitude)} * uGroundSandPhases[variant % ${SAND_RIPPLES.variantPhases.length}];
+        float wave = sin(px.x * ${glslFloat(SAND_RIPPLES.waveFrequency)} + offset) * ${glslFloat(SAND_RIPPLES.waveAmplitude)};
+        float distanceToRow = abs(px.y - wave - offset -
+            clamp(round((px.y - wave - offset) / ${glslFloat(SAND_RIPPLES.rowSpacing)}),
+                ${glslFloat(SAND_RIPPLES.rowFrom)}, ${glslFloat(SAND_RIPPLES.rowTo)}) * ${glslFloat(SAND_RIPPLES.rowSpacing)});
+        float line = 1.0 - smoothstep(0.0, aa, distanceToRow - ${glslFloat(SAND_RIPPLES.lineWidth / 2)});
+        float ends = smoothstep(${glslFloat(SAND_RIPPLES.xFrom)} - aa, ${glslFloat(SAND_RIPPLES.xFrom)}, px.x) *
+            (1.0 - smoothstep(${glslFloat(SAND_RIPPLES.xTo)}, ${glslFloat(SAND_RIPPLES.xTo)} + aa, px.x));
+        return base * (1.0 - line * ends * ${glslFloat(SAND_RIPPLES.alpha * SURFACE.SAND_CONTRAST)});
+    }
+    if (uGroundDetailMode == ${GROUND_DETAIL_MODE.ICE_SHEEN}) {
+        float scratch = 0.0;
+        ${ICE_SHEEN.scratches.map(([x1, y1, x2, y2]) => `scratch = max(scratch,
+            1.0 - smoothstep(0.0, aa, r3dGroundSegment(px, ${glslPoint(x1, y1)}, ${glslPoint(x2, y2)}) -
+            ${glslFloat(ICE_SHEEN.scratchWidth / 2)}));`).join('\n        ')}
+        float band = 0.5 + (px.x + px.y) / ${glslFloat(4 * HEX_SIZE * ICE_SHEEN.gradientSpan)};
+        float sheen = 1.0 - smoothstep(0.0, ${glslFloat(ICE_SHEEN.bandHalfWidth * SURFACE.ICE_SHEEN_WIDTH_SCALE)}, abs(band - ${glslFloat(SURFACE.ICE_SHEEN_CENTER)}));
+        float edge = 1.0 - smoothstep(${glslFloat(HEX_SIZE * ICE_SHEEN.radiusRatio)} - aa, ${glslFloat(HEX_SIZE * ICE_SHEEN.radiusRatio)}, length(local / uGroundPixel.x));
+        return mix(base, uFrostColor * vR3dMeta.w,
+            max(scratch * ${glslFloat(SURFACE.ICE_SCRATCH_ALPHA)}, sheen * edge * ${glslFloat(SURFACE.ICE_SHEEN_ALPHA)}));
+    }
+    if (uGroundRuneMask[variant % ${VOID_RUNES.variantMask.length}] == 0.0) return base;
+    float rune = 0.0;
+    ${runeEnds.map((end) => `rune = max(rune, 1.0 - smoothstep(0.0, aa,
+        r3dGroundSegment(px, vec2(0.0), ${end}) - ${glslFloat(VOID_RUNES.lineWidth / 2)}));`).join('\n    ')}
+    return mix(base, uRimColor * vR3dMeta.w, rune * ${glslFloat(VOID_RUNES.alpha * SURFACE.RUNE_CONTRAST)});
+}
+`;
+
 const COMMON_VERTEX = /* glsl */ `
 #include <common>
-attribute vec2 aTile;
+attribute vec3 aTile;
 attribute float aEdge;
 attribute float aFace;
 attribute vec3 aDropA;
@@ -48,7 +110,7 @@ uniform float uRimY;
 varying vec3 vR3dPos;
 varying vec4 vR3dLocal;
 varying vec4 vR3dMeta;
-varying vec2 vR3dTile;
+varying vec3 vR3dTile;
 varying vec3 vR3dDropA;
 varying vec3 vR3dDropB;
 `;
@@ -84,7 +146,7 @@ const COMMON_FRAGMENT = /* glsl */ `
 varying vec3 vR3dPos;
 varying vec4 vR3dLocal;
 varying vec4 vR3dMeta;
-varying vec2 vR3dTile;
+varying vec3 vR3dTile;
 varying vec3 vR3dDropA;
 varying vec3 vR3dDropB;
 uniform vec3 uTintMid;
@@ -204,6 +266,8 @@ float r3dCore = 0.0;
         float frost = smoothstep(uFrostRange.x, uFrostRange.y, r3dBlotch(vR3dPos.xz * uFrostScale + 91.7)) * uFrostPatch;
         diffuseColor.rgb = mix(diffuseColor.rgb, uFrostColor * vColor.rgb, frost);
     }
+    int variant = max(0, int(round(abs(vR3dTile.z))) - 1);
+    diffuseColor.rgb = r3dGroundDetail(diffuseColor.rgb, vR3dLocal.xy, variant);
     if (uFrostLip > 0.0 || uCliffLip > 0.0 || uCliffAo > 0.0) {
         float frostLip = 0.0;
         float cliffLip = 0.0;
@@ -333,6 +397,10 @@ interface TileUniforms {
     uCliffAo: Uniform<number>;
     uCliffFootDepth: Uniform<number>;
     uTopAoFrom: Uniform<number>;
+    uGroundDetailMode: Uniform<number>;
+    uGroundPixel: Uniform<Vector2>;
+    uGroundSandPhases: Uniform<readonly number[]>;
+    uGroundRuneMask: Uniform<number[]>;
 }
 
 /** 分量相除（顏色比例）：out＝num ÷ den，den 太小時用下限 */
@@ -345,6 +413,7 @@ export class TerrainShading {
 
     /** @param rimY 單位柱裡格線外緣的高度（負值，頂面在 0）：層深從這裡算起 */
     constructor(rimY: number) {
+        const pixel = WorldSpace.fromProjected(1, 1, 0, new Vector3());
         this.uniforms = {
             uRimY: { value: rimY },
             uTintMid: { value: new Color(1, 1, 1) },
@@ -389,7 +458,15 @@ export class TerrainShading {
             uCliffAo: { value: 0 },
             uCliffFootDepth: { value: R3D_TILE.CLIFF_FOOT_DEPTH },
             uTopAoFrom: { value: R3D_TILE.CLIFF_TOP_AO_FROM },
+            uGroundDetailMode: { value: GROUND_DETAIL_MODE.NONE },
+            uGroundPixel: { value: new Vector2(pixel.x, pixel.z) },
+            uGroundSandPhases: { value: SAND_RIPPLES.variantPhases },
+            uGroundRuneMask: { value: VOID_RUNES.variantMask.map(Number) },
         };
+    }
+
+    public setGroundDetail(kind: TerrainAmbienceEntry['detail']['kind']): void {
+        this.uniforms.uGroundDetailMode.value = GROUND_DETAIL_MODE[kind];
     }
 
     /** 六條邊在單位柱 XZ 平面的外法線與內切半徑（layout 換時由 TerrainMesh.rebuild 同步） */
@@ -411,8 +488,9 @@ export class TerrainShading {
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', COMMON_VERTEX)
                 .replace('#include <begin_vertex>', BEGIN_VERTEX);
+            const common = kind === 'top' ? COMMON_FRAGMENT + TOP_DETAIL_FUNCTIONS : COMMON_FRAGMENT;
             let frag = shader.fragmentShader
-                .replace('#include <common>', COMMON_FRAGMENT)
+                .replace('#include <common>', common)
                 .replace('#include <color_fragment>', fragment);
             if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE);
             if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE);

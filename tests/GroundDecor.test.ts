@@ -1,0 +1,146 @@
+// G1：在 Node 驗證地表裝飾的資料、地塊實例共用與資源生命週期。
+import { BufferAttribute, InstancedMesh } from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { MATERIAL_CONFIG } from '../data/vfx/materialConfig';
+import { TERRAIN_AMBIENCE } from '../data/vfx/terrainAmbience';
+import { variantFor } from '../engine/graphics/materials/NoiseLib';
+import { groundDecorPlacements } from '../engine/render3d/scene/terrain/GroundDecor';
+import { TerrainMesh } from '../engine/render3d/scene/terrain/TerrainMesh';
+import { RenderList, RenderOpType } from '../engine/renderers/RenderList';
+import { HexUtils, type MapConfig } from '../engine/utils';
+import type { TerrainAmbienceBiome } from '../types';
+
+const cfg: MapConfig = { w: 5, h: 5, offsetX: 0, offsetY: 0, layout: 'FLAT' };
+const variants = MATERIAL_CONFIG.terrain.grain.variants;
+const biomes = Object.keys(TERRAIN_AMBIENCE) as TerrainAmbienceBiome[];
+
+function frame(q: number, r: number, shift = 0, z = 0): RenderList {
+    const list = new RenderList();
+    const op = list.next();
+    op.type = RenderOpType.TERRAIN;
+    op.tq = q;
+    op.tr = r;
+    op.tx = HexUtils.toPx(q, r, cfg).x;
+    op.ty = HexUtils.toPx(q, r, cfg).y + shift;
+    op.z = z;
+    return list;
+}
+
+function decorMeshes(terrain: TerrainMesh): InstancedMesh[] {
+    const meshes: InstancedMesh[] = [];
+    terrain.group.traverse((object) => {
+        if (object instanceof InstancedMesh && object.name === 'groundDecor') meshes.push(object);
+    });
+    return meshes;
+}
+
+describe('G1 地表裝飾', () => {
+    it.each(biomes)('%s 的擺放依 TERRAIN_AMBIENCE，反覆取得同一組位置，至多一個 mesh', (biome) => {
+        const { detail, decor } = TERRAIN_AMBIENCE[biome];
+        const spots = detail.kind === 'GRASS' ? detail.tufts : decor?.spots ?? [];
+        const counts = detail.kind === 'GRASS' ? detail.decor.countByVariant : decor?.countByVariant;
+        for (let variant = 0; variant < variants; variant++) {
+            const expectedCount = counts?.[variant % counts.length] ?? 0;
+            const actual = groundDecorPlacements(biome, variant);
+            expect(actual).toHaveLength(expectedCount);
+            expect(actual.map(({ x, y }) => ({ x, y }))).toEqual(
+                Array.from({ length: expectedCount }, (_, slot) => {
+                    const { x, y } = spots[(slot + variant) % spots.length];
+                    return { x, y };
+                }),
+            );
+            expect(groundDecorPlacements(biome, variant)).toEqual(actual);
+        }
+        const terrain = new TerrainMesh();
+        terrain.setGroundDecor(biome, { generation: 0, hasObstacle: () => false });
+        terrain.sync(frame(1, 2), cfg, []);
+        expect(decorMeshes(terrain)).toHaveLength(counts ? 1 : 0);
+        terrain.dispose();
+    });
+
+    it('用舊地形 variant；障礙物即時遮掉裝飾，並共用 TERRAIN op 的動態實例', () => {
+        const terrain = new TerrainMesh();
+        const q = 1;
+        const r = 2;
+        const variant = variantFor(q, r, variants);
+        let occupied = true;
+        terrain.setGroundDecor('FOREST', { generation: 0, hasObstacle: () => occupied });
+        terrain.sync(frame(q, r), cfg, []);
+        const [decor] = decorMeshes(terrain);
+        const tile = terrain.group.children.find((child) => child instanceof InstancedMesh && child !== decor) as InstancedMesh;
+        const tileData = tile.geometry.getAttribute('aTile');
+        expect(tileData.getZ(0)).toBe(-(variant + 1));
+        expect(decor.geometry.getAttribute('aTile')).toBe(tileData);
+        expect(decor.instanceMatrix).toBe(tile.instanceMatrix);
+        expect(decor.instanceColor).toBe(tile.instanceColor);
+        expect(decor.castShadow).toBe(false);
+        expect(decor.receiveShadow).toBe(true);
+        expect(decor.geometry.groups).toHaveLength(0);
+        expect(decor.material).toMatchObject({ depthWrite: false, stencilWriteMask: 0 });
+        const decorVariants = decor.geometry.getAttribute('aDecorVariant');
+        if (!(decorVariants instanceof BufferAttribute)) throw new Error('缺少靜態變體屬性');
+        const y = decor.instanceMatrix.array[13];
+        occupied = false;
+        terrain.sync(frame(q, r, 60, -120), cfg, []);
+        expect(decorMeshes(terrain)).toEqual([decor]);
+        expect(tileData.getZ(0)).toBe(variant + 1);
+        expect(decor.instanceMatrix.array[13]).toBeLessThan(y);
+        expect(decor.geometry.getAttribute('aDecorVariant')).toBe(decorVariants);
+        expect(decorVariants.version).toBe(0);
+        terrain.sync(new RenderList(), cfg, []);
+        expect(decor.count).toBe(0);
+        terrain.dispose();
+    });
+
+    it('開門前和地塊暖機，暖機結束後等待正式 TERRAIN op', () => {
+        const terrain = new TerrainMesh();
+        terrain.setGroundDecor('ICE', { generation: 0, hasObstacle: () => false });
+        const [decor] = decorMeshes(terrain);
+        const restore = terrain.prepareWarmup();
+        expect(decor.count).toBe(1);
+        expect(decor.instanceColor).not.toBeNull();
+        expect(decor.geometry.getAttribute('aTile').getZ(0)).toBe(0);
+        restore();
+        expect(decor.count).toBe(0);
+        terrain.dispose();
+    });
+
+    it('decor=0 取消物件與頂面細節的 variant 輸入', () => {
+        const terrain = new TerrainMesh('?r3d=1&decor=0');
+        terrain.setGroundDecor('ICE', { generation: 0, hasObstacle: () => false });
+        terrain.sync(frame(1, 2), cfg, []);
+        expect(decorMeshes(terrain)).toEqual([]);
+        const tile = terrain.group.children[0] as InstancedMesh;
+        expect(tile.geometry.getAttribute('aTile').getZ(0)).toBe(0);
+        terrain.dispose();
+    });
+
+    it('地圖重建釋放舊 mesh 與幾何，換頁釋放目前 mesh 和材質', () => {
+        const terrain = new TerrainMesh();
+        const map = { generation: 0, hasObstacle: () => false };
+        terrain.setGroundDecor('FOREST', map);
+        terrain.sync(frame(1, 2), cfg, []);
+        const [first] = decorMeshes(terrain);
+        const disposeFirst = vi.fn();
+        const disposeGeometry = vi.fn();
+        first.addEventListener('dispose', disposeFirst);
+        first.geometry.addEventListener('dispose', disposeGeometry);
+        map.generation++;
+        terrain.setGroundDecor('FOREST', map);
+        terrain.sync(frame(1, 2), cfg, []);
+        const [second] = decorMeshes(terrain);
+        expect(second).not.toBe(first);
+        expect(first.parent).toBeNull();
+        expect(disposeFirst).toHaveBeenCalledOnce();
+        expect(disposeGeometry).toHaveBeenCalledOnce();
+        const disposeSecond = vi.fn();
+        const disposeMaterial = vi.fn();
+        second.addEventListener('dispose', disposeSecond);
+        if (Array.isArray(second.material)) throw new Error('地表裝飾只用一個材質');
+        second.material.addEventListener('dispose', disposeMaterial);
+        terrain.dispose();
+        expect(decorMeshes(terrain)).toEqual([]);
+        expect(disposeSecond).toHaveBeenCalledOnce();
+        expect(disposeMaterial).toHaveBeenCalledOnce();
+    });
+});

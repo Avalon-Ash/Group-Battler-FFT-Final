@@ -33,6 +33,7 @@
 // ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
 // ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
 // ║  painter 畫。                                              ║
+// ║  [ARCH] G1 配件與紋路跟隨地塊，在 WorldGate 一起暖機。   ║
 // ║  [ARCH] 畫三層：地塊（讀 pipeline.worldOps 的 TERRAIN op）、║
 // ║  單位（UNIT／CORPSE op，UnitLayer＋UnitModelStore＋衝刺    ║
 // ║  拖曳光 UnitTrail）、畫家橋（ADR 0039：BridgeCapture 把    ║
@@ -171,7 +172,7 @@ export class Render3D {
     private readonly scene = new Scene();
     private readonly camera = new OrthographicCamera();
     private readonly lighting = new SceneLighting();
-    private readonly terrain = new TerrainMesh();
+    private readonly terrain = new TerrainMesh(typeof location === 'undefined' ? '' : location.search);
     private readonly unitModels: UnitModelStore;
     private readonly units: UnitLayer;
     private readonly unitBatches = new UnitBatches();
@@ -332,6 +333,7 @@ export class Render3D {
         this.gateRequired = manifest.length;
         this.preloadPromise = (async () => {
             const settled = await settleWithTimeout(this.unitModels.preload(manifest), R3D_LOAD.GATE_TIMEOUT_MS);
+            if (engine) this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
             this.disposeWarmupMaterials = await warmupShaders({
                 scene: this.scene,
                 camera: this.camera,
@@ -418,6 +420,7 @@ export class Render3D {
         this.lastRealTime = realTime;
         const tiles = renderer.tactical.gridCache;
         tiles.ensure(engine);
+        this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
         this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
         this.reveal.begin();
         this.revealInput.centerX = center.x;

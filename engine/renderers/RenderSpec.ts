@@ -4,6 +4,7 @@
 // [ARCH] §4: approved status attachments are part of the UNIT assembly.
 // [ARCH] §15: new renderer (engine/render3d/) coordinate contract K1/K2/K3; §1 and §2 apply to the old renderer only.
 // [ARCH] §15: 3D tiles read TERRAIN ops via RenderPipeline.worldOps; screen shifts become height only in WorldSpace.fromTileOp.
+// [ARCH] §15: ground decor borrows terrain instance data and cannot write depth or stencil; terrain markings are sampled in tile-local coordinates.
 // [ARCH] §15: painter bridge records are 2D-world parallelograms + explicit plane marks; WorldSpace.fromGroundPlane / fromUprightPlane decide depth only.
 // [ARCH] §15: clipped bridge quads (drape per-tile hex, hazard) are shrunk to the bounding box of their clip region in BridgeGeometry (BridgeCrop, margin = R3D_BRIDGE.CROP_MARGIN_BUFFER_PX buffer px); only the rasterised extent changes, uv/world stay the same affine function of the original quad, records/order/blend/colour untouched, the shader still anti-aliases every clip edge.
 // [ARCH] §15: 3D units read UNIT/CORPSE ops (op.unitFrame); WorldSpace.fromUnitFrame shares fromDrawn with tiles; pose is derived per frame (UnitPose), no cross-frame animation state.
@@ -329,6 +330,9 @@ export class RenderSpec {
         s += "所以頂面投回螢幕＝(op.tx, op.ty − op.th)，和 TerrainRenderer.drawBlock 畫的頂面同一點、同一個時間點；別處不換算。\n";
         s += "柱子是剛體：柱深＝op.th ＋ R3D_TILE.BASE_DEPTH，位移只平移整根。崩塌中的格（op.z＜0）照 RenderList.terrainFallFade 變暗（舊管線拿同一個值當 alpha），到 0 不畫。\n";
         s += "戰場範圍（主光的陰影相機）看 GridCache.tileList，不看這一幀畫了幾根。驗收：tests/Render3DTerrain.test.ts、tests/Render3DContract.test.ts（不查地形高度）。\n\n";
+        s += "**地表小物件與紋路（G1）**：?decor=0 同時關閉配件與紋路。配件位置、數量讀 TERRAIN_AMBIENCE，地形變體沿用舊版的 variantFor 與 MATERIAL_CONFIG.terrain.grain.variants。森林草叢、沙漠碎石、冰原碎冰、虛空碎塊採程序幾何。熔岩保留原有裂縫。\n";
+        s += "整張地圖重建（map.generation）或換地形時重建目前地形的一個 InstancedMesh。配件頂點依格頂局部座標擺放，逐幀借用 TerrainMesh 已上傳的矩陣、顏色與 aTile，跟著 TERRAIN op 漂浮、崩塌、轉場及淡出；只取矩陣的位移，不吃柱深縮放。aTile.z 的符號遮掉障礙格。\n";
+        s += "配件吃場景光、做深度測試，在透明單位之前畫，唯讀不透明單位的模板位元，且不寫深度或模板、不進陰影圖。沙紋、冰刮痕與靜態反光、虛空刻紋在 TerrainShading 以格頂局部座標取樣，沿用頂面同一次繪製。配件隨地塊過 WorldGate 暖機及釋放，無貼圖；GL context 還原由 three 重送幾何。驗證：tests/GroundDecor.test.ts。\n";
         s += "**單位**（engine/render3d/scene/units）：每隻模型對應 worldOps 裡的一個 UNIT 或 CORPSE op，位置只讀 op.unitFrame（§3、§4 的 UnitFrame，已含畫面插值、屍體擊飛滑行、腳下格高度與漂浮）。\n";
         s += "WorldSpace.fromUnitFrame(frame, 離地高度)：地面點＝(footX, footY)，腳底畫在 (footX, drawY − 離地高度)；它和 fromTileOp 都經 WorldSpace.fromDrawn（畫的 Y 與地面點的差全部算成高度），\n";
         s += "所以單位站在格心、沒離地時和那一格 TERRAIN op 的頂面中心是同一個場景點，轉場落下與漂浮時跟著地塊動。前後由深度決定：§2 的 sortBias、腳下格滯後、腳點死區在新渲染器不使用。\n";
