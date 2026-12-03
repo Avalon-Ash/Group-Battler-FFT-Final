@@ -105,12 +105,12 @@ RE-RUN (tab went to the background, then reloaded; counted as evicted, not crash
 | 修前，靜音 260 秒（`leak.mjs`） | 408 → 957 |
 | 關畫家橋 | 414 → 409 |
 | 修後，靜音 260 秒 | 392 → 443 |
-| 修後，靜音 530 秒 | 第 31 秒 604 → 591，持平 |
+| 修後，靜音 530 秒 | 第 31 秒 604 → 591，持平（補描邊重設之前的版本；最終版只量 260 秒） |
 
 - 原因：`MaskRecorder` 的 1×1 記錄畫布從不顯示，painter 每秒約 7.3 萬次原生 save／restore（成對，最深 4 層），Chromium 一直累積不送出。獨立頁：1,200 萬次 20 → 389 MB，每輪清空 23 → 136 MB。
 - 修法：原生 save 滿 4,096 次就在下一次 `begin()` 清空畫布；`begin()` 的描邊狀態從預設開始。更徹底的做法（不呼叫原生 save／restore）沒做。
 - 舊管線的數字前後條件不同（604 → 888 對 87 → 112），不能比。
-- Codex（gpt-6.1-sol）與 agy（Hydrogen）只讀審查：桌機原因可信；iPhone 有沒有同樣累積未證實；和重載第 3 輪約 4 秒的閃退應該無關。同類候選：`SpriteCapture.ts:56`，查引用只有舊管線用，沒動。
+- Codex（gpt-6.1-sol）與 agy（Hydrogen）只讀審查：桌機原因可信；iPhone 有沒有同樣累積未證實；和重載第 3 輪約 4 秒的閃退應該無關。同類候選：`SpriteCapture.ts:56`，查引用只有舊管線用，沒動；`BarPainter`、`SoftTile` 未查證；`AudioEngine` 搶佔時確實沒斷 gain／panner，影響未量。清空每秒約 18 次，iPhone 成本沒量。agy 用 422k token、Gemini 週池 20.7% → 19.7%。
 - 435 秒那一跳和手機 429 秒閃退時間接近，關聯未證實。
 
 ### 每幀傳輸量（桌機，`dc06c370`）

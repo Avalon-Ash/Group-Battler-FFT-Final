@@ -6,7 +6,7 @@
 - 查版本用 `git log -8 --oneline`、`git -C C:/Git/_wt_r3d_seams log -8 --oneline`。查工作目錄用 `git status -sb`。已定做法見 [待辦](TODO.md)。
 - 新渲染器仍用 `?r3d=1` 開啟。這次補上並提交：女性模型、三個以上陣營的換色、奧義爆光、PLAY 主角輪廓、3D 變羊、沙漠岩柱調暗。只在桌機驗過，手機都沒看。
 - Cloud Run 12-03 部署了 revision 00017（程式 `e6adedb7`），iPhone 重載 18 輪閃退 1 次（第 3 輪），沒過；長跑約 429 秒閃退，也沒過；自己玩還沒測。上一版 00016（`1fffc6ed`）iPhone 重載 18 輪過；長時間連戰沒驗。[重載紀錄](plans/render-arch/diag/reload-iphone.md) 桌機長跑其實一直變大，12-03 傍晚找到並修掉一個桌機原因（記錄畫布），手機未驗。Codex 檢查後撤回「音效不像原因」，「只載需要的模型」在最重回放幫助很小。閃退原因未證實。[Codex 檢查](plans/render-arch/diag/crash-review-codex.md) [長跑紀錄](plans/render-arch/diag/soak-iphone.md)
-- 12-03 整套閘門跑在 `ea05e493`。兩套介面測試有既有的 touchmove 紅；新渲染器那套多一項 PLAY K4 紅，已在 `e6adedb7` 修（瞄準提示條不擋手指）。修完跑過 lint、單元測試、`e2e:play:r3d`、build，其他閘門沒重跑。
+- 12-03 整套閘門跑在 `06f7849a`：`e2e:ui` 的 touchmove 紅（既有）、`bench-gate` 的繪製次數紅（改前也紅），其餘全過；`capture-check`、`drape-check`、`drape-clip`、`xray-check` 也過。
 - 沙漠：只收了岩柱調暗。岩柱影子沒提交（見下面的問題）。單位補畫被否決。戰鬥中單位可讀性沒有改善。[第七輪結果](plans/render-arch/look/r7/RESULT.md)
 - 待清：`C:/Git/_wt_r3d_upload`（`feat/r3d-upload`，內容已收進 `feat/r3d-seams`），回 `main` 那輪拆。
 - 法陣漏塊沒有重現，不能算修好。已修的是貼地檢查報紅（光束收窄到零），裁切邊界有單元測試保護。
