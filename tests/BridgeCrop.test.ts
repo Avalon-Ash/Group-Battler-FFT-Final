@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { cropToClip, createCropRange } from '../engine/render3d/bridge/BridgeCrop';
 import { BridgeGeometry } from '../engine/render3d/bridge/BridgeGeometry';
+import { BRIDGE_INDICES_PER_QUAD } from '../engine/render3d/bridge/bridgeShared';
 import { BridgeBlend, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP } from '../engine/renderers/bridge/BridgeFrame';
 import { R3D_BRIDGE } from '../constants/render3d';
 import { createRandomStream } from '../engine/math/rng';
@@ -153,7 +154,8 @@ describe('BridgeGeometry.build 的收縮（cropMarginPx）', () => {
 
     const vertexAttr = (g: BridgeGeometry, name: string, quad: number, corner: number, size: number): number[] => {
         const a = g.geometry.getAttribute(name);
-        return Array.from({ length: size }, (_, k) => a.array[(quad * 4 + corner) * size + k]);
+        const vertex = g.geometry.getIndex()!.getX(quad * BRIDGE_INDICES_PER_QUAD) + corner;
+        return Array.from({ length: size }, (_, k) => a.getComponent(vertex, k));
     };
 
     it('收縮後每個角的 world 與 uv 仍是原四邊形上同一個仿射函數（同一個 2D 世界點取到同一個來源座標）', () => {

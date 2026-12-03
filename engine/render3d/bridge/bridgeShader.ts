@@ -12,8 +12,8 @@
 // ║  [ARCH] 一段可以有多張來源圖（ADR 0042）：頂點 tag 帶貼圖槽 ║
 // ║  與加法；取樣用 textureLod 0（貼圖沒有 mip），所以分支裡    ║
 // ║  取樣不靠導數。加法輸出 alpha 0，和不透明度混合共用混合狀態。║
-// ║  [ARCH] 裁切是頂點算好的「到每條半平面的距離」（3 個 vec4， ║
-// ║  共 MAX_CLIP_PLANES 條；沒用到的是很大的正數）；discard 在   ║
+// ║  [ARCH] 頂點還原 3 個 vec4 的裁切距離；沒有上傳的組由原   ║
+// ║  缺省距離補齊，內插與反鋸齒照舊。discard 在               ║
 // ║  fwidth 之後。MAX_REVEAL_ZONES 經 defines 由 R3D_UNIT 傳入。║
 // ║  [ARCH] 局部淡出（RenderSpec §15「單位」）：片段的 2D 世界   ║
 // ║  座標在某隻單位的頭肩橢圓內，而且片段所在的地面線（頂點的   ║
@@ -26,6 +26,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { R3D_BRIDGE } from '../../../constants/render3d';
+import { BRIDGE_CLIP_GROUP_SIZES, BRIDGE_CLIP_INSIDE } from './bridgeShared';
 
 /** 依槽號取樣的二分分支（葉子是常數索引） */
 function sampleChain(lo: number = 0, hi: number = R3D_BRIDGE.BATCH_TEXTURES): string {
@@ -34,13 +35,25 @@ function sampleChain(lo: number = 0, hi: number = R3D_BRIDGE.BATCH_TEXTURES): st
     return `if (slot < ${mid}) { ${sampleChain(lo, mid)} } else { ${sampleChain(mid, hi)} }`;
 }
 
+/** 由緩衝的分組還原成片段著色器原本的 vec4；缺席組不讀舊資料。 */
+const CLIP_COMPONENTS = 'xyzw';
+const clipAttributes = BRIDGE_CLIP_GROUP_SIZES.map((size, i) => `attribute vec${size} clip${i};`).join('\n');
+const clipGroups = BRIDGE_CLIP_GROUP_SIZES.map((size, i) =>
+    `vec${size} group${i} = tag.z > ${i}.0 ? clip${i} : vec${size}(${BRIDGE_CLIP_INSIDE.toFixed(1)});`,
+).join('\n    ');
+const clipComponents = BRIDGE_CLIP_GROUP_SIZES.flatMap((size, i) =>
+    Array.from(CLIP_COMPONENTS.slice(0, size), (component) => `group${i}.${component}`),
+);
+const clipVaryings = Array.from({ length: clipComponents.length / CLIP_COMPONENTS.length }, (_, i) => {
+    const start = i * CLIP_COMPONENTS.length;
+    return `vClip${i} = vec4(${clipComponents.slice(start, start + CLIP_COMPONENTS.length).join(', ')});`;
+}).join('\n    ');
+
 export const BRIDGE_VERTEX_SHADER = /* glsl */ `
 attribute vec4 color;
 attribute vec2 world;
-attribute vec2 tag;
-attribute vec4 clip0;
-attribute vec4 clip1;
-attribute vec4 clip2;
+attribute vec4 tag;
+${clipAttributes}
 
 varying vec2 vUv;
 varying vec4 vColor;
@@ -61,10 +74,9 @@ void main() {
     vColor = vec4(srgbToLinear(color.rgb), color.a);
     vWorld = world;
     vGroundZ = position.z;
-    vClip0 = clip0;
-    vClip1 = clip1;
-    vClip2 = clip2;
-    vTag = ivec2(tag);
+    ${clipGroups}
+    ${clipVaryings}
+    vTag = ivec2(tag.xy);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;

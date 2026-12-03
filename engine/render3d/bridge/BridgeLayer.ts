@@ -27,12 +27,11 @@
 // ║  [ARCH] 材質與 group 重用：每幀不建立新的材質或陣列，      ║
 // ║  段數超過以前的最大值才多建。著色器暖機由 createWarmup 涵蓋 ║
 // ║  （各種混合與寫深度／不寫深度變體，ADR 0041 第 7 條）。     ║
+// ║  暖機直接用 BridgeGeometry 的頂點格式。                    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import {
     AlwaysStencilFunc,
-    BufferAttribute,
-    BufferGeometry,
     Color,
     CustomBlending,
     DoubleSide,
@@ -50,7 +49,7 @@ import type { BridgeFrame } from '../../renderers/bridge/BridgeFrame';
 import type { LookState } from '../lighting/BiomeLook';
 import { RevealZones } from '../scene/units/RevealZones';
 import { WorldSpace } from '../WorldSpace';
-import { BRIDGE_CLIP_ATTRS, BridgeGeometry } from './BridgeGeometry';
+import { BridgeGeometry } from './BridgeGeometry';
 import { BRIDGE_FRAGMENT_SHADER, BRIDGE_VERTEX_SHADER } from './bridgeShader';
 import { BRIDGE_INDICES_PER_QUAD } from './bridgeShared';
 import type { BridgeTextures } from './BridgeTextures';
@@ -74,15 +73,6 @@ function clearMaps(mat: ShaderMaterial): void {
 }
 
 const SHADER_DEFINES = { BATCH_TEXTURES: R3D_BRIDGE.BATCH_TEXTURES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES };
-const WARMUP_QUAD_VERTS = 4;
-const WARMUP_POS_SIZE = 3;
-const WARMUP_UV_SIZE = 2;
-const WARMUP_COLOR_SIZE = 4;
-const WARMUP_WORLD_SIZE = 2;
-const WARMUP_TAG_SIZE = 2;
-const WARMUP_CLIP_SIZE = 4;
-const WARMUP_QUAD_UV: readonly number[] = [0, 0, 1, 0, 1, 1, 0, 1];
-const WARMUP_QUAD_INDICES: readonly number[] = [0, 1, 2, 0, 2, 3];
 
 /** 淡出到最低時障礙物的不透明度倍數：低於 OBSTACLE_ALPHA_CUT（R3D_BRIDGE），所以中心整個丟掉、深度與模板讓出來 */
 const REVEAL_MIN_OPACITY = R3D_BRIDGE.OBSTACLE_ALPHA_CUT * R3D_UNIT.REVEAL_MIN_OF_CUT;
@@ -269,16 +259,7 @@ export class BridgeLayer {
      */
     public createWarmup(dummyTexture: Texture): { group: Group; disposeGeometry: () => void; disposeMaterials: () => void } {
         const group = new Group();
-        const geo = new BufferGeometry();
-        geo.setAttribute('position', new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_POS_SIZE), WARMUP_POS_SIZE));
-        geo.setAttribute('uv', new BufferAttribute(new Float32Array(WARMUP_QUAD_UV), WARMUP_UV_SIZE));
-        geo.setAttribute('color', new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_COLOR_SIZE).fill(1), WARMUP_COLOR_SIZE));
-        geo.setAttribute('world', new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_WORLD_SIZE), WARMUP_WORLD_SIZE));
-        geo.setAttribute('tag', new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_TAG_SIZE), WARMUP_TAG_SIZE));
-        for (let k = 0; k < BRIDGE_CLIP_ATTRS; k++) {
-            geo.setAttribute(`clip${k}`, new BufferAttribute(new Float32Array(WARMUP_QUAD_VERTS * WARMUP_CLIP_SIZE).fill(1), WARMUP_CLIP_SIZE));
-        }
-        geo.setIndex([...WARMUP_QUAD_INDICES]);
+        const geo = BridgeGeometry.createWarmupGeometry();
 
         // 每種混合狀態 × 寫不寫深度都建一個（段的狀態由 applyRunState 設，和 sync 同一份）
         const variants: { screen: boolean; writesDepth: boolean }[] = [];

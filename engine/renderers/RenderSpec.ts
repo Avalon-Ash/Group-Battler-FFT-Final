@@ -357,6 +357,7 @@ export class RenderSpec {
         s += "  懸空平面（詠唱環）：整個成員在施法者腳下那格的 TERRAIN op 記一次（那格這一幀沒有 op 就在最後補），planeY＝planeZ、不裁切；被較高的地塊與單位擋住交給深度測試，AURA op 不補畫環的前半。\n";
         s += "- 奧義命中光爆（ULT_IMPACT 段，UltWorldRenderer.drawImpact）：狀態零件層之後逐顆記，加法、UPRIGHT，planeY＝imp.y＋這一顆這一刻的半徑；畫的位置同 2D（imp.x, imp.y − imp.z）。新渲染器的 drawOverlays 不再畫它。\n";
         s += "- 來源圖的解析度：世界解析度比主畫布低時（受限裝置），像素數到 R3D_BRIDGE.DOWNSCALE_MIN_PIXELS 的來源圖先縮到世界解析度再上傳（engine/render3d/bridge/BridgeTextures）。\n";
+        s += "- 頂點上傳（BridgeGeometry）：實體槽依裁切面數降序，索引仍逐筆沿用原畫序與兩個三角形。裁切距離維持原 Float32，分組各送本幀有效槽的連續前綴；未上傳的組由頂點著色器補回原缺省距離，片段裁切與反鋸齒照舊。其他屬性與索引也只送有效前綴；首次建立（含容量長大、GL context 還原）由 three 上傳整份。\n";
         s += "驗收：npm run r3d:capture-check（記到的＝舊管線這一幀真的畫的）、npm run r3d:drape-check（鋪設的平面、高度、裁切、位置）、tests/BridgeFrame.test.ts、tests/BridgeDrape.test.ts、tests/Render3DBridge.test.ts。\n";
         return s;
     }

@@ -5,9 +5,11 @@
 import { describe, it, expect } from 'vitest';
 import {
     ClampToEdgeWrapping, Color, CustomBlending, LinearFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera,
-    SRGBColorSpace, Vector3, type ShaderMaterial, type Texture,
+    SRGBColorSpace, Vector3, type BufferAttribute, type ShaderMaterial, type Texture, type TypedArray,
 } from 'three';
+import { WebGLAttributes } from 'three/src/renderers/webgl/WebGLAttributes.js';
 import { BridgeGeometry, uprightNudgePx } from '../engine/render3d/bridge/BridgeGeometry';
+import { BRIDGE_CLIP_GROUP_SIZES } from '../engine/render3d/bridge/bridgeShared';
 import { BridgeTextures } from '../engine/render3d/bridge/BridgeTextures';
 import { BridgeLayer } from '../engine/render3d/bridge/BridgeLayer';
 import type { LookState } from '../engine/render3d/lighting/BiomeLook';
@@ -31,6 +33,44 @@ const fakeImage = (width: number, height: number) => ({ width, height }) as unkn
 const IMG_A = fakeImage(64, 32);
 const IMG_B = fakeImage(128, 128);
 
+/** 用 three r187 實際的 upload 路徑，記錄傳輸與 GPU 上的資料。 */
+function bufferUploads() {
+    let bound: { bytes: Uint8Array };
+    const uploads: { bytes: number; partial: boolean }[] = [];
+    const gl = {
+        FLOAT: 1,
+        ARRAY_BUFFER: 2,
+        ELEMENT_ARRAY_BUFFER: 3,
+        UNSIGNED_BYTE: 4,
+        UNSIGNED_SHORT: 5,
+        UNSIGNED_INT: 6,
+        createBuffer: () => ({ bytes: new Uint8Array(0) }),
+        bindBuffer: (_target: number, buffer: typeof bound) => { bound = buffer; },
+        bufferData: (_target: number, array: TypedArray) => {
+            bound.bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength).slice();
+            uploads.push({ bytes: array.byteLength, partial: false });
+        },
+        bufferSubData: (_target: number, offset: number, array: TypedArray, start = 0, count = array.length) => {
+            const data = new Uint8Array(array.buffer, array.byteOffset + start * array.BYTES_PER_ELEMENT, count * array.BYTES_PER_ELEMENT);
+            bound.bytes.set(data, offset);
+            uploads.push({ bytes: data.length, partial: true });
+        },
+    };
+    const attributes = new WebGLAttributes(gl as unknown as WebGL2RenderingContext);
+    return {
+        sync(g: BridgeGeometry) {
+            uploads.length = 0;
+            for (const attr of Object.values(g.geometry.attributes)) attributes.update(attr, gl.ARRAY_BUFFER);
+            attributes.update(g.geometry.getIndex()!, gl.ELEMENT_ARRAY_BUFFER);
+            return { bytes: uploads.reduce((sum, upload) => sum + upload.bytes, 0), partial: uploads.filter((upload) => upload.partial).length };
+        },
+        data(attr: BufferAttribute) {
+            const buffer = attributes.get(attr)?.buffer as typeof bound | undefined;
+            return new Float32Array(buffer?.bytes.buffer ?? new ArrayBuffer(0));
+        },
+    };
+}
+
 function add(frame: BridgeFrame, over: Partial<BridgeQuad> = {}): BridgeQuad {
     const q = frame.next(over.image ?? IMG_A);
     Object.assign(q, {
@@ -49,9 +89,11 @@ const cam = camera();
 const project = (p: Vector3) => WorldSpace.toCanvas(p, cam, LW, LH, { x: 0, y: 0, depth: 0 });
 const canvas2d = (x: number, y: number) => PointerProjector.worldToCanvas(x, y, LW, LH, VIEW);
 
+const vertexIndex = (g: BridgeGeometry, quad: number, corner = 0) => g.geometry.getIndex()!.getX(quad * INDICES_PER_QUAD) + corner;
+
 /** 第 quad 筆的第 corner 個頂點（0＝(0,0)、1＝(1,0)、2＝(1,1)、3＝(0,1)） */
 function vertex(g: BridgeGeometry, quad: number, corner: number) {
-    const i = quad * VERTS_PER_QUAD + corner;
+    const i = vertexIndex(g, quad, corner);
     const pos = g.geometry.getAttribute('position');
     const uv = g.geometry.getAttribute('uv');
     const color = g.geometry.getAttribute('color');
@@ -205,7 +247,7 @@ describe('BridgeGeometry：屬性與分段', () => {
     });
     const tag = (g: BridgeGeometry, quad: number) => {
         const a = g.geometry.getAttribute('tag');
-        return [a.getX(quad * VERTS_PER_QUAD), a.getY(quad * VERTS_PER_QUAD)];
+        return [a.getX(vertexIndex(g, quad)), a.getY(vertexIndex(g, quad))];
     };
 
     it('來源圖、裁切、疊加或加法不同都不斷段；順序不動；每筆帶貼圖槽號與是不是加法', () => {
@@ -257,10 +299,7 @@ describe('BridgeGeometry：屬性與分段', () => {
         add(frame);
         const g = new BridgeGeometry();
         g.build(frame);
-        const dist = (quad: number, corner: number, plane: number) => {
-            const a = g.geometry.getAttribute(`clip${Math.floor(plane / 4)}`);
-            return a.getComponent(quad * VERTS_PER_QUAD + corner, plane % 4);
-        };
+        const dist = (quad: number, corner: number, plane: number) => clipDistance(g, quad, corner, plane);
         corners2d(q).forEach(([x, y], c) => {
             for (let p = 0; p < 5; p++) expect(dist(0, c, p)).toBeCloseTo(planes[p * 3] * x + planes[p * 3 + 1] * y + planes[p * 3 + 2], 3);
             for (let p = 5; p < R3D_BRIDGE.MAX_CLIP_PLANES; p++) expect(dist(0, c, p)).toBeGreaterThan(0);
@@ -302,6 +341,152 @@ describe('BridgeGeometry：屬性與分段', () => {
         expect(g.quadCount).toBe(0);
         expect(g.runCount).toBe(0);
         expect(g.geometry.drawRange.count).toBe(0);
+    });
+});
+
+function clipDistance(g: BridgeGeometry, quad: number, corner: number, plane: number): number {
+    const index = vertexIndex(g, quad, corner);
+    const groups = g.geometry.getAttribute('tag').getZ(index);
+    for (let group = 0; group < BRIDGE_CLIP_GROUP_SIZES.length; group++) {
+        const size = BRIDGE_CLIP_GROUP_SIZES[group];
+        if (plane < size) return group < groups ? g.geometry.getAttribute(`clip${group}`).getComponent(index, plane) : 1e6;
+        plane -= size;
+    }
+    throw new Error('Invalid clip plane');
+}
+
+describe('BridgeGeometry：頂點上傳', () => {
+    const fullBytesPerQuad = 396;
+    const bytesWithoutClip = 204;
+    const bytesWithSixPlanes = 300;
+
+    it('只送有效前綴；縮小時不送尾端，用量再增加時送出新資料', () => {
+        const g = new BridgeGeometry();
+        const gpu = bufferUploads();
+        const frame = new BridgeFrame();
+        add(frame);
+        add(frame, { ox: 125 });
+        g.build(frame);
+        const pos = g.geometry.getAttribute('position') as BufferAttribute;
+        const range = pos.updateRanges[0];
+        const tail = VERTS_PER_QUAD * pos.itemSize;
+        expect(gpu.sync(g)).toEqual({ bytes: R3D_BRIDGE.CAPACITY_STEP * fullBytesPerQuad, partial: 0 });
+        const oldTail = pos.getX(VERTS_PER_QUAD);
+
+        frame.reset();
+        add(frame, { ox: 200 });
+        g.build(frame);
+        expect(pos.updateRanges[0]).toBe(range);
+        expect(gpu.sync(g)).toEqual({ bytes: bytesWithoutClip, partial: 4 });
+        expect(gpu.data(pos)[0]).toBe(pos.getX(0));
+        expect(gpu.data(pos)[tail]).toBe(oldTail);
+
+        frame.reset();
+        g.build(frame);
+        expect(gpu.sync(g)).toEqual({ bytes: 0, partial: 0 });
+        add(frame, { ox: 250 });
+        add(frame, { ox: 300 });
+        g.build(frame);
+        expect(pos.updateRanges[0]).toBe(range);
+        expect(gpu.sync(g)).toEqual({ bytes: 2 * bytesWithoutClip, partial: 4 });
+        expect(pos.getX(VERTS_PER_QUAD)).not.toBe(oldTail);
+        expect(gpu.data(pos)[tail]).toBe(pos.getX(VERTS_PER_QUAD));
+    });
+
+    it('超過容量先釋放舊 GPU 緩衝；新緩衝與 context 還原都由 CPU 的完整資料建立', () => {
+        const g = new BridgeGeometry();
+        const gpu = bufferUploads();
+        const frame = new BridgeFrame();
+        add(frame);
+        g.build(frame);
+        gpu.sync(g);
+        const oldPos = g.geometry.getAttribute('position');
+        const count = R3D_BRIDGE.CAPACITY_STEP + 1;
+        let disposedWhileAttached = false;
+        g.geometry.addEventListener('dispose', () => { disposedWhileAttached = g.geometry.getAttribute('position') === oldPos; });
+        for (let i = 1; i < count; i++) add(frame, { ox: i });
+        g.build(frame);
+        expect(disposedWhileAttached).toBe(true);
+        const pos = g.geometry.getAttribute('position') as BufferAttribute;
+        expect(pos).not.toBe(oldPos);
+        const tailVertex = (count - 1) * VERTS_PER_QUAD;
+        const tail = tailVertex * pos.itemSize;
+        const full = { bytes: 2 * R3D_BRIDGE.CAPACITY_STEP * fullBytesPerQuad, partial: 0 };
+        expect(gpu.sync(g)).toEqual(full);
+        expect(gpu.data(pos)[tail]).toBe(pos.getX(tailVertex));
+
+        const restored = bufferUploads();
+        expect(restored.sync(g)).toEqual(full);
+        expect(restored.data(pos)[tail]).toBe(pos.getX(tailVertex));
+        g.build(frame);
+        expect(restored.sync(g)).toEqual({ bytes: count * bytesWithoutClip, partial: 4 });
+    });
+
+    it('按裁切面數只送用到的組；縮小、跳過繪製、再擴大都不讀上一幀的距離', () => {
+        const gpu = bufferUploads();
+        const g = new BridgeGeometry();
+        const frame = new BridgeFrame();
+        const planes = (n: number, c: number) => Array.from({ length: n }).flatMap(() => [1, 0.25, c]);
+        const writeFrame = (n: number, c: number) => {
+            frame.reset();
+            add(frame, { ox: 11 });
+            add(frame, { ox: 22, clip: frame.addClip(planes(n, c), 0, n) });
+            g.build(frame);
+        };
+
+        writeFrame(R3D_BRIDGE.MAX_CLIP_PLANES, -50);
+        gpu.sync(g);
+        writeFrame(6, -70);
+        expect(gpu.sync(g)).toEqual({ bytes: bytesWithoutClip + bytesWithSixPlanes, partial: 6 });
+        expect(vertex(g, 0, 0).world[0]).toBe(11);
+        expect(vertex(g, 1, 0).world[0]).toBe(22);
+        expect(clipDistance(g, 0, 0, 0)).toBe(1e6);
+        expect(clipDistance(g, 1, 0, 5)).toBe(2);
+        expect(clipDistance(g, 1, 0, 6)).toBe(1e6);
+
+        writeFrame(R3D_BRIDGE.MAX_CLIP_PLANES, -90);
+        frame.reset();
+        add(frame);
+        g.build(frame);
+        expect(gpu.sync(g)).toEqual({ bytes: bytesWithoutClip, partial: 4 });
+
+        writeFrame(R3D_BRIDGE.MAX_CLIP_PLANES, -120);
+        expect(gpu.sync(g)).toEqual({ bytes: bytesWithoutClip + fullBytesPerQuad, partial: 8 });
+        const last = g.geometry.getAttribute('clip3') as BufferAttribute;
+        expect(gpu.data(last)[0]).toBe(-48);
+    });
+
+    it('所有裁切面數都維持原畫序、頂點對應與 Float32 距離', () => {
+        const frame = new BridgeFrame();
+        const max = R3D_BRIDGE.MAX_CLIP_PLANES;
+        const planes = Float32Array.from(Array.from({ length: max }, (_, p) => [0.37 + p / max, -0.83 + p / max, p + 0.92]).flat());
+        for (let count = 0; count <= max; count++) {
+            const clip = count === 0 ? NO_BRIDGE_CLIP : frame.addClip(planes, 0, count);
+            add(frame, { clip, ox: 0.13 + count, oy: -2.53, ux: 3.17, uy: 0.39, vx: 0.57, vy: 5.27 });
+        }
+        const g = new BridgeGeometry();
+        g.build(frame);
+        for (let quad = 0; quad < frame.count; quad++) {
+            for (const [corner, [x, y]] of corners2d(frame.at(quad)).entries()) {
+                expect(vertex(g, quad, corner).world).toEqual([Math.fround(x), Math.fround(y)]);
+                for (let p = 0; p < max; p++) {
+                    const i = p * 3;
+                    const expected = p < quad ? Math.fround(planes[i] * x + planes[i + 1] * y + planes[i + 2]) : 1e6;
+                    expect(clipDistance(g, quad, corner, p)).toBe(expected);
+                }
+            }
+        }
+    });
+
+    it('索引超過 16 位容量時升為 32 位，保留完整頂點索引', () => {
+        const frame = new BridgeFrame();
+        const count = (1 << 16) / VERTS_PER_QUAD + 1;
+        for (let i = 0; i < count; i++) add(frame);
+        const g = new BridgeGeometry();
+        g.build(frame);
+        const index = g.geometry.getIndex()!;
+        expect(index.array).toBeInstanceOf(Uint32Array);
+        expect(index.getX(count * INDICES_PER_QUAD - 1)).toBe(count * VERTS_PER_QUAD - 1);
     });
 });
 
