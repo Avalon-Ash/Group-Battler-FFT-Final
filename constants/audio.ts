@@ -41,6 +41,8 @@ export const AUDIO_ENGINE_PARAM = {
     SILENT_GAIN: 0.0001,
     /** 淡化後清理餘量（毫秒） */
     FADE_CLEANUP_MARGIN_MS: 50,
+    /** 留在記憶體的最近循環曲數（首）：一場用到該圖戰鬥曲＋緊張曲 */
+    RECENT_LOOP_TRACKS: 2,
     /** 視窗焦點變動淡化長度（秒） */
     FOCUS_FADE_S: 0.5,
     /** 會試著喚醒音訊的手勢事件。觸控的 pointerdown 不算使用者手勢，pointerup、touchend、click 才算（HTML 規範） */

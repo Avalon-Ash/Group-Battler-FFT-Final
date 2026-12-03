@@ -120,8 +120,8 @@ export class AudioEngine implements AudioControls {
     /** 曲目載入失敗後排的重試計時器（同時只有一個；也記在 fadingTimers 裡，destroy 一併清掉） */
     private musicRetryTimer: ReturnType<typeof setTimeout> | null = null;
     private wantedTrackId: TrackId | null = null;
-    /** 最近一首循環的非氛圍曲（戰鬥曲）：重開同一場會馬上再用到 */
-    private lastLoopTrackId: TrackId | null = null;
+    /** 最近點播的循環曲（新的在前，不含氛圍曲），最多 AUDIO_ENGINE_PARAM.RECENT_LOOP_TRACKS 首 */
+    private recentLoopTracks: TrackId[] = [];
     private musicRequestSeq: number = 0;
     /** 載入失敗紀錄：次數與最後一次失敗的時間（performance.now 毫秒）；重試規則見 AUDIO_ASSET_RETRY */
     private failedAssets: Map<string, { failures: number; lastFailMs: number }> = new Map();
@@ -387,7 +387,9 @@ export class AudioEngine implements AudioControls {
 
         // 記錄「目前期望的曲目」與遞增請求序號，用於丟棄過期的非同步載入回呼
         this.wantedTrackId = trackId;
-        if (trackDef.loop && trackId !== RESTING_TRACK) this.lastLoopTrackId = trackId;
+        if (trackDef.loop && trackId !== RESTING_TRACK) {
+            this.recentLoopTracks = [trackId, ...this.recentLoopTracks.filter(id => id !== trackId)].slice(0, AUDIO_ENGINE_PARAM.RECENT_LOOP_TRACKS);
+        }
         const reqSeq = ++this.musicRequestSeq;
 
         // 若正在播放同一首（且為真實檔案）則不重播；合成鋪底允許被真實檔案取代
@@ -548,10 +550,10 @@ export class AudioEngine implements AudioControls {
         this.pruneMusicBuffers();
     }
 
-    /** 快取只留：氛圍曲與最近一首戰鬥曲（每場都會回來，反覆解碼比留著更耗）、正在播的、正在等的；音效不動 */
+    /** 快取只留：氛圍曲與最近幾首戰鬥曲（每場都會回來，反覆解碼比留著更耗）、正在播的、正在等的；音效不動 */
     private pruneMusicBuffers(): void {
         const keep = new Set<string>();
-        for (const id of [RESTING_TRACK, this.lastLoopTrackId, this.wantedTrackId, this.currentMusic?.trackId]) {
+        for (const id of [RESTING_TRACK, ...this.recentLoopTracks, this.wantedTrackId, this.currentMusic?.trackId]) {
             if (id) for (const f of MUSIC_TABLE[id].files) keep.add(f);
         }
         for (const file of MUSIC_ONLY_FILES) {

@@ -7,7 +7,7 @@ import {
     getSharedAudioEngineOwnerCount,
     peekSharedAudioEngine
 } from '../engine/audio/AudioEngine';
-import { MUSIC_TABLE } from '../data/audio/music';
+import { MUSIC_TABLE, type TrackId } from '../data/audio/music';
 import { AudioPRNG, createSynthBuffer, clearSynthCache } from '../engine/audio/Synth';
 
 // Mock Web Audio Context & Nodes
@@ -261,10 +261,11 @@ describe('AudioEngine', () => {
 
         // 快速連換：過期的載入不留
         engine.playMusic('BATTLE_ICE', 0);
+        engine.playMusic('BATTLE_FOREST', 0);
         engine.playMusic('BATTLE_VOID', 0);
         await flush();
         expect(engine.getCurrentTrackId()).toBe('BATTLE_VOID');
-        expect(cached().sort()).toEqual([MUSIC_TABLE.BATTLE_VOID.files[0], MUSIC_TABLE.SHOWCASE_AMBIENT.files[0]].sort());
+        expect(cached().sort()).toEqual([MUSIC_TABLE.BATTLE_FOREST.files[0], MUSIC_TABLE.BATTLE_VOID.files[0], MUSIC_TABLE.SHOWCASE_AMBIENT.files[0]].sort());
 
         // 氛圍曲只解碼一次、一直留著；切回舊曲要能再載入
         engine.playMusic('VICTORY_STING', 0);
@@ -274,11 +275,17 @@ describe('AudioEngine', () => {
         engine.playMusic('BATTLE_VOID', 0);
         for (let i = 0; i < 3; i++) await flush();
         expect(engine.getCurrentTrackId()).toBe('BATTLE_VOID');
-        expect(cached().sort()).toEqual([MUSIC_TABLE.BATTLE_VOID.files[0], MUSIC_TABLE.SHOWCASE_AMBIENT.files[0]].sort());
+        expect(cached().sort()).toEqual([MUSIC_TABLE.BATTLE_FOREST.files[0], MUSIC_TABLE.BATTLE_VOID.files[0], MUSIC_TABLE.SHOWCASE_AMBIENT.files[0]].sort());
         expect(fetched.filter(f => f === MUSIC_TABLE.SHOWCASE_AMBIENT.files[0])).toHaveLength(1);
-        // 換成別首戰鬥曲，前一首就丟
-        engine.playMusic('BATTLE_ICE', 0);
-        for (let i = 0; i < 3; i++) await flush();
+        // 連打三場同一張圖（戰鬥曲、緊張曲、勝利短曲、氛圍曲）：戰鬥曲與緊張曲各只解碼一次
+        const settle = async (id: TrackId) => { engine.playMusic(id, 0); for (let k = 0; k < 3; k++) await flush(); };
+        fetched.length = 0;
+        for (let round = 0; round < 3; round++) {
+            for (const id of ['BATTLE_MAGMA', 'BATTLE_TENSE', 'VICTORY_STING', 'SHOWCASE_AMBIENT'] as const) await settle(id);
+        }
+        for (const id of ['BATTLE_MAGMA', 'BATTLE_TENSE'] as const) {
+            expect(fetched.filter(f => f === MUSIC_TABLE[id].files[0])).toHaveLength(1);
+        }
         expect(cached()).not.toContain(MUSIC_TABLE.BATTLE_VOID.files[0]);
         // 音效留著
         expect(engine.getMemoryInfo()!.buffers).toBeGreaterThan(1);
