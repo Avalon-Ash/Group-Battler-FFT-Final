@@ -72,6 +72,26 @@ export interface BenchGroupResult {
     detail?: BenchGroupDetail;
 }
 
+/** 閃退線索：每次存進度時的一筆現況（沒有的數字不寫） */
+export interface BenchTrailPoint {
+    phase: string;
+    seconds: number;
+    /** 上一筆到這一筆之間：平均與最長一幀（毫秒） */
+    meanFrameMs: number;
+    maxFrameMs: number;
+    textures?: number;
+    textureBytes?: number;
+    audioBytes?: number;
+    canvasBytes?: number;
+    contextLost?: number;
+}
+
+/** 這一組的線索：第一筆與最後 BENCH_PARAM.TRAIL_RECENT 筆 */
+export interface BenchTrail {
+    first: BenchTrailPoint;
+    recent: BenchTrailPoint[];
+}
+
 export interface BenchState {
     plan: string;
     /** 下一組要跑的索引（＝已經跑完幾組） */
@@ -85,7 +105,7 @@ export interface BenchState {
     /** 死在中途、被跳過的組（「id（死在哪一段第幾秒）」，依發生順序）；這些組沒有數字 */
     crashed?: string[];
     /** 量測中最後一次存下的位置（每 PROGRESS_SAVE_MS）：哪一組、暖機或量測、那一段的第幾秒 */
-    lastProgress?: { index: number; phase: string; seconds: number };
+    lastProgress?: { index: number; phase: string; seconds: number; trail?: BenchTrail };
     /** 這一組跑的時候分頁曾轉到背景（使用者切走或鎖螢幕）的組索引：之後的重載算被系統回收，不算當掉 */
     hiddenIndex?: number;
     /** 因為分頁轉到背景後被重載而重跑的組（id，依發生順序） */
@@ -241,6 +261,20 @@ export function markGroupStarted(state: BenchState): BenchState {
     return { ...state, startedIndex: state.index };
 }
 
+/** 加一筆線索，回新的（不改傳進來的那個） */
+export function extendTrail(trail: BenchTrail | undefined, point: BenchTrailPoint): BenchTrail {
+    if (!trail) return { first: point, recent: [point] };
+    return { first: trail.first, recent: [...trail.recent, point].slice(-BENCH_PARAM.TRAIL_RECENT) };
+}
+
+function formatTrail(trail: BenchTrail): string {
+    const mb = (bytes: number | undefined): string => (bytes === undefined ? NA_TEXT : (bytes / BENCH_PARAM.BYTES_PER_MB).toFixed(FIXED_DECIMALS));
+    const row = (name: string, p: BenchTrailPoint): string =>
+        `    ${name} ${p.phase} ${p.seconds}s | frame mean ${p.meanFrameMs.toFixed(FIXED_DECIMALS)} max ${p.maxFrameMs.toFixed(FIXED_DECIMALS)} ms`
+        + ` | bridge textures ${p.textures ?? NA_TEXT} (${mb(p.textureBytes)} MB) | page canvases ${mb(p.canvasBytes)} MB | audio ${mb(p.audioBytes)} MB | context lost ${p.contextLost ?? NA_TEXT}`;
+    return ['', row('first', trail.first), ...trail.recent.map((p) => row('last', p))].join('\n');
+}
+
 /**
  * 上一次載入死在這一組中途（startedIndex 等於 index）：把它記成 crashed、跳到下一組，回新的進度；
  * 不是的話原樣回傳（同一個物件）。手動重新整理也會被當成死掉（量測中不要手動重整）。
@@ -255,7 +289,7 @@ export function resolveCrashedStart(state: BenchState, groups: readonly BenchGro
     // 這一組跑的時候分頁轉到過背景：重載多半是系統回收背景分頁，不算當掉，同一組重跑
     if (state.hiddenIndex === state.index) return { ...base, evicted: [...(state.evicted ?? []), id] };
     const p = state.lastProgress && state.lastProgress.index === state.index ? state.lastProgress : null;
-    const where = p ? `${id} (died in ${p.phase}, about ${p.seconds}s into the group)` : `${id} (died before the first progress save)`;
+    const where = p ? `${id} (died in ${p.phase}, about ${p.seconds}s into the group)${p.trail ? formatTrail(p.trail) : ''}` : `${id} (died before the first progress save)`;
     return { ...base, index: state.index + 1, crashed: [...(state.crashed ?? []), where] };
 }
 

@@ -39,6 +39,8 @@ export interface BenchGroup {
     measureScale?: number;
     /** 受限裝置的世界 DPR 上限（覆寫 R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED；sourceScale 跟著變）；沒寫＝預設。非受限裝置無作用 */
     worldDpr?: number;
+    /** 這一組開不開聲音：true＝靜音、false＝有聲（AutoBench 改網址的 mute 參數再載入）；沒寫＝照網址 */
+    mute?: boolean;
 }
 
 /** 量測點 A（畫家橋接上特效之後）：三組 */
@@ -130,6 +132,16 @@ const RELOAD_AB: readonly BenchGroup[] = Array.from({ length: RELOAD_GROUPS }, (
     { ...KNOBS_COMMON, id: `reload-${i + 1}`, label: `phone defaults, reload ${i + 1} of ${RELOAD_GROUPS} (${RELOAD_SCALE}x measure time)`, measureScale: RELOAD_SCALE }
 ));
 
+/**
+ * 長跑對照（?bench=soak-ab，2026-12-03）：同一段長跑，預設、靜音、關畫家橋各一組，手機放著跑就好。
+ * 後兩組受前一組發熱影響，只能當線索。
+ */
+const SOAK_VARIANTS: readonly BenchGroup[] = [
+    { ...KNOBS_COMMON, id: 'soak-default', label: 'phone defaults', measureScale: SOAK_SCALE, mute: false },
+    { ...KNOBS_COMMON, id: 'soak-mute', label: 'muted (no audio decoded)', measureScale: SOAK_SCALE, mute: true },
+    { ...KNOBS_COMMON, id: 'soak-bridge-off', label: 'painter bridge OFF', measureScale: SOAK_SCALE, mute: false, bridge: false },
+];
+
 /** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */
 export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     auto: POINT_A,
@@ -140,6 +152,7 @@ export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     knobs: KNOBS_AB,
     post: POST_AB,
     soak: SOAK_AB,
+    'soak-ab': SOAK_VARIANTS,
     reload: RELOAD_AB,
 };
 
@@ -162,6 +175,8 @@ export const BENCH_PARAM = {
     QUERY_MEASURE_S: 'benchSec',
     /** 量測中每隔這麼久把「跑到哪一組、哪一段、第幾秒」存進進度（死在中途時回報寫得出死在第幾秒） */
     PROGRESS_SAVE_MS: 5000,
+    /** 閃退線索：除了第一筆，再留最後幾筆 */
+    TRAIL_RECENT: 3,
     /** 回報裡位元組換成 MB（1 MB ＝ 1024 × 1024 位元組，和 ios-sim 的記帳同一個單位） */
     BYTES_PER_MB: 1024 * 1024,
 } as const;

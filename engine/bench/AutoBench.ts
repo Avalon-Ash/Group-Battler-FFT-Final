@@ -19,6 +19,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { RENDER_QUALITY } from '../../constants';
+import { AUDIO } from '../../constants/audio';
 import { BENCH_PARAM, BENCH_PLANS, type BenchGroup } from '../../data/bench/benchPlans';
 import type { GameEngine } from '../game';
 import { activeEngine } from '../core/ActiveEngine';
@@ -27,8 +28,8 @@ import { fetchPublicReplay } from '../presentation/ReplayIO';
 import { loopTiming } from '../core/LoopTiming';
 import { getQualityTier, getRenderDpr, setPinnedTier } from '../renderers/RenderQuality';
 import {
-    formatBenchReport, groupBackendKnobs, loadBenchState, markGroupStarted, nextBenchGroup, parseBenchQuery, recordBenchResult, resolveCrashedStart, saveBenchState, serializeBackendKnobs,
-    type BenchEnv, type BenchGroupDetail, type BenchGroupResult, type BenchQuery, type BenchSize, type BenchState,
+    extendTrail, formatBenchReport, groupBackendKnobs, loadBenchState, markGroupStarted, nextBenchGroup, parseBenchQuery, recordBenchResult, resolveCrashedStart, saveBenchState, serializeBackendKnobs,
+    type BenchEnv, type BenchGroupDetail, type BenchGroupResult, type BenchQuery, type BenchSize, type BenchState, type BenchTrail,
 } from './BenchPlan';
 import type { BackendKnobs } from '../render3d/backend/BackendKnobs';
 import { whenWorldReady } from '../render3d/Render3DGate';
@@ -89,6 +90,8 @@ type BenchWindow = Window & {
 
 /** 每秒取樣一次 GL 探針（毫秒） */
 const SAMPLE_INTERVAL_MS = 1000;
+/** 畫布一個像素的位元組（RGBA8） */
+const BYTES_PER_PIXEL = 4;
 /** 進度面板文字更新間隔（毫秒），避免每幀重排 DOM */
 const PROGRESS_UPDATE_MS = 200;
 /** 等待引擎與渲染器就緒的輪詢間隔（毫秒） */
@@ -416,6 +419,11 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
     document.addEventListener('visibilitychange', markHidden);
     window.addEventListener('pagehide', markPageHide);
     let lastSaveMs = 0;
+    let trail: BenchTrail | undefined;
+    let trailFrames = 0;
+    let trailMaxMs = 0;
+    let trailStartMs = 0;
+    let prevFrameMs = 0;
     let bridgePeakBytes = 0;
     const callSamples: number[] = [];
     const triSamples: number[] = [];
@@ -497,11 +505,32 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
             }
         }
 
+        if (prevFrameMs > 0) {
+            trailFrames++;
+            trailMaxMs = Math.max(trailMaxMs, nowMs - prevFrameMs);
+        } else {
+            trailStartMs = nowMs;
+        }
+        prevFrameMs = nowMs;
         if (nowMs - lastSaveMs >= BENCH_PARAM.PROGRESS_SAVE_MS) {
             lastSaveMs = nowMs;
             // progress() 是暖機加量測合起來的比例：換回這一組開始後的秒數
             const seconds = Math.round(segment.progress() * (query.warmS + query.measureS * (group.measureScale ?? 1)));
-            patchStoredState((s) => ({ ...s, lastProgress: { index: state.index, phase, seconds } }));
+            const now = readProbeInfo();
+            trail = extendTrail(trail, {
+                phase, seconds,
+                meanFrameMs: trailFrames > 0 ? (nowMs - trailStartMs) / trailFrames : 0,
+                maxFrameMs: trailMaxMs,
+                textures: now?.bridge?.textures,
+                textureBytes: now?.bridge?.bytes,
+                audioBytes: peekSharedAudioEngine()?.getMemoryInfo()?.bytes,
+                canvasBytes: pageCanvasBytes(),
+                contextLost: now?.contextLost,
+            });
+            trailFrames = 0;
+            trailMaxMs = 0;
+            trailStartMs = nowMs;
+            patchStoredState((s) => ({ ...s, lastProgress: { index: state.index, phase, seconds, trail } }));
         }
 
         if (phase === 'done' || nowMs - lastUiMs >= PROGRESS_UPDATE_MS) {
@@ -568,6 +597,24 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
     window.requestAnimationFrame(tick);
 }
 
+/** 頁面上掛著的畫布的像素位元組（離屏畫布數不到） */
+function pageCanvasBytes(): number {
+    let bytes = 0;
+    for (const c of document.querySelectorAll('canvas')) bytes += c.width * c.height * BYTES_PER_PIXEL;
+    return bytes;
+}
+
+/** 這一組指定了有聲或靜音、和網址不同：改網址的 mute 參數重新載入（音訊只在開機時讀它）。@returns 有重新載入 */
+function syncMute(group: BenchGroup | null): boolean {
+    if (group?.mute === undefined) return false;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has(AUDIO.QUERY_MUTE_KEY) === group.mute) return false;
+    if (group.mute) url.searchParams.set(AUDIO.QUERY_MUTE_KEY, '1');
+    else url.searchParams.delete(AUDIO.QUERY_MUTE_KEY);
+    window.location.replace(url);
+    return true;
+}
+
 /** 讀出存著的進度、改一點、存回去（量測中的記號：最後位置、轉到背景過） */
 function patchStoredState(fn: (state: BenchState) => BenchState): void {
     const plan = parseBenchQuery(window.location.search)?.plan;
@@ -616,6 +663,7 @@ export function startAutoBench(): void {
     if (state !== loaded) saveBenchState(window.sessionStorage, state);
     const nextGroup = nextBenchGroup(state, groups);
     if (syncBackendKnobs(nextGroup ? groupBackendKnobs(nextGroup) : {})) return;
+    if (syncMute(nextGroup)) return;
     if (nextGroup) saveBenchState(window.sessionStorage, markGroupStarted(state));
     const task = nextGroup ? runGroup(query, state, groups, nextGroup) : showReport(state, groups);
     void task.catch((err: unknown) => {

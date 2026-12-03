@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { frameStats } from '../engine/bench/BenchStats';
 import { BenchSegment } from '../engine/bench/BenchSegment';
 import {
-    formatBenchReport, loadBenchState, markGroupStarted, nextBenchGroup, parseBenchQuery, recordBenchResult, resolveCrashedStart, saveBenchState,
+    extendTrail, formatBenchReport, loadBenchState, markGroupStarted, nextBenchGroup, parseBenchQuery, recordBenchResult, resolveCrashedStart, saveBenchState,
     type BenchEnv, type BenchGroupResult, type BenchState,
 } from '../engine/bench/BenchPlan';
 import { BENCH_PARAM, BENCH_PLANS } from '../data/bench/benchPlans';
@@ -186,6 +186,18 @@ describe('進度與回報 BenchPlan', () => {
         expect(back.lastProgress).toEqual({ index: 1, phase: 'warming', seconds: 3 });
         const text = formatBenchReport(recordBenchResult(evicted, result('u40')), groups, env);
         expect(text).toContain('RE-RUN (tab went to the background, then reloaded; counted as evicted, not crashed): u40');
+    });
+
+    it('閃退線索：留第一筆與最後幾筆，存讀後印在 CRASHED 下面；沒有的數字寫 n/a', () => {
+        let trail: ReturnType<typeof extendTrail> | undefined;
+        for (let s = 5; s <= 40; s += 5) trail = extendTrail(trail, { phase: 'measuring', seconds: s, meanFrameMs: 20, maxFrameMs: 50 + s, textures: 100 + s, textureBytes: BENCH_PARAM.BYTES_PER_MB * s, contextLost: 0 });
+        expect(trail!.first.seconds).toBe(5);
+        expect(trail!.recent.map((p) => p.seconds)).toEqual([30, 35, 40]);
+        const store = new Map<string, string>();
+        saveBenchState({ setItem: (k, v) => { store.set(k, v); } }, { ...markGroupStarted({ plan: 'auto', index: 1, results: [] }), lastProgress: { index: 1, phase: 'measuring', seconds: 40, trail } });
+        const text = formatBenchReport(resolveCrashedStart(loadBenchState({ getItem: (k) => store.get(k) ?? null }, 'auto'), groups), groups, env);
+        expect(text).toContain('first measuring 5s | frame mean 20.0 max 55.0 ms | bridge textures 105 (5.0 MB)');
+        expect(text).toContain('last measuring 40s | frame mean 20.0 max 90.0 ms | bridge textures 140 (40.0 MB) | page canvases n/a MB | audio n/a MB | context lost 0');
     });
 
     it('換了建置就從頭跑：上一版存的結果不秀出來；同一版照常接著跑', () => {
