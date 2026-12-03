@@ -78,3 +78,19 @@ RE-RUN (tab went to the background, then reloaded; counted as evicted, not crash
 - lint、2,067 項測試、build、runtime-smoke、`e2e:play:r3d`、`perf:guard` 過。之後只刪了一個沒人用的常數，lint、測試、build 重跑過。換歌延遲沒有在手機驗。
 - 飄字（技能名稱）快取：換淘汰順序加重用畫布，重烘 1,406 → 1,386；級距 0.25 → 918、0.5 → 601（種類 254，上限 192），沒達標，撤回，補丁在程式 clone 的 `tools/ui-e2e/out/glow-attempt.patch`。
 - 「跑久才死」的原因仍未證實；下一項查 GPU 程序多出的約 340 MB。
+
+### 記憶體分類（12-03，桌機 memory-infra，40 秒，`ab420a3f`）
+
+| MB | 新版靜音 | 新版有聲 | 舊版靜音 |
+| :-- | --: | --: | --: |
+| 網頁程序 private footprint | 312 | 464 | 67 |
+| GPU 程序 private footprint | 617 | 598 | 292 |
+| 網頁：malloc | 146 | 149 | 42 |
+| 網頁：canvas | 110 | 91 | 65 |
+| 網頁：partition_alloc（含 ArrayBuffer） | 53 | 205 | 9 |
+| 網頁：v8＋blink_gc | 92 | 90 | 約 10 |
+| GPU：malloc／dawn／skia | 119／86／78 | 121／84／76 | 43／16／12 |
+
+- 分類會重疊，不能直接加總；GPU 程序其餘多半是桌機驅動，換不到 iPhone。舊版這趟的戰場內容可能比新版少，差距只當參考。
+- 手機 589／788 MB 那個網頁程序沒有校準（沒跑報告頁探針），寫成「手機沒有可用數字」。
+- 下一步：畫家橋每幀上傳 2.3 MB（8 份屬性整陣列），交 Codex。
