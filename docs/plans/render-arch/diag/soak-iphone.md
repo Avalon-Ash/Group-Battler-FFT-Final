@@ -18,3 +18,7 @@ RE-RUN (tab went to the background, then reloaded; counted as evicted, not crash
 
 ## 下一趟
 含 M1 的建置已部署：revision `tactical-os-00013-79n`＝`b1d1ef92`（12-02 上午，使用者同意）。重跑 `?r3d=1&bench=soak` 看載入階段還會不會當。
+
+## `e6adedb7`（revision 00017，12-03）
+
+`CRASHED: soak (died in measuring, about 429s into the group)`。前景、同一分頁沒重載。每 5 秒存一次進度，所以大約死在第 429～434 秒。同版 `?bench=reload` 18 輪當 1 次，大約死在該輪第 4～9 秒。長跑這種死法是新的；原因沒有證實。
