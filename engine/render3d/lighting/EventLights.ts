@@ -5,6 +5,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Color, Group, PointLight, SRGBColorSpace, Vector3, type Scene } from 'three';
+import { LIGHTING } from '../../../constants/lighting';
 import { R3D_EVENT_LIGHT as L } from '../../../constants/render3d';
 import { imulMix3 } from '../../math/hash';
 import { EventLightCandidates } from '../../renderers/bridge/EventLightCandidates';
@@ -15,6 +16,7 @@ const reachSq = separation ** 2;
 const lift = WorldSpace.groundLength(L.HEIGHT_PX);
 const distance = WorldSpace.groundLength(L.DISTANCE_PX);
 const FREE = -1;
+const warm = new Color(...LIGHTING.UNIT_LIGHT.FALLBACK);
 
 function cluster() {
     return { cellX: 0, cellZ: 0, weight: 0, position: new Vector3(), rgb: new Vector3() };
@@ -177,7 +179,7 @@ class EventLights {
         this.claimed[slotIndex] = 1;
         slot.position.copy(position);
         slot.position.y += lift;
-        slot.color.setRGB(rgb.x, rgb.y, rgb.z, SRGBColorSpace);
+        slot.color.setRGB(rgb.x, rgb.y, rgb.z, SRGBColorSpace).lerp(warm, L.WARM_MIX);
         slot.target = Math.min(L.INTENSITY_MAX, weight * L.INTENSITY_PER_STRENGTH);
         // 遠處新光只接已熄滅的槽，舊光在原地淡出。
         if (fresh) {

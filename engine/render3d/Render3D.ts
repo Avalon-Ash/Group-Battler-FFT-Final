@@ -206,6 +206,7 @@ export class Render3D {
     private lightMapGeneration = -1;
     /** 上一幀的真實時間（秒）；外觀內插用 */
     private lastRealTime: number | null = null;
+    private lastBattleTime: number | null = null;
     private readonly markers = new Group();
     private readonly markerGeometry = new SphereGeometry(WorldSpace.groundLength(R3D_MARKER.RADIUS_PX));
     private readonly markerMaterial = new MeshBasicMaterial({ color: R3D_MARKER.COLOR, depthTest: false, fog: false, transparent: true });
@@ -252,7 +253,6 @@ export class Render3D {
             this.uploads.noteRestore();
             this.bridgeTextures.invalidate();
             this.unitModels.invalidateAtlases();
-            this.eventLights?.reset();
         }, readBackendKnobs());
         const uploadInLoadWindow = (texture: Texture): void => {
             this.uploads.beginLoad();
@@ -439,6 +439,9 @@ export class Render3D {
         this.backdrop?.setTheme(engine.currentScene, dt, inTransition);
         this.backdrop?.setSize(lW, lH);
         this.lastRealTime = realTime;
+        // 局部光跟特效走遊戲時間：暫停時光與畫面一起停；回放倒退時 EventLights 把負值當 0
+        const battleDt = this.lastBattleTime === null ? 0 : battleTime - this.lastBattleTime;
+        this.lastBattleTime = battleTime;
         if (this.eventLights && (this.lightMap !== engine.map || this.lightMapGeneration !== engine.map.generation)) {
             this.eventLights.reset();
             this.lightMap = engine.map;
@@ -470,7 +473,7 @@ export class Render3D {
         }
         if (this.eventLights) {
             const hasBridge = this.bridgeEnabled && this.bridge.group.visible;
-            this.eventLights.update(hasBridge ? this.eventLights.candidates : null, dt);
+            this.eventLights.update(hasBridge ? this.eventLights.candidates : null, battleDt);
         }
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);

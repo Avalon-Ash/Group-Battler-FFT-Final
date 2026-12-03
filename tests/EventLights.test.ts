@@ -41,7 +41,7 @@ describe('EventLights', () => {
         const { candidates } = events;
         candidates.add(0, 0, 0, true, light, 100);
         candidates.add(5, 0, 0, true, light, 100);
-        events.update(candidates, 1);
+        events.update(candidates, 2);
         const lights = lightsIn(scene);
         expect(lights).toHaveLength(L.MAX);
         expect(lights.filter((point) => point.intensity > 0)).toHaveLength(1);
