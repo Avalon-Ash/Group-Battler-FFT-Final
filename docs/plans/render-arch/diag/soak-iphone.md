@@ -134,4 +134,15 @@ RE-RUN (tab went to the background, then reloaded; counted as evicted, not crash
 - 音訊狀態是 interrupted／suspended，這趟沒驗到正在播放的聲音；解碼資料有載入（141.21 MB）。
 - 橋貼圖 41.9～42.1 MB，穩態上傳 0。default 的 FPS 曲線 20 段由 47.6 到 45.5，mute 持平 45.5。
 - 最重回放：關畫家橋快約 14 FPS。沒有記憶體數字。
-- 還沒驗：重載 18 輪、有聲、冷啟動、自己玩。
+- 這趟之後還沒驗：重載 18 輪、冷啟動、自己玩（有聲見第二趟）。
+
+第二趟（同一版，12-03 晚，使用者跑）：三組又都跑完，沒有 CRASHED／RE-RUN，context 遺失 0。
+
+| 組 | 平均 FPS | 1% low | 最長一幀 ms | 音訊狀態（結束時） |
+| :-- | --: | --: | --: | :-- |
+| soak-default | 45.7 | 25.9 | 146 | running |
+| soak-mute | 44.9 | 24.1 | 109 | 靜音 |
+| soak-bridge-off | 59.7 | 34.9 | 120 | suspended |
+
+- 有聲 10 分鐘這次結束時音訊是 running（中途是否一直在播沒有紀錄）。兩趟合計畫家橋開著的 40 分鐘沒閃退。
+- default 曲線：前 13 段 47.6，第 15～19 段 43.5，最後 45.5；兩趟都在後段略降，原因未查。
