@@ -8,7 +8,10 @@
 // ║  （BridgeFrame 的 BRIDGE_SEGMENT_PLANE）。                 ║
 // ║  [ARCH] 這個檔會進進入點（drawPart 在那裡），所以只放      ║
 // ║  這幾行；紀錄格式在 BridgeFrame.ts（延後載入）。           ║
+// ║  [ARCH] 啟用事件光的記錄畫布另讀零件光與錨點。          ║
 // ╚══════════════════════════════════════════════════════════╝
+
+import type { PartLight } from '../vfxparts/PartSpec';
 
 /** 平面的種類：直立（鉛直面）或貼地（水平面） */
 export const BridgePlane = { UPRIGHT: 0, GROUND: 1 } as const;
@@ -19,3 +22,9 @@ export const UNMARKED_PLANE = -1;
 
 /** current＝BridgePlane 的值或 UNMARKED_PLANE */
 export const planeMark: { current: number } = { current: UNMARKED_PLANE };
+
+export const bridgeLightContexts = new WeakSet<CanvasRenderingContext2D>();
+/** 同一個 drawImage 的附帶資料；drawPart 貼完清掉。 */
+export const partLightMark: { light: PartLight | null; u: number; v: number; scale: number } = {
+    light: null, u: 0, v: 0, scale: 0,
+};

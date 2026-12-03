@@ -11,6 +11,7 @@
 // ║        bridge/BridgeCapture（畫家橋記錄端，ADR 0039：另外    ║
 // ║        讀每筆的原始混合 compositeOp、純色染色 cr/cg/cb 與    ║
 // ║        平面標記 plane）。                                    ║
+// ║  [ARCH] 事件光開啟時，來源零件的光、錨點附在同一筆貼圖。 ║
 // ║  [ARCH] 純色的凸多邊形 fill（六角填色）＝一張純白來源圖貼在  ║
 // ║        多邊形外框、裁成那個多邊形（和現在的裁切取交集）；     ║
 // ║        純色、miter 接角的封閉凸多邊形 stroke＝每條邊一塊梯形  ║
@@ -35,7 +36,8 @@
 
 import { LIGHTING } from '../../../constants';
 import { createRawCanvas } from '../../graphics/CanvasUtils';
-import { planeMark, UNMARKED_PLANE } from '../bridge/PlaneMark';
+import { bridgeLightContexts, partLightMark, planeMark, UNMARKED_PLANE } from '../bridge/PlaneMark';
+import type { PartLight } from '../vfxparts/PartSpec';
 
 /** 混合（只看 alpha）：OVER＝a + d(1 − a)、ADD＝min(1, a + d)、OUT＝d(1 − a) */
 export const MaskBlend = { OVER: 0, ADD: 1, OUT: 2 } as const;
@@ -56,6 +58,10 @@ export interface RecordedBlit {
     cr: number; cg: number; cb: number;
     /** 貼圖當下的平面標記（planeMark.current：BridgePlane 值或 UNMARKED_PLANE） */
     plane: number;
+    light: PartLight | null;
+    lightU: number;
+    lightV: number;
+    lightScale: number;
 }
 
 export const NO_CLIP = -1;
@@ -253,13 +259,14 @@ export class MaskRecorder {
     private readonly solid: HTMLCanvasElement;
     public readonly stats: MaskRecorderStats = { blits: 0, nonBlit: 0, badClip: 0, badBlend: 0, badState: 0 };
 
-    constructor() {
+    constructor(private readonly recordPartLights = false) {
         this.solid = solidSource();
         const canvas = createRawCanvas(RECORD_CANVAS_PX, RECORD_CANVAS_PX);
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('canvas2d');
         this.canvas = canvas;
         this.ctx = ctx;
+        if (recordPartLights) bridgeLightContexts.add(ctx);
         this.native = { save: ctx.save.bind(ctx), restore: ctx.restore.bind(ctx) };
         this.install();
     }
@@ -571,6 +578,13 @@ export class MaskRecorder {
         }
         this.push(image, sx, sy, sw, sh, dx, dy, dw, dh, this.ma, this.mb, this.mc, this.md, this.me, this.mf,
             s.alpha, s.blend, this.clip, this.ctx.globalCompositeOperation, 1, 1, 1, planeMark.current);
+        if (this.recordPartLights && partLightMark.light) {
+            const blit = this.pool[this.count - 1];
+            blit.light = partLightMark.light;
+            blit.lightU = partLightMark.u;
+            blit.lightV = partLightMark.v;
+            blit.lightScale = partLightMark.scale;
+        }
     }
 
     private push(image: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number,
@@ -578,7 +592,8 @@ export class MaskRecorder {
         compositeOp: string, cr: number, cg: number, cb: number, plane: number): void {
         let b = this.pool[this.count];
         if (!b) {
-            b = { image, sx, sy, sw, sh, dx, dy, dw, dh, a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, alpha, blend, clip, compositeOp, cr, cg, cb, plane };
+            b = { image, sx, sy, sw, sh, dx, dy, dw, dh, a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, alpha, blend, clip, compositeOp, cr, cg, cb, plane,
+                light: null, lightU: 0, lightV: 0, lightScale: 0 };
             this.pool.push(b);
         }
         this.count++;
@@ -587,5 +602,6 @@ export class MaskRecorder {
         b.a = ma; b.b = mb; b.c = mc; b.d = md; b.e = me; b.f = mf;
         b.alpha = alpha; b.blend = blend; b.clip = clip;
         b.compositeOp = compositeOp; b.cr = cr; b.cg = cg; b.cb = cb; b.plane = plane;
+        b.light = null;
     }
 }

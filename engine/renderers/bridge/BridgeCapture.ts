@@ -34,6 +34,8 @@
 // ║  不經記錄畫布，用 HazardPainter.layout 直接寫進同一個      ║
 // ║  frame 的同一個位置（op 迴圈裡）；層序＝RenderList 的序。  ║
 // ║  setHazardMode 切換（OFF 照舊記錄；CHECK 兩條都跑比對）。  ║
+// ║  [ARCH] 事件光只觀察同一批已記錄的 PartSpec 光源，沿用   ║
+// ║  四邊形的平面與裁切；候選緩衝每次 capture 清空重用。     ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { HexLayout } from '../../../types';
@@ -52,6 +54,7 @@ import {
     type HazardCheckStats, type HazardDirectModeKind,
 } from './HazardEmit';
 import { GridOverlays } from '../grid/GridOverlays';
+import type { EventLightCandidates } from './EventLightCandidates';
 
 /** 這一段不屬於任何單位（flush 的 floorDrawY） */
 const NO_FLOOR = Number.NEGATIVE_INFINITY;
@@ -68,6 +71,8 @@ export class BridgeCapture {
     private hazardMode: HazardDirectModeKind = HazardDirectMode.ON;
     /** CHECK 模式下直出那一份的暫存 frame（和記錄畫布那份比對，用完即丟） */
     private hazardScratch: BridgeFrame | null = null;
+
+    constructor(private readonly lights: EventLightCandidates | null = null) {}
     /** CHECK 模式的累計比對結果 */
     public readonly hazardCheck: HazardCheckStats = createHazardCheckStats();
 
@@ -89,7 +94,8 @@ export class BridgeCapture {
      */
     public capture(inputs: BridgeInputs, layout: HexLayout, t: number, out: BridgeFrame): BridgeFrame {
         out.reset();
-        const rec = this.recorder ?? (this.recorder = new MaskRecorder());
+        this.lights?.reset();
+        const rec = this.recorder ?? (this.recorder = new MaskRecorder(this.lights !== null));
         const st = rec.stats;
         const prevNonBlit = st.nonBlit;
         const prevBadClip = st.badClip;
@@ -111,7 +117,7 @@ export class BridgeCapture {
                             false, '', false, false, false, op.oHasUnit, op.tq, op.tr, op.time, layout);
                         this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.TILE_OVERLAY, op.y - (op.ty - op.th), op.y + op.sortBias);
                     }
-                    this.drape.onTile(drape, op, layout, out);
+                    this.drape.onTile(drape, op, layout, out, this.lights);
                 } else if (type === RenderOpType.OVERLAY) {
                     const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                     RenderDispatcher.dispatch(ctx, op, layout, t, units);
@@ -122,7 +128,7 @@ export class BridgeCapture {
                     const uprightY = op.y + op.sortBias;
                     if (this.hazardMode === HazardDirectMode.ON) {
                         // 直出：寫進這一幀同一個 frame 的這個位置（橋→火→橋的先後由此保留）
-                        this.hazardEmitter.begin(out, groundY, uprightY);
+                        this.hazardEmitter.begin(out, groundY, uprightY, this.lights);
                         HazardPainter.layout(this.hazardEmitter, op.tx, op.ty, op.oHazard, op.tq, op.tr, op.time, layout);
                         continue;
                     }
@@ -178,7 +184,7 @@ export class BridgeCapture {
                     this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.PROJECTILE, op.y - op.pVisY, op.y + op.sortBias);
                 }
             }
-            this.drape.flushRemaining(out);
+            this.drape.flushRemaining(out, this.lights);
 
             const { frames, status, isTileValid } = inputs;
             const tileValid = isTileValid ?? undefined;
@@ -280,6 +286,7 @@ export class BridgeCapture {
             else q.planeY = groundPlaneY + Math.max(0, floorDrawY - (q.oy + (q.uy + q.vy) * HALF));
             q.segment = segment;
             q.clip = clipId;
+            if (b.light) this.lights?.addQuad(out, q, b.light, b.lightU, b.lightV, b.lightScale);
         }
     }
 }

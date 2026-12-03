@@ -12,6 +12,8 @@
 // [ARCH] §15：主角輪廓用獨立模板位元，在剪影後畫。外擴只用投影後的 CSS 像素。
 // [ARCH] §15: obstacle local fade (RevealZones + bridgeShader): obstacle fragments inside a unit's head/shoulder ellipse and nearer than the unit's ground line fade, below R3D_BRIDGE.OBSTACLE_ALPHA_CUT they are dropped (depth and stencil yield); opacity/depth only, never position, height or order.
 // [ARCH] §15: depth-writing obstacle bridge runs are multiplied by the biome's obstacleTint (colour only).
+// [ARCH] §15: the procedural backdrop draws first in screen space; no depth, stencil, fog or shadow pass.
+// [ARCH] §15: event lights use the painter bridge's clipped part anchors and plane marks, converted only in WorldSpace.
 // [ARCH] §15: unit material (UnitMaterial) multiplies baked vertex occlusion (COLOR_0.r) into the lit result and adds a rim light; brightness only, never position, height or order.
 // ║  RenderSpec — 渲染座標協議 SSOT（層序、排序鍵、座標、錨點）║
 // ║  職責：記錄所有「位置／高度／排序／發射點」規則的唯一文件 ║
@@ -350,6 +352,7 @@ export class RenderSpec {
         s += "模型檔、縮放、換色和各動作的 clip 都由 unitModels.ts 的型錄決定。活著的單位依外觀狀態查 UNIT_BODY_SWAPS。變羊時只畫 3D 羊。狀態結束或死亡就用原角色。狀態替換的檔也在必備清單裡。\n";
         s += "換檔時重建實例，輪廓、剪影與合批跟著新模型。缺 clip 的動作以 loopTime 播待機。畫家橋的附件模式跳過變羊的 2D 羊、精靈與冰塊。舊管線沿用原繪製規則。\n";
         s += "單位測試見 tests/Render3DUnitPose.test.ts、tests/Render3DUnits.test.ts、tests/UnitModelCatalog.test.ts 和 tests/Render3DSheep.test.ts。實跑對位用 runtime-smoke --query=r3d=1。\n\n";
+        s += "**靜態背景**（Backdrop3D）：以一個全螢幕三角形先畫，不隨鏡頭、不吃霧、不寫深度或模板、不進陰影圖。形狀讀 BACKGROUND_FX／BACKGROUND_DRAW，底色、霧色、地平線色讀 SceneTheme 並沿用 BiomeLook 的內插時間與曲線；亮度在同一色調映射前按當前頂面的陰影保底壓縮。隨世界場景過 WorldGate 暖機，改尺寸只更新 uniform；?backdrop=0 沿用 scene.background。\n\n";
         s += "**畫家橋**（ADR 0038、0039）：特效、格線標示、危害區、棋座、核心、狀態外觀、障礙物不重寫。記錄端（engine/renderers/bridge/BridgeCapture）讓 painter 在記錄畫布上跑，\n";
         s += "每一筆貼圖寫成紀錄（BridgeFrame）：2D 世界座標的平行四邊形（和 painter 畫的同一個座標系，不含鏡頭、不對齊裝置像素）、平面標記、planeY、所屬的段。\n";
         s += "3D 那一側（engine/render3d/bridge）只吃紀錄：貼地的角＝WorldSpace.fromGroundPlane(x, 繪製 Y, planeY)，planeY＝所屬地面的高度；直立的角＝WorldSpace.fromUprightPlane(x, 繪製 Y, planeY, 推移)，\n";
@@ -362,6 +365,7 @@ export class RenderSpec {
         s += "- 奧義命中光爆（ULT_IMPACT 段，UltWorldRenderer.drawImpact）：狀態零件層之後逐顆記，加法、UPRIGHT，planeY＝imp.y＋這一顆這一刻的半徑；畫的位置同 2D（imp.x, imp.y − imp.z）。新渲染器的 drawOverlays 不再畫它。\n";
         s += "- 來源圖的解析度：世界解析度比主畫布低時（受限裝置），像素數到 R3D_BRIDGE.DOWNSCALE_MIN_PIXELS 的來源圖先縮到世界解析度再上傳（engine/render3d/bridge/BridgeTextures）。\n";
         s += "- 頂點上傳（BridgeGeometry）：實體槽依裁切面數降序，索引仍逐筆沿用原畫序與兩個三角形。裁切距離維持原 Float32，分組各送本幀有效槽的連續前綴；未上傳的組由頂點著色器補回原缺省距離，片段裁切與反鋸齒照舊。其他屬性與索引也只送有效前綴；首次建立（含容量長大、GL context 還原）由 three 上傳整份。\n";
+        s += "- 事件光（EventLights）：橋只從 PartSpec.partLight 的已記錄零件收候選。位置用四邊形內的零件錨點及同一個 planeY；貼地鋪設只取仍含錨點的一份。座標經 WorldSpace.fromGroundPlane／fromUprightPlane，點光在錨點上方，聚團後續接近處的光並淡入淡出。點光數固定、不投影；橋不顯示時淡出，換地圖清空，?evlights=0 不建立點光與候選。\n";
         s += "驗收：npm run r3d:capture-check（記到的＝舊管線這一幀真的畫的）、npm run r3d:drape-check（鋪設的平面、高度、裁切、位置）、tests/BridgeFrame.test.ts、tests/BridgeDrape.test.ts、tests/Render3DBridge.test.ts。\n";
         return s;
     }

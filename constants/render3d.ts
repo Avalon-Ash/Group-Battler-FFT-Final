@@ -15,6 +15,7 @@
 // ║  ISO_SCALE_Y 會一起動，K2 投影等價（RenderSpec §15）才成立。║
 // ║  [ARCH] 單位輪廓在剪影後畫，模板只用 OUTLINE 位元（§15）。 ║
 // ║  [ARCH] G1 小物件外形與頂面細節的 3D 參數也在這裡。       ║
+// ║  [ARCH] G2 背景的亮度上限與 G3 固定點光池的預算在此。    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { SceneTheme } from '../types';
@@ -62,6 +63,28 @@ export const R3D_SHADOW = {
 export const R3D_LIGHT_DIR = {
     SUN: [-0.55, 0.72, 0.42],
     FILL: [0.6, 0.35, -0.5],
+} as const;
+
+export const R3D_BACKDROP = {
+    QUERY_KEY: 'backdrop',
+    /** 線性亮度的壓縮上限＝群系頂面的陰影保底 × 這個倍率；進同一條色調映射（五地形看圖定的）。 */
+    TOP_LUMINANCE_RATIO: 2.5,
+} as const;
+
+export const R3D_EVENT_LIGHT = {
+    QUERY_KEY: 'evlights',
+    MAX: 4,
+    CANDIDATES_MAX: 512,
+    MIN_SEPARATION_PX: HEX_SIZE * 2,
+    /** 兩個相鄰格心間距；衰減讓有效受光範圍略短於截斷距離。 */
+    DISTANCE_PX: HEX_SIZE * Math.sqrt(3) * 2.5,
+    HEIGHT_PX: 36,
+    DECAY: 2,
+    FADE_PER_S: 6,
+    INTENSITY_PER_STRENGTH: 1,
+    INTENSITY_MAX: 10,
+    STRENGTH_FLOOR: 2,
+    DARK_EPSILON: 0.005,
 } as const;
 
 /** 後製（開案書 §4.5） */

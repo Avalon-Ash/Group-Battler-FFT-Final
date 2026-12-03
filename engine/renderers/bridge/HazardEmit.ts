@@ -14,6 +14,7 @@
 // ║  整張圖的來源矩形；平面＝drawPart 的 ground 標記（液面沒有    ║
 // ║  標記，吃 HAZARD 段的預設）；planeY 的規則同 flush（貼地＝     ║
 // ║  groundPlaneY，直立＝uprightPlaneY）。這裡不做第二套版面算法。║
+// ║  [ARCH] 正式提交時把同一筆零件光交給橋的候選緩衝。        ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { HexLayout } from '../../../types';
@@ -29,6 +30,7 @@ import {
     type BridgeFrame, type BridgePlaneKind,
 } from './BridgeFrame';
 import { isDrawableImage } from './BridgeDrape';
+import type { EventLightCandidates } from './EventLightCandidates';
 
 /** 危害直出的模式：ON＝直出（預設）、OFF＝照舊走記錄畫布（對照組）、CHECK＝兩條路都跑逐筆比對（紀錄照舊管線寫） */
 export const HazardDirectMode = { ON: 0, OFF: 1, CHECK: 2 } as const;
@@ -75,15 +77,17 @@ export class HazardEmitter implements HazardSink {
     private out: BridgeFrame | null = null;
     private groundPlaneY = 0;
     private uprightPlaneY = 0;
+    private lights: EventLightCandidates | null = null;
     private readonly placement: PartPlacement = createPartPlacement();
     private readonly liquidP = createLiquidPlacement();
     private readonly size = { w: 0, h: 0 };
 
     /** 之後的紀錄寫進 out（HAZARD 段）；planeY 的兩個值同 BridgeCapture.flush（貼地、直立） */
-    public begin(out: BridgeFrame, groundPlaneY: number, uprightPlaneY: number): void {
+    public begin(out: BridgeFrame, groundPlaneY: number, uprightPlaneY: number, lights: EventLightCandidates | null = null): void {
         this.out = out;
         this.groundPlaneY = groundPlaneY;
         this.uprightPlaneY = uprightPlaneY;
+        this.lights = lights;
     }
 
     /** 一個零件實例（HazardSink／PartInstanceSink） */
@@ -128,6 +132,7 @@ export class HazardEmitter implements HazardSink {
         q.planeY = ground ? this.groundPlaneY : this.uprightPlaneY;
         q.segment = HAZARD_SEGMENT;
         q.clip = NO_BRIDGE_CLIP;
+        if (sprite.light) this.lights?.add(x, y, q.planeY, ground, sprite.light, pl.alpha * (opts.scale ?? 1));
     }
 
     /** 液面底（HazardSink）：吃 HAZARD 段的預設平面，混合是 source-over */

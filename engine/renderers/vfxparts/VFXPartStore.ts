@@ -12,6 +12,7 @@
  *  - drawPart 是「這個零件這一幀貼圖還是登記成光」唯一的決定點（ADR 0031，RenderSpec §1 尾段）：
  *    仿光效零件（PartSpec.partLight）在打光開啟時依畫布（PartLightSink.roleOf）：世界畫布登記成光、只畫縮小核心；
  *    遮罩畫布照同一個 op 世界那一趟的決定；其他畫布與排不進上限的照舊貼圖。各 painter 不判斷打光狀態。
+ *  - 3D 橋開啟事件光時，在同一筆貼圖附上 PartSpec 的零件光與錨點，橋保留原貼圖。
  *  - 純衍生資源快取（不持遊戲狀態），可注入 createSurface 與 getTier 供測試。
  *  - 受限裝置開新渲染器時由 Render3D 經 setBakeScale 設定烘焙倍率；倍率改變時清空快取重烘，
  *    並在 sourceBakeScales 登記每張縮小畫布的倍率（getPartSourceScale 是唯一查詢點，畫家橋讀它以免重複縮圖）。
@@ -24,7 +25,7 @@ import { createCanvas } from '../../graphics/CanvasUtils';
 import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
 import { type PartSpec, type PartKind, type PartLight, normalizePartSpec, partKey, partBounds, partBlend, partBakeScale, partLight, frameCountForTier, baseFrameCount, emblemCounterRotation } from './PartSpec';
 import { getPartLightSink } from '../lighting/PartLightSink';
-import { BridgePlane, UNMARKED_PLANE, planeMark } from '../bridge/PlaneMark';
+import { BridgePlane, UNMARKED_PLANE, bridgeLightContexts, partLightMark, planeMark } from '../bridge/PlaneMark';
 import { bakePart } from './PartBakers';
 
 export interface PartSprite {
@@ -401,17 +402,28 @@ export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: n
     ctx.globalCompositeOperation = pl.blend;
     // 貼圖的這一刻標明平面（記錄畫布讀它，ADR 0039）；貼完清掉
     planeMark.current = opts.ground ? BridgePlane.GROUND : BridgePlane.UPRIGHT;
-    if (pl.transformed) {
-        ctx.save();
-        ctx.translate(pl.tx, pl.ty);
-        if (pl.sy !== 1) ctx.scale(1, pl.sy);
-        if (pl.rot) ctx.rotate(pl.rot);
-        ctx.drawImage(pl.img, pl.dx, pl.dy, pl.w, pl.h);
-        ctx.restore();
-    } else {
-        ctx.drawImage(pl.img, pl.dx, pl.dy, pl.w, pl.h);
+    const markLight = sprite.light && bridgeLightContexts.has(ctx);
+    if (markLight) {
+        partLightMark.light = sprite.light;
+        partLightMark.u = sprite.anchorX / sprite.width;
+        partLightMark.v = sprite.anchorY / sprite.height;
+        partLightMark.scale = scale;
     }
-    planeMark.current = UNMARKED_PLANE;
-    ctx.globalAlpha = prevAlpha;
-    ctx.globalCompositeOperation = prevBlend;
+    try {
+        if (pl.transformed) {
+            ctx.save();
+            ctx.translate(pl.tx, pl.ty);
+            if (pl.sy !== 1) ctx.scale(1, pl.sy);
+            if (pl.rot) ctx.rotate(pl.rot);
+            ctx.drawImage(pl.img, pl.dx, pl.dy, pl.w, pl.h);
+            ctx.restore();
+        } else {
+            ctx.drawImage(pl.img, pl.dx, pl.dy, pl.w, pl.h);
+        }
+    } finally {
+        if (markLight) partLightMark.light = null;
+        planeMark.current = UNMARKED_PLANE;
+        ctx.globalAlpha = prevAlpha;
+        ctx.globalCompositeOperation = prevBlend;
+    }
 }

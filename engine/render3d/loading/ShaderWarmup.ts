@@ -7,6 +7,7 @@
 // ║        單位合批（UnitBatches）、衝刺拖曳光（UnitTrail）、  ║
 // ║        畫家橋各種混合與寫深度段（BridgeLayer）、對位標記球 ║
 // ║        以及後製合成鏈（泛光與色調映射）。                  ║
+// ║  [ARCH] 正式場景的 G2 背景一起編譯；G3 點光數在開門前固定。║
 // ║  上游：Render3D.preload() 在必備清單結算後呼叫。           ║
 // ║  [ARCH] 異步編譯期（compileAsync）把暫時群組以 targetScene ║
 // ║  方式編譯而不掛進正式場景，避免與 rAF 繪製互搶；編譯完成後 ║

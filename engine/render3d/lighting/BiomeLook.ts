@@ -12,6 +12,7 @@
 // ║  之後的單位最低受光、點光池、特效增益也接在這裡（第 6 步）。║
 // ║  [ARCH] 霧是線性的、沿視線算（three 的 Fog）：起點與範圍   ║
 // ║  以相機到畫面中心地面點的距離為基準（WorldSpace.focusDepth）。║
+// ║  [ARCH] 背景讀內插中的頂面亮度，色彩使用同一進度公式。    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Color, Fog, type Scene } from 'three';
@@ -30,6 +31,14 @@ type NumberKey = typeof NUMBER_KEYS[number];
 /** 內插中的外觀：顏色已經轉成線性的 Color，可以直接交給 three */
 export type LookState = Record<ColorKey, Color> & Record<NumberKey, number>;
 
+export function advanceBiomeBlend(blend: number, dtS: number): number {
+    return Math.min(1, blend + Math.max(0, dtS) / R3D_BIOME_PARAM.BLEND_S);
+}
+
+export function easeBiomeBlend(blend: number): number {
+    return blend * blend * (3 - 2 * blend);
+}
+
 /** 外觀的接收端：各自只收這一幀算好的值，不知道群系表 */
 export interface LookTargets {
     scene: Scene;
@@ -37,6 +46,7 @@ export interface LookTargets {
     terrain: { setLook(look: LookState): void };
     obstacles: { setLook(look: LookState): void };
     backend: { setExposure(exposure: number): void };
+    backdrop?: { setTerrainLook(look: LookState): void } | null;
 }
 
 function blank(): LookState {
@@ -88,11 +98,11 @@ export class BiomeLook {
             load(this.to, R3D_BIOMES[key]);
             this.blend = 0;
         } else {
-            this.blend = Math.min(1, this.blend + Math.max(0, dtS) / R3D_BIOME_PARAM.BLEND_S);
+            this.blend = advanceBiomeBlend(this.blend, dtS);
         }
         this.key = key;
         // 緩進緩出
-        const t = this.blend * this.blend * (3 - 2 * this.blend);
+        const t = easeBiomeBlend(this.blend);
         for (const k of COLOR_KEYS) this.current[k].lerpColors(this.from[k], this.to[k], t);
         for (const k of NUMBER_KEYS) this.current[k] = this.from[k] + (this.to[k] - this.from[k]) * t;
         this.apply(this.current);
@@ -109,6 +119,7 @@ export class BiomeLook {
         this.targets.lighting.setLook(look);
         this.targets.terrain.setLook(look);
         this.targets.obstacles.setLook(look);
+        this.targets.backdrop?.setTerrainLook(look);
         this.targets.backend.setExposure(look.exposure);
     }
 }

@@ -34,7 +34,9 @@
 // ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
 // ║  painter 畫。                                              ║
 // ║  [ARCH] G1 配件與紋路跟隨地塊，在 WorldGate 一起暖機。   ║
-// ║  [ARCH] 畫三層：地塊（讀 pipeline.worldOps 的 TERRAIN op）、║
+// ║  [ARCH] G2 全螢幕背景最先畫，隨場景過 WorldGate 暖機。   ║
+// ║  [ARCH] G3 畫家橋候選更新場景內固定點光；換地圖清空。    ║
+// ║  [ARCH] 接著畫地塊（讀 pipeline.worldOps 的 TERRAIN op）、║
 // ║  單位（UNIT／CORPSE op，UnitLayer＋UnitModelStore＋衝刺    ║
 // ║  拖曳光 UnitTrail）、畫家橋（ADR 0039：BridgeCapture 把    ║
 // ║  特效、格線標示、棋座、核心、狀態外觀、障礙物記成紀錄，    ║
@@ -70,11 +72,13 @@ import type { BridgeAreaReport } from './bridge/BridgeAreaProbe';
 import { BridgeLayer, type BridgeLayerInfo } from './bridge/BridgeLayer';
 import { BRIDGE_LEDGER_OWNER, BridgeTextures, type BridgeTextureStats } from './bridge/BridgeTextures';
 import { BiomeLook } from './lighting/BiomeLook';
+import { createEventLights } from './lighting/EventLights';
 import { SceneLighting } from './lighting/SceneLighting';
 import { LoadLedger, type LedgerStats } from './loading/LoadLedger';
 import { LoadScheduler } from './loading/LoadScheduler';
 import { warmupShaders } from './loading/ShaderWarmup';
 import { settleWithTimeout, type WorldGateReport } from './loading/WorldGate';
+import { createBackdrop3D } from './scene/Backdrop3D';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { RevealZones, type RevealInput } from './scene/units/RevealZones';
 import { UnitBatches } from './scene/units/UnitBatches';
@@ -177,7 +181,7 @@ export class Render3D {
     private readonly units: UnitLayer;
     private readonly unitBatches = new UnitBatches();
     private readonly trails = new UnitTrail();
-    private readonly bridgeCapture = new BridgeCapture();
+    private readonly bridgeCapture: BridgeCapture;
     /** 要不要量每幀各段耗時：預設關（正式版不多叫 performance.now），resetTiming（量測開始）時才開 */
     private timingEnabled = false;
     private readonly timingSum = { frames: 0, captureMs: 0, bridgeSyncMs: 0, renderMs: 0 };
@@ -196,6 +200,10 @@ export class Render3D {
     private bridgeCropMarginPx = 0;
     private readonly revealInput: RevealInput = { zones: this.reveal, centerX: 0, centerY: 0 };
     private readonly biomeLook: BiomeLook;
+    private readonly backdrop: ReturnType<typeof createBackdrop3D>;
+    private readonly eventLights: ReturnType<typeof createEventLights>;
+    private lightMap: GameEngine['map'] | null = null;
+    private lightMapGeneration = -1;
     /** 上一幀的真實時間（秒）；外觀內插用 */
     private lastRealTime: number | null = null;
     private readonly markers = new Group();
@@ -244,6 +252,7 @@ export class Render3D {
             this.uploads.noteRestore();
             this.bridgeTextures.invalidate();
             this.unitModels.invalidateAtlases();
+            this.eventLights?.reset();
         }, readBackendKnobs());
         const uploadInLoadWindow = (texture: Texture): void => {
             this.uploads.beginLoad();
@@ -272,13 +281,19 @@ export class Render3D {
         this.unbindPartRelease = vfxPartStore.onRelease((c) => this.bridgeTextures.release(c));
         this.updateSourceScale(getRenderDpr());
         this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal);
-        this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend, obstacles: this.bridge });
+        const search = typeof location === 'undefined' ? '' : location.search;
+        this.backdrop = createBackdrop3D(this.scene, search);
+        this.eventLights = createEventLights(this.scene, search);
+        this.bridgeCapture = new BridgeCapture(this.eventLights?.candidates);
+        this.biomeLook = new BiomeLook({
+            scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend, obstacles: this.bridge, backdrop: this.backdrop,
+        });
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
         this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
         // 世界矩陣更新完、還沒收集要畫的物件的那一刻：骨頭的矩陣是這一幀的
         this.scene.onBeforeRender = () => this.unitBatches.sync(this.units);
-        this.bridgeCapture.setHazardMode(readHazardDirectMode(typeof location === 'undefined' ? '' : location.search));
+        this.bridgeCapture.setHazardMode(readHazardDirectMode(search));
         if (typeof window !== 'undefined') {
             window.addEventListener('pagehide', this.handlePageHide);
         }
@@ -297,6 +312,9 @@ export class Render3D {
         vfxPartStore.setDeferRelease(false);
         this.unbindPartRelease();
         vfxPartStore.setLedger(null);
+        this.backdrop?.dispose();
+        this.eventLights?.dispose();
+        this.lightMap = null;
         this.bridge.dispose();
         this.bridgeTextures.dispose();
         this.terrain.dispose();
@@ -416,8 +434,16 @@ export class Render3D {
         WorldSpace.placeCamera(this.camera, center.x, center.y, renderer.camera.zoom, lW, lH);
         // 轉場中換場是在黑幕下換的：外觀直接套用，不內插（和 Facade 餵給舊管線的是同一個轉場狀態）
         const inTransition = (engine.matchFlow?.transition ?? 'IDLE') !== 'IDLE';
-        this.biomeLook.update(engine.currentScene.textureType, this.lastRealTime === null ? 0 : realTime - this.lastRealTime, inTransition);
+        const dt = this.lastRealTime === null ? 0 : realTime - this.lastRealTime;
+        this.biomeLook.update(engine.currentScene.textureType, dt, inTransition);
+        this.backdrop?.setTheme(engine.currentScene, dt, inTransition);
+        this.backdrop?.setSize(lW, lH);
         this.lastRealTime = realTime;
+        if (this.eventLights && (this.lightMap !== engine.map || this.lightMapGeneration !== engine.map.generation)) {
+            this.eventLights.reset();
+            this.lightMap = engine.map;
+            this.lightMapGeneration = engine.map.generation;
+        }
         const tiles = renderer.tactical.gridCache;
         tiles.ensure(engine);
         this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
@@ -441,6 +467,10 @@ export class Render3D {
             this.bridgeCropMarginPx = this.bridgeCropMarginBufferPx * (lW / renderer.camera.zoom) / this.bufferW;
             this.bridge.sync(capture, this.bridgeCrop ? this.bridgeCropMarginPx : null);
             if (timed) tSync = performance.now();
+        }
+        if (this.eventLights) {
+            const hasBridge = this.bridgeEnabled && this.bridge.group.visible;
+            this.eventLights.update(hasBridge ? this.eventLights.candidates : null, dt);
         }
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);
