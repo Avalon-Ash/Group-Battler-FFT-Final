@@ -212,11 +212,21 @@ export function convexPlanes(p: ArrayLike<number>, n: number, out: Float32Array,
 type Native = Pick<CanvasRenderingContext2D, 'save' | 'restore'>;
 /** 2D 仿射變換 (a, b, c, d, e, f) 的分量數 */
 const MATRIX_FLOATS = 6;
+/** 記錄畫布邊長（px）：只拿它的 context 記狀態，從不拿來顯示 */
+const RECORD_CANVAS_PX = 1;
+/** Canvas 2D 規格的描邊預設值 */
+const DEFAULT_LINE_WIDTH = 1;
+const DEFAULT_MITER_LIMIT = 10;
+const NO_DASH: number[] = [];
+/** 原生 save 累積到這個數就在下一次 begin 清空記錄畫布：沒有人顯示它，瀏覽器不會送出累積的 save／restore，放著就一直長（Chromium 實測每秒約 1 MB） */
+export const MAX_PENDING_NATIVE_SAVES = 4096;
 
 export class MaskRecorder {
     public readonly canvas: HTMLCanvasElement;
     private readonly ctx: CanvasRenderingContext2D;
     private readonly native: Native;
+    /** 上次清空記錄畫布之後的原生 save 數 */
+    private nativeSaves = 0;
     private readonly pool: RecordedBlit[] = [];
     private count = 0;
     /** 裁切狀態：每個狀態在 planes 裡的起點與半平面數；本次記錄內不可變（子狀態複製父狀態再加） */
@@ -245,7 +255,7 @@ export class MaskRecorder {
 
     constructor() {
         this.solid = solidSource();
-        const canvas = createRawCanvas(1, 1);
+        const canvas = createRawCanvas(RECORD_CANVAS_PX, RECORD_CANVAS_PX);
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('canvas2d');
         this.canvas = canvas;
@@ -261,7 +271,7 @@ export class MaskRecorder {
         const curve = (): void => { this.pathComplex = true; };
         const methods: Record<string, (...args: never[]) => void> = {
             drawImage: (image: CanvasImageSource, ...n: number[]) => this.record(image, n),
-            save: () => { nat.save(); this.clipStack.push(this.clip); this.mStack.push(this.ma, this.mb, this.mc, this.md, this.me, this.mf); },
+            save: () => { nat.save(); this.nativeSaves++; this.clipStack.push(this.clip); this.mStack.push(this.ma, this.mb, this.mc, this.md, this.me, this.mf); },
             restore: () => {
                 nat.restore();
                 const c = this.clipStack.pop();
@@ -308,6 +318,7 @@ export class MaskRecorder {
      */
     public begin(base: DOMMatrixReadOnly, alpha: number, blend: GlobalCompositeOperation): CanvasRenderingContext2D {
         const ctx = this.ctx;
+        this.dropPendingNative();
         this.setM(base.a, base.b, base.c, base.d, base.e, base.f);
         this.mStack.length = 0;
         ctx.globalAlpha = alpha;
@@ -316,6 +327,11 @@ export class MaskRecorder {
         ctx.shadowBlur = 0;
         ctx.shadowColor = NO_SHADOW;
         ctx.fillStyle = ctx.strokeStyle = LIGHTING.MASK_DEFAULT_STYLE;
+        // 描邊會讀的狀態也從預設開始：不沿用上一次記錄留下的，結果才不會隨 dropPendingNative 的時機變
+        ctx.lineWidth = DEFAULT_LINE_WIDTH;
+        ctx.lineJoin = 'miter';
+        ctx.miterLimit = DEFAULT_MITER_LIMIT;
+        ctx.setLineDash(NO_DASH);
         this.count = 0;
         this.clipStart.length = this.clipCount.length = 0;
         this.planeFloats = 0;
@@ -324,6 +340,13 @@ export class MaskRecorder {
         this.pathLen = this.pathSubpaths = 0;
         this.pathComplex = this.pathClosed = false;
         return ctx;
+    }
+
+    /** 指定畫布寬度會把 context 還原成預設狀態並丟掉累積的原生指令；換掉的方法是物件自己的屬性，不受影響 */
+    private dropPendingNative(): void {
+        if (this.nativeSaves < MAX_PENDING_NATIVE_SAVES) return;
+        this.nativeSaves = 0;
+        this.canvas.width = RECORD_CANVAS_PX;
     }
 
     /** 結束記錄，回傳記到幾張（at(0..n-1)） */

@@ -18,6 +18,7 @@ const { fakeCtx } = vi.hoisted(() => ({
             shadowOffsetX: 0, shadowOffsetY: 0,
             fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineJoin: 'miter', miterLimit: 10,
             getLineDash: (): number[] => [],
+            setLineDash: (): void => { /* 假 context 不記虛線 */ },
             fillRect() { /* 純色來源圖 */ },
             setTransform(a: number, b: number, c: number, d: number, e: number, f: number) { m = { a, b, c, d, e, f }; },
             getTransform: () => ({ ...m }),

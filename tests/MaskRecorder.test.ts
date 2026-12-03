@@ -54,7 +54,9 @@ function fakeCtx() {
         globalAlpha: 1, globalCompositeOperation: 'source-over', filter: 'none', shadowBlur: 0, shadowColor: 'rgba(0, 0, 0, 0)',
         shadowOffsetX: 0, shadowOffsetY: 0,
         fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineJoin: 'miter', miterLimit: 10,
-        getLineDash: (): number[] => [],
+        dash: [] as number[],
+        getLineDash: (): number[] => ctx.dash,
+        setLineDash: (d: number[]): void => { ctx.dash = d; },
         // 純色來源圖在 MaskRecorder 換掉方法之前畫（假 context 共用同一個物件）
         fillRect() { /* 純色來源圖 */ },
         setTransform(a: number, b: number, c: number, d: number, e: number, f: number) { m = { a, b, c, d, e, f }; },
@@ -194,6 +196,51 @@ describe('MaskRecorder', () => {
             expect(rec.at(1).clip).not.toBe(NO_CLIP);
             expect(rec.clipPlanes(rec.at(1).clip).count).toBe(12);
             expect(MAX_CLIP_PLANES).toBeGreaterThanOrEqual(12);
+        } finally {
+            (globalThis as { document?: unknown }).document = realDocument;
+        }
+    });
+
+    it('原生 save 累積到上限就在 begin 清空記錄畫布（沒人顯示的畫布會一直累積指令）；清空後照常記錄', async () => {
+        const fake = fakeCtx();
+        let pending = 0, most = 0, resets = 0;
+        const nativeSave = fake.save;
+        fake.save = () => { most = Math.max(most, ++pending); nativeSave(); };
+        const canvas = { getContext: () => fake, height: 1, get width() { return 1; }, set width(_w: number) { if (pending > 0) resets++; pending = 0; } };
+        const realDocument = (globalThis as { document?: unknown }).document;
+        (globalThis as { document?: unknown }).document = { createElement: () => canvas };
+        try {
+            const { MaskRecorder, MAX_PENDING_NATIVE_SAVES } = await import('../engine/renderers/lighting/MaskRecorder');
+            const rec = new MaskRecorder();
+            const img = { width: 8, height: 8 } as unknown as CanvasImageSource;
+            const SAVES = 100;
+            for (let n = 0; n < MAX_PENDING_NATIVE_SAVES * 3; n += SAVES) {
+                const c = rec.begin({ a: 1, b: 0, c: 0, d: 1, e: 7, f: 0 } as DOMMatrixReadOnly, 0.5, 'lighter');
+                for (let i = 0; i < SAVES; i++) { c.save(); c.translate(1, 0); c.restore(); }
+                c.drawImage(img, 0, 0);
+                expect(rec.end()).toBe(1);
+                expect([rec.at(0).e, rec.at(0).alpha, rec.at(0).blend]).toEqual([7, 0.5, MaskBlend.ADD]);
+            }
+            expect(resets).toBeGreaterThanOrEqual(2);
+            expect(most).toBeLessThan(MAX_PENDING_NATIVE_SAVES + SAVES);
+        } finally {
+            (globalThis as { document?: unknown }).document = realDocument;
+        }
+    });
+
+    it('begin 從預設的描邊狀態開始，不沿用上一次記錄留下的', async () => {
+        const fake = fakeCtx();
+        const realDocument = (globalThis as { document?: unknown }).document;
+        (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => fake }) };
+        try {
+            const { MaskRecorder } = await import('../engine/renderers/lighting/MaskRecorder');
+            const rec = new MaskRecorder();
+            const base = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly;
+            const c = rec.begin(base, 1, 'source-over');
+            c.lineWidth = 9; c.lineJoin = 'round'; c.miterLimit = 2; c.setLineDash([3, 4]);
+            rec.end();
+            const d = rec.begin(base, 1, 'source-over');
+            expect([d.lineWidth, d.lineJoin, d.miterLimit, d.getLineDash()]).toEqual([1, 'miter', 10, []]);
         } finally {
             (globalThis as { document?: unknown }).document = realDocument;
         }
