@@ -53,3 +53,19 @@ RE-RUN (tab went to the background, then reloaded; counted as evicted, not crash
 - WebKit GPU 程序最晚 08:38:57 啟動，SafariWebExtension 差 1 秒啟動，Safari 主程式最晚 08:21:48 啟動：GPU 程序可能在長跑閃退那一刻換過，未證實。
 - cpu_resource 是前一晚（12-02 21:40～21:43）：網頁 170 秒用了 90 秒 CPU（53%，上限 50%），`Action taken: none`；檔頭 ThermalPressure 20。緊接 00016 部署紀錄（21:35），多半是那趟 18 輪（推論），系統沒有因此收掉它。
 - 解析腳本：程式 clone `tools/ui-e2e/out/review/jet.py`、`j2.py`。
+
+### 記憶體大宗：音樂解碼後全部常駐（12-03，桌機，`e6adedb7`）
+
+`census2.mjs`，模擬 iPhone、`?r3d=1&bench=soak`，各 40 秒，看網頁程序的 private bytes：
+
+| | 網頁程序 | GC 後 | 解碼後音訊 |
+| :-- | --: | --: | --: |
+| 有音訊 | 2,086 MB | 1,955 MB | 74 檔、1,537 MB |
+| `&mute`（完全不載音訊） | 505 MB | 381 MB | 0 |
+
+- 差 1,574～1,581 MB，和解碼量 1,537 MB 對得上：**桌機上證實**。空白頁約 40 MB。
+- 來源：`AudioEngine.preloadMusicTracks()` 開場後把全部音樂與音效解碼進 `bufferCache`，不釋放。九首長曲佔 1,424 MB。新舊渲染器都有這件事（舊版網頁程序約 1,660 MB，沒有另做靜音對照）。
+- **手機是推算**：解碼取樣率跟裝置走，這台桌機換算是 192 kHz（329 MB／224 秒），iPhone 若是 48 kHz 約四分之一，全部約 384 MB、長曲約 356 MB。iPhone 有沒有成功解碼這些 ogg、實際取樣率都沒量。
+- 和閃退的因果沒證實。
+- 同一趟的普查：畫家橋容量固定 5,632 格，每幀最多用到 5,418 格、平均用 3,294 格（83,485,764 索引 ÷ 6 ÷ 4,224 幀，分母是 rAF 次數）。所以「只送有用範圍」省的是流量，不是記憶體，上限約四成。
+- 新開畫布：1,806 次來自飄字（`GlowTextCache.getText`），280 次來自特效零件；存活約 23 MB 與 16 MB。
