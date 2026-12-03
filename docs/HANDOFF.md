@@ -5,7 +5,7 @@
 - **12-03。** 程式在 `C:/Git/_wt_r3d_seams` 的 `feat/r3d-seams`。文件在主資料夾的 `feat/r3d-bridge`。兩條分支都還沒合併進 `main`、沒 push。
 - 查版本用 `git log -8 --oneline`、`git -C C:/Git/_wt_r3d_seams log -8 --oneline`。查工作目錄用 `git status -sb`。已定做法見 [待辦](TODO.md)。
 - 新渲染器仍用 `?r3d=1` 開啟。這次補上並提交：女性模型、三個以上陣營的換色、奧義爆光、PLAY 主角輪廓、3D 變羊、沙漠岩柱調暗。只在桌機驗過，手機都沒看。
-- Cloud Run 12-03 晚部署了 revision 00018（程式 `06f7849a`，使用者同意），iPhone `soak-ab` 三組各 10 分鐘跑完沒閃退，共兩趟（第二趟結束時音訊在播；仍不能證明是哪個改動有效）。重載 18 輪未重測。前一版 00017（程式 `e6adedb7`），iPhone 重載 18 輪閃退 1 次（第 3 輪），沒過；長跑約 429 秒閃退，也沒過；自己玩還沒測。上一版 00016（`1fffc6ed`）iPhone 重載 18 輪過；長時間連戰沒驗。[重載紀錄](plans/render-arch/diag/reload-iphone.md) 桌機長跑其實一直變大，12-03 傍晚找到並修掉一個桌機原因（記錄畫布），手機未驗。Codex 檢查後撤回「音效不像原因」，「只載需要的模型」在最重回放幫助很小。閃退原因未證實。[Codex 檢查](plans/render-arch/diag/crash-review-codex.md) [長跑紀錄](plans/render-arch/diag/soak-iphone.md)
+- Cloud Run 12-03 晚部署了 revision 00018（程式 `06f7849a`，使用者同意），iPhone `soak-ab` 三組各 10 分鐘跑完沒閃退，共兩趟（第二趟結束時音訊在播；仍不能證明是哪個改動有效）。重載 18 輪全過（一趟，機率上不足以證明修好）。前一版 00017（程式 `e6adedb7`），iPhone 重載 18 輪閃退 1 次（第 3 輪），沒過；長跑約 429 秒閃退，也沒過；自己玩還沒測。上一版 00016（`1fffc6ed`）iPhone 重載 18 輪過；長時間連戰沒驗。[重載紀錄](plans/render-arch/diag/reload-iphone.md) 桌機長跑其實一直變大，12-03 傍晚找到並修掉一個桌機原因（記錄畫布），手機未驗。Codex 檢查後撤回「音效不像原因」，「只載需要的模型」在最重回放幫助很小。閃退原因未證實。[Codex 檢查](plans/render-arch/diag/crash-review-codex.md) [長跑紀錄](plans/render-arch/diag/soak-iphone.md)
 - 12-03 整套閘門跑在 `06f7849a`：`e2e:ui` 的 touchmove 紅（既有）、`bench-gate` 的繪製次數紅（改前也紅），其餘全過；`capture-check`、`drape-check`、`drape-clip`、`xray-check` 也過。
 - 沙漠：只收了岩柱調暗。岩柱影子沒提交（見下面的問題）。單位補畫被否決。戰鬥中單位可讀性沒有改善。[第七輪結果](plans/render-arch/look/r7/RESULT.md)
 - 待清：`C:/Git/_wt_r3d_upload`（`feat/r3d-upload`，內容已收進 `feat/r3d-seams`），回 `main` 那輪拆。
@@ -17,8 +17,8 @@
 
 ## 2. 需要使用者回答
 
-- 手機實測結果：00017 的重載與長跑都沒過，00018 的 soak-ab 已過，重載待重測；之後測冷啟動、換場、長跑、最重回放。測完再決定最重回放的 FPS 門檻；記憶體超標、必須降畫質時才請使用者選。合併、push 另外問。
-- iPhone 系統紀錄已看，沒有蓋到兩次閃退；當時有別的遊戲佔大量記憶體。使用者 12-03：產品不能要求用戶先關其他 App，不做淨空手機的測試；目標是其他 App 開著也不閃退。桌機量到音樂全部解碼常駐（48 kHz 約 384 MB）。音樂已改成用到才解碼（148 MB，已部署在 00018）；飄字快取試過沒達標已撤回；頂點上傳少 63%、記錄畫布修正也已部署在 00018。下一步：手機重測 `?r3d=1&bench=reload`。Codex 與 agy 都建議直接上機，不再查桌機。[解讀](plans/render-arch/diag/soak-iphone.md)
+- 手機實測結果：00017 的重載與長跑都沒過，00018 的 soak-ab 兩趟、重載一趟都過；之後測冷啟動、換場、長跑、最重回放。測完再決定最重回放的 FPS 門檻；記憶體超標、必須降畫質時才請使用者選。合併、push 另外問。
+- iPhone 系統紀錄已看，沒有蓋到兩次閃退；當時有別的遊戲佔大量記憶體。使用者 12-03：產品不能要求用戶先關其他 App，不做淨空手機的測試；目標是其他 App 開著也不閃退。桌機量到音樂全部解碼常駐（48 kHz 約 384 MB）。音樂已改成用到才解碼（148 MB，已部署在 00018）；飄字快取試過沒達標已撤回；頂點上傳少 63%、記錄畫布修正也已部署在 00018。下一步：手機冷啟動三次與自己玩。Codex 與 agy 都建議直接上機，不再查桌機。[解讀](plans/render-arch/diag/soak-iphone.md)
 - 沙漠岩柱影子：使用者 12-03 同意先不加，等手機測完再談。[第七輪結果](plans/render-arch/look/r7/RESULT.md#影子為什麼沒有提交)
 - [行為樹編輯器 G5](plans/optimization-2026-11.md#g5-行為編輯器) 的設計還要和使用者討論。手動模式是否放復原按鈕，以及突進落點是否也算瞬移，還沒定。
 
