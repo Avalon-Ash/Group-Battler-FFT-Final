@@ -30,3 +30,14 @@ RE-RUN (tab went to the background, then reloaded; counted as evicted, not crash
 - 音效：程式只在 context 為 running 且解鎖後建節點，播完 disconnect，有 voice 上限。依程式判斷不像原因，沒在 iPhone 驗。
 - 最值得先查的是每幀頂點上傳量與重複開畫布；和 iPhone 閃退的因果都沒證實。
 - 探針 `tools/ui-e2e/out/soakmem.mjs`、`churn.mjs`（程式 clone，不進版控）；指令 `npm run perf:heavy -- --what=churn -- node tools/ui-e2e/out/churn.mjs`。
+
+### 獨立檢查與更正（12-03）
+
+全文：[Codex 報告](crash-review-codex.md)。Codex 沒拿到主席結論；session 紀錄裡 `diag/`、`HANDOFF.md` 只出現在檢查單本身。
+
+- 主席抽查對得上：`BridgeGeometry.ts:334-339` 每幀 8 份屬性整陣列重送（每格 400 B，含空的容量）；three 沒有 ranges 時整份送；`TerrainMesh.ts:286-290` 每幀 5 份；音效被搶佔時只斷 source、沒斷 gain／panner（`AudioEngine.ts:946-952`）。
+- 每幀 2.3 MB 的算法成立；來源容量 5,632 格是 Codex 反推，沒量。上面「頂點資料」應讀作「送進顯示卡緩衝區的資料」，主要推定是畫家橋。
+- 更正：桌機沒點畫面，音效仍持續建節點，所以「音效不像原因」撤回；iPhone 的解鎖狀態沒量。
+- 更正：「這場只載需要的模型」在 bench-40-ult 只少一個檔，約省 1.3 MB，不當這次的主要修法。
+- Codex 無法跑 git（回報 Not a git repository），兩版差異它沒看。
+- 閃退原因仍未證實，建議先補手機診斷。
