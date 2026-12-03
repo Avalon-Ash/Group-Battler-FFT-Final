@@ -3,7 +3,7 @@
 // ║  職責：engine/render3d/ 裡唯一知道「用的是哪一個 three     ║
 // ║        渲染器」的地方（開案書 §4.3）；場景圖不依賴它。     ║
 // ║        現在只有 WebGLRenderer ＋ pmndrs/postprocessing     ║
-// ║        （泛光、AgX 色調映射、多重取樣）。提供著色器暖機    ║
+// ║        （泛光、ACES 色調映射、多重取樣）。提供著色器暖機    ║
 // ║        （compileAsync、warmupRender）、program 計數探針，  ║
 // ║        以及換頁釋放用的 dispose（釋放合成器、渲染器並主動  ║
 // ║        丟棄 WebGL context）。                              ║
@@ -102,7 +102,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         passesFor = scene;
         composer.removeAllPasses();
         composer.addPass(new RenderPass(scene, camera));
-        const toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
+        const toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
         if (!bloomOn) {
             composer.addPass(new EffectPass(camera, toneMapping));
             return;
