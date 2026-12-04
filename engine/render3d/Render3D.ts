@@ -64,6 +64,7 @@ import { BridgeFrame } from '../renderers/bridge/BridgeFrame';
 import { readHazardDirectMode, type HazardCheckStats, type HazardDirectModeKind } from '../renderers/bridge/HazardEmit';
 import type { RenderPipeline } from '../renderers/RenderPipeline';
 import { getRenderDpr, isMemoryConstrainedDevice } from '../renderers/RenderQuality';
+import { GROUND_DECOR_NAME } from './scene/terrain/GroundDecor';
 import { obstacleSpriteStore } from '../renderers/grid/ObstacleSpriteStore';
 import { PART_LEDGER_OWNER, vfxPartStore } from '../renderers/vfxparts/VFXPartStore';
 import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
@@ -147,6 +148,8 @@ interface Render3DProbe {
     setMarkers(points: MarkerPoint[]): void;
     /** 畫家橋那一層畫不畫（只看地塊與單位的檢查用；預設畫） */
     setBridgeVisible(visible: boolean): void;
+    /** 地表小物件畫不畫（量測用：r3d:shots 量影子穩定度時先藏起來；地圖重建後恢復顯示） */
+    setDecorVisible(visible: boolean): void;
     /** 畫家橋整個跑不跑：關＝跳過記錄端 capture、橋的 sync 與提交（和 setBridgeVisible 不同，那個記錄照跑）；量測關橋上限用，預設開 */
     setBridgeEnabled(enabled: boolean): void;
     /** 3D 場景緩衝的寬高再乘這個倍率（量測像素量 vs 繪製成本用，預設 1）；只動緩衝，不動特效密度、零件尺寸級、橋的四邊形或畫質階層 */
@@ -604,6 +607,9 @@ export class Render3D {
             },
             setBridgeVisible: (visible) => {
                 this.bridge.group.visible = visible;
+            },
+            setDecorVisible: (visible) => {
+                this.terrain.group.traverse((o) => { if (o.name === GROUND_DECOR_NAME) o.visible = visible; });
             },
             setBufferScale: (scale) => {
                 this.bufferScale = Number.isFinite(scale) && scale > 0 ? scale : 1;

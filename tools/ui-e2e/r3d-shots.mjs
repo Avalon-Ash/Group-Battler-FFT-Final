@@ -655,23 +655,35 @@ async function checkShadow(biome) {
     result.calls = (await page.evaluate(() => window.__R3D__.info())).calls;
     const shadowBudget = await callBudget(biome);
     if (result.calls > shadowBudget) failures.push(`${biome}: shadow scene ${result.calls} draw calls > ${shadowBudget}`);
-    // 平移：鏡頭往右整數個畫面像素，後一張左移同樣的像素再比
+    // 平移：鏡頭往右整數個畫面像素，後一張左移同樣的像素再比。
+    // 量的是影子穩不穩，所以判紅那次先藏小物件（小圖的描邊與混色會一起被算進去）；開著時的數字另外印，只記錄不判紅（顧問與 Codex 12-04）
     const zoom = pillars.camera.zoom;
-    const camHome = await snapCamera({ dx: SHADOW_PROBE.PAN_PX / (DPR * zoom) });
-    for (let i = 0; i < SETTLE_SHOTS_MAX && (await changedPixels(await shotGl(), await shotGl())) !== 0; i++) await page.waitForTimeout(SETTLE_GAP_MS);
-    const glB = await shotGl(join(out, `${biome}_shadow_pan_gl.png`));
-    const moved = await raw(glB);
-    const w = shot.info.width, h = shot.info.height;
-    let region = 0, differing = 0;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w - SHADOW_PROBE.PAN_PX; x++) {
-        if (!pillars.region.some((p) => ((x - p.x) / p.rx) ** 2 + ((y - p.y) / p.ry) ** 2 <= 1)) continue;
-        region++;
-        const ia = (y * w + x + SHADOW_PROBE.PAN_PX) * 3, ib = (y * w + x) * 3;
-        if (Math.abs(shot.data[ia] - moved.data[ib]) > SHADOW_PROBE.PAN_CHANNEL_TOL || Math.abs(shot.data[ia + 1] - moved.data[ib + 1]) > SHADOW_PROBE.PAN_CHANNEL_TOL || Math.abs(shot.data[ia + 2] - moved.data[ib + 2]) > SHADOW_PROBE.PAN_CHANNEL_TOL) differing++;
-    }
-    result.panRegionPx = region;
-    result.panDiffRatio = region ? Math.round((differing / region) * 10000) / 10000 : NaN;
-    if (!(region > 0)) failures.push(`${biome}: pan region is empty`);
+    const settle = async () => { for (let i = 0; i < SETTLE_SHOTS_MAX && (await changedPixels(await shotGl(), await shotGl())) !== 0; i++) await page.waitForTimeout(SETTLE_GAP_MS); };
+    const panRatio = async (base, savePath) => {
+        const camAfter = await snapCamera({ dx: SHADOW_PROBE.PAN_PX / (DPR * zoom) });
+        await settle();
+        const moved = await raw(await shotGl(savePath));
+        const w = base.info.width, h = base.info.height;
+        let region = 0, differing = 0;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w - SHADOW_PROBE.PAN_PX; x++) {
+            if (!pillars.region.some((p) => ((x - p.x) / p.rx) ** 2 + ((y - p.y) / p.ry) ** 2 <= 1)) continue;
+            region++;
+            const ia = (y * w + x + SHADOW_PROBE.PAN_PX) * 3, ib = (y * w + x) * 3;
+            if (Math.abs(base.data[ia] - moved.data[ib]) > SHADOW_PROBE.PAN_CHANNEL_TOL || Math.abs(base.data[ia + 1] - moved.data[ib + 1]) > SHADOW_PROBE.PAN_CHANNEL_TOL || Math.abs(base.data[ia + 2] - moved.data[ib + 2]) > SHADOW_PROBE.PAN_CHANNEL_TOL) differing++;
+        }
+        return { camAfter, region, ratio: region ? Math.round((differing / region) * 10000) / 10000 : NaN };
+    };
+    result.panDiffWithDecor = (await panRatio(shot, join(out, `${biome}_shadow_pan_decor_gl.png`))).ratio;
+    await snapCamera({ dx: -SHADOW_PROBE.PAN_PX / (DPR * zoom) });
+    await page.evaluate(() => window.__R3D__.setDecorVisible(false));
+    await settle();
+    const bare = await raw(await shotGl(join(out, `${biome}_shadow_nodecor_gl.png`)));
+    const pan = await panRatio(bare, join(out, `${biome}_shadow_pan_gl.png`));
+    await page.evaluate(() => window.__R3D__.setDecorVisible(true));
+    const camHome = pan.camAfter;
+    result.panRegionPx = pan.region;
+    result.panDiffRatio = pan.ratio;
+    if (!(pan.region > 0)) failures.push(`${biome}: pan region is empty`);
     else if (!(result.panDiffRatio < PAN_DIFF_MAX)) failures.push(`${biome}: pan by ${SHADOW_PROBE.PAN_PX}px changed ${(result.panDiffRatio * 100).toFixed(2)}% of the shadow region (>= ${PAN_DIFF_MAX * 100}%)`);
     // 拉近一張給人看（影子邊緣的階梯在拉近時才看得出來；不量）：對準第一個影子格，再把鏡頭放回原位（剖面的畫面座標是在原位算的）
     const home = { x: camHome.x - SHADOW_PROBE.PAN_PX / (DPR * zoom), y: camHome.y, zoom: camHome.zoom };
@@ -766,7 +778,7 @@ for (const biome of biomes) {
     const shadow = await checkShadow(biome);
     (report.biomes[biome] ??= {}).shadow = shadow;
     const edges = shadow.edges.map((x) => (x.found && x.valid ? `${x.widthPx}px/dd${x.drawdown}` : x.found ? 'no-edge' : 'none')).join(',');
-    console.log(`[r3d-shots] ${biome}: shadow ${shadow.shadowLuma} (${shadow.shadowTiles}) / lit ${shadow.litLuma} (${shadow.litTiles}) = ${shadow.ratio}, shadow std ${shadow.shadowStd}, edge width ${edges}, pan diff ${shadow.panDiffRatio} of ${shadow.panRegionPx} px, calls ${shadow.calls}`);
+    console.log(`[r3d-shots] ${biome}: shadow ${shadow.shadowLuma} (${shadow.shadowTiles}) / lit ${shadow.litLuma} (${shadow.litTiles}) = ${shadow.ratio}, shadow std ${shadow.shadowStd}, edge width ${edges}, pan diff ${shadow.panDiffRatio} of ${shadow.panRegionPx} px (with decor ${shadow.panDiffWithDecor}, not judged), calls ${shadow.calls}`);
 }
 if (shadowOnly) {
     report.failures = failures;

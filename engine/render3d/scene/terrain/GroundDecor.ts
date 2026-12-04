@@ -34,6 +34,9 @@ const DECOR_MIN_ALPHA = R3D_GROUND_DECOR.ALPHA_CUT.toFixed(3);
 /** sRGB 編碼的近似指數（把舊版在 sRGB 上乘的曝光換成線性倍率） */
 const SRGB_GAMMA = 2.2;
 
+/** 小物件網格的名字（探針與測試用它找） */
+export const GROUND_DECOR_NAME = 'groundDecor';
+
 interface Placement { x: number; y: number; type: string; scale: number; frame: number }
 
 /** 擺放與選圖：和舊版同一套（草＝TerrainLoopAtlas.bakeGrassDecor，其他＝TerrainRenderer.paintStaticDecor） */
@@ -180,7 +183,7 @@ export class GroundDecor {
         this.material.color.setScalar(groundDecorGain(biome));
         this.bindTexture();
         const mesh = new GroundDecorMesh(built.geometry, this.material, 0);
-        mesh.name = 'groundDecor';
+        mesh.name = GROUND_DECOR_NAME;
         mesh.frustumCulled = false;
         mesh.receiveShadow = true;
         mesh.renderOrder = R3D_GROUND_DECOR.RENDER_ORDER;
