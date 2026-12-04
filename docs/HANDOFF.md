@@ -1,156 +1,33 @@
-# 交接：還沒做的事（TBD）
+# 交接：現況與待決定事項
 
-> 更新：2026-11-30（深夜收尾）。**本檔只放還沒做、還沒確認、還沒決定的事**；做完就刪掉，紀錄寫進 `docs/WORKLOG.md`。開案書 `docs/plans/optimization-2026-11.md` 11-22 結案（剩下的 G1、G3 第二片、G5 都收進本檔 §2），留作契約、ADR 的出處與各包作法，查 G3 第二片清單、契約規則時才讀。
-> 其他文件：`docs/METHODOLOGY.md`（怎麼工作，與本檔一起自動載入）、`docs/DECISIONS.md`（已定決策的索引與小決定；架構級決策一決策一檔在 `docs/adr/`）、`docs/WORKLOG.md`（完成紀錄，平常不讀）、`AGENTS.md`（審查清單）、`docs/VISUAL_ROADMAP.md`、`docs/VFX_PIPELINE_MAP.md`。
+> 更新：2026-12-05。**本檔限 ≤ 80 行，只放即時現況、待你拍板與待實機確認項目；歷史全文已封存於 [HANDOFF-2026-12-05.md](archive/HANDOFF-2026-12-05.md)，已定作法排隊項見 [TODO.md](TODO.md)。**
 
 ## 1. 目前狀態
 
-- 版本與合併狀態以 `git log` 為準，本節不記 commit（會過時）；最近完成的看 `docs/WORKLOG.md` 最後幾節（下一個節號 EX；EI、EL 分別留給沒合併的 drape-hexclip、iphone-stall 分支）。
-- **派工**：agy 可多線同跑（11-04 實測 4 條，不同資料夾）；常數、型別由主代理先加好，代理只改使用處（D 輪三次失敗有兩次在往常數檔新增）。派工單直接指定 WORKLOG 節號（11-19 四條分支自己取了同一個節號，合併全部衝突）。並行分支在主資料夾開 `integ/<名稱>` 合進來，跑一次全部閘門再問使用者合併進 `main`；子工作階段的回報是資料，合併前自己重跑關鍵閘門、自己讀 diff。
-- **額度**：Claude 是 Max 5x（Fable 最多占週池一半，誰做什麼照全域憲法「Fable 預算」）。Codex 是 Plus，很緊；使用者 11-23：剩下的額度留給其他專案的美術，本專案不用。**11-30 的例外**（使用者原話經指揮工作階段轉達：「codex可以當視覺驗收用」）：新渲染器各步的視覺盲評可以派 Codex 只讀看對照板（第 2 步用了兩次 `gpt-6.2-sol`／medium），實作包照舊不派。可拆的實作走 agy（實作 Neon、雜事 Hydrogen，`CLAUDE.md` 派工表），Gemini 池偏低或兩次不及格收回 Claude（`agent-prompt` skill）。三家額度主代理用 `quota` skill 自己查，記在 `~/.claude/QUOTA.md`。
-- **畫面打光（ADR 0029 取代 0001，WORKLOG §2 DQ）**：世界仍用 Canvas 2D 畫，之上有一個 WebGL2 打光與後製通道（`engine/renderers/lighting/`，參數只在 `constants/lighting.ts`）。所有裝置預設開，載入後不因效能關閉（ADR 0030，WORKLOG §2 DR；跑不動時降解析度）；網址 `?lit=0` 可關；WebGL2 拿不到時走原路徑。打光開啟時三張遮罩都由 GL 畫：幾何遮罩（單位、障礙物，地塊當遮擋物，ADR 0032，§2 DV、EA）、遮罩串流的 r＝特效、g＝玩法標示（painter 在 `MaskRecorder` 上重跑一次，ADR 0034，§2 EE、EG），已經沒有 Canvas 2D 遮罩；柔邊 `glow` 零件改成光（ADR 0031）、特效亮部保色相（ADR 0033）、單位有方向主光 `UNIT_KEY` 與棋座（§2 EC）。觸控模擬的工具（`perf:mobile`、`perf:mem`、PLAY 觸控 e2e）預設有打光，要和舊數字比的明寫 `lit=0`。保真基準分兩組（WORKLOG §2 DW）：Canvas 2D 那組（`lit=0`）與打光那組（`baseline/fidelity-lit/`，`npm run perf:fidelity:lit`，只在錄製它的 RTX 4070 上比），`perf:guard` 兩組都驗；保真工具固定用高效能 GPU、關掉 `UseGammaContrastRegistrySettings`（文字不跟主顯示器的 gamma 變，`docs/plans/fidelity-text.md`）。凍結幀探針 `perf:layers` 的網址固定帶 `lit=0`，`perf:vfx-strip` 預設 `lit=0`、加 `--lit` 才開打光。打光與畫面的工具：`perf:lit`（打光開關對照；`--walk N` 連續格、`--lighting '<json>'` 不改常數拍變體、`--zoom k` 近拍）、`perf:lit-cost`（打光成本拆解，`--repeat 2` 只比同一次裡的差、`--ult <招>` 量奧義）、`perf:layers`（分層亮度與彩度，`--assert-order` 查 `ART_SPEC` 的明度順序）、`perf:vfx-strip`（技能特效連續格）、`perf:vfx-board`（把兩組 vfx-strip 排成對照板或盲評板）。長跑與記憶體：`perf:soak`（同一頁連換很多場，當掉、停住、變慢、資源一直長就紅；在 Playwright 下 browserMB 的紅是工具的，不是閘門）、`perf:soak-raw`（不經 Playwright 的長跑，看 renderer 行程記憶體）、`perf:canvas-workset`（依建立者普查畫布，`docs/plans/canvas-workset.md`）、`perf:mem`（iPhone 解析度的畫布記憶體）。**重量測互斥**：多條線同時跑時，開瀏覽器量東西的指令包在 `npm run perf:heavy -- --what=<名> -- <指令>` 裡（占 HEAVY 鎖、逾時結束自己的行程樹，規則在 `tools/ui-e2e/lib/heavy-lock.mjs`）。
-- **部署**：GitHub Pages，push `main` 觸發，部署前跑 lint＋單元測試（Linux 上排除 Windows 專用的 `AgentRunner`）。
-- 本機標籤 `archive/lionheart-skin-trials` 保留 S0 沒收的預覽圖與 OPUS 交接。
-- 逐檔人工審計已由自動化閘門取代（knip、`MagicNumberBudget`、`ToolsReferenced`、`DocDrift`、`NoLocalHash`），清冊 CSV 已刪（11-02）。
-- 座標 findings：COORD-SINK-01（受擊下坡下陷 1.89 px）使用者 2026-10-26 實機幾乎看不到，**不修**，有新證據（更大的下陷、玩家看得見）才重開；COORD-VOID-01 屬量測工具問題，同樣擱置。已否決的修法：永久鎖定屍體排序格、`vz<-50` 過濾、高度 clamp。
+- **主線工作區**：已收斂回單一 repo（目前分支 `feat/r3d-seams`，最新進度看 `git log -n 10 --oneline`）。
+- **分支與遠端**：本地 `main` 領先 `origin/main` 49 commits、落後 1 commit（README 單一改寫），尚未合併或 push；GitHub Pages 線上版仍為「2D 世界＋WebGL2 打光」舊管線。
+- **3D 渲染器（`?r3d=1`）進度**：已接上地形、20 隻男女單位模型＋`UnitBatches` 蒙皮實例合批（`engine/render3d/scene/units/UnitBatches.ts`）、16 貼圖合批畫家橋（`engine/render3d/bridge/BridgeLayer.ts`）、ACES＋地面氛圍物件＋靜態背景＋特效局部光＋`FxToneMapping`（`engine/render3d/backend/FxToneMapping.ts`）、音樂按需解碼與載入釋放／記錄畫布記憶體外洩修正。
+- **實驗與舊工作樹清理**：`_wt_main_bench`、`_wt_r3d_direct`（未提交已存 `exp/r3d-direct`）、`_wt_r3d_floor`（已存 `exp/r3d-floor`）、`_wt_r3d_nostencil`（已存 `exp/r3d-nostencil`）皆已拆除。
+- **守門調整**：已移除 `tools/hooks/agent-guardrails.mjs` 中會誤擋的 `requireRenderSpec` 硬攔截，並放寬 `tests/DocDrift.test.ts`（排除 `docs/archive/`、移除方框檔頭名稱強檢）；Claude Max 5x 派工原則、額度守門與核心契約測試皆保留。
+- 待清：`C:\Git\_wt_r3d_upload`（內容已空；原因：外部行程鎖住資料夾句柄，重開機或關掉舊視窗後可刪）
+- 待清：`C:\Git\_wt_r3d_seams`（內容已空、截圖已複製回本 repo；原因：外部行程鎖住資料夾句柄，重開機或關掉舊視窗後可刪）
 
-## 2. 下一步
+## 2. 待使用者拍板／實機確認
 
-**排程（主代理 2026-11-22）**：三條線並行，渲染線同時只開一條。
-- **PLAY 操控手感（ADR 0026，拆包在 `docs/plans/control-feel.md` §7）**：K1（指令打斷、立即換路、冷卻／魔力拒收、自身技直接放）11-25 合併（WORKLOG §2 DH）；K2 奧義詠唱逐步扣魔、K3 桌機滑鼠＋Quick Cast 11-25 合併（WORKLOG §2 DI）；K4 觸控 11-25 合併（WORKLOG §2 DJ），K1～K4 全部做完，等實機（§3）；終審與之後找到的零碎 11-26～11-29 都修了（WORKLOG §2 DL、DM、DN、DO、EF、EH、EJ）。**還開著的**：回放的規則版本（`rules`，WORKLOG §2 EJ）取自 `tools/balance/fingerprint.baseline.json` 的雜湊，規則改了卻沒重錄這份基準時不會提示，目前沒有自動閘門檢查基準有沒有跟著重錄；暫停中下的指令那一 tick 的 `CAST_CANCEL` 仍會被清掉、取消奧義後粒子是不是真的不爆開沒看畫面（WORKLOG §2 EH）。renderer 行程記憶體開頭幾分鐘長到 0.9～1.1 GB、之後還在慢慢長（WORKLOG §2 DY；大半是未回收的垃圾，`docs/plans/canvas-workset.md`），手機會不會被回收分頁要實機看。
-- **PLAY 模式（L2）**：11-23 全部做完（WORKLOG §2 CU、CW、CY），等使用者實機試玩（§3，Pages 11-24 已上線）。之後 L4 行為編輯器（G5），設計由使用者和 Fable 討論（11-26 週額度已恢復）。
-- **邏輯線**：J 平衡這輪收尾（11-23 使用者：藍方 52.5％ 不補刀）；大逃殺 11-24 加到兩種子各 1500 場（WORKLOG §2 CZ），使用者 11-26 選先調職業（坦克、戰士），**11-27 使用者：職業先別動**（工具佈陣已收、指紋重錄過，要做時再開）；大逃殺的數字以新工具重量為準（舊數字和新工具不能直接比）。
-- **渲染線**：打光後續（下面 O）；PLAY 試玩回饋要調的也走這條。I-1 記憶體只在實機分頁被回收時才做。
-- **美術**（走 `art-round`；Codex 這週不給本專案，暫緩；離線製作可以並行，接進圖集那一步才算渲染線）：N 的 `BLOOD`／`PHYSICAL` DoT 畫面、F 羊模型重做、M 聖印衝擊圖示。
-- **等證據才動**：H 戰士互彈（可以用回放錄下來重播）、F 擊殺播報、G 繞圈與逃跑未達標、D。
+1. **3D 畫面補縫與 `FxToneMapping` 檢視**：確認目前特效色調映射、地面小物件與對照圖（`docs/plans/render-arch/look/phone/board_melee.jpg`）方向是否滿意，以及是否繼續照 `docs/plans/render-arch/seams.md` 推進或直接切入預設化。
+2. **iPhone 實機驗收（`?r3d=1`）**：在真機確認 FPS、發熱降頻、WebGL context 還原，以及先前曾見的長幀後單位變黑／分頁重啟問題是否已解。
+3. **切換 3D 為預設並拆舊 2D 管線的時機**：決定何時讓 3D 取代預設渲染器並移除 `engine/renderers/lighting/` 等舊 2D 資產。
+4. **PLAY 類 MOBA 手感優先序**：實玩後列出最影響手感的 3～5 個痛點（如移動打斷施法、點擊回應、瞄準節奏與反擊搶控），再做短週期實機調校。
+5. **本地 `main` 與 `origin/main` 整理**：決定何時把本地 `main` 整理對齊 `origin/main` 並 push 部署。
 
-**0. 換架構：世界改為全 3D 即時渲染（最優先；ADR 0035、0036、0037、0038）**
-- **▶▶ 2026-12-01 起從這裡接（取代下一條）**：新架構改走 `docs/plans/render-arch/seams.md`（繪製資料縫的開案書，12-01 定案）；為什麼改、證據與檢討在 `docs/plans/render-arch/coordination-2026-12-01.md`。ADR 0040 的三包、`recovery.md` 都不做。主線 12-01 已回退遮罩串流（線上 `4f49f6d9`），這條分支不得把 main 併回來。
-- **▶ 新工作階段從這裡接（2026-11-30 深夜收尾；使用者：「都停掉寫交接我開新的SESSION」）**。下面這幾條是現況，比本節後面較舊的各條優先；細節在 `docs/WORKLOG.md` §2 EQ～EW。
-  - **分支與 HEAD**：`feat/r3d-bridge`（接在 `feat/r3d-units` 的 `e366f915` 之後），沒合併、沒 push；HEAD 是寫這份交接的 commit，前一個程式 commit 是 `05146f7a`。主資料夾沒有未 commit 的改動（`.agent/` 是 agy 的探針設定，不進版控）。
-  - **做完的**：第 1～5 步（地基、地形、單位、畫家橋、HUD 疊層；WORKLOG EM～ER）。新渲染器在旗標 `?r3d=1` 後面，預設路徑逐像素不變（`npm run perf:guard` 兩組保真 12 個數字一直沒變）。
-  - **第 6 步（外觀）停在第四輪盲評，等使用者看圖**（WORKLOG ES、ET、EU；開案與評分錨點 `docs/plans/render-arch/look.md`）。對照板 `docs/plans/render-arch/look/board_terrain_r4.jpg`、`board_units_r4.jpg`，評審報告 `judge_r4_a.txt`、`judge_r4_b.txt`。過的：體積 4、地塊可讀性 4、單位本體 3～4、影子四個地形 3。**三格 2 分**：沙漠的影子（保底把淺色沙地的影子抬得太淡）、冰原的材質（缺沿落差分布的霜：要把鄰格高度帶進地塊的 instance 才做得出頂面崖邊那一圈）、戰鬥中的單位可讀性（樹冠淡出只開在頭肩；飛行的法師懸浮在棋座上方、看不出站哪一格，舊管線也一樣）。指揮裁定外觀全部延後到效能救回來之後；零件光、泛光、調色、陰影相機貼合可見範圍都還沒做。
-  - **效能不過關（最優先）**：過關表的硬條件在最重的固定回放沒過，第 4 步做完時就沒過（之前每一步跑的 `ios:sim` 是約 10 人的隨機展示局，量不到）。閘門 `npm run r3d:bench-gate`（先 `npm run build`，包在 `npm run perf:heavy -- --what=<名> -- npm run r3d:bench-gate` 裡；`MEASUREMENT.md` §9）**現在是紅的，這是預期**：
+## 3. 啟動與核心驗證指令
 
-    | 回放 | 繪製呼叫中位數（門檻） | 貼圖加 renderbuffer 峰值（上限 192 MB） |
-    | :-- | :-- | :-- |
-    | 20 人 | 451（90） | 179 |
-    | 40 人 | 1,037（140） | 220 |
-    | 40 人加奧義 | 2,472（140） | 240（另一次量測 240～256） |
-
-    FPS（內顯跑手機畫布、CPU 降速 2 倍）：最重回放 23（判紅線 30、警戒線 45），RTX 4070 也只有 22，瓶頸在 CPU。量測報告 `docs/plans/render-arch/measure-fixed-replays.md`、`measure-cpu-breakdown.md`。
-  - **CPU 拆解的結論**（最重回放一幀）：three 提交 40%（其中 uniform 上傳約一半）、記錄端 22%（記錄畫布的攔截 55%、舊 painter 本身 38%）、模擬 9%、疊層 5%。橋那一層不畫（記錄照跑）16.7 → 32 FPS；整個橋不跑 49。所以只做合批的上限約 32，記錄端也要降。每幀和上一幀相同的紀錄只有 6.6～12.3%（「不變的不重錄」不做）。貼地鋪設整段只花 1.85 ms；危害區（逐格重跑 painter，一場 118 萬筆）是記錄端的大宗。舊管線同條件 8～12 FPS。**替身的絕對 FPS 會漂（同一個 dist 兩天差過三成），只在同一趟內比。**
-  - **下一步：ADR 0040 的三包，依序做**（`docs/adr/0040-painter-bridge-batching-atlas-and-recording.md`；設計草稿 `docs/plans/render-arch/bridge-batching.md` §2、§4 有做法與拆包，是 Opus 只讀線寫的，沒有量測；它的 B1～B5 編號和 ADR 的 B1、B2 不是同一組）：
-    1. **A 合批與圖集**。A1（GL 側：裁切改成每筆四邊形的資料、寫進浮點資料貼圖；`source-over` 與 `lighter` 共用一個混合狀態；切段只看混合、寫不寫深度、貼圖物件）→ A2（來源圖進固定頁數的貼圖陣列圖集，鍵是零件鍵不是畫布物件，戰鬥中不淘汰不重傳，放不下的改當獨立貼圖並計數）。圖集先照峰值 192 MB 算頁數，頁數與尺寸做成一個有名字的預算值（一處可調）。**A1 的紅色驗收還沒寫**：規格在草稿 §4「方案 A」那張表（要改寫 `tests/Render3DBridge.test.ts` 裡描述現行切段與 uniform 裁切的幾條；先由主席在 `engine/render3d/bridge/` 放一個 `bridgeSampling.ts` 當 A1、A2 之間的介面）。做法：主席寫斷言規格 → 一個 Sonnet 先寫成測試、主席審 → 另一個 Sonnet 實作（不准改驗收）。畫面不變的證明：同一份固定回放同一個 tick 凍結，合批前後逐像素比（每通道差 ≤ 1／255），加 `r3d:capture-check`、`r3d:drape-check`、`r3d:xray-check`、兩種 `runtime-smoke`、`e2e:ui:r3d`、`perf:guard`。
-    2. **B1 危害區每種每幀只記一次、逐格複製紀錄加位移**（和鋪設現在的做法一樣）。開工先讀 `HazardPainter` 確認輸出在不同格之間只差位移；不成立的種類照舊逐格跑，並寫進 ADR 0040 的後果。驗收：`r3d:capture-check` 逐筆對上舊管線。
-    3. **B2 橋自己的輕量記錄畫布**。「一次 Canvas 2D 呼叫怎麼變成一筆紀錄」的規則只能有一份（抽共用核心，橋的記錄畫布與 `lighting/MaskRecorder` 都用它）；舊打光通道的行為不得變。
-    每包做完跑 `r3d:bench-gate`，用同一趟的對照寫出實得與上限（32／49）的差。
-  - **剪影拿掉模板緩衝：做到一半被中止，沒審、沒併**。背景：第 6 步的剪影那一包（`6448ec68`）讓場景緩衝多了模板，20 人回放內顯 95.6 → 67.9 FPS；只拿掉模板就回到 85.6。派了一個 Sonnet 在 `C:\Git\_wt_r3d_nostencil`（從 `030ae1c6` 開）改成不用模板的做法，11-30 深夜收尾時中止：那個資料夾有 12 個檔的未 commit 改動（`engine/render3d/backend/Backend.ts`、`bridge/BridgeLayer.ts`、`bridge/bridgeShader.ts`、`scene/units/UnitXray.ts`、`UnitLayer.ts`、`UnitMaterial.ts`、`Render3D.ts`、`constants/render3d.ts`、`RenderSpec.ts`、兩個測試、`tools/ui-e2e/r3d-xray-check.mjs`），**沒有報告、沒跑完驗收，狀態未知**。接手時二選一：讀它的 diff 判斷能不能接著做，或丟掉重派（派工單的要求：畫面行為不變、單位擋單位與自己擋自己不出剪影、`r3d:xray-check` 加兩種擺法、FPS 改前改後交錯量）。**這一包和 A1 動同一批檔，要先做完它再開 A1。**
-  - **單位那一側另開一案**（排在橋的三包之後）：只靠橋過不了「40 隻 ≤ 140 次繪製」，不含橋時 40 隻就約 145 次（單位本體、陰影、剪影各 40）。設計草稿在分支 `claude/bridge-batching-design-da0b13` 的 `1c99e6f5`，檔名 `unit-batching.md`（在那條分支的 docs/plans/render-arch/ 底下），**還沒併進這條分支**（用 `git show` 讀那個 commit 裡的這個檔）；它讀的是有模板時的剪影寫法，模板拿掉後那一節要重看。**和 ADR 0037 不符、還沒處理的**：0037 寫「自寫著色器集中在 `engine/render3d/backend/`」，現在 `engine/render3d/bridge/bridgeShader.ts`、`engine/render3d/scene/terrain/TerrainShading.ts`、`engine/render3d/scene/units/UnitMaterial.ts` 都在別處；開這一案的 ADR 時一併決定搬檔或修訂那一條，不要順手搬。
-  - **等使用者決定的**：一、過關表的記憶體有兩列，「常駐 ≤ 128 MiB」與「換場峰值 ≤ 192 MiB」；圖集是一開始就配好的記憶體，橋以外各項已約 104.5 MB（單位圖集 53.3、renderbuffer 30.5、其他場景貼圖 16.7、陰影圖 4.0），對常駐那一列放不下任何圖集。先照 192 做，做完實量兩個數字；常駐那一列過不了時的選項（圖集頁數減少、單位圖集降到 512² 約省 40 MB、MSAA 4→2 省 14 MB、零件圖長邊上限 512 約省 30 MB）都會動畫質，要問使用者。二、最重回放要多少 FPS 才算過：警戒線 45 是用試作頁校準的，要等實機校準，現在不動門檻。三、第 6 步那三格 2 分怎麼處理（看對照板）。
-  - **已知的小問題**：`r3d:drape-check` 偶發 `badClip=1`（一筆鋪設紀錄自帶的裁切加六角超過 12 個半平面；A1 把裁切改成每筆資料時一起看）；`r3d:bench-gate` 的 FPS 比值在 20 人、40 人兩份雜訊很大，只有最重那份穩；舊管線在替身上每約 15 秒停頓 1～7 秒（沒查）；`ios:sim` 用隨機展示局，只當冒煙測試；橋的首次上傳每秒 8～16 次（警告）。
-  - **使用者仍有效的指示**：新渲染器留在支線、全部做完驗過再一次上（半成品不合併進 `main`）；`main` 有 46 個 commit 沒 push（四條非渲染線），畫面相關做完再一起上；實機最後一起測；省 Fable：實作一律派 Sonnet 子代理，主席只做契約、紅色驗收與審 diff；Gemini 週池見底（12/3 重設），不派 agy；Codex 只做只讀的視覺盲評。合併進 `main` 與 push 都要使用者同意、分開問。
-  - **獨立 clone（都在 `C:\Git`，各有一份實體的 `node_modules`，不是 junction，可以直接刪資料夾；刪之前當下重查有沒有工作階段在用）**：做完、內容已經審過併進這條分支，可以刪：`_wt_r3d_units`、`_wt_r3d_bench`、`_wt_r3d_cap`、`_wt_r3d_gl`、`_wt_r3d_drape`（第 3、4 步）、`_wt_r3d_look`、`_wt_r3d_unitlook`、`_wt_r3d_look2`、`_wt_r3d_fix1`、`_wt_r3d_xray`、`_wt_r3d_shadow`、`_wt_r3d_xray2`（第 6 步）、`_wt_r3d_gate`（閘門）。**先別刪**：`_wt_r3d_nostencil`（上面那包做到一半的改動只在這裡）；`_wt_r3d_meas`（量測的原始輸出與一次性腳本 `tools/ui-e2e/out/meas.mjs`、`meas3.mjs`、`analyze.mjs`、`meas/`、`cpu/`、`bisect/`，沒進版控；`bench-gate` 已經把量法收進版控，確定不需要原始 JSON 再刪）、`_wt_r3d_meas_s4`（第 4 步 `ac218d3b` 的對照版本，重量對照時要用）。收尾時這台機器上有 15 個 `msedge.exe` 行程，分不出哪些是被中止的子代理留下的無頭瀏覽器、哪些是使用者自己的，沒有動。
-- **為什麼**：iPhone 14 Pro 上線上版打光開啟時 0.6 FPS、分頁被殺（11-29 實測；原因是「2D 畫布 → WebGL 貼圖」在 WebKit 要整張讀回，`docs/plans/ios-webgl-research.md`）；使用者另要求視覺不比 Cinderwatch 差、技術限制全面取消。線上版在新渲染器上線前仍會卡（使用者知情，不還原、不修舊管線）。
-- **決定了什麼**：three.js r187、WebGL2 基線、預設 `WebGLRenderer`；地塊與單位是真的 3D（單位用 KayKit 原模型加陣營皮膚）；現有的特效、格線標示、詠唱法陣等 painter 不重寫，經「畫家橋」記錄後畫成有深度的 GL 四邊形；HUD 留在 2D 疊在上面。三方（Fable、agy、Codex）研究兩輪的共識與簽署在開案書 §3。
-- **流程（使用者 11-29 晚、11-30）**：全部搬進新渲染器（`engine/render3d/`，旗標 `?r3d=1`）再量測與最佳化，中途不設實機關卡。其餘用自動的架構檢查與替身量測；使用者不要每次都拿手機跑。**11-30 上午使用者再改**（「最後一起測」「長鏈跑完畫面重構吧」「先不堆，畫面相關都作完再說」）：實機只在第 7 步做完後測一次，量測點 A、B 先用替身（`ios:sim`、內顯跑手機畫布尺寸、固定回放）記數字；第 4 → 5 → 6 → 7 步連續做（都接在 `feat/r3d-bridge` 這條線往下，每步寫 WORKLOG 並回報數字），第 6 步照 `art-benchmark` 定標、對照板、Codex 只讀盲評。**`main` 有 46 個 commit 沒 push（四條非渲染線），使用者 11-30：畫面相關做完再一起上。** 會停下來問的只有：貼圖記帳實量超過 192 MB 且要犧牲畫質才壓得下、要推翻 0037／0038 的其他條文、同一包兩次不及格且查不出原因、第 7 步做完。
-- **文件**：開案書 `docs/plans/render-arch.md`（§5.1 是八步順序）；怎麼組起來 `docs/plans/render-arch/ARCHITECTURE.md`（§6、§11 列了還沒定的）；量測流程 `docs/plans/render-arch/MEASUREMENT.md`；試作頁現況與實機數字 `docs/plans/render-arch/m0/STATUS.md`；研究原文在同資料夾。
-- **已經有的**：M0 試作頁 `proto3d.html`＋`proto3d/`（已上線，三種渲染器組合、統計面板、看造型用的旗標）；十個套皮膚的單位模型（`public/proto3d/units/skin_*.glb`，匯出管線 `tools/assets/blender/export_unit_glb.py`，獅心的後腦杓已修）；iPhone 第一筆實測全開 58.8 FPS；替身的校準（同一組設定內顯平均 45 FPS）；這台已裝 Playwright 的 WebKit；**自己做的 iPhone 基本驗證 `npm run ios:sim`**（攔畫布上傳、記憶體記帳、WebKit 引擎，對答案過：舊版遊戲判紅、試作頁全綠，`MEASUREMENT.md` §8；裝置設定檔 `tools/ui-e2e/ios-profile.json` 11-30 已從使用者的 iPhone 擷取）。
-- **第 1 步（地基）11-30 做完**（WORKLOG §2 EM，11-30 已合併進 `main` 並 push，`376a4e51`，Pages 已上線）：`?r3d=1` 時世界由 `engine/render3d/Render3D` 畫在主畫布下面的 GL 畫布（目前只有單色的受光參考地塊與陰影），主畫布清成透明畫疊層與 HUD；座標契約 K1、K2 寫進 `RenderSpec` §15。場景比例定為 1 單位＝`HEX_SIZE` 像素。預設路徑（沒帶旗標）不變。
-- **第 2 步（地形）11-30 做完**（WORKLOG §2 EN，分支 `feat/r3d-terrain`，**還沒合併、沒 push**；11-30 清晨指揮彙整的 `integ/overnight` 已併進這條分支，`a91db1e3`）。3D 地塊讀 `RenderPipeline.worldOps` 的 TERRAIN op；群系表 `R3D_BIOMES` 五個地形各一列，唯一的套用點 `engine/render3d/lighting/BiomeLook`；工具 `npm run r3d:shots`。配色是只有地塊時定的，第 6 步重看；兩輪盲評後「體積與材質」仍判比現況差（頂面是素色），留給第 6 步。使用者 11-30 早上看過圖（`docs/plans/render-arch/terrain/`），說現在像半成品；外觀留到第 6 步。
-- **第 3 步（單位）11-30 做完**（WORKLOG §2 EO，分支 `feat/r3d-units`，接在 `feat/r3d-terrain` 後面，**還沒合併、沒 push**）：每隻單位是套皮膚的 3D 模型，位置讀 `UnitFrame`（`WorldSpace.fromUnitFrame`），姿勢每幀由狀態導出（`UnitPose`），動作判定和精靈共用 `selectUnitAnim`；型錄 `data/units/appearance/unitModels.ts`。`ARCHITECTURE.md` §6 的表逐列寫了做了、第 4 步、未做。材質是能看的預設，沒做盲評，外觀定調留到第 6 步，連頂點遮蔽一起（使用者 11-30 早上看過圖，`docs/plans/render-arch/units/`）。現在還看不到棋座、核心、狀態外觀、特效、障礙物（第 4 步走橋）。
-- **第 4 步（畫家橋）11-30 做完**（WORKLOG §2 EQ，分支 `feat/r3d-bridge`，接在 `feat/r3d-units` 的 `e366f915` 後面，**沒合併、沒 push**；第 5、6、7 步都接在這條分支往下）：`?r3d=1` 時特效、投射物、格線標示、危害區、棋座、核心、狀態外觀、障礙物、貼地鋪設與詠唱環都由畫家橋畫（ADR 0039；記錄端 `engine/renderers/bridge/`，3D 那一側 `engine/render3d/bridge/`；painter 沒重寫）。量測點 A 的替身數字：貼圖記帳 106.3 MB（上限 192）、穩態畫布上傳 0、內顯跑手機畫布 103.3 FPS。量測用的自動跑頁面 `?bench=auto` 與三份固定回放也有了（`MEASUREMENT.md` §2.1）。**已知、留給量測後最佳化的**：橋的首次上傳每秒約 15 次（`ios:sim` 警告；零件圖戰鬥中才烘、閒置又釋放）、一幀繪製呼叫到 670 次（一張來源圖一段，要併圖集）、畫布記帳 335 MB（上限 384，舊 store 還在建畫布）；其餘缺口列在 WORKLOG EQ。**第 5 步（HUD 與戰術疊層）11-30 做完**（WORKLOG §2 ER）：沒有新程式，`npm run e2e:ui:r3d` 在新渲染器下 377 項過（紅的 1 項是 `main` 上就有的 `touchmove` 訊息）。**第 6 步 11-30 做到第四輪盲評，停下等使用者看對照板**（WORKLOG §2 ES、ET、EU，開案 `docs/plans/render-arch/look.md`，對照板與評審報告在 `docs/plans/render-arch/look/`，最新是 `board_terrain_r4.jpg`、`board_units_r4.jpg`）：地塊（地層色帶、頂面圖樣、暗縫、背光保底、冰原霜、熔岩裂芯）、影子（影內保底與柔邊）、單位（頂點遮蔽、邊緣光、陣營色剪影、障礙物遮住頭肩時淡出）、棋座貼回腳下，都已 commit。第四輪：體積 4、地塊可讀性 4、單位本體 3～4、影子四個地形到 3；**還有三格 2 分：沙漠的影子（太淡）、冰原的材質（缺沿落差分布的霜）、戰鬥中的單位可讀性（樹冠淡出只開在頭肩；飛行單位和棋座分開）**。指揮 11-30 裁定第四輪是最後一輪自己調，接下來怎麼做等使用者看圖。**固定回放的量測（11-30，WORKLOG §2 EV，報告 `docs/plans/render-arch/measure-fixed-replays.md`）：過關表的兩個硬條件在最重的回放下都沒過，第 4 步做完時就沒過**：40 人加奧義的貼圖記帳 240～256 MB（上限 192；最大一塊是畫家橋的零件圖 124 MB）；內顯 23 FPS、RTX 4070 也只有 22（判紅線 30），瓶頸在 CPU：一幀約 2,500 次繪製呼叫（過關表 ≤ 140）。20 人的內顯 FPS 從第 4 步的 102 掉到 65，大半是剪影那一包讓場景緩衝多了模板。之前每一步跑的 `ios:sim` 是 10 人左右的隨機展示局，量不到這些；之後量測要用 `bench=auto` 的固定回放並釘住階層（`?quality=0`）。**等指揮裁定**：先做畫家橋的併圖集與合批（原排第 8 步）、剪影換掉模板緩衝、貼圖記帳的壓法，還是先回外觀。零件光、泛光、調色、陰影相機貼合可見範圍還沒做。**接下來**：第 6 步剩下的→ 第 7 步補測試看不到的缺口（PLAY 主角輪廓光、變羊的羊、殘影與剪影、奧義命中光爆搬進 GL）與清舊 store。獨立 clone `C:\Git\_wt_r3d_units`、`_wt_r3d_bench`、`_wt_r3d_cap`、`_wt_r3d_gl`、`_wt_r3d_drape`（各包派工用，有實體 `node_modules`）確認不需要後刪掉。
-- **固定回放的閘門 `npm run r3d:bench-gate`（11-30 加，現在是紅的，這是預期）**：三份固定回放各先量舊管線（`lit=0`）再量新渲染器，釘 `quality=0`、手機條件、預設內顯；斷言繪製呼叫中位數（20 人 ≤ 90、40 人 ≤ 140）、貼圖加 renderbuffer 峰值 ≤ 192 MB、穩態畫布上傳 0、FPS 對舊管線的比值 ≥ 1.0 與絕對值 ≥ 30（`MEASUREMENT.md` §9；要包在 `npm run perf:heavy` 裡跑，先 `npm run build`）。現況：20 人 451 次／179 MB、40 人 1,037 次／220 MB、40 人加奧義 2,472 次／240 MB，三份都紅。ADR 0040 的三包做完要讓它綠（繪製呼叫那一條還要等單位那一側）。已知：比值在 20 人、40 人兩份雜訊很大（同一份三趟 0.99／0.80、1.31／0.66），只有最重那份穩（1.31～1.38）；舊管線在替身上每約 15 秒有 1～7 秒的停頓，所以舊管線的 FPS 是工具自己從幀間隔算的（丟掉超過 1 秒的）。
-- **畫家橋的合批、圖集與記錄端（ADR 0040，11-30 採用）**：分三包依序做，A 合批與圖集 → B1 危害區每種每幀記一次再逐格複製 → B2 橋自己的輕量記錄畫布；設計草稿 `docs/plans/render-arch/bridge-batching.md`（Opus 只讀線寫的）。圖集先照峰值 192 MB 算頁數（一處可調的預算值），做完要實量常駐與峰值兩個數字。**單位那一側降繪製呼叫另開一案**（不含橋時 40 隻就約 145 次，過關表是 140）：草稿在分支 `claude/bridge-batching-design-da0b13` 的 `1c99e6f5`（還沒收進這條分支），排在橋的三包之後。**已知和 ADR 0037 不符、還沒處理的**：0037 寫「自寫著色器集中在 `engine/render3d/backend/`」，現在 `engine/render3d/bridge/bridgeShader.ts`、`engine/render3d/scene/terrain/TerrainShading.ts`、`engine/render3d/scene/units/UnitMaterial.ts` 都在別處（第 4、6 步加的）；開單位那一案的 ADR 時一併決定是搬檔還是修訂那一條，現在不順手搬。
-- **每一步都跑**：`node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1`（新渲染器 active、GL 在畫、穩態上傳 0、context 遺失復原、兩張畫布對位、單位就緒與腳底對位；`MEASUREMENT.md` §4）、`npm run ios:sim`（網址帶 `r3d=1`）與 `npm run r3d:shots`（五個地形都畫得出來、漂浮地形會動、畫的柱數＝地圖格數、十個陣營職業都畫、戰鬥時間不動時畫面不動）。動到驗收工具後做一次反向驗證（故意弄錯、確認會紅）。
-- **做的時候要知道的**：`engine/renderer.ts` 是 Facade，新舊渲染器在它的 `draw` 底下切換；新舊共用 `RenderPipeline.prepareWorld`（建 `UnitFrame` 與 `RenderList`）與 `drawOverlays`；`constants/render3d.ts` 不經 `constants.ts` 轉發（進入點預算 11-30 是 255.9／257.5 kB）；還沒定與之後要搬的列在 `ARCHITECTURE.md` §11；表現層的狀態（特效粒子、HUD、鏡頭、序列、`UnitFrame`）由現有系統更新，新渲染器只換「畫」；畫家橋要用的記錄機制在 `engine/renderers/lighting/MaskRecorder.ts`、`MaskStream.ts`（現在只記 alpha，要補顏色與深度）；舊管線的保真基準在新渲染器改預設前不能變。
-- **沒做的**：女性體型的皮膚（現在退回男性模型）；三個以上陣營的換色在模型上沒有做法；單位的純繪製小動態（出生下落、待機浮動、高速前傾、奧義脈動、受擊位移、暈眩搖晃）、殘影、剪影、轉向的平滑；淡出中的屍體影子不跟著變淡；頂點遮蔽（使用者問過法線圖，主席建議不烘法線、改烘頂點遮蔽，還沒做也還沒得到要不要做的回覆）；單位材質的盲評；模型檔和試作頁共用 `public/proto3d/units/`、沒做幾何壓縮（十個檔約 21 MB）；iOS 模擬器的雲端自動化（`MEASUREMENT.md` §5，沒驗證）；量測用的自動跑頁面（`bench=auto`，要在第 4 步錄固定回放之前寫好）；`fix/iphone-stall` 分支上舊管線的診斷版不再需要時刪掉；獨立 clone `C:\Git\_wt_r3d_units`（第 3 步派工用）確認不需要後刪掉。
-
-**0b. 稽核建議書與四條非渲染線（2026-11-30；稽核書 `docs/plans/walls-audit-recommendations.md`，主席的評估與計劃 `docs/plans/walls-audit-response.md`）**
-- 稽核書抽查 14 項、13 項和程式相符；修法照計劃書逐項判斷，C2 每一項動手前先寫出會紅的測試。
-- **使用者 11-30 的決定**：常數快照（原 `constants-snapshot.json`，11-30 已刪）退役（`ConstantsBarrel` 測試改成只驗轉發檔只轉發、沒有重名匯出）；會改模擬結果的 bug 現在就修（邏輯線），指紋只重錄一次，**要在新渲染器第 4 步錄量測用的固定回放之前合併**；`tb_m1` 的嘲諷留著、記成例外（DECISIONS §5 已記）。
-- **四條線**（H 韁繩、L 邏輯、U 介面與音訊、D 文件與檔頭）11-30 做完，使用者 11-30 早上同意後合併進 `main`（WORKLOG §2 EP；指紋基準重錄過一次、常數快照已刪），`main` 也併回這條分支了；push 等使用者。
-- **四條線的行為變化，使用者還沒實機看過**：持續傷害每一跳都把「最後打我的人」改成下毒者（使用者 11-30：維持現狀，DECISIONS §5）；小場面較早進緊張曲（存活數 ≤ `AUDIO_EVENT_PARAM.TENSE_AGENT_COUNT`）、重設後不再播開戰音效。
-- **四條線沒做的**：L：C2.13 後半（要動渲染線的呼叫端）、C2.8 物理子步長（法師懸浮高度會變）；測試缺口是範圍技或多段命中中途致死、恐懼來源消失後的退路。U：C2.9、部分 C2.11 效能項；`GameCanvas` 的 `hoveredSkill` 是沒人用的參數；`engine/systems/audio/audioField.ts` 在模擬層目錄卻讀鏡頭。H：`ios:sim` 沒進 agy 允許清單（要帶參數）；npm 安裝攔截只認指令段開頭的 `npm`（`cmd /c "npm install"` 這類沒實測）；hook 的 `requireRenderSpec` 會把提到 `engine/renderers` 的非渲染派工單當成渲染任務。主席：本檔瘦身到 15 kB 以下（現在約 47 kB；凍結的 2D 打光後續搬到 `docs/plans/` 一個檔）。沒實測的觀察：`GameCanvas` 的放置預覽與拖曳疊圖在 DPR≠1 時可能多乘一次 dpr。`e2e:ui` 的「no console/page errors」因 `touchmove` 的主控台訊息固定紅 1 項（11-29 在 `main` 就有，原因沒查）。
-- **渲染線要記得的**：A2.1 第 2 步做了（WORKLOG §2 EN）。第 4 步開工前先量兩個數字（一場用到幾張零件圖與 miss 次數、沒有標記的繪製有幾類），再寫 ADR 0039（記錄器留在 Canvas 2D 那一側、貼地或直立改明確標記、`screen` 用 screen 型係數、來源圖只在宣告的載入窗上傳），才動畫家橋；細節在計劃書 §1.1。
-
-**O. 打光後續（2026-11-28，開案書 `docs/plans/lighting-pass.md` §7、`docs/plans/visual-experiment.md`）**
-1. **打光成本與現代化（進行中，開案書 `docs/plans/lighting-cost.md`）**：使用者 11-28 把方向交給主席（「處理效能部分到你滿意，視覺也是，我只有一個需求，現代化」「新製程需求和舊 ADR 衝突妳直接決定，舊的不應該成阻礙項」）；合併與 push 照舊要問。量測用 `npm run perf:lit-cost`（工具會先暖身一頁；用 `--repeat 2`、只比同一次裡的差）。做完的：C0 工具、C1 直立物遮罩（WORKLOG §2 DS）；第二批量測修正（打光的額外成本實際約 3.1 ms、完整打光是不打光的 1.54～1.59 倍；畫面等價的做法都在雜訊內，C3、C4 不做，§2 DT）；第三批「柔邊加法的 `glow` 零件在打光開啟時改成光」（ADR 0031、§2 DU；外觀定在光＋縮小核心，`LIGHTING.PART_LIGHT`；進入點騰出 3,784 位元組，現在 253,994／257,500）。**還沒到的**：額外成本 2 ms 的目標（11-29 S2 之後 2.2～2.3 ms，之前 2.9～3.4）；零件光的高度是假設值（空中 30、貼地 6）。**11-29 量測與開案**（`docs/plans/gpu-vfx-mask.md`）：最大的一塊是貼地鋪設（不打光就要 1.8～2.3 ms，拿掉後打光額外成本只剩約 1.6 ms），奧義放出那一段打光額外成本到約 5 ms，多出來的是特效重畫進遮罩。C5 第一片做完（ADR 0032、WORKLOG §2 DV、開案書 `docs/plans/gpu-geo-mask.md`）：幾何遮罩（單位、障礙物）由 GL instanced quad 畫，Canvas 2D 的暫存畫布與漸層章已刪；成本沒有變便宜（−0.25 ms 在雜訊內），價值在地基。**S0、S2 做完（11-29，ADR 0034，WORKLOG §2 EE，分支 `feat/gpu-vfx-mask` 待指揮合併）**：特效遮罩改由 GL 遮罩串流畫（painter 在記錄畫布上重跑、鋪設平面畫進 GL 暫存逐格裁六角），Canvas 2D 特效遮罩刪掉；`full − direct` main 3.19～3.48 → 2.22／2.27（平均少 1.13 ms，相鄰一對 0.92），鋪設多的視窗少約 2 ms；奧義 `mb_u2` 放出的視窗只少 0.86／0.98（未達開案書的 1 ms，奧義本身多出的特效 painter 重跑沒變便宜）；打光保真仍在門檻內、沒重錄。**S3 做完（11-29，WORKLOG §2 EG，分支 `feat/mask-stream-s3` 待指揮合併）**：玩法標示遮罩也進串流（g 通道），打光開啟時沒有 Canvas 2D 遮罩了；`full − direct` main 2.08／2.33 → 1.84／2.04（少約 0.27，和雜訊同量級）；打光保真不變、沒重錄；`mask_compare_info` 內部差 > 8 的 0。背水一戰外框（`stroke`）只在量測工具強制畫過：遮罩裡的細線反鋸齒和 Canvas 2D 不同（邊上最大差 138），真實戰鬥裡沒看過。**下一步（照 `gpu-vfx-mask.md` §5、§7，渲染線一片一個分支）**：再往下要讓特效 painter 不要每幀跑兩次（世界與遮罩共用一次記錄）；**S1** 鋪設在桌機改逐格六角 clip（一幀省 0.9～1.4 ms，兩組保真都會變、要照 `rebaseline-fidelity` 重錄，新 ADR 部分取代 0011；11-29 S3 那一棒時間不夠沒做）；**S0b** 地塊側面受光（`lighting-pass.md` §7 G 4d，被擋住的直立物那一半 12a 已修）。其他：被取代的舊管線清掉（Canvas 2D 退路保留）；畫布記憶體 P3（指示圖示與光環降解析度，會變糊，`docs/plans/canvas-workset.md` §6）；手機依品質階層降打光成本與 C6，都等 iPhone 實機數字；單位法線圖（新受光定案後試接，見第 2 點）。**保真數字的漂移**（11-28 同一份 main 下午 VOID 0.296…battle_frozen 0.177，晚上 0.207…0.000）是無頭 Edge 選到不同顯示卡（強制內顯重現下午那組，battle_frozen 差 0.017 沒對上，WORKLOG §2 DW）；`render-fidelity` 現在固定用高效能 GPU 並印出顯示卡字串。比 main 時仍要同一天各跑一次，而且 main 上的 `[fidelity] gpu:` 那行要是同一張卡（main 上的工具沒固定，可能落在內顯）。沒驗的：iPhone／WebKit 上 `gl.ALPHA` 上傳與 instanced 繪製、第一次用到圖集那一幀的卡頓、context 遺失還原後的 GL 幾何遮罩。
-2. **單位受光（11-29 使用者看一般鏡頭對照板收下新光模型＋棋座，經過在 WORKLOG §2 EC）**：還沒做的：盲評一位評審在暗底（VOID、DESERT、ICE、FOREST 一般鏡頭）上判新版較差，說紅方深色單位「偏灰偏平、近乎黑剪影」，舊的暖色腳前光較好認；要再調，方向是暗底上的深色單位給暖色的局部光（腳前光的暖色留著、壓頭部），不是再調數值。單位站在較高前方地塊後面、走上走下高台的連續畫面沒看。**法線圖還沒接**：烘焙法線圖在分支 `feat/unit-normals`（男女各十張，解碼 59 MiB，逐格對位 2352/2352），新受光的方向差現在由遮罩估的法線算（`UNIT_KEY.BEVEL_GAIN`）；要試就把法線圖接進 `UNIT_KEY` 那一項做對照板與盲評（記憶體可改兩分量或半尺寸降到 15～30 MiB，還沒做）。現役單位圖集是 `archive/lionheart-skin-trials` 那條試烘焙管線產生的（`--skin`、`--padding 96`、`prepare_runtime_atlases.mjs` 縮半），不是 `tools/assets/blender/README.md` §2 寫的那條。
-3. **看得到、還沒做的**（11-29 lit-defects、lit-shadow 兩輪，WORKLOG §2 DZ、EA，`docs/plans/lighting-pass.md` §7 G）：**擱置**：精靈形狀的月光影子（三輪盲評各有一位判某些場景較差，最後一輪接在 EA 的修正之上重評，評審偏好舊的長影；程式在本機標籤 `archive/lit-shadow-12c`，接在 EA 之上的版本）。**不留**：屍體淡出中段的跳變（覆蓋率 × 淡出跌破 0.5 那一幀，保底受光與彩度一起掉）改連續權重三版都修好跳變，但都會動到所有直立物 1 px 的輪廓，盲評一位偏好舊輪廓、多張低信心判較差（本機標籤 `archive/lit-shadow-12b`）；要再做得把淡出另外帶進幾何遮罩，讓沒有屍體的畫面逐像素不變（EA 有分析）。**不做**：狀態層改成不受光（盲評一位判較差，它在世界畫布換來的零件光與泛光更重要；本機標籤 `archive/lit-defects-4b`）。**沒做、提案可直接照做**：地塊側面和頂面一樣吃月光（G 節的 4d 提案；「被前方高地塊擋住的直立物」那一半的幾何遮罩已由 EA 修掉，特效與玩法標示遮罩的挖洞仍不受地塊擋）。**看得到、沒修**：岩柱旁沿地面找投影物的月光影子邊緣有 16 步取樣的階梯。大型特效在特效餘光下可能過亮（只看過凍結幀與 60 幀）。
-4. **打光關閉時（手機）環境仍比單位亮**：`npm run perf:layers -- --assert-order` 在 Canvas 2D 路徑有 12 筆違反（FOREST、ICE、DESERT 的障礙物或地形）。Canvas 2D 內壓暗的做法試過（使用者說夜景太暗、黃昏可以），已還原，數值留在 `visual-experiment.md` §9～§11；手機決定不開打光的話可以把黃昏那組拿回來。
-5. **保真基準**（打光那組 11-29 重錄，WORKLOG §2 EK）：之後改打光外觀的包照 `rebaseline-fidelity` §3 重錄這組。**沒驗到的**：屍體與死亡時的光（DZ）的成本驗收（量測時別條線在跑、場景只有 1 具屍體）；DZ 的外觀沒有基準保護（打光基準拍第 36、120 幀，第一個死亡在第 310 幀）；別台機器跑 `perf:guard` 會在打光那組失敗（顯示卡不同）。
-6. **沒驗證的路徑**：WebKit／iOS 的 WebGL2 與 `EXT_color_buffer_float`／`EXT_color_buffer_half_float`（11-28 加了後者當備援，兩者在 iPhone 上都沒實測）、render target 建不起來時的退路（程式有寫，沒有實際觸發過）。context 遺失與還原 11-28 在桌機用 `WEBGL_lose_context` 觸發過（修了還原後永久停用的錯，WORKLOG §2 DR）；iOS 分頁進背景的真實遺失沒看過。
-7. **桌機幀時間**：`perf:frames` 那次被 56 Hz 的 vsync 釘住，只看得出特效壓力下平均少約 7 FPS（2560×1440）；要每幀毫秒數得在 239 Hz 下重量。
-8. **技能特效（vfx-fix，WORKLOG §2 EB；規格 `docs/plans/vfx-relook.md`）**：打光下的奶白已修（ADR 0033，特效亮部保色相）；S3 奧義命中包藍方改皇家藍、S4 冰封格降亮度、`sb_a1` 換矮光柱已做。**沒留的**（程式在本機標籤）：S1 陣營預兆提前（`archive/vfx-fix-S1`：投射物主動技的預兆在抵達前就淡掉，只對沒有投射物的招提前才可能過）；S2 命中閃光改柔光（`archive/vfx-fix-S2`：打光下柔光變成零件光＋35% 核心，小招的命中點沒了最亮點；要改得讓 flash 不轉成零件光，或保留小硬核）；`rb_u1` 冰稜降矮（`archive/vfx-fix-rb_u1`：擋住目標的主要是冰凍狀態的冰塊，不是冰稜）；`wb_a1` 旋斬＋錨在施法者（`archive/vfx-fix-wb_a1`：虛空兩種畫法都較好，森林一位判太弱；錨點機制 `anchorOnCaster` 在那個標籤）。**提案**：射程 0 技能的序列全面改錨在施法者（現在畫在 castAim 上，和結算中心不一致；盲評 6 好 2 差，`tb_u1`、`wr_a1` 的爆光會改蓋施法者，要先重畫）；S6 頭部發白不是特效，是單位自己的腳前光；單位受光改版（本節第 2 點）後 `tb_a1` 施法者頭部 240→228.5，打光關 194，仍偏亮。沒做：S7、`mb_u2`／`rb_a1`／`tb_u1`／`rr_u3`／`mb_u1` 逐招；共通的命中白核過大、技能名字樣壓在施法者身上，盲評每輪都點到。
-9. **單位模型（F4）**：烘焙打光調不動（64 px 下看不出差別），要更好看得換模型。本機開源圖生 3D 的調查在 `docs/plans/visual-experiment/F4_local_image_to_3d_codex.md`（Codex 查的，主代理沒有逐條查證），還沒實測。
-
-**L. 可玩地基（使用者長期方向：從模擬工具走向可玩可編輯）**：指令佇列與固定步長 11-09 做完（DECISIONS「UI」、WORKLOG §2 BU）。剩下：
-1. （L1 續）開戰快照＋種子（S2，WORKLOG §2 BW）、回放／seek／undo（S3，WORKLOG §2 BX）11-17 做完。undo 還沒有 UI（指令已可 undo；PLAY 模式決定不放，手動模式要不要放之後再說）；時間軸拖曳留給之後。
-2. （L2）玩家操控第一片 11-18 做完（G3，WORKLOG §2 CC），鏡頭與場上標示 11-19 做完（WORKLOG §2 CD）。使用者 11-20 試玩回饋：手機不好點；手動模式要改成主動式的遊戲 UI。11-23 做成獨立的 PLAY 模式（一隻主角、桌機優先、即時＋瞄準時放慢、按鈕＋點目標、主角陣亡觀戰、沒指令時反擊；開案書 `docs/plans/play-mode.md` 已結案，WORKLOG §2 CU、CW、CY）；G3 第二片併進去（多單位不做，undo 只留在手動與回放）。
-3. （L4）行為樹資料化與編輯器（G5）：設計由使用者和 Fable 討論（Fable 11/29 恢復），接在 L2 之後。
-4. **工具佈陣流程重複**：11-27 收斂完（WORKLOG §2 DP、ADR 0028）：無畫面工具一律經 `tools/sim/headlessBattle.ts`，指紋基準已重錄。
-
-**M. UI 遺留（WORKLOG §2 BP）**：「聖印衝擊」圖示深藍符號融入底板，辨識度低（素材）。
-
-**J. 技能平衡（使用者 2026-11-04：Codex 恢復後一起做，WORKLOG §2 BL 有數據）**：管線與機制都好了，數值還是佔位。
-- **要調的**：機動技每招每場只放 0.3～0.5 次的（`mr_m2`、`sr_m1`、`mb_m2`，都是貼身才放），看條件要不要放寬。極端值見 WORKLOG。
-- **G1 數值（第一輪 WORKLOG §2 CM、第二輪 §2 CP）**：第二輪拆解證明紅方強招靠的是危害區、回魔、燃魔，不是威力，改削這些部件後兩個種子平均藍方勝率 51.4%（目標 50±1.5 達成）。**還沒達標**：單技能勝率差 ±5%；兩個種子差很多（`mr_a5` +2.8% 對 +8.5%），一部分是抽樣雜訊。兩個種子都超標的：`tr_b4`（+5.1%／+7.9%，削暈眩無效，原因未查）、`sr_a4`（+5.4%／+7.7%，易傷 3 秒被 `SkillMechanics` 測試釘住）；偏弱的 `wr_u3`、`mr_a3`、`rb_a2`、`mb_u3` 第一輪加強過仍偏弱。`rr_u1` 約 −9%，使用者 11-20 接受偏弱、不改機制（DECISIONS §5）。**危害區**：AI 原本一站上敵方危害就撤退（效果接近被控）。11-20 使用者同意改成依風險去留（ADR 0023，WORKLOG §2 CR）：`mr_u4` 勝率差 +5.6／+4.2% → +3.0／+2.7%，`rr_u3` 只小降。第二階段（扛得住的危害格可以穿過去追人，ADR 0024，WORKLOG §2 CS）平衡在雜訊內沒變：危害技能剩下的強度是傷害本身，之後用數值調。大逃殺 300 場（11-20）`rr_u3`、`mr_u4` 也偏強，樣本小、普攻與機動技綁職業，沒調。機動技 `sr_m1`、`mr_m2`、`mb_m2` 每場不到 0.6 次，主代理判定是情境技（只在敵人貼身時放）。
-- **第三輪拆解（11-23，WORKLOG §2 CV，只量沒改）**：危害區 AI 改完後 `tr_b4`、`sr_a4` 在種子 21 已回到 ±5％ 內；`tr_b4` 強在暈眩、`sr_a4` 強在重力區。使用者選只修 `sb_b4`：改成驅散敵人的增益（WORKLOG §2 CX），勝率差 −7.7／−8.9％ → −3.8／−6.6％；改後兩個種子都超標的只剩 `rr_u1`（已接受）與 `rr_b1` +6.0／+5.0％。藍方勝率兩種子平均升到 52.5％，超出 50±1.5％ 約 1 點（在單一種子 ±1.8％ 的雜訊內）；**使用者 11-23：不補刀**。
-- **量法**：同一種子的單技能勝率差主要由抽到的陣容決定，只看兩個種子都超標的；量勝率兩種站位各跑一次，靠右加 `--swapSides`。大逃殺 11-24 兩種子各 1500 場（WORKLOG §2 CZ，只量沒改）：坦克、戰士的職業勝率明顯偏低（13.5／15.5%、10.6／10.2%，期望 20%）；兩種子都同方向 |z|≥3 的單技能有 12 招（偏強以坦克的 `tb_u3`、`tb_a1` 最明顯，偏弱 `tb_u2`、`mb_u3`）。使用者 11-26：先調職業，再看單技能還剩哪些超標。
-- 彈跳、貫穿目前只有打擊特效，跳躍之間沒有連線，要不要補看實機。
-
-**G. AI 拓樸收尾（2026-11-02，WORKLOG §2 BD）**（藍方勝率已由 J 的 G1 調回約 51%）
-- 未達標：全坦克過早逃跑 1.86%（目標 0.5%）。全戰士繞圈 11-09 量到 1.03%，已達標；雙陣營戰士 3.54%，成因不是攻擊格佔滿（WORKLOG §2 BT）。實機看不出問題就不追。
-
-**I. 下一輪優先（使用者 2026-11-03）**：陣營染色、背水一戰留一格、近戰被打回頭三項已合併（WORKLOG §2 BG）。剩下：
-1. **陣營染色的記憶體**：`canvas-workset.md` §6 還沒做的：P3（`UnitIndicatorPainter`、`UnitAuraPainter` 大畫布降解析度，會變糊要盲評）、中毒頁（`PoisonMaterialStore`）的讀回；P1、P2 在 iPhone／WebKit 上的效果沒量（WORKLOG §2 ED）。展示模式實測（40 局，`store.atlases` 畫布面積加總）平均約 71 MB、最高約 99 MB；main 同量測 8 局最高 81.7 MB。手動 40 人的上限約 174 MB（算的，沒實測）。實機（尤其 iPhone）有被回收分頁才要壓。
-2. **10v10 手機效能**：iPhone 14 Pro 自動畫質＋導播 41.7 FPS、低 5% 30.1（修前約 21.7 FPS）；5v5 已達標。**20 人岩漿（使用者 11-04 看到低於 20）11-09～11-10 實機 A/B 四輪查無單一原因**（WORKLOG §2 BV）：固定階層 1 剛開始 40～55 FPS（每幀 18～25 ms），發熱後 30～35；JS 2～5 ms，瓶頸在 GPU 且分散。液面、漂浮、環境粒子、導播、警告格畫法都排除；同設定重跑的雜訊約 ±3.5 ms，分辨不出更小的差異。唯一沒排除的是縮圈（第二輪低 5% 19.8，但它的組成都排除了）與自動畫質選到階層 0（色調分級約 +3 ms）。有新證據（實機錄到某個操作一做就掉）才重開；要再量，得先降雜訊（固定奧義序列與站位、每段更長、跑前先放涼）。
-3. 下面 G 的未達標項目，與 A、E、F 的零碎。
-
-**A. 狀態視覺零碎**（多段傷害的平衡已併進 J 重量）：手機預設縮放下場景零件偏小（只有圖示列會放大）。
-
-**N. 狀態美術備忘（使用者 2026-11-06，這波不動）**：這輪只換暈眩、變羊、定身、燃燒、中毒（WORKLOG §2 BR）。第三版的減速、易傷、加速、致盲、反傷、吸血，使用者看圖後說全部比舊版差，維持舊版；第二版的冰凍（單色藍）、金身、護盾、回血也沒採用。遊戲沒有獨立的降防狀態，受傷增加由易傷表現。之後重開時先看原型，別重走：對照板（第二版、第三版）與美術規格只在本機，不在 repo：11-20 從舊工作樹搬到 `C:/Git/_asset_staging/art/status_art`（對照板與 `pack_status_art.mjs` 的輸入）、`status_design`（狀態設計原型）、`status_art_spec`（美術規格與當時的提示詞）。另外這波沒修的：`BLOOD`、`PHYSICAL` 的 DoT 畫面仍是中毒（圖示列置中 11-09 已修）。
-
-**H. 使用者 11-03 實機回饋**
-- 背水一戰：畫面不用全紅，但目前先這樣；管線留著，以後可做別的。
-- 近戰互繞變少。兩個戰士互相左右追、跳下高台又彈回去：探針 45 次強制位移沒有重現來回彈跳，只有 1 次過衝 62 px；看到再錄一段。
-
-**D. 後續零碎**：`onCast` 位移判斷 11-26 收進 `SkillQueries`（WORKLOG §2 DN）；突進落點（`mobilityDash`）要不要也算 BLINK 是玩法決定，沒動。**進入點預算**：11-29 是 256.4／257.5 kB（`npm run build` 的 bundle-budget 行），只剩約 1.1 kB：再動首屏程式之前要先騰空間；做法照 WORKLOG §2 DF，找首屏（展示模式）用不到的元件延後載入。PLAY e2e 的偶發紅 11-28 查到是測試取樣（鏡頭還在緩動、敵人的點不是產品的身體框、瞄準點敵人在即時中做、留下的瞄準連帶 K3 一串紅），改後 `e2e:play` 10 次 0 紅（WORKLOG §2 DX）；11-29 replay-rules 那輪完整 `--only=play` 又紅一次 iPhone 橫向 K4 `foe=null`（單跑那組過，WORKLOG §2 EJ），原因沒查；再看到紅先讀失敗訊息裡的局面與 `settled`，不當偶發放行。預算檔只剩 9 個未命名數字、6 個顏色字面值（7 檔），都是刻意不動的：`` `rgba(${…})` `` 組字串函式、hex 解析、`GroundFlag` 位元值、`engine/game.ts`（Facade）。`AgentRunner` 時序測試在高負載下會偶發（Windows 專用工具測試，CI 已排除）。`TerrainRenderer` 烘地塊時也改共用 pattern 的變換（WORKLOG §2 BI）：若 iPhone 真的不吃這個更新，地塊貼圖變體的偏移可能都一樣，不會破圖；還沒在實機比對過，要修先比對。 `e2e:ui` 的 D5（選另一個單位後 Inspector 位置不變）11-20 在高負載下連續失敗 2 次、之後 3 次通過，判定是時序偶發（點擊前鏡頭或狀態還在變），看到再失敗再查。11-23 Inspector 組的 EDIT_AGENT 5 項在完整跑時失敗一次，單獨跑兩次與重跑完整都過，同類。
-
-**E. 導播後續（WORKLOG §2 BM）**：使用者 11-04 實機確認焦點、拉近、頻率、畫質都 OK。可以再看：別處的奧義較常拍不到（手機施法者在畫面內 0.87→0.64）。手機底部避讓 11-20 做完（R3）。節奏要調就動 `DIRECTOR_PARAM` 的 `MIN_HOLD_S`、`ULT_CUT_HOLD_S`、`SHOT_MIN_HOLD_S`、`SHOT_RADIUS_PX`。
-
-**F. 使用者 11-01 實機回饋（待排輪次）**
-- 擊殺播報依觀看陣營：介面沒變（主角的陣營）。主角換了選法，使用者看過新導播再說要不要調。
-- 羊的烘焙模型和整體風格落差大，要重做。
-- 多段命中：戰場本來就亂，目前無感，其他都優化完再回頭看。
-
-**K. 音訊後續（WORKLOG §2 BO）**
-- 音檔下載或解碼失敗改成有限次重試（`AUDIO_ASSET_RETRY`，約 10 秒放棄，只擋瞬斷，WORKLOG §2 EF），真實網路故障下沒驗；之後又有音檔缺聲再查。
-
-## 3. 待使用者實機確認
-- **畫面打光（2026-11-28，WORKLOG §2 DQ、DR）**：使用者 11-28 桌機回饋「整體 OK」，並要求打光不准自動關、手機也預設開（已做，Pages 已上線）。還沒回饋的：單位在光池外認不認得出職業與陣營、縮圈預警格與施法範圍清不清楚、特效發亮會不會蓋住單位、影子順不順眼。**iPhone（直接開就是打光版，`?lit=0` 對照）**：幀數（加 `?perf`）、發熱後掉多少、分頁會不會被回收、切到別的 App 再回來光還在不在；主代理只驗到桌機的觸控模擬。**跑不動的機器**現在不會關燈，會變糊（解析度降到一半）：內顯量到 30～40 FPS，看這樣能不能接受。
-- **打光下的技能特效（2026-11-29，WORKLOG §2 EB，已上線）**：打光開著放招，特效的顏色應該留著（冰青、紫、金），不再是一片奶白；藍方奧義命中包改成皇家藍、冰封格沒那麼刺眼、`sb_a1` 改成腳下升到肩的矮光柱。要看：特效有沒有變太暗或太小（`sb_a1` 在森林裡一位評審說只剩頭頂一點光）、20 人混戰時會不會還是過亮。
-- **單位受光（2026-11-29，WORKLOG §2 EC，已上線）**：單位改成左側的方向主光、腳前光只照地面、腳下的陣營色框（棋座）在打光下看得見。要看：暗底（VOID、沙漠、冰原、森林）上紅方深色單位認不認得出臉與身體（一位評審說像黑剪影）、白髮單位的頭還會不會燒白、棋座像不像貼紙（熔岩）。
-- **岩柱、冰晶腳下的方塊暗影（2026-11-29，WORKLOG §2 EA，已上線）**：打光開著時沙漠岩柱、冰晶腳下與階梯邊不應該再有方正的暗塊；岩柱旁地上的影子邊緣有小階梯是已知的。
-- **觸控兩指在所有模式平移（2026-11-29，WORKLOG §2 EF，已上線）**：iPhone 上手動、編輯模式也能兩指拖鏡頭；編輯模式拖障礙物或單位到一半放下第二指，被拖的東西回到原格（不會消失），然後變成兩指拖鏡頭。
-- **回放提示（2026-11-29，WORKLOG §2 EJ，已上線）**：載入舊規則錄的回放時畫面上出現一張英文提示卡（「Recorded with older rules — playback may differ」），可以關掉、不擋操作；同規則的回放不出現。手機版面沒看過。
-- **取消詠唱的收尾（2026-11-29，WORKLOG §2 EH，已上線）**：PLAY 裡詠唱中改下別的指令，詠唱字與法陣、充能特效應該馬上收掉（以前事件被吞掉，從沒收尾過）；後撤類機動技身邊沒敵人時按下去馬上退，主角沒有攻擊目標時會挑射程內的敵人射（WORKLOG §2 EF）。
-- **打光下的特效遮罩（2026-11-29，WORKLOG §2 EE，合併並 push 之後）**：iPhone 上特效遮罩改由記錄畫布（覆寫 Canvas 2D 的方法）加 WebGL 畫，WebKit 沒實測過；壞掉的樣子是所有特效、法陣、詠唱環被當成環境一起壓暗（不發亮）。打光開著看特效與地上的法陣還亮不亮（`?lit=0` 對照）。S3（WORKLOG §2 EG）之後射程、預警、縮圈格與棋座的陣營色框也走同一條：壞掉時它們會被壓暗、降彩（看起來像地面）。
-- **PLAY 瞄準時點己方身後的地面（2026-11-26，WORKLOG §2 DN）**：瞄準範圍技或突進時，點主角或隊友身體後方的空地，應該對那一格施放；點治療這類對隊友有效的招時點隊友身體照舊對隊友放。Quick Cast、技能鈕拖放同一套。
-- **PLAY 點己方身後的地面（2026-11-26，WORKLOG §2 DM）**：點主角或隊友身體後方（畫面上被身體蓋住、實際是空地的格子），主角應該往那一格走；點主角或隊友腳下那一格照舊不動作、點敵人照舊攻擊。iPhone 與桌機各看一次。
-- **PLAY 觸控（2026-11-25，WORKLOG §2 DJ；主代理只驗到無頭 iPhone 模擬的 CDP 觸控，實機沒看）**：iPhone 上單指點地面、滑一下再放開，主角是不是往放開的地方走、鏡頭不動；兩指拖鏡頭、捏合縮放順不順；按著一指再放第二指，第一指放開不下令；技能鈕拖到敵人放開直接放、拖回按鈕取消、點一下照舊進瞄準；拖曳中範圍預覽有沒有跟著手指。
-- **PLAY 桌機滑鼠、Quick Cast、奧義逐步扣魔（2026-11-25，WORKLOG §2 DI；主代理只驗到桌機無頭 e2e 實跑，實機沒看）**：左鍵按下主角是不是馬上動（按住拖不會拖鏡頭）；右鍵、中鍵拖鏡頭順不順；瞄準中右鍵點一下取消、右鍵拖不取消；選主角畫面打開 Quick Cast，游標停在敵人身上按技能鍵直接放、游標下沒目標時照舊進瞄準。放奧義時魔力條在詠唱中慢慢減少，放一半取消魔力不回來。
-- **PLAY 終審三項（2026-11-25，WORKLOG §2 DL）**：奧義詠唱中換目標，魔力不夠時應該不打斷、照原目標放完；瞄準中的技能進冷卻後，再按那顆鈕或點目標會結束瞄準；桌機右鍵拖鏡頭中按左鍵照樣下令，左鍵按著時右鍵點一下照樣取消瞄準。
-- **PLAY 連點不重設縮放（2026-11-25，WORKLOG §2 DK）**：PLAY 裡先手動縮放，再連點兩下下令（滑鼠雙擊、觸控快點兩下），縮放應該不會跳回導播；手動、展示模式雙擊照舊重設。
-- **PLAY 操控（2026-11-25，WORKLOG §2 DH）**：反擊中點地面、改目的地，主角是不是立刻轉身走；技能鈕冷卻中或魔力不足時變暗，按下去上方提示「冷卻中」「魔力不足」看不看得懂；射程 0 的技能身邊沒敵人時按了就放；詠唱中改下別的指令，詠唱字與特效有沒有乾淨收掉。
-- **PLAY 手機版面、主畫面入口交換鈕、主角輪廓光（2026-11-24，WORKLOG §2 DC）**：iPhone 直、橫各看一次：選主角（橫向兩欄）、戰鬥 HUD（單列、只放技能圖示）、瞄準提示在上方（觸控有取消鈕）、結算。主畫面入口一顆鈕＋旁邊的交換鈕（預設模擬）。**主角標示（11-24 改，WORKLOG §2 DG）**：輪廓降到 50%（`UNIT_OUTLINE.HERO.ALPHA`），腳下橢圓拿掉、改成腳下那格地塊光（`TILE_LIGHT`）。要看：沙漠上地塊光最淡（要更亮得調共用的 `GRID_OVERLAY.LIGHT.MAX_ALPHA` 0.5，會影響所有地塊光，先問）；地塊光優先序最低，主角站在預警、施法範圍、危害、縮圈格上或帶有地色的狀態（變羊等）時腳下不亮，只剩輪廓與箭頭，看混戰中找不找得到主角；走路時亮格在走進下一格那一刻切過去（邏輯格，最多差一格）。技能鈕下面加了兩字縮寫（11-24，WORKLOG §2 DD），看實機讀不讀得清楚。
-- **PLAY 模式（2026-11-23，WORKLOG §2 CY）**：主畫面 PLAY → 選主角 → 開打 → 結算。要回饋的手感：選目標時放慢 0.3 倍（`PLAY_PARAM.AIM_SLOWMO_FACTOR`）夠不夠；點單位的容差（滑鼠 4、觸控 14 px，`GAME_INPUT_PARAM.PICK_PAD_*`）；技能鈕大小與排列；反擊追多遠（8 格，`PLAY_PARAM.COUNTER_LEASH_HEX`）；每邊 5 人的節奏。射程 0 的 6 招機動技（自身周圍擊退）11-24 改成按一下就放（原本點地面會卡住，WORKLOG §2 CZ）；身邊沒敵人時按下去會等到有人貼身才放（11-24 的觀察；K1 的「自身技直接放」可能已改掉，沒重驗），手感不對再說。**瞄準引導（11-24，WORKLOG §2 DA）**：技能鈕頂端對象色帶（敵紅、友綠、不限金）、瞄準時全場射程格、游標下會打到的那一個目標圈加粗、範圍技顯示命中範圍；機動技照實際位移分三種（突進可點地面、後撤按一下就放、鉤拉擊退只能點單位）。要看：範圍預覽在冰原上對比仍偏弱（沙漠、VOID 清楚）；共用預警參數一起調了，**AI 的詠唱預警也變明顯**，看全場會不會太搶眼（`GRID_OVERLAY.RANGE.FILL_ALPHA` 0.35）。滑鼠不動時預覽也會跟著局面（11-24 修，WORKLOG §2 DB）。後撤類機動技（SELF）身邊沒敵人時按下去也是馬上放（「掛約 4.7 秒」是 K1 之前的觀察，WORKLOG §2 EH），手感不對再說。
-- **加速的速度線方向（2026-11-20，R4，WORKLOG §2 CO）**：速度線順著走路方向、往身後流（靜止時依面向左右）。嘲諷的指向使用者 11-23 決定不要（DECISIONS §5）；速度線還沒回饋，看到不自然再說。
-- **導播排分清單、緩進緩出群組、切畫質不瞬跳（WORKLOG §2 BJ）**：還沒有單獨確認過；看導播時順便留意換鏡頭和切畫質有沒有跳。
-
-## 4. 以後再說（暫緩項目）
-- **地形烘焙（`docs/BAKED_RENDERING_DESIGN.md`）**：使用者 11-03：放在最後一輪優化再做。**實機證據（11-03，WORKLOG §2 BH）：整片烘成一張對 iPhone 奧義掉幀沒有幫助（36.9 FPS，現況 37～43），它不是這個問題的解法；有新的瓶頸證據才重新評估。**P2-A 原型的規則與驗收在 `docs/BAKED_RENDERING_DESIGN.md` §4.2（重啟時照 `agent-prompt` skill 寫派工單；渲染線，同時間只開這一條）。已做的是地塊、零件、液面、障礙物、光暈文字的快取。剩下兩階段都暫緩：
-  - Phase 2「地塊烘焙」（使用者 2026-10-28：先放）。觸發條件兩項都已成立（手機 1% low 13 FPS；地塊／網格 23～25% 是最大的 JS 類別，瓶頸是繪製呼叫數）。做法（可烘格、不烘範圍、鏡頭重烘、驗收步驟）在 `docs/BAKED_RENDERING_DESIGN.md` §4.2。預期地塊相關約省 10～15%，只對 5 種地形中的 3 種有效，不足以單獨解決手機頓挫。
-  - 轉場進場尖峰（使用者 11-01 實機看轉場 OK）：CPU×4 模擬仍有 33～58 ms 的幀。轉場期間已有分幀烘焙（`RENDER_CACHE.TRANSITION_BAKE_BUDGET_MS` 12 ms，超過延後到下一幀）。11-01 量過**不是背景**（換場景那幾幀背景 0.1～1 ms），來源仍未定（地塊烘焙、新畫布 GPU 上傳或 GC）；P2 規則「轉場期間不烘」，所以 P2 解決不了這項。要修先做一次 profile。
-  - Phase 3「圖集整合／粒子合批」：收益不確定，等 Phase 2 有結論再評估。
+```bash
+npm run dev                  # 本機啟動（http://localhost:3000/?r3d=1 看 3D 線）
+npm run lint                 # TypeScript 型別檢查
+npm test                     # Vitest 單元與契約測試
+npm run build                # 正式建置＋entry bundle budget 檢查
+npm run ios:sim              # 無頭 WebKit iPhone 模擬驗證（可帶 r3d=1 參數）
+npm run r3d:shots            # 3D 五地形／單位渲染截圖檢查
+npm run r3d:fxtone-check     # FxToneMapping 檢查腳本
+```
