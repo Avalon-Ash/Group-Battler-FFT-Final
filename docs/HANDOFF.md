@@ -31,7 +31,7 @@
 - fx-tone 的 P0、P1 仍在工作樹未提交；主席建議只收 P0、丟 P1，使用者沒回，先不動。
 
 - 使用者 12-05 補充：3D 線若不封存，就用切換的方式和 2D 並存，兩版都留；下週再談。
-- README 重寫在 `C:/Git/_wt_readme` 的 `docs/readme` 分支（從 `main` 開，預設英文、`README.zh-TW.md` 繁中、截圖在 `docs/readme/`，拍自線上 Pages 的 2D 版）。待使用者同意合併進 `main` 與 push；回 `main` 那輪拆這個工作樹。
+- README 重寫已合併進 `main`（`9ec47233`，12-05 使用者同意；預設英文、`README.zh-TW.md` 繁中、截圖在 `docs/readme/`）。還沒 push。工作樹與分支已拆。
 
 ## 2. 需要使用者回答
 
