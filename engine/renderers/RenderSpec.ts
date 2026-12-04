@@ -366,6 +366,7 @@ export class RenderSpec {
         s += "- 來源圖的解析度：世界解析度比主畫布低時（受限裝置），像素數到 R3D_BRIDGE.DOWNSCALE_MIN_PIXELS 的來源圖先縮到世界解析度再上傳（engine/render3d/bridge/BridgeTextures）。\n";
         s += "- 頂點上傳（BridgeGeometry）：實體槽依裁切面數降序，索引仍逐筆沿用原畫序與兩個三角形。裁切距離維持原 Float32，分組各送本幀有效槽的連續前綴；未上傳的組由頂點著色器補回原缺省距離，片段裁切與反鋸齒照舊。其他屬性與索引也只送有效前綴；首次建立（含容量長大、GL context 還原）由 three 上傳整份。\n";
         s += "- 事件光（EventLights）：橋只從 PartSpec.partLight 的已記錄零件收候選。位置用四邊形內的零件錨點及同一個 planeY；貼地鋪設只取仍含錨點的一份。座標經 WorldSpace.fromGroundPlane／fromUprightPlane，點光在錨點上方，聚團後續接近處的光，並依遊戲時間淡入淡出（暫停時不動）；光色往 LIGHTING.UNIT_LIGHT.FALLBACK 混 WARM_MIX。點光數固定、不投影；橋不顯示時淡出，換地圖清空，?evlights=0 不建立點光與候選。\n";
+        s += "- 單位光池（engine/render3d/lighting/UnitPools）：每個 UNIT／CORPSE 的 unitFrame 經 WorldSpace.fromUnitFrame 取腳底，往上 LIGHTING.UNIT_LIGHT.HEIGHT＋physics.z、往鏡頭 FRONT 放一盞光；光色依陣營、屍體依死亡淡出減弱，衰減同 2D lightFrag。寫在地形著色器（只照地面、不多繪製），上限 R3D_UNIT_POOLS.MAX，?pools=0 不收。\n";
         s += "驗收：npm run r3d:capture-check（記到的＝舊管線這一幀真的畫的）、npm run r3d:drape-check（鋪設的平面、高度、裁切、位置）、tests/BridgeFrame.test.ts、tests/BridgeDrape.test.ts、tests/Render3DBridge.test.ts。\n";
         return s;
     }

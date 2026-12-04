@@ -27,11 +27,13 @@
 
 import { Color, Vector2, Vector3, type Material, type MeshLambertMaterial } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_GROUND_DECOR, R3D_TILE } from '../../../../constants/render3d';
+import { R3D_GROUND_DECOR, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
 import { WorldSpace } from '../../WorldSpace';
+import { UNIT_POOL_GLSL, UNIT_POOL_HEIGHT_SCALE, UNIT_POOL_STRIDE, type UnitPools } from '../../lighting/UnitPools';
+import { LIGHTING } from '../../../../constants/lighting';
 
 /** 顏色比例的分母下限：底色接近黑時不除出非數值 */
 const MIN_BASE = 1e-4;
@@ -143,6 +145,7 @@ vR3dDropB = aDropB;
 
 const COMMON_FRAGMENT = /* glsl */ `
 #include <common>
+${UNIT_POOL_GLSL}
 varying vec3 vR3dPos;
 varying vec4 vR3dLocal;
 varying vec4 vR3dMeta;
@@ -325,6 +328,15 @@ float r3dSideFoot = 1.0;
 }
 `;
 
+/** 單位腳前的光池：乘底色加進出射光（法線用螢幕導數求，翻成朝鏡頭） */
+const UNIT_POOLS = /* glsl */ `
+if (uPoolCount > 0) {
+    vec3 r3dPoolN = normalize(cross(dFdx(vR3dPos), dFdy(vR3dPos)));
+    if (dot(r3dPoolN, cameraPosition - vR3dPos) < 0.0) r3dPoolN = -r3dPoolN;
+    outgoingLight += diffuseColor.rgb * r3dUnitPools(vR3dPos, r3dPoolN) * vR3dMeta.w;
+}
+`;
+
 const SIDE_FLOOR = /* glsl */ `
 outgoingLight = max(outgoingLight, uSideFloor * vR3dMeta.w * r3dSideSeam * r3dSideFoot * smoothstep(0.0, uSideFloorFade, vR3dMeta.z));
 #include <envmap_fragment>
@@ -401,6 +413,11 @@ interface TileUniforms {
     uGroundPixel: Uniform<Vector2>;
     uGroundSandPhases: Uniform<readonly number[]>;
     uGroundRuneMask: Uniform<number[]>;
+    uPoolPos: Uniform<Float32Array>;
+    uPoolCol: Uniform<Float32Array>;
+    uPoolCount: Uniform<number>;
+    uPoolKnee: Uniform<number>;
+    uPoolHeightScale: Uniform<number>;
 }
 
 /** 分量相除（顏色比例）：out＝num ÷ den，den 太小時用下限 */
@@ -462,7 +479,19 @@ export class TerrainShading {
             uGroundPixel: { value: new Vector2(pixel.x, pixel.z) },
             uGroundSandPhases: { value: SAND_RIPPLES.variantPhases },
             uGroundRuneMask: { value: VOID_RUNES.variantMask.map(Number) },
+            uPoolPos: { value: new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE) },
+            uPoolCol: { value: new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE) },
+            uPoolCount: { value: 0 },
+            uPoolKnee: { value: LIGHTING.UNIT_LIGHT.KNEE },
+            uPoolHeightScale: { value: UNIT_POOL_HEIGHT_SCALE },
         };
+    }
+
+    /** 這一幀的單位光池（UnitPools.collect 之後；陣列是同一份，只換數量） */
+    public setUnitPools(pools: UnitPools): void {
+        this.uniforms.uPoolPos.value = pools.pos;
+        this.uniforms.uPoolCol.value = pools.col;
+        this.uniforms.uPoolCount.value = pools.count;
     }
 
     public setGroundDetail(kind: TerrainAmbienceEntry['detail']['kind']): void {
@@ -494,7 +523,7 @@ export class TerrainShading {
                 .replace('#include <color_fragment>', fragment);
             if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE);
             if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE);
-            frag = frag.replace('#include <envmap_fragment>', kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR);
+            frag = frag.replace('#include <envmap_fragment>', UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR));
             shader.fragmentShader = frag;
         };
         const cacheKey = `r3dTile:${kind}`;

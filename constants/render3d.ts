@@ -194,6 +194,19 @@ export const R3D_GROUND_DECOR = {
     },
 } as const;
 
+/**
+ * 單位腳前的暖色光池（engine/render3d/lighting/UnitPools）：位置、光色、衰減照 2D 的 LIGHTING.UNIT_LIGHT，
+ * 寫在地形著色器裡（不多一次繪製），只照地面。
+ */
+export const R3D_UNIT_POOLS = {
+    /** 網址參數：0＝不收光池（地形著色器照樣編，迴圈數為 0） */
+    QUERY_KEY: 'pools',
+    /** 一幀最多幾盞（地形著色器的 uniform 陣列長度；40 人回放＋屍體） */
+    MAX: 48,
+    /** 3D 才有的倍率：3D 打光的強度單位和 2D 不同，對照板上調 */
+    GAIN: 1,
+} as const;
+
 /** 群系表的一列：一個地形的光、霧、曝光與地塊配色（顏色是 sRGB 十六進位） */
 export interface R3dBiome {
     /** 戰場外的虛空 */

@@ -34,7 +34,7 @@
 
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
 import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../../../../constants';
-import { R3D_GROUND_DECOR, R3D_TILE } from '../../../../constants/render3d';
+import { R3D_GROUND_DECOR, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
@@ -46,6 +46,7 @@ import { RenderOpType, terrainFallFade, type RenderOpsView } from '../../../rend
 import type { MapSystem } from '../../../systems/map';
 import type { MapConfig } from '../../../utils';
 import type { LookState } from '../../lighting/BiomeLook';
+import { UnitPools } from '../../lighting/UnitPools';
 import { WorldSpace } from '../../WorldSpace';
 import { GROUND_DECOR_WARMUP_BIOME, GroundDecor, type GroundDecorSource } from './GroundDecor';
 import { TerrainShading } from './TerrainShading';
@@ -168,6 +169,8 @@ export class TerrainMesh {
 
     /** 側面地層、頂面圖樣、暗縫的著色（三個材質共用同一份 uniform） */
     private readonly shading = new TerrainShading(RIM_Y);
+    /** 單位腳前的光池（?pools=0 時 null，著色器迴圈數為 0） */
+    private readonly pools: UnitPools | null;
     /** 索引照 TOP、RIM、SIDE（geometry 的 group） */
     private readonly materials = [
         new MeshLambertMaterial({ vertexColors: true }),
@@ -203,6 +206,7 @@ export class TerrainMesh {
 
     /** @param decorSource 地表小物件的圖從哪裡來；null＝不畫小物件 */
     constructor(search = '', decorSource: GroundDecorSource | null = null) {
+        this.pools = new URLSearchParams(search).get(R3D_UNIT_POOLS.QUERY_KEY) === '0' ? null : new UnitPools();
         this.decor = !decorSource || new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor(decorSource);
         this.shading.patch(this.materials[TOP], 'top');
         this.shading.patch(this.materials[RIM], 'rim');
@@ -291,6 +295,10 @@ export class TerrainMesh {
      * @param tiles GridCache.tileList：只用來量戰場範圍（轉場中 op 會變少，範圍不該跟著跳）
      */
     public sync(frame: RenderOpsView, mapConfig: MapConfig, tiles: readonly CachedTile[]): void {
+        if (this.pools) {
+            this.pools.collect(frame);
+            this.shading.setUnitPools(this.pools);
+        }
         const layout = mapConfig.layout;
         this.topYByKey.clear();
         let needed = 0;
