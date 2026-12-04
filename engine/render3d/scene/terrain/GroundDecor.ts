@@ -1,99 +1,112 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  GroundDecor — 程序化地表小物件（RenderSpec §15，G1）     ║
-// ║  職責：目前地形各變體的模型合入一個 InstancedMesh。        ║
-// ║  上游：TERRAIN_AMBIENCE 定義擺放；TerrainMesh 按 TERRAIN  ║
-// ║  op 順序提供原本就上傳的矩陣、顏色與 aTile。              ║
+// ║  GroundDecor — 地表小物件的直立小圖（RenderSpec §15，G1）  ║
+// ║  職責：目前地形各變體的小圖合入一個 InstancedMesh。        ║
+// ║  上游：TERRAIN_AMBIENCE 定義擺放；影格讀 ObstacleSpriteStore║
+// ║  （舊版同一批圖）；貼圖向 BridgeTextures 借；TerrainMesh   ║
+// ║  按 TERRAIN op 順序提供原本就上傳的矩陣、顏色與 aTile。    ║
 // ║  [ARCH] 每個 instance 對應一格；頂點著色器只畫該格變體，  ║
 // ║  並跳過障礙物格。只跟隨矩陣的格頂位移，不吃柱深縮放。    ║
+// ║  [ARCH] 直立面站在小圖下緣那條地面線（不是錨點），不然    ║
+// ║  錨點以下會被格頂的深度擋掉；投回螢幕和舊版同一點。      ║
+// ║  [ARCH] 貼圖不歸本檔：每幀重新借，快取因此不會把它丟掉，  ║
+// ║  context 還原後自動換成重傳的那張。                      ║
 // ║  [ARCH] 吃場景光、測試深度，唯讀單位模板；不寫深度、      ║
-// ║  不投影。配件無貼圖，重建只釋放自己持有的幾何與材質。    ║
+// ║  不投影。同格由遠到近排好；釋放只放自己的幾何與材質。    ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, MeshLambertMaterial, NotEqualStencilFunc, Vector3, type InstancedBufferAttribute } from 'three';
+import { BufferGeometry, Float32BufferAttribute, InstancedMesh, MeshLambertMaterial, NotEqualStencilFunc, Vector3, type InstancedBufferAttribute, type Texture } from 'three';
 import { R3D_GROUND_DECOR, R3D_STENCIL } from '../../../../constants/render3d';
+import { TERRAIN_SKIN } from '../../../../constants/terrain';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceBiome } from '../../../../types';
-import { floatXorHash2 } from '../../../math/hash';
+import type { obstacleSpriteStore } from '../../../renderers/grid/ObstacleSpriteStore';
 import { WorldSpace } from '../../WorldSpace';
 
-type Shape = (typeof R3D_GROUND_DECOR.SHAPES)[keyof typeof R3D_GROUND_DECOR.SHAPES];
-const shapes: Readonly<Record<string, Shape | undefined>> = R3D_GROUND_DECOR.SHAPES;
-
-export function groundDecorPlacements(biome: TerrainAmbienceBiome, variant: number): readonly { x: number; y: number; type: string; scale: number }[] {
-    const { detail, decor } = TERRAIN_AMBIENCE[biome];
-    const profile = detail.kind === 'GRASS' ? { ...detail.decor, spots: detail.tufts } : decor;
-    if (!profile) return [];
-    const { spots, countByVariant, type, scale } = profile;
-    const start = variant % spots.length;
-    const points = [...spots.slice(start), ...spots.slice(0, start)];
-    return points.slice(0, countByVariant[variant % countByVariant.length]).map(({ x, y }) => ({ x, y, type, scale }));
+/** 影格來源（正式＝obstacleSpriteStore；測試可注入）與貼圖來源（正式＝BridgeTextures.get） */
+export interface GroundDecorSource {
+    readonly frames: Pick<typeof obstacleSpriteStore, 'revision' | 'getFrame'>;
+    readonly textureOf: (image: CanvasImageSource) => Texture;
 }
 
-function buildGeometry(biome: TerrainAmbienceBiome): BufferGeometry | null {
+/** sRGB 編碼的近似指數（還原預乘、換算曝光共用） */
+const SRGB_GAMMA = 2.2;
+
+interface Placement { x: number; y: number; type: string; scale: number; frame: number }
+
+/** 擺放與選圖：和舊版同一套（草＝TerrainLoopAtlas.bakeGrassDecor，其他＝TerrainRenderer.paintStaticDecor） */
+export function groundDecorPlacements(biome: TerrainAmbienceBiome, variant: number): readonly Placement[] {
+    const { detail, decor } = TERRAIN_AMBIENCE[biome];
+    if (detail.kind === 'GRASS') {
+        const { tufts, decor: { type, scale, countByVariant, frameStep } } = detail;
+        const count = Math.max(1, Math.min(tufts.length, countByVariant[variant % countByVariant.length]));
+        return Array.from({ length: count }, (_, i) => {
+            const { x, y, sprite } = tufts[(i + variant) % tufts.length];
+            return { x, y, type, scale, frame: (sprite - 1) + variant * frameStep + i };
+        });
+    }
+    if (!decor) return [];
+    const { spots, type, scale, countByVariant } = decor;
+    const count = Math.min(spots.length, countByVariant[variant % countByVariant.length]);
+    return Array.from({ length: count }, (_, i) => {
+        const { x, y } = spots[(i + variant) % spots.length];
+        return { x, y, type, scale, frame: variant + i * R3D_GROUND_DECOR.STATIC_FRAME_STEP };
+    });
+}
+
+/**
+ * 舊版把非草的小物件烘進地塊後一起乘 TERRAIN_SKIN.exposure（sRGB 上乘）；草另外畫、不乘。這裡換成線性的倍率。
+ * 只取加亮：3D 的地面與光已經比舊版暗，再壓暗小物件會糊進地面（12-04 對照圖）。
+ */
+export function groundDecorGain(biome: TerrainAmbienceBiome): number {
+    if (TERRAIN_AMBIENCE[biome].detail.kind === 'GRASS') return 1;
+    return Math.max(1, TERRAIN_SKIN.exposure[biome] ?? 1) ** SRGB_GAMMA;
+}
+
+function buildGeometry(biome: TerrainAmbienceBiome, frames: GroundDecorSource['frames']): { geometry: BufferGeometry; image: CanvasImageSource } | null {
     const positions: number[] = [];
-    const colors: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
     const variants: number[] = [];
-    const anchor = new Vector3();
     const point = new Vector3();
-    const tint = new Color();
+    let image: HTMLImageElement | null = null;
     for (let variant = 0; variant < MATERIAL_CONFIG.terrain.grain.variants; variant++) {
-        for (const [slot, spot] of groundDecorPlacements(biome, variant).entries()) {
-            const shape = shapes[spot.type];
-            if (!shape) continue;
-            const jitter = floatXorHash2(variant, slot, R3D_GROUND_DECOR.SIZE_SEED);
-            const scale = spot.scale * R3D_GROUND_DECOR.SIZE_SCALE * (1 + R3D_GROUND_DECOR.SIZE_JITTER * (2 * jitter - 1));
-            const root = new Color(shape.root);
-            const tip = new Color(shape.tip);
-            WorldSpace.fromProjected(spot.x, spot.y, R3D_GROUND_DECOR.LIFT_PX, anchor);
-            for (const [x, z, halfWidth, height, halfDepth, lean] of shape.parts) {
-                const rings = shape.rings.map(([level, radius]) => Array.from({ length: shape.facets }, (_, i) => {
-                    const angle = (i + jitter) * 2 * Math.PI / shape.facets;
-                    return WorldSpace.fromUnprojected(
-                        (x + lean * level + Math.cos(angle) * radius * halfWidth) * scale,
-                        (z + Math.sin(angle) * radius * halfDepth) * scale,
-                        level * height * scale,
-                        new Vector3(),
-                    );
-                }));
-                const push = (ring: number, corner: number): void => {
-                    point.copy(rings[ring][corner]).add(anchor);
-                    positions.push(point.x, point.y, point.z);
-                    tint.copy(root).lerp(tip, shape.rings[ring][0]);
-                    colors.push(tint.r, tint.g, tint.b);
-                    variants.push(variant + 1);
-                };
-                for (let ring = 1; ring < rings.length; ring++) {
-                    for (let i = 0; i < shape.facets; i++) {
-                        const next = (i + 1) % shape.facets;
-                        push(ring - 1, i); push(ring, i); push(ring - 1, next);
-                        if (shape.rings[ring][1] > 0) {
-                            push(ring - 1, next); push(ring, i); push(ring, next);
-                        }
-                    }
-                }
-                const top = rings.length - 1;
-                if (shape.rings[top][1] > 0) {
-                    for (let i = 1; i < shape.facets - 1; i++) {
-                        push(top, 0); push(top, i + 1); push(top, i);
-                    }
-                }
-            }
+        // 不寫深度：同一格裡先畫遠的
+        const spots = [...groundDecorPlacements(biome, variant)].sort((a, b) => a.y - b.y);
+        for (const spot of spots) {
+            const f = frames.getFrame(spot.type, spot.frame);
+            if (!f) return null;
+            image = f.image;
+            const k = f.k * spot.scale;
+            const left = spot.x - f.ax * k, top = spot.y - f.ay * k;
+            const right = left + f.sw * k, bottom = top + f.sh * k;
+            const u0 = f.sx / f.image.width, u1 = (f.sx + f.sw) / f.image.width;
+            const v0 = f.sy / f.image.height, v1 = (f.sy + f.sh) / f.image.height;
+            const push = (x: number, y: number, u: number, v: number): void => {
+                WorldSpace.fromUprightPlane(x, y - R3D_GROUND_DECOR.LIFT_PX, bottom, 0, point);
+                positions.push(point.x, point.y, point.z);
+                // 法線朝上：和腳下的格頂吃一樣的光
+                normals.push(0, 1, 0);
+                uvs.push(u, v);
+                variants.push(variant + 1);
+            };
+            push(left, bottom, u0, v1); push(right, bottom, u1, v1); push(left, top, u0, v0);
+            push(left, top, u0, v0); push(right, bottom, u1, v1); push(right, top, u1, v0);
         }
     }
-    if (positions.length === 0) return null;
+    if (!image) return null;
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-    geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+    geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
     geometry.setAttribute('aDecorVariant', new Float32BufferAttribute(variants, 1));
-    geometry.computeVertexNormals();
-    return geometry;
+    return { geometry, image };
 }
 
 function createMaterial(): MeshLambertMaterial {
     const material = new MeshLambertMaterial({
-        vertexColors: true,
         transparent: true,
+        alphaTest: R3D_GROUND_DECOR.ALPHA_CUT,
         depthWrite: false,
         stencilWrite: true,
         stencilWriteMask: 0,
@@ -104,11 +117,21 @@ function createMaterial(): MeshLambertMaterial {
     material.onBeforeCompile = (shader) => {
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nattribute vec3 aTile;\nattribute float aDecorVariant;')
-            .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal.y *= instanceMatrix[1].y;')
             .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y /= instanceMatrix[1].y;')
             .replace('#include <project_vertex>', `#include <project_vertex>
                 if (aTile.z != aDecorVariant) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             `);
+        // 貼圖沒有 mip、手機上縮得很小：像素內取四點平均，鏡頭動時邊緣不閃。來源是 sRGB 編碼下預乘的，先還原
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+            vec2 decorDx = dFdx(vMapUv), decorDy = dFdy(vMapUv);
+            vec4 decorTexel = 0.25 * (
+                texture2D(map, vMapUv + 0.125 * decorDx + 0.375 * decorDy) +
+                texture2D(map, vMapUv - 0.375 * decorDx + 0.125 * decorDy) +
+                texture2D(map, vMapUv + 0.375 * decorDx - 0.125 * decorDy) +
+                texture2D(map, vMapUv - 0.125 * decorDx - 0.375 * decorDy));
+            decorTexel.rgb /= pow(max(decorTexel.a, 0.01), ${SRGB_GAMMA});
+            diffuseColor *= decorTexel;
+        `);
     };
     return material;
 }
@@ -138,12 +161,23 @@ class GroundDecorMesh extends InstancedMesh<BufferGeometry, MeshLambertMaterial>
 export class GroundDecor {
     private readonly material = createMaterial();
     private mesh: GroundDecorMesh | null = null;
+    private image: CanvasImageSource | null = null;
+
+    constructor(private readonly source: GroundDecorSource) {}
+
+    /** 圖集載入完成時遞增：TerrainMesh 據此重建 */
+    public get revision(): number {
+        return this.source.frames.revision;
+    }
 
     public rebuild(biome: TerrainAmbienceBiome): GroundDecorMesh | null {
         this.releaseMesh();
-        const geometry = buildGeometry(biome);
-        if (!geometry) return null;
-        const mesh = new GroundDecorMesh(geometry, this.material, 0);
+        const built = buildGeometry(biome, this.source.frames);
+        if (!built) return null;
+        this.image = built.image;
+        this.material.color.setScalar(groundDecorGain(biome));
+        this.bindTexture();
+        const mesh = new GroundDecorMesh(built.geometry, this.material, 0);
         mesh.name = 'groundDecor';
         mesh.frustumCulled = false;
         mesh.receiveShadow = true;
@@ -153,17 +187,26 @@ export class GroundDecor {
     }
 
     public syncFrom(terrain: InstancedMesh, tileData: InstancedBufferAttribute): void {
-        this.mesh?.borrow(terrain, tileData);
+        if (!this.mesh) return;
+        this.bindTexture();
+        this.mesh.borrow(terrain, tileData);
+    }
+
+    /** 每幀重借：快取知道還在用；被丟掉或 context 還原後拿到新的那張 */
+    private bindTexture(): void {
+        if (this.image) this.material.map = this.source.textureOf(this.image);
     }
 
     private releaseMesh(): void {
         this.mesh?.removeFromParent();
         this.mesh?.dispose();
         this.mesh = null;
+        this.image = null;
     }
 
     public dispose(): void {
         this.releaseMesh();
+        this.material.map = null;
         this.material.dispose();
     }
 }

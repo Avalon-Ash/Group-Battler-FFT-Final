@@ -47,7 +47,7 @@ import type { MapSystem } from '../../../systems/map';
 import type { MapConfig } from '../../../utils';
 import type { LookState } from '../../lighting/BiomeLook';
 import { WorldSpace } from '../../WorldSpace';
-import { GroundDecor } from './GroundDecor';
+import { GroundDecor, type GroundDecorSource } from './GroundDecor';
 import { TerrainShading } from './TerrainShading';
 
 const VERTEX_SIZE = 3;
@@ -189,6 +189,7 @@ export class TerrainMesh {
     private decorMap: Pick<MapSystem, 'generation' | 'hasObstacle'> | null = null;
     private decorGeneration: number | null = null;
     private decorBiome: TerrainAmbienceBiome | null = null;
+    private decorRevision = -1;
 
     private readonly matrix = new Matrix4();
     private readonly position = new Vector3();
@@ -200,17 +201,19 @@ export class TerrainMesh {
     private readonly dropScratch = new Float32Array(EDGE_COUNT);
     private readonly heightLookup = (q: number, r: number): number | undefined => this.topYByKey.get(tileKey(q, r));
 
-    constructor(search = '') {
-        this.decor = new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor();
+    /** @param decorSource 地表小物件的圖從哪裡來；null＝不畫小物件 */
+    constructor(search = '', decorSource: GroundDecorSource | null = null) {
+        this.decor = !decorSource || new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor(decorSource);
         this.shading.patch(this.materials[TOP], 'top');
         this.shading.patch(this.materials[RIM], 'rim');
         this.shading.patch(this.materials[SIDE], 'side');
     }
 
-    /** 只在真正換地圖或地形時換模型。地圖版本也會因崩塌更新，不用它重新配置。 */
+    /** 只在換地圖、換地形或圖集剛載好時重建。地圖版本也會因崩塌更新，不用它重新配置。 */
     public setGroundDecor(biome: TerrainAmbienceBiome, map: Pick<MapSystem, 'generation' | 'hasObstacle'>): void {
         if (!this.decor) return;
-        if (this.decorMap === map && this.decorGeneration === map.generation && this.decorBiome === biome) return;
+        if (this.decorMap === map && this.decorGeneration === map.generation && this.decorBiome === biome && this.decorRevision === this.decor.revision) return;
+        this.decorRevision = this.decor.revision;
         this.decorMap = map;
         this.decorGeneration = map.generation;
         this.decorBiome = biome;

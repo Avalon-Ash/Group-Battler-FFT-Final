@@ -1,10 +1,10 @@
 // G1：在 Node 驗證地表裝飾的資料、地塊實例共用與資源生命週期。
-import { BufferAttribute, InstancedMesh } from 'three';
+import { BufferAttribute, InstancedMesh, Texture } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { MATERIAL_CONFIG } from '../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../data/vfx/terrainAmbience';
 import { variantFor } from '../engine/graphics/materials/NoiseLib';
-import { groundDecorPlacements } from '../engine/render3d/scene/terrain/GroundDecor';
+import { groundDecorPlacements, type GroundDecorSource } from '../engine/render3d/scene/terrain/GroundDecor';
 import { TerrainMesh } from '../engine/render3d/scene/terrain/TerrainMesh';
 import { RenderList, RenderOpType } from '../engine/renderers/RenderList';
 import { HexUtils, type MapConfig } from '../engine/utils';
@@ -12,6 +12,19 @@ import type { TerrainAmbienceBiome } from '../types';
 
 const cfg: MapConfig = { w: 5, h: 5, offsetX: 0, offsetY: 0, layout: 'FLAT' };
 const variants = MATERIAL_CONFIG.terrain.grain.variants;
+/** 錨點在圖的中間（不在底部）的假圖集；ready=false＝還沒載好 */
+function fakeSource(state = { ready: true, revision: 1 }): GroundDecorSource & { textureOf: ReturnType<typeof vi.fn> } {
+    const image = { width: 64, height: 32 } as HTMLImageElement;
+    const texture = new Texture();
+    return {
+        frames: {
+            get revision() { return state.revision; },
+            getFrame: () => (state.ready ? { image, sx: 0, sy: 0, sw: 16, sh: 32, ax: 8, ay: 20, k: 0.5 } : null),
+        },
+        textureOf: vi.fn(() => texture),
+    };
+}
+
 const biomes = Object.keys(TERRAIN_AMBIENCE) as TerrainAmbienceBiome[];
 
 function frame(q: number, r: number, shift = 0, z = 0): RenderList {
@@ -50,8 +63,12 @@ describe('G1 地表裝飾', () => {
                 }),
             );
             expect(groundDecorPlacements(biome, variant)).toEqual(actual);
+            // 選圖和舊版同一條規則
+            expect(actual.map((p) => p.frame)).toEqual(Array.from({ length: expectedCount }, (_, i) => (detail.kind === 'GRASS'
+                ? detail.tufts[(i + variant) % detail.tufts.length].sprite - 1 + variant * detail.decor.frameStep + i
+                : variant + i * 3)));
         }
-        const terrain = new TerrainMesh();
+        const terrain = new TerrainMesh('', fakeSource());
         terrain.setGroundDecor(biome, { generation: 0, hasObstacle: () => false });
         terrain.sync(frame(1, 2), cfg, []);
         expect(decorMeshes(terrain)).toHaveLength(counts ? 1 : 0);
@@ -59,7 +76,7 @@ describe('G1 地表裝飾', () => {
     });
 
     it('用舊地形 variant；障礙物即時遮掉裝飾，並共用 TERRAIN op 的動態實例', () => {
-        const terrain = new TerrainMesh();
+        const terrain = new TerrainMesh('', fakeSource());
         const q = 1;
         const r = 2;
         const variant = variantFor(q, r, variants);
@@ -92,8 +109,27 @@ describe('G1 地表裝飾', () => {
         terrain.dispose();
     });
 
+    it('圖集還沒載好不畫，revision 變了才建；整張圖都在格頂以上；每幀重借貼圖', () => {
+        const state = { ready: false, revision: 0 };
+        const source = fakeSource(state);
+        const terrain = new TerrainMesh('', source);
+        const map = { generation: 0, hasObstacle: () => false };
+        terrain.setGroundDecor('DESERT', map);
+        expect(decorMeshes(terrain)).toHaveLength(0);
+        state.ready = true;
+        state.revision++;
+        terrain.setGroundDecor('DESERT', map);
+        const [decor] = decorMeshes(terrain);
+        const position = decor.geometry.getAttribute('position');
+        for (let i = 0; i < position.count; i++) expect(position.getY(i)).toBeGreaterThan(0);
+        const before = source.textureOf.mock.calls.length;
+        terrain.sync(frame(1, 2), cfg, []);
+        expect(source.textureOf.mock.calls.length).toBe(before + 1);
+        terrain.dispose();
+    });
+
     it('開門前和地塊暖機，暖機結束後等待正式 TERRAIN op', () => {
-        const terrain = new TerrainMesh();
+        const terrain = new TerrainMesh('', fakeSource());
         terrain.setGroundDecor('ICE', { generation: 0, hasObstacle: () => false });
         const [decor] = decorMeshes(terrain);
         const restore = terrain.prepareWarmup();
@@ -106,7 +142,7 @@ describe('G1 地表裝飾', () => {
     });
 
     it('decor=0 取消物件與頂面細節的 variant 輸入', () => {
-        const terrain = new TerrainMesh('?r3d=1&decor=0');
+        const terrain = new TerrainMesh('?r3d=1&decor=0', fakeSource());
         terrain.setGroundDecor('ICE', { generation: 0, hasObstacle: () => false });
         terrain.sync(frame(1, 2), cfg, []);
         expect(decorMeshes(terrain)).toEqual([]);
@@ -116,7 +152,7 @@ describe('G1 地表裝飾', () => {
     });
 
     it('地圖重建釋放舊 mesh 與幾何，換頁釋放目前 mesh 和材質', () => {
-        const terrain = new TerrainMesh();
+        const terrain = new TerrainMesh('', fakeSource());
         const map = { generation: 0, hasObstacle: () => false };
         terrain.setGroundDecor('FOREST', map);
         terrain.sync(frame(1, 2), cfg, []);

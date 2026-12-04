@@ -64,6 +64,7 @@ import { BridgeFrame } from '../renderers/bridge/BridgeFrame';
 import { readHazardDirectMode, type HazardCheckStats, type HazardDirectModeKind } from '../renderers/bridge/HazardEmit';
 import type { RenderPipeline } from '../renderers/RenderPipeline';
 import { getRenderDpr, isMemoryConstrainedDevice } from '../renderers/RenderQuality';
+import { obstacleSpriteStore } from '../renderers/grid/ObstacleSpriteStore';
 import { PART_LEDGER_OWNER, vfxPartStore } from '../renderers/vfxparts/VFXPartStore';
 import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
 import { readBackendKnobs } from './backend/BackendKnobs';
@@ -176,7 +177,10 @@ export class Render3D {
     private readonly scene = new Scene();
     private readonly camera = new OrthographicCamera();
     private readonly lighting = new SceneLighting();
-    private readonly terrain = new TerrainMesh(typeof location === 'undefined' ? '' : location.search);
+    private readonly terrain = new TerrainMesh(typeof location === 'undefined' ? '' : location.search, {
+        frames: obstacleSpriteStore,
+        textureOf: (image) => this.bridgeTextures.get(image),
+    });
     private readonly unitModels: UnitModelStore;
     private readonly units: UnitLayer;
     private readonly unitBatches = new UnitBatches();
@@ -351,6 +355,8 @@ export class Render3D {
         this.gateRequired = manifest.length;
         this.preloadPromise = (async () => {
             const settled = await settleWithTimeout(this.unitModels.preload(manifest), R3D_LOAD.GATE_TIMEOUT_MS);
+            // 小物件的圖先好，暖機才編得到有貼圖的那支著色器
+            await obstacleSpriteStore.readyPromise;
             if (engine) this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
             this.disposeWarmupMaterials = await warmupShaders({
                 scene: this.scene,

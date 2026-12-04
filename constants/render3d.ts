@@ -173,39 +173,16 @@ export const R3D_TILE = {
     CRACK_CORE_RATIO: 0.45,
 } as const;
 
-/** G1 地表小物件：尺寸為世界像素；擺放點、數量和變體從 TERRAIN_AMBIENCE 讀。 */
+/** G1 地表小物件：小圖、尺寸與錨點讀圖集 manifest；擺放點、數量和變體從 TERRAIN_AMBIENCE 讀。 */
 export const R3D_GROUND_DECOR = {
     QUERY_KEY: 'decor',
     /** 透明佇列最前，在淡出的單位與畫家橋之前。 */
     RENDER_ORDER: -1,
     LIFT_PX: 0.35,
-    /** 外形整體倍率：手機遠鏡頭下和舊版小物件佔格寬的比例接近 */
-    SIZE_SCALE: 1.8,
-    SIZE_JITTER: 0.12,
-    SIZE_SEED: 6247,
-    /** part＝[相對 X、相對 Z、半寬、高、半深、頂端 X 偏移] */
-    SHAPES: {
-        DECOR_GRASS: {
-            root: '#4f7d3a', tip: '#c4ec84',
-            facets: 3, rings: [[0, 0.4], [0.35, 1], [1, 0]],
-            parts: [[-1.6, 0, 1.8, 7, 0.8, -3.8], [0, -0.8, 2, 9.4, 1, -0.6], [1.5, 0.8, 1.8, 7.8, 0.9, 3.5]],
-        },
-        DECOR_PEBBLE: {
-            root: '#7a6248', tip: '#ecd6b2',
-            facets: 5, rings: [[0, 0.74], [0.47, 1], [1, 0.55]],
-            parts: [[0, 0, 3.8, 3.9, 3.1, -0.7], [4, 1.4, 1.6, 1.6, 1.5, 0.3]],
-        },
-        DECOR_ICE: {
-            root: '#48728a', tip: '#def8ff',
-            facets: 4, rings: [[0, 0.62], [0.55, 1], [1, 0]],
-            parts: [[-1, 0, 2.4, 8, 1.7, -1.8], [1.5, 1, 1.7, 5.4, 1.4, 2.2]],
-        },
-        DECOR_RUBBLE: {
-            root: '#4c5072', tip: '#c6c0e6',
-            facets: 5, rings: [[0, 0.79], [0.68, 1], [1, 0.36]],
-            parts: [[0, 0, 3.7, 4.7, 2.9, -1.1], [3, 0.8, 1.8, 2.4, 0.5, 0.5]],
-        },
-    },
+    /** 非草的小物件：同一格第 i 個往後跳幾張影格（和舊版 TerrainRenderer.paintStaticDecor 同值） */
+    STATIC_FRAME_STEP: 3,
+    /** 片段不透明度低於這個值就丟掉（只丟看不見的；柔邊靠混色） */
+    ALPHA_CUT: 0.02,
     SURFACE: {
         SAND_CONTRAST: 1.5,
         ICE_SCRATCH_ALPHA: 0.18,
