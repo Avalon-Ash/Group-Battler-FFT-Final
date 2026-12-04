@@ -17,7 +17,7 @@ const CHECK = process.argv.includes('--check');
 const TIERS = {
     explorer: { model: 'gpt-6-luna', effort: 'low' },
     worker: { model: 'gpt-6-luna', effort: 'medium' },
-    reviewer: { model: 'gpt-6.1-sol', effort: 'medium' },
+    reviewer: { model: 'gpt-6.2-sol', effort: 'medium' },
 };
 const codexNote = (name) => `Codex note: this definition is generated from \`.claude/agents/${name}.md\` by \`tools/agent/sync-codex-contracts.mjs\`; edit the source and rerun it. `
     + 'Where the rules name Claude tools, use the Codex equivalent: `Grep` -> `rg`, `Read` with offset/limit -> `sed -n` or `Get-Content -TotalCount`, '
