@@ -25,6 +25,9 @@ import { R3D_POST } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import type { BackendKnobs } from './BackendKnobs';
 
+/** program 沒有名字時（自訂著色器），量測清單改印編譯鍵的前這麼多字 */
+const PROGRAM_KEY_CHARS = 160;
+
 export interface FrameInfo {
     /** 這一幀的 draw call（含陰影與後製） */
     calls: number;
@@ -50,6 +53,8 @@ export interface Backend {
     warmupRender(scene: Scene, camera: Camera): void;
     /** three 目前已編譯的 WebGL program 數（renderer.info.programs.length） */
     programCount(): number;
+    /** 目前已編譯的 program：id 與名字（量測用：找出開門後才編的是哪一支） */
+    programList(): { id: number; name: string; key: string }[];
     /**
      * 現在就把這張貼圖上傳（不等第一次畫到）。載入時用：呼叫端在 UploadCounter 的載入窗裡呼叫，
      * 這次上傳才算載入、不算穩態。
@@ -172,6 +177,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             composer.render();
         },
         programCount: () => (disposed ? 0 : (renderer.info.programs?.length ?? 0)),
+        programList: () => (disposed ? [] : (renderer.info.programs ?? []).map((p) => ({ id: p.id, name: p.name || p.cacheKey.slice(0, PROGRAM_KEY_CHARS), key: p.cacheKey }))),
         uploadTexture(texture) {
             if (disposed) return;
             renderer.initTexture(texture);

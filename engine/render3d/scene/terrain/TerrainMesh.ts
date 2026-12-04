@@ -47,7 +47,7 @@ import type { MapSystem } from '../../../systems/map';
 import type { MapConfig } from '../../../utils';
 import type { LookState } from '../../lighting/BiomeLook';
 import { WorldSpace } from '../../WorldSpace';
-import { GroundDecor, type GroundDecorSource } from './GroundDecor';
+import { GROUND_DECOR_WARMUP_BIOME, GroundDecor, type GroundDecorSource } from './GroundDecor';
 import { TerrainShading } from './TerrainShading';
 
 const VERTEX_SIZE = 3;
@@ -224,6 +224,28 @@ export class TerrainMesh {
 
     /** 著色器暖機用：確保地塊 InstancedMesh 與 instanceColor 已初始化（讓 USE_INSTANCING_COLOR 變體在開門前就編好）；回傳還原函式 */
     public prepareWarmup(): () => void {
+        const restoreDecor = this.borrowDecorForWarmup();
+        const restoreTiles = this.prepareTileWarmup();
+        return () => {
+            restoreTiles();
+            restoreDecor();
+        };
+    }
+
+    /** 開場地形沒有小物件時，暖機期間借一個有的地形建網格，材質才編得到；結束拿掉 */
+    private borrowDecorForWarmup(): () => void {
+        if (!this.decor || this.decor.hasMesh || !GROUND_DECOR_WARMUP_BIOME) return () => undefined;
+        const mesh = this.decor.rebuild(GROUND_DECOR_WARMUP_BIOME);
+        if (!mesh) return () => undefined;
+        this.group.add(mesh);
+        const decor = this.decor;
+        return () => {
+            // 暖機期間正式幀可能已換成有小物件的地形（hasMesh 會是新建的那個）：只拿掉自己借的
+            if (mesh.parent) decor.release();
+        };
+    }
+
+    private prepareTileWarmup(): () => void {
         if (this.mesh && this.mesh.instanceColor && this.mesh.count > 0) {
             if (this.tileAttr) this.decor?.syncFrom(this.mesh, this.tileAttr);
             return () => undefined;

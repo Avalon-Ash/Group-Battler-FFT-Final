@@ -133,6 +133,8 @@ interface Render3DProbe {
     };
     /** 載入閘門的報告（ADR 0041，L2）；閘門還沒開始等是 null */
     load(): WorldGateReport | null;
+    /** 開門後才編的 program：名字，以及和開門時最像的那支差在哪幾個編譯鍵欄位（r3d:load-check 紅時印出；閘門還沒開是空的） */
+    lateProgramNames(): string[];
     /** 記憶體帳本的現況（ADR 0041；量測工具 r3d-load-check 的換場情況讀） */
     ledger(): LedgerStats;
     /** 每幀各段的平均耗時（毫秒；resetTiming 之後累計）：記錄端 capture、橋同步、three 提交 */
@@ -170,11 +172,30 @@ interface Render3DProbe {
     simulateLoss(): boolean;
 }
 
+/** 量測用：late 的編譯鍵和 keys 裡最像的那支（逗號分欄、欄位最少不同）差在哪些欄（「第幾欄：開門時→之後」） */
+function closestKeyDiff(late: string, keys: readonly string[]): string {
+    const a = late.split(',');
+    let best: string[] | null = null;
+    let bestDiff = Infinity;
+    for (const key of keys) {
+        const b = key.split(',');
+        if (b.length !== a.length) continue;
+        const diff = a.reduce((n, v, i) => n + (v === b[i] ? 0 : 1), 0);
+        if (diff < bestDiff) { bestDiff = diff; best = b; }
+    }
+    if (!best) return 'no same-length key at open';
+    const open = best;
+    return a.flatMap((v, i) => (v === open[i] ? [] : [`#${i}: ${open[i]} -> ${v}`])).join('; ');
+}
+
 export class Render3D {
     private readonly canvas: HTMLCanvasElement;
     private readonly backend: Backend;
     private readonly uploads: UploadCounter;
     private readonly ledger = new LoadLedger(R3D_LOAD.PEAK_BYTES);
+    /** 開門那一刻已編好的 program（找晚編的那一支用） */
+    private programIdsAtOpen: Set<number> | null = null;
+    private programKeysAtOpen: string[] = [];
     private readonly scheduler = new LoadScheduler({ maxFetch: R3D_LOAD.MAX_FETCH, ledger: this.ledger });
     private readonly unbindPartRelease: () => void;
     private readonly scene = new Scene();
@@ -379,6 +400,9 @@ export class Render3D {
             this.gateOpen = true;
             const ledgerStats = this.ledger.stats();
             const programsAtOpen = this.backend.programCount();
+            const openPrograms = this.backend.programList();
+            this.programIdsAtOpen = new Set(openPrograms.map((p) => p.id));
+            this.programKeysAtOpen = openPrograms.map((p) => p.key);
             this.gateOpenSnapshot = {
                 required: manifest.length,
                 ready: settled.ready,
@@ -547,6 +571,7 @@ export class Render3D {
                 return self.frames;
             },
             load: () => this.readGateReport(),
+            lateProgramNames: () => (this.programIdsAtOpen ? this.backend.programList().filter((p) => !this.programIdsAtOpen!.has(p.id)).map((p) => `${p.name} | ${closestKeyDiff(p.key, this.programKeysAtOpen)}`) : []),
             ledger: () => this.ledger.stats(),
             info: () => {
                 const loss = this.backend.lossCounts();

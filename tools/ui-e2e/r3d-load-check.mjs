@@ -77,10 +77,10 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
         const overshoot = report.ledgerPeakAtOpen - report.ledgerResidentAtOpen;
         if (overshoot > consts.transient) failures.push(`A: loading peak − resident ${overshoot} B > one asset's transient ${consts.transient} B`);
         await page.waitForTimeout(BATTLE_MS);
-        const after = await page.evaluate(() => ({ r: window.__R3D__.load(), t: window.__TACTICAL_ENGINE__?.battleTime ?? -1 }));
+        const after = await page.evaluate(() => ({ r: window.__R3D__.load(), late: window.__R3D__.lateProgramNames(), t: window.__TACTICAL_ENGINE__?.battleTime ?? -1 }));
         console.log(`[load-check] A after ${BATTLE_MS} ms: battleTime ${after.t.toFixed(1)} ${JSON.stringify(after.r)}`);
         if (!(after.t > 0)) failures.push(`A: the showcase battle did not advance after the gate opened (battleTime ${after.t})`);
-        if (after.r.programsNow !== after.r.programsAtOpen) failures.push(`A: ${after.r.programsNow - after.r.programsAtOpen} shader program(s) compiled after the gate opened (warm-up missed them)`);
+        if (after.r.programsNow !== after.r.programsAtOpen) failures.push(`A: ${after.r.programsNow - after.r.programsAtOpen} shader program(s) compiled after the gate opened (warm-up missed them): ${after.late.join(', ')}`);
         if (after.r.requiredUploadsAfterOpen !== 0) failures.push(`A: ${after.r.requiredUploadsAfterOpen} required-asset upload(s) after the gate opened`);
     }
     if (errors.length) failures.push(`A: page errors: ${errors.slice(0, 3).join(' | ')}`);

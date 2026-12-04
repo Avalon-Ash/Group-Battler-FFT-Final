@@ -34,6 +34,10 @@ const DECOR_MIN_ALPHA = R3D_GROUND_DECOR.ALPHA_CUT.toFixed(3);
 /** sRGB 編碼的近似指數（把舊版在 sRGB 上乘的曝光換成線性倍率） */
 const SRGB_GAMMA = 2.2;
 
+/** 暖機用的地形：第一個有小物件的（開場地形沒有小物件時，材質也要在開門前編好） */
+export const GROUND_DECOR_WARMUP_BIOME = (Object.keys(TERRAIN_AMBIENCE) as TerrainAmbienceBiome[])
+    .find((b) => TERRAIN_AMBIENCE[b].detail.kind === 'GRASS' || TERRAIN_AMBIENCE[b].decor !== null);
+
 /** 小物件網格的名字（探針與測試用它找） */
 export const GROUND_DECOR_NAME = 'groundDecor';
 
@@ -189,6 +193,16 @@ export class GroundDecor {
         mesh.renderOrder = R3D_GROUND_DECOR.RENDER_ORDER;
         this.mesh = mesh;
         return mesh;
+    }
+
+    /** 目前有沒有網格（地形沒有小物件或圖集還沒好就沒有） */
+    public get hasMesh(): boolean {
+        return this.mesh !== null;
+    }
+
+    /** 拿掉網格（暖機借用結束、地形沒有小物件時） */
+    public release(): void {
+        this.releaseMesh();
     }
 
     public syncFrom(terrain: InstancedMesh, tileData: InstancedBufferAttribute): void {
