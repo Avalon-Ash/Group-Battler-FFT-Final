@@ -7,8 +7,10 @@
 // ║    LIGHTING.UNIT_LIGHT、R3D_UNIT_POOLS、WorldSpace。        ║
 // ║  [ARCH] 衰減公式和 2D 的 lightFrag（engine/renderers/       ║
 // ║    lighting/shaders.ts）同一條；刪 2D 時收成一份。          ║
-// ║  [ARCH] 只打在地形上：單位身上的亮度由單位材質負責（2D 的   ║
-// ║    ON_UNIT 也只留一點），不多一次繪製（寫在地形材質裡）。   ║
+// ║  [ARCH] 地形全量照；單位材質（UnitMaterial）照 2D 的        ║
+// ║    ON_UNIT 倍率吃同一份光池（只一點暖色）。不多一次繪製。    ║
+// ║  [ARCH] uniform 物件全場一份（unitPoolUniforms），兩邊都     ║
+// ║    引用它，每幀由 publishUnitPools 換陣列與數量。            ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Vector3 } from 'three';
@@ -88,3 +90,22 @@ export class UnitPools {
 
 /** 場景 Y 換回和地面同一種長度的比例（高度 1 像素在場景裡比地面 1 像素長） */
 export const UNIT_POOL_HEIGHT_SCALE = WorldSpace.heightLength(1) > 0 ? WorldSpace.groundLength(1) / WorldSpace.heightLength(1) : 1;
+
+/**
+ * 光池的 uniform（全場一份，本模組擁有）：地形著色器與單位材質（UnitMaterial）都引用這些物件，
+ * 每幀由 publishUnitPools 換成這一幀的陣列與數量。沒有收光池（?pools=0）時數量維持 0。
+ */
+export const unitPoolUniforms = {
+    uPoolPos: { value: new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE) },
+    uPoolCol: { value: new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE) },
+    uPoolCount: { value: 0 },
+    uPoolKnee: { value: LIGHTING.UNIT_LIGHT.KNEE },
+    uPoolHeightScale: { value: UNIT_POOL_HEIGHT_SCALE },
+};
+
+/** 這一幀的光池（UnitPools.collect 之後；陣列是同一份，只換數量） */
+export function publishUnitPools(pools: UnitPools): void {
+    unitPoolUniforms.uPoolPos.value = pools.pos;
+    unitPoolUniforms.uPoolCol.value = pools.col;
+    unitPoolUniforms.uPoolCount.value = pools.count;
+}

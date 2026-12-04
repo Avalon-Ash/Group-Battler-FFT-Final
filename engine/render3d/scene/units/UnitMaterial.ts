@@ -16,6 +16,9 @@
 // ║  最低受光用同一個換過色的底色，不再取樣一次 emissiveMap。    ║
 // ║  [ARCH] 陰影、霧、骨架動畫、色調映射都走 three 原本的       ║
 // ║  路徑，只換兩段 chunk；遮蔽只影響單位，不碰地塊與畫家橋。   ║
+// ║  [ARCH] 腳前光池（UnitPools）照 2D 的 LIGHTING.UNIT_LIGHT.  ║
+// ║  ON_UNIT 倍率加在受光結果上，和地形讀同一份 uniform          ║
+// ║  （unitPoolUniforms）；場景位置與法線由視空間換回。          ║
 // ║  [ARCH] 材質也在這裡設模板：單位畫到的像素寫 R3D_STENCIL.UNIT（剪影用）。║
 // ║  [ARCH] 遮蔽強度 0＝和沒烘過一樣（頂點色不參與，        ║
 // ║  不像 vertexColors 預設那樣把底色整個乘上去）。              ║
@@ -23,8 +26,10 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { AlwaysStencilFunc, Color, ReplaceStencilOp, type MeshToonMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { LIGHTING } from '../../../../constants/lighting';
 import { R3D_STENCIL, R3D_UNIT } from '../../../../constants/render3d';
 import { FACTION_TINT } from '../../../../data/units/factionTint';
+import { UNIT_POOL_GLSL, unitPoolUniforms } from '../../lighting/UnitPools';
 
 /** 不換色相（色相的有效值是 0～360 度） */
 export const UNIT_NO_HUE = -1;
@@ -35,6 +40,8 @@ export const unitShading = {
     rimStrength: { value: R3D_UNIT.RIM_STRENGTH },
     rimPower: { value: R3D_UNIT.RIM_POWER },
     rimColor: { value: new Color(R3D_UNIT.RIM_COLOR) },
+    /** 腳前光池照在單位身上的倍率（和 2D 同一個數） */
+    poolOnUnit: { value: LIGHTING.UNIT_LIGHT.ON_UNIT },
 };
 
 const PROGRAM_KEY = 'unit-ao-rim';
@@ -49,6 +56,8 @@ uniform float uAoStrength;
 uniform float uRimStrength;
 uniform float uRimPower;
 uniform vec3 uRimColor;
+uniform float uPoolOnUnit;
+${UNIT_POOL_GLSL}
 #ifdef UNIT_HUE_VARYING
 varying float vUnitHue;
 #define UNIT_HUE vUnitHue
@@ -87,6 +96,9 @@ const OUTGOING_CHUNK = `
 vec3 outgoingLight = ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance ) * unitAo;
 float unitRim = pow( 1.0 - saturate( dot( normalize( vViewPosition ), normal ) ), uRimPower );
 outgoingLight += uRimColor * ( uRimStrength * unitRim * unitAo );
+vec3 unitWorldPos = cameraPosition + ( vec4( -vViewPosition, 0.0 ) * viewMatrix ).xyz;
+vec3 unitWorldN = inverseTransformDirection( normal, viewMatrix );
+outgoingLight += diffuseColor.rgb * r3dUnitPools( unitWorldPos, unitWorldN ) * ( uPoolOnUnit * unitAo );
 `;
 
 /** 取代 map_fragment：取樣一次、換色相，記下來給最低受光用 */
@@ -115,6 +127,8 @@ function patchShader(shader: WebGLProgramParametersWithUniforms, hue: { value: n
     shader.uniforms.uRimStrength = unitShading.rimStrength;
     shader.uniforms.uRimPower = unitShading.rimPower;
     shader.uniforms.uRimColor = unitShading.rimColor;
+    shader.uniforms.uPoolOnUnit = unitShading.poolOnUnit;
+    Object.assign(shader.uniforms, unitPoolUniforms);
     // three 升級改了 chunk 的內容時，這兩個取代會落空：留一行警告、不丟例外（單位會變成 three 預設的頂點色乘底色）
     if (![AO_TARGET, OUTGOING_TARGET, MAP_TARGET, EMISSIVE_TARGET].every((t) => shader.fragmentShader.includes(t))) {
         console.warn('[UnitMaterial] toon fragment shader changed: ambient occlusion, rim light and faction recolor are not applied');
