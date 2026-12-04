@@ -356,7 +356,8 @@ export class Render3D {
         this.preloadPromise = (async () => {
             const settled = await settleWithTimeout(this.unitModels.preload(manifest), R3D_LOAD.GATE_TIMEOUT_MS);
             // 小物件的圖先好，暖機才編得到有貼圖的那支著色器
-            await obstacleSpriteStore.readyPromise;
+            // 圖集卡住也照常開門（小物件不畫，載好後 revision 變了再建）
+            await settleWithTimeout([obstacleSpriteStore.readyPromise], R3D_LOAD.GATE_TIMEOUT_MS);
             if (engine) this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
             this.disposeWarmupMaterials = await warmupShaders({
                 scene: this.scene,

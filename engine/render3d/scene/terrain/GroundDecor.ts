@@ -29,7 +29,9 @@ export interface GroundDecorSource {
     readonly textureOf: (image: CanvasImageSource) => Texture;
 }
 
-/** sRGB 編碼的近似指數（還原預乘、換算曝光共用） */
+/** 還原預乘時 alpha 的下限：避免除以 0；比它更透明的片段本來就被 ALPHA_CUT 丟掉 */
+const DECOR_MIN_ALPHA = R3D_GROUND_DECOR.ALPHA_CUT.toFixed(3);
+/** sRGB 編碼的近似指數（把舊版在 sRGB 上乘的曝光換成線性倍率） */
 const SRGB_GAMMA = 2.2;
 
 interface Placement { x: number; y: number; type: string; scale: number; frame: number }
@@ -121,7 +123,7 @@ function createMaterial(): MeshLambertMaterial {
             .replace('#include <project_vertex>', `#include <project_vertex>
                 if (aTile.z != aDecorVariant) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             `);
-        // 貼圖沒有 mip、手機上縮得很小：像素內取四點平均，鏡頭動時邊緣不閃。來源是 sRGB 編碼下預乘的，先還原
+        // 貼圖沒有 mip、手機上縮得很小：像素內取四點平均，鏡頭動時邊緣不閃。取樣已解碼成線性、仍是預乘的，除以 alpha 還原（同 bridgeShader 的假設）
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
             vec2 decorDx = dFdx(vMapUv), decorDy = dFdy(vMapUv);
             vec4 decorTexel = 0.25 * (
@@ -129,7 +131,7 @@ function createMaterial(): MeshLambertMaterial {
                 texture2D(map, vMapUv - 0.375 * decorDx + 0.125 * decorDy) +
                 texture2D(map, vMapUv + 0.375 * decorDx - 0.125 * decorDy) +
                 texture2D(map, vMapUv - 0.125 * decorDx - 0.375 * decorDy));
-            decorTexel.rgb /= pow(max(decorTexel.a, 0.01), ${SRGB_GAMMA});
+            decorTexel.rgb /= max(decorTexel.a, ${DECOR_MIN_ALPHA});
             diffuseColor *= decorTexel;
         `);
     };

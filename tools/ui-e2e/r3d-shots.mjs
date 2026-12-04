@@ -63,6 +63,12 @@ const FLOAT_STEP_S = 1.0;
 const SIDE_LIT_RATIO_MIN = 1.4;
 const TOP_STD_MIN = 4;
 const TOP_LUMA_BUDGET = { min: 45, max: 90 };
+/**
+ * 個別地形的亮度下限（覆蓋 TOP_LUMA_BUDGET.min）。熔岩：使用者 12-03 選樣張 A（實量 29.5～36，三趟），12-04 同意門檻跟著 A 改；
+ * 下限留出趟與趟之間約 6 的跳動。
+ */
+const TOP_LUMA_MIN_BY_BIOME = { MAGMA: 25 };
+const lumaMin = (biome) => TOP_LUMA_MIN_BY_BIOME[biome] ?? TOP_LUMA_BUDGET.min;
 const SIDE_SAMPLE_DEPTH = 0.3;
 const SIDE_PATCH = 3;
 /** 背光側面的保底（look.md A2）：背光面取樣裡最暗的一個（淺處在 SIDE_SAMPLE_DEPTH、深處在 SIDE_DEEP_DEPTH，場景單位）亮度（0～255）不得低於它 */
@@ -80,6 +86,18 @@ const TOP_SAMPLE_RADIUS = 0.55;
 const TOP_MIN_TILES = 5;
 /** 改前（e8d21571）只有地塊時的繪製呼叫數（陰影、後製、三個地塊材質）：外觀改動不得讓它變多 */
 const TERRAIN_ONLY_CALLS = 23;
+/**
+ * 這張圖的繪製上限＝TERRAIN_ONLY_CALLS ＋ 開著的選配層（背景 1、該地形有小物件 1）。
+ * 顧問 12-04 定（使用者授權）：不是放寬，選配層全關時仍守 23，多畫一次照樣紅。開關讀網址與 TERRAIN_AMBIENCE，不另列地形。
+ */
+const callBudget = (biome) => page.evaluate(async ({ biome }) => {
+    const q = new URLSearchParams(location.search);
+    const { R3D_BACKDROP, R3D_GROUND_DECOR } = await import('/constants/render3d.ts');
+    const { TERRAIN_AMBIENCE } = await import('/data/vfx/terrainAmbience.ts');
+    const a = TERRAIN_AMBIENCE[biome];
+    const decor = q.get(R3D_GROUND_DECOR.QUERY_KEY) !== '0' && (a.detail.kind === 'GRASS' || !!a.decor);
+    return (q.get(R3D_BACKDROP.QUERY_KEY) !== '0' ? 1 : 0) + (decor ? 1 : 0);
+}, { biome }).then((n) => TERRAIN_ONLY_CALLS + n);
 /** 取平均前先丟掉偏離中位數太多的樣本（被別的東西擋住的）：只留 [中位數 ÷ 這個值, 中位數 × 這個值] */
 const OUTLIER_FACTOR = 2;
 /** 朝鏡頭的面：法線的朝前（+Z）分量大於這個值 */
@@ -633,9 +651,10 @@ async function checkShadow(biome) {
         if (!(result.ratio >= SHADOW_RATIO.min && result.ratio <= SHADOW_RATIO.max)) failures.push(`${biome}: shadow/lit top luma ${result.shadowLuma}/${result.litLuma} = ${result.ratio} outside ${SHADOW_RATIO.min}..${SHADOW_RATIO.max}`);
         if (!(result.shadowStd >= SHADOW_STD_MIN)) failures.push(`${biome}: top luma std inside shadow ${result.shadowStd} < ${SHADOW_STD_MIN}`);
     }
-    if (!(litMean >= TOP_LUMA_BUDGET.min && litMean <= TOP_LUMA_BUDGET.max)) failures.push(`${biome}: lit flat top luma ${result.litLuma} outside ${TOP_LUMA_BUDGET.min}..${TOP_LUMA_BUDGET.max}`);
+    if (!(litMean >= lumaMin(biome) && litMean <= TOP_LUMA_BUDGET.max)) failures.push(`${biome}: lit flat top luma ${result.litLuma} outside ${lumaMin(biome)}..${TOP_LUMA_BUDGET.max}`);
     result.calls = (await page.evaluate(() => window.__R3D__.info())).calls;
-    if (result.calls > TERRAIN_ONLY_CALLS) failures.push(`${biome}: shadow scene ${result.calls} draw calls > ${TERRAIN_ONLY_CALLS}`);
+    const shadowBudget = await callBudget(biome);
+    if (result.calls > shadowBudget) failures.push(`${biome}: shadow scene ${result.calls} draw calls > ${shadowBudget}`);
     // 平移：鏡頭往右整數個畫面像素，後一張左移同樣的像素再比
     const zoom = pillars.camera.zoom;
     const camHome = await snapCamera({ dx: SHADOW_PROBE.PAN_PX / (DPR * zoom) });
@@ -722,7 +741,7 @@ for (const biome of shadowOnly ? [] : biomes) {
     if (info.crackGlowOn && !(shading.coreMax < shading.rimMean)) failures.push(`${biome}: in-tile max luma ${shading.coreMax} >= rim mean ${shading.rimMean} (crack glow reads as a tile border)`);
     if (shading.topStdTiles < TOP_MIN_TILES) failures.push(`${biome}: only ${shading.topStdTiles} tiles for the top std (< ${TOP_MIN_TILES})`);
     else if (!(shading.topStd >= TOP_STD_MIN)) failures.push(`${biome}: top luma std ${shading.topStd} < ${TOP_STD_MIN}`);
-    if (!(shading.topMean >= TOP_LUMA_BUDGET.min && shading.topMean <= TOP_LUMA_BUDGET.max)) failures.push(`${biome}: top luma mean ${shading.topMean} outside ${TOP_LUMA_BUDGET.min}..${TOP_LUMA_BUDGET.max}`);
+    if (!(shading.topMean >= lumaMin(biome) && shading.topMean <= TOP_LUMA_BUDGET.max)) failures.push(`${biome}: top luma mean ${shading.topMean} outside ${lumaMin(biome)}..${TOP_LUMA_BUDGET.max}`);
     // 漂浮：只把戰鬥時間往前推（編輯模式下它不會自己走），其他都不動
     await page.evaluate((dt) => { window.__TACTICAL_ENGINE__.battleTime += dt; }, FLOAT_STEP_S);
     await page.waitForTimeout(120);
@@ -732,7 +751,8 @@ for (const biome of shadowOnly ? [] : biomes) {
     if (!info.floating && moved !== 0) failures.push(`${biome}: static biome changed ${moved} px with nothing moving`);
     const r3d = await page.evaluate(() => window.__R3D__.info());
     if (r3d.tiles !== info.tiles) failures.push(`${biome}: drew ${r3d.tiles} tile columns, map has ${info.tiles}`);
-    if (r3d.calls > TERRAIN_ONLY_CALLS) failures.push(`${biome}: ${r3d.calls} draw calls > ${TERRAIN_ONLY_CALLS} (terrain-only baseline)`);
+    const budget = await callBudget(biome);
+    if (r3d.calls > budget) failures.push(`${biome}: ${r3d.calls} draw calls > ${budget} (terrain-only ${TERRAIN_ONLY_CALLS} + optional layers)`);
     report.biomes[biome] = { tiles: info.tiles, zoom: Math.round(info.zoom * 1000) / 1000, topLuma: luma, shading, floatChangedPx: moved, calls: r3d.calls, triangles: r3d.triangles };
     console.log(`[r3d-shots] ${biome}: tiles ${info.tiles} zoom ${info.zoom.toFixed(3)} top luma mean ${luma.mean} (all tiles; unblocked ${shading.topMean}) (min ${luma.min} max ${luma.max}, ${luma.tiles} tiles) float moved ${moved} px, calls ${r3d.calls}`);
     console.log(`[r3d-shots] ${biome}: side lit ${shading.litLuma} (${shading.litSamples}) dark ${shading.darkLuma} (${shading.darkSamples}) ratio ${shading.sideRatio} (darkest ${shading.darkMin}, deep ${shading.darkDeepMin} of ${shading.darkDeepSamples}); rim mean ${shading.rimMean} (${shading.rimSamples}) in-tile max ${shading.coreMax}; top std ${shading.topStd} (${shading.topStdTiles} tiles)`);
