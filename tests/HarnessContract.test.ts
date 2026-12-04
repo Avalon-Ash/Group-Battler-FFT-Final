@@ -170,12 +170,12 @@ describe('HarnessContract', () => {
             expect(shell('codex exec -m gpt-6-luna -c model_reasoning_effort=low "fix"').permissionDecision).toBeUndefined();
         });
 
-        it('Codex spawn_agent maps message and agent_type while preserving read-only exemptions', () => {
+        it('Codex spawn_agent maps message and agent_type without blocking rendering prompts', () => {
             const spawn = (agent_type: string, message: string) => codex({ hook_event_name: 'PreToolUse', tool_name: 'spawn_agent', tool_input: { agent_type, message } });
-            expect(spawn('worker', 'Fix engine/renderers sorting').permissionDecision).toBe('deny');
-            expect(spawn('worker', 'Fix engine/renderers sorting; read RenderSpec.ts').permissionDecision).toBeUndefined();
+            expect(spawn('worker', 'Fix engine/renderers sorting').permissionDecision).toBeUndefined();
             expect(spawn('explorer', 'Find sortKey writers').permissionDecision).toBeUndefined();
-            expect(spawn('reviewer', 'Review engine/renderers').permissionDecision).toBeUndefined();
+            expect(spawn('codex:codex-rescue', 'Investigate root cause').permissionDecision).toBe('deny');
+            expect(spawn('codex:codex-rescue', '--model gpt-6.1-sol --effort medium Investigate root cause').permissionDecision).toBeUndefined();
         });
 
         it('Codex apply_patch paths trigger one render reminder, including move destinations', () => {
@@ -221,14 +221,6 @@ describe('HarnessContract', () => {
             // 只提到腳本名稱、沒有執行，不算重錄
             expect(post(`node -e "console.log(require('./package.json').scripts['perf:fidelity:record'])"`).additionalContext).toBeUndefined();
             expect(post('grep -n "perf:fidelity:record" package.json').additionalContext).toBeUndefined();
-        });
-
-        it('會寫程式的子代理動到渲染卻沒提 RenderSpec 時拒絕；唯讀子代理放行', () => {
-            expect(runHook({ tool_name: 'Agent', tool_input: { prompt: '修 engine/renderers 的排序鍵' } }).permissionDecision).toBe('deny');
-            expect(runHook({ tool_name: 'Agent', tool_input: { subagent_type: 'worker', prompt: '修排序鍵' } }).permissionDecision).toBe('deny');
-            expect(runHook({ tool_name: 'Agent', tool_input: { prompt: '修排序鍵，先讀 RenderSpec.ts' } }).permissionDecision).toBeUndefined();
-            expect(runHook({ tool_name: 'Agent', tool_input: { subagent_type: 'explorer', prompt: '找誰寫 sortKey' } }).permissionDecision).toBeUndefined();
-            expect(runHook({ tool_name: 'Agent', tool_input: { subagent_type: 'reviewer', prompt: '查閃爍根因' } }).permissionDecision).toBeUndefined();
         });
 
         it('改到渲染檔案時，每個工作階段提醒一次實跑驗證', () => {
@@ -329,7 +321,7 @@ describe('HarnessContract', () => {
             expect(start({ initiation: 'offer', title: 't' }).permissionDecision).toBeUndefined();
             // offer 一旦帶了 brief 就照一般規則
             expect(start({ initiation: 'offer', ...brief }).permissionDecision).toBe('deny');
-            expect(start({ title: 't', prompt: '修 engine/renderers 的排序鍵', model: 'claude-sonnet-5-5' }).permissionDecision).toBe('deny');
+            expect(start({ title: 't', prompt: '修 engine/renderers 的排序鍵', model: 'claude-sonnet-5-5' }).permissionDecision).toBeUndefined();
         });
 
         it('改到新渲染器時提醒新渲染器的驗證；舊路徑維持原提醒；兩類各提醒一次', () => {

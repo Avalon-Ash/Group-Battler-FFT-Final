@@ -12,9 +12,8 @@
  * 2. No npm install/ci/uninstall/update where the target folder's node_modules really is a
  *    junction (fs.lstatSync; the target follows cd and --prefix): worktrees often link it to the
  *    main checkout, so npm would rewrite the shared folder. A real directory is allowed.
- * 3. start_session / writing sub-agent prompts that touch rendering or coordinates must name
- *    RenderSpec.ts (the coordinate-protocol SSOT); sub-agents do not read AGENTS.md on their own.
- *    Read-only sub-agents (explorer, reviewer, Explore) are exempt.
+ * 3. (Removed) requireRenderSpec hard-deny was retired to avoid false-positive blocking on
+ *    non-2D / 3D rendering tasks; post-edit render reminders (5) remain active.
  * 4. Destructive `git push` (force, --all/--mirror/--tags, deleting a branch) asks the user.
  *    A plain push or merge does not: the main agent asks in chat first (CLAUDE.md 鐵律), and a
  *    second dialog would stall the chain the user already approved.
@@ -189,16 +188,6 @@ function npmOnLinkedModules(cmd, cwd) {
     return null;
 }
 
-// 只讀的子代理不改程式，不需要座標協議
-const READ_ONLY_AGENTS = new Set(['explorer', 'reviewer', 'Explore', 'claude-code-guide']);
-
-function requireRenderSpec(prompt, where, deny) {
-    const touchesRender = /engine\/renderers|RenderList|RenderPipeline|VisualMath|sortBias|sortKey|op\.ty|getUnitGroundHeight|getCoreAnchor|getUnitAnchor|floatBob|depth sort|深度排序|排序鍵|錨點|發射點|閃爍/i.test(prompt);
-    if (touchesRender && !/RenderSpec/.test(prompt)) {
-        deny(`${where} 的任務說明動到渲染／座標，卻沒要求讀 engine/renderers/RenderSpec.ts。請在說明中寫明：先讀 RenderSpec 與所改檔案的方框檔頭，改規則時在同一個 commit 同步更新兩者。`);
-    }
-}
-
 // ── 迴圈守衛（借自 microsoft/TokenEconomizer 的 loop guard）──────────────
 // 免費的計數閘門取代判斷模型：同一個失敗重複出現才介入；提醒只複述代理自己的動作。
 const LOOP_REDIRECT_AT = 3;
@@ -338,12 +327,7 @@ function main() {
             if (/opus/i.test(model) && !prompt.includes('[opus-ok]')) {
                 deny('start_session 指定了 Opus。使用者是 Max 5x（Opus、Fable、Sonnet 共用週額度，Fable 最多占一半）；除非真的需要設計級推理，請改用 Sonnet。確有必要時在 prompt 寫明理由並加上 [opus-ok]。');
             }
-            requireRenderSpec(prompt, 'start_session', deny);
         }
-    }
-
-    if ((tool === 'Agent' || tool === 'Task') && !READ_ONLY_AGENTS.has(String(input.subagent_type || ''))) {
-        requireRenderSpec(String(input.prompt || ''), '子代理', deny);
     }
 
     // codex-rescue 子代理與 codex:rescue skill 會把文字裡的 --model／--effort 轉給 codex-companion task
