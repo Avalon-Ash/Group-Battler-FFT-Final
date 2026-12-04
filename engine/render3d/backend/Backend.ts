@@ -3,7 +3,9 @@
 // ║  職責：engine/render3d/ 裡唯一知道「用的是哪一個 three     ║
 // ║        渲染器」的地方（開案書 §4.3）；場景圖不依賴它。     ║
 // ║        現在只有 WebGLRenderer ＋ pmndrs/postprocessing     ║
-// ║        （泛光、ACES 色調映射、多重取樣）。提供著色器暖機    ║
+// ║        （泛光、ACES 色調映射、多重取樣）。色調映射是自訂的 ║
+// ║        FxToneMapping：ACES，另依 HDR 緩衝 alpha 裡的特效    ║
+// ║        權重讓亮部保色相（setFxTone 開關）。提供著色器暖機   ║
 // ║        （compileAsync、warmupRender）、program 計數探針，  ║
 // ║        以及換頁釋放用的 dispose（釋放合成器、渲染器並主動  ║
 // ║        丟棄 WebGL context）。                              ║
@@ -20,10 +22,11 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Object3D, type Scene, type Texture } from 'three';
-import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
+import { BloomEffect, EffectComposer, EffectPass, RenderPass } from 'postprocessing';
 import { R3D_POST } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import type { BackendKnobs } from './BackendKnobs';
+import { FxToneMapping } from './FxToneMapping';
 
 /** program 沒有名字時（自訂著色器），量測清單改印編譯鍵的前這麼多字 */
 const PROGRAM_KEY_CHARS = 160;
@@ -46,6 +49,8 @@ export interface Backend {
     /** 緩衝尺寸，實體像素；和主畫布的 width、height 同值 */
     setBufferSize(width: number, height: number): void;
     setExposure(exposure: number): void;
+    /** 特效亮部保色相開不開（R3D_FX_TONE）：關＝色調映射不看特效權重，每個像素都走原本的 ACES */
+    setFxTone(on: boolean): void;
     render(scene: Scene, camera: Camera): FrameInfo;
     /** 著色器暖機（ADR 0041 第 7 條）：以合成器場景緩衝的色彩空間平行編譯 target（省略＝整個 scene）的材質 */
     compileAsync(scene: Scene, camera: Camera, target?: Object3D): Promise<void>;
@@ -101,13 +106,14 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         // 模板緩衝：被擋住的單位的剪影只畫單位以外的像素（UnitXray、R3D_STENCIL）
         stencilBuffer: true,
     });
+    // 色調映射只建一個：開關是它的 uniform，重建後製鏈也沿用同一個
+    const toneMapping = new FxToneMapping();
     let passesFor: Scene | null = null;
     const ensurePasses = (scene: Scene, camera: Camera) => {
         if (passesFor === scene) return;
         passesFor = scene;
         composer.removeAllPasses();
         composer.addPass(new RenderPass(scene, camera));
-        const toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
         if (!bloomOn) {
             composer.addPass(new EffectPass(camera, toneMapping));
             return;
@@ -153,6 +159,9 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             if (disposed) return;
             // 合成器的色調映射讀渲染器的 toneMappingExposure
             renderer.toneMappingExposure = exposure;
+        },
+        setFxTone(on) {
+            toneMapping.setFxTone(on);
         },
         render(scene, camera) {
             if (disposed) return { calls: 0, triangles: 0 };
@@ -204,6 +213,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             canvas.removeEventListener('webglcontextlost', onContextLost);
             canvas.removeEventListener('webglcontextrestored', onContextRestored);
             composer.dispose();
+            toneMapping.dispose();
             renderer.dispose();
             lossExt ??= gl.getExtension('WEBGL_lose_context');
             if (lossExt && !gl.isContextLost()) {

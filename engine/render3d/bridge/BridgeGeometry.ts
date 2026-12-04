@@ -156,6 +156,8 @@ export class BridgeGeometry {
     private readonly runs: BridgeRun[] = [];
     /** 每一段寫不寫深度（和 runs 同一個索引；BridgeRun 本身的形狀不動） */
     private readonly runDepth: boolean[] = [];
+    /** 每一段有沒有加法或 screen 的四邊形（和 runs 同一個索引；特效亮部保色相要多寫權重的就是這些段） */
+    private readonly runFxBlend: boolean[] = [];
 
     private posArr = new Float32Array(0);
     private surfaceArr = new Float32Array(0);
@@ -199,6 +201,11 @@ export class BridgeGeometry {
     /** 第 i 段寫不寫深度（bridgeWritesDepth；同一段的四邊形都一樣，因為它是切段的條件之一） */
     public runWritesDepth(i: number): boolean {
         return this.runDepth[i];
+    }
+
+    /** 第 i 段有沒有加法（ADD）或 screen 的四邊形；這個判斷只在 build 做一次，其他地方讀這裡 */
+    public runHasFxBlend(i: number): boolean {
+        return this.runFxBlend[i];
     }
 
     /**
@@ -253,6 +260,7 @@ export class BridgeGeometry {
                 run.screen = screen;
                 run.imageCount = 0;
                 this.runDepth[this.runsCount] = depthWrite;
+                this.runFxBlend[this.runsCount] = false;
                 curRun = run;
                 this.runsCount++;
                 slot = slotOf(run, q.image);
@@ -349,6 +357,7 @@ export class BridgeGeometry {
 
             const groups = this.writeClip(frame, q.clip, clipSlots.counts[i], vertex, x0, y0, x1, y1, x2, y2, x3, y3);
             const isAdd = q.blend === BridgeBlend.ADD ? 1 : 0;
+            if (isAdd === 1 || screen) this.runFxBlend[this.runsCount - 1] = true;
             sOff = vertex * SURFACE_STRIDE + COLOR_OFFSET;
             let tagOff = vertex * TAG_SIZE;
             for (let v = 0; v < VERTS_PER_QUAD; v++, sOff += SURFACE_STRIDE) {

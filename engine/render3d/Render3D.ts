@@ -53,7 +53,7 @@
 
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
 import { RENDER_QUALITY } from '../../constants';
-import { R3D_BRIDGE, R3D_LOAD, R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
+import { R3D_BRIDGE, R3D_FX_TONE, R3D_LOAD, R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
@@ -169,6 +169,12 @@ interface Render3DProbe {
     setXrayVisible(visible: boolean): void;
     /** 障礙物擋住單位頭肩時局部淡出（RevealZones）開不開（檢查拍開與關的同一幀用；預設開） */
     setRevealVisible(visible: boolean): void;
+    /** 特效亮部保色相（R3D_FX_TONE）現在開不開；預設看網址 `?fxtone=0` */
+    readonly fxTone: boolean;
+    /** 執行時切換特效亮部保色相（檢查在同一個凍結幀拍開與關用）：橋的特效權重那一次繪製與色調映射一起開關 */
+    setFxTone(on: boolean): void;
+    /** 這一幀橋有加法或 screen 的段數（保色相多出的繪製次數以它為上限） */
+    fxBlendRuns(): number;
     simulateLoss(): boolean;
 }
 
@@ -219,6 +225,8 @@ export class Render3D {
     /** 單位的頭肩淡出範圍：UnitLayer.sync 每幀填，BridgeLayer 的著色器讀；開關只給量測工具用 */
     private readonly reveal = new RevealZones();
     private revealEnabled = true;
+    /** 特效亮部保色相開不開（建構時讀網址，探針 setFxTone 可改）；改它只經 applyFxTone */
+    private fxTone: boolean = R3D_FX_TONE.DEFAULT_ON;
     /** 畫家橋整個跑不跑（記錄端、sync、提交）；只給量測用，預設跑 */
     private bridgeEnabled = true;
     /** 帶裁切的橋四邊形收縮到裁切區域外框：開不開、外擴幾個緩衝像素（量測探針可改，預設開、R3D_BRIDGE.CROP_MARGIN_BUFFER_PX） */
@@ -310,6 +318,8 @@ export class Render3D {
         this.updateSourceScale(getRenderDpr());
         this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal);
         const search = typeof location === 'undefined' ? '' : location.search;
+        const fxToneQuery = new URLSearchParams(search).get(R3D_FX_TONE.QUERY_KEY);
+        this.applyFxTone(fxToneQuery === null ? R3D_FX_TONE.DEFAULT_ON : fxToneQuery !== R3D_FX_TONE.QUERY_OFF);
         this.backdrop = createBackdrop3D(this.scene, search);
         this.eventLights = createEventLights(this.scene, search);
         this.bridgeCapture = new BridgeCapture(this.eventLights?.candidates);
@@ -326,6 +336,13 @@ export class Render3D {
             window.addEventListener('pagehide', this.handlePageHide);
         }
         (window as unknown as { __R3D__?: Render3DProbe }).__R3D__ = this.createProbe();
+    }
+
+    /** 特效亮部保色相的開關：橋寫不寫特效權重、色調映射讀不讀它，兩邊一起換 */
+    private applyFxTone(on: boolean): void {
+        this.fxTone = on;
+        this.bridge.setFxWeight(on);
+        this.backend.setFxTone(on);
     }
 
     /** 銷毀渲染器：先停畫，解除監聽與帳本，釋放全部 GPU 資源並丟棄 GL context */
@@ -675,6 +692,11 @@ export class Render3D {
             setRevealVisible: (visible) => {
                 this.revealEnabled = visible;
             },
+            get fxTone() {
+                return self.fxTone;
+            },
+            setFxTone: (on) => this.applyFxTone(on),
+            fxBlendRuns: () => this.bridge.fxBlendRuns(),
             simulateLoss: () => this.backend.simulateLoss(R3D_STATS.LOSS_RESTORE_DELAY_MS),
         };
     }

@@ -14,6 +14,14 @@
 // ║    OVER   來源 × 1 ＋ 目的 ×（1 − 來源 alpha）             ║
 // ║    ADD    同 OVER 的混合狀態，輸出 alpha 0（顏色乘 ADD_GAIN）║
 // ║    SCREEN 來源 × 1 ＋ 目的 ×（1 − 來源色）                 ║
+// ║  [ARCH] 特效權重（ADR 0033 延伸到新渲染器）：HDR 緩衝的     ║
+// ║  alpha＝1 − 特效權重。有加法或 screen 的段（BridgeGeometry  ║
+// ║  .runHasFxBlend）在整層畫完後各多畫一次「只寫 alpha」：第二 ║
+// ║  個 Mesh（weightMesh）共用同一份幾何與 group，材質是         ║
+// ║  FX_WEIGHT 變體，顏色不動（來源 0、目的 1），alpha＝目的 ×  ║
+// ║  （1 − 權重）；做深度測試、不寫深度。色調映射（Backend）讀  ║
+// ║  這個 alpha 決定亮部要不要保色相。setFxWeight(false)＝這一  ║
+// ║  次不畫。多出的繪製次數＝fxBlendRuns()。                    ║
 // ║  [ARCH] 裁切是每筆的頂點資料（BridgeGeometry，ADR 0042），  ║
 // ║  一段綁最多 BATCH_TEXTURES 張來源圖；沒用到的槽一律 null，  ║
 // ║  不留已釋放的貼圖。                                        ║
@@ -22,11 +30,12 @@
 // ║  uniform 做，不多切段、不多一次繪製；淡出到門檻以下的片段    ║
 // ║  整個丟掉，深度與模板也讓出來，後面的單位才不被它擋。        ║
 // ║  [ARCH] 不受光（障礙物段只乘群系表 obstacleTint）、不吃霧、 ║
-// ║  不做色調映射（後製那一級做）；                            ║
+// ║  自己不做色調映射（後製那一級做，並讀上面的特效權重）；    ║
 // ║  輸出是線性色，進 HDR 場景緩衝。                           ║
 // ║  [ARCH] 材質與 group 重用：每幀不建立新的材質或陣列，      ║
 // ║  段數超過以前的最大值才多建。著色器暖機由 createWarmup 涵蓋 ║
-// ║  （各種混合與寫深度／不寫深度變體，ADR 0041 第 7 條）。     ║
+// ║  （各種混合與寫深度／不寫深度變體、特效權重變體，ADR 0041   ║
+// ║  第 7 條）。                                               ║
 // ║  暖機直接用 BridgeGeometry 的頂點格式。                    ║
 // ╚══════════════════════════════════════════════════════════╝
 
@@ -42,6 +51,7 @@ import {
     OneMinusSrcColorFactor,
     ReplaceStencilOp,
     ShaderMaterial,
+    ZeroFactor,
     type Texture,
 } from 'three';
 import { R3D_BRIDGE, R3D_STENCIL, R3D_UNIT } from '../../../constants/render3d';
@@ -124,6 +134,22 @@ function createBridgeMaterial(zones: RevealZones): ShaderMaterial {
     });
 }
 
+/**
+ * 特效權重那一次繪製的材質（著色器的 FX_WEIGHT 變體）：顏色不動、緩衝的 alpha 乘上（1 − 權重）。
+ * maps 直接用同一段顏色材質的貼圖槽陣列（同一份參照，不複製）。
+ */
+function createWeightMaterial(maps: (Texture | null)[], zones: RevealZones): ShaderMaterial {
+    const mat = createBridgeMaterial(zones);
+    mat.defines = { ...SHADER_DEFINES, FX_WEIGHT: 1 };
+    mat.uniforms.maps.value = maps;
+    mat.uniforms.fxAll = { value: 0 };
+    mat.blendSrc = ZeroFactor;
+    mat.blendDst = OneFactor;
+    mat.blendSrcAlpha = ZeroFactor;
+    mat.blendDstAlpha = OneMinusSrcAlphaFactor;
+    return mat;
+}
+
 /** 探針（window.__R3D__.info().bridge）與測試讀的統計；每次 sync 重算 */
 export interface BridgeLayerInfo {
     /** 這一幀畫了幾筆四邊形、幾段（＝幾次繪製） */
@@ -146,6 +172,10 @@ export class BridgeLayer {
     private readonly materials: ShaderMaterial[] = [];
     private readonly groupPool: GeometryGroup[] = [];
     private readonly quadMesh: Mesh;
+    /** 特效權重那一次：和 quadMesh 同一份幾何與 group；materialIndex 對到 weightMaterials（和 materials 一樣每段一個），沒有特效的段那一個是隱藏的 */
+    private readonly weightMaterials: ShaderMaterial[] = [];
+    private readonly weightMesh: Mesh;
+    private fxWeightEnabled = true;
     private readonly obstacleTint = new Color(1, 1, 1);
     private readonly stats: BridgeLayerInfo = {
         quads: 0,
@@ -155,6 +185,8 @@ export class BridgeLayer {
         badBlend: 0,
         badState: 0,
     };
+    /** 這一幀有加法或 screen 的段數（BridgeGeometry.runHasFxBlend；每次 sync 重算） */
+    private fxBlendRunCount = 0;
 
     /** @param reveal 單位的頭肩淡出範圍（Render3D 持有、UnitLayer.sync 每幀填；sync 時讀它的 count；沒給＝永遠沒有範圍） */
     constructor(textures: BridgeTextures, reveal: RevealZones = new RevealZones()) {
@@ -164,6 +196,11 @@ export class BridgeLayer {
         this.quadMesh.frustumCulled = false;
         this.quadMesh.visible = false;
         this.group.add(this.quadMesh);
+        // 同一個位置、後建立：three 的透明排序在深度相同時照建立順序，所以排在 quadMesh 的全部 group 之後
+        this.weightMesh = new Mesh(this.geom.geometry, this.weightMaterials);
+        this.weightMesh.frustumCulled = false;
+        this.weightMesh.visible = false;
+        this.group.add(this.weightMesh);
     }
 
     /** 那一個 Mesh（geometry 是 BridgeGeometry 的、material 是材質陣列；測試與探針讀） */
@@ -200,9 +237,12 @@ export class BridgeLayer {
 
         const groups = this.geom.geometry.groups;
         groups.length = runCount;
+        this.fxBlendRunCount = 0;
 
         for (let i = 0; i < runCount; i++) {
             const run = this.geom.runAt(i);
+            const fxBlend = this.geom.runHasFxBlend(i);
+            if (fxBlend) this.fxBlendRunCount++;
             let grp = this.groupPool[i];
             if (!grp) {
                 grp = { start: 0, count: 0, materialIndex: i };
@@ -226,6 +266,18 @@ export class BridgeLayer {
             // 局部淡出只在障礙物那幾段（單位被它們擋住才需要露出來）
             (mat.uniforms.runTint.value as Color).copy(writesDepth ? this.obstacleTint : UNTINTED);
             mat.uniforms.revealCount.value = writesDepth ? this.reveal.count : 0;
+
+            // 每一段都配一個（three 編譯與收集時不接受空格）；沒有特效的段隱藏＝不畫
+            let weight = this.weightMaterials[i];
+            if (!weight) {
+                weight = createWeightMaterial(maps, this.reveal);
+                this.weightMaterials.push(weight);
+            }
+            weight.visible = fxBlend;
+            weight.uniforms.fxAll.value = run.screen ? 1 : 0;
+        }
+        for (let i = runCount; i < this.weightMaterials.length; i++) {
+            this.weightMaterials[i].visible = false;
         }
 
         for (let i = runCount; i < this.materials.length; i++) {
@@ -233,11 +285,23 @@ export class BridgeLayer {
         }
 
         this.quadMesh.visible = runCount > 0;
+        this.weightMesh.visible = this.fxWeightEnabled && this.fxBlendRunCount > 0;
         this.textures.endFrame();
     }
 
     public info(): BridgeLayerInfo {
         return { ...this.stats };
+    }
+
+    /** 特效權重那一次繪製畫不畫（R3D_FX_TONE 的開關；關＝HDR 緩衝的 alpha 不被橋往下寫） */
+    public setFxWeight(enabled: boolean): void {
+        this.fxWeightEnabled = enabled;
+        this.weightMesh.visible = enabled && this.quadMesh.visible && this.fxBlendRunCount > 0;
+    }
+
+    /** 這一幀有加法或 screen 的段數（探針 window.__R3D__.fxBlendRuns；特效亮部保色相多出的繪製以它為上限） */
+    public fxBlendRuns(): number {
+        return this.fxBlendRunCount;
     }
 
     /**
@@ -249,7 +313,9 @@ export class BridgeLayer {
         if (active) return;
         this.stats.quads = 0;
         this.stats.runs = 0;
+        this.fxBlendRunCount = 0;
         this.quadMesh.visible = false;
+        this.weightMesh.visible = false;
     }
 
     /**
@@ -276,6 +342,12 @@ export class BridgeLayer {
             mesh.frustumCulled = false;
             group.add(mesh);
         }
+        // 特效權重變體（一支 program；混合狀態不進編譯鍵）
+        const weight = createWeightMaterial(new Array<Texture | null>(R3D_BRIDGE.BATCH_TEXTURES).fill(dummyTexture), this.reveal);
+        mats.push(weight);
+        const weightMesh = new Mesh(geo, weight);
+        weightMesh.frustumCulled = false;
+        group.add(weightMesh);
         return {
             group,
             disposeGeometry: () => {
@@ -297,13 +369,18 @@ export class BridgeLayer {
     /** 釋放幾何與材質（貼圖屬於 BridgeTextures） */
     public dispose(): void {
         this.quadMesh.removeFromParent();
+        this.weightMesh.removeFromParent();
         this.geom.dispose();
+        // maps 是顏色材質的陣列，下面清；這裡只釋放材質本身
+        for (const weight of this.weightMaterials) weight.dispose();
+        this.weightMaterials.length = 0;
         for (const mat of this.materials) {
             clearMaps(mat);
             mat.dispose();
         }
         this.materials.length = 0;
         this.groupPool.length = 0;
+        this.fxBlendRunCount = 0;
         this.stats.quads = 0;
         this.stats.runs = 0;
         this.stats.nonBlit = 0;

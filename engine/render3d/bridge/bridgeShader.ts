@@ -12,6 +12,11 @@
 // ║  [ARCH] 一段可以有多張來源圖（ADR 0042）：頂點 tag 帶貼圖槽 ║
 // ║  與加法；取樣用 textureLod 0（貼圖沒有 mip），所以分支裡    ║
 // ║  取樣不靠導數。加法輸出 alpha 0，和不透明度混合共用混合狀態。║
+// ║  [ARCH] 特效權重變體（define FX_WEIGHT，ADR 0033 延伸到新   ║
+// ║  渲染器）：同一份原始碼，顏色輸出 0、alpha 輸出這個片段的    ║
+// ║  特效權重＝加法或 screen 片段預乘後的最大通道（截在 0～1），  ║
+// ║  不透明度混合的片段是 0。混合狀態由 BridgeLayer 設成只把     ║
+// ║  緩衝的 alpha 乘上（1 − 權重）。fxAll＝整段都是 screen。     ║
 // ║  [ARCH] 頂點還原 3 個 vec4 的裁切距離；沒有上傳的組由原   ║
 // ║  缺省距離補齊，內插與反鋸齒照舊。discard 在               ║
 // ║  fwidth 之後。MAX_REVEAL_ZONES 經 defines 由 R3D_UNIT 傳入。║
@@ -87,6 +92,10 @@ export const BRIDGE_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D maps[BATCH_TEXTURES];
 // 加法那一筆的顏色增益
 uniform float addGain;
+#ifdef FX_WEIGHT
+// 1＝這一段每一筆都算特效（screen 的段）；0＝只有加法的那幾筆算
+uniform float fxAll;
+#endif
 // 這一段的受光色（障礙物＝群系表 obstacleTint；其他段白色）
 uniform vec3 runTint;
 // 大於 0＝這一段寫深度：不透明度低於它的片段丟掉（不畫、不寫深度、不寫模板）
@@ -134,6 +143,12 @@ void main() {
     float alpha = t.a * vColor.a * coverage * fade;
     if (alpha < alphaCut) discard;
     bool add = vTag.y == 1;
-    gl_FragColor = vec4(t.rgb * vColor.rgb * runTint * vColor.a * (add ? addGain : 1.0), add ? 0.0 : t.a * vColor.a) * coverage * fade;
+    vec4 shaded = vec4(t.rgb * vColor.rgb * runTint * vColor.a * (add ? addGain : 1.0), add ? 0.0 : t.a * vColor.a) * coverage * fade;
+#ifdef FX_WEIGHT
+    float weight = (add || fxAll > 0.5) ? clamp(max(shaded.r, max(shaded.g, shaded.b)), 0.0, 1.0) : 0.0;
+    gl_FragColor = vec4(0.0, 0.0, 0.0, weight);
+#else
+    gl_FragColor = shaded;
+#endif
 }
 `;

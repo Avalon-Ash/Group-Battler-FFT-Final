@@ -105,6 +105,17 @@ export const R3D_POST = {
     MSAA_SAMPLES_CONSTRAINED: 0,
 } as const;
 
+/**
+ * 特效亮部保色相（開案書 fx-tone，在文件分支的 render-arch 計畫底下）：網址 `?fxtone=0` 關；
+ * 執行時開關在 window.__R3D__.setFxTone（檢查 r3d:fxtone-check 在同一幀切換用）。
+ */
+export const R3D_FX_TONE = {
+    QUERY_KEY: 'fxtone',
+    /** 網址上寫這個值＝關 */
+    QUERY_OFF: '0',
+    DEFAULT_ON: true,
+} as const;
+
 /** 地塊：程序六角柱（配色在群系表 R3D_BIOMES） */
 export const R3D_TILE = {
     /** 頂面往內縮到這個比例，外圈是一圈往下斜的倒角，當格線（顏色在群系表的 tileRim） */
