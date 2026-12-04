@@ -27,12 +27,13 @@
 
 import { Color, Vector2, Vector3, type Material, type MeshLambertMaterial } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_GROUND_DECOR, R3D_TILE } from '../../../../constants/render3d';
+import { R3D_GROUND_DECOR, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
 import { WorldSpace } from '../../WorldSpace';
-import { publishUnitPools, UNIT_POOL_GLSL, unitPoolUniforms, type UnitPools } from '../../lighting/UnitPools';
+import { UNIT_POOL_GLSL, UNIT_POOL_HEIGHT_SCALE, UNIT_POOL_STRIDE, type UnitPools } from '../../lighting/UnitPools';
+import { LIGHTING } from '../../../../constants/lighting';
 
 /** 顏色比例的分母下限：底色接近黑時不除出非數值 */
 const MIN_BASE = 1e-4;
@@ -478,13 +479,19 @@ export class TerrainShading {
             uGroundPixel: { value: new Vector2(pixel.x, pixel.z) },
             uGroundSandPhases: { value: SAND_RIPPLES.variantPhases },
             uGroundRuneMask: { value: VOID_RUNES.variantMask.map(Number) },
-            ...unitPoolUniforms,
+            uPoolPos: { value: new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE) },
+            uPoolCol: { value: new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE) },
+            uPoolCount: { value: 0 },
+            uPoolKnee: { value: LIGHTING.UNIT_LIGHT.KNEE },
+            uPoolHeightScale: { value: UNIT_POOL_HEIGHT_SCALE },
         };
     }
 
     /** 這一幀的單位光池（UnitPools.collect 之後；陣列是同一份，只換數量） */
     public setUnitPools(pools: UnitPools): void {
-        publishUnitPools(pools);
+        this.uniforms.uPoolPos.value = pools.pos;
+        this.uniforms.uPoolCol.value = pools.col;
+        this.uniforms.uPoolCount.value = pools.count;
     }
 
     public setGroundDetail(kind: TerrainAmbienceEntry['detail']['kind']): void {
