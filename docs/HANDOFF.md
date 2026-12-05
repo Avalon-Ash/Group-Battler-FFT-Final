@@ -13,7 +13,7 @@
 - **12-05 量過**：材質沒有 2K（單位圖集 512，只有桌機陰影圖 2048）。最重回放內顯 45 秒約 86～90 FPS，有 100 ms 以上的單幀頓挫；量測窗內貼圖首次上傳 92～103 次是嫌疑，未證實。
 - **`main`**：本機 `main` 比遠端多 49 個沒推的 commit（12-01 後的音訊、UI、戰鬥邏輯修正與打光回退），遠端多 1 個（README，揀過去的 `703d9d77`，內容同本機 `9ec47233`）。下次推前先和遠端合一次並跑完整檢查；推上去會換掉線上 Pages 版。
 - **12-05 外部整頓**（[說明](plans/cleanup-rationale-2026-12-05.md)，主席已審）：未提交的實驗存成 `exp/r3d-direct`、`exp/r3d-floor`、`exp/r3d-nostencil`，相關工作樹已拆；`_wt_r3d_upload`、`_wt_r3d_seams` 也已刪。拿掉 hook 的 `requireRenderSpec` 硬擋（它誤擋非渲染派工；座標協議的要求仍在 `CLAUDE.md` 與 `AGENTS.md`），`DocDrift` 排除 `docs/archive/`、拿掉方框檔頭名稱檢查。
-- **工具遺失**：12-04 量測用的 `board6.mjs`、`split.py`、`unitstat2.py`、`aces.py` 原本在已拆的工作樹 `tools/ui-e2e/out/`，沒有副本；下週要用得重寫（`board6` 有載入競態，沿用前要先修）。
+- **工具遺失**：12-04 量測用的 `board6.mjs`、`split.py`、`unitstat2.py`、`aces.py` 原本在已拆的工作樹 `tools/ui-e2e/out/`，沒有副本；下週只補最小夠用的並排與頓挫取證（同回放 2D／3D 並排、單幀時間），不重建拆解式量測框架；`board6` 有載入競態，借用前要先修。
 - **額度**：12-05 查 Claude 週 97%、Fable 100%，12/6 21:00（台北）重設；重設前不開新工作。
 
 ## 2. 等使用者回答
