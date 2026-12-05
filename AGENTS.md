@@ -89,6 +89,14 @@
 - Window, tab and section titles are uppercase English; no Chinese titles.
 - Control bars (`PlaybackHUD`, `MapEditorToolbar`, any new bar) are icon-only and single-row: no visible button text, no wrapping; explanations go in `label`, numeric readouts may stay, and the slider shrinks when space runs out. Register new bars in `CONTROL_BAR_FILES` and `checkControlBars`.
 
+## 3b. 審查與美術交圖
+
+- **審 diff**：每個問題標「這次引入」「這次弄壞」或「本來就有」（看原因，不看它在哪一行）。只有前兩種影響結論。被刪掉的行也要讀，刪掉又沒有等效替代就算弄壞。
+- **審介面**：畫在畫布上的介面只套可讀性、對比、觸控大小、只靠顏色、動態這幾類條目；報讀名稱、鍵盤焦點等 DOM 專用條目不套畫布。觸控目標最低 24×24 px（建議 44 px）。
+- **美術交圖**：關卡分底線（ADR、可讀性、效能門檻、不捏造；不能破例）、反射（本專案還沒列清單，先不用）、收尾（不擋交付，但要回應）。開工前每個面向至少寫 3 分與 5 分各一句錨點，看到成品後不改。至少兩位沒看過前幾輪的評審打分、取低分，評審寫出最弱的一項。主席不替自己的圖打分。
+
+---
+
 ## 4. Rules Learned the Hard Way
 
 - **React StrictMode**: component cleanup runs and the component remounts. Never immediately `destroy()` an object that the remount will reuse; defer it.
@@ -105,8 +113,15 @@
 - **Never re-record test baselines** (`perf:fidelity:record`, `E2E_UPDATE_STYLE=1`, any `*baseline*` file) **and never loosen a threshold**, unless your task prompt explicitly says so for that baseline. When you are allowed to, first save an old/new/diff image, confirm only the expected elements changed, and list in the commit message what changed and which baselines stayed at 0 diff.
 - Keep each file's existing line endings (most source files are CRLF) and encoding (UTF-8).
 - If a check fails and the cause is outside your task, stop and report it. Do not "fix" unrelated code to make it pass.
+- 幫手不得刪工作資料夾，包括工作樹、clone 和暫存資料夾。內容回到 `main` 後，才由開線的主席確認並清理。
+- 報告、派工單與產出寫到派工單指定的 repo 路徑。
 
 ---
+
+**文件分工**
+
+- [交接](docs/HANDOFF.md) 放目前進度和等使用者回答的事，最多 80 行。[待辦](docs/TODO.md) 放已定做法、還沒做的事。
+- 完成經過寫進 Git 提交訊息。有效的架構決策寫進 [ADR](docs/adr/README.md)，小決定寫進 [DECISIONS](docs/DECISIONS.md)。舊紀錄封存。需要時查 `docs/archive/` 或 [WORKLOG](docs/WORKLOG.md)。
 
 ## 5a. Architecture Contracts (`tests/contracts/`)
 

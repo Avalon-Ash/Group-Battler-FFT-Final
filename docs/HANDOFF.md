@@ -1,33 +1,42 @@
-# 交接：現況與待決定事項
+# 交接
 
-> 更新：2026-12-05。**本檔限 ≤ 80 行，只放即時現況、待你拍板與待實機確認項目；歷史全文已封存於 [HANDOFF-2026-12-05.md](archive/HANDOFF-2026-12-05.md)，已定作法排隊項見 [TODO.md](TODO.md)。**
+> 更新 2026-12-05。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 12-05 前的完整交接：文件分支版 [archive/HANDOFF-2026-12-05-bridge.md](archive/HANDOFF-2026-12-05-bridge.md)（最新）、程式分支版 [archive/HANDOFF-2026-12-05.md](archive/HANDOFF-2026-12-05.md)（較舊）。
 
-## 1. 目前狀態
+## 1. 現況
 
-- **主線工作區**：已收斂回單一 repo（目前分支 `feat/r3d-seams`，最新進度看 `git log -n 10 --oneline`）。
-- **分支與遠端**：本地 `main` 領先 `origin/main` 49 commits、落後 1 commit（README 單一改寫），尚未合併或 push；GitHub Pages 線上版仍為「2D 世界＋WebGL2 打光」舊管線。
-- **3D 渲染器（`?r3d=1`）進度**：已接上地形、20 隻男女單位模型＋`UnitBatches` 蒙皮實例合批（`engine/render3d/scene/units/UnitBatches.ts`）、16 貼圖合批畫家橋（`engine/render3d/bridge/BridgeLayer.ts`）、ACES＋地面氛圍物件＋靜態背景＋特效局部光＋`FxToneMapping`（`engine/render3d/backend/FxToneMapping.ts`）、音樂按需解碼與載入釋放／記錄畫布記憶體外洩修正。
-- **實驗與舊工作樹清理**：`_wt_main_bench`、`_wt_r3d_direct`（未提交已存 `exp/r3d-direct`）、`_wt_r3d_floor`（已存 `exp/r3d-floor`）、`_wt_r3d_nostencil`（已存 `exp/r3d-nostencil`）皆已拆除。
-- **守門調整**：已移除 `tools/hooks/agent-guardrails.mjs` 中會誤擋的 `requireRenderSpec` 硬攔截，並放寬 `tests/DocDrift.test.ts`（排除 `docs/archive/`、移除方框檔頭名稱強檢）；Claude Max 5x 派工原則、額度守門與核心契約測試皆保留。
-- 待清：`C:\Git\_wt_r3d_upload`（內容已空；原因：外部行程鎖住資料夾句柄，重開機或關掉舊視窗後可刪）
-- 待清：`C:\Git\_wt_r3d_seams`（內容已空、截圖已複製回本 repo；原因：外部行程鎖住資料夾句柄，重開機或關掉舊視窗後可刪）
+- **分支**：主資料夾在 `feat/r3d-seams`（程式＋文件；12-05 已把文件分支 `feat/r3d-bridge` 併進來，之後只用這一條）。都沒合併進 `main`、沒 push。查版本 `git log -8 --oneline`。
+- **3D 線的期限（使用者 12-05）**：整體仍偏好 Pages 上的 2D 舊版，也比較穩；電腦看 00020 也覺得卡。**下週（12-07 起）是最後一輪**，只做肉眼看得出的事：地面色調與對比、技能光照到地面、頓挫；不再做拆解式量測。結束時交同回放的 2D／3D 並排與可玩網址，由使用者判去留。達不到就封存等下一代模型；留下來就和 2D 用切換並存。
+- **最新部署**：Cloud Run revision 00020（`6774e92a`＋fx-tone P0、P1，當時保色相預設開）。12-04 的 00019 使用者手機看過：不卡、沒閃退。
+- **fx-tone（特效亮部保色相）**：P1 沒過停下條件（光暈彩度只往 2D 靠 0.013，門檻 0.03；最重回放每幀多畫平均 136 次）。12-05 外部整頓把它提交成 `1ac728a8`；使用者 12-05 決定**留程式、預設關**（`?fxtone=1` 開）。`npm run r3d:fxtone-check` 因此照實紅在彩度那一項。[開案書 §11](plans/render-arch/fx-tone.md)
+- **光影差距的結論（12-04）**：中央 3D 比 2D 亮約 16、彩度低約 0.1，近白反而比 2D 少；不是哪一類特效的問題。00020 對照板上差距在地面偏黃偏亮偏平、技能光沒染到地面。[對照板](plans/render-arch/look/r12/board_fxtone_center.jpg)
+- **12-05 量過**：材質沒有 2K（單位圖集 512，只有桌機陰影圖 2048）。最重回放內顯 45 秒約 86～90 FPS，有 100 ms 以上的單幀頓挫；量測窗內貼圖首次上傳 92～103 次是嫌疑，未證實。
+- **`main`**：本機 `main` 比遠端多 49 個沒推的 commit（12-01 後的音訊、UI、戰鬥邏輯修正與打光回退），遠端多 1 個（README，揀過去的 `703d9d77`，內容同本機 `9ec47233`）。下次推前先和遠端合一次並跑完整檢查；推上去會換掉線上 Pages 版。
+- **12-05 外部整頓**（[說明](plans/cleanup-rationale-2026-12-05.md)，主席已審）：未提交的實驗存成 `exp/r3d-direct`、`exp/r3d-floor`、`exp/r3d-nostencil`，相關工作樹已拆；`_wt_r3d_upload`、`_wt_r3d_seams` 也已刪。拿掉 hook 的 `requireRenderSpec` 硬擋（它誤擋非渲染派工；座標協議的要求仍在 `CLAUDE.md` 與 `AGENTS.md`），`DocDrift` 排除 `docs/archive/`、拿掉方框檔頭名稱檢查。
+- **工具遺失**：12-04 量測用的 `board6.mjs`、`split.py`、`unitstat2.py`、`aces.py` 原本在已拆的工作樹 `tools/ui-e2e/out/`，沒有副本；下週要用得重寫（`board6` 有載入競態，沿用前要先修）。
+- **額度**：12-05 查 Claude 週 97%、Fable 100%，12/6 21:00（台北）重設；重設前不開新工作。
 
-## 2. 待使用者拍板／實機確認
+## 2. 等使用者回答
 
-1. **3D 畫面補縫與 `FxToneMapping` 檢視**：確認目前特效色調映射、地面小物件與對照圖（`docs/plans/render-arch/look/phone/board_melee.jpg`）方向是否滿意，以及是否繼續照 `docs/plans/render-arch/seams.md` 推進或直接切入預設化。
-2. **iPhone 實機驗收（`?r3d=1`）**：在真機確認 FPS、發熱降頻、WebGL context 還原，以及先前曾見的長幀後單位變黑／分頁重啟問題是否已解。
-3. **切換 3D 為預設並拆舊 2D 管線的時機**：決定何時讓 3D 取代預設渲染器並移除 `engine/renderers/lighting/` 等舊 2D 資產。
-4. **PLAY 類 MOBA 手感優先序**：實玩後列出最影響手感的 3～5 個痛點（如移動打斷施法、點擊回應、瞄準節奏與反擊搶控），再做短週期實機調校。
-5. **本地 `main` 與 `origin/main` 整理**：決定何時把本地 `main` 整理對齊 `origin/main` 並 push 部署。
+- 00020 手機看完的回饋（保色相當時開著；開關肉眼幾乎看不出差別）。
+- PLAY 類 MOBA 手感：實玩後列出最影響手感的 3～5 個痛點（[待辦](TODO.md#play-手感線12-05-外部整頓提出)）。
+- 沙漠岩柱影子：12-03 同意先不加，等手機測完再談。
+- [行為樹編輯器 G5](plans/optimization-2026-11.md#g5-行為編輯器)：手動模式要不要復原按鈕、突進落點算不算瞬移。
+- 「三方會談」要不要同步進本 repo 的 `CLAUDE.md`／`AGENTS.md` 名冊副本（合約總管 12-04 來訊）。
 
-## 3. 啟動與核心驗證指令
+### 尚未回饋的實機確認
+
+- 新渲染器最後一趟：iPhone 冷啟動、換場、長跑、最重回放與戰鬥畫面。[細節](TODO.md#新渲染器)
+- 現行版 PLAY：桌機滑鼠、手機觸控、瞄準、技能取消與直橫版面。[細節](TODO.md#play-與介面)
+- 現行版打光與特效：手機發熱、切回 App、暗底單位和大型技能。[細節](TODO.md#舊版打光與特效)
+- 其他手感：音效、速度線、導播換鏡與棋盤貼圖。[細節](TODO.md#其他回饋)
+
+## 3. 常用指令
 
 ```bash
-npm run dev                  # 本機啟動（http://localhost:3000/?r3d=1 看 3D 線）
-npm run lint                 # TypeScript 型別檢查
-npm test                     # Vitest 單元與契約測試
-npm run build                # 正式建置＋entry bundle budget 檢查
-npm run ios:sim              # 無頭 WebKit iPhone 模擬驗證（可帶 r3d=1 參數）
-npm run r3d:shots            # 3D 五地形／單位渲染截圖檢查
-npm run r3d:fxtone-check     # FxToneMapping 檢查腳本
+npm run dev                  # http://localhost:3000/?r3d=1 看 3D
+npm run lint && npm test && npm run build
+node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1
+npm run r3d:shots            # 五地形截圖檢查
+npm run r3d:fxtone-check     # 保色相開關對照（P1 彩度項會紅，見上）
 ```

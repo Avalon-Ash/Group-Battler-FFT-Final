@@ -271,7 +271,9 @@ npm run perf:frames  # 真實幀間隔（平穩戰鬥／特效壓力／展示，
 | `AGENTS.md` | 實作代理（IDE 的 Gemini 等） | 嚴格的架構不變式、禁止事項、Git 與測試紀律、驗證流程 |
 | `CLAUDE.md` | 主代理（Claude Code） | 角色分工、少數鐵律、子代理與模型分級 |
 | `.claude/agents/*.md` | Claude Code 子代理 | 搜尋／執行／審查三種子代理，各自鎖定模型與權限 |
-| `docs/HANDOFF.md` | 主代理 | 只放還沒做、還沒確認、還沒決定的事（完成紀錄在 `docs/WORKLOG.md`，工作方法與審查教訓在 `docs/METHODOLOGY.md`） |
+| [交接](docs/HANDOFF.md) | 主代理 | 目前進度與等使用者回答的事。 |
+| [待辦](docs/TODO.md) | 主代理 | 做法已定、還在排隊的事。 |
+| [封存紀錄](docs/WORKLOG.md) | 主代理 | 查舊紀錄。新紀錄寫在提交訊息。 |
 | `docs/*_AGENT_PROMPT.md` | 實作代理 | 單輪任務合約（合併後刪除，歷史在 git） |
 
 分工：主代理負責設計、審查與合併；長時間的機械性實作交給實作代理，在獨立分支完成後由主代理審查 diff 並本機實跑驗證，經使用者同意才合併進 `main`。

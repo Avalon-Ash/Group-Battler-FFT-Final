@@ -29,7 +29,9 @@ description: 保真基準（perf:fidelity）或 UI 樣式基準（E2E_UPDATE_STY
   ```
 - 重錄後再跑一次 `npm run perf:fidelity`，全部通過才算完成。
 
-## 3. 打光那組（`baseline/fidelity-lit/`，WORKLOG §2 DW）
+## 3. 打光那組（`baseline/fidelity-lit/`）
+
+舊對照查 `docs/WORKLOG.md` §2 DW。新重錄的證據寫進該次提交訊息。
 - 兩組分開：Canvas 2D 那組（`lit=0`，`baseline/fidelity/`）和打光那組（`lit=1`）。`npm run perf:guard` 兩組都驗；單跑打光那組是 `npm run perf:fidelity:lit`，失敗的當前畫面在 `tools/ui-e2e/out/fidelity-lit/`。
 - 會改打光外觀的包（打光參數、著色器、遮罩分類、光源）照上面 §0～§1 取證，舊圖用 `git show main:tools/ui-e2e/baseline/fidelity-lit/<scene>.png`。
 - `--record` 只補缺的場景圖（`battle_frozen` 例外，每次都重寫）：要重錄哪幾張，先刪掉那幾張 PNG，再跑 `npm run perf:fidelity:record:lit`。只動打光的包，Canvas 2D 那組要 0 差異（`git diff --quiet main -- tools/ui-e2e/baseline/fidelity`）。

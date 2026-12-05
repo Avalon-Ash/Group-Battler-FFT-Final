@@ -106,14 +106,15 @@ export const R3D_POST = {
 } as const;
 
 /**
- * 特效亮部保色相（開案書 fx-tone，在文件分支的 render-arch 計畫底下）：網址 `?fxtone=0` 關；
+ * 特效亮部保色相（開案書 docs/plans/render-arch/fx-tone.md）：預設關（P1 沒過停下條件：彩度只往 2D 靠 0.013、
+ * 最重回放每幀多畫平均 136 次；使用者 12-05 決定留程式、預設關），網址 `?fxtone=1` 開、`?fxtone=0` 關；
  * 執行時開關在 window.__R3D__.setFxTone（檢查 r3d:fxtone-check 在同一幀切換用）。
  */
 export const R3D_FX_TONE = {
     QUERY_KEY: 'fxtone',
     /** 網址上寫這個值＝關 */
     QUERY_OFF: '0',
-    DEFAULT_ON: true,
+    DEFAULT_ON: false,
 } as const;
 
 /** 地塊：程序六角柱（配色在群系表 R3D_BIOMES） */

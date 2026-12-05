@@ -1,0 +1,162 @@
+diff --git a/engine/render3d/scene/units/UnitBatches.ts b/engine/render3d/scene/units/UnitBatches.ts
+index bd71b46a..40f21ed9 100644
+--- a/engine/render3d/scene/units/UnitBatches.ts
++++ b/engine/render3d/scene/units/UnitBatches.ts
+@@ -19,9 +19,13 @@
+ 
+ import {
+     Color,
++    CustomBlending,
+     DataTexture,
+     DynamicDrawUsage,
++    EqualStencilFunc,
++    IncrementStencilOp,
+     FloatType,
++    MinEquation,
+     Group,
+     InstancedBufferAttribute,
+     InstancedBufferGeometry,
+@@ -37,7 +41,7 @@ import {
+     type SkinnedMesh,
+     type WebGLProgramParametersWithUniforms,
+ } from 'three';
+-import { R3D_UNIT } from '../../../../constants/render3d';
++import { R3D_STENCIL, R3D_UNIT } from '../../../../constants/render3d';
+ import { cloneUnitMaterial } from './UnitMaterial';
+ import type { UnitPrototype } from './UnitModelSource';
+ import { createXrayMaterial } from './UnitXray';
+@@ -105,6 +109,11 @@ const PARS_TARGET = '#include <skinning_pars_vertex>';
+ const NORMAL_TARGET = '#include <skinnormal_vertex>';
+ const POSITION_TARGET = '#include <skinning_vertex>';
+ const EMISSIVE_TARGET = 'vec3 totalEmissiveRadiance = emissive;';
++const UNVEIL_TARGET = '#include <opaque_fragment>';
++const UNVEIL_CHUNK = `
++outgoingLight += ${R3D_UNIT.UNVEIL_HEADROOM.toFixed(3)} / pow( max( saturate( dot( normalize( vViewPosition ), normal ) ), 1e-2 ), ${R3D_UNIT.UNVEIL_EDGE_POWER.toFixed(3)} );
++${UNVEIL_TARGET}
++`;
+ const TINT_TARGET = 'vec4 diffuseColor = vec4( diffuse, opacity );';
+ 
+ function replaceOrThrow(source: string, target: string, next: string): string {
+@@ -180,23 +189,51 @@ interface Batch {
+     readonly xray: InstanceSet;
+     readonly bodyMesh: Mesh;
+     readonly xrayMesh: Mesh;
++    /** 特效之後再半透明畫一次的本體（共用本體的實例） */
++    readonly unveilMesh: Mesh;
+     readonly materials: Material[];
+ }
+ 
+-function createBatch(proto: UnitPrototype, source: SkinnedMesh, bones: { value: DataTexture }): Batch {
+-    const uniforms: BatchUniforms = { bones, bind: { value: source.bindMatrix } };
+-    const bodyMaterial: MeshToonMaterial = cloneUnitMaterial(proto.material);
+-    const shade = bodyMaterial.onBeforeCompile;
+-    const shadeKey = bodyMaterial.customProgramCacheKey();
+-    bodyMaterial.emissiveIntensity = 1;
+-    bodyMaterial.defines = { ...bodyMaterial.defines, UNIT_HUE_VARYING: '' };
+-    bodyMaterial.onBeforeCompile = (shader, renderer) => {
+-        shade.call(bodyMaterial, shader, renderer);
++function createBodyMaterial(proto: UnitPrototype, uniforms: BatchUniforms): MeshToonMaterial {
++    const material: MeshToonMaterial = cloneUnitMaterial(proto.material);
++    const shade = material.onBeforeCompile;
++    const shadeKey = material.customProgramCacheKey();
++    material.emissiveIntensity = 1;
++    material.defines = { ...material.defines, UNIT_HUE_VARYING: '' };
++    material.onBeforeCompile = (shader, renderer) => {
++        shade.call(material, shader, renderer);
+         patchSkinning(uniforms, true, (s) => {
+             s.fragmentShader = `varying float vUnitLight;\n${replaceOrThrow(s.fragmentShader, EMISSIVE_TARGET, 'vec3 totalEmissiveRadiance = emissive * vUnitLight;')}`;
+         })(shader);
+     };
+-    bodyMaterial.customProgramCacheKey = () => `${shadeKey}-batch`;
++    material.customProgramCacheKey = () => `${shadeKey}-batch`;
++    return material;
++}
++
++function createBatch(proto: UnitPrototype, source: SkinnedMesh, bones: { value: DataTexture }): Batch {
++    const uniforms: BatchUniforms = { bones, bind: { value: source.bindMatrix } };
++    const bodyMaterial = createBodyMaterial(proto, uniforms);
++    const unveilMaterial = createBodyMaterial(proto, uniforms);
++    const shadeUnveil = unveilMaterial.onBeforeCompile;
++    unveilMaterial.onBeforeCompile = (shader, renderer) => {
++        shadeUnveil.call(unveilMaterial, shader, renderer);
++        shader.fragmentShader = replaceOrThrow(shader.fragmentShader, UNVEIL_TARGET, UNVEIL_CHUNK);
++    };
++    const bodyKey = unveilMaterial.customProgramCacheKey();
++    unveilMaterial.customProgramCacheKey = () => `${bodyKey}-unveil`;
++    unveilMaterial.transparent = true;
++    unveilMaterial.forceSinglePass = true;
++    unveilMaterial.blending = CustomBlending;
++    unveilMaterial.blendEquation = MinEquation;
++    unveilMaterial.depthWrite = false;
++    // 和本體同一份幾何，往鏡頭偏一點才通過「不比自己遠」。斜度係數是 0：陡的背面會被放大到穿出來（黑斑點）
++    unveilMaterial.polygonOffset = true;
++    unveilMaterial.polygonOffsetFactor = 0;
++    unveilMaterial.polygonOffsetUnits = R3D_UNIT.XRAY_DEPTH_OFFSET_UNITS;
++    unveilMaterial.stencilFunc = EqualStencilFunc;
++    unveilMaterial.stencilRef = R3D_STENCIL.UNIT;
++    // 畫過就不再是 UNIT：同一個像素只補一層
++    unveilMaterial.stencilZPass = IncrementStencilOp;
+ 
+     const depth = new MeshDepthMaterial();
+     depth.onBeforeCompile = patchSkinning(uniforms, false, () => { /* 深度不用別的 */ });
+@@ -215,12 +252,15 @@ function createBatch(proto: UnitPrototype, source: SkinnedMesh, bones: { value:
+     bodyMesh.castShadow = bodyMesh.receiveShadow = true;
+     const xrayMesh = new Mesh(xray.geometry, xrayMaterial);
+     xrayMesh.renderOrder = R3D_UNIT.XRAY_RENDER_ORDER;
+-    for (const mesh of [bodyMesh, xrayMesh]) {
++    const unveilMesh = new Mesh(body.geometry, unveilMaterial);
++    unveilMesh.renderOrder = R3D_UNIT.UNVEIL_RENDER_ORDER;
++    unveilMesh.receiveShadow = true;
++    for (const mesh of [bodyMesh, xrayMesh, unveilMesh]) {
+         mesh.frustumCulled = false;
+         mesh.matrixAutoUpdate = false;
+         mesh.visible = false;
+     }
+-    return { body, xray, bodyMesh, xrayMesh, materials: [bodyMaterial, depth, xrayMaterial] };
++    return { body, xray, bodyMesh, xrayMesh, unveilMesh, materials: [bodyMaterial, unveilMaterial, depth, xrayMaterial] };
+ }
+ 
+ function skinnedOf(proto: UnitPrototype): SkinnedMesh | null {
+@@ -239,6 +279,8 @@ export class UnitBatches {
+     private readonly batches = new Map<UnitPrototype, Batch>();
+     private data = new Float32Array(0);
+     private readonly bones: { value: DataTexture };
++    /** 特效之後補畫單位（檢查拍同一幀的開與關用；預設開） */
++    public unveil = true;
+     private matrixCount = 0;
+     private batched = 0;
+     private readonly visitBound = (item: UnitBatchItem): void => this.visit(item);
+@@ -263,6 +305,7 @@ export class UnitBatches {
+             batch.xray.flush();
+             batch.bodyMesh.visible = batch.body.count > 0;
+             batch.xrayMesh.visible = batch.xray.count > 0;
++            batch.unveilMesh.visible = this.unveil && batch.body.count > 0;
+         }
+         if (this.matrixCount > 0) this.bones.value.needsUpdate = true;
+     }
+@@ -273,7 +316,7 @@ export class UnitBatches {
+         if (!source || proto.kept > 0) return [];
+         const batch = this.batchOf(proto, source);
+         const out: Mesh[] = [];
+-        for (const [set, from] of [[batch.body, batch.bodyMesh], [batch.xray, batch.xrayMesh]] as const) {
++        for (const [set, from] of [[batch.body, batch.bodyMesh], [batch.xray, batch.xrayMesh], [batch.body, batch.unveilMesh]] as const) {
+             set.geometry.instanceCount = 1;
+             const mesh = new Mesh(set.geometry, from.material);
+             mesh.customDepthMaterial = from.customDepthMaterial;
+@@ -297,6 +340,7 @@ export class UnitBatches {
+         for (const batch of this.batches.values()) {
+             batch.bodyMesh.removeFromParent();
+             batch.xrayMesh.removeFromParent();
++            batch.unveilMesh.removeFromParent();
+             batch.body.geometry.dispose();
+             batch.xray.geometry.dispose();
+             for (const material of batch.materials) material.dispose();
+@@ -331,7 +375,7 @@ export class UnitBatches {
+         if (!batch) {
+             batch = createBatch(proto, source, this.bones);
+             this.batches.set(proto, batch);
+-            this.group.add(batch.bodyMesh, batch.xrayMesh);
++            this.group.add(batch.bodyMesh, batch.xrayMesh, batch.unveilMesh);
+         }
+         return batch;
+     }

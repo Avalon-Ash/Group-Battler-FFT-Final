@@ -169,7 +169,7 @@ interface Render3DProbe {
     setXrayVisible(visible: boolean): void;
     /** 障礙物擋住單位頭肩時局部淡出（RevealZones）開不開（檢查拍開與關的同一幀用；預設開） */
     setRevealVisible(visible: boolean): void;
-    /** 特效亮部保色相（R3D_FX_TONE）現在開不開；預設看網址 `?fxtone=0` */
+    /** 特效亮部保色相（R3D_FX_TONE）現在開不開；沒寫網址時看 R3D_FX_TONE.DEFAULT_ON（`?fxtone=1` 開、`?fxtone=0` 關） */
     readonly fxTone: boolean;
     /** 執行時切換特效亮部保色相（檢查在同一個凍結幀拍開與關用）：橋的特效權重那一次繪製與色調映射一起開關 */
     setFxTone(on: boolean): void;
