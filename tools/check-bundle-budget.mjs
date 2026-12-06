@@ -11,10 +11,14 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 
-/** Measured right after the U2 split (WORKLOG §2 CF), gzip bytes of the entry chunk alone. */
-const MEASURED_ENTRY_GZIP = 250_000;
+/**
+ * Measured right after the U2 split (WORKLOG §2 CF), gzip bytes of the entry chunk alone.
+ * 2026-12-06: +4,000 (entry) / +3,500 (initial) for the map recipe generator (engine/systems/map/recipes, part of the
+ * simulation core, cannot be lazy-loaded): entry measured 261,304 with it, 257.3 KB before.
+ */
+const MEASURED_ENTRY_GZIP = 254_000;
 /** Same measurement: entry + the vendor chunks index.html preloads (what a first visit downloads before the game starts). */
-const MEASURED_INITIAL_GZIP = 372_000;
+const MEASURED_INITIAL_GZIP = 375_500;
 /** Headroom over the measurement (open-case plan U2: measured value + 3%). Raising it needs a reason in WORKLOG. */
 const HEADROOM = 1.03;
 export const BUDGET = {

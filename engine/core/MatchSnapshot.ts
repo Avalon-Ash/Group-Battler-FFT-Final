@@ -51,6 +51,7 @@ export function captureMatch(engine: GameEngine): MatchSnapshot {
         sceneId: engine.currentScene.id,
         tiles: [...engine.map.mapKeys].map((k) => ({ ...parseKey(k), h: engine.map.getHeightByKey(k) })).sort(byQR),
         obstacles: [...engine.map.obstacles].map(([k, type]) => ({ ...parseKey(k), type })).sort(byQR),
+        ...(engine.map.roads.size > 0 ? { roads: [...engine.map.roads].map(parseKey).sort(byQR) } : {}),
         zoneConfig: { ...engine.zoneConfig },
         battleSetup: { ...engine.battleSetup },
         skillEdits: skillEditsOf(engine.skillDB),
@@ -107,6 +108,7 @@ export function restoreMatch(engine: GameEngine, snapshot: MatchSnapshot): void 
         map.setHeight(HexUtils.key(t), t.h);
     }
     for (const o of snapshot.obstacles) map.setObstacle(o.q, o.r, o.type);
+    for (const r of snapshot.roads ?? []) map.setRoad(HexUtils.key(r));
     engine.mapVersion++;
     map.generation++;
 

@@ -29,6 +29,11 @@ describe('visualStatus ownership (P1a)', () => {
 
     beforeEach(() => {
         engine = new GameEngine({ audio: false });
+        // 測試自己指定站位：先清掉障礙物（地圖配方會把障礙物放在任何非中心的格）
+        for (const key of [...engine.map.obstacles.keys()]) {
+            const [q, r] = key.split(',').map(Number);
+            engine.map.removeObstacle(q, r);
+        }
         engine.play();
         const b = engine.agentManager.addAgent(engine, Team.BLUE, 2, 2, 1000, Role.WARRIOR);
         const bAlly = engine.agentManager.addAgent(engine, Team.BLUE, 3, 2, 1000, Role.WARRIOR);
