@@ -221,14 +221,8 @@ export const R3D_UNIT_POOLS = {
 
 /** 群系表的一列：一個地形的光、霧、曝光與地塊配色（顏色是 sRGB 十六進位） */
 export interface R3dBiome {
-    /** 戰場外的虛空 */
+    /** 戰場外的虛空：3D 背景（Backdrop3D）畫面上方的顏色，也是背景關掉（?backdrop=0）時的底色 */
     background: number;
-    /**
-     * 3D 背景（Backdrop3D）的三個顏色：畫面上方、下方的霧、地平線（山稜、格線與地平線光暈也用它）。
-     * 和地面分開色相（開案書 fft-anchor.md §3：背景一律冷色，不跟著地面）。
-     * 沒寫＝沿用 SceneTheme 的 background／fogColor／horizon（和 2D 舊版同色）；五個地形都定完後改成必填。
-     */
-    backdrop?: { background: number; fogColor: number; horizon: number };
     /** 半球光：天空色（照頂面）、地面色（照朝下的面，側面各半）與強度 */
     hemiSky: number;
     hemiGround: number;
@@ -301,64 +295,63 @@ export interface R3dBiome {
  * 主光偏暖，戰場浮在暗色的虛空裡；地塊是明度最低的一層（頂面受光後離泛光門檻很遠，tests/Render3DBiome）。
  * 2026-11-30 第 2 步定的是只有地塊時的樣子；單位、特效接上後在第 6 步重看。
  * 2026-12-06 起改以 FFT 截圖取樣定色（docs/plans/render-arch/fft-anchor.md）：地面低彩度、背景一律冷色並和地面分色相、
- * 彩度留給單位與特效；門檻由 tools/ui-e2e/r3d-shots 檢查。已改：DESERT；其餘四列還是上面的舊方向，等沙漠對照板過了再套。
+ * 彩度留給單位與特效；門檻由 tools/ui-e2e/r3d-shots 檢查。五個地形都已照這個方向改（上面「黃昏」「環境光偏冷」的光仍沿用，只動底色與背景）。
  */
 export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
     VOID: {
-        background: 0x0c0c2a,
+        background: 0x08080c,
         hemiSky: 0x7a7ea8, hemiGround: 0x46449c, hemiIntensity: 0.943,
         sunColor: 0xffcdb4, sunIntensity: 2.6,
         fillColor: 0x5a4fb0, fillIntensity: 1,
-        fogColor: 0x121433, fogFar: 0.5,
+        fogColor: 0x0e0e16, fogFar: 0.5,
         exposure: 1.35,
-        tileTop: 0x454e88, tileSide: 0x494e85, tileSideMid: 0x6463ad, tileSideLow: 0x3a3c7e,
-        tilePattern: 0x7a84d0, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
+        tileTop: 0x50536c, tileSide: 0x484a6c, tileSideMid: 0x5a5a88, tileSideLow: 0x34344c,
+        tilePattern: 0x8488ac, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
         tileRim: 0x6f8cff, rimGlow: 0.192,
         topJitter: 0.1,
-        sideFloor: 0x1a1e4d, shadowFloor: 0x727ca7, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff,
+        sideFloor: 0x1c1c2c, shadowFloor: 0x727ca7, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff,
     },
     FOREST: {
-        background: 0x0c2a24,
+        background: 0x0a1830,
         hemiSky: 0x848e98, hemiGround: 0x516d49, hemiIntensity: 0.984,
         sunColor: 0xffc58a, sunIntensity: 3.1,
         fillColor: 0x3f6f78, fillIntensity: 0.88,
-        fogColor: 0x10221d, fogFar: 0.45,
+        fogColor: 0x121a26, fogFar: 0.45,
         exposure: 1.35,
-        tileTop: 0x2c7148, tileSide: 0x765d43, tileSideMid: 0x604d3d, tileSideLow: 0x4d4346,
-        tilePattern: 0x62a84e, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
-        tileRim: 0x86b070, rimGlow: 0.084,
+        tileTop: 0x4c5a44, tileSide: 0x64564a, tileSideMid: 0x524840, tileSideLow: 0x423e42,
+        tilePattern: 0x6c7856, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
+        tileRim: 0x9aa482, rimGlow: 0.084,
         topJitter: 0.12,
-        sideFloor: 0x192722, shadowFloor: 0x637a86, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff,
+        sideFloor: 0x192722, shadowFloor: 0x6e8794, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff,
     },
     ICE: {
-        background: 0x0e2858,
+        background: 0x14161c,
         hemiSky: 0x86a6d6, hemiGround: 0x4972b6, hemiIntensity: 0.984,
         sunColor: 0xffdcb8, sunIntensity: 2.4,
         fillColor: 0x5a86c8, fillIntensity: 0.88,
-        fogColor: 0x0f2238, fogFar: 0.5,
+        fogColor: 0x161a22, fogFar: 0.5,
         exposure: 1.25,
-        tileTop: 0x3a62a4, tileSide: 0x4a6a96, tileSideMid: 0x34547e, tileSideLow: 0x264264,
-        tilePattern: 0x6496d8, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
+        tileTop: 0x485876, tileSide: 0x4a5a78, tileSideMid: 0x3a4862, tileSideLow: 0x2e3644,
+        tilePattern: 0x6a7c9a, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
         tileRim: 0xbfe0ff, rimGlow: 0.06,
         topJitter: 0.08,
-        sideFloor: 0x142754, shadowFloor: 0x607ca2, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleTint: 0xffffff,
+        sideFloor: 0x1a2230, shadowFloor: 0x6a86ac, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleTint: 0xffffff,
     },
     MAGMA: {
-        background: 0x2c0a12,
+        background: 0x0c0a1c,
         hemiSky: 0x74667a, hemiGround: 0xff9c1f, hemiIntensity: 1.02,
         sunColor: 0xffc09a, sunIntensity: 2.8,
         fillColor: 0xff5a2a, fillIntensity: 0.75,
-        fogColor: 0x280b07, fogFar: 0.5,
+        fogColor: 0x140e1c, fogFar: 0.5,
         exposure: 1.25,
-        tileTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x813522, tileSideLow: 0x9a3b19,
+        tileTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
         tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xff6a1e, rimGlow: 0.6,
         topJitter: 0.12,
-        sideFloor: 0x341621, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0xd0480f, obstacleTint: 0xffffff,
+        sideFloor: 0x2a1a20, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0xd0480f, obstacleTint: 0xffffff,
     },
     DESERT: {
-        background: 0x0b1a3a,
-        backdrop: { background: 0x0a1a3c, fogColor: 0x12305c, horizon: 0x2f5f96 },
+        background: 0x0a1a3c,
         hemiSky: 0x8c96c0, hemiGround: 0x976d49, hemiIntensity: 1.05,
         sunColor: 0xffb878, sunIntensity: 2.9,
         fillColor: 0x6a5a8c, fillIntensity: 0.88,
@@ -370,6 +363,18 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         topJitter: 0.1,
         sideFloor: 0x30231d, shadowFloor: 0x6e7798, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90,
     },
+};
+
+/**
+ * 3D 背景（Backdrop3D）下半部的兩個顏色：low＝下方的霧，horizon＝地平線（山稜、格線與地平線光暈也用它）；上方的顏色是群系表的 background。
+ * 和地面分開色相（開案書 fft-anchor.md §3：背景一律冷色，不跟著地面）；2D 舊版的背景色仍在 SceneTheme（data/scenes.ts），兩邊各管各的。
+ */
+export const R3D_BACKDROP_COLORS: Record<SceneTheme['textureType'], { low: number; horizon: number }> = {
+    VOID: { low: 0x0e0e14, horizon: 0x24242e },
+    FOREST: { low: 0x10243e, horizon: 0x2c4c74 },
+    ICE: { low: 0x1c2028, horizon: 0x3a424e },
+    MAGMA: { low: 0x141026, horizon: 0x30264a },
+    DESERT: { low: 0x12305c, horizon: 0x2f5f96 },
 };
 
 /** 線性霧的範圍（場景單位，沿視線；0＝畫面中心對到的地面點）。正交相機下指數霧會整片蓋掉，所以用線性 */

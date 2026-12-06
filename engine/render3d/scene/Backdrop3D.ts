@@ -1,7 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║ Backdrop3D — 新渲染器的靜態背景（RenderSpec §15）          ║
 // ║ [ARCH] 場景最先畫的單一全螢幕三角形，跟 WorldGate 暖機。 ║
-// ║ 顏色取群系表 backdrop（沒寫的地形取 SceneTheme），跟     ║
+// ║ 顏色取群系表 background 與 R3D_BACKDROP_COLORS，跟       ║
 // ║ BiomeLook 用同一過渡與頂面亮度。                         ║
 // ║ 不吃霧、不寫深度或模板、不進陰影圖。                     ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -10,7 +10,7 @@ import {
     BufferGeometry, Color, ColorManagement, Float32BufferAttribute, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type Scene,
 } from 'three';
 import { BACKGROUND_COLORS, BACKGROUND_DRAW, BACKGROUND_FX, VISUAL_MATH_PARAM } from '../../../constants';
-import { R3D_BACKDROP, R3D_BIOMES } from '../../../constants/render3d';
+import { R3D_BACKDROP, R3D_BACKDROP_COLORS, R3D_BIOMES } from '../../../constants/render3d';
 import { BackdropMode, STATIC_BACKGROUND_MODE } from '../../../data/scenes';
 import type { SceneTheme } from '../../../types';
 import { advanceBiomeBlend, easeBiomeBlend, type LookState } from '../lighting/BiomeLook';
@@ -84,8 +84,9 @@ class Backdrop3D {
         if (this.theme !== theme) {
             this.blend = !this.theme || snap ? 1 : 0;
             this.theme = theme;
-            // 群系表有寫背景色就用它（和地面分色相），沒寫的地形沿用 SceneTheme
-            const colors = R3D_BIOMES[theme.textureType].backdrop ?? theme;
+            // 背景色在群系表與 R3D_BACKDROP_COLORS（和地面分色相）；SceneTheme 的背景色是 2D 舊版的
+            const low = R3D_BACKDROP_COLORS[theme.textureType];
+            const colors = { background: R3D_BIOMES[theme.textureType].background, fogColor: low.low, horizon: low.horizon };
             for (const key of PALETTE_KEYS) {
                 this.from[key].copy(this.current[key]);
                 this.to[key].set(colors[key]);
