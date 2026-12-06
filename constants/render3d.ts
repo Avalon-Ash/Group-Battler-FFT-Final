@@ -240,6 +240,8 @@ export interface R3dBiome {
     exposure: number;
     /** 地塊頂面與側面的底色；側面由上往下分三層：tileSide（最上）、tileSideMid、tileSideLow（地層色帶，R3D_TILE.STRATA_*） */
     tileTop: number;
+    /** 路格（MapSystem.roads）的頂面底色：整根柱子的 instance 顏色乘上 roadTop ÷ tileTop；和 tileTop 同值＝這個地形的路還沒定色（目前只有沙漠的配方會出路） */
+    roadTop: number;
     tileSide: number;
     tileSideMid: number;
     tileSideLow: number;
@@ -305,7 +307,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fillColor: 0x5a4fb0, fillIntensity: 1,
         fogColor: 0x0e0e16, fogFar: 0.5,
         exposure: 1.35,
-        tileTop: 0x50536c, tileSide: 0x484a6c, tileSideMid: 0x5a5a88, tileSideLow: 0x34344c,
+        tileTop: 0x50536c, roadTop: 0x50536c, tileSide: 0x484a6c, tileSideMid: 0x5a5a88, tileSideLow: 0x34344c,
         tilePattern: 0x8488ac, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
         tileRim: 0x6f8cff, rimGlow: 0.192,
         topJitter: 0.1,
@@ -318,7 +320,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fillColor: 0x3f6f78, fillIntensity: 0.88,
         fogColor: 0x121a26, fogFar: 0.45,
         exposure: 1.35,
-        tileTop: 0x4c5a44, tileSide: 0x64564a, tileSideMid: 0x524840, tileSideLow: 0x423e42,
+        tileTop: 0x4c5a44, roadTop: 0x4c5a44, tileSide: 0x64564a, tileSideMid: 0x524840, tileSideLow: 0x423e42,
         tilePattern: 0x6c7856, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
         tileRim: 0x9aa482, rimGlow: 0.084,
         topJitter: 0.12,
@@ -331,7 +333,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fillColor: 0x5a86c8, fillIntensity: 0.88,
         fogColor: 0x161a22, fogFar: 0.5,
         exposure: 1.25,
-        tileTop: 0x485876, tileSide: 0x4a5a78, tileSideMid: 0x3a4862, tileSideLow: 0x2e3644,
+        tileTop: 0x485876, roadTop: 0x485876, tileSide: 0x4a5a78, tileSideMid: 0x3a4862, tileSideLow: 0x2e3644,
         tilePattern: 0x6a7c9a, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
         tileRim: 0xbfe0ff, rimGlow: 0.06,
         topJitter: 0.08,
@@ -344,7 +346,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fillColor: 0xff5a2a, fillIntensity: 0.75,
         fogColor: 0x140e1c, fogFar: 0.5,
         exposure: 1.25,
-        tileTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
+        tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
         tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xff6a1e, rimGlow: 0.6,
         topJitter: 0.12,
@@ -357,7 +359,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fillColor: 0x6a5a8c, fillIntensity: 0.88,
         fogColor: 0x141c2e, fogFar: 0.45,
         exposure: 1.4,
-        tileTop: 0x6b6e54, tileSide: 0x5e584a, tileSideMid: 0x4c4840, tileSideLow: 0x3e3c42,
+        tileTop: 0x6b6e54, roadTop: 0x857f72, tileSide: 0x5e584a, tileSideMid: 0x4c4840, tileSideLow: 0x3e3c42,
         tilePattern: 0x85856a, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.25,
         tileRim: 0xb2b092, rimGlow: 0.072,
         topJitter: 0.1,

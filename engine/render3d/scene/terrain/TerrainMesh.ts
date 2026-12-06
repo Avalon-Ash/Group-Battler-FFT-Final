@@ -23,6 +23,8 @@
 // ║  ＝崩塌淡出 × 每格雜訊（格座標的雜湊，engine/math/hash）；  ║
 // ║  instance 屬性 aTile＝兩個地層交界的每柱抖動（同一個雜湊），║
 // ║  aTile.z 帶舊版變體與障礙物遮罩，與 G1 小物件共用；      ║
+// ║  路格（MapSystem.roads）：instance 顏色再乘 roadTop÷tileTop ║
+// ║  （群系表），並和障礙物格一樣不長小物件。                  ║
 // ║  aDropA／aDropB＝六條邊往外相鄰柱頂的高度落差（場景單位；   ║
 // ║  由本幀站立 TERRAIN op 的頂面高度經 computeEdgeDrops 算，   ║
 // ║  地圖改高、漂浮、轉場、崩塌每幀自動同步）。                 ║
@@ -44,7 +46,7 @@ import { floatXorHash2 } from '../../../math/hash';
 import { computeEdgeDrops, type CachedTile } from '../../../renderers/grid/GridCache';
 import { RenderOpType, terrainFallFade, type RenderOpsView } from '../../../renderers/RenderList';
 import type { MapSystem } from '../../../systems/map';
-import type { MapConfig } from '../../../utils';
+import { HexUtils, type MapConfig } from '../../../utils';
 import type { LookState } from '../../lighting/BiomeLook';
 import { UnitPools } from '../../lighting/UnitPools';
 import { WorldSpace } from '../../WorldSpace';
@@ -68,6 +70,14 @@ const TILE_KEY_OFFSET = 1024;
 const TILE_KEY_SPAN = 2048;
 /** 暖機用暫時地塊實例藏在畫面外的 Y 座標（場景單位） */
 const WARMUP_OFFSCREEN_Y = -10000;
+
+/** 地表小物件與路面要讀的地圖資料 */
+type GroundMap = Pick<MapSystem, 'generation' | 'hasObstacle' | 'roads'>;
+
+/** 乘色的單一色頻：分母是 0（底色那一頻是黑的）就不改 */
+function channelRatio(target: number, base: number): number {
+    return base > 0 ? target / base : 1;
+}
 
 function tileKey(q: number, r: number): number {
     return (q + TILE_KEY_OFFSET) * TILE_KEY_SPAN + (r + TILE_KEY_OFFSET);
@@ -189,7 +199,13 @@ export class TerrainMesh {
     private layout: HexLayout | null = null;
     private boundsOf: readonly CachedTile[] | null = null;
     private readonly decor: GroundDecor | null;
-    private decorMap: Pick<MapSystem, 'generation' | 'hasObstacle'> | null = null;
+    private decorMap: GroundMap | null = null;
+    /** 路格（tileKey）；換地圖或地圖版本變了才重建，不在每幀組字串 */
+    private readonly roadKeys = new Set<number>();
+    private roadMap: GroundMap | null = null;
+    private roadGeneration: number | null = null;
+    /** 路格的 instance 乘色＝roadTop ÷ tileTop（setLook 每幀算） */
+    private readonly roadTint = new Color(1, 1, 1);
     private decorGeneration: number | null = null;
     private decorBiome: TerrainAmbienceBiome | null = null;
     private decorRevision = -1;
@@ -214,7 +230,16 @@ export class TerrainMesh {
     }
 
     /** 只在換地圖、換地形或圖集剛載好時重建。地圖版本也會因崩塌更新，不用它重新配置。 */
-    public setGroundDecor(biome: TerrainAmbienceBiome, map: Pick<MapSystem, 'generation' | 'hasObstacle'>): void {
+    public setGroundDecor(biome: TerrainAmbienceBiome, map: GroundMap): void {
+        if (this.roadMap !== map || this.roadGeneration !== map.generation) {
+            this.roadMap = map;
+            this.roadGeneration = map.generation;
+            this.roadKeys.clear();
+            for (const key of map.roads) {
+                const hex = HexUtils.parseKey(key);
+                this.roadKeys.add(tileKey(hex.q, hex.r));
+            }
+        }
         if (!this.decor) return;
         if (this.decorMap === map && this.decorGeneration === map.generation && this.decorBiome === biome && this.decorRevision === this.decor.revision) return;
         this.decorRevision = this.decor.revision;
@@ -281,6 +306,7 @@ export class TerrainMesh {
     /** 這一幀的地塊配色（BiomeLook 內插好的值） */
     public setLook(look: LookState): void {
         this.materials[TOP].color.copy(look.tileTop);
+        this.roadTint.setRGB(channelRatio(look.roadTop.r, look.tileTop.r), channelRatio(look.roadTop.g, look.tileTop.g), channelRatio(look.roadTop.b, look.tileTop.b));
         this.materials[SIDE].color.copy(look.tileSide);
         this.materials[RIM].color.copy(look.tileRim);
         this.materials[RIM].emissive.copy(look.tileRim);
@@ -327,13 +353,16 @@ export class TerrainMesh {
             mesh.setMatrixAt(drawn, this.matrix.compose(this.position, this.rotation, this.scale));
             // 每格固定的亮度雜訊（−1～1 × 幅度）；同一格每幀同值
             const noise = (floatXorHash2(op.tq, op.tr, R3D_TILE.TOP_JITTER_SEED) * 2 - 1) * this.jitter;
-            mesh.setColorAt(drawn, this.tint.setScalar(fade * (1 + noise)));
+            const isRoad = this.roadKeys.has(tileKey(op.tq, op.tr));
+            this.tint.setScalar(fade * (1 + noise));
+            if (isRoad) this.tint.multiply(this.roadTint);
+            mesh.setColorAt(drawn, this.tint);
             const variant = this.decorMap ? variantFor(op.tq, op.tr, MATERIAL_CONFIG.terrain.grain.variants) + 1 : 0;
             this.tileAttr?.setXYZ(
                 drawn,
                 floatXorHash2(op.tq, op.tr, R3D_TILE.STRATA_SEED) * 2 - 1,
                 floatXorHash2(op.tq, op.tr, R3D_TILE.STRATA_SEED + 1) * 2 - 1,
-                this.decorMap?.hasObstacle(op.tq, op.tr) ? -variant : variant,
+                isRoad || this.decorMap?.hasObstacle(op.tq, op.tr) ? -variant : variant,
             );
             if (op.z < 0) {
                 this.dropAAttr?.setXYZ(drawn, 0, 0, 0);

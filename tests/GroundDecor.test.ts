@@ -69,7 +69,7 @@ describe('G1 地表裝飾', () => {
                 : variant + i * 3)));
         }
         const terrain = new TerrainMesh('', fakeSource());
-        terrain.setGroundDecor(biome, { generation: 0, hasObstacle: () => false });
+        terrain.setGroundDecor(biome, { generation: 0, roads: new Set<string>(), hasObstacle: () => false });
         terrain.sync(frame(1, 2), cfg, []);
         expect(decorMeshes(terrain)).toHaveLength(counts ? 1 : 0);
         terrain.dispose();
@@ -81,7 +81,7 @@ describe('G1 地表裝飾', () => {
         const r = 2;
         const variant = variantFor(q, r, variants);
         let occupied = true;
-        terrain.setGroundDecor('FOREST', { generation: 0, hasObstacle: () => occupied });
+        terrain.setGroundDecor('FOREST', { generation: 0, roads: new Set<string>(), hasObstacle: () => occupied });
         terrain.sync(frame(q, r), cfg, []);
         const [decor] = decorMeshes(terrain);
         const tile = terrain.group.children.find((child) => child instanceof InstancedMesh && child !== decor) as InstancedMesh;
@@ -113,7 +113,7 @@ describe('G1 地表裝飾', () => {
         const state = { ready: false, revision: 0 };
         const source = fakeSource(state);
         const terrain = new TerrainMesh('', source);
-        const map = { generation: 0, hasObstacle: () => false };
+        const map = { generation: 0, roads: new Set<string>(), hasObstacle: () => false };
         terrain.setGroundDecor('DESERT', map);
         expect(decorMeshes(terrain)).toHaveLength(0);
         state.ready = true;
@@ -130,7 +130,7 @@ describe('G1 地表裝飾', () => {
 
     it('開門前和地塊暖機，暖機結束後等待正式 TERRAIN op', () => {
         const terrain = new TerrainMesh('', fakeSource());
-        terrain.setGroundDecor('ICE', { generation: 0, hasObstacle: () => false });
+        terrain.setGroundDecor('ICE', { generation: 0, roads: new Set<string>(), hasObstacle: () => false });
         const [decor] = decorMeshes(terrain);
         const restore = terrain.prepareWarmup();
         expect(decor.count).toBe(1);
@@ -143,7 +143,7 @@ describe('G1 地表裝飾', () => {
 
     it('decor=0 取消物件與頂面細節的 variant 輸入', () => {
         const terrain = new TerrainMesh('?r3d=1&decor=0', fakeSource());
-        terrain.setGroundDecor('ICE', { generation: 0, hasObstacle: () => false });
+        terrain.setGroundDecor('ICE', { generation: 0, roads: new Set<string>(), hasObstacle: () => false });
         terrain.sync(frame(1, 2), cfg, []);
         expect(decorMeshes(terrain)).toEqual([]);
         const tile = terrain.group.children[0] as InstancedMesh;
@@ -153,7 +153,7 @@ describe('G1 地表裝飾', () => {
 
     it('地圖重建釋放舊 mesh 與幾何，換頁釋放目前 mesh 和材質', () => {
         const terrain = new TerrainMesh('', fakeSource());
-        const map = { generation: 0, hasObstacle: () => false };
+        const map = { generation: 0, roads: new Set<string>(), hasObstacle: () => false };
         terrain.setGroundDecor('FOREST', map);
         terrain.sync(frame(1, 2), cfg, []);
         const [first] = decorMeshes(terrain);
