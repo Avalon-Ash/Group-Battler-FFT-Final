@@ -223,6 +223,12 @@ export const R3D_UNIT_POOLS = {
 export interface R3dBiome {
     /** 戰場外的虛空 */
     background: number;
+    /**
+     * 3D 背景（Backdrop3D）的三個顏色：畫面上方、下方的霧、地平線（山稜、格線與地平線光暈也用它）。
+     * 和地面分開色相（開案書 fft-anchor.md §3：背景一律冷色，不跟著地面）。
+     * 沒寫＝沿用 SceneTheme 的 background／fogColor／horizon（和 2D 舊版同色）；五個地形都定完後改成必填。
+     */
+    backdrop?: { background: number; fogColor: number; horizon: number };
     /** 半球光：天空色（照頂面）、地面色（照朝下的面，側面各半）與強度 */
     hemiSky: number;
     hemiGround: number;
@@ -294,6 +300,8 @@ export interface R3dBiome {
  * engine/render3d/lighting/BiomeLook。美術方向「黃昏的桌上模型」（開案書 §2.1）：環境光偏冷、壓低，
  * 主光偏暖，戰場浮在暗色的虛空裡；地塊是明度最低的一層（頂面受光後離泛光門檻很遠，tests/Render3DBiome）。
  * 2026-11-30 第 2 步定的是只有地塊時的樣子；單位、特效接上後在第 6 步重看。
+ * 2026-12-06 起改以 FFT 截圖取樣定色（docs/plans/render-arch/fft-anchor.md）：地面低彩度、背景一律冷色並和地面分色相、
+ * 彩度留給單位與特效；門檻由 tools/ui-e2e/r3d-shots 檢查。已改：DESERT；其餘四列還是上面的舊方向，等沙漠對照板過了再套。
  */
 export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
     VOID: {
@@ -349,15 +357,16 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         sideFloor: 0x341621, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0xd0480f, obstacleTint: 0xffffff,
     },
     DESERT: {
-        background: 0x3a1c0c,
+        background: 0x0b1a3a,
+        backdrop: { background: 0x0a1a3c, fogColor: 0x12305c, horizon: 0x2f5f96 },
         hemiSky: 0x8c96c0, hemiGround: 0x976d49, hemiIntensity: 1.05,
         sunColor: 0xffb878, sunIntensity: 2.9,
         fillColor: 0x6a5a8c, fillIntensity: 0.88,
-        fogColor: 0x281a11, fogFar: 0.45,
+        fogColor: 0x141c2e, fogFar: 0.45,
         exposure: 1.4,
-        tileTop: 0x8c5e34, tileSide: 0x7a5e44, tileSideMid: 0x5e4634, tileSideLow: 0x6e4a38,
-        tilePattern: 0xa87848, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.25,
-        tileRim: 0xd8b27c, rimGlow: 0.072,
+        tileTop: 0x6b6e54, tileSide: 0x5e584a, tileSideMid: 0x4c4840, tileSideLow: 0x3e3c42,
+        tilePattern: 0x85856a, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.25,
+        tileRim: 0xb2b092, rimGlow: 0.072,
         topJitter: 0.1,
         sideFloor: 0x30231d, shadowFloor: 0x6e7798, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90,
     },
