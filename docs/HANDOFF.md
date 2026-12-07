@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始（12-07 深夜）
 
-- **位置**：scene-design §9 第 3 步，只做沙漠。S1 已交（`97251e1f`，見 §1 的 S1 條），**等使用者看 [S1 對照板](plans/render-arch/look/r13/board_s1_scatter.jpg)**。看過、沒改方向才做 S4。
+- **位置**：scene-design §9 第 3 步，只做沙漠。S1 已交（`97251e1f`，見 §1 的 S1 條），**使用者 12-07 深夜看 [S1 對照板](plans/render-arch/look/r13/board_s1_scatter.jpg) 後答「過，做 S4」**。S4 進行中：先交主地標的代表素材對照板，核准後才做流沙瀑。舊的 `.agent/` 接力紀錄已收進 `docs/archive/agent-relay-2026-11/`（`4f76df5d`）。
 - **S4 沙漠主地標與落瀑**（scene-design §6 的 S4 列、§4 沙漠列）：半埋的砂岩柱廊、缺一角的拱放在後緣高處的島外，從崖縫滑落的流沙瀑；全部在格外，錨在島的外接半徑之外、不掛在任何一格上（縮圈時不動、不懸空）。新資料夾 `engine/render3d/scene/setdress/**`、`Backdrop3D.ts`；紅色驗收照 §6（佈景物不在可走格、主地標恰好 1 個、副地標 ≤ 2）。模型先用舊精靈的來源與已盤點的 CC0 素材（Kenney `statue_*` 拼殘拱），照 `art-round` 先交一張代表素材的對照板再接入。可拆給 Sonnet 子代理的是 Blender 匯出（`tools/assets/blender/`，Blender 在 `C:\Git\_asset_staging\tools\blender\blender-4.5.13-windows-x64\blender.exe`，輸出給絕對路徑）。
 - **對照板做法**：`tools/ui-e2e/out/scene-proto/s1shot.mjs <標籤> <種子>`（不進版控）：固定 12×12 POINTY、`seedSimulation` 定地圖；`before` 在頁面裡拿掉新登記重截。
 - **S1 沒做的**：島緣不加密（縮圈時會讓小物件憑空冒出來，故意不做）；只有一種碎石圖，主從靠縮放。
@@ -37,7 +37,7 @@
 
 ## 2. 等使用者回答
 
-- S1 沙漠群落與留白的對照板（過了才做 S4）；Cloud Run 00021（障礙物真模型預設開）看過的回饋。
+- Cloud Run 00021（障礙物真模型預設開）看過的回饋。
 - 00020 手機看完的回饋（保色相當時開著；開關肉眼幾乎看不出差別）。
 - PLAY 類 MOBA 手感：實玩後列出最影響手感的 3～5 個痛點（[待辦](TODO.md#play-手感線12-05-外部整頓提出)）。
 - 沙漠岩柱影子：12-03 同意先不加，等手機測完再談。
