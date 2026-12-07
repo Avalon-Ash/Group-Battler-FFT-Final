@@ -17,7 +17,8 @@
 // ║  [ARCH] 角色與造形的快取只在地圖版本、障礙物數或路格數變了 ║
 // ║  才重算，不在每幀配置。                                    ║
 // ║  [ARCH] 接地：障礙物那一格的地塊換成岩地（footColorAt 給   ║
-// ║  TerrainMesh 乘色，亮邊變岩色）；模型往下沉 SINK × 高度、  ║
+// ║  TerrainMesh 乘色，亮邊變岩色；造形表標 plainCell 的種類   ║
+// ║  不換，回 null）；模型往下沉 SINK × 高度、                 ║
 // ║  繞格心歪 TILT_MIN～MAX_RAD（每格雜湊固定）。               ║
 // ║  每個障礙物底下墊一個壓扁的碎石墩（同位置、               ║
 // ║  用造形表的 foot，和岩堆共用 InstancedMesh，不加繪製次數），║
@@ -140,7 +141,7 @@ export class ObstacleLayer {
     private readonly loader = new GLTFLoader();
 
     /** 格（HexUtils.hash）→ 這一格用哪個造形、轉幾步；地圖變了才重算 */
-    private readonly picks = new Map<number, { shape: R3dObstacleShape; turn: number; type: string; foot: R3dObstacleShape; settle: number }>();
+    private readonly picks = new Map<number, { shape: R3dObstacleShape; turn: number; type: string; foot: R3dObstacleShape; settle: number; rockCell: boolean }>();
     private pickMap: ObstacleMap | null = null;
     private pickGeneration = -1;
     private pickObstacles = -1;
@@ -175,7 +176,7 @@ export class ObstacleLayer {
     /** 這一格是不是由真模型畫的障礙物：是就回碎石墩底色（地塊拿去把那一格換成岩地），不是回 null */
     public readonly footColorAt = (q: number, r: number): number | null => {
         const pick = this.picks.get(HexUtils.hash(q, r));
-        return pick && this.handles(pick.type) ? pick.foot.color : null;
+        return pick && pick.rockCell && this.handles(pick.type) ? pick.foot.color : null;
     };
 
     /** 開門前要等的載入：開關開著時把造形表每一種的模型都要來；關著回空陣列 */
@@ -318,7 +319,7 @@ export class ObstacleLayer {
             const { q, r } = HexUtils.parseKey(key);
             const shapes = spec.roles[obstacleRole(q, r, around, ridgeDropPx)];
             const pick = pickObstacle(q, r, shapes.length, floatXorHash2(q, r, R3D_OBSTACLE.FLIP_SEED), this.pickScratch);
-            this.picks.set(HexUtils.hash(q, r), { shape: shapes[pick.shape], turn: pick.turn, type, foot: spec.foot, settle: spec.settle ?? 1 });
+            this.picks.set(HexUtils.hash(q, r), { shape: shapes[pick.shape], turn: pick.turn, type, foot: spec.foot, settle: spec.settle ?? 1, rockCell: spec.plainCell !== true });
         }
     }
 

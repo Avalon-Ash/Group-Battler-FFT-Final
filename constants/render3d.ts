@@ -194,6 +194,8 @@ export interface R3dObstacleSpec {
     roles: Record<'GATE' | 'RIDGE' | 'CLUMP' | 'LONE', readonly R3dObstacleShape[]>;
     /** 半埋與傾斜的程度（乘在 R3D_OBSTACLE.SINK 與傾斜角上）：不寫＝1（岩石、殘柱）；樹要看得到樹幹、近乎直立，給小值 */
     settle?: number;
+    /** true＝腳下那一格不換岩地（地塊照原樣）：舊精靈沒動地塊、而且地塊亮邊很亮的地形，乘色會把整格壓成黑坑 */
+    plainCell?: true;
     /** 墊在每個障礙物底下的碎石墩：壓扁、鋪滿一格，讓模型從地面長出來，不是擺在格子上 */
     foot: R3dObstacleShape;
 }
@@ -250,7 +252,7 @@ const ICE_SETTLE = 0.5;
 const GLOW_BASE_SETTLE = 0;
 /** 發光底座那兩種的墊石只留薄薄一片（世界像素），不蓋住底帶與符文環 */
 const GLOW_BASE_FOOT_PX = 2;
-/** 各地形障礙物腳下那一格的岩地色（也是墊石的顏色）：冰原的凍土、熔岩的玄武岩、虛空的暗紫石 */
+/** 冰原、熔岩、虛空的墊石顏色（這三種 plainCell，腳下那一格不換色）：凍土、玄武岩、暗紫石 */
 const ICE_FOOT = 0x86aac4;
 const MAGMA_FOOT = 0x3a3034;
 const VOID_FOOT = 0x3d3358;
@@ -323,16 +325,19 @@ export const R3D_OBSTACLE = {
         },
         ICE_CRYSTAL: {
             settle: ICE_SETTLE,
+            plainCell: true,
             foot: { file: 'rock_largeA.glb', heightPx: 8, color: ICE_FOOT },
             roles: sameFour(ICE_1, ICE_2, ICE_3, ICE_4),
         },
         OBSIDIAN_PILLAR: {
             settle: GLOW_BASE_SETTLE,
+            plainCell: true,
             foot: { file: 'rock_largeA.glb', heightPx: GLOW_BASE_FOOT_PX, color: MAGMA_FOOT },
             roles: sameFour(OBSIDIAN_1, OBSIDIAN_2, OBSIDIAN_3, OBSIDIAN_4),
         },
         WALL: {
             settle: GLOW_BASE_SETTLE,
+            plainCell: true,
             foot: { file: 'rock_largeA.glb', heightPx: GLOW_BASE_FOOT_PX, color: VOID_FOOT },
             roles: sameFour(VOID_1, VOID_2, VOID_3, VOID_4),
         },
