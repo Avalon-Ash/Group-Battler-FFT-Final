@@ -186,10 +186,14 @@ export const R3D_TILE = {
 } as const;
 
 /** 一個障礙物造形：模型檔（R3D_OBSTACLE.DIR 之下）、立起來在 2D 畫面上的高度（世界像素，和舊精靈同一把尺）、底色 */
-export interface R3dObstacleShape { file: string; heightPx: number; color: number }
+/** paint＝保留模型檔自己的材質色（樹幹與樹葉不同色），color 再乘上去當整體色調；不寫＝整個造形只用 color 一色 */
+/** spread＝水平半寬可以到格寬限制（R3D_OBSTACLE.FIT）的幾倍：樹冠在單位頭上、可以伸出格外，岩石不寫（＝1，不出格） */
+export interface R3dObstacleShape { file: string; heightPx: number; color: number; paint?: true; spread?: number }
 /** 一種障礙物（SceneTheme.obstacleStyle）在四種結構角色下各用哪些造形 */
 export interface R3dObstacleSpec {
     roles: Record<'GATE' | 'RIDGE' | 'CLUMP' | 'LONE', readonly R3dObstacleShape[]>;
+    /** 半埋與傾斜的程度（乘在 R3D_OBSTACLE.SINK 與傾斜角上）：不寫＝1（岩石、殘柱）；樹要看得到樹幹、近乎直立，給小值 */
+    settle?: number;
     /** 墊在每個障礙物底下的碎石墩：壓扁、鋪滿一格，讓模型從地面長出來，不是擺在格子上 */
     foot: R3dObstacleShape;
 }
@@ -199,6 +203,14 @@ const SANDSTONE_ROCK = 0x7a6f5c;
 const SANDSTONE_RUIN = 0x8c8676;
 /** 碎石墩的底色：比岩色暗、偏地面的土色，接在地塊頂面與岩石之間 */
 const SANDSTONE_FOOT = 0x5e5c44;
+/** 森林：樹保留素材的幹色與葉色，整體乘這個色調壓掉過高的彩度；立石取偏綠的灰；樹根的土墩取地塊側面那一族的暗色 */
+const FOREST_TREE_TONE = 0xf0e8b4;
+/** 樹冠可以伸出格寬限制的倍數 */
+const TREE_SPREAD = 2.6;
+/** 樹的半埋與傾斜只有岩石的這個比例 */
+const TREE_SETTLE = 0.25;
+const FOREST_STONE = 0x6f7866;
+const FOREST_FOOT = 0x3d4a2c;
 
 /**
  * 障礙物真模型（scene-design S3，開關 ?obst3d=1，預設關＝照舊走畫家橋的精靈）。
@@ -252,6 +264,32 @@ export const R3D_OBSTACLE = {
                     { file: 'rock_tallD.glb', heightPx: 68, color: SANDSTONE_ROCK },
                     { file: 'statue_obelisk.glb', heightPx: 80, color: SANDSTONE_RUIN },
                     { file: 'rock_tallA.glb', heightPx: 60, color: SANDSTONE_ROCK },
+                ],
+            },
+        },
+        TREE: {
+            settle: TREE_SETTLE,
+            foot: { file: 'rock_largeA.glb', heightPx: 8, color: FOREST_FOOT },
+            roles: {
+                GATE: [
+                    { file: 'stone_tallB.glb', heightPx: 58, color: FOREST_STONE },
+                    { file: 'stump_oldTall.glb', heightPx: 40, color: FOREST_TREE_TONE, paint: true },
+                    { file: 'tree_thin_dark.glb', heightPx: 143, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
+                ],
+                RIDGE: [
+                    { file: 'tree_pineTallA.glb', heightPx: 163, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
+                    { file: 'stone_tallD.glb', heightPx: 52, color: FOREST_STONE },
+                    { file: 'tree_pineRoundC.glb', heightPx: 139, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
+                ],
+                CLUMP: [
+                    { file: 'tree_oak_dark.glb', heightPx: 150, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
+                    { file: 'tree_default_dark.glb', heightPx: 136, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
+                    { file: 'tree_pineRoundC.glb', heightPx: 126, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
+                ],
+                LONE: [
+                    { file: 'tree_detailed_dark.glb', heightPx: 153, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
+                    { file: 'tree_oak_dark.glb', heightPx: 133, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
+                    { file: 'stone_tallB.glb', heightPx: 50, color: FOREST_STONE },
                 ],
             },
         },

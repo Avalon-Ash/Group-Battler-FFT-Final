@@ -55,6 +55,9 @@ interface Model {
 }
 
 /** 一種障礙物用到的所有模型檔（各角色的造形＋碎石墩） */
+/** 模型快取的鍵：同一個檔，保留材質色的版本和單色版本是兩份幾何 */
+const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.file}|paint` : shape.file);
+
 const specShapes = (spec: R3dObstacleSpec): R3dObstacleShape[] => [spec.foot, ...Object.values(spec.roles).flat()];
 
 /** InstancedMesh 一次配幾個；不夠就加倍重配 */
@@ -74,14 +77,14 @@ function normalise(parts: BufferGeometry[]): { geometry: BufferGeometry; halfWid
     merged.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
     merged.scale(1 / height, 1 / height, 1 / height);
     merged.computeVertexNormals();
-    // 貼地的暗部：底部頂點壓暗、往上漸回原色（和 instance 顏色相乘）
+    // 貼地的暗部：底部頂點壓暗、往上漸回原色（乘在每塊的底色上，再和 instance 顏色相乘）
     const pos = merged.getAttribute('position');
-    const shade = new Float32Array(pos.count * 3);
+    const color = merged.getAttribute('color');
     for (let i = 0; i < pos.count; i++) {
         const up = Math.min(1, pos.getY(i) / R3D_OBSTACLE.FOOT_FADE);
-        shade.fill(R3D_OBSTACLE.FOOT_SHADE + (1 - R3D_OBSTACLE.FOOT_SHADE) * up, i * 3, i * 3 + 3);
+        const shade = R3D_OBSTACLE.FOOT_SHADE + (1 - R3D_OBSTACLE.FOOT_SHADE) * up;
+        color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * shade);
     }
-    merged.setAttribute('color', new BufferAttribute(shade, 3));
     return { geometry: merged, halfWidth };
 }
 
@@ -110,7 +113,7 @@ export class ObstacleLayer {
     private readonly loader = new GLTFLoader();
 
     /** 格（HexUtils.hash）→ 這一格用哪個造形、轉幾步；地圖變了才重算 */
-    private readonly picks = new Map<number, { shape: R3dObstacleShape; turn: number; type: string; foot: R3dObstacleShape }>();
+    private readonly picks = new Map<number, { shape: R3dObstacleShape; turn: number; type: string; foot: R3dObstacleShape; settle: number }>();
     private pickMap: ObstacleMap | null = null;
     private pickGeneration = -1;
     private pickObstacles = -1;
@@ -137,7 +140,7 @@ export class ObstacleLayer {
         if (!this.askedTypes.has(type)) {
             this.askedTypes.add(type);
             const spec = R3D_OBSTACLE.MODELS[type];
-            if (spec) for (const shape of specShapes(spec)) this.request(shape.file);
+            if (spec) for (const shape of specShapes(spec)) this.request(shape);
         }
         return false;
     };
@@ -173,7 +176,7 @@ export class ObstacleLayer {
             const spec = R3D_OBSTACLE.MODELS[type];
             if (!spec || this.readyTypes.has(type)) continue;
             let ready = true;
-            for (const shape of specShapes(spec)) if (!this.models.has(shape.file)) ready = false;
+            for (const shape of specShapes(spec)) if (!this.models.has(modelKey(shape))) ready = false;
             if (ready) this.readyTypes.add(type);
         }
     }
@@ -184,13 +187,15 @@ export class ObstacleLayer {
         return { enabled: this.enabled, models: this.models.size, failed: this.failed.size, drawn };
     }
 
-    private request(file: string): void {
-        if (this.requested.has(file)) return;
-        this.requested.set(file, new Promise<void>((resolve) => {
+    private request(shape: R3dObstacleShape): void {
+        const key = modelKey(shape);
+        const file = shape.file;
+        if (this.requested.has(key)) return;
+        this.requested.set(key, new Promise<void>((resolve) => {
             this.loader.load(
                 `${import.meta.env.BASE_URL}${R3D_OBSTACLE.DIR}${file}`,
                 (gltf) => {
-                    this.accept(file, gltf);
+                    this.accept(key, gltf, shape.paint === true);
                     resolve();
                 },
                 undefined,
@@ -202,7 +207,7 @@ export class ObstacleLayer {
         }));
     }
 
-    private accept(file: string, gltf: GLTF): void {
+    private accept(file: string, gltf: GLTF, paint: boolean): void {
         gltf.scene.updateMatrixWorld(true);
         const parts: BufferGeometry[] = [];
         gltf.scene.traverse((o) => {
@@ -211,6 +216,15 @@ export class ObstacleLayer {
             const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
             for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
             g.applyMatrix4(mesh.matrixWorld);
+            // 每個頂點先帶上這一塊的顏色：保留材質色就取材質的 color，否則白（之後只吃 instance 顏色）
+            const paintColor = paint ? (mesh.material as MeshLambertMaterial).color : null;
+            const base = new Float32Array(g.getAttribute('position').count * 3);
+            for (let i = 0; i < base.length; i += 3) {
+                base[i] = paintColor?.r ?? 1;
+                base[i + 1] = paintColor?.g ?? 1;
+                base[i + 2] = paintColor?.b ?? 1;
+            }
+            g.setAttribute('color', new BufferAttribute(base, 3));
             parts.push(g);
         });
         const model = parts.length ? normalise(parts) : null;
@@ -270,7 +284,7 @@ export class ObstacleLayer {
             const { q, r } = HexUtils.parseKey(key);
             const shapes = spec.roles[obstacleRole(q, r, around, ridgeDropPx)];
             const pick = pickObstacle(q, r, shapes.length, floatXorHash2(q, r, R3D_OBSTACLE.FLIP_SEED), this.pickScratch);
-            this.picks.set(HexUtils.hash(q, r), { shape: shapes[pick.shape], turn: pick.turn, type, foot: spec.foot });
+            this.picks.set(HexUtils.hash(q, r), { shape: shapes[pick.shape], turn: pick.turn, type, foot: spec.foot, settle: spec.settle ?? 1 });
         }
     }
 
@@ -288,22 +302,23 @@ export class ObstacleLayer {
             const op = frame.ops[i];
             if (op.type !== RenderOpType.OBSTACLE || !this.handles(op.ttype)) continue;
             const pick = this.picks.get(HexUtils.hash(op.tq, op.tr));
-            const model = pick ? this.models.get(pick.shape.file) : undefined;
+            const model = pick ? this.models.get(modelKey(pick.shape)) : undefined;
             if (!pick || !model) continue;
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, 0, this.position);
             this.rotation.setFromAxisAngle(UP, pick.turn * R3D_OBSTACLE.TURN_STEP_RAD);
             // 碎石墩：格心、不沉不歪，壓扁鋪到格的內切圓
-            const mound = this.models.get(pick.foot.file);
+            const mound = this.models.get(modelKey(pick.foot));
             if (mound) {
                 const wide = footHalfWidth / mound.halfWidth;
                 this.place(mound, this.scale.set(wide, WorldSpace.heightLength(pick.foot.heightPx), wide), pick.foot.color);
             }
             // 模型：半埋（往下沉 SINK × 高度）並繞格心歪一點，方向與角度每格固定
-            const size = Math.min(WorldSpace.heightLength(pick.shape.heightPx), maxHalfWidth / model.halfWidth);
+            const size = Math.min(WorldSpace.heightLength(pick.shape.heightPx), maxHalfWidth * (pick.shape.spread ?? 1) / model.halfWidth);
             const lean = floatXorHash2(op.tq, op.tr, R3D_OBSTACLE.FLIP_SEED + 1) * Math.PI * 2;
             this.leanAxis.set(Math.cos(lean), 0, Math.sin(lean));
-            this.rotation.premultiply(this.leanTurn.setFromAxisAngle(this.leanAxis, R3D_OBSTACLE.TILT_MIN_RAD + floatXorHash2(op.tq, op.tr, R3D_OBSTACLE.FLIP_SEED + 2) * (R3D_OBSTACLE.TILT_MAX_RAD - R3D_OBSTACLE.TILT_MIN_RAD)));
-            this.position.y -= size * R3D_OBSTACLE.SINK;
+            const tilt = (R3D_OBSTACLE.TILT_MIN_RAD + floatXorHash2(op.tq, op.tr, R3D_OBSTACLE.FLIP_SEED + 2) * (R3D_OBSTACLE.TILT_MAX_RAD - R3D_OBSTACLE.TILT_MIN_RAD)) * pick.settle;
+            this.rotation.premultiply(this.leanTurn.setFromAxisAngle(this.leanAxis, tilt));
+            this.position.y -= size * R3D_OBSTACLE.SINK * pick.settle;
             this.place(model, this.scale.setScalar(size), pick.shape.color);
         }
         for (const m of this.models.values()) {
