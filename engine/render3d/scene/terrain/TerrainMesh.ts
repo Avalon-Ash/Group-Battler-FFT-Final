@@ -25,6 +25,9 @@
 // ║  aTile.z 帶舊版變體與障礙物遮罩，與 G1 小物件共用；      ║
 // ║  路格（MapSystem.roads）：instance 顏色再乘 roadTop÷tileTop ║
 // ║  （群系表），並和障礙物格一樣不長小物件。                  ║
+// ║  岩地格（真模型障礙物那一格）：setRockCells 接
+// ║  ObstacleLayer.footColorAt，instance 顏色再往「碎石墩底色
+// ║  ÷ tileRim」乘 ROCK_CELL_STRENGTH；哪一格算由那邊判斷。
 // ║  aDropA／aDropB＝六條邊往外相鄰柱頂的高度落差（場景單位；   ║
 // ║  由本幀站立 TERRAIN op 的頂面高度經 computeEdgeDrops 算，   ║
 // ║  地圖改高、漂浮、轉場、崩塌每幀自動同步）。                 ║

@@ -18,7 +18,7 @@
 // ║  才重算，不在每幀配置。                                    ║
 // ║  [ARCH] 接地：障礙物那一格的地塊換成岩地（footColorAt 給   ║
 // ║  TerrainMesh 乘色，亮邊變岩色）；模型往下沉 SINK × 高度、  ║
-// ║  繞格心歪 ≤ TILT_MAX_RAD（每格雜湊固定）。               ║
+// ║  繞格心歪 TILT_MIN～MAX_RAD（每格雜湊固定）。               ║
 // ║  每個障礙物底下墊一個壓扁的碎石墩（同位置、               ║
 // ║  用造形表的 foot，和岩堆共用 InstancedMesh，不加繪製次數），║
 // ║  模型底部頂點色壓暗（R3D_OBSTACLE.FOOT_SHADE／FOOT_FADE）。║
@@ -126,7 +126,7 @@ export class ObstacleLayer {
     /** 這一格是不是由真模型畫的障礙物：是就回碎石墩底色（地塊拿去把那一格換成岩地），不是回 null */
     public readonly footColorAt = (q: number, r: number): number | null => {
         const pick = this.picks.get(HexUtils.hash(q, r));
-        return pick && this.readyTypes.has(pick.type) ? pick.foot.color : null;
+        return pick && this.handles(pick.type) ? pick.foot.color : null;
     };
 
     /** 模型載好一個就重看哪些種類齊了 */
@@ -252,7 +252,7 @@ export class ObstacleLayer {
             const size = Math.min(WorldSpace.heightLength(pick.shape.heightPx), maxHalfWidth / model.halfWidth);
             const lean = floatXorHash2(op.tq, op.tr, R3D_OBSTACLE.FLIP_SEED + 1) * Math.PI * 2;
             this.leanAxis.set(Math.cos(lean), 0, Math.sin(lean));
-            this.rotation.premultiply(this.leanTurn.setFromAxisAngle(this.leanAxis, floatXorHash2(op.tq, op.tr, R3D_OBSTACLE.FLIP_SEED + 2) * R3D_OBSTACLE.TILT_MAX_RAD));
+            this.rotation.premultiply(this.leanTurn.setFromAxisAngle(this.leanAxis, R3D_OBSTACLE.TILT_MIN_RAD + floatXorHash2(op.tq, op.tr, R3D_OBSTACLE.FLIP_SEED + 2) * (R3D_OBSTACLE.TILT_MAX_RAD - R3D_OBSTACLE.TILT_MIN_RAD)));
             this.position.y -= size * R3D_OBSTACLE.SINK;
             this.place(model, this.scale.setScalar(size), pick.shape.color);
         }
