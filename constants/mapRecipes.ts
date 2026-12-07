@@ -28,54 +28,92 @@ export const BOWL_RECIPE_PARAM = {
 export const TERRACE_RECIPE_PARAM = {
     /** 低地基準層數（層）。 */
     LOWLAND_BASE_TIER: 0,
-    /** 崖線落差下限（層）。 */
-    CLIFF_DROP_MIN: 2,
-    /** 崖線落差上限（層）。 */
-    CLIFF_DROP_MAX: 3,
-    /** 高地內部第二階的額外抬升（層）。 */
-    UPPER_SHELF_STEP: 1,
-    /** 高地第二階距崖線的歸一化縱向偏移下限（無單位，佔半高比例）。 */
-    UPPER_SHELF_OFFSET_MIN: 0.34,
-    /** 高地第二階距崖線的歸一化縱向偏移上限（無單位，佔半高比例）。 */
-    UPPER_SHELF_OFFSET_MAX: 0.48,
-    /** 崖線中心歸一化縱向位置下限（無單位，負值在畫面後方）。 */
-    CLIFF_OFFSET_MIN: -0.26,
-    /** 崖線中心歸一化縱向位置上限（無單位，負值在畫面後方）。 */
-    CLIFF_OFFSET_MAX: -0.14,
-    /** 崖線隨機斜率幅度上限（無單位，dy/dx）。 */
-    CLIFF_SLOPE_MAX: 0.06,
-    /** 尖頂六角佈局的左右對稱傾斜補償（無單位，2/3 精確抵銷 q 軸與 r 軸 30° 夾角）。 */
-    POINTY_CLIFF_TILT_COMP: 2 / 3,
-    /** 崖線正弦起伏振幅下限（無單位，佔半高比例）。 */
-    CLIFF_WAVE_AMP_MIN: 0.02,
-    /** 崖線正弦起伏振幅上限（無單位，佔半高比例）。 */
-    CLIFF_WAVE_AMP_MAX: 0.05,
-    /** 崖線正弦起伏頻率下限（弧度／歸一化寬度）。 */
-    CLIFF_WAVE_FREQ_MIN: 2.4,
-    /** 崖線正弦起伏頻率上限（弧度／歸一化寬度）。 */
-    CLIFF_WAVE_FREQ_MAX: 4.2,
-    /** 兩翼錨點距崖線的最小低地餘裕（無單位，佔半高比例）。 */
-    WING_CLIFF_MARGIN: 0.12,
+    /** 台地基礎層數（層）。 */
+    PLATEAU_BASE_TIER: 2,
+    /** 台地內核第二階的額外抬升（層）。 */
+    PLATEAU_UPPER_STEP: 1,
+    /** 單塊台地抬升為第二階的格數占比上限（比例）。 */
+    PLATEAU_UPPER_MAX_SHARE: 0.45,
+    /** 台地第二階允許的最大歸一化縱向位置（無單位，負值在畫面後方）。 */
+    PLATEAU_UPPER_MAX_NY: -0.18,
+    /** 台地距島心的最小六角距離（格，保留中心平坦區）。 */
+    PLATEAU_MIN_CENTER_DIST: 2,
+    /** 台地允許的最大歸一化縱向位置（無單位，嚴格小於前景線 0.40）。 */
+    PLATEAU_MAX_NY: 0.36,
+    /** 不同台地塊之間的最小六角距離（格，3 表示中間至少隔 2 格低地溝）。 */
+    PLATEAU_MIN_GAP_DIST: 3,
+    /** 高地總格數的目標占比下限（佔全島格數比例）。 */
+    RAISED_TARGET_MIN_SHARE: 0.20,
+    /** 高地總格數的目標占比上限（佔全島格數比例）。 */
+    RAISED_TARGET_MAX_SHARE: 0.26,
+    /** 高地總格數的硬下限占比（佔全島格數比例）。 */
+    RAISED_HARD_MIN_SHARE: 0.14,
+    /** 高地總格數的硬上限占比（佔全島格數比例）。 */
+    RAISED_HARD_MAX_SHARE: 0.30,
+    /** 單塊台地生成時的格數占比上限（佔全島格數比例，留餘裕於 20% 硬上限）。 */
+    BLOCK_MAX_SHARE: 0.175,
+    /** 單塊台地格數占比硬上限（佔全島格數比例）。 */
+    BLOCK_HARD_MAX_SHARE: 0.20,
+    /** 台地最少塊數（塊）。 */
+    MIN_PLATEAU_COUNT: 2,
+    /** 主台地佔高地總預算的比例下限（比例）。 */
+    MAIN_PLATEAU_SHARE_MIN: 0.46,
+    /** 主台地佔高地總預算的比例上限（比例）。 */
+    MAIN_PLATEAU_SHARE_MAX: 0.58,
+    /** 次台地的最小格數（格）。 */
+    SECONDARY_PLATEAU_MIN_TILES: 6,
+    /** 額外小台地的最小格數（格）。 */
+    EXTRA_PLATEAU_MIN_TILES: 3,
+    /** 額外小台地的最大格數（格）。 */
+    EXTRA_PLATEAU_MAX_TILES: 7,
+    /** 額外小台地分得剩餘高地預算的比例（比例）。 */
+    EXTRA_PLATEAU_REMAINING_SHARE: 0.38,
+    /** 允許長出第 4 塊小台地的最小島半徑（格）。 */
+    FOURTH_PLATEAU_MIN_RADIUS: 7,
+    /** 嘗試長出第 3／第 4 塊小台地的機率（比例）。 */
+    EXTRA_PLATEAU_CHANCE: 0.65,
+    /** 台地第二階候選排序的隨機擾動幅度（無單位）。 */
+    PLATEAU_UPPER_SORT_JITTER: 0.25,
+    /** 單翼可出生格高地占比的目標下限（比例）。 */
+    WING_TARGET_MIN_SHARE: 0.18,
+    /** 單翼可出生格高地占比的目標上限（比例）。 */
+    WING_TARGET_MAX_SHARE: 0.28,
+    /** 兩翼可出生格高地占比的最大允許差值（比例）。 */
+    WING_RAISED_DIFF_MAX: 0.15,
+    /** 單翼可出生格高地占比的硬上限（比例）。 */
+    WING_RAISED_SHARE_MAX: 0.40,
+    /** 台地生長時每個已屬本塊鄰格的聚合加分（無單位）。 */
+    GROW_ADJ_BONUS: 0.55,
+    /** 台地生長時偏向後方（低 ny）的權重（無單位）。 */
+    GROW_BACK_BIAS: 1.6,
+    /** 台地生長時踏入前半島（ny >= 0）的扣分（無單位）。 */
+    GROW_FRONT_PENALTY: 1.8,
+    /** 台地生長時每格隨機擾動幅度（無單位，打破直線輪廓）。 */
+    GROW_NOISE: 1.4,
+    /** 要求至少兩處分開上下口的高地塊最小格數（格）。 */
+    BIG_BLOCK_CELLS: 6,
+    /** 同一高地塊兩處上下口的最小六角距離（格）。 */
+    DOOR_MIN_APART: 3,
+    /** 上下口配對評分時計算間距加分的上限距離（格）。 */
+    DOOR_SCORE_MAX_DIST: 5,
+    /** 上下口配對評分的間距權重（無單位）。 */
+    DOOR_SCORE_DIST_WEIGHT: 0.4,
+    /** 上下口配對評分的隨機擾動幅度（無單位）。 */
+    DOOR_SCORE_JITTER: 1.5,
+    /** 台地邊緣額外鋪設一層矮階的機率（比例）。 */
+    EXTRA_STEP_CHANCE: 0.45,
+    /** 前景保留區起始比例（佔中心到最前緣距離比例）。 */
+    FRONT_ZONE_FROM: 0.4,
+    /** 後方平均層數需高於前方的最小差值（層）。 */
+    BACK_OVER_FRONT_MIN: 0.5,
     /** 兩翼錨點最靠前景的歸一化縱向界線（無單位，佔半高比例）。 */
     WING_MAX_NY: 0.52,
-    /** 後緣高地錨點距崖線的最小高地餘裕（無單位，佔半高比例）。 */
-    BACK_ANCHOR_CLIFF_MARGIN: 0.24,
-    /** 後緣高地錨點最大歸一化縱向位置（無單位，負值靠後方）。 */
-    BACK_ANCHOR_MAX_NY: -0.35,
-    /** 後緣高地錨點最大橫向偏移（無單位，佔半寬比例）。 */
-    BACK_ANCHOR_MAX_ABS_NX: 0.52,
-    /** 坡道頂端距崖線的最小高地餘裕（無單位，佔半高比例）。 */
-    RAMP_TOP_CLIFF_MARGIN: 0.18,
-    /** 坡道頂端最小橫向偏移（無單位，佔半寬比例，確保左右分開）。 */
-    RAMP_TOP_MIN_ABS_NX: 0.16,
-    /** 坡道頂端備援搜尋目標橫向偏移（無單位，佔半寬比例）。 */
-    RAMP_TOP_FALLBACK_ABS_NX: 0.35,
-    /** 坡道頂端備援搜尋目標距崖線高地餘裕（無單位，佔半高比例）。 */
-    RAMP_TOP_FALLBACK_CLIFF_MARGIN: 0.25,
     /** 尋路時非目標區的額外代價（無單位）。 */
     ROAD_OFF_ZONE_COST: 6,
     /** 尋路時最外圈的額外代價（無單位，避免路貼島緣）。 */
     ROAD_OUTER_RING_COST: 8,
+    /** 低地尋路時緊鄰高地崖壁的額外代價（無單位，保留直崖邊）。 */
+    ROAD_CLIFF_ADJ_COST: 4,
     /** 尋路時每格隨機擾動代價上限（無單位，增加路線變化）。 */
     ROAD_JITTER_COST: 1.4,
     /** 低地橫路拓寬為 2 格的機率（比例）。 */
@@ -112,4 +150,6 @@ export const TERRACE_RECIPE_PARAM = {
     MIN_GROUPED_SHARE_FOR_SINGLES: 0.62,
     /** 崖邊判定所需的最小高度落差（層）。 */
     CLIFF_EDGE_MIN_DROP: 2,
+    /** 不變量未滿足時的配方內重抽次數上限（次）。 */
+    MAX_ATTEMPTS: 40,
 } as const;

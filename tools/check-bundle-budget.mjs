@@ -15,10 +15,12 @@ const DIST = join(ROOT, 'dist');
  * Measured right after the U2 split (WORKLOG §2 CF), gzip bytes of the entry chunk alone.
  * 2026-12-06: +4,000 (entry) / +3,500 (initial) for the map recipe generator (engine/systems/map/recipes, part of the
  * simulation core, cannot be lazy-loaded): entry measured 261,304 with it, 257.3 KB before.
+ * 2026-12-07: +3,000 (entry) / +1,500 (initial) for the fragmented terrace (several plateaus, two exits per block,
+ * per-wing balance checks in the same generator): entry measured 264,205, initial 388,190.
  */
-const MEASURED_ENTRY_GZIP = 254_000;
+const MEASURED_ENTRY_GZIP = 257_000;
 /** Same measurement: entry + the vendor chunks index.html preloads (what a first visit downloads before the game starts). */
-const MEASURED_INITIAL_GZIP = 375_500;
+const MEASURED_INITIAL_GZIP = 377_000;
 /** Headroom over the measurement (open-case plan U2: measured value + 3%). Raising it needs a reason in WORKLOG. */
 const HEADROOM = 1.03;
 export const BUDGET = {
