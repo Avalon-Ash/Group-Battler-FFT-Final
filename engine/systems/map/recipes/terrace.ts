@@ -372,7 +372,7 @@ function growPlateau(
 
     const canAdd = (t: TileInfo): boolean => {
         if (inBlock.has(t.key) || forbidden.has(t.key)) return false;
-        if (t.dist < P.PLATEAU_MIN_CENTER_DIST || t.ny > P.PLATEAU_MAX_NY) return false;
+        if (t.dist < radius * P.ARENA_RADIUS_SHARE || t.ny > P.PLATEAU_MAX_NY) return false;
         if (!allowCenter && Math.abs(t.q) <= gap) return false;
         if (sideMode === 'left' && t.q > gap) return false;
         if (sideMode === 'right' && t.q < -gap) return false;
@@ -401,7 +401,7 @@ function growPlateau(
             const frontPenalty = t.ny >= 0 ? P.GROW_FRONT_PENALTY : 0;
             const score =
                 adjCount * P.GROW_ADJ_BONUS
-                - t.ny * P.GROW_BACK_BIAS
+                + (t.dist / radius) * P.GROW_RIM_BIAS
                 - frontPenalty
                 + rand() * P.GROW_NOISE;
             if (score > bestScore) {
@@ -476,15 +476,24 @@ function validatePlan(
     if (Math.max(leftShare, rightShare) > P.WING_RAISED_SHARE_MAX) return false;
     if (Math.abs(leftTierSum / leftSpawn - rightTierSum / rightSpawn) > 1) return false;
 
-    // 4. 前景不擋戰場＋後方比前方高＋直崖邊數
+    // 4. 前景不擋戰場＋後方比前方高＋直崖邊數＋像碗（外環高於內環、兩翼高地格數相當）
     let backSum = 0;
     let backCount = 0;
     let frontSum = 0;
     let frontCount = 0;
     let cliffEdges = 0;
+    let outerSum = 0;
+    let outerCount = 0;
+    let innerSum = 0;
+    const wingRaised = [0, 0];
     for (const t of tiles) {
         const tier = tiers.get(t.key)!;
         if (t.ny > P.FRONT_ZONE_FROM && tier >= P.PLATEAU_BASE_TIER) return false;
+        if (t.dist >= radius * P.RING_SPLIT_SHARE) {
+            outerSum += tier;
+            outerCount++;
+        } else innerSum += tier;
+        if (tier >= P.PLATEAU_BASE_TIER && Math.abs(t.q) > gap) wingRaised[t.q < 0 ? 0 : 1]++;
         if (t.ny < 0) {
             backSum += tier;
             backCount++;
@@ -497,6 +506,8 @@ function validatePlan(
         }
     }
     if (cliffEdges < radius) return false;
+    if (outerSum / outerCount - innerSum / (tiles.length - outerCount) < P.OUTER_OVER_INNER_MIN) return false;
+    if (Math.min(...wingRaised) < Math.max(...wingRaised) * P.WING_RAISED_BALANCE_MIN) return false;
     if (backCount === 0 || frontCount === 0) return false;
     if (backSum / backCount <= frontSum / frontCount + P.BACK_OVER_FRONT_MIN) return false;
 
@@ -589,7 +600,7 @@ function tryPlanTerrace(input: MapPlanInput, island: IslandData): MapPlan | null
     const pickSeed = (side: 'left' | 'right' | 'any'): TileInfo | null => {
         const eligible = tiles.filter((t) => {
             if (forbidden.has(t.key)) return false;
-            if (t.dist < P.PLATEAU_MIN_CENTER_DIST || t.ny > P.PLATEAU_MAX_NY) return false;
+            if (t.dist < radius * P.ARENA_RADIUS_SHARE || t.ny > P.PLATEAU_MAX_NY) return false;
             if (side === 'left' && t.q >= -gap) return false;
             if (side === 'right' && t.q <= gap) return false;
             if (t.dist < radius) {
@@ -600,11 +611,7 @@ function tryPlanTerrace(input: MapPlanInput, island: IslandData): MapPlan | null
         });
         if (eligible.length === 0) return null;
         const backInterior = eligible.filter((t) => t.ny < 0 && t.dist < radius);
-        if (backInterior.length > 0) return pickRandom(rand, backInterior);
-        const backAny = eligible.filter((t) => t.ny < 0);
-        if (backAny.length > 0) return pickRandom(rand, backAny);
-        const midInterior = eligible.filter((t) => t.dist < radius);
-        return pickRandom(rand, midInterior.length > 0 ? midInterior : eligible);
+        return pickRandom(rand, backInterior.length > 0 ? backInterior : eligible);
     };
 
     // 主台地（允許往後中區延伸，拉開主從大小同時維持兩翼對等）
@@ -634,23 +641,16 @@ function tryPlanTerrace(input: MapPlanInput, island: IslandData): MapPlan | null
             P.EXTRA_PLATEAU_MAX_TILES,
             Math.max(P.EXTRA_PLATEAU_MIN_TILES, slot === 0 && extraTarget > 0 ? extraTarget : deficit),
         );
-        const preferSide: 'left' | 'right' | 'any' =
-            wing.leftUsed + 2 <= wing.rightUsed
-                ? 'left'
-                : wing.rightUsed + 2 <= wing.leftUsed
-                    ? 'right'
-                    : 'any';
+        // 補在高地格數較少的那一翼（含最外圈），兩翼才相當
+        let lean = 0;
+        for (const b of blocks) for (const k of b) lean += Math.sign(byKey.get(k)!.q);
+        const preferSide: 'left' | 'right' | 'any' = Math.abs(lean) < 2 ? 'any' : lean > 0 ? 'left' : 'right';
         const extraSeed = pickSeed(preferSide) ?? pickSeed('any');
         if (!extraSeed) break;
-        const prevLeft = wing.leftUsed;
-        const prevRight = wing.rightUsed;
-        const extraBlock = growPlateau(extraSeed.key, desired, 'any', true, island, radius, forbidden, wing, rand);
+        const extraBlock = growPlateau(extraSeed.key, desired, preferSide, true, island, radius, forbidden, wing, rand);
         if (extraBlock.length >= P.EXTRA_PLATEAU_MIN_TILES) {
             blocks.push(extraBlock);
             markGapForbidden(extraBlock, neighbors, forbidden, P.PLATEAU_MIN_GAP_DIST);
-        } else {
-            wing.leftUsed = prevLeft;
-            wing.rightUsed = prevRight;
         }
     }
 
@@ -1180,7 +1180,5 @@ export function planTerrace(input: MapPlanInput): MapPlan {
         const plan = tryPlanTerrace(input, island);
         if (plan) return plan;
     }
-    throw new Error(
-        `planTerrace exceeded max attempts (${P.MAX_ATTEMPTS}) for radius=${input.radius} layout=${input.mapConfig.layout}`,
-    );
+    throw new Error(`planTerrace: 重抽超過 ${P.MAX_ATTEMPTS} 次`);
 }

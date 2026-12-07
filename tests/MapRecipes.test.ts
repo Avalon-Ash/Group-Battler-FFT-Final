@@ -68,6 +68,16 @@ const WING_RAISED_SHARE_MAX = 0.4;
 /** 前景區：格心在中心與最前緣之間、超過這個比例的那一段 */
 const FRONT_ZONE_FROM = 0.4;
 const BACK_OVER_FRONT_MIN = 0.5;
+// 使用者 2026-12-07 看過破碎版：「靠近之前碗型分布戰場比較公平一點，微調就好不是回到碗型」。
+// 碗型的分布＝中間留一大片平地、高地在外圈、兩翼都有；崖與上下口照留。
+/** 中央競技場半徑占島半徑的比例：這個距離內沒有高地。 */
+const ARENA_RADIUS_SHARE = 0.5;
+/** 內外環的分界（占島半徑比例）；量測碗型 600 組外環平均比內環高 1.07 層。 */
+const RING_SPLIT_SHARE = 0.6;
+/** 外環平均層數至少比內環高這麼多（層）。 */
+const OUTER_OVER_INNER_MIN = 0.3;
+/** 兩翼高地格數（含最外圈）較少的一翼至少是較多一翼的這個比例。 */
+const WING_RAISED_BALANCE_MIN = 0.6;
 
 const neighborKeys = (key: string): string[] => HexUtils.neighbors(parse(key)).map((n) => HexUtils.key(n));
 
@@ -269,6 +279,26 @@ describe.each(ROAD_RECIPES)('配方 %s 的不變量', (recipe) => {
             const right = share((q) => q > gap);
             expect(Math.abs(left - right), `${label} 兩翼高地占比 ${left.toFixed(2)} / ${right.toFixed(2)}`).toBeLessThanOrEqual(WING_RAISED_DIFF_MAX);
             expect(Math.max(left, right), `${label} 單翼高地占比`).toBeLessThanOrEqual(WING_RAISED_SHARE_MAX);
+        });
+    });
+
+    it('像碗：中央競技場內沒有高地，外環平均比內環高，兩翼的高地格數相當', () => {
+        eachCase(recipe, (p, label, radius) => {
+            const arena = Math.ceil(radius * ARENA_RADIUS_SHARE);
+            const gap = GAME_APP_PARAM.TEAMS_SPLIT_GAP_Q;
+            let outerSum = 0, outerCount = 0, innerSum = 0, innerCount = 0, left = 0, right = 0;
+            for (const key of p.tiers.keys()) {
+                const tier = tierOf(p, key);
+                const dist = distOf(key);
+                if (dist < arena) expect(tier, `${label} 競技場內 ${key}`).toBeLessThan(RAISED_TIER);
+                if (dist >= radius * RING_SPLIT_SHARE) { outerSum += tier; outerCount++; } else { innerSum += tier; innerCount++; }
+                if (tier < RAISED_TIER) continue;
+                const { q } = parse(key);
+                if (q < -gap) left++;
+                else if (q > gap) right++;
+            }
+            expect(outerSum / outerCount - innerSum / innerCount, `${label} 外環減內環`).toBeGreaterThanOrEqual(OUTER_OVER_INNER_MIN);
+            expect(Math.min(left, right) / Math.max(left, right), `${label} 兩翼高地 ${left}:${right}`).toBeGreaterThanOrEqual(WING_RAISED_BALANCE_MIN);
         });
     });
 

@@ -36,8 +36,14 @@ export const TERRACE_RECIPE_PARAM = {
     PLATEAU_UPPER_MAX_SHARE: 0.45,
     /** 台地第二階允許的最大歸一化縱向位置（無單位，負值在畫面後方）。 */
     PLATEAU_UPPER_MAX_NY: -0.18,
-    /** 台地距島心的最小六角距離（格，保留中心平坦區）。 */
-    PLATEAU_MIN_CENTER_DIST: 2,
+    /** 中央競技場半徑占島半徑的比例：這個距離內不長台地（使用者 12-07：分布往碗型靠，中間留一大片平地）。 */
+    ARENA_RADIUS_SHARE: 0.5,
+    /** 內外環的分界（占島半徑比例）。 */
+    RING_SPLIT_SHARE: 0.6,
+    /** 外環平均層數至少比內環高這麼多（層；碗型 600 組實測平均 1.07）。 */
+    OUTER_OVER_INNER_MIN: 0.3,
+    /** 兩翼高地格數（含最外圈）較少一翼占較多一翼的比例下限（比例）。 */
+    WING_RAISED_BALANCE_MIN: 0.6,
     /** 台地允許的最大歸一化縱向位置（無單位，嚴格小於前景線 0.40）。 */
     PLATEAU_MAX_NY: 0.36,
     /** 不同台地塊之間的最小六角距離（格，3 表示中間至少隔 2 格低地溝）。 */
@@ -57,9 +63,9 @@ export const TERRACE_RECIPE_PARAM = {
     /** 台地最少塊數（塊）。 */
     MIN_PLATEAU_COUNT: 2,
     /** 主台地佔高地總預算的比例下限（比例）。 */
-    MAIN_PLATEAU_SHARE_MIN: 0.46,
+    MAIN_PLATEAU_SHARE_MIN: 0.4,
     /** 主台地佔高地總預算的比例上限（比例）。 */
-    MAIN_PLATEAU_SHARE_MAX: 0.58,
+    MAIN_PLATEAU_SHARE_MAX: 0.48,
     /** 次台地的最小格數（格）。 */
     SECONDARY_PLATEAU_MIN_TILES: 6,
     /** 額外小台地的最小格數（格）。 */
@@ -84,8 +90,8 @@ export const TERRACE_RECIPE_PARAM = {
     WING_RAISED_SHARE_MAX: 0.40,
     /** 台地生長時每個已屬本塊鄰格的聚合加分（無單位）。 */
     GROW_ADJ_BONUS: 0.55,
-    /** 台地生長時偏向後方（低 ny）的權重（無單位）。 */
-    GROW_BACK_BIAS: 1.6,
+    /** 台地生長時偏向外圈（離島心遠）的權重（無單位，乘上距離÷島半徑）。 */
+    GROW_RIM_BIAS: 2.4,
     /** 台地生長時踏入前半島（ny >= 0）的扣分（無單位）。 */
     GROW_FRONT_PENALTY: 1.8,
     /** 台地生長時每格隨機擾動幅度（無單位，打破直線輪廓）。 */
