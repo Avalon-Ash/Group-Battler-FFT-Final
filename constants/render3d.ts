@@ -217,8 +217,8 @@ export const R3D_OBSTACLE = {
     TURN_STEP_RAD: Math.PI / 3,
     /** 每格固定的翻面雜湊種子（engine/math/hash 的 floatXorHash2） */
     FLIP_SEED: 9173,
-    /** 碎石墩的腳印半徑（格外接圓半徑的比例；比 FIT 大，蓋到格邊） */
-    FOOT_FIT: 0.98,
+    /** 碎石墩的腳印半徑（格外接圓半徑的比例）＝六角格內切圓 √3/2：轉到哪個方向都不伸出格外、不懸在崖邊 */
+    FOOT_FIT: Math.sqrt(3) / 2,
     /** 模型貼地的暗部：最底的頂點亮度乘這個值，往上到 FOOT_FADE（模型高度的比例）回到 1 */
     FOOT_SHADE: 0.5,
     FOOT_FADE: 0.3,
