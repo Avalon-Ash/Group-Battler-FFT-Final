@@ -96,3 +96,4 @@
 
 - [ ] **漸進啟用嚴格空值檢查**：評估在 `tsconfig.json` 分階段導入 `strictNullChecks`（優先覆蓋核心模擬層，取代部分脆弱的正則檢查）。
 - [ ] **Repo 資產減肥與授權補齊**：評估將 `public/` 與大型二進位基準圖移出主 Git 歷史（LFS 或外部資產），並補上正式 `LICENSE` 檔。
+- [ ] **守位（HOLD）的英雄沒有目標時也會走**：`tests/PlayerStance.test.ts` 挑種子時發現，沒改過的森林（舊碗）種子 78 也會發生，所以不是新地形造成；原因未查。測試目前用 `walkedUntargeted` 排除這種種子。
