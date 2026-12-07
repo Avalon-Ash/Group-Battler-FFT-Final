@@ -69,7 +69,8 @@
       "command(npx vitest run tests/CastingDeathInterruption.test.ts)",
       "command(npm run e2e:play)",
       "command(node tools/balance/sim-fingerprint.mjs --battles=60)",
-      "command(npx vitest run tests/MapRecipes.test.ts)"
+      "command(npx vitest run tests/MapRecipes.test.ts)",
+      "command(npx vitest run tests/ObstacleRole.test.ts)"
     ]
   }
 }

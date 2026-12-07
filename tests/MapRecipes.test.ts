@@ -55,6 +55,20 @@ function tierOf(p: MapPlan, key: string): number {
     return tier;
 }
 
+/** 「高地」＝層數達到崖線落差下限的格 */
+const RAISED_TIER = 2;
+const RAISED_SHARE_MIN = 0.14;
+const RAISED_SHARE_MAX = 0.3;
+const RAISED_BLOCK_SHARE_MAX = 0.2;
+/** 這麼大的高地塊才要求兩處上下口；兩處至少相隔幾格 */
+const BIG_BLOCK_CELLS = 6;
+const DOOR_MIN_APART = 3;
+const WING_RAISED_DIFF_MAX = 0.15;
+const WING_RAISED_SHARE_MAX = 0.4;
+/** 前景區：格心在中心與最前緣之間、超過這個比例的那一段 */
+const FRONT_ZONE_FROM = 0.4;
+const BACK_OVER_FRONT_MIN = 0.5;
+
 const neighborKeys = (key: string): string[] => HexUtils.neighbors(parse(key)).map((n) => HexUtils.key(n));
 
 /** 從 starts 出發走得到的格。forward＝照爬升規則往前走；否則反向（哪些格走得到 starts）。 */
@@ -73,6 +87,26 @@ function reach(p: MapPlan, starts: Iterable<string>, forward: boolean): Set<stri
         }
     }
     return seen;
+}
+
+/** 高地格的相連塊（只要相鄰都是高地就算同一塊） */
+function raisedBlocks(p: MapPlan): string[][] {
+    const seen = new Set<string>();
+    const blocks: string[][] = [];
+    for (const [start, tier] of p.tiers) {
+        if (tier < RAISED_TIER || seen.has(start)) continue;
+        const block = [start];
+        seen.add(start);
+        for (let head = 0; head < block.length; head++) {
+            for (const next of neighborKeys(block[head])) {
+                if (seen.has(next) || (p.tiers.get(next) ?? 0) < RAISED_TIER) continue;
+                seen.add(next);
+                block.push(next);
+            }
+        }
+        blocks.push(block);
+    }
+    return blocks;
 }
 
 function eachCase(recipe: MapRecipeId, check: (p: MapPlan, label: string, radius: number, layout: HexLayout) => void): void {
@@ -175,7 +209,8 @@ describe.each(ROAD_RECIPES)('配方 %s 的不變量', (recipe) => {
                 (HexUtils.toPx(q, r, config).y < centerY ? back : front).push(tierOf(p, key));
             }
             const mean = (list: number[]): number => list.reduce((a, b) => a + b, 0) / list.length;
-            expect(mean(back), `${label} 後方平均層數`).toBeGreaterThan(mean(front) + 1);
+            // 2026-12-07 使用者：一半是台地太工整、要破碎；高地占比有上限後，後方比前方高的門檻由 1 層改成半層
+            expect(mean(back), `${label} 後方平均層數`).toBeGreaterThan(mean(front) + BACK_OVER_FRONT_MIN);
         });
     });
 
@@ -188,6 +223,66 @@ describe.each(ROAD_RECIPES)('配方 %s 的不變量', (recipe) => {
             };
             const gap = GAME_APP_PARAM.TEAMS_SPLIT_GAP_Q;
             expect(Math.abs(mean((q) => q < -gap) - mean((q) => q > gap)), label).toBeLessThanOrEqual(1);
+        });
+    });
+
+    // ── 破碎（使用者 2026-12-07：「一半是台地有點太工整，隨機到台地上的隊伍基本上穩贏，破碎一點」）──
+    it('不工整：高地占全島 14%～30%，至少分成兩塊，最大一塊不超過全島 20%', () => {
+        eachCase(recipe, (p, label) => {
+            const blocks = raisedBlocks(p);
+            const total = blocks.reduce((sum, b) => sum + b.length, 0);
+            expect(total / p.tiers.size, `${label} 高地占比`).toBeGreaterThanOrEqual(RAISED_SHARE_MIN);
+            expect(total / p.tiers.size, `${label} 高地占比`).toBeLessThanOrEqual(RAISED_SHARE_MAX);
+            expect(blocks.length, `${label} 高地塊數`).toBeGreaterThanOrEqual(2);
+            expect(Math.max(...blocks.map((b) => b.length)) / p.tiers.size, `${label} 最大一塊`).toBeLessThanOrEqual(RAISED_BLOCK_SHARE_MAX);
+        });
+    });
+
+    it('不卡坡道：夠大的高地塊至少有兩處分開的上下口（差一層、兩邊都不是障礙物）', () => {
+        eachCase(recipe, (p, label) => {
+            for (const block of raisedBlocks(p)) {
+                if (block.length < BIG_BLOCK_CELLS) continue;
+                const inBlock = new Set(block);
+                const doors = new Set<string>();
+                for (const key of block) {
+                    if (p.obstacles.has(key)) continue;
+                    for (const next of neighborKeys(key)) {
+                        if (!p.tiers.has(next) || inBlock.has(next) || p.obstacles.has(next)) continue;
+                        if (tierOf(p, key) - tierOf(p, next) === 1) doors.add(next);
+                    }
+                }
+                const list = [...doors];
+                const apart = list.some((a) => list.some((b) => HexUtils.dist(parse(a), parse(b)) >= DOOR_MIN_APART));
+                expect(apart, `${label} 高地塊 ${block[0]}（${block.length} 格）的上下口 ${list.join(' ')}`).toBe(true);
+            }
+        });
+    });
+
+    it('兩翼對等：可出生格裡高地的占比，兩翼相差不超過 15 個百分點，單翼不超過 40%', () => {
+        eachCase(recipe, (p, label, radius) => {
+            const gap = GAME_APP_PARAM.TEAMS_SPLIT_GAP_Q;
+            const share = (side: (q: number) => boolean): number => {
+                const cells = [...p.tiers.keys()].filter((key) => !p.obstacles.has(key) && distOf(key) < radius && side(parse(key).q));
+                return cells.filter((key) => tierOf(p, key) >= RAISED_TIER).length / cells.length;
+            };
+            const left = share((q) => q < -gap);
+            const right = share((q) => q > gap);
+            expect(Math.abs(left - right), `${label} 兩翼高地占比 ${left.toFixed(2)} / ${right.toFixed(2)}`).toBeLessThanOrEqual(WING_RAISED_DIFF_MAX);
+            expect(Math.max(left, right), `${label} 單翼高地占比`).toBeLessThanOrEqual(WING_RAISED_SHARE_MAX);
+        });
+    });
+
+    it('前景不擋戰場：畫面最前面那一段沒有高地', () => {
+        eachCase(recipe, (p, label, radius, layout) => {
+            const config = configOf(radius, layout);
+            const centerY = HexUtils.toPx(0, 0, config).y;
+            let maxY = centerY;
+            for (const key of p.tiers.keys()) maxY = Math.max(maxY, HexUtils.toPx(parse(key).q, parse(key).r, config).y);
+            const frontLine = centerY + (maxY - centerY) * FRONT_ZONE_FROM;
+            for (const key of p.tiers.keys()) {
+                const { q, r } = parse(key);
+                if (HexUtils.toPx(q, r, config).y > frontLine) expect(tierOf(p, key), `${label} 前景格 ${key}`).toBeLessThan(RAISED_TIER);
+            }
         });
     });
 
