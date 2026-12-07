@@ -16,7 +16,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bake_common import (PX_PER_HEX, HEX_SIZE_CANVAS, RES_X, RES_Y, ANCHOR, ELEVATION_DEG, OUTLINE_RGB, OUTLINE_PX,
                          reset, toon, setup_scene, normalise)
 
-argv = sys.argv[sys.argv.index('--') + 1:]
+# Imported as a module (export_obstacle_prisms.py reuses TYPES and build_prisms): no arguments, nothing is rendered.
+MAIN = __name__ == '__main__'
+argv = sys.argv[sys.argv.index('--') + 1:] if MAIN else ['', '']
 ASSETS, OUT = argv[0], argv[1]
 ONLY = set(argv[2:])
 
@@ -136,15 +138,9 @@ def basalt_column(bm, x, y, r, h, slant, slant_dir, tilt_x, tilt_y, z0=0.0, tip=
     bmesh.ops.transform(bm, matrix=m, verts=allv)
 
 
-def glow_mask_material(mat, base_rgb, glow_rgb, kind):
-    """toon() body, then mix in glow_rgb where a procedural mask (object space) is 1: lava cracks / void veins."""
-    toon(mat, base_rgb=base_rgb)
-    nt = mat.node_tree
-    emit = next(n for n in nt.nodes if n.type == 'EMISSION')
-    link = emit.inputs['Color'].links[0]
-    color = link.from_socket
-    nt.links.remove(link)
-
+def glow_mask(nt, kind):
+    """Procedural mask (object space), 1 where the model glows: lava cracks + base band / void veins + plinth ring.
+    Returns the output socket. Shared by the sprite material below and the vertex bake in export_obstacle_prisms.py."""
     def node(t, **kw):
         n = nt.nodes.new(t)
         for k, v in kw.items():
@@ -196,6 +192,18 @@ def glow_mask_material(mat, base_rgb, glow_rgb, kind):
         ring = math_op('MULTIPLY', map_range(d, 0.28, 0.31, 0.0, 1.0), map_range(d, 0.35, 0.38, 1.0, 0.0))
         on_plinth_top = math_op('MULTIPLY', map_range(sep.outputs['Z'], 0.05, 0.07, 0.0, 1.0), map_range(sep.outputs['Z'], 0.09, 0.11, 1.0, 0.0))
         mask = math_op('MAXIMUM', veins, math_op('MULTIPLY', ring, on_plinth_top))
+    return mask
+
+
+def glow_mask_material(mat, base_rgb, glow_rgb, kind):
+    """toon() body, then mix in glow_rgb where glow_mask() is 1."""
+    toon(mat, base_rgb=base_rgb)
+    nt = mat.node_tree
+    emit = next(n for n in nt.nodes if n.type == 'EMISSION')
+    link = emit.inputs['Color'].links[0]
+    color = link.from_socket
+    nt.links.remove(link)
+    mask = glow_mask(nt, kind)
     mix = nt.nodes.new('ShaderNodeMix')
     mix.data_type = 'RGBA'
     mix.blend_type = 'MIX'
@@ -284,16 +292,21 @@ def render_variant(type_id, cfg, idx, v):
     return {'file': os.path.basename(path), **info, 'source': os.path.basename(v.get('file', f"prisms:{v.get('prisms')}:{v.get('seed')}"))}
 
 
-os.makedirs(OUT, exist_ok=True)
-meta = {'pxPerHex': PX_PER_HEX, 'anchor': list(ANCHOR), 'res': [RES_X, RES_Y], 'elevationDeg': ELEVATION_DEG, 'types': {}}
-meta_path = os.path.join(OUT, 'meta.json')
-if os.path.exists(meta_path):
-    with open(meta_path) as f:
-        meta['types'] = json.load(f).get('types', {})
-for type_id, cfg in TYPES.items():
-    if ONLY and type_id not in ONLY:
-        continue
-    meta['types'][type_id] = [render_variant(type_id, cfg, i, v) for i, v in enumerate(cfg['variants'])]
-with open(meta_path, 'w') as f:
-    json.dump(meta, f, indent=1)
-print('OBSTACLES_DONE', json.dumps({k: [round(x['scale'], 3) for x in vs] for k, vs in meta['types'].items()}))
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    meta = {'pxPerHex': PX_PER_HEX, 'anchor': list(ANCHOR), 'res': [RES_X, RES_Y], 'elevationDeg': ELEVATION_DEG, 'types': {}}
+    meta_path = os.path.join(OUT, 'meta.json')
+    if os.path.exists(meta_path):
+        with open(meta_path) as f:
+            meta['types'] = json.load(f).get('types', {})
+    for type_id, cfg in TYPES.items():
+        if ONLY and type_id not in ONLY:
+            continue
+        meta['types'][type_id] = [render_variant(type_id, cfg, i, v) for i, v in enumerate(cfg['variants'])]
+    with open(meta_path, 'w') as f:
+        json.dump(meta, f, indent=1)
+    print('OBSTACLES_DONE', json.dumps({k: [round(x['scale'], 3) for x in vs] for k, vs in meta['types'].items()}))
+
+
+if MAIN:
+    main()

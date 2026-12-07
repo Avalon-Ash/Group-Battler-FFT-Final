@@ -203,8 +203,9 @@ const SANDSTONE_ROCK = 0x7a6f5c;
 const SANDSTONE_RUIN = 0x8c8676;
 /** 碎石墩的底色：比岩色暗、偏地面的土色，接在地塊頂面與岩石之間 */
 const SANDSTONE_FOOT = 0x5e5c44;
-/** 森林的樹：和舊精靈同四棵（KayKit Forest Nature，tools/assets/blender/bake_obstacle_glb.py 把貼圖色烘成頂點色）；高度同 render_obstacle.py 的 TREE，寬度上限同它的 fit 1.05（R3D_OBSTACLE.FIT 的 TREE_SPREAD 倍）。色調白＝照素材原色 */
-const FOREST_TREE_TONE = 0xffffff;
+/** 森林的樹：和舊精靈同四棵（KayKit Forest Nature，tools/assets/blender/bake_obstacle_glb.py 把貼圖色烘成頂點色）；高度同 render_obstacle.py 的 TREE，寬度上限同它的 fit 1.05（R3D_OBSTACLE.FIT 的 TREE_SPREAD 倍） */
+/** paint 造形的整體色調：白＝照模型檔原色 */
+const SOURCE_TONE = 0xffffff;
 /** 舊精靈的樹用的寬度上限（render_obstacle.py TYPES.TREE.fit） */
 const TREE_SPRITE_FIT = 1.05;
 /** 模型腳印半徑上限（格外接圓半徑的比例；和舊精靈岩石的 fit 同值） */
@@ -215,11 +216,48 @@ const TREE_SPREAD = TREE_SPRITE_FIT / OBSTACLE_FIT;
 const TREE_SETTLE = 0.25;
 /** 樹根的土墩：取森林地塊側面那一族的暗色 */
 const FOREST_FOOT = 0x3d4a2c;
-const forestTree = (n: number, heightPx: number): R3dObstacleShape => ({ file: `Tree_${n}_A_Color1.glb`, heightPx, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD });
+const forestTree = (n: number, heightPx: number): R3dObstacleShape => ({ file: `Tree_${n}_A_Color1.glb`, heightPx, color: SOURCE_TONE, paint: true, spread: TREE_SPREAD });
 const TREE_1 = forestTree(1, 132);
 const TREE_2 = forestTree(2, 120);
 const TREE_3 = forestTree(3, 140);
 const TREE_4 = forestTree(4, 112);
+
+/**
+ * 冰晶、黑曜柱、虛空石碑：和舊精靈同一套程序化稜柱（tools/assets/blender/export_obstacle_prisms.py 用 render_obstacle.py 的
+ * build_prisms 與同一組種子匯出，發光部位照同一張遮罩烘成每面的 _GLOW）。檔名＝<造形>_<種子>.glb；
+ * 高度與寬度上限（spriteFit）同 render_obstacle.py TYPES 的 height、fit。
+ */
+const prism = (kind: string, spriteFit: number) => (seed: number, heightPx: number): R3dObstacleShape =>
+    ({ file: `${kind}_${seed}.glb`, heightPx, color: SOURCE_TONE, paint: true, spread: spriteFit / OBSTACLE_FIT });
+const iceCrystal = prism('ice', 0.80);
+const ICE_1 = iceCrystal(1, 72);
+const ICE_2 = iceCrystal(2, 64);
+const ICE_3 = iceCrystal(3, 80);
+const ICE_4 = iceCrystal(4, 60);
+const obsidianPillar = prism('obsidian', 0.78);
+const OBSIDIAN_1 = obsidianPillar(11, 108);
+const OBSIDIAN_2 = obsidianPillar(12, 96);
+const OBSIDIAN_3 = obsidianPillar(13, 116);
+const OBSIDIAN_4 = obsidianPillar(14, 100);
+const voidMonolith = prism('void_monolith', 0.80);
+const VOID_1 = voidMonolith(31, 104);
+const VOID_2 = voidMonolith(32, 96);
+const VOID_3 = voidMonolith(33, 112);
+const VOID_4 = voidMonolith(34, 100);
+/** 冰晶只沉一半、歪一半（碎晶本來就是斜的） */
+const ICE_SETTLE = 0.5;
+/** 黑曜柱與虛空石碑不沉不歪：發光的熔岩底帶、符文基座都在最底下，埋進去就看不到；石碑的晶體是懸浮的 */
+const GLOW_BASE_SETTLE = 0;
+/** 發光底座那兩種的墊石只留薄薄一片（世界像素），不蓋住底帶與符文環 */
+const GLOW_BASE_FOOT_PX = 2;
+/** 各地形障礙物腳下那一格的岩地色（也是墊石的顏色）：冰原的凍土、熔岩的玄武岩、虛空的暗紫石 */
+const ICE_FOOT = 0x86aac4;
+const MAGMA_FOOT = 0x3a3034;
+const VOID_FOOT = 0x3d3358;
+
+/** 舊精靈只有四個變體的種類：四個結構角色用同一組四個（和精靈版同四個），只是先後順序不同 */
+const sameFour = (a: R3dObstacleShape, b: R3dObstacleShape, c: R3dObstacleShape, d: R3dObstacleShape): R3dObstacleSpec['roles'] =>
+    ({ GATE: [b, d, a], RIDGE: [c, a, d], CLUMP: [a, c, b], LONE: [d, b, c] });
 
 /**
  * 障礙物真模型（scene-design S3，開關 ?obst3d=1，預設關＝照舊走畫家橋的精靈）。
@@ -250,6 +288,8 @@ export const R3D_OBSTACLE = {
     TILT_MAX_RAD: 0.21,
     FOOT_SHADE: 0.5,
     FOOT_FADE: 0.3,
+    /** 發光部位（模型檔的 _GLOW）的自發光＝該處底色 × _GLOW × 這個倍率；不吃光照，暗場景裡也亮 */
+    GLOW_STRENGTH: 0.6,
     MODELS: {
         SANDSTONE: {
             foot: { file: 'rock_largeA.glb', heightPx: 10, color: SANDSTONE_FOOT },
@@ -279,8 +319,22 @@ export const R3D_OBSTACLE = {
         TREE: {
             settle: TREE_SETTLE,
             foot: { file: 'rock_largeA.glb', heightPx: 8, color: FOREST_FOOT },
-            // 四個角色用同一組樹（和精靈版同四棵），只是先後順序不同
-            roles: { GATE: [TREE_2, TREE_4, TREE_1], RIDGE: [TREE_3, TREE_1, TREE_4], CLUMP: [TREE_1, TREE_3, TREE_2], LONE: [TREE_4, TREE_2, TREE_3] },
+            roles: sameFour(TREE_1, TREE_2, TREE_3, TREE_4),
+        },
+        ICE_CRYSTAL: {
+            settle: ICE_SETTLE,
+            foot: { file: 'rock_largeA.glb', heightPx: 8, color: ICE_FOOT },
+            roles: sameFour(ICE_1, ICE_2, ICE_3, ICE_4),
+        },
+        OBSIDIAN_PILLAR: {
+            settle: GLOW_BASE_SETTLE,
+            foot: { file: 'rock_largeA.glb', heightPx: GLOW_BASE_FOOT_PX, color: MAGMA_FOOT },
+            roles: sameFour(OBSIDIAN_1, OBSIDIAN_2, OBSIDIAN_3, OBSIDIAN_4),
+        },
+        WALL: {
+            settle: GLOW_BASE_SETTLE,
+            foot: { file: 'rock_largeA.glb', heightPx: GLOW_BASE_FOOT_PX, color: VOID_FOOT },
+            roles: sameFour(VOID_1, VOID_2, VOID_3, VOID_4),
         },
     } as Readonly<Record<string, R3dObstacleSpec>>,
 } as const;

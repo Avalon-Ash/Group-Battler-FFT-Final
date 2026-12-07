@@ -14,11 +14,14 @@ import sys
 
 from PIL import Image
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from obstacle_glb import write_glb
+
 ASSETS, OUT = sys.argv[1], sys.argv[2]
 FOREST = os.path.join(ASSETS, 'kaykit_forest_nature/extracted/KayKit_Forest_Nature_Pack_1.0_FREE/Assets/gltf')
 MODELS = [(FOREST, f'Tree_{n}_A_Color1') for n in (1, 2, 3, 4)]
 
-FLOAT, USHORT, UINT = 5126, 5123, 5125
+FLOAT, USHORT, UINT = 5126, 5123, 5125  # glTF component types read from the source file
 SIZES = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 FORMATS = {FLOAT: 'f', USHORT: 'H', UINT: 'I', 5121: 'B'}
 
@@ -68,41 +71,7 @@ def bake(folder, name):
                 colors.append(tuple(srgb_to_linear(c) for c in image.getpixel((x, y))))
             indices += [base + i[0] for i in read_accessor(doc, buffers, prim['indices'])]
 
-    pos_bytes = b''.join(struct.pack('<3f', *p) for p in positions)
-    col_bytes = b''.join(struct.pack('<3f', *c) for c in colors)
-    idx_bytes = b''.join(struct.pack('<I', i) for i in indices)
-    blob = pos_bytes + col_bytes + idx_bytes
-    blob += b'\x00' * (-len(blob) % 4)
-    lo = [min(p[k] for p in positions) for k in range(3)]
-    hi = [max(p[k] for p in positions) for k in range(3)]
-    out = {
-        'asset': {'version': '2.0', 'generator': 'bake_obstacle_glb.py', 'copyright': 'KayKit Forest Nature Pack (CC0)'},
-        'scene': 0,
-        'scenes': [{'nodes': [0]}],
-        'nodes': [{'mesh': 0, 'name': name}],
-        'meshes': [{'primitives': [{'attributes': {'POSITION': 0, 'COLOR_0': 1}, 'indices': 2, 'material': 0}]}],
-        'materials': [{'name': 'vertexColor', 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': 1}}],
-        'buffers': [{'byteLength': len(blob)}],
-        'bufferViews': [
-            {'buffer': 0, 'byteOffset': 0, 'byteLength': len(pos_bytes), 'target': 34962},
-            {'buffer': 0, 'byteOffset': len(pos_bytes), 'byteLength': len(col_bytes), 'target': 34962},
-            {'buffer': 0, 'byteOffset': len(pos_bytes) + len(col_bytes), 'byteLength': len(idx_bytes), 'target': 34963},
-        ],
-        'accessors': [
-            {'bufferView': 0, 'componentType': FLOAT, 'count': len(positions), 'type': 'VEC3', 'min': lo, 'max': hi},
-            {'bufferView': 1, 'componentType': FLOAT, 'count': len(colors), 'type': 'VEC3'},
-            {'bufferView': 2, 'componentType': UINT, 'count': len(indices), 'type': 'SCALAR'},
-        ],
-    }
-    text = json.dumps(out, separators=(',', ':')).encode('utf-8')
-    text += b' ' * (-len(text) % 4)
-    total = 12 + 8 + len(text) + 8 + len(blob)
-    path = os.path.join(OUT, name + '.glb')
-    with open(path, 'wb') as f:
-        f.write(struct.pack('<4sII', b'glTF', 2, total))
-        f.write(struct.pack('<I4s', len(text), b'JSON') + text)
-        f.write(struct.pack('<I4s', len(blob), b'BIN\x00') + blob)
-    print(f'{path}: {len(positions)} vertices, {len(indices) // 3} triangles, {total} bytes')
+    write_glb(os.path.join(OUT, name + '.glb'), positions, colors, indices, copyright='KayKit Forest Nature Pack (CC0)')
 
 
 for folder, name in MODELS:

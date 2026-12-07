@@ -26,10 +26,14 @@
 // ║  前把造形表的模型全部要來（Render3D.preload 等它，逾時照開）；║
 // ║  createWarmupMesh 給 ShaderWarmup 編這個材質的實例著色器與 ║
 // ║  陰影；幾何的位元組記進 LoadLedger（OBSTACLE_LEDGER_OWNER，║
-// ║  常駐、不淘汰：全部約 100 KB）。                           ║
+// ║  常駐、不淘汰）。                                          ║
 // ║  被模型擋住的單位：模型寫深度，單位剪影（UnitXray）的反向  ║
 // ║  深度測試直接生效，不另外處理。                            ║
-// ║  未做：其餘四個地形的造形。                                ║
+// ║  [ARCH] 發光：模型檔的 _GLOW（每頂點 0～1；黑曜柱的熔岩裂 ║
+// ║  縫與底帶、虛空石碑的紋路與符文環、冰晶整體微亮）在共用材  ║
+// ║  質裡加進自發光（× 底色 × R3D_OBSTACLE.GLOW_STRENGTH），   ║
+// ║  沒有 _GLOW 的檔全 0；仍是一支著色器。發光的面不壓暗。     ║
+// ║  未做：發光的明暗脈動（舊精靈 OBSTACLE_SPRITE.ANIM）。     ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Mesh } from 'three';
@@ -60,6 +64,10 @@ const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.fi
 
 const specShapes = (spec: R3dObstacleSpec): R3dObstacleShape[] => [spec.foot, ...Object.values(spec.roles).flat()];
 
+/** 每頂點的發光量（0～1）：幾何上的屬性名，以及模型檔裡的來源屬性（glTF 的 _GLOW，GLTFLoader 轉成小寫） */
+const GLOW_ATTRIBUTE = 'glow';
+const GLOW_SOURCE_ATTRIBUTE = '_glow';
+
 /** InstancedMesh 一次配幾個；不夠就加倍重配 */
 const INITIAL_CAPACITY = 32;
 const UP = new Vector3(0, 1, 0);
@@ -80,12 +88,31 @@ function normalise(parts: BufferGeometry[]): { geometry: BufferGeometry; halfWid
     // 貼地的暗部：底部頂點壓暗、往上漸回原色（乘在每塊的底色上，再和 instance 顏色相乘）
     const pos = merged.getAttribute('position');
     const color = merged.getAttribute('color');
+    const glow = merged.getAttribute(GLOW_ATTRIBUTE);
     for (let i = 0; i < pos.count; i++) {
         const up = Math.min(1, pos.getY(i) / R3D_OBSTACLE.FOOT_FADE);
-        const shade = R3D_OBSTACLE.FOOT_SHADE + (1 - R3D_OBSTACLE.FOOT_SHADE) * up;
+        // 發光的面不壓暗（熔岩底帶就在最底下）
+        const shade = Math.max(glow.getX(i), R3D_OBSTACLE.FOOT_SHADE + (1 - R3D_OBSTACLE.FOOT_SHADE) * up);
         color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * shade);
     }
     return { geometry: merged, halfWidth };
+}
+
+/** 障礙物共用的材質：平面著色、頂點色；發光量 × 底色（含 instance 顏色）× GLOW_STRENGTH 加進自發光，不吃光照 */
+function glowingLambert(): MeshLambertMaterial {
+    const material = new MeshLambertMaterial({ flatShading: true, vertexColors: true });
+    material.onBeforeCompile = (shader) => {
+        shader.vertexShader = `attribute float ${GLOW_ATTRIBUTE};
+varying float vObstacleGlow;
+${shader.vertexShader}`
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+vObstacleGlow = ${GLOW_ATTRIBUTE};`);
+        shader.fragmentShader = `varying float vObstacleGlow;
+${shader.fragmentShader}`
+            .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * vObstacleGlow * ${R3D_OBSTACLE.GLOW_STRENGTH.toFixed(3)};`);
+    };
+    return material;
 }
 
 /** 帳本上的擁有者名：障礙物模型的幾何（常駐，不登記淘汰） */
@@ -101,7 +128,7 @@ function geometryBytes(geometry: BufferGeometry): number {
 export class ObstacleLayer {
     public readonly group = new Group();
     private readonly enabled: boolean;
-    private readonly material = new MeshLambertMaterial({ flatShading: true, vertexColors: true });
+    private readonly material = glowingLambert();
     private readonly models = new Map<string, Model>();
     /** 檔名 → 載入結束（成功或失敗都 resolve；閘門只等結束） */
     private readonly requested = new Map<string, Promise<void>>();
@@ -215,6 +242,7 @@ export class ObstacleLayer {
             if (!mesh.isMesh) return;
             const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
             const own = paint ? g.getAttribute('color') : undefined;
+            const ownGlow = g.getAttribute(GLOW_SOURCE_ATTRIBUTE);
             for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
             g.applyMatrix4(mesh.matrixWorld);
             // 每個頂點先帶上這一塊的顏色：保留原色就取檔案的頂點色 × 材質色，否則白（之後只吃 instance 顏色）
@@ -227,6 +255,10 @@ export class ObstacleLayer {
                 base[i + 2] = (paintColor?.b ?? 1) * (own?.getZ(v) ?? 1);
             }
             g.setAttribute('color', new BufferAttribute(base, 3));
+            // 每個模型都帶發光量（沒有 _GLOW 的檔全 0），所有模型共用同一支著色器
+            const glow = new Float32Array(base.length / 3);
+            if (ownGlow) for (let v = 0; v < glow.length; v++) glow[v] = ownGlow.getX(v);
+            g.setAttribute(GLOW_ATTRIBUTE, new BufferAttribute(glow, 1));
             parts.push(g);
         });
         const model = parts.length ? normalise(parts) : null;
