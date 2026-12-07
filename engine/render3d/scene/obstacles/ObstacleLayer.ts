@@ -16,7 +16,10 @@
 // ║  載入失敗就一直走精靈，並留一行警告。                      ║
 // ║  [ARCH] 角色與造形的快取只在地圖版本、障礙物數或路格數變了 ║
 // ║  才重算，不在每幀配置。                                    ║
-// ║  [ARCH] 接地：每個障礙物底下墊一個壓扁的碎石墩（同位置、   ║
+// ║  [ARCH] 接地：障礙物那一格的地塊換成岩地（footColorAt 給   ║
+// ║  TerrainMesh 乘色，亮邊變岩色）；模型往下沉 SINK × 高度、  ║
+// ║  繞格心歪 ≤ TILT_MAX_RAD（每格雜湊固定）。               ║
+// ║  每個障礙物底下墊一個壓扁的碎石墩（同位置、               ║
 // ║  用造形表的 foot，和岩堆共用 InstancedMesh，不加繪製次數），║
 // ║  模型底部頂點色壓暗（R3D_OBSTACLE.FOOT_SHADE／FOOT_FADE）。║
 // ║  未做（S3b 後半）：被模型擋住的單位怎麼顯示（精靈版有淡出）、║
@@ -88,7 +91,7 @@ export class ObstacleLayer {
     private readonly loader = new GLTFLoader();
 
     /** 格（HexUtils.hash）→ 這一格用哪個造形、轉幾步；地圖變了才重算 */
-    private readonly picks = new Map<number, { shape: R3dObstacleShape; turn: number }>();
+    private readonly picks = new Map<number, { shape: R3dObstacleShape; turn: number; type: string; foot: R3dObstacleShape }>();
     private pickMap: ObstacleMap | null = null;
     private pickGeneration = -1;
     private pickObstacles = -1;
@@ -100,6 +103,8 @@ export class ObstacleLayer {
     private readonly rotation = new Quaternion();
     private readonly scale = new Vector3();
     private readonly tint = new Color();
+    private readonly leanAxis = new Vector3();
+    private readonly leanTurn = new Quaternion();
     private readonly pickScratch: ObstaclePick = { shape: 0, turn: 0 };
 
     constructor(search = '') {
@@ -116,6 +121,12 @@ export class ObstacleLayer {
             if (spec) for (const shape of specShapes(spec)) this.request(shape.file);
         }
         return false;
+    };
+
+    /** 這一格是不是由真模型畫的障礙物：是就回碎石墩底色（地塊拿去把那一格換成岩地），不是回 null */
+    public readonly footColorAt = (q: number, r: number): number | null => {
+        const pick = this.picks.get(HexUtils.hash(q, r));
+        return pick && this.readyTypes.has(pick.type) ? pick.foot.color : null;
     };
 
     /** 模型載好一個就重看哪些種類齊了 */
@@ -209,7 +220,7 @@ export class ObstacleLayer {
             const { q, r } = HexUtils.parseKey(key);
             const shapes = spec.roles[obstacleRole(q, r, around, ridgeDropPx)];
             const pick = pickObstacle(q, r, shapes.length, floatXorHash2(q, r, R3D_OBSTACLE.FLIP_SEED), this.pickScratch);
-            this.picks.set(HexUtils.hash(q, r), { shape: shapes[pick.shape], turn: pick.turn });
+            this.picks.set(HexUtils.hash(q, r), { shape: shapes[pick.shape], turn: pick.turn, type, foot: spec.foot });
         }
     }
 
@@ -231,14 +242,19 @@ export class ObstacleLayer {
             if (!pick || !model) continue;
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, 0, this.position);
             this.rotation.setFromAxisAngle(UP, pick.turn * R3D_OBSTACLE.TURN_STEP_RAD);
+            // 碎石墩：格心、不沉不歪，壓扁鋪到格的內切圓
+            const mound = this.models.get(pick.foot.file);
+            if (mound) {
+                const wide = footHalfWidth / mound.halfWidth;
+                this.place(mound, this.scale.set(wide, WorldSpace.heightLength(pick.foot.heightPx), wide), pick.foot.color);
+            }
+            // 模型：半埋（往下沉 SINK × 高度）並繞格心歪一點，方向與角度每格固定
             const size = Math.min(WorldSpace.heightLength(pick.shape.heightPx), maxHalfWidth / model.halfWidth);
+            const lean = floatXorHash2(op.tq, op.tr, R3D_OBSTACLE.FLIP_SEED + 1) * Math.PI * 2;
+            this.leanAxis.set(Math.cos(lean), 0, Math.sin(lean));
+            this.rotation.premultiply(this.leanTurn.setFromAxisAngle(this.leanAxis, floatXorHash2(op.tq, op.tr, R3D_OBSTACLE.FLIP_SEED + 2) * R3D_OBSTACLE.TILT_MAX_RAD));
+            this.position.y -= size * R3D_OBSTACLE.SINK;
             this.place(model, this.scale.setScalar(size), pick.shape.color);
-            // 碎石墩：同一個位置，壓扁鋪到格邊
-            const foot = R3D_OBSTACLE.MODELS[op.ttype].foot;
-            const mound = this.models.get(foot.file);
-            if (!mound) continue;
-            const wide = footHalfWidth / mound.halfWidth;
-            this.place(mound, this.scale.set(wide, WorldSpace.heightLength(foot.heightPx), wide), foot.color);
         }
         for (const m of this.models.values()) {
             m.mesh.count = m.count;

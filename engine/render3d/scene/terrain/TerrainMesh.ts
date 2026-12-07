@@ -206,6 +206,11 @@ export class TerrainMesh {
     private roadGeneration: number | null = null;
     /** 路格的 instance 乘色＝roadTop ÷ tileTop（setLook 每幀算） */
     private readonly roadTint = new Color(1, 1, 1);
+    /** 岩地格：這一格有真模型障礙物時回它的碎石墩底色，否則 null（ObstacleLayer.footColorAt；判斷只在那裡） */
+    private rockColorAt: ((q: number, r: number) => number | null) | null = null;
+    /** 岩地格的 instance 乘色＝碎石墩底色 ÷ tileRim：亮邊因此變成岩色，頂面與側面一起壓暗 */
+    private readonly rockTint = new Color();
+    private readonly rimBase = new Color(1, 1, 1);
     private decorGeneration: number | null = null;
     private decorBiome: TerrainAmbienceBiome | null = null;
     private decorRevision = -1;
@@ -303,12 +308,17 @@ export class TerrainMesh {
         };
     }
 
+    public setRockCells(rockColorAt: (q: number, r: number) => number | null): void {
+        this.rockColorAt = rockColorAt;
+    }
+
     /** 這一幀的地塊配色（BiomeLook 內插好的值） */
     public setLook(look: LookState): void {
         this.materials[TOP].color.copy(look.tileTop);
         this.roadTint.setRGB(channelRatio(look.roadTop.r, look.tileTop.r), channelRatio(look.roadTop.g, look.tileTop.g), channelRatio(look.roadTop.b, look.tileTop.b));
         this.materials[SIDE].color.copy(look.tileSide);
         this.materials[RIM].color.copy(look.tileRim);
+        this.rimBase.copy(look.tileRim);
         this.materials[RIM].emissive.copy(look.tileRim);
         this.materials[RIM].emissiveIntensity = look.rimGlow;
         this.jitter = look.topJitter;
@@ -356,6 +366,11 @@ export class TerrainMesh {
             const isRoad = this.roadKeys.has(tileKey(op.tq, op.tr));
             this.tint.setScalar(fade * (1 + noise));
             if (isRoad) this.tint.multiply(this.roadTint);
+            const rock = this.rockColorAt?.(op.tq, op.tr);
+            if (rock != null) {
+                this.rockTint.setHex(rock);
+                this.tint.multiply(this.rockTint.setRGB(channelRatio(this.rockTint.r, this.rimBase.r), channelRatio(this.rockTint.g, this.rimBase.g), channelRatio(this.rockTint.b, this.rimBase.b)));
+            }
             mesh.setColorAt(drawn, this.tint);
             const variant = this.decorMap ? variantFor(op.tq, op.tr, MATERIAL_CONFIG.terrain.grain.variants) + 1 : 0;
             this.tileAttr?.setXYZ(

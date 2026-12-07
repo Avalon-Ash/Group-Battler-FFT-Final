@@ -335,6 +335,7 @@ export class Render3D {
         this.scene.onBeforeRender = () => this.unitBatches.sync(this.units);
         this.bridgeCapture.setHazardMode(readHazardDirectMode(search));
         this.bridgeCapture.setObstacleSkip(this.obstacleModels.handles);
+        this.terrain.setRockCells(this.obstacleModels.footColorAt);
         if (typeof window !== 'undefined') {
             window.addEventListener('pagehide', this.handlePageHide);
         }

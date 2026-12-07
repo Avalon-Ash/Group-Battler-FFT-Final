@@ -12,7 +12,7 @@
 // [ARCH] §15：主角輪廓用獨立模板位元，在剪影後畫。外擴只用投影後的 CSS 像素。
 // [ARCH] §15: obstacle local fade (RevealZones + bridgeShader): obstacle fragments inside a unit's head/shoulder ellipse and nearer than the unit's ground line fade, below R3D_BRIDGE.OBSTACLE_ALPHA_CUT they are dropped (depth and stencil yield); opacity/depth only, never position, height or order.
 // [ARCH] §15: obstacle models (ObstacleLayer, ?obst3d=1): read OBSTACLE ops; base sits at WorldSpace.fromTileOp(q, r, mapConfig, op.ty, 0) (op.ty already holds height, transition and float); the bridge skips those obstacle types once their models are loaded.
-// [ARCH] §15: obstacle grounding: each model gets a flattened foot mound (R3D_OBSTACLE.MODELS[type].foot) at the same fromTileOp position, no extra offset; base vertices are darkened (FOOT_SHADE/FOOT_FADE). Colour and scale only.
+// [ARCH] §15: obstacle grounding: each model gets a flattened foot mound (R3D_OBSTACLE.MODELS[type].foot) at the same fromTileOp position; base vertices are darkened (FOOT_SHADE/FOOT_FADE). The model itself sinks by R3D_OBSTACLE.SINK x its height and leans <= TILT_MAX_RAD about the tile centre (per-tile hash); the tile under it is tinted to the foot colour through TerrainMesh.setRockCells (ObstacleLayer.footColorAt is the only place that decides).
 // [ARCH] §15: depth-writing obstacle bridge runs are multiplied by the biome's obstacleTint (colour only).
 // [ARCH] §15: the procedural backdrop draws first in screen space; no depth, stencil, fog or shadow pass.
 // [ARCH] §15: event lights use the painter bridge's clipped part anchors and plane marks, converted only in WorldSpace.
