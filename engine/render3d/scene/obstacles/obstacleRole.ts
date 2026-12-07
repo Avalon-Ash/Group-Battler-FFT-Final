@@ -24,7 +24,7 @@ export interface ObstacleSurroundings {
 }
 
 /** 相鄰格三色著色的顏色數（六角格的最小值） */
-const HEX_COLORS = 3;
+export const HEX_COLORS = 3;
 
 /**
  * @param ridgeDropPx 往相鄰格的落差達到這個高度（世界像素）才算崖頂

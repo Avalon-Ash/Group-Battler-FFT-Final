@@ -1,11 +1,16 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  GroundDecor — 地表小物件的直立小圖（RenderSpec §15，G1）  ║
-// ║  職責：目前地形各變體的小圖合入一個 InstancedMesh。        ║
-// ║  上游：TERRAIN_AMBIENCE 定義擺放；影格讀 ObstacleSpriteStore║
-// ║  （舊版同一批圖）；貼圖向 BridgeTextures 借；TerrainMesh   ║
-// ║  按 TERRAIN op 順序提供原本就上傳的矩陣、顏色與 aTile。    ║
-// ║  [ARCH] 每個 instance 對應一格；頂點著色器只畫該格變體，  ║
-// ║  並跳過障礙物格。只跟隨矩陣的格頂位移，不吃柱深縮放。    ║
+// ║  職責：目前地形各組小圖合入一個 InstancedMesh。            ║
+// ║  上游：小圖與擺放點取 TERRAIN_AMBIENCE；影格讀             ║
+// ║  ObstacleSpriteStore（舊版同一批圖）；貼圖向 BridgeTextures║
+// ║  借；TerrainMesh 按 TERRAIN op 順序提供原本就上傳的矩陣、  ║
+// ║  顏色，和每格畫哪一組的 aTileDecor。                       ║
+// ║  [ARCH] S1 群落與留白（R3D_DECOR_SCATTER 有登記的地形）：  ║
+// ║  groundDecorField 依崖腳、鄰接障礙物、路邊與雜湊算每格放  ║
+// ║  幾個，中心留白、路格、障礙物格為 0；相鄰格的組一定不同    ║
+// ║  （三色著色）。沒登記的地形照舊版每格變體一組。            ║
+// ║  [ARCH] 每個 instance 對應一格；頂點著色器只畫該格那一組。 ║
+// ║  只跟隨矩陣的格頂位移，不吃柱深縮放。                      ║
 // ║  [ARCH] 直立面站在小圖下緣那條地面線（不是錨點），不然    ║
 // ║  錨點以下會被格頂的深度擋掉；投回螢幕和舊版同一點。      ║
 // ║  [ARCH] 貼圖不歸本檔：每幀重新借，快取因此不會把它丟掉，  ║
@@ -15,13 +20,18 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BufferGeometry, Float32BufferAttribute, InstancedMesh, MeshLambertMaterial, NotEqualStencilFunc, Vector3, type InstancedBufferAttribute, type Texture } from 'three';
-import { R3D_GROUND_DECOR, R3D_STENCIL } from '../../../../constants/render3d';
+import { BLOCK_HEIGHT, MAP_GENERATION } from '../../../../constants';
+import { R3D_DECOR_SCATTER, R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_STENCIL } from '../../../../constants/render3d';
 import { TERRAIN_SKIN } from '../../../../constants/terrain';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceBiome } from '../../../../types';
+import { floatXorHash2 } from '../../../math/hash';
 import type { obstacleSpriteStore } from '../../../renderers/grid/ObstacleSpriteStore';
+import type { MapSystem } from '../../../systems/map';
+import { HexUtils } from '../../../utils';
 import { WorldSpace } from '../../WorldSpace';
+import { HEX_COLORS, hexColor } from '../obstacles/obstacleRole';
 
 /** 影格來源（正式＝obstacleSpriteStore；測試可注入）與貼圖來源（正式＝BridgeTextures.get） */
 export interface GroundDecorSource {
@@ -40,8 +50,86 @@ export const GROUND_DECOR_WARMUP_BIOME = (Object.keys(TERRAIN_AMBIENCE) as Terra
 
 /** 小物件網格的名字（探針與測試用它找） */
 export const GROUND_DECOR_NAME = 'groundDecor';
+/** 每格畫哪一組（instance 屬性，TerrainMesh 寫、本檔借）；每個小圖屬於哪一組（幾何屬性） */
+export const DECOR_TILE_ATTR = 'aTileDecor';
+const DECOR_GROUP_ATTR = 'aDecorGroup';
 
 interface Placement { x: number; y: number; type: string; scale: number; frame: number }
+
+/** 一組小物件：格的 aTileDecor 等於 group 時畫這組（0＝不畫） */
+export interface DecorSet { group: number; placements: readonly Placement[] }
+
+/** 群落擺法的造形數：三色著色（相鄰格一定不同）× 左右鏡射 */
+const SCATTER_MIRRORS = 2;
+const SCATTER_PATTERNS = HEX_COLORS * SCATTER_MIRRORS;
+/** 鏡射與否的雜湊種子位移（和分數的雜訊不同序列） */
+const MIRROR_SEED_OFFSET = 1;
+const MIRROR_SPLIT = 0.5;
+const scatterGroup = (count: number, pattern: number): number => 1 + (count - 1) * SCATTER_PATTERNS + pattern;
+
+/** 這個地形每一組小物件的擺法：有 R3D_DECOR_SCATTER 的走群落（張數 × 造形），其餘照舊版每個變體一組 */
+export function groundDecorSets(biome: TerrainAmbienceBiome): readonly DecorSet[] {
+    const scatter = R3D_DECOR_SCATTER[biome];
+    const decor = TERRAIN_AMBIENCE[biome].decor;
+    if (!scatter || !decor) {
+        return Array.from({ length: MATERIAL_CONFIG.terrain.grain.variants }, (_, variant) => ({ group: variant + 1, placements: groundDecorPlacements(biome, variant) }));
+    }
+    const sets: DecorSet[] = [];
+    for (let count = 1; count <= scatter.MAX_COUNT; count++) {
+        for (let pattern = 0; pattern < SCATTER_PATTERNS; pattern++) {
+            const mirror = pattern >= HEX_COLORS ? -1 : 1;
+            sets.push({
+                group: scatterGroup(count, pattern),
+                placements: Array.from({ length: count }, (_, i) => {
+                    const { x, y } = decor.spots[(pattern + i) % decor.spots.length];
+                    return { x: x * mirror, y, type: decor.type, scale: decor.scale * scatter.SLOT_SCALES[i], frame: pattern + i * R3D_GROUND_DECOR.STATIC_FRAME_STEP };
+                }),
+            });
+        }
+    }
+    return sets;
+}
+
+/** 佈景場要讀的地圖資料 */
+export type DecorFieldMap = Pick<MapSystem, 'mapKeys' | 'roads' | 'hasObstacle' | 'getHeightByKey'>;
+
+/**
+ * 每格畫哪一組小物件（R3D_DECOR_SCATTER）：不在表裡的格是 0。沒有群落擺法的地形回 null（照舊版每格變體）。
+ * 只讀崩塌不會新增的事實（鄰格的路、障礙物、高度），縮圈時小物件不會憑空冒出來。
+ * 相鄰兩格的三色著色不同，所以組也不同（同款不相鄰）。
+ */
+export function groundDecorField(biome: TerrainAmbienceBiome, map: DecorFieldMap): ReadonlyMap<string, number> | null {
+    const scatter = R3D_DECOR_SCATTER[biome];
+    if (!scatter || !TERRAIN_AMBIENCE[biome].decor) return null;
+    const cliffPx = R3D_OBSTACLE.RIDGE_DROP_TIERS * BLOCK_HEIGHT;
+    const field = new Map<string, number>();
+    for (const key of map.mapKeys) {
+        const hex = HexUtils.parseKey(key);
+        if (map.roads.has(key) || map.hasObstacle(hex.q, hex.r) || HexUtils.dist(hex, FIELD_CENTER) < MAP_GENERATION.CLEAR_CENTER_RADIUS) continue;
+        const here = map.getHeightByKey(key);
+        let cliff = false;
+        let road = false;
+        let obstacles = 0;
+        for (const n of HexUtils.neighbors(hex)) {
+            const nk = HexUtils.key(n);
+            if (!map.mapKeys.has(nk)) continue;
+            if (map.roads.has(nk)) road = true;
+            if (map.hasObstacle(n.q, n.r)) obstacles++;
+            if (map.getHeightByKey(nk) - here >= cliffPx) cliff = true;
+        }
+        const score = floatXorHash2(hex.q, hex.r, scatter.NOISE_SEED) * scatter.NOISE
+            + (cliff ? scatter.CLIFF_FOOT : 0)
+            + Math.min(obstacles, scatter.OBSTACLE_CAP) * scatter.OBSTACLE
+            + (road ? scatter.ROAD_EDGE : 0);
+        const count = Math.min(scatter.MAX_COUNT, Math.floor(score));
+        if (count <= 0) continue;
+        const mirror = floatXorHash2(hex.q, hex.r, scatter.NOISE_SEED + MIRROR_SEED_OFFSET) < MIRROR_SPLIT ? 0 : 1;
+        field.set(key, scatterGroup(count, hexColor(hex.q, hex.r) + HEX_COLORS * mirror));
+    }
+    return field;
+}
+
+const FIELD_CENTER = { q: 0, r: 0 };
 
 /** 擺放與選圖：和舊版同一套（草＝TerrainLoopAtlas.bakeGrassDecor，其他＝TerrainRenderer.paintStaticDecor） */
 export function groundDecorPlacements(biome: TerrainAmbienceBiome, variant: number): readonly Placement[] {
@@ -76,12 +164,12 @@ function buildGeometry(biome: TerrainAmbienceBiome, frames: GroundDecorSource['f
     const positions: number[] = [];
     const normals: number[] = [];
     const uvs: number[] = [];
-    const variants: number[] = [];
+    const groups: number[] = [];
     const point = new Vector3();
     let image: HTMLImageElement | null = null;
-    for (let variant = 0; variant < MATERIAL_CONFIG.terrain.grain.variants; variant++) {
+    for (const { group, placements } of groundDecorSets(biome)) {
         // 不寫深度：同一格裡先畫遠的
-        const spots = [...groundDecorPlacements(biome, variant)].sort((a, b) => a.y - b.y);
+        const spots = [...placements].sort((a, b) => a.y - b.y);
         for (const spot of spots) {
             const f = frames.getFrame(spot.type, spot.frame);
             if (!f) return null;
@@ -97,7 +185,7 @@ function buildGeometry(biome: TerrainAmbienceBiome, frames: GroundDecorSource['f
                 // 法線朝上：和腳下的格頂吃一樣的光
                 normals.push(0, 1, 0);
                 uvs.push(u, v);
-                variants.push(variant + 1);
+                groups.push(group);
             };
             push(left, bottom, u0, v1); push(right, bottom, u1, v1); push(left, top, u0, v0);
             push(left, top, u0, v0); push(right, bottom, u1, v1); push(right, top, u1, v0);
@@ -108,7 +196,7 @@ function buildGeometry(biome: TerrainAmbienceBiome, frames: GroundDecorSource['f
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
     geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
     geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
-    geometry.setAttribute('aDecorVariant', new Float32BufferAttribute(variants, 1));
+    geometry.setAttribute(DECOR_GROUP_ATTR, new Float32BufferAttribute(groups, 1));
     return { geometry, image };
 }
 
@@ -125,10 +213,10 @@ function createMaterial(): MeshLambertMaterial {
     });
     material.onBeforeCompile = (shader) => {
         shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute vec3 aTile;\nattribute float aDecorVariant;')
+            .replace('#include <common>', `#include <common>\nattribute float ${DECOR_TILE_ATTR};\nattribute float ${DECOR_GROUP_ATTR};`)
             .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y /= instanceMatrix[1].y;')
             .replace('#include <project_vertex>', `#include <project_vertex>
-                if (aTile.z != aDecorVariant) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                if (${DECOR_TILE_ATTR} != ${DECOR_GROUP_ATTR}) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             `);
         // 貼圖沒有 mip、手機上縮得很小：像素內取四點平均，鏡頭動時邊緣不閃。取樣已解碼成線性、仍是預乘的，除以 alpha 還原（同 bridgeShader 的假設）
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
@@ -148,10 +236,10 @@ function createMaterial(): MeshLambertMaterial {
 class GroundDecorMesh extends InstancedMesh<BufferGeometry, MeshLambertMaterial> {
     private readonly ownMatrix = this.instanceMatrix;
 
-    public borrow(terrain: InstancedMesh, tileData: InstancedBufferAttribute): void {
+    public borrow(terrain: InstancedMesh, tileDecor: InstancedBufferAttribute): void {
         if (this.instanceMatrix !== terrain.instanceMatrix) {
             this.instanceMatrix = terrain.instanceMatrix;
-            this.geometry.setAttribute('aTile', tileData);
+            this.geometry.setAttribute(DECOR_TILE_ATTR, tileDecor);
         }
         this.instanceColor = terrain.instanceColor;
         this.count = terrain.count;
@@ -161,7 +249,7 @@ class GroundDecorMesh extends InstancedMesh<BufferGeometry, MeshLambertMaterial>
         // three 會刪除 dispose 時仍綁在 mesh / geometry 的緩衝；借來的由 TerrainMesh 管。
         this.instanceMatrix = this.ownMatrix;
         this.instanceColor = null;
-        this.geometry.deleteAttribute('aTile');
+        this.geometry.deleteAttribute(DECOR_TILE_ATTR);
         this.geometry.dispose();
         super.dispose();
     }
@@ -205,10 +293,11 @@ export class GroundDecor {
         this.releaseMesh();
     }
 
-    public syncFrom(terrain: InstancedMesh, tileData: InstancedBufferAttribute): void {
+    /** @param tileDecor 每格畫哪一組（TerrainMesh 照 TERRAIN op 順序寫；0＝不畫） */
+    public syncFrom(terrain: InstancedMesh, tileDecor: InstancedBufferAttribute): void {
         if (!this.mesh) return;
         this.bindTexture();
-        this.mesh.borrow(terrain, tileData);
+        this.mesh.borrow(terrain, tileDecor);
     }
 
     /** 每幀重借：快取知道還在用；被丟掉或 context 還原後拿到新的那張 */

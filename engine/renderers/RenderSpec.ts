@@ -336,9 +336,9 @@ export class RenderSpec {
         s += "所以頂面投回螢幕＝(op.tx, op.ty − op.th)，和 TerrainRenderer.drawBlock 畫的頂面同一點、同一個時間點；別處不換算。\n";
         s += "柱子是剛體：柱深＝op.th ＋ R3D_TILE.BASE_DEPTH，位移只平移整根。崩塌中的格（op.z＜0）照 RenderList.terrainFallFade 變暗（舊管線拿同一個值當 alpha），到 0 不畫。\n";
         s += "戰場範圍（主光的陰影相機）看 GridCache.tileList，不看這一幀畫了幾根。驗收：tests/Render3DTerrain.test.ts、tests/Render3DContract.test.ts（不查地形高度）。\n\n";
-        s += "**地表小物件與紋路（G1）**：?decor=0 同時關閉配件與紋路。配件位置、數量讀 TERRAIN_AMBIENCE，地形變體沿用舊版的 variantFor 與 MATERIAL_CONFIG.terrain.grain.variants。森林草叢、沙漠碎石、冰原碎冰、虛空碎塊用舊版同一批小圖（ObstacleSpriteStore.getFrame），每個是一片直立面，站在小圖下緣的地面線上（WorldSpace.fromUprightPlane），投回螢幕和舊版同一點；法線朝上。熔岩保留原有裂縫。\n";
-        s += "整張地圖重建（map.generation）、換地形或圖集載好時重建目前地形的一個 InstancedMesh。配件頂點依格頂局部座標擺放，逐幀借用 TerrainMesh 已上傳的矩陣、顏色與 aTile，跟著 TERRAIN op 漂浮、崩塌、轉場及淡出；只取矩陣的位移，不吃柱深縮放。aTile.z 的符號遮掉障礙格。\n";
-        s += "配件吃場景光、做深度測試，在透明單位之前畫，唯讀不透明單位的模板位元，且不寫深度或模板、不進陰影圖。沙紋、冰刮痕與靜態反光、虛空刻紋在 TerrainShading 以格頂局部座標取樣，沿用頂面同一次繪製。配件隨地塊過 WorldGate 暖機及釋放；貼圖每幀向 BridgeTextures 借（載入窗內上傳、context 還原後重傳），圖集還沒好就不畫，revision 變了重建。驗證：tests/GroundDecor.test.ts。\n";
+        s += "**地表小物件與紋路（G1）**：?decor=0 同時關閉配件與紋路。配件的小圖與擺放點讀 TERRAIN_AMBIENCE；R3D_DECOR_SCATTER 有登記的地形（目前沙漠，S1 群落與留白）由 GroundDecor.groundDecorField 依崖腳、鄰接障礙物、路邊與雜湊決定每格放幾個，中心留白（CLEAR_CENTER_RADIUS）、路格、障礙物格為 0，相鄰格的組一定不同；其餘地形沿用舊版的 variantFor 與 MATERIAL_CONFIG.terrain.grain.variants，每個變體一組。森林草叢、沙漠碎石、冰原碎冰、虛空碎塊用舊版同一批小圖（ObstacleSpriteStore.getFrame），每個是一片直立面，站在小圖下緣的地面線上（WorldSpace.fromUprightPlane），投回螢幕和舊版同一點；法線朝上。熔岩保留原有裂縫。\n";
+        s += "整張地圖重建（map.generation）、換地形或圖集載好時重建目前地形的一個 InstancedMesh。配件頂點依格頂局部座標擺放，逐幀借用 TerrainMesh 已上傳的矩陣、顏色與每格畫哪一組的 aTileDecor（0＝不畫），跟著 TERRAIN op 漂浮、崩塌、轉場及淡出；只取矩陣的位移，不吃柱深縮放。路格與障礙格每幀即時寫成 0。\n";
+        s += "配件吃場景光、做深度測試，在透明單位之前畫，唯讀不透明單位的模板位元，且不寫深度或模板、不進陰影圖。沙紋、冰刮痕與靜態反光、虛空刻紋在 TerrainShading 以格頂局部座標取樣，沿用頂面同一次繪製。配件隨地塊過 WorldGate 暖機及釋放；貼圖每幀向 BridgeTextures 借（載入窗內上傳、context 還原後重傳），圖集還沒好就不畫，revision 變了重建。驗證：tests/GroundDecor.test.ts、tests/GroundDecorScatter.test.ts。\n";
         s += "**單位**（engine/render3d/scene/units）：每隻模型對應 worldOps 裡的一個 UNIT 或 CORPSE op，位置只讀 op.unitFrame（§3、§4 的 UnitFrame，已含畫面插值、屍體擊飛滑行、腳下格高度與漂浮）。\n";
         s += "WorldSpace.fromUnitFrame(frame, 離地高度)：地面點＝(footX, footY)，腳底畫在 (footX, drawY − 離地高度)；它和 fromTileOp 都經 WorldSpace.fromDrawn（畫的 Y 與地面點的差全部算成高度），\n";
         s += "所以單位站在格心、沒離地時和那一格 TERRAIN op 的頂面中心是同一個場景點，轉場落下與漂浮時跟著地塊動。前後由深度決定：§2 的 sortBias、腳下格滯後、腳點死區在新渲染器不使用。\n";

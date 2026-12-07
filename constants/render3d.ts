@@ -18,7 +18,7 @@
 // ║  [ARCH] G2 背景的亮度上限與 G3 固定點光池的預算在此。    ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import type { SceneTheme } from '../types';
+import type { SceneTheme, TerrainAmbienceBiome } from '../types';
 import { HEX_SIZE, ISO_SCALE_Y } from './geometry';
 
 /** 座標（engine/render3d/WorldSpace 是唯一的讀者） */
@@ -364,6 +364,43 @@ export const R3D_GROUND_DECOR = {
         MIN_AA_PX: 0.08,
     },
 } as const;
+
+/**
+ * S1 群落與留白（scene-design §6）：3D 專用的小物件擺法，不動 2D 共用的 TERRAIN_AMBIENCE。
+ * 每格一個「佈景分數」＝雜湊雜訊 ＋ 崖腳 ＋ 鄰接障礙物 ＋ 路邊，取整數就是這格放幾個小物件（上限 MAX_COUNT）；
+ * 中心留白（MAP_GENERATION.CLEAR_CENTER_RADIUS）、路格、障礙物格一律 0。
+ * 崖腳＝有鄰格比這格高 R3D_OBSTACLE.RIDGE_DROP_TIERS 層以上（和障礙物的崖頂同一把尺）。
+ * 沒登記的地形照舊版每格一套（groundDecorPlacements）。
+ */
+export interface R3dDecorScatter {
+    /** 一格最多幾個；SLOT_SCALES 的長度要 ≥ 它 */
+    MAX_COUNT: number;
+    /** 第 i 個的縮放：第一個是主、後面越來越小（主從） */
+    SLOT_SCALES: readonly number[];
+    /** 雜訊的幅度（< 1：只靠雜訊的格永遠是 0，平地因此安靜） */
+    NOISE: number;
+    NOISE_SEED: number;
+    /** 有鄰格是崖的加分 */
+    CLIFF_FOOT: number;
+    /** 每個相鄰障礙物的加分，最多數到 OBSTACLE_CAP 個 */
+    OBSTACLE: number;
+    OBSTACLE_CAP: number;
+    /** 貼著路的加分（路格本身是 0） */
+    ROAD_EDGE: number;
+}
+
+export const R3D_DECOR_SCATTER: Readonly<Partial<Record<TerrainAmbienceBiome, R3dDecorScatter>>> = {
+    DESERT: {
+        MAX_COUNT: 3,
+        SLOT_SCALES: [1.5, 1, 0.75],
+        NOISE: 0.8,
+        NOISE_SEED: 0x5c1,
+        CLIFF_FOOT: 1.4,
+        OBSTACLE: 0.8,
+        OBSTACLE_CAP: 2,
+        ROAD_EDGE: 0.5,
+    },
+};
 
 /**
  * 單位腳前的暖色光池（engine/render3d/lighting/UnitPools）：位置、光色、衰減照 2D 的 LIGHTING.UNIT_LIGHT，

@@ -22,9 +22,11 @@
 // ║  暗縫與崖邊效果的著色在 TerrainShading。instance 的顏色    ║
 // ║  ＝崩塌淡出 × 每格雜訊（格座標的雜湊，engine/math/hash）；  ║
 // ║  instance 屬性 aTile＝兩個地層交界的每柱抖動（同一個雜湊），║
-// ║  aTile.z 帶舊版變體與障礙物遮罩，與 G1 小物件共用；      ║
+// ║  aTile.z 帶舊版變體（頂面圖樣用）；aTileDecor＝這格畫哪一組 ║
+// ║  小物件（GroundDecor.groundDecorField／變體；0＝不畫），   ║
+// ║  換地圖時算一次存成表，路格與障礙物格每幀即時遮成 0。      ║
 // ║  路格（MapSystem.roads）：instance 顏色再乘 roadTop÷tileTop ║
-// ║  （群系表），並和障礙物格一樣不長小物件。                  ║
+// ║  （群系表）。                                              ║
 // ║  岩地格（真模型障礙物那一格）：setRockCells 接
 // ║  ObstacleLayer.footColorAt，instance 顏色再往「碎石墩底色
 // ║  ÷ tileRim」乘 ROCK_CELL_STRENGTH；哪一格算由那邊判斷。
@@ -53,7 +55,7 @@ import { HexUtils, type MapConfig } from '../../../utils';
 import type { LookState } from '../../lighting/BiomeLook';
 import { UnitPools } from '../../lighting/UnitPools';
 import { WorldSpace } from '../../WorldSpace';
-import { GROUND_DECOR_WARMUP_BIOME, GroundDecor, type GroundDecorSource } from './GroundDecor';
+import { DECOR_TILE_ATTR, GROUND_DECOR_WARMUP_BIOME, GroundDecor, groundDecorField, type DecorFieldMap, type GroundDecorSource } from './GroundDecor';
 import { TerrainShading } from './TerrainShading';
 
 /** 不乘色（岩地格強度內插的另一端） */
@@ -66,7 +68,7 @@ const RIM = 1;
 const SIDE = 2;
 /** 單位柱裡格線外緣（倒角底）的高度：頂面在 0，負值；側面的地層深度從這裡算起 */
 const RIM_Y = -R3D_TILE.RIM_DROP / R3D_TILE.BASE_DEPTH;
-/** aTile.xy＝地層界線抖動，z＝一基變體（負值代表有障礙物，0 代表 G1 關閉） */
+/** aTile.xy＝地層界線抖動，z＝一基變體（0 代表 G1 關閉） */
 const TILE_ATTR_SIZE = 3;
 /** 六條邊的鄰格落差拆成兩個 vec3 instance 屬性（aDropA＝邊 0..2、aDropB＝邊 3..5） */
 const DROP_ATTR_SIZE = 3;
@@ -78,7 +80,7 @@ const TILE_KEY_SPAN = 2048;
 const WARMUP_OFFSCREEN_Y = -10000;
 
 /** 地表小物件與路面要讀的地圖資料 */
-type GroundMap = Pick<MapSystem, 'generation' | 'hasObstacle' | 'roads'>;
+type GroundMap = Pick<MapSystem, 'generation' | 'hasObstacle' | 'roads'> & DecorFieldMap;
 
 /** 乘色的單一色頻：分母是 0（底色那一頻是黑的）就不改 */
 function channelRatio(target: number, base: number): number {
@@ -195,6 +197,10 @@ export class TerrainMesh {
     ];
     /** 每根柱子兩個地層交界的抖動（−1～1），照 instance 順序；跟著 mesh 一起重建 */
     private tileAttr: InstancedBufferAttribute | null = null;
+    /** 每根柱子畫哪一組小物件（GroundDecor 借；地塊著色器不讀）；跟著 mesh 一起重建 */
+    private decorAttr: InstancedBufferAttribute | null = null;
+    /** 群落擺法的地形：tileKey → 小物件組；null＝照舊版每格變體 */
+    private decorField: Map<number, number> | null = null;
     /** 每根柱子六條邊的鄰格高度落差（場景單位；aDropA＝邊 0..2、aDropB＝邊 3..5）；跟著 mesh 一起重建 */
     private dropAAttr: InstancedBufferAttribute | null = null;
     private dropBAttr: InstancedBufferAttribute | null = null;
@@ -258,6 +264,11 @@ export class TerrainMesh {
         this.decorGeneration = map.generation;
         this.decorBiome = biome;
         this.shading.setGroundDetail(TERRAIN_AMBIENCE[biome].detail.kind);
+        const field = groundDecorField(biome, map);
+        this.decorField = field ? new Map(Array.from(field, ([key, group]) => {
+            const hex = HexUtils.parseKey(key);
+            return [tileKey(hex.q, hex.r), group];
+        })) : null;
         const decor = this.decor.rebuild(biome);
         if (decor) this.group.add(decor);
     }
@@ -287,7 +298,7 @@ export class TerrainMesh {
 
     private prepareTileWarmup(): () => void {
         if (this.mesh && this.mesh.instanceColor && this.mesh.count > 0) {
-            if (this.tileAttr) this.decor?.syncFrom(this.mesh, this.tileAttr);
+            if (this.decorAttr) this.decor?.syncFrom(this.mesh, this.decorAttr);
             return () => undefined;
         }
         if (!this.mesh) {
@@ -303,13 +314,13 @@ export class TerrainMesh {
         mesh.count = Math.max(1, prevCount);
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        if (this.tileAttr) this.decor?.syncFrom(mesh, this.tileAttr);
+        if (this.decorAttr) this.decor?.syncFrom(mesh, this.decorAttr);
         const warmupVersion = mesh.instanceMatrix.version;
         return () => {
             // compileAsync 期間正式幀可能已更新矩陣或換地圖。
             if (prevCount === 0 && mesh === this.mesh && mesh.instanceMatrix.version === warmupVersion) {
                 mesh.count = 0;
-                if (this.tileAttr) this.decor?.syncFrom(mesh, this.tileAttr);
+                if (this.decorAttr) this.decor?.syncFrom(mesh, this.decorAttr);
             }
         };
     }
@@ -384,8 +395,10 @@ export class TerrainMesh {
                 drawn,
                 floatXorHash2(op.tq, op.tr, R3D_TILE.STRATA_SEED) * 2 - 1,
                 floatXorHash2(op.tq, op.tr, R3D_TILE.STRATA_SEED + 1) * 2 - 1,
-                isRoad || this.decorMap?.hasObstacle(op.tq, op.tr) ? -variant : variant,
+                variant,
             );
+            const bare = isRoad || !this.decorMap || this.decorMap.hasObstacle(op.tq, op.tr);
+            this.decorAttr?.setX(drawn, bare ? 0 : this.decorField ? this.decorField.get(tileKey(op.tq, op.tr)) ?? 0 : variant);
             if (op.z < 0) {
                 this.dropAAttr?.setXYZ(drawn, 0, 0, 0);
                 this.dropBAttr?.setXYZ(drawn, 0, 0, 0);
@@ -401,9 +414,10 @@ export class TerrainMesh {
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         if (this.tileAttr) this.tileAttr.needsUpdate = true;
+        if (this.decorAttr) this.decorAttr.needsUpdate = true;
         if (this.dropAAttr) this.dropAAttr.needsUpdate = true;
         if (this.dropBAttr) this.dropBAttr.needsUpdate = true;
-        if (this.tileAttr) this.decor?.syncFrom(mesh, this.tileAttr);
+        if (this.decorAttr) this.decor?.syncFrom(mesh, this.decorAttr);
         if (this.boundsOf !== tiles) this.measure(tiles);
     }
 
@@ -421,6 +435,10 @@ export class TerrainMesh {
         this.tileAttr = new InstancedBufferAttribute(new Float32Array(this.capacity * TILE_ATTR_SIZE), TILE_ATTR_SIZE);
         this.tileAttr.setUsage(DynamicDrawUsage);
         geometry.setAttribute('aTile', this.tileAttr);
+        // 掛在地塊幾何上只為了跟著它釋放（地塊著色器不讀）
+        this.decorAttr = new InstancedBufferAttribute(new Float32Array(this.capacity), 1);
+        this.decorAttr.setUsage(DynamicDrawUsage);
+        geometry.setAttribute(DECOR_TILE_ATTR, this.decorAttr);
         this.dropAAttr = new InstancedBufferAttribute(new Float32Array(this.capacity * DROP_ATTR_SIZE), DROP_ATTR_SIZE);
         this.dropAAttr.setUsage(DynamicDrawUsage);
         geometry.setAttribute('aDropA', this.dropAAttr);
@@ -472,6 +490,7 @@ export class TerrainMesh {
             mat.dispose();
         }
         this.tileAttr = null;
+        this.decorAttr = null;
         this.dropAAttr = null;
         this.dropBAttr = null;
         this.capacity = 0;

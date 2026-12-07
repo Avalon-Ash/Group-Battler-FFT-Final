@@ -25,6 +25,11 @@ function fakeSource(state = { ready: true, revision: 1 }): GroundDecorSource & {
     };
 }
 
+/** 地表小物件要讀的地圖欄位；預設空圖 */
+function fakeMap(over: Partial<{ hasObstacle: (q: number, r: number) => boolean; roads: Set<string>; mapKeys: Set<string>; getHeightByKey: (key: string) => number }> = {}) {
+    return { generation: 0, roads: new Set<string>(), hasObstacle: () => false, mapKeys: new Set<string>(), getHeightByKey: () => 0, ...over };
+}
+
 const biomes = Object.keys(TERRAIN_AMBIENCE) as TerrainAmbienceBiome[];
 
 function frame(q: number, r: number, shift = 0, z = 0): RenderList {
@@ -69,7 +74,7 @@ describe('G1 地表裝飾', () => {
                 : variant + i * 3)));
         }
         const terrain = new TerrainMesh('', fakeSource());
-        terrain.setGroundDecor(biome, { generation: 0, roads: new Set<string>(), hasObstacle: () => false });
+        terrain.setGroundDecor(biome, fakeMap());
         terrain.sync(frame(1, 2), cfg, []);
         expect(decorMeshes(terrain)).toHaveLength(counts ? 1 : 0);
         terrain.dispose();
@@ -81,28 +86,30 @@ describe('G1 地表裝飾', () => {
         const r = 2;
         const variant = variantFor(q, r, variants);
         let occupied = true;
-        terrain.setGroundDecor('FOREST', { generation: 0, roads: new Set<string>(), hasObstacle: () => occupied });
+        terrain.setGroundDecor('FOREST', fakeMap({ hasObstacle: () => occupied }));
         terrain.sync(frame(q, r), cfg, []);
         const [decor] = decorMeshes(terrain);
         const tile = terrain.group.children.find((child) => child instanceof InstancedMesh && child !== decor) as InstancedMesh;
         const tileData = tile.geometry.getAttribute('aTile');
-        expect(tileData.getZ(0)).toBe(-(variant + 1));
-        expect(decor.geometry.getAttribute('aTile')).toBe(tileData);
+        const tileDecor = tile.geometry.getAttribute('aTileDecor');
+        expect(tileData.getZ(0)).toBe(variant + 1);
+        expect(tileDecor.getX(0)).toBe(0);
+        expect(decor.geometry.getAttribute('aTileDecor')).toBe(tileDecor);
         expect(decor.instanceMatrix).toBe(tile.instanceMatrix);
         expect(decor.instanceColor).toBe(tile.instanceColor);
         expect(decor.castShadow).toBe(false);
         expect(decor.receiveShadow).toBe(true);
         expect(decor.geometry.groups).toHaveLength(0);
         expect(decor.material).toMatchObject({ depthWrite: false, stencilWriteMask: 0 });
-        const decorVariants = decor.geometry.getAttribute('aDecorVariant');
+        const decorVariants = decor.geometry.getAttribute('aDecorGroup');
         if (!(decorVariants instanceof BufferAttribute)) throw new Error('缺少靜態變體屬性');
         const y = decor.instanceMatrix.array[13];
         occupied = false;
         terrain.sync(frame(q, r, 60, -120), cfg, []);
         expect(decorMeshes(terrain)).toEqual([decor]);
-        expect(tileData.getZ(0)).toBe(variant + 1);
+        expect(tileDecor.getX(0)).toBe(variant + 1);
         expect(decor.instanceMatrix.array[13]).toBeLessThan(y);
-        expect(decor.geometry.getAttribute('aDecorVariant')).toBe(decorVariants);
+        expect(decor.geometry.getAttribute('aDecorGroup')).toBe(decorVariants);
         expect(decorVariants.version).toBe(0);
         terrain.sync(new RenderList(), cfg, []);
         expect(decor.count).toBe(0);
@@ -113,7 +120,7 @@ describe('G1 地表裝飾', () => {
         const state = { ready: false, revision: 0 };
         const source = fakeSource(state);
         const terrain = new TerrainMesh('', source);
-        const map = { generation: 0, roads: new Set<string>(), hasObstacle: () => false };
+        const map = fakeMap();
         terrain.setGroundDecor('DESERT', map);
         expect(decorMeshes(terrain)).toHaveLength(0);
         state.ready = true;
@@ -130,12 +137,12 @@ describe('G1 地表裝飾', () => {
 
     it('開門前和地塊暖機，暖機結束後等待正式 TERRAIN op', () => {
         const terrain = new TerrainMesh('', fakeSource());
-        terrain.setGroundDecor('ICE', { generation: 0, roads: new Set<string>(), hasObstacle: () => false });
+        terrain.setGroundDecor('ICE', fakeMap());
         const [decor] = decorMeshes(terrain);
         const restore = terrain.prepareWarmup();
         expect(decor.count).toBe(1);
         expect(decor.instanceColor).not.toBeNull();
-        expect(decor.geometry.getAttribute('aTile').getZ(0)).toBe(0);
+        expect(decor.geometry.getAttribute('aTileDecor').getX(0)).toBe(0);
         restore();
         expect(decor.count).toBe(0);
         terrain.dispose();
@@ -143,7 +150,7 @@ describe('G1 地表裝飾', () => {
 
     it('decor=0 取消物件與頂面細節的 variant 輸入', () => {
         const terrain = new TerrainMesh('?r3d=1&decor=0', fakeSource());
-        terrain.setGroundDecor('ICE', { generation: 0, roads: new Set<string>(), hasObstacle: () => false });
+        terrain.setGroundDecor('ICE', fakeMap());
         terrain.sync(frame(1, 2), cfg, []);
         expect(decorMeshes(terrain)).toEqual([]);
         const tile = terrain.group.children[0] as InstancedMesh;
@@ -153,7 +160,7 @@ describe('G1 地表裝飾', () => {
 
     it('地圖重建釋放舊 mesh 與幾何，換頁釋放目前 mesh 和材質', () => {
         const terrain = new TerrainMesh('', fakeSource());
-        const map = { generation: 0, roads: new Set<string>(), hasObstacle: () => false };
+        const map = fakeMap();
         terrain.setGroundDecor('FOREST', map);
         terrain.sync(frame(1, 2), cfg, []);
         const [first] = decorMeshes(terrain);
