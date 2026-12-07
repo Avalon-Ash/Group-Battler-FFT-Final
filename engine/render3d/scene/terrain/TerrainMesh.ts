@@ -36,7 +36,7 @@
 
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
 import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../../../../constants';
-import { R3D_GROUND_DECOR, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
@@ -52,6 +52,9 @@ import { UnitPools } from '../../lighting/UnitPools';
 import { WorldSpace } from '../../WorldSpace';
 import { GROUND_DECOR_WARMUP_BIOME, GroundDecor, type GroundDecorSource } from './GroundDecor';
 import { TerrainShading } from './TerrainShading';
+
+/** 不乘色（岩地格強度內插的另一端） */
+const NO_TINT = new Color(1, 1, 1);
 
 const VERTEX_SIZE = 3;
 /** 材質順序＝geometry 的 group：頂面、格線（頂面外圈的倒角）、側面 */
@@ -369,7 +372,8 @@ export class TerrainMesh {
             const rock = this.rockColorAt?.(op.tq, op.tr);
             if (rock != null) {
                 this.rockTint.setHex(rock);
-                this.tint.multiply(this.rockTint.setRGB(channelRatio(this.rockTint.r, this.rimBase.r), channelRatio(this.rockTint.g, this.rimBase.g), channelRatio(this.rockTint.b, this.rimBase.b)));
+                this.rockTint.setRGB(channelRatio(this.rockTint.r, this.rimBase.r), channelRatio(this.rockTint.g, this.rimBase.g), channelRatio(this.rockTint.b, this.rimBase.b));
+                this.tint.multiply(this.rockTint.lerp(NO_TINT, 1 - R3D_OBSTACLE.ROCK_CELL_STRENGTH));
             }
             mesh.setColorAt(drawn, this.tint);
             const variant = this.decorMap ? variantFor(op.tq, op.tr, MATERIAL_CONFIG.terrain.grain.variants) + 1 : 0;
