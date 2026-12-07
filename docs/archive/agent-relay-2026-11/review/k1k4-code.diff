@@ -1,0 +1,1520 @@
+diff --git a/components/GameCanvas.tsx b/components/GameCanvas.tsx
+index e3f44434..f8daa12a 100644
+--- a/components/GameCanvas.tsx
++++ b/components/GameCanvas.tsx
+@@ -8,7 +8,7 @@ import { Team, ToolType, Skill, Role, BodyTypeId, BattleSetup, MatchPhase } from
+ import { VictoryOverlay } from './ui/VictoryOverlay';
+ import { useGameLoop } from '../hooks/useGameLoop';
+ import { useGameCamera } from '../hooks/useGameCamera';
+-import { useGameInput } from '../hooks/useGameInput';
++import { useGameInput, type PlayPointerPort } from '../hooks/useGameInput';
+ import { useCameraControl } from '../hooks/useCameraControl';
+ import { useCompactViewport } from '../hooks/useCompactViewport';
+ import { useViewInsets } from '../hooks/useViewInsets';
+@@ -43,11 +43,13 @@ interface GameCanvasProps {
+     onSaveReplay: () => void;
+     nextLevel: () => void;
+     onOpenLogs: () => void;
++    /** PLAY 輸入埠（ADR 0026 K3、K4）：交給 useGameInput 填入 Quick Cast 與技能鈕拖曳查詢 */
++    playPointerRef?: React.MutableRefObject<PlayPointerPort | null>;
+ }
+ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
+     const { 
+         engine, tool, selectedObstacle, hpInput, selectedAgent, hoveredSkill, 
+-        isShowcaseMode, isPlayMode, spawnMode, draftRole, draftBodyType, onSelect, winner, winnerId, winnerSide, battleSetup, rematch, nextLevel, onOpenLogs, onReplay, onSaveReplay 
++        isShowcaseMode, isPlayMode, spawnMode, draftRole, draftBodyType, onSelect, winner, winnerId, winnerSide, battleSetup, rematch, nextLevel, onOpenLogs, onReplay, onSaveReplay, playPointerRef 
+     } = props;
+     const isCompact = useCompactViewport();
+     const canvasRef = useRef<HTMLCanvasElement>(null);
+@@ -72,7 +74,7 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
+     const { pressedAgent, draggedObstacle, hoveredHexRef, refreshHover } = useGameInput({
+         canvasRef, engine, rendererRef: rendererRef as React.MutableRefObject<GameRenderer>, cameraRef: camera,
+         tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent,
+-        onSelect
++        onSelect, playPointerRef
+     });
+ 
+     const handleDraw = useCallback((ctx: CanvasRenderingContext2D, fps: number) => {
+diff --git a/components/ui/play/PlayHUD.tsx b/components/ui/play/PlayHUD.tsx
+index b20f3e5f..59b87e37 100644
+--- a/components/ui/play/PlayHUD.tsx
++++ b/components/ui/play/PlayHUD.tsx
+@@ -1,5 +1,6 @@
+-import React, { useEffect, useRef } from 'react';
+-import { TACTICAL_COLORS, UI_SETTINGS, UI_Z } from '../../../constants';
++import React, { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
++import { GAME_INPUT_PARAM, TACTICAL_COLORS, UI_SETTINGS, UI_Z } from '../../../constants';
++import type { PlayPointerPort } from '../../../hooks/useGameInput';
+ import { SKILL_TAG_LABEL } from '../../../data/ui/labels/l3';
+ import { PLAY_TEXT, skillShortLabel } from '../../../data/ui/labels/play';
+ import { selectHeroBar, type HeroBarView, type HeroSkillSlotView } from '../../../engine/systems/ui/views/play';
+@@ -10,16 +11,22 @@ import { IconButton, Meter, Segmented } from '../primitives';
+ import { Icons } from '../icons';
+ import { SkillIcon } from '../../inspector/parts/SkillIcon';
+ import { cn } from '../primitives/cn';
++import { isCoarsePointer, readQuickCast } from './playPrefs';
+ 
+ /**
+- * PLAY 戰鬥 HUD（P5，docs/plans/play-mode.md）：主角的四個技能鈕（快捷鍵 1～4）、停止（S）、暫停（空白鍵）；
+- * 主角倒下後改成觀戰（可加速）。按技能：射程 0 的直接放；其他進入瞄準（SET_AIM），在戰場上點目標，
+- * Esc、右鍵或瞄準提示上的取消鈕取消。「能不能放」「能點誰」都讀引擎的投影（selectHeroBar），這裡不判斷。
++ * PLAY 戰鬥 HUD（P5，docs/plans/play-mode.md；ADR 0026 K3、K4）：主角的四個技能鈕（快捷鍵 1～4）、停止（S）、
++ * 暫停（空白鍵）；主角倒下後改成觀戰（可加速）。按技能：射程 0 的直接放；Quick Cast 開著時鍵盤快捷鍵優先對
++ * 游標下施放，沒有合法目標再進入瞄準（SET_AIM）；非 SELF 且未被拒收的槽也可從技能鈕拖到戰場放開施放（拖曳中
++ * 透過 playPointerRef.hoverAt 更新預覽，放開由 dropSkill 決定施放／留在瞄準／取消，拖回按鈕取消），與點鈕切換
++ * 瞄準並存。Esc、右鍵（useGameInput）或瞄準提示上的取消鈕取消。
++ * 「能不能放」「能點誰」都讀引擎的投影（selectHeroBar），這裡不判斷。
+  * 版面：單列（技能鈕只放圖示，名稱在 title 與瞄準提示）；尺寸讀 --ui-play-* token，排法在 index.css 的 .play-hud。
+  * 手機（useCompactViewport，和工具視窗變底部面板同一個斷點）用純色外殼，不模糊。
+  */
+ export interface PlayHUDProps {
+     onTogglePause: () => void;
++    /** PLAY 輸入埠（ADR 0026 K3、K4）：由 useGameInput 填入 Quick Cast 與技能鈕拖曳查詢 */
++    playPointerRef?: MutableRefObject<PlayPointerPort | null>;
+ }
+ 
+ /** 觀戰時的倍率選項（在 UI_SETTINGS.TIME_SCALE 的範圍內） */
+@@ -31,26 +38,142 @@ const TEAM_MARK_COLOR: Readonly<Record<HeroSkillSlotView['teams'], string>> = {
+     ALLY: TACTICAL_COLORS.TARGET_ALLY,
+     ANY: TACTICAL_COLORS.PLAYER_MARK,
+ };
+-/** 觸控裝置：瞄準提示不提鍵盤 */
+-const isCoarsePointer = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
++
++/** 技能因冷卻或魔力不足無法施放時，提示條顯示的毫秒數（ADR 0026） */
++const CAST_BLOCK_HINT_MS = 1500;
++type CastBlockReason = 'COOLDOWN' | 'MANA';
++const CAST_BLOCK_LABEL: Readonly<Record<CastBlockReason, string>> = {
++    COOLDOWN: PLAY_TEXT.CAST_BLOCK_COOLDOWN,
++    MANA: PLAY_TEXT.CAST_BLOCK_MANA,
++};
+ 
+ const slotTitle = (s: HeroSkillSlotView): string => `${SKILL_TAG_LABEL[s.tag]}：${s.name}（${SLOT_KEYS[s.slot]}）`;
+ 
+-export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause }) => {
++export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef }) => {
+     const bar = useView(selectHeroBar);
+     const { send } = useCommands();
+     const isCompact = useCompactViewport();
+     const barRef = useRef<HeroBarView | null>(bar);
+     barRef.current = bar;
++    const [castBlock, setCastBlock] = useState<{ readonly name: string; readonly reason: CastBlockReason } | null>(null);
++    const blockTimerRef = useRef<number | null>(null);
++    const dragRef = useRef<{
++        pointerId: number;
++        slot: HeroSkillSlotView;
++        startX: number;
++        startY: number;
++        active: boolean;
++    } | null>(null);
++    const suppressClickRef = useRef(false);
++
++    const clearCastBlock = useCallback(() => {
++        if (blockTimerRef.current !== null) {
++            window.clearTimeout(blockTimerRef.current);
++            blockTimerRef.current = null;
++        }
++        setCastBlock(null);
++    }, []);
++
++    const showCastBlock = useCallback((name: string, reason: CastBlockReason) => {
++        if (blockTimerRef.current !== null) window.clearTimeout(blockTimerRef.current);
++        setCastBlock({ name, reason });
++        blockTimerRef.current = window.setTimeout(() => {
++            blockTimerRef.current = null;
++            setCastBlock(null);
++        }, CAST_BLOCK_HINT_MS);
++    }, []);
++
++    useEffect(() => () => {
++        if (blockTimerRef.current !== null) window.clearTimeout(blockTimerRef.current);
++        if (dragRef.current) {
++            dragRef.current = null;
++            playPointerRef?.current?.hoverAt(null);
++        }
++    }, [playPointerRef]);
+ 
+-    const pressSlot = (slot: HeroSkillSlotView) => {
++    const pressSlot = useCallback((slot: HeroSkillSlotView, fromKeyboard: boolean) => {
+         const b = barRef.current;
+         if (!b || !b.alive) return;
++        if (slot.refusal !== null) {
++            showCastBlock(slot.name, slot.refusal);
++            return;
++        }
++        clearCastBlock();
+         if (slot.mode === 'SELF') {
+             send({ type: 'ORDER_CAST', agentId: b.heroId, slot: slot.slot });
+             return;
+         }
++        if (fromKeyboard && readQuickCast()) {
++            const cmd = playPointerRef?.current?.quickCast(slot.slot) ?? null;
++            if (cmd) {
++                send(cmd);
++                return;
++            }
++        }
+         send({ type: 'SET_AIM', aim: b.aimSlot === slot.slot ? null : { agentId: b.heroId, slot: slot.slot } });
++    }, [send, showCastBlock, clearCastBlock, playPointerRef]);
++
++    const onSlotPointerDown = (s: HeroSkillSlotView, e: React.PointerEvent<HTMLButtonElement>) => {
++        const b = barRef.current;
++        if (!b || !b.alive) return;
++        if (e.pointerType === 'mouse' && e.button !== 0) return;
++        suppressClickRef.current = false;
++        if (s.refusal !== null || s.mode === 'SELF' || dragRef.current !== null) return;
++        dragRef.current = { pointerId: e.pointerId, slot: s, startX: e.clientX, startY: e.clientY, active: false };
++        e.currentTarget.setPointerCapture(e.pointerId);
++    };
++
++    const onSlotPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
++        const drag = dragRef.current;
++        if (!drag || drag.pointerId !== e.pointerId) return;
++        const b = barRef.current;
++        if (!b || !b.alive) {
++            dragRef.current = null;
++            playPointerRef?.current?.hoverAt(null);
++            return;
++        }
++        if (!drag.active) {
++            const threshold = e.pointerType === 'touch' ? GAME_INPUT_PARAM.DRAG_DRIFT_TOUCH_PX : GAME_INPUT_PARAM.DRAG_DRIFT_MOUSE_PX;
++            if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) <= threshold) return;
++            drag.active = true;
++            clearCastBlock();
++            send({ type: 'SET_AIM', aim: { agentId: b.heroId, slot: drag.slot.slot } });
++        }
++        playPointerRef?.current?.hoverAt({ clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType });
++    };
++
++    const onSlotPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
++        const drag = dragRef.current;
++        if (!drag || drag.pointerId !== e.pointerId) return;
++        dragRef.current = null;
++        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
++        suppressClickRef.current = true;
++        if (!drag.active) {
++            const latest = barRef.current?.slots.find((x) => x.slot === drag.slot.slot) ?? drag.slot;
++            pressSlot(latest, false);
++            return;
++        }
++        const intent = playPointerRef?.current?.dropSkill(drag.slot.slot, { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType }) ?? { kind: 'CANCEL' };
++        if (intent.kind === 'ORDER') send(intent.command);
++        else if (intent.kind === 'CANCEL') send({ type: 'SET_AIM', aim: null });
++        playPointerRef?.current?.hoverAt(null);
++    };
++
++    const onSlotPointerCancel = (e: React.PointerEvent<HTMLButtonElement>) => {
++        const drag = dragRef.current;
++        if (!drag || drag.pointerId !== e.pointerId) return;
++        dragRef.current = null;
++        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
++        send({ type: 'SET_AIM', aim: null });
++        playPointerRef?.current?.hoverAt(null);
++    };
++
++    const onSlotClick = (s: HeroSkillSlotView, e: React.MouseEvent<HTMLButtonElement>) => {
++        if (suppressClickRef.current) {
++            suppressClickRef.current = false;
++            if (e.detail !== 0) return;
++        }
++        pressSlot(s, false);
+     };
+ 
+     useEffect(() => {
+@@ -62,7 +185,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause }) => {
+             const idx = SLOT_KEYS.indexOf(e.key);
+             if (idx >= 0) {
+                 const slot = b.slots.find((s) => s.slot === idx);
+-                if (slot) { pressSlot(slot); e.preventDefault(); }
++                if (slot) { pressSlot(slot, true); e.preventDefault(); }
+             } else if (e.key === 'Escape' && b.aimSlot !== null) {
+                 send({ type: 'SET_AIM', aim: null });
+             } else if ((e.key === 's' || e.key === 'S') && b.alive) {
+@@ -72,39 +195,42 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause }) => {
+                 e.preventDefault();
+             }
+         };
+-        // 右鍵取消瞄準（戰場的右鍵選單本來就關掉了）
+-        const onContext = () => {
+-            if (barRef.current?.aimSlot !== null) send({ type: 'SET_AIM', aim: null });
+-        };
+         window.addEventListener('keydown', onKey);
+-        window.addEventListener('contextmenu', onContext);
+         return () => {
+             window.removeEventListener('keydown', onKey);
+-            window.removeEventListener('contextmenu', onContext);
+         };
+-    }, [send, onTogglePause]);
++    }, [send, onTogglePause, pressSlot]);
+ 
+     if (!bar) return null;
+     const aimed = bar.aimSlot !== null ? bar.slots.find((s) => s.slot === bar.aimSlot) ?? null : null;
++    const shownBlock = bar.alive ? castBlock : null;
+     const shell = isCompact ? 'shell shell-inactive' : 'shell shell-hud mat-blur';
+ 
+     return (
+         <>
+-            {aimed && (
+-                <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-center p-4" style={{ zIndex: UI_Z.HUD }}>
+-                    <div data-testid="play-aim-hint" className={cn('pointer-events-auto rounded-ui-pill flex items-center gap-2 py-1 pl-3 pr-1 text-ui-label text-fg-secondary', shell)}>
+-                        <span className="text-fg-primary">{aimed.name}</span>
+-                        <span>{isCoarsePointer() ? PLAY_TEXT.AIM_HINT_TOUCH : `${PLAY_TEXT.AIM_HINT_TOUCH} · ${PLAY_TEXT.AIM_HINT_KEYS}`}</span>
+-                        <IconButton
+-                            data-testid="play-aim-cancel"
+-                            label={PLAY_TEXT.AIM_CANCEL}
+-                            size="sm"
+-                            variant="ghost"
+-                            onClick={() => send({ type: 'SET_AIM', aim: null })}
+-                        >
+-                            <Icons.Close className="h-4 w-4" />
+-                        </IconButton>
+-                    </div>
++            {(aimed || shownBlock) && (
++                <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-2 p-4" style={{ zIndex: UI_Z.HUD }}>
++                    {aimed && (
++                        <div data-testid="play-aim-hint" className={cn('pointer-events-auto rounded-ui-pill flex items-center gap-2 py-1 pl-3 pr-1 text-ui-label text-fg-secondary', shell)}>
++                            <span className="text-fg-primary">{aimed.name}</span>
++                            <span>{isCoarsePointer() ? PLAY_TEXT.AIM_HINT_TOUCH : `${PLAY_TEXT.AIM_HINT_TOUCH} · ${PLAY_TEXT.AIM_HINT_KEYS}`}</span>
++                            <IconButton
++                                data-testid="play-aim-cancel"
++                                label={PLAY_TEXT.AIM_CANCEL}
++                                size="sm"
++                                variant="ghost"
++                                onClick={() => send({ type: 'SET_AIM', aim: null })}
++                            >
++                                <Icons.Close className="h-4 w-4" />
++                            </IconButton>
++                        </div>
++                    )}
++                    {shownBlock && (
++                        <div data-testid="play-cast-block" role="status" className={cn('rounded-ui-pill flex items-center gap-2 px-3 py-1 text-ui-label text-fg-secondary', shell)}>
++                            <span className="text-fg-primary">{shownBlock.name}</span>
++                            <span>{CAST_BLOCK_LABEL[shownBlock.reason]}</span>
++                        </div>
++                    )}
+                 </div>
+             )}
+             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-2" style={{ zIndex: UI_Z.HUD }}>
+@@ -121,7 +247,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause }) => {
+                     {bar.alive ? (
+                         <div className="play-hud-slots">
+                             {bar.slots.map((s) => {
+-                                const unavailable = s.block !== null && s.block !== 'COOLDOWN' && s.block !== 'BUSY';
++                                const unavailable = s.refusal !== null || (s.block !== null && s.block !== 'COOLDOWN' && s.block !== 'BUSY' && s.block !== 'RECOVERY');
+                                 return (
+                                     <IconButton
+                                         key={s.slot}
+@@ -130,7 +256,11 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause }) => {
+                                         label={slotTitle(s)}
+                                         size="auto"
+                                         variant={bar.aimSlot === s.slot ? 'primary' : 'secondary'}
+-                                        onClick={() => pressSlot(s)}
++                                        onPointerDown={(e) => onSlotPointerDown(s, e)}
++                                        onPointerMove={onSlotPointerMove}
++                                        onPointerUp={onSlotPointerUp}
++                                        onPointerCancel={onSlotPointerCancel}
++                                        onClick={(e) => onSlotClick(s, e)}
+                                         className={cn('play-slot', unavailable && 'opacity-50')}
+                                     >
+                                         <SkillIcon skill={{ id: s.skillId, name: s.name, visual: s.visual, color: s.color }} className="play-slot-icon" data-testid={`play-skill-icon-${s.slot}`} />
+diff --git a/components/ui/play/PlaySetup.tsx b/components/ui/play/PlaySetup.tsx
+index b1e258af..0f86d7a8 100644
+--- a/components/ui/play/PlaySetup.tsx
++++ b/components/ui/play/PlaySetup.tsx
+@@ -9,6 +9,7 @@ import { useView } from '../../../hooks/useEnginePort';
+ import { Button, Combobox, Segmented } from '../primitives';
+ import { Icons } from '../icons';
+ import { cn } from '../primitives/cn';
++import { isCoarsePointer, readQuickCast, writeQuickCast } from './playPrefs';
+ 
+ /** 選主角畫面（PLAY P4，docs/plans/play-mode.md）：職業＋四個技能槽，「隨機」＝照一般生成抽。 */
+ export interface PlaySetupProps {
+@@ -32,6 +33,7 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
+     const db = useView((engine) => engine.skillDB);
+     const [role, setRole] = useState<Role>(Role.WARRIOR);
+     const [picks, setPicks] = useState<Readonly<Partial<Record<Role, readonly string[]>>>>({});
++    const [quickCast, setQuickCast] = useState<boolean>(() => readQuickCast());
+     const slots = useMemo(() => (db ? playLoadoutOptions(db, role) : []), [db, role]);
+     const chosen = picks[role] ?? slots.map(() => RANDOM);
+ 
+@@ -40,6 +42,11 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
+         next[slot] = value;
+         setPicks((p) => ({ ...p, [role]: next }));
+     };
++    const toggleQuickCast = () => {
++        const next = !quickCast;
++        writeQuickCast(next);
++        setQuickCast(next);
++    };
+     const start = () => onStart({ role, skillIds: chosen.map((id) => (id === RANDOM ? undefined : id)) });
+ 
+     return (
+@@ -82,6 +89,25 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
+                     ))}
+                 </div>
+ 
++                {!isCoarsePointer() && (
++                    <div className="play-setup-prefs flex items-center justify-between gap-3">
++                        <div className="min-w-0">
++                            <span className="ui-heading text-ui-label text-fg-primary block">{PLAY_TEXT.QUICK_CAST}</span>
++                            <span className="text-ui-label text-fg-muted block">{PLAY_TEXT.QUICK_CAST_HINT}</span>
++                        </div>
++                        <Button
++                            data-testid="play-quickcast-toggle"
++                            aria-label={PLAY_TEXT.QUICK_CAST}
++                            aria-pressed={quickCast}
++                            variant={quickCast ? 'primary' : 'secondary'}
++                            size={isCompact ? 'sm' : 'md'}
++                            onClick={toggleQuickCast}
++                        >
++                            <span>{quickCast ? PLAY_TEXT.QUICK_CAST_ON : PLAY_TEXT.QUICK_CAST_OFF}</span>
++                        </Button>
++                    </div>
++                )}
++
+                 <div className="play-setup-actions flex gap-3">
+                     <Button data-testid="play-cancel-btn" variant="secondary" size={isCompact ? 'sm' : 'md'} onClick={onCancel} className="flex-1">
+                         <Icons.Close className="h-4 w-4" />
+diff --git a/components/ui/play/playPrefs.ts b/components/ui/play/playPrefs.ts
+new file mode 100644
+index 00000000..b0582e9e
+--- /dev/null
++++ b/components/ui/play/playPrefs.ts
+@@ -0,0 +1,44 @@
++/**
++ * PLAY 模式本機偏好（ADR 0026 K3）：只被延遲載入的 PlaySetup／PlayHUD 引用，不進進入點。
++ * 鍵名常數集中於此唯一擁有者（constants/ui.ts 的 UI_PIN 受 tests/ConstantsBarrel.test.ts 快照鎖定）。
++ */
++const PLAY_PREFS_STORAGE_KEY = 'tactical_play_prefs';
++const DEFAULT_QUICK_CAST = false;
++
++/** 觸控裝置（粗指標）：瞄準提示不提鍵盤、選主角不顯示鍵盤用的 Quick Cast 開關。 */
++export const isCoarsePointer = (): boolean =>
++    typeof window !== 'undefined' &&
++    typeof window.matchMedia === 'function' &&
++    window.matchMedia('(pointer: coarse)').matches;
++
++function reportStorageError(op: string, err: unknown): void {
++    if (typeof console !== 'undefined' && typeof console.warn === 'function') {
++        console.warn(`[playPrefs] ${op} failed:`, err);
++    }
++}
++
++export function readQuickCast(): boolean {
++    if (typeof window === 'undefined' || !window.localStorage) {
++        return DEFAULT_QUICK_CAST;
++    }
++    try {
++        const raw = window.localStorage.getItem(PLAY_PREFS_STORAGE_KEY);
++        if (!raw) return DEFAULT_QUICK_CAST;
++        const parsed: unknown = JSON.parse(raw);
++        if (typeof parsed !== 'object' || parsed === null) return DEFAULT_QUICK_CAST;
++        const quickCast = (parsed as { quickCast?: unknown }).quickCast;
++        return typeof quickCast === 'boolean' ? quickCast : DEFAULT_QUICK_CAST;
++    } catch (err: unknown) {
++        reportStorageError('load', err);
++        return DEFAULT_QUICK_CAST;
++    }
++}
++
++export function writeQuickCast(quickCast: boolean): void {
++    if (typeof window === 'undefined' || !window.localStorage) return;
++    try {
++        window.localStorage.setItem(PLAY_PREFS_STORAGE_KEY, JSON.stringify({ quickCast }));
++    } catch (err: unknown) {
++        reportStorageError('save', err);
++    }
++}
+diff --git a/data/ui/labels/play.ts b/data/ui/labels/play.ts
+index d8806b96..ead27c68 100644
+--- a/data/ui/labels/play.ts
++++ b/data/ui/labels/play.ts
+@@ -21,6 +21,14 @@ export const PLAY_TEXT = {
+     /** 瞄準提示：桌機多一段按鍵說明，觸控只說要點什麼 */
+     AIM_HINT_TOUCH: '點選目標',
+     AIM_HINT_KEYS: 'Esc／右鍵取消',
++    /** 技能因冷卻或魔力不足無法施放的原因提示（ADR 0026） */
++    CAST_BLOCK_COOLDOWN: '冷卻中',
++    CAST_BLOCK_MANA: '魔力不足',
++    /** Quick Cast 設定（ADR 0026 K3） */
++    QUICK_CAST: 'QUICK CAST',
++    QUICK_CAST_HINT: '按技能鍵直接對游標下施放',
++    QUICK_CAST_ON: 'ON',
++    QUICK_CAST_OFF: 'OFF',
+ } as const;
+ 
+ export const PLAY_OUTCOME_TITLE = { WIN: 'VICTORY', LOSE: 'DEFEAT', DRAW: 'DRAW' } as const;
+diff --git a/engine/ai/BTRegistry.ts b/engine/ai/BTRegistry.ts
+index 2dc76fcc..1cedca98 100644
+--- a/engine/ai/BTRegistry.ts
++++ b/engine/ai/BTRegistry.ts
+@@ -11,7 +11,7 @@ import { stopMovement } from "../systems/movement/MotionCommands";
+ import { isActionBlocked, isIncapacitated } from "../core/Effects";
+ import { planDashLanding, planRetreatLanding } from "../systems/combat/LandingPlanner";
+ import { activationBlock, aimCastAt, castAim } from "../systems/combat/SkillStateMachine";
+-import { hasIntentIn } from "../core/SkillQueries";
++import { hasIntentIn, targetModeOf } from "../core/SkillQueries";
+ import { clearOrder } from "../core/Orders";
+ import type { SkillIntent } from "../../types";
+ import { isHostileSkill } from "./TargetingSystem";
+@@ -428,7 +428,10 @@ function strikeOrChase(a: Agent, engine: GameEngine, target: Agent, basicIdx: nu
+     lockTarget(a, target, engine);
+     aimCastAt(a, null);
+     a.targetHex = null;
+-    if (castIfAble(a, engine, basicIdx) === NodeState.RUNNING) return NodeState.RUNNING;
++    if (castIfAble(a, engine, basicIdx) === NodeState.RUNNING) {
++        if (a.isMoving) stopMovement(a);
++        return NodeState.RUNNING;
++    }
+     BTActions["ChaseTarget"](a, engine, { slot: basicIdx });
+     return NodeState.RUNNING;
+ }
+@@ -567,12 +570,19 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
+         } else if (order.q !== undefined && order.r !== undefined) {
+             aimCastAt(a, null);
+             a.targetHex = { q: order.q, r: order.r };
++        } else if (targetModeOf(skill) === 'SELF') {
++            // ADR 0026：選目標方式為 SELF 的招（射程 0、後撤類機動技）玩家下令就直接放，不經 FindOptimalTarget
++            aimCastAt(a, null);
++            a.targetHex = { q: a.q, r: a.r };
+         } else if (!BTConditions["FindOptimalTarget"](a, engine, { slot })) {
+             // 這招現在沒有值得放的對象（例如身邊沒有敵人的範圍技）：等
+             return standBy(a);
+         }
+ 
+-        if (castIfAble(a, engine, slot) === NodeState.RUNNING) return NodeState.RUNNING;
++        if (castIfAble(a, engine, slot) === NodeState.RUNNING) {
++            if (a.isMoving) stopMovement(a);
++            return NodeState.RUNNING;
++        }
+         // 還不能放（冷卻、魔力）或不在射程內：先靠近到射程內，就位後原地等
+         if (BTActions["MoveToOptimal"](a, engine, { slot }) === NodeState.RUNNING) return NodeState.RUNNING;
+         return standBy(a);
+diff --git a/engine/core/AgentOwnership.ts b/engine/core/AgentOwnership.ts
+index 3408aa09..28461f79 100644
+--- a/engine/core/AgentOwnership.ts
++++ b/engine/core/AgentOwnership.ts
+@@ -80,7 +80,7 @@ export const AGENT_FIELD_OWNERS: Partial<Record<AgentField, AgentFieldOwnership>
+         kind: 'single',
+         owners: ['engine/systems/movement/MovementSystem.ts'],
+         lifecycle: ['engine/core/AgentLifecycle.ts'],
+-        note: '尋路節流；路徑失效不受限。',
++        note: '尋路節流；路徑失效與玩家新指令（allowImmediateRepath）不受限。',
+     },
+     moveSpeedMult: {
+         group: 'locomotion',
+diff --git a/engine/core/Orders.ts b/engine/core/Orders.ts
+index 5389b8eb..3b03352c 100644
+--- a/engine/core/Orders.ts
++++ b/engine/core/Orders.ts
+@@ -1,6 +1,8 @@
+ // ╔══════════════════════════════════════════════════════════╗
+ // ║  Orders — 玩家單位的指令（契約 G3）                        ║
+-// ║  職責：Agent.order 的唯一寫入處。資料形狀在 types/Orders.ts ║
++// ║  職責：Agent.order 的唯一寫入處，以及「玩家指令能打斷什麼」║
++// ║        的單一規則（orderInterrupts，ADR 0026）。             ║
++// ║        資料形狀在 types/Orders.ts。                         ║
+ // ║  上游：UICommandSystem（ORDER_*、SET_CONTROLLER 驗證後下達 ║
+ // ║        或清掉）、engine/ai/BTRegistry.ts 的執行節點（完成   ║
+ // ║        或確定做不了時清掉）、SkillStateMachine（技能放出去  ║
+@@ -28,3 +30,39 @@ export function clearOrder(a: Agent): void {
+ export function onSkillReleased(a: Agent, slot: number): void {
+     if (a.order?.type === 'CAST' && a.order.slot === slot) a.order = null;
+ }
++
++/**
++ * 新的玩家指令（null＝ORDER_STOP）對單位正在進行的動作有什麼打斷效果（ADR 0026 單一規則處）。
++ * - cancelWindup：是否取消目前的前搖（延續同一個前搖的重複指令不取消）。
++ * - stopMove：是否立刻停步（ORDER_STOP）。
++ * - repath：是否打破尋路節流（REPATH_MIN_S），讓新指令的目的地立即換路。
++ */
++export interface OrderInterrupt {
++    readonly cancelWindup: boolean;
++    readonly stopMove: boolean;
++    readonly repath: boolean;
++}
++
++function continuesWindup(a: Agent, next: Order): boolean {
++    if (a.castingSkillIdx === -1) return false;
++    if (next.type === 'ATTACK') {
++        return a.skills[a.castingSkillIdx]?.tag === 'BASIC'
++            && (a.castTarget ?? a.target)?.id === next.targetId;
++    }
++    if (next.type === 'CAST') {
++        if (a.castingSkillIdx !== next.slot) return false;
++        if (next.targetId !== undefined) return a.targetHex === null && (a.castTarget ?? a.target)?.id === next.targetId;
++        if (next.q !== undefined && next.r !== undefined) return a.targetHex?.q === next.q && a.targetHex?.r === next.r;
++        return true;
++    }
++    return false;
++}
++
++/** 玩家指令能打斷什麼的單一規則（ADR 0026）：UICommandSystem、BT、MovementSystem 不各判一次。 */
++export function orderInterrupts(a: Agent, next: Order | null): OrderInterrupt {
++    return {
++        cancelWindup: a.castingSkillIdx !== -1 && (next === null || !continuesWindup(a, next)),
++        stopMove: next === null,
++        repath: next !== null,
++    };
++}
+diff --git a/engine/core/SkillQueries.ts b/engine/core/SkillQueries.ts
+index d4342956..b93502b3 100644
+--- a/engine/core/SkillQueries.ts
++++ b/engine/core/SkillQueries.ts
+@@ -7,7 +7,7 @@
+ // ║  不看動作細節。                                           ║
+ // ╚══════════════════════════════════════════════════════════╝
+ 
+-import type { HitAction, Role, Skill, SkillIntent, SkillStatus, SkillTeams, Team } from '../../types';
++import type { CastTargeting, HitAction, Role, Skill, SkillIntent, SkillStatus, SkillTeams, Team } from '../../types';
+ import { sameSide } from './Allegiance';
+ 
+ type HitActionKind = HitAction['action'];
+@@ -93,8 +93,8 @@ export function hasIntentIn(skill: Skill, intents: ReadonlySet<SkillIntent>): bo
+ }
+ 
+ /** 出手時施法者自己怎麼位移（讀 onCast）：TOWARD＝往目標去（DASH 突進、BLINK 瞬移到目標身邊）、BACK＝往遠離目標的方向後撤（RETREAT）、null＝不動 */
+-export type CastMotion = 'TOWARD' | 'BACK';
+-export function castMotion(skill: Pick<Skill, 'onCast'>): CastMotion | null {
++type CastMotion = 'TOWARD' | 'BACK';
++function castMotion(skill: Pick<Skill, 'onCast'>): CastMotion | null {
+     for (const a of skill.onCast ?? []) {
+         if (a.action === 'DASH' || a.action === 'BLINK') return 'TOWARD';
+         if (a.action === 'RETREAT') return 'BACK';
+@@ -119,3 +119,19 @@ export function isSkillTarget(skill: Skill, source: Parameters<typeof sameSide>[
+     const teams = skillTeams(skill);
+     return teams === 'ANY' || (teams === 'ENEMY') === !sameSide(unit, source);
+ }
++
++/**
++ * 選目標的方式（單一定義：castTargeting 與 BTRegistry 的 OrderCast 共用，ADR 0025／0026）：
++ * - 射程 0：SELF（按一下就放；射程 0 要先判斷，避免給射程 0 的招點地面走不到而卡住）。
++ * - 機動技依出手位移（castMotion）：後撤（BACK）＝SELF；突進／瞬移（TOWARD）＝UNIT_OR_GROUND；其餘照一般規則。
++ * - 一般技能：範圍技（AOE）＝UNIT_OR_GROUND；單體＝UNIT。
++ */
++export function targetModeOf(skill: Skill): CastTargeting['mode'] {
++    if (skill.range === 0) return 'SELF';
++    if (skill.tag === 'MOBILITY') {
++        const motion = castMotion(skill);
++        if (motion === 'BACK') return 'SELF';
++        if (motion === 'TOWARD') return 'UNIT_OR_GROUND';
++    }
++    return skill.type === 'AOE' ? 'UNIT_OR_GROUND' : 'UNIT';
++}
+diff --git a/engine/presentation/VisualSystem.ts b/engine/presentation/VisualSystem.ts
+index 7223d032..9f99151b 100644
+--- a/engine/presentation/VisualSystem.ts
++++ b/engine/presentation/VisualSystem.ts
+@@ -113,7 +113,8 @@ export class VisualSystem {
+                 }
+             }
+             
+-            if (event.type === 'CAST_BREAK' && event.sourceId) {
++            // 被打斷與玩家自己取消（CAST_CANCEL，ADR 0026）都要清掉這次的詠唱序列
++            if ((event.type === 'CAST_BREAK' || event.type === 'CAST_CANCEL') && event.sourceId) {
+                 sequences.cancel(event.sourceId, vfx);
+                 // Also let Mapper handle the particles
+             }
+diff --git a/engine/presentation/hud.ts b/engine/presentation/hud.ts
+index 7bac5d02..7998135b 100644
+--- a/engine/presentation/hud.ts
++++ b/engine/presentation/hud.ts
+@@ -157,6 +157,12 @@ export class HUDSystem {
+         }
+     }
+ 
++    /** 玩家自己取消詠唱（CAST_CANCEL，ADR 0026）：詠唱字直接收掉，不做崩解或升華演出 */
++    public removeCastText(ownerId: string) {
++        const text = this.damageNumbers.find(t => t.type === 'SHOUT' && t.ownerId === ownerId && !t.isShattered);
++        if (text) text.life = 0;
++    }
++
+     /**
+      * 強制中斷文字：給予極高的向上速度與旋轉，並縮短壽命
+      * 創造出 "文字被打飛/震碎" 的視覺效果
+diff --git a/engine/presentation/visuals/EventHUDMapper.ts b/engine/presentation/visuals/EventHUDMapper.ts
+index f3838bbb..90e02bfb 100644
+--- a/engine/presentation/visuals/EventHUDMapper.ts
++++ b/engine/presentation/visuals/EventHUDMapper.ts
+@@ -54,6 +54,9 @@ export class EventHUDMapper {
+                     hud.completeCastText(event.sourceId); // 成功釋放演出
+                 }
+                 break;
++            case 'CAST_CANCEL':
++                if (event.sourceId) hud.removeCastText(event.sourceId);
++                break;
+             case 'CAST_BREAK':
+                 // 核心：觸發文字崩解，瞬間移除詠唱條
+                 if (event.sourceId) {
+diff --git a/engine/systems/combat/CombatSystem.ts b/engine/systems/combat/CombatSystem.ts
+index 9a617b23..e17c5708 100644
+--- a/engine/systems/combat/CombatSystem.ts
++++ b/engine/systems/combat/CombatSystem.ts
+@@ -1,5 +1,8 @@
+ import { COMBAT_PARAM, CAST_RULES } from '../../../constants';
+-import { activationBlock, beginWindup, castAim, commitSkill, extendInterruptLockout } from "./SkillStateMachine";
++import { activationBlock, beginWindup, cancelWindup, castAim, commitSkill, extendInterruptLockout } from "./SkillStateMachine";
++
++/** 這招開始前搖時會不會發 CAST_START（詠唱字、詠唱序列、預警格）；取消時同一個判斷決定要不要發 CAST_CANCEL */
++const announcesCast = (skill: Skill): boolean => skill.cast > 0 && skill.tag !== 'BASIC';
+ // ╔══════════════════════════════════════════════════════════╗
+ // ║  CombatSystem — 戰鬥系統 Orchestrator                   ║
+ // ║  職責：攻擊判定 / 傷害計算 / 技能效果觸發                ║
+@@ -59,7 +62,7 @@ export class CombatSystem {
+             const targetId = aim ? aim.id : (a.targetHex ? `ground-${a.targetHex.q},${a.targetHex.r}` : undefined);
+ 
+             // sourceId 必須傳遞，供 HUD 綁定文字
+-            if (skill.cast > 0 && skill.tag !== 'BASIC') {
++            if (announcesCast(skill)) {
+                 // [FIX] Caching impact area for performance optimization in telegraph rendering
+                 const targetHex = a.targetHex || (aim ? {q: aim.q, r: aim.r} : {q: a.q, r: a.r});
+                 a.currentTelegraph = engine.movement.targeting.getImpactArea(a, targetHex, skill, engine);
+@@ -78,6 +81,18 @@ export class CombatSystem {
+         return NodeState.RUNNING;
+     }
+ 
++    /**
++     * 玩家自己取消前搖（ADR 0026）：走狀態機的 CANCEL 邊（不進冷卻、不設鎖定；非奧義不扣魔，奧義已逐步扣掉的魔力不退）；
++     * 有發過 CAST_START 的招再發 CAST_CANCEL，讓詠唱字與詠唱序列收掉（不演「被打斷」）。
++     */
++    public cancelCast(a: Agent, engine: GameEngine): void {
++        const skill = a.castingSkillIdx !== -1 ? a.skills[a.castingSkillIdx] : null;
++        if (!cancelWindup(a)) return;
++        if (skill && announcesCast(skill)) {
++            engine.events.push({ type: 'CAST_CANCEL', pos: unitEventPos(a, engine), skill, sourceId: a.id });
++        }
++    }
++
+     /** `lockout`：中斷後禁止重新詠唱的秒數（_interruptCooldown 只在施法域寫入）。 */
+     public breakCast(a: Agent, engine: BreakCastContext, lockout?: number) {
+         if (a.castingSkillIdx !== -1) {
+diff --git a/engine/systems/combat/SkillStateMachine.ts b/engine/systems/combat/SkillStateMachine.ts
+index 8d73302f..e6fcca62 100644
+--- a/engine/systems/combat/SkillStateMachine.ts
++++ b/engine/systems/combat/SkillStateMachine.ts
+@@ -1,8 +1,8 @@
+ // ╔══════════════════════════════════════════════════════════╗
+ // ║  SkillStateMachine — 技能槽的狀態機                      ║
+ // ║  職責：回答「這招現在能不能放、為什麼不能」（activationBlock）║
+-// ║        並且是施法狀態欄位的唯一寫入處（前搖開始、結束、   ║
+-// ║        扣魔進冷卻、被打斷的懲罰）。                       ║
++// ║        並且是施法狀態欄位的唯一寫入處（前搖開始、推進與   ║
++// ║        奧義逐步扣魔、結束、主動取消、結算進冷卻、打斷懲罰）║
+ // ║  [ARCH] 狀態機管「這招做到哪」；AI_MODE_GRAPH 管「單位想  ║
+ // ║  做什麼」。AI 只問 activationBlock 和呼叫施放，不直接判斷  ║
+ // ║  冷卻、魔力或控制。階段由 castingSkillIdx 與 curCDs 推導，║
+@@ -19,15 +19,16 @@ import { CAST_LOCKOUT, CAST_RULES, COMBAT_PARAM } from "../../../constants";
+ 
+ export type SkillPhase = 'READY' | 'WINDUP' | 'COOLDOWN';
+ 
+-export type SkillTrigger = 'ACTIVATE' | 'RESOLVE' | 'INTERRUPT' | 'CD_DONE';
++export type SkillTrigger = 'ACTIVATE' | 'RESOLVE' | 'INTERRUPT' | 'CANCEL' | 'CD_DONE';
+ 
+-/** 合法的轉移。冷卻剩極短時（容差內）可以直接開始下一次前搖；被打斷的普攻沒有冷卻懲罰，回到就緒 */
++/** 合法的轉移。冷卻剩極短時（容差內）可以直接開始下一次前搖；被打斷的普攻或玩家主動取消沒有冷卻懲罰，回到就緒 */
+ export const SKILL_PHASE_EDGES: readonly { from: SkillPhase; to: SkillPhase; on: SkillTrigger }[] = [
+     { from: 'READY', to: 'WINDUP', on: 'ACTIVATE' },
+     { from: 'COOLDOWN', to: 'WINDUP', on: 'ACTIVATE' },
+     { from: 'WINDUP', to: 'COOLDOWN', on: 'RESOLVE' },
+     { from: 'WINDUP', to: 'COOLDOWN', on: 'INTERRUPT' },
+     { from: 'WINDUP', to: 'READY', on: 'INTERRUPT' },
++    { from: 'WINDUP', to: 'READY', on: 'CANCEL' },
+     { from: 'COOLDOWN', to: 'READY', on: 'CD_DONE' },
+ ];
+ 
+@@ -38,6 +39,33 @@ export function skillPhase(a: Agent, idx: number): SkillPhase {
+ 
+ export type ActivationBlock = 'NO_SKILL' | 'DEAD' | 'CONTROLLED' | 'SILENCED' | 'ROOTED' | 'BUSY' | 'RECOVERY' | 'COOLDOWN' | 'MANA';
+ 
++/** 這招是不是在前搖中逐步扣魔（ADR 0026：奧義；扣魔、結算與魔力檢查共用這一個判斷）。 */
++function drainsManaDuringWindup(skill: Skill): boolean {
++    return skill.tag === 'ULT';
++}
++
++/** 冷卻或魔力不足的單一判斷（activationBlock 與 playerCastRefusal 共用，不另寫一份）。 */
++function resourceBlock(a: Agent, idx: number): 'COOLDOWN' | 'MANA' | null {
++    const skill = a.skills[idx];
++    if (!skill) return null;
++    const isThisWindup = a.castingSkillIdx === idx;
++    if (!isThisWindup) {
++        const tolerance = skill.tag === 'BASIC' ? COMBAT_PARAM.BASIC_CD_TOLERANCE : COMBAT_PARAM.SKILL_CD_TOLERANCE;
++        if ((a.curCDs[idx] || 0) > tolerance) return 'COOLDOWN';
++    }
++    if (!(isThisWindup && drainsManaDuringWindup(skill)) && a.mp < skill.cost) return 'MANA';
++    return null;
++}
++
++/**
++ * 玩家施放指令要不要拒收、HUD 技能鈕要不要變暗（ADR 0026；UICommandSystem 與 HUD 檢視共用）：
++ * 冷卻中、魔力不足拒收；普攻的冷卻只是攻擊間隔（和 MOBA 一樣不拒收攻擊指令），不算。
++ */
++export function playerCastRefusal(a: Agent, idx: number): 'COOLDOWN' | 'MANA' | null {
++    const res = resourceBlock(a, idx);
++    return res === 'COOLDOWN' && a.skills[idx]?.tag === 'BASIC' ? null : res;
++}
++
+ /** 這招不能放的原因；null＝可以。已在前搖的那一招視為可以繼續 */
+ export function activationBlock(a: Agent, idx: number): ActivationBlock | null {
+     const skill = a.skills[idx];
+@@ -47,34 +75,42 @@ export function activationBlock(a: Agent, idx: number): ActivationBlock | null {
+     if (skill.tag !== 'BASIC' && isActionBlocked(a, 'SKILL')) return 'SILENCED';
+     // 突進、瞬移、後撤都是自己移動，被定身時不能放
+     if (skill.onCast?.length && isActionBlocked(a, 'MOVE')) return 'ROOTED';
++    const res = resourceBlock(a, idx);
++    if (res) return res;
+     if (a.castingSkillIdx !== -1 && a.castingSkillIdx !== idx) return 'BUSY';
+     if (a._castCompleteCooldown > 0 || a._interruptCooldown > 0) return 'RECOVERY';
+-    if (a.castingSkillIdx !== idx) {
+-        const tolerance = skill.tag === 'BASIC' ? COMBAT_PARAM.BASIC_CD_TOLERANCE : COMBAT_PARAM.SKILL_CD_TOLERANCE;
+-        if ((a.curCDs[idx] || 0) > tolerance) return 'COOLDOWN';
+-    }
+-    if (a.mp < skill.cost) return 'MANA';
+     return null;
+ }
+ 
++/** 前搖有效時長（起手計時與逐步扣魔共用同一算式）。 */
++function windupDuration(skill: Skill): number {
++    return Math.max(skill.cast, CAST_RULES.MIN_CAST_DURATION);
++}
++
+ /** 前搖開始 */
+ export function beginWindup(a: Agent, idx: number, skill: Skill): void {
+-    const duration = Math.max(skill.cast, CAST_RULES.MIN_CAST_DURATION);
++    const duration = windupDuration(skill);
+     a.castingSkillIdx = idx;
+     a.castTimer = duration;
+     a.castingAnimationTimer = duration;
+ }
+ 
+-/** 前搖推進；回傳前搖是否走完 */
++/** 前搖推進（逐步扣魔技能依本 tick 實際走掉的時間扣魔，扣到 0 為止）；回傳前搖是否走完 */
+ export function advanceWindup(a: Agent, dt: number): boolean {
++    const skill = a.castingSkillIdx !== -1 ? a.skills[a.castingSkillIdx] : null;
++    if (skill && drainsManaDuringWindup(skill) && skill.cost > 0) {
++        const elapsed = Math.max(0, Math.min(dt, a.castTimer));
++        a.mp = Math.max(0, a.mp - (skill.cost * elapsed) / windupDuration(skill));
++    }
+     a.castTimer -= dt;
+     if (a.castingAnimationTimer > 0) a.castingAnimationTimer -= dt;
+     return a.castTimer <= 0;
+ }
+ 
+-/** 前搖走完：扣魔、回魔、進冷卻 */
++/** 前搖走完：非逐步扣魔技能一次扣魔，所有技能照舊回魔（gain）並進冷卻 */
+ export function commitSkill(a: Agent, idx: number, skill: Skill): void {
+-    a.mp = Math.min(a.maxMp, Math.max(0, a.mp - skill.cost + skill.gain));
++    const cost = drainsManaDuringWindup(skill) ? 0 : skill.cost;
++    a.mp = Math.min(a.maxMp, Math.max(0, a.mp - cost + skill.gain));
+     // BASIC attacks do not have a mandatory 0.3s floor CD
+     const minCd = skill.tag === 'BASIC' ? CAST_RULES.MIN_BASIC_RETRY_CD : CAST_RULES.MIN_SKILL_RETRY_CD;
+     a.curCDs[idx] = Math.max(skill.cd ?? 0, minCd);
+@@ -102,6 +138,14 @@ export function endWindup(a: Agent, completed: boolean): void {
+     a.castTarget = null;
+ }
+ 
++/** 玩家主動取消前搖（ADR 0026，WINDUP → READY on CANCEL）：不進冷卻、不設中斷鎖定、不寫被打斷紀錄；非奧義不扣魔，奧義在前搖中已逐步扣掉的魔力不退。 */
++export function cancelWindup(a: Agent): boolean {
++    if (a.castingSkillIdx === -1) return false;
++    endWindup(a, false);
++    a.currentTelegraph = null;
++    return true;
++}
++
+ /**
+  * 選招時指定施法目標（契約 G2）：對友軍施法填友軍，其他情況填 null。
+  * 前搖中不改：施法目標在施法開始時定下，結束或被打斷時由 endWindup 清掉；
+diff --git a/engine/systems/movement/MovementSystem.ts b/engine/systems/movement/MovementSystem.ts
+index 86c9a7a3..dd2507e1 100644
+--- a/engine/systems/movement/MovementSystem.ts
++++ b/engine/systems/movement/MovementSystem.ts
+@@ -67,6 +67,11 @@ export class MovementSystem {
+         return HexUtils.dist(goal, targetHex) <= this.targeting.getEffectiveRange(goal, targetHex.q, targetHex.r, range, spatial);
+     }
+ 
++    /** 解除尋路節流（ADR 0026：玩家新指令立即換路，不受 REPATH_MIN_S 限制；nextRepathAt 唯一寫入者）。 */
++    public allowImmediateRepath(a: Agent): void {
++        a.nextRepathAt = 0;
++    }
++
+     /** 脫困：朝鄰格走一步，不檢查爬升（只有 UNSTICK 用；一般移動一律走尋路）。 */
+     public forceStep(a: Agent, cell: Hex): void {
+         a.path = [cell];
+diff --git a/engine/systems/ui/UICommandSystem.ts b/engine/systems/ui/UICommandSystem.ts
+index 5a252c18..ff77747f 100644
+--- a/engine/systems/ui/UICommandSystem.ts
++++ b/engine/systems/ui/UICommandSystem.ts
+@@ -1,6 +1,6 @@
+ import { GameEngine } from '../../game';
+ import { UICommand, Role, Team } from '../../../types';
+-import type { GameCommand } from '../../../types';
++import type { Agent, GameCommand, Order } from '../../../types';
+ import { isDeferredWhileRunning, isSimNeutral, isViewCommand } from '../../core/CommandQueue';
+ import { UI_SETTINGS } from '../../../constants';
+ import { HexUtils } from '../../utils';
+@@ -12,9 +12,10 @@ import { buildSkillUpdate, isSkillEditableField } from '../../../data/ui/skillEd
+ import { querySpawnableHexes } from './editorQueries';
+ import { isCastTarget } from './castTargeting';
+ import { captureMatch, restoreMatch } from '../../core/MatchSnapshot';
+-import { issueOrder, clearOrder } from '../../core/Orders';
++import { issueOrder, clearOrder, orderInterrupts } from '../../core/Orders';
+ import { sameSide } from '../../core/Allegiance';
+ import { stopMovement } from '../movement/MotionCommands';
++import { playerCastRefusal } from '../combat/SkillStateMachine';
+ import { UINT32_RANGE } from '../../math/rng';
+ 
+ type NumericRange = { readonly min: number; readonly max: number };
+@@ -99,6 +100,22 @@ export class UICommandSystem {
+         return agent && agent.hp > 0 && agent.controller === 'PLAYER' ? agent : null;
+     }
+ 
++    /** 套用已驗證的玩家指令（null＝ORDER_STOP）：依 Orders.orderInterrupts 統一處理打斷與立即換路（ADR 0026）。 */
++    private applyPlayerOrder(agent: Agent, order: Order | null): void {
++        const effect = orderInterrupts(agent, order);
++        if (effect.cancelWindup) this.engine.combat.cancelCast(agent, this.engine);
++        if (effect.stopMove && agent.isMoving) stopMovement(agent);
++        if (effect.repath) this.engine.movement.allowImmediateRepath(agent);
++        if (order === null) {
++            clearOrder(agent);
++            // 停下時保留一個決策間隔再交回 HOLD，避免 ORDER_STOP 取消前搖當 tick 又被堅守立刻起手普攻
++            agent.aiUpdateTimer = agent.aiUpdateInterval;
++            agent.forceAiUpdate = false;
++        } else {
++            issueOrder(agent, order);
++        }
++    }
++
+     private apply(cmd: UICommand): void {
+         switch (cmd.type) {
+             case 'SET_SHAKE_TUNING': {
+@@ -510,7 +527,7 @@ export class UICommandSystem {
+                 if (!agent || !Number.isInteger(cmd.q) || !Number.isInteger(cmd.r)) break;
+                 // 目的地要是地圖上的格子，而且不是障礙物（上面站了人也收：指令留著，走得過去時才走）
+                 if (!this.engine.map.isValid(cmd.q, cmd.r) || this.engine.hasObstacle(cmd.q, cmd.r)) break;
+-                issueOrder(agent, { type: 'MOVE', q: cmd.q, r: cmd.r });
++                this.applyPlayerOrder(agent, { type: 'MOVE', q: cmd.q, r: cmd.r });
+                 break;
+             }
+ 
+@@ -518,24 +535,28 @@ export class UICommandSystem {
+                 const agent = this.playerUnit(cmd.agentId);
+                 const target = this.engine.agents.find((a) => a.id === cmd.targetId);
+                 if (!agent || !target || target.hp <= 0 || sameSide(target, agent)) break;
+-                issueOrder(agent, { type: 'ATTACK', targetId: target.id });
++                this.applyPlayerOrder(agent, { type: 'ATTACK', targetId: target.id });
+                 break;
+             }
+ 
+             case 'ORDER_CAST': {
+                 const agent = this.playerUnit(cmd.agentId);
+                 if (!agent || !Number.isInteger(cmd.slot) || cmd.slot < 0 || cmd.slot >= agent.skillIds.length || agent.skillIds[cmd.slot] === null) break;
++                // ADR 0026：冷卻中或魔力不足在驗證時拒收（與 HUD 共用 playerCastRefusal），不寫入指令、不打斷前搖
++                if (this.engine.battleStarted && playerCastRefusal(agent, cmd.slot) !== null) break;
++                let order: Order;
+                 if (cmd.targetId !== undefined) {
+                     const target = this.engine.agents.find((a) => a.id === cmd.targetId);
+                     // 「這招能點誰」和 HUD、點擊同一個判斷（castTargeting，ADR 0025）
+                     if (!target || !isCastTarget(this.engine, agent, cmd.slot, target)) break;
+-                    issueOrder(agent, { type: 'CAST', slot: cmd.slot, targetId: target.id });
++                    order = { type: 'CAST', slot: cmd.slot, targetId: target.id };
+                 } else if (cmd.q !== undefined || cmd.r !== undefined) {
+                     if (cmd.q === undefined || cmd.r === undefined || !this.engine.map.isValid(cmd.q, cmd.r)) break;
+-                    issueOrder(agent, { type: 'CAST', slot: cmd.slot, q: cmd.q, r: cmd.r });
++                    order = { type: 'CAST', slot: cmd.slot, q: cmd.q, r: cmd.r };
+                 } else {
+-                    issueOrder(agent, { type: 'CAST', slot: cmd.slot });
++                    order = { type: 'CAST', slot: cmd.slot };
+                 }
++                this.applyPlayerOrder(agent, order);
+                 // 施放指令成立＝這次瞄準結束（ADR 0025：state.aim 只在這裡寫）
+                 if (this.engine.state.aim?.agentId === agent.id) this.engine.state.aim = null;
+                 break;
+@@ -544,9 +565,7 @@ export class UICommandSystem {
+             case 'ORDER_STOP': {
+                 const agent = this.playerUnit(cmd.agentId);
+                 if (!agent) break;
+-                clearOrder(agent);
+-                if (agent.isMoving && agent.castingSkillIdx === -1) stopMovement(agent);
+-                agent.forceAiUpdate = true;
++                this.applyPlayerOrder(agent, null);
+                 break;
+             }
+ 
+diff --git a/engine/systems/ui/castTargeting.ts b/engine/systems/ui/castTargeting.ts
+index bedfab8c..9b2b5a4d 100644
+--- a/engine/systems/ui/castTargeting.ts
++++ b/engine/systems/ui/castTargeting.ts
+@@ -12,7 +12,7 @@
+ import type { GameEngine } from '../../game';
+ import type { Agent } from '../../core/Agent';
+ import type { CastTargeting, Skill } from '../../../types';
+-import { skillTeams, isSkillTarget, castMotion } from '../../core/SkillQueries';
++import { skillTeams, isSkillTarget, targetModeOf } from '../../core/SkillQueries';
+ 
+ /** 主角第 slot 槽的技能；槽位不合法或空著是 null */
+ function slotSkill(engine: GameEngine, hero: Agent, slot: number): Skill | null {
+@@ -21,26 +21,9 @@ function slotSkill(engine: GameEngine, hero: Agent, slot: number): Skill | null
+     return id ? engine.skillDB.find((s) => s.id === id) ?? null : null;
+ }
+ 
+-/**
+- * 選目標的方式：射程 0 對自己（按一下就放）；範圍技可點地面；其他點單位。
+- * 機動技依出手時實際怎麼動（castMotion，使用者 2026-11-24 選）：往目標去（突進、瞬移）＝可點地面；
+- * 後撤＝按一下就放（退的方向由引擎依威脅決定，和點哪裡無關）；不動自己的（鉤拉、擊退）照一般規則，
+- * 單體只能點單位（點地面等於對空地放）。
+- * 射程 0 要先判斷：施放指令要站上那一格才放，給射程 0 的招點地面會走不到而一直卡著。
+- */
+-function targetModeOf(skill: Skill): CastTargeting['mode'] {
+-    if (skill.range === 0) return 'SELF';
+-    if (skill.tag === 'MOBILITY') {
+-        const motion = castMotion(skill);
+-        if (motion === 'BACK') return 'SELF';
+-        if (motion === 'TOWARD') return 'UNIT_OR_GROUND';
+-    }
+-    return skill.type === 'AOE' ? 'UNIT_OR_GROUND' : 'UNIT';
+-}
+-
+ /**
+  * 主角第 slot 槽現在的選目標規則；那一槽沒有技能（或 slot 超出範圍）是 null。
+- *  - 射程 0 的技能與後撤類機動技：SELF；範圍技（type AOE）與往目標位移的機動技：UNIT_OR_GROUND；其他：UNIT。
++ *  - 選目標方式一律讀 SkillQueries.targetModeOf（與 BTRegistry.OrderCast 同一定義）。
+  *  - unitIds：活著、還在場上、陣營符合 teams 的單位（ENEMY 不含自己；ALLY、ANY 含自己），依 engine.agents 的順序。
+  */
+ export function queryCastTargeting(engine: GameEngine, hero: Agent, slot: number): CastTargeting | null {
+diff --git a/engine/systems/ui/tapIntent.ts b/engine/systems/ui/tapIntent.ts
+index ef48f1aa..2829914b 100644
+--- a/engine/systems/ui/tapIntent.ts
++++ b/engine/systems/ui/tapIntent.ts
+@@ -1,9 +1,12 @@
+ // ╔══════════════════════════════════════════════════════════╗
+-// ║  tapIntent — 一次點擊要做什麼（契約 G3 的輸入規則）        ║
+-// ║  職責：把「選取中的單位＋點到的格子與單位」翻成意圖：選取、 ║
+-// ║        下指令、或不動作。純函式，只讀引擎、不送指令。      ║
+-// ║  上游：hooks/useGameInput.ts（選取工具的點擊；指令由它送）。║
+-// ║  [ARCH] 規則只寫在這裡，輸入層不自己判斷敵我或能不能走。   ║
++// ║  tapIntent — 指標手勢與點擊意圖（契約 G3、ADR 0026 K3/K4）║
++// ║  職責：決定單指／多指指標手勢（pointerGesture、            ║
++// ║        multiPointerGesture），以及把「選取中的單位＋游標   ║
++// ║        位置」翻成意圖：選取、下指令（含 Quick Cast、技能鈕 ║
++// ║        拖曳放開 resolveSkillDrop）、或不動作。純函式只讀。 ║
++// ║  上游：hooks/useGameInput.ts、PlayHUD（照回傳分派，        ║
++// ║        不自行判斷）。                                      ║
++// ║  [ARCH] 規則只寫在這裡，輸入層不自己判斷按鍵、指數、敵我。 ║
+ // ╚══════════════════════════════════════════════════════════╝
+ 
+ import type { GameEngine } from '../../game';
+@@ -12,6 +15,68 @@ import type { Hex, UICommand } from '../../../types';
+ import { sameSide } from '../../core/Allegiance';
+ import { queryCastTargeting, isCastTarget } from './castTargeting';
+ 
++/**
++ * 指標按下時輸入層要走的手勢分支（ADR 0026 K3、K4）
++ * - ORDER_ON_UP（K4，PLAY 觸控）：單指放開時在放開位置下令（resolveTap 用放開位置的格子與單位）；滑動不拖鏡頭。
++ */
++export type PointerGesture = 'ORDER_ON_DOWN' | 'ORDER_ON_UP' | 'TAP_ON_UP' | 'CAMERA' | 'CAMERA_OR_CANCEL' | 'IGNORE';
++
++/**
++ * 同時按著兩根以上指標時要做什麼（ADR 0026 K4）：
++ * - CAMERA_TWO_FINGER：兩指拖曳平移鏡頭（CAMERA_PAN，位移取兩指中點）；捏合縮放沿用 hooks/useCameraControl.ts，不另做。
++ * - CANCEL：取消還沒送出的單指動作（不下令、不拖），直到所有指標放開。
++ */
++export type MultiPointerGesture = 'CAMERA_TWO_FINGER' | 'CANCEL';
++
++/** 技能鈕拖曳放開時的意圖（ADR 0026 K4）：施放、改成一般瞄準（停在該槽）、或取消瞄準 */
++export type SkillDropIntent =
++    | { kind: 'ORDER'; command: Extract<UICommand, { type: 'ORDER_CAST' }> }
++    | { kind: 'AIM' }
++    | { kind: 'CANCEL' };
++
++/** 滑鼠按鍵編號（PointerEvent.button） */
++const MOUSE_BUTTON_LEFT = 0;
++const MOUSE_BUTTON_MIDDLE = 1;
++const MOUSE_BUTTON_RIGHT = 2;
++
++/**
++ * 這個指標的這一顆鍵按下要做什麼（ADR 0026 K3、K4）：
++ * - PLAY 模式觸控：單指放開時在放開位置下令（ORDER_ON_UP），滑動不拖鏡頭。
++ * - 觸控筆與非 PLAY 觸控：照舊放開才判斷（TAP_ON_UP）。
++ * - PLAY 模式滑鼠：左鍵按下就下令、中鍵拖鏡頭、右鍵拖鏡頭或點一下取消瞄準、其他鍵不處理。
++ * - 非 PLAY 滑鼠（手動、編輯、展示）：左鍵照舊放開才判斷、其他鍵不處理。
++ */
++export function pointerGesture(isPlay: boolean, pointerType: string, button: number): PointerGesture {
++    if (pointerType !== 'mouse') return isPlay && pointerType === 'touch' ? 'ORDER_ON_UP' : 'TAP_ON_UP';
++    if (isPlay) {
++        if (button === MOUSE_BUTTON_LEFT) return 'ORDER_ON_DOWN';
++        if (button === MOUSE_BUTTON_MIDDLE) return 'CAMERA';
++        if (button === MOUSE_BUTTON_RIGHT) return 'CAMERA_OR_CANCEL';
++        return 'IGNORE';
++    }
++    return button === MOUSE_BUTTON_LEFT ? 'TAP_ON_UP' : 'IGNORE';
++}
++
++/**
++ * 同時按著 activeCount 根指標時要做什麼（ADR 0026 K4）：
++ * 只有 PLAY 模式觸控且剛好兩指回傳 CAMERA_TWO_FINGER（平移鏡頭），其他一律 CANCEL。
++ */
++export function multiPointerGesture(isPlay: boolean, pointerType: string, activeCount: number): MultiPointerGesture {
++    return isPlay && pointerType === 'touch' && activeCount === 2 ? 'CAMERA_TWO_FINGER' : 'CANCEL';
++}
++
++/**
++ * 技能鈕拖曳放開（ADR 0026 K4）：onBoard＝放開位置在戰場畫布上（不在按鈕或其他介面上）。
++ * 不在畫布上或不能接指令＝CANCEL；在畫布上時呼叫 resolveQuickCast，有合法目標＝ORDER，沒有＝AIM。
++ */
++export function resolveSkillDrop(engine: GameEngine, selected: Agent | null, slot: number, hex: Hex | null, tapped: Agent | null, onBoard: boolean): SkillDropIntent {
++    if (!onBoard || !canTakeOrders(engine, selected)) return { kind: 'CANCEL' };
++    const intent = resolveQuickCast(engine, selected, slot, hex, tapped);
++    return intent.kind === 'ORDER' && intent.command.type === 'ORDER_CAST'
++        ? { kind: 'ORDER', command: intent.command }
++        : { kind: 'AIM' };
++}
++
+ export type TapIntent =
+     /** 選取這個單位；null＝取消選取 */
+     | { kind: 'SELECT'; agent: Agent | null }
+@@ -29,6 +94,21 @@ function canTakeOrders(engine: GameEngine, unit: Agent | null): unit is Agent {
+         && engine.agents.includes(unit);
+ }
+ 
++/** 瞄準中與 Quick Cast 共用的施放判定：對指定技能槽把格子與單位翻成 ORDER_CAST 或 NONE。 */
++function resolveAimCast(engine: GameEngine, caster: Agent, slot: number, hex: Hex | null, tapped: Agent | null): TapIntent {
++    const targeting = queryCastTargeting(engine, caster, slot);
++    if (!targeting) return { kind: 'NONE' };
++    if (tapped) {
++        return isCastTarget(engine, caster, slot, tapped)
++            ? { kind: 'ORDER', command: { type: 'ORDER_CAST', agentId: caster.id, slot, targetId: tapped.id } }
++            : { kind: 'NONE' };
++    }
++    if (targeting.mode === 'UNIT_OR_GROUND' && hex && engine.map.isValid(hex.q, hex.r) && !engine.hasObstacle(hex.q, hex.r)) {
++        return { kind: 'ORDER', command: { type: 'ORDER_CAST', agentId: caster.id, slot, q: hex.q, r: hex.r } };
++    }
++    return { kind: 'NONE' };
++}
++
+ /**
+  * 選取中的單位是玩家控制的：點敵人＝攻擊、點空地＝移動、點自己或其他不是敵人的單位＝選取它、
+  * 點到地圖外或障礙物＝不動作。
+@@ -45,17 +125,7 @@ export function resolveTap(engine: GameEngine, selected: Agent | null, hex: Hex
+ 
+     const aim = engine.state.aim;
+     if (aim !== null && aim.agentId === selected.id) {
+-        const targeting = queryCastTargeting(engine, selected, aim.slot);
+-        if (!targeting) return { kind: 'NONE' };
+-        if (tapped) {
+-            return isCastTarget(engine, selected, aim.slot, tapped)
+-                ? { kind: 'ORDER', command: { type: 'ORDER_CAST', agentId: selected.id, slot: aim.slot, targetId: tapped.id } }
+-                : { kind: 'NONE' };
+-        }
+-        if (targeting.mode === 'UNIT_OR_GROUND' && hex && engine.map.isValid(hex.q, hex.r) && !engine.hasObstacle(hex.q, hex.r)) {
+-            return { kind: 'ORDER', command: { type: 'ORDER_CAST', agentId: selected.id, slot: aim.slot, q: hex.q, r: hex.r } };
+-        }
+-        return { kind: 'NONE' };
++        return resolveAimCast(engine, selected, aim.slot, hex, tapped);
+     }
+ 
+     if (tapped) {
+@@ -72,6 +142,15 @@ export function resolveTap(engine: GameEngine, selected: Agent | null, hex: Hex
+     return { kind: 'NONE' };
+ }
+ 
++/**
++ * Quick Cast（ADR 0026 K3）：按技能鍵時直接對游標下施放；不修改 engine.state.aim。
++ * 與瞄準中的 resolveTap 共用 resolveAimCast；不能接指令的單位回 NONE。
++ */
++export function resolveQuickCast(engine: GameEngine, selected: Agent | null, slot: number, hex: Hex | null, tapped: Agent | null): TapIntent {
++    if (!canTakeOrders(engine, selected)) return { kind: 'NONE' };
++    return resolveAimCast(engine, selected, slot, hex, tapped);
++}
++
+ /**
+  * 游標停在這裡時要標的格子（給戰場的滑過格、範圍預覽與目標圈）。
+  * 沒在瞄準：游標所在的格子（地圖外是 null）。瞄準中：這時點下去會施放的位置——點到的單位所在的格子
+diff --git a/engine/systems/ui/views/play.ts b/engine/systems/ui/views/play.ts
+index 636aa657..b079d894 100644
+--- a/engine/systems/ui/views/play.ts
++++ b/engine/systems/ui/views/play.ts
+@@ -11,7 +11,7 @@
+ 
+ import type { CastTargeting, Role, Skill } from '../../../../types';
+ import type { GameEngine } from '../../../game';
+-import { activationBlock, type ActivationBlock } from '../../combat/SkillStateMachine';
++import { activationBlock, playerCastRefusal, type ActivationBlock } from '../../combat/SkillStateMachine';
+ import { queryCastTargeting } from '../castTargeting';
+ import { roleSkills } from '../../../core/SkillQueries';
+ import { PLAY_HERO_TEAM } from '../../match/Deployment';
+@@ -47,6 +47,8 @@ export interface HeroSkillSlotView {
+     readonly teams: CastTargeting['teams'];
+     /** 現在放不放得出來；不能放時的原因（SkillStateMachine.activationBlock，和 AI 同一個判斷） */
+     readonly block: ActivationBlock | null;
++    /** 按了會被拒收的原因（SkillStateMachine.playerCastRefusal，和 ORDER_CAST 驗證同一個判斷，ADR 0026）；技能鈕依它變暗與提示 */
++    readonly refusal: 'COOLDOWN' | 'MANA' | null;
+     /** 冷卻剩幾成（0＝好了、1＝剛放） */
+     readonly cooldownFrac: number;
+     /** 技能圖示（SkillIcon 讀這兩個；HUD 技能鈕只放圖示，名稱放提示） */
+@@ -83,8 +85,9 @@ export function selectHeroBar(engine: GameEngine): HeroBarView | null {
+         if (!skill || !targeting) return;
+         // 開戰前 skills 還是空的：activationBlock 讀 skills，開戰後才有意義
+         const block = engine.battleStarted ? activationBlock(hero, slot) : null;
++        const refusal = engine.battleStarted ? playerCastRefusal(hero, slot) : null;
+         const cooldownFrac = skill.cd > 0 ? quantize(Math.min(1, Math.max(0, (hero.curCDs[slot] || 0) / skill.cd))) : 0;
+-        slots.push({ slot, skillId: skill.id, name: skill.name, tag: skill.tag, mode: targeting.mode, teams: targeting.teams, block, cooldownFrac, visual: skill.visual, color: skill.color });
++        slots.push({ slot, skillId: skill.id, name: skill.name, tag: skill.tag, mode: targeting.mode, teams: targeting.teams, block, refusal, cooldownFrac, visual: skill.visual, color: skill.color });
+     });
+     const aim = engine.state.aim;
+     const view: HeroBarView = {
+diff --git a/hooks/useCameraControl.ts b/hooks/useCameraControl.ts
+index 53641d50..da6d7b7d 100644
+--- a/hooks/useCameraControl.ts
++++ b/hooks/useCameraControl.ts
+@@ -15,7 +15,7 @@ export function wheelZoomFactor(deltaY: number, deltaMode: number): number {
+     return Math.exp(-pixels * Math.log(config.wheelFactor) / config.wheelPixels);
+ }
+ 
+-/** 手動縮放持續保留；雙擊／短距離雙點交還導播。 */
++/** 手動縮放持續保留；雙擊／短距離雙點交還導播（PLAY 模式不做：連點是下令，ADR 0026）。 */
+ export const useCameraControl = ({ canvasRef, onZoom, engine }: CameraControlProps) => {
+     const lastPinchDist = useRef(0);
+ 
+@@ -25,7 +25,10 @@ export const useCameraControl = ({ canvasRef, onZoom, engine }: CameraControlPro
+         const config = UI_SETTINGS.CAMERA_ZOOM;
+         let tap: { x: number; y: number; time: number } | null = null;
+         let lastTap: { x: number; y: number; time: number } | null = null;
++        // PLAY 模式連點兩下是連續下令，不交還導播；縮放用滾輪／捏合自己調
++        const tapResetsZoom = () => !engine.matchFlow?.isPlay;
+         const resetZoom = () => engine.bus.emit('UI_COMMAND', { type: 'CAMERA_RESET_ZOOM' });
++        const onDblClick = () => { if (tapResetsZoom()) resetZoom(); };
+         const onWheel = (e: WheelEvent) => {
+             e.preventDefault();
+             if (e.deltaY !== 0) onZoom(wheelZoomFactor(e.deltaY, e.deltaMode));
+@@ -61,7 +64,7 @@ export const useCameraControl = ({ canvasRef, onZoom, engine }: CameraControlPro
+                 const t = e.changedTouches[0];
+                 if (e.timeStamp - tap.time <= config.tapMaxMs &&
+                     Math.hypot(t.clientX - tap.x, t.clientY - tap.y) <= config.tapDistance) {
+-                    if (lastTap && e.timeStamp - lastTap.time <= config.doubleTapMs &&
++                    if (tapResetsZoom() && lastTap && e.timeStamp - lastTap.time <= config.doubleTapMs &&
+                         Math.hypot(t.clientX - lastTap.x, t.clientY - lastTap.y) <= config.tapDistance) {
+                         e.preventDefault();
+                         resetZoom();
+@@ -73,14 +76,14 @@ export const useCameraControl = ({ canvasRef, onZoom, engine }: CameraControlPro
+         };
+         const onTouchCancel = () => { tap = lastTap = null; lastPinchDist.current = 0; };
+         cvs.addEventListener('wheel', onWheel, { passive: false });
+-        cvs.addEventListener('dblclick', resetZoom);
++        cvs.addEventListener('dblclick', onDblClick);
+         cvs.addEventListener('touchstart', onTouchStart, { passive: false });
+         cvs.addEventListener('touchmove', onTouchMove, { passive: false });
+         cvs.addEventListener('touchend', onTouchEnd, { passive: false });
+         cvs.addEventListener('touchcancel', onTouchCancel);
+         return () => {
+             cvs.removeEventListener('wheel', onWheel);
+-            cvs.removeEventListener('dblclick', resetZoom);
++            cvs.removeEventListener('dblclick', onDblClick);
+             cvs.removeEventListener('touchstart', onTouchStart);
+             cvs.removeEventListener('touchmove', onTouchMove);
+             cvs.removeEventListener('touchend', onTouchEnd);
+diff --git a/hooks/useGameInput.ts b/hooks/useGameInput.ts
+index 03b0c41a..8d26813a 100644
+--- a/hooks/useGameInput.ts
++++ b/hooks/useGameInput.ts
+@@ -1,7 +1,18 @@
+ 
++// ╔══════════════════════════════════════════════════════════╗
++// ║  useGameInput — 畫布指標輸入分派（契約 G3、ADR 0026 K3/K4）║
++// ║  職責：收畫布 pointer 事件，照 tapIntent.pointerGesture／   ║
++// ║        multiPointerGesture 分派手勢（PLAY 滑鼠左鍵按下下令、║
++// ║        中／右鍵拖鏡頭、右鍵點一下取消瞄準；PLAY 觸控單指放  ║
++// ║        開下令、兩指中點平移鏡頭、第二指取消單指指令；其餘   ║
++// ║        照舊放開才判斷），只轉送 UI_COMMAND，並透過         ║
++// ║        playPointerRef 提供 Quick Cast 與技能鈕拖曳查詢。    ║
++// ║  上游：components/GameCanvas.tsx                          ║
++// ╚══════════════════════════════════════════════════════════╝
++
+ import { useRef, useEffect, MutableRefObject, useState, useCallback } from 'react';
+ import { GameEngine, Agent } from '../engine/game';
+-import { ToolType, Hex, Team, Role, BodyTypeId } from '../types';
++import { ToolType, Hex, Team, Role, BodyTypeId, type UICommand } from '../types';
+ import { HexUtils, Vector } from '../engine/utils';
+ import { GameRenderer } from '../engine/renderer';
+ import { GAME_INPUT_PARAM } from '../constants';
+@@ -15,7 +26,7 @@ import {
+     queryWorldAtScreenPoint,
+ } from '../engine/systems/ui/editorQueries';
+ import { pickAgentAt } from './pickAgentAt';
+-import { resolveTap, hoverHexOf } from '../engine/systems/ui/tapIntent';
++import { pointerGesture, multiPointerGesture, resolveTap, resolveQuickCast, resolveSkillDrop, hoverHexOf, type PointerGesture, type SkillDropIntent, type TapIntent } from '../engine/systems/ui/tapIntent';
+ 
+ /** 編輯模式拖曳中的障礙物（pointerdown 建立，pointermove 補齊投影欄位）。 */
+ export interface DraggedObstacle {
+@@ -44,16 +55,25 @@ interface GameInputProps {
+     /** 目前選取的單位：它是玩家控制的話，點擊會變成指令（契約 G3） */
+     selectedAgent: Agent | null;
+     onSelect: (a: Agent | null) => void;
++    /** PLAY 輸入埠（ADR 0026 K3、K4）：填入 Quick Cast、技能鈕拖曳預覽與放開結算 */
++    playPointerRef?: MutableRefObject<PlayPointerPort | null>;
+ }
+-type InteractionMode = 'IDLE' | 'DOWN' | 'DRAG_UNIT' | 'DRAG_OBS' | 'PAINT' | 'PAN';
++type InteractionMode = 'IDLE' | 'DOWN' | 'ORDER_UP' | 'ORDERED' | 'CAMERA_DOWN' | 'TWO_FINGER_PAN' | 'DRAG_UNIT' | 'DRAG_OBS' | 'PAINT' | 'PAN';
+ /** 指標事件裡取格子與單位要用的部分（PointerEvent 或最後一次記下的位置） */
+ type PointerSample = Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>;
++/** PLAY 輸入埠（ADR 0026 K3、K4）：由 useGameInput 填入、App 持有、PlayHUD 讀取 */
++export interface PlayPointerPort {
++    quickCast(slot: number): UICommand | null;
++    hoverAt(p: PointerSample | null): void;
++    dropSkill(slot: number, p: PointerSample): SkillDropIntent;
++}
+ 
+ export const useGameInput = (props: GameInputProps) => {
+-    const { canvasRef, engine, rendererRef, cameraRef, tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent, onSelect } = props;
++    const { canvasRef, engine, rendererRef, cameraRef, tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent, onSelect, playPointerRef } = props;
+     const [pressedAgent, setPressedAgent] = useState<Agent | null>(null);
+     const [draggedObstacle, setDraggedObstacle] = useState<DraggedObstacle | null>(null);
+     const interactionMode = useRef<InteractionMode>('IDLE');
++    const activeGestureRef = useRef<PointerGesture>('IGNORE');
+     const lastPointerPos = useRef<{x: number, y: number} | null>(null);
+     const pressStartPos = useRef<{x: number, y: number} | null>(null);
+     const lastPaintHex = useRef<string>("");
+@@ -62,7 +82,7 @@ export const useGameInput = (props: GameInputProps) => {
+     const hoveredHexRef = useRef<Hex | null>(null);
+     /** 最後一個滑鼠指標位置（觸控沒有懸停：放開、離開畫布就清掉）；瞄準中每幀用它重算游標格（refreshHover） */
+     const lastHoverPointerRef = useRef<PointerSample | null>(null);
+-    const activePointers = useRef<Set<number>>(new Set());
++    const activePointers = useRef<Map<number, { x: number; y: number }>>(new Map());
+     const cachedRectRef = useRef<DOMRect | null>(null);
+     const configRef = useRef({ tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent });
+     useEffect(() => { configRef.current = { tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent }; }, [tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent]);
+@@ -95,7 +115,7 @@ export const useGameInput = (props: GameInputProps) => {
+         const h = getHexFromEvent(p.clientX, p.clientY);
+         hoveredHexRef.current = hoverHexOf(engine, configRef.current.selectedAgent, h, () => getAgentFromEvent(p, h) ?? null);
+     };
+-    const trackHover = (e: PointerEvent) => {
++    const trackHover = (e: PointerSample) => {
+         lastHoverPointerRef.current = e.pointerType === 'touch' ? null : { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
+         resolveHover(e);
+     };
+@@ -111,21 +131,63 @@ export const useGameInput = (props: GameInputProps) => {
+         wasAimingRef.current = aiming;
+     }, []);
+ 
++    const dispatchTapIntent = (intent: TapIntent) => {
++        if (intent.kind === 'ORDER') engine.bus.emit('UI_COMMAND', intent.command);
++        else if (intent.kind === 'SELECT') onSelect(intent.agent);
++    };
++
+     const handlePointerDown = (e: PointerEvent) => {
+-        activePointers.current.add(e.pointerId);
+-        if (activePointers.current.size > 1) { interactionMode.current = 'IDLE'; return; }
+-        if (e.pointerType === 'mouse' && e.button !== 0) return;
++        activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
++        if (activePointers.current.size > 1) {
++            const cvs = canvasRef.current;
++            const multi = multiPointerGesture(Boolean(engine.matchFlow?.isPlay), e.pointerType, activePointers.current.size);
++            if (multi === 'CAMERA_TWO_FINGER') {
++                cvs?.setPointerCapture(e.pointerId);
++                interactionMode.current = 'TWO_FINGER_PAN';
++            } else {
++                interactionMode.current = 'IDLE';
++            }
++            activeGestureRef.current = 'IGNORE';
++            hoveredHexRef.current = null;
++            lastHoverPointerRef.current = null;
++            return;
++        }
++        const gesture = pointerGesture(Boolean(engine.matchFlow?.isPlay), e.pointerType, e.button);
++        // 不處理的鍵不 capture，在畫布外放開時收不到 pointerup：不記進 activePointers，否則懸停格會停更新
++        if (gesture === 'IGNORE') { activePointers.current.delete(e.pointerId); return; }
+         const cvs = canvasRef.current;
+         if (!cvs) return;
++        if (gesture === 'CAMERA') e.preventDefault();
+         cachedRectRef.current = cvs.getBoundingClientRect();
+         const rect = cachedRectRef.current;
+         const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+         pressStartPos.current = { x: sx, y: sy };
+         lastPointerPos.current = { x: sx, y: sy };
+         lastPaintHex.current = "";
++        activeGestureRef.current = gesture;
++        cvs.setPointerCapture(e.pointerId);
++
++        if (gesture === 'CAMERA' || gesture === 'CAMERA_OR_CANCEL') {
++            interactionMode.current = 'CAMERA_DOWN';
++            return;
++        }
++
++        if (gesture === 'ORDER_ON_UP') {
++            trackHover(e);
++            interactionMode.current = 'ORDER_UP';
++            return;
++        }
++
+         const h = getHexFromEvent(e.clientX, e.clientY);
+         const agent = getAgentFromEvent(e, h);
+ 
++        if (gesture === 'ORDER_ON_DOWN') {
++            trackHover(e);
++            dispatchTapIntent(resolveTap(engine, configRef.current.selectedAgent, h, agent ?? null));
++            interactionMode.current = 'ORDERED';
++            return;
++        }
++
+         if (agent) { 
+             pressedAgentRef.current = agent; 
+             setPressedAgent(agent); 
+@@ -137,18 +199,31 @@ export const useGameInput = (props: GameInputProps) => {
+             setDraggedObstacle(obj);
+         }
+         interactionMode.current = 'DOWN';
+-        cvs.setPointerCapture(e.pointerId);
+     };
+     const handlePointerMove = (e: PointerEvent) => {
+         const cvs = canvasRef.current;
+         if (!cvs) return;
+-        if (!lastPointerPos.current || activePointers.current.size > 1) {
++        const prev = activePointers.current.get(e.pointerId);
++        if (prev) activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
++        if (interactionMode.current === 'TWO_FINGER_PAN') {
++            if (activePointers.current.size === 2 && prev) {
++                const dx = (e.clientX - prev.x) / 2;
++                const dy = (e.clientY - prev.y) / 2;
++                if (dx !== 0 || dy !== 0) engine.bus.emit('UI_COMMAND', { type: 'CAMERA_PAN', dx, dy });
++            }
++            return;
++        }
++        if (!lastPointerPos.current || activePointers.current.size > 1 || (interactionMode.current === 'IDLE' && activePointers.current.size > 0)) {
+             // 尚未按過指標時也要更新懸停格（放置預覽、格子高亮）
+             if (activePointers.current.size === 0) {
+                 trackHover(e);
+             }
+             return;
+         }
++        if (interactionMode.current === 'ORDER_UP') {
++            trackHover(e);
++            return;
++        }
+         const rect = cvs.getBoundingClientRect();
+         const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+         const dx = sx - lastPointerPos.current.x, dy = sy - lastPointerPos.current.y;
+@@ -172,6 +247,11 @@ export const useGameInput = (props: GameInputProps) => {
+                 } else if (!engine.isRunning && configRef.current.tool !== ToolType.SELECT) interactionMode.current = 'PAINT';
+                 else interactionMode.current = 'PAN';
+             }
++        } else if (interactionMode.current === 'CAMERA_DOWN' && pressStartPos.current) {
++            const dist = Vector.dist(pressStartPos.current, {x: sx, y: sy});
++            if (dist > GAME_INPUT_PARAM.DRAG_DRIFT_MOUSE_PX) {
++                interactionMode.current = 'PAN';
++            }
+         }
+         if (interactionMode.current === 'PAN') { 
+             // 如果玩家手動拖曳，通知 CameraSystem 暫停自動導播 (D12: 透過 UICommand 派發)
+@@ -217,16 +297,26 @@ export const useGameInput = (props: GameInputProps) => {
+         if (e.pointerType === 'touch') { hoveredHexRef.current = null; lastHoverPointerRef.current = null; }
+         const cvs = canvasRef.current;
+         if (!cvs) return;
+-        if (interactionMode.current === 'DOWN') {
++        if (interactionMode.current === 'ORDER_UP') {
++            if (e.type === 'pointerup') {
++                const h = getHexFromEvent(e.clientX, e.clientY);
++                const agent = getAgentFromEvent(e, h) ?? null;
++                dispatchTapIntent(resolveTap(engine, configRef.current.selectedAgent, h, agent));
++            }
++        }
++        else if (interactionMode.current === 'DOWN') {
+             const currentTool = configRef.current.tool;
+             if (currentTool !== ToolType.SELECT) {
+                 const h = getHexFromEvent(e.clientX, e.clientY);
+                 if (h) executePaintAction(h);
+             } else {
+                 // 選取工具的點擊：選取、或對選取中的玩家單位下指令（規則在 resolveTap，這裡只負責送出）
+-                const intent = resolveTap(engine, configRef.current.selectedAgent, getHexFromEvent(e.clientX, e.clientY), pressedAgentRef.current);
+-                if (intent.kind === 'ORDER') engine.bus.emit('UI_COMMAND', intent.command);
+-                else if (intent.kind === 'SELECT') onSelect(intent.agent);
++                dispatchTapIntent(resolveTap(engine, configRef.current.selectedAgent, getHexFromEvent(e.clientX, e.clientY), pressedAgentRef.current));
++            }
++        }
++        else if (interactionMode.current === 'CAMERA_DOWN') {
++            if (e.type === 'pointerup' && activeGestureRef.current === 'CAMERA_OR_CANCEL' && engine.state.aim !== null) {
++                engine.bus.emit('UI_COMMAND', { type: 'SET_AIM', aim: null });
+             }
+         }
+         else if (interactionMode.current === 'DRAG_UNIT' && pressedAgentRef.current) {
+@@ -264,10 +354,11 @@ export const useGameInput = (props: GameInputProps) => {
+             }
+         }
+         interactionMode.current = 'IDLE';
++        activeGestureRef.current = 'IGNORE';
+         pressedAgentRef.current = null; setPressedAgent(null);
+         draggedObstacleRef.current = null; setDraggedObstacle(null);
+         cvs.style.cursor = 'default';
+-        cvs.releasePointerCapture(e.pointerId);
++        if (cvs.hasPointerCapture?.(e.pointerId)) cvs.releasePointerCapture(e.pointerId);
+     };
+     const executePaintAction = (h: Hex) => {
+         const { tool, winner, selectedObstacle, spawnMode, draftRole, draftBodyType, hpInput } = configRef.current;
+@@ -302,6 +393,44 @@ export const useGameInput = (props: GameInputProps) => {
+         }
+     };
+     const handlePointerLeave = () => { hoveredHexRef.current = null; lastHoverPointerRef.current = null; };
++    useEffect(() => {
++        if (!playPointerRef) return;
++        playPointerRef.current = {
++            quickCast(slot) {
++                const p = lastHoverPointerRef.current;
++                if (!p) return null;
++                const cvs = canvasRef.current;
++                if (cvs) cachedRectRef.current = cvs.getBoundingClientRect();
++                const h = getHexFromEvent(p.clientX, p.clientY);
++                const agent = getAgentFromEvent(p, h) ?? null;
++                const intent = resolveQuickCast(engine, configRef.current.selectedAgent, slot, h, agent);
++                return intent.kind === 'ORDER' ? intent.command : null;
++            },
++            hoverAt(p) {
++                if (!p) {
++                    hoveredHexRef.current = null;
++                    lastHoverPointerRef.current = null;
++                    return;
++                }
++                const cvs = canvasRef.current;
++                if (cvs) cachedRectRef.current = cvs.getBoundingClientRect();
++                trackHover(p);
++            },
++            dropSkill(slot, p) {
++                const cvs = canvasRef.current;
++                const onBoard = cvs !== null && document.elementFromPoint(p.clientX, p.clientY) === cvs;
++                if (!onBoard) return resolveSkillDrop(engine, configRef.current.selectedAgent, slot, null, null, false);
++                cachedRectRef.current = cvs.getBoundingClientRect();
++                const h = getHexFromEvent(p.clientX, p.clientY);
++                const agent = getAgentFromEvent(p, h) ?? null;
++                return resolveSkillDrop(engine, configRef.current.selectedAgent, slot, h, agent, true);
++            },
++        };
++        return () => {
++            playPointerRef.current = null;
++        };
++    }, [engine, playPointerRef]);
++
+     useEffect(() => {
+         const cvs = canvasRef.current;
+         if (!cvs) return;
+diff --git a/index.css b/index.css
+index 526357f8..e4b74bed 100644
+--- a/index.css
++++ b/index.css
+@@ -771,7 +771,7 @@
+ .play-hud-meters { grid-area: meters; display: flex; flex-direction: column; gap: var(--ui-play-gap); }
+ .play-hud-slots { grid-area: slots; display: flex; gap: var(--ui-play-gap); }
+ .play-hud-sys { grid-area: sys; display: flex; flex-direction: column; gap: var(--ui-play-gap); }
+-.play-slot { position: relative; overflow: hidden; width: var(--ui-play-slot); height: var(--ui-play-slot); flex-direction: column; gap: 0; }
++.play-slot { position: relative; overflow: hidden; width: var(--ui-play-slot); height: var(--ui-play-slot); flex-direction: column; gap: 0; touch-action: none; }
+ .play-slot-icon { width: var(--ui-play-slot-icon); height: var(--ui-play-slot-icon); }
+ .play-slot-label { position: relative; color: rgb(var(--token-fg-primary)); white-space: nowrap; }
+ .play-slot-cooldown { position: absolute; inset-inline: 0; bottom: 0; background: rgb(var(--token-surface-base) / .6); }
+diff --git a/types.ts b/types.ts
+index 64f6ce70..f76c436b 100644
+--- a/types.ts
++++ b/types.ts
+@@ -323,7 +323,7 @@ export interface SpatialHazard {
+     skill?: Skill;
+ }
+ 
+-export type GameEventType = 'STATUS_OBSERVATION' | 'DAMAGE' | 'HEAL' | 'CC_APPLIED' | 'CAST_START' | 'CAST_FINISH' | 'PROJECTILE_SPAWN' | 'PROJECTILE_HIT' | 'DEATH' | 'SPAWN' | 'VISUAL_BEAM' | 'CAST_BREAK' | 'KILL' | 'IMPACT_AOE' | 'KILL_STREAK' | 'KILL_SPREE' | 'HAZARD_SPAWN' | 'GROUND_IMPACT' | 'LAST_STAND_TRIGGERED' | 'HIT_FX';
++export type GameEventType = 'STATUS_OBSERVATION' | 'DAMAGE' | 'HEAL' | 'CC_APPLIED' | 'CAST_START' | 'CAST_FINISH' | 'PROJECTILE_SPAWN' | 'PROJECTILE_HIT' | 'DEATH' | 'SPAWN' | 'VISUAL_BEAM' | 'CAST_BREAK' | 'CAST_CANCEL' | 'KILL' | 'IMPACT_AOE' | 'KILL_STREAK' | 'KILL_SPREE' | 'HAZARD_SPAWN' | 'GROUND_IMPACT' | 'LAST_STAND_TRIGGERED' | 'HIT_FX';
+ 
+ export interface GameEvent {
+     type: GameEventType;
