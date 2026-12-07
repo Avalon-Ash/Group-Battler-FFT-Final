@@ -214,15 +214,17 @@ export class ObstacleLayer {
             const mesh = o as Mesh;
             if (!mesh.isMesh) return;
             const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+            const own = paint ? g.getAttribute('color') : undefined;
             for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
             g.applyMatrix4(mesh.matrixWorld);
-            // 每個頂點先帶上這一塊的顏色：保留材質色就取材質的 color，否則白（之後只吃 instance 顏色）
+            // 每個頂點先帶上這一塊的顏色：保留原色就取檔案的頂點色 × 材質色，否則白（之後只吃 instance 顏色）
             const paintColor = paint ? (mesh.material as MeshLambertMaterial).color : null;
             const base = new Float32Array(g.getAttribute('position').count * 3);
             for (let i = 0; i < base.length; i += 3) {
-                base[i] = paintColor?.r ?? 1;
-                base[i + 1] = paintColor?.g ?? 1;
-                base[i + 2] = paintColor?.b ?? 1;
+                const v = i / 3;
+                base[i] = (paintColor?.r ?? 1) * (own?.getX(v) ?? 1);
+                base[i + 1] = (paintColor?.g ?? 1) * (own?.getY(v) ?? 1);
+                base[i + 2] = (paintColor?.b ?? 1) * (own?.getZ(v) ?? 1);
             }
             g.setAttribute('color', new BufferAttribute(base, 3));
             parts.push(g);

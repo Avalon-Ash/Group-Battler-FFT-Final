@@ -31,8 +31,8 @@
 ## 後果
 
 - 沙漠開著開關時繪製次數 25 → 約 39（九個模型檔各一次，加陰影）。
-- 模型來自 Kenney 的 CC0 素材（`public/assets/obstacles3d/`，共約 100 KB）。
-- 其餘四個地形還沒有造形列，開著開關也照舊畫精靈。
+- 模型來自 CC0 素材（`public/assets/obstacles3d/`）：沙漠是 Kenney 的岩石與殘柱（約 100 KB）；森林是和舊精靈同四棵的 KayKit 樹，貼圖色由 `tools/assets/blender/bake_obstacle_glb.py` 烘成頂點色（約 72 KB），執行時不載貼圖。
+- 冰原、熔岩、虛空還沒有造形列，開著開關也照舊畫精靈。
 - 回退＝不帶 `?obst3d=1`。
 
 ## 證據

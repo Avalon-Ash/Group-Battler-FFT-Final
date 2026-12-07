@@ -186,7 +186,7 @@ export const R3D_TILE = {
 } as const;
 
 /** 一個障礙物造形：模型檔（R3D_OBSTACLE.DIR 之下）、立起來在 2D 畫面上的高度（世界像素，和舊精靈同一把尺）、底色 */
-/** paint＝保留模型檔自己的材質色（樹幹與樹葉不同色），color 再乘上去當整體色調；不寫＝整個造形只用 color 一色 */
+/** paint＝保留模型檔自己的顏色（頂點色 × 材質色；樹幹與樹葉不同色），color 再乘上去當整體色調；不寫＝整個造形只用 color 一色 */
 /** spread＝水平半寬可以到格寬限制（R3D_OBSTACLE.FIT）的幾倍：樹冠在單位頭上、可以伸出格外，岩石不寫（＝1，不出格） */
 export interface R3dObstacleShape { file: string; heightPx: number; color: number; paint?: true; spread?: number }
 /** 一種障礙物（SceneTheme.obstacleStyle）在四種結構角色下各用哪些造形 */
@@ -203,14 +203,23 @@ const SANDSTONE_ROCK = 0x7a6f5c;
 const SANDSTONE_RUIN = 0x8c8676;
 /** 碎石墩的底色：比岩色暗、偏地面的土色，接在地塊頂面與岩石之間 */
 const SANDSTONE_FOOT = 0x5e5c44;
-/** 森林：樹保留素材的幹色與葉色，整體乘這個色調壓掉過高的彩度；立石取偏綠的灰；樹根的土墩取地塊側面那一族的暗色 */
-const FOREST_TREE_TONE = 0xf0e8b4;
-/** 樹冠可以伸出格寬限制的倍數 */
-const TREE_SPREAD = 2.6;
-/** 樹的半埋與傾斜只有岩石的這個比例 */
+/** 森林的樹：和舊精靈同四棵（KayKit Forest Nature，tools/assets/blender/bake_obstacle_glb.py 把貼圖色烘成頂點色）；高度同 render_obstacle.py 的 TREE，寬度上限同它的 fit 1.05（R3D_OBSTACLE.FIT 的 TREE_SPREAD 倍）。色調白＝照素材原色 */
+const FOREST_TREE_TONE = 0xffffff;
+/** 舊精靈的樹用的寬度上限（render_obstacle.py TYPES.TREE.fit） */
+const TREE_SPRITE_FIT = 1.05;
+/** 模型腳印半徑上限（格外接圓半徑的比例；和舊精靈岩石的 fit 同值） */
+const OBSTACLE_FIT = 0.86;
+/** 樹冠可以到一般上限的幾倍 */
+const TREE_SPREAD = TREE_SPRITE_FIT / OBSTACLE_FIT;
+/** 樹的半埋與傾斜只有岩石的這個比例（要看得到樹幹、近乎直立） */
 const TREE_SETTLE = 0.25;
-const FOREST_STONE = 0x6f7866;
+/** 樹根的土墩：取森林地塊側面那一族的暗色 */
 const FOREST_FOOT = 0x3d4a2c;
+const forestTree = (n: number, heightPx: number): R3dObstacleShape => ({ file: `Tree_${n}_A_Color1.glb`, heightPx, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD });
+const TREE_1 = forestTree(1, 132);
+const TREE_2 = forestTree(2, 120);
+const TREE_3 = forestTree(3, 140);
+const TREE_4 = forestTree(4, 112);
 
 /**
  * 障礙物真模型（scene-design S3，開關 ?obst3d=1，預設關＝照舊走畫家橋的精靈）。
@@ -224,7 +233,7 @@ export const R3D_OBSTACLE = {
     /** 往相鄰格的落差達到幾層才算站在崖頂 */
     RIDGE_DROP_TIERS: 2,
     /** 模型腳印半徑上限（格外接圓半徑的比例；和舊精靈的 fit 同值） */
-    FIT: 0.86,
+    FIT: OBSTACLE_FIT,
     /** 朝向的一步（弧度）：六角格的 60 度 */
     TURN_STEP_RAD: Math.PI / 3,
     /** 每格固定的翻面雜湊種子（engine/math/hash 的 floatXorHash2） */
@@ -270,28 +279,8 @@ export const R3D_OBSTACLE = {
         TREE: {
             settle: TREE_SETTLE,
             foot: { file: 'rock_largeA.glb', heightPx: 8, color: FOREST_FOOT },
-            roles: {
-                GATE: [
-                    { file: 'stone_tallB.glb', heightPx: 58, color: FOREST_STONE },
-                    { file: 'stump_oldTall.glb', heightPx: 40, color: FOREST_TREE_TONE, paint: true },
-                    { file: 'tree_thin_dark.glb', heightPx: 143, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
-                ],
-                RIDGE: [
-                    { file: 'tree_pineTallA.glb', heightPx: 163, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
-                    { file: 'stone_tallD.glb', heightPx: 52, color: FOREST_STONE },
-                    { file: 'tree_pineRoundC.glb', heightPx: 139, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
-                ],
-                CLUMP: [
-                    { file: 'tree_oak_dark.glb', heightPx: 150, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
-                    { file: 'tree_default_dark.glb', heightPx: 136, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
-                    { file: 'tree_pineRoundC.glb', heightPx: 126, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
-                ],
-                LONE: [
-                    { file: 'tree_detailed_dark.glb', heightPx: 153, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
-                    { file: 'tree_oak_dark.glb', heightPx: 133, color: FOREST_TREE_TONE, paint: true, spread: TREE_SPREAD },
-                    { file: 'stone_tallB.glb', heightPx: 50, color: FOREST_STONE },
-                ],
-            },
+            // 四個角色用同一組樹（和精靈版同四棵），只是先後順序不同
+            roles: { GATE: [TREE_2, TREE_4, TREE_1], RIDGE: [TREE_3, TREE_1, TREE_4], CLUMP: [TREE_1, TREE_3, TREE_2], LONE: [TREE_4, TREE_2, TREE_3] },
         },
     } as Readonly<Record<string, R3dObstacleSpec>>,
 } as const;
