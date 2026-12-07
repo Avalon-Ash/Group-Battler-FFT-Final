@@ -38,6 +38,11 @@ const argList = (name) => argv.flatMap((a, i) => (a === name && argv[i + 1] ? [a
 const out = join(here, 'out', argList('--out')[0] ?? 'r3d-shots');
 mkdirSync(out, { recursive: true });
 const extraQuery = argList('--query')[0] ?? '';
+/**
+ * 這支只驗地形：障礙物真模型（預設開，2026-12-07）關著跑。開著時取樣點會落在模型、模型的影子、岩地格與發光底帶上，
+ * 每個場景也多 8～14 次繪製（模型檔 × 本體與陰影），那是模型層的代價，不算在地形的繪製上限裡。
+ */
+const TERRAIN_ONLY_QUERY = '&obst3d=0';
 
 const ALL_BIOMES = ['VOID', 'FOREST', 'ICE', 'MAGMA', 'DESERT'];
 const biomes = argList('--biome').length ? argList('--biome') : ALL_BIOMES;
@@ -191,7 +196,7 @@ page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Fa
 const badResponses = [];
 page.on('response', (r) => { if (r.status() >= 400) badResponses.push(`${r.status()} ${r.url()}`); });
 
-await page.goto(`http://localhost:${port}/?r3d=1&mute&quality=0${extraQuery}`, { waitUntil: 'networkidle' });
+await page.goto(`http://localhost:${port}/?r3d=1&mute&quality=0${TERRAIN_ONLY_QUERY}${extraQuery}`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
 await page.getByText(START_TEXT).click();

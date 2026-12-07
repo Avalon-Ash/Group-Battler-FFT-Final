@@ -10,7 +10,7 @@
 // ║  [ARCH] 座標協議 RenderSpec §15「障礙物模型」：位置只經    ║
 // ║  WorldSpace.fromTileOp(q, r, mapConfig, op.ty, 0)，模型底  ║
 // ║  落在所屬格的頂面中心；不查地形高度、不呼叫漂浮函式。      ║
-// ║  [ARCH] 開關 ?obst3d=1（預設關）。某一種障礙物的模型全部   ║
+// ║  [ARCH] 預設開；?obst3d=0 關（回精靈）。某一種的模型全部   ║
 // ║  載好以前 handles() 回 false，畫家橋照舊畫精靈；載好之後   ║
 // ║  橋略過那一種（BridgeCapture.setObstacleSkip），不會畫兩次。║
 // ║  載入失敗就一直走精靈，並留一行警告。                      ║
@@ -29,7 +29,9 @@
 // ║  陰影；幾何的位元組記進 LoadLedger（OBSTACLE_LEDGER_OWNER，║
 // ║  常駐、不淘汰）。                                          ║
 // ║  被模型擋住的單位：模型寫深度，單位剪影（UnitXray）的反向  ║
-// ║  深度測試直接生效，不另外處理。                            ║
+// ║  深度測試直接生效；頭肩範圍內擋在前面的模型片段丟掉        ║
+// ║  （局部淡出，RevealZones，和精靈版同式；syncReveal 每幀    ║
+// ║  收 Render3D 的範圍）。投影不挖洞。                        ║
 // ║  [ARCH] 發光：模型檔的 _GLOW（每頂點 0～1；黑曜柱的熔岩裂 ║
 // ║  縫與底帶、虛空石碑的紋路與符文環、冰晶整體微亮）在共用材  ║
 // ║  質裡加進自發光（× 底色 × R3D_OBSTACLE.GLOW_STRENGTH），   ║
@@ -42,12 +44,13 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BLOCK_HEIGHT, HEX_SIZE } from '../../../../constants';
-import { R3D_OBSTACLE, type R3dObstacleShape, type R3dObstacleSpec } from '../../../../constants/render3d';
+import { R3D_BRIDGE, R3D_OBSTACLE, R3D_UNIT, type R3dObstacleShape, type R3dObstacleSpec } from '../../../../constants/render3d';
 import { floatXorHash2 } from '../../../math/hash';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
 import type { MapSystem } from '../../../systems/map';
 import { HexUtils, type MapConfig } from '../../../utils';
 import { WorldSpace } from '../../WorldSpace';
+import { REVEAL_FRONT_MARGIN, REVEAL_MIN_OPACITY, RevealZones } from '../units/RevealZones';
 import { obstacleRole, pickObstacle, type ObstaclePick, type ObstacleSurroundings } from './obstacleRole';
 
 type ObstacleMap = Pick<MapSystem, 'generation' | 'obstacles' | 'roads' | 'hasObstacle' | 'heightMap'>;
@@ -99,19 +102,63 @@ function normalise(parts: BufferGeometry[]): { geometry: BufferGeometry; halfWid
     return { geometry: merged, halfWidth };
 }
 
-/** 障礙物共用的材質：平面著色、頂點色；發光量 × 底色（含 instance 顏色）× GLOW_STRENGTH 加進自發光，不吃光照 */
-function glowingLambert(): MeshLambertMaterial {
+/** 常數寫進著色器原始碼時留幾位小數 */
+const GLSL_DECIMALS = 6;
+
+/** 局部淡出的 uniform：範圍與地面線直接用 RevealZones 的陣列（syncReveal 每幀換成 Render3D 那一份的參照與個數） */
+interface RevealUniforms {
+    revealCount: { value: number };
+    revealZones: { value: RevealZones['ellipses'] };
+    revealGroundZ: { value: number[] };
+}
+
+/**
+ * 障礙物共用的材質：平面著色、頂點色。
+ * 發光：發光量 × 底色（含 instance 顏色）× GLOW_STRENGTH 加進自發光，不吃光照。
+ * 局部淡出（RenderSpec §15，和精靈版 bridgeShader 同一條式子、同一組常數）：片段的 2D 世界座標在某隻單位的頭肩橢圓內，
+ * 而且這個障礙物的地面線（instance 原點的場景 Z）比單位的地面線靠鏡頭 REVEAL_FRONT_MARGIN 以上，淡出係數低於
+ * OBSTACLE_ALPHA_CUT 的片段整個丟掉（模型不透明，不做半透明那一圈）。
+ */
+function obstacleMaterial(reveal: RevealUniforms): MeshLambertMaterial {
     const material = new MeshLambertMaterial({ flatShading: true, vertexColors: true });
+    const drawn = WorldSpace.drawnFromScene();
+    const f = (n: number): string => n.toFixed(GLSL_DECIMALS);
     material.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, reveal);
         shader.vertexShader = `attribute float ${GLOW_ATTRIBUTE};
 varying float vObstacleGlow;
+varying vec2 vRevealWorld;
+varying float vRevealGroundZ;
 ${shader.vertexShader}`
             .replace('#include <begin_vertex>', `#include <begin_vertex>
-vObstacleGlow = ${GLOW_ATTRIBUTE};`);
+vObstacleGlow = ${GLOW_ATTRIBUTE};
+#ifdef USE_INSTANCING
+vec4 revealAt = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+vRevealGroundZ = (modelMatrix * instanceMatrix[3]).z;
+#else
+vec4 revealAt = modelMatrix * vec4(transformed, 1.0);
+vRevealGroundZ = modelMatrix[3].z;
+#endif
+vRevealWorld = vec2(revealAt.x * ${f(drawn.perUnit)}, revealAt.z * ${f(drawn.yPerZ)} - revealAt.y * ${f(drawn.yPerY)});`);
         shader.fragmentShader = `varying float vObstacleGlow;
+varying vec2 vRevealWorld;
+varying float vRevealGroundZ;
+uniform int revealCount;
+uniform vec4 revealZones[${R3D_UNIT.REVEAL_MAX_ZONES}];
+uniform float revealGroundZ[${R3D_UNIT.REVEAL_MAX_ZONES}];
 ${shader.fragmentShader}`
+            .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+float revealFade = 1.0;
+for (int i = 0; i < ${R3D_UNIT.REVEAL_MAX_ZONES}; i++) {
+    if (i >= revealCount) break;
+    vec4 zone = revealZones[i];
+    float inside = 1.0 - smoothstep(${f(R3D_UNIT.REVEAL_CORE_RATIO)}, 1.0, length((vRevealWorld - zone.xy) / zone.zw));
+    float inFront = step(revealGroundZ[i] + ${f(REVEAL_FRONT_MARGIN)}, vRevealGroundZ);
+    revealFade = min(revealFade, mix(1.0, ${f(REVEAL_MIN_OPACITY)}, inside * inFront));
+}
+if (revealFade < ${f(R3D_BRIDGE.OBSTACLE_ALPHA_CUT)}) discard;`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += diffuseColor.rgb * vObstacleGlow * ${R3D_OBSTACLE.GLOW_STRENGTH.toFixed(3)};`);
+totalEmissiveRadiance += diffuseColor.rgb * vObstacleGlow * ${f(R3D_OBSTACLE.GLOW_STRENGTH)};`);
     };
     return material;
 }
@@ -129,7 +176,12 @@ function geometryBytes(geometry: BufferGeometry): number {
 export class ObstacleLayer {
     public readonly group = new Group();
     private readonly enabled: boolean;
-    private readonly material = glowingLambert();
+    /** 還沒有人給範圍以前用的空範圍（個數 0） */
+    private readonly revealUniforms: RevealUniforms = (() => {
+        const none = new RevealZones();
+        return { revealCount: { value: 0 }, revealZones: { value: none.ellipses }, revealGroundZ: { value: none.groundZ } };
+    })();
+    private readonly material = obstacleMaterial(this.revealUniforms);
     private readonly models = new Map<string, Model>();
     /** 檔名 → 載入結束（成功或失敗都 resolve；閘門只等結束） */
     private readonly requested = new Map<string, Promise<void>>();
@@ -158,7 +210,7 @@ export class ObstacleLayer {
     private readonly pickScratch: ObstaclePick = { shape: 0, turn: 0 };
 
     constructor(search = '', private readonly ledger: LoadLedger | null = null) {
-        this.enabled = new URLSearchParams(search).get(R3D_OBSTACLE.QUERY_KEY) === '1';
+        this.enabled = new URLSearchParams(search).get(R3D_OBSTACLE.QUERY_KEY) !== '0';
     }
 
     /** 這一種障礙物現在是不是由模型畫（是＝畫家橋要略過它的精靈） */
@@ -361,6 +413,13 @@ export class ObstacleLayer {
             m.mesh.instanceMatrix.needsUpdate = true;
             if (m.mesh.instanceColor) m.mesh.instanceColor.needsUpdate = true;
         }
+    }
+
+    /** 這一幀的局部淡出範圍（UnitLayer.sync 填完之後呼叫；沒有範圍＝個數 0，模型完整） */
+    public syncReveal(zones: RevealZones): void {
+        this.revealUniforms.revealCount.value = zones.count;
+        this.revealUniforms.revealZones.value = zones.ellipses;
+        this.revealUniforms.revealGroundZ.value = zones.groundZ;
     }
 
     /** 在 this.position／this.rotation 擺一個 instance */

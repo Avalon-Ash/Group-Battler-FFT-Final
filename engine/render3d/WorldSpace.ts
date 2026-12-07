@@ -157,6 +157,15 @@ export const WorldSpace = {
     },
 
     /** 相機到畫面中心對到的地面點，沿視線的距離（場景單位）；線性霧的起點以它為基準 */
+    /**
+     * 場景位置 → 畫在螢幕上的 2D 世界座標（fromProjected 的反向）的係數：
+     * 2D x ＝ 場景 x × perUnit；2D y（畫出來的 Y）＝ 場景 z × yPerZ − 場景 y × yPerY。
+     * 給要在著色器裡把片段換回 2D 世界座標的層用（障礙物模型的局部淡出）。
+     */
+    drawnFromScene(): { perUnit: number; yPerZ: number; yPerY: number } {
+        return { perUnit: 1 / UNIT, yPerZ: ISO_SCALE_Y / UNIT, yPerY: COS_ELEVATION / UNIT };
+    },
+
     focusDepth(): number {
         return R3D_SPACE.CAMERA_DISTANCE;
     },

@@ -57,7 +57,7 @@ import {
 import { R3D_BRIDGE, R3D_STENCIL, R3D_UNIT } from '../../../constants/render3d';
 import type { BridgeFrame } from '../../renderers/bridge/BridgeFrame';
 import type { LookState } from '../lighting/BiomeLook';
-import { RevealZones } from '../scene/units/RevealZones';
+import { REVEAL_FRONT_MARGIN, REVEAL_MIN_OPACITY, RevealZones } from '../scene/units/RevealZones';
 import { WorldSpace } from '../WorldSpace';
 import { BridgeGeometry } from './BridgeGeometry';
 import { BRIDGE_FRAGMENT_SHADER, BRIDGE_VERTEX_SHADER } from './bridgeShader';
@@ -84,10 +84,6 @@ function clearMaps(mat: ShaderMaterial): void {
 
 const SHADER_DEFINES = { BATCH_TEXTURES: R3D_BRIDGE.BATCH_TEXTURES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES };
 
-/** 淡出到最低時障礙物的不透明度倍數：低於 OBSTACLE_ALPHA_CUT（R3D_BRIDGE），所以中心整個丟掉、深度與模板讓出來 */
-const REVEAL_MIN_OPACITY = R3D_BRIDGE.OBSTACLE_ALPHA_CUT * R3D_UNIT.REVEAL_MIN_OF_CUT;
-/** 障礙物要比單位的地面線近多少才算擋在它前面（場景單位）：一個身體的厚度，同單位身上前層往前推的距離 */
-const REVEAL_FRONT_MARGIN = WorldSpace.groundLength(R3D_BRIDGE.UNIT_DEPTH_PX);
 
 /** 障礙物以外的段不染色 */
 const UNTINTED = new Color(1, 1, 1);

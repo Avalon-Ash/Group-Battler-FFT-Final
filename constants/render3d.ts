@@ -262,7 +262,7 @@ const sameFour = (a: R3dObstacleShape, b: R3dObstacleShape, c: R3dObstacleShape,
     ({ GATE: [b, d, a], RIDGE: [c, a, d], CLUMP: [a, c, b], LONE: [d, b, c] });
 
 /**
- * 障礙物真模型（scene-design S3，開關 ?obst3d=1，預設關＝照舊走畫家橋的精靈）。
+ * 障礙物真模型（scene-design S3；使用者 2026-12-07 同意預設開，?obst3d=0 關＝照舊走畫家橋的精靈）。
  * MODELS 沒列的障礙物種類照舊走精靈；列了的在模型載好之後由 ObstacleLayer 畫、畫家橋略過。
  * 造形依結構角色挑（engine/render3d/scene/obstacles/obstacleRole.ts）：GATE 貼路的門柱、RIDGE 崖頂的殘牆、CLUMP 成團的岩堆、LONE 孤立的碑。
  * 模型來源：Kenney Nature Kit（CC0），原檔在 C:\Git\_asset_staging\assets3d\kenney_nature_kit。

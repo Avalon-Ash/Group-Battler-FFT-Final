@@ -513,6 +513,7 @@ export class Render3D {
         this.revealInput.centerX = center.x;
         this.revealInput.centerY = center.y;
         this.units.sync(pipeline.worldOps, this.revealEnabled ? this.revealInput : null);
+        this.obstacleModels.syncReveal(this.reveal);
         if (this.units.outlineGroup.children.length > 0) {
             this.units.setOutlineCanvasSize(lW, lH);
         }
