@@ -11,6 +11,7 @@
 // [ARCH] §15: occlusion silhouette in the new renderer (UnitXray): reversed depth test + stencil, tinted with the unit's faction colour; only OBSTACLE OVER bridge runs write depth; brightness/colour only, never position, height or order.
 // [ARCH] §15：主角輪廓用獨立模板位元，在剪影後畫。外擴只用投影後的 CSS 像素。
 // [ARCH] §15: obstacle local fade (RevealZones + bridgeShader): obstacle fragments inside a unit's head/shoulder ellipse and nearer than the unit's ground line fade, below R3D_BRIDGE.OBSTACLE_ALPHA_CUT they are dropped (depth and stencil yield); opacity/depth only, never position, height or order.
+// [ARCH] §15: obstacle models (ObstacleLayer, ?obst3d=1): read OBSTACLE ops; base sits at WorldSpace.fromTileOp(q, r, mapConfig, op.ty, 0) (op.ty already holds height, transition and float); the bridge skips those obstacle types once their models are loaded.
 // [ARCH] §15: depth-writing obstacle bridge runs are multiplied by the biome's obstacleTint (colour only).
 // [ARCH] §15: the procedural backdrop draws first in screen space; no depth, stencil, fog or shadow pass.
 // [ARCH] §15: event lights use the painter bridge's clipped part anchors and plane marks, converted only in WorldSpace.

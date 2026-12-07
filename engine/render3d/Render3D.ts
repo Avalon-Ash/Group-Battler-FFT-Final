@@ -81,6 +81,7 @@ import { LoadScheduler } from './loading/LoadScheduler';
 import { warmupShaders } from './loading/ShaderWarmup';
 import { settleWithTimeout, type WorldGateReport } from './loading/WorldGate';
 import { createBackdrop3D } from './scene/Backdrop3D';
+import { ObstacleLayer } from './scene/obstacles/ObstacleLayer';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { RevealZones, type RevealInput } from './scene/units/RevealZones';
 import { UnitBatches } from './scene/units/UnitBatches';
@@ -211,6 +212,7 @@ export class Render3D {
         frames: obstacleSpriteStore,
         textureOf: (image) => this.bridgeTextures.get(image),
     });
+    private readonly obstacleModels = new ObstacleLayer(typeof location === 'undefined' ? '' : location.search);
     private readonly unitModels: UnitModelStore;
     private readonly units: UnitLayer;
     private readonly unitBatches = new UnitBatches();
@@ -328,10 +330,11 @@ export class Render3D {
         });
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
-        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
+        this.scene.add(this.lighting.group, this.terrain.group, this.obstacleModels.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
         // 世界矩陣更新完、還沒收集要畫的物件的那一刻：骨頭的矩陣是這一幀的
         this.scene.onBeforeRender = () => this.unitBatches.sync(this.units);
         this.bridgeCapture.setHazardMode(readHazardDirectMode(search));
+        this.bridgeCapture.setObstacleSkip(this.obstacleModels.handles);
         if (typeof window !== 'undefined') {
             window.addEventListener('pagehide', this.handlePageHide);
         }
@@ -363,6 +366,7 @@ export class Render3D {
         this.bridge.dispose();
         this.bridgeTextures.dispose();
         this.terrain.dispose();
+        this.obstacleModels.dispose();
         this.trails.dispose();
         this.units.dispose();
         this.unitBatches.dispose();
@@ -502,6 +506,7 @@ export class Render3D {
         tiles.ensure(engine);
         this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
         this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
+        this.obstacleModels.sync(pipeline.worldOps, engine.mapConfig, engine.map);
         this.reveal.begin();
         this.revealInput.centerX = center.x;
         this.revealInput.centerY = center.y;
@@ -611,6 +616,7 @@ export class Render3D {
                     biome: look.biome,
                     lookBlend: look.blend,
                     tiles: this.terrain.drawn,
+                    obstacleModels: this.obstacleModels.info(),
                     units: { ...this.units.info(), batched: this.unitBatches.count, failed: this.unitModels.failed },
                     bridge: { ...this.bridge.info(), ...this.bridgeTextures.stats() },
                     hazardDirect: { mode: this.bridgeCapture.getHazardMode(), check: { ...this.bridgeCapture.hazardCheck } },

@@ -185,6 +185,60 @@ export const R3D_TILE = {
     CRACK_CORE_RATIO: 0.45,
 } as const;
 
+/** 一個障礙物造形：模型檔（R3D_OBSTACLE.DIR 之下）、立起來在 2D 畫面上的高度（世界像素，和舊精靈同一把尺）、底色 */
+export interface R3dObstacleShape { file: string; heightPx: number; color: number }
+/** 一種障礙物（SceneTheme.obstacleStyle）在四種結構角色下各用哪些造形 */
+export interface R3dObstacleSpec { roles: Record<'GATE' | 'RIDGE' | 'CLUMP' | 'LONE', readonly R3dObstacleShape[]> }
+
+/** 沙漠障礙物的兩種底色：岩石（取地塊側面 tileSide 那一族的低彩度色再亮一階：模型會再吃暖色主光，照舊精靈的砂岩色會變成橘紅）、遺跡的石材（偏灰、較亮，和岩石分得開） */
+const SANDSTONE_ROCK = 0x7a6f5c;
+const SANDSTONE_RUIN = 0x8c8676;
+
+/**
+ * 障礙物真模型（scene-design S3，開關 ?obst3d=1，預設關＝照舊走畫家橋的精靈）。
+ * MODELS 沒列的障礙物種類照舊走精靈；列了的在模型載好之後由 ObstacleLayer 畫、畫家橋略過。
+ * 造形依結構角色挑（engine/render3d/scene/obstacles/obstacleRole.ts）：GATE 貼路的門柱、RIDGE 崖頂的殘牆、CLUMP 成團的岩堆、LONE 孤立的碑。
+ * 模型來源：Kenney Nature Kit（CC0），原檔在 C:\Git\_asset_staging\assets3d\kenney_nature_kit。
+ */
+export const R3D_OBSTACLE = {
+    QUERY_KEY: 'obst3d',
+    DIR: 'assets/obstacles3d/',
+    /** 往相鄰格的落差達到幾層才算站在崖頂 */
+    RIDGE_DROP_TIERS: 2,
+    /** 模型腳印半徑上限（格外接圓半徑的比例；和舊精靈的 fit 同值） */
+    FIT: 0.86,
+    /** 朝向的一步（弧度）：六角格的 60 度 */
+    TURN_STEP_RAD: Math.PI / 3,
+    /** 每格固定的翻面雜湊種子（engine/math/hash 的 floatXorHash2） */
+    FLIP_SEED: 9173,
+    MODELS: {
+        SANDSTONE: {
+            roles: {
+                GATE: [
+                    { file: 'statue_column.glb', heightPx: 70, color: SANDSTONE_RUIN },
+                    { file: 'statue_columnDamaged.glb', heightPx: 52, color: SANDSTONE_RUIN },
+                    { file: 'statue_obelisk.glb', heightPx: 76, color: SANDSTONE_RUIN },
+                ],
+                RIDGE: [
+                    { file: 'statue_block.glb', heightPx: 34, color: SANDSTONE_RUIN },
+                    { file: 'rock_tallA.glb', heightPx: 72, color: SANDSTONE_ROCK },
+                    { file: 'statue_columnDamaged.glb', heightPx: 58, color: SANDSTONE_RUIN },
+                ],
+                CLUMP: [
+                    { file: 'rock_tallB.glb', heightPx: 64, color: SANDSTONE_ROCK },
+                    { file: 'rock_largeA.glb', heightPx: 36, color: SANDSTONE_ROCK },
+                    { file: 'rock_tallC.glb', heightPx: 78, color: SANDSTONE_ROCK },
+                ],
+                LONE: [
+                    { file: 'rock_tallD.glb', heightPx: 68, color: SANDSTONE_ROCK },
+                    { file: 'statue_obelisk.glb', heightPx: 80, color: SANDSTONE_RUIN },
+                    { file: 'rock_tallA.glb', heightPx: 60, color: SANDSTONE_ROCK },
+                ],
+            },
+        },
+    } as Readonly<Record<string, R3dObstacleSpec>>,
+} as const;
+
 /** G1 地表小物件：小圖、尺寸與錨點讀圖集 manifest；擺放點、數量和變體從 TERRAIN_AMBIENCE 讀。 */
 export const R3D_GROUND_DECOR = {
     QUERY_KEY: 'decor',

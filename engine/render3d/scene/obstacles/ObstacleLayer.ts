@@ -1,0 +1,240 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  ObstacleLayer — 障礙物的真模型（受光、投影）              ║
+// ║  職責：每幀照舊管線排好的 OBSTACLE op 擺模型；每個模型檔   ║
+// ║        一個 InstancedMesh（一次繪製）。造形與朝向依結構角色║
+// ║        挑（obstacleRole）。                                ║
+// ║  上游：RenderPipeline.worldOps（GridRenderStrategy 提交的  ║
+// ║        OBSTACLE op：op.ty＝頂面的繪製 Y，已含地形高度、轉場║
+// ║        位移與漂浮；op.ttype＝障礙物種類）；造形表           ║
+// ║        R3D_OBSTACLE.MODELS；路格與高度讀 MapSystem。        ║
+// ║  [ARCH] 座標協議 RenderSpec §15「障礙物模型」：位置只經    ║
+// ║  WorldSpace.fromTileOp(q, r, mapConfig, op.ty, 0)，模型底  ║
+// ║  落在所屬格的頂面中心；不查地形高度、不呼叫漂浮函式。      ║
+// ║  [ARCH] 開關 ?obst3d=1（預設關）。某一種障礙物的模型全部   ║
+// ║  載好以前 handles() 回 false，畫家橋照舊畫精靈；載好之後   ║
+// ║  橋略過那一種（BridgeCapture.setObstacleSkip），不會畫兩次。║
+// ║  載入失敗就一直走精靈，並留一行警告。                      ║
+// ║  [ARCH] 角色與造形的快取只在地圖版本、障礙物數或路格數變了 ║
+// ║  才重算，不在每幀配置。                                    ║
+// ║  未做（S3b 後半）：被模型擋住的單位怎麼顯示（精靈版有淡出）、║
+// ║  著色器暖機與載入帳本、其餘四個地形的造形。                ║
+// ╚══════════════════════════════════════════════════════════╝
+
+import { BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Mesh } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BLOCK_HEIGHT, HEX_SIZE } from '../../../../constants';
+import { R3D_OBSTACLE, type R3dObstacleShape } from '../../../../constants/render3d';
+import { floatXorHash2 } from '../../../math/hash';
+import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
+import type { MapSystem } from '../../../systems/map';
+import { HexUtils, type MapConfig } from '../../../utils';
+import { WorldSpace } from '../../WorldSpace';
+import { obstacleRole, pickObstacle, type ObstaclePick, type ObstacleSurroundings } from './obstacleRole';
+
+type ObstacleMap = Pick<MapSystem, 'generation' | 'obstacles' | 'roads' | 'hasObstacle' | 'heightMap'>;
+
+/** 一個模型檔：幾何已正規化成底在原點、高度 1；halfWidth＝水平半寬 ÷ 高度 */
+interface Model {
+    mesh: InstancedMesh;
+    halfWidth: number;
+    count: number;
+}
+
+/** InstancedMesh 一次配幾個；不夠就加倍重配 */
+const INITIAL_CAPACITY = 32;
+const UP = new Vector3(0, 1, 0);
+
+function normalise(parts: BufferGeometry[]): { geometry: BufferGeometry; halfWidth: number } | null {
+    const merged = mergeGeometries(parts, false);
+    if (!merged) return null;
+    merged.computeBoundingBox();
+    const box = merged.boundingBox;
+    if (!box) return null;
+    const height = box.max.y - box.min.y;
+    if (!(height > 0)) return null;
+    merged.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+    merged.scale(1 / height, 1 / height, 1 / height);
+    merged.computeVertexNormals();
+    const halfWidth = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 / height;
+    return { geometry: merged, halfWidth };
+}
+
+export class ObstacleLayer {
+    public readonly group = new Group();
+    private readonly enabled: boolean;
+    private readonly material = new MeshLambertMaterial({ flatShading: true });
+    private readonly models = new Map<string, Model>();
+    private readonly requested = new Set<string>();
+    private readonly failed = new Set<string>();
+    /** 問過（已開始載）的障礙物種類、模型全部載好的種類 */
+    private readonly askedTypes = new Set<string>();
+    private readonly readyTypes = new Set<string>();
+    private readonly loader = new GLTFLoader();
+
+    /** 格（HexUtils.hash）→ 這一格用哪個造形、轉幾步；地圖變了才重算 */
+    private readonly picks = new Map<number, { shape: R3dObstacleShape; turn: number }>();
+    private pickMap: ObstacleMap | null = null;
+    private pickGeneration = -1;
+    private pickObstacles = -1;
+    private pickRoads = -1;
+    private pickReady = -1;
+
+    private readonly matrix = new Matrix4();
+    private readonly position = new Vector3();
+    private readonly rotation = new Quaternion();
+    private readonly scale = new Vector3();
+    private readonly tint = new Color();
+    private readonly pickScratch: ObstaclePick = { shape: 0, turn: 0 };
+
+    constructor(search = '') {
+        this.enabled = new URLSearchParams(search).get(R3D_OBSTACLE.QUERY_KEY) === '1';
+    }
+
+    /** 這一種障礙物現在是不是由模型畫（是＝畫家橋要略過它的精靈） */
+    public readonly handles = (type: string): boolean => {
+        if (!this.enabled) return false;
+        if (this.readyTypes.has(type)) return true;
+        if (!this.askedTypes.has(type)) {
+            this.askedTypes.add(type);
+            const spec = R3D_OBSTACLE.MODELS[type];
+            if (spec) for (const shapes of Object.values(spec.roles)) for (const shape of shapes) this.request(shape.file);
+        }
+        return false;
+    };
+
+    /** 模型載好一個就重看哪些種類齊了 */
+    private refreshReady(): void {
+        for (const type of this.askedTypes) {
+            const spec = R3D_OBSTACLE.MODELS[type];
+            if (!spec || this.readyTypes.has(type)) continue;
+            let ready = true;
+            for (const shapes of Object.values(spec.roles)) for (const shape of shapes) if (!this.models.has(shape.file)) ready = false;
+            if (ready) this.readyTypes.add(type);
+        }
+    }
+
+    public info(): { enabled: boolean; models: number; failed: number; drawn: number } {
+        let drawn = 0;
+        for (const m of this.models.values()) drawn += m.count;
+        return { enabled: this.enabled, models: this.models.size, failed: this.failed.size, drawn };
+    }
+
+    private request(file: string): void {
+        if (this.requested.has(file)) return;
+        this.requested.add(file);
+        this.loader.load(
+            `${import.meta.env.BASE_URL}${R3D_OBSTACLE.DIR}${file}`,
+            (gltf) => {
+                gltf.scene.updateMatrixWorld(true);
+                const parts: BufferGeometry[] = [];
+                gltf.scene.traverse((o) => {
+                    const mesh = o as Mesh;
+                    if (!mesh.isMesh) return;
+                    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+                    for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
+                    g.applyMatrix4(mesh.matrixWorld);
+                    parts.push(g);
+                });
+                const model = parts.length ? normalise(parts) : null;
+                for (const g of parts) g.dispose();
+                if (!model) {
+                    this.fail(file, 'no geometry');
+                    return;
+                }
+                this.models.set(file, { mesh: this.build(model.geometry, INITIAL_CAPACITY), halfWidth: model.halfWidth, count: 0 });
+                this.refreshReady();
+            },
+            undefined,
+            (err) => this.fail(file, String(err)),
+        );
+    }
+
+    private fail(file: string, why: string): void {
+        this.failed.add(file);
+        console.warn(`[r3d] obstacle model ${file} failed: ${why}`);
+    }
+
+    private build(geometry: BufferGeometry, capacity: number): InstancedMesh {
+        const mesh = new InstancedMesh(geometry, this.material, capacity);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        mesh.count = 0;
+        this.group.add(mesh);
+        return mesh;
+    }
+
+    private grow(model: Model): void {
+        const old = model.mesh;
+        const capacity = old.instanceMatrix.count * 2;
+        this.group.remove(old);
+        model.mesh = this.build(old.geometry, capacity);
+        old.dispose();
+    }
+
+    private refreshPicks(map: ObstacleMap): void {
+        if (this.pickMap === map && this.pickGeneration === map.generation && this.pickObstacles === map.obstacles.size
+            && this.pickRoads === map.roads.size && this.pickReady === this.models.size) return;
+        this.pickMap = map;
+        this.pickGeneration = map.generation;
+        this.pickObstacles = map.obstacles.size;
+        this.pickRoads = map.roads.size;
+        this.pickReady = this.models.size;
+        this.picks.clear();
+        const around: ObstacleSurroundings = {
+            isRoad: (q, r) => map.roads.has(HexUtils.key({ q, r })),
+            isObstacle: (q, r) => map.hasObstacle(q, r),
+            heightOf: (q, r) => map.heightMap.get(HexUtils.key({ q, r })),
+        };
+        const ridgeDropPx = R3D_OBSTACLE.RIDGE_DROP_TIERS * BLOCK_HEIGHT;
+        for (const [key, type] of map.obstacles) {
+            const spec = R3D_OBSTACLE.MODELS[type];
+            if (!spec) continue;
+            const { q, r } = HexUtils.parseKey(key);
+            const shapes = spec.roles[obstacleRole(q, r, around, ridgeDropPx)];
+            const pick = pickObstacle(q, r, shapes.length, floatXorHash2(q, r, R3D_OBSTACLE.FLIP_SEED), this.pickScratch);
+            this.picks.set(HexUtils.hash(q, r), { shape: shapes[pick.shape], turn: pick.turn });
+        }
+    }
+
+    /**
+     * 這一幀的障礙物模型。
+     * @param frame RenderPipeline.worldOps：只讀其中的 OBSTACLE op
+     */
+    public sync(frame: RenderOpsView, mapConfig: MapConfig, map: ObstacleMap): void {
+        if (!this.enabled) return;
+        for (const m of this.models.values()) m.count = 0;
+        this.refreshPicks(map);
+        const maxHalfWidth = R3D_OBSTACLE.FIT * WorldSpace.groundLength(HEX_SIZE);
+        for (let i = 0; i < frame.count; i++) {
+            const op = frame.ops[i];
+            if (op.type !== RenderOpType.OBSTACLE || !this.handles(op.ttype)) continue;
+            const pick = this.picks.get(HexUtils.hash(op.tq, op.tr));
+            const model = pick ? this.models.get(pick.shape.file) : undefined;
+            if (!pick || !model) continue;
+            if (model.count >= model.mesh.instanceMatrix.count) this.grow(model);
+            WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, 0, this.position);
+            const size = Math.min(WorldSpace.heightLength(pick.shape.heightPx), maxHalfWidth / model.halfWidth);
+            this.scale.setScalar(size);
+            this.rotation.setFromAxisAngle(UP, pick.turn * R3D_OBSTACLE.TURN_STEP_RAD);
+            model.mesh.setMatrixAt(model.count, this.matrix.compose(this.position, this.rotation, this.scale));
+            model.mesh.setColorAt(model.count, this.tint.setHex(pick.shape.color));
+            model.count++;
+        }
+        for (const m of this.models.values()) {
+            m.mesh.count = m.count;
+            m.mesh.instanceMatrix.needsUpdate = true;
+            if (m.mesh.instanceColor) m.mesh.instanceColor.needsUpdate = true;
+        }
+    }
+
+    public dispose(): void {
+        for (const m of this.models.values()) {
+            m.mesh.geometry.dispose();
+            m.mesh.dispose();
+        }
+        this.models.clear();
+        this.material.dispose();
+    }
+}

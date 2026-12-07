@@ -69,6 +69,7 @@ export class BridgeCapture {
     private readonly imgSize = { w: 0, h: 0 };
     private readonly hazardEmitter = new HazardEmitter();
     private hazardMode: HazardDirectModeKind = HazardDirectMode.ON;
+    private obstacleSkip: ((type: string) => boolean) | null = null;
     /** CHECK 模式下直出那一份的暫存 frame（和記錄畫布那份比對，用完即丟） */
     private hazardScratch: BridgeFrame | null = null;
 
@@ -79,6 +80,11 @@ export class BridgeCapture {
     /** 危害區怎麼記：ON＝直出、OFF＝記錄畫布、CHECK＝兩條都跑比對（紀錄照記錄畫布） */
     public setHazardMode(mode: HazardDirectModeKind): void {
         this.hazardMode = mode;
+    }
+
+    /** 哪些障礙物種類不記錄（新渲染器改用模型畫的那幾種，ObstacleLayer.handles）；null＝全部照舊記錄精靈 */
+    public setObstacleSkip(skip: ((type: string) => boolean) | null): void {
+        this.obstacleSkip = skip;
     }
 
     public getHazardMode(): HazardDirectModeKind {
@@ -144,6 +150,7 @@ export class BridgeCapture {
                         compareQuadRanges(this.hazardCheck, out, l0, out.count, scratch, 0, scratch.count, `HAZARD ${op.oHazard.type} (${op.tq},${op.tr})`);
                     }
                 } else if (type === RenderOpType.OBSTACLE) {
+                    if (this.obstacleSkip?.(op.ttype)) continue;
                     const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                     RenderDispatcher.dispatch(ctx, op, layout, t, units);
                     this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.OBSTACLE, op.y - op.ty, op.y + op.sortBias);
