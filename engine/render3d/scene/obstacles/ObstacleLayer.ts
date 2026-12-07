@@ -37,6 +37,9 @@
 // ║  質裡加進自發光（× 底色 × R3D_OBSTACLE.GLOW_STRENGTH），   ║
 // ║  沒有 _GLOW 的檔全 0；仍是一支著色器。發光的面不壓暗。     ║
 // ║  未做：發光的明暗脈動（舊精靈 OBSTACLE_SPRITE.ANIM）。     ║
+// ║  [ARCH] 額外的 instance（setExtras；S4 島緣佈景 SetDress   ║
+// ║  給的）：位置、朝向、大小已是場景座標，照樣擺進同一批     ║
+// ║  InstancedMesh，不讀 op、不沉不歪、不墊碎石墩。            ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Mesh } from 'three';
@@ -71,6 +74,17 @@ const specShapes = (spec: R3dObstacleSpec): R3dObstacleShape[] => [spec.foot, ..
 /** 每頂點的發光量（0～1）：幾何上的屬性名，以及模型檔裡的來源屬性（glTF 的 _GLOW，GLTFLoader 轉成小寫） */
 const GLOW_ATTRIBUTE = 'glow';
 const GLOW_SOURCE_ATTRIBUTE = '_glow';
+
+/**
+ * 不屬於任何一格的額外 instance（場景座標）：height＝立起來的高度；half＝水平半寬［模型 x, 模型 z］，null＝照模型原比例。
+ */
+export interface ObstacleExtra {
+    shape: R3dObstacleShape;
+    position: Vector3;
+    rotation: Quaternion;
+    height: number;
+    half: readonly [number, number] | null;
+}
 
 /** InstancedMesh 一次配幾個；不夠就加倍重配 */
 const INITIAL_CAPACITY = 32;
@@ -208,6 +222,7 @@ export class ObstacleLayer {
     private readonly leanAxis = new Vector3();
     private readonly leanTurn = new Quaternion();
     private readonly pickScratch: ObstaclePick = { shape: 0, turn: 0 };
+    private extras: readonly ObstacleExtra[] = [];
 
     constructor(search = '', private readonly ledger: LoadLedger | null = null) {
         this.enabled = new URLSearchParams(search).get(R3D_OBSTACLE.QUERY_KEY) !== '0';
@@ -224,6 +239,11 @@ export class ObstacleLayer {
         }
         return false;
     };
+
+    /** 這一幀之後要多畫的額外 instance（島緣佈景）；模型還沒載的會先要來，載好才畫 */
+    public setExtras(extras: readonly ObstacleExtra[]): void {
+        this.extras = extras;
+    }
 
     /** 這一格是不是由真模型畫的障礙物：是就回碎石墩底色（地塊拿去把那一格換成岩地），不是回 null */
     public readonly footColorAt = (q: number, r: number): number | null => {
@@ -407,6 +427,18 @@ export class ObstacleLayer {
             this.rotation.premultiply(this.leanTurn.setFromAxisAngle(this.leanAxis, tilt));
             this.position.y -= size * R3D_OBSTACLE.SINK * pick.settle;
             this.place(model, this.scale.setScalar(size), pick.shape.color);
+        }
+        for (const extra of this.extras) {
+            const model = this.models.get(modelKey(extra.shape));
+            if (!model) {
+                this.request(extra.shape);
+                continue;
+            }
+            this.position.copy(extra.position);
+            this.rotation.copy(extra.rotation);
+            if (extra.half) this.scale.set(extra.half[0] / model.halfWidth, extra.height, extra.half[1] / model.halfWidth);
+            else this.scale.setScalar(extra.height);
+            this.place(model, this.scale, extra.shape.color);
         }
         for (const m of this.models.values()) {
             m.mesh.count = m.count;

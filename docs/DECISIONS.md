@@ -23,6 +23,7 @@
 - 單位合批（修訂 0037 的著色器位置）：同模型的不透明單位，本體、陰影、剪影各一次實例化繪製，骨頭矩陣放資料貼圖；自寫著色器跟著用它的那一層放（2026-12-02），詳見 [0043](adr/0043-unit-batches-and-shader-location.md)。
 - 地圖配方與路格（補充 0018）：地圖由純函式配方生成（先連路、再長崖），切換只看 `MAP_RECIPE_WEIGHTS`；路格是 `MapSystem.roads`，進開戰快照的選填欄位，模擬不讀（2026-12-07），詳見 [0044](adr/0044-map-recipes-and-road-cells.md)。
 - 障礙物真模型與岩地格：新渲染器的障礙物用模型（2026-12-07 起預設開，使用者同意；`?obst3d=0` 關回精靈），誰畫只問 `ObstacleLayer.handles`；接地靠那一格地塊乘成岩色、模型半埋傾斜、碎石墩（2026-12-07），詳見 [0045](adr/0045-obstacle-models-and-rock-cells.md)。
+- 島緣佈景：每張圖一個主地標，放在島後緣一側的島外、不占格，開局記一次位置、縮圈不動；用障礙物同一批模型拼、由 `ObstacleLayer.setExtras` 畫；流體只在格外；`?setdress=0` 關（2026-12-07），詳見 [0046](adr/0046-set-dress-outside-the-island.md)。
 - [0034 遮罩串流](adr/0034-mask-stream-in-draw-order.md) 已從舊版 `main` 回退。新渲染支線仍使用記錄器。見 [回退與整合紀錄](plans/render-arch/coordination-2026-12-01.md)。
 
 - 新渲染器以黃昏為方向。使用者看過壓暗對照，覺得夜景太暗。見 [外觀開案](plans/render-arch.md#21-美術方向)。

@@ -67,6 +67,15 @@ export const WorldSpace = {
         return out.set(px * UNIT, (heightPx / COS_ELEVATION) * UNIT, unprojectedY * UNIT);
     },
 
+    /**
+     * 格心的地面點，未投影的世界座標（x、y＝py ÷ ISO_SCALE_Y；fromUnprojected 吃的那一種）。
+     * 給不讀 op 的島外佈景算擺位（RenderSpec §15「島緣佈景」）。
+     */
+    groundOfHex(q: number, r: number, mapConfig: MapConfig): { x: number; y: number } {
+        const p = HexUtils.toPx(q, r, mapConfig);
+        return { x: p.x, y: p.y / ISO_SCALE_Y };
+    },
+
     /** 格心在高度 heightPx 的場景位置 */
     fromHex(q: number, r: number, mapConfig: MapConfig, heightPx: number, out: Vector3): Vector3 {
         const p = HexUtils.toPx(q, r, mapConfig);

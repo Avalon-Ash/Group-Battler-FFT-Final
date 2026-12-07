@@ -82,6 +82,7 @@ import { warmupShaders } from './loading/ShaderWarmup';
 import { settleWithTimeout, type WorldGateReport } from './loading/WorldGate';
 import { createBackdrop3D } from './scene/Backdrop3D';
 import { ObstacleLayer } from './scene/obstacles/ObstacleLayer';
+import { SetDress } from './scene/setdress/SetDress';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { RevealZones, type RevealInput } from './scene/units/RevealZones';
 import { UnitBatches } from './scene/units/UnitBatches';
@@ -213,6 +214,7 @@ export class Render3D {
         textureOf: (image) => this.bridgeTextures.get(image),
     });
     private readonly obstacleModels = new ObstacleLayer(typeof location === 'undefined' ? '' : location.search, this.ledger);
+    private readonly setDress = new SetDress(typeof location === 'undefined' ? '' : location.search);
     private readonly unitModels: UnitModelStore;
     private readonly units: UnitLayer;
     private readonly unitBatches = new UnitBatches();
@@ -508,6 +510,7 @@ export class Render3D {
         tiles.ensure(engine);
         this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
         this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
+        this.obstacleModels.setExtras(this.setDress.sync(engine.currentScene.textureType, engine.map, engine.mapConfig));
         this.obstacleModels.sync(pipeline.worldOps, engine.mapConfig, engine.map);
         this.reveal.begin();
         this.revealInput.centerX = center.x;

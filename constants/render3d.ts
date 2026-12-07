@@ -403,6 +403,83 @@ export const R3D_DECOR_SCATTER: Readonly<Partial<Record<TerrainAmbienceBiome, R3
 };
 
 /**
+ * S4 島緣佈景的一塊（engine/render3d/scene/setdress）：用障礙物同一批模型檔拼，座標是地標自己的三個軸（世界像素）。
+ * a＝畫面的左右（往右為正）、o＝前後（往畫面深處為正）、u＝離地標地面的高度（往上為正）：柱廊因此永遠正面對鏡頭。
+ * h＝這一塊立起來的高度；half＝水平半寬［左右, 前後］，不寫＝照模型原比例；
+ * flip＝上下顛倒（岩塊倒過來當往下收尖的岩台，u 是它的頂）；turn＝繞直立軸再轉幾弧度；lean＝往前後歪幾弧度。
+ */
+export interface R3dSetDressPiece {
+    file: string;
+    color: number;
+    a: number;
+    o: number;
+    u: number;
+    h: number;
+    half?: readonly [number, number];
+    flip?: true;
+    turn?: number;
+    lean?: number;
+}
+
+/** 一個地形的主地標 */
+export interface R3dSetDressLandmark {
+    /** 地標地面的高度＝這張圖最高的地面 × 這個比例（後緣高處，但不高過最高的地塊） */
+    LEVEL: number;
+    pieces: readonly R3dSetDressPiece[];
+}
+
+/** 沙漠柱廊的柱高、埋進沙裡的深度、柱距、橫楣厚度（世界像素）；橫楣的高度與位置由它們導出 */
+const COLONNADE_COLUMN_PX = 96;
+const COLONNADE_BURIED_PX = 12;
+const COLONNADE_SPACING_PX = 32;
+const COLONNADE_LINTEL_PX = 12;
+const COLONNADE_LINTEL_UP = COLONNADE_COLUMN_PX - COLONNADE_BURIED_PX - 2;
+const COLONNADE_LINTEL_HALF: readonly [number, number] = [COLONNADE_SPACING_PX / 2 + 7, 9];
+/** 第 i 根柱子的左右位置（四根，置中偏左，右邊留給斷柱與倒下的石塊） */
+const colonnadeAt = (i: number): number => -56 + i * COLONNADE_SPACING_PX;
+const colonnadeColumn = (i: number, file: string, h: number): R3dSetDressPiece =>
+    ({ file, color: SANDSTONE_RUIN, a: colonnadeAt(i), o: 0, u: -COLONNADE_BURIED_PX, h });
+const colonnadeLintel = (i: number): R3dSetDressPiece =>
+    ({ file: 'statue_block.glb', color: SANDSTONE_RUIN, a: (colonnadeAt(i) + colonnadeAt(i + 1)) / 2, o: 0, u: COLONNADE_LINTEL_UP, h: COLONNADE_LINTEL_PX, half: COLONNADE_LINTEL_HALF });
+
+/**
+ * S4 島緣佈景（scene-design §4 規則 1、§6 S4；ADR 0046）：每張圖一個主地標，放在島後緣一側的島外，不占任何一格。
+ * 位置由 engine/render3d/scene/setdress/setDressPlan 從開局當下的格集合算一次（縮圈不動）；
+ * 模型交給 ObstacleLayer 當額外的 instance 畫（同一批模型檔、同一支著色器，不加繪製次數），所以 ?obst3d=0 時也沒有佈景。
+ * 沒登記的地形沒有佈景。?setdress=0 關。
+ */
+export const R3D_SETDRESS = {
+    QUERY_KEY: 'setdress',
+    /** 地標中心離島緣那一排格心多遠（未投影的世界像素）：要大過地標往島內伸的半寬＋一格的外接圓半徑 */
+    GAP_PX: 150,
+    /** 佈景的整體色調（乘在每一塊的底色上）：在島外、退後一步，不比戰場的地面亮 */
+    TONE: 0.78,
+    /** 放左後還是右後的雜湊種子（engine/math/hash 的 floatXorHash2；輸入是開局當下的路格數與障礙物數） */
+    SIDE_SEED: 0x54d,
+    SIDE_SPLIT: 0.5,
+    LANDMARKS: {
+        // 風蝕遺跡：半埋的砂岩柱廊，前三根撐著兩段橫楣、第四根是斷柱（缺一角的拱），腳邊倒著石塊；底下是往下收尖的岩台
+        DESERT: {
+            LEVEL: 0.5,
+            pieces: [
+                { file: 'rock_tallA.glb', color: SANDSTONE_ROCK, a: -18, o: 2, u: -6, h: 130, half: [68, 44], flip: true },
+                { file: 'rock_tallC.glb', color: SANDSTONE_ROCK, a: 44, o: -4, u: -8, h: 90, half: [46, 36], flip: true, turn: 1.3 },
+                { file: 'rock_largeA.glb', color: SANDSTONE_FOOT, a: 0, o: 0, u: -8, h: 18, half: [92, 50] },
+                colonnadeColumn(0, 'statue_column.glb', COLONNADE_COLUMN_PX),
+                colonnadeColumn(1, 'statue_column.glb', COLONNADE_COLUMN_PX),
+                colonnadeColumn(2, 'statue_column.glb', COLONNADE_COLUMN_PX),
+                colonnadeColumn(3, 'statue_columnDamaged.glb', 66),
+                colonnadeLintel(0),
+                colonnadeLintel(1),
+                { file: 'statue_block.glb', color: SANDSTONE_RUIN, a: 66, o: -20, u: -4, h: 16, turn: 0.5, lean: 0.35 },
+                { file: 'statue_columnDamaged.glb', color: SANDSTONE_RUIN, a: -80, o: -16, u: -10, h: 38, lean: -0.3 },
+                { file: 'rock_largeA.glb', color: SANDSTONE_ROCK, a: 20, o: -24, u: -4, h: 14, turn: 2.1 },
+            ],
+        },
+    } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dSetDressLandmark>>>,
+} as const;
+
+/**
  * 單位腳前的暖色光池（engine/render3d/lighting/UnitPools）：位置、光色、衰減照 2D 的 LIGHTING.UNIT_LIGHT，
  * 寫在地形著色器裡（不多一次繪製），只照地面。
  */
