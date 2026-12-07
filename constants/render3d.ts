@@ -188,11 +188,17 @@ export const R3D_TILE = {
 /** 一個障礙物造形：模型檔（R3D_OBSTACLE.DIR 之下）、立起來在 2D 畫面上的高度（世界像素，和舊精靈同一把尺）、底色 */
 export interface R3dObstacleShape { file: string; heightPx: number; color: number }
 /** 一種障礙物（SceneTheme.obstacleStyle）在四種結構角色下各用哪些造形 */
-export interface R3dObstacleSpec { roles: Record<'GATE' | 'RIDGE' | 'CLUMP' | 'LONE', readonly R3dObstacleShape[]> }
+export interface R3dObstacleSpec {
+    roles: Record<'GATE' | 'RIDGE' | 'CLUMP' | 'LONE', readonly R3dObstacleShape[]>;
+    /** 墊在每個障礙物底下的碎石墩：壓扁、鋪滿一格，讓模型從地面長出來，不是擺在格子上 */
+    foot: R3dObstacleShape;
+}
 
 /** 沙漠障礙物的兩種底色：岩石（取地塊側面 tileSide 那一族的低彩度色再亮一階：模型會再吃暖色主光，照舊精靈的砂岩色會變成橘紅）、遺跡的石材（偏灰、較亮，和岩石分得開） */
 const SANDSTONE_ROCK = 0x7a6f5c;
 const SANDSTONE_RUIN = 0x8c8676;
+/** 碎石墩的底色：比岩色暗、偏地面的土色，接在地塊頂面與岩石之間 */
+const SANDSTONE_FOOT = 0x5e5c44;
 
 /**
  * 障礙物真模型（scene-design S3，開關 ?obst3d=1，預設關＝照舊走畫家橋的精靈）。
@@ -211,8 +217,14 @@ export const R3D_OBSTACLE = {
     TURN_STEP_RAD: Math.PI / 3,
     /** 每格固定的翻面雜湊種子（engine/math/hash 的 floatXorHash2） */
     FLIP_SEED: 9173,
+    /** 碎石墩的腳印半徑（格外接圓半徑的比例；比 FIT 大，蓋到格邊） */
+    FOOT_FIT: 0.98,
+    /** 模型貼地的暗部：最底的頂點亮度乘這個值，往上到 FOOT_FADE（模型高度的比例）回到 1 */
+    FOOT_SHADE: 0.5,
+    FOOT_FADE: 0.3,
     MODELS: {
         SANDSTONE: {
+            foot: { file: 'rock_largeA.glb', heightPx: 10, color: SANDSTONE_FOOT },
             roles: {
                 GATE: [
                     { file: 'statue_column.glb', heightPx: 70, color: SANDSTONE_RUIN },

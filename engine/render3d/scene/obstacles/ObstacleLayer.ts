@@ -16,15 +16,18 @@
 // ║  載入失敗就一直走精靈，並留一行警告。                      ║
 // ║  [ARCH] 角色與造形的快取只在地圖版本、障礙物數或路格數變了 ║
 // ║  才重算，不在每幀配置。                                    ║
+// ║  [ARCH] 接地：每個障礙物底下墊一個壓扁的碎石墩（同位置、   ║
+// ║  用造形表的 foot，和岩堆共用 InstancedMesh，不加繪製次數），║
+// ║  模型底部頂點色壓暗（R3D_OBSTACLE.FOOT_SHADE／FOOT_FADE）。║
 // ║  未做（S3b 後半）：被模型擋住的單位怎麼顯示（精靈版有淡出）、║
 // ║  著色器暖機與載入帳本、其餘四個地形的造形。                ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Mesh } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Mesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BLOCK_HEIGHT, HEX_SIZE } from '../../../../constants';
-import { R3D_OBSTACLE, type R3dObstacleShape } from '../../../../constants/render3d';
+import { R3D_OBSTACLE, type R3dObstacleShape, type R3dObstacleSpec } from '../../../../constants/render3d';
 import { floatXorHash2 } from '../../../math/hash';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
 import type { MapSystem } from '../../../systems/map';
@@ -41,6 +44,9 @@ interface Model {
     count: number;
 }
 
+/** 一種障礙物用到的所有模型檔（各角色的造形＋碎石墩） */
+const specShapes = (spec: R3dObstacleSpec): R3dObstacleShape[] => [spec.foot, ...Object.values(spec.roles).flat()];
+
 /** InstancedMesh 一次配幾個；不夠就加倍重配 */
 const INITIAL_CAPACITY = 32;
 const UP = new Vector3(0, 1, 0);
@@ -53,17 +59,26 @@ function normalise(parts: BufferGeometry[]): { geometry: BufferGeometry; halfWid
     if (!box) return null;
     const height = box.max.y - box.min.y;
     if (!(height > 0)) return null;
+    // 先算再正規化：translate／scale 會就地重算同一個 boundingBox
+    const halfWidth = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 / height;
     merged.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
     merged.scale(1 / height, 1 / height, 1 / height);
     merged.computeVertexNormals();
-    const halfWidth = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 / height;
+    // 貼地的暗部：底部頂點壓暗、往上漸回原色（和 instance 顏色相乘）
+    const pos = merged.getAttribute('position');
+    const shade = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+        const up = Math.min(1, pos.getY(i) / R3D_OBSTACLE.FOOT_FADE);
+        shade.fill(R3D_OBSTACLE.FOOT_SHADE + (1 - R3D_OBSTACLE.FOOT_SHADE) * up, i * 3, i * 3 + 3);
+    }
+    merged.setAttribute('color', new BufferAttribute(shade, 3));
     return { geometry: merged, halfWidth };
 }
 
 export class ObstacleLayer {
     public readonly group = new Group();
     private readonly enabled: boolean;
-    private readonly material = new MeshLambertMaterial({ flatShading: true });
+    private readonly material = new MeshLambertMaterial({ flatShading: true, vertexColors: true });
     private readonly models = new Map<string, Model>();
     private readonly requested = new Set<string>();
     private readonly failed = new Set<string>();
@@ -98,7 +113,7 @@ export class ObstacleLayer {
         if (!this.askedTypes.has(type)) {
             this.askedTypes.add(type);
             const spec = R3D_OBSTACLE.MODELS[type];
-            if (spec) for (const shapes of Object.values(spec.roles)) for (const shape of shapes) this.request(shape.file);
+            if (spec) for (const shape of specShapes(spec)) this.request(shape.file);
         }
         return false;
     };
@@ -109,7 +124,7 @@ export class ObstacleLayer {
             const spec = R3D_OBSTACLE.MODELS[type];
             if (!spec || this.readyTypes.has(type)) continue;
             let ready = true;
-            for (const shapes of Object.values(spec.roles)) for (const shape of shapes) if (!this.models.has(shape.file)) ready = false;
+            for (const shape of specShapes(spec)) if (!this.models.has(shape.file)) ready = false;
             if (ready) this.readyTypes.add(type);
         }
     }
@@ -207,26 +222,37 @@ export class ObstacleLayer {
         for (const m of this.models.values()) m.count = 0;
         this.refreshPicks(map);
         const maxHalfWidth = R3D_OBSTACLE.FIT * WorldSpace.groundLength(HEX_SIZE);
+        const footHalfWidth = R3D_OBSTACLE.FOOT_FIT * WorldSpace.groundLength(HEX_SIZE);
         for (let i = 0; i < frame.count; i++) {
             const op = frame.ops[i];
             if (op.type !== RenderOpType.OBSTACLE || !this.handles(op.ttype)) continue;
             const pick = this.picks.get(HexUtils.hash(op.tq, op.tr));
             const model = pick ? this.models.get(pick.shape.file) : undefined;
             if (!pick || !model) continue;
-            if (model.count >= model.mesh.instanceMatrix.count) this.grow(model);
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, 0, this.position);
-            const size = Math.min(WorldSpace.heightLength(pick.shape.heightPx), maxHalfWidth / model.halfWidth);
-            this.scale.setScalar(size);
             this.rotation.setFromAxisAngle(UP, pick.turn * R3D_OBSTACLE.TURN_STEP_RAD);
-            model.mesh.setMatrixAt(model.count, this.matrix.compose(this.position, this.rotation, this.scale));
-            model.mesh.setColorAt(model.count, this.tint.setHex(pick.shape.color));
-            model.count++;
+            const size = Math.min(WorldSpace.heightLength(pick.shape.heightPx), maxHalfWidth / model.halfWidth);
+            this.place(model, this.scale.setScalar(size), pick.shape.color);
+            // 碎石墩：同一個位置，壓扁鋪到格邊
+            const foot = R3D_OBSTACLE.MODELS[op.ttype].foot;
+            const mound = this.models.get(foot.file);
+            if (!mound) continue;
+            const wide = footHalfWidth / mound.halfWidth;
+            this.place(mound, this.scale.set(wide, WorldSpace.heightLength(foot.heightPx), wide), foot.color);
         }
         for (const m of this.models.values()) {
             m.mesh.count = m.count;
             m.mesh.instanceMatrix.needsUpdate = true;
             if (m.mesh.instanceColor) m.mesh.instanceColor.needsUpdate = true;
         }
+    }
+
+    /** 在 this.position／this.rotation 擺一個 instance */
+    private place(model: Model, scale: Vector3, color: number): void {
+        if (model.count >= model.mesh.instanceMatrix.count) this.grow(model);
+        model.mesh.setMatrixAt(model.count, this.matrix.compose(this.position, this.rotation, scale));
+        model.mesh.setColorAt(model.count, this.tint.setHex(color));
+        model.count++;
     }
 
     public dispose(): void {
