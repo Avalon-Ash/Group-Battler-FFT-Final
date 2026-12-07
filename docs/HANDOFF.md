@@ -1,13 +1,13 @@
 # 交接
 
-> 更新 2026-12-06。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-07。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 12-05 前的完整交接：文件分支版 [archive/HANDOFF-2026-12-05-bridge.md](archive/HANDOFF-2026-12-05-bridge.md)（最新）、程式分支版 [archive/HANDOFF-2026-12-05.md](archive/HANDOFF-2026-12-05.md)（較舊）。
 
 ## 1. 現況
 
 - **分支**：主資料夾在 `feat/r3d-seams`（程式＋文件；12-05 已把文件分支 `feat/r3d-bridge` 併進來，之後只用這一條）。都沒合併進 `main`、沒 push。查版本 `git log -8 --oneline`。
 - **3D 線的期限（使用者 12-05）**：整體仍偏好 Pages 上的 2D 舊版，也比較穩；電腦看 00020 也覺得卡。**下週（12-07 起）是最後一輪**，只做肉眼看得出的事：地面色調與對比、技能光照到地面、頓挫；不再做拆解式量測。結束時交同回放的 2D／3D 並排與可玩網址，由使用者判去留。達不到就封存等下一代模型；留下來就和 2D 用切換並存。
-- **最新部署**：Cloud Run revision 00020（`6774e92a`＋fx-tone P0、P1，當時保色相預設開）。12-04 的 00019 使用者手機看過：不卡、沒閃退。
+- **最新部署**：Cloud Run revision 00021（12-07 深夜，`ecdfc1bd`：沙漠沙丘地形、五個地形的障礙物真模型預設開）。3D 看 `https://tactical-os-450392589080.asia-east1.run.app/?r3d=1`，`&obst3d=0` 關回精靈。等使用者看。上一版 00020（`6774e92a`＋fx-tone）。
 - **最後一輪已開案（12-06）**：[開案書 fft-anchor](plans/render-arch/fft-anchor.md)，以 FFT 截圖取樣定色，加場景細節。包 1 五個地形都改了（底色降彩度、背景改冷色；使用者 12-06 同意沙漠方向後套完），[五地形對照板](plans/render-arch/look/r13/board_terrain_p1.jpg)、[沙漠戰鬥對照板](plans/render-arch/look/r13/board_desert_p1.jpg)；`r3d:shots` 色調檢查全綠，剩熔岩與冰原的影子邊緣兩項紅（改前就有，開案書 §5）。使用者 12-06 改了下一步：不直接做包 2，先重定「小物件與地形」的方向（FFT 的地圖是設計過的：遺跡、斷崖、水流；本作是千篇一律的隨機生成）。參考圖在 `C:\Git\_art_study\fft-ref\`，不進 repo。
 - **場景設計已定案（12-06 深夜），進試作**：[scene-design](plans/render-arch/scene-design.md)。使用者 12-06：計畫同意；不做手工地圖，高低差與路用算的，靠障礙物豐富度與場景接合一體化；瓶頸是 token，不做無用量測與微修改。定案在 §5.2：配方表（階地、山口、後緣高台、中央脊道，舊碗留作回退）、先連路再長地形、障礙物依結構擺、路格存進快照選填欄位、格內不放水。兩次會談都是兩方（Neon high；Codex 見底，Astra 缺席），紀錄在 `scene-design-talk-agy.md`、`scene-design-talk2-agy.md`。之後照 §9 的順序。
 - **試作進度（12-07）**：沙漠 × 階地的生成器（`8f4d0059`，Neon medium 實作、主席審）與 3D 路面底色（`10def2dd`）已在這條線上，[ADR 0044](adr/0044-map-recipes-and-road-cells.md)。lint、build、`runtime-smoke`（2D 與 `?r3d=1`）綠；完整測試只剩 `AgentRunner` 逾時待單獨重跑（已知的 Windows 時序測試）。[新舊對照板](plans/render-arch/look/r13/board_scene_proto.jpg)、[開戰對照板](plans/render-arch/look/r13/board_scene_proto_battle.jpg)已交（截圖腳本在 `tools/ui-e2e/out/scene-proto/`，不進版控）。路只在 3D 上色，2D 看不出路。**等使用者看對照板**，看之前不調參數。
