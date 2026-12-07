@@ -212,7 +212,7 @@ export class Render3D {
         frames: obstacleSpriteStore,
         textureOf: (image) => this.bridgeTextures.get(image),
     });
-    private readonly obstacleModels = new ObstacleLayer(typeof location === 'undefined' ? '' : location.search);
+    private readonly obstacleModels = new ObstacleLayer(typeof location === 'undefined' ? '' : location.search, this.ledger);
     private readonly unitModels: UnitModelStore;
     private readonly units: UnitLayer;
     private readonly unitBatches = new UnitBatches();
@@ -403,7 +403,7 @@ export class Render3D {
             const settled = await settleWithTimeout(this.unitModels.preload(manifest), R3D_LOAD.GATE_TIMEOUT_MS);
             // 小物件的圖先好，暖機才編得到有貼圖的那支著色器
             // 圖集卡住也照常開門（小物件不畫，載好後 revision 變了再建）
-            await settleWithTimeout([obstacleSpriteStore.readyPromise], R3D_LOAD.GATE_TIMEOUT_MS);
+            await settleWithTimeout([obstacleSpriteStore.readyPromise, ...this.obstacleModels.preload()], R3D_LOAD.GATE_TIMEOUT_MS);
             if (engine) this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
             this.disposeWarmupMaterials = await warmupShaders({
                 scene: this.scene,
@@ -418,6 +418,7 @@ export class Render3D {
                 markerGeometry: this.markerGeometry,
                 markerMaterial: this.markerMaterial,
                 hasDrawnFrame: this.frames > 0,
+                obstacleWarmup: this.obstacleModels.createWarmupMesh(),
             });
             this.gateOpen = true;
             const ledgerStats = this.ledger.stats();

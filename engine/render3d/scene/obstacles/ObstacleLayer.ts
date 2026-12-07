@@ -22,12 +22,19 @@
 // ║  每個障礙物底下墊一個壓扁的碎石墩（同位置、               ║
 // ║  用造形表的 foot，和岩堆共用 InstancedMesh，不加繪製次數），║
 // ║  模型底部頂點色壓暗（R3D_OBSTACLE.FOOT_SHADE／FOOT_FADE）。║
-// ║  未做（S3b 後半）：被模型擋住的單位怎麼顯示（精靈版有淡出）、║
-// ║  著色器暖機與載入帳本、其餘四個地形的造形。                ║
+// ║  [ARCH] 載入與暖機（ADR 0041）：開關開著時 preload() 在開門║
+// ║  前把造形表的模型全部要來（Render3D.preload 等它，逾時照開）；║
+// ║  createWarmupMesh 給 ShaderWarmup 編這個材質的實例著色器與 ║
+// ║  陰影；幾何的位元組記進 LoadLedger（OBSTACLE_LEDGER_OWNER，║
+// ║  常駐、不淘汰：全部約 100 KB）。                           ║
+// ║  被模型擋住的單位：模型寫深度，單位剪影（UnitXray）的反向  ║
+// ║  深度測試直接生效，不另外處理。                            ║
+// ║  未做：其餘四個地形的造形。                                ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Mesh } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import type { LoadLedger } from '../../loading/LoadLedger';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BLOCK_HEIGHT, HEX_SIZE } from '../../../../constants';
 import { R3D_OBSTACLE, type R3dObstacleShape, type R3dObstacleSpec } from '../../../../constants/render3d';
@@ -78,12 +85,24 @@ function normalise(parts: BufferGeometry[]): { geometry: BufferGeometry; halfWid
     return { geometry: merged, halfWidth };
 }
 
+/** 帳本上的擁有者名：障礙物模型的幾何（常駐，不登記淘汰） */
+export const OBSTACLE_LEDGER_OWNER = 'obstacleModels';
+
+/** 一份幾何佔多少位元組（各頂點屬性的陣列長度相加） */
+function geometryBytes(geometry: BufferGeometry): number {
+    let bytes = 0;
+    for (const name of Object.keys(geometry.attributes)) bytes += (geometry.attributes[name].array as Float32Array).byteLength;
+    return bytes;
+}
+
 export class ObstacleLayer {
     public readonly group = new Group();
     private readonly enabled: boolean;
     private readonly material = new MeshLambertMaterial({ flatShading: true, vertexColors: true });
     private readonly models = new Map<string, Model>();
-    private readonly requested = new Set<string>();
+    /** 檔名 → 載入結束（成功或失敗都 resolve；閘門只等結束） */
+    private readonly requested = new Map<string, Promise<void>>();
+    private ledgerBytes = 0;
     private readonly failed = new Set<string>();
     /** 問過（已開始載）的障礙物種類、模型全部載好的種類 */
     private readonly askedTypes = new Set<string>();
@@ -107,7 +126,7 @@ export class ObstacleLayer {
     private readonly leanTurn = new Quaternion();
     private readonly pickScratch: ObstaclePick = { shape: 0, turn: 0 };
 
-    constructor(search = '') {
+    constructor(search = '', private readonly ledger: LoadLedger | null = null) {
         this.enabled = new URLSearchParams(search).get(R3D_OBSTACLE.QUERY_KEY) === '1';
     }
 
@@ -129,6 +148,25 @@ export class ObstacleLayer {
         return pick && this.handles(pick.type) ? pick.foot.color : null;
     };
 
+    /** 開門前要等的載入：開關開著時把造形表每一種的模型都要來；關著回空陣列 */
+    public preload(): Promise<void>[] {
+        if (!this.enabled) return [];
+        for (const type of Object.keys(R3D_OBSTACLE.MODELS)) this.handles(type);
+        return [...this.requested.values()];
+    }
+
+    /** 暖機用的一個實例（和戰鬥中同一個材質、同樣帶實例顏色與陰影）；沒開或還沒有模型回 null。用完由呼叫端 dispose（幾何是共用的，不會被釋放） */
+    public createWarmupMesh(): InstancedMesh | null {
+        const first = this.models.values().next();
+        if (!this.enabled || first.done) return null;
+        const mesh = new InstancedMesh(first.value.mesh.geometry, this.material, 1);
+        mesh.setColorAt(0, this.tint.setScalar(1));
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        return mesh;
+    }
+
     /** 模型載好一個就重看哪些種類齊了 */
     private refreshReady(): void {
         for (const type of this.askedTypes) {
@@ -148,32 +186,44 @@ export class ObstacleLayer {
 
     private request(file: string): void {
         if (this.requested.has(file)) return;
-        this.requested.add(file);
-        this.loader.load(
-            `${import.meta.env.BASE_URL}${R3D_OBSTACLE.DIR}${file}`,
-            (gltf) => {
-                gltf.scene.updateMatrixWorld(true);
-                const parts: BufferGeometry[] = [];
-                gltf.scene.traverse((o) => {
-                    const mesh = o as Mesh;
-                    if (!mesh.isMesh) return;
-                    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-                    for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
-                    g.applyMatrix4(mesh.matrixWorld);
-                    parts.push(g);
-                });
-                const model = parts.length ? normalise(parts) : null;
-                for (const g of parts) g.dispose();
-                if (!model) {
-                    this.fail(file, 'no geometry');
-                    return;
-                }
-                this.models.set(file, { mesh: this.build(model.geometry, INITIAL_CAPACITY), halfWidth: model.halfWidth, count: 0 });
-                this.refreshReady();
-            },
-            undefined,
-            (err) => this.fail(file, String(err)),
-        );
+        this.requested.set(file, new Promise<void>((resolve) => {
+            this.loader.load(
+                `${import.meta.env.BASE_URL}${R3D_OBSTACLE.DIR}${file}`,
+                (gltf) => {
+                    this.accept(file, gltf);
+                    resolve();
+                },
+                undefined,
+                (err) => {
+                    this.fail(file, String(err));
+                    resolve();
+                },
+            );
+        }));
+    }
+
+    private accept(file: string, gltf: GLTF): void {
+        gltf.scene.updateMatrixWorld(true);
+        const parts: BufferGeometry[] = [];
+        gltf.scene.traverse((o) => {
+            const mesh = o as Mesh;
+            if (!mesh.isMesh) return;
+            const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+            for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
+            g.applyMatrix4(mesh.matrixWorld);
+            parts.push(g);
+        });
+        const model = parts.length ? normalise(parts) : null;
+        for (const g of parts) g.dispose();
+        if (!model) {
+            this.fail(file, 'no geometry');
+            return;
+        }
+        const bytes = geometryBytes(model.geometry);
+        this.ledger?.add(OBSTACLE_LEDGER_OWNER, bytes);
+        this.ledgerBytes += bytes;
+        this.models.set(file, { mesh: this.build(model.geometry, INITIAL_CAPACITY), halfWidth: model.halfWidth, count: 0 });
+        this.refreshReady();
     }
 
     private fail(file: string, why: string): void {
@@ -277,6 +327,8 @@ export class ObstacleLayer {
             m.mesh.dispose();
         }
         this.models.clear();
+        this.ledger?.remove(OBSTACLE_LEDGER_OWNER, this.ledgerBytes);
+        this.ledgerBytes = 0;
         this.material.dispose();
     }
 }

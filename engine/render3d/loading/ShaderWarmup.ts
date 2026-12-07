@@ -5,7 +5,8 @@
 // ║        透明與透明（出生／屍體淡出）卡通材質與骨架陰影、    ║
 // ║        單位剪影（UnitXray）、主角輪廓（UnitOutline，§15）、 ║
 // ║        單位合批（UnitBatches）、衝刺拖曳光（UnitTrail）、  ║
-// ║        畫家橋各種混合與寫深度段（BridgeLayer）、對位標記球 ║
+// ║        畫家橋各種混合與寫深度段（BridgeLayer）、障礙物真模 ║
+// ║        型（ObstacleLayer，開關開著才有）、對位標記球       ║
 // ║        以及後製合成鏈（泛光與色調映射）。                  ║
 // ║  [ARCH] 正式場景的 G2 背景一起編譯；G3 點光數在開門前固定。║
 // ║  上游：Render3D.preload() 在必備清單結算後呼叫。           ║
@@ -21,6 +22,7 @@
 import {
     DataTexture,
     Group,
+    type InstancedMesh,
     Mesh,
     type MeshBasicMaterial,
     type MeshToonMaterial,
@@ -68,6 +70,8 @@ export interface ShaderWarmupInputs {
     readonly markerGeometry: SphereGeometry;
     readonly markerMaterial: MeshBasicMaterial;
     readonly hasDrawnFrame: boolean;
+    /** 障礙物真模型的暖機實例（ObstacleLayer.createWarmupMesh；沒開就是 null），用完在這裡 dispose */
+    readonly obstacleWarmup: InstancedMesh | null;
 }
 
 function attachUnitVariant(
@@ -106,7 +110,7 @@ function disposeSkeletons(root: Object3D): void {
 
 /** 預編譯新渲染器戰鬥中會用到的全部著色器 program；回傳釋放保留材質的函式（於 Render3D.dispose 呼叫） */
 export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => void> {
-    const { scene, camera, backend, lighting, terrain, bridge, trails, unitBatches, prototypes, markerGeometry, markerMaterial, hasDrawnFrame } = inputs;
+    const { scene, camera, backend, lighting, terrain, bridge, trails, unitBatches, prototypes, markerGeometry, markerMaterial, hasDrawnFrame, obstacleWarmup } = inputs;
 
     const warmupGroup = new Group();
     warmupGroup.position.set(0, WARMUP_OFFSCREEN_Y, 0);
@@ -137,6 +141,7 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
 
         warmupGroup.add(trails.createWarmupMesh());
         warmupGroup.add(bridgeWarmup.group);
+        if (obstacleWarmup) warmupGroup.add(obstacleWarmup);
 
         const markerMesh = new Mesh(markerGeometry, markerMaterial);
         markerMesh.frustumCulled = false;
@@ -173,6 +178,7 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
         succeeded = true;
     } finally {
         warmupGroup.clear();
+        obstacleWarmup?.dispose();
         unitBatches.endWarmup();
         outlines.disposeGeometries();
         bridgeWarmup.disposeGeometry();
