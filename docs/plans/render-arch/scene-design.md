@@ -33,6 +33,23 @@
 
 沒讀到（照實列）：Bad North／Townscaper 的 WFC 細節（只有演講摘要）、Tactics Ogre、Triangle Strategy、Wildermyth 的地圖做法、FFT 全部地圖的地標清單（維基擋爬）。
 
+### 2.1 自動生成的源流（使用者 12-07 追問：Niwa、模擬城市）
+
+| 來源 | 讀到什麼 | 級別 |
+| :-- | :-- | :-- |
+| 模擬城市初代（開源版 Micropolis 的 [generate.cpp](https://github.com/SimHacker/micropolis/blob/master/MicropolisCore/src/MicropolisEngine/src/generate.cpp)） | 兩層。**大形用筆刷走出來**：`doRivers` 選一個總方向，`doBRiver`／`doSRiver` 沿路蓋 9×9、6×6 的筆刷印章，偶爾轉 45 度、偶爾拉回總方向；湖是同一把筆刷在一點附近蓋 2～13 次；樹是 `treeSplash` 的隨機遊走。**接縫用查表**：`smoothRiver`、`smoothTrees` 看四個鄰格組成 4 位元，查 16 格的表（`REdTab`、`treeTable`）換成對應的岸邊或林緣圖塊 | 讀原始碼 |
+| Townscaper（[訪談](https://www.gamedeveloper.com/game-platforms/how-townscaper-works-a-story-four-games-in-the-making)，後半段是摘要） | 玩家只加減方塊，外形由鄰居決定；Bad North 用 300 多個手工圖塊加相容規則（波函數塌縮），可走性當限制、失敗就重生；裝飾是外形定了之後的第二趟，花園只長在「貼牆的封閉平地」這類特定形狀；大形可預期、小細節才變化 | 讀文章（部分） |
+| Niwa（noire，three.js） | 貼文說神社依鄰近環境換樣貌（靠稻田變稻荷、靠森林長青苔）；做法沒公開、找不到 repo，也沒看到用 pixelcore 的說法 | 只看貼文與截圖 |
+
+結論：這一類的共同做法是**先用很少的規則定大形，再讓每一格依鄰居查表換樣貌**；模擬城市初代已經兩樣都有，後來的 Townscaper、Niwa 是把「查表」做到更細（看更多鄰居、手工模組更多、多一趟裝飾）。看起來像設計過，靠的是第二層。
+
+對照本作：§5.2 的配方（先連路、再長崖）是第一層，已試作。第二層現在只有「路格換底色」一項，這是和這些成品差最多的地方。可直接搬的三項，都落在既有的包裡、不另開：
+1. **邊緣查表**（S2）：路格、崖頂、崖腳依六個鄰格的種類換邊緣（路緣碎石、崖唇、崖腳碎石堆），取代整格換色。
+2. **障礙物依鄰居換模型**（S3a）：同一個障礙物格，靠崖的用斷柱、夾路的用門柱、成團的用石堆；生成器已經知道它是哪一種結構。
+3. **裝飾第二趟只認特定形狀**（S1、S4）：例如「三面被崖圍住的平地」才放地標，「路的轉角」才放石燈，不灑滿。
+
+不搬的：波函數塌縮本身（要一整套手工模組與相容表，token 花不起；配方加查表已經拿到主要效果）、筆刷走河（格內不放水，§5.2）。
+
 ## 3. 三方會談
 
 題目與回覆全文：[scene-design-talk-agy.md](scene-design-talk-agy.md)。附圖是 r13 的兩張對照板、`r3d:shots` 的 `units_battle.png` 與 FFT 參考圖總覽（參考圖不進 repo）。四個選項：A 外觀層佈景、不動模擬；B 改生成器加地貌特徵；C 手工 set piece 蓋進隨機地圖；D 每個地形幾張手工整張地圖。
