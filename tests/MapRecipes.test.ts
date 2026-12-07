@@ -1,6 +1,6 @@
 // 地圖配方的不變量（docs/plans/render-arch/scene-design.md §5.2）。
 // 主代理寫的紅色驗收：斷言與門檻不得修改；實作不到就停下回報。
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { BLOCK_HEIGHT, GAME_APP_PARAM, MAP_GENERATION, MAX_TERRAIN_TIER } from '../constants';
 import { UNIT_DB } from '../data/units';
 import { SCENE_DB } from '../data/scenes';
@@ -57,27 +57,26 @@ function tierOf(p: MapPlan, key: string): number {
 
 /** 「高地」＝層數達到崖線落差下限的格 */
 const RAISED_TIER = 2;
-const RAISED_SHARE_MIN = 0.14;
-const RAISED_SHARE_MAX = 0.3;
-const RAISED_BLOCK_SHARE_MAX = 0.2;
-/** 這麼大的高地塊才要求兩處上下口；兩處至少相隔幾格 */
-const BIG_BLOCK_CELLS = 6;
-const DOOR_MIN_APART = 3;
-const WING_RAISED_DIFF_MAX = 0.15;
-const WING_RAISED_SHARE_MAX = 0.4;
-/** 前景區：格心在中心與最前緣之間、超過這個比例的那一段 */
+/** 前景保留區起始比例（佔中心到最前緣距離比例）。 */
 const FRONT_ZONE_FROM = 0.4;
-const BACK_OVER_FRONT_MIN = 0.5;
-// 使用者 2026-12-07 看過破碎版：「靠近之前碗型分布戰場比較公平一點，微調就好不是回到碗型」。
-// 碗型的分布＝中間留一大片平地、高地在外圈、兩翼都有；崖與上下口照留。
-/** 中央競技場半徑占島半徑的比例：這個距離內沒有高地。 */
-const ARENA_RADIUS_SHARE = 0.5;
-/** 內外環的分界（占島半徑比例）；量測碗型 600 組外環平均比內環高 1.07 層。 */
-const RING_SPLIT_SHARE = 0.6;
-/** 外環平均層數至少比內環高這麼多（層）。 */
-const OUTER_OVER_INNER_MIN = 0.3;
-/** 兩翼高地格數（含最外圈）較少的一翼至少是較多一翼的這個比例。 */
-const WING_RAISED_BALANCE_MIN = 0.6;
+/** 後方平均層數需高於前方的最小差值（層）。 */
+const BACK_OVER_FRONT_MIN = 0.3;
+// 使用者 2026-12-07 看過第二版（平地＋外圈台地塊）：「地形差異是真的用高度去變化長相才對」「障礙物堆在一起不對，應平均分布全場」。
+// 門檻的錨點：同 600 組種子量碗型與第二版（tools 暫存探針）。第二版 0 層格占 0.68～0.82、周圍全同高的格占 0.41～0.68、
+// 相鄰差一層的格對占 0.08～0.20；碗型平均 0.40、0.28、0.31。下面三條第二版都過不了。
+/** 0 層的格最多占全島這個比例。 */
+const FLAT_TIER_SHARE_MAX = 0.6;
+/** 周圍（含自己）全同高的格最多占全島這個比例。 */
+const LEVEL_CELL_SHARE_MAX = 0.4;
+/** 相鄰格對裡「差一層」的至少占這個比例。 */
+const STEP_PAIR_SHARE_MIN = 0.2;
+/** 直崖（相鄰差兩層以上）的格對數上限＝島半徑的這個倍數；下限＝島半徑。 */
+const CLIFF_PAIRS_PER_RADIUS_MAX = 6;
+/** 障礙物數量占全島的範圍。 */
+const OBSTACLE_SHARE_MIN = 0.05;
+const OBSTACLE_SHARE_MAX = 0.12;
+/** 四個象限（左右 × 前後）各至少有這麼多個障礙物。 */
+const OBSTACLES_PER_QUADRANT_MIN = 1;
 
 const neighborKeys = (key: string): string[] => HexUtils.neighbors(parse(key)).map((n) => HexUtils.key(n));
 
@@ -100,34 +99,27 @@ function reach(p: MapPlan, starts: Iterable<string>, forward: boolean): Set<stri
 }
 
 /** 高地格的相連塊（只要相鄰都是高地就算同一塊） */
-function raisedBlocks(p: MapPlan): string[][] {
-    const seen = new Set<string>();
-    const blocks: string[][] = [];
-    for (const [start, tier] of p.tiers) {
-        if (tier < RAISED_TIER || seen.has(start)) continue;
-        const block = [start];
-        seen.add(start);
-        for (let head = 0; head < block.length; head++) {
-            for (const next of neighborKeys(block[head])) {
-                if (seen.has(next) || (p.tiers.get(next) ?? 0) < RAISED_TIER) continue;
-                seen.add(next);
-                block.push(next);
-            }
-        }
-        blocks.push(block);
-    }
-    return blocks;
-}
 
+/** eachCase 共用已生成的地圖（純函式、同種子同結果，另有一條測試直接呼叫 plan 驗這件事）：全套同時跑時每條各生 600 張會逾時 */
+const planned = new Map<string, MapPlan>();
+const GENERATE_TIMEOUT_MS = 60000;
 function eachCase(recipe: MapRecipeId, check: (p: MapPlan, label: string, radius: number, layout: HexLayout) => void): void {
     for (const radius of RADII) {
         for (const layout of LAYOUTS) {
-            for (let seed = 1; seed <= SEEDS; seed++) check(plan(recipe, seed, radius, layout), `${recipe} r${radius} ${layout} seed ${seed}`, radius, layout);
+            for (let seed = 1; seed <= SEEDS; seed++) {
+                const label = `${recipe} r${radius} ${layout} seed ${seed}`;
+                let p = planned.get(label);
+                if (!p) planned.set(label, (p = plan(recipe, seed, radius, layout)));
+                check(p, label, radius, layout);
+            }
         }
     }
 }
 
 describe.each(ROAD_RECIPES)('配方 %s 的不變量', (recipe) => {
+    // 600 張圖先生成好（全套同時跑時超過單條測試的 5 秒）；逾時單位毫秒
+    beforeAll(() => eachCase(recipe, () => undefined), GENERATE_TIMEOUT_MS);
+
     it('格集合是整座大六角島，層數是 0～MAX_TERRAIN_TIER 的整數', () => {
         eachCase(recipe, (p, label, radius) => {
             expect([...p.tiers.keys()].sort(), label).toEqual(hexagon(radius).sort());
@@ -201,7 +193,7 @@ describe.each(ROAD_RECIPES)('配方 %s 的不變量', (recipe) => {
         });
     });
 
-    it('看得出配置：有兩層以上的直崖，後方比前方高', () => {
+    it('看得出配置：直崖是點綴（數量有下限也有上限），後方比前方高', () => {
         eachCase(recipe, (p, label, radius, layout) => {
             let cliffEdges = 0;
             for (const key of p.tiers.keys()) {
@@ -210,6 +202,7 @@ describe.each(ROAD_RECIPES)('配方 %s 的不變量', (recipe) => {
                 }
             }
             expect(cliffEdges, `${label} 直崖邊數`).toBeGreaterThanOrEqual(radius);
+            expect(cliffEdges, `${label} 直崖邊數`).toBeLessThanOrEqual(radius * CLIFF_PAIRS_PER_RADIUS_MAX);
             const config = configOf(radius, layout);
             const centerY = HexUtils.toPx(0, 0, config).y;
             const back: number[] = [];
@@ -236,69 +229,45 @@ describe.each(ROAD_RECIPES)('配方 %s 的不變量', (recipe) => {
         });
     });
 
-    // ── 破碎（使用者 2026-12-07：「一半是台地有點太工整，隨機到台地上的隊伍基本上穩贏，破碎一點」）──
-    it('不工整：高地占全島 14%～30%，至少分成兩塊，最大一塊不超過全島 20%', () => {
+    // ── 第三版（使用者 2026-12-07：用高度做長相、障礙物平均分布；重看 FFT 的結論在 scene-design §2.2）──
+    it('用高度做長相：0 層不過半、平坦格不過四成、相鄰差一層的格對至少兩成', () => {
         eachCase(recipe, (p, label) => {
-            const blocks = raisedBlocks(p);
-            const total = blocks.reduce((sum, b) => sum + b.length, 0);
-            expect(total / p.tiers.size, `${label} 高地占比`).toBeGreaterThanOrEqual(RAISED_SHARE_MIN);
-            expect(total / p.tiers.size, `${label} 高地占比`).toBeLessThanOrEqual(RAISED_SHARE_MAX);
-            expect(blocks.length, `${label} 高地塊數`).toBeGreaterThanOrEqual(2);
-            expect(Math.max(...blocks.map((b) => b.length)) / p.tiers.size, `${label} 最大一塊`).toBeLessThanOrEqual(RAISED_BLOCK_SHARE_MAX);
-        });
-    });
-
-    it('不卡坡道：夠大的高地塊至少有兩處分開的上下口（差一層、兩邊都不是障礙物）', () => {
-        eachCase(recipe, (p, label) => {
-            for (const block of raisedBlocks(p)) {
-                if (block.length < BIG_BLOCK_CELLS) continue;
-                const inBlock = new Set(block);
-                const doors = new Set<string>();
-                for (const key of block) {
-                    if (p.obstacles.has(key)) continue;
-                    for (const next of neighborKeys(key)) {
-                        if (!p.tiers.has(next) || inBlock.has(next) || p.obstacles.has(next)) continue;
-                        if (tierOf(p, key) - tierOf(p, next) === 1) doors.add(next);
-                    }
-                }
-                const list = [...doors];
-                const apart = list.some((a) => list.some((b) => HexUtils.dist(parse(a), parse(b)) >= DOOR_MIN_APART));
-                expect(apart, `${label} 高地塊 ${block[0]}（${block.length} 格）的上下口 ${list.join(' ')}`).toBe(true);
-            }
-        });
-    });
-
-    it('兩翼對等：可出生格裡高地的占比，兩翼相差不超過 15 個百分點，單翼不超過 40%', () => {
-        eachCase(recipe, (p, label, radius) => {
-            const gap = GAME_APP_PARAM.TEAMS_SPLIT_GAP_Q;
-            const share = (side: (q: number) => boolean): number => {
-                const cells = [...p.tiers.keys()].filter((key) => !p.obstacles.has(key) && distOf(key) < radius && side(parse(key).q));
-                return cells.filter((key) => tierOf(p, key) >= RAISED_TIER).length / cells.length;
-            };
-            const left = share((q) => q < -gap);
-            const right = share((q) => q > gap);
-            expect(Math.abs(left - right), `${label} 兩翼高地占比 ${left.toFixed(2)} / ${right.toFixed(2)}`).toBeLessThanOrEqual(WING_RAISED_DIFF_MAX);
-            expect(Math.max(left, right), `${label} 單翼高地占比`).toBeLessThanOrEqual(WING_RAISED_SHARE_MAX);
-        });
-    });
-
-    it('像碗：中央競技場內沒有高地，外環平均比內環高，兩翼的高地格數相當', () => {
-        eachCase(recipe, (p, label, radius) => {
-            const arena = Math.ceil(radius * ARENA_RADIUS_SHARE);
-            const gap = GAME_APP_PARAM.TEAMS_SPLIT_GAP_Q;
-            let outerSum = 0, outerCount = 0, innerSum = 0, innerCount = 0, left = 0, right = 0;
+            let zero = 0, level = 0, pairs = 0, steps = 0;
             for (const key of p.tiers.keys()) {
                 const tier = tierOf(p, key);
-                const dist = distOf(key);
-                if (dist < arena) expect(tier, `${label} 競技場內 ${key}`).toBeLessThan(RAISED_TIER);
-                if (dist >= radius * RING_SPLIT_SHARE) { outerSum += tier; outerCount++; } else { innerSum += tier; innerCount++; }
-                if (tier < RAISED_TIER) continue;
-                const { q } = parse(key);
-                if (q < -gap) left++;
-                else if (q > gap) right++;
+                if (tier === 0) zero++;
+                let same = true;
+                for (const next of neighborKeys(key)) {
+                    if (!p.tiers.has(next)) continue;
+                    const diff = tierOf(p, next) - tier;
+                    if (diff !== 0) same = false;
+                    if (diff < 0) continue;
+                    pairs += diff === 0 ? 0.5 : 1;
+                    if (diff === 1) steps++;
+                }
+                if (same) level++;
             }
-            expect(outerSum / outerCount - innerSum / innerCount, `${label} 外環減內環`).toBeGreaterThanOrEqual(OUTER_OVER_INNER_MIN);
-            expect(Math.min(left, right) / Math.max(left, right), `${label} 兩翼高地 ${left}:${right}`).toBeGreaterThanOrEqual(WING_RAISED_BALANCE_MIN);
+            expect(zero / p.tiers.size, `${label} 0 層占比`).toBeLessThanOrEqual(FLAT_TIER_SHARE_MAX);
+            expect(level / p.tiers.size, `${label} 平坦格占比`).toBeLessThanOrEqual(LEVEL_CELL_SHARE_MAX);
+            expect(steps / pairs, `${label} 差一層的格對占比`).toBeGreaterThanOrEqual(STEP_PAIR_SHARE_MIN);
+        });
+    });
+
+    it('障礙物平均分布：互不相鄰，數量占全島 5%～12%，四個象限都有', () => {
+        eachCase(recipe, (p, label, radius, layout) => {
+            const share = p.obstacles.size / p.tiers.size;
+            expect(share, `${label} 障礙物占比`).toBeGreaterThanOrEqual(OBSTACLE_SHARE_MIN);
+            expect(share, `${label} 障礙物占比`).toBeLessThanOrEqual(OBSTACLE_SHARE_MAX);
+            const config = configOf(radius, layout);
+            const center = HexUtils.toPx(0, 0, config);
+            const quadrants = [0, 0, 0, 0];
+            for (const key of p.obstacles) {
+                for (const next of neighborKeys(key)) expect(p.obstacles.has(next), `${label} 障礙物 ${key} 與 ${next} 相鄰`).toBe(false);
+                const { q, r } = parse(key);
+                const pos = HexUtils.toPx(q, r, config);
+                quadrants[(pos.x < center.x ? 0 : 1) + (pos.y < center.y ? 0 : 2)]++;
+            }
+            for (const count of quadrants) expect(count, `${label} 象限 ${quadrants.join(':')}`).toBeGreaterThanOrEqual(OBSTACLES_PER_QUADRANT_MIN);
         });
     });
 
@@ -313,16 +282,6 @@ describe.each(ROAD_RECIPES)('配方 %s 的不變量', (recipe) => {
                 const { q, r } = parse(key);
                 if (HexUtils.toPx(q, r, config).y > frontLine) expect(tierOf(p, key), `${label} 前景格 ${key}`).toBeLessThan(RAISED_TIER);
             }
-        });
-    });
-
-    it('障礙物成組：數量落在島的 5%～14%，至少一半緊鄰另一個障礙物', () => {
-        eachCase(recipe, (p, label) => {
-            const share = p.obstacles.size / p.tiers.size;
-            expect(share, `${label} 障礙物占比`).toBeGreaterThanOrEqual(0.05);
-            expect(share, `${label} 障礙物占比`).toBeLessThanOrEqual(0.14);
-            const grouped = [...p.obstacles].filter((key) => neighborKeys(key).some((n) => p.obstacles.has(n))).length;
-            expect(grouped / p.obstacles.size, `${label} 成組比例`).toBeGreaterThanOrEqual(0.5);
         });
     });
 
