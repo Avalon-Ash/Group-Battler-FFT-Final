@@ -8,6 +8,7 @@
 - **位置**：照 [last-mile 開案書](plans/render-arch/last-mile.md) 連續做包，目標 fft-anchor §6 盲評過關。使用者睡前交代：疑問直接找上層主席（`local_31cc1742…`「TODO 待問開卡問題」），不用 AskUserQuestion；對照板照做、commit 後傳一則（板路徑＋判斷），不等回覆，照最強版本往下；代做的決定在 §2 留一行。不合併、不 push、不部署、保真基準不重錄。
 - **已提交**（`feat/r3d-seams`）：包 0 `c6d7a425`、包 1 縮圈紅格薄底亮邊與格線壓暗 `02bb835c`、包 2 技能光不泛白 `560da0ef`、P1 開關 `01c731f8`（`?tonecurve=hue`）、包 3 降彩度 `22e21ed7`、包 4 沙漠石板與岩層 `6a9b7cb7`、r3d:shots 新紅修正 `c897a9bf`、**包 4a 地被層** `9fe3e7bd`（森林）＋`fde24f58`（沙漠）、樹冠兩階 `05d4c6dc`。對照板都在 `plans/render-arch/look/r14/`。
 - **包 4a 現況**：`GroundCover.ts` 一個 InstancedMesh 一次繪製；森林、沙漠用真模型（`?cover=0` 回精靈）。冰原、虛空試過改色小石比精靈差，退回；熔岩沒有小物件層，加了會超出 r3d:shots 繪製預算，沒套。森林密度比舊精靈低、偏灰綠，可再加密。
+- **上層主席 12-09 合併裁定**：包 1 可讀性過；包 4 沙漠樣張過（當底層），其餘地形的石板與側面排到地被層之後、改用三區做法一起做。地被層補做：中央戰鬥區不清空（放不高過腳踝的貼地草花，目前 `MAP_GENERATION.CLEAR_CENTER_RADIUS` 內為 0）；冰原、熔岩、虛空改用主題小物（冰原霜草、冰晶芽、雪堆；熔岩焦枝、餘燼石、黑曜碎片；虛空發光菌、符文碎片、晶芽；缺的用 Blender 程序生成，離線烘焙可派 Sonnet medium），熔岩多幾次繪製可接受；森林補蕨、白花簇、蘑菇。
 - **下一步（last-mile §6 順序）**：① 回包 2：A4「平時環境光再低一階、單位光池與技能光當主光」＋技能結束後地面焦痕（不多繪製）② B2 側面三區分法（稜角石、頂緣草唇、中段砌石，全在側面片段著色器）、沙漠樣張套其餘地形 ③ 提案 P2～P7 做成預設關的網址旗標＋對照板 ④ 包 5～7（三小件、島底與液面參考 Kindle 水切面、頓挫）⑤ 包 8：重跑盲評（Sonnet＋agy Neon high）、render-verify、ios:sim、perf:guard、r3d:shots、r3d:load-check。
 - **量測紀律**：每包只跑一次 lint、test、build、`runtime-smoke --query=r3d=1`＋一張對照板；重量測只在包 8。跑重量測時不能改原始碼（Vite 熱重載會讓結果全 0）。
 - **截圖工具（不進版控）**：`tools/ui-e2e/out/lm/shot.mjs <地形> <tick> r3d`（TAG、EXTRA＝附加網址參數；一定在 repo 根目錄跑；tick 沙漠 397、森林 198、冰原 432、熔岩 163、虛空 311）、`board.py`、`kindle.mjs`（Kindle 可玩版要等約 45 秒才載完）。帶參考圖的森林板在 `tools/ui-e2e/out/lm/board_p4a_forest_with_ref.jpg`。
@@ -43,6 +44,7 @@
 - 00020 手機看完的回饋（保色相當時開著；開關肉眼幾乎看不出差別）。
 - PLAY 類 MOBA 手感：實玩後列出最影響手感的 3～5 個痛點（[待辦](TODO.md#play-手感線12-05-外部整頓提出)）。
 - 沙漠岩柱影子：12-03 同意先不加，等手機測完再談。
+- last-mile 提案（上層主席與前一棒都建議採用，預設關，等使用者選）：P1 色調曲線保色相 `?tonecurve=hue`、P2 鏡頭拉近（旗標 `?cam=close` 還沒做，交給既有導播鏡頭），板 `plans/render-arch/look/r14/board_p2_proposals.jpg`。P3 墨線、P4 不做（上層主席 12-09 裁定）。
 - last-mile 代做的決定（使用者離線，上層主席授權）：① 包 1 縮圈紅格與格線壓暗、包 2 地面保色相壓縮、包 3 降彩度、包 4 沙漠石板，退回各自 `git revert`；② 地被層森林與沙漠換真模型（`?cover=0` 回精靈）；③ 樹冠兩階受光（`R3D_OBSTACLE.CEL`，造形表拿掉 `cel` 即關）；④ 冰原、虛空保留精靈小物件，熔岩不加地被層（要加得先改 r3d:shots 的繪製預算）；⑤ 熔岩格線為過檢查略回亮（`rimGlow` 0.4、裂紋 `6e260a`，`c897a9bf`）。
 - [行為樹編輯器 G5](plans/optimization-2026-11.md#g5-行為編輯器)：12-08 已答（手動模式要復原按鈕、突進落點算瞬移），見待辦。
 
