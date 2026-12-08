@@ -20,6 +20,8 @@ const SHRINK_RINGS = 3;
 /** 落瀑取樣：幾個時刻、每次隔幾秒 */
 const FALL_SAMPLES = 80;
 const FALL_SAMPLE_SEC = 0.173;
+/** 其餘地形各試幾顆種子 */
+const BOWL_SEEDS = 20;
 
 
 interface TestMap extends SetDressMap { generation: number; mapKeys: Set<string> }
@@ -106,6 +108,30 @@ describe('S4 島緣佈景', () => {
                 if (HexUtils.dist(HexUtils.parseKey(key), { q: 0, r: 0 }) > RADIUS - SHRINK_RINGS) map.mapKeys.delete(key);
             }
             expect(setDress.sync(BIOME, map, CONFIG)).toBe(before);
+        }
+    });
+
+    it('每個登記的地形（沒有路的舊碗配方）：兩側都會出現、全部在格外、主地標 1 個', () => {
+        for (const biome of Object.keys(R3D_SETDRESS.LANDMARKS) as TerrainAmbienceBiome[]) {
+            const sides = new Set<boolean>();
+            for (let seed = 1; seed <= BOWL_SEEDS; seed++) {
+                const plan = planMap({ recipe: 'BOWL', radius: RADIUS, mapConfig: CONFIG, biome, rand: createRandomStream(seed) });
+                const map: TestMap = {
+                    generation: seed,
+                    mapKeys: new Set(plan.tiers.keys()),
+                    roads: new Set(plan.roads),
+                    obstacles: new Map([...plan.obstacles].map((key) => [key, 'ANY'])),
+                    getHeightByKey: (key) => (plan.tiers.get(key) ?? 0) * BLOCK_HEIGHT,
+                };
+                const site = captureSetDressSite(map, CONFIG)!;
+                sides.add(site.side < R3D_SETDRESS.SIDE_SPLIT);
+                const { anchors, placed } = planSetDress(biome, site);
+                expect(anchors.filter((x) => x.role === 'LANDMARK')).toHaveLength(1);
+                for (const item of placed) {
+                    expect(map.mapKeys.has(HexUtils.key(HexUtils.fromPx(item.x, item.y * ISO_SCALE_Y, CONFIG)))).toBe(false);
+                }
+            }
+            expect(sides.size, biome).toBe(2);
         }
     });
 

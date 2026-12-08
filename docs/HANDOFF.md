@@ -3,11 +3,12 @@
 > 更新 2026-12-08。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 12-05 前的完整交接：文件分支版 [archive/HANDOFF-2026-12-05-bridge.md](archive/HANDOFF-2026-12-05-bridge.md)（最新）、程式分支版 [archive/HANDOFF-2026-12-05.md](archive/HANDOFF-2026-12-05.md)（較舊）。
 
-## 0. 下一棒從這裡開始（12-07 深夜）
+## 0. 下一棒從這裡開始（12-08）
 
-- **位置**：scene-design §9 第 3 步，只做沙漠。S1 已交（`97251e1f`，見 §1 的 S1 條），**使用者 12-07 深夜看 [S1 對照板](plans/render-arch/look/r13/board_s1_scatter.jpg) 後答「過，做 S4」**。**S4 主地標已交代表素材**（12-08，[對照板](plans/render-arch/look/r13/board_s4_landmark.jpg)，[ADR 0046](adr/0046-set-dress-outside-the-island.md)），使用者 12-08 答「過，做流沙瀑」。**12-08 第二版使用者答「過」（[對照板](plans/render-arch/look/r13/board_s4_ring.jpg)，[ADR 0047](adr/0047-set-dress-ring-and-portrait.md)）**：使用者途中指示「地標放上面（下面是標題和按鈕）」「圍繞主島一圈大大小小的浮島」，所以做成主地標＋一圈浮島（`R3D_SETDRESS.RING`，貼著島的外形排、前方的放低）＋流沙瀑（同一批模型的沙條，`fallStreak` 每幀算，不加著色器與繪製次數），直立畫面主地標改放後排正後方（`BACK_BEHIND`）。驗收 12-08：lint、test 2121 過、build（main 260.5／264.7 kB）、`runtime-smoke`（2D 與 r3d）、`r3d:xray-check`、`r3d:load-check`（36 支、開門後沒有新編的）、`perf:guard` 全過；`r3d:shots` 只剩熔岩影子邊緣一項已知的紅。限制：直立畫面看不到流沙瀑（被後排擋住）、編輯工具列會蓋住地標中段；沙條近看是一段一段的；`r3d:bench-gate:worst` **紅一項**：繪製次數中位數 154（上限 140）。對照（12-08，關佈景重 build 重跑）：143，也紅，所以障礙物真模型預設開之後就超過上限；佈景再加約 11 次（沙漠回放裡地標用到、障礙物沒用到的模型檔各多一次本體加陰影；浮島與流沙瀑沒有再加檔）。兩次的 FPS 61.7 對 107 差很多、各只一個樣本，沒查；`ios:sim` 這版沒跑（沒加模型、著色器、繪製次數，只多了幾十個 instance）；沙條吃畫面時間、暫停時照流；皇家騎士團 2 的浮島美術沒搜到、沒參考到；其餘四個地形、島底積沙沒做。第一版做法：用障礙物同一批模型在執行時拼（`R3D_SETDRESS.LANDMARKS`），擺位 `engine/render3d/scene/setdress/`，由 `ObstacleLayer.setExtras` 畫，`?setdress=0` 關。驗收（12-08，`cc23fc1c`）：lint、test 2120 過、build（main 260.6／264.7 kB）、`runtime-smoke` r3d、`r3d:xray-check`、`r3d:load-check`（開門後沒有新編的著色器）、`perf:guard` 全過；`r3d:shots` 只剩冰原與熔岩影子邊緣兩項已知的紅；`ios:sim`（`?r3d=1`，場景隨機、一個樣本）沒判紅，警告同前（畫家橋首次上傳、兩個擴充）。已知限制：手機預設取景地標在畫面外；換場時地標直接出現；副地標、落瀑、島底沒做。截圖 `tools/ui-e2e/out/scene-proto/s4shot.mjs`、板 `s4board.py`（不進版控）。Claude 用量上限 12-08 凌晨碰到。舊的 `.agent/` 接力紀錄已收進 `docs/archive/agent-relay-2026-11/`（`4f76df5d`）。
-- **S4 套到其餘四個地形（12-08，等使用者看 [四地形對照板](plans/render-arch/look/r13/board_s4_biomes.jpg)）**：森林（石牆、大樹、溪）、冰原（冰柱拱、不流動的冰瀑）、熔岩（祭壇、黑曜柱、熔岩瀑）、虛空（斷石門、星塵流），各有主地標、一圈浮島、落瀑；拼法在 `R3D_SETDRESS.LANDMARKS`，用各地形自己的障礙物模型檔（`paint`）加共用的岩塊與石塊。驗收：lint、test 2121、build（260.6／264.7 kB）、`runtime-smoke` r3d、`r3d:load-check`（36 支）、`perf:guard` 過；`r3d:xray-check` 因落瀑每幀在流而紅，已在那支檢查的網址加 `setdress=0`（它只驗剪影，門檻沒動）後通過；`r3d:bench-gate:worst` 繪製次數 145（上限 140，仍紅）。已知：熔岩地標偏暗、祭壇讀不出來；熔岩瀑與星塵不發光；手機只截了森林一張沒細看；`r3d:shots`、`ios:sim` 這版沒跑。
-- **S4 沙漠主地標與落瀑**（scene-design §6 的 S4 列、§4 沙漠列）：半埋的砂岩柱廊、缺一角的拱放在後緣高處的島外，從崖縫滑落的流沙瀑；全部在格外，錨在島的外接半徑之外、不掛在任何一格上（縮圈時不動、不懸空）。新資料夾 `engine/render3d/scene/setdress/**`、`Backdrop3D.ts`；紅色驗收照 §6（佈景物不在可走格、主地標恰好 1 個、副地標 ≤ 2）。模型先用舊精靈的來源與已盤點的 CC0 素材（Kenney `statue_*` 拼殘拱），照 `art-round` 先交一張代表素材的對照板再接入。可拆給 Sonnet 子代理的是 Blender 匯出（`tools/assets/blender/`，Blender 在 `C:\Git\_asset_staging\tools\blender\blender-4.5.13-windows-x64\blender.exe`，輸出給絕對路徑）。
+- **位置**：scene-design §9 第 3 步做完，第 4 步的外觀部分也做了：**S4 島緣佈景五個地形都有，使用者 12-08 兩張對照板都答「過」**（[沙漠](plans/render-arch/look/r13/board_s4_ring.jpg)、[其餘四地形](plans/render-arch/look/r13/board_s4_biomes.jpg)；[ADR 0046](adr/0046-set-dress-outside-the-island.md)、[0047](adr/0047-set-dress-ring-and-portrait.md)）。**下一個槓桿：技能光（fft-anchor 包 4），再來交付（包 6：同回放 2D／3D 並排與可玩網址）**；其餘地形的生成器配方（第 4 步的另一半）額度不夠就收。
+- **S4 現況**：每張圖主地標 1 個＋一圈浮島（`R3D_SETDRESS.RING`）＋落瀑（同一批模型的條狀物，`fallStreak` 吃畫面時間；冰瀑不流動），全在格外、開局記一次、縮圈不動；橫向畫面地標在島後緣一側，直立畫面在後排正後方。放哪一側與浮島位置的雜湊輸入是障礙物與路格的格座標摘要（12-08 改：原本只用格數，沒有路的地形每場都一樣；沙漠的位置因此換了一組，沙漠對照板是改前截的）。拼法在 `R3D_SETDRESS.LANDMARKS`，`?setdress=0` 關。
+- **S4 驗收（12-08 最後一版）**：lint、test 2122、build（260.5／264.7 kB）、`runtime-smoke` r3d、`r3d:load-check`（36 支、開門後沒有新編的）、`perf:guard` 過；`r3d:xray-check` 網址固定帶 `setdress=0`（落瀑每幀在流）後過。`r3d:bench-gate:worst` 繪製次數紅：關佈景 143、開佈景 145 與 154（上限 140，來自開案書過關表），FPS 三次 107／102.3／61.7（最後一個是機器有負載）；顧問 12-08：這一輪不調上限也不減繪製，交付那一包用最終內容量一次再定。
+- **S4 沒做與已知**：島底積沙與島底液面；熔岩瀑、星塵不發光；直立畫面看不到落瀑、編輯工具列蓋住地標中段；沙條近看一段一段；換場時佈景直接出現；`r3d:shots`、`ios:sim` 最後一版沒跑；實機沒看。
 - **對照板做法**：`tools/ui-e2e/out/scene-proto/s1shot.mjs <標籤> <種子>`（不進版控）：固定 12×12 POINTY、`seedSimulation` 定地圖；`before` 在頁面裡拿掉新登記重截。
 - **S1 沒做的**：島緣不加密（縮圈時會讓小物件憑空冒出來，故意不做）；只有一種碎石圖，主從靠縮放。
 - **驗收注意**：`perf:guard` 的計時段在機器有負載時會五個地形一起紅（12-07 一次 26～48 ms，單獨重跑 4.17 ms 全過）；紅了先單獨重跑 `node tools/ui-e2e/with-heavy.mjs --what=perf-ab -- node tools/ui-e2e/perf-ab.mjs --assert`。
@@ -38,7 +39,6 @@
 
 ## 2. 等使用者回答
 
-- S4 四地形對照板過不過（熔岩地標偏暗要不要重做）；`r3d:bench-gate` 繪製次數上限 140 已被障礙物真模型超過（關佈景 143），要調上限還是減繪製，主席會先問顧問。
 - Cloud Run 00021（障礙物真模型預設開）看過的回饋。
 - 00020 手機看完的回饋（保色相當時開著；開關肉眼幾乎看不出差別）。
 - PLAY 類 MOBA 手感：實玩後列出最影響手感的 3～5 個痛點（[待辦](TODO.md#play-手感線12-05-外部整頓提出)）。

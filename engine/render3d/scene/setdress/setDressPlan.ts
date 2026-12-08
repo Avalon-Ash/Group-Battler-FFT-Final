@@ -45,9 +45,9 @@ export interface SetDressSite {
     centre: { x: number; y: number };
     /** 開局當下每個格心（未投影）；用來算島在某個方向的邊緣 */
     centres: readonly { x: number; y: number }[];
-    /** 開局當下的路格數與障礙物數（座標雜湊的輸入） */
-    roads: number;
-    obstacles: number;
+    /** 開局當下這張圖的摘要（座標雜湊的輸入）：障礙物與路格的格座標各加總成一個整數（ADR 0047：只用格數的話沒有路的地形每場都一樣） */
+    digestA: number;
+    digestB: number;
     /** 最高的地面（世界像素） */
     topHeightPx: number;
     /** 0～1：放左後還是右後 */
@@ -95,6 +95,8 @@ export interface SetDressPlan {
     fall: SetDressFall | null;
 }
 
+/** 摘要裡每一格貢獻的整數範圍 */
+const DIGEST_RANGE = 4096;
 const EMPTY_PLAN: SetDressPlan = { anchors: [], placed: [], fall: null };
 
 /**
@@ -141,15 +143,26 @@ export function captureSetDressSite(map: SetDressMap, mapConfig: MapConfig): Set
         if (!right || at.x > right.x || (at.x === right.x && at.y < right.y)) right = at;
     }
     if (!backLeft || !backRight || !left || !right) return null;
+    // 這張圖的摘要：和走訪順序無關（加總），障礙物或路換了位置就不同
+    let digestA = map.roads.size;
+    let digestB = map.obstacles.size;
+    for (const key of map.obstacles.keys()) {
+        const hex = HexUtils.parseKey(key);
+        digestA += Math.floor(floatXorHash2(hex.q, hex.r, R3D_SETDRESS.SIDE_SEED) * DIGEST_RANGE);
+    }
+    for (const key of map.roads) {
+        const hex = HexUtils.parseKey(key);
+        digestB += Math.floor(floatXorHash2(hex.r, hex.q, R3D_SETDRESS.SIDE_SEED) * DIGEST_RANGE);
+    }
     const centre = { x: sumX / count, y: sumY / count };
     return {
         backLeft, backRight, left, right,
         centre,
         centres,
-        roads: map.roads.size,
-        obstacles: map.obstacles.size,
+        digestA,
+        digestB,
         topHeightPx: top,
-        side: floatXorHash2(map.roads.size, map.obstacles.size, R3D_SETDRESS.SIDE_SEED),
+        side: floatXorHash2(digestA, digestB, R3D_SETDRESS.SIDE_SEED),
     };
 }
 
@@ -166,7 +179,7 @@ export function planSetDress(biome: TerrainAmbienceBiome, site: SetDressSite, pl
 /** 圍著主島的一圈小浮島（R3D_SETDRESS.RING）：位置、大小、高度都只由開局當下的島決定 */
 function withRing(main: SetDressPlan, islets: readonly (readonly R3dSetDressPiece[])[], site: SetDressSite): SetDressPlan {
     const ring = R3D_SETDRESS.RING;
-    const hash = (i: number, k: number) => floatXorHash2(site.roads + i, site.obstacles, ring.SEED + k);
+    const hash = (i: number, k: number) => floatXorHash2(site.digestA + i, site.digestB, ring.SEED + k);
     const landmark = main.anchors[0];
     const anchors = [...main.anchors];
     const placed = [...main.placed];

@@ -564,7 +564,7 @@ export const R3D_SETDRESS = {
     GAP_PX: 150,
     /** 佈景的整體色調（乘在每一塊的底色上）：在島外、退後一步，不比戰場的地面亮 */
     TONE: 0.78,
-    /** 放左後還是右後的雜湊種子（engine/math/hash 的 floatXorHash2；輸入是開局當下的路格數與障礙物數） */
+    /** 放左後還是右後的雜湊種子（engine/math/hash 的 floatXorHash2；輸入是開局當下障礙物與路格的格座標摘要，setDressPlan.captureSetDressSite） */
     SIDE_SEED: 0x54d,
     SIDE_SPLIT: 0.5,
     /**
