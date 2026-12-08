@@ -68,13 +68,15 @@ interface Model {
 
 /** 一種障礙物用到的所有模型檔（各角色的造形＋碎石墩） */
 /** 模型快取的鍵：同一個檔，保留材質色的版本和單色版本是兩份幾何 */
-const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.file}|paint|${shape.chroma ?? 1}` : shape.file);
+const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.file}|paint|${shape.chroma ?? 1}${shape.cel ? '|cel' : ''}` : shape.file);
 
 const specShapes = (spec: R3dObstacleSpec): R3dObstacleShape[] => [spec.foot, ...Object.values(spec.roles).flat()];
 
 /** 每頂點的發光量（0～1）：幾何上的屬性名，以及模型檔裡的來源屬性（glTF 的 _GLOW，GLTFLoader 轉成小寫） */
 const GLOW_ATTRIBUTE = 'glow';
 const GLOW_SOURCE_ATTRIBUTE = '_glow';
+/** 每頂點 0／1：這個模型要不要兩階受光（R3D_OBSTACLE.CEL） */
+const CEL_ATTRIBUTE = 'cel';
 
 /**
  * 不屬於任何一格的額外 instance（場景座標）：height＝立起來的高度；half＝水平半寬［模型 x, 模型 z］，null＝照模型原比例。
@@ -137,16 +139,20 @@ interface RevealUniforms {
 function obstacleMaterial(reveal: RevealUniforms): MeshLambertMaterial {
     const material = new MeshLambertMaterial({ flatShading: true, vertexColors: true });
     const drawn = WorldSpace.drawnFromScene();
+    const cel = R3D_OBSTACLE.CEL;
     const f = (n: number): string => n.toFixed(GLSL_DECIMALS);
     material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, reveal);
         shader.vertexShader = `attribute float ${GLOW_ATTRIBUTE};
+attribute float ${CEL_ATTRIBUTE};
 varying float vObstacleGlow;
+varying float vObstacleCel;
 varying vec2 vRevealWorld;
 varying float vRevealGroundZ;
 ${shader.vertexShader}`
             .replace('#include <begin_vertex>', `#include <begin_vertex>
 vObstacleGlow = ${GLOW_ATTRIBUTE};
+vObstacleCel = ${CEL_ATTRIBUTE};
 #ifdef USE_INSTANCING
 vec4 revealAt = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
 vRevealGroundZ = (modelMatrix * instanceMatrix[3]).z;
@@ -156,6 +162,7 @@ vRevealGroundZ = modelMatrix[3].z;
 #endif
 vRevealWorld = vec2(revealAt.x * ${f(drawn.perUnit)}, revealAt.z * ${f(drawn.yPerZ)} - revealAt.y * ${f(drawn.yPerY)});`);
         shader.fragmentShader = `varying float vObstacleGlow;
+varying float vObstacleCel;
 varying vec2 vRevealWorld;
 varying float vRevealGroundZ;
 uniform int revealCount;
@@ -173,7 +180,16 @@ for (int i = 0; i < ${R3D_UNIT.REVEAL_MAX_ZONES}; i++) {
 }
 if (revealFade < ${f(R3D_BRIDGE.OBSTACLE_ALPHA_CUT)}) discard;`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += diffuseColor.rgb * vObstacleGlow * ${f(R3D_OBSTACLE.GLOW_STRENGTH)};`);
+totalEmissiveRadiance += diffuseColor.rgb * vObstacleGlow * ${f(R3D_OBSTACLE.GLOW_STRENGTH)};`)
+            .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+if (vObstacleCel > 0.5) {
+    float celLit = smoothstep(-${f(cel.SOFT)}, ${f(cel.SOFT)}, dot(normal, directionalLights[0].direction) - ${f(cel.THRESHOLD)});
+    vec3 celTone = mix(vec3(${cel.SHADE.map(f).join(', ')}), vec3(${cel.LIT.map(f).join(', ')}), celLit);
+    reflectedLight.directDiffuse *= celTone;
+    reflectedLight.indirectDiffuse *= celTone;
+}
+#endif`);
     };
     return material;
 }
@@ -296,7 +312,7 @@ export class ObstacleLayer {
             this.loader.load(
                 `${import.meta.env.BASE_URL}${R3D_OBSTACLE.DIR}${file}`,
                 (gltf) => {
-                    this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1);
+                    this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1, shape.cel === true);
                     resolve();
                 },
                 undefined,
@@ -308,7 +324,7 @@ export class ObstacleLayer {
         }));
     }
 
-    private accept(file: string, gltf: GLTF, paint: boolean, chroma: number): void {
+    private accept(file: string, gltf: GLTF, paint: boolean, chroma: number, cel: boolean): void {
         gltf.scene.updateMatrixWorld(true);
         const parts: BufferGeometry[] = [];
         gltf.scene.traverse((o) => {
@@ -334,6 +350,7 @@ export class ObstacleLayer {
             const glow = new Float32Array(base.length / 3);
             if (ownGlow) for (let v = 0; v < glow.length; v++) glow[v] = ownGlow.getX(v);
             g.setAttribute(GLOW_ATTRIBUTE, new BufferAttribute(glow, 1));
+            g.setAttribute(CEL_ATTRIBUTE, new BufferAttribute(new Float32Array(glow.length).fill(cel ? 1 : 0), 1));
             parts.push(g);
         });
         const model = parts.length ? normalise(parts) : null;

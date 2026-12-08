@@ -234,7 +234,8 @@ export const R3D_TILE = {
 /** paint＝保留模型檔自己的顏色（頂點色 × 材質色；樹幹與樹葉不同色），color 再乘上去當整體色調；不寫＝整個造形只用 color 一色 */
 /** spread＝水平半寬可以到格寬限制（R3D_OBSTACLE.FIT）的幾倍：樹冠在單位頭上、可以伸出格外，岩石不寫（＝1，不出格） */
 /** chroma：paint 造形載入時把頂點色的彩度乘上它（0＝灰、1＝照原色；last-mile 包 3，森林的樹是全圖最豔的綠） */
-export interface R3dObstacleShape { file: string; heightPx: number; color: number; paint?: true; spread?: number; chroma?: number }
+/** cel：受光面與背光面分兩階（R3D_OBSTACLE.CEL；last-mile 4a 樹冠） */
+export interface R3dObstacleShape { file: string; heightPx: number; color: number; paint?: true; spread?: number; chroma?: number; cel?: true }
 /** 一種障礙物（SceneTheme.obstacleStyle）在四種結構角色下各用哪些造形 */
 export interface R3dObstacleSpec {
     roles: Record<'GATE' | 'RIDGE' | 'CLUMP' | 'LONE', readonly R3dObstacleShape[]>;
@@ -269,7 +270,7 @@ const TREE_SETTLE = 0.25;
 const FOREST_FOOT = 0x3d4a2c;
 /** 樹的彩度倍率（fft-anchor §4：森林頂面 S 0.35～0.50；樹冠不比單位陣營色豔） */
 const TREE_CHROMA = 0.55;
-const forestTree = (n: number, heightPx: number): R3dObstacleShape => ({ file: `Tree_${n}_A_Color1.glb`, heightPx, color: SOURCE_TONE, paint: true, spread: TREE_SPREAD, chroma: TREE_CHROMA });
+const forestTree = (n: number, heightPx: number): R3dObstacleShape => ({ file: `Tree_${n}_A_Color1.glb`, heightPx, color: SOURCE_TONE, paint: true, spread: TREE_SPREAD, chroma: TREE_CHROMA, cel: true });
 const TREE_1 = forestTree(1, 132);
 const TREE_2 = forestTree(2, 120);
 const TREE_3 = forestTree(3, 140);
@@ -343,6 +344,11 @@ export const R3D_OBSTACLE = {
     FOOT_FADE: 0.3,
     /** 發光部位（模型檔的 _GLOW）的自發光＝該處底色 × _GLOW × 這個倍率；不吃光照，暗場景裡也亮 */
     GLOW_STRENGTH: 0.6,
+    /**
+     * 兩階受光（造形標 cel 的模型，last-mile 4a 樹冠）：面法線對太陽的 N·L 過 THRESHOLD 算受光面（SOFT＝過渡半寬），
+     * 受光面的光乘 LIT（偏暖亮）、背光面乘SHADE（偏冷暗）。只乘光，不改底色、不改發光。
+     */
+    CEL: { THRESHOLD: 0.1, SOFT: 0.06, LIT: [1.14, 1.08, 0.96], SHADE: [0.78, 0.86, 1.0] },
     MODELS: {
         SANDSTONE: {
             foot: { file: 'rock_largeA.glb', heightPx: 10, color: SANDSTONE_FOOT },
