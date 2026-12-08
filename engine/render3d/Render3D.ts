@@ -53,7 +53,7 @@
 
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
 import { RENDER_QUALITY } from '../../constants';
-import { R3D_BRIDGE, R3D_FX_TONE, R3D_LOAD, R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
+import { R3D_BRIDGE, R3D_FX_TONE, R3D_LOAD, R3D_TONE_CURVE, R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
@@ -324,6 +324,7 @@ export class Render3D {
         const search = typeof location === 'undefined' ? '' : location.search;
         const fxToneQuery = new URLSearchParams(search).get(R3D_FX_TONE.QUERY_KEY);
         this.applyFxTone(fxToneQuery === null ? R3D_FX_TONE.DEFAULT_ON : fxToneQuery !== R3D_FX_TONE.QUERY_OFF);
+        this.backend.setHueCurve(new URLSearchParams(search).get(R3D_TONE_CURVE.QUERY_KEY) === R3D_TONE_CURVE.QUERY_HUE);
         this.backdrop = createBackdrop3D(this.scene, search);
         this.eventLights = createEventLights(this.scene, search);
         this.bridgeCapture = new BridgeCapture(this.eventLights?.candidates);

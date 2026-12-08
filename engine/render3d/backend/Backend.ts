@@ -51,6 +51,8 @@ export interface Backend {
     setExposure(exposure: number): void;
     /** 特效亮部保色相開不開（R3D_FX_TONE）：關＝色調映射不看特效權重，每個像素都走原本的 ACES */
     setFxTone(on: boolean): void;
+    /** 整幀保色相曲線開不開（R3D_TONE_CURVE，提案 P1 的試看開關） */
+    setHueCurve(on: boolean): void;
     render(scene: Scene, camera: Camera): FrameInfo;
     /** 著色器暖機（ADR 0041 第 7 條）：以合成器場景緩衝的色彩空間平行編譯 target（省略＝整個 scene）的材質 */
     compileAsync(scene: Scene, camera: Camera, target?: Object3D): Promise<void>;
@@ -162,6 +164,9 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         },
         setFxTone(on) {
             toneMapping.setFxTone(on);
+        },
+        setHueCurve(on) {
+            toneMapping.setHueCurve(on);
         },
         render(scene, camera) {
             if (disposed) return { calls: 0, triangles: 0 };

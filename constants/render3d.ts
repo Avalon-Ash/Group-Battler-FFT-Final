@@ -133,6 +133,15 @@ export const R3D_WARNING_LOOK = {
     CORE_ALPHA: 0.55,
 } as const;
 
+/**
+ * 整幀保色相的亮度曲線（last-mile 提案 P1 的試看開關，預設關）：`?tonecurve=hue` 讓每個像素都走 FxToneMapping 的
+ * 保色相那條（同 R3D_FX_TONE 的曲線，但不讀特效權重、橋不必多畫權重）。使用者決定採不採用之前只是開關。
+ */
+export const R3D_TONE_CURVE = {
+    QUERY_KEY: 'tonecurve',
+    QUERY_HUE: 'hue',
+} as const;
+
 /** 地塊：程序六角柱（配色在群系表 R3D_BIOMES） */
 export const R3D_TILE = {
     /** 頂面往內縮到這個比例，外圈是一圈往下斜的倒角，當格線（顏色在群系表的 tileRim） */

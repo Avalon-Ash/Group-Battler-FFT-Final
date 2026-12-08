@@ -26,12 +26,14 @@ const FRAGMENT_SHADER = /* glsl */ `
 // 最大通道的下限：全黑的像素不除以 0
 #define FX_MIN_PEAK 0.0001
 uniform float fxTone;
+// 1＝整幀都走保色相曲線（不讀特效權重；R3D_TONE_CURVE 的提案 P1 試看）
+uniform float hueAll;
 uniform float hueFrom;
 uniform float hueTo;
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
     vec3 mapped = ACESFilmicToneMapping(inputColor.rgb);
-    float weight = fxTone * clamp(1.0 - texture2D(inputBuffer, uv).a, 0.0, 1.0);
+    float weight = max(hueAll, fxTone * clamp(1.0 - texture2D(inputBuffer, uv).a, 0.0, 1.0));
     if (weight > 0.0) {
         vec3 x = max(inputColor.rgb, 0.0);
         float peak = max(x.r, max(x.g, x.b));
@@ -49,6 +51,7 @@ export class FxToneMapping extends Effect {
             blendFunction: BlendFunction.SRC,
             uniforms: new Map<string, Uniform>([
                 ['fxTone', new Uniform(1)],
+                ['hueAll', new Uniform(0)],
                 ['hueFrom', new Uniform(LIGHTING.FX_TONE.HUE_FROM)],
                 ['hueTo', new Uniform(LIGHTING.FX_TONE.HUE_TO)],
             ]),
@@ -56,6 +59,11 @@ export class FxToneMapping extends Effect {
     }
 
     /** 關＝每個像素都只走 ACES（不讀特效權重） */
+    /** 開＝整幀都走保色相曲線（不讀特效權重、不需要橋多畫權重；R3D_TONE_CURVE） */
+    public setHueCurve(on: boolean): void {
+        this.uniforms.get('hueAll')!.value = on ? 1 : 0;
+    }
+
     public setFxTone(on: boolean): void {
         this.uniforms.get('fxTone')!.value = on ? 1 : 0;
     }
