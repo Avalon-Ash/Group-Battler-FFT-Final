@@ -203,6 +203,9 @@ export interface R3dObstacleSpec {
 /** 沙漠障礙物的兩種底色：岩石（取地塊側面 tileSide 那一族的低彩度色再亮一階：模型會再吃暖色主光，照舊精靈的砂岩色會變成橘紅）、遺跡的石材（偏灰、較亮，和岩石分得開） */
 const SANDSTONE_ROCK = 0x7a6f5c;
 const SANDSTONE_RUIN = 0x8c8676;
+/** 流沙的顏色：比地塊頂面的沙亮一階（會流動的細沙），芯再暗一點當它的影子面 */
+const SAND_FLOW = 0xd8c08f;
+const SAND_FLOW_CORE = 0xa88a5c;
 /** 碎石墩的底色：比岩色暗、偏地面的土色，接在地塊頂面與岩石之間 */
 const SANDSTONE_FOOT = 0x5e5c44;
 /** 森林的樹：和舊精靈同四棵（KayKit Forest Nature，tools/assets/blender/bake_obstacle_glb.py 把貼圖色烘成頂點色）；高度同 render_obstacle.py 的 TREE，寬度上限同它的 fit 1.05（R3D_OBSTACLE.FIT 的 TREE_SPREAD 倍） */
@@ -421,11 +424,43 @@ export interface R3dSetDressPiece {
     lean?: number;
 }
 
+/**
+ * 落瀑（scene-design §4 規則 4：流體只在格外，源頭在地標本身）：從地標岩台邊往下流的一束沙。
+ * 用障礙物同一批模型拉成細長條，由 setDressPlan.fallStreak 每幀算位置（不加著色器、不加繪製次數）。
+ * a、o、u＝源頭相對地標錨點的左右（正＝背對島心的那一側，流進虛空而不是流到島上）、前後、上下（世界像素）；一束沙＝一條不動的芯＋ STREAKS 條往下流的沙條。
+ */
+export interface R3dSetDressFall {
+    a: number;
+    o: number;
+    u: number;
+    /** 從源頭往下流多長就消失 */
+    LENGTH_PX: number;
+    /** 整束的左右半寬（源頭處；到底端收成 END_WIDTH 倍） */
+    HALF_WIDTH_PX: number;
+    END_WIDTH: number;
+    STREAKS: number;
+    /** 一條沙條的長度範圍、半寬、前後半厚 */
+    STREAK_PX: readonly [number, number];
+    STREAK_HALF_PX: readonly [number, number];
+    /** 往下流的速度範圍（世界像素／秒） */
+    SPEED_PX: readonly [number, number];
+    streak: { file: string; color: number };
+    /** 芯：倒過來的尖岩，往下收尖；half＝源頭處的半寬 */
+    core: { file: string; color: number; half: readonly [number, number] };
+    /** 源頭的沙堆 */
+    mound: { file: string; color: number; h: number; half: readonly [number, number] };
+    /** 每條沙條的相位、位置、長度、速度各用一個雜湊種子（從這個數起連號） */
+    SEED: number;
+}
+
 /** 一個地形的主地標 */
 export interface R3dSetDressLandmark {
     /** 地標地面的高度＝這張圖最高的地面 × 這個比例（後緣高處，但不高過最高的地塊） */
     LEVEL: number;
     pieces: readonly R3dSetDressPiece[];
+    fall?: R3dSetDressFall;
+    /** 圍著主島一圈的小浮島的拼法（R3D_SETDRESS.RING 照順序輪流取用，中的小的交錯）；沒有就沒有那一圈 */
+    islets?: readonly (readonly R3dSetDressPiece[])[];
 }
 
 /** 沙漠柱廊的柱高、埋進沙裡的深度、柱距、橫楣厚度（世界像素）；橫楣的高度與位置由它們導出 */
@@ -442,6 +477,24 @@ const colonnadeColumn = (i: number, file: string, h: number): R3dSetDressPiece =
 const colonnadeLintel = (i: number): R3dSetDressPiece =>
     ({ file: 'statue_block.glb', color: SANDSTONE_RUIN, a: (colonnadeAt(i) + colonnadeAt(i + 1)) / 2, o: 0, u: COLONNADE_LINTEL_UP, h: COLONNADE_LINTEL_PX, half: COLONNADE_LINTEL_HALF });
 
+/** 小浮島：倒過來的尖岩當底、扁岩當頂面，中的上面再放殘柱或石塊 */
+const isletBase = (file: string, h: number, half: readonly [number, number], a = 0, u = 0, turn = 0): R3dSetDressPiece =>
+    ({ file, color: SANDSTONE_ROCK, a, o: 0, u: u - 4, h, half, flip: true, turn });
+const isletCap = (h: number, half: readonly [number, number], a = 0, u = 0): R3dSetDressPiece =>
+    ({ file: 'rock_largeA.glb', color: SANDSTONE_FOOT, a, o: 0, u: u - 6, h, half });
+const DESERT_ISLETS: readonly (readonly R3dSetDressPiece[])[] = [
+    [isletBase('rock_tallA.glb', 84, [42, 29]), isletCap(12, [52, 32]),
+        { file: 'statue_columnDamaged.glb', color: SANDSTONE_RUIN, a: -10, o: 0, u: -6, h: 46 },
+        { file: 'statue_block.glb', color: SANDSTONE_RUIN, a: 20, o: -10, u: 0, h: 12, turn: 0.6, lean: 0.3 }],
+    [isletBase('rock_tallA.glb', 46, [22, 16]), isletCap(7, [27, 18])],
+    [isletBase('rock_tallC.glb', 34, [16, 12], 0, 0, 1.1), isletCap(6, [20, 13])],
+    [isletBase('rock_tallC.glb', 72, [36, 26], 0, 0, 0.7), isletCap(10, [45, 28]),
+        { file: 'statue_column.glb', color: SANDSTONE_RUIN, a: 6, o: 0, u: -8, h: 62, lean: 0.2 },
+        { file: 'rock_largeA.glb', color: SANDSTONE_ROCK, a: -22, o: -8, u: 0, h: 10, turn: 2.1 }],
+    [isletBase('rock_tallA.glb', 40, [18, 14], -8), isletCap(6, [22, 15], -8),
+        isletBase('rock_tallC.glb', 24, [10, 8], 24, -16, 0.4), isletCap(4, [12, 8], 24, -16)],
+];
+
 /**
  * S4 島緣佈景（scene-design §4 規則 1、§6 S4；ADR 0046）：每張圖一個主地標，放在島後緣一側的島外，不占任何一格。
  * 位置由 engine/render3d/scene/setdress/setDressPlan 從開局當下的格集合算一次（縮圈不動）；
@@ -457,6 +510,19 @@ export const R3D_SETDRESS = {
     /** 放左後還是右後的雜湊種子（engine/math/hash 的 floatXorHash2；輸入是開局當下的路格數與障礙物數） */
     SIDE_SEED: 0x54d,
     SIDE_SPLIT: 0.5,
+    /**
+     * 直立畫面（寬 < 高，ADR 0047）的擺位：預設取景被 GAME_CAMERA_FIT.MIN_ZOOM 卡住，島比畫面寬，兩側在畫面外，
+     * 地標改放後排的正後方（畫面上方；下方是觀看與遊玩模式的標題和按鈕）。ASIDE_PX＝離島心左右多遠；
+     * GAP_PX＝後排格心往後多遠（未投影，要大過地標往島內伸的半寬＋一格外接圓半徑）。高度照 LEVEL。
+     */
+    BEHIND: { ASIDE_PX: 110, GAP_PX: 150 },
+    /**
+     * 圍著主島的一圈小浮島（ADR 0047；使用者 2026-12-08：「圍繞主島有一圈大大小小地標浮島」，上下都有）。
+     * 從島心往外，離島在那個方向的邊緣（最遠的格心）GAP_PX 的範圍內，照角度均分 COUNT 個位置、各自偏一點（ANGLE_JITTER＝格距的比例）；
+     * 離主地標不到 CLEAR_PX 的位置空著。大小 SCALE、高度：後方在 0～最高地面之間，前方照靠前的程度再低 FRONT_DROP_PX
+     * （落在崖面以下，不擋前排的格與單位）。SEED 起連號的雜湊種子，輸入同 SIDE_SEED。
+     */
+    RING: { COUNT: 15, GAP_PX: [120, 230], ANGLE_JITTER: 0.3, CLEAR_PX: 240, SCALE: [0.9, 1.5], FRONT_DROP_PX: 85, SEED: 0x71c },
     LANDMARKS: {
         // 風蝕遺跡：半埋的砂岩柱廊，前三根撐著兩段橫楣、第四根是斷柱（缺一角的拱），腳邊倒著石塊；底下是往下收尖的岩台
         DESERT: {
@@ -475,6 +541,22 @@ export const R3D_SETDRESS = {
                 { file: 'statue_columnDamaged.glb', color: SANDSTONE_RUIN, a: -80, o: -16, u: -10, h: 38, lean: -0.3 },
                 { file: 'rock_largeA.glb', color: SANDSTONE_ROCK, a: 20, o: -24, u: -4, h: 14, turn: 2.1 },
             ],
+            // 流沙瀑：從岩台前緣外側（背對島的那一邊）往下流進島外的虛空
+            fall: {
+                a: 58, o: -34, u: 2,
+                LENGTH_PX: 150,
+                HALF_WIDTH_PX: 12,
+                END_WIDTH: 0.45,
+                STREAKS: 9,
+                STREAK_PX: [22, 52],
+                STREAK_HALF_PX: [3.4, 1.8],
+                SPEED_PX: [70, 110],
+                streak: { file: 'statue_block.glb', color: SAND_FLOW },
+                core: { file: 'rock_tallA.glb', color: SAND_FLOW_CORE, half: [7, 4] },
+                mound: { file: 'rock_largeA.glb', color: SAND_FLOW, h: 7, half: [16, 11] },
+                SEED: 0x5a7,
+            },
+            islets: DESERT_ISLETS,
         },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dSetDressLandmark>>>,
 } as const;

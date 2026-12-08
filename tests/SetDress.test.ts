@@ -4,7 +4,7 @@ import { BLOCK_HEIGHT, HEX_SIZE, ISO_SCALE_Y } from '../constants';
 import { R3D_SETDRESS } from '../constants/render3d';
 import { createRandomStream } from '../engine/math/rng';
 import { SetDress } from '../engine/render3d/scene/setdress/SetDress';
-import { captureSetDressSite, planSetDress, type SetDressMap } from '../engine/render3d/scene/setdress/setDressPlan';
+import { captureSetDressSite, fallStreak, planSetDress, type SetDressMap } from '../engine/render3d/scene/setdress/setDressPlan';
 import { planMap } from '../engine/systems/map/recipes/planMap';
 import { HexUtils, type MapConfig } from '../engine/utils';
 import { TERRAIN_AMBIENCE } from '../data/vfx/terrainAmbience';
@@ -17,7 +17,10 @@ const SIDE = (RADIUS - 1) * 2;
 const CONFIG: MapConfig = { w: SIDE, h: SIDE, offsetX: 0, offsetY: 0, layout: 'POINTY' };
 /** 縮圈測試拿掉幾環 */
 const SHRINK_RINGS = 3;
-const MAX_SIDE_LANDMARKS = 2;
+/** 落瀑取樣：幾個時刻、每次隔幾秒 */
+const FALL_SAMPLES = 80;
+const FALL_SAMPLE_SEC = 0.173;
+
 
 interface TestMap extends SetDressMap { generation: number; mapKeys: Set<string> }
 
@@ -35,13 +38,15 @@ function desertMap(seed: number): TestMap {
 const maps = Array.from({ length: SEEDS }, (_, seed) => desertMap(seed + 1));
 
 describe('S4 島緣佈景', () => {
-    it('每張圖主地標恰好 1 個、副地標不超過 2 個；兩側都會出現', () => {
+    it('每張圖主地標恰好 1 個，外加一圈小浮島（至少一半的位置有、不超過 RING.COUNT）；兩側都會出現', () => {
         const sides = new Set<boolean>();
         for (const map of maps) {
             const site = captureSetDressSite(map, CONFIG)!;
             const { anchors } = planSetDress(BIOME, site);
             expect(anchors.filter((a) => a.role === 'LANDMARK')).toHaveLength(1);
-            expect(anchors.filter((a) => a.role === 'SIDE').length).toBeLessThanOrEqual(MAX_SIDE_LANDMARKS);
+            const islets = anchors.filter((a) => a.role === 'ISLET').length;
+            expect(islets).toBeLessThanOrEqual(R3D_SETDRESS.RING.COUNT);
+            expect(islets).toBeGreaterThanOrEqual(R3D_SETDRESS.RING.COUNT / 2);
             sides.add(site.side < R3D_SETDRESS.SIDE_SPLIT);
         }
         expect(sides.size).toBe(2);
@@ -63,11 +68,32 @@ describe('S4 島緣佈景', () => {
         }
     });
 
-    it('地標的地面不高過最高的地塊', () => {
+    it('地標與小浮島的地面都不高過最高的地塊；直立畫面的擺位一樣在格外', () => {
         for (const map of maps) {
             const site = captureSetDressSite(map, CONFIG)!;
-            const [anchor] = planSetDress(BIOME, site).anchors;
-            expect(anchor.heightPx).toBeLessThanOrEqual(site.topHeightPx);
+            for (const anchor of planSetDress(BIOME, site).anchors) expect(anchor.heightPx).toBeLessThanOrEqual(site.topHeightPx);
+            const behind = planSetDress(BIOME, site, 'BACK_BEHIND');
+            expect(behind.anchors.filter((a) => a.role === 'LANDMARK')).toHaveLength(1);
+            for (const item of behind.placed) {
+                expect(map.mapKeys.has(HexUtils.key(HexUtils.fromPx(item.x, item.y * ISO_SCALE_Y, CONFIG)))).toBe(false);
+            }
+        }
+    });
+
+    it('落瀑：源頭在格外；每條沙條任何時刻都在源頭與底端之間', () => {
+        const site = captureSetDressSite(maps[0], CONFIG)!;
+        const { fall } = planSetDress(BIOME, site);
+        expect(fall).not.toBeNull();
+        expect(maps[0].mapKeys.has(HexUtils.key(HexUtils.fromPx(fall!.x, fall!.y * ISO_SCALE_Y, CONFIG)))).toBe(false);
+        const out = { aside: 0, top: 0, bottom: 0, width: 1 };
+        for (let i = 0; i < fall!.spec.STREAKS; i++) {
+            for (let t = 0; t < FALL_SAMPLES; t++) {
+                fallStreak(fall!.spec, i, t * FALL_SAMPLE_SEC, out);
+                expect(out.top).toBeLessThanOrEqual(0);
+                expect(out.bottom).toBeGreaterThanOrEqual(-fall!.spec.LENGTH_PX);
+                expect(out.top).toBeGreaterThanOrEqual(out.bottom);
+                expect(Math.abs(out.aside)).toBeLessThanOrEqual(fall!.spec.HALF_WIDTH_PX);
+            }
         }
     });
 
