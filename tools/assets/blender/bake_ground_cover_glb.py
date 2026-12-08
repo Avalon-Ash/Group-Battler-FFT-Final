@@ -20,6 +20,7 @@ KENNEY_DIR = 'kenney_nature_kit/extracted/Models/GLTF format'
 KAYKIT = ['Grass_1_A_Color1', 'Grass_2_A_Color1']
 KENNEY = [
     'grass_leafs', 'plant_bushSmall', 'plant_flatTall', 'plant_bushLarge', 'flower_purpleA', 'stone_smallC',
+    'stone_smallB', 'rock_smallFlatA',
 ]
 
 if __name__ == '__main__':
