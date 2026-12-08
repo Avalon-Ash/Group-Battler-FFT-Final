@@ -1,20 +1,17 @@
 # 交接
 
-> 更新 2026-12-08 晚。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-09 凌晨。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 12-05 前的完整交接：文件分支版 [archive/HANDOFF-2026-12-05-bridge.md](archive/HANDOFF-2026-12-05-bridge.md)（最新）、程式分支版 [archive/HANDOFF-2026-12-05.md](archive/HANDOFF-2026-12-05.md)（較舊）。
 
-## 0. 下一棒從這裡開始（12-08 深夜）
+## 0. 下一棒從這裡開始（12-09 凌晨，last-mile 線）
 
-- **位置**：fft-anchor 包 4（技能光）使用者 12-08 答「過」；包 6（交付）做完，**Cloud Run 00024 已部署（使用者 12-08 同意，`15951ed0`＋本交接）**，等使用者看同回放網址後判 3D 去留。合併進 `main`、push 都另外問。
-- **交付對照板**：[五地形 × 2D｜3D](plans/render-arch/look/r13/board_deliver_2d3d.jpg)，同一份回放、同一 tick（2D 與 3D 兩頁的單位座標與血量逐一相等，0 頁面錯誤）、全島、有人放大招的那一刻。帶 FFT 參考圖那一版在 `tools/ui-e2e/out/deliver/board_deliver_with_ref.jpg`（參考圖不進 repo）。
-- **同回放的可玩網址**：回放檔 `public/replays/deliver-{desert,forest,ice,magma,void}.json`（種子 42、12×12、每個地形一場打到分出勝負，用這週的生成器）。開 `/?replay=deliver-desert.json` 是 2D、`/?r3d=1&replay=deliver-desert.json` 是 3D；網址的 `?replay=` 是既有功能。線上 00024 已有（`https://tactical-os-450392589080.asia-east1.run.app/?r3d=1&replay=deliver-desert.json`；部署後無頭實開 2D、3D 各一次，0 頁面錯誤、回放有在播）。
-- **盲評（§6 錨點，評審只拿板、A＝現行、B＝候選、參考圖）**：Sonnet 子代理 色調 4、主從 3.5、細節 4、體積 4、可讀性通過（冰原、熔岩暗部格線略淡）；agy Neon high（Codex 週額度剩 6%，Astra 改它）色調 3.5、主從 2.5、細節 2.5、體積 4、可讀性 2（熔岩滿地發光格線吞掉施法圈與血條、虛空亮格面讓白色施法圈變淡）。取低分：色調 3.5、主從 2.5、細節 2.5、體積 4 → **沒過關**（要三項 ≥3 且兩項 ≥4）；可讀性沒有人給 1 分，否決項不成立。照開案書不回頭調參數重評，去留由使用者判。兩人都點名的弱點：熔岩格線太亮、紅色邊界格一圈最搶眼。
-- **bench-gate:worst（12-08 深夜，含技能光與佈景）**：繪製次數中位數 144（上限 140）紅，其餘過：內顯 103.8 FPS、新／舊 1.60 倍、記憶體 64.5 MB、0 頁面錯誤。照顧問裁定上限不動、不減繪製；3D 留下來才提修改過關表的提案。`r3d:shots` 只有已知的熔岩、冰原影子邊緣兩項紅。
-- **群聚發白（12-08 深夜，`15951ed0`）**：使用者回報人擠在一起越疊越亮。查到兩個來源：被擋住單位的剪影整片淡藍白（`XRAY_ALPHA` 0.65→0.45）、單位腳前光池相加讓地面發白（冰原 4 人 99.5→144.7；改成超過單盞亮心後等比壓縮到 1.3 倍，`R3D_UNIT_POOLS.SUM_HEADROOM`）。使用者另要整體光源壓低 10～20%：新常數 `R3D_LIGHT_LEVEL` 0.85 乘在三盞主光、單位光池、事件點光；泛光與特效光池不動（使用者：映照散光先不動）。受擊閃白測過不是主因；單位邊緣反光太弱，沒調。[對照板](plans/render-arch/look/r13/board_crowd_glow.jpg)，**等使用者看圖再決定後續**。`perf:guard` 保真 0 差異，計時段紅（機器負載，五個地形都慢約 40%，量的是 2D，沒改到 2D）。`r3d:shots` 色調項壓暗後沒重跑。
-- **技能光（12-08）**：`engine/render3d/lighting/FxPools.ts`，照 2D 仿光效零件規則把技能光打在地形上（RenderSpec §15）；細節與量測在提交 `6996d192`、`037513b6` 的訊息與[技能光對照板](plans/render-arch/look/r13/board_skill_light.jpg)。沒做：大招時場景壓暗（大招幾乎連續，會變成整場變暗）；手機實機成本沒量（`?fxpools=0` 可 A/B）。
-- **工具（不進版控）**：`tools/ui-e2e/out/deliver/gen.mjs <地形> <種子>` 產生交付回放；`board2.mjs <地形> <tick> <r3d|2d>` 用可玩網址開、凍結、截全島；`review-prompt.md` 是盲評題目。技能光的探針在 `tools/ui-e2e/out/skill-light/`。
-- **前一棒（S4）留下的**：島底積沙與液面、熔岩瀑與星塵不發光、直立畫面看不到落瀑、換場佈景直接出現；`perf:guard` 計時段在機器有負載時會五個地形一起紅，先單獨重跑 `node tools/ui-e2e/with-heavy.mjs --what=perf-ab -- node tools/ui-e2e/perf-ab.mjs --assert`。
-- 開這一棒的上層工作階段已封存；疑問直接問使用者（集中一次）。
+- **位置**：照 [last-mile 開案書](plans/render-arch/last-mile.md) 連續做包，目標 fft-anchor §6 盲評過關。使用者睡前交代：疑問直接找上層主席（`local_31cc1742…`「TODO 待問開卡問題」），不用 AskUserQuestion；對照板照做、commit 後傳一則（板路徑＋判斷），不等回覆，照最強版本往下；代做的決定在 §2 留一行。不合併、不 push、不部署、保真基準不重錄。
+- **已提交**（`feat/r3d-seams`）：包 0 `c6d7a425`、包 1 縮圈紅格薄底亮邊與格線壓暗 `02bb835c`、包 2 技能光不泛白 `560da0ef`、P1 開關 `01c731f8`（`?tonecurve=hue`）、包 3 降彩度 `22e21ed7`、包 4 沙漠石板與岩層 `6a9b7cb7`、r3d:shots 新紅修正 `c897a9bf`、**包 4a 地被層** `9fe3e7bd`（森林）＋`fde24f58`（沙漠）、樹冠兩階 `05d4c6dc`。對照板都在 `plans/render-arch/look/r14/`。
+- **包 4a 現況**：`GroundCover.ts` 一個 InstancedMesh 一次繪製；森林、沙漠用真模型（`?cover=0` 回精靈）。冰原、虛空試過改色小石比精靈差，退回；熔岩沒有小物件層，加了會超出 r3d:shots 繪製預算，沒套。森林密度比舊精靈低、偏灰綠，可再加密。
+- **下一步（last-mile §6 順序）**：① 回包 2：A4「平時環境光再低一階、單位光池與技能光當主光」＋技能結束後地面焦痕（不多繪製）② B2 側面三區分法（稜角石、頂緣草唇、中段砌石，全在側面片段著色器）、沙漠樣張套其餘地形 ③ 提案 P2～P7 做成預設關的網址旗標＋對照板 ④ 包 5～7（三小件、島底與液面參考 Kindle 水切面、頓挫）⑤ 包 8：重跑盲評（Sonnet＋agy Neon high）、render-verify、ios:sim、perf:guard、r3d:shots、r3d:load-check。
+- **量測紀律**：每包只跑一次 lint、test、build、`runtime-smoke --query=r3d=1`＋一張對照板；重量測只在包 8。跑重量測時不能改原始碼（Vite 熱重載會讓結果全 0）。
+- **截圖工具（不進版控）**：`tools/ui-e2e/out/lm/shot.mjs <地形> <tick> r3d`（TAG、EXTRA＝附加網址參數；一定在 repo 根目錄跑；tick 沙漠 397、森林 198、冰原 432、熔岩 163、虛空 311）、`board.py`、`kindle.mjs`（Kindle 可玩版要等約 45 秒才載完）。帶參考圖的森林板在 `tools/ui-e2e/out/lm/board_p4a_forest_with_ref.jpg`。
+- **上一棒（fft-anchor 交付）**：Cloud Run 00024（`15951ed0`）、同回放網址 `/?r3d=1&replay=deliver-<地形>.json`、交付盲評沒過關（色調 3.5、主從 2.5、細節 2.5、體積 4）。細節見 `git show 15951ed0` 與 [交付對照板](plans/render-arch/look/r13/board_deliver_2d3d.jpg)。
 
 ## 1. 現況
 
@@ -46,6 +43,7 @@
 - 00020 手機看完的回饋（保色相當時開著；開關肉眼幾乎看不出差別）。
 - PLAY 類 MOBA 手感：實玩後列出最影響手感的 3～5 個痛點（[待辦](TODO.md#play-手感線12-05-外部整頓提出)）。
 - 沙漠岩柱影子：12-03 同意先不加，等手機測完再談。
+- last-mile 代做的決定（使用者離線，上層主席授權）：① 包 1 縮圈紅格與格線壓暗、包 2 地面保色相壓縮、包 3 降彩度、包 4 沙漠石板，退回各自 `git revert`；② 地被層森林與沙漠換真模型（`?cover=0` 回精靈）；③ 樹冠兩階受光（`R3D_OBSTACLE.CEL`，造形表拿掉 `cel` 即關）；④ 冰原、虛空保留精靈小物件，熔岩不加地被層（要加得先改 r3d:shots 的繪製預算）；⑤ 熔岩格線為過檢查略回亮（`rimGlow` 0.4、裂紋 `6e260a`，`c897a9bf`）。
 - [行為樹編輯器 G5](plans/optimization-2026-11.md#g5-行為編輯器)：12-08 已答（手動模式要復原按鈕、突進落點算瞬移），見待辦。
 
 ### 尚未回饋的實機確認
