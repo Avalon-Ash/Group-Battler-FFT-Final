@@ -182,6 +182,17 @@ uniform float uFrostSideDepth;
 uniform float uFrostScale;
 uniform vec2 uFrostRange;
 uniform vec3 uCrackGlow;
+uniform vec3 uTop2Tint;
+uniform float uTop2Cover;
+uniform float uTop2Scale;
+uniform float uTop2Soft;
+uniform float uTop2JointScale;
+uniform float uTop2JointWidth;
+uniform float uTop2JointDark;
+uniform float uStrataLines;
+uniform float uStrataLineStep;
+uniform float uStrataLineWidth;
+uniform float uStrataLineWobble;
 uniform float uCrackCore;
 uniform vec2 uEdgeN[6];
 uniform float uTopEdgeScale;
@@ -273,7 +284,17 @@ float r3dCore = 0.0;
         diffuseColor.rgb = mix(diffuseColor.rgb, uFrostColor * vColor.rgb, frost);
     }
     int variant = max(0, int(round(abs(vR3dTile.z))) - 1);
+    vec3 r3dPreDetail = diffuseColor.rgb;
     diffuseColor.rgb = r3dGroundDetail(diffuseColor.rgb, vR3dLocal.xy, variant);
+    // 第二材質（R3D_TOP2，last-mile 包 4 的 B1）：世界座標的低頻斑塊，跨格成片；斑塊內是石板（換色＋石縫），蓋掉格內圖樣
+    if (uTop2Cover > 0.0) {
+        float m = smoothstep(1.0 - uTop2Cover - uTop2Soft, 1.0 - uTop2Cover + uTop2Soft, r3dBlotch(vR3dPos.xz * uTop2Scale + 113.7));
+        if (m > 0.0) {
+            float joint = 1.0 - smoothstep(0.0, uTop2JointWidth, r3dCrackDist(vR3dPos.xz * uTop2JointScale + 41.3));
+            vec3 slab = r3dPreDetail * uTop2Tint * (1.0 - joint * uTop2JointDark);
+            diffuseColor.rgb = mix(diffuseColor.rgb, slab, m);
+        }
+    }
     if (uFrostLip > 0.0 || uCliffLip > 0.0 || uCliffAo > 0.0) {
         float frostLip = 0.0;
         float cliffLip = 0.0;
@@ -318,6 +339,13 @@ float r3dSideFoot = 1.0;
     diffuseColor.rgb *= mix(mix(vec3(1.0), uTintMid, b1), uTintLow, b2);
     float frostBand = uFrostSide * (1.0 - smoothstep(0.0, uFrostSideDepth, vR3dMeta.x));
     diffuseColor.rgb = mix(diffuseColor.rgb, uFrostColor * vColor.rgb, frostBand);
+    // 岩層橫紋（R3D_TILE.STRATA_LINE_*，B2）：沿世界高度等距的暗線，沿水平方向微微起伏，相鄰柱子接得起來
+    if (uStrataLines > 0.0) {
+        float sy = vR3dPos.y + (r3dValueNoise(vR3dPos.xz * 1.7) - 0.5) * uStrataLineWobble;
+        float d = abs(fract(sy / uStrataLineStep) - 0.5) * uStrataLineStep;
+        float aaS = max(fwidth(sy), 0.0001);
+        diffuseColor.rgb *= 1.0 - uStrataLines * (1.0 - smoothstep(uStrataLineWidth, uStrataLineWidth + aaS, d));
+    }
     r3dSideSeam = 1.0 - uSeamSide * (1.0 - smoothstep(0.0, uSeamSideDepth, vR3dMeta.x));
     diffuseColor.rgb *= r3dSideSeam;
     float sDrop = vR3dLocal.w;
@@ -405,6 +433,17 @@ interface TileUniforms {
     uFrostScale: Uniform<number>;
     uFrostRange: Uniform<readonly number[]>;
     uCrackGlow: Uniform<Color>;
+    uTop2Tint: Uniform<Color>;
+    uTop2Cover: Uniform<number>;
+    uTop2Scale: Uniform<number>;
+    uTop2Soft: Uniform<number>;
+    uTop2JointScale: Uniform<number>;
+    uTop2JointWidth: Uniform<number>;
+    uTop2JointDark: Uniform<number>;
+    uStrataLines: Uniform<number>;
+    uStrataLineStep: Uniform<number>;
+    uStrataLineWidth: Uniform<number>;
+    uStrataLineWobble: Uniform<number>;
     uCrackCore: Uniform<number>;
     uEdgeN: Uniform<Vector2[]>;
     uTopEdgeScale: Uniform<number>;
@@ -476,6 +515,17 @@ export class TerrainShading {
             uFrostRange: { value: [R3D_TILE.FROST_PATCH_FROM, R3D_TILE.FROST_PATCH_TO] },
             uCrackGlow: { value: new Color(0, 0, 0) },
             uCrackCore: { value: R3D_TILE.CRACK_CORE_RATIO },
+            uTop2Tint: { value: new Color(1, 1, 1) },
+            uTop2Cover: { value: 0 },
+            uTop2Scale: { value: 1 },
+            uTop2Soft: { value: R3D_TILE.TOP2_SOFT },
+            uTop2JointScale: { value: R3D_TILE.TOP2_JOINT_SCALE },
+            uTop2JointWidth: { value: R3D_TILE.TOP2_JOINT_WIDTH },
+            uTop2JointDark: { value: R3D_TILE.TOP2_JOINT_DARK },
+            uStrataLines: { value: 0 },
+            uStrataLineStep: { value: R3D_TILE.STRATA_LINE_STEP },
+            uStrataLineWidth: { value: R3D_TILE.STRATA_LINE_WIDTH },
+            uStrataLineWobble: { value: R3D_TILE.STRATA_LINE_WOBBLE },
             uEdgeN: { value: Array.from({ length: EDGE_COUNT }, () => new Vector2(1, 0)) },
             uTopEdgeScale: { value: 1 / (DEFAULT_APOTHEM * R3D_TILE.TOP_INSET) },
             uDropMin: { value: R3D_TILE.CLIFF_DROP_MIN },
@@ -576,5 +626,9 @@ export class TerrainShading {
         u.uRimColor.value.copy(look.tileRim);
         u.uCliffAo.value = look.cliffAo;
         u.uCrackGlow.value.copy(look.crackGlow);
+        ratio(u.uTop2Tint.value, look.top2, look.tileTop);
+        u.uTop2Cover.value = look.top2Cover;
+        u.uTop2Scale.value = look.top2Scale;
+        u.uStrataLines.value = look.strataLines;
     }
 }
