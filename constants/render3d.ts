@@ -706,12 +706,17 @@ export const R3D_UNIT_POOLS = {
  * 同一格（MERGE_PX）的零件光併成一盞，取最強的 MAX 盞；第 MAX＋1 盞的強度當軟門檻扣掉，進出名單時不跳。
  */
 export const R3D_FX_POOLS = {
-    /** 網址參數：0＝不收（地形著色器照樣編，迴圈數為 0） */
+    /** 網址參數：0＝不收（地形著色器照樣編，迴圈數為 0）。候選由事件光收，?evlights=0 也會一起關掉光池 */
     QUERY_KEY: 'fxpools',
-    /** 一幀最多幾盞（地形著色器的 uniform 陣列長度＝每個地塊片段多跑的迴圈上限） */
-    MAX: 16,
+    /**
+     * 一幀最多幾盞（地形著色器的 uniform 陣列長度＝每個地塊片段多跑的迴圈上限）。
+     * 併格後 bench-20 每幀 18～30 格、bench-40-ult 89～138 格（12-08 量），靠 ABSORB_PX 吸收收到這個數以內。
+     */
+    MAX: 24,
     /** 併格的格寬（世界像素，地面長度） */
     MERGE_PX: HEX_SIZE,
+    /** 挑光池時把這個距離內的格吸進來（世界像素；同 R3D_EVENT_LIGHT.MIN_SEPARATION_PX） */
+    ABSORB_PX: HEX_SIZE * 2,
     /**
      * 3D 才有的倍率（同 R3D_UNIT_POOLS.GAIN）。1 在 bench-20 tick 600 的沙漠上把池心打到 255、泛光成近白而失去色相；
      * 對照板上降一次到這裡（fft-anchor 包 4，2026-12-08）

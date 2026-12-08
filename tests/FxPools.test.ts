@@ -106,6 +106,21 @@ describe('FxPools', () => {
         expect(pools.col[o + 2]).toBeCloseTo(0, 6);
     });
 
+    it('absorbs an extra equal cell nearby instead of dimming the other pools', () => {
+        const pools = newPools();
+        const candidates = newCandidates();
+        for (let i = 0; i < F.MAX; i++) candidates.add(i * SPACING, 0, 0, true, light, 1, 1);
+        pools.collect(candidates);
+        const before = Array.from(pools.col);
+        // 第 MAX＋1 格落在第 0 盞的吸收距離內（超過併格寬，是另一格）
+        candidates.add((F.MERGE_PX + F.ABSORB_PX) / 2, 0, 0, true, light, 1, 1);
+        expect(pools.collect(candidates)).toBe(F.MAX);
+        for (let i = 1; i < F.MAX; i++) {
+            for (let k = 0; k < 3; k++) expect(pools.col[i * 4 + k]).toBeCloseTo(before[i * 4 + k], 6);
+        }
+        expect(pools.col[2]).toBeCloseTo(2 * before[2], 6);
+    });
+
     it('stays continuous when a light crosses the MAX+1 threshold', () => {
         const pools = newPools();
         const candidates = newCandidates();
