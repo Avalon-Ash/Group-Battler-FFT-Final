@@ -117,6 +117,22 @@ export const R3D_FX_TONE = {
     DEFAULT_ON: false,
 } as const;
 
+/**
+ * 3D 的預警格（下一次縮圈那一圈；欄位同 constants/terrain.ts 的 GRID_OVERLAY.WARNING，那份是 2D 的）。
+ * 畫家橋記錄期間由 BridgeCapture 換上（GridOverlays.setWarningLook）。last-mile 包 1（A1）：2D 版整格實心亮紅，
+ * 在 3D 是全圖彩度最高、面積最大的東西，蓋過單位；3D 改成暗紅薄底＋亮的內緣光，格子仍一眼看得出，彩度讓給單位。
+ */
+export const R3D_WARNING_LOOK = {
+    FREQ: 5,
+    ALPHA_MIN: 0.6,
+    ALPHA_PULSE: 0.4,
+    FILL: '#b03440',
+    EDGE: '#ff6a86',
+    FILL_ALPHA: 0.32,
+    EDGE_ALPHA: 0.9,
+    CORE_ALPHA: 0.55,
+} as const;
+
 /** 地塊：程序六角柱（配色在群系表 R3D_BIOMES） */
 export const R3D_TILE = {
     /** 頂面往內縮到這個比例，外圈是一圈往下斜的倒角，當格線（顏色在群系表的 tileRim） */
@@ -826,7 +842,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.35,
         tileTop: 0x50536c, roadTop: 0x50536c, tileSide: 0x484a6c, tileSideMid: 0x5a5a88, tileSideLow: 0x34344c,
         tilePattern: 0x8488ac, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
-        tileRim: 0x6f8cff, rimGlow: 0.192,
+        tileRim: 0x6e76a8, rimGlow: 0.08,
         topJitter: 0.1,
         sideFloor: 0x1c1c2c, shadowFloor: 0x727ca7, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff,
     },
@@ -839,7 +855,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.35,
         tileTop: 0x4c5a44, roadTop: 0x4c5a44, tileSide: 0x64564a, tileSideMid: 0x524840, tileSideLow: 0x423e42,
         tilePattern: 0x6c7856, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
-        tileRim: 0x9aa482, rimGlow: 0.084,
+        tileRim: 0x74846a, rimGlow: 0.05,
         topJitter: 0.12,
         sideFloor: 0x192722, shadowFloor: 0x6e8794, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff,
     },
@@ -852,7 +868,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.25,
         tileTop: 0x485876, roadTop: 0x485876, tileSide: 0x4a5a78, tileSideMid: 0x3a4862, tileSideLow: 0x2e3644,
         tilePattern: 0x6a7c9a, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
-        tileRim: 0xbfe0ff, rimGlow: 0.06,
+        tileRim: 0x7088b0, rimGlow: 0.04,
         topJitter: 0.08,
         sideFloor: 0x1a2230, shadowFloor: 0x6a86ac, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleTint: 0xffffff,
     },
@@ -865,9 +881,9 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.25,
         tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
         tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
-        tileRim: 0xff6a1e, rimGlow: 0.6,
+        tileRim: 0x7c5c4c, rimGlow: 0.15,
         topJitter: 0.12,
-        sideFloor: 0x2a1a20, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0xd0480f, obstacleTint: 0xffffff,
+        sideFloor: 0x2a1a20, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x9a360c, obstacleTint: 0xffffff,
     },
     DESERT: {
         background: 0x0a1a3c,
@@ -878,7 +894,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.4,
         tileTop: 0x6b6e54, roadTop: 0x857f72, tileSide: 0x5e584a, tileSideMid: 0x4c4840, tileSideLow: 0x3e3c42,
         tilePattern: 0x85856a, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.25,
-        tileRim: 0xb2b092, rimGlow: 0.072,
+        tileRim: 0xa2a084, rimGlow: 0.05,
         topJitter: 0.1,
         sideFloor: 0x30231d, shadowFloor: 0x6e7798, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90,
     },

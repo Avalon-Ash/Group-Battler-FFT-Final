@@ -36,6 +36,8 @@
 // ║  setHazardMode 切換（OFF 照舊記錄；CHECK 兩條都跑比對）。  ║
 // ║  [ARCH] 事件光只觀察同一批已記錄的 PartSpec 光源，沿用   ║
 // ║  四邊形的平面與裁切；候選緩衝每次 capture 清空重用。     ║
+// ║  [ARCH] 預警格（縮圈）在 3D 用自己的外觀 R3D_WARNING_LOOK： ║
+// ║  記錄期間 GridOverlays.setWarningLook 換上、finally 還原。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { HexLayout } from '../../../types';
@@ -54,6 +56,7 @@ import {
     type HazardCheckStats, type HazardDirectModeKind,
 } from './HazardEmit';
 import { GridOverlays } from '../grid/GridOverlays';
+import { R3D_WARNING_LOOK } from '../../../constants/render3d';
 import type { EventLightCandidates } from './EventLightCandidates';
 
 /** 這一段不屬於任何單位（flush 的 floorDrawY） */
@@ -109,6 +112,7 @@ export class BridgeCapture {
         const prevBadState = st.badState;
 
         const prevSnapDisabled = RenderDispatcher.setSnapDisabled(true);
+        const prevWarningLook = GridOverlays.setWarningLook(R3D_WARNING_LOOK);
         try {
             const { ops, units, drape } = inputs;
             this.drape.prepare(drape, rec, layout, t, out);
@@ -213,6 +217,7 @@ export class BridgeCapture {
             }
         } finally {
             RenderDispatcher.setSnapDisabled(prevSnapDisabled);
+            GridOverlays.setWarningLook(prevWarningLook);
         }
 
         out.stats.nonBlit += st.nonBlit - prevNonBlit;
