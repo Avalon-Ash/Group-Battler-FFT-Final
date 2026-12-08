@@ -525,13 +525,6 @@ export const R3D_GROUND_COVER = {
             { file: 'stone_smallC.glb', height: 4, sway: 0, chroma: 0, tint: 0x8c8676 },
             { file: 'plant_bushLarge.glb', height: 15, tall: true, sway: 0.05, chroma: 0.15, tint: 0x9cb078 },
         ],
-        DESERT: [
-            { file: 'stone_smallC.glb', height: 5, sway: 0, chroma: 0, tint: 0xb49c80 },
-            { file: 'stone_smallB.glb', height: 6, sway: 0, chroma: 0, tint: 0xa48c70 },
-            { file: 'rock_smallFlatA.glb', height: 2, sway: 0, chroma: 0, tint: 0xac9476 },
-            { file: 'grass_leafs.glb', height: 6, sway: 0.15, chroma: 0.05, tint: 0xc4ac78 },
-            { file: 'plant_bushSmall.glb', height: 5, sway: 0.05, chroma: 0.05, tint: 0xa89060 },
-        ],
     } as Readonly<Partial<Record<TerrainAmbienceBiome, readonly R3dCoverProp[]>>>,
 } as const;
 
