@@ -132,7 +132,7 @@ export class HazardEmitter implements HazardSink {
         q.planeY = ground ? this.groundPlaneY : this.uprightPlaneY;
         q.segment = HAZARD_SEGMENT;
         q.clip = NO_BRIDGE_CLIP;
-        if (sprite.light) this.lights?.add(x, y, q.planeY, ground, sprite.light, pl.alpha * (opts.scale ?? 1));
+        if (sprite.light) this.lights?.add(x, y, q.planeY, ground, sprite.light, opts.scale ?? 1, pl.alpha);
     }
 
     /** 液面底（HazardSink）：吃 HAZARD 段的預設平面，混合是 source-over */

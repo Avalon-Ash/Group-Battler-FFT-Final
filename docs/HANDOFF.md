@@ -1,17 +1,17 @@
 # 交接
 
-> 更新 2026-12-08。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-08 晚。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 12-05 前的完整交接：文件分支版 [archive/HANDOFF-2026-12-05-bridge.md](archive/HANDOFF-2026-12-05-bridge.md)（最新）、程式分支版 [archive/HANDOFF-2026-12-05.md](archive/HANDOFF-2026-12-05.md)（較舊）。
 
-## 0. 下一棒從這裡開始（12-08）
+## 0. 下一棒從這裡開始（12-08 晚）
 
-- **位置**：scene-design §9 第 3 步做完，第 4 步的外觀部分也做了：**S4 島緣佈景五個地形都有，使用者 12-08 兩張對照板都答「過」**（[沙漠](plans/render-arch/look/r13/board_s4_ring.jpg)、[其餘四地形](plans/render-arch/look/r13/board_s4_biomes.jpg)；[ADR 0046](adr/0046-set-dress-outside-the-island.md)、[0047](adr/0047-set-dress-ring-and-portrait.md)）。**下一個槓桿：技能光（fft-anchor 包 4），再來交付（包 6：同回放 2D／3D 並排與可玩網址）**；其餘地形的生成器配方（第 4 步的另一半）額度不夠就收。
-- **S4 現況**：每張圖主地標 1 個＋一圈浮島（`R3D_SETDRESS.RING`）＋落瀑（同一批模型的條狀物，`fallStreak` 吃畫面時間；冰瀑不流動），全在格外、開局記一次、縮圈不動；橫向畫面地標在島後緣一側，直立畫面在後排正後方。放哪一側與浮島位置的雜湊輸入是障礙物與路格的格座標摘要（12-08 改：原本只用格數，沒有路的地形每場都一樣；沙漠的位置因此換了一組，沙漠對照板是改前截的）。拼法在 `R3D_SETDRESS.LANDMARKS`，`?setdress=0` 關。
-- **S4 驗收（12-08 最後一版）**：lint、test 2122、build（260.5／264.7 kB）、`runtime-smoke` r3d、`r3d:load-check`（36 支、開門後沒有新編的）、`perf:guard` 過；`r3d:xray-check` 網址固定帶 `setdress=0`（落瀑每幀在流）後過。`r3d:bench-gate:worst` 繪製次數紅：關佈景 143、開佈景 145 與 154（上限 140，來自開案書過關表），FPS 三次 107／102.3／61.7（最後一個是機器有負載）；顧問 12-08：這一輪不調上限也不減繪製，交付那一包用最終內容量一次再定。
-- **S4 沒做與已知**：島底積沙與島底液面；熔岩瀑、星塵不發光；直立畫面看不到落瀑、編輯工具列蓋住地標中段；沙條近看一段一段；換場時佈景直接出現；`r3d:shots`、`ios:sim` 最後一版沒跑；實機沒看。
-- **對照板做法**：`tools/ui-e2e/out/scene-proto/s1shot.mjs <標籤> <種子>`（不進版控）：固定 12×12 POINTY、`seedSimulation` 定地圖；`before` 在頁面裡拿掉新登記重截。
-- **S1 沒做的**：島緣不加密（縮圈時會讓小物件憑空冒出來，故意不做）；只有一種碎石圖，主從靠縮放。
-- **驗收注意**：`perf:guard` 的計時段在機器有負載時會五個地形一起紅（12-07 一次 26～48 ms，單獨重跑 4.17 ms 全過）；紅了先單獨重跑 `node tools/ui-e2e/with-heavy.mjs --what=perf-ab -- node tools/ui-e2e/perf-ab.mjs --assert`。
+- **位置**：scene-design §9 第 5 步（技能光，fft-anchor 包 4）做完，**等使用者看[技能光對照板](plans/render-arch/look/r13/board_skill_light.jpg)**；看過且沒改方向就走第 6 步交付（包 6：同回放 2D／3D 並排與可玩網址）。S4 島緣佈景五個地形使用者 12-08 已答「過」（[沙漠](plans/render-arch/look/r13/board_s4_ring.jpg)、[其餘四地形](plans/render-arch/look/r13/board_s4_biomes.jpg)；ADR 0046、0047）。
+- **技能光做了什麼**：診斷出舊做法的毛病是結構性的——4 盞事件點光幾乎每刻都頂在上限 60、掛在離地上百像素處、光色被暖色混掉一半，地面只得到一片淡暖光（同幀開關差約 3/255），而且不跟著大招走。改成照 2D 仿光效零件規則（`LIGHTING.PART_LIGHT`）的**特效光池**：`engine/render3d/lighting/FxPools.ts` 讀事件光同一份候選，同格併一盞、取最強 16 盞、第 17 名當軟門檻，在地形著色器裡和單位光池共用同一條衰減式（`poolLightGlsl`）；不多繪製、不動 4 盞點光（單位與障礙物照舊靠它）。`R3D_FX_POOLS`（`GAIN` 0.35：1 會把池心打到 255 泛白），`?fxpools=0` 關。RenderSpec §15 已補。
+- **量到的（bench-20 tick 600 沙漠，同一凍結幀開關）**：受光區（亮度 +20 以上，約佔畫面 12%）色相 0.110 → 0.148、亮度 +33、最亮通道 244、削頂 0%。連續 150 幀的光池總量只有「技能開始時往上跳、之後平滑衰減」，沒有一上一下的閃。2D 同刻看起來偏金黃，是綠光乘上 2D 偏紅的沙地底色；3D 的沙地在包 1 降過彩度，所以光色照原樣呈現。
+- **驗收**：lint、test 2128（新增 `tests/FxPools.test.ts`，Sonnet 子代理寫、主席審）、build（260.6／264.7 kB）、`runtime-smoke` r3d、`r3d:load-check`（36 支、開門後沒有新編的）、`perf:guard` 過。沒跑：`r3d:bench-gate:worst`（繪製次數不變，但每個地塊片段多一圈最多 16 次的迴圈）、`ios:sim`、`r3d:shots`；手機成本沒量，列入實機確認（`?fxpools=0` 可 A/B）。
+- **沒做**：包 4 寫的「大招時場景壓暗」——bench-20 的大招幾乎連續（tick 186～2391 大多有人在放），壓暗會變成整場變暗，2D 也沒有對應物（顧問 12-08 同意不做）。光池只照地形，地表小物件、障礙物模型、島緣佈景不吃。直立零件的光池位置往鏡頭偏約 2/3 格（排序鍵的 sortBias），和 2D 的偏移同方向同量級，沒補正。
+- **對照板做法**：`tools/ui-e2e/out/skill-light/shot.mjs <標籤> <find|shot|diag> <tick> <r3d|2d>`（不進版控）：`find` 從模擬端列出有人在放大招的 tick；`diag` 在同一凍結幀切橋開關 × 光池開關各拍一張；`flicker.mjs` 記連續幀的光池總量。
+- **前一棒（S4）留下的**：`r3d:bench-gate:worst` 繪製次數 143～154（上限 140），顧問裁定交付那一包用最終內容量一次再定；島底積沙與液面、熔岩瀑與星塵不發光、直立畫面看不到落瀑、換場佈景直接出現；`perf:guard` 計時段在機器有負載時會五個地形一起紅，先單獨重跑 `node tools/ui-e2e/with-heavy.mjs --what=perf-ab -- node tools/ui-e2e/perf-ab.mjs --assert`。
 - 開這一棒的上層工作階段已封存；疑問直接問使用者（集中一次）。
 
 ## 1. 現況
@@ -39,6 +39,7 @@
 
 ## 2. 等使用者回答
 
+- [技能光對照板](plans/render-arch/look/r13/board_skill_light.jpg)：地面被技能光照到的程度與色相對不對。
 - Cloud Run 00021（障礙物真模型預設開）看過的回饋。
 - 00020 手機看完的回饋（保色相當時開著；開關肉眼幾乎看不出差別）。
 - PLAY 類 MOBA 手感：實玩後列出最影響手感的 3～5 個痛點（[待辦](TODO.md#play-手感線12-05-外部整頓提出)）。

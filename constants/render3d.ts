@@ -700,6 +700,25 @@ export const R3D_UNIT_POOLS = {
     GAIN: 1,
 } as const;
 
+/**
+ * 特效光池（fft-anchor 包 4「技能光照到地面」）：畫家橋記錄到的零件光（EventLightCandidates）照 2D 的規則
+ * （LIGHTING.PART_LIGHT 的範圍、名目離地高度、強度與衰減膝點）打在地形上，算在地形著色器裡（不多繪製）。
+ * 同一格（MERGE_PX）的零件光併成一盞，取最強的 MAX 盞；第 MAX＋1 盞的強度當軟門檻扣掉，進出名單時不跳。
+ */
+export const R3D_FX_POOLS = {
+    /** 網址參數：0＝不收（地形著色器照樣編，迴圈數為 0） */
+    QUERY_KEY: 'fxpools',
+    /** 一幀最多幾盞（地形著色器的 uniform 陣列長度＝每個地塊片段多跑的迴圈上限） */
+    MAX: 16,
+    /** 併格的格寬（世界像素，地面長度） */
+    MERGE_PX: HEX_SIZE,
+    /**
+     * 3D 才有的倍率（同 R3D_UNIT_POOLS.GAIN）。1 在 bench-20 tick 600 的沙漠上把池心打到 255、泛光成近白而失去色相；
+     * 對照板上降一次到這裡（fft-anchor 包 4，2026-12-08）
+     */
+    GAIN: 0.35,
+} as const;
+
 /** 群系表的一列：一個地形的光、霧、曝光與地塊配色（顏色是 sRGB 十六進位） */
 export interface R3dBiome {
     /** 戰場外的虛空：3D 背景（Backdrop3D）畫面上方的顏色，也是背景關掉（?backdrop=0）時的底色 */

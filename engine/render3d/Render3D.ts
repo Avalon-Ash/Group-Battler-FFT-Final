@@ -536,6 +536,8 @@ export class Render3D {
         if (this.eventLights) {
             const hasBridge = this.bridgeEnabled && this.bridge.group.visible;
             this.eventLights.update(hasBridge ? this.eventLights.candidates : null, battleDt);
+            // 只要記錄端有跑就收（setBridgeVisible(false) 只藏橋，探針藉此看橋底下的地面受光）
+            this.terrain.setFxLights(this.bridgeEnabled ? this.eventLights.candidates : null);
         }
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);

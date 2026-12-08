@@ -12,7 +12,12 @@ interface Candidate {
     y: number;
     planeY: number;
     ground: boolean;
+    /** 排序用：radius × alpha */
     strength: number;
+    /** 零件畫出來的光半徑（世界像素，PartLight.radius × 繪製縮放） */
+    radius: number;
+    /** 這一刻的不透明度（四邊形 alpha） */
+    alpha: number;
     color: PartLight['color'];
 }
 
@@ -23,7 +28,7 @@ export class EventLightCandidates {
 
     constructor(capacity: number, private readonly floor: number) {
         this.points = Array.from({ length: capacity }, () => ({
-            x: 0, y: 0, planeY: 0, ground: false, strength: 0, color: [0, 0, 0] as const,
+            x: 0, y: 0, planeY: 0, ground: false, strength: 0, radius: 0, alpha: 0, color: [0, 0, 0] as const,
         }));
     }
 
@@ -31,8 +36,9 @@ export class EventLightCandidates {
         this.count = 0;
     }
 
-    public add(x: number, y: number, planeY: number, ground: boolean, light: PartLight, gain: number): void {
-        const strength = light.radius * gain;
+    public add(x: number, y: number, planeY: number, ground: boolean, light: PartLight, scale: number, alpha: number): void {
+        const radius = light.radius * scale;
+        const strength = radius * alpha;
         if (!Number.isFinite(strength) || strength < this.floor) return;
         if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(planeY)) return;
         const full = this.count === this.points.length;
@@ -43,6 +49,8 @@ export class EventLightCandidates {
         point.planeY = planeY;
         point.ground = ground;
         point.strength = strength;
+        point.radius = radius;
+        point.alpha = alpha;
         point.color = light.color;
         if (this.count === this.points.length) {
             this.weakest = 0;
@@ -64,7 +72,7 @@ export class EventLightCandidates {
                 if (planes[i] * x + planes[i + 1] * y + planes[i + 2] < 0) return false;
             }
         }
-        this.add(x, y, q.planeY, q.plane === BridgePlane.GROUND, light, q.alpha * scale);
+        this.add(x, y, q.planeY, q.plane === BridgePlane.GROUND, light, scale, q.alpha);
         return true;
     }
 }

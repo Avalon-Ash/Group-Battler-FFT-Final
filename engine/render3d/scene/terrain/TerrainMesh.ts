@@ -41,7 +41,7 @@
 
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
 import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../../../../constants';
-import { R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_EVENT_LIGHT, R3D_FX_POOLS, R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
@@ -54,6 +54,8 @@ import type { MapSystem } from '../../../systems/map';
 import { HexUtils, type MapConfig } from '../../../utils';
 import type { LookState } from '../../lighting/BiomeLook';
 import { UnitPools } from '../../lighting/UnitPools';
+import { FxPools } from '../../lighting/FxPools';
+import type { EventLightCandidates } from '../../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../../WorldSpace';
 import { DECOR_TILE_ATTR, GROUND_DECOR_WARMUP_BIOME, GroundDecor, groundDecorField, type DecorFieldMap, type GroundDecorSource } from './GroundDecor';
 import { TerrainShading } from './TerrainShading';
@@ -189,6 +191,8 @@ export class TerrainMesh {
     private readonly shading = new TerrainShading(RIM_Y);
     /** 單位腳前的光池（?pools=0 時 null，著色器迴圈數為 0） */
     private readonly pools: UnitPools | null;
+    /** 特效光照在地面上（?fxpools=0 時 null，著色器迴圈數為 0） */
+    private readonly fxPools: FxPools | null;
     /** 索引照 TOP、RIM、SIDE（geometry 的 group） */
     private readonly materials = [
         new MeshLambertMaterial({ vertexColors: true }),
@@ -240,6 +244,7 @@ export class TerrainMesh {
     /** @param decorSource 地表小物件的圖從哪裡來；null＝不畫小物件 */
     constructor(search = '', decorSource: GroundDecorSource | null = null) {
         this.pools = new URLSearchParams(search).get(R3D_UNIT_POOLS.QUERY_KEY) === '0' ? null : new UnitPools();
+        this.fxPools = new URLSearchParams(search).get(R3D_FX_POOLS.QUERY_KEY) === '0' ? null : new FxPools(R3D_EVENT_LIGHT.CANDIDATES_MAX);
         this.decor = !decorSource || new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor(decorSource);
         this.shading.patch(this.materials[TOP], 'top');
         this.shading.patch(this.materials[RIM], 'rim');
@@ -340,6 +345,13 @@ export class TerrainMesh {
         this.materials[RIM].emissiveIntensity = look.rimGlow;
         this.jitter = look.topJitter;
         this.shading.setLook(look);
+    }
+
+    /** 這一幀的特效光池：畫家橋記錄完才呼叫（候選在記錄時填）；橋沒畫時傳 null */
+    public setFxLights(candidates: EventLightCandidates | null): void {
+        if (!this.fxPools) return;
+        this.fxPools.collect(candidates);
+        this.shading.setFxPools(this.fxPools);
     }
 
     /**

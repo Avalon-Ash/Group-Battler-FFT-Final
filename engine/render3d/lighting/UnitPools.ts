@@ -21,30 +21,40 @@ import { WorldSpace } from '../WorldSpace';
 /** 每盞光兩組 vec4：位置＋範圍（場景單位）、光色（已乘強度與死亡淡出）＋未用 */
 export const UNIT_POOL_STRIDE = 4;
 
-/** 地形著色器裡的光池函式（片段著色器；P＝場景位置，N＝表面法線，回傳要乘上底色的光） */
-export const UNIT_POOL_GLSL = /* glsl */ `
-uniform vec4 uPoolPos[${R3D_UNIT_POOLS.MAX}];
-uniform vec4 uPoolCol[${R3D_UNIT_POOLS.MAX}];
-uniform int uPoolCount;
-uniform float uPoolKnee;
-uniform float uPoolHeightScale;
-vec3 r3dUnitPools(vec3 P, vec3 N) {
+/**
+ * 地形著色器裡的光池函式（片段著色器；P＝場景位置，N＝表面法線，回傳要乘上底色的光）。
+ * 單位光池與特效光池（FxPools）共用這一條衰減式（同 2D 的 lightFrag）：
+ * fixedLift＝false 時光的高度是真實位置（場景 Y 經 HeightScale 換回地面長度）；
+ * fixedLift＝true 時 Pos.y 是名目離地高度（地面長度），光永遠在受光點上方這麼高。
+ */
+export function poolLightGlsl(fn: string, prefix: string, max: number, fixedLift: boolean): string {
+    return /* glsl */ `
+uniform vec4 ${prefix}Pos[${max}];
+uniform vec4 ${prefix}Col[${max}];
+uniform int ${prefix}Count;
+uniform float ${prefix}Knee;
+${fixedLift ? '' : `uniform float ${prefix}HeightScale;`}
+vec3 ${fn}(vec3 P, vec3 N) {
     vec3 sum = vec3(0.0);
-    for (int i = 0; i < ${R3D_UNIT_POOLS.MAX}; i++) {
-        if (i >= uPoolCount) break;
-        vec3 d = uPoolPos[i].xyz - P;
+    for (int i = 0; i < ${max}; i++) {
+        if (i >= ${prefix}Count) break;
+        vec3 d = ${prefix}Pos[i].xyz - P;
         // 2D 的光空間：高度和地面同一種像素（場景的 Y 多除了 cos 仰角，換回去）
-        d.y *= uPoolHeightScale;
-        float dist2 = dot(d, d), r2 = uPoolPos[i].w * uPoolPos[i].w;
+        ${fixedLift ? `d.y = ${prefix}Pos[i].y;` : `d.y *= ${prefix}HeightScale;`}
+        float dist2 = dot(d, d), r2 = ${prefix}Pos[i].w * ${prefix}Pos[i].w;
         float fall = max(0.0, 1.0 - dist2 / r2);
         if (fall <= 0.0) continue;
-        fall = fall * fall / (1.0 + dist2 / (r2 * uPoolKnee));
+        fall = fall * fall / (1.0 + dist2 / (r2 * ${prefix}Knee));
         float ndl = max(dot(N, d * inversesqrt(max(dist2, 1e-6))), 0.0);
-        sum += uPoolCol[i].rgb * (ndl * fall);
+        sum += ${prefix}Col[i].rgb * (ndl * fall);
     }
     return sum;
 }
 `;
+}
+
+/** 單位光池的著色器函式 r3dUnitPools（uniform 前綴 uPool） */
+export const UNIT_POOL_GLSL = poolLightGlsl('r3dUnitPools', 'uPool', R3D_UNIT_POOLS.MAX, false);
 
 /** 從腳底換到 2D 光源位置：往上 HEIGHT＋空中高度、往鏡頭 FRONT（世界像素） */
 const U = LIGHTING.UNIT_LIGHT;

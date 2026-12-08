@@ -18,6 +18,7 @@
 // [ARCH] §15: depth-writing obstacle bridge runs are multiplied by the biome's obstacleTint (colour only).
 // [ARCH] §15: the procedural backdrop draws first in screen space; no depth, stencil, fog or shadow pass.
 // [ARCH] §15: event lights use the painter bridge's clipped part anchors and plane marks, converted only in WorldSpace.
+// [ARCH] §15: fx ground pools (FxPools) reuse those candidates: ground xz only, nominal 2D part-light height, terrain shader only; light only, never position, height or order.
 // [ARCH] §15: unit material (UnitMaterial) multiplies baked vertex occlusion (COLOR_0.r) into the lit result and adds a rim light; brightness only, never position, height or order.
 // ║  RenderSpec — 渲染座標協議 SSOT（層序、排序鍵、座標、錨點）║
 // ║  職責：記錄所有「位置／高度／排序／發射點」規則的唯一文件 ║
@@ -374,6 +375,7 @@ export class RenderSpec {
         s += "- 頂點上傳（BridgeGeometry）：實體槽依裁切面數降序，索引仍逐筆沿用原畫序與兩個三角形。裁切距離維持原 Float32，分組各送本幀有效槽的連續前綴；未上傳的組由頂點著色器補回原缺省距離，片段裁切與反鋸齒照舊。其他屬性與索引也只送有效前綴；首次建立（含容量長大、GL context 還原）由 three 上傳整份。\n";
         s += "- 事件光（EventLights）：橋只從 PartSpec.partLight 的已記錄零件收候選。位置用四邊形內的零件錨點及同一個 planeY；貼地鋪設只取仍含錨點的一份。座標經 WorldSpace.fromGroundPlane／fromUprightPlane，點光在錨點上方，聚團後續接近處的光，並依遊戲時間淡入淡出（暫停時不動）；光色往 LIGHTING.UNIT_LIGHT.FALLBACK 混 WARM_MIX。點光數固定、不投影；橋不顯示時淡出，換地圖清空，?evlights=0 不建立點光與候選。\n";
         s += "- 單位光池（engine/render3d/lighting/UnitPools）：每個 UNIT／CORPSE 的 unitFrame 經 WorldSpace.fromUnitFrame 取腳底，往上 LIGHTING.UNIT_LIGHT.HEIGHT＋physics.z、往鏡頭 FRONT 放一盞光；光色依陣營、屍體依死亡淡出減弱，衰減同 2D lightFrag。寫在地形著色器（只照地面、不多繪製），上限 R3D_UNIT_POOLS.MAX，?pools=0 不收。\n";
+        s += "- 特效光池（engine/render3d/lighting/FxPools，fft-anchor 包 4）：讀事件光的同一份候選（EventLightCandidates，帶零件畫出來的半徑與不透明度），經 WorldSpace.fromGroundPlane／fromUprightPlane 只取地面 xz（直立零件的地面線含 sortBias，和 2D 把畫點往下 HEIGHT_AIR 當腳底同方向，不補正）；離地高度用 LIGHTING.PART_LIGHT.HEIGHT_AIR／HEIGHT_GROUND 名目值，範圍＝半徑 × RANGE_PER_RADIUS，強度＝主色 × 不透明度 × INTENSITY × R3D_FX_POOLS.GAIN。同一 MERGE_PX 格併一盞，取最強 R3D_FX_POOLS.MAX 盞，第 MAX＋1 盞當軟門檻扣掉。和單位光池同一條衰減式（poolLightGlsl），只照地形、不多繪製；只要記錄端有跑就收（setBridgeVisible(false) 照收），?fxpools=0 不收。\n";
         s += "驗收：npm run r3d:capture-check（記到的＝舊管線這一幀真的畫的）、npm run r3d:drape-check（鋪設的平面、高度、裁切、位置）、tests/BridgeFrame.test.ts、tests/BridgeDrape.test.ts、tests/Render3DBridge.test.ts。\n";
         return s;
     }

@@ -39,8 +39,8 @@ describe('EventLights', () => {
         const scene = new Scene();
         const events = createEventLights(scene, '')!;
         const { candidates } = events;
-        candidates.add(0, 0, 0, true, light, 100);
-        candidates.add(5, 0, 0, true, light, 100);
+        candidates.add(0, 0, 0, true, light, 100, 1);
+        candidates.add(5, 0, 0, true, light, 100, 1);
         events.update(candidates, 2);
         const lights = lightsIn(scene);
         expect(lights).toHaveLength(L.MAX);
@@ -48,7 +48,7 @@ describe('EventLights', () => {
         expect(lights[0].intensity).toBeCloseTo(L.INTENSITY_MAX, 1);
 
         candidates.reset();
-        for (let i = 0; i <= L.MAX; i++) candidates.add(i * L.MIN_SEPARATION_PX * 3, 0, 0, true, light, 1);
+        for (let i = 0; i <= L.MAX; i++) candidates.add(i * L.MIN_SEPARATION_PX * 3, 0, 0, true, light, 1, 1);
         events.update(candidates, 1);
         expect(lights.filter((point) => point.intensity > 0)).toHaveLength(L.MAX);
         expect(lights.every((point) => !point.castShadow)).toBe(true);
@@ -60,13 +60,13 @@ describe('EventLights', () => {
         const scene = new Scene();
         const events = createEventLights(scene, '')!;
         const { candidates } = events;
-        candidates.add(L.MIN_SEPARATION_PX - 1, 0, 0, true, light, 1);
+        candidates.add(L.MIN_SEPARATION_PX - 1, 0, 0, true, light, 1, 1);
         events.update(candidates, 1);
         const lights = lightsIn(scene);
         const point = lights.find((p) => p.intensity > 0)!;
         const before = point.position.x;
         candidates.reset();
-        candidates.add(L.MIN_SEPARATION_PX + 1, 0, 0, true, light, 1);
+        candidates.add(L.MIN_SEPARATION_PX + 1, 0, 0, true, light, 1, 1);
         events.update(candidates, 1 / 60);
         expect(point.position.x).toBeGreaterThan(before);
         expect(lights.filter((p) => p.intensity > 0)).toEqual([point]);
