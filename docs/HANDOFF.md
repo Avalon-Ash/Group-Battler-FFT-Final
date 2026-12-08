@@ -3,15 +3,16 @@
 > 更新 2026-12-08 晚。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 12-05 前的完整交接：文件分支版 [archive/HANDOFF-2026-12-05-bridge.md](archive/HANDOFF-2026-12-05-bridge.md)（最新）、程式分支版 [archive/HANDOFF-2026-12-05.md](archive/HANDOFF-2026-12-05.md)（較舊）。
 
-## 0. 下一棒從這裡開始（12-08 晚）
+## 0. 下一棒從這裡開始（12-08 深夜）
 
-- **位置**：scene-design §9 第 5 步（技能光，fft-anchor 包 4）做完，**等使用者看[技能光對照板](plans/render-arch/look/r13/board_skill_light.jpg)**；看過且沒改方向就走第 6 步交付（包 6：同回放 2D／3D 並排與可玩網址）。S4 島緣佈景五個地形使用者 12-08 已答「過」（[沙漠](plans/render-arch/look/r13/board_s4_ring.jpg)、[其餘四地形](plans/render-arch/look/r13/board_s4_biomes.jpg)；ADR 0046、0047）。
-- **技能光做了什麼**：診斷出舊做法的毛病是結構性的——4 盞事件點光幾乎每刻都頂在上限 60、掛在離地上百像素處、光色被暖色混掉一半，地面只得到一片淡暖光（同幀開關差約 3/255），而且不跟著大招走。改成照 2D 仿光效零件規則（`LIGHTING.PART_LIGHT`）的**特效光池**：`engine/render3d/lighting/FxPools.ts` 讀事件光同一份候選，同格併一格，再由強到弱挑格、每盞吸收兩格內的格（光色守恆），最多 24 盞，還剩的才用第 25 名當軟門檻（bench-20 從不用到；bench-40-ult 中位數扣 6%、p90 扣 17%），在地形著色器裡和單位光池共用同一條衰減式（`poolLightGlsl`）；不多繪製、不動 4 盞點光（單位與障礙物照舊靠它）。`R3D_FX_POOLS`（`GAIN` 0.35：1 會把池心打到 255 泛白），`?fxpools=0` 關；`?evlights=0` 也會一起關（候選由事件光收）。RenderSpec §15 已補。
-- **量到的（bench-20 tick 600 沙漠，同一凍結幀開關）**：受光區（亮度 +20 以上，約佔畫面 26%：各單位身上的護盾光是綠色，2D 同刻也整片被照亮）色相 0.101 → 0.147、亮度 +41、削頂 0.06%。同刻 2D 與 3D 登記到的零件光一致（綠 31／25 盞、黃 5、藍 2，不透明度和相同，半徑換算後相同）；2D 偏金黃推論是綠光乘上 2D 偏紅的沙地，3D 沙地在包 1 降過彩度。連續畫面（藏橋、半速、8 張）沒有逐幀一亮一暗；光池總量只有技能開始時往上跳、之後平滑衰減。
-- **驗收**：lint、test（新增 `tests/FxPools.test.ts`，Sonnet 子代理寫、主席審並補「多一個等強的格不讓別盞變暗」）、build（260.6／264.7 kB）、`runtime-smoke` r3d、`r3d:load-check`（36 支、開門後沒有新編的）、`perf:guard`、`ios:sim`（`?r3d=1`，只有已知兩項警告：畫家橋首次上傳、兩個擴充）過。沒跑：`r3d:bench-gate:worst`（繪製次數不變，但每個地塊片段多一圈最多 24 次的迴圈）、`r3d:shots`；手機實機成本沒量，列入實機確認（`?fxpools=0` 可 A/B）。
-- **沒做**：包 4 寫的「大招時場景壓暗」——bench-20 的大招幾乎連續（tick 186～2391 大多有人在放），壓暗會變成整場變暗，2D 也沒有對應物（顧問 12-08 同意不做）。光池只照地形，地表小物件、障礙物模型、島緣佈景不吃。直立零件的光池位置往鏡頭偏約 2/3 格（排序鍵的 sortBias），和 2D 的偏移同方向同量級，沒補正。
-- **對照板做法**：`tools/ui-e2e/out/skill-light/shot.mjs <標籤> <find|shot|diag> <tick> <r3d|2d>`（不進版控）：`find` 從模擬端列出有人在放大招的 tick；`diag` 在同一凍結幀切橋開關 × 光池開關各拍一張；`flicker.mjs` 記連續幀的光池總量，`cells.mjs <回放> <起始 tick>` 記併格後格數與門檻比例；`strip` 模式截藏橋的連續 8 張。
-- **前一棒（S4）留下的**：`r3d:bench-gate:worst` 繪製次數 143～154（上限 140），顧問裁定交付那一包用最終內容量一次再定；島底積沙與液面、熔岩瀑與星塵不發光、直立畫面看不到落瀑、換場佈景直接出現；`perf:guard` 計時段在機器有負載時會五個地形一起紅，先單獨重跑 `node tools/ui-e2e/with-heavy.mjs --what=perf-ab -- node tools/ui-e2e/perf-ab.mjs --assert`。
+- **位置**：fft-anchor 包 4（技能光）使用者 12-08 答「過」；包 6（交付）做到「可玩網址」之前：**等使用者同意部署目前的 HEAD**，看過網址後再由使用者判 3D 去留。合併進 `main`、push 都另外問。
+- **交付對照板**：[五地形 × 2D｜3D](plans/render-arch/look/r13/board_deliver_2d3d.jpg)，同一份回放、同一 tick（2D 與 3D 兩頁的單位座標與血量逐一相等，0 頁面錯誤）、全島、有人放大招的那一刻。帶 FFT 參考圖那一版在 `tools/ui-e2e/out/deliver/board_deliver_with_ref.jpg`（參考圖不進 repo）。
+- **同回放的可玩網址**：回放檔 `public/replays/deliver-{desert,forest,ice,magma,void}.json`（種子 42、12×12、每個地形一場打到分出勝負，用這週的生成器）。開 `/?replay=deliver-desert.json` 是 2D、`/?r3d=1&replay=deliver-desert.json` 是 3D；網址的 `?replay=` 是既有功能。目前線上 00022 沒有這些檔、也沒有技能光，要部署才看得到。
+- **盲評（§6 錨點，評審只拿板、A＝現行、B＝候選、參考圖）**：Sonnet 子代理 色調 4、主從 3.5、細節 4、體積 4、可讀性通過（冰原、熔岩暗部格線略淡）；agy Neon high（Codex 週額度剩 6%，Astra 改它）色調 3.5、主從 2.5、細節 2.5、體積 4、可讀性 2（熔岩滿地發光格線吞掉施法圈與血條、虛空亮格面讓白色施法圈變淡）。取低分：色調 3.5、主從 2.5、細節 2.5、體積 4 → **沒過關**（要三項 ≥3 且兩項 ≥4）；可讀性沒有人給 1 分，否決項不成立。照開案書不回頭調參數重評，去留由使用者判。兩人都點名的弱點：熔岩格線太亮、紅色邊界格一圈最搶眼。
+- **bench-gate:worst（12-08 深夜，含技能光與佈景）**：繪製次數中位數 144（上限 140）紅，其餘過：內顯 103.8 FPS、新／舊 1.60 倍、記憶體 64.5 MB、0 頁面錯誤。照顧問裁定上限不動、不減繪製；3D 留下來才提修改過關表的提案。`r3d:shots` 只有已知的熔岩、冰原影子邊緣兩項紅。
+- **技能光（12-08）**：`engine/render3d/lighting/FxPools.ts`，照 2D 仿光效零件規則把技能光打在地形上（RenderSpec §15）；細節與量測在提交 `6996d192`、`037513b6` 的訊息與[技能光對照板](plans/render-arch/look/r13/board_skill_light.jpg)。沒做：大招時場景壓暗（大招幾乎連續，會變成整場變暗）；手機實機成本沒量（`?fxpools=0` 可 A/B）。
+- **工具（不進版控）**：`tools/ui-e2e/out/deliver/gen.mjs <地形> <種子>` 產生交付回放；`board2.mjs <地形> <tick> <r3d|2d>` 用可玩網址開、凍結、截全島；`review-prompt.md` 是盲評題目。技能光的探針在 `tools/ui-e2e/out/skill-light/`。
+- **前一棒（S4）留下的**：島底積沙與液面、熔岩瀑與星塵不發光、直立畫面看不到落瀑、換場佈景直接出現；`perf:guard` 計時段在機器有負載時會五個地形一起紅，先單獨重跑 `node tools/ui-e2e/with-heavy.mjs --what=perf-ab -- node tools/ui-e2e/perf-ab.mjs --assert`。
 - 開這一棒的上層工作階段已封存；疑問直接問使用者（集中一次）。
 
 ## 1. 現況
@@ -39,7 +40,7 @@
 
 ## 2. 等使用者回答
 
-- [技能光對照板](plans/render-arch/look/r13/board_skill_light.jpg)：地面被技能光照到的程度與色相對不對。
+- 要不要把目前的 HEAD 部署到 Cloud Run（同回放可玩網址）；看過後 3D 的去留。
 - Cloud Run 00022（五地形島緣佈景）手機看過的回饋。
 - 00020 手機看完的回饋（保色相當時開著；開關肉眼幾乎看不出差別）。
 - PLAY 類 MOBA 手感：實玩後列出最影響手感的 3～5 個痛點（[待辦](TODO.md#play-手感線12-05-外部整頓提出)）。
