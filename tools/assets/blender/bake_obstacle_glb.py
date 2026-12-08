@@ -17,9 +17,8 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from obstacle_glb import write_glb
 
-ASSETS, OUT = sys.argv[1], sys.argv[2]
-FOREST = os.path.join(ASSETS, 'kaykit_forest_nature/extracted/KayKit_Forest_Nature_Pack_1.0_FREE/Assets/gltf')
-MODELS = [(FOREST, f'Tree_{n}_A_Color1') for n in (1, 2, 3, 4)]
+FOREST_DIR = 'kaykit_forest_nature/extracted/KayKit_Forest_Nature_Pack_1.0_FREE/Assets/gltf'
+TREES = [f'Tree_{n}_A_Color1' for n in (1, 2, 3, 4)]
 
 FLOAT, USHORT, UINT = 5126, 5123, 5125  # glTF component types read from the source file
 SIZES = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -50,7 +49,7 @@ def node_matrix(node):
             raise SystemExit(f'node {node.get("name")} has a {key}; this script only handles untransformed nodes')
 
 
-def bake(folder, name):
+def bake(folder, name, out):
     doc = json.load(open(os.path.join(folder, name + '.gltf'), encoding='utf-8'))
     buffers = [open(os.path.join(folder, b['uri']), 'rb').read() for b in doc['buffers']]
     images = [Image.open(os.path.join(folder, i['uri'])).convert('RGB') for i in doc['images']]
@@ -71,8 +70,10 @@ def bake(folder, name):
                 colors.append(tuple(srgb_to_linear(c) for c in image.getpixel((x, y))))
             indices += [base + i[0] for i in read_accessor(doc, buffers, prim['indices'])]
 
-    write_glb(os.path.join(OUT, name + '.glb'), positions, colors, indices, copyright='KayKit Forest Nature Pack (CC0)')
+    write_glb(os.path.join(out, name + '.glb'), positions, colors, indices, copyright='KayKit Forest Nature Pack (CC0)')
 
 
-for folder, name in MODELS:
-    bake(folder, name)
+if __name__ == '__main__':
+    assets, out = sys.argv[1], sys.argv[2]
+    for name in TREES:
+        bake(os.path.join(assets, FOREST_DIR), name, out)

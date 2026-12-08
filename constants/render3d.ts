@@ -438,6 +438,11 @@ export interface R3dDecorScatter {
     OBSTACLE_CAP: number;
     /** 貼著路的加分（路格本身是 0） */
     ROAD_EDGE: number;
+    /**
+     * 高的小物件（地被層 R3D_GROUND_COVER 的 tall）只放在離中心至少這麼多格、或崖腳的格（last-mile 4a：中央低矮、高的在外圈）。
+     * 不寫＝沒有高的格。
+     */
+    TALL_RING?: number;
 }
 
 export const R3D_DECOR_SCATTER: Readonly<Partial<Record<TerrainAmbienceBiome, R3dDecorScatter>>> = {
@@ -451,7 +456,71 @@ export const R3D_DECOR_SCATTER: Readonly<Partial<Record<TerrainAmbienceBiome, R3
         OBSTACLE_CAP: 2,
         ROAD_EDGE: 0.5,
     },
+    FOREST: {
+        MAX_COUNT: 3,
+        SLOT_SCALES: [1.2, 0.95, 0.8],
+        NOISE: 2.6,
+        NOISE_SEED: 0xf0e,
+        CLIFF_FOOT: 1.2,
+        OBSTACLE: 0.7,
+        OBSTACLE_CAP: 2,
+        ROAD_EDGE: 0.6,
+        TALL_RING: 3,
+    },
 };
+
+/** 地被層一種小物件（last-mile 4a）。檔案由 tools/assets/blender/bake_ground_cover_glb.py 準備（KayKit 烘成頂點色、Kenney 原檔用材質色）。 */
+export interface R3dCoverProp {
+    file: string;
+    /** 立起來的高度（世界像素，螢幕上往上）；模型載入時先正規化成高 1、底在 0 */
+    height: number;
+    /** 高的（只放 TALL_RING 外圈與崖腳的格，且只當該格第一個） */
+    tall?: boolean;
+    /** 風搖幅度（0＝不搖，石頭）：頂端水平擺動＝這個值 × 高度 */
+    sway: number;
+    /** 頂點色先往同亮度的灰拉到這個比例，再乘 tint（線性色） */
+    chroma: number;
+    tint: number;
+}
+
+/**
+ * 地被層（last-mile 4a，engine/render3d/scene/terrain/GroundCover.ts）：真模型的草、灌木、小石，合成一個 InstancedMesh 一次畫完。
+ * 擺位沿用 GroundDecor.groundDecorField（R3D_DECOR_SCATTER）；有登記的地形不再畫小物件精靈。
+ * 受影不投影；寫深度、不畫在單位上（同精靈小物件的模板）；單位站的那格壓低。
+ */
+export const R3D_GROUND_COVER = {
+    /** ?cover=0 關掉地被層（回到小物件精靈） */
+    QUERY_KEY: 'cover',
+    DIR: 'assets/ground3d/',
+    /** 每格的擺放點（格心為原點，× 六角半徑 HEX_SIZE；x 往右、z 往畫面前）；第 i 個取 (起點 + i) % 長度 */
+    SPOTS: [[0.38, -0.12], [-0.34, 0.2], [0.06, 0.42], [-0.12, -0.4], [0.44, 0.3], [-0.46, -0.1]] as const,
+    /** 選模型、起點、轉角的雜湊種子 */
+    PICK_SEED: 0x4ac,
+    SPOT_SEED: 0x4ad,
+    TURN_SEED: 0x4ae,
+    /** 同一格裡大小的雜湊抖動（±比例） */
+    SIZE_JITTER: 0.2,
+    /** 風：擺動頻率（弧度／秒）、沿世界位置的相位變化（弧度／場景單位）、方向（場景 xz，單位向量） */
+    WIND_FREQ: 1.6,
+    WIND_PHASE: 0.9,
+    WIND_DIR: [0.8, 0.6] as const,
+    /** 單位腳點（UnitPools 收的那一份，最多 R3D_UNIT_POOLS.MAX 個）在這個半徑內（× HEX_SIZE）的小物件壓扁到 SQUASH 倍高；SQUASH_SOFT＝過渡帶寬（× HEX_SIZE） */
+    SQUASH_RADIUS: 0.85,
+    SQUASH_SOFT: 0.3,
+    SQUASH: 0.25,
+    BIOMES: {
+        FOREST: [
+            { file: 'grass_leafs.glb', height: 7, sway: 0.2, chroma: 0.15, tint: 0xc8d48c },
+            { file: 'Grass_1_A_Color1.glb', height: 8, sway: 0.18, chroma: 0.55, tint: 0xffffff },
+            { file: 'Grass_2_A_Color1.glb', height: 7, sway: 0.18, chroma: 0.55, tint: 0xffffff },
+            { file: 'plant_flatTall.glb', height: 8, sway: 0.12, chroma: 0.15, tint: 0xb8c880 },
+            { file: 'plant_bushSmall.glb', height: 6, sway: 0.06, chroma: 0.15, tint: 0xa8b87c },
+            { file: 'flower_purpleA.glb', height: 7, sway: 0.15, chroma: 0.5, tint: 0xd8d8c8 },
+            { file: 'stone_smallC.glb', height: 4, sway: 0, chroma: 0, tint: 0x8c8676 },
+            { file: 'plant_bushLarge.glb', height: 15, tall: true, sway: 0.05, chroma: 0.15, tint: 0x9cb078 },
+        ],
+    } as Readonly<Partial<Record<TerrainAmbienceBiome, readonly R3dCoverProp[]>>>,
+} as const;
 
 /**
  * S4 島緣佈景的一塊（engine/render3d/scene/setdress）：用障礙物同一批模型檔拼，座標是地標自己的三個軸（世界像素）。

@@ -96,6 +96,8 @@ export class UnitPools {
     /** uPoolPos、uPoolCol 的內容（three 的 uniform 陣列用 Vector4 也可，這裡直接給平鋪的 Float32Array） */
     public readonly pos = new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE);
     public readonly col = new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE);
+    /** 同一批光池的腳點（場景 x、z 兩兩一組；地被層 GroundCover 拿去壓低腳下的草） */
+    public readonly feet = new Float32Array(R3D_UNIT_POOLS.MAX * 2);
     public count = 0;
     private readonly fade: DeathFade = { fall: 0, alpha: 1, sink: 0 };
     private readonly foot = new Vector3();
@@ -112,6 +114,8 @@ export class UnitPools {
             const life = f.isCorpse ? 1 - computeDeathFade(f.agent.deathTimer, f.agent.DEATH_ANIM_DURATION, this.fade).fall : 1;
             if (life <= 0) continue;
             const p = WorldSpace.fromUnitFrame(f, 0, this.foot);
+            this.feet[n * 2] = p.x;
+            this.feet[n * 2 + 1] = p.z;
             const o = n * UNIT_POOL_STRIDE;
             this.pos[o] = p.x;
             this.pos[o + 1] = p.y + WorldSpace.heightLength(U.HEIGHT + f.agent.physics.z);

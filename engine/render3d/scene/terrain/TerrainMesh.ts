@@ -41,7 +41,7 @@
 
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
 import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../../../../constants';
-import { R3D_EVENT_LIGHT, R3D_FX_POOLS, R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_EVENT_LIGHT, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
@@ -58,7 +58,9 @@ import { FxPools } from '../../lighting/FxPools';
 import type { EventLightCandidates } from '../../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../../WorldSpace';
 import { DECOR_TILE_ATTR, GROUND_DECOR_WARMUP_BIOME, GroundDecor, groundDecorField, type DecorFieldMap, type GroundDecorSource } from './GroundDecor';
+import { GroundCover, type CoverCell } from './GroundCover';
 import { TerrainShading } from './TerrainShading';
+import type { LoadLedger } from '../../loading/LoadLedger';
 
 /** 不乘色（岩地格強度內插的另一端） */
 const NO_TINT = new Color(1, 1, 1);
@@ -215,6 +217,12 @@ export class TerrainMesh {
     private layout: HexLayout | null = null;
     private boundsOf: readonly CachedTile[] | null = null;
     private readonly decor: GroundDecor | null;
+    /** 地被層（真模型；R3D_GROUND_COVER 有登記且模型到齊的地形取代小物件精靈）；?cover=0 關 */
+    private readonly cover: GroundCover | null;
+    /** 上次重建時地被層是否接手（模型晚到時據此重建） */
+    private coverOn = false;
+    /** 地被層風搖的時間（戰鬥秒數；Render3D 每幀給） */
+    private coverTime = 0;
     private decorMap: GroundMap | null = null;
     /** 路格（tileKey）；換地圖或地圖版本變了才重建，不在每幀組字串 */
     private readonly roadKeys = new Set<number>();
@@ -241,11 +249,15 @@ export class TerrainMesh {
     private readonly dropScratch = new Float32Array(EDGE_COUNT);
     private readonly heightLookup = (q: number, r: number): number | undefined => this.topYByKey.get(tileKey(q, r));
 
-    /** @param decorSource 地表小物件的圖從哪裡來；null＝不畫小物件 */
-    constructor(search = '', decorSource: GroundDecorSource | null = null) {
+    /**
+     * @param decorSource 地表小物件的圖從哪裡來；null＝不畫小物件
+     * @param ledger 地被層模型的記憶體帳本
+     */
+    constructor(search = '', decorSource: GroundDecorSource | null = null, ledger: LoadLedger | null = null) {
         this.pools = new URLSearchParams(search).get(R3D_UNIT_POOLS.QUERY_KEY) === '0' ? null : new UnitPools();
         this.fxPools = new URLSearchParams(search).get(R3D_FX_POOLS.QUERY_KEY) === '0' ? null : new FxPools(R3D_EVENT_LIGHT.CANDIDATES_MAX);
         this.decor = !decorSource || new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor(decorSource);
+        this.cover = !this.decor || new URLSearchParams(search).get(R3D_GROUND_COVER.QUERY_KEY) === '0' ? null : new GroundCover(ledger);
         this.shading.patch(this.materials[TOP], 'top');
         this.shading.patch(this.materials[RIM], 'rim');
         this.shading.patch(this.materials[SIDE], 'side');
@@ -263,12 +275,28 @@ export class TerrainMesh {
             }
         }
         if (!this.decor) return;
-        if (this.decorMap === map && this.decorGeneration === map.generation && this.decorBiome === biome && this.decorRevision === this.decor.revision) return;
+        const coverOn = this.cover?.isReady(biome) ?? false;
+        if (this.decorMap === map && this.decorGeneration === map.generation && this.decorBiome === biome && this.decorRevision === this.decor.revision && this.coverOn === coverOn) return;
+        this.coverOn = coverOn;
         this.decorRevision = this.decor.revision;
         this.decorMap = map;
         this.decorGeneration = map.generation;
         this.decorBiome = biome;
         this.shading.setGroundDetail(TERRAIN_AMBIENCE[biome].detail.kind);
+        if (coverOn && this.cover) {
+            // 地被層接手：小物件精靈拿掉，每格畫什麼由地被層自己記
+            this.decor.release();
+            this.decorField = null;
+            const cells: CoverCell[] = [];
+            for (const [key, group] of groundDecorField(biome, map, true) ?? []) {
+                const hex = HexUtils.parseKey(key);
+                cells.push({ key: tileKey(hex.q, hex.r), q: hex.q, r: hex.r, group });
+            }
+            const mesh = this.cover.rebuild(biome, cells);
+            if (mesh) this.group.add(mesh);
+            return;
+        }
+        this.cover?.release();
         const field = groundDecorField(biome, map);
         this.decorField = field ? new Map(Array.from(field, ([key, group]) => {
             const hex = HexUtils.parseKey(key);
@@ -281,10 +309,34 @@ export class TerrainMesh {
     /** 著色器暖機用：確保地塊 InstancedMesh 與 instanceColor 已初始化（讓 USE_INSTANCING_COLOR 變體在開門前就編好）；回傳還原函式 */
     public prepareWarmup(): () => void {
         const restoreDecor = this.borrowDecorForWarmup();
+        const restoreCover = this.borrowCoverForWarmup();
         const restoreTiles = this.prepareTileWarmup();
         return () => {
             restoreTiles();
+            restoreCover();
             restoreDecor();
+        };
+    }
+
+    /** 地被層開門前的模型（開門前要等）；關著回空陣列 */
+    public preloadCover(): Promise<void>[] {
+        return this.cover?.preload() ?? [];
+    }
+
+    /** 地被層風搖的時間（戰鬥秒數，暫停時不動） */
+    public setCoverTime(battleTime: number): void {
+        this.coverTime = battleTime;
+    }
+
+    /** 暖機期間放一個佔位實例，地被層的材質在開門前就編好（模型沒到或開場地形沒登記也一樣） */
+    private borrowCoverForWarmup(): () => void {
+        if (!this.cover || this.cover.hasMesh) return () => undefined;
+        const mesh = this.cover.createWarmupMesh();
+        this.group.add(mesh);
+        return () => {
+            mesh.removeFromParent();
+            mesh.geometry.dispose();
+            mesh.dispose();
         };
     }
 
@@ -381,6 +433,7 @@ export class TerrainMesh {
         }
         const mesh = this.mesh;
         if (!mesh) return;
+        this.cover?.begin(this.coverTime, this.pools?.feet ?? null, this.pools?.count ?? 0);
         let drawn = 0;
         for (let i = 0; i < frame.count; i++) {
             const op = frame.ops[i];
@@ -388,6 +441,8 @@ export class TerrainMesh {
             const fade = op.z < 0 ? terrainFallFade(op.z) : 1;
             if (fade <= 0) continue;
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, op.th, this.position);
+            // 崩塌中的格不給地被層：小物件跟著那一格消失
+            if (op.z >= 0) this.cover?.placeTile(tileKey(op.tq, op.tr), this.position);
             this.scale.y = WorldSpace.heightLength(op.th) + R3D_TILE.BASE_DEPTH;
             mesh.setMatrixAt(drawn, this.matrix.compose(this.position, this.rotation, this.scale));
             // 每格固定的亮度雜訊（−1～1 × 幅度）；同一格每幀同值
@@ -430,6 +485,7 @@ export class TerrainMesh {
         if (this.dropAAttr) this.dropAAttr.needsUpdate = true;
         if (this.dropBAttr) this.dropBAttr.needsUpdate = true;
         if (this.decorAttr) this.decor?.syncFrom(mesh, this.decorAttr);
+        this.cover?.end();
         if (this.boundsOf !== tiles) this.measure(tiles);
     }
 
@@ -491,6 +547,7 @@ export class TerrainMesh {
 
     public dispose(): void {
         this.decor?.dispose();
+        this.cover?.dispose();
         this.decorMap = null;
         if (this.mesh) {
             this.mesh.removeFromParent();

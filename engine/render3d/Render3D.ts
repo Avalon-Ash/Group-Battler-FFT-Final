@@ -212,7 +212,7 @@ export class Render3D {
     private readonly terrain = new TerrainMesh(typeof location === 'undefined' ? '' : location.search, {
         frames: obstacleSpriteStore,
         textureOf: (image) => this.bridgeTextures.get(image),
-    });
+    }, this.ledger);
     private readonly obstacleModels = new ObstacleLayer(typeof location === 'undefined' ? '' : location.search, this.ledger);
     private readonly setDress = new SetDress(typeof location === 'undefined' ? '' : location.search);
     private readonly unitModels: UnitModelStore;
@@ -406,7 +406,7 @@ export class Render3D {
             const settled = await settleWithTimeout(this.unitModels.preload(manifest), R3D_LOAD.GATE_TIMEOUT_MS);
             // 小物件的圖先好，暖機才編得到有貼圖的那支著色器
             // 圖集卡住也照常開門（小物件不畫，載好後 revision 變了再建）
-            await settleWithTimeout([obstacleSpriteStore.readyPromise, ...this.obstacleModels.preload()], R3D_LOAD.GATE_TIMEOUT_MS);
+            await settleWithTimeout([obstacleSpriteStore.readyPromise, ...this.obstacleModels.preload(), ...this.terrain.preloadCover()], R3D_LOAD.GATE_TIMEOUT_MS);
             if (engine) this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
             this.disposeWarmupMaterials = await warmupShaders({
                 scene: this.scene,
@@ -510,6 +510,7 @@ export class Render3D {
         const tiles = renderer.tactical.gridCache;
         tiles.ensure(engine);
         this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
+        this.terrain.setCoverTime(battleTime);
         this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
         this.obstacleModels.setExtras(this.setDress.sync(engine.currentScene.textureType, engine.map, engine.mapConfig, lH > lW ? 'BACK_BEHIND' : 'BACK_SIDE', realTime));
         this.obstacleModels.sync(pipeline.worldOps, engine.mapConfig, engine.map);

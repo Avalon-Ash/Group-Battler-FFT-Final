@@ -47,7 +47,7 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BLOCK_HEIGHT, HEX_SIZE } from '../../../../constants';
-import { R3D_BRIDGE, R3D_LUMA_709, R3D_OBSTACLE, R3D_UNIT, type R3dObstacleShape, type R3dObstacleSpec } from '../../../../constants/render3d';
+import { R3D_BRIDGE, R3D_OBSTACLE, R3D_UNIT, type R3dObstacleShape, type R3dObstacleSpec } from '../../../../constants/render3d';
 import { floatXorHash2 } from '../../../math/hash';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
 import type { MapSystem } from '../../../systems/map';
@@ -55,6 +55,7 @@ import { HexUtils, type MapConfig } from '../../../utils';
 import { WorldSpace } from '../../WorldSpace';
 import { REVEAL_FRONT_MARGIN, REVEAL_MIN_OPACITY, RevealZones } from '../units/RevealZones';
 import { obstacleRole, pickObstacle, type ObstaclePick, type ObstacleSurroundings } from './obstacleRole';
+import { pullTowardLuma } from '../vertexColor';
 
 type ObstacleMap = Pick<MapSystem, 'generation' | 'obstacles' | 'roads' | 'hasObstacle' | 'heightMap'>;
 
@@ -326,13 +327,7 @@ export class ObstacleLayer {
                 base[i] = (paintColor?.r ?? 1) * (own?.getX(v) ?? 1);
                 base[i + 1] = (paintColor?.g ?? 1) * (own?.getY(v) ?? 1);
                 base[i + 2] = (paintColor?.b ?? 1) * (own?.getZ(v) ?? 1);
-                if (chroma !== 1) {
-                    // 往同亮度的灰拉（Rec.709 亮度權重，線性色）
-                    const y = base[i] * R3D_LUMA_709[0] + base[i + 1] * R3D_LUMA_709[1] + base[i + 2] * R3D_LUMA_709[2];
-                    base[i] = y + (base[i] - y) * chroma;
-                    base[i + 1] = y + (base[i + 1] - y) * chroma;
-                    base[i + 2] = y + (base[i + 2] - y) * chroma;
-                }
+                pullTowardLuma(base, i, chroma);
             }
             g.setAttribute('color', new BufferAttribute(base, 3));
             // 每個模型都帶發光量（沒有 _GLOW 的檔全 0），所有模型共用同一支著色器

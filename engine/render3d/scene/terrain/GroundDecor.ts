@@ -21,7 +21,7 @@
 
 import { BufferGeometry, Float32BufferAttribute, InstancedMesh, MeshLambertMaterial, NotEqualStencilFunc, Vector3, type InstancedBufferAttribute, type Texture } from 'three';
 import { BLOCK_HEIGHT, MAP_GENERATION } from '../../../../constants';
-import { R3D_DECOR_CHROMA, R3D_DECOR_SCATTER, R3D_GROUND_DECOR, R3D_LUMA_709, R3D_OBSTACLE, R3D_STENCIL } from '../../../../constants/render3d';
+import { R3D_DECOR_CHROMA, R3D_DECOR_SCATTER, type R3dDecorScatter, R3D_GROUND_DECOR, R3D_LUMA_709, R3D_OBSTACLE, R3D_STENCIL } from '../../../../constants/render3d';
 import { TERRAIN_SKIN } from '../../../../constants/terrain';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
@@ -66,6 +66,17 @@ const SCATTER_PATTERNS = HEX_COLORS * SCATTER_MIRRORS;
 const MIRROR_SEED_OFFSET = 1;
 const MIRROR_SPLIT = 0.5;
 const scatterGroup = (count: number, pattern: number): number => 1 + (count - 1) * SCATTER_PATTERNS + pattern;
+/** 高的格（TALL_RING 外圈或崖腳）的組號整段往後移一個「張數 × 造形」；精靈小物件兩段同擺法 */
+const tallOffset = (scatter: R3dDecorScatter): number => scatter.MAX_COUNT * SCATTER_PATTERNS;
+
+/** 群落組號拆回張數與高矮（地被層 GroundCover 用；編法只在本檔） */
+export function decodeScatterGroup(biome: TerrainAmbienceBiome, group: number): { count: number; tall: boolean } | null {
+    const scatter = R3D_DECOR_SCATTER[biome];
+    if (!scatter || group <= 0) return null;
+    const tall = group > tallOffset(scatter);
+    const base = tall ? group - tallOffset(scatter) : group;
+    return { count: Math.floor((base - 1) / SCATTER_PATTERNS) + 1, tall };
+}
 
 /** 這個地形每一組小物件的擺法：有 R3D_DECOR_SCATTER 的走群落（張數 × 造形），其餘照舊版每個變體一組 */
 export function groundDecorSets(biome: TerrainAmbienceBiome): readonly DecorSet[] {
@@ -75,11 +86,12 @@ export function groundDecorSets(biome: TerrainAmbienceBiome): readonly DecorSet[
         return Array.from({ length: MATERIAL_CONFIG.terrain.grain.variants }, (_, variant) => ({ group: variant + 1, placements: groundDecorPlacements(biome, variant) }));
     }
     const sets: DecorSet[] = [];
-    for (let count = 1; count <= scatter.MAX_COUNT; count++) {
+    const halves = scatter.TALL_RING === undefined ? [0] : [0, tallOffset(scatter)];
+    for (const offset of halves) for (let count = 1; count <= scatter.MAX_COUNT; count++) {
         for (let pattern = 0; pattern < SCATTER_PATTERNS; pattern++) {
             const mirror = pattern >= HEX_COLORS ? -1 : 1;
             sets.push({
-                group: scatterGroup(count, pattern),
+                group: offset + scatterGroup(count, pattern),
                 placements: Array.from({ length: count }, (_, i) => {
                     const { x, y } = decor.spots[(pattern + i) % decor.spots.length];
                     return { x: x * mirror, y, type: decor.type, scale: decor.scale * scatter.SLOT_SCALES[i], frame: pattern + i * R3D_GROUND_DECOR.STATIC_FRAME_STEP };
@@ -97,10 +109,12 @@ export type DecorFieldMap = Pick<MapSystem, 'mapKeys' | 'roads' | 'hasObstacle' 
  * 每格畫哪一組小物件（R3D_DECOR_SCATTER）：不在表裡的格是 0。沒有群落擺法的地形回 null（照舊版每格變體）。
  * 只讀崩塌不會新增的事實（鄰格的路、障礙物、高度），縮圈時小物件不會憑空冒出來。
  * 相鄰兩格的三色著色不同，所以組也不同（同款不相鄰）。
+ * 有 TALL_RING 的地形：離中心至少那麼多格、或崖腳的格是「高的」（組號在後半段，decodeScatterGroup 拆）。
+ * @param forCover 給地被層用（地形沒有小物件精靈也照算）
  */
-export function groundDecorField(biome: TerrainAmbienceBiome, map: DecorFieldMap): ReadonlyMap<string, number> | null {
+export function groundDecorField(biome: TerrainAmbienceBiome, map: DecorFieldMap, forCover = false): ReadonlyMap<string, number> | null {
     const scatter = R3D_DECOR_SCATTER[biome];
-    if (!scatter || !TERRAIN_AMBIENCE[biome].decor) return null;
+    if (!scatter || (!forCover && !TERRAIN_AMBIENCE[biome].decor)) return null;
     const cliffPx = R3D_OBSTACLE.RIDGE_DROP_TIERS * BLOCK_HEIGHT;
     const field = new Map<string, number>();
     for (const key of map.mapKeys) {
@@ -124,7 +138,8 @@ export function groundDecorField(biome: TerrainAmbienceBiome, map: DecorFieldMap
         const count = Math.min(scatter.MAX_COUNT, Math.floor(score));
         if (count <= 0) continue;
         const mirror = floatXorHash2(hex.q, hex.r, scatter.NOISE_SEED + MIRROR_SEED_OFFSET) < MIRROR_SPLIT ? 0 : 1;
-        field.set(key, scatterGroup(count, hexColor(hex.q, hex.r) + HEX_COLORS * mirror));
+        const tall = scatter.TALL_RING !== undefined && (cliff || HexUtils.dist(hex, FIELD_CENTER) >= scatter.TALL_RING);
+        field.set(key, (tall ? tallOffset(scatter) : 0) + scatterGroup(count, hexColor(hex.q, hex.r) + HEX_COLORS * mirror));
     }
     return field;
 }
