@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PointLight, Scene } from 'three';
-import { R3D_EVENT_LIGHT } from '../constants/render3d';
+import { R3D_EVENT_LIGHT, R3D_LIGHT_LEVEL } from '../constants/render3d';
 import { createEventLights } from '../engine/render3d/lighting/EventLights';
 import { BridgeCapture } from '../engine/renderers/bridge/BridgeCapture';
 import { BridgeFrame } from '../engine/renderers/bridge/BridgeFrame';
@@ -45,7 +45,7 @@ describe('EventLights', () => {
         const lights = lightsIn(scene);
         expect(lights).toHaveLength(L.MAX);
         expect(lights.filter((point) => point.intensity > 0)).toHaveLength(1);
-        expect(lights[0].intensity).toBeCloseTo(L.INTENSITY_MAX, 1);
+        expect(lights[0].intensity).toBeCloseTo(L.INTENSITY_MAX * R3D_LIGHT_LEVEL, 1);
 
         candidates.reset();
         for (let i = 0; i <= L.MAX; i++) candidates.add(i * L.MIN_SEPARATION_PX * 3, 0, 0, true, light, 1, 1);

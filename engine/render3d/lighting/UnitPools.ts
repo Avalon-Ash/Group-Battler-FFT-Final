@@ -13,7 +13,7 @@
 
 import { Vector3 } from 'three';
 import { LIGHTING } from '../../../constants/lighting';
-import { R3D_UNIT_POOLS } from '../../../constants/render3d';
+import { R3D_LIGHT_LEVEL, R3D_UNIT_POOLS } from '../../../constants/render3d';
 import { computeDeathFade, type DeathFade } from '../../../data/units/appearance/deathMotion';
 import { RenderOpType, type RenderOpsView } from '../../renderers/RenderList';
 import { WorldSpace } from '../WorldSpace';
@@ -56,6 +56,39 @@ vec3 ${fn}(vec3 P, vec3 N) {
 /** 單位光池的著色器函式 r3dUnitPools（uniform 前綴 uPool） */
 export const UNIT_POOL_GLSL = poolLightGlsl('r3dUnitPools', 'uPool', R3D_UNIT_POOLS.MAX, false);
 
+/** 單盞的光色倍率（光色 × 這個數＝uPoolCol） */
+const POOL_SCALE = LIGHTING.UNIT_LIGHT.INTENSITY * R3D_UNIT_POOLS.GAIN * R3D_LIGHT_LEVEL;
+
+/**
+ * 單盞光源正下方（距離＝HEIGHT、法線正對光）的亮度，取最亮的光色分量；衰減式同 poolLightGlsl。
+ * 多盞相加超過它之後才開始壓縮，單人時的亮心不受影響。
+ */
+export const UNIT_POOL_PEAK = (() => {
+    const U0 = LIGHTING.UNIT_LIGHT;
+    const t = (U0.HEIGHT * U0.HEIGHT) / (U0.RANGE * U0.RANGE);
+    const fall = ((1 - t) * (1 - t)) / (1 + t / U0.KNEE);
+    const brightest = Math.max(...[U0.FALLBACK, ...Object.values(U0.COLOR)].flat());
+    return brightest * POOL_SCALE * fall;
+})();
+
+/** 多盞相加的上限（R3D_UNIT_POOLS.SUM_HEADROOM） */
+const POOL_SUM_MAX = UNIT_POOL_PEAK * R3D_UNIT_POOLS.SUM_HEADROOM;
+
+/**
+ * 加上限的單位光池 r3dUnitPoolsCapped：超過單盞亮心（UNIT_POOL_PEAK）的部分依最大分量等比壓縮，
+ * 以指數曲線趨近 POOL_SUM_MAX（不逐通道壓，暖色不往黃白偏）。只套單位光池，特效光池不受影響。
+ */
+export const UNIT_POOL_CAPPED_GLSL = /* glsl */ `
+vec3 r3dUnitPoolsCapped(vec3 P, vec3 N) {
+    vec3 s = r3dUnitPools(P, N);
+    float m = max(max(s.r, s.g), s.b);
+    const float K = ${UNIT_POOL_PEAK.toFixed(4)};
+    const float H = ${(POOL_SUM_MAX - UNIT_POOL_PEAK).toFixed(4)};
+    if (m <= K) return s;
+    return s * ((K + H * (1.0 - exp(-(m - K) / H))) / m);
+}
+`;
+
 /** 從腳底換到 2D 光源位置：往上 HEIGHT＋空中高度、往鏡頭 FRONT（世界像素） */
 const U = LIGHTING.UNIT_LIGHT;
 
@@ -85,7 +118,7 @@ export class UnitPools {
             this.pos[o + 2] = p.z + WorldSpace.groundLength(U.FRONT);
             this.pos[o + 3] = range;
             const c = U.COLOR[f.agent.team] ?? U.FALLBACK;
-            const k = U.INTENSITY * life * R3D_UNIT_POOLS.GAIN;
+            const k = POOL_SCALE * life;
             this.col[o] = c[0] * k;
             this.col[o + 1] = c[1] * k;
             this.col[o + 2] = c[2] * k;

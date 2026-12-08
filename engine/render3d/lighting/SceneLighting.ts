@@ -13,7 +13,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';
-import { R3D_LIGHT_DIR, R3D_SHADOW } from '../../../constants/render3d';
+import { R3D_LIGHT_DIR, R3D_LIGHT_LEVEL, R3D_SHADOW } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import type { LookState } from './BiomeLook';
 
@@ -42,15 +42,15 @@ export class SceneLighting {
         this.group.add(this.hemi, sun, sun.target, this.fill, this.fill.target);
     }
 
-    /** 這一幀的光色與強度（BiomeLook 內插好的值） */
+    /** 這一幀的光色與強度（BiomeLook 內插好的值；強度再乘整體光量 R3D_LIGHT_LEVEL） */
     public setLook(look: LookState): void {
         this.hemi.color.copy(look.hemiSky);
         this.hemi.groundColor.copy(look.hemiGround);
-        this.hemi.intensity = look.hemiIntensity;
+        this.hemi.intensity = look.hemiIntensity * R3D_LIGHT_LEVEL;
         this.sun.color.copy(look.sunColor);
-        this.sun.intensity = look.sunIntensity;
+        this.sun.intensity = look.sunIntensity * R3D_LIGHT_LEVEL;
         this.fill.color.copy(look.fillColor);
-        this.fill.intensity = look.fillIntensity;
+        this.fill.intensity = look.fillIntensity * R3D_LIGHT_LEVEL;
     }
 
     /**

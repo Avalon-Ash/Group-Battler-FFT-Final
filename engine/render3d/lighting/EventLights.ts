@@ -6,7 +6,7 @@
 
 import { Color, Group, PointLight, SRGBColorSpace, Vector3, type Scene } from 'three';
 import { LIGHTING } from '../../../constants/lighting';
-import { R3D_EVENT_LIGHT as L } from '../../../constants/render3d';
+import { R3D_EVENT_LIGHT as L, R3D_LIGHT_LEVEL } from '../../../constants/render3d';
 import { imulMix3 } from '../../math/hash';
 import { EventLightCandidates } from '../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../WorldSpace';
@@ -180,7 +180,7 @@ class EventLights {
         slot.position.copy(position);
         slot.position.y += lift;
         slot.color.setRGB(rgb.x, rgb.y, rgb.z, SRGBColorSpace).lerp(warm, L.WARM_MIX);
-        slot.target = Math.min(L.INTENSITY_MAX, weight * L.INTENSITY_PER_STRENGTH);
+        slot.target = Math.min(L.INTENSITY_MAX, weight * L.INTENSITY_PER_STRENGTH) * R3D_LIGHT_LEVEL;
         // 遠處新光只接已熄滅的槽，舊光在原地淡出。
         if (fresh) {
             slot.light.position.copy(slot.position);

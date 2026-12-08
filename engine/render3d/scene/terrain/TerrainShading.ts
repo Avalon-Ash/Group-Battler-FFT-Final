@@ -32,7 +32,7 @@ import { ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrai
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
 import { WorldSpace } from '../../WorldSpace';
-import { UNIT_POOL_GLSL, UNIT_POOL_HEIGHT_SCALE, UNIT_POOL_STRIDE, type UnitPools } from '../../lighting/UnitPools';
+import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL, UNIT_POOL_HEIGHT_SCALE, UNIT_POOL_STRIDE, type UnitPools } from '../../lighting/UnitPools';
 import { FX_POOL_GLSL, type FxPools } from '../../lighting/FxPools';
 import { LIGHTING } from '../../../../constants/lighting';
 
@@ -147,6 +147,7 @@ vR3dDropB = aDropB;
 const COMMON_FRAGMENT = /* glsl */ `
 #include <common>
 ${UNIT_POOL_GLSL}
+${UNIT_POOL_CAPPED_GLSL}
 ${FX_POOL_GLSL}
 varying vec3 vR3dPos;
 varying vec4 vR3dLocal;
@@ -335,7 +336,7 @@ const UNIT_POOLS = /* glsl */ `
 if (uPoolCount > 0 || uFxCount > 0) {
     vec3 r3dPoolN = normalize(cross(dFdx(vR3dPos), dFdy(vR3dPos)));
     if (dot(r3dPoolN, cameraPosition - vR3dPos) < 0.0) r3dPoolN = -r3dPoolN;
-    outgoingLight += diffuseColor.rgb * (r3dUnitPools(vR3dPos, r3dPoolN) + r3dFxPools(vR3dPos, r3dPoolN)) * vR3dMeta.w;
+    outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vR3dPos, r3dPoolN) + r3dFxPools(vR3dPos, r3dPoolN)) * vR3dMeta.w;
 }
 `;
 

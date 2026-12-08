@@ -698,7 +698,19 @@ export const R3D_UNIT_POOLS = {
     MAX: 48,
     /** 3D 才有的倍率：3D 打光的強度單位和 2D 不同，對照板上調 */
     GAIN: 1,
+    /**
+     * 多盞相加的上限：單盞光源正下方的亮度（UnitPools 依 LIGHTING.UNIT_LIGHT 導出）的這個倍數。
+     * 超過單盞亮心後依最大分量等比壓縮（不偏色），人擠在一起時地面不再一路加亮到發白（12-08 使用者回報）。
+     */
+    SUM_HEADROOM: 1.3,
 } as const;
+
+/**
+ * 3D 整體光量（使用者 12-08：整體光源先壓低 10～20%）：乘在場景三盞主光（SceneLighting）、
+ * 單位光池（UnitPools）與事件點光（EventLights）上。泛光與特效光池不乘（使用者：映照散光先不動）。
+ * 2D 共用的 constants/lighting.ts 不動。
+ */
+export const R3D_LIGHT_LEVEL = 0.85;
 
 /**
  * 特效光池（fft-anchor 包 4「技能光照到地面」）：畫家橋記錄到的零件光（EventLightCandidates）照 2D 的規則
@@ -975,9 +987,10 @@ export const R3D_UNIT = {
      * 剪影的陣營色（新渲染器；舊管線的白色剪影 UNIT_SPRITE.silhouetteFill、silhouetteAlpha 不動）：
      * 顏色＝單位的陣營色（getAgentSkin(agent).pedestal.topBase，三個以上陣營時是換色後的，同一個入口）往白色混這個比例（0＝純陣營色、1＝純白），
      * 不透明度＝XRAY_ALPHA。起始值要讓剪影在深色的樹冠與暗色的柱壁上都看得出來，同時分得出紅藍。
+     * 12-08 從 0.65 降到 0.45：使用者回報被擋住的單位整個泛白（白色混合比例影響很小，不透明度才是主因）。
      */
     XRAY_TINT_WHITE_MIX: 0.15,
-    XRAY_ALPHA: 0.65,
+    XRAY_ALPHA: 0.45,
     /** 障礙物局部淡出（RevealZones）：同時最多處理幾隻單位（超過的取離畫面中心近的） */
     REVEAL_MAX_ZONES: 8,
     /**
