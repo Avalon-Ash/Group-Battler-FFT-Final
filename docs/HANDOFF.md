@@ -5,11 +5,12 @@
 
 ## 0. 下一棒從這裡開始（12-08 深夜）
 
-- **位置**：fft-anchor 包 4（技能光）使用者 12-08 答「過」；包 6（交付）做完，**Cloud Run 00023 已部署（使用者 12-08 同意，`feb9579c`）**，等使用者看同回放網址後判 3D 去留。合併進 `main`、push 都另外問。
+- **位置**：fft-anchor 包 4（技能光）使用者 12-08 答「過」；包 6（交付）做完，**Cloud Run 00024 已部署（使用者 12-08 同意，`15951ed0`＋本交接）**，等使用者看同回放網址後判 3D 去留。合併進 `main`、push 都另外問。
 - **交付對照板**：[五地形 × 2D｜3D](plans/render-arch/look/r13/board_deliver_2d3d.jpg)，同一份回放、同一 tick（2D 與 3D 兩頁的單位座標與血量逐一相等，0 頁面錯誤）、全島、有人放大招的那一刻。帶 FFT 參考圖那一版在 `tools/ui-e2e/out/deliver/board_deliver_with_ref.jpg`（參考圖不進 repo）。
-- **同回放的可玩網址**：回放檔 `public/replays/deliver-{desert,forest,ice,magma,void}.json`（種子 42、12×12、每個地形一場打到分出勝負，用這週的生成器）。開 `/?replay=deliver-desert.json` 是 2D、`/?r3d=1&replay=deliver-desert.json` 是 3D；網址的 `?replay=` 是既有功能。線上 00023 已有（`https://tactical-os-450392589080.asia-east1.run.app/?r3d=1&replay=deliver-desert.json`；部署後無頭實開 2D、3D 各一次，0 頁面錯誤、回放有在播）。
+- **同回放的可玩網址**：回放檔 `public/replays/deliver-{desert,forest,ice,magma,void}.json`（種子 42、12×12、每個地形一場打到分出勝負，用這週的生成器）。開 `/?replay=deliver-desert.json` 是 2D、`/?r3d=1&replay=deliver-desert.json` 是 3D；網址的 `?replay=` 是既有功能。線上 00024 已有（`https://tactical-os-450392589080.asia-east1.run.app/?r3d=1&replay=deliver-desert.json`；部署後無頭實開 2D、3D 各一次，0 頁面錯誤、回放有在播）。
 - **盲評（§6 錨點，評審只拿板、A＝現行、B＝候選、參考圖）**：Sonnet 子代理 色調 4、主從 3.5、細節 4、體積 4、可讀性通過（冰原、熔岩暗部格線略淡）；agy Neon high（Codex 週額度剩 6%，Astra 改它）色調 3.5、主從 2.5、細節 2.5、體積 4、可讀性 2（熔岩滿地發光格線吞掉施法圈與血條、虛空亮格面讓白色施法圈變淡）。取低分：色調 3.5、主從 2.5、細節 2.5、體積 4 → **沒過關**（要三項 ≥3 且兩項 ≥4）；可讀性沒有人給 1 分，否決項不成立。照開案書不回頭調參數重評，去留由使用者判。兩人都點名的弱點：熔岩格線太亮、紅色邊界格一圈最搶眼。
 - **bench-gate:worst（12-08 深夜，含技能光與佈景）**：繪製次數中位數 144（上限 140）紅，其餘過：內顯 103.8 FPS、新／舊 1.60 倍、記憶體 64.5 MB、0 頁面錯誤。照顧問裁定上限不動、不減繪製；3D 留下來才提修改過關表的提案。`r3d:shots` 只有已知的熔岩、冰原影子邊緣兩項紅。
+- **群聚發白（12-08 深夜，`15951ed0`）**：使用者回報人擠在一起越疊越亮。查到兩個來源：被擋住單位的剪影整片淡藍白（`XRAY_ALPHA` 0.65→0.45）、單位腳前光池相加讓地面發白（冰原 4 人 99.5→144.7；改成超過單盞亮心後等比壓縮到 1.3 倍，`R3D_UNIT_POOLS.SUM_HEADROOM`）。使用者另要整體光源壓低 10～20%：新常數 `R3D_LIGHT_LEVEL` 0.85 乘在三盞主光、單位光池、事件點光；泛光與特效光池不動（使用者：映照散光先不動）。受擊閃白測過不是主因；單位邊緣反光太弱，沒調。[對照板](plans/render-arch/look/r13/board_crowd_glow.jpg)，**等使用者看圖再決定後續**。`perf:guard` 保真 0 差異，計時段紅（機器負載，五個地形都慢約 40%，量的是 2D，沒改到 2D）。`r3d:shots` 色調項壓暗後沒重跑。
 - **技能光（12-08）**：`engine/render3d/lighting/FxPools.ts`，照 2D 仿光效零件規則把技能光打在地形上（RenderSpec §15）；細節與量測在提交 `6996d192`、`037513b6` 的訊息與[技能光對照板](plans/render-arch/look/r13/board_skill_light.jpg)。沒做：大招時場景壓暗（大招幾乎連續，會變成整場變暗）；手機實機成本沒量（`?fxpools=0` 可 A/B）。
 - **工具（不進版控）**：`tools/ui-e2e/out/deliver/gen.mjs <地形> <種子>` 產生交付回放；`board2.mjs <地形> <tick> <r3d|2d>` 用可玩網址開、凍結、截全島；`review-prompt.md` 是盲評題目。技能光的探針在 `tools/ui-e2e/out/skill-light/`。
 - **前一棒（S4）留下的**：島底積沙與液面、熔岩瀑與星塵不發光、直立畫面看不到落瀑、換場佈景直接出現；`perf:guard` 計時段在機器有負載時會五個地形一起紅，先單獨重跑 `node tools/ui-e2e/with-heavy.mjs --what=perf-ab -- node tools/ui-e2e/perf-ab.mjs --assert`。
@@ -19,7 +20,7 @@
 
 - **分支**：主資料夾在 `feat/r3d-seams`（程式＋文件；12-05 已把文件分支 `feat/r3d-bridge` 併進來，之後只用這一條）。都沒合併進 `main`、沒 push。查版本 `git log -8 --oneline`。
 - **3D 線的期限（使用者 12-05）**：整體仍偏好 Pages 上的 2D 舊版，也比較穩；電腦看 00020 也覺得卡。**下週（12-07 起）是最後一輪**，只做肉眼看得出的事：地面色調與對比、技能光照到地面、頓挫；不再做拆解式量測。結束時交同回放的 2D／3D 並排與可玩網址，由使用者判去留。達不到就封存等下一代模型；留下來就和 2D 用切換並存。
-- **最新部署**：Cloud Run revision 00023（12-08 深夜，`feb9579c`：技能光、五地形島緣佈景、交付回放檔）。3D 看 `https://tactical-os-450392589080.asia-east1.run.app/?r3d=1`，`&obst3d=0` 關回精靈、`&fxpools=0` 關技能光池。上一版 00022（`dfd69d0e`：S4 島緣佈景五地形）。
+- **最新部署**：Cloud Run revision 00024（12-08 深夜，`15951ed0`：群聚發白修正、整體光量 0.85）。3D 看 `https://tactical-os-450392589080.asia-east1.run.app/?r3d=1`，`&obst3d=0` 關回精靈、`&fxpools=0` 關技能光池。上一版 00023（`feb9579c`：技能光、五地形島緣佈景、交付回放檔）。
 - **最後一輪已開案（12-06）**：[開案書 fft-anchor](plans/render-arch/fft-anchor.md)，以 FFT 截圖取樣定色，加場景細節。包 1 五個地形都改了（底色降彩度、背景改冷色；使用者 12-06 同意沙漠方向後套完），[五地形對照板](plans/render-arch/look/r13/board_terrain_p1.jpg)、[沙漠戰鬥對照板](plans/render-arch/look/r13/board_desert_p1.jpg)；`r3d:shots` 色調檢查全綠，剩熔岩與冰原的影子邊緣兩項紅（改前就有，開案書 §5）。使用者 12-06 改了下一步：不直接做包 2，先重定「小物件與地形」的方向（FFT 的地圖是設計過的：遺跡、斷崖、水流；本作是千篇一律的隨機生成）。參考圖在 `C:\Git\_art_study\fft-ref\`，不進 repo。
 - **場景設計已定案（12-06 深夜），進試作**：[scene-design](plans/render-arch/scene-design.md)。使用者 12-06：計畫同意；不做手工地圖，高低差與路用算的，靠障礙物豐富度與場景接合一體化；瓶頸是 token，不做無用量測與微修改。定案在 §5.2：配方表（階地、山口、後緣高台、中央脊道，舊碗留作回退）、先連路再長地形、障礙物依結構擺、路格存進快照選填欄位、格內不放水。兩次會談都是兩方（Neon high；Codex 見底，Astra 缺席），紀錄在 `scene-design-talk-agy.md`、`scene-design-talk2-agy.md`。之後照 §9 的順序。
 - **試作進度（12-07）**：沙漠 × 階地的生成器（`8f4d0059`，Neon medium 實作、主席審）與 3D 路面底色（`10def2dd`）已在這條線上，[ADR 0044](adr/0044-map-recipes-and-road-cells.md)。lint、build、`runtime-smoke`（2D 與 `?r3d=1`）綠；完整測試只剩 `AgentRunner` 逾時待單獨重跑（已知的 Windows 時序測試）。[新舊對照板](plans/render-arch/look/r13/board_scene_proto.jpg)、[開戰對照板](plans/render-arch/look/r13/board_scene_proto_battle.jpg)已交（截圖腳本在 `tools/ui-e2e/out/scene-proto/`，不進版控）。路只在 3D 上色，2D 看不出路。**等使用者看對照板**，看之前不調參數。
@@ -40,8 +41,8 @@
 
 ## 2. 等使用者回答
 
-- 看過 Cloud Run 00023 的同回放網址（2D `/?replay=deliver-<地形>.json`、3D 加 `r3d=1`）後，3D 的去留。
-- Cloud Run 00023（技能光＋五地形島緣佈景）手機看過的回饋。
+- 看過 Cloud Run 00024 的同回放網址（2D `/?replay=deliver-<地形>.json`、3D 加 `r3d=1`）後，3D 的去留。
+- Cloud Run 00024（技能光、島緣佈景、群聚發白修正與整體光量 0.85）手機看過的回饋；群聚對照板看過後的後續。
 - 00020 手機看完的回饋（保色相當時開著；開關肉眼幾乎看不出差別）。
 - PLAY 類 MOBA 手感：實玩後列出最影響手感的 3～5 個痛點（[待辦](TODO.md#play-手感線12-05-外部整頓提出)）。
 - 沙漠岩柱影子：12-03 同意先不加，等手機測完再談。
