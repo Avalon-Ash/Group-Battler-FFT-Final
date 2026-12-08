@@ -87,7 +87,8 @@ const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) pageErrors.push(m.text()); });
 
-await page.goto(`http://localhost:${port}/?r3d=1&mute&quality=0`, { waitUntil: 'networkidle' });
+// setdress=0：島緣佈景的落瀑每幀在流（畫面時間），前後兩張截圖會差在它身上；這支只驗剪影與局部淡出，畫面要靜止
+await page.goto(`http://localhost:${port}/?r3d=1&mute&quality=0&setdress=0`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
 await page.getByText(START_TEXT).click();

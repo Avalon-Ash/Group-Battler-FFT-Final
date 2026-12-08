@@ -422,6 +422,8 @@ export interface R3dSetDressPiece {
     flip?: true;
     turn?: number;
     lean?: number;
+    /** true＝照模型檔原色畫（和障礙物的 paint 造形共用同一個網格）；不寫＝整塊染成 color */
+    paint?: true;
 }
 
 /**
@@ -477,23 +479,78 @@ const colonnadeColumn = (i: number, file: string, h: number): R3dSetDressPiece =
 const colonnadeLintel = (i: number): R3dSetDressPiece =>
     ({ file: 'statue_block.glb', color: SANDSTONE_RUIN, a: (colonnadeAt(i) + colonnadeAt(i + 1)) / 2, o: 0, u: COLONNADE_LINTEL_UP, h: COLONNADE_LINTEL_PX, half: COLONNADE_LINTEL_HALF });
 
-/** 小浮島：倒過來的尖岩當底、扁岩當頂面，中的上面再放殘柱或石塊 */
-const isletBase = (file: string, h: number, half: readonly [number, number], a = 0, u = 0, turn = 0): R3dSetDressPiece =>
-    ({ file, color: SANDSTONE_ROCK, a, o: 0, u: u - 4, h, half, flip: true, turn });
-const isletCap = (h: number, half: readonly [number, number], a = 0, u = 0): R3dSetDressPiece =>
-    ({ file: 'rock_largeA.glb', color: SANDSTONE_FOOT, a, o: 0, u: u - 6, h, half });
-const DESERT_ISLETS: readonly (readonly R3dSetDressPiece[])[] = [
-    [isletBase('rock_tallA.glb', 84, [42, 29]), isletCap(12, [52, 32]),
-        { file: 'statue_columnDamaged.glb', color: SANDSTONE_RUIN, a: -10, o: 0, u: -6, h: 46 },
-        { file: 'statue_block.glb', color: SANDSTONE_RUIN, a: 20, o: -10, u: 0, h: 12, turn: 0.6, lean: 0.3 }],
-    [isletBase('rock_tallA.glb', 46, [22, 16]), isletCap(7, [27, 18])],
-    [isletBase('rock_tallC.glb', 34, [16, 12], 0, 0, 1.1), isletCap(6, [20, 13])],
-    [isletBase('rock_tallC.glb', 72, [36, 26], 0, 0, 0.7), isletCap(10, [45, 28]),
-        { file: 'statue_column.glb', color: SANDSTONE_RUIN, a: 6, o: 0, u: -8, h: 62, lean: 0.2 },
-        { file: 'rock_largeA.glb', color: SANDSTONE_ROCK, a: -22, o: -8, u: 0, h: 10, turn: 2.1 }],
-    [isletBase('rock_tallA.glb', 40, [18, 14], -8), isletCap(6, [22, 15], -8),
-        isletBase('rock_tallC.glb', 24, [10, 8], 24, -16, 0.4), isletCap(4, [12, 8], 24, -16)],
+/** 浮島的底與頂面：倒過來的尖岩當底（往下收尖）、扁岩當頂面；顏色照地形 */
+const hangRock = (color: number, h: number, half: readonly [number, number], a = 0, u = 0, turn = 0): R3dSetDressPiece =>
+    ({ file: 'rock_tallA.glb', color, a, o: 0, u: u - 4, h, half, flip: true, turn });
+const capRock = (color: number, h: number, half: readonly [number, number], a = 0, u = 0): R3dSetDressPiece =>
+    ({ file: 'rock_largeA.glb', color, a, o: 0, u: u - 6, h, half });
+/** 圍著主島那一圈小浮島的五種拼法（中、小、小、中、一對）：兩個中的上面各放這個地形自己的東西 */
+const ringIslets = (rock: number, top: number, propA: readonly R3dSetDressPiece[], propB: readonly R3dSetDressPiece[]): readonly (readonly R3dSetDressPiece[])[] => [
+    [hangRock(rock, 84, [42, 29]), capRock(top, 12, [52, 32]), ...propA],
+    [hangRock(rock, 46, [22, 16]), capRock(top, 7, [27, 18])],
+    [hangRock(rock, 34, [16, 12], 0, 0, 1.1), capRock(top, 6, [20, 13])],
+    [hangRock(rock, 72, [36, 26], 0, 0, 0.7), capRock(top, 10, [45, 28]), ...propB],
+    [hangRock(rock, 40, [18, 14], -8), capRock(top, 6, [22, 15], -8), hangRock(rock, 24, [10, 8], 24, -16, 0.4), capRock(top, 4, [12, 8], 24, -16)],
 ];
+/** 主地標的岩台（沙漠以外）：兩塊倒掛的尖岩加一片頂面 */
+const landmarkPlatform = (rock: number, top: number): R3dSetDressPiece[] => [
+    hangRock(rock, 130, [68, 44], -18, -2),
+    hangRock(rock, 90, [46, 36], 44, -4, 1.3),
+    capRock(top, 18, [92, 50], 0, -2),
+];
+/** 照模型原色畫的一塊（樹、冰晶、黑曜柱、虛空石碑：和障礙物同一個模型檔與頂點色） */
+const sourcePiece = (file: string, h: number, a: number, o = 0, u = -6, more: Partial<R3dSetDressPiece> = {}): R3dSetDressPiece =>
+    ({ file, color: SOURCE_TONE, paint: true, a, o, u, h, ...more });
+const stoneBlock = (color: number, a: number, u: number, h: number, half: readonly [number, number], more: Partial<R3dSetDressPiece> = {}): R3dSetDressPiece =>
+    ({ file: 'statue_block.glb', color, a, o: 0, u, h, half, ...more });
+/** 轉四分之一圈：轉了之後 lean 變成往左右歪（兩根柱子往中間靠成拱） */
+const QUARTER_TURN = Math.PI / 2;
+/** 落瀑的共用規格（位置、長度、沙條數同沙漠的流沙瀑），只換顏色；more 改個別欄位 */
+const fallOf = (flow: number, core: number, more: Partial<R3dSetDressFall> = {}): R3dSetDressFall => ({
+    a: 58, o: -34, u: 2,
+    LENGTH_PX: 150,
+    HALF_WIDTH_PX: 12,
+    END_WIDTH: 0.45,
+    STREAKS: 9,
+    STREAK_PX: [22, 52],
+    STREAK_HALF_PX: [3.4, 1.8],
+    SPEED_PX: [70, 110],
+    streak: { file: 'statue_block.glb', color: flow },
+    core: { file: 'rock_tallA.glb', color: core, half: [7, 4] },
+    mound: { file: 'rock_largeA.glb', color: flow, h: 7, half: [16, 11] },
+    SEED: 0x5a7,
+    ...more,
+});
+const DESERT_ISLETS = ringIslets(SANDSTONE_ROCK, SANDSTONE_FOOT, [
+    { file: 'statue_columnDamaged.glb', color: SANDSTONE_RUIN, a: -10, o: 0, u: -6, h: 46 },
+    { file: 'statue_block.glb', color: SANDSTONE_RUIN, a: 20, o: -10, u: 0, h: 12, turn: 0.6, lean: 0.3 },
+], [
+    { file: 'statue_column.glb', color: SANDSTONE_RUIN, a: 6, o: 0, u: -8, h: 62, lean: 0.2 },
+    { file: 'rock_largeA.glb', color: SANDSTONE_ROCK, a: -22, o: -8, u: 0, h: 10, turn: 2.1 },
+]);
+/** 森林：島的土、草皮、長青苔的石牆、溪水 */
+const FOREST_EARTH = 0x4d3f2e;
+const FOREST_TURF = 0x566b3a;
+const FOREST_STONE = 0x7d8472;
+const STREAM_WATER = 0x9fd3e6;
+const STREAM_DEEP = 0x6aa9c4;
+/** 冰原：凍岩、雪面、冰石、冰瀑 */
+const ICE_ROCK = 0x6f8fa8;
+const ICE_SNOW = 0xcfe3ee;
+const ICE_STONE = 0xa9cfe6;
+const ICEFALL = 0xd7efff;
+const ICEFALL_CORE = 0xa5d4ee;
+/** 熔岩：玄武岩、冷卻的岩殼、祭壇的石材、熔岩 */
+const BASALT = 0x6e5c5e;
+const BASALT_CRUST = 0x4c4246;
+const ALTAR_STONE = 0x8e7874;
+const LAVA_FLOW = 0xff8a34;
+const LAVA_CORE = 0xc8401a;
+/** 虛空：暗紫石、符文石板、星塵 */
+const VOID_ROCK = 0x54487a;
+const VOID_SLAB = 0x8a80b0;
+const STARDUST = 0xcabdff;
+const STARDUST_CORE = 0x8676d8;
 
 /**
  * S4 島緣佈景（scene-design §4 規則 1、§6 S4；ADR 0046）：每張圖一個主地標，放在島後緣一側的島外，不占任何一格。
@@ -557,6 +614,75 @@ export const R3D_SETDRESS = {
                 SEED: 0x5a7,
             },
             islets: DESERT_ISLETS,
+        },
+        // 秘境古樹：長青苔的石砌矮牆與斷階，一棵大樹壓在牆上；溪水從岩台邊落到島外
+        FOREST: {
+            LEVEL: 0.5,
+            pieces: [
+                ...landmarkPlatform(FOREST_EARTH, FOREST_TURF),
+                stoneBlock(FOREST_STONE, -58, -8, 24, [15, 10]),
+                stoneBlock(FOREST_STONE, -28, -8, 24, [15, 10]),
+                stoneBlock(FOREST_STONE, 2, -8, 22, [15, 10]),
+                stoneBlock(FOREST_STONE, -44, 14, 20, [15, 10]),
+                stoneBlock(FOREST_STONE, -14, 13, 16, [14, 10], { lean: 0.12 }),
+                stoneBlock(FOREST_STONE, 62, -4, 12, [15, 9], { o: -22, turn: 0.5, lean: 0.35 }),
+                stoneBlock(FOREST_STONE, 34, -6, 10, [13, 9], { o: -14 }),
+                sourcePiece('Tree_3_A_Color1.glb', 185, 22, 6, -6, { lean: -0.07 }),
+                sourcePiece('Tree_4_A_Color1.glb', 70, -72, -10),
+            ],
+            fall: fallOf(STREAM_WATER, STREAM_DEEP),
+            islets: ringIslets(FOREST_EARTH, FOREST_TURF,
+                [sourcePiece('Tree_1_A_Color1.glb', 92, -6), stoneBlock(FOREST_STONE, 24, -4, 12, [12, 8], { o: -8, turn: 0.4 })],
+                [sourcePiece('Tree_2_A_Color1.glb', 78, 8), sourcePiece('Tree_4_A_Color1.glb', 46, -20, -6)]),
+        },
+        // 極光凍土：兩根冰柱往中間靠成的拱門殘骸（沒有橫楣），旁邊斜插的冰柱簇；凍住的冰瀑（不流動）掛到岩台下
+        ICE: {
+            LEVEL: 0.5,
+            pieces: [
+                ...landmarkPlatform(ICE_ROCK, ICE_SNOW),
+                sourcePiece('ice_3.glb', 118, -30, 0, -8, { turn: QUARTER_TURN, lean: -0.24 }),
+                sourcePiece('ice_1.glb', 112, 26, 0, -8, { turn: QUARTER_TURN, lean: 0.24 }),
+                sourcePiece('ice_2.glb', 64, 66, -10, -8, { lean: 0.5 }),
+                sourcePiece('ice_4.glb', 52, 84, -18, -8, { lean: 0.75, turn: 0.6 }),
+                sourcePiece('ice_4.glb', 58, -72, -12, -8, { lean: 0.4, turn: 2.4 }),
+                stoneBlock(ICE_STONE, 40, -4, 10, [14, 9], { o: -24, turn: 0.5, lean: 0.3 }),
+            ],
+            fall: fallOf(ICEFALL, ICEFALL_CORE, { STREAKS: 0, LENGTH_PX: 120, core: { file: 'rock_tallA.glb', color: ICEFALL, half: [11, 6] } }),
+            islets: ringIslets(ICE_ROCK, ICE_SNOW,
+                [sourcePiece('ice_2.glb', 70, -4, 0, -6, { lean: 0.2 }), sourcePiece('ice_4.glb', 40, 24, -6, -6, { lean: 0.5 })],
+                [sourcePiece('ice_1.glb', 60, 6, 0, -6, { lean: -0.25 })]),
+        },
+        // 地核熔爐：黑曜石祭壇與殘柱，冷卻的暗灰岩台；熔岩從岩台邊瀉下
+        MAGMA: {
+            LEVEL: 0.5,
+            pieces: [
+                ...landmarkPlatform(BASALT, BASALT_CRUST),
+                stoneBlock(ALTAR_STONE, 0, -6, 20, [34, 20]),
+                stoneBlock(ALTAR_STONE, 0, 14, 9, [24, 14]),
+                sourcePiece('obsidian_13.glb', 124, -58, 4, -6),
+                sourcePiece('obsidian_11.glb', 104, 56, 4, -6),
+                sourcePiece('obsidian_12.glb', 54, 82, -14, -6, { lean: 0.3 }),
+                stoneBlock(ALTAR_STONE, -34, -4, 10, [13, 9], { o: -24, turn: 0.6, lean: 0.3 }),
+            ],
+            fall: fallOf(LAVA_FLOW, LAVA_CORE),
+            islets: ringIslets(BASALT, BASALT_CRUST,
+                [sourcePiece('obsidian_14.glb', 72, -4)],
+                [sourcePiece('obsidian_12.glb', 56, 8, 0, -6, { lean: 0.22 }), stoneBlock(ALTAR_STONE, -20, -4, 10, [11, 8], { o: -8 })]),
+        },
+        // 虛空星河：兩塊石碑往中間靠成的斷裂石門，一根傾斜的方尖碑；星塵流往下淡出
+        VOID: {
+            LEVEL: 0.5,
+            pieces: [
+                ...landmarkPlatform(VOID_ROCK, VOID_SLAB),
+                sourcePiece('void_monolith_33.glb', 122, -32, 0, -6, { turn: QUARTER_TURN, lean: -0.3 }),
+                sourcePiece('void_monolith_31.glb', 110, 30, 0, -6, { turn: QUARTER_TURN, lean: 0.3 }),
+                sourcePiece('void_monolith_32.glb', 84, 76, -8, -6, { lean: 0.45, turn: 0.8 }),
+                stoneBlock(VOID_SLAB, -66, -4, 9, [14, 9], { o: -20, turn: 0.5 }),
+            ],
+            fall: fallOf(STARDUST, STARDUST_CORE, { STREAK_HALF_PX: [2.4, 1.4], END_WIDTH: 0.2 }),
+            islets: ringIslets(VOID_ROCK, VOID_SLAB,
+                [sourcePiece('void_monolith_34.glb', 74, -4, 0, -6, { lean: 0.15 })],
+                [sourcePiece('void_monolith_32.glb', 58, 6), stoneBlock(VOID_SLAB, -20, -4, 8, [11, 8], { o: -8, turn: 0.7 })]),
         },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dSetDressLandmark>>>,
 } as const;

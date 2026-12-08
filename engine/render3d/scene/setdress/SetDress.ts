@@ -84,7 +84,7 @@ export class SetDress {
             yaw.setFromAxisAngle(UP, piece.turn ?? 0);
             turn.setFromAxisAngle(ALONG, (piece.flip ? Math.PI : 0) + (piece.lean ?? 0));
             return {
-                shape: { file: piece.file, heightPx: piece.h, color: this.toned(piece.color) },
+                shape: { file: piece.file, heightPx: piece.h, color: this.toned(piece.color), ...(piece.paint ? { paint: true as const } : {}) },
                 position: WorldSpace.fromUnprojected(x, y, heightPx, new Vector3()),
                 rotation: yaw.clone().multiply(turn),
                 height: WorldSpace.heightLength(piece.h),
