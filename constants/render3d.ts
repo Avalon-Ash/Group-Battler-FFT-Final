@@ -142,6 +142,17 @@ export const R3D_TONE_CURVE = {
     QUERY_HUE: 'hue',
 } as const;
 
+/** Rec.709 的亮度權重（線性色）：降彩度時往同亮度的灰拉（障礙物模型、地表小物件共用） */
+export const R3D_LUMA_709 = [0.2126, 0.7152, 0.0722] as const;
+
+/**
+ * 地表小物件（GroundDecor 的貼圖草叢與碎物）的彩度倍率，依地形；沒寫＝1（照貼圖）。
+ * last-mile 包 3（A6）：森林的草叢是全圖最豔的綠，蓋過單位（fft-anchor §5.1）。
+ */
+export const R3D_DECOR_CHROMA: Partial<Record<SceneTheme['textureType'], number>> = {
+    FOREST: 0.5,
+};
+
 /** 地塊：程序六角柱（配色在群系表 R3D_BIOMES） */
 export const R3D_TILE = {
     /** 頂面往內縮到這個比例，外圈是一圈往下斜的倒角，當格線（顏色在群系表的 tileRim） */
@@ -213,7 +224,8 @@ export const R3D_TILE = {
 /** 一個障礙物造形：模型檔（R3D_OBSTACLE.DIR 之下）、立起來在 2D 畫面上的高度（世界像素，和舊精靈同一把尺）、底色 */
 /** paint＝保留模型檔自己的顏色（頂點色 × 材質色；樹幹與樹葉不同色），color 再乘上去當整體色調；不寫＝整個造形只用 color 一色 */
 /** spread＝水平半寬可以到格寬限制（R3D_OBSTACLE.FIT）的幾倍：樹冠在單位頭上、可以伸出格外，岩石不寫（＝1，不出格） */
-export interface R3dObstacleShape { file: string; heightPx: number; color: number; paint?: true; spread?: number }
+/** chroma：paint 造形載入時把頂點色的彩度乘上它（0＝灰、1＝照原色；last-mile 包 3，森林的樹是全圖最豔的綠） */
+export interface R3dObstacleShape { file: string; heightPx: number; color: number; paint?: true; spread?: number; chroma?: number }
 /** 一種障礙物（SceneTheme.obstacleStyle）在四種結構角色下各用哪些造形 */
 export interface R3dObstacleSpec {
     roles: Record<'GATE' | 'RIDGE' | 'CLUMP' | 'LONE', readonly R3dObstacleShape[]>;
@@ -246,7 +258,9 @@ const TREE_SPREAD = TREE_SPRITE_FIT / OBSTACLE_FIT;
 const TREE_SETTLE = 0.25;
 /** 樹根的土墩：取森林地塊側面那一族的暗色 */
 const FOREST_FOOT = 0x3d4a2c;
-const forestTree = (n: number, heightPx: number): R3dObstacleShape => ({ file: `Tree_${n}_A_Color1.glb`, heightPx, color: SOURCE_TONE, paint: true, spread: TREE_SPREAD });
+/** 樹的彩度倍率（fft-anchor §4：森林頂面 S 0.35～0.50；樹冠不比單位陣營色豔） */
+const TREE_CHROMA = 0.55;
+const forestTree = (n: number, heightPx: number): R3dObstacleShape => ({ file: `Tree_${n}_A_Color1.glb`, heightPx, color: SOURCE_TONE, paint: true, spread: TREE_SPREAD, chroma: TREE_CHROMA });
 const TREE_1 = forestTree(1, 132);
 const TREE_2 = forestTree(2, 120);
 const TREE_3 = forestTree(3, 140);
@@ -864,7 +878,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x8488ac, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
         tileRim: 0x6e76a8, rimGlow: 0.08,
         topJitter: 0.1,
-        sideFloor: 0x1c1c2c, shadowFloor: 0x727ca7, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff,
+        sideFloor: 0x1c1c2c, shadowFloor: 0x777b9c, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff,
     },
     FOREST: {
         background: 0x0a1830,
@@ -890,7 +904,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x6a7c9a, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
         tileRim: 0x7088b0, rimGlow: 0.04,
         topJitter: 0.08,
-        sideFloor: 0x1a2230, shadowFloor: 0x6a86ac, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleTint: 0xffffff,
+        sideFloor: 0x1a2230, shadowFloor: 0x7a8aa2, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleTint: 0xffffff,
     },
     MAGMA: {
         background: 0x0c0a1c,

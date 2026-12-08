@@ -47,7 +47,7 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BLOCK_HEIGHT, HEX_SIZE } from '../../../../constants';
-import { R3D_BRIDGE, R3D_OBSTACLE, R3D_UNIT, type R3dObstacleShape, type R3dObstacleSpec } from '../../../../constants/render3d';
+import { R3D_BRIDGE, R3D_LUMA_709, R3D_OBSTACLE, R3D_UNIT, type R3dObstacleShape, type R3dObstacleSpec } from '../../../../constants/render3d';
 import { floatXorHash2 } from '../../../math/hash';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
 import type { MapSystem } from '../../../systems/map';
@@ -67,7 +67,7 @@ interface Model {
 
 /** 一種障礙物用到的所有模型檔（各角色的造形＋碎石墩） */
 /** 模型快取的鍵：同一個檔，保留材質色的版本和單色版本是兩份幾何 */
-const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.file}|paint` : shape.file);
+const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.file}|paint|${shape.chroma ?? 1}` : shape.file);
 
 const specShapes = (spec: R3dObstacleSpec): R3dObstacleShape[] => [spec.foot, ...Object.values(spec.roles).flat()];
 
@@ -295,7 +295,7 @@ export class ObstacleLayer {
             this.loader.load(
                 `${import.meta.env.BASE_URL}${R3D_OBSTACLE.DIR}${file}`,
                 (gltf) => {
-                    this.accept(key, gltf, shape.paint === true);
+                    this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1);
                     resolve();
                 },
                 undefined,
@@ -307,7 +307,7 @@ export class ObstacleLayer {
         }));
     }
 
-    private accept(file: string, gltf: GLTF, paint: boolean): void {
+    private accept(file: string, gltf: GLTF, paint: boolean, chroma: number): void {
         gltf.scene.updateMatrixWorld(true);
         const parts: BufferGeometry[] = [];
         gltf.scene.traverse((o) => {
@@ -326,6 +326,13 @@ export class ObstacleLayer {
                 base[i] = (paintColor?.r ?? 1) * (own?.getX(v) ?? 1);
                 base[i + 1] = (paintColor?.g ?? 1) * (own?.getY(v) ?? 1);
                 base[i + 2] = (paintColor?.b ?? 1) * (own?.getZ(v) ?? 1);
+                if (chroma !== 1) {
+                    // 往同亮度的灰拉（Rec.709 亮度權重，線性色）
+                    const y = base[i] * R3D_LUMA_709[0] + base[i + 1] * R3D_LUMA_709[1] + base[i + 2] * R3D_LUMA_709[2];
+                    base[i] = y + (base[i] - y) * chroma;
+                    base[i + 1] = y + (base[i + 1] - y) * chroma;
+                    base[i + 2] = y + (base[i + 2] - y) * chroma;
+                }
             }
             g.setAttribute('color', new BufferAttribute(base, 3));
             // 每個模型都帶發光量（沒有 _GLOW 的檔全 0），所有模型共用同一支著色器

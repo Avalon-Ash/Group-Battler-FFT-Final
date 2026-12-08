@@ -21,7 +21,7 @@
 
 import { BufferGeometry, Float32BufferAttribute, InstancedMesh, MeshLambertMaterial, NotEqualStencilFunc, Vector3, type InstancedBufferAttribute, type Texture } from 'three';
 import { BLOCK_HEIGHT, MAP_GENERATION } from '../../../../constants';
-import { R3D_DECOR_SCATTER, R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_STENCIL } from '../../../../constants/render3d';
+import { R3D_DECOR_CHROMA, R3D_DECOR_SCATTER, R3D_GROUND_DECOR, R3D_LUMA_709, R3D_OBSTACLE, R3D_STENCIL } from '../../../../constants/render3d';
 import { TERRAIN_SKIN } from '../../../../constants/terrain';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
@@ -200,6 +200,9 @@ function buildGeometry(biome: TerrainAmbienceBiome, frames: GroundDecorSource['f
     return { geometry, image };
 }
 
+/** 彩度倍率的 uniform（rebuild 依地形寫入 R3D_DECOR_CHROMA；著色器只有一支，所以是同一個物件） */
+const decorChroma = { value: 1 };
+
 function createMaterial(): MeshLambertMaterial {
     const material = new MeshLambertMaterial({
         transparent: true,
@@ -219,7 +222,8 @@ function createMaterial(): MeshLambertMaterial {
                 if (${DECOR_TILE_ATTR} != ${DECOR_GROUP_ATTR}) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             `);
         // 貼圖沒有 mip、手機上縮得很小：像素內取四點平均，鏡頭動時邊緣不閃。取樣已解碼成線性、仍是預乘的，除以 alpha 還原（同 bridgeShader 的假設）
-        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+        shader.uniforms.uDecorChroma = decorChroma;
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDecorChroma;').replace('#include <map_fragment>', `
             vec2 decorDx = dFdx(vMapUv), decorDy = dFdy(vMapUv);
             vec4 decorTexel = 0.25 * (
                 texture2D(map, vMapUv + 0.125 * decorDx + 0.375 * decorDy) +
@@ -228,6 +232,7 @@ function createMaterial(): MeshLambertMaterial {
                 texture2D(map, vMapUv - 0.125 * decorDx - 0.375 * decorDy));
             decorTexel.rgb /= max(decorTexel.a, ${DECOR_MIN_ALPHA});
             diffuseColor *= decorTexel;
+            diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(${R3D_LUMA_709.join(', ')}))), diffuseColor.rgb, uDecorChroma);
         `);
     };
     return material;
@@ -273,6 +278,7 @@ export class GroundDecor {
         if (!built) return null;
         this.image = built.image;
         this.material.color.setScalar(groundDecorGain(biome));
+        decorChroma.value = R3D_DECOR_CHROMA[biome] ?? 1;
         this.bindTexture();
         const mesh = new GroundDecorMesh(built.geometry, this.material, 0);
         mesh.name = GROUND_DECOR_NAME;
