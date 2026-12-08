@@ -27,7 +27,7 @@
 
 import { Color, Vector2, Vector3, type Material, type MeshLambertMaterial } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_DECOR, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_FX_POOLS, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
@@ -337,6 +337,14 @@ if (uPoolCount > 0 || uFxCount > 0) {
     vec3 r3dPoolN = normalize(cross(dFdx(vR3dPos), dFdy(vR3dPos)));
     if (dot(r3dPoolN, cameraPosition - vR3dPos) < 0.0) r3dPoolN = -r3dPoolN;
     outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vR3dPos, r3dPoolN) + r3dFxPools(vR3dPos, r3dPoolN)) * vR3dMeta.w;
+}
+{
+    // 地面受光的保色相壓縮（R3D_GROUND_LIGHT_CAP）：最亮的色頻超過 KNEE 後等比壓，三個色頻一起縮，色相不變；
+    // 技能光池與事件點光疊在亮沙上不再被色調映射推成近白
+    float r3dLitMax = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+    if (r3dLitMax > ${glslFloat(R3D_GROUND_LIGHT_CAP.KNEE)}) {
+        outgoingLight *= (${glslFloat(R3D_GROUND_LIGHT_CAP.KNEE)} + (r3dLitMax - ${glslFloat(R3D_GROUND_LIGHT_CAP.KNEE)}) * ${glslFloat(R3D_GROUND_LIGHT_CAP.SLOPE)}) / r3dLitMax;
+    }
 }
 `;
 

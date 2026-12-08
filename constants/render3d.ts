@@ -752,6 +752,17 @@ export const R3D_FX_POOLS = {
     GAIN: 0.35,
 } as const;
 
+/**
+ * 地面（地塊頂面、格線、側面）受光的保色相壓縮（last-mile 包 2，A3）：出射光最亮的色頻超過 KNEE 之後，
+ * 超出的部分只留 SLOPE 倍，三個色頻等比縮（色相不變）。技能光池（R3D_FX_POOLS）與事件點光疊在亮色地面上時，
+ * 原本會超過色調映射的肩部被推成近白（對照板：沙漠、森林的技能中心）。KNEE 要高於受光頂面的出射（頂面中心亮度預算
+ * 45～90，constants/terrain.ts），只壓被技能光打亮的地方；單位與特效不經過這裡，所以仍是全場最亮。
+ */
+export const R3D_GROUND_LIGHT_CAP = {
+    KNEE: 0.35,
+    SLOPE: 0.3,
+} as const;
+
 /** 群系表的一列：一個地形的光、霧、曝光與地塊配色（顏色是 sRGB 十六進位） */
 export interface R3dBiome {
     /** 戰場外的虛空：3D 背景（Backdrop3D）畫面上方的顏色，也是背景關掉（?backdrop=0）時的底色 */
