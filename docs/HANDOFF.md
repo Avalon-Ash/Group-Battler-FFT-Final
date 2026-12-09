@@ -11,7 +11,7 @@
   - 2.5D 對齊版（`3D LOOK`）預設開（`4d7f4ae6`），保真基準兩組重錄（`011c6bd3`，證據板 `tools/ui-e2e/out/rebaseline_align25_evidence.jpg`）。色表沒重取，理由在 DECISIONS。
   - 技能焦痕藍白馬賽克修正（`bd33cc04`）：元兇是餘燼項，已拿掉，半徑封頂。板 `plans/render-arch/look/r14/board_scorch_fix.jpg`。
   - 合約：派工改「優先」、驗收改交出前、派工單加時限（`189b1218`、`59bc0ffd`）。
-- **下一輪**：3D 地板材質美術輪（[待辦](TODO.md)，含 3D 可讀性與焦痕重做），使用者實機驗完這版之後開。
+- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。包 0 森林做完（`05215cfc`），板 `plans/render-arch/look/floor/board_forest_v1.jpg`，**等使用者看板**，過了才做其餘四個地形、焦痕、液面。
 - **插隊修正（12-09）**：
   - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
   - 特效保色相 fxTone 進畫面選項（面板 FX COLOR）：`d2cff3dd`；使用者 12-09 決定預設開（`?fxtone=0` 關）。
@@ -57,11 +57,11 @@
 - 12-09 使用者回報（合約總管轉述）：穩 60 FPS，五個旗標全開（`cam`、`tilt`、`fall`、`dots`、`tonecurve`）。
 
 ## 2. 等使用者回答
+- 地板材質美術輪的森林代表板（`plans/render-arch/look/floor/board_forest_v1.jpg`）方向可不可以。
 
 - 3D 去留的最終判斷：階段 3、4 已部署，等實機看完一次判。
 - `CLAUDE.md`「席位與授權」補 12-07「分層」副本（合約總管 12-09 提出，照 relay-diorama `AGENTS.md` 的兩張表）。
 - PLAY 類 MOBA 手感：實玩後列出最影響手感的 3～5 個痛點（[待辦](TODO.md#play-手感線12-05-外部整頓提出)）。
-- 沙漠岩柱影子：12-03 同意先不加，等手機測完再談。
 
 ### 尚未回饋的實機確認
 
