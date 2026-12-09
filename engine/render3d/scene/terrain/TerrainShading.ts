@@ -61,7 +61,6 @@ const runeEnds = Array.from({ length: VOID_RUNES.arms }, (_, i) => {
 
 const TOP_DETAIL_FUNCTIONS = /* glsl */ `
 uniform vec4 uScorchPos[${R3D_SCORCH.MAX}];
-uniform vec4 uScorchCol[${R3D_SCORCH.MAX}];
 uniform int uScorchCount;
 uniform int uGroundDetailMode;
 uniform vec2 uGroundPixel;
@@ -445,14 +444,13 @@ if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
 `;
 
 /**
- * 技能焦痕（頂面）：光池加上去之前先把受光壓暗（施放中光池蓋過去，光走了痕才看得出來）；
- * 剛燒過（熱度高過 EMBER_FROM）的地方帶那盞光的色相發一點光。r3dScorchK 之後也乘進底色，影內保底跟著暗。
+ * 技能焦痕（頂面）：光池加上去之前先把受光壓暗（施放中光池蓋過去，光走了痕才看得出來）。
+ * 不發光（12-09 拿掉餘燼：帶光色的細碎雜訊在冰、聖光下成了藍白馬賽克）。r3dScorchK 之後也乘進底色，影內保底跟著暗。
  */
 const SCORCH = /* glsl */ `
 float r3dScorchK = 1.0;
 if (uScorchCount > 0) {
     float r3dScorchHeat = 0.0;
-    vec3 r3dEmber = vec3(0.0);
     float r3dEdgeNoise = r3dValueNoise(vR3dPos.xz * ${glslFloat(R3D_SCORCH.EDGE_NOISE_FREQ)});
     for (int i = 0; i < ${R3D_SCORCH.MAX}; i++) {
         if (i >= uScorchCount) break;
@@ -460,12 +458,9 @@ if (uScorchCount > 0) {
         float edge = sc.z * (1.0 - ${glslFloat(R3D_SCORCH.EDGE_NOISE_AMP)} * r3dEdgeNoise);
         float w = sc.w * (1.0 - smoothstep(edge * 0.4, edge, distance(vR3dPos.xz, sc.xy)));
         r3dScorchHeat = max(r3dScorchHeat, w);
-        r3dEmber += uScorchCol[i].rgb * max(0.0, w - ${glslFloat(R3D_SCORCH.EMBER_FROM)});
     }
     r3dScorchK = 1.0 - ${glslFloat(R3D_SCORCH.DARK)} * r3dScorchHeat;
     outgoingLight *= r3dScorchK;
-    float r3dSpark = r3dValueNoise(vR3dPos.xz * ${glslFloat(R3D_SCORCH.EMBER_NOISE_FREQ)});
-    outgoingLight += r3dEmber * (${glslFloat(R3D_SCORCH.EMBER / (1 - R3D_SCORCH.EMBER_FROM))} * r3dSpark * r3dSpark) * vR3dMeta.w;
 }
 `;
 
@@ -616,7 +611,6 @@ interface TileUniforms {
     uFxCount: Uniform<number>;
     uFxKnee: Uniform<number>;
     uScorchPos: Uniform<Float32Array>;
-    uScorchCol: Uniform<Float32Array>;
     uScorchCount: Uniform<number>;
 }
 
@@ -715,7 +709,6 @@ export class TerrainShading {
             uFxCount: { value: 0 },
             uFxKnee: { value: LIGHTING.PART_LIGHT.KNEE },
             uScorchPos: { value: new Float32Array(R3D_SCORCH.MAX * SCORCH_STRIDE) },
-            uScorchCol: { value: new Float32Array(R3D_SCORCH.MAX * SCORCH_STRIDE) },
             uScorchCount: { value: 0 },
         };
     }
@@ -747,7 +740,6 @@ export class TerrainShading {
     /** 這一幀的焦痕（GroundScorch.update 之後；陣列是同一份，只換數量） */
     public setScorch(scorch: GroundScorch): void {
         this.uniforms.uScorchPos.value = scorch.pos;
-        this.uniforms.uScorchCol.value = scorch.col;
         this.uniforms.uScorchCount.value = scorch.count;
     }
 

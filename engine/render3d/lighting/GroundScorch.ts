@@ -1,7 +1,8 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  GroundScorch：技能光走了以後地面留下的焦痕（last-mile A4） ║
 // ║  職責：每幀把特效光池（FxPools）照在地面上的光累積成熱度，  ║
-// ║    照遊戲時間淡掉；交給地形頂面著色器（壓暗＋剛燒過的餘燼）。║
+// ║    照遊戲時間淡掉；交給地形頂面著色器壓暗（不發光：12-09   ║
+// ║    拿掉餘燼，帶光色的細碎雜訊在冰、聖光下是藍白馬賽克）。   ║
 // ║  上游：FxPools 的 pos／col／count、R3D_SCORCH。            ║
 // ║  [ARCH] 不偵測「技能結束」：施放中痕被光池蓋住，光走了才露  ║
 // ║    出來。只寫 uniform 陣列，不多繪製；只在 ?light=low 開。  ║
@@ -9,16 +10,22 @@
 // ║    EventLights.reset 同一個條件）。                         ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { HEX_SIZE } from '../../../constants';
 import { R3D_SCORCH as S } from '../../../constants/render3d';
+import { WorldSpace } from '../WorldSpace';
 import type { FxPools } from './FxPools';
 import { UNIT_POOL_STRIDE } from './UnitPools';
 
-/** 每塊痕兩組 vec4：位置 x、z、半徑、熱度；色相 r、g、b（最大色頻＝1）、未用 */
+/** 每塊痕一組 vec4：位置 x、z、半徑、熱度 */
 export const SCORCH_STRIDE = 4;
+
+/** 痕的半徑上限（場景單位）：R3D_SCORCH.MAX_RADIUS_HEX 格 */
+function maxRadius(): number {
+    return WorldSpace.groundLength(HEX_SIZE) * S.MAX_RADIUS_HEX;
+}
 
 export class GroundScorch {
     public readonly pos = new Float32Array(S.MAX * SCORCH_STRIDE);
-    public readonly col = new Float32Array(S.MAX * SCORCH_STRIDE);
     public count = 0;
 
     public reset(): void {
@@ -38,7 +45,7 @@ export class GroundScorch {
             const r = pools.col[o], g = pools.col[o + 1], b = pools.col[o + 2];
             const light = Math.max(r, g, b);
             if (light < S.MIN_LIGHT) continue;
-            this.add(pools.pos[o], pools.pos[o + 2], pools.pos[o + 3] * S.RADIUS_OF_REACH, light * dt * S.HEAT_RATE, r / light, g / light, b / light);
+            this.add(pools.pos[o], pools.pos[o + 2], Math.min(pools.pos[o + 3] * S.RADIUS_OF_REACH, maxRadius()), light * dt * S.HEAT_RATE);
         }
     }
 
@@ -56,7 +63,7 @@ export class GroundScorch {
         this.count = n;
     }
 
-    private add(x: number, z: number, radius: number, heat: number, r: number, g: number, b: number): void {
+    private add(x: number, z: number, radius: number, heat: number): void {
         let slot = -1;
         for (let i = 0; i < this.count; i++) {
             const o = i * SCORCH_STRIDE;
@@ -71,9 +78,6 @@ export class GroundScorch {
             this.pos[o + 1] += (z - this.pos[o + 1]) * share;
             this.pos[o + 2] = Math.max(this.pos[o + 2], radius);
             this.pos[o + 3] = Math.min(1, old + heat);
-            this.col[o] += (r - this.col[o]) * share;
-            this.col[o + 1] += (g - this.col[o + 1]) * share;
-            this.col[o + 2] += (b - this.col[o + 2]) * share;
             return;
         }
         if (this.count < S.MAX) {
@@ -89,16 +93,12 @@ export class GroundScorch {
         this.pos[o + 1] = z;
         this.pos[o + 2] = radius;
         this.pos[o + 3] = Math.min(1, heat);
-        this.col[o] = r;
-        this.col[o + 1] = g;
-        this.col[o + 2] = b;
     }
 
     private copySlot(from: number, to: number): void {
         const a = from * SCORCH_STRIDE, b = to * SCORCH_STRIDE;
         for (let k = 0; k < SCORCH_STRIDE; k++) {
             this.pos[b + k] = this.pos[a + k];
-            this.col[b + k] = this.col[a + k];
         }
     }
 }
