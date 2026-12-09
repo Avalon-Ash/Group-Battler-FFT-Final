@@ -20,6 +20,7 @@ import { createServer } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = join(here, 'out');
@@ -44,6 +45,7 @@ const SUITES = [
     { id: 'zoneSettings' },
     { id: 'showcaseSettings' },
     { id: 'audioSettings' },
+    { id: 'displaySettings' },
     {
         id: 'inspector',
         open: async (page) => {
@@ -107,7 +109,7 @@ const consoleErrors = [];
 {
     const warmCtx = await browser.newContext();
     const warmPage = await warmCtx.newPage();
-    await warmPage.goto(baseUrl, { waitUntil: 'networkidle', timeout: 120000 });
+    await warmPage.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle', timeout: 120000 });
     await warmCtx.close();
 }
 
@@ -129,7 +131,7 @@ const newPage = async (suite) => {
 };
 
 const enterManualMode = async (page) => {
-    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
     await page.getByText(START_TEXT).click();
     await page.waitForTimeout(800);
 };
@@ -200,7 +202,7 @@ const runSuite = async (suite) => {
     console.log(`\n── window: ${id}`);
     const { ctx, page } = await newPage(suite);
     if (id === 'showcaseSettings') {
-        await page.goto(baseUrl, { waitUntil: 'networkidle' });
+        await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
         await page.waitForTimeout(500);
     } else {
         await enterManualMode(page);
@@ -447,7 +449,7 @@ const runToolMenuSuite = async () => {
 
     // 5. Verify showcase mode SystemMenu: only showcaseSettings, reset-layout, spec exist
     const { ctx: scCtx, page: scPage } = await newPage({ id: 'toolmenu_showcase' });
-    await scPage.goto(baseUrl, { waitUntil: 'networkidle' });
+    await scPage.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
     await scPage.waitForTimeout(500);
 
     await scPage.locator('[data-testid="system-menu-button"]').click();
@@ -538,7 +540,7 @@ const runShowcaseAndPinSuite = async () => {
     });
 
     // 1. Enter page in showcase mode (do NOT click START_TEXT)
-    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
     await page.waitForTimeout(600);
 
     // Assert standard windows (e.g. logs) are NOT visible in showcase mode
@@ -1677,12 +1679,40 @@ const runEditorSuite = async () => {
     await ctx.close();
 };
 
+/**
+ * 畫面選項視窗（ADR 0049）。e2e 釘 2.5D（r3d=0），所以只對 3D 有效的項目要停用；
+ * 列數跟正本表一致（DISPLAY_OPTION_KEYS 有 6 項）。解析與保存的規則在 tests/DisplayOptions.test.ts。
+ */
+const runDisplaySettingsSuite = async () => {
+    console.log('\n── DisplaySettings (ADR 0049)');
+    const { ctx, page } = await newPage({ id: 'displaySettings' });
+    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+    await page.waitForTimeout(500);
+    await openViaMenu(page, 'displaySettings');
+    ok('displaySettings: opens in showcase mode', (await rectOf(page, 'displaySettings')) !== null);
+
+    const rows = await page.locator('[data-testid^="display-row-"]').count();
+    ok('displaySettings: one row per option (6)', rows === 6, `rows=${rows}`);
+
+    const r3dToggle = page.locator('[data-testid="display-toggle-renderer3d"]');
+    ok('displaySettings: renderer row is enabled in 2.5D', await r3dToggle.isEnabled());
+    ok('displaySettings: renderer row shows off under ?r3d=0', !(await r3dToggle.isChecked()));
+    const camToggle = page.locator('[data-testid="display-toggle-camClose"]');
+    ok('displaySettings: 3D-only rows are disabled in 2.5D', await camToggle.isDisabled());
+    ok('displaySettings: no fallback notice when 3D was not requested', (await page.locator('[data-testid="r3d-fallback-notice"]').count()) === 0);
+
+    await page.locator(`[data-window-id=displaySettings] button[title="${CLOSE_TITLE}"]`).click();
+    await page.waitForTimeout(300);
+    ok('displaySettings: closes', (await rectOf(page, 'displaySettings')) === null);
+    await ctx.close();
+};
+
 const runAudioSettingsSuite = async () => {
     console.log('\n── AudioSettings (S0c E2E)');
     const { ctx, page } = await newPage({ id: 'audioSettings' });
 
     // 1. Showcase mode: open via menu and verify
-    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
     await page.waitForTimeout(500);
 
     await openViaMenu(page, 'audioSettings');
@@ -2332,7 +2362,7 @@ const runPlaySuite = async () => {
         page.on('console', (m) => {
             if (m.type() === 'error' && !/favicon|404/.test(m.text())) consoleErrors.push('console.error: ' + m.text().slice(0, 200));
         });
-        await page.goto(baseUrl);
+        await page.goto(pinRenderer(baseUrl));
         // 主畫面只有一顆入口鈕，旁邊的交換鈕切換「模擬／PLAY」；預設模擬（工具腳本都點 START SIMULATION）
         await page.waitForSelector('[data-testid="showcase-enter-btn"]');
         await page.waitForTimeout(600);
@@ -2616,7 +2646,7 @@ const runReplayNoticeSuite = async () => {
             contentType: 'application/json',
             body: JSON.stringify({ ...bench, ...c.patch }),
         }));
-        await page.goto(`${baseUrl}&replay=rules-notice.json`);
+        await page.goto(pinRenderer(`${baseUrl}&replay=rules-notice.json`));
         await page.waitForFunction(() => window.__TACTICAL_ENGINE__?.commands?.replay?.active === true);
         await page.waitForTimeout(400);
         const shown = (await page.locator(NOTICE).count()) > 0;
@@ -2664,6 +2694,7 @@ try {
     if (!filterOnly || filterOnly.includes('edit-touch')) await runEditTouchSuite();
     if (!filterOnly || filterOnly.includes('style-snapshot')) await runStyleSnapshotSuite();
     if (!filterOnly || filterOnly.includes('audio-settings')) await runAudioSettingsSuite();
+    if (!filterOnly || filterOnly.includes('display-settings')) await runDisplaySettingsSuite();
     if (!filterOnly || filterOnly.includes('play')) await runPlaySuite();
     if (!filterOnly || filterOnly.includes('play') || filterOnly.includes('replay-notice')) await runReplayNoticeSuite();
 } catch (e) {

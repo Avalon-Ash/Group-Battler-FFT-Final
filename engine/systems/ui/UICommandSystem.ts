@@ -18,6 +18,8 @@ import { sameSide } from '../../core/Allegiance';
 import { stopMovement } from '../movement/MotionCommands';
 import { playerCastRefusal } from '../combat/SkillStateMachine';
 import { UINT32_RANGE } from '../../math/rng';
+import { DISPLAY_OPTIONS } from '../../../constants/displayOptions';
+import { setDisplayOption } from '../../settings/DisplayOptions';
 import { AudioControls, storedAudioControls } from '../../audio/audioSettings';
 
 type NumericRange = { readonly min: number; readonly max: number };
@@ -465,6 +467,14 @@ export class UICommandSystem {
             case 'SET_AUDIO_MUTED': {
                 if (typeof cmd.muted === 'boolean') {
                     this.audioControls().setMuted(cmd.muted);
+                }
+                break;
+            }
+
+            // ADR 0049：畫面選項只在這裡寫入；要重載的項目由面板重新載入
+            case 'SET_DISPLAY_OPTION': {
+                if (Object.prototype.hasOwnProperty.call(DISPLAY_OPTIONS, cmd.key) && typeof cmd.value === 'boolean') {
+                    setDisplayOption(cmd.key, cmd.value);
                 }
                 break;
             }

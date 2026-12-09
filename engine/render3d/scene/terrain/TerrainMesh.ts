@@ -273,7 +273,7 @@ export class TerrainMesh {
         this.decor = !decorSource || new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor(decorSource);
         this.sideZonesOn = new URLSearchParams(search).get(R3D_SIDE_ZONES.QUERY_KEY) !== '0';
         this.bellOn = new URLSearchParams(search).get(R3D_TILE.BELL_QUERY_KEY) !== '0';
-        const mood = readLightMood(search);
+        const mood = readLightMood();
         this.shading.setMood(mood);
         this.scorch = mood.SCORCH && this.fxPools ? new GroundScorch() : null;
         this.cover = !this.decor || new URLSearchParams(search).get(R3D_GROUND_COVER.QUERY_KEY) === '0' ? null : new GroundCover(ledger, this.shading.poolUniforms(), mood.COVER_POOLS);

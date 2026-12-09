@@ -207,6 +207,7 @@ import type { Agent } from './engine/core/Agent';
 import type { ControllerKind, Stance } from './types/Orders';
 import type { MatchPhase } from './types/Match';
 import type { AimState } from './types/Play';
+import type { DisplayOptionKey } from './constants/displayOptions';
 
 /** 單位的陣營外觀：用哪一隊的皮膚（圖集、棋座樣式），以及藍色系要換成什麼色相（null＝不換）。分配與換色規則在 data/units/factionTint.ts */
 export interface FactionLook {
@@ -481,7 +482,9 @@ export type UICommand =
     | { type: 'SET_VIEW_INSETS'; top: number; right: number; bottom: number; left: number }
     | { type: 'SET_AUDIO_VOLUME'; bus: 'master' | 'music' | 'sfx' | 'ui'; volume: number }
     | { type: 'SET_AUDIO_MUTED'; muted: boolean }
-    | { type: 'SET_AUDIO_ANNOUNCER'; enabled: boolean };
+    | { type: 'SET_AUDIO_ANNOUNCER'; enabled: boolean }
+    /** 畫面選項（ADR 0049）：唯一寫入 engine/settings/DisplayOptions.ts */
+    | { type: 'SET_DISPLAY_OPTION'; key: DisplayOptionKey; value: boolean };
 
 /**
  * 只影響畫面與聲音的指令：不改模擬，不進回放，立即套用。
@@ -501,6 +504,7 @@ export type ViewCommand = Extract<UICommand, { type:
     | 'SET_AUDIO_VOLUME'
     | 'SET_AUDIO_MUTED'
     | 'SET_AUDIO_ANNOUNCER'
+    | 'SET_DISPLAY_OPTION'
     | 'SET_AIM';
 }>;
 export type GameCommand = Exclude<UICommand, ViewCommand>;
@@ -602,7 +606,8 @@ export type WindowId =
     | 'directorSettings'
     | 'zoneSettings'
     | 'showcaseSettings'
-    | 'audioSettings';
+    | 'audioSettings'
+    | 'displaySettings';
 
 export interface WindowRect {
     x: number;

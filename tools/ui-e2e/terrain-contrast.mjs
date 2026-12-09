@@ -24,6 +24,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(here, 'out');
@@ -97,7 +98,7 @@ try {
         };
     });
 
-    await page.goto(`${baseUrl}?quality=0&mute`, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(`${baseUrl}?quality=0&mute`), { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 15000 });
     await page.waitForFunction(() => window.__TERRAIN_ASSETS_READY__ === true, null, { timeout: 15000 });
     await page.evaluate(() => window.__stepFrames(10));

@@ -52,7 +52,9 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
-import { DIRECTOR_CLOSE, RENDER_QUALITY } from '../../constants';
+import { RENDER_QUALITY } from '../../constants';
+import { R3D_FALLBACK, type DisplayOptionValues } from '../../constants/displayOptions';
+import { getDisplayOptions, onDisplayOptionsChange } from '../settings/DisplayOptions';
 import { R3D_BRIDGE, R3D_FX_TONE, R3D_LOAD, R3D_TONE_CURVE, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex, Skill } from '../../types';
@@ -214,6 +216,7 @@ export class Render3D {
     private programKeysAtOpen: string[] = [];
     private readonly scheduler = new LoadScheduler({ maxFetch: R3D_LOAD.MAX_FETCH, ledger: this.ledger });
     private readonly unbindPartRelease: () => void;
+    private readonly unbindDisplayOptions: () => void;
     private readonly scene = new Scene();
     private readonly camera = new OrthographicCamera();
     private readonly lighting = new SceneLighting();
@@ -306,10 +309,30 @@ export class Render3D {
         releaseAllCanvases();
     };
 
-    /** @throws 拿不到 WebGL2 時；Render3DGate 接住後退回舊管線 */
-    constructor() {
+    /** context 遺失後等還原的計時器（R3D_FALLBACK.RESTORE_WAIT_MS） */
+    private lossTimer: ReturnType<typeof setTimeout> | null = null;
+    private readonly handleContextLost = (): void => {
+        if (this.lossTimer !== null || !this.onContextGiveUp) return;
+        const giveUp = this.onContextGiveUp;
+        this.lossTimer = setTimeout(() => {
+            this.lossTimer = null;
+            if (!this.disposed) giveUp();
+        }, R3D_FALLBACK.RESTORE_WAIT_MS);
+    };
+    private readonly handleContextRestored = (): void => {
+        if (this.lossTimer !== null) clearTimeout(this.lossTimer);
+        this.lossTimer = null;
+    };
+
+    /**
+     * @param onContextGiveUp context 遺失後 R3D_FALLBACK.RESTORE_WAIT_MS 內沒還原時呼叫（Render3DGate 退回 2.5D）
+     * @throws 拿不到 WebGL2 時；Render3DGate 接住後退回舊管線
+     */
+    constructor(private readonly onContextGiveUp: (() => void) | null = null) {
         this.uploads = installUploadCounter();
         this.canvas = createRawCanvas();
+        this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
+        this.canvas.addEventListener('webglcontextrestored', this.handleContextRestored);
         // 不定位：宿主和主畫布在同一個 grid 格，主畫布有定位，所以這張畫在它下面（components/GameCanvas）
         this.canvas.style.display = 'block';
         this.backend = createBackend(this.canvas, () => {
@@ -343,15 +366,12 @@ export class Render3D {
         const fxToneQuery = new URLSearchParams(search).get(R3D_FX_TONE.QUERY_KEY);
         this.applyFxTone(fxToneQuery === null ? R3D_FX_TONE.DEFAULT_ON : fxToneQuery !== R3D_FX_TONE.QUERY_OFF);
         this.backend.setHueCurve(new URLSearchParams(search).get(R3D_TONE_CURVE.QUERY_KEY) === R3D_TONE_CURVE.QUERY_HUE);
-        this.lighting.setMood(readLightMood(search));
-        // 預設關的提案（last-mile §4、§6）：P2 鏡頭拉近、P5 移軸景深、P6 飄落、P7 網點
-        const params = new URLSearchParams(search);
-        const P = R3D_POST_PROPOSALS;
-        const tiltShift = params.get(P.TILT.QUERY_KEY) === P.TILT.QUERY_ON;
-        this.tiltShift = tiltShift;
-        setDirectorFraming(params.get(DIRECTOR_CLOSE.QUERY_KEY) === DIRECTOR_CLOSE.QUERY_CLOSE);
-        this.backend.setPostExtras({ tiltShift, halftone: params.get(P.DOTS.QUERY_KEY) === P.DOTS.QUERY_ON });
-        this.ambientFall = createAmbientFall(this.scene, search);
+        this.lighting.setMood(readLightMood());
+        // 畫面選項（constants/displayOptions.ts，ADR 0049）：鏡頭拉近、移軸景深、網點即時套用；飄落在建構時決定
+        const display = getDisplayOptions();
+        this.applyDisplayOptions(display);
+        this.unbindDisplayOptions = onDisplayOptionsChange((values) => this.applyDisplayOptions(values));
+        this.ambientFall = display.ambientFall ? createAmbientFall(this.scene) : null;
         this.backdrop = createBackdrop3D(this.scene, search);
         this.eventLights = createEventLights(this.scene, search);
         this.bridgeCapture = new BridgeCapture(this.eventLights?.candidates);
@@ -380,6 +400,13 @@ export class Render3D {
     }
 
     /** 銷毀渲染器：先停畫，解除監聽與帳本，釋放全部 GPU 資源並丟棄 GL context */
+    /** 不必重載的畫面選項（DISPLAY_OPTIONS 的 reload: false）：開場與每次切換各套一次 */
+    private applyDisplayOptions(values: Readonly<DisplayOptionValues>): void {
+        this.tiltShift = values.tiltShift;
+        setDirectorFraming(values.camClose);
+        this.backend.setPostExtras({ tiltShift: values.tiltShift, halftone: values.halftone });
+    }
+
     public dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
@@ -392,6 +419,10 @@ export class Render3D {
         this.disposeWarmupMaterials = null;
         vfxPartStore.setDeferRelease(false);
         this.unbindPartRelease();
+        this.unbindDisplayOptions();
+        if (this.lossTimer !== null) clearTimeout(this.lossTimer);
+        this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
+        this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
         vfxPartStore.setLedger(null);
         this.backdrop?.dispose();
         this.eventLights?.dispose();

@@ -22,6 +22,7 @@
  */
 import { launchBrowser, START_TEXT, DICE_TITLE } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const SEEDS = [21, 7];
 const SECONDS = 20;
@@ -40,7 +41,7 @@ async function runSeed(seed) {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
-    await page.goto(`http://localhost:${port}/?lit=0&mute&quality=0`, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(`http://localhost:${port}/?lit=0&mute&quality=0`), { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 });
     await page.getByText(START_TEXT).click();
     await page.waitForTimeout(400);

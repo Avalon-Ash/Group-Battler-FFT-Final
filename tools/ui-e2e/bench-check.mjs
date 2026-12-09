@@ -18,6 +18,7 @@
 import { preview } from 'vite';
 import { launchBrowser } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const argv = process.argv.slice(2);
 const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : null;
@@ -49,7 +50,7 @@ async function openPage(query) {
     const requests = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('request', (r) => requests.push(r.url()));
-    await page.goto(`http://localhost:${port}/?${query}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(pinRenderer(`http://localhost:${port}/?${query}`), { waitUntil: 'domcontentloaded' });
     return { ctx, page, errors, requests };
 }
 

@@ -42,8 +42,9 @@ const extraQuery = argList('--query')[0] ?? '';
  * 這支只驗地形：障礙物真模型（預設開，2026-12-07）關著跑。開著時取樣點會落在模型、模型的影子、岩地格與發光底帶上，
  * 每個場景也多 8～14 次繪製（模型檔 × 本體與陰影），那是模型層的代價，不算在地形的繪製上限裡。
  * 地被層（last-mile 4a，2026-12-09）同理關著跑：草與花蓋住頂面取樣點、每種多一次繪製，門檻不動。
+ * 光照釘一般光（light=0）：亮度與側面門檻是在一般光下定的；3D 預設改低環境光（ADR 0049）後沒有重定門檻。
  */
-const TERRAIN_ONLY_QUERY = '&obst3d=0&cover=0';
+const TERRAIN_ONLY_QUERY = '&obst3d=0&cover=0&light=0';
 
 const ALL_BIOMES = ['VOID', 'FOREST', 'ICE', 'MAGMA', 'DESERT'];
 const biomes = argList('--biome').length ? argList('--biome') : ALL_BIOMES;

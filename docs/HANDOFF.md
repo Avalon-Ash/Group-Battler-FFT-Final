@@ -66,7 +66,7 @@
 ## 3. 常用指令
 
 ```bash
-npm run dev                  # http://localhost:3000/?r3d=1 看 3D
+npm run dev                  # http://localhost:3000/ 預設 3D；?r3d=0 看 2.5D
 npm run lint && npm test && npm run build
 node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1
 npm run r3d:shots            # 五地形截圖檢查

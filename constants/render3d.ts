@@ -1032,7 +1032,7 @@ export const R3D_UNIT_POOLS = {
 export const R3D_LIGHT_LEVEL = 0.85;
 
 /**
- * 光的氣氛（last-mile A4，提案、預設關）：?light=low 把平時的環境光與補光壓一階，單位光池、技能光池、
+ * 光的氣氛（last-mile A4；3D 預設開，ADR 0049，畫面選項 lowLight）：低環境光 把平時的環境光與補光壓一階，單位光池、技能光池、
  * 事件點光的強度不動，相對就成了主光（參考 Kindle：低環境光、暖色光池染到地面）；主光（投影的太陽）留 1，
  * 單位的卡通明暗階靠它。保底光色跟著壓一點（不壓的話影子裡看不出降了），但不到零（側面不能一片黑）。
  * 地被（GroundCover）平常不吃光池；低環境光下草會比被照亮的地面黑，所以這一檔讓它也吃（COVER_POOLS）。
@@ -1053,9 +1053,7 @@ export interface R3dLightMood {
     /** 外圈地塊自發光（格線、裂紋、側面縫）降到的倍率；1＝不降。範圍見 R3D_MOOD_GLOW_FALL */
     readonly OUTER_GLOW: number;
 }
-export const R3D_LIGHT_MOOD: { QUERY_KEY: string; QUERY_LOW: string; NORMAL: R3dLightMood; LOW: R3dLightMood } = {
-    QUERY_KEY: 'light',
-    QUERY_LOW: 'low',
+export const R3D_LIGHT_MOOD: { NORMAL: R3dLightMood; LOW: R3dLightMood } = {
     NORMAL: { HEMI: 1, FILL: 1, SUN: 1, SIDE_FLOOR: 1, SHADOW_FLOOR: 1, COVER_POOLS: 0, SCORCH: false, OUTER_GLOW: 1 },
     LOW: { HEMI: 0.35, FILL: 0.3, SUN: 0.7, SIDE_FLOOR: 0.7, SHADOW_FLOOR: 0.7, COVER_POOLS: 1, SCORCH: true, OUTER_GLOW: 0.4 },
 };
@@ -1584,8 +1582,6 @@ export const R3D_STATS = {
  */
 export const R3D_POST_PROPOSALS = {
     TILT: {
-        QUERY_KEY: 'tilt',
-        QUERY_ON: '1',
         /**
          * 清楚帶跟著島（使用者 12-09 手機直向：固定畫面高比例時島只占中段，螢幕 3/4 都糊）：每幀把島的包圍盒
          * （戰場中心 ± 半徑、最高頂面到柱底 BASE_DEPTH，不含島底鐘形）投到畫面，清楚帶蓋住島上下緣之間的 ISLAND_COVER；
@@ -1597,8 +1593,6 @@ export const R3D_POST_PROPOSALS = {
         FEATHER: 0.2,
     },
     DOTS: {
-        QUERY_KEY: 'dots',
-        QUERY_ON: '1',
         /** 網點格寬（緩衝像素）、網格角度（弧度）、網點處壓暗多少、全黑處網點半徑與柔邊（格寬的比例） */
         CELL_PX: 3,
         ANGLE: 0.6,
@@ -1609,12 +1603,10 @@ export const R3D_POST_PROPOSALS = {
 } as const;
 
 /**
- * 提案 P6（預設關）：?fall=1 時戰場上空飄落的小東西（AmbientFall）。一個 InstancedMesh、一次繪製。
+ * 提案 P6（預設關，畫面選項 ambientFall）：開啟時戰場上空飄落的小東西（AmbientFall）。一個 InstancedMesh、一次繪製。
  * 場景單位；speed 為負＝往上飄（熔岩的灰燼）。顏色是 sRGB 十六進位。
  */
 export const R3D_AMBIENT_FALL = {
-    QUERY_KEY: 'fall',
-    QUERY_ON: '1',
     /** 實例上限（緩衝長度） */
     MAX: 160,
     SEED: 0x5eed_fa11,

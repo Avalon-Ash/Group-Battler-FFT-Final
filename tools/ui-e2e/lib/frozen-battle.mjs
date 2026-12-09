@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { START_TEXT } from './perf-common.mjs';
+import { pinRenderer } from './renderer-pin.mjs';
 
 // The fidelity suite owns these fixtures but does not export them.
 export function probeFixture(file, pattern) {
@@ -25,7 +26,7 @@ export async function openFrozenPage(context, url, install, extraQuery = '&lit=0
     await page.addInitScript({ content: `(${initClock}
         window.__advanceProbeClock = (ms) => { syntheticTime += ms; };
     })();` });
-    await page.goto(`${url}?quality=0&mute${extraQuery}`, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(`${url}?quality=0&mute${extraQuery}`), { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ && window.__TACTICAL_ENGINE__?.renderer,
         null, { polling: 100, timeout: 15000 });
     if (install) await install(page);

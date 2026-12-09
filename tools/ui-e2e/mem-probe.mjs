@@ -4,6 +4,7 @@
 // 找不到 Edge 時設 E2E_BROWSER_PATH。
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const SECONDS = Number(process.argv[2] ?? 120);
 const QUERY = process.argv[3] ?? 'mute';
@@ -33,7 +34,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('crash', () => errors.push('PAGE CRASH'));
-await page.goto(`${server.resolvedUrls.local[0]}?${QUERY}`, { waitUntil: 'networkidle' });
+await page.goto(pinRenderer(`${server.resolvedUrls.local[0]}?${QUERY}`), { waitUntil: 'networkidle' });
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 30000 }).catch(() => console.log('assets timeout'));
 await page.waitForTimeout(1000);
 

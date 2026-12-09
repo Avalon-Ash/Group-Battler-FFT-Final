@@ -200,6 +200,8 @@ describe('契約 U1 視窗 modes', () => {
         zoneSettings: ['MANUAL'],
         showcaseSettings: ['SHOWCASE'],
         audioSettings: ['SHOWCASE', 'MANUAL'],
+        /** 2026-12-09 新增（ADR 0049 畫面選項），沒有舊布林 */
+        displaySettings: ['SHOWCASE', 'MANUAL'],
     };
 
     contractTest('U1', '現在的三個布林和換算表一致（換算表沒抄錯）；每個視窗都有 modes', () => {

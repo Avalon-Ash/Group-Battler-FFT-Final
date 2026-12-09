@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, START_TEXT } from './lib/perf-common.mjs';
 import { startServer, floatSetup, floatCollect, floatAnalyze } from './lib/coord-probes.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = join(here, 'out');
@@ -24,7 +25,7 @@ const { server, port } = await startServer(3212);
 const browser = await launchBrowser({ headed: false, unthrottled: false });
 const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
-await page.goto(`http://localhost:${port}/?mute&quality=0`, { waitUntil: 'networkidle' });
+await page.goto(pinRenderer(`http://localhost:${port}/?mute&quality=0`), { waitUntil: 'networkidle' });
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
 await page.getByText(START_TEXT).click();
 await page.waitForTimeout(800);

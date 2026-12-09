@@ -14,6 +14,7 @@
 // 探針：window.__R3D__.load()（WorldGateReport，engine/render3d/loading/WorldGate.ts）。
 import { launchBrowser } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 /** 和 runtime-smoke 的觸控頁同一組條件（橫向、DPR 3、觸控：isMemoryConstrainedDevice 成立） */
 const TOUCH_CONTEXT = { viewport: { width: 901, height: 633 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true };
@@ -53,7 +54,7 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
         errors.push(t);
     });
     if (route) await page.route(`**/${VICTIM}`, route);
-    await page.goto(`http://localhost:${port}/${query}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(pinRenderer(`http://localhost:${port}/${query}`), { waitUntil: 'domcontentloaded' });
     const consts = await page.evaluate(async () => {
         const m = await import('/constants/render3d.ts');
         return { gateTimeout: m.R3D_LOAD.GATE_TIMEOUT_MS, transient: m.R3D_LOAD.UNIT_MODEL_TRANSIENT_BYTES };
@@ -116,7 +117,7 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
         const page = await ctx.newPage();
         let n = 0;
         page.on('request', (r) => { if (new URL(r.url()).pathname.includes(UNIT_ATLAS_PATH)) n++; });
-        await page.goto(`http://localhost:${port}/${query}`, { waitUntil: 'domcontentloaded' });
+        await page.goto(pinRenderer(`http://localhost:${port}/${query}`), { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => window.__ASSETS_READY__ === true || window.__R3D__?.load?.()?.state === 'open', null, { timeout: 60000, polling: 100 }).catch(() => {});
         await page.waitForTimeout(BATTLE_MS);
         await ctx.close();

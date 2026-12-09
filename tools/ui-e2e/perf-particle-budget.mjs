@@ -20,6 +20,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, getEnvInfo, assertMainGpu, assertResolution, prepareManualBattle } from './lib/perf-common.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(here, 'out');
@@ -131,7 +132,7 @@ try {
     const page = await ctx.newPage();
     const pageErrors = [];
     page.on('pageerror', (e) => pageErrors.push(e.message));
-    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
     await page.waitForTimeout(1500);
     const env = await getEnvInfo(page, true);
     result.env = { gpu: env.gpu, viewport: env.viewport, dpr: env.dpr };
