@@ -31,8 +31,8 @@
 // ║  被模型擋住的單位：模型寫深度，單位剪影（UnitXray）的反向  ║
 // ║  深度測試直接生效；頭肩範圍內擋在前面的模型片段丟掉        ║
 // ║  （局部淡出，RevealZones，和精靈版同式；syncReveal 每幀    ║
-// ║  收 Render3D 的範圍）。投影用 customDepthMaterial 跟著挖   ║
-// ║  （同一段 patchReveal）。                                  ║
+// ║  收 Render3D 的範圍）。投影不跟著挖（上層主席 12-09：     ║
+// ║  挖洞會改到單位框外的地面，違反 r3d:xray-check）。          ║
 // ║  [ARCH] 發光：模型檔的 _GLOW（每頂點 0～1；黑曜柱的熔岩裂 ║
 // ║  縫與底帶、虛空石碑的紋路與符文環、冰晶整體微亮）在共用材  ║
 // ║  質裡加進自發光（× 底色 × R3D_OBSTACLE.GLOW_STRENGTH），   ║
@@ -44,7 +44,7 @@
 // ║  InstancedMesh，不讀 op、不沉不歪、不墊碎石墩。            ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshDepthMaterial, MeshLambertMaterial, Quaternion, RGBADepthPacking, Vector3, type Mesh, type WebGLProgramParametersWithUniforms } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Mesh, type WebGLProgramParametersWithUniforms } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -187,20 +187,13 @@ for (int i = 0; i < ${R3D_UNIT.REVEAL_MAX_ZONES}; i++) {
 if (revealFade < ${f(R3D_BRIDGE.OBSTACLE_ALPHA_CUT)}) discard;`);
 }
 
-/** 投影用的深度材質（主光的陰影圖那一趟）：和主材質同一段局部淡出 */
-function obstacleDepthMaterial(reveal: RevealUniforms): MeshDepthMaterial {
-    const material = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
-    material.onBeforeCompile = (shader) => patchReveal(shader, reveal, '');
-    return material;
-}
-
 /**
  * 障礙物共用的材質：平面著色、頂點色。
  * 發光：發光量 × 脈動 × 底色（含 instance 顏色）× GLOW_STRENGTH 加進自發光，不吃光照。脈動照 PULSE_BY_FILE，
  * 時間是 uObstacleTime（畫面時間），相位由 instance 位置雜湊。
  * 局部淡出（RenderSpec §15，和精靈版 bridgeShader 同一條式子、同一組常數）：片段的 2D 世界座標在某隻單位的頭肩橢圓內，
  * 而且這個障礙物的地面線（instance 原點的場景 Z）比單位的地面線靠鏡頭 REVEAL_FRONT_MARGIN 以上，淡出係數低於
- * OBSTACLE_ALPHA_CUT 的片段整個丟掉（模型不透明，不做半透明那一圈）；投影由 obstacleDepthMaterial 跟著挖。
+ * OBSTACLE_ALPHA_CUT 的片段整個丟掉（模型不透明，不做半透明那一圈）；投影照完整模型（不挖洞，否則會改到單位框外的地面）。
  */
 function obstacleMaterial(reveal: RevealUniforms, time: { value: number }): MeshLambertMaterial {
     const material = new MeshLambertMaterial({ flatShading: true, vertexColors: true });
@@ -262,7 +255,6 @@ export class ObstacleLayer {
     /** 發光脈動的時間（畫面時間，秒；setTime 每幀寫） */
     private readonly time = { value: 0 };
     private readonly material = obstacleMaterial(this.revealUniforms, this.time);
-    private readonly depthMaterial = obstacleDepthMaterial(this.revealUniforms);
     private readonly models = new Map<string, Model>();
     /** 檔名 → 載入結束（成功或失敗都 resolve；閘門只等結束） */
     private readonly requested = new Map<string, Promise<void>>();
@@ -330,7 +322,6 @@ export class ObstacleLayer {
         const first = this.models.values().next();
         if (!this.enabled || first.done) return null;
         const mesh = new InstancedMesh(first.value.mesh.geometry, this.material, 1);
-        mesh.customDepthMaterial = this.depthMaterial;
         mesh.setColorAt(0, this.tint.setScalar(1));
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -427,7 +418,6 @@ export class ObstacleLayer {
 
     private build(geometry: BufferGeometry, capacity: number): InstancedMesh {
         const mesh = new InstancedMesh(geometry, this.material, capacity);
-        mesh.customDepthMaterial = this.depthMaterial;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.frustumCulled = false;
@@ -550,6 +540,5 @@ export class ObstacleLayer {
         this.ledger?.remove(OBSTACLE_LEDGER_OWNER, this.ledgerBytes);
         this.ledgerBytes = 0;
         this.material.dispose();
-        this.depthMaterial.dispose();
     }
 }
