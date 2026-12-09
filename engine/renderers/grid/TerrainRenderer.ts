@@ -20,6 +20,7 @@ import { terrainTextureStore } from "./TerrainTextureStore";
 import { obstacleSpriteStore } from "./ObstacleSpriteStore";
 import { getEdgeTable } from "./GridCache";
 import { isMemoryConstrainedDevice } from "../RenderQuality";
+import { terrainExposureOf } from './TerrainAlign';
 
 /** 六角形邊數（邊） */
 const HEX_SIDES = 6;
@@ -557,7 +558,7 @@ export const TerrainRenderer = {
         }
 
         sCtx.restore();
-        applyExposure(sCtx, surface.canvas, TERRAIN_SKIN.exposure[type] ?? 1);
+        applyExposure(sCtx, surface.canvas, terrainExposureOf(type));
 
         return {
             canvas: surface.canvas,

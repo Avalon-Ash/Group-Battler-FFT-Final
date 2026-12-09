@@ -88,6 +88,13 @@ Blender 烘焙不和 `perf:*` 同時跑。
 - 新舊對照：核准前新外觀放在除錯網址旗標後面，例如 `?align25=1`（除錯旗標照 ADR 0049 留在網址，不進畫面選項）。核准後改成預設、刪掉旗標，再照 `rebaseline-fidelity` 重錄。
 - 三欄板的工具：`tools/ui-e2e/out/deliver/board2.mjs FOREST 198 2d`（`EXTRA=align25=1`）與 `... r3d`（`EXTRA=light=0`），tick 用交接寫的那組。
 
+### 包 1 進度（12-09 第一刀）
+
+- 已做：`?align25=1` 旗標骨架。唯一判斷點 `engine/renderers/grid/TerrainAlign.ts`（`terrainThemeOf`、`terrainExposureOf`），常數 `TERRAIN_ALIGN`（`constants/terrain.ts`）。旗標關時行為不變。
+- 實測（森林 198，地面框中位數 RGB）：2.5D 舊 (23,60,38)；對齊版 (19,24,18)；3D light=0 (82,64,29)。對齊版太暗，也還偏綠。
+- 原因：頂面 overlay 貼圖本身是綠色；2.5D 打光又再壓暗一次；`TERRAIN_ALIGN.exposure` 還全是 1，沒有校過。
+- 下一刀：對齊時把頂面與側面貼圖改成只疊灰階細節（`luminosity`，或先去色）；用 `TERRAIN_ALIGN.exposure` 把頂面中心中位數校到色表的 `top`（打光開著時量）；接著做背景與紅格，最後做乙。
+
 ## 6. 驗收指令
 
 ```bash

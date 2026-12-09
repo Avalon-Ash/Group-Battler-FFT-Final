@@ -12,7 +12,8 @@ import { GameEngine, Agent } from "../../game";
 import { GridCache } from "./GridCache";
 import { RenderList, RenderOpType } from "../RenderList";
 import { Hex, Skill, Projectile } from "../../../types";
-import { TERRAIN_THEMES, HEX_SIZE, ISO_SCALE_Y, ZONE_RENDER, GRID_TRANSITION_PARAM, UNIT_OUTLINE } from "../../../constants";
+import { terrainThemeOf } from './TerrainAlign';
+import { HEX_SIZE, ISO_SCALE_Y, ZONE_RENDER, GRID_TRANSITION_PARAM, UNIT_OUTLINE } from "../../../constants";
 import { HexUtils } from "../../utils";
 import { VisualMath } from "../../math/VisualMath";
 
@@ -44,7 +45,7 @@ export class GridRenderStrategy {
 
         cache.ensure(engine);
         const scene = engine.currentScene;
-        const theme = TERRAIN_THEMES[scene.textureType] || TERRAIN_THEMES['VOID'];
+        const theme = terrainThemeOf(scene.textureType);
         // 漂浮位移只加在繪製位置 ty（不進排序鍵 op.y）；同一個值也由 RenderPipeline 併入繪製用地面高度（見 RenderSpec）
         const floating = VisualMath.isFloatingBiome(scene.textureType);
 
