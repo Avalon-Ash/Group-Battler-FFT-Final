@@ -71,7 +71,7 @@ Skills are lists of actions fired at four moments (cast, impact, each hit, end),
 | Tests | Vitest, Playwright UI tests, pixel-fidelity and performance guards |
 | Deploy | GitHub Pages |
 
-An experimental full-3D renderer (three.js) sits behind `?r3d=1`. It is unfinished; the 2D renderer is the default.
+An experimental full-3D renderer (three.js) sits behind `?r3d=1`. It is feature-complete and ships side by side with the 2D renderer; the 2D renderer is still the default.
 
 ## Run it locally
 

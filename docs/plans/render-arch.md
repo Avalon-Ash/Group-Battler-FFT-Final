@@ -1,8 +1,8 @@
 # 開案書：世界改為全 3D 即時渲染（render-arch）
 
 > 2026-11-29，主席 Fable 5.2。依據：使用者 2026-11-29 的要求（「視覺管線已成阻礙」「技術使用限制全面取消」「視覺上不應該比 Cinderwatch 差」）、ADR 0035、三方研究（Fable、agy／Gemini 4 Neon high、Codex／GPT-6.2 Sol high）兩輪的共識。
-> 研究原文與證據在 `docs/plans/render-arch/`：第一輪 `research-fable.md`、`research-agy.md`、`research-codex.md`；第二輪 `round2-agy.md`、`round2-codex.md`；派工單 `RESEARCH_BRIEF.md`、`ROUND2_BRIEF.md`；定標圖在 `benchmark/`。
-> 狀態：**使用者 2026-11-29 核准方向；同日晚改成「全部做完再量」**（見 §5 開頭）。ADR 0037 已改為採用。契約抽成 ADR 0036（採用）與 0037（提議）。使用者的 iPhone 14 Pro 是 iOS 27.x，M0 三種渲染器組合都量得到。
+> 研究原文與證據在 `docs/plans/render-arch/`：第一輪 `research-fable.md`、`research-agy.md`、`research-codex.md`；第二輪 `round2-agy.md`、`round2-codex.md`；派工單 `docs/archive/render-arch/RESEARCH_BRIEF.md`、`ROUND2_BRIEF.md`（已封存）；定標圖在 `benchmark/`。
+> 狀態：**使用者 2026-11-29 核准方向；同日晚改成「全部做完再量」**（見 §5 開頭）。ADR 0037 已改為採用。契約抽成 ADR 0036、0037（皆採用）。**12-09 起雙管線並存（ADR 0048）：3D 已併入 `main`，2.5D 不刪；本文「刪舊世界、不保留 Canvas 2D 退路」各處（D8、§5.1 第 8 步、M6）已被 0048 修訂。**使用者的 iPhone 14 Pro 是 iOS 27.x，M0 三種渲染器組合都量得到。
 
 ## 0. 一頁結論
 
@@ -88,14 +88,14 @@
 | D5 | 後製 | 線性 HDR（半浮點要實測附件與混合，失敗退 8 位元加自發光門檻）→ 霧（吃光源池的顏色）→ 高門檻泛光 → 曝光、色調映射、冷暖調色 → 反鋸齒。戰場景深關。**螢幕空間遮蔽不預設進手機**，地塊先用烘進頂點的接觸遮蔽，M0 另量半解析度遮蔽的開與關。手機世界解析度從 DPR 1.5 起步、2.0 當試驗上限；動態解析度分檔、帶遲滯，用預先配好的固定 render target 加 viewport 縮放，不在執行時反覆重建 | Fable 原本預設開遮蔽、DPR 沒設上限 |
 | D6 | 特效 | 150 招的資料驅動序列、時間、零件 ID 不動，換掉畫的那一層（§4.6） | 第一輪就一致 |
 | D7 | 素材 | 模型用 glTF Transform 合併與 meshopt 壓縮；KTX2 不當前提，零件圖集接上後量常駐量、轉碼峰值、透明邊緣再決定；血條與文字先放疊在上面的透明 2D 畫布 | agy、Codex 原主張 KTX2 優先；Codex 原主張 HUD 進 GL。看到 KayKit 貼圖很小後都改 |
-| D8 | 遷移 | 新渲染器平行新建、旗標切換、功能逐塊補進新渲染器；五個地形、玩法同等、實機復原都過關後改預設，再刪舊世界。**不長期保留 Canvas 2D 世界退路** | Codex 原主張在舊世界裡逐塊替換並保留低階 Canvas 2D，第二輪撤回，條件是 context 遺失復原要驗收 |
+| D8 | 遷移（刪舊世界的部分已被 ADR 0048 修訂） | 新渲染器平行新建、旗標切換、功能逐塊補進新渲染器；五個地形、玩法同等、實機復原都過關後改預設，再刪舊世界。**不長期保留 Canvas 2D 世界退路** | Codex 原主張在舊世界裡逐塊替換並保留低階 Canvas 2D，第二輪撤回，條件是 context 遺失復原要驗收 |
 | D9 | 美術方向 | 黃昏、冷底暖光、亮度可讀（§2.1） | 第一輪就一致 |
 
 **簽署**（第三輪，兩邊各讀本開案書）：見 §3.1。數字上取了保守的一邊的有兩處（手機光數 4、DPR 1.5），都留了 M0 量測後升檔的規則。
 
 ### 3.1 簽署紀錄
 
-第三輪把本開案書交給兩邊讀，兩邊都回「有條件簽署」，條件與處理如下（原文在 `docs/plans/render-arch/signoff-agy.md`、`signoff-codex.md`）。
+第三輪把本開案書交給兩邊讀，兩邊都回「有條件簽署」，條件與處理如下（原文已封存在 `docs/archive/render-arch/signoff-agy.md`、`signoff-codex.md`）。
 
 | 誰 | 條件 | 處理 |
 | :-- | :-- | :-- |
@@ -114,8 +114,8 @@
 
 確認輪的結果：
 
-- **agy：簽署**，沒有殘留異議（`docs/plans/render-arch/confirm-agy.md`）。它簽的是皮膚管線更正（§4.7）補上之前的版本。
-- **Codex：先列三項未滿足（合併不相容時保留子網格、WebGL2 後端對照同機 `WebGLRenderer`、M0 熱態起測與紀錄），主席補上後它確認三項都已滿足，並表示皮膚管線的更正不改變它對全 3D 的立場**；但因為這個更正提出一條新異議，結論仍是「不簽署」（`confirm-codex.md`、`confirm2-codex.md`）。原文：
+- **agy：簽署**，沒有殘留異議（`docs/archive/render-arch/confirm-agy.md`）。它簽的是皮膚管線更正（§4.7）補上之前的版本。
+- **Codex：先列三項未滿足（合併不相容時保留子網格、WebGL2 後端對照同機 `WebGLRenderer`、M0 熱態起測與紀錄），主席補上後它確認三項都已滿足，並表示皮膚管線的更正不改變它對全 3D 的立場**；但因為這個更正提出一條新異議，結論仍是「不簽署」（封存在 `docs/archive/render-arch/confirm-codex.md`、`confirm2-codex.md`）。原文：
   > §5 M0 多數單位仍用原始 KayKit glb。進入 M1 前，須以 40 隻具代表性陣營皮膚的單位重跑熱態驗收，確認幀時間、繪製呼叫與記憶體均達門檻。
 - 主席採納這一條，已寫進 §5 的 M0 過關條件。採納之後沒有再送 Codex 複核。
 
@@ -278,7 +278,7 @@ ADR 0035 要求逐項回答 `docs/plans/canvas-workset.md` 的清單：
 | **M3** | 光照、後製、群系表；**定調關卡（第一次盲評）** | 主席（定調） | `engine/render3d/backend/**`、`constants/` 的群系表 | §2.3 裡這時已經有的項目盲評：光影的接地、明度分層、體積與材質、整體調子四項都不是 0 分且合計 ≥ 6；可讀性的找格、分陣營、分職業、高低差四項不低於現況。iPhone 以這時的畫質過 M0 的幀率門檻 |
 | **M4** | 特效：零件圖集的建置工具、三個批次、貼花、發光事件進光源池 | 圖集工具與批次派 Neon high；貼花與光源池主席做；逐招比圖派 Hydrogen 產對照板 | `tools/vfx-atlas/**`、`engine/render3d/vfx/**` | 抽樣 20 招的連續格對照板（`perf:vfx-strip` 改接新渲染器）；`overlay`／`soft-light` 3 處各一張比圖；每幀畫布上傳 0 次 |
 | **M5** | 狀態外觀、玩法標示（射程、預警、縮圈、地塊光）、HUD 疊層、被遮剪影、PLAY 的瞄準與輪廓光 | 規則主席寫進 `RenderSpec` 新章節；各項照規則實作派 Neon medium（每包 ≤ 3 項） | `engine/render3d/overlay/**`、`engine/renderers/RenderSpec.ts` | `e2e:ui`、`e2e:play` 在 `?r3d=1` 全過；**§2.3 全表盲評過關（第二次，含光源一致、預警與射程）** |
-| **M6** | 改預設、刪舊世界與打光通道、新保真基準、文件與合約收尾 | 主席 | 刪 `engine/renderers/**` 的世界繪製與 `lighting/`；`tools/ui-e2e/baseline/**` | 全部閘門；固定種子與同一份回放下新舊渲染器的模擬結果逐 tick 相同；點選、被遮剪影、跨高低差的貼花、特效暫停與跳播各有一項驗收；`knip` 沒有殘留；新基準照 `rebaseline-fidelity` 取證 |
+| **M6** | 改預設、刪舊世界與打光通道（刪除部分已被 ADR 0048 修訂，2.5D 保留）、新保真基準、文件與合約收尾 | 主席 | 刪 `engine/renderers/**` 的世界繪製與 `lighting/`；`tools/ui-e2e/baseline/**` | 全部閘門；固定種子與同一份回放下新舊渲染器的模擬結果逐 tick 相同；點選、被遮剪影、跨高低差的貼花、特效暫停與跳播各有一項驗收；`knip` 沒有殘留；新基準照 `rebaseline-fidelity` 取證 |
 
 **M0 試作頁的內容**（靜態頁，跟著 Pages 部署；所有開關用網址旗標）
 
