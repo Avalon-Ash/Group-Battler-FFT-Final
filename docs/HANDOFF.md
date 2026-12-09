@@ -10,7 +10,9 @@
 - **插隊修正（12-09）**：
   - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
   - 特效保色相 fxTone 進畫面選項（預設關，面板 FX COLOR）：`d2cff3dd`。森林星形那團白要不要預設開，等使用者看 `board_unit_washout_zoom.jpg`。
-- **下一步是階段 4**：開案書 [stage4-25d-align](plans/stage4-25d-align.md)。定標＝3D `light=0`；先做包 0（從 3D 取樣產生 2.5D 色表，不碰 3D），再做森林代表素材，交三欄板給上層主席後停下。
+- **階段 4 進行中**：開案書 [stage4-25d-align](plans/stage4-25d-align.md)，定標＝3D `light=0`。
+  - 包 0 完成（`761bd061`）：`npm run r3d:shots` 後跑 `npm run r3d:palette`，產生 `data/terrain/biomePalette.generated.ts`。
+  - 下一步是包 1（森林代表素材）：切入點寫在開案書 §5 尾段。交出三欄板給上層主席後停下。
 - **量測紀律**（瓶頸是 token）：
   - 每包只跑一次 lint、test、build、`runtime-smoke --query=r3d=1`，再加一張對照板。
   - 重量測只在階段結尾跑。
