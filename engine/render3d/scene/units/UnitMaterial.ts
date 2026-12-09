@@ -35,6 +35,7 @@ export const unitShading = {
     rimStrength: { value: R3D_UNIT.RIM_STRENGTH },
     rimPower: { value: R3D_UNIT.RIM_POWER },
     rimColor: { value: new Color(R3D_UNIT.RIM_COLOR) },
+    lightCap: { value: R3D_UNIT.DIRECT_LIGHT_CAP as number },
 };
 
 const PROGRAM_KEY = 'unit-ao-rim';
@@ -49,6 +50,7 @@ uniform float uAoStrength;
 uniform float uRimStrength;
 uniform float uRimPower;
 uniform vec3 uRimColor;
+uniform float uLightCap;
 #ifdef UNIT_HUE_VARYING
 varying float vUnitHue;
 #define UNIT_HUE vUnitHue
@@ -82,9 +84,16 @@ const AO_CHUNK = `
 float unitAo = mix( 1.0, vColor.r, uAoStrength );
 `;
 
-/** 取代 outgoingLight 那一行：遮蔽乘在整個受光結果（含最低受光的自發光）上，再加邊緣光 */
+/**
+ * 取代 outgoingLight 那一行：直接光先過受光上限，遮蔽乘在整個受光結果（含最低受光的自發光）上，再加邊緣光。
+ * 受光上限（R3D_UNIT.DIRECT_LIGHT_CAP）：直接光除以底色換回照度，最亮通道超過上限就整組等比例縮，
+ * 色相與底色的明暗都不動（黑髮仍是黑的）。貼近單位的事件光是平方反比，沒有它會把單位洗成一團白。
+ */
 const OUTGOING_CHUNK = `
-vec3 outgoingLight = ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance ) * unitAo;
+float unitAlbedoPeak = max( max( diffuseColor.r, diffuseColor.g ), max( diffuseColor.b, 1e-3 ) );
+float unitLightPeak = max( reflectedLight.directDiffuse.r, max( reflectedLight.directDiffuse.g, reflectedLight.directDiffuse.b ) ) / ( unitAlbedoPeak * RECIPROCAL_PI );
+vec3 unitDirect = reflectedLight.directDiffuse * min( 1.0, uLightCap / max( unitLightPeak, 1e-4 ) );
+vec3 outgoingLight = ( unitDirect + reflectedLight.indirectDiffuse + totalEmissiveRadiance ) * unitAo;
 float unitRim = pow( 1.0 - saturate( dot( normalize( vViewPosition ), normal ) ), uRimPower );
 outgoingLight += uRimColor * ( uRimStrength * unitRim * unitAo );
 `;
@@ -115,6 +124,7 @@ function patchShader(shader: WebGLProgramParametersWithUniforms, hue: { value: n
     shader.uniforms.uRimStrength = unitShading.rimStrength;
     shader.uniforms.uRimPower = unitShading.rimPower;
     shader.uniforms.uRimColor = unitShading.rimColor;
+    shader.uniforms.uLightCap = unitShading.lightCap;
     // three 升級改了 chunk 的內容時，這兩個取代會落空：留一行警告、不丟例外（單位會變成 three 預設的頂點色乘底色）
     if (![AO_TARGET, OUTGOING_TARGET, MAP_TARGET, EMISSIVE_TARGET].every((t) => shader.fragmentShader.includes(t))) {
         console.warn('[UnitMaterial] toon fragment shader changed: ambient occlusion, rim light and faction recolor are not applied');

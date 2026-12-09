@@ -1362,6 +1362,12 @@ export const R3D_UNIT = {
     /** 受擊閃白：hitFlashTimer 滿的時候自發光再加這麼多，隨計時器線性退掉 */
     HIT_FLASH_GAIN: 0.9,
     /**
+     * 單位直接光的照度上限（UnitMaterial 的 OUTGOING_CHUNK；最亮通道，three 的照度單位）。
+     * 超過就整組等比例縮（保色相、不動底色明暗）。擋的是貼近單位的事件光（R3D_EVENT_LIGHT.INTENSITY_MAX
+     * 在 HEIGHT_PX 以內是平方反比）把單位洗白；平常的日光與月光低於它，不受影響。
+     */
+    DIRECT_LIGHT_CAP: 3,
+    /**
      * 頂點遮蔽的強度（0～1）：受光結果乘 mix(1, 烘進頂點色的遮蔽, 這個值)。0＝不吃遮蔽、1＝完全照烘的值。
      * 遮蔽本身由匯出管線烘（export_unit_glb.py 的 AO_DISTANCE、AO_SAMPLES）；建議範圍 0.4～0.9，
      * 烘的值整體偏暗（平均約 0.5），所以不要設到 1。

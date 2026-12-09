@@ -77,6 +77,11 @@ class EventLights {
         }
     }
 
+    /** 探針：每個槽的強度與位置（場景單位） */
+    public info(): { intensity: number; x: number; y: number; z: number }[] {
+        return this.slots.map(({ light: { intensity, position: p } }) => ({ intensity, x: p.x, y: p.y, z: p.z }));
+    }
+
     public reset(): void {
         this.candidates.reset();
         for (const slot of this.slots) {

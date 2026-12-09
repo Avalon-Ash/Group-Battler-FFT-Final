@@ -92,6 +92,7 @@ import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { RevealZones, type RevealInput } from './scene/units/RevealZones';
 import { UnitBatches } from './scene/units/UnitBatches';
 import { UnitLayer, type UnitLayerInfo } from './scene/units/UnitLayer';
+import { unitShading } from './scene/units/UnitMaterial';
 import { UnitModelStore } from './scene/units/UnitModelStore';
 import { UnitTrail } from './scene/units/UnitTrail';
 import { WorldSpace } from './WorldSpace';
@@ -184,6 +185,10 @@ interface Render3DProbe {
     setFxTone(on: boolean): void;
     /** 這一幀橋有加法或 screen 的段數（保色相多出的繪製次數以它為上限） */
     fxBlendRuns(): number;
+    /** 事件光每個槽這一幀的強度與位置（場景單位）；null＝事件光關閉（?evlights=0） */
+    eventLights(): { intensity: number; x: number; y: number; z: number }[] | null;
+    /** 執行時改單位直接光的照度上限（R3D_UNIT.DIRECT_LIGHT_CAP；檢查在同一個凍結幀拍有上限與沒上限用） */
+    setUnitLightCap(cap: number): void;
     simulateLoss(): boolean;
 }
 
@@ -803,6 +808,8 @@ export class Render3D {
             },
             setFxTone: (on) => this.applyFxTone(on),
             fxBlendRuns: () => this.bridge.fxBlendRuns(),
+            eventLights: () => this.eventLights?.info() ?? null,
+            setUnitLightCap: (cap) => { unitShading.lightCap.value = cap; },
             simulateLoss: () => this.backend.simulateLoss(R3D_STATS.LOSS_RESTORE_DELAY_MS),
         };
     }
