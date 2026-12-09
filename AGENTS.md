@@ -133,7 +133,9 @@
 
 ---
 
-## 6. Verification (after every code change)
+## 6. Verification (before handing off)
+
+Run the full set before you hand off (report done, ask for merge). While working, run only the tests affected by your change.
 
 ```bash
 npm run lint        # tsc --noEmit, must be 0 errors
