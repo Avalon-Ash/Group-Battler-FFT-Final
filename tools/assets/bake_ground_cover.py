@@ -42,7 +42,16 @@ MODELS = {
     'mushroom': 'Mushroom_Common',
     'pebble_a': 'Pebble_Round_1',
     'pebble_b': 'Pebble_Round_3',
+    # 其餘地形（同一份 glb；種類表在 constants/render3d.ts 的 R3D_GROUND_COVER.BIOMES 依地形改色）
+    'twig': ('kenney', 'log'),
+    'cactus': ('kenney', 'cactus_short'),
+    'bush_small': ('kenney', 'plant_bushSmall'),
+    'stone_flat': ('kenney', 'stone_smallFlatA'),
+    'stone_round': ('kenney', 'stone_smallA'),
+    'crystal': ('crystal', 3),
+    'crystal_bud': ('crystal', 1),
 }
+KENNEY = 'C:/Git/_asset_staging/assets3d/kenney_nature_kit/extracted/Models/GLTF format'
 
 ATLAS = 512
 GUTTER = 4
@@ -154,6 +163,67 @@ def load_model(gltf_dir, tex, name):
     return assemble(fixed, tex)
 
 
+def load_kenney(name):
+    """Kenney Nature Kit 的 glb：每個 primitive 用材質的 baseColorFactor 當頂點色（線性），UV 指白塊"""
+    b = open(os.path.join(KENNEY, name + '.glb'), 'rb').read()
+    n = struct.unpack('<I', b[12:16])[0]
+    g = json.loads(b[20:20 + n])
+    blob = b[20 + n + 8:]
+    white_uv = np.array([(WHITE_RECT[0] + WHITE_RECT[2] / 2) / ATLAS, (WHITE_RECT[1] + WHITE_RECT[3] / 2) / ATLAS], dtype=np.float32)
+    parts, base = [], 0
+    for mesh in g['meshes']:
+        for prim in mesh['primitives']:
+            at = prim['attributes']
+            pos = accessor(g, blob, at['POSITION'])
+            idx = accessor(g, blob, prim['indices']).reshape(-1).astype(np.uint32)
+            rgb = g['materials'][prim['material']]['pbrMetallicRoughness'].get('baseColorFactor', [1, 1, 1, 1])[:3]
+            parts.append((pos, accessor(g, blob, at['NORMAL']), np.tile(white_uv, (len(pos), 1)), np.tile(np.array(rgb, np.float32), (len(pos), 1)), idx + base))
+            base += len(pos)
+    return [np.concatenate([p[i] for p in parts]) for i in range(5)]
+
+
+# 程序生成的晶簇：細長六角雙錐，平面法線（每面獨立頂點）
+CRYSTAL_SIDES = 6
+CRYSTAL_SHAPES = [  # (底部 x, z, 傾斜 x, 傾斜 z, 半徑, 高)
+    (0.0, 0.0, 0.0, 0.0, 0.18, 1.0),
+    (0.16, 0.05, 0.35, 0.1, 0.12, 0.62),
+    (-0.12, 0.12, -0.3, 0.25, 0.1, 0.5),
+]
+CRYSTAL_SHOULDER = 0.72
+
+
+def load_crystal(count):
+    white_uv = np.array([(WHITE_RECT[0] + WHITE_RECT[2] / 2) / ATLAS, (WHITE_RECT[1] + WHITE_RECT[3] / 2) / ATLAS], dtype=np.float32)
+    tris = []
+    for bx, bz, tx, tz, r, h in CRYSTAL_SHAPES[:count]:
+        axis = np.array([tx, 1.0, tz]); axis /= np.linalg.norm(axis)
+        side = np.cross(axis, [0, 0, 1.0]); side /= np.linalg.norm(side)
+        other = np.cross(axis, side)
+        base = np.array([bx, 0.0, bz])
+        ring = lambda y, rad: [base + axis * y + (side * np.cos(a) + other * np.sin(a)) * rad for a in np.linspace(0, 2 * np.pi, CRYSTAL_SIDES, endpoint=False)]
+        low, mid = ring(0.0, r), ring(h * CRYSTAL_SHOULDER, r)
+        tip = base + axis * h
+        for i in range(CRYSTAL_SIDES):
+            j = (i + 1) % CRYSTAL_SIDES
+            tris += [(low[i], low[j], mid[j]), (low[i], mid[j], mid[i]), (mid[i], mid[j], tip)]
+    pos = np.array([v for t in tris for v in t], np.float32)
+    nrm = []
+    for a, b2, c in tris:
+        n = np.cross(b2 - a, c - a); n /= np.linalg.norm(n) + 1e-9
+        nrm += [n, n, n]
+    nrm = np.array(nrm, np.float32)
+    # 繞序朝外：法線和「離軸心」同向
+    idx = np.arange(len(pos), dtype=np.uint32).reshape(-1, 3)
+    return [pos, nrm, np.tile(white_uv, (len(pos), 1)).astype(np.float32), np.ones((len(pos), 3), np.float32), idx.reshape(-1)]
+
+
+def load_any(gltf_dir, tex, spec):
+    if isinstance(spec, tuple):
+        kind, arg = spec
+        return load_kenney(arg) if kind == 'kenney' else load_crystal(arg)
+    return load_model(gltf_dir, tex, spec)
+
+
 def assemble(prims, tex):
     white_uv = np.array([(WHITE_RECT[0] + WHITE_RECT[2] / 2) / ATLAS, (WHITE_RECT[1] + WHITE_RECT[3] / 2) / ATLAS], dtype=np.float32)
     parts = []
@@ -236,7 +306,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     png = io.BytesIO()
     build_atlas(tex).save(png, format='PNG', optimize=True)
-    meshes = {key: load_model(gltf_dir, tex, name) for key, name in MODELS.items()}
+    meshes = {key: load_any(gltf_dir, tex, spec) for key, spec in MODELS.items()}
     write_glb(os.path.join(OUT, 'cover.glb'), meshes, png.getvalue())
     for key, m in meshes.items():
         print(key, len(m[0]), 'verts', len(m[4]) // 3, 'tris')

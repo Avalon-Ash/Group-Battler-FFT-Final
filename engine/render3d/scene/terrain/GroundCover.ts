@@ -41,11 +41,14 @@ import { WorldSpace } from '../../WorldSpace';
 import { pullTowardLuma } from '../vertexColor';
 import type { CoverCellTraits } from './GroundDecor';
 import { tileCorners } from './tileCorners';
+import { isMemoryConstrainedDevice } from '../../../renderers/RenderQuality';
 
 export const GROUND_COVER_NAME = 'groundCover';
 export const GROUND_COVER_LEDGER_OWNER = 'groundCover';
 /** 單位之後（0）、被擋住剪影（R3D_UNIT.XRAY_RENDER_ORDER＝2）之前：單位先寫好模板 */
 const COVER_RENDER_ORDER = 1;
+/** 探針：草量過半算草甸格 */
+const MEADOW_SHARE_FROM = 0.5;
 const SWAY_ATTR = 'aCoverSway';
 const COVER_GLOW_ATTR = 'aCoverGlow';
 /** 圖集一個像素 4 位元組，加 mipmap 約多三分之一 */
@@ -264,6 +267,8 @@ export class GroundCover {
     private forceWrite = true;
     private written = false;
 
+    /** 記憶體受限裝置的候選點間隔（數量減半；RenderQuality 的同一個判斷） */
+    private readonly stride = isMemoryConstrainedDevice() ? R3D_GROUND_COVER.CONSTRAINED_STRIDE : 1;
     private readonly matrix = new Matrix4();
     private readonly position = new Vector3();
     private readonly rotation = new Quaternion();
@@ -388,9 +393,13 @@ export class GroundCover {
             const g = WorldSpace.groundOfHex(cell.q, cell.r, mapConfig);
             WorldSpace.fromUnprojected(g.x, g.y, 0, center);
             const inCenter = cell.ring < MAP_GENERATION.CLEAR_CENTER_RADIUS;
-            const outer = cell.ring >= C.OUTER_RING || cell.cliffFoot;
+            const nearObstacle = cell.obstacles > 0;
+            const outer = cell.ring >= C.OUTER_RING || cell.cliffFoot || nearObstacle;
+            // 露土集中在崖腳、路邊、中心；樹腳長滿
+            const bias = Math.min(cell.obstacles, C.OBSTACLE_CAP) * C.OBSTACLE_MEADOW
+                - (cell.cliffFoot ? C.BARE_CLIFF : 0) - (cell.road ? C.BARE_ROAD : 0) - (inCenter ? C.BARE_CENTER : 0);
             const list: Item[] = [];
-            for (let i = 0; i < C.CANDIDATES; i++) {
+            for (let i = 0; i < C.CANDIDATES; i += this.stride) {
                 const rnd = (k: number): number => floatXorHash2(cell.q * C.CANDIDATES + i, cell.r * DRAWS_PER_POINT + k, config.SEED);
                 // 均勻落在六角裡：挑一個扇形三角，再取重心座標
                 const edge = Math.floor(rnd(DRAW.EDGE) * EDGE_COUNT) % EDGE_COUNT;
@@ -400,14 +409,14 @@ export class GroundCover {
                 const inset = drops[edge] > edgeDrop ? C.EDGE_INSET : 1;
                 const lx = (a.x * u + b.x * v) * inset, lz = (a.z * u + b.z * v) * inset;
                 const wx = center.x + lx, wz = center.z + lz;
-                const meadow = smoothstep(config.MEADOW - config.SOFT, config.MEADOW + config.SOFT, patchNoise(wx, wz, patch, config.SEED));
+                const meadow = smoothstep(config.MEADOW - config.SOFT, config.MEADOW + config.SOFT, patchNoise(wx, wz, patch, config.SEED) + bias);
                 if (rnd(DRAW.KEEP) >= config.BARE_KEEP + (1 - config.BARE_KEEP) * meadow) continue;
                 // 選種類：中央只長 center 的；外圈以外的 outer 種類換成 fallback；成簇的乘另一層雜訊
                 let total = 0;
                 weights.fill(0);
                 config.species.forEach((s, k) => {
                     if (inCenter && !s.center) return;
-                    let w = s.weight;
+                    let w = s.weight * (s.outer && nearObstacle ? C.OBSTACLE_TALL_GAIN : 1);
                     if (s.cluster !== undefined) w *= C.CLUSTER_FLOOR + (C.CLUSTER_GAIN - C.CLUSTER_FLOOR) * smoothstep(C.CLUSTER_EDGE[0], C.CLUSTER_EDGE[1], patchNoise(wx, wz, clusterPatch, s.cluster));
                     const target = s.outer && !outer ? config.fallback : k;
                     weights[target] += w;
@@ -431,7 +440,7 @@ export class GroundCover {
                 counts[species]++;
             }
             if (list.length) this.items.set(cell.key, list);
-            this.shades.set(cell.key, list.length / C.CANDIDATES);
+            this.shades.set(cell.key, (list.length * this.stride) / C.CANDIDATES);
         }
         let bytes = 0;
         this.meshes = config.species.map((s, k) => {
@@ -525,13 +534,16 @@ export class GroundCover {
     }
 
     /** 每種的實例數與總數（探針與對照板用） */
-    public info(): { drawn: number; bySpecies: Record<string, number>; cells: number } {
+    public info(): { drawn: number; bySpecies: Record<string, number>; cells: number; meadowShare: number } {
         const bySpecies: Record<string, number> = {};
         this.meshes.forEach((m, k) => {
             const shape = this.config?.species[k].model ?? String(k);
             bySpecies[shape] = (bySpecies[shape] ?? 0) + m.count;
         });
-        return { drawn: this.meshes.reduce((n, m) => n + m.count, 0), bySpecies, cells: this.items.size };
+        // 草甸格（草量過半）占可放格的比例
+        let meadow = 0;
+        for (const shade of this.shades.values()) if (shade >= MEADOW_SHARE_FROM) meadow++;
+        return { drawn: this.meshes.reduce((n, m) => n + m.count, 0), bySpecies, cells: this.items.size, meadowShare: this.shades.size ? meadow / this.shades.size : 0 };
     }
 
     private clearMeshes(): void {

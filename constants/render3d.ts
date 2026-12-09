@@ -530,6 +530,16 @@ export const R3D_GROUND_COVER = {
     HUE_JITTER: 0.025,
     /** 中央戰鬥區（MAP_GENERATION.CLEAR_CENTER_RADIUS 內）的東西縮成這個倍數（不高過腳踝） */
     CENTER_SCALE: 0.55,
+    /** 露土集中在崖腳、路邊、戰鬥中心：這些格的草甸雜訊先減掉這些量（0～1 的雜訊尺度） */
+    BARE_CLIFF: 0.3,
+    BARE_ROAD: 0.2,
+    BARE_CENTER: 0.08,
+    /** 障礙物（樹、岩）鄰格：草甸雜訊加這個量（每個鄰接障礙物，上限 OBSTACLE_CAP 個），outer 種類權重 × OBSTACLE_TALL_GAIN 且不受外圈限制 */
+    OBSTACLE_MEADOW: 0.15,
+    OBSTACLE_CAP: 2,
+    OBSTACLE_TALL_GAIN: 3,
+    /** 記憶體受限裝置（RenderQuality.isMemoryConstrainedDevice）每隔幾個候選點取一個（2＝數量減半） */
+    CONSTRAINED_STRIDE: 2,
     /** 外圈從離中心幾格起算（outer 的種類） */
     OUTER_RING: 3,
     CLUSTER_GAIN: 2.6,
@@ -557,7 +567,7 @@ export const R3D_GROUND_COVER = {
                 { model: 'clover_a', height: 6, weight: 0.12, chroma: 0.6, tint: 0xd8e0b0, sway: 0.08, center: true },
                 { model: 'flower_a', height: 13, weight: 0.14, chroma: 0.8, tint: 0xffffff, sway: 0.16, center: true, cluster: 0x6f1 },
                 { model: 'flower_b', height: 12, weight: 0.05, chroma: 0.8, tint: 0xffffff, sway: 0.16, cluster: 0x6f3 },
-                { model: 'fern', height: 10, weight: 0.05, chroma: 0.7, tint: 0xdcec90, gain: 1.5, sway: 0.1, outer: true },
+                { model: 'fern', height: 10, weight: 0.05, chroma: 0.7, tint: 0xe4f08c, gain: 2.1, sway: 0.1, outer: true },
                 { model: 'mushroom', height: 6, weight: 0.03, chroma: 0.8, tint: 0xffffff, sway: 0, cluster: 0x6f2 },
                 { model: 'pebble_a', height: 4, weight: 0.02, chroma: 0.2, tint: 0xd4dcec, gain: 1.5, sway: 0, center: true },
             ],
@@ -568,6 +578,75 @@ export const R3D_GROUND_COVER = {
             BARE_KEEP: 0.08,
             SEED: 0x4c0,
             GROUND_TINT: [0.78, 0.98, 0.5],
+        },
+        // 沙漠：乾草叢、矮灌木、仙人掌、沙色碎石（頂面往乾草色靠）
+        DESERT: {
+            species: [
+                { model: 'grass_short', height: 10, weight: 0.4, chroma: 0.15, tint: 0xf0dca0, gain: 1.5, sway: 0.15, center: true },
+                { model: 'grass_tall', height: 13, weight: 0.12, chroma: 0.15, tint: 0xe8d090, gain: 1.4, sway: 0.15, outer: true },
+                { model: 'bush_small', height: 7, weight: 0.12, chroma: 0.25, tint: 0xd8c088, gain: 1.1, sway: 0.05 },
+                { model: 'cactus', height: 13, weight: 0.06, chroma: 0.7, tint: 0xb8d8a8, sway: 0, outer: true, cluster: 0x7d1 },
+                { model: 'stone_round', height: 5, weight: 0.16, chroma: 0.3, tint: 0xf0d8b0, sway: 0, center: true },
+                { model: 'pebble_a', height: 4, weight: 0.08, chroma: 0.3, tint: 0xf0dcc0, gain: 1.4, sway: 0, center: true },
+            ],
+            fallback: 0,
+            PATCH: 3.2,
+            MEADOW: 0.5,
+            SOFT: 0.12,
+            BARE_KEEP: 0.06,
+            SEED: 0x4d1,
+            GROUND_TINT: [1.0, 0.95, 0.82],
+        },
+        // 冰原：霜草、冰晶芽、冰晶簇、雪堆（頂面往霜白靠）
+        ICE: {
+            species: [
+                { model: 'grass_wispy', height: 10, weight: 0.32, chroma: 0.1, tint: 0xeef6ff, gain: 1.5, sway: 0.15, center: true },
+                { model: 'grass_short', height: 9, weight: 0.2, chroma: 0.1, tint: 0xe0f0ff, gain: 1.4, sway: 0.15, center: true },
+                { model: 'stone_flat', height: 3, weight: 0.07, chroma: 0, tint: 0xf4f8ff, gain: 1.15, sway: 0, center: true },
+                { model: 'crystal_bud', height: 8, weight: 0.14, chroma: 1, tint: 0xa8dcff, gain: 1.2, sway: 0, glow: 0.35, cluster: 0x7e1 },
+                { model: 'crystal', height: 15, weight: 0.06, chroma: 1, tint: 0x98d0ff, gain: 1.2, sway: 0, glow: 0.3, outer: true, cluster: 0x7e1 },
+            ],
+            fallback: 0,
+            PATCH: 3.2,
+            MEADOW: 0.48,
+            SOFT: 0.12,
+            BARE_KEEP: 0.06,
+            SEED: 0x4e1,
+            GROUND_TINT: [0.96, 1.0, 1.06],
+        },
+        // 熔岩：焦枝、餘燼石（發光）、黑曜碎片、焦草（頂面往焦黑靠）
+        MAGMA: {
+            species: [
+                { model: 'grass_short', height: 8, weight: 0.3, chroma: 0.1, tint: 0x6a5040, gain: 0.9, sway: 0.1, center: true },
+                { model: 'twig', height: 4, weight: 0.14, chroma: 0.2, tint: 0x4a3830, gain: 0.8, sway: 0 },
+                { model: 'pebble_a', height: 3, weight: 0.07, chroma: 1, tint: 0xff8a40, gain: 1.1, sway: 0, glow: 0.6, center: true, cluster: 0x7f1 },
+                { model: 'crystal_bud', height: 8, weight: 0.14, chroma: 0.5, tint: 0x40304c, gain: 0.9, sway: 0, cluster: 0x7f2 },
+                { model: 'stone_round', height: 5, weight: 0.14, chroma: 0.2, tint: 0x5c5250, sway: 0, center: true },
+            ],
+            fallback: 0,
+            PATCH: 3.2,
+            MEADOW: 0.5,
+            SOFT: 0.12,
+            BARE_KEEP: 0.06,
+            SEED: 0x4f1,
+            GROUND_TINT: [0.78, 0.7, 0.66],
+        },
+        // 虛空：發光菌、符文碎片、晶芽、暗紫細草（頂面往紫靠）
+        VOID: {
+            species: [
+                { model: 'grass_wispy', height: 9, weight: 0.3, chroma: 0.2, tint: 0x8070c0, gain: 1.1, sway: 0.15, center: true },
+                { model: 'mushroom', height: 6, weight: 0.12, chroma: 0, tint: 0xc0a0ff, gain: 1.2, sway: 0, glow: 0.8, cluster: 0x801 },
+                { model: 'stone_flat', height: 3, weight: 0.06, chroma: 0.2, tint: 0x6858a8, sway: 0, glow: 0.25, center: true },
+                { model: 'crystal_bud', height: 8, weight: 0.14, chroma: 1, tint: 0xc898ff, gain: 1.1, sway: 0, glow: 0.7, cluster: 0x802 },
+                { model: 'crystal', height: 14, weight: 0.05, chroma: 1, tint: 0xb080ff, gain: 1.1, sway: 0, glow: 0.5, outer: true, cluster: 0x802 },
+            ],
+            fallback: 0,
+            PATCH: 3.2,
+            MEADOW: 0.5,
+            SOFT: 0.12,
+            BARE_KEEP: 0.06,
+            SEED: 0x501,
+            GROUND_TINT: [0.9, 0.86, 1.04],
         },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dCoverBiome>>>,
 } as const;

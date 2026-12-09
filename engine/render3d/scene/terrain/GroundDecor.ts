@@ -138,7 +138,7 @@ function cellNeighborhood(map: DecorFieldMap, hex: { q: number; r: number }, key
 }
 
 /** 地被層可以長東西的一格：離中心幾格（ring）、是不是崖腳 */
-export interface CoverCellTraits { key: string; q: number; r: number; ring: number; cliffFoot: boolean }
+export interface CoverCellTraits { key: string; q: number; r: number; ring: number; cliffFoot: boolean; road: boolean; obstacles: number }
 
 /**
  * 地被層（GroundCover）的可放格：路格與障礙物格以外的每一格，含中央戰鬥區（那裡只放矮的，由地被層決定）。
@@ -150,7 +150,8 @@ export function groundCoverCells(map: DecorFieldMap): CoverCellTraits[] {
     for (const key of map.mapKeys) {
         const hex = HexUtils.parseKey(key);
         if (map.roads.has(key) || map.hasObstacle(hex.q, hex.r)) continue;
-        cells.push({ key, q: hex.q, r: hex.r, ring: HexUtils.dist(hex, FIELD_CENTER), cliffFoot: cellNeighborhood(map, hex, key, cliffPx).cliff });
+        const near = cellNeighborhood(map, hex, key, cliffPx);
+        cells.push({ key, q: hex.q, r: hex.r, ring: HexUtils.dist(hex, FIELD_CENTER), cliffFoot: near.cliff, road: near.road, obstacles: near.obstacles });
     }
     return cells;
 }
