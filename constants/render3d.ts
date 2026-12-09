@@ -482,6 +482,12 @@ export interface R3dCoverSpecies {
     center?: true;
     /** 成簇：另一層雜訊（種子＝這個值）高的地方權重放大到 CLUSTER_GAIN 倍、低的地方縮到 CLUSTER_FLOOR 倍 */
     cluster?: number;
+    /** 成簇雜訊的波長（× 六角半徑）；不寫＝R3D_GROUND_COVER.CLUSTER_PATCH。越小、簇越小越分散 */
+    clusterPatch?: number;
+    /** 水平方向再放大幾倍（貼地的雪被：寬遠大於高） */
+    widen?: number;
+    /** 只長在崖腳與障礙物鄰格，而且每格最多一個 */
+    edgeOnly?: true;
 }
 
 /** 一個地形的地被層 */
@@ -497,6 +503,8 @@ export interface R3dCoverBiome {
     /** 露土的地方每個候選點留下的機率 */
     BARE_KEEP: number;
     SEED: number;
+    /** 中央戰鬥區（MAP_GENERATION.CLEAR_CENTER_RADIUS 內）候選點留下的比例；不寫＝1 */
+    CENTER_KEEP?: number;
     /** 草滿的格頂面乘這個色（線性 RGB；按草量從白內插）：地面往草色靠，草與地連成一片 */
     GROUND_TINT: readonly [number, number, number];
 }
@@ -600,9 +608,9 @@ export const R3D_GROUND_COVER = {
         // 冰原：霜草、冰晶芽、冰晶簇、雪堆（頂面往霜白靠）
         ICE: {
             species: [
-                { model: 'grass_wispy', height: 10, weight: 0.32, chroma: 0.1, tint: 0xeef6ff, gain: 1.5, sway: 0.15, center: true },
-                { model: 'grass_short', height: 9, weight: 0.2, chroma: 0.1, tint: 0xe0f0ff, gain: 1.4, sway: 0.15, center: true },
-                { model: 'stone_flat', height: 3, weight: 0.07, chroma: 0, tint: 0xf4f8ff, gain: 1.15, sway: 0, center: true },
+                { model: 'grass_wispy', height: 10, weight: 0.32, chroma: 0.05, tint: 0xc8f0ff, gain: 3.2, sway: 0.15, center: true },
+                { model: 'grass_short', height: 9, weight: 0.2, chroma: 0.05, tint: 0xc0ecff, gain: 3.0, sway: 0.15, center: true },
+                { model: 'stone_flat', height: 1.5, weight: 0.5, chroma: 0, tint: 0xf4f8ff, gain: 1.1, sway: 0, widen: 3.5, edgeOnly: true },
                 { model: 'crystal_bud', height: 8, weight: 0.14, chroma: 1, tint: 0xa8dcff, gain: 1.2, sway: 0, glow: 0.35, cluster: 0x7e1 },
                 { model: 'crystal', height: 15, weight: 0.06, chroma: 1, tint: 0x98d0ff, gain: 1.2, sway: 0, glow: 0.3, outer: true, cluster: 0x7e1 },
             ],
@@ -618,8 +626,8 @@ export const R3D_GROUND_COVER = {
         MAGMA: {
             species: [
                 { model: 'grass_short', height: 8, weight: 0.3, chroma: 0.1, tint: 0x6a5040, gain: 0.9, sway: 0.1, center: true },
-                { model: 'twig', height: 4, weight: 0.14, chroma: 0.2, tint: 0x4a3830, gain: 0.8, sway: 0 },
-                { model: 'pebble_a', height: 3, weight: 0.07, chroma: 1, tint: 0xff8a40, gain: 1.1, sway: 0, glow: 0.6, center: true, cluster: 0x7f1 },
+                { model: 'twig', height: 9, weight: 0.12, chroma: 0.2, tint: 0x4a3830, gain: 0.8, sway: 0 },
+                { model: 'pebble_a', height: 3, weight: 0.07, chroma: 1, tint: 0xff8a40, gain: 1.1, sway: 0, glow: 0.6, center: true },
                 { model: 'crystal_bud', height: 8, weight: 0.14, chroma: 0.5, tint: 0x40304c, gain: 0.9, sway: 0, cluster: 0x7f2 },
                 { model: 'stone_round', height: 5, weight: 0.14, chroma: 0.2, tint: 0x5c5250, sway: 0, center: true },
             ],
@@ -646,6 +654,7 @@ export const R3D_GROUND_COVER = {
             SOFT: 0.12,
             BARE_KEEP: 0.06,
             SEED: 0x501,
+            CENTER_KEEP: 0.7,
             GROUND_TINT: [0.9, 0.86, 1.04],
         },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dCoverBiome>>>,

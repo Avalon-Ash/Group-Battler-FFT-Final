@@ -43,7 +43,7 @@ MODELS = {
     'pebble_a': 'Pebble_Round_1',
     'pebble_b': 'Pebble_Round_3',
     # 其餘地形（同一份 glb；種類表在 constants/render3d.ts 的 R3D_GROUND_COVER.BIOMES 依地形改色）
-    'twig': ('kenney', 'log'),
+    'twig': ('kenney', 'stump_oldTall'),
     'cactus': ('kenney', 'cactus_short'),
     'bush_small': ('kenney', 'plant_bushSmall'),
     'stone_flat': ('kenney', 'stone_smallFlatA'),

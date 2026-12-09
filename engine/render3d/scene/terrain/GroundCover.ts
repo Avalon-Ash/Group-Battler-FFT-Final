@@ -399,6 +399,9 @@ export class GroundCover {
             const bias = Math.min(cell.obstacles, C.OBSTACLE_CAP) * C.OBSTACLE_MEADOW
                 - (cell.cliffFoot ? C.BARE_CLIFF : 0) - (cell.road ? C.BARE_ROAD : 0) - (inCenter ? C.BARE_CENTER : 0);
             const list: Item[] = [];
+            const edgeCell = cell.cliffFoot || nearObstacle;
+            let edgeUsed = false;
+            const centerKeep = inCenter ? config.CENTER_KEEP ?? 1 : 1;
             for (let i = 0; i < C.CANDIDATES; i += this.stride) {
                 const rnd = (k: number): number => floatXorHash2(cell.q * C.CANDIDATES + i, cell.r * DRAWS_PER_POINT + k, config.SEED);
                 // 均勻落在六角裡：挑一個扇形三角，再取重心座標
@@ -410,14 +413,15 @@ export class GroundCover {
                 const lx = (a.x * u + b.x * v) * inset, lz = (a.z * u + b.z * v) * inset;
                 const wx = center.x + lx, wz = center.z + lz;
                 const meadow = smoothstep(config.MEADOW - config.SOFT, config.MEADOW + config.SOFT, patchNoise(wx, wz, patch, config.SEED) + bias);
-                if (rnd(DRAW.KEEP) >= config.BARE_KEEP + (1 - config.BARE_KEEP) * meadow) continue;
+                if (rnd(DRAW.KEEP) >= (config.BARE_KEEP + (1 - config.BARE_KEEP) * meadow) * centerKeep) continue;
                 // 選種類：中央只長 center 的；外圈以外的 outer 種類換成 fallback；成簇的乘另一層雜訊
                 let total = 0;
                 weights.fill(0);
                 config.species.forEach((s, k) => {
                     if (inCenter && !s.center) return;
+                    if (s.edgeOnly && (!edgeCell || edgeUsed)) return;
                     let w = s.weight * (s.outer && nearObstacle ? C.OBSTACLE_TALL_GAIN : 1);
-                    if (s.cluster !== undefined) w *= C.CLUSTER_FLOOR + (C.CLUSTER_GAIN - C.CLUSTER_FLOOR) * smoothstep(C.CLUSTER_EDGE[0], C.CLUSTER_EDGE[1], patchNoise(wx, wz, clusterPatch, s.cluster));
+                    if (s.cluster !== undefined) w *= C.CLUSTER_FLOOR + (C.CLUSTER_GAIN - C.CLUSTER_FLOOR) * smoothstep(C.CLUSTER_EDGE[0], C.CLUSTER_EDGE[1], patchNoise(wx, wz, s.clusterPatch !== undefined ? s.clusterPatch * radius : clusterPatch, s.cluster));
                     const target = s.outer && !outer ? config.fallback : k;
                     weights[target] += w;
                     total += w;
@@ -427,10 +431,11 @@ export class GroundCover {
                 let species = 0;
                 while (species < weights.length - 1 && pick >= weights[species]) pick -= weights[species++];
                 const s = config.species[species];
+                if (s.edgeOnly) edgeUsed = true;
                 const size = WorldSpace.heightLength(s.height) * (C.SCALE_MIN + (C.SCALE_MAX - C.SCALE_MIN) * rnd(DRAW.SIZE)) * (inCenter ? C.CENTER_SCALE : 1);
                 this.rotation.setFromAxisAngle(UP, rnd(DRAW.TURN) * TWO_PI);
                 this.position.set(lx, 0, lz);
-                this.scale.setScalar(size);
+                this.scale.set(size * (s.widen ?? 1), size, size * (s.widen ?? 1));
                 const local = new Float32Array(MATRIX_SIZE);
                 this.matrix.compose(this.position, this.rotation, this.scale).toArray(local);
                 // 色抖動：明度 ±LIGHT_JITTER，冷暖 ±HUE_JITTER（紅藍反向）

@@ -219,7 +219,7 @@ Decimated with Blender (`tools/assets/blender/decimate_cover.py`, targets in the
 | Asset Path | Used for | Source models | Author | License | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `assets/cover3d/cover.glb` | Ground cover for all five biomes (embedded 512 leaf/flower atlas; Quaternius meshes below) | Quaternius Stylized Nature MegaKit `Grass_Common_Short`, `Grass_Common_Tall`, `Grass_Wispy_Short`, `Clover_1`, `Clover_2`, `Fern_1`, `Flower_3_Group`, `Flower_4_Group`, `Mushroom_Common`, `Pebble_Round_1`, `Pebble_Round_3` | Quaternius | CC0 1.0 | 2026-12-09 |
-| `assets/cover3d/cover.glb` (same file) | Desert/ice/magma/void cover: logs, cactus, small bush, small stones (recoloured) | Kenney Nature Kit `log`, `cactus_short`, `plant_bushSmall`, `stone_smallFlatA`, `stone_smallA` | Kenney | CC0 1.0 | 2026-12-09 |
+| `assets/cover3d/cover.glb` (same file) | Desert/ice/magma/void cover: logs, cactus, small bush, small stones (recoloured) | Kenney Nature Kit `stump_oldTall`, `cactus_short`, `plant_bushSmall`, `stone_smallFlatA`, `stone_smallA` | Kenney | CC0 1.0 | 2026-12-09 |
 | `assets/cover3d/cover.glb` (same file) | Ice/magma/void crystal clusters | Scripted hex bipyramids in `bake_ground_cover.py` (no external model) | project | own work | 2026-12-09 |
 
 ## 6b. UI skill icon glyphs — WORKLOG §2 DE
