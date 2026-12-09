@@ -781,7 +781,7 @@ async function checkShadow(biome) {
 }
 
 // paletteSourceHash：拍這一趟時群系表的雜湊（data/terrain/biomePalette.ts；產生器寫進生成檔，測試比對）
-const paletteSourceHash = await page.evaluate(async () => (await import('/data/terrain/biomePalette.ts')).biomePaletteSourceHash());
+const paletteSourceHash = await page.evaluate(async () => (await import('/data/terrain/biomePaletteHash.ts')).biomePaletteSourceHash());
 const report = { state, viewport: VIEWPORT, constrained, paletteSourceHash, biomes: {}, transition: {} };
 const DPR = await page.evaluate(() => window.devicePixelRatio);
 const coarse = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches);

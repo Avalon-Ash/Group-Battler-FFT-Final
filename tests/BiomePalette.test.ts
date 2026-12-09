@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { BIOME_PALETTE, BIOME_PALETTE_SOURCE_HASH, biomePaletteSourceHash } from '../data/terrain/biomePalette';
+import { BIOME_PALETTE, BIOME_PALETTE_SOURCE_HASH } from '../data/terrain/biomePalette';
+import { biomePaletteSourceHash } from '../data/terrain/biomePaletteHash';
 import { R3D_BIOMES } from '../constants/render3d';
 
 describe('2.5D 對齊色表（data/terrain/biomePalette.generated.ts）', () => {

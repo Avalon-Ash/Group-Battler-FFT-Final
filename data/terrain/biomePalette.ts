@@ -8,9 +8,10 @@
 // ║ [ARCH] 生成檔記著產生時群系表的雜湊；群系表改了沒重跑， ║
 // ║   tests/BiomePalette 就紅（重跑 npm run r3d:shots 再跑   ║
 // ║   產生器）。開案書 docs/plans/stage4-25d-align.md §4。    ║
+// ║   雜湊函式在 biomePaletteHash.ts：本檔不 import 3D 常數， ║
+// ║   2.5D 入口才不會被拉進 constants/render3d。             ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { R3D_BACKDROP_COLORS, R3D_BIOMES } from '../../constants/render3d';
 import type { SceneTheme } from '../../types';
 import { BIOME_PALETTE_GENERATED, BIOME_PALETTE_SOURCE_HASH } from './biomePalette.generated';
 
@@ -31,20 +32,6 @@ export interface BiomeScreenPalette {
 }
 
 export type BiomeKey = SceneTheme['textureType'];
-
-/** 群系表（3D 的正本）內容的雜湊：FNV-1a 32 位，輸入是兩張表的 JSON（鍵排序） */
-export function biomePaletteSourceHash(): string {
-    const text = JSON.stringify({ biomes: R3D_BIOMES, backdrop: R3D_BACKDROP_COLORS }, (_k, v: unknown) =>
-        v && typeof v === 'object' && !Array.isArray(v)
-            ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
-            : v);
-    let h = 0x811c9dc5;
-    for (let i = 0; i < text.length; i++) {
-        h ^= text.charCodeAt(i);
-        h = Math.imul(h, 0x01000193);
-    }
-    return (h >>> 0).toString(16).padStart(8, '0');
-}
 
 export const BIOME_PALETTE: Readonly<Record<BiomeKey, BiomeScreenPalette>> = BIOME_PALETTE_GENERATED;
 export { BIOME_PALETTE_SOURCE_HASH };
