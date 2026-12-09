@@ -12,6 +12,10 @@
 // ║  上游：從試作頁 proto3d/backend.ts 搬來，這裡是正本；      ║
 // ║        試作頁那份是凍結的三種渲染器對照頁。                ║
 // ║        WebGPURenderer 要過開案書 §4.3 的五個條件才加進來。 ║
+// ║  [ARCH] 提案 P5 移軸景深、P7 網點（預設關，setPostExtras）： ║
+// ║  postprocessing 內建的 TiltShiftEffect 與自寫的             ║
+// ║  HalftoneEffect，和泛光、色調映射併在同一個 EffectPass      ║
+// ║  （網點在色調映射之後）。                                   ║
 // ║  [ARCH] 不設 powerPreference（WebKit bug 276959）。        ║
 // ║  [ARCH] 緩衝尺寸由呼叫端直接給實體像素（setBufferSize），  ║
 // ║  pixelRatio 固定 1：和主畫布同一組整數，不各自取整。       ║
@@ -22,14 +26,21 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Object3D, type Scene, type Texture } from 'three';
-import { BloomEffect, EffectComposer, EffectPass, RenderPass } from 'postprocessing';
-import { R3D_POST } from '../../../constants/render3d';
+import { BloomEffect, EffectComposer, EffectPass, KernelSize, RenderPass, TiltShiftEffect, type Effect } from 'postprocessing';
+import { R3D_POST, R3D_POST_PROPOSALS } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import type { BackendKnobs } from './BackendKnobs';
 import { FxToneMapping } from './FxToneMapping';
+import { HalftoneEffect } from './HalftoneEffect';
 
 /** program 沒有名字時（自訂著色器），量測清單改印編譯鍵的前這麼多字 */
 const PROGRAM_KEY_CHARS = 160;
+
+/** 預設關的後製提案（R3D_POST_PROPOSALS） */
+export interface PostExtras {
+    tiltShift: boolean;
+    halftone: boolean;
+}
 
 export interface FrameInfo {
     /** 這一幀的 draw call（含陰影與後製） */
@@ -53,6 +64,8 @@ export interface Backend {
     setFxTone(on: boolean): void;
     /** 整幀保色相曲線開不開（R3D_TONE_CURVE，提案 P1 的試看開關） */
     setHueCurve(on: boolean): void;
+    /** 提案 P5（移軸景深）、P7（網點）開不開；建構後、暖機前設一次（重建後製鏈） */
+    setPostExtras(extras: PostExtras): void;
     render(scene: Scene, camera: Camera): FrameInfo;
     /** 著色器暖機（ADR 0041 第 7 條）：以合成器場景緩衝的色彩空間平行編譯 target（省略＝整個 scene）的材質 */
     compileAsync(scene: Scene, camera: Camera, target?: Object3D): Promise<void>;
@@ -111,23 +124,32 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
     // 色調映射只建一個：開關是它的 uniform，重建後製鏈也沿用同一個
     const toneMapping = new FxToneMapping();
     let passesFor: Scene | null = null;
+    let extras: PostExtras = { tiltShift: false, halftone: false };
     const ensurePasses = (scene: Scene, camera: Camera) => {
         if (passesFor === scene) return;
         passesFor = scene;
         composer.removeAllPasses();
         composer.addPass(new RenderPass(scene, camera));
-        if (!bloomOn) {
-            composer.addPass(new EffectPass(camera, toneMapping));
-            return;
+        const effects: Effect[] = [];
+        if (bloomOn) {
+            effects.push(new BloomEffect({
+                luminanceThreshold: R3D_POST.BLOOM_THRESHOLD,
+                luminanceSmoothing: R3D_POST.BLOOM_SMOOTHING,
+                intensity: R3D_POST.BLOOM_INTENSITY,
+                radius: R3D_POST.BLOOM_RADIUS,
+                mipmapBlur: true,
+            }));
         }
-        const bloom = new BloomEffect({
-            luminanceThreshold: R3D_POST.BLOOM_THRESHOLD,
-            luminanceSmoothing: R3D_POST.BLOOM_SMOOTHING,
-            intensity: R3D_POST.BLOOM_INTENSITY,
-            radius: R3D_POST.BLOOM_RADIUS,
-            mipmapBlur: true,
-        });
-        composer.addPass(new EffectPass(camera, bloom, toneMapping));
+        if (extras.tiltShift) {
+            const T = R3D_POST_PROPOSALS.TILT;
+            effects.push(new TiltShiftEffect({ offset: T.OFFSET, rotation: T.ROTATION, focusArea: T.FOCUS_AREA, feather: T.FEATHER, kernelSize: KernelSize.MEDIUM }));
+        }
+        effects.push(toneMapping);
+        if (extras.halftone) {
+            const D = R3D_POST_PROPOSALS.DOTS;
+            effects.push(new HalftoneEffect(D.CELL_PX, D.ANGLE, D.STRENGTH, D.MAX_RADIUS, D.SOFT));
+        }
+        composer.addPass(new EffectPass(camera, ...effects));
     };
 
     let lost = 0;
@@ -167,6 +189,10 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         },
         setHueCurve(on) {
             toneMapping.setHueCurve(on);
+        },
+        setPostExtras(next) {
+            extras = { ...next };
+            passesFor = null;
         },
         render(scene, camera) {
             if (disposed) return { calls: 0, triangles: 0 };

@@ -1544,3 +1544,65 @@ export const R3D_STATS = {
     /** 模擬 context 遺失後多久還原（毫秒） */
     LOSS_RESTORE_DELAY_MS: 1000,
 } as const;
+
+/**
+ * 預設關的後製提案（last-mile §6，只出開關對照板）：P5 移軸景深＋近黑中性背景（微縮模型感）、P7 全螢幕細網點。
+ * 移軸用 postprocessing 內建的 TiltShiftEffect，網點是自寫的 HalftoneEffect，都併在泛光與色調映射同一個 EffectPass。
+ */
+export const R3D_POST_PROPOSALS = {
+    TILT: {
+        QUERY_KEY: 'tilt',
+        QUERY_ON: '1',
+        /** 清楚帶的中心偏移（畫面高的比例，0＝正中）、旋轉（弧度）、清楚帶寬、羽化寬（畫面高的比例） */
+        OFFSET: 0,
+        ROTATION: 0,
+        FOCUS_AREA: 0.38,
+        FEATHER: 0.28,
+        /** 背景換成近黑的中性色（sRGB），背景佈景照舊 */
+        BACKGROUND: 0x111114,
+    },
+    DOTS: {
+        QUERY_KEY: 'dots',
+        QUERY_ON: '1',
+        /** 網點格寬（緩衝像素）、網格角度（弧度）、網點處壓暗多少、全黑處網點半徑與柔邊（格寬的比例） */
+        CELL_PX: 4,
+        ANGLE: 0.6,
+        STRENGTH: 0.3,
+        MAX_RADIUS: 0.5,
+        SOFT: 0.08,
+    },
+} as const;
+
+/**
+ * 提案 P6（預設關）：?fall=1 時戰場上空飄落的小東西（AmbientFall）。一個 InstancedMesh、一次繪製。
+ * 場景單位；speed 為負＝往上飄（熔岩的灰燼）。顏色是 sRGB 十六進位。
+ */
+export const R3D_AMBIENT_FALL = {
+    QUERY_KEY: 'fall',
+    QUERY_ON: '1',
+    /** 實例上限（緩衝長度） */
+    MAX: 160,
+    SEED: 0x5eed_fa11,
+    /** 飄的範圍：戰場半徑 × 這個比例的圓柱，離戰場中心高 BASE_Y～BASE_Y＋HEIGHT */
+    SPREAD_OF_RADIUS: 1.1,
+    BASE_Y: -0.5,
+    HEIGHT: 7,
+    /** 左右擺動頻率（每秒弧度）與 z 方向的擺動比例 */
+    SWAY_FREQ: 1.3,
+    SWAY_Z: 0.4,
+    /** 旋轉軸往上偏一點（片子比較常是平的） */
+    AXIS_LIFT: 0.6,
+    /** 大小的下限比例（0～1，1＝每片一樣大）與亮度抖動 */
+    SIZE_MIN: 0.55,
+    COLOR_JITTER: 0.25,
+    OPACITY: 0.9,
+    /** 畫在特效之前、單位之後（同障礙物的透明批次） */
+    RENDER_ORDER: 0,
+    BIOMES: {
+        FOREST: { count: 120, color: 0xf3e6ea, glow: 0.35, speed: 0.45, sway: 0.35, spin: 2.2, size: 0.22, aspect: 0.7 },
+        DESERT: { count: 80, color: 0xd9c49a, glow: 0.1, speed: 0.6, sway: 0.6, spin: 1.2, size: 0.12, aspect: 1 },
+        ICE: { count: 160, color: 0xf4f8ff, glow: 0.5, speed: 0.55, sway: 0.25, spin: 1.0, size: 0.15, aspect: 1 },
+        MAGMA: { count: 110, color: 0xff8a3a, glow: 1.4, speed: -0.5, sway: 0.2, spin: 0.8, size: 0.1, aspect: 1 },
+        VOID: { count: 100, color: 0xc7a6ff, glow: 1.2, speed: -0.25, sway: 0.3, spin: 0.6, size: 0.11, aspect: 1 },
+    } as Partial<Record<SceneTheme['textureType'], { count: number; color: number; glow: number; speed: number; sway: number; spin: number; size: number; aspect: number }>>,
+} as const;

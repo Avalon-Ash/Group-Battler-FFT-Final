@@ -52,8 +52,8 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
-import { RENDER_QUALITY } from '../../constants';
-import { R3D_BRIDGE, R3D_FX_TONE, R3D_LOAD, R3D_TONE_CURVE, R3D_MARKER, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
+import { DIRECTOR_CLOSE, RENDER_QUALITY } from '../../constants';
+import { R3D_BRIDGE, R3D_FX_TONE, R3D_LOAD, R3D_TONE_CURVE, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
@@ -76,6 +76,8 @@ import { BRIDGE_LEDGER_OWNER, BridgeTextures, type BridgeTextureStats } from './
 import { BiomeLook } from './lighting/BiomeLook';
 import { createEventLights } from './lighting/EventLights';
 import { readLightMood } from './lighting/LightMood';
+import { createAmbientFall } from './scene/AmbientFall';
+import { setDirectorFraming } from '../presentation/DirectorShot';
 import { SceneLighting } from './lighting/SceneLighting';
 import { LoadLedger, type LedgerStats } from './loading/LoadLedger';
 import { LoadScheduler } from './loading/LoadScheduler';
@@ -245,6 +247,8 @@ export class Render3D {
     private readonly biomeLook: BiomeLook;
     private readonly backdrop: ReturnType<typeof createBackdrop3D>;
     private readonly eventLights: ReturnType<typeof createEventLights>;
+    /** 提案 P6 的飄落（?fall=1 才有） */
+    private readonly ambientFall: ReturnType<typeof createAmbientFall>;
     private lightMap: GameEngine['map'] | null = null;
     private lightMapGeneration = -1;
     /** 上一幀的真實時間（秒）；外觀內插用 */
@@ -334,12 +338,20 @@ export class Render3D {
         this.applyFxTone(fxToneQuery === null ? R3D_FX_TONE.DEFAULT_ON : fxToneQuery !== R3D_FX_TONE.QUERY_OFF);
         this.backend.setHueCurve(new URLSearchParams(search).get(R3D_TONE_CURVE.QUERY_KEY) === R3D_TONE_CURVE.QUERY_HUE);
         this.lighting.setMood(readLightMood(search));
-        this.backdrop = createBackdrop3D(this.scene, search);
+        // 預設關的提案（last-mile §4、§6）：P2 鏡頭拉近、P5 移軸景深＋近黑背景、P6 飄落、P7 網點
+        const params = new URLSearchParams(search);
+        const P = R3D_POST_PROPOSALS;
+        const tiltShift = params.get(P.TILT.QUERY_KEY) === P.TILT.QUERY_ON;
+        setDirectorFraming(params.get(DIRECTOR_CLOSE.QUERY_KEY) === DIRECTOR_CLOSE.QUERY_CLOSE);
+        this.backend.setPostExtras({ tiltShift, halftone: params.get(P.DOTS.QUERY_KEY) === P.DOTS.QUERY_ON });
+        this.ambientFall = createAmbientFall(this.scene, search);
+        this.backdrop = tiltShift ? null : createBackdrop3D(this.scene, search);
         this.eventLights = createEventLights(this.scene, search);
         this.bridgeCapture = new BridgeCapture(this.eventLights?.candidates);
         this.biomeLook = new BiomeLook({
             scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend, obstacles: this.bridge, backdrop: this.backdrop,
         });
+        if (tiltShift) this.biomeLook.setBackgroundOverride(P.TILT.BACKGROUND);
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
         this.scene.add(this.lighting.group, this.terrain.group, this.obstacleModels.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
@@ -365,6 +377,8 @@ export class Render3D {
     public dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
+        // 導播的拉近下限是模組層級的設定：3D 卸載後回到預設，不留給 2D
+        setDirectorFraming(false);
         if (typeof window !== 'undefined') {
             window.removeEventListener('pagehide', this.handlePageHide);
         }
@@ -524,6 +538,7 @@ export class Render3D {
         this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
         this.terrain.setCoverTime(battleTime);
         this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
+        this.ambientFall?.sync(engine.currentScene.textureType, this.terrain.center, this.terrain.radius, realTime);
         this.obstacleModels.setExtras(this.setDress.sync(engine.currentScene.textureType, engine.map, engine.mapConfig, lH > lW ? 'BACK_BEHIND' : 'BACK_SIDE', realTime));
         this.obstacleModels.sync(pipeline.worldOps, engine.mapConfig, engine.map);
         this.reveal.begin();

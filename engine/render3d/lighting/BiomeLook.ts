@@ -70,10 +70,16 @@ export class BiomeLook {
     private key: BiomeKey | null = null;
     /** 內插進度 0～1；1＝已經是目標 */
     private blend = 1;
+    private backgroundOverride: number | null = null;
 
     constructor(private readonly targets: LookTargets) {
         targets.scene.fog = this.fog;
         targets.scene.background = this.background;
+    }
+
+    /** 背景改用固定色（提案 P5 的近黑中性背景；sRGB 十六進位），null＝照群系表 */
+    public setBackgroundOverride(hex: number | null): void {
+        this.backgroundOverride = hex;
     }
 
     /** 目前的地形與內插進度（探針用） */
@@ -109,7 +115,8 @@ export class BiomeLook {
     }
 
     private apply(look: LookState): void {
-        this.background.copy(look.background);
+        if (this.backgroundOverride === null) this.background.copy(look.background);
+        else this.background.setHex(this.backgroundOverride);
         this.fog.color.copy(look.fogColor);
         this.fog.near = WorldSpace.focusDepth() + R3D_FOG.START;
         // 濃度 0＝沒有霧：整個拿掉，不把遠端設成無限遠（著色器裡會除出非數值）
