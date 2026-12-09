@@ -1,29 +1,35 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  GroundCover — 地被層：程序生成的草、蕨、花、菇、石           ║
-// ║  （RenderSpec §15，last-mile 4a 第二版）                     ║
+// ║  GroundCover — 地被層：草、三葉草、蕨、花、菇、卵石           ║
+// ║  （RenderSpec §15，last-mile 4a 第三版）                     ║
 // ║  職責：R3D_GROUND_COVER.BIOMES 登記的地形，每格在整個六角裡  ║
 // ║  撒候選點，世界座標的低頻雜訊決定哪裡是草甸、哪裡露土（成片、║
 // ║  跨格線），每種東西一個 InstancedMesh。                      ║
-// ║  上游：可放的格取 GroundDecor.groundCoverCells（路、障礙物以 ║
-// ║  外；離中心幾格、崖腳）；幾何取 coverShapes；TerrainMesh 在逐 ║
-// ║  格迴圈裡給每格的格頂位置（placeTile），崩塌中的格不給，該格 ║
-// ║  的東西跟著消失；單位腳點借 UnitPools.feet。                 ║
+// ║  上游：模型 R3D_GROUND_COVER.MODEL_FILE（tools/assets/       ║
+// ║  bake_ground_cover.py 從 Quaternius CC0 烘的 glb，節點名＝   ║
+// ║  種類表的 model）與嵌在裡面的圖集（葉卡帶透明度）；可放的格 ║
+// ║  取 GroundDecor.groundCoverCells；TerrainMesh 在逐格迴圈裡給 ║
+// ║  每格的格頂位置（placeTile），崩塌中的格不給；單位腳點借     ║
+// ║  UnitPools.feet。                                            ║
 // ║  [ARCH] 每個實例歸屬它站的那一格（高度一定對）。崖邊（往下落 ║
-// ║  差超過 EDGE_DROP_PX 的邊）那一側的點往格心縮。               ║
-// ║  [ARCH] 頂點著色器：風搖（aCoverSway＝高度 × 幅度）、單位腳點 ║
-// ║  附近壓扁（SQUASH）；時間是戰鬥時間（暫停或凍結時不動）。     ║
-// ║  片段：aCoverGlow × 底色當自發光（森林全 0）。                ║
+// ║  差超過 EDGE_DROP_PX 的邊）那一側的點往格心縮。placeTile 回  ║
+// ║  這格的草量（0～1），TerrainMesh 拿去把頂面往草色靠、格線淡化。║
+// ║  [ARCH] 材質：一張圖集、alphaTest（有 MSAA 時 alpha to       ║
+// ║  coverage）、雙面；背面不翻法線（葉卡兩面同受光）。頂點著色器║
+// ║  風搖（aCoverSway＝高度 × 幅度）、單位腳點附近壓扁；時間是戰 ║
+// ║  鬥時間。片段：aCoverGlow × 底色當自發光（森林全 0）。        ║
 // ║  [ARCH] 受影不投影；寫深度、不畫在單位畫過的像素上（模板同   ║
 // ║  GroundDecor），所以不會讓單位出現被擋住的剪影。             ║
-// ║  renderOrder 在單位之後、剪影之前。五個網格共用一個材質。    ║
-// ║  [ARCH] 載入與暖機（ADR 0041）：沒有模型檔，不必等；         ║
-// ║  createWarmupMesh 用一個帶齊屬性的佔位三角形配同一個材質。   ║
-// ║  幾何位元組記進 LoadLedger（GROUND_COVER_LEDGER_OWNER）。    ║
+// ║  renderOrder 在單位之後、剪影之前。全部種類共用一個材質。    ║
+// ║  [ARCH] 載入與暖機（ADR 0041）：preload() 在開門前要模型與   ║
+// ║  嵌在 glb 裡的圖集；圖集到了才掛上 map（暖機在載入之後，編的 ║
+// ║  就是正式那支），Render3D 在載入窗內先上傳它（復原時重傳）。 ║
+// ║  幾何與圖集位元組記進 LoadLedger。                           ║
 // ║  [ARCH] 實例在第一次 begin（知道版面與地圖高度）時一次生成。 ║
 // ║  格頂高度與順序都沒變的幀不重傳實例緩衝。                    ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshLambertMaterial, NotEqualStencilFunc, Quaternion, Vector2, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshLambertMaterial, NotEqualStencilFunc, Quaternion, Vector2, Vector3, type Mesh, type MeshStandardMaterial, type Texture } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HEX_SIZE, MAP_GENERATION } from '../../../../constants';
 import { R3D_GROUND_COVER, R3D_STENCIL, R3D_UNIT_POOLS, type R3dCoverBiome, type R3dCoverSpecies } from '../../../../constants/render3d';
 import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
@@ -32,7 +38,7 @@ import { computeEdgeDrops } from '../../../renderers/grid/GridCache';
 import type { MapConfig } from '../../../utils';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { WorldSpace } from '../../WorldSpace';
-import { buildCoverShape, COVER_GLOW_ATTR } from './coverShapes';
+import { pullTowardLuma } from '../vertexColor';
 import type { CoverCellTraits } from './GroundDecor';
 import { tileCorners } from './tileCorners';
 
@@ -41,6 +47,10 @@ export const GROUND_COVER_LEDGER_OWNER = 'groundCover';
 /** 單位之後（0）、被擋住剪影（R3D_UNIT.XRAY_RENDER_ORDER＝2）之前：單位先寫好模板 */
 const COVER_RENDER_ORDER = 1;
 const SWAY_ATTR = 'aCoverSway';
+const COVER_GLOW_ATTR = 'aCoverGlow';
+/** 圖集一個像素 4 位元組，加 mipmap 約多三分之一 */
+const TEXEL_BYTES = 4;
+const MIP_FACTOR = 4 / 3;
 const TWO_PI = Math.PI * 2;
 const MATRIX_SIZE = 16;
 const COLOR_SIZE = 3;
@@ -102,22 +112,54 @@ function placeholderGeometry(): BufferGeometry {
     g.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
     g.setAttribute('normal', new Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
     g.setAttribute('color', new Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
+    g.setAttribute('uv', new Float32BufferAttribute([0, 0, 0, 0, 0, 0], 2));
     g.setAttribute(SWAY_ATTR, new Float32BufferAttribute([0, 0, 0], 1));
     g.setAttribute(COVER_GLOW_ATTR, new Float32BufferAttribute([0, 0, 0], 1));
     return g;
 }
 
-/** 一種東西的幾何：造形 × 風搖量 × 這一種的發光倍率 */
-function speciesGeometry(species: R3dCoverSpecies, seed: number): BufferGeometry {
-    const g = buildCoverShape(species.shape, species.colors, seed);
-    const pos = g.getAttribute('position');
-    const glow = g.getAttribute(COVER_GLOW_ATTR);
-    const sway = new Float32Array(pos.count);
-    for (let v = 0; v < pos.count; v++) {
-        sway[v] = Math.max(0, pos.getY(v)) * species.sway;
-        glow.setX(v, glow.getX(v) * (species.glow ?? 0));
+/** glb 的一個節點 → 底在 0、高正規化成 1、水平置中；法線往上彎（葉卡和地面同受光） */
+function normalisedGeometry(mesh: Mesh): BufferGeometry | null {
+    const g = mesh.geometry.clone();
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
+    g.computeBoundingBox();
+    const box = g.boundingBox;
+    const height = box ? box.max.y - box.min.y : 0;
+    if (!box || !(height > 0) || !g.getAttribute('uv') || !g.getAttribute('color')) return null;
+    g.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+    g.scale(1 / height, 1 / height, 1 / height);
+    const n = g.getAttribute('normal');
+    const v = new Vector3();
+    for (let i = 0; i < n.count; i++) {
+        v.set(n.getX(i), n.getY(i) + R3D_GROUND_COVER.NORMAL_UP, n.getZ(i)).normalize();
+        n.setXYZ(i, v.x, v.y, v.z);
     }
+    return g;
+}
+
+/** 一種東西的幾何：模型 × 這一種的降彩度與乘色、風搖量、發光 */
+function speciesGeometry(species: R3dCoverSpecies, base: BufferGeometry): BufferGeometry {
+    const g = base.clone();
+    const pos = g.getAttribute('position');
+    const color = g.getAttribute('color');
+    const rgb = new Float32Array(pos.count * 3);
+    const sway = new Float32Array(pos.count);
+    const tint = new Color(species.tint).multiplyScalar(species.gain ?? 1);
+    for (let v = 0; v < pos.count; v++) {
+        // 根暗尖亮：正規化後高度 0..1
+        const shade = R3D_GROUND_COVER.ROOT_SHADE + (1 - R3D_GROUND_COVER.ROOT_SHADE) * Math.min(1, Math.max(0, pos.getY(v)));
+        rgb[v * 3] = color.getX(v);
+        rgb[v * 3 + 1] = color.getY(v);
+        rgb[v * 3 + 2] = color.getZ(v);
+        pullTowardLuma(rgb, v * 3, species.chroma);
+        rgb[v * 3] *= tint.r * shade;
+        rgb[v * 3 + 1] *= tint.g * shade;
+        rgb[v * 3 + 2] *= tint.b * shade;
+        sway[v] = Math.max(0, pos.getY(v)) * species.sway;
+    }
+    g.setAttribute('color', new BufferAttribute(rgb, 3));
     g.setAttribute(SWAY_ATTR, new Float32BufferAttribute(sway, 1));
+    g.setAttribute(COVER_GLOW_ATTR, new Float32BufferAttribute(new Float32Array(pos.count).fill(species.glow ?? 0), 1));
     return g;
 }
 
@@ -130,6 +172,8 @@ function geometryBytes(geometry: BufferGeometry): number {
 function createMaterial(uniforms: CoverUniforms): MeshLambertMaterial {
     const material = new MeshLambertMaterial({
         vertexColors: true,
+        alphaTest: R3D_GROUND_COVER.ALPHA_TEST,
+        side: DoubleSide,
         stencilWrite: true,
         stencilWriteMask: 0,
         stencilFunc: NotEqualStencilFunc,
@@ -168,6 +212,8 @@ uniform int uCoverFeetCount;`)
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', `#include <common>
 varying float vCoverGlow;`)
+            .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+    normal = normalize(vNormal);`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
     totalEmissiveRadiance += diffuseColor.rgb * vCoverGlow;`);
     };
@@ -194,7 +240,12 @@ export class GroundCover {
         uCoverFeet: { value: Array.from({ length: R3D_UNIT_POOLS.MAX }, () => new Vector2()) },
         uCoverFeetCount: { value: 0 },
     };
-    private readonly material = createMaterial(this.uniforms);
+    private readonly material: MeshLambertMaterial;
+    private readonly loader = new GLTFLoader();
+    /** 模型（節點名 → 正規化後的幾何，常駐）與圖集到了沒 */
+    private readonly bases = new Map<string, BufferGeometry>();
+    private loads: Promise<void>[] | null = null;
+    private assetBytes = 0;
     private ledgerBytes = 0;
     private group: Group | null = null;
     private meshes: CoverMesh[] = [];
@@ -218,17 +269,75 @@ export class GroundCover {
     private readonly rotation = new Quaternion();
     private readonly scale = new Vector3();
 
-    constructor(private readonly ledger: LoadLedger | null = null) {}
+    constructor(private readonly ledger: LoadLedger | null = null) {
+        // 圖集嵌在 glb 裡（材質 0 的底色貼圖），載入後才掛上 map；暖機在開門前、載入之後，編到的就是最終的程式
+        this.material = createMaterial(this.uniforms);
+    }
 
-    /** 沒有模型檔，開門前不必等 */
+    /** 圖集貼圖（載入後才有）：Render3D 在載入窗內先上傳，開門後不算穩態上傳 */
+    public get atlasTexture(): Texture | null {
+        return this.material.map;
+    }
+
+    /** 開門前要等的載入：模型與嵌在裡面的圖集（只要一次） */
     public preload(): Promise<void>[] {
-        return [];
+        if (this.loads) return this.loads;
+        const models = new Promise<void>((resolve) => {
+            this.loader.load(
+                `${import.meta.env.BASE_URL}${R3D_GROUND_COVER.DIR}${R3D_GROUND_COVER.MODEL_FILE}`,
+                (gltf) => {
+                    gltf.scene.traverse((o) => {
+                        const mesh = o as Mesh;
+                        if (!mesh.isMesh) return;
+                        const source = mesh.material as MeshStandardMaterial;
+                        if (source.map && !this.material.map) {
+                            this.material.map = source.map;
+                            this.material.needsUpdate = true;
+                            const image = source.map.image as { width?: number; height?: number };
+                            this.addAssetBytes((image.width ?? 0) * (image.height ?? 0) * TEXEL_BYTES * MIP_FACTOR);
+                        }
+                        source.dispose();
+                        const g = normalisedGeometry(mesh);
+                        mesh.geometry.dispose();
+                        if (!g) return;
+                        this.bases.set(mesh.name, g);
+                        this.addAssetBytes(geometryBytes(g));
+                    });
+                    resolve();
+                },
+                undefined,
+                () => { this.fail(R3D_GROUND_COVER.MODEL_FILE); resolve(); },
+            );
+        });
+        this.loads = [models];
+        return this.loads;
     }
 
-    /** 這個地形有登記（沒有就退回小物件精靈） */
+    /** 這個地形有登記、模型與圖集都到了（沒有就退回小物件精靈） */
     public isReady(biome: TerrainAmbienceBiome): boolean {
-        return R3D_GROUND_COVER.BIOMES[biome] !== undefined;
+        const config = R3D_GROUND_COVER.BIOMES[biome];
+        if (!config) return false;
+        return this.material.map !== null && config.species.every((s) => this.bases.has(s.model));
     }
+
+    private failed = false;
+
+    private fail(file: string): void {
+        this.failed = true;
+        console.warn(`[r3d] ground cover asset ${file} failed`);
+    }
+
+    private addAssetBytes(bytes: number): void {
+        this.assetBytes += bytes;
+        this.ledger?.add(GROUND_COVER_LEDGER_OWNER, bytes);
+    }
+
+    /** 草甸格頂面要乘的色（線性；按草量從白內插過去），沒有地被層的地形是白 */
+    public get groundTint(): Color {
+        return this.tintColor;
+    }
+
+    private readonly tintColor = new Color(1, 1, 1);
 
     /**
      * 換地圖或換地形時重建：幾何先建好，實例等第一次 begin（知道版面）才生成。
@@ -240,6 +349,7 @@ export class GroundCover {
         if (!config) return null;
         this.config = config;
         this.biome = biome;
+        this.tintColor.setRGB(config.GROUND_TINT[0], config.GROUND_TINT[1], config.GROUND_TINT[2]);
         this.cells = cells;
         this.heightPx = heightPx;
         this.group = new Group();
@@ -321,11 +431,12 @@ export class GroundCover {
                 counts[species]++;
             }
             if (list.length) this.items.set(cell.key, list);
-            this.shades.set(cell.key, 1 - (1 - C.GROUND_SHADE) * (list.length / C.CANDIDATES));
+            this.shades.set(cell.key, list.length / C.CANDIDATES);
         }
         let bytes = 0;
         this.meshes = config.species.map((s, k) => {
-            const geometry = speciesGeometry(s, config.SEED + k * COVER_SEED_STRIDE);
+            const base = this.bases.get(s.model);
+            const geometry = base ? speciesGeometry(s, base) : placeholderGeometry();
             bytes += geometryBytes(geometry);
             const mesh = new CoverMesh(geometry, this.material, Math.max(1, counts[k]));
             this.group?.add(mesh);
@@ -340,11 +451,11 @@ export class GroundCover {
 
     /**
      * TerrainMesh 逐格呼叫：站著的格才給（崩塌中的格不畫）。
-     * @returns 這格頂面的壓暗倍率（草甸下的接觸陰影；沒有東西是 1）
+     * @returns 這格的草量（留下的點 ÷ 候選數，0～1）：TerrainMesh 把頂面往草色靠、格線淡化
      */
     public placeTile(key: number, top: Vector3): number {
         const list = this.meshes.length ? this.items.get(key) : undefined;
-        if (!list) return 1;
+        if (!list) return 0;
         let last = this.lastTile.get(key);
         let changed = this.forceWrite || !last || last.y !== top.y;
         if (!last) {
@@ -372,7 +483,7 @@ export class GroundCover {
             }
             this.drawn[item.species] = at + 1;
         }
-        return this.shades.get(key) ?? 1;
+        return this.shades.get(key) ?? 0;
     }
 
     public end(): void {
@@ -417,7 +528,7 @@ export class GroundCover {
     public info(): { drawn: number; bySpecies: Record<string, number>; cells: number } {
         const bySpecies: Record<string, number> = {};
         this.meshes.forEach((m, k) => {
-            const shape = this.config?.species[k].shape ?? String(k);
+            const shape = this.config?.species[k].model ?? String(k);
             bySpecies[shape] = (bySpecies[shape] ?? 0) + m.count;
         });
         return { drawn: this.meshes.reduce((n, m) => n + m.count, 0), bySpecies, cells: this.items.size };
@@ -448,6 +559,11 @@ export class GroundCover {
 
     public dispose(): void {
         this.release();
+        for (const g of this.bases.values()) g.dispose();
+        this.bases.clear();
+        this.ledger?.remove(GROUND_COVER_LEDGER_OWNER, this.assetBytes);
+        this.assetBytes = 0;
+        this.material.map?.dispose();
         this.material.dispose();
     }
 }

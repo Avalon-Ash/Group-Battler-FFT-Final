@@ -39,7 +39,7 @@
 // ║  G1 也用同一次暖機；借用的矩陣讓小物件和地塊一起移動。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
+import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Texture } from 'three';
 import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../../../../constants';
 import { R3D_EVENT_LIGHT, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
@@ -58,7 +58,7 @@ import type { EventLightCandidates } from '../../../renderers/bridge/EventLightC
 import { WorldSpace } from '../../WorldSpace';
 import { DECOR_TILE_ATTR, GROUND_DECOR_WARMUP_BIOME, GroundDecor, groundCoverCells, groundDecorField, type DecorFieldMap, type GroundDecorSource } from './GroundDecor';
 import { GroundCover, type CoverCell } from './GroundCover';
-import { TerrainShading } from './TerrainShading';
+import { TerrainShading, TILE_COVER_ATTR } from './TerrainShading';
 import { tileCorners } from './tileCorners';
 import type { LoadLedger } from '../../loading/LoadLedger';
 
@@ -205,6 +205,9 @@ export class TerrainMesh {
     private tileAttr: InstancedBufferAttribute | null = null;
     /** 每根柱子畫哪一組小物件（GroundDecor 借；地塊著色器不讀）；跟著 mesh 一起重建 */
     private decorAttr: InstancedBufferAttribute | null = null;
+    /** 每格的草量（地被層；格線著色器讀它淡化） */
+    private coverAttr: InstancedBufferAttribute | null = null;
+    private readonly coverTint = new Color();
     /** 群落擺法的地形：tileKey → 小物件組；null＝照舊版每格變體 */
     private decorField: Map<number, number> | null = null;
     /** 每根柱子六條邊的鄰格高度落差（場景單位；aDropA＝邊 0..2、aDropB＝邊 3..5）；跟著 mesh 一起重建 */
@@ -320,6 +323,11 @@ export class TerrainMesh {
     /** 地被層開門前的模型（開門前要等）；關著回空陣列 */
     public preloadCover(): Promise<void>[] {
         return this.cover?.preload() ?? [];
+    }
+
+    /** 地被層的圖集（載入後才有；Render3D 在載入窗內上傳、復原時重傳） */
+    public coverTexture(): Texture | null {
+        return this.cover?.atlasTexture ?? null;
     }
 
     /** 地被層的實例數（探針；關著回 null） */
@@ -445,14 +453,16 @@ export class TerrainMesh {
             const fade = op.z < 0 ? terrainFallFade(op.z) : 1;
             if (fade <= 0) continue;
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, op.th, this.position);
-            // 崩塌中的格不給地被層：小物件跟著那一格消失；回傳的是草甸下的頂面壓暗
-            const coverShade = op.z >= 0 && this.cover ? this.cover.placeTile(tileKey(op.tq, op.tr), this.position) : 1;
+            // 崩塌中的格不給地被層：小物件跟著那一格消失；回傳的是這格的草量（頂面往草色靠、格線淡化）
+            const coverAmount = op.z >= 0 && this.cover ? this.cover.placeTile(tileKey(op.tq, op.tr), this.position) : 0;
             this.scale.y = WorldSpace.heightLength(op.th) + R3D_TILE.BASE_DEPTH;
             mesh.setMatrixAt(drawn, this.matrix.compose(this.position, this.rotation, this.scale));
             // 每格固定的亮度雜訊（−1～1 × 幅度）；同一格每幀同值
             const noise = (floatXorHash2(op.tq, op.tr, R3D_TILE.TOP_JITTER_SEED) * 2 - 1) * this.jitter;
             const isRoad = this.roadKeys.has(tileKey(op.tq, op.tr));
-            this.tint.setScalar(fade * (1 + noise) * coverShade);
+            this.tint.setScalar(fade * (1 + noise));
+            if (coverAmount > 0 && this.cover) this.tint.multiply(this.coverTint.copy(NO_TINT).lerp(this.cover.groundTint, coverAmount));
+            this.coverAttr?.setX(drawn, coverAmount);
             if (isRoad) this.tint.multiply(this.roadTint);
             const rock = this.rockColorAt?.(op.tq, op.tr);
             if (rock != null) {
@@ -486,6 +496,7 @@ export class TerrainMesh {
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         if (this.tileAttr) this.tileAttr.needsUpdate = true;
         if (this.decorAttr) this.decorAttr.needsUpdate = true;
+        if (this.coverAttr) this.coverAttr.needsUpdate = true;
         if (this.dropAAttr) this.dropAAttr.needsUpdate = true;
         if (this.dropBAttr) this.dropBAttr.needsUpdate = true;
         if (this.decorAttr) this.decor?.syncFrom(mesh, this.decorAttr);
@@ -511,6 +522,9 @@ export class TerrainMesh {
         this.decorAttr = new InstancedBufferAttribute(new Float32Array(this.capacity), 1);
         this.decorAttr.setUsage(DynamicDrawUsage);
         geometry.setAttribute(DECOR_TILE_ATTR, this.decorAttr);
+        this.coverAttr = new InstancedBufferAttribute(new Float32Array(this.capacity), 1);
+        this.coverAttr.setUsage(DynamicDrawUsage);
+        geometry.setAttribute(TILE_COVER_ATTR, this.coverAttr);
         this.dropAAttr = new InstancedBufferAttribute(new Float32Array(this.capacity * DROP_ATTR_SIZE), DROP_ATTR_SIZE);
         this.dropAAttr.setUsage(DynamicDrawUsage);
         geometry.setAttribute('aDropA', this.dropAAttr);

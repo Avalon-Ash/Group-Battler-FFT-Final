@@ -186,6 +186,7 @@ Source models only. They live in `C:\Git\_asset_staging\assets3d\` (outside the 
 | `assets3d/kaykit_dungeon_remastered/` | KayKit Dungeon Remastered 1.0 | Kay Lousberg | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 | CC0 1.0 | Optional (Kay Lousberg) | 71 MB clone, 203 glb | 2026-10-18 |
 | `assets3d/kaykit_medieval_hexagon/` | KayKit Medieval Hexagon Pack 1.0 | Kay Lousberg | https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0 | CC0 1.0 | Optional (Kay Lousberg) | 95 MB clone, 221 models | 2026-10-18 |
 | `assets3d/kenney_nature_kit/` | Nature Kit 2.1 | Kenney (Kenney.nl) | https://kenney.nl/assets/nature-kit | CC0 1.0 | Optional (Kenney.nl) | 10.5 MB zip, 329 glb | 2026-10-18 |
+| `assets3d/quaternius_stylized_nature/` | Stylized Nature MegaKit (Standard) | Quaternius | https://opengameart.org/sites/default/files/stylized_nature_megakitstandard.zip | CC0 1.0 (`License_Standard.txt`) | No (Public Domain) | 104 MB zip, 68 glTF | 2026-12-09 |
 
 Redistribution note (KayKit): free for personal and commercial use; do not resell unmodified copies or claim them as your own. Rendered sprites are derivative game art, which is allowed.
 
@@ -210,6 +211,14 @@ Rendered by `tools/assets/blender/render_cc_body.py` (shared camera/toon setup i
 | `assets/cc_bodies/sheep-short.png` | Approved short-legged POLYMORPH sheep, four directions × four poses; no collar or faction tint. `render_status_art.py` → `pack_status_art.mjs`. | Scripted low-poly meshes (no external model) | project | own work | 2026-11-06 |
 | `assets/cc_bodies/status-effects.png` | Approved STUN, ROOT, BURN, POISON attachments, 21 original raster cells | Project status-art prototype | project | own work | 2026-11-06 |
 | `assets/cc_bodies/ice_block.webp` | FROZEN body (translucent hex ice cage around the unit) | Scripted low-poly meshes (no external model) | project | own work | 2026-10-30 |
+
+### 6.3 3D ground cover (2026-12-09, last-mile 4a v3)
+
+Baked by `tools/assets/bake_ground_cover.py` (minimal GLB writer; leaf/flower textures packed into one 512 atlas embedded in the GLB as material 0's base colour texture, other materials baked to vertex colour). Loaded by `engine/render3d/scene/terrain/GroundCover.ts` before the world gate opens.
+
+| Asset Path | Used for | Source models | Author | License | Added Date |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `assets/cover3d/cover.glb` | Forest ground cover (11 meshes + embedded 512 leaf/flower atlas) | Quaternius Stylized Nature MegaKit `Grass_Common_Short`, `Grass_Common_Tall`, `Grass_Wispy_Short`, `Clover_1`, `Clover_2`, `Fern_1`, `Flower_3_Group`, `Flower_4_Group`, `Mushroom_Common`, `Pebble_Round_1`, `Pebble_Round_3` | Quaternius | CC0 1.0 | 2026-12-09 |
 
 ## 6b. UI skill icon glyphs — WORKLOG §2 DE
 

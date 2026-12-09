@@ -63,22 +63,14 @@ function decorMeshes(terrain: TerrainMesh): InstancedMesh[] {
     return meshes;
 }
 
-describe('地被層（last-mile 4a 第二版）', () => {
-    it('登記的地形由地被層接手：站著的格長東西、每格不超過候選數，障礙物格不長，小物件精靈不畫', () => {
-        const key = HexUtils.key({ q: 1, r: 2 });
+describe('地被層（last-mile 4a 第三版）', () => {
+    it('模型與圖集還沒到（開門前預載沒跑）就退回小物件精靈，不建地被層', () => {
         const terrain = new TerrainMesh('', fakeSource());
-        terrain.setGroundDecor('FOREST', fakeMap({ mapKeys: new Set([key]) }));
+        terrain.setGroundDecor('FOREST', fakeMap());
         terrain.sync(frame(1, 2), cfg, []);
-        const n = coverCount(terrain);
-        expect(n).toBeGreaterThan(0);
-        expect(n).toBeLessThanOrEqual(R3D_GROUND_COVER.CANDIDATES);
-        expect(decorMeshes(terrain)).toHaveLength(0);
+        expect(coverCount(terrain)).toBe(0);
+        expect(decorMeshes(terrain)).toHaveLength(1);
         terrain.dispose();
-        const blocked = new TerrainMesh('', fakeSource());
-        blocked.setGroundDecor('FOREST', fakeMap({ mapKeys: new Set([key]), hasObstacle: () => true }));
-        blocked.sync(frame(1, 2), cfg, []);
-        expect(coverCount(blocked)).toBe(0);
-        blocked.dispose();
     });
 });
 

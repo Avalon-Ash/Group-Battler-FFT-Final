@@ -27,7 +27,7 @@
 
 import { Color, Vector2, Vector3, type Material, type MeshLambertMaterial } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
@@ -102,6 +102,9 @@ vec3 r3dGroundDetail(vec3 base, vec2 local, int variant) {
 }
 `;
 
+/** 每格草量的 instance 屬性（TerrainMesh 寫、格線片段讀） */
+export const TILE_COVER_ATTR = 'aTileCover';
+
 const COMMON_VERTEX = /* glsl */ `
 #include <common>
 attribute vec3 aTile;
@@ -109,7 +112,9 @@ attribute float aEdge;
 attribute float aFace;
 attribute vec3 aDropA;
 attribute vec3 aDropB;
+attribute float ${TILE_COVER_ATTR};
 uniform float uRimY;
+varying float vR3dCover;
 varying vec3 vR3dPos;
 varying vec4 vR3dLocal;
 varying vec4 vR3dMeta;
@@ -140,6 +145,7 @@ vR3dMeta = vec4(
     r3dFade
 );
 vR3dTile = aTile;
+vR3dCover = ${TILE_COVER_ATTR};
 vR3dDropA = aDropA;
 vR3dDropB = aDropB;
 `;
@@ -164,6 +170,9 @@ uniform float uSeamSide;
 uniform float uSeamSideDepth;
 uniform float uSeamRim;
 uniform float uSeamRimFrom;
+uniform float uRimCoverFade;
+uniform vec3 uRimToTop;
+varying float vR3dCover;
 uniform vec3 uPatTint;
 uniform float uPatScale;
 uniform float uPatAmp;
@@ -389,7 +398,10 @@ outgoingLight = max(outgoingLight, uShadowFloor * diffuseColor.rgb * vR3dMeta.w)
 
 const RIM_FRAGMENT = /* glsl */ `
 #include <color_fragment>
-float r3dSeam = 1.0 - uSeamRim * smoothstep(uSeamRimFrom, 1.0, vR3dLocal.z);
+// 草甸格的格線退到背景（地被層的草量 × R3D_GROUND_COVER.RIM_FADE；只減格線那一項，崖腳暗角照舊）
+float r3dCoverFade = vR3dCover * uRimCoverFade;
+diffuseColor.rgb *= mix(vec3(1.0), uRimToTop, r3dCoverFade);
+float r3dSeam = 1.0 - uSeamRim * smoothstep(uSeamRimFrom, 1.0, vR3dLocal.z) * (1.0 - r3dCoverFade);
 if (uCliffAo > 0.0 && vR3dLocal.w < -uDropMin) {
     float riseAmt = smoothstep(uDropMin, uDropFull, -vR3dLocal.w);
     r3dSeam *= 1.0 - riseAmt * uCliffAo;
@@ -397,9 +409,15 @@ if (uCliffAo > 0.0 && vR3dLocal.w < -uDropMin) {
 diffuseColor.rgb *= r3dSeam;
 `;
 
+/** 草甸格的倒角：法線往世界正上方拉（受光的亮邊和格內一樣亮）；底色往頂面色靠、自發光淡掉見 RIM_FRAGMENT／RIM_EMISSIVE（草量 × RIM_FADE） */
+const RIM_NORMAL = /* glsl */ `
+#include <normal_fragment_begin>
+normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), vR3dCover * uRimCoverFade));
+`;
+
 const RIM_EMISSIVE = /* glsl */ `
 #include <emissivemap_fragment>
-totalEmissiveRadiance *= r3dSeam;
+totalEmissiveRadiance *= r3dSeam * (1.0 - r3dCoverFade);
 `;
 
 /** 三個材質共用的 uniform（值只在 setLook、setEdgeNormals 與建構時寫） */
@@ -415,6 +433,9 @@ interface TileUniforms {
     uSeamSideDepth: Uniform<number>;
     uSeamRim: Uniform<number>;
     uSeamRimFrom: Uniform<number>;
+    uRimCoverFade: Uniform<number>;
+    /** 頂面色 ÷ 倒角色（草甸格的倒角往頂面色靠） */
+    uRimToTop: Uniform<Color>;
     uPatTint: Uniform<Color>;
     uPatScale: Uniform<number>;
     uPatAmp: Uniform<number>;
@@ -496,6 +517,8 @@ export class TerrainShading {
             uSeamSideDepth: { value: R3D_TILE.SEAM_SIDE_DEPTH },
             uSeamRim: { value: R3D_TILE.SEAM_RIM },
             uSeamRimFrom: { value: R3D_TILE.SEAM_RIM_FROM },
+            uRimCoverFade: { value: R3D_GROUND_COVER.RIM_FADE },
+            uRimToTop: { value: new Color(1, 1, 1) },
             uPatTint: { value: new Color(1, 1, 1) },
             uPatScale: { value: 1 },
             uPatAmp: { value: 0 },
@@ -597,7 +620,7 @@ export class TerrainShading {
             let frag = shader.fragmentShader
                 .replace('#include <common>', common)
                 .replace('#include <color_fragment>', fragment);
-            if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE);
+            if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE).replace('#include <normal_fragment_begin>', RIM_NORMAL);
             if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE);
             frag = frag.replace('#include <envmap_fragment>', UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR));
             shader.fragmentShader = frag;
@@ -612,6 +635,7 @@ export class TerrainShading {
         ratio(u.uTintMid.value, look.tileSideMid, look.tileSide);
         ratio(u.uTintLow.value, look.tileSideLow, look.tileSide);
         ratio(u.uPatTint.value, look.tilePattern, look.tileTop);
+        ratio(u.uRimToTop.value, look.tileTop, look.tileRim);
         u.uPatScale.value = look.patScale;
         u.uPatAmp.value = look.patAmp;
         u.uPatCells.value = look.patCells;

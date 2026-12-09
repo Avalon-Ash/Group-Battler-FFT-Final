@@ -268,6 +268,16 @@ export class Render3D {
     private sourceScale = 1;
     private readonly viewCenter = { x: 0, y: 0 };
     private readonly scratch = new Vector3();
+    /** 在載入窗內上傳（UploadCounter 記成載入，不算穩態） */
+    private uploadInLoadWindow(texture: Texture): void {
+        this.uploads.beginLoad();
+        try {
+            this.backend.uploadTexture(texture);
+        } finally {
+            this.uploads.endLoad();
+        }
+    }
+
     /** 世界閘門狀態（ADR 0041 第 7 條，L2）：preload() 啟動一次、同一頁共等同一個 Promise */
     private preloadPromise: Promise<WorldGateReport> | null = null;
     private gateStartMs: number | null = null;
@@ -293,15 +303,10 @@ export class Render3D {
             this.uploads.noteRestore();
             this.bridgeTextures.invalidate();
             this.unitModels.invalidateAtlases();
+            const cover = this.terrain.coverTexture();
+            if (cover) this.backend.uploadTexture(cover);
         }, readBackendKnobs());
-        const uploadInLoadWindow = (texture: Texture): void => {
-            this.uploads.beginLoad();
-            try {
-                this.backend.uploadTexture(texture);
-            } finally {
-                this.uploads.endLoad();
-            }
-        };
+        const uploadInLoadWindow = (texture: Texture): void => this.uploadInLoadWindow(texture);
         const uploadUnitAtlas = (texture: Texture): void => {
             if (this.gateOpen) this.requiredUploadsAfterOpen++;
             uploadInLoadWindow(texture);
@@ -407,6 +412,8 @@ export class Render3D {
             // 小物件的圖先好，暖機才編得到有貼圖的那支著色器
             // 圖集卡住也照常開門（小物件不畫，載好後 revision 變了再建）
             await settleWithTimeout([obstacleSpriteStore.readyPromise, ...this.obstacleModels.preload(), ...this.terrain.preloadCover()], R3D_LOAD.GATE_TIMEOUT_MS);
+            const coverAtlas = this.terrain.coverTexture();
+            if (coverAtlas) this.uploadInLoadWindow(coverAtlas);
             if (engine) this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
             this.disposeWarmupMaterials = await warmupShaders({
                 scene: this.scene,
