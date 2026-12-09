@@ -447,6 +447,15 @@ async function measureShading(buf, plan) {
         topMean: round1(topMean), litSamples: plan.lit.length, darkSamples: plan.dark.length, litLuma: round1(lit), darkLuma: round1(dark),
         sideRatio: dark > 0 ? Math.round((lit / dark) * 100) / 100 : Infinity,
         topStdTiles: stds.length, topStd: round1(stds.reduce((a, b) => a + b, 0) / Math.max(1, stds.length)),
+        // 畫面色（2.5D 對齊用；tools/render3d/gen-biome-palette.mjs 讀它寫 data/terrain/biomePalette.generated.ts）
+        palette: {
+            top: meanRgb(plan.topPatches, LUMA_PATCH).map(Math.round),
+            sideLit: meanRgb(plan.lit, SIDE_PATCH).map(Math.round),
+            sideDark: meanRgb(plan.dark, SIDE_PATCH).map(Math.round),
+            rim: meanRgb(plan.rim, 0).map(Math.round),
+            skyTop: meanRgb(BG_SAMPLE_UV.slice(0, 2).map(([u, v]) => ({ x: u * info.width, y: v * info.height })), BG_PATCH).map(Math.round),
+            skyMid: meanRgb(BG_SAMPLE_UV.slice(2).map(([u, v]) => ({ x: u * info.width, y: v * info.height })), BG_PATCH).map(Math.round),
+        },
     };
 }
 
@@ -771,7 +780,9 @@ async function checkShadow(biome) {
     return result;
 }
 
-const report = { state, viewport: VIEWPORT, constrained, biomes: {}, transition: {} };
+// paletteSourceHash：拍這一趟時群系表的雜湊（data/terrain/biomePalette.ts；產生器寫進生成檔，測試比對）
+const paletteSourceHash = await page.evaluate(async () => (await import('/data/terrain/biomePalette.ts')).biomePaletteSourceHash());
+const report = { state, viewport: VIEWPORT, constrained, paletteSourceHash, biomes: {}, transition: {} };
 const DPR = await page.evaluate(() => window.devicePixelRatio);
 const coarse = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches);
 if (coarse !== constrained) failures.push(`pointer: coarse is ${coarse} but --constrained is ${constrained} (shadow map size and radius would be the wrong set)`);

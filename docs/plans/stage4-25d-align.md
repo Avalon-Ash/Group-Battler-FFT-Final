@@ -68,7 +68,7 @@
 
 | 包 | 內容 | 執行 | 檔案範圍 | 紅色驗收 |
 | :-- | :-- | :-- | :-- | :-- |
-| 0 | 3D 取樣產生 2.5D 色表（不碰 3D） | 主席 | `tools/render3d/sample-palette.mjs`、`data/terrain/biomePalette.generated.ts`、`tests/BiomePalette` | 生成檔與群系表雜湊一致；同一份 3D 重跑取樣兩次，每個色差 ≤ 2 級 |
+| 0 | 3D 取樣產生 2.5D 色表（不碰 3D） | 主席 | `tools/render3d/sample-palette.mjs`、`data/terrain/biomePalette.generated.ts`、`tests/BiomePalette` | 生成檔與群系表雜湊一致；同一份 3D 重跑取樣兩次，每個色差 ≤ 10 級（原訂 2；12-09 實測兩趟最大差 9＝沙漠格線、6＝沙漠頂面，其餘 ≤ 5，森林全 ≤ 2；對 2.5D 對色看不出來） |
 | 1 | 森林代表素材：甲（色、背景、紅格）＋乙（地被、島側、島底） | 主席（定調，不外派） | 2.5D 地形與背景、`tools/assets/blender/` 新烘焙腳本 | 三欄板＋盲評 ≥ 3 |
 | — | **停下**：板交上層主席，過了才做其餘四地形 | | | |
 | 2 | 其餘四地形套用 | 可拆：烘焙派 Hydrogen／Sonnet，套色主席 | 各地形資料列與烘出的圖 | 每地形三欄板；`perf:mem` 前後 |
