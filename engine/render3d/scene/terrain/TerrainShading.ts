@@ -161,9 +161,14 @@ vR3dDropB = aDropB;
 export const GLOW_FALL_GLSL = /* glsl */ `
 uniform vec4 uGlowFall;
 uniform float uGlowFallMin;
+// 0＝戰場內圈（FROM 以內）、1＝外圈（TO 以外）；沒接 uniform 時回 1
+float r3dOuterT(vec3 p) {
+    if (uGlowFall.w <= uGlowFall.z) return 1.0;
+    return smoothstep(uGlowFall.z, uGlowFall.w, length(p.xz - uGlowFall.xy));
+}
 float r3dGlowFall(vec3 p) {
-    if (uGlowFallMin >= 1.0 || uGlowFall.w <= uGlowFall.z) return 1.0;
-    return mix(1.0, uGlowFallMin, smoothstep(uGlowFall.z, uGlowFall.w, length(p.xz - uGlowFall.xy)));
+    if (uGlowFallMin >= 1.0) return 1.0;
+    return mix(1.0, uGlowFallMin, r3dOuterT(p));
 }
 `;
 
@@ -188,6 +193,7 @@ uniform float uSeamSideDepth;
 uniform float uSeamRim;
 uniform float uSeamRimFrom;
 uniform float uRimCoverFade;
+uniform float uRimCoverFadeCenter;
 uniform vec3 uRimToTop;
 varying float vR3dCover;
 uniform vec3 uPatTint;
@@ -204,6 +210,8 @@ uniform vec4 uZoneShade;
 uniform vec4 uZoneLip;
 uniform vec3 uZoneGlow;
 ${GLOW_FALL_GLSL}
+// 草甸格的格線淡化量（草量 × RIM_FADE；內圈換 RIM_FADE_CENTER）
+float r3dRimFade(vec3 p) { return vR3dCover * mix(uRimCoverFadeCenter, uRimCoverFade, r3dOuterT(p)); }
 uniform vec2 uZoneQuoin;
 uniform vec3 uSideToTop;
 uniform vec3 uShadowFloor;
@@ -493,7 +501,7 @@ outgoingLight = max(outgoingLight, uShadowFloor * diffuseColor.rgb * vR3dMeta.w)
 const RIM_FRAGMENT = /* glsl */ `
 #include <color_fragment>
 // 草甸格的格線退到背景（地被層的草量 × R3D_GROUND_COVER.RIM_FADE；只減格線那一項，崖腳暗角照舊）
-float r3dCoverFade = vR3dCover * uRimCoverFade;
+float r3dCoverFade = r3dRimFade(vR3dPos);
 diffuseColor.rgb *= mix(vec3(1.0), uRimToTop, r3dCoverFade);
 float r3dSeam = 1.0 - uSeamRim * smoothstep(uSeamRimFrom, 1.0, vR3dLocal.z) * (1.0 - r3dCoverFade);
 if (uCliffAo > 0.0 && vR3dLocal.w < -uDropMin) {
@@ -506,7 +514,7 @@ diffuseColor.rgb *= r3dSeam;
 /** 草甸格的倒角：法線往世界正上方拉（受光的亮邊和格內一樣亮）；底色往頂面色靠、自發光淡掉見 RIM_FRAGMENT／RIM_EMISSIVE（草量 × RIM_FADE） */
 const RIM_NORMAL = /* glsl */ `
 #include <normal_fragment_begin>
-normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), vR3dCover * uRimCoverFade));
+normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), r3dRimFade(vR3dPos)));
 `;
 
 /** 側面縫的自發光（虛空的符文縫；R3D_SIDE_ZONES.GLOW） */
@@ -535,6 +543,7 @@ interface TileUniforms {
     uSeamRim: Uniform<number>;
     uSeamRimFrom: Uniform<number>;
     uRimCoverFade: Uniform<number>;
+    uRimCoverFadeCenter: Uniform<number>;
     /** 頂面色 ÷ 倒角色（草甸格的倒角往頂面色靠） */
     uRimToTop: Uniform<Color>;
     uPatTint: Uniform<Color>;
@@ -634,6 +643,7 @@ export class TerrainShading {
             uSeamRim: { value: R3D_TILE.SEAM_RIM },
             uSeamRimFrom: { value: R3D_TILE.SEAM_RIM_FROM },
             uRimCoverFade: { value: R3D_GROUND_COVER.RIM_FADE },
+            uRimCoverFadeCenter: { value: R3D_GROUND_COVER.RIM_FADE_CENTER },
             uRimToTop: { value: new Color(1, 1, 1) },
             uZoneJoint: { value: new Vector4(1, 1, 0, 0) },
             uZoneShade: { value: new Vector4() },

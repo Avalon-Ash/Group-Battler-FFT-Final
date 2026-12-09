@@ -534,6 +534,8 @@ export interface R3dCoverSpecies {
     outer?: true;
     /** 中央戰鬥區（離中心 < CLEAR_CENTER_RADIUS）也長，縮成 CENTER_SCALE 倍；不寫＝中央不長 */
     center?: true;
+    /** 內圈（離中心 < R3D_GROUND_COVER.OUTER_RING 格）權重再乘這個值；不寫＝1。亮色小物在戰場內圈稀、外圈密（包 8 盲評：地被是背景） */
+    inner?: number;
     /** 成簇：另一層雜訊（種子＝這個值）高的地方權重放大到 CLUSTER_GAIN 倍、低的地方縮到 CLUSTER_FLOOR 倍 */
     cluster?: number;
     /** 成簇雜訊的波長（× 六角半徑）；不寫＝R3D_GROUND_COVER.CLUSTER_PATCH。越小、簇越小越分散 */
@@ -610,8 +612,10 @@ export const R3D_GROUND_COVER = {
     CLUSTER_EDGE: [0.5, 0.7] as const,
     /** 成簇雜訊的波長（× 六角半徑） */
     CLUSTER_PATCH: 1.6,
-    /** 草滿的格，格線（倒角壓暗）只剩 1 − RIM_FADE（按草量內插）：草地上格線退到背景，露土處照舊 */
-    RIM_FADE: 0.4,
+    /** 草滿的格，格線（倒角壓暗）只剩 1 − RIM_FADE（按草量內插）：草地上格線退到背景，露土處照舊。
+     *  戰場內圈（R3D_MOOD_GLOW_FALL 的 FROM 以內）改用 RIM_FADE_CENTER，到 TO 漸回 RIM_FADE：外圈草地安靜、內圈格線留給玩法 */
+    RIM_FADE: 0.6,
+    RIM_FADE_CENTER: 0.3,
     /** 風：擺動頻率（弧度／秒）、沿世界位置的相位變化（弧度／場景單位）、方向（場景 xz，單位向量） */
     WIND_FREQ: 1.6,
     WIND_PHASE: 0.9,
@@ -620,6 +624,8 @@ export const R3D_GROUND_COVER = {
     SQUASH_RADIUS: 0.85,
     SQUASH_SOFT: 0.3,
     SQUASH: 0.25,
+    /** 單位腳下（同一個壓扁權重）的地被亮度與自發光壓到這個倍數：圈與格線浮上來 */
+    UNDER_UNIT_DIM: 0.5,
     BIOMES: {
         FOREST: {
             species: [
@@ -665,7 +671,7 @@ export const R3D_GROUND_COVER = {
                 { model: 'grass_wispy', height: 10, weight: 0.32, chroma: 0.05, tint: 0xc8f0ff, gain: 1.7, sway: 0.15, center: true },
                 { model: 'grass_short', height: 9, weight: 0.2, chroma: 0.05, tint: 0xc0ecff, gain: 1.6, sway: 0.15, center: true },
                 { model: 'stone_flat', height: 1.5, weight: 0.5, chroma: 0, tint: 0xf4f8ff, gain: 1.1, sway: 0, widen: 3.5, edgeOnly: true },
-                { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.7, tint: 0xa8dcff, gain: 0.75, sway: 0, glow: 0.1, cluster: 0x7e1 },
+                { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.7, tint: 0xa8dcff, gain: 0.75, sway: 0, glow: 0.1, inner: 0.5, cluster: 0x7e1 },
                 { model: 'crystal', height: 15, weight: 0.03, chroma: 0.7, tint: 0x98d0ff, gain: 0.75, sway: 0, glow: 0.1, outer: true, cluster: 0x7e1 },
             ],
             fallback: 0,
@@ -697,10 +703,10 @@ export const R3D_GROUND_COVER = {
         VOID: {
             species: [
                 { model: 'grass_wispy', height: 9, weight: 0.3, chroma: 0.2, tint: 0x8070c0, gain: 0.8, sway: 0.15, center: true },
-                { model: 'mushroom', height: 6, weight: 0.06, chroma: 0, tint: 0xc0a0ff, gain: 1, sway: 0, glow: 0.3, cluster: 0x801 },
-                { model: 'stone_flat', height: 3, weight: 0.06, chroma: 0.2, tint: 0x6858a8, sway: 0, glow: 0.25, center: true },
-                { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.6, tint: 0xc898ff, gain: 0.8, sway: 0, glow: 0.2, cluster: 0x802 },
-                { model: 'crystal', height: 14, weight: 0.03, chroma: 0.6, tint: 0xb080ff, gain: 0.8, sway: 0, glow: 0.2, outer: true, cluster: 0x802 },
+                { model: 'mushroom', height: 6, weight: 0.06, chroma: 0, tint: 0xc0a0ff, gain: 1, sway: 0, glow: 0.2, inner: 0.5, cluster: 0x801 },
+                { model: 'stone_flat', height: 3, weight: 0.06, chroma: 0.2, tint: 0x6858a8, sway: 0, glow: 0.08, center: true },
+                { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.6, tint: 0xc898ff, gain: 0.8, sway: 0, glow: 0.2, inner: 0.5, cluster: 0x802 },
+                { model: 'crystal', height: 14, weight: 0.03, chroma: 0.6, tint: 0xb080ff, gain: 0.8, sway: 0, glow: 0.15, outer: true, cluster: 0x802 },
             ],
             fallback: 0,
             PATCH: 3.2,

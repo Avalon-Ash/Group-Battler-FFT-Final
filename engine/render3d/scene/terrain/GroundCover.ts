@@ -200,6 +200,7 @@ function createMaterial(uniforms: CoverUniforms, pools: PoolUniforms | null): Me
 attribute float ${SWAY_ATTR};
 attribute float ${COVER_GLOW_ATTR};
 varying float vCoverGlow;
+varying float vCoverDim;
 varying vec3 vCoverWorld;
 uniform float uCoverTime;
 uniform vec2 uCoverFeet[${R3D_UNIT_POOLS.MAX}];
@@ -218,6 +219,7 @@ uniform int uCoverFeetCount;`)
         coverSquash = min(coverSquash, mix(${glsl(C.SQUASH)}, 1.0, smoothstep(${glsl(squashIn)}, ${glsl(squashOut)}, d)));
     }
     transformed.y *= coverSquash;
+    vCoverDim = mix(${glsl(C.UNDER_UNIT_DIM)}, 1.0, (coverSquash - ${glsl(C.SQUASH)}) / ${glsl(1 - C.SQUASH)});
     float coverPhase = uCoverTime * ${glsl(C.WIND_FREQ)} + dot(coverOrigin, vec2(${glsl(C.WIND_PHASE)}));
     transformed.xz += vec2(${glsl(C.WIND_DIR[0])}, ${glsl(C.WIND_DIR[1])}) * sin(coverPhase) * ${SWAY_ATTR} * coverSquash;
 #ifdef USE_INSTANCING
@@ -228,6 +230,7 @@ uniform int uCoverFeetCount;`)
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', `#include <common>
 varying float vCoverGlow;
+varying float vCoverDim;
 varying vec3 vCoverWorld;
 uniform float uCoverPoolGain;
 ${UNIT_POOL_GLSL}${UNIT_POOL_CAPPED_GLSL}${FX_POOL_GLSL}${GLOW_FALL_GLSL}`)
@@ -235,6 +238,8 @@ ${UNIT_POOL_GLSL}${UNIT_POOL_CAPPED_GLSL}${FX_POOL_GLSL}${GLOW_FALL_GLSL}`)
     outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vCoverWorld, vec3(0.0, 1.0, 0.0)) + r3dFxPools(vCoverWorld, vec3(0.0, 1.0, 0.0))) * uCoverPoolGain;
 }
 #include <envmap_fragment>`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+    diffuseColor.rgb *= vCoverDim;`)
             .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
     normal = normalize(vNormal);`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -446,7 +451,7 @@ export class GroundCover {
                 config.species.forEach((s, k) => {
                     if (inCenter && !s.center) return;
                     if (s.edgeOnly && (!edgeCell || edgeUsed)) return;
-                    let w = s.weight * (s.outer && nearObstacle ? C.OBSTACLE_TALL_GAIN : 1);
+                    let w = s.weight * (s.outer && nearObstacle ? C.OBSTACLE_TALL_GAIN : 1) * (cell.ring < C.OUTER_RING ? s.inner ?? 1 : 1);
                     if (s.cluster !== undefined) w *= C.CLUSTER_FLOOR + (C.CLUSTER_GAIN - C.CLUSTER_FLOOR) * smoothstep(C.CLUSTER_EDGE[0], C.CLUSTER_EDGE[1], patchNoise(wx, wz, s.clusterPatch !== undefined ? s.clusterPatch * radius : clusterPatch, s.cluster));
                     const target = s.outer && !outer ? config.fallback : k;
                     weights[target] += w;
