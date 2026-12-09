@@ -105,17 +105,9 @@ export const R3D_POST = {
     MSAA_SAMPLES_CONSTRAINED: 0,
 } as const;
 
-/**
- * 特效亮部保色相（開案書 docs/plans/render-arch/fx-tone.md）：預設關（P1 沒過停下條件：彩度只往 2D 靠 0.013、
- * 最重回放每幀多畫平均 136 次；使用者 12-05 決定留程式、預設關），網址 `?fxtone=1` 開、`?fxtone=0` 關；
- * 執行時開關在 window.__R3D__.setFxTone（檢查 r3d:fxtone-check 在同一幀切換用）。
- */
-export const R3D_FX_TONE = {
-    QUERY_KEY: 'fxtone',
-    /** 網址上寫這個值＝關 */
-    QUERY_OFF: '0',
-    DEFAULT_ON: false,
-} as const;
+// 特效亮部保色相（開案書 docs/plans/render-arch/fx-tone.md）：開關、網址鍵（?fxtone=1）與預設值（關：P1 沒過停下條件，
+// 彩度只往 2D 靠 0.013、最重回放每幀多畫平均 136 次）在畫面選項正本表 constants/displayOptions.ts 的 fxTone（ADR 0049）。
+// 執行時開關在 window.__R3D__.setFxTone（r3d:fxtone-check 在同一幀切換用）。
 
 /**
  * 3D 的預警格（下一次縮圈那一圈；欄位同 constants/terrain.ts 的 GRID_OVERLAY.WARNING，那份是 2D 的）。
@@ -136,7 +128,7 @@ export const R3D_WARNING_LOOK = {
 
 /**
  * 整幀保色相的亮度曲線（last-mile 提案 P1 的試看開關，預設關）：`?tonecurve=hue` 讓每個像素都走 FxToneMapping 的
- * 保色相那條（同 R3D_FX_TONE 的曲線，但不讀特效權重、橋不必多畫權重）。使用者決定採不採用之前只是開關。
+ * 保色相那條（同特效亮部保色相 fxTone 的曲線，但不讀特效權重、橋不必多畫權重）。使用者決定採不採用之前只是開關。
  */
 export const R3D_TONE_CURVE = {
     QUERY_KEY: 'tonecurve',

@@ -30,7 +30,7 @@ export interface DisplayOptionDef {
     /** 切換後要重新載入頁面才生效 */
     readonly reload: boolean;
     /** 面板圖示（components/ui/icons 的 Icons 鍵）、英文短標、一行說明 */
-    readonly icon: 'World3d' | 'LowLight' | 'CloseCam' | 'TiltShift' | 'Particles' | 'Halftone';
+    readonly icon: 'World3d' | 'LowLight' | 'CloseCam' | 'TiltShift' | 'Particles' | 'Halftone' | 'FxTone';
     readonly label: string;
     readonly hint: string;
 }
@@ -51,6 +51,8 @@ export const DISPLAY_OPTIONS = {
     ambientFall: { query: 'fall', on: '1', off: OFF_VALUES, default: false, r3dOnly: true, reload: true, icon: 'Particles', label: 'PARTICLES', hint: '戰場上空的飄落粒子' },
     /** 網點後製（R3D_POST_PROPOSALS.DOTS） */
     halftone: { query: 'dots', on: '1', off: OFF_VALUES, default: false, r3dOnly: true, reload: false, icon: 'Halftone', label: 'HALFTONE', hint: '暗部網點後製' },
+    /** 特效亮部保色相（R3D_FX_TONE）：加法特效疊亮處不洗成白、留住色相；彩度檢查沒過、繪製會多，預設關（上層主席 12-09） */
+    fxTone: { query: 'fxtone', on: '1', off: OFF_VALUES, default: false, r3dOnly: true, reload: false, icon: 'FxTone', label: 'FX COLOR', hint: '特效亮部保留顏色，不洗成白' },
 } as const satisfies Record<string, DisplayOptionDef>;
 
 export type DisplayOptionKey = keyof typeof DISPLAY_OPTIONS;

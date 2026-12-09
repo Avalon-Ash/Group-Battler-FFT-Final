@@ -55,7 +55,7 @@ import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeomet
 import { RENDER_QUALITY } from '../../constants';
 import { R3D_FALLBACK, type DisplayOptionValues } from '../../constants/displayOptions';
 import { getDisplayOptions, onDisplayOptionsChange } from '../settings/DisplayOptions';
-import { R3D_BRIDGE, R3D_FX_TONE, R3D_LOAD, R3D_TONE_CURVE, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
+import { R3D_BRIDGE, R3D_LOAD, R3D_TONE_CURVE, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
@@ -179,7 +179,7 @@ interface Render3DProbe {
     setXrayVisible(visible: boolean): void;
     /** 障礙物擋住單位頭肩時局部淡出（RevealZones）開不開（檢查拍開與關的同一幀用；預設開） */
     setRevealVisible(visible: boolean): void;
-    /** 特效亮部保色相（R3D_FX_TONE）現在開不開；沒寫網址時看 R3D_FX_TONE.DEFAULT_ON（`?fxtone=1` 開、`?fxtone=0` 關） */
+    /** 特效亮部保色相現在開不開（畫面選項 fxTone：網址 > 已存 > 預設，`?fxtone=1` 開、`?fxtone=0` 關） */
     readonly fxTone: boolean;
     /** 執行時切換特效亮部保色相（檢查在同一個凍結幀拍開與關用）：橋的特效權重那一次繪製與色調映射一起開關 */
     setFxTone(on: boolean): void;
@@ -246,7 +246,7 @@ export class Render3D {
     private readonly reveal = new RevealZones();
     private revealEnabled = true;
     /** 特效亮部保色相開不開（建構時讀網址，探針 setFxTone 可改）；改它只經 applyFxTone */
-    private fxTone: boolean = R3D_FX_TONE.DEFAULT_ON;
+    private fxTone = false;
     /** 畫家橋整個跑不跑（記錄端、sync、提交）；只給量測用，預設跑 */
     private bridgeEnabled = true;
     /** 帶裁切的橋四邊形收縮到裁切區域外框：開不開、外擴幾個緩衝像素（量測探針可改，預設開、R3D_BRIDGE.CROP_MARGIN_BUFFER_PX） */
@@ -368,11 +368,9 @@ export class Render3D {
         this.updateSourceScale(getRenderDpr());
         this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal);
         const search = typeof location === 'undefined' ? '' : location.search;
-        const fxToneQuery = new URLSearchParams(search).get(R3D_FX_TONE.QUERY_KEY);
-        this.applyFxTone(fxToneQuery === null ? R3D_FX_TONE.DEFAULT_ON : fxToneQuery !== R3D_FX_TONE.QUERY_OFF);
         this.backend.setHueCurve(new URLSearchParams(search).get(R3D_TONE_CURVE.QUERY_KEY) === R3D_TONE_CURVE.QUERY_HUE);
         this.lighting.setMood(readLightMood());
-        // 畫面選項（constants/displayOptions.ts，ADR 0049）：鏡頭拉近、移軸景深、網點即時套用；飄落在建構時決定
+        // 畫面選項（constants/displayOptions.ts，ADR 0049）：鏡頭拉近、移軸景深、網點、特效保色相即時套用；飄落在建構時決定
         const display = getDisplayOptions();
         this.applyDisplayOptions(display);
         this.unbindDisplayOptions = onDisplayOptionsChange((values) => this.applyDisplayOptions(values));
@@ -410,6 +408,7 @@ export class Render3D {
         this.tiltShift = values.tiltShift;
         setDirectorFraming(values.camClose);
         this.backend.setPostExtras({ tiltShift: values.tiltShift, halftone: values.halftone });
+        this.applyFxTone(values.fxTone);
     }
 
     public dispose(): void {

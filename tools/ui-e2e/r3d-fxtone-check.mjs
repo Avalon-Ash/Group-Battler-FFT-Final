@@ -5,7 +5,7 @@
  * 開與關都在同一頁、暫停後的同一幀用 window.__R3D__.setFxTone 切換再截圖，不重新載入。
  *
  * 前提（任何一條不成立＝這支檢查本身無效，獨立報紅，不算在保色相頭上）：
- *   P1 探針 setFxTone／fxTone／fxBlendRuns 存在，fxTone 讀得回設定的值，預設值＝R3D_FX_TONE.DEFAULT_ON；
+ *   P1 探針 setFxTone／fxTone／fxBlendRuns 存在，fxTone 讀得回設定的值，預設值＝畫面選項正本表 DISPLAY_OPTIONS.fxTone.default；
  *      網址帶 FXTONE_OFF_QUERY 的那一頁（最重回放）一開始讀到 false。
  *   P2 凍結幀同狀態連拍兩張（只拍 GL 畫布）：不藏橋的差異像素 ≤ STABLE.MAX_PX 且最大通道差 ≤ STABLE.MAX_DELTA
  *      （GL 畫布偶爾在兩個畫面間來回，量到 26 px、最大差 1；第 2 項比的是平均值，主席 2026-12-04 定這個容許量）；
@@ -49,7 +49,7 @@ const TICK = 420;
 const ZOOM = 0.62;
 const QUERY_3D = '?r3d=1&quality=0&mute';
 const QUERY_2D = '?quality=0&mute&lit=1';
-/** 關保色相的網址旗標；頁面裡會和 R3D_FX_TONE.QUERY_KEY／QUERY_OFF 對一次，不一致就紅 */
+/** 關保色相的網址旗標；頁面裡會和 DISPLAY_OPTIONS.fxTone 的 query／off 對一次，不一致就紅 */
 const FXTONE_OFF_QUERY = 'fxtone=0';
 const READY_MS = 60000;
 /** 走到 TICK 最多等幾幀；暫停後再等幾幀讓鏡頭與外觀內插停住 */
@@ -252,13 +252,14 @@ try {
 
     const probe = await p3.page.evaluate(async () => {
         const r = window.__R3D__;
-        const { R3D_FX_TONE } = await import('/constants/render3d.ts');
+        const { DISPLAY_OPTIONS } = await import('/constants/displayOptions.ts');
+        const opt = DISPLAY_OPTIONS.fxTone;
         const has = typeof r.setFxTone === 'function' && typeof r.fxBlendRuns === 'function';
-        if (!has) return { has, defaultOn: R3D_FX_TONE.DEFAULT_ON };
+        if (!has) return { has, defaultOn: opt.default };
         const initial = r.fxTone;
         r.setFxTone(false); const afterOff = r.fxTone;
         r.setFxTone(true); const afterOn = r.fxTone;
-        return { has, defaultOn: R3D_FX_TONE.DEFAULT_ON, initial, afterOff, afterOn, queryKey: R3D_FX_TONE.QUERY_KEY };
+        return { has, defaultOn: opt.default, initial, afterOff, afterOn, queryKey: opt.query };
     });
     console.log(`[fxtone] probe: ${JSON.stringify(probe)}`);
     if (!probe.has) premise('probe setFxTone / fxBlendRuns missing on window.__R3D__');
@@ -341,7 +342,7 @@ try {
 
     // ───── 最重回放：段數與多出的繪製 ─────
     const ph = await openPage('heavy', `${QUERY_3D}&${FXTONE_OFF_QUERY}`);
-    const flag = await ph.page.evaluate(async () => { const { R3D_FX_TONE } = await import('/constants/render3d.ts'); return { query: `${R3D_FX_TONE.QUERY_KEY}=${R3D_FX_TONE.QUERY_OFF}`, initial: window.__R3D__.fxTone }; });
+    const flag = await ph.page.evaluate(async () => { const { DISPLAY_OPTIONS } = await import('/constants/displayOptions.ts'); const opt = DISPLAY_OPTIONS.fxTone; return { query: `${opt.query}=${opt.off[0]}`, initial: window.__R3D__.fxTone }; });
     console.log(`[fxtone] page with ${FXTONE_OFF_QUERY}: fxTone reads ${flag.initial} (constants say ${flag.query})`);
     if (flag.query !== FXTONE_OFF_QUERY || flag.initial !== false) premise(`the URL flag ${FXTONE_OFF_QUERY} did not turn fxtone off (constants ${flag.query}, fxTone ${flag.initial})`);
     await startReplayAt(ph.page, HEAVY.REPLAY, SCENE);
