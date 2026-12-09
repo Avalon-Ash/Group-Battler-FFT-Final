@@ -18,7 +18,7 @@
 
 ## 放棄的做法
 
-- 鏡頭拉近先不翻（顧問擔心手機記憶體，教訓 13）：量了，五項全開的畫布中位 46／最高 79 MB，比全關的 92／94 MB 還低，沒有理由擋。
+- 鏡頭拉近先不翻（顧問擔心手機記憶體，教訓 13）：量了 100 秒，五項全開畫布最高 99 MB、全關 80 MB（+19 MB，多在特效零件與字快取；教訓 13 的事故是 666→1147 MB），不擋。第一次 40 秒的量測（46／79 對 92／94）兩邊沒跑到平、場景組成不同，不算數。
 - fxTone 與 hueCurve 同時生效：兩條曲線疊在一起，fxTone 的權重只是多一次繪製。
 
 ## 後果
@@ -31,5 +31,5 @@
 
 - `constants/displayOptions.ts`、`engine/render3d/Render3D.ts`、`tools/ui-e2e/lib/renderer-pin.mjs`
 - `tests/DisplayOptions.test.ts`
-- 量測：`tools/ui-e2e/out/chair-flags.txt`（不進版控）：`r3d:bench-gate --only=u40ult --gpu=high` 繪製中位 246 → 245；`perf:mem 40` 畫布中位 92 → 46 MB、最高 94 → 79 MB。
+- 量測（`tools/ui-e2e/out/chair-flags.txt`、`chair-3dpack2.txt`，不進版控）：`r3d:bench-gate --only=u40ult --gpu=high` 繪製中位 246 → 245；`perf:mem 100`（`r3d=1`，全關對全開）畫布中位 68 → 70 MB、最高 80 → 99 MB。
 - `docs/plans/render-arch/last-mile.md` §7
