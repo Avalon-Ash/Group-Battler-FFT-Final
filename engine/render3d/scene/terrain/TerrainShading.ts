@@ -31,7 +31,7 @@
 
 import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_MOOD, R3D_PAINT, R3D_MOOD_GLOW_FALL, R3D_SCORCH, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, R3D_MOOD_GLOW_FALL, R3D_SCORCH, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { GRASS_DETAIL, ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
@@ -46,7 +46,6 @@ const MIN_BASE = 1e-4;
 /** 六角形的邊數（與 HexGeometry / GridCache.getEdgeTable 同序） */
 const EDGE_COUNT = 6;
 const NO_GLOW = [0, 0, 0] as const;
-const NO_TEETH = [0, 0] as const;
 /** 展開成多段 GLSL 時的分隔（換行加縮排） */
 const SEP = '\n    ';
 /** 預設六角內切圓半徑（外接圓半徑＝1 時為 √3 ÷ 2）；setEdgeNormals 會以實際幾何覆寫 */
@@ -719,6 +718,10 @@ function paintNorm(shade: Color, light: Color): void {
 export class TerrainShading {
     private readonly uniforms: TileUniforms;
     private mood: R3dLightMood = R3D_LIGHT_MOOD.NORMAL;
+    private floor: R3dFloorMaterial | null = null;
+    /** setHex 用的暫存（setLook 每幀跑，不配置新物件） */
+    private readonly floorShade = new Color();
+    private readonly floorLight = new Color();
 
     /** @param rimY 單位柱裡格線外緣的高度（負值，頂面在 0）：層深從這裡算起 */
     constructor(rimY: number) {
@@ -869,6 +872,16 @@ export class TerrainShading {
         }
     }
 
+    /** 地板材質換成這個地形的參數（null＝不畫，頂面與頂緣回到改前）；顏色比例在下一次 setLook 依當時的底色算 */
+    public setFloorMaterial(floor: R3dFloorMaterial | null): void {
+        const u = this.uniforms;
+        this.floor = floor;
+        u.uPaintAmp.value = floor?.PAINT_AMP ?? 0;
+        u.uPaintScale.value = floor?.PAINT_SCALE ?? 1;
+        u.uLeafAmp.value = floor?.LEAF_AMP ?? 0;
+        u.uZoneTeeth.value.set(floor?.TEETH[0] ?? 0, floor?.TEETH[1] ?? 0);
+    }
+
     /** 側面三區換成這個地形的參數（null＝關掉，側面回到改前） */
     public setSideZones(zones: R3dSideZones | null): void {
         const u = this.uniforms;
@@ -876,7 +889,6 @@ export class TerrainShading {
             u.uZoneShade.value.set(0, 0, 0, 0);
             u.uZoneLip.value.set(0, 0, 0, 0);
             u.uZoneGlow.value.set(0, 0, 0);
-            u.uZoneTeeth.value.set(0, 0);
             return;
         }
         u.uZoneJoint.value.set(zones.COURSE, zones.BLOCK, zones.STAGGER, zones.JOINT);
@@ -884,8 +896,6 @@ export class TerrainShading {
         u.uZoneLip.value.set(zones.LIP, zones.LIP_SOFT, zones.LIP_WOBBLE, zones.LIP_STRENGTH);
         const glow = zones.GLOW ?? NO_GLOW;
         u.uZoneGlow.value.set(glow[0], glow[1], glow[2]);
-        const teeth = zones.TEETH ?? NO_TEETH;
-        u.uZoneTeeth.value.set(teeth[0], teeth[1]);
     }
 
     /** 把這一種材質補上對應的著色器片段；三個材質共用同一份 uniform */
@@ -938,11 +948,10 @@ export class TerrainShading {
         u.uTop2Cover.value = look.top2Cover;
         u.uTop2Scale.value = look.top2Scale;
         u.uStrataLines.value = look.strataLines;
-        ratio(u.uPaintShade.value, look.paintShade, look.tileTop);
-        ratio(u.uPaintLight.value, look.paintLight, look.tileTop);
-        paintNorm(u.uPaintShade.value, u.uPaintLight.value);
-        u.uPaintAmp.value = look.paintAmp;
-        u.uPaintScale.value = look.paintScale;
-        u.uLeafAmp.value = look.leafAmp;
+        if (this.floor) {
+            ratio(u.uPaintShade.value, this.floorShade.setHex(this.floor.PAINT_SHADE), look.tileTop);
+            ratio(u.uPaintLight.value, this.floorLight.setHex(this.floor.PAINT_LIGHT), look.tileTop);
+            paintNorm(u.uPaintShade.value, u.uPaintLight.value);
+        }
     }
 }
