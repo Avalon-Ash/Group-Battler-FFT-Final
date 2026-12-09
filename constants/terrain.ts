@@ -347,15 +347,6 @@ export const TERRAIN_THEMES: Record<string, TerrainTheme> = {
     'DESERT': { top: '#b45309', sideLight: '#d97706', sideDark: '#78350f', detail: '#fde047', rim: '#fcd34d' }  // Sandstone
 };
 
-/**
- * 2.5D 對齊 3D（階段 4，docs/plans/stage4-25d-align.md）的除錯網址旗標：開時 engine/renderers/grid/TerrainAlign 動態載入
- * 對齊執行模組（參數在 data/terrain/align25.ts）。核准前只在旗標後面，預設與保真基準不動。
- */
-export const TERRAIN_ALIGN = {
-    QUERY_KEY: 'align25',
-    QUERY_ON: '1',
-} as const;
-
 interface TerrainSkinThemePaths {
     top: string;
     side: string;

@@ -23,7 +23,6 @@ import { ProjectilePartPainter } from "../presentation/vfx/renderers/painters/Pr
 import { HexLayout } from "../../types";
 import { UnitRenderSystem } from "../presentation/unit";
 import { SpriteCapture } from "./SpriteCapture";
-import { alignedObstacleOf } from "./grid/TerrainAlign";
 
 export class RenderDispatcher {
     /**
@@ -101,7 +100,7 @@ export class RenderDispatcher {
             case RenderOpType.OBSTACLE:
             {
                 // 錨點＝格子中心地面點（ObstacleSpriteStore manifest；程序化退回 ENV_SPRITE）
-                const ob = alignedObstacleOf(SpriteManager.getObstacleSprite(op.ttype, layout, op.tq, op.tr, globalTime), op.ttype);
+                const ob = SpriteManager.getObstacleSprite(op.ttype, layout, op.tq, op.tr, globalTime);
                 // 經 SpriteCapture：打光的幾何遮罩（GL）用同一條路查障礙物貼哪張圖、貼在哪
                 if (ob.sw !== undefined) SpriteCapture.blit(ctx, ob.image, ob.sx!, ob.sy!, ob.sw, ob.sh!, snapX - ob.anchorX, snapY - ob.anchorY, ob.width, ob.height);
                 else SpriteCapture.blitWhole(ctx, ob.image, snapX - ob.anchorX, snapY - ob.anchorY, ob.width, ob.height);

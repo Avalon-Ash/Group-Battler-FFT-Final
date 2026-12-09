@@ -8,10 +8,10 @@
 
 | 做什麼 | 做法 | 開始條件 |
 | :-- | :-- | :-- |
-| 階段 2 3D 可讀性（盲評否決項） | 冰原、虛空的地面紋理與地被反差太高（黑白碎冰、紫刺、泛紫光地板）蓋過戰鬥字與格線；外圈縮圈紅格比 2D 暗；森林、冰原格線比 2D 難讀。拿熔岩當對照，收斂地面本身（不只地被），紅格亮度向 2D 看齊。交五地形板（2D／3D 同回放同刻，工具見交接 §0），重跑盲評（`tools/ui-e2e/out/deliver/review-prompt-r14.md`，Sonnet 子代理＋agy Neon high 各一新實例，取低分），最多兩輪。 | 已收尾（12-09，兩輪上限到）：`12c6aea8`、`19890365`，板 v6。取低分：預設 4／3.5／4／4、可讀性 2；`light=low` 4／3／4／3.5、可讀性 2.5（Neon 判沙漠左半碎草斑、森林樹冠蓋邊格、虛空左下光暈；Sonnet 3 過、熔岩風險）。沒過，照上層主席裁定不再調。 |
-| 階段 3 預設 3D＋開關 | 預設 3D、`?r3d=0` 回 2.5D；3D 預設低環境光（現在的 `?light=low`，留 `?light=0` 關回）；其他提案旗標維持關。WebGL2 不可用、初始化失敗、context 遺失無法復原時自動退回 2.5D（寫測試）。保真基準、`perf:guard`、`e2e:ui` 明確釘 `r3d=0`，3D 用自己的 `r3d:*`，不得因翻預設重錄 2.5D 基準。量首次載入前後（bundle 預算紅就回報、不放寬）。畫面設定（使用者 12-09：「?r3d=1&light=low&cam=close 這種都是要作成設定可開關」）：開一張「畫面選項」正本表（鍵、網址參數名、預設、是否只對 3D、切換要不要重載、圖示與英文短標），設定面板、網址解析、localStorage、各渲染模組都讀它，散在各處的 `URLSearchParams` 收進來；優先序網址 > 已存設定 > 預設。項目：渲染器（重載）、`light`、`cam=close`、`tilt`、`fall`、`dots`（能即時就即時）；`cover`、`sides`、`bell`、`obst3d` 等除錯旗標留在網址。只對 3D 的項在 2.5D 顯示停用。照既有設定面板樣式（圖示＋英文短標），走既有設定／`UICommand` 路徑；動介面前查 `web-guidance`、`ui-review`，`e2e:ui` 補面板項目。開 ADR 0049：預設 3D、畫面設定表與開關、3D 預設 `light=low`、2.5D 向 3D 對齊但不動 2.5D 打光（雙管線並存已在 0048）；同時改 `AGENTS.md`、`CLAUDE.md`、`README.md`、白皮書的「2D 是預設」句。跑一次 `ios:sim` 記錄。 | 實作完成（12-09，ADR 0049）。剩：`ios:sim` 一次；`CLAUDE.md` 第 27 行、`AGENTS.md`、`render-verify` skill 的「2D 是預設」句（主席改時被權限分類器擋下，留給上層主席或使用者）。 |
-| 階段 4 2.5D 對齊 3D（甲＋乙） | 照 `art-round`，定標＝3D 現在的畫面。甲：色表、背景（夜空＋漂浮群島）、縮圈紅格向 3D 對齊，色表與地形參數收成一份正本兩邊讀。乙：花草地被、側面三區、島底用 3D 同一批模型（`public/assets/cover3d/cover.glb` 與烘焙腳本）在 Blender 烘成圖，畫進 2.5D 靜態地形層（草不搖可接受）。丙（低環境光、技能光染地面）不做。代表素材關卡先只做森林，交 2.5D 新舊＋3D 三欄板給上層主席，過了才做其餘四個。重錄基準照 `rebaseline-fidelity`；Blender 烘焙不和 `perf:*` 同時跑；`perf:mem` 比對前後。 | 階段 3 之後。 |
-| 3D 提案與已知紅（不擋階段，主席收尾時判） | 液面（Kindle 水切面）：要新繪製與半透明著色器。VFX 零件預載：先量化種子、建零件目錄（量測窗內畫家橋首次上傳 106 次）。繪製次數門檻 140（`docs/plans/render-arch.md` 第 301 行，閘門 `05146f7a` 提交時就紅，現中位 151）。`r3d:shots` 熔岩、冰原影子邊緣；`r3d:capture-check` OVERLAY 缺與純色數不符（合併前就紅）；`r3d:fxtone-check` 彩度。S2／S3a／S4 的邊緣查表、障礙物依鄰居換模型。 | 上層主席判。 |
+| 階段 4 2.5D 對齊 3D | 五地形完成（12-09）：DISPLAY 面板 `3D LOOK`（`align25`，只對 2.5D、預設關、要重載）；色表底色、夜空與小浮島、紅格、側面與頂緣、障礙物與地被經圖集濾鏡換色（形狀、密度、位置照舊），參數 `data/terrain/align25.ts`。板 `plans/render-arch/look/r14/board_stage4_<地形>.jpg`、連拍 `board_stage4_seq_{forest,void}.jpg`。還差：熔岩頂面仍是亮液面（3D 是暗岩細裂紋，只壓了液面強度）；沙漠沒有邊緣裝飾；側面砌石紋理與島底鐘形沒做。 | 等上層主席與使用者看板。 |
+| 收尾：合併與部署 | 合併 `feat/dual-pipeline` 進 `main`、push、部署 Cloud Run 與 Pages（上層主席做，各自先問使用者）。使用者實機驗兩條管線與 DISPLAY 各開關。剩 `ios:sim` 一次。 | 階段 4 板過了。 |
+| 實機後判 | 對齊版要不要成為 2.5D 預設（要重錄 2.5D 保真基準，走 `rebaseline-fidelity`）；3D 可讀性；FX COLOR 預設開的觀感。 | 使用者實機後。 |
+| 已知待修（3D） | 森林星形特效疊白（保色相只救回一部分，要壓橋的加法亮度）。特效零件首次上傳的頓挫（預載提案：量化種子、零件目錄）。繪製次數閘門（門檻 140，`r3d:bench-gate`）。`r3d:shots` 熔岩、冰原影子邊緣。`r3d:capture-check`。`r3d:fxtone-check` 凍結幀不穩與彩度。液面提案（新繪製與半透明著色器）。 | 上層主席判。 |
 | 合約檔跟上雙管線 | `CLAUDE.md` 第 27 行的舊管線 ADR 句改成 0048；`AGENTS.md` 加雙管線一句、目錄樹補 `render3d/`；`.claude/skills/render-verify` 補 3D 那組（`runtime-smoke --query=r3d=1`、`r3d:shots`、`r3d:xray-check`、`r3d:load-check`），同步 `.agents/` 副本。合約中途改下一個工作階段才生效，改合約要使用者同意。 | 這一棒收尾。 |
 | 中心點三處定義 | `{0,0}` 定義在 `planMap.ts`、`terrace.ts`、`GroundDecor.ts` 的 `FIELD_CENTER`，收成一處（解耦提案）。 | 低優先。 |
 
@@ -19,7 +19,7 @@
 
 | 做什麼 | 做法 | 開始條件 |
 | :-- | :-- | :-- |
-| 小物件後續 | 草不會隨風擺（2D 會；要做就跟遊戲時間走）。選圖規則現在有三份（`TerrainRenderer.paintStaticDecor`、`TerrainLoopAtlas.bakeGrassDecor`、`GroundDecor.groundDecorPlacements`），2.5D 地被對齊（階段 4）時收成一份。 | 使用者看過對照板後。 |
+| 小物件後續 | 草不會隨風擺（2D 會；要做就跟遊戲時間走）。選圖規則有三份（`TerrainRenderer.paintStaticDecor`、`TerrainLoopAtlas.bakeGrassDecor`、`GroundDecor.groundDecorPlacements`）；階段 4 改成只換色、沒動選圖，所以還是三份，收成一份是解耦提案。 | 低優先。 |
 | B 畫家橋太吃效能 | A 期間只讀。先判手機成本跟像素面積還是繪製次數走，兩種做法不同：縮透明空白覆畫（Codex）、障礙物集中先畫（Neon，動排序規則，沒手機證據不做）。 | 併進下一趟手機的對照組。 |
 
 ## 等證據才動

@@ -42,7 +42,7 @@ export const DisplaySettingsWindow: React.FC<DisplaySettingsWindowProps> = () =>
                 {DISPLAY_OPTION_KEYS.map((key) => {
                     const def = DISPLAY_OPTIONS[key];
                     const Icon = Icons[def.icon];
-                    const disabled = def.r3dOnly && !view.active3d;
+                    const disabled = (def.only === '3d' && !view.active3d) || (def.only === '2d' && view.active3d);
                     return (
                         <SettingRow
                             key={key}
@@ -54,7 +54,7 @@ export const DisplaySettingsWindow: React.FC<DisplaySettingsWindowProps> = () =>
                                     {def.reload && <Tag>RELOAD</Tag>}
                                 </span>
                             }
-                            description={disabled ? '3D ONLY' : def.hint}
+                            description={disabled ? (def.only === '3d' ? '3D ONLY' : '2.5D ONLY') : def.hint}
                         >
                             <Switch
                                 checked={view.values[key]}

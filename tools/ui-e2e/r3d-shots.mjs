@@ -46,6 +46,11 @@ const extraQuery = argList('--query')[0] ?? '';
  */
 const TERRAIN_ONLY_QUERY = '&obst3d=0&cover=0&light=0';
 
+/** 障礙物主色取樣（palette.obstacle）：模型載入的等待、取樣點離地幾格高（樹冠、柱身中段）、樣本數下限 */
+const OBSTACLE_MODEL_WAIT_MS = 1500;
+const OBSTACLE_SAMPLE_LIFT_HEX = 0.9;
+const OBSTACLE_MIN_PX = 200;
+
 const ALL_BIOMES = ['VOID', 'FOREST', 'ICE', 'MAGMA', 'DESERT'];
 const biomes = argList('--biome').length ? argList('--biome') : ALL_BIOMES;
 /** --constrained：受限裝置（觸控，iPhone 14 Pro 的版面與 CSS 像素比的一半，世界解析度上限 1.5）：陰影圖 1024²、SceneLighting 用 R3D_SHADOW.RADIUS；--shadow-only：只做影子檢查 */
@@ -958,6 +963,62 @@ const end = await page.evaluate(() => window.__R3D__.info());
 report.uploads = end.uploads;
 if (end.uploads.steady !== 0) failures.push(`steady uploads ${end.uploads.steady} (unit atlases must upload inside a load window)`);
 if (end.uploads.steadyCanvas !== 0) failures.push(`steady canvas uploads ${end.uploads.steadyCanvas}`);
+// 障礙物主色（2.5D 對齊染障礙物精靈用；寫進 palette.obstacle）：開障礙物模型重載一次，每個障礙物格投影到
+// 地面上方 OBSTACLE_SAMPLE_LIFT_HEX 格高的點取一小塊，所有塊裡亮度上半部的中位數。（開模型後地圖與只有地塊那趟不同，不能逐像素比）
+if (!shadowOnly) {
+    await page.goto(`http://localhost:${port}/?r3d=1&mute&quality=0&cover=0&light=0${extraQuery}`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
+    await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
+    await page.getByText(START_TEXT).click();
+    await page.waitForTimeout(800);
+    await page.evaluate(() => window.__R3D__.setBridgeVisible(false));
+    for (const biome of biomes) {
+        await setBiome(biome);
+        await page.waitForFunction((b) => { const i = window.__R3D__.info(); return i.biome === b && i.lookBlend === 1; }, biome, { timeout: 5000 }).catch(() => {});
+        await page.waitForTimeout(OBSTACLE_MODEL_WAIT_MS);
+        const points = await page.evaluate(async (lift) => {
+            const { HEX_SIZE } = await import('/constants/geometry.ts');
+            const { RenderOpType } = await import('/engine/renderers/RenderList.ts');
+            const e = window.__TACTICAL_ENGINE__;
+            const tiles = new Map(e.renderer.tactical.gridCache.tileList.map((t) => [`${t.q},${t.r}`, t]));
+            const ops = e.renderer.pipeline.worldOps;
+            const out = [];
+            for (let i = 0; i < ops.count; i++) {
+                const op = ops.ops[i];
+                if (op.type !== RenderOpType.OBSTACLE) continue;
+                const t = tiles.get(`${op.tq},${op.tr}`);
+                if (!t) continue;
+                // 障礙物 op 的 ty 已含地面高度（RenderSpec §15：底座在 fromTileOp(q, r, mapConfig, op.ty, 0)），只往上加 lift
+                const p = window.__R3D__.project(t.px, op.ty, HEX_SIZE * lift);
+                out.push({ x: p.x, y: p.y });
+            }
+            return out;
+        }, OBSTACLE_SAMPLE_LIFT_HEX);
+        const { data, info } = await raw(await shotGl(join(out, `${biome}_obst_gl.png`)));
+        const picked = [[], [], []];
+        for (const p of points) {
+            const cx = Math.round(p.x), cy = Math.round(p.y);
+            if (cx - SIDE_PATCH < 0 || cy - SIDE_PATCH < 0 || cx + SIDE_PATCH >= info.width || cy + SIDE_PATCH >= info.height) continue;
+            for (let y = cy - SIDE_PATCH; y <= cy + SIDE_PATCH; y++) for (let x = cx - SIDE_PATCH; x <= cx + SIDE_PATCH; x++) {
+                const c = rgbAt(data, info.width, x, y);
+                for (let k = 0; k < 3; k++) picked[k].push(c[k]);
+            }
+        }
+        if (picked[0].length < OBSTACLE_MIN_PX) {
+            failures.push(`${biome}: obstacle sample ${picked[0].length} px from ${points.length} obstacles (< ${OBSTACLE_MIN_PX})`);
+            continue;
+        }
+        // 只取亮度上半部（受光的本體；下半部是樹幹、背光面與影子），再取各通道中位數
+        const luma = picked[0].map((r, i) => 0.2126 * r + 0.7152 * picked[1][i] + 0.0722 * picked[2][i]);
+        const cut = [...luma].sort((x, y) => x - y)[Math.floor(luma.length / 2)];
+        const lit = picked.map((ch) => ch.filter((_, i) => luma[i] >= cut));
+        const median = lit.map((ch) => ch.sort((x, y) => x - y)[Math.floor(ch.length / 2)]);
+        const pal = report.biomes[biome]?.shading?.palette;
+        if (pal) pal.obstacle = median;
+        console.log(`[r3d-shots] ${biome}: obstacle ${points.length} ops ${picked[0].length} px median ${median.join(',')}`);
+    }
+}
+
 if (pageErrors.length) failures.push(`page errors: ${pageErrors.slice(0, 3).join(' | ')}`);
 report.badResponses = badResponses;
 report.failures = failures;

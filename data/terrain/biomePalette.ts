@@ -29,6 +29,8 @@ export interface BiomeScreenPalette {
     skyTop: readonly [number, number, number];
     /** 背景：左右兩側中段 */
     skyMid: readonly [number, number, number];
+    /** 障礙物模型本體（同鏡位開模型再拍一次，變了又沒變暗的像素中位數；2.5D 對齊染障礙物精靈用） */
+    obstacle: readonly [number, number, number];
 }
 
 export type BiomeKey = SceneTheme['textureType'];

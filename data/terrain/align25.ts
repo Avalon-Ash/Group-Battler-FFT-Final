@@ -28,12 +28,21 @@ export interface LitModel {
  * 依賴：constants/lighting.ts 的 2.5D 打光（含 FOREST envChroma）與 TERRAIN_SKIN 的貼圖疊加；改了要重量。
  */
 export const ALIGN_LIT: Readonly<Record<string, LitModel>> = {
-    FOREST: { GAIN: 0.7, CHROMA: 0.74, OFFSET: [-14.7, -11.8, -8.9], BOOST_MAX: 1.8 },
+    FOREST: { GAIN: 0.7, CHROMA: 0.74, OFFSET: [-7.2, -9.3, -6.4], BOOST_MAX: 1.8 },
+    // 其餘四地形沿用森林的 GAIN、CHROMA；OFFSET 依 stage4-median.py ground 對 3D 同框調：每輪加上殘差（2.5D − 3D）的一半（整份加會過頭）
+    DESERT: { GAIN: 0.7, CHROMA: 0.74, OFFSET: [27.8, 7.2, 2.1], BOOST_MAX: 1.8 },
+    ICE: { GAIN: 0.7, CHROMA: 0.74, OFFSET: [21.3, 28.7, 53.6], BOOST_MAX: 1.8 },
+    MAGMA: { GAIN: 0.7, CHROMA: 0.74, OFFSET: [14.8, -11.8, -10.4], BOOST_MAX: 1.8 },
+    VOID: { GAIN: 0.7, CHROMA: 0.74, OFFSET: [-23.2, -20.8, -7.4], BOOST_MAX: 1.8 },
 };
 
 /** 天空：2.5D 整幀打光也壓到背景（不同於地面的模型，直接逐通道乘）。量法：stage4-median.py sky（左上、左中、左下三塊） */
 export const ALIGN_SKY_GAIN: Readonly<Record<string, readonly [number, number, number]>> = {
     FOREST: [1, 2.3, 1.35],
+    DESERT: [1, 2, 1.23],
+    ICE: [3, 2.3, 1.72],
+    MAGMA: [5, 2.3, 1.87],
+    VOID: [2.5, 2.3, 1.64],
 };
 
 /**
@@ -41,36 +50,6 @@ export const ALIGN_SKY_GAIN: Readonly<Record<string, readonly [number, number, n
  * 填色以 55% 疊在地塊底色上。量法：stage4-median.py red（紅格格心小塊）對 3D 同格。
  */
 export const ALIGN_WARNING = { FILL: '#a2002b', EDGE: '#ff9cc4' } as const;
-
-/**
- * 地被（取代 2.5D 的青色動態草叢）：public/assets/terrain/cover25/（tools/assets/blender/render_obstacle.py COVER_FOREST
- * 烘、pack_obstacles.py 打包），烘進地塊頂面。FRAMES＝用到的中性灰影格（執行時去色、提亮後染成 TINTS 的色表欄位；蕨葉與花在 2.5D 尺寸下讀成白塊與紫點，不用）。
- * COUNT＝每格幾叢（依 variant 取）；SPOTS＝擺放點（× 六角半徑，原點是頂面中心）；SCALE＝影格縮放；
- * BIOME＝有地被的地形（其他地形核准後再加）；STRIDE＝相鄰 variant 取影格錯開幾個（同一格不連續重複同一種）。
- */
-export const ALIGN_COVER = {
-    BIOME: 'FOREST',
-    STRIDE: 2,
-    MANIFEST: 'assets/terrain/cover25/manifest.json',
-    TYPE: 'COVER_FOREST',
-    FRAMES: [0, 1, 2] as readonly number[],
-    /** 中性影格染色前先乘的亮度（Blender 烘的灰 0.8 經卡通明暗後平均偏暗） */
-    NEUTRAL_LIFT: 1.4,
-    /**
-     * 每叢依格子雜湊（決定性）取一種綠：field＝色表欄位、k＝亮度倍率；CHROMA＝染色前彩度放大（3D 的草比色表的面平均更綠）。
-     */
-    TINTS: [{ field: 'rim', k: 1 }, { field: 'rim', k: 0.7 }, { field: 'top', k: 1.5 }] as readonly { field: 'rim' | 'top'; k: number }[],
-    CHROMA: 1.5,
-    /** 零星花點：每格幾點（依 variant 取）、半徑（世界像素）、顏色（打光前的底色；3D 地被的小黃花與紅花） */
-    FLOWERS: { COUNT: [2, 0, 3, 1] as readonly number[], RADIUS: 1.1, COLORS: [[235, 205, 80], [215, 95, 70]] as readonly (readonly [number, number, number])[] },
-    COUNT: [9, 7, 10, 8] as readonly number[],
-    SPOTS: [
-        { x: -0.42, y: -0.12 }, { x: 0.38, y: -0.2 }, { x: -0.05, y: 0.22 }, { x: 0.12, y: -0.32 },
-        { x: -0.3, y: 0.28 }, { x: 0.45, y: 0.15 }, { x: -0.55, y: 0.05 }, { x: 0.2, y: 0.05 },
-        { x: -0.18, y: -0.3 }, { x: 0.6, y: -0.02 }, { x: 0.05, y: 0.36 }, { x: -0.22, y: 0.02 },
-    ] as readonly { x: number; y: number }[],
-    SCALE: 1.05,
-} as const;
 
 /**
  * 頂面輪廓線（格線）：3D 每格外圈約 8% 是 rim 色的倒角（R3D_TILE.TOP_INSET），2.5D 的細線讀起來太弱。
@@ -84,21 +63,39 @@ export const ALIGN_RIM = { width: 3, alpha: 0.55 } as const;
  */
 export const ALIGN_ENV_CHROMA: Readonly<Record<string, number>> = {
     FOREST: 1,
+    DESERT: 1,
+    ICE: 1,
+    MAGMA: 1,
+    VOID: 1,
 };
 
 /**
- * 樹冠染色（障礙物精靈與島外小浮島的樹）：葉子像素（綠減紅 > 0）換成 CANOPY 反解後的底色，保留原本的明暗；
- * 樹幹（紅 ≥ 綠）不動。SOFT＝綠減紅多少才算全染（之間線性混，邊緣不起鋸齒）。
- * CANOPY 量法：python tools/ui-e2e/stage4-median.py canopy <3D light=0 截圖>（樹冠框的葉色中位數，FOREST tick 198）。
+ * 障礙物與地被圖集（ObstacleSpriteStore 的類型）對齊時的換色：圖的明暗保留，色相換成色表欄位（反解後）。
+ * biome＝這個類型屬於哪個地形（那個地形校過才換）；field＝色表欄位（obstacle＝3D 模型本體色，r3d:palette 取樣）；
+ * mode：foliage＝只換綠多於紅的像素（樹幹不動），all＝全部；k＝亮度倍率；chroma＝反解後再往亮度收多少（1＝不收）。
+ * 直立的精靈受光和地面不同，照地面模型反解的彩度會偏高，所以 chroma 小於 1。
  */
-export const ALIGN_TREE = {
-    TYPE: 'TREE',
-    BIOME: 'FOREST',
-    CANOPY: [140, 142, 63] as readonly [number, number, number],
-    SOFT: 24,
-    /** 反解後的樹冠色再往亮度收多少（1＝不收）：直立的精靈受光和地面不同，照地面模型反解會偏萊姆 */
-    CHROMA: 0.8,
-} as const;
+export interface SpriteTint {
+    readonly biome: string;
+    readonly field: 'obstacle' | 'top' | 'rim' | 'sideLit';
+    readonly mode: 'foliage' | 'all';
+    readonly k: number;
+    readonly chroma: number;
+}
+export const ALIGN_SPRITE_TINT: Readonly<Record<string, SpriteTint>> = {
+    TREE: { biome: 'FOREST', field: 'obstacle', mode: 'foliage', k: 1.4, chroma: 0.8 },
+    // 森林地被（GRASS_DETAIL 的動態草叢）：去色後乘綠，讓它在褐色地面上讀得出來
+    DECOR_GRASS: { biome: 'FOREST', field: 'obstacle', mode: 'all', k: 0.6, chroma: 1 },
+    SANDSTONE: { biome: 'DESERT', field: 'obstacle', mode: 'all', k: 1, chroma: 0.8 },
+    DECOR_PEBBLE: { biome: 'DESERT', field: 'sideLit', mode: 'all', k: 1.2, chroma: 0.8 },
+    ICE_CRYSTAL: { biome: 'ICE', field: 'obstacle', mode: 'all', k: 1, chroma: 0.8 },
+    DECOR_ICE: { biome: 'ICE', field: 'rim', mode: 'all', k: 1, chroma: 0.8 },
+    OBSIDIAN_PILLAR: { biome: 'MAGMA', field: 'obstacle', mode: 'all', k: 1, chroma: 0.8 },
+    WALL: { biome: 'VOID', field: 'obstacle', mode: 'all', k: 1, chroma: 0.8 },
+    DECOR_RUBBLE: { biome: 'VOID', field: 'sideLit', mode: 'all', k: 1.2, chroma: 0.8 },
+};
+/** foliage 模式：綠減紅多少才算全換（之間線性混，邊緣不起鋸齒） */
+export const ALIGN_FOLIAGE_SOFT = 24;
 
 /**
  * 側面背光面：色表的 sideDark 取自 3D 陰影裡的面，偏青；2.5D 背光面占的面積比 3D 大，照搬就整片冷。
@@ -112,3 +109,11 @@ export const ALIGN_SIDE = { WARM: 0.5, CHROMA: 0.6 } as const;
  * spacing／minLen／maxLen／width 與 data/vfx/terrainAmbience 的 FRINGE 同單位（世界像素）。
  */
 export const ALIGN_LIP = { spacing: 1.2, minLen: 2, maxLen: 5, width: 1.8 } as const;
+
+/**
+ * 地塊液面（data/vfx/terrainAmbience 的 liquid）對齊時的覆寫：3D 熔岩頂面是暗岩帶細裂紋，2.5D 整片亮橘液面太搶。
+ * intensity＝液面強度（原本 1；TERRAIN_LIQUID.intensityStep 0.1 量化）。
+ */
+export const ALIGN_LIQUID: Readonly<Record<string, { readonly intensity: number }>> = {
+    MAGMA: { intensity: 0.4 },
+};

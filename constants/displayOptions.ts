@@ -25,12 +25,12 @@ export interface DisplayOptionDef {
     readonly off: readonly string[];
     /** 網址與已存設定都沒寫時的值 */
     readonly default: boolean;
-    /** 只對 3D 渲染器有效（2.5D 時面板顯示停用） */
-    readonly r3dOnly: boolean;
+    /** 只對哪條管線有效（另一條時面板顯示停用）；null＝兩條都有效 */
+    readonly only: '3d' | '2d' | null;
     /** 切換後要重新載入頁面才生效 */
     readonly reload: boolean;
     /** 面板圖示（components/ui/icons 的 Icons 鍵）、英文短標、一行說明 */
-    readonly icon: 'World3d' | 'LowLight' | 'CloseCam' | 'TiltShift' | 'Particles' | 'Halftone' | 'FxTone';
+    readonly icon: 'World3d' | 'LowLight' | 'CloseCam' | 'TiltShift' | 'Particles' | 'Halftone' | 'FxTone' | 'Align25';
     readonly label: string;
     readonly hint: string;
 }
@@ -40,19 +40,24 @@ const OFF_VALUES = ['0', 'false'] as const;
 
 export const DISPLAY_OPTIONS = {
     /** 渲染器：開＝3D（three.js），關＝2.5D（Canvas 2D＋打光）。ADR 0048 雙管線並存；預設 3D（使用者 12-09） */
-    renderer3d: { query: RENDER_QUALITY.R3D_QUERY_KEY, on: '1', off: OFF_VALUES, default: true, r3dOnly: false, reload: true, icon: 'World3d', label: '3D WORLD', hint: '關掉改用 2.5D（重新載入）' },
+    renderer3d: { query: RENDER_QUALITY.R3D_QUERY_KEY, on: '1', off: OFF_VALUES, default: true, only: null, reload: true, icon: 'World3d', label: '3D WORLD', hint: '關掉改用 2.5D（重新載入）' },
     /** 低環境光（R3D_LIGHT_MOOD.LOW）：地面退暗、技能光與單位跳出來；3D 預設開（ADR 0049）。地被光池與焦痕在建構時決定，所以要重載 */
-    lowLight: { query: 'light', on: 'low', off: OFF_VALUES, default: true, r3dOnly: true, reload: true, icon: 'LowLight', label: 'LOW LIGHT', hint: '地面退暗，技能光與單位更突出' },
+    lowLight: { query: 'light', on: 'low', off: OFF_VALUES, default: true, only: '3d', reload: true, icon: 'LowLight', label: 'LOW LIGHT', hint: '地面退暗，技能光與單位更突出' },
     /** 導播鏡頭拉近（DIRECTOR_CLOSE） */
-    camClose: { query: 'cam', on: 'close', off: OFF_VALUES, default: false, r3dOnly: true, reload: false, icon: 'CloseCam', label: 'CLOSE CAM', hint: '導播鏡頭拉近' },
+    camClose: { query: 'cam', on: 'close', off: OFF_VALUES, default: false, only: '3d', reload: false, icon: 'CloseCam', label: 'CLOSE CAM', hint: '導播鏡頭拉近' },
     /** 移軸景深（R3D_POST_PROPOSALS.TILT） */
-    tiltShift: { query: 'tilt', on: '1', off: OFF_VALUES, default: false, r3dOnly: true, reload: false, icon: 'TiltShift', label: 'TILT SHIFT', hint: '島外模糊的移軸景深' },
+    tiltShift: { query: 'tilt', on: '1', off: OFF_VALUES, default: false, only: '3d', reload: false, icon: 'TiltShift', label: 'TILT SHIFT', hint: '島外模糊的移軸景深' },
     /** 飄落粒子（R3D_AMBIENT_FALL）；場景物件在建構時建立，所以要重載 */
-    ambientFall: { query: 'fall', on: '1', off: OFF_VALUES, default: false, r3dOnly: true, reload: true, icon: 'Particles', label: 'PARTICLES', hint: '戰場上空的飄落粒子' },
+    ambientFall: { query: 'fall', on: '1', off: OFF_VALUES, default: false, only: '3d', reload: true, icon: 'Particles', label: 'PARTICLES', hint: '戰場上空的飄落粒子' },
     /** 網點後製（R3D_POST_PROPOSALS.DOTS） */
-    halftone: { query: 'dots', on: '1', off: OFF_VALUES, default: false, r3dOnly: true, reload: false, icon: 'Halftone', label: 'HALFTONE', hint: '暗部網點後製' },
+    halftone: { query: 'dots', on: '1', off: OFF_VALUES, default: false, only: '3d', reload: false, icon: 'Halftone', label: 'HALFTONE', hint: '暗部網點後製' },
     /** 特效亮部保色相（R3D_FX_TONE）：加法特效疊亮處不洗成白、留住色相；彩度檢查沒過、繪製會多，預設關（上層主席 12-09） */
-    fxTone: { query: 'fxtone', on: '1', off: OFF_VALUES, default: true, r3dOnly: true, reload: false, icon: 'FxTone', label: 'FX COLOR', hint: '特效亮部保留顏色，不洗成白' },
+    /**
+     * 2.5D 對齊 3D 的外觀（階段 4，docs/plans/stage4-25d-align.md；參數 data/terrain/align25.ts）：色表底色、夜空與小浮島、
+     * 紅格、側面與頂緣、障礙物與地被換色。預設關（2.5D 保真基準照舊）；地塊與圖集在載入時決定，所以要重載
+     */
+    align25: { query: 'align25', on: '1', off: OFF_VALUES, default: false, only: '2d', reload: true, icon: 'Align25', label: '3D LOOK', hint: '2.5D 改成 3D 的色調、夜空與小浮島（重新載入）' },
+    fxTone: { query: 'fxtone', on: '1', off: OFF_VALUES, default: true, only: '3d', reload: false, icon: 'FxTone', label: 'FX COLOR', hint: '特效亮部保留顏色，不洗成白' },
 } as const satisfies Record<string, DisplayOptionDef>;
 
 export type DisplayOptionKey = keyof typeof DISPLAY_OPTIONS;

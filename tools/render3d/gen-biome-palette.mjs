@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const reportPath = join(root, 'tools/ui-e2e/out/r3d-shots/r3d-shots.json');
 const outPath = join(root, 'data/terrain/biomePalette.generated.ts');
 const BIOMES = ['VOID', 'FOREST', 'ICE', 'MAGMA', 'DESERT'];
-const FIELDS = ['top', 'sideLit', 'sideDark', 'rim', 'skyTop', 'skyMid'];
+const FIELDS = ['top', 'sideLit', 'sideDark', 'rim', 'skyTop', 'skyMid', 'obstacle'];
 
 const report = JSON.parse(readFileSync(reportPath, 'utf8'));
 if (!report.paletteSourceHash) throw new Error('r3d-shots report has no paletteSourceHash; rerun npm run r3d:shots');

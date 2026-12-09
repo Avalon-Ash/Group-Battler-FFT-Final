@@ -24,7 +24,6 @@ import { TerrainRenderer } from './TerrainRenderer';
 import type { TerrainSpriteEntry } from './TerrainBlockCache';
 import { obstacleSpriteStore } from './ObstacleSpriteStore';
 import { terrainThemeOf } from './TerrainAlign';
-import { tintTree } from './alignTint';
 import { captureSetDressSite, planSetDress } from '../../render3d/scene/setdress/setDressPlan';
 
 interface Islet {
@@ -122,16 +121,33 @@ class AlignedIsletsLayer {
         return b;
     }
 
+    /** 小島上的精靈影格壓暗一次（TREE_SHADE）後快取；圖集換圖（濾鏡）時來源物件不同，自然重做 */
+    private shadedFrames = new WeakMap<object, Map<string, HTMLCanvasElement>>();
+    private shaded(image: CanvasImageSource, sx: number, sy: number, sw: number, sh: number): HTMLCanvasElement {
+        let byRect = this.shadedFrames.get(image);
+        if (!byRect) { byRect = new Map(); this.shadedFrames.set(image, byRect); }
+        const key = `${sx},${sy}`;
+        let c = byRect.get(key);
+        if (!c) {
+            const made = createCanvas(sw, sh);
+            made.ctx.filter = `brightness(${I.TREE_SHADE})`;
+            made.ctx.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+            c = made.canvas;
+            byRect.set(key, c);
+        }
+        return c;
+    }
+
     private drawIslet(ctx: CanvasRenderingContext2D, islet: Islet, type: string, engine: GameEngine): void {
         const b = this.blockOf(islet.variant, type, engine);
         const s = islet.scale;
         ctx.drawImage(b.canvas, islet.x - b.anchorX * s, islet.y - b.anchorY * s, b.width * s, b.height * s);
         for (let k = 0; k < islet.trees; k++) {
-            const f = obstacleSpriteStore.getFrame(I.TREE_TYPE, islet.variant + k);
+            const f = obstacleSpriteStore.getFrame(engine.currentScene.obstacleStyle, islet.variant + k);
             if (!f) return;
             const kk = f.k * I.TREE_SCALE;
             const dx = (k - (islet.trees - 1) / 2) * HEX_SIZE * s * I.TREE_SPREAD;
-            ctx.drawImage(tintTree(f.image), f.sx, f.sy, f.sw, f.sh, islet.x + dx - f.ax * kk, islet.y - f.ay * kk, f.sw * kk, f.sh * kk);
+            ctx.drawImage(this.shaded(f.image, f.sx, f.sy, f.sw, f.sh), islet.x + dx - f.ax * kk, islet.y - f.ay * kk, f.sw * kk, f.sh * kk);
         }
     }
 }

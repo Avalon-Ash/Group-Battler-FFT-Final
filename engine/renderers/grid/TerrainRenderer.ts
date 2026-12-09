@@ -20,7 +20,7 @@ import { terrainTextureStore } from "./TerrainTextureStore";
 import { obstacleSpriteStore } from "./ObstacleSpriteStore";
 import { getEdgeTable } from "./GridCache";
 import { isMemoryConstrainedDevice } from "../RenderQuality";
-import { paintAlignedCover, terrainAmbienceOf, terrainRimStyleOf, terrainDetailNeutralOf, terrainExposureOf } from './TerrainAlign';
+import { terrainAmbienceOf, terrainRimStyleOf, terrainDetailNeutralOf, terrainExposureOf } from './TerrainAlign';
 
 /** 六角形邊數（邊） */
 const HEX_SIDES = 6;
@@ -542,7 +542,7 @@ export const TerrainRenderer = {
             }
             sCtx.globalAlpha = 1.0;
             paintEdgeDecor(sCtx, type, vertices, edgeMask, edgeTable.edgeIsFront, variant);
-            if (!paintAlignedCover(sCtx, type, variant, r)) paintStaticDecor(sCtx, type, variant);
+            paintStaticDecor(sCtx, type, variant);
         } else {
             sCtx.fillStyle = theme.top;
             sCtx.beginPath();

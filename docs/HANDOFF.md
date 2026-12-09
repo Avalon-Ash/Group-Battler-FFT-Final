@@ -1,6 +1,6 @@
 # 交接
 
-> 更新 2026-12-09 深夜（雙管線線，階段 4 開案）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-09 深夜（雙管線線，階段 4 五地形完成）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 較舊的完整交接在 [archive/](archive/)（12-05 兩版）；3D 線各棒經過看 `git log` 與 [last-mile 開案書](plans/render-arch/last-mile.md)。
 
 ## 0. 下一棒從這裡開始
@@ -10,9 +10,9 @@
 - **插隊修正（12-09）**：
   - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
   - 特效保色相 fxTone 進畫面選項（面板 FX COLOR）：`d2cff3dd`；使用者 12-09 決定預設開（`?fxtone=0` 關）。
-- **階段 4 進行中**：開案書 [stage4-25d-align](plans/stage4-25d-align.md)，定標＝3D `light=0`。
+- **階段 4 五地形完成，等看板**：開案書 [stage4-25d-align](plans/stage4-25d-align.md)，定標＝3D `light=0`。
   - 包 0 完成（`761bd061`）：`npm run r3d:shots` 後跑 `npm run r3d:palette`，產生 `data/terrain/biomePalette.generated.ts`。
-  - 包 1（森林代表素材，`?r3d=0&align25=1`）第二刀（樹冠、地被、側面、envChroma 覆寫）已交板 `plans/render-arch/look/r14/board_stage4_forest.jpg`，等上層主席核准；數字與還差的寫在開案書 §5「包 1 進度」。核准前不做其餘四地形。
+  - 第三刀＋包 2：DISPLAY 面板 `3D LOOK`（`align25`，只對 2.5D、預設關、重載）。障礙物與地被改走圖集濾鏡只換色（使用者：對齊版植被原本好看、新的像雜訊），`cover25` 已刪。板 `plans/render-arch/look/r14/board_stage4_<地形>.jpg`，連拍 `board_stage4_seq_{forest,void}.jpg`；數字與還差的在開案書 §5。
 - **量測紀律**（瓶頸是 token）：
   - 每包只跑一次 lint、test、build、`runtime-smoke --query=r3d=1`，再加一張對照板。
   - 重量測只在階段結尾跑。

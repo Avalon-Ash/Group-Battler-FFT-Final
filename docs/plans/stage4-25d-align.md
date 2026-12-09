@@ -109,6 +109,30 @@ Blender 烘焙不和 `perf:*` 同時跑。
 - 板：`docs/plans/render-arch/look/r14/board_stage4_forest.jpg`（上：現行／對齊／3D；中：戰場中央原尺寸 2×；下：對齊版 tick 204～222 各自載入）。
 - 還差：樹冠比 3D 暗、偏綠（紅 −38）；島外小浮島的樹比島上的亮；地面比 3D 偏黃、彩度高；側面沒有砌石紋理、島底鐘形沒做（照裁定不做）。
 
+### 包 1 第三刀與包 2（12-09 使用者看板後裁定，已做完）
+
+- 使用者原話：「對齊版2.5D植被原來比較好看，現在版本像雜訊」。森林做法核准，五地形一路做完、不逐地形停；做完後由上層主席合併、push、部署給使用者實機驗。
+- 待做順序與設計（主席定）：
+  1. 森林地被改回現行樣式（`GRASS_DETAIL` 動態草叢、各地形 `decor`），對齊時只換色；刪 `cover25` 與 `render_obstacle.py` 的 `COVER_FOREST`（已還原，`cover25` 從沒進 ASSET_LEDGER）。
+  2. 換色的單一入口：`ObstacleSpriteStore.setImageFilter(fn)`（換時清合成快取、遞增 revision，地塊與草叢循環照既有機制重烘）；`alignRuntime` 裝濾鏡，表在 `align25` 的 `ALIGN_SPRITE_TINT`（每個圖集類型：所屬地形、foliage／all、色表欄位）。裝好後拿掉 `RenderDispatcher` 的 `alignedObstacleOf` 與 `AlignedIslets` 的 `tintTree`（避免染兩次）。打光遮罩與剪影也經 `getObstacleSprite`，形狀不變。
+  3. `r3d:palette` 加 `obstacle` 欄（`r3d-shots` 最後開模型重載一次，每個障礙物格投影到離地 0.9 格處取塊、取中位數；開模型後地圖和只有地塊那趟不同，不能逐像素比）。
+  4. 四地形：`ALIGN_LIT`（先沿用森林參數，用 `stage4-median.py ground` 對 3D 調 OFFSET）、`ALIGN_SKY_GAIN`、`ALIGN_ENV_CHROMA` 各一欄；邊緣裝飾（EAVE／GLOW）換色表色；小浮島的障礙物改用該地形的 `obstacleStyle`。
+  5. `align25` 進 `constants/displayOptions.ts` 與 DISPLAY 面板：欄位 `r3dOnly` 改成 `only: '3d' | '2d' | null`，`align25` 預設關、要重載、3D 下停用；`TerrainAlign` 改讀 `getDisplayOptions()` 與 `getRendererState()`，刪 `TERRAIN_ALIGN`。
+  6. 每地形三欄板（含中央 2×）＋森林與一個深色地形的同次載入連拍；全套驗收＋`e2e:ui`＋`r3d:shots`＋`r3d:unit-washout`；更新 TODO 與 HANDOFF。
+
+- 結果（12-09，`board2.mjs` 同回放同 tick，`stage4-median.py ground` 頂面中位數，2.5D 對齊／3D `light=0`）：
+
+  | 地形 | 地面 | 天空左中 | 說明 |
+  | :-- | :-- | :-- | :-- |
+  | 森林 198 | (81,72,29)／(78,71,29) | (0,18,43)／(1,18,44) | 地被回到原圖樣只換色（`DECOR_GRASS` k 0.6）；樹 k 1.4；小浮島精靈預先壓暗 `TREE_SHADE` 0.6 |
+  | 沙漠 397 | (147,101,73)／(146,100,72) | (0,26,67)／(0,28,71) | 沒有邊緣裝飾，頂緣色帶只有 `ALIGN_RIM` |
+  | 冰原 432 | (102,80,97)／(100,79,99) | (13,16,25)／(12,16,23) | |
+  | 熔岩 163 | (90,40,30)／(79,33,27) | (8,2,19)／(5,3,18) | 液面強度壓到 0.4（`ALIGN_LIQUID`）；3D 頂面是暗岩細裂紋，2.5D 仍是亮液面，差最多 |
+  | 虛空 311 | (66,46,78)／(69,49,80) | (4,4,18)／(5,5,17) | |
+
+  - OFFSET 調法：每輪加上殘差（2.5D − 3D）的一半，兩輪收斂。
+  - 還差：熔岩頂面材質；側面砌石紋理與島底鐘形（2.5D 沒做）；地被選圖規則仍是三份（只換色，沒收）。
+
 ## 6. 驗收指令
 
 ```bash
