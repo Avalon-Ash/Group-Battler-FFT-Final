@@ -374,6 +374,8 @@ const SIDE_FRAGMENT = /* glsl */ `
 float r3dSideSeam = 1.0;
 float r3dSideFoot = 1.0;
 float r3dZoneJointAmt = 0.0;
+// 縫的自發光用的覆蓋率：縫寬細於一像素時乘「縫寬 ÷ 像素寬」（守恆），不然 1 像素的平移就讓發光的縫一閃一閃（r3d:shots 平移項）
+float r3dZoneGlowAmt = 0.0;
 // 側面三區（R3D_SIDE_ZONES）：中段砌石、轉角隅石、頂緣唇；參數全為 0 時不改顏色
 if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
     vec2 lp = vR3dLocal.xy;
@@ -403,6 +405,7 @@ if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
     float jH = 1.0 - smoothstep(uZoneJoint.w, uZoneJoint.w + aaY, dH);
     float jV = 1.0 - smoothstep(uZoneJoint.w, uZoneJoint.w + aaS, dV);
     r3dZoneJointAmt = max(jH * step(0.0001, uZoneShade.x), jV * step(0.0001, uZoneShade.y));
+    r3dZoneGlowAmt = max(jH * step(0.0001, uZoneShade.x) * min(1.0, uZoneJoint.w / aaY), jV * step(0.0001, uZoneShade.y) * min(1.0, uZoneJoint.w / aaS));
     vec2 blockId = inQuoin ? vec2(row, sign(s) * 7.0) : vec2(row, floor(sx));
     float jitter = (fract(sin(dot(blockId + fn * 13.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 2.0 * uZoneShade.z;
     diffuseColor.rgb *= (1.0 + jitter + (inQuoin ? uZoneShade.w : 0.0)) * (1.0 - jH * uZoneShade.x) * (1.0 - jV * uZoneShade.y);
@@ -411,6 +414,7 @@ if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
     float lip = (1.0 - smoothstep(uZoneLip.x + wob - uZoneLip.y, uZoneLip.x + wob + uZoneLip.y, vR3dMeta.x)) * uZoneLip.w;
     diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * diffuse * uSideToTop, lip);
     r3dZoneJointAmt *= 1.0 - lip;
+    r3dZoneGlowAmt *= 1.0 - lip;
 }
 {
     float j1 = vR3dTile.x * uStrataJitter;
@@ -520,7 +524,7 @@ normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0))
 /** 側面縫的自發光（虛空的符文縫；R3D_SIDE_ZONES.GLOW） */
 const SIDE_EMISSIVE = /* glsl */ `
 #include <emissivemap_fragment>
-totalEmissiveRadiance += uZoneGlow * r3dZoneJointAmt * vR3dMeta.w;
+totalEmissiveRadiance += uZoneGlow * r3dZoneGlowAmt * vR3dMeta.w;
 totalEmissiveRadiance *= r3dGlowFall(vR3dPos);
 `;
 
