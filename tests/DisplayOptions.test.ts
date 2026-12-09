@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DISPLAY_OPTIONS, DISPLAY_OPTION_KEYS } from '../constants/displayOptions';
+import { DISPLAY_OPTIONS, DISPLAY_OPTION_KEYS, overridingOption, type DisplayOptionDef } from '../constants/displayOptions';
 import { parseDisplayQuery, parseStoredDisplayOptions, resolveDisplayOptions } from '../engine/settings/DisplayOptions';
 import { decideRenderer } from '../engine/render3d/RendererChoice';
 
@@ -78,6 +78,24 @@ describe('工具開頁釘 2.5D（tools/ui-e2e/lib/renderer-pin.mjs）', () => {
         const pin = await import('../tools/ui-e2e/lib/renderer-pin.mjs');
         expect(pin.RENDERER_QUERY_KEY).toBe(DISPLAY_OPTIONS.renderer3d.query);
         expect(DISPLAY_OPTIONS.renderer3d.off).toContain(pin.RENDERER_2D_VALUE);
+    });
+
+    it('3D 加料關閉串的鍵和正本表一致，關的值是正本表認得的', async () => {
+        const pin = await import('../tools/ui-e2e/lib/renderer-pin.mjs');
+        const extras = [DISPLAY_OPTIONS.camClose, DISPLAY_OPTIONS.tiltShift, DISPLAY_OPTIONS.ambientFall, DISPLAY_OPTIONS.halftone];
+        expect([...pin.R3D_EXTRAS_OFF_KEYS].sort()).toEqual(extras.map((d) => d.query).sort());
+        const off = resolveDisplayOptions(`?${pin.R3D_EXTRAS_OFF}`, {});
+        expect([off.camClose, off.tiltShift, off.ambientFall, off.halftone]).toEqual([false, false, false, false]);
+    });
+
+    it('overriddenBy 指向表裡的鍵；hueCurve 開著時 fxTone 被蓋過', () => {
+        for (const key of DISPLAY_OPTION_KEYS) {
+            const by = (DISPLAY_OPTIONS[key] as DisplayOptionDef).overriddenBy;
+            if (by !== undefined) expect(DISPLAY_OPTION_KEYS).toContain(by);
+        }
+        const values = resolveDisplayOptions('', {});
+        expect(overridingOption('fxTone', values)).toBe(values.hueCurve ? 'hueCurve' : null);
+        expect(overridingOption('fxTone', { ...values, hueCurve: false })).toBeNull();
     });
 
     it('沒寫渲染器才補；寫了就照原樣', async () => {

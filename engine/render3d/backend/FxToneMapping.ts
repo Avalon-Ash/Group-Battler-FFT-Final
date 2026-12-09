@@ -26,7 +26,7 @@ const FRAGMENT_SHADER = /* glsl */ `
 // 最大通道的下限：全黑的像素不除以 0
 #define FX_MIN_PEAK 0.0001
 uniform float fxTone;
-// 1＝整幀都走保色相曲線（不讀特效權重；R3D_TONE_CURVE 的提案 P1 試看）
+// 1＝整幀都走保色相曲線（不讀特效權重；畫面選項 hueCurve，提案 P1）
 uniform float hueAll;
 uniform float hueFrom;
 uniform float hueTo;
@@ -59,7 +59,7 @@ export class FxToneMapping extends Effect {
     }
 
     /** 關＝每個像素都只走 ACES（不讀特效權重） */
-    /** 開＝整幀都走保色相曲線（不讀特效權重、不需要橋多畫權重；R3D_TONE_CURVE） */
+    /** 開＝整幀都走保色相曲線（不讀特效權重、不需要橋多畫權重；畫面選項 hueCurve） */
     public setHueCurve(on: boolean): void {
         this.uniforms.get('hueAll')!.value = on ? 1 : 0;
     }

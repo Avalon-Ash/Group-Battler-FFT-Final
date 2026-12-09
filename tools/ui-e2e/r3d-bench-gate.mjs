@@ -31,6 +31,7 @@ import { chromium } from 'playwright-core';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -102,7 +103,7 @@ const SOURCE_PATHS = ['engine', 'components', 'constants', 'constants.ts', 'data
 const STALE_TOLERANCE_MS = 2000;
 
 function parseArgs(argv) {
-    const out = { gpu: 'low', only: null, warm: DEFAULTS.WARM_S, sec: DEFAULTS.MEASURE_S, expect: 'pass', limitGpuMb: null, limitCalls: null, limitFps: null, limitRatio: null };
+    const out = { gpu: 'low', only: null, warm: DEFAULTS.WARM_S, sec: DEFAULTS.MEASURE_S, expect: 'pass', limitGpuMb: null, limitCalls: null, limitFps: null, limitRatio: null, query: '' };
     for (let i = 0; i < argv.length; i++) {
         let a = argv[i];
         let v = null;
@@ -118,6 +119,7 @@ function parseArgs(argv) {
         else if (a === '--limit-calls') out.limitCalls = Number(next());
         else if (a === '--limit-fps') out.limitFps = Number(next());
         else if (a === '--limit-ratio') out.limitRatio = Number(next());
+        else if (a === '--query') out.query = next();
         else { console.error(`unknown option ${argv[i]}`); process.exit(2); }
     }
     if (!['low', 'high'].includes(out.gpu)) { console.error('--gpu must be low or high'); process.exit(2); }
@@ -289,7 +291,7 @@ async function runGroup(g, variant) {
         await page.addInitScript(pageGate, { seed: g.seed, sampleMs: DEFAULTS.PAGE_SAMPLE_MS, runSampleMs: 1000, collect: variant === 'old', warmMs: opts.warm * 1000, measureMs: opts.sec * 1000, hiddenGapMs: OLD_HIDDEN_GAP_MS });
         const cdp = await ctx.newCDPSession(page);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE });
-        await page.goto(`http://localhost:${port}/?${variant === 'old' ? 'lit=0' : variant === 'r3d' ? `r3d=1&${JUDGED_PIN}` : 'r3d=1'}&bench=auto&quality=0&mute&benchWarm=${opts.warm}&benchSec=${opts.sec}`, { waitUntil: 'load', timeout: 90000 });
+        await page.goto(`http://localhost:${port}/?${variant === 'old' ? 'lit=0' : variant === 'r3d' ? `r3d=1&${JUDGED_PIN}&${R3D_EXTRAS_OFF}` : 'r3d=1'}&bench=auto&quality=0&mute&benchWarm=${opts.warm}&benchSec=${opts.sec}${opts.query ? `&${opts.query}` : ''}`, { waitUntil: 'load', timeout: 90000 });
         rec.gpu = await page.evaluate(() => {
             const gl = document.createElement('canvas').getContext('webgl2');
             const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');

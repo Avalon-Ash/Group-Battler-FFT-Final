@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { chromium } from 'playwright-core';
 import { startServer } from './lib/coord-probes.mjs';
+import { R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEVICE = { width: 393, height: 695, scale: 3 };
@@ -69,7 +70,7 @@ page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Fa
 await page.addInitScript((cfg) => { window.__IOS_SIM_CONFIG__ = cfg; }, { profile });
 await page.addInitScript(shim);
 
-await page.goto(`http://localhost:${port}/?r3d=1&quality=0&mute${opt('query', '').replaceAll(':', '=')}`, { waitUntil: 'networkidle' });
+await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&quality=0&mute${opt('query', '').replaceAll(':', '=')}`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 30000 });
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 30000 }).catch(() => {});
 const gpuString = await page.evaluate(() => {

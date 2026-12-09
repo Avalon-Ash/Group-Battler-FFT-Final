@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { startServer } from './lib/coord-probes.mjs';
 import { attachIosSim, loadIosSimEnv, PHONE_CONTEXT_OPTIONS, phoneGpuLaunchArgs } from './lib/phone-device.mjs';
+import { R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** 手機條件下 3D 緩衝的預期尺寸（ios-profile 的 DPR 3 → 世界 DPR 上限 1.5） */
@@ -65,7 +66,7 @@ page.on('pageerror', (e) => pageErrors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) pageErrors.push(m.text()); });
 await attachIosSim(page, iosEnv);
 
-await page.goto(`http://localhost:${port}/?r3d=1&quality=0&mute`, { waitUntil: 'networkidle' });
+await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&quality=0&mute`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 30000 });
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 30000 }).catch(() => {});
 const gpuString = await page.evaluate(() => {

@@ -17,6 +17,7 @@ import { chromium } from 'playwright-core';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -133,7 +134,7 @@ async function runOne(variant) {
         await page.addInitScript(pageProbe, { seed: SEED, sampleMs: SAMPLE_MS, collectOld: variant === 'old', warmMs: WARM * 1000, measureMs: SEC * 1000, hiddenGapMs: OLD_HIDDEN_GAP_MS });
         const cdp = await ctx.newCDPSession(page);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE });
-        const query = variant === 'old' ? 'lit=0' : `r3d=1&hazdirect=${variant}`;
+        const query = variant === 'old' ? 'lit=0' : `r3d=1&${R3D_EXTRAS_OFF}&hazdirect=${variant}`;
         await page.goto(`http://localhost:${port}/?${query}${EXTRA ? `&${EXTRA}` : ''}&bench=auto&quality=0&mute&benchWarm=${WARM}&benchSec=${SEC}`, { waitUntil: 'load', timeout: 90000 });
         rec.gpu = await page.evaluate(() => {
             const gl = document.createElement('canvas').getContext('webgl2');

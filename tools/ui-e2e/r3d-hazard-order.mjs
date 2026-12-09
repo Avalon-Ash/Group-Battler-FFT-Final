@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { launchBrowser, START_TEXT } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
+import { R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argOut = process.argv.find((a) => a.startsWith('--out='));
@@ -63,7 +64,7 @@ const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) pageErrors.push(m.text()); });
 
-await page.goto(`http://localhost:${port}/?r3d=1&mute&quality=0`, { waitUntil: 'networkidle' });
+await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&mute&quality=0`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
 await page.getByText(START_TEXT).click();

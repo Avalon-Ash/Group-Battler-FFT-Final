@@ -104,8 +104,8 @@ P1～P4 都會推翻既有決定或動到畫面習慣，附圖才問：包 2 做
 | 側面三區（頂緣唇、轉角隅石、中段砌石） | 開 | `?sides=0`；`git revert` 該 commit |
 | 包 5 障礙物發光脈動、佈景換場長出（`dce1506b`；投影挖洞 12-09 已拿掉） | 開 | `git revert` |
 | 包 6 島底鐘形 | 開 | `?bell=0` |
-| `?light=low` 低環境光＋焦痕 | 關 | 不帶參數；`git revert c2036508` |
-| P2 `?cam=close`、P5 `?tilt=1`、P6 `?fall=1`、P7 `?dots=1` | 關 | 不帶參數；`git revert 3cde9107` |
-| P1 `?tonecurve=hue` | 關 | 不帶參數 |
+| `?light=low` 低環境光＋焦痕 | 開（ADR 0049） | DISPLAY `LOW LIGHT` 或 `?light=0` |
+| P2 `?cam=close`、P5 `?tilt=1`、P6 `?fall=1`、P7 `?dots=1` | 開（使用者 12-09，ADR 0050） | DISPLAY 面板逐項關，或網址 `=0` |
+| P1 `?tonecurve=hue` | 開（使用者 12-09，ADR 0050） | DISPLAY `HUE CURVE` 或 `?tonecurve=0` |
 
 P3 墨線、P4 不做（上層主席 12-09）。液面（Kindle 水切面）沒做：要新的繪製與半透明著色器。

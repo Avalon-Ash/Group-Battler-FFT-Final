@@ -1,5 +1,5 @@
 import React from 'react';
-import { DISPLAY_OPTIONS, DISPLAY_OPTION_KEYS, type DisplayOptionKey } from '../../../constants/displayOptions';
+import { DISPLAY_OPTIONS, DISPLAY_OPTION_KEYS, overridingOption, type DisplayOptionKey } from '../../../constants/displayOptions';
 import { useCommands, useView } from '../../../hooks/useEnginePort';
 import { refreshEngineViews } from '../../../hooks/useEngineView';
 import { selectDisplaySettingsView } from '../../../engine/systems/ui/views/l2';
@@ -42,7 +42,9 @@ export const DisplaySettingsWindow: React.FC<DisplaySettingsWindowProps> = () =>
                 {DISPLAY_OPTION_KEYS.map((key) => {
                     const def = DISPLAY_OPTIONS[key];
                     const Icon = Icons[def.icon];
-                    const disabled = (def.only === '3d' && !view.active3d) || (def.only === '2d' && view.active3d);
+                    const wrongPipeline = (def.only === '3d' && !view.active3d) || (def.only === '2d' && view.active3d);
+                    const overridden = overridingOption(key, view.values);
+                    const disabled = wrongPipeline || overridden !== null;
                     return (
                         <SettingRow
                             key={key}
@@ -54,7 +56,7 @@ export const DisplaySettingsWindow: React.FC<DisplaySettingsWindowProps> = () =>
                                     {def.reload && <Tag>RELOAD</Tag>}
                                 </span>
                             }
-                            description={disabled ? (def.only === '3d' ? '3D ONLY' : '2.5D ONLY') : def.hint}
+                            description={wrongPipeline ? (def.only === '3d' ? '3D ONLY' : '2.5D ONLY') : overridden !== null ? `${DISPLAY_OPTIONS[overridden].label} ON` : def.hint}
                         >
                             <Switch
                                 checked={view.values[key]}

@@ -30,7 +30,9 @@ export interface DisplayOptionDef {
     /** 切換後要重新載入頁面才生效 */
     readonly reload: boolean;
     /** 面板圖示（components/ui/icons 的 Icons 鍵）、英文短標、一行說明 */
-    readonly icon: 'World3d' | 'LowLight' | 'CloseCam' | 'TiltShift' | 'Particles' | 'Halftone' | 'FxTone' | 'Align25';
+    readonly icon: 'World3d' | 'LowLight' | 'CloseCam' | 'TiltShift' | 'Particles' | 'Halftone' | 'HueCurve' | 'FxTone' | 'Align25';
+    /** 另一個選項開著時這個沒有作用（面板顯示停用、渲染器不套用）；值是 DISPLAY_OPTIONS 的鍵 */
+    readonly overriddenBy?: string;
     readonly label: string;
     readonly hint: string;
 }
@@ -43,25 +45,36 @@ export const DISPLAY_OPTIONS = {
     renderer3d: { query: RENDER_QUALITY.R3D_QUERY_KEY, on: '1', off: OFF_VALUES, default: true, only: null, reload: true, icon: 'World3d', label: '3D WORLD', hint: '關掉改用 2.5D（重新載入）' },
     /** 低環境光（R3D_LIGHT_MOOD.LOW）：地面退暗、技能光與單位跳出來；3D 預設開（ADR 0049）。地被光池與焦痕在建構時決定，所以要重載 */
     lowLight: { query: 'light', on: 'low', off: OFF_VALUES, default: true, only: '3d', reload: true, icon: 'LowLight', label: 'LOW LIGHT', hint: '地面退暗，技能光與單位更突出' },
-    /** 導播鏡頭拉近（DIRECTOR_CLOSE） */
-    camClose: { query: 'cam', on: 'close', off: OFF_VALUES, default: false, only: '3d', reload: false, icon: 'CloseCam', label: 'CLOSE CAM', hint: '導播鏡頭拉近' },
+    /** 導播鏡頭拉近（DIRECTOR_CLOSE）。這一項到 halftone 是 last-mile 提案 P2、P5～P7，使用者 12-09 定為預設開（ADR 0050） */
+    camClose: { query: 'cam', on: 'close', off: OFF_VALUES, default: true, only: '3d', reload: false, icon: 'CloseCam', label: 'CLOSE CAM', hint: '導播鏡頭拉近' },
     /** 移軸景深（R3D_POST_PROPOSALS.TILT） */
-    tiltShift: { query: 'tilt', on: '1', off: OFF_VALUES, default: false, only: '3d', reload: false, icon: 'TiltShift', label: 'TILT SHIFT', hint: '島外模糊的移軸景深' },
+    tiltShift: { query: 'tilt', on: '1', off: OFF_VALUES, default: true, only: '3d', reload: false, icon: 'TiltShift', label: 'TILT SHIFT', hint: '島外模糊的移軸景深' },
     /** 飄落粒子（R3D_AMBIENT_FALL）；場景物件在建構時建立，所以要重載 */
-    ambientFall: { query: 'fall', on: '1', off: OFF_VALUES, default: false, only: '3d', reload: true, icon: 'Particles', label: 'PARTICLES', hint: '戰場上空的飄落粒子' },
+    ambientFall: { query: 'fall', on: '1', off: OFF_VALUES, default: true, only: '3d', reload: true, icon: 'Particles', label: 'PARTICLES', hint: '戰場上空的飄落粒子' },
     /** 網點後製（R3D_POST_PROPOSALS.DOTS） */
-    halftone: { query: 'dots', on: '1', off: OFF_VALUES, default: false, only: '3d', reload: false, icon: 'Halftone', label: 'HALFTONE', hint: '暗部網點後製' },
-    /** 特效亮部保色相（R3D_FX_TONE）：加法特效疊亮處不洗成白、留住色相；彩度檢查沒過、繪製會多，預設關（上層主席 12-09） */
+    halftone: { query: 'dots', on: '1', off: OFF_VALUES, default: true, only: '3d', reload: false, icon: 'Halftone', label: 'HALFTONE', hint: '暗部網點後製' },
     /**
      * 2.5D 對齊 3D 的外觀（階段 4，docs/plans/stage4-25d-align.md；參數 data/terrain/align25.ts）：色表底色、夜空與小浮島、
      * 紅格、側面與頂緣、障礙物與地被換色。預設關（2.5D 保真基準照舊）；地塊與圖集在載入時決定，所以要重載
      */
     align25: { query: 'align25', on: '1', off: OFF_VALUES, default: false, only: '2d', reload: true, icon: 'Align25', label: '3D LOOK', hint: '2.5D 改成 3D 的色調、夜空與小浮島（重新載入）' },
-    fxTone: { query: 'fxtone', on: '1', off: OFF_VALUES, default: true, only: '3d', reload: false, icon: 'FxTone', label: 'FX COLOR', hint: '特效亮部保留顏色，不洗成白' },
+    /**
+     * 整幀保色相的亮度曲線（last-mile 提案 P1；使用者 12-09 定為預設開）：每個像素都走 FxToneMapping 的保色相那條，
+     * 取代 ACES＋特效權重。開著時 fxTone 沒有作用（橋也不必多畫權重那一次）
+     */
+    hueCurve: { query: 'tonecurve', on: 'hue', off: OFF_VALUES, default: true, only: '3d', reload: false, icon: 'HueCurve', label: 'HUE CURVE', hint: '整個畫面的亮部保留顏色' },
+    /** 特效亮部保色相（R3D_FX_TONE）：加法特效疊亮處不洗成白、留住色相；使用者 12-09 定預設開。hueCurve 開著時沒有作用 */
+    fxTone: { query: 'fxtone', on: '1', off: OFF_VALUES, default: true, only: '3d', reload: false, icon: 'FxTone', label: 'FX COLOR', hint: '特效亮部保留顏色，不洗成白', overriddenBy: 'hueCurve' },
 } as const satisfies Record<string, DisplayOptionDef>;
 
 export type DisplayOptionKey = keyof typeof DISPLAY_OPTIONS;
 export type DisplayOptionValues = Record<DisplayOptionKey, boolean>;
+
+/** 被哪個開著的選項蓋過（DisplayOptionDef.overriddenBy）；沒有＝null。面板與渲染器都用這一個判斷 */
+export function overridingOption(key: DisplayOptionKey, values: Readonly<DisplayOptionValues>): DisplayOptionKey | null {
+    const by = (DISPLAY_OPTIONS[key] as DisplayOptionDef).overriddenBy as DisplayOptionKey | undefined;
+    return by !== undefined && values[by] ? by : null;
+}
 
 /** 面板與解析器的順序 */
 export const DISPLAY_OPTION_KEYS = Object.keys(DISPLAY_OPTIONS) as DisplayOptionKey[];

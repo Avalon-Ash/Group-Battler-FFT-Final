@@ -62,7 +62,7 @@ export interface Backend {
     setExposure(exposure: number): void;
     /** 特效亮部保色相開不開（畫面選項 fxTone）：關＝色調映射不看特效權重，每個像素都走原本的 ACES */
     setFxTone(on: boolean): void;
-    /** 整幀保色相曲線開不開（R3D_TONE_CURVE，提案 P1 的試看開關） */
+    /** 整幀保色相曲線開不開（畫面選項 hueCurve，last-mile 提案 P1） */
     setHueCurve(on: boolean): void;
     /** 提案 P5（移軸景深）、P7（網點）開不開；建構後、暖機前設一次（重建後製鏈） */
     setPostExtras(extras: PostExtras): void;

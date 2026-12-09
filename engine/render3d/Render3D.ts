@@ -53,9 +53,9 @@
 
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
 import { RENDER_QUALITY } from '../../constants';
-import { R3D_FALLBACK, type DisplayOptionValues } from '../../constants/displayOptions';
+import { R3D_FALLBACK, overridingOption, type DisplayOptionValues } from '../../constants/displayOptions';
 import { getDisplayOptions, onDisplayOptionsChange } from '../settings/DisplayOptions';
-import { R3D_BRIDGE, R3D_LOAD, R3D_TONE_CURVE, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
+import { R3D_BRIDGE, R3D_LOAD, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
@@ -368,7 +368,6 @@ export class Render3D {
         this.updateSourceScale(getRenderDpr());
         this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal);
         const search = typeof location === 'undefined' ? '' : location.search;
-        this.backend.setHueCurve(new URLSearchParams(search).get(R3D_TONE_CURVE.QUERY_KEY) === R3D_TONE_CURVE.QUERY_HUE);
         this.lighting.setMood(readLightMood());
         // 畫面選項（constants/displayOptions.ts，ADR 0049）：鏡頭拉近、移軸景深、網點、特效保色相即時套用；飄落在建構時決定
         const display = getDisplayOptions();
@@ -408,7 +407,9 @@ export class Render3D {
         this.tiltShift = values.tiltShift;
         setDirectorFraming(values.camClose);
         this.backend.setPostExtras({ tiltShift: values.tiltShift, halftone: values.halftone });
-        this.applyFxTone(values.fxTone);
+        this.backend.setHueCurve(values.hueCurve);
+        // 整幀保色相開著時特效權重沒有作用：橋不畫權重那一次、色調映射也不讀
+        this.applyFxTone(values.fxTone && overridingOption('fxTone', values) === null);
     }
 
     public dispose(): void {

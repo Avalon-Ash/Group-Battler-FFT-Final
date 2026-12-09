@@ -17,6 +17,7 @@ import { chromium } from 'playwright-core';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -46,7 +47,7 @@ try {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
     await page.addInitScript((seed) => { sessionStorage.setItem('tactical.bench', JSON.stringify({ plan: 'auto', index: seed, results: [] })); }, SEED);
-    await page.goto(`http://localhost:${port}/?r3d=1&hazdirect=check&bench=auto&quality=0&mute&benchWarm=1&benchSec=${SEC + 30}`, { waitUntil: 'load', timeout: 90000 });
+    await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&hazdirect=check&bench=auto&quality=0&mute&benchWarm=1&benchSec=${SEC + 30}`, { waitUntil: 'load', timeout: 90000 });
     const deadline = Date.now() + (SEC + 60) * 1000;
     const t0 = Date.now();
     let info = null;

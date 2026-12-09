@@ -14,11 +14,11 @@
 // 探針：window.__R3D__.load()（WorldGateReport，engine/render3d/loading/WorldGate.ts）。
 import { launchBrowser } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
-import { pinRenderer } from './lib/renderer-pin.mjs';
+import { pinRenderer, R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
 /** 和 runtime-smoke 的觸控頁同一組條件（橫向、DPR 3、觸控：isMemoryConstrainedDevice 成立） */
 const TOUCH_CONTEXT = { viewport: { width: 901, height: 633 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true };
-const QUERY = '?r3d=1&mute&quality=0';
+const QUERY = `?r3d=1&${R3D_EXTRAS_OFF}&mute&quality=0`;
 /** 等開門的上限：閘門自己的逾時再多給一段（頁面載入、three 延後載入） */
 const OPEN_WAIT_EXTRA_MS = 25000;
 /** 開打後觀察多久（毫秒）：涵蓋開局出生淡入、第一批技能與衝刺 */

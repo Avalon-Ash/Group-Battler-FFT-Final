@@ -127,15 +127,6 @@ export const R3D_WARNING_LOOK = {
     CORE_ALPHA: 0.6,
 } as const;
 
-/**
- * 整幀保色相的亮度曲線（last-mile 提案 P1 的試看開關，預設關）：`?tonecurve=hue` 讓每個像素都走 FxToneMapping 的
- * 保色相那條（同特效亮部保色相 fxTone 的曲線，但不讀特效權重、橋不必多畫權重）。使用者決定採不採用之前只是開關。
- */
-export const R3D_TONE_CURVE = {
-    QUERY_KEY: 'tonecurve',
-    QUERY_HUE: 'hue',
-} as const;
-
 /** Rec.709 的亮度權重（線性色）：降彩度時往同亮度的灰拉（障礙物模型、地表小物件共用） */
 export const R3D_LUMA_709 = [0.2126, 0.7152, 0.0722] as const;
 

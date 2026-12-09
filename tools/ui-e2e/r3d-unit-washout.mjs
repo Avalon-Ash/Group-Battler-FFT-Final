@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import { startServer } from './lib/coord-probes.mjs';
+import { R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = join(here, 'out', 'r3d-unit-washout');
@@ -93,7 +94,7 @@ try {
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e)));
-        await page.goto(`http://127.0.0.1:${port}/?r3d=1&replay=deliver-${scene.toLowerCase()}.json&mute`);
+        await page.goto(`http://127.0.0.1:${port}/?r3d=1&${R3D_EXTRAS_OFF}&replay=deliver-${scene.toLowerCase()}.json&mute`);
         await page.waitForFunction(() => !!window.__TACTICAL_ENGINE__?.commands?.replay && typeof window.__R3D__?.setUnitLightCap === 'function', null, { timeout: READY_MS });
         const state = await page.evaluate(async ({ tick, ZOOM, RUN_FRAMES_MAX, SETTLE_FRAMES }) => {
             const e = window.__TACTICAL_ENGINE__;
