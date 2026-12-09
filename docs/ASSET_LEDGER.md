@@ -214,7 +214,7 @@ Rendered by `tools/assets/blender/render_cc_body.py` (shared camera/toon setup i
 
 ### 6.3 3D ground cover (2026-12-09, last-mile 4a v3)
 
-Baked by `tools/assets/bake_ground_cover.py` (minimal GLB writer; leaf/flower textures packed into one 512 atlas embedded in the GLB as material 0's base colour texture, other materials baked to vertex colour). Loaded by `engine/render3d/scene/terrain/GroundCover.ts` before the world gate opens.
+Decimated with Blender (`tools/assets/blender/decimate_cover.py`, targets in the bake script's TARGET_TRIS) and baked by `tools/assets/bake_ground_cover.py` (minimal GLB writer; leaf/flower textures packed into one 512 atlas embedded in the GLB as material 0's base colour texture, other materials baked to vertex colour). Loaded by `engine/render3d/scene/terrain/GroundCover.ts` before the world gate opens.
 
 | Asset Path | Used for | Source models | Author | License | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- |

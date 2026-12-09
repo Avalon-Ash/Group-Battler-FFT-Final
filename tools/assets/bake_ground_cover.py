@@ -5,7 +5,8 @@
 - 不靠透明度的（Grass.png 的色條、Mushrooms.png、PathRocks）在烘焙時逐頂點取色，乘原檔的 COLOR_0（灰階 AO：根暗），
   UV 指到圖集的白色塊；地被層的一支材質因此一張貼圖畫完所有種類。
 - 頂點色＝COLOR_0（沒有就 1）× 逐頂點取色（葉卡為 1）。
-用法：python tools/assets/bake_ground_cover.py [素材包 extracted 資料夾]
+用法：python tools/assets/bake_ground_cover.py [素材包 extracted 資料夾] [--decimate]
+（--decimate 先用 Blender 依 TARGET_TRIS 減面到素材包旁的 decimated/，再烘焙）
 """
 import io
 import json
@@ -16,8 +17,17 @@ import sys
 import numpy as np
 from PIL import Image, ImageFilter
 
-SRC = sys.argv[1] if len(sys.argv) > 1 else 'C:/Git/_asset_staging/assets3d/quaternius_stylized_nature/extracted'
+ARGS = [a for a in sys.argv[1:] if not a.startswith('--')]
+SRC = ARGS[0] if ARGS else 'C:/Git/_asset_staging/assets3d/quaternius_stylized_nature/extracted'
 OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'public', 'assets', 'cover3d')
+# 減面後的幾何（tools/assets/blender/decimate_cover.py 的輸出）；沒有這個檔就用原檔
+DECIMATED = os.path.join(os.path.dirname(SRC), 'decimated')
+# 每株的目標面數（decimate_cover.py 的參數；森林全場約 2800 株，地被層壓在約 30 萬面）
+TARGET_TRIS = {
+    'Grass_Common_Short': 80, 'Grass_Wispy_Short': 100, 'Grass_Common_Tall': 120, 'Clover_1': 90, 'Clover_2': 120,
+    'Flower_3_Group': 220, 'Flower_4_Group': 300, 'Fern_1': 140, 'Mushroom_Common': 100,
+}
+# 卵石不減（一株約 130 面、全場不到 60 株；減了會破面發暗）
 
 # key → 原檔（glTF 資料夾內的名稱）
 MODELS = {
@@ -110,20 +120,45 @@ def srgb_to_linear(c):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
-def load_model(gltf_dir, tex, name):
+def read_prims(gltf_dir, name):
+    """每個 primitive：(材質名, 位置, 法線, UV, AO 或 None, 索引)"""
     g = json.load(open(os.path.join(gltf_dir, name + '.gltf')))
     blob = open(os.path.join(gltf_dir, g['buffers'][0]['uri']), 'rb').read()
-    white_uv = np.array([(WHITE_RECT[0] + WHITE_RECT[2] / 2) / ATLAS, (WHITE_RECT[1] + WHITE_RECT[3] / 2) / ATLAS], dtype=np.float32)
-    parts = []
-    base = 0
+    out = []
     for prim in g['meshes'][0]['primitives']:
         at = prim['attributes']
         pos = accessor(g, blob, at['POSITION'])
-        nrm = accessor(g, blob, at['NORMAL'])
-        uv = accessor(g, blob, at['TEXCOORD_0'])
-        ao = accessor(g, blob, at['COLOR_0'])[:, :3] if 'COLOR_0' in at else np.ones((len(pos), 3), np.float32)
         idx = accessor(g, blob, prim['indices']).reshape(-1).astype(np.uint32) if 'indices' in prim else np.arange(len(pos), dtype=np.uint32)
-        mat = g['materials'][prim['material']]['name']
+        ao = accessor(g, blob, at['COLOR_0'])[:, :3] if 'COLOR_0' in at else None
+        out.append((g['materials'][prim['material']]['name'], pos, accessor(g, blob, at['NORMAL']), accessor(g, blob, at['TEXCOORD_0']), ao, idx))
+    return out
+
+
+def load_model(gltf_dir, tex, name):
+    src = read_prims(gltf_dir, name)
+    dec_dir = DECIMATED if os.path.exists(os.path.join(DECIMATED, name + '.gltf')) else gltf_dir
+    prims = read_prims(dec_dir, name)
+    # 減面時 Blender 沒帶出 COLOR_0（AO）：從原檔同材質的最近頂點補回
+    fixed = []
+    for mat, pos, nrm, uv, ao, idx in prims:
+        if ao is None:
+            ref = [(p, a) for m, p, _, _, a, _ in src if m == mat and a is not None]
+            if ref:
+                rp = np.concatenate([r[0] for r in ref])
+                ra = np.concatenate([r[1] for r in ref])
+                nearest = np.argmin(((pos[:, None, :] - rp[None, :, :]) ** 2).sum(-1), axis=1)
+                ao = ra[nearest]
+            else:
+                ao = np.ones((len(pos), 3), np.float32)
+        fixed.append((mat, pos, nrm, uv, ao, idx))
+    return assemble(fixed, tex)
+
+
+def assemble(prims, tex):
+    white_uv = np.array([(WHITE_RECT[0] + WHITE_RECT[2] / 2) / ATLAS, (WHITE_RECT[1] + WHITE_RECT[3] / 2) / ATLAS], dtype=np.float32)
+    parts = []
+    base = 0
+    for mat, pos, nrm, uv, ao, idx in prims:
         if mat in CARDS:
             col = ao
             uv2 = remap(uv, CARDS[mat])
@@ -182,7 +217,20 @@ def write_glb(path, meshes, atlas_png):
         f.write(struct.pack('<II', len(bin_), 0x004E4942) + bytes(bin_))
 
 
+BLENDER = 'C:/Git/_asset_staging/tools/blender/blender-4.5.13-windows-x64/blender.exe'
+
+
+def decimate():
+    """用 TARGET_TRIS 呼叫 tools/assets/blender/decimate_cover.py（面數只寫在這張表）"""
+    import subprocess
+    script = os.path.join(os.path.dirname(__file__), 'blender', 'decimate_cover.py')
+    args = [f'{k}={v}' for k, v in TARGET_TRIS.items()]
+    subprocess.run([BLENDER, '-b', '-P', script, '--', os.path.join(SRC, 'glTF'), DECIMATED, *args], check=True)
+
+
 def main():
+    if '--decimate' in sys.argv:
+        decimate()
     gltf_dir = os.path.join(SRC, 'glTF')
     tex = os.path.join(SRC, 'Textures')
     os.makedirs(OUT, exist_ok=True)
