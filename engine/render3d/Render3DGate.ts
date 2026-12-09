@@ -1,6 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  Render3DGate — 新渲染器的開關與延後載入（ADR 0037、0041） ║
-// ║  職責：讀網址 ?r3d=1；要用時動態載入 ./Render3D（three.js  ║
+// ║  職責：讀畫面選項 renderer3d（網址 > 已存 > 預設，ADR      ║
+// ║        0049）；要用時動態載入 ./Render3D（three.js          ║
 // ║        不進進入點）並開關 index.html 的 #boot-loading 讀取 ║
 // ║        頁；保管 GL 畫布的宿主元素；提供世界閘門            ║
 // ║        whenWorldReady（等 Render3D 建好、預載必備清單與著  ║
@@ -19,9 +20,16 @@
 // ║         ，舊管線全程隱藏）。                               ║
 // ║  [ARCH] 宿主的掛上與拿掉可以重入（React StrictMode 會     ║
 // ║         先清理再掛一次）：拿掉時不釋放渲染器。            ║
+// ║  [ARCH] 自動退回 2.5D（ADR 0049）：WebGL2 不可用在載入    ║
+// ║         three.js 之前就判定；建立失敗或 context 遺失沒還  ║
+// ║         原，記進 sessionStorage 後重載（舊管線的素材在模  ║
+// ║         組載入時就依 requested 關掉了，只能重載）。退回不 ║
+// ║         改已存設定。                                       ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { RENDER_QUALITY } from '../../constants';
+import { R3D_FALLBACK } from '../../constants/displayOptions';
+import { getDisplayOptions, setRendererState } from '../settings/DisplayOptions';
+import { decideRenderer, type R3dFallbackReason } from './RendererChoice';
 import type { GameEngine } from '../game';
 import type { Render3D } from './Render3D';
 import type { WorldGateReport } from './loading/WorldGate';
@@ -31,13 +39,39 @@ let host: HTMLElement | null = null;
 let loadPromise: Promise<Render3D | null> | null = null;
 let readyPromise: Promise<WorldGateReport | null> | null = null;
 
-function readRequest(): boolean {
-    if (typeof window === 'undefined') return false;
-    const v = new URLSearchParams(location.search).get(RENDER_QUALITY.R3D_QUERY_KEY);
-    return v !== null && v !== '0' && v !== 'false';
+function readSessionFallback(): string | null {
+    try {
+        return window.sessionStorage?.getItem(R3D_FALLBACK.SESSION_KEY) ?? null;
+    } catch {
+        return null;
+    }
 }
 
-const requested = readRequest();
+/** 建一個 WebGL2 context 試試，用完立刻釋放 */
+function probeWebGL2(): boolean {
+    try {
+        const gl = document.createElement('canvas').getContext('webgl2');
+        if (!gl) return false;
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+const choice = typeof window === 'undefined'
+    ? { use3d: false, fallback: null }
+    : decideRenderer({ wants3d: getDisplayOptions().renderer3d, sessionFallback: readSessionFallback(), webgl2: probeWebGL2 });
+const requested = choice.use3d;
+setRendererState({ active3d: requested, fallback: choice.fallback });
+
+/** 3D 用不了：記下原因並重載成 2.5D（同一分頁之後都走 2.5D，關掉分頁重開會再試） */
+function fallBackTo2D(reason: R3dFallbackReason): void {
+    try {
+        window.sessionStorage?.setItem(R3D_FALLBACK.SESSION_KEY, reason);
+    } catch { /* 沒有 sessionStorage：重載後會再試一次，失敗就停在空畫面（和退回前相同） */ }
+    location.reload();
+}
 
 /** 'loading'｜'unsupported <原因>'；建立成功後由 Render3D 換成它自己的探針物件 */
 function report(state: string): void {
@@ -81,7 +115,7 @@ if (requested) {
         }
     }
     loadPromise = import('./Render3D').then((m) => {
-        const created = new m.Render3D();
+        const created = new m.Render3D(() => fallBackTo2D('context-lost'));
         if (host) created.mount(host);
         instance = created;
         return created;
@@ -89,6 +123,7 @@ if (requested) {
         instance = null;
         report(`unsupported ${String(e)}`);
         closeLoading();
+        fallBackTo2D('init-failed');
         return null;
     });
 }

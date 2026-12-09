@@ -30,6 +30,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, getEnvInfo, assertMainGpu } from './lib/perf-common.mjs';
 import { installTrackers, takeFrames, collectSnapshot, frameStats, procMemory, median } from './lib/lifecycle-probe.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -425,7 +426,7 @@ if (!BARE) {
     await page.addInitScript(installSoakTrackers, { injectSide: INJECT_LEAK ? INJECT_SIDE : 0, reuseAtlasBlob: REUSE_ATLAS_BLOB, atlasUrlSrc: ATLAS_URL_RE_SRC });
 }
 const query = ['mute', `lit=${LIT}`, EXTRA_QUERY].filter(Boolean).join('&');
-await page.goto(`${baseUrl}?${query}`, { waitUntil: 'load' });
+await page.goto(pinRenderer(`${baseUrl}?${query}`), { waitUntil: 'load' });
 await page.waitForFunction(() => window.__TACTICAL_ENGINE__ && window.__TACTICAL_ENGINE__.matchFlow, null, { timeout: 60000 });
 const env = await getEnvInfo(page, false);
 console.log(`[soak] gpu: ${env.gpu}`);

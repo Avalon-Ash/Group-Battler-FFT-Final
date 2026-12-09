@@ -12,6 +12,12 @@
 
 import { TERRAIN_SKIN } from '../../../constants';
 import { isRender3DRequested } from '../../render3d/Render3DGate';
+import { createCanvas } from '../../graphics/CanvasUtils';
+
+/** 中性細節版的快取鍵後綴（和原圖的圖樣分開存） */
+const NEUTRAL_KEY_SUFFIX = '|neutral';
+/** 中性細節版的去色濾鏡 */
+const NEUTRAL_FILTER = 'grayscale(1)';
 
 export function resolveAssetUrl(relativePath: string): string {
     const base = (typeof import.meta !== 'undefined' && import.meta.env && typeof import.meta.env.BASE_URL === 'string')
@@ -26,6 +32,8 @@ export class TerrainTextureStore {
     private sideImages: Map<string, HTMLImageElement> = new Map();
     private topPatterns: Map<string, CanvasPattern> = new Map();
     private sidePatterns: Map<string, CanvasPattern> = new Map();
+    /** 中性細節版（去色；overlay 疊上去不改底色的色相，平均亮度的偏移由 data/terrain/align25 ALIGN_LIT 的實測 GAIN 吸收）：2.5D 對齊 3D 時用 */
+    private neutralSources: Map<HTMLImageElement, HTMLCanvasElement> = new Map();
     private warnedAssets: Set<string> = new Set();
     private revision: number = 0;
     private _readyPromise: Promise<void>;
@@ -119,30 +127,43 @@ export class TerrainTextureStore {
         return this.sideImages.get(theme.toUpperCase()) ?? null;
     }
 
-    public getTopPattern(ctx: CanvasRenderingContext2D, theme: string): CanvasPattern | null {
-        const key = theme.toUpperCase();
+    /** 去色版；每張圖只做一次 */
+    private neutralOf(img: HTMLImageElement): HTMLCanvasElement {
+        let canvas = this.neutralSources.get(img);
+        if (canvas) return canvas;
+        const made = createCanvas(img.naturalWidth || img.width, img.naturalHeight || img.height);
+        made.ctx.filter = NEUTRAL_FILTER;
+        made.ctx.drawImage(img, 0, 0);
+        canvas = made.canvas;
+        this.neutralSources.set(img, canvas);
+        return canvas;
+    }
+
+    /** neutral：用去色、平均中灰的細節版（2.5D 對齊 3D，由 TerrainAlign 決定） */
+    public getTopPattern(ctx: CanvasRenderingContext2D, theme: string, neutral: boolean = false): CanvasPattern | null {
+        const key = theme.toUpperCase() + (neutral ? NEUTRAL_KEY_SUFFIX : '');
         const existing = this.topPatterns.get(key);
         if (existing) return existing;
 
-        const img = this.topImages.get(key);
+        const img = this.topImages.get(theme.toUpperCase());
         if (!img) return null;
 
-        const pattern = ctx.createPattern(img, 'repeat');
+        const pattern = ctx.createPattern(neutral ? this.neutralOf(img) : img, 'repeat');
         if (pattern) {
             this.topPatterns.set(key, pattern);
         }
         return pattern;
     }
 
-    public getSidePattern(ctx: CanvasRenderingContext2D, theme: string): CanvasPattern | null {
-        const key = theme.toUpperCase();
+    public getSidePattern(ctx: CanvasRenderingContext2D, theme: string, neutral: boolean = false): CanvasPattern | null {
+        const key = theme.toUpperCase() + (neutral ? NEUTRAL_KEY_SUFFIX : '');
         const existing = this.sidePatterns.get(key);
         if (existing) return existing;
 
-        const img = this.sideImages.get(key);
+        const img = this.sideImages.get(theme.toUpperCase());
         if (!img) return null;
 
-        const pattern = ctx.createPattern(img, 'repeat');
+        const pattern = ctx.createPattern(neutral ? this.neutralOf(img) : img, 'repeat');
         if (pattern) {
             this.sidePatterns.set(key, pattern);
         }

@@ -16,8 +16,8 @@ import { floatXorHash2 } from '../../math/hash';
 
 type BiomeKey = SceneTheme['textureType'];
 
-export function createAmbientFall(scene: Scene, search: string): AmbientFall | null {
-    return new URLSearchParams(search).get(F.QUERY_KEY) === F.QUERY_ON ? new AmbientFall(scene) : null;
+export function createAmbientFall(scene: Scene): AmbientFall {
+    return new AmbientFall(scene);
 }
 
 export class AmbientFall {

@@ -222,6 +222,44 @@ Decimated with Blender (`tools/assets/blender/decimate_cover.py`, targets in the
 | `assets/cover3d/cover.glb` (same file) | Desert/ice/magma/void cover: logs, cactus, small bush, small stones (recoloured) | Kenney Nature Kit `stump_oldTall`, `cactus_short`, `plant_bushSmall`, `stone_smallFlatA`, `stone_smallA` | Kenney | CC0 1.0 | 2026-12-09 |
 | `assets/cover3d/cover.glb` (same file) | Ice/magma/void crystal clusters | Scripted hex bipyramids in `bake_ground_cover.py` (no external model) | project | own work | 2026-12-09 |
 
+### 6.4 3D obstacle models (2026-12-07, obstacle models v1)
+
+Loaded by `engine/render3d/scene/obstacles/ObstacleLayer.ts` (ADR 0045). Trees are baked by `tools/assets/blender/bake_obstacle_glb.py`; the twelve ice / obsidian / void prisms are exported by `tools/assets/blender/export_obstacle_prisms.py`; the Kenney rocks and statues are the same models the 2D obstacle sprites were rendered from (`render_obstacle.py`).
+
+| Asset Path | Used for | Source models | Author | License | Added Date |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `assets/obstacles3d/Tree_1_A_Color1.glb` | Forest obstacle model (same tree as the 2D sprite); textured colours baked to vertex colours by `tools/assets/blender/bake_obstacle_glb.py` | KayKit Forest Nature Pack 1.0 `Tree_1_A_Color1` | Kay Lousberg (derived) | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/Tree_2_A_Color1.glb` | Forest obstacle model (same tree as the 2D sprite); textured colours baked to vertex colours by `tools/assets/blender/bake_obstacle_glb.py` | KayKit Forest Nature Pack 1.0 `Tree_2_A_Color1` | Kay Lousberg (derived) | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/Tree_3_A_Color1.glb` | Forest obstacle model (same tree as the 2D sprite); textured colours baked to vertex colours by `tools/assets/blender/bake_obstacle_glb.py` | KayKit Forest Nature Pack 1.0 `Tree_3_A_Color1` | Kay Lousberg (derived) | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/Tree_4_A_Color1.glb` | Forest obstacle model (same tree as the 2D sprite); textured colours baked to vertex colours by `tools/assets/blender/bake_obstacle_glb.py` | KayKit Forest Nature Pack 1.0 `Tree_4_A_Color1` | Kay Lousberg (derived) | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/rock_largeA.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `rock_largeA` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/rock_tallA.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `rock_tallA` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/rock_tallB.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `rock_tallB` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/rock_tallC.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `rock_tallC` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/rock_tallD.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `rock_tallD` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/statue_block.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `statue_block` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/statue_column.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `statue_column` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/statue_columnDamaged.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `statue_columnDamaged` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/statue_obelisk.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `statue_obelisk` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/ice_1.glb` | Ice crystal prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+| `assets/obstacles3d/ice_2.glb` | Ice crystal prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+| `assets/obstacles3d/ice_3.glb` | Ice crystal prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+| `assets/obstacles3d/ice_4.glb` | Ice crystal prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+| `assets/obstacles3d/obsidian_11.glb` | Obsidian pillar prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+| `assets/obstacles3d/obsidian_12.glb` | Obsidian pillar prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+| `assets/obstacles3d/obsidian_13.glb` | Obsidian pillar prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+| `assets/obstacles3d/obsidian_14.glb` | Obsidian pillar prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+| `assets/obstacles3d/void_monolith_31.glb` | Void monolith prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+| `assets/obstacles3d/void_monolith_32.glb` | Void monolith prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+| `assets/obstacles3d/void_monolith_33.glb` | Void monolith prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+| `assets/obstacles3d/void_monolith_34.glb` | Void monolith prism obstacle model (vertex colours plus `_GLOW`); `tools/assets/blender/export_obstacle_prisms.py` | Scripted prisms from `render_obstacle.build_prisms` (no external model) | project | own work | 2026-12-07 |
+
+### 6.5 3D unit extras
+
+| Asset Path | Used for | Source models | Author | License | Added Date |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `assets/units3d/sheep.glb` | Polymorph sheep for the 3D renderer (rigged, idle nod and walk); `tools/assets/blender/export_sheep_glb.py` | Scripted low-poly sheep, same proportions as `render_status_art.py` (no external model) | project | own work | 2026-12-04 |
+
 ## 6b. UI skill icon glyphs — WORKLOG §2 DE
 
 | Relative Path | Content | Source Pack | Author | Source URL | License | Attribution Required | Added Date |

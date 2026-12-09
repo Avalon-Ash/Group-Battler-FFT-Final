@@ -31,8 +31,9 @@
    - Create events with `createGameEvent` (`engine/events/GameEventPool.ts`; a plain factory, there is no object pool). Visual/game events pushed with `engine.pushEvent` are queued and dispatched at the end of the tick; `engine.bus` is the synchronous notification channel.
 
 4. **Rendering technique is not restricted (ADR 0036, 2026-11-29)**:
-   - Libraries, graphics API, 2D or 3D, real-time lighting, post-processing and shader effects are all allowed. What the project actually uses is decided by the architecture plan `docs/plans/render-arch.md` (ADR 0037: real-time 3D world on three.js with a WebGL2 baseline, built in `engine/render3d/` behind a flag), not by individual tasks.
-   - The current renderer is still the Canvas 2D world plus the WebGL2 lighting pass in `engine/renderers/lighting/` (ADR 0029 to 0034). When a task edits that old renderer, its ADRs and `engine/renderers/RenderSpec.ts` still apply, and with the lighting pass off or WebGL2 unavailable the frame must equal the Canvas 2D path. They do not constrain the new renderer.
+   - Libraries, graphics API, 2D or 3D, real-time lighting, post-processing and shader effects are all allowed. What the project actually uses is decided by the architecture plan `docs/plans/render-arch.md` (ADR 0037: real-time 3D world on three.js with a WebGL2 baseline, built in `engine/render3d/`), not by individual tasks.
+   - Two pipelines coexist permanently (ADR 0048, 0049). The 3D renderer is the default; the 2.5D renderer (Canvas 2D world plus the WebGL2 lighting pass in `engine/renderers/lighting/`, ADR 0029 to 0034) stays, selected by `?r3d=0`, the DISPLAY settings, or automatic fallback. They share simulation, UI and VFX, so a change to shared presentation must be verified on both. When a task edits the 2.5D renderer, its ADRs and `engine/renderers/RenderSpec.ts` still apply, and with the lighting pass off or WebGL2 unavailable the frame must equal the Canvas 2D path. They do not constrain the 3D renderer.
+   - Display options (renderer, lighting, camera and effect toggles) are defined only in `constants/displayOptions.ts` and read through `engine/settings/DisplayOptions.ts`; do not read `URLSearchParams` or `localStorage` for them elsewhere. Measurement and e2e tools open pages through `tools/ui-e2e/lib/renderer-pin.mjs`, which pins 2.5D unless the URL names a renderer.
    - In the new renderer, import three.js only under `engine/render3d/` and build tools, and never upload a 2D canvas (or an `ImageBitmap` made from one) as a texture inside the render loop.
 
 5. **Mutation gate**:
@@ -188,7 +189,9 @@ Your IDE turns any tool call that runs longer than a few seconds into a backgrou
 │   ├── systems/         # Simulation systems (combat, movement, status, zone, ai, ui, audio...)
 │   ├── presentation/    # VFX, event visuals, unit submission, HUD, animation, camera/director
 │   ├── ai/              # Behavior tree registry, targeting, pathfinding
-│   ├── renderers/       # Canvas 2D render pipeline and painters
+│   ├── renderers/       # 2.5D pipeline: Canvas 2D world, painters, WebGL2 lighting pass
+│   ├── render3d/        # 3D pipeline (three.js): backend, scene, lighting, painter bridge, loading
+│   ├── settings/        # Display options parsing and persistence
 │   ├── graphics/        # Procedural materials (materials/NoiseLib, MaterialPainter), factories
 │   ├── math/            # Coordinate transforms, pointer projection
 │   ├── events/          # EventBus, GameEventPool (event factory, no pool)

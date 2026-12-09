@@ -28,6 +28,7 @@ import {
     assertAgents,
 } from './lib/perf-common.mjs';
 import { startVfxStorm, stopVfxStorm } from './lib/vfx-storm.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(here, 'out');
@@ -129,7 +130,7 @@ const ctx = await browser.newContext({
 });
 const page = await ctx.newPage();
 
-await page.goto(baseUrl, { waitUntil: 'networkidle' });
+await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
 await page.waitForTimeout(1500);
 
 const envInfo = await getEnvInfo(page, false);
@@ -220,13 +221,13 @@ async function runScenarioMeasurement(scenario, round) {
     console.log(`\n>>> [Round ${round}/${ROUNDS}] Measuring [${scenario}] for ${DURATION_SECONDS}s ...`);
 
     if (scenario === 'replay_magma20') {
-        await page.goto(`${baseUrl}&replay=${REPLAY_BENCH_FILE}`, { waitUntil: 'networkidle' });
+        await page.goto(pinRenderer(`${baseUrl}&replay=${REPLAY_BENCH_FILE}`), { waitUntil: 'networkidle' });
         await page.waitForFunction(() => window.__TACTICAL_ENGINE__?.commands?.replay?.active === true, null, { timeout: 15000 });
         await assertAgents(page, 2);
         // 這份基準檔沒有 rules 欄、build 也舊：回放規則提示（backdrop-filter 的卡片）會一直蓋在畫布上，量測前先關掉
         await page.locator('[data-testid="replay-notice"] button').click({ timeout: 3000 }).catch(() => {});
     } else if (scenario === 'showcase') {
-        await page.goto(baseUrl, { waitUntil: 'networkidle' });
+        await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
         await page.waitForTimeout(1000);
         await page.evaluate(() => {
             window.__TACTICAL_ENGINE__?.bus?.emit('UI_COMMAND', { type: 'SET_SHOWCASE_MODE', enabled: true });
@@ -234,7 +235,7 @@ async function runScenarioMeasurement(scenario, round) {
         await page.waitForTimeout(1000);
     } else {
         // Prepare battle with boosted HP
-        await page.goto(baseUrl, { waitUntil: 'networkidle' });
+        await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
         await page.waitForTimeout(1000);
         await prepareManualBattle(page, { boostHp: true });
         await assertAgents(page, 2);

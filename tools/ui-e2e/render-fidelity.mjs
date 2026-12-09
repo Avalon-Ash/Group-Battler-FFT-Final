@@ -21,6 +21,7 @@ import { createServer } from 'vite';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const isRecord = process.argv.includes('--record');
@@ -216,7 +217,7 @@ const createHarnessContext = async () => {
     });
 
     // lit=0: the Canvas 2D set (ADR 0029); --lit: the lighting set, which must really run the pass (no silent fallback).
-    await page.goto(`${baseUrl}?quality=0&mute&lit=${isLit ? 1 : 0}`, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(`${baseUrl}?quality=0&mute&lit=${isLit ? 1 : 0}`), { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 10000 }).catch(() => {});
     if (isLit) {
         await page.waitForFunction(() => window.__LIGHTING__ && window.__LIGHTING__ !== 'loading', null, { timeout: 10000 });

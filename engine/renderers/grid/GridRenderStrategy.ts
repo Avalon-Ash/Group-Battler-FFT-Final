@@ -12,7 +12,9 @@ import { GameEngine, Agent } from "../../game";
 import { GridCache } from "./GridCache";
 import { RenderList, RenderOpType } from "../RenderList";
 import { Hex, Skill, Projectile } from "../../../types";
-import { TERRAIN_THEMES, HEX_SIZE, ISO_SCALE_Y, ZONE_RENDER, GRID_TRANSITION_PARAM, UNIT_OUTLINE } from "../../../constants";
+import { terrainThemeOf, warningLookOf } from './TerrainAlign';
+import { GridOverlays } from './GridOverlays';
+import { GRID_OVERLAY, HEX_SIZE, ISO_SCALE_Y, ZONE_RENDER, GRID_TRANSITION_PARAM, UNIT_OUTLINE } from "../../../constants";
 import { HexUtils } from "../../utils";
 import { VisualMath } from "../../math/VisualMath";
 
@@ -44,7 +46,9 @@ export class GridRenderStrategy {
 
         cache.ensure(engine);
         const scene = engine.currentScene;
-        const theme = TERRAIN_THEMES[scene.textureType] || TERRAIN_THEMES['VOID'];
+        const theme = terrainThemeOf(scene.textureType);
+        // 預警格外觀跟著地形（2.5D 對齊版換色；3D 畫家橋擷取時 BridgeCapture 會再換成 3D 的並還原）
+        GridOverlays.setWarningLook(warningLookOf(GRID_OVERLAY.WARNING, scene.textureType));
         // 漂浮位移只加在繪製位置 ty（不進排序鍵 op.y）；同一個值也由 RenderPipeline 併入繪製用地面高度（見 RenderSpec）
         const floating = VisualMath.isFloatingBiome(scene.textureType);
 

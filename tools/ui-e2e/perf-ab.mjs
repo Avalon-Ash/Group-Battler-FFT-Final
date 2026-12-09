@@ -18,6 +18,7 @@ import {
     assertMainGpu,
     START_TEXT,
 } from './lib/perf-common.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = join(here, 'out');
@@ -39,7 +40,7 @@ const baseUrl = `${server.resolvedUrls.local[0]}?quality=0${isUnmuted ? '' : '&m
 const browser = await launchBrowser({ headed: isHeaded, unthrottled: isUnthrottled });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: DSF });
 const page = await ctx.newPage();
-await page.goto(baseUrl, { waitUntil: 'networkidle' });
+await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
 if (THROTTLE > 1) {
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });

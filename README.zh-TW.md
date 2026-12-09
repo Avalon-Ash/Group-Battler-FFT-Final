@@ -71,7 +71,7 @@ TACTICAL.OS 是一款完全在瀏覽器裡跑的 5v5 六角格自走戰棋。做
 | 測試 | Vitest、Playwright 介面測試、像素保真與效能守門 |
 | 部署 | GitHub Pages |
 
-實驗中的全 3D 渲染器（three.js）在 `?r3d=1` 後面，還沒完成；預設是 2D 渲染器。
+世界預設用全 3D（three.js）渲染；`?r3d=0`（或 DISPLAY 視窗）切回 2.5D Canvas 渲染器，WebGL2 不可用時自動退回 2.5D。兩種渲染器並存。
 
 ## 本機執行
 

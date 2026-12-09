@@ -32,7 +32,7 @@ import {
     type BenchEnv, type BenchGroupDetail, type BenchGroupResult, type BenchQuery, type BenchSize, type BenchState, type BenchTrail,
 } from './BenchPlan';
 import type { BackendKnobs } from '../render3d/backend/BackendKnobs';
-import { whenWorldReady } from '../render3d/Render3DGate';
+import { isRender3DRequested, whenWorldReady } from '../render3d/Render3DGate';
 import { peekSharedAudioEngine } from '../audio/AudioEngine';
 import { BenchSegment, type BenchPhase } from './BenchSegment';
 import { frameStats } from './BenchStats';
@@ -189,10 +189,6 @@ function benchWindow(): BenchWindow {
     return window as BenchWindow;
 }
 
-function isR3DRequested(): boolean {
-    const v = new URLSearchParams(window.location.search).get(RENDER_QUALITY.R3D_QUERY_KEY);
-    return v !== null && v !== '0' && v !== 'false';
-}
 
 function readProbeInfo(): R3DProbeInfo | null {
     const r3d = benchWindow().__R3D__;
@@ -381,7 +377,7 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
 
     const [loaded, engine] = await Promise.all([
         fetchPublicReplay(group.replay),
-        waitForReady(isR3DRequested(), true),
+        waitForReady(isRender3DRequested(), true),
     ]);
     if (!engine) throw new Error('AutoBench: engine unavailable');
 
@@ -623,7 +619,7 @@ function patchStoredState(fn: (state: BenchState) => BenchState): void {
 }
 
 async function showReport(state: BenchState, groups: readonly BenchGroup[]): Promise<void> {
-    const engine = await waitForReady(isR3DRequested(), false);
+    const engine = await waitForReady(isRender3DRequested(), false);
     if (engine) {
         engine.matchFlow?.setShowcase(false);
         engine.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });

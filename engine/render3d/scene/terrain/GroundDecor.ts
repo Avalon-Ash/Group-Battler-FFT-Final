@@ -191,7 +191,7 @@ function buildGeometry(biome: TerrainAmbienceBiome, frames: GroundDecorSource['f
     const uvs: number[] = [];
     const groups: number[] = [];
     const point = new Vector3();
-    let image: HTMLImageElement | null = null;
+    let image: HTMLImageElement | HTMLCanvasElement | null = null;
     for (const { group, placements } of groundDecorSets(biome)) {
         // 不寫深度：同一格裡先畫遠的
         const spots = [...placements].sort((a, b) => a.y - b.y);

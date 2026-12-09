@@ -51,6 +51,7 @@ import { CtxOpCounter } from "./CtxOpCounter";
 import { spriteAtlasStore } from "./units/SpriteAtlasStore";
 import { terrainTextureStore } from "./grid/TerrainTextureStore";
 import { TerrainRenderer } from "./grid/TerrainRenderer";
+import { drawAlignedIslets } from "./grid/TerrainAlign";
 import { UltWorldRenderer } from "./ult/UltWorldRenderer";
 import { obstacleSpriteStore } from "./grid/ObstacleSpriteStore";
 import { setAdditiveGain } from "./vfxparts/VFXPartStore";
@@ -335,6 +336,8 @@ export class RenderPipeline {
         const dpr = getRenderDpr();
         this.prepareWorld(engine, camera, highlight, hoveredHex, hoveredSkill, t, ctx.canvas.width / dpr, ctx.canvas.height / dpr);
 
+        // 島外小浮島（只在 2.5D 對齊 3D 時有）：不進 RenderList，一律在島後面（RenderSpec §15）
+        drawAlignedIslets(ctx, engine);
         // 單一渲染 pass：依據深度排序後的順序進行繪製（包含存活單位與死亡布娃娃）
         RenderDispatcher.setDeviceGrid(ctx);
         for (let i = 0; i < this.renderList.count; i++) {

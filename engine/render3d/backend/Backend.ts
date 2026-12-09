@@ -60,7 +60,7 @@ export interface Backend {
     /** 緩衝尺寸，實體像素；和主畫布的 width、height 同值 */
     setBufferSize(width: number, height: number): void;
     setExposure(exposure: number): void;
-    /** 特效亮部保色相開不開（R3D_FX_TONE）：關＝色調映射不看特效權重，每個像素都走原本的 ACES */
+    /** 特效亮部保色相開不開（畫面選項 fxTone）：關＝色調映射不看特效權重，每個像素都走原本的 ACES */
     setFxTone(on: boolean): void;
     /** 整幀保色相曲線開不開（R3D_TONE_CURVE，提案 P1 的試看開關） */
     setHueCurve(on: boolean): void;

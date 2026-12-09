@@ -6,8 +6,8 @@
 
 - `GameEngine` 組合地圖、AI、移動、物理、戰鬥、狀態、縮圈及表現系統，並安排 tick 與生命週期；渲染入口由 `GameRenderer` 提供。（`engine/game.ts`、`engine/renderer.ts`）
 - 模擬系統計算戰場狀態，presentation 衍生動畫並將事件映射為 HUD、序列與特效，renderers 負責提交、排序及 Canvas 繪製。（`engine/game.ts`、`engine/presentation/AnimationSystem.ts`、`engine/presentation/VisualSystem.ts`、`engine/renderers/RenderPipeline.ts`）
-- 世界用 Canvas 2D 畫；打光開啟時之上有 WebGL2 打光與後製通道，遮罩由 GL 依繪製順序畫，關閉或拿不到 WebGL2 時走原路徑。（`engine/renderers/lighting/LightingPass.ts`、`constants/lighting.ts`、ADR 0029、0034）
-- 全 3D 即時渲染的新渲染器在旗標 `?r3d=1` 後面，由 `GameRenderer` 切換：世界畫在主畫布下面的 GL 畫布，主畫布畫疊層與 HUD。功能還沒搬齊（進度見 `docs/plans/render-arch.md`）；本文其他章節描述的是預設的現行管線。（`engine/render3d/Render3D.ts`、`engine/renderer.ts`、ADR 0035、0036、0037、0038）
+- 世界用 Canvas 2D 畫；打光開啟時之上有 WebGL2 打光與後製通道，特效與玩法標示遮罩畫在半解析度的 Canvas 2D 遮罩畫布上（GL 遮罩串流 ADR 0034 已回退），關閉或拿不到 WebGL2 時走原路徑。（`engine/renderers/lighting/LightingPass.ts`、`constants/lighting.ts`、ADR 0029）
+- 全 3D 即時渲染是預設（ADR 0049；`?r3d=0` 或 DISPLAY 視窗回 2.5D，WebGL2 不可用或 context 遺失沒還原時自動退回），由 `GameRenderer` 切換：世界畫在主畫布下面的 GL 畫布，主畫布畫疊層與 HUD。兩條管線長期並存（ADR 0048）；本文其他章節描述的是 2.5D 管線。畫面選項只定義在 `constants/displayOptions.ts`，由 `engine/settings/DisplayOptions.ts` 解析（網址 > 已存 > 預設）。（`engine/render3d/Render3D.ts`、`engine/renderer.ts`、ADR 0035、0036、0037、0038、0048、0049）
 - UI 的遊戲操作透過 `UI_COMMAND` 交給 `UICommandSystem`；拖曳預覽座標與 `GameCanvas` 綁定 renderer 是現存的直接寫入用途。（`types.ts`、`engine/systems/ui/UICommandSystem.ts`、`components/GameCanvas.tsx`）
 - 下載動作由 hook actions 傳入系統選單，元件不直接匯入匯出器。（`App.tsx`、`hooks/useGameApp.ts`、`components/ui/SystemMenu.tsx`）
 

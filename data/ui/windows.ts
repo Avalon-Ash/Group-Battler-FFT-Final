@@ -91,6 +91,15 @@ export const WINDOW_DEFINITIONS: WindowDef[] = [
         kind: 'window',
         modes: ['SHOWCASE', 'MANUAL'],
     },
+    {
+        id: 'displaySettings',
+        title: 'DISPLAY',
+        icon: 'display',
+        defaultRect: { x: 720, y: 120, width: 340, height: 440 },
+        minSize: { width: 300, height: 320 },
+        kind: 'window',
+        modes: ['SHOWCASE', 'MANUAL'],
+    },
 ];
 
 export const WINDOW_DEF_MAP: Record<WindowId, WindowDef> = Object.fromEntries(

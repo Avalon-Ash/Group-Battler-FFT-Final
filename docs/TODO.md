@@ -8,16 +8,18 @@
 
 | 做什麼 | 做法 | 開始條件 |
 | :-- | :-- | :-- |
-| 階段 2a 前一棒留下的兩項紅 | 上層主席 12-09 裁定：① `r3d:xray-check` 紅：拿掉包 5（`dce1506b`）投影跟著頭肩淡出挖洞那段（customDepthMaterial 的淡出），檢查不改，發光脈動與佈景長出留著；② `r3d:shots` 虛空平移 2.15%（門檻 2%）：`?bell=0`、`?sides=0` 各關一次對照找來源，修來源、門檻不動，查不出回報。 | 現在。 |
-| 階段 2 3D 可讀性（盲評否決項） | 冰原、虛空的地面紋理與地被反差太高（黑白碎冰、紫刺、泛紫光地板）蓋過戰鬥字與格線；外圈縮圈紅格比 2D 暗；森林、冰原格線比 2D 難讀。拿熔岩當對照，收斂地面本身（不只地被），紅格亮度向 2D 看齊。交五地形板（2D／3D 同回放同刻，工具見交接 §0），重跑盲評（`tools/ui-e2e/out/deliver/review-prompt-r14.md`，Sonnet 子代理＋agy Neon high 各一新實例，取低分），最多兩輪。 | 2a 之後。 |
-| 階段 3 預設 3D＋開關 | 預設 3D、`?r3d=0` 回 2.5D；3D 預設低環境光（現在的 `?light=low`，留 `?light=0` 關回）；其他提案旗標維持關。WebGL2 不可用、初始化失敗、context 遺失無法復原時自動退回 2.5D（寫測試）。保真基準、`perf:guard`、`e2e:ui` 明確釘 `r3d=0`，3D 用自己的 `r3d:*`，不得因翻預設重錄 2.5D 基準。量首次載入前後（bundle 預算紅就回報、不放寬）。設定面板一個切換（圖示、不放中文標題），localStorage 記住，切換時重載；走 `UICommand`／既有設定路徑。新 ADR：雙管線並存、預設 3D、素材與色表單一正本、新外觀先做 3D，取代 ADR 0037「舊管線之後刪」的部分。跑一次 `ios:sim` 記錄。 | 階段 2 回報後。 |
-| 階段 4 2.5D 對齊 3D（甲＋乙） | 照 `art-round`，定標＝3D 現在的畫面。甲：色表、背景（夜空＋漂浮群島）、縮圈紅格向 3D 對齊，色表與地形參數收成一份正本兩邊讀。乙：花草地被、側面三區、島底用 3D 同一批模型（`public/assets/cover3d/cover.glb` 與烘焙腳本）在 Blender 烘成圖，畫進 2.5D 靜態地形層（草不搖可接受）。丙（低環境光、技能光染地面）不做。代表素材關卡先只做森林，交 2.5D 新舊＋3D 三欄板給上層主席，過了才做其餘四個。重錄基準照 `rebaseline-fidelity`；Blender 烘焙不和 `perf:*` 同時跑；`perf:mem` 比對前後。 | 階段 3 之後。 |
+| 階段 4 2.5D 對齊 3D | 五地形完成（12-09）：DISPLAY 面板 `3D LOOK`（`align25`，只對 2.5D、預設關、要重載）；色表底色、夜空與小浮島、紅格、側面與頂緣、障礙物與地被經圖集濾鏡換色（形狀、密度、位置照舊），參數 `data/terrain/align25.ts`。板 `plans/render-arch/look/r14/board_stage4_<地形>.jpg`、連拍 `board_stage4_seq_{forest,void}.jpg`。還差：熔岩頂面仍是亮液面（3D 是暗岩細裂紋，只壓了液面強度）；沙漠沒有邊緣裝飾；側面砌石紋理與島底鐘形沒做。 | 等上層主席與使用者看板。 |
+| 收尾：合併與部署 | 合併 `feat/dual-pipeline` 進 `main`、push、部署 Cloud Run 與 Pages（上層主席做，各自先問使用者）。使用者實機驗兩條管線與 DISPLAY 各開關。剩 `ios:sim` 一次。 | 階段 4 板過了。 |
+| 實機後判 | 對齊版要不要成為 2.5D 預設（要重錄 2.5D 保真基準，走 `rebaseline-fidelity`）；3D 可讀性；FX COLOR 預設開的觀感。 | 使用者實機後。 |
+| 已知待修（3D） | 森林星形特效疊白（保色相只救回一部分，要壓橋的加法亮度）。特效零件首次上傳的頓挫（預載提案：量化種子、零件目錄）。繪製次數閘門（門檻 140，`r3d:bench-gate`）。`r3d:shots` 熔岩、冰原影子邊緣。`r3d:capture-check`。`r3d:fxtone-check` 凍結幀不穩與彩度。液面提案（新繪製與半透明著色器）。 | 上層主席判。 |
+| 合約檔跟上雙管線 | `CLAUDE.md` 第 27 行的舊管線 ADR 句改成 0048；`AGENTS.md` 加雙管線一句、目錄樹補 `render3d/`；`.claude/skills/render-verify` 補 3D 那組（`runtime-smoke --query=r3d=1`、`r3d:shots`、`r3d:xray-check`、`r3d:load-check`），同步 `.agents/` 副本。合約中途改下一個工作階段才生效，改合約要使用者同意。 | 這一棒收尾。 |
+| 中心點三處定義 | `{0,0}` 定義在 `planMap.ts`、`terrace.ts`、`GroundDecor.ts` 的 `FIELD_CENTER`，收成一處（解耦提案）。 | 低優先。 |
 
 仍有效的舊列：
 
 | 做什麼 | 做法 | 開始條件 |
 | :-- | :-- | :-- |
-| 小物件後續 | 草不會隨風擺（2D 會；要做就跟遊戲時間走）。選圖規則現在有三份（`TerrainRenderer.paintStaticDecor`、`TerrainLoopAtlas.bakeGrassDecor`、`GroundDecor.groundDecorPlacements`），刪 2D 時收成一份。 | 使用者看過對照板後。 |
+| 小物件後續 | 草不會隨風擺（2D 會；要做就跟遊戲時間走）。選圖規則有三份（`TerrainRenderer.paintStaticDecor`、`TerrainLoopAtlas.bakeGrassDecor`、`GroundDecor.groundDecorPlacements`）；階段 4 改成只換色、沒動選圖，所以還是三份，收成一份是解耦提案。 | 低優先。 |
 | B 畫家橋太吃效能 | A 期間只讀。先判手機成本跟像素面積還是繪製次數走，兩種做法不同：縮透明空白覆畫（Codex）、障礙物集中先畫（Neon，動排序規則，沒手機證據不做）。 | 併進下一趟手機的對照組。 |
 
 ## 等證據才動
@@ -35,7 +37,7 @@
 - 剪影移除模板。草稿沒審、暫存改動未驗收。先量合批後的實機成本。[外觀積壓 C1](plans/render-arch/visual-backlog.md)
 - 影邊閃動、拖曳光偏細、屍體淡出影子和其他外觀缺口。等新對照板或手機連續畫面證明值得修。[外觀積壓](plans/render-arch/visual-backlog.md)
 - 額外的手機對照板、iOS 模擬器雲端自動化和轉場讀取進度。等現有工具漏掉證據或實機讀取需要提示。[量測流程](plans/render-arch/MEASUREMENT.md) · [載入流程](plans/render-arch/loading.md)
-- 壓舊版打光成本、S1 六角裁切、S0b 側面受光、法線圖與舊版清理。舊渲染器只修會擋線上版的錯。[開案書](plans/render-arch.md)
+- 壓 2.5D 打光成本、S1 六角裁切、S0b 側面受光、法線圖。雙管線並存（ADR 0048）後 2.5D 照常維護；外觀對齊走階段 4，打光不動。[開案書](plans/render-arch.md)
 - 舊版月光影形、屍體淡出、狀態層受光、黃昏、近照、換模型與技能特效提案。已否決的變體留在封存，後續等實機或新盲評。[封存交接 O](archive/HANDOFF-2026-12-02.md#2-下一步)
 - 舊版 P3 畫布降解析度、中毒頁讀回、地形烘焙、轉場尖峰和圖集合批。等實機分頁再被回收或找到新瓶頸。轉場先做 profile。[畫布用量](plans/canvas-workset.md) · [烘焙設計](BAKED_RENDERING_DESIGN.md)
 - 20 人岩漿掉幀。四輪 A/B 沒找到單一原因。等可重現的操作或場景，再固定回放量。[封存交接 I](archive/HANDOFF-2026-12-02.md#2-下一步)

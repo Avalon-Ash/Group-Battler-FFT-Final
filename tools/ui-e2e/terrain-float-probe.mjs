@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, getEnvInfo, assertMainGpu, START_TEXT } from './lib/perf-common.mjs';
 import { installTrackers, takeFrames, collectSnapshot, frameStats, median } from './lib/lifecycle-probe.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -131,7 +132,7 @@ for (const run of RUNS) {
     const ctx = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
     await page.addInitScript(installTrackers);
-    await page.goto(`http://localhost:${port}/?perf&mute&quality=0`, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(`http://localhost:${port}/?perf&mute&quality=0`), { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
     if (!env) { env = await getEnvInfo(page, false); console.log('GPU', env.gpu, 'viewport', env.viewport); assertMainGpu(env); }
     await page.getByText(START_TEXT).click();

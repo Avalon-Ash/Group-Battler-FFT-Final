@@ -38,6 +38,7 @@ import {
     measureScenarioFrames
 } from './lib/perf-common.mjs';
 import { startVfxStorm, stopVfxStorm } from './lib/vfx-storm.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(here, 'out');
@@ -147,7 +148,7 @@ async function main() {
     const page = await browserCtx.newPage();
 
     console.log(`[P2] Navigating to ${baseUrl}...`);
-    await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+    await page.goto(pinRenderer(baseUrl), { waitUntil: 'domcontentloaded' });
 
     const env = await getEnvInfo(page, false);
     console.log(`[P2] Environment: GPU=${env.gpu}, DPR=${env.dpr}, Resolution=${env.viewport[0]}x${env.viewport[1]}`);

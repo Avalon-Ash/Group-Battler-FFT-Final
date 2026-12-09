@@ -289,7 +289,7 @@ export class BridgeLayer {
         return { ...this.stats };
     }
 
-    /** 特效權重那一次繪製畫不畫（R3D_FX_TONE 的開關；關＝HDR 緩衝的 alpha 不被橋往下寫） */
+    /** 特效權重那一次繪製畫不畫（畫面選項 fxTone 的開關；關＝HDR 緩衝的 alpha 不被橋往下寫） */
     public setFxWeight(enabled: boolean): void {
         this.fxWeightEnabled = enabled;
         this.weightMesh.visible = enabled && this.quadMesh.visible && this.fxBlendRunCount > 0;

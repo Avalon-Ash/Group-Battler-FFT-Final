@@ -18,6 +18,7 @@ import { promisify } from 'node:util';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, getEnvInfo, prepareManualBattle } from './lib/perf-common.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const arg = (key, fallback) => process.argv.find((a) => a.startsWith(`--${key}=`))?.slice(key.length + 3) ?? fallback;
@@ -89,7 +90,7 @@ try {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
     await cdp.send('Performance.enable');
     const bcdp = await browser.newBrowserCDPSession();
-    await page.goto(`${server.resolvedUrls.local[0]}?mute${arg('query', '') ? `&${arg('query', '')}` : ''}`, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(`${server.resolvedUrls.local[0]}?mute${arg('query', '') ? `&${arg('query', '')}` : ''}`), { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ && window.__TACTICAL_ENGINE__?.renderer, null, { timeout: 60000 });
     env = await getEnvInfo(page);
 

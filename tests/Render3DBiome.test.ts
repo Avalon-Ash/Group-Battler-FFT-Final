@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { Color, Scene, Vector3 } from 'three';
 import { BiomeLook, type LookState } from '../engine/render3d/lighting/BiomeLook';
-import { R3D_BIOMES, R3D_BIOME_PARAM, R3D_LIGHT_DIR, R3D_POST, R3D_SHADOW, type R3dBiome } from '../constants/render3d';
+import { R3D_BIOMES, R3D_BIOME_PARAM, R3D_LIGHT_DIR, R3D_LIGHT_LEVEL, R3D_POST, R3D_SHADOW, R3D_UNIT, type R3dBiome } from '../constants/render3d';
 import { SCENE_DB } from '../data/scenes';
 
 const UP = new Vector3(0, 1, 0);
@@ -24,6 +24,14 @@ function harness() {
 }
 
 describe('群系表', () => {
+    it('單位受光上限（R3D_UNIT.DIRECT_LIGHT_CAP）高於每個地形平常的日光加補光：只擋貼近的事件光', () => {
+        const peak = (hex: number) => Math.max((hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff) / 0xff;
+        for (const b of Object.values(R3D_BIOMES)) {
+            const normal = (b.sunIntensity * peak(b.sunColor) + b.fillIntensity * peak(b.fillColor)) * R3D_LIGHT_LEVEL;
+            expect(R3D_UNIT.DIRECT_LIGHT_CAP).toBeGreaterThan(normal);
+        }
+    });
+
     it('data/scenes.ts 的每個 textureType 都有一列，沒有多的', () => {
         const used = [...new Set(SCENE_DB.map((s) => s.textureType))].sort();
         expect(Object.keys(R3D_BIOMES).sort()).toEqual(used);

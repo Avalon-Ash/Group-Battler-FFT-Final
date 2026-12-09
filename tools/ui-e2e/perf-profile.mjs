@@ -18,6 +18,7 @@ import {
     prepareManualBattle,
     START_TEXT,
 } from './lib/perf-common.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = join(here, 'out');
@@ -63,7 +64,7 @@ const measureScenario = async (name, prepare) => {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
-    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
 
     const envInfo = await getEnvInfo(page, unthrottled);
     assertMainGpu(envInfo);

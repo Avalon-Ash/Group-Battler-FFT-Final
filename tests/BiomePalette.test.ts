@@ -1,0 +1,20 @@
+import { describe, it, expect } from 'vitest';
+import { BIOME_PALETTE, BIOME_PALETTE_SOURCE_HASH } from '../data/terrain/biomePalette';
+import { biomePaletteSourceHash } from '../data/terrain/biomePaletteHash';
+import { R3D_BIOMES } from '../constants/render3d';
+
+describe('2.5D 對齊色表（data/terrain/biomePalette.generated.ts）', () => {
+    it('生成檔是用現在的 3D 群系表拍的（改了 R3D_BIOMES／R3D_BACKDROP_COLORS 要重跑 npm run r3d:shots 與 tools/render3d/gen-biome-palette.mjs）', () => {
+        expect(BIOME_PALETTE_SOURCE_HASH).toBe(biomePaletteSourceHash());
+    });
+
+    it('每個地形都有一列，顏色都是 0～255 的整數', () => {
+        expect(Object.keys(BIOME_PALETTE).sort()).toEqual(Object.keys(R3D_BIOMES).sort());
+        for (const row of Object.values(BIOME_PALETTE)) {
+            for (const rgb of Object.values(row)) {
+                expect(rgb).toHaveLength(3);
+                for (const v of rgb) expect(Number.isInteger(v) && v >= 0 && v <= 255).toBe(true);
+            }
+        }
+    });
+});

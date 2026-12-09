@@ -10,6 +10,7 @@ import { createServer } from 'vite';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(here, 'out', 'pedestal-core');
@@ -75,7 +76,7 @@ try {
             }
         };
     });
-    await page.goto(`${baseUrl}?quality=0&mute`, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(`${baseUrl}?quality=0&mute`), { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 10000 }).catch(() => {});
     await page.evaluate(() => window.__stepFrames(10));
     await page.getByText(START_TEXT).click();

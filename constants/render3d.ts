@@ -105,17 +105,10 @@ export const R3D_POST = {
     MSAA_SAMPLES_CONSTRAINED: 0,
 } as const;
 
-/**
- * 特效亮部保色相（開案書 docs/plans/render-arch/fx-tone.md）：預設關（P1 沒過停下條件：彩度只往 2D 靠 0.013、
- * 最重回放每幀多畫平均 136 次；使用者 12-05 決定留程式、預設關），網址 `?fxtone=1` 開、`?fxtone=0` 關；
- * 執行時開關在 window.__R3D__.setFxTone（檢查 r3d:fxtone-check 在同一幀切換用）。
- */
-export const R3D_FX_TONE = {
-    QUERY_KEY: 'fxtone',
-    /** 網址上寫這個值＝關 */
-    QUERY_OFF: '0',
-    DEFAULT_ON: false,
-} as const;
+// 特效亮部保色相（開案書 docs/plans/render-arch/fx-tone.md）：開關、網址鍵（?fxtone=0 關）與預設值在畫面選項正本表
+// constants/displayOptions.ts 的 fxTone（ADR 0049）。預設開（使用者 2026-12-09）；當初預設關的理由是 P1 沒過停下條件
+// （彩度只往 2D 靠 0.013、最重回放每幀多畫平均 136 次）。
+// 執行時開關在 window.__R3D__.setFxTone（r3d:fxtone-check 在同一幀切換用）。
 
 /**
  * 3D 的預警格（下一次縮圈那一圈；欄位同 constants/terrain.ts 的 GRID_OVERLAY.WARNING，那份是 2D 的）。
@@ -125,18 +118,18 @@ export const R3D_FX_TONE = {
  */
 export const R3D_WARNING_LOOK = {
     FREQ: 5,
-    ALPHA_MIN: 0.75,
-    ALPHA_PULSE: 0.25,
-    FILL: '#c8343c',
-    EDGE: '#ff6a86',
-    FILL_ALPHA: 0.48,
+    ALPHA_MIN: 0.7,
+    ALPHA_PULSE: 0.3,
+    FILL: '#ff2a1f',
+    EDGE: '#ffb0a6',
+    FILL_ALPHA: 0.8,
     EDGE_ALPHA: 1,
-    CORE_ALPHA: 0.7,
+    CORE_ALPHA: 0.6,
 } as const;
 
 /**
  * 整幀保色相的亮度曲線（last-mile 提案 P1 的試看開關，預設關）：`?tonecurve=hue` 讓每個像素都走 FxToneMapping 的
- * 保色相那條（同 R3D_FX_TONE 的曲線，但不讀特效權重、橋不必多畫權重）。使用者決定採不採用之前只是開關。
+ * 保色相那條（同特效亮部保色相 fxTone 的曲線，但不讀特效權重、橋不必多畫權重）。使用者決定採不採用之前只是開關。
  */
 export const R3D_TONE_CURVE = {
     QUERY_KEY: 'tonecurve',
@@ -645,6 +638,7 @@ export const R3D_GROUND_COVER = {
             SOFT: 0.12,
             BARE_KEEP: 0.08,
             SEED: 0x4c0,
+            CENTER_KEEP: 0.6,
             GROUND_TINT: [0.78, 0.98, 0.5],
         },
         // 沙漠：乾草叢、矮灌木、仙人掌、沙色碎石（頂面往乾草色靠）
@@ -663,22 +657,23 @@ export const R3D_GROUND_COVER = {
             SOFT: 0.12,
             BARE_KEEP: 0.06,
             SEED: 0x4d1,
+            CENTER_KEEP: 0.6,
             GROUND_TINT: [1.0, 0.95, 0.82],
         },
         // 冰原：霜草、冰晶芽、冰晶簇、雪堆（頂面往霜白靠）
         ICE: {
             species: [
-                { model: 'grass_wispy', height: 10, weight: 0.32, chroma: 0.05, tint: 0xc8f0ff, gain: 1.7, sway: 0.15, center: true },
-                { model: 'grass_short', height: 9, weight: 0.2, chroma: 0.05, tint: 0xc0ecff, gain: 1.6, sway: 0.15, center: true },
-                { model: 'stone_flat', height: 1.5, weight: 0.5, chroma: 0, tint: 0xf4f8ff, gain: 1.1, sway: 0, widen: 3.5, edgeOnly: true },
+                { model: 'grass_wispy', height: 10, weight: 0.32, chroma: 0.05, tint: 0xa8c0dc, gain: 1.3, sway: 0.15, center: true },
+                { model: 'grass_short', height: 9, weight: 0.2, chroma: 0.05, tint: 0xa8c0dc, gain: 1.3, sway: 0.15, center: true },
+                { model: 'stone_flat', height: 1.5, weight: 0.2, chroma: 0, tint: 0xc4d0e4, gain: 0.9, sway: 0, widen: 3.5, edgeOnly: true },
                 { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.7, tint: 0xa8dcff, gain: 0.75, sway: 0, glow: 0.1, inner: 0.5, cluster: 0x7e1 },
                 { model: 'crystal', height: 15, weight: 0.03, chroma: 0.7, tint: 0x98d0ff, gain: 0.75, sway: 0, glow: 0.1, outer: true, cluster: 0x7e1 },
             ],
             fallback: 0,
             PATCH: 3.2,
-            MEADOW: 0.4,
+            MEADOW: 0.68,
             SOFT: 0.12,
-            BARE_KEEP: 0.06,
+            BARE_KEEP: 0.04,
             SEED: 0x4e1,
             GROUND_TINT: [0.96, 1.0, 1.06],
         },
@@ -702,20 +697,20 @@ export const R3D_GROUND_COVER = {
         // 虛空：發光菌、符文碎片、晶芽、暗紫細草（頂面往紫靠）
         VOID: {
             species: [
-                { model: 'grass_wispy', height: 9, weight: 0.3, chroma: 0.2, tint: 0x8070c0, gain: 0.8, sway: 0.15, center: true },
+                { model: 'grass_wispy', height: 9, weight: 0.3, chroma: 0.1, tint: 0x5c5c8c, gain: 0.6, sway: 0.15, center: true },
                 { model: 'mushroom', height: 6, weight: 0.06, chroma: 0, tint: 0xc0a0ff, gain: 1, sway: 0, glow: 0.2, inner: 0.5, cluster: 0x801 },
-                { model: 'stone_flat', height: 3, weight: 0.06, chroma: 0.2, tint: 0x6858a8, sway: 0, glow: 0.08, center: true },
-                { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.6, tint: 0xc898ff, gain: 0.8, sway: 0, glow: 0.2, inner: 0.5, cluster: 0x802 },
+                { model: 'stone_flat', height: 3, weight: 0.06, chroma: 0.1, tint: 0x4c5078, sway: 0, glow: 0.04, center: true },
+                { model: 'crystal_bud', height: 8, weight: 0.03, chroma: 0.4, tint: 0xa088d8, gain: 0.7, sway: 0, glow: 0.12, inner: 0.3, cluster: 0x802 },
                 { model: 'crystal', height: 14, weight: 0.03, chroma: 0.6, tint: 0xb080ff, gain: 0.8, sway: 0, glow: 0.15, outer: true, cluster: 0x802 },
             ],
             fallback: 0,
             PATCH: 3.2,
-            MEADOW: 0.4,
+            MEADOW: 0.7,
             SOFT: 0.12,
-            BARE_KEEP: 0.06,
+            BARE_KEEP: 0.04,
             SEED: 0x501,
-            CENTER_KEEP: 0.5,
-            GROUND_TINT: [0.9, 0.86, 1.04],
+            CENTER_KEEP: 0.25,
+            GROUND_TINT: [0.86, 0.88, 0.98],
         },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dCoverBiome>>>,
 } as const;
@@ -1030,7 +1025,7 @@ export const R3D_UNIT_POOLS = {
 export const R3D_LIGHT_LEVEL = 0.85;
 
 /**
- * 光的氣氛（last-mile A4，提案、預設關）：?light=low 把平時的環境光與補光壓一階，單位光池、技能光池、
+ * 光的氣氛（last-mile A4；3D 預設開，ADR 0049，畫面選項 lowLight）：低環境光 把平時的環境光與補光壓一階，單位光池、技能光池、
  * 事件點光的強度不動，相對就成了主光（參考 Kindle：低環境光、暖色光池染到地面）；主光（投影的太陽）留 1，
  * 單位的卡通明暗階靠它。保底光色跟著壓一點（不壓的話影子裡看不出降了），但不到零（側面不能一片黑）。
  * 地被（GroundCover）平常不吃光池；低環境光下草會比被照亮的地面黑，所以這一檔讓它也吃（COVER_POOLS）。
@@ -1051,9 +1046,7 @@ export interface R3dLightMood {
     /** 外圈地塊自發光（格線、裂紋、側面縫）降到的倍率；1＝不降。範圍見 R3D_MOOD_GLOW_FALL */
     readonly OUTER_GLOW: number;
 }
-export const R3D_LIGHT_MOOD: { QUERY_KEY: string; QUERY_LOW: string; NORMAL: R3dLightMood; LOW: R3dLightMood } = {
-    QUERY_KEY: 'light',
-    QUERY_LOW: 'low',
+export const R3D_LIGHT_MOOD: { NORMAL: R3dLightMood; LOW: R3dLightMood } = {
     NORMAL: { HEMI: 1, FILL: 1, SUN: 1, SIDE_FLOOR: 1, SHADOW_FLOOR: 1, COVER_POOLS: 0, SCORCH: false, OUTER_GLOW: 1 },
     LOW: { HEMI: 0.35, FILL: 0.3, SUN: 0.7, SIDE_FLOOR: 0.7, SHADOW_FLOOR: 0.7, COVER_POOLS: 1, SCORCH: true, OUTER_GLOW: 0.4 },
 };
@@ -1225,14 +1218,14 @@ export interface R3dBiome {
 export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
     VOID: {
         background: 0x08080c,
-        hemiSky: 0x7a7ea8, hemiGround: 0x46449c, hemiIntensity: 0.943,
+        hemiSky: 0x6e78a0, hemiGround: 0x32365c, hemiIntensity: 0.943,
         sunColor: 0xffcdb4, sunIntensity: 2.6,
-        fillColor: 0x5a4fb0, fillIntensity: 1,
+        fillColor: 0x4a54a0, fillIntensity: 0.8,
         fogColor: 0x0e0e16, fogFar: 0.5,
         exposure: 1.35,
-        tileTop: 0x50536c, roadTop: 0x50536c, tileSide: 0x484a6c, tileSideMid: 0x5a5a88, tileSideLow: 0x34344c,
-        tilePattern: 0x8488ac, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
-        tileRim: 0x6e76a8, rimGlow: 0.08,
+        tileTop: 0x505474, roadTop: 0x505474, tileSide: 0x484a6c, tileSideMid: 0x5a5a88, tileSideLow: 0x34344c,
+        tilePattern: 0x626894, patScale: 1.4, patAmp: 0.45, patCells: 0.5, patGrain: 0.04,
+        tileRim: 0x7a84c0, rimGlow: 0.12,
         topJitter: 0.1,
         sideFloor: 0x1c1c2c, shadowFloor: 0x777b9c, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
@@ -1245,7 +1238,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.35,
         tileTop: 0x4c5a44, roadTop: 0x4c5a44, tileSide: 0x64564a, tileSideMid: 0x524840, tileSideLow: 0x423e42,
         tilePattern: 0x6c7856, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
-        tileRim: 0x74846a, rimGlow: 0.05,
+        tileRim: 0x8c9c7c, rimGlow: 0.08,
         topJitter: 0.12,
         sideFloor: 0x192722, shadowFloor: 0x6e8794, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
@@ -1257,8 +1250,8 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fogColor: 0x161a22, fogFar: 0.5,
         exposure: 1.25,
         tileTop: 0x485876, roadTop: 0x485876, tileSide: 0x4a5a78, tileSideMid: 0x3a4862, tileSideLow: 0x2e3644,
-        tilePattern: 0x6a7c9a, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
-        tileRim: 0x7088b0, rimGlow: 0.04,
+        tilePattern: 0x5e7090, patScale: 1.2, patAmp: 0.4, patCells: 0.7, patGrain: 0.03,
+        tileRim: 0x94acd4, rimGlow: 0.1,
         topJitter: 0.08,
         sideFloor: 0x1a2230, shadowFloor: 0x7a8aa2, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
@@ -1271,7 +1264,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.25,
         tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
         tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
-        tileRim: 0x8a6654, rimGlow: 0.4,
+        tileRim: 0xa49c9c, rimGlow: 0.4,
         topJitter: 0.12,
         sideFloor: 0x2a1a20, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x6e260a, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
@@ -1328,6 +1321,22 @@ const XRAY_RENDER_ORDER = 2;
  * 單位模型（engine/render3d/scene/units；開案書 §5.1 第 3 步）。哪個單位用哪個檔、哪個動作播哪個 clip
  * 在 data/units/appearance/unitModels.ts；這裡只有擺放與材質的數值。
  */
+/** sRGB 色碼最亮通道的比例（0～1；比線性值大，拿來估上限偏保守） */
+function srgbPeak(hex: number): number {
+    return Math.max((hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff) / 0xff;
+}
+
+/**
+ * 平常光（R3D_LIGHT_MOOD.NORMAL，低環境光只會往下乘）下，任一地形的日光加補光打在單位上的最亮通道照度
+ * （兩盞同時正對的最壞情況；SceneLighting 的強度＝群系表強度 × R3D_LIGHT_LEVEL × 氣氛倍率）。
+ */
+export const UNIT_NORMAL_DIRECT_MAX = Math.max(...Object.values(R3D_BIOMES).map((b) =>
+    b.sunIntensity * srgbPeak(b.sunColor) * R3D_LIGHT_MOOD.NORMAL.SUN
+    + b.fillIntensity * srgbPeak(b.fillColor) * R3D_LIGHT_MOOD.NORMAL.FILL)) * R3D_LIGHT_LEVEL;
+
+/** 單位受光上限比平常最亮的光多留的比例（事件光貼近時是幾十倍，留餘量不影響擋白） */
+const UNIT_LIGHT_CAP_MARGIN = 1.25;
+
 export const R3D_UNIT = {
     /** 合批的實例容量一次長多少隻（UnitBatches） */
     BATCH_CAPACITY_STEP: 16,
@@ -1361,6 +1370,13 @@ export const R3D_UNIT = {
     MIN_LIGHT_COLOR: 0xffffff,
     /** 受擊閃白：hitFlashTimer 滿的時候自發光再加這麼多，隨計時器線性退掉 */
     HIT_FLASH_GAIN: 0.9,
+    /**
+     * 單位直接光的照度上限（UnitMaterial 的 OUTGOING_CHUNK；最亮通道，three 的照度單位）。
+     * 超過就整組等比例縮（保色相、不動底色明暗）。擋的是貼近單位的事件光（R3D_EVENT_LIGHT.INTENSITY_MAX
+     * 在 HEIGHT_PX 以內是平方反比）把單位洗白。由群系表導出（UNIT_NORMAL_DIRECT_MAX × 餘量），
+     * 平常的日光加補光碰不到它；tests/Render3DBiome 守門。
+     */
+    DIRECT_LIGHT_CAP: UNIT_NORMAL_DIRECT_MAX * UNIT_LIGHT_CAP_MARGIN,
     /**
      * 頂點遮蔽的強度（0～1）：受光結果乘 mix(1, 烘進頂點色的遮蔽, 這個值)。0＝不吃遮蔽、1＝完全照烘的值。
      * 遮蔽本身由匯出管線烘（export_unit_glb.py 的 AO_DISTANCE、AO_SAMPLES）；建議範圍 0.4～0.9，
@@ -1582,8 +1598,6 @@ export const R3D_STATS = {
  */
 export const R3D_POST_PROPOSALS = {
     TILT: {
-        QUERY_KEY: 'tilt',
-        QUERY_ON: '1',
         /**
          * 清楚帶跟著島（使用者 12-09 手機直向：固定畫面高比例時島只占中段，螢幕 3/4 都糊）：每幀把島的包圍盒
          * （戰場中心 ± 半徑、最高頂面到柱底 BASE_DEPTH，不含島底鐘形）投到畫面，清楚帶蓋住島上下緣之間的 ISLAND_COVER；
@@ -1595,8 +1609,6 @@ export const R3D_POST_PROPOSALS = {
         FEATHER: 0.2,
     },
     DOTS: {
-        QUERY_KEY: 'dots',
-        QUERY_ON: '1',
         /** 網點格寬（緩衝像素）、網格角度（弧度）、網點處壓暗多少、全黑處網點半徑與柔邊（格寬的比例） */
         CELL_PX: 3,
         ANGLE: 0.6,
@@ -1607,12 +1619,10 @@ export const R3D_POST_PROPOSALS = {
 } as const;
 
 /**
- * 提案 P6（預設關）：?fall=1 時戰場上空飄落的小東西（AmbientFall）。一個 InstancedMesh、一次繪製。
+ * 提案 P6（預設關，畫面選項 ambientFall）：開啟時戰場上空飄落的小東西（AmbientFall）。一個 InstancedMesh、一次繪製。
  * 場景單位；speed 為負＝往上飄（熔岩的灰燼）。顏色是 sRGB 十六進位。
  */
 export const R3D_AMBIENT_FALL = {
-    QUERY_KEY: 'fall',
-    QUERY_ON: '1',
     /** 實例上限（緩衝長度） */
     MAX: 160,
     SEED: 0x5eed_fa11,

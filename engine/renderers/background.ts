@@ -16,6 +16,7 @@ import { createCanvas } from "../graphics/CanvasUtils";
 import { VFXFactory } from "../graphics/VFXFactory";
 import { VisualMath } from "../math/VisualMath";
 import { getQualityTier, getRenderDpr } from "./RenderQuality";
+import { backdropPlainOf, backdropSceneOf } from './grid/TerrainAlign';
 
 /** 以索引為種子的純整數雜湊（回傳 [0, 1)），取代 Math.random 確保靜態星星完全確定性 */
 
@@ -57,7 +58,8 @@ export class BackgroundRenderer {
      * allowFade：轉場期間（RenderPipeline 的 transitionPhase ≠ IDLE）換場景時，舊背景留在底下、新背景在 SCENE_FADE_S 內淡入；
      * 否則（保真截圖、手動換地圖、改尺寸）直接切換，行為與以前相同。
      */
-    public draw(ctx: CanvasRenderingContext2D, width: number, height: number, scene: SceneTheme, mapConfig: MapConfig, globalTime: number, allowFade: boolean = false): void {
+    public draw(ctx: CanvasRenderingContext2D, width: number, height: number, sceneIn: SceneTheme, mapConfig: MapConfig, globalTime: number, allowFade: boolean = false): void {
+        const scene = backdropSceneOf(sceneIn);
         const dpr = getRenderDpr();
         const sizeChanged = this.lastWidth !== width || this.lastHeight !== height || this.lastDpr !== dpr;
         const sceneChanged = this.lastSceneId !== scene.id;
@@ -138,15 +140,17 @@ export class BackgroundRenderer {
         if (mode === BackdropMode.SKY_RIVER) this.drawStaticSkyRiver(ctx, w, h);
         else this.drawStaticStars(ctx, w, h, ST.STARS_COUNT_DEFAULT);
 
-        this.drawPerspectiveGrid(ctx, w, h, scene.horizon);
-
-        if (mode === BackdropMode.DUNES) this.drawStaticDunes(ctx, w, h, scene.horizon, scene.fogColor);
-        else this.drawStaticMountains(ctx, w, h, scene.horizon, scene.fogColor);
+        const plain = backdropPlainOf(scene.textureType);
+        if (!plain) {
+            this.drawPerspectiveGrid(ctx, w, h, scene.horizon);
+            if (mode === BackdropMode.DUNES) this.drawStaticDunes(ctx, w, h, scene.horizon, scene.fogColor);
+            else this.drawStaticMountains(ctx, w, h, scene.horizon, scene.fogColor);
+        }
 
         // SSOT: Use VisualMath.HORIZON_Y_PCT
         const horizonY = h * VisualMath.HORIZON_Y_PCT;
         const seamHeight = ST.SEAM_HEIGHT; 
-        if (Number.isFinite(horizonY)) {
+        if (!plain && Number.isFinite(horizonY)) {
             const seamGrad = ctx.createLinearGradient(0, horizonY - seamHeight * ST.SEAM_TOP_OFFSET_RATIO, 0, horizonY + seamHeight * ST.SEAM_BOTTOM_OFFSET_RATIO);
             
             for (let i = 0; i < ST.SEAM_STOPS.length; i++) {
@@ -159,6 +163,7 @@ export class BackgroundRenderer {
         }
 
         const rad = Math.max(w, h);
+        if (plain) { this.updateHorizonGlow(w, h, scene); return; }
         const vig = ctx.createRadialGradient(w/2, h/2, rad * ST.VIGNETTE_INNER_RATIO, w/2, h/2, rad * ST.VIGNETTE_OUTER_RATIO);
         vig.addColorStop(0, BACKGROUND_COLORS.VIGNETTE_START);
         vig.addColorStop(1, BACKGROUND_COLORS.VIGNETTE_END);

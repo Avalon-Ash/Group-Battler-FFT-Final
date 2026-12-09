@@ -75,7 +75,7 @@ export interface ObstacleSprite {
 
 /** 圖集中的一張影格（地表裝飾直接取用，不合成陰影）；k＝每像素幾個 canvas 單位 */
 interface AtlasFrame {
-    image: HTMLImageElement;
+    image: AtlasImage;
     sx: number;
     sy: number;
     sw: number;
@@ -84,6 +84,11 @@ interface AtlasFrame {
     ay: number;
     k: number;
 }
+
+/** 圖集原圖，或濾鏡換過的版本（setImageFilter） */
+export type AtlasImage = HTMLImageElement | HTMLCanvasElement;
+/** 圖集濾鏡：(類型, 原圖) → 要用的圖（沒要換就回原圖）。濾鏡自己負責快取 */
+export type AtlasImageFilter = (type: string, image: HTMLImageElement) => AtlasImage;
 
 /** 純函式：依格子座標選變體（穩定、不閃爍） */
 export function obstacleVariant(q: number, r: number, count: number): number {
@@ -99,6 +104,7 @@ class ObstacleSpriteStoreImpl {
     private _readyPromise: Promise<void>;
     /** 圖集載入完成時遞增；用到裝飾的烘焙快取（地塊 sprite、草叢循環）據此重烘 */
     private _revision = 0;
+    private filter: AtlasImageFilter | null = null;
 
     constructor() {
         this._readyPromise = this.load();
@@ -131,6 +137,23 @@ class ObstacleSpriteStoreImpl {
         return this.manifest;
     }
 
+    /**
+     * 換圖集濾鏡（2.5D 對齊版的換色，engine/renderers/grid/alignRuntime）：清掉合成快取並遞增 revision，
+     * 用到裝飾的烘焙快取（地塊 sprite、草叢循環）照既有機制重烘。發光疊層的取色遮罩仍讀原圖。
+     */
+    setImageFilter(filter: AtlasImageFilter | null): void {
+        this.filter = filter;
+        this.sprites.clear();
+        this.overlays.clear();
+        this._revision++;
+    }
+
+    /** 此類型要畫的圖（套過濾鏡） */
+    private imageOf(type: string): AtlasImage | undefined {
+        const img = this.images.get(type);
+        return img && this.filter ? this.filter(type, img) : img;
+    }
+
     get revision(): number {
         return this._revision;
     }
@@ -143,7 +166,7 @@ class ObstacleSpriteStoreImpl {
     /** 地表裝飾用：取原始影格（idx 會取模） */
     getFrame(type: string, idx: number): AtlasFrame | null {
         const def = this.manifest?.types[type];
-        const img = this.images.get(type);
+        const img = this.imageOf(type);
         if (!def || !img || def.variants.length === 0) return null;
         const v = def.variants[((idx % def.variants.length) + def.variants.length) % def.variants.length];
         return { image: img, sx: v.x, sy: v.y, sw: v.w, sh: v.h, ax: v.ax, ay: v.ay, k: HEX_SIZE / this.manifest!.pxPerHex };
@@ -161,7 +184,7 @@ class ObstacleSpriteStoreImpl {
         const key = `${type}|${layout}|${idx}`;
         let set = this.sprites.get(key);
         if (!set) {
-            set = this.compose(img, def.variants[idx], layout, this.manifest!.pxPerHex, OBSTACLE_SPRITE.ANIM[type]);
+            set = this.compose(this.imageOf(type) ?? img, def.variants[idx], layout, this.manifest!.pxPerHex, OBSTACLE_SPRITE.ANIM[type]);
             this.sprites.set(key, set);
         }
         const anim = OBSTACLE_SPRITE.ANIM[type];
@@ -214,7 +237,7 @@ class ObstacleSpriteStoreImpl {
         return { spriteH, sprite: { ...base, overlay: { image: canvas, x: -size / 2, y: 0, width: size, height: size, alpha: 0 } } };
     }
 
-    private compose(img: HTMLImageElement, v: ObstacleVariantDef, layout: HexLayout, pxPerHex: number, anim?: ObstacleAnimConfig): ObstacleSprite[] {
+    private compose(img: AtlasImage, v: ObstacleVariantDef, layout: HexLayout, pxPerHex: number, anim?: ObstacleAnimConfig): ObstacleSprite[] {
         const k = HEX_SIZE / pxPerHex;
         const pad = OBSTACLE_SPRITE.SHADOW_PAD;
         const shadowR = HEX_SIZE + pad;

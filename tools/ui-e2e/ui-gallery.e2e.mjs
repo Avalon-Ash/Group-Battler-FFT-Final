@@ -10,6 +10,7 @@ import { createServer } from 'vite';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), 'out', 'ui-gallery');
 const SHOTS = process.argv.includes('--shots');
@@ -38,7 +39,7 @@ const openGallery = async (contextOptions) => {
     page.setDefaultTimeout(8000);
     page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
     page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text().slice(0, 200)); });
-    await page.goto(`${server.resolvedUrls.local[0]}?mute&ui-gallery`, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(`${server.resolvedUrls.local[0]}?mute&ui-gallery`), { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-testid="gallery-root"]');
     return { ctx, page };
 };

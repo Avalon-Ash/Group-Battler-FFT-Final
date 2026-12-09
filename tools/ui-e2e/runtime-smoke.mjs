@@ -26,6 +26,7 @@ import { createServer } from 'vite';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -112,7 +113,7 @@ async function checkAlignment(touch = false) {
         : { viewport: { width: R3D_ALIGN.width, height: R3D_ALIGN.height }, deviceScaleFactor: R3D_ALIGN.dpr });
     const page = await ctx.newPage();
     page.on('pageerror', (err) => pageErrors.push(err.message));
-    await page.goto(`${baseUrl}?quality=0&mute&${EXTRA_QUERY}`, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(`${baseUrl}?quality=0&mute&${EXTRA_QUERY}`), { waitUntil: 'networkidle' });
     await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 15000 }).catch(() => {});
     await enterBattlefield(page);
     // 等換地圖後的自動置中做完，再把鏡頭移到有平移、有縮放的位置
@@ -302,7 +303,7 @@ try {
     const page = await ctx.newPage();
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto(`${baseUrl}?quality=0&mute${EXTRA_QUERY ? `&${EXTRA_QUERY}` : ''}`, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(`${baseUrl}?quality=0&mute${EXTRA_QUERY ? `&${EXTRA_QUERY}` : ''}`), { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 10000 }).catch(() => {});
     await enterBattlefield(page);
     await page.evaluate(() => window.__TACTICAL_ENGINE__?.play());

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { desktopProbe, openFrozenPage, overrideLighting, rebuildFrozenMap } from './lib/frozen-battle.mjs';
 import { getEnvInfo, launchBrowser } from './lib/perf-common.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const STEP_S = 0.05;
 const MAX_FRAMES = 60;
@@ -325,7 +326,7 @@ async function main() {
         let gpu;
         try {
             const page = await context.newPage();
-            await page.goto(url);
+            await page.goto(pinRenderer(url));
             skills = await page.evaluate(skillList, { ids: [...new Set(values.skill)], teamName, biome });
             // The lit strips depend on the GPU (dual-GPU machine: the integrated one gives other numbers)
             ({ gpu } = await getEnvInfo(page, true));

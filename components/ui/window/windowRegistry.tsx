@@ -20,6 +20,7 @@ const DirectorMonitorHUD = React.lazy(() => import('../DirectorMonitorHUD').then
 const DirectorSettingsWindow = React.lazy(() => import('../settings/SettingsWindows').then((m) => ({ default: m.DirectorSettingsWindow })));
 const GameplaySettingsWindow = React.lazy(() => import('../settings/SettingsWindows').then((m) => ({ default: m.GameplaySettingsWindow })));
 const ShowcaseSettings = React.lazy(() => import('../showcase/ShowcaseSettings').then((m) => ({ default: m.ShowcaseSettings })));
+const DisplaySettingsWindow = React.lazy(() => import('../settings/DisplaySettingsWindow').then((m) => ({ default: m.DisplaySettingsWindow })));
 const AudioSettingsWindow = React.lazy(() => import('../settings/AudioSettingsWindow').then((m) => ({ default: m.AudioSettingsWindow })));
 const UnitInspectorBody = React.lazy(() => import('../inspector/UnitInspectorBody').then((m) => ({ default: m.UnitInspectorBody })));
 const BehaviorTreeWindow = React.lazy(() => import('../behaviorTree/BehaviorTreeWindow').then((m) => ({ default: m.BehaviorTreeWindow })));
@@ -94,6 +95,11 @@ const WINDOW_REGISTRY: Partial<Record<WindowId, WindowRegistration>> = {
         icon: <Icons.Volume className="w-4 h-4" />,
         flush: true,
         render: () => <AudioSettingsWindow />,
+    },
+    displaySettings: {
+        icon: <Icons.Display className="w-4 h-4" />,
+        flush: true,
+        render: () => <DisplaySettingsWindow />,
     },
 };
 

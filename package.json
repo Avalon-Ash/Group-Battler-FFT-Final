@@ -42,6 +42,8 @@
     "r3d:phone-board": "node tools/ui-e2e/r3d-phone-board.mjs",
     "r3d:hazard-measure": "node tools/ui-e2e/r3d-hazard-measure.mjs",
     "r3d:fxtone-check": "node tools/ui-e2e/r3d-fxtone-check.mjs",
+    "r3d:unit-washout": "node tools/ui-e2e/r3d-unit-washout.mjs",
+    "r3d:palette": "node tools/render3d/gen-biome-palette.mjs",
     "r3d:capture-check": "node tools/ui-e2e/bridge-capture-check.mjs",
 
     "r3d:drape-check": "node tools/ui-e2e/bridge-drape-check.mjs",

@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, getEnvInfo, assertMainGpu, START_TEXT, DICE_TITLE } from './lib/perf-common.mjs';
 import { cacheRegistryPlugin, installTrackers, takeFrames, collectSnapshot, frameStats, procMemory } from './lib/lifecycle-probe.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -215,7 +216,7 @@ page.on('console', (m) => {
     }
 });
 await page.addInitScript(installTrackers);
-await page.goto(`http://localhost:${port}/?perf&quality=0`, { waitUntil: 'networkidle' });
+await page.goto(pinRenderer(`http://localhost:${port}/?perf&quality=0`), { waitUntil: 'networkidle' });
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 30000 }).catch(() => {});
 const env = await getEnvInfo(page, false);
 console.log('GPU', env.gpu, 'viewport', env.viewport, 'refresh~', env.estimatedRefreshRate);

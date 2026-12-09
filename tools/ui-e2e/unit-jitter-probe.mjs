@@ -1,5 +1,6 @@
 // H4 root cause probe (docs/COORD_GUARD_FINDINGS.md 8.2): units whose draw foot y (py + physics.y) wobbles 0.3..3 px per frame while not moving, with the physics state at that moment.
 // Usage: node tools/ui-e2e/unit-jitter-probe.mjs  (evidence only; patches the page, never the engine)
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 
 const { launchBrowser, START_TEXT } = await import('./lib/perf-common.mjs');
@@ -9,7 +10,7 @@ const browser = await launchBrowser({ headed: false, unthrottled: false });
 const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
 await page.addInitScript(seededHarnessInit);
-await page.goto(`http://localhost:${port}/?mute&quality=0`, { waitUntil: 'networkidle' });
+await page.goto(pinRenderer(`http://localhost:${port}/?mute&quality=0`), { waitUntil: 'networkidle' });
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
 await page.evaluate(() => window.__stepFrames(10));
 await page.getByText(START_TEXT).click();

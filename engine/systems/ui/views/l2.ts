@@ -8,7 +8,9 @@ import { UI_SETTINGS, SHAKE_DIRECTOR_PARAM } from '../../../../constants';
 import { querySpawnableHexes } from '../editorQueries';
 import { cuesInExclusiveGroup, hasCueFiles } from '../../../audio/localAudioProbe';
 import { loadAudioSettings } from '../../../audio/audioSettings';
-import type { AudioSettingsViewModel, DirectorSettingsViewModel, GameplaySettingsViewModel } from '../../../../types/ui/l2';
+import type { AudioSettingsViewModel, DirectorSettingsViewModel, DisplaySettingsViewModel, GameplaySettingsViewModel } from '../../../../types/ui/l2';
+import { DISPLAY_OPTION_KEYS } from '../../../../constants/displayOptions';
+import { getDisplayOptions, getRendererState } from '../../../settings/DisplayOptions';
 
 interface CacheEntry<T> {
     signature: string;
@@ -18,6 +20,19 @@ interface CacheEntry<T> {
 const directorCaches = new WeakMap<GameEngine, CacheEntry<DirectorSettingsViewModel>>();
 const gameplayCaches = new WeakMap<GameEngine, CacheEntry<GameplaySettingsViewModel>>();
 const audioCaches = new WeakMap<GameEngine, CacheEntry<AudioSettingsViewModel>>();
+
+let displayCache: CacheEntry<DisplaySettingsViewModel> | null = null;
+
+/** 畫面選項（ADR 0049）：不是引擎狀態，讀 engine/settings/DisplayOptions；整頁共用一份快取 */
+export function selectDisplaySettingsView(_engine: GameEngine): DisplaySettingsViewModel {
+    const values = getDisplayOptions();
+    const { active3d, fallback } = getRendererState();
+    const signature = `${DISPLAY_OPTION_KEYS.map((k) => (values[k] ? 1 : 0)).join('')}|${active3d}|${fallback}`;
+    if (displayCache && displayCache.signature === signature) return displayCache.view;
+    const view: DisplaySettingsViewModel = Object.freeze({ values, active3d, fallback });
+    displayCache = { signature, view };
+    return view;
+}
 
 export function selectAudioSettingsView(engine: GameEngine): AudioSettingsViewModel {
     const { master, music, sfx, ui, muted, announcer } = engine.audio?.getEngine().getSettings() ?? loadAudioSettings();

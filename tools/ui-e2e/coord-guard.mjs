@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { launchBrowser, START_TEXT } from './lib/perf-common.mjs';
 import { startServer, seededHarnessInit, runFloatAlign, installRecorder, setupBattle, stepFrames } from './lib/coord-probes.mjs';
 import { runOrderScenes, runCrafted, aggregateOrder, printOrderSummary, printMatrix } from './lib/depth-oracle.mjs';
+import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = join(here, 'out');
@@ -52,7 +53,7 @@ async function openApp(seeded) {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.warn('[pageerror]', String(e).slice(0, 200)));
     if (seeded) await page.addInitScript(seededHarnessInit);
-    await page.goto(`http://localhost:${port}/?mute&quality=0`, { waitUntil: 'networkidle' });
+    await page.goto(pinRenderer(`http://localhost:${port}/?mute&quality=0`), { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
     if (seeded) await page.evaluate(() => window.__stepFrames(10));
     await page.getByText(START_TEXT).click();
