@@ -9,7 +9,7 @@
 - **階段 2、3 已完成**：階段 2 可讀性兩輪（`12c6aea8`、`19890365`，盲評板 `plans/render-arch/look/r14/board_blind_*_v6.jpg`）；階段 3 預設 3D＋畫面設定（`1d3f4d5d`，ADR 0049）。
 - **插隊修正（12-09）**：
   - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
-  - 特效保色相 fxTone 進畫面選項（預設關，面板 FX COLOR）：`d2cff3dd`。森林星形那團白要不要預設開，等使用者看 `board_unit_washout_zoom.jpg`。
+  - 特效保色相 fxTone 進畫面選項（面板 FX COLOR）：`d2cff3dd`；使用者 12-09 決定預設開（`?fxtone=0` 關）。
 - **階段 4 進行中**：開案書 [stage4-25d-align](plans/stage4-25d-align.md)，定標＝3D `light=0`。
   - 包 0 完成（`761bd061`）：`npm run r3d:shots` 後跑 `npm run r3d:palette`，產生 `data/terrain/biomePalette.generated.ts`。
   - 下一步是包 1（森林代表素材）：切入點寫在開案書 §5 尾段。交出三欄板給上層主席後停下。
@@ -39,8 +39,8 @@
 - **已知紅（不擋）**：
   - `r3d:shots`：熔岩與冰原影子邊緣。
   - `r3d:capture-check`：合併前就紅。
-  - 繪製次數：中位約 151，門檻 140 沒放寬（等上層主席判）。
-  - `r3d:fxtone-check` 彩度：保色相 `?fxtone=1` 預設關。
+  - 繪製次數（`r3d:bench-gate`，門檻 u20 90／u40 140 沒放寬，等上層主席判）：fxTone 預設開後中位 u20 161→217、u40 152→227、u40ult 153→244；出貨設定（地被、障礙物開）154→211～220。
+  - `r3d:fxtone-check` 彩度：保色相彩度只往 2D 靠 0.013（P1 停下條件沒過）；使用者仍決定預設開。
   - `r3d:fxtone-check` 凍結幀不穩：藏橋後仍有一小塊（約一隻單位大小，沙漠左上仙人掌旁）每幀不同，約 800 px，來源未查；2D 參考頁已釘 `r3d=0`、3D 釘 `light=0`（12-09）。
   - `CoreAnchor`：全套件滿載時偶發失敗，單獨跑過。
   - `e2e:ui` 的 touchmove 警告：main 11-29 起就有。

@@ -105,8 +105,9 @@ export const R3D_POST = {
     MSAA_SAMPLES_CONSTRAINED: 0,
 } as const;
 
-// 特效亮部保色相（開案書 docs/plans/render-arch/fx-tone.md）：開關、網址鍵（?fxtone=1）與預設值（關：P1 沒過停下條件，
-// 彩度只往 2D 靠 0.013、最重回放每幀多畫平均 136 次）在畫面選項正本表 constants/displayOptions.ts 的 fxTone（ADR 0049）。
+// 特效亮部保色相（開案書 docs/plans/render-arch/fx-tone.md）：開關、網址鍵（?fxtone=0 關）與預設值在畫面選項正本表
+// constants/displayOptions.ts 的 fxTone（ADR 0049）。預設開（使用者 2026-12-09）；當初預設關的理由是 P1 沒過停下條件
+// （彩度只往 2D 靠 0.013、最重回放每幀多畫平均 136 次）。
 // 執行時開關在 window.__R3D__.setFxTone（r3d:fxtone-check 在同一幀切換用）。
 
 /**

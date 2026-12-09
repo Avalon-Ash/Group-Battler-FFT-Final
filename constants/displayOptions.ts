@@ -52,7 +52,7 @@ export const DISPLAY_OPTIONS = {
     /** 網點後製（R3D_POST_PROPOSALS.DOTS） */
     halftone: { query: 'dots', on: '1', off: OFF_VALUES, default: false, r3dOnly: true, reload: false, icon: 'Halftone', label: 'HALFTONE', hint: '暗部網點後製' },
     /** 特效亮部保色相（R3D_FX_TONE）：加法特效疊亮處不洗成白、留住色相；彩度檢查沒過、繪製會多，預設關（上層主席 12-09） */
-    fxTone: { query: 'fxtone', on: '1', off: OFF_VALUES, default: false, r3dOnly: true, reload: false, icon: 'FxTone', label: 'FX COLOR', hint: '特效亮部保留顏色，不洗成白' },
+    fxTone: { query: 'fxtone', on: '1', off: OFF_VALUES, default: true, r3dOnly: true, reload: false, icon: 'FxTone', label: 'FX COLOR', hint: '特效亮部保留顏色，不洗成白' },
 } as const satisfies Record<string, DisplayOptionDef>;
 
 export type DisplayOptionKey = keyof typeof DISPLAY_OPTIONS;
