@@ -13,6 +13,8 @@
 // ║        G1 沙紋、冰面刮痕與反光、虛空刻紋只改頂面著色。    ║
 // ║        ⑨ 技能焦痕（GroundScorch，只在頂面；?light=low 才有）。║
 // ║        ⑩ ?light=low 的外圈降光（GLOW_FALL_GLSL，地被共用）。 ║
+// ║        ⑪ 手繪色塊三階＋暗斑深邊、無地被格的葉形筆觸、頂緣  ║
+// ║        鋸齒草唇（docs/plans/floor-material.md；R3D_PAINT）。 ║
 // ║  上游：群系表經 BiomeLook → TerrainMesh.setLook 送來的值；   ║
 // ║        形狀的參數在 constants/render3d.ts 的 R3D_TILE。     ║
 // ║  [ARCH] 受光仍是 three 的 Lambert（法線、主光、陰影、霧都    ║
@@ -29,8 +31,8 @@
 
 import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_MOOD, R3D_MOOD_GLOW_FALL, R3D_SCORCH, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
-import { ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
+import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_MOOD, R3D_PAINT, R3D_MOOD_GLOW_FALL, R3D_SCORCH, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { GRASS_DETAIL, ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
 import { WorldSpace } from '../../WorldSpace';
@@ -44,6 +46,9 @@ const MIN_BASE = 1e-4;
 /** 六角形的邊數（與 HexGeometry / GridCache.getEdgeTable 同序） */
 const EDGE_COUNT = 6;
 const NO_GLOW = [0, 0, 0] as const;
+const NO_TEETH = [0, 0] as const;
+/** 展開成多段 GLSL 時的分隔（換行加縮排） */
+const SEP = '\n    ';
 /** 預設六角內切圓半徑（外接圓半徑＝1 時為 √3 ÷ 2）；setEdgeNormals 會以實際幾何覆寫 */
 const DEFAULT_APOTHEM = Math.sqrt(3) / 2;
 
@@ -66,6 +71,49 @@ uniform int uGroundDetailMode;
 uniform vec2 uGroundPixel;
 uniform float uGroundSandPhases[${SAND_RIPPLES.variantPhases.length}];
 uniform float uGroundRuneMask[${VOID_RUNES.variantMask.length}];
+
+uniform vec3 uPaintShade;
+uniform vec3 uPaintLight;
+uniform float uPaintAmp;
+uniform float uPaintScale;
+uniform float uLeafAmp;
+
+// 一片葉（2.5D 像素座標，基部在原點、朝畫面上方，往左右張 ang）：覆蓋率 0～1
+float r3dLeaf(vec2 p, float ang, float len, float aa) {
+    float c = cos(ang);
+    float s = sin(ang);
+    vec2 q = vec2(c * p.x + s * p.y, -s * p.x + c * p.y);
+    float y = -q.y;
+    float w = ${glslFloat(R3D_PAINT.LEAF_WIDTH)} * sin(3.14159265 * clamp(y / len, 0.0, 1.0));
+    float d = max(abs(q.x) - w, max(-y, y - len));
+    return 1.0 - smoothstep(-aa, aa, d);
+}
+// 一叢三片葉
+float r3dLeafTuft(vec2 p, float aa) {
+    return max(r3dLeaf(p, 0.0, ${glslFloat(R3D_PAINT.LEAF_LENGTH)}, aa),
+        max(r3dLeaf(p, ${glslFloat(-R3D_PAINT.LEAF_SPREAD)}, ${glslFloat(R3D_PAINT.LEAF_LENGTH * R3D_PAINT.LEAF_SIDE_RATIO)}, aa),
+            r3dLeaf(p, ${glslFloat(R3D_PAINT.LEAF_SPREAD)}, ${glslFloat(R3D_PAINT.LEAF_LENGTH * R3D_PAINT.LEAF_SIDE_RATIO)}, aa)));
+}
+// 葉形筆觸：只在沒有地被的格（amt 已乘 1 − 草量），位置是 2.5D 的 GRASS_DETAIL.tufts，每格雜湊決定畫哪幾叢、鏡像
+void r3dLeaves(vec2 local, float seed, float amt, vec3 lightCol, vec3 shadeCol, inout vec3 col) {
+    vec2 px = local / uGroundPixel;
+    float aa = max(0.5 * length(fwidth(px)), ${glslFloat(SURFACE.MIN_AA_PX)});
+    float leaf = 0.0;
+    float shadow = 0.0;
+    ${GRASS_DETAIL.tufts.map((t, i) => `{
+        float h = r3dHash(vec2(seed * 57.0 + ${glslFloat(i + 1)}, ${glslFloat(R3D_PAINT.LEAF_SEED_STEP * (i + 1))}));
+        if (h < ${glslFloat(R3D_PAINT.LEAF_KEEP)}) {
+            float h2 = r3dHash(vec2(h * 91.7, seed * 13.3)) - 0.5;
+            float tilt = h2 * ${glslFloat(2 * R3D_PAINT.LEAF_TILT)};
+            vec2 p = (px - ${glslPoint(t.x, t.y)}) * vec2(h < ${glslFloat(R3D_PAINT.LEAF_KEEP / 2)} ? -1.0 : 1.0, 1.0);
+            p = mat2(cos(tilt), sin(tilt), -sin(tilt), cos(tilt)) * p / (1.0 + h2 * ${glslFloat(2 * R3D_PAINT.LEAF_SIZE_JITTER)});
+            leaf = max(leaf, r3dLeafTuft(p, aa));
+            shadow = max(shadow, r3dLeafTuft(p - ${glslPoint(R3D_PAINT.LEAF_SHADOW_OFFSET[0], R3D_PAINT.LEAF_SHADOW_OFFSET[1])}, aa));
+        }
+    }`).join(SEP)}
+    col = mix(col, shadeCol, shadow * (1.0 - leaf) * ${glslFloat(R3D_PAINT.LEAF_SHADOW)} * amt);
+    col = mix(col, lightCol, leaf * ${glslFloat(R3D_PAINT.LEAF_LIGHT)} * amt);
+}
 
 float r3dGroundSegment(vec2 p, vec2 a, vec2 b) {
     vec2 v = b - a;
@@ -208,6 +256,7 @@ uniform vec4 uZoneJoint;
 uniform vec4 uZoneShade;
 uniform vec4 uZoneLip;
 uniform vec3 uZoneGlow;
+uniform vec2 uZoneTeeth;
 ${GLOW_FALL_GLSL}
 // 草甸格的格線淡化量（草量 × RIM_FADE；內圈換 RIM_FADE_CENTER）
 float r3dRimFade(vec3 p) { return vR3dCover * mix(uRimCoverFadeCenter, uRimCoverFade, r3dOuterT(p)); }
@@ -319,6 +368,21 @@ float r3dCore = 0.0;
     float p = mix(blotchTerm, crackTerm, uPatCells);
     diffuseColor.rgb *= 1.0 + p * uPatAmp * (uPatTint - 1.0);
     diffuseColor.rgb *= 1.0 + (r3dHash(floor(wp * uGrainRatio)) - 0.5) * 2.0 * uPatGrain;
+    vec3 r3dPrePaint = diffuseColor.rgb;
+    // 手繪色塊（R3D_PAINT）：扭曲後的低頻斑切成暗、底、亮三階，暗斑邊緣深一點；平均由群系表的兩色守恆
+    if (uPaintAmp > 0.0) {
+        vec2 q = vR3dPos.xz * uPaintScale;
+        vec2 warp = vec2(r3dBlotch(q * ${glslFloat(R3D_PAINT.WARP_FREQ)} + 5.2), r3dBlotch(q * ${glslFloat(R3D_PAINT.WARP_FREQ)} + 11.9)) - 0.5;
+        float f = r3dBlotch(q + warp * ${glslFloat(R3D_PAINT.WARP)});
+        float fw = fwidth(f);
+        float soft = max(${glslFloat(R3D_PAINT.EDGE_SOFT)}, fw);
+        float shade = 1.0 - smoothstep(${glslFloat(R3D_PAINT.CUT_SHADE)} - soft, ${glslFloat(R3D_PAINT.CUT_SHADE)} + soft, f);
+        float light = smoothstep(${glslFloat(R3D_PAINT.CUT_LIGHT)} - soft, ${glslFloat(R3D_PAINT.CUT_LIGHT)} + soft, f);
+        float beadW = max(${glslFloat(R3D_PAINT.BEAD_WIDTH)}, fw);
+        float bead = exp(-abs(f - ${glslFloat(R3D_PAINT.CUT_SHADE - R3D_PAINT.BEAD_WIDTH)}) / beadW);
+        vec3 tone = mix(mix(vec3(1.0), uPaintShade, shade), uPaintLight, light) * (1.0 - bead * ${glslFloat(R3D_PAINT.BEAD_DARK)});
+        diffuseColor.rgb *= mix(vec3(1.0), tone, uPaintAmp);
+    }
     if (uFrostPatch > 0.0) {
         float frost = smoothstep(uFrostRange.x, uFrostRange.y, r3dBlotch(vR3dPos.xz * uFrostScale + 91.7)) * uFrostPatch;
         diffuseColor.rgb = mix(diffuseColor.rgb, uFrostColor * vColor.rgb, frost);
@@ -326,6 +390,13 @@ float r3dCore = 0.0;
     int variant = max(0, int(round(abs(vR3dTile.z))) - 1);
     vec3 r3dPreDetail = diffuseColor.rgb;
     diffuseColor.rgb = r3dGroundDetail(diffuseColor.rgb, vR3dLocal.xy, variant);
+    if (uLeafAmp > 0.0) {
+        float leafAmt = uLeafAmp * (1.0 - clamp(vR3dCover, 0.0, 1.0));
+        if (leafAmt > 0.0) {
+            r3dLeaves(vR3dLocal.xy, r3dHash(vR3dTile.xy * 113.0 + vR3dTile.z), leafAmt,
+                r3dPrePaint * uPaintLight * ${glslFloat(R3D_PAINT.LEAF_LIFT)}, r3dPrePaint * uPaintShade * ${glslFloat(1 - R3D_PAINT.BEAD_DARK)}, diffuseColor.rgb);
+        }
+    }
     // 第二材質（R3D_TOP2，last-mile 包 4 的 B1）：世界座標的低頻斑塊，跨格成片；斑塊內是石板（換色＋石縫），蓋掉格內圖樣
     if (uTop2Cover > 0.0) {
         float m = smoothstep(1.0 - uTop2Cover - uTop2Soft, 1.0 - uTop2Cover + uTop2Soft, r3dBlotch(vR3dPos.xz * uTop2Scale + 113.7));
@@ -410,6 +481,8 @@ if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
     diffuseColor.rgb *= (1.0 + jitter + (inQuoin ? uZoneShade.w : 0.0)) * (1.0 - jH * uZoneShade.x) * (1.0 - jV * uZoneShade.y);
     // 頂緣唇：頂面色往下延，下緣沿水平起伏
     float wob = (r3dValueNoise(vR3dPos.xz * ${glslFloat(R3D_SIDE_ZONES.LIP_NOISE_FREQ)}) - 0.5) * 2.0 * uZoneLip.z;
+    // 鋸齒草唇（R3dSideZones.TEETH）：沿面的三角波，齒尖往下
+    if (uZoneTeeth.x > 0.0) wob += uZoneTeeth.x * abs(fract(s * uZoneTeeth.y + fn.x * 0.37) * 2.0 - 1.0);
     float lip = (1.0 - smoothstep(uZoneLip.x + wob - uZoneLip.y, uZoneLip.x + wob + uZoneLip.y, vR3dMeta.x)) * uZoneLip.w;
     diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * diffuse * uSideToTop, lip);
     r3dZoneJointAmt *= 1.0 - lip;
@@ -558,6 +631,12 @@ interface TileUniforms {
     uZoneShade: Uniform<Vector4>;
     uZoneLip: Uniform<Vector4>;
     uZoneGlow: Uniform<Vector3>;
+    uZoneTeeth: Uniform<Vector2>;
+    uPaintShade: Uniform<Color>;
+    uPaintLight: Uniform<Color>;
+    uPaintAmp: Uniform<number>;
+    uPaintScale: Uniform<number>;
+    uLeafAmp: Uniform<number>;
     uGlowFall: Uniform<Vector4>;
     uGlowFallMin: Uniform<number>;
     uZoneQuoin: Uniform<Vector2>;
@@ -622,6 +701,21 @@ function ratio(out: Color, num: Color, den: Color): void {
     out.setRGB(num.r / Math.max(den.r, MIN_BASE), num.g / Math.max(den.g, MIN_BASE), num.b / Math.max(den.b, MIN_BASE));
 }
 
+/**
+ * 三階色塊的平均守恆：把暗階、亮階的比例各除以「三階的面積加權平均」（R3D_PAINT 量好的面積與深邊壓暗），
+ * 頂面平均亮度和沒畫色塊時一樣（亮度預算與 2.5D 對齊版的色表都取自頂面平均）。
+ */
+function paintNorm(shade: Color, light: Color): void {
+    const { SHADE_AREA, LIGHT_AREA, BEAD_LOSS } = R3D_PAINT;
+    const base = 1 - SHADE_AREA - LIGHT_AREA;
+    const mean = (s: number, l: number) => base + SHADE_AREA * s + LIGHT_AREA * l - BEAD_LOSS;
+    const r = mean(shade.r, light.r);
+    const g = mean(shade.g, light.g);
+    const b = mean(shade.b, light.b);
+    shade.setRGB(shade.r / r, shade.g / g, shade.b / b);
+    light.setRGB(light.r / r, light.g / g, light.b / b);
+}
+
 export class TerrainShading {
     private readonly uniforms: TileUniforms;
     private mood: R3dLightMood = R3D_LIGHT_MOOD.NORMAL;
@@ -647,6 +741,12 @@ export class TerrainShading {
             uZoneShade: { value: new Vector4() },
             uZoneLip: { value: new Vector4() },
             uZoneGlow: { value: new Vector3() },
+            uZoneTeeth: { value: new Vector2() },
+            uPaintShade: { value: new Color(1, 1, 1) },
+            uPaintLight: { value: new Color(1, 1, 1) },
+            uPaintAmp: { value: 0 },
+            uPaintScale: { value: 1 },
+            uLeafAmp: { value: 0 },
             uGlowFall: { value: new Vector4() },
             uGlowFallMin: { value: 1 },
             uZoneQuoin: { value: new Vector2(R3D_SIDE_ZONES.QUOIN_SHORT, R3D_SIDE_ZONES.QUOIN_LONG) },
@@ -776,6 +876,7 @@ export class TerrainShading {
             u.uZoneShade.value.set(0, 0, 0, 0);
             u.uZoneLip.value.set(0, 0, 0, 0);
             u.uZoneGlow.value.set(0, 0, 0);
+            u.uZoneTeeth.value.set(0, 0);
             return;
         }
         u.uZoneJoint.value.set(zones.COURSE, zones.BLOCK, zones.STAGGER, zones.JOINT);
@@ -783,6 +884,8 @@ export class TerrainShading {
         u.uZoneLip.value.set(zones.LIP, zones.LIP_SOFT, zones.LIP_WOBBLE, zones.LIP_STRENGTH);
         const glow = zones.GLOW ?? NO_GLOW;
         u.uZoneGlow.value.set(glow[0], glow[1], glow[2]);
+        const teeth = zones.TEETH ?? NO_TEETH;
+        u.uZoneTeeth.value.set(teeth[0], teeth[1]);
     }
 
     /** 把這一種材質補上對應的著色器片段；三個材質共用同一份 uniform */
@@ -835,5 +938,11 @@ export class TerrainShading {
         u.uTop2Cover.value = look.top2Cover;
         u.uTop2Scale.value = look.top2Scale;
         u.uStrataLines.value = look.strataLines;
+        ratio(u.uPaintShade.value, look.paintShade, look.tileTop);
+        ratio(u.uPaintLight.value, look.paintLight, look.tileTop);
+        paintNorm(u.uPaintShade.value, u.uPaintLight.value);
+        u.uPaintAmp.value = look.paintAmp;
+        u.uPaintScale.value = look.paintScale;
+        u.uLeafAmp.value = look.leafAmp;
     }
 }

@@ -158,6 +158,8 @@ export interface R3dSideZones {
     LIP_STRENGTH: number;
     /** 縫的自發光（線性 RGB × 強度；虛空的符文縫）；不寫＝不發光 */
     GLOW?: readonly [number, number, number];
+    /** 頂緣唇下緣的鋸齒（FFT 的翻邊草；地板材質美術輪）：齒深（世界長度）與每世界長度幾齒；不寫＝沒有鋸齒 */
+    TEETH?: readonly [number, number];
 }
 
 export const R3D_SIDE_ZONES = {
@@ -170,7 +172,7 @@ export const R3D_SIDE_ZONES = {
     LIP_NOISE_FREQ: 3,
     BIOMES: {
         // 森林：亂石砌、頂緣一條草唇
-        FOREST: { COURSE: 0.21, BLOCK: 0.55, STAGGER: 0.4, JOINT: 0.008, JOINT_H: 0.22, JOINT_V: 0.2, JITTER: 0.13, QUOIN_LIFT: 0.12, LIP: 0.06, LIP_SOFT: 0.015, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
+        FOREST: { COURSE: 0.21, BLOCK: 0.55, STAGGER: 0.4, JOINT: 0.008, JOINT_H: 0.22, JOINT_V: 0.2, JITTER: 0.13, QUOIN_LIFT: 0.12, LIP: 0.06, LIP_SOFT: 0.015, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1, TEETH: [0.09, 8] },
         // 沙漠：岩層（橫紋沿用 STRATA_LINE）＋疏的直裂、沙唇
         DESERT: { COURSE: 0.16, BLOCK: 0.9, STAGGER: 0.5, JOINT: 0.007, JOINT_H: 0, JOINT_V: 0.2, JITTER: 0.06, QUOIN_LIFT: 0.1, LIP: 0.035, LIP_SOFT: 0.012, LIP_WOBBLE: 0.03, LIP_STRENGTH: 0.8 },
         // 冰原：冰磚、雪唇
@@ -180,6 +182,51 @@ export const R3D_SIDE_ZONES = {
         // 虛空：暗紫直柱（同熔岩的柱，不錯縫），縫只有極弱的紫光；側面對比不高過頂面格線
         VOID: { COURSE: 10, BLOCK: 0.26, STAGGER: 0, JOINT: 0.005, JOINT_H: 0, JOINT_V: 0.22, JITTER: 0.08, QUOIN_LIFT: 0, LIP: 0.04, LIP_SOFT: 0.012, LIP_WOBBLE: 0.03, LIP_STRENGTH: 0.8, GLOW: [0.04, 0.02, 0.09] },
     } as Readonly<Record<TerrainAmbienceBiome, R3dSideZones>>,
+} as const;
+
+/**
+ * 手繪色塊與葉形筆觸的形狀（地板材質美術輪，docs/plans/floor-material.md §2.2；顏色與強度在群系表 paint*／leafAmp）。
+ * 做法借自 glsl-studies print/07（閾值切形＋邊界深一點），只搬公式。
+ */
+export const R3D_PAINT = {
+    /** 色塊的扭曲：扭曲雜訊的頻率（相對 paintScale 的倍數）與位移量（雜訊座標） */
+    WARP_FREQ: 1.7,
+    WARP: 0.9,
+    /** 三階的兩個切點（r3dBlotch 的值，約 0～1、中位 0.5）：低於 CUT_SHADE 是暗階，高於 CUT_LIGHT 是亮階 */
+    CUT_SHADE: 0.43,
+    CUT_LIGHT: 0.6,
+    /** 切邊的柔邊半寬（雜訊值；實際取它和一像素寬的大者，移動中不閃） */
+    EDGE_SOFT: 0.012,
+    /** 暗斑邊緣深一點：寬度（雜訊值）與壓暗量（0～1） */
+    BEAD_WIDTH: 0.018,
+    BEAD_DARK: 0.22,
+    /**
+     * 上面這組切點與扭曲下，暗階、亮階占頂面的比例與深邊的平均壓暗（tools/ui-e2e/out/floor/paint_area.py 量，著色器雜訊的 numpy 版）。
+     * TerrainShading 用它們把三階的平均除回 1（頂面平均亮度不變）；改 CUT_*、WARP*、BEAD_* 要重量。
+     */
+    SHADE_AREA: 0.338,
+    LIGHT_AREA: 0.269,
+    BEAD_LOSS: 0.0167,
+    /** 葉形筆觸（2.5D 像素座標，和 GRASS_DETAIL.tufts 同一套）：一叢三片葉，長、寬、左右張角（弧度） */
+    LEAF_LENGTH: 13,
+    LEAF_WIDTH: 3,
+    LEAF_SPREAD: 0.55,
+    /** 左右兩片葉相對中間那片的長度比 */
+    LEAF_SIDE_RATIO: 0.8,
+    /** 三個位置各自的雜湊種子間距（任意，只要彼此不同） */
+    LEAF_SEED_STEP: 3.1,
+    /** 每叢的隨機傾斜（± 弧度）與大小（1 ± 比例），同一個形不重複 */
+    LEAF_TILT: 0.4,
+    LEAF_SIZE_JITTER: 0.25,
+    /** 每個位置畫不畫的機率（每格雜湊），同一個形不連著出現 */
+    LEAF_KEEP: 0.6,
+    /** 葉面往亮階、葉影往暗階的混合量（0～1） */
+    LEAF_LIGHT: 1,
+    /** 葉面再比亮階亮多少（倍數；葉是格內最亮的筆觸，仍低於格線） */
+    LEAF_LIFT: 1.2,
+    LEAF_SHADOW: 0.6,
+    /** 葉影相對葉的位移（像素，往右下） */
+    LEAF_SHADOW_OFFSET: [0.8, 1.1],
 } as const;
 
 export const R3D_TILE = {
@@ -1192,6 +1239,18 @@ export interface R3dBiome {
     top2Scale: number;
     /** 側面岩層橫紋的深度（0＝不畫；間距與線寬在 R3D_TILE.STRATA_LINE_*） */
     strataLines: number;
+    /**
+     * 手繪色塊（地板材質美術輪，docs/plans/floor-material.md）：世界座標的色塊切成三階（暗、底、亮），一塊跨 1～3 格，
+     * 暗斑邊緣深一點（乾邊聚集）。paintShade／paintLight＝暗階、亮階的顏色（相對 tileTop 的比例，兩者要讓平均落回底色：
+     * 頂面亮度預算與 2.5D 對齊版的色表都取自頂面平均）；paintAmp（0～1，0＝不畫）；paintScale＝色塊頻率（每場景單位）。
+     * 形狀參數在 R3D_PAINT。
+     */
+    paintShade: number;
+    paintLight: number;
+    paintAmp: number;
+    paintScale: number;
+    /** 葉形筆觸的強度（0＝不畫）：只畫在沒有地被的格子（乘 1 − 草量），位置讀 2.5D 的 GRASS_DETAIL.tufts；形狀在 R3D_PAINT.LEAF_* */
+    leafAmp: number;
 }
 
 /**
@@ -1214,7 +1273,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x626894, patScale: 1.4, patAmp: 0.45, patCells: 0.5, patGrain: 0.04,
         tileRim: 0x7a84c0, rimGlow: 0.12,
         topJitter: 0.1,
-        sideFloor: 0x1c1c2c, shadowFloor: 0x777b9c, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+        sideFloor: 0x1c1c2c, shadowFloor: 0x777b9c, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0, paintShade: 0xffffff, paintLight: 0xffffff, paintAmp: 0, paintScale: 0.5, leafAmp: 0,
     },
     FOREST: {
         background: 0x0a1830,
@@ -1228,6 +1287,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tileRim: 0x8c9c7c, rimGlow: 0.08,
         topJitter: 0.12,
         sideFloor: 0x192722, shadowFloor: 0x6e8794, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+        paintShade: 0x33443a, paintLight: 0x647845, paintAmp: 1, paintScale: 0.4, leafAmp: 1,
     },
     ICE: {
         background: 0x14161c,
@@ -1240,7 +1300,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x5e7090, patScale: 1.2, patAmp: 0.4, patCells: 0.7, patGrain: 0.03,
         tileRim: 0x94acd4, rimGlow: 0.1,
         topJitter: 0.08,
-        sideFloor: 0x1a2230, shadowFloor: 0x7a8aa2, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+        sideFloor: 0x1a2230, shadowFloor: 0x7a8aa2, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0, paintShade: 0xffffff, paintLight: 0xffffff, paintAmp: 0, paintScale: 0.5, leafAmp: 0,
     },
     MAGMA: {
         background: 0x0c0a1c,
@@ -1253,7 +1313,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xa49c9c, rimGlow: 0.4,
         topJitter: 0.12,
-        sideFloor: 0x2a1a20, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x6e260a, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+        sideFloor: 0x2a1a20, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x6e260a, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0, paintShade: 0xffffff, paintLight: 0xffffff, paintAmp: 0, paintScale: 0.5, leafAmp: 0,
     },
     DESERT: {
         background: 0x0a1a3c,
@@ -1266,7 +1326,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x85856a, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.08,
         tileRim: 0xa2a084, rimGlow: 0.05,
         topJitter: 0.1,
-        sideFloor: 0x30231d, shadowFloor: 0x6e7798, frostColor: 0x948a6c, frostSide: 0.5, frostPatch: 0, frostLip: 0.25, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90, top2: 0x847f70, top2Cover: 0.4, top2Scale: 0.35, strataLines: 0.35,
+        sideFloor: 0x30231d, shadowFloor: 0x6e7798, frostColor: 0x948a6c, frostSide: 0.5, frostPatch: 0, frostLip: 0.25, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90, top2: 0x847f70, top2Cover: 0.4, top2Scale: 0.35, strataLines: 0.35, paintShade: 0xffffff, paintLight: 0xffffff, paintAmp: 0, paintScale: 0.5, leafAmp: 0,
     },
 };
 
