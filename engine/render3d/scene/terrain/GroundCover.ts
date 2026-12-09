@@ -44,7 +44,7 @@ import { WorldSpace } from '../../WorldSpace';
 import { pullTowardLuma } from '../vertexColor';
 import type { CoverCellTraits } from './GroundDecor';
 import { tileCorners } from './tileCorners';
-import type { PoolUniforms } from './TerrainShading';
+import { GLOW_FALL_GLSL, type PoolUniforms } from './TerrainShading';
 import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL } from '../../lighting/UnitPools';
 import { FX_POOL_GLSL } from '../../lighting/FxPools';
 import { isMemoryConstrainedDevice } from '../../../renderers/RenderQuality';
@@ -230,7 +230,7 @@ uniform int uCoverFeetCount;`)
 varying float vCoverGlow;
 varying vec3 vCoverWorld;
 uniform float uCoverPoolGain;
-${UNIT_POOL_GLSL}${UNIT_POOL_CAPPED_GLSL}${FX_POOL_GLSL}`)
+${UNIT_POOL_GLSL}${UNIT_POOL_CAPPED_GLSL}${FX_POOL_GLSL}${GLOW_FALL_GLSL}`)
             .replace('#include <envmap_fragment>', `if (uCoverPoolGain > 0.0) {
     outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vCoverWorld, vec3(0.0, 1.0, 0.0)) + r3dFxPools(vCoverWorld, vec3(0.0, 1.0, 0.0))) * uCoverPoolGain;
 }
@@ -238,7 +238,7 @@ ${UNIT_POOL_GLSL}${UNIT_POOL_CAPPED_GLSL}${FX_POOL_GLSL}`)
             .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
     normal = normalize(vNormal);`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-    totalEmissiveRadiance += diffuseColor.rgb * vCoverGlow;`);
+    totalEmissiveRadiance += diffuseColor.rgb * vCoverGlow * r3dGlowFall(vCoverWorld);`);
     };
     return material;
 }

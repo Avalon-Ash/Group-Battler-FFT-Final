@@ -598,6 +598,7 @@ export class TerrainMesh {
             far = Math.max(far, WorldSpace.fromProjected(tile.px, tile.py, 0, this.position).distanceTo(this.center));
         }
         this.radius = far + WorldSpace.groundLength(HEX_SIZE);
+        this.shading.setGlowFallBounds(this.center.x, this.center.z, this.radius);
     }
 
     public dispose(): void {

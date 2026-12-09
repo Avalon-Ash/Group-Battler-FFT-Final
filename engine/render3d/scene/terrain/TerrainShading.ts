@@ -12,6 +12,7 @@
 // ║        貼較低鄰格的柱身下段與頂面貼較高鄰格牆腳，cliffAo）。  ║
 // ║        G1 沙紋、冰面刮痕與反光、虛空刻紋只改頂面著色。    ║
 // ║        ⑨ 技能焦痕（GroundScorch，只在頂面；?light=low 才有）。║
+// ║        ⑩ ?light=low 的外圈降光（GLOW_FALL_GLSL，地被共用）。 ║
 // ║  上游：群系表經 BiomeLook → TerrainMesh.setLook 送來的值；   ║
 // ║        形狀的參數在 constants/render3d.ts 的 R3D_TILE。     ║
 // ║  [ARCH] 受光仍是 three 的 Lambert（法線、主光、陰影、霧都    ║
@@ -28,7 +29,7 @@
 
 import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_MOOD, R3D_SCORCH, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_MOOD, R3D_MOOD_GLOW_FALL, R3D_SCORCH, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
@@ -156,6 +157,16 @@ vR3dDropA = aDropA;
 vR3dDropB = aDropB;
 `;
 
+/** 低環境光的外圈降光（R3D_MOOD_GLOW_FALL）：地塊與地被共用同一份 uniform（poolUniforms），自發光乘 r3dGlowFall(世界位置)；沒接 uniform 時全 0，回 1 */
+export const GLOW_FALL_GLSL = /* glsl */ `
+uniform vec4 uGlowFall;
+uniform float uGlowFallMin;
+float r3dGlowFall(vec3 p) {
+    if (uGlowFallMin >= 1.0 || uGlowFall.w <= uGlowFall.z) return 1.0;
+    return mix(1.0, uGlowFallMin, smoothstep(uGlowFall.z, uGlowFall.w, length(p.xz - uGlowFall.xy)));
+}
+`;
+
 const COMMON_FRAGMENT = /* glsl */ `
 #include <common>
 ${UNIT_POOL_GLSL}
@@ -192,6 +203,7 @@ uniform vec4 uZoneJoint;
 uniform vec4 uZoneShade;
 uniform vec4 uZoneLip;
 uniform vec3 uZoneGlow;
+${GLOW_FALL_GLSL}
 uniform vec2 uZoneQuoin;
 uniform vec3 uSideToTop;
 uniform vec3 uShadowFloor;
@@ -346,6 +358,7 @@ float r3dCore = 0.0;
 const TOP_EMISSIVE = /* glsl */ `
 #include <emissivemap_fragment>
 totalEmissiveRadiance += uCrackGlow * r3dCore * vR3dMeta.w;
+totalEmissiveRadiance *= r3dGlowFall(vR3dPos);
 `;
 
 const SIDE_FRAGMENT = /* glsl */ `
@@ -500,11 +513,12 @@ normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0))
 const SIDE_EMISSIVE = /* glsl */ `
 #include <emissivemap_fragment>
 totalEmissiveRadiance += uZoneGlow * r3dZoneJointAmt * vR3dMeta.w;
+totalEmissiveRadiance *= r3dGlowFall(vR3dPos);
 `;
 
 const RIM_EMISSIVE = /* glsl */ `
 #include <emissivemap_fragment>
-totalEmissiveRadiance *= r3dSeam * (1.0 - r3dCoverFade);
+totalEmissiveRadiance *= r3dSeam * (1.0 - r3dCoverFade) * r3dGlowFall(vR3dPos);
 `;
 
 /** 三個材質共用的 uniform（值只在 setLook、setEdgeNormals 與建構時寫） */
@@ -536,6 +550,8 @@ interface TileUniforms {
     uZoneShade: Uniform<Vector4>;
     uZoneLip: Uniform<Vector4>;
     uZoneGlow: Uniform<Vector3>;
+    uGlowFall: Uniform<Vector4>;
+    uGlowFallMin: Uniform<number>;
     uZoneQuoin: Uniform<Vector2>;
     uSideToTop: Uniform<Color>;
     uShadowFloor: Uniform<Color>;
@@ -592,7 +608,7 @@ interface TileUniforms {
 }
 
 /** 光池的 uniform（TerrainShading.poolUniforms） */
-export type PoolUniforms = Pick<TileUniforms, 'uPoolPos' | 'uPoolCol' | 'uPoolCount' | 'uPoolKnee' | 'uPoolHeightScale' | 'uFxPos' | 'uFxCol' | 'uFxCount' | 'uFxKnee'>;
+export type PoolUniforms = Pick<TileUniforms, 'uPoolPos' | 'uPoolCol' | 'uPoolCount' | 'uPoolKnee' | 'uPoolHeightScale' | 'uFxPos' | 'uFxCol' | 'uFxCount' | 'uFxKnee' | 'uGlowFall' | 'uGlowFallMin'>;
 
 /** 分量相除（顏色比例）：out＝num ÷ den，den 太小時用下限 */
 function ratio(out: Color, num: Color, den: Color): void {
@@ -623,6 +639,8 @@ export class TerrainShading {
             uZoneShade: { value: new Vector4() },
             uZoneLip: { value: new Vector4() },
             uZoneGlow: { value: new Vector3() },
+            uGlowFall: { value: new Vector4() },
+            uGlowFallMin: { value: 1 },
             uZoneQuoin: { value: new Vector2(R3D_SIDE_ZONES.QUOIN_SHORT, R3D_SIDE_ZONES.QUOIN_LONG) },
             uSideToTop: { value: new Color(1, 1, 1) },
             uPatTint: { value: new Color(1, 1, 1) },
@@ -708,6 +726,7 @@ export class TerrainShading {
         return {
             uPoolPos: u.uPoolPos, uPoolCol: u.uPoolCol, uPoolCount: u.uPoolCount, uPoolKnee: u.uPoolKnee, uPoolHeightScale: u.uPoolHeightScale,
             uFxPos: u.uFxPos, uFxCol: u.uFxCol, uFxCount: u.uFxCount, uFxKnee: u.uFxKnee,
+            uGlowFall: u.uGlowFall, uGlowFallMin: u.uGlowFallMin,
         };
     }
 
@@ -721,6 +740,12 @@ export class TerrainShading {
     /** 光的氣氛檔位（建構後設一次；保底光色的倍率在下一次 setLook 生效） */
     public setMood(mood: R3dLightMood): void {
         this.mood = mood;
+        this.uniforms.uGlowFallMin.value = mood.OUTER_GLOW;
+    }
+
+    /** 外圈降光的圓心與半徑（場景單位；TerrainMesh.measure 換戰場範圍時寫） */
+    public setGlowFallBounds(cx: number, cz: number, radius: number): void {
+        this.uniforms.uGlowFall.value.set(cx, cz, radius * R3D_MOOD_GLOW_FALL.FROM, radius * R3D_MOOD_GLOW_FALL.TO);
     }
 
     public setGroundDetail(kind: TerrainAmbienceEntry['detail']['kind']): void {

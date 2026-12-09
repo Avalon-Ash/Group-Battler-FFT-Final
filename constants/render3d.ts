@@ -1029,13 +1029,25 @@ export interface R3dLightMood {
     readonly COVER_POOLS: number;
     /** 留不留技能焦痕 */
     readonly SCORCH: boolean;
+    /** 外圈地塊自發光（格線、裂紋、側面縫）降到的倍率；1＝不降。範圍見 R3D_MOOD_GLOW_FALL */
+    readonly OUTER_GLOW: number;
 }
 export const R3D_LIGHT_MOOD: { QUERY_KEY: string; QUERY_LOW: string; NORMAL: R3dLightMood; LOW: R3dLightMood } = {
     QUERY_KEY: 'light',
     QUERY_LOW: 'low',
-    NORMAL: { HEMI: 1, FILL: 1, SUN: 1, SIDE_FLOOR: 1, SHADOW_FLOOR: 1, COVER_POOLS: 0, SCORCH: false },
-    LOW: { HEMI: 0.35, FILL: 0.3, SUN: 0.7, SIDE_FLOOR: 0.7, SHADOW_FLOOR: 0.7, COVER_POOLS: 1, SCORCH: true },
+    NORMAL: { HEMI: 1, FILL: 1, SUN: 1, SIDE_FLOOR: 1, SHADOW_FLOOR: 1, COVER_POOLS: 0, SCORCH: false, OUTER_GLOW: 1 },
+    LOW: { HEMI: 0.35, FILL: 0.3, SUN: 0.7, SIDE_FLOOR: 0.7, SHADOW_FLOOR: 0.7, COVER_POOLS: 1, SCORCH: true, OUTER_GLOW: 0.4 },
 };
+
+/**
+ * 低環境光下的外圈降光（上層主席 12-09：冰原、熔岩、虛空的亮度來自自發光與格線，?light=low 幾乎沒差）：
+ * 地塊自發光從戰場中心往外，距離（戰場半徑的比例）在 FROM～TO 之間由 1 平滑降到 R3dLightMood.OUTER_GLOW。
+ * 戰場中心與半徑＝TerrainMesh.measure 的包圍盒（格心最遠距離加一格）。
+ */
+export const R3D_MOOD_GLOW_FALL = {
+    FROM: 0.3,
+    TO: 0.75,
+} as const;
 
 /**
  * 技能焦痕（last-mile A4 後半）：特效光池（FxPools）照在地面上的時間累積成熱度，光走了以後留一塊壓暗的痕，
