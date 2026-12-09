@@ -121,16 +121,17 @@ export const R3D_FX_TONE = {
  * 3D 的預警格（下一次縮圈那一圈；欄位同 constants/terrain.ts 的 GRID_OVERLAY.WARNING，那份是 2D 的）。
  * 畫家橋記錄期間由 BridgeCapture 換上（GridOverlays.setWarningLook）。last-mile 包 1（A1）：2D 版整格實心亮紅，
  * 在 3D 是全圖彩度最高、面積最大的東西，蓋過單位；3D 改成暗紅薄底＋亮的內緣光，格子仍一眼看得出，彩度讓給單位。
+ * 包 8 盲評（12-09）：兩位評審都說外圈紅格比 2D 難讀，薄底加厚、脈動下限拉高（仍比 2D 暗）。
  */
 export const R3D_WARNING_LOOK = {
     FREQ: 5,
-    ALPHA_MIN: 0.6,
-    ALPHA_PULSE: 0.4,
-    FILL: '#b03440',
+    ALPHA_MIN: 0.75,
+    ALPHA_PULSE: 0.25,
+    FILL: '#c8343c',
     EDGE: '#ff6a86',
-    FILL_ALPHA: 0.32,
-    EDGE_ALPHA: 0.9,
-    CORE_ALPHA: 0.55,
+    FILL_ALPHA: 0.48,
+    EDGE_ALPHA: 1,
+    CORE_ALPHA: 0.7,
 } as const;
 
 /**
@@ -610,7 +611,7 @@ export const R3D_GROUND_COVER = {
     /** 成簇雜訊的波長（× 六角半徑） */
     CLUSTER_PATCH: 1.6,
     /** 草滿的格，格線（倒角壓暗）只剩 1 − RIM_FADE（按草量內插）：草地上格線退到背景，露土處照舊 */
-    RIM_FADE: 0.6,
+    RIM_FADE: 0.4,
     /** 風：擺動頻率（弧度／秒）、沿世界位置的相位變化（弧度／場景單位）、方向（場景 xz，單位向量） */
     WIND_FREQ: 1.6,
     WIND_PHASE: 0.9,
@@ -661,15 +662,15 @@ export const R3D_GROUND_COVER = {
         // 冰原：霜草、冰晶芽、冰晶簇、雪堆（頂面往霜白靠）
         ICE: {
             species: [
-                { model: 'grass_wispy', height: 10, weight: 0.32, chroma: 0.05, tint: 0xc8f0ff, gain: 3.2, sway: 0.15, center: true },
-                { model: 'grass_short', height: 9, weight: 0.2, chroma: 0.05, tint: 0xc0ecff, gain: 3.0, sway: 0.15, center: true },
+                { model: 'grass_wispy', height: 10, weight: 0.32, chroma: 0.05, tint: 0xc8f0ff, gain: 1.7, sway: 0.15, center: true },
+                { model: 'grass_short', height: 9, weight: 0.2, chroma: 0.05, tint: 0xc0ecff, gain: 1.6, sway: 0.15, center: true },
                 { model: 'stone_flat', height: 1.5, weight: 0.5, chroma: 0, tint: 0xf4f8ff, gain: 1.1, sway: 0, widen: 3.5, edgeOnly: true },
-                { model: 'crystal_bud', height: 8, weight: 0.14, chroma: 1, tint: 0xa8dcff, gain: 1.2, sway: 0, glow: 0.35, cluster: 0x7e1 },
-                { model: 'crystal', height: 15, weight: 0.06, chroma: 1, tint: 0x98d0ff, gain: 1.2, sway: 0, glow: 0.3, outer: true, cluster: 0x7e1 },
+                { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.7, tint: 0xa8dcff, gain: 0.75, sway: 0, glow: 0.1, cluster: 0x7e1 },
+                { model: 'crystal', height: 15, weight: 0.03, chroma: 0.7, tint: 0x98d0ff, gain: 0.75, sway: 0, glow: 0.1, outer: true, cluster: 0x7e1 },
             ],
             fallback: 0,
             PATCH: 3.2,
-            MEADOW: 0.48,
+            MEADOW: 0.4,
             SOFT: 0.12,
             BARE_KEEP: 0.06,
             SEED: 0x4e1,
@@ -695,19 +696,19 @@ export const R3D_GROUND_COVER = {
         // 虛空：發光菌、符文碎片、晶芽、暗紫細草（頂面往紫靠）
         VOID: {
             species: [
-                { model: 'grass_wispy', height: 9, weight: 0.3, chroma: 0.2, tint: 0x8070c0, gain: 1.1, sway: 0.15, center: true },
-                { model: 'mushroom', height: 6, weight: 0.12, chroma: 0, tint: 0xc0a0ff, gain: 1.2, sway: 0, glow: 0.8, cluster: 0x801 },
+                { model: 'grass_wispy', height: 9, weight: 0.3, chroma: 0.2, tint: 0x8070c0, gain: 0.8, sway: 0.15, center: true },
+                { model: 'mushroom', height: 6, weight: 0.06, chroma: 0, tint: 0xc0a0ff, gain: 1, sway: 0, glow: 0.3, cluster: 0x801 },
                 { model: 'stone_flat', height: 3, weight: 0.06, chroma: 0.2, tint: 0x6858a8, sway: 0, glow: 0.25, center: true },
-                { model: 'crystal_bud', height: 8, weight: 0.14, chroma: 1, tint: 0xc898ff, gain: 1.1, sway: 0, glow: 0.7, cluster: 0x802 },
-                { model: 'crystal', height: 14, weight: 0.05, chroma: 1, tint: 0xb080ff, gain: 1.1, sway: 0, glow: 0.5, outer: true, cluster: 0x802 },
+                { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.6, tint: 0xc898ff, gain: 0.8, sway: 0, glow: 0.2, cluster: 0x802 },
+                { model: 'crystal', height: 14, weight: 0.03, chroma: 0.6, tint: 0xb080ff, gain: 0.8, sway: 0, glow: 0.2, outer: true, cluster: 0x802 },
             ],
             fallback: 0,
             PATCH: 3.2,
-            MEADOW: 0.5,
+            MEADOW: 0.4,
             SOFT: 0.12,
             BARE_KEEP: 0.06,
             SEED: 0x501,
-            CENTER_KEEP: 0.7,
+            CENTER_KEEP: 0.5,
             GROUND_TINT: [0.9, 0.86, 1.04],
         },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dCoverBiome>>>,
