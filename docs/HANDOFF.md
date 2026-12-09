@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-- **位置**：分支 `feat/dual-pipeline`（從 `main` `9806bfbc` 快轉後續做），比 `main` 多十多個提交（`git rev-list --count main..HEAD`），等使用者同意合併、push、部署。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
+- **位置**：`main`（12-10 合併、push、部署；主資料夾的分支名 `feat/dual-pipeline` 與 `main` 同一個提交）。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
 - **這一棒做的（使用者 12-09 卡片）**：
   - last-mile P1（整幀保色相 `hueCurve`，蓋過 FX COLOR）、P2 鏡頭拉近、P5 移軸、P6 飄落、P7 網點預設開（`ecde7bff`，ADR 0050）。3D 像素檢查接 `R3D_EXTRAS_OFF`。
   - 2.5D 對齊版（`3D LOOK`）預設開（`4d7f4ae6`），保真基準兩組重錄（`011c6bd3`，證據板 `tools/ui-e2e/out/rebaseline_align25_evidence.jpg`）。色表沒重取，理由在 DECISIONS。
@@ -30,7 +30,7 @@
 ## 1. 現況
 
 - **`main`**：12-09 合併 3D 線（`538366ea`），同日再合併雙管線線（`3015fd3c`）並 push。2.5D 保真基準 0 差異、沒有重錄。
-- **部署**：Cloud Run `tactical-os-00027-rhh`（`3015fd3c`），`https://tactical-os-450392589080.asia-east1.run.app`，預設 3D，`?r3d=0` 看 2.5D。GitHub Pages 是同一版。這條分支部署後：2.5D 預設對齊版，`?r3d=0&align25=0` 看舊外觀。
+- **部署**：Cloud Run `tactical-os-00028-rqc`（`49a10b57`，12-10），`https://tactical-os-450392589080.asia-east1.run.app`，預設 3D，`?r3d=0` 看 2.5D。GitHub Pages 同一版（`ef599b4a` 修 CI 的 ADR 檢查後）。2.5D 預設對齊版，`?r3d=0&align25=0` 看舊外觀。
 - **3D 的去留（使用者 12-05、12-09）**：
   - 12-05：整體偏好 Pages 上的 2D，也比較穩。
   - 12-09：決定 3D 預設開，2.5D 對齊 3D 的植被、氛圍與群島，兩者用開關切換；丙方案不做。
