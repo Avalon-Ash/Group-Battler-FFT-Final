@@ -17,6 +17,9 @@
 // ║  coverage）、雙面；背面不翻法線（葉卡兩面同受光）。頂點著色器║
 // ║  風搖（aCoverSway＝高度 × 幅度）、單位腳點附近壓扁；時間是戰 ║
 // ║  鬥時間。片段：aCoverGlow × 底色當自發光（森林全 0）。        ║
+// ║  光池：和地形共用同一份光池 uniform（TerrainShading.         ║
+// ║  poolUniforms），倍率 uCoverPoolGain（光的氣氛檔位；預設 0＝  ║
+// ║  不吃，和改前一樣）；草的法線一律當朝上。                    ║
 // ║  [ARCH] 受影不投影；寫深度、不畫在單位畫過的像素上（模板同   ║
 // ║  GroundDecor），所以不會讓單位出現被擋住的剪影。             ║
 // ║  renderOrder 在單位之後、剪影之前。全部種類共用一個材質。    ║
@@ -41,6 +44,9 @@ import { WorldSpace } from '../../WorldSpace';
 import { pullTowardLuma } from '../vertexColor';
 import type { CoverCellTraits } from './GroundDecor';
 import { tileCorners } from './tileCorners';
+import type { PoolUniforms } from './TerrainShading';
+import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL } from '../../lighting/UnitPools';
+import { FX_POOL_GLSL } from '../../lighting/FxPools';
 import { isMemoryConstrainedDevice } from '../../../renderers/RenderQuality';
 
 export const GROUND_COVER_NAME = 'groundCover';
@@ -83,6 +89,7 @@ interface Item { local: Float32Array; species: number; color: Color }
 
 interface CoverUniforms {
     uCoverTime: { value: number };
+    uCoverPoolGain: { value: number };
     uCoverFeet: { value: Vector2[] };
     uCoverFeetCount: { value: number };
 }
@@ -172,7 +179,7 @@ function geometryBytes(geometry: BufferGeometry): number {
     return bytes;
 }
 
-function createMaterial(uniforms: CoverUniforms): MeshLambertMaterial {
+function createMaterial(uniforms: CoverUniforms, pools: PoolUniforms | null): MeshLambertMaterial {
     const material = new MeshLambertMaterial({
         vertexColors: true,
         alphaTest: R3D_GROUND_COVER.ALPHA_TEST,
@@ -187,12 +194,13 @@ function createMaterial(uniforms: CoverUniforms): MeshLambertMaterial {
     const squashIn = WorldSpace.groundLength(C.SQUASH_RADIUS * HEX_SIZE);
     const squashOut = squashIn + WorldSpace.groundLength(C.SQUASH_SOFT * HEX_SIZE);
     material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, uniforms);
+        Object.assign(shader.uniforms, uniforms, pools);
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', `#include <common>
 attribute float ${SWAY_ATTR};
 attribute float ${COVER_GLOW_ATTR};
 varying float vCoverGlow;
+varying vec3 vCoverWorld;
 uniform float uCoverTime;
 uniform vec2 uCoverFeet[${R3D_UNIT_POOLS.MAX}];
 uniform int uCoverFeetCount;`)
@@ -211,10 +219,22 @@ uniform int uCoverFeetCount;`)
     }
     transformed.y *= coverSquash;
     float coverPhase = uCoverTime * ${glsl(C.WIND_FREQ)} + dot(coverOrigin, vec2(${glsl(C.WIND_PHASE)}));
-    transformed.xz += vec2(${glsl(C.WIND_DIR[0])}, ${glsl(C.WIND_DIR[1])}) * sin(coverPhase) * ${SWAY_ATTR} * coverSquash;`);
+    transformed.xz += vec2(${glsl(C.WIND_DIR[0])}, ${glsl(C.WIND_DIR[1])}) * sin(coverPhase) * ${SWAY_ATTR} * coverSquash;
+#ifdef USE_INSTANCING
+    vCoverWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+#else
+    vCoverWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif`);
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', `#include <common>
-varying float vCoverGlow;`)
+varying float vCoverGlow;
+varying vec3 vCoverWorld;
+uniform float uCoverPoolGain;
+${UNIT_POOL_GLSL}${UNIT_POOL_CAPPED_GLSL}${FX_POOL_GLSL}`)
+            .replace('#include <envmap_fragment>', `if (uCoverPoolGain > 0.0) {
+    outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vCoverWorld, vec3(0.0, 1.0, 0.0)) + r3dFxPools(vCoverWorld, vec3(0.0, 1.0, 0.0))) * uCoverPoolGain;
+}
+#include <envmap_fragment>`)
             .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
     normal = normalize(vNormal);`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -242,6 +262,7 @@ export class GroundCover {
         uCoverTime: { value: 0 },
         uCoverFeet: { value: Array.from({ length: R3D_UNIT_POOLS.MAX }, () => new Vector2()) },
         uCoverFeetCount: { value: 0 },
+        uCoverPoolGain: { value: 0 },
     };
     private readonly material: MeshLambertMaterial;
     private readonly loader = new GLTFLoader();
@@ -274,9 +295,14 @@ export class GroundCover {
     private readonly rotation = new Quaternion();
     private readonly scale = new Vector3();
 
-    constructor(private readonly ledger: LoadLedger | null = null) {
+    /**
+     * @param pools 地形的光池 uniform（共用同一份）；null＝不接光池
+     * @param poolGain 吃光池的倍率（R3dLightMood.COVER_POOLS；0＝不吃）
+     */
+    constructor(private readonly ledger: LoadLedger | null = null, pools: PoolUniforms | null = null, poolGain = 0) {
+        this.uniforms.uCoverPoolGain.value = pools ? poolGain : 0;
         // 圖集嵌在 glb 裡（材質 0 的底色貼圖），載入後才掛上 map；暖機在開門前、載入之後，編到的就是最終的程式
-        this.material = createMaterial(this.uniforms);
+        this.material = createMaterial(this.uniforms, pools);
     }
 
     /** 圖集貼圖（載入後才有）：Render3D 在載入窗內先上傳，開門後不算穩態上傳 */

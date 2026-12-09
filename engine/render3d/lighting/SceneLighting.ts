@@ -3,6 +3,8 @@
 // ║  職責：照開案書 §4.4 的結構擺燈；主光的陰影相機貼合戰場    ║
 // ║        （fitTo）。光色與強度由 BiomeLook 給（setLook），    ║
 // ║        這裡不讀群系表。                                    ║
+// ║  [ARCH] 光的氣氛檔位（LightMood，?light=low）的倍率乘在    ║
+// ║        輸出上，不改 BiomeLook 內插中的值（否則換地形時疊乘）。║
 // ║  上游：從試作頁 proto3d/lighting.ts 搬來。點光池（零件光， ║
 // ║        PartSpec.partLight）在開案書 §5.1 第 6 步才接。     ║
 // ║  [ARCH] 陰影圖：受限裝置 MAP_SIZE、桌機 MAP_SIZE_DESKTOP；  ║
@@ -13,7 +15,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';
-import { R3D_LIGHT_DIR, R3D_LIGHT_LEVEL, R3D_SHADOW } from '../../../constants/render3d';
+import { R3D_LIGHT_DIR, R3D_LIGHT_LEVEL, R3D_LIGHT_MOOD, R3D_SHADOW, type R3dLightMood } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import type { LookState } from './BiomeLook';
 
@@ -25,6 +27,7 @@ export class SceneLighting {
     public readonly sun: DirectionalLight;
     private readonly hemi = new HemisphereLight();
     private readonly fill = new DirectionalLight();
+    private mood: R3dLightMood = R3D_LIGHT_MOOD.NORMAL;
 
     constructor() {
         const sun = new DirectionalLight();
@@ -42,15 +45,20 @@ export class SceneLighting {
         this.group.add(this.hemi, sun, sun.target, this.fill, this.fill.target);
     }
 
+    /** 光的氣氛檔位（建構後設一次；下一次 setLook 起生效） */
+    public setMood(mood: R3dLightMood): void {
+        this.mood = mood;
+    }
+
     /** 這一幀的光色與強度（BiomeLook 內插好的值；強度再乘整體光量 R3D_LIGHT_LEVEL） */
     public setLook(look: LookState): void {
         this.hemi.color.copy(look.hemiSky);
         this.hemi.groundColor.copy(look.hemiGround);
-        this.hemi.intensity = look.hemiIntensity * R3D_LIGHT_LEVEL;
+        this.hemi.intensity = look.hemiIntensity * R3D_LIGHT_LEVEL * this.mood.HEMI;
         this.sun.color.copy(look.sunColor);
-        this.sun.intensity = look.sunIntensity * R3D_LIGHT_LEVEL;
+        this.sun.intensity = look.sunIntensity * R3D_LIGHT_LEVEL * this.mood.SUN;
         this.fill.color.copy(look.fillColor);
-        this.fill.intensity = look.fillIntensity * R3D_LIGHT_LEVEL;
+        this.fill.intensity = look.fillIntensity * R3D_LIGHT_LEVEL * this.mood.FILL;
     }
 
     /**

@@ -1011,6 +1011,63 @@ export const R3D_UNIT_POOLS = {
 export const R3D_LIGHT_LEVEL = 0.85;
 
 /**
+ * 光的氣氛（last-mile A4，提案、預設關）：?light=low 把平時的環境光與補光壓一階，單位光池、技能光池、
+ * 事件點光的強度不動，相對就成了主光（參考 Kindle：低環境光、暖色光池染到地面）；主光（投影的太陽）留 1，
+ * 單位的卡通明暗階靠它。保底光色跟著壓一點（不壓的話影子裡看不出降了），但不到零（側面不能一片黑）。
+ * 地被（GroundCover）平常不吃光池；低環境光下草會比被照亮的地面黑，所以這一檔讓它也吃（COVER_POOLS）。
+ * 焦痕（R3D_SCORCH）只在這一檔開。讀法在 engine/render3d/lighting/LightMood.ts（唯一的解析點）。
+ */
+export interface R3dLightMood {
+    /** 環境光（半球光）、補光、主光的倍率 */
+    readonly HEMI: number;
+    readonly FILL: number;
+    readonly SUN: number;
+    /** 側面、頂面影內保底光色的倍率 */
+    readonly SIDE_FLOOR: number;
+    readonly SHADOW_FLOOR: number;
+    /** 地被吃單位光池與技能光池的倍率（0＝不吃） */
+    readonly COVER_POOLS: number;
+    /** 留不留技能焦痕 */
+    readonly SCORCH: boolean;
+}
+export const R3D_LIGHT_MOOD: { QUERY_KEY: string; QUERY_LOW: string; NORMAL: R3dLightMood; LOW: R3dLightMood } = {
+    QUERY_KEY: 'light',
+    QUERY_LOW: 'low',
+    NORMAL: { HEMI: 1, FILL: 1, SUN: 1, SIDE_FLOOR: 1, SHADOW_FLOOR: 1, COVER_POOLS: 0, SCORCH: false },
+    LOW: { HEMI: 0.35, FILL: 0.3, SUN: 0.7, SIDE_FLOOR: 0.7, SHADOW_FLOOR: 0.7, COVER_POOLS: 1, SCORCH: true },
+};
+
+/**
+ * 技能焦痕（last-mile A4 後半）：特效光池（FxPools）照在地面上的時間累積成熱度，光走了以後留一塊壓暗的痕，
+ * 剛燒過的地方帶一點那盞光的顏色（餘燼），照遊戲時間淡掉。只寫在頂面材質的 uniform 陣列裡，不多繪製。
+ * 熱度單位：光池光色的最大色頻 × 秒 × HEAT_RATE，上限 1。
+ */
+export const R3D_SCORCH = {
+    /** 同時最多幾塊（頂面著色器的 uniform 陣列長度；每個頂面片段多跑的迴圈上限） */
+    MAX: 10,
+    /** 光色最大色頻低於這個的光池不留痕（單位光池那種弱光不算） */
+    MIN_LIGHT: 0.15,
+    /** 每單位光色、每秒累積多少熱度 */
+    HEAT_RATE: 0.9,
+    /** 熱度從 1 淡到 0 的秒數（遊戲時間，暫停不淡） */
+    FADE_S: 7,
+    /** 痕的半徑＝光池照得到的範圍 × 這個比例 */
+    RADIUS_OF_REACH: 0.3,
+    /** 新的光落在既有痕的半徑 × 這個比例以內，就併進那一塊 */
+    MERGE_OF_RADIUS: 0.8,
+    /** 熱度 1 時地面亮度乘 (1 − DARK) */
+    DARK: 0.65,
+    /** 痕的邊緣：雜訊頻率（每場景單位）與打散幅度（半徑的比例） */
+    EDGE_NOISE_FREQ: 1.6,
+    EDGE_NOISE_AMP: 0.35,
+    /** 餘燼：熱度超過 EMBER_FROM 才發光，光量＝那盞光的色相 × EMBER */
+    EMBER_FROM: 0.6,
+    EMBER: 0.6,
+    /** 餘燼的細碎雜訊頻率（每場景單位） */
+    EMBER_NOISE_FREQ: 6,
+} as const;
+
+/**
  * 特效光池（fft-anchor 包 4「技能光照到地面」）：畫家橋記錄到的零件光（EventLightCandidates）照 2D 的規則
  * （LIGHTING.PART_LIGHT 的範圍、名目離地高度、強度與衰減膝點）打在地形上，算在地形著色器裡（不多繪製）。
  * 同一格（MERGE_PX）的零件光併成一盞，取最強的 MAX 盞；第 MAX＋1 盞的強度當軟門檻扣掉，進出名單時不跳。

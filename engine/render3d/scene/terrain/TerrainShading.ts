@@ -11,6 +11,7 @@
 // ║        的全地形頂面崖邊亮邊（cliffLip）與崖腳接觸暗部（側面   ║
 // ║        貼較低鄰格的柱身下段與頂面貼較高鄰格牆腳，cliffAo）。  ║
 // ║        G1 沙紋、冰面刮痕與反光、虛空刻紋只改頂面著色。    ║
+// ║        ⑨ 技能焦痕（GroundScorch，只在頂面；?light=low 才有）。║
 // ║  上游：群系表經 BiomeLook → TerrainMesh.setLook 送來的值；   ║
 // ║        形狀的參數在 constants/render3d.ts 的 R3D_TILE。     ║
 // ║  [ARCH] 受光仍是 three 的 Lambert（法線、主光、陰影、霧都    ║
@@ -27,13 +28,14 @@
 
 import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_MOOD, R3D_SCORCH, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
 import { WorldSpace } from '../../WorldSpace';
 import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL, UNIT_POOL_HEIGHT_SCALE, UNIT_POOL_STRIDE, type UnitPools } from '../../lighting/UnitPools';
 import { FX_POOL_GLSL, type FxPools } from '../../lighting/FxPools';
+import { SCORCH_STRIDE, type GroundScorch } from '../../lighting/GroundScorch';
 import { LIGHTING } from '../../../../constants/lighting';
 
 /** 顏色比例的分母下限：底色接近黑時不除出非數值 */
@@ -57,6 +59,9 @@ const runeEnds = Array.from({ length: VOID_RUNES.arms }, (_, i) => {
 });
 
 const TOP_DETAIL_FUNCTIONS = /* glsl */ `
+uniform vec4 uScorchPos[${R3D_SCORCH.MAX}];
+uniform vec4 uScorchCol[${R3D_SCORCH.MAX}];
+uniform int uScorchCount;
 uniform int uGroundDetailMode;
 uniform vec2 uGroundPixel;
 uniform float uGroundSandPhases[${SAND_RIPPLES.variantPhases.length}];
@@ -414,6 +419,36 @@ if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
 }
 `;
 
+/**
+ * 技能焦痕（頂面）：光池加上去之前先把受光壓暗（施放中光池蓋過去，光走了痕才看得出來）；
+ * 剛燒過（熱度高過 EMBER_FROM）的地方帶那盞光的色相發一點光。r3dScorchK 之後也乘進底色，影內保底跟著暗。
+ */
+const SCORCH = /* glsl */ `
+float r3dScorchK = 1.0;
+if (uScorchCount > 0) {
+    float r3dScorchHeat = 0.0;
+    vec3 r3dEmber = vec3(0.0);
+    float r3dEdgeNoise = r3dValueNoise(vR3dPos.xz * ${glslFloat(R3D_SCORCH.EDGE_NOISE_FREQ)});
+    for (int i = 0; i < ${R3D_SCORCH.MAX}; i++) {
+        if (i >= uScorchCount) break;
+        vec4 sc = uScorchPos[i];
+        float edge = sc.z * (1.0 - ${glslFloat(R3D_SCORCH.EDGE_NOISE_AMP)} * r3dEdgeNoise);
+        float w = sc.w * (1.0 - smoothstep(edge * 0.4, edge, distance(vR3dPos.xz, sc.xy)));
+        r3dScorchHeat = max(r3dScorchHeat, w);
+        r3dEmber += uScorchCol[i].rgb * max(0.0, w - ${glslFloat(R3D_SCORCH.EMBER_FROM)});
+    }
+    r3dScorchK = 1.0 - ${glslFloat(R3D_SCORCH.DARK)} * r3dScorchHeat;
+    outgoingLight *= r3dScorchK;
+    float r3dSpark = r3dValueNoise(vR3dPos.xz * ${glslFloat(R3D_SCORCH.EMBER_NOISE_FREQ)});
+    outgoingLight += r3dEmber * (${glslFloat(R3D_SCORCH.EMBER / (1 - R3D_SCORCH.EMBER_FROM))} * r3dSpark * r3dSpark) * vR3dMeta.w;
+}
+`;
+
+/** 焦痕也壓影內保底（保底是 max，不壓的話影子裡的痕會被墊回來） */
+const SCORCH_FLOOR = /* glsl */ `
+diffuseColor.rgb *= r3dScorchK;
+`;
+
 /** 單位腳前的光池與特效光池：乘底色加進出射光（法線用螢幕導數求，翻成朝鏡頭） */
 const UNIT_POOLS = /* glsl */ `
 if (uPoolCount > 0 || uFxCount > 0) {
@@ -551,7 +586,13 @@ interface TileUniforms {
     uFxCol: Uniform<Float32Array>;
     uFxCount: Uniform<number>;
     uFxKnee: Uniform<number>;
+    uScorchPos: Uniform<Float32Array>;
+    uScorchCol: Uniform<Float32Array>;
+    uScorchCount: Uniform<number>;
 }
+
+/** 光池的 uniform（TerrainShading.poolUniforms） */
+export type PoolUniforms = Pick<TileUniforms, 'uPoolPos' | 'uPoolCol' | 'uPoolCount' | 'uPoolKnee' | 'uPoolHeightScale' | 'uFxPos' | 'uFxCol' | 'uFxCount' | 'uFxKnee'>;
 
 /** 分量相除（顏色比例）：out＝num ÷ den，den 太小時用下限 */
 function ratio(out: Color, num: Color, den: Color): void {
@@ -560,6 +601,7 @@ function ratio(out: Color, num: Color, den: Color): void {
 
 export class TerrainShading {
     private readonly uniforms: TileUniforms;
+    private mood: R3dLightMood = R3D_LIGHT_MOOD.NORMAL;
 
     /** @param rimY 單位柱裡格線外緣的高度（負值，頂面在 0）：層深從這裡算起 */
     constructor(rimY: number) {
@@ -640,6 +682,9 @@ export class TerrainShading {
             uFxCol: { value: new Float32Array(R3D_FX_POOLS.MAX * UNIT_POOL_STRIDE) },
             uFxCount: { value: 0 },
             uFxKnee: { value: LIGHTING.PART_LIGHT.KNEE },
+            uScorchPos: { value: new Float32Array(R3D_SCORCH.MAX * SCORCH_STRIDE) },
+            uScorchCol: { value: new Float32Array(R3D_SCORCH.MAX * SCORCH_STRIDE) },
+            uScorchCount: { value: 0 },
         };
     }
 
@@ -655,6 +700,27 @@ export class TerrainShading {
         this.uniforms.uFxPos.value = pools.pos;
         this.uniforms.uFxCol.value = pools.col;
         this.uniforms.uFxCount.value = pools.count;
+    }
+
+    /** 單位光池與特效光池的 uniform（地被層 GroundCover 共用同一份物件，數值每幀只在這裡寫一次） */
+    public poolUniforms(): PoolUniforms {
+        const u = this.uniforms;
+        return {
+            uPoolPos: u.uPoolPos, uPoolCol: u.uPoolCol, uPoolCount: u.uPoolCount, uPoolKnee: u.uPoolKnee, uPoolHeightScale: u.uPoolHeightScale,
+            uFxPos: u.uFxPos, uFxCol: u.uFxCol, uFxCount: u.uFxCount, uFxKnee: u.uFxKnee,
+        };
+    }
+
+    /** 這一幀的焦痕（GroundScorch.update 之後；陣列是同一份，只換數量） */
+    public setScorch(scorch: GroundScorch): void {
+        this.uniforms.uScorchPos.value = scorch.pos;
+        this.uniforms.uScorchCol.value = scorch.col;
+        this.uniforms.uScorchCount.value = scorch.count;
+    }
+
+    /** 光的氣氛檔位（建構後設一次；保底光色的倍率在下一次 setLook 生效） */
+    public setMood(mood: R3dLightMood): void {
+        this.mood = mood;
     }
 
     public setGroundDetail(kind: TerrainAmbienceEntry['detail']['kind']): void {
@@ -703,7 +769,9 @@ export class TerrainShading {
             if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE).replace('#include <normal_fragment_begin>', RIM_NORMAL);
             if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE);
             if (kind === 'side') frag = frag.replace('#include <emissivemap_fragment>', SIDE_EMISSIVE);
-            frag = frag.replace('#include <envmap_fragment>', UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR));
+            frag = frag.replace('#include <envmap_fragment>', kind === 'top'
+                ? SCORCH + UNIT_POOLS + SCORCH_FLOOR + SHADOW_FLOOR
+                : UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR));
             shader.fragmentShader = frag;
         };
         const cacheKey = `r3dTile:${kind}`;
@@ -722,8 +790,8 @@ export class TerrainShading {
         u.uPatAmp.value = look.patAmp;
         u.uPatCells.value = look.patCells;
         u.uPatGrain.value = look.patGrain;
-        u.uSideFloor.value.copy(look.sideFloor);
-        u.uShadowFloor.value.copy(look.shadowFloor);
+        u.uSideFloor.value.copy(look.sideFloor).multiplyScalar(this.mood.SIDE_FLOOR);
+        u.uShadowFloor.value.copy(look.shadowFloor).multiplyScalar(this.mood.SHADOW_FLOOR);
         u.uFrostColor.value.copy(look.frostColor);
         u.uFrostSide.value = look.frostSide;
         u.uFrostPatch.value = look.frostPatch;

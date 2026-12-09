@@ -75,6 +75,7 @@ import { BridgeLayer, type BridgeLayerInfo } from './bridge/BridgeLayer';
 import { BRIDGE_LEDGER_OWNER, BridgeTextures, type BridgeTextureStats } from './bridge/BridgeTextures';
 import { BiomeLook } from './lighting/BiomeLook';
 import { createEventLights } from './lighting/EventLights';
+import { readLightMood } from './lighting/LightMood';
 import { SceneLighting } from './lighting/SceneLighting';
 import { LoadLedger, type LedgerStats } from './loading/LoadLedger';
 import { LoadScheduler } from './loading/LoadScheduler';
@@ -126,6 +127,8 @@ interface Render3DProbe {
         lookBlend: number;
         /** 這一幀畫了幾根地塊柱 */
         tiles: number;
+        /** 焦痕：塊數、最熱的熱度、最大半徑（場景單位）；?light=low 才有，沒開是 null */
+        scorch: { count: number; maxHeat: number; maxRadius: number } | null;
         /** 這一幀的單位場景層統計與模型載入失敗檔數 */
         units: UnitLayerInfo & { batched: number; failed: number };
         /** 畫家橋：這一幀的四邊形與段數、記不下來的次數、貼圖快取（uploads＝miss 次數） */
@@ -330,6 +333,7 @@ export class Render3D {
         const fxToneQuery = new URLSearchParams(search).get(R3D_FX_TONE.QUERY_KEY);
         this.applyFxTone(fxToneQuery === null ? R3D_FX_TONE.DEFAULT_ON : fxToneQuery !== R3D_FX_TONE.QUERY_OFF);
         this.backend.setHueCurve(new URLSearchParams(search).get(R3D_TONE_CURVE.QUERY_KEY) === R3D_TONE_CURVE.QUERY_HUE);
+        this.lighting.setMood(readLightMood(search));
         this.backdrop = createBackdrop3D(this.scene, search);
         this.eventLights = createEventLights(this.scene, search);
         this.bridgeCapture = new BridgeCapture(this.eventLights?.candidates);
@@ -511,6 +515,7 @@ export class Render3D {
         this.lastBattleTime = battleTime;
         if (this.eventLights && (this.lightMap !== engine.map || this.lightMapGeneration !== engine.map.generation)) {
             this.eventLights.reset();
+            this.terrain.resetTransient();
             this.lightMap = engine.map;
             this.lightMapGeneration = engine.map.generation;
         }
@@ -546,7 +551,7 @@ export class Render3D {
             const hasBridge = this.bridgeEnabled && this.bridge.group.visible;
             this.eventLights.update(hasBridge ? this.eventLights.candidates : null, battleDt);
             // 只要記錄端有跑就收（setBridgeVisible(false) 只藏橋，探針藉此看橋底下的地面受光）
-            this.terrain.setFxLights(this.bridgeEnabled ? this.eventLights.candidates : null);
+            this.terrain.setFxLights(this.bridgeEnabled ? this.eventLights.candidates : null, battleDt);
         }
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         this.backend.requestShadowUpdate(this.lighting.sun);
@@ -634,6 +639,7 @@ export class Render3D {
                     lookBlend: look.blend,
                     tiles: this.terrain.drawn,
                     cover: this.terrain.coverInfo(),
+                    scorch: this.terrain.scorchInfo(),
                     obstacleModels: this.obstacleModels.info(),
                     units: { ...this.units.info(), batched: this.unitBatches.count, failed: this.unitModels.failed },
                     bridge: { ...this.bridge.info(), ...this.bridgeTextures.stats() },

@@ -54,6 +54,8 @@ import { HexUtils, type MapConfig } from '../../../utils';
 import type { LookState } from '../../lighting/BiomeLook';
 import { UnitPools } from '../../lighting/UnitPools';
 import { FxPools } from '../../lighting/FxPools';
+import { GroundScorch, SCORCH_STRIDE } from '../../lighting/GroundScorch';
+import { readLightMood } from '../../lighting/LightMood';
 import type { EventLightCandidates } from '../../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../../WorldSpace';
 import { DECOR_TILE_ATTR, GROUND_DECOR_WARMUP_BIOME, GroundDecor, groundCoverCells, groundDecorField, type DecorFieldMap, type GroundDecorSource } from './GroundDecor';
@@ -197,6 +199,8 @@ export class TerrainMesh {
     private readonly pools: UnitPools | null;
     /** 特效光照在地面上（?fxpools=0 時 null，著色器迴圈數為 0） */
     private readonly fxPools: FxPools | null;
+    /** 技能焦痕（只在 ?light=low；沒有特效光池時也沒有） */
+    private readonly scorch: GroundScorch | null;
     /** 索引照 TOP、RIM、SIDE（geometry 的 group） */
     private readonly materials = [
         new MeshLambertMaterial({ vertexColors: true }),
@@ -263,7 +267,10 @@ export class TerrainMesh {
         this.fxPools = new URLSearchParams(search).get(R3D_FX_POOLS.QUERY_KEY) === '0' ? null : new FxPools(R3D_EVENT_LIGHT.CANDIDATES_MAX);
         this.decor = !decorSource || new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor(decorSource);
         this.sideZonesOn = new URLSearchParams(search).get(R3D_SIDE_ZONES.QUERY_KEY) !== '0';
-        this.cover = !this.decor || new URLSearchParams(search).get(R3D_GROUND_COVER.QUERY_KEY) === '0' ? null : new GroundCover(ledger);
+        const mood = readLightMood(search);
+        this.shading.setMood(mood);
+        this.scorch = mood.SCORCH && this.fxPools ? new GroundScorch() : null;
+        this.cover = !this.decor || new URLSearchParams(search).get(R3D_GROUND_COVER.QUERY_KEY) === '0' ? null : new GroundCover(ledger, this.shading.poolUniforms(), mood.COVER_POOLS);
         this.shading.patch(this.materials[TOP], 'top');
         this.shading.patch(this.materials[RIM], 'rim');
         this.shading.patch(this.materials[SIDE], 'side');
@@ -415,11 +422,37 @@ export class TerrainMesh {
         this.shading.setLook(look);
     }
 
-    /** 這一幀的特效光池：畫家橋記錄完才呼叫（候選在記錄時填）；橋沒畫時傳 null */
-    public setFxLights(candidates: EventLightCandidates | null): void {
+    /**
+     * 這一幀的特效光池：畫家橋記錄完才呼叫（候選在記錄時填）；橋沒畫時傳 null
+     * @param battleDtS 遊戲時間經過的秒數（焦痕累積與淡出用；暫停為 0）
+     */
+    public setFxLights(candidates: EventLightCandidates | null, battleDtS: number): void {
         if (!this.fxPools) return;
         this.fxPools.collect(candidates);
         this.shading.setFxPools(this.fxPools);
+        if (this.scorch) {
+            this.scorch.update(this.fxPools, battleDtS);
+            this.shading.setScorch(this.scorch);
+        }
+    }
+
+    /** 換地圖時清掉跟著這張地圖的暫態（焦痕）；Render3D 在 EventLights.reset 的同一個條件呼叫 */
+    public resetTransient(): void {
+        if (!this.scorch) return;
+        this.scorch.reset();
+        this.shading.setScorch(this.scorch);
+    }
+
+    /** 探針用：目前幾塊焦痕、最熱的熱度、最大半徑（場景單位）；沒開時 null */
+    public scorchInfo(): { count: number; maxHeat: number; maxRadius: number } | null {
+        const sc = this.scorch;
+        if (!sc) return null;
+        let maxHeat = 0, maxRadius = 0;
+        for (let i = 0; i < sc.count; i++) {
+            maxRadius = Math.max(maxRadius, sc.pos[i * SCORCH_STRIDE + 2]);
+            maxHeat = Math.max(maxHeat, sc.pos[i * SCORCH_STRIDE + 3]);
+        }
+        return { count: sc.count, maxHeat, maxRadius };
     }
 
     /**
