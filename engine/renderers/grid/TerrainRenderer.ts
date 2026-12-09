@@ -20,7 +20,7 @@ import { terrainTextureStore } from "./TerrainTextureStore";
 import { obstacleSpriteStore } from "./ObstacleSpriteStore";
 import { getEdgeTable } from "./GridCache";
 import { isMemoryConstrainedDevice } from "../RenderQuality";
-import { terrainExposureOf } from './TerrainAlign';
+import { terrainDetailNeutralOf, terrainExposureOf } from './TerrainAlign';
 
 /** 六角形邊數（邊） */
 const HEX_SIDES = 6;
@@ -416,7 +416,7 @@ export const TerrainRenderer = {
                 }
                 sCtx.fillRect(minX, faceTopY, faceW, faceH);
 
-                const sidePattern = terrainTextureStore.getSidePattern(sCtx, type);
+                const sidePattern = terrainTextureStore.getSidePattern(sCtx, type, terrainDetailNeutralOf(type));
                 if (sidePattern) {
                     sCtx.save();
                     sCtx.globalCompositeOperation = TERRAIN_SKIN.sideDetail.blend;
@@ -470,7 +470,7 @@ export const TerrainRenderer = {
             }
             sCtx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
 
-            const topPattern = terrainTextureStore.getTopPattern(sCtx, type);
+            const topPattern = terrainTextureStore.getTopPattern(sCtx, type, terrainDetailNeutralOf(type));
             if (topPattern) {
                 sCtx.save();
                 sCtx.globalCompositeOperation = TERRAIN_SKIN.topDetail.blend;

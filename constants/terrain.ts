@@ -354,8 +354,20 @@ export const TERRAIN_THEMES: Record<string, TerrainTheme> = {
 export const TERRAIN_ALIGN = {
     QUERY_KEY: 'align25',
     QUERY_ON: '1',
-    /** 對齊後的曝光倍率（取代 TERRAIN_SKIN.exposure）：校到打光後頂面中心亮度對上色表的 top */
-    exposure: { VOID: 1, FOREST: 1, MAGMA: 1, ICE: 1, DESERT: 1 } as Record<string, number>,
+    /**
+     * 2.5D 打光的逐通道補償（主題色先乘上它再烘焙；對齊時不再乘 TERRAIN_SKIN.exposure）：色表是 3D 畫面上的顏色，
+     * 2.5D 打光（constants/lighting.ts，含群系覆寫）會壓暗又去飽和（envChroma），要先補回才對得上。
+     * 量法：tools/ui-e2e/out/stage4/ground-median.py 量 FOREST tick 198 地面框中位數，對上 3D light=0 同框。
+     * 兩點擬合（補償 [1,1,1] 與一次試值）：打光約 ×0.82、保色約 0.39；要的藍是負的，所以藍壓到接近 0。改了 2.5D 打光要重量。
+     */
+    lightGain: { FOREST: [2.4, 2.0, 0.1] } as Record<string, readonly [number, number, number]>,
+    /**
+     * 預警格（GRID_OVERLAY.WARNING）對齊時要蓋掉的欄位：2.5D 打光後的紅格中位數對上 3D（R3D_WARNING_LOOK 經 3D 打光）。
+     * 量法：tools/ui-e2e/out/stage4/red-median.py（R > 130 且 R > 1.6 倍 G、B 的像素），FOREST tick 198。
+     */
+    warning: { FILL: '#a2002b', EDGE: '#ff9cc4' },
+    /** 天空同 lightGain：2.5D 整幀打光也壓到背景。量法：畫面左上、左中、左下三塊的中位數對上 3D 同位置 */
+    skyGain: { FOREST: [1, 2.3, 1.6] } as Record<string, readonly [number, number, number]>,
 } as const;
 
 interface TerrainSkinThemePaths {

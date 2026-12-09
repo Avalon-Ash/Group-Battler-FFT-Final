@@ -18,6 +18,7 @@ import { GRID_OVERLAY } from "../../../constants";
 import { SoftTile, type SoftTileLook } from "./SoftTile";
 
 import { groundPriority } from './GroundPriority';
+import { warningLookOf } from './TerrainAlign';
 
 const LOOK: SoftTileLook = { fill: '', edge: '', fillAlpha: 0, edgeAlpha: 0, coreAlpha: 0 };
 
@@ -25,7 +26,7 @@ type WarningShape = typeof GRID_OVERLAY.WARNING;
 /** 預警格（下一次縮圈那一圈）的外觀，欄位同 GRID_OVERLAY.WARNING */
 export type WarningLook = { readonly [K in keyof WarningShape]: WarningShape[K] extends string ? string : number };
 /** 目前用的預警外觀：預設是 2D 的；畫家橋記錄期間換成 3D 的（BridgeCapture，R3D_WARNING_LOOK），結束還原 */
-let warningLook: WarningLook = GRID_OVERLAY.WARNING;
+let warningLook: WarningLook = warningLookOf(GRID_OVERLAY.WARNING);
 
 function drawTile(ctx: CanvasRenderingContext2D, fill: string, edge: string, fillAlpha: number, edgeAlpha: number, coreAlpha: number, size: number, layout: HexLayout): void {
     LOOK.fill = fill; LOOK.edge = edge; LOOK.fillAlpha = fillAlpha; LOOK.edgeAlpha = edgeAlpha; LOOK.coreAlpha = coreAlpha;
