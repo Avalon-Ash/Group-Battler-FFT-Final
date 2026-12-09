@@ -1,6 +1,7 @@
 // G1：在 Node 驗證地表裝飾的資料、地塊實例共用與資源生命週期。
 import { BufferAttribute, InstancedMesh, Texture } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { R3D_GROUND_COVER } from '../constants/render3d';
 import { MATERIAL_CONFIG } from '../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../data/vfx/terrainAmbience';
 import { variantFor } from '../engine/graphics/materials/NoiseLib';
@@ -31,6 +32,8 @@ function fakeMap(over: Partial<{ hasObstacle: (q: number, r: number) => boolean;
 }
 
 const biomes = Object.keys(TERRAIN_AMBIENCE) as TerrainAmbienceBiome[];
+/** 這一檔驗的是小物件精靈：關掉地被層（R3D_GROUND_COVER 有登記的地形預設由地被層接手） */
+const SPRITE_PATH = '?cover=0';
 
 function frame(q: number, r: number, shift = 0, z = 0): RenderList {
     const list = new RenderList();
@@ -44,6 +47,14 @@ function frame(q: number, r: number, shift = 0, z = 0): RenderList {
     return list;
 }
 
+function coverCount(terrain: TerrainMesh): number {
+    let n = 0;
+    terrain.group.traverse((object) => {
+        if (object instanceof InstancedMesh && object.name === 'groundCover') n += object.count;
+    });
+    return n;
+}
+
 function decorMeshes(terrain: TerrainMesh): InstancedMesh[] {
     const meshes: InstancedMesh[] = [];
     terrain.group.traverse((object) => {
@@ -51,6 +62,25 @@ function decorMeshes(terrain: TerrainMesh): InstancedMesh[] {
     });
     return meshes;
 }
+
+describe('地被層（last-mile 4a 第二版）', () => {
+    it('登記的地形由地被層接手：站著的格長東西、每格不超過候選數，障礙物格不長，小物件精靈不畫', () => {
+        const key = HexUtils.key({ q: 1, r: 2 });
+        const terrain = new TerrainMesh('', fakeSource());
+        terrain.setGroundDecor('FOREST', fakeMap({ mapKeys: new Set([key]) }));
+        terrain.sync(frame(1, 2), cfg, []);
+        const n = coverCount(terrain);
+        expect(n).toBeGreaterThan(0);
+        expect(n).toBeLessThanOrEqual(R3D_GROUND_COVER.CANDIDATES);
+        expect(decorMeshes(terrain)).toHaveLength(0);
+        terrain.dispose();
+        const blocked = new TerrainMesh('', fakeSource());
+        blocked.setGroundDecor('FOREST', fakeMap({ mapKeys: new Set([key]), hasObstacle: () => true }));
+        blocked.sync(frame(1, 2), cfg, []);
+        expect(coverCount(blocked)).toBe(0);
+        blocked.dispose();
+    });
+});
 
 describe('G1 地表裝飾', () => {
     it.each(biomes)('%s 的擺放依 TERRAIN_AMBIENCE，反覆取得同一組位置，至多一個 mesh', (biome) => {
@@ -73,7 +103,7 @@ describe('G1 地表裝飾', () => {
                 ? detail.tufts[(i + variant) % detail.tufts.length].sprite - 1 + variant * detail.decor.frameStep + i
                 : variant + i * 3)));
         }
-        const terrain = new TerrainMesh('', fakeSource());
+        const terrain = new TerrainMesh(SPRITE_PATH, fakeSource());
         terrain.setGroundDecor(biome, fakeMap());
         terrain.sync(frame(1, 2), cfg, []);
         expect(decorMeshes(terrain)).toHaveLength(counts ? 1 : 0);
@@ -81,7 +111,7 @@ describe('G1 地表裝飾', () => {
     });
 
     it('用舊地形 variant；障礙物即時遮掉裝飾，並共用 TERRAIN op 的動態實例', () => {
-        const terrain = new TerrainMesh('', fakeSource());
+        const terrain = new TerrainMesh(SPRITE_PATH, fakeSource());
         const q = 1;
         const r = 2;
         const variant = variantFor(q, r, variants);
@@ -119,7 +149,7 @@ describe('G1 地表裝飾', () => {
     it('圖集還沒載好不畫，revision 變了才建；整張圖都在格頂以上；每幀重借貼圖', () => {
         const state = { ready: false, revision: 0 };
         const source = fakeSource(state);
-        const terrain = new TerrainMesh('', source);
+        const terrain = new TerrainMesh(SPRITE_PATH, source);
         const map = fakeMap();
         terrain.setGroundDecor('DESERT', map);
         expect(decorMeshes(terrain)).toHaveLength(0);
@@ -136,7 +166,7 @@ describe('G1 地表裝飾', () => {
     });
 
     it('開門前和地塊暖機，暖機結束後等待正式 TERRAIN op', () => {
-        const terrain = new TerrainMesh('', fakeSource());
+        const terrain = new TerrainMesh(SPRITE_PATH, fakeSource());
         terrain.setGroundDecor('ICE', fakeMap());
         const [decor] = decorMeshes(terrain);
         const restore = terrain.prepareWarmup();
@@ -159,7 +189,7 @@ describe('G1 地表裝飾', () => {
     });
 
     it('地圖重建釋放舊 mesh 與幾何，換頁釋放目前 mesh 和材質', () => {
-        const terrain = new TerrainMesh('', fakeSource());
+        const terrain = new TerrainMesh(SPRITE_PATH, fakeSource());
         const map = fakeMap();
         terrain.setGroundDecor('FOREST', map);
         terrain.sync(frame(1, 2), cfg, []);

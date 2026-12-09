@@ -626,6 +626,7 @@ export class Render3D {
                     biome: look.biome,
                     lookBlend: look.blend,
                     tiles: this.terrain.drawn,
+                    cover: this.terrain.coverInfo(),
                     obstacleModels: this.obstacleModels.info(),
                     units: { ...this.units.info(), batched: this.unitBatches.count, failed: this.unitModels.failed },
                     bridge: { ...this.bridge.info(), ...this.bridgeTextures.stats() },

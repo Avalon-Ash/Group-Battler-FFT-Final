@@ -444,11 +444,6 @@ export interface R3dDecorScatter {
     OBSTACLE_CAP: number;
     /** 貼著路的加分（路格本身是 0） */
     ROAD_EDGE: number;
-    /**
-     * 高的小物件（地被層 R3D_GROUND_COVER 的 tall）只放在離中心至少這麼多格、或崖腳的格（last-mile 4a：中央低矮、高的在外圈）。
-     * 不寫＝沒有高的格。
-     */
-    TALL_RING?: number;
 }
 
 export const R3D_DECOR_SCATTER: Readonly<Partial<Record<TerrainAmbienceBiome, R3dDecorScatter>>> = {
@@ -462,50 +457,79 @@ export const R3D_DECOR_SCATTER: Readonly<Partial<Record<TerrainAmbienceBiome, R3
         OBSTACLE_CAP: 2,
         ROAD_EDGE: 0.5,
     },
-    FOREST: {
-        MAX_COUNT: 3,
-        SLOT_SCALES: [1.2, 0.95, 0.8],
-        NOISE: 2.6,
-        NOISE_SEED: 0xf0e,
-        CLIFF_FOOT: 1.2,
-        OBSTACLE: 0.7,
-        OBSTACLE_CAP: 2,
-        ROAD_EDGE: 0.6,
-        TALL_RING: 3,
-    },
 };
 
-/** 地被層一種小物件（last-mile 4a）。檔案由 tools/assets/blender/bake_ground_cover_glb.py 準備（KayKit 烘成頂點色、Kenney 原檔用材質色）。 */
-export interface R3dCoverProp {
-    file: string;
-    /** 立起來的高度（世界像素，螢幕上往上）；模型載入時先正規化成高 1、底在 0 */
+/**
+ * 地被層的造形（engine/render3d/scene/terrain/coverShapes.ts 程序生成；高度正規化成 1、底在 0）。
+ * colors 的意義依造形：GRASS、FERN＝[根, 尖]；FLOWERS＝[莖, 花瓣, 花心]；MUSHROOMS＝[柄, 傘]；STONE＝[石]（sRGB）。
+ */
+export type R3dCoverShape = 'GRASS' | 'FERN' | 'FLOWERS' | 'MUSHROOMS' | 'STONE';
+
+/** 地被層的一種東西（last-mile 4a 第二版） */
+export interface R3dCoverSpecies {
+    shape: R3dCoverShape;
+    /** 立起來的高度（世界像素，螢幕上往上） */
     height: number;
-    /** 高的（只放 TALL_RING 外圈與崖腳的格，且只當該格第一個） */
-    tall?: boolean;
-    /** 風搖幅度（0＝不搖，石頭）：頂端水平擺動＝這個值 × 高度 */
+    /** 抽到這一種的相對權重（同地形加總後成比例） */
+    weight: number;
+    colors: readonly number[];
+    /** 風搖：頂端水平擺動＝這個值 × 高度（0＝不搖） */
     sway: number;
-    /** 頂點色先往同亮度的灰拉到這個比例，再乘 tint（線性色） */
-    chroma: number;
-    tint: number;
+    /** 造形本身的發光部位（coverShapes 的發光遮罩）× 這個值當自發光；不寫＝0 */
+    glow?: number;
+    /** 只長在外圈（離中心 ≥ OUTER_RING 格）或崖腳；其他格改抽 fallback 那一種 */
+    outer?: true;
+    /** 中央戰鬥區（離中心 < CLEAR_CENTER_RADIUS）也長，縮成 CENTER_SCALE 倍；不寫＝中央不長 */
+    center?: true;
+    /** 成簇：另一層雜訊（種子＝這個值）高的地方權重放大到 CLUSTER_GAIN 倍、低的地方縮到 CLUSTER_FLOOR 倍 */
+    cluster?: number;
+}
+
+/** 一個地形的地被層 */
+export interface R3dCoverBiome {
+    species: readonly R3dCoverSpecies[];
+    /** outer 的種類在內圈換成哪一種（species 的索引） */
+    fallback: number;
+    /** 草甸雜訊的波長（× 六角半徑）：越大、一片越大 */
+    PATCH: number;
+    /** 雜訊高過這個值算草甸（SOFT＝過渡帶半寬） */
+    MEADOW: number;
+    SOFT: number;
+    /** 露土的地方每個候選點留下的機率 */
+    BARE_KEEP: number;
+    SEED: number;
 }
 
 /**
- * 地被層（last-mile 4a，engine/render3d/scene/terrain/GroundCover.ts）：真模型的草、灌木、小石，合成一個 InstancedMesh 一次畫完。
- * 擺位沿用 GroundDecor.groundDecorField（R3D_DECOR_SCATTER）；有登記的地形不再畫小物件精靈。
- * 受影不投影；寫深度、不畫在單位上（同精靈小物件的模板）；單位站的那格壓低。
+ * 地被層（last-mile 4a 第二版，engine/render3d/scene/terrain/GroundCover.ts）：程序生成的草、蕨、花、菇、石，每種一個 InstancedMesh。
+ * 每格在整個六角裡撒 CANDIDATES 個候選點，世界座標的低頻雜訊決定哪裡是草甸（成片、可以跨格線），崖邊往內縮。
+ * 受影不投影；寫深度、不畫在單位上（同精靈小物件的模板）；單位腳下壓扁。草甸底下的格頂面壓暗一階（假的接觸陰影）。
  */
 export const R3D_GROUND_COVER = {
     /** ?cover=0 關掉地被層（回到小物件精靈） */
     QUERY_KEY: 'cover',
-    DIR: 'assets/ground3d/',
-    /** 每格的擺放點（格心為原點，× 六角半徑 HEX_SIZE；x 往右、z 往畫面前）；第 i 個取 (起點 + i) % 長度 */
-    SPOTS: [[0.38, -0.12], [-0.34, 0.2], [0.06, 0.42], [-0.12, -0.4], [0.44, 0.3], [-0.46, -0.1]] as const,
-    /** 選模型、起點、轉角的雜湊種子 */
-    PICK_SEED: 0x4ac,
-    SPOT_SEED: 0x4ad,
-    TURN_SEED: 0x4ae,
-    /** 同一格裡大小的雜湊抖動（±比例） */
-    SIZE_JITTER: 0.2,
+    /** 每格的候選點數（草甸中心幾乎全留，所以就是每格上限） */
+    CANDIDATES: 28,
+    /** 往下落差（世界像素）超過這個值的邊算崖邊：那一側的點往格心縮到 EDGE_INSET 倍 */
+    EDGE_DROP_PX: 4,
+    EDGE_INSET: 0.62,
+    /** 每個實例的縮放範圍與顏色抖動（明度 ±、色相 ±，HSL 0～1） */
+    SCALE_MIN: 0.6,
+    SCALE_MAX: 1.4,
+    LIGHT_JITTER: 0.08,
+    HUE_JITTER: 0.025,
+    /** 中央戰鬥區（MAP_GENERATION.CLEAR_CENTER_RADIUS 內）的東西縮成這個倍數（不高過腳踝） */
+    CENTER_SCALE: 0.55,
+    /** 外圈從離中心幾格起算（outer 的種類） */
+    OUTER_RING: 3,
+    CLUSTER_GAIN: 2.6,
+    CLUSTER_FLOOR: 0.25,
+    /** 成簇雜訊從這個值開始放大、到這個值放滿 */
+    CLUSTER_EDGE: [0.5, 0.7] as const,
+    /** 成簇雜訊的波長（× 六角半徑） */
+    CLUSTER_PATCH: 1.6,
+    /** 格頂面在滿草甸時乘這個亮度（按留下的比例內插） */
+    GROUND_SHADE: 0.8,
     /** 風：擺動頻率（弧度／秒）、沿世界位置的相位變化（弧度／場景單位）、方向（場景 xz，單位向量） */
     WIND_FREQ: 1.6,
     WIND_PHASE: 0.9,
@@ -515,17 +539,23 @@ export const R3D_GROUND_COVER = {
     SQUASH_SOFT: 0.3,
     SQUASH: 0.25,
     BIOMES: {
-        FOREST: [
-            { file: 'grass_leafs.glb', height: 7, sway: 0.2, chroma: 0.15, tint: 0xc8d48c },
-            { file: 'Grass_1_A_Color1.glb', height: 8, sway: 0.18, chroma: 0.55, tint: 0xffffff },
-            { file: 'Grass_2_A_Color1.glb', height: 7, sway: 0.18, chroma: 0.55, tint: 0xffffff },
-            { file: 'plant_flatTall.glb', height: 8, sway: 0.12, chroma: 0.15, tint: 0xb8c880 },
-            { file: 'plant_bushSmall.glb', height: 6, sway: 0.06, chroma: 0.15, tint: 0xa8b87c },
-            { file: 'flower_purpleA.glb', height: 7, sway: 0.15, chroma: 0.5, tint: 0xd8d8c8 },
-            { file: 'stone_smallC.glb', height: 4, sway: 0, chroma: 0, tint: 0x8c8676 },
-            { file: 'plant_bushLarge.glb', height: 15, tall: true, sway: 0.05, chroma: 0.15, tint: 0x9cb078 },
-        ],
-    } as Readonly<Partial<Record<TerrainAmbienceBiome, readonly R3dCoverProp[]>>>,
+        FOREST: {
+            species: [
+                { shape: 'GRASS', height: 13, weight: 0.6, colors: [0x3a481c, 0x9aa851], sway: 0.22, center: true },
+                { shape: 'FLOWERS', height: 11, weight: 0.14, colors: [0x55692c, 0xf2ead2, 0xe8c85a], sway: 0.16, center: true, cluster: 0x6f1 },
+                { shape: 'FLOWERS', height: 10, weight: 0.06, colors: [0x55692c, 0xead27a, 0xc87a3a], sway: 0.16, center: true, cluster: 0x6f3 },
+                { shape: 'FERN', height: 15, weight: 0.1, colors: [0x283818, 0x5f7a32], sway: 0.1, outer: true },
+                { shape: 'MUSHROOMS', height: 7, weight: 0.05, colors: [0xd8ccb0, 0xa8503a], sway: 0, cluster: 0x6f2 },
+                { shape: 'STONE', height: 3.5, weight: 0.05, colors: [0x6e6a5e], sway: 0, center: true },
+            ],
+            fallback: 0,
+            PATCH: 3.2,
+            MEADOW: 0.48,
+            SOFT: 0.12,
+            BARE_KEEP: 0.08,
+            SEED: 0x4c0,
+        },
+    } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dCoverBiome>>>,
 } as const;
 
 /**

@@ -46,7 +46,6 @@ import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
 import { variantFor } from '../../../graphics/materials/NoiseLib';
-import { HexGeometry } from '../../../graphics/utils/HexGeometry';
 import { floatXorHash2 } from '../../../math/hash';
 import { computeEdgeDrops, type CachedTile } from '../../../renderers/grid/GridCache';
 import { RenderOpType, terrainFallFade, type RenderOpsView } from '../../../renderers/RenderList';
@@ -57,9 +56,10 @@ import { UnitPools } from '../../lighting/UnitPools';
 import { FxPools } from '../../lighting/FxPools';
 import type { EventLightCandidates } from '../../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../../WorldSpace';
-import { DECOR_TILE_ATTR, GROUND_DECOR_WARMUP_BIOME, GroundDecor, groundDecorField, type DecorFieldMap, type GroundDecorSource } from './GroundDecor';
+import { DECOR_TILE_ATTR, GROUND_DECOR_WARMUP_BIOME, GroundDecor, groundCoverCells, groundDecorField, type DecorFieldMap, type GroundDecorSource } from './GroundDecor';
 import { GroundCover, type CoverCell } from './GroundCover';
 import { TerrainShading } from './TerrainShading';
+import { tileCorners } from './tileCorners';
 import type { LoadLedger } from '../../loading/LoadLedger';
 
 /** 不乘色（岩地格強度內插的另一端） */
@@ -111,7 +111,7 @@ interface PrismEdge {
  * 倒角的落差寫在單位柱裡，會跟著柱深縮放：以最淺的柱深（BASE_DEPTH）為準是 RIM_DROP，高台的倒角略深。
  */
 function buildPrism(layout: HexLayout): { geometry: BufferGeometry; edges: PrismEdge[] } {
-    const corners = HexGeometry.getVertices(HEX_SIZE, false, layout).map((v) => WorldSpace.fromUnprojected(v.x, v.y, 0, new Vector3()));
+    const corners = tileCorners(layout);
     const positions: number[] = [];
     const normals: number[] = [];
     const colors: number[] = [];
@@ -287,12 +287,11 @@ export class TerrainMesh {
             // 地被層接手：小物件精靈拿掉，每格畫什麼由地被層自己記
             this.decor.release();
             this.decorField = null;
-            const cells: CoverCell[] = [];
-            for (const [key, group] of groundDecorField(biome, map, true) ?? []) {
-                const hex = HexUtils.parseKey(key);
-                cells.push({ key: tileKey(hex.q, hex.r), q: hex.q, r: hex.r, group });
-            }
-            const mesh = this.cover.rebuild(biome, cells);
+            const cells: CoverCell[] = groundCoverCells(map).map((c) => ({ ...c, key: tileKey(c.q, c.r) }));
+            const mesh = this.cover.rebuild(biome, cells, (q, r) => {
+                const key = HexUtils.key({ q, r });
+                return map.mapKeys.has(key) ? map.getHeightByKey(key) : undefined;
+            });
             if (mesh) this.group.add(mesh);
             return;
         }
@@ -321,6 +320,11 @@ export class TerrainMesh {
     /** 地被層開門前的模型（開門前要等）；關著回空陣列 */
     public preloadCover(): Promise<void>[] {
         return this.cover?.preload() ?? [];
+    }
+
+    /** 地被層的實例數（探針；關著回 null） */
+    public coverInfo(): ReturnType<GroundCover['info']> | null {
+        return this.cover?.info() ?? null;
     }
 
     /** 地被層風搖的時間（戰鬥秒數，暫停時不動） */
@@ -433,7 +437,7 @@ export class TerrainMesh {
         }
         const mesh = this.mesh;
         if (!mesh) return;
-        this.cover?.begin(this.coverTime, this.pools?.feet ?? null, this.pools?.count ?? 0);
+        this.cover?.begin(this.coverTime, this.pools?.feet ?? null, this.pools?.count ?? 0, mapConfig);
         let drawn = 0;
         for (let i = 0; i < frame.count; i++) {
             const op = frame.ops[i];
@@ -441,14 +445,14 @@ export class TerrainMesh {
             const fade = op.z < 0 ? terrainFallFade(op.z) : 1;
             if (fade <= 0) continue;
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, op.th, this.position);
-            // 崩塌中的格不給地被層：小物件跟著那一格消失
-            if (op.z >= 0) this.cover?.placeTile(tileKey(op.tq, op.tr), this.position);
+            // 崩塌中的格不給地被層：小物件跟著那一格消失；回傳的是草甸下的頂面壓暗
+            const coverShade = op.z >= 0 && this.cover ? this.cover.placeTile(tileKey(op.tq, op.tr), this.position) : 1;
             this.scale.y = WorldSpace.heightLength(op.th) + R3D_TILE.BASE_DEPTH;
             mesh.setMatrixAt(drawn, this.matrix.compose(this.position, this.rotation, this.scale));
             // 每格固定的亮度雜訊（−1～1 × 幅度）；同一格每幀同值
             const noise = (floatXorHash2(op.tq, op.tr, R3D_TILE.TOP_JITTER_SEED) * 2 - 1) * this.jitter;
             const isRoad = this.roadKeys.has(tileKey(op.tq, op.tr));
-            this.tint.setScalar(fade * (1 + noise));
+            this.tint.setScalar(fade * (1 + noise) * coverShade);
             if (isRoad) this.tint.multiply(this.roadTint);
             const rock = this.rockColorAt?.(op.tq, op.tr);
             if (rock != null) {
