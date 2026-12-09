@@ -88,17 +88,26 @@ Blender 烘焙不和 `perf:*` 同時跑。
 - 新舊對照：核准前新外觀放在除錯網址旗標後面，例如 `?align25=1`（除錯旗標照 ADR 0049 留在網址，不進畫面選項）。核准後改成預設、刪掉旗標，再照 `rebaseline-fidelity` 重錄。
 - 三欄板的工具：`tools/ui-e2e/out/deliver/board2.mjs FOREST 198 2d`（`EXTRA=align25=1`）與 `... r3d`（`EXTRA=light=0`），tick 用交接寫的那組。
 
-### 包 1 進度（12-09 甲＋乙，等上層主席核准）
+### 包 1 進度（12-09 第二刀，等上層主席核准）
 
-- 結構：`TerrainAlign.ts` 是唯一判斷點（入口薄層，旗標開才 `import('./alignRuntime')`，入口 bundle 不變）；數值全在 `data/terrain/align25.ts`；島外小浮島 `AlignedIslets.ts`（參數 `data/terrain/alignedIslets.ts`）。
-- 做法：色表色先用擬合出的 2.5D 打光模型反解（`ALIGN_LIT`，彩度放大上限 1.8）再當底色，打光照舊開著；貼圖對齊時改去色版；天空換色表夜空並關掉格線剪影；紅格換 `ALIGN_WARNING`；地被用 Blender 烘的中性灰草（`public/assets/terrain/cover25/`，`render_obstacle.py` 的 `COVER_FOREST`），執行時去色、提亮再乘色表 `rim`；頂面輪廓線加寬加亮（`ALIGN_RIM`）。
-- 實測（森林 198，`python tools/ui-e2e/stage4-median.py ground|sky|red <png>`）：
-  - 地面中位數：現行 (33,68,45) luma 60.0；對齊 (74,68,48) luma 68.6；3D light=0 (78,71,29) luma 70.9。藍多約 +19（環境光路徑的 envChroma 0.64 會把彩度拉回，反解補不滿）。
-  - 天空左中：對齊 (8,17,46)；3D (1,18,44)。
-  - 紅格格心：對齊 (153,54,21)；3D (158,48,20)。
-- 板：`docs/plans/render-arch/look/r14/board_stage4_forest.jpg`（上列現行／對齊／3D，下列對齊版 tick 204～222 各自載入的四格，不是同一段連續播放）。
-- 還差：地被偏灰、不夠綠；3D 每格有亮倒角，2.5D 只能加粗輪廓線；側面 3D 是亂石砌加草唇，2.5D 仍是舊貼圖染土色；島底鐘形沒做；樹色（3D 黃綠、2.5D 青綠）不在範圍。
-- 要上層主席決定：對齊時能否覆寫森林的 envChroma（才補得滿彩度）。
+- 結構：`TerrainAlign.ts` 是唯一判斷點（入口薄層，旗標開才 `import('./alignRuntime')`）；數值全在 `data/terrain/align25.ts`；樹冠染色與反解在 `alignTint.ts`；島外小浮島 `AlignedIslets.ts`。
+- 第一刀（甲＋乙，`233c6bfb`、`da7ce374`）：色表色經擬合的 2.5D 打光模型反解當底色；貼圖去色；夜空、紅格；地被（Blender 中性灰草 `cover25`）；頂面輪廓線加粗。
+- 第二刀（上層主席 12-09 裁定）：
+  - envChroma 對齊時覆寫（`ALIGN_ENV_CHROMA` FOREST 1，經 `terrainEnvChromaOf` 進 `LightingPass`），打光模型重擬 CHROMA 0.39→0.74；天空藍增益 1.6→1.35。
+  - 樹冠染色（`ALIGN_TREE`）：障礙物精靈（`RenderDispatcher` 經 `alignedObstacleOf`）與島外小浮島的樹，葉子像素換成 3D 樹冠色的反解底色、保留明暗，樹幹不動。樹冠色取樣：`stage4-median.py canopy`（3D 截圖；`r3d:palette` 的取樣是只有地塊的鏡頭，沒有樹，沒加欄位）。
+  - 地被：三種綠（`TINTS`，格子雜湊決定）、彩度放大 1.5、每格 7～10 叢、零星黃紅花點。
+  - 側面：背光面往 sideLit 混 50%、彩度收到 0.6（`ALIGN_SIDE`）；頂緣草唇＝FRINGE 垂草改短、改密、改頂面色（`ALIGN_LIP`）。
+- 實測（森林 198，`python tools/ui-e2e/stage4-median.py ground|canopy|sky|red <png>`）：
+
+  | 量 | 現行 | 對齊 | 3D light=0 |
+  | :-- | :-- | :-- | :-- |
+  | 地面 | (33,68,45) luma 60.0 | (86,72,31) luma 72.4 | (78,71,29) luma 70.9 |
+  | 樹冠 | — | (102,121,54) | (140,142,63) |
+  | 天空左中 | — | (0,18,43) | (1,18,44) |
+  | 紅格格心 | — | (155,53,33) | (158,48,20) |
+
+- 板：`docs/plans/render-arch/look/r14/board_stage4_forest.jpg`（上：現行／對齊／3D；中：戰場中央原尺寸 2×；下：對齊版 tick 204～222 各自載入）。
+- 還差：樹冠比 3D 暗、偏綠（紅 −38）；島外小浮島的樹比島上的亮；地面比 3D 偏黃、彩度高；側面沒有砌石紋理、島底鐘形沒做（照裁定不做）。
 
 ## 6. 驗收指令
 

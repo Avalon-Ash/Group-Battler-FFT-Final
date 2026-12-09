@@ -12,7 +12,7 @@
   - 特效保色相 fxTone 進畫面選項（面板 FX COLOR）：`d2cff3dd`；使用者 12-09 決定預設開（`?fxtone=0` 關）。
 - **階段 4 進行中**：開案書 [stage4-25d-align](plans/stage4-25d-align.md)，定標＝3D `light=0`。
   - 包 0 完成（`761bd061`）：`npm run r3d:shots` 後跑 `npm run r3d:palette`，產生 `data/terrain/biomePalette.generated.ts`。
-  - 包 1（森林代表素材，`?r3d=0&align25=1`）已交板 `plans/render-arch/look/r14/board_stage4_forest.jpg`，等上層主席核准；數字與還差的寫在開案書 §5「包 1 進度」。核准前不做其餘四地形。
+  - 包 1（森林代表素材，`?r3d=0&align25=1`）第二刀（樹冠、地被、側面、envChroma 覆寫）已交板 `plans/render-arch/look/r14/board_stage4_forest.jpg`，等上層主席核准；數字與還差的寫在開案書 §5「包 1 進度」。核准前不做其餘四地形。
 - **量測紀律**（瓶頸是 token）：
   - 每包只跑一次 lint、test、build、`runtime-smoke --query=r3d=1`，再加一張對照板。
   - 重量測只在階段結尾跑。

@@ -62,6 +62,7 @@ import { SpriteCapture } from '../SpriteCapture';
 import { columnShape, columnTopOf } from '../units/SilhouetteMask';
 import { GeoMaskGpu, type GlProgram, type GlProgramFactory } from './GeoMaskGpu';
 import { LightingDiag } from './LightingDiag';
+import { terrainEnvChromaOf } from '../grid/TerrainAlign';
 import {
     BLUR_FRAG, BRIGHT_FRAG, CASTER_FRAG, COMPOSITE_FRAG, FULLSCREEN_VERT, INSTANCE_VERT, lightFrag, shadeFrag,
 } from './shaders';
@@ -817,7 +818,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
             look.ambient[2] * look.skyAmbient + look.moonColor[2] * look.skyMoon);
         this.f1(pShade, 'uEmissiveGain', LIGHTING.EMISSIVE_GAIN);
         this.f1(pShade, 'uInfoGain', LIGHTING.INFO_GAIN);
-        this.f1(pShade, 'uEnvChroma', look.envChroma);
+        this.f1(pShade, 'uEnvChroma', terrainEnvChromaOf(biome) ?? look.envChroma);
         this.f1(pShade, 'uMoonShadowLen', S.MOON_LENGTH);
         this.f1(pShade, 'uContact', S.CONTACT);
         this.f1(pShade, 'uRim', LIGHTING.MOON_RIM);

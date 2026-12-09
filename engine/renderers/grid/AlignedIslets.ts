@@ -24,6 +24,7 @@ import { TerrainRenderer } from './TerrainRenderer';
 import type { TerrainSpriteEntry } from './TerrainBlockCache';
 import { obstacleSpriteStore } from './ObstacleSpriteStore';
 import { terrainThemeOf } from './TerrainAlign';
+import { tintTree } from './alignTint';
 import { captureSetDressSite, planSetDress } from '../../render3d/scene/setdress/setDressPlan';
 
 interface Islet {
@@ -130,7 +131,7 @@ class AlignedIsletsLayer {
             if (!f) return;
             const kk = f.k * I.TREE_SCALE;
             const dx = (k - (islet.trees - 1) / 2) * HEX_SIZE * s * I.TREE_SPREAD;
-            ctx.drawImage(f.image, f.sx, f.sy, f.sw, f.sh, islet.x + dx - f.ax * kk, islet.y - f.ay * kk, f.sw * kk, f.sh * kk);
+            ctx.drawImage(tintTree(f.image), f.sx, f.sy, f.sw, f.sh, islet.x + dx - f.ax * kk, islet.y - f.ay * kk, f.sw * kk, f.sh * kk);
         }
     }
 }

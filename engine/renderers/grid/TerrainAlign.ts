@@ -13,6 +13,7 @@
 import { TERRAIN_ALIGN, TERRAIN_SKIN, TERRAIN_THEMES, type TerrainTheme } from '../../../constants';
 import type { SceneTheme, TerrainAmbienceEntry } from '../../../types';
 import type { GameEngine } from '../../game';
+import type { ObstacleSprite } from './ObstacleSpriteStore';
 import { getTerrainAmbience } from '../../../data/vfx/terrainAmbience';
 
 type Runtime = typeof import('./alignRuntime');
@@ -51,6 +52,16 @@ export function terrainAmbienceOf(type: string): TerrainAmbienceEntry | undefine
 /** 對齊版的地被烘進地塊頂面；回傳 false＝沒畫（呼叫端照舊畫原本的地表裝飾） */
 export function paintAlignedCover(ctx: CanvasRenderingContext2D, type: string, variant: number, radius: number): boolean {
     return on(type) && rt!.paintCover(ctx, type, variant, radius);
+}
+
+/** 2.5D 打光的環境光降彩；null＝照打光表原值 */
+export function terrainEnvChromaOf(type: string): number | null {
+    return on(type) ? rt!.envChromaOf(type) : null;
+}
+
+/** 障礙物精靈（對齊時樹冠染色；校過與否由執行模組依樹所屬的地形判斷） */
+export function alignedObstacleOf(sprite: ObstacleSprite, obstacleType: string): ObstacleSprite {
+    return rt ? rt.obstacleOf(sprite, obstacleType) : sprite;
 }
 
 /** 頂面輪廓線（格線）的寬與不透明度；null＝照舊（TERRAIN_DRAW.TEXTURED_RIM_WIDTH 與 TERRAIN_SKIN.edge） */
