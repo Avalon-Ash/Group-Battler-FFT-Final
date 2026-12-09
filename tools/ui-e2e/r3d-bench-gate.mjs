@@ -48,6 +48,12 @@ const GROUPS = [
     { id: 'u40ult', seed: 2, units: 40, drawCallLimit: 'U40' },
 ];
 
+/**
+ * 判紅綠的新渲染器那一趟釘這組旗標：門檻（過關表）訂在障礙物真模型（12-07）與地被層（12-09）之前，比照 r3d:shots。
+ * 照出貨設定（兩者都開）另跑一趟，繪製次數只印資訊列、不判紅綠（上層主席 12-09 裁定：140 不動、不重訂）。
+ */
+const JUDGED_PIN = 'cover=0&obst3d=0';
+
 const LIMITS = {
     /** 貼圖加 renderbuffer 記帳的峰值：開案書 docs/plans/render-arch.md §5 過關表「記憶體」列，換場峰值 ≤ 192 MiB（和 ios-sim 的 GPU_LEDGER_PEAK_MB 同值） */
     GPU_LEDGER_PEAK_MB: 192,
@@ -283,7 +289,7 @@ async function runGroup(g, variant) {
         await page.addInitScript(pageGate, { seed: g.seed, sampleMs: DEFAULTS.PAGE_SAMPLE_MS, runSampleMs: 1000, collect: variant === 'old', warmMs: opts.warm * 1000, measureMs: opts.sec * 1000, hiddenGapMs: OLD_HIDDEN_GAP_MS });
         const cdp = await ctx.newCDPSession(page);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE });
-        await page.goto(`http://localhost:${port}/?${variant === 'r3d' ? 'r3d=1' : 'lit=0'}&bench=auto&quality=0&mute&benchWarm=${opts.warm}&benchSec=${opts.sec}`, { waitUntil: 'load', timeout: 90000 });
+        await page.goto(`http://localhost:${port}/?${variant === 'old' ? 'lit=0' : variant === 'r3d' ? `r3d=1&${JUDGED_PIN}` : 'r3d=1'}&bench=auto&quality=0&mute&benchWarm=${opts.warm}&benchSec=${opts.sec}`, { waitUntil: 'load', timeout: 90000 });
         rec.gpu = await page.evaluate(() => {
             const gl = document.createElement('canvas').getContext('webgl2');
             const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
@@ -417,6 +423,9 @@ try {
         let rec = await runGroup(g, 'r3d');
         if (rec.failed && !rec.bench) { console.log(`[gate] ${g.id}: ${rec.failed}; retrying once`); rec = await runGroup(g, 'r3d'); }
         const { checks, metrics } = judge(g, rec, oldRec);
+        const shipped = await runGroup(g, 'r3d-shipped');
+        const sc = shipped.bench && shipped.bench.drawCalls;
+        checks.push({ name: 'draw calls as shipped (info, not judged)', status: 'INFO', detail: sc ? `median ${sc.median}, max ${sc.max} with obstacle models and ground cover on (judged run pins ${JUDGED_PIN})` : `no samples: ${shipped.failed}` });
         const failed = checks.filter((c) => c.status === 'FAIL');
         if (failed.length) anyFail = true;
         console.log(`\n== ${g.id} (${g.units} units, old+new, ${opts.gpu === 'high' ? 'high-performance' : 'low-power'} GPU, warm ${opts.warm} s, measure ${opts.sec} s, ${rec.wallS} s wall; other jobs may have been running on this machine, so absolute FPS is noisy; the ratio is measured in the same run)`);
