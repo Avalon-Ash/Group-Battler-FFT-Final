@@ -1,6 +1,6 @@
 # 交接
 
-> 更新 2026-12-09 凌晨。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-09 清晨（last-mile 第三棒）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 12-05 前的完整交接：文件分支版 [archive/HANDOFF-2026-12-05-bridge.md](archive/HANDOFF-2026-12-05-bridge.md)（最新）、程式分支版 [archive/HANDOFF-2026-12-05.md](archive/HANDOFF-2026-12-05.md)（較舊）。
 
 ## 0. 下一棒從這裡開始（12-09 凌晨，last-mile 線）
@@ -9,7 +9,8 @@
 - **已提交**（`feat/r3d-seams`）：包 0 `c6d7a425`、包 1 縮圈紅格薄底亮邊與格線壓暗 `02bb835c`、包 2 技能光不泛白 `560da0ef`、P1 開關 `01c731f8`（`?tonecurve=hue`）、包 3 降彩度 `22e21ed7`、包 4 沙漠石板與岩層 `6a9b7cb7`、r3d:shots 新紅修正 `c897a9bf`、**包 4a 地被層** `9fe3e7bd`（森林）＋`fde24f58`（沙漠）、樹冠兩階 `05d4c6dc`。對照板都在 `plans/render-arch/look/r14/`。
 - **包 4a 現況**：地被層五地形完成（森林 `4a7c8eae`＋減面 `5c01e8ce`，其餘四地形與森林三件順手修見最新 commit），五地形板 `plans/render-arch/look/r14/board_p4a_cover_5biomes.jpg` 已交上層主席。下一步：光（低環境光、技能焦痕）→ P2 等旗標 → 包 5～8。側面三區已做（`cd6a4ca9`、虛空改直柱 `920bd91c`；板 `plans/render-arch/look/r14/board_b2_side_zones.jpg`、`board_b2_void_columns.jpg`），上層主席已過。截圖工具 `tools/ui-e2e/out/lm/shot.mjs` 會印 cover 資訊與 tris／calls（`ZOOM=2.2` 拉近、`EXTRA=` 附參數）；地被素材重烘 `python -I tools/assets/bake_ground_cover.py [--decimate]`。12-09 有一輪 `npm test` 1 項失敗沒抓到名字（之後兩輪全過，不追）。
 - **上層主席 12-09 合併裁定**：包 1 可讀性過；包 4 沙漠樣張過（當底層），其餘地形的石板與側面排到地被層之後、改用三區做法一起做。地被層補做：中央戰鬥區不清空（放不高過腳踝的貼地草花，目前 `MAP_GENERATION.CLEAR_CENTER_RADIUS` 內為 0）；冰原、熔岩、虛空改用主題小物（冰原霜草、冰晶芽、雪堆；熔岩焦枝、餘燼石、黑曜碎片；虛空發光菌、符文碎片、晶芽；缺的用 Blender 程序生成，離線烘焙可派 Sonnet medium），熔岩多幾次繪製可接受；森林補蕨、白花簇、蘑菇。
-- **下一步（last-mile §6 順序）**：① 回包 2：A4「平時環境光再低一階、單位光池與技能光當主光」＋技能結束後地面焦痕（不多繪製）② B2 側面三區分法（稜角石、頂緣草唇、中段砌石，全在側面片段著色器）、沙漠樣張套其餘地形 ③ 提案 P2～P7 做成預設關的網址旗標＋對照板 ④ 包 5～7（三小件、島底與液面參考 Kindle 水切面、頓挫）⑤ 包 8：重跑盲評（Sonnet＋agy Neon high）、render-verify、ios:sim、perf:guard、r3d:shots、r3d:load-check。
+- **12-09 第三棒（Opus 主席）做完步驟 1、2**：① A4 低環境光＋技能焦痕 `c2036508`（`?light=low`，預設關；板 `plans/render-arch/look/r14/board_a4_low_ambient.jpg`；倍率 `R3D_LIGHT_MOOD`、焦痕 `R3D_SCORCH`，探針 `__R3D__.info().scorch`；焦痕在持續施法的畫面裡被光池蓋住、不顯眼）② 提案旗標 `3cde9107`（`?cam=close`、`?tilt=1`、`?fall=1`、`?dots=1`，全部預設關；板 `board_p2_p7_flags.jpg`）。兩則都已傳上層主席。截圖工具 `shot.mjs` 多了 `DIRECTOR=1`（開導播、不鎖鏡頭）與焦痕讀數；五地形開關一次跑完用 `tools/ui-e2e/out/lm/run_low.sh`。
+- **下一步（從這裡接）**：③ 包 5～7（三小件：B3 已被地被層取代可略、B5 障礙物發光脈動、C2 換場佈景淡入與模型投影挖洞；包 6 島底與液面參考 Kindle 水切面；包 7 頓挫：查最重回放的 100 ms 單幀，開門前預載與暖機已有）④ 包 8：重跑盲評（Sonnet＋agy Neon high，題目 `tools/ui-e2e/out/deliver/review-prompt.md`）、render-verify、ios:sim、perf:guard、r3d:shots、r3d:load-check。新加的旗標都在建構時建好材質，包 8 的 `r3d:load-check` 要確認開旗標時開門後沒有新編的著色器（沒量過）。
 - **量測紀律**：每包只跑一次 lint、test、build、`runtime-smoke --query=r3d=1`＋一張對照板；重量測只在包 8。跑重量測時不能改原始碼（Vite 熱重載會讓結果全 0）。
 - **截圖工具（不進版控）**：`tools/ui-e2e/out/lm/shot.mjs <地形> <tick> r3d`（TAG、EXTRA＝附加網址參數；一定在 repo 根目錄跑；tick 沙漠 397、森林 198、冰原 432、熔岩 163、虛空 311）、`board.py`、`kindle.mjs`（Kindle 可玩版要等約 45 秒才載完）。帶參考圖的森林板在 `tools/ui-e2e/out/lm/board_p4a_forest_with_ref.jpg`。
 - **上一棒（fft-anchor 交付）**：Cloud Run 00024（`15951ed0`）、同回放網址 `/?r3d=1&replay=deliver-<地形>.json`、交付盲評沒過關（色調 3.5、主從 2.5、細節 2.5、體積 4）。細節見 `git show 15951ed0` 與 [交付對照板](plans/render-arch/look/r13/board_deliver_2d3d.jpg)。
@@ -46,6 +47,7 @@
 - 沙漠岩柱影子：12-03 同意先不加，等手機測完再談。
 - last-mile 提案（上層主席與前一棒都建議採用，預設關，等使用者選）：P1 色調曲線保色相 `?tonecurve=hue`、P2 鏡頭拉近（旗標 `?cam=close` 還沒做，交給既有導播鏡頭），板 `plans/render-arch/look/r14/board_p2_proposals.jpg`。P3 墨線、P4 不做（上層主席 12-09 裁定）。
 - last-mile 代做的決定（使用者離線，上層主席授權）：① 包 1 縮圈紅格與格線壓暗、包 2 地面保色相壓縮、包 3 降彩度、包 4 沙漠石板，退回各自 `git revert`；② 地被層森林第三版：Quaternius CC0 模型（短草、細草、高草、苜蓿、兩種花簇、蕨、菇、卵石）烘成 `public/assets/cover3d/`（葉片圖集＋alphaTest），每種一個 InstancedMesh、世界雜訊成片、全場約 2800 株；草量讓格頂往綠拉、格線淡化（`RIM_FADE`）；第二版的程序造形已刪（`?cover=0` 回精靈；退回 `git revert` 該 commit）；③ 樹冠兩階受光（`R3D_OBSTACLE.CEL`，造形表拿掉 `cel` 即關）；④ 地被層套到五個地形（12-09，上層主席同意）：沙漠乾草叢仙人掌碎石、冰原霜草冰晶雪堆、熔岩焦草焦枝餘燼石黑曜碎片、虛空暗紫草發光菌符文片晶芽；r3d:shots 釘 `cover=0`；手機（`pointer: coarse`）候選點減半；調整在 `R3D_GROUND_COVER.BIOMES`，單一地形拿掉登記即回精靈；⑤ 熔岩格線為過檢查略回亮（`rimGlow` 0.4、裂紋 `6e260a`，`c897a9bf`）；⑥ 側面三區（B2）：頂緣唇、轉角隅石、中段砌石，五地形各一組 `R3D_SIDE_ZONES`（熔岩玄武岩柱、虛空石板縫微光），`?sides=0` 關、退回 `git revert` 該 commit；側面變暗可能讓 r3d:shots 側面最暗值紅，包 8 量。
+- last-mile 第三棒代做（預設關，等使用者選）：⑦ `?light=low` 低環境光（半球 ×0.35、補光 ×0.3、主光 ×0.7）＋焦痕，上層主席與主席建議採用，關掉＝不帶參數；⑧ P2 `?cam=close`、P5 `?tilt=1`、P6 `?fall=1`、P7 `?dots=1`，主席建議先給使用者看 P2，P5 配 P2 用，P6、P7 是口味。退回各自 `git revert c2036508`／`3cde9107`。
 - [行為樹編輯器 G5](plans/optimization-2026-11.md#g5-行為編輯器)：12-08 已答（手動模式要復原按鈕、突進落點算瞬移），見待辦。
 
 ### 尚未回饋的實機確認
