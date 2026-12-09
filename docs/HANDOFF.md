@@ -34,7 +34,7 @@
 - **fx-tone（特效亮部保色相）**：P1 沒過停下條件（光暈彩度只往 2D 靠 0.013，門檻 0.03；最重回放每幀多畫平均 136 次）。12-05 外部整頓把它提交成 `1ac728a8`；使用者 12-05 決定**留程式、預設關**（`?fxtone=1` 開）。`npm run r3d:fxtone-check` 因此照實紅在彩度那一項。[開案書 §11](plans/render-arch/fx-tone.md)
 - **光影差距的結論（12-04）**：中央 3D 比 2D 亮約 16、彩度低約 0.1，近白反而比 2D 少；不是哪一類特效的問題。00020 對照板上差距在地面偏黃偏亮偏平、技能光沒染到地面。[對照板](plans/render-arch/look/r12/board_fxtone_center.jpg)
 - **12-05 量過**：材質沒有 2K（單位圖集 512，只有桌機陰影圖 2048）。最重回放內顯 45 秒約 86～90 FPS，有 100 ms 以上的單幀頓挫；量測窗內貼圖首次上傳 92～103 次是嫌疑，未證實。
-- **`main`**：12-09 併入 `origin/main`（README `703d9d77`）與 3D 線；合併後 lint、`npm test` 2132 項、build、`runtime-smoke`（2D 與 `r3d=1`）、`perf:guard`、`perf:fidelity`（含打光組）全綠；`e2e:ui` 377 過、1 項是 main 11-29 起就有的 touchmove console 警告（已知）。推送與 Cloud Run 部署結果見下一次更新。
+- **`main`**：12-09 併入 `origin/main`（README `703d9d77`）與 3D 線；合併後 lint、`npm test` 2132 項、build、`runtime-smoke`（2D 與 `r3d=1`）、`perf:guard`、`perf:fidelity`（含打光組）全綠；`e2e:ui` 377 過、1 項是 main 11-29 起就有的 touchmove console 警告（已知）。3D 旗標後面另有合併前就紅的 `r3d:capture-check`（OVERLAY 缺、純色數不符，seams `a3a15d07` 上同樣紅）。12-09 已 push `main` 並部署 Cloud Run（revision 與網址記在 `feat/dual-pipeline` 的交接）。
 - **12-05 外部整頓**（[說明](plans/cleanup-rationale-2026-12-05.md)，主席已審）：未提交的實驗存成 `exp/r3d-direct`、`exp/r3d-floor`、`exp/r3d-nostencil`，相關工作樹已拆；`_wt_r3d_upload`、`_wt_r3d_seams` 也已刪。拿掉 hook 的 `requireRenderSpec` 硬擋（它誤擋非渲染派工；座標協議的要求仍在 `CLAUDE.md` 與 `AGENTS.md`），`DocDrift` 排除 `docs/archive/`、拿掉方框檔頭名稱檢查。
 - **工具遺失**：12-04 量測用的 `board6.mjs`、`split.py`、`unitstat2.py`、`aces.py` 原本在已拆的工作樹 `tools/ui-e2e/out/`，沒有副本；下週只補最小夠用的並排與頓挫取證（同回放 2D／3D 並排、單幀時間），不重建拆解式量測框架；`board6` 有載入競態，借用前要先修。
 - **額度**：12-06 週額度已重設（週 0%、Fable 0%）。
