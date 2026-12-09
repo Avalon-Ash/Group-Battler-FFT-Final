@@ -31,22 +31,24 @@
 // ║  被模型擋住的單位：模型寫深度，單位剪影（UnitXray）的反向  ║
 // ║  深度測試直接生效；頭肩範圍內擋在前面的模型片段丟掉        ║
 // ║  （局部淡出，RevealZones，和精靈版同式；syncReveal 每幀    ║
-// ║  收 Render3D 的範圍）。投影不挖洞。                        ║
+// ║  收 Render3D 的範圍）。投影用 customDepthMaterial 跟著挖   ║
+// ║  （同一段 patchReveal）。                                  ║
 // ║  [ARCH] 發光：模型檔的 _GLOW（每頂點 0～1；黑曜柱的熔岩裂 ║
 // ║  縫與底帶、虛空石碑的紋路與符文環、冰晶整體微亮）在共用材  ║
 // ║  質裡加進自發光（× 底色 × R3D_OBSTACLE.GLOW_STRENGTH），   ║
 // ║  沒有 _GLOW 的檔全 0；仍是一支著色器。發光的面不壓暗。     ║
-// ║  未做：發光的明暗脈動（舊精靈 OBSTACLE_SPRITE.ANIM）。     ║
+// ║  脈動照舊精靈 OBSTACLE_SPRITE.ANIM（glow 類的週期與振幅， ║
+// ║  每頂點屬性 glowPulse），時鐘 setTime（畫面時間）。        ║
 // ║  [ARCH] 額外的 instance（setExtras；S4 島緣佈景 SetDress   ║
 // ║  給的）：位置、朝向、大小已是場景座標，照樣擺進同一批     ║
 // ║  InstancedMesh，不讀 op、不沉不歪、不墊碎石墩。            ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Mesh } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshDepthMaterial, MeshLambertMaterial, Quaternion, RGBADepthPacking, Vector3, type Mesh, type WebGLProgramParametersWithUniforms } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BLOCK_HEIGHT, HEX_SIZE } from '../../../../constants';
+import { BLOCK_HEIGHT, HEX_SIZE, OBSTACLE_SPRITE } from '../../../../constants';
 import { R3D_BRIDGE, R3D_OBSTACLE, R3D_UNIT, type R3dObstacleShape, type R3dObstacleSpec } from '../../../../constants/render3d';
 import { floatXorHash2 } from '../../../math/hash';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
@@ -77,6 +79,22 @@ const GLOW_ATTRIBUTE = 'glow';
 const GLOW_SOURCE_ATTRIBUTE = '_glow';
 /** 每頂點 0／1：這個模型要不要兩階受光（R3D_OBSTACLE.CEL） */
 const CEL_ATTRIBUTE = 'cel';
+/** 每頂點的發光脈動（角頻率 rad/s、振幅）：沒有脈動的檔是 (0, 0) */
+const PULSE_ATTRIBUTE = 'glowPulse';
+
+/**
+ * 發光脈動照舊精靈的正本（OBSTACLE_SPRITE.ANIM 的 glow 類：週期、振幅），依造形表把模型檔對到障礙物種類。
+ * 發光量在 [1 − 振幅, 1] 之間起伏。
+ */
+const PULSE_BY_FILE: ReadonlyMap<string, { omega: number; amp: number }> = (() => {
+    const out = new Map<string, { omega: number; amp: number }>();
+    for (const [type, spec] of Object.entries(R3D_OBSTACLE.MODELS)) {
+        const anim = OBSTACLE_SPRITE.ANIM[type];
+        if (anim?.kind !== 'glow') continue;
+        for (const shape of specShapes(spec)) out.set(shape.file, { omega: (Math.PI * 2) / anim.period, amp: anim.amp });
+    }
+    return out;
+})();
 
 /**
  * 不屬於任何一格的額外 instance（場景座標）：height＝立起來的高度；half＝水平半寬［模型 x, 模型 z］，null＝照模型原比例。
@@ -129,30 +147,20 @@ interface RevealUniforms {
     revealGroundZ: { value: number[] };
 }
 
+const f = (n: number): string => n.toFixed(GLSL_DECIMALS);
+
 /**
- * 障礙物共用的材質：平面著色、頂點色。
- * 發光：發光量 × 底色（含 instance 顏色）× GLOW_STRENGTH 加進自發光，不吃光照。
- * 局部淡出（RenderSpec §15，和精靈版 bridgeShader 同一條式子、同一組常數）：片段的 2D 世界座標在某隻單位的頭肩橢圓內，
- * 而且這個障礙物的地面線（instance 原點的場景 Z）比單位的地面線靠鏡頭 REVEAL_FRONT_MARGIN 以上，淡出係數低於
- * OBSTACLE_ALPHA_CUT 的片段整個丟掉（模型不透明，不做半透明那一圈）。
+ * 局部淡出的那一段（主材質與投影用的深度材質共用：模型被挖掉的地方，影子也一起挖掉）。
+ * vertexExtra 插在 begin_vertex 之後（主材質放發光與兩階受光的 varying）。
  */
-function obstacleMaterial(reveal: RevealUniforms): MeshLambertMaterial {
-    const material = new MeshLambertMaterial({ flatShading: true, vertexColors: true });
+function patchReveal(shader: WebGLProgramParametersWithUniforms, reveal: RevealUniforms, vertexExtra: string): void {
     const drawn = WorldSpace.drawnFromScene();
-    const cel = R3D_OBSTACLE.CEL;
-    const f = (n: number): string => n.toFixed(GLSL_DECIMALS);
-    material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, reveal);
-        shader.vertexShader = `attribute float ${GLOW_ATTRIBUTE};
-attribute float ${CEL_ATTRIBUTE};
-varying float vObstacleGlow;
-varying float vObstacleCel;
-varying vec2 vRevealWorld;
+    Object.assign(shader.uniforms, reveal);
+    shader.vertexShader = `varying vec2 vRevealWorld;
 varying float vRevealGroundZ;
 ${shader.vertexShader}`
-            .replace('#include <begin_vertex>', `#include <begin_vertex>
-vObstacleGlow = ${GLOW_ATTRIBUTE};
-vObstacleCel = ${CEL_ATTRIBUTE};
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+${vertexExtra}
 #ifdef USE_INSTANCING
 vec4 revealAt = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
 vRevealGroundZ = (modelMatrix * instanceMatrix[3]).z;
@@ -161,15 +169,13 @@ vec4 revealAt = modelMatrix * vec4(transformed, 1.0);
 vRevealGroundZ = modelMatrix[3].z;
 #endif
 vRevealWorld = vec2(revealAt.x * ${f(drawn.perUnit)}, revealAt.z * ${f(drawn.yPerZ)} - revealAt.y * ${f(drawn.yPerY)});`);
-        shader.fragmentShader = `varying float vObstacleGlow;
-varying float vObstacleCel;
-varying vec2 vRevealWorld;
+    shader.fragmentShader = `varying vec2 vRevealWorld;
 varying float vRevealGroundZ;
 uniform int revealCount;
 uniform vec4 revealZones[${R3D_UNIT.REVEAL_MAX_ZONES}];
 uniform float revealGroundZ[${R3D_UNIT.REVEAL_MAX_ZONES}];
 ${shader.fragmentShader}`
-            .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 float revealFade = 1.0;
 for (int i = 0; i < ${R3D_UNIT.REVEAL_MAX_ZONES}; i++) {
     if (i >= revealCount) break;
@@ -178,7 +184,48 @@ for (int i = 0; i < ${R3D_UNIT.REVEAL_MAX_ZONES}; i++) {
     float inFront = step(revealGroundZ[i] + ${f(REVEAL_FRONT_MARGIN)}, vRevealGroundZ);
     revealFade = min(revealFade, mix(1.0, ${f(REVEAL_MIN_OPACITY)}, inside * inFront));
 }
-if (revealFade < ${f(R3D_BRIDGE.OBSTACLE_ALPHA_CUT)}) discard;`)
+if (revealFade < ${f(R3D_BRIDGE.OBSTACLE_ALPHA_CUT)}) discard;`);
+}
+
+/** 投影用的深度材質（主光的陰影圖那一趟）：和主材質同一段局部淡出 */
+function obstacleDepthMaterial(reveal: RevealUniforms): MeshDepthMaterial {
+    const material = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+    material.onBeforeCompile = (shader) => patchReveal(shader, reveal, '');
+    return material;
+}
+
+/**
+ * 障礙物共用的材質：平面著色、頂點色。
+ * 發光：發光量 × 脈動 × 底色（含 instance 顏色）× GLOW_STRENGTH 加進自發光，不吃光照。脈動照 PULSE_BY_FILE，
+ * 時間是 uObstacleTime（畫面時間），相位由 instance 位置雜湊。
+ * 局部淡出（RenderSpec §15，和精靈版 bridgeShader 同一條式子、同一組常數）：片段的 2D 世界座標在某隻單位的頭肩橢圓內，
+ * 而且這個障礙物的地面線（instance 原點的場景 Z）比單位的地面線靠鏡頭 REVEAL_FRONT_MARGIN 以上，淡出係數低於
+ * OBSTACLE_ALPHA_CUT 的片段整個丟掉（模型不透明，不做半透明那一圈）；投影由 obstacleDepthMaterial 跟著挖。
+ */
+function obstacleMaterial(reveal: RevealUniforms, time: { value: number }): MeshLambertMaterial {
+    const material = new MeshLambertMaterial({ flatShading: true, vertexColors: true });
+    const cel = R3D_OBSTACLE.CEL;
+    material.onBeforeCompile = (shader) => {
+        shader.uniforms.uObstacleTime = time;
+        shader.vertexShader = `attribute float ${GLOW_ATTRIBUTE};
+attribute float ${CEL_ATTRIBUTE};
+attribute vec2 ${PULSE_ATTRIBUTE};
+uniform float uObstacleTime;
+varying float vObstacleGlow;
+varying float vObstacleCel;
+${shader.vertexShader}`;
+        shader.fragmentShader = `varying float vObstacleGlow;
+varying float vObstacleCel;
+${shader.fragmentShader}`;
+        patchReveal(shader, reveal, `#ifdef USE_INSTANCING
+vec2 pulseAt = (modelMatrix * instanceMatrix[3]).xz;
+#else
+vec2 pulseAt = modelMatrix[3].xz;
+#endif
+float pulsePhase = fract(sin(dot(pulseAt, vec2(12.9898, 78.233))) * 43758.5453) * ${f(Math.PI * 2)};
+vObstacleGlow = ${GLOW_ATTRIBUTE} * (1.0 - ${PULSE_ATTRIBUTE}.y * (0.5 - 0.5 * sin(uObstacleTime * ${PULSE_ATTRIBUTE}.x + pulsePhase)));
+vObstacleCel = ${CEL_ATTRIBUTE};`);
+        shader.fragmentShader = shader.fragmentShader
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += diffuseColor.rgb * vObstacleGlow * ${f(R3D_OBSTACLE.GLOW_STRENGTH)};`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -212,7 +259,10 @@ export class ObstacleLayer {
         const none = new RevealZones();
         return { revealCount: { value: 0 }, revealZones: { value: none.ellipses }, revealGroundZ: { value: none.groundZ } };
     })();
-    private readonly material = obstacleMaterial(this.revealUniforms);
+    /** 發光脈動的時間（畫面時間，秒；setTime 每幀寫） */
+    private readonly time = { value: 0 };
+    private readonly material = obstacleMaterial(this.revealUniforms, this.time);
+    private readonly depthMaterial = obstacleDepthMaterial(this.revealUniforms);
     private readonly models = new Map<string, Model>();
     /** 檔名 → 載入結束（成功或失敗都 resolve；閘門只等結束） */
     private readonly requested = new Map<string, Promise<void>>();
@@ -280,6 +330,7 @@ export class ObstacleLayer {
         const first = this.models.values().next();
         if (!this.enabled || first.done) return null;
         const mesh = new InstancedMesh(first.value.mesh.geometry, this.material, 1);
+        mesh.customDepthMaterial = this.depthMaterial;
         mesh.setColorAt(0, this.tint.setScalar(1));
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -312,7 +363,7 @@ export class ObstacleLayer {
             this.loader.load(
                 `${import.meta.env.BASE_URL}${R3D_OBSTACLE.DIR}${file}`,
                 (gltf) => {
-                    this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1, shape.cel === true);
+                    this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1, shape.cel === true, PULSE_BY_FILE.get(file));
                     resolve();
                 },
                 undefined,
@@ -324,7 +375,7 @@ export class ObstacleLayer {
         }));
     }
 
-    private accept(file: string, gltf: GLTF, paint: boolean, chroma: number, cel: boolean): void {
+    private accept(file: string, gltf: GLTF, paint: boolean, chroma: number, cel: boolean, pulse: { omega: number; amp: number } | undefined): void {
         gltf.scene.updateMatrixWorld(true);
         const parts: BufferGeometry[] = [];
         gltf.scene.traverse((o) => {
@@ -351,6 +402,9 @@ export class ObstacleLayer {
             if (ownGlow) for (let v = 0; v < glow.length; v++) glow[v] = ownGlow.getX(v);
             g.setAttribute(GLOW_ATTRIBUTE, new BufferAttribute(glow, 1));
             g.setAttribute(CEL_ATTRIBUTE, new BufferAttribute(new Float32Array(glow.length).fill(cel ? 1 : 0), 1));
+            const pulseAttr = new Float32Array(glow.length * 2);
+            if (pulse) for (let v = 0; v < glow.length; v++) { pulseAttr[v * 2] = pulse.omega; pulseAttr[v * 2 + 1] = pulse.amp; }
+            g.setAttribute(PULSE_ATTRIBUTE, new BufferAttribute(pulseAttr, 2));
             parts.push(g);
         });
         const model = parts.length ? normalise(parts) : null;
@@ -373,6 +427,7 @@ export class ObstacleLayer {
 
     private build(geometry: BufferGeometry, capacity: number): InstancedMesh {
         const mesh = new InstancedMesh(geometry, this.material, capacity);
+        mesh.customDepthMaterial = this.depthMaterial;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.frustumCulled = false;
@@ -466,6 +521,11 @@ export class ObstacleLayer {
         }
     }
 
+    /** 發光脈動的時鐘（畫面時間，秒；暫停時照跳，和落瀑一樣） */
+    public setTime(timeSec: number): void {
+        this.time.value = timeSec;
+    }
+
     /** 這一幀的局部淡出範圍（UnitLayer.sync 填完之後呼叫；沒有範圍＝個數 0，模型完整） */
     public syncReveal(zones: RevealZones): void {
         this.revealUniforms.revealCount.value = zones.count;
@@ -490,5 +550,6 @@ export class ObstacleLayer {
         this.ledger?.remove(OBSTACLE_LEDGER_OWNER, this.ledgerBytes);
         this.ledgerBytes = 0;
         this.material.dispose();
+        this.depthMaterial.dispose();
     }
 }

@@ -11,6 +11,8 @@
 // ║  [ARCH] 落瀑的沙條是同一份陣列尾端的幾個 instance：每幀    ║
 // ║  只改它們的位置與大小（setDressPlan.fallStreak，吃畫面時   ║
 // ║  間，暫停時照流），不換陣列、不留跨幀狀態。                ║
+// ║  [ARCH] 換場長出（GROW_S）：重算後每幀把靜態那幾塊的高度與 ║
+// ║  半寬從原大小乘緩出係數，長完就不再改；同一份陣列。        ║
 // ║  [ARCH] 本檔不持有模型、材質或網格：畫在 ObstacleLayer     ║
 // ║  （同一批模型檔、同一支著色器，不加繪製次數）。            ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -27,6 +29,8 @@ import { captureSetDressSite, fallStreak, planSetDress, type FallStreak, type Se
 type SetDressSource = SetDressMap & Pick<MapSystem, 'generation'>;
 /** 每幀會改位置與大小的 instance（落瀑的沙條） */
 type MovingExtra = ObstacleExtra & { half: [number, number] };
+/** 換場時長出來的 instance：原大小記在 rest */
+type GrowingExtra = ObstacleExtra & { half: [number, number] | null; rest: { height: number; half: [number, number] | null } };
 
 const NONE: readonly ObstacleExtra[] = [];
 const UP = new Vector3(0, 1, 0);
@@ -43,6 +47,9 @@ export class SetDress {
     private placement: SetDressPlacement | null = null;
     private fall: SetDressFall | null = null;
     private streaks: MovingExtra[] = [];
+    private growing: GrowingExtra[] = [];
+    /** 開始長的畫面時間；null＝重算後還沒過第一幀，NaN＝長完了 */
+    private growFrom: number | null = null;
     private readonly streak: FallStreak = { aside: 0, top: 0, bottom: 0, width: 1 };
     private readonly tone = new Color();
 
@@ -61,6 +68,7 @@ export class SetDress {
             this.rebuild(biome, map, mapConfig, placement);
         }
         this.flow(timeSec);
+        this.grow(timeSec);
         return this.extras;
     }
 
@@ -71,6 +79,8 @@ export class SetDress {
     private rebuild(biome: TerrainAmbienceBiome, map: SetDressSource, mapConfig: MapConfig, placement: SetDressPlacement): void {
         this.fall = null;
         this.streaks = [];
+        this.growing = [];
+        this.growFrom = null;
         const site = captureSetDressSite(map, mapConfig);
         if (!site) {
             this.extras = NONE;
@@ -79,17 +89,22 @@ export class SetDress {
         const plan = planSetDress(biome, site, placement);
         const yaw = new Quaternion();
         const turn = new Quaternion();
-        const extras = plan.placed.map(({ piece, x, y, heightPx }): ObstacleExtra => {
+        const extras: ObstacleExtra[] = plan.placed.map(({ piece, x, y, heightPx }): GrowingExtra => {
             // 模型的 x 軸＝畫面的左右，再繞直立軸轉 piece.turn；歪與顛倒都繞左右那個軸
             yaw.setFromAxisAngle(UP, piece.turn ?? 0);
             turn.setFromAxisAngle(ALONG, (piece.flip ? Math.PI : 0) + (piece.lean ?? 0));
-            return {
+            const height = WorldSpace.heightLength(piece.h);
+            const half: [number, number] | null = piece.half ? [WorldSpace.groundLength(piece.half[0]), WorldSpace.groundLength(piece.half[1])] : null;
+            const growing: GrowingExtra = {
                 shape: { file: piece.file, heightPx: piece.h, color: this.toned(piece.color), ...(piece.paint ? { paint: true as const } : {}) },
                 position: WorldSpace.fromUnprojected(x, y, heightPx, new Vector3()),
                 rotation: yaw.clone().multiply(turn),
-                height: WorldSpace.heightLength(piece.h),
-                half: piece.half ? [WorldSpace.groundLength(piece.half[0]), WorldSpace.groundLength(piece.half[1])] : null,
+                height,
+                half: half ? [half[0], half[1]] : null,
+                rest: { height, half },
             };
+            this.growing.push(growing);
+            return growing;
         });
         const fall = plan.fall;
         if (fall) {
@@ -117,6 +132,22 @@ export class SetDress {
             this.fall = fall;
         }
         this.extras = extras;
+    }
+
+    /** 換場長出：靜態那幾塊乘緩出係數（落瀑的沙條由 flow 管，不在這裡） */
+    private grow(timeSec: number): void {
+        if (Number.isNaN(this.growFrom)) return;
+        if (this.growFrom === null) this.growFrom = timeSec;
+        const k = Math.min(1, Math.max(0, (timeSec - this.growFrom) / R3D_SETDRESS.GROW_S));
+        const e = 1 - (1 - k) ** 3;
+        for (const g of this.growing) {
+            g.height = g.rest.height * e;
+            if (g.half && g.rest.half) {
+                g.half[0] = g.rest.half[0] * e;
+                g.half[1] = g.rest.half[1] * e;
+            }
+        }
+        if (k >= 1) this.growFrom = NaN;
     }
 
     /** 落瀑的沙條這一刻在哪（只改既有 instance 的位置與大小） */

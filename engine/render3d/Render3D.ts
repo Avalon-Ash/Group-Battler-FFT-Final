@@ -539,6 +539,7 @@ export class Render3D {
         this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
         this.ambientFall?.sync(engine.currentScene.textureType, this.terrain.center, this.terrain.radius, realTime);
         this.obstacleModels.setExtras(this.setDress.sync(engine.currentScene.textureType, engine.map, engine.mapConfig, lH > lW ? 'BACK_BEHIND' : 'BACK_SIDE', realTime));
+        this.obstacleModels.setTime(realTime);
         this.obstacleModels.sync(pipeline.worldOps, engine.mapConfig, engine.map);
         this.reveal.begin();
         this.revealInput.centerX = center.x;
