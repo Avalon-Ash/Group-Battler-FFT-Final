@@ -40,7 +40,8 @@ const R3D = /(^|&)r3d=1(&|$)/.test(EXTRA_QUERY);
 /** 對位容許值（邏輯像素）：和 constants/render3d.ts 的 R3D_SPACE.K2_TOLERANCE_PX 同值 */
 const R3D_ALIGN_TOLERANCE_PX = 0.5;
 /** 對位檢查的頁面：寬高取奇數（主畫布的實體尺寸要取整）、裝置像素比 2、鏡頭縮放不是 1；gapOfSearch＝兩顆標記在畫面上至少隔幾個搜尋框半邊長（實體像素） */
-const R3D_ALIGN = { width: 901, height: 633, dpr: 2, touchDpr: 3, zoom: 1.37, panX: 37.5, panY: -21.25, marks: 7, stride: 3, searchPx: 40, gapOfSearch: 1.6, shrinkW: 641, shrinkH: 455, growW: 1103, growH: 771 };
+/** markerMinDiff：有球與沒球兩張截圖同一像素的 RGB 差總和超過這個才算球（場景本來的洋紅像素兩張都有） */
+const R3D_ALIGN = { markerMinDiff: 60, width: 901, height: 633, dpr: 2, touchDpr: 3, zoom: 1.37, panX: 37.5, panY: -21.25, marks: 7, stride: 3, searchPx: 40, gapOfSearch: 1.6, shrinkW: 641, shrinkH: 455, growW: 1103, growH: 771 };
 /** 改視窗尺寸後等版面與主畫布重設完成（毫秒；遊戲迴圈每秒才檢查一次解析度） */
 const R3D_RESIZE_WAIT_MS = 1500;
 /** 模擬 context 遺失後等多久再看（毫秒）；還原延遲是 R3D_STATS.LOSS_RESTORE_DELAY_MS（1000） */
@@ -137,6 +138,7 @@ async function checkAlignment(touch = false) {
                 if (points.length === cfg.marks) break;
             }
             window.__R3D__.setMarkers(points);
+            window.__smokeMarkers = points;
             const main = document.querySelector('canvas');
             // 截圖時只留 GL 畫布：2D 疊層與浮在畫面上的工具列都會蓋住標記
             const gl = main.parentElement.querySelectorAll('canvas')[1];
@@ -163,31 +165,48 @@ async function checkAlignment(touch = false) {
             };
         }, R3D_ALIGN);
         const shot = await page.screenshot();
+        // 再截一張沒有標記球的：場景裡本來就偏洋紅的像素（虛空的發光菌、紫色符文、脈動的障礙物光）兩張都有，
+        // 只算「有球那張是洋紅、而且和沒球那張不同」的像素，重心才不會被場景拉偏（12-09 偶發 0.8～3 px 的根因）
+        const markerPoints = await page.evaluate(async () => {
+            const kept = window.__smokeMarkers ?? null;
+            window.__R3D__.setMarkers([]);
+            const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+            await frame(); await frame();
+            return kept;
+        });
+        const shotBare = await page.screenshot();
+        if (markerPoints) await page.evaluate((pts) => window.__R3D__.setMarkers(pts), markerPoints);
         if (SAVE_SHOT) {
             mkdirSync(join(here, 'out'), { recursive: true });
             writeFileSync(join(here, 'out', `runtime-smoke-r3d-align-${label}.png`), shot);
         }
         // 在頁面裡解 PNG：每個預期點附近找洋紅像素（標記球）的重心
-        const found = await page.evaluate(async ({ b64, points, search }) => {
-            const blob = await (await fetch(`data:image/png;base64,${b64}`)).blob();
-            const bmp = await createImageBitmap(blob);
-            const c = document.createElement('canvas');
-            c.width = bmp.width; c.height = bmp.height;
-            const g = c.getContext('2d');
-            g.drawImage(bmp, 0, 0);
+        const found = await page.evaluate(async ({ b64, b64Bare, points, search, minDiff }) => {
+            const decode = async (data) => {
+                const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+                const c = document.createElement('canvas');
+                c.width = bmp.width; c.height = bmp.height;
+                const g = c.getContext('2d');
+                g.drawImage(bmp, 0, 0);
+                return { c, g };
+            };
+            const { c, g } = await decode(b64);
+            const bare = (await decode(b64Bare)).g;
             return points.map((p) => {
                 const x0 = Math.round(p.x) - search, y0 = Math.round(p.y) - search, size = search * 2 + 1;
                 if (x0 < 0 || y0 < 0 || x0 + size > c.width || y0 + size > c.height) return { skipped: true };
                 const d = g.getImageData(x0, y0, size, size).data;
+                const o = bare.getImageData(x0, y0, size, size).data;
                 let sx = 0, sy = 0, n = 0;
                 for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
                     const i = (y * size + x) * 4;
                     // 洋紅經色調映射後偏粉紫：紅、藍都明顯高於綠（地塊是綠的、影子是暗青的，都不符合）
-                    if (d[i] > 150 && d[i] - d[i + 1] > 50 && d[i + 2] - d[i + 1] > 50) { sx += x + 0.5; sy += y + 0.5; n++; }
+                    const changed = Math.abs(d[i] - o[i]) + Math.abs(d[i + 1] - o[i + 1]) + Math.abs(d[i + 2] - o[i + 2]) > minDiff;
+                    if (changed && d[i] > 150 && d[i] - d[i + 1] > 50 && d[i + 2] - d[i + 1] > 50) { sx += x + 0.5; sy += y + 0.5; n++; }
                 }
                 return n ? { err: Math.hypot(x0 + sx / n - p.x, y0 + sy / n - p.y), n } : { err: Infinity, n: 0 };
             });
-        }, { b64: shot.toString('base64'), points: expected.points, search: R3D_ALIGN.searchPx });
+        }, { b64: shot.toString('base64'), b64Bare: shotBare.toString('base64'), points: expected.points, search: R3D_ALIGN.searchPx, minDiff: R3D_ALIGN.markerMinDiff });
         await page.evaluate(() => { document.getElementById('r3d-probe-hide')?.remove(); });
         const measured = found.filter((f) => !f.skipped);
         const worst = Math.max(...measured.map((f) => f.err / expected.scale));
