@@ -211,6 +211,16 @@ export const R3D_TILE = {
     BASE_DEPTH: 2.4,
     /** 每格亮度雜訊的種子（engine/math/hash 的 floatXorHash2） */
     TOP_JITTER_SEED: 4177,
+    /**
+     * 島底收成鐘形（last-mile 包 6、fft-anchor 包 5）：柱深在 BASE_DEPTH 之外再加
+     * BELL_DEPTH × (1 − (格心離戰場中心 ÷ 戰場半徑)^BELL_POWER) × (1 − BELL_JITTER × 每格雜湊)，
+     * 中央最深、外圈趨近 0，島底成一層層往下收的岩錐。戰場中心與半徑＝TerrainMesh.measure。?bell=0 關。
+     */
+    BELL_QUERY_KEY: 'bell',
+    BELL_DEPTH: 16,
+    BELL_POWER: 1,
+    BELL_JITTER: 0.35,
+    BELL_SEED: 9157,
     /** instance 緩衝一次配幾根的倍數（格數變多時整批重建，不逐根長） */
     CAPACITY_STEP: 64,
     /**

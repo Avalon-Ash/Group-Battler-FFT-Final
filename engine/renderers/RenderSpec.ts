@@ -337,7 +337,7 @@ export class RenderSpec {
         s += "外觀（側面地層色帶、頂面程序圖樣、格間暗縫、側面保底亮度、頂面與格線的影內保底、冰原階緣霜、熔岩裂紋發光；TerrainShading；主光陰影的柔邊半徑 R3D_SHADOW.RADIUS*，只影響亮度）只在著色器裡，用世界座標與 instance 屬性取樣，不查貼圖、不改位置與排序；數值在群系表與 R3D_TILE。\n";
         s += "op.ty − 格心 py＝這一幀的螢幕位移（轉場落下、漂浮、崩塌掉落；往下為正）。WorldSpace.fromTileOp 把位移全部換成高度：場景高度＝op.th − 位移，地面位置（X、Z）不動，\n";
         s += "所以頂面投回螢幕＝(op.tx, op.ty − op.th)，和 TerrainRenderer.drawBlock 畫的頂面同一點、同一個時間點；別處不換算。\n";
-        s += "柱子是剛體：柱深＝op.th ＋ R3D_TILE.BASE_DEPTH，位移只平移整根。崩塌中的格（op.z＜0）照 RenderList.terrainFallFade 變暗（舊管線拿同一個值當 alpha），到 0 不畫。\n";
+        s += "柱子是剛體：柱深＝op.th ＋ R3D_TILE.BASE_DEPTH ＋ 島底鐘形（R3D_TILE.BELL_*，格心離戰場中心越近越深，只往下長、不動頂面），位移只平移整根。崩塌中的格（op.z＜0）照 RenderList.terrainFallFade 變暗（舊管線拿同一個值當 alpha），到 0 不畫。\n";
         s += "戰場範圍（主光的陰影相機）看 GridCache.tileList，不看這一幀畫了幾根。驗收：tests/Render3DTerrain.test.ts、tests/Render3DContract.test.ts（不查地形高度）。\n\n";
         s += "**地表小物件與紋路（G1）**：?decor=0 同時關閉配件與紋路。配件的小圖與擺放點讀 TERRAIN_AMBIENCE；R3D_DECOR_SCATTER 有登記的地形（目前沙漠，S1 群落與留白）由 GroundDecor.groundDecorField 依崖腳、鄰接障礙物、路邊與雜湊決定每格放幾個，中心留白（CLEAR_CENTER_RADIUS）、路格、障礙物格為 0，相鄰格的組一定不同；其餘地形沿用舊版的 variantFor 與 MATERIAL_CONFIG.terrain.grain.variants，每個變體一組。森林草叢、沙漠碎石、冰原碎冰、虛空碎塊用舊版同一批小圖（ObstacleSpriteStore.getFrame），每個是一片直立面，站在小圖下緣的地面線上（WorldSpace.fromUprightPlane），投回螢幕和舊版同一點；法線朝上。熔岩保留原有裂縫。\n";
         s += "整張地圖重建（map.generation）、換地形或圖集載好時重建目前地形的一個 InstancedMesh。配件頂點依格頂局部座標擺放，逐幀借用 TerrainMesh 已上傳的矩陣、顏色與每格畫哪一組的 aTileDecor（0＝不畫），跟著 TERRAIN op 漂浮、崩塌、轉場及淡出；只取矩陣的位移，不吃柱深縮放。路格與障礙格每幀即時寫成 0。\n";

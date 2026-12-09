@@ -13,7 +13,8 @@
 // ║  位移換成高度），所以和舊管線同一個時間點對得上；不查      ║
 // ║  地形高度、不呼叫漂浮函式（tests/Render3DContract、        ║
 // ║  CoordinateProtocol）。                                    ║
-// ║  [ARCH] 柱子是剛體：柱深＝op.th＋BASE_DEPTH，位移只平移。  ║
+// ║  [ARCH] 柱子是剛體：柱深＝op.th＋BASE_DEPTH＋島底鐘形      ║
+// ║  （bellDepth，格心離戰場中心越近越深），位移只平移。        ║
 // ║  崩塌中的格照 terrainFallFade（和舊管線同一條規則）變暗，  ║
 // ║  淡到 0 不畫。instance 數＝這一幀要畫的 TERRAIN op 數。    ║
 // ║  [ARCH] 配色不在這裡定：頂面、格線（倒角）、側面各一個     ║
@@ -195,6 +196,8 @@ export class TerrainMesh {
     private readonly shading = new TerrainShading(RIM_Y);
     /** 側面三區（?sides=0 關） */
     private sideZonesOn = true;
+    /** 島底收成鐘形（R3D_TILE.BELL_*；?bell=0 關） */
+    private bellOn = true;
     /** 單位腳前的光池（?pools=0 時 null，著色器迴圈數為 0） */
     private readonly pools: UnitPools | null;
     /** 特效光照在地面上（?fxpools=0 時 null，著色器迴圈數為 0） */
@@ -267,6 +270,7 @@ export class TerrainMesh {
         this.fxPools = new URLSearchParams(search).get(R3D_FX_POOLS.QUERY_KEY) === '0' ? null : new FxPools(R3D_EVENT_LIGHT.CANDIDATES_MAX);
         this.decor = !decorSource || new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor(decorSource);
         this.sideZonesOn = new URLSearchParams(search).get(R3D_SIDE_ZONES.QUERY_KEY) !== '0';
+        this.bellOn = new URLSearchParams(search).get(R3D_TILE.BELL_QUERY_KEY) !== '0';
         const mood = readLightMood(search);
         this.shading.setMood(mood);
         this.scorch = mood.SCORCH && this.fxPools ? new GroundScorch() : null;
@@ -492,7 +496,7 @@ export class TerrainMesh {
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, op.th, this.position);
             // 崩塌中的格不給地被層：小物件跟著那一格消失；回傳的是這格的草量（頂面往草色靠、格線淡化）
             const coverAmount = op.z >= 0 && this.cover ? this.cover.placeTile(tileKey(op.tq, op.tr), this.position) : 0;
-            this.scale.y = WorldSpace.heightLength(op.th) + R3D_TILE.BASE_DEPTH;
+            this.scale.y = WorldSpace.heightLength(op.th) + R3D_TILE.BASE_DEPTH + this.bellDepth(op.tq, op.tr);
             mesh.setMatrixAt(drawn, this.matrix.compose(this.position, this.rotation, this.scale));
             // 每格固定的亮度雜訊（−1～1 × 幅度）；同一格每幀同值
             const noise = (floatXorHash2(op.tq, op.tr, R3D_TILE.TOP_JITTER_SEED) * 2 - 1) * this.jitter;
@@ -575,6 +579,13 @@ export class TerrainMesh {
         // 柱子每幀會動，不維護包圍球；整片戰場本來就幾乎都在畫面裡
         this.mesh.frustumCulled = false;
         this.group.add(this.mesh);
+    }
+
+    /** 島底鐘形在這一格多出的柱深（this.position 已是格心；戰場範圍還沒量好時 0） */
+    private bellDepth(q: number, r: number): number {
+        if (!this.bellOn || this.radius <= 0) return 0;
+        const t = Math.min(1, Math.hypot(this.position.x - this.center.x, this.position.z - this.center.z) / this.radius);
+        return R3D_TILE.BELL_DEPTH * (1 - t ** R3D_TILE.BELL_POWER) * (1 - R3D_TILE.BELL_JITTER * floatXorHash2(q, r, R3D_TILE.BELL_SEED));
     }
 
     /** 戰場在地面上的範圍：格心的包圍盒中心，半徑取到最遠的格心再加一格 */

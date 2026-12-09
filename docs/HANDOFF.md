@@ -48,6 +48,7 @@
 - 沙漠岩柱影子：12-03 同意先不加，等手機測完再談。
 - last-mile 提案（上層主席與前一棒都建議採用，預設關，等使用者選）：P1 色調曲線保色相 `?tonecurve=hue`、P2 鏡頭拉近（旗標 `?cam=close` 還沒做，交給既有導播鏡頭），板 `plans/render-arch/look/r14/board_p2_proposals.jpg`。P3 墨線、P4 不做（上層主席 12-09 裁定）。
 - last-mile 代做的決定（使用者離線，上層主席授權）：① 包 1 縮圈紅格與格線壓暗、包 2 地面保色相壓縮、包 3 降彩度、包 4 沙漠石板，退回各自 `git revert`；② 地被層森林第三版：Quaternius CC0 模型（短草、細草、高草、苜蓿、兩種花簇、蕨、菇、卵石）烘成 `public/assets/cover3d/`（葉片圖集＋alphaTest），每種一個 InstancedMesh、世界雜訊成片、全場約 2800 株；草量讓格頂往綠拉、格線淡化（`RIM_FADE`）；第二版的程序造形已刪（`?cover=0` 回精靈；退回 `git revert` 該 commit）；③ 樹冠兩階受光（`R3D_OBSTACLE.CEL`，造形表拿掉 `cel` 即關）；④ 地被層套到五個地形（12-09，上層主席同意）：沙漠乾草叢仙人掌碎石、冰原霜草冰晶雪堆、熔岩焦草焦枝餘燼石黑曜碎片、虛空暗紫草發光菌符文片晶芽；r3d:shots 釘 `cover=0`；手機（`pointer: coarse`）候選點減半；調整在 `R3D_GROUND_COVER.BIOMES`，單一地形拿掉登記即回精靈；⑤ 熔岩格線為過檢查略回亮（`rimGlow` 0.4、裂紋 `6e260a`，`c897a9bf`）；⑥ 側面三區（B2）：頂緣唇、轉角隅石、中段砌石，五地形各一組 `R3D_SIDE_ZONES`（熔岩玄武岩柱、虛空石板縫微光），`?sides=0` 關、退回 `git revert` 該 commit；側面變暗可能讓 r3d:shots 側面最暗值紅，包 8 量。
+- last-mile 第四棒代做（預設開）：⑨ 包 5 障礙物發光脈動、投影跟著頭肩淡出挖洞、佈景換場長出（`dce1506b`）；⑩ 包 6 島底鐘形（中央柱深多 16、往外遞減，`?bell=0` 關；板 `board_p6_bell.jpg`）。退回各自 `git revert`。液面（Kindle 水切面）沒做，列提案：要新繪製與半透明著色器。
 - last-mile 第三棒代做（預設關，等使用者選）：⑦ `?light=low` 低環境光（半球 ×0.35、補光 ×0.3、主光 ×0.7）＋焦痕，上層主席與主席建議採用，關掉＝不帶參數；⑧ P2 `?cam=close`、P5 `?tilt=1`、P6 `?fall=1`、P7 `?dots=1`，主席建議先給使用者看 P2，P5 配 P2 用，P6、P7 是口味。退回各自 `git revert c2036508`／`3cde9107`。
 - [行為樹編輯器 G5](plans/optimization-2026-11.md#g5-行為編輯器)：12-08 已答（手動模式要復原按鈕、突進落點算瞬移），見待辦。
 
