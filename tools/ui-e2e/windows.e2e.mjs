@@ -1692,7 +1692,8 @@ const runDisplaySettingsSuite = async () => {
     ok('displaySettings: opens in showcase mode', (await rectOf(page, 'displaySettings')) !== null);
 
     const rows = await page.locator('[data-testid^="display-row-"]').count();
-    ok('displaySettings: one row per option (6)', rows === 6, `rows=${rows}`);
+    const optionCount = await page.evaluate(async () => (await import('/constants/displayOptions.ts')).DISPLAY_OPTION_KEYS.length);
+    ok(`displaySettings: one row per option (${optionCount})`, rows === optionCount, `rows=${rows}`);
 
     const r3dToggle = page.locator('[data-testid="display-toggle-renderer3d"]');
     ok('displaySettings: renderer row is enabled in 2.5D', await r3dToggle.isEnabled());

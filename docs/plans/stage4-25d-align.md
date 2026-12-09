@@ -1,0 +1,95 @@
+# 階段 4：2.5D 對齊 3D（甲＋乙）
+
+> 開案 2026-12-09，主席（Opus 5.5，`feat/dual-pipeline`）。依據：使用者 12-09「3D 完成後新的那些植被氛圍群島要在 2.5D 版重新烘焙也對齊，最後應該要有開關可切」「丙 不作 OK」；[ADR 0048](../adr/0048-dual-pipeline-coexistence.md)、[ADR 0049](../adr/0049-default-3d-and-display-options.md)；[待辦](../TODO.md#雙管線排程12-09-使用者決定) 階段 4 那一列。
+> 2.5D 打光不動（ADR 0048）。丙（低環境光、技能光染地面）不做。
+
+## 1. 目標
+
+使用者在畫面設定把 3D 關掉回 2.5D 時，看到的是「同一個島」：同樣的地面色調、同樣的夜空與漂浮群島、同樣的縮圈紅格、同樣的花草地被與島側三區、同樣的島底。差別只剩投影方式（2.5D 精靈 vs 3D 模型）、草不搖、沒有低環境光與技能光染地。
+
+## 2. 定標
+
+定標就是 **3D 的 `light=0` 畫面**（`?r3d=1&light=0`，12-09 第二輪可讀性之後）。不用預設的低環境光：丙不做，2.5D 沒有低環境光與技能光染地，地面明度對 `light=0` 才公平；三欄板的 3D 欄一律拍 `light=0`。不另找外部成品當目標：外部成品的定標已在 [fft-anchor](render-arch/fft-anchor.md) 與 [scene-design](render-arch/scene-design.md) 做過，3D 是那兩輪的結果。
+
+參考的做法（外部，只學方法）：
+
+| 來源 | 學什麼 | 不採用 |
+| :-- | :-- | :-- |
+| 《Into the Breach》等 2D 等距戰棋的「3D 預烘再貼 2D」管線（看圖推測：島側與地被是預算繪的圖塊） | 3D 模型在離線烘成固定視角的精靈，執行時只貼圖 | 每格一張完整預算繪地塊：我們的格子高度與鄰格組合太多，改成「地被零件精靈＋既有程序地塊」 |
+| 本專案 `tools/assets/blender/render_obstacle.py`（障礙物精靈就是這樣來的） | 同一套相機、光向、去背、打包流程 | — |
+
+### 評分錨點（看成品前定下，之後不改）
+
+板：同 tick、同鏡位，三欄＝2.5D 舊／2.5D 新／3D。評審只看 2.5D 新 對 3D 的「是不是同一個島」。
+
+| 分 | 長什麼樣子 |
+| :-- | :-- |
+| 1 | 一眼看出是不同地方：地面色相不同（例：2.5D 翠綠、3D 橄欖灰綠），背景一個有群島一個沒有 |
+| 2 | 色相接近但明度或彩度差一大截；地被或島側有一邊沒有 |
+| 3 | 遮住投影差異後像同一張場景設定；地被密度、島側分區看得出對應，但細看顏色或尺寸仍有一處明顯不同 |
+| 4 | 同一個島：地面、背景、紅格、地被、島側、島底都對得上，剩下的差異只有投影方式與材質細節 |
+| 5 | 不看單位的話分不出哪張是 2.5D |
+
+過關：兩位評審（Sonnet 子代理、agy Neon high `--mode plan`）取低分 ≥ 3，而且可讀性（單位、紅格、字）不低於 2.5D 舊版。
+
+## 3. 現況盤點（2.5D 與 3D 各自定義在哪）
+
+| 項目 | 3D | 2.5D |
+| :-- | :-- | :-- |
+| 地面色 | `constants/render3d.ts` `R3D_BIOMES`（tileTop、tileSide*、tilePattern、tileRim；材質色，受光後才是畫面色） | `constants/terrain.ts` `TERRAIN_THEMES`＋`TERRAIN_SKIN`（WebP 貼圖＋曝光倍率，`TerrainTextureStore`） |
+| 背景 | `R3D_BIOMES.background`＋`R3D_BACKDROP_COLORS`；`engine/render3d/scene/Backdrop3D.ts`（夜空、漂浮群島） | `data/scenes.ts` `SceneTheme`（background、horizon、fogColor、bgFeature）；`engine/renderers/background.ts` |
+| 縮圈紅格 | `R3D_WARNING_LOOK` | `constants/terrain.ts` `GRID_OVERLAY.WARNING` |
+| 地被 | `public/assets/cover3d/cover.glb`；`engine/render3d/scene/terrain/GroundDecor.ts`（`groundDecorPlacements`）；`R3D_GROUND_COVER`、`R3D_DECOR_SCATTER` | `TerrainRenderer.paintStaticDecor`、`TerrainLoopAtlas.bakeGrassDecor`（選圖規則各一份，見待辦「小物件後續」） |
+| 島側三區 | `R3D_SIDE_ZONES` | 沒有 |
+| 島底 | 3D 地形網格下緣 | 沒有 |
+
+## 4. 架構
+
+### 甲：3D 是正本，2.5D 由它導出
+
+- **3D 不動**：`R3D_BIOMES`、`R3D_BACKDROP_COLORS`、`R3D_WARNING_LOOK` 照舊是正本（剛定完調，不再碰）。不做「材質色＝畫面色 ÷ 受光係數」：ACES、曝光、暖日光配冷補光、頂面與側面受光不同，反推做不到 ±1 級，只會把同一批數字換地方寫。
+- **2.5D 的畫面色從 3D 取樣產生**：新增 `tools/render3d/sample-palette.mjs`，用 `?r3d=1&light=0` 開五個地形（藏單位、橋、地被），在固定格子的頂面中心、側面三區、格線、夜空三帶取樣，寫成生成檔 `data/terrain/biomePalette.generated.ts`（檔頭註明產生指令與 3D 提交；改了 3D 群系表就重跑，`tests/BiomePalette` 比對生成檔與群系表雜湊，不一致就紅）。
+- **2.5D 讀生成檔**：`TERRAIN_THEMES` 與 `SceneTheme` 的顏色欄位改讀它；地面貼圖改成「生成色填底＋貼圖只給細節」（`TerrainDetailLayer` 已有這條路），曝光倍率 `TERRAIN_SKIN.exposure` 改成「打光後頂面中心 luma 對到 3D 同點」的量測值。
+- 紅格：`GRID_OVERLAY.WARNING` 與 `R3D_WARNING_LOOK` 欄位相同，收成正本一份。
+- 背景：2.5D 的 `background.ts` 改畫正本的三色漸層；漂浮群島用 3D 的 Backdrop3D 離線拍成每地形一張圖（藏地形與單位，同相機），2.5D 當背景圖貼。`bgFeature`（光柱、極光…）保留或關掉由代表素材板決定。
+
+### 乙：3D 模型離線烘成 2.5D 精靈
+
+- 地被：`cover.glb` 的每個零件用 Blender 以 2.5D 的固定視角（同 `render_obstacle.py` 的相機與光向）烘成精靈圖集，去背、打包進 `public/assets/cover2d/`。
+  - 對色：3D 的地被吃各地形的光與 `groundDecorGain`，用障礙物那套光烘不會自動對色。森林關卡採「烘中性底色（白光、只留明暗）＋執行時依生成色表染色」，一份圖集五個地形共用；森林板對不上色再改「每地形各烘」，並在板上寫明。
+- 擺放：2.5D 讀 3D 同一份 `groundDecorPlacements`（三份選圖規則收成一份，解待辦「小物件後續」那條耦合），畫進靜態地形層（`TerrainBlockCache`），草不搖。
+- 島側三區、島底：同樣從 3D 地形網格拍側面條帶，2.5D 側面繪製改貼條帶（或照 `R3D_SIDE_ZONES` 的分區色在程序側面畫三區；代表素材板二選一）。
+
+### 不動
+
+2.5D 打光通道、單位、特效、HUD。3D 的程式與群系表。
+
+## 5. 流程與拆包
+
+| 包 | 內容 | 執行 | 檔案範圍 | 紅色驗收 |
+| :-- | :-- | :-- | :-- | :-- |
+| 0 | 3D 取樣產生 2.5D 色表（不碰 3D） | 主席 | `tools/render3d/sample-palette.mjs`、`data/terrain/biomePalette.generated.ts`、`tests/BiomePalette` | 生成檔與群系表雜湊一致；同一份 3D 重跑取樣兩次，每個色差 ≤ 2 級 |
+| 1 | 森林代表素材：甲（色、背景、紅格）＋乙（地被、島側、島底） | 主席（定調，不外派） | 2.5D 地形與背景、`tools/assets/blender/` 新烘焙腳本 | 三欄板＋盲評 ≥ 3 |
+| — | **停下**：板交上層主席，過了才做其餘四地形 | | | |
+| 2 | 其餘四地形套用 | 可拆：烘焙派 Hydrogen／Sonnet，套色主席 | 各地形資料列與烘出的圖 | 每地形三欄板；`perf:mem` 前後 |
+| 3 | 重錄 2.5D 保真基準（`rebaseline-fidelity`，新舊差異圖只有地形／背景變） | 主席 | `tools/ui-e2e/baseline/fidelity/` | 差異圖；`perf:guard` |
+
+Blender 烘焙不和 `perf:*` 同時跑。
+
+## 6. 驗收指令
+
+```bash
+npm run lint && npm test && npm run build
+node tools/ui-e2e/runtime-smoke.mjs                 # 2.5D
+node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1
+npm run r3d:shots                                   # 3D 不變
+npm run perf:guard                                  # 包 3 之後
+npm run perf:mem                                    # 前後比對（新圖集的記憶體）
+```
+
+## 7. 什麼時候停下來問
+
+- 代表素材板（包 1）交出後，停下等上層主席。
+- 取樣色在 2.5D 打光後怎麼調都對不上 3D 同點（頂面 luma 差 > 10%）：回報，不改 3D。
+- 2.5D 新圖集讓 `perf:mem` 在手機解析度多出 > 50 MB，或入口 bundle 超預算：回報。
+- 島側／島底兩種做法都看不出對應：回報，請上層主席決定要不要先只做甲。

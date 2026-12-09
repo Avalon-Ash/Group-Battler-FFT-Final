@@ -35,7 +35,7 @@ export const unitShading = {
     rimStrength: { value: R3D_UNIT.RIM_STRENGTH },
     rimPower: { value: R3D_UNIT.RIM_POWER },
     rimColor: { value: new Color(R3D_UNIT.RIM_COLOR) },
-    lightCap: { value: R3D_UNIT.DIRECT_LIGHT_CAP as number },
+    lightCap: { value: R3D_UNIT.DIRECT_LIGHT_CAP },
 };
 
 const PROGRAM_KEY = 'unit-ao-rim';

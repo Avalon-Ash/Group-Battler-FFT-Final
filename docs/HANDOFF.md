@@ -1,18 +1,16 @@
 # 交接
 
-> 更新 2026-12-09 夜（雙管線線，階段 2 收尾）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-09 深夜（雙管線線，階段 4 開案）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 較舊的完整交接在 [archive/](archive/)（12-05 兩版）；3D 線各棒經過看 `git log` 與 [last-mile 開案書](plans/render-arch/last-mile.md)。
 
 ## 0. 下一棒從這裡開始
 
 - **位置**：分支 `feat/dual-pipeline`（從 `main` 開）。照 [待辦的雙管線排程](TODO.md#雙管線排程12-09-使用者決定) 做階段 2～4。各階段做完回報上層主席（`local_31cc1742…`「TODO 待問開卡問題」），由他問使用者合併與 push。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)。
-- **階段 2（3D 可讀性）已收尾**：上層主席定兩輪為上限，第二輪做完不論結果都進階段 3。
-  - 第一輪 `12c6aea8`：紅格向 2D 看齊；冰原、虛空的地面與地被收斂；冰原、森林格線加亮。
-  - 第二輪 `19890365`：沙漠、森林內圈地被只留六成；熔岩格線改冷灰。
-  - 另外兩個修正：投影不再跟著頭肩挖洞（`12fae5c7`）；側面縫自發光改守恆覆蓋率（`d63878f3`）。
-  - 盲評板：`plans/render-arch/look/r14/board_blind_*_v6.jpg`，A 欄是凍結浮字的 2D。
-  - v5 時「名牌被蓋住」的判斷，是因為 A 欄誤用 12-08 未凍結浮字的舊圖，不是層序 bug。
-- **下一步是階段 3**：預設 3D、畫面設定面板與開關、自動退回、檢查固定在 `r3d=0`、ADR 0049、跑一次 `ios:sim`。範圍寫在待辦。
+- **階段 2、3 已完成**：階段 2 可讀性兩輪（`12c6aea8`、`19890365`，盲評板 `plans/render-arch/look/r14/board_blind_*_v6.jpg`）；階段 3 預設 3D＋畫面設定（`1d3f4d5d`，ADR 0049）。
+- **插隊修正（12-09）**：
+  - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
+  - 特效保色相 fxTone 進畫面選項（預設關，面板 FX COLOR）：`d2cff3dd`。森林星形那團白要不要預設開，等使用者看 `board_unit_washout_zoom.jpg`。
+- **下一步是階段 4**：開案書 [stage4-25d-align](plans/stage4-25d-align.md)。定標＝3D `light=0`；先做包 0（從 3D 取樣產生 2.5D 色表，不碰 3D），再做森林代表素材，交三欄板給上層主席後停下。
 - **量測紀律**（瓶頸是 token）：
   - 每包只跑一次 lint、test、build、`runtime-smoke --query=r3d=1`，再加一張對照板。
   - 重量測只在階段結尾跑。
@@ -41,6 +39,8 @@
   - `r3d:capture-check`：合併前就紅。
   - 繪製次數：中位約 151，門檻 140 沒放寬（等上層主席判）。
   - `r3d:fxtone-check` 彩度：保色相 `?fxtone=1` 預設關。
+  - `r3d:fxtone-check` 凍結幀不穩：藏橋後仍有一小塊（約一隻單位大小，沙漠左上仙人掌旁）每幀不同，約 800 px，來源未查；2D 參考頁已釘 `r3d=0`、3D 釘 `light=0`（12-09）。
+  - `CoreAnchor`：全套件滿載時偶發失敗，單獨跑過。
   - `e2e:ui` 的 touchmove 警告：main 11-29 起就有。
   - `AgentRunner`：Windows 時序測試。
 - **提案沒做**：

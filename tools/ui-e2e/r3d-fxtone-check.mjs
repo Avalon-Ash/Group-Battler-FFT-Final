@@ -47,8 +47,9 @@ const REPLAY = 'bench-20.json';
 const SCENE = 'DESERT';
 const TICK = 420;
 const ZOOM = 0.62;
-const QUERY_3D = '?r3d=1&quality=0&mute';
-const QUERY_2D = '?quality=0&mute&lit=1';
+/** 3D 釘 light=0、2D 釘 r3d=0：這支檢查定在階段 3（預設 3D＋低環境光，ADR 0049）之前的條件 */
+const QUERY_3D = '?r3d=1&light=0&quality=0&mute';
+const QUERY_2D = '?r3d=0&quality=0&mute&lit=1';
 /** 關保色相的網址旗標；頁面裡會和 DISPLAY_OPTIONS.fxTone 的 query／off 對一次，不一致就紅 */
 const FXTONE_OFF_QUERY = 'fxtone=0';
 const READY_MS = 60000;

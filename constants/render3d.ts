@@ -1320,6 +1320,22 @@ const XRAY_RENDER_ORDER = 2;
  * 單位模型（engine/render3d/scene/units；開案書 §5.1 第 3 步）。哪個單位用哪個檔、哪個動作播哪個 clip
  * 在 data/units/appearance/unitModels.ts；這裡只有擺放與材質的數值。
  */
+/** sRGB 色碼最亮通道的比例（0～1；比線性值大，拿來估上限偏保守） */
+function srgbPeak(hex: number): number {
+    return Math.max((hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff) / 0xff;
+}
+
+/**
+ * 平常光（R3D_LIGHT_MOOD.NORMAL，低環境光只會往下乘）下，任一地形的日光加補光打在單位上的最亮通道照度
+ * （兩盞同時正對的最壞情況；SceneLighting 的強度＝群系表強度 × R3D_LIGHT_LEVEL × 氣氛倍率）。
+ */
+export const UNIT_NORMAL_DIRECT_MAX = Math.max(...Object.values(R3D_BIOMES).map((b) =>
+    b.sunIntensity * srgbPeak(b.sunColor) * R3D_LIGHT_MOOD.NORMAL.SUN
+    + b.fillIntensity * srgbPeak(b.fillColor) * R3D_LIGHT_MOOD.NORMAL.FILL)) * R3D_LIGHT_LEVEL;
+
+/** 單位受光上限比平常最亮的光多留的比例（事件光貼近時是幾十倍，留餘量不影響擋白） */
+const UNIT_LIGHT_CAP_MARGIN = 1.25;
+
 export const R3D_UNIT = {
     /** 合批的實例容量一次長多少隻（UnitBatches） */
     BATCH_CAPACITY_STEP: 16,
@@ -1356,9 +1372,10 @@ export const R3D_UNIT = {
     /**
      * 單位直接光的照度上限（UnitMaterial 的 OUTGOING_CHUNK；最亮通道，three 的照度單位）。
      * 超過就整組等比例縮（保色相、不動底色明暗）。擋的是貼近單位的事件光（R3D_EVENT_LIGHT.INTENSITY_MAX
-     * 在 HEIGHT_PX 以內是平方反比）把單位洗白；平常的日光與月光低於它，不受影響。
+     * 在 HEIGHT_PX 以內是平方反比）把單位洗白。由群系表導出（UNIT_NORMAL_DIRECT_MAX × 餘量），
+     * 平常的日光加補光碰不到它；tests/Render3DBiome 守門。
      */
-    DIRECT_LIGHT_CAP: 3,
+    DIRECT_LIGHT_CAP: UNIT_NORMAL_DIRECT_MAX * UNIT_LIGHT_CAP_MARGIN,
     /**
      * 頂點遮蔽的強度（0～1）：受光結果乘 mix(1, 烘進頂點色的遮蔽, 這個值)。0＝不吃遮蔽、1＝完全照烘的值。
      * 遮蔽本身由匯出管線烘（export_unit_glb.py 的 AO_DISTANCE、AO_SAMPLES）；建議範圍 0.4～0.9，
