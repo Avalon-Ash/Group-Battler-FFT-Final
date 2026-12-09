@@ -204,7 +204,7 @@ page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Fa
 const badResponses = [];
 page.on('response', (r) => { if (r.status() >= 400) badResponses.push(`${r.status()} ${r.url()}`); });
 
-await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&mute&quality=0${TERRAIN_ONLY_QUERY}${extraQuery}`, { waitUntil: 'networkidle' });
+await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&tonecurve=0&mute&quality=0${TERRAIN_ONLY_QUERY}${extraQuery}`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
 await page.getByText(START_TEXT).click();
@@ -967,7 +967,7 @@ if (end.uploads.steadyCanvas !== 0) failures.push(`steady canvas uploads ${end.u
 // 障礙物主色（2.5D 對齊染障礙物精靈用；寫進 palette.obstacle）：開障礙物模型重載一次，每個障礙物格投影到
 // 地面上方 OBSTACLE_SAMPLE_LIFT_HEX 格高的點取一小塊，所有塊裡亮度上半部的中位數。（開模型後地圖與只有地塊那趟不同，不能逐像素比）
 if (!shadowOnly) {
-    await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&mute&quality=0&cover=0&light=0${extraQuery}`, { waitUntil: 'networkidle' });
+    await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&tonecurve=0&mute&quality=0&cover=0&light=0${extraQuery}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
     await page.getByText(START_TEXT).click();

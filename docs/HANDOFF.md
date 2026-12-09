@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-- **位置**：分支 `feat/dual-pipeline`（從 `main` `9806bfbc` 快轉後續做），比 `main` 多 9 個提交，等使用者同意合併、push、部署。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
+- **位置**：分支 `feat/dual-pipeline`（從 `main` `9806bfbc` 快轉後續做），比 `main` 多十多個提交（`git rev-list --count main..HEAD`），等使用者同意合併、push、部署。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
 - **這一棒做的（使用者 12-09 卡片）**：
   - last-mile P1（整幀保色相 `hueCurve`，蓋過 FX COLOR）、P2 鏡頭拉近、P5 移軸、P6 飄落、P7 網點預設開（`ecde7bff`，ADR 0050）。3D 像素檢查接 `R3D_EXTRAS_OFF`。
   - 2.5D 對齊版（`3D LOOK`）預設開（`4d7f4ae6`），保真基準兩組重錄（`011c6bd3`，證據板 `tools/ui-e2e/out/rebaseline_align25_evidence.jpg`）。色表沒重取，理由在 DECISIONS。
@@ -30,7 +30,7 @@
 ## 1. 現況
 
 - **`main`**：12-09 合併 3D 線（`538366ea`），同日再合併雙管線線（`3015fd3c`）並 push。2.5D 保真基準 0 差異、沒有重錄。
-- **部署**：Cloud Run `tactical-os-00027-rhh`（`3015fd3c`），`https://tactical-os-450392589080.asia-east1.run.app`，預設 3D，`?r3d=0` 看 2.5D，`?r3d=0&align25=1` 看對齊版。GitHub Pages 是同一版。
+- **部署**：Cloud Run `tactical-os-00027-rhh`（`3015fd3c`），`https://tactical-os-450392589080.asia-east1.run.app`，預設 3D，`?r3d=0` 看 2.5D。GitHub Pages 是同一版。這條分支部署後：2.5D 預設對齊版，`?r3d=0&align25=0` 看舊外觀。
 - **3D 的去留（使用者 12-05、12-09）**：
   - 12-05：整體偏好 Pages 上的 2D，也比較穩。
   - 12-09：決定 3D 預設開，2.5D 對齊 3D 的植被、氛圍與群島，兩者用開關切換；丙方案不做。
@@ -41,20 +41,20 @@
   - last-mile 代做項目與退回方法：[last-mile §7](plans/render-arch/last-mile.md#7-代做的決定與退回方法2026-12-09-從交接搬來)。
 - **教訓**：其餘地形的模型一律先用舊精靈的來源（`tools/assets/blender/render_obstacle.py` 的 TYPES），不另找素材（使用者 12-07 嫌 Kenney 的樹醜）。
 - **已知紅（不擋）**：
-  - `r3d:shots`：熔岩與冰原影子邊緣。
-  - `r3d:shots` 熔岩側面受光比 1.35（門檻 1.4，31.6／23.4）：12-09 合併前才發現，來源沒查（階段 4 沒動 3D 渲染，但分支上階段 2 改過 `constants/render3d.ts`、`TerrainShading.ts`、`LightMood.ts`）。門檻不放寬，新的紅。
+  - `r3d:shots`（12-09 起釘 `tonecurve=0`）：冰原、熔岩影子邊緣與熔岩側面受光比時紅時過，同一版連跑會變（最後一次全過，熔岩比 2.01）；來源沒查。
   - `r3d:capture-check`：合併前就紅。
-  - 繪製次數（`r3d:bench-gate`，門檻 u20 90／u40 140 沒放寬，等上層主席判）：fxTone 預設開後中位 u20 161→217、u40 152→227、u40ult 153→244；出貨設定（地被、障礙物開）154→211～220。
+  - 繪製次數（`r3d:bench-gate`，門檻 u20 90／u40 140 沒放寬，等上層主席判）：fxTone 預設開後中位 u20 161→217、u40 152→227、u40ult 153→244（量於 hueCurve 預設開之前；hueCurve 開著時不畫特效權重那一次，要重量）。
   - `r3d:fxtone-check` 彩度：保色相彩度只往 2D 靠 0.013（P1 停下條件沒過）；使用者仍決定預設開。
   - `r3d:fxtone-check` 凍結幀不穩：藏橋後仍有一小塊（約一隻單位大小，沙漠左上仙人掌旁）每幀不同，約 800 px，來源未查；2D 參考頁已釘 `r3d=0`、3D 釘 `light=0`（12-09）。
-  - `CoreAnchor`：全套件滿載時偶發失敗，單獨跑過。
-  - `e2e:ui` 的 touchmove 警告：main 11-29 起就有。
-  - `AgentRunner`：Windows 時序測試。
+  - 滿載偶發失敗、單獨跑過：`CoreAnchor`、`AgentRunner`（Windows 時序）、`SetDress`、`StatusResume`。`e2e:ui` touchmove 警告（11-29 起）。
 - **提案沒做**：
   - VFX 零件預載：要量化種子與零件目錄，屬架構改動。包 7 量到最長單幀 116.5 ms。
-  - 施法圈與警告格那一格的地被壓暗：地被著色器沒有逐格資料。
-  - 液面：要新的繪製與半透明著色器。
+  - 施法圈與警告格那一格的地被壓暗（地被著色器沒有逐格資料）；液面（新繪製與半透明著色器）。
   - 中心點 `{0,0}` 有三處定義，要收成一處（解耦提案）。
+
+## 實機紀錄
+
+- 12-09 使用者回報（合約總管轉述）：穩 60 FPS，五個旗標全開（`cam`、`tilt`、`fall`、`dots`、`tonecurve`）。
 
 ## 2. 等使用者回答
 

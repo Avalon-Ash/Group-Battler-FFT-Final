@@ -14,7 +14,7 @@
 - `camClose`、`tiltShift`、`ambientFall`、`halftone` 的 `default` 改成 `true`。本份取代 0049「其餘提案關」那一句，其餘照舊。
 - P1 進正本表，鍵 `hueCurve`（網址 `tonecurve=hue`／`tonecurve=0`），預設開。`constants/render3d.ts` 的 `R3D_TONE_CURVE` 刪掉，`Render3D` 改讀解析結果。
 - 正本表加 `overriddenBy` 欄：`fxTone` 在 `hueCurve` 開著時沒有作用。判斷只在 `overridingOption()`，面板據此停用那一列，渲染器據此不畫特效權重那一次。
-- 拿像素判斷或取樣的 3D 工具接 `renderer-pin.mjs` 的 `R3D_EXTRAS_OFF`（四項加料關）；色調曲線不關，它是出貨畫面的一部分。`r3d:fxtone-check` 驗的是 fxTone 本身，另釘 `tonecurve=0`。
+- 拿像素判斷或取樣的 3D 工具接 `renderer-pin.mjs` 的 `R3D_EXTRAS_OFF`（四項加料關）；色調曲線一般不關，它是出貨畫面的一部分；例外是門檻或取樣在 ACES 下定的工具：`r3d:shots`（亮度門檻、`r3d:palette` 色表，同 0049 釘 `light=0` 的理由）與 `r3d:fxtone-check`（驗 fxTone 本身）另釘 `tonecurve=0`。
 
 ## 放棄的做法
 
