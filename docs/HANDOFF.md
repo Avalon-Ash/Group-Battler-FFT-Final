@@ -11,7 +11,7 @@
   - 2.5D 對齊版（`3D LOOK`）預設開（`4d7f4ae6`），保真基準兩組重錄（`011c6bd3`，證據板 `tools/ui-e2e/out/rebaseline_align25_evidence.jpg`）。色表沒重取，理由在 DECISIONS。
   - 技能焦痕藍白馬賽克修正（`bd33cc04`）：元兇是餘燼項，已拿掉，半徑封頂。板 `plans/render-arch/look/r14/board_scorch_fix.jpg`。
   - 合約：派工改「優先」、驗收改交出前、派工單加時限（`189b1218`、`59bc0ffd`）。
-- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。森林第二版（使用者 12-10「斷面不該是磚牆、重點是整體氛圍」）：土崖斷面＋順主光的面光（`7aa557bf`、`8c37a48b`），盲評兩位都排第一、各項低分 3.5（開案書 §8.4）。限制盤點在開案書 §9（只盤點，沒動規則）。板 `plans/render-arch/look/floor/board_forest_v2.jpg`、`board_forest_atmo_v2.jpg`，**等使用者看板與限制盤點**，過了才做其餘四個地形、焦痕、液面。3D 側面已和 2.5D 對齊版分岔（限制 #2）。
+- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。森林第二版（使用者 12-10「斷面不該是磚牆、重點是整體氛圍」）：土崖斷面＋順主光的面光（`7aa557bf`、`8c37a48b`），盲評兩位都排第一，但**可讀性否決成立**（紅色縮圈格貼在暖土崖上對比變弱，開案書 §8.4）。限制盤點在開案書 §9（只盤點，沒動規則）。板 `plans/render-arch/look/floor/board_forest_v2.jpg`、`board_forest_atmo_v2.jpg`，**等使用者看板與限制盤點**，過了才做其餘四個地形、焦痕、液面。3D 側面已和 2.5D 對齊版分岔（限制 #2）。
 - **插隊修正（12-09）**：
   - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
   - 特效保色相 fxTone 進畫面選項（面板 FX COLOR）：`d2cff3dd`；使用者 12-09 決定預設開（`?fxtone=0` 關）。
