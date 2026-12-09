@@ -102,6 +102,15 @@ const baseUrl = `${server.resolvedUrls.local[0]}?quality=0&mute${process.argv.in
 const browser = await launchBrowser();
 const consoleErrors = [];
 
+// 暖機：冷啟動的 dev server 第一次載入要現場轉譯全部模組（3D 線合併後含 three.js），會超過各測試的 8 秒逾時；
+// 先載一次讓轉譯快取熱起來，各測試的逾時與斷言不變。
+{
+    const warmCtx = await browser.newContext();
+    const warmPage = await warmCtx.newPage();
+    await warmPage.goto(baseUrl, { waitUntil: 'networkidle', timeout: 120000 });
+    await warmCtx.close();
+}
+
 const newPage = async (suite) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     if (suite.seed) {

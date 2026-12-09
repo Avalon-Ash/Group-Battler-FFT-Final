@@ -19,6 +19,7 @@
 
 ## 3. 一輪工作的流程
 - 程序放在按需載入的 skill（`.claude/skills/`），不放常駐文字：開新一輪與寫提示詞 → `agent-prompt`；審查、收尾、合約效果紀錄 → `review-round`；渲染實跑 → `render-verify`；重錄基準 → `rebaseline-fidelity`。
+- **長線分支定期併回 `main`**：`main` 動到長線分支也在改的檔案時，以及每次換班時，把 `main` 併回長線分支。依據：12-09 合併 `feat/r3d-seams`（11-30 分出後沒同步、比 `main` 多約 340 個提交）時，`main` 的打光回退刪掉了畫家橋還依賴的 `MaskRecorder`，要逐檔挑回。
 - 本機標籤只留 `archive/*`（已刪分支的存檔：舊實驗、盲評沒過而沒收的程式；11-29 使用者把 `backup/*` 分支轉成同名的 `archive/*` 標籤後刪掉），其餘早已清掉。
 
 ## 4. 審查教訓
