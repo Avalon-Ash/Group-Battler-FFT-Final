@@ -188,6 +188,8 @@ export class TerrainMesh {
     /** 戰場中心（場景座標）與半徑（場景單位）；格清單換了才重算 */
     public readonly center = new Vector3();
     public radius = 0;
+    /** 這一幀最高的頂面（場景 Y；崩塌中的格不算）：移軸清楚帶量島的上緣用 */
+    public topY = 0;
 
     /** 這一幀畫了幾根（探針用） */
     public drawn = 0;
@@ -471,6 +473,7 @@ export class TerrainMesh {
         }
         const layout = mapConfig.layout;
         this.topYByKey.clear();
+        this.topY = 0;
         let needed = 0;
         for (let i = 0; i < frame.count; i++) {
             const op = frame.ops[i];
@@ -480,6 +483,7 @@ export class TerrainMesh {
             if (op.z < 0) continue;
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, op.th, this.position);
             this.topYByKey.set(tileKey(op.tq, op.tr), this.position.y);
+            this.topY = Math.max(this.topY, this.position.y);
         }
         if (!this.mesh || this.layout !== layout || this.capacity < needed) {
             this.rebuild(layout, Math.max(needed, tiles.length));

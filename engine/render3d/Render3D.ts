@@ -53,7 +53,7 @@
 
 import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
 import { DIRECTOR_CLOSE, RENDER_QUALITY } from '../../constants';
-import { R3D_BRIDGE, R3D_FX_TONE, R3D_LOAD, R3D_TONE_CURVE, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS } from '../../constants/render3d';
+import { R3D_BRIDGE, R3D_FX_TONE, R3D_LOAD, R3D_TONE_CURVE, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex, Skill } from '../../types';
 import type { Agent, GameEngine } from '../game';
@@ -201,6 +201,9 @@ function closestKeyDiff(late: string, keys: readonly string[]): string {
     return a.flatMap((v, i) => (v === open[i] ? [] : [`#${i}: ${open[i]} -> ${v}`])).join('; ');
 }
 
+/** 包圍盒的角數（移軸清楚帶量島的上下緣：三個軸各取兩端） */
+const BOX_CORNERS = 2 * 2 * 2;
+
 export class Render3D {
     private readonly canvas: HTMLCanvasElement;
     private readonly backend: Backend;
@@ -267,6 +270,9 @@ export class Render3D {
     /** 受限裝置（觸控）：世界的 DPR 有自己的上限 */
     private readonly constrained = isMemoryConstrainedDevice();
     private worldScale = 1;
+    /** ?tilt=1（P5）：每幀把清楚帶對到島 */
+    private tiltShift = false;
+    private readonly tiltCorner = new Vector3();
     /** 量測用的緩衝倍率（?bench=pixels 經探針設定；預設 1）。只乘在 GL 緩衝的寬高上，sourceScale 與品質階層都不讀它 */
     private bufferScale = 1;
     /** 受限裝置的世界 DPR 上限；量測探針可覆寫 */
@@ -342,6 +348,7 @@ export class Render3D {
         const params = new URLSearchParams(search);
         const P = R3D_POST_PROPOSALS;
         const tiltShift = params.get(P.TILT.QUERY_KEY) === P.TILT.QUERY_ON;
+        this.tiltShift = tiltShift;
         setDirectorFraming(params.get(DIRECTOR_CLOSE.QUERY_KEY) === DIRECTOR_CLOSE.QUERY_CLOSE);
         this.backend.setPostExtras({ tiltShift, halftone: params.get(P.DOTS.QUERY_KEY) === P.DOTS.QUERY_ON });
         this.ambientFall = createAmbientFall(this.scene, search);
@@ -569,6 +576,7 @@ export class Render3D {
             this.terrain.setFxLights(this.bridgeEnabled ? this.eventLights.candidates : null, battleDt);
         }
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
+        if (this.tiltShift) this.fitTiltBand();
         this.backend.requestShadowUpdate(this.lighting.sun);
         this.lastInfo = this.backend.render(this.scene, this.camera);
         // 這一幀的貼圖都畫完了，才丟掉這段期間淘汰的零件圖（連同橋的貼圖）
@@ -590,6 +598,28 @@ export class Render3D {
         ctx.scale(dpr, dpr);
         pipeline.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH, dpr);
         pipeline.drawBlackout(ctx, pW, pH);
+    }
+
+    /**
+     * 移軸清楚帶跟著島（R3D_POST_PROPOSALS.TILT）：島的包圍盒（戰場中心 ± 半徑、最高頂面到柱底 BASE_DEPTH）
+     * 八個角投到畫面，取上下緣；模糊倍率＝緩衝像素 ÷ CSS 像素。
+     */
+    private fitTiltBand(): void {
+        const { center, radius, topY } = this.terrain;
+        if (radius <= 0) return;
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (let i = 0; i < BOX_CORNERS; i++) {
+            this.tiltCorner.set(
+                center.x + (i & 1 ? radius : -radius),
+                i & 2 ? topY : -R3D_TILE.BASE_DEPTH,
+                center.z + (i & 4 ? radius : -radius),
+            ).project(this.camera);
+            lo = Math.min(lo, this.tiltCorner.y);
+            hi = Math.max(hi, this.tiltCorner.y);
+        }
+        const cover = R3D_POST_PROPOSALS.TILT.ISLAND_COVER;
+        this.backend.setTiltBand((lo + hi) / 2, ((hi - lo) / 2) * cover, this.logicalW > 0 ? this.bufferW / this.logicalW : 1);
     }
 
     /** 依目前主畫布 DPR 算 worldScale 與 sourceScale，並同步告訴 VFXPartStore（受限裝置直接照此倍率烘焙） */

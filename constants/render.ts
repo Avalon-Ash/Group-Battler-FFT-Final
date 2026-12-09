@@ -191,12 +191,13 @@ export const POST_PROCESS = {
 
 /**
  * 提案 P2（last-mile §4，預設關）：?cam=close 時觀看模式的導播縮放下限拉高，畫面約 10 格寬（3D 版才讀）。
- * 1600×900 時 1.7 倍約 10 格寬（r14 board_p2_proposals 的拉近欄）；景別與切人照舊由導播決定。
+ * 1600×900 時 1.7 倍約 10 格寬（r14 board_p2_proposals 的拉近欄）；使用者 12-09 手機直向實測太近，退到 1.38
+ * （直向約 13～14 格寬，之後再優化）。景別與切人照舊由導播決定。
  */
 export const DIRECTOR_CLOSE = {
     QUERY_KEY: 'cam',
     QUERY_CLOSE: 'close',
-    MIN_ZOOM: 1.7,
+    MIN_ZOOM: 1.38,
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */

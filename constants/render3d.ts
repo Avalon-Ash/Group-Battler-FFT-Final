@@ -1578,12 +1578,13 @@ export const R3D_POST_PROPOSALS = {
         QUERY_KEY: 'tilt',
         QUERY_ON: '1',
         /**
-         * 清楚帶的中心偏移（畫面高的比例，0＝正中：導播與手動鏡頭都把戰鬥中心放在畫面中央）、旋轉（弧度）、
-         * 清楚帶寬（帶內完全不糊，約畫面高的 58%）、羽化寬；帶外只糊島的上下緣與漂浮小島（上層主席 12-09）
+         * 清楚帶跟著島（使用者 12-09 手機直向：固定畫面高比例時島只占中段，螢幕 3/4 都糊）：每幀把島的包圍盒
+         * （戰場中心 ± 半徑、最高頂面到柱底 BASE_DEPTH，不含島底鐘形）投到畫面，清楚帶蓋住島上下緣之間的 ISLAND_COVER；
+         * 羽化寬 FEATHER（畫面高的一半＝1，postprocessing TiltShiftEffect 的單位）；帶外只糊漂浮小島與島的最上、最下緣。
+         * 模糊核照 CSS 像素：模糊量乘「緩衝像素 ÷ CSS 像素」，手機高 DPR 和桌機糊得一樣多。ROTATION＝帶的旋轉（弧度）。
          */
-        OFFSET: 0,
         ROTATION: 0,
-        FOCUS_AREA: 0.58,
+        ISLAND_COVER: 0.9,
         FEATHER: 0.2,
     },
     DOTS: {

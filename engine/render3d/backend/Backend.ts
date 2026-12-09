@@ -66,6 +66,8 @@ export interface Backend {
     setHueCurve(on: boolean): void;
     /** 提案 P5（移軸景深）、P7（網點）開不開；建構後、暖機前設一次（重建後製鏈） */
     setPostExtras(extras: PostExtras): void;
+    /** 移軸清楚帶（P5）：中心與半寬（畫面高的一半＝1，向上為正）、模糊倍率（緩衝像素 ÷ CSS 像素）；沒開移軸時不做事 */
+    setTiltBand(center: number, half: number, blurScale: number): void;
     render(scene: Scene, camera: Camera): FrameInfo;
     /** 著色器暖機（ADR 0041 第 7 條）：以合成器場景緩衝的色彩空間平行編譯 target（省略＝整個 scene）的材質 */
     compileAsync(scene: Scene, camera: Camera, target?: Object3D): Promise<void>;
@@ -125,10 +127,12 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
     const toneMapping = new FxToneMapping();
     let passesFor: Scene | null = null;
     let extras: PostExtras = { tiltShift: false, halftone: false };
+    let tilt: TiltShiftEffect | null = null;
     const ensurePasses = (scene: Scene, camera: Camera) => {
         if (passesFor === scene) return;
         passesFor = scene;
         composer.removeAllPasses();
+        tilt = null;
         composer.addPass(new RenderPass(scene, camera));
         const effects: Effect[] = [];
         if (bloomOn) {
@@ -142,7 +146,8 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         }
         if (extras.tiltShift) {
             const T = R3D_POST_PROPOSALS.TILT;
-            effects.push(new TiltShiftEffect({ offset: T.OFFSET, rotation: T.ROTATION, focusArea: T.FOCUS_AREA, feather: T.FEATHER, kernelSize: KernelSize.SMALL }));
+            tilt = new TiltShiftEffect({ offset: 0, rotation: T.ROTATION, focusArea: 1 + T.FEATHER, feather: T.FEATHER, kernelSize: KernelSize.SMALL });
+            effects.push(tilt);
         }
         effects.push(toneMapping);
         if (extras.halftone) {
@@ -189,6 +194,12 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         },
         setHueCurve(on) {
             toneMapping.setHueCurve(on);
+        },
+        setTiltBand(center, half, blurScale) {
+            if (!tilt) return;
+            tilt.offset = center;
+            tilt.focusArea = half + R3D_POST_PROPOSALS.TILT.FEATHER;
+            tilt.blurPass.blurMaterial.scale = blurScale;
         },
         setPostExtras(next) {
             extras = { ...next };
