@@ -767,6 +767,8 @@ export class TerrainShading {
     private readonly uniforms: TileUniforms;
     private mood: R3dLightMood = R3D_LIGHT_MOOD.NORMAL;
     private floor: R3dFloorMaterial | null = null;
+    /** 上一次 setLook 的值（BiomeLook 的同一個物件）：換地板材質時拿來重算顏色比例 */
+    private lastLook: LookState | null = null;
     /** setHex 用的暫存（setLook 每幀跑，不配置新物件） */
     private readonly floorShade = new Color();
     private readonly floorLight = new Color();
@@ -927,8 +929,13 @@ export class TerrainShading {
         }
     }
 
-    /** 地板材質換成這個地形的參數（null＝不畫，頂面與頂緣回到改前）；顏色比例在下一次 setLook 依當時的底色算 */
+    /**
+     * 地板材質換成這個地形的參數（null＝不畫，頂面與頂緣回到改前）。每幀都會被呼叫，只有換了才動。
+     * 顏色比例依當時的底色算（在 setLook 裡）：BiomeLook 只在內插時才送 setLook，所以換材質時用上一次的 look 重算一次，
+     * 否則內插先結束、材質後到時土色永遠套不上。
+     */
     public setFloorMaterial(floor: R3dFloorMaterial | null): void {
+        if (floor === this.floor) return;
         const u = this.uniforms;
         this.floor = floor;
         u.uPaintAmp.value = floor?.PAINT_AMP ?? 0;
@@ -946,6 +953,7 @@ export class TerrainShading {
         const sunLen = Math.hypot(sunX, sunZ);
         u.uSoilFace.value.set(sunX / sunLen, sunZ / sunLen, face ?? 0);
         if (!floor?.SIDE) u.uSoilTint.value.setRGB(1, 1, 1);
+        if (this.lastLook) this.setLook(this.lastLook);
     }
 
     /** 側面三區換成這個地形的參數（null＝關掉，側面回到改前） */
@@ -990,6 +998,7 @@ export class TerrainShading {
 
     /** 這一幀的外觀（BiomeLook 內插好的值）：層色與圖樣色換成相對底色的比例 */
     public setLook(look: LookState): void {
+        this.lastLook = look;
         const u = this.uniforms;
         ratio(u.uTintMid.value, look.tileSideMid, look.tileSide);
         ratio(u.uTintLow.value, look.tileSideLow, look.tileSide);

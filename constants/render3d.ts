@@ -284,7 +284,7 @@ export const R3D_FLOOR_MATERIAL = {
             PAINT_SHADE: 0x33443a, PAINT_LIGHT: 0x647845, PAINT_AMP: 1, PAINT_SCALE: 0.4, LEAF_AMP: 1, TEETH: [0.3, 6],
             DIRT: [0x7c7050, 0.28, 0.12],
             SIDE: {
-                SOIL: [0x9a7458, 0x8a6248, 0x6a4a3a],
+                SOIL: [0x9a7458, 0x9a6c4e, 0x946448],
                 SIDE_FLOOR: 0x46302a,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.15, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
                 BAND: [0.26, 0.3, 0.55, 0.08],
