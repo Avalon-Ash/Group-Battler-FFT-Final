@@ -38,7 +38,7 @@
 // ║  質裡加進自發光（× 底色 × R3D_OBSTACLE.GLOW_STRENGTH），   ║
 // ║  沒有 _GLOW 的檔全 0；仍是一支著色器。發光的面不壓暗。     ║
 // ║  脈動照舊精靈 OBSTACLE_SPRITE.ANIM（glow 類的週期與振幅， ║
-// ║  每頂點屬性 glowPulse），時鐘 setTime（畫面時間）。        ║
+// ║  每頂點屬性 glowPulse），時鐘 setTime（戰鬥時間）。        ║
 // ║  [ARCH] 額外的 instance（setExtras；S4 島緣佈景 SetDress   ║
 // ║  給的）：位置、朝向、大小已是場景座標，照樣擺進同一批     ║
 // ║  InstancedMesh，不讀 op、不沉不歪、不墊碎石墩。            ║

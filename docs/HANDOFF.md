@@ -1,20 +1,21 @@
 # 交接
 
-> 更新 2026-12-09 清晨（last-mile 第三棒）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-09 下午（last-mile 第四棒收尾）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 12-05 前的完整交接：文件分支版 [archive/HANDOFF-2026-12-05-bridge.md](archive/HANDOFF-2026-12-05-bridge.md)（最新）、程式分支版 [archive/HANDOFF-2026-12-05.md](archive/HANDOFF-2026-12-05.md)（較舊）。
 
-## 0. 下一棒從這裡開始（12-09 凌晨，last-mile 線）
+## 0. 下一棒從這裡開始（12-09 下午，last-mile 線）
 
-- **位置**：照 [last-mile 開案書](plans/render-arch/last-mile.md) 連續做包，目標 fft-anchor §6 盲評過關。使用者睡前交代：疑問直接找上層主席（`local_31cc1742…`「TODO 待問開卡問題」），不用 AskUserQuestion；對照板照做、commit 後傳一則（板路徑＋判斷），不等回覆，照最強版本往下；代做的決定在 §2 留一行。不合併、不 push、不部署、保真基準不重錄。
-- **已提交**（`feat/r3d-seams`）：包 0 `c6d7a425`、包 1 縮圈紅格薄底亮邊與格線壓暗 `02bb835c`、包 2 技能光不泛白 `560da0ef`、P1 開關 `01c731f8`（`?tonecurve=hue`）、包 3 降彩度 `22e21ed7`、包 4 沙漠石板與岩層 `6a9b7cb7`、r3d:shots 新紅修正 `c897a9bf`、**包 4a 地被層** `9fe3e7bd`（森林）＋`fde24f58`（沙漠）、樹冠兩階 `05d4c6dc`。對照板都在 `plans/render-arch/look/r14/`。
-- **包 4a 現況**：地被層五地形完成（森林 `4a7c8eae`＋減面 `5c01e8ce`，其餘四地形與森林三件順手修見最新 commit），五地形板 `plans/render-arch/look/r14/board_p4a_cover_5biomes.jpg` 已交上層主席。下一步：光（低環境光、技能焦痕）→ P2 等旗標 → 包 5～8。側面三區已做（`cd6a4ca9`、虛空改直柱 `920bd91c`；板 `plans/render-arch/look/r14/board_b2_side_zones.jpg`、`board_b2_void_columns.jpg`），上層主席已過。截圖工具 `tools/ui-e2e/out/lm/shot.mjs` 會印 cover 資訊與 tris／calls（`ZOOM=2.2` 拉近、`EXTRA=` 附參數）；地被素材重烘 `python -I tools/assets/bake_ground_cover.py [--decimate]`。12-09 有一輪 `npm test` 1 項失敗沒抓到名字（之後兩輪全過，不追）。
-- **上層主席 12-09 合併裁定**：包 1 可讀性過；包 4 沙漠樣張過（當底層），其餘地形的石板與側面排到地被層之後、改用三區做法一起做。地被層補做：中央戰鬥區不清空（放不高過腳踝的貼地草花，目前 `MAP_GENERATION.CLEAR_CENTER_RADIUS` 內為 0）；冰原、熔岩、虛空改用主題小物（冰原霜草、冰晶芽、雪堆；熔岩焦枝、餘燼石、黑曜碎片；虛空發光菌、符文碎片、晶芽；缺的用 Blender 程序生成，離線烘焙可派 Sonnet medium），熔岩多幾次繪製可接受；森林補蕨、白花簇、蘑菇。
-- **12-09 第三棒（Opus 主席）做完步驟 1、2**：① A4 低環境光＋技能焦痕 `c2036508`（`?light=low`，預設關；板 `plans/render-arch/look/r14/board_a4_low_ambient.jpg`；倍率 `R3D_LIGHT_MOOD`、焦痕 `R3D_SCORCH`，探針 `__R3D__.info().scorch`；焦痕在持續施法的畫面裡被光池蓋住、不顯眼）② 提案旗標 `3cde9107`（`?cam=close`、`?tilt=1`、`?fall=1`、`?dots=1`，全部預設關；板 `board_p2_p7_flags.jpg`）。兩則都已傳上層主席。截圖工具 `shot.mjs` 多了 `DIRECTOR=1`（開導播、不鎖鏡頭）與焦痕讀數；五地形開關一次跑完用 `tools/ui-e2e/out/lm/run_low.sh`。
-- **下一步（從這裡接）**：③ 包 5～7（三小件：B3 已被地被層取代可略、B5 障礙物發光脈動、C2 換場佈景淡入與模型投影挖洞；包 6 島底與液面參考 Kindle 水切面；包 7 頓挫：查最重回放的 100 ms 單幀，開門前預載與暖機已有）④ 包 8：重跑盲評（Sonnet＋agy Neon high，題目 `tools/ui-e2e/out/deliver/review-prompt.md`）、render-verify、ios:sim、perf:guard、r3d:shots、r3d:load-check。新加的旗標都在建構時建好材質，包 8 的 `r3d:load-check` 要確認開旗標時開門後沒有新編的著色器（沒量過）。
-- **上層主席 12-09 審第三棒**：A4 過（列進提案、建議採用）；冰原、熔岩、虛空開關幾乎沒差（亮度來自自發光與格線）→ 第四棒已做：`light=low` 時地塊與地被的自發光從戰場半徑 0.3 到 0.75 降到 0.4（`R3D_MOOD_GLOW_FALL`、`OUTER_GLOW`；板 `board_a4_glow_fall.jpg`），效果溫和（熔岩前緣平均亮度 25.8→24.6），縮圈紅格不受影響；障礙物 `_GLOW` 沒降。焦痕已改壓暗 0.8、淡出 10 秒，包 8 板裡帶一張拉近。P5 已改清晰帶 58%、拿掉近黑背景；P7 已改細淡、只在暗部。smoke 那次 2.975 px 包 8 再出現才查。
+- **位置**：[last-mile 開案書](plans/render-arch/last-mile.md) 的包 0～8 都跑完一輪，目標 fft-anchor §6 盲評**沒過**（卡在可讀性否決項）。使用者交代：疑問找上層主席（`local_31cc1742…`「TODO 待問開卡問題」），不用 AskUserQuestion；不合併、不 push、不部署、保真基準不重錄。
+- **已提交**（`feat/r3d-seams`）：包 0～4、4a 地被層、側面三區、A4 `?light=low`＋焦痕、P2～P7 旗標（見 `git log`）；第四棒：0d 外圈降光 `f5218cde`、包 5 脈動／投影挖洞／佈景長出 `dce1506b`、包 6 島底鐘形 `eeafd0e5`、手機回饋（`cam=close` 退到 1.38、移軸清楚帶跟著島走並照 CSS 像素糊）`2bc79203`、smoke 對位量測修正 `ad39c0d3`、盲評修正兩輪 `5eb09d2a`＋`4c72ae47`。板都在 `plans/render-arch/look/r14/`。
+- **smoke 對位偶發紅的根因**（`ad39c0d3`）：洋紅分類器吃到場景的粉紫元素（虛空發光菌、脈動的障礙物紫光），地形隨機。改成有標記、沒標記兩張截圖比差異，門檻不動；三連跑 0.044～0.14 px。
+- **包 8 盲評**（題目 `tools/ui-e2e/out/deliver/review-prompt-r14.md`；Sonnet＋Neon high 每輪都換新實例，取低分）：v3 板 `board_blind_default_v3.jpg`／`board_blind_low_v3.jpg` 色調／主從／細節／體積：預設 4／3／3.5／3.5、`light=low` 4／3.5／4／4。v4 板 `board_blind_*_v4.jpg` 只評主從與可讀性：Sonnet 3.5、可讀性約 3（過但保留），Neon 主從 2、可讀性 1 → **沒過**，上層主席規定不再調。剩下的否決集中在冰原、虛空的地面與地被高反差（黑白碎冰、紫刺、泛紫光地板）蓋過戰鬥字與格線，外圈紅格比 2D 暗；熔岩兩位都判最好。**技能名不是渲染問題**：名牌和血條同畫在 GL 上面的 2D 畫布（不進泛光）；v3 前的否決是截圖時機（board2 暫停 90 幀，浮字照實際時間淡完，A 是 12-08 拍的還有字），`58f3d1bf` 起 board2 暫停後凍結浮字壽命、2D 也重拍。後續（上層主席 12-09 說不做）：施法圈與警告格那一格的地被壓暗，地被著色器沒有逐格資料，要另加機制。
+- **盲評修正內容**：冰原、虛空地被的自發光降到原值 1/3 以下、亮色小物在內圈權重減半（地被種類新欄位 `inner`）；單位腳下地被壓到 0.5（`UNDER_UNIT_DIM`，沿用壓扁權重；施法圈與警告格沒有逐格資料，沒做）；格線淡化外圈 0.6、內圈 0.3（`RIM_FADE_CENTER`）；預警格薄底 0.48、下限 0.75（走畫家橋的不受光材質，不吃 `light=low`）。
+- **包 7 頓挫**（`bench-gate:worst --gpu=high`，log `tools/ui-e2e/out/lm/bench_p7_before.log`）：平均 111.6 FPS、p95 15.8 ms、最長 116.5 ms；量測窗內畫家橋首次上傳 106 次。VFX 零件執行時才依參數烘、光束還用位置當種子，沒有可預載的清單；要預載得先量化種子、建零件目錄，屬架構改動，列提案沒做。
+- **繪製次數**：中位 152、最大 345，門檻 140 判紅。門檻出自 `render-arch.md` 第 301 行，閘門 `05146f7a`（11-30）提交時就是紅的；當時沒有障礙物真模型與地被層，現在兩者都預設開。沒放寬，等上層主席判。
+- **液面**（Kindle 水切面）沒做，列提案：要新的繪製與半透明著色器。
+- **重量測（包 8）**：閘門 `bench-gate:worst`（內顯）判紅綠那趟（釘 `cover=0&obst3d=0`）繪製中位 151、最大 375，紅（門檻 140 不動）；出貨設定資訊列中位 146、最大 348。`perf:guard`：保真全過；第一次 2D 的 MAGMA 32.5 ms 超線，重跑 `perf-ab --assert` 全過（雜訊，這輪沒碰 2D）。`r3d:load-check` 預設與 `light=low`、`cam=close`、`tilt=1`、`fall=1`、`dots=1` 全過（開門後沒有新編的著色器）。`r3d:shots` 抓到包 5 的脈動用了實際時間（戰鬥暫停還在動），已改成戰鬥時間（和地被的風一致），重跑剩冰原影子邊緣（已知）與虛空平移 2.15%（門檻 2%，新的，沒查）。`r3d:xray-check` 紅：樹淡出時腳下影子跟著挖洞（包 5 的設計），改到單位框外的地面，和這支檢查的規則衝突；拿掉挖洞或改檢查要上層主席決定，兩邊都沒動。`ios:sim` 未跑（第一次沒帶 `--name/--url`，重跑被收尾中止）。最後一次 `npm test`：只有 `AgentRunner`（已知 Windows 時序測試）失敗。
 - **量測紀律**：每包只跑一次 lint、test、build、`runtime-smoke --query=r3d=1`＋一張對照板；重量測只在包 8。跑重量測時不能改原始碼（Vite 熱重載會讓結果全 0）。
-- **截圖工具（不進版控）**：`tools/ui-e2e/out/lm/shot.mjs <地形> <tick> r3d`（TAG、EXTRA＝附加網址參數；一定在 repo 根目錄跑；tick 沙漠 397、森林 198、冰原 432、熔岩 163、虛空 311）、`board.py`、`kindle.mjs`（Kindle 可玩版要等約 45 秒才載完）。帶參考圖的森林板在 `tools/ui-e2e/out/lm/board_p4a_forest_with_ref.jpg`。
-- **上一棒（fft-anchor 交付）**：Cloud Run 00024（`15951ed0`）、同回放網址 `/?r3d=1&replay=deliver-<地形>.json`、交付盲評沒過關（色調 3.5、主從 2.5、細節 2.5、體積 4）。細節見 `git show 15951ed0` 與 [交付對照板](plans/render-arch/look/r13/board_deliver_2d3d.jpg)。
+- **截圖工具（不進版控）**：`tools/ui-e2e/out/lm/shot.mjs <地形> <tick> r3d`（TAG、EXTRA、`PHONE=1`、`DIRECTOR=1`；在 repo 根目錄跑；tick 沙漠 397、森林 198、冰原 432、熔岩 163、虛空 311）；盲評板用 `tools/ui-e2e/out/deliver/board2.mjs <地形> <tick> r3d`（TAG、EXTRA）拍，和 2D 同一刻，再 `python tools/ui-e2e/out/lm/board.py <out.jpg> "A=…/{S}_2d.png" "B=…/{S}_r3d<TAG>.png" --ref` 拼板。
 
 ## 1. 現況
 
