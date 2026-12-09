@@ -338,20 +338,19 @@ export class Render3D {
         this.applyFxTone(fxToneQuery === null ? R3D_FX_TONE.DEFAULT_ON : fxToneQuery !== R3D_FX_TONE.QUERY_OFF);
         this.backend.setHueCurve(new URLSearchParams(search).get(R3D_TONE_CURVE.QUERY_KEY) === R3D_TONE_CURVE.QUERY_HUE);
         this.lighting.setMood(readLightMood(search));
-        // 預設關的提案（last-mile §4、§6）：P2 鏡頭拉近、P5 移軸景深＋近黑背景、P6 飄落、P7 網點
+        // 預設關的提案（last-mile §4、§6）：P2 鏡頭拉近、P5 移軸景深、P6 飄落、P7 網點
         const params = new URLSearchParams(search);
         const P = R3D_POST_PROPOSALS;
         const tiltShift = params.get(P.TILT.QUERY_KEY) === P.TILT.QUERY_ON;
         setDirectorFraming(params.get(DIRECTOR_CLOSE.QUERY_KEY) === DIRECTOR_CLOSE.QUERY_CLOSE);
         this.backend.setPostExtras({ tiltShift, halftone: params.get(P.DOTS.QUERY_KEY) === P.DOTS.QUERY_ON });
         this.ambientFall = createAmbientFall(this.scene, search);
-        this.backdrop = tiltShift ? null : createBackdrop3D(this.scene, search);
+        this.backdrop = createBackdrop3D(this.scene, search);
         this.eventLights = createEventLights(this.scene, search);
         this.bridgeCapture = new BridgeCapture(this.eventLights?.candidates);
         this.biomeLook = new BiomeLook({
             scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend, obstacles: this.bridge, backdrop: this.backdrop,
         });
-        if (tiltShift) this.biomeLook.setBackgroundOverride(P.TILT.BACKGROUND);
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
         this.scene.add(this.lighting.group, this.terrain.group, this.obstacleModels.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);

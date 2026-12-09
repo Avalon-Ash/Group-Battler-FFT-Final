@@ -142,7 +142,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         }
         if (extras.tiltShift) {
             const T = R3D_POST_PROPOSALS.TILT;
-            effects.push(new TiltShiftEffect({ offset: T.OFFSET, rotation: T.ROTATION, focusArea: T.FOCUS_AREA, feather: T.FEATHER, kernelSize: KernelSize.MEDIUM }));
+            effects.push(new TiltShiftEffect({ offset: T.OFFSET, rotation: T.ROTATION, focusArea: T.FOCUS_AREA, feather: T.FEATHER, kernelSize: KernelSize.SMALL }));
         }
         effects.push(toneMapping);
         if (extras.halftone) {

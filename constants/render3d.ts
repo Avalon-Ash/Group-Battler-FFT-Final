@@ -1050,13 +1050,13 @@ export const R3D_SCORCH = {
     /** 每單位光色、每秒累積多少熱度 */
     HEAT_RATE: 0.9,
     /** 熱度從 1 淡到 0 的秒數（遊戲時間，暫停不淡） */
-    FADE_S: 7,
+    FADE_S: 10,
     /** 痕的半徑＝光池照得到的範圍 × 這個比例 */
     RADIUS_OF_REACH: 0.3,
     /** 新的光落在既有痕的半徑 × 這個比例以內，就併進那一塊 */
     MERGE_OF_RADIUS: 0.8,
     /** 熱度 1 時地面亮度乘 (1 − DARK) */
-    DARK: 0.65,
+    DARK: 0.8,
     /** 痕的邊緣：雜訊頻率（每場景單位）與打散幅度（半徑的比例） */
     EDGE_NOISE_FREQ: 1.6,
     EDGE_NOISE_AMP: 0.35,
@@ -1546,29 +1546,30 @@ export const R3D_STATS = {
 } as const;
 
 /**
- * 預設關的後製提案（last-mile §6，只出開關對照板）：P5 移軸景深＋近黑中性背景（微縮模型感）、P7 全螢幕細網點。
+ * 預設關的後製提案（last-mile §6，只出開關對照板）：P5 移軸景深（微縮模型感）、P7 全螢幕細網點。
  * 移軸用 postprocessing 內建的 TiltShiftEffect，網點是自寫的 HalftoneEffect，都併在泛光與色調映射同一個 EffectPass。
  */
 export const R3D_POST_PROPOSALS = {
     TILT: {
         QUERY_KEY: 'tilt',
         QUERY_ON: '1',
-        /** 清楚帶的中心偏移（畫面高的比例，0＝正中）、旋轉（弧度）、清楚帶寬、羽化寬（畫面高的比例） */
+        /**
+         * 清楚帶的中心偏移（畫面高的比例，0＝正中：導播與手動鏡頭都把戰鬥中心放在畫面中央）、旋轉（弧度）、
+         * 清楚帶寬（帶內完全不糊，約畫面高的 58%）、羽化寬；帶外只糊島的上下緣與漂浮小島（上層主席 12-09）
+         */
         OFFSET: 0,
         ROTATION: 0,
-        FOCUS_AREA: 0.38,
-        FEATHER: 0.28,
-        /** 背景換成近黑的中性色（sRGB），背景佈景照舊 */
-        BACKGROUND: 0x111114,
+        FOCUS_AREA: 0.58,
+        FEATHER: 0.2,
     },
     DOTS: {
         QUERY_KEY: 'dots',
         QUERY_ON: '1',
         /** 網點格寬（緩衝像素）、網格角度（弧度）、網點處壓暗多少、全黑處網點半徑與柔邊（格寬的比例） */
-        CELL_PX: 4,
+        CELL_PX: 3,
         ANGLE: 0.6,
-        STRENGTH: 0.3,
-        MAX_RADIUS: 0.5,
+        STRENGTH: 0.16,
+        MAX_RADIUS: 0.45,
         SOFT: 0.08,
     },
 } as const;
