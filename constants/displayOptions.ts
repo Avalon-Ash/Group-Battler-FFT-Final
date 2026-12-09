@@ -55,9 +55,9 @@ export const DISPLAY_OPTIONS = {
     halftone: { query: 'dots', on: '1', off: OFF_VALUES, default: true, only: '3d', reload: false, icon: 'Halftone', label: 'HALFTONE', hint: '暗部網點後製' },
     /**
      * 2.5D 對齊 3D 的外觀（階段 4，docs/plans/stage4-25d-align.md；參數 data/terrain/align25.ts）：色表底色、夜空與小浮島、
-     * 紅格、側面與頂緣、障礙物與地被換色。預設關（2.5D 保真基準照舊）；地塊與圖集在載入時決定，所以要重載
+     * 紅格、側面與頂緣、障礙物與地被換色。使用者 12-09 定為預設開（2.5D 保真基準照這版重錄）；地塊與圖集在載入時決定，所以要重載
      */
-    align25: { query: 'align25', on: '1', off: OFF_VALUES, default: false, only: '2d', reload: true, icon: 'Align25', label: '3D LOOK', hint: '2.5D 改成 3D 的色調、夜空與小浮島（重新載入）' },
+    align25: { query: 'align25', on: '1', off: OFF_VALUES, default: true, only: '2d', reload: true, icon: 'Align25', label: '3D LOOK', hint: '2.5D 改成 3D 的色調、夜空與小浮島（重新載入）' },
     /**
      * 整幀保色相的亮度曲線（last-mile 提案 P1；使用者 12-09 定為預設開）：每個像素都走 FxToneMapping 的保色相那條，
      * 取代 ACES＋特效權重。開著時 fxTone 沒有作用（橋也不必多畫權重那一次）
