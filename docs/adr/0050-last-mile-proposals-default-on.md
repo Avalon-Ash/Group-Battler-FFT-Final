@@ -31,5 +31,5 @@
 
 - `constants/displayOptions.ts`、`engine/render3d/Render3D.ts`、`tools/ui-e2e/lib/renderer-pin.mjs`
 - `tests/DisplayOptions.test.ts`
-- 量測（`tools/ui-e2e/out/chair-flags.txt`、`chair-3dpack2.txt`，不進版控）：`r3d:bench-gate --only=u40ult --gpu=high` 繪製中位 246 → 245；`perf:mem 100`（`r3d=1`，全關對全開）畫布中位 68 → 70 MB、最高 80 → 99 MB。
+- 量測（輸出沒進版控，數字記在這裡與提交 `ecde7bff`、`b69ac168` 的訊息）：`r3d:bench-gate --only=u40ult --gpu=high` 繪製中位 246 → 245；`perf:mem 100`（`r3d=1`，全關對全開）畫布中位 68 → 70 MB、最高 80 → 99 MB。
 - `docs/plans/render-arch/last-mile.md` §7
