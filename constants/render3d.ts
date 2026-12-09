@@ -645,6 +645,7 @@ export const R3D_GROUND_COVER = {
             SOFT: 0.12,
             BARE_KEEP: 0.08,
             SEED: 0x4c0,
+            CENTER_KEEP: 0.6,
             GROUND_TINT: [0.78, 0.98, 0.5],
         },
         // 沙漠：乾草叢、矮灌木、仙人掌、沙色碎石（頂面往乾草色靠）
@@ -663,6 +664,7 @@ export const R3D_GROUND_COVER = {
             SOFT: 0.12,
             BARE_KEEP: 0.06,
             SEED: 0x4d1,
+            CENTER_KEEP: 0.6,
             GROUND_TINT: [1.0, 0.95, 0.82],
         },
         // 冰原：霜草、冰晶芽、冰晶簇、雪堆（頂面往霜白靠）
@@ -1271,7 +1273,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.25,
         tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
         tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
-        tileRim: 0x8a6654, rimGlow: 0.4,
+        tileRim: 0xa49c9c, rimGlow: 0.4,
         topJitter: 0.12,
         sideFloor: 0x2a1a20, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x6e260a, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
