@@ -243,14 +243,57 @@ export interface R3dFloorMaterial {
     PAINT_SCALE: number;
     /** 葉形筆觸的強度（0＝不畫）：只畫在沒有地被的格（乘 1 − 草量），位置讀 2.5D 的 GRASS_DETAIL.tufts */
     LEAF_AMP: number;
-    /** 側面頂緣唇下緣的鋸齒（FFT 的翻邊草）：齒深（世界長度）與每世界長度幾齒；側面三區（?sides）開著才看得到 */
+    /** 側面頂緣草皮往下垂的苔（雜訊決定垂多長）：最大垂長（世界長度）與沿面頻率（每世界長度）；側面三區開著才看得到 */
     TEETH: readonly [number, number];
+    /** 斷面（土崖；不寫＝沿用群系表的側面與 R3D_SIDE_ZONES） */
+    SIDE?: R3dSoilSide;
+    /**
+     * 頂面空地（踩實的泥地，跨好幾格成片；不寫＝沒有）：顏色（和 tileTop 比）、覆蓋比例（0～1）、斑塊頻率（每場景單位）。
+     * 空地內不畫色塊與葉；空地比草地亮，頂面平均會跟著變（亮度預算照 r3d:shots 量）。
+     */
+    DIRT?: readonly [number, number, number];
+}
+
+/**
+ * 土崖斷面（地板材質第二版，docs/plans/floor-material.md §8）：取代砌磚紋。
+ * 側面底色與保底光改用這裡的顏色（群系表的 tileSide 不動，2.5D 對齊色表因此和 3D 側面分岔，見開案書限制盤點）。
+ */
+export interface R3dSoilSide {
+    /** 土的三層顏色：上、中、下（沿用 R3D_TILE.STRATA_ENDS 的層界） */
+    SOIL: readonly [number, number, number];
+    /** 側面保底光的顏色（取代群系表 sideFloor；乘光的氣氛檔位） */
+    SIDE_FLOOR: number;
+    /** 側面三區的參數（頂緣草皮唇要留，砌縫與隅石關掉） */
+    ZONES: R3dSideZones;
+    /** 土層：明度起伏（±比例）、層厚（世界長度）、層界暗線的壓暗量（0～1）、層界沿水平的起伏（世界長度） */
+    BAND: readonly [number, number, number, number];
+    /** 直向的溝：壓暗量（0～1）與頻率（每世界長度） */
+    GROOVE: readonly [number, number];
+    /** 柱角壓暗：壓暗量（0～1）與從柱角往面中央的寬度（世界長度）；相鄰柱子靠它分開，島的外牆才不是一整片 */
+    CORNER: readonly [number, number];
+    /** 每根柱子的土色明度抖動（±比例）：外牆讀成一根根柱子，不是一整片 */
+    COLUMN_JITTER: number;
+    /** 畫上去的面光強度：側面朝主光水平方向（R3D_LIGHT_DIR.SUN）的亮、背向的暗；土崖底色把明暗拉平後，靠它補回受光比，一根根柱子才分得開 */
+    FACE?: number;
 }
 
 export const R3D_FLOOR_MATERIAL = {
     QUERY_KEY: 'floor',
     BIOMES: {
-        FOREST: { PAINT_SHADE: 0x33443a, PAINT_LIGHT: 0x647845, PAINT_AMP: 1, PAINT_SCALE: 0.4, LEAF_AMP: 1, TEETH: [0.09, 8] },
+        FOREST: {
+            PAINT_SHADE: 0x33443a, PAINT_LIGHT: 0x647845, PAINT_AMP: 1, PAINT_SCALE: 0.4, LEAF_AMP: 1, TEETH: [0.3, 6],
+            DIRT: [0x7c7050, 0.28, 0.12],
+            SIDE: {
+                SOIL: [0x9a7458, 0x8a6248, 0x6a4a3a],
+                SIDE_FLOOR: 0x46302a,
+                ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.15, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
+                BAND: [0.26, 0.3, 0.55, 0.08],
+                GROOVE: [0.2, 4],
+                CORNER: [0.5, 0.2],
+                COLUMN_JITTER: 0.14,
+                FACE: 0.45,
+            },
+        },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dFloorMaterial>>>,
 } as const;
 

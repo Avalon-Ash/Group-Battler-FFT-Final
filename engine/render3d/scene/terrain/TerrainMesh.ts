@@ -286,8 +286,10 @@ export class TerrainMesh {
 
     /** 只在換地圖、換地形或圖集剛載好時重建。地圖版本也會因崩塌更新，不用它重新配置。 */
     public setGroundDecor(biome: TerrainAmbienceBiome, map: GroundMap): void {
-        this.shading.setSideZones(this.sideZonesOn ? R3D_SIDE_ZONES.BIOMES[biome] : null);
-        this.shading.setFloorMaterial(this.floorOn ? R3D_FLOOR_MATERIAL.BIOMES[biome] ?? null : null);
+        // 側面三區只在這裡選一次：地板材質有斷面就用它的（土崖不砌縫），否則用 R3D_SIDE_ZONES
+        const floor = this.floorOn ? R3D_FLOOR_MATERIAL.BIOMES[biome] ?? null : null;
+        this.shading.setSideZones(this.sideZonesOn ? floor?.SIDE?.ZONES ?? R3D_SIDE_ZONES.BIOMES[biome] : null);
+        this.shading.setFloorMaterial(floor);
         if (this.roadMap !== map || this.roadGeneration !== map.generation) {
             this.roadMap = map;
             this.roadGeneration = map.generation;
