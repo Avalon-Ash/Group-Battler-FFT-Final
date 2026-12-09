@@ -154,6 +154,49 @@ export const R3D_DECOR_CHROMA: Partial<Record<SceneTheme['textureType'], number>
 };
 
 /** 地塊：程序六角柱（配色在群系表 R3D_BIOMES） */
+/** 地塊側面的三區（last-mile B2，2026-12-09）：一個地形一組參數（單位：世界長度），著色器不分地形 */
+export interface R3dSideZones {
+    /** 中段砌石：層高、塊長、上下層錯縫（塊長的比例）、縫寬 */
+    COURSE: number;
+    BLOCK: number;
+    STAGGER: number;
+    JOINT: number;
+    /** 橫縫、直縫壓暗量（0＝沒有這種縫）；每塊明度抖動 ± JITTER；轉角隅石提亮 QUOIN_LIFT（0＝不分隅石） */
+    JOINT_H: number;
+    JOINT_V: number;
+    JITTER: number;
+    QUOIN_LIFT: number;
+    /** 頂緣唇：頂面色往下延的深度、過渡半寬、沿水平起伏的幅度、強度（0＝沒有） */
+    LIP: number;
+    LIP_SOFT: number;
+    LIP_WOBBLE: number;
+    LIP_STRENGTH: number;
+    /** 縫的自發光（線性 RGB × 強度；虛空的符文縫）；不寫＝不發光 */
+    GLOW?: readonly [number, number, number];
+}
+
+export const R3D_SIDE_ZONES = {
+    /** ?sides=0 關掉（側面回到改前） */
+    QUERY_KEY: 'sides',
+    /** 隅石在轉角占塊長的比例：單數層短、雙數層長（交錯咬合） */
+    QUOIN_SHORT: 0.35,
+    QUOIN_LONG: 0.65,
+    /** 頂緣唇起伏雜訊的頻率（每世界長度） */
+    LIP_NOISE_FREQ: 3,
+    BIOMES: {
+        // 森林：亂石砌、頂緣一條草唇
+        FOREST: { COURSE: 0.21, BLOCK: 0.55, STAGGER: 0.4, JOINT: 0.008, JOINT_H: 0.3, JOINT_V: 0.28, JITTER: 0.13, QUOIN_LIFT: 0.12, LIP: 0.06, LIP_SOFT: 0.015, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
+        // 沙漠：岩層（橫紋沿用 STRATA_LINE）＋疏的直裂、沙唇
+        DESERT: { COURSE: 0.16, BLOCK: 0.9, STAGGER: 0.5, JOINT: 0.007, JOINT_H: 0, JOINT_V: 0.2, JITTER: 0.06, QUOIN_LIFT: 0.1, LIP: 0.035, LIP_SOFT: 0.012, LIP_WOBBLE: 0.03, LIP_STRENGTH: 0.8 },
+        // 冰原：冰磚、雪唇
+        ICE: { COURSE: 0.1, BLOCK: 0.22, STAGGER: 0.5, JOINT: 0.006, JOINT_H: 0.3, JOINT_V: 0.3, JITTER: 0.05, QUOIN_LIFT: 0.15, LIP: 0.05, LIP_SOFT: 0.012, LIP_WOBBLE: 0.04, LIP_STRENGTH: 1 },
+        // 熔岩：玄武岩柱（只有直縫、不錯縫）
+        MAGMA: { COURSE: 10, BLOCK: 0.16, STAGGER: 0, JOINT: 0.008, JOINT_H: 0, JOINT_V: 0.45, JITTER: 0.1, QUOIN_LIFT: 0, LIP: 0.03, LIP_SOFT: 0.01, LIP_WOBBLE: 0.02, LIP_STRENGTH: 0.7 },
+        // 虛空：大塊符文石板、縫發紫光
+        VOID: { COURSE: 0.42, BLOCK: 0.75, STAGGER: 0.3, JOINT: 0.005, JOINT_H: 0.22, JOINT_V: 0.22, JITTER: 0.08, QUOIN_LIFT: 0.06, LIP: 0.04, LIP_SOFT: 0.012, LIP_WOBBLE: 0.03, LIP_STRENGTH: 0.8, GLOW: [0.1, 0.05, 0.22] },
+    } as Readonly<Record<TerrainAmbienceBiome, R3dSideZones>>,
+} as const;
+
 export const R3D_TILE = {
     /** 頂面往內縮到這個比例，外圈是一圈往下斜的倒角，當格線（顏色在群系表的 tileRim） */
     TOP_INSET: 0.92,

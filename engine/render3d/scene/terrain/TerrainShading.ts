@@ -25,9 +25,9 @@
 // ║  算好填進去），著色器不自己做亂數種子或查地形高度。          ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Color, Vector2, Vector3, type Material, type MeshLambertMaterial } from 'three';
+import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
@@ -40,6 +40,7 @@ import { LIGHTING } from '../../../../constants/lighting';
 const MIN_BASE = 1e-4;
 /** 六角形的邊數（與 HexGeometry / GridCache.getEdgeTable 同序） */
 const EDGE_COUNT = 6;
+const NO_GLOW = [0, 0, 0] as const;
 /** 預設六角內切圓半徑（外接圓半徑＝1 時為 √3 ÷ 2）；setEdgeNormals 會以實際幾何覆寫 */
 const DEFAULT_APOTHEM = Math.sqrt(3) / 2;
 
@@ -182,6 +183,12 @@ uniform float uGrainRatio;
 uniform float uCrackWidth;
 uniform float uCrackMean;
 uniform vec3 uSideFloor;
+uniform vec4 uZoneJoint;
+uniform vec4 uZoneShade;
+uniform vec4 uZoneLip;
+uniform vec3 uZoneGlow;
+uniform vec2 uZoneQuoin;
+uniform vec3 uSideToTop;
 uniform vec3 uShadowFloor;
 uniform float uSideFloorFade;
 uniform vec3 uFrostColor;
@@ -340,6 +347,45 @@ const SIDE_FRAGMENT = /* glsl */ `
 #include <color_fragment>
 float r3dSideSeam = 1.0;
 float r3dSideFoot = 1.0;
+float r3dZoneJointAmt = 0.0;
+// 側面三區（R3D_SIDE_ZONES）：中段砌石、轉角隅石、頂緣唇；參數全為 0 時不改顏色
+if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
+    vec2 lp = vR3dLocal.xy;
+    float apo = -1e9;
+    vec2 fn = vec2(1.0, 0.0);
+    for (int i = 0; i < ${EDGE_COUNT}; i++) {
+        float d = dot(lp, uEdgeN[i]);
+        if (d > apo) { apo = d; fn = uEdgeN[i]; }
+    }
+    float halfSide = apo * ${glslFloat(Math.tan(Math.PI / EDGE_COUNT))};
+    float s = dot(lp, vec2(-fn.y, fn.x));
+    float toCorner = max(halfSide - abs(s), 0.0);
+    float course = uZoneJoint.x;
+    float block = uZoneJoint.y;
+    float row = floor(vR3dPos.y / course);
+    float fy = fract(vR3dPos.y / course);
+    float odd = mod(row, 2.0);
+    float quoinLen = mix(uZoneQuoin.x, uZoneQuoin.y, odd) * block;
+    bool inQuoin = uZoneShade.w > 0.0 && toCorner < quoinLen;
+    float sx = (s + halfSide) / block + odd * uZoneJoint.z;
+    float fx = fract(sx);
+    float dV = inQuoin ? 1e3 : min(fx, 1.0 - fx) * block;
+    if (uZoneShade.w > 0.0) dV = min(dV, abs(toCorner - quoinLen));
+    float dH = min(fy, 1.0 - fy) * course;
+    float aaS = max(fwidth(s), 0.0001);
+    float aaY = max(fwidth(vR3dPos.y), 0.0001);
+    float jH = 1.0 - smoothstep(uZoneJoint.w, uZoneJoint.w + aaY, dH);
+    float jV = 1.0 - smoothstep(uZoneJoint.w, uZoneJoint.w + aaS, dV);
+    r3dZoneJointAmt = max(jH * step(0.0001, uZoneShade.x), jV * step(0.0001, uZoneShade.y));
+    vec2 blockId = inQuoin ? vec2(row, sign(s) * 7.0) : vec2(row, floor(sx));
+    float jitter = (fract(sin(dot(blockId + fn * 13.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 2.0 * uZoneShade.z;
+    diffuseColor.rgb *= (1.0 + jitter + (inQuoin ? uZoneShade.w : 0.0)) * (1.0 - jH * uZoneShade.x) * (1.0 - jV * uZoneShade.y);
+    // 頂緣唇：頂面色往下延，下緣沿水平起伏
+    float wob = (r3dValueNoise(vR3dPos.xz * ${glslFloat(R3D_SIDE_ZONES.LIP_NOISE_FREQ)}) - 0.5) * 2.0 * uZoneLip.z;
+    float lip = (1.0 - smoothstep(uZoneLip.x + wob - uZoneLip.y, uZoneLip.x + wob + uZoneLip.y, vR3dMeta.x)) * uZoneLip.w;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * diffuse * uSideToTop, lip);
+    r3dZoneJointAmt *= 1.0 - lip;
+}
 {
     float j1 = vR3dTile.x * uStrataJitter;
     float j2 = vR3dTile.y * uStrataJitter;
@@ -415,6 +461,12 @@ const RIM_NORMAL = /* glsl */ `
 normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), vR3dCover * uRimCoverFade));
 `;
 
+/** 側面縫的自發光（虛空的符文縫；R3D_SIDE_ZONES.GLOW） */
+const SIDE_EMISSIVE = /* glsl */ `
+#include <emissivemap_fragment>
+totalEmissiveRadiance += uZoneGlow * r3dZoneJointAmt * vR3dMeta.w;
+`;
+
 const RIM_EMISSIVE = /* glsl */ `
 #include <emissivemap_fragment>
 totalEmissiveRadiance *= r3dSeam * (1.0 - r3dCoverFade);
@@ -445,6 +497,12 @@ interface TileUniforms {
     uCrackWidth: Uniform<number>;
     uCrackMean: Uniform<number>;
     uSideFloor: Uniform<Color>;
+    uZoneJoint: Uniform<Vector4>;
+    uZoneShade: Uniform<Vector4>;
+    uZoneLip: Uniform<Vector4>;
+    uZoneGlow: Uniform<Vector3>;
+    uZoneQuoin: Uniform<Vector2>;
+    uSideToTop: Uniform<Color>;
     uShadowFloor: Uniform<Color>;
     uSideFloorFade: Uniform<number>;
     uFrostColor: Uniform<Color>;
@@ -519,6 +577,12 @@ export class TerrainShading {
             uSeamRimFrom: { value: R3D_TILE.SEAM_RIM_FROM },
             uRimCoverFade: { value: R3D_GROUND_COVER.RIM_FADE },
             uRimToTop: { value: new Color(1, 1, 1) },
+            uZoneJoint: { value: new Vector4(1, 1, 0, 0) },
+            uZoneShade: { value: new Vector4() },
+            uZoneLip: { value: new Vector4() },
+            uZoneGlow: { value: new Vector3() },
+            uZoneQuoin: { value: new Vector2(R3D_SIDE_ZONES.QUOIN_SHORT, R3D_SIDE_ZONES.QUOIN_LONG) },
+            uSideToTop: { value: new Color(1, 1, 1) },
             uPatTint: { value: new Color(1, 1, 1) },
             uPatScale: { value: 1 },
             uPatAmp: { value: 0 },
@@ -608,6 +672,22 @@ export class TerrainShading {
         }
     }
 
+    /** 側面三區換成這個地形的參數（null＝關掉，側面回到改前） */
+    public setSideZones(zones: R3dSideZones | null): void {
+        const u = this.uniforms;
+        if (!zones) {
+            u.uZoneShade.value.set(0, 0, 0, 0);
+            u.uZoneLip.value.set(0, 0, 0, 0);
+            u.uZoneGlow.value.set(0, 0, 0);
+            return;
+        }
+        u.uZoneJoint.value.set(zones.COURSE, zones.BLOCK, zones.STAGGER, zones.JOINT);
+        u.uZoneShade.value.set(zones.JOINT_H, zones.JOINT_V, zones.JITTER, zones.QUOIN_LIFT);
+        u.uZoneLip.value.set(zones.LIP, zones.LIP_SOFT, zones.LIP_WOBBLE, zones.LIP_STRENGTH);
+        const glow = zones.GLOW ?? NO_GLOW;
+        u.uZoneGlow.value.set(glow[0], glow[1], glow[2]);
+    }
+
     /** 把這一種材質補上對應的著色器片段；三個材質共用同一份 uniform */
     public patch(material: MeshLambertMaterial, kind: TileMaterialKind): void {
         const fragment = kind === 'top' ? TOP_FRAGMENT : kind === 'side' ? SIDE_FRAGMENT : RIM_FRAGMENT;
@@ -622,6 +702,7 @@ export class TerrainShading {
                 .replace('#include <color_fragment>', fragment);
             if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE).replace('#include <normal_fragment_begin>', RIM_NORMAL);
             if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE);
+            if (kind === 'side') frag = frag.replace('#include <emissivemap_fragment>', SIDE_EMISSIVE);
             frag = frag.replace('#include <envmap_fragment>', UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR));
             shader.fragmentShader = frag;
         };
@@ -636,6 +717,7 @@ export class TerrainShading {
         ratio(u.uTintLow.value, look.tileSideLow, look.tileSide);
         ratio(u.uPatTint.value, look.tilePattern, look.tileTop);
         ratio(u.uRimToTop.value, look.tileTop, look.tileRim);
+        ratio(u.uSideToTop.value, look.tileTop, look.tileSide);
         u.uPatScale.value = look.patScale;
         u.uPatAmp.value = look.patAmp;
         u.uPatCells.value = look.patCells;

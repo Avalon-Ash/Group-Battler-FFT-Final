@@ -41,7 +41,7 @@
 
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Texture } from 'three';
 import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../../../../constants';
-import { R3D_EVENT_LIGHT, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_EVENT_LIGHT, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_SIDE_ZONES, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
@@ -191,6 +191,8 @@ export class TerrainMesh {
 
     /** 側面地層、頂面圖樣、暗縫的著色（三個材質共用同一份 uniform） */
     private readonly shading = new TerrainShading(RIM_Y);
+    /** 側面三區（?sides=0 關） */
+    private sideZonesOn = true;
     /** 單位腳前的光池（?pools=0 時 null，著色器迴圈數為 0） */
     private readonly pools: UnitPools | null;
     /** 特效光照在地面上（?fxpools=0 時 null，著色器迴圈數為 0） */
@@ -260,6 +262,7 @@ export class TerrainMesh {
         this.pools = new URLSearchParams(search).get(R3D_UNIT_POOLS.QUERY_KEY) === '0' ? null : new UnitPools();
         this.fxPools = new URLSearchParams(search).get(R3D_FX_POOLS.QUERY_KEY) === '0' ? null : new FxPools(R3D_EVENT_LIGHT.CANDIDATES_MAX);
         this.decor = !decorSource || new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor(decorSource);
+        this.sideZonesOn = new URLSearchParams(search).get(R3D_SIDE_ZONES.QUERY_KEY) !== '0';
         this.cover = !this.decor || new URLSearchParams(search).get(R3D_GROUND_COVER.QUERY_KEY) === '0' ? null : new GroundCover(ledger);
         this.shading.patch(this.materials[TOP], 'top');
         this.shading.patch(this.materials[RIM], 'rim');
@@ -268,6 +271,7 @@ export class TerrainMesh {
 
     /** 只在換地圖、換地形或圖集剛載好時重建。地圖版本也會因崩塌更新，不用它重新配置。 */
     public setGroundDecor(biome: TerrainAmbienceBiome, map: GroundMap): void {
+        this.shading.setSideZones(this.sideZonesOn ? R3D_SIDE_ZONES.BIOMES[biome] : null);
         if (this.roadMap !== map || this.roadGeneration !== map.generation) {
             this.roadMap = map;
             this.roadGeneration = map.generation;
