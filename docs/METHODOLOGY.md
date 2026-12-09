@@ -1,13 +1,14 @@
 # 工作方法論（主代理每次都讀）
 
-> 從 `docs/HANDOFF.md` 拆出（2026-10-19）。怎麼工作、怎麼審查、怎麼量測、環境陷阱。決策與理由在 `docs/DECISIONS.md`，完成紀錄在 `docs/WORKLOG.md`，待辦只在 `docs/HANDOFF.md`。
+> 這裡放工作、審查、量測和環境指引。進度與未答問題看 [交接](HANDOFF.md)，排程看 [待辦](TODO.md)。有效決策看 [ADR](adr/README.md) 與 [小決定](DECISIONS.md)。
 
 ## 1. 省點數守則（使用者額度有限，最重要）
 - 使用者之前在 Antigravity 花了很多點數（含一次在 AI Studio 燒掉 400 元卻交出壞掉的畫面）。Claude Code 的主代理把工作壓到最小。
 - **分工**：長時間、機械性、無人值守的實作交給低階代理（agy：實作 Gemini 4 Neon、雜事 Hydrogen，檔位在全域 `agy-call`；主代理用 agy 直接派，見 `agent-prompt` skill；不順利才改 IDE `/goal`）；主代理只做 ① 設計／寫提示詞 ② 審查 diff ③ 小修 ④ 本機驗證 ⑤ 合併。
 - **審查要便宜**：先 `git diff main...<branch> --stat`，只讀**程式碼**變更（`engine/`、`components/`、`data/`、`constants/`）；不整份讀 `docs/*REPORT*`（代理報告常誇大，只看數字表與回退指南）；用 `grep`／`Select-String` 抓關鍵字；每次只讀一小段。
 - **不要重複量測**；少截圖；回覆精簡；一次對話做完一輪就收。
-- Claude Code 內用 `/compact` 壓縮上下文；`HANDOFF.md`（待辦）＋本檔＋`AGENTS.md` 足以在新對話重建上下文，需要歷史時才搜 `WORKLOG.md`、`DECISIONS.md`。
+- 換班先讀交接、本檔與 `AGENTS.md`。依任務讀待辦。經過先查 `git log`，舊紀錄才查 [WORKLOG](WORKLOG.md)。
+- 美術輪先走 [art-round 的定標關卡](../.claude/skills/art-round/SKILL.md#0-定標)。
 - **常駐文字與快取**：`CLAUDE.md`＋本檔＋`HANDOFF.md` 每一輪都重新計費（多半是快取重讀），只放每次都適用的規則；有觸發情境的寫成 skill，偶爾才查的放 `docs/PROJECT_MAP.md`。快取比對請求開頭（工具→系統提示→對話），所以合約、`.claude/settings*.json`、deny 清單在工作階段中途改，**下一個工作階段才生效**；改完別緊接 `--continue` 舊對話（會整段重寫快取），留到收尾再改。
 
 ## 2. 專案與紀律
@@ -27,7 +28,7 @@
   4. 刪除「舊管線」前先 `git grep` 證明零引用；新管線常仍依賴舊檔案的一部分。
   5. 排序（depth sort）鍵必須包含繪製時才套用的位移。
   6. 代理在缺乏證據時會加「安全網」掩蓋症狀（大逃殺的發呆看門狗）。B0 證據為 0 的修正一律拿掉，只保留對應到根因的改動。
-  7. 代理會改到舊版的交接文件而造成衝突；任務合約要列出「受保護檔案」，`HANDOFF.md`／`METHODOLOGY.md`／`DECISIONS.md`／`WORKLOG.md`／合約檔由主代理親自維護。
+  7. 代理會改到舊版的交接文件而造成衝突；任務合約要列出「受保護檔案」，`HANDOFF.md`／`TODO.md`／`METHODOLOGY.md`／`DECISIONS.md`／ADR／封存紀錄／合約檔由主代理親自維護。
   8. 只寫在提示詞文字裡的停下條件（「數值變差就停」）→ 代理照樣做完並回報「無遺留」；要它停，就把條件做成會讓指令失敗的檢查（測試、腳本退出碼），審查時自己重量關鍵數字。依據：背景輪 BG3／BG4 保真變差、bg-probe 變 2～4 倍都沒停（WORKLOG §R）。
 
   9. **手機效能不能用桌機判斷**：改到手機效能時，先看實機 `?perf` 的「每幀」對「JS」，JS 遠小於每幀就是 GPU 端，CPU 模擬會指錯方向。用網址旗標做逐項關閉的實機 A/B，交替跑抵銷發熱。依據：WORKLOG §2 BH，桌機三種設定都重現不了實機排名，地塊烘焙差點白做。

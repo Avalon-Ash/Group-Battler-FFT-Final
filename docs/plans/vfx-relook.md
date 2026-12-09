@@ -1,6 +1,6 @@
 # 打光下的技能特效重看與修法規格（vfx-relook，2026-11-29，C 線）
 
-> 給 A 線（渲染線）直接照做的規格。本檔只量、只寫，不改 `engine/`、`data/`、`constants/`。前情：HANDOFF §2 O 第 8 點、`docs/plans/visual-experiment/F3_vfx_blind_review_codex.md`（打光前、一位評審）。
+> 給 A 線（渲染線）直接照做的規格。本檔只量、只寫，不改 `engine/`、`data/`、`constants/`。前情見 [封存交接 O.8](../archive/HANDOFF-2026-12-02.md#2-下一步)與`docs/plans/visual-experiment/F3_vfx_blind_review_codex.md`（打光前、一位評審）。
 > 對照板與數字都在不進版控的 `tools/ui-e2e/out/vfx-relook/`（工作樹 `C:\Git\_wt_lit_plan`）（11-29 工作樹拆掉，它的 `tools/ui-e2e/out/` 整個搬到 `C:\Git\_asset_staging\evidence\wt_lit_plan_out\`），用附錄 B 的指令可重產。
 
 ## 0. 摘要
@@ -77,7 +77,7 @@ F3 的三個共通問題在打光下**都還在**；打光另外帶來兩個新�
    - `PART_LIGHT.MAX 0`：`mb_u2` 洗白格數 49 → 25，其餘 < 5%（`metrics_ab_pl0.json`）。
    - `EMISSIVE_GAIN 1.0`：亮區少 4～15%（`metrics_ab_em10.json`）。
    - `SPLIT_TONE`、`EMISSIVE_GAIN 0.9` 的結果見 §2.4。
-2. **護盾或光環裡的施法者頭部發白**：`tb_a1` 打光開時施法者的頭在護盾稜柱裡變成一團白光（`boards_VOID/tb_a1_vs_tb_a1_2.png`，side B），`cover` 1 → 9 格、`chroma` 39.9 → 21.4；評審 r1 看到 f7～f59、r2 看到 f7～f15。`tb_u1`、`sb_u1` 也被兩位評審點到同一件事。【推論，未驗】稜柱與光環畫進特效遮罩，遮罩下的單位像素被當成發光（只乘 `EMISSIVE_GAIN`，不吃受光），HANDOFF O 第 3 點「狀態層被當成環境壓暗」是同一個問題的反面。已排除一項：`GLOW_COVERAGE 1.4 → 1.0` 頭部照樣發白（`out/vfx-relook/v_glowcov_tb_a1.png`，上＝現況、下＝覆寫，f7、f10；`metrics_ab_glowcov10.json`：`cover` 9 → 9、`chroma` 21.4 → 20.6），不是覆蓋率放大造成的。
+2. **護盾或光環裡的施法者頭部發白**：`tb_a1` 打光開時施法者的頭在護盾稜柱裡變成一團白光（`boards_VOID/tb_a1_vs_tb_a1_2.png`，side B），`cover` 1 → 9 格、`chroma` 39.9 → 21.4；評審 r1 看到 f7～f59、r2 看到 f7～f15。`tb_u1`、`sb_u1` 也被兩位評審點到同一件事。【推論，未驗】稜柱與光環畫進特效遮罩，遮罩下的單位像素被當成發光（只乘 `EMISSIVE_GAIN`，不吃受光），[封存交接 O.3](../archive/HANDOFF-2026-12-02.md#2-下一步)的「狀態層被當成環境壓暗」是同一個問題的反面。已排除一項：`GLOW_COVERAGE 1.4 → 1.0` 頭部照樣發白（`out/vfx-relook/v_glowcov_tb_a1.png`，上＝現況、下＝覆寫，f7、f10；`metrics_ab_glowcov10.json`：`cover` 9 → 9、`chroma` 21.4 → 20.6），不是覆蓋率放大造成的。
 3. **零件光撞上限**：`rr_u3` 的零件光一幀最多 64 盞（＝`PART_LIGHT.MAX`），60 格裡 29 格撞上限（`lit1_FOREST/strips.json` 的 `partLights`）。原因是火雨的危害（`aoeRadius 8`、`HAZARD FIRE` 3.5 s）每格都有一個柔光地面零件（`hazard_visuals.ts:43`），全場數十格同時登記成光；超過上限的照舊畫貼圖，同一個零件可能在光與貼圖之間跳。
 4. **光池和特效顏色打架**：評審 r1 點到 `sb_u1` f59 目標腳下黃色光池與藍色六角框不一致、`tb_a1` 金六角暖光染黃周圍地面；r2 點到 `mb_a1` f25 目標外暈偏粉紅。數量少，併進 S3、S5 處理。
 

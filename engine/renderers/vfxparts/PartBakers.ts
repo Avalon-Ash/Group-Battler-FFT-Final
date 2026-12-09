@@ -81,8 +81,12 @@ function withAlpha(hex: string, alpha: number): string {
     return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, alpha))})`;
 }
 
+/** 這次烘焙的像素倍率（filter blur 是裝置像素，跟 setTransform 同倍率）；僅在 bakePart 同步呼叫期間有效 */
+let activeBakeScale: number = VFX_PARTS.BAKE_SCALE;
+
 /** emblemRotation：只用於法陣，圖騰（外框以外的圖案）在烘焙時的旋轉；見 PartSpec.emblemCounterRotation。 */
-export function bakePart(ctx: CanvasRenderingContext2D, n: PartSpec, frame: number, frames: number, emblemRotation: number = 0): void {
+export function bakePart(ctx: CanvasRenderingContext2D, n: PartSpec, frame: number, frames: number, emblemRotation: number = 0, bakeScale: number = VFX_PARTS.BAKE_SCALE): void {
+    activeBakeScale = bakeScale;
     switch (n.kind) {
         case 'glow': return bakeGlow(ctx, n.radius, VFX_RAMPS[n.ramp], !!n.hard);
         case 'ring': return bakeRing(ctx, n.radius, n.thickness, VFX_RAMPS[n.ramp], n.roughness ?? 0, n.seed ?? 0, !!n.soft);
@@ -142,7 +146,7 @@ function bakeRing(ctx: CanvasRenderingContext2D, r: number, t: number, ramp: VFX
     const outer = r + t;
     // 六角環（ART_SPEC §0）：光暈 → 主色 → 核心三層描邊。光暈烘焙時模糊（2026-10-19：硬邊光暈像第二條實線，畫面毛刺）
     ctx.lineJoin = 'miter';
-    ctx.filter = `blur(${C.HALO_BLUR * VFX_PARTS.BAKE_SCALE}px)`;
+    ctx.filter = `blur(${C.HALO_BLUR * activeBakeScale}px)`;
     ctx.strokeStyle = withAlpha(ramp.dark, C.HALO_ALPHA);
     ctx.lineWidth = t * C.HALO_WIDTH;
     hexPath(ctx, r);
@@ -150,7 +154,7 @@ function bakeRing(ctx: CanvasRenderingContext2D, r: number, t: number, ramp: VFX
     ctx.filter = 'none';
     if (soft) {
         // 柔光版：光暈改主色，不畫實心主線，只留細芯
-        ctx.filter = `blur(${C.HALO_BLUR * VFX_PARTS.BAKE_SCALE}px)`;
+        ctx.filter = `blur(${C.HALO_BLUR * activeBakeScale}px)`;
         ctx.strokeStyle = withAlpha(ramp.main, C.SOFT_GLOW_ALPHA);
         ctx.lineWidth = t * C.MAIN_WIDTH;
         hexPath(ctx, r);
@@ -593,7 +597,7 @@ function bakeSigil(ctx: CanvasRenderingContext2D, r: number, emblem: SigilEmblem
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     // 光暈只在烘焙時模糊
-    ctx.filter = `blur(${C.BLUR * VFX_PARTS.BAKE_SCALE}px)`;
+    ctx.filter = `blur(${C.BLUR * activeBakeScale}px)`;
     ctx.globalAlpha = C.GLOW_ALPHA;
     ctx.strokeStyle = ramp.main;
     ctx.lineWidth = lw * C.GLOW_WIDTH_MUL;
@@ -618,7 +622,7 @@ function glowStroke(ctx: CanvasRenderingContext2D, path: () => void, width: numb
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.filter = `blur(${M.BLUR * VFX_PARTS.BAKE_SCALE}px)`;
+    ctx.filter = `blur(${M.BLUR * activeBakeScale}px)`;
     ctx.globalAlpha = M.HALO_ALPHA * alpha;
     ctx.strokeStyle = ramp.main;
     ctx.lineWidth = width * M.HALO_WIDTH_MUL;
@@ -695,7 +699,7 @@ function bakeMagicCircle(ctx: CanvasRenderingContext2D, r: number, ramp: VFXRamp
         };
         ctx.save();
         ctx.lineCap = 'round';
-        ctx.filter = `blur(${M.BLUR * VFX_PARTS.BAKE_SCALE}px)`;
+        ctx.filter = `blur(${M.BLUR * activeBakeScale}px)`;
         ctx.globalAlpha = M.HALO_ALPHA * R.ALPHA;
         ctx.strokeStyle = ramp.main;
         ctx.lineWidth = R.W * M.HALO_WIDTH_MUL;

@@ -64,6 +64,11 @@ export const HexUtils = {
     },
     lerp: (a: number, b: number, t: number): number => a + (b - a) * t,
     key: (h: Hex): string => `${Math.round(h.q)},${Math.round(h.r)}`,
+    /** key 的反向：格鍵 → 格座標 */
+    parseKey: (key: string): Hex => {
+        const comma = key.indexOf(',');
+        return { q: Number(key.slice(0, comma)), r: Number(key.slice(comma + 1)) };
+    },
     hash: (q: number, r: number): number => {
         return (Math.round(q) + Q_OFFSET) << Q_BIT_SHIFT | (Math.round(r) + R_OFFSET);
     },

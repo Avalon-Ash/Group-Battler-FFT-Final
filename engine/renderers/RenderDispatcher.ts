@@ -5,13 +5,14 @@
 // ║        單位（排在該格 TERRAIN 之後）棋座壓在法陣上。       ║
 // ║  [ARCH] 規則見 engine/renderers/RenderSpec.ts §1、§3、§9。  ║
 // ║         繪製點對齊裝置像素（setDeviceGrid／snap，§3），     ║
-// ║         排序鍵 op.y 不動。                                  ║
+// ║         排序鍵 op.y 不動；畫家橋記錄期間以 setSnapDisabled  ║
+// ║         暫時停用對齊，結束後還原（ADR 0039）。              ║
 // ║         OBSTACLE 錨點讀精靈本身（SpriteManager），不寫死。  ║
 // ║         OBSTACLE 的貼圖經 SpriteCapture（打光幾何遮罩查同一 ║
 // ║         個繪製點，不另算）。                                ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { RenderOp, RenderOpType } from "./RenderList";
+import { RenderOp, RenderOpType, terrainFallFade } from "./RenderList";
 import type { GroundDrapeLayer } from "./GroundDrape";
 import { TerrainRenderer } from "./grid/TerrainRenderer";
 import { GridOverlays } from "./grid/GridOverlays";
@@ -21,7 +22,6 @@ import { ParticleRenderer } from "../presentation/vfx/renderers/ParticleRenderer
 import { ProjectilePartPainter } from "../presentation/vfx/renderers/painters/ProjectilePartPainter";
 import { HexLayout } from "../../types";
 import { UnitRenderSystem } from "../presentation/unit";
-import { RENDER_DISPATCH_PARAM } from "../../constants";
 import { SpriteCapture } from "./SpriteCapture";
 
 export class RenderDispatcher {
@@ -32,6 +32,8 @@ export class RenderDispatcher {
     private static gridScale = 1;
     private static gridOX = 0;
     private static gridOY = 0;
+    /** 畫家橋記錄期間設為 true：snap 原值回傳，不對齊裝置像素（ADR 0039） */
+    private static snapDisabled = false;
 
     /** 相機變換套用之後呼叫一次（RenderPipeline.drawWorld）；變換含旋轉／斜切時不對齊 */
     public static setDeviceGrid(ctx: CanvasRenderingContext2D): void {
@@ -42,8 +44,16 @@ export class RenderDispatcher {
         RenderDispatcher.gridOY = t.f;
     }
 
+    /** 畫家橋記錄期間暫時停用裝置像素對齊，回傳先前狀態供還原 */
+    public static setSnapDisabled(disabled: boolean): boolean {
+        const prev = RenderDispatcher.snapDisabled;
+        RenderDispatcher.snapDisabled = disabled;
+        return prev;
+    }
+
     /** 世界座標 → 對齊到最近裝置像素後的世界座標 */
     public static snap(v: number, axis: 0 | 1): number {
+        if (RenderDispatcher.snapDisabled) return v;
         const s = RenderDispatcher.gridScale;
         if (s === 0) return v;
         const o = axis === 0 ? RenderDispatcher.gridOX : RenderDispatcher.gridOY;
@@ -67,7 +77,7 @@ export class RenderDispatcher {
                 let finalAlpha = op.alpha;
                 if (op.z < 0) {
                     // 掉落深度越深，透明度越低 (從 0 到 -1000 掉落)
-                    finalAlpha = Math.max(0, 1.0 - (Math.abs(op.z) / RENDER_DISPATCH_PARAM.Z_FADE_DIST_PX));
+                    finalAlpha = terrainFallFade(op.z);
                 }
                 TerrainRenderer.drawBlock(ctx, snapX, snapY, op.tsize, op.th, op.ttheme, op.ttype, globalTime, layout, finalAlpha, op.tq, op.tr, op.tEdge, op.tBase);
                 TerrainRenderer.drawTerrainDetail(ctx, snapX, snapY, op.th, op.ttype, op.tdetail, op.tq, op.tr, globalTime, layout, op.ttheme, finalAlpha);

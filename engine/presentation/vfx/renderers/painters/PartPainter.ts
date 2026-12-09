@@ -1,5 +1,5 @@
 import { Particle } from "../../state";
-import { ISO_SCALE_Y, VFX_PRESENTATION_PARAM } from "../../../../../constants";
+import { VFX_PRESENTATION_PARAM } from "../../../../../constants";
 import { drawPart, partFrameAt } from "../../../../renderers/vfxparts/VFXPartStore";
 import type { HexLayout } from "../../../../../types";
 import { VFX_PARTS } from "../../../../../data/vfx/parts/partConfig";
@@ -36,7 +36,7 @@ export const PartPainter = {
         drawPart(ctx, sprite, drawX, drawY, {
             frame: partFrameAt(sprite, p.maxLife - p.life),
             scale,
-            scaleY: ground ? ISO_SCALE_Y : 1,
+            ground,
             // 零件以 VFX_PARTS.HEX 的起始角（平頂）烘焙；貼地零件在地面平面轉到地圖版面方向（FLAT 為 0，POINTY 為 π/6）
             rotation: ground ? p.rotation + HexGeometry.alignRotation(layout, VFX_PARTS.HEX.ANGLE_OFFSET_RAD) : p.rotation,
             alpha,
@@ -64,6 +64,8 @@ export const PartPainter = {
         const sy = (p.size / quantizeSize(p.size)) * widthMul;
         const tile = sprite.width;
         const h = sprite.height * sy;
+        // 淡出最後一刻收窄到 0：裁切形狀變成一條線，畫布畫不出東西、記錄畫布也記不下來（會變成沒裁切）
+        if (h < VFX_PARTS.BEAM.MIN_HEIGHT_PX) return;
         const top = -sprite.anchorY * sy;
         const img = sprite.frames[partFrameAt(sprite, p.maxLife - p.life)];
         const x0 = ((now * VFX_PARTS.BEAM.SCROLL_PX_S) % tile) - tile;

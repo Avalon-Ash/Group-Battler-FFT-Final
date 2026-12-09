@@ -4,11 +4,12 @@ import { murmur2Mix as starHash } from '../math/hash';
 // ║  BackgroundRenderer — 場景背景繪製器                     ║
 // ║  職責：繪製遠景底色、星空、透視格線、地形剪影與動態環境特效 ║
 // ║  上游：RenderPipeline 在 drawWorld 前呼叫                ║
-// ║  [ARCH] 參數集中於 constants/terrain.ts (BACKGROUND_FX) ║
+// ║  [ARCH] 參數讀 BACKGROUND_FX；靜態模式與 3D 讀同一張表。 ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { SceneTheme } from "../../types";
 import { BACKGROUND_COLORS, BACKGROUND_FX } from "../../constants";
+import { BackdropMode, STATIC_BACKGROUND_MODE } from '../../data/scenes';
 import { AssetManager } from "../assets";
 import { MapConfig } from "../utils";
 import { createCanvas } from "../graphics/CanvasUtils";
@@ -133,12 +134,13 @@ export class BackgroundRenderer {
         }
         ctx.fillRect(0, 0, w, h);
 
-        if (scene.bgFeature === 'SKY_RIVER') this.drawStaticSkyRiver(ctx, w, h);
+        const mode = STATIC_BACKGROUND_MODE[scene.bgFeature];
+        if (mode === BackdropMode.SKY_RIVER) this.drawStaticSkyRiver(ctx, w, h);
         else this.drawStaticStars(ctx, w, h, ST.STARS_COUNT_DEFAULT);
 
         this.drawPerspectiveGrid(ctx, w, h, scene.horizon);
 
-        if (scene.bgFeature === 'DUNES') this.drawStaticDunes(ctx, w, h, scene.horizon, scene.fogColor);
+        if (mode === BackdropMode.DUNES) this.drawStaticDunes(ctx, w, h, scene.horizon, scene.fogColor);
         else this.drawStaticMountains(ctx, w, h, scene.horizon, scene.fogColor);
 
         // SSOT: Use VisualMath.HORIZON_Y_PCT

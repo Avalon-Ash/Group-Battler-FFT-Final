@@ -4,11 +4,26 @@
 // ║        提供無副作用的純幾何與對數緩動運算。               ║
 // ║  [ARCH] 不依賴遊戲引擎與繪製管線；所有縮放比較使用未夾    ║
 // ║  的 raw 值避免桌面端縮放上限截斷；景別切換採遲滯防抖。     ║
+// ║  [ARCH] 縮放下限只在 clampDirectorZoom 一處夾；提案 P2      ║
+// ║  （?cam=close，預設關）由 setDirectorFraming 換成拉近的下限。║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { ShotExtent, ShotMember, ShotSize } from '../../types';
-import { DIRECTOR_PARAM, UI_SETTINGS } from '../../constants';
+import { DIRECTOR_CLOSE, DIRECTOR_PARAM, UI_SETTINGS } from '../../constants';
 import { VisualMath } from '../math/VisualMath';
+
+/** 導播縮放下限（預設 UI_SETTINGS 的 directorMin；?cam=close 時換成 DIRECTOR_CLOSE.MIN_ZOOM） */
+let zoomFloor: number = UI_SETTINGS.CAMERA_ZOOM.directorMin;
+
+/** 提案 P2：觀看模式的鏡頭拉近（true＝下限換成 DIRECTOR_CLOSE.MIN_ZOOM）；開場讀網址設一次 */
+export function setDirectorFraming(close: boolean): void {
+    zoomFloor = close ? DIRECTOR_CLOSE.MIN_ZOOM : UI_SETTINGS.CAMERA_ZOOM.directorMin;
+}
+
+/** 夾到導播縮放範圍 */
+function clampDirectorZoom(zoom: number): number {
+    return Math.max(zoomFloor, Math.min(UI_SETTINGS.CAMERA_ZOOM.directorMax, zoom));
+}
 
 /**
  * 依成員座標與權重計算加權重心，以及擴展至最遠成員邊界的世界空間半寬與半高。
@@ -59,7 +74,7 @@ function rawFitZoom(ext: ShotExtent, W: number, H: number): number {
  */
 export function fitZoom(ext: ShotExtent, W: number, H: number): number {
     const raw = rawFitZoom(ext, W, H);
-    return Math.max(UI_SETTINGS.CAMERA_ZOOM.directorMin, Math.min(UI_SETTINGS.CAMERA_ZOOM.directorMax, raw));
+    return clampDirectorZoom(raw);
 }
 
 /**
@@ -68,7 +83,7 @@ export function fitZoom(ext: ShotExtent, W: number, H: number): number {
 export function shotZoom(shot: ShotSize, W: number, H: number): number {
     const radius = DIRECTOR_PARAM.SHOT_RADIUS_PX[shot];
     const raw = (Math.min(W, H) / 2) / radius;
-    return Math.max(UI_SETTINGS.CAMERA_ZOOM.directorMin, Math.min(UI_SETTINGS.CAMERA_ZOOM.directorMax, raw));
+    return clampDirectorZoom(raw);
 }
 
 /**
@@ -80,7 +95,7 @@ function targetZoom(shot: ShotSize, raw: number, W: number, H: number): number {
         return shotZoom(shot, W, H);
     }
     const wideTarget = Math.min(shotZoom('WIDE', W, H), raw);
-    return Math.max(UI_SETTINGS.CAMERA_ZOOM.directorMin, Math.min(UI_SETTINGS.CAMERA_ZOOM.directorMax, wideTarget));
+    return clampDirectorZoom(wideTarget);
 }
 
 /**
@@ -296,7 +311,7 @@ export class ShotZoomController {
             }
         }
 
-        this.zoom = Math.max(UI_SETTINGS.CAMERA_ZOOM.directorMin, Math.min(UI_SETTINGS.CAMERA_ZOOM.directorMax, this.zoom));
+        this.zoom = clampDirectorZoom(this.zoom);
         return this.zoom;
     }
 

@@ -1,0 +1,843 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  TerrainShading — 地塊三個材質的外觀著色（地層、圖樣、暗縫）║
+// ║  職責：把 MeshLambertMaterial 補上幾件事，不增加材質、       ║
+// ║        不增加繪製呼叫：① 側面沿深度分三層色帶（交界每根     ║
+// ║        柱子抖動）；② 頂面疊程序圖樣（世界座標取樣，跨格連續）；║
+// ║        ③ 格與格之間的暗縫（側面最上緣、格線外側）；④ 側面的   ║
+// ║        保底亮度（有色的暗，往柱底與暗縫淡出）；⑤ 冰原的階緣霜  ║
+// ║        （側面最上緣的霜帶、頂面沿有落差崖唇濃而往格心淡出）；  ║
+// ║        ⑥ 熔岩的裂紋中線發光（壓在格線亮邊以下）；⑦ 頂面與     ║
+// ║        格線的影內保底（群系表 shadowFloor）；⑧ 鄰格落差驅動   ║
+// ║        的全地形頂面崖邊亮邊（cliffLip）與崖腳接觸暗部（側面   ║
+// ║        貼較低鄰格的柱身下段與頂面貼較高鄰格牆腳，cliffAo）。  ║
+// ║        G1 沙紋、冰面刮痕與反光、虛空刻紋只改頂面著色。    ║
+// ║        ⑨ 技能焦痕（GroundScorch，只在頂面；?light=low 才有）。║
+// ║        ⑩ ?light=low 的外圈降光（GLOW_FALL_GLSL，地被共用）。 ║
+// ║  上游：群系表經 BiomeLook → TerrainMesh.setLook 送來的值；   ║
+// ║        形狀的參數在 constants/render3d.ts 的 R3D_TILE。     ║
+// ║  [ARCH] 受光仍是 three 的 Lambert（法線、主光、陰影、霧都    ║
+// ║  走原本的路），這裡只改 diffuseColor、格線的自發光與輸出的   ║
+// ║  下限（側面 sideFloor、頂面與格線 shadowFloor；都只是      ║
+// ║  max，亮處不動、亮度預算不變）；                            ║
+// ║  位置規則不動（RenderSpec §15「地塊」）。圖樣不取樣任何      ║
+// ║  貼圖：沒有貼圖上傳、不用 2D 畫布（tests/Render3DContract）。║
+// ║  [ARCH] aTile.xy 是層界抖動，z 的絕對值提供 G1 變體；      ║
+// ║  紋路在格頂局部座標取樣。六向鄰格落差                       ║
+// ║  走 aDropA／aDropB（TerrainMesh 由 GridCache.computeEdgeDrops ║
+// ║  算好填進去），著色器不自己做亂數種子或查地形高度。          ║
+// ╚══════════════════════════════════════════════════════════╝
+
+import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial } from 'three';
+import { HEX_SIZE } from '../../../../constants';
+import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_MOOD, R3D_MOOD_GLOW_FALL, R3D_SCORCH, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
+import type { TerrainAmbienceEntry } from '../../../../types';
+import type { LookState } from '../../lighting/BiomeLook';
+import { WorldSpace } from '../../WorldSpace';
+import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL, UNIT_POOL_HEIGHT_SCALE, UNIT_POOL_STRIDE, type UnitPools } from '../../lighting/UnitPools';
+import { FX_POOL_GLSL, type FxPools } from '../../lighting/FxPools';
+import { SCORCH_STRIDE, type GroundScorch } from '../../lighting/GroundScorch';
+import { LIGHTING } from '../../../../constants/lighting';
+
+/** 顏色比例的分母下限：底色接近黑時不除出非數值 */
+const MIN_BASE = 1e-4;
+/** 六角形的邊數（與 HexGeometry / GridCache.getEdgeTable 同序） */
+const EDGE_COUNT = 6;
+const NO_GLOW = [0, 0, 0] as const;
+/** 預設六角內切圓半徑（外接圓半徑＝1 時為 √3 ÷ 2）；setEdgeNormals 會以實際幾何覆寫 */
+const DEFAULT_APOTHEM = Math.sqrt(3) / 2;
+
+/** 材質的種類：決定補哪一段著色器 */
+type TileMaterialKind = 'top' | 'rim' | 'side';
+
+const GROUND_DETAIL_MODE = { NONE: 0, GRASS: 0, SAND_RIPPLES: 1, ICE_SHEEN: 2, RUNES: 3 } as const;
+const { SURFACE } = R3D_GROUND_DECOR;
+const glslFloat = (value: number): string => value.toExponential();
+const glslPoint = (x: number, y: number): string => `vec2(${glslFloat(x)}, ${glslFloat(y)})`;
+const runeEnds = Array.from({ length: VOID_RUNES.arms }, (_, i) => {
+    const angle = i * (2 * Math.PI / VOID_RUNES.arms);
+    return glslPoint(Math.cos(angle) * VOID_RUNES.armLength, Math.sin(angle) * VOID_RUNES.armLength);
+});
+
+const TOP_DETAIL_FUNCTIONS = /* glsl */ `
+uniform vec4 uScorchPos[${R3D_SCORCH.MAX}];
+uniform vec4 uScorchCol[${R3D_SCORCH.MAX}];
+uniform int uScorchCount;
+uniform int uGroundDetailMode;
+uniform vec2 uGroundPixel;
+uniform float uGroundSandPhases[${SAND_RIPPLES.variantPhases.length}];
+uniform float uGroundRuneMask[${VOID_RUNES.variantMask.length}];
+
+float r3dGroundSegment(vec2 p, vec2 a, vec2 b) {
+    vec2 v = b - a;
+    return length(p - a - v * clamp(dot(p - a, v) / dot(v, v), 0.0, 1.0));
+}
+
+vec3 r3dGroundDetail(vec3 base, vec2 local, int variant) {
+    if (uGroundDetailMode == ${GROUND_DETAIL_MODE.NONE}) return base;
+    vec2 px = local / uGroundPixel;
+    float aa = max(0.5 * length(fwidth(px)), ${glslFloat(SURFACE.MIN_AA_PX)});
+    if (uGroundDetailMode == ${GROUND_DETAIL_MODE.SAND_RIPPLES}) {
+        // 舊沙紋使用未壓縮的局部 Y，畫出的線才沿著地面。
+        px = local / uGroundPixel.x;
+        float offset = ${glslFloat(SAND_RIPPLES.offsetAmplitude)} * uGroundSandPhases[variant % ${SAND_RIPPLES.variantPhases.length}];
+        float wave = sin(px.x * ${glslFloat(SAND_RIPPLES.waveFrequency)} + offset) * ${glslFloat(SAND_RIPPLES.waveAmplitude)};
+        float distanceToRow = abs(px.y - wave - offset -
+            clamp(round((px.y - wave - offset) / ${glslFloat(SAND_RIPPLES.rowSpacing)}),
+                ${glslFloat(SAND_RIPPLES.rowFrom)}, ${glslFloat(SAND_RIPPLES.rowTo)}) * ${glslFloat(SAND_RIPPLES.rowSpacing)});
+        float line = 1.0 - smoothstep(0.0, aa, distanceToRow - ${glslFloat(SAND_RIPPLES.lineWidth / 2)});
+        float ends = smoothstep(${glslFloat(SAND_RIPPLES.xFrom)} - aa, ${glslFloat(SAND_RIPPLES.xFrom)}, px.x) *
+            (1.0 - smoothstep(${glslFloat(SAND_RIPPLES.xTo)}, ${glslFloat(SAND_RIPPLES.xTo)} + aa, px.x));
+        return base * (1.0 - line * ends * ${glslFloat(SAND_RIPPLES.alpha * SURFACE.SAND_CONTRAST)});
+    }
+    if (uGroundDetailMode == ${GROUND_DETAIL_MODE.ICE_SHEEN}) {
+        float scratch = 0.0;
+        ${ICE_SHEEN.scratches.map(([x1, y1, x2, y2]) => `scratch = max(scratch,
+            1.0 - smoothstep(0.0, aa, r3dGroundSegment(px, ${glslPoint(x1, y1)}, ${glslPoint(x2, y2)}) -
+            ${glslFloat(ICE_SHEEN.scratchWidth / 2)}));`).join('\n        ')}
+        float band = 0.5 + (px.x + px.y) / ${glslFloat(4 * HEX_SIZE * ICE_SHEEN.gradientSpan)};
+        float sheen = 1.0 - smoothstep(0.0, ${glslFloat(ICE_SHEEN.bandHalfWidth * SURFACE.ICE_SHEEN_WIDTH_SCALE)}, abs(band - ${glslFloat(SURFACE.ICE_SHEEN_CENTER)}));
+        float edge = 1.0 - smoothstep(${glslFloat(HEX_SIZE * ICE_SHEEN.radiusRatio)} - aa, ${glslFloat(HEX_SIZE * ICE_SHEEN.radiusRatio)}, length(local / uGroundPixel.x));
+        return mix(base, uFrostColor * vR3dMeta.w,
+            max(scratch * ${glslFloat(SURFACE.ICE_SCRATCH_ALPHA)}, sheen * edge * ${glslFloat(SURFACE.ICE_SHEEN_ALPHA)}));
+    }
+    if (uGroundRuneMask[variant % ${VOID_RUNES.variantMask.length}] == 0.0) return base;
+    float rune = 0.0;
+    ${runeEnds.map((end) => `rune = max(rune, 1.0 - smoothstep(0.0, aa,
+        r3dGroundSegment(px, vec2(0.0), ${end}) - ${glslFloat(VOID_RUNES.lineWidth / 2)}));`).join('\n    ')}
+    return mix(base, uRimColor * vR3dMeta.w, rune * ${glslFloat(VOID_RUNES.alpha * SURFACE.RUNE_CONTRAST)});
+}
+`;
+
+/** 每格草量的 instance 屬性（TerrainMesh 寫、格線片段讀） */
+export const TILE_COVER_ATTR = 'aTileCover';
+
+const COMMON_VERTEX = /* glsl */ `
+#include <common>
+attribute vec3 aTile;
+attribute float aEdge;
+attribute float aFace;
+attribute vec3 aDropA;
+attribute vec3 aDropB;
+attribute float ${TILE_COVER_ATTR};
+uniform float uRimY;
+varying float vR3dCover;
+varying vec3 vR3dPos;
+varying vec4 vR3dLocal;
+varying vec4 vR3dMeta;
+varying vec3 vR3dTile;
+varying vec3 vR3dDropA;
+varying vec3 vR3dDropB;
+`;
+
+const BEGIN_VERTEX = /* glsl */ `
+#include <begin_vertex>
+vR3dPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+float r3dSideDrop = aFace < 0.5 ? aDropA.x
+    : aFace < 1.5 ? aDropA.y
+    : aFace < 2.5 ? aDropA.z
+    : aFace < 3.5 ? aDropB.x
+    : aFace < 4.5 ? aDropB.y
+    : aDropB.z;
+vR3dLocal = vec4(transformed.xz, aEdge, r3dSideDrop);
+#ifdef USE_INSTANCING_COLOR
+float r3dFade = instanceColor.r;
+#else
+float r3dFade = 1.0;
+#endif
+vR3dMeta = vec4(
+    (uRimY - transformed.y) * instanceMatrix[1].y,
+    -transformed.y * instanceMatrix[1].y,
+    (transformed.y + 1.0) * instanceMatrix[1].y,
+    r3dFade
+);
+vR3dTile = aTile;
+vR3dCover = ${TILE_COVER_ATTR};
+vR3dDropA = aDropA;
+vR3dDropB = aDropB;
+`;
+
+/** 低環境光的外圈降光（R3D_MOOD_GLOW_FALL）：地塊與地被共用同一份 uniform（poolUniforms），自發光乘 r3dGlowFall(世界位置)；沒接 uniform 時全 0，回 1 */
+export const GLOW_FALL_GLSL = /* glsl */ `
+uniform vec4 uGlowFall;
+uniform float uGlowFallMin;
+// 0＝戰場內圈（FROM 以內）、1＝外圈（TO 以外）；沒接 uniform 時回 1
+float r3dOuterT(vec3 p) {
+    if (uGlowFall.w <= uGlowFall.z) return 1.0;
+    return smoothstep(uGlowFall.z, uGlowFall.w, length(p.xz - uGlowFall.xy));
+}
+float r3dGlowFall(vec3 p) {
+    if (uGlowFallMin >= 1.0) return 1.0;
+    return mix(1.0, uGlowFallMin, r3dOuterT(p));
+}
+`;
+
+const COMMON_FRAGMENT = /* glsl */ `
+#include <common>
+${UNIT_POOL_GLSL}
+${UNIT_POOL_CAPPED_GLSL}
+${FX_POOL_GLSL}
+varying vec3 vR3dPos;
+varying vec4 vR3dLocal;
+varying vec4 vR3dMeta;
+varying vec3 vR3dTile;
+varying vec3 vR3dDropA;
+varying vec3 vR3dDropB;
+uniform vec3 uTintMid;
+uniform vec3 uTintLow;
+uniform vec2 uStrataEnds;
+uniform float uStrataJitter;
+uniform float uStrataSoft;
+uniform float uSeamSide;
+uniform float uSeamSideDepth;
+uniform float uSeamRim;
+uniform float uSeamRimFrom;
+uniform float uRimCoverFade;
+uniform float uRimCoverFadeCenter;
+uniform vec3 uRimToTop;
+varying float vR3dCover;
+uniform vec3 uPatTint;
+uniform float uPatScale;
+uniform float uPatAmp;
+uniform float uPatCells;
+uniform float uPatGrain;
+uniform float uGrainRatio;
+uniform float uCrackWidth;
+uniform float uCrackMean;
+uniform vec3 uSideFloor;
+uniform vec4 uZoneJoint;
+uniform vec4 uZoneShade;
+uniform vec4 uZoneLip;
+uniform vec3 uZoneGlow;
+${GLOW_FALL_GLSL}
+// 草甸格的格線淡化量（草量 × RIM_FADE；內圈換 RIM_FADE_CENTER）
+float r3dRimFade(vec3 p) { return vR3dCover * mix(uRimCoverFadeCenter, uRimCoverFade, r3dOuterT(p)); }
+uniform vec2 uZoneQuoin;
+uniform vec3 uSideToTop;
+uniform vec3 uShadowFloor;
+uniform float uSideFloorFade;
+uniform vec3 uFrostColor;
+uniform float uFrostSide;
+uniform float uFrostPatch;
+uniform float uFrostSideDepth;
+uniform float uFrostScale;
+uniform vec2 uFrostRange;
+uniform vec3 uCrackGlow;
+uniform vec3 uTop2Tint;
+uniform float uTop2Cover;
+uniform float uTop2Scale;
+uniform float uTop2Soft;
+uniform float uTop2JointScale;
+uniform float uTop2JointWidth;
+uniform float uTop2JointDark;
+uniform float uStrataLines;
+uniform float uStrataLineStep;
+uniform float uStrataLineWidth;
+uniform float uStrataLineWobble;
+uniform float uCrackCore;
+uniform vec2 uEdgeN[6];
+uniform float uTopEdgeScale;
+uniform float uDropMin;
+uniform float uDropFull;
+uniform float uFrostLip;
+uniform float uFrostLipFrom;
+uniform float uFrostLipNoiseScale;
+uniform float uFrostLipNoiseAmp;
+uniform float uCliffLip;
+uniform float uCliffLipFrom;
+uniform vec3 uRimColor;
+uniform float uCliffAo;
+uniform float uCliffFootDepth;
+uniform float uTopAoFrom;
+
+float r3dHash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+float r3dValueNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(r3dHash(i), r3dHash(i + vec2(1.0, 0.0)), f.x),
+               mix(r3dHash(i + vec2(0.0, 1.0)), r3dHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float r3dBlotch(vec2 p) {
+    return 0.6 * r3dValueNoise(p) + 0.4 * r3dValueNoise(p * 2.07 + 17.3);
+}
+// 到最近兩個格點的距離差（Voronoi 的邊上接近 0）：裂紋線與裂紋中線都由它切出來
+float r3dCrackDist(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    float d1 = 8.0;
+    float d2 = 8.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            vec2 g = vec2(float(x), float(y));
+            vec2 o = vec2(r3dHash(i + g), r3dHash(i + g + 57.3));
+            float d = length(g + o - f);
+            if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+        }
+    }
+    return d2 - d1;
+}
+// 累積單條邊對頂面這一點的崖唇霜、崖邊亮邊（鄰格較低 d > 0）與牆腳接觸暗部（鄰格較高 d < 0）
+void r3dAccumEdge(vec2 p, vec2 n, float d, float noiseShift, inout float frostLip, inout float cliffLip, inout float topAo) {
+    float prox = clamp(dot(p, n) * uTopEdgeScale, 0.0, 1.0);
+    if (d > uDropMin) {
+        float dropAmt = smoothstep(uDropMin, uDropFull, d);
+        if (uFrostLip > 0.0) {
+            float fNear = smoothstep(uFrostLipFrom + noiseShift, 1.0, prox);
+            frostLip = max(frostLip, fNear * fNear * dropAmt);
+        }
+        if (uCliffLip > 0.0) {
+            float cNear = smoothstep(uCliffLipFrom, 1.0, prox);
+            cliffLip = max(cliffLip, cNear * dropAmt);
+        }
+    } else if (d < -uDropMin && uCliffAo > 0.0) {
+        float riseAmt = smoothstep(uDropMin, uDropFull, -d);
+        float aNear = smoothstep(uTopAoFrom, 1.0, prox);
+        topAo = max(topAo, aNear * riseAmt);
+    }
+}
+`;
+
+const TOP_FRAGMENT = /* glsl */ `
+#include <color_fragment>
+float r3dCore = 0.0;
+{
+    vec2 wp = vR3dPos.xz * uPatScale;
+    // 依地形早退（uniform 分支，整個繪製呼叫走同一邊）：裂紋的 Voronoi 只在 uPatCells > 0 的地形算、
+    // 斑塊只在 uPatCells < 1 算、霜斑只在 uFrostPatch > 0 算。權重是 0 的那一項本來就乘 0，結果不變。
+    float blotchTerm = 0.0;
+    if (uPatCells < 1.0) blotchTerm = r3dBlotch(wp) - 0.5;
+    float crackTerm = 0.0;
+    if (uPatCells > 0.0) {
+        float crackDist = r3dCrackDist(wp);
+        crackTerm = 1.0 - smoothstep(0.0, uCrackWidth, crackDist) - uCrackMean;
+        r3dCore = (1.0 - smoothstep(0.0, uCrackWidth * uCrackCore, crackDist)) * uPatCells;
+    }
+    float p = mix(blotchTerm, crackTerm, uPatCells);
+    diffuseColor.rgb *= 1.0 + p * uPatAmp * (uPatTint - 1.0);
+    diffuseColor.rgb *= 1.0 + (r3dHash(floor(wp * uGrainRatio)) - 0.5) * 2.0 * uPatGrain;
+    if (uFrostPatch > 0.0) {
+        float frost = smoothstep(uFrostRange.x, uFrostRange.y, r3dBlotch(vR3dPos.xz * uFrostScale + 91.7)) * uFrostPatch;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uFrostColor * vColor.rgb, frost);
+    }
+    int variant = max(0, int(round(abs(vR3dTile.z))) - 1);
+    vec3 r3dPreDetail = diffuseColor.rgb;
+    diffuseColor.rgb = r3dGroundDetail(diffuseColor.rgb, vR3dLocal.xy, variant);
+    // 第二材質（R3D_TOP2，last-mile 包 4 的 B1）：世界座標的低頻斑塊，跨格成片；斑塊內是石板（換色＋石縫），蓋掉格內圖樣
+    if (uTop2Cover > 0.0) {
+        float m = smoothstep(1.0 - uTop2Cover - uTop2Soft, 1.0 - uTop2Cover + uTop2Soft, r3dBlotch(vR3dPos.xz * uTop2Scale + 113.7));
+        if (m > 0.0) {
+            float joint = 1.0 - smoothstep(0.0, uTop2JointWidth, r3dCrackDist(vR3dPos.xz * uTop2JointScale + 41.3));
+            vec3 slab = r3dPreDetail * uTop2Tint * (1.0 - joint * uTop2JointDark);
+            diffuseColor.rgb = mix(diffuseColor.rgb, slab, m);
+        }
+    }
+    if (uFrostLip > 0.0 || uCliffLip > 0.0 || uCliffAo > 0.0) {
+        float frostLip = 0.0;
+        float cliffLip = 0.0;
+        float topAo = 0.0;
+        float noiseShift = uFrostLip > 0.0
+            ? (r3dBlotch(vR3dPos.xz * uFrostLipNoiseScale + 37.1) - 0.5) * uFrostLipNoiseAmp
+            : 0.0;
+        vec2 lp = vR3dLocal.xy;
+        r3dAccumEdge(lp, uEdgeN[0], vR3dDropA.x, noiseShift, frostLip, cliffLip, topAo);
+        r3dAccumEdge(lp, uEdgeN[1], vR3dDropA.y, noiseShift, frostLip, cliffLip, topAo);
+        r3dAccumEdge(lp, uEdgeN[2], vR3dDropA.z, noiseShift, frostLip, cliffLip, topAo);
+        r3dAccumEdge(lp, uEdgeN[3], vR3dDropB.x, noiseShift, frostLip, cliffLip, topAo);
+        r3dAccumEdge(lp, uEdgeN[4], vR3dDropB.y, noiseShift, frostLip, cliffLip, topAo);
+        r3dAccumEdge(lp, uEdgeN[5], vR3dDropB.z, noiseShift, frostLip, cliffLip, topAo);
+        if (frostLip > 0.0) {
+            diffuseColor.rgb = mix(diffuseColor.rgb, uFrostColor * vR3dMeta.w, frostLip * uFrostLip);
+        }
+        if (cliffLip > 0.0) {
+            diffuseColor.rgb = mix(diffuseColor.rgb, uRimColor * vR3dMeta.w, cliffLip * uCliffLip);
+        }
+        if (topAo > 0.0) {
+            diffuseColor.rgb *= 1.0 - topAo * uCliffAo;
+        }
+    }
+}
+`;
+
+const TOP_EMISSIVE = /* glsl */ `
+#include <emissivemap_fragment>
+totalEmissiveRadiance += uCrackGlow * r3dCore * vR3dMeta.w;
+totalEmissiveRadiance *= r3dGlowFall(vR3dPos);
+`;
+
+const SIDE_FRAGMENT = /* glsl */ `
+#include <color_fragment>
+float r3dSideSeam = 1.0;
+float r3dSideFoot = 1.0;
+float r3dZoneJointAmt = 0.0;
+// 側面三區（R3D_SIDE_ZONES）：中段砌石、轉角隅石、頂緣唇；參數全為 0 時不改顏色
+if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
+    vec2 lp = vR3dLocal.xy;
+    float apo = -1e9;
+    vec2 fn = vec2(1.0, 0.0);
+    for (int i = 0; i < ${EDGE_COUNT}; i++) {
+        float d = dot(lp, uEdgeN[i]);
+        if (d > apo) { apo = d; fn = uEdgeN[i]; }
+    }
+    float halfSide = apo * ${glslFloat(Math.tan(Math.PI / EDGE_COUNT))};
+    float s = dot(lp, vec2(-fn.y, fn.x));
+    float toCorner = max(halfSide - abs(s), 0.0);
+    float course = uZoneJoint.x;
+    float block = uZoneJoint.y;
+    float row = floor(vR3dPos.y / course);
+    float fy = fract(vR3dPos.y / course);
+    float odd = mod(row, 2.0);
+    float quoinLen = mix(uZoneQuoin.x, uZoneQuoin.y, odd) * block;
+    bool inQuoin = uZoneShade.w > 0.0 && toCorner < quoinLen;
+    float sx = (s + halfSide) / block + odd * uZoneJoint.z;
+    float fx = fract(sx);
+    float dV = inQuoin ? 1e3 : min(fx, 1.0 - fx) * block;
+    if (uZoneShade.w > 0.0) dV = min(dV, abs(toCorner - quoinLen));
+    float dH = min(fy, 1.0 - fy) * course;
+    float aaS = max(fwidth(s), 0.0001);
+    float aaY = max(fwidth(vR3dPos.y), 0.0001);
+    float jH = 1.0 - smoothstep(uZoneJoint.w, uZoneJoint.w + aaY, dH);
+    float jV = 1.0 - smoothstep(uZoneJoint.w, uZoneJoint.w + aaS, dV);
+    r3dZoneJointAmt = max(jH * step(0.0001, uZoneShade.x), jV * step(0.0001, uZoneShade.y));
+    vec2 blockId = inQuoin ? vec2(row, sign(s) * 7.0) : vec2(row, floor(sx));
+    float jitter = (fract(sin(dot(blockId + fn * 13.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 2.0 * uZoneShade.z;
+    diffuseColor.rgb *= (1.0 + jitter + (inQuoin ? uZoneShade.w : 0.0)) * (1.0 - jH * uZoneShade.x) * (1.0 - jV * uZoneShade.y);
+    // 頂緣唇：頂面色往下延，下緣沿水平起伏
+    float wob = (r3dValueNoise(vR3dPos.xz * ${glslFloat(R3D_SIDE_ZONES.LIP_NOISE_FREQ)}) - 0.5) * 2.0 * uZoneLip.z;
+    float lip = (1.0 - smoothstep(uZoneLip.x + wob - uZoneLip.y, uZoneLip.x + wob + uZoneLip.y, vR3dMeta.x)) * uZoneLip.w;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * diffuse * uSideToTop, lip);
+    r3dZoneJointAmt *= 1.0 - lip;
+}
+{
+    float j1 = vR3dTile.x * uStrataJitter;
+    float j2 = vR3dTile.y * uStrataJitter;
+    float b1 = smoothstep(uStrataEnds.x + j1 - uStrataSoft, uStrataEnds.x + j1 + uStrataSoft, vR3dMeta.x);
+    float b2 = smoothstep(uStrataEnds.y + j2 - uStrataSoft, uStrataEnds.y + j2 + uStrataSoft, vR3dMeta.x);
+    diffuseColor.rgb *= mix(mix(vec3(1.0), uTintMid, b1), uTintLow, b2);
+    float frostBand = uFrostSide * (1.0 - smoothstep(0.0, uFrostSideDepth, vR3dMeta.x));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uFrostColor * vColor.rgb, frostBand);
+    // 岩層橫紋（R3D_TILE.STRATA_LINE_*，B2）：沿世界高度等距的暗線，沿水平方向微微起伏，相鄰柱子接得起來
+    if (uStrataLines > 0.0) {
+        float sy = vR3dPos.y + (r3dValueNoise(vR3dPos.xz * 1.7) - 0.5) * uStrataLineWobble;
+        float d = abs(fract(sy / uStrataLineStep) - 0.5) * uStrataLineStep;
+        float aaS = max(fwidth(sy), 0.0001);
+        diffuseColor.rgb *= 1.0 - uStrataLines * (1.0 - smoothstep(uStrataLineWidth, uStrataLineWidth + aaS, d));
+    }
+    r3dSideSeam = 1.0 - uSeamSide * (1.0 - smoothstep(0.0, uSeamSideDepth, vR3dMeta.x));
+    diffuseColor.rgb *= r3dSideSeam;
+    float sDrop = vR3dLocal.w;
+    if (uCliffAo > 0.0 && sDrop > uDropMin) {
+        float dropAmt = smoothstep(uDropMin, uDropFull, sDrop);
+        float aboveFoot = sDrop - vR3dMeta.y;
+        float footProx = 1.0 - smoothstep(0.0, uCliffFootDepth, max(0.0, aboveFoot));
+        r3dSideFoot = 1.0 - footProx * dropAmt * uCliffAo;
+        diffuseColor.rgb *= r3dSideFoot;
+    }
+}
+`;
+
+/**
+ * 技能焦痕（頂面）：光池加上去之前先把受光壓暗（施放中光池蓋過去，光走了痕才看得出來）；
+ * 剛燒過（熱度高過 EMBER_FROM）的地方帶那盞光的色相發一點光。r3dScorchK 之後也乘進底色，影內保底跟著暗。
+ */
+const SCORCH = /* glsl */ `
+float r3dScorchK = 1.0;
+if (uScorchCount > 0) {
+    float r3dScorchHeat = 0.0;
+    vec3 r3dEmber = vec3(0.0);
+    float r3dEdgeNoise = r3dValueNoise(vR3dPos.xz * ${glslFloat(R3D_SCORCH.EDGE_NOISE_FREQ)});
+    for (int i = 0; i < ${R3D_SCORCH.MAX}; i++) {
+        if (i >= uScorchCount) break;
+        vec4 sc = uScorchPos[i];
+        float edge = sc.z * (1.0 - ${glslFloat(R3D_SCORCH.EDGE_NOISE_AMP)} * r3dEdgeNoise);
+        float w = sc.w * (1.0 - smoothstep(edge * 0.4, edge, distance(vR3dPos.xz, sc.xy)));
+        r3dScorchHeat = max(r3dScorchHeat, w);
+        r3dEmber += uScorchCol[i].rgb * max(0.0, w - ${glslFloat(R3D_SCORCH.EMBER_FROM)});
+    }
+    r3dScorchK = 1.0 - ${glslFloat(R3D_SCORCH.DARK)} * r3dScorchHeat;
+    outgoingLight *= r3dScorchK;
+    float r3dSpark = r3dValueNoise(vR3dPos.xz * ${glslFloat(R3D_SCORCH.EMBER_NOISE_FREQ)});
+    outgoingLight += r3dEmber * (${glslFloat(R3D_SCORCH.EMBER / (1 - R3D_SCORCH.EMBER_FROM))} * r3dSpark * r3dSpark) * vR3dMeta.w;
+}
+`;
+
+/** 焦痕也壓影內保底（保底是 max，不壓的話影子裡的痕會被墊回來） */
+const SCORCH_FLOOR = /* glsl */ `
+diffuseColor.rgb *= r3dScorchK;
+`;
+
+/** 單位腳前的光池與特效光池：乘底色加進出射光（法線用螢幕導數求，翻成朝鏡頭） */
+const UNIT_POOLS = /* glsl */ `
+if (uPoolCount > 0 || uFxCount > 0) {
+    vec3 r3dPoolN = normalize(cross(dFdx(vR3dPos), dFdy(vR3dPos)));
+    if (dot(r3dPoolN, cameraPosition - vR3dPos) < 0.0) r3dPoolN = -r3dPoolN;
+    outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vR3dPos, r3dPoolN) + r3dFxPools(vR3dPos, r3dPoolN)) * vR3dMeta.w;
+}
+{
+    // 地面受光的保色相壓縮（R3D_GROUND_LIGHT_CAP）：最亮的色頻超過 KNEE 後等比壓，三個色頻一起縮，色相不變；
+    // 技能光池與事件點光疊在亮沙上不再被色調映射推成近白
+    float r3dLitMax = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+    if (r3dLitMax > ${glslFloat(R3D_GROUND_LIGHT_CAP.KNEE)}) {
+        outgoingLight *= (${glslFloat(R3D_GROUND_LIGHT_CAP.KNEE)} + (r3dLitMax - ${glslFloat(R3D_GROUND_LIGHT_CAP.KNEE)}) * ${glslFloat(R3D_GROUND_LIGHT_CAP.SLOPE)}) / r3dLitMax;
+    }
+}
+`;
+
+const SIDE_FLOOR = /* glsl */ `
+outgoingLight = max(outgoingLight, uSideFloor * vR3dMeta.w * r3dSideSeam * r3dSideFoot * smoothstep(0.0, uSideFloorFade, vR3dMeta.z));
+#include <envmap_fragment>
+`;
+
+/** 頂面與格線的影內保底：輸出不低於「底色 × 保底光色」（受光的地方一定比它亮，不受影響；影子裡的圖樣與格線因為乘了底色而保留） */
+const SHADOW_FLOOR = /* glsl */ `
+outgoingLight = max(outgoingLight, uShadowFloor * diffuseColor.rgb * vR3dMeta.w);
+#include <envmap_fragment>
+`;
+
+const RIM_FRAGMENT = /* glsl */ `
+#include <color_fragment>
+// 草甸格的格線退到背景（地被層的草量 × R3D_GROUND_COVER.RIM_FADE；只減格線那一項，崖腳暗角照舊）
+float r3dCoverFade = r3dRimFade(vR3dPos);
+diffuseColor.rgb *= mix(vec3(1.0), uRimToTop, r3dCoverFade);
+float r3dSeam = 1.0 - uSeamRim * smoothstep(uSeamRimFrom, 1.0, vR3dLocal.z) * (1.0 - r3dCoverFade);
+if (uCliffAo > 0.0 && vR3dLocal.w < -uDropMin) {
+    float riseAmt = smoothstep(uDropMin, uDropFull, -vR3dLocal.w);
+    r3dSeam *= 1.0 - riseAmt * uCliffAo;
+}
+diffuseColor.rgb *= r3dSeam;
+`;
+
+/** 草甸格的倒角：法線往世界正上方拉（受光的亮邊和格內一樣亮）；底色往頂面色靠、自發光淡掉見 RIM_FRAGMENT／RIM_EMISSIVE（草量 × RIM_FADE） */
+const RIM_NORMAL = /* glsl */ `
+#include <normal_fragment_begin>
+normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), r3dRimFade(vR3dPos)));
+`;
+
+/** 側面縫的自發光（虛空的符文縫；R3D_SIDE_ZONES.GLOW） */
+const SIDE_EMISSIVE = /* glsl */ `
+#include <emissivemap_fragment>
+totalEmissiveRadiance += uZoneGlow * r3dZoneJointAmt * vR3dMeta.w;
+totalEmissiveRadiance *= r3dGlowFall(vR3dPos);
+`;
+
+const RIM_EMISSIVE = /* glsl */ `
+#include <emissivemap_fragment>
+totalEmissiveRadiance *= r3dSeam * (1.0 - r3dCoverFade) * r3dGlowFall(vR3dPos);
+`;
+
+/** 三個材質共用的 uniform（值只在 setLook、setEdgeNormals 與建構時寫） */
+type Uniform<T> = { value: T };
+interface TileUniforms {
+    uRimY: Uniform<number>;
+    uTintMid: Uniform<Color>;
+    uTintLow: Uniform<Color>;
+    uStrataEnds: Uniform<readonly number[]>;
+    uStrataJitter: Uniform<number>;
+    uStrataSoft: Uniform<number>;
+    uSeamSide: Uniform<number>;
+    uSeamSideDepth: Uniform<number>;
+    uSeamRim: Uniform<number>;
+    uSeamRimFrom: Uniform<number>;
+    uRimCoverFade: Uniform<number>;
+    uRimCoverFadeCenter: Uniform<number>;
+    /** 頂面色 ÷ 倒角色（草甸格的倒角往頂面色靠） */
+    uRimToTop: Uniform<Color>;
+    uPatTint: Uniform<Color>;
+    uPatScale: Uniform<number>;
+    uPatAmp: Uniform<number>;
+    uPatCells: Uniform<number>;
+    uPatGrain: Uniform<number>;
+    uGrainRatio: Uniform<number>;
+    uCrackWidth: Uniform<number>;
+    uCrackMean: Uniform<number>;
+    uSideFloor: Uniform<Color>;
+    uZoneJoint: Uniform<Vector4>;
+    uZoneShade: Uniform<Vector4>;
+    uZoneLip: Uniform<Vector4>;
+    uZoneGlow: Uniform<Vector3>;
+    uGlowFall: Uniform<Vector4>;
+    uGlowFallMin: Uniform<number>;
+    uZoneQuoin: Uniform<Vector2>;
+    uSideToTop: Uniform<Color>;
+    uShadowFloor: Uniform<Color>;
+    uSideFloorFade: Uniform<number>;
+    uFrostColor: Uniform<Color>;
+    uFrostSide: Uniform<number>;
+    uFrostPatch: Uniform<number>;
+    uFrostSideDepth: Uniform<number>;
+    uFrostScale: Uniform<number>;
+    uFrostRange: Uniform<readonly number[]>;
+    uCrackGlow: Uniform<Color>;
+    uTop2Tint: Uniform<Color>;
+    uTop2Cover: Uniform<number>;
+    uTop2Scale: Uniform<number>;
+    uTop2Soft: Uniform<number>;
+    uTop2JointScale: Uniform<number>;
+    uTop2JointWidth: Uniform<number>;
+    uTop2JointDark: Uniform<number>;
+    uStrataLines: Uniform<number>;
+    uStrataLineStep: Uniform<number>;
+    uStrataLineWidth: Uniform<number>;
+    uStrataLineWobble: Uniform<number>;
+    uCrackCore: Uniform<number>;
+    uEdgeN: Uniform<Vector2[]>;
+    uTopEdgeScale: Uniform<number>;
+    uDropMin: Uniform<number>;
+    uDropFull: Uniform<number>;
+    uFrostLip: Uniform<number>;
+    uFrostLipFrom: Uniform<number>;
+    uFrostLipNoiseScale: Uniform<number>;
+    uFrostLipNoiseAmp: Uniform<number>;
+    uCliffLip: Uniform<number>;
+    uCliffLipFrom: Uniform<number>;
+    uRimColor: Uniform<Color>;
+    uCliffAo: Uniform<number>;
+    uCliffFootDepth: Uniform<number>;
+    uTopAoFrom: Uniform<number>;
+    uGroundDetailMode: Uniform<number>;
+    uGroundPixel: Uniform<Vector2>;
+    uGroundSandPhases: Uniform<readonly number[]>;
+    uGroundRuneMask: Uniform<number[]>;
+    uPoolPos: Uniform<Float32Array>;
+    uPoolCol: Uniform<Float32Array>;
+    uPoolCount: Uniform<number>;
+    uPoolKnee: Uniform<number>;
+    uPoolHeightScale: Uniform<number>;
+    uFxPos: Uniform<Float32Array>;
+    uFxCol: Uniform<Float32Array>;
+    uFxCount: Uniform<number>;
+    uFxKnee: Uniform<number>;
+    uScorchPos: Uniform<Float32Array>;
+    uScorchCol: Uniform<Float32Array>;
+    uScorchCount: Uniform<number>;
+}
+
+/** 光池的 uniform（TerrainShading.poolUniforms） */
+export type PoolUniforms = Pick<TileUniforms, 'uPoolPos' | 'uPoolCol' | 'uPoolCount' | 'uPoolKnee' | 'uPoolHeightScale' | 'uFxPos' | 'uFxCol' | 'uFxCount' | 'uFxKnee' | 'uGlowFall' | 'uGlowFallMin'>;
+
+/** 分量相除（顏色比例）：out＝num ÷ den，den 太小時用下限 */
+function ratio(out: Color, num: Color, den: Color): void {
+    out.setRGB(num.r / Math.max(den.r, MIN_BASE), num.g / Math.max(den.g, MIN_BASE), num.b / Math.max(den.b, MIN_BASE));
+}
+
+export class TerrainShading {
+    private readonly uniforms: TileUniforms;
+    private mood: R3dLightMood = R3D_LIGHT_MOOD.NORMAL;
+
+    /** @param rimY 單位柱裡格線外緣的高度（負值，頂面在 0）：層深從這裡算起 */
+    constructor(rimY: number) {
+        const pixel = WorldSpace.fromProjected(1, 1, 0, new Vector3());
+        this.uniforms = {
+            uRimY: { value: rimY },
+            uTintMid: { value: new Color(1, 1, 1) },
+            uTintLow: { value: new Color(1, 1, 1) },
+            uStrataEnds: { value: R3D_TILE.STRATA_ENDS },
+            uStrataJitter: { value: R3D_TILE.STRATA_JITTER },
+            uStrataSoft: { value: R3D_TILE.STRATA_SOFT },
+            uSeamSide: { value: R3D_TILE.SEAM_SIDE },
+            uSeamSideDepth: { value: R3D_TILE.SEAM_SIDE_DEPTH },
+            uSeamRim: { value: R3D_TILE.SEAM_RIM },
+            uSeamRimFrom: { value: R3D_TILE.SEAM_RIM_FROM },
+            uRimCoverFade: { value: R3D_GROUND_COVER.RIM_FADE },
+            uRimCoverFadeCenter: { value: R3D_GROUND_COVER.RIM_FADE_CENTER },
+            uRimToTop: { value: new Color(1, 1, 1) },
+            uZoneJoint: { value: new Vector4(1, 1, 0, 0) },
+            uZoneShade: { value: new Vector4() },
+            uZoneLip: { value: new Vector4() },
+            uZoneGlow: { value: new Vector3() },
+            uGlowFall: { value: new Vector4() },
+            uGlowFallMin: { value: 1 },
+            uZoneQuoin: { value: new Vector2(R3D_SIDE_ZONES.QUOIN_SHORT, R3D_SIDE_ZONES.QUOIN_LONG) },
+            uSideToTop: { value: new Color(1, 1, 1) },
+            uPatTint: { value: new Color(1, 1, 1) },
+            uPatScale: { value: 1 },
+            uPatAmp: { value: 0 },
+            uPatCells: { value: 0 },
+            uPatGrain: { value: 0 },
+            uGrainRatio: { value: R3D_TILE.PATTERN_GRAIN_RATIO },
+            uCrackWidth: { value: R3D_TILE.PATTERN_CRACK_WIDTH },
+            uCrackMean: { value: R3D_TILE.PATTERN_CRACK_MEAN },
+            uSideFloor: { value: new Color(0, 0, 0) },
+            uShadowFloor: { value: new Color(0, 0, 0) },
+            uSideFloorFade: { value: R3D_TILE.SIDE_FLOOR_FADE },
+            uFrostColor: { value: new Color(0, 0, 0) },
+            uFrostSide: { value: 0 },
+            uFrostPatch: { value: 0 },
+            uFrostSideDepth: { value: R3D_TILE.FROST_SIDE_DEPTH },
+            uFrostScale: { value: R3D_TILE.FROST_PATCH_SCALE },
+            uFrostRange: { value: [R3D_TILE.FROST_PATCH_FROM, R3D_TILE.FROST_PATCH_TO] },
+            uCrackGlow: { value: new Color(0, 0, 0) },
+            uCrackCore: { value: R3D_TILE.CRACK_CORE_RATIO },
+            uTop2Tint: { value: new Color(1, 1, 1) },
+            uTop2Cover: { value: 0 },
+            uTop2Scale: { value: 1 },
+            uTop2Soft: { value: R3D_TILE.TOP2_SOFT },
+            uTop2JointScale: { value: R3D_TILE.TOP2_JOINT_SCALE },
+            uTop2JointWidth: { value: R3D_TILE.TOP2_JOINT_WIDTH },
+            uTop2JointDark: { value: R3D_TILE.TOP2_JOINT_DARK },
+            uStrataLines: { value: 0 },
+            uStrataLineStep: { value: R3D_TILE.STRATA_LINE_STEP },
+            uStrataLineWidth: { value: R3D_TILE.STRATA_LINE_WIDTH },
+            uStrataLineWobble: { value: R3D_TILE.STRATA_LINE_WOBBLE },
+            uEdgeN: { value: Array.from({ length: EDGE_COUNT }, () => new Vector2(1, 0)) },
+            uTopEdgeScale: { value: 1 / (DEFAULT_APOTHEM * R3D_TILE.TOP_INSET) },
+            uDropMin: { value: R3D_TILE.CLIFF_DROP_MIN },
+            uDropFull: { value: R3D_TILE.CLIFF_DROP_FULL },
+            uFrostLip: { value: 0 },
+            uFrostLipFrom: { value: R3D_TILE.FROST_LIP_FROM },
+            uFrostLipNoiseScale: { value: R3D_TILE.FROST_LIP_NOISE_SCALE },
+            uFrostLipNoiseAmp: { value: R3D_TILE.FROST_LIP_NOISE_AMP },
+            uCliffLip: { value: 0 },
+            uCliffLipFrom: { value: R3D_TILE.CLIFF_LIP_FROM },
+            uRimColor: { value: new Color(1, 1, 1) },
+            uCliffAo: { value: 0 },
+            uCliffFootDepth: { value: R3D_TILE.CLIFF_FOOT_DEPTH },
+            uTopAoFrom: { value: R3D_TILE.CLIFF_TOP_AO_FROM },
+            uGroundDetailMode: { value: GROUND_DETAIL_MODE.NONE },
+            uGroundPixel: { value: new Vector2(pixel.x, pixel.z) },
+            uGroundSandPhases: { value: SAND_RIPPLES.variantPhases },
+            uGroundRuneMask: { value: VOID_RUNES.variantMask.map(Number) },
+            uPoolPos: { value: new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE) },
+            uPoolCol: { value: new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE) },
+            uPoolCount: { value: 0 },
+            uPoolKnee: { value: LIGHTING.UNIT_LIGHT.KNEE },
+            uPoolHeightScale: { value: UNIT_POOL_HEIGHT_SCALE },
+            uFxPos: { value: new Float32Array(R3D_FX_POOLS.MAX * UNIT_POOL_STRIDE) },
+            uFxCol: { value: new Float32Array(R3D_FX_POOLS.MAX * UNIT_POOL_STRIDE) },
+            uFxCount: { value: 0 },
+            uFxKnee: { value: LIGHTING.PART_LIGHT.KNEE },
+            uScorchPos: { value: new Float32Array(R3D_SCORCH.MAX * SCORCH_STRIDE) },
+            uScorchCol: { value: new Float32Array(R3D_SCORCH.MAX * SCORCH_STRIDE) },
+            uScorchCount: { value: 0 },
+        };
+    }
+
+    /** 這一幀的單位光池（UnitPools.collect 之後；陣列是同一份，只換數量） */
+    public setUnitPools(pools: UnitPools): void {
+        this.uniforms.uPoolPos.value = pools.pos;
+        this.uniforms.uPoolCol.value = pools.col;
+        this.uniforms.uPoolCount.value = pools.count;
+    }
+
+    /** 這一幀的特效光池（FxPools.collect 之後；陣列是同一份，只換數量） */
+    public setFxPools(pools: FxPools): void {
+        this.uniforms.uFxPos.value = pools.pos;
+        this.uniforms.uFxCol.value = pools.col;
+        this.uniforms.uFxCount.value = pools.count;
+    }
+
+    /** 單位光池與特效光池的 uniform（地被層 GroundCover 共用同一份物件，數值每幀只在這裡寫一次） */
+    public poolUniforms(): PoolUniforms {
+        const u = this.uniforms;
+        return {
+            uPoolPos: u.uPoolPos, uPoolCol: u.uPoolCol, uPoolCount: u.uPoolCount, uPoolKnee: u.uPoolKnee, uPoolHeightScale: u.uPoolHeightScale,
+            uFxPos: u.uFxPos, uFxCol: u.uFxCol, uFxCount: u.uFxCount, uFxKnee: u.uFxKnee,
+            uGlowFall: u.uGlowFall, uGlowFallMin: u.uGlowFallMin,
+        };
+    }
+
+    /** 這一幀的焦痕（GroundScorch.update 之後；陣列是同一份，只換數量） */
+    public setScorch(scorch: GroundScorch): void {
+        this.uniforms.uScorchPos.value = scorch.pos;
+        this.uniforms.uScorchCol.value = scorch.col;
+        this.uniforms.uScorchCount.value = scorch.count;
+    }
+
+    /** 光的氣氛檔位（建構後設一次；保底光色的倍率在下一次 setLook 生效） */
+    public setMood(mood: R3dLightMood): void {
+        this.mood = mood;
+        this.uniforms.uGlowFallMin.value = mood.OUTER_GLOW;
+    }
+
+    /** 外圈降光的圓心與半徑（場景單位；TerrainMesh.measure 換戰場範圍時寫） */
+    public setGlowFallBounds(cx: number, cz: number, radius: number): void {
+        this.uniforms.uGlowFall.value.set(cx, cz, radius * R3D_MOOD_GLOW_FALL.FROM, radius * R3D_MOOD_GLOW_FALL.TO);
+    }
+
+    public setGroundDetail(kind: TerrainAmbienceEntry['detail']['kind']): void {
+        this.uniforms.uGroundDetailMode.value = GROUND_DETAIL_MODE[kind];
+    }
+
+    /** 六條邊在單位柱 XZ 平面的外法線與內切半徑（layout 換時由 TerrainMesh.rebuild 同步） */
+    public setEdgeNormals(edges: readonly { nx: number; nz: number; apothem: number }[]): void {
+        const dst = this.uniforms.uEdgeN.value;
+        for (let i = 0; i < EDGE_COUNT && i < edges.length; i++) {
+            dst[i].set(edges[i].nx, edges[i].nz);
+        }
+        if (edges.length > 0 && edges[0].apothem > 0) {
+            this.uniforms.uTopEdgeScale.value = 1 / (edges[0].apothem * R3D_TILE.TOP_INSET);
+        }
+    }
+
+    /** 側面三區換成這個地形的參數（null＝關掉，側面回到改前） */
+    public setSideZones(zones: R3dSideZones | null): void {
+        const u = this.uniforms;
+        if (!zones) {
+            u.uZoneShade.value.set(0, 0, 0, 0);
+            u.uZoneLip.value.set(0, 0, 0, 0);
+            u.uZoneGlow.value.set(0, 0, 0);
+            return;
+        }
+        u.uZoneJoint.value.set(zones.COURSE, zones.BLOCK, zones.STAGGER, zones.JOINT);
+        u.uZoneShade.value.set(zones.JOINT_H, zones.JOINT_V, zones.JITTER, zones.QUOIN_LIFT);
+        u.uZoneLip.value.set(zones.LIP, zones.LIP_SOFT, zones.LIP_WOBBLE, zones.LIP_STRENGTH);
+        const glow = zones.GLOW ?? NO_GLOW;
+        u.uZoneGlow.value.set(glow[0], glow[1], glow[2]);
+    }
+
+    /** 把這一種材質補上對應的著色器片段；三個材質共用同一份 uniform */
+    public patch(material: MeshLambertMaterial, kind: TileMaterialKind): void {
+        const fragment = kind === 'top' ? TOP_FRAGMENT : kind === 'side' ? SIDE_FRAGMENT : RIM_FRAGMENT;
+        material.onBeforeCompile = (shader) => {
+            Object.assign(shader.uniforms, this.uniforms);
+            shader.vertexShader = shader.vertexShader
+                .replace('#include <common>', COMMON_VERTEX)
+                .replace('#include <begin_vertex>', BEGIN_VERTEX);
+            const common = kind === 'top' ? COMMON_FRAGMENT + TOP_DETAIL_FUNCTIONS : COMMON_FRAGMENT;
+            let frag = shader.fragmentShader
+                .replace('#include <common>', common)
+                .replace('#include <color_fragment>', fragment);
+            if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE).replace('#include <normal_fragment_begin>', RIM_NORMAL);
+            if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE);
+            if (kind === 'side') frag = frag.replace('#include <emissivemap_fragment>', SIDE_EMISSIVE);
+            frag = frag.replace('#include <envmap_fragment>', kind === 'top'
+                ? SCORCH + UNIT_POOLS + SCORCH_FLOOR + SHADOW_FLOOR
+                : UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR));
+            shader.fragmentShader = frag;
+        };
+        const cacheKey = `r3dTile:${kind}`;
+        (material as Material).customProgramCacheKey = () => cacheKey;
+    }
+
+    /** 這一幀的外觀（BiomeLook 內插好的值）：層色與圖樣色換成相對底色的比例 */
+    public setLook(look: LookState): void {
+        const u = this.uniforms;
+        ratio(u.uTintMid.value, look.tileSideMid, look.tileSide);
+        ratio(u.uTintLow.value, look.tileSideLow, look.tileSide);
+        ratio(u.uPatTint.value, look.tilePattern, look.tileTop);
+        ratio(u.uRimToTop.value, look.tileTop, look.tileRim);
+        ratio(u.uSideToTop.value, look.tileTop, look.tileSide);
+        u.uPatScale.value = look.patScale;
+        u.uPatAmp.value = look.patAmp;
+        u.uPatCells.value = look.patCells;
+        u.uPatGrain.value = look.patGrain;
+        u.uSideFloor.value.copy(look.sideFloor).multiplyScalar(this.mood.SIDE_FLOOR);
+        u.uShadowFloor.value.copy(look.shadowFloor).multiplyScalar(this.mood.SHADOW_FLOOR);
+        u.uFrostColor.value.copy(look.frostColor);
+        u.uFrostSide.value = look.frostSide;
+        u.uFrostPatch.value = look.frostPatch;
+        u.uFrostLip.value = look.frostLip;
+        u.uCliffLip.value = look.cliffLip;
+        u.uRimColor.value.copy(look.tileRim);
+        u.uCliffAo.value = look.cliffAo;
+        u.uCrackGlow.value.copy(look.crackGlow);
+        ratio(u.uTop2Tint.value, look.top2, look.tileTop);
+        u.uTop2Cover.value = look.top2Cover;
+        u.uTop2Scale.value = look.top2Scale;
+        u.uStrataLines.value = look.strataLines;
+    }
+}

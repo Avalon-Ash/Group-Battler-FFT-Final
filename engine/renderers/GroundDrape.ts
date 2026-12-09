@@ -29,10 +29,23 @@ import { GROUND_DRAPE, ISO_SCALE_Y, RENDER_QUALITY } from "../../constants";
 import type { RenderOp } from "./RenderList";
 import { applyHexMask, tileMaskColor } from "./DrapeHexMask";
 import { isMemoryConstrainedDevice } from "./RenderQuality";
+import { createRawCanvas } from "../graphics/CanvasUtils";
 import type { Agent } from "../core/Agent";
 
 /** 以單位為參數、畫在原點（特效中心＝地平面）的貼地繪製函式。必須是靜態函式參考（不每幀建立閉包）。 */
 export type DrapePainter = (ctx: CanvasRenderingContext2D, agent: Agent, battleTime: number, layout: HexLayout) => void;
+
+/** GroundDrapeLayer 單一成員的唯讀資料（3D 畫家橋 BridgeDrape 用；由 readMember 填進呼叫端暫存，每幀零配置） */
+export interface DrapeMemberInfo {
+    x: number;
+    footY: number;
+    reach: number;
+    /** NaN＝貼頂面；有限數＝懸空平面高度 */
+    planeZ: number;
+    ownQ: number;
+    ownR: number;
+    blend: GlobalCompositeOperation;
+}
 
 interface DrapeEntry {
     p: Particle | null;
@@ -195,7 +208,7 @@ export class GroundDrapeLayer {
     private borrowSurface(e: DrapeEntry): PlaneSurface {
         let s = this.freeSurfaces.pop();
         if (!s) {
-            const canvas = document.createElement('canvas');
+            const canvas = createRawCanvas();
             s = { canvas, cctx: canvas.getContext('2d'), layers: [null, null, null], layerCtxs: [null, null, null], peakW: 0, peakH: 0 };
         }
         e.surface = s;
@@ -207,6 +220,51 @@ export class GroundDrapeLayer {
     }
 
     public get size(): number { return this.count; }
+
+    /**
+     * 唯讀讀取第 index 個成員的資料（填進呼叫端暫存 out，不配置；3D 畫家橋用）。
+     * 超出範圍或沒有可繪來源回傳 false；不改變任何內部狀態。
+     */
+    public readMember(index: number, out: DrapeMemberInfo): boolean {
+        if (index < 0 || index >= this.count) return false;
+        const e = this.entries[index];
+        if (!e.p && (!e.painter || !e.painterAgent)) return false;
+        out.x = e.x;
+        out.footY = e.footY;
+        out.reach = e.reach;
+        out.planeZ = e.planeZ;
+        out.ownQ = e.ownQ;
+        out.ownR = e.ownR;
+        out.blend = !Number.isNaN(e.planeZ) ? GROUND_DRAPE.PLANE_BLEND : this.blendOf(e);
+        return true;
+    }
+
+    /** 第 index 個成員是否蓋到這一格（與 onTile 共用同一個距離判斷，不改變任何內部狀態） */
+    public coversTile(index: number, op: RenderOp): boolean {
+        if (index < 0 || index >= this.count) return false;
+        const e = this.entries[index];
+        if (!e.p && (!e.painter || !e.painterAgent)) return false;
+        return this.entryCoversTile(e, op.tx, op.y, op.tsize);
+    }
+
+    /** 把第 index 個成員畫在給定的 ctx 原點（原點＝成員中心，不改變任何內部狀態） */
+    public paintEntry(index: number, ctx: CanvasRenderingContext2D, layout: HexLayout, battleTime: number): void {
+        if (index < 0 || index >= this.count) return;
+        this.paintMember(ctx, this.entries[index], layout, battleTime);
+    }
+
+    private entryCoversTile(e: DrapeEntry, tx: number, footY: number, hexR: number): boolean {
+        const dx = tx - e.x;
+        const dy = (footY - e.footY) / ISO_SCALE_Y;
+        const reach = e.reach + hexR;
+        return dx * dx + dy * dy <= reach * reach;
+    }
+
+    /** 把一個成員畫在 ctx 原點（粒子或繪製函式） */
+    private paintMember(ctx: CanvasRenderingContext2D, e: DrapeEntry, layout: HexLayout, battleTime: number): void {
+        if (e.p) ParticleRenderer.drawSingleParticle(ctx, e.p, 0, 0, e.progress, layout, battleTime);
+        else if (e.painter && e.painterAgent) e.painter(ctx, e.painterAgent, battleTime, layout);
+    }
 
     /** 此粒子型別是否以鋪設方式繪製（constants/vfx.ts GROUND_DRAPE.MODE；不在表內＝一般 op） */
     public static modeOf(type: string): 'DIRECT' | 'OFFSCREEN' | undefined {
@@ -280,10 +338,7 @@ export class GroundDrapeLayer {
             const e = this.entries[i];
             const p = e.p;
             if (!p && !e.painter) continue;
-            const dx = op.tx - e.x;
-            const dy = (op.y - e.footY) / ISO_SCALE_Y;
-            const reach = e.reach + hexR;
-            if (dx * dx + dy * dy > reach * reach) continue;
+            if (!this.entryCoversTile(e, op.tx, op.y, hexR)) continue;
             if (!Number.isNaN(e.planeZ)) { planes++; continue; } // 懸空平面另一趟畫（不能套到頂面裁切）
             const plane = this.planes.get(this.blendOf(e));
             if (plane && plane.lastTile !== tile) {
@@ -295,10 +350,7 @@ export class GroundDrapeLayer {
         for (let i = 0; i < this.count; i++) {
             const e = this.entries[i];
             if (Number.isNaN(e.planeZ) || !e.painter) continue;
-            const dx = op.tx - e.x;
-            const dy = (op.y - e.footY) / ISO_SCALE_Y;
-            const reach = e.reach + hexR;
-            if (dx * dx + dy * dy > reach * reach) continue;
+            if (!this.entryCoversTile(e, op.tx, op.y, hexR)) continue;
             this.drawPlaneOnTile(ctx, e, op, snapX, hexR, bob, layout, battleTime);
         }
     }
@@ -369,7 +421,7 @@ export class GroundDrapeLayer {
             const w = Math.ceil(worldW * s);
             const h = Math.ceil(worldH * s);
             if (!plane.canvas) {
-                plane.canvas = document.createElement('canvas');
+                plane.canvas = createRawCanvas();
                 plane.cctx = plane.canvas.getContext('2d');
             }
             const octx = plane.cctx;
@@ -388,8 +440,7 @@ export class GroundDrapeLayer {
                 octx.setTransform(s, 0, 0, s, (Math.round(e.x) - plane.minX) * s, (Math.round(e.footY) - plane.minY) * s);
                 octx.globalAlpha = 1;
                 octx.globalCompositeOperation = plane.blend;
-                if (e.p) ParticleRenderer.drawSingleParticle(octx, e.p, 0, 0, e.progress, layout, battleTime);
-                else if (e.painter && e.painterAgent) e.painter(octx, e.painterAgent, battleTime, layout);
+                this.paintMember(octx, e, layout, battleTime);
             }
             octx.setTransform(1, 0, 0, 1, 0, 0);
             plane.drawnW = w;
@@ -452,7 +503,7 @@ export class GroundDrapeLayer {
         e.layerStamps[k] = this.stamp;
         let layer = e.layers[k];
         if (!layer) {
-            layer = document.createElement('canvas');
+            layer = createRawCanvas();
             e.layers[k] = layer;
             e.layerCtxs[k] = layer.getContext('2d');
         }
@@ -500,8 +551,7 @@ export class GroundDrapeLayer {
         octx.globalCompositeOperation = 'source-over';
         octx.clearRect(0, 0, w, h);
         octx.setTransform(s, 0, 0, s, w / 2, h / 2);
-        if (e.p) ParticleRenderer.drawSingleParticle(octx, e.p, 0, 0, e.progress, layout, battleTime);
-        else if (e.painter && e.painterAgent) e.painter(octx, e.painterAgent, battleTime, layout);
+        this.paintMember(octx, e, layout, battleTime);
         octx.setTransform(1, 0, 0, 1, 0, 0);
 
         e.drawnW = w;

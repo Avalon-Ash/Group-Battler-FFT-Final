@@ -29,6 +29,8 @@ L0～L2 不需要手機。L3 只有兩次是一定要的；另外只有在 L1 �
 2. 放著等它自己跑完（畫面上有進度與預估剩餘時間）。中途切走沒關係，切走的時間不算進統計，但那一段要重跑，頁面會自己處理。
 3. 跑完按「複製回報」，貼回對話。
 
+**現況（2026-11-30，第 4 步寫好了量測點 A 的部分）**：網址 `…/?r3d=1&bench=auto`（不帶 `r3d` 就量舊管線，回報裡渲染器寫 `canvas2d`）。程式在 `engine/bench/`（帶 `bench` 才延後載入），劇本與參數在 `data/bench/benchPlans.ts`，三份固定回放 `public/replays/bench-20.json`、`bench-40.json`、`bench-40-ult.json` 由 `npm run bench:record` 產生（模擬規則改了要重錄，`tests/BenchReplays.test.ts` 會紅）。跑完的回報頁有「COPY REPORT」與「RUN AGAIN」（進度存在這個分頁的 sessionStorage，要重跑按它）。出錯時訊息寫在畫面上。驗收 `npm run bench:check`（短秒數把整個劇本實跑一次；`node tools/ui-e2e/bench-check.mjs --dist` 在正式建置上跑）。**還沒有的**：量測點 B 的 20 分鐘長跑與換場那一組、「切到背景再回來 3 次」的提示。**要知道的**：一份回放只有 21～40 秒，播完從頭再播，重播那一幀的停頓會算進「最長一幀」；量測時鏡頭停在回放還原後的位置。
+
 頁面自己做的事（`bench=auto`，要在第 4 步之前寫好）：
 
 - 固定種子的回放當劇本（同一局、同一串技能），不是隨機展示，兩次量測才比得起來。
@@ -82,14 +84,14 @@ L0～L2 不需要手機。L3 只有兩次是一定要的；另外只有在 L1 �
 
 | 檢查 | 門檻 | 怎麼量 |
 | :-- | :-- | :-- |
-| 穩態每幀「畫布或由畫布產生的 `ImageBitmap` → 貼圖」上傳 | 0 次 | 攔 `texImage2D`／`texSubImage2D`（WebGPU 是 `copyExternalImageToTexture`），載入完成後計數。試作頁的 `proto3d/stats.ts` 已有，搬進新渲染器 |
+| 穩態每幀「畫布或由畫布產生的 `ImageBitmap` → 貼圖」上傳 | 0 次 | 攔 `texImage2D`／`texSubImage2D`（WebGPU 是 `copyExternalImageToTexture`），載入完成後計數。試作頁的 `proto3d/stats.ts` 已有，搬進新渲染器（`UploadCounter`）。「載入」＝第一幀畫完之前，加上之後宣告的載入窗（`beginLoad`／`endLoad`，第 3 步加的：比第一幀晚到的單位模型圖集在窗內由 `Backend.uploadTexture` 立刻上傳）；context 還原後一小段時間內的重傳另外計（`restore`） |
 | 記錄畫布記不下來的繪製 | 0 筆（有就列出是哪個 painter 的哪種繪製） | 沿用 `MaskRecorder` 的計數 |
 | 戰鬥中才第一次上傳的零件圖 | 0 張（過渡期允許，但要列出清單） | 同第一列，分開計「載入」與「穩態」 |
 | 全幀 draw call | 20 隻 ≤ 90、40 隻 ≤ 140（開案書過關表） | `renderer.info` |
 | context 遺失後復原 | 還原後照常畫、接回戰局 | `WEBGL_lose_context` |
 | 同一份回放新舊渲染器的模擬結果 | 逐 tick 相同 | 既有的回放與指紋工具 |
 
-**怎麼跑（2026-11-30，第 1 步起）**：`node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1`。它在新渲染器下多驗五件事：`window.__R3D__` 是 active（印出顯示卡字串，退回舊管線會紅）、GL 幀數在走、穩態畫布上傳 0 次、GL 緩衝與 CSS 尺寸等於主畫布、模擬 context 遺失後復原並繼續畫；另外開一頁（裝置像素比 2、鏡頭有平移與縮放、視窗寬高取奇數）放標記球，驗兩張畫布對位（契約 K2，容許 0.5 邏輯像素）。記不下來的繪製、首次上傳的零件圖、回放等價三列要等畫家橋與單位接上才有東西可驗。
+**怎麼跑（2026-11-30，第 1 步起）**：`node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1`。它在新渲染器下多驗五件事：`window.__R3D__` 是 active（印出顯示卡字串，退回舊管線會紅）、GL 幀數在走、穩態畫布上傳 0 次、GL 緩衝與 CSS 尺寸等於主畫布、模擬 context 遺失後復原並繼續畫；另外開一頁（裝置像素比 2、鏡頭有平移與縮放、視窗寬高取奇數）放標記球，驗兩張畫布對位（契約 K2，容許 0.5 邏輯像素）。第 3 步起再多驗單位（第 8 項）：模型都載好（沒載好 0、載入失敗 0）、場景裡有單位、每隻一個網格（沒併的零件 0）、op 數＝畫的＋沒載好的＋不畫的；對位那一頁比每隻活著的單位腳底（探針 `unitPoints`）和 Canvas 2D 公式 `(footX, drawY − physics.z)`，容許 0.5 邏輯像素；context 還原後圖集的重傳要算在還原（`restore` > 0）、穩態仍是 0。記不下來的繪製、首次上傳的零件圖、回放等價三列要等畫家橋接上才有東西可驗。動到這支工具後做一次反向驗證（故意弄錯、確認會紅）。
 
 ## 5. L2 iOS 模擬器（還沒建，值得試一次）
 
@@ -175,3 +177,46 @@ npm run perf:heavy -- --what=ios-sim -- node tools/ui-e2e/ios-sim.mjs --name <�
 
 **之後要做的**：新渲染器接上後，把 `ios:sim` 接成每一步都跑的檢查（量測用固定種子的回放）；量測點 A 的實機數字回來後校正門檻。
 
+
+## 9. 固定回放閘門（`npm run r3d:bench-gate`，2026-11-30）
+
+`ios:sim` 用約 10 人的隨機展示局，量不到最壞的情況；固定回放重量後最重的一份（40 隻加奧義）貼圖與 renderbuffer 記帳 240～256 MB、一幀約 2,500 次繪製呼叫，過關表兩項都沒過。這支工具把固定回放放進每一步的閘門，結果會紅。
+
+**怎麼跑**（先 `npm run build`；工具自己不 build，找不到 `dist/` 或它比原始碼舊就報錯退出）
+
+```
+npm run r3d:bench-gate            # bench-20、bench-40、bench-40-ult 各一頁
+npm run r3d:bench-gate:worst      # 只跑最重的一份（bench-40-ult）
+npm run perf:heavy -- --what=r3d-bench-gate -- node tools/ui-e2e/r3d-bench-gate.mjs
+```
+
+選項：`--gpu=high`（預設內顯替身）、`--only=u20|u40|u40ult`、`--warm=8`、`--sec=45`、`--expect fail`（自我檢查：預期判紅，判紅才回傳 0）、`--limit-gpu-mb`、`--limit-calls`、`--limit-fps`、`--limit-ratio`（只用來驗證「不是永遠紅」，覆寫門檻，輸出會標示）。開瀏覽器量東西，和 `ios:sim` 一致：包在 `perf:heavy` 裡跑。
+
+**怎麼量**：網址 `?r3d=1&bench=auto&quality=0&mute`，手機條件同 `ios:sim`（393×695、DPR 3、觸控、CPU 降速 2 倍、`ios-constraints-shim` 的能力裁剪與記帳），每份回放一頁。同一趟裡每份回放**先量舊管線**（`lit=0`、同樣的 `bench=auto`、同顯示卡）再量新渲染器。每筆結果寫進 `UNMASKED_RENDERER_WEBGL`，讀不到就判失敗。結果 JSON 在 `tools/ui-e2e/out/bench-gate/`。
+
+| 判定 | 門檻 | 出處 |
+| :-- | :-- | :-- |
+| 貼圖加 renderbuffer 記帳峰值 | ≤ 192 MB | 過關表「記憶體」列（換場峰值） |
+| 繪製呼叫中位數 | 20 隻 ≤ 90、40 隻 ≤ 140 | 過關表第一、二列 |
+| 穩態畫布上傳（引擎探針） | 0 | ADR 0037、過關表「上傳」列 |
+| 頁面錯誤、context 遺失 | 0 | 過關表「穩定度」列 |
+| 回放有跑完 | 有統計、不逾時 | — |
+| FPS 絕對值（新渲染器） | < 30 判紅、< 45 只警告 | 本檔 §3.3 |
+| FPS 比值 新÷舊（lit=0） | ≥ 1.0，只在內顯判；`--gpu=high` 只印 | 指揮裁定 11-30；參考指揮的 CPU 拆解量測報告（measure-cpu-breakdown） |
+
+比值是同一趟量的，替身的絕對值每天漂（同一個 dist 兩天差過三成）時仍可用。
+
+## 10. 手機條件同鏡位對照板（`npm run r3d:phone-board`，2026-12-02）
+
+盲評必須看使用者在手機上實際看到的畫面（393×695、DPR 3、觸控、世界解析度上限 0.9、MSAA 關、含 HUD），不是桌機解析度的圖。`tools/ui-e2e/r3d-phone-board.mjs` 走正式建置（`dist/`，先 `npm run build`），在共用手機條件（`tools/ui-e2e/lib/phone-device.mjs`，含 `ios-constraints-shim` 與 `ios-profile.json`）與 `?quality=0` 下播放固定回放 `bench-40-ult.json`，於三個具名時刻（`opening` 開打不久、`melee` 近戰混戰、`ult_peak` 奧義高峰）凍結（戰鬥時間停、導播關），各拍一張新渲染器（`?r3d=1`，手機預設、不覆寫旋鈕）與舊管線開燈（不帶 `r3d`、`lit=1`）的同 tick、同鏡位合成截圖，並呼叫 `tools/ui-e2e/phone-board.py` 排成三欄等高對照板（舊管線開燈｜新渲染器｜裁成同比例的 Cinderwatch 參考；手機兩欄維持原尺寸，不放大不縮小）。
+
+**怎麼跑**（先 `npm run build`）：
+
+```
+npm run r3d:phone-board
+python tools/ui-e2e/phone-board.py   # 只重排既有截圖
+```
+
+**輸出**：`docs/plans/render-arch/look/phone/` 底下每時刻的 `<時刻>_r3d.png`、`<時刻>_old_lit.png`、`board_<時刻>.jpg` 與 `result.json`。
+
+**前提檢查**（寫進 `result.json`，任一不成立退出碼 1）：新渲染器 active、舊管線打光 active、`msaa === 0`、`worldScale < 1`、初始與各時刻單位數一致且模型無 pending/failed、兩邊 tick 與鏡位相同、頁面零錯誤、新渲染器同一幀連拍兩張逐像素相同（確認畫面凍住）。

@@ -13,7 +13,9 @@ What it does:
      polygon's UVs are moved onto its tile or swatch. All meshes then share one material and one texture,
      so the runtime can merge a unit into a single draw call. Toon ramp and outline are NOT exported:
      the real-time material does those.
-  4. Delete hidden meshes and export glb with the rig and all actions.
+  4. Delete hidden meshes, bake ambient occlusion into one vertex colour attribute per mesh (Cycles, bind pose,
+     every mesh of the unit occludes every other, and a smoothstep contact gradient darkens the lower legs: Cycles has no floor in the bake), export glb with the rig and all actions.
+     The vertex colour is occlusion only (white = open, dark = crevice); it carries no light direction.
 [ARCH] No design values here: colours, shapes and textures come from art-source/faction-skins/*.json through
 the skin modules. Atlas layout numbers are named constants below.
 """
@@ -47,6 +49,13 @@ TILE_PAD = 8               # gutter around each tile, filled by repeating its ed
 SWATCH = 32                # flat colours: one square each, sampled at its centre
 ALPHA_CLIP = 0.5           # the hair clasp decal is cut out; everything else is opaque
 ROUGHNESS = 0.75
+MAX_PART_TRIANGLES = 1300  # a part with more than this is decimated to DECIMATED_TRIANGLES (the braids of the RED MAGE FEMALE
+DECIMATED_TRIANGLES = 700  # are 5,776 each: three of them were three quarters of the whole unit)
+AO_ATTRIBUTE = 'UnitAO'    # vertex colour attribute that holds the baked occlusion (exported as COLOR_0)
+AO_SAMPLES = 128           # Cycles samples per vertex
+AO_GROUND_FADE = 0.9       # height above the feet (model units) over which the floor contact darkening fades out
+AO_GROUND_FLOOR = 0.1      # occlusion multiplier at the soles: the floor hides most of the sky there (1 = no contact darkening)
+AO_DISTANCE = 0.12         # occluder search distance in model units (the model is about 2.2 tall: about a twentieth of the height)
 
 
 def keep_plain(mat, override_rgb=None, tint_rgb=None):
@@ -75,6 +84,17 @@ else:
     apply_role_skin(rig, args.role, args.body, keep_plain, OUT_DIR, profile_path=profile_path)
 
 meshes = [o for o in bpy.data.objects if o.type == 'MESH' and not o.hide_render]
+
+for obj in meshes:
+    obj.data.calc_loop_triangles()
+    count = len(obj.data.loop_triangles)
+    if count <= MAX_PART_TRIANGLES:
+        continue
+    mod = obj.modifiers.new('UnitDecimate', 'DECIMATE')
+    mod.ratio = DECIMATED_TRIANGLES / count
+    with bpy.context.temp_override(object=obj, active_object=obj):
+        bpy.ops.object.modifier_move_to_index(modifier=mod.name, index=0)   # before the armature
+        bpy.ops.object.modifier_apply(modifier=mod.name)
 
 
 # ── 3. bake all materials into one atlas ────────────────────────────
@@ -216,6 +236,42 @@ for obj in meshes:
 for o in [o for o in bpy.data.objects if o.type == 'MESH' and o.hide_render]:
     bpy.data.objects.remove(o, do_unlink=True)
 
+# ── 4b. bake ambient occlusion into vertex colours ──────────────────
+rig.data.pose_position = 'REST'         # bind pose: no clip frame decides which crevices are open
+bpy.context.view_layer.update()
+scene = bpy.context.scene
+scene.render.engine = 'CYCLES'
+scene.cycles.device = 'CPU'
+scene.cycles.samples = AO_SAMPLES
+scene.world = bpy.data.worlds.new('UnitAO')
+scene.world.light_settings.distance = AO_DISTANCE
+for obj in meshes:
+    attr = obj.data.color_attributes.new(AO_ATTRIBUTE, 'FLOAT_COLOR', 'POINT')
+    obj.data.color_attributes.active_color = attr
+    obj.data.color_attributes.render_color_index = obj.data.color_attributes.find(AO_ATTRIBUTE)
+for obj in meshes:
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+# contact darkening: multiply the baked occlusion by a smoothstep of the vertex height above the feet
+depsgraph = bpy.context.evaluated_depsgraph_get()
+for obj in meshes:
+    evaluated = obj.evaluated_get(depsgraph)
+    verts = evaluated.data.vertices
+    height = np.empty(len(verts) * 3, dtype=np.float32)
+    verts.foreach_get('co', height)
+    height = (np.array(evaluated.matrix_world, dtype=np.float32) @ np.c_[height.reshape(-1, 3), np.ones(len(verts), dtype=np.float32)].T)[2]
+    t = np.clip(height / AO_GROUND_FADE, 0.0, 1.0)
+    gain = AO_GROUND_FLOOR + (1.0 - AO_GROUND_FLOOR) * t * t * (3.0 - 2.0 * t)
+    attr = obj.data.color_attributes[AO_ATTRIBUTE]
+    values = np.empty(len(attr.data) * 4, dtype=np.float32)
+    attr.data.foreach_get('color', values)
+    values = values.reshape(-1, 4)
+    values[:, :3] *= gain[:, None]
+    attr.data.foreach_set('color', values.ravel())
+rig.data.pose_position = 'POSE'
+
 out_path = os.path.join(OUT_DIR, STEM + '.glb')
 bpy.ops.export_scene.gltf(
     filepath=out_path,
@@ -227,6 +283,8 @@ bpy.ops.export_scene.gltf(
     export_animation_mode='ACTIONS',
     export_materials='EXPORT',
     export_image_format='AUTO',
+    export_vertex_color='ACTIVE',
+    export_active_vertex_color_when_no_material=True,
 )
 
 meta = {
@@ -235,6 +293,8 @@ meta = {
     'meshes': [o.name for o in meshes],
     'triangles': triangles,
     'sourceMaterials': sorted(used),
+    'ao': {'attribute': AO_ATTRIBUTE, 'samples': AO_SAMPLES, 'distance': AO_DISTANCE,
+           'groundFade': AO_GROUND_FADE, 'groundFloor': AO_GROUND_FLOOR},
     'atlas': {'size': ATLAS_SIZE, 'tiles': tiles, 'swatches': len(swatches)},
     'actions': len(bpy.data.actions),
 }

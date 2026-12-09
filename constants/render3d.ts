@@ -1,17 +1,24 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  constants/render3d — 新渲染器（engine/render3d/）的參數   ║
-// ║  職責：場景比例、相機、陰影、後製、參考地塊、暫定外觀的    ║
-// ║        數值都在這裡命名（ADR 0037、開案書 render-arch）。  ║
+// ║  職責：場景比例、相機、陰影、後製、地塊、群系表（每個地形  ║
+// ║        的光、霧、曝光、地塊配色）的數值都在這裡命名        ║
+// ║        （ADR 0037、開案書 render-arch §4.4）。             ║
 // ║  [ARCH] 不經 constants.ts 轉發：只有延後載入的             ║
 // ║  engine/render3d/** 直接 import 本檔。不是體積考量         ║
 // ║  （LIGHTING 經轉發也沒進進入點）；原本的理由（常數快照     ║
 // ║  逐項鎖值）已隨快照退役消失。要搬回轉發檔時，同時拿掉      ║
 // ║  tests/ConstantsBarrel.test.ts 不轉發清單裡的這一項。      ║
 // ║  開關的網址鍵在 RENDER_QUALITY.R3D_QUERY_KEY。             ║
+// ║  [ARCH] 影子的柔度（R3D_SHADOW.RADIUS*）與影內保底（群系表    ║
+// ║  shadowFloor）只管亮度；陰影圖大小與取樣數見 R3D_SHADOW。    ║
 // ║  [ARCH] 場景比例與相機仰角是導出值：改 HEX_SIZE、          ║
 // ║  ISO_SCALE_Y 會一起動，K2 投影等價（RenderSpec §15）才成立。║
+// ║  [ARCH] 單位輪廓在剪影後畫，模板只用 OUTLINE 位元（§15）。 ║
+// ║  [ARCH] G1 小物件外形與頂面細節的 3D 參數也在這裡。       ║
+// ║  [ARCH] G2 背景的亮度上限與 G3 固定點光池的預算在此。    ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import type { SceneTheme, TerrainAmbienceBiome } from '../types';
 import { HEX_SIZE, ISO_SCALE_Y } from './geometry';
 
 /** 座標（engine/render3d/WorldSpace 是唯一的讀者） */
@@ -31,7 +38,9 @@ export const R3D_SPACE = {
 
 /** 主光陰影（開案書 §3 D4） */
 export const R3D_SHADOW = {
+    /** 受限裝置（觸控）的陰影圖邊長；桌機用 MAP_SIZE_DESKTOP（影子邊緣的階梯減半，深度圖多 12 MB） */
     MAP_SIZE: 1024,
+    MAP_SIZE_DESKTOP: 2048,
     /** 陰影相機包住戰場：半邊長＝戰場半徑加這麼多（場景單位） */
     FRUSTUM_MARGIN: 3,
     NEAR: 1,
@@ -40,6 +49,14 @@ export const R3D_SHADOW = {
     NORMAL_BIAS: 0.03,
     /** 主光離戰場中心的距離（場景單位） */
     SUN_DISTANCE: 60,
+    /**
+     * 影子邊緣的柔度：three 的 PCF 在陰影圖上取 5 個點（沿 Vogel 圓盤，每點再由硬體做 2×2 比較），這是圓盤的半徑，單位＝陰影圖的像素。
+     * 半徑 1 時邊緣只有約 1.5 個畫面像素寬，六角柱的影子輪廓讀成鋸齒；半徑越大過渡越寬、取樣數不變（成本不變），但 5 點取樣的雜訊也越明顯。
+     * 兩個值各自讓畫面上的 10%～90% 過渡寬度約 3 個畫面像素（受限裝置陰影圖 1024²＝RADIUS、桌機 2048²＝RADIUS_DESKTOP，
+     * 每個陰影圖像素在畫面上約 0.6～0.7 像素）。建議範圍 2～4；tools/ui-e2e/r3d-shots 的邊緣檢查在 EDGE_WIDTH_MIN_PX 以上才過。
+     */
+    RADIUS: 3,
+    RADIUS_DESKTOP: 4,
 } as const;
 
 /** 光的方向（指向光源；場景座標 X 右、Y 上、Z 朝鏡頭）。主光固定左上偏前（docs/ART_SPEC.md §1） */
@@ -48,51 +65,1507 @@ export const R3D_LIGHT_DIR = {
     FILL: [0.6, 0.35, -0.5],
 } as const;
 
+export const R3D_BACKDROP = {
+    QUERY_KEY: 'backdrop',
+    /** 線性亮度的壓縮上限＝群系頂面的陰影保底 × 這個倍率；進同一條色調映射（五地形看圖定的）。 */
+    TOP_LUMINANCE_RATIO: 1.2,
+} as const;
+
+export const R3D_EVENT_LIGHT = {
+    QUERY_KEY: 'evlights',
+    MAX: 4,
+    CANDIDATES_MAX: 512,
+    MIN_SEPARATION_PX: HEX_SIZE * 2,
+    /** 兩個相鄰格心間距；衰減讓有效受光範圍略短於截斷距離。 */
+    DISTANCE_PX: HEX_SIZE * Math.sqrt(3) * 4.5,
+    HEIGHT_PX: 70,
+    DECAY: 2,
+    FADE_PER_S: 6,
+    INTENSITY_PER_STRENGTH: 5,
+    INTENSITY_MAX: 60,
+    /** 光色往 2D 單位腳前暖光（LIGHTING.UNIT_LIGHT.FALLBACK）混的比例：冷色特效不把暖地形照成綠色 */
+    WARM_MIX: 0.5,
+    STRENGTH_FLOOR: 2,
+    DARK_EPSILON: 0.005,
+} as const;
+
 /** 後製（開案書 §4.5） */
 export const R3D_POST = {
     BLOOM_THRESHOLD: 1.2,
     BLOOM_SMOOTHING: 0.25,
     BLOOM_INTENSITY: 0.9,
     BLOOM_RADIUS: 0.7,
-    /** 多重取樣的樣本數（使用者的 iPhone 上限是 4，tools/ui-e2e/ios-profile.json） */
+    /** 多重取樣的樣本數（桌機；使用者的 iPhone 上限是 4，tools/ui-e2e/ios-profile.json） */
     MSAA_SAMPLES: 4,
-} as const;
-
-/** 參考地塊（第 1 步的受光幾何；第 2 步換成各地形的正式地塊） */
-export const R3D_TILE = {
-    /** 頂面往內縮一點，格與格之間露出一條暗縫當格線 */
-    TOP_INSET: 0.96,
-    /** 側面的頂點色：越往下越暗（烘進頂點的接觸遮蔽） */
-    SIDE_TOP_SHADE: 0.72,
-    SIDE_BOTTOM_SHADE: 0.25,
-    /** 柱子在高度 0 以下再往下延伸多深（場景單位） */
-    BASE_DEPTH: 3.5,
+    /**
+     * 受限裝置（isMemoryConstrainedDevice）的多重取樣樣本數。0＝關。
+     * iPhone 14 Pro 最重回放（?bench=knobs）MSAA 4 → 0：31.5 → 39.6 FPS，JS 以外約 23 → 15 ms；
+     * 使用者 2026-12-02 實機看過邊緣鋸齒說可以接受（診斷紀錄 knobs-iphone，在主資料夾的 render-arch/diag）。要調回來只動這裡。
+     */
+    MSAA_SAMPLES_CONSTRAINED: 0,
 } as const;
 
 /**
- * 暫定外觀「黃昏」（試作頁 proto3d/config.ts 的 dusk，使用者 2026-11-29 實機看過的那一檔）。
- * 第 6 步換成每個地形一列的群系表（開案書 §4.4），這個常數到時刪掉。
+ * 特效亮部保色相（開案書 docs/plans/render-arch/fx-tone.md）：預設關（P1 沒過停下條件：彩度只往 2D 靠 0.013、
+ * 最重回放每幀多畫平均 136 次；使用者 12-05 決定留程式、預設關），網址 `?fxtone=1` 開、`?fxtone=0` 關；
+ * 執行時開關在 window.__R3D__.setFxTone（檢查 r3d:fxtone-check 在同一幀切換用）。
  */
-export const R3D_LOOK = {
-    background: 0x10131f,
-    hemiSky: 0x7d93cd,
-    hemiGround: 0x24283a,
-    hemiIntensity: 1.5,
-    sunColor: 0xffc58a,
-    sunIntensity: 3.2,
-    fillColor: 0x4a5f96,
-    fillIntensity: 0.35,
-    exposure: 1.1,
-    tileTop: 0x5c8a5a,
-    tileSide: 0x3c3a44,
+export const R3D_FX_TONE = {
+    QUERY_KEY: 'fxtone',
+    /** 網址上寫這個值＝關 */
+    QUERY_OFF: '0',
+    DEFAULT_ON: false,
 } as const;
 
+/**
+ * 3D 的預警格（下一次縮圈那一圈；欄位同 constants/terrain.ts 的 GRID_OVERLAY.WARNING，那份是 2D 的）。
+ * 畫家橋記錄期間由 BridgeCapture 換上（GridOverlays.setWarningLook）。last-mile 包 1（A1）：2D 版整格實心亮紅，
+ * 在 3D 是全圖彩度最高、面積最大的東西，蓋過單位；3D 改成暗紅薄底＋亮的內緣光，格子仍一眼看得出，彩度讓給單位。
+ * 包 8 盲評（12-09）：兩位評審都說外圈紅格比 2D 難讀，薄底加厚、脈動下限拉高（仍比 2D 暗）。
+ */
+export const R3D_WARNING_LOOK = {
+    FREQ: 5,
+    ALPHA_MIN: 0.75,
+    ALPHA_PULSE: 0.25,
+    FILL: '#c8343c',
+    EDGE: '#ff6a86',
+    FILL_ALPHA: 0.48,
+    EDGE_ALPHA: 1,
+    CORE_ALPHA: 0.7,
+} as const;
+
+/**
+ * 整幀保色相的亮度曲線（last-mile 提案 P1 的試看開關，預設關）：`?tonecurve=hue` 讓每個像素都走 FxToneMapping 的
+ * 保色相那條（同 R3D_FX_TONE 的曲線，但不讀特效權重、橋不必多畫權重）。使用者決定採不採用之前只是開關。
+ */
+export const R3D_TONE_CURVE = {
+    QUERY_KEY: 'tonecurve',
+    QUERY_HUE: 'hue',
+} as const;
+
+/** Rec.709 的亮度權重（線性色）：降彩度時往同亮度的灰拉（障礙物模型、地表小物件共用） */
+export const R3D_LUMA_709 = [0.2126, 0.7152, 0.0722] as const;
+
+/**
+ * 地表小物件（GroundDecor 的貼圖草叢與碎物）的彩度倍率，依地形；沒寫＝1（照貼圖）。
+ * last-mile 包 3（A6）：森林的草叢是全圖最豔的綠，蓋過單位（fft-anchor §5.1）。
+ */
+export const R3D_DECOR_CHROMA: Partial<Record<SceneTheme['textureType'], number>> = {
+    FOREST: 0.5,
+};
+
+/** 地塊：程序六角柱（配色在群系表 R3D_BIOMES） */
+/** 地塊側面的三區（last-mile B2，2026-12-09）：一個地形一組參數（單位：世界長度），著色器不分地形 */
+export interface R3dSideZones {
+    /** 中段砌石：層高、塊長、上下層錯縫（塊長的比例）、縫寬 */
+    COURSE: number;
+    BLOCK: number;
+    STAGGER: number;
+    JOINT: number;
+    /** 橫縫、直縫壓暗量（0＝沒有這種縫）；每塊明度抖動 ± JITTER；轉角隅石提亮 QUOIN_LIFT（0＝不分隅石） */
+    JOINT_H: number;
+    JOINT_V: number;
+    JITTER: number;
+    QUOIN_LIFT: number;
+    /** 頂緣唇：頂面色往下延的深度、過渡半寬、沿水平起伏的幅度、強度（0＝沒有） */
+    LIP: number;
+    LIP_SOFT: number;
+    LIP_WOBBLE: number;
+    LIP_STRENGTH: number;
+    /** 縫的自發光（線性 RGB × 強度；虛空的符文縫）；不寫＝不發光 */
+    GLOW?: readonly [number, number, number];
+}
+
+export const R3D_SIDE_ZONES = {
+    /** ?sides=0 關掉（側面回到改前） */
+    QUERY_KEY: 'sides',
+    /** 隅石在轉角占塊長的比例：單數層短、雙數層長（交錯咬合） */
+    QUOIN_SHORT: 0.35,
+    QUOIN_LONG: 0.65,
+    /** 頂緣唇起伏雜訊的頻率（每世界長度） */
+    LIP_NOISE_FREQ: 3,
+    BIOMES: {
+        // 森林：亂石砌、頂緣一條草唇
+        FOREST: { COURSE: 0.21, BLOCK: 0.55, STAGGER: 0.4, JOINT: 0.008, JOINT_H: 0.22, JOINT_V: 0.2, JITTER: 0.13, QUOIN_LIFT: 0.12, LIP: 0.06, LIP_SOFT: 0.015, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
+        // 沙漠：岩層（橫紋沿用 STRATA_LINE）＋疏的直裂、沙唇
+        DESERT: { COURSE: 0.16, BLOCK: 0.9, STAGGER: 0.5, JOINT: 0.007, JOINT_H: 0, JOINT_V: 0.2, JITTER: 0.06, QUOIN_LIFT: 0.1, LIP: 0.035, LIP_SOFT: 0.012, LIP_WOBBLE: 0.03, LIP_STRENGTH: 0.8 },
+        // 冰原：冰磚、雪唇
+        ICE: { COURSE: 0.1, BLOCK: 0.22, STAGGER: 0.5, JOINT: 0.006, JOINT_H: 0.3, JOINT_V: 0.3, JITTER: 0.05, QUOIN_LIFT: 0.15, LIP: 0.05, LIP_SOFT: 0.012, LIP_WOBBLE: 0.04, LIP_STRENGTH: 1 },
+        // 熔岩：玄武岩柱（只有直縫、不錯縫）
+        MAGMA: { COURSE: 10, BLOCK: 0.16, STAGGER: 0, JOINT: 0.008, JOINT_H: 0, JOINT_V: 0.45, JITTER: 0.1, QUOIN_LIFT: 0, LIP: 0.03, LIP_SOFT: 0.01, LIP_WOBBLE: 0.02, LIP_STRENGTH: 0.7 },
+        // 虛空：暗紫直柱（同熔岩的柱，不錯縫），縫只有極弱的紫光；側面對比不高過頂面格線
+        VOID: { COURSE: 10, BLOCK: 0.26, STAGGER: 0, JOINT: 0.005, JOINT_H: 0, JOINT_V: 0.22, JITTER: 0.08, QUOIN_LIFT: 0, LIP: 0.04, LIP_SOFT: 0.012, LIP_WOBBLE: 0.03, LIP_STRENGTH: 0.8, GLOW: [0.04, 0.02, 0.09] },
+    } as Readonly<Record<TerrainAmbienceBiome, R3dSideZones>>,
+} as const;
+
+export const R3D_TILE = {
+    /** 頂面往內縮到這個比例，外圈是一圈往下斜的倒角，當格線（顏色在群系表的 tileRim） */
+    TOP_INSET: 0.92,
+    /** 倒角外緣比頂面低多少（場景單位） */
+    RIM_DROP: 0.05,
+    /** 頂面邊緣的頂點色（中心是 1）：每格中間亮、邊上暗一點，整片頂面才不是同一個顏色 */
+    TOP_EDGE_SHADE: 0.84,
+    /** 側面的頂點色：越往下越暗（烘進頂點的接觸遮蔽；柱底融進暗色的背景） */
+    SIDE_TOP_SHADE: 0.95,
+    SIDE_BOTTOM_SHADE: 0.3,
+    /** 柱子在高度 0 以下再往下延伸多深（場景單位；舊管線的島嶼底座約 55～120 世界像素） */
+    BASE_DEPTH: 2.4,
+    /** 每格亮度雜訊的種子（engine/math/hash 的 floatXorHash2） */
+    TOP_JITTER_SEED: 4177,
+    /**
+     * 島底收成鐘形（last-mile 包 6、fft-anchor 包 5）：柱深在 BASE_DEPTH 之外再加
+     * BELL_DEPTH × (1 − (格心離戰場中心 ÷ 戰場半徑)^BELL_POWER) × (1 − BELL_JITTER × 每格雜湊)，
+     * 中央最深、外圈趨近 0，島底成一層層往下收的岩錐。戰場中心與半徑＝TerrainMesh.measure。?bell=0 關。
+     */
+    BELL_QUERY_KEY: 'bell',
+    BELL_DEPTH: 16,
+    BELL_POWER: 1,
+    BELL_JITTER: 0.35,
+    BELL_SEED: 9157,
+    /** instance 緩衝一次配幾根的倍數（格數變多時整批重建，不逐根長） */
+    CAPACITY_STEP: 64,
+    /**
+     * 側面的地層色帶（engine/render3d/scene/terrain/TerrainShading）：從格線外緣往下算，第一層到哪、第二層到哪（場景單位）。
+     * 三層的顏色在群系表（tileSide、tileSideMid、tileSideLow）；交界每根柱子各抖動 ±STRATA_JITTER。
+     */
+    STRATA_ENDS: [0.7, 1.7],
+    STRATA_JITTER: 0.25,
+    /** 層與層交界的柔邊半寬（場景單位） */
+    STRATA_SOFT: 0.06,
+    /** 兩個交界的抖動各用 STRATA_SEED、STRATA_SEED + 1（floatXorHash2 的種子） */
+    STRATA_SEED: 6131,
+    /** 格與格之間的暗縫：側面最上緣的壓暗強度（0～1）與它往下延伸多深（場景單位） */
+    SEAM_SIDE: 0.5,
+    SEAM_SIDE_DEPTH: 0.12,
+    /** 暗縫在格線（倒角）外側：從倒角寬度的這個比例往外開始壓暗，到外緣壓到 SEAM_RIM（0～1）；不超過格線亮邊本身 */
+    SEAM_RIM_FROM: 0.55,
+    SEAM_RIM: 0.7,
+    /** 第二材質斑塊邊緣的柔邊半寬（雜訊值，0～0.5）、石縫的頻率（每場景單位）、線寬（Voronoi 距離差）與壓暗量（0～1） */
+    TOP2_SOFT: 0.05,
+    TOP2_JOINT_SCALE: 2.2,
+    TOP2_JOINT_WIDTH: 0.07,
+    TOP2_JOINT_DARK: 0.35,
+    /** 側面岩層橫紋：間距、半線寬、沿水平方向的起伏幅度（場景單位） */
+    STRATA_LINE_STEP: 0.32,
+    STRATA_LINE_WIDTH: 0.012,
+    STRATA_LINE_WOBBLE: 0.08,
+    /** 頂面細粒（群系表 patGrain）的頻率＝圖樣尺度（patScale）乘這個倍數 */
+    PATTERN_GRAIN_RATIO: 5,
+    /** 頂面圖樣的裂紋線寬（Voronoi 最近兩個格點距離差，格點間距為 1）與它的平均覆蓋（用來把圖樣置中，整體亮度不跟著幅度跑） */
+    PATTERN_CRACK_WIDTH: 0.12,
+    PATTERN_CRACK_MEAN: 0.2,
+    /** 側面保底亮度（群系表 sideFloor）往柱底淡出的距離（場景單位，從柱底往上算）：最深的黑留給柱底，融進背景 */
+    SIDE_FLOOR_FADE: 0.7,
+    /** 階緣霜（群系表 frostSide）：側面最上緣往下的霜帶深度（場景單位）；帶內由頂緣的滿值線性退到 0 */
+    FROST_SIDE_DEPTH: 0.22,
+    /** 頂面霜斑（群系表 frostPatch）：斑塊頻率（每場景單位幾個週期，要比圖樣尺度低很多＝大塊）與取樣的起止門檻（低於起點 0、高於止點 1，所以是稀疏的斑） */
+    FROST_PATCH_SCALE: 0.3,
+    FROST_PATCH_FROM: 0.62,
+    FROST_PATCH_TO: 0.78,
+    /**
+     * 鄰格落差效果（TerrainMesh aDropA/aDropB、TerrainShading）：
+     * - CLIFF_DROP_MIN／FULL：開始出現效果與達到滿強度的落差高度（場景單位；平地漂浮差 ≤ 0.14 不觸發，1 階＝0.577、2 階＝1.155）。
+     * - CLIFF_VOID_DROP：邊界無鄰格方向填入的虛空落差值（場景單位；遠大於柱深，頂面吃滿落差、側面不出現懸空崖腳暗部）。
+     * - FROST_LIP_*：冰原頂面崖唇霜（群系表 frostLip）往格心淡出的起點（邊接近度 0～1，0＝格心、1＝頂面邊緣）與世界座標雜訊擾動（讓霜線有自然起伏）。
+     * - CLIFF_LIP_FROM：全地形頂面崖邊亮邊（群系表 cliffLip）的起始邊接近度（0～1）。
+     * - CLIFF_FOOT_DEPTH：側面崖腳接觸暗部（群系表 cliffAo）從較低鄰格頂面往上延伸的帶高（場景單位）。
+     * - CLIFF_TOP_AO_FROM：頂面緊貼較高鄰格牆腳處的接觸暗部（群系表 cliffAo）起始邊接近度（0～1）。
+     */
+    CLIFF_DROP_MIN: 0.18,
+    CLIFF_DROP_FULL: 0.95,
+    CLIFF_VOID_DROP: 100,
+    FROST_LIP_FROM: 0.45,
+    FROST_LIP_NOISE_SCALE: 2.2,
+    FROST_LIP_NOISE_AMP: 0.24,
+    CLIFF_LIP_FROM: 0.78,
+    CLIFF_FOOT_DEPTH: 0.36,
+    CLIFF_TOP_AO_FROM: 0.76,
+    /** 裂紋發光（群系表 crackGlow）：發光區（裂紋的中線）的寬度是裂紋線寬 PATTERN_CRACK_WIDTH 的這個比例 */
+    CRACK_CORE_RATIO: 0.45,
+} as const;
+
+/** 一個障礙物造形：模型檔（R3D_OBSTACLE.DIR 之下）、立起來在 2D 畫面上的高度（世界像素，和舊精靈同一把尺）、底色 */
+/** paint＝保留模型檔自己的顏色（頂點色 × 材質色；樹幹與樹葉不同色），color 再乘上去當整體色調；不寫＝整個造形只用 color 一色 */
+/** spread＝水平半寬可以到格寬限制（R3D_OBSTACLE.FIT）的幾倍：樹冠在單位頭上、可以伸出格外，岩石不寫（＝1，不出格） */
+/** chroma：paint 造形載入時把頂點色的彩度乘上它（0＝灰、1＝照原色；last-mile 包 3，森林的樹是全圖最豔的綠） */
+/** cel：受光面與背光面分兩階（R3D_OBSTACLE.CEL；last-mile 4a 樹冠） */
+export interface R3dObstacleShape { file: string; heightPx: number; color: number; paint?: true; spread?: number; chroma?: number; cel?: true }
+/** 一種障礙物（SceneTheme.obstacleStyle）在四種結構角色下各用哪些造形 */
+export interface R3dObstacleSpec {
+    roles: Record<'GATE' | 'RIDGE' | 'CLUMP' | 'LONE', readonly R3dObstacleShape[]>;
+    /** 半埋與傾斜的程度（乘在 R3D_OBSTACLE.SINK 與傾斜角上）：不寫＝1（岩石、殘柱）；樹要看得到樹幹、近乎直立，給小值 */
+    settle?: number;
+    /** true＝腳下那一格不換岩地（地塊照原樣）：舊精靈沒動地塊、而且地塊亮邊很亮的地形，乘色會把整格壓成黑坑 */
+    plainCell?: true;
+    /** 墊在每個障礙物底下的碎石墩：壓扁、鋪滿一格，讓模型從地面長出來，不是擺在格子上 */
+    foot: R3dObstacleShape;
+}
+
+/** 沙漠障礙物的兩種底色：岩石（取地塊側面 tileSide 那一族的低彩度色再亮一階：模型會再吃暖色主光，照舊精靈的砂岩色會變成橘紅）、遺跡的石材（偏灰、較亮，和岩石分得開） */
+const SANDSTONE_ROCK = 0x7a6f5c;
+const SANDSTONE_RUIN = 0x8c8676;
+/** 流沙的顏色：比地塊頂面的沙亮一階（會流動的細沙），芯再暗一點當它的影子面 */
+const SAND_FLOW = 0xd8c08f;
+const SAND_FLOW_CORE = 0xa88a5c;
+/** 碎石墩的底色：比岩色暗、偏地面的土色，接在地塊頂面與岩石之間 */
+const SANDSTONE_FOOT = 0x5e5c44;
+/** 森林的樹：和舊精靈同四棵（KayKit Forest Nature，tools/assets/blender/bake_obstacle_glb.py 把貼圖色烘成頂點色）；高度同 render_obstacle.py 的 TREE，寬度上限同它的 fit 1.05（R3D_OBSTACLE.FIT 的 TREE_SPREAD 倍） */
+/** paint 造形的整體色調：白＝照模型檔原色 */
+const SOURCE_TONE = 0xffffff;
+/** 舊精靈的樹用的寬度上限（render_obstacle.py TYPES.TREE.fit） */
+const TREE_SPRITE_FIT = 1.05;
+/** 模型腳印半徑上限（格外接圓半徑的比例；和舊精靈岩石的 fit 同值） */
+const OBSTACLE_FIT = 0.86;
+/** 樹冠可以到一般上限的幾倍 */
+const TREE_SPREAD = TREE_SPRITE_FIT / OBSTACLE_FIT;
+/** 樹的半埋與傾斜只有岩石的這個比例（要看得到樹幹、近乎直立） */
+const TREE_SETTLE = 0.25;
+/** 樹根的土墩：取森林地塊側面那一族的暗色 */
+const FOREST_FOOT = 0x3d4a2c;
+/** 樹的彩度倍率（fft-anchor §4：森林頂面 S 0.35～0.50；樹冠不比單位陣營色豔） */
+const TREE_CHROMA = 0.55;
+const forestTree = (n: number, heightPx: number): R3dObstacleShape => ({ file: `Tree_${n}_A_Color1.glb`, heightPx, color: SOURCE_TONE, paint: true, spread: TREE_SPREAD, chroma: TREE_CHROMA, cel: true });
+const TREE_1 = forestTree(1, 132);
+const TREE_2 = forestTree(2, 120);
+const TREE_3 = forestTree(3, 140);
+const TREE_4 = forestTree(4, 112);
+
+/**
+ * 冰晶、黑曜柱、虛空石碑：和舊精靈同一套程序化稜柱（tools/assets/blender/export_obstacle_prisms.py 用 render_obstacle.py 的
+ * build_prisms 與同一組種子匯出，發光部位照同一張遮罩烘成每面的 _GLOW）。檔名＝<造形>_<種子>.glb；
+ * 高度與寬度上限（spriteFit）同 render_obstacle.py TYPES 的 height、fit。
+ */
+const prism = (kind: string, spriteFit: number) => (seed: number, heightPx: number): R3dObstacleShape =>
+    ({ file: `${kind}_${seed}.glb`, heightPx, color: SOURCE_TONE, paint: true, spread: spriteFit / OBSTACLE_FIT });
+const iceCrystal = prism('ice', 0.80);
+const ICE_1 = iceCrystal(1, 72);
+const ICE_2 = iceCrystal(2, 64);
+const ICE_3 = iceCrystal(3, 80);
+const ICE_4 = iceCrystal(4, 60);
+const obsidianPillar = prism('obsidian', 0.78);
+const OBSIDIAN_1 = obsidianPillar(11, 108);
+const OBSIDIAN_2 = obsidianPillar(12, 96);
+const OBSIDIAN_3 = obsidianPillar(13, 116);
+const OBSIDIAN_4 = obsidianPillar(14, 100);
+const voidMonolith = prism('void_monolith', 0.80);
+const VOID_1 = voidMonolith(31, 104);
+const VOID_2 = voidMonolith(32, 96);
+const VOID_3 = voidMonolith(33, 112);
+const VOID_4 = voidMonolith(34, 100);
+/** 冰晶只沉一半、歪一半（碎晶本來就是斜的） */
+const ICE_SETTLE = 0.5;
+/** 黑曜柱與虛空石碑不沉不歪：發光的熔岩底帶、符文基座都在最底下，埋進去就看不到；石碑的晶體是懸浮的 */
+const GLOW_BASE_SETTLE = 0;
+/** 發光底座那兩種的墊石只留薄薄一片（世界像素），不蓋住底帶與符文環 */
+const GLOW_BASE_FOOT_PX = 2;
+/** 冰原、熔岩、虛空的墊石顏色（這三種 plainCell，腳下那一格不換色）：凍土、玄武岩、暗紫石 */
+const ICE_FOOT = 0x86aac4;
+const MAGMA_FOOT = 0x3a3034;
+const VOID_FOOT = 0x3d3358;
+
+/** 舊精靈只有四個變體的種類：四個結構角色用同一組四個（和精靈版同四個），只是先後順序不同 */
+const sameFour = (a: R3dObstacleShape, b: R3dObstacleShape, c: R3dObstacleShape, d: R3dObstacleShape): R3dObstacleSpec['roles'] =>
+    ({ GATE: [b, d, a], RIDGE: [c, a, d], CLUMP: [a, c, b], LONE: [d, b, c] });
+
+/**
+ * 障礙物真模型（scene-design S3；使用者 2026-12-07 同意預設開，?obst3d=0 關＝照舊走畫家橋的精靈）。
+ * MODELS 沒列的障礙物種類照舊走精靈；列了的在模型載好之後由 ObstacleLayer 畫、畫家橋略過。
+ * 造形依結構角色挑（engine/render3d/scene/obstacles/obstacleRole.ts）：GATE 貼路的門柱、RIDGE 崖頂的殘牆、CLUMP 成團的岩堆、LONE 孤立的碑。
+ * 模型來源：Kenney Nature Kit（CC0），原檔在 C:\Git\_asset_staging\assets3d\kenney_nature_kit。
+ */
+export const R3D_OBSTACLE = {
+    QUERY_KEY: 'obst3d',
+    DIR: 'assets/obstacles3d/',
+    /** 往相鄰格的落差達到幾層才算站在崖頂 */
+    RIDGE_DROP_TIERS: 2,
+    /** 模型腳印半徑上限（格外接圓半徑的比例；和舊精靈的 fit 同值） */
+    FIT: OBSTACLE_FIT,
+    /** 朝向的一步（弧度）：六角格的 60 度 */
+    TURN_STEP_RAD: Math.PI / 3,
+    /** 每格固定的翻面雜湊種子（engine/math/hash 的 floatXorHash2） */
+    FLIP_SEED: 9173,
+    /** 碎石墩的腳印半徑（格外接圓半徑的比例）＝六角格內切圓 √3/2：轉到哪個方向都不伸出格外、不懸在崖邊 */
+    FOOT_FIT: Math.sqrt(3) / 2,
+    /** 模型貼地的暗部：最底的頂點亮度乘這個值，往上到 FOOT_FADE（模型高度的比例）回到 1 */
+    /** 岩地格：地塊往「碎石墩底色 ÷ tileRim」乘色的強度（0＝不變；1＝亮邊完全變岩色，但頂面與側面本來就比亮邊暗，同一個乘色會讓側面黑成坑） */
+    ROCK_CELL_STRENGTH: 0.7,
+    /** 半埋：模型往下沉多少（模型高度的比例），底部埋進碎石墩 */
+    SINK: 0.16,
+    /** 傾斜：每格固定、繞格心往某個方向歪，角度在這兩個弧度之間（約 5～12 度）；方向與角度取自每格雜湊（FLIP_SEED 往後兩個種子） */
+    TILT_MIN_RAD: 0.09,
+    TILT_MAX_RAD: 0.21,
+    FOOT_SHADE: 0.5,
+    FOOT_FADE: 0.3,
+    /** 發光部位（模型檔的 _GLOW）的自發光＝該處底色 × _GLOW × 這個倍率；不吃光照，暗場景裡也亮 */
+    GLOW_STRENGTH: 0.6,
+    /**
+     * 兩階受光（造形標 cel 的模型，last-mile 4a 樹冠）：面法線對太陽的 N·L 過 THRESHOLD 算受光面（SOFT＝過渡半寬），
+     * 受光面的光乘 LIT（偏暖亮）、背光面乘SHADE（偏冷暗）。只乘光，不改底色、不改發光。
+     */
+    CEL: { THRESHOLD: 0.1, SOFT: 0.06, LIT: [1.14, 1.08, 0.96], SHADE: [0.78, 0.86, 1.0] },
+    MODELS: {
+        SANDSTONE: {
+            foot: { file: 'rock_largeA.glb', heightPx: 10, color: SANDSTONE_FOOT },
+            roles: {
+                GATE: [
+                    { file: 'statue_column.glb', heightPx: 70, color: SANDSTONE_RUIN },
+                    { file: 'statue_columnDamaged.glb', heightPx: 52, color: SANDSTONE_RUIN },
+                    { file: 'statue_obelisk.glb', heightPx: 76, color: SANDSTONE_RUIN },
+                ],
+                RIDGE: [
+                    { file: 'statue_block.glb', heightPx: 34, color: SANDSTONE_RUIN },
+                    { file: 'rock_tallA.glb', heightPx: 72, color: SANDSTONE_ROCK },
+                    { file: 'statue_columnDamaged.glb', heightPx: 58, color: SANDSTONE_RUIN },
+                ],
+                CLUMP: [
+                    { file: 'rock_tallB.glb', heightPx: 64, color: SANDSTONE_ROCK },
+                    { file: 'rock_largeA.glb', heightPx: 36, color: SANDSTONE_ROCK },
+                    { file: 'rock_tallC.glb', heightPx: 78, color: SANDSTONE_ROCK },
+                ],
+                LONE: [
+                    { file: 'rock_tallD.glb', heightPx: 68, color: SANDSTONE_ROCK },
+                    { file: 'statue_obelisk.glb', heightPx: 80, color: SANDSTONE_RUIN },
+                    { file: 'rock_tallA.glb', heightPx: 60, color: SANDSTONE_ROCK },
+                ],
+            },
+        },
+        TREE: {
+            settle: TREE_SETTLE,
+            foot: { file: 'rock_largeA.glb', heightPx: 8, color: FOREST_FOOT },
+            roles: sameFour(TREE_1, TREE_2, TREE_3, TREE_4),
+        },
+        ICE_CRYSTAL: {
+            settle: ICE_SETTLE,
+            plainCell: true,
+            foot: { file: 'rock_largeA.glb', heightPx: 8, color: ICE_FOOT },
+            roles: sameFour(ICE_1, ICE_2, ICE_3, ICE_4),
+        },
+        OBSIDIAN_PILLAR: {
+            settle: GLOW_BASE_SETTLE,
+            plainCell: true,
+            foot: { file: 'rock_largeA.glb', heightPx: GLOW_BASE_FOOT_PX, color: MAGMA_FOOT },
+            roles: sameFour(OBSIDIAN_1, OBSIDIAN_2, OBSIDIAN_3, OBSIDIAN_4),
+        },
+        WALL: {
+            settle: GLOW_BASE_SETTLE,
+            plainCell: true,
+            foot: { file: 'rock_largeA.glb', heightPx: GLOW_BASE_FOOT_PX, color: VOID_FOOT },
+            roles: sameFour(VOID_1, VOID_2, VOID_3, VOID_4),
+        },
+    } as Readonly<Record<string, R3dObstacleSpec>>,
+} as const;
+
+/** G1 地表小物件：小圖、尺寸與錨點讀圖集 manifest；擺放點、數量和變體從 TERRAIN_AMBIENCE 讀。 */
+export const R3D_GROUND_DECOR = {
+    QUERY_KEY: 'decor',
+    /** 透明佇列最前，在淡出的單位與畫家橋之前。 */
+    RENDER_ORDER: -1,
+    LIFT_PX: 0.35,
+    /** 非草的小物件：同一格第 i 個往後跳幾張影格（和舊版 TerrainRenderer.paintStaticDecor 同值） */
+    STATIC_FRAME_STEP: 3,
+    /** 片段不透明度低於這個值就丟掉（只丟看不見的；柔邊靠混色） */
+    ALPHA_CUT: 0.02,
+    SURFACE: {
+        SAND_CONTRAST: 1.5,
+        ICE_SCRATCH_ALPHA: 0.18,
+        ICE_SHEEN_ALPHA: 0.04,
+        ICE_SHEEN_CENTER: 0.51,
+        ICE_SHEEN_WIDTH_SCALE: 0.25,
+        RUNE_CONTRAST: 1.4,
+        MIN_AA_PX: 0.08,
+    },
+} as const;
+
+/**
+ * S1 群落與留白（scene-design §6）：3D 專用的小物件擺法，不動 2D 共用的 TERRAIN_AMBIENCE。
+ * 每格一個「佈景分數」＝雜湊雜訊 ＋ 崖腳 ＋ 鄰接障礙物 ＋ 路邊，取整數就是這格放幾個小物件（上限 MAX_COUNT）；
+ * 中心留白（MAP_GENERATION.CLEAR_CENTER_RADIUS）、路格、障礙物格一律 0。
+ * 崖腳＝有鄰格比這格高 R3D_OBSTACLE.RIDGE_DROP_TIERS 層以上（和障礙物的崖頂同一把尺）。
+ * 沒登記的地形照舊版每格一套（groundDecorPlacements）。
+ */
+export interface R3dDecorScatter {
+    /** 一格最多幾個；SLOT_SCALES 的長度要 ≥ 它 */
+    MAX_COUNT: number;
+    /** 第 i 個的縮放：第一個是主、後面越來越小（主從） */
+    SLOT_SCALES: readonly number[];
+    /** 雜訊的幅度（< 1：只靠雜訊的格永遠是 0，平地因此安靜） */
+    NOISE: number;
+    NOISE_SEED: number;
+    /** 有鄰格是崖的加分 */
+    CLIFF_FOOT: number;
+    /** 每個相鄰障礙物的加分，最多數到 OBSTACLE_CAP 個 */
+    OBSTACLE: number;
+    OBSTACLE_CAP: number;
+    /** 貼著路的加分（路格本身是 0） */
+    ROAD_EDGE: number;
+}
+
+export const R3D_DECOR_SCATTER: Readonly<Partial<Record<TerrainAmbienceBiome, R3dDecorScatter>>> = {
+    DESERT: {
+        MAX_COUNT: 3,
+        SLOT_SCALES: [1.5, 1, 0.75],
+        NOISE: 0.8,
+        NOISE_SEED: 0x5c1,
+        CLIFF_FOOT: 1.4,
+        OBSTACLE: 0.8,
+        OBSTACLE_CAP: 2,
+        ROAD_EDGE: 0.5,
+    },
+};
+
+/** 地被層的一種東西（last-mile 4a 第三版） */
+export interface R3dCoverSpecies {
+    /** 模型：public/assets/cover3d/cover.glb 的節點名（tools/assets/bake_ground_cover.py 的 MODELS） */
+    model: string;
+    /** 立起來的高度（世界像素，螢幕上往上）；模型載入時正規化成高 1 */
+    height: number;
+    /** 抽到這一種的相對權重（同地形加總後成比例） */
+    weight: number;
+    /** 頂點色（原檔 AO × 烘進去的色）先往同亮度的灰拉到這個比例，再乘 tint（sRGB）；貼圖顏色也會被 tint 乘到 */
+    chroma: number;
+    tint: number;
+    /** 亮度倍率（tint 只能壓暗；草要比地面亮一階） */
+    gain?: number;
+    /** 風搖：頂端水平擺動＝這個值 × 高度（0＝不搖） */
+    sway: number;
+    /** 整株的自發光（× 底色）；不寫＝0 */
+    glow?: number;
+    /** 只長在外圈（離中心 ≥ OUTER_RING 格）或崖腳；其他格改抽 fallback 那一種 */
+    outer?: true;
+    /** 中央戰鬥區（離中心 < CLEAR_CENTER_RADIUS）也長，縮成 CENTER_SCALE 倍；不寫＝中央不長 */
+    center?: true;
+    /** 內圈（離中心 < R3D_GROUND_COVER.OUTER_RING 格）權重再乘這個值；不寫＝1。亮色小物在戰場內圈稀、外圈密（包 8 盲評：地被是背景） */
+    inner?: number;
+    /** 成簇：另一層雜訊（種子＝這個值）高的地方權重放大到 CLUSTER_GAIN 倍、低的地方縮到 CLUSTER_FLOOR 倍 */
+    cluster?: number;
+    /** 成簇雜訊的波長（× 六角半徑）；不寫＝R3D_GROUND_COVER.CLUSTER_PATCH。越小、簇越小越分散 */
+    clusterPatch?: number;
+    /** 水平方向再放大幾倍（貼地的雪被：寬遠大於高） */
+    widen?: number;
+    /** 只長在崖腳與障礙物鄰格，而且每格最多一個 */
+    edgeOnly?: true;
+}
+
+/** 一個地形的地被層 */
+export interface R3dCoverBiome {
+    species: readonly R3dCoverSpecies[];
+    /** outer 的種類在內圈換成哪一種（species 的索引） */
+    fallback: number;
+    /** 草甸雜訊的波長（× 六角半徑）：越大、一片越大 */
+    PATCH: number;
+    /** 雜訊高過這個值算草甸（SOFT＝過渡帶半寬） */
+    MEADOW: number;
+    SOFT: number;
+    /** 露土的地方每個候選點留下的機率 */
+    BARE_KEEP: number;
+    SEED: number;
+    /** 中央戰鬥區（MAP_GENERATION.CLEAR_CENTER_RADIUS 內）候選點留下的比例；不寫＝1 */
+    CENTER_KEEP?: number;
+    /** 草滿的格頂面乘這個色（線性 RGB；按草量從白內插）：地面往草色靠，草與地連成一片 */
+    GROUND_TINT: readonly [number, number, number];
+}
+
+/**
+ * 地被層（last-mile 4a 第三版，engine/render3d/scene/terrain/GroundCover.ts）：Quaternius Stylized Nature（CC0）的草、三葉草、蕨、花、菇、卵石，
+ * 每種一個 InstancedMesh、共用一支帶圖集的材質（葉卡 alphaTest）。
+ * 每格在整個六角裡撒 CANDIDATES 個候選點，世界座標的低頻雜訊決定哪裡是草甸（成片、可以跨格線），崖邊往內縮。
+ * 受影不投影；寫深度、不畫在單位上（同精靈小物件的模板）；單位腳下壓扁。草甸格的頂面往草色靠、格線淡化。
+ */
+export const R3D_GROUND_COVER = {
+    /** ?cover=0 關掉地被層（回到小物件精靈） */
+    QUERY_KEY: 'cover',
+    DIR: 'assets/cover3d/',
+    MODEL_FILE: 'cover.glb',
+    /** 葉卡透明度低於這個值丟掉（bake_ground_cover.py 的 ALPHA_EDGE ÷ 255 同一把尺） */
+    ALPHA_TEST: 0.5,
+    /** 根部亮度（尖端 1，依高度線性） */
+    ROOT_SHADE: 0.5,
+    /** 載入時法線加上這麼多的 +Y 再正規化（葉卡和地面同受光，不會一片亮一片黑） */
+    NORMAL_UP: 1.2,
+    /** 每格的候選點數（草甸中心幾乎全留，所以就是每格上限） */
+    CANDIDATES: 28,
+    /** 往下落差（世界像素）超過這個值的邊算崖邊：那一側的點往格心縮到 EDGE_INSET 倍 */
+    EDGE_DROP_PX: 4,
+    EDGE_INSET: 0.62,
+    /** 每個實例的縮放範圍與顏色抖動（明度 ±、冷暖 ±：紅藍反向） */
+    SCALE_MIN: 0.6,
+    SCALE_MAX: 1.4,
+    LIGHT_JITTER: 0.08,
+    HUE_JITTER: 0.025,
+    /** 中央戰鬥區（MAP_GENERATION.CLEAR_CENTER_RADIUS 內）的東西縮成這個倍數（不高過腳踝） */
+    CENTER_SCALE: 0.55,
+    /** 露土集中在崖腳、路邊、戰鬥中心：這些格的草甸雜訊先減掉這些量（0～1 的雜訊尺度） */
+    BARE_CLIFF: 0.3,
+    BARE_ROAD: 0.2,
+    BARE_CENTER: 0.08,
+    /** 障礙物（樹、岩）鄰格：草甸雜訊加這個量（每個鄰接障礙物，上限 OBSTACLE_CAP 個），outer 種類權重 × OBSTACLE_TALL_GAIN 且不受外圈限制 */
+    OBSTACLE_MEADOW: 0.15,
+    OBSTACLE_CAP: 2,
+    OBSTACLE_TALL_GAIN: 3,
+    /** 記憶體受限裝置（RenderQuality.isMemoryConstrainedDevice）每隔幾個候選點取一個（2＝數量減半） */
+    CONSTRAINED_STRIDE: 2,
+    /** 外圈從離中心幾格起算（outer 的種類） */
+    OUTER_RING: 3,
+    CLUSTER_GAIN: 2.6,
+    CLUSTER_FLOOR: 0.25,
+    /** 成簇雜訊從這個值開始放大、到這個值放滿 */
+    CLUSTER_EDGE: [0.5, 0.7] as const,
+    /** 成簇雜訊的波長（× 六角半徑） */
+    CLUSTER_PATCH: 1.6,
+    /** 草滿的格，格線（倒角壓暗）只剩 1 − RIM_FADE（按草量內插）：草地上格線退到背景，露土處照舊。
+     *  戰場內圈（R3D_MOOD_GLOW_FALL 的 FROM 以內）改用 RIM_FADE_CENTER，到 TO 漸回 RIM_FADE：外圈草地安靜、內圈格線留給玩法 */
+    RIM_FADE: 0.6,
+    RIM_FADE_CENTER: 0.3,
+    /** 風：擺動頻率（弧度／秒）、沿世界位置的相位變化（弧度／場景單位）、方向（場景 xz，單位向量） */
+    WIND_FREQ: 1.6,
+    WIND_PHASE: 0.9,
+    WIND_DIR: [0.8, 0.6] as const,
+    /** 單位腳點（UnitPools 收的那一份，最多 R3D_UNIT_POOLS.MAX 個）在這個半徑內（× HEX_SIZE）的小物件壓扁到 SQUASH 倍高；SQUASH_SOFT＝過渡帶寬（× HEX_SIZE） */
+    SQUASH_RADIUS: 0.85,
+    SQUASH_SOFT: 0.3,
+    SQUASH: 0.25,
+    /** 單位腳下（同一個壓扁權重）的地被亮度與自發光壓到這個倍數：圈與格線浮上來 */
+    UNDER_UNIT_DIM: 0.5,
+    BIOMES: {
+        FOREST: {
+            species: [
+                { model: 'grass_short', height: 12, weight: 0.36, chroma: 0.7, tint: 0xe4f08c, gain: 1.6, sway: 0.2, center: true },
+                { model: 'grass_wispy', height: 11, weight: 0.12, chroma: 0.7, tint: 0xe4f08c, gain: 1.6, sway: 0.22, center: true },
+                { model: 'grass_tall', height: 15, weight: 0.08, chroma: 0.7, tint: 0xdcec8c, gain: 1.45, sway: 0.2, outer: true },
+                { model: 'clover_a', height: 6, weight: 0.12, chroma: 0.6, tint: 0xd8e0b0, sway: 0.08, center: true },
+                { model: 'flower_a', height: 13, weight: 0.14, chroma: 0.8, tint: 0xffffff, sway: 0.16, center: true, cluster: 0x6f1 },
+                { model: 'flower_b', height: 12, weight: 0.05, chroma: 0.8, tint: 0xffffff, sway: 0.16, cluster: 0x6f3 },
+                { model: 'fern', height: 10, weight: 0.05, chroma: 0.7, tint: 0xe4f08c, gain: 2.1, sway: 0.1, outer: true },
+                { model: 'mushroom', height: 6, weight: 0.03, chroma: 0.8, tint: 0xffffff, sway: 0, cluster: 0x6f2 },
+                { model: 'pebble_a', height: 4, weight: 0.02, chroma: 0.2, tint: 0xd4dcec, gain: 1.5, sway: 0, center: true },
+            ],
+            fallback: 0,
+            PATCH: 3.2,
+            MEADOW: 0.45,
+            SOFT: 0.12,
+            BARE_KEEP: 0.08,
+            SEED: 0x4c0,
+            GROUND_TINT: [0.78, 0.98, 0.5],
+        },
+        // 沙漠：乾草叢、矮灌木、仙人掌、沙色碎石（頂面往乾草色靠）
+        DESERT: {
+            species: [
+                { model: 'grass_short', height: 10, weight: 0.4, chroma: 0.15, tint: 0xf0dca0, gain: 1.5, sway: 0.15, center: true },
+                { model: 'grass_tall', height: 13, weight: 0.12, chroma: 0.15, tint: 0xe8d090, gain: 1.4, sway: 0.15, outer: true },
+                { model: 'bush_small', height: 7, weight: 0.12, chroma: 0.25, tint: 0xd8c088, gain: 1.1, sway: 0.05 },
+                { model: 'cactus', height: 13, weight: 0.06, chroma: 0.7, tint: 0xb8d8a8, sway: 0, outer: true, cluster: 0x7d1 },
+                { model: 'stone_round', height: 5, weight: 0.16, chroma: 0.3, tint: 0xf0d8b0, sway: 0, center: true },
+                { model: 'pebble_a', height: 4, weight: 0.08, chroma: 0.3, tint: 0xf0dcc0, gain: 1.4, sway: 0, center: true },
+            ],
+            fallback: 0,
+            PATCH: 3.2,
+            MEADOW: 0.5,
+            SOFT: 0.12,
+            BARE_KEEP: 0.06,
+            SEED: 0x4d1,
+            GROUND_TINT: [1.0, 0.95, 0.82],
+        },
+        // 冰原：霜草、冰晶芽、冰晶簇、雪堆（頂面往霜白靠）
+        ICE: {
+            species: [
+                { model: 'grass_wispy', height: 10, weight: 0.32, chroma: 0.05, tint: 0xc8f0ff, gain: 1.7, sway: 0.15, center: true },
+                { model: 'grass_short', height: 9, weight: 0.2, chroma: 0.05, tint: 0xc0ecff, gain: 1.6, sway: 0.15, center: true },
+                { model: 'stone_flat', height: 1.5, weight: 0.5, chroma: 0, tint: 0xf4f8ff, gain: 1.1, sway: 0, widen: 3.5, edgeOnly: true },
+                { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.7, tint: 0xa8dcff, gain: 0.75, sway: 0, glow: 0.1, inner: 0.5, cluster: 0x7e1 },
+                { model: 'crystal', height: 15, weight: 0.03, chroma: 0.7, tint: 0x98d0ff, gain: 0.75, sway: 0, glow: 0.1, outer: true, cluster: 0x7e1 },
+            ],
+            fallback: 0,
+            PATCH: 3.2,
+            MEADOW: 0.4,
+            SOFT: 0.12,
+            BARE_KEEP: 0.06,
+            SEED: 0x4e1,
+            GROUND_TINT: [0.96, 1.0, 1.06],
+        },
+        // 熔岩：焦枝、餘燼石（發光）、黑曜碎片、焦草（頂面往焦黑靠）
+        MAGMA: {
+            species: [
+                { model: 'grass_short', height: 8, weight: 0.3, chroma: 0.1, tint: 0x6a5040, gain: 0.9, sway: 0.1, center: true },
+                { model: 'twig', height: 9, weight: 0.12, chroma: 0.2, tint: 0x4a3830, gain: 0.8, sway: 0 },
+                { model: 'pebble_a', height: 3, weight: 0.07, chroma: 1, tint: 0xff8a40, gain: 1.1, sway: 0, glow: 0.6, center: true },
+                { model: 'crystal_bud', height: 8, weight: 0.14, chroma: 0.5, tint: 0x40304c, gain: 0.9, sway: 0, cluster: 0x7f2 },
+                { model: 'stone_round', height: 5, weight: 0.14, chroma: 0.2, tint: 0x5c5250, sway: 0, center: true },
+            ],
+            fallback: 0,
+            PATCH: 3.2,
+            MEADOW: 0.5,
+            SOFT: 0.12,
+            BARE_KEEP: 0.06,
+            SEED: 0x4f1,
+            GROUND_TINT: [0.78, 0.7, 0.66],
+        },
+        // 虛空：發光菌、符文碎片、晶芽、暗紫細草（頂面往紫靠）
+        VOID: {
+            species: [
+                { model: 'grass_wispy', height: 9, weight: 0.3, chroma: 0.2, tint: 0x8070c0, gain: 0.8, sway: 0.15, center: true },
+                { model: 'mushroom', height: 6, weight: 0.06, chroma: 0, tint: 0xc0a0ff, gain: 1, sway: 0, glow: 0.2, inner: 0.5, cluster: 0x801 },
+                { model: 'stone_flat', height: 3, weight: 0.06, chroma: 0.2, tint: 0x6858a8, sway: 0, glow: 0.08, center: true },
+                { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.6, tint: 0xc898ff, gain: 0.8, sway: 0, glow: 0.2, inner: 0.5, cluster: 0x802 },
+                { model: 'crystal', height: 14, weight: 0.03, chroma: 0.6, tint: 0xb080ff, gain: 0.8, sway: 0, glow: 0.15, outer: true, cluster: 0x802 },
+            ],
+            fallback: 0,
+            PATCH: 3.2,
+            MEADOW: 0.4,
+            SOFT: 0.12,
+            BARE_KEEP: 0.06,
+            SEED: 0x501,
+            CENTER_KEEP: 0.5,
+            GROUND_TINT: [0.9, 0.86, 1.04],
+        },
+    } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dCoverBiome>>>,
+} as const;
+
+/**
+ * S4 島緣佈景的一塊（engine/render3d/scene/setdress）：用障礙物同一批模型檔拼，座標是地標自己的三個軸（世界像素）。
+ * a＝畫面的左右（往右為正）、o＝前後（往畫面深處為正）、u＝離地標地面的高度（往上為正）：柱廊因此永遠正面對鏡頭。
+ * h＝這一塊立起來的高度；half＝水平半寬［左右, 前後］，不寫＝照模型原比例；
+ * flip＝上下顛倒（岩塊倒過來當往下收尖的岩台，u 是它的頂）；turn＝繞直立軸再轉幾弧度；lean＝往前後歪幾弧度。
+ */
+export interface R3dSetDressPiece {
+    file: string;
+    color: number;
+    a: number;
+    o: number;
+    u: number;
+    h: number;
+    half?: readonly [number, number];
+    flip?: true;
+    turn?: number;
+    lean?: number;
+    /** true＝照模型檔原色畫（和障礙物的 paint 造形共用同一個網格）；不寫＝整塊染成 color */
+    paint?: true;
+}
+
+/**
+ * 落瀑（scene-design §4 規則 4：流體只在格外，源頭在地標本身）：從地標岩台邊往下流的一束沙。
+ * 用障礙物同一批模型拉成細長條，由 setDressPlan.fallStreak 每幀算位置（不加著色器、不加繪製次數）。
+ * a、o、u＝源頭相對地標錨點的左右（正＝背對島心的那一側，流進虛空而不是流到島上）、前後、上下（世界像素）；一束沙＝一條不動的芯＋ STREAKS 條往下流的沙條。
+ */
+export interface R3dSetDressFall {
+    a: number;
+    o: number;
+    u: number;
+    /** 從源頭往下流多長就消失 */
+    LENGTH_PX: number;
+    /** 整束的左右半寬（源頭處；到底端收成 END_WIDTH 倍） */
+    HALF_WIDTH_PX: number;
+    END_WIDTH: number;
+    STREAKS: number;
+    /** 一條沙條的長度範圍、半寬、前後半厚 */
+    STREAK_PX: readonly [number, number];
+    STREAK_HALF_PX: readonly [number, number];
+    /** 往下流的速度範圍（世界像素／秒） */
+    SPEED_PX: readonly [number, number];
+    streak: { file: string; color: number };
+    /** 芯：倒過來的尖岩，往下收尖；half＝源頭處的半寬 */
+    core: { file: string; color: number; half: readonly [number, number] };
+    /** 源頭的沙堆 */
+    mound: { file: string; color: number; h: number; half: readonly [number, number] };
+    /** 每條沙條的相位、位置、長度、速度各用一個雜湊種子（從這個數起連號） */
+    SEED: number;
+}
+
+/** 一個地形的主地標 */
+export interface R3dSetDressLandmark {
+    /** 地標地面的高度＝這張圖最高的地面 × 這個比例（後緣高處，但不高過最高的地塊） */
+    LEVEL: number;
+    pieces: readonly R3dSetDressPiece[];
+    fall?: R3dSetDressFall;
+    /** 圍著主島一圈的小浮島的拼法（R3D_SETDRESS.RING 照順序輪流取用，中的小的交錯）；沒有就沒有那一圈 */
+    islets?: readonly (readonly R3dSetDressPiece[])[];
+}
+
+/** 沙漠柱廊的柱高、埋進沙裡的深度、柱距、橫楣厚度（世界像素）；橫楣的高度與位置由它們導出 */
+const COLONNADE_COLUMN_PX = 96;
+const COLONNADE_BURIED_PX = 12;
+const COLONNADE_SPACING_PX = 32;
+const COLONNADE_LINTEL_PX = 12;
+const COLONNADE_LINTEL_UP = COLONNADE_COLUMN_PX - COLONNADE_BURIED_PX - 2;
+const COLONNADE_LINTEL_HALF: readonly [number, number] = [COLONNADE_SPACING_PX / 2 + 7, 9];
+/** 第 i 根柱子的左右位置（四根，置中偏左，右邊留給斷柱與倒下的石塊） */
+const colonnadeAt = (i: number): number => -56 + i * COLONNADE_SPACING_PX;
+const colonnadeColumn = (i: number, file: string, h: number): R3dSetDressPiece =>
+    ({ file, color: SANDSTONE_RUIN, a: colonnadeAt(i), o: 0, u: -COLONNADE_BURIED_PX, h });
+const colonnadeLintel = (i: number): R3dSetDressPiece =>
+    ({ file: 'statue_block.glb', color: SANDSTONE_RUIN, a: (colonnadeAt(i) + colonnadeAt(i + 1)) / 2, o: 0, u: COLONNADE_LINTEL_UP, h: COLONNADE_LINTEL_PX, half: COLONNADE_LINTEL_HALF });
+
+/** 浮島的底與頂面：倒過來的尖岩當底（往下收尖）、扁岩當頂面；顏色照地形 */
+const hangRock = (color: number, h: number, half: readonly [number, number], a = 0, u = 0, turn = 0): R3dSetDressPiece =>
+    ({ file: 'rock_tallA.glb', color, a, o: 0, u: u - 4, h, half, flip: true, turn });
+const capRock = (color: number, h: number, half: readonly [number, number], a = 0, u = 0): R3dSetDressPiece =>
+    ({ file: 'rock_largeA.glb', color, a, o: 0, u: u - 6, h, half });
+/** 圍著主島那一圈小浮島的五種拼法（中、小、小、中、一對）：兩個中的上面各放這個地形自己的東西 */
+const ringIslets = (rock: number, top: number, propA: readonly R3dSetDressPiece[], propB: readonly R3dSetDressPiece[]): readonly (readonly R3dSetDressPiece[])[] => [
+    [hangRock(rock, 84, [42, 29]), capRock(top, 12, [52, 32]), ...propA],
+    [hangRock(rock, 46, [22, 16]), capRock(top, 7, [27, 18])],
+    [hangRock(rock, 34, [16, 12], 0, 0, 1.1), capRock(top, 6, [20, 13])],
+    [hangRock(rock, 72, [36, 26], 0, 0, 0.7), capRock(top, 10, [45, 28]), ...propB],
+    [hangRock(rock, 40, [18, 14], -8), capRock(top, 6, [22, 15], -8), hangRock(rock, 24, [10, 8], 24, -16, 0.4), capRock(top, 4, [12, 8], 24, -16)],
+];
+/** 主地標的岩台（沙漠以外）：兩塊倒掛的尖岩加一片頂面 */
+const landmarkPlatform = (rock: number, top: number): R3dSetDressPiece[] => [
+    hangRock(rock, 130, [68, 44], -18, -2),
+    hangRock(rock, 90, [46, 36], 44, -4, 1.3),
+    capRock(top, 18, [92, 50], 0, -2),
+];
+/** 照模型原色畫的一塊（樹、冰晶、黑曜柱、虛空石碑：和障礙物同一個模型檔與頂點色） */
+const sourcePiece = (file: string, h: number, a: number, o = 0, u = -6, more: Partial<R3dSetDressPiece> = {}): R3dSetDressPiece =>
+    ({ file, color: SOURCE_TONE, paint: true, a, o, u, h, ...more });
+const stoneBlock = (color: number, a: number, u: number, h: number, half: readonly [number, number], more: Partial<R3dSetDressPiece> = {}): R3dSetDressPiece =>
+    ({ file: 'statue_block.glb', color, a, o: 0, u, h, half, ...more });
+/** 轉四分之一圈：轉了之後 lean 變成往左右歪（兩根柱子往中間靠成拱） */
+const QUARTER_TURN = Math.PI / 2;
+/** 落瀑的共用規格（位置、長度、沙條數同沙漠的流沙瀑），只換顏色；more 改個別欄位 */
+const fallOf = (flow: number, core: number, more: Partial<R3dSetDressFall> = {}): R3dSetDressFall => ({
+    a: 58, o: -34, u: 2,
+    LENGTH_PX: 150,
+    HALF_WIDTH_PX: 12,
+    END_WIDTH: 0.45,
+    STREAKS: 9,
+    STREAK_PX: [22, 52],
+    STREAK_HALF_PX: [3.4, 1.8],
+    SPEED_PX: [70, 110],
+    streak: { file: 'statue_block.glb', color: flow },
+    core: { file: 'rock_tallA.glb', color: core, half: [7, 4] },
+    mound: { file: 'rock_largeA.glb', color: flow, h: 7, half: [16, 11] },
+    SEED: 0x5a7,
+    ...more,
+});
+const DESERT_ISLETS = ringIslets(SANDSTONE_ROCK, SANDSTONE_FOOT, [
+    { file: 'statue_columnDamaged.glb', color: SANDSTONE_RUIN, a: -10, o: 0, u: -6, h: 46 },
+    { file: 'statue_block.glb', color: SANDSTONE_RUIN, a: 20, o: -10, u: 0, h: 12, turn: 0.6, lean: 0.3 },
+], [
+    { file: 'statue_column.glb', color: SANDSTONE_RUIN, a: 6, o: 0, u: -8, h: 62, lean: 0.2 },
+    { file: 'rock_largeA.glb', color: SANDSTONE_ROCK, a: -22, o: -8, u: 0, h: 10, turn: 2.1 },
+]);
+/** 森林：島的土、草皮、長青苔的石牆、溪水 */
+const FOREST_EARTH = 0x4d3f2e;
+const FOREST_TURF = 0x566b3a;
+const FOREST_STONE = 0x7d8472;
+const STREAM_WATER = 0x9fd3e6;
+const STREAM_DEEP = 0x6aa9c4;
+/** 冰原：凍岩、雪面、冰石、冰瀑 */
+const ICE_ROCK = 0x6f8fa8;
+const ICE_SNOW = 0xcfe3ee;
+const ICE_STONE = 0xa9cfe6;
+const ICEFALL = 0xd7efff;
+const ICEFALL_CORE = 0xa5d4ee;
+/** 熔岩：玄武岩、冷卻的岩殼、祭壇的石材、熔岩 */
+const BASALT = 0x6e5c5e;
+const BASALT_CRUST = 0x4c4246;
+const ALTAR_STONE = 0x8e7874;
+const LAVA_FLOW = 0xff8a34;
+const LAVA_CORE = 0xc8401a;
+/** 虛空：暗紫石、符文石板、星塵 */
+const VOID_ROCK = 0x54487a;
+const VOID_SLAB = 0x8a80b0;
+const STARDUST = 0xcabdff;
+const STARDUST_CORE = 0x8676d8;
+
+/**
+ * S4 島緣佈景（scene-design §4 規則 1、§6 S4；ADR 0046）：每張圖一個主地標，放在島後緣一側的島外，不占任何一格。
+ * 位置由 engine/render3d/scene/setdress/setDressPlan 從開局當下的格集合算一次（縮圈不動）；
+ * 模型交給 ObstacleLayer 當額外的 instance 畫（同一批模型檔、同一支著色器，不加繪製次數），所以 ?obst3d=0 時也沒有佈景。
+ * 沒登記的地形沒有佈景。?setdress=0 關。
+ */
+export const R3D_SETDRESS = {
+    QUERY_KEY: 'setdress',
+    /** 換場（地圖重建、換地形）時佈景從 0 長到原大小的秒數（畫面時間，緩出三次方；last-mile C2） */
+    GROW_S: 0.9,
+    /** 地標中心離島緣那一排格心多遠（未投影的世界像素）：要大過地標往島內伸的半寬＋一格的外接圓半徑 */
+    GAP_PX: 150,
+    /** 佈景的整體色調（乘在每一塊的底色上）：在島外、退後一步，不比戰場的地面亮 */
+    TONE: 0.78,
+    /** 放左後還是右後的雜湊種子（engine/math/hash 的 floatXorHash2；輸入是開局當下障礙物與路格的格座標摘要，setDressPlan.captureSetDressSite） */
+    SIDE_SEED: 0x54d,
+    SIDE_SPLIT: 0.5,
+    /**
+     * 直立畫面（寬 < 高，ADR 0047）的擺位：預設取景被 GAME_CAMERA_FIT.MIN_ZOOM 卡住，島比畫面寬，兩側在畫面外，
+     * 地標改放後排的正後方（畫面上方；下方是觀看與遊玩模式的標題和按鈕）。ASIDE_PX＝離島心左右多遠；
+     * GAP_PX＝後排格心往後多遠（未投影，要大過地標往島內伸的半寬＋一格外接圓半徑）。高度照 LEVEL。
+     */
+    BEHIND: { ASIDE_PX: 110, GAP_PX: 150 },
+    /**
+     * 圍著主島的一圈小浮島（ADR 0047；使用者 2026-12-08：「圍繞主島有一圈大大小小地標浮島」，上下都有）。
+     * 從島心往外，離島在那個方向的邊緣（最遠的格心）GAP_PX 的範圍內，照角度均分 COUNT 個位置、各自偏一點（ANGLE_JITTER＝格距的比例）；
+     * 離主地標不到 CLEAR_PX 的位置空著。大小 SCALE、高度：後方在 0～最高地面之間，前方照靠前的程度再低 FRONT_DROP_PX
+     * （落在崖面以下，不擋前排的格與單位）。SEED 起連號的雜湊種子，輸入同 SIDE_SEED。
+     */
+    RING: { COUNT: 15, GAP_PX: [120, 230], ANGLE_JITTER: 0.3, CLEAR_PX: 240, SCALE: [0.9, 1.5], FRONT_DROP_PX: 85, SEED: 0x71c },
+    LANDMARKS: {
+        // 風蝕遺跡：半埋的砂岩柱廊，前三根撐著兩段橫楣、第四根是斷柱（缺一角的拱），腳邊倒著石塊；底下是往下收尖的岩台
+        DESERT: {
+            LEVEL: 0.5,
+            pieces: [
+                { file: 'rock_tallA.glb', color: SANDSTONE_ROCK, a: -18, o: 2, u: -6, h: 130, half: [68, 44], flip: true },
+                { file: 'rock_tallC.glb', color: SANDSTONE_ROCK, a: 44, o: -4, u: -8, h: 90, half: [46, 36], flip: true, turn: 1.3 },
+                { file: 'rock_largeA.glb', color: SANDSTONE_FOOT, a: 0, o: 0, u: -8, h: 18, half: [92, 50] },
+                colonnadeColumn(0, 'statue_column.glb', COLONNADE_COLUMN_PX),
+                colonnadeColumn(1, 'statue_column.glb', COLONNADE_COLUMN_PX),
+                colonnadeColumn(2, 'statue_column.glb', COLONNADE_COLUMN_PX),
+                colonnadeColumn(3, 'statue_columnDamaged.glb', 66),
+                colonnadeLintel(0),
+                colonnadeLintel(1),
+                { file: 'statue_block.glb', color: SANDSTONE_RUIN, a: 66, o: -20, u: -4, h: 16, turn: 0.5, lean: 0.35 },
+                { file: 'statue_columnDamaged.glb', color: SANDSTONE_RUIN, a: -80, o: -16, u: -10, h: 38, lean: -0.3 },
+                { file: 'rock_largeA.glb', color: SANDSTONE_ROCK, a: 20, o: -24, u: -4, h: 14, turn: 2.1 },
+            ],
+            // 流沙瀑：從岩台前緣外側（背對島的那一邊）往下流進島外的虛空
+            fall: {
+                a: 58, o: -34, u: 2,
+                LENGTH_PX: 150,
+                HALF_WIDTH_PX: 12,
+                END_WIDTH: 0.45,
+                STREAKS: 9,
+                STREAK_PX: [22, 52],
+                STREAK_HALF_PX: [3.4, 1.8],
+                SPEED_PX: [70, 110],
+                streak: { file: 'statue_block.glb', color: SAND_FLOW },
+                core: { file: 'rock_tallA.glb', color: SAND_FLOW_CORE, half: [7, 4] },
+                mound: { file: 'rock_largeA.glb', color: SAND_FLOW, h: 7, half: [16, 11] },
+                SEED: 0x5a7,
+            },
+            islets: DESERT_ISLETS,
+        },
+        // 秘境古樹：長青苔的石砌矮牆與斷階，一棵大樹壓在牆上；溪水從岩台邊落到島外
+        FOREST: {
+            LEVEL: 0.5,
+            pieces: [
+                ...landmarkPlatform(FOREST_EARTH, FOREST_TURF),
+                stoneBlock(FOREST_STONE, -58, -8, 24, [15, 10]),
+                stoneBlock(FOREST_STONE, -28, -8, 24, [15, 10]),
+                stoneBlock(FOREST_STONE, 2, -8, 22, [15, 10]),
+                stoneBlock(FOREST_STONE, -44, 14, 20, [15, 10]),
+                stoneBlock(FOREST_STONE, -14, 13, 16, [14, 10], { lean: 0.12 }),
+                stoneBlock(FOREST_STONE, 62, -4, 12, [15, 9], { o: -22, turn: 0.5, lean: 0.35 }),
+                stoneBlock(FOREST_STONE, 34, -6, 10, [13, 9], { o: -14 }),
+                sourcePiece('Tree_3_A_Color1.glb', 185, 22, 6, -6, { lean: -0.07 }),
+                sourcePiece('Tree_4_A_Color1.glb', 70, -72, -10),
+            ],
+            fall: fallOf(STREAM_WATER, STREAM_DEEP),
+            islets: ringIslets(FOREST_EARTH, FOREST_TURF,
+                [sourcePiece('Tree_1_A_Color1.glb', 92, -6), stoneBlock(FOREST_STONE, 24, -4, 12, [12, 8], { o: -8, turn: 0.4 })],
+                [sourcePiece('Tree_2_A_Color1.glb', 78, 8), sourcePiece('Tree_4_A_Color1.glb', 46, -20, -6)]),
+        },
+        // 極光凍土：兩根冰柱往中間靠成的拱門殘骸（沒有橫楣），旁邊斜插的冰柱簇；凍住的冰瀑（不流動）掛到岩台下
+        ICE: {
+            LEVEL: 0.5,
+            pieces: [
+                ...landmarkPlatform(ICE_ROCK, ICE_SNOW),
+                sourcePiece('ice_3.glb', 118, -30, 0, -8, { turn: QUARTER_TURN, lean: -0.24 }),
+                sourcePiece('ice_1.glb', 112, 26, 0, -8, { turn: QUARTER_TURN, lean: 0.24 }),
+                sourcePiece('ice_2.glb', 64, 66, -10, -8, { lean: 0.5 }),
+                sourcePiece('ice_4.glb', 52, 84, -18, -8, { lean: 0.75, turn: 0.6 }),
+                sourcePiece('ice_4.glb', 58, -72, -12, -8, { lean: 0.4, turn: 2.4 }),
+                stoneBlock(ICE_STONE, 40, -4, 10, [14, 9], { o: -24, turn: 0.5, lean: 0.3 }),
+            ],
+            fall: fallOf(ICEFALL, ICEFALL_CORE, { STREAKS: 0, LENGTH_PX: 120, core: { file: 'rock_tallA.glb', color: ICEFALL, half: [11, 6] } }),
+            islets: ringIslets(ICE_ROCK, ICE_SNOW,
+                [sourcePiece('ice_2.glb', 70, -4, 0, -6, { lean: 0.2 }), sourcePiece('ice_4.glb', 40, 24, -6, -6, { lean: 0.5 })],
+                [sourcePiece('ice_1.glb', 60, 6, 0, -6, { lean: -0.25 })]),
+        },
+        // 地核熔爐：黑曜石祭壇與殘柱，冷卻的暗灰岩台；熔岩從岩台邊瀉下
+        MAGMA: {
+            LEVEL: 0.5,
+            pieces: [
+                ...landmarkPlatform(BASALT, BASALT_CRUST),
+                stoneBlock(ALTAR_STONE, 0, -6, 20, [34, 20]),
+                stoneBlock(ALTAR_STONE, 0, 14, 9, [24, 14]),
+                sourcePiece('obsidian_13.glb', 124, -58, 4, -6),
+                sourcePiece('obsidian_11.glb', 104, 56, 4, -6),
+                sourcePiece('obsidian_12.glb', 54, 82, -14, -6, { lean: 0.3 }),
+                stoneBlock(ALTAR_STONE, -34, -4, 10, [13, 9], { o: -24, turn: 0.6, lean: 0.3 }),
+            ],
+            fall: fallOf(LAVA_FLOW, LAVA_CORE),
+            islets: ringIslets(BASALT, BASALT_CRUST,
+                [sourcePiece('obsidian_14.glb', 72, -4)],
+                [sourcePiece('obsidian_12.glb', 56, 8, 0, -6, { lean: 0.22 }), stoneBlock(ALTAR_STONE, -20, -4, 10, [11, 8], { o: -8 })]),
+        },
+        // 虛空星河：兩塊石碑往中間靠成的斷裂石門，一根傾斜的方尖碑；星塵流往下淡出
+        VOID: {
+            LEVEL: 0.5,
+            pieces: [
+                ...landmarkPlatform(VOID_ROCK, VOID_SLAB),
+                sourcePiece('void_monolith_33.glb', 122, -32, 0, -6, { turn: QUARTER_TURN, lean: -0.3 }),
+                sourcePiece('void_monolith_31.glb', 110, 30, 0, -6, { turn: QUARTER_TURN, lean: 0.3 }),
+                sourcePiece('void_monolith_32.glb', 84, 76, -8, -6, { lean: 0.45, turn: 0.8 }),
+                stoneBlock(VOID_SLAB, -66, -4, 9, [14, 9], { o: -20, turn: 0.5 }),
+            ],
+            fall: fallOf(STARDUST, STARDUST_CORE, { STREAK_HALF_PX: [2.4, 1.4], END_WIDTH: 0.2 }),
+            islets: ringIslets(VOID_ROCK, VOID_SLAB,
+                [sourcePiece('void_monolith_34.glb', 74, -4, 0, -6, { lean: 0.15 })],
+                [sourcePiece('void_monolith_32.glb', 58, 6), stoneBlock(VOID_SLAB, -20, -4, 8, [11, 8], { o: -8, turn: 0.7 })]),
+        },
+    } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dSetDressLandmark>>>,
+} as const;
+
+/**
+ * 單位腳前的暖色光池（engine/render3d/lighting/UnitPools）：位置、光色、衰減照 2D 的 LIGHTING.UNIT_LIGHT，
+ * 寫在地形著色器裡（不多一次繪製），只照地面。
+ */
+export const R3D_UNIT_POOLS = {
+    /** 網址參數：0＝不收光池（地形著色器照樣編，迴圈數為 0） */
+    QUERY_KEY: 'pools',
+    /** 一幀最多幾盞（地形著色器的 uniform 陣列長度；40 人回放＋屍體） */
+    MAX: 48,
+    /** 3D 才有的倍率：3D 打光的強度單位和 2D 不同，對照板上調 */
+    GAIN: 1,
+    /**
+     * 多盞相加的上限：單盞光源正下方的亮度（UnitPools 依 LIGHTING.UNIT_LIGHT 導出）的這個倍數。
+     * 超過單盞亮心後依最大分量等比壓縮（不偏色），人擠在一起時地面不再一路加亮到發白（12-08 使用者回報）。
+     */
+    SUM_HEADROOM: 1.3,
+} as const;
+
+/**
+ * 3D 整體光量（使用者 12-08：整體光源先壓低 10～20%）：乘在場景三盞主光（SceneLighting）、
+ * 單位光池（UnitPools）與事件點光（EventLights）上。泛光與特效光池不乘（使用者：映照散光先不動）。
+ * 2D 共用的 constants/lighting.ts 不動。
+ */
+export const R3D_LIGHT_LEVEL = 0.85;
+
+/**
+ * 光的氣氛（last-mile A4，提案、預設關）：?light=low 把平時的環境光與補光壓一階，單位光池、技能光池、
+ * 事件點光的強度不動，相對就成了主光（參考 Kindle：低環境光、暖色光池染到地面）；主光（投影的太陽）留 1，
+ * 單位的卡通明暗階靠它。保底光色跟著壓一點（不壓的話影子裡看不出降了），但不到零（側面不能一片黑）。
+ * 地被（GroundCover）平常不吃光池；低環境光下草會比被照亮的地面黑，所以這一檔讓它也吃（COVER_POOLS）。
+ * 焦痕（R3D_SCORCH）只在這一檔開。讀法在 engine/render3d/lighting/LightMood.ts（唯一的解析點）。
+ */
+export interface R3dLightMood {
+    /** 環境光（半球光）、補光、主光的倍率 */
+    readonly HEMI: number;
+    readonly FILL: number;
+    readonly SUN: number;
+    /** 側面、頂面影內保底光色的倍率 */
+    readonly SIDE_FLOOR: number;
+    readonly SHADOW_FLOOR: number;
+    /** 地被吃單位光池與技能光池的倍率（0＝不吃） */
+    readonly COVER_POOLS: number;
+    /** 留不留技能焦痕 */
+    readonly SCORCH: boolean;
+    /** 外圈地塊自發光（格線、裂紋、側面縫）降到的倍率；1＝不降。範圍見 R3D_MOOD_GLOW_FALL */
+    readonly OUTER_GLOW: number;
+}
+export const R3D_LIGHT_MOOD: { QUERY_KEY: string; QUERY_LOW: string; NORMAL: R3dLightMood; LOW: R3dLightMood } = {
+    QUERY_KEY: 'light',
+    QUERY_LOW: 'low',
+    NORMAL: { HEMI: 1, FILL: 1, SUN: 1, SIDE_FLOOR: 1, SHADOW_FLOOR: 1, COVER_POOLS: 0, SCORCH: false, OUTER_GLOW: 1 },
+    LOW: { HEMI: 0.35, FILL: 0.3, SUN: 0.7, SIDE_FLOOR: 0.7, SHADOW_FLOOR: 0.7, COVER_POOLS: 1, SCORCH: true, OUTER_GLOW: 0.4 },
+};
+
+/**
+ * 低環境光下的外圈降光（上層主席 12-09：冰原、熔岩、虛空的亮度來自自發光與格線，?light=low 幾乎沒差）：
+ * 地塊自發光從戰場中心往外，距離（戰場半徑的比例）在 FROM～TO 之間由 1 平滑降到 R3dLightMood.OUTER_GLOW。
+ * 戰場中心與半徑＝TerrainMesh.measure 的包圍盒（格心最遠距離加一格）。
+ */
+export const R3D_MOOD_GLOW_FALL = {
+    FROM: 0.3,
+    TO: 0.75,
+} as const;
+
+/**
+ * 技能焦痕（last-mile A4 後半）：特效光池（FxPools）照在地面上的時間累積成熱度，光走了以後留一塊壓暗的痕，
+ * 剛燒過的地方帶一點那盞光的顏色（餘燼），照遊戲時間淡掉。只寫在頂面材質的 uniform 陣列裡，不多繪製。
+ * 熱度單位：光池光色的最大色頻 × 秒 × HEAT_RATE，上限 1。
+ */
+export const R3D_SCORCH = {
+    /** 同時最多幾塊（頂面著色器的 uniform 陣列長度；每個頂面片段多跑的迴圈上限） */
+    MAX: 10,
+    /** 光色最大色頻低於這個的光池不留痕（單位光池那種弱光不算） */
+    MIN_LIGHT: 0.15,
+    /** 每單位光色、每秒累積多少熱度 */
+    HEAT_RATE: 0.9,
+    /** 熱度從 1 淡到 0 的秒數（遊戲時間，暫停不淡） */
+    FADE_S: 10,
+    /** 痕的半徑＝光池照得到的範圍 × 這個比例 */
+    RADIUS_OF_REACH: 0.3,
+    /** 新的光落在既有痕的半徑 × 這個比例以內，就併進那一塊 */
+    MERGE_OF_RADIUS: 0.8,
+    /** 熱度 1 時地面亮度乘 (1 − DARK) */
+    DARK: 0.8,
+    /** 痕的邊緣：雜訊頻率（每場景單位）與打散幅度（半徑的比例） */
+    EDGE_NOISE_FREQ: 1.6,
+    EDGE_NOISE_AMP: 0.35,
+    /** 餘燼：熱度超過 EMBER_FROM 才發光，光量＝那盞光的色相 × EMBER */
+    EMBER_FROM: 0.6,
+    EMBER: 0.6,
+    /** 餘燼的細碎雜訊頻率（每場景單位） */
+    EMBER_NOISE_FREQ: 6,
+} as const;
+
+/**
+ * 特效光池（fft-anchor 包 4「技能光照到地面」）：畫家橋記錄到的零件光（EventLightCandidates）照 2D 的規則
+ * （LIGHTING.PART_LIGHT 的範圍、名目離地高度、強度與衰減膝點）打在地形上，算在地形著色器裡（不多繪製）。
+ * 同一格（MERGE_PX）的零件光併成一盞，取最強的 MAX 盞；第 MAX＋1 盞的強度當軟門檻扣掉，進出名單時不跳。
+ */
+export const R3D_FX_POOLS = {
+    /** 網址參數：0＝不收（地形著色器照樣編，迴圈數為 0）。候選由事件光收，?evlights=0 也會一起關掉光池 */
+    QUERY_KEY: 'fxpools',
+    /**
+     * 一幀最多幾盞（地形著色器的 uniform 陣列長度＝每個地塊片段多跑的迴圈上限）。
+     * 併格後 bench-20 每幀 18～30 格、bench-40-ult 89～138 格（12-08 量），靠 ABSORB_PX 吸收收到這個數以內。
+     */
+    MAX: 24,
+    /** 併格的格寬（世界像素，地面長度） */
+    MERGE_PX: HEX_SIZE,
+    /** 挑光池時把這個距離內的格吸進來（世界像素；同 R3D_EVENT_LIGHT.MIN_SEPARATION_PX） */
+    ABSORB_PX: HEX_SIZE * 2,
+    /**
+     * 3D 才有的倍率（同 R3D_UNIT_POOLS.GAIN）。1 在 bench-20 tick 600 的沙漠上把池心打到 255、泛光成近白而失去色相；
+     * 對照板上降一次到這裡（fft-anchor 包 4，2026-12-08）
+     */
+    GAIN: 0.35,
+} as const;
+
+/**
+ * 地面（地塊頂面、格線、側面）受光的保色相壓縮（last-mile 包 2，A3）：出射光最亮的色頻超過 KNEE 之後，
+ * 超出的部分只留 SLOPE 倍，三個色頻等比縮（色相不變）。技能光池（R3D_FX_POOLS）與事件點光疊在亮色地面上時，
+ * 原本會超過色調映射的肩部被推成近白（對照板：沙漠、森林的技能中心）。KNEE 要高於受光頂面的出射（頂面中心亮度預算
+ * 45～90，constants/terrain.ts），只壓被技能光打亮的地方；單位與特效不經過這裡，所以仍是全場最亮。
+ */
+export const R3D_GROUND_LIGHT_CAP = {
+    KNEE: 0.35,
+    SLOPE: 0.3,
+} as const;
+
+/** 群系表的一列：一個地形的光、霧、曝光與地塊配色（顏色是 sRGB 十六進位） */
+export interface R3dBiome {
+    /** 戰場外的虛空：3D 背景（Backdrop3D）畫面上方的顏色，也是背景關掉（?backdrop=0）時的底色 */
+    background: number;
+    /** 半球光：天空色（照頂面）、地面色（照朝下的面，側面各半）與強度 */
+    hemiSky: number;
+    hemiGround: number;
+    hemiIntensity: number;
+    /** 主光（唯一投影，方向 R3D_LIGHT_DIR.SUN） */
+    sunColor: number;
+    sunIntensity: number;
+    /** 補光（不投影，方向 R3D_LIGHT_DIR.FILL） */
+    fillColor: number;
+    fillIntensity: number;
+    /** 線性霧：顏色與戰場最遠處的濃度（0～1；距離範圍在 R3D_FOG） */
+    fogColor: number;
+    fogFar: number;
+    /** 色調映射前的曝光 */
+    exposure: number;
+    /** 地塊頂面與側面的底色；側面由上往下分三層：tileSide（最上）、tileSideMid、tileSideLow（地層色帶，R3D_TILE.STRATA_*） */
+    tileTop: number;
+    /** 路格（MapSystem.roads）的頂面底色：整根柱子的 instance 顏色乘上 roadTop ÷ tileTop；和 tileTop 同值＝這個地形的路還沒定色（目前只有沙漠的配方會出路） */
+    roadTop: number;
+    tileSide: number;
+    tileSideMid: number;
+    tileSideLow: number;
+    /**
+     * 頂面圖樣（世界座標取樣的程序雜訊，跨格連續）：圖樣色 tilePattern（相對 tileTop 的色偏）、
+     * 尺度 patScale（每場景單位幾個圖樣週期）、幅度 patAmp（0～1，色偏乘上它）、
+     * 裂紋比例 patCells（0＝柔和斑塊、1＝裂紋線）、細粒 patGrain（高頻亮度起伏的幅度，±比例）。
+     */
+    tilePattern: number;
+    patScale: number;
+    patAmp: number;
+    patCells: number;
+    patGrain: number;
+    /** 格線（頂面外圈的倒角）的顏色，與它自己發多少光（0＝只受光；格線是玩法資訊，不該被環境壓到看不見） */
+    tileRim: number;
+    rimGlow: number;
+    /** 每格亮度的隨機幅度（±比例；整根柱子一起，頂面最看得出來） */
+    topJitter: number;
+    /**
+     * 側面的保底亮度（顏色＝受光後的最低輸出，偏冷的暗色；不受影子影響，只讓位給更亮的受光結果）：
+     * 背光又在影子裡的側面不會掉到黑。往柱底（R3D_TILE.SIDE_FLOOR_FADE）與格縫處淡出，黑色只留在那兩處。黑色＝不保底。
+     */
+    sideFloor: number;
+    /**
+     * 影內保底（頂面與格線）：顏色＝影子裡「照到底色上的光」的最低值（偏冷；輸出 ＝ max(受光結果, 這個顏色 × 底色)）。
+     * 只在受光結果比它暗時（背光、影子裡）才有作用，受光的頂面不受影響；乘的是含圖樣與格內明暗的底色，所以影子裡仍看得出圖樣與格線。
+     * 不靠拉高環境光：環境光決定受光面的亮度（頂面中心亮度有預算 45～90）。黑色＝不保底。
+     * tools/ui-e2e/r3d-shots 量「影子裡的頂面 ÷ 受光頂面」要落在 0.35～0.6。
+     */
+    shadowFloor: number;
+    /**
+     * 階緣霜（冰原）：霜的顏色 frostColor；frostSide（0～1）＝側面最上緣那一條霜帶的濃度（R3D_TILE.FROST_SIDE_DEPTH）；
+     * frostPatch（0～1）＝頂面整片稀疏斑塊的濃度；frostLip（0～1）＝頂面有落差崖唇的霜濃度（往格心淡出，R3D_TILE.FROST_LIP_*）。
+     * 全是 0＝不畫霜。
+     */
+    frostColor: number;
+    frostSide: number;
+    frostPatch: number;
+    frostLip: number;
+    /** 全地形崖邊亮邊（0～1）：頂面有落差的邊緣往 tileRim 提亮的強度（0＝不畫，R3D_TILE.CLIFF_LIP_FROM） */
+    cliffLip: number;
+    /** 崖腳接觸暗部（0～1）：側面緊貼較低鄰格的崖腳段、以及頂面緊貼較高鄰格牆腳的壓暗強度（R3D_TILE.CLIFF_FOOT_DEPTH／CLIFF_TOP_AO_FROM） */
+    cliffAo: number;
+    /** 熔岩的裂紋發光：裂紋中線自己發的光（顏色含強度，黑色＝不發光）；要壓在格線亮邊以下，免得格內裂紋被讀成格界 */
+    crackGlow: number;
+    /** 障礙物的受光色（畫家橋的障礙物段乘上它；白色＝照原圖） */
+    obstacleTint: number;
+    /**
+     * 頂面第二材質（last-mile 包 4，B1；scene-design S2）：世界座標的低頻斑塊跨好幾格成片，斑塊內換成 top2 色（相對 tileTop 的比例）
+     * 並畫石縫（R3D_TILE.TOP2_JOINT_*），蓋掉格內圖樣。top2Cover＝覆蓋比例（0＝不畫），top2Scale＝斑塊頻率（每場景單位）。
+     */
+    top2: number;
+    top2Cover: number;
+    top2Scale: number;
+    /** 側面岩層橫紋的深度（0＝不畫；間距與線寬在 R3D_TILE.STRATA_LINE_*） */
+    strataLines: number;
+}
+
+/**
+ * 群系表（開案書 §4.4）：每個地形（data/scenes.ts 的 textureType）一列，唯一的套用點是
+ * engine/render3d/lighting/BiomeLook。美術方向「黃昏的桌上模型」（開案書 §2.1）：環境光偏冷、壓低，
+ * 主光偏暖，戰場浮在暗色的虛空裡；地塊是明度最低的一層（頂面受光後離泛光門檻很遠，tests/Render3DBiome）。
+ * 2026-11-30 第 2 步定的是只有地塊時的樣子；單位、特效接上後在第 6 步重看。
+ * 2026-12-06 起改以 FFT 截圖取樣定色（docs/plans/render-arch/fft-anchor.md）：地面低彩度、背景一律冷色並和地面分色相、
+ * 彩度留給單位與特效；門檻由 tools/ui-e2e/r3d-shots 檢查。五個地形都已照這個方向改（上面「黃昏」「環境光偏冷」的光仍沿用，只動底色與背景）。
+ */
+export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
+    VOID: {
+        background: 0x08080c,
+        hemiSky: 0x7a7ea8, hemiGround: 0x46449c, hemiIntensity: 0.943,
+        sunColor: 0xffcdb4, sunIntensity: 2.6,
+        fillColor: 0x5a4fb0, fillIntensity: 1,
+        fogColor: 0x0e0e16, fogFar: 0.5,
+        exposure: 1.35,
+        tileTop: 0x50536c, roadTop: 0x50536c, tileSide: 0x484a6c, tileSideMid: 0x5a5a88, tileSideLow: 0x34344c,
+        tilePattern: 0x8488ac, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
+        tileRim: 0x6e76a8, rimGlow: 0.08,
+        topJitter: 0.1,
+        sideFloor: 0x1c1c2c, shadowFloor: 0x777b9c, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+    },
+    FOREST: {
+        background: 0x0a1830,
+        hemiSky: 0x848e98, hemiGround: 0x516d49, hemiIntensity: 0.984,
+        sunColor: 0xffc58a, sunIntensity: 3.1,
+        fillColor: 0x3f6f78, fillIntensity: 0.88,
+        fogColor: 0x121a26, fogFar: 0.45,
+        exposure: 1.35,
+        tileTop: 0x4c5a44, roadTop: 0x4c5a44, tileSide: 0x64564a, tileSideMid: 0x524840, tileSideLow: 0x423e42,
+        tilePattern: 0x6c7856, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
+        tileRim: 0x74846a, rimGlow: 0.05,
+        topJitter: 0.12,
+        sideFloor: 0x192722, shadowFloor: 0x6e8794, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+    },
+    ICE: {
+        background: 0x14161c,
+        hemiSky: 0x86a6d6, hemiGround: 0x4972b6, hemiIntensity: 0.984,
+        sunColor: 0xffdcb8, sunIntensity: 2.4,
+        fillColor: 0x5a86c8, fillIntensity: 0.88,
+        fogColor: 0x161a22, fogFar: 0.5,
+        exposure: 1.25,
+        tileTop: 0x485876, roadTop: 0x485876, tileSide: 0x4a5a78, tileSideMid: 0x3a4862, tileSideLow: 0x2e3644,
+        tilePattern: 0x6a7c9a, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
+        tileRim: 0x7088b0, rimGlow: 0.04,
+        topJitter: 0.08,
+        sideFloor: 0x1a2230, shadowFloor: 0x7a8aa2, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+    },
+    MAGMA: {
+        background: 0x0c0a1c,
+        hemiSky: 0x74667a, hemiGround: 0xff9c1f, hemiIntensity: 1.02,
+        sunColor: 0xffc09a, sunIntensity: 2.8,
+        fillColor: 0xff5a2a, fillIntensity: 0.75,
+        fogColor: 0x140e1c, fogFar: 0.5,
+        exposure: 1.25,
+        tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
+        tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
+        tileRim: 0x8a6654, rimGlow: 0.4,
+        topJitter: 0.12,
+        sideFloor: 0x2a1a20, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x6e260a, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+    },
+    DESERT: {
+        background: 0x0a1a3c,
+        hemiSky: 0x8c96c0, hemiGround: 0x976d49, hemiIntensity: 1.05,
+        sunColor: 0xffb878, sunIntensity: 2.9,
+        fillColor: 0x6a5a8c, fillIntensity: 0.88,
+        fogColor: 0x141c2e, fogFar: 0.45,
+        exposure: 1.4,
+        tileTop: 0x6b6e54, roadTop: 0x857f72, tileSide: 0x5e584a, tileSideMid: 0x4c4840, tileSideLow: 0x3e3c42,
+        tilePattern: 0x85856a, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.08,
+        tileRim: 0xa2a084, rimGlow: 0.05,
+        topJitter: 0.1,
+        sideFloor: 0x30231d, shadowFloor: 0x6e7798, frostColor: 0x948a6c, frostSide: 0.5, frostPatch: 0, frostLip: 0.25, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90, top2: 0x847f70, top2Cover: 0.4, top2Scale: 0.35, strataLines: 0.35,
+    },
+};
+
+/**
+ * 3D 背景（Backdrop3D）下半部的兩個顏色：low＝下方的霧，horizon＝地平線（山稜、格線與地平線光暈也用它）；上方的顏色是群系表的 background。
+ * 和地面分開色相（開案書 fft-anchor.md §3：背景一律冷色，不跟著地面）；2D 舊版的背景色仍在 SceneTheme（data/scenes.ts），兩邊各管各的。
+ */
+export const R3D_BACKDROP_COLORS: Record<SceneTheme['textureType'], { low: number; horizon: number }> = {
+    VOID: { low: 0x0e0e14, horizon: 0x24242e },
+    FOREST: { low: 0x10243e, horizon: 0x2c4c74 },
+    ICE: { low: 0x1c2028, horizon: 0x3a424e },
+    MAGMA: { low: 0x141026, horizon: 0x30264a },
+    DESERT: { low: 0x12305c, horizon: 0x2f5f96 },
+};
+
+/** 線性霧的範圍（場景單位，沿視線；0＝畫面中心對到的地面點）。正交相機下指數霧會整片蓋掉，所以用線性 */
+export const R3D_FOG = {
+    /** 從畫面中心往後這麼遠開始有霧 */
+    START: 2,
+    /** 再往後這麼遠，濃度到群系表的 fogFar */
+    RANGE: 16,
+} as const;
+
+/** 群系表的套用與守門 */
+export const R3D_BIOME_PARAM = {
+    /** 換地形時整組外觀內插多久（秒）；第一次套用不內插 */
+    BLEND_S: 0.5,
+    /** 地塊頂面受光後的亮度不得超過泛光門檻的這個比例（地塊是最暗的一層，不該自己發亮） */
+    TOP_MAX_OF_BLOOM: 0.6,
+    /** 格線受光加上自己發的光，亮度不得超過泛光門檻的這個比例（看得清楚，但不進泛光） */
+    RIM_MAX_OF_BLOOM: 0.9,
+} as const;
+
+/** 剪影的繪製順序；主角輪廓的三步接在它後面 */
+const XRAY_RENDER_ORDER = 2;
+
 /** 對位標記（window.__R3D__.setMarkers；tools/ui-e2e/runtime-smoke 用它驗兩張畫布重合） */
+/**
+ * 單位模型（engine/render3d/scene/units；開案書 §5.1 第 3 步）。哪個單位用哪個檔、哪個動作播哪個 clip
+ * 在 data/units/appearance/unitModels.ts；這裡只有擺放與材質的數值。
+ */
+export const R3D_UNIT = {
+    /** 合批的實例容量一次長多少隻（UnitBatches） */
+    BATCH_CAPACITY_STEP: 16,
+    /**
+     * 模型空間裡腳底到頭頂的高度（不含帽子與髮束）：KayKit 角色的頭頂在 2.2（皮膚匯出檔 LH_HairCap 的上緣）。
+     * 模型縮放＝精靈的頭頂高度（projectionHeadHeight，世界像素，經 WorldSpace.heightLength）÷ 這個值，
+     * 所以血條錨點與點選身體框（都由同一個頭頂高度導出）對得上模型。
+     */
+    MODEL_HEAD_TOP: 2.2,
+    /** 面向：精靈的四個方向（selectSpriteDirection）各對到繞 Y 軸幾度。模型原本面向 +Z（朝鏡頭），45＝東南 */
+    YAW_DEG: { SE: 45, SW: -45, NE: 135, NW: -135 },
+    /**
+     * 換面向時從舊面向轉到新面向花幾秒（戰鬥時間；由換向的時刻導出，不累加）。精靈是瞬間換圖，3D 模型瞬間轉 90～180 度很突兀。
+     * 0.12 秒和換向滯後（SPRITE_FRAME_PARAM，120 ms）同量級：轉完之前不會再換一次向。
+     */
+    TURN_S: 0.12,
+    /**
+     * 3D 模型的前傾倍率（乘在 UnitPose.leanRad 上）：2D 精靈的前傾是畫面平面上的旋轉（上限 UNIT_BODY_MOTION.maxTilt 0.5 弧度），
+     * 3D 模型繞腳底朝前轉同樣的角度看起來像撲倒（12-02 特寫看過）；0.6 倍約 17 度。
+     */
+    LEAN_GAIN: 0.6,
+    /** 循環動作（idle、walk、沒有計時器的 attack）的播放速率：每個戰鬥秒走幾秒 clip */
+    LOOP_RATE: 1,
+    /** 一次性動作最多播到 clip 長度的這個比例（到 1 會繞回第一格） */
+    CLIP_END: 0.999,
+    /** 卡通色帶三階（0.50／0.80／1.00，同 docs/ART_STYLE_BIBLE.md §11.1 的烘焙色帶） */
+    TOON_STEPS: [128, 204, 255],
+    /** 最低受光：自發光用底色貼圖乘這個強度，暗處不會變成黑剪影 */
+    MIN_LIGHT: 0.18,
+    /** 自發光的顏色（白＝不染色，出來的就是底色貼圖本身） */
+    MIN_LIGHT_COLOR: 0xffffff,
+    /** 受擊閃白：hitFlashTimer 滿的時候自發光再加這麼多，隨計時器線性退掉 */
+    HIT_FLASH_GAIN: 0.9,
+    /**
+     * 頂點遮蔽的強度（0～1）：受光結果乘 mix(1, 烘進頂點色的遮蔽, 這個值)。0＝不吃遮蔽、1＝完全照烘的值。
+     * 遮蔽本身由匯出管線烘（export_unit_glb.py 的 AO_DISTANCE、AO_SAMPLES）；建議範圍 0.4～0.9，
+     * 烘的值整體偏暗（平均約 0.5），所以不要設到 1。
+     */
+    AO_STRENGTH: 0.8,
+    /** 邊緣光的強度（加在受光結果上的比例；0＝關）。建議範圍 0～0.3，預設要保守 */
+    RIM_STRENGTH: 0.12,
+    /** 邊緣光的冪次：越大越集中在輪廓邊緣（掠射角的 pow 指數）。建議範圍 2～5 */
+    RIM_POWER: 3,
+    /** 邊緣光的顏色：偏冷的天光色，對應「暖主光＋冷環境光」的方向（開案書第 6 步 §2） */
+    RIM_COLOR: 0xbcd4ff,
+    /**
+     * 被擋住的剪影（舊管線的 SilhouetteMask，RenderSpec §13）：顏色與透明度沿用舊管線的 UNIT_SPRITE.silhouetteFill、
+     * UNIT_SPRITE.silhouetteAlpha，這裡只放新渲染器多出來的繪製參數。
+     * 排在橋那一層之後（橋的 renderOrder 是 0、對位標記是 R3D_MARKER 的 1）：障礙物先寫深度與模板，剪影才看得到它。
+     */
+    XRAY_RENDER_ORDER,
+    /** 主角輪廓（RenderSpec §15）：剪影之後，先標本體，再畫實線與光暈 */
+    OUTLINE_MASK_RENDER_ORDER: XRAY_RENDER_ORDER + 1,
+    OUTLINE_LINE_RENDER_ORDER: XRAY_RENDER_ORDER + 2,
+    OUTLINE_GLOW_RENDER_ORDER: XRAY_RENDER_ORDER + 3,
+    /**
+     * 剪影的深度偏移（polygonOffset，往鏡頭）：剪影網格和單位本體是同一份幾何，偏移讓它在「比已有深度遠」的測試裡
+     * 不被自己（腳底和地面共面、浮點誤差）誤判成被擋住。偏移遠小於任何擋住單位的東西和單位之間的距離。
+     */
+    XRAY_DEPTH_OFFSET_FACTOR: -1,
+    XRAY_DEPTH_OFFSET_UNITS: -4,
+    /**
+     * 剪影的陣營色（新渲染器；舊管線的白色剪影 UNIT_SPRITE.silhouetteFill、silhouetteAlpha 不動）：
+     * 顏色＝單位的陣營色（getAgentSkin(agent).pedestal.topBase，三個以上陣營時是換色後的，同一個入口）往白色混這個比例（0＝純陣營色、1＝純白），
+     * 不透明度＝XRAY_ALPHA。起始值要讓剪影在深色的樹冠與暗色的柱壁上都看得出來，同時分得出紅藍。
+     * 12-08 從 0.65 降到 0.45：使用者回報被擋住的單位整個泛白（白色混合比例影響很小，不透明度才是主因）。
+     */
+    XRAY_TINT_WHITE_MIX: 0.15,
+    XRAY_ALPHA: 0.45,
+    /** 障礙物局部淡出（RevealZones）：同時最多處理幾隻單位（超過的取離畫面中心近的） */
+    REVEAL_MAX_ZONES: 8,
+    /**
+     * 淡出範圍（以單位頭肩為中心的橢圓，2D 世界像素，隨單位的頭頂高度 projectionHeadHeight 縮放）：
+     * 半寬、半高各是頭頂高度的這個倍數；中心在頭頂往下 CENTER_DROP 倍頭頂高度（頭加肩的中間）；
+     * 橢圓內半徑的 CORE_RATIO 以內淡到最低，往外柔邊淡回不變。
+     */
+    REVEAL_RX_RATIO: 0.6,
+    REVEAL_RY_RATIO: 0.5,
+    REVEAL_CENTER_DROP: 0.2,
+    REVEAL_CORE_RATIO: 0.45,
+    /**
+     * 淡到最低時障礙物的不透明度＝OBSTACLE_ALPHA_CUT（R3D_BRIDGE）的這個比例。小於 1 才會低於門檻：
+     * 低於門檻的片段整個丟掉（深度與模板也讓出來，後面的單位不被它擋），所以中心是透空的，邊緣柔邊半透明。
+     */
+    REVEAL_MIN_OF_CUT: 0.5,
+} as const;
+
+/**
+ * 單位衝刺拖曳光（engine/render3d/scene/units/UnitTrail；取代舊管線的身體殘影 UnitAfterimagePainter）。
+ * 路徑來源是 UnitFrame.ghosts（依賴 constants/units.ts 的 AFTERIMAGE.MAX_GHOSTS、ALPHA_NEAREST、LINGER_SEC），
+ * 陣營色只讀 constants/palette.ts 的 TEAM_COLORS。
+ */
+export const R3D_TRAIL = {
+    /** 光帶頭端（靠近單位腳底）的寬度（世界像素；經 WorldSpace.groundLength 依 R3D_SPACE.PX_PER_UNIT＝HEX_SIZE 換算成場景寬度，約半格寬） */
+    HEAD_WIDTH_PX: 24,
+    /** 光帶尾端（最舊軌跡點）的寬度（世界像素；小於 HEAD_WIDTH_PX，呈頭寬尾窄） */
+    TAIL_WIDTH_PX: 4,
+    /** 光帶頭端不透明度（0～1；高速期間滿值，停留期間乘 UnitFrame.ghosts[0].alpha ÷ AFTERIMAGE.ALPHA_NEAREST） */
+    HEAD_ALPHA: 0.85,
+    /** 光帶尾端不透明度（0～1；小於 HEAD_ALPHA，呈頭亮尾淡） */
+    TAIL_ALPHA: 0.05,
+    /** 光帶頭到尾不透明度的衰減次方（≥ 1；1＝線性，越大頭端越集中） */
+    ALPHA_POWER: 1.4,
+    /** 光帶中心離腳底地面抬升多少（世界像素；高於 R3D_BRIDGE.GROUND_LIFT_PX 避免與地塊頂面共面互搶深度） */
+    RIBBON_LIFT_PX: 4,
+    /** 起訖地面光環的基礎半徑（世界像素；依賴 HEX_SIZE，約半格略小） */
+    RING_RADIUS_PX: 22,
+    /** 光環淡出時外擴到的半徑倍率（≥ 1；1＝不外擴） */
+    RING_EXPAND_SCALE: 1.25,
+    /** 光環的內圈比例（0～1，相對外半徑；決定環帶粗細） */
+    RING_INNER_RATIO: 0.62,
+    /** 光環淡出的持續秒數（戰鬥時間；依賴 AFTERIMAGE.LINGER_SEC，小於 LINGER_SEC 讓起訖光環比光帶更短暫） */
+    RING_DURATION_SEC: 0.35,
+    /** 起點（最舊軌跡點）地面光環的不透明度（0～1） */
+    START_RING_ALPHA: 0.65,
+    /** 終點（單位腳底）地面光環的不透明度（0～1） */
+    END_RING_ALPHA: 0.8,
+    /** 地面光環離地塊頂面抬升多少（世界像素；高於 R3D_BRIDGE.GROUND_LIFT_PX 避免與地塊、棋座共面互搶深度） */
+    RING_LIFT_PX: 2,
+    /** 加法混合輸出到 HDR 緩衝的亮度倍率（依賴 R3D_POST.BLOOM_THRESHOLD＝1.2，頭端核心微進泛光、尾端自然落回門檻下） */
+    HDR_GAIN: 1.4,
+    /** 光帶與光環中線往白色混的比例（0～1；核心更亮而外緣維持陣營色） */
+    CORE_WHITE_MIX: 0.35,
+    /** 排在畫家橋（renderOrder 0，障礙物寫深度）之後、被擋住剪影（R3D_UNIT.XRAY_RENDER_ORDER＝2）之前 */
+    RENDER_ORDER: 1,
+    /** 動態頂點緩衝的初始與每次擴充容量（四邊形數；每隻衝刺單位最多 AFTERIMAGE.MAX_GHOSTS＋2 個） */
+    CAPACITY_STEP: 64,
+} as const;
+
+/**
+ * 模板緩衝的值（只定義在這裡）：單位本體畫到的像素寫 UNIT；障礙物（寫深度的那一段）畫到的像素寫回 NONE
+ * （單位被它蓋住了）；剪影只畫在 NONE 的像素，畫了就加一，同一個像素只畫一層（不重疊加深）。
+ * 單位互相擋住的像素是 UNIT，所以單位擋單位不出剪影（和舊管線只對地塊與障礙物出剪影一致）。
+ */
+export const R3D_STENCIL = {
+    NONE: 0,
+    UNIT: 1,
+    /** 主角輪廓的獨立位元。輪廓的讀寫遮罩都只用這一位。 */
+    OUTLINE: 0x80,
+} as const;
+
 export const R3D_MARKER = {
     /** 標記球的半徑（世界像素） */
     RADIUS_PX: 6,
     /** 不受光、不進色調映射以外的處理：洋紅，場景裡沒有別的東西是這個顏色 */
     COLOR: 0xff00ff,
+} as const;
+
+/**
+ * 畫家橋的 3D 那一側（engine/render3d/bridge；ADR 0039）。這些值只影響深度（誰擋住誰）與貼圖的生命週期，
+ * 不影響四邊形在螢幕上的位置（位置只由紀錄的平行四邊形決定）。
+ */
+export const R3D_BRIDGE = {
+    /**
+     * 網址參數：危害區直出（HAZARD op 不經記錄畫布，直接用共用的版面算法寫紀錄；seams.md 包 1）。
+     * 沒設或 1＝直出；0＝照舊走記錄畫布（對照組）；check＝兩條路都跑、逐筆比對（紀錄照舊管線寫）。
+     */
+    HAZARD_DIRECT_QUERY_KEY: 'hazdirect',
+    /** 貼地的四邊形比所屬的地面高多少（世界像素）：和地塊頂面共面會互搶深度 */
+    GROUND_LIFT_PX: 1,
+    /**
+     * 直立的四邊形沿地面往鏡頭推多少（未投影的世界像素）才不會被自己那隻單位的模型擋住：
+     * 單位身體的半寬約＝精靈的頭頂高度（59）× 點選框的半寬比（0.35）≈ 21，再留一成多。
+     * 掛在單位身上的前層與空中的特效往前推這麼多，後層往後推這麼多。
+     */
+    UNIT_DEPTH_PX: 24,
+    /** 加法（lighter）的顏色乘多少（1＝照原樣；之後定調時調高讓特效亮過泛光門檻） */
+    ADD_GAIN: 1,
+    /** 一張來源圖連續這麼多幀沒被畫到就釋放它的貼圖（約 10 秒；再用到時重新上傳，算一次 miss） */
+    TEXTURE_IDLE_FRAMES: 600,
+    /**
+     * 世界解析度比主畫布低時（受限裝置：R3D_RESOLUTION），來源圖的像素數到這個數就先縮到世界解析度再上傳：
+     * 零件圖是照主畫布的 DPR 烘的，世界用不到那麼細；小圖不縮（省不了多少，還多一次繪製）。
+     */
+    DOWNSCALE_MIN_PIXELS: 65536,
+    /** 來源圖已烘焙倍率與目標 sourceScale 比值的容差（依賴 VFX_PARTS.NORMALIZE.QUANTIZE_EPS）：差距在容差內視為已達目標倍率，不再縮圖 */
+    DOWNSCALE_EPS: 1e-4,
+    /** 一個裁切狀態最多幾個半平面（和記錄畫布的上限一致：lighting/MaskRecorder 的 MAX_CLIP_PLANES） */
+    MAX_CLIP_PLANES: 12,
+    /** 一次繪製最多綁幾張來源圖（WebGL2 保證片段著色器至少 16 個貼圖單元；橋的材質沒有別的貼圖） */
+    BATCH_TEXTURES: 16,
+    /**
+     * 帶裁切的四邊形（鋪設、危害區的逐格六角）在 BridgeGeometry 收縮到「裁切區域的外框」時，外框往外多留多少個
+     * 場景緩衝像素（換成 2D 世界 px 再乘：1 ÷（鏡頭縮放 × 世界解析度）個世界 px 是一個緩衝像素）。
+     * 依賴 bridgeShader 的裁切反鋸齒：邊外延最多 √2 ÷ 2 個緩衝像素（fwidth），再留一個像素給 MSAA 取樣與捨入。
+     * 只能調大不能調小：小於約 1.7 會把反鋸齒帶切掉，逐像素比對（r3d:drape-clip）會紅。
+     */
+    CROP_MARGIN_BUFFER_PX: 2.5,
+    /** 頂點緩衝一次長多少個四邊形 */
+    CAPACITY_STEP: 256,
+    /**
+     * 障礙物那一段（OBSTACLE、不透明度混合）寫深度，片段不透明度低於這個值的丟掉（不寫深度也不畫）：
+     * 單位被它擋住的部分才有深度可比（剪影）。soft 邊緣的半透明像素只混色、不寫深度。
+     */
+    OBSTACLE_ALPHA_CUT: 0.5,
+} as const;
+
+/**
+ * 載入流程（ADR 0041）。
+ * 不變式：非同步資產的「解碼到釋放來源」同時只有一件；抓檔（網路）可以並行，但抓好還沒處理的也算在抓檔名額裡，
+ * 免得抓好的原始資料在記憶體裡排隊。
+ */
+export const R3D_LOAD = {
+    /** 同時在抓或抓好等處理的資產上限（網路並行 2～3 個就夠吃滿頻寬，再多只是把原始資料堆在記憶體） */
+    MAX_FETCH: 2,
+    /**
+     * 帳本的峰值上限（位元組）：沿用過關表「記憶體」列的換場峰值 192 MiB（MEASUREMENT.md §9 的 LIMITS），不新訂。
+     * 記的是新渲染器自己持有的 CPU 來源（零件畫布、解碼圖）與 GPU 副本（貼圖、renderbuffer）。
+     */
+    PEAK_BYTES: 192 * 1024 * 1024,
+    /**
+     * 單一單位模型（glb）在 process 期間的暫存估計（位元組）：
+     * 依賴匯出管線（tools/assets/gltf/build-units.mjs，單檔 0.5～0.8 MB）與單位圖集解碼
+     * （512×512 RGBA＝1 MiB）。原本照 1024 圖集、2.1 MB 的檔估的值，現在偏寬，沒有調小。
+     */
+    UNIT_MODEL_TRANSIENT_BYTES: 12 * 1024 * 1024,
+    /**
+     * 閘門最多等多久（毫秒）：必備清單到時還沒好就帶著已有的開打，其餘照舊在用到時載入（ADR 0041 第 7 條）。
+     * 依賴：二十個單位模型（約 12 MB）一件一件解碼，手機上估幾秒；留到這麼久是給慢網路，不是給正常情況。
+     */
+    GATE_TIMEOUT_MS: 15000,
+    /** context 還原後每個單位圖集最多重抓幾次（網路斷了就停，下一次還原再從頭算） */
+    ATLAS_RESTORE_TRIES: 3,
+} as const;
+
+/**
+ * 世界（GL 畫布）的繪製解析度。主畫布（疊層與 HUD）的 DPR 仍由 getRenderDpr 決定（上限 RENDER_QUALITY.MAX_DPR）；
+ * GL 畫布的 CSS 尺寸跟主畫布一樣，緩衝較小時由瀏覽器放大。
+ */
+export const R3D_RESOLUTION = {
+    /**
+     * 受限裝置（觸控）上世界的 DPR 上限（開案書 render-arch §4.5 的起步值；ADR 0039 的貼圖預算）。
+     * 場景緩衝（HDR、多重取樣、泛光各級）的像素數跟著這個值的平方變。
+     * 0.9＝原本的 1.5 × 0.6：iPhone 14 Pro 實測（?bench=split，最重回放）緩衝長寬乘 0.6（590×1043 → 354×626）時
+     * 21.2 → 31.5 FPS，使用者 2026-12-01 實機看過 0.6 倍的畫面說可以接受（診斷紀錄 pixels-iphone，在主資料夾的 render-arch/diag）。
+     * worldScale ＝ min(1, 這個值 ÷ 主畫布 DPR)；來源圖縮放 sourceScale 跟著 worldScale 走。要調回來只動這裡。
+     */
+    WORLD_MAX_DPR_CONSTRAINED: 0.9,
 } as const;
 
 /** 量測與復原（window.__R3D__） */
@@ -101,4 +1574,68 @@ export const R3D_STATS = {
     RESTORE_GRACE_MS: 3000,
     /** 模擬 context 遺失後多久還原（毫秒） */
     LOSS_RESTORE_DELAY_MS: 1000,
+} as const;
+
+/**
+ * 預設關的後製提案（last-mile §6，只出開關對照板）：P5 移軸景深（微縮模型感）、P7 全螢幕細網點。
+ * 移軸用 postprocessing 內建的 TiltShiftEffect，網點是自寫的 HalftoneEffect，都併在泛光與色調映射同一個 EffectPass。
+ */
+export const R3D_POST_PROPOSALS = {
+    TILT: {
+        QUERY_KEY: 'tilt',
+        QUERY_ON: '1',
+        /**
+         * 清楚帶跟著島（使用者 12-09 手機直向：固定畫面高比例時島只占中段，螢幕 3/4 都糊）：每幀把島的包圍盒
+         * （戰場中心 ± 半徑、最高頂面到柱底 BASE_DEPTH，不含島底鐘形）投到畫面，清楚帶蓋住島上下緣之間的 ISLAND_COVER；
+         * 羽化寬 FEATHER（畫面高的一半＝1，postprocessing TiltShiftEffect 的單位）；帶外只糊漂浮小島與島的最上、最下緣。
+         * 模糊核照 CSS 像素：模糊量乘「緩衝像素 ÷ CSS 像素」，手機高 DPR 和桌機糊得一樣多。ROTATION＝帶的旋轉（弧度）。
+         */
+        ROTATION: 0,
+        ISLAND_COVER: 0.9,
+        FEATHER: 0.2,
+    },
+    DOTS: {
+        QUERY_KEY: 'dots',
+        QUERY_ON: '1',
+        /** 網點格寬（緩衝像素）、網格角度（弧度）、網點處壓暗多少、全黑處網點半徑與柔邊（格寬的比例） */
+        CELL_PX: 3,
+        ANGLE: 0.6,
+        STRENGTH: 0.16,
+        MAX_RADIUS: 0.45,
+        SOFT: 0.08,
+    },
+} as const;
+
+/**
+ * 提案 P6（預設關）：?fall=1 時戰場上空飄落的小東西（AmbientFall）。一個 InstancedMesh、一次繪製。
+ * 場景單位；speed 為負＝往上飄（熔岩的灰燼）。顏色是 sRGB 十六進位。
+ */
+export const R3D_AMBIENT_FALL = {
+    QUERY_KEY: 'fall',
+    QUERY_ON: '1',
+    /** 實例上限（緩衝長度） */
+    MAX: 160,
+    SEED: 0x5eed_fa11,
+    /** 飄的範圍：戰場半徑 × 這個比例的圓柱，離戰場中心高 BASE_Y～BASE_Y＋HEIGHT */
+    SPREAD_OF_RADIUS: 1.1,
+    BASE_Y: -0.5,
+    HEIGHT: 7,
+    /** 左右擺動頻率（每秒弧度）與 z 方向的擺動比例 */
+    SWAY_FREQ: 1.3,
+    SWAY_Z: 0.4,
+    /** 旋轉軸往上偏一點（片子比較常是平的） */
+    AXIS_LIFT: 0.6,
+    /** 大小的下限比例（0～1，1＝每片一樣大）與亮度抖動 */
+    SIZE_MIN: 0.55,
+    COLOR_JITTER: 0.25,
+    OPACITY: 0.9,
+    /** 畫在特效之前、單位之後（同障礙物的透明批次） */
+    RENDER_ORDER: 0,
+    BIOMES: {
+        FOREST: { count: 120, color: 0xf3e6ea, glow: 0.35, speed: 0.45, sway: 0.35, spin: 2.2, size: 0.22, aspect: 0.7 },
+        DESERT: { count: 80, color: 0xd9c49a, glow: 0.1, speed: 0.6, sway: 0.6, spin: 1.2, size: 0.12, aspect: 1 },
+        ICE: { count: 160, color: 0xf4f8ff, glow: 0.5, speed: 0.55, sway: 0.25, spin: 1.0, size: 0.15, aspect: 1 },
+        MAGMA: { count: 110, color: 0xff8a3a, glow: 1.4, speed: -0.5, sway: 0.2, spin: 0.8, size: 0.1, aspect: 1 },
+        VOID: { count: 100, color: 0xc7a6ff, glow: 1.2, speed: -0.25, sway: 0.3, spin: 0.6, size: 0.11, aspect: 1 },
+    } as Partial<Record<SceneTheme['textureType'], { count: number; color: number; glow: number; speed: number; sway: number; spin: number; size: number; aspect: number }>>,
 } as const;

@@ -3,14 +3,16 @@ import { AppMode, WindowDef, WindowId } from '../../../types';
 import { WINDOW_DEFINITIONS } from '../../../data/ui/windows';
 import { Icons } from '../icons';
 import { EmptyState } from '../primitives/EmptyState';
-import { ToolWindow } from './ToolWindow';
+import { useWindowStore } from '../../../hooks/useWindowStore';
 import { windowStore } from './windowStore';
 
 /**
- * Window bodies load on first open (U2): Showcase never shows them, so they stay out of the entry
- * chunk. The Suspense fallback lives inside the window frame, so opening one shows the same
- * chrome immediately and the body fills in. Add new windows here, not as static imports.
+ * Window frame and bodies load on first open (U2): Showcase starts with all windows closed, so
+ * both stay out of the entry chunk. The inner Suspense fallback lives inside the window frame, so
+ * once the frame chunk is loaded, opening another window shows its chrome immediately while the
+ * body fills in. Add new windows here, not as static imports.
  */
+const ToolWindow = React.lazy(() => import('./ToolWindow').then((m) => ({ default: m.ToolWindow })));
 const LogTab = React.lazy(() => import('../../inspector/tabs/LogTab').then((m) => ({ default: m.LogTab })));
 const SkillDbTab = React.lazy(() => import('../../inspector/tabs/SkillDbTab').then((m) => ({ default: m.SkillDbTab })));
 const VFXMapTab = React.lazy(() => import('../../inspector/tabs/VFXMapTab').then((m) => ({ default: m.VFXMapTab })));
@@ -100,18 +102,20 @@ export function filterWindowDefsByMode(defs: WindowDef[], mode: AppMode): Window
     return defs.filter((def) => def.modes.includes(mode));
 }
 
-/** Renders every registered window; closed windows render nothing (their body is unmounted). */
+/** Renders every open registered window; closed windows render nothing (their frame and body stay unmounted). */
 export const RegisteredWindows: React.FC<{ onCloseInspector?: () => void; mode: AppMode }> = ({
     onCloseInspector,
     mode,
 }) => {
+    const windows = useWindowStore();
     const activeDefs = filterWindowDefsByMode(WINDOW_DEFINITIONS, mode);
+    const openDefs = activeDefs.filter((def) => windows[def.id]?.isOpen && Boolean(WINDOW_REGISTRY[def.id]));
+    if (openDefs.length === 0) return null;
 
     return (
-        <>
-            {activeDefs.map((def) => {
-                const reg = WINDOW_REGISTRY[def.id];
-                if (!reg) return null;
+        <Suspense fallback={null}>
+            {openDefs.map((def) => {
+                const reg = WINDOW_REGISTRY[def.id]!;
                 return (
                     <ToolWindow
                         key={def.id}
@@ -124,7 +128,7 @@ export const RegisteredWindows: React.FC<{ onCloseInspector?: () => void; mode: 
                     </ToolWindow>
                 );
             })}
-        </>
+        </Suspense>
     );
 };
 

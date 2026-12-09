@@ -1,0 +1,105 @@
+# 輪班紀錄
+
+- 2026-11-28T19:11:28+08:00 建立輪班（原工作階段 Fable）。gpu-geo-mask 由原工作階段的 Opus 子代理進行中；排程任務每小時 :17 觸發。
+2026-11-28T19:30:06+08:00 有人在做 gpu-geo-mask，退出
+- 2026-11-28T19:33:16+08:00 使用者關掉排程任務；改由原工作階段（指揮）逐包派 Opus 子代理。
+- 2026-11-28T20:01:16+08:00 gpu-geo-mask 分支驗收完成（9b65f4a5，5 commit，WORKLOG §2 DV、ADR 0032）。未合併、未 push（等使用者本人同意）。打光額外成本新舊同一次 −0.25 ms（雜訊 0.66）；幾何遮罩內部 0 差。下一個節號 DW。放鎖。
+- 2026-11-28T20:05:04+08:00 gpu-geo-mask 合併 3c3b869a 並 push，Pages run 46142780480；指揮自己在 main 與分支各跑一次 perf:fidelity 兩邊相同。
+- 2026-11-28T20:06:02+08:00 開工 lit-baseline、e2e-play-flake（指揮派的 Opus 子代理）。
+- 2026-11-28T20:34:48+08:00 lit-baseline 分支驗收完成（feat/lit-baseline，b7417e2d，WORKLOG §2 DW）。打光六張重拍 5 次全 0；perf:guard 兩組過（Canvas 2D 數字 = 今天 main）；EMISSIVE_GAIN 1.1 → 打光那組 3 張紅。漂移：強制 AMD 內顯重現下午數字。未合併、未 push。
+- 2026-11-28T20:34:48+08:00 開工 e2e-play-flake（從 feat/lit-baseline 尾端開分支）。
+- 2026-11-28T21:35:00+08:00 使用者要多開一條線。指揮開 B 線（工作樹 C:\Git\_wt_unit_normals，feat/unit-normals，QUEUE 5a 離線烘法線圖）；兩條線用 .agent/shift/HEAVY 互斥重工作（規則在 PROTOCOL 最上面）。B 線的紀錄在 LOG-B.md。
+- 2026-11-28T21:34:08+08:00 e2e-play-flake 分支驗收完成（fix/e2e-play-flake，911bb57e，WORKLOG §2 DX）。e2e:play 10 次 0 紅（每次 100/0）、e2e:ui 352/0；改前 3 次 3 次紅。根因是測試取樣，只改 windows.e2e.mjs。重工作 21:33 前跑完，沒和 B 線重疊。未合併、未 push。放鎖。
+- 2026-11-28T22:20:00+08:00 B 線 unit-normals 5a 回報：管線與 20 張法線圖集在 feat/unit-normals（bfcc00e4，未合併）；盲評關卡沒過（三輪六位評審，一般鏡頭下和估法分不出來）。指揮看過對照板同意，5b 擱置（QUEUE 第 5 包）。
+- 2026-11-28T22:25:00+08:00 指揮的抽查腳本第一次空轉（.ps1 裡的中文註解被 PowerShell 5.1 讀壞，路徑變 null，閘門一項都沒跑，21:40～22:23）；改成只寫 ASCII 後重跑。
+- 2026-11-28T22:30:00+08:00 B 線開工 soak-hang（QUEUE 第 10 包；工作樹 C:\Git\_wt_soak_hang，fix/soak-hang）。
+- 2026-11-28T22:31:00+08:00 指揮抽查 fix/e2e-play-flake（911bb57e）：lint、test 1714、build 254.4 kB、perf:guard（Canvas 2D 0.207/0.695/0.359/0.668/0.529/0.000、打光六張 0.000，RTX 4070）、e2e:play 一次全過。合併 feat/lit-baseline（12cb277a）、fix/e2e-play-flake（efa46dea）進 main。
+- 2026-11-28T22:33:00+08:00 push main（2899d5b1）。第一次 push（f9ed2c7b）帶了一個會讓 DocDrift 紅的 HANDOFF 路徑（指揮的錯：測試後面接了管線，失敗沒擋住），那次部署 run 46155121827 被下一次取代；修正後重推，run 46155209420。
+- 2026-11-28T22:35:00+08:00 A 線開工 lit-defects（QUEUE 第 4 包，feat/lit-defects，WORKLOG DZ）。
+- 2026-11-28T22:38:00+08:00 Pages 部署 run 46155209420 成功（build、deploy 都過）。
+- 2026-11-28T22:45:00+08:00 使用者要再加一條線。指揮開 C 線（工作樹 C:\Git\_wt_lit_plan，perf/vfx-mask-plan，QUEUE 第 11 包：打光成本量測與開案，不改渲染程式）。紀錄在 LOG-C.md。
+- 2026-11-28T22:33:59+08:00 A 開工 lit-defects（分支 feat/lit-defects，從 main 2899d5b1）
+- 2026-11-28T23:39:17+08:00 A 4a 完成 fee39db1：屍體留在幾何遮罩、光跟倒下動畫熄掉。盲評 2/2 新版較好（7:5）；Canvas 2D 保真 0.207/0.695/0.359/0.668/0.529/0.000（同 main）、打光六張 0.000（不必重錄）、runtime-smoke PASS、perf:guard 過；lint/test 1714/build 254.5 kB。
+- 2026-11-28T23:56:36+08:00 指揮巡查：A 4a 完成、4b 進行中；B 找到長跑記憶體成長（browser 行程 148→582 MB／56 場，關分頁才還），仍在查；C 拆解階梯出來了、開案書未交。B 的 HEAVY 互斥 22:59～23:49 有幾段失效（凍結分段、殘留 node），已通知 A、C 把結論數字在獨占時重量。額度：週 67%、Fable 90%、5 小時 10%。
+- 2026-11-29T00:10:22+08:00 指揮改由 Opus 5.5 擔任（使用者切換）。使用者另外開了兩個專案共用週池：這裡不再加線；每包回報後先查額度再決定派不派下一包，週總量到 90% 就只收尾不派新包。
+- 2026-11-29T00:15:26+08:00 A 4b 不做：狀態層改在打光之後畫主畫布（b1e8a934，留在本機分支 backup/lit-defects-4b）。盲評一位判新版較差（護盾變淡、回血光球與加速拖尾失去零件光與泛光），一位判新版較好；照規則不留。打光基準 battle_frozen 因此會變 0.045，未重錄。
+- 2026-11-29T00:29:24+08:00 A 4c 擱置：精靈形狀的月光影子（54606caa，本機分支 backup/lit-defects-4c）。盲評兩輪：第一版一位判冰原較差；第三版（寬 1.6、柔邊）一位判沙漠較差（低信心），其餘較好或分不出。照規則不留。
+- 2026-11-29T01:13:52+08:00 使用者睡前（00:15）：合併與 push 都可、要決定的問顧問、每次被喚醒先查額度、目標做完長鏈並把視覺做好、週額度在重置（11-29 21:00）前用到至少 90%。取代 00:10 那筆「到 90% 就停派」：90% 是下限。
+- 2026-11-29T01:15:49+08:00 Kyoto-Bunko 主席（工作階段「額度利用度計劃」）來協調額度：回覆我方會用（估週 15～20 點），讓它做一包 3～5 點，之後要用 Claude 先問。約定：週總量到 88% 傳訊息給它；到 97% 停派新包；長鏈做完或停派時再傳一次。
+- 2026-11-29T01:17:45+08:00 使用者更正：23:56～01:14 的 7 點是三個專案一起用的，我方「15～20 點」估計不準。之後每次被喚醒看額度，用 Kyoto 停用 Claude 後的漲幅重估我方用量；預估到 21:00 不到 90%，就通知 Kyoto 可以用多少（已傳訊息）。
+- 2026-11-29T01:27:12+08:00 A lit-defects 收尾：feat/lit-defects 尾端 e1f366be（4a fee39db1 + 文件 46e47dc1、e1f366be），未合併。收尾閘門（主資料夾 01:03～01:20）：runtime-smoke PASS、perf:guard 過（Canvas 2D 同 main、打光六張 0.000）、e2e:ui 352 全過、e2e:play 100 全過。4b 不做、4c 擱置（本機 backup 分支）、4d 未做（提案可直接照做，交接 .agent/handoffs/session-012.md）。成本 main 對 4a 交替兩輪在雜訊內（B、C 線同時段也有瀏覽器在跑）。
+- 2026-11-29T01:30:38+08:00 A 線 lit-defects 回報（e1f366be）：4a 收、4b 不做、4c 擱置、4d 提案。指揮看過 4a 對照板（舊版死亡那幾幀單位變黑，新版保持受光）同意；抽查腳本背景跑中。已轉告 C：lit-cost 對照組要包 drawCorpseSilhouette、§7 G 表面遮罩併進 C 的切片順序。已給 B 兩個判別（lit=0 對 lit=1、跑 20～30 分鐘看持不持平）。顧問建議 A 線下一包：岩柱、冰晶腳下的方塊暗影（新舊版都有）＋4a 淡出中段跳變（單位權重改連續）＋修好後 4c 第三版重新盲評。排了兩次自我喚醒（04:07、09:13，只在這個工作階段）。
+- 2026-11-29T01:42:42+08:00 Kyoto 那包做完（週總量 73%→75%，含我方同時用的），今晚不再用 Claude；之後的週總量漲幅都是我方的（第三個專案若還在跑除外）。88% 與停派時照傳通知。
+- 2026-11-29T02:28:46+08:00 指揮：A 線 4a 合併 d2e89615、push，部署 46175029699 成功；刪 feat/lit-defects。perf:guard 今晚在 main 上也紅（兩組 VOID 0.208、battle_frozen 0.018，打光那組超門檻），差異只在文字反鋸齒（FPS、BLOCK、名牌字）；main 2899 與 d2e8 逐像素 10/12 張 0、ICE 9 px 差 1。原因推論是螢幕休眠（沒有 LogonUI；FontSmoothing 2／2／1000 沒變）。今晚參考點存在 tools/ui-e2e/out/commander/night-ref-2899/。已通知 B、C：不重錄、不改門檻，保真改和同一晚的 main 比。派 A 線 QUEUE 第 12 包 lit-shadow。額度：5 小時 81%（04:00 重設）、週 76%。
+- 2026-11-29T02:29:27+08:00 A 開工 lit-shadow（分支 feat/lit-shadow，從 main d2e89615；QUEUE 第 12 包，WORKLOG EA）
+- 2026-11-29T02:43:24+08:00 指揮：C 線 vfx-mask-plan 合併 b088a059（在 C 工作樹合併、lint 過、test 1714 過）並 push。QUEUE 第 6、8 包改由第 13 包（S1→S0→S0b→S2→S3）取代。C 線改派第 14 包 vfx-relook（打光開啟下重看技能特效、盲評、寫修法規格；不改渲染程式），工作樹同一個 _wt_lit_plan，分支 docs/vfx-relook。
+- 2026-11-29T02:49:45+08:00 指揮：B 線 soak-hang 合併 7f7f258d＋文件 498329f0（WORKLOG DY、HANDOFF 改寫），push；三次部署（d2e8、b088、4983）都成功。HEAVY 是 C 的，B 沒有殘留鎖。文字漂移的證據：螢幕關閉逾時 10 分鐘（powercfg），文字彩邊程度和基準相同。顧問：B 線下一包是第 15 包文字漂移根因（Sonnet high），等 04:07 額度重設再派；美術包排最後。已通知 A 先併 main、ICE 容差改用起點連拍兩次的差。
+- 2026-11-29T03:11:18+08:00 A 12a commit c3d8c7f8：地塊在幾何遮罩當遮擋物（深度＝op 順序），岩柱、冰晶腳下方塊暗影消失；盲評 2 位都沒判較差（新版較好 8/9、7/9）
+- 2026-11-29T03:23:49+08:00 指揮：5 小時窗 100%（04:00 重設）。C 線 vfx-relook 回報完成（docs/vfx-relook，e1a20fd5，只改文件與工具，未合併）：盲評 6 招偏好打光關、1 招偏好打光開，打光讓特效亮區變大、彩度掉（奶白平塗），打光常數調不回，根治要改著色器（規格 S5）。04:07 醒來要做：抽查並合併 docs/vfx-relook；QUEUE 加「vfx-fix」，S5 特效保色相排在 A 線 lit-shadow 之後、S1 之前；派 B 線第 15 包；A 線照舊。
+- 2026-11-29T04:08:00+08:00 指揮（04:07 喚醒）：額度 5 小時 0%、週 79%。A 線被 03:3x 的額度上限中斷，已用 SendMessage 續跑（主資料夾 GeoMaskGpu.ts 有未解決衝突，交它自己確認）。C 線 vfx-relook 合併 ecfd7960 並 push（lint、test 1714 過）。QUEUE 加第 16 包 vfx-fix（S5 特效保色相優先）。B 線第 15 包 fidelity-text 開工：工作樹 _wt_soak_hang，分支 fix/fidelity-text（Sonnet high）。
+- 2026-11-29T04:09:47+08:00 A 12b 不留：直立物權重改連續三版，死亡淡出跳變修好（lumjump 8.33->2.22），但另一位評審偏好舊的輪廓，多張低信心判較差；程式在本機 backup/lit-shadow-12b 1a24fd05。12c 擱置：4c 接在 12a 上重評，一位全部較好或分不出、一位四張低信心判較差（偏好舊的長影）；程式在 backup/lit-shadow-12c
+- 2026-11-29T04:29:13+08:00 A lit-shadow 收尾：feat/lit-shadow 尾端 2177c5d0（12a c3d8c7f8＋文件），未合併。閘門：lint、test 1714、build 254.6 kB、knip、runtime-smoke PASS、perf-ab --assert 過、e2e:play ALL PASSED；Canvas 2D 保真在起點連拍容差內（ICE 30px/2、battle_frozen 26px/2），打光五張只在障礙物被前方地塊擋住處變（待重錄）；成本 main 2.96 vs 12a 3.09 ms（+0.13，雜訊內）。12b 不留（backup/lit-shadow-12b）、12c 擱置（backup/lit-shadow-12c）。我的 HEAVY 行在 g2（04:14）與 cost（04:19）兩次占用中被別人刪掉。放掉 LOCK
+- 2026-11-29T04:30:52+08:00 指揮：A 線 lit-shadow 合併（12a 地塊在幾何遮罩當遮擋物，方塊暗影消失；12b、12c 留本機分支）並 push；合併後 lint、test 1714、build 254.6 kB 過。A 回報 04:14、04:19 它的 HEAVY 被別人刪掉，時間和 B(fidelity-text) 04:14「HEAVY 已放掉」對得上，已通知 B。下一包 A 線：第 16 包 vfx-fix，從 S5 特效保色相開始。
+- 2026-11-29T04:31:44+08:00 A 開工 vfx-fix（分支 feat/vfx-fix，從 main 35e74b3e；QUEUE 第 16 包，WORKLOG EB）
+- 2026-11-29T04:33:41+08:00 指揮：B 線 fidelity-text 合併 90fdec3f 並 push（lint、test 過）。保真工具加旗標，主顯示器在鎖定時換成內顯是文字漂移的推論成因。B 自承 04:14～04:26 無條件刪 HEAVY（刪掉 A 的占用）。已通知 A 先併 main 再跑保真。
+- 2026-11-29T06:24:14+08:00 A vfx-fix 進度：S5 9774c952（ADR 0033，盲評舊打光對新打光 0 次判較差、偏好打光關 9→4；成本 main 2.95／分支 2.97 ms）；S3 51ac6eb3、S4 60ace32b（盲評都差不多）；sb_a1 0a1c1853（6/6 較好）。不留：S1（backup/vfx-fix-S1，投射物預兆在抵達前就淡掉）、S2（backup/vfx-fix-S2，命中點少了最亮點；第二版自查同樣問題沒送評）、rb_u1（backup/vfx-fix-rb_u1）。S6 只寫提案（成因是單位自己的腳前光，不是特效）。正在做 wb_a1 錨點。
+- 2026-11-29T06:58:16+08:00 A vfx-fix 收尾：feat/vfx-fix 尾端 6e400878（S5 9774c952、S3 51ac6eb3、S4 60ace32b、sb_a1 0a1c1853、knip 20551ae6＋文件），未合併。不留：backup/vfx-fix-S1 63300a8d、-S2 d16b7b2b、-rb_u1 a15c10d8、-wb_a1 087d49d5。閘門（HEAD 20551ae6）：perf:fidelity 過、Canvas 2D 逐像素 ICE 7px/1 級（雜訊）、runtime-smoke PASS、perf-ab 過、e2e:play 100/0；build 254.6 kB、knip 無輸出（4f94ab07）。成本 main 2.95／S5 2.97 ms。S6 提案（單位腳前光）。停在上下文用量，交接 session-013。放掉 LOCK
+- 2026-11-29T07:00:26+08:00 指揮：A 線 vfx-fix 合併 cd3da5e8 並 push（S5 特效保色相 ADR 0033、S3、S4、sb_a1；S1、S2、rb_u1、wb_a1 不留）；合併後 lint、test、build 過。額度 07:00 週 84%、5 小時 42%。派 A 線第 18 包 unit-light。
+- 2026-11-29T07:00:47+08:00 A 開工 unit-light（QUEUE 第 18 包，分支 feat/unit-light，從 main cd3da5e8，WORKLOG EC）
+- 2026-11-29T07:12:01+08:00 指揮：B 線 canvas-workset 合併 bfa07024 並 push（含 soak-hang 文件更正；lint、test 過）。週 85%（07:11），A 線 unit-light 在跑；照這個速度只留 A 線也會在下午撞到 97%，所以 B 線不補包。QUEUE 加第 19 包 canvas-release。
+- 2026-11-29T08:11:18+08:00 A unit-light 停在分支（盲評三輪各有一位判某張較差，集中在 VOID 打光板偏暗偏平；第三輪 22/0、16/5 偏新版）。feat/unit-light 尾端 0291e0a9（7e403842 程式、d56f06a7+0291e0a9 文件），未合併未推。頭部 tb_a1 打光關 194／改前 240／現值 227。閘門 lint、test 1714、build 254.7 kB、knip、runtime-smoke、perf-ab、perf:fidelity（Canvas 2D 同 main）、e2e:play 100/0 過；打光保真紅（main 也紅，分支只在 battle_frozen 單位與棋座上不同）；成本 main 2.98／分支 3.15 ms（+0.18）。法線圖沒試。刪 LOCK
+- 2026-11-29T08:14:33+08:00 指揮：A 線 unit-light 三輪盲評沒全過（VOID 偏暗偏平，一位 16 比 5），照規則不收；顧問建議再一輪（拆棋座、VOID 群系覆寫、一般鏡頭整盤板、屍體跳變重量、成本分開），寫明最後一輪，過不了留給使用者決定。已派。部署：498329f0～bfa07024 六次全成功。週 86%（08:14）。
+- 2026-11-29T08:14:51+08:00 A 開工 unit-light-r4（QUEUE 第 18 包最後一輪；從 feat/unit-light 0291e0a9 拆 commit 到 feat/unit-light-r4）
+- 2026-11-29T08:26:50+08:00 A unit-light-r4：拆 commit（c116898c 工具與開案書含第四輪通過條件、6fcc6d84 光模型、55cda56e 棋座）；棋座透出前方較高地塊在 FOREST 探針看到，已修（hidePedestalsBehind，PEDESTAL_INFO 0 逐像素不變）
+- 2026-11-29T08:43:41+08:00 A unit-light-r4：VOID 群系覆寫 21c504a6（補光中性、主光偏暖 ×2.0；tb_a1 頭部 228.5）；commit 順序改成 工具→光模型→VOID→棋座（6968bf67）；舊版覆寫在 HEAD 拍的六張和 main 的程式逐像素相同
+- 2026-11-29T08:57:40+08:00 A unit-light-r4：屍體跳變 lumjump（方框裁圖確認在屍體上）舊版覆寫 8.33／HEAD 3.66／光模型 3.66；成本兩輪交替 main 2.95、光模型 3.08、加棋座 3.04 ms（合計 +0.09）；光模型那棵 lint、test 1714 過
+- 2026-11-29T09:06:16+08:00 A unit-light-r4 盲評（兩位新 Sonnet，第二位左右對調）：光模型板 A 8 好／12 同／4 差、B 1／13／10 差（VOID、DESERT、ICE、FOREST 一般鏡頭與 VOID 近拍）→ 不收；棋座板 A 6／5／1 差（MAGMA 整體，低信心「金框像貼紙」）、B 10／2／0 → 照條件不收。這是最後一輪，停在分支
+- 2026-11-29T09:13:11+08:00 指揮（09:13 喚醒）：週 87%、5 小時 3%。A 線 unit-light 第四輪在收尾（盲評光模型一位 10 張判較差，看來不過）。B、C 線閒置。等 A 回報後派第 19 包 canvas-release P1（不改外觀）。
+- 2026-11-29T09:19:12+08:00 A unit-light-r4 收尾：feat/unit-light-r4 尾端 d93f6090，未合併未推。光模型 6fcc6d84＋VOID 21c504a6、棋座 6968bf67 都沒過第四輪通過條件（盲評），照開案書 §6 停，留給使用者決定。b3ba4713 只改 HANDOFF 保真重錄程序（以 fidelity-text §7 為準），可單獨帶進 main。閘門 lint、test 1714、build 254.8 kB、runtime-smoke、perf-ab、perf:fidelity（Canvas 2D 同 main）、e2e:play ALL PASSED；knip、e2e:ui 沒跑。刪 LOCK
+- 2026-11-29T09:21:11+08:00 指揮：A 線 unit-light 第四輪也沒過（光模型一位 10 張較差：暗底紅方深色單位偏灰近黑塊），留在 feat/unit-light-r4 待使用者決定；HANDOFF 重錄程序修正（cherry-pick b3ba4713）與待決事項寫進 main 94e3e0e5 並 push。派 A 線第 19 包 canvas-release（P1 釋放、P2 讀回，不改外觀）。週 87%（09:20）。
+- 2026-11-29T09:21:25+08:00 A 開工 canvas-release（QUEUE 第 19 包，分支 perf/canvas-release，從 main 94e3e0e5，WORKLOG ED）
+- 2026-11-29T09:55:12+08:00 A canvas-release 改前量完（branch=main 94e3e0e5）：workset 畫布中位/最大 835/1316 MB、GPU 2094/3213、renderer 970/988、GC 後 509；TerrainBlockCache 最大 553 MB；讀回 SpriteAtlas 82.2／Poison 11.1 MPx；perf:mem 478/597；main 對 main 雜訊 lit 保真 ICE 3px/1 級、walk 12px/2 級
+- 2026-11-29T10:06:29+08:00 A canvas-release P1 67fd96c3；workset P1：畫布中位/最大 759/1142（改前 835/1316）、GPU 1983/2570（改前 2094/3213）、renderer 768/971、GC 後 510；頁面錯誤 0
+- 2026-11-29T10:19:34+08:00 A canvas-release P2 59333af4；workset P2：讀回 SpriteAtlas 19.3 MPx（改前 82.2、P1 63.6）、Poison 11.4；畫布 716/1187、GPU 1967/2641、renderer 827/1047（雜訊內）、GC 後 493；retint 探針 20/20 雜湊同 main
+- 2026-11-29T10:42:51+08:00 A canvas-release 閘門：lint、test 1724、build 255.1 kB、knip、runtime-smoke、perf-ab、perf:fidelity（Canvas 2D 同 main）、e2e:play ALL PASSED；打光保真 main_lit_2 對分支 0 px；walk 分支對 main 10～38 px／≤2 級（main 對 main 12 px／2 級）；perf:mem 496/706（改前 478/597，峰值那刻地塊快取 665 張活的）
+- 2026-11-29T11:04:09+08:00 A canvas-release soak 52 場無 HANG/STALL/SLOW（GROWTH=renderer，同 main）；截圖探針 24 張無空白破圖，staleTileFallbacks 0；重跑 perf:mem
+- 2026-11-29T11:29:59+08:00 A canvas-release 留存探針：retintSources 取樣 1.6% 非 0、最多 3 個基底 10.6 MB、最長連續 1.2 s、結束 0；換色烘焙 118 次讀回 61.0 MPx（重跑加未共用的對照）
+- 2026-11-29T11:35:39+08:00 A canvas-release 收尾：perf/canvas-release 尾端 6fdcf5cd（P1 67fd96c3、P2 59333af4），未合併未推；P2 真實流程換色讀回省 31～33%（workset 讀回欄受陣容隨機影響，ED 已改正）；e2e:ui 沒跑；with-heavy 用 npm 子指令在 Windows 會 ENOENT 並留下 HEAVY（自己的那行已比對刪掉）。刪 LOCK
+- 2026-11-29T11:40:46+08:00 指揮：A 線 canvas-release 合併 99d6ab3b 並 push（P1 releaseCanvas、P2 圖集換色共用讀回；合併後 lint、test 1724、build 255.1 kB、runtime-smoke 過）。修 with-heavy 在 Windows 跑 npm 的 ENOENT 並 push。週 88%，已通知 Kyoto。
+- 2026-11-29T11:41:31+08:00 A gpu-vfx-mask 開工：從 main 4ffcd190 開 feat/gpu-vfx-mask（S0 串流地基 → S2 特效遮罩進串流）
+- 2026-11-29T12:53:52+08:00 指揮：使用者看對照板選版本 3（新光模型＋棋座），「肉眼看沒有問題」。合併 feat/unit-light-r4 → main 5a6174fe（在 _wt_soak_hang 合，解 WORKLOG／HANDOFF 衝突），lint、test 1724、build 255.2 kB、runtime-smoke 過，push。A 線 gpu-vfx-mask 被使用者停掉，改動未提交留在主資料夾 feat/gpu-vfx-mask，LOCK 留著，沒動。
+- 2026-11-29T13:08:25+08:00 指揮：白天驗證 fidelity-text §7 過（加旗標日夜 0 差；不加旗標白天打光對舊基準 0 差，主顯示器假說成立）。打光基準在 main 5a6174fe 上重錄 765d449c（perf:guard 全過），HANDOFF §2 O 寫回佇列剩下的 34db843b，push。刪已合併分支 6 個；工作樹留著（out/ 有文件引用的證據）。全域環境事實補 2 條、改 1 條。通知 Kyoto 停派。
+- 2026-11-29T13:35:47+08:00 指揮：使用者要 A 線也做完收掉。A 線半成品提交成 26432658（wip），試合 main 在 LightingPass、shaders 衝突。派 A 線 gpu-vfx-mask-r2：合 main、完成 S0、S2 能過 1 ms 才收，之後收工。週 89%。
+- 2026-11-29T13:36:02+08:00 A 開工 gpu-vfx-mask-r2（接手 26432658 wip；合 main 34db843b → 完成 S0 → S2 過 1 ms 才收；之後收工）
+- 2026-11-29T14:42:21+08:00 A gpu-vfx-mask-r2：合 main da005094；S0 ec57a371（打光保真六張 0 差；full−direct S0 3.54／3.71 對 main 3.48／3.37，雜訊內）；S2 863d3db8 量測中（第一版 2.45／2.47）
+- 2026-11-29T15:49:41+08:00 指揮：使用者要再開一條線。B 線 fix/input-audio（工作樹 _wt_soak_hang，Sonnet high，不碰渲染）：編輯模式觸控第二指障礙物消失、後撤 SELF 機動技目標格、音訊失敗不重試。週 91%。
+- 2026-11-29T16:15:58+08:00 A gpu-vfx-mask-r2 收尾：feat/gpu-vfx-mask 尾端 1e38eb81，未合併未推。S0 ec57a371、S2 863d3db8＋b20daead（WORKLOG §2 EE）。full−direct main 3.19～3.48 → S2 2.22／2.27（平均 −1.13，相鄰一對 −0.92）；奧義 mb_u2 視窗 5 只 −0.86／−0.98（未達 1 ms）、rr_u3 −1.34。打光保真仍過沒重錄；Canvas 2D 保真同 main；50 招奧義記錄計數 0。閘門 lint、test 1728、build 255.6 kB、knip、runtime-smoke、perf:guard、e2e:play 過；e2e:ui 沒跑。交接 session-014。刪 LOCK
+- 2026-11-29T16:15:58+08:00 A 線收工
+- 2026-11-29T16:22:54+08:00 指揮：A 線 gpu-vfx-mask 合併並 push（S0＋S2，ADR 0034，打光額外成本約 2.2 ms；相鄰對 0.92、mb_u2 0.86／0.98 沒到 1 ms，照實記錄）。合併後 lint、test 1728、build 255.6 kB、perf:guard（兩組保真＋護欄）、runtime-smoke 過。A 線收工。
+- 2026-11-29T16:39:49+08:00 指揮：B 線 input-audio 合併並 push（編輯模式第二指還原、觸控兩指全模式平移、後撤技無目標也射擊、音檔有限次重試）；WORKLOG EF、DECISIONS、HANDOFF 由指揮寫；合併後 lint、test 1739、build 256.1 kB 過。
+- 2026-11-29T17:46:30+08:00 指揮：使用者要用掉剩下的額度（週 92%，3 小時後重設）。A 線 feat/mask-stream-s3（S3 玩法標示遮罩進串流，時間夠才做 S1）；B 線 fix/play-leftovers（Sonnet：後撤技掛 4.7 秒、CAST_CANCEL 收尾、舊回放偵測）。
+- 2026-11-29T17:46:52+08:00 開工 mask-stream-s3（A 線，feat/mask-stream-s3 從 main 6744aac6；S3 玩法標示遮罩進串流；S1 時間夠才做）。
+- 2026-11-29T18:02:20+08:00 指揮：B 線 play-leftovers 合併 22b4591f 並 push（CAST_CANCEL 事件被 tick 開頭清掉的真缺陷，改 Facade 兩行；後撤技、舊回放只補測試）；WORKLOG EH 由指揮寫；合併後 lint、test 1746、build 過。B 線收工。
+- 2026-11-29T18:45:03+08:00 A mask-stream-s3 收工：feat/mask-stream-s3 尾端 b361fc8f，未合併未推。S3 收（60c84981＋0be07c40，WORKLOG §2 EG，ADR 0034 補 S3）：玩法標示遮罩進串流 g、刪 infoCtx。full−direct main 2.08／2.33 → 1.84／2.04；打光保真不變沒重錄、Canvas 2D 同 main；mask_compare_info 內部差>8 為 0；50 招 vfx-strip 計數全 0。閘門 lint、test 1747、build 256.1 kB、knip、runtime-smoke、perf:guard、e2e:play 過；e2e:ui 沒跑。S1 沒做（寫進 HANDOFF）。刪 LOCK
+- 2026-11-29T18:45:54+08:00 指揮：使用者同意回放加規則版本欄位並在畫面提示，開 B 線 feat/replay-rules（Sonnet）。
+- 2026-11-29T18:47:02+08:00 指揮：A 線 mask-stream-s3 合併並 push（S3 玩法標示遮罩進串流、刪最後一張 Canvas 2D 遮罩；成本可能少 0.2～0.3 ms，在雜訊量級；S1 沒做）；合併後 lint、test 1747、build 256.1 kB、runtime-smoke 過。A 線收工。
+- 2026-11-29T18:48:50+08:00 指揮：派 A 線 perf/drape-hexclip（S1，兩組保真要取證重錄，新 ADR）。週 93%，2 小時後重設。
+- 2026-11-29T18:50:55+08:00 開工 drape-hexclip（A 線，perf/drape-hexclip 從 main 58ba4fdd；S1 鋪設在非觸控裝置改逐格六角 clip；WORKLOG EI）。
+- 2026-11-29T19:03:45+08:00 指揮：B 線 replay-rules 合併 44468ce3 並 push（回放 rules 欄位＝指紋基準雜湊、舊規則回放畫面提示）；WORKLOG EJ、HANDOFF 由指揮寫；合併後 lint、test 1755、build 256.4 kB 過。B 線收工。
+- 2026-11-29T19:19:32+08:00 指揮：使用者要補齊落後文件、整理專案剔除沒用的。B 線 chore/docs-tidy（Opus，工作樹 _wt_soak_hang，不碰渲染、不動 WORKLOG EI 與 HANDOFF S1 那句）。
+- 2026-11-29T19:24:48+08:00 使用者決定：20:30 之後 A 線 S1、B 線 docs-tidy 抽查過照舊自動合併並 push；backup/* 轉 archive/* 標籤後刪（已做，feat/unit-light、backup/unit-light-r4-ped 直接刪）；工作樹證據搬到 C:\Git\_asset_staging 再拆（B 合併後做，_wt_unit_normals 留）。
+- 2026-11-29T19:28:07+08:00 A drape-hexclip 叫停收工（指揮：手機效能優先）：perf/drape-hexclip 尾端 5fc56433，未合併未推、沒合 main 44468ce3。S1 不收：full 平均 −0.89～−0.95、視窗 3 −1.15～−1.25；direct −0.67～−0.99、視窗 3 −1.09～−1.77（門檻 1／2 ms）。畫面只有 battle_frozen 六角邊變，基準沒重錄（baseline 乾淨，分支上打光 battle_frozen 紅）。ADR 0035 提議。lint、test 1754 過；build、knip、smoke、e2e play、replay_magma20 沒跑。交接 .agent/handoffs/session-015.md。刪 LOCK
+- 2026-11-29T19:28:40+08:00 指揮：A 線 S1 叫停，不收（省量沒到 §5.4：full 平均少 0.89～0.95 ms、視窗 3 少 1.15～1.25；S2 後只剩世界那一趟可省），程式留在分支 perf/drape-hexclip（d7760f35、5fc56433，ADR 0035 提議）。使用者 iPhone 14 Pro 實測：FPS 常態 <24、會崩潰重載；已請使用者做 ?perf 與 ?perf&lit=0 對照。
+- 2026-11-29T19:34:12+08:00 指揮：使用者 iPhone 14 Pro 截圖：展示模式 FPS 0.6、spike 最長 9354 ms，換場兩次 Safari「重複發生問題」（WebContent 崩潰）。派 A 線 fix/iphone-stall 查因修並加實機 A/B 旗標。e2e:ui 在 main：376 PASS、1 FAIL（console：Ignored attempt to cancel a touchmove event with cancelable=false，三次），疑似 B 線新加的編輯觸控 e2e 或兩指改動引起，待查。
+- 2026-11-29T19:34:28+08:00 開工 iphone-stall（A 線，fix/iphone-stall 從 main 44468ce3；iPhone 展示模式 FPS 0.6、換場崩潰，查因修並加 A/B 旗標；WORKLOG EL）。
+- 2026-11-29T19:37:54+08:00 指揮：B 線 docs-tidy 合併並 push（只改 docs；刪 BAKE_P2_AGENT_PROMPT、oncast-motion-decoupling；HANDOFF 對齊現況）。B 線收工。
+- 2026-11-29T19:38:37+08:00 指揮：工作樹 _wt_lit_plan、_wt_soak_hang 的 out/ 搬到 C:\Git\_asset_stagingvidence\（文件註明新位置 fb9341a5），拆 junction 後移除；主資料夾 node_modules 還在。_wt_unit_normals 留。
+- 2026-11-29T19:49:25+08:00 使用者 iPhone ?perf&lit=0：不崩潰、FPS 16.5（1% low 13.9，frame 60.6 ms，world 1.57 ms，GPU 端）。打光開 FPS 0.6 且崩潰 → 打光路徑是主因；lit=0 的 16 FPS 也可能比 11-09 的 41.7 退步。已轉給 A 線。
+- 2026-11-29T19:56:25+08:00 使用者決定：iPhone 維持現狀（打光預設開），不推暫時關閉的版本；等 A 線修好再一起推。
+- 2026-11-29T20:00:49+08:00 顧問一起查 iPhone：A 線改成先交診斷版（?perf 打光計數、localStorage 飛行記錄、跳過 tag／降 render target 兩個開關的 2x2），預設行為不變；推診斷版前要問使用者。嫌疑：AlphaTextureCache 依幀淘汰在 0.6 FPS 下等於不淘汰、整張上傳沒有每幀預算、暫存池與舊 render target 不縮。
+- 2026-11-29T20:12:36+08:00 使用者：早上還好、下午才炸 → 今天的退步。已轉 A 線時間窗（最可能 72e6cb9e S0+S2、58ba4fdd S3，其次 5a6174fe），用次數與位元組比 4ffcd190 對 44468ce3；使用者要「換技術解決不要硬鑽」。另派一個 Sonnet 子代理上網查 iOS WebGL 上傳與記憶體。
+- 2026-11-29T20:16:34+08:00 指揮查網路：Safari 的 2D 畫布在 GPU 行程、WebGL 在 WebContent，canvas→texImage2D 會整張讀回再上傳（WebKit bug 294602、235002、234920）。推論：S2/S3 的大量零件圖上傳加上每幀世界畫布上傳，在 iPhone 是同步讀回，對上 9.3 秒單幀與記憶體爆。已轉 A 線並建議換技術：觸控裝置不從 2D 畫布上傳遮罩來源、世界畫布降解析度。
+- 2026-11-29T20:26:51+08:00 使用者：不還原；早上 12:50 前 iPhone 正常；合約不擋換架構。ADR 0035（世界改由 WebGL 繪製，解除渲染函式庫與 WebGL 範圍禁令）、iOS 網路查證 docs/plans/ios-webgl-research.md、HANDOFF §2 第 0 點，main 1fa13e07 push。注意：未合併分支 perf/drape-hexclip 的 ADR 草稿也用 0035，之後要改號。新架構開案建議 21:00 週重設後開 Fable 工作階段做。
+- 2026-11-29T20:38:51+08:00 A iphone-stall 收工（指揮改成只交診斷）：fix/iphone-stall 尾端 538cbd66，未合併未推。模擬（DPR 3 觸控、CPU 4 倍、換場 3 次）：遮罩來源 ALPHA 上傳 4ffcd190 47 張／21.3 Mpx、每次換場 16 張 → 44468ce3 581 張／77.7 Mpx、每次換場 105 張，來源貼圖 20 → 58 MB；多的是特效零件畫布（S0＋S2）；地塊 stale 0。診斷 LightingDiag（?perf 計數＋localStorage 飛行記錄）。閘門 lint、test 1757、build 256.5 kB、knip、smoke、perf:guard、e2e play 過。還原 S3、S0＋S2 後的套用版在本機分支 fix/iphone-stall-on-revert（LightingPass 三處衝突已解）。試做修正留在 wip/iphone-stall-lite。WORKLOG EL。刪 LOCK
+- 2026-11-29T20:39:31+08:00 A 線收工：診斷版在 fix/iphone-stall（538cbd66，未合併；?perf 打光計數、localStorage 飛行記錄，預設行為不變，閘門全過）。模擬數字：線上比早上 ALPHA 上傳張數約 12 倍（581 對 47），多的是 VFXPartStore 零件畫布（S0+S2），每幀整張上傳反而早上較多；地塊快取正常。調度器 IGNORE_FRAME_MS 250 讓每幀都超過 250 ms 的手機永遠停在階層 0。主資料夾切回 main。
+- 2026-11-29T20:48:44+08:00 換班：前任主席 Opus 5.5 寫好 .agent/handoffs/session-018-chair.md 給 21:00 後的 Fable 工作階段（第一件事：新架構開案書＋iPhone 實機試作）。沒有 LOCK、HEAVY；主資料夾在 main 1fa13e07。

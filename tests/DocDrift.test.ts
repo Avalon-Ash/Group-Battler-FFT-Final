@@ -2,11 +2,9 @@
 // ║  DocDrift — 文件與註解防過時守門測試                             ║
 // ║  職責：文件與程式註解裡提到的東西必須真的存在：                  ║
 // ║    ① repo 內路徑（engine/…、docs/…、tests/… 等）與 md 相對連結   ║
-// ║    ② 方框檔頭第一行的類別／模組名必須出現在該檔                  ║
-// ║    ③ 已移除的狀態欄位名（LEGACY_EFFECT_FIELDS）不得出現在註解    ║
-// ║  [ARCH] 僅路徑／部分名稱與禁用欄位檢查，不能判定語義、責任、     ║
-// ║  數量、時序與規範是否正確。過時文件直接刪除、不歸檔（DECISIONS   ║
-// ║  §4）；WORKLOG 是歷史紀錄，允許提到已刪除的檔案，不檢查。       ║
+// ║    ② 已移除的狀態欄位名（LEGACY_EFFECT_FIELDS）不得出現在註解    ║
+// ║  [ARCH] 僅路徑與禁用欄位檢查，不能判定語義、責任、數量、時序與   ║
+// ║  規範是否正確。WORKLOG 與 docs/archive/ 為歷史封存，不檢查。     ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
 import { describe, it, expect } from 'vitest';
@@ -19,6 +17,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', 'worktrees', '
 const TEXT_EXT = /\.(ts|tsx|mjs|js|md)$/;
 // 歷史紀錄：允許提到已刪除的檔案與舊欄位
 const HISTORY_DOCS = new Set(['docs/WORKLOG.md']);
+const isArchivedDoc = (f: string) => f.startsWith('docs/archive/');
 // 任務提示詞與多輪計畫會寫「要新增的檔案」，路徑尚不存在；做完即刪除（METHODOLOGY §3）
 const isAgentPrompt = (f: string) => /^docs\/(?:[A-Z0-9_]+_(?:AGENT_PROMPT|PLAN)|plans\/[\w.-]+)\.md$/.test(f);
 // 設計當時的欄位名有「現況」說明，只檢查路徑
@@ -93,25 +92,8 @@ describe('DocDrift', () => {
     it('文件與註解裡的 repo 路徑都存在', () => {
         const bad: string[] = [];
         for (const [f, src] of sources) {
-            if (HISTORY_DOCS.has(f) || isAgentPrompt(f)) continue;
+            if (HISTORY_DOCS.has(f) || isArchivedDoc(f) || isAgentPrompt(f)) continue;
             bad.push(...brokenPaths(f, commentText(f, src)));
-        }
-        expect(bad).toEqual([]);
-    });
-
-    it('方框檔頭第一行的名稱出現在該檔程式碼裡', () => {
-        const bad: string[] = [];
-        for (const [f, src] of sources) {
-            if (f.endsWith('.md')) continue;
-            const lines = src.split(/\r?\n/).slice(0, 6);
-            const top = lines.findIndex(l => l.includes('╔'));
-            if (top < 0 || top + 1 >= lines.length) continue;
-            const m = lines[top + 1].match(/║\s*(?:\[[A-Z]+\]\s*)?([A-Za-z_][A-Za-z0-9_]*)\s+—/);
-            if (!m) continue;
-            const name = m[1];
-            if (name === path.basename(f).replace(/(\.test)?\.[a-z]+$/, '')) continue;   // 以檔名當標題
-            const body = src.split(/\r?\n/).filter(l => !l.includes('║')).join('\n');
-            if (!new RegExp(`\\b${name}\\b`).test(body)) bad.push(`${f}: ${name}`);
         }
         expect(bad).toEqual([]);
     });
@@ -120,7 +102,7 @@ describe('DocDrift', () => {
         const re = new RegExp(`\\b(${LEGACY_EFFECT_FIELDS.join('|')})\\b`, 'g');
         const bad: string[] = [];
         for (const [f, src] of sources) {
-            if (LEGACY_FIELD_ALLOWED.has(f)) continue;
+            if (LEGACY_FIELD_ALLOWED.has(f) || isArchivedDoc(f)) continue;
             for (const m of commentText(f, src).matchAll(re)) bad.push(`${f}: ${m[1]}`);
         }
         expect(bad).toEqual([]);

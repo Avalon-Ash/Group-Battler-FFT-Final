@@ -1,0 +1,624 @@
+diff --git a/constants/render3d.ts b/constants/render3d.ts
+index 76a87d24..0a3c1fd1 100644
+--- a/constants/render3d.ts
++++ b/constants/render3d.ts
+@@ -213,6 +213,10 @@ export interface R3dBiome {
+     cliffAo: number;
+     /** 熔岩的裂紋發光：裂紋中線自己發的光（顏色含強度，黑色＝不發光）；要壓在格線亮邊以下，免得格內裂紋被讀成格界 */
+     crackGlow: number;
++    /** 障礙物的投影替身（ObstacleShadows）高度倍率：0＝不投影，1＝照 manifest 的高度 */
++    obstacleCast: number;
++    /** 障礙物的受光色（畫家橋的障礙物段乘上它；白色＝照原圖） */
++    obstacleTint: number;
+ }
+ 
+ /**
+@@ -233,7 +237,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
+         tilePattern: 0x7a84d0, patScale: 1.4, patAmp: 0.7, patCells: 0.5, patGrain: 0.08,
+         tileRim: 0x6f8cff, rimGlow: 0.32,
+         topJitter: 0.1,
+-        sideFloor: 0x101330, shadowFloor: 0x666f95, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000,
++        sideFloor: 0x101330, shadowFloor: 0x666f95, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleCast: 0, obstacleTint: 0xffffff,
+     },
+     FOREST: {
+         background: 0x08120f,
+@@ -246,7 +250,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
+         tilePattern: 0x6e9a5a, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
+         tileRim: 0x86b070, rimGlow: 0.14,
+         topJitter: 0.12,
+-        sideFloor: 0x121c18, shadowFloor: 0x637a86, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000,
++        sideFloor: 0x121c18, shadowFloor: 0x637a86, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleCast: 0, obstacleTint: 0xffffff,
+     },
+     ICE: {
+         background: 0x06101e,
+@@ -259,7 +263,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
+         tilePattern: 0x6c8dba, patScale: 1.2, patAmp: 0.6, patCells: 0.7, patGrain: 0.05,
+         tileRim: 0xbfe0ff, rimGlow: 0.1,
+         topJitter: 0.08,
+-        sideFloor: 0x0d1a38, shadowFloor: 0x5b7599, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000,
++        sideFloor: 0x0d1a38, shadowFloor: 0x5b7599, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleCast: 0, obstacleTint: 0xffffff,
+     },
+     MAGMA: {
+         background: 0x100505,
+@@ -272,7 +276,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
+         tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
+         tileRim: 0xff6a1e, rimGlow: 0.3,
+         topJitter: 0.12,
+-        sideFloor: 0x230f16, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x440f04,
++        sideFloor: 0x230f16, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x440f04, obstacleCast: 0, obstacleTint: 0xffffff,
+     },
+     DESERT: {
+         background: 0x120d09,
+@@ -285,10 +289,20 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
+         tilePattern: 0x887552, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.25,
+         tileRim: 0xd8b27c, rimGlow: 0.12,
+         topJitter: 0.1,
+-        sideFloor: 0x261c17, shadowFloor: 0x5e6682, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000,
++        sideFloor: 0x261c17, shadowFloor: 0x5e6682, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleCast: 1, obstacleTint: 0xa89a90,
+     },
+ };
+ 
++/** 障礙物的投影替身（engine/render3d/scene/ObstacleShadows；只進陰影圖） */
++export const R3D_OBSTACLE = {
++    /** 上緣半徑÷底半徑、底半徑÷（圖寬的一半）、邊數 */
++    CAST_TOP_RATIO: 0.35,
++    CAST_RADIUS_RATIO: 0.75,
++    CAST_SIDES: 6,
++    /** 一開始配幾個；不夠就加倍重建 */
++    CAST_CAPACITY: 64,
++} as const;
++
+ /** 線性霧的範圍（場景單位，沿視線；0＝畫面中心對到的地面點）。正交相機下指數霧會整片蓋掉，所以用線性 */
+ export const R3D_FOG = {
+     /** 從畫面中心往後這麼遠開始有霧 */
+diff --git a/engine/render3d/Render3D.ts b/engine/render3d/Render3D.ts
+index d7132862..02cfeffa 100644
+--- a/engine/render3d/Render3D.ts
++++ b/engine/render3d/Render3D.ts
+@@ -46,6 +46,8 @@
+ // ║  有輪廓時每幀傳入畫布 CSS 寬高，粗細和緩衝大小無關。         ║
+ // ║  [ARCH] 外觀（背景、霧、光、曝光、地塊配色）只由 BiomeLook  ║
+ // ║  照 engine.currentScene.textureType 套用。                 ║
++// ║  [ARCH] 障礙物的投影替身（ObstacleShadows）每幀讀 worldOps，║
++// ║  只進陰影圖（§15）；受光色與投影倍率由 BiomeLook 送。      ║
+ // ╚══════════════════════════════════════════════════════════╝
+ 
+ import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
+@@ -75,6 +77,7 @@ import { LoadScheduler } from './loading/LoadScheduler';
+ import { warmupShaders } from './loading/ShaderWarmup';
+ import { settleWithTimeout, type WorldGateReport } from './loading/WorldGate';
+ import { TerrainMesh } from './scene/terrain/TerrainMesh';
++import { ObstacleShadows } from './scene/ObstacleShadows';
+ import { RevealZones, type RevealInput } from './scene/units/RevealZones';
+ import { UnitBatches } from './scene/units/UnitBatches';
+ import { UnitLayer, type UnitLayerInfo } from './scene/units/UnitLayer';
+@@ -172,6 +175,7 @@ export class Render3D {
+     private readonly camera = new OrthographicCamera();
+     private readonly lighting = new SceneLighting();
+     private readonly terrain = new TerrainMesh();
++    private readonly obstacleShadows = new ObstacleShadows();
+     private readonly unitModels: UnitModelStore;
+     private readonly units: UnitLayer;
+     private readonly unitBatches = new UnitBatches();
+@@ -271,10 +275,10 @@ export class Render3D {
+         this.unbindPartRelease = vfxPartStore.onRelease((c) => this.bridgeTextures.release(c));
+         this.updateSourceScale(getRenderDpr());
+         this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal);
+-        this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend });
++        this.biomeLook = new BiomeLook({ scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend, obstacles: { setLook: (look) => { this.bridge.setLook(look); this.obstacleShadows.setLook(look); } } });
+         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
+         this.markers.renderOrder = 1;
+-        this.scene.add(this.lighting.group, this.terrain.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
++        this.scene.add(this.lighting.group, this.terrain.group, this.obstacleShadows.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
+         // 世界矩陣更新完、還沒收集要畫的物件的那一刻：骨頭的矩陣是這一幀的
+         this.scene.onBeforeRender = () => this.unitBatches.sync(this.units);
+         this.bridgeCapture.setHazardMode(readHazardDirectMode(typeof location === 'undefined' ? '' : location.search));
+@@ -299,6 +303,7 @@ export class Render3D {
+         this.bridge.dispose();
+         this.bridgeTextures.dispose();
+         this.terrain.dispose();
++        this.obstacleShadows.dispose();
+         this.trails.dispose();
+         this.units.dispose();
+         this.unitBatches.dispose();
+@@ -338,6 +343,7 @@ export class Render3D {
+                 backend: this.backend,
+                 lighting: this.lighting,
+                 terrain: this.terrain,
++                obstacleShadows: this.obstacleShadows,
+                 bridge: this.bridge,
+                 trails: this.trails,
+                 unitBatches: this.unitBatches,
+@@ -419,6 +425,7 @@ export class Render3D {
+         const tiles = renderer.tactical.gridCache;
+         tiles.ensure(engine);
+         this.terrain.sync(pipeline.worldOps, engine.mapConfig, tiles.tileList);
++        this.obstacleShadows.sync(pipeline.worldOps);
+         this.reveal.begin();
+         this.revealInput.centerX = center.x;
+         this.revealInput.centerY = center.y;
+diff --git a/engine/render3d/bridge/BridgeLayer.ts b/engine/render3d/bridge/BridgeLayer.ts
+index 2b49a966..f1186406 100644
+--- a/engine/render3d/bridge/BridgeLayer.ts
++++ b/engine/render3d/bridge/BridgeLayer.ts
+@@ -21,7 +21,8 @@
+ // ║  片段局部淡出（RevealZones，著色器 bridgeShader）；淡出用    ║
+ // ║  uniform 做，不多切段、不多一次繪製；淡出到門檻以下的片段    ║
+ // ║  整個丟掉，深度與模板也讓出來，後面的單位才不被它擋。        ║
+-// ║  [ARCH] 不受光、不吃霧、不做色調映射（後製那一級做）；     ║
++// ║  [ARCH] 不受光（障礙物段只乘群系表 obstacleTint）、不吃霧、 ║
++// ║  不做色調映射（後製那一級做）；                            ║
+ // ║  輸出是線性色，進 HDR 場景緩衝。                           ║
+ // ║  [ARCH] 材質與 group 重用：每幀不建立新的材質或陣列，      ║
+ // ║  段數超過以前的最大值才多建。著色器暖機由 createWarmup 涵蓋 ║
+@@ -32,6 +33,7 @@ import {
+     AlwaysStencilFunc,
+     BufferAttribute,
+     BufferGeometry,
++    Color,
+     CustomBlending,
+     DoubleSide,
+     Group,
+@@ -45,6 +47,7 @@ import {
+ } from 'three';
+ import { R3D_BRIDGE, R3D_STENCIL, R3D_UNIT } from '../../../constants/render3d';
+ import type { BridgeFrame } from '../../renderers/bridge/BridgeFrame';
++import type { LookState } from '../lighting/BiomeLook';
+ import { RevealZones } from '../scene/units/RevealZones';
+ import { WorldSpace } from '../WorldSpace';
+ import { BRIDGE_CLIP_ATTRS, BridgeGeometry } from './BridgeGeometry';
+@@ -86,6 +89,9 @@ const REVEAL_MIN_OPACITY = R3D_BRIDGE.OBSTACLE_ALPHA_CUT * R3D_UNIT.REVEAL_MIN_O
+ /** 障礙物要比單位的地面線近多少才算擋在它前面（場景單位）：一個身體的厚度，同單位身上前層往前推的距離 */
+ const REVEAL_FRONT_MARGIN = WorldSpace.groundLength(R3D_BRIDGE.UNIT_DEPTH_PX);
+ 
++/** 障礙物以外的段不染色 */
++const UNTINTED = new Color(1, 1, 1);
++
+ interface GeometryGroup {
+     start: number;
+     count: number;
+@@ -101,6 +107,7 @@ function createBridgeMaterial(zones: RevealZones): ShaderMaterial {
+             maps: { value: new Array<Texture | null>(R3D_BRIDGE.BATCH_TEXTURES).fill(null) },
+             addGain: { value: R3D_BRIDGE.ADD_GAIN },
+             alphaCut: { value: 0 },
++            runTint: { value: new Color(1, 1, 1) },
+             // 淡出的範圍與地面線直接用 RevealZones 的陣列（同一份參照，UnitLayer 每幀寫、這裡不複製）
+             revealCount: { value: 0 },
+             revealZones: { value: zones.ellipses },
+@@ -149,6 +156,7 @@ export class BridgeLayer {
+     private readonly materials: ShaderMaterial[] = [];
+     private readonly groupPool: GeometryGroup[] = [];
+     private readonly quadMesh: Mesh;
++    private readonly obstacleTint = new Color(1, 1, 1);
+     private readonly stats: BridgeLayerInfo = {
+         quads: 0,
+         runs: 0,
+@@ -173,6 +181,11 @@ export class BridgeLayer {
+         return this.quadMesh;
+     }
+ 
++    /** 障礙物段的受光色（群系表 obstacleTint，BiomeLook 內插好的值） */
++    public setLook(look: LookState): void {
++        this.obstacleTint.copy(look.obstacleTint);
++    }
++
+     /** 畫的第 i 筆是紀錄的第幾筆（BridgeGeometry.drawOrder；量測探針讀） */
+     public drawOrder(): Uint32Array {
+         return this.geom.drawOrder();
+@@ -221,6 +234,7 @@ export class BridgeLayer {
+             const maps = mat.uniforms.maps.value as (Texture | null)[];
+             for (let k = 0; k < maps.length; k++) maps[k] = k < run.imageCount ? this.textures.get(run.images[k]) : null;
+             // 局部淡出只在障礙物那幾段（單位被它們擋住才需要露出來）
++            (mat.uniforms.runTint.value as Color).copy(writesDepth ? this.obstacleTint : UNTINTED);
+             mat.uniforms.revealCount.value = writesDepth ? this.reveal.count : 0;
+         }
+ 
+diff --git a/engine/render3d/bridge/bridgeShader.ts b/engine/render3d/bridge/bridgeShader.ts
+index 201d10fb..04b7a0a1 100644
+--- a/engine/render3d/bridge/bridgeShader.ts
++++ b/engine/render3d/bridge/bridgeShader.ts
+@@ -75,6 +75,8 @@ export const BRIDGE_FRAGMENT_SHADER = /* glsl */ `
+ uniform sampler2D maps[BATCH_TEXTURES];
+ // 加法那一筆的顏色增益
+ uniform float addGain;
++// 這一段的受光色（障礙物＝群系表 obstacleTint；其他段白色）
++uniform vec3 runTint;
+ // 大於 0＝這一段寫深度：不透明度低於它的片段丟掉（不畫、不寫深度、不寫模板）
+ uniform float alphaCut;
+ // 局部淡出：這一幀有幾個單位的頭肩橢圓（0＝這一段不淡出）、每個橢圓（xy 中心、zw 半寬半高，2D 世界 px）、
+@@ -120,6 +122,6 @@ void main() {
+     float alpha = t.a * vColor.a * coverage * fade;
+     if (alpha < alphaCut) discard;
+     bool add = vTag.y == 1;
+-    gl_FragColor = vec4(t.rgb * vColor.rgb * vColor.a * (add ? addGain : 1.0), add ? 0.0 : t.a * vColor.a) * coverage * fade;
++    gl_FragColor = vec4(t.rgb * vColor.rgb * runTint * vColor.a * (add ? addGain : 1.0), add ? 0.0 : t.a * vColor.a) * coverage * fade;
+ }
+ `;
+diff --git a/engine/render3d/lighting/BiomeLook.ts b/engine/render3d/lighting/BiomeLook.ts
+index e6d7a137..dc56bbad 100644
+--- a/engine/render3d/lighting/BiomeLook.ts
++++ b/engine/render3d/lighting/BiomeLook.ts
+@@ -2,7 +2,8 @@
+ // ║  BiomeLook — 群系表唯一的套用點（開案書 §4.4）             ║
+ // ║  職責：照目前的地形（SceneTheme.textureType）把群系表的    ║
+ // ║        一列套到背景、霧、三盞光、曝光、地塊配色（含頂面圖樣、    ║
+-// ║        側面地層色、側面與頂面的保底光色）；換地形時        ║
++// ║        側面地層色、側面與頂面的保底光色）、障礙物的受光色  ║
++// ║        與投影倍率（BridgeLayer、ObstacleShadows）；換地形時║
+ // ║        整組一起內插（R3D_BIOME_PARAM.BLEND_S）；第一次、   ║
+ // ║        以及轉場中換的（黑幕蓋著，看不到舊的樣子）直接套用。║
+ // ║  上游：constants/render3d.ts 的 R3D_BIOMES（唯一來源）。   ║
+@@ -21,8 +22,8 @@ import { WorldSpace } from '../WorldSpace';
+ type BiomeKey = SceneTheme['textureType'];
+ 
+ /** 群系表的欄位分兩類（顏色、數值）；加欄位要加進其中一張，tests/Render3DBiome 會檢查沒有漏 */
+-const COLOR_KEYS = ['background', 'hemiSky', 'hemiGround', 'sunColor', 'fillColor', 'fogColor', 'tileTop', 'tileSide', 'tileSideMid', 'tileSideLow', 'tilePattern', 'tileRim', 'sideFloor', 'shadowFloor', 'frostColor', 'crackGlow'] as const;
+-const NUMBER_KEYS = ['hemiIntensity', 'sunIntensity', 'fillIntensity', 'fogFar', 'exposure', 'topJitter', 'rimGlow', 'patScale', 'patAmp', 'patCells', 'patGrain', 'frostSide', 'frostPatch', 'frostLip', 'cliffLip', 'cliffAo'] as const;
++const COLOR_KEYS = ['background', 'hemiSky', 'hemiGround', 'sunColor', 'fillColor', 'fogColor', 'tileTop', 'tileSide', 'tileSideMid', 'tileSideLow', 'tilePattern', 'tileRim', 'sideFloor', 'shadowFloor', 'frostColor', 'crackGlow', 'obstacleTint'] as const;
++const NUMBER_KEYS = ['hemiIntensity', 'sunIntensity', 'fillIntensity', 'fogFar', 'exposure', 'topJitter', 'rimGlow', 'patScale', 'patAmp', 'patCells', 'patGrain', 'frostSide', 'frostPatch', 'frostLip', 'cliffLip', 'cliffAo', 'obstacleCast'] as const;
+ type ColorKey = typeof COLOR_KEYS[number];
+ type NumberKey = typeof NUMBER_KEYS[number];
+ 
+@@ -34,6 +35,7 @@ export interface LookTargets {
+     scene: Scene;
+     lighting: { setLook(look: LookState): void };
+     terrain: { setLook(look: LookState): void };
++    obstacles: { setLook(look: LookState): void };
+     backend: { setExposure(exposure: number): void };
+ }
+ 
+@@ -106,6 +108,7 @@ export class BiomeLook {
+         this.targets.scene.fog = foggy ? this.fog : null;
+         this.targets.lighting.setLook(look);
+         this.targets.terrain.setLook(look);
++        this.targets.obstacles.setLook(look);
+         this.targets.backend.setExposure(look.exposure);
+     }
+ }
+diff --git a/engine/render3d/loading/ShaderWarmup.ts b/engine/render3d/loading/ShaderWarmup.ts
+index 01204da0..244361e5 100644
+--- a/engine/render3d/loading/ShaderWarmup.ts
++++ b/engine/render3d/loading/ShaderWarmup.ts
+@@ -5,6 +5,7 @@
+ // ║        透明與透明（出生／屍體淡出）卡通材質與骨架陰影、    ║
+ // ║        單位剪影（UnitXray）、主角輪廓（UnitOutline，§15）、 ║
+ // ║        單位合批（UnitBatches）、衝刺拖曳光（UnitTrail）、  ║
++// ║        障礙物投影替身（ObstacleShadows）、                 ║
+ // ║        畫家橋各種混合與寫深度段（BridgeLayer）、對位標記球 ║
+ // ║        以及後製合成鏈（泛光與色調映射）。                  ║
+ // ║  上游：Render3D.preload() 在必備清單結算後呼叫。           ║
+@@ -37,6 +38,7 @@ import type { TerrainMesh } from '../scene/terrain/TerrainMesh';
+ import type { UnitBatches } from '../scene/units/UnitBatches';
+ import { cloneUnitMaterial } from '../scene/units/UnitMaterial';
+ import type { UnitPrototype } from '../scene/units/UnitModelSource';
++import type { ObstacleShadows } from '../scene/ObstacleShadows';
+ import { UnitOutline } from '../scene/units/UnitOutline';
+ import type { UnitTrail } from '../scene/units/UnitTrail';
+ import { addXrayMeshes, createXrayMaterial } from '../scene/units/UnitXray';
+@@ -60,6 +62,7 @@ export interface ShaderWarmupInputs {
+     readonly backend: Backend;
+     readonly lighting: SceneLighting;
+     readonly terrain: TerrainMesh;
++    readonly obstacleShadows: ObstacleShadows;
+     readonly bridge: BridgeLayer;
+     readonly trails: UnitTrail;
+     readonly unitBatches: UnitBatches;
+@@ -105,7 +108,7 @@ function disposeSkeletons(root: Object3D): void {
+ 
+ /** 預編譯新渲染器戰鬥中會用到的全部著色器 program；回傳釋放保留材質的函式（於 Render3D.dispose 呼叫） */
+ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => void> {
+-    const { scene, camera, backend, lighting, terrain, bridge, trails, unitBatches, prototypes, markerGeometry, markerMaterial, hasDrawnFrame } = inputs;
++    const { scene, camera, backend, lighting, terrain, obstacleShadows, bridge, trails, unitBatches, prototypes, markerGeometry, markerMaterial, hasDrawnFrame } = inputs;
+ 
+     const warmupGroup = new Group();
+     warmupGroup.position.set(0, WARMUP_OFFSCREEN_Y, 0);
+@@ -147,15 +150,18 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
+ 
+         // 1. 平行編譯暫時群組（以 targetScene＝scene 的燈光與霧狀態）與場景中的地塊材質
+         const restoreTerrainCompile = terrain.prepareWarmup();
++        const restoreObstacles = obstacleShadows.prepareWarmup();
+         try {
+             await backend.compileAsync(scene, camera, warmupGroup);
+             await backend.compileAsync(scene, camera);
+         } finally {
+             restoreTerrainCompile();
++            restoreObstacles();
+         }
+ 
+         // 2. 同一個同步回合內跑一次陰影＋後製提交，編齊陰影深度著色器（InstancedMesh／SkinnedMesh）與後製泛光／色調映射
+         const restoreTerrainRender = terrain.prepareWarmup();
++        const restoreObstaclesRender = obstacleShadows.prepareWarmup();
+         lighting.fitTo(terrain.center, Math.max(WARMUP_LIGHT_MIN_RADIUS, terrain.radius));
+         scene.add(warmupGroup);
+         try {
+@@ -168,6 +174,7 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
+         } finally {
+             scene.remove(warmupGroup);
+             restoreTerrainRender();
++            restoreObstaclesRender();
+         }
+         succeeded = true;
+     } finally {
+diff --git a/engine/render3d/scene/ObstacleShadows.ts b/engine/render3d/scene/ObstacleShadows.ts
+new file mode 100644
+index 00000000..e2dfae83
+--- /dev/null
++++ b/engine/render3d/scene/ObstacleShadows.ts
+@@ -0,0 +1,104 @@
++// ╔══════════════════════════════════════════════════════════╗
++// ║  ObstacleShadows — 障礙物的投影替身                        ║
++// ║  職責：障礙物是畫家橋的一張圖，不會投影。這裡在每個        ║
++// ║        OBSTACLE op 的腳下放一個看不見的錐柱，只進陰影圖。   ║
++// ║  上游：worldOps 的 OBSTACLE op（位置）、障礙物 manifest     ║
++// ║        （變體的高度與寬度）、群系表 obstacleCast（BiomeLook）║
++// ║  [ARCH] 主畫面不寫顏色與深度，所以不影響遮擋、排序與剪影。  ║
++// ║  [ARCH] 位置只經 WorldSpace.fromDrawn（RenderSpec §15）；    ║
++// ║  腳底和橋的障礙物錨點是同一點，跟著轉場與漂浮動。           ║
++// ║  [ARCH] obstacleCast 是 0 的地形整個不畫（連陰影圖都不進）。 ║
++// ╚══════════════════════════════════════════════════════════╝
++
++import { CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
++import { R3D_OBSTACLE } from '../../../constants/render3d';
++import { obstacleSpriteStore, obstacleVariant } from '../../renderers/grid/ObstacleSpriteStore';
++import { RenderOpType, type RenderOpsView } from '../../renderers/RenderList';
++import type { LookState } from '../lighting/BiomeLook';
++import { WorldSpace } from '../WorldSpace';
++
++export class ObstacleShadows {
++    /** 掛進場景的群組 */
++    public readonly group = new Group();
++    private mesh: InstancedMesh;
++    private readonly geometry: CylinderGeometry;
++    private readonly material = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false });
++    private cast = 0;
++    private readonly position = new Vector3();
++    private readonly scale = new Vector3();
++    private readonly rotation = new Quaternion();
++    private readonly matrix = new Matrix4();
++
++    constructor() {
++        // 底在 0、高 1、底半徑 1；上窄下寬，和岩柱的剪影同形
++        this.geometry = new CylinderGeometry(R3D_OBSTACLE.CAST_TOP_RATIO, 1, 1, R3D_OBSTACLE.CAST_SIDES);
++        this.geometry.translate(0, 0.5, 0);
++        this.mesh = this.build(R3D_OBSTACLE.CAST_CAPACITY);
++        this.group.add(this.mesh);
++    }
++
++    public setLook(look: LookState): void {
++        this.cast = look.obstacleCast;
++    }
++
++    /** 照這一幀的 op 重填；maxCount 不夠才重建 */
++    public sync(view: RenderOpsView): void {
++        const manifest = obstacleSpriteStore.getManifest();
++        let n = 0;
++        if (this.cast > 0 && manifest) {
++            for (let i = 0; i < view.count; i++) {
++                const op = view.ops[i];
++                if (op.type !== RenderOpType.OBSTACLE) continue;
++                const def = manifest.types[op.ttype];
++                if (!def) continue;
++                const v = def.variants[obstacleVariant(op.tq, op.tr, def.variants.length)];
++                if (n === this.mesh.instanceMatrix.count) this.grow();
++                WorldSpace.fromDrawn(op.tx, op.y, op.ty, this.position);
++                const radius = (v.w / 2 / manifest.pxPerHex) * R3D_OBSTACLE.CAST_RADIUS_RATIO;
++                this.scale.set(radius, v.heightHex * this.cast, radius);
++                this.mesh.setMatrixAt(n++, this.matrix.compose(this.position, this.rotation, this.scale));
++            }
++        }
++        this.mesh.count = n;
++        this.mesh.visible = n > 0;
++        if (n > 0) this.mesh.instanceMatrix.needsUpdate = true;
++    }
++
++    /** 著色器暖機：讓替身進場景一次，還原函式收回 */
++    public prepareWarmup(): () => void {
++        const { count, visible } = this.mesh;
++        this.mesh.count = 1;
++        this.mesh.visible = true;
++        return () => {
++            this.mesh.count = count;
++            this.mesh.visible = visible;
++        };
++    }
++
++    public dispose(): void {
++        this.mesh.removeFromParent();
++        this.mesh.dispose();
++        this.geometry.dispose();
++        this.material.dispose();
++    }
++
++    private build(capacity: number): InstancedMesh {
++        const mesh = new InstancedMesh(this.geometry, this.material, capacity);
++        mesh.instanceMatrix.setUsage(DynamicDrawUsage);
++        mesh.castShadow = true;
++        mesh.frustumCulled = false;
++        mesh.count = 0;
++        mesh.visible = false;
++        return mesh;
++    }
++
++    private grow(): void {
++        const old = this.mesh;
++        const next = this.build(old.instanceMatrix.count * 2);
++        next.instanceMatrix.array.set(old.instanceMatrix.array);
++        this.group.remove(old);
++        this.group.add(next);
++        old.dispose();
++        this.mesh = next;
++    }
++}
+diff --git a/engine/renderers/RenderSpec.ts b/engine/renderers/RenderSpec.ts
+index afb1e98d..125aa4b4 100644
+--- a/engine/renderers/RenderSpec.ts
++++ b/engine/renderers/RenderSpec.ts
+@@ -10,6 +10,7 @@
+ // [ARCH] §15: occlusion silhouette in the new renderer (UnitXray): reversed depth test + stencil, tinted with the unit's faction colour; only OBSTACLE OVER bridge runs write depth; brightness/colour only, never position, height or order.
+ // [ARCH] §15：主角輪廓用獨立模板位元，在剪影後畫。外擴只用投影後的 CSS 像素。
+ // [ARCH] §15: obstacle local fade (RevealZones + bridgeShader): obstacle fragments inside a unit's head/shoulder ellipse and nearer than the unit's ground line fade, below R3D_BRIDGE.OBSTACLE_ALPHA_CUT they are dropped (depth and stencil yield); opacity/depth only, never position, height or order.
++// [ARCH] §15: obstacle shadow stand-ins (ObstacleShadows) go only into the shadow map; feet = WorldSpace.fromDrawn of the OBSTACLE op. Obstacle bridge runs are multiplied by the biome's obstacleTint (colour only).
+ // [ARCH] §15: unit material (UnitMaterial) multiplies baked vertex occlusion (COLOR_0.r) into the lit result and adds a rim light; brightness only, never position, height or order.
+ // ║  RenderSpec — 渲染座標協議 SSOT（層序、排序鍵、座標、錨點）║
+ // ║  職責：記錄所有「位置／高度／排序／發射點」規則的唯一文件 ║
+@@ -350,6 +351,7 @@ export class RenderSpec {
+         s += "3D 那一側（engine/render3d/bridge）只吃紀錄：貼地的角＝WorldSpace.fromGroundPlane(x, 繪製 Y, planeY)，planeY＝所屬地面的高度；直立的角＝WorldSpace.fromUprightPlane(x, 繪製 Y, planeY, 推移)，\n";
+         s += "planeY＝所屬 op 的排序鍵（op.y ＋ op.sortBias，§2 的鍵在這裡變成鉛直面站的那條地面線）。兩者投回螢幕都是 (x, 繪製 Y)：planeY 與推移只決定深度，不決定位置。\n";
+         s += "平面是明確標記不照形狀猜：drawPart 的 ground（engine/renderers/bridge/PlaneMark）蓋過段的預設（BRIDGE_SEGMENT_PLANE）。四邊形做深度測試，彼此的先後＝紀錄的順序＝RenderList 的順序（K3）；只有障礙物（OBSTACLE 段）的不透明度混合（OVER）那幾段寫深度（片段不透明度 < R3D_BRIDGE.OBSTACLE_ALPHA_CUT 丟掉），其餘段（含障礙物的加法疊層）都不寫（BridgeGeometry 的 bridgeWritesDepth，寫不寫也是切段的條件之一）。障礙物寫深度是為了讓單位被它擋住的部分有深度可比（單位的剪影）；它之後才畫的透明四邊形（特效、棋座）因此被擋在它後面，和它們的直立面位置一致。\n";
++        s += "障礙物的受光色與投影：寫深度的障礙物段乘群系表的 obstacleTint（BridgeLayer.setLook；其他段乘白色），只改顏色。投影由 ObstacleShadows 的替身錐柱負責：每個 OBSTACLE op 一根，腳底＝WorldSpace.fromDrawn(op.tx, op.y, op.ty)，寬高讀障礙物 manifest 的變體，高度再乘 obstacleCast（0＝整個不畫）。替身不寫顏色與深度，只進陰影圖，不影響遮擋、排序與剪影。障礙物圖被局部淡出時影子不淡出。兩個值由 BiomeLook 內插，目前只有沙漠有值。驗收：tests/Render3DObstacles.test.ts、tests/Render3DBridge.test.ts。\n";
+         s += "- 貼地鋪設與懸空平面（DRAPE 段，engine/renderers/bridge/BridgeDrape）：GroundDrapeLayer 的每個成員每幀只在記錄畫布上畫一次（原點＝成員中心），不合成離屏圖、不讀三色層。\n";
+         s += "  貼頂面的成員：對每個蓋到的 TERRAIN op（掉落中的不畫；接在格線標示之後）複製紀錄，位置加 (成員 x, 成員足跡 Y − planeY)，plane＝GROUND、planeY＝op.y −（op.ty − op.th），裁成那一格頂面的六角（writeDrapeHexClip，半徑 DRAPE_HEX_RADIUS）。\n";
+         s += "  懸空平面（詠唱環）：整個成員在施法者腳下那格的 TERRAIN op 記一次（那格這一幀沒有 op 就在最後補），planeY＝planeZ、不裁切；被較高的地塊與單位擋住交給深度測試，AURA op 不補畫環的前半。\n";
+diff --git a/tests/Render3DBiome.test.ts b/tests/Render3DBiome.test.ts
+index 46951fe8..8de7c06a 100644
+--- a/tests/Render3DBiome.test.ts
++++ b/tests/Render3DBiome.test.ts
+@@ -17,6 +17,7 @@ function harness() {
+         scene,
+         lighting: { setLook: (l) => { sent.lighting = l; } },
+         terrain: { setLook: (l) => { sent.terrain = l; } },
++        obstacles: { setLook: () => undefined },
+         backend: { setExposure: (e) => { sent.exposure = e; } },
+     });
+     return { scene, sent, look };
+diff --git a/tests/Render3DBridge.test.ts b/tests/Render3DBridge.test.ts
+index 7f5d362f..9baef298 100644
+--- a/tests/Render3DBridge.test.ts
++++ b/tests/Render3DBridge.test.ts
+@@ -4,12 +4,13 @@
+ //   BridgeLayer：每一段一個 group 與材質（一組貼圖、混合），先後＝紀錄的順序。
+ import { describe, it, expect } from 'vitest';
+ import {
+-    ClampToEdgeWrapping, CustomBlending, LinearFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera,
++    ClampToEdgeWrapping, Color, CustomBlending, LinearFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera,
+     SRGBColorSpace, Vector3, type ShaderMaterial, type Texture,
+ } from 'three';
+ import { BridgeGeometry, uprightNudgePx } from '../engine/render3d/bridge/BridgeGeometry';
+ import { BridgeTextures } from '../engine/render3d/bridge/BridgeTextures';
+ import { BridgeLayer } from '../engine/render3d/bridge/BridgeLayer';
++import type { LookState } from '../engine/render3d/lighting/BiomeLook';
+ import { RevealZones } from '../engine/render3d/scene/units/RevealZones';
+ import { WorldSpace } from '../engine/render3d/WorldSpace';
+ import { BridgeBlend, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, type BridgeQuad } from '../engine/renderers/bridge/BridgeFrame';
+@@ -477,3 +478,20 @@ describe('BridgeLayer 的障礙物局部淡出（RevealZones）', () => {
+         expect(mats.map((m) => m.uniforms.revealCount.value)).toEqual([0, 0]);
+     });
+ });
++
++describe('BridgeLayer 的障礙物受光色（群系表 obstacleTint）', () => {
++    it('只有寫深度的障礙物段乘受光色，其他段是白色；材質重用時跟著段換', () => {
++        const l = new BridgeLayer(new BridgeTextures(() => { /* 不經 GL */ }));
++        l.setLook({ obstacleTint: new Color(0.5, 0.25, 0.125) } as LookState);
++        const tints = () => (l.mesh.material as ShaderMaterial[]).map((m) => (m.uniforms.runTint.value as Color).toArray());
++        const frame = new BridgeFrame();
++        add(frame, { image: IMG_A, segment: BridgeSegment.OBSTACLE, blend: BridgeBlend.OVER });
++        add(frame, { image: IMG_A, segment: BridgeSegment.VFX, blend: BridgeBlend.OVER });
++        l.sync(frame);
++        expect(tints()).toEqual([[0.5, 0.25, 0.125], [1, 1, 1]]);
++        const vfxOnly = new BridgeFrame();
++        add(vfxOnly, { image: IMG_A, segment: BridgeSegment.VFX, blend: BridgeBlend.OVER });
++        l.sync(vfxOnly);
++        expect(tints()[0]).toEqual([1, 1, 1]);
++    });
++});
+diff --git a/tests/Render3DObstacles.test.ts b/tests/Render3DObstacles.test.ts
+new file mode 100644
+index 00000000..fef4eb86
+--- /dev/null
++++ b/tests/Render3DObstacles.test.ts
+@@ -0,0 +1,95 @@
++// 障礙物在新渲染器的投影替身與受光色（RenderSpec §15）。不經 GL。
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { Color, Matrix4, Vector3, type InstancedMesh, type MeshBasicMaterial } from 'three';
++import { R3D_BIOMES, R3D_OBSTACLE } from '../constants/render3d';
++import type { LookState } from '../engine/render3d/lighting/BiomeLook';
++import { ObstacleShadows } from '../engine/render3d/scene/ObstacleShadows';
++import { WorldSpace } from '../engine/render3d/WorldSpace';
++import { obstacleSpriteStore } from '../engine/renderers/grid/ObstacleSpriteStore';
++import { RenderOpType, type RenderOpsView } from '../engine/renderers/RenderList';
++
++type Manifest = NonNullable<ReturnType<typeof obstacleSpriteStore.getManifest>>;
++const PX_PER_HEX = 100;
++const VARIANT = { w: 80, heightHex: 2.5 };
++const manifest = { pxPerHex: PX_PER_HEX, types: { ROCK: { variants: [VARIANT] } } } as unknown as Manifest;
++
++function view(count: number, type = RenderOpType.OBSTACLE, ttype = 'ROCK'): RenderOpsView {
++    const ops = Array.from({ length: count }, (_, i) => ({ type, ttype, tq: i, tr: 0, tx: i * 10, ty: 50, y: 70 }));
++    return { ops, count } as unknown as RenderOpsView;
++}
++const look = (cast: number, tint = 0xffffff): LookState => ({ obstacleCast: cast, obstacleTint: new Color(tint) }) as LookState;
++const meshOf = (s: ObstacleShadows) => s.group.children[0] as InstancedMesh;
++
++beforeEach(() => { vi.spyOn(obstacleSpriteStore, 'getManifest').mockReturnValue(manifest); });
++afterEach(() => { vi.restoreAllMocks(); });
++
++describe('ObstacleShadows', () => {
++    it('obstacleCast 是 0、還沒有 manifest、或沒有障礙物：整個不畫', () => {
++        const s = new ObstacleShadows();
++        s.setLook(look(0));
++        s.sync(view(3));
++        expect(meshOf(s).visible).toBe(false);
++        s.setLook(look(1));
++        s.sync(view(3, RenderOpType.TERRAIN));
++        s.sync(view(3, RenderOpType.OBSTACLE, 'UNKNOWN'));
++        expect(meshOf(s).visible).toBe(false);
++        vi.spyOn(obstacleSpriteStore, 'getManifest').mockReturnValue(null);
++        s.sync(view(3));
++        expect(meshOf(s).visible).toBe(false);
++        expect(meshOf(s).count).toBe(0);
++    });
++
++    it('只進陰影圖：投影、不寫顏色與深度', () => {
++        const mesh = meshOf(new ObstacleShadows());
++        const mat = mesh.material as MeshBasicMaterial;
++        expect([mesh.castShadow, mat.colorWrite, mat.depthWrite]).toEqual([true, false, false]);
++    });
++
++    it('腳底＝WorldSpace.fromDrawn(op.tx, op.y, op.ty)，高度＝manifest 的高度乘倍率', () => {
++        const s = new ObstacleShadows();
++        s.setLook(look(0.5));
++        s.sync(view(2));
++        expect(meshOf(s).count).toBe(2);
++        const m = new Matrix4();
++        meshOf(s).getMatrixAt(1, m);
++        const foot = new Vector3().setFromMatrixPosition(m);
++        const want = WorldSpace.fromDrawn(10, 70, 50, new Vector3());
++        expect(foot.distanceTo(want)).toBeLessThan(1e-5);
++        const scale = new Vector3().setFromMatrixScale(m);
++        expect(scale.y).toBeCloseTo(VARIANT.heightHex * 0.5, 5);
++        expect(scale.x).toBeCloseTo(VARIANT.w / 2 / PX_PER_HEX * R3D_OBSTACLE.CAST_RADIUS_RATIO, 5);
++    });
++
++    it('超過容量就加倍，前面填好的位置不掉', () => {
++        const s = new ObstacleShadows();
++        s.setLook(look(1));
++        const n = R3D_OBSTACLE.CAST_CAPACITY + 1;
++        s.sync(view(n));
++        expect(s.group.children.length).toBe(1);
++        expect(meshOf(s).count).toBe(n);
++        expect(meshOf(s).castShadow).toBe(true);
++        const m = new Matrix4();
++        for (const i of [0, n - 1]) {
++            meshOf(s).getMatrixAt(i, m);
++            const want = WorldSpace.fromDrawn(i * 10, 70, 50, new Vector3());
++            expect(new Vector3().setFromMatrixPosition(m).distanceTo(want)).toBeLessThan(1e-4);
++        }
++    });
++
++    it('暖機時放進場景，之後照原樣收回', () => {
++        const s = new ObstacleShadows();
++        const restore = s.prepareWarmup();
++        expect([meshOf(s).visible, meshOf(s).count]).toEqual([true, 1]);
++        restore();
++        expect([meshOf(s).visible, meshOf(s).count]).toEqual([false, 0]);
++    });
++});
++
++describe('障礙物的受光色', () => {
++    it('除了沙漠，其他地形是白色、不投影（畫面和沒有這項功能時一樣）', () => {
++        for (const [key, row] of Object.entries(R3D_BIOMES)) {
++            if (key === 'DESERT') continue;
++            expect([key, row.obstacleTint, row.obstacleCast]).toEqual([key, 0xffffff, 0]);
++        }
++    });
++});

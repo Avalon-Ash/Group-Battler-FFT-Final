@@ -10,10 +10,11 @@
 // ║  內層，2026-10-19 重新設計）、聖域紋章＝陣營 sigil、光點＝   ║
 // ║  glow、能量柱＝pillar。色階＝陣營×技能屬性                   ║
 // ║  （data/vfx/element_ramps.ts），不吃技能顏色字串。平面零件   ║
-// ║  先在地面旋轉再壓扁（drawPart scaleY＝ISO_SCALE_Y），與舊的   ║
+// ║  先在地面旋轉再壓扁（drawPart 的 ground 標記），與舊的       ║
 // ║  traceRotatedHex 同一個投影；混合模式固定 CAST_RING.BLEND，   ║
 // ║  鋪設的離屏貼回與施法者那格直接畫的結果一致。                 ║
-// ║  sprite 依（色階、陣營）快取，每幀零配置。                    ║
+// ║  sprite 依（色階、陣營）快取，普通施法環、奧義環、光點、     ║
+// ║  能量柱拆成各自第一次用到才取，每幀零配置。                   ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Agent } from "../../../game";
@@ -30,41 +31,88 @@ import { quantizeSize } from "../../vfxparts/PartSpec";
 /** 環所在平面離腳下地面的高度（螢幕 px）：與原本繪製位置相同（AURA 層偏移＋模型中心的一半） */
 const RING_LIFT = VisualMath.Z_LAYERS.AURA + AGENT_MODEL_CENTER_Z * ISO_SCALE_Y;
 
-interface AuraSprites {
+interface BasicRingSprites {
     ring: PartSprite; ringScale: number;
     inner: PartSprite; innerScale: number;
+}
+
+interface UltRingSprites {
     sanctum: PartSprite; sanctumScale: number;
     ultRing: PartSprite; ultRingScale: number;
     ultInner: PartSprite;
     core: PartSprite; coreScale: number;
-    mote: PartSprite; moteScale: number;
-    pillar: PartSprite;
 }
 
-const cache = new Map<VFXRampId, Array<AuraSprites | undefined>>();
+interface MoteSprite {
+    mote: PartSprite; moteScale: number;
+}
 
-function resolve(ramp: VFXRampId, team: Team): AuraSprites {
+interface AuraSlot {
+    basicRings?: BasicRingSprites;
+    ultRings?: UltRingSprites;
+    mote?: MoteSprite;
+    pillar?: PartSprite;
+}
+
+const cache = new Map<VFXRampId, Array<AuraSlot | undefined>>();
+
+function slotOf(ramp: VFXRampId, team: Team): AuraSlot {
     let entry = cache.get(ramp);
     if (!entry) { entry = []; cache.set(ramp, entry); }
-    const hit = entry[team];
-    if (hit) return hit;
+    let slot = entry[team];
+    if (!slot) { slot = {}; entry[team] = slot; }
+    return slot;
+}
+
+function resolveBasicRings(ramp: VFXRampId, team: Team): BasicRingSprites {
+    const slot = slotOf(ramp, team);
+    if (slot.basicRings) return slot.basicRings;
     const C = CAST_RING;
     const ringR = HEX_SIZE * C.BASE_SIZE;
+    const style = team === Team.BLUE ? 'LION' : 'ASH';
+    const s: BasicRingSprites = {
+        ring: vfxPartStore.get({ kind: 'magicCircle', radius: ringR, ramp, layer: 'outer', style, seed: team }), ringScale: ringR / quantizeSize(ringR),
+        inner: vfxPartStore.get({ kind: 'magicCircle', radius: ringR, ramp, layer: 'inner', style }), innerScale: ringR / quantizeSize(ringR),
+    };
+    slot.basicRings = s;
+    return s;
+}
+
+function resolveUltRings(ramp: VFXRampId, team: Team): UltRingSprites {
+    const slot = slotOf(ramp, team);
+    if (slot.ultRings) return slot.ultRings;
+    const C = CAST_RING;
     const ultR = HEX_SIZE * C.ULT_SIZE;
     const coreR = ultR * C.ULT_CORE_RATIO;
     const style = team === Team.BLUE ? 'LION' : 'ASH';
-    const s: AuraSprites = {
-        ring: vfxPartStore.get({ kind: 'magicCircle', radius: ringR, ramp, layer: 'outer', style, seed: team }), ringScale: ringR / quantizeSize(ringR),
-        inner: vfxPartStore.get({ kind: 'magicCircle', radius: ringR, ramp, layer: 'inner', style }), innerScale: ringR / quantizeSize(ringR),
+    const s: UltRingSprites = {
         sanctum: vfxPartStore.get({ kind: 'sigil', radius: ultR, emblem: ULT_SANCTUM_EMBLEM[team], ramp }), sanctumScale: ultR / quantizeSize(ultR),
         ultRing: vfxPartStore.get({ kind: 'magicCircle', radius: ultR, ramp, layer: 'outer', style, seed: team + 2 }), ultRingScale: ultR / quantizeSize(ultR),
         ultInner: vfxPartStore.get({ kind: 'magicCircle', radius: ultR, ramp, layer: 'inner', style }),
         core: vfxPartStore.get({ kind: 'glow', radius: coreR, ramp }), coreScale: coreR / quantizeSize(coreR),
-        mote: vfxPartStore.get({ kind: 'glow', radius: C.MOTE_RADIUS, ramp, hard: true }), moteScale: C.MOTE_RADIUS / quantizeSize(C.MOTE_RADIUS),
-        pillar: vfxPartStore.get({ kind: 'pillar', width: C.ULT_PILLAR_W, height: C.ULT_PILLAR_H, ramp }),
     };
-    entry[team] = s;
+    slot.ultRings = s;
     return s;
+}
+
+function resolveMote(ramp: VFXRampId, team: Team): MoteSprite {
+    const slot = slotOf(ramp, team);
+    if (slot.mote) return slot.mote;
+    const C = CAST_RING;
+    const s: MoteSprite = {
+        mote: vfxPartStore.get({ kind: 'glow', radius: C.MOTE_RADIUS, ramp, hard: true }), moteScale: C.MOTE_RADIUS / quantizeSize(C.MOTE_RADIUS),
+    };
+    slot.mote = s;
+    return s;
+}
+
+function resolvePillar(ramp: VFXRampId, team: Team): PartSprite {
+    const slot = slotOf(ramp, team);
+    if (slot.pillar) return slot.pillar;
+    const C = CAST_RING;
+    const pillar = vfxPartStore.get({ kind: 'pillar', width: C.ULT_PILLAR_W, height: C.ULT_PILLAR_H, ramp });
+    slot.pillar = pillar;
+    return pillar;
 }
 
 function castingSkill(agent: Agent) {
@@ -88,31 +136,33 @@ export const UnitAuraPainter = {
         const skill = castingSkill(agent);
         if (!skill) return;
         const C = CAST_RING;
-        const s = resolve(elementRamp(agent.team, skill.element), agent.team);
+        const ramp = elementRamp(agent.team, skill.element);
         const align = HexGeometry.alignRotation(layout, VFX_PARTS.HEX.ANGLE_OFFSET_RAD);
         const blend = C.BLEND;
         // 詠唱開始淡入（castTimer 從 skill.cast 往下數）
         const elapsed = Math.max(0, (skill.cast || 0) - agent.castTimer);
         const fade = Math.min(1, elapsed / C.FADE_IN_S);
         if (skill.tag === 'ULT') {
+            const s = resolveUltRings(ramp, agent.team);
             const rot = t * C.ULT_ROT_SPEED;
-            drawPart(ctx, s.sanctum, 0, 0, { rotation: align + rot, scaleY: ISO_SCALE_Y, scale: s.sanctumScale, alpha: C.ULT_SIGIL_ALPHA * fade, blend });
-            drawPart(ctx, s.ultRing, 0, 0, { rotation: align + rot, scaleY: ISO_SCALE_Y, scale: s.ultRingScale, alpha: C.ULT_RING_ALPHA * fade, blend });
-            drawPart(ctx, s.ultInner, 0, 0, { rotation: align - rot * C.ULT_INNER_ROT_MUL, scaleY: ISO_SCALE_Y, scale: s.ultRingScale, alpha: C.ULT_RING_ALPHA * fade, blend });
+            drawPart(ctx, s.sanctum, 0, 0, { rotation: align + rot, ground: true, scale: s.sanctumScale, alpha: C.ULT_SIGIL_ALPHA * fade, blend });
+            drawPart(ctx, s.ultRing, 0, 0, { rotation: align + rot, ground: true, scale: s.ultRingScale, alpha: C.ULT_RING_ALPHA * fade, blend });
+            drawPart(ctx, s.ultInner, 0, 0, { rotation: align - rot * C.ULT_INNER_ROT_MUL, ground: true, scale: s.ultRingScale, alpha: C.ULT_RING_ALPHA * fade, blend });
             const pulse = C.ULT_CORE_ALPHA + Math.sin(t * C.ULT_CORE_PULSE_FREQ) * C.ULT_CORE_PULSE;
-            drawPart(ctx, s.core, 0, 0, { scaleY: ISO_SCALE_Y, scale: s.coreScale, alpha: pulse * fade, blend });
+            drawPart(ctx, s.core, 0, 0, { ground: true, scale: s.coreScale, alpha: pulse * fade, blend });
             return;
         }
+        const s = resolveBasicRings(ramp, agent.team);
         // 一般詠唱：外層（光暈圓盤、雙環、符文）慢轉＋輕律動，內層（星形）反向慢轉
         const pulse = 1 + Math.sin(t * C.PULSE_FREQ) * C.PULSE;
-        drawPart(ctx, s.ring, 0, 0, { rotation: align + t * C.ROT_SPEED, scaleY: ISO_SCALE_Y, scale: s.ringScale * pulse, alpha: C.RING_ALPHA * fade, blend });
-        drawPart(ctx, s.inner, 0, 0, { rotation: align - t * C.INNER_ROT_SPEED, scaleY: ISO_SCALE_Y, scale: s.innerScale, alpha: C.INNER_ALPHA * fade, blend });
+        drawPart(ctx, s.ring, 0, 0, { rotation: align + t * C.ROT_SPEED, ground: true, scale: s.ringScale * pulse, alpha: C.RING_ALPHA * fade, blend });
+        drawPart(ctx, s.inner, 0, 0, { rotation: align - t * C.INNER_ROT_SPEED, ground: true, scale: s.innerScale, alpha: C.INNER_ALPHA * fade, blend });
         // AOE：環從中心擴張到技能範圍（ease-out），越接近完成越淡
         if (skill.type === 'AOE') {
             const progress = 1 - (agent.castTimer / skill.cast);
             const radius = (skill.aoeRadius || 1) * HEX_SIZE * (1 - Math.pow(1 - progress, 4));
             const ringR = HEX_SIZE * C.BASE_SIZE;
-            drawPart(ctx, s.ring, 0, 0, { rotation: align, scaleY: ISO_SCALE_Y, scale: s.ringScale * radius / ringR, alpha: (1 - progress) * C.AOE_ALPHA, blend });
+            drawPart(ctx, s.ring, 0, 0, { rotation: align, ground: true, scale: s.ringScale * radius / ringR, alpha: (1 - progress) * C.AOE_ALPHA, blend });
         }
     },
 
@@ -121,7 +171,7 @@ export const UnitAuraPainter = {
         const skill = castingSkill(agent);
         if (!skill) return;
         const C = CAST_RING;
-        const s = resolve(elementRamp(agent.team, skill.element), agent.team);
+        const s = resolveMote(elementRamp(agent.team, skill.element), agent.team);
         const cy = y - RING_LIFT;
         for (let i = 0; i < C.MOTES; i++) {
             const offset = i * (Math.PI * 2 / C.MOTES);
@@ -142,12 +192,12 @@ export const UnitAuraPainter = {
         const progress = 1 - (agent.castTimer / skill.cast);
         const pillarH = C.ULT_PILLAR_H * progress;
         if (pillarH <= C.ULT_PILLAR_MIN_H) return;
-        const s = resolve(elementRamp(agent.team, skill.element), agent.team);
+        const pillar = resolvePillar(elementRamp(agent.team, skill.element), agent.team);
         const verts = HexGeometry.getVertices(HEX_SIZE * C.ULT_SIZE * C.ULT_PILLAR_RING, true, layout);
         const sy = pillarH / C.ULT_PILLAR_H;
         for (let i = 0; i < verts.length; i += 2) {
             const alpha = (C.ULT_PILLAR_ALPHA + C.ULT_PILLAR_FLICKER * Math.sin(t * C.ULT_PILLAR_FLICKER_FREQ + i)) * progress;
-            drawPart(ctx, s.pillar, x + verts[i].x, y - RING_LIFT + verts[i].y, { scaleY: sy, alpha });
+            drawPart(ctx, pillar, x + verts[i].x, y - RING_LIFT + verts[i].y, { scaleY: sy, alpha });
         }
     },
 

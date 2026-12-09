@@ -4,6 +4,10 @@
 // ║        並在錨點畫出份數／繞行／上升／自轉／律動／抖動        ║
 // ║        （drawPartLayer，每幀只做 drawImage 與變換，零配置）  ║
 // ║  上游：StatusPartPainter、HazardPainter。                   ║
+// ║  [ARCH] 一層怎麼展開成一個個零件實例（份數、繞行、上升、    ║
+// ║  自轉…）只有 layoutPartLayer 一份；drawPartLayer 是它接上   ║
+// ║  Canvas 2D 的那一個出口，直接提交（BridgeCapture 的 direct）║
+// ║  接同一個 PartInstanceSink，不另算（。            ║
 // ║  [ARCH] 錨點由呼叫端給（螢幕座標，已含漂浮與高度）；這裡只   ║
 // ║  加相對偏移。flat 層在地面平面旋轉到版面方向（align）再壓扁 ║
 // ║  ISO_SCALE_Y；prism（立體零件）的版面在解析時注入、不旋轉。  ║
@@ -30,7 +34,7 @@ export interface ResolvedPartLayer<L extends PartLayer = PartLayer> {
 }
 
 /** 每幀暫存（重用，不配置） */
-const OPTS: DrawPartOptions = { frame: 0, scale: 1, scaleY: 1, rotation: 0, alpha: 1 };
+const OPTS: DrawPartOptions = { frame: 0, scale: 1, ground: false, rotation: 0, alpha: 1 };
 
 /** 貼地零件在這個版面要轉多少（FLAT 為 0） */
 export function layoutAlign(layout: HexLayout): number {
@@ -45,9 +49,39 @@ export function resolvePartLayer<L extends PartLayer>(layer: L, team: number, la
     return { layer, sprite: vfxPartStore.get(spec, layer.flat ? layoutAlign(layout) : 0), count: Math.max(1, layer.count ?? 1) };
 }
 
+/** 一層展開出來的每個零件實例的去處：Canvas 2D（drawPartLayer）或直接提交的紀錄 */
+export interface PartInstanceSink {
+    /** 一個零件實例；opts 是共用的暫存物件，呼叫端不得留著 */
+    part(sprite: PartSprite, x: number, y: number, opts: DrawPartOptions): void;
+}
+
+/** 接上 Canvas 2D 的出口（每幀零配置：同一個物件換 ctx） */
+const CTX_SINK = {
+    ctx: null as unknown as CanvasRenderingContext2D,
+    part(sprite: PartSprite, x: number, y: number, opts: DrawPartOptions): void {
+        drawPart(this.ctx, sprite, x, y, opts);
+    },
+};
+
 /** 在錨點 (x, y) 畫一層。alphaMul 給整組淡入淡出用（危害快結束時）；orientAngle 非 null 時覆寫方向與 rise 飄移方向。 */
 export function drawPartLayer(
     ctx: CanvasRenderingContext2D,
+    r: ResolvedPartLayer,
+    x: number,
+    y: number,
+    t: number,
+    align: number,
+    alphaMul: number = 1,
+    orientAngle?: number | null,
+    nativeAngle: number = 0
+): void {
+    CTX_SINK.ctx = ctx;
+    layoutPartLayer(CTX_SINK, r, x, y, t, align, alphaMul, orientAngle, nativeAngle);
+}
+
+/** 展開一層：每個實例交給 sink（算法的唯一一份）。參數同 drawPartLayer */
+export function layoutPartLayer(
+    sink: PartInstanceSink,
     r: ResolvedPartLayer,
     x: number,
     y: number,
@@ -102,10 +136,10 @@ export function drawPartLayer(
         }
         OPTS.frame = frame;
         OPTS.scale = scale;
-        OPTS.scaleY = L.flat ? ISO_SCALE_Y : 1;
+        OPTS.ground = !!L.flat;
         OPTS.rotation = fan ? rotation + phase * TAU : rotation;
         OPTS.alpha = alpha;
         OPTS.blend = L.blend;
-        drawPart(ctx, r.sprite, x + ox + shakeX, y - lift + oy + shakeY, OPTS);
+        sink.part(r.sprite, x + ox + shakeX, y - lift + oy + shakeY, OPTS);
     }
 }

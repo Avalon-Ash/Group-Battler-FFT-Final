@@ -14,6 +14,14 @@
 // ║    （tests/WorldSpace.test.ts 驗 < K2_TOLERANCE_PX）。     ║
 // ║  [ARCH] 兩種 Y 不能混：函式名寫明吃的是投影後的 py         ║
 // ║    （fromProjected）還是未投影的 Y（fromUnprojected）。    ║
+// ║  [ARCH] 地塊的位置讀舊管線排好的 TERRAIN op（fromTileOp）、 ║
+// ║    單位讀 UnitFrame（fromUnitFrame）：兩者都經 fromDrawn，  ║
+// ║    把「畫在螢幕上的 Y」和地面點的差換成高度，所以轉場、    ║
+// ║    漂浮、崩塌的螢幕位移只在這裡換算，單位跟著腳下的地塊動。║
+// ║  [ARCH] 畫家橋的四邊形（ADR 0039）也在這裡換：貼地＝       ║
+// ║    fromGroundPlane（水平面）、直立＝fromUprightPlane       ║
+// ║    （站在一條地面線上的鉛直面）。兩者都只決定深度：        ║
+// ║    投回螢幕一律是傳進來的那個 2D 點。                      ║
 // ║  [ARCH] 只 import three 的數學型別，不碰後端、後製、DOM，  ║
 // ║    node 測試才跑得起來。                                   ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -21,6 +29,7 @@
 import { Vector3, type OrthographicCamera } from 'three';
 import { ISO_SCALE_Y } from '../../constants';
 import { R3D_SPACE } from '../../constants/render3d';
+import type { UnitFrame } from '../renderers/frame/UnitFrame';
 import { HexUtils, type MapConfig } from '../utils';
 
 const UNIT = 1 / R3D_SPACE.PX_PER_UNIT;
@@ -58,10 +67,74 @@ export const WorldSpace = {
         return out.set(px * UNIT, (heightPx / COS_ELEVATION) * UNIT, unprojectedY * UNIT);
     },
 
+    /**
+     * 格心的地面點，未投影的世界座標（x、y＝py ÷ ISO_SCALE_Y；fromUnprojected 吃的那一種）。
+     * 給不讀 op 的島外佈景算擺位（RenderSpec §15「島緣佈景」）。
+     */
+    groundOfHex(q: number, r: number, mapConfig: MapConfig): { x: number; y: number } {
+        const p = HexUtils.toPx(q, r, mapConfig);
+        return { x: p.x, y: p.y / ISO_SCALE_Y };
+    },
+
     /** 格心在高度 heightPx 的場景位置 */
     fromHex(q: number, r: number, mapConfig: MapConfig, heightPx: number, out: Vector3): Vector3 {
         const p = HexUtils.toPx(q, r, mapConfig);
         return WorldSpace.fromProjected(p.x, p.y, heightPx, out);
+    },
+
+    /**
+     * 一格地塊頂面中心的場景位置，由舊管線排好的 TERRAIN op 換算（RenderSpec §15「地塊」）。
+     * op 的繪製 Y 裡除了格心 py 以外的螢幕位移（轉場落下、漂浮、崩塌掉落）全部換成高度：
+     * 地塊只上下動，地面位置（X、Z）不動。投回螢幕＝(格心 px, drawY − heightPx)，和 Canvas 2D 畫的頂面同一點。
+     * @param q、r op.tq、op.tr
+     * @param drawY op.ty：格心 py 加這一幀的螢幕位移（往下為正）
+     * @param heightPx op.th：這格的地形高度（世界像素）
+     */
+    fromTileOp(q: number, r: number, mapConfig: MapConfig, drawY: number, heightPx: number, out: Vector3): Vector3 {
+        const p = HexUtils.toPx(q, r, mapConfig);
+        return WorldSpace.fromDrawn(p.x, p.y, drawY - heightPx, out);
+    },
+
+    /**
+     * 單位腳底的場景位置，由這一幀的 UnitFrame 換算（RenderSpec §15「單位」）。
+     * 地面點＝腳點 (footX, footY)；Canvas 2D 把腳底畫在 (footX, drawY − airPx)。drawY 已含腳下高度（含漂浮）
+     * 與轉場位移，和腳下那格的 TERRAIN op 是同一把尺，所以單位跟著地塊一起升降。
+     * @param airPx 腳底離腳下地面多高（physics.z、屍體彈跳減下沉；世界像素，往上為正）
+     */
+    fromUnitFrame(frame: Pick<UnitFrame, 'footX' | 'footY' | 'drawY'>, airPx: number, out: Vector3): Vector3 {
+        return WorldSpace.fromDrawn(frame.footX, frame.footY, frame.drawY - airPx, out);
+    },
+
+    /**
+     * 地面點 (px, py) 上方、Canvas 2D 畫在螢幕 Y＝drawnY 的那一點 → 場景位置。
+     * 「畫的 Y」和地面點 py 的差全部算成高度：東西只上下動，地面位置（X、Z）不動。
+     * 投回螢幕＝(px, drawnY)。fromTileOp、fromUnitFrame 都經這裡，換算只有這一份。
+     * @param py 地面點的世界 Y（投影後，已乘 ISO_SCALE_Y）
+     * @param drawnY 這一點在 Canvas 2D 世界座標裡的繪製 Y（往下為正）
+     */
+    fromDrawn(px: number, py: number, drawnY: number, out: Vector3): Vector3 {
+        return WorldSpace.fromProjected(px, py, py - drawnY, out);
+    },
+
+    /**
+     * 畫家橋的貼地四邊形的一個角（RenderSpec §15「畫家橋」）：2D 世界座標的點 (px, drawnY) 在高度 heightPx 的水平面上。
+     * 地面點的 py＝drawnY＋heightPx，所以投回螢幕＝(px, drawnY)，和高度無關；高度只決定它被誰擋住。
+     * @param drawnY 這個角在 Canvas 2D 世界座標裡的繪製 Y
+     * @param heightPx 水平面離零平面的高度（世界像素）
+     */
+    fromGroundPlane(px: number, drawnY: number, heightPx: number, out: Vector3): Vector3 {
+        return WorldSpace.fromProjected(px, drawnY + heightPx, heightPx, out);
+    },
+
+    /**
+     * 畫家橋的直立四邊形的一個角：2D 世界座標的點 (px, drawnY) 在一個鉛直面上，鉛直面站在地面線 py＝linePy 上，
+     * 再沿地面往鏡頭（正）或往後（負）推 nudgeGroundPx。投回螢幕＝(px, drawnY)，和地面線在哪無關；
+     * 地面線只決定深度：同一個高度上，地面線越靠鏡頭的越近。
+     * @param linePy 地面線的世界 Y（投影後；紀錄的 planeY＝所屬 op 的排序鍵）
+     * @param nudgeGroundPx 沿地面推多少（未投影的世界像素，往鏡頭為正）
+     */
+    fromUprightPlane(px: number, drawnY: number, linePy: number, nudgeGroundPx: number, out: Vector3): Vector3 {
+        return WorldSpace.fromDrawn(px, linePy + nudgeGroundPx * ISO_SCALE_Y, drawnY, out);
     },
 
     /**
@@ -90,6 +163,20 @@ export const WorldSpace = {
         camera.zoom = 1;
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld(true);
+    },
+
+    /** 相機到畫面中心對到的地面點，沿視線的距離（場景單位）；線性霧的起點以它為基準 */
+    /**
+     * 場景位置 → 畫在螢幕上的 2D 世界座標（fromProjected 的反向）的係數：
+     * 2D x ＝ 場景 x × perUnit；2D y（畫出來的 Y）＝ 場景 z × yPerZ − 場景 y × yPerY。
+     * 給要在著色器裡把片段換回 2D 世界座標的層用（障礙物模型的局部淡出）。
+     */
+    drawnFromScene(): { perUnit: number; yPerZ: number; yPerY: number } {
+        return { perUnit: 1 / UNIT, yPerZ: ISO_SCALE_Y / UNIT, yPerY: COS_ELEVATION / UNIT };
+    },
+
+    focusDepth(): number {
+        return R3D_SPACE.CAMERA_DISTANCE;
     },
 
     /**

@@ -1,0 +1,65 @@
+# LOG-B
+
+- 2026-11-28T21:33:54+08:00 開工 unit-normals-5a（工作樹 C:\Git\_wt_unit_normals，feat/unit-normals @3c3b869a）
+- 2026-11-28T21:42:33+08:00 R1 過：BLUE:TANK:MALE idle/attack SE 12 格，全尺寸 alpha 不一致 0.0000%（12/12 bbox 相同），半尺寸 0.14～1.52%（與只縮 archive 圖相同，是縮圖濾波差）；指令 python -B tools/assets/blender/check_unit_repro.py <raw> BLUE:TANK:MALE --frames idle:SE,attack:SE
+- 2026-11-28T21:42:33+08:00 法線編碼球體探針：角度誤差平均 0.18°、p99 0.38°（8-bit、Raw）
+- 2026-11-28T21:50:35+08:00 R2 過：check-unit-normals BLUE:TANK:MALE 108/108 格，覆蓋不一致最大 2.06%（限 3%）、重心差最大 0.157 px（限 0.4）；同圖移 1 px 對照 3.99～9.54%、0.80～1.08 px 會紅；git diff --stat main -- public/assets/units/*.webp manifest.json 空
+- 2026-11-28T21:50:35+08:00 R3 定案：WebP 無損、6 bit（529 KB，角度誤差平均 0.72° p99 1.46°）；8 bit 810 KB 0.16°；有損 q95 平均 6.6° p99 40.5°
+- 2026-11-28T21:53:52+08:00 R4 過：BLUE:TANK:MALE idle_SE_00／attack_SE_03 對照板兩張（光在左、光在右），兩位 Sonnet reviewer 盲評，烘焙法線欄 8/8 與 6/6、估法 5/5 與 5/5、不打光 3/3；兩位都說差別只在導播拉近鏡頭看得出來，一般鏡頭幾乎分不出
+- 2026-11-28T22:17:45+08:00 R5 過：20 套 2352 格烘完（19 套 Blender 649 s），check:unit-normals 2352/2352 覆蓋不一致最大 2.55% 重心差 0.197 px；顏色抽查 20/20 套全尺寸 0.0000%；法線圖集 13,555,286 B、RGBA8 59.0 MiB；lint/test(186 檔 1714 項)/knip 過
+- 2026-11-28T22:17:45+08:00 commits f7a816c9 8456e402 28e4ca5b b0b33ed3 77d70574（feat/unit-normals，未合併）；停下，刪鎖
+- 2026-11-28T22:22:23+08:00 R4 改判不過：第 1 輪烘焙兩板都在 C 欄（位置混淆）；第 2 輪 seed 12（B/A 欄）評審 3：烘焙 3/3.5 對估法 2.5/3、評審 4：7/6 對 6.5/7；第 3 輪假設（腳前光 0、UNIT_FILL ×0.5）seed 25 評審 5：8/8 對 5/5、評審 6：6/6 對 7/7；12 次判斷 9 高 3 低；六位都說一般鏡頭分不出。R5 已先做（流程錯），檔案留分支。commit bfcc00e4
+- 2026-11-28T22:25:40+08:00 開工 soak-hang（工作樹 C:\Git\_wt_soak_hang，fix/soak-hang @3c3b869a）
+- 2026-11-28T22:34:32+08:00 長跑 1：原探針 input-latency3b 加看門狗（out/soak/latency3-watch.mjs，FIX=0，K=10）開跑，占 HEAVY
+- 2026-11-28T22:36:19+08:00 長跑 1 結果：紅。A 段第 12 輪卡住、第 1 場內（matches=1）；isRunning=false、battleTime 停在 10.38、rAF 持續（90 s 內 17801 幀）、看門狗的 evaluate 照常回來＝頁面沒當，是探針 evaluate 在等 battleTime 前進
+- 2026-11-28T22:41:48+08:00 長跑 2：同一支原探針 FIX=1（只在三個等 battleTime 的迴圈加「引擎停了就跳出」）綠：A 段 39 輪＋B 段 4 職業全部跑完，115 s，A 段換了 5 場，exit 0
+- 2026-11-28T22:59:03+08:00 試跑 trial1（展示、lit=1、倍率 5、150 s）：17 場，每場約 8.8 s；GL 物件 63～77 平、凍結分段可用（凍結後 rAF 幀為 0）；畫布 1208～2285 張上下擺。開跑 run-all（自我驗證＋3 換場方式×lit 1/0 各 60 場）
+- 2026-11-28T23:07:07+08:00 自我驗證（--inject-leak，每場多留一張 2048² 畫布，展示 lit=1，30 場，280 s）：紅 GROWTH（exit 1），canvasMPx 前 10 場中位數 183.47 → 後 10 場 265.71、rho 0.93；其餘項目沒紅
+- 2026-11-28T23:28:11+08:00 更正：凍結分段沒有生效。showcase_lit1 在 57 場時「凍結」307 s，期間場數從 57 跳到 90（頁面照跑、照吃顯示卡，HEAVY 卻已放掉，違反互斥；那 5 分鐘 A／C 線若在量測可能受影響，時段約 23:17～23:22）。trial1 的「凍結後 rAF 幀 0」是我把幀差丟掉造成的誤判。已停 run-all，之後不再用凍結分段
+- 2026-11-28T23:32:38+08:00 工具改版：拿掉凍結分段；每場量 browser/renderer/GPU 行程私有記憶體並進判紅；跑完量 原樣→記憶體壓力＋GC→關分頁；--bare 對照（不掛 init script／console／Performance）；畫布依建立者計數；一次跳多場會記下。開跑 run-all 第 2 批（bare 展示→展示→PLAY UI→PLAY direct，lit=1）
+- 2026-11-28T23:38:46+08:00 bare 展示 lit=1：工具錯（bare 沒有幀資料卻算 SLOW 基準）第 6 場停，已修；6 場內 browser 76→117 MB；收尾 關分頁後 browser 51.8 MB（掉回比開頭低）＝browser 行程的增長是分頁（context）擁有的
+- 2026-11-28T23:52:45+08:00 長跑 showcase_lit1（新版工具）：紅 GROWTH，55 列／56 場、564 s；browserMB 前 10 場中位數 147.6 → 後 10 場 581.8（rho 1.00），rendererMB 392.5 → 715（rho 0.95），GPU 平；收尾 記憶體壓力＋GC 後 browser 619.3→619.3、renderer 713.5→792.7（不掉），關分頁後 browser 59.3；JS heap、DOM、監聽、GL 物件、bus、rAF 都平
+- 2026-11-28T23:53:57+08:00 發現：第 1 批 run-all 被 TaskStop 後殘留的 node（playui_lit1，23:29 開、23:42 exit=1）在等 HEAVY 時把「B 開頭」當成自己的，可能和 bare（23:32～23:38）、showcase_lit1（23:40～23:49）同時跑過；這兩支的幀時間可能受影響（記憶體是各瀏覽器自己的數）。HEAVY 那行改成帶 PID、逐字比對
+- 2026-11-29T00:00:02+08:00 長跑 playui_lit1：紅 GROWTH，60 列／61 場、281 s（每場約 4.7 s）；browserMB 89.4→243.2（rho 1.00）、rendererMB 365.6→582.5（rho 0.99）、CDP JSEventListeners 296→435（rho 0.99；自己掛的監聽計數 189 平）；收尾 壓力＋GC 後 browser 262.5→261.4、關分頁後 54.6
+- 2026-11-29T00:15:29+08:00 對照 fetch-mem（不跑遊戲，Playwright 無痕分頁，照 decodeAtlasImage 反覆 fetch→blob→createImageBitmap→close 同一張 1,272,438 B 的 webp）：120 次 browser 56.1→216.8 MB（每次 +1.34 MB），renderer 53.7→58.3；關分頁 54.1。window.gc 存在。排了下一批對照：每 20 次 GC、只讀 ArrayBuffer、不經 Playwright 的同一頁、不經 Playwright 的遊戲 1×
+- 2026-11-29T00:18:19+08:00 長跑 playdirect_lit1（舊探針的換場路）：60 列／61 場、187 s，沒有 HANG／STALL；紅 GROWTH 只有 browserMB 86→171.2（rho 1.00），rendererMB 353→457（rho 0.98，未過門檻）；關分頁後 browser 51.9
+- 2026-11-29T00:30:58+08:00 對照結果（Playwright 無痕分頁）：fetch→blob→bitmap 每 20 次強制 GC 仍 54.9→216.5 MB（GC 後 216.5 不掉）；只讀 ArrayBuffer（不建 Blob）browser 55.4→55.8 平、renderer 52.8→255.2。我的錯：不經 Playwright 那兩段因網址裡的 & 被 shell 拆開，兩個 Edge 同時跑、heavy-run 提早放掉 HEAVY，00:28～00:29 和 C 線重疊；且 Edge 新設定檔第一個分頁是同步頁，數據作廢。殘留行程已用 PID 確認都結束
+- 2026-11-29T00:37:44+08:00 刪掉自己殘留的 HEAVY（00:30:50，被我用 PID 結束的 heavy-run 留下的；00:30～00:37 HEAVY 被我的殘留占著，實際沒在跑）
+- 2026-11-29T00:44:31+08:00 對照（不經 Playwright：自己起 Edge 無頭、一般設定檔、頁面上沒有 DevTools 工作階段）：同一頁 fetch→blob→bitmap 120 次 browser 60.1→232.2 MB，迴圈停後 40 s 仍 228.3；只讀 ArrayBuffer browser 60.5→64.8 平。＝browser 行程每抓一次圖集多留一份是瀏覽器對 blob 的行為，不是 Playwright 造成的；renderer 那邊在不經 Playwright 時 ArrayBuffer 也會掉回 41 MB（Playwright 下會留，是工具的）
+- 2026-11-29T00:57:13+08:00 對照 c2（不經 Playwright，一般設定檔，展示模式 1×，lit=1，8.5 分 20 場，RTX 4070）：browser 61.9→66.5 MB 平；renderer 198.2→1079.9 MB（31 s 時 503.5，之後約 +75 MB/分，看不出平台）；GPU 1.6～2.9 GB 上下擺。＝browser 的成長只在 Playwright 下出現（工具的）；renderer 的成長真實使用者也有，而且跟時間（幀）走，不只跟場數走
+- 2026-11-29T01:26:16+08:00 對照 c4（不經 Playwright，展示 1×，lit=0，8.5 分 20 場）：renderer 197.4→943.1 MB（245 s 時 802.8，275～489 s 停在 931～943）；browser 52.9→69 平。＝renderer 的成長和打光無關（lit=0 也長），呈階梯、lit=0 這次最後 4 分鐘平
+- 2026-11-29T01:31:53+08:00 收到指揮 01:3x 訊息：(1) lit=0 對 lit=1 已在 c2／c4 做完（同條件、各 8.5 分 20 場；lit=0 也長，197→943 MB）；(2) 排一條 20～30 分鐘的不經 Playwright 展示 1× lit=1，中間讓一次 HEAVY（用前景開空白分頁讓遊戲分頁進背景、確認 battleTime 停了才放）
+- 2026-11-29T01:35:04+08:00 對照 c5（Playwright，PLAY lit=1）：那一場 14 s 就打完、停在結算畫面（模擬停、畫面照畫），之後 80 s renderer 383～399 MB 平；暫停鈕在結算畫面找不到，工具逾時結束（我的錯）。開跑 c6 長跑（不經 Playwright，展示 1× lit=1，11 分＋讓 HEAVY 130 s＋11 分）
+- 2026-11-29T01:51:00+08:00 c6 第一段（11 分 25 場）：renderer 205→713（214 s）→837（427 s）→909（548 s）→891.5 MB（609 s），成長變慢；讓 HEAVY：遊戲分頁進背景（visibilityState=hidden；兩次讀 battleTime 都是 0，那時剛好在換場，這個「停了」的判斷偏弱）後 renderer 891.5→504.9 MB、GPU 停在 1694.6（不再變）
+- 2026-11-29T02:07:22+08:00 c6 第二段（回到前景後 11 分，場數 25→48）：renderer 500.6→849.2（30 s）→908.9（約 5 分）→913～920→957.7 MB（結束），後 6 分鐘每分約 +5 MB；沒當、沒被回收；背景期間場數沒動（25→25）。全程 22 分鐘作用中＋背景 7 分（等 C 線放 HEAVY）
+- 2026-11-29T02:15:06+08:00 commits b3f78d64 52e9acb7 0094a08f（fix/soak-hang）；lint、knip、npm test 186 檔 1714 則、build 254.4／257.5 kB 過；runtime-smoke 與 lit=0 三支（最終版工具）排隊中
+- 2026-11-29T02:15:25+08:00 runtime-smoke 過（battleTime 0.50→4.58，0 頁面錯誤）
+- 2026-11-29T02:27:31+08:00 final showcase lit=0（Playwright，最終版工具）：58 列／59 場、564 s，無 HANG／STALL／SLOW；紅只有 browserMB 150→600.8（ρ 1.00）；rendererMB 333.4→412.2（ρ 0.94，未過門檻）；圖集抓 694 次 524.4 MB（每場 8.9 MB，browser 每場約 +9.3 MB）
+- 2026-11-29T02:30:37+08:00 收到指揮通知：main 的 perf:guard 01:30 起因環境紅、A 4a 已合併（d2e89615）。本包不跑 perf:guard（派工單也不要求），沒影響；c6 長跑結果會附在回報
+- 2026-11-29T02:34:01+08:00 final play-ui lit=0：60 列／61 場、273 s，無 HANG／STALL／SLOW；紅 browserMB 87.5→232.2、CDP JSEventListeners 283→426（ρ 1.00）；rendererMB 303.7→377.5（ρ 0.97，未過門檻）；圖集抓 227 次 175.4 MB
+- 2026-11-29T02:44:51+08:00 final play-direct lit=0：60 列／61 場、185 s，無 HANG／STALL／SLOW；紅 browserMB 88.1→177.2；rendererMB 278.1→345.6 未過門檻；抓 155 次 122 MB。commit 9e644fca（文件補 lit=0）。分支 fix/soak-hang：b3f78d64 52e9acb7 0094a08f 9e644fca。自己的行程都已結束（最後一個殘留 tail 用 PID 結束）。停下、刪鎖
+- 2026-11-29T04:08:28+08:00 B(fidelity-text) 開工：分支 fix/fidelity-text，查保真比對文字反鋸齒漂移
+- 2026-11-29T04:14:18+08:00 B(fidelity-text) 查到：--disable-features=UseGammaContrastRegistrySettings 讓兩組保真回到 0.000（frozen 殘 0.002=工作樹字型 403）；HEAVY 已放掉
+- 2026-11-29T04:32:20+08:00 B(fidelity-text) 收尾：commit 27055480，分支 fix/fidelity-text。結論：機制=Chromium 依「啟動時主顯示器」的登錄檔／DirectWrite 取文字 gamma／contrast（font_util_win.cc），工具加 --disable-features=UseGammaContrastRegistrySettings 後兩組回到通過、各自穩定；觸發原因（主顯示器 DISPLAY1→DISPLAY5）是推論。更正先前 LOG：frozen 殘差 0.002 不是字型 403（已排除），是旗標狀態與舊基準的小殘差（綠色通道 +2／frozen 最大 9）。HEAVY 失誤：04:14、04:19、04:22、04:26 我的指令是無條件 rm -f，A 的占用可能因此被刪；之後不再占用，也沒有殘留。lint、npm test 在工作樹過（1714 tests）
+- 2026-11-29T04:41:52+08:00 B(canvas-workset) 開工：工作樹 C:/Git/_wt_soak_hang、分支 perf/canvas-workset（從 main 90fdec3f）。只加 tools/ui-e2e 量測工具與 docs/plans/canvas-workset.md；HEAVY 一律經 lib/heavy-lock.mjs（占鎖 wx 建立、2 秒讀回、放鎖逐字比對才刪）。A 04:39 占著 HEAVY，等它
+- 2026-11-29T04:55:09+08:00 B(canvas-workset) 自我驗證 PASS（--inject-leak 兩類畫布、classification 正確）、校準跑完；lit=1 主跑進行中，之後排 lit=0、gc-every=30 對照、reuse-atlas-blob、perf:mem（都經 with-heavy，間隔 ≥2 分鐘）
+- 2026-11-29T05:33:15+08:00 B(canvas-workset) 主要數據：dump 每 60 s 會讓 renderer 掉約 200 MB（等於 GC），所以主跑改成不做週期傾印；clean lit=1 renderer 361→1022 MB、強制 GC 後 491；gc-every=30 中位 537；GPU 與存活畫布數不變。後續排程 lit0_clean、reuse-blob、perf:mem、calibrate_gc、lit1_clean2
+- 2026-11-29T06:41:25+08:00 B(canvas-workset) 收尾：commit b2f45a17，分支 perf/canvas-workset（沒合併、沒 push、沒改產品程式）。結論：2D 畫布像素在 GPU 行程、renderer 的 SkSurface 為 0；renderer 的 ~500 MB 階梯是待收的垃圾（傾印或 GC 後 928～1022→491～500，每 30 s GC 則全程 ≤558），已歸因 getImageData 緩衝約 145 MB 與死小畫布約 40～130 MB，約一半未歸因；手機畫布中位 485／最高 629 MB（估計）；soak 預設重用圖集 blob（Playwright 下 browser 72→72 MB）。lint、knip、npm test 186 檔 1714 則過。文件 docs/plans/canvas-workset.md。HEAVY 已由工具放掉，沒有我的行程殘留。
+- 2026-11-29T07:10:29+08:00 B(canvas-workset) 補件：顧問指出幾處表述與資料不符，已改並補跑（wrf=0 讀回、browser 欄、fetch 順序、lit=0 重複 19 場、--inject-leak 重跑 PASS）；最終 commit 見 git log perf/canvas-workset（接在 b2f45a17 之後）。新發現：fetch→blob 在 browser 行程待收約 1.3 MB／次（120 次 +157～163 MB，GC 後歸還），renderer 不留；getImageData 不論 wrf 都留約 50%。lint、knip、npm test 186 檔 1714 則再過一次。
+- 2026-11-29T15:50:07+08:00 B(input-audio) 開工：工作樹 C:/Git/_wt_soak_hang、分支 fix/input-audio（main 34db843b）。三項：編輯模式觸控第二指、後撤 SELF 目標格、音訊 failedAssets 重試；不改渲染。
+- 2026-11-29T15:51:47+08:00 B(input-audio) 第 3 項音訊完成（紅 3 則、綠），已 commit；接著第 1、2 項
+- 2026-11-29T15:59:18+08:00 B(input-audio) 第 2 項後撤 SELF 完成（紅：clearTarget=true 致盲 0，綠），已 commit；接著第 1 項觸控
+- 2026-11-29T16:12:18+08:00 B(input-audio) 第 1 項觸控第二指完成（e2e edit-touch 修前紅、修後綠），已 commit；接著全閘門與 --only=play
+- 2026-11-29T16:22:07+08:00 B(input-audio) 收尾：分支 fix/input-audio（4 個 fix commit＋文件）：音訊重試（含音樂計時器）、後撤 SELF 沒目標不射擊、編輯模式觸控第二指還原＋兩指鏡頭。lint、test 188 檔 1733 則、build、knip 過；e2e --only=play 99 PASS／1 FAIL（字型 403 已知）；--only=edit-touch 修前紅修後綠。沒合併、沒 push。HEAVY 由 with-heavy 放掉，無殘留行程。
+- 2026-11-29T16:38:01+08:00 B(input-audio) 補件（顧問覆核後）：後撤技射擊加射程與存活判斷（FAR／DEAD 測試）、音樂計時器改補試現在想聽的曲目、e2e 加現場重掃與 CAMERA_PAN 斷言（連跑 3 次 9 PASS）；三項重整成三個 commit＋文件（b7e6905d、d8e13366、7224f171）。lint、npm test 188 檔 1735 則、build、knip 皆 exit 0（未接管線）；--only=play 99 PASS／1 FAIL（字型 403 已知）。沒合併、沒 push，HEAVY 無殘留。
+- 2026-11-29T17:47:00+08:00 B(play-leftovers) 開工：工作樹 C:/Git/_wt_soak_hang、分支 fix/play-leftovers（main 6744aac6）。三項：後撤 SELF 掛 4.7 秒、CAST_CANCEL 音效粒子收尾、舊回放版本偵測；不改渲染。
+- 2026-11-29T17:54:00+08:00 B(play-leftovers) 第 1 項完成（HANDOFF 掛 4.7 秒是 K1 前的觀察，現行立即起手；補回歸測試，修前紅用 K1 前一個 commit 的暫時工作樹證明，已移除）；第 2 項找到真根因：engine/game.ts tick 先 flushQueued 才清 events，CAST_CANCEL 被洗掉，進行 game.ts 排序修正（Facade 例外，單獨 commit）
+- 2026-11-29T17:56:55+08:00 B(play-leftovers) 第 2、3 項 commit 完成（game.ts 事件清空順序、ReplayIO 偵測測試＋格式提案）；lint/knip/npm test 過，接著 with-heavy 跑 --only=play 與 runtime-smoke
+- 2026-11-29T18:00:53+08:00 B(play-leftovers) 收尾：分支 fix/play-leftovers 5 個 commit（見 git log main..HEAD）。項 1 HANDOFF 掛 4.7 秒已在 K1 修掉（補回歸測試）；項 2 找到真根因 engine/game.ts 事件清空順序（CAST_CANCEL 從未送到表現層，已修，Facade 例外）；項 3 偵測本就有，補測試＋格式提案。lint、knip、npm test 191 檔 1746 則、build 過；e2e --only=play 99 PASS／1 FAIL（字型 403 已知）；runtime-smoke PASS。沒合併、沒 push，HEAVY 由工具放掉，暫時工作樹 _wt_old_k1／_wt_old_k2 已移除。
+- 2026-11-29T18:48:00+08:00 開工 replay-rules（工作樹 C:\Git\_wt_soak_hang，feat/replay-rules @22b4591f；B 線第二包：ReplayFile.rules 規則版本＋載入提示）
+- 2026-11-29T18:49:06+08:00 replay-rules 第一個 commit（rules 欄位、check 分流、提示元件、ReplayIO 單元測試 11 則）；接著 build／knip／e2e
+- 2026-11-29T18:59:53+08:00 replay-rules：完整 --only=play 一次 FAIL 兩項（iphone-landscape K4 foe=null 偶發類、字型 403）；重跑 landscape 中
+- 2026-11-29T19:02:12+08:00 收尾 replay-rules：分支 feat/replay-rules 4 個 commit；lint／test（191 檔 1754 則）／build（256.4／257.5 kB）／knip 過；e2e play 完整一次 2 FAIL（landscape K4 foe=null 偶發、字型 403），landscape 單跑重跑僅字型 403；perf-frames 的 notice 影響未量
+- 2026-11-29T19:19:45+08:00 B(docs-tidy) 開工：工作樹 C:/Git/_wt_soak_hang、分支 chore/docs-tidy（main 44468ce3）。補落後文件＋剔除沒用的文件／工具／素材／script；不改渲染程式、不碰 WORKLOG §2 EI 與 HANDOFF §2 O 第 1 點 S1 句。
+- 2026-11-29T19:33:27+08:00 B(docs-tidy) 收尾：分支 chore/docs-tidy 6 個 commit（git log main..chore/docs-tidy），只動 docs/；刪 docs/BAKE_P2_AGENT_PROMPT.md（規則搬進 BAKED_RENDERING_DESIGN §4.2）、docs/plans/oncast-motion-decoupling.md；HANDOFF §1 下一個節號那條與 §2 O 第 1 點沒動。lint、knip、build（256.4／257.5 kB）、npm test 191 檔 1755 項 exit 0。WORKLOG §2 EK。沒合併、沒 push、沒開瀏覽器、沒占 HEAVY。
+- 2026-11-29T19:36:33+08:00 B(docs-tidy) 補件（顧問覆核）：HANDOFF 三處更正＋METHODOLOGY 一句，commit 2fe09b21；四個閘門在最終 HEAD 重跑 exit 0（1755 項）。模擬 merge-file：A 改 HANDOFF 第 28 行會和本分支第 29 行相鄰衝突，解法取 A 的 28、本分支的 29～30。

@@ -43,6 +43,7 @@ const read = (f: string) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const VISUAL_SCOPE = [
     'engine/renderers', 'engine/presentation/vfx', 'engine/presentation/visuals', 'engine/presentation/unit',
     'engine/presentation/hud.ts', 'engine/presentation/VisualSystem.ts', 'engine/graphics', 'components',
+    'engine/render3d',
 ];
 /** 規格本身（字串裡會寫到函式名）與 SSOT 定義檔不掃 */
 const SSOT_FILES = new Set(['engine/renderers/RenderSpec.ts', 'engine/math/VisualMath.ts', 'constants.ts', ...listSources('constants')]);

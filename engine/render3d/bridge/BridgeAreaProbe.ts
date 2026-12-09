@@ -1,0 +1,205 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║  BridgeAreaProbe — 畫家橋每一段的光柵化面積量測（量測用）  ║
+// ║  職責：同一幀的紀錄，每一段（BridgeSegment）算四張面積，    ║
+// ║        單位是「場景緩衝的像素數的幾倍」（1＝把整個緩衝      ║
+// ║        鋪滿一層）：                                         ║
+// ║          before  不收縮（整張四邊形）                       ║
+// ║          after   收縮到裁切區域外框（BridgeCrop，目前的外擴） ║
+// ║          visible 裁切區域本身（不外擴；片段著色器真正留下的  ║
+// ║                  上限，沒有計入貼圖透明的部分）             ║
+// ║          drawn   實際寫進頂點緩衝的那一幀幾何（目前的模式） ║
+// ║        四種都先對緩衝矩形裁切（畫面外不光柵化）。          ║
+// ║  上游：Render3D 探針 bridgeAreas()（動態載入的 chunk，      ║
+// ║        不進入口 bundle）；tools/ui-e2e/r3d-drape-clip.mjs。 ║
+// ║  [ARCH] 面積由螢幕座標算：2D 世界到緩衝像素是一個仿射      ║
+// ║  （正交相機，RenderSpec §15 K2），drawn 則直接把幾何的     ║
+// ║  場景座標經相機投影，頂點存放順序由 BridgeClipSlots 共用。 ║
+// ╚══════════════════════════════════════════════════════════╝
+
+import { Vector3, type OrthographicCamera } from 'three';
+import { R3D_BRIDGE } from '../../../constants/render3d';
+import { BridgeSegment, NO_BRIDGE_CLIP, type BridgeFrame } from '../../renderers/bridge/BridgeFrame';
+import { cropToClip, createCropRange } from './BridgeCrop';
+import { BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD, BridgeClipSlots } from './bridgeShared';
+
+/** 2D 世界點 (x, y) → 緩衝像素：bx＝ox＋ax·x＋bx2·y，by＝oy＋ay·x＋by2·y */
+export interface WorldToBuffer {
+    ox: number; oy: number;
+    ax: number; ay: number;
+    bx: number; by: number;
+}
+
+export interface BridgeAreaInput {
+    frame: BridgeFrame;
+    /** 畫的第 i 筆是紀錄的第幾筆（BridgeGeometry.drawOrder）。 */
+    order: Uint32Array;
+    /** BridgeGeometry 的 position 屬性（槽依裁切面數排列）。 */
+    positions: ArrayLike<number> | null;
+    camera: OrthographicCamera;
+    bufferW: number;
+    bufferH: number;
+    toBuffer: WorldToBuffer;
+    /** 「收縮後」那一欄用的外擴（2D 世界 px） */
+    marginPx: number;
+}
+
+export interface BridgeAreaRow {
+    segment: string;
+    quads: number;
+    /** 帶裁切的筆數 */
+    clipped: number;
+    before: number;
+    after: number;
+    visible: number;
+    drawn: number;
+}
+
+export interface BridgeAreaReport {
+    bufferW: number;
+    bufferH: number;
+    rows: BridgeAreaRow[];
+    total: BridgeAreaRow;
+}
+
+/** 對緩衝矩形裁切時多邊形最多再多幾個頂點（每條邊最多多一個） */
+const SCREEN_EDGES = 4;
+/** 多邊形頂點數上限：四邊形（可再被裁切半平面各多一個）再被緩衝矩形的四條邊各多一個 */
+const MAX_VERTS = VERTS_PER_QUAD + R3D_BRIDGE.MAX_CLIP_PLANES + SCREEN_EDGES;
+const polyA = new Float64Array(MAX_VERTS * 2);
+const polyB = new Float64Array(MAX_VERTS * 2);
+const corner = new Vector3();
+
+/** 多邊形 src[0..n) 對一條軸對齊的邊裁切（axis 0＝x、1＝y；keepGreater＝保留大於 bound 的那一側） */
+function clipAxis(src: Float64Array, n: number, axis: number, bound: number, keepGreater: boolean, dst: Float64Array): number {
+    let m = 0;
+    for (let i = 0; i < n; i++) {
+        const j = i + 1 === n ? 0 : i + 1;
+        const sv = src[i * 2 + axis] - bound;
+        const ev = src[j * 2 + axis] - bound;
+        const sIn = keepGreater ? sv >= 0 : sv <= 0;
+        const eIn = keepGreater ? ev >= 0 : ev <= 0;
+        if (sIn) {
+            dst[m * 2] = src[i * 2];
+            dst[m * 2 + 1] = src[i * 2 + 1];
+            m++;
+        }
+        if (sIn !== eIn) {
+            const k = sv / (sv - ev);
+            dst[m * 2] = src[i * 2] + (src[j * 2] - src[i * 2]) * k;
+            dst[m * 2 + 1] = src[i * 2 + 1] + (src[j * 2 + 1] - src[i * 2 + 1]) * k;
+            m++;
+        }
+    }
+    return m;
+}
+
+/** 多邊形（buf[0..n)，緩衝像素）對緩衝矩形 [0,W]×[0,H] 裁切後的面積 */
+function areaOnScreen(buf: Float64Array, n: number, w: number, h: number): number {
+    if (n < 3) return 0;
+    let src = polyA;
+    let dst = polyB;
+    src.set(buf.subarray(0, n * 2));
+    let m = n;
+    const edges: [number, number, boolean][] = [[0, 0, true], [0, w, false], [1, 0, true], [1, h, false]];
+    for (const [axis, bound, greater] of edges) {
+        m = clipAxis(src, m, axis, bound, greater, dst);
+        const t = src;
+        src = dst;
+        dst = t;
+        if (m < 3) return 0;
+    }
+    let sum = 0;
+    for (let i = 0; i < m; i++) {
+        const j = i + 1 === m ? 0 : i + 1;
+        sum += src[i * 2] * src[j * 2 + 1] - src[j * 2] * src[i * 2 + 1];
+    }
+    return Math.abs(sum) / 2;
+}
+
+const quadBuf = new Float64Array(VERTS_PER_QUAD * 2);
+const polyBuf = new Float64Array(MAX_VERTS * 2);
+
+function emptyRow(segment: string): BridgeAreaRow {
+    return { segment, quads: 0, clipped: 0, before: 0, after: 0, visible: 0, drawn: 0 };
+}
+
+export function measureBridgeAreas(input: BridgeAreaInput): BridgeAreaReport {
+    const { frame, positions, order, camera, bufferW, bufferH, toBuffer: m, marginPx } = input;
+    const rows = new Map<number, BridgeAreaRow>();
+    const total = emptyRow('TOTAL');
+    const range = createCropRange();
+    const screen = bufferW * bufferH;
+    // 還沒有任何四邊形寫過幾何（沒有 position 屬性）或緩衝尺寸為 0：沒東西可量，回空表
+    if (!positions || !(screen > 0)) return { bufferW, bufferH, rows: [], total };
+    const clipSlots = new BridgeClipSlots();
+    clipSlots.reserve(frame.count);
+    clipSlots.build(frame, order);
+
+    /** 平行四邊形 o＋s·u＋t·v 的 (s, t) 子矩形 [s0,s1]×[t0,t1] → quadBuf 四個角（緩衝像素） */
+    const setSub = (ox: number, oy: number, ux: number, uy: number, vx: number, vy: number, s0: number, s1: number, t0: number, t1: number): void => {
+        const put = (k: number, s: number, t: number): void => {
+            const x = ox + s * ux + t * vx;
+            const y = oy + s * uy + t * vy;
+            quadBuf[k * 2] = m.ox + m.ax * x + m.bx * y;
+            quadBuf[k * 2 + 1] = m.oy + m.ay * x + m.by * y;
+        };
+        put(0, s0, t0);
+        put(1, s1, t0);
+        put(2, s1, t1);
+        put(3, s0, t1);
+    };
+
+    for (let i = 0; i < frame.count; i++) {
+        const q = frame.at(order[i]);
+        let row = rows.get(q.segment);
+        if (!row) {
+            row = emptyRow(BridgeSegment[q.segment]);
+            rows.set(q.segment, row);
+        }
+        row.quads++;
+        total.quads++;
+
+        setSub(q.ox, q.oy, q.ux, q.uy, q.vx, q.vy, 0, 1, 0, 1);
+        const full = areaOnScreen(quadBuf, 4, bufferW, bufferH) / screen;
+        let after = full;
+        let visible = full;
+        if (q.clip !== NO_BRIDGE_CLIP) {
+            row.clipped++;
+            total.clipped++;
+            if (cropToClip(q.ox, q.oy, q.ux, q.uy, q.vx, q.vy, frame.clipPlaneBuffer(), frame.clipStartOf(q.clip), frame.clipCountOf(q.clip), marginPx, range, true)) {
+                setSub(q.ox, q.oy, q.ux, q.uy, q.vx, q.vy, range.s0, range.s1, range.t0, range.t1);
+                after = areaOnScreen(quadBuf, 4, bufferW, bufferH) / screen;
+            } else {
+                after = 0;
+            }
+            for (let k = 0; k < range.polyCount; k++) {
+                const s = range.poly[k * 2];
+                const t = range.poly[k * 2 + 1];
+                const x = q.ox + s * q.ux + t * q.vx;
+                const y = q.oy + s * q.uy + t * q.vy;
+                polyBuf[k * 2] = m.ox + m.ax * x + m.bx * y;
+                polyBuf[k * 2 + 1] = m.oy + m.ay * x + m.by * y;
+            }
+            visible = areaOnScreen(polyBuf, range.polyCount, bufferW, bufferH) / screen;
+        }
+
+        for (let k = 0; k < VERTS_PER_QUAD; k++) {
+            const base = (clipSlots.slots[i] * VERTS_PER_QUAD + k) * 3;
+            corner.set(positions[base], positions[base + 1], positions[base + 2]).project(camera);
+            quadBuf[k * 2] = (corner.x + 1) / 2 * bufferW;
+            quadBuf[k * 2 + 1] = (1 - corner.y) / 2 * bufferH;
+        }
+        const drawn = areaOnScreen(quadBuf, 4, bufferW, bufferH) / screen;
+
+        row.before += full;
+        row.after += after;
+        row.visible += visible;
+        row.drawn += drawn;
+        total.before += full;
+        total.after += after;
+        total.visible += visible;
+        total.drawn += drawn;
+    }
+
+    return { bufferW, bufferH, rows: [...rows.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]), total };
+}

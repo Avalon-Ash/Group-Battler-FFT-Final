@@ -26,6 +26,21 @@ interface CurrentMusicTrack {
     isFallback: boolean;
 }
 
+export interface AudioMemoryInfo {
+    sampleRate: number;
+    state: string;
+    buffers: number;
+    bytes: number;
+    failed: number;
+}
+
+/** 短曲播完與換場會回到的曲目：解碼後一直留著 */
+const RESTING_TRACK: TrackId = 'SHOWCASE_AMBIENT';
+
+const CUE_FILES = new Set(Object.values(CUE_TABLE).flatMap(def => def.files));
+/** 只有音樂會用到的檔案（和音效共用的不能從快取拿掉） */
+const MUSIC_ONLY_FILES = Object.values(MUSIC_TABLE).flatMap(def => def.files).filter(f => !CUE_FILES.has(f));
+
 let sharedAudioEngineInstance: AudioEngine | null = null;
 const sharedAudioEngineOwners = new Set<symbol>();
 
@@ -105,6 +120,8 @@ export class AudioEngine implements AudioControls {
     /** 曲目載入失敗後排的重試計時器（同時只有一個；也記在 fadingTimers 裡，destroy 一併清掉） */
     private musicRetryTimer: ReturnType<typeof setTimeout> | null = null;
     private wantedTrackId: TrackId | null = null;
+    /** 最近點播的循環曲（新的在前，不含氛圍曲），最多 AUDIO_ENGINE_PARAM.RECENT_LOOP_TRACKS 首 */
+    private recentLoopTracks: TrackId[] = [];
     private musicRequestSeq: number = 0;
     /** 載入失敗紀錄：次數與最後一次失敗的時間（performance.now 毫秒）；重試規則見 AUDIO_ASSET_RETRY */
     private failedAssets: Map<string, { failures: number; lastFailMs: number }> = new Map();
@@ -370,6 +387,9 @@ export class AudioEngine implements AudioControls {
 
         // 記錄「目前期望的曲目」與遞增請求序號，用於丟棄過期的非同步載入回呼
         this.wantedTrackId = trackId;
+        if (trackDef.loop && trackId !== RESTING_TRACK) {
+            this.recentLoopTracks = [trackId, ...this.recentLoopTracks.filter(id => id !== trackId)].slice(0, AUDIO_ENGINE_PARAM.RECENT_LOOP_TRACKS);
+        }
         const reqSeq = ++this.musicRequestSeq;
 
         // 若正在播放同一首（且為真實檔案）則不重播；合成鋪底允許被真實檔案取代
@@ -438,13 +458,15 @@ export class AudioEngine implements AudioControls {
                 gain: newGain,
                 isFallback
             };
+            this.pruneMusicBuffers();
 
             // 若為非循環曲目（如勝利 / 敗北 sting），播放完畢後平滑回到氛圍曲目
             if (!trackDef.loop) {
                 newSource.onended = () => {
                     if (!this.isDestroyed && this.currentMusic?.source === newSource) {
                         this.currentMusic = null;
-                        this.playMusic('SHOWCASE_AMBIENT', AUDIO.BGM_CROSSFADE_SEC);
+                        this.playMusic(RESTING_TRACK, AUDIO.BGM_CROSSFADE_SEC);
+                        this.releaseSource(newSource);
                     }
                 };
             }
@@ -499,6 +521,7 @@ export class AudioEngine implements AudioControls {
             } catch (err: unknown) {
                 this.handleAudioException('fadeOutCurrentMusic.disconnect', err);
             }
+            this.releaseSource(oldMusic.source);
             return;
         }
 
@@ -512,8 +535,38 @@ export class AudioEngine implements AudioControls {
             } catch (err: unknown) {
                 this.handleAudioException('fadeOutCurrentMusic.cleanup', err);
             }
+            this.releaseSource(oldMusic.source);
         }, Math.ceil(safeFade * 1000) + AUDIO_ENGINE_PARAM.FADE_CLEANUP_MARGIN_MS);
         this.fadingTimers.add(timer);
+    }
+
+    /** 播完的音樂節點放掉解碼資料的參照，再清快取 */
+    private releaseSource(source: AudioBufferSourceNode): void {
+        try {
+            source.buffer = null;
+        } catch (err: unknown) {
+            this.handleAudioException('releaseSource', err);
+        }
+        this.pruneMusicBuffers();
+    }
+
+    /** 快取只留：氛圍曲與最近幾首戰鬥曲（每場都會回來，反覆解碼比留著更耗）、正在播的、正在等的；音效不動 */
+    private pruneMusicBuffers(): void {
+        const keep = new Set<string>();
+        for (const id of [RESTING_TRACK, ...this.recentLoopTracks, this.wantedTrackId, this.currentMusic?.trackId]) {
+            if (id) for (const f of MUSIC_TABLE[id].files) keep.add(f);
+        }
+        for (const file of MUSIC_ONLY_FILES) {
+            if (!keep.has(file)) this.bufferCache.delete(file);
+        }
+    }
+
+    /** 量測報告用：取樣率、狀態、快取裡解碼後的大小與失敗檔數 */
+    public getMemoryInfo(): AudioMemoryInfo | null {
+        if (!this.ctx) return null;
+        let bytes = 0;
+        for (const b of this.bufferCache.values()) bytes += b.length * b.numberOfChannels * Float32Array.BYTES_PER_ELEMENT;
+        return { sampleRate: this.ctx.sampleRate, state: this.ctx.state, buffers: this.bufferCache.size, bytes, failed: this.failedAssets.size };
     }
 
     private recordAssetFailure(url: string): void {
@@ -579,6 +632,7 @@ export class AudioEngine implements AudioControls {
             if (this.isDestroyed) return null;
             this.bufferCache.set(url, decoded);
             this.failedAssets.delete(url);
+            this.pruneMusicBuffers();
             return decoded;
         } catch (err: unknown) {
             this.recordAssetFailure(url);
@@ -658,37 +712,19 @@ export class AudioEngine implements AudioControls {
      * 音訊資產預載策略:
      * 1. 首屏優先載入 SHOWCASE_AMBIENT 氛圍曲；
      * 2. 接著載入全部 SFX 檔案（小檔，批次並行解碼）；
-     * 3. 其餘曲目透過 idle 回呼於閒置時預取解碼至記憶體快取（亦可由 playMusic 即時按需載入）。
+     * 3. 其餘曲目不預載：解碼後很大（48 kHz 立體聲每分鐘約 22 MB），由 playMusic 用到才載入，
+     *    用完由 pruneMusicBuffers 丟掉。
      */
     public preloadMusicTracks(): void {
         if (this.isMutedByUrl || !this.ctx || this.hasPreloaded) return;
         this.hasPreloaded = true;
 
-        const scheduleIdle = typeof window !== 'undefined' && 'requestIdleCallback' in window
-            ? (cb: () => void) => (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback(cb, { timeout: AUDIO_ENGINE_PARAM.PRELOAD_IDLE_TIMEOUT_MS })
-            : (cb: () => void) => setTimeout(cb, 1000);
-
-        const remainingTracks: TrackId[] = (Object.keys(MUSIC_TABLE) as TrackId[]).filter(t => t !== 'SHOWCASE_AMBIENT');
         const sfxFiles: string[] = [];
         for (const def of Object.values(CUE_TABLE)) {
             for (const f of def.files) {
                 if (!sfxFiles.includes(f)) sfxFiles.push(f);
             }
         }
-
-        const loadRemainingMusicIdle = () => {
-            let trackIdx = 0;
-            const loadNextIdle = () => {
-                if (this.isDestroyed || trackIdx >= remainingTracks.length) return;
-                const file = MUSIC_TABLE[remainingTracks[trackIdx++]]?.files[0];
-                if (file) {
-                    void this.loadBuffer(file).finally(() => scheduleIdle(loadNextIdle));
-                } else {
-                    scheduleIdle(loadNextIdle);
-                }
-            };
-            scheduleIdle(loadNextIdle);
-        };
 
         const loadSfxBatched = async () => {
             for (let i = 0; i < sfxFiles.length; i += AUDIO.PRELOAD_BATCH_SIZE) {
@@ -697,11 +733,9 @@ export class AudioEngine implements AudioControls {
             }
         };
 
-        const ambientFile = MUSIC_TABLE.SHOWCASE_AMBIENT.files[0];
+        const ambientFile = MUSIC_TABLE[RESTING_TRACK].files[0];
         const ambientLoad = ambientFile ? this.loadBuffer(ambientFile) : Promise.resolve(null);
-        void ambientLoad
-            .then(() => loadSfxBatched())
-            .then(() => loadRemainingMusicIdle());
+        void ambientLoad.then(() => loadSfxBatched());
     }
 
     // =========================================================================

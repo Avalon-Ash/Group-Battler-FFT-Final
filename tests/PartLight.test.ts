@@ -102,11 +102,11 @@ describe('drawPart：貼圖還是光只在這裡決定', () => {
         expect(w.ctx.globalAlpha).toBe(0.5);
     });
 
-    it('世界畫布：核心縮放 0 時什麼都不畫；有 scaleY 的是貼地零件', () => {
+    it('世界畫布：核心縮放 0 時什麼都不畫；標了 ground 的是貼地零件', () => {
         const w = makeCtx();
         const { sink, added } = makeSink(w.canvas, null, 8, 0);
         setPartLightSink(sink);
-        drawPart(w.ctx, glow, 0, 0, { scaleY: 0.5 });
+        drawPart(w.ctx, glow, 0, 0, { ground: true });
         expect(added[0].ground).toBe(true);
         expect(draws(w.log)).toHaveLength(0);
     });

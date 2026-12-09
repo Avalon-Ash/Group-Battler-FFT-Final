@@ -10,6 +10,8 @@ export const VFX_PARTS = {
     },
     /** 各品質階層條目上限 [0..3]；459 條工作集 × 1.25 取整，階層 2／3 維持 320 條 */
     MAX_ENTRIES_BY_TIER: [576, 576, 320, 320] as const,
+    /** 縮小烘焙時（新渲染器的受限裝置）的條目上限：圖小了，記憶體由位元組上限管；低於 459 條工作集就會互相擠掉、反覆重烘（12-02 實測） */
+    SCALED_BAKE_MAX_ENTRIES: 576,
     /** 各階層 RGBA 預算；R1 工作集 177.61 MiB × 1.25 取整，階層 2／3 維持 96 MiB；超額丟 LRU */
     MAX_BYTES_BY_TIER: [224 * 1024 * 1024, 224 * 1024 * 1024, 96 * 1024 * 1024, 96 * 1024 * 1024] as const,
     /** 觸控裝置（手機／平板）上限至少取這個階層：iPhone 開場是階層 0、跑得順就不降階，不能吃到桌機的 224 MiB */
@@ -28,6 +30,8 @@ export const VFX_PARTS = {
     BAKE_SCALE: 2,
     /** 柔邊零件（非硬光暈 glow、煙）只有漸層、沒有線條，放大也不會糊；以 1 倍烘焙省 3/4 記憶體（壓力情境的最大條目就是 256 半徑光暈，4.2 MB） */
     SOFT_BAKE_SCALE: 1,
+    /** 受限裝置新渲染器壓低烘焙倍率時的下限（相對 BAKE_SCALE／SOFT_BAKE_SCALE；依賴 Render3D.sourceScale） */
+    MIN_BAKE_SCALE_MUL: 0.1,
     /** 動畫零件的影格數（品質階層 0） */
     FRAMES: { flame: 8, bolt: 3, beam: 4 } as const,
     /** 各品質階層影格係數 [Tier 0..3]；主形狀永遠保留，只減少影格 */
@@ -488,7 +492,7 @@ export const VFX_PARTS = {
             BARB_LOWER: 0.6,
         },
     },
-    BEAM: { TILE_LEN: 64, MAIN_RATIO: 1.2, HALO_RATIO: 2.4, HALO_ALPHA: 0.22, CORE_RATIO: 0.2, TIP_RATIO: 0.8, DASH_PERIOD: 32, DASH_ON: 21, DASH_W: 1, DASH_OFFSET: 1, DASH_ALPHA: 0.8, ZIGZAG_POINTS: 8, ZIGZAG_AMP: 0.6, ZIGZAG_MAIN_W: 0.6, ZIGZAG_CORE_W: 0.25, BEAD_PERIOD: 16, BEAD_R: 0.45, SCROLL_PX_S: 500,
+    BEAM: { TILE_LEN: 64, MAIN_RATIO: 1.2, HALO_RATIO: 2.4, HALO_ALPHA: 0.22, CORE_RATIO: 0.2, TIP_RATIO: 0.8, /** 光束的高度（世界 px）低於它就不畫：看不見，裁切形狀也已經是一條線 */ MIN_HEIGHT_PX: 0.01, DASH_PERIOD: 32, DASH_ON: 21, DASH_W: 1, DASH_OFFSET: 1, DASH_ALPHA: 0.8, ZIGZAG_POINTS: 8, ZIGZAG_AMP: 0.6, ZIGZAG_MAIN_W: 0.6, ZIGZAG_CORE_W: 0.25, BEAD_PERIOD: 16, BEAD_R: 0.45, SCROLL_PX_S: 500,
         /** 兩端光點（發射口／命中點）：硬光暈半徑＝光束寬 × END_GLOW_RATIO，起點縮成 START_SCALE；隨光束收窄淡出，並以 END_PULSE_HZ 閃動 */
         END_GLOW_RATIO: 1.4, END_ALPHA: 0.9, START_SCALE: 0.6, END_PULSE: 0.15, END_PULSE_HZ: 18,
         /** 光束動畫種子倍率（倍） */

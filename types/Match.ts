@@ -43,6 +43,8 @@ export interface MatchSnapshot {
     tiles: { q: number; r: number; h: number }[];
     /** 依 q、r 由小到大排序 */
     obstacles: { q: number; r: number; type: string }[];
+    /** 路格；依 q、r 由小到大排序；省略＝沒有路 */
+    roads?: { q: number; r: number }[];
     zoneConfig: ZoneConfig;
     battleSetup: BattleSetup;
     /** 和出廠技能庫不同的技能（整筆）。還原後引擎的技能庫＝出廠副本套上這些，且不和其他引擎共用物件 */

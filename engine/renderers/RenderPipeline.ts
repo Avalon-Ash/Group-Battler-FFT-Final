@@ -21,6 +21,13 @@
 // ║  drawOverlays、drawBlackout 是公開的：新渲染器             ║
 // ║  （engine/render3d/Render3D，RenderSpec §15）也呼叫它們，   ║
 // ║  自己畫世界；draw 是舊管線的完整流程，行為不變。           ║
+// ║  [ARCH] worldOps：prepareWorld 排好的 op 的唯讀視圖；新     ║
+// ║  渲染器的地塊讀 TERRAIN op（位置、轉場、漂浮、崩塌）。      ║
+// ║  [ARCH] 資產就緒閘門（ADR 0041 第 7 條 L3）：新渲染器       ║
+// ║  （isRender3DRequested()）只等畫家橋會畫到的舊 store        ║
+// ║  （obstacleSpriteStore、statusArtStore、ccBodyStore），不   ║
+// ║  等不載的 spriteAtlasStore 與 terrainTextureStore；舊管線   ║
+// ║  照舊等全部五個，行為不變。                                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
 
@@ -32,7 +39,7 @@ import { TacticalRenderer } from "./tactical";
 import { HUDRenderer } from "./HUDRenderer";
 import { UnitFrameStore, type FrameInterpolation } from "./frame/UnitFrame";
 import { PostProcessor } from "./PostProcessor"; 
-import { RenderList, RenderOpType, type RenderOp } from "./RenderList";
+import { RenderList, RenderOpType, type RenderOp, type RenderOpsView } from "./RenderList";
 import { SilhouetteMask } from "./units/SilhouetteMask";
 import { GroundDrapeLayer } from "./GroundDrape";
 import { RenderDispatcher } from "./RenderDispatcher";
@@ -53,22 +60,44 @@ import { getLightingPass } from './lighting/LightingGate';
 import type { LightingPass } from './lighting/LightingPass';
 import { statusArtStore } from './status/StatusArtStore';
 import { ccBodyStore } from './units/CcBodyStore';
+import { isRender3DRequested } from '../render3d/Render3DGate';
+import type { StatusOrchestrator } from './status/StatusOrchestrator';
+import type { UnitRenderSystem } from '../presentation/unit/UnitSystem';
 import { VFX_BIOME_GAIN, RENDER_QUALITY, GAME_APP_PARAM, RENDER_PIPELINE_PARAM, BACKGROUND_FX } from "../../constants";
 
 let allAssetsReady = typeof Image === 'undefined';
 
-void Promise.all([
-    spriteAtlasStore.readyPromise,
-    terrainTextureStore.readyPromise,
-    obstacleSpriteStore.readyPromise,
-    statusArtStore.readyPromise,
-    ccBodyStore.readyPromise,
-]).then(() => {
+const requiredAssetPromises = isRender3DRequested()
+    ? [
+        obstacleSpriteStore.readyPromise,
+        statusArtStore.readyPromise,
+        ccBodyStore.readyPromise,
+    ]
+    : [
+        spriteAtlasStore.readyPromise,
+        terrainTextureStore.readyPromise,
+        obstacleSpriteStore.readyPromise,
+        statusArtStore.readyPromise,
+        ccBodyStore.readyPromise,
+    ];
+
+void Promise.all(requiredAssetPromises).then(() => {
     allAssetsReady = true;
     if (typeof window !== 'undefined') {
         (window as unknown as { __ASSETS_READY__?: boolean }).__ASSETS_READY__ = true;
     }
 });
+
+/** RenderPipeline.bridgeInputs 的回傳（畫家橋的記錄端讀） */
+export interface BridgeInputs {
+    readonly ops: RenderOpsView;
+    readonly frames: UnitFrameStore;
+    readonly drape: GroundDrapeLayer;
+    readonly status: StatusOrchestrator;
+    readonly ultWorld: UltWorldRenderer;
+    readonly units: UnitRenderSystem;
+    readonly isTileValid: ((q: number, r: number) => boolean) | null;
+}
 
 export class RenderPipeline {
     private renderer: GameRenderer;
@@ -230,16 +259,24 @@ export class RenderPipeline {
         });
         RenderStats.end('post');
         
-        // 4. Overlays (Screen/World Hybrid)
+        // 4. 奧義命中光爆（世界座標；新渲染器改由畫家橋記錄，所以不放進共用的 drawOverlays）
+        ctx.save();
+        this.renderer.camera.applyTransform(ctx, lW, lH);
+        CtxOpCounter.track('ult-world', () => {
+            this.ultWorld.draw(ctx, battleTime);
+        });
+        ctx.restore();
+
+        // 5. Overlays (Screen/World Hybrid)
         this.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH, dpr);
 
-        // 5. Global Transition/Finish Blur
+        // 6. Global Transition/Finish Blur
         let blur = engine.victory.isFinishing ? 1.0 - (engine.victory.victoryTimer / VICTORY_PHASE_DURATION) : (engine.victory.winningTeam !== null ? 1.0 : 0);
         if (this.transitionPhase === 'OUT') blur = 1.0;
         else if (this.transitionPhase === 'IN') blur = 1.0 - this.transitionT;
         if (blur > 0) this.post.applyFinishBlur(ctx, pW, pH, Math.max(0, Math.min(1, blur)));
 
-        // 6. 轉場黑幕（最上層、只在轉場中）：OUT 漸黑、IN 漸亮，換場景的色相跳動藏在黑底下
+        // 7. 轉場黑幕（最上層、只在轉場中）：OUT 漸黑、IN 漸亮，換場景的色相跳動藏在黑底下
         this.drawBlackout(ctx, pW, pH);
 
         if (CtxOpCounter.enabled) {
@@ -249,7 +286,7 @@ export class RenderPipeline {
     }
 
     /**
-     * 疊層與 HUD（世界之上）：奧義命中光爆、戰術疊層、單位輪廓光、血條與文字、玩家箭頭、導播框、除錯字。
+     * 疊層與 HUD（世界之上）：戰術疊層、單位輪廓光、血條與文字、玩家箭頭、導播框、除錯字。
      * 舊管線的 draw 與新渲染器（engine/render3d/Render3D，畫在疊於 GL 畫布上的透明 2D 畫布）都呼叫這一段；
      * 進來時 ctx 的變換是「只乘過 dpr」，UnitFrame 已由 prepareWorld 建好。
      */
@@ -257,9 +294,6 @@ export class RenderPipeline {
         RenderStats.begin('overlay+hud');
         ctx.save();
         this.renderer.camera.applyTransform(ctx, lW, lH);
-        CtxOpCounter.track('ult-world', () => {
-            this.ultWorld.draw(ctx, battleTime);
-        });
         CtxOpCounter.track('tactical-overlay', () => {
             this.tactical.drawOverlay(ctx, engine, highlight, this.renderer.grid, realTime, this.frames, hoveredHex);
             // 單位輪廓光（PLAY 主角）：世界層之後、血條之前，壓在擋住主角的單位與障礙物上面（UnitOutlinePass）
@@ -323,6 +357,30 @@ export class RenderPipeline {
     }
 
     /**
+     * prepareWorld 排好序的這一幀 op（唯讀）。新渲染器的地塊讀其中的 TERRAIN op：位置、轉場位移、漂浮、崩塌
+     * 都已經在 op 裡（GridRenderStrategy），不另外算（RenderSpec §15）。下一次 prepareWorld 會覆寫。
+     */
+    /**
+     * 畫家橋（engine/renderers/bridge/BridgeCapture，新渲染器才載入）要的這一幀的東西：prepareWorld 排好的 op、
+     * 單位快照、這一幀登記好的貼地鋪設、狀態零件層、單位的繪製入口、格子還在不在。唯讀；下一次 prepareWorld 會覆寫。
+     */
+    public bridgeInputs(): BridgeInputs {
+        return {
+            ops: this.renderList,
+            frames: this.frames,
+            drape: this.groundDrape,
+            status: this.renderer.statusOrchestrator,
+            ultWorld: this.ultWorld,
+            units: this.renderer.unit,
+            isTileValid: this._isTileValid,
+        };
+    }
+
+    public get worldOps(): RenderOpsView {
+        return this.renderList;
+    }
+
+    /**
      * 這一幀的世界資料：繪製用地面高度、UnitFrame、排好序的 RenderList、貼地鋪設登記。只建資料，不畫。
      * 舊管線的 drawWorld 與新渲染器（engine/render3d/Render3D）都從這裡開始；lW、lH 是畫布的邏輯尺寸。
      */
@@ -349,6 +407,7 @@ export class RenderPipeline {
         const terrainH = this._cachedTerrainH;
 
         CtxOpCounter.track('submit', () => {
+            this.renderer.statusOrchestrator.setMapConfig(engine.mapConfig);
             this.frames.build(engine.agents, terrainH, engine.mapConfig, this.transitionT, this.transitionPhase, this._hasGround ?? undefined, t, this.interpAt(engine.state.time.tick));
             this.tactical.submitRenderables(this.renderList, engine, hoveredHex, hoveredSkill, highlight, engine.projectiles, this.transitionT, this.transitionPhase, t);
             this._viewportScratch.width = lW;

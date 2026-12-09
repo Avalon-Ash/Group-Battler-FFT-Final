@@ -1,15 +1,23 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  SceneLighting — 環境光、投影主光、補光                    ║
 // ║  職責：照開案書 §4.4 的結構擺燈；主光的陰影相機貼合戰場    ║
-// ║        （fitTo）。外觀數值來自 constants/render3d.ts。     ║
+// ║        （fitTo）。光色與強度由 BiomeLook 給（setLook），    ║
+// ║        這裡不讀群系表。                                    ║
+// ║  [ARCH] 光的氣氛檔位（LightMood，?light=low）的倍率乘在    ║
+// ║        輸出上，不改 BiomeLook 內插中的值（否則換地形時疊乘）。║
 // ║  上游：從試作頁 proto3d/lighting.ts 搬來。點光池（零件光， ║
 // ║        PartSpec.partLight）在開案書 §5.1 第 6 步才接。     ║
+// ║  [ARCH] 陰影圖：受限裝置 MAP_SIZE、桌機 MAP_SIZE_DESKTOP；  ║
+// ║  PCF 取樣圓盤半徑各自 RADIUS、RADIUS_DESKTOP（取樣數固定 5 ║
+// ║  點，three 的 shadowmap_pars_fragment；半徑不增加成本）。   ║
 // ║  [ARCH] 陰影什麼時候更新由 Render3D 決定                   ║
 // ║        （Backend.requestShadowUpdate），這裡不自動更新。   ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';
-import { R3D_LIGHT_DIR, R3D_LOOK, R3D_SHADOW } from '../../../constants/render3d';
+import { R3D_LIGHT_DIR, R3D_LIGHT_LEVEL, R3D_LIGHT_MOOD, R3D_SHADOW, type R3dLightMood } from '../../../constants/render3d';
+import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
+import type { LookState } from './BiomeLook';
 
 const SUN_DIR = new Vector3(...R3D_LIGHT_DIR.SUN).normalize();
 const FILL_DIR = new Vector3(...R3D_LIGHT_DIR.FILL).normalize();
@@ -17,23 +25,40 @@ const FILL_DIR = new Vector3(...R3D_LIGHT_DIR.FILL).normalize();
 export class SceneLighting {
     public readonly group = new Group();
     public readonly sun: DirectionalLight;
-    private readonly fill: DirectionalLight;
+    private readonly hemi = new HemisphereLight();
+    private readonly fill = new DirectionalLight();
+    private mood: R3dLightMood = R3D_LIGHT_MOOD.NORMAL;
 
     constructor() {
-        this.group.add(new HemisphereLight(R3D_LOOK.hemiSky, R3D_LOOK.hemiGround, R3D_LOOK.hemiIntensity));
-
-        const sun = new DirectionalLight(R3D_LOOK.sunColor, R3D_LOOK.sunIntensity);
+        const sun = new DirectionalLight();
         sun.castShadow = true;
-        sun.shadow.mapSize.set(R3D_SHADOW.MAP_SIZE, R3D_SHADOW.MAP_SIZE);
+        const mapSize = isMemoryConstrainedDevice() ? R3D_SHADOW.MAP_SIZE : R3D_SHADOW.MAP_SIZE_DESKTOP;
+        sun.shadow.mapSize.set(mapSize, mapSize);
         sun.shadow.camera.near = R3D_SHADOW.NEAR;
         sun.shadow.camera.far = R3D_SHADOW.FAR;
+        sun.shadow.radius = isMemoryConstrainedDevice() ? R3D_SHADOW.RADIUS : R3D_SHADOW.RADIUS_DESKTOP;
         sun.shadow.bias = R3D_SHADOW.BIAS;
         sun.shadow.normalBias = R3D_SHADOW.NORMAL_BIAS;
         sun.shadow.autoUpdate = false;
         this.sun = sun;
 
-        this.fill = new DirectionalLight(R3D_LOOK.fillColor, R3D_LOOK.fillIntensity);
-        this.group.add(sun, sun.target, this.fill, this.fill.target);
+        this.group.add(this.hemi, sun, sun.target, this.fill, this.fill.target);
+    }
+
+    /** 光的氣氛檔位（建構後設一次；下一次 setLook 起生效） */
+    public setMood(mood: R3dLightMood): void {
+        this.mood = mood;
+    }
+
+    /** 這一幀的光色與強度（BiomeLook 內插好的值；強度再乘整體光量 R3D_LIGHT_LEVEL） */
+    public setLook(look: LookState): void {
+        this.hemi.color.copy(look.hemiSky);
+        this.hemi.groundColor.copy(look.hemiGround);
+        this.hemi.intensity = look.hemiIntensity * R3D_LIGHT_LEVEL * this.mood.HEMI;
+        this.sun.color.copy(look.sunColor);
+        this.sun.intensity = look.sunIntensity * R3D_LIGHT_LEVEL * this.mood.SUN;
+        this.fill.color.copy(look.fillColor);
+        this.fill.intensity = look.fillIntensity * R3D_LIGHT_LEVEL * this.mood.FILL;
     }
 
     /**

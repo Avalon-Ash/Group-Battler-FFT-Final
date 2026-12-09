@@ -16,6 +16,8 @@
 // ║  [ARCH] 不 import WebGL、不讀 LIGHTING（進入點）。           ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { createRawCanvas } from '../graphics/CanvasUtils';
+
 /** 一次被擷取的貼圖。sw < 0＝整張圖（drawImage 的五參數形式）；矩陣 a..f 是 drawImage 當下的畫布變換（裝置像素） */
 export interface CapturedBlit {
     image: CanvasImageSource;
@@ -53,8 +55,7 @@ class SpriteCaptureImpl {
      */
     public begin(base: DOMMatrixReadOnly): CanvasRenderingContext2D {
         if (!this.ctx) {
-            const c = document.createElement('canvas');
-            c.width = c.height = 1;
+            const c = createRawCanvas(1, 1);
             const ctx = c.getContext('2d');
             if (!ctx) throw new Error('canvas2d');
             this.ctx = ctx;

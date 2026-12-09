@@ -1,4 +1,4 @@
-import { RENDER_LIST_PARAM } from '../../constants';
+import { RENDER_DISPATCH_PARAM, RENDER_LIST_PARAM } from '../../constants';
 // ╔══════════════════════════════════════════════════════════╗
 // ║  RenderList — RenderOp 池與深度排序（SUB_LAYER 唯一定義點） ║
 // ║  職責：sortKey 使用 RENDER_LIST_PARAM.SORT_Y_OFFSET／SORT_Y_SCALE ║
@@ -126,6 +126,20 @@ const SUB_LAYER = {
 // 值必須遠小於相鄰格 screenY 差距（約 24px），建議不超過 2.0
 const CORPSE_TIEBREAK = 0.5;
 const VFX_TIEBREAK = 1.0;
+
+/**
+ * 崩塌中的地塊（TERRAIN op 的 z＜0＝已經掉了多深）還剩多少不透明度：掉得越深越淡，到 Z_FADE_DIST_PX 為 0。
+ * 舊管線（RenderDispatcher，當 alpha）與新渲染器（engine/render3d 的地塊，當亮度）讀同一條規則。
+ */
+export function terrainFallFade(z: number): number {
+    return Math.max(0, 1.0 - (Math.abs(z) / RENDER_DISPATCH_PARAM.Z_FADE_DIST_PX));
+}
+
+/** 這一幀排好序的 op 的唯讀視圖：前 count 個有效。新渲染器（engine/render3d/）讀它，不改也不重排 */
+export interface RenderOpsView {
+    readonly ops: readonly Readonly<RenderOp>[];
+    readonly count: number;
+}
 
 export class RenderList {
     public ops: RenderOp[] = [];

@@ -165,7 +165,7 @@ Phase 1 (歷史階段完成)───► Phase 2 (靜態烘焙提案)───�
 - **不烘**：VOID、MAGMA 整張地圖（浮動、液面）；塌落中的格子；轉場期間。地表細節動畫、狀態底色、縮圈染色、貼地特效在烘焙圖之後另開地面疊層 pass。
 - **鏡頭**：烘焙解析度＝量化縮放×DPR×品質階層；換地圖、塌落、縮放級距變動、換階層時重烘；縮放中先拉伸舊圖，停穩約 0.3 秒再重烘；觸控裝置上限 16 MB，超過退回逐格。
 - **驗收**：旗標開時 `npm run verify:coords -- --order` 的錯誤數不比關閉時多；`perf:mobile` 開關各跑一次（平均、1% low、每幀繪製呼叫數、重烘尖峰）；觸控模擬下烘焙畫布總量 ≤ 16 MB。
-- **現況**：打光開啟時地塊另經打光通道（ADR 0029），烘焙要同時顧到幾何遮罩把地塊當遮擋物（`engine/renderers/lighting/GeoMaskGpu.ts`）；重啟前先重量瓶頸（HANDOFF §4：11-03 實機證據顯示整片烘成一張對 iPhone 奧義掉幀沒有幫助）。
+- **現況**：打光開啟時地塊另經打光通道（ADR 0029），烘焙要同時顧到幾何遮罩把地塊當遮擋物（`engine/renderers/lighting/GeoMaskGpu.ts`）；重啟前先重量瓶頸（[封存交接第 4 節](archive/HANDOFF-2026-12-02.md#4-以後再說暫緩項目)記有 11-03 實機結果）。
 
 ### 4.3 WebGL 的界線
 
@@ -178,4 +178,4 @@ Phase 1 (歷史階段完成)───► Phase 2 (靜態烘焙提案)───�
 本藍圖整理了「以離屏烘焙與圖集化降低 Native Canvas 呼叫開銷」的設計方向。需特別釐清現行快取與未採用提案的邊界：
 - **現行已採用快取**：`TerrainBlockCache`（地塊 Sprite）、`VFXPartStore`（預烘焙粒子零件）、`LoopSheet`（動態液面循環表）、`ObstacleSpriteStore`（障礙物圖集）與 `GlowTextCache`（HUD 光暈文字）已穩定運行於生產管線。
 - **已退役模組**：歷史上的 `GlowSpriteCache` 專屬快取已於 commit `2b15fad` 退役，HUD 光暈改由切片與 `GlowTextCache` 管理。
-- **尚未採用／暫緩提案**：高度分帶雙層烘焙（Phase 2）與全靜態遮罩切分（Phase 3）屬評估中之藍圖，目前因現行效能已達標且熔岩流暢而暫緩實作（見 `docs/HANDOFF.md`）。不宣稱所有 runtime 繪圖皆為 `drawImage` 或已降耗 90% 等無本批證據之結論。
+- **尚未採用／暫緩提案**：高度分帶雙層烘焙（Phase 2）與全靜態遮罩切分（Phase 3）屬評估中之藍圖，目前因現行效能已達標且熔岩流暢而暫緩實作（見 [待辦](TODO.md#等證據才動)）。不宣稱所有 runtime 繪圖皆為 `drawImage` 或已降耗 90% 等無本批證據之結論。

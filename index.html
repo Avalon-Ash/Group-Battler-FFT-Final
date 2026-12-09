@@ -9,9 +9,22 @@
     <meta property="og:title" content="Tactical Battler: Kernel v9.7">
     <meta property="og:description" content="Production Release. Unified Visual SSOT Enforced. Data-Driven VFX Sequence Engine. Optimized Matrix Showcase System.">
     <link rel="stylesheet" href="/index.css">
+    <style>
+        #boot-loading{display:none;position:fixed;inset:0;z-index:9999;background:#050811;color:#e2e8f0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;flex-direction:column;align-items:center;justify-content:center;gap:14px;user-select:none}
+        #boot-loading[data-open]{display:flex}
+        #boot-loading .bl-title{font-size:14px;font-weight:700;letter-spacing:.22em;text-transform:uppercase}
+        #boot-loading .bl-track{width:min(260px,68vw);height:4px;background:#1e293b;border-radius:999px;overflow:hidden}
+        #boot-loading .bl-bar{width:0;height:100%;background:#38bdf8;transition:width .12s linear}
+        #boot-loading .bl-num{font-size:12px;letter-spacing:.12em;color:#94a3b8}
+    </style>
 </head>
 <body>
     <div id="root"></div>
+    <div id="boot-loading" role="status" aria-live="polite">
+        <div class="bl-title">LOADING TACTICAL.OS</div>
+        <div class="bl-track"><div class="bl-bar" id="boot-bar"></div></div>
+        <div class="bl-num" id="boot-num">0%</div>
+    </div>
 <script type="module" src="/index.tsx"></script>
 </body>
 </html>

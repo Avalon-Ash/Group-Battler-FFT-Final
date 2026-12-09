@@ -12,6 +12,8 @@
  *  - 預烘焙 UNIT_SPRITE.mipLevels 列出的縮小層級（目前只有 0.5：選層級的縮放 screenScale 約 0.37，
  *    從來選不到 1.0 與 0.25），原圖與全尺寸暫存畫布烘完即釋放。
  *  - 純衍生資源快取，不含遊戲狀態；提供 readyPromise 與 window.__UNIT_ASSETS_READY__。
+ *  - 新渲染器（isRender3DRequested()，ADR 0041 第 7 條 L3）的單位改由 UnitModelStore 載入 3D 模型，
+ *    本快取不抓 manifest 與圖集、不預載、不建換色／剪影畫布；readyPromise 立即完成、isPrefetchReady 回 true。
  */
 
 import { UNIT_SPRITE } from '../../../constants';
@@ -20,9 +22,9 @@ import { splitVariantKey, variantKey, retintRgb } from '../../../data/units/fact
 import { lookupSpriteAppearance } from '../../../data/units/appearance/sprite';
 import { resolveBodyType } from '../../../data/units/appearance/bodyTypes';
 import { getFactionSkinByAtlasKey } from '../../../data/units/factionSkin';
+import { createRawCanvas } from '../../graphics/CanvasUtils';
+import { isRender3DRequested } from '../../render3d/Render3DGate';
 
-/** 預烘焙受擊白閃剪影底色 */
-const SILHOUETTE_FILL = '#ffffff';
 /** 換色每次讀回／寫回的列數（一段的緩衝 = 寬 × 列 × 4 位元組） */
 const RETINT_CHUNK_ROWS = 256;
 /** RGBA 一個像素的位元組數與 alpha 的位移 */
@@ -151,6 +153,8 @@ export class SpriteAtlasStore {
     private atlases: Map<string, BakedAtlasEntry> = new Map();
     private sharedSilhouettes: Map<string, SharedSilhouette> = new Map();
     private loadingPromises: Map<string, Promise<void>> = new Map();
+    /** 新渲染器下停用（單位是 3D 模型，ADR 0041 第 7 條 L3）：不抓 manifest 與圖集、不建畫布。判斷只在這一處 */
+    private readonly disabled = isRender3DRequested();
     private manifestPromise: Promise<UnitManifest | null>;
     private warnedAssets: Set<string> = new Set();
     private revision: number = 0;
@@ -176,7 +180,7 @@ export class SpriteAtlasStore {
      * 載入 manifest.json
      */
     private async loadManifest(): Promise<UnitManifest | null> {
-        if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+        if (typeof window === 'undefined' || typeof fetch === 'undefined' || this.disabled) {
             return null;
         }
         try {
@@ -202,6 +206,7 @@ export class SpriteAtlasStore {
 
     /** Keep only the current roster's derived resources; never mutate agents. */
     public syncRoster(agents: readonly { team: Team; role: Role; bodyType?: BodyTypeId; look?: FactionLook }[]): void {
+        if (this.disabled) return;
         this.nextKeys.clear();
         for (const agent of agents) {
             const skinTeam = agent.look?.skinTeam ?? agent.team;
@@ -231,6 +236,7 @@ export class SpriteAtlasStore {
      * 傳空陣列＝解除預載（單位生成後由 syncRoster 依實際陣容接手）。同一時間只有一組預載，舊的不在新陣容裡就釋放。
      */
     public prefetchRoster(entries: readonly { team: Team; role: Role; bodyType: BodyTypeId; look?: FactionLook }[]): void {
+        if (this.disabled) return;
         this.prefetchKeys.clear();
         for (const e of entries) {
             const skinTeam = e.look?.skinTeam ?? e.team;
@@ -291,6 +297,7 @@ export class SpriteAtlasStore {
     }
 
     public loadAtlas(manifestKey: string): Promise<void> {
+        if (this.disabled) return Promise.resolve();
         if (this.atlases.has(manifestKey) || this.failedKeys.has(manifestKey)) return Promise.resolve();
         const existing = this.loadingPromises.get(manifestKey);
         if (existing) return existing;
@@ -363,9 +370,7 @@ export class SpriteAtlasStore {
         let src: AtlasImage | HTMLCanvasElement = sourceImg;
         let retintedCanvas: HTMLCanvasElement | null = null;
         if (hue !== null && typeof document !== 'undefined') {
-            retintedCanvas = document.createElement('canvas');
-            retintedCanvas.width = w;
-            retintedCanvas.height = h;
+            retintedCanvas = createRawCanvas(w, h);
             const rctx = retintedCanvas.getContext('2d', { willReadFrequently: true });
             if (rctx) {
                 this.retintInto(rctx, sourceImg, w, h, hue, baseKey);
@@ -374,9 +379,7 @@ export class SpriteAtlasStore {
         }
         let tinted: HTMLCanvasElement | null = null;
         if (tint && tint.strength > 0) {
-            tinted = document.createElement('canvas');
-            tinted.width = w;
-            tinted.height = h;
+            tinted = createRawCanvas(w, h);
             const tctx = tinted.getContext('2d');
             if (tctx) {
                 tctx.drawImage(src, 0, 0);
@@ -393,9 +396,7 @@ export class SpriteAtlasStore {
             const mh = Math.max(1, Math.round(h * level / (this.manifest?.atlasScale ?? 1)));
 
             // 彩色層級
-            const normCanvas = document.createElement('canvas');
-            normCanvas.width = mw;
-            normCanvas.height = mh;
+            const normCanvas = createRawCanvas(mw, mh);
             const normCtx = normCanvas.getContext('2d');
             if (normCtx) {
                 normCtx.imageSmoothingEnabled = true;
@@ -407,14 +408,12 @@ export class SpriteAtlasStore {
 
             // 白閃剪影：同層級的彩色圖直接 source-in 填白（不另建全尺寸剪影）。同基底的變體已有就共用
             if (shared) continue;
-            const silCanvas = document.createElement('canvas');
-            silCanvas.width = mw;
-            silCanvas.height = mh;
+            const silCanvas = createRawCanvas(mw, mh);
             const silCtx = silCanvas.getContext('2d');
             if (silCtx) {
                 silCtx.drawImage(normCanvas, 0, 0);
                 silCtx.globalCompositeOperation = 'source-in';
-                silCtx.fillStyle = SILHOUETTE_FILL;
+                silCtx.fillStyle = UNIT_SPRITE.silhouetteFill;
                 silCtx.fillRect(0, 0, mw, mh);
             }
             silhouetteMips.set(level, silCanvas);

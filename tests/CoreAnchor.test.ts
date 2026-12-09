@@ -1,3 +1,4 @@
+import { HexUtils } from '../engine/utils';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { GameEngine } from '../engine/game';
 import { VisualMath } from '../engine/math/VisualMath';
@@ -80,6 +81,8 @@ describe('ProjectileSystem launch point', () => {
     it('launches from the caster projection center (incl. physics.z) and aims at the target projection center', () => {
         const engine = new GameEngine({ audio: false });
         try {
+            // 地圖是沒固定種子的隨機圖：這兩格剛好是障礙物時 addAgent 會回 null（障礙物改成全場均勻後更常遇到），先清掉
+            for (const q of [2, 4]) engine.map.obstacles.delete(HexUtils.key({ q, r: 2 }));
             const src = engine.addAgent(Team.BLUE, 2, 2)!;
             const tgt = engine.addAgent(Team.RED, 4, 2)!;
             src.spawnTimer = 0;

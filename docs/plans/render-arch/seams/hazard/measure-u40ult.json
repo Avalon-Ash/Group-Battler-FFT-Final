@@ -1,0 +1,280 @@
+{
+  "at": "2026-12-01T06:51:57.941Z",
+  "opts": {
+    "VARIANTS": [
+      "0",
+      "1",
+      "old"
+    ],
+    "REPS": 3,
+    "SEC": 25,
+    "WARM": 8,
+    "SEED": 2,
+    "GPU": "low",
+    "EXTRA": ""
+  },
+  "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "runs": [
+    {
+      "variant": "0",
+      "errors": [],
+      "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "fps": 20.568735522006552,
+      "medianFps": 21.45922746781183,
+      "p95Ms": 67.20000000000073,
+      "drawCallsMedian": 2522,
+      "drawCallsMax": 3394,
+      "steadyCanvasUploads": 0,
+      "timing": {
+        "frames": 513,
+        "captureMs": 10.760038986540676,
+        "bridgeSyncMs": 0.969590642531248,
+        "renderMs": 19.781871345424282
+      },
+      "gpuLedgerPeakMB": 240.5,
+      "textureMB": 210,
+      "renderbufferMB": 30.5,
+      "canvasUploadsInWindow": 74,
+      "bridge": {
+        "quads": 3957,
+        "runs": 2727,
+        "uploads": 684
+      },
+      "hazard": {
+        "mode": 1,
+        "check": {
+          "ops": 0,
+          "quads": 0,
+          "countMismatch": 0,
+          "fieldMismatch": 0,
+          "maxGeomDiff": 0,
+          "maxAlphaDiff": 0,
+          "firstMismatch": ""
+        }
+      },
+      "callsSamples": 2510,
+      "rep": 0
+    },
+    {
+      "variant": "1",
+      "errors": [],
+      "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "fps": 21.868366029272426,
+      "medianFps": 22.727272727272727,
+      "p95Ms": 65.90000000000146,
+      "drawCallsMedian": 2580,
+      "drawCallsMax": 3534,
+      "steadyCanvasUploads": 0,
+      "timing": {
+        "frames": 540,
+        "captureMs": 7.844444444444444,
+        "bridgeSyncMs": 0.8981481474858743,
+        "renderMs": 20.10518518620067
+      },
+      "gpuLedgerPeakMB": 242.6,
+      "textureMB": 212.1,
+      "renderbufferMB": 30.5,
+      "canvasUploadsInWindow": 86,
+      "bridge": {
+        "quads": 3276,
+        "runs": 2302,
+        "uploads": 699
+      },
+      "hazard": {
+        "mode": 0,
+        "check": {
+          "ops": 0,
+          "quads": 0,
+          "countMismatch": 0,
+          "fieldMismatch": 0,
+          "maxGeomDiff": 0,
+          "maxAlphaDiff": 0,
+          "firstMismatch": ""
+        }
+      },
+      "callsSamples": 2622.5,
+      "rep": 0
+    },
+    {
+      "variant": "old",
+      "errors": [],
+      "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "fps": 14.333435525419947,
+      "rep": 0
+    },
+    {
+      "variant": "0",
+      "errors": [],
+      "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "fps": 20.71776248165198,
+      "medianFps": 21.367521367520453,
+      "p95Ms": 67.5,
+      "drawCallsMedian": 2583,
+      "drawCallsMax": 3305,
+      "steadyCanvasUploads": 0,
+      "timing": {
+        "frames": 512,
+        "captureMs": 11.08886718924623,
+        "bridgeSyncMs": 0.968359375721775,
+        "renderMs": 19.231054686242715
+      },
+      "gpuLedgerPeakMB": 240.7,
+      "textureMB": 210.1,
+      "renderbufferMB": 30.5,
+      "canvasUploadsInWindow": 71,
+      "bridge": {
+        "quads": 3626,
+        "runs": 2470,
+        "uploads": 685
+      },
+      "hazard": {
+        "mode": 1,
+        "check": {
+          "ops": 0,
+          "quads": 0,
+          "countMismatch": 0,
+          "fieldMismatch": 0,
+          "maxGeomDiff": 0,
+          "maxAlphaDiff": 0,
+          "firstMismatch": ""
+        }
+      },
+      "callsSamples": 2674,
+      "rep": 1
+    },
+    {
+      "variant": "1",
+      "errors": [],
+      "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "fps": 22.26548290514585,
+      "medianFps": 23.25581395348837,
+      "p95Ms": 66.89999999999782,
+      "drawCallsMedian": 2583,
+      "drawCallsMax": 3315,
+      "steadyCanvasUploads": 0,
+      "timing": {
+        "frames": 550,
+        "captureMs": 7.961272728226402,
+        "bridgeSyncMs": 0.8816363608837128,
+        "renderMs": 19.966727274114437
+      },
+      "gpuLedgerPeakMB": 244.4,
+      "textureMB": 213.9,
+      "renderbufferMB": 30.5,
+      "canvasUploadsInWindow": 62,
+      "bridge": {
+        "quads": 3425,
+        "runs": 2376,
+        "uploads": 691
+      },
+      "hazard": {
+        "mode": 0,
+        "check": {
+          "ops": 0,
+          "quads": 0,
+          "countMismatch": 0,
+          "fieldMismatch": 0,
+          "maxGeomDiff": 0,
+          "maxAlphaDiff": 0,
+          "firstMismatch": ""
+        }
+      },
+      "callsSamples": 2508,
+      "rep": 1
+    },
+    {
+      "variant": "old",
+      "errors": [],
+      "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "fps": 16.915501905972047,
+      "rep": 1
+    },
+    {
+      "variant": "0",
+      "errors": [],
+      "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "fps": 24.23912739141391,
+      "medianFps": 24.600246002459144,
+      "p95Ms": 60,
+      "drawCallsMedian": 2586,
+      "drawCallsMax": 3556,
+      "steadyCanvasUploads": 0,
+      "timing": {
+        "frames": 600,
+        "captureMs": 10.036166667143505,
+        "bridgeSyncMs": 0.8178333334128062,
+        "renderMs": 16.71433333327373
+      },
+      "gpuLedgerPeakMB": 254.2,
+      "textureMB": 223.6,
+      "renderbufferMB": 30.5,
+      "canvasUploadsInWindow": 86,
+      "bridge": {
+        "quads": 3931,
+        "runs": 2679,
+        "uploads": 682
+      },
+      "hazard": {
+        "mode": 1,
+        "check": {
+          "ops": 0,
+          "quads": 0,
+          "countMismatch": 0,
+          "fieldMismatch": 0,
+          "maxGeomDiff": 0,
+          "maxAlphaDiff": 0,
+          "firstMismatch": ""
+        }
+      },
+      "callsSamples": 2626,
+      "rep": 2
+    },
+    {
+      "variant": "1",
+      "errors": [],
+      "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "fps": 26.346253642569163,
+      "medianFps": 27.027027027027028,
+      "p95Ms": 53.5,
+      "drawCallsMedian": 2536,
+      "drawCallsMax": 3413,
+      "steadyCanvasUploads": 0,
+      "timing": {
+        "frames": 644,
+        "captureMs": 7.147981367033461,
+        "bridgeSyncMs": 0.6927018644091505,
+        "renderMs": 17.13897515500184
+      },
+      "gpuLedgerPeakMB": 244.3,
+      "textureMB": 213.8,
+      "renderbufferMB": 30.5,
+      "canvasUploadsInWindow": 80,
+      "bridge": {
+        "quads": 3706,
+        "runs": 2540,
+        "uploads": 688
+      },
+      "hazard": {
+        "mode": 0,
+        "check": {
+          "ops": 0,
+          "quads": 0,
+          "countMismatch": 0,
+          "fieldMismatch": 0,
+          "maxGeomDiff": 0,
+          "maxAlphaDiff": 0,
+          "firstMismatch": ""
+        }
+      },
+      "callsSamples": 2589,
+      "rep": 2
+    },
+    {
+      "variant": "old",
+      "errors": [],
+      "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "fps": 16.58678228356636,
+      "rep": 2
+    }
+  ]
+}

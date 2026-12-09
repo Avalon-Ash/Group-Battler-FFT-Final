@@ -53,6 +53,7 @@ import type { UnitFrame } from '../frame/UnitFrame';
 import type { UnitRenderSystem } from '../../presentation/unit';
 import { SpriteManager } from '../../sprites';
 import type { GroundDrapeLayer } from '../GroundDrape';
+import { createRawCanvas } from '../../graphics/CanvasUtils';
 import { GridOverlays } from '../grid/GridOverlays';
 import { RenderDispatcher } from '../RenderDispatcher';
 import { RenderOpType, type RenderOp } from '../RenderList';
@@ -103,7 +104,7 @@ interface Target {
 type Vec3 = readonly [number, number, number];
 
 function makeCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
-    const canvas = document.createElement('canvas');
+    const canvas = createRawCanvas();
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('canvas2d');
     return { canvas, ctx };
@@ -206,7 +207,7 @@ export class LightingPass implements PartLightSink, GlProgramFactory {
         this.glowCtx = makeCanvas().ctx;
         this.infoCtx = makeCanvas().ctx;
         this.maskCtxs = [this.glowCtx, this.infoCtx];
-        this.glCanvas = document.createElement('canvas');
+        this.glCanvas = createRawCanvas();
         // failIfMajorPerformanceCaveat：只有軟體算圖（沒有顯示卡加速）可用時不建 context，走原本的 Canvas 2D 路徑；
         // 軟體 WebGL 跑全螢幕打光會把幀率拖到個位數
         const gl = this.glCanvas.getContext('webgl2', {

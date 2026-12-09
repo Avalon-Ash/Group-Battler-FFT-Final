@@ -1,0 +1,146 @@
+// S4 島緣佈景（scene-design §6）：用真的沙漠階地配方驗擺位的結構性質。
+import { describe, expect, it } from 'vitest';
+import { BLOCK_HEIGHT, HEX_SIZE, ISO_SCALE_Y } from '../constants';
+import { R3D_SETDRESS } from '../constants/render3d';
+import { createRandomStream } from '../engine/math/rng';
+import { SetDress } from '../engine/render3d/scene/setdress/SetDress';
+import { captureSetDressSite, fallStreak, planSetDress, type SetDressMap } from '../engine/render3d/scene/setdress/setDressPlan';
+import { planMap } from '../engine/systems/map/recipes/planMap';
+import { HexUtils, type MapConfig } from '../engine/utils';
+import { TERRAIN_AMBIENCE } from '../data/vfx/terrainAmbience';
+import type { TerrainAmbienceBiome } from '../types';
+
+const SEEDS = 60;
+const RADIUS = 7;
+const BIOME: TerrainAmbienceBiome = 'DESERT';
+const SIDE = (RADIUS - 1) * 2;
+const CONFIG: MapConfig = { w: SIDE, h: SIDE, offsetX: 0, offsetY: 0, layout: 'POINTY' };
+/** 縮圈測試拿掉幾環 */
+const SHRINK_RINGS = 3;
+/** 落瀑取樣：幾個時刻、每次隔幾秒 */
+const FALL_SAMPLES = 80;
+const FALL_SAMPLE_SEC = 0.173;
+/** 其餘地形各試幾顆種子 */
+const BOWL_SEEDS = 20;
+
+
+interface TestMap extends SetDressMap { generation: number; mapKeys: Set<string> }
+
+function desertMap(seed: number): TestMap {
+    const plan = planMap({ recipe: 'TERRACE', radius: RADIUS, mapConfig: CONFIG, biome: BIOME, rand: createRandomStream(seed) });
+    return {
+        generation: seed,
+        mapKeys: new Set(plan.tiers.keys()),
+        roads: new Set(plan.roads),
+        obstacles: new Map([...plan.obstacles].map((key) => [key, 'SANDSTONE'])),
+        getHeightByKey: (key) => (plan.tiers.get(key) ?? 0) * BLOCK_HEIGHT,
+    };
+}
+
+const maps = Array.from({ length: SEEDS }, (_, seed) => desertMap(seed + 1));
+
+describe('S4 島緣佈景', () => {
+    it('每張圖主地標恰好 1 個，外加一圈小浮島（至少一半的位置有、不超過 RING.COUNT）；兩側都會出現', () => {
+        const sides = new Set<boolean>();
+        for (const map of maps) {
+            const site = captureSetDressSite(map, CONFIG)!;
+            const { anchors } = planSetDress(BIOME, site);
+            expect(anchors.filter((a) => a.role === 'LANDMARK')).toHaveLength(1);
+            const islets = anchors.filter((a) => a.role === 'ISLET').length;
+            expect(islets).toBeLessThanOrEqual(R3D_SETDRESS.RING.COUNT);
+            expect(islets).toBeGreaterThanOrEqual(R3D_SETDRESS.RING.COUNT / 2);
+            sides.add(site.side < R3D_SETDRESS.SIDE_SPLIT);
+        }
+        expect(sides.size).toBe(2);
+    });
+
+    it('所有佈景物都在格外：最近的格不在島上，離每個格心都超過一格的外接圓半徑', () => {
+        for (const map of maps) {
+            const { placed } = planSetDress(BIOME, captureSetDressSite(map, CONFIG)!);
+            expect(placed.length).toBeGreaterThan(0);
+            const centres = [...map.mapKeys].map((key) => {
+                const hex = HexUtils.parseKey(key);
+                const p = HexUtils.toPx(hex.q, hex.r, CONFIG);
+                return { x: p.x, y: p.y / ISO_SCALE_Y };
+            });
+            for (const item of placed) {
+                expect(map.mapKeys.has(HexUtils.key(HexUtils.fromPx(item.x, item.y * ISO_SCALE_Y, CONFIG)))).toBe(false);
+                for (const c of centres) expect(Math.hypot(item.x - c.x, item.y - c.y)).toBeGreaterThan(HEX_SIZE);
+            }
+        }
+    });
+
+    it('地標與小浮島的地面都不高過最高的地塊；直立畫面的擺位一樣在格外', () => {
+        for (const map of maps) {
+            const site = captureSetDressSite(map, CONFIG)!;
+            for (const anchor of planSetDress(BIOME, site).anchors) expect(anchor.heightPx).toBeLessThanOrEqual(site.topHeightPx);
+            const behind = planSetDress(BIOME, site, 'BACK_BEHIND');
+            expect(behind.anchors.filter((a) => a.role === 'LANDMARK')).toHaveLength(1);
+            for (const item of behind.placed) {
+                expect(map.mapKeys.has(HexUtils.key(HexUtils.fromPx(item.x, item.y * ISO_SCALE_Y, CONFIG)))).toBe(false);
+            }
+        }
+    });
+
+    it('落瀑：源頭在格外；每條沙條任何時刻都在源頭與底端之間', () => {
+        const site = captureSetDressSite(maps[0], CONFIG)!;
+        const { fall } = planSetDress(BIOME, site);
+        expect(fall).not.toBeNull();
+        expect(maps[0].mapKeys.has(HexUtils.key(HexUtils.fromPx(fall!.x, fall!.y * ISO_SCALE_Y, CONFIG)))).toBe(false);
+        const out = { aside: 0, top: 0, bottom: 0, width: 1 };
+        for (let i = 0; i < fall!.spec.STREAKS; i++) {
+            for (let t = 0; t < FALL_SAMPLES; t++) {
+                fallStreak(fall!.spec, i, t * FALL_SAMPLE_SEC, out);
+                expect(out.top).toBeLessThanOrEqual(0);
+                expect(out.bottom).toBeGreaterThanOrEqual(-fall!.spec.LENGTH_PX);
+                expect(out.top).toBeGreaterThanOrEqual(out.bottom);
+                expect(Math.abs(out.aside)).toBeLessThanOrEqual(fall!.spec.HALF_WIDTH_PX);
+            }
+        }
+    });
+
+    it('縮圈不動：同一張圖拿掉外圈幾環，佈景和開局時是同一份', () => {
+        for (const map of maps.slice(0, 10)) {
+            const setDress = new SetDress('');
+            const before = setDress.sync(BIOME, map, CONFIG);
+            expect(before.length).toBeGreaterThan(0);
+            for (const key of [...map.mapKeys]) {
+                if (HexUtils.dist(HexUtils.parseKey(key), { q: 0, r: 0 }) > RADIUS - SHRINK_RINGS) map.mapKeys.delete(key);
+            }
+            expect(setDress.sync(BIOME, map, CONFIG)).toBe(before);
+        }
+    });
+
+    it('每個登記的地形（沒有路的舊碗配方）：兩側都會出現、全部在格外、主地標 1 個', () => {
+        for (const biome of Object.keys(R3D_SETDRESS.LANDMARKS) as TerrainAmbienceBiome[]) {
+            const sides = new Set<boolean>();
+            for (let seed = 1; seed <= BOWL_SEEDS; seed++) {
+                const plan = planMap({ recipe: 'BOWL', radius: RADIUS, mapConfig: CONFIG, biome, rand: createRandomStream(seed) });
+                const map: TestMap = {
+                    generation: seed,
+                    mapKeys: new Set(plan.tiers.keys()),
+                    roads: new Set(plan.roads),
+                    obstacles: new Map([...plan.obstacles].map((key) => [key, 'ANY'])),
+                    getHeightByKey: (key) => (plan.tiers.get(key) ?? 0) * BLOCK_HEIGHT,
+                };
+                const site = captureSetDressSite(map, CONFIG)!;
+                sides.add(site.side < R3D_SETDRESS.SIDE_SPLIT);
+                const { anchors, placed } = planSetDress(biome, site);
+                expect(anchors.filter((x) => x.role === 'LANDMARK')).toHaveLength(1);
+                for (const item of placed) {
+                    expect(map.mapKeys.has(HexUtils.key(HexUtils.fromPx(item.x, item.y * ISO_SCALE_Y, CONFIG)))).toBe(false);
+                }
+            }
+            expect(sides.size, biome).toBe(2);
+        }
+    });
+
+    it('沒登記的地形沒有佈景；?setdress=0 關掉', () => {
+        const site = captureSetDressSite(maps[0], CONFIG)!;
+        for (const biome of Object.keys(TERRAIN_AMBIENCE) as TerrainAmbienceBiome[]) {
+            if (R3D_SETDRESS.LANDMARKS[biome]) continue;
+            expect(planSetDress(biome, site).placed).toHaveLength(0);
+        }
+        expect(new SetDress('?setdress=0').sync(BIOME, desertMap(1), CONFIG)).toHaveLength(0);
+    });
+});

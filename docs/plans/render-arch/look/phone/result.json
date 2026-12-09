@@ -1,0 +1,203 @@
+{
+  "at": "2026-12-02T01:11:48.016Z",
+  "replay": "bench-40-ult.json",
+  "sceneId": "MAGMA",
+  "expectedInitialUnits": 40,
+  "device": {
+    "viewport": {
+      "width": 393,
+      "height": 695
+    },
+    "deviceScaleFactor": 3,
+    "hasTouch": true,
+    "isMobile": true
+  },
+  "gpuMode": "high",
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "r3d": {
+    "state": "active WebGLRenderer r187 | ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "initialUnits": 40,
+    "initialTick": 15,
+    "msaa": 0,
+    "worldScale": 0.45,
+    "worldMaxDpr": 0.9,
+    "bufferW": 354,
+    "bufferH": 626,
+    "hdr": true,
+    "bloom": true,
+    "pointerCoarse": true,
+    "dpr": 3,
+    "pageErrors": []
+  },
+  "oldLit": {
+    "lightingState": "active ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "initialUnits": 40,
+    "initialTick": 1,
+    "pointerCoarse": true,
+    "dpr": 3,
+    "pageErrors": []
+  },
+  "moments": [
+    {
+      "name": "opening",
+      "label": "開打不久",
+      "targetTick": 45,
+      "reason": "0.75s into bench-40-ult: opening engagement with all 40 units alive before full-screen ult overlap (1,857 bridge quads)",
+      "tick": 45,
+      "oldLitTick": 45,
+      "battleTime": 0.7500000000000007,
+      "units": 40,
+      "oldLitUnits": 40,
+      "aliveUnits": 40,
+      "camera": {
+        "x": -1.8836506636914507,
+        "y": -4.465643359159539,
+        "zoom": 0.4853201422790614
+      },
+      "oldLitCamera": {
+        "x": -1.8836506636914507,
+        "y": -4.465643359159539,
+        "zoom": 0.4853201422790614
+      },
+      "cameraMatch": true,
+      "r3dMetrics": {
+        "calls": 1723,
+        "triangles": 630883,
+        "bridgeQuads": 1905,
+        "bridgeRuns": 1579,
+        "unitsDrawn": 40,
+        "unitsPending": 0,
+        "unitsFailed": 0,
+        "bufferW": 354,
+        "bufferH": 626,
+        "worldScale": 0.45,
+        "msaa": 0
+      },
+      "r3dFrozenAA": {
+        "width": 1179,
+        "height": 2085,
+        "diffPx": 0,
+        "maxDiff": 0,
+        "total": 2458215,
+        "box": null
+      },
+      "files": {
+        "r3d": "opening_r3d.png",
+        "oldLit": "opening_old_lit.png",
+        "board": "board_opening.jpg"
+      }
+    },
+    {
+      "name": "melee",
+      "label": "近戰混戰",
+      "targetTick": 300,
+      "reason": "5.0s into bench-40-ult: armies converged in active melee clash (36/40 alive, 3,422 bridge quads)",
+      "tick": 300,
+      "oldLitTick": 300,
+      "battleTime": 4.999999999999988,
+      "units": 40,
+      "oldLitUnits": 40,
+      "aliveUnits": 36,
+      "camera": {
+        "x": -164.911404794339,
+        "y": 13.358947013703185,
+        "zoom": 0.7604743321973725
+      },
+      "oldLitCamera": {
+        "x": -164.911404794339,
+        "y": 13.358947013703185,
+        "zoom": 0.7604743321973725
+      },
+      "cameraMatch": true,
+      "r3dMetrics": {
+        "calls": 2799,
+        "triangles": 574896,
+        "bridgeQuads": 3464,
+        "bridgeRuns": 2667,
+        "unitsDrawn": 37,
+        "unitsPending": 0,
+        "unitsFailed": 0,
+        "bufferW": 354,
+        "bufferH": 626,
+        "worldScale": 0.45,
+        "msaa": 0
+      },
+      "r3dFrozenAA": {
+        "width": 1179,
+        "height": 2085,
+        "diffPx": 0,
+        "maxDiff": 0,
+        "total": 2458215,
+        "box": null
+      },
+      "files": {
+        "r3d": "melee_r3d.png",
+        "oldLit": "melee_old_lit.png",
+        "board": "board_melee.jpg"
+      }
+    },
+    {
+      "name": "ult_peak",
+      "label": "奧義高峰",
+      "targetTick": 540,
+      "reason": "9.0s into bench-40-ult: peak bridge quad density during chained ultimates (5,097 bridge quads)",
+      "tick": 540,
+      "oldLitTick": 540,
+      "battleTime": 9.000000000000027,
+      "units": 40,
+      "oldLitUnits": 40,
+      "aliveUnits": 33,
+      "camera": {
+        "x": 59.11761219699739,
+        "y": -99.57942877286284,
+        "zoom": 0.686647133682337
+      },
+      "oldLitCamera": {
+        "x": 59.11761219699739,
+        "y": -99.57942877286284,
+        "zoom": 0.686647133682337
+      },
+      "cameraMatch": true,
+      "r3dMetrics": {
+        "calls": 3376,
+        "triangles": 587350,
+        "bridgeQuads": 4960,
+        "bridgeRuns": 3242,
+        "unitsDrawn": 38,
+        "unitsPending": 0,
+        "unitsFailed": 0,
+        "bufferW": 354,
+        "bufferH": 626,
+        "worldScale": 0.45,
+        "msaa": 0
+      },
+      "r3dFrozenAA": {
+        "width": 1179,
+        "height": 2085,
+        "diffPx": 0,
+        "maxDiff": 0,
+        "total": 2458215,
+        "box": null
+      },
+      "files": {
+        "r3d": "ult_peak_r3d.png",
+        "oldLit": "ult_peak_old_lit.png",
+        "board": "board_ult_peak.jpg"
+      }
+    }
+  ],
+  "preconditions": {
+    "gpuStringPresent": true,
+    "r3dActive": true,
+    "oldLitActive": true,
+    "msaaZero": true,
+    "worldScaleBelowOne": true,
+    "initialUnitsMatch": true,
+    "unitsMatchAllMoments": true,
+    "ticksMatchAllMoments": true,
+    "cameraMatchAllMoments": true,
+    "r3dFrozenIdenticalAllMoments": true,
+    "noPageErrors": true
+  },
+  "failures": []
+}

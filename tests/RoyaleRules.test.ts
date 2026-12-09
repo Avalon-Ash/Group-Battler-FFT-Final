@@ -6,6 +6,16 @@ import { ROYALE_RULES } from '../constants';
 import { Role, Team } from '../types';
 import { readFlatFields } from '../data/skills/flatView';
 
+/** 測試自己指定站位：先清掉障礙物（地圖配方會把障礙物放在任何非中心的格，不能假設某格是空的） */
+function freshEngine(): GameEngine {
+    const engine = new GameEngine({ audio: false });
+    for (const key of [...engine.map.obstacles.keys()]) {
+        const [q, r] = key.split(',').map(Number);
+        engine.map.removeObstacle(q, r);
+    }
+    return engine;
+}
+
 describe('大逃殺開局規則', () => {
     let engine: GameEngine;
     const roles = [Role.TANK, Role.WARRIOR, Role.RANGER, Role.MAGE, Role.SUPPORT];
@@ -17,11 +27,7 @@ describe('大逃殺開局規則', () => {
     const skillOf = (id: string | null) => engine.skillDB.find(s => s.id === id);
 
     beforeEach(() => {
-        engine = new GameEngine({ audio: false });
-        for (const key of engine.map.mapKeys) {
-            const [q, r] = key.split(',').map(Number);
-            engine.map.removeObstacle(q, r);
-        }
+        engine = freshEngine();
     });
     afterEach(() => engine.clear());
 
@@ -35,7 +41,7 @@ describe('大逃殺開局規則', () => {
                 expect(skillOf(id)?.team).toBe(Team.BLUE);
             }
             engine.clear();
-            engine = new GameEngine({ audio: false });
+            engine = freshEngine();
         }
     });
 
@@ -68,7 +74,7 @@ describe('大逃殺開局規則', () => {
                 expect(readFlatFields(s!).effectType2).not.toBe('SELF_DAMAGE');
             }
             engine.clear();
-            engine = new GameEngine({ audio: false });
+            engine = freshEngine();
             engine.battleSetup = { ...engine.battleSetup, factions: 10, unitsPerFaction: 1 };
         }
         expect(ultRoles.size).toBeGreaterThan(1);

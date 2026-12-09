@@ -3,21 +3,44 @@
 // ║  職責：engine/render3d/ 裡唯一知道「用的是哪一個 three     ║
 // ║        渲染器」的地方（開案書 §4.3）；場景圖不依賴它。     ║
 // ║        現在只有 WebGLRenderer ＋ pmndrs/postprocessing     ║
-// ║        （泛光、AgX 色調映射、多重取樣）。                  ║
+// ║        （泛光、ACES 色調映射、多重取樣）。色調映射是自訂的 ║
+// ║        FxToneMapping：ACES，另依 HDR 緩衝 alpha 裡的特效    ║
+// ║        權重讓亮部保色相（setFxTone 開關）。提供著色器暖機   ║
+// ║        （compileAsync、warmupRender）、program 計數探針，  ║
+// ║        以及換頁釋放用的 dispose（釋放合成器、渲染器並主動  ║
+// ║        丟棄 WebGL context）。                              ║
 // ║  上游：從試作頁 proto3d/backend.ts 搬來，這裡是正本；      ║
 // ║        試作頁那份是凍結的三種渲染器對照頁。                ║
 // ║        WebGPURenderer 要過開案書 §4.3 的五個條件才加進來。 ║
+// ║  [ARCH] 提案 P5 移軸景深、P7 網點（預設關，setPostExtras）： ║
+// ║  postprocessing 內建的 TiltShiftEffect 與自寫的             ║
+// ║  HalftoneEffect，和泛光、色調映射併在同一個 EffectPass      ║
+// ║  （網點在色調映射之後）。                                   ║
 // ║  [ARCH] 不設 powerPreference（WebKit bug 276959）。        ║
 // ║  [ARCH] 緩衝尺寸由呼叫端直接給實體像素（setBufferSize），  ║
 // ║  pixelRatio 固定 1：和主畫布同一組整數，不各自取整。       ║
 // ║  [ARCH] HDR 緩衝用半浮點；拿不到附件就退 8 位元            ║
 // ║  （使用者的 iPhone 沒有 EXT_float_blend，不能用 32 位元）。║
-// ║  [ARCH] context 遺失由 WebGLRenderer 自己復原，這裡只計數。║
+// ║  [ARCH] context 遺失由 WebGLRenderer 自己復原，這裡只計數；║
+// ║  dispose 時移除監聽並經 WEBGL_lose_context 主動還回系統。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { AgXToneMapping, HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Scene } from 'three';
-import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
-import { R3D_POST } from '../../../constants/render3d';
+import { HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Object3D, type Scene, type Texture } from 'three';
+import { BloomEffect, EffectComposer, EffectPass, KernelSize, RenderPass, TiltShiftEffect, type Effect } from 'postprocessing';
+import { R3D_POST, R3D_POST_PROPOSALS } from '../../../constants/render3d';
+import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
+import type { BackendKnobs } from './BackendKnobs';
+import { FxToneMapping } from './FxToneMapping';
+import { HalftoneEffect } from './HalftoneEffect';
+
+/** program 沒有名字時（自訂著色器），量測清單改印編譯鍵的前這麼多字 */
+const PROGRAM_KEY_CHARS = 160;
+
+/** 預設關的後製提案（R3D_POST_PROPOSALS） */
+export interface PostExtras {
+    tiltShift: boolean;
+    halftone: boolean;
+}
 
 export interface FrameInfo {
     /** 這一幀的 draw call（含陰影與後製） */
@@ -30,15 +53,42 @@ export interface Backend {
     describe(): string;
     /** HDR 場景緩衝是不是半浮點（拿不到時是 8 位元） */
     readonly hdr: boolean;
+    /** 多重取樣樣本數（量測旋鈕 BackendKnobs 可改；預設 R3D_POST.MSAA_SAMPLES，受限裝置 MSAA_SAMPLES_CONSTRAINED） */
+    readonly msaa: number;
+    /** 後製有沒有泛光（量測旋鈕 BackendKnobs 可關；預設開） */
+    readonly bloom: boolean;
     /** 緩衝尺寸，實體像素；和主畫布的 width、height 同值 */
     setBufferSize(width: number, height: number): void;
     setExposure(exposure: number): void;
+    /** 特效亮部保色相開不開（R3D_FX_TONE）：關＝色調映射不看特效權重，每個像素都走原本的 ACES */
+    setFxTone(on: boolean): void;
+    /** 整幀保色相曲線開不開（R3D_TONE_CURVE，提案 P1 的試看開關） */
+    setHueCurve(on: boolean): void;
+    /** 提案 P5（移軸景深）、P7（網點）開不開；建構後、暖機前設一次（重建後製鏈） */
+    setPostExtras(extras: PostExtras): void;
+    /** 移軸清楚帶（P5）：中心與半寬（畫面高的一半＝1，向上為正）、模糊倍率（緩衝像素 ÷ CSS 像素）；沒開移軸時不做事 */
+    setTiltBand(center: number, half: number, blurScale: number): void;
     render(scene: Scene, camera: Camera): FrameInfo;
+    /** 著色器暖機（ADR 0041 第 7 條）：以合成器場景緩衝的色彩空間平行編譯 target（省略＝整個 scene）的材質 */
+    compileAsync(scene: Scene, camera: Camera, target?: Object3D): Promise<void>;
+    /** 暖機用單幀提交（走陰影圖與完整後製鏈，確保陰影與泛光／色調映射 program 在開門前都已編譯） */
+    warmupRender(scene: Scene, camera: Camera): void;
+    /** three 目前已編譯的 WebGL program 數（renderer.info.programs.length） */
+    programCount(): number;
+    /** 目前已編譯的 program：id 與名字（量測用：找出開門後才編的是哪一支） */
+    programList(): { id: number; name: string; key: string }[];
+    /**
+     * 現在就把這張貼圖上傳（不等第一次畫到）。載入時用：呼叫端在 UploadCounter 的載入窗裡呼叫，
+     * 這次上傳才算載入、不算穩態。
+     */
+    uploadTexture(texture: Texture): void;
     /** 主光陰影這一幀要更新 */
     requestShadowUpdate(sun: DirectionalLight): void;
     /** 模擬 context 遺失、隔一段時間還原；回傳這個後端能不能模擬 */
     simulateLoss(restoreDelayMs: number): boolean;
     lossCounts(): { lost: number; restored: number };
+    /** 釋放合成器、渲染器並主動丟棄 GL context（換頁卸載用，可重複呼叫） */
+    dispose(): void;
 }
 
 function gpuString(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
@@ -50,7 +100,7 @@ function gpuString(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
  * @param onRestored context 還原時呼叫（上傳計數要把接下來的重傳另外算）
  * @throws 拿不到 WebGL2 時（three 的 WebGLRenderer 建構失敗）
  */
-export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void): Backend {
+export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void, knobs: BackendKnobs = {}): Backend {
     // 反鋸齒由合成器的多重取樣緩衝做，畫布本身不開
     const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false });
     renderer.setPixelRatio(1);
@@ -62,68 +112,155 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void)
     // 色調映射交給合成的最後一步，渲染器自己不做
     renderer.toneMapping = NoToneMapping;
     const gl = renderer.getContext();
-    const hdr = !!gl.getExtension('EXT_color_buffer_half_float') || !!gl.getExtension('EXT_color_buffer_float');
+    // knobs：量測用的旋鈕（預設空＝不作用）；hdr 只能關、不能在裝置不支援時硬開
+    const hdrSupported = !!gl.getExtension('EXT_color_buffer_half_float') || !!gl.getExtension('EXT_color_buffer_float');
+    const hdr = hdrSupported && knobs.hdr !== false;
+    const msaa = knobs.msaa ?? (isMemoryConstrainedDevice() ? R3D_POST.MSAA_SAMPLES_CONSTRAINED : R3D_POST.MSAA_SAMPLES);
+    const bloomOn = knobs.bloom !== false;
     const composer = new EffectComposer(renderer, {
         frameBufferType: hdr ? HalfFloatType : UnsignedByteType,
-        multisampling: R3D_POST.MSAA_SAMPLES,
+        multisampling: msaa,
+        // 模板緩衝：被擋住的單位的剪影只畫單位以外的像素（UnitXray、R3D_STENCIL）
+        stencilBuffer: true,
     });
+    // 色調映射只建一個：開關是它的 uniform，重建後製鏈也沿用同一個
+    const toneMapping = new FxToneMapping();
     let passesFor: Scene | null = null;
+    let extras: PostExtras = { tiltShift: false, halftone: false };
+    let tilt: TiltShiftEffect | null = null;
     const ensurePasses = (scene: Scene, camera: Camera) => {
         if (passesFor === scene) return;
         passesFor = scene;
         composer.removeAllPasses();
+        tilt = null;
         composer.addPass(new RenderPass(scene, camera));
-        const bloom = new BloomEffect({
-            luminanceThreshold: R3D_POST.BLOOM_THRESHOLD,
-            luminanceSmoothing: R3D_POST.BLOOM_SMOOTHING,
-            intensity: R3D_POST.BLOOM_INTENSITY,
-            radius: R3D_POST.BLOOM_RADIUS,
-            mipmapBlur: true,
-        });
-        composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX })));
+        const effects: Effect[] = [];
+        if (bloomOn) {
+            effects.push(new BloomEffect({
+                luminanceThreshold: R3D_POST.BLOOM_THRESHOLD,
+                luminanceSmoothing: R3D_POST.BLOOM_SMOOTHING,
+                intensity: R3D_POST.BLOOM_INTENSITY,
+                radius: R3D_POST.BLOOM_RADIUS,
+                mipmapBlur: true,
+            }));
+        }
+        if (extras.tiltShift) {
+            const T = R3D_POST_PROPOSALS.TILT;
+            tilt = new TiltShiftEffect({ offset: 0, rotation: T.ROTATION, focusArea: 1 + T.FEATHER, feather: T.FEATHER, kernelSize: KernelSize.SMALL });
+            effects.push(tilt);
+        }
+        effects.push(toneMapping);
+        if (extras.halftone) {
+            const D = R3D_POST_PROPOSALS.DOTS;
+            effects.push(new HalftoneEffect(D.CELL_PX, D.ANGLE, D.STRENGTH, D.MAX_RADIUS, D.SOFT));
+        }
+        composer.addPass(new EffectPass(camera, ...effects));
     };
 
     let lost = 0;
     let restored = 0;
-    canvas.addEventListener('webglcontextlost', (e) => {
+    let disposed = false;
+    const onContextLost = (e: Event): void => {
         e.preventDefault();
         lost++;
-    });
-    canvas.addEventListener('webglcontextrestored', () => {
+    };
+    const onContextRestored = (): void => {
+        if (disposed) return;
         restored++;
         onRestored();
-    });
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
     let lossExt: WEBGL_lose_context | null = null;
     const gpu = gpuString(gl);
 
     return {
         hdr,
+        msaa,
+        bloom: bloomOn,
         describe: () => `WebGLRenderer r${REVISION} | ${gpu}`,
         setBufferSize(width, height) {
+            if (disposed) return;
             renderer.setSize(width, height, false);
             composer.setSize(width, height, false);
         },
         setExposure(exposure) {
+            if (disposed) return;
             // 合成器的色調映射讀渲染器的 toneMappingExposure
             renderer.toneMappingExposure = exposure;
         },
+        setFxTone(on) {
+            toneMapping.setFxTone(on);
+        },
+        setHueCurve(on) {
+            toneMapping.setHueCurve(on);
+        },
+        setTiltBand(center, half, blurScale) {
+            if (!tilt) return;
+            tilt.offset = center;
+            tilt.focusArea = half + R3D_POST_PROPOSALS.TILT.FEATHER;
+            tilt.blurPass.blurMaterial.scale = blurScale;
+        },
+        setPostExtras(next) {
+            extras = { ...next };
+            passesFor = null;
+        },
         render(scene, camera) {
+            if (disposed) return { calls: 0, triangles: 0 };
             renderer.info.reset();
             ensurePasses(scene, camera);
             composer.render();
             return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
         },
+        async compileAsync(scene, camera, target) {
+            if (disposed) return;
+            ensurePasses(scene, camera);
+            // 場景實際由 RenderPass 畫進 composer.inputBuffer（線性色彩空間），在相同 renderTarget 下啟動編譯才不會多編一組 sRGB 變體
+            const prev = renderer.getRenderTarget();
+            renderer.setRenderTarget(composer.inputBuffer);
+            const pending = renderer.compileAsync(target ?? scene, camera, target ? scene : undefined);
+            renderer.setRenderTarget(prev);
+            await pending;
+        },
+        warmupRender(scene, camera) {
+            if (disposed) return;
+            ensurePasses(scene, camera);
+            composer.render();
+        },
+        programCount: () => (disposed ? 0 : (renderer.info.programs?.length ?? 0)),
+        programList: () => (disposed ? [] : (renderer.info.programs ?? []).map((p) => ({ id: p.id, name: p.name || p.cacheKey.slice(0, PROGRAM_KEY_CHARS), key: p.cacheKey }))),
+        uploadTexture(texture) {
+            if (disposed) return;
+            renderer.initTexture(texture);
+        },
         requestShadowUpdate(sun) {
+            if (disposed) return;
             sun.shadow.needsUpdate = true;
             renderer.shadowMap.needsUpdate = true;
         },
         simulateLoss(restoreDelayMs) {
+            if (disposed) return false;
             lossExt ??= gl.getExtension('WEBGL_lose_context');
             if (!lossExt) return false;
             lossExt.loseContext();
-            setTimeout(() => lossExt?.restoreContext(), restoreDelayMs);
+            setTimeout(() => {
+                if (!disposed) lossExt?.restoreContext();
+            }, restoreDelayMs);
             return true;
         },
         lossCounts: () => ({ lost, restored }),
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            canvas.removeEventListener('webglcontextlost', onContextLost);
+            canvas.removeEventListener('webglcontextrestored', onContextRestored);
+            composer.dispose();
+            toneMapping.dispose();
+            renderer.dispose();
+            lossExt ??= gl.getExtension('WEBGL_lose_context');
+            if (lossExt && !gl.isContextLost()) {
+                lossExt.loseContext();
+            }
+        },
     };
 }

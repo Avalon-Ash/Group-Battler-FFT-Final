@@ -1,5 +1,20 @@
-
+// ╔══════════════════════════════════════════════════════════╗
+// ║ 場景主題與靜態背景模式（Canvas 2D、Render3D 共用）。      ║
+// ╚══════════════════════════════════════════════════════════╝
 import { SceneTheme } from "../types";
+
+/** 舊背景與 3D 背景共用的靜態圖層組合；其他 bgFeature 只指定動態層。 */
+export const BackdropMode = { STARS: 0, SKY_RIVER: 1, DUNES: 2 } as const;
+type BackgroundMode = typeof BackdropMode[keyof typeof BackdropMode];
+
+export const STATIC_BACKGROUND_MODE: Record<SceneTheme['bgFeature'], BackgroundMode> = {
+    NONE: BackdropMode.STARS,
+    SKY_RIVER: BackdropMode.SKY_RIVER,
+    AURORA: BackdropMode.STARS,
+    CANOPY: BackdropMode.STARS,
+    HEAT_WAVE: BackdropMode.STARS,
+    DUNES: BackdropMode.DUNES,
+};
 
 export const SCENE_DB: SceneTheme[] = [
     {

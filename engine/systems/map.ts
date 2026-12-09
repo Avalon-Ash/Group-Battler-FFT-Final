@@ -21,6 +21,7 @@ export class MapSystem {
     public obstacles: Map<string, string> = new Map();
     public obstaclesHash: Set<number> = new Set();
     public heightMap: Map<string, number> = new Map();
+    public roads: Set<string> = new Set();
     constructor() {}
     public registerAgent(agent: Agent) {
         const hash = HexUtils.hash(agent.q, agent.r);
@@ -80,6 +81,7 @@ export class MapSystem {
         this.obstacles.clear();
         this.obstaclesHash.clear();
         this.heightMap.clear();
+        this.roads.clear();
     }
     public registerTile(q: number, r: number) {
         const k = HexUtils.key({q, r});
@@ -95,9 +97,14 @@ export class MapSystem {
         this.heightMap.delete(k);
         this.obstacles.delete(k);
         this.obstaclesHash.delete(h);
+        this.roads.delete(k);
         this.removeAgentAt(q, r);
     }
     public setHeight(key: string, height: number) { this.heightMap.set(key, height); }
+    public setRoad(key: string) {
+        if (!this.mapKeys.has(key)) return;
+        this.roads.add(key);
+    }
     public setObstacle(q: number, r: number, type: string) {
         if (!this.isValid(q, r)) return;
         const k = HexUtils.key({q, r});

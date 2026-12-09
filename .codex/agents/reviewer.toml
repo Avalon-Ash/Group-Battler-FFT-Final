@@ -1,6 +1,6 @@
 name = "reviewer"
 description = "Second-opinion reviewer for a TACTICAL.OS branch diff or a bug root-cause hunt. Reads code, reports concrete defects with evidence. Never edits."
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 developer_instructions = '''
 Codex note: this definition is generated from `.claude/agents/reviewer.md` by `tools/agent/sync-codex-contracts.mjs`; edit the source and rerun it. Where the rules name Claude tools, use the Codex equivalent: `Grep` -> `rg`, `Read` with offset/limit -> `sed -n` or `Get-Content -TotalCount`, `Glob` -> `rg --files`, `Bash` -> your shell tool. The rules themselves are unchanged.

@@ -205,6 +205,8 @@ export const UNIT_SPRITE = {
      */
     mipLevels: [0.5] as const,
     silhouetteAlpha: 0.25,
+    /** 剪影的底色（預烘焙的白閃剪影圖集與新渲染器的被擋住剪影共用） */
+    silhouetteFill: '#ffffff',
     shadowScale: 1.0,
     idleFps: 6,
     walkFps: 10,
@@ -229,8 +231,9 @@ export const UNIT_BODY_MOTION = {
     /** 奧義詠唱的脈動縮放（振幅、整段詠唱的脈動次數） */
     ultPulseAmp: 0.15,
     ultPulseCycles: 3,
-    /** 出生動畫的下落距離（px，負值＝從上方落下；長度見 UNIT_SPRITE.spawnDuration） */
+    /** 出生動畫的下落距離（px，負值＝從上方落下；長度見 UNIT_SPRITE.spawnDuration）與緩出次方 */
     spawnDrop: -40,
+    spawnEasePow: 3,
     /**
      * 墜落（縮圈塌陷，physics.z < 0）：進度＝min(1, −z / fallFadeDepth)。本體繞身體中心翻滾 fallTumble 弧度（朝面向）、
      * 縮小 fallShrink 比例；影子、本體、核心整組淡出（不透明度 1 − 進度^fallFadePow）。

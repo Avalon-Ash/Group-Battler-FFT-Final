@@ -10,7 +10,7 @@
 // ║  [ARCH] 只觀察，不改畫面：沒有 ?perf 時不建立，GL 方法不包。 ║
 // ║        計數在 GL context 這一層（包這個 context 的            ║
 // ║        texImage2D、bindTexture、activeTexture、deleteTexture）， ║
-// ║        不依賴遮罩的實作（AlphaTextureCache、MaskStream 換掉也照算）。║
+// ║        不依賴遮罩的實作（遮罩怎麼畫換掉也照算）。           ║
 // ║  [ARCH] WebKit 從畫布上傳是同步讀回，上傳的毫秒是實際成本；   ║
 // ║        GL 繪製是非同步的，gl 那段只是送出指令的時間。        ║
 // ╚══════════════════════════════════════════════════════════╝
