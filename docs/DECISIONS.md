@@ -47,6 +47,7 @@
 - 逐格鋪開的疊層（範圍、預警、區域）用柔光格 `SoftTile`，不逐格描實線（相鄰格雙邊會排成網格）。
 - 地形變體 4→8 刻意不做：地塊快取翻倍，地表裝飾已提供變化。
 - 障礙物動態：樹風擺用影格表；冰晶星芒、黑曜柱發光用疊層（影格表版多 3～5 ms p99）。
+- 3D 線 last-mile 代做的外觀改動（地被層、側面三區、島底鐘形、樹冠兩階受光等）預設開，`light=low`、`cam=close` 等提案預設關（2026-12-09，上層主席在使用者離線時授權）；清單與退回方法在 [last-mile §7](plans/render-arch/last-mile.md#7-代做的決定與退回方法2026-12-09-從交接搬來)。
 - 繪製點對齊裝置像素、主畫布 `imageSmoothingQuality` 為 low（`RENDER_QUALITY.IMAGE_SMOOTHING`，RenderSpec §3；歷史上曾設 high，因 drawImage 重複計算致幀時間倍增而降為 low；離線烘焙維持 high）。
 
 ## 4. 架構
