@@ -130,6 +130,16 @@ export const GridOverlays = {
                 const pulse = (Math.sin(globalTime * W.FREQ) + 1) / 2;
                 ctx.globalAlpha = W.ALPHA_MIN + pulse * W.ALPHA_PULSE;
                 drawTile(ctx, W.FILL, W.EDGE, Math.min(W.FILL_ALPHA, G.PRIORITY.WARNING_FILL_MAX) * layers.warning, W.EDGE_ALPHA, W.CORE_ALPHA, size, layout);
+                // 深色外框（3D 才有；2D 的 OUTLINE_ALPHA 是 0）：紅格的外緣和下方的崖拉開明度差
+                if (W.OUTLINE_ALPHA > 0) {
+                    ctx.save();
+                    ctx.globalAlpha *= W.OUTLINE_ALPHA * layers.warning;
+                    ctx.strokeStyle = W.OUTLINE;
+                    ctx.lineWidth = W.OUTLINE_W;
+                    HexGeometry.traceHex(ctx, 0, 0, size * G.TILE.FILL_RADIUS, true, layout);
+                    ctx.stroke();
+                    ctx.restore();
+                }
             }
 
             ctx.globalCompositeOperation = 'screen';

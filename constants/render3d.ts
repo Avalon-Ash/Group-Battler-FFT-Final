@@ -115,6 +115,8 @@ export const R3D_POST = {
  * 畫家橋記錄期間由 BridgeCapture 換上（GridOverlays.setWarningLook）。last-mile 包 1（A1）：2D 版整格實心亮紅，
  * 在 3D 是全圖彩度最高、面積最大的東西，蓋過單位；3D 改成暗紅薄底＋亮的內緣光，格子仍一眼看得出，彩度讓給單位。
  * 包 8 盲評（12-09）：兩位評審都說外圈紅格比 2D 難讀，薄底加厚、脈動下限拉高（仍比 2D 暗）。
+ * 地板第二版盲評（12-10）：斷面改成暖土崖後，紅格和崖的色相、明度都靠近，外緣糊掉（可讀性否決）。
+ * 加一圈深色外框（OUTLINE，畫在底色外緣 GRID_OVERLAY.TILE.FILL_RADIUS；寬 OUTLINE_W px）把紅格從崖上切出來；2D 的外框透明度 0，不畫。
  */
 export const R3D_WARNING_LOOK = {
     FREQ: 5,
@@ -125,6 +127,9 @@ export const R3D_WARNING_LOOK = {
     FILL_ALPHA: 0.8,
     EDGE_ALPHA: 1,
     CORE_ALPHA: 0.6,
+    OUTLINE: '#1a0806',
+    OUTLINE_ALPHA: 1,
+    OUTLINE_W: 4,
 } as const;
 
 /** Rec.709 的亮度權重（線性色）：降彩度時往同亮度的灰拉（障礙物模型、地表小物件共用） */
