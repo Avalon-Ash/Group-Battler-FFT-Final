@@ -26,6 +26,7 @@ ONLY = set(argv[2:])
 FOREST = os.path.join(ASSETS, 'kaykit_forest_nature/extracted/KayKit_Forest_Nature_Pack_1.0_FREE/Assets/gltf')
 DUNGEON = os.path.join(ASSETS, 'kaykit_dungeon_remastered/repo/addons/kaykit_dungeon_remastered/Assets/gltf')
 KENNEY = os.path.join(ASSETS, 'kenney_nature_kit/extracted/Models/GLTF format')
+QUAT = os.path.join(ASSETS, 'quaternius_stylized_nature/extracted/glTF')
 
 # fit: max footprint radius (hex units); height: projected screen height in canvas units; tint multiplies the
 # model colour (None = keep), override replaces it.
@@ -61,6 +62,15 @@ TYPES = {
         {'file': f'{FOREST}/Grass_1_D_Color1.gltf', 'height': 17},
         {'file': f'{FOREST}/Bush_1_A_Color1.gltf', 'height': 20},
         {'file': f'{FOREST}/Bush_2_A_Color1.gltf', 'height': 18},
+    ]},
+    # 2.5D 對齊 3D 的森林地被（階段 4 包 1，docs/plans/stage4-25d-align.md）：和 3D 地被同一批 Quaternius 模型（R3D_GROUND_COVER.FOREST）。
+    # 草、三葉草、蕨用中性灰（override），執行時依色表染色；花用覆寫的紅橘（原色材質在 bake_common.toon 接線會失敗）。另打包到 public/assets/terrain/cover25/，不進障礙物圖集。
+    'COVER_FOREST': {'fit': 0.30, 'outline': 1.0, 'variants': [
+        {'file': f'{QUAT}/Grass_Common_Short.gltf', 'height': 14, 'override': (0.8, 0.8, 0.8)},
+        {'file': f'{QUAT}/Grass_Common_Tall.gltf', 'height': 18, 'override': (0.8, 0.8, 0.8)},
+        {'file': f'{QUAT}/Clover_1.gltf', 'height': 8, 'override': (0.8, 0.8, 0.8)},
+        {'file': f'{QUAT}/Fern_1.gltf', 'height': 13, 'override': (0.8, 0.8, 0.8)},
+        {'file': f'{QUAT}/Flower_3_Group.gltf', 'height': 15, 'override': (0.85, 0.3, 0.18)},
     ]},
     'DECOR_PEBBLE': {'fit': 0.22, 'outline': 1.0, 'override': (0.55, 0.36, 0.20), 'variants': [
         {'file': f'{KENNEY}/rock_smallA.glb', 'height': 10},

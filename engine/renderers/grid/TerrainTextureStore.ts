@@ -32,7 +32,7 @@ export class TerrainTextureStore {
     private sideImages: Map<string, HTMLImageElement> = new Map();
     private topPatterns: Map<string, CanvasPattern> = new Map();
     private sidePatterns: Map<string, CanvasPattern> = new Map();
-    /** 中性細節版（去色；overlay 疊上去不改底色的色相，平均亮度的偏移由 TERRAIN_ALIGN.lightGain 的實測校正吸收）：2.5D 對齊 3D 時用 */
+    /** 中性細節版（去色；overlay 疊上去不改底色的色相，平均亮度的偏移由 data/terrain/align25 ALIGN_LIT 的實測 GAIN 吸收）：2.5D 對齊 3D 時用 */
     private neutralSources: Map<HTMLImageElement, HTMLCanvasElement> = new Map();
     private warnedAssets: Set<string> = new Set();
     private revision: number = 0;

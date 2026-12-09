@@ -88,12 +88,17 @@ Blender 烘焙不和 `perf:*` 同時跑。
 - 新舊對照：核准前新外觀放在除錯網址旗標後面，例如 `?align25=1`（除錯旗標照 ADR 0049 留在網址，不進畫面選項）。核准後改成預設、刪掉旗標，再照 `rebaseline-fidelity` 重錄。
 - 三欄板的工具：`tools/ui-e2e/out/deliver/board2.mjs FOREST 198 2d`（`EXTRA=align25=1`）與 `... r3d`（`EXTRA=light=0`），tick 用交接寫的那組。
 
-### 包 1 進度（12-09 第一刀）
+### 包 1 進度（12-09 甲＋乙，等上層主席核准）
 
-- 已做：`?align25=1` 旗標骨架。唯一判斷點 `engine/renderers/grid/TerrainAlign.ts`（`terrainThemeOf`、`terrainExposureOf`），常數 `TERRAIN_ALIGN`（`constants/terrain.ts`）。旗標關時行為不變。
-- 實測（森林 198，地面框中位數 RGB）：2.5D 舊 (23,60,38)；對齊版 (19,24,18)；3D light=0 (82,64,29)。對齊版太暗，也還偏綠。
-- 原因：頂面 overlay 貼圖本身是綠色；2.5D 打光又再壓暗一次；`TERRAIN_ALIGN.exposure` 還全是 1，沒有校過。
-- 下一刀：對齊時把頂面與側面貼圖改成只疊灰階細節（`luminosity`，或先去色）；用 `TERRAIN_ALIGN.exposure` 把頂面中心中位數校到色表的 `top`（打光開著時量）；接著做背景與紅格，最後做乙。
+- 結構：`TerrainAlign.ts` 是唯一判斷點（入口薄層，旗標開才 `import('./alignRuntime')`，入口 bundle 不變）；數值全在 `data/terrain/align25.ts`；島外小浮島 `AlignedIslets.ts`（參數 `data/terrain/alignedIslets.ts`）。
+- 做法：色表色先用擬合出的 2.5D 打光模型反解（`ALIGN_LIT`，彩度放大上限 1.8）再當底色，打光照舊開著；貼圖對齊時改去色版；天空換色表夜空並關掉格線剪影；紅格換 `ALIGN_WARNING`；地被用 Blender 烘的中性灰草（`public/assets/terrain/cover25/`，`render_obstacle.py` 的 `COVER_FOREST`），執行時去色、提亮再乘色表 `rim`；頂面輪廓線加寬加亮（`ALIGN_RIM`）。
+- 實測（森林 198，`python tools/ui-e2e/stage4-median.py ground|sky|red <png>`）：
+  - 地面中位數：現行 (33,68,45) luma 60.0；對齊 (74,68,48) luma 68.6；3D light=0 (78,71,29) luma 70.9。藍多約 +19（環境光路徑的 envChroma 0.64 會把彩度拉回，反解補不滿）。
+  - 天空左中：對齊 (8,17,46)；3D (1,18,44)。
+  - 紅格格心：對齊 (153,54,21)；3D (158,48,20)。
+- 板：`docs/plans/render-arch/look/r14/board_stage4_forest.jpg`（上列現行／對齊／3D，下列對齊版 tick 204～222 各自載入的四格，不是同一段連續播放）。
+- 還差：地被偏灰、不夠綠；3D 每格有亮倒角，2.5D 只能加粗輪廓線；側面 3D 是亂石砌加草唇，2.5D 仍是舊貼圖染土色；島底鐘形沒做；樹色（3D 黃綠、2.5D 青綠）不在範圍。
+- 要上層主席決定：對齊時能否覆寫森林的 envChroma（才補得滿彩度）。
 
 ## 6. 驗收指令
 

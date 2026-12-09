@@ -5,16 +5,16 @@
 // ║   的地塊（TerrainRenderer.bakeBlock，帶島底尖角）＋一棵    ║
 // ║   2.5D 樹（障礙物圖集影格），外觀讀對齊後的主題色。         ║
 // ║ 上游：RenderPipeline.drawWorld 在 render list 之前經       ║
-// ║   TerrainAlign.drawAlignedIslets 呼叫（旗標開才動態載入本  ║
-// ║   檔），畫在世界畫布（跟相機、進 2.5D 打光）。             ║
-// ║ [ARCH] 要不要畫只問 TerrainAlign.setDressAlignedOf；本檔   ║
-// ║   不讀網址。setDressPlan 動態載入（它讀 constants/render3d，║
-// ║   靜態 import 會把 3D 常數拉進 2.5D 入口）。              ║
+// ║   TerrainAlign.drawAlignedIslets → alignRuntime 呼叫，畫在 ║
+// ║   世界畫布（跟相機、進 2.5D 打光）。                       ║
+// ║ [ARCH] 只由 alignRuntime 呼叫（TerrainAlign 判斷過才會到  ║
+// ║   這裡），整份跟著對齊執行模組動態載入，不進 2.5D 入口。   ║
+// ║   小島圖以主題物件為準，主題換了（地被圖集載好）就重烘。   ║
 // ║ [ARCH] 不進 RenderList、不占排序鍵：一律畫在島的後面       ║
 // ║   （RenderSpec §15「島緣佈景」的 2.5D 註記）。位置只在     ║
 // ║   map.generation 換時重算，縮圈不動。                      ║
 // ╚══════════════════════════════════════════════════════════╝
-import { HEX_SIZE, ISO_SCALE_Y, RENDER_CACHE, TERRAIN_SKIN } from '../../../constants';
+import { HEX_SIZE, ISO_SCALE_Y, RENDER_CACHE, TERRAIN_SKIN, type TerrainTheme } from '../../../constants';
 import { ALIGNED_ISLETS } from '../../../data/terrain/alignedIslets';
 import type { GameEngine } from '../../game';
 import { floatXorHash2 } from '../../math/hash';
@@ -23,9 +23,8 @@ import { getRenderDpr } from '../RenderQuality';
 import { TerrainRenderer } from './TerrainRenderer';
 import type { TerrainSpriteEntry } from './TerrainBlockCache';
 import { obstacleSpriteStore } from './ObstacleSpriteStore';
-import { setDressAlignedOf, terrainThemeOf } from './TerrainAlign';
-
-type PlanModule = typeof import('../../render3d/scene/setdress/setDressPlan');
+import { terrainThemeOf } from './TerrainAlign';
+import { captureSetDressSite, planSetDress } from '../../render3d/scene/setdress/setDressPlan';
 
 interface Islet {
     /** 頂面中心（2.5D 世界座標，已投影、已扣高度） */
@@ -39,9 +38,8 @@ interface Islet {
 const I = ALIGNED_ISLETS;
 
 class AlignedIsletsLayer {
-    private mod: PlanModule | null = null;
-    private loading = false;
     private generation = -1;
+    private theme: TerrainTheme | null = null;
     private type = '';
     private islets: Islet[] = [];
     /** 每個 variant 一張烘好的地塊（主題色在載入時就定了，換地形才清） */
@@ -49,27 +47,23 @@ class AlignedIsletsLayer {
 
     draw(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
         const type = engine.currentScene.textureType;
-        if (!setDressAlignedOf(type)) return;
-        if (!this.mod) {
-            if (!this.loading) {
-                this.loading = true;
-                void import('../../render3d/scene/setdress/setDressPlan').then((m) => { this.mod = m; });
-            }
-            return;
+        if (engine.map.generation !== this.generation || type !== this.type) this.rebuild(engine);
+        const theme = terrainThemeOf(type);
+        if (theme !== this.theme) {
+            this.theme = theme;
+            this.blocks.clear();
         }
-        if (engine.map.generation !== this.generation || type !== this.type) this.rebuild(engine, this.mod);
         for (const islet of this.islets) this.drawIslet(ctx, islet, type, engine);
     }
 
-    private rebuild(engine: GameEngine, mod: PlanModule): void {
+    private rebuild(engine: GameEngine): void {
         const type = engine.currentScene.textureType;
-        if (type !== this.type) this.blocks.clear();
         this.generation = engine.map.generation;
         this.type = type;
         this.islets = [];
-        const site = mod.captureSetDressSite(engine.map, engine.mapConfig);
+        const site = captureSetDressSite(engine.map, engine.mapConfig);
         if (!site) return;
-        const plan = mod.planSetDress(type, site);
+        const plan = planSetDress(type, site);
         plan.anchors.forEach((a, i) => {
             const h = (k: number) => floatXorHash2(Math.round(a.x), Math.round(a.y), I.SEED + k);
             const landmark = a.role === 'LANDMARK';

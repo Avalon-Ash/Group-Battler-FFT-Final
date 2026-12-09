@@ -8,7 +8,7 @@ import { VisualMath } from "../../math/VisualMath";
 import { MaterialPainter } from "../../graphics/materials/MaterialPainter";
 import { variantFor, tileHash01 } from "../../graphics/materials/NoiseLib";
 import { MATERIAL_CONFIG } from "../../../data/vfx/materialConfig";
-import { getTerrainAmbience, TERRAIN_LIQUID } from "../../../data/vfx/terrainAmbience";
+import { TERRAIN_LIQUID } from "../../../data/vfx/terrainAmbience";
 import {
     createTerrainSpriteStore,
     quantizeRenderScaleSticky,
@@ -20,7 +20,7 @@ import { terrainTextureStore } from "./TerrainTextureStore";
 import { obstacleSpriteStore } from "./ObstacleSpriteStore";
 import { getEdgeTable } from "./GridCache";
 import { isMemoryConstrainedDevice } from "../RenderQuality";
-import { terrainDetailNeutralOf, terrainExposureOf } from './TerrainAlign';
+import { paintAlignedCover, terrainAmbienceOf, terrainRimStyleOf, terrainDetailNeutralOf, terrainExposureOf } from './TerrainAlign';
 
 /** 六角形邊數（邊） */
 const HEX_SIDES = 6;
@@ -75,7 +75,7 @@ function getCoordForVariant(targetVariant: number, variants: number): [number, n
  * 圖集載入時 drawBlock 依 obstacleSpriteStore.revision 清快取重烘。座標 (0, 0) 為頂面中心。
  */
 function paintStaticDecor(sCtx: CanvasRenderingContext2D, type: string, variant: number) {
-    const decor = getTerrainAmbience(type)?.decor;
+    const decor = terrainAmbienceOf(type)?.decor;
     if (!decor) return;
     const count = Math.min(decor.spots.length, decor.countByVariant[variant % decor.countByVariant.length]);
     for (let i = 0; i < count; i++) {
@@ -95,7 +95,7 @@ function paintStaticDecor(sCtx: CanvasRenderingContext2D, type: string, variant:
  * 在頂面 clip 之外畫，垂草／垂冰／熔岩滴落才能蓋到側面上。
  */
 function paintEdgeDecor(sCtx: CanvasRenderingContext2D, type: string, vertices: readonly { x: number; y: number }[], edgeMask: number, isFront: readonly boolean[], variant: number) {
-    const cfg = getTerrainAmbience(type)?.edge;
+    const cfg = terrainAmbienceOf(type)?.edge;
     if (!cfg) return;
     sCtx.save();
     sCtx.lineCap = 'round';
@@ -168,7 +168,7 @@ function paintEdgeDecor(sCtx: CanvasRenderingContext2D, type: string, vertices: 
 }
 
 function paintStaticDetail(sCtx: CanvasRenderingContext2D, size: number, theme: TerrainTheme, type: string, variant: number) {
-    const detail = getTerrainAmbience(type)?.detail;
+    const detail = terrainAmbienceOf(type)?.detail;
     if (!detail || !detail.baked) return;
     if (detail.kind === 'SAND_RIPPLES') {
         SurfacePainter.drawSandRipples(sCtx, 0, 0, size, theme.sideDark || detail.fallbackColor, variant);
@@ -271,7 +271,7 @@ export const TerrainRenderer = {
             ctx.drawImage(sprite.canvas, -sprite.anchorX, -sprite.anchorY, sprite.width, sprite.height);
         }
 
-        const liquid = getTerrainAmbience(type)?.liquid;
+        const liquid = terrainAmbienceOf(type)?.liquid;
         if (liquid) {
             const visualTopY = VisualMath.getIsoVisualY(0, height, 0);
             ctx.translate(0, visualTopY);
@@ -530,18 +530,19 @@ export const TerrainRenderer = {
 
             // 頂面輪廓線：平接邊淡化、有落差邊維持較強 alpha
             sCtx.strokeStyle = theme.rim;
-            sCtx.lineWidth = TERRAIN_DRAW.TEXTURED_RIM_WIDTH;
+            const rimStyle = terrainRimStyleOf(type);
+            sCtx.lineWidth = rimStyle?.width ?? TERRAIN_DRAW.TEXTURED_RIM_WIDTH;
             for (let i = 0; i < HEX_SIDES; i++) {
                 const a = vertices[i], b = vertices[(i + 1) % HEX_SIDES];
                 sCtx.beginPath();
                 sCtx.moveTo(a.x, a.y);
                 sCtx.lineTo(b.x, b.y);
-                sCtx.globalAlpha = ((edgeMask >> i) & 1) === 1 ? edgeCfg.cliffRimAlpha : edgeCfg.flatRimAlpha;
+                sCtx.globalAlpha = rimStyle?.alpha ?? (((edgeMask >> i) & 1) === 1 ? edgeCfg.cliffRimAlpha : edgeCfg.flatRimAlpha);
                 sCtx.stroke();
             }
             sCtx.globalAlpha = 1.0;
             paintEdgeDecor(sCtx, type, vertices, edgeMask, edgeTable.edgeIsFront, variant);
-            paintStaticDecor(sCtx, type, variant);
+            if (!paintAlignedCover(sCtx, type, variant, r)) paintStaticDecor(sCtx, type, variant);
         } else {
             sCtx.fillStyle = theme.top;
             sCtx.beginPath();
@@ -575,7 +576,7 @@ export const TerrainRenderer = {
      * 靜態細節（DESERT、VOID）已烘進 sprite，這裡不處理。
      */
     drawTerrainDetail(ctx: CanvasRenderingContext2D, baseX: number, baseY: number, height: number, type: string, detailColor: string, q: number, r: number, globalTime: number = 0, layout: HexLayout = 'FLAT', theme: TerrainTheme, alpha: number = 1.0) {
-        const detail = getTerrainAmbience(type)?.detail;
+        const detail = terrainAmbienceOf(type)?.detail;
         if (!detail || detail.baked || detail.kind === 'NONE') return;
 
         const visualY = VisualMath.getIsoVisualY(baseY, height, 0);

@@ -1,0 +1,66 @@
+{
+ "version": 1,
+ "pxPerHex": 96,
+ "elevationDeg": 30.0,
+ "types": {
+  "COVER_FOREST": {
+   "file": "cover_forest.webp",
+   "atlas": {
+    "w": 158,
+    "h": 45
+   },
+   "variants": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 22,
+     "h": 37,
+     "ax": 11,
+     "ay": 31,
+     "heightHex": 0.337,
+     "source": "Grass_Common_Short.gltf"
+    },
+    {
+     "x": 22,
+     "y": 0,
+     "w": 24,
+     "h": 45,
+     "ax": 12,
+     "ay": 39,
+     "heightHex": 0.376,
+     "source": "Grass_Common_Tall.gltf"
+    },
+    {
+     "x": 46,
+     "y": 0,
+     "w": 18,
+     "h": 24,
+     "ax": 9,
+     "ay": 20,
+     "heightHex": 0.173,
+     "source": "Clover_1.gltf"
+    },
+    {
+     "x": 64,
+     "y": 0,
+     "w": 64,
+     "h": 37,
+     "ax": 32,
+     "ay": 26,
+     "heightHex": 0.177,
+     "source": "Fern_1.gltf"
+    },
+    {
+     "x": 128,
+     "y": 0,
+     "w": 30,
+     "h": 39,
+     "ax": 15,
+     "ay": 34,
+     "heightHex": 0.333,
+     "source": "Flower_3_Group.gltf"
+    }
+   ]
+  }
+ }
+}
