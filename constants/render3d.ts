@@ -313,6 +313,23 @@ export const R3D_FLOOR_MATERIAL = {
                 CAP_COLOR: [0x5e7a34, 0.7],
             },
         },
+        // 沙漠（開案書 floor-material §10）：頂面是大片硬地（暗）與積沙（亮），不畫葉；斷面是黃赭砂岩層，比森林的土薄而分明。
+        // 崖色往黃赭拉（色相離預警格的紅遠一點）；頂緣的沙殼沿用群系表的 frostSide，不另設帽色
+        DESERT: {
+            PAINT_SHADE: 0x56503e, PAINT_LIGHT: 0x88805c, PAINT_AMP: 1, PAINT_SCALE: 0.25, LEAF_AMP: 0, TEETH: [0.25, 4],
+            SIDE: {
+                SOIL: [0x988056, 0x92724e, 0x84664c],
+                SIDE_FLOOR: 0x3e3022,
+                ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.15, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
+                BAND: [0.2, 0.32, 0.35, 0.16],
+                GROOVE: [0.12, 3],
+                CORNER: [0.4, 0.2],
+                COLUMN_JITTER: 0.1,
+                FACE: 0.3,
+                MASS: [0.3, 0.4, 0.3],
+                CAP_SHADOW: [0.35, 0.08],
+            },
+        },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dFloorMaterial>>>,
 } as const;
 
@@ -1404,9 +1421,10 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.4,
         tileTop: 0x6b6e54, roadTop: 0x857f72, tileSide: 0x5e584a, tileSideMid: 0x4c4840, tileSideLow: 0x3e3c42,
         tilePattern: 0x85856a, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.08,
-        tileRim: 0xa2a084, rimGlow: 0.05,
+        tileRim: 0xd0cca4, rimGlow: 0.15, // 格線：12-10 地板材質沙漠包提亮（原 0xa2a084、0.05；改前量 19.7 沒過下限 30），開案書 floor-material §3
+        // top2Cover 0.4→0（12-10 沙漠包）：石板斑和地板材質的色塊是同一件事（跨格第二材質），頂面大形只留色塊一層（floor-material §10）
         topJitter: 0.02,
-        sideFloor: 0x30231d, shadowFloor: 0x6e7798, frostColor: 0x948a6c, frostSide: 0.5, frostPatch: 0, frostLip: 0.25, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90, top2: 0x847f70, top2Cover: 0.4, top2Scale: 0.35, strataLines: 0.35,
+        sideFloor: 0x30231d, shadowFloor: 0x6e7798, frostColor: 0x948a6c, frostSide: 0.5, frostPatch: 0, frostLip: 0.25, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90, top2: 0x847f70, top2Cover: 0, top2Scale: 0.35, strataLines: 0.35,
     },
 };
 

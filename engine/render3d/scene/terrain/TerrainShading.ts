@@ -1062,6 +1062,8 @@ export class TerrainShading {
             ratio(u.uTintMid.value, this.floorShade.setHex(mid), this.floorLight.setHex(top));
             ratio(u.uTintLow.value, this.floorShade.setHex(low), this.floorLight.setHex(top));
             u.uSideFloor.value.setHex(soil.SIDE_FLOOR).multiplyScalar(this.mood.SIDE_FLOOR);
+            // 土層（BAND）就是斷面的層線：群系表的岩層橫紋 strataLines 是同一個概念，斷面接手時關掉，不疊兩套
+            u.uStrataLines.value = 0;
         }
         if (this.floor) {
             ratio(u.uPaintShade.value, this.floorShade.setHex(this.floor.PAINT_SHADE), look.tileTop);
