@@ -1,5 +1,5 @@
 // 從 r3d-shots 的報告產生 2.5D 對齊用的畫面色表（階段 4 包 0；docs/plans/stage4-25d-align.md §4）。
-// 用法：npm run r3d:shots（拍 ?r3d=1&light=0、只有地塊的五個地形）→ npm run r3d:palette
+// 用法：npm run r3d:shots（拍 ?r3d=1&light=0、只有地塊的五個地形；頂面色另取地被開著的一趟）→ npm run r3d:palette
 // 輸出：data/terrain/biomePalette.generated.ts（不要手改）。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -27,7 +27,7 @@ for (const biome of BIOMES) {
 let commit = 'unknown';
 try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root }).toString().trim(); } catch { /* 沒有 git 就留 unknown */ }
 
-writeFileSync(outPath, `// 產生檔，不要手改。來源：tools/render3d/gen-biome-palette.mjs 讀 r3d-shots 報告（?r3d=1&light=0，只有地塊）。
+writeFileSync(outPath, `// 產生檔，不要手改。來源：tools/render3d/gen-biome-palette.mjs 讀 r3d-shots 報告（?r3d=1&light=0，只有地塊；頂面色 top 取自地被開著的那一趟）。
 // 產生時的提交 ${commit}；群系表雜湊見 BIOME_PALETTE_SOURCE_HASH（tests/BiomePalette 比對）。
 import type { BiomeKey, BiomeScreenPalette } from './biomePalette';
 
