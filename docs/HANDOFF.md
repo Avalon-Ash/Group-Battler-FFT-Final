@@ -11,7 +11,7 @@
   - 2.5D 對齊版（`3D LOOK`）預設開（`4d7f4ae6`），保真基準兩組重錄（`011c6bd3`，證據板 `tools/ui-e2e/out/rebaseline_align25_evidence.jpg`）。色表沒重取，理由在 DECISIONS。
   - 技能焦痕藍白馬賽克修正（`bd33cc04`）：元兇是餘燼項，已拿掉，半徑封頂。板 `plans/render-arch/look/r14/board_scorch_fix.jpg`。
   - 合約：派工改「優先」、驗收改交出前、派工單加時限（`189b1218`、`59bc0ffd`）。
-- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。森林第二版（使用者 12-10「斷面不該是磚牆、重點是整體氛圍」）：土崖斷面＋順主光的面光（`7aa557bf`、`8c37a48b`），第三版（`152e5eb1`）預警格加深色外框；盲評兩位都排第一，但**可讀性否決仍成立**，理由是「現行的崖是黑的、紅格比較跳」，寫成限制盤點第 10 條（開案書 §8.5、§9）。限制盤點在開案書 §9（只盤點，沒動規則）。板 `plans/render-arch/look/floor/board_forest_v3.jpg`、`board_forest_atmo_v3.jpg`，**等使用者看板與限制盤點**，過了才做其餘四個地形、焦痕、液面。3D 側面已和 2.5D 對齊版分岔（限制 #2）。
+- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。使用者 12-10 卡片：方向通過、可讀性改量得到的下限、限制 #1／#4～#7 照提案改。已做（`f83ec6d4`、`f37e7694`）：量尺 `npm run r3d:floor-readability`（紅格 ≥ 15、格線 ≥ 30，森林 22／37.7 過）；ADR 0051（定調期間色表手動重取，旗標 `BIOME_PALETTE_TUNING`＝true，**這個旗標開著不合併**）、0052（bench-gate 以每幀判）、0053（地形貼圖入口，程式在焦痕包）；#7 逐格壓暗拿掉。第四版板 `plans/render-arch/look/floor/board_forest_v4.jpg`、`board_forest_atmo_v4.jpg`，盲評見開案書 §8.6。下一步照 §5 拆包：1a 沙漠 → 1b 冰原、虛空 → 2 焦痕 → 3 熔岩液面 → 4 收尾（重取色表＋重錄）。
 - **插隊修正（12-09）**：
   - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
   - 特效保色相 fxTone 進畫面選項（面板 FX COLOR）：`d2cff3dd`；使用者 12-09 決定預設開（`?fxtone=0` 關）。
@@ -57,7 +57,7 @@
 - 12-09 使用者回報（合約總管轉述）：穩 60 FPS，五個旗標全開（`cam`、`tilt`、`fall`、`dots`、`tonecurve`）。
 
 ## 2. 等使用者回答
-- 地板森林第三版板（`plans/render-arch/look/floor/board_forest_v3.jpg`、`board_forest_atmo_v3.jpg`）方向可不可以；開案書 §9 限制盤點十條要改哪幾條（第 10 條：可讀性否決的基準是黑崖）。
+- 地板森林第四版板（`plans/render-arch/look/floor/board_forest_v4.jpg`、`board_forest_atmo_v4.jpg`）：只是告知，不擋後面的地形。
 
 - 3D 去留的最終判斷：階段 3、4 已部署，等實機看完一次判。
 - `CLAUDE.md`「席位與授權」補 12-07「分層」副本（合約總管 12-09 提出，照 relay-diorama `AGENTS.md` 的兩張表）。
