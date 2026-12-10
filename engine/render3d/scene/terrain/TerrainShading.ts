@@ -365,7 +365,7 @@ void r3dAccumEdge(vec2 p, vec2 n, float d, float noiseShift, inout float frostLi
 `;
 
 /** 熔池內的底色倍率（池內不畫色塊，表面壓暗，顏色主要靠熔體自發光） */
-const MELT_BASE = 0.35;
+const MELT_BASE = 0.75;
 
 const TOP_FRAGMENT = /* glsl */ `
 #include <color_fragment>
@@ -1019,7 +1019,7 @@ export class TerrainShading {
         u.uRimDropFade.value = floor?.RIM_DROP_FADE ?? 0;
         const melt = floor?.MELT;
         u.uMelt.value.set(melt?.COVER ?? 0, melt?.FREQ ?? 1, melt?.GLOW ?? 0, melt?.FRESNEL ?? 0);
-        u.uMeltNet.value.set(melt?.NET_FREQ ?? 1, melt?.NET_WIDTH ?? 0, melt?.NET_SPEED ?? 0, (melt?.GLOW ?? 0) * (melt?.NET_GAIN ?? 0));
+        u.uMeltNet.value.set(melt?.NET_FREQ ?? 1, melt?.NET_WIDTH ?? 0, melt?.NET_SPEED ?? 0, melt?.NET_GLOW ?? 0);
         u.uMeltColor.value.set(melt?.COLOR ?? 0);
         // 池內的底色：熔體表面不畫色塊（往熔體色拉的底色倍率；池內顏色主要靠自發光）
         u.uMeltCrust.value.set(melt?.CRUST_WIDTH ?? 0, melt?.CRUST_DARK ?? 0, MELT_BASE);

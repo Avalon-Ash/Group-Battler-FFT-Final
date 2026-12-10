@@ -200,6 +200,8 @@ export class TerrainMesh {
     /** 側面三區（?sides=0 關） */
     private sideZonesOn = true;
     private floorOn = true;
+    /** 熔池開關（R3D_FLOOR_MATERIAL.MELT_QUERY_KEY；預設關） */
+    private meltOn = true;
     /** 島底收成鐘形（R3D_TILE.BELL_*；?bell=0 關） */
     private bellOn = true;
     /** 單位腳前的光池（?pools=0 時 null，著色器迴圈數為 0） */
@@ -277,6 +279,7 @@ export class TerrainMesh {
         this.decor = !decorSource || new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor(decorSource);
         this.sideZonesOn = new URLSearchParams(search).get(R3D_SIDE_ZONES.QUERY_KEY) !== '0';
         this.floorOn = new URLSearchParams(search).get(R3D_FLOOR_MATERIAL.QUERY_KEY) !== '0';
+        this.meltOn = new URLSearchParams(search).get(R3D_FLOOR_MATERIAL.MELT_QUERY_KEY) === '1';
         this.bellOn = new URLSearchParams(search).get(R3D_TILE.BELL_QUERY_KEY) !== '0';
         const mood = readLightMood();
         this.shading.setMood(mood);
@@ -290,7 +293,8 @@ export class TerrainMesh {
     /** 只在換地圖、換地形或圖集剛載好時重建。地圖版本也會因崩塌更新，不用它重新配置。 */
     public setGroundDecor(biome: TerrainAmbienceBiome, map: GroundMap): void {
         // 側面三區只在這裡選一次：地板材質有斷面就用它的（土崖不砌縫），否則用 R3D_SIDE_ZONES
-        const floor = this.floorOn ? R3D_FLOOR_MATERIAL.BIOMES[biome] ?? null : null;
+        const biomeFloor = this.floorOn ? R3D_FLOOR_MATERIAL.BIOMES[biome] ?? null : null;
+        const floor = biomeFloor && !this.meltOn ? { ...biomeFloor, MELT: undefined } : biomeFloor;
         this.shading.setSideZones(this.sideZonesOn ? floor?.SIDE?.ZONES ?? R3D_SIDE_ZONES.BIOMES[biome] : null);
         this.shading.setFloorMaterial(floor);
         if (this.roadMap !== map || this.roadGeneration !== map.generation) {

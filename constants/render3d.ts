@@ -277,10 +277,10 @@ export interface R3dMelt {
     /** 覆蓋比例（0～1）與斑塊頻率（每場景單位） */
     COVER: number;
     FREQ: number;
-    /** 熔體自發光的顏色與強度（池心）；亮網再加 NET_GAIN 倍 */
+    /** 熔體自發光的顏色、池心強度、亮網強度（池心低：自發光在影子裡不變暗，會推高頂面彩度與影／光比，r3d:shots） */
     COLOR: number;
     GLOW: number;
-    NET_GAIN: number;
+    NET_GLOW: number;
     /** 亮網的 Voronoi 頻率（每場景單位）、線寬（Voronoi 邊距）、漂移速度（場景單位／秒） */
     NET_FREQ: number;
     NET_WIDTH: number;
@@ -331,6 +331,11 @@ export interface R3dSoilSide {
 
 export const R3D_FLOOR_MATERIAL = {
     QUERY_KEY: 'floor',
+    /**
+     * 網址參數：1＝畫熔池（MELT）。預設關（12-10）：盲評主從低於現行半分、熔岩格線量到 13.3～14.4（下限 14.1，關著 15.0），
+     * 見開案書 floor-material §13.2
+     */
+    MELT_QUERY_KEY: 'melt',
     BIOMES: {
         FOREST: {
             PAINT_SHADE: 0x33443a, PAINT_LIGHT: 0x647845, PAINT_AMP: 1, PAINT_SCALE: 0.4, LEAF_AMP: 1, TEETH: [0.7, 3],
@@ -338,7 +343,7 @@ export const R3D_FLOOR_MATERIAL = {
             RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x9a7458, 0x9a6c4e, 0x946448],
-                SIDE_FLOOR: 0x4a3828,
+                SIDE_FLOOR: 0x3e2f22,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.18, LIP_SOFT: 0.012, LIP_WOBBLE: 0.08, LIP_STRENGTH: 1 },
                 BAND: [0.26, 0.3, 0.45, 0.22],
                 GROOVE: [0.2, 4],
@@ -358,7 +363,7 @@ export const R3D_FLOOR_MATERIAL = {
             RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x988056, 0x92724e, 0x84664c],
-                SIDE_FLOOR: 0x4a3a29,
+                SIDE_FLOOR: 0x3e3022,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.15, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
                 BAND: [0.2, 0.32, 0.35, 0.16],
                 GROOVE: [0.12, 3],
@@ -376,7 +381,7 @@ export const R3D_FLOOR_MATERIAL = {
             RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x7088b4, 0x5e78a6, 0x4c628c],
-                SIDE_FLOOR: 0x324160,
+                SIDE_FLOOR: 0x2a3650,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.12, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
                 BAND: [0.15, 0.36, 0.25, 0.2],
                 GROOVE: [0.15, 3],
@@ -396,7 +401,7 @@ export const R3D_FLOOR_MATERIAL = {
             RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x8a78b8, 0x76649e, 0x5c4c80],
-                SIDE_FLOOR: 0x2e294d,
+                SIDE_FLOOR: 0x262240,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.1, LIP_SOFT: 0.012, LIP_WOBBLE: 0.04, LIP_STRENGTH: 1 },
                 BAND: [0.22, 0.4, 0.3, 0.2],
                 GROOVE: [0.2, 3],
@@ -412,11 +417,11 @@ export const R3D_FLOOR_MATERIAL = {
         // 斷面是玄武岩層，越往下越暖（受熔岩烤），柱感照冰原的低值
         MAGMA: {
             PAINT_SHADE: 0x302a30, PAINT_LIGHT: 0x5e4c48, PAINT_AMP: 1, PAINT_SCALE: 0.22, LEAF_AMP: 0, TEETH: [0.15, 4],
-            MELT: { COVER: 0.1, FREQ: 0.16, COLOR: 0xe04a18, GLOW: 0.2, NET_GAIN: 3.5, NET_FREQ: 0.9, NET_WIDTH: 0.05, NET_SPEED: 0.12, CRUST_WIDTH: 0.06, CRUST_DARK: 0.55, FRESNEL: 0.35 },
+            MELT: { COVER: 0.1, FREQ: 0.16, COLOR: 0xe04a18, GLOW: 0.04, NET_GLOW: 0.28, NET_FREQ: 0.7, NET_WIDTH: 0.09, NET_SPEED: 0.12, CRUST_WIDTH: 0.06, CRUST_DARK: 0.55, FRESNEL: 0.35 },
             RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x5c4844, 0x4e3a36, 0x5c3426],
-                SIDE_FLOOR: 0x321f22,
+                SIDE_FLOOR: 0x2a1a1c,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.08, LIP_SOFT: 0.012, LIP_WOBBLE: 0.04, LIP_STRENGTH: 1 },
                 BAND: [0.2, 0.32, 0.35, 0.15],
                 GROOVE: [0.2, 3],
@@ -1292,9 +1297,11 @@ export interface R3dLightMood {
     /** 外圈地塊自發光（格線、裂紋、側面縫）降到的倍率；1＝不降。範圍見 R3D_MOOD_GLOW_FALL */
     readonly OUTER_GLOW: number;
 }
+// LOW.SIDE_FLOOR 0.7→0.84（12-10，地板線 §14）：五地形盲評「背光崖太黑」。提亮放在出貨的低光檔，不改各地形的 SIDE_FLOOR：
+// r3d:shots 釘一般光量側面受光比，門檻在一般光下定（開案書 floor-material §14）
 export const R3D_LIGHT_MOOD: { NORMAL: R3dLightMood; LOW: R3dLightMood } = {
     NORMAL: { HEMI: 1, FILL: 1, SUN: 1, SIDE_FLOOR: 1, SHADOW_FLOOR: 1, COVER_POOLS: 0, SCORCH: false, OUTER_GLOW: 1 },
-    LOW: { HEMI: 0.35, FILL: 0.3, SUN: 0.7, SIDE_FLOOR: 0.7, SHADOW_FLOOR: 0.7, COVER_POOLS: 1, SCORCH: true, OUTER_GLOW: 0.4 },
+    LOW: { HEMI: 0.35, FILL: 0.3, SUN: 0.7, SIDE_FLOOR: 0.84, SHADOW_FLOOR: 0.7, COVER_POOLS: 1, SCORCH: true, OUTER_GLOW: 0.4 },
 };
 
 /**
