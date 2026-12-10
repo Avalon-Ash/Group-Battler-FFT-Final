@@ -88,6 +88,7 @@ import { settleWithTimeout, type WorldGateReport } from './loading/WorldGate';
 import { createBackdrop3D } from './scene/Backdrop3D';
 import { ObstacleLayer } from './scene/obstacles/ObstacleLayer';
 import { SetDress } from './scene/setdress/SetDress';
+import { TerrainTextures } from './scene/terrain/TerrainTextures';
 import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { RevealZones, type RevealInput } from './scene/units/RevealZones';
 import { UnitBatches } from './scene/units/UnitBatches';
@@ -241,6 +242,7 @@ export class Render3D {
     private readonly timingSum = { frames: 0, captureMs: 0, bridgeSyncMs: 0, renderMs: 0 };
     private readonly bridgeFrame = new BridgeFrame();
     private readonly bridgeTextures: BridgeTextures;
+    private readonly terrainTextures: TerrainTextures;
     private readonly bridge: BridgeLayer;
     /** 單位的頭肩淡出範圍：UnitLayer.sync 每幀填，BridgeLayer 的著色器讀；開關只給量測工具用 */
     private readonly reveal = new RevealZones();
@@ -346,6 +348,7 @@ export class Render3D {
             this.unitModels.invalidateAtlases();
             const cover = this.terrain.coverTexture();
             if (cover) this.backend.uploadTexture(cover);
+            this.terrainTextures.reupload((t) => this.backend.uploadTexture(t));
         }, readBackendKnobs());
         const uploadInLoadWindow = (texture: Texture): void => this.uploadInLoadWindow(texture);
         const uploadUnitAtlas = (texture: Texture): void => {
@@ -359,6 +362,8 @@ export class Render3D {
         this.unitModels = new UnitModelStore(uploadUnitAtlas, this.scheduler, this.ledger, uploadRestoredUnitAtlas);
         this.units = new UnitLayer(this.unitModels);
         this.bridgeTextures = new BridgeTextures(uploadInLoadWindow, () => this.sourceScale, undefined, this.ledger);
+        this.terrainTextures = new TerrainTextures(uploadInLoadWindow, import.meta.env.BASE_URL, this.ledger);
+        this.terrain.attachTextures(this.terrainTextures);
         vfxPartStore.setLedger(this.ledger);
         this.ledger.registerEvictor(BRIDGE_LEDGER_OWNER, (need) => this.bridgeTextures.evictBytes(need));
         this.ledger.registerEvictor(PART_LEDGER_OWNER, (need) => vfxPartStore.evictBytes(need));
@@ -434,6 +439,7 @@ export class Render3D {
         this.lightMap = null;
         this.bridge.dispose();
         this.bridgeTextures.dispose();
+        this.terrainTextures.dispose();
         this.terrain.dispose();
         this.obstacleModels.dispose();
         this.trails.dispose();
@@ -609,8 +615,9 @@ export class Render3D {
             const hasBridge = this.bridgeEnabled && this.bridge.group.visible;
             this.eventLights.update(hasBridge ? this.eventLights.candidates : null, battleDt);
             // 只要記錄端有跑就收（setBridgeVisible(false) 只藏橋，探針藉此看橋底下的地面受光）
-            this.terrain.setFxLights(this.bridgeEnabled ? this.eventLights.candidates : null, battleDt);
+            this.terrain.setFxLights(this.bridgeEnabled ? this.eventLights.candidates : null);
         }
+        this.terrain.setScorchSources(engine.spatialHazards, engine.mapConfig, battleDt);
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         if (this.tiltShift) this.fitTiltBand();
         this.backend.requestShadowUpdate(this.lighting.sun);

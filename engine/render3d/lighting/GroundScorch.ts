@@ -1,104 +1,108 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  GroundScorch：技能光走了以後地面留下的焦痕（last-mile A4） ║
-// ║  職責：每幀把特效光池（FxPools）照在地面上的光累積成熱度，  ║
-// ║    照遊戲時間淡掉；交給地形頂面著色器壓暗（不發光：12-09   ║
-// ║    拿掉餘燼，帶光色的細碎雜訊在冰、聖光下是藍白馬賽克）。   ║
-// ║  上游：FxPools 的 pos／col／count、R3D_SCORCH。            ║
-// ║  [ARCH] 不偵測「技能結束」：施放中痕被光池蓋住，光走了才露  ║
-// ║    出來。只寫 uniform 陣列，不多繪製；只在 ?light=low 開。  ║
-// ║  [ARCH] 換地圖時由 TerrainMesh.resetTransient 清空（和      ║
-// ║    EventLights.reset 同一個條件）。                         ║
+// ║  GroundScorch：火燒過的地面留下的焦痕（地板材質包 2）      ║
+// ║  職責：每幀讀模擬的危害場（engine.spatialHazards），火場   ║
+// ║    （R3D_SCORCH.HAZARD_TYPE）在哪就在哪留一塊痕；火場結束  ║
+// ║    後照遊戲時間淡掉。交給地形頂面著色器乘上手繪的痕貼圖    ║
+// ║    （TerrainTextures，ADR 0053）。                         ║
+// ║  上游：SpatialHazard（type、cells；模擬層擁有）、R3D_SCORCH。║
+// ║  [ARCH] 「哪些技能會留痕」只由模擬的危害種類決定（火系技能 ║
+// ║    的 onImpact 留 FIRE 危害場），渲染層不另列技能名單，也  ║
+// ║    不看光色（12-10 前用特效光累積熱度，冰與聖光也留痕）。  ║
+// ║  [ARCH] 一個危害場一塊痕，位置與半徑在第一次看到時算好就   ║
+// ║    不變（危害場的格子不會移動）。只寫 uniform 陣列，不多   ║
+// ║    繪製。換地圖時由 TerrainMesh.resetTransient 清空。       ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { HEX_SIZE } from '../../../constants';
 import { R3D_SCORCH as S } from '../../../constants/render3d';
+import type { SpatialHazard } from '../../../types';
 import { WorldSpace } from '../WorldSpace';
-import type { FxPools } from './FxPools';
-import { UNIT_POOL_STRIDE } from './UnitPools';
 
-/** 每塊痕一組 vec4：位置 x、z、半徑、熱度 */
+/** 每塊痕一組 vec4：位置 x、z、半徑、熱度（1＝火還在燒，之後淡到 0） */
 export const SCORCH_STRIDE = 4;
 
-/** 痕的半徑上限（場景單位）：R3D_SCORCH.MAX_RADIUS_HEX 格 */
-function maxRadius(): number {
-    return WorldSpace.groundLength(HEX_SIZE) * S.MAX_RADIUS_HEX;
+/** 讀危害場要的欄位（測試可以只給這些） */
+export type ScorchHazard = Pick<SpatialHazard, 'id' | 'type' | 'cells'>;
+
+/** 格心的地面位置（場景座標 x、z） */
+export type GroundOfHex = (q: number, r: number) => { x: number; z: number };
+
+interface Mark {
+    x: number;
+    z: number;
+    radius: number;
+    heat: number;
+    /** 最後一次看到火場還在的幀號 */
+    seen: number;
+}
+
+/** 一格的地面長度（場景單位）：六角外接半徑 */
+function hexLength(): number {
+    return WorldSpace.groundLength(HEX_SIZE);
 }
 
 export class GroundScorch {
     public readonly pos = new Float32Array(S.MAX * SCORCH_STRIDE);
     public count = 0;
+    private readonly marks = new Map<string, Mark>();
+    private frame = 0;
 
     public reset(): void {
+        this.marks.clear();
         this.count = 0;
     }
 
     /**
-     * @param pools 這一幀的特效光池（collect 之後）
+     * @param hazards 這一幀模擬的危害場
      * @param dtS 遊戲時間經過的秒數（暫停為 0、倒退當 0）
+     * @param groundOfHex 格心的地面位置
      */
-    public update(pools: FxPools, dtS: number): void {
-        const dt = Math.max(0, dtS);
-        if (dt === 0) return;
-        this.decay(dt);
-        for (let i = 0; i < pools.count; i++) {
-            const o = i * UNIT_POOL_STRIDE;
-            const r = pools.col[o], g = pools.col[o + 1], b = pools.col[o + 2];
-            const light = Math.max(r, g, b);
-            if (light < S.MIN_LIGHT) continue;
-            this.add(pools.pos[o], pools.pos[o + 2], Math.min(pools.pos[o + 3] * S.RADIUS_OF_REACH, maxRadius()), light * dt * S.HEAT_RATE);
+    public update(hazards: readonly ScorchHazard[], dtS: number, groundOfHex: GroundOfHex): void {
+        const frame = ++this.frame;
+        for (const h of hazards) {
+            if (h.type !== S.HAZARD_TYPE || h.cells.length === 0) continue;
+            let mark = this.marks.get(h.id);
+            if (!mark) {
+                mark = this.footprint(h, groundOfHex);
+                this.marks.set(h.id, mark);
+            }
+            mark.heat = 1;
+            mark.seen = frame;
         }
+        const fade = Math.max(0, dtS) / S.FADE_S;
+        for (const [id, mark] of this.marks) {
+            if (mark.seen === frame) continue;
+            mark.heat -= fade;
+            if (mark.heat <= 0) this.marks.delete(id);
+        }
+        this.pack();
     }
 
-    private decay(dt: number): void {
-        const step = dt / S.FADE_S;
+    /** 危害場的格心平均與最遠格心距離＋半格（封頂 MAX_RADIUS_HEX 格） */
+    private footprint(h: ScorchHazard, groundOfHex: GroundOfHex): Mark {
+        let x = 0, z = 0;
+        const pts = h.cells.map((c) => groundOfHex(c.q, c.r));
+        for (const p of pts) { x += p.x; z += p.z; }
+        x /= pts.length; z /= pts.length;
+        let far = 0;
+        for (const p of pts) far = Math.max(far, Math.hypot(p.x - x, p.z - z));
+        const radius = Math.min(far + hexLength() * S.RADIUS_PAD_HEX, hexLength() * S.MAX_RADIUS_HEX);
+        return { x, z, radius, heat: 1, seen: 0 };
+    }
+
+    /** 寫進 uniform 陣列；超過 MAX 塊時留最熱的（還在燒的優先） */
+    private pack(): void {
         let n = 0;
-        for (let i = 0; i < this.count; i++) {
-            const o = i * SCORCH_STRIDE;
-            const heat = this.pos[o + 3] - step;
-            if (heat <= 0) continue;
-            if (n !== i) this.copySlot(i, n);
-            this.pos[n * SCORCH_STRIDE + 3] = heat;
+        const list = this.marks.size <= S.MAX ? this.marks.values() : [...this.marks.values()].sort((a, b) => b.heat - a.heat).values();
+        for (const m of list) {
+            if (n >= S.MAX) break;
+            const o = n * SCORCH_STRIDE;
+            this.pos[o] = m.x;
+            this.pos[o + 1] = m.z;
+            this.pos[o + 2] = m.radius;
+            this.pos[o + 3] = m.heat;
             n++;
         }
         this.count = n;
-    }
-
-    private add(x: number, z: number, radius: number, heat: number): void {
-        let slot = -1;
-        for (let i = 0; i < this.count; i++) {
-            const o = i * SCORCH_STRIDE;
-            const reach = this.pos[o + 2] * S.MERGE_OF_RADIUS;
-            if ((this.pos[o] - x) ** 2 + (this.pos[o + 1] - z) ** 2 <= reach * reach) { slot = i; break; }
-        }
-        if (slot >= 0) {
-            const o = slot * SCORCH_STRIDE;
-            const old = this.pos[o + 3];
-            const share = heat / (old + heat);
-            this.pos[o] += (x - this.pos[o]) * share;
-            this.pos[o + 1] += (z - this.pos[o + 1]) * share;
-            this.pos[o + 2] = Math.max(this.pos[o + 2], radius);
-            this.pos[o + 3] = Math.min(1, old + heat);
-            return;
-        }
-        if (this.count < S.MAX) {
-            slot = this.count++;
-        } else {
-            // 滿了：換掉最淡的那一塊（比新的還熱就不換）
-            slot = 0;
-            for (let i = 1; i < S.MAX; i++) if (this.pos[i * SCORCH_STRIDE + 3] < this.pos[slot * SCORCH_STRIDE + 3]) slot = i;
-            if (this.pos[slot * SCORCH_STRIDE + 3] >= heat) return;
-        }
-        const o = slot * SCORCH_STRIDE;
-        this.pos[o] = x;
-        this.pos[o + 1] = z;
-        this.pos[o + 2] = radius;
-        this.pos[o + 3] = Math.min(1, heat);
-    }
-
-    private copySlot(from: number, to: number): void {
-        const a = from * SCORCH_STRIDE, b = to * SCORCH_STRIDE;
-        for (let k = 0; k < SCORCH_STRIDE; k++) {
-            this.pos[b + k] = this.pos[a + k];
-        }
     }
 }

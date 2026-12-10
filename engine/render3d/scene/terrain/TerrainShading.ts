@@ -11,7 +11,7 @@
 // ║        的全地形頂面崖邊亮邊（cliffLip）與崖腳接觸暗部（側面   ║
 // ║        貼較低鄰格的柱身下段與頂面貼較高鄰格牆腳，cliffAo）。  ║
 // ║        G1 沙紋、冰面刮痕與反光、虛空刻紋只改頂面著色。    ║
-// ║        ⑨ 技能焦痕（GroundScorch，只在頂面；?light=low 才有）。║
+// ║        ⑨ 火場焦痕（GroundScorch＋痕貼圖，只在頂面；低光檔）。║
 // ║        ⑩ ?light=low 的外圈降光（GLOW_FALL_GLSL，地被共用）。 ║
 // ║        ⑪ 手繪色塊三階＋暗斑深邊、無地被格的葉形筆觸、頂緣  ║
 // ║        鋸齒草唇（docs/plans/floor-material.md；R3D_PAINT）。 ║
@@ -29,7 +29,7 @@
 // ║  算好填進去），著色器不自己做亂數種子或查地形高度。          ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial } from 'three';
+import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial, type Texture } from 'three';
 import { HEX_SIZE } from '../../../../constants';
 import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_DIR, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, R3D_MOOD_GLOW_FALL, R3D_SCORCH, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { GRASS_DETAIL, ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
@@ -66,6 +66,7 @@ const runeEnds = Array.from({ length: VOID_RUNES.arms }, (_, i) => {
 const TOP_DETAIL_FUNCTIONS = /* glsl */ `
 uniform vec4 uScorchPos[${R3D_SCORCH.MAX}];
 uniform int uScorchCount;
+uniform sampler2D uScorchTex;
 uniform int uGroundDetailMode;
 uniform vec2 uGroundPixel;
 uniform float uGroundSandPhases[${SAND_RIPPLES.variantPhases.length}];
@@ -575,22 +576,23 @@ if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
 `;
 
 /**
- * 技能焦痕（頂面）：光池加上去之前先把受光壓暗（施放中光池蓋過去，光走了痕才看得出來）。
- * 不發光（12-09 拿掉餘燼：帶光色的細碎雜訊在冰、聖光下成了藍白馬賽克）。r3dScorchK 之後也乘進底色，影內保底跟著暗。
+ * 焦痕（頂面）：火場留下的手繪痕貼圖（GroundScorch、TerrainTextures；ADR 0053）。每塊依位置雜湊轉一個角度，
+ * 同一張圖不會每塊同向。地面顏色往貼圖顏色拉（乘法：芯焦黑、外緣淺），多塊重疊取最暗。
+ * 不發光（12-09 拿掉餘燼）。r3dScorchK 之後也乘進底色，影內保底跟著暗。
  */
 const SCORCH = /* glsl */ `
-float r3dScorchK = 1.0;
+vec3 r3dScorchK = vec3(1.0);
 if (uScorchCount > 0) {
-    float r3dScorchHeat = 0.0;
-    float r3dEdgeNoise = r3dValueNoise(vR3dPos.xz * ${glslFloat(R3D_SCORCH.EDGE_NOISE_FREQ)});
     for (int i = 0; i < ${R3D_SCORCH.MAX}; i++) {
         if (i >= uScorchCount) break;
         vec4 sc = uScorchPos[i];
-        float edge = sc.z * (1.0 - ${glslFloat(R3D_SCORCH.EDGE_NOISE_AMP)} * r3dEdgeNoise);
-        float w = sc.w * (1.0 - smoothstep(edge * 0.4, edge, distance(vR3dPos.xz, sc.xy)));
-        r3dScorchHeat = max(r3dScorchHeat, w);
+        vec2 d = (vR3dPos.xz - sc.xy) / sc.z;
+        if (dot(d, d) >= 1.0) continue;
+        float a = r3dHash(sc.xy) * 6.2831853;
+        vec2 uv = mat2(cos(a), sin(a), -sin(a), cos(a)) * d * 0.5 + 0.5;
+        vec4 t = texture2D(uScorchTex, uv);
+        r3dScorchK = min(r3dScorchK, mix(vec3(1.0), t.rgb, t.a * sc.w * ${glslFloat(R3D_SCORCH.DARK)}));
     }
-    r3dScorchK = 1.0 - ${glslFloat(R3D_SCORCH.DARK)} * r3dScorchHeat;
     outgoingLight *= r3dScorchK;
 }
 `;
@@ -759,6 +761,7 @@ interface TileUniforms {
     uFxKnee: Uniform<number>;
     uScorchPos: Uniform<Float32Array>;
     uScorchCount: Uniform<number>;
+    uScorchTex: Uniform<Texture | null>;
 }
 
 /** 光池的 uniform（TerrainShading.poolUniforms） */
@@ -894,6 +897,7 @@ export class TerrainShading {
             uFxKnee: { value: LIGHTING.PART_LIGHT.KNEE },
             uScorchPos: { value: new Float32Array(R3D_SCORCH.MAX * SCORCH_STRIDE) },
             uScorchCount: { value: 0 },
+            uScorchTex: { value: null },
         };
     }
 
@@ -921,10 +925,11 @@ export class TerrainShading {
         };
     }
 
-    /** 這一幀的焦痕（GroundScorch.update 之後；陣列是同一份，只換數量） */
-    public setScorch(scorch: GroundScorch): void {
+    /** 這一幀的焦痕（GroundScorch.update 之後；陣列是同一份，只換數量）。痕貼圖還沒載好時不畫 */
+    public setScorch(scorch: GroundScorch, texture: Texture | null): void {
         this.uniforms.uScorchPos.value = scorch.pos;
-        this.uniforms.uScorchCount.value = scorch.count;
+        this.uniforms.uScorchTex.value = texture;
+        this.uniforms.uScorchCount.value = texture ? scorch.count : 0;
     }
 
     /** 光的氣氛檔位（建構後設一次；保底光色的倍率在下一次 setLook 生效） */

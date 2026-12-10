@@ -1261,29 +1261,26 @@ export const R3D_MOOD_GLOW_FALL = {
 } as const;
 
 /**
- * 技能焦痕（last-mile A4 後半）：特效光池（FxPools）照在地面上的時間累積成熱度，光走了以後留一塊壓暗的痕，
- * 剛燒過的地方帶一點那盞光的顏色（餘燼），照遊戲時間淡掉。只寫在頂面材質的 uniform 陣列裡，不多繪製。
- * 熱度單位：光池光色的最大色頻 × 秒 × HEAT_RATE，上限 1。
+ * 焦痕（地板材質包 2，docs/plans/floor-material.md §12）：火場（模擬的危害場）在哪就留一塊手繪的痕（TerrainTextures 載入的貼圖，
+ * ADR 0053），火場結束後照遊戲時間淡掉。只寫在頂面材質的 uniform 陣列裡，不多繪製。
+ * 12-10 前是特效光池累積熱度：冰與聖光也留痕（藍白馬賽克的來源之一），改成只認火場。
  */
 export const R3D_SCORCH = {
+    /** 網址參數：0＝不留焦痕（對照與退回用） */
+    QUERY_KEY: 'scorch',
     /** 同時最多幾塊（頂面著色器的 uniform 陣列長度；每個頂面片段多跑的迴圈上限） */
     MAX: 10,
-    /** 光色最大色頻低於這個的光池不留痕（單位光池那種弱光不算） */
-    MIN_LIGHT: 0.15,
-    /** 每單位光色、每秒累積多少熱度 */
-    HEAT_RATE: 0.9,
-    /** 熱度從 1 淡到 0 的秒數（遊戲時間，暫停不淡）。12-09 從 10 降：持續有光時痕一直滿格、越疊越大 */
+    /** 留痕的危害種類（模擬的 SpatialHazard.type；火系技能的 onImpact 留這種場，渲染層不另列技能） */
+    HAZARD_TYPE: 'FIRE',
+    /** 火場結束後，痕從滿淡到 0 的秒數（遊戲時間，暫停不淡） */
     FADE_S: 6,
-    /** 痕的半徑＝光池照得到的範圍 × 這個比例，最大到 MAX_RADIUS_HEX 格（六角外接半徑；奧義的光池範圍可達十幾格，不封頂會蓋住半個島） */
-    RADIUS_OF_REACH: 0.3,
-    MAX_RADIUS_HEX: 1.5,
-    /** 新的光落在既有痕的半徑 × 這個比例以內，就併進那一塊 */
-    MERGE_OF_RADIUS: 0.8,
-    /** 熱度 1 時地面亮度乘 (1 − DARK)。12-09 從 0.8 降：壓到兩成的暗斑在低環境光下像破洞 */
-    DARK: 0.45,
-    /** 痕的邊緣：雜訊頻率（每場景單位）與打散幅度（半徑的比例） */
-    EDGE_NOISE_FREQ: 1.6,
-    EDGE_NOISE_AMP: 0.35,
+    /** 痕的半徑＝火場最遠格心距離＋這麼多格（六角外接半徑），最大 MAX_RADIUS_HEX 格 */
+    RADIUS_PAD_HEX: 0.9,
+    MAX_RADIUS_HEX: 4,
+    /** 痕貼圖（tools/assets/scorch/make_scorch.py 產生；路徑相對 BASE_URL，由 TerrainTextures 載入，ADR 0053） */
+    TEXTURE: 'assets/terrain/scorch.png',
+    /** 熱度 1、貼圖不透明時，地面顏色往貼圖顏色拉多少（貼圖顏色乘在地面上：焦黑芯最暗、外緣碎點較淺） */
+    DARK: 1,
 } as const;
 
 /**

@@ -42,7 +42,7 @@
 
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Texture } from 'three';
 import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../../../../constants';
-import { R3D_EVENT_LIGHT, R3D_FLOOR_MATERIAL, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_SIDE_ZONES, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_EVENT_LIGHT, R3D_FLOOR_MATERIAL, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_SCORCH, R3D_SIDE_ZONES, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
@@ -55,7 +55,8 @@ import { HexUtils, type MapConfig } from '../../../utils';
 import type { LookState } from '../../lighting/BiomeLook';
 import { UnitPools } from '../../lighting/UnitPools';
 import { FxPools } from '../../lighting/FxPools';
-import { GroundScorch, SCORCH_STRIDE } from '../../lighting/GroundScorch';
+import { GroundScorch, SCORCH_STRIDE, type ScorchHazard } from '../../lighting/GroundScorch';
+import type { TerrainTextures } from './TerrainTextures';
 import { readLightMood } from '../../lighting/LightMood';
 import type { EventLightCandidates } from '../../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../../WorldSpace';
@@ -205,8 +206,10 @@ export class TerrainMesh {
     private readonly pools: UnitPools | null;
     /** 特效光照在地面上（?fxpools=0 時 null，著色器迴圈數為 0） */
     private readonly fxPools: FxPools | null;
-    /** 技能焦痕（只在 ?light=low；沒有特效光池時也沒有） */
+    /** 火場焦痕（光的氣氛檔 SCORCH 開著時；3D 預設的低光檔開） */
     private readonly scorch: GroundScorch | null;
+    private textures: TerrainTextures | null = null;
+    private readonly hexScratch = new Vector3();
     /** 索引照 TOP、RIM、SIDE（geometry 的 group） */
     private readonly materials = [
         new MeshLambertMaterial({ vertexColors: true }),
@@ -277,7 +280,7 @@ export class TerrainMesh {
         this.bellOn = new URLSearchParams(search).get(R3D_TILE.BELL_QUERY_KEY) !== '0';
         const mood = readLightMood();
         this.shading.setMood(mood);
-        this.scorch = mood.SCORCH && this.fxPools ? new GroundScorch() : null;
+        this.scorch = mood.SCORCH && new URLSearchParams(search).get(R3D_SCORCH.QUERY_KEY) !== '0' ? new GroundScorch() : null;
         this.cover = !this.decor || new URLSearchParams(search).get(R3D_GROUND_COVER.QUERY_KEY) === '0' ? null : new GroundCover(ledger, this.shading.poolUniforms(), mood.COVER_POOLS);
         this.shading.patch(this.materials[TOP], 'top');
         this.shading.patch(this.materials[RIM], 'rim');
@@ -435,23 +438,37 @@ export class TerrainMesh {
 
     /**
      * 這一幀的特效光池：畫家橋記錄完才呼叫（候選在記錄時填）；橋沒畫時傳 null
-     * @param battleDtS 遊戲時間經過的秒數（焦痕累積與淡出用；暫停為 0）
      */
-    public setFxLights(candidates: EventLightCandidates | null, battleDtS: number): void {
+    public setFxLights(candidates: EventLightCandidates | null): void {
         if (!this.fxPools) return;
         this.fxPools.collect(candidates);
         this.shading.setFxPools(this.fxPools);
-        if (this.scorch) {
-            this.scorch.update(this.fxPools, battleDtS);
-            this.shading.setScorch(this.scorch);
-        }
+    }
+
+    /** 焦痕的痕貼圖從這裡載（Render3D 建好 upload 之後接上；ADR 0053） */
+    public attachTextures(textures: TerrainTextures): void {
+        this.textures = textures;
+        textures.require(this.scorch ? [R3D_SCORCH.TEXTURE] : []);
+    }
+
+    /**
+     * 這一幀模擬的危害場：火場留焦痕（GroundScorch）
+     * @param battleDtS 遊戲時間經過的秒數（火場結束後淡出用；暫停為 0）
+     */
+    public setScorchSources(hazards: readonly ScorchHazard[], mapConfig: MapConfig, battleDtS: number): void {
+        if (!this.scorch) return;
+        this.scorch.update(hazards, battleDtS, (q, r) => {
+            const v = WorldSpace.fromHex(q, r, mapConfig, 0, this.hexScratch);
+            return { x: v.x, z: v.z };
+        });
+        this.shading.setScorch(this.scorch, this.textures?.get(R3D_SCORCH.TEXTURE) ?? null);
     }
 
     /** 換地圖時清掉跟著這張地圖的暫態（焦痕）；Render3D 在 EventLights.reset 的同一個條件呼叫 */
     public resetTransient(): void {
         if (!this.scorch) return;
         this.scorch.reset();
-        this.shading.setScorch(this.scorch);
+        this.shading.setScorch(this.scorch, this.textures?.get(R3D_SCORCH.TEXTURE) ?? null);
     }
 
     /** 探針用：目前幾塊焦痕、最熱的熱度、最大半徑（場景單位）；沒開時 null */

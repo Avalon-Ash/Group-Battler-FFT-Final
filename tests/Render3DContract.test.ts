@@ -2,7 +2,8 @@
 //   1. three.js 與後製函式庫只准在 engine/render3d/、試作頁與建置工具 import。
 //   2. 座標換算只在 WorldSpace：engine/render3d/ 其他檔案不得自己碰投影常數、格心換算、2D 的高度公式。
 //   3. 不得以 2D 畫布（或由畫布產生的 ImageBitmap）當貼圖來源；唯一的例外是畫家橋的貼圖快取（ADR 0039：
-//      來源圖只在宣告的載入窗、由這一個檔上傳）。
+//      來源圖只在宣告的載入窗、由這一個檔上傳）。地形手繪素材另由 TerrainTextures 從圖片建貼圖（ADR 0053），
+//      它也不准拿畫布。
 //   4. 不自己查地形高度（engine.getTerrainHeight 是模擬高度，不含漂浮、轉場、崩塌）：地塊讀 TERRAIN op，單位讀 UnitFrame。
 // 基準都是空的：有違反就紅，沒有豁免清單。
 import { describe, it, expect } from 'vitest';
@@ -23,6 +24,8 @@ const SPACE_INGREDIENTS = /\b(ISO_SCALE_Y|ELEVATION_RAD|PX_PER_UNIT|getIsoVisual
 const UPLOAD_DETECTOR = `${R3D_DIR}backend/UploadCounter.ts`;
 /** 畫家橋的貼圖快取：整個新渲染器唯一可以拿圖片或畫布建貼圖的檔（ADR 0039） */
 const BRIDGE_TEXTURES = `${R3D_DIR}bridge/BridgeTextures.ts`;
+/** 地形手繪貼圖入口（ADR 0053）：載入窗與帳本規則照畫家橋；只拿素材圖（Image），不拿畫布 */
+const TERRAIN_TEXTURES = `${R3D_DIR}scene/terrain/TerrainTextures.ts`;
 /** 以畫布當貼圖來源的寫法 */
 const CANVAS_TEXTURE = /\b(CanvasTexture|createImageBitmap|OffscreenCanvas|getContext\(\s*['"]2d['"])/;
 /** 直接拿影像物件建貼圖（DataTexture 不算：它的來源是型別陣列） */
@@ -67,8 +70,9 @@ describe('新渲染器的架構契約（engine/render3d/）', () => {
         expect(offenders).toEqual([]);
     });
 
-    it('拿影像物件建貼圖的只有畫家橋的貼圖快取', () => {
-        const offenders = r3dFiles.filter((f) => f !== BRIDGE_TEXTURES).filter((f) => IMAGE_TEXTURE.test(read(f)));
+    it('拿影像物件建貼圖的只有畫家橋的貼圖快取與地形貼圖入口（ADR 0053）', () => {
+        expect(r3dFiles).toContain(TERRAIN_TEXTURES);
+        const offenders = r3dFiles.filter((f) => f !== BRIDGE_TEXTURES && f !== TERRAIN_TEXTURES).filter((f) => IMAGE_TEXTURE.test(read(f)));
         expect(offenders).toEqual([]);
         // 規則本身有在看：對一段會違規的程式要抓得到
         expect(IMAGE_TEXTURE.test('const t = new Texture(canvas);')).toBe(true);
