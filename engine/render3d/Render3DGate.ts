@@ -39,12 +39,17 @@ let host: HTMLElement | null = null;
 let loadPromise: Promise<Render3D | null> | null = null;
 let readyPromise: Promise<WorldGateReport | null> | null = null;
 
-function readSessionFallback(): string | null {
+function readSession(key: string): string | null {
     try {
-        return window.sessionStorage?.getItem(R3D_FALLBACK.SESSION_KEY) ?? null;
+        return window.sessionStorage?.getItem(key) ?? null;
     } catch {
         return null;
     }
+}
+
+/** 錯誤訊息加堆疊（Safari 的堆疊不重複訊息），截在 DETAIL_MAX_CHARS */
+function describeError(e: unknown): string {
+    return `${e} ${(e as Error)?.stack ?? ''}`.slice(0, R3D_FALLBACK.DETAIL_MAX_CHARS);
 }
 
 /** 建一個 WebGL2 context 試試，用完立刻釋放 */
@@ -61,14 +66,19 @@ function probeWebGL2(): boolean {
 
 const choice = typeof window === 'undefined'
     ? { use3d: false, fallback: null }
-    : decideRenderer({ wants3d: getDisplayOptions().renderer3d, sessionFallback: readSessionFallback(), webgl2: probeWebGL2 });
+    : decideRenderer({ wants3d: getDisplayOptions().renderer3d, sessionFallback: readSession(R3D_FALLBACK.SESSION_KEY), webgl2: probeWebGL2 });
 const requested = choice.use3d;
-setRendererState({ active3d: requested, fallback: choice.fallback });
+setRendererState({
+    active3d: requested,
+    fallback: choice.fallback,
+    fallbackDetail: (choice.fallback && readSession(R3D_FALLBACK.DETAIL_KEY)) || null,
+});
 
 /** 3D 用不了：記下原因並重載成 2.5D（同一分頁之後都走 2.5D，關掉分頁重開會再試） */
-function fallBackTo2D(reason: R3dFallbackReason): void {
+function fallBackTo2D(reason: R3dFallbackReason, detail: string | null = null): void {
     try {
         window.sessionStorage?.setItem(R3D_FALLBACK.SESSION_KEY, reason);
+        window.sessionStorage?.setItem(R3D_FALLBACK.DETAIL_KEY, detail ?? '');
     } catch { /* 沒有 sessionStorage：重載後會再試一次，失敗就停在空畫面（和退回前相同） */ }
     location.reload();
 }
@@ -121,9 +131,10 @@ if (requested) {
         return created;
     }).catch((e: unknown) => {
         instance = null;
-        report(`unsupported ${String(e)}`);
+        const detail = describeError(e);
+        report(`unsupported ${detail}`);
         closeLoading();
-        fallBackTo2D('init-failed');
+        fallBackTo2D('init-failed', detail);
         return null;
     });
 }

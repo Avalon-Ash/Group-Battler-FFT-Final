@@ -35,6 +35,11 @@ export const DisplaySettingsWindow: React.FC<DisplaySettingsWindowProps> = () =>
                     <Icons.Warning className="h-5 w-5 shrink-0 text-text-warn" />
                     <span className="text-ui-label text-fg-secondary">
                         3D 無法使用（{view.fallback}），這個分頁改用 2.5D；關掉分頁重開會再試一次。
+                        {view.fallbackDetail && (
+                            <span data-testid="r3d-fallback-detail" className="mt-1 block break-all font-mono text-fg-muted">
+                                {view.fallbackDetail}
+                            </span>
+                        )}
                     </span>
                 </div>
             )}

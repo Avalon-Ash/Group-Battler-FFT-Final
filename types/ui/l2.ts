@@ -41,4 +41,6 @@ export interface DisplaySettingsViewModel {
     readonly active3d: boolean;
     /** 要 3D 卻退回 2.5D 的原因；沒退回是 null */
     readonly fallback: R3dFallbackReason | null;
+    /** 退回時記下的錯誤訊息；沒有是 null */
+    readonly fallbackDetail: string | null;
 }

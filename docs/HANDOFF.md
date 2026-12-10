@@ -54,6 +54,7 @@
 ## 實機紀錄
 
 - 12-09 使用者回報（合約總管轉述）：穩 60 FPS，五個旗標全開（`cam`、`tilt`、`fall`、`dots`、`tonecurve`）。
+- 12-10 23:56 使用者 iPhone 截圖（Pages，地板材質線上線後第一次）：DISPLAY 顯示「3D 無法使用（init-failed）」，自動退回 2.5D，冰原混戰 FPS 30。錯誤訊息原本在重載時丟掉，查不出原因；`fix/r3d-fallback-detail` 改成存進 sessionStorage 並顯示在提示下方（探針模擬 context 建立失敗驗過，`tools/ui-e2e/out/fallback/probe.mjs`）。上線後請使用者再開一次、截提示。同一晚 Pages 部署因 CI 的 `RingOutDeath` 偶發紅而失敗（純文件提交，線上仍是 `cb8435ce`）。
 
 ## 2. 等使用者回答
 

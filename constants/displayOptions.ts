@@ -88,6 +88,10 @@ export const DISPLAY_OPTIONS_STORAGE_KEY = 'tactical.displayOptions.v1';
  */
 export const R3D_FALLBACK = {
     SESSION_KEY: 'tactical.r3dFallback',
+    /** 建立失敗時的錯誤訊息（重載後面板顯示，實機沒有開發者工具也看得到原因） */
+    DETAIL_KEY: 'tactical.r3dFallbackDetail',
+    /** 錯誤訊息最多留幾個字：夠看出是哪一行丟的，又不會撐爆面板 */
+    DETAIL_MAX_CHARS: 300,
     /** context 遺失後等瀏覽器還原的時間；過了就退回並重載（手機切回 App 時通常 1 秒內還原） */
     RESTORE_WAIT_MS: 5000,
 } as const;

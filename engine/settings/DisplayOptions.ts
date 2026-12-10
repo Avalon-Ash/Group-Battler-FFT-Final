@@ -112,9 +112,11 @@ export function setDisplayOption(key: DisplayOptionKey, value: boolean): void {
 export interface RendererState {
     readonly active3d: boolean;
     readonly fallback: R3dFallbackReason | null;
+    /** 退回時記下的錯誤訊息（只有建立失敗才有）；沒有是 null */
+    readonly fallbackDetail: string | null;
 }
 
-let rendererState: RendererState = { active3d: false, fallback: null };
+let rendererState: RendererState = { active3d: false, fallback: null, fallbackDetail: null };
 
 /** 唯一寫入：Render3DGate */
 export function setRendererState(state: RendererState): void {

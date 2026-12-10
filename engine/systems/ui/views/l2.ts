@@ -26,10 +26,10 @@ let displayCache: CacheEntry<DisplaySettingsViewModel> | null = null;
 /** 畫面選項（ADR 0049）：不是引擎狀態，讀 engine/settings/DisplayOptions；整頁共用一份快取 */
 export function selectDisplaySettingsView(_engine: GameEngine): DisplaySettingsViewModel {
     const values = getDisplayOptions();
-    const { active3d, fallback } = getRendererState();
-    const signature = `${DISPLAY_OPTION_KEYS.map((k) => (values[k] ? 1 : 0)).join('')}|${active3d}|${fallback}`;
+    const { active3d, fallback, fallbackDetail } = getRendererState();
+    const signature = `${DISPLAY_OPTION_KEYS.map((k) => (values[k] ? 1 : 0)).join('')}|${active3d}|${fallback}|${fallbackDetail}`;
     if (displayCache && displayCache.signature === signature) return displayCache.view;
-    const view: DisplaySettingsViewModel = Object.freeze({ values, active3d, fallback });
+    const view: DisplaySettingsViewModel = Object.freeze({ values, active3d, fallback, fallbackDetail });
     displayCache = { signature, view };
     return view;
 }
