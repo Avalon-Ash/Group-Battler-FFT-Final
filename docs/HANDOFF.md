@@ -1,6 +1,6 @@
 # 交接
 
-> 更新 2026-12-09 深夜（使用者卡片四個決定已做，等合併）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-10（地板材質線：熔岩過、虛空第二版待做）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 較舊的完整交接在 [archive/](archive/)（12-05 兩版）；3D 線各棒經過看 `git log` 與 [last-mile 開案書](plans/render-arch/last-mile.md)。
 
 ## 0. 下一棒從這裡開始
@@ -11,7 +11,7 @@
   - 2.5D 對齊版（`3D LOOK`）預設開（`4d7f4ae6`），保真基準兩組重錄（`011c6bd3`，證據板 `tools/ui-e2e/out/rebaseline_align25_evidence.jpg`）。色表沒重取，理由在 DECISIONS。
   - 技能焦痕藍白馬賽克修正（`bd33cc04`）：元兇是餘燼項，已拿掉，半徑封頂。板 `plans/render-arch/look/r14/board_scorch_fix.jpg`。
   - 合約：派工改「優先」、驗收改交出前、派工單加時限（`189b1218`、`59bc0ffd`）。
-- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。使用者 12-10 卡片：方向通過、可讀性改量得到的下限、限制 #1／#4～#7 照提案改。已做（`f83ec6d4`、`f37e7694`）：量尺 `npm run r3d:floor-readability`（紅格 ≥ 15（安全網，定案）、格線 ≥ 30，森林 22／37.7）；ADR 0051（定調期間色表手動重取，旗標 `BIOME_PALETTE_TUNING`＝true，**這個旗標開著不合併**）、0052（bench-gate 以每幀判）、0053（地形貼圖入口，程式在焦痕包）；#7 逐格壓暗拿掉。第四版板 `plans/render-arch/look/floor/board_forest_v4.jpg`、`board_forest_atmo_v4.jpg`，盲評見開案書 §8.6。森林第五版（§8.7）、沙漠（§10，`0e909303`）、冰原（§11.1）都過量尺與盲評（兩位、無否決；森林第五版和沙漠同一輪評）。**虛空停在量尺**（§11.2）：格線 8.5 沒過 30，上線版同一把尺也是 8.6；提亮格線無效，要先畫出逐邊取樣查原因。各地形盲評共同的下一個槓桿：斷面仍讀成一根根六角柱（降 `CORNER`／`COLUMN_JITTER`，森林與沙漠還是舊值）。下一步：虛空格線查因 → 2 焦痕（ADR 0053 入口）→ 3 熔岩液面 → 4 收尾（重取色表＋重錄）。上線版對照用 `C:\Git\_wt_floor_main`（main `396bfcb3` 的唯讀工作樹，`node_modules` 是 junction；收尾時拆）；拍照與板的腳本 `tools/ui-e2e/out/floor/cap.sh`、`board_biome.py`、`board_blind_biome.py`。
+- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。使用者 12-10 卡片：方向通過、可讀性改量得到的下限、限制 #1／#4～#7 照提案改。已做（`f83ec6d4`、`f37e7694`）：量尺 `npm run r3d:floor-readability`（紅格 ≥ 15（安全網，定案）、格線 ≥ 30，森林 22／37.7）；ADR 0051（定調期間色表手動重取，旗標 `BIOME_PALETTE_TUNING`＝true，**這個旗標開著不合併**）、0052（bench-gate 以每幀判）、0053（地形貼圖入口，程式在焦痕包）；#7 逐格壓暗拿掉。第四版板 `plans/render-arch/look/floor/board_forest_v4.jpg`、`board_forest_atmo_v4.jpg`，盲評見開案書 §8.6。森林第五版（§8.7）、沙漠（§10，`0e909303`）、冰原（§11.1）都過量尺與盲評（兩位、無否決；森林第五版和沙漠同一輪評）。熔岩（§11.4，`55467cb5`）也過。格線下限依地形（上層主席裁定，§3；`0991ad99`），虛空量尺過，但**盲評第一輪沒過**（§11.2，Sonnet 材質感 2）。各地形盲評共同的下一個槓桿：斷面仍讀成一根根六角柱（降 `CORNER`／`COLUMN_JITTER`，森林與沙漠還是舊值）。下一步：虛空第二版 → 2 焦痕（ADR 0053 入口）→ 3 熔岩液面 → 4 收尾（重取色表＋重錄）。上線版對照用 `C:\Git\_wt_floor_main`（main `396bfcb3` 的唯讀工作樹，`node_modules` 是 junction；收尾時拆）；拍照與板的腳本 `tools/ui-e2e/out/floor/cap.sh`、`board_biome.py`、`board_blind_biome.py`。
 - **插隊修正（12-09）**：
   - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
   - 特效保色相 fxTone 進畫面選項（面板 FX COLOR）：`d2cff3dd`；使用者 12-09 決定預設開（`?fxtone=0` 關）。
