@@ -18,6 +18,9 @@
 - 2.5D 與 3D 雙管線並存（修訂 0037 的刪除舊管線、0036 第 2 條）：不刪 Canvas 2D 世界，0001、0011、0029～0034 持續約束 2.5D；素材與色表一份正本，新外觀先做 3D 再對齊 2.5D（2026-12-09，使用者），詳見 [0048](adr/0048-dual-pipeline-coexistence.md)。
 - 預設 3D、畫面選項正本表（網址 > 已存 > 預設，唯一解析處 `engine/settings/DisplayOptions.ts`）、3D 預設低環境光、3D 不可用時自動退回 2.5D（只記在分頁）、量測工具釘 `r3d=0`（2026-12-09，使用者），詳見 [0049](adr/0049-default-3d-and-display-options.md)。之後使用者同日把特效保色相 `fxTone`（面板 FX COLOR）改成預設開，`?fxtone=0` 關。
 - last-mile 提案 P1 整幀保色相（`hueCurve`，蓋過 fxTone）、P2 鏡頭拉近、P5 移軸、P6 飄落、P7 網點預設開；量測工具取樣時用 `R3D_EXTRAS_OFF` 關掉加料（2026-12-09，使用者），取代 0049「其餘提案關」，詳見 [0050](adr/0050-last-mile-proposals-default-on.md)。
+- 3D 外觀定調期間 2.5D 對齊色表改手動重取（修訂 0048 的重取時機）：旗標 `BIOME_PALETTE_TUNING` 只在 `data/terrain/biomePaletteHash.ts`，定調完一次重取＋附證據板重錄（2026-12-10，使用者），詳見 [0051](adr/0051-biome-palette-manual-refresh-while-tuning.md)。
+- `r3d:bench-gate` 以每幀判（FPS 紅線與新舊比值），繪製次數中位只印警示（修訂 render-arch §5 過關表，2026-12-10，使用者），詳見 [0052](adr/0052-bench-gate-judges-frame-time.md)。
+- 3D 地形手繪貼圖入口 `TerrainTextures.ts`，比照 BridgeTextures 的載入窗與釋放規則（修訂 0039 的唯一例外，2026-12-10，使用者），詳見 [0053](adr/0053-terrain-texture-entry.md)。
 - 2.5D 對齊 3D 的外觀（DISPLAY `3D LOOK`，`align25`）預設開，2.5D 保真基準照這版重錄；開關保留，舊外觀之後要不要刪另議（2026-12-09，使用者）。色表沒有用新的 3D 預設重取：障礙物色取樣有系統偏移（森林 119→66／72，關色調曲線也一樣，原因未查，不是這輪的改動造成），地面差 1～9，保留使用者看過的那版。
 - 新渲染器的三類接法：地塊與單位在 3D 裡新寫；特效、格線標示、詠唱法陣等現有 painter 經「畫家橋」記錄後畫成有深度的 GL 四邊形；HUD 留在疊在上面的 2D 畫布。全部搬完再量，一定要上實機的只有兩個量測點（2026-11-30，使用者接受風險），詳見 [0038](adr/0038-painter-bridge-and-layer-split.md)。
 - 畫家橋的細節（修訂 0038 的後果段）：記錄器留在 Canvas 2D 那一側、輸出型別化的四邊形紀錄；貼地或直立用明確標記（`drawPart` 加 `ground`）；貼地鋪設逐成員逐格畫、不上傳離屏畫布；來源圖只在宣告的載入窗上傳；`screen` 用 screen 型係數（2026-11-30，量了五場：記不下來的繪製 0 類、零件圖一場 33～60 MB），詳見 [0039](adr/0039-painter-bridge-records-planes-and-sources.md)。
@@ -51,6 +54,7 @@
 - 地形變體 4→8 刻意不做：地塊快取翻倍，地表裝飾已提供變化。
 - 障礙物動態：樹風擺用影格表；冰晶星芒、黑曜柱發光用疊層（影格表版多 3～5 ms p99）。
 - 3D 線 last-mile 代做的外觀改動（地被層、側面三區、島底鐘形、樹冠兩階受光等）預設開，`light=low`、`cam=close` 等提案預設關（2026-12-09，上層主席在使用者離線時授權）；清單與退回方法在 [last-mile §7](plans/render-arch/last-mile.md#7-代做的決定與退回方法2026-12-09-從交接搬來)。
+- 地板材質美術輪（2026-12-10，使用者核可開案書 §9）：fft-anchor 第 3 條「明度不加」改成以使用者給的目標圖 13_as 為準（頂面亮度預算 45～90 保留）；3D 的頂緣壓暗、側面底部壓暗與每格亮度抖動歸零或大幅降，改用跨格的大明暗；可讀性否決改用量得到的下限（`npm run r3d:floor-readability`：紅色預警格對下方崖面亮度差 ≥ 15），不再拿 3D 現行比。
 - 繪製點對齊裝置像素、主畫布 `imageSmoothingQuality` 為 low（`RENDER_QUALITY.IMAGE_SMOOTHING`，RenderSpec §3；歷史上曾設 high，因 drawImage 重複計算致幀時間倍增而降為 low；離線烘焙維持 high）。
 
 ## 4. 架構

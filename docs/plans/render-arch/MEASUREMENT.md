@@ -87,7 +87,7 @@ L0～L2 不需要手機。L3 只有兩次是一定要的；另外只有在 L1 �
 | 穩態每幀「畫布或由畫布產生的 `ImageBitmap` → 貼圖」上傳 | 0 次 | 攔 `texImage2D`／`texSubImage2D`（WebGPU 是 `copyExternalImageToTexture`），載入完成後計數。試作頁的 `proto3d/stats.ts` 已有，搬進新渲染器（`UploadCounter`）。「載入」＝第一幀畫完之前，加上之後宣告的載入窗（`beginLoad`／`endLoad`，第 3 步加的：比第一幀晚到的單位模型圖集在窗內由 `Backend.uploadTexture` 立刻上傳）；context 還原後一小段時間內的重傳另外計（`restore`） |
 | 記錄畫布記不下來的繪製 | 0 筆（有就列出是哪個 painter 的哪種繪製） | 沿用 `MaskRecorder` 的計數 |
 | 戰鬥中才第一次上傳的零件圖 | 0 張（過渡期允許，但要列出清單） | 同第一列，分開計「載入」與「穩態」 |
-| 全幀 draw call | 20 隻 ≤ 90、40 隻 ≤ 140（開案書過關表） | `renderer.info` |
+| 全幀 draw call | 20 隻 ≤ 90、40 隻 ≤ 140（開案書過關表；ADR 0052 起只當警示，判紅看每幀） | `renderer.info` |
 | context 遺失後復原 | 還原後照常畫、接回戰局 | `WEBGL_lose_context` |
 | 同一份回放新舊渲染器的模擬結果 | 逐 tick 相同 | 既有的回放與指紋工具 |
 

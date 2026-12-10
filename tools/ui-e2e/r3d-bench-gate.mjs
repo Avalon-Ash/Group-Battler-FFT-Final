@@ -58,7 +58,7 @@ const JUDGED_PIN = 'cover=0&obst3d=0';
 const LIMITS = {
     /** 貼圖加 renderbuffer 記帳的峰值：開案書 docs/plans/render-arch.md §5 過關表「記憶體」列，換場峰值 ≤ 192 MiB（和 ios-sim 的 GPU_LEDGER_PEAK_MB 同值） */
     GPU_LEDGER_PEAK_MB: 192,
-    /** 繪製呼叫中位數：過關表「20 隻 … draw call ≤ 90」（render-arch.md §5，第 300 行附近）；MEASUREMENT.md §4 L0 表同值 */
+    /** 繪製呼叫中位數的警示線（ADR 0052 起不判紅，只印 WARN）：原過關表「20 隻 … draw call ≤ 90」（render-arch.md §5）；MEASUREMENT.md §4 L0 表同值 */
     DRAW_CALLS_MEDIAN: { U20: 90, U40: 140 },
     /** 穩態畫布上傳（引擎探針 steadyCanvas）：ADR 0037、過關表「上傳」列＝0 */
     STEADY_CANVAS_UPLOADS: 0,
@@ -386,7 +386,8 @@ function judge(g, rec, oldRec) {
     if (!b.drawCalls) add('draw calls (median)', 'FAIL', 'no r3d probe samples (renderer not active?)');
     else {
         const limit = effLimits.calls(g);
-        add('draw calls (median)', b.drawCalls.median > limit ? 'FAIL' : 'PASS', `median ${b.drawCalls.median}, max ${b.drawCalls.max} (limit median <= ${limit}); bridge quads median ${b.quads ? b.quads.median : 'n/a'} / max ${b.quads ? b.quads.max : 'n/a'}, bridge runs median ${s.runsSummary.median} / max ${s.runsSummary.max}`);
+        // ADR 0052：繪製次數只當警示，判定看每幀（下面的 FPS 紅線與新舊比值）
+        add('draw calls (median, warning only)', b.drawCalls.median > limit ? 'WARN' : 'PASS', `median ${b.drawCalls.median}, max ${b.drawCalls.max} (limit median <= ${limit}); bridge quads median ${b.quads ? b.quads.median : 'n/a'} / max ${b.quads ? b.quads.max : 'n/a'}, bridge runs median ${s.runsSummary.median} / max ${s.runsSummary.max}`);
     }
     add('texture + renderbuffer ledger peak', metrics.gpuLedgerPeakMB > effLimits.gpuMb ? 'FAIL' : 'PASS', `${metrics.gpuLedgerPeakMB} MB (limit ${effLimits.gpuMb}) = texture ${metrics.textureMB} (own peak) + renderbuffer ${metrics.renderbufferMB} (own peak; they do not peak together, so the sum of the parts can exceed the total)`);
     add('canvas ledger peak (info)', 'PASS', `${metrics.canvasLedgerPeakMB} MB, ${metrics.canvasesAlive} canvases alive at the end; all categories peak ${metrics.allPeakMB} MB`);
