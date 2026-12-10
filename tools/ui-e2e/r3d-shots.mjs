@@ -815,6 +815,7 @@ for (const biome of shadowOnly ? [] : biomes) {
     const camNow = await page.evaluate(() => { const c = window.__TACTICAL_ENGINE__.renderer.camera; return { x: c.x, y: c.y, zoom: c.zoom }; });
     if (Math.abs(camNow.x - info.cam.x) > CAMERA_EPS_PX || Math.abs(camNow.y - info.cam.y) > CAMERA_EPS_PX || Math.abs(camNow.zoom - info.cam.zoom) > CAMERA_EPS_ZOOM) failures.push(`${biome}: camera moved between the sample plan and the shot (${JSON.stringify(info.cam)} -> ${JSON.stringify(camNow)})`);
     const luma = await topLuma(gl, info.tops);
+    writeFileSync(join(out, `${biome}_top_patches.json`), JSON.stringify(info.plan.topPatches));
     const shading = await measureShading(gl, info.plan);
     if (shading.litSamples < SIDE_MIN_SAMPLES || shading.darkSamples < SIDE_MIN_SAMPLES) failures.push(`${biome}: side samples lit ${shading.litSamples} dark ${shading.darkSamples} (< ${SIDE_MIN_SAMPLES})`);
     else if (!(shading.sideRatio >= SIDE_LIT_RATIO_MIN)) failures.push(`${biome}: lit/dark side luma ${shading.litLuma}/${shading.darkLuma} = ${shading.sideRatio} < ${SIDE_LIT_RATIO_MIN}`);
