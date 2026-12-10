@@ -7,9 +7,10 @@ from PIL import Image, ImageDraw, ImageFilter
 
 N = 256
 SEED = 7
-CORE = (18, 13, 11)      # 焦黑芯
-SOIL = (58, 40, 28)      # 褐色焦土（乘在地面上偏暖）
-RIM = (104, 76, 54)     # 外緣碎點
+CORE = (34, 25, 20)      # 焦黑芯（12-10 從 18,13,11 調淺：乘在地面上不成黑洞，還讀得出底下的格線與地形）
+SOIL = (124, 90, 64)     # 褐色焦土（乘在地面上偏暖；12-10 第二版從 58,40,28 提亮：盲評說整片近黑、單位被吞）
+RIM = (92, 66, 46)      # 外緣碎點（比焦土深一點，碎點才讀得出）
+EDGE_FROM = 0.88        # 外接圓半徑的比例：從這裡淡到圓邊
 random.seed(SEED)
 here = os.path.dirname(os.path.abspath(__file__))
 out = os.path.join(here, '..', '..', '..', 'public', 'assets', 'terrain', 'scorch.png')
@@ -33,16 +34,17 @@ def layer(pts, blur):
 
 
 # 三個階：外緣（碎點區）、焦土、焦黑芯
-outer = layer(blob(N * 0.40, 0.13), 3)
-mid = layer(blob(N * 0.31, 0.16), 2)
-core = layer(blob(N * 0.16, 0.22), 2)
+# 12-10 放大：焦土到外接圓約八成、芯約五成（舊版焦土六成、芯三成，只蓋到中心加第一圈）
+outer = layer(blob(N * 0.46, 0.08), 3)
+mid = layer(blob(N * 0.40, 0.12), 2)
+core = layer(blob(N * 0.2, 0.22), 3)
 
 # 外緣碎點：只落在焦土以外、外緣以內
 flecks = Image.new('L', (N, N), 0)
 d = ImageDraw.Draw(flecks)
 for _ in range(140):
     a = random.uniform(0, 2 * math.pi)
-    r = N * random.uniform(0.30, 0.47)
+    r = N * random.uniform(0.38, 0.49)
     x, y = N / 2 + r * math.cos(a), N / 2 + r * math.sin(a)
     s = random.uniform(1.5, 4.5)
     d.ellipse((x - s, y - s * 0.7, x + s, y + s * 0.7), fill=random.randint(140, 230))
@@ -55,7 +57,7 @@ for _ in range(9):
     a = random.uniform(0, 2 * math.pi)
     x, y, r = N / 2, N / 2, 0.0
     pts = [(x, y)]
-    while r < N * random.uniform(0.18, 0.3):
+    while r < N * random.uniform(0.25, 0.4):
         a += random.uniform(-0.45, 0.45)
         step = random.uniform(5, 10)
         x += step * math.cos(a); y += step * math.sin(a); r += step
@@ -74,7 +76,13 @@ for yy in range(N):
         col = [RIM[i] * (1 - tm) + SOIL[i] * tm for i in range(3)]
         col = [col[i] * (1 - tc) + CORE[i] * tc for i in range(3)]
         col = [col[i] * (1 - tk * tc) + SOIL[i] * tk * tc for i in range(3)]
-        a = max(tm * 0.85 + tc * 0.15, tf * to * 0.7)
+        # 焦土由芯往外淡（第二版：盲評說整片一樣暗、三層讀不出）：芯邊約 0.85，焦土外緣約 0.45
+        rr0 = math.hypot(xx + 0.5 - N / 2, yy + 0.5 - N / 2) / (N / 2)
+        grad = 0.85 - 0.4 * max(0.0, min(1.0, (rr0 - 0.35) / 0.45))
+        a = max(tm * grad + tc * (1 - grad), tf * to * 0.85)
+        # 著色器在外接圓（半徑 N/2）外不取樣：外圈 EDGE_FROM～1 淡到 0，形狀超出圓時不會被切出硬邊
+        rr = math.hypot(xx + 0.5 - N / 2, yy + 0.5 - N / 2) / (N / 2)
+        a *= max(0.0, min(1.0, (1 - rr) / (1 - EDGE_FROM)))
         px[xx, yy] = (round(col[0]), round(col[1]), round(col[2]), round(min(1, a) * 255))
 
 os.makedirs(os.path.dirname(out), exist_ok=True)

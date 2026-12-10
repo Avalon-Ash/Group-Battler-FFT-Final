@@ -38,7 +38,7 @@ import type { LookState } from '../../lighting/BiomeLook';
 import { WorldSpace } from '../../WorldSpace';
 import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL, UNIT_POOL_HEIGHT_SCALE, UNIT_POOL_STRIDE, type UnitPools } from '../../lighting/UnitPools';
 import { FX_POOL_GLSL, type FxPools } from '../../lighting/FxPools';
-import { SCORCH_STRIDE, type GroundScorch } from '../../lighting/GroundScorch';
+import { SCORCH_GLSL, SCORCH_STRIDE, type GroundScorch } from '../../lighting/GroundScorch';
 import { LIGHTING } from '../../../../constants/lighting';
 
 /** 顏色比例的分母下限：底色接近黑時不除出非數值 */
@@ -64,9 +64,7 @@ const runeEnds = Array.from({ length: VOID_RUNES.arms }, (_, i) => {
 });
 
 const TOP_DETAIL_FUNCTIONS = /* glsl */ `
-uniform vec4 uScorchPos[${R3D_SCORCH.MAX}];
-uniform int uScorchCount;
-uniform sampler2D uScorchTex;
+${SCORCH_GLSL}
 uniform int uGroundDetailMode;
 uniform vec2 uGroundPixel;
 uniform float uGroundSandPhases[${SAND_RIPPLES.variantPhases.length}];
@@ -576,25 +574,13 @@ if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
 `;
 
 /**
- * 焦痕（頂面）：火場留下的手繪痕貼圖（GroundScorch、TerrainTextures；ADR 0053）。每塊依位置雜湊轉一個角度，
- * 同一張圖不會每塊同向。地面顏色往貼圖顏色拉（乘法：芯焦黑、外緣淺），多塊重疊取最暗。
+ * 焦痕（頂面）：火場留下的手繪痕貼圖（GroundScorch.SCORCH_GLSL，地被共用同一份；TerrainTextures；ADR 0053）。
+ * 地面顏色往貼圖顏色拉（乘法：芯焦黑、外緣淺），多塊重疊取最暗。
  * 不發光（12-09 拿掉餘燼）。r3dScorchK 之後也乘進底色，影內保底跟著暗。
  */
 const SCORCH = /* glsl */ `
-vec3 r3dScorchK = vec3(1.0);
-if (uScorchCount > 0) {
-    for (int i = 0; i < ${R3D_SCORCH.MAX}; i++) {
-        if (i >= uScorchCount) break;
-        vec4 sc = uScorchPos[i];
-        vec2 d = (vR3dPos.xz - sc.xy) / sc.z;
-        if (dot(d, d) >= 1.0) continue;
-        float a = r3dHash(sc.xy) * 6.2831853;
-        vec2 uv = mat2(cos(a), sin(a), -sin(a), cos(a)) * d * 0.5 + 0.5;
-        vec4 t = texture2D(uScorchTex, uv);
-        r3dScorchK = min(r3dScorchK, mix(vec3(1.0), t.rgb, t.a * sc.w * ${glslFloat(R3D_SCORCH.DARK)}));
-    }
-    outgoingLight *= r3dScorchK;
-}
+vec3 r3dScorchK = uScorchCount > 0 ? r3dScorchMul(vR3dPos) : vec3(1.0);
+outgoingLight *= r3dScorchK;
 `;
 
 /** 焦痕也壓影內保底（保底是 max，不壓的話影子裡的痕會被墊回來） */
@@ -765,7 +751,7 @@ interface TileUniforms {
 }
 
 /** 光池的 uniform（TerrainShading.poolUniforms） */
-export type PoolUniforms = Pick<TileUniforms, 'uPoolPos' | 'uPoolCol' | 'uPoolCount' | 'uPoolKnee' | 'uPoolHeightScale' | 'uFxPos' | 'uFxCol' | 'uFxCount' | 'uFxKnee' | 'uGlowFall' | 'uGlowFallMin'>;
+export type PoolUniforms = Pick<TileUniforms, 'uPoolPos' | 'uPoolCol' | 'uPoolCount' | 'uPoolKnee' | 'uPoolHeightScale' | 'uFxPos' | 'uFxCol' | 'uFxCount' | 'uFxKnee' | 'uGlowFall' | 'uGlowFallMin' | 'uScorchPos' | 'uScorchCount' | 'uScorchTex'>;
 
 /** 分量相除（顏色比例）：out＝num ÷ den，den 太小時用下限 */
 function ratio(out: Color, num: Color, den: Color): void {
@@ -915,13 +901,14 @@ export class TerrainShading {
         this.uniforms.uFxCount.value = pools.count;
     }
 
-    /** 單位光池與特效光池的 uniform（地被層 GroundCover 共用同一份物件，數值每幀只在這裡寫一次） */
+    /** 單位光池、特效光池與焦痕的 uniform（地被層 GroundCover 共用同一份物件，數值每幀只在這裡寫一次） */
     public poolUniforms(): PoolUniforms {
         const u = this.uniforms;
         return {
             uPoolPos: u.uPoolPos, uPoolCol: u.uPoolCol, uPoolCount: u.uPoolCount, uPoolKnee: u.uPoolKnee, uPoolHeightScale: u.uPoolHeightScale,
             uFxPos: u.uFxPos, uFxCol: u.uFxCol, uFxCount: u.uFxCount, uFxKnee: u.uFxKnee,
             uGlowFall: u.uGlowFall, uGlowFallMin: u.uGlowFallMin,
+            uScorchPos: u.uScorchPos, uScorchCount: u.uScorchCount, uScorchTex: u.uScorchTex,
         };
     }
 

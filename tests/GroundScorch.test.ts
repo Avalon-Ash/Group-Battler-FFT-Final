@@ -12,6 +12,8 @@ import { WorldSpace } from '../engine/render3d/WorldSpace';
 /** 一格的地面長度（場景單位），和 GroundScorch 用的同一個換算 */
 const HEX = WorldSpace.groundLength(HEX_SIZE);
 const ground = (q: number, r: number) => ({ x: q * HEX * 1.5, z: r * HEX * 1.5 });
+/** 痕的半徑上限：MAX_RINGS 圈相鄰格心距（外接半徑 × √3）＋RADIUS_PAD_HEX */
+const MAX_R = HEX * (R3D_SCORCH.MAX_RINGS * Math.sqrt(3) + R3D_SCORCH.RADIUS_PAD_HEX);
 const field = (id: string, type: SpatialHazard['type'], cells = [{ q: 0, r: 0 }, { q: 1, r: 0 }]): ScorchHazard => ({ id, type, cells });
 const OTHER_TYPES: SpatialHazard['type'][] = ['POISON', 'ICE', 'GRAVITY', 'GENERIC'];
 
@@ -23,8 +25,19 @@ describe('GroundScorch：只有火場留痕', () => {
         expect(s.pos[0]).toBeCloseTo(HEX * 0.75);
         expect(s.pos[1]).toBeCloseTo(0);
         expect(s.pos[2]).toBeGreaterThan(HEX * 0.75);
-        expect(s.pos[2]).toBeLessThanOrEqual(HEX * R3D_SCORCH.MAX_RADIUS_HEX);
+        expect(s.pos[2]).toBeLessThanOrEqual(MAX_R);
         expect(s.pos[3]).toBe(1);
+    });
+
+    it('半徑 2 圈的火場整塊蓋到（不被上限切掉，12-10 舊上限只蓋中心加第一圈）', () => {
+        const s = new GroundScorch();
+        const cells = [];
+        for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) if (Math.abs(q + r) <= 2) cells.push({ q, r });
+        const hexGround = (q: number, r: number) => ({ x: HEX * 1.5 * q, z: HEX * Math.sqrt(3) * (r + q / 2) });
+        s.update([field('big', R3D_SCORCH.HAZARD_TYPE, cells)], 0.016, hexGround);
+        const far = 2 * HEX * Math.sqrt(3);
+        expect(s.pos[2]).toBeCloseTo(far + HEX * R3D_SCORCH.RADIUS_PAD_HEX);
+        expect(s.pos[2]).toBeLessThanOrEqual(MAX_R);
     });
 
     it('其他危害種類（冰、毒、重力、一般）不留痕', () => {

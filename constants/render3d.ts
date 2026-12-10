@@ -1272,11 +1272,17 @@ export const R3D_SCORCH = {
     MAX: 10,
     /** 留痕的危害種類（模擬的 SpatialHazard.type；火系技能的 onImpact 留這種場，渲染層不另列技能） */
     HAZARD_TYPE: 'FIRE',
-    /** 火場結束後，痕從滿淡到 0 的秒數（遊戲時間，暫停不淡） */
-    FADE_S: 6,
-    /** 痕的半徑＝火場最遠格心距離＋這麼多格（六角外接半徑），最大 MAX_RADIUS_HEX 格 */
-    RADIUS_PAD_HEX: 0.9,
-    MAX_RADIUS_HEX: 4,
+    /**
+     * 火場結束後，痕從滿淡到 0 的秒數（遊戲時間，暫停不淡）。火還在燒時危害場的液面與火焰蓋住地面，
+     * 痕只在熄火後看得到，所以要留夠久才讀得出「這裡燒過」（12-10：6 秒幾乎看不到）。
+     */
+    FADE_S: 24,
+    /**
+     * 痕的半徑＝火場最遠格心距離＋RADIUS_PAD_HEX（六角外接半徑，讓最外圈整格蓋到），
+     * 最大 MAX_RINGS 圈（相鄰格心距）＋RADIUS_PAD_HEX：半徑 3 的火場整塊蓋得到。
+     */
+    RADIUS_PAD_HEX: 1,
+    MAX_RINGS: 3,
     /** 痕貼圖（tools/assets/scorch/make_scorch.py 產生；路徑相對 BASE_URL，由 TerrainTextures 載入，ADR 0053） */
     TEXTURE: 'assets/terrain/scorch.png',
     /** 熱度 1、貼圖不透明時，地面顏色往貼圖顏色拉多少（貼圖顏色乘在地面上：焦黑芯最暗、外緣碎點較淺） */

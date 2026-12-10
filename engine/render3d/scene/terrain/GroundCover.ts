@@ -47,6 +47,7 @@ import { tileCorners } from './tileCorners';
 import { GLOW_FALL_GLSL, type PoolUniforms } from './TerrainShading';
 import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL } from '../../lighting/UnitPools';
 import { FX_POOL_GLSL } from '../../lighting/FxPools';
+import { SCORCH_GLSL } from '../../lighting/GroundScorch';
 import { isMemoryConstrainedDevice } from '../../../renderers/RenderQuality';
 
 export const GROUND_COVER_NAME = 'groundCover';
@@ -233,13 +234,14 @@ varying float vCoverGlow;
 varying float vCoverDim;
 varying vec3 vCoverWorld;
 uniform float uCoverPoolGain;
-${UNIT_POOL_GLSL}${UNIT_POOL_CAPPED_GLSL}${FX_POOL_GLSL}${GLOW_FALL_GLSL}`)
+${UNIT_POOL_GLSL}${UNIT_POOL_CAPPED_GLSL}${FX_POOL_GLSL}${GLOW_FALL_GLSL}${pools ? SCORCH_GLSL : ''}`)
             .replace('#include <envmap_fragment>', `if (uCoverPoolGain > 0.0) {
     outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vCoverWorld, vec3(0.0, 1.0, 0.0)) + r3dFxPools(vCoverWorld, vec3(0.0, 1.0, 0.0))) * uCoverPoolGain;
 }
 #include <envmap_fragment>`)
             .replace('#include <color_fragment>', `#include <color_fragment>
-    diffuseColor.rgb *= vCoverDim;`)
+    diffuseColor.rgb *= vCoverDim;${pools ? `
+    if (uScorchCount > 0) diffuseColor.rgb *= r3dScorchMul(vCoverWorld);` : ''}`)
             .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
     normal = normalize(vNormal);`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

@@ -18,6 +18,32 @@ import { R3D_SCORCH as S } from '../../../constants/render3d';
 import type { SpatialHazard } from '../../../types';
 import { WorldSpace } from '../WorldSpace';
 
+/**
+ * 焦痕的著色器片段（地形頂面與地被共用一份，ADR 0053）：uniform 宣告＋r3dScorchMul(世界位置)，回傳乘在顏色上的係數。
+ * 每塊依位置雜湊轉一個角度，同一張圖不會每塊同向；多塊重疊取最暗（疊多次不會越疊越黑）。
+ */
+export const SCORCH_GLSL = /* glsl */ `
+uniform vec4 uScorchPos[${S.MAX}];
+uniform int uScorchCount;
+uniform sampler2D uScorchTex;
+vec3 r3dScorchMul(vec3 worldPos) {
+    vec3 k = vec3(1.0);
+    for (int i = 0; i < ${S.MAX}; i++) {
+        if (i >= uScorchCount) break;
+        vec4 sc = uScorchPos[i];
+        vec2 d = (worldPos.xz - sc.xy) / sc.z;
+        if (dot(d, d) >= 1.0) continue;
+        vec3 h = fract(vec3(sc.xyx) * 0.1031);
+        h += dot(h, h.yzx + 33.33);
+        float a = fract((h.x + h.y) * h.z) * 6.2831853;
+        vec2 uv = mat2(cos(a), sin(a), -sin(a), cos(a)) * d * 0.5 + 0.5;
+        vec4 t = texture2D(uScorchTex, uv);
+        k = min(k, mix(vec3(1.0), t.rgb, t.a * sc.w * ${S.DARK.toExponential()}));
+    }
+    return k;
+}
+`;
+
 /** 每塊痕一組 vec4：位置 x、z、半徑、熱度（1＝火還在燒，之後淡到 0） */
 export const SCORCH_STRIDE = 4;
 
@@ -39,6 +65,11 @@ interface Mark {
 /** 一格的地面長度（場景單位）：六角外接半徑 */
 function hexLength(): number {
     return WorldSpace.groundLength(HEX_SIZE);
+}
+
+/** 相鄰格心的距離（場景單位）：六角相鄰格心距＝外接半徑 × √3 */
+function ringLength(): number {
+    return hexLength() * Math.sqrt(3);
 }
 
 export class GroundScorch {
@@ -78,7 +109,7 @@ export class GroundScorch {
         this.pack();
     }
 
-    /** 危害場的格心平均與最遠格心距離＋半格（封頂 MAX_RADIUS_HEX 格） */
+    /** 危害場的格心平均與最遠格心距離＋RADIUS_PAD_HEX（封頂 MAX_RINGS 圈） */
     private footprint(h: ScorchHazard, groundOfHex: GroundOfHex): Mark {
         let x = 0, z = 0;
         const pts = h.cells.map((c) => groundOfHex(c.q, c.r));
@@ -86,7 +117,7 @@ export class GroundScorch {
         x /= pts.length; z /= pts.length;
         let far = 0;
         for (const p of pts) far = Math.max(far, Math.hypot(p.x - x, p.z - z));
-        const radius = Math.min(far + hexLength() * S.RADIUS_PAD_HEX, hexLength() * S.MAX_RADIUS_HEX);
+        const radius = Math.min(far + hexLength() * S.RADIUS_PAD_HEX, ringLength() * S.MAX_RINGS + hexLength() * S.RADIUS_PAD_HEX);
         return { x, z, radius, heat: 1, seen: 0 };
     }
 
