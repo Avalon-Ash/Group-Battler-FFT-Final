@@ -7,6 +7,7 @@ import { HexGeometry } from "../../graphics/utils/HexGeometry";
 import { VFXFactory } from "../../graphics/VFXFactory";
 import { GRASS_DETAIL, ICE_SHEEN, TERRAIN_LIQUID } from "../../../data/vfx/terrainAmbience";
 import { obstacleSpriteStore } from "./ObstacleSpriteStore";
+import { grassDecorPlacements } from "../../graphics/utils/DecorPlacement";
 
 /**
  * 地表動態效果的循環影格快取（冰面反光、草叢風擺、熔岩液面）。
@@ -265,15 +266,14 @@ export const TerrainLoopAtlas = {
         const d = c.decor;
         const n = obstacleSpriteStore.frameCount(d.type);
         if (n === 0) return null;
-        // 這個 variant 擺幾叢（從 variant 起輪替位置，鄰格疏密不同）
-        const count = Math.max(1, Math.min(c.tufts.length, d.countByVariant[variant % d.countByVariant.length]));
-        const tufts = Array.from({ length: count }, (_, i) => c.tufts[(i + variant) % c.tufts.length]);
-        const picks = tufts.map((t, i) => obstacleSpriteStore.getFrame(d.type, (t.sprite - 1) + variant * d.frameStep + i));
+        // 這個 variant 擺哪幾叢、用哪張圖（DecorPlacement，和 3D 同一份規則）
+        const tufts = grassDecorPlacements(c, variant);
+        const picks = tufts.map((t) => obstacleSpriteStore.getFrame(t.type, t.frame));
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         for (let i = 0; i < tufts.length; i++) {
             const f = picks[i];
             if (!f) continue;
-            const k = f.k * d.scale;
+            const k = f.k * tufts[i].scale;
             minX = Math.min(minX, tufts[i].x - f.ax * k - c.windAmplitude);
             maxX = Math.max(maxX, tufts[i].x + (f.sw - f.ax) * k + c.windAmplitude);
             minY = Math.min(minY, tufts[i].y - f.ay * k);
@@ -290,7 +290,7 @@ export const TerrainLoopAtlas = {
             for (let i = 0; i < tufts.length; i++) {
                 const f = picks[i];
                 if (!f) continue;
-                const k = f.k * d.scale;
+                const k = f.k * tufts[i].scale;
                 const h = Math.max(1, f.ay * k);
                 // 底部（錨點）不動、頂端位移 wind：x' = x - (wind / h) * y（y 往上為負）
                 ctx.setTransform(sc, 0, -sc * (wind / h), sc, (tufts[i].x - left) * sc, (tufts[i].y - top) * sc);

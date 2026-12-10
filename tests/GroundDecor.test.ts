@@ -3,7 +3,7 @@ import { BufferAttribute, InstancedMesh, Texture } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { R3D_GROUND_COVER } from '../constants/render3d';
 import { MATERIAL_CONFIG } from '../data/vfx/materialConfig';
-import { TERRAIN_AMBIENCE } from '../data/vfx/terrainAmbience';
+import { STATIC_DECOR_FRAME_STEP, TERRAIN_AMBIENCE } from '../data/vfx/terrainAmbience';
 import { variantFor } from '../engine/graphics/materials/NoiseLib';
 import { groundDecorPlacements, type GroundDecorSource } from '../engine/render3d/scene/terrain/GroundDecor';
 import { TerrainMesh } from '../engine/render3d/scene/terrain/TerrainMesh';
@@ -93,7 +93,7 @@ describe('G1 地表裝飾', () => {
             // 選圖和舊版同一條規則
             expect(actual.map((p) => p.frame)).toEqual(Array.from({ length: expectedCount }, (_, i) => (detail.kind === 'GRASS'
                 ? detail.tufts[(i + variant) % detail.tufts.length].sprite - 1 + variant * detail.decor.frameStep + i
-                : variant + i * 3)));
+                : variant + i * STATIC_DECOR_FRAME_STEP)));
         }
         const terrain = new TerrainMesh(SPRITE_PATH, fakeSource());
         terrain.setGroundDecor(biome, fakeMap());

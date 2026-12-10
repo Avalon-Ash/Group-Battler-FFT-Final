@@ -39,7 +39,7 @@
 | 地面色 | `constants/render3d.ts` `R3D_BIOMES`（tileTop、tileSide*、tilePattern、tileRim；材質色，受光後才是畫面色） | `constants/terrain.ts` `TERRAIN_THEMES`＋`TERRAIN_SKIN`（WebP 貼圖＋曝光倍率，`TerrainTextureStore`） |
 | 背景 | `R3D_BIOMES.background`＋`R3D_BACKDROP_COLORS`；`engine/render3d/scene/Backdrop3D.ts`（夜空、漂浮群島） | `data/scenes.ts` `SceneTheme`（background、horizon、fogColor、bgFeature）；`engine/renderers/background.ts` |
 | 縮圈紅格 | `R3D_WARNING_LOOK` | `constants/terrain.ts` `GRID_OVERLAY.WARNING` |
-| 地被 | `public/assets/cover3d/cover.glb`；`engine/render3d/scene/terrain/GroundDecor.ts`（`groundDecorPlacements`）；`R3D_GROUND_COVER`、`R3D_DECOR_SCATTER` | `TerrainRenderer.paintStaticDecor`、`TerrainLoopAtlas.bakeGrassDecor`（選圖規則各一份，見待辦「小物件後續」） |
+| 地被 | `public/assets/cover3d/cover.glb`；`engine/render3d/scene/terrain/GroundDecor.ts`（`groundDecorPlacements`）；`R3D_GROUND_COVER`、`R3D_DECOR_SCATTER` | `TerrainRenderer.paintStaticDecor`、`TerrainLoopAtlas.bakeGrassDecor`（選圖規則和 3D 共用 `engine/graphics/utils/DecorPlacement.ts`，12-11 解耦小包收成一份） |
 | 島側三區 | `R3D_SIDE_ZONES` | 沒有 |
 | 島底 | 3D 地形網格下緣 | 沒有 |
 

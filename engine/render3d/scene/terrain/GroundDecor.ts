@@ -1,7 +1,8 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  GroundDecor — 地表小物件的直立小圖（RenderSpec §15，G1）  ║
 // ║  職責：目前地形各組小圖合入一個 InstancedMesh。            ║
-// ║  上游：小圖與擺放點取 TERRAIN_AMBIENCE；影格讀             ║
+// ║  上游：小圖與擺放點取 TERRAIN_AMBIENCE，選圖規則和 2.5D    ║
+// ║  共用 graphics/utils/DecorPlacement；影格讀                ║
 // ║  ObstacleSpriteStore（舊版同一批圖）；貼圖向 BridgeTextures║
 // ║  借；TerrainMesh 按 TERRAIN op 順序提供原本就上傳的矩陣、  ║
 // ║  顏色，和每格畫哪一組的 aTileDecor。                       ║
@@ -24,8 +25,9 @@ import { BLOCK_HEIGHT, FIELD_CENTER, MAP_GENERATION } from '../../../../constant
 import { R3D_DECOR_CHROMA, R3D_DECOR_SCATTER, R3D_GROUND_DECOR, R3D_LUMA_709, R3D_OBSTACLE, R3D_STENCIL } from '../../../../constants/render3d';
 import { TERRAIN_SKIN } from '../../../../constants/terrain';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
-import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
+import { STATIC_DECOR_FRAME_STEP, TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceBiome } from '../../../../types';
+import { grassDecorPlacements, staticDecorPlacements, type DecorPlacement } from '../../../graphics/utils/DecorPlacement';
 import { floatXorHash2 } from '../../../math/hash';
 import type { obstacleSpriteStore } from '../../../renderers/grid/ObstacleSpriteStore';
 import type { MapSystem } from '../../../systems/map';
@@ -54,10 +56,8 @@ export const GROUND_DECOR_NAME = 'groundDecor';
 export const DECOR_TILE_ATTR = 'aTileDecor';
 const DECOR_GROUP_ATTR = 'aDecorGroup';
 
-interface Placement { x: number; y: number; type: string; scale: number; frame: number }
-
 /** 一組小物件：格的 aTileDecor 等於 group 時畫這組（0＝不畫） */
-export interface DecorSet { group: number; placements: readonly Placement[] }
+export interface DecorSet { group: number; placements: readonly DecorPlacement[] }
 
 /** 群落擺法的造形數：三色著色（相鄰格一定不同）× 左右鏡射 */
 const SCATTER_MIRRORS = 2;
@@ -82,7 +82,7 @@ export function groundDecorSets(biome: TerrainAmbienceBiome): readonly DecorSet[
                 group: scatterGroup(count, pattern),
                 placements: Array.from({ length: count }, (_, i) => {
                     const { x, y } = decor.spots[(pattern + i) % decor.spots.length];
-                    return { x: x * mirror, y, type: decor.type, scale: decor.scale * scatter.SLOT_SCALES[i], frame: pattern + i * R3D_GROUND_DECOR.STATIC_FRAME_STEP };
+                    return { x: x * mirror, y, type: decor.type, scale: decor.scale * scatter.SLOT_SCALES[i], frame: pattern + i * STATIC_DECOR_FRAME_STEP };
                 }),
             });
         }
@@ -154,24 +154,11 @@ export function groundCoverCells(map: DecorFieldMap): CoverCellTraits[] {
     return cells;
 }
 
-/** 擺放與選圖：和舊版同一套（草＝TerrainLoopAtlas.bakeGrassDecor，其他＝TerrainRenderer.paintStaticDecor） */
-export function groundDecorPlacements(biome: TerrainAmbienceBiome, variant: number): readonly Placement[] {
+/** 擺放與選圖：和 2.5D 同一份規則（DecorPlacement；草＝TerrainLoopAtlas.bakeGrassDecor，其他＝TerrainRenderer.paintStaticDecor） */
+export function groundDecorPlacements(biome: TerrainAmbienceBiome, variant: number): readonly DecorPlacement[] {
     const { detail, decor } = TERRAIN_AMBIENCE[biome];
-    if (detail.kind === 'GRASS') {
-        const { tufts, decor: { type, scale, countByVariant, frameStep } } = detail;
-        const count = Math.max(1, Math.min(tufts.length, countByVariant[variant % countByVariant.length]));
-        return Array.from({ length: count }, (_, i) => {
-            const { x, y, sprite } = tufts[(i + variant) % tufts.length];
-            return { x, y, type, scale, frame: (sprite - 1) + variant * frameStep + i };
-        });
-    }
-    if (!decor) return [];
-    const { spots, type, scale, countByVariant } = decor;
-    const count = Math.min(spots.length, countByVariant[variant % countByVariant.length]);
-    return Array.from({ length: count }, (_, i) => {
-        const { x, y } = spots[(i + variant) % spots.length];
-        return { x, y, type, scale, frame: variant + i * R3D_GROUND_DECOR.STATIC_FRAME_STEP };
-    });
+    if (detail.kind === 'GRASS') return grassDecorPlacements(detail, variant);
+    return decor ? staticDecorPlacements(decor, variant) : [];
 }
 
 /**

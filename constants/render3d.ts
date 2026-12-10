@@ -705,8 +705,6 @@ export const R3D_GROUND_DECOR = {
     /** 透明佇列最前，在淡出的單位與畫家橋之前。 */
     RENDER_ORDER: -1,
     LIFT_PX: 0.35,
-    /** 非草的小物件：同一格第 i 個往後跳幾張影格（和舊版 TerrainRenderer.paintStaticDecor 同值） */
-    STATIC_FRAME_STEP: 3,
     /** 片段不透明度低於這個值就丟掉（只丟看不見的；柔邊靠混色） */
     ALPHA_CUT: 0.02,
     SURFACE: {
