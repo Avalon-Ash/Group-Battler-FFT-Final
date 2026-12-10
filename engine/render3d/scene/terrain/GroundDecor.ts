@@ -20,7 +20,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BufferGeometry, Float32BufferAttribute, InstancedMesh, MeshLambertMaterial, NotEqualStencilFunc, Vector3, type InstancedBufferAttribute, type Texture } from 'three';
-import { BLOCK_HEIGHT, MAP_GENERATION } from '../../../../constants';
+import { BLOCK_HEIGHT, FIELD_CENTER, MAP_GENERATION } from '../../../../constants';
 import { R3D_DECOR_CHROMA, R3D_DECOR_SCATTER, R3D_GROUND_DECOR, R3D_LUMA_709, R3D_OBSTACLE, R3D_STENCIL } from '../../../../constants/render3d';
 import { TERRAIN_SKIN } from '../../../../constants/terrain';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
@@ -118,8 +118,6 @@ export function groundDecorField(biome: TerrainAmbienceBiome, map: DecorFieldMap
     }
     return field;
 }
-
-const FIELD_CENTER = { q: 0, r: 0 };
 
 /** 一格的鄰居事實（佈景場與地被層共用，判斷只在這裡）：鄰格有路、相鄰障礙物數、有鄰格高過這格 cliffPx 以上（崖腳） */
 function cellNeighborhood(map: DecorFieldMap, hex: { q: number; r: number }, key: string, cliffPx: number): { cliff: boolean; road: boolean; obstacles: number } {
