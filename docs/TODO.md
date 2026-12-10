@@ -6,7 +6,7 @@
 
 | 做什麼 | 做法 | 開始條件 |
 | :-- | :-- | :-- |
-| 守位（HOLD）英雄沒指令也會走 | 定義照 `types/Orders.ts` 的註解：沒有指令時原地堅守，不追人、不逃跑，射程內有敵人就普攻。只管 HOLD；COUNTER 被打會去追（`PLAY_PARAM.COUNTER_LEASH_HEX` 內），不在驗收內。現況沒有任何地方擋移動（只有 `BTRegistry.ts:488` 讀 `stance`）。沙漠種子 73～80 有 5 個會自己起步（一次排 3 格以上；種子 74 有目標、目標在隔壁同高還往反方向走），森林舊碗種子 78 也會。先查是哪個行為節點下的移動，在擁有者那層擋，不在測試裡挑種子。驗收：種子 73～80 與 78 守位英雄無指令時位移 0；`tests/PlayerStance.test.ts` 拿掉 `walkedUntargeted` 的種子排除後仍綠。改戰鬥結果要重錄回放指紋時照規則取證。 | 現在。 |
+| 守位（HOLD）英雄沒指令也會走 | **查完，不是 HOLD 的 bug**（12-11）：24 場（種子 73～80 × 隨機／沙漠／森林，各 1200 tick）裡守位行為樹下的移動 0 次；路徑寫入 2 次全是恐懼（`ControlSystem` 排逃跑路徑，種子 74、78），座標欄位（q、r 分開算）變更 17 次全是擊退（`CCManager.calculateKnockback`）。控場照現有設計蓋過堅守，引擎不改（上層主席選 a）。`tests/PlayerStance.test.ts` 拿掉種子排除，起步判斷排除恐懼期間，另加 24 場不變式（路徑只在恐懼期間寫入、不走路徑的換格只來自擊退；嘲諷、換位、擠出也合法，只是這批場面沒出現）。Codex 只讀審查另指出恐懼到期時已排的路徑還會多走一格才被堅守停下（本來就有，沒改）。在分支 `claude/fix-hold-stance-bcb7db`，等合併。 | 合併後刪這列。 |
 | 解耦小包 | ① 場地中心點 `{0,0}` 在 `planMap.ts`、`terrace.ts`、`GroundDecor.ts`（`FIELD_CENTER`）各一份，收成一處。② 地被選圖規則三份（`TerrainRenderer.paintStaticDecor`、`TerrainLoopAtlas.bakeGrassDecor`、`GroundDecor.groundDecorPlacements`）收成一份。畫面不變，用保真基準 0 差異證明；回退＝revert 該提交。使用者 12-10 同意。 | 守位修正之後。 |
 | 美術輪：熔岩與沙漠 | ① 熔池第二版（做法見雙管線排程的熔池列）。② 2.5D 熔岩頂面改暗岩細裂紋。③ 沙漠岩柱加影子（使用者 12-11：加）：在 `r3d:shots` 的選配層多算一項影子，套用 [第七輪結果](plans/render-arch/look/r7/RESULT.md#影子為什麼沒有提交) 旁的補丁，只取影子部分（調暗已在 `ea05e493`）；評審說缺腳下接觸暗部，一起補。④ 順帶修森林星形特效疊白、`r3d:shots` 冰原與熔岩影子邊緣。走 `art-round`，盲評過才進；2.5D 改動要照證據重錄保真基準。 | 解耦小包之後。 |
 
