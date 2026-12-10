@@ -21,8 +21,8 @@
 // ║  裡跑（占 HEAVY 鎖）：                                           ║
 // ║    npm run perf:heavy -- --what=r3d-bench-gate -- node tools/ui-e2e/r3d-bench-gate.mjs
 // ║  [ARCH] 每份回放先量舊管線（lit=0，不帶 r3d）再量新渲染器；FPS    ║
-// ║  判兩條：絕對值 ≥ 30（MEASUREMENT.md §3.3）、比值 新÷舊 ≥ 1.0    ║
-// ║  （只在內顯判；--gpu=high 只印）。門檻在下面 LIMITS，出處在旁邊； ║
+// ║  判：絕對值 ≥ 30（MEASUREMENT.md §3.3）、內顯下限 ≥ 60（ADR 0055）；║
+// ║  比值 新÷舊 只印（ADR 0055）。門檻在下面 LIMITS，出處在旁邊； ║
 // ║  過關表首次量測後只能收緊，放寬要問使用者。                      ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
@@ -73,6 +73,11 @@ const LIMITS = {
      * 只在內顯（替身）上判；高效能顯示卡上 GPU 不是瓶頸，比值反映 CPU 側，只印不判。現況參考：指揮的 CPU 拆解量測報告（measure-cpu-breakdown，最重回放內顯約 1.44 倍、4070 約 0.83～0.99 倍）。
      */
     FPS_RATIO_MIN: 1.0,
+    /**
+     * 內顯（替身）上新渲染器平均 FPS 的絕對下限（ADR 0055，使用者 2026-12-10）：美術輪是刻意加像素成本，
+     * 判紅看這條；新舊比（FPS_RATIO_MIN）只印不判。手機實機由使用者在合併前看。
+     */
+    IGPU_FPS_FLOOR: 60,
     /** 量測的穩態畫布上傳若在殼層（shim）看見超過這個次數（扣掉橋的首次上傳後）就印警告；判定只看引擎探針 */
     SHIM_UNDECLARED_UPLOADS_WARN: 0,
 };
@@ -398,8 +403,9 @@ function judge(g, rec, oldRec) {
     add('page errors', rec.errors.length > LIMITS.PAGE_ERRORS ? 'FAIL' : 'PASS', rec.errors.length ? rec.errors.slice(0, 3).join(' | ') : '0');
     const fmtFps = (m) => `${m.fps.toFixed(1)} avg, median ${m.medianFps.toFixed(1)}, p95 ${m.p95FrameMs.toFixed(1)} ms`;
     add('FPS absolute (judged)', fps < effLimits.fpsRed ? 'FAIL' : fps < LIMITS.IGPU_FPS_WARN_LINE ? 'WARN' : 'PASS', `${fmtFps(metrics)}, max frame ${metrics.maxFrameMs.toFixed(1)} ms (red line < ${effLimits.fpsRed}, warning line < ${LIMITS.IGPU_FPS_WARN_LINE}, MEASUREMENT.md 3.3)`);
+    if (opts.gpu === 'low') add('FPS floor (ADR 0055)', fps < LIMITS.IGPU_FPS_FLOOR ? 'FAIL' : 'PASS', `${fps.toFixed(1)} avg (floor >= ${LIMITS.IGPU_FPS_FLOOR} on the low-power GPU)`);
     if (!oldRec || oldRec.failed || !oldRec.bench) {
-        add('FPS ratio new/old(lit=0)', 'FAIL', `the old-pipeline baseline run failed: ${oldRec ? oldRec.failed : 'not run'}`);
+        add('FPS ratio new/old(lit=0) (info, ADR 0055)', 'INFO', `the old-pipeline baseline run failed: ${oldRec ? oldRec.failed : 'not run'}`);
     } else {
         const ob = oldRec.bench.stats;
         const oldFps = ob.frames / ob.seconds;
@@ -408,8 +414,7 @@ function judge(g, rec, oldRec) {
         metrics.fpsRatio = ratio;
         const judged = opts.gpu === 'low';
         const detail = `new ${fps.toFixed(1)} / old ${oldFps.toFixed(1)} = ${ratio.toFixed(2)}x (limit >= ${effLimits.ratio}); old pipeline lit=0 (gate's own rAF collector, ${oldRec.oldStats.stalls} stalls > ${OLD_HIDDEN_GAP_MS} ms = ${oldRec.oldStats.stallSeconds.toFixed(1)} s dropped from the FPS): ${oldFps.toFixed(1)} avg, median ${ob.medianFps.toFixed(1)}, p95 ${ob.p95FrameMs.toFixed(1)} ms, gpu "${oldRec.gpu}"`;
-        if (judged) add('FPS ratio new/old(lit=0)', ratio < effLimits.ratio ? 'FAIL' : 'PASS', detail);
-        else add('FPS ratio new/old(lit=0) (not judged)', 'INFO', `${detail}; not judged on --gpu=high: with a fast GPU the ratio measures CPU-side cost, not the weak-GPU target the limit was set for`);
+        add('FPS ratio new/old(lit=0) (info, ADR 0055)', 'INFO', judged ? `${detail}; printed only, not judged (ADR 0055: the FPS floor check is judged instead)` : `${detail}; not judged on --gpu=high: with a fast GPU the ratio measures CPU-side cost`);
     }
     return { checks, metrics };
 }

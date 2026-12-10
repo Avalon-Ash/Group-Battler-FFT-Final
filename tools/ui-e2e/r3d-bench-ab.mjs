@@ -1,19 +1,17 @@
 // ╔══════════════════════════════════════════════════════════════════╗
-// ║  r3d-bench-ab — bench-gate 的分支對 main 交替量法（ADR 0054）    ║
+// ║  r3d-bench-ab — bench-gate 的分支對 main 交替量法（ADR 0054、0055）║
 // ║  職責：在同一輪裡交替跑「main 工作樹」與「這個資料夾」的         ║
 // ║    r3d-bench-gate，各 N 趟（預設 3），讀每趟的 summary_low.json， ║
-// ║    用 main 對 main 的散布當雜訊判新舊比（新÷舊 lit=0）：          ║
-// ║      分支中位數 < 門檻（bench-gate 的 LIMITS.FPS_RATIO_MIN）      ║
-// ║      而且 < main 各趟的最小值 → 紅。                              ║
-// ║    其他判紅項（FPS 絕對值、記憶體、上傳、錯誤…）照 bench-gate，   ║
-// ║    分支任一趟判紅就紅；新舊比那項改由上面的規則判。               ║
+// ║    印分支與 main 的新舊比（新÷舊 lit=0）中位數與 main 散布，      ║
+// ║    只印不判（ADR 0055）。判紅照 bench-gate 的各項（含內顯 FPS     ║
+// ║    下限），分支任一趟判紅就紅。                                   ║
 // ║  上游：tools/ui-e2e/r3d-bench-gate.mjs 寫的                      ║
 // ║    tools/ui-e2e/out/bench-gate/summary_low.json（limits、runs）。 ║
 // ║  用法（兩邊都要先 npm run build；--build 代跑）：                 ║
 // ║    node tools/ui-e2e/r3d-bench-ab.mjs --base=../_wt_floor_main    ║
 // ║    選項：--rounds=3、--only=u20|u40|u40ult、--build               ║
-// ║  [ARCH] 判法只定義在這裡；門檻數字讀 bench-gate 的 summary，不另  ║
-// ║  寫一份。交替順序每輪對調（AB、BA、AB…），抵銷發熱漂移。          ║
+// ║  [ARCH] 判紅項與門檻只在 bench-gate；這裡只彙整。交替順序每輪    ║
+// ║  對調（AB、BA、AB…），抵銷發熱漂移。                              ║
 // ║  開瀏覽器量東西，不和別的重量測、Blender 烘焙同時跑（CLAUDE.md）。║
 // ╚══════════════════════════════════════════════════════════════════╝
 
@@ -92,16 +90,15 @@ for (const group of Object.keys(samples.branch)) {
     const mRatios = m.map((s) => s.ratio).filter((x) => x !== null);
     const bMed = bRatios.length ? median(bRatios) : null;
     const mMin = mRatios.length ? Math.min(...mRatios) : null;
-    const ratioRed = bMed === null || mMin === null || (bMed < limitRatio && bMed < mMin);
     const otherFails = [...new Set(b.flatMap((s) => s.fails))];
-    const groupRed = ratioRed || otherFails.length > 0;
+    const groupRed = otherFails.length > 0;
     if (groupRed) red = true;
     const fmt = (xs) => xs.map((x) => x.toFixed(2)).join(' ');
     console.log(`\n== ${group}: branch ratios ${fmt(bRatios)} (median ${bMed?.toFixed(2)}), main ratios ${fmt(mRatios)} (min ${mMin?.toFixed(2)}, spread ${mRatios.length ? (Math.max(...mRatios) - mMin).toFixed(2) : '-'})`);
-    console.log(`  [${ratioRed ? 'FAIL' : 'PASS'}] ratio: red only if branch median < ${limitRatio} and < main min`);
+    console.log(`  [INFO] ratio printed only (ADR 0055)`);
     console.log(`  [${otherFails.length ? 'FAIL' : 'PASS'}] other bench-gate checks on branch runs${otherFails.length ? `: ${otherFails.join('; ')}` : ''}`);
     console.log(`  gpu: ${b[0]?.gpu ?? '-'}`);
-    verdicts.push({ group, branchRatios: bRatios, mainRatios: mRatios, branchMedian: bMed, mainMin: mMin, ratioRed, otherFails, branchFps: b.map((s) => s.fps), mainFps: m.map((s) => s.fps) });
+    verdicts.push({ group, branchRatios: bRatios, mainRatios: mRatios, branchMedian: bMed, mainMin: mMin, otherFails, branchFps: b.map((s) => s.fps), mainFps: m.map((s) => s.fps) });
 }
 mkdirSync(OUT, { recursive: true });
 writeFileSync(resolve(OUT, 'summary.json'), JSON.stringify({ at: new Date().toISOString(), base: opts.base, rounds: opts.rounds, limitRatio, verdicts, samples }, null, 2));
