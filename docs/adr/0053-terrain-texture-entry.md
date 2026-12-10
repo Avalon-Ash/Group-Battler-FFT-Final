@@ -11,7 +11,7 @@
 
 ## 決定
 
-1. 修訂 0039 與 `tests/Render3DContract.test.ts` 的「只有 BridgeTextures 能建影像貼圖」：多放行一個檔，地形素材貼圖入口 `engine/render3d/scene/terrain/TerrainTextures.ts`（第一個使用者焦痕包建立）。規則本身不拿掉，其他檔仍不准。
+1. 修訂 0039 與 `tests/Render3DContract.test.ts` 的「只有 BridgeTextures 能建影像貼圖」：多放行一個檔：地形素材貼圖入口，放在 `engine/render3d/scene/terrain/`，名稱暫定 TerrainTextures（第一個使用者焦痕包建立）。規則本身不拿掉，其他檔仍不准。
 2. 入口比照 BridgeTextures：只在宣告的載入窗（換場）上傳，戰鬥中不重傳，換場時釋放，計入貼圖記帳；大張的先縮到世界解析度。
 3. 素材 URL 用 `import.meta.env.BASE_URL`（`AGENTS.md`）。
 4. 入口程式與測試放行在第一個用到它的包裡一起做，這份 ADR 先定規則。

@@ -117,12 +117,14 @@ export const R3D_POST = {
  * 包 8 盲評（12-09）：兩位評審都說外圈紅格比 2D 難讀，薄底加厚、脈動下限拉高（仍比 2D 暗）。
  * 地板第二版盲評（12-10）：斷面改成暖土崖後，紅格和崖的色相、明度都靠近，外緣糊掉（可讀性否決）。
  * 加一圈深色外框（OUTLINE，畫在底色外緣 GRID_OVERLAY.TILE.FILL_RADIUS；寬 OUTLINE_W px）把紅格從崖上切出來；2D 的外框透明度 0，不畫。
+ * 第三版量到紅格對受光崖面的亮度差只有 9（npm run r3d:floor-readability；使用者 12-10 定下限 15）：底色從 #ff2a1f 提亮到 #ff6a58，
+ * 連跑兩次量到 22.0、23.0（#ff5a48 是 16.6～19.8，餘裕不夠）。底色透明度被 2D 共用上限 GRID_OVERLAY.PRIORITY.WARNING_FILL_MAX 封住，所以動顏色的明度，不動透明度。
  */
 export const R3D_WARNING_LOOK = {
     FREQ: 5,
     ALPHA_MIN: 0.7,
     ALPHA_PULSE: 0.3,
-    FILL: '#ff2a1f',
+    FILL: '#ff6a58',
     EDGE: '#ffb0a6',
     FILL_ALPHA: 0.8,
     EDGE_ALPHA: 1,
@@ -307,11 +309,17 @@ export const R3D_TILE = {
     TOP_INSET: 0.92,
     /** 倒角外緣比頂面低多少（場景單位） */
     RIM_DROP: 0.05,
-    /** 頂面邊緣的頂點色（中心是 1）：每格中間亮、邊上暗一點，整片頂面才不是同一個顏色 */
-    TOP_EDGE_SHADE: 0.84,
-    /** 側面的頂點色：越往下越暗（烘進頂點的接觸遮蔽；柱底融進暗色的背景） */
+    /**
+     * 頂面邊緣的頂點色（中心是 1）。原 0.84（每格中間亮、邊上暗）；2026-12-10 使用者核可地板開案書 §9 第 7 條歸零：
+     * 逐格的枕頭式明暗和跨格大明暗相反，頂面的變化改由地板材質的大形負責（R3D_FLOOR_MATERIAL）
+     */
+    TOP_EDGE_SHADE: 1,
+    /**
+     * 側面的頂點色：越往下越暗（烘進頂點的接觸遮蔽；柱底融進暗色的背景）。底部原 0.3，
+     * 2026-12-10 地板開案書 §9 第 7 條大幅降壓暗：每根柱子各自的漸層讓斷面碎成一格一格
+     */
     SIDE_TOP_SHADE: 0.95,
-    SIDE_BOTTOM_SHADE: 0.3,
+    SIDE_BOTTOM_SHADE: 0.7,
     /** 柱子在高度 0 以下再往下延伸多深（場景單位；舊管線的島嶼底座約 55～120 世界像素） */
     BASE_DEPTH: 2.4,
     /** 每格亮度雜訊的種子（engine/math/hash 的 floatXorHash2） */
@@ -1272,7 +1280,7 @@ export interface R3dBiome {
     /** 格線（頂面外圈的倒角）的顏色，與它自己發多少光（0＝只受光；格線是玩法資訊，不該被環境壓到看不見） */
     tileRim: number;
     rimGlow: number;
-    /** 每格亮度的隨機幅度（±比例；整根柱子一起，頂面最看得出來） */
+    /** 每格亮度的隨機幅度（±比例；整根柱子一起，頂面最看得出來）。2026-12-10 地板開案書 §9 第 7 條：五地形原 0.08～0.12 降到 0.02 */
     topJitter: number;
     /**
      * 側面的保底亮度（顏色＝受光後的最低輸出，偏冷的暗色；不受影子影響，只讓位給更亮的受光結果）：
@@ -1333,7 +1341,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tileTop: 0x505474, roadTop: 0x505474, tileSide: 0x484a6c, tileSideMid: 0x5a5a88, tileSideLow: 0x34344c,
         tilePattern: 0x626894, patScale: 1.4, patAmp: 0.45, patCells: 0.5, patGrain: 0.04,
         tileRim: 0x7a84c0, rimGlow: 0.12,
-        topJitter: 0.1,
+        topJitter: 0.02,
         sideFloor: 0x1c1c2c, shadowFloor: 0x777b9c, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
     FOREST: {
@@ -1345,8 +1353,8 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.35,
         tileTop: 0x4c5a44, roadTop: 0x4c5a44, tileSide: 0x64564a, tileSideMid: 0x524840, tileSideLow: 0x423e42,
         tilePattern: 0x6c7856, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
-        tileRim: 0x8c9c7c, rimGlow: 0.08,
-        topJitter: 0.12,
+        tileRim: 0xb8c898, rimGlow: 0.15, // 格線：12-10 地板材質把頂面墊亮後提亮（原 0x8c9c7c、0.08），開案書 floor-material §3 格線下限
+        topJitter: 0.02,
         sideFloor: 0x192722, shadowFloor: 0x6e8794, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
     ICE: {
@@ -1359,7 +1367,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tileTop: 0x485876, roadTop: 0x485876, tileSide: 0x4a5a78, tileSideMid: 0x3a4862, tileSideLow: 0x2e3644,
         tilePattern: 0x5e7090, patScale: 1.2, patAmp: 0.4, patCells: 0.7, patGrain: 0.03,
         tileRim: 0x94acd4, rimGlow: 0.1,
-        topJitter: 0.08,
+        topJitter: 0.02,
         sideFloor: 0x1a2230, shadowFloor: 0x7a8aa2, frostColor: 0xa8c8ee, frostSide: 0.75, frostPatch: 0, frostLip: 0.85, cliffLip: 0.4, cliffAo: 0.45, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
     MAGMA: {
@@ -1372,7 +1380,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
         tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xa49c9c, rimGlow: 0.4,
-        topJitter: 0.12,
+        topJitter: 0.02,
         sideFloor: 0x2a1a20, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x6e260a, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
     DESERT: {
@@ -1385,7 +1393,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tileTop: 0x6b6e54, roadTop: 0x857f72, tileSide: 0x5e584a, tileSideMid: 0x4c4840, tileSideLow: 0x3e3c42,
         tilePattern: 0x85856a, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.08,
         tileRim: 0xa2a084, rimGlow: 0.05,
-        topJitter: 0.1,
+        topJitter: 0.02,
         sideFloor: 0x30231d, shadowFloor: 0x6e7798, frostColor: 0x948a6c, frostSide: 0.5, frostPatch: 0, frostLip: 0.25, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90, top2: 0x847f70, top2Cover: 0.4, top2Scale: 0.35, strataLines: 0.35,
     },
 };

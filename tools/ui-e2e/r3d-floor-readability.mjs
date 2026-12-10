@@ -22,6 +22,8 @@ const EXTRA = arg('--query', '');
 const EXTRAS = argv.includes('--extras-off') ? `&${R3D_EXTRAS_OFF}` : '';
 /** --r3d=0 量 2.5D（同一條螢幕公式） */
 const R3D = arg('--r3d', '1');
+/** --only red|grid 只跑一項（調參時省時間；驗收跑全部） */
+const ONLY = arg('--only', '');
 
 /** 紅格對正下方崖面的亮度差下限（0～255；使用者 2026-12-10 定：至少 15，不再拿現行的黑崖比） */
 const RED_MIN_DELTA = 15;
@@ -114,7 +116,7 @@ async function shot(page) {
 const FACE_HALF_W = 0.25;
 function redContrast(img, geo) {
     const { h, pairDx } = geo;
-    const side = { '-1': [], '1': [] };
+    const side = { '-1': [], '1': [] }, cells = [], cliffs = { '-1': [], '1': [] };
     for (const c of geo.cells) {
         if (!c.warning) continue;
         const cell = boxMedian(img, c.x - BOX.CELL_X * h, c.x + BOX.CELL_X * h, c.y - BOX.CELL_Y * h, c.y + BOX.CELL_Y * h);
@@ -122,17 +124,17 @@ function redContrast(img, geo) {
             if (f.drop !== null && f.drop < DROP_MIN * h) continue;
             const fx = c.x + (f.sx * Math.abs(pairDx)) / 2, w = FACE_HALF_W * Math.abs(pairDx);
             const cliff = boxMedian(img, fx - w, fx + w, c.y + h + BOX.DEEP[0] * h, c.y + h + BOX.DEEP[1] * h);
-            if (Number.isFinite(cell) && Number.isFinite(cliff)) side[String(f.sx)].push(cell - cliff);
+            if (Number.isFinite(cell) && Number.isFinite(cliff)) { side[String(f.sx)].push(cell - cliff); cells.push(cell); cliffs[String(f.sx)].push(cliff); }
         }
     }
     const left = median(side['-1']), right = median(side['1']);
-    return { n: side['-1'].length + side['1'].length, left, right, delta: Math.min(left, right) };
+    return { n: side['-1'].length + side['1'].length, left, right, delta: Math.min(left, right), cell: median(cells), cliffL: median(cliffs['-1']), cliffR: median(cliffs['1']) };
 }
 
 /** 格線：沿格心到鄰格格心的方向取剖面，邊在正中間。線帶取中點 ±LINE.HALF px，兩側取 LINE.SIDE_FROM～SIDE_TO px；沿邊方向平均 ±LINE.ALONG px */
 function gridContrast(img, geo) {
     const { h, pairDx } = geo;
-    const rows = [];
+    const rows = [], ls = [], ss = [];
     const at = (x, y) => { const xi = Math.round(x), yi = Math.round(y); return xi >= 0 && yi >= 0 && xi < img.w && yi < img.h ? luma(img.d, img.w, xi, yi) : NaN; };
     for (const c of geo.cells) {
         if (!c.quiet) continue;
@@ -149,10 +151,10 @@ function gridContrast(img, geo) {
                 for (let d = LINE.SIDE_FROM; d <= LINE.SIDE_TO; d++) for (const g of [-1, 1]) side.push(at(mx + e[0] * s + u[0] * d * g, my + e[1] * s + u[1] * d * g));
             }
             const L = median(line.filter(Number.isFinite)), S = median(side.filter(Number.isFinite));
-            if (Number.isFinite(L) && Number.isFinite(S)) rows.push(Math.abs(L - S));
+            if (Number.isFinite(L) && Number.isFinite(S)) { rows.push(Math.abs(L - S)); ls.push(L); ss.push(S); }
         }
     }
-    return { n: rows.length, delta: median(rows) };
+    return { n: rows.length, delta: median(rows), line: median(ls), side: median(ss) };
 }
 
 const { server, port } = await startServer(3460 + Math.floor(Math.random() * 30));
@@ -160,6 +162,7 @@ const browser = await chromium.launch({ channel: 'msedge', headless: true, args:
 const failures = [];
 try {
     // 1. 紅格：整個脈動週期取最暗
+    if (ONLY !== 'grid') {
     const red = await openAt(browser, port, RED_TICK, EXTRA);
     const reds = [];
     // 脈動的時鐘跟著戰鬥時間走（暫停就停）：每兩張之間放 PULSE_STEP_MS 的真實時間再停，相位才會變
@@ -168,18 +171,21 @@ try {
         reds.push(redContrast(await shot(red.page), geo));
     }
     const worst = reds.reduce((a, b) => (b.delta < a.delta ? b : a));
-    console.log(`[floor-readability] ${SCENE} r3d=${R3D} tick ${red.geo.tick}: red vs cliff face below (left/right), darkest of ${PULSE_SHOTS} = ${worst.left.toFixed(1)} / ${worst.right.toFixed(1)} (${worst.n} faces; min per shot ${reds.map((r) => r.delta.toFixed(1)).join(' ')}) min ${RED_MIN_DELTA}`);
+    console.log(`[floor-readability] ${SCENE} r3d=${R3D} tick ${red.geo.tick}: red vs cliff face below (left/right), darkest of ${PULSE_SHOTS} = ${worst.left.toFixed(1)} / ${worst.right.toFixed(1)} (${worst.n} faces; min per shot ${reds.map((r) => r.delta.toFixed(1)).join(' ')}; darkest shot: cell ${worst.cell.toFixed(1)}, cliff ${worst.cliffL.toFixed(1)} / ${worst.cliffR.toFixed(1)}) min ${RED_MIN_DELTA}`);
     if (!(worst.n > 0)) failures.push('PREMISE: no warning cell with an open cliff below in view');
     else if (!(worst.delta >= RED_MIN_DELTA)) failures.push(`red warning vs cliff ${worst.delta.toFixed(1)} < ${RED_MIN_DELTA}`);
     if (red.errors.length) failures.push(`page errors: ${red.errors[0]}`);
     await red.ctx.close();
+    }
     // 2. 格線
+    if (ONLY !== 'red') {
     const g = await openAt(browser, port, GRID_TICK, EXTRA);
     const grid = gridContrast(await shot(g.page), g.geo);
     await g.ctx.close();
-    console.log(`[floor-readability] ${SCENE} r3d=${R3D} tick ${GRID_TICK}: grid line vs top ${grid.delta.toFixed(1)} (${grid.n} edges) min ${GRID_MIN_DELTA}`);
+    console.log(`[floor-readability] ${SCENE} r3d=${R3D} tick ${GRID_TICK}: grid line vs top ${grid.delta.toFixed(1)} (${grid.n} edges; line ${grid.line.toFixed(1)}, top ${grid.side.toFixed(1)}) min ${GRID_MIN_DELTA}`);
     if (!(grid.n > 0)) failures.push('PREMISE: no quiet flat edge in view');
     else if (!(grid.delta >= GRID_MIN_DELTA)) failures.push(`grid line contrast ${grid.delta.toFixed(1)} < ${GRID_MIN_DELTA}`);
+    }
 } finally {
     await browser.close();
     await server.close();
