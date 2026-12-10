@@ -17,10 +17,12 @@ const DIST = join(ROOT, 'dist');
  * simulation core, cannot be lazy-loaded): entry measured 261,304 with it, 257.3 KB before.
  * 2026-12-07: +3,000 (entry) / +1,500 (initial) for the fragmented terrace (several plateaus, two exits per block,
  * per-wing balance checks in the same generator): entry measured 264,205, initial 388,190.
+ * 2026-12-11: +100 (initial) for the decoupling pack: the entry now also exports FIELD_CENTER and the decor placement
+ * functions (DecorPlacement) to the lazy Render3D chunk; initial measured 388,325 vs 388,301 before.
  */
 const MEASURED_ENTRY_GZIP = 257_000;
 /** Same measurement: entry + the vendor chunks index.html preloads (what a first visit downloads before the game starts). */
-const MEASURED_INITIAL_GZIP = 377_000;
+const MEASURED_INITIAL_GZIP = 377_100;
 /** Headroom over the measurement (open-case plan U2: measured value + 3%). Raising it needs a reason in WORKLOG. */
 const HEADROOM = 1.03;
 export const BUDGET = {

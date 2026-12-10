@@ -3,7 +3,7 @@
 // ║  職責：定義六角網格尺寸、地塊高度、單位縮放與視覺錨點      ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { HexLayout, ZoneConfig } from '../types';
+import { Hex, HexLayout, ZoneConfig } from '../types';
 
 export const DEFAULT_HEX_LAYOUT: HexLayout = 'FLAT';
 export const DEFAULT_ZONE_CONFIG: ZoneConfig = {
@@ -57,6 +57,9 @@ export const ZONE = {
     /** 塌陷格低於此 Z 座標時移除（像素）。 */
     COLLAPSE_DESPAWN_Z: -2000,
 } as const;
+
+/** 場地中心格：地圖配方的離心距離、留白圈（CLEAR_CENTER_RADIUS、FLAT_CENTER_RADIUS）與 3D 佈景場都以它為圓心。 */
+export const FIELD_CENTER: Readonly<Hex> = { q: 0, r: 0 };
 
 export const MAP_GENERATION = {
     /** 平頂地圖隨機欄數下限（格）。 */

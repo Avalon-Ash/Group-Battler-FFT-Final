@@ -14,10 +14,9 @@ import {
     MAP_GENERATION,
     MAP_RECIPE_WEIGHTS,
     BOWL_RECIPE_PARAM,
+    FIELD_CENTER,
 } from '../../../../constants';
 import { planTerrace } from './terrace';
-
-const CENTER = { q: 0, r: 0 };
 
 /** 依權重表挑配方；僅一項權重 > 0 時不消耗亂數。 */
 export function pickMapRecipe(biome: SceneTheme['textureType'], rand: RandomSource): MapRecipeId {
@@ -38,7 +37,7 @@ export function pickMapRecipe(biome: SceneTheme['textureType'], rand: RandomSour
 function planBowl(input: MapPlanInput): MapPlan {
     const { radius, mapConfig, biome, rand } = input;
     const tiers = new Map<string, number>();
-    const centerPos = HexUtils.toPx(CENTER.q, CENTER.r, mapConfig);
+    const centerPos = HexUtils.toPx(FIELD_CENTER.q, FIELD_CENTER.r, mapConfig);
 
     const noisePhaseA = rand() * BOWL_RECIPE_PARAM.NOISE_PHASE_RANGE;
     const noisePhaseB = rand() * BOWL_RECIPE_PARAM.NOISE_PHASE_RANGE;
@@ -46,7 +45,7 @@ function planBowl(input: MapPlanInput): MapPlan {
     for (let q = -radius; q <= radius; q++) {
         for (let r = Math.max(-radius, -q - radius); r <= Math.min(radius, -q + radius); r++) {
             const k = HexUtils.key({ q, r });
-            const dist = HexUtils.dist({ q, r }, CENTER);
+            const dist = HexUtils.dist({ q, r }, FIELD_CENTER);
 
             let rawVal =
                 (Math.sin((q + noisePhaseA) * MAP_GENERATION.HEIGHT_NOISE_FREQUENCY) +
@@ -99,7 +98,7 @@ function planBowl(input: MapPlanInput): MapPlan {
     const obstacles = new Set<string>();
     smoothedTiers.forEach((_, key) => {
         const [q, r] = key.split(',').map(Number);
-        const dist = HexUtils.dist({ q, r }, CENTER);
+        const dist = HexUtils.dist({ q, r }, FIELD_CENTER);
         if (dist < MAP_GENERATION.CLEAR_CENTER_RADIUS) return;
         const noise =
             Math.sin(q * MAP_GENERATION.DECORATION_NOISE_FREQUENCY) *

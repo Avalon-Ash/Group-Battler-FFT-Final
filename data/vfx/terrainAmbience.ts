@@ -135,6 +135,9 @@ const DECOR_SPOTS = [
     { x: 2, y: 15 },
 ] as const;
 
+/** 靜態裝飾：同一格第 i 個往後跳幾張影格（2.5D 地塊與 3D 小物件共用，選圖規則在 DecorPlacement.staticDecorPlacements） */
+export const STATIC_DECOR_FRAME_STEP = 3;
+
 const SAND_PEBBLES: TerrainDecorConfig = { type: 'DECOR_PEBBLE', scale: 1, spots: DECOR_SPOTS, countByVariant: [2, 0, 1, 1] };
 const ICE_SHARDS: TerrainDecorConfig = { type: 'DECOR_ICE', scale: 1, spots: DECOR_SPOTS, countByVariant: [1, 0, 2, 0] };
 const VOID_RUBBLE: TerrainDecorConfig = { type: 'DECOR_RUBBLE', scale: 1, spots: DECOR_SPOTS, countByVariant: [0, 1, 0, 1] };

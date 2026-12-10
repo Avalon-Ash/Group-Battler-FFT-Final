@@ -18,6 +18,7 @@ import {
 } from "./TerrainBlockCache";
 import { terrainTextureStore } from "./TerrainTextureStore";
 import { obstacleSpriteStore } from "./ObstacleSpriteStore";
+import { staticDecorPlacements } from "../../graphics/utils/DecorPlacement";
 import { getEdgeTable } from "./GridCache";
 import { isMemoryConstrainedDevice } from "../RenderQuality";
 import { terrainAmbienceOf, terrainRimStyleOf, terrainDetailNeutralOf, terrainExposureOf } from './TerrainAlign';
@@ -71,19 +72,17 @@ function getCoordForVariant(targetVariant: number, variants: number): [number, n
  * 變化只依 variant（不依螢幕座標）；哪些 variant 帶紋路由設定表決定。
  */
 /**
- * 靜態地表裝飾（碎石、冰渣、虛空碎塊）：圖集已載入時烘進地塊 sprite，擺放由 variant 決定（TERRAIN_AMBIENCE.decor）。
- * 圖集載入時 drawBlock 依 obstacleSpriteStore.revision 清快取重烘。座標 (0, 0) 為頂面中心。
+ * 靜態地表裝飾（碎石、冰渣、虛空碎塊）：圖集已載入時烘進地塊 sprite，擺放與選圖由 DecorPlacement（和 3D 同一份規則）決定。
+ * 圖集載入時 drawBlock 依 obstacleSpriteStore.revision 清快取重烘。座標 (0, 0) 為頂面中心。缺圖時後面的都不畫。
  */
-function paintStaticDecor(sCtx: CanvasRenderingContext2D, type: string, variant: number) {
+export function paintStaticDecor(sCtx: CanvasRenderingContext2D, type: string, variant: number) {
     const decor = terrainAmbienceOf(type)?.decor;
     if (!decor) return;
-    const count = Math.min(decor.spots.length, decor.countByVariant[variant % decor.countByVariant.length]);
-    for (let i = 0; i < count; i++) {
-        const f = obstacleSpriteStore.getFrame(decor.type, variant + i * 3);
+    for (const p of staticDecorPlacements(decor, variant)) {
+        const f = obstacleSpriteStore.getFrame(p.type, p.frame);
         if (!f) return;
-        const k = f.k * decor.scale;
-        const s = decor.spots[(i + variant) % decor.spots.length];
-        sCtx.drawImage(f.image, f.sx, f.sy, f.sw, f.sh, s.x - f.ax * k, s.y - f.ay * k, f.sw * k, f.sh * k);
+        const k = f.k * p.scale;
+        sCtx.drawImage(f.image, f.sx, f.sy, f.sw, f.sh, p.x - f.ax * k, p.y - f.ay * k, f.sw * k, f.sh * k);
     }
 }
 

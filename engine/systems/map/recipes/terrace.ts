@@ -17,14 +17,14 @@ import { HexUtils } from '../../../utils';
 import { UNIT_DB } from '../../../../data/units';
 import {
     BLOCK_HEIGHT,
+    FIELD_CENTER,
     GAME_APP_PARAM,
     MAP_GENERATION,
     MAX_TERRAIN_TIER,
     TERRACE_RECIPE_PARAM as P,
 } from '../../../../constants';
 
-const CENTER: Hex = { q: 0, r: 0 };
-const CENTER_KEY = HexUtils.key(CENTER);
+const CENTER_KEY = HexUtils.key(FIELD_CENTER);
 
 /** 地面單位中跳躍力最低者（SSOT：從 UNIT_DB 與 ClimbRule 導出）。 */
 const WEAKEST_GROUND: Climber = Object.values(UNIT_DB)
@@ -68,7 +68,7 @@ function shuffleInPlace<T>(rand: RandomSource, list: T[]): T[] {
 /** 建立島上所有格的幾何資訊與相鄰表。 */
 function buildIsland(input: MapPlanInput): IslandData {
     const { radius, mapConfig } = input;
-    const centerPos = HexUtils.toPx(CENTER.q, CENTER.r, mapConfig);
+    const centerPos = HexUtils.toPx(FIELD_CENTER.q, FIELD_CENTER.r, mapConfig);
     const raw: { key: string; q: number; r: number; dist: number; dx: number; dy: number }[] = [];
     let maxAbsX = 1;
     let maxAbsY = 1;
@@ -81,7 +81,7 @@ function buildIsland(input: MapPlanInput): IslandData {
             const dy = pos.y - centerPos.y;
             if (Math.abs(dx) > maxAbsX) maxAbsX = Math.abs(dx);
             if (Math.abs(dy) > maxAbsY) maxAbsY = Math.abs(dy);
-            raw.push({ key, q, r, dist: HexUtils.dist({ q, r }, CENTER), dx, dy });
+            raw.push({ key, q, r, dist: HexUtils.dist({ q, r }, FIELD_CENTER), dx, dy });
         }
     }
 
@@ -339,7 +339,7 @@ function tryPlanTerrace(input: MapPlanInput, island: IslandData, rand: RandomSou
     const rightAnchor = pickBy(interior.filter((t) => t.q >= reachQ && t.ny <= P.WING_MAX_NY), lowScore);
     const backAnchor = pickBy(interior.filter((t) => t.ny < 0), (t) => -tiers.get(t.key)!);
     if (!leftAnchor || !rightAnchor || !backAnchor) return null;
-    const anchors = [CENTER, leftAnchor, rightAnchor, backAnchor].map((t) => ({ q: t.q, r: t.r }));
+    const anchors = [FIELD_CENTER, leftAnchor, rightAnchor, backAnchor].map((t) => ({ q: t.q, r: t.r }));
 
     // 3. 路網：橫路（左翼—中心—右翼）＋爬到後方高處；每一步最多差一層
     const jitter = new Map<string, number>();
