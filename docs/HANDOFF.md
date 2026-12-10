@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-- **下一條線**：美術輪（熔池第二版、2.5D 熔岩頂面、沙漠岩柱影子，順帶森林疊白與影子邊緣），做法在 [待辦](TODO.md#下一條線美術輪12-10-使用者排序)。12-11 已合併：守位修正（不是 HOLD 的 bug，是恐懼與擊退；測試加不變式）、解耦小包（`FIELD_CENTER`、`DecorPlacement`，保真 0 差異；第四份 3D 群落選圖記待辦）。使用者 12-11 睡前授權主席處理後續含合併與 push。
+- **下一條線**：美術輪（熔池第二版、2.5D 熔岩頂面、沙漠岩柱影子，順帶森林疊白與影子邊緣），做法在 [待辦](TODO.md#下一條線美術輪12-10-使用者排序)。12-11 已合併：守位修正（不是 HOLD 的 bug，是恐懼與擊退；測試加不變式）、解耦小包（`FIELD_CENTER`、`DecorPlacement`，保真 0 差異；第四份 3D 群落選圖記待辦）。使用者 12-11 睡前授權主席處理後續含合併與 push。**美術輪還沒開**：12-11 凌晨 Claude 週額度已用 89%（Fable 100%，12-13 21:00 重設），一條 Opus 美術線會把剩下的用光；照 dispatch「其他模型接近上限少派」延到重設後，或使用者早上決定要不要現在開（Codex 額度滿、Gemini API 可用，但外觀定調不外派）。開線時：每包一個提交；熔池過了也維持 `?melt=1`，預設開不開問使用者；熔岩頂面重錄保真照 `rebaseline-fidelity` 取證。另：`RingOutDeath` 在 CI 偶發紅擋了三次 Pages 部署，根因是隨機地圖上對手生成失敗→比賽結束，已修（`428341e9`）。
 - **位置**：主資料夾在 `main`（`feat/floor-material` 已快轉進 `main` 並刪除，遠端本來就沒有；12-10 push）。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
 - **這一棒做的（使用者 12-09 卡片）**：
   - last-mile P1（整幀保色相 `hueCurve`，蓋過 FX COLOR）、P2 鏡頭拉近、P5 移軸、P6 飄落、P7 網點預設開（`ecde7bff`，ADR 0050）。3D 像素檢查接 `R3D_EXTRAS_OFF`。
