@@ -11,7 +11,7 @@
   - 2.5D 對齊版（`3D LOOK`）預設開（`4d7f4ae6`），保真基準兩組重錄（`011c6bd3`，證據板 `tools/ui-e2e/out/rebaseline_align25_evidence.jpg`）。色表沒重取，理由在 DECISIONS。
   - 技能焦痕藍白馬賽克修正（`bd33cc04`）：元兇是餘燼項，已拿掉，半徑封頂。板 `plans/render-arch/look/r14/board_scorch_fix.jpg`。
   - 合約：派工改「優先」、驗收改交出前、派工單加時限（`189b1218`、`59bc0ffd`）。
-- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。使用者 12-10 卡片：方向通過、可讀性改量得到的下限、限制 #1／#4～#7 照提案改。已做（`f83ec6d4`、`f37e7694`）：量尺 `npm run r3d:floor-readability`（紅格 ≥ 15、格線 ≥ 30，森林 22／37.7 過）；ADR 0051（定調期間色表手動重取，旗標 `BIOME_PALETTE_TUNING`＝true，**這個旗標開著不合併**）、0052（bench-gate 以每幀判）、0053（地形貼圖入口，程式在焦痕包）；#7 逐格壓暗拿掉。第四版板 `plans/render-arch/look/floor/board_forest_v4.jpg`、`board_forest_atmo_v4.jpg`，盲評見開案書 §8.6。下一步照 §5 拆包：1a 沙漠 → 1b 冰原、虛空 → 2 焦痕 → 3 熔岩液面 → 4 收尾（重取色表＋重錄）。
+- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。使用者 12-10 卡片：方向通過、可讀性改量得到的下限、限制 #1／#4～#7 照提案改。已做（`f83ec6d4`、`f37e7694`）：量尺 `npm run r3d:floor-readability`（紅格 ≥ 15（暫定，門檻待錨定）、格線 ≥ 30，森林 22／37.7）；ADR 0051（定調期間色表手動重取，旗標 `BIOME_PALETTE_TUNING`＝true，**這個旗標開著不合併**）、0052（bench-gate 以每幀判）、0053（地形貼圖入口，程式在焦痕包）；#7 逐格壓暗拿掉。第四版板 `plans/render-arch/look/floor/board_forest_v4.jpg`、`board_forest_atmo_v4.jpg`，盲評見開案書 §8.6。下一步照 §5 拆包：1a 沙漠 → 1b 冰原、虛空 → 2 焦痕 → 3 熔岩液面 → 4 收尾（重取色表＋重錄）。
 - **插隊修正（12-09）**：
   - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
   - 特效保色相 fxTone 進畫面選項（面板 FX COLOR）：`d2cff3dd`；使用者 12-09 決定預設開（`?fxtone=0` 關）。
