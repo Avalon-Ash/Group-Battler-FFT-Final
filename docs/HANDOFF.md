@@ -11,7 +11,7 @@
   - 2.5D 對齊版（`3D LOOK`）預設開（`4d7f4ae6`），保真基準兩組重錄（`011c6bd3`，證據板 `tools/ui-e2e/out/rebaseline_align25_evidence.jpg`）。色表沒重取，理由在 DECISIONS。
   - 技能焦痕藍白馬賽克修正（`bd33cc04`）：元兇是餘燼項，已拿掉，半徑封頂。板 `plans/render-arch/look/r14/board_scorch_fix.jpg`。
   - 合約：派工改「優先」、驗收改交出前、派工單加時限（`189b1218`、`59bc0ffd`）。
-- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。五地形材質都過量尺與盲評（§8～§11）；焦痕第二版過（`0d2687e7`，§12.1，移動中連拍沒做）；五地形共同意見（斷面柱感、背光崖、崖邊倒角、虛空光暈）過（`5c656052`，§14）。**熔池沒過、預設關**（§13.2：主從低分 3 對 3.5，熔岩格線開著 13.3～14.4、下限 14.1；`?melt=1` 才開，下一步方向寫在 §13.2）。收尾量測 §15：`bench-gate` 新舊比 u40 0.96、u40ult 0.92 紅，但上線版同機也是 0.91～1.02，判斷是雜訊；`ios:sim` 綠。總板 `plans/render-arch/look/floor/board_five_final.jpg`。**沒做**：收尾包（重取色表＋重錄保真基準）；`BIOME_PALETTE_TUNING`＝true（ADR 0051），**這個旗標開著不合併**。上線版對照工作樹 `C:\Git\_wt_floor_main`（唯讀，`node_modules` 是 junction；收尾時拆）；拍照與板的腳本在 `tools/ui-e2e/out/floor/`（`shot.mjs`、`cap.sh`、`board_fin.py`）。
+- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。五地形材質都過量尺與盲評（§8～§11）；焦痕第二版過（`0d2687e7`，§12.1，移動中連拍沒做）；五地形共同意見（斷面柱感、背光崖、崖邊倒角、虛空光暈）過（`5c656052`，§14）。**熔池沒過、預設關**（§13.2：主從低分 3 對 3.5，熔岩格線開著 13.3～14.4、下限 14.1；`?melt=1` 才開，下一步方向寫在 §13.2）。收尾量測 §15：`bench-gate` 新舊比 u40 0.96、u40ult 0.92，門判紅（上線版同機一趟 0.91～1.02，紅的組別不同；門要不要容忍雜訊待上層主席定）；`ios:sim` 綠。總板 `plans/render-arch/look/floor/board_five_final.jpg`。**沒做**：收尾包（重取色表＋重錄保真基準）；`BIOME_PALETTE_TUNING`＝true（ADR 0051），**這個旗標開著不合併**。上線版對照工作樹 `C:\Git\_wt_floor_main`（唯讀，`node_modules` 是 junction；收尾時拆）；拍照與板的腳本在 `tools/ui-e2e/out/floor/`（`shot.mjs`、`cap.sh`、`board_fin.py`）。
 - **插隊修正（12-09）**：
   - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
   - 特效保色相 fxTone 進畫面選項（面板 FX COLOR）：`d2cff3dd`；使用者 12-09 決定預設開（`?fxtone=0` 關）。
@@ -57,7 +57,7 @@
 - 12-09 使用者回報（合約總管轉述）：穩 60 FPS，五個旗標全開（`cam`、`tilt`、`fall`、`dots`、`tonecurve`）。
 
 ## 2. 等使用者回答
-- 地板森林第四版板（`plans/render-arch/look/floor/board_forest_v4.jpg`、`board_forest_atmo_v4.jpg`）：只是告知，不擋後面的地形。
+- 地板五地形總板（`plans/render-arch/look/floor/board_five_final.jpg`）：只是告知，不擋收尾包。
 
 - 3D 去留的最終判斷：階段 3、4 已部署，等實機看完一次判。
 - `CLAUDE.md`「席位與授權」補 12-07「分層」副本（合約總管 12-09 提出，照 relay-diorama `AGENTS.md` 的兩張表）。
