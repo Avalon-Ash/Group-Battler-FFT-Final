@@ -7,7 +7,7 @@ import { fnv1a32 } from '../../engine/math/hash';
  * tests/BiomePalette 的雜湊比對暫停。定調完改回 false，同一個提交重取色表（npm run r3d:shots → r3d:palette）
  * 並照 rebaseline-fidelity 附證據板重錄保真基準；false 時雜湊不符照樣紅。只定義在這裡。
  */
-export const BIOME_PALETTE_TUNING = true;
+export const BIOME_PALETTE_TUNING = false;
 
 /** 群系表（3D 的正本）內容的雜湊：FNV-1a 32 位，輸入是兩張表的 JSON（鍵排序） */
 export function biomePaletteSourceHash(): string {
