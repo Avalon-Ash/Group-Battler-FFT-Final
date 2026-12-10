@@ -31,7 +31,7 @@
 ## 1. 現況
 
 - **`main`**：12-09 合併 3D 線（`538366ea`），同日再合併雙管線線（`3015fd3c`）並 push。2.5D 保真基準 0 差異、沒有重錄。
-- **部署**：Cloud Run `tactical-os-00029-vwp`（`c50714a8` 地板材質線，12-10），`https://tactical-os-450392589080.asia-east1.run.app`，預設 3D，`?r3d=0` 看 2.5D。GitHub Pages 同一版。2.5D 預設對齊版，`?r3d=0&align25=0` 看舊外觀。
+- **部署**：Cloud Run `tactical-os-00030-vcx`（`46d08697` 3D 退回訊息，12-11），`https://tactical-os-450392589080.asia-east1.run.app`，預設 3D，`?r3d=0` 看 2.5D。GitHub Pages 同一版。2.5D 預設對齊版，`?r3d=0&align25=0` 看舊外觀。
 - **3D 的去留已定**：12-09 使用者定 3D 預設開、2.5D 長期保留並對齊；12-10 再定 2.5D 舊外觀（`?align25=0`）開關永久保留。
 - **3D 外觀的來源**：
   - 色調定標：[fft-anchor](plans/render-arch/fft-anchor.md)。
