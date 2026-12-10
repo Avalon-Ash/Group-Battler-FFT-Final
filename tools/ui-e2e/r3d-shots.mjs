@@ -47,10 +47,15 @@ const extraQuery = argList('--query')[0] ?? '';
  */
 const TERRAIN_ONLY_QUERY = '&obst3d=0&cover=0&light=0';
 
-/** 障礙物主色取樣（palette.obstacle）：模型載入的等待、取樣點離地幾格高（樹冠、柱身中段）、樣本數下限 */
+/** 障礙物主色取樣（palette.obstacle）：模型載入的等待、框的高與寬、樣本數下限 */
 const OBSTACLE_MODEL_WAIT_MS = 1500;
-const OBSTACLE_SAMPLE_LIFT_HEX = 0.9;
+/** 框的上緣：離地幾格高（森林最高的樹冠約 2 格） */
+const OBSTACLE_SAMPLE_LIFT_HEX = 2.4;
+/** 框的半寬＝框高 × 這個比例（樹冠比高窄） */
+const OBSTACLE_BOX_HALF_WIDTH = 0.45;
 const OBSTACLE_MIN_PX = 200;
+/** 有／無障礙物兩張圖的 RGB 差（三通道絕對值和）超過它才算障礙物像素：濾掉壓縮與抖動雜訊 */
+const OBSTACLE_MASK_DIFF = 24;
 
 const ALL_BIOMES = ['VOID', 'FOREST', 'ICE', 'MAGMA', 'DESERT'];
 const biomes = argList('--biome').length ? argList('--biome') : ALL_BIOMES;
@@ -964,8 +969,8 @@ const end = await page.evaluate(() => window.__R3D__.info());
 report.uploads = end.uploads;
 if (end.uploads.steady !== 0) failures.push(`steady uploads ${end.uploads.steady} (unit atlases must upload inside a load window)`);
 if (end.uploads.steadyCanvas !== 0) failures.push(`steady canvas uploads ${end.uploads.steadyCanvas}`);
-// 障礙物主色（2.5D 對齊染障礙物精靈用；寫進 palette.obstacle）：開障礙物模型重載一次，每個障礙物格投影到
-// 地面上方 OBSTACLE_SAMPLE_LIFT_HEX 格高的點取一小塊，所有塊裡亮度上半部的中位數。（開模型後地圖與只有地塊那趟不同，不能逐像素比）
+// 障礙物主色（2.5D 對齊染障礙物精靈用；寫進 palette.obstacle）：開障礙物模型重載一次，只留障礙物層與全藏各拍一張，
+// 相減挑出障礙物像素，取亮度上半部的中位數。（開模型後地圖與只有地塊那趟不同，不能逐像素比）
 if (!shadowOnly) {
     await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&tonecurve=0&mute&quality=0&cover=0&light=0${extraQuery}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
@@ -990,20 +995,35 @@ if (!shadowOnly) {
                 const t = tiles.get(`${op.tq},${op.tr}`);
                 if (!t) continue;
                 // 障礙物 op 的 ty 已含地面高度（RenderSpec §15：底座在 fromTileOp(q, r, mapConfig, op.ty, 0)），只往上加 lift
-                const p = window.__R3D__.project(t.px, op.ty, HEX_SIZE * lift);
-                out.push({ x: p.x, y: p.y });
+                const base = window.__R3D__.project(t.px, op.ty, 0);
+                const top = window.__R3D__.project(t.px, op.ty, HEX_SIZE * lift);
+                out.push({ x: base.x, base: base.y, top: top.y });
             }
             return out;
         }, OBSTACLE_SAMPLE_LIFT_HEX);
-        const { data, info } = await raw(await shotGl(join(out, `${biome}_obst_gl.png`)));
+        // 只留障礙物層拍一張、再連障礙物都藏拍一張，兩張相減挑出障礙物像素（地塊、單位、橋都藏起來，不會被樹幹後的地面或影子混進來）。
+        // 舊做法是在障礙物格上方固定高度取一小塊：樹有高有矮，點常落在樹幹或地面上，森林取成褐色（DECISIONS 12-09）。
+        await page.evaluate(() => { for (const l of ['terrain', 'units']) window.__R3D__.setLayerVisible(l, false); });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const withObst = await raw(await shotGl(join(out, `${biome}_obst_gl.png`)));
+        await page.evaluate(() => window.__R3D__.setLayerVisible('obstacles', false));
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const bare = await raw(await shotGl(join(out, `${biome}_obst_bare_gl.png`)));
+        await page.evaluate(() => { for (const l of ['terrain', 'units', 'obstacles']) window.__R3D__.setLayerVisible(l, true); });
+        const { data, info } = withObst;
         const picked = [[], [], []];
+        // 只收島上障礙物格上方的框（背景小浮島的岩座與樹也在障礙物層，不算）；同一像素只收一次
+        const inBox = new Uint8Array(info.width * info.height);
         for (const p of points) {
-            const cx = Math.round(p.x), cy = Math.round(p.y);
-            if (cx - SIDE_PATCH < 0 || cy - SIDE_PATCH < 0 || cx + SIDE_PATCH >= info.width || cy + SIDE_PATCH >= info.height) continue;
-            for (let y = cy - SIDE_PATCH; y <= cy + SIDE_PATCH; y++) for (let x = cx - SIDE_PATCH; x <= cx + SIDE_PATCH; x++) {
-                const c = rgbAt(data, info.width, x, y);
-                for (let k = 0; k < 3; k++) picked[k].push(c[k]);
-            }
+            const h = p.base - p.top, w = h * OBSTACLE_BOX_HALF_WIDTH;
+            for (let y = Math.max(0, Math.round(p.top)); y <= Math.min(info.height - 1, Math.round(p.base)); y++)
+                for (let x = Math.max(0, Math.round(p.x - w)); x <= Math.min(info.width - 1, Math.round(p.x + w)); x++) inBox[y * info.width + x] = 1;
+        }
+        for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+            if (!inBox[y * info.width + x]) continue;
+            const c = rgbAt(data, info.width, x, y), b = rgbAt(bare.data, info.width, x, y);
+            if (Math.abs(c[0] - b[0]) + Math.abs(c[1] - b[1]) + Math.abs(c[2] - b[2]) <= OBSTACLE_MASK_DIFF) continue;
+            for (let k = 0; k < 3; k++) picked[k].push(c[k]);
         }
         if (picked[0].length < OBSTACLE_MIN_PX) {
             failures.push(`${biome}: obstacle sample ${picked[0].length} px from ${points.length} obstacles (< ${OBSTACLE_MIN_PX})`);
