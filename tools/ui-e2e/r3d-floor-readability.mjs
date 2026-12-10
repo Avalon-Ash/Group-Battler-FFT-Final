@@ -25,7 +25,7 @@ const R3D = arg('--r3d', '1');
 /** --only red|grid 只跑一項（調參時省時間；驗收跑全部） */
 const ONLY = arg('--only', '');
 
-/** 紅格對下方崖面的亮度差下限（0～255；使用者 2026-12-10 定 15。暫定：錨定到 13_as 量到 −5，待上層主席定，開案書 floor-material §8.6） */
+/** 紅格對下方崖面的亮度差下限（0～255；使用者 2026-12-10 定 15，上層主席同日定案在這把尺上；亮度只當安全網，13_as 量到 −5 是靠色相與外框分開，開案書 floor-material §8.6） */
 const RED_MIN_DELTA = 15;
 /** 預警格的脈動週期約 1.26 秒（R3D_WARNING_LOOK.FREQ 5）：隔 PULSE_STEP_MS 拍 PULSE_SHOTS 張，涵蓋一整個週期，取最暗那張 */
 const PULSE_SHOTS = 6;
