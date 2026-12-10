@@ -237,7 +237,7 @@ export const R3D_PAINT = {
 /**
  * 地板材質（地板材質美術輪，docs/plans/floor-material.md）：一個地形一列，沒有列＝這個地形不畫（著色器早退，畫面和改前一樣）。
  * 不放進群系表 R3D_BIOMES：那張表的雜湊守著 2.5D 對齊色表（data/terrain/biomePaletteHash），這裡只是 3D 頂面的材質。
- * ?floor=0 整組關掉（拍「現行」對照、之後重取色表都用它）。形狀參數在 R3D_PAINT。
+ * ?floor=0 整組關掉（重取色表用）。12-10 起沙漠、冰原、虛空有幾項改在群系表，?floor=0 不等於上線版，拍「現行」對照要用 main。形狀參數在 R3D_PAINT。
  */
 export interface R3dFloorMaterial {
     /**
