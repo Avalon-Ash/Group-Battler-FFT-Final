@@ -363,6 +363,23 @@ export const R3D_FLOOR_MATERIAL = {
                 CAP_SHADOW: [0.3, 0.08],
             },
         },
+        // 熔岩（floor-material §12）：頂面是冷卻的岩殼，板子放大到跨格（群系表 patScale），色塊分出黑殼與暖殼兩種大形；
+        // 斷面是玄武岩層，越往下越暖（受熔岩烤），柱感照冰原的低值
+        MAGMA: {
+            PAINT_SHADE: 0x302a30, PAINT_LIGHT: 0x5e4c48, PAINT_AMP: 1, PAINT_SCALE: 0.22, LEAF_AMP: 0, TEETH: [0.15, 4],
+            SIDE: {
+                SOIL: [0x5c4844, 0x4e3a36, 0x5c3426],
+                SIDE_FLOOR: 0x2a1a1c,
+                ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.08, LIP_SOFT: 0.012, LIP_WOBBLE: 0.04, LIP_STRENGTH: 1 },
+                BAND: [0.2, 0.32, 0.35, 0.15],
+                GROOVE: [0.2, 3],
+                CORNER: [0.15, 0.2],
+                COLUMN_JITTER: 0.03,
+                FACE: 0.35,
+                MASS: [0.4, 0.3, 0.4],
+                CAP_SHADOW: [0.3, 0.08],
+            },
+        },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dFloorMaterial>>>,
 } as const;
 
@@ -1442,7 +1459,8 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         fogColor: 0x140e1c, fogFar: 0.5,
         exposure: 1.25,
         tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
-        tilePattern: 0xa8603e, patScale: 1.3, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
+        // patScale 1.3→0.7（12-10 熔岩包）：岩殼板放大到跨格，不再每格一套小板（floor-material §12）
+        tilePattern: 0xa8603e, patScale: 0.7, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xa49c9c, rimGlow: 0.4,
         topJitter: 0.02,
         sideFloor: 0x2a1a20, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x6e260a, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
