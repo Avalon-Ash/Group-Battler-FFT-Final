@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-- **下一條線**：解耦小包（中心點、地被選圖，使用者 12-10 同意），之後美術輪（熔池第二版、2.5D 熔岩頂面、沙漠岩柱影子）。做法在 [待辦](TODO.md#下一條線解耦小包12-10-使用者排序)。守位修正 12-11 已合併：守位英雄會走是恐懼與擊退，不是 HOLD 的 bug，引擎沒改、`tests/PlayerStance.test.ts` 加 24 場不變式。
+- **下一條線**：美術輪（熔池第二版、2.5D 熔岩頂面、沙漠岩柱影子，順帶森林疊白與影子邊緣），做法在 [待辦](TODO.md#下一條線美術輪12-10-使用者排序)。12-11 已合併：守位修正（不是 HOLD 的 bug，是恐懼與擊退；測試加不變式）、解耦小包（`FIELD_CENTER`、`DecorPlacement`，保真 0 差異；第四份 3D 群落選圖記待辦）。使用者 12-11 睡前授權主席處理後續含合併與 push。
 - **位置**：主資料夾在 `main`（`feat/floor-material` 已快轉進 `main` 並刪除，遠端本來就沒有；12-10 push）。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
 - **這一棒做的（使用者 12-09 卡片）**：
   - last-mile P1（整幀保色相 `hueCurve`，蓋過 FX COLOR）、P2 鏡頭拉近、P5 移軸、P6 飄落、P7 網點預設開（`ecde7bff`，ADR 0050）。3D 像素檢查接 `R3D_EXTRAS_OFF`。
