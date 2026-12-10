@@ -30,7 +30,7 @@
 ## 1. 現況
 
 - **`main`**：12-09 合併 3D 線（`538366ea`），同日再合併雙管線線（`3015fd3c`）並 push。2.5D 保真基準 0 差異、沒有重錄。
-- **部署**：Cloud Run `tactical-os-00028-rqc`（`49a10b57`，12-10），`https://tactical-os-450392589080.asia-east1.run.app`，預設 3D，`?r3d=0` 看 2.5D。GitHub Pages 同一版（`ef599b4a` 修 CI 的 ADR 檢查後）。2.5D 預設對齊版，`?r3d=0&align25=0` 看舊外觀。
+- **部署**：Cloud Run `tactical-os-00029-vwp`（`c50714a8` 地板材質線，12-10），`https://tactical-os-450392589080.asia-east1.run.app`，預設 3D，`?r3d=0` 看 2.5D。GitHub Pages 同一版。2.5D 預設對齊版，`?r3d=0&align25=0` 看舊外觀。
 - **3D 的去留（使用者 12-05、12-09）**：
   - 12-05：整體偏好 Pages 上的 2D，也比較穩。
   - 12-09：決定 3D 預設開，2.5D 對齊 3D 的植被、氛圍與群島，兩者用開關切換；丙方案不做。
