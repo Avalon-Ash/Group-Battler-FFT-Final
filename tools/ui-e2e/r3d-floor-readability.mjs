@@ -1,7 +1,7 @@
 // ╔══════════════════════════════════════════════════════════════╗
 // ║ r3d-floor-readability：地板材質的可讀性量尺（開案書 floor-material §3）║
 // ║  1. 紅色縮圈預警格對它正下方崖面的亮度差（脈動最暗的一刻）≥ 門檻。   ║
-// ║  2. 安靜地面上格線對兩側頂面的亮度差 ≥ 固定參考（GRID_MIN_DELTA）。   ║
+// ║  2. 安靜地面上格線對兩側頂面的亮度差 ≥ 依地形的下限（GRID_MIN_DELTA）。 ║
 // ║  格子位置從引擎狀態算（gridCache.tileList、warningTiles、地形高度），║
 // ║  不靠顏色遮罩（紅花、紅色浮字不會被當成紅格）。                    ║
 // ║  用法：node tools/ui-e2e/r3d-floor-readability.mjs [--scene FOREST]  ║
@@ -34,10 +34,15 @@ const PULSE_STEP_MS = 230;
  *  崖面取前緣往下 1.1h～2.6h（跳過頂緣倒角與草皮唇，落在條紋崖面） */
 const BOX = { CELL_X: 0.8, CELL_Y: 0.5, DEEP: [1.1, 2.6] };
 /**
- * 格線對兩側頂面的亮度差下限：限制 #7（拿掉逐格壓暗）之前，同一取樣量 ?floor=0（現行 3D）兩次得 32.5、34.5，
- * 同設定連跑的差約 2.4 → 取低的那次減去雜訊。這是固定參考值，不再每次跟 floor=0 比（#7 會讓 floor=0 自己也變）
+ * 格線對兩側頂面的亮度差下限，依地形各自定（上層主席 2026-12-10 裁定，開案書 floor-material §3）：
+ * 不低於「該地形上線版 − 連跑雜訊」，最高 GRID_CAP（森林定的 30：上線版高於它的地形，新版到 30 就夠讀，不要求追平）。
+ * 上線版＝main 396bfcb3 用這把尺量的值（森林取 #7 之前 ?floor=0 兩次的低值 32.5）；雜訊＝森林同設定連跑的差 2.4。
+ * 動到上線版的格線時重量這張表。
  */
-const GRID_MIN_DELTA = 30;
+const GRID_SHIPPED = { FOREST: 32.5, DESERT: 25.0, ICE: 58.0, MAGMA: 16.5, VOID: 8.6 };
+const GRID_NOISE = 2.4;
+const GRID_CAP = 30;
+const GRID_MIN_DELTA = Math.min(GRID_CAP, (GRID_SHIPPED[SCENE] ?? GRID_CAP + GRID_NOISE) - GRID_NOISE);
 /** 前方鄰格要比它低多少（以 h 為單位）才算底下有崖面 */
 const DROP_MIN = 1.2;
 const LINE = { HALF: 1, SIDE_FROM: 4, SIDE_TO: 7, ALONG: 5 };
@@ -182,9 +187,9 @@ try {
     const g = await openAt(browser, port, GRID_TICK, EXTRA);
     const grid = gridContrast(await shot(g.page), g.geo);
     await g.ctx.close();
-    console.log(`[floor-readability] ${SCENE} r3d=${R3D} tick ${GRID_TICK}: grid line vs top ${grid.delta.toFixed(1)} (${grid.n} edges; line ${grid.line.toFixed(1)}, top ${grid.side.toFixed(1)}) min ${GRID_MIN_DELTA}`);
+    console.log(`[floor-readability] ${SCENE} r3d=${R3D} tick ${GRID_TICK}: grid line vs top ${grid.delta.toFixed(1)} (${grid.n} edges; line ${grid.line.toFixed(1)}, top ${grid.side.toFixed(1)}) min ${GRID_MIN_DELTA.toFixed(1)}`);
     if (!(grid.n > 0)) failures.push('PREMISE: no quiet flat edge in view');
-    else if (!(grid.delta >= GRID_MIN_DELTA)) failures.push(`grid line contrast ${grid.delta.toFixed(1)} < ${GRID_MIN_DELTA}`);
+    else if (!(grid.delta >= GRID_MIN_DELTA)) failures.push(`grid line contrast ${grid.delta.toFixed(1)} < ${GRID_MIN_DELTA.toFixed(1)}`);
     }
 } finally {
     await browser.close();
