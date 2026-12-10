@@ -242,6 +242,7 @@ uniform float uSeamRimFrom;
 uniform float uRimCoverFade;
 uniform float uRimCoverFadeCenter;
 uniform vec3 uRimToTop;
+uniform float uRimDropFade;
 varying float vR3dCover;
 uniform vec3 uPatTint;
 uniform float uPatScale;
@@ -261,7 +262,7 @@ uniform vec3 uSoilTint;
 uniform vec4 uSoilBand;
 uniform vec2 uSoilGroove;
 uniform vec3 uSoilCorner;
-uniform vec3 uSoilFace;
+uniform vec4 uSoilFace;
 uniform vec3 uSoilMass;
 uniform vec2 uSoilCap;
 uniform vec4 uSoilCapColor;
@@ -279,6 +280,11 @@ uniform float uFrostSideDepth;
 uniform float uFrostScale;
 uniform vec2 uFrostRange;
 uniform vec3 uCrackGlow;
+uniform vec4 uMelt;
+uniform vec4 uMeltNet;
+uniform vec3 uMeltColor;
+uniform vec3 uMeltCrust;
+uniform float uMeltTime;
 uniform vec3 uTop2Tint;
 uniform float uTop2Cover;
 uniform float uTop2Scale;
@@ -358,9 +364,14 @@ void r3dAccumEdge(vec2 p, vec2 n, float d, float noiseShift, inout float frostLi
 }
 `;
 
+/** 熔池內的底色倍率（池內不畫色塊，表面壓暗，顏色主要靠熔體自發光） */
+const MELT_BASE = 0.35;
+
 const TOP_FRAGMENT = /* glsl */ `
 #include <color_fragment>
 float r3dCore = 0.0;
+float r3dMelt = 0.0;
+float r3dMeltNet = 0.0;
 {
     vec2 wp = vR3dPos.xz * uPatScale;
     // 依地形早退（uniform 分支，整個繪製呼叫走同一邊）：裂紋的 Voronoi 只在 uPatCells > 0 的地形算、
@@ -448,11 +459,34 @@ float r3dCore = 0.0;
         }
     }
 }
+// 熔池（R3dFloorMaterial.MELT；uMelt.x＝0 時整段不算）
+if (uMelt.x > 0.0) {
+    vec2 mq = vR3dPos.xz * uMelt.y;
+    float mf = r3dBlotch(mq + (vec2(r3dBlotch(mq * 1.9 + 2.7), r3dBlotch(mq * 1.9 + 9.1)) - 0.5) * 0.7);
+    float msoft = max(0.015, fwidth(mf));
+    float cut = 1.0 - uMelt.x - 0.25;
+    r3dMelt = smoothstep(cut - msoft, cut + msoft, mf);
+    float crust = smoothstep(cut - uMeltCrust.x - msoft, cut - uMeltCrust.x + msoft, mf) * (1.0 - r3dMelt);
+    diffuseColor.rgb *= 1.0 - crust * uMeltCrust.y;
+    if (r3dMelt > 0.0) {
+        vec2 np = vR3dPos.xz * uMeltNet.x;
+        float t = uMeltTime * uMeltNet.z * uMeltNet.x;
+        float d = min(r3dCrackDist(np + vec2(t, 0.37 * t)), r3dCrackDist(np * 1.31 + vec2(-0.61 * t, t) + 7.3));
+        r3dMeltNet = (1.0 - smoothstep(0.0, uMeltNet.y + fwidth(d), d)) * r3dMelt;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uMeltCrust.z, r3dMelt);
+        r3dCore *= 1.0 - r3dMelt;
+    }
+}
 `;
 
 const TOP_EMISSIVE = /* glsl */ `
 #include <emissivemap_fragment>
 totalEmissiveRadiance += uCrackGlow * r3dCore * vR3dMeta.w;
+if (r3dMelt > 0.0) {
+    // 熔體：池心自發光＋亮網；菲涅爾只在池內（法線是平的，朝上）
+    float fres = pow(1.0 - clamp(dot(vec3(0.0, 1.0, 0.0), normalize(cameraPosition - vR3dPos)), 0.0, 1.0), 3.0);
+    totalEmissiveRadiance += uMeltColor * (r3dMelt * uMelt.z * (1.0 + fres * uMelt.w) + r3dMeltNet * uMeltNet.w) * vR3dMeta.w;
+}
 totalEmissiveRadiance *= r3dGlowFall(vR3dPos);
 `;
 
@@ -548,7 +582,10 @@ if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
         float groove = smoothstep(0.66, 0.74, r3dValueNoise(vR3dPos.xz * uSoilGroove.y + vec2(0.0, vR3dPos.y * 0.6)));
         float corner = 1.0 - smoothstep(0.0, uSoilCorner.y, r3dToCorner);
         tone *= 1.0 + (r3dHash(vR3dTile.xy * 71.3 + 5.1) - 0.5) * 2.0 * uSoilCorner.z;
-        tone *= 1.0 + uSoilFace.z * dot(r3dFaceN, uSoilFace.xy);
+        // 面光的法線往島的徑向拉（R3dSoilSide.FACE_ROUND）：相鄰兩面不再一亮一暗，整座島讀成一大塊受光的形，不是一根根柱子
+        vec2 r3dRad = vR3dPos.xz - uGlowFall.xy;
+        vec2 r3dLitN = dot(r3dRad, r3dRad) > 1e-6 ? normalize(mix(r3dFaceN, normalize(r3dRad), uSoilFace.w)) : r3dFaceN;
+        tone *= 1.0 + uSoilFace.z * dot(r3dLitN, uSoilFace.xy);
         diffuseColor.rgb *= tone * (1.0 - line * uSoilBand.z) * (1.0 - groove * uSoilGroove.x) * (1.0 - corner * uSoilCorner.x);
     }
     float frostBand = uFrostSide * (1.0 - smoothstep(0.0, uFrostSideDepth, vR3dMeta.x));
@@ -627,6 +664,10 @@ if (uCliffAo > 0.0 && vR3dLocal.w < -uDropMin) {
     r3dSeam *= 1.0 - riseAmt * uCliffAo;
 }
 diffuseColor.rgb *= r3dSeam;
+// 崖邊（朝外是落差）的倒角往頂面色靠（R3dFloorMaterial.RIM_DROP_FADE）：島緣那條亮邊不再讀成一圈白頂緣；格間的格線不動
+if (uRimDropFade > 0.0 && vR3dLocal.w > uDropMin) {
+    diffuseColor.rgb *= mix(vec3(1.0), uRimToTop, smoothstep(uDropMin, uDropFull, vR3dLocal.w) * uRimDropFade);
+}
 `;
 
 /** 草甸格的倒角：法線往世界正上方拉（受光的亮邊和格內一樣亮）；底色往頂面色靠、自發光淡掉見 RIM_FRAGMENT／RIM_EMISSIVE（草量 × RIM_FADE） */
@@ -664,6 +705,7 @@ interface TileUniforms {
     uRimCoverFadeCenter: Uniform<number>;
     /** 頂面色 ÷ 倒角色（草甸格的倒角往頂面色靠） */
     uRimToTop: Uniform<Color>;
+    uRimDropFade: Uniform<number>;
     uPatTint: Uniform<Color>;
     uPatScale: Uniform<number>;
     uPatAmp: Uniform<number>;
@@ -682,7 +724,7 @@ interface TileUniforms {
     uSoilBand: Uniform<Vector4>;
     uSoilGroove: Uniform<Vector2>;
     uSoilCorner: Uniform<Vector3>;
-    uSoilFace: Uniform<Vector3>;
+    uSoilFace: Uniform<Vector4>;
     uSoilMass: Uniform<Vector3>;
     uSoilCap: Uniform<Vector2>;
     uSoilCapColor: Uniform<Vector4>;
@@ -706,6 +748,11 @@ interface TileUniforms {
     uFrostScale: Uniform<number>;
     uFrostRange: Uniform<readonly number[]>;
     uCrackGlow: Uniform<Color>;
+    uMelt: Uniform<Vector4>;
+    uMeltNet: Uniform<Vector4>;
+    uMeltColor: Uniform<Color>;
+    uMeltCrust: Uniform<Vector3>;
+    uMeltTime: Uniform<number>;
     uTop2Tint: Uniform<Color>;
     uTop2Cover: Uniform<number>;
     uTop2Scale: Uniform<number>;
@@ -800,6 +847,7 @@ export class TerrainShading {
             uRimCoverFade: { value: R3D_GROUND_COVER.RIM_FADE },
             uRimCoverFadeCenter: { value: R3D_GROUND_COVER.RIM_FADE_CENTER },
             uRimToTop: { value: new Color(1, 1, 1) },
+            uRimDropFade: { value: 0 },
             uZoneJoint: { value: new Vector4(1, 1, 0, 0) },
             uZoneShade: { value: new Vector4() },
             uZoneLip: { value: new Vector4() },
@@ -809,7 +857,7 @@ export class TerrainShading {
             uSoilBand: { value: new Vector4() },
             uSoilGroove: { value: new Vector2() },
             uSoilCorner: { value: new Vector3(0, 1, 0) },
-            uSoilFace: { value: new Vector3(0, 0, 0) },
+            uSoilFace: { value: new Vector4(0, 0, 0, 0) },
             uSoilMass: { value: new Vector3(0, 0, 0) },
             uSoilCap: { value: new Vector2(0, 0) },
             uSoilCapColor: { value: new Vector4(0, 0, 0, 0) },
@@ -842,6 +890,11 @@ export class TerrainShading {
             uFrostScale: { value: R3D_TILE.FROST_PATCH_SCALE },
             uFrostRange: { value: [R3D_TILE.FROST_PATCH_FROM, R3D_TILE.FROST_PATCH_TO] },
             uCrackGlow: { value: new Color(0, 0, 0) },
+            uMelt: { value: new Vector4(0, 1, 0, 0) },
+            uMeltNet: { value: new Vector4(1, 0, 0, 0) },
+            uMeltColor: { value: new Color(0, 0, 0) },
+            uMeltCrust: { value: new Vector3(0, 0, 1) },
+            uMeltTime: { value: 0 },
             uCrackCore: { value: R3D_TILE.CRACK_CORE_RATIO },
             uTop2Tint: { value: new Color(1, 1, 1) },
             uTop2Cover: { value: 0 },
@@ -919,6 +972,11 @@ export class TerrainShading {
         this.uniforms.uScorchCount.value = texture ? scorch.count : 0;
     }
 
+    /** 熔池的時間（戰鬥秒數，暫停不動；TerrainMesh.setCoverTime 同一個來源） */
+    public setMeltTime(battleTime: number): void {
+        this.uniforms.uMeltTime.value = battleTime;
+    }
+
     /** 光的氣氛檔位（建構後設一次；保底光色的倍率在下一次 setLook 生效） */
     public setMood(mood: R3dLightMood): void {
         this.mood = mood;
@@ -958,6 +1016,13 @@ export class TerrainShading {
         u.uPaintScale.value = floor?.PAINT_SCALE ?? 1;
         u.uLeafAmp.value = floor?.LEAF_AMP ?? 0;
         u.uDirt.value.set(floor?.DIRT?.[1] ?? 0, floor?.DIRT?.[2] ?? 1);
+        u.uRimDropFade.value = floor?.RIM_DROP_FADE ?? 0;
+        const melt = floor?.MELT;
+        u.uMelt.value.set(melt?.COVER ?? 0, melt?.FREQ ?? 1, melt?.GLOW ?? 0, melt?.FRESNEL ?? 0);
+        u.uMeltNet.value.set(melt?.NET_FREQ ?? 1, melt?.NET_WIDTH ?? 0, melt?.NET_SPEED ?? 0, (melt?.GLOW ?? 0) * (melt?.NET_GAIN ?? 0));
+        u.uMeltColor.value.set(melt?.COLOR ?? 0);
+        // 池內的底色：熔體表面不畫色塊（往熔體色拉的底色倍率；池內顏色主要靠自發光）
+        u.uMeltCrust.value.set(melt?.CRUST_WIDTH ?? 0, melt?.CRUST_DARK ?? 0, MELT_BASE);
         u.uZoneTeeth.value.set(floor?.TEETH[0] ?? 0, floor?.TEETH[1] ?? 0);
         const band = floor?.SIDE?.BAND;
         u.uSoilBand.value.set(band?.[0] ?? 0, band?.[1] ?? 1, band?.[2] ?? 0, band?.[3] ?? 0);
@@ -967,7 +1032,7 @@ export class TerrainShading {
         // 面光順著主光的水平方向：受光那面亮、背光那面暗（R3D_LIGHT_DIR 是場景座標，地塊局部平面同軸）
         const [sunX, , sunZ] = R3D_LIGHT_DIR.SUN;
         const sunLen = Math.hypot(sunX, sunZ);
-        u.uSoilFace.value.set(sunX / sunLen, sunZ / sunLen, face ?? 0);
+        u.uSoilFace.value.set(sunX / sunLen, sunZ / sunLen, face ?? 0, floor?.SIDE?.FACE_ROUND ?? 0);
         const mass = floor?.SIDE?.MASS;
         u.uSoilMass.value.set(mass?.[0] ?? 0, mass?.[1] ?? 1, mass?.[2] ?? 0);
         const cap = floor?.SIDE?.CAP_SHADOW;

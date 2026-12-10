@@ -363,6 +363,7 @@ export class TerrainMesh {
     /** 地被層風搖的時間（戰鬥秒數，暫停時不動） */
     public setCoverTime(battleTime: number): void {
         this.coverTime = battleTime;
+        this.shading.setMeltTime(battleTime);
     }
 
     /** 暖機期間放一個佔位實例，地被層的材質在開門前就編好（模型沒到或開場地形沒登記也一樣） */

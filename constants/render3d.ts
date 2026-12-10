@@ -259,6 +259,37 @@ export interface R3dFloorMaterial {
      * 空地內不畫色塊與葉；空地比草地亮，頂面平均會跟著變（亮度預算照 r3d:shots 量）。
      */
     DIRT?: readonly [number, number, number];
+    /**
+     * 崖邊倒角往頂面色靠的比例（0～1；不寫＝0）：倒角在朝外是落差的那一邊讀成一圈白頂緣（五地形盲評共同意見，開案書 §14）。
+     * 只動崖邊，格與格之間的格線不變（格線下限照 r3d:floor-readability 量）
+     */
+    RIM_DROP_FADE?: number;
+    /** 熔池（液面，不透明；不寫＝沒有）：開案書 floor-material §13 */
+    MELT?: R3dMelt;
+}
+
+/**
+ * 熔池（頂面著色器的液面模式，不加繪製、不做半透明；開案書 floor-material §13）：
+ * 跨格的低頻斑當池，池內換成熔體色並自發光，池邊一圈暗殼；池內兩層錯向漂移的 Voronoi 邊取 min 做亮網（假焦散），
+ * 菲涅爾只加在池內的高光。時間是戰鬥秒數（暫停不動）。
+ */
+export interface R3dMelt {
+    /** 覆蓋比例（0～1）與斑塊頻率（每場景單位） */
+    COVER: number;
+    FREQ: number;
+    /** 熔體自發光的顏色與強度（池心）；亮網再加 NET_GAIN 倍 */
+    COLOR: number;
+    GLOW: number;
+    NET_GAIN: number;
+    /** 亮網的 Voronoi 頻率（每場景單位）、線寬（Voronoi 邊距）、漂移速度（場景單位／秒） */
+    NET_FREQ: number;
+    NET_WIDTH: number;
+    NET_SPEED: number;
+    /** 池邊暗殼：寬度（斑塊值）與壓暗量（0～1） */
+    CRUST_WIDTH: number;
+    CRUST_DARK: number;
+    /** 菲涅爾高光（pow(1 − n·v, 3)）的強度 */
+    FRESNEL: number;
 }
 
 /**
@@ -283,6 +314,11 @@ export interface R3dSoilSide {
     /** 畫上去的面光強度：側面朝主光水平方向（R3D_LIGHT_DIR.SUN）的亮、背向的暗；土崖底色把明暗拉平後，靠它補回受光比，一根根柱子才分得開 */
     FACE?: number;
     /**
+     * 面光的法線往島的徑向（戰場中心往外）拉多少（0～1；不寫＝0）：相鄰兩面不再一亮一暗。
+     * 五地形盲評共同意見「斷面讀成一根根六角柱」（開案書 floor-material §14）
+     */
+    FACE_ROUND?: number;
+    /**
      * 跨柱的大塊侵蝕與不等距土層：[暗斑壓暗量 0～1, 頻率（每世界長度）, 拿掉層界線的比例 0～1]。
      * 第四版盲評：崖面太規則、像直條或磚排（開案書 floor-material §8.6）
      */
@@ -299,15 +335,17 @@ export const R3D_FLOOR_MATERIAL = {
         FOREST: {
             PAINT_SHADE: 0x33443a, PAINT_LIGHT: 0x647845, PAINT_AMP: 1, PAINT_SCALE: 0.4, LEAF_AMP: 1, TEETH: [0.7, 3],
             DIRT: [0x7c7050, 0.28, 0.12],
+            RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x9a7458, 0x9a6c4e, 0x946448],
-                SIDE_FLOOR: 0x3e2f22,
-                ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.3, LIP_SOFT: 0.012, LIP_WOBBLE: 0.08, LIP_STRENGTH: 1 },
+                SIDE_FLOOR: 0x4a3828,
+                ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.18, LIP_SOFT: 0.012, LIP_WOBBLE: 0.08, LIP_STRENGTH: 1 },
                 BAND: [0.26, 0.3, 0.45, 0.22],
                 GROOVE: [0.2, 4],
-                CORNER: [0.5, 0.2],
-                COLUMN_JITTER: 0.14,
-                FACE: 0.45,
+                CORNER: [0.2, 0.2],
+                COLUMN_JITTER: 0.05,
+                FACE: 0.4,
+                FACE_ROUND: 0.6,
                 MASS: [0.35, 0.45, 0.4],
                 CAP_SHADOW: [0.5, 0.12],
                 CAP_COLOR: [0x5e7a34, 0.7],
@@ -317,15 +355,17 @@ export const R3D_FLOOR_MATERIAL = {
         // 崖色往黃赭拉（色相離預警格的紅遠一點）；頂緣的沙殼沿用群系表的 frostSide，不另設帽色
         DESERT: {
             PAINT_SHADE: 0x56503e, PAINT_LIGHT: 0x88805c, PAINT_AMP: 1, PAINT_SCALE: 0.25, LEAF_AMP: 0, TEETH: [0.25, 4],
+            RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x988056, 0x92724e, 0x84664c],
-                SIDE_FLOOR: 0x3e3022,
+                SIDE_FLOOR: 0x4a3a29,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.15, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
                 BAND: [0.2, 0.32, 0.35, 0.16],
                 GROOVE: [0.12, 3],
-                CORNER: [0.4, 0.2],
-                COLUMN_JITTER: 0.1,
+                CORNER: [0.2, 0.2],
+                COLUMN_JITTER: 0.05,
                 FACE: 0.3,
+                FACE_ROUND: 0.6,
                 MASS: [0.3, 0.4, 0.3],
                 CAP_SHADOW: [0.35, 0.08],
             },
@@ -333,9 +373,10 @@ export const R3D_FLOOR_MATERIAL = {
         // 冰原（floor-material §11）：頂面是大片霜面（亮）與藍冰（暗），裂紋降成輔助；斷面是灰藍的冰岩層，頂緣白霜沿用群系表 frostSide
         ICE: {
             PAINT_SHADE: 0x3a4a70, PAINT_LIGHT: 0x8090b8, PAINT_AMP: 1, PAINT_SCALE: 0.25, LEAF_AMP: 0, TEETH: [0.6, 5],
+            RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x7088b4, 0x5e78a6, 0x4c628c],
-                SIDE_FLOOR: 0x2a3650,
+                SIDE_FLOOR: 0x324160,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.12, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
                 BAND: [0.15, 0.36, 0.25, 0.2],
                 GROOVE: [0.15, 3],
@@ -343,23 +384,26 @@ export const R3D_FLOOR_MATERIAL = {
                 CORNER: [0.15, 0.2],
                 COLUMN_JITTER: 0.03,
                 FACE: 0.35,
+                FACE_ROUND: 0.6,
                 MASS: [0.4, 0.3, 0.4],
                 CAP_SHADOW: [0.3, 0.08],
             },
         },
         // 虛空（floor-material §11）：頂面是刻紋石板，大形交給色塊、石板圖樣降一階（v6 否決：反差蓋過字）；斷面是紫黑的岩層，柱感壓低（冰原盲評的教訓）
         VOID: {
-            PAINT_SHADE: 0x2e2c5a, PAINT_LIGHT: 0x8a80b8, PAINT_AMP: 1, PAINT_SCALE: 0.18, LEAF_AMP: 0, TEETH: [0.15, 4],
+            PAINT_SHADE: 0x2e2c5a, PAINT_LIGHT: 0x6e6898, PAINT_AMP: 1, PAINT_SCALE: 0.18, LEAF_AMP: 0, TEETH: [0.15, 4],
             DIRT: [0x6e6c90, 0.12, 0.1],
+            RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x8a78b8, 0x76649e, 0x5c4c80],
-                SIDE_FLOOR: 0x262240,
+                SIDE_FLOOR: 0x2e294d,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.1, LIP_SOFT: 0.012, LIP_WOBBLE: 0.04, LIP_STRENGTH: 1 },
                 BAND: [0.22, 0.4, 0.3, 0.2],
                 GROOVE: [0.2, 3],
                 CORNER: [0.1, 0.2],
                 COLUMN_JITTER: 0.02,
                 FACE: 0.45,
+                FACE_ROUND: 0.6,
                 MASS: [0.45, 0.25, 0.5],
                 CAP_SHADOW: [0.3, 0.08],
             },
@@ -368,15 +412,18 @@ export const R3D_FLOOR_MATERIAL = {
         // 斷面是玄武岩層，越往下越暖（受熔岩烤），柱感照冰原的低值
         MAGMA: {
             PAINT_SHADE: 0x302a30, PAINT_LIGHT: 0x5e4c48, PAINT_AMP: 1, PAINT_SCALE: 0.22, LEAF_AMP: 0, TEETH: [0.15, 4],
+            MELT: { COVER: 0.1, FREQ: 0.16, COLOR: 0xe04a18, GLOW: 0.2, NET_GAIN: 3.5, NET_FREQ: 0.9, NET_WIDTH: 0.05, NET_SPEED: 0.12, CRUST_WIDTH: 0.06, CRUST_DARK: 0.55, FRESNEL: 0.35 },
+            RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x5c4844, 0x4e3a36, 0x5c3426],
-                SIDE_FLOOR: 0x2a1a1c,
+                SIDE_FLOOR: 0x321f22,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.08, LIP_SOFT: 0.012, LIP_WOBBLE: 0.04, LIP_STRENGTH: 1 },
                 BAND: [0.2, 0.32, 0.35, 0.15],
                 GROOVE: [0.2, 3],
                 CORNER: [0.15, 0.2],
                 COLUMN_JITTER: 0.03,
                 FACE: 0.35,
+                FACE_ROUND: 0.6,
                 MASS: [0.4, 0.3, 0.4],
                 CAP_SHADOW: [0.3, 0.08],
             },
