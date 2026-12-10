@@ -43,7 +43,7 @@
 - **已知紅（不擋）**：
   - `r3d:shots`（12-09 起釘 `tonecurve=0`）：冰原、熔岩影子邊緣與熔岩側面受光比時紅時過，同一版連跑會變（最後一次全過，熔岩比 2.01）；來源沒查。
   - `r3d:capture-check`：合併前就紅。
-  - 繪製次數（`r3d:bench-gate`，門檻 u20 90／u40 140 沒放寬，等上層主席判）：fxTone 預設開後中位 u20 161→217、u40 152→227、u40ult 153→244（量於 hueCurve 預設開之前；hueCurve 開著時不畫特效權重那一次，要重量）。
+  - 繪製次數（`r3d:bench-gate`，門檻 u20 90／u40 140；ADR 0052 起只當警示，判紅看內顯那一趟的每幀）：fxTone 預設開後中位 u20 161→217、u40 152→227、u40ult 153→244（量於 hueCurve 預設開之前；hueCurve 開著時不畫特效權重那一次，要重量）。
   - `r3d:fxtone-check` 彩度：保色相彩度只往 2D 靠 0.013（P1 停下條件沒過）；使用者仍決定預設開。
   - `r3d:fxtone-check` 凍結幀不穩：藏橋後仍有一小塊（約一隻單位大小，沙漠左上仙人掌旁）每幀不同，約 800 px，來源未查；2D 參考頁已釘 `r3d=0`、3D 釘 `light=0`（12-09）。
   - 滿載偶發失敗、單獨跑過：`CoreAnchor`、`AgentRunner`（Windows 時序）、`SetDress`、`StatusResume`。`e2e:ui` touchmove 警告（11-29 起）。
