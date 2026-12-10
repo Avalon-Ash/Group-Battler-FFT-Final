@@ -4,6 +4,31 @@ import { Team, Role } from '../types';
 import { HexUtils } from '../engine/utils';
 import { PHYSICS } from '../constants';
 
+/** 找候選格的範圍（格）：從偏好格往外搜，夠涵蓋隨機地圖的中央區 */
+const SPAWN_SEARCH_RADIUS = 4;
+
+/**
+ * 在偏好格附近放一隻存活的戰士，讓兩方都有人、比賽不會在測試中途結束。
+ * 地圖是隨機生成的，偏好格可能是障礙物或不存在（CI 曾因藍方生成失敗→比賽結束→死者沒移除而偶發紅），
+ * 所以照距離往外找第一個放得下的格；放不下就是前提失敗。
+ */
+function spawnCombatant(engine: GameEngine, team: Team, prefer: { q: number; r: number }, avoid: readonly { q: number; r: number }[]) {
+    const candidates: { q: number; r: number }[] = [];
+    for (let q = -SPAWN_SEARCH_RADIUS; q <= SPAWN_SEARCH_RADIUS; q++) {
+        for (let r = -SPAWN_SEARCH_RADIUS; r <= SPAWN_SEARCH_RADIUS; r++) {
+            const hex = { q: prefer.q + q, r: prefer.r + r };
+            if (avoid.some((h) => HexUtils.dist(h, hex) <= 1)) continue;
+            candidates.push(hex);
+        }
+    }
+    candidates.sort((x, y) => HexUtils.dist(x, prefer) - HexUtils.dist(y, prefer));
+    for (const hex of candidates) {
+        const unit = engine.agentManager.addAgent(engine, team, hex.q, hex.r, 100, Role.WARRIOR);
+        if (unit) return unit;
+    }
+    throw new Error(`前提：${team} 方在 (${prefer.q},${prefer.r}) 附近找不到可生成的格`);
+}
+
 describe('RingOutDeath (Task B1: Unified Ring-Out Death & Residual Cleanup)', () => {
     let engine: GameEngine;
 
@@ -19,8 +44,8 @@ describe('RingOutDeath (Task B1: Unified Ring-Out Death & Residual Cleanup)', ()
     it('kills unit on collapsing tile, unregisters from map, and removes from engine.agents within DEATH_ANIM_DURATION', () => {
         engine.play();
         // Spawn active combatants on safe tiles so the match continues running
-        engine.agentManager.addAgent(engine, Team.BLUE, 2, 2, 100, Role.WARRIOR);
-        engine.agentManager.addAgent(engine, Team.RED, -2, -2, 100, Role.WARRIOR);
+        spawnCombatant(engine, Team.BLUE, { q: 2, r: 2 }, [{ q: 0, r: 0 }]);
+        spawnCombatant(engine, Team.RED, { q: -2, r: -2 }, [{ q: 0, r: 0 }]);
 
         const agent = engine.agentManager.addAgent(engine, Team.BLUE, 0, 0, 100, Role.WARRIOR);
         expect(agent).not.toBeNull();
@@ -68,8 +93,8 @@ describe('RingOutDeath (Task B1: Unified Ring-Out Death & Residual Cleanup)', ()
 
     it('correctly handles banished agent when ground collapses', () => {
         engine.play();
-        engine.agentManager.addAgent(engine, Team.BLUE, 2, 2, 100, Role.WARRIOR);
-        engine.agentManager.addAgent(engine, Team.RED, -2, -2, 100, Role.WARRIOR);
+        spawnCombatant(engine, Team.BLUE, { q: 2, r: 2 }, [{ q: 1, r: 0 }]);
+        spawnCombatant(engine, Team.RED, { q: -2, r: -2 }, [{ q: 1, r: 0 }]);
 
         const agent = engine.agentManager.addAgent(engine, Team.RED, 1, 0, 100, Role.MAGE);
         expect(agent).not.toBeNull();
