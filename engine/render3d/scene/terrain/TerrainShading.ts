@@ -263,6 +263,9 @@ uniform vec4 uSoilBand;
 uniform vec2 uSoilGroove;
 uniform vec3 uSoilCorner;
 uniform vec3 uSoilFace;
+uniform vec3 uSoilMass;
+uniform vec2 uSoilCap;
+uniform vec4 uSoilCapColor;
 ${GLOW_FALL_GLSL}
 // 草甸格的格線淡化量（草量 × RIM_FADE；內圈換 RIM_FADE_CENTER）
 float r3dRimFade(vec3 p) { return vR3dCover * mix(uRimCoverFadeCenter, uRimCoverFade, r3dOuterT(p)); }
@@ -510,7 +513,14 @@ if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
         wob += uZoneTeeth.x * drip * drip * drip;
     }
     float lip = (1.0 - smoothstep(uZoneLip.x + wob - uZoneLip.y, uZoneLip.x + wob + uZoneLip.y, vR3dMeta.x)) * uZoneLip.w;
-    diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * diffuse * uSideToTop, lip);
+    // 草皮帽下緣的陰影（R3dSoilSide.CAP_SHADOW）：唇的下緣往下一段壓暗，帽子讀成往外懸
+    if (uSoilCap.x > 0.0) {
+        float under = vR3dMeta.x - (uZoneLip.x + wob);
+        diffuseColor.rgb *= 1.0 - uSoilCap.x * (1.0 - smoothstep(0.0, uSoilCap.y, under)) * step(0.0, under);
+    }
+    // 草皮帽的顏色（R3dSoilSide.CAP_COLOR）：唇從頂面色往苔綠拉，帽子才讀成草皮，不是頂面往下延的一條
+    vec3 lipCol = mix(vColor.rgb * diffuse * uSideToTop, uSoilCapColor.rgb * vR3dMeta.w, uSoilCapColor.w);
+    diffuseColor.rgb = mix(diffuseColor.rgb, lipCol, lip);
     r3dZoneJointAmt *= 1.0 - lip;
     r3dZoneGlowAmt *= 1.0 - lip;
 }
@@ -528,6 +538,14 @@ if (uZoneLip.w > 0.0 || uZoneShade.x > 0.0 || uZoneShade.y > 0.0) {
         float aaB = max(fwidth(sy), 0.0001);
         float tone = 1.0 + (r3dHash(vec2(layer, 7.7)) - 0.5) * 2.0 * uSoilBand.x;
         float line = 1.0 - smoothstep(0.0, aaB * 1.5 + 0.07, min(fy, 1.0 - fy));
+        // 層界線隨機拿掉一部分（R3dSoilSide.MASS 的第三項）：層厚不再等距
+        if (uSoilMass.z > 0.0) line *= step(uSoilMass.z, r3dHash(vec2(floor(sy + 0.5), 3.1)));
+        // 跨柱的大塊侵蝕（R3dSoilSide.MASS）：沿島外圍與高度的低頻斑，暗斑跨好幾根柱子
+        if (uSoilMass.x > 0.0) {
+            vec2 mq = vec2(vR3dPos.x - vR3dPos.z, vR3dPos.y * 1.6) * uSoilMass.y;
+            float m = r3dValueNoise(mq) * 0.65 + r3dValueNoise(mq * 2.3 + 4.1) * 0.35;
+            tone *= 1.0 - uSoilMass.x * smoothstep(0.45, 0.72, m);
+        }
         float groove = smoothstep(0.66, 0.74, r3dValueNoise(vR3dPos.xz * uSoilGroove.y + vec2(0.0, vR3dPos.y * 0.6)));
         float corner = 1.0 - smoothstep(0.0, uSoilCorner.y, r3dToCorner);
         tone *= 1.0 + (r3dHash(vR3dTile.xy * 71.3 + 5.1) - 0.5) * 2.0 * uSoilCorner.z;
@@ -677,6 +695,9 @@ interface TileUniforms {
     uSoilGroove: Uniform<Vector2>;
     uSoilCorner: Uniform<Vector3>;
     uSoilFace: Uniform<Vector3>;
+    uSoilMass: Uniform<Vector3>;
+    uSoilCap: Uniform<Vector2>;
+    uSoilCapColor: Uniform<Vector4>;
     uPaintShade: Uniform<Color>;
     uPaintLight: Uniform<Color>;
     uPaintAmp: Uniform<number>;
@@ -800,6 +821,9 @@ export class TerrainShading {
             uSoilGroove: { value: new Vector2() },
             uSoilCorner: { value: new Vector3(0, 1, 0) },
             uSoilFace: { value: new Vector3(0, 0, 0) },
+            uSoilMass: { value: new Vector3(0, 0, 0) },
+            uSoilCap: { value: new Vector2(0, 0) },
+            uSoilCapColor: { value: new Vector4(0, 0, 0, 0) },
             uPaintShade: { value: new Color(1, 1, 1) },
             uPaintLight: { value: new Color(1, 1, 1) },
             uPaintAmp: { value: 0 },
@@ -952,6 +976,13 @@ export class TerrainShading {
         const [sunX, , sunZ] = R3D_LIGHT_DIR.SUN;
         const sunLen = Math.hypot(sunX, sunZ);
         u.uSoilFace.value.set(sunX / sunLen, sunZ / sunLen, face ?? 0);
+        const mass = floor?.SIDE?.MASS;
+        u.uSoilMass.value.set(mass?.[0] ?? 0, mass?.[1] ?? 1, mass?.[2] ?? 0);
+        const cap = floor?.SIDE?.CAP_SHADOW;
+        u.uSoilCap.value.set(cap?.[0] ?? 0, cap?.[1] ?? 1);
+        const capColor = floor?.SIDE?.CAP_COLOR;
+        if (capColor) { this.floorShade.setHex(capColor[0]); u.uSoilCapColor.value.set(this.floorShade.r, this.floorShade.g, this.floorShade.b, capColor[1]); }
+        else u.uSoilCapColor.value.set(0, 0, 0, 0);
         if (!floor?.SIDE) u.uSoilTint.value.setRGB(1, 1, 1);
         if (this.lastLook) this.setLook(this.lastLook);
     }

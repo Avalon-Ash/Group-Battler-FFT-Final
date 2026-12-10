@@ -282,23 +282,35 @@ export interface R3dSoilSide {
     COLUMN_JITTER: number;
     /** 畫上去的面光強度：側面朝主光水平方向（R3D_LIGHT_DIR.SUN）的亮、背向的暗；土崖底色把明暗拉平後，靠它補回受光比，一根根柱子才分得開 */
     FACE?: number;
+    /**
+     * 跨柱的大塊侵蝕與不等距土層：[暗斑壓暗量 0～1, 頻率（每世界長度）, 拿掉層界線的比例 0～1]。
+     * 第四版盲評：崖面太規則、像直條或磚排（開案書 floor-material §8.6）
+     */
+    MASS?: readonly [number, number, number];
+    /** 草皮帽下緣的陰影：[壓暗量 0～1, 往下的深度（世界長度）]；帽子讀成往外懸 */
+    CAP_SHADOW?: readonly [number, number];
+    /** 草皮帽的顏色：[苔綠, 從頂面色往它拉的比例 0～1]；不寫＝唇沿用頂面色 */
+    CAP_COLOR?: readonly [number, number];
 }
 
 export const R3D_FLOOR_MATERIAL = {
     QUERY_KEY: 'floor',
     BIOMES: {
         FOREST: {
-            PAINT_SHADE: 0x33443a, PAINT_LIGHT: 0x647845, PAINT_AMP: 1, PAINT_SCALE: 0.4, LEAF_AMP: 1, TEETH: [0.3, 6],
+            PAINT_SHADE: 0x33443a, PAINT_LIGHT: 0x647845, PAINT_AMP: 1, PAINT_SCALE: 0.4, LEAF_AMP: 1, TEETH: [0.7, 3],
             DIRT: [0x7c7050, 0.28, 0.12],
             SIDE: {
                 SOIL: [0x9a7458, 0x9a6c4e, 0x946448],
                 SIDE_FLOOR: 0x3e2f22,
-                ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.15, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
-                BAND: [0.26, 0.3, 0.55, 0.08],
+                ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.3, LIP_SOFT: 0.012, LIP_WOBBLE: 0.08, LIP_STRENGTH: 1 },
+                BAND: [0.26, 0.3, 0.45, 0.22],
                 GROOVE: [0.2, 4],
                 CORNER: [0.5, 0.2],
                 COLUMN_JITTER: 0.14,
                 FACE: 0.45,
+                MASS: [0.35, 0.45, 0.4],
+                CAP_SHADOW: [0.5, 0.12],
+                CAP_COLOR: [0x5e7a34, 0.7],
             },
         },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dFloorMaterial>>>,
