@@ -1,17 +1,18 @@
 # 交接
 
-> 更新 2026-12-10 深夜（地板材質線：2.5D 森林地面橘褐已修、效能閘門重跑過，可以問合併）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-10 深夜（換班對待辦：使用者答完兩輪卡片，下一條線定為守位修正）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 較舊的完整交接在 [archive/](archive/)（12-05 兩版）；3D 線各棒經過看 `git log` 與 [last-mile 開案書](plans/render-arch/last-mile.md)。
 
 ## 0. 下一棒從這裡開始
 
-- **位置**：`main`（12-10 合併、push、部署；主資料夾的分支名 `feat/dual-pipeline` 與 `main` 同一個提交）。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
+- **下一條線（使用者 12-10 選）**：修守位（HOLD）亂走，做法與驗收在 [待辦](TODO.md#下一條線守位修正12-10-使用者選)。之後是解耦小包（中心點、地被選圖，使用者已同意）。
+- **位置**：主資料夾在 `main`（`feat/floor-material` 已快轉進 `main` 並刪除，遠端本來就沒有；12-10 push）。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
 - **這一棒做的（使用者 12-09 卡片）**：
   - last-mile P1（整幀保色相 `hueCurve`，蓋過 FX COLOR）、P2 鏡頭拉近、P5 移軸、P6 飄落、P7 網點預設開（`ecde7bff`，ADR 0050）。3D 像素檢查接 `R3D_EXTRAS_OFF`。
   - 2.5D 對齊版（`3D LOOK`）預設開（`4d7f4ae6`），保真基準兩組重錄（`011c6bd3`，證據板 `tools/ui-e2e/out/rebaseline_align25_evidence.jpg`）。色表沒重取，理由在 DECISIONS。
   - 技能焦痕藍白馬賽克修正（`bd33cc04`）：元兇是餘燼項，已拿掉，半徑封頂。板 `plans/render-arch/look/r14/board_scorch_fix.jpg`。
   - 合約：派工改「優先」、驗收改交出前、派工單加時限（`189b1218`、`59bc0ffd`）。
-- **已合併（12-10，`c50714a8`，push 並部署 Pages、Cloud Run）**：3D 地板材質美術輪。開案書 [floor-material](plans/floor-material.md)。五地形材質（§8～§11）、焦痕（§12.1，含熄火後連拍與疊三塊 `look/floor/board_scorch_seq.jpg`）、共同意見（§14，定案設定補評過）都過。**熔池沒過、預設關**（§13.2，`?melt=1` 開；待辦有下一版方向）。收尾包做完：`BIOME_PALETTE_TUNING`＝false。障礙物取色偏移查到根因並修好後，第二次重取色表、兩組保真重錄，證據板 `look/floor/rebaseline_palette2_{2d,lit}.jpg`（§15）。2.5D 的樹回到黃綠色。**2.5D 森林地面偏橘褐已修**（`958f1f84`、`dbbe221c`）：頂面色改取地被開著的一趟，森林 [108,80,38]→[76,71,21]（main 是 [65,62,29]，同色相），第三次重取、兩組保真重錄，板 `look/floor/rebaseline_palette3_{2d,lit}.jpg`、`board_forest_top_fix.jpg`。分支已含 `main` 全部提交。全套檢查過（test 只紅已知的 `AgentRunner`）；效能閘門重跑 GREEN（內顯新渲染器 78～80 FPS，§15）。虛空側面色這次取樣離群（91 對前兩次 74、75），上層主席裁定照實收，待辦記了改多次取樣。技能光過曝留待辦。效能閘門照 ADR 0055（使用者核可）改判內顯新渲染器 FPS ≥ 60，新舊比只印；這條線內顯約 81，過。手機實機由使用者在合併前看。總板 `look/floor/board_five_final.jpg`。上線版對照工作樹 `C:\Git\_wt_floor_main`（唯讀，`node_modules` 是 junction；合併那一輪拆）；拍照與板的腳本在 `tools/ui-e2e/out/floor/`。
+- **已合併（12-10，`c50714a8`，push 並部署 Pages、Cloud Run）**：3D 地板材質美術輪。開案書 [floor-material](plans/floor-material.md)。五地形材質（§8～§11）、焦痕（§12.1，含熄火後連拍與疊三塊 `look/floor/board_scorch_seq.jpg`）、共同意見（§14，定案設定補評過）都過。**熔池沒過、預設關**（§13.2，`?melt=1` 開；待辦有下一版方向）。收尾包做完：`BIOME_PALETTE_TUNING`＝false。障礙物取色偏移查到根因並修好後，第二次重取色表、兩組保真重錄，證據板 `look/floor/rebaseline_palette2_{2d,lit}.jpg`（§15）。2.5D 的樹回到黃綠色。**2.5D 森林地面偏橘褐已修**（`958f1f84`、`dbbe221c`）：頂面色改取地被開著的一趟，森林 [108,80,38]→[76,71,21]（main 是 [65,62,29]，同色相），第三次重取、兩組保真重錄，板 `look/floor/rebaseline_palette3_{2d,lit}.jpg`、`board_forest_top_fix.jpg`。分支已含 `main` 全部提交。全套檢查過（test 只紅已知的 `AgentRunner`）；效能閘門重跑 GREEN（內顯新渲染器 78～80 FPS，§15）。虛空側面色這次取樣離群（91 對前兩次 74、75），上層主席裁定照實收，待辦記了改多次取樣。技能光過曝留待辦。效能閘門照 ADR 0055（使用者核可）改判內顯新渲染器 FPS ≥ 60，新舊比只印；這條線內顯約 81，過。總板 `look/floor/board_five_final.jpg`。拍照與板的腳本在 `tools/ui-e2e/out/floor/`。
 - **插隊修正（12-09）**：
   - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
   - 特效保色相 fxTone 進畫面選項（面板 FX COLOR）：`d2cff3dd`；使用者 12-09 決定預設開（`?fxtone=0` 關）。
@@ -31,9 +32,7 @@
 
 - **`main`**：12-09 合併 3D 線（`538366ea`），同日再合併雙管線線（`3015fd3c`）並 push。2.5D 保真基準 0 差異、沒有重錄。
 - **部署**：Cloud Run `tactical-os-00029-vwp`（`c50714a8` 地板材質線，12-10），`https://tactical-os-450392589080.asia-east1.run.app`，預設 3D，`?r3d=0` 看 2.5D。GitHub Pages 同一版。2.5D 預設對齊版，`?r3d=0&align25=0` 看舊外觀。
-- **3D 的去留（使用者 12-05、12-09）**：
-  - 12-05：整體偏好 Pages 上的 2D，也比較穩。
-  - 12-09：決定 3D 預設開，2.5D 對齊 3D 的植被、氛圍與群島，兩者用開關切換；丙方案不做。
+- **3D 的去留已定**：12-09 使用者定 3D 預設開、2.5D 長期保留並對齊；12-10 再定 2.5D 舊外觀（`?align25=0`）開關永久保留。
 - **3D 外觀的來源**：
   - 色調定標：[fft-anchor](plans/render-arch/fft-anchor.md)。
   - 場景生成：[scene-design](plans/render-arch/scene-design.md)、[ADR 0044](adr/0044-map-recipes-and-road-cells.md)。
@@ -57,18 +56,13 @@
 - 12-09 使用者回報（合約總管轉述）：穩 60 FPS，五個旗標全開（`cam`、`tilt`、`fall`、`dots`、`tonecurve`）。
 
 ## 2. 等使用者回答
-- 地板五地形總板（`plans/render-arch/look/floor/board_five_final.jpg`）：只是告知，不擋收尾包。
 
-- 3D 去留的最終判斷：階段 3、4 已部署，等實機看完一次判。
-- `CLAUDE.md`「席位與授權」補 12-07「分層」副本（合約總管 12-09 提出，照 relay-diorama `AGENTS.md` 的兩張表）。
-- PLAY 類 MOBA 手感：實玩後列出最影響手感的 3～5 個痛點（[待辦](TODO.md#play-手感線12-05-外部整頓提出)）。
+12-10 兩輪卡片已答完（push、下一條線、舊外觀、刪過時項、解耦、草擺動、授權、資產減肥），沒有未答的決定。剩下的是實機，照這張清單看，每條看完解鎖一件事：
 
-### 尚未回饋的實機確認
-
-- 新渲染器：iPhone 冷啟動、換場、長跑、最重回放與戰鬥畫面。[細節](TODO.md#新渲染器)
-- 現行版 PLAY：桌機滑鼠、手機觸控、瞄準、技能取消、直橫版面。[細節](TODO.md#play-與介面)
-- 現行版打光與特效：手機發熱、切回 App、暗底單位、大型技能。[細節](TODO.md#舊版打光與特效)
-- 其他手感：音效、速度線、導播換鏡、棋盤貼圖。[細節](TODO.md#其他回饋)
+1. **3D 預設版（手機）**：冷啟動到打完最重回放連三次、換場、長跑；記閃退、發熱前後 FPS（12-09 已回報穩 60、五旗標全開，這裡只缺閃退與長跑）。→ 解鎖：畫家橋效能要不要做、沙漠岩柱影子要不要加。[細節](TODO.md#新渲染器)
+2. **2.5D 對齊版（手機 `?r3d=0`）**：五地形看一輪，戰鬥中看技能光有沒有整片過曝。→ 解鎖：熔岩頂面、沙漠邊緣、側面砌石補不補，過曝修的優先序。
+3. **PLAY 試玩（桌機＋手機）**：列出最卡手的 3～5 點。→ 解鎖 PLAY 手感線與 G3 第二片（G5 行為編輯器接在後面）。[細節](TODO.md#play-與介面)
+4. **順手看**：沙漠與混戰的單位、主角輪廓、3D 羊走路與被擋住。→ 解鎖等證據區對應的幾條。
 
 ## 3. 常用指令
 
