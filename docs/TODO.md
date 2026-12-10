@@ -9,8 +9,9 @@
 | 做什麼 | 做法 | 開始條件 |
 | :-- | :-- | :-- |
 | 階段 4 2.5D 對齊 3D | 五地形完成（12-09）：DISPLAY 面板 `3D LOOK`（`align25`，只對 2.5D、預設關、要重載）；色表底色、夜空與小浮島、紅格、側面與頂緣、障礙物與地被經圖集濾鏡換色（形狀、密度、位置照舊），參數 `data/terrain/align25.ts`。板 `plans/render-arch/look/r14/board_stage4_<地形>.jpg`、連拍 `board_stage4_seq_{forest,void}.jpg`。還差：熔岩頂面仍是亮液面（3D 是暗岩細裂紋，只壓了液面強度）；沙漠沒有邊緣裝飾；側面砌石紋理與島底鐘形沒做。 | 已合併並部署（12-09，`3015fd3c`），等使用者實機看；要不要當 2.5D 預設待使用者判（當預設要走 `rebaseline-fidelity` 重錄）。 |
-| 3D 地板材質（美術輪） | 開案書 [floor-material](plans/floor-material.md) §5 拆包表（每包驗收與停點）。森林第四版完成（`feat/floor-material`）。接著 1a 沙漠、1b 冰原與虛空（壓反差）、2 焦痕（先建 ADR 0053 的地形貼圖入口）、3 熔岩與液面、4 收尾（`BIOME_PALETTE_TUNING` 改 false、重取色表、附證據板重錄）。 | 收尾包做完才合併。 |
-| 2.5D 對齊版的後續 | 舊外觀要不要刪（開關保留中）；戰鬥中技能光打在對齊版黃地面上整片過曝（保真 `battle_frozen` 右上）；`r3d:palette` 障礙物色取樣有系統偏移（森林 119→66／72，關色調曲線也一樣，原因未查），查清才能用新 3D 預設重取色表。 | 使用者實機後。 |
+| 3D 地板材質（美術輪） | 開案書 [floor-material](plans/floor-material.md)。五地形材質、焦痕、共同意見、收尾包（`BIOME_PALETTE_TUNING`＝false、重取色表、重錄保真）都做完（12-10，`feat/floor-material`）。 | 等交替量 bench（ADR 0054）結果，上層主席問使用者合併。 |
+| 熔池（熔岩液面） | 預設關、`?melt=1` 開（開案書 §13.2：主從沒過、吃格線）。下一版：亮網只畫在池心、離格邊淡掉；少而大的池加明確暗殼環；池上不長地被。 | 地板線合併後。 |
+| 2.5D 對齊版的後續 | 舊外觀要不要刪（開關保留中）；`r3d:palette` 障礙物色取樣有系統偏移（森林 119→66／72，關色調曲線也一樣，原因未查）：12-10 地板收尾照 ADR 0051 重取了，偏移跟著進來（森林障礙物 [79,64,26]，2.5D 的樹變暗、偏黃褐，證據板 `plans/render-arch/look/floor/rebaseline_palette_2d.jpg`），要查清再重取一次。 | 使用者實機後。 |
 | 已知待修（3D） | 森林星形特效疊白（保色相只救回一部分，要壓橋的加法亮度）。特效零件首次上傳的頓挫（預載提案：量化種子、零件目錄）。繪製次數閘門（門檻 140，`r3d:bench-gate`）。`r3d:shots` 熔岩、冰原影子邊緣。`r3d:capture-check`。`r3d:fxtone-check` 凍結幀不穩與彩度。液面提案（新繪製與半透明著色器）。 | 上層主席判。 |
 | 合約檔跟上雙管線 | `CLAUDE.md` 第 27 行的舊管線 ADR 句改成 0048；`AGENTS.md` 加雙管線一句、目錄樹補 `render3d/`；`.claude/skills/render-verify` 補 3D 那組（`runtime-smoke --query=r3d=1`、`r3d:shots`、`r3d:xray-check`、`r3d:load-check`），同步 `.agents/` 副本。合約中途改下一個工作階段才生效，改合約要使用者同意。 | 這一棒收尾。 |
 | 中心點三處定義 | `{0,0}` 定義在 `planMap.ts`、`terrace.ts`、`GroundDecor.ts` 的 `FIELD_CENTER`，收成一處（解耦提案）。 | 低優先。 |

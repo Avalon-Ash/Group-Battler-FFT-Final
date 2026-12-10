@@ -33,6 +33,7 @@
     "r3d:shots": "node tools/ui-e2e/r3d-shots.mjs",
     "r3d:bench-gate": "node tools/ui-e2e/r3d-bench-gate.mjs",
     "r3d:bench-gate:worst": "node tools/ui-e2e/r3d-bench-gate.mjs --only=u40ult",
+    "r3d:bench-ab": "node tools/ui-e2e/r3d-bench-ab.mjs",
     "r3d:xray-check": "node tools/ui-e2e/r3d-xray-check.mjs",
     "r3d:boot-check": "node tools/ui-e2e/r3d-boot-check.mjs",
     "r3d:load-check": "node tools/ui-e2e/r3d-load-check.mjs",
