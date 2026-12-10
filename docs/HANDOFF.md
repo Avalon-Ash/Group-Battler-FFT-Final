@@ -1,6 +1,6 @@
 # 交接
 
-> 更新 2026-12-10 深夜（地板材質線：2.5D 森林地面橘褐已修，可以問合併）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-10 深夜（地板材質線：2.5D 森林地面橘褐已修；效能閘門待機器空下來重跑）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 較舊的完整交接在 [archive/](archive/)（12-05 兩版）；3D 線各棒經過看 `git log` 與 [last-mile 開案書](plans/render-arch/last-mile.md)。
 
 ## 0. 下一棒從這裡開始
@@ -11,7 +11,7 @@
   - 2.5D 對齊版（`3D LOOK`）預設開（`4d7f4ae6`），保真基準兩組重錄（`011c6bd3`，證據板 `tools/ui-e2e/out/rebaseline_align25_evidence.jpg`）。色表沒重取，理由在 DECISIONS。
   - 技能焦痕藍白馬賽克修正（`bd33cc04`）：元兇是餘燼項，已拿掉，半徑封頂。板 `plans/render-arch/look/r14/board_scorch_fix.jpg`。
   - 合約：派工改「優先」、驗收改交出前、派工單加時限（`189b1218`、`59bc0ffd`）。
-- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。五地形材質（§8～§11）、焦痕（§12.1，含熄火後連拍與疊三塊 `look/floor/board_scorch_seq.jpg`）、共同意見（§14，定案設定補評過）都過。**熔池沒過、預設關**（§13.2，`?melt=1` 開；待辦有下一版方向）。收尾包做完：`BIOME_PALETTE_TUNING`＝false。障礙物取色偏移查到根因並修好後，第二次重取色表、兩組保真重錄，證據板 `look/floor/rebaseline_palette2_{2d,lit}.jpg`（§15）。2.5D 的樹回到黃綠色。**2.5D 森林地面偏橘褐已修**（`958f1f84`、`dbbe221c`）：頂面色改取地被開著的一趟，森林 [108,80,38]→[76,71,21]（main 是 [65,62,29]，同色相），第三次重取、兩組保真重錄，板 `look/floor/rebaseline_palette3_{2d,lit}.jpg`、`board_forest_top_fix.jpg`。分支已含 `main` 全部提交。全套檢查過（test 只紅已知的 `AgentRunner`）；**效能閘門要在機器空下來時重跑一次 `r3d:bench-gate`**：這一棒量的時候另一個專案在同一張內顯上跑量測，兩條管線一起掉（§15）。技能光過曝留待辦。效能閘門照 ADR 0055（使用者核可）改判內顯新渲染器 FPS ≥ 60，新舊比只印；這條線內顯約 81，過。手機實機由使用者在合併前看。總板 `look/floor/board_five_final.jpg`。上線版對照工作樹 `C:\Git\_wt_floor_main`（唯讀，`node_modules` 是 junction；合併那一輪拆）；拍照與板的腳本在 `tools/ui-e2e/out/floor/`。
+- **進行中（12-10）**：3D 地板材質美術輪，分支 `feat/floor-material`（未合併）。開案書 [floor-material](plans/floor-material.md)。五地形材質（§8～§11）、焦痕（§12.1，含熄火後連拍與疊三塊 `look/floor/board_scorch_seq.jpg`）、共同意見（§14，定案設定補評過）都過。**熔池沒過、預設關**（§13.2，`?melt=1` 開；待辦有下一版方向）。收尾包做完：`BIOME_PALETTE_TUNING`＝false。障礙物取色偏移查到根因並修好後，第二次重取色表、兩組保真重錄，證據板 `look/floor/rebaseline_palette2_{2d,lit}.jpg`（§15）。2.5D 的樹回到黃綠色。**2.5D 森林地面偏橘褐已修**（`958f1f84`、`dbbe221c`）：頂面色改取地被開著的一趟，森林 [108,80,38]→[76,71,21]（main 是 [65,62,29]，同色相），第三次重取、兩組保真重錄，板 `look/floor/rebaseline_palette3_{2d,lit}.jpg`、`board_forest_top_fix.jpg`。分支已含 `main` 全部提交。全套檢查過（test 只紅已知的 `AgentRunner`）；**效能閘門要在機器空下來時重跑一次 `r3d:bench-gate`**：這一棒量的時候另一個專案在同一張內顯上跑量測，main 也一起掉（§15）。虛空側面色這次取樣離群（91 對前兩次 74、75），已收進基準，待上層主席決定。技能光過曝留待辦。效能閘門照 ADR 0055（使用者核可）改判內顯新渲染器 FPS ≥ 60，新舊比只印；這條線內顯約 81，過。手機實機由使用者在合併前看。總板 `look/floor/board_five_final.jpg`。上線版對照工作樹 `C:\Git\_wt_floor_main`（唯讀，`node_modules` 是 junction；合併那一輪拆）；拍照與板的腳本在 `tools/ui-e2e/out/floor/`。
 - **插隊修正（12-09）**：
   - 單位被事件光洗白：`d0e72083`。單位直接光有照度上限 `R3D_UNIT.DIRECT_LIGHT_CAP`，由群系表導出（平常最亮光 × 1.25）。檢查 `npm run r3d:unit-washout`，板 `look/r14/board_unit_washout*.jpg`。
   - 特效保色相 fxTone 進畫面選項（面板 FX COLOR）：`d2cff3dd`；使用者 12-09 決定預設開（`?fxtone=0` 關）。
