@@ -3,7 +3,7 @@
 // ║ 職責：畫面選項 align25 開、且這頁是 2.5D 時動態載入        ║
 // ║   alignRuntime，之後校過的地形（data/terrain/align25 的    ║
 // ║   ALIGN_LIT）由它決定主題色、貼圖去色、夜空與遠景、預警格、║
-// ║   地被與垂草、島外小浮島；旗標關、還沒載入、或沒校過的地形 ║
+// ║   岩殼、地被與垂草、島外浮島；旗標關、未載入或未校過的地形 ║
 // ║   一律回傳原物件（行為不變）。各繪製處不自己判斷旗標。     ║
 // ║ [ARCH] 第一次被問到時判斷一次（換選項要重載）。程式碼與   ║
 // ║   參數都在動態載入的那一份，不進 2.5D 入口。               ║
@@ -11,7 +11,7 @@
 // ║   ＝背景快取重建（alignRuntime 檔頭）。                    ║
 // ╚══════════════════════════════════════════════════════════╝
 import { TERRAIN_SKIN, TERRAIN_THEMES, type TerrainTheme } from '../../../constants';
-import type { SceneTheme, TerrainAmbienceEntry } from '../../../types';
+import type { SceneTheme } from '../../../types';
 import type { GameEngine } from '../../game';
 import { getTerrainAmbience } from '../../../data/vfx/terrainAmbience';
 import { getDisplayOptions, getRendererState } from '../../settings/DisplayOptions';
@@ -47,8 +47,8 @@ export function terrainExposureOf(type: string): number {
     return on(type) ? 1 : TERRAIN_SKIN.exposure[type as keyof typeof TERRAIN_SKIN.exposure] ?? 1;
 }
 
-/** 地形氛圍（地表細節、裝飾、崖邊垂草） */
-export function terrainAmbienceOf(type: string): TerrainAmbienceEntry | undefined {
+/** 地形氛圍（地表細節、裝飾、崖邊垂草、對齊版岩殼） */
+export function terrainAmbienceOf(type: string): ReturnType<Runtime['ambienceOf']> | undefined {
     const base = getTerrainAmbience(type);
     return base && on(type) ? rt!.ambienceOf(type, base) : base;
 }

@@ -2,8 +2,8 @@
 // ║ align25 — 2.5D 對齊 3D 的校正參數（階段 4，只有對齊執行  ║
 // ║   模組 engine/renderers/grid/alignRuntime 讀，旗標開才載入，║
 // ║   不進 2.5D 入口）。開案書 docs/plans/stage4-25d-align.md。 ║
-// ║ [ARCH] 色是 3D 的（data/terrain/biomePalette 生成檔）；這  ║
-// ║   裡只放「2.5D 打光怎麼改變顏色」的模型與量出來的係數。    ║
+// ║ 上游：3D 畫面色表 data/terrain/biomePalette。             ║
+// ║ [ARCH] 放 2.5D 的打光校正與頂面岩殼參數，顏色由色表推導。  ║
 // ║   有列在 LIT 的地形才算校過，其他地形旗標開也照舊。        ║
 // ╚══════════════════════════════════════════════════════════╝
 import { R3D_LUMA_709 } from '../../constants/render3d';
@@ -110,10 +110,46 @@ export const ALIGN_SIDE = { WARM: 0.5, CHROMA: 0.6 } as const;
  */
 export const ALIGN_LIP = { spacing: 1.2, minLen: 2, maxLen: 5, width: 1.8 } as const;
 
+export interface CrustProfile {
+    readonly rockRimMix: number;
+    readonly rockGain: number;
+    readonly crackGain: number;
+    readonly coreWidth: number;
+    readonly coreAlpha: number;
+    readonly haloWidthRatio: number;
+    readonly haloAlpha: number;
+    readonly countByVariant: readonly number[];
+    readonly length: readonly [number, number];
+    readonly centerRadius: number;
+    readonly jag: number;
+    readonly segments: number;
+    readonly branchLength: number;
+    readonly branchChance: number;
+    readonly seed: number;
+}
+
 /**
- * 地塊液面（data/vfx/terrainAmbience 的 liquid）對齊時的覆寫：3D 熔岩頂面是暗岩帶細裂紋，2.5D 整片亮橘液面太搶。
- * intensity＝液面強度（原本 1；TERRAIN_LIQUID.intensityStep 0.1 量化）。
+ * 靜態岩殼取代 data/vfx/terrainAmbience 的地塊液面。rockRimMix 是色表 top 往 rim 混的比例，
+ * rockGain 補償 2.5D 頂面紋理與受光的亮度；crackGain 放大色表 sideLit，暖暈與裂縫共用該色。
+ * coreWidth 是投影前的世界像素，haloWidthRatio 相對於 coreWidth，alpha 是烘焙筆畫的不透明度。
+ * countByVariant 依 MATERIAL_CONFIG.terrain.grain 的地塊變體循環；長度、中心偏移、折角幅度與支線長度以地塊半徑為 1。
  */
-export const ALIGN_LIQUID: Readonly<Record<string, { readonly intensity: number }>> = {
-    MAGMA: { intensity: 0.4 },
+export const ALIGN_CRUST: Readonly<Partial<Record<string, CrustProfile>>> = {
+    MAGMA: {
+        rockRimMix: 0.12,
+        rockGain: 1.62,
+        crackGain: 4.1,
+        coreWidth: 2.45,
+        coreAlpha: 0.90,
+        haloWidthRatio: 2.45,
+        haloAlpha: 0.20,
+        countByVariant: [2, 2, 1, 1],
+        length: [0.72, 1.18],
+        centerRadius: 0.27,
+        jag: 0.14,
+        segments: 4,
+        branchLength: 0.32,
+        branchChance: 0.60,
+        seed: 171,
+    },
 };

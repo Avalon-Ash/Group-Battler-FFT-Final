@@ -19,10 +19,12 @@ const DIST = join(ROOT, 'dist');
  * per-wing balance checks in the same generator): entry measured 264,205, initial 388,190.
  * 2026-12-11: +100 (initial) for the decoupling pack: the entry now also exports FIELD_CENTER and the decor placement
  * functions (DecorPlacement) to the lazy Render3D chunk; initial measured 388,325 vs 388,301 before.
+ * 2026-12-11: +100 (initial) for the 2.5D lava crust: TerrainRenderer (entry) now asks the aligned ambience for
+ * a rock color and crack painter (the painter itself stays in the lazy alignRuntime); initial measured 388,417.
  */
 const MEASURED_ENTRY_GZIP = 257_000;
 /** Same measurement: entry + the vendor chunks index.html preloads (what a first visit downloads before the game starts). */
-const MEASURED_INITIAL_GZIP = 377_100;
+const MEASURED_INITIAL_GZIP = 377_200;
 /** Headroom over the measurement (open-case plan U2: measured value + 3%). Raising it needs a reason in WORKLOG. */
 const HEADROOM = 1.03;
 export const BUDGET = {

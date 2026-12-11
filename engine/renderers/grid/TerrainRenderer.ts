@@ -1,3 +1,10 @@
+// ╔══════════════════════════════════════════════════════════╗
+// ║ TerrainRenderer — 2.5D 地塊與頂面細節                    ║
+// ║ 職責：烘焙地塊、靜態頂面與格線；繪製地塊及動態地表。     ║
+// ║ 上游：RenderDispatcher 的繪製座標、TerrainAlign 的主題與  ║
+// ║   地形氛圍、TerrainTextureStore 的貼圖。                  ║
+// ║ [ARCH] 對齊版岩殼烘進原地塊 sprite，沿用頂面與快取。      ║
+// ╚══════════════════════════════════════════════════════════╝
 import { TERRAIN_DRAW } from "../../../constants";
 import { imulMix3 as edgeHash } from '../../math/hash';
 import { ISO_SCALE_Y, HEX_SIZE, TerrainTheme, RENDER_CACHE, TERRAIN_SKIN } from "../../../constants";
@@ -166,8 +173,10 @@ function paintEdgeDecor(sCtx: CanvasRenderingContext2D, type: string, vertices: 
     sCtx.restore();
 }
 
-function paintStaticDetail(sCtx: CanvasRenderingContext2D, size: number, theme: TerrainTheme, type: string, variant: number) {
-    const detail = terrainAmbienceOf(type)?.detail;
+function paintStaticDetail(sCtx: CanvasRenderingContext2D, size: number, theme: TerrainTheme, type: string, layout: HexLayout, variant: number) {
+    const ambience = terrainAmbienceOf(type);
+    ambience?.crust?.paintCracks(sCtx, size, layout, variant);
+    const detail = ambience?.detail;
     if (!detail || !detail.baked) return;
     if (detail.kind === 'SAND_RIPPLES') {
         SurfacePainter.drawSandRipples(sCtx, 0, 0, size, theme.sideDark || detail.fallbackColor, variant);
@@ -449,6 +458,8 @@ export const TerrainRenderer = {
         }
 
         sCtx.translate(0, visualTopY);
+        const crust = terrainAmbienceOf(type)?.crust;
+        sCtx.fillStyle = crust?.rockColor ?? theme.top;
         if (topImg) {
             sCtx.save();
             sCtx.beginPath();
@@ -458,14 +469,12 @@ export const TerrainRenderer = {
             sCtx.clip();
 
             // 光照決定明暗：先以頂面漸層全強度填底色，再疊貼圖細節
-            if (Number.isFinite(r)) {
+            if (!crust && Number.isFinite(r)) {
                 const topGrad = sCtx.createLinearGradient(-r, -r, r, r);
                 topGrad.addColorStop(0, theme.rim);
                 topGrad.addColorStop(TERRAIN_DRAW.TOP_MAIN_STOP, theme.top);
                 topGrad.addColorStop(1, theme.sideDark);
                 sCtx.fillStyle = topGrad;
-            } else {
-                sCtx.fillStyle = theme.top;
             }
             sCtx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
 
@@ -490,7 +499,7 @@ export const TerrainRenderer = {
             sCtx.globalAlpha = 1.0;
             const [qCoord, rCoord] = getCoordForVariant(variant, MATERIAL_CONFIG.terrain.grain.variants);
             MaterialPainter.paintTerrainGrain(sCtx, r, layout, qCoord, rCoord);
-            paintStaticDetail(sCtx, size, theme, type, variant);
+            paintStaticDetail(sCtx, size, theme, type, layout, variant);
 
             // 鄰格高度遮罩（只在烘焙時處理）：前側有落差邊 → 崖邊亮邊；背側鄰格較高 → 接觸陰影
             const edgeCfg = TERRAIN_SKIN.edge;
@@ -543,13 +552,12 @@ export const TerrainRenderer = {
             paintEdgeDecor(sCtx, type, vertices, edgeMask, edgeTable.edgeIsFront, variant);
             paintStaticDecor(sCtx, type, variant);
         } else {
-            sCtx.fillStyle = theme.top;
             sCtx.beginPath();
             sCtx.moveTo(vertices[0].x, vertices[0].y);
             for (let i = 1; i < HEX_SIDES; i++) sCtx.lineTo(vertices[i].x, vertices[i].y);
             sCtx.closePath();
             sCtx.fill();
-            paintStaticDetail(sCtx, size, theme, type, variant);
+            paintStaticDetail(sCtx, size, theme, type, layout, variant);
             sCtx.strokeStyle = theme.rim;
             sCtx.lineWidth = TERRAIN_DRAW.FALLBACK_RIM_WIDTH;
             sCtx.globalAlpha = TERRAIN_DRAW.FALLBACK_RIM_ALPHA;
