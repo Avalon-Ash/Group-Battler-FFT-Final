@@ -822,6 +822,7 @@ function paintNorm(shade: Color, light: Color): void {
 
 export class TerrainShading {
     private readonly uniforms: TileUniforms;
+    private crackGlowEnabled = true;
     private mood: R3dLightMood = R3D_LIGHT_MOOD.NORMAL;
     private floor: R3dFloorMaterial | null = null;
     /** 上一次 setLook 的值（BiomeLook 的同一個物件）：換地板材質時拿來重算顏色比例 */
@@ -1084,6 +1085,18 @@ export class TerrainShading {
         (material as Material).customProgramCacheKey = () => cacheKey;
     }
 
+    /** 影緣量測暫停裂紋自發光，保留材質底色與光照。 */
+    public setCrackGlowEnabled(enabled: boolean): void {
+        this.crackGlowEnabled = enabled;
+        this.applyCrackGlow();
+    }
+
+    private applyCrackGlow(): void {
+        const glow = this.uniforms.uCrackGlow.value;
+        if (this.crackGlowEnabled && this.lastLook) glow.copy(this.lastLook.crackGlow);
+        else glow.setScalar(0);
+    }
+
     /** 這一幀的外觀（BiomeLook 內插好的值）：層色與圖樣色換成相對底色的比例 */
     public setLook(look: LookState): void {
         this.lastLook = look;
@@ -1106,7 +1119,7 @@ export class TerrainShading {
         u.uCliffLip.value = look.cliffLip;
         u.uRimColor.value.copy(look.tileRim);
         u.uCliffAo.value = look.cliffAo;
-        u.uCrackGlow.value.copy(look.crackGlow);
+        this.applyCrackGlow();
         ratio(u.uTop2Tint.value, look.top2, look.tileTop);
         u.uTop2Cover.value = look.top2Cover;
         u.uTop2Scale.value = look.top2Scale;
