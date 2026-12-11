@@ -81,7 +81,7 @@ const UPRIGHT_NUDGE_PX: Readonly<Record<BridgeSegmentKind, number>> = {
 export interface BridgeRun {
     start: number;
     count: number;
-    /** true＝screen；false＝不透明度混合與加法（同一個混合狀態，加法輸出的 alpha 是 0） */
+    /** true＝screen；false＝不透明度混合與加法（同一個混合狀態；加法的 alpha 由片段著色器決定） */
     screen: boolean;
     /** 來源圖，索引＝頂點 tag 的槽號；有效的是前 imageCount 張（陣列重用） */
     images: CanvasImageSource[];

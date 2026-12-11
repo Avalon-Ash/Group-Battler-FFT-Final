@@ -1766,6 +1766,10 @@ export const R3D_BRIDGE = {
     UNIT_DEPTH_PX: 24,
     /** 加法（lighter）的顏色乘多少（1＝照原樣；之後定調時調高讓特效亮過泛光門檻） */
     ADD_GAIN: 1,
+    /** 目的色衰減隨加法片段的線性 RGB 峰值漸入，讓較弱的片段保持原來的加光。 */
+    ADD_OVERLAP_KNEE: [0.45, 0.85],
+    /** 峰值乘上這個倍率後衰減目的色（權重截到 1）；來源色照常加進去。 */
+    ADD_OVERLAP_DAMPING: 1.6,
     /** 一張來源圖連續這麼多幀沒被畫到就釋放它的貼圖（約 10 秒；再用到時重新上傳，算一次 miss） */
     TEXTURE_IDLE_FRAMES: 600,
     /**

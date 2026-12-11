@@ -12,7 +12,8 @@
 // ║  group 照加入的順序畫）。不透明的地塊與單位先畫。          ║
 // ║  [ARCH] 混合（來源圖是預乘 alpha 的）：                    ║
 // ║    OVER   來源 × 1 ＋ 目的 ×（1 − 來源 alpha）             ║
-// ║    ADD    同 OVER 的混合狀態，輸出 alpha 0（顏色乘 ADD_GAIN）║
+// ║    ADD    同 OVER 的混合狀態；來源乘 ADD_GAIN，alpha 用   ║
+// ║           來源 RGB 峰值產生，壓低重疊時累積的目的色。      ║
 // ║    SCREEN 來源 × 1 ＋ 目的 ×（1 − 來源色）                 ║
 // ║  [ARCH] 特效權重（ADR 0033 延伸到新渲染器）：HDR 緩衝的     ║
 // ║  alpha＝1 − 特效權重。有加法或 screen 的段（BridgeGeometry  ║
@@ -102,6 +103,8 @@ function createBridgeMaterial(zones: RevealZones): ShaderMaterial {
         uniforms: {
             maps: { value: new Array<Texture | null>(R3D_BRIDGE.BATCH_TEXTURES).fill(null) },
             addGain: { value: R3D_BRIDGE.ADD_GAIN },
+            addOverlapDamping: { value: R3D_BRIDGE.ADD_OVERLAP_DAMPING },
+            addOverlapKnee: { value: R3D_BRIDGE.ADD_OVERLAP_KNEE },
             alphaCut: { value: 0 },
             runTint: { value: new Color(1, 1, 1) },
             // 淡出的範圍與地面線直接用 RevealZones 的陣列（同一份參照，UnitLayer 每幀寫、這裡不複製）
