@@ -115,6 +115,7 @@
 - Keep each file's existing line endings (most source files are CRLF) and encoding (UTF-8).
 - If a check fails and the cause is outside your task, stop and report it. Do not "fix" unrelated code to make it pass.
 - 幫手不得刪工作資料夾，包括工作樹、clone 和暫存資料夾。內容回到 `main` 後，才由開線的主席確認並清理。
+- 在 `C:\Git` 根目錄、`C:\Git\_ext`、`C:\Git\_refs` 底下開任何資料夾（工作樹 clone、暫存、工具、參考 repo）之前，先在 `C:\Git\_contracts\FOLDERS.md` 加一列（誰放的、做什麼用、誰在用、什麼時候拆），拆掉時刪那一列；派工單要開資料夾的，由開派工單的人先登記。檢查用 `node %USERPROFILE%\.claude\skills\worktree-cleanup\folder-check.mjs`（只讀）。（使用者 2026-12-11）
 - 報告、派工單與產出寫到派工單指定的 repo 路徑。
 
 ---
