@@ -428,6 +428,10 @@ export class TerrainMesh {
         this.rockColorAt = rockColorAt;
     }
 
+    public setCrackGlowEnabled(enabled: boolean): void {
+        this.shading.setCrackGlowEnabled(enabled);
+    }
+
     /** 這一幀的地塊配色（BiomeLook 內插好的值） */
     public setLook(look: LookState): void {
         this.materials[TOP].color.copy(look.tileTop);

@@ -777,13 +777,23 @@ async function checkShadow(biome) {
     await page.evaluate(({ x, y, zoom }) => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x, y, zoom }), home);
     await snapCamera({ dx: 0 });
     const column = await shadowScene('column');
-    for (let i = 0; i < SETTLE_SHOTS_MAX && (await changedPixels(await shotGl(), await shotGl())) !== 0; i++) await page.waitForTimeout(SETTLE_GAP_MS);
-    const glC = await shotGl(join(out, `${biome}_shadow_edge_gl.png`));
-    const edgeShot = await raw(glC);
-    const flat = await shadowScene('flat');
-    result.shadowMap = flat.shadowMap;
-    for (let i = 0; i < SETTLE_SHOTS_MAX && (await changedPixels(await shotGl(), await shotGl())) !== 0; i++) await page.waitForTimeout(SETTLE_GAP_MS);
-    const refShot = await raw(await shotGl(join(out, `${biome}_shadow_edge_ref_gl.png`)));
+    // 同一根柱、同一張地形與鏡頭，只切換主光投影。裂紋自發光與地面小物會污染剖面。
+    const setShadowEdgeProbe = (mode) => page.evaluate((value) => window.__R3D__.setShadowEdgeProbe(value), mode);
+    const captureEdge = async () => {
+        await setShadowEdgeProbe('shadow');
+        try {
+            await settle();
+            const edgeShot = await raw(await shotGl(join(out, `${biome}_shadow_edge_gl.png`)));
+            await setShadowEdgeProbe('reference');
+            await settle();
+            const refShot = await raw(await shotGl(join(out, `${biome}_shadow_edge_ref_gl.png`)));
+            return { edgeShot, refShot };
+        } finally {
+            await setShadowEdgeProbe('off');
+        }
+    };
+    const { edgeShot, refShot } = await captureEdge();
+    result.shadowMap = (await shadowScene('flat')).shadowMap;
     result.edges = [];
     for (const side of column.sides) {
         if (side.lines) side.lines = side.lines.map((pts) => pts.map(([x, y]) => [x * DPR, y * DPR]));
