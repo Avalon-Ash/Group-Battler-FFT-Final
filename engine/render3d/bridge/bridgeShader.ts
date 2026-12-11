@@ -11,8 +11,8 @@
 // ║  空間轉換（由後製負責）。                                  ║
 // ║  [ARCH] 一段可以有多張來源圖（ADR 0042）：頂點 tag 帶貼圖槽 ║
 // ║  與加法；取樣用 textureLod 0（貼圖沒有 mip），所以分支裡    ║
-// ║  取樣不靠導數。加法和不透明度混合共用混合狀態，加法的      ║
-// ║  alpha 由線性 RGB 峰值決定，重疊時各目的色通道等比衰減。   ║
+// ║  取樣不靠導數。加法和不透明度混合共用混合狀態。加法來源    ║
+// ║  等比限制 RGB 峰值，並依限制前的強度衰減各目的色通道。     ║
 // ║  [ARCH] 特效權重變體（define FX_WEIGHT，ADR 0033 延伸到新   ║
 // ║  渲染器）：同一份原始碼，顏色輸出 0、alpha 輸出這個片段的    ║
 // ║  特效權重＝加法或 screen 片段預乘後的最大通道（截在 0～1），  ║
@@ -91,9 +91,11 @@ export const BRIDGE_FRAGMENT_SHADER = /* glsl */ `
 // 裁切邊的寬度下限（2D 世界 px）：fwidth 是 0 時不除以 0，邊變成硬邊
 #define CLIP_MIN_WIDTH 0.000001
 uniform sampler2D maps[BATCH_TEXTURES];
-// 加法那一筆的顏色增益
+// 加法來源的線性 RGB 增益與峰值上限
 uniform float addGain;
-// 加法片段的 RGB 峰值轉成目的色衰減權重
+uniform float addSourcePeak;
+// 加法來源的強度轉成目的色衰減權重
+uniform float addOverlapNeutralWeight;
 uniform float addOverlapDamping;
 uniform vec2 addOverlapKnee;
 #ifdef FX_WEIGHT
@@ -149,15 +151,19 @@ void main() {
     bool add = vTag.y == 1;
     vec3 shaded = t.rgb * vColor.rgb * runTint * vColor.a * (add ? addGain : 1.0) * coverage * fade;
     float peak = max(shaded.r, max(shaded.g, shaded.b));
+    float limitedPeak = add ? min(peak, addSourcePeak) : peak;
 #ifdef FX_WEIGHT
-    float weight = (add || fxAll > 0.5) ? clamp(peak, 0.0, 1.0) : 0.0;
+    float weight = (add || fxAll > 0.5) ? clamp(limitedPeak, 0.0, 1.0) : 0.0;
     gl_FragColor = vec4(0.0, 0.0, 0.0, weight);
 #else
-    // 保留這一筆的加光量。用同一個係數衰減三個目的色通道，後續疊加時保留來源的色相。
     float blendAlpha = alpha;
     if (add) {
-        float damp = smoothstep(addOverlapKnee.x, addOverlapKnee.y, peak);
-        blendAlpha = min(peak * damp * addOverlapDamping, 1.0);
+        // 中性光量越高，衰減越強。用限制峰值前的光量，強亮部仍能壓低下面已累積的色。
+        float neutral = min(shaded.r, min(shaded.g, shaded.b));
+        float strength = mix(peak, neutral, addOverlapNeutralWeight);
+        float damp = smoothstep(addOverlapKnee.x, addOverlapKnee.y, strength);
+        blendAlpha = min(strength * damp * addOverlapDamping, 1.0);
+        if (limitedPeak < peak) shaded *= limitedPeak / peak;
     }
     gl_FragColor = vec4(shaded, blendAlpha);
 #endif
