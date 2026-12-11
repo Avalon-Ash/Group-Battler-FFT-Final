@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-- **美術輪第二班（12-11 中午，Opus 主席）**：工作 clone `C:\Git\_wt_lava-top` 三條本機分支，都沒合併、沒 push。① **熔池第三版** `feat/melt-v2`（`5453b4a7`，已併入 `main`）：盲評過（低分 熔池 3.5／材質 3.5／主從 4／氛圍 4；熔池關 1／2／3／3），主席重跑 lint、test、build、兩種 smoke 都過；預設仍關（`?melt=1`）。池是 `MELT.POOLS` 三個世界座標固定的池，照 MAGMA tick 163 取景調的，換地圖池位不跟著走。對照板 `tools/ui-e2e/out/art-round/board_melt3_labeled.jpg`。② **沙漠岩柱** `feat/desert-contact`（`16c409e3`）：盲評沒過，不合併；根因寫在該分支的 look/desert2/README.md（暗部被碎石墩蓋住；影內保底是下限，影子深淺由沙漠環境光決定）。③ **r3d:shots** `fix/r3d-shots-seed`（`f4d8df0b`）：冰原時紅時過＝地圖亂數沒固定，補上後每趟同圖；熔岩紅＝裂紋自發光混進影緣剖面（關掉 crackGlow 回落 18.6→0.5）。④ 森林疊白：只有 Codex 的假設，沒驗（待辦）。Gemini 評審：Git Bash 傳中文參數給 node 會變亂碼，用 `tools/ui-e2e/out/art-round/desert2/run_judge.mjs` 的寫法（node spawn 傳參）。
+- **美術輪第二班（12-11 中午，Opus 主席）**：工作 clone `C:\Git\_wt_lava-top` 三條本機分支，都沒合併、沒 push。① **熔池第三版** `feat/melt-v2`（`5453b4a7`，分支已含 `main`）：盲評過（低分 熔池 3.5／材質 3.5／主從 4／氛圍 4；熔池關 1／2／3／3），主席重跑 lint、test、build、兩種 smoke 都過；預設仍關（`?melt=1`）。過關線照第一班：每項取兩位評審低分、熔池比第二版高 1 以上、其他項不退。池是 `MELT.POOLS` 三個寫死的格座標池，照 MAGMA tick 163 取景調的，換地圖池位不跟著走。兩位評審的下一步仍是「池緣暗殼不夠清楚」、池面偏平滑。沒驗：`perf:guard`、連續畫面（裂口有脈動）；「預設關時像素不變」只有 Codex 的受控比對，主席拍的同幀截圖本身每趟有粒子雜訊（main 對 main 也差 6.6 萬 px），證明不了。對照板 `tools/ui-e2e/out/art-round/board_melt3_labeled.jpg`。② **沙漠岩柱** `feat/desert-contact`（`16c409e3`）：盲評沒過，不合併；根因寫在該分支的 look/desert2/README.md（暗部被碎石墩蓋住；影內保底是下限，影子深淺由沙漠環境光決定）。③ **r3d:shots** `fix/r3d-shots-seed`（`f4d8df0b`）：冰原時紅時過＝地圖亂數沒固定，補上後冰原、熔岩影緣每趟同圖（只驗這兩項，完整 `r3d:shots` 沒跑；待辦「側面取樣每次會跳」可能同一根因）；熔岩紅＝裂紋自發光混進影緣剖面（關掉 crackGlow 回落 18.6→0.5）。④ 森林疊白：只有 Codex 的假設，沒驗（待辦）。Gemini 評審：Git Bash 傳中文參數給 node 會變亂碼，用 `tools/ui-e2e/out/art-round/desert2/run_judge.mjs` 的寫法（node spawn 傳參）。
 - **美術輪第一班（12-11 凌晨，Opus 主席；使用者睡前說「有問題問顧問」）**：Claude 週額度剩約 10%，重活派 Codex（實作 Sol xhigh），評審用 Gemini API（使用者「還有GEMINI API可以跑不是?」當作本輪授權，約 US$0.02）與 Codex 只讀，各一位、取低分。工作 clone `C:\Git\_wt_lava-top`（兩條分支都在裡面，未合併前不拆）。① 2.5D 熔岩頂面 `feat/lava-top`（`75e6d802` 實作、`07030660` 重錄 MAGMA 兩組保真、`cac6a78b` 評審證據）：盲評過（C 版 3／3／3.5／3，現行 1.5～2），lint、全套 test、build、兩組保真、2.5D smoke 過；bundle 初始包量測值 +100。使用者 12-11 上午核可收 C、合併（`0d2ac3b9`）並 push。顧問裁定（主席採納）：bundle +100 同意；照事先定的規則收 C，但評審分歧——Codex 最高給 B、Gemini 給 C，C 贏在「像目標」多 0.5，兩位的下一步（留整格暗岩）偏 B 方向，使用者可改選 B（要再重錄一次）。② 熔池第二版 `feat/melt-v2`（`41c64e83`）：沒過，不合併；評審意見在待辦。③ 沙漠岩柱：3D 早有投影，使用者定「3D 要更明顯」（待辦）。④ 森林疊白與影子邊緣沒做。
 - **位置**：主資料夾在 `main`（`feat/floor-material` 已快轉進 `main` 並刪除，遠端本來就沒有；12-10 push）。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
 - **這一棒做的（使用者 12-09 卡片）**：
@@ -41,7 +41,7 @@
   - last-mile 代做項目與退回方法：[last-mile §7](plans/render-arch/last-mile.md#7-代做的決定與退回方法2026-12-09-從交接搬來)。
 - **教訓**：其餘地形的模型一律先用舊精靈的來源（`tools/assets/blender/render_obstacle.py` 的 TYPES），不另找素材（使用者 12-07 嫌 Kenney 的樹醜）。
 - **已知紅（不擋）**：
-  - `r3d:shots`（12-09 起釘 `tonecurve=0`）：冰原、熔岩影子邊緣與熔岩側面受光比時紅時過，同一版連跑會變（最後一次全過，熔岩比 2.01）；來源沒查。
+  - `r3d:shots`（12-09 起釘 `tonecurve=0`）：冰原、熔岩影子邊緣紅。時紅時過＝地圖亂數沒固定（`fix/r3d-shots-seed` 修，固定後兩項穩定紅）；熔岩紅是裂紋自發光混進剖面，冰原回落 4.2 來源沒查（12-11 第二班）。
   - `r3d:capture-check`：合併前就紅。
   - 繪製次數（`r3d:bench-gate`，門檻 u20 90／u40 140；ADR 0052 起只當警示，判紅看內顯那一趟的每幀）：fxTone 預設開後中位 u20 161→217、u40 152→227、u40ult 153→244（量於 hueCurve 預設開之前；hueCurve 開著時不畫特效權重那一次，要重量）。
   - `r3d:fxtone-check` 彩度：保色相彩度只往 2D 靠 0.013（P1 停下條件沒過）；使用者仍決定預設開。
