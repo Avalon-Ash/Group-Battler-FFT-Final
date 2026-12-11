@@ -1,11 +1,11 @@
 # 交接
 
-> 更新 2026-12-11 凌晨（美術輪第一班：熔岩頂面過、熔池第二版沒過，兩條分支等使用者）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-11 上午（美術輪第一班：熔岩頂面已合併 push；熔池第二版沒過）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 較舊的完整交接在 [archive/](archive/)（12-05 兩版）；3D 線各棒經過看 `git log` 與 [last-mile 開案書](plans/render-arch/last-mile.md)。
 
 ## 0. 下一棒從這裡開始
 
-- **美術輪第一班（12-11 凌晨，Opus 主席；使用者睡前說「有問題問顧問」）**：Claude 週額度剩約 10%，重活派 Codex（實作 Sol xhigh），評審用 Gemini API（使用者「還有GEMINI API可以跑不是?」當作本輪授權，約 US$0.02）與 Codex 只讀，各一位、取低分。工作 clone `C:\Git\_wt_lava-top`（兩條分支都在裡面，未合併前不拆）。① 2.5D 熔岩頂面 `feat/lava-top`（`75e6d802` 實作、`07030660` 重錄 MAGMA 兩組保真、`cac6a78b` 評審證據）：盲評過（C 版 3／3／3.5／3，現行 1.5～2），lint、全套 test、build、兩組保真、2.5D smoke 過；bundle 初始包量測值 +100。等使用者看板後問合併與 push。顧問裁定（主席採納）：bundle +100 同意；照事先定的規則收 C，但評審分歧——Codex 最高給 B、Gemini 給 C，C 贏在「像目標」多 0.5，兩位的下一步（留整格暗岩）偏 B 方向，使用者可改選 B（要再重錄一次）。② 熔池第二版 `feat/melt-v2`（`41c64e83`）：沒過，不合併；評審意見在待辦。③ 沙漠岩柱：3D 早有投影，等使用者說是不是指 2.5D。④ 森林疊白與影子邊緣沒做。
+- **美術輪第一班（12-11 凌晨，Opus 主席；使用者睡前說「有問題問顧問」）**：Claude 週額度剩約 10%，重活派 Codex（實作 Sol xhigh），評審用 Gemini API（使用者「還有GEMINI API可以跑不是?」當作本輪授權，約 US$0.02）與 Codex 只讀，各一位、取低分。工作 clone `C:\Git\_wt_lava-top`（兩條分支都在裡面，未合併前不拆）。① 2.5D 熔岩頂面 `feat/lava-top`（`75e6d802` 實作、`07030660` 重錄 MAGMA 兩組保真、`cac6a78b` 評審證據）：盲評過（C 版 3／3／3.5／3，現行 1.5～2），lint、全套 test、build、兩組保真、2.5D smoke 過；bundle 初始包量測值 +100。使用者 12-11 上午核可收 C、合併（`0d2ac3b9`）並 push。顧問裁定（主席採納）：bundle +100 同意；照事先定的規則收 C，但評審分歧——Codex 最高給 B、Gemini 給 C，C 贏在「像目標」多 0.5，兩位的下一步（留整格暗岩）偏 B 方向，使用者可改選 B（要再重錄一次）。② 熔池第二版 `feat/melt-v2`（`41c64e83`）：沒過，不合併；評審意見在待辦。③ 沙漠岩柱：3D 早有投影，使用者定「3D 要更明顯」（待辦）。④ 森林疊白與影子邊緣沒做。
 - **位置**：主資料夾在 `main`（`feat/floor-material` 已快轉進 `main` 並刪除，遠端本來就沒有；12-10 push）。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
 - **這一棒做的（使用者 12-09 卡片）**：
   - last-mile P1（整幀保色相 `hueCurve`，蓋過 FX COLOR）、P2 鏡頭拉近、P5 移軸、P6 飄落、P7 網點預設開（`ecde7bff`，ADR 0050）。3D 像素檢查接 `R3D_EXTRAS_OFF`。
@@ -58,7 +58,7 @@
 
 ## 2. 等使用者回答
 
-12-11 美術輪第一班要問（一張卡片）：熔岩頂面板 `tools/ui-e2e/out/lava-top/board_lava_labeled.jpg` 過不過、合併 `feat/lava-top` 進 `main`、push（分開問）；沙漠岩柱影子指的是不是 2.5D（3D 早有，板 `tools/ui-e2e/out/lm/desert_shadow_pair.png`）。熔池沒過，不問預設開。下面是實機清單：
+12-11 美術輪卡片已答完（收 C、合併、push、沙漠 3D 影子要更明顯）。剩實機清單：
 
 1. **3D 預設版（手機）**：冷啟動到打完最重回放連三次、換場、長跑；記閃退、發熱前後 FPS（12-09 已回報穩 60、五旗標全開，這裡只缺閃退與長跑）。→ 解鎖：畫家橋效能要不要做、沙漠岩柱影子要不要加。[做法](plans/render-arch/MEASUREMENT.md)
 2. **2.5D 對齊版（手機 `?r3d=0`）**：五地形看一輪，戰鬥中看技能光有沒有整片過曝。→ 解鎖：熔岩頂面、沙漠邊緣、側面砌石補不補，過曝修的優先序。
