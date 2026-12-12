@@ -81,7 +81,7 @@ const UPRIGHT_NUDGE_PX: Readonly<Record<BridgeSegmentKind, number>> = {
 export interface BridgeRun {
     start: number;
     count: number;
-    /** true＝screen；false＝不透明度混合與加法（同一個混合狀態；加法的 alpha 由片段著色器決定） */
+    /** true＝screen；false＝不透明度混合與加法（同一個混合狀態，加法輸出的 alpha 是 0） */
     screen: boolean;
     /** 來源圖，索引＝頂點 tag 的槽號；有效的是前 imageCount 張（陣列重用） */
     images: CanvasImageSource[];
@@ -152,6 +152,7 @@ export class BridgeGeometry {
 
     private capacity = 0;
     private quads = 0;
+    private additive = false;
     private runsCount = 0;
     private readonly runs: BridgeRun[] = [];
     /** 每一段寫不寫深度（和 runs 同一個索引；BridgeRun 本身的形狀不動） */
@@ -182,6 +183,10 @@ export class BridgeGeometry {
     /** 這一幀寫了幾筆四邊形 */
     public get quadCount(): number {
         return this.quads;
+    }
+
+    public get hasAdditive(): boolean {
+        return this.additive;
     }
 
     /** 這一幀有幾段（runAt(0..runCount−1)） */
@@ -217,6 +222,7 @@ export class BridgeGeometry {
     public build(frame: BridgeFrame, cropMarginPx: number | null = null): void {
         const count = frame.count;
         this.quads = count;
+        this.additive = false;
         this.runsCount = 0;
         if (count === 0) {
             this.geometry.setDrawRange(0, 0);
@@ -357,6 +363,7 @@ export class BridgeGeometry {
 
             const groups = this.writeClip(frame, q.clip, clipSlots.counts[i], vertex, x0, y0, x1, y1, x2, y2, x3, y3);
             const isAdd = q.blend === BridgeBlend.ADD ? 1 : 0;
+            this.additive ||= isAdd === 1;
             if (isAdd === 1 || screen) this.runFxBlend[this.runsCount - 1] = true;
             sOff = vertex * SURFACE_STRIDE + COLOR_OFFSET;
             let tagOff = vertex * TAG_SIZE;

@@ -12,8 +12,8 @@
 // ║  group 照加入的順序畫）。不透明的地塊與單位先畫。          ║
 // ║  [ARCH] 混合（來源圖是預乘 alpha 的）：                    ║
 // ║    OVER   來源 × 1 ＋ 目的 ×（1 − 來源 alpha）             ║
-// ║    ADD    同 OVER 的混合狀態。來源乘增益後等比收住峰值；  ║
-// ║           alpha 依來源強度及中性光量衰減目的色。          ║
+// ║    ADD    同 OVER 的混合狀態，加法來源 alpha＝0。         ║
+// ║           HDR 的疊光在權重遍之前由 AdditiveOverlap 壓縮。║
 // ║    SCREEN 來源 × 1 ＋ 目的 ×（1 − 來源色）                 ║
 // ║  [ARCH] 特效權重（ADR 0033 延伸到新渲染器）：HDR 緩衝的     ║
 // ║  alpha＝1 − 特效權重。有加法或 screen 的段（BridgeGeometry  ║
@@ -60,6 +60,7 @@ import type { BridgeFrame } from '../../renderers/bridge/BridgeFrame';
 import type { LookState } from '../lighting/BiomeLook';
 import { REVEAL_FRONT_MARGIN, REVEAL_MIN_OPACITY, RevealZones } from '../scene/units/RevealZones';
 import { WorldSpace } from '../WorldSpace';
+import type { AdditiveOverlap } from '../backend/AdditiveOverlap';
 import { BridgeGeometry } from './BridgeGeometry';
 import { BRIDGE_FRAGMENT_SHADER, BRIDGE_VERTEX_SHADER } from './bridgeShader';
 import { BRIDGE_INDICES_PER_QUAD } from './bridgeShared';
@@ -72,6 +73,7 @@ import type { BridgeTextures } from './BridgeTextures';
 function applyRunState(mat: ShaderMaterial, screen: boolean, writesDepth: boolean): void {
     const dst = screen ? OneMinusSrcColorFactor : OneMinusSrcAlphaFactor;
     mat.blendDst = dst;
+    mat.uniforms.fxAll.value = Number(screen);
     mat.blendDstAlpha = dst;
     mat.depthWrite = writesDepth;
     mat.stencilWrite = writesDepth;
@@ -103,10 +105,7 @@ function createBridgeMaterial(zones: RevealZones): ShaderMaterial {
         uniforms: {
             maps: { value: new Array<Texture | null>(R3D_BRIDGE.BATCH_TEXTURES).fill(null) },
             addGain: { value: R3D_BRIDGE.ADD_GAIN },
-            addSourcePeak: { value: R3D_BRIDGE.ADD_SOURCE_PEAK },
-            addOverlapNeutralWeight: { value: R3D_BRIDGE.ADD_OVERLAP_NEUTRAL_WEIGHT },
-            addOverlapDamping: { value: R3D_BRIDGE.ADD_OVERLAP_DAMPING },
-            addOverlapKnee: { value: R3D_BRIDGE.ADD_OVERLAP_KNEE },
+            fxAll: { value: 0 },
             alphaCut: { value: 0 },
             runTint: { value: new Color(1, 1, 1) },
             // 淡出的範圍與地面線直接用 RevealZones 的陣列（同一份參照，UnitLayer 每幀寫、這裡不複製）
@@ -143,7 +142,6 @@ function createWeightMaterial(maps: (Texture | null)[], zones: RevealZones): Sha
     const mat = createBridgeMaterial(zones);
     mat.defines = { ...SHADER_DEFINES, FX_WEIGHT: 1 };
     mat.uniforms.maps.value = maps;
-    mat.uniforms.fxAll = { value: 0 };
     mat.blendSrc = ZeroFactor;
     mat.blendDst = OneFactor;
     mat.blendSrcAlpha = ZeroFactor;
@@ -190,13 +188,26 @@ export class BridgeLayer {
     private fxBlendRunCount = 0;
 
     /** @param reveal 單位的頭肩淡出範圍（Render3D 持有、UnitLayer.sync 每幀填；sync 時讀它的 count；沒給＝永遠沒有範圍） */
-    constructor(textures: BridgeTextures, reveal: RevealZones = new RevealZones()) {
+    constructor(
+        textures: BridgeTextures,
+        reveal: RevealZones = new RevealZones(),
+        private readonly overlap: AdditiveOverlap | null = null,
+    ) {
         this.textures = textures;
         this.reveal = reveal;
         this.quadMesh = new Mesh(this.geom.geometry, this.materials);
         this.quadMesh.frustumCulled = false;
         this.quadMesh.visible = false;
         this.group.add(this.quadMesh);
+        if (overlap) {
+            this.group.add(overlap.mesh);
+            this.quadMesh.onBeforeRender = (_renderer, _scene, _camera, _geometry, material) => {
+                if (overlap.mesh.visible && material === this.materials[0]) overlap.begin();
+            };
+            this.quadMesh.onAfterRender = (_renderer, _scene, _camera, _geometry, material) => {
+                if (overlap.mesh.visible && material === this.materials[this.geom.runCount - 1]) overlap.end();
+            };
+        }
         // 同一個位置、後建立：three 的透明排序在深度相同時照建立順序，所以排在 quadMesh 的全部 group 之後
         this.weightMesh = new Mesh(this.geom.geometry, this.weightMaterials);
         this.weightMesh.frustumCulled = false;
@@ -286,6 +297,7 @@ export class BridgeLayer {
         }
 
         this.quadMesh.visible = runCount > 0;
+        if (this.overlap) this.overlap.mesh.visible = this.geom.hasAdditive;
         this.weightMesh.visible = this.fxWeightEnabled && this.fxBlendRunCount > 0;
         this.textures.endFrame();
     }
@@ -316,6 +328,7 @@ export class BridgeLayer {
         this.stats.runs = 0;
         this.fxBlendRunCount = 0;
         this.quadMesh.visible = false;
+        if (this.overlap) this.overlap.mesh.visible = false;
         this.weightMesh.visible = false;
     }
 
@@ -349,6 +362,11 @@ export class BridgeLayer {
         const weightMesh = new Mesh(geo, weight);
         weightMesh.frustumCulled = false;
         group.add(weightMesh);
+        if (this.overlap) {
+            const mesh = new Mesh(this.overlap.mesh.geometry, this.overlap.mesh.material);
+            mesh.frustumCulled = false;
+            group.add(mesh);
+        }
         return {
             group,
             disposeGeometry: () => {

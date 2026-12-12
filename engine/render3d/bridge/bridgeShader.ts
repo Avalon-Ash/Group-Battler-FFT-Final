@@ -11,8 +11,8 @@
 // ║  空間轉換（由後製負責）。                                  ║
 // ║  [ARCH] 一段可以有多張來源圖（ADR 0042）：頂點 tag 帶貼圖槽 ║
 // ║  與加法；取樣用 textureLod 0（貼圖沒有 mip），所以分支裡    ║
-// ║  取樣不靠導數。加法和不透明度混合共用混合狀態。加法來源    ║
-// ║  等比限制 RGB 峰值，並依限制前的強度衰減各目的色通道。     ║
+// ║  取樣不靠導數。加法與 OVER 共用混合狀態，加法 alpha 是 0。║
+// ║  輔色附件同時累積加法光，供 AdditiveOverlap 合成。         ║
 // ║  [ARCH] 特效權重變體（define FX_WEIGHT，ADR 0033 延伸到新   ║
 // ║  渲染器）：同一份原始碼，顏色輸出 0、alpha 輸出這個片段的    ║
 // ║  特效權重＝加法或 screen 片段預乘後的最大通道（截在 0～1），  ║
@@ -91,16 +91,11 @@ export const BRIDGE_FRAGMENT_SHADER = /* glsl */ `
 // 裁切邊的寬度下限（2D 世界 px）：fwidth 是 0 時不除以 0，邊變成硬邊
 #define CLIP_MIN_WIDTH 0.000001
 uniform sampler2D maps[BATCH_TEXTURES];
-// 加法來源的線性 RGB 增益與峰值上限
 uniform float addGain;
-uniform float addSourcePeak;
-// 加法來源的強度轉成目的色衰減權重
-uniform float addOverlapNeutralWeight;
-uniform float addOverlapDamping;
-uniform vec2 addOverlapKnee;
-#ifdef FX_WEIGHT
-// 1＝這一段每一筆都算特效（screen 的段）；0＝只有加法的那幾筆算
+// 1＝整段 screen，0＝加法和 OVER
 uniform float fxAll;
+#ifndef FX_WEIGHT
+layout(location = 1) out vec4 lightRemaining;
 #endif
 // 這一段的受光色（障礙物＝群系表 obstacleTint；其他段白色）
 uniform vec3 runTint;
@@ -149,23 +144,18 @@ void main() {
     float alpha = t.a * vColor.a * coverage * fade;
     if (alpha < alphaCut) discard;
     bool add = vTag.y == 1;
-    vec3 shaded = t.rgb * vColor.rgb * runTint * vColor.a * (add ? addGain : 1.0) * coverage * fade;
-    float peak = max(shaded.r, max(shaded.g, shaded.b));
-    float limitedPeak = add ? min(peak, addSourcePeak) : peak;
+    vec4 shaded = vec4(t.rgb * vColor.rgb * runTint * vColor.a * (add ? addGain : 1.0), add ? 0.0 : t.a * vColor.a) * coverage * fade;
 #ifdef FX_WEIGHT
-    float weight = (add || fxAll > 0.5) ? clamp(limitedPeak, 0.0, 1.0) : 0.0;
+    float weight = (add || fxAll > 0.5) ? clamp(max(shaded.r, max(shaded.g, shaded.b)), 0.0, 1.0) : 0.0;
     gl_FragColor = vec4(0.0, 0.0, 0.0, weight);
 #else
-    float blendAlpha = alpha;
-    if (add) {
-        // 中性光量越高，衰減越強。用限制峰值前的光量，強亮部仍能壓低下面已累積的色。
-        float neutral = min(shaded.r, min(shaded.g, shaded.b));
-        float strength = mix(peak, neutral, addOverlapNeutralWeight);
-        float damp = smoothstep(addOverlapKnee.x, addOverlapKnee.y, strength);
-        blendAlpha = min(strength * damp * addOverlapDamping, 1.0);
-        if (limitedPeak < peak) shaded *= limitedPeak / peak;
-    }
-    gl_FragColor = vec4(shaded, blendAlpha);
+    gl_FragColor = shaded;
+    // R 記 1 − 中性光。SCREEN 用最強通道做衰減，留下三通道都仍有的光。
+    // G 記負的冪次和。SCREEN 保留這個較保守的肩點估計。
+    float neutral = min(shaded.r, min(shaded.g, shaded.b));
+    float cover = fxAll > 0.5 ? max(shaded.r, max(shaded.g, shaded.b)) : shaded.a;
+    float power = add ? -${R3D_BRIDGE.ADD_OVERLAP_POWER_SCALE.toFixed(1)} * pow(neutral, ${R3D_BRIDGE.ADD_OVERLAP_POWER.toFixed(1)}) : 0.0;
+    lightRemaining = vec4(add ? -neutral : cover, power, 0.0, shaded.a);
 #endif
 }
 `;

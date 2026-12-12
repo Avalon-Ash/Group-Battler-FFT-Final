@@ -1764,16 +1764,15 @@ export const R3D_BRIDGE = {
      * 掛在單位身上的前層與空中的特效往前推這麼多，後層往後推這麼多。
      */
     UNIT_DEPTH_PX: 24,
-    /** 加法（lighter）的線性 RGB 增益，讓光暈亮部有足夠的色調映射權重。 */
-    ADD_GAIN: 1.75,
-    /** 加法來源每通道的線性上限。超過時等比縮放 RGB，保留來源的色相。 */
-    ADD_SOURCE_PEAK: 0.95,
-    /** 衰減依據從最大通道往最小通道混合的比例。最小通道是來源中三色共有的中性光量。 */
-    ADD_OVERLAP_NEUTRAL_WEIGHT: 0.5,
-    /** 目的色衰減在這段線性強度區間漸入。強度用增益後、限制峰值前的來源計算。 */
-    ADD_OVERLAP_KNEE: [0.56, 0.73],
-    /** 目的色衰減倍率，權重截到 1。 */
-    ADD_OVERLAP_DAMPING: 3,
+    /** 加法（lighter）的線性 RGB 增益。 */
+    ADD_GAIN: 1,
+    /** 中性光冪次和開根後決定柔肩；下限和容差避開半浮點的捨入誤差。 */
+    ADD_OVERLAP_POWER: 8,
+    ADD_OVERLAP_POWER_SCALE: 64,
+    ADD_OVERLAP_FLOOR: 0.25,
+    ADD_OVERLAP_PRECISION: 0.012,
+    /** 柔肩最多再容許的線性光量。 */
+    ADD_OVERLAP_HEADROOM: 0.003,
     /** 一張來源圖連續這麼多幀沒被畫到就釋放它的貼圖（約 10 秒；再用到時重新上傳，算一次 miss） */
     TEXTURE_IDLE_FRAMES: 600,
     /**
