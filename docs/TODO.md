@@ -6,7 +6,8 @@
 
 | 做什麼 | 做法 | 開始條件 |
 | :-- | :-- | :-- |
-| 美術輪：熔岩與沙漠（12-11 第一、二班） | 熔池第三版盲評過（`feat/melt-v2` `5453b4a7`），使用者 12-11 定先留分支，下一版做完再問合併。下一版要做：池是 `MELT.POOLS` 三個世界座標固定的池，照 MAGMA tick 163 取景調的，換地圖不跟著走，要改成由地圖種子或地圖格決定；兩位評審都說池面偏平滑、池緣暗殼要更不規則。2.5D 熔岩頂面的後續：岩面再壓暗去紅、留整格無裂紋的暗岩（偏 B 版方向）；對齊版頂面從會動的液面改成靜態岩殼；裂紋芯約 2.4 px，手機原尺寸還沒拍。沙漠岩柱（使用者 12-11「3D 要更明顯」）：第二班 `feat/desert-contact` 盲評沒過，根因見該分支的 look/desert2/README.md。下一版兩條路：暗部畫在碎石墩本身或柱腳外的鄰格；投影變深要降沙漠的環境光／半球光（整個群系的明暗，要重看五項打光檢查）。2.5D 不加。森林星形特效疊白：Codex 假設（沒驗）：畫家橋 ADD 在 HDR 緩衝逐層相加，保色相拿到的已是混好的近白色；次要是泛光擴大亮區。檢查：森林 tick 198 固定 `tonecurve=0`，`R3D_BRIDGE.ADD_GAIN` 1／0.4／0 與 `BLOOM_INTENSITY` 0 對照。`r3d:shots` 影緣：`fix/r3d-shots-seed`（`f4d8df0b`）固定地圖後兩地形穩定紅；熔岩是裂紋自發光混進剖面（量測要扣掉自發光或關 crackGlow 量），冰原回落 4.2 的來源還沒查。竹林古道參考（`C:\Git\_art_study\bamboo-lane-unity.md` §3）還沒用。走 `art-round`，盲評過才進。 | 下一班（週額度 12-13 21:00 重設後）。 |
+| 美術輪：熔岩、沙漠、森林疊白（12-11～12 三班） | 三條分支都在 `C:\Git\_wt_lava-top`，各分支的 Fable 終審是下一版方向（clone `tools/ui-e2e/out/*/FABLE_REVIEW.txt`）。**熔池** `feat/melt-v2`：選址已做（`MeltPoolLayout`，池跟地圖走）；外觀要岸殼比地面暗、拿掉每格暗框 `GRID_SHADE`、池內浮殼＋亮縫、色相避開紅色警告格；障礙變動不能重抽池位。**沙漠岩柱** `feat/desert-v3`：投影 b 版方向對（投影 3、接地 4），要修右上柱腳死黑（暗部疊在保底後再乘、陰影相機範圍）與直立面主光補償。**森林疊白** `fix/forest-white`：近白已解，但修法在亮處變不透明覆蓋、亮底暗環、`ADD_GAIN` 改全域；要改成只在真的疊加處衰減。**冰原影緣寬 1.95 px < 2** 是畫面缺陷（量測已修）。2.5D 熔岩頂面的後續（岩面壓暗、靜態岩殼）與竹林古道參考（`C:\Git\_art_study\bamboo-lane-unity.md` §3）還沒做。走 `art-round`，盲評過才進。 | 下一班（週額度 12-13 21:00 重設後）。 |
+| 守衛 hook 去重（_art_study 分析線 12-12 提案） | `tools/hooks/agent-guardrails.mjs` 的破壞性 push、`worktree remove --force`、npm 在 junction 三條，改 import 全域 `~/.claude/hooks/one-way-guard.mjs` 的匯出函式；Codex／雲端讀不到全域檔，找不到時退回 repo 副本或加兩份一致測試。證明：`HarnessContract` 的 push／worktree／npm 例子全過。順帶補缺口：不加 `--force` 的 `git worktree remove` 碰到 junction 也會刪主資料夾套件。參考 `C:\Git\_art_study\ai-work-rules-gap.md` §4、§6。 | 不急，排隊。 |
 
 ## 雙管線排程（12-09 使用者決定）
 

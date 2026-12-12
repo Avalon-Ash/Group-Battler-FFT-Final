@@ -1,11 +1,11 @@
 # 交接
 
-> 更新 2026-12-11 深夜（美術輪第三班：影緣量測修好待合併；熔池第四版、森林疊白留分支；沙漠沒開工）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-12 早上（美術輪第三班收班：影緣量測已上 main；沙漠、森林、熔池第五版夜間長鏈都被 Fable 終審判不合併，留分支）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 較舊的完整交接在 [archive/](archive/)（12-05 兩版）；3D 線各棒經過看 `git log` 與 [last-mile 開案書](plans/render-arch/last-mile.md)。
 
 ## 0. 下一棒從這裡開始
 
-- **美術輪第三班（12-11 深夜，Opus 主席，重活全派 Codex Sol xhigh）**：工作 clone `C:\Git\_wt_lava-top`。① **`fix/shots-forest`（`de8ddd2b`＋本交接）待合併**：`r3d:shots` 影緣改同柱有影／無影配對、暫停裂光與地面小物；熔岩 18.6→0.5 過；冰原回落 4.2→1.5（來源是前景地面小物），但淨影緣寬 1.95 px 低於門檻 2，是畫面真缺陷，門檻不動。完整 r3d:shots 兩趟影緣一致，紅的只剩沙漠頂面 90.5（起點就紅）與冰原寬度。合併被自動模式擋（要使用者親口同意）。② **熔池第四版** `feat/melt-v2`（`fe006100`）：池位改由地圖決定（`MeltPoolLayout.ts`，測試 6 圖＋抽驗 120 圖都 2～3 池，預設關 0 像素差，perf:guard 過）。外觀試三次都輸第三版（Gemini：v4 3.5／3.5、v4b 2.5／2.5、v4c＝第三版外觀＋新池位 3／2.5），沒過、不合併；判讀與評審原文在該分支 `look/melt-v4/README.md`。第三版高分部分來自池剛好落在亮處。③ **森林星芒疊白** `fix/forest-white`（`0604e9c6`，含①）：根因驗證＝ADD 片段在 HDR 緩衝逐層相加成近白（泛光不是主因）；修法依來源峰值衰減目的色，近白 55→7 px；但 `r3d:fxtone-check` 彩度增益 0.0084→0.0048 比 main 差，驗收沒全過，留分支。④ **沙漠岩柱**：派工單寫好（clone `_wt_lava-top` 裡的 DESERT_V3 派工單，分支 `feat/desert-v3` 未開），時間到沒派。
+- **美術輪第三班（12-11 深夜～12-12 凌晨，Opus 主席只當路由；實作 Codex Sol xhigh、評審 Gemini API＋Codex 只讀取低分、終審 Fable API）**：工作 clone `C:\Git\_wt_lava-top`（三條分支未回 main，不拆；FOLDERS.md 那列留著）。① **已上 main 並 push**（`38d9f307`、`9396e741`）：`r3d:shots` 影緣改同柱有影／無影配對、暫停裂光與地面小物；熔岩 18.6→0.5 過；冰原剩淨影緣寬 1.95 px < 2（畫面真缺陷，門檻不動）；沙漠頂面 90.5 起點就紅。另含資料夾登記規則（`1292e34b`）。② **沙漠岩柱** `feat/desert-v3`（`1b8c1795`）：不合併。b 投影 3／接地 4 過線但右上柱腳死黑吃掉警告格（可讀 2.5，兩評審同否決）；a 投影只 +0.5。Fable 嫌疑：柱腳暗部疊在影內保底後再乘（`TerrainShading`）、壓仰角後陰影相機範圍沒跟長影、直立面主光 ×2.9 沒補償。③ **森林星芒疊白** `fix/forest-white`（`43c62e41`）：數字全過（近白 0、fxtone 0.0148），Fable 建議不合併：加法在亮處變不透明覆蓋、亮底出暗環、`ADD_GAIN` 1→1.75 動到全遊戲加法特效。④ **熔池** `feat/melt-v2`（`5a8191b5`，第五版；選址 `MeltPoolLayout` 在 `fe006100`）：不合併。材質 +1 但熔池低分 2.5 < 第三版 3（兩評審相反）。Fable：岸殼色比地面亮讀不成暗殼、`GRID_SHADE` 每格暗框抵銷連續池、障礙變動會重抽池位（戰鬥中瞬移）。第四版三次外觀紀錄在 `look/melt-v4/README.md`。各包終審全文：clone 的 `tools/ui-e2e/out/{desert-v3b,forest-white2,melt-v5}/FABLE_REVIEW.txt`；夜間長鏈腳本 `tools/ui-e2e/out/chain/chain.sh`（同一 clone，不進版控）。花費：Fable 約 US$2.7、Gemini 約 US$0.05。
 - **美術輪第二班（12-11 中午，Opus 主席）**：工作 clone `C:\Git\_wt_lava-top` 三條本機分支，都沒合併、沒 push。① **熔池第三版** `feat/melt-v2`（`5453b4a7`，分支已含 `main`）：盲評過（低分 熔池 3.5／材質 3.5／主從 4／氛圍 4；熔池關 1／2／3／3），主席重跑 lint、test、build、兩種 smoke 都過；預設仍關（`?melt=1`）。過關線照第一班：每項取兩位評審低分、熔池比第二版高 1 以上、其他項不退。池是 `MELT.POOLS` 三個寫死的格座標池，照 MAGMA tick 163 取景調的，換地圖池位不跟著走。兩位評審的下一步仍是「池緣暗殼不夠清楚」、池面偏平滑。沒驗：`perf:guard`、連續畫面（裂口有脈動）；「預設關時像素不變」只有 Codex 的受控比對，主席拍的同幀截圖本身每趟有粒子雜訊（main 對 main 也差 6.6 萬 px），證明不了。對照板 `tools/ui-e2e/out/art-round/board_melt3_labeled.jpg`。② **沙漠岩柱** `feat/desert-contact`（`16c409e3`）：盲評沒過，不合併；根因寫在該分支的 look/desert2/README.md（暗部被碎石墩蓋住；影內保底是下限，影子深淺由沙漠環境光決定）。③ **r3d:shots** `fix/r3d-shots-seed`（`f4d8df0b`）：冰原時紅時過＝地圖亂數沒固定，補上後冰原、熔岩影緣每趟同圖（只驗這兩項，完整 `r3d:shots` 沒跑；待辦「側面取樣每次會跳」可能同一根因）；熔岩紅＝裂紋自發光混進影緣剖面（關掉 crackGlow 回落 18.6→0.5）。④ 森林疊白：只有 Codex 的假設，沒驗（待辦）。Gemini 評審：Git Bash 傳中文參數給 node 會變亂碼，用 `tools/ui-e2e/out/art-round/desert2/run_judge.mjs` 的寫法（node spawn 傳參）。
 - **美術輪第一班（12-11 凌晨，Opus 主席；使用者睡前說「有問題問顧問」）**：Claude 週額度剩約 10%，重活派 Codex（實作 Sol xhigh），評審用 Gemini API（使用者「還有GEMINI API可以跑不是?」當作本輪授權，約 US$0.02）與 Codex 只讀，各一位、取低分。工作 clone `C:\Git\_wt_lava-top`（兩條分支都在裡面，未合併前不拆）。① 2.5D 熔岩頂面 `feat/lava-top`（`75e6d802` 實作、`07030660` 重錄 MAGMA 兩組保真、`cac6a78b` 評審證據）：盲評過（C 版 3／3／3.5／3，現行 1.5～2），lint、全套 test、build、兩組保真、2.5D smoke 過；bundle 初始包量測值 +100。使用者 12-11 上午核可收 C、合併（`0d2ac3b9`）並 push。顧問裁定（主席採納）：bundle +100 同意；照事先定的規則收 C，但評審分歧——Codex 最高給 B、Gemini 給 C，C 贏在「像目標」多 0.5，兩位的下一步（留整格暗岩）偏 B 方向，使用者可改選 B（要再重錄一次）。② 熔池第二版 `feat/melt-v2`（`41c64e83`）：沒過，不合併；評審意見在待辦。③ 沙漠岩柱：3D 早有投影，使用者定「3D 要更明顯」（待辦）。④ 森林疊白與影子邊緣沒做。
 - **位置**：主資料夾在 `main`（`feat/floor-material` 已快轉進 `main` 並刪除，遠端本來就沒有；12-10 push）。架構依據 [ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
@@ -60,7 +60,7 @@
 
 ## 2. 等使用者回答
 
-12-11 第二班：使用者定熔池第三版先留分支，等池位改成跟地圖走再問合併（下一班）。待答：`fix/r3d-shots-seed` 合併（完整 `r3d:shots` 跑過再問）；push 另問。實機清單：
+12-12：美術輪三條分支都沒過終審，下一班照各分支 Fable 終審的方向修（Claude 週額度 12-13 21:00 重設；之前只當路由）。push 另問。實機清單：
 
 1. **3D 預設版（手機）**：冷啟動到打完最重回放連三次、換場、長跑；記閃退、發熱前後 FPS（12-09 已回報穩 60、五旗標全開，這裡只缺閃退與長跑）。→ 解鎖：畫家橋效能要不要做、沙漠岩柱影子要不要加。[做法](plans/render-arch/MEASUREMENT.md)
 2. **2.5D 對齊版（手機 `?r3d=0`）**：五地形看一輪，戰鬥中看技能光有沒有整片過曝。→ 解鎖：熔岩頂面、沙漠邊緣、側面砌石補不補，過曝修的優先序。
