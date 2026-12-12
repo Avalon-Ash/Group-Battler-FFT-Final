@@ -1764,8 +1764,24 @@ export const R3D_BRIDGE = {
      * 掛在單位身上的前層與空中的特效往前推這麼多，後層往後推這麼多。
      */
     UNIT_DEPTH_PX: 24,
-    /** 加法（lighter）的顏色乘多少（1＝照原樣；之後定調時調高讓特效亮過泛光門檻） */
+    /** 加法（lighter）的線性 RGB 增益。 */
     ADD_GAIN: 1,
+    /** 橋的段色是 0，兩遍都在 renderOrder 1 的標示與光帶之前。 */
+    FX_WEIGHT_ORDER: 1 / 3,
+    ADD_OVERLAP_ORDER: 2 / 3,
+    /** 中性光冪次和開根後決定柔肩；下限和容差避開半浮點的捨入誤差。 */
+    ADD_OVERLAP_POWER: 8,
+    ADD_OVERLAP_POWER_SCALE: 64,
+    ADD_OVERLAP_FLOOR: 0.25,
+    ADD_OVERLAP_PRECISION: 0.012,
+    /** 柔肩最多再容許的線性光量。 */
+    ADD_OVERLAP_HEADROOM: 0.003,
+    /** 顯示端只收受泛光推白的疊光中性色；亮部曲線以線性顯示 RGB 計。 */
+    ADD_OVERLAP_DISPLAY_KNEE: 0.76,
+    ADD_OVERLAP_DISPLAY_HEADROOM: 0.053,
+    ADD_OVERLAP_DISPLAY_FULL: 0.055,
+    /** 保色相開啟時，疊光在同亮度下補回的彩度幅度。 */
+    ADD_OVERLAP_CHROMA: 0.5,
     /** 一張來源圖連續這麼多幀沒被畫到就釋放它的貼圖（約 10 秒；再用到時重新上傳，算一次 miss） */
     TEXTURE_IDLE_FRAMES: 600,
     /**

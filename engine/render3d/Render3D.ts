@@ -375,7 +375,7 @@ export class Render3D {
         vfxPartStore.setDeferRelease(true);
         this.unbindPartRelease = vfxPartStore.onRelease((c) => this.bridgeTextures.release(c));
         this.updateSourceScale(getRenderDpr());
-        this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal);
+        this.bridge = new BridgeLayer(this.bridgeTextures, this.reveal, this.backend.additiveOverlap);
         const search = typeof location === 'undefined' ? '' : location.search;
         this.lighting.setMood(readLightMood());
         // 畫面選項（constants/displayOptions.ts，ADR 0049）：鏡頭拉近、移軸景深、網點、特效保色相即時套用；飄落在建構時決定

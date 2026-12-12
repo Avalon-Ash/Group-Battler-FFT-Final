@@ -29,6 +29,7 @@ import { HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, U
 import { BloomEffect, EffectComposer, EffectPass, KernelSize, RenderPass, TiltShiftEffect, type Effect } from 'postprocessing';
 import { R3D_POST, R3D_POST_PROPOSALS } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
+import { AdditiveOverlap } from './AdditiveOverlap';
 import type { BackendKnobs } from './BackendKnobs';
 import { FxToneMapping } from './FxToneMapping';
 import { HalftoneEffect } from './HalftoneEffect';
@@ -53,6 +54,7 @@ export interface Backend {
     describe(): string;
     /** HDR 場景緩衝是不是半浮點（拿不到時是 8 位元） */
     readonly hdr: boolean;
+    readonly additiveOverlap: AdditiveOverlap | null;
     /** 多重取樣樣本數（量測旋鈕 BackendKnobs 可改；預設 R3D_POST.MSAA_SAMPLES，受限裝置 MSAA_SAMPLES_CONSTRAINED） */
     readonly msaa: number;
     /** 後製有沒有泛光（量測旋鈕 BackendKnobs 可關；預設開） */
@@ -117,6 +119,9 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
     const hdr = hdrSupported && knobs.hdr !== false;
     const msaa = knobs.msaa ?? (isMemoryConstrainedDevice() ? R3D_POST.MSAA_SAMPLES_CONSTRAINED : R3D_POST.MSAA_SAMPLES);
     const bloomOn = knobs.bloom !== false;
+    // 8-bit 不存帶符號的疊光矩；隱式 resolve 不拆附件，維持原合成與多重取樣。
+    const additiveOverlap = hdr && (msaa === 0 || !gl.getExtension('WEBGL_multisampled_render_to_texture'))
+        ? new AdditiveOverlap(renderer) : null;
     const composer = new EffectComposer(renderer, {
         frameBufferType: hdr ? HalfFloatType : UnsignedByteType,
         multisampling: msaa,
@@ -124,7 +129,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         stencilBuffer: true,
     });
     // 色調映射只建一個：開關是它的 uniform，重建後製鏈也沿用同一個
-    const toneMapping = new FxToneMapping();
+    const toneMapping = new FxToneMapping(additiveOverlap);
     let passesFor: Scene | null = null;
     let extras: PostExtras = { tiltShift: false, halftone: false };
     let tilt: TiltShiftEffect | null = null;
@@ -167,6 +172,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
     const onContextRestored = (): void => {
         if (disposed) return;
         restored++;
+        additiveOverlap?.invalidate();
         onRestored();
     };
     canvas.addEventListener('webglcontextlost', onContextLost);
@@ -176,6 +182,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
 
     return {
         hdr,
+        additiveOverlap,
         msaa,
         bloom: bloomOn,
         describe: () => `WebGLRenderer r${REVISION} | ${gpu}`,
@@ -209,6 +216,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             if (disposed) return { calls: 0, triangles: 0 };
             renderer.info.reset();
             ensurePasses(scene, camera);
+            if (additiveOverlap) additiveOverlap.uniforms.overlapReady.value = 0;
             composer.render();
             return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
         },
@@ -225,6 +233,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         warmupRender(scene, camera) {
             if (disposed) return;
             ensurePasses(scene, camera);
+            if (additiveOverlap) additiveOverlap.uniforms.overlapReady.value = 0;
             composer.render();
         },
         programCount: () => (disposed ? 0 : (renderer.info.programs?.length ?? 0)),
@@ -254,6 +263,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             disposed = true;
             canvas.removeEventListener('webglcontextlost', onContextLost);
             canvas.removeEventListener('webglcontextrestored', onContextRestored);
+            additiveOverlap?.dispose();
             composer.dispose();
             toneMapping.dispose();
             renderer.dispose();

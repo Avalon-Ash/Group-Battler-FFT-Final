@@ -152,6 +152,7 @@ export class BridgeGeometry {
 
     private capacity = 0;
     private quads = 0;
+    private additive = false;
     private runsCount = 0;
     private readonly runs: BridgeRun[] = [];
     /** 每一段寫不寫深度（和 runs 同一個索引；BridgeRun 本身的形狀不動） */
@@ -182,6 +183,10 @@ export class BridgeGeometry {
     /** 這一幀寫了幾筆四邊形 */
     public get quadCount(): number {
         return this.quads;
+    }
+
+    public get hasAdditive(): boolean {
+        return this.additive;
     }
 
     /** 這一幀有幾段（runAt(0..runCount−1)） */
@@ -217,6 +222,7 @@ export class BridgeGeometry {
     public build(frame: BridgeFrame, cropMarginPx: number | null = null): void {
         const count = frame.count;
         this.quads = count;
+        this.additive = false;
         this.runsCount = 0;
         if (count === 0) {
             this.geometry.setDrawRange(0, 0);
@@ -357,6 +363,7 @@ export class BridgeGeometry {
 
             const groups = this.writeClip(frame, q.clip, clipSlots.counts[i], vertex, x0, y0, x1, y1, x2, y2, x3, y3);
             const isAdd = q.blend === BridgeBlend.ADD ? 1 : 0;
+            this.additive ||= isAdd === 1;
             if (isAdd === 1 || screen) this.runFxBlend[this.runsCount - 1] = true;
             sOff = vertex * SURFACE_STRIDE + COLOR_OFFSET;
             let tagOff = vertex * TAG_SIZE;

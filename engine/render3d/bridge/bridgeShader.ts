@@ -11,7 +11,8 @@
 // ║  空間轉換（由後製負責）。                                  ║
 // ║  [ARCH] 一段可以有多張來源圖（ADR 0042）：頂點 tag 帶貼圖槽 ║
 // ║  與加法；取樣用 textureLod 0（貼圖沒有 mip），所以分支裡    ║
-// ║  取樣不靠導數。加法輸出 alpha 0，和不透明度混合共用混合狀態。║
+// ║  取樣不靠導數。加法與 OVER 共用混合狀態，加法 alpha 是 0。║
+// ║  輔色附件同時累積加法光，供 AdditiveOverlap 合成。         ║
 // ║  [ARCH] 特效權重變體（define FX_WEIGHT，ADR 0033 延伸到新   ║
 // ║  渲染器）：同一份原始碼，顏色輸出 0、alpha 輸出這個片段的    ║
 // ║  特效權重＝加法或 screen 片段預乘後的最大通道（截在 0～1），  ║
@@ -90,11 +91,11 @@ export const BRIDGE_FRAGMENT_SHADER = /* glsl */ `
 // 裁切邊的寬度下限（2D 世界 px）：fwidth 是 0 時不除以 0，邊變成硬邊
 #define CLIP_MIN_WIDTH 0.000001
 uniform sampler2D maps[BATCH_TEXTURES];
-// 加法那一筆的顏色增益
 uniform float addGain;
-#ifdef FX_WEIGHT
-// 1＝這一段每一筆都算特效（screen 的段）；0＝只有加法的那幾筆算
+// 1＝整段 screen，0＝加法和 OVER
 uniform float fxAll;
+#ifndef FX_WEIGHT
+layout(location = 1) out vec4 lightRemaining;
 #endif
 // 這一段的受光色（障礙物＝群系表 obstacleTint；其他段白色）
 uniform vec3 runTint;
@@ -149,6 +150,12 @@ void main() {
     gl_FragColor = vec4(0.0, 0.0, 0.0, weight);
 #else
     gl_FragColor = shaded;
+    // R 記 1 − 中性光。SCREEN 用最強通道做衰減，留下三通道都仍有的光。
+    // G 記負的冪次和。SCREEN 保留這個較保守的肩點估計。
+    float neutral = min(shaded.r, min(shaded.g, shaded.b));
+    float cover = fxAll > 0.5 ? max(shaded.r, max(shaded.g, shaded.b)) : shaded.a;
+    float power = add ? -${R3D_BRIDGE.ADD_OVERLAP_POWER_SCALE.toFixed(1)} * pow(neutral, ${R3D_BRIDGE.ADD_OVERLAP_POWER.toFixed(1)}) : 0.0;
+    lightRemaining = vec4(add ? -neutral : cover, power, 0.0, shaded.a);
 #endif
 }
 `;
