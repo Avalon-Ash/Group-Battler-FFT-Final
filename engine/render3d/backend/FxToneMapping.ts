@@ -20,6 +20,8 @@
 import { Uniform } from 'three';
 import { BlendFunction, Effect } from 'postprocessing';
 import { LIGHTING } from '../../../constants/lighting';
+import { R3D_BRIDGE, R3D_LUMA_709 } from '../../../constants/render3d';
+import { ADDITIVE_LOSS, type AdditiveOverlap } from './AdditiveOverlap';
 
 const FRAGMENT_SHADER = /* glsl */ `
 #include <tonemapping_pars_fragment>
@@ -30,6 +32,10 @@ uniform float fxTone;
 uniform float hueAll;
 uniform float hueFrom;
 uniform float hueTo;
+#ifdef ADD_OVERLAP
+uniform float overlapReady;
+${ADDITIVE_LOSS}
+#endif
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
     vec3 mapped = ACESFilmicToneMapping(inputColor.rgb);
@@ -41,19 +47,45 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
         vec3 keep = x * (mappedPeak / max(peak, FX_MIN_PEAK));
         mapped = mix(mapped, mix(mapped, keep, smoothstep(hueFrom, hueTo, mappedPeak)), weight);
     }
+    #ifdef ADD_OVERLAP
+    if (overlapReady > 0.0) {
+        float neutral = min(mapped.r, min(mapped.g, mapped.b));
+        float knee = ${R3D_BRIDGE.ADD_OVERLAP_DISPLAY_KNEE.toExponential()};
+        if (neutral > knee || fxTone * weight > 0.0) {
+            vec2 fields = texture2D(overlapLight, uv).rg;
+            float overlap = smoothstep(0.0, ${R3D_BRIDGE.ADD_OVERLAP_DISPLAY_FULL.toExponential()}, additiveLoss(fields));
+            // The bright channel is often at the gamut boundary. Move luminance
+            // from the lowest channels into the remaining headroom.
+            float peak = max(mapped.r, max(mapped.g, mapped.b));
+            const vec3 lumaWeights = vec3(${R3D_LUMA_709.join(", ")});
+            vec3 low = 1.0 - step(vec3(neutral + FX_MIN_PEAK), mapped);
+            vec3 room = (1.0 - low) * max(vec3(1.0) - mapped, 0.0);
+            float roomLuma = dot(room, lumaWeights);
+            float lowLuma = dot(low, lumaWeights);
+            float boost = fxTone * weight * overlap * ${R3D_BRIDGE.ADD_OVERLAP_CHROMA.toExponential()};
+            float shift = min(min(neutral, boost * (peak - neutral)), roomLuma / lowLuma);
+            mapped += (room * (lowLuma / max(roomLuma, FX_MIN_PEAK)) - low) * shift;
+            neutral = min(mapped.r, min(mapped.g, mapped.b));
+            float excess = max(neutral - knee, 0.0);
+            mapped -= vec3(overlap * excess * (excess / (${R3D_BRIDGE.ADD_OVERLAP_DISPLAY_HEADROOM.toExponential()} + excess)));
+        }
+    }
+    #endif
     outputColor = vec4(mapped, inputColor.a);
 }
 `;
 
 export class FxToneMapping extends Effect {
-    constructor() {
+    constructor(overlap: AdditiveOverlap | null) {
         super('FxToneMapping', FRAGMENT_SHADER, {
             blendFunction: BlendFunction.SRC,
+            defines: new Map(overlap ? [['ADD_OVERLAP', '1']] : []),
             uniforms: new Map<string, Uniform>([
                 ['fxTone', new Uniform(1)],
                 ['hueAll', new Uniform(0)],
                 ['hueFrom', new Uniform(LIGHTING.FX_TONE.HUE_FROM)],
                 ['hueTo', new Uniform(LIGHTING.FX_TONE.HUE_TO)],
+                ...Object.entries(overlap?.uniforms ?? {}),
             ]),
         });
     }

@@ -18,7 +18,7 @@
 
 重跑 `node tools/ui-e2e/out/forest-white3/probe.mjs` 和 `node tools/ui-e2e/out/forest-white3/board.mjs`。固定 tick、鏡頭、場景圖和畫家橋紀錄，僅切換疊光合成和 `fxTone`。對照欄關閉輔色合成，使用與 main 相同的 ADD 色彩及權重公式。森林近白沿用前一包的 4,198 px 遮罩及 RGB 各通道 ≥235 的定義。冰原、沙漠對照另外在同一背景各放一張 `LION_HOLY` rays 四邊形，單層遮罩採比背景亮 8 以上的像素，核心採亮 35 以上。
 
-[三關原尺寸對照板](board.jpg) · [單層星芒](single-layer.jpg) · [光束下單位](unit-under-beam.png) · [逐項原始數據](stats.json)
+[三關原尺寸對照板](board.jpg)
 
 | 畫面 | 遮罩像素 | main | V3 |
 | --- | ---: | ---: | ---: |
@@ -46,7 +46,7 @@
 
 **最終畫面仍有亮度限制。** 在開 `fxTone` 的雙層控制組，沙漠 5–10 px 仍出現凹點。沙漠核心由強度 0.9 → 1 時，V3 畫面平均 Y′ 從 217.15 降到 209.88，main 同一步是 214.08 → 214.60。main 的雙層曲線也有較早的下降（0.6 → 0.7 時 217.79 → 214.08）。這組結果通過單層亮底和 HDR 合成的單調檢查，雙層沙漠的最終畫面仍未通過單調檢查。
 
-重跑 `node tools/ui-e2e/out/forest-white3/probe.mjs DESERT --fx-off`，同場景同 tick、關閉 `fxTone`，保留原泛光與 ACES。雙層由強度 0 → 1，核心平均 Y′ 為 177.45、188.47、208.00、215.08、220.58、224.78、228.08、230.75、232.81、234.22、235.52。空間剖面由中心向外為 53.36、48.74、43.57、25.99、16.37、11.15、5.73、3.18。開關兩組各以該組的單層畫面定義核心，因此只比較各自的變化方向。[關閉 fxTone 的數據](fxoff-stats.json)
+重跑 `node tools/ui-e2e/out/forest-white3/probe.mjs DESERT --fx-off`，同場景同 tick、關閉 `fxTone`，保留原泛光與 ACES。雙層由強度 0 → 1，核心平均 Y′ 為 177.45、188.47、208.00、215.08、220.58、224.78、228.08、230.75、232.81、234.22、235.52。空間剖面由中心向外為 53.36、48.74、43.57、25.99、16.37、11.15、5.73、3.18。開關兩組各以該組的單層畫面定義核心，因此只比較各自的變化方向。
 
 森林 `RED-0009` 用關橋前後的單位輪廓與實際被光束增亮的範圍取交集，共 1,989 px。在同一畫面開關單位網格，該區平均絕對亮度對比由 **6.22 → 7.74**（+24.4%），平均最大 RGB 通道差由 11.26 → 13.51。
 
@@ -60,7 +60,7 @@
 | 固定 main | V3 | 57,401 | 0.33664 | 0.30336 | 0.03329 |
 | 各版自身 | V3 | 56,429 | 0.33467 | 0.30092 | 0.03375 |
 
-上表從 GL 讀回再縮放。以正式檢查的 GL 畫布合成截圖方式重跑 `node tools/ui-e2e/out/forest-white3/probe.mjs TONE --composited --scan`，同一凍結幀得到下表。調了五個肩點下限和兩個肩部餘量，各版遮罩增益範圍 0.00543–0.00661。V3 在固定遮罩有改善，這一掃沒有達到 0.0084。[合成截圖數據](composited-stats.json) · [參數掃描](compositor-tone.log)
+上表從 GL 讀回再縮放。以正式檢查的 GL 畫布合成截圖方式重跑 `node tools/ui-e2e/out/forest-white3/probe.mjs TONE --composited --scan`，同一凍結幀得到下表。調了五個肩點下限和兩個肩部餘量，各版遮罩增益範圍 0.00543–0.00661。V3 在固定遮罩有改善，這一掃沒有達到 0.0084。
 
 | 遮罩 | 版本 | 像素 | 開 | 關 | 開 − 關 |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -68,24 +68,24 @@
 | 固定 main | V3 | 57,594 | 0.30444 | 0.29805 | 0.00639 |
 | 各版自身 | V3 | 56,833 | 0.30288 | 0.29627 | 0.00661 |
 
-正式 `npm run r3d:fxtone-check` 的開／關彩度為 0.30430／0.29727，增益 **0.00703 < 0.0084**，原門檻 0.03 也仍留紅。藏橋時開關有 905 px 不同，凍結前提未成立。顯示與隱藏 FX 權重的 draw call 是 181／137，差 44 次等於當幀 44 個 ADD／SCREEN 段，兩組 FBO／RBO 均為 22／2。[正式檢查日誌](tone-retry.log) · [正式數據](checks/r3d-fxtone/r3d-fxtone.json)
+正式 `npm run r3d:fxtone-check` 的開／關彩度為 0.30430／0.29727，增益 **0.00703 < 0.0084**，原門檻 0.03 也仍留紅。藏橋時開關有 905 px 不同，凍結前提未成立。顯示與隱藏 FX 權重的 draw call 是 181／137，差 44 次等於當幀 44 個 ADD／SCREEN 段，兩組 FBO／RBO 均為 22／2。
 
 ## 驗證紀錄
 
 | 指令 | 證據 |
 | --- | --- |
-| `npm run lint` | 靜態通過。[日誌](lint.log) |
-| `npx vitest run --exclude "**/AgentRunner.test.ts"` | 實跑 246 個檔案通過、1 個失敗，2,155 個測試通過、1 跳過。唯一失敗是 `DocDrift`，起點 `f766b51f` 的 V2 報告已連到不存在的 `../shots-forest/REPORT.md`。[日誌](tests.log) |
-| `npm run build` | 原 `dist/assets` 拒絕覆寫。相同 Vite production build 改用本包的 `production/dist`，再對它執行原封不動的 `tools/check-bundle-budget.mjs`。通過，初始 gzip **388,423／388,516 bytes**，餘 93 bytes。[原指令](build.log) · [Vite](build-isolated.log) · [預算](bundle-budget.log) |
-| `node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1` | 實跑通過。戰鬥 0.52 → 4.80 秒，頁面錯誤 0，WebGL context 遺失與還原各 1 次，縮放及單位對位通過。[日誌](smoke-retry.log) |
-| `npm run perf:guard` | 實跑通過。2.5D 無光／有光共 12 張嚴格逐像素零差，五地形效能比 0.99–1.00（上限 1.15）。[日誌](guard-retry.log) |
-| `npm run perf:fidelity` | 實跑通過，另跑六張均嚴格逐像素零差。[日誌](fidelity-retry.log) |
-| `npm run r3d:fxtone-check` | 實跑退出 1，正式增益與凍結前提見上文。[日誌](tone-retry.log) |
-| `npm run r3d:unit-washout` | 實跑退出 1。三場有上限皆 0.000，無上限最高 0.001，未觸發洗白前提。前包所列 main 的無上限 0.053 同樣未達前提。[日誌](washout-retry.log) |
-| `npm run r3d:shots` | 實跑退出 1。沙漠頂面亮度 90.5 超過 90，冰原影緣 1.95 px 小於 2 px，皆為起點已知結果。[日誌](shots-retry.log) |
-| `npm run r3d:xray-check` | 實跑通過，兩棵樹附近淡出 4,716 px，指定區域外差 0 px。[日誌](xray-retry.log) |
-| `npm run r3d:load-check` | 實跑通過。暖機後 program 數 38 → 38，開門後必要上傳 0。[日誌](load-retry.log) |
-| `npm run knip` | 靜態退出 1，1 個檔、6 個 export、8 個型別，與前包清單一致。[日誌](knip.log) |
+| `npm run lint` | 靜態通過。 |
+| `npx vitest run --exclude "**/AgentRunner.test.ts"` | 實跑 246 個檔案通過、1 個失敗，2,155 個測試通過、1 跳過。唯一失敗是 `DocDrift`，起點 `f766b51f` 的 V2 報告已連到不存在的 `../shots-forest/REPORT.md`。 |
+| `npm run build` | 原 `dist/assets` 拒絕覆寫。相同 Vite production build 改用本包的 `production/dist`，再對它執行原封不動的 `tools/check-bundle-budget.mjs`。通過，初始 gzip **388,423／388,516 bytes**，餘 93 bytes。 |
+| `node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1` | 實跑通過。戰鬥 0.52 → 4.80 秒，頁面錯誤 0，WebGL context 遺失與還原各 1 次，縮放及單位對位通過。 |
+| `npm run perf:guard` | 實跑通過。2.5D 無光／有光共 12 張嚴格逐像素零差，五地形效能比 0.99–1.00（上限 1.15）。 |
+| `npm run perf:fidelity` | 實跑通過，另跑六張均嚴格逐像素零差。 |
+| `npm run r3d:fxtone-check` | 實跑退出 1，正式增益與凍結前提見上文。 |
+| `npm run r3d:unit-washout` | 實跑退出 1。三場有上限皆 0.000，無上限最高 0.001，未觸發洗白前提。前包所列 main 的無上限 0.053 同樣未達前提。 |
+| `npm run r3d:shots` | 實跑退出 1。沙漠頂面亮度 90.5 超過 90，冰原影緣 1.95 px 小於 2 px，皆為起點已知結果。 |
+| `npm run r3d:xray-check` | 實跑通過，兩棵樹附近淡出 4,716 px，指定區域外差 0 px。 |
+| `npm run r3d:load-check` | 實跑通過。暖機後 program 數 38 → 38，開門後必要上傳 0。 |
+| `npm run knip` | 靜態退出 1，1 個檔、6 個 export、8 個型別，與前包清單一致。 |
 | `git -c safe.directory=C:/Git/_wt_lava-top diff --check` | 靜態通過。 |
 
-既有 `out` 圖片拒絕覆寫。重跑以 [輸出轉址](redirect-output.cjs) 將新圖及 JSON 寫到本包 `checks/`，檢查程式、採樣、門檻與基準檔均沿用原版。Windows WMI 拒絕起程序，repo runner 以 spawn 復原並記錄 PID 和退出碼。
+既有 `out` 圖片拒絕覆寫。重跑以 將新圖及 JSON 寫到本包 `checks/`，檢查程式、採樣、門檻與基準檔均沿用原版。Windows WMI 拒絕起程序，repo runner 以 spawn 復原並記錄 PID 和退出碼。

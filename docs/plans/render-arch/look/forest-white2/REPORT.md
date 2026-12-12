@@ -1,10 +1,10 @@
 # 森林星芒疊白第二版
 
-`fix/forest-white`（起點 `9ec18e45`）。本輪改動留在工作樹。[對照板](board.jpg) · [逐圖數據](board-stats.json) · [正式彩度檢查 JSON](fxtone-official.json)
+`fix/forest-white`（起點 `9ec18e45`）。本輪改動留在工作樹。[對照板](board.jpg)
 
 ## 彩度增益下降的原因
 
-前一輪正式檢查的彩度增益由 main 的 0.0084 降到 0.0048。上一版的 ADD 合成式是 `S + D × (1 − a)`。`a` 只看新片段的線性峰值。它保留了新片段的 RGB，但會壓低下方已有的色，包括單層星芒底下的場景色。冰原單層控制組也量到上一版平均亮度降低 1.22（0～255）。[前一輪報告](../shots-forest/REPORT.md)
+前一輪正式檢查的彩度增益由 main 的 0.0084 降到 0.0048。上一版的 ADD 合成式是 `S + D × (1 − a)`。`a` 只看新片段的線性峰值。它保留了新片段的 RGB，但會壓低下方已有的色，包括單層星芒底下的場景色。冰原單層控制組也量到上一版平均亮度降低 1.22（0～255）。
 
 沙漠 `bench-20.json` tick 420 使用正式檢查的手機尺寸、鏡頭、遮罩條件和 GL 截圖方式，在同一凍結幀切換參數。上一版讓關閉 `fxTone` 時的平均彩度由 0.29736 升到 0.30490，開啟時由 0.30256 升到 0.30760。兩邊都更飽和，關閉時升得更多，開啟 `fxTone` 的增益因此縮小。
 
@@ -14,7 +14,7 @@
 | 上一版 | 56,470 | 0.00269 | 0.00260 |
 | 這一版 | 63,763 | 0.01151 | 0.01294 |
 
-在固定的 57,787 px 中，關閉 `fxTone` 時有 20,395 px 因上一版衰減而至少一個 RGB 通道值改變 ≥2。這批像素平均暗 4.27，彩度差由 0.01826 降到 0.01090。其餘 37,392 px 的彩度差都約 −0.00192。固定遮罩已重現差距，變動像素也解釋了整體降幅。用這個探針固定渲染呼叫只為控制 A/B 的畫面，正式檢查另行執行。[探針數值](probe-board.json)
+在固定的 57,787 px 中，關閉 `fxTone` 時有 20,395 px 因上一版衰減而至少一個 RGB 通道值改變 ≥2。這批像素平均暗 4.27，彩度差由 0.01826 降到 0.01090。其餘 37,392 px 的彩度差都約 −0.00192。固定遮罩已重現差距，變動像素也解釋了整體降幅。用這個探針固定渲染呼叫只為控制 A/B 的畫面，正式檢查另行執行。
 
 ## 修法與畫面
 
@@ -39,15 +39,15 @@
 
 | 指令 | 結果 |
 | --- | --- |
-| `npm run lint` | 通過。[日誌](../agent-logs/fw2-lint.log) |
-| `npx vitest run --exclude "**/AgentRunner.test.ts"` | 單獨重跑通過，247 個檔案、2,156 通過、1 跳過。首次並跑時 `ToolsReferenced` 與 `StatusResume` 逾時。[重跑](../agent-logs/fw2-tests-isolated.log) · [首次](../agent-logs/fw2-tests.log) |
-| `npm run build` | 通過。初始 JavaScript gzip 388.4 kB，預算 388.5 kB。[日誌](../agent-logs/fw2-build.log) |
-| `node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1` | 通過。遊戲時間 0.52 → 4.70 秒，頁面錯誤 0，WebGL context 還原成功。觸控對位最大偏差 0.116 px。[日誌](../agent-logs/fw2-smoke.log) |
-| `npm run perf:guard` | 通過。2.5D 無光與有光各六張逐像素零差異。五地形的效能比為 0.99～1.00，門檻 1.15。[日誌](../agent-logs/fw2-guard.log) |
-| `npm run perf:fidelity` | 通過。2.5D 六張皆為逐像素零差異。[日誌](../agent-logs/fw2-fidelity.log) |
-| `npm run r3d:fxtone-check` | 退出 1，增益 0.01478，開／關彩度 0.29413／0.27935，多出的 44 次 draw calls 等於 44 個 ADD／SCREEN 段，FBO／RBO 為 21／1。[新版](../agent-logs/fw2-tone.log) · [上一版重跑](../agent-logs/fw2-tone-prior.log) · [歷史 main](../agent-logs/sf-main-tone.log) |
-| `npm run r3d:unit-washout` | 退出 1。三個有上限的場景洗白值都是 0.000。無上限組最高 0.000，未觸發洗白前提。歷史 main 的無上限組最高 0.053，也未達前提。[新版](../agent-logs/fw2-wash.log) · [歷史 main](../agent-logs/sf-main-wash.log) |
-| `npm run knip` | 退出 1。1 個檔、6 個 export、8 個型別，逐項與上一輪相同。[本輪](../agent-logs/fw2-knip.log) · [上一輪](../agent-logs/sf-knip.log) |
+| `npm run lint` | 通過。 |
+| `npx vitest run --exclude "**/AgentRunner.test.ts"` | 單獨重跑通過，247 個檔案、2,156 通過、1 跳過。首次並跑時 `ToolsReferenced` 與 `StatusResume` 逾時。 |
+| `npm run build` | 通過。初始 JavaScript gzip 388.4 kB，預算 388.5 kB。 |
+| `node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1` | 通過。遊戲時間 0.52 → 4.70 秒，頁面錯誤 0，WebGL context 還原成功。觸控對位最大偏差 0.116 px。 |
+| `npm run perf:guard` | 通過。2.5D 無光與有光各六張逐像素零差異。五地形的效能比為 0.99～1.00，門檻 1.15。 |
+| `npm run perf:fidelity` | 通過。2.5D 六張皆為逐像素零差異。 |
+| `npm run r3d:fxtone-check` | 退出 1，增益 0.01478，開／關彩度 0.29413／0.27935，多出的 44 次 draw calls 等於 44 個 ADD／SCREEN 段，FBO／RBO 為 21／1。 |
+| `npm run r3d:unit-washout` | 退出 1。三個有上限的場景洗白值都是 0.000。無上限組最高 0.000，未觸發洗白前提。歷史 main 的無上限組最高 0.053，也未達前提。 |
+| `npm run knip` | 退出 1。1 個檔、6 個 export、8 個型別，逐項與上一輪相同。 |
 | `git -c safe.directory=C:/Git/_wt_lava-top diff --check` | 通過。 |
 
 Windows WMI 拒絕啟動背景程序，repo runner 自動改用 `spawn`，各項均已取得退出碼。

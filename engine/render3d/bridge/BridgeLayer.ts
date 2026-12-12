@@ -13,7 +13,7 @@
 // ║  [ARCH] 混合（來源圖是預乘 alpha 的）：                    ║
 // ║    OVER   來源 × 1 ＋ 目的 ×（1 − 來源 alpha）             ║
 // ║    ADD    同 OVER 的混合狀態，加法來源 alpha＝0。         ║
-// ║           HDR 的疊光在權重遍之前由 AdditiveOverlap 壓縮。║
+// ║           段色 → 特效權重 → HDR 疊光扣除，使用明確畫序。║
 // ║    SCREEN 來源 × 1 ＋ 目的 ×（1 − 來源色）                 ║
 // ║  [ARCH] 特效權重（ADR 0033 延伸到新渲染器）：HDR 緩衝的     ║
 // ║  alpha＝1 − 特效權重。有加法或 screen 的段（BridgeGeometry  ║
@@ -21,7 +21,7 @@
 // ║  個 Mesh（weightMesh）共用同一份幾何與 group，材質是         ║
 // ║  FX_WEIGHT 變體，顏色不動（來源 0、目的 1），alpha＝目的 ×  ║
 // ║  （1 − 權重）；做深度測試、不寫深度。色調映射（Backend）讀  ║
-// ║  這個 alpha 決定亮部要不要保色相。setFxWeight(false)＝這一  ║
+// ║  扣光按移除比例減少這個權重，後製再依權重保色相。setFxWeight(false)＝這一  ║
 // ║  次不畫。多出的繪製次數＝fxBlendRuns()。                    ║
 // ║  [ARCH] 裁切是每筆的頂點資料（BridgeGeometry，ADR 0042），  ║
 // ║  一段綁最多 BATCH_TEXTURES 張來源圖；沒用到的槽一律 null，  ║
@@ -171,6 +171,7 @@ export class BridgeLayer {
     private readonly materials: ShaderMaterial[] = [];
     private readonly groupPool: GeometryGroup[] = [];
     private readonly quadMesh: Mesh;
+    private readonly overlapMesh: Mesh | undefined;
     /** 特效權重那一次：和 quadMesh 同一份幾何與 group；materialIndex 對到 weightMaterials（和 materials 一樣每段一個），沒有特效的段那一個是隱藏的 */
     private readonly weightMaterials: ShaderMaterial[] = [];
     private readonly weightMesh: Mesh;
@@ -199,20 +200,23 @@ export class BridgeLayer {
         this.quadMesh.frustumCulled = false;
         this.quadMesh.visible = false;
         this.group.add(this.quadMesh);
-        if (overlap) {
-            this.group.add(overlap.mesh);
-            this.quadMesh.onBeforeRender = (_renderer, _scene, _camera, _geometry, material) => {
-                if (overlap.mesh.visible && material === this.materials[0]) overlap.begin();
-            };
-            this.quadMesh.onAfterRender = (_renderer, _scene, _camera, _geometry, material) => {
-                if (overlap.mesh.visible && material === this.materials[this.geom.runCount - 1]) overlap.end();
-            };
-        }
-        // 同一個位置、後建立：three 的透明排序在深度相同時照建立順序，所以排在 quadMesh 的全部 group 之後
+        // three 的透明排序會看包圍球深度，明確排在段色之後、標示之前。
         this.weightMesh = new Mesh(this.geom.geometry, this.weightMaterials);
+        this.weightMesh.renderOrder = R3D_BRIDGE.FX_WEIGHT_ORDER;
         this.weightMesh.frustumCulled = false;
         this.weightMesh.visible = false;
         this.group.add(this.weightMesh);
+        if (overlap) {
+            const mesh = this.overlapMesh = overlap.createMesh();
+            mesh.renderOrder = R3D_BRIDGE.ADD_OVERLAP_ORDER;
+            this.group.add(mesh);
+            this.quadMesh.onBeforeRender = (_renderer, _scene, _camera, _geometry, material) => {
+                if (material === this.materials[0]) overlap.begin(mesh.visible);
+            };
+            this.quadMesh.onAfterRender = (_renderer, _scene, _camera, _geometry, material) => {
+                if (material === this.materials[this.geom.runCount - 1]) overlap.end();
+            };
+        }
     }
 
     /** 那一個 Mesh（geometry 是 BridgeGeometry 的、material 是材質陣列；測試與探針讀） */
@@ -297,7 +301,7 @@ export class BridgeLayer {
         }
 
         this.quadMesh.visible = runCount > 0;
-        if (this.overlap) this.overlap.mesh.visible = this.geom.hasAdditive;
+        if (this.overlapMesh) this.overlapMesh.visible = this.geom.hasAdditive;
         this.weightMesh.visible = this.fxWeightEnabled && this.fxBlendRunCount > 0;
         this.textures.endFrame();
     }
@@ -328,7 +332,7 @@ export class BridgeLayer {
         this.stats.runs = 0;
         this.fxBlendRunCount = 0;
         this.quadMesh.visible = false;
-        if (this.overlap) this.overlap.mesh.visible = false;
+        if (this.overlapMesh) this.overlapMesh.visible = false;
         this.weightMesh.visible = false;
     }
 
@@ -362,11 +366,7 @@ export class BridgeLayer {
         const weightMesh = new Mesh(geo, weight);
         weightMesh.frustumCulled = false;
         group.add(weightMesh);
-        if (this.overlap) {
-            const mesh = new Mesh(this.overlap.mesh.geometry, this.overlap.mesh.material);
-            mesh.frustumCulled = false;
-            group.add(mesh);
-        }
+        // compileAsync(scene) 已包含現場的扣光網格，即使它當時不可見。
         return {
             group,
             disposeGeometry: () => {
