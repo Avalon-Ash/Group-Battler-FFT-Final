@@ -6,7 +6,7 @@
 
 | 做什麼 | 做法 | 開始條件 |
 | :-- | :-- | :-- |
-| 美術輪：熔岩、沙漠、森林疊白（12-11～12 三班） | 三條分支都在 `C:\Git\_wt_lava-top`，各分支的 Fable 終審是下一版方向（clone `tools/ui-e2e/out/*/FABLE_REVIEW.txt`）。**熔池** `feat/melt-v2`：選址已做（`MeltPoolLayout`，池跟地圖走）；外觀要岸殼比地面暗、拿掉每格暗框 `GRID_SHADE`、池內浮殼＋亮縫、色相避開紅色警告格；障礙變動不能重抽池位。**沙漠岩柱** `feat/desert-v3`：投影 b 版方向對（投影 3、接地 4），要修右上柱腳死黑（暗部疊在保底後再乘、陰影相機範圍）與直立面主光補償。**森林疊白** `fix/forest-white`：近白已解，但修法在亮處變不透明覆蓋、亮底暗環、`ADD_GAIN` 改全域；要改成只在真的疊加處衰減。**冰原影緣寬 1.95 px < 2** 是畫面缺陷（量測已修）。2.5D 熔岩頂面的後續（岩面壓暗、靜態岩殼）與竹林古道參考（`C:\Git\_art_study\bamboo-lane-unity.md` §3）還沒做。走 `art-round`，盲評過才進。 | 下一班（週額度 12-13 21:00 重設後）。 |
+| 美術輪：熔岩、沙漠、森林疊白（12-11～12 三班） | 三條分支都在 `C:\Git\_wt_lava-top`。12-12 第四班：森林第四版終審建議合併、等使用者；沙漠到 v5、熔池到 v7 仍不過，最新方向看 clone `tools/ui-e2e/out/{desert-v5,melt-v7}/FABLE_REVIEW.txt`（熔池外觀退回 v6、主從從池外下手）。**先修盲評量尺**（同圖跨板擺動 1.5～3 分：每位評審三次取中位或固定錨定圖）再跑。以下是第三班時的方向：**熔池** `feat/melt-v2`：選址已做（`MeltPoolLayout`，池跟地圖走）；外觀要岸殼比地面暗、拿掉每格暗框 `GRID_SHADE`、池內浮殼＋亮縫、色相避開紅色警告格；障礙變動不能重抽池位。**沙漠岩柱** `feat/desert-v3`：投影 b 版方向對（投影 3、接地 4），要修右上柱腳死黑（暗部疊在保底後再乘、陰影相機範圍）與直立面主光補償。**森林疊白** `fix/forest-white`：近白已解，但修法在亮處變不透明覆蓋、亮底暗環、`ADD_GAIN` 改全域；要改成只在真的疊加處衰減。**冰原影緣寬 1.95 px < 2** 是畫面缺陷（量測已修）。2.5D 熔岩頂面的後續（岩面壓暗、靜態岩殼）與竹林古道參考（`C:\Git\_art_study\bamboo-lane-unity.md` §3）還沒做。走 `art-round`，盲評過才進。 | 下一班（週額度 12-13 21:00 重設後）。 |
 | 守衛 hook 去重（_art_study 分析線 12-12 提案） | `tools/hooks/agent-guardrails.mjs` 的破壞性 push、`worktree remove --force`、npm 在 junction 三條，改 import 全域 `~/.claude/hooks/one-way-guard.mjs` 的匯出函式；Codex／雲端讀不到全域檔，找不到時退回 repo 副本或加兩份一致測試。證明：`HarnessContract` 的 push／worktree／npm 例子全過。順帶補缺口：不加 `--force` 的 `git worktree remove` 碰到 junction 也會刪主資料夾套件。參考 `C:\Git\_art_study\ai-work-rules-gap.md` §4、§6。 | 不急，排隊。 |
 
 ## 雙管線排程（12-09 使用者決定）
