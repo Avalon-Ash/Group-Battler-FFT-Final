@@ -49,7 +49,7 @@
    - The properties of a concept (a material, a state, a setting, a rule) are defined in one place (one table or one module); everything else reads it. Do not re-decide the same thing in several places by branching on the same id or string.
    - Two constants that must change together become one constant or a derived value.
    - Existing coupling: report it and do not add another copy. Removing it is an architecture change: propose it first (what changes, how you prove behaviour is unchanged, how to roll back) and wait for the user's approval.
-   - Every task brief written for another agent carries three fixed clauses: stop only the processes you started (record the PID); do not change shapes or acceptance checks to get a check to pass; do not add coupling.
+   - Every task brief written for another agent carries three fixed clauses: stop only the processes you started (record the PID); do not change shapes or acceptance checks to get a check to pass; do not add coupling; ask before sending the user's images or files to any external service, and use only the tool the user named.
 
 ---
 
@@ -94,7 +94,7 @@
 
 - **審 diff**：每個問題標「這次引入」「這次弄壞」或「本來就有」（看原因，不看它在哪一行）。只有前兩種影響結論。被刪掉的行也要讀，刪掉又沒有等效替代就算弄壞。
 - **審介面**：畫在畫布上的介面只套可讀性、對比、觸控大小、只靠顏色、動態這幾類條目；報讀名稱、鍵盤焦點等 DOM 專用條目不套畫布。觸控目標最低 24×24 px（建議 44 px）。
-- **美術交圖**：關卡分底線（ADR、可讀性、效能門檻、不捏造；不能破例）、反射（本專案還沒列清單，先不用）、收尾（不擋交付，但要回應）。開工前每個面向至少寫 3 分與 5 分各一句錨點，看到成品後不改。至少兩位沒看過前幾輪的評審打分、取低分，評審寫出最弱的一項。主席不替自己的圖打分。
+- **美術交圖**：關卡分底線（ADR、可讀性、效能門檻、不捏造；不能破例）、反射（本專案還沒列清單，先不用）、收尾（不擋交付，但要回應）。開工前每個面向至少寫 3 分與 5 分各一句錨點，看到成品後不改。方向有爭議或要獨立觀點時，找沒看過前幾輪的評審比較新舊兩版，寫出最弱的一項。主席不替自己的圖打分。
 
 ---
 
