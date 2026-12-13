@@ -382,9 +382,15 @@ describe('HarnessContract', () => {
                 // Codex：PostToolUse 帶非零 exit_code 也算失敗
                 const cx = (n: number) => runHook({ hook_event_name: 'PostToolUse', session_id: `${session}-cx`, tool_name: 'Bash', tool_input: { command: 'npm run build' }, tool_response: { exit_code: n, stderr: 'error TS2322 at line 4' } }, ['--codex']);
                 cx(1); cx(1);
+                // 提醒文字遮掉金鑰樣式
+                const sk = (c: string) => runHook({ hook_event_name: 'PostToolUseFailure', session_id: `${session}-sk`, tool_name: 'Bash', tool_input: { command: c }, error: 'auth failed token=abcSECRETvalue' });
+                sk('curl x'); sk('curl x');
+                const skText = sk('curl x').additionalContext;
+                expect(skText).toMatch(/token=\*\*\*/);
+                expect(skText).not.toMatch(/SECRET/);
                 expect(cx(1).additionalContext).toMatch(/3 次/);
             } finally {
-                for (const f of [state, path.join(os.tmpdir(), `tactical-loopguard-${session}-cx.log`)]) fs.rmSync(f, { force: true });
+                for (const f of [state, path.join(os.tmpdir(), `tactical-loopguard-${session}-cx.log`), path.join(os.tmpdir(), `tactical-loopguard-${session}-sk.log`)]) fs.rmSync(f, { force: true });
             }
         });
     });

@@ -44,7 +44,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, existsSync, writeFileSync, appendFileSync, lstatSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 // 只認「指令位置」上的指令（開頭或 ; & | ( 換行之後），避免把字串／文件內容裡的字樣誤判
@@ -223,6 +223,17 @@ function shellFailure(payload) {
     return null;
 }
 
+/** 提醒文字的顯示遮蔽（全域 loop-guard 的 redact 同寫法）：金鑰樣式的值、長字串、使用者家目錄 */
+const LOOP_SECRET_MIN_LEN = 24;
+function loopRedact(text) {
+    const home = homedir();
+    let out = String(text || '')
+        .replace(/\b(bearer|token|key|secret|password|passwd|pwd|authorization)(\s*[:=]\s*|\s+)\S+/gi, '$1$2***')
+        .replace(new RegExp(`[A-Za-z0-9_\\-]{${LOOP_SECRET_MIN_LEN},}`, 'g'), '***');
+    for (const h of new Set([home, home.replace(/\\/g, '/')])) out = out.split(h).join('~');
+    return out;
+}
+
 function loopLogPath(sessionId) {
     return join(tmpdir(), `tactical-loopguard-${String(sessionId || 'nosession').replace(/[^\w-]/g, '')}.log`);
 }
@@ -250,7 +261,7 @@ function loopGuard(payload, cmd) {
             else if (e.fail === sig) n += 1;
         }
     } catch { return null; }
-    const what = `指令 \`${head}\`，錯誤「${errorExcerpt(failure)}」`;
+    const what = `指令 \`${loopRedact(head)}\`，錯誤「${loopRedact(errorExcerpt(failure))}」`;
     if (n === LOOP_REDIRECT_AT) {
         return `流程檢查（自動）：同一個失敗已出現 ${n} 次（${what}）。這看起來是重複迴圈。不要用同一個做法再試：`
             + '換一個實質不同的假設（重讀錯誤訊息與預期、考慮別的檔案或根因、環境寫法問題先查憲法與 METHODOLOGY §6 的環境事實），'
