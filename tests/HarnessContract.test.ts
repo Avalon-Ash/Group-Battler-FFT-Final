@@ -355,7 +355,7 @@ describe('HarnessContract', () => {
             expect(bash('git commit -m "deny git worktree remove --force"').permissionDecision).toBeUndefined();
         });
 
-        it('迴圈守衛：同一個失敗第 3 次換假設、第 5 次停下回報；不同錯誤分開算；同指令成功就清掉', () => {
+        it('迴圈守衛：同一個失敗第 3 次換假設、第 5 次回頭檢查前提；不同錯誤分開算；同指令成功就清掉', () => {
             const session = `test-loop-${process.pid}-${Date.now()}`;
             const state = path.join(os.tmpdir(), `tactical-loopguard-${session}.log`);
             const fail = (command: string, error: string) => runHook({ hook_event_name: 'PostToolUseFailure', session_id: session, tool_name: 'Bash', tool_input: { command }, error });
@@ -368,7 +368,11 @@ describe('HarnessContract', () => {
                 const third = fail('npm test', 'Exit code 2\nFAIL tests/A.test.ts:99 expected 1');
                 expect(third.additionalContext).toMatch(/3 次.*實質不同的假設/);
                 expect(fail('npm test', 'Exit code 1\nFAIL tests/A.test.ts:1 expected 1').additionalContext).toBeUndefined();
-                expect(fail('npm test', 'Exit code 1\nFAIL tests/A.test.ts:1 expected 1').additionalContext).toMatch(/5 次.*停下來向使用者回報/);
+                expect(fail('npm test', 'Exit code 1\nFAIL tests/A.test.ts:1 expected 1').additionalContext).toMatch(/5 次.*回頭檢查需求、架構、工具和驗收/);
+                // 暫存日誌只存雜湊，不留指令與錯誤明文
+                const logText = fs.readFileSync(state, 'utf8');
+                expect(logText).not.toMatch(/npm|FAIL|expected/);
+                expect(logText).toMatch(/^\{"(fail|ok)":"[0-9a-f]{16}"\}$/m);
                 // 成功後重新計數
                 expect(ok('npm test').additionalContext).toBeUndefined();
                 fail('npm test', 'FAIL tests/A.test.ts:1 expected 1');

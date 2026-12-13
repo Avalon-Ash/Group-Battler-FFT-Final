@@ -42,6 +42,7 @@
  * Reads the hook payload as JSON on stdin; prints a decision as JSON, or nothing to allow.
  * Behaviour is covered by tests/HarnessContract.test.ts (runs this script with sample payloads).
  */
+import { createHash } from 'node:crypto';
 import { readFileSync, existsSync, writeFileSync, appendFileSync, lstatSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -194,6 +195,8 @@ const LOOP_REDIRECT_AT = 3;
 const LOOP_STOP_AT = 5;
 const LOOP_EXCERPT_CHARS = 160;
 const LOOP_HEAD_TOKENS = 3;
+/** 暫存日誌只存簽章的 sha256 前 16 碼，不留指令與錯誤明文（全域 loop-guard 同寫法，使用者 2026-12-13 核可的安全缺口） */
+const loopHash = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 
 /** 指令頭：去掉開頭的 cd …&&、環境變數，取前幾個字；路徑只留檔名 */
 function commandHead(cmd) {
@@ -234,15 +237,16 @@ function loopGuard(payload, cmd) {
     const head = commandHead(cmd);
     const failure = shellFailure(payload);
     if (failure === null && !existsSync(file)) return null;
-    const sig = failure === null ? null : `${head} :: ${errorExcerpt(failure)}`;
-    try { appendFileSync(file, JSON.stringify(sig === null ? { ok: head } : { fail: sig }) + '\n'); } catch { return null; }
+    const okKey = loopHash(head);
+    const sig = failure === null ? null : loopHash(`${head} :: ${errorExcerpt(failure)}`);
+    try { appendFileSync(file, JSON.stringify(sig === null ? { ok: okKey } : { fail: sig }) + '\n'); } catch { return null; }
     if (sig === null) return null;
     let n = 0;
     try {
         for (const line of readFileSync(file, 'utf8').split('\n')) {
             if (!line) continue;
             const e = JSON.parse(line);
-            if (e.ok === head) n = 0;           // 同一個指令頭成功過：之前的失敗算解決
+            if (e.ok === okKey) n = 0;           // 同一個指令頭成功過：之前的失敗算解決
             else if (e.fail === sig) n += 1;
         }
     } catch { return null; }
@@ -253,8 +257,8 @@ function loopGuard(payload, cmd) {
             + '先用最小的指令直接驗證新假設，再動手改。';
     }
     if (n === LOOP_STOP_AT) {
-        return `流程檢查（自動）：同一個失敗已出現 ${n} 次（${what}），換做法後仍未解決。停下來向使用者回報：`
-            + '做過哪些嘗試、失敗訊息、目前的假設，由使用者決定下一步（CLAUDE.md：重試必須帶新的假設或證據）。';
+        return `流程檢查（自動）：同一個失敗已出現 ${n} 次（${what}），換做法後仍未解決。回頭檢查需求、架構、工具和驗收是不是前提錯了，`
+            + '帶著新根據換做法；只有需要使用者取捨或授權時才問（全域憲法 2026-12-13：失敗重複時帶新根據再試）。';
     }
     return null;
 }
