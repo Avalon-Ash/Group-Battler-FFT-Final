@@ -114,7 +114,8 @@
 - **Never re-record test baselines** (`perf:fidelity:record`, `E2E_UPDATE_STYLE=1`, any `*baseline*` file) **and never loosen a threshold**, unless your task prompt explicitly says so for that baseline. When you are allowed to, first save an old/new/diff image, confirm only the expected elements changed, and list in the commit message what changed and which baselines stayed at 0 diff.
 - Keep each file's existing line endings (most source files are CRLF) and encoding (UTF-8).
 - If a check fails and the cause is outside your task, stop and report it. Do not "fix" unrelated code to make it pass.
-- 幫手不得刪工作資料夾，包括工作樹、clone 和暫存資料夾。內容回到 `main` 後，才由開線的主席確認並清理。
+- 不得刪工作資料夾，包括工作樹、clone 和暫存資料夾。內容回到 `main` 後，由派工的主代理確認並清理。
+- 金鑰、憑證、個資不進報告與日誌；把使用者的圖或檔案送外部服務前先確認。權限被擋時寫進報告，不繞路；只結束自己啟動的行程。
 - 在 `C:\Git` 根目錄、`C:\Git\_ext`、`C:\Git\_refs` 底下開任何資料夾（工作樹 clone、暫存、工具、參考 repo）之前，先在 `C:\Git\_contracts\FOLDERS.md` 加一列（誰放的、做什麼用、誰在用、什麼時候拆），拆掉時刪那一列；派工單要開資料夾的，由開派工單的人先登記。檢查用 `node %USERPROFILE%\.claude\skills\worktree-cleanup\folder-check.mjs`（只讀）。（使用者 2026-12-11）
 - 報告、派工單與產出寫到派工單指定的 repo 路徑。
 
