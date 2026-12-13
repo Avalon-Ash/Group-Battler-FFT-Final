@@ -61,7 +61,7 @@
 
 ## 2. 等使用者回答
 
-12-13：沙漠照 Fable 判讀做最後一輪，使用者自己開 Fable 工作階段接 [desert-v7-handoff](plans/desert-v7-handoff.md)（改渲染等熔池 v9 收掉）；熔池 v9（Sonnet 子代理，補紅燈與四件、比 v6）在跑，過了再問合併。loopGuard 改存雜湊已做（`c1933499`）。實機清單：
+12-13：沙漠照 Fable 判讀做最後一輪，使用者自己開 Fable 工作階段接 [desert-v7-handoff](plans/desert-v7-handoff.md)（熔池 v9 已收，渲染那條空出來了）。熔池 v9 `feat/melt-v2` `dcb202e9`：四件程式項與測試都做了，開熔池的影／光比 0.651→0.519（選址改動順帶，不穩），lint／test／build／guard／smoke 過；Gemini 單張三次中位 v9 4／4／2.5／3.5 對 v6 4／4／3／3.5，沒比 v6 好（主從退、池上格線被吃），沒跑第二位評審與 Fable 終審。板 `tools/ui-e2e/out/art-round/board_melt9.jpg`，去留待使用者定。loopGuard 改存雜湊已做（`c1933499`）。實機清單：
 
 1. **3D 預設版（手機）**：冷啟動到打完最重回放連三次、換場、長跑；記閃退、發熱前後 FPS（12-09 已回報穩 60、五旗標全開，這裡只缺閃退與長跑）。→ 解鎖：畫家橋效能要不要做、沙漠岩柱影子要不要加。[做法](plans/render-arch/MEASUREMENT.md)
 2. **2.5D 對齊版（手機 `?r3d=0`）**：五地形看一輪，戰鬥中看技能光有沒有整片過曝。→ 解鎖：熔岩頂面、沙漠邊緣、側面砌石補不補，過曝修的優先序。
