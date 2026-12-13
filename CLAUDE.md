@@ -41,7 +41,7 @@
 | 設計、架構、寫 Gemini 提示詞、合併判斷 | 自己做 | — |
 | 可拆、有可跑驗收的實作包（含長時間、無人值守） | 不開子代理，主代理先加型別、先寫紅色驗收與提示詞，用 agy 逐包派（`agent-prompt` skill；不順利才改 IDE `/goal`） | 預設 `gemini-4-neon-medium`（暫定）；開 `gemini-4-neon-high` 要同一包 medium 不及格一次且有新假設，或派工單標題下一行寫理由；大範圍、多檔、要讀很多再整理的 `gemini-pro-orchestrator-neon`。Gemini 池偏低或同一包兩次不及格收回 Claude：最下面一列的 Sonnet 子代理（全域 `agy-call`） |
 | 只讀的程式審查、根因、第二意見 | 主代理自己看；要第二雙眼派 Codex | `gpt-6.2-sol`；依全域 `codex-call` |
-| 美術、建模、UIUX 的定調整包（材質、著色器長相、特效好不好看） | 先派 Codex，主代理寫派工單、量測、審圖、整合；Codex 額度見底才主代理自己做（全域憲法 2026-12-13） | `gpt-6.3-astra`，寫入 high、只讀判讀 medium（加 `[codex-cost-ok]`）；依全域 `codex-call` |
+| 美術、UIUX 的定調整包（材質、著色器長相、特效好不好看）；建模定調先派 agy `gemini-4-neon-high`（全域派工表 2026-12-13：交辦寫死面數上限與不能動的設計前提），做不對再照本列 | 先派 Codex，主代理寫派工單、量測、審圖、整合；Codex 額度見底才主代理自己做（全域憲法 2026-12-13） | `gpt-6.3-astra`，寫入 high、只讀判讀 medium（加 `[codex-cost-ok]`）；依全域 `codex-call` |
 | 只讀查找、讀檔摘要、機械性改動、補測試、小而具體的包（一次 ≤3 個任務） | agy 的 Hydrogen（只讀加 `--mode plan`） | `gemini-4-hydrogen-high`；依全域 `agy-call` 檔位表 |
 | Codex：整包設計＋實作（給整包目標與驗收，不只給步驟）、美術與視覺（概念稿、畫面判讀、渲染截圖審查）、邏輯根因、跨模型第二意見 | Codex，檔位表在全域 `codex-call` skill，本專案規則在 `codex-dispatch`。沙盒不能 commit，由主代理審查後代為 commit | 實作 `gpt-6.2-sol`／xhigh（要加 `[codex-cost-ok]`）；看圖與定調 `gpt-6.3-astra`；其餘依 skill |
 | Gemini 池偏低、或 Neon 兩次不及格的實作包 | `general-purpose` 子代理，`model: sonnet`，在獨立 clone；prompt 開頭要求先讀 `AGENTS.md`（內建子代理讀不到本檔）。`worker` 有 3 檔上限，不適合 | Sonnet |
