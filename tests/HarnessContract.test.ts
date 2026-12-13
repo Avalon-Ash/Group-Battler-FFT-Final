@@ -203,6 +203,7 @@ describe('HarnessContract', () => {
             expect(bash('git merge --no-ff -q feat/x -m "Merge"').permissionDecision).toBeUndefined();
             expect(bash('git merge-tree --write-tree main feat/x').permissionDecision).toBeUndefined();
             expect(bash('git push --force origin main').permissionDecision).toBe('ask');
+            for (const c of ['git.exe push --force origin main', 'git -c core.x=1 push -f origin main', 'git -C "C:/Git/my repo" push --force', 'git push origin "+main"']) expect(bash(c).permissionDecision, c).toBe('ask');
             expect(bash('git push -f origin main').permissionDecision).toBe('ask');
             expect(bash('git push origin +main').permissionDecision).toBe('ask');
             expect(bash('git push --tags').permissionDecision).toBe('ask');
@@ -232,16 +233,15 @@ describe('HarnessContract', () => {
             fs.rmSync(path.join(os.tmpdir(), `tactical-render-reminder-${session}`), { force: true });
         });
 
-        it('Codex 呼叫必須寫模型／強度；高成本組合要寫理由', () => {
+        it('Codex 呼叫必須寫模型／強度；通關標記已取消（2026-12-14）', () => {
             const cc = 'node "C:/x/codex/scripts/codex-companion.mjs"';
             expect(bash(`${cc} task --write --model gpt-6.1-sol --effort medium --prompt-file p.md`).permissionDecision).toBeUndefined();
             expect(bash(`${cc} task --model gpt-6-luna --effort high "讀清冊"`).permissionDecision).toBeUndefined();
             expect(bash(`${cc} task --write "修 bug"`).permissionDecision).toBe('deny');
             expect(bash(`${cc} task --model gpt-6.1-sol "修 bug"`).permissionDecision).toBe('deny');
-            expect(bash(`${cc} task --model gpt-6-astra --effort low "追根因"`).permissionDecision).toBe('deny');
-            expect(bash(`${cc} task --model gpt-6-astra --effort low "追根因" # [codex-cost-ok] Sol 兩次沒找到`).permissionDecision).toBeUndefined();
-            expect(bash(`${cc} task --model gpt-6.1-sol --effort high "x"`).permissionDecision).toBe('deny');
-            expect(bash(`${cc} task --model gpt-6-luna --effort xhigh "x"`).permissionDecision).toBe('deny');
+            expect(bash(`${cc} task --model gpt-6.3-astra --effort high "定調"`).permissionDecision).toBeUndefined();
+            expect(bash(`${cc} task --model gpt-6.2-sol --effort xhigh "x"`).permissionDecision).toBeUndefined();
+            expect(bash(`${cc} task --model gpt-6-luna "x"`).permissionDecision).toBe('deny');
             expect(bash(`${cc} adversarial-review --background --base main`).permissionDecision).toBe('deny');
             expect(bash(`${cc} review --wait --model gpt-6.1-sol --base main`).permissionDecision).toBeUndefined();
             expect(bash(`${cc} status --all`).permissionDecision).toBeUndefined();
@@ -257,10 +257,10 @@ describe('HarnessContract', () => {
         it('Codex 每次呼叫各自檢查，前綴與完整路徑不能繞過', () => {
             const cc = 'node "C:/x/codex/scripts/codex-companion.mjs"';
             const cheap = `${cc} task --model gpt-6-luna --effort medium "a"`;
-            // 便宜呼叫的旗標與另一段的理由標記都不能借給昂貴呼叫
-            expect(bash(`${cheap} && ${cc} task --model gpt-6-astra --effort high "b"`).permissionDecision).toBe('deny');
+            // 一段的旗標不能借給另一段沒寫旗標的呼叫
+            expect(bash(`${cheap} && ${cc} task --model gpt-6.3-astra --effort high "b"`).permissionDecision).toBeUndefined();
             expect(bash(`${cheap} ; ${cc} task --write "b"`).permissionDecision).toBe('deny');
-            expect(bash(`echo "[codex-cost-ok]" ; ${cc} task --model gpt-6-astra --effort low "b"`).permissionDecision).toBe('deny');
+            expect(bash(`echo "--model gpt-6-luna --effort low" ; ${cc} task "b"`).permissionDecision).toBe('deny');
             expect(bash(`${cheap} && ${cc} review --model gpt-6.1-sol --base main`).permissionDecision).toBeUndefined();
             // 開頭空白、環境變數、env、完整路徑、PowerShell 呼叫運算子
             expect(bash('  codex exec "fix"').permissionDecision).toBe('deny');
@@ -307,16 +307,13 @@ describe('HarnessContract', () => {
             }
         });
 
-        it('start_session 要指定 model；Opus 要寫 [opus-ok]；提案卡與 offer 卡放行', () => {
+        it('start_session 要指定 model（Opus 不再需要標記，2026-12-14）；提案卡與 offer 卡放行', () => {
             const start = (tool_input: object) => runHook({ tool_name: 'mcp__ccd_session__start_session', tool_input });
             const brief = { title: 't', prompt: '整理文件' };
             expect(start(brief).permissionDecision).toBe('deny');
             expect(start({ ...brief, model: 'claude-sonnet-5-5' }).permissionDecision).toBeUndefined();
-            const opus = start({ ...brief, model: 'claude-opus-5-5' });
-            expect(opus.permissionDecision).toBe('deny');
-            expect(opus.permissionDecisionReason).toMatch(/Max 5x.*Fable.*\[opus-ok\]/);
-            expect(opus.permissionDecisionReason).not.toMatch(/Pro 方案/);
-            expect(start({ title: 't', prompt: '[opus-ok] 設計級推理', model: 'claude-opus-5-5' }).permissionDecision).toBeUndefined();
+            expect(start({ ...brief, model: 'claude-opus-5-5' }).permissionDecision).toBeUndefined();
+            expect(start(brief).permissionDecisionReason).toMatch(/必須指定 model/);
             expect(start({ proposal_id: 'task_x' }).permissionDecision).toBeUndefined();
             expect(start({ initiation: 'offer', title: 't' }).permissionDecision).toBeUndefined();
             // offer 一旦帶了 brief 就照一般規則
@@ -351,6 +348,8 @@ describe('HarnessContract', () => {
         it('不准 git worktree remove --force（會順著 node_modules junction 刪主資料夾套件）', () => {
             expect(bash('git worktree remove --force .claude/worktrees/agent-x').permissionDecision).toBe('deny');
             expect(bash('git worktree remove -f C:/Git/_wt_x').permissionDecision).toBe('deny');
+            expect(bash('git worktree remove -ff C:/Git/_wt_x').permissionDecision).toBe('deny');
+            expect(bash('git.exe -C C:/Git/x worktree remove --force ../wt').permissionDecision).toBe('deny');
             expect(bash('git worktree remove .claude/worktrees/agent-x').permissionDecision).toBeUndefined();
             expect(bash('git commit -m "deny git worktree remove --force"').permissionDecision).toBeUndefined();
         });

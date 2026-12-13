@@ -6,8 +6,9 @@
  * everything else is a deny-with-fix (the agent retries at once) or an after-the-fact reminder.
  *
  * PreToolUse
- * 1. start_session must name a cheap model (CLAUDE.md tier table). Opus needs an explicit
- *    "[opus-ok]" marker in the prompt, so the reason is written down for the user to see.
+ * 1. start_session must name a model (it cannot be changed afterwards and must not silently
+ *    inherit the chair's). Which model: the global dispatch table. The "[opus-ok]" marker was
+ *    retired on 2026-12-14: a hand-off of a whole line goes to Opus or Fable as a matter of course.
  *    Accepting a proposal card (proposal_id only) passes through.
  * 2. No npm install/ci/uninstall/update where the target folder's node_modules really is a
  *    junction (fs.lstatSync; the target follows cd and --prefix): worktrees often link it to the
@@ -19,10 +20,11 @@
  *    second dialog would stall the chain the user already approved.
  * 7. Codex (GPT) calls — codex-companion task/review, `codex exec`, the codex:codex-rescue
  *    sub-agent and the codex:rescue skill — must name --model (task also --effort): the user is
- *    on ChatGPT Plus and the Codex default is the costliest model. Astra, xhigh, or high on a
- *    non-Luna model needs "[codex-cost-ok]" in the command or prompt (global codex-call skill).
- *    Each call in a chained command is checked on its own segment, so one call's flags or
- *    marker cannot cover another. Entry check only: Codex's own actions are not seen here.
+ *    on ChatGPT Plus and the Codex default is the costliest model. The "[codex-cost-ok]" marker
+ *    was retired on 2026-12-14 (Astra is the first choice for the hardest art; the pool is
+ *    rationed by the dispatch table: one Codex job at a time, quota checked before dispatch).
+ *    Each call in a chained command is checked on its own segment, so one call's flags
+ *    cannot cover another. Entry check only: Codex's own actions are not seen here.
  *
  * PostToolUse
  * 5. The first edit of a rendering / lifecycle file in a session gets a reminder that green
@@ -51,10 +53,14 @@ import { dirname, join, resolve } from 'node:path';
 const AT_CMD = '(^\\s*|[;&|(\\n]\\s*)';
 
 /** 破壞性 push（強推、整批推 tag／分支、刪遠端分支）→ 回傳詢問理由；一般 push 回傳 null */
+// git 與子指令之間的全域旗標：-C <路徑，可加引號>、-c <設定>、--xxx（2026-12-14 從全域 one-way-guard 移植：git.exe、-c、加引號的 -C 會漏判）
+const GIT_HEAD = String.raw`git(?:\.exe)?(?:\s+(?:-C\s+(?:"[^"]*"|'[^']*'|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?))*\s+`;
+const unquote = a => a.replace(/^["']+|["']+$/g, '');
+
 function destructivePushReason(cmd) {
-    const re = new RegExp(`${AT_CMD}git\\s+(?:-C\\s+\\S+\\s+)?push(?![\\w-])([^;&|\\n]*)`, 'g');
+    const re = new RegExp(`${AT_CMD}${GIT_HEAD}push(?![\\w-])([^;&|\\n]*)`, 'gi');
     for (const m of cmd.matchAll(re)) {
-        const args = m[2].trim().split(/\s+/).filter(Boolean);
+        const args = m[2].trim().split(/\s+/).filter(Boolean).map(unquote);
         const destructive = args.some(a =>
             /^--(force|force-with-lease|force-if-includes|all|mirror|tags|delete|prune)(=.*)?$/.test(a)
             || /^-[a-zA-Z]*[fd]$/.test(a)
@@ -66,9 +72,8 @@ function destructivePushReason(cmd) {
     return null;
 }
 
-// Codex（GPT）額度：使用者是 ChatGPT Plus，Astra 每 5 小時只有 5～45 則（全域 codex-call skill）
-const CODEX_COST_OK = '[codex-cost-ok]';
-const CODEX_TIERS = '檔位表（全域 codex-call skill）：大量讀檔／摘要 gpt-6-luna＋medium、整包實作 gpt-6.2-sol＋xhigh（加 [codex-cost-ok]）、美術、建模、UIUX 定調與看圖為主 gpt-6.3-astra（寫入 high、只讀判讀 medium，加 [codex-cost-ok]）、讀碼根因與跨模型審查 gpt-6.2-sol。';
+// Codex（GPT）額度：使用者是 ChatGPT Plus，池很小；選哪個模型與強度看全域 dispatch 順位表與 codex-call skill
+const CODEX_TIERS = '選法（全域 dispatch 順位表）：最難的美術定調、UIUX、看圖審查 gpt-6.3-astra；整包實作 gpt-6.2-sol；大量讀檔與摘要 gpt-6-luna。Codex 一次只跑 1 包，派之前用 quota skill 查額度。';
 // 一段指令的開頭可帶環境變數、env、完整路徑（含引號包住的路徑，如 PowerShell 的 & "C:\…\node.exe"）
 const CMD_HEAD = String.raw`^\s*(?:env\s+)?(?:\w+=\S*\s+)*(?:"[^"]*[\\/]|'[^']*[\\/]|[^\s"']*[\\/])?`;
 const CODEX_TASK = new RegExp(`${CMD_HEAD}(?:node(?:\\.exe)?["']?\\s.*codex-companion\\.mjs["']?\\s+task\\b|codex(?:\\.exe)?["']?\\s+exec\\b)`, 'i');
@@ -83,21 +88,17 @@ function flagValue(text, names) {
     return '';
 }
 
-/** Codex 呼叫沒寫模型／強度，或用了高成本組合卻沒寫理由 → 回傳拒絕理由；合規回傳 null */
+/** Codex 呼叫沒寫模型／強度 → 回傳拒絕理由；合規回傳 null */
 function codexCostReason(text, needEffort) {
     const model = flagValue(text, ['--model', '-m']);
     const effort = flagValue(text, ['--effort']) || (text.match(/model_reasoning_effort\s*=\s*["']?(\w+)/)?.[1] ?? '');
     if (!model || (needEffort && !effort)) {
         return `Codex 呼叫必須明寫 --model${needEffort ? ' 與 --effort' : ''}：不寫就會用 config 預設，可能是最貴的 Astra。${CODEX_TIERS}`;
     }
-    const costly = /astra/i.test(model) || effort === 'xhigh' || (effort === 'high' && !/luna/i.test(model));
-    if (costly && !text.includes(CODEX_COST_OK)) {
-        return `Codex 指定了高成本組合（${model}／${effort || 'config 預設強度'}）。使用者是 Plus 方案，Astra 每 5 小時只有 5～45 則。${CODEX_TIERS}確有必要時寫明理由並加上 ${CODEX_COST_OK}。`;
-    }
     return null;
 }
 
-/** 每一次 Codex 呼叫各自檢查：旗標與理由標記只算同一段指令裡的，不能被串接的另一個呼叫借用 */
+/** 每一次 Codex 呼叫各自檢查：旗標只算同一段指令裡的，不能被串接的另一個呼叫借用 */
 function codexCommandReason(cmd) {
     for (const seg of cmd.split(/[;&|(\n]/)) {
         const task = CODEX_TASK.test(seg);
@@ -147,7 +148,7 @@ function dueRenderReminders(filePaths, sessionId) {
 // ── 工作樹的 npm 安裝 ──────────────────────────────────────────────
 // 指向主資料夾的 junction 上跑 npm 安裝類指令，改寫的是共用的套件；真目錄（獨立 clone 複製的）不擋。
 const NPM_PREFIX_ARG = String.raw`--prefix(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"']+))`;
-const NPM_MUTATING = new RegExp(String.raw`^\s*npm(?:\.cmd)?(?:\s+${NPM_PREFIX_ARG})?\s+(?:install|i|ci|uninstall|remove|rm|update|up|prune|dedupe)\b`, 'i');
+const NPM_MUTATING = new RegExp(String.raw`^\s*(?:cmd(?:\.exe)?\s+\/c\s+)?(?:npm|pnpm|yarn)(?:\.cmd)?(?:\s+(?:${NPM_PREFIX_ARG}|-[\w-]+(?:=\S+)?))*\s+(?:install|i|ci|add|uninstall|remove|rm|update|up|upgrade|prune|dedupe)\b`, 'i');
 const CHANGE_DIR = /^\s*(?:cd|chdir|pushd|sl|Set-Location|Push-Location)(?![\w-])\s+(?:\/d\s+)?(?:-(?:LiteralPath|Path)\s+)?(?:"([^"]*)"|'([^']*)'|([^\s"'<>)]+))/i;
 
 /** 相對路徑接在 base 後面；Windows 上把 Git Bash 的 /c/... 轉成 c:/... */
@@ -335,12 +336,8 @@ function main() {
         const offerCard = input.initiation === 'offer' && !input.prompt;
         if (!startingProposal && !offerCard) {
             const model = String(input.model || '');
-            const prompt = String(input.prompt || '');
             if (!model) {
-                deny('start_session 必須指定 model（CLAUDE.md 分級：機械性實作 Sonnet／medium、追根因與審查 Sonnet／high、找檔 Haiku／low）。');
-            }
-            if (/opus/i.test(model) && !prompt.includes('[opus-ok]')) {
-                deny('start_session 指定了 Opus。使用者是 Max 5x（Opus、Fable、Sonnet 共用週額度，Fable 最多占一半）；除非真的需要設計級推理，請改用 Sonnet。確有必要時在 prompt 寫明理由並加上 [opus-ok]。');
+                deny('start_session 必須指定 model：開了之後不能換，也不該默默沿用主代理的模型。接整條線的用 Opus 或 Fable，只做一個明確小包的用 Sonnet（全域 dispatch 順位表）。');
             }
         }
     }
@@ -361,7 +358,7 @@ function main() {
             deny(`不可在這裡執行 npm install/ci/uninstall：${linked} 是 junction（指向共用的套件資料夾），會改寫共用的套件。需要套件時停下並回報主代理。`);
         }
         // 2026-10-29：--force 跟著工作樹裡的 node_modules junction 刪掉了主資料夾的套件
-        if (new RegExp(`${AT_CMD}git(\\s+-c\\s+\\S+)*\\s+worktree\\s+remove\\b[^;&|\\n]*(\\s--force\\b|\\s-f\\b)`, 'i').test(cmd)) {
+        if (new RegExp(`${AT_CMD}${GIT_HEAD}worktree\\s+remove\\b[^;&|\\n]*(\\s--force\\b|\\s-f+\\b)`, 'i').test(cmd)) {
             deny('不可 git worktree remove --force：工作樹的 node_modules 是指向主資料夾的 junction，--force 會順著刪掉共用套件。先 cmd /c rmdir <工作樹>\\node_modules 拆掉 junction，再不加 --force 移除。');
         }
         const codex = codexCommandReason(cmd);

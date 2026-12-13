@@ -39,14 +39,14 @@
 | 跑指令並彙整結果、小型機械性修改 | `worker` | Sonnet／medium |
 | 第二意見審查 diff、追 bug 根因 | `reviewer` | Sonnet／high |
 | 設計、架構、寫 Gemini 提示詞、合併判斷 | 自己做 | — |
-| 可拆、有可跑驗收的實作包（含長時間、無人值守） | 不開子代理，主代理先加型別、先寫紅色驗收與提示詞，用 agy 逐包派（`agent-prompt` skill；不順利才改 IDE `/goal`） | 預設 `gemini-4-neon-medium`（暫定）；開 `gemini-4-neon-high` 要同一包 medium 不及格一次且有新假設，或派工單標題下一行寫理由；大範圍、多檔、要讀很多再整理的 `gemini-pro-orchestrator-neon`。Gemini 池偏低或同一包兩次不及格收回 Claude：最下面一列的 Sonnet 子代理（全域 `agy-call`） |
-| 只讀的程式審查、根因、第二意見 | 主代理自己看；要第二雙眼派 Codex | `gpt-6.2-sol`；依全域 `codex-call` |
-| 美術、UIUX 的定調整包（材質、著色器長相、特效好不好看）；建模定調先派 agy `gemini-4-neon-high`（全域派工表 2026-12-13：交辦寫死面數上限與不能動的設計前提），做不對再照本列 | 先派 Codex，主代理寫派工單、量測、審圖、整合；Codex 額度見底才主代理自己做（全域憲法 2026-12-13） | `gpt-6.3-astra`，寫入 high、只讀判讀 medium（加 `[codex-cost-ok]`）；依全域 `codex-call` |
-| 只讀查找、讀檔摘要、機械性改動、補測試、小而具體的包（一次 ≤3 個任務） | agy 的 Hydrogen（只讀加 `--mode plan`） | `gemini-4-hydrogen-high`；依全域 `agy-call` 檔位表 |
-| Codex：整包設計＋實作（給整包目標與驗收，不只給步驟）、美術與視覺（概念稿、畫面判讀、渲染截圖審查）、邏輯根因、跨模型第二意見 | Codex，檔位表在全域 `codex-call` skill，本專案規則在 `codex-dispatch`。沙盒不能 commit，由主代理審查後代為 commit | 實作 `gpt-6.2-sol`／xhigh（要加 `[codex-cost-ok]`）；看圖與定調 `gpt-6.3-astra`；其餘依 skill |
+| 可拆、有可跑驗收的實作包（含長時間、無人值守） | 主代理先加型別、先寫紅色驗收與提示詞。派之前查額度：Gemini 與 Claude 哪個週池剩得多就給哪個（全域派工表 2026-12-13）。給 agy 時逐包派（`agent-prompt` skill；不順利才改 IDE `/goal`）；給 Claude 時用最下面一列的 Sonnet 子代理，或主代理自己做 | agy 預設 `gemini-4-neon-medium`，不及格或包很大用 high；大範圍、多檔、要讀很多再整理的 `gemini-pro-orchestrator-neon`；Neon 卡住的難包 `gemini-4-carbon-medium`。兩邊都不行給 Codex `gpt-6.2-sol` |
+| 只讀的程式審查、根因、第二意見 | 主代理自己看；要第二雙眼時，挑沒做這包的那一家 | Codex `gpt-6.3-astra` 或 agy `gemini-4-neon-high`（`--mode plan`） |
+| 美術、UIUX 的定調整包（材質、著色器長相、特效好不好看）；建模定調先派 agy `gemini-4-neon-high`（全域派工表 2026-12-13：交辦寫死面數上限與不能動的設計前提），做不對再照本列 | 先派 Codex，主代理寫派工單、量測、審圖、整合；Codex 額度見底才主代理自己做（全域憲法 2026-12-13） | `gpt-6.3-astra`；依全域 `codex-call`。Codex 一次只跑 1 包 |
+| 只讀查找、讀檔摘要、機械性改動、補測試、小而具體的包 | agy 的 Hydrogen（只讀加 `--mode plan`） | `gemini-4-hydrogen-high`；依全域 `agy-call` |
+| Codex：整包設計＋實作（給整包目標與驗收，不只給步驟）、美術與視覺（概念稿、畫面判讀、渲染截圖審查）、邏輯根因、跨模型第二意見 | Codex，呼叫方式在全域 `codex-call` skill，本專案規則在 `codex-dispatch`。沙盒不能 commit，由主代理審查後代為 commit | 實作 `gpt-6.2-sol`／xhigh（也是 `.codex/config.toml` 的預設，測試綁著）；看圖與定調 `gpt-6.3-astra`；其餘依 skill |
 | Gemini 池偏低、或 Neon 兩次不及格的實作包 | `general-purpose` 子代理，`model: sonnet`，在獨立 clone；prompt 開頭要求先讀 `AGENTS.md`（內建子代理讀不到本檔）。`worker` 有 3 檔上限，不適合 | Sonnet |
 
-**動手原則**（雲端工作階段讀不到全域憲法，這裡寫一份；2026-12-13 新憲法取消席位、分層與名冊）：美術定調照上表先派 Codex；其他能拆成互不相依、有明確目標圖或數字驗收的包才外派，看截圖反覆調整、前後相依的一條鏈由主代理自己做。派給誰看 `~/.claude/QUOTA.md` 與 `quota` skill，派給剩得多的池。派工單寫目標、成品、檔案範圍、驗收與什麼時候停下來問；同一資料夾多個寫手各開工作樹；外派的代理不 commit，由主代理審 diff 後提交。
+**動手原則**（雲端工作階段讀不到全域憲法，這裡寫一份；2026-12-13 新憲法取消席位、分層與名冊）：美術與 UIUX 定調照上表先派 Codex，建模定調先派 agy Neon high；其他能拆成互不相依、有明確目標圖或數字驗收的包才外派，看截圖反覆調整、前後相依的一條鏈由主代理自己做。派之前用 `quota` skill 查，派給剩得多的池；一個池週剩約 25% 以下只派它排第一的工作，約 5% 以下不派。Codex 一次 1 包、agy 最多 3 包。派工單寫目標、成品、檔案範圍、驗收與什麼時候停下來問；同一資料夾多個寫手各開工作樹；外派的代理不 commit，由主代理審 diff 後提交。
 
 **顧問與第二意見**：在高成本取捨或證據互相矛盾時用（advisor、Codex 或 agy 只讀），不固定次數；報告寫出各方說什麼、採了誰。接手的人可以指出原架構不合理並提替代設計。
 
@@ -56,7 +56,7 @@
 
 **Codex（GPT）**：用使用者的 ChatGPT Plus 額度（很緊）。呼叫方式、檔位、額度在全域 `codex-call` skill；本專案的 hook、合約副本同步在 `codex-dispatch` skill；hook 會擋下不合規的呼叫。
 
-**開子代理或獨立工作階段（`start_session`）要明寫 `model`**，不沿用主代理的模型（使用者是 Max 5x：Opus、Fable、Sonnet 共用同一個週池，Fable 最多占一半）。`.claude/settings.json` 的 PreToolUse hook（`tools/hooks/agent-guardrails.mjs`）會擋下沒寫 `model` 或指定 Opus 的呼叫（確有必要時在 prompt 寫明理由並加 `[opus-ok]`；這是額度守衛，和已取消的席位制度無關，照留），也會擋下在 `.claude/worktrees/` 裡執行的 npm 安裝類指令（工作樹的 `node_modules` 是指向主資料夾的 junction）。一般子代理預設模型由 `CLAUDE_CODE_SUBAGENT_MODEL` 設為 Sonnet。
+**開子代理或獨立工作階段（`start_session`）要明寫 `model`**，不沿用主代理的模型（使用者是 Max 5x：Opus、Fable、Sonnet 共用同一個週池，Fable 最多占一半）。`.claude/settings.json` 的 PreToolUse hook（`tools/hooks/agent-guardrails.mjs`）會擋下沒寫 `model` 的呼叫（`[opus-ok]` 標記 2026-12-14 取消：接整條線的用 Opus 或 Fable，小包用 Sonnet），也會擋下在 `.claude/worktrees/` 裡執行的 npm 安裝類指令（工作樹的 `node_modules` 是指向主資料夾的 junction）。一般子代理預設模型由 `CLAUDE_CODE_SUBAGENT_MODEL` 設為 Sonnet。
 
 ## 程序放在 skill（按需載入）
 常駐文字每一輪都佔上下文，只放每次都適用的規則；有明確觸發情境的程序寫成 `.claude/skills/<name>/SKILL.md`，強制規則寫進 hook（`tools/hooks/agent-guardrails.mjs`）。新增 skill 要在下表加一行觸發句，`tests/HarnessContract.test.ts` 會檢查。

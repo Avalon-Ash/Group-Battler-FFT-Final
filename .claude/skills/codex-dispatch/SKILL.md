@@ -12,7 +12,7 @@ description: 本專案派工給 Codex（GPT）的專屬規則：額度暫停、h
 - 可寫任務的提示詞照 `agent-prompt` skill 的 Codex 版（獨立 clone、`safe.directory`、受保護檔案）。
 
 ## hook（`tools/hooks/agent-guardrails.mjs`）
-- Claude 端入口檢查：擋下沒寫 `--model`（task 還要 `--effort`）的呼叫，以及沒加 `[codex-cost-ok]` 的 Astra、xhigh、非 Luna 的 high；串接指令裡每個呼叫各自檢查。
+- Claude 端入口檢查：擋下沒寫 `--model`（task 還要 `--effort`）的呼叫；串接指令裡每個呼叫各自檢查。`[codex-cost-ok]` 標記 2026-12-14 取消。
 - Codex 執行時另由 `.codex/hooks.json` 呼叫同一支腳本的 `--codex` 模式（Bash／spawn_agent／apply_patch；Codex 不支援 `ask`，一律改成 `deny`）。2026-10-25 已實測會擋下工作樹內的 npm 安裝。
 - hook 內容改過以後，使用者要在 Codex 用 `/hooks` 重新信任才會生效。
 
