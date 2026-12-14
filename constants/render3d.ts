@@ -868,6 +868,8 @@ export const R3D_GROUND_COVER = {
     WIND_FREQ: 1.6,
     WIND_PHASE: 0.9,
     WIND_DIR: [0.8, 0.6] as const,
+    /** 風的幅度倍率：乘在每一種的 sway 上（使用者 12-15：原本草尖只擺 2～3 px 看不出來，加大到一眼看得出） */
+    WIND_GAIN: 2,
     /** 單位腳點（UnitPools 收的那一份，最多 R3D_UNIT_POOLS.MAX 個）在這個半徑內（× HEX_SIZE）的小物件壓扁到 SQUASH 倍高；SQUASH_SOFT＝過渡帶寬（× HEX_SIZE） */
     SQUASH_RADIUS: 0.85,
     SQUASH_SOFT: 0.3,

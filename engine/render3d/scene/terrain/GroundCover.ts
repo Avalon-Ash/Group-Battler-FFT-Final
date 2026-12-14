@@ -166,7 +166,7 @@ function speciesGeometry(species: R3dCoverSpecies, base: BufferGeometry): Buffer
         rgb[v * 3] *= tint.r * shade;
         rgb[v * 3 + 1] *= tint.g * shade;
         rgb[v * 3 + 2] *= tint.b * shade;
-        sway[v] = Math.max(0, pos.getY(v)) * species.sway;
+        sway[v] = Math.max(0, pos.getY(v)) * species.sway * R3D_GROUND_COVER.WIND_GAIN;
     }
     g.setAttribute('color', new BufferAttribute(rgb, 3));
     g.setAttribute(SWAY_ATTR, new Float32BufferAttribute(sway, 1));
