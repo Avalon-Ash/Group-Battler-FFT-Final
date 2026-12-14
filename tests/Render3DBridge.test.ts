@@ -5,13 +5,14 @@
 import { describe, it, expect } from 'vitest';
 import {
     ClampToEdgeWrapping, Color, CustomBlending, LinearFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera,
-    SRGBColorSpace, Vector3, type BufferAttribute, type ShaderMaterial, type Texture, type TypedArray,
+    SRGBColorSpace, Vector3, type BufferAttribute, type WebGLRenderer, type ShaderMaterial, type Texture, type TypedArray,
 } from 'three';
 import { WebGLAttributes } from 'three/src/renderers/webgl/WebGLAttributes.js';
 import { BridgeGeometry, uprightNudgePx } from '../engine/render3d/bridge/BridgeGeometry';
 import { BRIDGE_CLIP_GROUP_SIZES } from '../engine/render3d/bridge/bridgeShared';
 import { BridgeTextures } from '../engine/render3d/bridge/BridgeTextures';
 import { BridgeLayer } from '../engine/render3d/bridge/BridgeLayer';
+import { AdditiveOverlap } from '../engine/render3d/backend/AdditiveOverlap';
 import type { LookState } from '../engine/render3d/lighting/BiomeLook';
 import { RevealZones } from '../engine/render3d/scene/units/RevealZones';
 import { WorldSpace } from '../engine/render3d/WorldSpace';
@@ -684,5 +685,50 @@ describe('BridgeLayer 的障礙物受光色（群系表 obstacleTint）', () => 
         for (const [key, row] of Object.entries(R3D_BIOMES)) {
             if (key !== 'DESERT') expect([key, row.obstacleTint]).toEqual([key, 0xffffff]);
         }
+    });
+});
+
+describe('BridgeLayer 的加法疊光附件（AdditiveOverlap；森林疊白第四版）', () => {
+    /** 建構只取 context，不呼叫 GL：畫序與可見性不經 GL */
+    const overlap = () => new AdditiveOverlap({ getContext: () => ({}) } as unknown as WebGLRenderer);
+    const withOverlap = () => new BridgeLayer(new BridgeTextures(() => { /* 不經 GL */ }), new RevealZones(), overlap());
+
+    it('畫序：段色 → 特效權重 → 疊光扣除，都排在下一個整數序之前', () => {
+        const l = withOverlap();
+        const [quad, weight, loss] = l.group.children;
+        expect(l.group.children.length).toBe(3);
+        expect(quad).toBe(l.mesh);
+        expect(quad.renderOrder).toBe(0);
+        expect(weight.renderOrder).toBe(R3D_BRIDGE.FX_WEIGHT_ORDER);
+        expect(loss.renderOrder).toBe(R3D_BRIDGE.ADD_OVERLAP_ORDER);
+        expect(quad.renderOrder).toBeLessThan(weight.renderOrder);
+        expect(weight.renderOrder).toBeLessThan(loss.renderOrder);
+        expect(loss.renderOrder).toBeLessThan(1);
+    });
+
+    it('hasAdditive：這一幀有加法混合的四邊形才畫扣除那一次；每幀重算，空的一幀關掉', () => {
+        const l = withOverlap();
+        const loss = l.group.children[2];
+        expect(loss.visible).toBe(false);
+        const plain = new BridgeFrame();
+        add(plain);
+        add(plain, { image: IMG_B, blend: BridgeBlend.SCREEN });
+        l.sync(plain);
+        expect(loss.visible).toBe(false);
+        const lit = new BridgeFrame();
+        add(lit);
+        add(lit, { image: IMG_B, blend: BridgeBlend.ADD });
+        l.sync(lit);
+        expect(loss.visible).toBe(true);
+        l.sync(plain);
+        expect(loss.visible).toBe(false);
+        l.sync(lit);
+        l.sync(new BridgeFrame());
+        expect(loss.visible).toBe(false);
+    });
+
+    it('沒給附件（8-bit 路徑）就沒有扣除那一次', () => {
+        const l = new BridgeLayer(new BridgeTextures(() => { /* 不經 GL */ }));
+        expect(l.group.children.length).toBe(2);
     });
 });
