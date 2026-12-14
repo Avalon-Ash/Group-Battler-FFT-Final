@@ -553,6 +553,10 @@ const SAND_FLOW = 0xd8c08f;
 const SAND_FLOW_CORE = 0xa88a5c;
 /** 碎石墩的底色：比岩色暗、偏地面的土色，接在地塊頂面與岩石之間 */
 const SANDSTONE_FOOT = 0x5e5c44;
+/** 戰場上的沙漠岩柱（沙漠 v7，docs/plans/desert-pillar-benchmark.md §8）：比浮島碎塊亮一階的暖砂岩與淺石材，向光面要比腳下的地亮；碎石墩與岩地格的底色也調淺，柱腳不再是一圈暗褐 */
+const PILLAR_ROCK = 0xd0b48a;
+const PILLAR_RUIN = 0xe0d4b4;
+const PILLAR_FOOT = 0x8f8058;
 /** 森林的樹：和舊精靈同四棵（KayKit Forest Nature，tools/assets/blender/bake_obstacle_glb.py 把貼圖色烘成頂點色）；高度同 render_obstacle.py 的 TREE，寬度上限同它的 fit 1.05（R3D_OBSTACLE.FIT 的 TREE_SPREAD 倍） */
 /** paint 造形的整體色調：白＝照模型檔原色 */
 const SOURCE_TONE = 0xffffff;
@@ -649,27 +653,27 @@ export const R3D_OBSTACLE = {
     CEL: { THRESHOLD: 0.1, SOFT: 0.06, LIT: [1.14, 1.08, 0.96], SHADE: [0.78, 0.86, 1.0] },
     MODELS: {
         SANDSTONE: {
-            foot: { file: 'rock_largeA.glb', heightPx: 10, color: SANDSTONE_FOOT },
+            foot: { file: 'rock_largeA.glb', heightPx: 10, color: PILLAR_FOOT },
             roles: {
                 GATE: [
-                    { file: 'statue_column.glb', heightPx: 70, color: SANDSTONE_RUIN },
-                    { file: 'statue_columnDamaged.glb', heightPx: 52, color: SANDSTONE_RUIN },
-                    { file: 'statue_obelisk.glb', heightPx: 76, color: SANDSTONE_RUIN },
+                    { file: 'statue_column.glb', heightPx: 70, color: PILLAR_RUIN, cel: true },
+                    { file: 'statue_columnDamaged.glb', heightPx: 52, color: PILLAR_RUIN, cel: true },
+                    { file: 'statue_obelisk.glb', heightPx: 76, color: PILLAR_RUIN, cel: true },
                 ],
                 RIDGE: [
-                    { file: 'statue_block.glb', heightPx: 34, color: SANDSTONE_RUIN },
-                    { file: 'rock_tallA.glb', heightPx: 72, color: SANDSTONE_ROCK },
-                    { file: 'statue_columnDamaged.glb', heightPx: 58, color: SANDSTONE_RUIN },
+                    { file: 'statue_block.glb', heightPx: 34, color: PILLAR_RUIN, cel: true },
+                    { file: 'rock_tallA.glb', heightPx: 72, color: PILLAR_ROCK, cel: true },
+                    { file: 'statue_columnDamaged.glb', heightPx: 58, color: PILLAR_RUIN, cel: true },
                 ],
                 CLUMP: [
-                    { file: 'rock_tallB.glb', heightPx: 64, color: SANDSTONE_ROCK },
-                    { file: 'rock_largeA.glb', heightPx: 36, color: SANDSTONE_ROCK },
-                    { file: 'rock_tallC.glb', heightPx: 78, color: SANDSTONE_ROCK },
+                    { file: 'rock_tallB.glb', heightPx: 64, color: PILLAR_ROCK, cel: true },
+                    { file: 'rock_largeA.glb', heightPx: 36, color: PILLAR_ROCK, cel: true },
+                    { file: 'rock_tallC.glb', heightPx: 78, color: PILLAR_ROCK, cel: true },
                 ],
                 LONE: [
-                    { file: 'rock_tallD.glb', heightPx: 68, color: SANDSTONE_ROCK },
-                    { file: 'statue_obelisk.glb', heightPx: 80, color: SANDSTONE_RUIN },
-                    { file: 'rock_tallA.glb', heightPx: 60, color: SANDSTONE_ROCK },
+                    { file: 'rock_tallD.glb', heightPx: 68, color: PILLAR_ROCK, cel: true },
+                    { file: 'statue_obelisk.glb', heightPx: 80, color: PILLAR_RUIN, cel: true },
+                    { file: 'rock_tallA.glb', heightPx: 60, color: PILLAR_ROCK, cel: true },
                 ],
             },
         },
@@ -803,6 +807,8 @@ export interface R3dCoverBiome {
     SEED: number;
     /** 中央戰鬥區（MAP_GENERATION.CLEAR_CENTER_RADIUS 內）候選點留下的比例；不寫＝1 */
     CENTER_KEEP?: number;
+    /** 障礙物鄰格的草甸加分；不寫＝R3D_GROUND_COVER.OBSTACLE_MEADOW。沙漠給負值：岩柱腳邊留白，柱子才從地面分得出來 */
+    OBSTACLE_MEADOW?: number;
     /** 草滿的格頂面乘這個色（線性 RGB；按草量從白內插）：地面往草色靠，草與地連成一片 */
     GROUND_TINT: readonly [number, number, number];
 }
@@ -906,6 +912,7 @@ export const R3D_GROUND_COVER = {
             SOFT: 0.12,
             BARE_KEEP: 0.06,
             SEED: 0x4d1,
+            OBSTACLE_MEADOW: -0.3,
             CENTER_KEEP: 0.6,
             GROUND_TINT: [1.0, 0.95, 0.82],
         },
