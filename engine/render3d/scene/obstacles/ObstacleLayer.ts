@@ -70,7 +70,7 @@ interface Model {
 
 /** 一種障礙物用到的所有模型檔（各角色的造形＋碎石墩） */
 /** 模型快取的鍵：同一個檔，保留材質色的版本和單色版本是兩份幾何 */
-const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.file}|paint|${shape.chroma ?? 1}${shape.cel ? '|cel' : ''}` : shape.file);
+const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.file}|paint|${shape.chroma ?? 1}` : shape.file) + (shape.cel ? '|cel' : '');
 
 const specShapes = (spec: R3dObstacleSpec): R3dObstacleShape[] => [spec.foot, ...Object.values(spec.roles).flat()];
 

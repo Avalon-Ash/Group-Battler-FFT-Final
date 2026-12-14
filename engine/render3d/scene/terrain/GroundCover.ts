@@ -429,7 +429,7 @@ export class GroundCover {
             const nearObstacle = cell.obstacles > 0;
             const outer = cell.ring >= C.OUTER_RING || cell.cliffFoot || nearObstacle;
             // 露土集中在崖腳、路邊、中心；樹腳長滿
-            const bias = Math.min(cell.obstacles, C.OBSTACLE_CAP) * C.OBSTACLE_MEADOW
+            const bias = Math.min(cell.obstacles, C.OBSTACLE_CAP) * (config.OBSTACLE_MEADOW ?? C.OBSTACLE_MEADOW)
                 - (cell.cliffFoot ? C.BARE_CLIFF : 0) - (cell.road ? C.BARE_ROAD : 0) - (inCenter ? C.BARE_CENTER : 0);
             const list: Item[] = [];
             const edgeCell = cell.cliffFoot || nearObstacle;
