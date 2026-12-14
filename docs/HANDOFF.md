@@ -1,6 +1,6 @@
 # 交接
 
-> 更新 2026-12-14（沙漠 v7 做完等合併，見 §2）；前次 2026-12-13 晚上（美術輪第四班：森林疊白第四版已合併並 push；熔池 v8 過關但使用者定先不合併；沙漠從 b 重跑）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
+> 更新 2026-12-14（沙漠 v7 已合併並 push，見 §2）；前次 2026-12-13 晚上（美術輪第四班：森林疊白第四版已合併並 push；熔池 v8 過關但使用者定先不合併；沙漠從 b 重跑）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)。
 > 較舊的完整交接在 [archive/](archive/)（12-05 兩版）；3D 線各棒經過看 `git log` 與 [last-mile 開案書](plans/render-arch/last-mile.md)。
 
 ## 0. 下一棒從這裡開始
@@ -62,7 +62,7 @@
 
 ## 2. 等使用者回答
 
-12-14：沙漠 v7 做完（Fable 主席，工作樹 `.claude/worktrees/desert-v7`，分支 `feat/desert-v7` `09b82e00`、`cb8f6abc`）：岩柱調亮＋兩階受光、柱腳草叢留白，沒動光與陰影。數得出的柱數 6→10（實際 12）、Gemini 岩柱分 2.5→4、可讀 3→3.5；兩面明暗手動取點只 6／10 過；lint／test／build／3D smoke／perf:guard／unit-washout 過，`r3d:shots` 和 main 同兩紅。結果表在 [desert-pillar-benchmark §9](plans/desert-pillar-benchmark.md)（在分支上），板 `tools/ui-e2e/out/art-round/board_desert7.jpg`。等使用者決定合併；合併後要重取色表、重錄 2.5D 保真（沙漠障礙物色取自 3D）。熔池 v9 `feat/melt-v2` `dcb202e9`：四件程式項與測試都做了，開熔池的影／光比 0.651→0.519（選址改動順帶，不穩），lint／test／build／guard／smoke 過；Gemini 單張三次中位 v9 4／4／2.5／3.5 對 v6 4／4／3／3.5，沒比 v6 好（主從退、池上格線被吃），沒跑第二位評審與 Fable 終審。板 `tools/ui-e2e/out/art-round/board_melt9.jpg`；使用者 12-13 定先放著不合併（預設關，分支留著）。loopGuard 改存雜湊已做（`c1933499`）。實機清單：
+12-14：沙漠 v7 已合併並 push（`6bbc5367`，使用者同意；Fable 主席）：岩柱調亮＋兩階受光、柱腳草叢留白，沒動光與陰影。數得出的柱數 6→10（實際 12）、Gemini 岩柱分 2.5→4、可讀 3→3.5；兩面明暗手動取點只 6／10 過。結果表 [desert-pillar-benchmark §9](plans/desert-pillar-benchmark.md)，板 `tools/ui-e2e/out/art-round/board_desert7.jpg`。**2.5D 沒跟**：全色表重取會把五個地形累積的取樣漂移一起收進來，所以沒重取；只換沙漠岩柱色（`npm run r3d:palette -- --only DESERT.obstacle`，要先跑 `r3d:shots`）試過，2.5D 岩柱變成偏白的淺黃、明暗變平（板 `tools/ui-e2e/out/rebaseline_desert7_evidence.jpg`），等使用者看圖決定，保真基準沒動。熔池 v9 `feat/melt-v2` `dcb202e9`：四件程式項與測試都做了，開熔池的影／光比 0.651→0.519（選址改動順帶，不穩），lint／test／build／guard／smoke 過；Gemini 單張三次中位 v9 4／4／2.5／3.5 對 v6 4／4／3／3.5，沒比 v6 好（主從退、池上格線被吃），沒跑第二位評審與 Fable 終審。板 `tools/ui-e2e/out/art-round/board_melt9.jpg`；使用者 12-13 定先放著不合併（預設關，分支留著）。loopGuard 改存雜湊已做（`c1933499`）。實機清單：
 
 1. **3D 預設版（手機）**：冷啟動到打完最重回放連三次、換場、長跑；記閃退、發熱前後 FPS（12-09 已回報穩 60、五旗標全開，這裡只缺閃退與長跑）。→ 解鎖：畫家橋效能要不要做、沙漠岩柱影子要不要加。[做法](plans/render-arch/MEASUREMENT.md)
 2. **2.5D 對齊版（手機 `?r3d=0`）**：五地形看一輪，戰鬥中看技能光有沒有整片過曝。→ 解鎖：熔岩頂面、沙漠邊緣、側面砌石補不補，過曝修的優先序。
