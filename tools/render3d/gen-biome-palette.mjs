@@ -12,6 +12,15 @@ const outPath = join(root, 'data/terrain/biomePalette.generated.ts');
 const BIOMES = ['VOID', 'FOREST', 'ICE', 'MAGMA', 'DESERT'];
 const FIELDS = ['top', 'sideLit', 'sideDark', 'rim', 'skyTop', 'skyMid', 'obstacle'];
 
+// --only DESERT.obstacle[,BIOME.field…]：只換點名的欄位，其餘照現有產生檔（別的地形累積的取樣漂移不跟著收進來）。
+const only = process.argv.slice(2).flatMap((a, i, v) => (a === '--only' && v[i + 1] ? v[i + 1].split(',') : []));
+for (const o of only) { const [b, f] = o.split('.'); if (!BIOMES.includes(b) || !FIELDS.includes(f)) throw new Error(`--only: unknown ${o}`); }
+const prev = only.length ? readFileSync(outPath, 'utf8') : '';
+const kept = (biome, f) => {
+    const m = new RegExp(`${biome}: \\{[^}]*\\b${f}: \\[(\\d+), (\\d+), (\\d+)\\]`).exec(prev);
+    if (!m) throw new Error(`--only: ${biome}.${f} not found in the existing palette`);
+    return m.slice(1).map(Number);
+};
 const report = JSON.parse(readFileSync(reportPath, 'utf8'));
 if (!report.paletteSourceHash) throw new Error('r3d-shots report has no paletteSourceHash; rerun npm run r3d:shots');
 const rows = [];
@@ -22,7 +31,7 @@ for (const biome of BIOMES) {
         const c = p[f];
         if (!Array.isArray(c) || c.length !== 3 || c.some((v) => !Number.isFinite(v))) throw new Error(`${biome}.${f} is not an RGB triple: ${JSON.stringify(c)}`);
     }
-    rows.push(`    ${biome}: { ${FIELDS.map((f) => `${f}: [${p[f].join(', ')}]`).join(', ')} },`);
+    rows.push(`    ${biome}: { ${FIELDS.map((f) => `${f}: [${(only.length && !only.includes(`${biome}.${f}`) ? kept(biome, f) : p[f]).join(', ')}]`).join(', ')} },`);
 }
 let commit = 'unknown';
 try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root }).toString().trim(); } catch { /* 沒有 git 就留 unknown */ }
