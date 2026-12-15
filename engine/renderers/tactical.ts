@@ -121,15 +121,18 @@ export class TacticalRenderer {
     /**
      * PLAY 瞄準中（engine.state.aim）：這一招點得下去的單位腳下畫一圈（敵方紅、友方綠）；
      * 游標格（tapIntent.hoverHexOf：點下去會施放的位置）上的那一個畫粗、不脈動，表示點下去打它。
-     * 「能點誰」讀 aimedCast／queryCastTargeting（和 HUD、點擊同一個判斷）；位置讀 UnitFrame。沒有瞄準時什麼都不畫。
+     * PLAY 沒在瞄準時只圈游標格上的敵人（右鍵下去會攻擊誰），一樣畫粗。
+     * 「能點誰」讀 aimedCast／queryCastTargeting（和 HUD、點擊同一個判斷）；位置讀 UnitFrame。其他模式沒有瞄準時什麼都不畫。
      */
     private drawAimTargets(ctx: CanvasRenderingContext2D, engine: GameEngine, globalTime: number, frames: UnitFrameStore, hoveredHex: Hex | null): void {
         const aimed = aimedCast(engine);
-        if (!aimed) return;
-        const { hero, targeting } = aimed;
+        const heroId = engine.matchFlow?.playHeroId;
+        const hero = aimed?.hero ?? (heroId ? engine.agents.find((a) => a.id === heroId && a.hp > 0) : undefined);
+        if (!hero) return;
         const focus = hoveredHex ? engine.getAgentAt(hoveredHex.q, hoveredHex.r) : undefined;
+        const unitIds = aimed ? aimed.targeting.unitIds : focus && !sameSide(focus, hero) ? [focus.id] : [];
         const alpha = TACTICAL_DRAW.AIM_RING_ALPHA_BASE + Math.sin(globalTime * TACTICAL_DRAW.AIM_RING_PULSE_SPEED) * TACTICAL_DRAW.AIM_RING_ALPHA_PULSE;
-        for (const id of targeting.unitIds) {
+        for (const id of unitIds) {
             const unit = engine.agents.find((a) => a.id === id);
             const f = unit ? frames.get(unit) : undefined;
             if (!unit || !f || !f.visible) continue;
