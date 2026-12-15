@@ -15,7 +15,7 @@ import type { GameEngine } from '../../game';
 import type { Agent } from '../../core/Agent';
 import type { Hex, UICommand } from '../../../types';
 import { sameSide } from '../../core/Allegiance';
-import { queryCastTargeting, isCastTarget } from './castTargeting';
+import { queryCastTargeting, isCastTarget, nearestCastTarget } from './castTargeting';
 import { GAME_INPUT_PARAM } from '../../../constants';
 
 /**
@@ -217,6 +217,17 @@ export function resolveTap(engine: GameEngine, selected: Agent | null, hex: Hex 
 export function resolveQuickCast(engine: GameEngine, selected: Agent | null, slot: number, hex: Hex | null, tapped: Agent | null): TapIntent {
     if (!canTakeOrders(engine, selected)) return { kind: 'NONE' };
     return resolveAimCast(engine, selected, slot, hex, tapped);
+}
+
+/**
+ * 技能鈕瞄準中再按同一顆（連點兩下，使用者 2026-12-15）：對最近的合法目標施放（castTargeting.nearestCastTarget；
+ * 不在射程內照一般 ORDER_CAST 先走進射程）。沒有合法目標或不能接指令回 NONE，呼叫端照舊取消瞄準。
+ */
+export function resolveSkillRepress(engine: GameEngine, selected: Agent | null, slot: number): TapIntent {
+    if (!canTakeOrders(engine, selected)) return { kind: 'NONE' };
+    const nearest = nearestCastTarget(engine, selected, slot);
+    if (!nearest) return { kind: 'NONE' };
+    return { kind: 'ORDER', command: { type: 'ORDER_CAST', agentId: selected.id, slot, targetId: nearest.unit.id } };
 }
 
 /**

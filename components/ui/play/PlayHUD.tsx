@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { TACTICAL_COLORS, UI_SETTINGS, UI_Z } from '../../../constants';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { DIRECTOR_PARAM, TACTICAL_COLORS, UI_SETTINGS, UI_Z } from '../../../constants';
 import type { PlayPointerPort } from '../../../hooks/useGameInput';
 import { SKILL_TAG_LABEL } from '../../../data/ui/labels/l3';
 import { PLAY_TEXT, skillShortLabel } from '../../../data/ui/labels/play';
@@ -11,7 +11,7 @@ import { IconButton, Meter, Segmented } from '../primitives';
 import { Icons } from '../icons';
 import { SkillIcon } from '../../inspector/parts/SkillIcon';
 import { cn } from '../primitives/cn';
-import { isCoarsePointer, readQuickCast } from './playPrefs';
+import { isCoarsePointer, readQuickCast, readShowSafeFrame } from './playPrefs';
 
 /**
  * PLAY 戰鬥 HUD（P5，docs/plans/play-mode.md；ADR 0026 K3、K4）：主角的四個技能鈕（快捷鍵 1～4）、停止（S）、
@@ -91,7 +91,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
         }
     }, [playPointerRef]);
 
-    const pressSlot = useCallback((slot: HeroSkillSlotView, fromKeyboard: boolean) => {
+    const pressSlot = useCallback((slot: HeroSkillSlotView, fromKeyboard: boolean, pointerType?: string) => {
         const b = barRef.current;
         if (!b || !b.alive) return;
         if (slot.refusal !== null) {
@@ -112,7 +112,13 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
                 return;
             }
         }
-        send({ type: 'SET_AIM', aim: b.aimSlot === slot.slot ? null : { agentId: b.heroId, slot: slot.slot } });
+        if (b.aimSlot === slot.slot) {
+            // 瞄準中再按同一顆：觸控＝對最近目標施放（連點兩下；沒有目標就取消）；滑鼠與鍵盤照舊是取消
+            const cmd = pointerType === 'touch' ? playPointerRef?.current?.repressSkill(slot.slot) ?? null : null;
+            send(cmd ?? { type: 'SET_AIM', aim: null });
+            return;
+        }
+        send({ type: 'SET_AIM', aim: { agentId: b.heroId, slot: slot.slot } });
     }, [send, showCastBlock, clearCastBlock, playPointerRef]);
 
     const onSlotPointerDown = (s: HeroSkillSlotView, e: React.PointerEvent<HTMLButtonElement>) => {
@@ -152,7 +158,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
         suppressClickRef.current = true;
         if (!drag.active) {
             const latest = barRef.current?.slots.find((x) => x.slot === drag.slot.slot) ?? drag.slot;
-            pressSlot(latest, false);
+            pressSlot(latest, false, e.pointerType);
             return;
         }
         const intent = playPointerRef?.current?.dropSkill(drag.slot.slot, { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType }) ?? { kind: 'CANCEL' };
@@ -203,6 +209,19 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
         };
     }, [send, onTogglePause, pressSlot]);
 
+    // 安全框（鏡頭跟隨框）：和導播同一組比例。有效區域照 useViewInsets 的規則：窄螢幕扣掉底部技能列，寬螢幕是整個畫面
+    const hudRef = useRef<HTMLDivElement | null>(null);
+    const [hudTop, setHudTop] = useState<number | null>(null);
+    const showSafeFrame = useMemo(() => readShowSafeFrame(), []);
+    const hasBar = bar !== null;
+    useEffect(() => {
+        if (!showSafeFrame || !hasBar) return;
+        const measure = () => setHudTop(hudRef.current ? hudRef.current.getBoundingClientRect().top : null);
+        measure();
+        window.addEventListener('resize', measure);
+        return () => window.removeEventListener('resize', measure);
+    }, [showSafeFrame, hasBar]);
+
     if (!bar) return null;
     const aimed = bar.aimSlot !== null ? bar.slots.find((s) => s.slot === bar.aimSlot) ?? null : null;
     const shownBlock = bar.alive ? castBlock : null;
@@ -236,8 +255,19 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
                     )}
                 </div>
             )}
+            {showSafeFrame && bar.alive && (!isCompact || hudTop !== null) && (
+                <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center" style={{ height: isCompact && hudTop !== null ? hudTop : '100%', zIndex: UI_Z.HUD }}>
+                    <div
+                        data-testid="play-safe-frame"
+                        aria-hidden
+                        className="rounded-ui-control border border-dashed border-fg-muted opacity-50"
+                        style={{ width: `${DIRECTOR_PARAM.PLAYER_SAFE_FRAME.X * 100}%`, height: `${DIRECTOR_PARAM.PLAYER_SAFE_FRAME.Y * 100}%` }}
+                    />
+                </div>
+            )}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-2" style={{ zIndex: UI_Z.HUD }}>
                 <div
+                    ref={hudRef}
                     data-testid="play-hud"
                     data-view-inset={VIEW_INSET_KIND.BOTTOM_BAR}
                     className={cn('play-hud pointer-events-auto rounded-ui-window', shell)}
@@ -264,7 +294,8 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
                                         onPointerUp={onSlotPointerUp}
                                         onPointerCancel={onSlotPointerCancel}
                                         onClick={(e) => onSlotClick(s, e)}
-                                        className={cn('play-slot', unavailable && 'opacity-50')}
+                                        data-in-range={s.targetInRange}
+                                        className={cn('play-slot', unavailable && 'opacity-50', !unavailable && !s.targetInRange && 'grayscale opacity-70')}
                                     >
                                         <SkillIcon skill={{ id: s.skillId, name: s.name, visual: s.visual, color: s.color }} className="play-slot-icon" data-testid={`play-skill-icon-${s.slot}`} />
                                         <span data-testid={`play-skill-label-${s.slot}`} className="play-slot-label text-ui-num">{skillShortLabel({ id: s.skillId, name: s.name })}</span>

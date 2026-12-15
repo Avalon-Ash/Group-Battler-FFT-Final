@@ -14,6 +14,7 @@ import type { GameEngine } from '../../../game';
 import { activationBlock, playerCastRefusal, type ActivationBlock } from '../../combat/SkillStateMachine';
 import { roleSkills, skillTeams, targetModeOf } from '../../../core/SkillQueries';
 import { PLAY_HERO_TEAM } from '../../match/Deployment';
+import { isCastTarget, nearestCastTarget } from '../castTargeting';
 import { SKILL_SLOT_TAGS } from '../../../../data/ui/labels/l3';
 
 export interface PlayLoadoutSlot {
@@ -48,6 +49,8 @@ export interface HeroSkillSlotView {
     readonly block: ActivationBlock | null;
     /** 按了會被拒收的原因（SkillStateMachine.playerCastRefusal，和 ORDER_CAST 驗證同一個判斷，ADR 0026）；技能鈕依它變暗與提示 */
     readonly refusal: 'COOLDOWN' | 'MANA' | null;
+    /** 現在按下去打不打得到：SELF 與可點地面的招一律 true；只能對單位的招：主角自己是合法目標就算打得到，否則看最近的合法目標在不在射程內（castTargeting.nearestCastTarget）。技能鈕依它亮或暗（使用者 2026-12-15） */
+    readonly targetInRange: boolean;
     /** 冷卻剩幾成（0＝好了、1＝剛放） */
     readonly cooldownFrac: number;
     /** 技能圖示（SkillIcon 讀這兩個；HUD 技能鈕只放圖示，名稱放提示） */
@@ -84,8 +87,10 @@ export function selectHeroBar(engine: GameEngine): HeroBarView | null {
         // 開戰前 skills 還是空的：activationBlock 讀 skills，開戰後才有意義
         const block = engine.battleStarted ? activationBlock(hero, slot) : null;
         const refusal = engine.battleStarted ? playerCastRefusal(hero, slot) : null;
+        const mode = targetModeOf(skill);
+        const targetInRange = mode !== 'UNIT' || isCastTarget(engine, hero, slot, hero) || nearestCastTarget(engine, hero, slot)?.inRange === true;
         const cooldownFrac = skill.cd > 0 ? quantize(Math.min(1, Math.max(0, (hero.curCDs[slot] || 0) / skill.cd))) : 0;
-        slots.push({ slot, skillId: skill.id, name: skill.name, tag: skill.tag, mode: targetModeOf(skill), teams: skillTeams(skill), block, refusal, cooldownFrac, visual: skill.visual, color: skill.color });
+        slots.push({ slot, skillId: skill.id, name: skill.name, tag: skill.tag, mode, teams: skillTeams(skill), block, refusal, targetInRange, cooldownFrac, visual: skill.visual, color: skill.color });
     });
     const aim = engine.state.aim;
     const view: HeroBarView = {

@@ -16,7 +16,7 @@
 
 import { GameEngine, Agent } from "../game";
 import { HexUtils } from "../utils";
-import type { ShotMember } from "../../types";
+import type { CameraSafeFrame, EventMap, ShotMember } from "../../types";
 import { DirectorFight } from "./DirectorFight";
 import { CameraWindow, FocusBlend, ShotZoomController, measureMembers } from "./DirectorShot";
 import { DirectorRoster } from "./DirectorRoster";
@@ -190,7 +190,7 @@ export class DirectorSystem {
         }
     }
 
-    private buildFrame(engine: GameEngine, anchorId: string | null, dt: number): { x: number, y: number, zoom: number } {
+    private buildFrame(engine: GameEngine, anchorId: string | null, dt: number): EventMap['CAMERA_MOVE'] {
         const eligibleCount = engine.agents.reduce((n, a) => n + (this.isEligible(engine, a) ? 1 : 0), 0);
         if (eligibleCount < this.eligibleCount) this.shot.releaseHold();
         this.eligibleCount = eligibleCount;
@@ -279,6 +279,19 @@ export class DirectorSystem {
         const focus = this.blend.apply(rawFocusX, rawFocusY, dt);
         this.lastFocus = focus;
         const p = this.window.update(focus.x, focus.y, zoom, vp.w, vp.h);
-        return { x: p.x - vp.shiftX / zoom, y: p.y - vp.shiftY / zoom, zoom };
+        const frame = { x: p.x - vp.shiftX / zoom, y: p.y - vp.shiftY / zoom, zoom };
+        if (!followsPlayer || engine.matchFlow?.isPlay !== true) return frame;
+        // PLAY 模式主角的安全框：鏡頭保證它的身體中心不離開（手動拖鏡頭與縮放也擋）；手動模式的玩家操控不鎖鏡頭
+        const safe: CameraSafeFrame = {
+            x: anchor.px + anchor.physics.x,
+            // 畫面上的位置還要扣腳下的地形高度（RenderSpec：getUnitGroundHeight）；導播自己的取景沒扣，站高地時會差一截
+            y: VisualMath.getVisualBodyCenterY(anchor.py + anchor.physics.y, anchor.physics.z)
+                - VisualMath.getUnitGroundHeight(anchor, (q, r) => engine.getTerrainHeight(q, r), engine.mapConfig),
+            halfW: (vp.w / 2) * DIRECTOR_PARAM.PLAYER_SAFE_FRAME.X,
+            halfH: (vp.h / 2) * DIRECTOR_PARAM.PLAYER_SAFE_FRAME.Y,
+            shiftX: vp.shiftX,
+            shiftY: vp.shiftY,
+        };
+        return { ...frame, safe };
     }
 }

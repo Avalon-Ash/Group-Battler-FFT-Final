@@ -25,6 +25,17 @@
 
 **手機鏡頭**（同一張卡片）：預設不改，PLAY 模式記住使用者雙指縮放的距離，導播不再拉回去。
 
+**鏡頭安全框**（使用者 12-15，參考他的鏡頭模擬器 `5vs5Fcs.tsx` 的構圖安全區 softZoneX 0.35、softZoneY 0.25）：PLAY 模式主角的身體中心不得離開以有效區域中心為中心的框（`DIRECTOR_PARAM.PLAYER_SAFE_FRAME`）。模擬器是「框外換快阻尼」的軟框；使用者說「永遠不能超出」，所以這裡是硬框：框內導播照常平滑跟隨，手動拖鏡頭、手動縮放、平滑落後碰到框邊時鏡頭被夾回來（`CameraSystem.setSafeFrame`）。框畫在畫面上（虛線，選主角畫面的 SAFE FRAME 開關，預設開）。
+
+## 2.1 已做（分支 `feat/play-feel`，12-15）
+
+- 手機三項：技能鈕瞄準中觸控再點同一顆＝對最近的合法目標施放（`tapIntent.resolveSkillRepress`、`castTargeting.nearestCastTarget`；主角自己也是合法目標的招先選別人）；只能對單位的招最近目標不在射程內時技能鈕變灰（`HeroSkillSlotView.targetInRange`，仍可按）。滑鼠與鍵盤再按一次照舊是取消。
+- 鏡頭安全框：上面那一段。實跑（`tools/ui-e2e/out/play-feel/safe-frame-shot.mjs`，3D，把鏡頭往兩個方向各拖到底）：主角身體中心停在畫出來的框邊，桌機 1280×800 框 416～864 × 300～500、手機 393×659 框 128～265 × 209～348，兩邊都對上。站高地時要扣腳下地形高度（第一版沒扣，實跑抓到）。
+- 驗證：lint、test（249 檔 2173 則）、perf:guard（保真 0 差異）、兩種 runtime-smoke 過；`windows.e2e.mjs --only=play --r3d`（3D）全過。
+- **紅的**：`npm run build` 初始包 388.9 kB 超過預算 388.5 kB（改前 388.4；預算沒動，顧問建議全鏈做完照腳本檔頭的程序重量一次基準）。2.5D 的 PLAY e2e 一項紅：iPhone 直向「技能鈕拖到敵人」找不到畫面內落單的敵人（安全框讓鏡頭離不開主角，測試原本靠 `CAMERA_SNAP` 對到遠處敵人；輔助函式已改成逐步拉遠，這一個版面拉到底仍找不到）。
+- **沒做**：記住雙指縮放（同一場內會記住，換場重設）；手機上安全框只有約 ±70 px，雙指拖鏡頭幾乎被鎖住，這是硬框的直接後果。
+- Facade 例外：`engine/renderer.ts` 的私有事件處理加兩處（收安全框、導播關掉時清掉），沒有改公開介面。
+
 ## 3. 現況量測（改前對照）
 
 **點選命中**（`node tools/ui-e2e/out/play-feel/pick-probe.mjs`，不進版控；真的滑鼠點擊與觸控，監聽送出的 `ORDER_*`；選 RANGER、開戰 4 秒後）：

@@ -230,6 +230,12 @@ export const DIRECTOR_PARAM = {
     EMPTY_ZOOM: 0.7,
     /** 主角是玩家操控的單位時，四周至少要看得到這麼遠（px，約 3.5 格，＝SHOT_RADIUS_PX.MID）：要看得到周圍才能點地面下指令，不能貼太近 */
     PLAYER_VIEW_RADIUS_PX: 290,
+    /**
+     * 玩家單位的安全框半寬、半高（有效區域半寬、半高的比例；使用者鏡頭模擬器的 softZoneX 0.35、softZoneY 0.25）。
+     * 框內由導播照常平滑跟隨；手動拖鏡頭、手動縮放或平滑落後讓單位碰到框邊時，鏡頭被硬推回來（CameraSystem）。
+     * 依賴：要比鏡頭視窗 WINDOW_X、WINDOW_Y（短邊比例）換算後大，否則導播的死區自己就會頂到框。
+     */
+    PLAYER_SAFE_FRAME: { X: 0.35, Y: 0.25 },
     /** 主角的目標離主角超過這個距離就不框（px，約 8.5 格） */
     FIGHT_RADIUS_PX: 720,
     /** 主角還在走路時，目標要在這個距離內才框（px，約 3.5 格）：走過去的路上不拉全景 */

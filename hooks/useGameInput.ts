@@ -27,7 +27,7 @@ import {
     queryWorldAtScreenPoint,
 } from '../engine/systems/ui/editorQueries';
 import { pickAgentAt } from './pickAgentAt';
-import { pointerGesture, multiPointerGesture, dragAbortCommand, resolveTap, resolveQuickCast, resolveSkillDrop, hoverHexOf, isPastDragSlop, type DragInProgress, type PointerGesture, type SkillDropIntent, type TapIntent, mouseChordChange, heldMouseButtons } from '../engine/systems/ui/tapIntent';
+import { pointerGesture, multiPointerGesture, dragAbortCommand, resolveTap, resolveQuickCast, resolveSkillRepress, resolveSkillDrop, hoverHexOf, isPastDragSlop, type DragInProgress, type PointerGesture, type SkillDropIntent, type TapIntent, mouseChordChange, heldMouseButtons } from '../engine/systems/ui/tapIntent';
 
 /** 編輯模式拖曳中的障礙物（pointerdown 建立，pointermove 補齊投影欄位）。 */
 export interface DraggedObstacle {
@@ -65,6 +65,8 @@ type PointerSample = Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>;
 /** PLAY 輸入埠（ADR 0026 K3、K4）：由 useGameInput 填入、App 持有、PlayHUD 讀取 */
 export interface PlayPointerPort {
     quickCast(slot: number): UICommand | null;
+    /** 技能鈕瞄準中再按同一顆：對最近目標施放的指令；沒有目標是 null（規則在 tapIntent.resolveSkillRepress） */
+    repressSkill(slot: number): UICommand | null;
     hoverAt(p: PointerSample | null): void;
     dropSkill(slot: number, p: PointerSample): SkillDropIntent;
     /** 技能鈕按下後的位移算不算開始拖（規則在 tapIntent.isPastDragSlop，這裡只轉手） */
@@ -461,6 +463,10 @@ export const useGameInput = (props: GameInputProps) => {
                 const h = getHexFromEvent(p.clientX, p.clientY);
                 const agent = getAgentFromEvent(p, h) ?? null;
                 const intent = resolveQuickCast(engine, configRef.current.selectedAgent, slot, h, agent);
+                return intent.kind === 'ORDER' ? intent.command : null;
+            },
+            repressSkill(slot) {
+                const intent = resolveSkillRepress(engine, configRef.current.selectedAgent, slot);
                 return intent.kind === 'ORDER' ? intent.command : null;
             },
             hoverAt(p) {

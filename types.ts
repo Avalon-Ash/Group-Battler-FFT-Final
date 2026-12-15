@@ -27,6 +27,20 @@ export interface Point {
     z?: number;
 }
 
+/**
+ * 鏡頭安全框（使用者 2026-12-15，仿他的鏡頭模擬器的構圖安全區）：世界點 (x, y) 在畫面上不得離開
+ * 以「有效區域中心」（畫面中心位移 shiftX、shiftY，螢幕 px；扣掉被 UI 蓋住的邊，ViewInsets）為中心、
+ * 半寬 halfW、半高 halfH（螢幕 px）的框。
+ */
+export interface CameraSafeFrame {
+    x: number;
+    y: number;
+    halfW: number;
+    halfH: number;
+    shiftX: number;
+    shiftY: number;
+}
+
 export interface Camera {
     x: number;
     y: number;
@@ -409,7 +423,8 @@ export interface EventMap {
     CAMERA_IMPACT: CameraImpact;
     /** 只由 ShakeDirector 發出；renderer 收到後呼叫 CameraSystem.addTrauma */
     CAMERA_SHAKE: { intensity: number };
-    CAMERA_MOVE: { x: number; y: number; zoom: number };
+    /** safe：玩家操控單位的安全框（PLAY；沒有玩家單位時不帶）。鏡頭保證 (x, y) 這個世界點不離開框（CameraSystem.setSafeFrame） */
+    CAMERA_MOVE: { x: number; y: number; zoom: number; safe?: CameraSafeFrame };
     /** 只由 DirectorSystem 發出，觀看陣營改變時才發；null＝沒有觀看對象（擊殺播報全部不播） */
     WATCH_SIDE: { side: number | null };
     /** winnerId：最後倖存的單位（有人存活時才有）；大逃殺的結算畫面用它 */

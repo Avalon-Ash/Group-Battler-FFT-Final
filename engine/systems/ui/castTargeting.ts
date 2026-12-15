@@ -13,6 +13,7 @@ import type { GameEngine } from '../../game';
 import type { Agent } from '../../core/Agent';
 import type { CastTargeting, Skill } from '../../../types';
 import { skillTeams, isSkillTarget, targetModeOf } from '../../core/SkillQueries';
+import { HexUtils } from '../../utils';
 
 /** 主角第 slot 槽的技能；槽位不合法或空著是 null */
 function slotSkill(engine: GameEngine, hero: Agent, slot: number): Skill | null {
@@ -60,4 +61,24 @@ export function isCastTarget(engine: GameEngine, hero: Agent, slot: number, unit
     const skill = slotSkill(engine, hero, slot);
     if (!skill) return false;
     return unit.hp > 0 && !unit.fullyDead && !unit.outOfBounds && engine.agents.includes(unit) && isSkillTarget(skill, hero, unit);
+}
+
+/**
+ * 主角第 slot 槽最近的合法目標（格距；同距取 engine.agents 順序在前的）。沒有合法目標是 null。
+ * 主角自己也是合法目標的招（ALLY、ANY）先找別人，沒有別人才是自己（否則距離 0 永遠選到自己）。
+ * inRange：目標在這一招現在的有效射程內（engine.getEffectiveRange，和普攻進射程的判斷同一把尺）。
+ * 技能鈕連點兩下施放（tapIntent.resolveSkillRepress）與技能鈕亮不亮（views/play 的 targetInRange）都讀這裡。
+ */
+export function nearestCastTarget(engine: GameEngine, hero: Agent, slot: number): { unit: Agent; inRange: boolean } | null {
+    const skill = slotSkill(engine, hero, slot);
+    if (!skill) return null;
+    let best: Agent | null = null;
+    let bestDist = Infinity;
+    for (const a of engine.agents) {
+        if (a === hero || !isCastTarget(engine, hero, slot, a)) continue;
+        const d = HexUtils.dist(hero, a);
+        if (d < bestDist) { best = a; bestDist = d; }
+    }
+    if (!best) return isCastTarget(engine, hero, slot, hero) ? { unit: hero, inRange: true } : null;
+    return { unit: best, inRange: bestDist <= engine.getEffectiveRange(hero, best.q, best.r, skill.range) };
 }

@@ -7,7 +7,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { UI_SETTINGS, CAMERA_PARAM, CAMERA_SHAKE_PARAM } from '../../constants';
-import type { Camera } from '../../types';
+import type { Camera, CameraSafeFrame } from '../../types';
 
 export type { Camera };
 
@@ -45,6 +45,28 @@ export class CameraSystem {
     private manualOverrideTimer: number = 0; // 手動操作後的冷卻時間
     private isManualControlling: boolean = false;
 
+    /** 玩家單位的安全框（導播每幀給；null＝不限制）。見 types.ts CameraSafeFrame */
+    private safeFrame: CameraSafeFrame | null = null;
+
+    public setSafeFrame(frame: CameraSafeFrame | null): void {
+        this.safeFrame = frame;
+    }
+
+    /**
+     * 把鏡頭位置夾進「安全框容許的範圍」：框裡的那個世界點在畫面上離有效區域中心不超過半寬、半高。
+     * 目標位置一起夾，平滑才不會往框外拉。手動拖鏡頭（applyPanOffset）與每幀平滑之後（update）都呼叫。
+     */
+    private constrainToSafeFrame(): void {
+        const f = this.safeFrame;
+        if (!f || !(this.zoom > 0)) return;
+        const loX = f.x - (f.shiftX + f.halfW) / this.zoom, hiX = f.x - (f.shiftX - f.halfW) / this.zoom;
+        const loY = f.y - (f.shiftY + f.halfH) / this.zoom, hiY = f.y - (f.shiftY - f.halfH) / this.zoom;
+        this.x = Math.min(hiX, Math.max(loX, this.x));
+        this.y = Math.min(hiY, Math.max(loY, this.y));
+        this.targetX = Math.min(hiX, Math.max(loX, this.targetX));
+        this.targetY = Math.min(hiY, Math.max(loY, this.targetY));
+    }
+
     private trauma: number = 0;
     private shakeTime: number = 0;
     private readonly DECAY_RATE = CAMERA_PARAM.SHAKE_DECAY_RATE;
@@ -63,6 +85,7 @@ export class CameraSystem {
         this.shakeTime = 0;
         this.manualOverrideTimer = 0;
         this.isManualControlling = false;
+        this.safeFrame = null;
         this.resetZoomControl();
     }
 
@@ -87,6 +110,7 @@ export class CameraSystem {
         this.y -= worldDy;
         this.targetX = this.x;
         this.targetY = this.y;
+        this.constrainToSafeFrame();
     }
 
     public applyZoom(targetZoom: number) {
@@ -146,6 +170,7 @@ export class CameraSystem {
         const stiffness = this.manualZoom ? UI_SETTINGS.CAMERA_ZOOM.manualStiffness : this.zoomStiffness;
         const zoomFactor = 1.0 - Math.exp(-stiffness * dt);
         this.zoom += (this.targetZoom - this.zoom) * zoomFactor;
+        this.constrainToSafeFrame();
     }
 
     /**

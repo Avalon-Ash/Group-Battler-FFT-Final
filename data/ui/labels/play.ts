@@ -29,6 +29,9 @@ export const PLAY_TEXT = {
     QUICK_CAST_HINT: '按技能鍵直接對游標下施放',
     QUICK_CAST_ON: 'ON',
     QUICK_CAST_OFF: 'OFF',
+    /** 鏡頭安全框的顯示開關（使用者 2026-12-15） */
+    SAFE_FRAME: 'SAFE FRAME',
+    SAFE_FRAME_HINT: '顯示鏡頭跟隨框：主角不會離開這個框',
 } as const;
 
 export const PLAY_OUTCOME_TITLE = { WIN: 'VICTORY', LOSE: 'DEFEAT', DRAW: 'DRAW' } as const;

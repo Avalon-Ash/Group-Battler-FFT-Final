@@ -1869,6 +1869,9 @@ const waitCameraSettled = async (page) => {
     }
     return false;
 };
+/** 找不到目標時每次把鏡頭拉遠成這個倍率、最多幾次（安全框讓鏡頭離不開主角） */
+const PLAY_TARGET_ZOOM_OUT_FACTOR = 0.75;
+const PLAY_TARGET_ZOOM_OUT_STEPS = 5;
 const playScreenTargets = async (page) => {
     const settled = await waitCameraSettled(page);
     return { ...(await playScreenTargetsNow(page)), settled };
@@ -1891,7 +1894,13 @@ const playTargetsFor = async (page, need) => {
         const th = e.map?.getTerrainHeight ? e.map.getTerrainHeight(unit.q, unit.r) : 0;
         e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: unit.px, y: unit.py - th });
     }, need);
-    return playScreenTargets(page);
+    // PLAY 的安全框（2026-12-15）把鏡頭夾在主角附近，對不到遠處的單位：改成逐步拉遠到目標進畫面（CAMERA_ZOOM 是既有指令）
+    let found = await playScreenTargets(page);
+    for (let i = 0; i < PLAY_TARGET_ZOOM_OUT_STEPS && !found[need]; i++) {
+        await page.evaluate((k) => { const e = window.__TACTICAL_ENGINE__; e.bus.emit('UI_COMMAND', { type: 'CAMERA_ZOOM', zoom: e.renderer.camera.zoom * k }); }, PLAY_TARGET_ZOOM_OUT_FACTOR);
+        found = await playScreenTargets(page);
+    }
+    return found;
 };
 const playScreenTargetsNow = (page) => page.evaluate(async ({ panMargin, pickSlack, foeLift, foeLiftSteps }) => {
     const { GAME_INPUT_PARAM } = await import('/constants.ts');

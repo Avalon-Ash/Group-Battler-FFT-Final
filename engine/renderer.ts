@@ -18,7 +18,7 @@ import { VFXRenderer } from "./presentation/vfx/render";
 import { UnitRenderSystem } from "./presentation/unit";
 import { HUDSystem } from "./presentation/hud";
 import { CameraSystem } from "./presentation/CameraSystem";
-import type { Camera } from "../types";
+import type { Camera, CameraSafeFrame } from "../types";
 import { VisualSystem } from "./presentation/VisualSystem";
 import { RenderPipeline } from "./renderers/RenderPipeline";
 import { StatusOrchestrator } from "./renderers/status/StatusOrchestrator"; 
@@ -103,7 +103,8 @@ export class GameRenderer {
         this.camera.addTrauma(data.intensity);
     }
 
-    private handleCameraMove = (data: { x: number, y: number, zoom: number }) => {
+    private handleCameraMove = (data: { x: number, y: number, zoom: number, safe?: CameraSafeFrame }) => {
+        this.camera.setSafeFrame(data.safe ?? null);
         this.camera.setDirectorTarget(data.x, data.y, data.zoom);
     }
 
@@ -119,6 +120,9 @@ export class GameRenderer {
             if (typeof cmd.zoom === 'number' && Number.isFinite(cmd.zoom)) {
                 this.camera.applyZoom(cmd.zoom);
             }
+        } else if (cmd.type === 'SET_DIRECTOR_ENABLED') {
+            // 導播關掉就不再送 CAMERA_MOVE：安全框不留在舊位置把鏡頭鎖住
+            if (!cmd.enabled) this.camera.setSafeFrame(null);
         } else if (cmd.type === 'CAMERA_RESET_ZOOM') {
             this.camera.resetZoomControl();
         } else if (cmd.type === 'CAMERA_PAN') {
