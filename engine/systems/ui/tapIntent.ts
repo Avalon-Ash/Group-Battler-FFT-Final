@@ -22,7 +22,7 @@ import { GAME_INPUT_PARAM } from '../../../constants';
  * 指標按下時輸入層要走的手勢分支（ADR 0026 K3、K4）
  * - ORDER_ON_UP（K4，PLAY 觸控）：單指放開時在放開位置下令（resolveTap 用放開位置的格子與單位）；滑動不拖鏡頭。
  */
-export type PointerGesture = 'ORDER_ON_DOWN' | 'ORDER_ON_UP' | 'TAP_ON_UP' | 'CAMERA' | 'CAMERA_OR_CANCEL' | 'IGNORE';
+export type PointerGesture = 'ORDER_ON_DOWN' | 'ORDER_ON_UP' | 'TAP_ON_UP' | 'CAMERA' | 'CANCEL_AIM' | 'IGNORE';
 
 /**
  * 同時按著兩根以上指標時要做什麼（ADR 0026 K4）：
@@ -75,18 +75,20 @@ export function heldMouseButtons(buttons: number): number[] {
 }
 
 /**
- * 這個指標的這一顆鍵按下要做什麼（ADR 0026 K3、K4）：
+ * 這個指標的這一顆鍵按下要做什麼（ADR 0026 K4、ADR 0056）：
  * - PLAY 模式觸控：單指放開時在放開位置下令（ORDER_ON_UP），滑動不拖鏡頭。
  * - 觸控筆與非 PLAY 觸控：照舊放開才判斷（TAP_ON_UP）。
- * - PLAY 模式滑鼠：左鍵按下就下令、中鍵拖鏡頭、右鍵拖鏡頭或點一下取消瞄準、其他鍵不處理。
+ * - PLAY 模式滑鼠（MOBA 式，ADR 0056）：右鍵按下就下令（瞄準中＝取消瞄準）；左鍵瞄準中按下就施放、
+ *   不瞄準時拖鏡頭（點一下不做事）；中鍵拖鏡頭；其他鍵不處理。
  * - 非 PLAY 滑鼠（手動、編輯、展示）：左鍵照舊放開才判斷、其他鍵不處理。
+ * @param aiming 按下這一刻是否在瞄準（engine.state.aim 不是 null）
  */
-export function pointerGesture(isPlay: boolean, pointerType: string, button: number): PointerGesture {
+export function pointerGesture(isPlay: boolean, pointerType: string, button: number, aiming: boolean): PointerGesture {
     if (pointerType !== 'mouse') return isPlay && pointerType === 'touch' ? 'ORDER_ON_UP' : 'TAP_ON_UP';
     if (isPlay) {
-        if (button === MOUSE_BUTTON_LEFT) return 'ORDER_ON_DOWN';
+        if (button === MOUSE_BUTTON_RIGHT) return aiming ? 'CANCEL_AIM' : 'ORDER_ON_DOWN';
+        if (button === MOUSE_BUTTON_LEFT) return aiming ? 'ORDER_ON_DOWN' : 'CAMERA';
         if (button === MOUSE_BUTTON_MIDDLE) return 'CAMERA';
-        if (button === MOUSE_BUTTON_RIGHT) return 'CAMERA_OR_CANCEL';
         return 'IGNORE';
     }
     return button === MOUSE_BUTTON_LEFT ? 'TAP_ON_UP' : 'IGNORE';

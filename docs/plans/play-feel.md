@@ -37,6 +37,15 @@
 - **沒做**：記住雙指縮放（同一場內會記住，換場重設）；手機上安全框只有約 ±70 px，雙指拖鏡頭幾乎被鎖住，這是硬框的直接後果。
 - Facade 例外：`engine/renderer.ts` 的私有事件處理加兩處（收安全框、導播關掉時清掉），沒有改公開介面。
 
+## 2.2 已做：包 2 桌機 MOBA 操作（分支 `feat/play-moba`，12-15 晚）
+
+- [ADR 0056](../adr/0056-play-moba-mouse-and-touch-only-slowmo.md)：修訂 ADR 0025 的放慢條件與 0026 的桌機輸入對應（其餘條文仍有效，照 `docs/adr/README.md` 的修訂規則不整份標已取代）。
+- 桌機滑鼠（規則只在 `tapIntent.pointerGesture`，多一個「是否在瞄準」）：右鍵按下就下令（點敵＝攻擊、點地＝移動）；瞄準中右鍵按下＝取消瞄準、不下令；左鍵瞄準中按下就施放，不瞄準時拖鏡頭、點一下不做事；中鍵拖鏡頭。右鍵指令仍是 `ORDER_*`，經 `OrderIntake` 的 `orderInterrupts` 即時打斷。
+- Quick Cast 預設開（`playPrefs.DEFAULT_QUICK_CAST`）；游標下沒有合法目標照舊進入瞄準。已存過偏好的瀏覽器照存的值。
+- 放慢只給觸控開始的瞄準：`AimState.slowmo`，由 PlayHUD 依那次事件的 `pointerType` 帶入。手機的點鈕慢動作、再點放最近目標、射程外變灰、拖曳施放都不變。
+- 驗證：lint、test（249 檔 2174 則）、build（初始包 388.9 kB 不變）、兩種 runtime-smoke 過；`windows.e2e.mjs --only=play` 與 `--r3d` 新 K3 全過，唯一紅是 iPhone 直向「技能鈕拖到敵人」找不到敵人（改前基線 3D 也紅、2.5D 時紅時過）。沒動模擬層，沒重錄指紋。
+- 沒驗：真人手感（右鍵下令、左鍵拖鏡頭順不順）要使用者試玩；後搖與半格移動能不能打斷仍等包 0 的量測。
+
 ## 3. 現況量測（改前對照）
 
 **點選命中**（`node tools/ui-e2e/out/play-feel/pick-probe.mjs`，不進版控；真的滑鼠點擊與觸控，監聽送出的 `ORDER_*`；選 RANGER、開戰 4 秒後）：

@@ -1806,7 +1806,7 @@ const playLayoutIssues = (page, root) => page.evaluate((rootSel) => {
     return issues;
 }, root);
 
-// ── ADR 0026 K3：PLAY 桌機滑鼠對應與 Quick Cast（主代理寫的紅色驗收，執行代理不得修改）
+// ── ADR 0026 K3（2026-12-15 照 ADR 0056 改成 MOBA 式）：PLAY 桌機滑鼠對應與 Quick Cast（主代理寫的紅色驗收，執行代理不得修改）
 // 全部在暫停中做：局面不動，點到的格子與單位是確定的（避開 HANDOFF D「敵人移動中點偏」的偶發）。
 // 用 bus 監聽記下輸入層送出的 UI_COMMAND（只記錄、照常轉送，不改行為）。
 const K3_DRAG_PX = 60;
@@ -1989,42 +1989,42 @@ const runPlayMouseChecks = async (page, tag) => {
     const t = await playTargetsFor(page, 'behind');
     if (!t.ground || !t.center) { ok(`PLAY ${tag} K3: an empty ground hex is on screen`, false, JSON.stringify(t)); await page.keyboard.press(' '); return; }
 
-    // 11-26：主角或隊友的身體框蓋到的地面，照指標那一格下移動指令
+    // 11-26：主角或隊友的身體框蓋到的地面，照指標那一格下移動指令（ADR 0056：下令改右鍵）
     let behindSent = [];
     if (t.behind) {
         await page.mouse.move(t.behind.x, t.behind.y);
         await takeSent(page);
-        await page.mouse.down();
-        await page.mouse.up();
+        await page.mouse.down({ button: 'right' });
+        await page.mouse.up({ button: 'right' });
         await page.waitForTimeout(K3_SETTLE_MS);
         behindSent = (await takeSent(page)).filter((c) => isOrder(c.type));
     }
-    ok(`PLAY ${tag} K3: clicking ground behind an own-side body sends a move order to that hex`,
+    ok(`PLAY ${tag} K3: right-clicking ground behind an own-side body sends a move order to that hex`,
         behindSent.length === 1 && behindSent[0].type === 'ORDER_MOVE' && behindSent[0].q === t.behind.q && behindSent[0].r === t.behind.r,
         JSON.stringify({ behind: t.behind, behindSent }));
 
-    // 左鍵按下就送移動指令（不用等放開）
+    // ADR 0056（原：左鍵按下就下令）：右鍵按下就送移動指令（不用等放開）
     await page.mouse.move(t.ground.x, t.ground.y);
     await takeSent(page);
-    await page.mouse.down();
+    await page.mouse.down({ button: 'right' });
     await page.waitForTimeout(K3_SETTLE_MS);
     const onPress = await takeSent(page);
-    await page.mouse.up();
+    await page.mouse.up({ button: 'right' });
     await page.waitForTimeout(K3_SETTLE_MS);
     const onRelease = await takeSent(page);
-    ok(`PLAY ${tag} K3: left button sends the move order on press, nothing more on release`,
+    ok(`PLAY ${tag} K3: right button sends the move order on press, nothing more on release`,
         onPress.filter((c) => c.type === 'ORDER_MOVE').length === 1 && !onRelease.some((c) => isOrder(c.type)),
         JSON.stringify({ onPress, onRelease }));
 
-    // 左鍵按住拖：只有按下那一筆指令，不拖鏡頭
-    await dragWith(page, t.ground, 'left');
-    const leftDrag = await takeSent(page);
-    ok(`PLAY ${tag} K3: dragging with the left button keeps one order and does not pan`,
-        leftDrag.filter((c) => isOrder(c.type)).length === 1 && !leftDrag.some((c) => c.type === 'CAMERA_PAN'),
-        JSON.stringify(leftDrag));
+    // ADR 0056（原：左鍵按住拖）：右鍵按住拖只有按下那一筆指令，不拖鏡頭
+    await dragWith(page, t.ground, 'right');
+    const rightDrag = await takeSent(page);
+    ok(`PLAY ${tag} K3: dragging with the right button keeps one order and does not pan`,
+        rightDrag.filter((c) => isOrder(c.type)).length === 1 && !rightDrag.some((c) => c.type === 'CAMERA_PAN'),
+        JSON.stringify(rightDrag));
 
-    // 右鍵、中鍵拖：拖鏡頭，不下指令
-    for (const button of ['right', 'middle']) {
+    // ADR 0056（原：右鍵、中鍵拖）：左鍵、中鍵拖鏡頭，不下指令
+    for (const button of ['left', 'middle']) {
         await dragWith(page, t.center, button);
         const sent = await takeSent(page);
         ok(`PLAY ${tag} K3: dragging with the ${button} button pans the camera and sends no order`,
@@ -2032,47 +2032,68 @@ const runPlayMouseChecks = async (page, tag) => {
             JSON.stringify(sent));
     }
 
-    // 終審 #3（11-25）：同一個滑鼠已按著一顆鍵時再按另一顆，瀏覽器只發 pointermove（沒有 pointerdown／pointerup）
-    // 右鍵按著時按左鍵：照樣下令；放開右鍵後還按著的左鍵不拖鏡頭、不再下令
-    // 右鍵按著不拖：拖了鏡頭會動（畫面邊緣還會被夾住），左鍵按下的位置就不一定在地圖上；chord 只看另一顆鍵按著，和有沒有拖無關。
     // 前面拖過鏡頭，開頭取的空地座標已經不準：重取一次
     const tc = await playScreenTargets(page);
     if (!tc.ground) { ok(`PLAY ${tag} K3: an empty ground hex is on screen for the chord checks`, false, JSON.stringify(tc)); await page.keyboard.press(' '); return; }
+
+    // ADR 0056（新增）：不瞄準時左鍵點一下（沒拖）什麼都不送
     await page.mouse.move(tc.ground.x, tc.ground.y);
-    await page.mouse.down({ button: 'right' });
-    await page.waitForTimeout(K3_SETTLE_MS);
     await takeSent(page);
     await page.mouse.down({ button: 'left' });
-    await page.waitForTimeout(K3_SETTLE_MS);
-    const chordPress = await takeSent(page);
-    await page.mouse.up({ button: 'right' });
-    await page.mouse.move(tc.ground.x + K3_DRAG_PX, tc.ground.y + K3_DRAG_PX / 2, { steps: K3_DRAG_STEPS });
     await page.mouse.up({ button: 'left' });
     await page.waitForTimeout(K3_SETTLE_MS);
+    const leftClick = await takeSent(page);
+    ok(`PLAY ${tag} K3: a left click without aiming sends no order`, !leftClick.some((c) => isOrder(c.type) || c.type === 'SET_AIM'), JSON.stringify(leftClick));
+
+    // 終審 #3（11-25）：同一個滑鼠已按著一顆鍵時再按另一顆，瀏覽器只發 pointermove（沒有 pointerdown／pointerup）
+    // ADR 0056（原：右鍵按著時按左鍵）：左鍵（鏡頭鍵）按著時按右鍵照樣下令；放開左鍵後還按著的右鍵不拖鏡頭、不再下令
+    // 左鍵按著不拖：拖了鏡頭會動，右鍵按下的位置就不一定在地圖上；chord 只看另一顆鍵按著，和有沒有拖無關。
+    await page.mouse.down({ button: 'left' });
+    await page.waitForTimeout(K3_SETTLE_MS);
+    await takeSent(page);
+    await page.mouse.down({ button: 'right' });
+    await page.waitForTimeout(K3_SETTLE_MS);
+    const chordPress = await takeSent(page);
+    await page.mouse.up({ button: 'left' });
+    await page.mouse.move(tc.ground.x + K3_DRAG_PX, tc.ground.y + K3_DRAG_PX / 2, { steps: K3_DRAG_STEPS });
+    await page.mouse.up({ button: 'right' });
+    await page.waitForTimeout(K3_SETTLE_MS);
     const chordAfter = await takeSent(page);
-    ok(`PLAY ${tag} K3: pressing left while right is held still sends one order`,
+    ok(`PLAY ${tag} K3: pressing right while left is held still sends one order`,
         chordPress.filter((c) => isOrder(c.type)).length === 1, JSON.stringify({ chordPress, ground: tc.ground }));
-    ok(`PLAY ${tag} K3: after releasing right, the held left button neither pans nor orders`,
+    ok(`PLAY ${tag} K3: after releasing left, the held right button neither pans nor orders`,
         !chordAfter.some((c) => c.type === 'CAMERA_PAN' || isOrder(c.type)), JSON.stringify(chordAfter));
 
-    // 瞄準中：右鍵拖鏡頭不取消瞄準；右鍵點一下（沒拖）取消瞄準
+    // 瞄準：Quick Cast 預設開（ADR 0056），游標在空地上、普攻不能點地面＝退回進入瞄準；桌機瞄準不放慢
+    const tq = await playScreenTargets(page);
+    const aimAt = tq.ground ?? tc.ground;
+    await page.mouse.move(aimAt.x, aimAt.y);
     await page.keyboard.press(K3_AIM_KEY);
     await page.waitForTimeout(K3_SETTLE_MS);
-    const aimed = await page.evaluate(() => window.__TACTICAL_ENGINE__.state.aim);
-    ok(`PLAY ${tag} K3: with Quick Cast off (default) the skill key starts aiming`, aimed?.slot === K3_AIM_SLOT, JSON.stringify(aimed));
-    await dragWith(page, t.center, 'right');
+    const aimed = await page.evaluate(async () => {
+        const { effectiveTimeScale } = await import('/engine/core/FixedStep.ts');
+        const e = window.__TACTICAL_ENGINE__;
+        return { aim: e.state.aim, eff: effectiveTimeScale(e.state), scale: e.state.time.timeScale };
+    });
+    ok(`PLAY ${tag} K3: with no castable target under the cursor the skill key starts aiming`, aimed.aim?.slot === K3_AIM_SLOT, JSON.stringify(aimed));
+    ok(`PLAY ${tag} K3: desktop aiming does not slow time (ADR 0056)`, aimed.aim !== null && aimed.eff === aimed.scale, JSON.stringify(aimed));
+    // ADR 0056（原：右鍵拖鏡頭不取消瞄準）：中鍵拖鏡頭不取消瞄準
+    await dragWith(page, t.center, 'middle');
     const stillAimed = await page.evaluate(() => window.__TACTICAL_ENGINE__.state.aim);
-    ok(`PLAY ${tag} K3: right-drag while aiming pans without cancelling the aim`, stillAimed?.slot === K3_AIM_SLOT, JSON.stringify(stillAimed));
+    ok(`PLAY ${tag} K3: middle-drag while aiming pans without cancelling the aim`, stillAimed?.slot === K3_AIM_SLOT, JSON.stringify(stillAimed));
+    // ADR 0056（原：右鍵點一下沒拖才取消）：瞄準中右鍵按下就取消瞄準、不下令
     await page.mouse.move(t.center.x, t.center.y);
+    await takeSent(page);
     await page.mouse.down({ button: 'right' });
     await page.mouse.up({ button: 'right' });
     await page.waitForTimeout(K3_SETTLE_MS);
     const cancelled = await page.evaluate(() => window.__TACTICAL_ENGINE__.state.aim);
     const rightClick = await takeSent(page);
-    ok(`PLAY ${tag} K3: right-click without dragging cancels the aim and sends no order`,
+    ok(`PLAY ${tag} K3: right-click while aiming cancels the aim and sends no order`,
         cancelled === null && !rightClick.some((c) => isOrder(c.type)), JSON.stringify({ cancelled, rightClick }));
 
     // 終審 #3：左鍵按著（瞄準普攻、點在空地上不施放）時右鍵點一下，照樣取消瞄準
+    await page.mouse.move(aimAt.x, aimAt.y);
     await page.keyboard.press(K3_AIM_KEY);
     await page.waitForTimeout(K3_SETTLE_MS);
     const t2 = await playScreenTargets(page);
@@ -2091,20 +2112,49 @@ const runPlayMouseChecks = async (page, tag) => {
         aimBeforeChord?.slot === K3_AIM_SLOT && aimAfterChord === null, JSON.stringify({ aimBeforeChord, aimAfterChord, chordAt }));
     await takeSent(page);
 
+    // ADR 0056（新增）：右鍵選單不會跳出來（畫布攔下 contextmenu；無頭瀏覽器本來就不畫選單，所以看 defaultPrevented）
+    const menuBlocked = await page.evaluate(() => {
+        const cvs = document.querySelector('canvas');
+        const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+        cvs.dispatchEvent(ev);
+        return ev.defaultPrevented;
+    });
+    ok(`PLAY ${tag} K3: the canvas suppresses the right-click context menu`, menuBlocked, String(menuBlocked));
+
+    // ADR 0056（原在 Quick Cast 開啟後才測）：Quick Cast 預設開，技能鍵直接對游標下的敵人施放、不進瞄準
+    const tf = await playTargetsFor(page, 'foe');
+    if (!tf.foe) {
+        ok(`PLAY ${tag} K3: an enemy is on screen for Quick Cast`, false, JSON.stringify({ tf, state: await playStateNow(page) }));
+    } else {
+        await page.mouse.move(tf.foe.x, tf.foe.y);
+        await page.waitForTimeout(K3_SETTLE_MS);
+        await takeSent(page);
+        await page.keyboard.press(K3_AIM_KEY);
+        await page.waitForTimeout(K3_SETTLE_MS);
+        const sent = await takeSent(page);
+        const aim = await page.evaluate(() => window.__TACTICAL_ENGINE__.state.aim);
+        ok(`PLAY ${tag} K3: with Quick Cast on (default), the skill key casts at the enemy under the cursor without aiming`,
+            sent.some((c) => c.type === 'ORDER_CAST' && c.targetId === tf.foe.id) && aim === null,
+            JSON.stringify({ sent, aim, foe: tf.foe, state: await playStateNow(page) }));
+    }
+
     await page.keyboard.press(' ');
     await page.waitForTimeout(K3_SETTLE_MS);
 };
 
-/** 回到主畫面後再進一次 PLAY：選主角畫面有 Quick Cast 開關（預設關），打開後技能鍵直接對游標下的敵人施放 */
+/**
+ * 回到主畫面後再進一次 PLAY：選主角畫面有 Quick Cast 開關（ADR 0056 起預設開）。
+ * 關掉後技能鍵對游標下的敵人改成進入瞄準、不施放；設定要記住（下次進選主角畫面仍是關的），最後開回去。
+ */
 const runPlayQuickCastCheck = async (page, tag) => {
     await openPlaySetup(page);
     const toggle = page.locator('[data-testid="play-quickcast-toggle"]');
     const before = await toggle.count() === 1 ? await toggle.getAttribute('aria-pressed') : null;
-    ok(`PLAY ${tag} K3: hero setup has a Quick Cast toggle, off by default`, before === 'false', String(before));
+    ok(`PLAY ${tag} K3: hero setup has a Quick Cast toggle, on by default`, before === 'true', String(before));
     if (before === null) return;
     await toggle.click();
     const after = await toggle.getAttribute('aria-pressed');
-    ok(`PLAY ${tag} K3: the Quick Cast toggle turns on`, after === 'true', String(after));
+    ok(`PLAY ${tag} K3: the Quick Cast toggle turns off`, after === 'false', String(after));
     await page.click('[data-testid="play-role-RANGER"]');
     await page.click('[data-testid="play-start-btn"]');
     await page.waitForSelector('[data-testid="play-hud"]');
@@ -2121,10 +2171,11 @@ const runPlayQuickCastCheck = async (page, tag) => {
     await page.waitForTimeout(K3_SETTLE_MS);
     const sent = await takeSent(page);
     const aim = await page.evaluate(() => window.__TACTICAL_ENGINE__.state.aim);
-    ok(`PLAY ${tag} K3: with Quick Cast on, the skill key casts at the enemy under the cursor without aiming`,
-        sent.some((c) => c.type === 'ORDER_CAST' && c.targetId === t.foe.id) && aim === null,
+    ok(`PLAY ${tag} K3: with Quick Cast off, the skill key over an enemy starts aiming instead of casting`,
+        !sent.some((c) => c.type === 'ORDER_CAST') && aim?.slot === K3_AIM_SLOT,
         JSON.stringify({ sent, aim, foe: t.foe, state: await playStateNow(page) }));
-    // 設定要留著：下次進選主角畫面仍是開的；關回去，不影響之後的執行
+    // 設定要留著：下次進選主角畫面仍是關的；開回去，不影響之後的執行
+    await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_AIM', aim: null }));
     await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: 5 }));
     await page.keyboard.press(' ');
     await page.waitForSelector('[data-testid="play-result"]', { timeout: 120000 });
@@ -2132,7 +2183,7 @@ const runPlayQuickCastCheck = async (page, tag) => {
     await page.waitForSelector('[data-testid="showcase-card"]');
     await openPlaySetup(page);
     const kept = await toggle.getAttribute('aria-pressed');
-    ok(`PLAY ${tag} K3: the Quick Cast setting is remembered`, kept === 'true', String(kept));
+    ok(`PLAY ${tag} K3: the Quick Cast setting is remembered`, kept === 'false', String(kept));
     await toggle.click();
 };
 
@@ -2344,6 +2395,8 @@ const runPlayTouchChecks = async (page, tag) => {
         await settle();
         const tapAim = await readAim(page);
         ok(`PLAY ${tag} K4: a touch tap on a skill button still starts aiming`, tapAim?.slot === K3_AIM_SLOT, JSON.stringify(tapAim));
+        // ADR 0056（新增）：放慢只留給觸控開始的瞄準，手機這一條不變
+        ok(`PLAY ${tag} K4: touch aiming still slows time`, tapAim?.slowmo === true, JSON.stringify(tapAim));
         if (tapAim) {
             await page.click('[data-testid="play-aim-cancel"]');
             await settle();

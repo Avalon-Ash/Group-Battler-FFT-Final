@@ -2,9 +2,10 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  useGameInput — 畫布指標輸入分派（契約 G3、ADR 0026 K3/K4）║
 // ║  職責：收畫布 pointer 事件，照 tapIntent.pointerGesture／   ║
-// ║        multiPointerGesture 分派手勢（PLAY 滑鼠左鍵按下下令、║
-// ║        中／右鍵拖鏡頭、右鍵點一下取消瞄準；PLAY 觸控單指放  ║
-// ║        開下令、兩指中點平移鏡頭、第二指取消單指指令；其餘   ║
+// ║        multiPointerGesture 分派手勢（PLAY 滑鼠照 ADR 0056： ║
+// ║        右鍵按下下令、瞄準中右鍵取消、左鍵瞄準中施放否則拖   ║
+// ║        鏡頭、中鍵拖鏡頭；PLAY 觸控單指放開下令、兩指中點   ║
+// ║        平移鏡頭、第二指取消單指指令；其餘                  ║
 // ║        照舊放開才判斷；觸控兩指在所有模式都平移鏡頭，編輯模式║
 // ║        拖到一半第二指落下會先還原被拖的障礙物或單位），只  ║
 // ║        轉送 UI_COMMAND，並透過                             ║
@@ -176,7 +177,7 @@ export const useGameInput = (props: GameInputProps) => {
             lastHoverPointerRef.current = null;
             return;
         }
-        const gesture = pointerGesture(Boolean(engine.matchFlow?.isPlay), e.pointerType, e.button);
+        const gesture = pointerGesture(Boolean(engine.matchFlow?.isPlay), e.pointerType, e.button, engine.state.aim !== null);
         // 不處理的鍵不 capture，在畫布外放開時收不到 pointerup：不記進 activePointers，否則懸停格會停更新
         if (gesture === 'IGNORE') { activePointers.current.delete(e.pointerId); return; }
         beginGesture(e, gesture, e.button, true);
@@ -199,8 +200,15 @@ export const useGameInput = (props: GameInputProps) => {
         activeButtonRef.current = button;
         cvs.setPointerCapture(e.pointerId);
 
-        if (gesture === 'CAMERA' || gesture === 'CAMERA_OR_CANCEL') {
+        if (gesture === 'CAMERA') {
             interactionMode.current = 'CAMERA_DOWN';
+            return;
+        }
+
+        if (gesture === 'CANCEL_AIM') {
+            // 按下就取消（不等放開）；之後拖動不拖鏡頭、不下令，和按下就下令的 ORDERED 一樣等放開
+            if (allowOrder) engine.bus.emit('UI_COMMAND', { type: 'SET_AIM', aim: null });
+            interactionMode.current = 'ORDERED';
             return;
         }
 
@@ -346,11 +354,6 @@ export const useGameInput = (props: GameInputProps) => {
                 dispatchTapIntent(resolveTap(engine, configRef.current.selectedAgent, getHexFromEvent(e.clientX, e.clientY), pressedAgentRef.current));
             }
         }
-        else if (interactionMode.current === 'CAMERA_DOWN') {
-            if (released && activeGestureRef.current === 'CAMERA_OR_CANCEL' && engine.state.aim !== null) {
-                engine.bus.emit('UI_COMMAND', { type: 'SET_AIM', aim: null });
-            }
-        }
         else if (interactionMode.current === 'DRAG_UNIT' && pressedAgentRef.current) {
             const a = pressedAgentRef.current;
             const h = getHexFromEvent(e.clientX, e.clientY);
@@ -398,13 +401,13 @@ export const useGameInput = (props: GameInputProps) => {
     };
     /**
      * 同一個滑鼠再按或放另一顆鍵（chord，只有 pointermove，終審 #3）：
-     * 按下＝放棄目前的手勢、照那顆鍵開始新的（左鍵照樣下令）；
-     * 放開的是目前手勢的那顆＝照放開結束它（右鍵點一下照樣取消瞄準），再由還按著的鍵接手（不下令）。
+     * 按下＝放棄目前的手勢、照那顆鍵開始新的（右鍵照樣下令、瞄準中照樣取消瞄準）；
+     * 放開的是目前手勢的那顆＝照放開結束它，再由還按著的鍵接手（不下令、不取消）。
      */
     const handleMouseChord = (e: PointerEvent, chord: 'PRESS' | 'RELEASE') => {
         const isPlay = Boolean(engine.matchFlow?.isPlay);
         if (chord === 'PRESS') {
-            const gesture = pointerGesture(isPlay, e.pointerType, e.button);
+            const gesture = pointerGesture(isPlay, e.pointerType, e.button, engine.state.aim !== null);
             if (gesture === 'IGNORE') return;
             resetGesture();
             activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -414,7 +417,7 @@ export const useGameInput = (props: GameInputProps) => {
         if (e.button !== activeButtonRef.current) return;
         endGesture(e, true);
         const next = heldMouseButtons(e.buttons)
-            .map((button) => ({ button, gesture: pointerGesture(isPlay, e.pointerType, button) }))
+            .map((button) => ({ button, gesture: pointerGesture(isPlay, e.pointerType, button, engine.state.aim !== null) }))
             .find((g) => g.gesture !== 'IGNORE');
         if (next) beginGesture(e, next.gesture, next.button, false);
         else activePointers.current.delete(e.pointerId);

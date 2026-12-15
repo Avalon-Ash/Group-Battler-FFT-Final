@@ -465,7 +465,7 @@ export type UICommand =
     | { type: 'UPDATE_SKILL'; skillId: string; field: keyof Skill; value: string | number | boolean | Team | undefined }
     | { type: 'RESET_GAME' }
     | { type: 'SET_TIME_SCALE'; timeScale: number }
-    /** [契約 P2] 開始／取消選目標（ADR 0025）：畫面指令、不進紀錄；engine.state.aim 的唯一寫入者。瞄準中時間放慢（effectiveTimeScale） */
+    /** [契約 P2] 開始／取消選目標（ADR 0025）：畫面指令、不進紀錄；engine.state.aim 的唯一寫入者。觸控開始的瞄準（slowmo）時間放慢（effectiveTimeScale，ADR 0056） */
     | { type: 'SET_AIM'; aim: AimState | null }
     | { type: 'PLACE_AGENT'; team: Team; q: number; r: number; hp?: number; role?: Role; bodyType?: BodyTypeId; /** 陣營（Allegiance）；省略時等於 team。大逃殺每人一個 */ side?: number; /** 陣營外觀（三個以上陣營的換色）；省略時等於 team 原色 */ look?: FactionLook }
     | { type: 'REMOVE_AGENT_AT'; q: number; r: number }

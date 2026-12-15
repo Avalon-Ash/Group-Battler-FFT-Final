@@ -15,22 +15,30 @@ const MIDDLE = 1;
 const RIGHT = 2;
 
 describe('pointerGesture：哪個指標、哪個鍵做什麼', () => {
-    it('PLAY 模式滑鼠：左鍵按下就下令、中鍵拖鏡頭、右鍵拖鏡頭或點一下取消瞄準', () => {
-        expect(pointerGesture(true, 'mouse', LEFT)).toBe('ORDER_ON_DOWN');
-        expect(pointerGesture(true, 'mouse', MIDDLE)).toBe('CAMERA');
-        expect(pointerGesture(true, 'mouse', RIGHT)).toBe('CAMERA_OR_CANCEL');
+    // ADR 0056 修訂 0026 K3：原「左鍵按下下令、右鍵拖鏡頭或點一下取消瞄準」改成 MOBA 式
+    it('PLAY 模式滑鼠不瞄準（ADR 0056）：右鍵按下就下令、左鍵與中鍵拖鏡頭', () => {
+        expect(pointerGesture(true, 'mouse', RIGHT, false)).toBe('ORDER_ON_DOWN');
+        expect(pointerGesture(true, 'mouse', LEFT, false)).toBe('CAMERA');
+        expect(pointerGesture(true, 'mouse', MIDDLE, false)).toBe('CAMERA');
     });
 
-    it('PLAY 模式觸控（K4）：單指放開時在放開位置下令；觸控筆照舊放開才判斷（ADR 0026 只改觸控）', () => {
-        expect(pointerGesture(true, 'touch', LEFT)).toBe('ORDER_ON_UP');
-        expect(pointerGesture(true, 'pen', LEFT)).toBe('TAP_ON_UP');
+    it('PLAY 模式滑鼠瞄準中（ADR 0056）：左鍵按下就施放、右鍵按下取消瞄準、中鍵拖鏡頭', () => {
+        expect(pointerGesture(true, 'mouse', LEFT, true)).toBe('ORDER_ON_DOWN');
+        expect(pointerGesture(true, 'mouse', RIGHT, true)).toBe('CANCEL_AIM');
+        expect(pointerGesture(true, 'mouse', MIDDLE, true)).toBe('CAMERA');
+    });
+
+    it('PLAY 模式觸控（K4）：單指放開時在放開位置下令，瞄準與否都一樣；觸控筆照舊放開才判斷（ADR 0026 只改觸控）', () => {
+        expect(pointerGesture(true, 'touch', LEFT, false)).toBe('ORDER_ON_UP');
+        expect(pointerGesture(true, 'touch', LEFT, true)).toBe('ORDER_ON_UP');
+        expect(pointerGesture(true, 'pen', LEFT, false)).toBe('TAP_ON_UP');
     });
 
     it('非 PLAY（手動、編輯、展示）：左鍵與觸控照舊放開才判斷；滑鼠其他鍵不處理', () => {
-        expect(pointerGesture(false, 'mouse', LEFT)).toBe('TAP_ON_UP');
-        expect(pointerGesture(false, 'mouse', MIDDLE)).toBe('IGNORE');
-        expect(pointerGesture(false, 'mouse', RIGHT)).toBe('IGNORE');
-        expect(pointerGesture(false, 'touch', LEFT)).toBe('TAP_ON_UP');
+        expect(pointerGesture(false, 'mouse', LEFT, false)).toBe('TAP_ON_UP');
+        expect(pointerGesture(false, 'mouse', MIDDLE, false)).toBe('IGNORE');
+        expect(pointerGesture(false, 'mouse', RIGHT, false)).toBe('IGNORE');
+        expect(pointerGesture(false, 'touch', LEFT, false)).toBe('TAP_ON_UP');
     });
 });
 

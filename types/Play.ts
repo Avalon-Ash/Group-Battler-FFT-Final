@@ -25,6 +25,8 @@ type CastTargetMode = 'SELF' | 'UNIT' | 'UNIT_OR_GROUND';
 export interface AimState {
     readonly agentId: string;
     readonly slot: number;
+    /** 這次瞄準要放慢（ADR 0056）：只有觸控開始的瞄準帶 true；鍵盤、滑鼠開始的不放慢 */
+    readonly slowmo?: boolean;
 }
 
 /** 主角某一槽現在的選目標規則：HUD 的瞄準狀態與戰場高亮共用，判斷只在 queryCastTargeting。 */

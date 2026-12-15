@@ -497,7 +497,7 @@ export class UICommandSystem {
                 const agent = aim ? this.playerUnit(aim.agentId) : null;
                 const valid = aim !== null && agent !== null && Number.isInteger(aim.slot)
                     && aim.slot >= 0 && aim.slot < agent.skillIds.length && agent.skillIds[aim.slot] !== null;
-                this.engine.state.aim = valid ? { agentId: aim.agentId, slot: aim.slot } : null;
+                this.engine.state.aim = valid ? { agentId: aim.agentId, slot: aim.slot, ...(aim.slowmo === true && { slowmo: true }) } : null;
                 break;
             }
 

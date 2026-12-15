@@ -14,7 +14,7 @@ import { cn } from '../primitives/cn';
 import { isCoarsePointer, readQuickCast, readShowSafeFrame } from './playPrefs';
 
 /**
- * PLAY 戰鬥 HUD（P5，docs/plans/play-mode.md；ADR 0026 K3、K4）：主角的四個技能鈕（快捷鍵 1～4）、停止（S）、
+ * PLAY 戰鬥 HUD（P5，docs/plans/play-mode.md；ADR 0026 K3、K4、0056）：主角的四個技能鈕（快捷鍵 1～4）、停止（S）、
  * 暫停（空白鍵）；主角倒下後改成觀戰（可加速）。按技能：射程 0 的直接放；Quick Cast 開著時鍵盤快捷鍵優先對
  * 游標下施放，沒有合法目標再進入瞄準（SET_AIM）；非 SELF 且未被拒收的槽也可從技能鈕拖到戰場放開施放（拖曳中
  * 透過 playPointerRef.hoverAt 更新預覽，放開由 dropSkill 決定施放／留在瞄準／取消，拖回按鈕取消），與點鈕切換
@@ -118,7 +118,8 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
             send(cmd ?? { type: 'SET_AIM', aim: null });
             return;
         }
-        send({ type: 'SET_AIM', aim: { agentId: b.heroId, slot: slot.slot } });
+        // 放慢只給觸控開始的瞄準（ADR 0056）；鍵盤與滑鼠不放慢
+        send({ type: 'SET_AIM', aim: { agentId: b.heroId, slot: slot.slot, slowmo: pointerType === 'touch' } });
     }, [send, showCastBlock, clearCastBlock, playPointerRef]);
 
     const onSlotPointerDown = (s: HeroSkillSlotView, e: React.PointerEvent<HTMLButtonElement>) => {
@@ -145,7 +146,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
             if (!playPointerRef?.current?.isPastDragSlop(e.clientX - drag.startX, e.clientY - drag.startY, e.pointerType)) return;
             drag.active = true;
             clearCastBlock();
-            send({ type: 'SET_AIM', aim: { agentId: b.heroId, slot: drag.slot.slot } });
+            send({ type: 'SET_AIM', aim: { agentId: b.heroId, slot: drag.slot.slot, slowmo: e.pointerType === 'touch' } });
         }
         playPointerRef?.current?.hoverAt({ clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType });
     };

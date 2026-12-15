@@ -16,7 +16,7 @@ import { buildBattle, emit, runTicks, DT } from './simState';
 /**
  * 契約 P1、P2、P5：PLAY 模式（docs/plans/play-mode.md、ADR 0025）。
  * P1 流程：選主角 → 自動佈陣 → 開戰 → 結算（不自己轉場）→ 再來一場／回主畫面。
- * P2 瞄準：engine.state.aim（畫面指令 SET_AIM 唯一寫入），瞄準中放慢；不進紀錄、不改模擬結果。
+ * P2 瞄準：engine.state.aim（畫面指令 SET_AIM 唯一寫入），觸控開始的瞄準放慢（ADR 0056：桌機不放慢）；不進紀錄、不改模擬結果。
  * P5 選目標規則：一個判斷（isCastTarget）回答「這一槽能點誰」，HUD、點擊、ORDER_CAST 驗證共用。
  * Fable 終審（2026-11-23）後修訂：瞄準狀態放引擎、開新局取消瞄準、P1 等待條件、P5 前提自檢與 ORDER_CAST 一致。
  */
@@ -163,16 +163,20 @@ describe('契約 P2 瞄準與放慢', () => {
         return { e, hero };
     };
 
-    contractTest('P2', 'SET_AIM：瞄準中倍率相乘、取消回原速，不進指令紀錄', () => {
+    // ADR 0056 修訂 0025：原「瞄準中一律放慢」改成只有帶 slowmo（觸控開始的瞄準）才放慢，桌機（鍵盤、滑鼠）不放慢
+    contractTest('P2', 'SET_AIM：觸控瞄準（slowmo）倍率相乘、桌機瞄準不放慢、取消回原速，不進指令紀錄', () => {
         const { e, hero } = setup(61);
         emit(e, { type: 'START_GAME', seed: 3 });
         runTicks(e, 10);
         const logged = e.commands.log.length;
         emit(e, { type: 'SET_TIME_SCALE', timeScale: 2 });
         runTicks(e, 120);
+        emit(e, { type: 'SET_AIM', aim: { agentId: hero.id, slot: 2, slowmo: true } });
+        expect(e.state.aim).toEqual({ agentId: hero.id, slot: 2, slowmo: true });
+        expect(effectiveTimeScale(e.state)).toBeCloseTo(e.state.time.timeScale * PLAY_PARAM.AIM_SLOWMO_FACTOR, 9);
         emit(e, { type: 'SET_AIM', aim: { agentId: hero.id, slot: 2 } });
         expect(e.state.aim).toEqual({ agentId: hero.id, slot: 2 });
-        expect(effectiveTimeScale(e.state)).toBeCloseTo(e.state.time.timeScale * PLAY_PARAM.AIM_SLOWMO_FACTOR, 9);
+        expect(effectiveTimeScale(e.state)).toBeCloseTo(e.state.time.timeScale, 9);
         emit(e, { type: 'SET_AIM', aim: null });
         expect(e.state.aim).toBeNull();
         expect(effectiveTimeScale(e.state)).toBeCloseTo(e.state.time.timeScale, 9);
