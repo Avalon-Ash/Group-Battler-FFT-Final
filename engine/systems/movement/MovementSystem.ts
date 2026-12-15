@@ -74,12 +74,35 @@ export class MovementSystem {
         a.nextRepathAt = 0;
     }
 
+    /**
+     * 換上新路徑。走到半格、下一格又變了：從現在的位置走向新的下一格（不沿用舊進度，否則位置會瞬間跳到新的那條邊上；
+     * 2026-12-16 量到玩家反向移動中位數跳 52 px）。進度設成「還差幾步長」，速度不變，離得遠就是負的。
+     * 只給玩家操控的單位：AI 換路幾乎都在剛起步時（同一天量 12 局 42 次，最多 2.2 px），不動它，AI 對戰與固定回放逐位元不變。
+     */
+    private takePath(a: Agent, path: Hex[], spatial: SpatialProvider): void {
+        const next = path[0];
+        const prev = a.path[0];
+        if (!a.isMoving) {
+            a.isMoving = true;
+            a.moveProgress = 0;
+            a.stepFrom = null;
+        } else if (a.controller === 'PLAYER' && prev && (prev.q !== next.q || prev.r !== next.r)) {
+            const cfg = spatial.getMapConfig();
+            const c = HexUtils.toPx(a.q, a.r, cfg), n = HexUtils.toPx(next.q, next.r, cfg);
+            a.stepFrom = { x: a.px, y: a.py };
+            a.moveProgress = 1 - Math.hypot(n.x - a.px, n.y - a.py) / Math.hypot(n.x - c.x, n.y - c.y);
+        }
+        a.path = path;
+        a.trajectory = path;
+    }
+
     /** 脫困：朝鄰格走一步，不檢查爬升（只有 UNSTICK 用；一般移動一律走尋路）。 */
     public forceStep(a: Agent, cell: Hex): void {
         a.path = [cell];
         a.trajectory = a.path;
         a.isMoving = true;
         a.moveProgress = 0;
+        a.stepFrom = null;
         a.moveSpeedMult = 1.0;
     }
 
@@ -194,12 +217,7 @@ export class MovementSystem {
                     }
                     
                     // [FIX] Must update path even if squeezing so MotionEngine can advance progress
-                    a.path = path;
-                    a.trajectory = path;
-                    if (!a.isMoving) {
-                        a.isMoving = true;
-                        a.moveProgress = 0;
-                    }
+                    this.takePath(a, path, spatial);
                     a.moveSpeedMult = speedMult;
                     
                     // 保持 RUNNING 狀態，嘗試擠過去
@@ -214,12 +232,7 @@ export class MovementSystem {
 
             a.stuckTicks = 0;
             // 更新路徑，保留移動狀態
-            a.path = path;
-            a.trajectory = path;
-            if (!a.isMoving) {
-                a.isMoving = true;
-                a.moveProgress = 0;
-            }
+            this.takePath(a, path, spatial);
             a.moveSpeedMult = speedMult;
             return NodeState.RUNNING;
         }
