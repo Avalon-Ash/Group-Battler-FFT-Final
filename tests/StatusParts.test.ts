@@ -142,7 +142,7 @@ describe('isStatusActive', () => {
         a.effects.VULNERABLE.remaining = 2;
         expect(isStatusActive('VULNERABLE', a)).toBe(true);
         // 施法狀態由 castingSkillIdx＋技能 tag 推導（P7b）；aiState 寫什麼都不影響
-        a.skills = [{ ...a.skills[0], tag: 'ULT' }];
+        a.skills = [{ ...a.skills[0]!, tag: 'ULT' }];
         a.castingSkillIdx = 0;
         a.aiState = AIState.TRACKING;
         expect(isStatusActive('CAST_ULT', a)).toBe(true);

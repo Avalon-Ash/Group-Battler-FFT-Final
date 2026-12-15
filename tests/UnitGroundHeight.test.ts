@@ -92,7 +92,7 @@ describe('getUnitGroundHeight follows the hex the sprite is actually over', () =
     const cfg: MapConfig = { w: 8, h: 8, offsetX: 0, offsetY: 0, layout: 'POINTY' };
     // 被擊退／瞬移後精靈在 (1,0)（高 120），邏輯格是 (0,0)（高 48）
     const at = (q: number, r: number) => HexUtils.toPx(q, r, cfg);
-    const idleAt = (q: number, r: number, px: number, py: number) => ({ q, r, isMoving: false, path: [], moveProgress: 0, px, py, physics: { x: 0, y: 0 } }) as Pick<Agent, 'q' | 'r' | 'isMoving' | 'path' | 'moveProgress' | 'px' | 'py' | 'physics'>;
+    const idleAt = (q: number, r: number, px: number, py: number) => ({ q, r, isMoving: false, path: [] as Agent['path'], moveProgress: 0, px, py, physics: { x: 0, y: 0 } }) as Pick<Agent, 'q' | 'r' | 'isMoving' | 'path' | 'moveProgress' | 'px' | 'py' | 'physics'>;
 
     it('is not lowered below the tile the sprite stands over (displaced by a hit)', () => {
         const home = at(0, 0), over = at(1, 0);

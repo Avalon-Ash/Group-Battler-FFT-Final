@@ -46,7 +46,7 @@ describe('R6 range SSOT', () => {
         const agent = engine.agentManager.addAgent(engine, Team.BLUE, 0, 0, 100, Role.WARRIOR);
         if (!agent) throw new Error('addAgent failed');
         const strategy = new GridRenderStrategy();
-        const skill = { ...agent.skills[2], range: 1 };
+        const skill = { ...agent.skills[2]!, range: 1 };
         for (const height of [0, BLOCK_HEIGHT, 3 * BLOCK_HEIGHT, (agent.jump + 1) * BLOCK_HEIGHT]) {
             engine.map.setHeight('0,0', height);
             for (const q of [1, 2, 3]) {

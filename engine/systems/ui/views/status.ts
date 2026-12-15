@@ -70,7 +70,7 @@ export function selectUnitStatusView(engine: GameEngine, agentId: string | null 
         const primary = kind === 'SHIELD' ? valueSource : durationSource;
         const remainingSeconds = slot ? seconds(slot.remaining) : null;
         const maxSeconds = slot ? seconds(slot.max) : null;
-        const rawProgress = maxSeconds > 0 ? remainingSeconds / maxSeconds : statusProgress(key, agent);
+        const rawProgress = remainingSeconds !== null && maxSeconds !== null && maxSeconds > 0 ? remainingSeconds / maxSeconds : statusProgress(key, agent);
         const progress = Math.max(0, Math.min(1, rawProgress));
         const valueText = kind === 'SHIELD' ? `${Math.round(agent.shield)}` : slot && (kind === 'DOT' || kind === 'HOT') ? `${slot.value}/s`
             : slot && ['SLOW', 'HASTE', 'REFLECT', 'LIFESTEAL'].includes(kind) ? `${slot.value}` : '';
@@ -83,7 +83,7 @@ export function selectUnitStatusView(engine: GameEngine, agentId: string | null 
             primarySource: primary,
             group: descriptor.category === 'HARD_CC' ? 'CONTROL' : descriptor.category === 'BUFF' || descriptor.category === 'HOT' ? 'RECOVERY & PROTECT' : 'DAMAGE & WEAKEN',
             timeText: remainingSeconds === null ? valueText : (remainingSeconds >= 10 ? Math.ceil(remainingSeconds).toFixed(0) : remainingSeconds.toFixed(1)) + 's',
-            timeDetail: remainingSeconds === null ? '消耗型；無固定期限' : remainingSeconds.toFixed(1) + ' / ' + maxSeconds.toFixed(1) + 's' + (valueText ? ' / ' + valueText : ''),
+            timeDetail: remainingSeconds === null || maxSeconds === null ? '消耗型；無固定期限' : remainingSeconds.toFixed(1) + ' / ' + maxSeconds.toFixed(1) + 's' + (valueText ? ' / ' + valueText : ''),
             detailLines: kind === 'SHIELD' && valueSource.recorded ? [descriptor.description, `最近 +${agent.view.statusPresentation.shieldGrant.grantedAmount}；${sourceSummary}`] : [descriptor.description],
         });
     }

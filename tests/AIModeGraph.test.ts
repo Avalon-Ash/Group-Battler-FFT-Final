@@ -24,7 +24,7 @@ describe('AI_MODE_GRAPH 拓樸', () => {
     const modes = Object.keys(AI_MODE_GRAPH.modes) as AIMode[];
     const nexts = (m: AIMode): AIMode[] => [
         ...AI_MODE_GRAPH.edges.filter(e => e.from === '*' || e.from.includes(m)).map(e => e.to),
-        ...(AI_MODE_GRAPH.modes[m].onFailure ? [AI_MODE_GRAPH.modes[m].onFailure as AIMode] : []),
+        ...(AI_MODE_GRAPH.modes[m]!.onFailure ? [AI_MODE_GRAPH.modes[m]!.onFailure as AIMode] : []),
     ];
     const reach = (start: AIMode): Set<AIMode> => {
         const seen = new Set<AIMode>([start]);
@@ -61,6 +61,6 @@ describe('AI_MODE_GRAPH 拓樸', () => {
             if (d.type === 'ACTION') expect(BTActions[d.key as string], d.name).toBeDefined();
             (d.children ?? []).forEach(walk);
         };
-        for (const m of modes) walk(AI_MODE_GRAPH.modes[m].tree);
+        for (const m of modes) walk(AI_MODE_GRAPH.modes[m]!.tree);
     });
 });

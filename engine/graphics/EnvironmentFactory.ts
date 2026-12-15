@@ -121,7 +121,7 @@ export const EnvironmentFactory = {
             ctx.translate(x, y);
             
             // Generate jagged polygon
-            const points = [];
+            const points: { x: number; y: number }[] = [];
             const segments = ENV_DRAW.ROCK_SEGMENTS;
             for(let i=0; i<segments; i++) {
                 const angle = (i / segments) * Math.PI * 2 + seed;

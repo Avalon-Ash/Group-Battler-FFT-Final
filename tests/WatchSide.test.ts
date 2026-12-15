@@ -28,7 +28,7 @@ describe('DirectorSystem watch side (kill announcer filter)', () => {
     it('a kill does not move the director target', () => {
         engine.state.director.targetId = blue.id;
         engine.bus.emit('KILL', { killerId: red.id, victimId: blue.id });
-        engine.bus.emit('CAST_START', { sourceId: red.id, skill: { ...red.skills[0], tag: 'ULT' } });
+        engine.bus.emit('CAST_START', { sourceId: red.id, skill: { ...red.skills[0]!, tag: 'ULT' } });
         expect(engine.state.director.targetId).toBe(blue.id);
         expect(engine.director.getWatchSide(engine)).toBe(blue.side);
     });

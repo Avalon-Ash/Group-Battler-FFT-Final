@@ -74,7 +74,7 @@ export function queryIsBlocked(
     ignoreAgentId?: string | null
 ): boolean {
     if (!engine) return true;
-    return engine.isBlocked(q, r, ignoreAgentId ?? null);
+    return engine.isBlocked(q, r, ignoreAgentId ?? undefined);
 }
 
 /**

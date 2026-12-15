@@ -160,7 +160,7 @@ export class CtxOpCounterCollector {
                 if (typeof rawVal === 'function') {
                     let bound = boundFnCache.get(prop);
                     if (!bound) {
-                        bound = rawVal.bind(target);
+                        bound = rawVal.bind(target) as Function;
                         boundFnCache.set(prop, bound);
                     }
                     return bound;

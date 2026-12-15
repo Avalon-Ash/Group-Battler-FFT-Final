@@ -11,8 +11,8 @@ describe('UltScatter (UA6: Deterministic Sunflower Scatter for STORM)', () => {
     it('同一組參數兩次結果完全相同（確定性）', () => {
         const rings = 4;
         const count = 10;
-        const pass1 = [];
-        const pass2 = [];
+        const pass1: { x: number; y: number }[] = [];
+        const pass2: { x: number; y: number }[] = [];
 
         for (let k = 0; k < count; k++) {
             pass1.push(SequenceSystem.computeScatterOffset(rings, k, count, MAP_CONFIG));
@@ -55,7 +55,7 @@ describe('UltScatter (UA6: Deterministic Sunflower Scatter for STORM)', () => {
         const rings = 3;
 
         for (const count of testCounts) {
-            const points = [];
+            const points: { x: number; y: number }[] = [];
             for (let k = 0; k < count; k++) {
                 points.push(SequenceSystem.computeScatterOffset(rings, k, count, MAP_CONFIG));
             }

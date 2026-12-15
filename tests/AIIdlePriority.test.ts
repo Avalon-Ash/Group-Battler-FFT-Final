@@ -70,7 +70,7 @@ describe('AIIdlePriority', () => {
             a.target = e;
             for (let i = 0; i < 60; i++) {
                 a.forceAiUpdate = true;
-                a.bt.tick(a);
+                a.bt!.tick(a);
                 engine.movement.updateMovement(a, 1 / 30, engine);
             }
             expect(a.q === 0 && a.r === 0).toBe(false);
@@ -152,7 +152,7 @@ describe('AIIdlePriority', () => {
             expect(BTActions['ChaseTarget'](a, engine, { slot: 2 })).not.toBe(NodeState.RUNNING);
             expect(BTActions['MoveToOptimal'](a, engine, { slot: 2 })).toBe(NodeState.FAILURE);
             a.forceAiUpdate = true;
-            a.bt.tick(a);
+            a.bt!.tick(a);
             const startedSkill = a.castingSkillIdx !== -1 || a.curCDs.some(cd => cd > 0);
             expect(startedSkill).toBe(true);
         });
@@ -190,7 +190,7 @@ describe('AIIdlePriority', () => {
             expect(BTConditions['SkillReady'](a, engine, { slot: 2 })).toBe(true);
             a.target = e;
             a.forceAiUpdate = true;
-            a.bt.tick(a);
+            a.bt!.tick(a);
             expect(a.castingSkillIdx !== -1 || a.curCDs.some(cd => cd > 0)).toBe(true);
         });
     });
@@ -245,14 +245,14 @@ describe('AIIdlePriority', () => {
         });
 
         it('逃不掉才推拉：RETREAT 失敗走 TRAPPED，TRAPPED 推拉優先於戰鬥', () => {
-            expect(AI_MODE_GRAPH.modes.RETREAT.onFailure).toBe('TRAPPED');
-            expect(names(AI_MODE_GRAPH.modes.TRAPPED.tree)).toEqual(['Last Stand', 'Fight Back']);
+            expect(AI_MODE_GRAPH.modes.RETREAT!.onFailure).toBe('TRAPPED');
+            expect(names(AI_MODE_GRAPH.modes.TRAPPED!.tree)).toEqual(['Last Stand', 'Fight Back']);
         });
 
         it('ENGAGE：順手打 > 技能 > 追擊 > 走位 > 前進，沒有 Idle；FIGHT 只出手不找路', () => {
-            const combat = AI_MODE_GRAPH.modes.ENGAGE.tree;
+            const combat = AI_MODE_GRAPH.modes.ENGAGE!.tree;
             expect(names(find(combat, 'Engage Actions'))).toEqual(['Mobility', 'Strike Nearby', 'Skill Priority', 'Stick To Target', 'Reposition', 'Advance']);
-            expect(names(find(AI_MODE_GRAPH.modes.FIGHT.tree, 'Fight Actions'))).toEqual(['Mobility', 'Skill Priority', 'Stick To Target']);
+            expect(names(find(AI_MODE_GRAPH.modes.FIGHT!.tree, 'Fight Actions'))).toEqual(['Mobility', 'Skill Priority', 'Stick To Target']);
             expect(names(find(combat, 'Skill Priority'))).toEqual(['Try Ultimate', 'Try Active', 'Try Basic']);
         });
     });

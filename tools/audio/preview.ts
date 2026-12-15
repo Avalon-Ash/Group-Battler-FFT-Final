@@ -335,7 +335,7 @@ class AudioPreviewHarness {
         }
 
         if (!buffer) {
-            buffer = createSynthBuffer(ctx, def.synth, this.prng);
+            buffer = createSynthBuffer(ctx, def.synth!, this.prng);
         }
 
         const source = ctx.createBufferSource();
@@ -363,7 +363,7 @@ class AudioPreviewHarness {
         const def = CUE_TABLE[cueId];
         if (!def) return;
 
-        const buffer = createSynthBuffer(ctx, def.synth, this.prng);
+        const buffer = createSynthBuffer(ctx, def.synth!, this.prng);
         const source = ctx.createBufferSource();
         source.buffer = buffer;
 

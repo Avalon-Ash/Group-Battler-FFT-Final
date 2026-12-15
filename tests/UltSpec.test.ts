@@ -86,7 +86,7 @@ export function evaluateUlt(id: string): UltEvalResult {
     const actionStartTime = recipeAction?.delay ?? 0;
 
     // C1: 時序 hitAt <= 傷害結算時刻 + 0.02；結算時刻＝cast＋ultImpactDelay（天降類的落下時間，其他 0）
-    const c1Pass = hitAt <= cast + ultImpactDelay(id) + 0.02 + 1e-6;
+    const c1Pass = hitAt! <= cast + ultImpactDelay(id) + 0.02 + 1e-6;
 
     // C2: 命中對齊 — 主爆發 (半徑最大的 glow 或 ring 發射器) 落在 hitAt ± 0.08 s
     const glowRingEmitters = recipeAsset.emitters.filter(
@@ -105,7 +105,7 @@ export function evaluateUlt(id: string): UltEvalResult {
     }
     const burstDelay = mainBurst ? minOf(mainBurst.delay, 0) : 0;
     const burstTime = actionStartTime + burstDelay;
-    const c2Pass = mainBurst !== null && Math.abs(burstTime - hitAt) <= 0.08 + 1e-6;
+    const c2Pass = mainBurst !== null && Math.abs(burstTime - hitAt!) <= 0.08 + 1e-6;
 
     // C3: 三拍 — 起手：有發射器在主爆發前開始；餘韻：有發射器在 hitAt + 0.5 s 時仍存活
     // 考慮序列內與該奧義相關的所有發射器（包含 STORM 的 windupFx 與 recipe 本身）
@@ -128,7 +128,7 @@ export function evaluateUlt(id: string): UltEvalResult {
     }
 
     const hasEarlyEmitter = relevantEmitters.some((e) => e.start < burstTime - 1e-6);
-    const hasLateEmitter = relevantEmitters.some((e) => e.end >= hitAt + 0.5 - 1e-6);
+    const hasLateEmitter = relevantEmitters.some((e) => e.end >= hitAt! + 0.5 - 1e-6);
     const c3Pass = hasEarlyEmitter && hasLateEmitter;
 
     // C4: 時長 — 序列總長 1.0～2.0 s (序列內全部動作與配方發射器的最晚結束時刻)
@@ -147,7 +147,7 @@ export function evaluateUlt(id: string): UltEvalResult {
             const beamEnd = actDelay + (act.duration ?? 0.8);
             if (beamEnd > seqTotalDuration) seqTotalDuration = beamEnd;
         } else if (act.type === 'HEAVEN_FALL') {
-            if (hitAt > seqTotalDuration) seqTotalDuration = hitAt;
+            if (hitAt! > seqTotalDuration) seqTotalDuration = hitAt!;
         } else if (act.type === 'SHAKE') {
             const shakeEnd = actDelay + 0.4;
             if (shakeEnd > seqTotalDuration) seqTotalDuration = shakeEnd;
@@ -159,7 +159,7 @@ export function evaluateUlt(id: string): UltEvalResult {
     // 充能式（ULT-V01）：序列從詠唱開始排到 CHARGED_HIT_AT 命中，詠唱段由奧義詠唱下限決定，不另限制；
     // 命中後的長度沿用舊規則允許的範圍（總長 1.0～2.0 s 減去舊命中時刻 HIT_LEAD），不放寬
     const c4Pass = ultConfig.charged
-        ? seqTotalDuration - hitAt >= 1.0 - ULT_SEQUENCE.HIT_LEAD - 1e-4 && seqTotalDuration - hitAt <= 2.0 - ULT_SEQUENCE.HIT_LEAD + 1e-4
+        ? seqTotalDuration - hitAt! >= 1.0 - ULT_SEQUENCE.HIT_LEAD - 1e-4 && seqTotalDuration - hitAt! <= 2.0 - ULT_SEQUENCE.HIT_LEAD + 1e-4
         : seqTotalDuration >= 1.0 - 1e-4 && seqTotalDuration <= 2.0 + 1e-4;
 
     // C5: 層數 — 配方發射器 3～6 個（不含共用命中包）
@@ -276,7 +276,7 @@ export function evaluateUlt(id: string): UltEvalResult {
         pass,
         violations,
         metrics: {
-            hitAt,
+            hitAt: hitAt!,
             cast,
             burstTime,
             hasEarlyEmitter,

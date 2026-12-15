@@ -265,7 +265,7 @@ export class Render3D {
     private readonly backdrop: ReturnType<typeof createBackdrop3D>;
     private readonly eventLights: ReturnType<typeof createEventLights>;
     /** 提案 P6 的飄落（?fall=1 才有） */
-    private readonly ambientFall: ReturnType<typeof createAmbientFall>;
+    private readonly ambientFall: ReturnType<typeof createAmbientFall> | null;
     private lightMap: GameEngine['map'] | null = null;
     private lightMapGeneration = -1;
     /** 上一幀的真實時間（秒）；外觀內插用 */

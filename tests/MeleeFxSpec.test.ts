@@ -39,7 +39,7 @@ const isProjectileActive = (skill: Skill): boolean => (skill.projectileSpeed ?? 
 /** 扣血時 HIT_FX 實際播放的特效（與 engine/systems/combat/SkillExecutor.ts 的 ownHit 規則一致） */
 export function hitFxPlayedOnDamage(skill: Skill): string {
     const ownHit = skill.tag === 'BASIC' || (skill.tag === 'ACTIVE' && isProjectileActive(skill));
-    return (ownHit && skill.visualHitEffect) || FACTION_VISUALS[skill.team].defaultHitEffect;
+    return (ownHit && skill.visualHitEffect) || FACTION_VISUALS[skill.team!].defaultHitEffect;
 }
 
 export function evaluateMeleeBasic(id: string): { pass: Record<'M1' | 'M2', boolean>; violations: ('M1' | 'M2')[] } {

@@ -46,7 +46,7 @@ describe('status provenance', () => {
         expect(receipt.duration.sourceId).toBe(b.id);
         expect(target.effects.SLOW.sourceId).toBe(b.id);
         expect(target.effects.SLOW.value).toBe(0.8);
-        const row = selectUnitStatusView(engine, target.id, null).effects[0];
+        const row = selectUnitStatusView(engine, target.id, null)!.effects[0];
         expect(row.valueSource.skillId).toBe('strong');
         expect(row.durationSource.skillId).toBe('long');
         CCManager.applyCC(b, target, skill('stronger'), 'SLOW', 1, 0.9, undefined, engine); flush();
@@ -73,9 +73,9 @@ describe('status provenance', () => {
         expect(target.shield).toBe(80);
         expect(target.view.statusPresentation.shieldGrant.grantedAmount).toBe(50);
         expect(target.view.statusPresentation.shieldGrant.origin.sourceId).toBe(b.id);
-        const row = selectUnitStatusView(engine, target.id, null).effects.find(r => r.kind === 'SHIELD');
-        expect(row.remainingSeconds).toBeNull();
-        expect(row.detailLines[1]).toContain('最近 +50');
+        const row = selectUnitStatusView(engine, target.id, null)!.effects.find(r => r.kind === 'SHIELD');
+        expect(row!.remainingSeconds).toBeNull();
+        expect(row!.detailLines[1]).toContain('最近 +50');
     });
     it('DR rejection leaves receipt intact and carries an explicit reason', () => {
         const { engine, a, b, target, flush } = fixture();
@@ -113,13 +113,13 @@ describe('status provenance', () => {
         const { engine, a, target, flush } = fixture();
         CCManager.applyCC(a, target, skill('old'), 'ROOT', 3, 0, undefined, engine); flush();
         engine.agents.splice(engine.agents.indexOf(a), 1);
-        expect(selectUnitStatusView(engine, target.id, null).effects[0].sourceAvailability).toBe('LEFT');
+        expect(selectUnitStatusView(engine, target.id, null)!.effects[0].sourceAvailability).toBe('LEFT');
         const old = selectUnitStatusView(engine, target.id, null);
         resetAgentView(target.view);
         const next = selectUnitStatusView(engine, target.id, null);
         expect(next).not.toBe(old);
-        expect(next.effects[0].sourceAvailability).toBe('UNKNOWN');
-        expect(next.effects[0].sourceSkill).toBeNull();
+        expect(next!.effects[0].sourceAvailability).toBe('UNKNOWN');
+        expect(next!.effects[0].sourceSkill).toBeNull();
     });
     it('the factory carries every optional status scalar and receipts do not retain events', () => {
         const { engine, target } = fixture();
@@ -139,7 +139,7 @@ describe('status provenance', () => {
         const { engine, a, target, flush } = fixture();
         CCManager.applyCC(a, target, { ...skill('stasis'), specialVisualStatus: 'STASIS' }, 'BANISH', 4, 0, undefined, engine);
         flush();
-        expect(selectUnitStatusView(engine, target.id, null).effects.map(r => r.displayKey)).toEqual(['STASIS']);
+        expect(selectUnitStatusView(engine, target.id, null)!.effects.map(r => r.displayKey)).toEqual(['STASIS']);
         expect(target.view.statusPresentation.effects.STASIS.duration.skillId).toBe('stasis');
     });
     it('periodic feedback distinguishes DOT, HOT and ground hazards, without changing damage cadence', () => {
@@ -161,7 +161,7 @@ describe('status provenance', () => {
         engine.hazardSystem.update(0.05, engine);
         const hazard = engine.events.find(e => e.periodicKind === 'HAZARD');
         expect(hazard).toMatchObject({ hazardKind: 'POISON', sourceId: a.id, targetId: target.id });
-        expect(hazard.dotVariant).toBeUndefined();
+        expect(hazard!.dotVariant).toBeUndefined();
         const receipt = target.view.statusPresentation.effects.DOT;
         flush();
         expect(receipt.variant.recorded).toBe(false);

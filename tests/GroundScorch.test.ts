@@ -31,7 +31,7 @@ describe('GroundScorch：只有火場留痕', () => {
 
     it('半徑 2 圈的火場整塊蓋到（不被上限切掉，12-10 舊上限只蓋中心加第一圈）', () => {
         const s = new GroundScorch();
-        const cells = [];
+        const cells: { q: number; r: number }[] = [];
         for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) if (Math.abs(q + r) <= 2) cells.push({ q, r });
         const hexGround = (q: number, r: number) => ({ x: HEX * 1.5 * q, z: HEX * Math.sqrt(3) * (r + q / 2) });
         s.update([field('big', R3D_SCORCH.HAZARD_TYPE, cells)], 0.016, hexGround);

@@ -32,17 +32,17 @@ describe('status projection', () => {
         if (key === 'BANISH' || key === 'STASIS') agent.banished = true;
         if (key === 'STASIS') agent.effects.BANISH.remaining = 5;
         const view = selectUnitStatusView(engine, agent.id, agent.side);
-        expect(view.effects).toHaveLength(1);
-        expect(view.effects[0].displayKey).toBe(key);
-        expect(view.effects[0].kind).toBe(kind);
-        expect(view.effects[0].id).toBe(`projection:${kind}`);
-        expect(view.effects[0].stacks).toBeNull();
+        expect(view!.effects).toHaveLength(1);
+        expect(view!.effects[0].displayKey).toBe(key);
+        expect(view!.effects[0].kind).toBe(kind);
+        expect(view!.effects[0].id).toBe(`projection:${kind}`);
+        expect(view!.effects[0].stacks).toBeNull();
         if (kind === 'SHIELD') {
-            expect(view.effects[0].remainingSeconds).toBeNull();
-            expect(view.effects[0].valueText).toBe('260');
+            expect(view!.effects[0].remainingSeconds).toBeNull();
+            expect(view!.effects[0].valueText).toBe('260');
         } else {
-            expect(view.effects[0].remainingSeconds).toBeCloseTo(3.1);
-            expect(Math.abs(view.effects[0].remainingSeconds - 3.01)).toBeLessThanOrEqual(0.1);
+            expect(view!.effects[0].remainingSeconds).toBeCloseTo(3.1);
+            expect(Math.abs(view!.effects[0].remainingSeconds! - 3.01)).toBeLessThanOrEqual(0.1);
         }
     });
     it('keeps simultaneous polymorph, invincibility, DOT, HOT and shield regardless of single body visual', () => {
@@ -51,22 +51,22 @@ describe('status projection', () => {
         agent.shield = 20;
         agent.view.visualStatus = 'FROZEN';
         const view = selectUnitStatusView(engine, agent.id, null);
-        expect(view.effects.map(r => r.kind).sort()).toEqual(['DOT', 'HOT', 'INVINCIBLE', 'POLYMORPH', 'SHIELD']);
+        expect(view!.effects.map(r => r.kind).sort()).toEqual(['DOT', 'HOT', 'INVINCIBLE', 'POLYMORPH', 'SHIELD']);
         expect(isStatusActive('POLYMORPH', agent)).toBe(true);
         expect(isStatusActive('INVINCIBLE', agent)).toBe(true);
         expect(isStatusActive('FROZEN', agent)).toBe(false);
-        expect(view.effects.find(r => r.kind === 'DOT').valueText).toBe('30/s');
-        expect(view.effects.find(r => r.kind === 'HOT').valueText).toBe('30/s');
+        expect(view!.effects.find(r => r.kind === 'DOT')!.valueText).toBe('30/s');
+        expect(view!.effects.find(r => r.kind === 'HOT')!.valueText).toBe('30/s');
     });
     it('expires without a flush, handles max=0 and rounds 0.01 upwards', () => {
         const { engine, agent } = fixture();
         agent.effects.ROOT.remaining = 0.01;
         const first = selectUnitStatusView(engine, agent.id, null);
-        expect(first.effects[0].remainingSeconds).toBe(0.1);
-        expect(first.effects[0].maxSeconds).toBe(0);
-        expect(first.effects[0].progress).toBe(1);
+        expect(first!.effects[0].remainingSeconds).toBe(0.1);
+        expect(first!.effects[0].maxSeconds).toBe(0);
+        expect(first!.effects[0].progress).toBe(1);
         agent.effects.ROOT.remaining = 0;
-        expect(selectUnitStatusView(engine, agent.id, null).effects).toHaveLength(0);
+        expect(selectUnitStatusView(engine, agent.id, null)!.effects).toHaveLength(0);
         expect(statusProgress('ROOT', agent)).toBe(1);
         for (const kind of EFFECT_KINDS) expect(statusDisplayKey(kind, agent)).toBeNull();
     });
@@ -79,9 +79,9 @@ describe('status projection', () => {
         agent.effects.ROOT.remaining = 4;
         const b = selectUnitStatusView(engine, agent.id, null);
         expect(b).not.toBe(a);
-        expect(b.effects[0].id).toBe(a.effects[0].id);
-        expect(a.effects[0].remainingSeconds).toBe(3.1);
-        expect(b.effects[0].remainingSeconds).toBe(4);
+        expect(b!.effects[0].id).toBe(a!.effects[0].id);
+        expect(a!.effects[0].remainingSeconds).toBe(3.1);
+        expect(b!.effects[0].remainingSeconds).toBe(4);
     });
     it('does not guess unrecorded poison or sources; recognizes only reliable sourceId', () => {
         const { engine, agent } = fixture();
@@ -89,25 +89,25 @@ describe('status projection', () => {
         Object.assign(agent.effects.HOT, { remaining: 5, value: 20 });
         Object.assign(agent.effects.SLOW, { remaining: 5, sourceId: 'last-attempt' });
         const a = selectUnitStatusView(engine, agent.id, null);
-        expect(a.effects.find(r => r.kind === 'DOT').displayKey).toBe('DOT');
-        for (const row of a.effects) expect(row.sourceAvailability).toBe('UNKNOWN');
+        expect(a!.effects.find(r => r.kind === 'DOT')!.displayKey).toBe('DOT');
+        for (const row of a!.effects) expect(row.sourceAvailability).toBe('UNKNOWN');
         agent.effects.DOT.sourceId = 'departed';
-        const row = selectUnitStatusView(engine, agent.id, null).effects.find(r => r.kind === 'DOT');
-        expect(row.sourceSummary).toBe('departed（已離場）');
-        expect(row.sourceSkill).toBeNull();
+        const row = selectUnitStatusView(engine, agent.id, null)!.effects.find(r => r.kind === 'DOT');
+        expect(row!.sourceSummary).toBe('departed（已離場）');
+        expect(row!.sourceSkill).toBeNull();
     });
     it('distinguishes living banish, out of bounds and death; relations use side', () => {
         const { engine, agent } = fixture();
         agent.banished = true;
-        expect(selectInspectorView(engine, agent.id).isDead).toBe(false);
-        expect(selectInspectorView(engine, agent.id).availability).toBe('BANISHED');
+        expect(selectInspectorView(engine, agent.id)!.isDead).toBe(false);
+        expect(selectInspectorView(engine, agent.id)!.availability).toBe('BANISHED');
         agent.outOfBounds = true;
-        expect(selectUnitStatusView(engine, agent.id, agent.side).availability).toBe('OUT_OF_BOUNDS');
-        expect(selectUnitStatusView(engine, agent.id, agent.side).relation).toBe('ALLY');
-        expect(selectUnitStatusView(engine, agent.id, agent.side + 1).relation).toBe('ENEMY');
-        expect(selectUnitStatusView(engine, agent.id, null).relation).toBe('UNALIGNED');
+        expect(selectUnitStatusView(engine, agent.id, agent.side)!.availability).toBe('OUT_OF_BOUNDS');
+        expect(selectUnitStatusView(engine, agent.id, agent.side)!.relation).toBe('ALLY');
+        expect(selectUnitStatusView(engine, agent.id, agent.side + 1)!.relation).toBe('ENEMY');
+        expect(selectUnitStatusView(engine, agent.id, null)!.relation).toBe('UNALIGNED');
         agent.hp = 0;
-        expect(selectInspectorView(engine, agent.id).isDead).toBe(true);
-        expect(selectUnitStatusView(engine, agent.id, null).availability).toBe('DEAD');
+        expect(selectInspectorView(engine, agent.id)!.isDead).toBe(true);
+        expect(selectUnitStatusView(engine, agent.id, null)!.availability).toBe('DEAD');
     });
 });

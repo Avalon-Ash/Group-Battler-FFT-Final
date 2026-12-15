@@ -24,7 +24,7 @@ export const HexGeometry = {
     },
 
     getVertices(radius: number, applyIso: boolean = true, layout: HexLayout = 'FLAT'): {x: number, y: number}[] {
-        const vertices = [];
+        const vertices: { x: number; y: number }[] = [];
         const baseStartAngle = HexGeometry.layoutAngle(layout);
         const scaleY = applyIso ? ISO_SCALE_Y : 1.0;
         for (let i = 0; i < HEX_SIDES; i++) {

@@ -189,8 +189,8 @@ export const BTConditions: Record<BTConditionKey, BTConditionFn> = {
         return a.target !== null && !sameSide(a.target, a);
     },
     
-    "HpBelow": (a, _, args) => (a.hp / a.maxHp) < args.threshold,
-    "MpAbove": (a, _, args) => a.mp >= args.amount,
+    "HpBelow": (a, _, args) => (a.hp / a.maxHp) < args.threshold!,
+    "MpAbove": (a, _, args) => a.mp >= args.amount!,
     
     "IsInWarningZone": (a, engine) => {
         // [FIX] Only check warning tiles for survival logic (SSOT)
@@ -274,7 +274,7 @@ export const BTConditions: Record<BTConditionKey, BTConditionFn> = {
     },
     
     "ActivationMet": (a, engine, args) => {
-        const s = a.skills[args.slot];
+        const s = a.skills[args.slot!];
         if (!s) return false;
         const need = s.activation;
         if (need?.targetBeyond !== undefined) {
@@ -285,12 +285,12 @@ export const BTConditions: Record<BTConditionKey, BTConditionFn> = {
         }
         if (need?.enemyWithin !== undefined && !engine.agents.some((e) => isThreat(a, e, need.enemyWithin as number))) return false;
         // 落點規劃最貴，放最後；冷卻中交給後面的 SkillReady，詠唱中不重判（出手時會重算）
-        if (a.castingSkillIdx === args.slot || (a.curCDs[args.slot] || 0) > COMBAT_PARAM.READY_CD_TOLERANCE) return true;
+        if (a.castingSkillIdx === args.slot || (a.curCDs[args.slot!] || 0) > COMBAT_PARAM.READY_CD_TOLERANCE) return true;
         return hasLanding(a, s, engine);
     },
 
     "FindOptimalTarget": (a, engine, args) => {
-        const idx = args.slot;
+        const idx = args.slot!;
         const skill = a.skills[idx];
         if (!skill) return false;
         
@@ -329,7 +329,7 @@ export const BTConditions: Record<BTConditionKey, BTConditionFn> = {
     },
     
     "IsTargetInRange": (a, engine, args) => {
-        const idx = args.slot;
+        const idx = args.slot!;
         const skill = a.skills[idx];
         if (!skill) return false;
         
@@ -833,12 +833,12 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
             return NodeState.FAILURE;
         }
 
-        const state = engine.initiateCast(a, idx);
+        const state = engine.initiateCast(a, idx!);
         if (state === NodeState.RUNNING) a.actionState = ActionState.CASTING;
         return state;
     },
     "MoveToOptimal": (a, engine, args) => {
-        const idx = args.slot;
+        const idx = args.slot!;
         const skill = a.skills[idx];
         if (!skill) return NodeState.FAILURE;
         if (!BTConditions["CanMove"](a, engine, {})) return NodeState.FAILURE;
@@ -1040,7 +1040,7 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
                 const hazardAtTarget = engine.getSpatialHazardsAt(a.escapeHex.q, a.escapeHex.r).find(h => !sameSide(h, a));
                 isTargetSafe = !engine.isWarningTile(targetKey) && !hazardAtTarget;
             }
-            if (isTargetSafe) {
+            if (isTargetSafe && a.escapeHex) {
                 // Get line towards safety
                 const line = HexUtils.line(a, a.escapeHex);
                 for (const h of line) {

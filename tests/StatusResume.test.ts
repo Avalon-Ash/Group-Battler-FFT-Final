@@ -101,7 +101,7 @@ describe('combat status resources in real Canvas2D', () => {
             const strip = document.createElement('canvas'); strip.width = strip.height = 120;
             const g = strip.getContext('2d')!;
             StatusStripPainter.draw(g, agent, 60, 70, 1);
-            const before = strip.toDataURL(), icons = [];
+            const before = strip.toDataURL(), icons: { key: string; ink: number }[] = [];
             for (const key of ['DOT', 'POISON', 'BURN', 'ROOT', 'REGEN', 'SHIELD'] as const) {
                 const image = new Image(); image.src = getStatusIconUrl(key); await image.decode();
                 const c = document.createElement('canvas'); c.width = image.width; c.height = image.height;

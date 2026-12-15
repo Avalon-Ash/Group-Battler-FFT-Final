@@ -21,7 +21,7 @@ export class CinematicVFXHandler {
         if (!skill) return;
 
         // 1. DATA-DRIVEN ECS LOOKUP
-        const sequence = SKILL_SEQUENCES[skill.id];
+        const sequence = SKILL_SEQUENCES[skill.id!];
         
         if (sequence) {
             sequences.run(sequence, target, engine, vfx, event.sourceId);

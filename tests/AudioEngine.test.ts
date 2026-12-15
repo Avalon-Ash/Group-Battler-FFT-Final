@@ -312,7 +312,7 @@ describe('AudioEngine', () => {
     });
 
     it('does not start the synth pad while the real file is still loading', async () => {
-        let resolveFetch: ((v: unknown) => void) | null = null;
+        let resolveFetch = null as ((v: unknown) => void) | null;
         vi.stubGlobal('fetch', vi.fn(() => new Promise(res => { resolveFetch = res; })));
         const { ctx } = createMockAudioContext();
         const engine = new AudioEngine({ audioContext: ctx, skipUrlCheck: true, forceMute: false });

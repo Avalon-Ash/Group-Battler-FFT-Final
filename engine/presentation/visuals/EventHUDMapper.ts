@@ -148,8 +148,8 @@ export class EventHUDMapper {
             hud.addFloatingText(
                 event.pos.x + xOffset, 
                 baseY, 
-                event.skill.name, 
-                event.skill.color, 
+                event.skill.name!, 
+                event.skill.color!, 
                 HUD_TEXT_DEFAULTS.SHOUT_SIZE, 
                 'SHOUT', 
                 isUlt,

@@ -27,7 +27,7 @@ describe('AIIdle (Task B2: Fix Unit Idle and Targeting Deadlocks in BR)', () => 
         attacker.curCDs = attacker.skills.map(() => 10.0);
 
         // Tick BT - Combat should succeed by closing gap rather than failing
-        const res = attacker.bt.tick(attacker);
+        const res = attacker.bt!.tick(attacker);
         expect(res).not.toBe(NodeState.FAILURE);
     });
 

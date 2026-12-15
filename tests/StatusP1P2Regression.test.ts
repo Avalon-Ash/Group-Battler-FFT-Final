@@ -48,7 +48,7 @@ describe('P1/P2 continuation regressions', () => {
         expect(isStatusVisible('INVINCIBLE', target)).toBe(true);
         expect(isStatusVisible('STUN', target)).toBe(true);
         expect(isStatusVisible('FROZEN', target)).toBe(false);
-        expect(selectUnitStatusView(engine, target.id, null).effects.map(row => row.displayKey)).toEqual(['FROZEN', 'POLYMORPH', 'INVINCIBLE']);
+        expect(selectUnitStatusView(engine, target.id, null)!.effects.map(row => row.displayKey)).toEqual(['FROZEN', 'POLYMORPH', 'INVINCIBLE']);
         target.effects.BANISH.remaining = 2;
         expect(isStatusVisible('BANISH', target)).toBe(false);
         target.banished = true;
@@ -105,15 +105,15 @@ describe('P1/P2 continuation regressions', () => {
         saveAgentState(target);
         CCManager.applyCC(a, target, skill('old'), 'ROOT', 3, 0, undefined, engine); flush();
         const before = selectUnitStatusView(engine, target.id, null);
-        expect(before.effects[0].sourceAvailability).toBe('ACTIVE');
+        expect(before!.effects[0].sourceAvailability).toBe('ACTIVE');
         a.hp = 0;
         const after = selectUnitStatusView(engine, target.id, null);
         expect(after).not.toBe(before);
-        expect(after.effects[0].sourceAvailability).toBe('DEAD');
-        expect(before.effects[0].sourceAvailability).toBe('ACTIVE');
+        expect(after!.effects[0].sourceAvailability).toBe('DEAD');
+        expect(before!.effects[0].sourceAvailability).toBe('ACTIVE');
         resetAgent(target, MAP);
         expect(target.id).toBe('target');
-        expect(selectUnitStatusView(engine, target.id, null).effects).toHaveLength(0);
+        expect(selectUnitStatusView(engine, target.id, null)!.effects).toHaveLength(0);
         for (const kind of EFFECT_KINDS) {
             for (const origin of Object.values(target.view.statusPresentation.effects[kind])) {
                 expect(origin).toEqual({ recorded: false, sourceId: null, sourceSide: null, skillId: null, skillName: null, element: null });

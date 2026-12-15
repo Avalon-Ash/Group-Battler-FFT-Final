@@ -40,7 +40,7 @@ describe('MeleeAttackCell', () => {
 
     const step = (a: ReturnType<typeof mk>) => {
         a.forceAiUpdate = true;
-        a.bt.tick(a);
+        a.bt!.tick(a);
         engine.movement.updateMovement(a, 1 / 30, engine);
     };
 
