@@ -21,10 +21,13 @@ const DIST = join(ROOT, 'dist');
  * functions (DecorPlacement) to the lazy Render3D chunk; initial measured 388,325 vs 388,301 before.
  * 2026-12-11: +100 (initial) for the 2.5D lava crust: TerrainRenderer (entry) now asks the aligned ambience for
  * a rock color and crack painter (the painter itself stays in the lazy alignRuntime); initial measured 388,417.
+ * 2026-12-15: +500 (initial) for the PLAY feel line, pack 1: camera safe frame (CameraSystem clamp, DirectorSystem
+ * frame payload) and nearest-target casting (castTargeting, tapIntent). All of it is camera and input core that the
+ * entry already owns; the drawn frame and its toggle stay in the lazy PLAY chunk. Initial measured 388,874 vs 388,4xx before.
  */
 const MEASURED_ENTRY_GZIP = 257_000;
 /** Same measurement: entry + the vendor chunks index.html preloads (what a first visit downloads before the game starts). */
-const MEASURED_INITIAL_GZIP = 377_200;
+const MEASURED_INITIAL_GZIP = 377_700;
 /** Headroom over the measurement (open-case plan U2: measured value + 3%). Raising it needs a reason in WORKLOG. */
 const HEADROOM = 1.03;
 export const BUDGET = {
