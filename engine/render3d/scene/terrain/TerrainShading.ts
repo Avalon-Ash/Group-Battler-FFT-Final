@@ -31,7 +31,7 @@
 
 import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial, type Texture } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_DIR, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, R3D_MOOD_GLOW_FALL, R3D_SCORCH, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_DIR, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, R3D_MOOD_GLOW_FALL, R3D_SCORCH, R3D_SHADOW, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { GRASS_DETAIL, ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
@@ -647,9 +647,15 @@ outgoingLight = max(outgoingLight, uSideFloor * vR3dMeta.w * r3dSideSeam * r3dSi
 #include <envmap_fragment>
 `;
 
-/** 頂面與格線的影內保底：輸出不低於「底色 × 保底光色」（受光的地方一定比它亮，不受影響；影子裡的圖樣與格線因為乘了底色而保留） */
+/**
+ * 頂面與格線的影內保底：輸出不低於「底色 × 保底光色」（影子裡的圖樣與格線因為乘了底色而保留）。
+ * 接上保底的地方用軟膝（多項式平滑 max，寬度＝保底 × R3D_SHADOW.FLOOR_KNEE）：硬 max 會把影緣的暗端切平，
+ * 保底高的地形（冰原）影緣因此變窄變硬。比保底亮超過膝寬的地方不受影響。
+ */
 const SHADOW_FLOOR = /* glsl */ `
-outgoingLight = max(outgoingLight, uShadowFloor * diffuseColor.rgb * vR3dMeta.w);
+vec3 r3dFloor = uShadowFloor * diffuseColor.rgb * vR3dMeta.w;
+vec3 r3dKnee = max(r3dFloor * ${glslFloat(R3D_SHADOW.FLOOR_KNEE)} - abs(outgoingLight - r3dFloor), 0.0);
+outgoingLight = max(outgoingLight, r3dFloor) + r3dKnee * r3dKnee / max(4.0 * ${glslFloat(R3D_SHADOW.FLOOR_KNEE)} * r3dFloor, vec3(1e-5));
 #include <envmap_fragment>
 `;
 

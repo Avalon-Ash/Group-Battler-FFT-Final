@@ -57,6 +57,8 @@ export const R3D_SHADOW = {
      */
     RADIUS: 3,
     RADIUS_DESKTOP: 4,
+    /** 影內保底（群系表 shadowFloor）接上影子的軟膝寬度，相對保底亮度的比例；0＝硬切。TerrainShading 的 SHADOW_FLOOR 讀。 */
+    FLOOR_KNEE: 0.5,
 } as const;
 
 /** 光的方向（指向光源；場景座標 X 右、Y 上、Z 朝鏡頭）。主光固定左上偏前（docs/ART_SPEC.md §1） */
