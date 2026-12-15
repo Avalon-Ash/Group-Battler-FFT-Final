@@ -1869,9 +1869,6 @@ const waitCameraSettled = async (page) => {
     }
     return false;
 };
-/** 找不到目標時每次把鏡頭拉遠成這個倍率、最多幾次（安全框讓鏡頭離不開主角） */
-const PLAY_TARGET_ZOOM_OUT_FACTOR = 0.75;
-const PLAY_TARGET_ZOOM_OUT_STEPS = 5;
 const playScreenTargets = async (page) => {
     const settled = await waitCameraSettled(page);
     return { ...(await playScreenTargetsNow(page)), settled };
@@ -1892,15 +1889,11 @@ const playTargetsFor = async (page, need) => {
         const unit = need === 'behind' ? hero : living.filter((a) => hero && a.side !== hero.side).sort((a, b) => gap(b) - gap(a))[0];
         if (!unit) return;
         const th = e.map?.getTerrainHeight ? e.map.getTerrainHeight(unit.q, unit.r) : 0;
+        // PLAY 的安全框把鏡頭夾在主角附近，對不到遠處的單位；暫停中導播不會再送框，這裡先拿掉（框由 CameraSafeFrame.test 驗）
+        e.renderer.camera.setSafeFrame(null);
         e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: unit.px, y: unit.py - th });
     }, need);
-    // PLAY 的安全框（2026-12-15）把鏡頭夾在主角附近，對不到遠處的單位：改成逐步拉遠到目標進畫面（CAMERA_ZOOM 是既有指令）
-    let found = await playScreenTargets(page);
-    for (let i = 0; i < PLAY_TARGET_ZOOM_OUT_STEPS && !found[need]; i++) {
-        await page.evaluate((k) => { const e = window.__TACTICAL_ENGINE__; e.bus.emit('UI_COMMAND', { type: 'CAMERA_ZOOM', zoom: e.renderer.camera.zoom * k }); }, PLAY_TARGET_ZOOM_OUT_FACTOR);
-        found = await playScreenTargets(page);
-    }
-    return found;
+    return playScreenTargets(page);
 };
 const playScreenTargetsNow = (page) => page.evaluate(async ({ panMargin, pickSlack, foeLift, foeLiftSteps }) => {
     const { GAME_INPUT_PARAM } = await import('/constants.ts');
@@ -2346,7 +2339,7 @@ const runPlayTouchChecks = async (page, tag) => {
     const t2 = await playTargetsFor(page, 'foe');
     await takeSent(page);
     if (!b || !t2.foe) {
-        ok(`PLAY ${tag} K4: a skill button and an enemy are on screen for the skill drag`, false, JSON.stringify({ box, foe: t2.foe }));
+        ok(`PLAY ${tag} K4: a skill button and an enemy are on screen for the skill drag`, false, JSON.stringify({ box, foe: t2.foe, foeMisses: t2.foeMisses, band: t2.band, settled: t2.settled }));
     } else {
         const foe = { x: t2.foe.x, y: t2.foe.y, id: 0 };
         await takeSent(page);
@@ -2711,7 +2704,9 @@ const runReplayNoticeSuite = async () => {
         }));
         await page.goto(pinRenderer(`${baseUrl}&replay=rules-notice.json`));
         await page.waitForFunction(() => window.__TACTICAL_ENGINE__?.commands?.replay?.active === true);
-        await page.waitForTimeout(400);
+        // 該出現的等它出現（固定等 400 ms 偶爾讀得太早）；不該出現的才固定等一段再看
+        if (c.shows) await page.waitForSelector(NOTICE, { timeout: 5000 }).catch(() => null);
+        else await page.waitForTimeout(400);
         const shown = (await page.locator(NOTICE).count()) > 0;
         ok(`replay notice (${c.name}): ${c.shows ? 'shown' : 'not shown'}`, shown === c.shows, `shown=${shown}`);
         if (c.shows) {
