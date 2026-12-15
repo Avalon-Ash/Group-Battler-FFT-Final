@@ -25,7 +25,7 @@ import { BLOCK_HEIGHT, FIELD_CENTER, MAP_GENERATION } from '../../../../constant
 import { R3D_DECOR_CHROMA, R3D_DECOR_SCATTER, R3D_GROUND_DECOR, R3D_LUMA_709, R3D_OBSTACLE, R3D_STENCIL } from '../../../../constants/render3d';
 import { TERRAIN_SKIN } from '../../../../constants/terrain';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
-import { STATIC_DECOR_FRAME_STEP, TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
+import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceBiome } from '../../../../types';
 import { grassDecorPlacements, staticDecorPlacements, type DecorPlacement } from '../../../graphics/utils/DecorPlacement';
 import { floatXorHash2 } from '../../../math/hash';
@@ -80,10 +80,8 @@ export function groundDecorSets(biome: TerrainAmbienceBiome): readonly DecorSet[
             const mirror = pattern >= HEX_COLORS ? -1 : 1;
             sets.push({
                 group: scatterGroup(count, pattern),
-                placements: Array.from({ length: count }, (_, i) => {
-                    const { x, y } = decor.spots[(pattern + i) % decor.spots.length];
-                    return { x: x * mirror, y, type: decor.type, scale: decor.scale * scatter.SLOT_SCALES[i], frame: pattern + i * STATIC_DECOR_FRAME_STEP };
-                }),
+                placements: staticDecorPlacements({ ...decor, countByVariant: [count] }, pattern)
+                    .map((p, i) => ({ ...p, x: p.x * mirror, scale: p.scale * scatter.SLOT_SCALES[i] })),
             });
         }
     }
