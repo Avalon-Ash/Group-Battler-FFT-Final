@@ -43,7 +43,7 @@
   - last-mile 代做項目與退回方法：[last-mile §7](plans/render-arch/last-mile.md#7-代做的決定與退回方法2026-12-09-從交接搬來)。
 - **教訓**：其餘地形的模型一律先用舊精靈的來源（`tools/assets/blender/render_obstacle.py` 的 TYPES），不另找素材（使用者 12-07 嫌 Kenney 的樹醜）。
 - **已知紅（不擋）**：
-  - `r3d:shots`（12-09 起釘 `tonecurve=0`）：冰原影緣 12-15 在 `fix/ice-shadow-edge` 修掉（等合併）；以下是舊紀錄：冰原、熔岩影子邊緣紅。時紅時過＝地圖亂數沒固定（`fix/r3d-shots-seed` 修，固定後兩項穩定紅）；熔岩紅是裂紋自發光混進剖面，冰原回落 4.2 來源沒查（12-11 第二班）。
+  - `r3d:shots`（12-09 起釘 `tonecurve=0`）：冰原影緣 12-15 已修（軟膝，見 §2）；以下是舊紀錄：冰原、熔岩影子邊緣紅。時紅時過＝地圖亂數沒固定（`fix/r3d-shots-seed` 修，固定後兩項穩定紅）；熔岩紅是裂紋自發光混進剖面，冰原回落 4.2 來源沒查（12-11 第二班）。
   - `r3d:capture-check`：合併前就紅。
   - `r3d:shots` 沙漠頂面亮度 90.5 > 90（12-14 在 main 量到；12-10 是 85.4，哪個提交帶進來的沒查）。
   - 繪製次數（`r3d:bench-gate`，門檻 u20 90／u40 140；ADR 0052 起只當警示，判紅看內顯那一趟的每幀）：fxTone 預設開後中位 u20 161→217、u40 152→227、u40ult 153→244（量於 hueCurve 預設開之前；hueCurve 開著時不畫特效權重那一次，要重量）。
@@ -63,7 +63,7 @@
 
 ## 2. 等使用者回答
 
-12-15（Fable 主席）：**`fix/ice-shadow-edge` 等合併與 push**。冰原影子邊緣偏硬的原因是影內保底用硬 max 把影緣暗端切平（冰原保底最高）；改成軟膝（`R3D_SHADOW.FLOOR_KNEE` 0.5）。`r3d:shots` 冰原影緣 1.95→2.15 px（門檻 2 沒動），五地形影／光比變動 ≤0.004；副作用：受光處接近保底的暗紋略亮，沙漠頂面亮度 90.5→90.9（既有紅，沒修）。lint、test、build、3D smoke、perf:guard 過。森林小單只讀結論：iPhone（MSAA 0）與桌機都走疊白修正，只有 8-bit 或支援隱式 resolve 的裝置走舊疊白；唯一畫序 0 的透明物是飄落花瓣（`R3D_AMBIENT_FALL`），近景花瓣可能被疊光蓋到，判斷不值得改；實機幀時間沒量，以使用者 12-15「沒閃退、順」為據。2.5D 熔岩頂面後續沒做（使用者 12-15 看過五地形沒點名熔岩，等他定做不做）。
+12-15（Fable 主席）：冰原影緣修正已合併並 push（使用者同意，分支已刪）。冰原影子邊緣偏硬的原因是影內保底用硬 max 把影緣暗端切平（冰原保底最高）；改成軟膝（`R3D_SHADOW.FLOOR_KNEE` 0.5）。`r3d:shots` 冰原影緣 1.95→2.15 px（門檻 2 沒動），五地形影／光比變動 ≤0.004；副作用：受光處接近保底的暗紋略亮，沙漠頂面亮度 90.5→90.9（既有紅，沒修）。lint、test、build、3D smoke、perf:guard 過。森林小單只讀結論：iPhone（MSAA 0）與桌機都走疊白修正，只有 8-bit 或支援隱式 resolve 的裝置走舊疊白；唯一畫序 0 的透明物是飄落花瓣（`R3D_AMBIENT_FALL`），近景花瓣可能被疊光蓋到，判斷不值得改；實機幀時間沒量，以使用者 12-15「沒閃退、順」為據。2.5D 熔岩頂面後續：使用者 12-15 定不做，待辦已刪。
 
 12-14：沙漠 v7 已合併並 push（`6bbc5367`，使用者同意；Fable 主席）：岩柱調亮＋兩階受光、柱腳草叢留白，沒動光與陰影。數得出的柱數 6→10（實際 12）、Gemini 岩柱分 2.5→4、可讀 3→3.5；兩面明暗手動取點只 6／10 過。結果表 [desert-pillar-benchmark §9](plans/desert-pillar-benchmark.md)，板 `tools/ui-e2e/out/art-round/board_desert7.jpg`。**2.5D 沒跟**：全色表重取會把五個地形累積的取樣漂移一起收進來，所以沒重取；只換沙漠岩柱色（`npm run r3d:palette -- --only DESERT.obstacle`，要先跑 `r3d:shots`）試過，2.5D 岩柱變成偏白的淺黃、明暗變平（板 `tools/ui-e2e/out/rebaseline_desert7_evidence.jpg`），使用者 12-15 看圖後定先不換、2.5D 維持現況（3D 與 2.5D 的沙漠岩柱顏色不同是已知狀態），保真基準沒動。熔池 v9 `feat/melt-v2` `dcb202e9`：四件程式項與測試都做了，開熔池的影／光比 0.651→0.519（選址改動順帶，不穩），lint／test／build／guard／smoke 過；Gemini 單張三次中位 v9 4／4／2.5／3.5 對 v6 4／4／3／3.5，沒比 v6 好（主從退、池上格線被吃），沒跑第二位評審與 Fable 終審。板 `tools/ui-e2e/out/art-round/board_melt9.jpg`；使用者 12-13 定先放著不合併（預設關，分支留著）。loopGuard 改存雜湊已做（`c1933499`）。實機清單：
 
