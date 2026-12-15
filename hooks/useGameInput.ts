@@ -131,14 +131,14 @@ export const useGameInput = (props: GameInputProps) => {
         resolveHover(e);
     };
     /**
-     * 每幀呼叫（GameCanvas 畫之前）：瞄準中滑鼠不動時（按 1～4 開始瞄準、單位走開、鏡頭移動），游標格也跟著現在的局面；
-     * 瞄準結束那一幀再算一次，換回一般的游標格。不在瞄準時不重算（游標格照舊只隨 pointermove 更新）。
+     * 每幀呼叫（GameCanvas 畫之前）：瞄準中與 PLAY，滑鼠不動時（按 1～4 開始瞄準、單位走開、鏡頭移動），游標格也跟著現在的局面；
+     * 瞄準結束那一幀再算一次，換回一般的游標格。其他時候不重算（游標格照舊只隨 pointermove 更新）。
      * 穩定的函式（和事件處理一樣只讀 ref），交給每幀迴圈不會換手。
      */
     const wasAimingRef = useRef(false);
     const refreshHover = useCallback(() => {
         const aiming = engine.state.aim !== null;
-        if ((aiming || wasAimingRef.current) && lastHoverPointerRef.current) resolveHover(lastHoverPointerRef.current);
+        if ((aiming || wasAimingRef.current || engine.matchFlow?.isPlay) && lastHoverPointerRef.current) resolveHover(lastHoverPointerRef.current);
         wasAimingRef.current = aiming;
     }, []);
 

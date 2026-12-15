@@ -26,6 +26,9 @@ export class CameraSystem {
 
     public getTargetZoom(): number { return this.targetZoom; }
 
+    /** 使用者自己調的縮放目標；導播控制縮放時是 null（reset 之後也是） */
+    public getManualZoom(): number | null { return this.manualZoom ? this.targetZoom : null; }
+
     private clampZoom(zoom: number): number {
         return Math.max(UI_SETTINGS.CAMERA_ZOOM.min, Math.min(UI_SETTINGS.CAMERA_ZOOM.max, zoom));
     }

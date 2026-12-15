@@ -3,7 +3,7 @@ import { DIRECTOR_PARAM, TACTICAL_COLORS, UI_SETTINGS, UI_Z } from '../../../con
 import type { PlayPointerPort } from '../../../hooks/useGameInput';
 import { SKILL_TAG_LABEL } from '../../../data/ui/labels/l3';
 import { PLAY_TEXT, skillShortLabel } from '../../../data/ui/labels/play';
-import { selectHeroBar, type HeroBarView, type HeroSkillSlotView } from '../../../engine/systems/ui/views/play';
+import { selectHeroBar, selectManualZoom, type HeroBarView, type HeroSkillSlotView } from '../../../engine/systems/ui/views/play';
 import { useCommands, useView } from '../../../hooks/useEnginePort';
 import { useCompactViewport } from '../../../hooks/useCompactViewport';
 import { VIEW_INSET_KIND } from '../../../hooks/useViewInsets';
@@ -11,7 +11,7 @@ import { IconButton, Meter, Segmented } from '../primitives';
 import { Icons } from '../icons';
 import { SkillIcon } from '../../inspector/parts/SkillIcon';
 import { cn } from '../primitives/cn';
-import { isCoarsePointer, readQuickCast, readShowSafeFrame } from './playPrefs';
+import { isCoarsePointer, readPlayZoom, readQuickCast, readShowSafeFrame, writePlayZoom } from './playPrefs';
 
 /**
  * PLAY 戰鬥 HUD（P5，docs/plans/play-mode.md；ADR 0026 K3、K4、0056）：主角的四個技能鈕（快捷鍵 1～4）、停止（S）、
@@ -210,6 +210,14 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
         };
     }, [send, onTogglePause, pressSlot]);
 
+    // 記住使用者調的縮放：調了就存；開場、重來把鏡頭還給導播時（null）套回存過的值
+    const manualZoom = useView(selectManualZoom);
+    useEffect(() => {
+        if (manualZoom !== null) { writePlayZoom(manualZoom); return; }
+        const saved = readPlayZoom();
+        if (saved !== null) send({ type: 'CAMERA_ZOOM', zoom: saved });
+    }, [manualZoom, send]);
+
     // 安全框（鏡頭跟隨框）：和導播同一組比例。有效區域照 useViewInsets 的規則：窄螢幕扣掉底部技能列，寬螢幕是整個畫面
     const hudRef = useRef<HTMLDivElement | null>(null);
     const [hudTop, setHudTop] = useState<number | null>(null);
@@ -270,6 +278,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
                 <div
                     ref={hudRef}
                     data-testid="play-hud"
+                    onContextMenu={(e) => e.preventDefault()}
                     data-view-inset={VIEW_INSET_KIND.BOTTOM_BAR}
                     className={cn('play-hud pointer-events-auto rounded-ui-window', shell)}
                 >

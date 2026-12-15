@@ -234,13 +234,20 @@ export function resolveSkillRepress(engine: GameEngine, selected: Agent | null, 
 
 /**
  * 游標停在這裡時要標的格子（給戰場的滑過格、範圍預覽與目標圈）。
- * 沒在瞄準：游標所在的格子（地圖外是 null）。瞄準中：這時點下去會施放的位置——點到的單位所在的格子
+ * 沒在瞄準：游標所在的格子（地圖外是 null）；PLAY 點下去會攻擊敵人時是那個敵人站的格子（身體框比格子高，
+ * 游標指著身體時底下常是後面一格）。瞄準中：這時點下去會施放的位置——點到的單位所在的格子
  * 或那一格地面；點了不會施放就是 null。和點擊用同一個 resolveTap，預覽一定等於點擊。
- * @param tapped 取指標下的單位（和點擊同一個 pickAgentAt）；只在瞄準中才呼叫
+ * @param tapped 取指標下的單位（和點擊同一個 pickAgentAt）；只在瞄準中與 PLAY 才呼叫
  */
 export function hoverHexOf(engine: GameEngine, selected: Agent | null, hex: Hex | null, tapped: () => Agent | null): Hex | null {
     const aim = engine.state.aim;
     if (aim === null || selected === null || aim.agentId !== selected.id) {
+        if (engine.matchFlow?.isPlay) {
+            const tap = resolveTap(engine, selected, hex, tapped());
+            const attackId = tap.kind === 'ORDER' && tap.command.type === 'ORDER_ATTACK' ? tap.command.targetId : null;
+            const foe = attackId !== null ? engine.agents.find((a) => a.id === attackId) : undefined;
+            if (foe) return { q: foe.q, r: foe.r };
+        }
         return hex && engine.isValid(hex.q, hex.r) ? hex : null;
     }
     const intent = resolveTap(engine, selected, hex, tapped());

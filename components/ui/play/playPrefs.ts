@@ -33,7 +33,7 @@ function readPrefs(): Record<string, unknown> {
 }
 
 /** 只改一個鍵，其他偏好保留 */
-function writePref(key: string, value: boolean): void {
+function writePref(key: string, value: boolean | number): void {
     if (typeof window === 'undefined' || !window.localStorage) return;
     try {
         window.localStorage.setItem(PLAY_PREFS_STORAGE_KEY, JSON.stringify({ ...readPrefs(), [key]: value }));
@@ -51,3 +51,9 @@ export const readQuickCast = (): boolean => readBool('quickCast', DEFAULT_QUICK_
 export const writeQuickCast = (quickCast: boolean): void => writePref('quickCast', quickCast);
 export const readShowSafeFrame = (): boolean => readBool('showSafeFrame', DEFAULT_SHOW_SAFE_FRAME);
 export const writeShowSafeFrame = (show: boolean): void => writePref('showSafeFrame', show);
+/** PLAY 記住的鏡頭縮放（使用者 2026-12-15：「記住我調的距離」）；沒調過是 null。範圍由 CameraSystem 夾 */
+export const readPlayZoom = (): number | null => {
+    const v = readPrefs().zoom;
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+};
+export const writePlayZoom = (zoom: number): void => writePref('zoom', zoom);

@@ -181,6 +181,16 @@ describe('hoverHexOf', () => {
         return s;
     };
 
+    it('PLAY 沒在瞄準：游標指著敵人的身體＝標那個敵人站的格子（右鍵會攻擊它）；指著隊友或空地＝游標那一格', () => {
+        const { e, hero, friend } = playAimSetup();
+        const foe = e.agents.find((a) => a.hp > 0 && a.side !== hero.side)!;
+        const ground = emptyHex(e);
+        expect(hoverHexOf(e, hero, ground, () => foe)).toEqual({ q: foe.q, r: foe.r });
+        expect(hoverHexOf(e, hero, ground, () => friend)).toEqual(ground);
+        expect(hoverHexOf(e, hero, ground, () => null)).toEqual(ground);
+        e.stop();
+    });
+
     it('PLAY 瞄準範圍技：點到主角或隊友的身體框、指標那一格是別的地面＝對那一格施放；預覽同一格', () => {
         const { e, hero, friend } = playAimSetup();
         emit(e, { type: 'SET_AIM', aim: { agentId: hero.id, slot: 1 } });

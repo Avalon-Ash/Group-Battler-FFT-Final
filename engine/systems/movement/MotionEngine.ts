@@ -39,6 +39,7 @@ export class MotionEngine {
             const nextHex = a.path[0];
             spatial.updateAgentPosition(a, nextHex.q, nextHex.r);
             a.path.shift();
+            a.stepFrom = null;
             a.moveProgress -= 1.0;
             if (a.path.length > 0 && !spatial.isValid(a.path[0].q, a.path[0].r)) {
                 this.cancelMove(a);
@@ -64,6 +65,15 @@ export class MotionEngine {
             a.facing = n.x > a.px ? 1 : -1;
         }
         
+        if (a.stepFrom) {
+            // 走到半格時換路（MovementSystem.takePath）：從那個位置直線走到新的下一格，剩下的距離＝剩下的進度×步長
+            const step = Math.hypot(n.x - c.x, n.y - c.y);
+            const whole = Math.hypot(n.x - a.stepFrom.x, n.y - a.stepFrom.y);
+            const left = whole > 0 ? Math.max(0, Math.min(1, (1 - a.moveProgress) * step / whole)) : 0;
+            a.px = n.x + (a.stepFrom.x - n.x) * left;
+            a.py = n.y + (a.stepFrom.y - n.y) * left;
+            return;
+        }
         const t = Math.max(0, Math.min(1.0, a.moveProgress));
         a.px = c.x + (n.x - c.x) * t;
         a.py = c.y + (n.y - c.y) * t;

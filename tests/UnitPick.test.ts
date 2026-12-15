@@ -58,6 +58,22 @@ describe('單位點擊命中', () => {
         expect(pickAgentAt(engine, unit, { x: fb.footX, y: backHead }, 1, 'mouse', null)).toBe(back);
     });
 
+    it('點在誰身上就是誰：前面那隻只有容差碰到，搶不走', () => {
+        const a = new Agent('A', Team.RED, 0, 0, MAP);
+        const b = new Agent('B', Team.RED, 1, 0, MAP);
+        const { store, unit } = draw([a, b]);
+        const fa = store.get(a)!, fb = store.get(b)!;
+        const [back, front] = fa.sortY + fa.sortBias <= fb.sortY + fb.sortBias ? [fa, fb] : [fb, fa];
+        const half = (f: typeof fa) => (f.floorY - f.hudAnchorY) * GAME_INPUT_PARAM.PICK_HALF_WIDTH_RATIO;
+        const dir = Math.sign(front.footX - back.footX);
+        const point = { x: back.footX + dir * (half(back) - 1), y: (Math.max(fa.hudAnchorY, fb.hudAnchorY) + Math.min(fa.floorY, fb.floorY)) / 2 };
+        const gap = Math.abs(point.x - front.footX) - half(front);
+        expect(gap).toBeGreaterThan(0);
+        // 把鏡頭縮到前面那隻的觸控容差一定蓋得到這一點
+        const zoom = GAME_INPUT_PARAM.PICK_PAD_TOUCH_PX / (gap + 1);
+        expect(pickAgentAt(engine, unit, point, zoom, 'touch', null)).toBe(back.agent);
+    });
+
     it('點在空地遠處退回格子判定；格子上沒有單位就是 undefined', () => {
         const a = new Agent('A', Team.BLUE, 0, 0, MAP);
         const { store, unit } = draw([a]);

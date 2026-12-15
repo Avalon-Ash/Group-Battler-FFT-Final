@@ -56,6 +56,7 @@ export function resetAgent(agent: Agent, config: MapConfig): void {
     agent.moveSpeedMult = 1.0;
     agent.path = [];
     agent.moveProgress = 0;
+    agent.stepFrom = null;
     agent.stuckTicks = 0;
 
     resetEffectSlots(agent.effects);
