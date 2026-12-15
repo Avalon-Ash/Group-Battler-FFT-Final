@@ -70,6 +70,9 @@ export interface HeroBarView {
     readonly timeScale: number;
 }
 
+/** 使用者自己調的鏡頭縮放；還由導播控制（沒調過、剛重置）是 null。PlayHUD 用它記住與還原縮放 */
+export const selectManualZoom = (engine: GameEngine): number | null => engine.renderer?.camera?.getManualZoom() ?? null;
+
 /** 數值變化小於這個量就當沒變（HUD 不用每個 tick 重繪；冷卻條與血條的解析度） */
 const BAR_RESOLUTION = 0.02;
 const quantize = (x: number) => Math.round(x / BAR_RESOLUTION) * BAR_RESOLUTION;
