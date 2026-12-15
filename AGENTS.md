@@ -70,7 +70,7 @@
 ## 3. What NOT to Do
 
 - **No speculative refactoring.** Do not restructure working code or add abstractions the task did not ask for.
-- **No `as any`.**
+- **No `as any`.** `strictNullChecks` is on (ADR 0057): put a possibly-missing value in its type and handle it; use `!` only where the previous step already guarantees the value.
 - **No hardcoded numbers or colors.** They belong in `constants/*.ts` or a `data/**` profile.
 - **No `console.log`** in `tick()`, render loops, or particle updates.
 - **No state in renderers.** Renderers read `Agent` state; they do not store their own.
