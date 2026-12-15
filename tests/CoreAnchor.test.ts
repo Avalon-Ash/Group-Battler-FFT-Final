@@ -16,6 +16,8 @@ describe('projection center anchors', () => {
 
     beforeEach(() => {
         engine = new GameEngine({ audio: false });
+        // 預設地圖的障礙是隨機的，(3,3)、(4,2)、(2,2) 約 1～3% 會被占住，addAgent 回 null；清掉才是固定場景
+        engine.map.obstacles.clear();
     });
     afterEach(() => {
         engine.stop();
