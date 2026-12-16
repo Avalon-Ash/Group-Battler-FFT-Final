@@ -86,6 +86,7 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
 ### Obstacle Models (Derived Pre-rendered Sprites)
 
 - **Kay Lousberg (KayKit)** — KayKit Forest Nature Pack 1.0 (trees, grass and bush tufts) and KayKit Dungeon Remastered 1.0 (pillars, columns), [kaylousberg.com](https://www.kaylousberg.com), CC0 1.0.
+- **SamG-Coder and contributors (TreeGen Studio)** — the forest landmark oak (`public/assets/obstacles3d/treegen_oak_anime.glb`) was generated with [TreeGen Studio](https://github.com/SamG-Coder/ProcThreeTree) v2.17.2 (English Oak, seed 42, Anime canopy style, Mobile geometry) and baked to vertex colours with `tools/assets/blender/bake_treegen.py`; textures removed. TreeGen Studio is MIT licensed, Copyright (c) 2026 SamG-Coder and contributors.
 - **Kenney (Kenney.nl)** — Nature Kit 2.1 (statue block / column / obelisk, large and tall rocks, small stones; ground-cover `cactus_short`, `stump_oldTall`, `plant_bushSmall`, `stone_smallFlatA`, `stone_smallA`), [kenney.nl](https://kenney.nl/assets/nature-kit), CC0 1.0.
   - *Usage*: offline pre-rendered in Blender with the unit camera and cel-shading, recoloured per biome. Ice crystals and obsidian columns are scripted geometry (own work). Attribution is non-mandatory for CC0 but gratefully acknowledged.
 

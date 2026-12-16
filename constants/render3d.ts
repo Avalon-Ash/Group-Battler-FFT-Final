@@ -535,7 +535,8 @@ export const R3D_TILE = {
 /** spread＝水平半寬可以到格寬限制（R3D_OBSTACLE.FIT）的幾倍：樹冠在單位頭上、可以伸出格外，岩石不寫（＝1，不出格） */
 /** chroma：paint 造形載入時把頂點色的彩度乘上它（0＝灰、1＝照原色；last-mile 包 3，森林的樹是全圖最豔的綠） */
 /** cel：受光面與背光面分兩階（R3D_OBSTACLE.CEL；last-mile 4a 樹冠） */
-export interface R3dObstacleShape { file: string; heightPx: number; color: number; paint?: true; spread?: number; chroma?: number; cel?: true }
+/** baked：明暗已烘在頂點色裡（TreeGen 的樹，tools/assets/blender/bake_treegen.py）：不算 N·L，直射光改成底色 × 主光色 × R3D_OBSTACLE.BAKED_LIGHT */
+export interface R3dObstacleShape { file: string; heightPx: number; color: number; paint?: true; spread?: number; chroma?: number; cel?: true; baked?: true }
 /** 一種障礙物（SceneTheme.obstacleStyle）在四種結構角色下各用哪些造形 */
 export interface R3dObstacleSpec {
     roles: Record<'GATE' | 'RIDGE' | 'CLUMP' | 'LONE', readonly R3dObstacleShape[]>;
@@ -653,6 +654,16 @@ export const R3D_OBSTACLE = {
      * 受光面的光乘 LIT（偏暖亮）、背光面乘SHADE（偏冷暗）。只乘光，不改底色、不改發光。
      */
     CEL: { THRESHOLD: 0.1, SOFT: 0.06, LIT: [1.14, 1.08, 0.96], SHADE: [0.78, 0.86, 1.0] },
+    /**
+     * baked 造形（明暗烘在頂點色，造形標 baked）的直射光：當作 N·L＝這個值，不看面法線。TreeGen 的葉片卡法線各朝各的，
+     * 算 N·L 會碎成雜訊；完全不吃光又在夜景裡比單位亮（2026-12-17 對照板）。環境光照舊。
+     */
+    BAKED_LIGHT: 0.8,
+    /**
+     * baked 造形吃主光色相的比例（0＝只吃亮度、1＝照主光原色）：烘好的頂點色已經是畫好的顏色，
+     * 森林的暖橘主光（R3D_BIOMES.FOREST.sunColor）全吃會把 TreeGen 的嫩綠推成芥末黃（2026-12-17 不吃光對照）
+     */
+    BAKED_HUE: 0.3,
     MODELS: {
         SANDSTONE: {
             foot: { file: 'rock_largeA.glb', heightPx: 10, color: PILLAR_FOOT },
@@ -994,6 +1005,8 @@ export interface R3dSetDressPiece {
     lean?: number;
     /** true＝照模型檔原色畫（和障礙物的 paint 造形共用同一個網格）；不寫＝整塊染成 color */
     paint?: true;
+    /** true＝明暗已烘在頂點色（R3dObstacleShape.baked）；這種模型開門前就預載（ObstacleLayer.preload） */
+    baked?: true;
 }
 
 /**
@@ -1199,7 +1212,8 @@ export const R3D_SETDRESS = {
                 stoneBlock(FOREST_STONE, -14, 13, 16, [14, 10], { lean: 0.12 }),
                 stoneBlock(FOREST_STONE, 62, -4, 12, [15, 9], { o: -22, turn: 0.5, lean: 0.35 }),
                 stoneBlock(FOREST_STONE, 34, -6, 10, [13, 9], { o: -14 }),
-                sourcePiece('Tree_3_A_Color1.glb', 185, 22, 6, -6, { lean: -0.07 }),
+                // 主樹：TreeGen Studio（MIT）的英國橡樹 seed 42、Anime canopy、Mobile 幾何，bake_treegen.py 烘成頂點色（使用者 12-17：每個場景一棵）
+                sourcePiece('treegen_oak_anime.glb', 120, 22, 6, -6, { baked: true }),
                 sourcePiece('Tree_4_A_Color1.glb', 70, -72, -10),
             ],
             fall: fallOf(STREAM_WATER, STREAM_DEEP),

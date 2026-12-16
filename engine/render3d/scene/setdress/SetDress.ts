@@ -96,7 +96,7 @@ export class SetDress {
             const height = WorldSpace.heightLength(piece.h);
             const half: [number, number] | null = piece.half ? [WorldSpace.groundLength(piece.half[0]), WorldSpace.groundLength(piece.half[1])] : null;
             const growing: GrowingExtra = {
-                shape: { file: piece.file, heightPx: piece.h, color: this.toned(piece.color), ...(piece.paint ? { paint: true as const } : {}) },
+                shape: { file: piece.file, heightPx: piece.h, color: this.toned(piece.color), ...(piece.paint ? { paint: true as const } : {}), ...(piece.baked ? { baked: true as const } : {}) },
                 position: WorldSpace.fromUnprojected(x, y, heightPx, new Vector3()),
                 rotation: yaw.clone().multiply(turn),
                 height,

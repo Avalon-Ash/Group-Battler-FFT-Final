@@ -37,6 +37,11 @@
 // ║  縫與底帶、虛空石碑的紋路與符文環、冰晶整體微亮）在共用材  ║
 // ║  質裡加進自發光（× 底色 × R3D_OBSTACLE.GLOW_STRENGTH），   ║
 // ║  沒有 _GLOW 的檔全 0；仍是一支著色器。發光的面不壓暗。     ║
+// ║  [ARCH] 受光三態（每頂點 cel 屬性，CEL_MODE）：照常、兩階 ║
+// ║  受光（造形標 cel）、明暗已烘在頂點色（造形標 baked：     ║
+// ║  TreeGen 樹，直射光＝底色×主光色×BAKED_LIGHT，不看法線）；║
+// ║  baked 的佈景模型在 preload 一起要來。仍是一支著色器。    ║
+// ║  baked 不吃投影（直射光整個換掉，不乘陰影項）；會投影。   ║
 // ║  脈動照舊精靈 OBSTACLE_SPRITE.ANIM（glow 類的週期與振幅， ║
 // ║  每頂點屬性 glowPulse），時鐘 setTime（戰鬥時間）。        ║
 // ║  [ARCH] 額外的 instance（setExtras；S4 島緣佈景 SetDress   ║
@@ -49,7 +54,7 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BLOCK_HEIGHT, HEX_SIZE, OBSTACLE_SPRITE } from '../../../../constants';
-import { R3D_BRIDGE, R3D_OBSTACLE, R3D_UNIT, type R3dObstacleShape, type R3dObstacleSpec } from '../../../../constants/render3d';
+import { R3D_BRIDGE, R3D_LUMA_709, R3D_OBSTACLE, R3D_SETDRESS, R3D_UNIT, type R3dObstacleShape, type R3dObstacleSpec } from '../../../../constants/render3d';
 import { floatXorHash2 } from '../../../math/hash';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
 import type { MapSystem } from '../../../systems/map';
@@ -70,14 +75,17 @@ interface Model {
 
 /** 一種障礙物用到的所有模型檔（各角色的造形＋碎石墩） */
 /** 模型快取的鍵：同一個檔，保留材質色的版本和單色版本是兩份幾何 */
-const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.file}|paint|${shape.chroma ?? 1}` : shape.file) + (shape.cel ? '|cel' : '');
+const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.file}|paint|${shape.chroma ?? 1}` : shape.file) + (shape.cel ? '|cel' : '') + (shape.baked ? '|baked' : '');
+/** CEL_ATTRIBUTE 的三態：0＝照常受光、1＝兩階受光（cel）、2＝明暗已烘在頂點色（baked） */
+const CEL_MODE = { PLAIN: 0, CEL: 1, BAKED: 2 } as const;
+const celModeOf = (shape: R3dObstacleShape): number => (shape.baked ? CEL_MODE.BAKED : shape.cel ? CEL_MODE.CEL : CEL_MODE.PLAIN);
 
 const specShapes = (spec: R3dObstacleSpec): R3dObstacleShape[] => [spec.foot, ...Object.values(spec.roles).flat()];
 
 /** 每頂點的發光量（0～1）：幾何上的屬性名，以及模型檔裡的來源屬性（glTF 的 _GLOW，GLTFLoader 轉成小寫） */
 const GLOW_ATTRIBUTE = 'glow';
 const GLOW_SOURCE_ATTRIBUTE = '_glow';
-/** 每頂點 0／1：這個模型要不要兩階受光（R3D_OBSTACLE.CEL） */
+/** 每頂點的受光方式（CEL_MODE）：照常、兩階受光（R3D_OBSTACLE.CEL）、或明暗已烘好（R3D_OBSTACLE.BAKED_LIGHT） */
 const CEL_ATTRIBUTE = 'cel';
 /** 每頂點的發光脈動（角頻率 rad/s、振幅）：沒有脈動的檔是 (0, 0) */
 const PULSE_ATTRIBUTE = 'glowPulse';
@@ -223,7 +231,11 @@ vObstacleCel = ${CEL_ATTRIBUTE};`);
 totalEmissiveRadiance += diffuseColor.rgb * vObstacleGlow * ${f(R3D_OBSTACLE.GLOW_STRENGTH)};`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-if (vObstacleCel > 0.5) {
+if (vObstacleCel > ${f(CEL_MODE.CEL + 0.5)}) {
+    vec3 bakedKey = directionalLights[0].color;
+    bakedKey = mix(vec3(dot(bakedKey, vec3(${R3D_LUMA_709.map(f).join(', ')}))), bakedKey, ${f(R3D_OBSTACLE.BAKED_HUE)});
+    reflectedLight.directDiffuse = BRDF_Lambert(diffuseColor.rgb) * bakedKey * ${f(R3D_OBSTACLE.BAKED_LIGHT)};
+} else if (vObstacleCel > ${f(CEL_MODE.PLAIN + 0.5)}) {
     float celLit = smoothstep(-${f(cel.SOFT)}, ${f(cel.SOFT)}, dot(normal, directionalLights[0].direction) - ${f(cel.THRESHOLD)});
     vec3 celTone = mix(vec3(${cel.SHADE.map(f).join(', ')}), vec3(${cel.LIT.map(f).join(', ')}), celLit);
     reflectedLight.directDiffuse *= celTone;
@@ -314,6 +326,10 @@ export class ObstacleLayer {
     public preload(): Promise<void>[] {
         if (!this.enabled) return [];
         for (const type of Object.keys(R3D_OBSTACLE.MODELS)) this.handles(type);
+        // 島緣佈景裡 baked 的大模型（TreeGen 樹）也在開門前要來：否則畫到才載，錯過換場長出、晚冒出來
+        for (const landmark of Object.values(R3D_SETDRESS.LANDMARKS)) {
+            for (const p of landmark.pieces) if (p.baked) this.request({ file: p.file, heightPx: p.h, color: p.color, paint: p.paint, baked: true });
+        }
         return [...this.requested.values()];
     }
 
@@ -354,7 +370,7 @@ export class ObstacleLayer {
             this.loader.load(
                 `${import.meta.env.BASE_URL}${R3D_OBSTACLE.DIR}${file}`,
                 (gltf) => {
-                    this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1, shape.cel === true, PULSE_BY_FILE.get(file));
+                    this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1, celModeOf(shape), PULSE_BY_FILE.get(file));
                     resolve();
                 },
                 undefined,
@@ -366,7 +382,7 @@ export class ObstacleLayer {
         }));
     }
 
-    private accept(file: string, gltf: GLTF, paint: boolean, chroma: number, cel: boolean, pulse: { omega: number; amp: number } | undefined): void {
+    private accept(file: string, gltf: GLTF, paint: boolean, chroma: number, celMode: number, pulse: { omega: number; amp: number } | undefined): void {
         gltf.scene.updateMatrixWorld(true);
         const parts: BufferGeometry[] = [];
         gltf.scene.traverse((o) => {
@@ -392,7 +408,7 @@ export class ObstacleLayer {
             const glow = new Float32Array(base.length / 3);
             if (ownGlow) for (let v = 0; v < glow.length; v++) glow[v] = ownGlow.getX(v);
             g.setAttribute(GLOW_ATTRIBUTE, new BufferAttribute(glow, 1));
-            g.setAttribute(CEL_ATTRIBUTE, new BufferAttribute(new Float32Array(glow.length).fill(cel ? 1 : 0), 1));
+            g.setAttribute(CEL_ATTRIBUTE, new BufferAttribute(new Float32Array(glow.length).fill(celMode), 1));
             const pulseAttr = new Float32Array(glow.length * 2);
             if (pulse) for (let v = 0; v < glow.length; v++) { pulseAttr[v * 2] = pulse.omega; pulseAttr[v * 2 + 1] = pulse.amp; }
             g.setAttribute(PULSE_ATTRIBUTE, new BufferAttribute(pulseAttr, 2));
