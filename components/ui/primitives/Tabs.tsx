@@ -10,7 +10,7 @@ export interface TabItem {
     testId?: string;
 }
 
-export interface TabsProps extends Omit<ComponentPropsWithoutRef<'div'>, 'dir' | 'onChange'> {
+export interface TabsProps extends Omit<ComponentPropsWithoutRef<'div'>, 'dir' | 'onChange' | 'defaultValue'> {
     value: string;
     onValueChange: (value: string) => void;
     tabs: TabItem[];

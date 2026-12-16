@@ -128,7 +128,8 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
         }
 
         // Editor Drag Overlay
-        if (draggedObstacle && canvasRef.current) {
+        // 按下後、第一次移動前還沒有投影座標（terrainHeight 未填），這時不畫
+        if (draggedObstacle?.terrainHeight !== undefined && canvasRef.current) {
             const { type, px, py } = draggedObstacle;
             const { x, y, zoom: camZoom } = camera.current;
             const dpr = getRenderDpr();

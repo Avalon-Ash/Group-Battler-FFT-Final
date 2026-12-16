@@ -12,6 +12,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Team, Role, MovementType, ActionState, AnimState, AIState } from './engine/types/Enums';
+import type { SkillEditableField } from './data/ui/skillEditor';
 export { Team, Role, MovementType, ActionState, AnimState, AIState };
 
 export type HexLayout = 'FLAT' | 'POINTY';
@@ -462,7 +463,7 @@ export type UICommand =
     /** 檢視器換技能槽（UnitStatusTab）；skillId null＝清空。開戰時 game.ts 依 skillIds 重建 skills */
     | { type: 'SET_AGENT_SKILL'; agentId: string; slot: number; skillId: string | null }
     /** 技能資料庫編輯（SkillDbTab）：field 限 data/ui/skillEditor.ts SKILL_EDITABLE_FIELDS；value undefined＝清除選填欄位 */
-    | { type: 'UPDATE_SKILL'; skillId: string; field: keyof Skill; value: string | number | boolean | Team | undefined }
+    | { type: 'UPDATE_SKILL'; skillId: string; field: keyof Skill | SkillEditableField; value: string | number | boolean | Team | undefined }
     | { type: 'RESET_GAME' }
     | { type: 'SET_TIME_SCALE'; timeScale: number }
     /** [契約 P2] 開始／取消選目標（ADR 0025）：畫面指令、不進紀錄；engine.state.aim 的唯一寫入者。觸控開始的瞄準（slowmo）時間放慢（effectiveTimeScale，ADR 0056） */

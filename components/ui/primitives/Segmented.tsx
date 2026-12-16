@@ -12,7 +12,7 @@ export interface SegmentedOption {
     testId?: string;
 }
 
-export interface SegmentedProps extends Omit<ComponentPropsWithoutRef<'div'>, 'dir' | 'onChange' | 'aria-label'> {
+export interface SegmentedProps extends Omit<ComponentPropsWithoutRef<'div'>, 'dir' | 'onChange' | 'defaultValue' | 'aria-label'> {
     value: string;
     onValueChange: (value: string) => void;
     options: SegmentedOption[];

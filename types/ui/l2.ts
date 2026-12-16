@@ -2,16 +2,17 @@ import type { AudioBusType } from '../../data/audio/cues';
 import type { DisplayOptionValues } from '../../constants/displayOptions';
 import type { R3dFallbackReason } from '../../engine/render3d/RendererChoice';
 
-export interface DirectorSettingsViewModel {
+// 這兩個用 type 不用 interface：SchemaForm 以欄位 id 查值，interface 不能指派給 Record<string, …>
+export type DirectorSettingsViewModel = {
     readonly directorEnabled: boolean;
     readonly followStiffness: number;
     readonly zoomStiffness: number;
     readonly shakeStrength: number;
     readonly shakeOffFocus: number;
     readonly shakeMax: number;
-}
+};
 
-export interface GameplaySettingsViewModel {
+export type GameplaySettingsViewModel = {
     readonly zoneEnabled: boolean;
     readonly initialRadius: number;
     readonly shrinkInterval: number;
@@ -20,7 +21,7 @@ export interface GameplaySettingsViewModel {
     readonly battleUnitsPerFaction: number;
     readonly battleFactionsMax?: number;
     readonly battleUnitsMax?: number;
-}
+};
 
 export interface AudioSettingsViewModel {
     readonly master: number;

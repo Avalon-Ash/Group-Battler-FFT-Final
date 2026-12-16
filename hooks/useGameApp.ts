@@ -92,7 +92,7 @@ export const useGameApp = () => {
     const [editor, setEditor] = useState({
         tool: ToolType.SELECT,
         selectedObstacle: 'WALL',
-        hpInput: GAME_APP_PARAM.DEFAULT_HP,
+        hpInput: GAME_APP_PARAM.DEFAULT_HP as number,
         spawnMode: 'RANDOM' as 'RANDOM' | 'DRAFT',
         draftRole: Role.WARRIOR,
         draftBodyType: undefined as BodyTypeId | undefined,

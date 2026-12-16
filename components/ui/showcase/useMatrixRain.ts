@@ -14,7 +14,7 @@ interface LaneState {
     latestDrop: Drop | null;
 }
 export const useMatrixRain = (
-    canvasRef: React.RefObject<HTMLCanvasElement>, 
+    canvasRef: React.RefObject<HTMLCanvasElement | null>, 
     config: MatrixConfig,
     width: number,
     height: number
