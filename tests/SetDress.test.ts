@@ -58,7 +58,9 @@ describe('S4 島緣佈景', () => {
 
     it('所有佈景物都在格外：最近的格不在島上，離每個格心都超過一格的外接圓半徑', () => {
         for (const map of maps) {
-            const { placed } = planSetDress(BIOME, captureSetDressSite(map, CONFIG)!);
+            const site = captureSetDressSite(map, CONFIG)!;
+            // 兩種橫向擺位都要不占格（測試圖的取景長寬比都比 SIDE_ASPECT 寬，硬設才走得到側邊那支）
+            const placed = [R3D_SETDRESS.SIDE_ASPECT - 0.5, R3D_SETDRESS.SIDE_ASPECT + 0.5].flatMap((fitAspect) => planSetDress(BIOME, { ...site, fitAspect }).placed);
             expect(placed.length).toBeGreaterThan(0);
             const centres = [...map.mapKeys].map((key) => {
                 const hex = HexUtils.parseKey(key);
@@ -67,7 +69,8 @@ describe('S4 島緣佈景', () => {
             });
             for (const item of placed) {
                 expect(map.mapKeys.has(HexUtils.key(HexUtils.fromPx(item.x, item.y * ISO_SCALE_Y, CONFIG)))).toBe(false);
-                for (const c of centres) expect(Math.hypot(item.x - c.x, item.y - c.y)).toBeGreaterThan(HEX_SIZE);
+                // 先取最近的格心再比一次（每個格心各 expect 一次在全套測試滿載時會逾時）
+                expect(Math.min(...centres.map((c) => Math.hypot(item.x - c.x, item.y - c.y)))).toBeGreaterThan(HEX_SIZE);
             }
         }
     });
@@ -127,8 +130,9 @@ describe('S4 島緣佈景', () => {
                 };
                 const site = captureSetDressSite(map, CONFIG)!;
                 sides.add(site.side < R3D_SETDRESS.SIDE_SPLIT);
-                const { anchors, placed } = planSetDress(biome, site);
+                const { anchors } = planSetDress(biome, site);
                 expect(anchors.filter((x) => x.role === 'LANDMARK')).toHaveLength(1);
+                const placed = [R3D_SETDRESS.SIDE_ASPECT - 0.5, R3D_SETDRESS.SIDE_ASPECT + 0.5].flatMap((fitAspect) => planSetDress(biome, { ...site, fitAspect }).placed);
                 for (const item of placed) {
                     expect(map.mapKeys.has(HexUtils.key(HexUtils.fromPx(item.x, item.y * ISO_SCALE_Y, CONFIG)))).toBe(false);
                 }
@@ -170,10 +174,22 @@ describe('S4 島緣佈景', () => {
         first.forEach((x, i) => { if (waitingAt[i] === 0) expect(x.height, x.shape.file).toBe(0); });
         expect(grown(first).every((h) => h === 0)).toBe(true);
         loaded = true;
-        expect(setDress.sync('FOREST', map, CONFIG, 'BACK_SIDE', 10, ready)).toBe(first);
+        const arrive = R3D_SETDRESS.GROW_WAIT_MAX_S - 0.5;
+        expect(setDress.sync('FOREST', map, CONFIG, 'BACK_SIDE', arrive, ready)).toBe(first);
         expect(grown(first).every((h) => h === 0)).toBe(true);
-        setDress.sync('FOREST', map, CONFIG, 'BACK_SIDE', 10 + R3D_SETDRESS.GROW_S / 2, ready);
+        setDress.sync('FOREST', map, CONFIG, 'BACK_SIDE', arrive + R3D_SETDRESS.GROW_S / 2, ready);
         expect(grown(first).every((h) => h > 0)).toBe(true);
+    });
+
+    it('模型一直沒到（載入卡住）：等過 GROW_WAIT_MAX_S 照樣長', () => {
+        const setDress = new SetDress('');
+        const map = desertMap(1);
+        const never = (shape: { baked?: boolean }): boolean => shape.baked !== true;
+        const extras = setDress.sync('FOREST', map, CONFIG, 'BACK_SIDE', 0, never);
+        const baked = extras.filter((x) => x.shape.baked);
+        setDress.sync('FOREST', map, CONFIG, 'BACK_SIDE', R3D_SETDRESS.GROW_WAIT_MAX_S + 0.1, never);
+        setDress.sync('FOREST', map, CONFIG, 'BACK_SIDE', R3D_SETDRESS.GROW_WAIT_MAX_S + 0.1 + R3D_SETDRESS.GROW_S, never);
+        for (const g of baked) expect(g.height).toBeGreaterThan(0);
     });
 
     it('橫向擺位照預設取景哪一軸有空：取景比 SIDE_ASPECT 窄放在最側那一格外，寬的放在後緣島邊上', () => {

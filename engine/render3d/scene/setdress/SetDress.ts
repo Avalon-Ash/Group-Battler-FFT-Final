@@ -55,6 +55,8 @@ export class SetDress {
     private growing: GrowingExtra[] = [];
     /** 開始長的畫面時間；null＝重算後還沒過第一幀，NaN＝長完了 */
     private growFrom: number | null = null;
+    /** 開始等模型的畫面時間（重算後第一幀記下；null＝還沒開始等） */
+    private waitFrom: number | null = null;
     private readonly streak: FallStreak = { aside: 0, top: 0, bottom: 0, width: 1 };
     private readonly tone = new Color();
 
@@ -89,6 +91,7 @@ export class SetDress {
         this.streaks = [];
         this.growing = [];
         this.growFrom = null;
+        this.waitFrom = null;
         const site = captureSetDressSite(map, mapConfig);
         if (!site) {
             this.extras = NONE;
@@ -146,7 +149,12 @@ export class SetDress {
     private grow(timeSec: number, ready: (shape: R3dObstacleShape) => boolean): void {
         if (Number.isNaN(this.growFrom)) return;
         // 每塊都要問一次（不短路）：沒載的模型在這一幀就一起要來
-        const waiting = this.growFrom === null && this.growing.map((g) => ready(g.shape)).includes(false);
+        let waiting = false;
+        if (this.growFrom === null) {
+            for (const g of this.growing) if (!ready(g.shape)) waiting = true;
+            if (this.waitFrom === null) this.waitFrom = timeSec;
+            if (timeSec - this.waitFrom > R3D_SETDRESS.GROW_WAIT_MAX_S) waiting = false;
+        }
         if (this.growFrom === null && !waiting) this.growFrom = timeSec;
         const k = this.growFrom === null ? 0 : Math.min(1, Math.max(0, (timeSec - this.growFrom) / R3D_SETDRESS.GROW_S));
         const e = 1 - (1 - k) ** 3;
