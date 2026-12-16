@@ -42,7 +42,7 @@
 | 跑指令並彙整結果、小型機械性修改 | `worker` | Sonnet／medium |
 | 第二意見審查 diff、追 bug 根因 | `reviewer` | Sonnet／high |
 | 設計、架構、寫 Gemini 提示詞、合併判斷 | 自己做 | — |
-| 可拆、有可跑驗收的實作包（含長時間、無人值守） | 主代理先加型別、先寫紅色驗收與提示詞。派之前查額度：Gemini 與 Claude 哪個週池剩得多就給哪個（全域派工表 2026-12-13）。給 agy 時逐包派（`agent-prompt` skill；不順利才改 IDE `/goal`）；給 Claude 時用最下面一列的 Sonnet 子代理，或主代理自己做 | agy 預設 `gemini-4-neon-medium`，不及格或包很大用 high；大範圍、多檔、要讀很多再整理的 `gemini-pro-orchestrator-neon`；Neon 卡住的難包 `gemini-4-carbon-medium`。兩邊都不行給 Codex `gpt-6.2-sol` |
+| 可拆、有可跑驗收的實作包（含長時間、無人值守） | 主代理先加型別、先寫紅色驗收與提示詞。派之前查額度：Gemini 與 Claude 哪個週池剩得多就給哪個（全域派工表 2026-12-13）。給 agy 時逐包派（`agent-prompt` skill；不順利才改 IDE `/goal`）；給 Claude 時用最下面一列的 Sonnet 子代理（主席是 Opus 時也可自己做） | agy 預設 `gemini-4-neon-medium`，不及格或包很大用 high；大範圍、多檔、要讀很多再整理的 `gemini-pro-orchestrator-neon`；Neon 卡住的難包 `gemini-4-carbon-medium`。兩邊都不行給 Codex `gpt-6.2-sol` |
 | Codex：整包設計＋實作（給整包目標與驗收，不只給步驟）、美術與視覺（概念稿、畫面判讀、渲染截圖審查）、邏輯根因、跨模型第二意見 | Codex，呼叫方式在全域 `codex-call` skill，本專案規則在 `codex-dispatch`。沙盒不能 commit，由主代理審查後代為 commit | 實作 `gpt-6.2-sol`／xhigh（也是 `.codex/config.toml` 的預設，測試綁著）；看圖與定調 `gpt-6.3-astra`；其餘依 skill |
 | Gemini 池偏低、或 Neon 兩次不及格的實作包 | `general-purpose` 子代理，`model: sonnet`，在獨立 clone；prompt 開頭要求先讀 `AGENTS.md`（內建子代理讀不到本檔）。`worker` 有 3 檔上限，不適合 | Sonnet |
 
@@ -54,16 +54,19 @@
 
 | 工作 | 第一順位 | 第二 | 第三 |
 |---|---|---|---|
-| 定方向、寫交辦、審成果、整合、提交 | 主代理（Opus 日常；Fable 開案、終審、難題） | — | — |
-| 有明確驗收的實作包（寫程式） | agy（多檔 Orchestrator，單包 Neon medium）或 Claude（主代理、Sonnet 子代理）：派之前查額度，哪個週池剩的比例高就給哪個 | 另一個 | Codex 6.2 Sol |
+| 主席：定方向、寫交辦、審成果、整合、提交、跟使用者對話 | 各專案 Fable；合約總管 Opus | Opus（Fable 週計量到約 95%） | — |
+| 開案書、終審、顧問意見 | Fable 走 `api-call` | 主席自己做（月點數用完時） | — |
+| 有明確驗收的實作包（寫程式） | agy（多檔 Orchestrator，單包 Neon medium）或 Claude（Sonnet 子代理；主席是 Opus 時也可自己做）：派之前查額度，哪個週池剩的比例高就給哪個 | 另一個 | Codex 6.2 Sol |
 | 讀檔摘要、盤點、機械改動、補測試 | agy Hydrogen high | Claude 子代理（Haiku 或 Sonnet） | — |
-| 建模定調（造形、雕件） | agy Neon high（2026-12-13 實測一包及格、使用者採用；Codex 的池更小，留給下一列） | Codex 6.3 Astra（Neon 做不對時） | Fable 自己做 |
-| 最難的美術定調（蒔繪材質、打光、畫面調子；主代理磨不出來的）、UIUX 定調整包 | Codex 6.3 Astra（使用者 2026-12-13：主代理磨了一週額度的高蒔繪岩，它幾乎全部做對） | Fable 自己做（主代理是 Opus 時，先派 agy Neon high 出一版再審） | Opus 自己做 |
+| 建模定調（造形、雕件） | agy Neon high（2026-12-13 實測一包及格、使用者採用；Codex 的池更小，留給下一列） | Codex 6.3 Astra（Neon 做不對時） | Fable 子代理 |
+| 最難的美術定調（蒔繪材質、打光、畫面調子；主代理磨不出來的）、UIUX 定調整包 | Codex 6.3 Astra（使用者 2026-12-13：主代理磨了一週額度的高蒔繪岩，它幾乎全部做對） | Fable 子代理（主席是 Opus 時，先派 agy Neon high 出一版再審） | Opus 子代理 |
 | 出圖：目標圖、概念圖、透明素材、深度圖 | agy Nano Banana 3 | `gemini-api-call` | — |
-| 看圖審查、第二意見 | Codex 6.3 Astra 或 agy Neon high，挑沒做這包的那一家 | 顧問（advisor） | — |
-| 難包、上百萬 token 的只讀分析 | agy Carbon medium | Fable（額度不夠走 `api-call`） | — |
+| 看圖審查、第二意見 | Codex 6.3 Astra 或 agy Neon high，挑沒做這包的那一家 | Fable 走 `api-call`（single 可附圖） | — |
+| 難包、上百萬 token 的只讀分析 | agy Carbon medium | Fable 走 `api-call` | — |
 | 需要瀏覽器、MCP、這個工作階段脈絡的小包 | Claude 子代理（Sonnet） | — | — |
 
+- **Fable 主席只當主席**（使用者 2026-12-16）：訂閱的 Fable 留給主席用滿整週，所以寫程式、跑測試、大量讀檔一律外派，只有幾行的小修自己改。讀檔先派便宜的幫手摘要，自己只讀要下判斷的段落；測試由幫手跑完交輸出，主席審證據、抽查關鍵結論。起因：12-13～12-16 不到三天用掉 Fable 週額度 84%，估算寫程式與跑測試約占 28%、讀檔約 25%。
+- **開案、終審、顧問平常就走 API**（同日）：API 上的 Fable 看不到對話，題目要附使用者的原話、已定案的事、限制與相關檔案，拿回來由主席核對，要使用者決定的照樣開卡片。
 - 實作包看哪個池剩得多（使用者 2026-12-13 裁決）：Claude 和 Gemini 高強度用都會燒乾，兩邊平均消耗，不先燒乾一個。Neon 的寫程式代理評測第一、同一件事的消耗約是 Fable 的四分之一，所以兩池差不多時給 Neon。
 - Claude 子代理用 Sonnet 的代價：同一件事的消耗和 Opus 差不多、能力低一截；Hydrogen 和 Sonnet 同級、消耗三分之一。只有 Claude 做得到的事（瀏覽器、MCP、要帶著對話脈絡）一律給 Claude。
 - 美術第二順位的依據：3D 場景盲評 Fable 第 2、Neon 第 4、Opus 與 Sonnet 更後；Neon high 做建模定調實測過一包（2026-12-13，Kyoto 鳳凰），造形完成度和 Astra 同級，但交辦沒寫面數上限就做出 15 倍大的網格。派 Neon 做模型或美術時，交辦寫死：面數或檔案大小上限、不能動的設計前提，參考資料複製進工作資料夾。細節在 MODELS.md「Neon 做建模定調」。材質、打光、UIUX 還沒量。
@@ -82,12 +85,12 @@
 - 每個池看三種狀態，各條線都照同一個數字，不必互相協調：**充足**照上表派；**偏低**（週剩約 25% 以下）只派上表裡它排第一順位的工作；**見底**（約 5% 以下）不派，改下一順位。快到重設還剩很多的池，優先把可拆的包排給它。
 - 同一個池同時在跑的包：Codex 一次 1 包（Plus 的池很小，每 5 小時約 18～150 則）；agy 最多 3 包；Claude 子代理看 5 小時窗。包排隊，不搶著一起開。
 - Claude 自己的週池再多一條（2026-12-11、12-12 每晚檢討，使用者說了三次）：剩約 15% 以下而外面的池還有額度時，不提議等重設，可拆的包整包外派，主代理只留定調的最小部分、審 diff 與整合；剩約 10% 以下主代理只當路由，外派照上面的順位表挑還有額度的池，終審走 Fable API，有包就續派不停工。外面的池也見底才建議等。
-- Fable 週計量到約 95% 或碰到上限：要 Fable 的開案、終審、顧問改走 `api-call`（API 上的 Fable），不停工、不等使用者提醒；長時間實作不走 API（2026-12-10，使用者說了三次）。
+- Fable 週計量到約 95% 或碰到上限：Fable 主席寫好交接換 Opus 接，不停工、不等使用者提醒。API 月點數先留給開案、終審、顧問，長時間實作不走 API（2026-12-10，使用者說了三次）；點數用完由主席自己做，不額外購買。
 - 5 小時窗快滿、手上還有不需要使用者決定的工作：寫好交辦，排一條重設後接著跑的長鏈，不問誰接（2026-12-10）。
 - 外派池都見底就自己做，不等刷新；不額外購買點數，重置券要用先問。
 <!-- shared:dispatch 結束 -->
 
-**顧問與第二意見**：在高成本取捨或證據互相矛盾時用（advisor、Codex 或 agy 只讀），不固定次數；報告寫出各方說什麼、採了誰。接手的人可以指出原架構不合理並提替代設計。
+**顧問與第二意見**：在高成本取捨或證據互相矛盾時用（Fable 走 `api-call`、Codex 或 agy 只讀），不固定次數；報告寫出各方說什麼、採了誰。接手的人可以指出原架構不合理並提替代設計。
 
 升級看問題難度和手上證據；失敗重複時帶新的假設或證據再試，同一種探索跑兩次比直接升一級還貴。
 
