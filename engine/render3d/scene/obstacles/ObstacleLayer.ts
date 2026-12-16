@@ -42,7 +42,8 @@
 // ║  TreeGen 樹，直射光＝底色×主光色×BAKED_LIGHT，不看法線）；║
 // ║  開局地形的 baked 佈景模型在 preload 一起要來；換地形時由 ║
 // ║  SetDress 經 isSettled 在換圖那一幀要，載完才一起長出。   ║
-// ║  baked 的直射光照樣乘主光的陰影項（吃投影），也會投影。   ║
+// ║  baked 的直射光乘主光的陰影項（吃投影，影子裡留            ║
+// ║  BAKED_SHADOW），也會投影。                                ║
 // ║  脈動照舊精靈 OBSTACLE_SPRITE.ANIM（glow 類的週期與振幅， ║
 // ║  每頂點屬性 glowPulse），時鐘 setTime（戰鬥時間）。        ║
 // ║  [ARCH] 額外的 instance（setExtras；S4 島緣佈景 SetDress   ║
@@ -238,7 +239,7 @@ if (vObstacleCel > ${f(CEL_MODE.CEL + 0.5)}) {
     bakedKey = mix(vec3(dot(bakedKey, vec3(${R3D_LUMA_709.map(f).join(', ')}))), bakedKey, ${f(R3D_OBSTACLE.BAKED_HUE)});
     // 投影：和 lights_fragment_begin 對第 0 盞同一條（投影的平行光排在最前面，所以第 0 盞就是主光）
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-    bakedKey *= receiveShadow ? getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]) : 1.0;
+    bakedKey *= receiveShadow ? mix(${f(R3D_OBSTACLE.BAKED_SHADOW)}, 1.0, getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0])) : 1.0;
     #endif
     reflectedLight.directDiffuse = BRDF_Lambert(diffuseColor.rgb) * bakedKey * ${f(R3D_OBSTACLE.BAKED_LIGHT)};
 } else if (vObstacleCel > ${f(CEL_MODE.PLAIN + 0.5)}) {

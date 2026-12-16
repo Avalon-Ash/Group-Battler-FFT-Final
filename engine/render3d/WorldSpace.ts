@@ -76,6 +76,11 @@ export const WorldSpace = {
         return { x: p.x, y: p.y / ISO_SCALE_Y };
     },
 
+    /** 未投影的地面點在高度 heightPx 時，螢幕上的 Y（未乘鏡頭縮放；＝py − 高度，和 Canvas 2D 同式）。給佈景估預設取景（RenderSpec §15「島緣佈景」） */
+    screenYOfUnprojected(unprojectedY: number, heightPx: number): number {
+        return unprojectedY * ISO_SCALE_Y - heightPx;
+    },
+
     /** 格心在高度 heightPx 的場景位置 */
     fromHex(q: number, r: number, mapConfig: MapConfig, heightPx: number, out: Vector3): Vector3 {
         const p = HexUtils.toPx(q, r, mapConfig);

@@ -176,6 +176,19 @@ describe('S4 島緣佈景', () => {
         expect(grown(first).every((h) => h > 0)).toBe(true);
     });
 
+    it('橫向擺位照預設取景哪一軸有空：取景比 SIDE_ASPECT 窄放在最側那一格外，寬的放在後緣島邊上', () => {
+        for (const map of maps.slice(0, 10)) {
+            const site = captureSetDressSite(map, CONFIG)!;
+            expect(site.fitAspect).toBeGreaterThan(0);
+            for (const [fitAspect, outside] of [[R3D_SETDRESS.SIDE_ASPECT - 0.5, true], [R3D_SETDRESS.SIDE_ASPECT + 0.5, false]] as const) {
+                const landmark = planSetDress(BIOME, { ...site, fitAspect }).anchors.find((x) => x.role === 'LANDMARK')!;
+                // 最側那一格正外側 GAP_PX（左或右）
+                const besideSide = [site.left.x - R3D_SETDRESS.GAP_PX, site.right.x + R3D_SETDRESS.GAP_PX].some((x) => Math.abs(landmark.x - x) < 1e-6);
+                expect(besideSide, `fitAspect ${fitAspect}`).toBe(outside);
+            }
+        }
+    });
+
     it('沒登記的地形沒有佈景；?setdress=0 關掉', () => {
         const site = captureSetDressSite(maps[0], CONFIG)!;
         for (const biome of Object.keys(TERRAIN_AMBIENCE) as TerrainAmbienceBiome[]) {

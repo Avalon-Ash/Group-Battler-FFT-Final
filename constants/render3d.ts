@@ -664,6 +664,11 @@ export const R3D_OBSTACLE = {
      * 森林的暖橘主光（R3D_BIOMES.FOREST.sunColor）全吃會把 TreeGen 的嫩綠推成芥末黃（2026-12-17 不吃光對照）
      */
     BAKED_HUE: 0.3,
+    /**
+     * baked 造形在影子裡還留多少直射光（0～1）：葉片卡補了反面，背光那半個樹冠整片落進自己的影子，全吃會接近全黑
+     * （2026-12-17 冰原近景對照 ab_shadow_ICE）；單位、岩石落在樹上的影子照樣看得出來。
+     */
+    BAKED_SHADOW: 0.55,
     MODELS: {
         SANDSTONE: {
             foot: { file: 'rock_largeA.glb', heightPx: 10, color: PILLAR_FOOT },
@@ -1146,18 +1151,28 @@ export const R3D_SETDRESS = {
     /** 換場（地圖重建、換地形）時佈景從 0 長到原大小的秒數（畫面時間，緩出三次方；last-mile C2） */
     GROW_S: 0.9,
     /** 地標中心離島緣那一排格心多遠（未投影的世界像素）：要大過地標往島內伸的半寬＋一格的外接圓半徑 */
-    GAP_PX: 150,
+    GAP_PX: 130,
     /** 佈景的整體色調（乘在每一塊的底色上）：在島外、退後一步，不比戰場的地面亮 */
     TONE: 0.78,
     /** 放左後還是右後的雜湊種子（engine/math/hash 的 floatXorHash2；輸入是開局當下障礙物與路格的格座標摘要，setDressPlan.captureSetDressSite） */
     SIDE_SEED: 0x54d,
     SIDE_SPLIT: 0.5,
     /**
+     * 橫向畫面的地標擺位（使用者 12-17：預設鏡頭常拍不到主地標）。預設取景（useGameCamera.centerCamera）把島塞滿畫面，
+     * 只剩取景沒卡住的那一軸有空：島的取景長寬比（SetDressSite.fitAspect）小於 SIDE_ASPECT（橫向畫面約 16:9～16:10）＝左右有空，
+     * 地標放在最側那一格外、前後在後排到島心的 DEPTH；否則＝上方有空，放在後緣一側的島邊上、從側角算 ALONG 的那一點往外。
+     */
+    SIDE_ASPECT: 1.6,
+    /** 橫向畫面的地標地面高度再乘這個（LEVEL × 它）：放低一點，預設取景的上緣比較不會切到 */
+    SIDE_LEVEL: 0.4,
+    DEPTH: 0.35,
+    ALONG: 0.3,
+    /**
      * 直立畫面（寬 < 高，ADR 0047）的擺位：預設取景被 GAME_CAMERA_FIT.MIN_ZOOM 卡住，島比畫面寬，兩側在畫面外，
      * 地標改放後排的正後方（畫面上方；下方是觀看與遊玩模式的標題和按鈕）。ASIDE_PX＝離島心左右多遠；
      * GAP_PX＝後排格心往後多遠（未投影，要大過地標往島內伸的半寬＋一格外接圓半徑）。高度照 LEVEL。
      */
-    BEHIND: { ASIDE_PX: 110, GAP_PX: 150 },
+    BEHIND: { ASIDE_PX: 200, GAP_PX: 100 },
     /**
      * 圍著主島的一圈小浮島（ADR 0047；使用者 2026-12-08：「圍繞主島有一圈大大小小地標浮島」，上下都有）。
      * 從島心往外，離島在那個方向的邊緣（最遠的格心）GAP_PX 的範圍內，照角度均分 COUNT 個位置、各自偏一點（ANGLE_JITTER＝格距的比例）；

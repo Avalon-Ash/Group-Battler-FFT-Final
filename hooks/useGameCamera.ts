@@ -47,8 +47,8 @@ export const useGameCamera = (engine: GameEngine) => {
 
         const mapWidth = maxX - minX;
         const mapHeight = maxY - minY;
-        const paddedW = mapWidth + HEX_SIZE * 3;
-        const paddedH = mapHeight + HEX_SIZE * 3;
+        const paddedW = mapWidth + HEX_SIZE * GAME_CAMERA_FIT.PAD_HEXES;
+        const paddedH = mapHeight + HEX_SIZE * GAME_CAMERA_FIT.PAD_HEXES;
 
         const vp = effectiveViewport(width, height, engine.director.viewInsets);
         const targetZoom = Math.max(GAME_CAMERA_FIT.MIN_ZOOM, Math.min(GAME_CAMERA_FIT.MAX_ZOOM, Math.min(vp.w / paddedW, vp.h / paddedH)));
