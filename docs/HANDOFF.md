@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-- **TreeGen 森林地標（12-17，分支 `feat/treegen-landmark`，沒合併）**：森林島緣主地標的大樹換成 TreeGen 橡樹（離線烘成頂點色、不挖空），障礙物著色器加第三種受光（baked）。驗收全過（lint、test、build、smoke、perf:guard、ios:sim、審查意見已修）。等使用者看圖決定要不要做其他四棵；經過與待辦在 [treegen-eval §6](plans/treegen-eval.md)。對照圖在 `tools/ui-e2e/out/art-round/treegen/`（不進版控）。
+- **TreeGen 島緣地標（12-17，分支 `feat/treegen-landmark`，沒合併）**：五個地形的島緣主地標各加一棵 TreeGen 樹（森林換掉原本的大樹；離線烘成頂點色、不挖空），障礙物著色器加第三種受光（baked）。使用者 12-17 看過森林那棵、選做其他四棵，合併與 push 等五棵做完再問；經過與待辦在 [treegen-eval §6](plans/treegen-eval.md)。對照圖在 `tools/ui-e2e/out/art-round/treegen/`（不進版控）。
 - **剛上線（12-16）**：PLAY 手感線全部各包與嚴格空值檢查（[ADR 0057](adr/0057-strict-null-checks.md)），已合併、push、部署 Cloud Run 與 GitHub Pages。等使用者試玩，見 §2。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
 - **`main` 有沒 push 的提交**：`410aaebe`（合約總管裝 React 型別、修 10 個型別錯誤；使用者曾選「先不推」）與 `97c1066a`（文件）。下次推 `main` 的卡片要寫明會連 `410aaebe` 一起推（推 `main` 會觸發 Pages 部署）。

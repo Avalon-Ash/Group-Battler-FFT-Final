@@ -58,6 +58,7 @@ import { R3D_BRIDGE, R3D_LUMA_709, R3D_OBSTACLE, R3D_SETDRESS, R3D_UNIT, type R3
 import { floatXorHash2 } from '../../../math/hash';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
 import type { MapSystem } from '../../../systems/map';
+import type { TerrainAmbienceBiome } from '../../../../types';
 import { HexUtils, type MapConfig } from '../../../utils';
 import { WorldSpace } from '../../WorldSpace';
 import { REVEAL_FRONT_MARGIN, REVEAL_MIN_OPACITY, RevealZones } from '../units/RevealZones';
@@ -322,14 +323,14 @@ export class ObstacleLayer {
         return pick && pick.rockCell && this.handles(pick.type) ? pick.foot.color : null;
     };
 
-    /** 開門前要等的載入：開關開著時把造形表每一種的模型都要來；關著回空陣列 */
-    public preload(): Promise<void>[] {
+    /** 開門前要等的載入：開關開著時把造形表每一種的模型都要來，加上這個地形島緣佈景裡 baked 的大模型；關著回空陣列 */
+    public preload(biome?: TerrainAmbienceBiome): Promise<void>[] {
         if (!this.enabled) return [];
         for (const type of Object.keys(R3D_OBSTACLE.MODELS)) this.handles(type);
-        // 島緣佈景裡 baked 的大模型（TreeGen 樹）也在開門前要來：否則畫到才載，錯過換場長出、晚冒出來
-        for (const landmark of Object.values(R3D_SETDRESS.LANDMARKS)) {
-            for (const p of landmark.pieces) if (p.baked) this.request({ file: p.file, heightPx: p.h, color: p.color, paint: p.paint, baked: true });
-        }
+        // baked 的地標（TreeGen 樹，一棵約 1 MB）只要開局這個地形的：否則畫到才載，錯過換場長出、晚冒出來
+        // shortcut: 換到別的地形時那棵樹是畫到才載（可能晚冒出來），要緊再在換場開始時預先要
+        const landmark = biome ? R3D_SETDRESS.LANDMARKS[biome] : undefined;
+        for (const p of landmark?.pieces ?? []) if (p.baked) this.request({ file: p.file, heightPx: p.h, color: p.color, paint: p.paint, baked: true });
         return [...this.requested.values()];
     }
 

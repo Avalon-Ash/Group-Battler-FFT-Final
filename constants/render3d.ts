@@ -1181,6 +1181,8 @@ export const R3D_SETDRESS = {
                 colonnadeLintel(1),
                 { file: 'statue_block.glb', color: SANDSTONE_RUIN, a: 66, o: -20, u: -4, h: 16, turn: 0.5, lean: 0.35 },
                 { file: 'statue_columnDamaged.glb', color: SANDSTONE_RUIN, a: -80, o: -16, u: -10, h: 38, lean: -0.3 },
+                // TreeGen Studio（MIT）猴麵包樹 seed 42、Anime canopy 風格、Mobile 幾何，bake_treegen.py 烘成頂點色（使用者 12-17：每個場景一棵）
+                sourcePiece('treegen_baobab_anime.glb', 96, -56, -14, -6, { baked: true }),
                 { file: 'rock_largeA.glb', color: SANDSTONE_ROCK, a: 20, o: -24, u: -4, h: 14, turn: 2.1 },
             ],
             // 流沙瀑：從岩台前緣外側（背對島的那一邊）往下流進島外的虛空
@@ -1231,6 +1233,8 @@ export const R3D_SETDRESS = {
                 sourcePiece('ice_2.glb', 64, 66, -10, -8, { lean: 0.5 }),
                 sourcePiece('ice_4.glb', 52, 84, -18, -8, { lean: 0.75, turn: 0.6 }),
                 sourcePiece('ice_4.glb', 58, -72, -12, -8, { lean: 0.4, turn: 2.4 }),
+                // TreeGen Studio（MIT）樺樹 seed 42、Cobalt porcelain 風格、Mobile 幾何，bake_treegen.py 烘成頂點色（使用者 12-17：每個場景一棵）
+                sourcePiece('treegen_birch_porcelain.glb', 150, -2, -18, -8, { baked: true }),
                 stoneBlock(ICE_STONE, 40, -4, 10, [14, 9], { o: -24, turn: 0.5, lean: 0.3 }),
             ],
             fall: fallOf(ICEFALL, ICEFALL_CORE, { STREAKS: 0, LENGTH_PX: 120, core: { file: 'rock_tallA.glb', color: ICEFALL, half: [11, 6] } }),
@@ -1248,6 +1252,8 @@ export const R3D_SETDRESS = {
                 sourcePiece('obsidian_13.glb', 124, -58, 4, -6),
                 sourcePiece('obsidian_11.glb', 104, 56, 4, -6),
                 sourcePiece('obsidian_12.glb', 54, 82, -14, -6, { lean: 0.3 }),
+                // TreeGen Studio（MIT）seed 42、Ember crown 風格、Mobile 幾何，bake_treegen.py 烘成頂點色（使用者 12-17：每個場景一棵）
+                sourcePiece('treegen_pine_ember.glb', 100, 0, -18, -6, { baked: true }),
                 stoneBlock(ALTAR_STONE, -34, -4, 10, [13, 9], { o: -24, turn: 0.6, lean: 0.3 }),
             ],
             fall: fallOf(LAVA_FLOW, LAVA_CORE),
@@ -1263,6 +1269,8 @@ export const R3D_SETDRESS = {
                 sourcePiece('void_monolith_33.glb', 122, -32, 0, -6, { turn: QUARTER_TURN, lean: -0.3 }),
                 sourcePiece('void_monolith_31.glb', 110, 30, 0, -6, { turn: QUARTER_TURN, lean: 0.3 }),
                 sourcePiece('void_monolith_32.glb', 84, 76, -8, -6, { lean: 0.45, turn: 0.8 }),
+                // TreeGen Studio（MIT）雲杉 seed 42、Polar night 風格、Mobile 幾何，bake_treegen.py 烘成頂點色（使用者 12-17：每個場景一棵）
+                sourcePiece('treegen_spruce_aurora.glb', 112, -2, -18, -6, { baked: true }),
                 stoneBlock(VOID_SLAB, -66, -4, 9, [14, 9], { o: -20, turn: 0.5 }),
             ],
             fall: fallOf(STARDUST, STARDUST_CORE, { STREAK_HALF_PX: [2.4, 1.4], END_WIDTH: 0.2 }),

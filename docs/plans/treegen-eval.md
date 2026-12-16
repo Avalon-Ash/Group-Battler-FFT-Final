@@ -64,10 +64,10 @@ TreeGen 在 12-15 這份評估之後上了 Shader graph（九種風格，Anime �
   - 程式：障礙物層的每頂點 `cel` 屬性從 0／1 擴成三態，第三態 baked 的直射光＝底色 × 主光（亮度為主，只帶 `BAKED_HUE` 0.3 的色相）× `BAKED_LIGHT` 0.8，不看法線；仍是一支著色器。baked 的地標件在 `preload()` 一起要來。主地標高度 185→120（185 時樹冠占了畫面右上一大塊）。
   - 對照：照森林暖橘主光原色吃，樹冠變芥末黃加深綠的迷彩（`engine_vs_board.jpg`）；完全不吃光是對照板的嫩綠但在夜色裡太亮（`far_FOREST_unlit.png`）；只吃亮度是現在的版本（`far_FOREST_hue.png`、`far_FOREST_hue_crop3x.png`）。菱形和方形在畫面原尺寸下差很少（`ab_square_vs_diamond_3x.png`），菱形的輪廓碎一點，保留菱形。
   - 已知：baked 分支不吃投影（直射光整個換掉）；環境光仍照葉片卡各自的法線算。地標落在每局隨機的左後或右後，預設鏡頭常拍不到，要拉遠一格。
-  - 加其他四棵前要改：`preload()` 現在要的是全部地形的 baked 地標，五棵約 5 MB，要改成只要現在這個地形的。冰原 Porcelain、虛空 Aurora 是 PBR 風格，頂點色不夠，要先離線烘或改無光照風格。
+  - 其他四棵（使用者 12-17 看過森林那棵後選「做其他四棵」）：沙漠 Anime canopy 猴麵包樹（高 96，柱廊左側）、冰原 Cobalt porcelain 樺樹（150，冰晶之間；104 時被冰晶擋住）、熔岩 Ember crown（100）、虛空 Polar night 雲杉（112），都是同一支烘焙腳本、同一個 baked 受光。PBR 風格（Porcelain、Polar night）直接拿貼圖平均色 × 頂點色就有樣子，沒另外烘 PBR。對照圖 `far_four.jpg`、`far_four_crops.jpg`、`far_ICE.png`。`preload()` 改成只要開局地形那一棵；換到別的地形時是畫到才載。
 
 ## 沒驗證的範圍
 
 - §1～§5 的數字取自 TreeGen 的文件與 README（12-15）；§6 是 12-17 實際匯出、烘焙、在引擎裡拍的。
 - 手機效能與 iPhone 實機外觀沒量；ios:sim 只證明不崩。
-- 導播特寫（樹約 300 px）沒拍；其他四個地形沒接進引擎。
+- 導播特寫（樹約 300 px）沒拍；換地形後那棵樹晚載入會不會看到它突然冒出來，沒拍。
