@@ -481,7 +481,7 @@ export class Render3D {
             const settled = await settleWithTimeout(this.unitModels.preload(manifest), R3D_LOAD.GATE_TIMEOUT_MS);
             // 小物件的圖先好，暖機才編得到有貼圖的那支著色器
             // 圖集卡住也照常開門（小物件不畫，載好後 revision 變了再建）
-            await settleWithTimeout([obstacleSpriteStore.readyPromise, ...this.obstacleModels.preload(), ...this.terrain.preloadCover()], R3D_LOAD.GATE_TIMEOUT_MS);
+            await settleWithTimeout([obstacleSpriteStore.readyPromise, ...this.obstacleModels.preload(engine?.currentScene.textureType), ...this.terrain.preloadCover()], R3D_LOAD.GATE_TIMEOUT_MS);
             const coverAtlas = this.terrain.coverTexture();
             if (coverAtlas) this.uploadInLoadWindow(coverAtlas);
             if (engine) this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);

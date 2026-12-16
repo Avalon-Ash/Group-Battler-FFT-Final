@@ -1,7 +1,9 @@
 // S4 島緣佈景（scene-design §6）：用真的沙漠階地配方驗擺位的結構性質。
 import { describe, expect, it } from 'vitest';
 import { BLOCK_HEIGHT, HEX_SIZE, ISO_SCALE_Y } from '../constants';
-import { R3D_SETDRESS } from '../constants/render3d';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { R3D_OBSTACLE, R3D_SETDRESS } from '../constants/render3d';
 import { createRandomStream } from '../engine/math/rng';
 import { SetDress } from '../engine/render3d/scene/setdress/SetDress';
 import { captureSetDressSite, fallStreak, planSetDress, type SetDressMap } from '../engine/render3d/scene/setdress/setDressPlan';
@@ -133,6 +135,23 @@ describe('S4 島緣佈景', () => {
             }
             expect(sides.size, biome).toBe(2);
         }
+    });
+
+    it('baked 的地標件（TreeGen 樹）：檔案在 public 裡、照原色畫，交給障礙物層的造形帶著 baked', () => {
+        const bakedFiles = new Set<string>();
+        for (const landmark of Object.values(R3D_SETDRESS.LANDMARKS)) {
+            for (const p of landmark.pieces) {
+                if (!p.baked) continue;
+                bakedFiles.add(p.file);
+                expect(p.paint, p.file).toBe(true);
+                expect(existsSync(join('public', R3D_OBSTACLE.DIR, p.file)), p.file).toBe(true);
+            }
+        }
+        expect(bakedFiles.size).toBeGreaterThan(0);
+        const extras = new SetDress('').sync('FOREST', desertMap(1), CONFIG);
+        const shapes = extras.filter((x) => bakedFiles.has(x.shape.file)).map((x) => x.shape);
+        expect(shapes.length).toBeGreaterThan(0);
+        for (const shape of shapes) expect(shape.baked).toBe(true);
     });
 
     it('沒登記的地形沒有佈景；?setdress=0 關掉', () => {

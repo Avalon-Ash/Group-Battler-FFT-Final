@@ -57,11 +57,17 @@ TreeGen 在 12-15 這份評估之後上了 Shader graph（九種風格，Anime �
 - **效能**：12-09 森林一幀約 566,869 個三角形（`out/lm/FOREST_r3d_P5.json` 的 tris），一棵 Mobile 樹（11,498）只多約 2%；LOD 2 是 3,700。幾何照現在的做法（展開成非索引、每頂點約 40 B）約 1.4 MB 一棵。
 - **挖空要動什麼**（讀 `engine/render3d/scene/obstacles/ObstacleLayer.ts`）：障礙物共用一支 MeshLambert 著色器，載入時把頂點屬性只留位置，UV 會被刪掉。要挖空就得留 UV、加葉片貼圖（只需要 alpha），陰影也要跟著挖空。three 的陰影深度材質會沿用 `map` 加 `alphaTest`，但共用材質不能直接加 map，所以要嘛開第二支材質（暖機多編一支，ADR 0041），要嘛在共用著色器裡加「有沒有貼圖」的分支。GPU 端：這支著色器本來就有 `discard`（單位前的局部淡出），提早深度測試早就沒了，再加挖空的 discard 幾乎不增加成本。
 - **合約**：沒有規則禁止挖空（ADR 0036 已取消渲染技術限制）；「所有模型共用一支著色器」是 ObstacleLayer 的設計選擇。照流程是補一份 ADR、接一條渲染線（同時只開一條），不是被擋。
-- **還沒做**（12-17 使用者要更新軟體而暫停）：沙漠、冰原的戰場底圖已拍（`base_DESERT.png`、`base_ICE.png`，探針 `biome-shots.mjs`），還沒看過；各地形一棵樹（構想：冰原用 Polar night 雲杉、熔岩用 Ember crown、虛空用 Aurora、沙漠待選）的匯出與對照板沒做。
+- **五地形對照板（12-17 長鏈）**：森林 Anime 橡樹、沙漠 Anime 猴麵包樹、冰原 Porcelain 白樺、熔岩 Ember 松、虛空 Aurora 雲杉，全部 Mobile LOD0（3,126～11,498 三角），合成板 `board_biomes_sheet.jpg`。匯出改用無頭 Playwright 開本機的 `ProcThreeTree/index.html`（`export-trees.mjs`），不再跳下載對話框。
+- **顧問（Fable API，12-17，$0.68，`advisor.json`）採用**：先不挖空、不加著色器變體；先拿森林一棵在引擎內過關再做其他四棵；放在島緣主地標（森林換掉原本的大樹），不放格上；明暗吃烘好的頂點色、不算 N·L；2.5D 先不加。
+- **森林接進引擎（`feat/treegen-landmark`）**：
+  - 素材：`tools/assets/blender/bake_treegen.py` 把貼圖平均色乘進頂點色、拿掉貼圖與 UV、方形葉片卡改菱形、葉片補反面（共用材質是單面）。產出 `public/assets/obstacles3d/treegen_oak_anime.glb`，949 KB、21,244 三角（葉片 4,873 片 × 2 面）。
+  - 程式：障礙物層的每頂點 `cel` 屬性從 0／1 擴成三態，第三態 baked 的直射光＝底色 × 主光（亮度為主，只帶 `BAKED_HUE` 0.3 的色相）× `BAKED_LIGHT` 0.8，不看法線；仍是一支著色器。baked 的地標件在 `preload()` 一起要來。主地標高度 185→120（185 時樹冠占了畫面右上一大塊）。
+  - 對照：照森林暖橘主光原色吃，樹冠變芥末黃加深綠的迷彩（`engine_vs_board.jpg`）；完全不吃光是對照板的嫩綠但在夜色裡太亮（`far_FOREST_unlit.png`）；只吃亮度是現在的版本（`far_FOREST_hue.png`、`far_FOREST_hue_crop3x.png`）。菱形和方形在畫面原尺寸下差很少（`ab_square_vs_diamond_3x.png`），菱形的輪廓碎一點，保留菱形。
+  - 已知：baked 分支不吃投影（直射光整個換掉）；環境光仍照葉片卡各自的法線算。地標落在每局隨機的左後或右後，預設鏡頭常拍不到，要拉遠一格。
+  - 其他四棵（使用者 12-17 看過森林那棵後選「做其他四棵」）：沙漠 Anime canopy 猴麵包樹（高 96，柱廊左側）、冰原 Cobalt porcelain 樺樹（150，冰晶之間；104 時被冰晶擋住）、熔岩 Ember crown（100）、虛空 Polar night 雲杉（112），都是同一支烘焙腳本、同一個 baked 受光。PBR 風格（Porcelain、Polar night）直接拿貼圖平均色 × 頂點色就有樣子，沒另外烘 PBR。對照圖 `far_four.jpg`、`far_four_crops.jpg`、`far_ICE.png`。`preload()` 改成只要開局地形那一棵；換到別的地形時是畫到才載。
 
 ## 沒驗證的範圍
 
-- TreeGen 的數字全部取自它的文件與 README，沒匯出、沒在本專案載入過。
-- 頂點色在它的 GLB 裡是真顏色還是色調、`.ply` 與 blocks 匯出能不能直接用，都沒查。
-- 檔案大小是照現有 GLB 每三角約 31 B 推的估計。
-- 手機效能沒量。
+- §1～§5 的數字取自 TreeGen 的文件與 README（12-15）；§6 是 12-17 實際匯出、烘焙、在引擎裡拍的。
+- 手機效能與 iPhone 實機外觀沒量；ios:sim 只證明不崩。
+- 導播特寫（樹約 300 px）沒拍；換地形後那棵樹晚載入會不會看到它突然冒出來，沒拍。
