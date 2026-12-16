@@ -154,6 +154,28 @@ describe('S4 島緣佈景', () => {
         for (const shape of shapes) expect(shape.baked).toBe(true);
     });
 
+    it('換場長出等模型到齊：有一塊還沒載完時全部高度 0，到齊那一刻才從 0 開始長', () => {
+        const setDress = new SetDress('');
+        let loaded = false;
+        const ready = (shape: { baked?: boolean }): boolean => loaded || shape.baked !== true;
+        const grown = (extras: readonly { height: number; shape: { baked?: boolean } }[]): number[] => extras.filter((x) => x.shape.baked).map((x) => x.height);
+        const map = desertMap(1);
+        const first = setDress.sync('FOREST', map, CONFIG, 'BACK_SIDE', 0, ready);
+        expect(grown(first).length).toBeGreaterThan(0);
+        // 等的時候長出的塊都是 0、之後也一直是 0（落瀑的沙條每幀在動、不歸長出管，不看）
+        const waitingAt = first.map((x) => x.height);
+        expect(waitingAt.filter((h) => h === 0).length).toBeGreaterThan(grown(first).length);
+        // 樹還沒到：過了好幾個長出時間，所有長出的塊（含已載好的）都還是 0
+        expect(setDress.sync('FOREST', map, CONFIG, 'BACK_SIDE', R3D_SETDRESS.GROW_S * 3, ready)).toBe(first);
+        first.forEach((x, i) => { if (waitingAt[i] === 0) expect(x.height, x.shape.file).toBe(0); });
+        expect(grown(first).every((h) => h === 0)).toBe(true);
+        loaded = true;
+        expect(setDress.sync('FOREST', map, CONFIG, 'BACK_SIDE', 10, ready)).toBe(first);
+        expect(grown(first).every((h) => h === 0)).toBe(true);
+        setDress.sync('FOREST', map, CONFIG, 'BACK_SIDE', 10 + R3D_SETDRESS.GROW_S / 2, ready);
+        expect(grown(first).every((h) => h > 0)).toBe(true);
+    });
+
     it('沒登記的地形沒有佈景；?setdress=0 關掉', () => {
         const site = captureSetDressSite(maps[0], CONFIG)!;
         for (const biome of Object.keys(TERRAIN_AMBIENCE) as TerrainAmbienceBiome[]) {

@@ -13,6 +13,9 @@
 // ║  間，暫停時照流），不換陣列、不留跨幀狀態。                ║
 // ║  [ARCH] 換場長出（GROW_S）：重算後每幀把靜態那幾塊的高度與 ║
 // ║  半寬從原大小乘緩出係數，長完就不再改；同一份陣列。        ║
+// ║  長之前等這張圖每一塊的模型都載好或失敗（ready，由組裝層   ║
+// ║  傳 ObstacleLayer.isSettled）：等的時候全部高度 0，不會先到 ║
+// ║  的長完、晚到的（換地形才載的 TreeGen 樹）突然冒出來。     ║
 // ║  [ARCH] 本檔不持有模型、材質或網格：畫在 ObstacleLayer     ║
 // ║  （同一批模型檔、同一支著色器，不加繪製次數）。            ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -23,6 +26,7 @@ import type { TerrainAmbienceBiome } from '../../../../types';
 import type { MapSystem } from '../../../systems/map';
 import type { MapConfig } from '../../../utils';
 import { WorldSpace } from '../../WorldSpace';
+import type { R3dObstacleShape } from '../../../../constants/render3d';
 import type { ObstacleExtra } from '../obstacles/ObstacleLayer';
 import { captureSetDressSite, fallStreak, planSetDress, type FallStreak, type SetDressFall, type SetDressMap, type SetDressPlacement } from './setDressPlan';
 
@@ -37,6 +41,7 @@ const UP = new Vector3(0, 1, 0);
 const ALONG = new Vector3(1, 0, 0);
 const UPRIGHT = new Quaternion();
 const UPSIDE_DOWN = new Quaternion().setFromAxisAngle(ALONG, Math.PI);
+const ALWAYS_READY = (): boolean => true;
 
 export class SetDress {
     private readonly enabled: boolean;
@@ -57,8 +62,11 @@ export class SetDress {
         this.enabled = new URLSearchParams(search).get(R3D_SETDRESS.QUERY_KEY) !== '0';
     }
 
-    /** 這張圖的佈景（地圖重建、換地形、畫面直立橫向互換才重算；其餘回同一份，只更新落瀑的沙條） */
-    public sync(biome: TerrainAmbienceBiome, map: SetDressSource, mapConfig: MapConfig, placement: SetDressPlacement = 'BACK_SIDE', timeSec = 0): readonly ObstacleExtra[] {
+    /**
+     * 這張圖的佈景（地圖重建、換地形、畫面直立橫向互換才重算；其餘回同一份，只更新落瀑的沙條）。
+     * @param ready 這個造形的模型載完了沒（成功或失敗都算；沒載的順手要來）：全部 true 才開始長出
+     */
+    public sync(biome: TerrainAmbienceBiome, map: SetDressSource, mapConfig: MapConfig, placement: SetDressPlacement = 'BACK_SIDE', timeSec = 0, ready: (shape: R3dObstacleShape) => boolean = ALWAYS_READY): readonly ObstacleExtra[] {
         if (!this.enabled) return NONE;
         if (this.map !== map || this.generation !== map.generation || this.biome !== biome || this.placement !== placement) {
             this.map = map;
@@ -68,7 +76,7 @@ export class SetDress {
             this.rebuild(biome, map, mapConfig, placement);
         }
         this.flow(timeSec);
-        this.grow(timeSec);
+        this.grow(timeSec, ready);
         return this.extras;
     }
 
@@ -134,11 +142,13 @@ export class SetDress {
         this.extras = extras;
     }
 
-    /** 換場長出：靜態那幾塊乘緩出係數（落瀑的沙條由 flow 管，不在這裡） */
-    private grow(timeSec: number): void {
+    /** 換場長出：靜態那幾塊乘緩出係數（落瀑的沙條由 flow 管，不在這裡）；模型沒到齊以前停在 0 */
+    private grow(timeSec: number, ready: (shape: R3dObstacleShape) => boolean): void {
         if (Number.isNaN(this.growFrom)) return;
-        if (this.growFrom === null) this.growFrom = timeSec;
-        const k = Math.min(1, Math.max(0, (timeSec - this.growFrom) / R3D_SETDRESS.GROW_S));
+        // 每塊都要問一次（不短路）：沒載的模型在這一幀就一起要來
+        const waiting = this.growFrom === null && this.growing.map((g) => ready(g.shape)).includes(false);
+        if (this.growFrom === null && !waiting) this.growFrom = timeSec;
+        const k = this.growFrom === null ? 0 : Math.min(1, Math.max(0, (timeSec - this.growFrom) / R3D_SETDRESS.GROW_S));
         const e = 1 - (1 - k) ** 3;
         for (const g of this.growing) {
             g.height = g.rest.height * e;
