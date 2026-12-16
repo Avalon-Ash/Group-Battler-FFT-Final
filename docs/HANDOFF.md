@@ -8,6 +8,7 @@
 - **沒有做到一半的工作**：沒有背景工作，也沒有進行中的子工作階段。
 - **剛上線（12-16）**：PLAY 手感線全部各包與嚴格空值檢查（[ADR 0057](adr/0057-strict-null-checks.md)），已合併、push、部署 Cloud Run 與 GitHub Pages。等使用者試玩，見 §2。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
+- **`main` 有沒 push 的提交**：`410aaebe`（合約總管裝 React 型別、修 10 個型別錯誤；使用者曾選「先不推」）與 `97c1066a`（文件）。下次推 `main` 的卡片要寫明會連 `410aaebe` 一起推（推 `main` 會觸發 Pages 部署）。
 - **初始包只剩約 0.1 kB**（389.3／389.4 kB，`tools/check-bundle-budget.mjs`）：下一個動到初始包的包大概會撞線，先找可以延後載入的東西，再談加量測值。
 
 ## 1. 現況
