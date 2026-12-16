@@ -6,7 +6,7 @@
 ## 0. 下一棒從這裡開始
 
 - **TreeGen 島緣地標（12-17，已合併進 `main`，沒 push）**：五個地形的島緣主地標各一棵 TreeGen 樹（離線烘成頂點色、不挖空），障礙物著色器加第三種受光（baked）。經過與後續在 [treegen-eval §6](plans/treegen-eval.md)，待辦在 TODO「TreeGen 地標」。
-- **TreeGen 收尾（12-17 夜，分支 `claude/treegen-followups-b2bb58`，沒合併）**：樹吃投影（影子裡留 55%）、換地形時佈景等模型到齊才一起長、預設鏡頭拍得到主地標（改擺位，不動鏡頭）。lint／test／build／smoke、ios-sim 綠；**perf:fidelity 與 :lit 五地形紅**（perf-ab 過）：2.5D 對齊版的小浮島共用 3D 的地標錨點，地標一移 2.5D 也跟著移。要使用者選「重錄基準（取證）」或「2.5D 留舊擺位」，見 §2。
+- **TreeGen 收尾（12-17 夜，已合併進 `main`，沒 push）**：樹吃投影（影子裡留 55%）、換地形時佈景等模型到齊才一起長、預設鏡頭拍得到主地標（改擺位，不動鏡頭）。lint／test／build／smoke、ios-sim 綠；2.5D 對齊版的小浮島共用 3D 的地標錨點，地標一移 2.5D 也跟著移；使用者 12-17 選「取證重錄」，兩組保真基準已重錄（`7fb927cc`），`perf:guard` 全綠。經過與沒驗證的範圍在 [treegen-eval §6](plans/treegen-eval.md)。
 - **剛上線（12-16）**：PLAY 手感線全部各包與嚴格空值檢查（[ADR 0057](adr/0057-strict-null-checks.md)），已合併、push、部署 Cloud Run 與 GitHub Pages。等使用者試玩，見 §2。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
 - **`main` 有沒 push 的提交**（TreeGen 的文件與合併也在內）：`410aaebe`（合約總管裝 React 型別、修 10 個型別錯誤；使用者曾選「先不推」）與 `97c1066a`（文件）。下次推 `main` 的卡片要寫明會連 `410aaebe` 一起推（推 `main` 會觸發 Pages 部署）。
@@ -46,7 +46,6 @@
 
 ## 2. 等使用者回答
 
-0. **TreeGen 收尾分支**：2.5D 保真要重錄還是讓 2.5D 留舊擺位；之後才問合併與 push（push 會連 `main` 上沒推的提交一起推、觸發 Pages）。
 
 1. **PLAY 試玩**（12-16 版，還沒有回饋）：桌機右鍵下令、左鍵拖鏡頭順不順；手機縮放有沒有記住、擠在一起時點不點得準；走到一半改方向還會不會跳。存過 Quick Cast 的瀏覽器會照舊值。
    - 知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣，而且不跳「舊規則」提示。

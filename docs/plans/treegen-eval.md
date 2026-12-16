@@ -74,7 +74,7 @@ TreeGen 在 12-15 這份評估之後上了 Shader graph（九種風格，Anime �
 
 - §1～§5 的數字取自 TreeGen 的文件與 README（12-15）；§6 是 12-17 實際匯出、烘焙、在引擎裡拍的。
 - 手機效能與 iPhone 實機外觀沒量；ios:sim 只證明不崩。
-- 2.5D：對齊版的島外小浮島（`AlignedIslets`）直接用 `planSetDress` 的錨點，地標擺位一改，2.5D 的地標小島和避開它的那圈小浮島也跟著移，`perf:fidelity` 與 `perf:fidelity:lit` 五個地形場景都變紅（battle_frozen 0 差異；改擺位前的提交 `perf:fidelity` 全綠）。基準與現況並排（筆記資料夾 `fidelity_before_after.jpg`、`fidelity-lit_before_after.jpg`）只看到地標小島與那圈小浮島移位，沒壓到格子、排序沒錯。`perf-ab --assert`（效能護欄）單獨跑過、全過；`ios:sim` 在最後的程式提交上重跑、只有警告。交辦不准重錄基準，等使用者決定重錄或讓 2.5D 留舊擺位。
+- 2.5D：對齊版的島外小浮島（`AlignedIslets`）直接用 `planSetDress` 的錨點，地標擺位一改，2.5D 的地標小島和避開它的那圈小浮島也跟著移，`perf:fidelity` 與 `perf:fidelity:lit` 五個地形場景都變紅（battle_frozen 0 差異；改擺位前的提交 `perf:fidelity` 全綠）。基準與現況並排（筆記資料夾 `fidelity_before_after.jpg`、`fidelity-lit_before_after.jpg`）只看到地標小島與那圈小浮島移位，沒壓到格子、排序沒錯。`perf-ab --assert`（效能護欄）單獨跑過、全過；`ios:sim` 在最後的程式提交上重跑、只有警告。使用者 12-17 選「取證重錄」：兩組五張已重錄（`7fb927cc`，差異只在畫面邊緣的地標小島），重錄後 `perf:guard` 全綠。
 - 換地形的連拍是手動換圖（`RANDOMIZE_MAP`）加上故意延遲樹的載入；展示模式真正的黑幕轉場沒有拍。
 - 單位的影子落在樹上沒有實拍（地標在島外，單位走不到旁邊）；吃投影是用冰晶落下的影子確認的。
 - 擺位只量了 1600×900 與 390×844；更窄的桌機視窗、平板、橫向手機、超寬螢幕沒量。`SIDE_ASPECT` 是固定值，不是讀實際視窗比，所以那些比例下左右或前後哪邊有空可能判錯（審查意見，沒改）。
