@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CameraSystem } from '../engine/presentation/CameraSystem';
-import { DIRECTOR_PARAM } from '../constants';
+import { DIRECTOR_PARAM, SKILL_SLOTS } from '../constants';
 import type { CameraSafeFrame } from '../types';
 import { GameEngine } from '../engine/game';
 import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
@@ -10,6 +10,7 @@ import { isCastTarget, nearestCastTarget } from '../engine/systems/ui/castTarget
 import { buildBattle, emit } from './contracts/simState';
 import { selectHeroBar } from '../engine/systems/ui/views/play';
 import { HexUtils } from '../engine/utils';
+import { skillTeams, targetModeOf } from '../engine/core/SkillQueries';
 import { effectiveViewport } from '../engine/presentation/ViewInsets';
 
 /** 玩家單位的安全框（使用者 2026-12-15）：單位在畫面上不離開框，手動拖鏡頭、縮放、平滑落後都一樣。 */
@@ -136,6 +137,12 @@ describe('PLAY：導播帶安全框、技能鈕連點兩下、技能鈕亮暗', 
 
     it('技能鈕 targetInRange：只能對單位的招，看最近目標在不在射程內', () => {
         const { e, hero } = play();
+        // 普攻沒有技能鈕（使用者 2026-12-16）：主動技槽換上只對敵人的單體招
+        const single = e.skillDB.find((s) => s.tag === 'ACTIVE' && s.role === hero.role && s.team === hero.team && s.range > 0 && targetModeOf(s) === 'UNIT' && skillTeams(s) === 'ENEMY');
+        if (!single) throw new Error('沒有只對敵人的單體主動技');
+        // 射程縮成 1：開局隔著佈陣距離一定打不到，搬到旁邊才打得到
+        e.skillDB.push({ ...single, id: 'test_melee_single', range: 1 });
+        hero.skillIds[SKILL_SLOTS.ACTIVE] = 'test_melee_single';
         const bar = selectHeroBar(e);
         if (!bar) throw new Error('沒有技能列');
         const unitSlots = bar.slots.filter((s) => s.mode === 'UNIT');
@@ -144,7 +151,7 @@ describe('PLAY：導播帶安全框、技能鈕連點兩下、技能鈕亮暗', 
             const expected = s.mode !== 'UNIT' || nearestCastTarget(e, hero, s.slot)?.inRange === true;
             expect(s.targetInRange).toBe(expected);
         }
-        // 只對敵人的單體招（普攻）：開局兩隊隔著佈陣距離打不到，把最近的敵人搬到主角旁邊就亮
+        // 只對敵人的單體招：開局兩隊隔著佈陣距離打不到，把最近的敵人搬到主角旁邊就亮
         const slot = unitSlots.find((s) => s.teams === 'ENEMY');
         if (!slot) throw new Error('沒有只對敵人的單體招');
         expect(slot.targetInRange).toBe(false);

@@ -5,8 +5,8 @@
 const PLAY_PREFS_STORAGE_KEY = 'tactical_play_prefs';
 /** Quick Cast 預設開（ADR 0056，MOBA 式：技能鍵＋滑鼠指向直接放）；只作用於鍵盤快捷鍵 */
 const DEFAULT_QUICK_CAST = true;
-/** 安全框預設畫出來（使用者 2026-12-15 要求畫出 SF 區域；選主角畫面可關） */
-const DEFAULT_SHOW_SAFE_FRAME = true;
+/** 安全框預設不畫（12-15 要求畫出，12-16 試玩後改口：不該顯示）；選主角畫面可開。鏡頭照樣夾在框內 */
+const DEFAULT_SHOW_SAFE_FRAME = false;
 
 /** 觸控裝置（粗指標）：瞄準提示不提鍵盤、選主角不顯示鍵盤用的 Quick Cast 開關。 */
 export const isCoarsePointer = (): boolean =>

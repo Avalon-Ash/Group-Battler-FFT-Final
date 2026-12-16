@@ -14,7 +14,7 @@ import { cn } from '../primitives/cn';
 import { isCoarsePointer, readPlayZoom, readQuickCast, readShowSafeFrame, writePlayZoom } from './playPrefs';
 
 /**
- * PLAY 戰鬥 HUD（P5，docs/plans/play-mode.md；ADR 0026 K3、K4、0056）：主角的四個技能鈕（快捷鍵 1～4）、停止（S）、
+ * PLAY 戰鬥 HUD（P5，docs/plans/play-mode.md；ADR 0026 K3、K4、0056）：主角的技能鈕（普攻沒有按鈕；快捷鍵 1～3 照位置）、停止（S）、
  * 暫停（空白鍵）；主角倒下後改成觀戰（可加速）。按技能：射程 0 的直接放；Quick Cast 開著時鍵盤快捷鍵優先對
  * 游標下施放，沒有合法目標再進入瞄準（SET_AIM）；非 SELF 且未被拒收的槽也可從技能鈕拖到戰場放開施放（拖曳中
  * 透過 playPointerRef.hoverAt 更新預覽，放開由 dropSkill 決定施放／留在瞄準／取消，拖回按鈕取消），與點鈕切換
@@ -31,6 +31,7 @@ export interface PlayHUDProps {
 
 /** 觀戰時的倍率選項（在 UI_SETTINGS.TIME_SCALE 的範圍內） */
 const SPECTATE_SPEEDS: readonly number[] = [UI_SETTINGS.TIME_SCALE.default, 2, 4];
+/** 快捷鍵照技能鈕由左到右的位置（普攻沒有按鈕，使用者 2026-12-16），不照技能槽編號 */
 const SLOT_KEYS: readonly string[] = ['1', '2', '3', '4'];
 /** 技能鈕頂端的對象色帶：和戰場上瞄準時的目標圈同一組顏色（敵紅、友綠），不限對象用主角標記的金色 */
 const TEAM_MARK_COLOR: Readonly<Record<HeroSkillSlotView['teams'], string>> = {
@@ -47,7 +48,7 @@ const CAST_BLOCK_LABEL: Readonly<Record<CastBlockReason, string>> = {
     MANA: PLAY_TEXT.CAST_BLOCK_MANA,
 };
 
-const slotTitle = (s: HeroSkillSlotView): string => `${SKILL_TAG_LABEL[s.tag]}：${s.name}（${SLOT_KEYS[s.slot]}）`;
+const slotTitle = (s: HeroSkillSlotView, pos: number): string => `${SKILL_TAG_LABEL[s.tag]}：${s.name}（${SLOT_KEYS[pos]}）`;
 
 export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef }) => {
     const bar = useView(selectHeroBar);
@@ -193,7 +194,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
             if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
             const idx = SLOT_KEYS.indexOf(e.key);
             if (idx >= 0) {
-                const slot = b.slots.find((s) => s.slot === idx);
+                const slot = b.slots[idx];
                 if (slot) { pressSlot(slot, true); e.preventDefault(); }
             } else if (e.key === 'Escape' && b.aimSlot !== null) {
                 send({ type: 'SET_AIM', aim: null });
@@ -289,14 +290,14 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
 
                     {bar.alive ? (
                         <div className="play-hud-slots">
-                            {bar.slots.map((s) => {
+                            {bar.slots.map((s, pos) => {
                                 const unavailable = s.refusal !== null || (s.block !== null && s.block !== 'COOLDOWN' && s.block !== 'BUSY' && s.block !== 'RECOVERY');
                                 return (
                                     <IconButton
                                         key={s.slot}
                                         data-testid={`play-skill-${s.slot}`}
                                         data-block={s.block ?? 'READY'}
-                                        label={slotTitle(s)}
+                                        label={slotTitle(s, pos)}
                                         size="auto"
                                         variant={bar.aimSlot === s.slot ? 'primary' : 'secondary'}
                                         onPointerDown={(e) => onSlotPointerDown(s, e)}
@@ -313,7 +314,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
                                             <span aria-hidden className="play-slot-cooldown" style={{ height: `${s.cooldownFrac * 100}%` }} />
                                         )}
                                         <span aria-hidden data-testid={`play-skill-mark-${s.slot}`} data-teams={s.teams} className="play-slot-mark" style={{ backgroundColor: TEAM_MARK_COLOR[s.teams] }} />
-                                        <span aria-hidden className="play-slot-key font-mono text-ui-label">{SLOT_KEYS[s.slot]}</span>
+                                        <span aria-hidden className="play-slot-key font-mono text-ui-label">{SLOT_KEYS[pos]}</span>
                                     </IconButton>
                                 );
                             })}

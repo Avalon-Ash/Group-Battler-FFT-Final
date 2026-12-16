@@ -86,7 +86,8 @@ export function selectHeroBar(engine: GameEngine): HeroBarView | null {
     const slots: HeroSkillSlotView[] = [];
     hero.skillIds.forEach((id, slot) => {
         const skill = id ? engine.skillDB.find((s) => s.id === id) : undefined;
-        if (!skill) return;
+        // 普攻不給按鈕：攻擊靠點敵人（ORDER_ATTACK 走過去打）與沒指令時的反擊（使用者 2026-12-16，MOBA 式）
+        if (!skill || skill.tag === 'BASIC') return;
         // 開戰前 skills 還是空的：activationBlock 讀 skills，開戰後才有意義
         const block = engine.battleStarted ? activationBlock(hero, slot) : null;
         const refusal = engine.battleStarted ? playerCastRefusal(hero, slot) : null;

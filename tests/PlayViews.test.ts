@@ -59,8 +59,10 @@ describe('PLAY 的 UI 投影', () => {
             const targeting = queryCastTargeting(e, me, s.slot);
             expect({ mode: s.mode, teams: s.teams }).toEqual({ mode: targeting?.mode, teams: targeting?.teams });
         }
-        const basic = bar.slots.find((s) => s.tag === 'BASIC');
-        if (!basic) throw new Error('沒有普攻');
+        // 普攻不給按鈕（使用者 2026-12-16）：技能列沒有它，瞄準直接用主角的普攻槽
+        expect(bar.slots.some((s) => s.tag === 'BASIC')).toBe(false);
+        const basic = { slot: me.skills.findIndex((s) => s?.tag === 'BASIC') };
+        if (basic.slot < 0) throw new Error('沒有普攻');
         e.bus.emit('UI_COMMAND', { type: 'SET_AIM', aim: { agentId: bar.heroId, slot: basic.slot } });
         expect(selectHeroBar(e)?.aimSlot).toBe(basic.slot);
         const hero = e.agents.find((a) => a.id === bar.heroId);

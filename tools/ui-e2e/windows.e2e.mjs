@@ -1812,9 +1812,22 @@ const playLayoutIssues = (page, root) => page.evaluate((rootSel) => {
 const K3_DRAG_PX = 60;
 const K3_DRAG_STEPS = 6;
 const K3_SETTLE_MS = 150;
-/** 瞄準與 Quick Cast 用普攻槽（SKILL_SLOTS.BASIC＝第 2 槽，鍵 3）：普攻不會因冷卻或魔力被拒收（ADR 0026），前面打過也一定按得出來 */
-const K3_AIM_KEY = '3';
-const K3_AIM_SLOT = 2;
+/** 瞄準與 Quick Cast 用主動技槽（SKILL_SLOTS.ACTIVE＝第 1 槽，技能列第 2 顆、鍵 2）：普攻 12-16 起沒有按鈕（使用者：普攻自動打）。
+ *  主動技是隨機抽的，按之前換成主角職業的單體主動技（只能點單位，游標下沒有目標就進瞄準），並把冷卻、魔力補滿（只測輸入對應，不測冷卻與魔力） */
+const K3_AIM_KEY = '2';
+const K3_AIM_SLOT = 1;
+/** 改完局面後等 HUD 的投影輪詢（UI_SETTINGS.SNAPSHOT_HZ）更新再按 */
+const K3_READY_MS = 250;
+const readyAimSlot = (page) => page.evaluate((slot) => {
+    const e = window.__TACTICAL_ENGINE__;
+    const hero = e.agents.find((a) => a.id === e.matchFlow.playHeroId);
+    if (!hero) return;
+    const skill = e.skillDB.find((s) => s.tag === 'ACTIVE' && s.role === hero.role && s.team === hero.team && s.type === 'SINGLE' && s.range > 0);
+    if (skill && hero.castingSkillIdx !== slot) { hero.skillIds[slot] = skill.id; hero.skills[slot] = skill; }
+    hero.curCDs[slot] = 0;
+    hero.mp = hero.maxMp;
+}, K3_AIM_SLOT).then(() => page.waitForTimeout(K3_READY_MS));
+const pressAimKey = async (page) => { await readyAimSlot(page); await page.keyboard.press(K3_AIM_KEY); };
 const spyUiCommands = (page) => page.evaluate(() => {
     const e = window.__TACTICAL_ENGINE__;
     window.__k3Sent = [];
@@ -2061,7 +2074,7 @@ const runPlayMouseChecks = async (page, tag) => {
     const tq = await playScreenTargets(page);
     const aimAt = tq.ground ?? tc.ground;
     await page.mouse.move(aimAt.x, aimAt.y);
-    await page.keyboard.press(K3_AIM_KEY);
+    await pressAimKey(page);
     await page.waitForTimeout(K3_SETTLE_MS);
     const aimed = await page.evaluate(async () => {
         const { effectiveTimeScale } = await import('/engine/core/FixedStep.ts');
@@ -2087,7 +2100,7 @@ const runPlayMouseChecks = async (page, tag) => {
 
     // 終審 #3：左鍵按著（瞄準普攻、點在空地上不施放）時右鍵點一下，照樣取消瞄準
     await page.mouse.move(aimAt.x, aimAt.y);
-    await page.keyboard.press(K3_AIM_KEY);
+    await pressAimKey(page);
     await page.waitForTimeout(K3_SETTLE_MS);
     const t2 = await playScreenTargets(page);
     const chordAt = t2.ground ?? t.ground;
@@ -2122,7 +2135,7 @@ const runPlayMouseChecks = async (page, tag) => {
         await page.mouse.move(tf.foe.x, tf.foe.y);
         await page.waitForTimeout(K3_SETTLE_MS);
         await takeSent(page);
-        await page.keyboard.press(K3_AIM_KEY);
+        await pressAimKey(page);
         await page.waitForTimeout(K3_SETTLE_MS);
         const sent = await takeSent(page);
         const aim = await page.evaluate(() => window.__TACTICAL_ENGINE__.state.aim);
@@ -2160,7 +2173,7 @@ const runPlayQuickCastCheck = async (page, tag) => {
     await page.mouse.move(t.foe.x, t.foe.y);
     await page.waitForTimeout(K3_SETTLE_MS);
     await takeSent(page);
-    await page.keyboard.press(K3_AIM_KEY);
+    await pressAimKey(page);
     await page.waitForTimeout(K3_SETTLE_MS);
     const sent = await takeSent(page);
     const aim = await page.evaluate(() => window.__TACTICAL_ENGINE__.state.aim);
@@ -2334,6 +2347,7 @@ const runPlayTouchChecks = async (page, tag) => {
         pinch.some((c) => c.type === 'CAMERA_ZOOM') && orders(pinch).length === 0, JSON.stringify(pinch));
 
     // 技能鈕拖到敵人放開：拖曳中瞄準該槽，放開對它施放並結束瞄準（鏡頭動過，重找目標）
+    await readyAimSlot(page);
     const box = await page.locator(`[data-testid="play-skill-${K3_AIM_SLOT}"]`).boundingBox();
     const b = box ? { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 0 } : null;
     const t2 = await playTargetsFor(page, 'foe');
@@ -2370,6 +2384,7 @@ const runPlayTouchChecks = async (page, tag) => {
 
     if (b) {
         // 拖出去再拖回按鈕放開：取消（不施放、不留在瞄準，放開時也不能被 click 再開一次瞄準）
+        await readyAimSlot(page);
         const up = { x: b.x, y: b.y - K4_BUTTON_LIFT_PX, id: 0 };
         await touchSend(cdp, 'touchStart', [b]);
         await touchMoveAll(cdp, [b], [up]);
@@ -2454,15 +2469,16 @@ const runPlaySuite = async () => {
         ok(`PLAY ${tag}: HUD fits inside the viewport, no clipped skill labels`, !!hudBox && hudIssues.length === 0, hudIssues.slice(0, 4).join(' | '));
         ok(`PLAY ${tag}: HUD takes at most ${PLAY_HUD_MAX_HEIGHT_SHARE * 100}% of the height`, !!hudBox && hudBox.height <= viewport.height * PLAY_HUD_MAX_HEIGHT_SHARE, JSON.stringify(hudBox));
         const skillIcons = await page.locator('[data-testid^="play-skill-icon-"]').count();
-        ok(`PLAY ${tag}: skill buttons show the skill icons`, skillIcons === 4, String(skillIcons));
+        ok(`PLAY ${tag}: skill buttons show the skill icons (no basic-attack button)`, skillIcons === 3, String(skillIcons));
         const shortLabels = await page.locator(`[data-testid^="play-skill-label-"]`).allInnerTexts();
-        ok(`PLAY ${tag}: skill buttons carry distinct 2-character labels`, shortLabels.length === 4 && new Set(shortLabels).size === 4 && shortLabels.every((t) => [...t.trim()].length === 2), JSON.stringify(shortLabels));
+        ok(`PLAY ${tag}: skill buttons carry distinct 2-character labels`, shortLabels.length === 3 && new Set(shortLabels).size === 3 && shortLabels.every((t) => [...t.trim()].length === 2), JSON.stringify(shortLabels));
         // K4 觸控緊接在 HUD 出現後做：越晚做主角越可能已經倒下（倒下就沒有技能鈕、點地面也不下令）
         if (touch) await runPlayTouchChecks(page, tag);
 
-        await page.click('[data-testid="play-skill-2"]');
+        await readyAimSlot(page);
+        await page.click(`[data-testid="play-skill-${K3_AIM_SLOT}"]`);
         const aim = await page.evaluate(() => window.__TACTICAL_ENGINE__.state.aim);
-        ok(`PLAY ${tag}: pressing a skill starts aiming`, aim?.slot === 2 && await page.locator('[data-testid="play-aim-hint"]').waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false), JSON.stringify(aim));
+        ok(`PLAY ${tag}: pressing a skill starts aiming`, aim?.slot === K3_AIM_SLOT && await page.locator('[data-testid="play-aim-hint"]').waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false), JSON.stringify(aim));
         const hint = await page.locator('[data-testid="play-aim-hint"]').innerText();
         ok(`PLAY ${tag}: the aim hint names the skill and only mentions keys on desktop`, hint.length > 0 && /Esc/.test(hint) === !touch, hint);
         const aimIssues = await playLayoutIssues(page, '[data-testid="play-hud"]');
@@ -2475,12 +2491,13 @@ const runPlaySuite = async () => {
         const togglePause = () => (touch ? page.click('[data-testid="play-pause-btn"]') : page.keyboard.press(' '));
         await togglePause();
         await page.waitForTimeout(K3_SETTLE_MS);
-        await page.click('[data-testid="play-skill-2"]');
+        await readyAimSlot(page);
+        await page.click(`[data-testid="play-skill-${K3_AIM_SLOT}"]`);
         const aimTargets = await playTargetsFor(page, 'foe');
         const foe = aimTargets.foe;
         if (foe) {
             // 前面的 K4 技能鈕拖曳也會送同一槽的 ORDER_CAST：比點擊前後的筆數，只算這次點擊送出的
-            const castCount = () => page.evaluate(() => { const e = window.__TACTICAL_ENGINE__; return e.commands.log.filter((r) => r.cmd.type === 'ORDER_CAST' && r.cmd.agentId === e.matchFlow.playHeroId && r.cmd.slot === 2).length; });
+            const castCount = () => page.evaluate((slot) => { const e = window.__TACTICAL_ENGINE__; return e.commands.log.filter((r) => r.cmd.type === 'ORDER_CAST' && r.cmd.agentId === e.matchFlow.playHeroId && r.cmd.slot === slot).length; }, K3_AIM_SLOT);
             const castsBefore = await castCount();
             await page.mouse.click(foe.x, foe.y);
             await page.waitForTimeout(K3_SETTLE_MS);
