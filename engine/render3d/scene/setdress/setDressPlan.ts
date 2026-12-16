@@ -9,8 +9,12 @@
 // ║  WorldSpace.groundOfHex，換成場景位置只經                  ║
 // ║  WorldSpace.fromUnprojected；本檔不自己換算。              ║
 // ║  [ARCH] 每一塊照畫面的左右、前後擺，不跟島緣轉。          ║
-// ║  [ARCH] 不占格：錨點在島後緣一側的邊中點往外 GAP_PX，所有  ║
-// ║  塊的地面點最近的格都不在開局的格集合裡。                  ║
+// ║  [ARCH] 不占格：錨點在島外 GAP_PX，所有塊的地面點最近的格  ║
+// ║  都不在開局的格集合裡。橫向畫面照預設取景哪裡有空挑：島的  ║
+// ║  取景長寬比（同 GAME_CAMERA_FIT 的填充）比 SIDE_ASPECT 窄 ║
+// ║  ＝左右有空，放在最側那一格外、前後在後排與島心之間       ║
+// ║  （DEPTH）；否則＝上方有空，放在後緣一側的島邊上（從側角   ║
+// ║  算 ALONG）往外。                                          ║
 // ║  [ARCH] 直立畫面（placement＝BACK_BEHIND，ADR 0047）：島   ║
 // ║  比畫面寬、兩側在畫面外，錨點改到後排的正後方（離島心     ║
 // ║  BEHIND.ASIDE_PX、後排往後 BEHIND.GAP_PX）。               ║
@@ -24,6 +28,7 @@
 // ║  [ARCH] 外觀層不碰模擬：亂數只用座標雜湊（floatXorHash2）。║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { GAME_CAMERA_FIT, HEX_SIZE } from '../../../../constants';
 import { R3D_SETDRESS, type R3dSetDressFall, type R3dSetDressLandmark, type R3dSetDressPiece } from '../../../../constants/render3d';
 import type { TerrainAmbienceBiome } from '../../../../types';
 import { floatXorHash2 } from '../../../math/hash';
@@ -52,6 +57,8 @@ export interface SetDressSite {
     topHeightPx: number;
     /** 0～1：放左後還是右後 */
     side: number;
+    /** 預設取景框住的範圍的寬 ÷ 高（螢幕像素；格心與地面高度，加上 GAME_CAMERA_FIT.PAD_HEXES 的填充，同 useGameCamera.centerCamera） */
+    fitAspect: number;
 }
 
 /** 一個佈景物的位置：地面點（未投影）、地面高度 */
@@ -128,6 +135,8 @@ export function captureSetDressSite(map: SetDressMap, mapConfig: MapConfig): Set
     let backRight: { x: number; y: number } | null = null;
     let left: { x: number; y: number } | null = null;
     let right: { x: number; y: number } | null = null;
+    let screenTop = Infinity;
+    let screenBottom = -Infinity;
     for (const key of map.mapKeys) {
         const hex = HexUtils.parseKey(key);
         const at = WorldSpace.groundOfHex(hex.q, hex.r, mapConfig);
@@ -135,7 +144,11 @@ export function captureSetDressSite(map: SetDressMap, mapConfig: MapConfig): Set
         count++;
         sumX += at.x;
         sumY += at.y;
-        top = Math.max(top, map.getHeightByKey(key));
+        const height = map.getHeightByKey(key);
+        top = Math.max(top, height);
+        const screenY = WorldSpace.screenYOfUnprojected(at.y, height);
+        screenTop = Math.min(screenTop, screenY);
+        screenBottom = Math.max(screenBottom, screenY);
         // 後緣那一排（y 最小）的兩端；最左、最右那一排裡最靠後的
         if (!backLeft || at.y < backLeft.y || (at.y === backLeft.y && at.x < backLeft.x)) backLeft = at;
         if (!backRight || at.y < backRight.y || (at.y === backRight.y && at.x > backRight.x)) backRight = at;
@@ -155,6 +168,7 @@ export function captureSetDressSite(map: SetDressMap, mapConfig: MapConfig): Set
         digestB += Math.floor(floatXorHash2(hex.r, hex.q, R3D_SETDRESS.SIDE_SEED) * DIGEST_RANGE);
     }
     const centre = { x: sumX / count, y: sumY / count };
+    const pad = HEX_SIZE * GAME_CAMERA_FIT.PAD_HEXES;
     return {
         backLeft, backRight, left, right,
         centre,
@@ -163,6 +177,7 @@ export function captureSetDressSite(map: SetDressMap, mapConfig: MapConfig): Set
         digestB,
         topHeightPx: top,
         side: floatXorHash2(digestA, digestB, R3D_SETDRESS.SIDE_SEED),
+        fitAspect: (right.x - left.x + pad) / (screenBottom - screenTop + pad),
     };
 }
 
@@ -171,8 +186,10 @@ export function planSetDress(biome: TerrainAmbienceBiome, site: SetDressSite, pl
     const landmark = R3D_SETDRESS.LANDMARKS[biome];
     if (!landmark) return EMPTY_PLAN;
     const onLeft = site.side < R3D_SETDRESS.SIDE_SPLIT;
-    const level = site.topHeightPx * landmark.LEVEL;
-    const main = place(landmark, placement === 'BACK_BEHIND' ? behindAnchor(site, onLeft, level) : backSideAnchor(site, onLeft, level), onLeft);
+    const level = site.topHeightPx * landmark.LEVEL * (placement === 'BACK_BEHIND' ? 1 : R3D_SETDRESS.SIDE_LEVEL);
+    const anchor = placement === 'BACK_BEHIND' ? behindAnchor(site, onLeft, level)
+        : site.fitAspect < R3D_SETDRESS.SIDE_ASPECT ? sideAnchor(site, onLeft, level) : backSideAnchor(site, onLeft, level);
+    const main = place(landmark, anchor, onLeft);
     return landmark.islets ? withRing(main, landmark.islets, site) : main;
 }
 
@@ -223,13 +240,24 @@ function behindAnchor(site: SetDressSite, onLeft: boolean, heightPx: number): Se
     };
 }
 
-/** 橫向畫面：島後緣一側的島邊中點往外 */
+/** 橫向、左右有空（島的取景比畫面窄）：最側那一格再往外 GAP_PX，前後落在後排與島心之間（DEPTH） */
+function sideAnchor(site: SetDressSite, onLeft: boolean, heightPx: number): SetDressAnchor {
+    const side = onLeft ? site.left : site.right;
+    return {
+        role: 'LANDMARK',
+        x: side.x + (onLeft ? -R3D_SETDRESS.GAP_PX : R3D_SETDRESS.GAP_PX),
+        y: site.backLeft.y + (site.centre.y - site.backLeft.y) * R3D_SETDRESS.DEPTH,
+        heightPx,
+    };
+}
+
+/** 橫向、上方有空（島的取景比畫面寬）：島後緣一側的島邊上、從側角算 ALONG 的那一點往外 */
 function backSideAnchor(site: SetDressSite, onLeft: boolean, heightPx: number): SetDressAnchor {
     const corner = onLeft ? site.left : site.right;
     const back = onLeft ? site.backLeft : site.backRight;
-    // 後緣那一側的島邊：從最側邊的格到後排的端點；地標在它的中點往外
-    const midX = (corner.x + back.x) / 2;
-    const midY = (corner.y + back.y) / 2;
+    // 後緣那一側的島邊：從最側邊的格到後排的端點；越靠側角在畫面上越低（上緣常被預設取景切掉）
+    const midX = corner.x + (back.x - corner.x) * R3D_SETDRESS.ALONG;
+    const midY = corner.y + (back.y - corner.y) * R3D_SETDRESS.ALONG;
     let alongX = back.x - corner.x;
     let alongY = back.y - corner.y;
     const length = Math.hypot(alongX, alongY) || 1;

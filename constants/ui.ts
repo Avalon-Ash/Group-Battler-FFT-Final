@@ -285,4 +285,6 @@ export const GAME_CAMERA_FIT = {
     MIN_ZOOM: 0.7,
     /** 鏡頭適配縮放上限（倍） */
     MAX_ZOOM: 1.3,
+    /** 適配時格子範圍外圍的填充（HEX_SIZE 的倍數，寬高各加這麼多；島緣佈景 setDressPlan 也照它判斷哪一軸有空） */
+    PAD_HEXES: 3,
 } as const;

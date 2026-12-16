@@ -40,8 +40,10 @@
 // ║  [ARCH] 受光三態（每頂點 cel 屬性，CEL_MODE）：照常、兩階 ║
 // ║  受光（造形標 cel）、明暗已烘在頂點色（造形標 baked：     ║
 // ║  TreeGen 樹，直射光＝底色×主光色×BAKED_LIGHT，不看法線）；║
-// ║  baked 的佈景模型在 preload 一起要來。仍是一支著色器。    ║
-// ║  baked 不吃投影（直射光整個換掉，不乘陰影項）；會投影。   ║
+// ║  開局地形的 baked 佈景模型在 preload 一起要來；換地形時由 ║
+// ║  SetDress 經 isSettled 在換圖那一幀要，載完才一起長出。   ║
+// ║  baked 的直射光乘主光的陰影項（吃投影，影子裡留            ║
+// ║  BAKED_SHADOW），也會投影。                                ║
 // ║  脈動照舊精靈 OBSTACLE_SPRITE.ANIM（glow 類的週期與振幅， ║
 // ║  每頂點屬性 glowPulse），時鐘 setTime（戰鬥時間）。        ║
 // ║  [ARCH] 額外的 instance（setExtras；S4 島緣佈景 SetDress   ║
@@ -235,6 +237,10 @@ totalEmissiveRadiance += diffuseColor.rgb * vObstacleGlow * ${f(R3D_OBSTACLE.GLO
 if (vObstacleCel > ${f(CEL_MODE.CEL + 0.5)}) {
     vec3 bakedKey = directionalLights[0].color;
     bakedKey = mix(vec3(dot(bakedKey, vec3(${R3D_LUMA_709.map(f).join(', ')}))), bakedKey, ${f(R3D_OBSTACLE.BAKED_HUE)});
+    // 投影：和 lights_fragment_begin 對第 0 盞同一條（投影的平行光排在最前面，所以第 0 盞就是主光）
+    #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+    bakedKey *= receiveShadow ? mix(${f(R3D_OBSTACLE.BAKED_SHADOW)}, 1.0, getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0])) : 1.0;
+    #endif
     reflectedLight.directDiffuse = BRDF_Lambert(diffuseColor.rgb) * bakedKey * ${f(R3D_OBSTACLE.BAKED_LIGHT)};
 } else if (vObstacleCel > ${f(CEL_MODE.PLAIN + 0.5)}) {
     float celLit = smoothstep(-${f(cel.SOFT)}, ${f(cel.SOFT)}, dot(normal, directionalLights[0].direction) - ${f(cel.THRESHOLD)});
@@ -273,6 +279,8 @@ export class ObstacleLayer {
     private readonly requested = new Map<string, Promise<void>>();
     private ledgerBytes = 0;
     private readonly failed = new Set<string>();
+    /** 載入結束（成功或失敗）的模型鍵（modelKey） */
+    private readonly settled = new Set<string>();
     /** 問過（已開始載）的障礙物種類、模型全部載好的種類 */
     private readonly askedTypes = new Set<string>();
     private readonly readyTypes = new Set<string>();
@@ -312,6 +320,13 @@ export class ObstacleLayer {
         return false;
     };
 
+    /** 這個造形的模型載完了沒（成功或失敗都算）；沒要過的順手要來。關著時一律 true（不會有模型） */
+    public readonly isSettled = (shape: R3dObstacleShape): boolean => {
+        if (!this.enabled) return true;
+        this.request(shape);
+        return this.settled.has(modelKey(shape));
+    };
+
     /** 這一幀之後要多畫的額外 instance（島緣佈景）；模型還沒載的會先要來，載好才畫 */
     public setExtras(extras: readonly ObstacleExtra[]): void {
         this.extras = extras;
@@ -327,8 +342,7 @@ export class ObstacleLayer {
     public preload(biome?: TerrainAmbienceBiome): Promise<void>[] {
         if (!this.enabled) return [];
         for (const type of Object.keys(R3D_OBSTACLE.MODELS)) this.handles(type);
-        // baked 的地標（TreeGen 樹，一棵約 1 MB）只要開局這個地形的：否則畫到才載，錯過換場長出、晚冒出來
-        // shortcut: 換到別的地形時那棵樹是畫到才載（可能晚冒出來），要緊再在換場開始時預先要
+        // baked 的地標（TreeGen 樹，一棵約 1 MB）只要開局這個地形的；換地形時 SetDress 在換圖那一幀要、載完才長出
         const landmark = biome ? R3D_SETDRESS.LANDMARKS[biome] : undefined;
         for (const p of landmark?.pieces ?? []) if (p.baked) this.request({ file: p.file, heightPx: p.h, color: p.color, paint: p.paint, baked: true });
         return [...this.requested.values()];
@@ -372,11 +386,13 @@ export class ObstacleLayer {
                 `${import.meta.env.BASE_URL}${R3D_OBSTACLE.DIR}${file}`,
                 (gltf) => {
                     this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1, celModeOf(shape), PULSE_BY_FILE.get(file));
+                    this.settled.add(key);
                     resolve();
                 },
                 undefined,
                 (err) => {
                     this.fail(file, String(err));
+                    this.settled.add(key);
                     resolve();
                 },
             );
