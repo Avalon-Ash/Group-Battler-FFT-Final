@@ -10,6 +10,7 @@ import { captureSetDressSite, fallStreak, planSetDress, type SetDressMap } from 
 import { planMap } from '../engine/systems/map/recipes/planMap';
 import { HexUtils, type MapConfig } from '../engine/utils';
 import { TERRAIN_AMBIENCE } from '../data/vfx/terrainAmbience';
+import { GAME_APP_PARAM } from '../constants/ui';
 import type { TerrainAmbienceBiome } from '../types';
 
 const SEEDS = 60;
@@ -212,5 +213,31 @@ describe('S4 島緣佈景', () => {
             expect(planSetDress(biome, site).placed).toHaveLength(0);
         }
         expect(new SetDress('?setdress=0').sync(BIOME, desertMap(1), CONFIG)).toHaveLength(0);
+    });
+    it('展示模式的每種地圖大小與佈局：每個地形的佈景都在格外，離最近的格心超過外接圓半徑（守 GAP_PX 的下限）', () => {
+        const { SHOWCASE_MIN_W: minW, SHOWCASE_MIN_H: minH, SHOWCASE_SIZE_RANGE: range } = GAME_APP_PARAM;
+        for (const biome of Object.keys(R3D_SETDRESS.LANDMARKS) as TerrainAmbienceBiome[]) {
+            for (let w = minW; w < minW + range; w++) for (let h = minH; h < minH + range; h++) for (const layout of ['POINTY', 'FLAT'] as const) {
+                const config: MapConfig = { w, h, offsetX: 0, offsetY: 0, layout };
+                // 半徑照 MapGenerator.rebuild
+                const plan = planMap({ recipe: 'BOWL', radius: Math.floor(Math.max(w, h) / 2) + 1, mapConfig: config, biome, rand: createRandomStream(w * h) });
+                const mapKeys = new Set(plan.tiers.keys());
+                const site = captureSetDressSite({
+                    mapKeys, roads: new Set(plan.roads),
+                    obstacles: new Map([...plan.obstacles].map((key) => [key, 'ANY'])),
+                    getHeightByKey: (key) => (plan.tiers.get(key) ?? 0) * BLOCK_HEIGHT,
+                }, config)!;
+                const centres = [...mapKeys].map((key) => {
+                    const hex = HexUtils.parseKey(key);
+                    const p = HexUtils.toPx(hex.q, hex.r, config);
+                    return { x: p.x, y: p.y / ISO_SCALE_Y };
+                });
+                for (const fitAspect of [site.fitAspect, R3D_SETDRESS.SIDE_ASPECT - 0.5, R3D_SETDRESS.SIDE_ASPECT + 0.5]) {
+                    for (const item of planSetDress(biome, { ...site, fitAspect }).placed) {
+                        expect(Math.min(...centres.map((c) => Math.hypot(item.x - c.x, item.y - c.y))), `${biome} ${w}x${h} ${layout}`).toBeGreaterThan(HEX_SIZE);
+                    }
+                }
+            }
+        }
     });
 });
