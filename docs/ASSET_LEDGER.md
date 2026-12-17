@@ -9,14 +9,14 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 
 | Relative Path | Cue ID | Source Pack | Author | Source URL | License | Attribution Required | Added Date | SFX Kit id | Source SHA-256 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `assets/audio/sfx/hit_light_1.ogg` | HIT_LIGHT | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_light_2.ogg` | HIT_LIGHT | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_light_3.ogg` | HIT_LIGHT | RPG Audio (50 RPG SFX) | Kenney | https://kenney.nl/assets/rpg-audio | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_light_4.ogg` | HIT_LIGHT | RPG Audio (50 RPG SFX) | Kenney | https://kenney.nl/assets/rpg-audio | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_heavy_1.ogg` | HIT_HEAVY | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_heavy_2.ogg` | HIT_HEAVY | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_heavy_3.ogg` | HIT_HEAVY | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_heavy_4.ogg` | HIT_HEAVY | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/hit_light_1.ogg` | HIT_LIGHT | Impact Sounds（經 untamedpixels「150 Combat Sound Effects」合集）：impact_punch_medium_000_48kHz_16bit_0.36s_bd322da3_s02.wav（去頭靜音） | Kenney | https://kenney.nl/assets/impact-sounds | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 516eabdbbc1b78d67677f5a4c067996ddf7465e3b31b9e64f0653d4d7f29f6c4 |
+| `assets/audio/sfx/hit_light_2.ogg` | HIT_LIGHT | Impact Sounds（經 untamedpixels「150 Combat Sound Effects」合集）：impact_punch_medium_001_48kHz_16bit_0.35s_bfeb7339_s02.wav（去頭靜音） | Kenney | https://kenney.nl/assets/impact-sounds | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 9eb96944a2db0e23328ec62624aad89ea66ba4c0100dea62a8c7374ceca7325a |
+| `assets/audio/sfx/hit_light_3.ogg` | HIT_LIGHT | Impact Sounds（經 untamedpixels「150 Combat Sound Effects」合集）：impact_punch_medium_003_48kHz_16bit_0.36s_a434f34d_s02.wav（去頭靜音） | Kenney | https://kenney.nl/assets/impact-sounds | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | fc94581c54840005f92f28366406544d6ce78e2a64738ac5b071308b78cfbef1 |
+| `assets/audio/sfx/hit_light_4.ogg` | HIT_LIGHT | Impact Sounds（經 untamedpixels「150 Combat Sound Effects」合集）：impact_punch_medium_004_48kHz_16bit_0.44s_0fa50bbe_s02.wav（去頭靜音） | Kenney | https://kenney.nl/assets/impact-sounds | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 99327f3a04ad9e9c221835a9171236dff2dd0d3fc750fa0fbe082a3efaf4700c |
+| `assets/audio/sfx/hit_heavy_1.ogg` | HIT_HEAVY | Impact Sounds（經 untamedpixels「150 Combat Sound Effects」合集）：impact_punch_heavy_001_48kHz_16bit_0.54s_fb104b0a_s02.wav（去頭靜音） | Kenney | https://kenney.nl/assets/impact-sounds | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 570a919f5f1f0202e0e9458f2e57dac027ffa136c4bb1945c0fb0f335695f04a |
+| `assets/audio/sfx/hit_heavy_2.ogg` | HIT_HEAVY | Impact Sounds（經 untamedpixels「150 Combat Sound Effects」合集）：impact_punch_heavy_002_48kHz_16bit_0.46s_565485a1_s02.wav（去頭靜音） | Kenney | https://kenney.nl/assets/impact-sounds | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 61a0e015e236d56cc37c6bc490abe21a12e278dcaf745eb2a5ad0b37f2792413 |
+| `assets/audio/sfx/hit_heavy_3.ogg` | HIT_HEAVY | Impact Sounds（經 untamedpixels「150 Combat Sound Effects」合集）：impact_punch_heavy_003_48kHz_16bit_0.47s_2546df80_s02.wav（去頭靜音） | Kenney | https://kenney.nl/assets/impact-sounds | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 0e05fc9b523b83a1287adb973287eb3f0d2f84e310fe68a5a7c3a504a709ba6d |
+| `assets/audio/sfx/hit_heavy_4.ogg` | HIT_HEAVY | Impact Sounds（經 untamedpixels「150 Combat Sound Effects」合集）：impact_punch_heavy_004_48kHz_16bit_0.54s_b437d453_s02.wav（去頭靜音） | Kenney | https://kenney.nl/assets/impact-sounds | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 18ff4dd84da090a586be22511a6495fc3919521a7482116de615a787c0783778 |
 | `assets/audio/sfx/slash_1.ogg` | SLASH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
 | `assets/audio/sfx/slash_2.ogg` | SLASH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
 | `assets/audio/sfx/slash_3.ogg` | SLASH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
@@ -27,15 +27,15 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 | `assets/audio/sfx/spell_cast_1.ogg` | SPELL_CAST | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
 | `assets/audio/sfx/spell_cast_2.ogg` | SPELL_CAST | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
 | `assets/audio/sfx/spell_cast_3.ogg` | SPELL_CAST | RPG Audio (50 RPG SFX) | Kenney | https://kenney.nl/assets/rpg-audio | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_fire_1.ogg` | MAGIC_FIRE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_fire_2.ogg` | MAGIC_FIRE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_fire_3.ogg` | MAGIC_FIRE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_ice_1.ogg` | MAGIC_ICE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_ice_2.ogg` | MAGIC_ICE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_ice_3.ogg` | MAGIC_ICE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_heal_1.ogg` | MAGIC_HEAL | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_heal_2.ogg` | MAGIC_HEAL | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_heal_3.ogg` | MAGIC_HEAL | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/magic_fire_1.ogg` | MAGIC_FIRE | Basic Spell Impacts：Fire Spell Impact 3.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 5d54547593efd13eeda5ca237118774117591769ebc3421f0f06f9755b7b514d |
+| `assets/audio/sfx/magic_fire_2.ogg` | MAGIC_FIRE | Basic Spell Impacts：Fire Spell Impact 4.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 76c83a8a62b5250169a46a88288ceaf98879e50fceb5a2475b328ffd79de9c11 |
+| `assets/audio/sfx/magic_fire_3.ogg` | MAGIC_FIRE | Basic Spell Impacts：Fire Spell Impact 5.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 3ccc4743cdcfc8b7c1bd500472ebb1567e40b9bedb37ac99df25924fed45046d |
+| `assets/audio/sfx/magic_ice_1.ogg` | MAGIC_ICE | Basic Spell Impacts：Ice Spell Impact 3.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 735223f61fbc20b45f4b2ef9090d45d95c81550258372613e87b3900817e9aa8 |
+| `assets/audio/sfx/magic_ice_2.ogg` | MAGIC_ICE | Basic Spell Impacts：Ice Spell Impact 4.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 1895df04d1a67b7781ee02e36642e4b3812b262d245d70cfb49032736a2e2253 |
+| `assets/audio/sfx/magic_ice_3.ogg` | MAGIC_ICE | Basic Spell Impacts：Ice Spell Impact 5.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 2d93547c3ac7c09ee010f9dbc986e57b016d6cee749cabd888e1dd29dc6ba3d6 |
+| `assets/audio/sfx/magic_heal_1.ogg` | MAGIC_HEAL | Healing Spell Impacts：Healing Spell Impact 9.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/healing-spell-impacts | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 54db0e82b3e85cac71963db453b98cf8a05197b24b88b4cf5c7c066b1f009516 |
+| `assets/audio/sfx/magic_heal_2.ogg` | MAGIC_HEAL | Healing Spell Impacts：Healing Spell Impact 10.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/healing-spell-impacts | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 256076c554e8b3818ce9f872a622cb375da094e250f52510a596d93c1f77c3a3 |
+| `assets/audio/sfx/magic_heal_3.ogg` | MAGIC_HEAL | Healing Spell Impacts：Healing Spell Impact 15.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/healing-spell-impacts | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 93910d2b3cd77d82e0dfc19f5a528b9c6d3d521a7d81e7dea1fece15e55b51bc |
 | `assets/audio/sfx/death_1.ogg` | DEATH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
 | `assets/audio/sfx/death_2.ogg` | DEATH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
 | `assets/audio/sfx/death_3.ogg` | DEATH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
@@ -48,9 +48,9 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 | `assets/audio/sfx/rumble_1.ogg` | RUMBLE | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
 | `assets/audio/sfx/rumble_2.ogg` | RUMBLE | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
 | `assets/audio/sfx/rumble_3.ogg` | RUMBLE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/impact_ground_1.ogg` | IMPACT_GROUND | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/impact_ground_2.ogg` | IMPACT_GROUND | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/impact_ground_3.ogg` | IMPACT_GROUND | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/impact_ground_1.ogg` | IMPACT_GROUND | Druid Spell Impacts（經 untamedpixels「150 Combat Sound Effects」合集）：Earth Spell Impact 4_s07.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/druid-spell-impacts | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 5fd2740d8ffac130306955da7b60cc2050a8384189e0a0214c4f72bf8812e364 |
+| `assets/audio/sfx/impact_ground_2.ogg` | IMPACT_GROUND | Druid Spell Impacts（經 untamedpixels「150 Combat Sound Effects」合集）：Earth Spell Impact 3_s07.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/druid-spell-impacts | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | 8a43212531caa902e5924b3219f9ea4a46df1b9b9fca2831ddb122e08d361f48 |
+| `assets/audio/sfx/impact_ground_3.ogg` | IMPACT_GROUND | Druid Spell Impacts（經 untamedpixels「150 Combat Sound Effects」合集）：Earth Spell Impact 1_s07.wav（去頭靜音、裁到 1.6 s、尾 0.4 s 淡出） | lentikula | https://lentikula.itch.io/druid-spell-impacts | CC0 1.0 | No (Public Domain) | 2026-12-18 |  | ee2fd78dee9fca9fbe8261c08faa655f585a8116a14cc934d39ee584949d6915 |
 | `assets/audio/sfx/cc_stun_1.ogg` | CC_STUN | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
 | `assets/audio/sfx/cc_stun_2.ogg` | CC_STUN | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
 | `assets/audio/sfx/cc_stun_3.ogg` | CC_STUN | RPG Audio (50 RPG SFX) | Kenney | https://kenney.nl/assets/rpg-audio | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
@@ -65,6 +65,32 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 | `assets/audio/sfx/victory_1.ogg` | VICTORY | Victory Fanfare Short | cynicmusic | https://opengameart.org/content/victory-fanfare-short | CC0 1.0 | Optional (cynicmusic.com) | 2026-10-12 |  |  |
 | `assets/audio/sfx/defeat_1.ogg` | DEFEAT | Interface Sounds (100 OGG) | Kenney | https://kenney.nl/assets/interface-sounds | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
 | `assets/audio/sfx/defeat_2.ogg` | DEFEAT | Interface Sounds (100 OGG) | Kenney | https://kenney.nl/assets/interface-sounds | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
+
+
+### 12-18 以前的戰鬥音來源（檔名沿用，內容已換）
+
+| Relative Path | Cue ID | Source Pack | Author | Source URL | License | Attribution Required | Added Date | SFX Kit id | Source SHA-256 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `assets/audio/sfx/hit_light_1.ogg` | HIT_LIGHT | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/hit_light_2.ogg` | HIT_LIGHT | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/hit_light_3.ogg` | HIT_LIGHT | RPG Audio (50 RPG SFX) | Kenney | https://kenney.nl/assets/rpg-audio | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
+| `assets/audio/sfx/hit_light_4.ogg` | HIT_LIGHT | RPG Audio (50 RPG SFX) | Kenney | https://kenney.nl/assets/rpg-audio | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
+| `assets/audio/sfx/hit_heavy_1.ogg` | HIT_HEAVY | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/hit_heavy_2.ogg` | HIT_HEAVY | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/hit_heavy_3.ogg` | HIT_HEAVY | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/hit_heavy_4.ogg` | HIT_HEAVY | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/magic_fire_1.ogg` | MAGIC_FIRE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/magic_fire_2.ogg` | MAGIC_FIRE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/magic_fire_3.ogg` | MAGIC_FIRE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/magic_ice_1.ogg` | MAGIC_ICE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/magic_ice_2.ogg` | MAGIC_ICE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/magic_ice_3.ogg` | MAGIC_ICE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/magic_heal_1.ogg` | MAGIC_HEAL | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/magic_heal_2.ogg` | MAGIC_HEAL | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/magic_heal_3.ogg` | MAGIC_HEAL | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/impact_ground_1.ogg` | IMPACT_GROUND | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/impact_ground_2.ogg` | IMPACT_GROUND | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
+| `assets/audio/sfx/impact_ground_3.ogg` | IMPACT_GROUND | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
 
 ---
 

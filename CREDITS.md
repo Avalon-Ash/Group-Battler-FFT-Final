@@ -9,8 +9,18 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
 
 ### Sound Effects (SFX)
 
+- **lentikula**
+  - *Packs*: Basic Spell Impacts, Healing Spell Impacts, Druid Spell Impacts (combat magic since 2026-12-18)
+  - *Source*: [lentikula.itch.io](https://lentikula.itch.io)
+  - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
+
+- **untamedpixels**
+  - *Pack*: 150 Combat Sound Effects (CC0 compilation; source of the Kenney Impact Sounds and Druid Spell Impacts files)
+  - *Source*: [OpenGameArt.org](https://opengameart.org/node/195932)
+  - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
+
 - **Kenney (Kenney.nl)**
-  - *Packs*: RPG Audio (50 RPG Sound Effects), Interface Sounds (100 OGG)
+  - *Packs*: RPG Audio (50 RPG Sound Effects), Interface Sounds (100 OGG), Impact Sounds (hits since 2026-12-18)
   - *Source*: [kenney.nl](https://kenney.nl) / [OpenGameArt.org](https://opengameart.org/users/kenney)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 

@@ -20,7 +20,7 @@
 - 收尾：誰開誰收。工作樹的內容回 `main` 的那一輪拆（先拆 `node_modules` 連結，不加 `--force`）；內容已在 `main` 的分支可以直接刪，還沒合併的先問使用者。幫手不刪資料夾。清之前當下重查分支與工作階段。
 <!-- shared:folders 結束 -->
 <!-- shared:sfx 開始：由 C:\Git\_contracts\tools\sync-shared.mjs 產生，不要手改；正本 C:\Git\_contracts\shared\sfx.md -->
-- 音效來源：介面音用 SFX Kit 1.0.0（CC0）；戰鬥音（命中、揮空、弓、魔法、死亡、出場）留在現有 RPG 音包，Kit 沒有這類音（使用者 2026-12-18，12-17 整包換掉後退回）。本機音源庫 `C:\Git\_ext\sfx-kit`，唯讀；讀不到該路徑的工作階段自行 clone 公開 repo `wyzowl/sfx-kit`。repo 只放用到的音檔（用全域 skill `sfx-kit` 的 `sfx-use` 轉 OGG），執行時不讀音源庫。
+- 音效來源：介面音用 SFX Kit 1.0.0（CC0）；戰鬥音（命中、揮空、弓、魔法、死亡、出場）用 CC0 的 RPG／戰鬥音包（來源記在 `docs/ASSET_LEDGER.md` §1；原始檔在 `C:\Git\_asset_staging\audio_sfx\`），Kit 沒有這類音（使用者 2026-12-18）。本機音源庫 `C:\Git\_ext\sfx-kit`，唯讀；讀不到該路徑的工作階段自行 clone 公開 repo `wyzowl/sfx-kit`。repo 只放用到的音檔（用全域 skill `sfx-kit` 的 `sfx-use` 轉 OGG），執行時不讀音源庫。
 - 派工時把候選 id、`sync.at`、`under_voiceover_db` 寫進派工單。新增音檔要在素材帳記 id、kit 版本、來源 SHA-256、輸出檔名。
 <!-- shared:sfx 結束 -->
 - **改到渲染或生命週期，一定要本機實跑驗證**（`render-verify` skill；最小是 `node tools/ui-e2e/runtime-smoke.mjs`）。lint／test／build 全綠曾經交出凍結的畫面，`docs/METHODOLOGY.md` §4 審查教訓有細節。

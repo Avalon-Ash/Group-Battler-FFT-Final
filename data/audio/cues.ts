@@ -112,7 +112,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/hit_light_4.ogg'
         ],
         bus: 'sfx',
-        gain: 0.65,
+        gain: 0.44, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
         throttleMs: AUDIO.CUE_THROTTLE_MS,
         priority: 4,
         pitchJitter: AUDIO.PITCH_JITTER,
@@ -126,7 +126,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/hit_heavy_4.ogg'
         ],
         bus: 'sfx',
-        gain: 0.85,
+        gain: 0.50, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
         throttleMs: 60,
         priority: 7,
         pitchJitter: AUDIO.PITCH_JITTER,
@@ -179,7 +179,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/magic_fire_3.ogg'
         ],
         bus: 'sfx',
-        gain: 0.95,
+        gain: 0.22, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
         throttleMs: 90,
         priority: 6,
         pitchJitter: AUDIO.PITCH_JITTER,
@@ -192,7 +192,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/magic_ice_3.ogg'
         ],
         bus: 'sfx',
-        gain: 0.80,
+        gain: 0.25, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
         throttleMs: 90,
         priority: 6,
         pitchJitter: AUDIO.PITCH_JITTER,
@@ -205,7 +205,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/magic_heal_3.ogg'
         ],
         bus: 'sfx',
-        gain: 0.80,
+        gain: 0.44, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
         throttleMs: 120,
         priority: 6,
         pitchJitter: AUDIO.PITCH_JITTER,
@@ -270,7 +270,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/impact_ground_3.ogg'
         ],
         bus: 'sfx',
-        gain: 0.80,
+        gain: 0.20, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
         throttleMs: 120,
         priority: 7,
         pitchJitter: AUDIO.PITCH_JITTER,
