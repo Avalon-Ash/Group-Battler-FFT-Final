@@ -9,23 +9,18 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
 
 ### Sound Effects (SFX)
 
-- **SFX Kit 1.0.0**
-  - *Use*: most combat and UI sound effects (since 2026-12-17)
-  - *Source*: [github.com/wyzowl/sfx-kit](https://github.com/wyzowl/sfx-kit)
-  - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
-
 - **Kenney (Kenney.nl)**
-  - *Pack*: Interface Sounds (100 OGG); RPG Audio (50 RPG Sound Effects) was used until 2026-12-17
+  - *Packs*: RPG Audio (50 RPG Sound Effects), Interface Sounds (100 OGG)
   - *Source*: [kenney.nl](https://kenney.nl) / [OpenGameArt.org](https://opengameart.org/users/kenney)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 
 - **rubberduck**
-  - *Pack*: 80 CC0 RPG SFX; 75 CC0 breaking / falling / hit sfx was used until 2026-12-17
+  - *Packs*: 80 CC0 RPG SFX, 75 CC0 breaking / falling / hit sfx
   - *Source*: [OpenGameArt.org](https://opengameart.org/users/rubberduck)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 
 - **artisticdude**
-  - *Pack*: Swishes Sound Pack (13 swish effects from Summoning Wars), used until 2026-12-17
+  - *Pack*: Swishes Sound Pack (13 swish effects from Summoning Wars)
   - *Source*: [OpenGameArt.org](https://opengameart.org/content/swishes-sound-pack)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 

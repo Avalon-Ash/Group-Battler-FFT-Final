@@ -27,13 +27,10 @@ const DIST = join(ROOT, 'dist');
  * 2026-12-16: +400 (measured value, +412 on the limit) for the PLAY feel line, remaining packs: continuing from mid-step on a
  * re-route (MovementSystem, MotionEngine), nearest-body picking (UnitPick), attack ring on hover (tapIntent, tactical),
  * remembered zoom getter. Simulation, input and camera core the entry already owns. Initial measured 389,331 vs 388,874 before.
- * 2026-12-17: +100 (initial) for the SFX Kit swap (user approved): the cue table (data/audio/cues.ts, entry) now lists
- * longer kit file ids and a synthGain per cue, so the synth fallback keeps its old level while the kit files play louder.
- * Initial measured 389,489 vs 389,331 before.
  */
 const MEASURED_ENTRY_GZIP = 257_000;
 /** Same measurement: entry + the vendor chunks index.html preloads (what a first visit downloads before the game starts). */
-const MEASURED_INITIAL_GZIP = 378_200;
+const MEASURED_INITIAL_GZIP = 378_100;
 /** Headroom over the measurement (open-case plan U2: measured value + 3%). Raising it needs a reason in WORKLOG. */
 const HEADROOM = 1.03;
 export const BUDGET = {

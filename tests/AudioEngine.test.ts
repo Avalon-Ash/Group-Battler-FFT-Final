@@ -8,7 +8,6 @@ import {
     peekSharedAudioEngine
 } from '../engine/audio/AudioEngine';
 import { MUSIC_TABLE, type TrackId } from '../data/audio/music';
-import { CUE_TABLE } from '../data/audio/cues';
 import { AudioPRNG, createSynthBuffer, clearSynthCache } from '../engine/audio/Synth';
 
 // Mock Web Audio Context & Nodes
@@ -219,31 +218,6 @@ describe('AudioEngine', () => {
         for (let i = 0; i < 10; i++) await Promise.resolve();
         await new Promise(r => setTimeout(r, 0));
     };
-
-    it('synth fallback plays at synthGain; the loaded file plays at gain', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));
-        const { ctx } = createMockAudioContext();
-        const engine = new AudioEngine({ audioContext: ctx, skipUrlCheck: true, forceMute: false });
-        engine.unlock();
-        const cue = CUE_TABLE.CC_STUN;
-        expect(cue.synthGain).toBeDefined();
-        const voiceGain = (play: () => void) => {
-            const gains = ctx.createGain as ReturnType<typeof vi.fn>;
-            const before = gains.mock.results.length;
-            play();
-            return gains.mock.results.slice(before).map(r => (r.value as { gain: { value: number } }).gain.value).at(-1)!;
-        };
-        // 第一次：檔案還沒載入，播合成後備
-        const synthVol = voiceGain(() => engine.playCue('CC_STUN'));
-        expect(synthVol).toBeGreaterThanOrEqual(cue.synthGain! * (1 - AUDIO.VOLUME_JITTER));
-        expect(synthVol).toBeLessThanOrEqual(cue.synthGain! * (1 + AUDIO.VOLUME_JITTER));
-        await flush();
-        const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 10_000); // 過節流
-        const fileVol = voiceGain(() => engine.playCue('CC_STUN'));
-        nowSpy.mockRestore();
-        expect(fileVol).toBeGreaterThanOrEqual(cue.gain * (1 - AUDIO.VOLUME_JITTER));
-        expect(fileVol).toBeLessThanOrEqual(cue.gain * (1 + AUDIO.VOLUME_JITTER));
-    });
 
     it('plays and crossfades background music (loads files on demand, real file not synth pad)', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));

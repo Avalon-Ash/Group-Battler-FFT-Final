@@ -56,12 +56,9 @@ export interface CueDef {
     gain: number;
     throttleMs?: number;
     priority: number; // 1 (low) - 10 (high)
-    /** 音高隨機幅度；省略用 AUDIO.PITCH_JITTER */
     pitchJitter?: number;
     /** 檔案缺失或尚未載入時的程序化合成後備；省略則該次靜音 */
     synth?: SynthId;
-    /** 播合成後備時的增益（檔案的 gain 是照檔案音量調的，合成音另有自己的音量）；省略用 gain */
-    synthGain?: number;
     /** 檔案只放在本機 LOCAL_AUDIO_DIR（已 gitignore，不進 repo、不部署）：不列入 manifest，缺檔時靜音 */
     localOnly?: true;
     /** 互斥群組：同群組同一時間只播一條；rank 較高的打斷正在播的，相同或較低的丟掉 */
@@ -96,9 +93,6 @@ function killSpreeCue(tier: number): CueDef {
     };
 }
 
-/** SFX Kit 的音檔：sfx-use 轉出的檔名就是 id（見 docs/ASSET_LEDGER.md §1） */
-const kitFiles = (...ids: string[]): string[] => ids.map(id => `assets/audio/sfx/${id}.ogg`);
-
 /**
  * 音訊 Cue 表 SSOT
  */
@@ -111,48 +105,71 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
     KILL_SPREE_6: killSpreeCue(6),
     KILL_SPREE_7: killSpreeCue(7),
     HIT_LIGHT: {
-        files: kitFiles('impact-medium-hard', 'impact-medium-firm', 'impact-light-hard'),
+        files: [
+            'assets/audio/sfx/hit_light_1.ogg',
+            'assets/audio/sfx/hit_light_2.ogg',
+            'assets/audio/sfx/hit_light_3.ogg',
+            'assets/audio/sfx/hit_light_4.ogg'
+        ],
         bus: 'sfx',
-        gain: 1.15, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.65,
+        gain: 0.65,
         throttleMs: AUDIO.CUE_THROTTLE_MS,
         priority: 4,
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'HIT_LIGHT'
     },
     HIT_HEAVY: {
-        files: kitFiles('impact-heavy-hard', 'impact-heavy-firm', 'impact-heavy-soft'),
+        files: [
+            'assets/audio/sfx/hit_heavy_1.ogg',
+            'assets/audio/sfx/hit_heavy_2.ogg',
+            'assets/audio/sfx/hit_heavy_3.ogg',
+            'assets/audio/sfx/hit_heavy_4.ogg'
+        ],
         bus: 'sfx',
-        gain: 0.96, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.85,
+        gain: 0.85,
         throttleMs: 60,
         priority: 7,
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'HIT_HEAVY'
     },
     SLASH: {
-        files: kitFiles('zip-out-hard', 'zip-out-medium', 'foley-fabric-slide'),
+        files: [
+            'assets/audio/sfx/slash_1.ogg',
+            'assets/audio/sfx/slash_2.ogg',
+            'assets/audio/sfx/slash_3.ogg',
+            'assets/audio/sfx/slash_4.ogg'
+        ],
         bus: 'sfx',
-        gain: 1.17, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.65,
+        gain: 0.65,
         throttleMs: 70,
         priority: 3,
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'SLASH'
     },
     BOW: {
-        files: kitFiles('zip-out-soft', 'swipe-fast-firm'),
+        files: [
+            'assets/audio/sfx/bow_1.wav',
+            'assets/audio/sfx/bow_2.wav',
+            'assets/audio/sfx/bow_3.wav'
+        ],
         bus: 'sfx',
-        gain: 3.29, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.55,
+        gain: 0.55,
         throttleMs: 80,
         priority: 4,
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'BOW'
     },
     SPELL_CAST: {
-        files: kitFiles('transform-grow'),
+        files: [
+            'assets/audio/sfx/spell_cast_1.ogg',
+            'assets/audio/sfx/spell_cast_2.ogg',
+            'assets/audio/sfx/spell_cast_3.ogg'
+        ],
         bus: 'sfx',
-        gain: 4.27, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.75,
+        gain: 0.75,
         throttleMs: 100,
         priority: 5,
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'HEAL'
     },
     MAGIC_FIRE: {
@@ -165,90 +182,121 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         gain: 0.95,
         throttleMs: 90,
         priority: 6,
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'FIRE'
     },
     MAGIC_ICE: {
-        files: kitFiles('shimmer-short-sparkle', 'foley-glass-touch', 'shimmer-short-bright'),
+        files: [
+            'assets/audio/sfx/magic_ice_1.ogg',
+            'assets/audio/sfx/magic_ice_2.ogg',
+            'assets/audio/sfx/magic_ice_3.ogg'
+        ],
         bus: 'sfx',
-        gain: 1.35, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.80,
+        gain: 0.80,
         throttleMs: 90,
         priority: 6,
-        pitchJitter: 0, // 有調過音的音（adapt.rate [1,1]），不變速
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'ICE'
     },
     MAGIC_HEAL: {
-        files: kitFiles('shimmer-medium-soft', 'shimmer-short-soft', 'shimmer-long-soft'),
+        files: [
+            'assets/audio/sfx/magic_heal_1.ogg',
+            'assets/audio/sfx/magic_heal_2.ogg',
+            'assets/audio/sfx/magic_heal_3.ogg'
+        ],
         bus: 'sfx',
-        gain: 2.51, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.80,
+        gain: 0.80,
         throttleMs: 120,
         priority: 6,
-        pitchJitter: 0, // 有調過音的音（adapt.rate [1,1]），不變速
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'HEAL'
     },
     DEATH: {
-        files: kitFiles('appear-poof', 'appear-dissolve', 'faller-1s-soft'),
+        files: [
+            'assets/audio/sfx/death_1.ogg',
+            'assets/audio/sfx/death_2.ogg',
+            'assets/audio/sfx/death_3.ogg'
+        ],
         bus: 'sfx',
-        gain: 3.97, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.80,
+        gain: 0.80,
         throttleMs: 100,
         priority: 8,
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'DEATH'
     },
     SPAWN: {
-        files: kitFiles('appear-materialise', 'pop-large-in', 'shimmer-medium-bright'),
+        files: [
+            'assets/audio/sfx/spawn_1.ogg',
+            'assets/audio/sfx/spawn_2.ogg',
+            'assets/audio/sfx/spawn_3.ogg'
+        ],
         bus: 'sfx',
-        gain: 1.53, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.65,
+        gain: 0.65,
         throttleMs: 100,
         priority: 4,
-        pitchJitter: 0, // 有調過音的音（adapt.rate [1,1]），不變速
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'SPAWN'
     },
     COLLAPSE: {
-        files: kitFiles('impact-deep-hard', 'impact-deep-firm', 'boom-hit-medium'),
+        files: [
+            'assets/audio/sfx/collapse_1.ogg',
+            'assets/audio/sfx/collapse_2.ogg',
+            'assets/audio/sfx/collapse_3.ogg'
+        ],
         bus: 'sfx',
-        gain: 0.75, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.90,
+        gain: 0.90,
         throttleMs: 150,
         priority: 8,
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'COLLAPSE'
     },
     RUMBLE: {
-        files: kitFiles('bass-rumble-short', 'bass-sub-drop-short'),
+        files: [
+            'assets/audio/sfx/rumble_1.ogg',
+            'assets/audio/sfx/rumble_2.ogg',
+            'assets/audio/sfx/rumble_3.ogg'
+        ],
         bus: 'sfx',
-        gain: 0.87, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.80,
+        gain: 0.80,
         throttleMs: 200,
         priority: 6,
         pitchJitter: 0.04,
         synth: 'RUMBLE'
     },
     IMPACT_GROUND: {
-        files: kitFiles('impact-deep-soft', 'boom-hit-soft'),
+        files: [
+            'assets/audio/sfx/impact_ground_1.ogg',
+            'assets/audio/sfx/impact_ground_2.ogg',
+            'assets/audio/sfx/impact_ground_3.ogg'
+        ],
         bus: 'sfx',
-        gain: 1.08, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.80,
+        gain: 0.80,
         throttleMs: 120,
         priority: 7,
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'COLLAPSE'
     },
     CC_STUN: {
-        files: kitFiles('tone-ding-high'),
+        files: [
+            'assets/audio/sfx/cc_stun_1.ogg',
+            'assets/audio/sfx/cc_stun_2.ogg',
+            'assets/audio/sfx/cc_stun_3.ogg'
+        ],
         bus: 'sfx',
-        gain: 7.06, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.75,
+        gain: 0.75,
         throttleMs: 100,
         priority: 6,
-        pitchJitter: 0, // 有調過音的音（adapt.rate [1,1]），不變速
+        pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'STUN'
     },
     UI_CLICK: {
-        files: kitFiles('click-button-medium', 'click-mouse-medium', 'click-tap-medium'),
+        files: [
+            'assets/audio/sfx/ui_click_1.ogg',
+            'assets/audio/sfx/ui_click_2.ogg',
+            'assets/audio/sfx/ui_click_3.ogg'
+        ],
         bus: 'ui',
-        gain: 1.00, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.45,
+        gain: 0.45,
         throttleMs: 40,
         priority: 5,
         pitchJitter: 0.04,
@@ -268,10 +316,12 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         synth: 'UI_HOVER'
     },
     UI_START: {
-        files: kitFiles('click-rocker-firm'),
+        files: [
+            'assets/audio/sfx/ui_start_1.ogg',
+            'assets/audio/sfx/ui_start_2.ogg'
+        ],
         bus: 'ui',
-        gain: 2.34, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.75,
+        gain: 0.75,
         throttleMs: 300,
         priority: 9,
         pitchJitter: 0.02,
@@ -289,13 +339,15 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         synth: 'VICTORY'
     },
     DEFEAT: {
-        files: kitFiles('notification-failure-low'),
+        files: [
+            'assets/audio/sfx/defeat_1.ogg',
+            'assets/audio/sfx/defeat_2.ogg'
+        ],
         bus: 'ui',
-        gain: 2.95, // SFX Kit：對齊換檔前的中位音量，單一聲部峰值不超過 -1 dBTP
-        synthGain: 0.80,
+        gain: 0.80,
         throttleMs: 500,
         priority: 10,
-        pitchJitter: 0, // 有調過音的音（adapt.rate [1,1]），不變速
+        pitchJitter: 0.0,
         synth: 'DEFEAT'
     }
 };

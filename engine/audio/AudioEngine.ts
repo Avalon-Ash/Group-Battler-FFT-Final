@@ -332,9 +332,7 @@ export class AudioEngine implements AudioControls {
             const voiceGain = this.ctx.createGain();
             const volumeJitter = this.prng.range(-AUDIO.VOLUME_JITTER, AUDIO.VOLUME_JITTER);
             const intensity = opts?.intensity ?? 1.0;
-            const isSynth = cueDef.synth !== undefined && this.synthCache.get(String(cueDef.synth)) === buffer;
-            const baseGain = isSynth ? (cueDef.synthGain ?? cueDef.gain) : cueDef.gain;
-            const finalGain = Math.max(0, baseGain * (1.0 + volumeJitter) * intensity);
+            const finalGain = Math.max(0, cueDef.gain * (1.0 + volumeJitter) * intensity);
             voiceGain.gain.setValueAtTime(finalGain, this.ctx.currentTime);
 
             // 聲像處理（Stereo Panner）
