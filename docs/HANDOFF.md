@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-- **音效試換 SFX Kit 後退回（12-17）**：16 個音換成 SFX Kit 上線後，使用者說試聽卡片那時沒聽、每題都全選，結果很難聽，整包退回舊音（`b411fc1a` 的反向提交）；素材帳的 id、來源 SHA-256 兩欄留著。下次換音一次一個 cue，試聽頁要用遊戲裡的實際 gain 播。試聽頁與產生腳本在 `tools/ui-e2e/out/sfx-audition/`（不進版控）。
+- **音效試換 SFX Kit 後退回（12-17）**：16 個音換成 SFX Kit 上線後，使用者說試聽卡片那時沒聽、每題都全選，結果很難聽，整包退回舊音（`b411fc1a` 的反向提交）；素材帳的 id、來源 SHA-256 兩欄留著。使用者 12-18 定：戰鬥音留舊包，SFX Kit 只用在介面音，見待辦。試聽頁與產生腳本在 `tools/ui-e2e/out/sfx-audition/`（不進版控）。
 - **TreeGen 島緣地標（12-17，已上線）**：五個地形的島緣主地標各一棵 TreeGen 樹（離線烘成頂點色、不挖空），障礙物著色器加第三種受光（baked）。經過與後續在 [treegen-eval §6](plans/treegen-eval.md)，待辦在 TODO「TreeGen 地標」。
 - **TreeGen 收尾（12-17 夜，已合併、push、部署 Cloud Run 與 GitHub Pages）**：樹吃投影（影子裡留 55%）、換地形時佈景等模型到齊才一起長、預設鏡頭拍得到主地標（改擺位，不動鏡頭）。lint／test／build／smoke、ios-sim 綠；2.5D 對齊版的小浮島共用 3D 的地標錨點，地標一移 2.5D 也跟著移；使用者 12-17 選「取證重錄」，兩組保真基準已重錄（`7fb927cc`），`perf:guard` 全綠。經過與沒驗證的範圍在 [treegen-eval §6](plans/treegen-eval.md)。
 - **島外小浮島的樹（12-17，已上線）**：每個地形 6 個小浮島種主地標樹的減面版（每棵約 2 千三角形），低功耗內顯 u40 比 `main` 約 −3%（雜訊內）；手機實機沒量。見 [treegen-eval §6](plans/treegen-eval.md)。
