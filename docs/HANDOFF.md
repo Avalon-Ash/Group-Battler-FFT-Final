@@ -7,13 +7,14 @@
 
 - **TreeGen 島緣地標（12-17，已上線）**：五個地形的島緣主地標各一棵 TreeGen 樹（離線烘成頂點色、不挖空），障礙物著色器加第三種受光（baked）。經過與後續在 [treegen-eval §6](plans/treegen-eval.md)，待辦在 TODO「TreeGen 地標」。
 - **TreeGen 收尾（12-17 夜，已合併、push、部署 Cloud Run 與 GitHub Pages）**：樹吃投影（影子裡留 55%）、換地形時佈景等模型到齊才一起長、預設鏡頭拍得到主地標（改擺位，不動鏡頭）。lint／test／build／smoke、ios-sim 綠；2.5D 對齊版的小浮島共用 3D 的地標錨點，地標一移 2.5D 也跟著移；使用者 12-17 選「取證重錄」，兩組保真基準已重錄（`7fb927cc`），`perf:guard` 全綠。經過與沒驗證的範圍在 [treegen-eval §6](plans/treegen-eval.md)。
+- **島外小浮島的樹（12-17，已上線）**：每個地形 6 個小浮島種主地標樹的減面版（每棵約 2 千三角形），低功耗內顯 u40 比 `main` 約 −3%（雜訊內）；手機實機沒量。見 [treegen-eval §6](plans/treegen-eval.md)。
 - **剛上線（12-16）**：PLAY 手感線全部各包與嚴格空值檢查（[ADR 0057](adr/0057-strict-null-checks.md)），已合併、push、部署 Cloud Run 與 GitHub Pages。等使用者試玩，見 §2。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
 - **初始包只剩約 0.1 kB**（389.3／389.4 kB，`tools/check-bundle-budget.mjs`）：下一個動到初始包的包大概會撞線，先找可以延後載入的東西，再談加量測值。
 
 ## 1. 現況
 
-- **部署**：Cloud Run `tactical-os-00034-cx7`（12-17），`https://tactical-os-450392589080.asia-east1.run.app`；GitHub Pages 是同一版。預設 3D，`?r3d=0` 看 2.5D，`?r3d=0&align25=0` 看 2.5D 舊外觀。Cloud Run 只在使用者要求時部署。
+- **部署**：Cloud Run `tactical-os-00035-2lq`（12-17），`https://tactical-os-450392589080.asia-east1.run.app`；GitHub Pages 是同一版。預設 3D，`?r3d=0` 看 2.5D，`?r3d=0&align25=0` 看 2.5D 舊外觀。Cloud Run 只在使用者要求時部署。
 - **雙管線**：3D 預設，2.5D 長期保留並對齊（[ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)）。沙漠岩柱在 3D 與 2.5D 顏色不同是已知狀態（使用者 12-15 定 2.5D 先不換）。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`。最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名的本機分支停在第三版（`5453b4a7`）。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別，因為嚴格空值檢查已開。
 - **未提交變更**：`.codex/config.toml` 多了 `threejs-devtools` 的 MCP 設定、少了兩行註解，不是本線改的，別收進提交。
