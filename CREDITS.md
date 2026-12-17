@@ -9,6 +9,21 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
 
 ### Sound Effects (SFX)
 
+- **Still North Media**
+  - *Pack*: Medieval Sound Effects – Weapon Textures (sword swings and bow shots since 2026-12-18)
+  - *Source*: [OpenGameArt.org](https://opengameart.org/content/medieval-sound-effects-weapon-textures)
+  - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
+
+- **HaelDB**
+  - *Pack*: Male Grunt/Yelling sounds (male death voices since 2026-12-18)
+  - *Source*: [OpenGameArt.org](https://opengameart.org/content/male-gruntyelling-sounds)
+  - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
+
+- **Female RPG Voice Starter Pack**
+  - *Use*: female death voices ("damaged" lines) since 2026-12-18
+  - *Source*: [OpenGameArt.org](https://opengameart.org/content/female-rpg-voice-starter-pack)
+  - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
+
 - **lentikula**
   - *Packs*: Basic Spell Impacts, Healing Spell Impacts, Druid Spell Impacts (combat magic since 2026-12-18)
   - *Source*: [lentikula.itch.io](https://lentikula.itch.io)

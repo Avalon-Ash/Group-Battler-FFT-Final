@@ -8,17 +8,22 @@
 
 import type { GameEngine } from '../../game';
 import { PointerProjector } from '../../math/PointerProjector';
+import { resolveBodyType } from '../../../data/units/appearance/bodyTypes';
+import type { BodyTypeId } from '../../../types';
 
 export interface AudioField {
     /** 現在還活著的單位數 */
     aliveCount(): number;
     /** 世界 X 在畫面上的水平比例（0 左緣、1 右緣，畫面外夾到邊緣）；沒有鏡頭（無畫面）是 undefined */
     screenRatioX(worldX: number): number | undefined;
+    /** 單位畫出來的體型（和渲染同一套後備規則）；找不到單位時是 MALE */
+    bodyTypeOf(agentId: string): BodyTypeId;
 }
 
 export function engineAudioField(engine: GameEngine): AudioField {
     return {
         aliveCount: () => engine.agents.filter((a) => a.hp > 0).length,
+        bodyTypeOf: (agentId) => resolveBodyType(engine.agents.find((a) => a.id === agentId)),
         screenRatioX: (worldX) => {
             const camera = engine.renderer?.camera;
             if (!camera || engine.screenW <= 0) return undefined;

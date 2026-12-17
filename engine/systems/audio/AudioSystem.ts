@@ -255,7 +255,7 @@ export class AudioSystem {
             }
 
             case 'DEATH': {
-                this.audioEngine.playCue('DEATH', cueOpts);
+                this.audioEngine.playCue(evt.targetId && this.field.bodyTypeOf(evt.targetId) === 'FEMALE' ? 'DEATH_FEMALE' : 'DEATH', cueOpts);
                 break;
             }
 

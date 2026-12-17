@@ -18,9 +18,9 @@
     "assets/audio/sfx/slash_4.ogg"
   ],
   "BOW": [
-    "assets/audio/sfx/bow_1.wav",
-    "assets/audio/sfx/bow_2.wav",
-    "assets/audio/sfx/bow_3.wav"
+    "assets/audio/sfx/bow_1.ogg",
+    "assets/audio/sfx/bow_2.ogg",
+    "assets/audio/sfx/bow_3.ogg"
   ],
   "SPELL_CAST": [
     "assets/audio/sfx/spell_cast_1.ogg",
@@ -46,6 +46,11 @@
     "assets/audio/sfx/death_1.ogg",
     "assets/audio/sfx/death_2.ogg",
     "assets/audio/sfx/death_3.ogg"
+  ],
+  "DEATH_FEMALE": [
+    "assets/audio/sfx/death_f_1.ogg",
+    "assets/audio/sfx/death_f_2.ogg",
+    "assets/audio/sfx/death_f_3.ogg"
   ],
   "SPAWN": [
     "assets/audio/sfx/spawn_1.ogg",

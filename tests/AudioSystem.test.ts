@@ -4,7 +4,7 @@ import { GameEngine } from '../engine/game';
 import { AudioEngine } from '../engine/audio/AudioEngine';
 import { AudioSystem } from '../engine/systems/audio/AudioSystem';
 import { EventBus } from '../engine/events/EventBus';
-import { Team, GameEvent } from '../types';
+import { Team, GameEvent, BodyTypeId } from '../types';
 import { MUSIC_TABLE, SCENE_BATTLE_TRACK, battleTrackForScene } from '../data/audio/music';
 import { SCENE_DB } from '../data/scenes';
 
@@ -97,7 +97,7 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
             forceMute: false
         });
         alive = 10;
-        const field = { aliveCount: () => alive, screenRatioX: (worldX: number) => worldX / 1200 };
+        const field = { aliveCount: () => alive, screenRatioX: (worldX: number) => worldX / 1200, bodyTypeOf: (id: string): BodyTypeId => (id === 'f1' ? 'FEMALE' : 'MALE') };
         audioSystem = new AudioSystem(bus, { audioEngine, field });
         // 既有測試針對手動（非展示）模式
         bus.emit('UI_COMMAND', { type: 'SET_SHOWCASE_MODE', enabled: false });
@@ -114,6 +114,15 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
 
         expect(playCueSpy).toHaveBeenCalledWith('HIT_LIGHT', expect.objectContaining({ x: expect.any(Number) }));
         expect(playCueSpy.mock.results[0].value).toBe(false); // Discarded due to unlock policy
+    });
+
+    it('plays DEATH_FEMALE for a female unit and DEATH otherwise', () => {
+        audioEngine.unlock();
+        const playCueSpy = vi.spyOn(audioEngine, 'playCue');
+        bus.emit('GAME_EVENT', { type: 'DEATH', pos: { x: 600, y: 300 }, targetId: 'f1' } as GameEvent);
+        bus.emit('GAME_EVENT', { type: 'DEATH', pos: { x: 600, y: 300 }, targetId: 'm1' } as GameEvent);
+        bus.emit('GAME_EVENT', { type: 'DEATH', pos: { x: 600, y: 300 } } as GameEvent);
+        expect(playCueSpy.mock.calls.map((c) => c[0])).toEqual(['DEATH_FEMALE', 'DEATH', 'DEATH']);
     });
 
     it('maps DAMAGE events to HIT_LIGHT and HIT_HEAVY based on damage and crit', () => {

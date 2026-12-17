@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-- **戰鬥音換新包（12-18，主席挑、使用者授權不必先問）**：命中、重擊改 Kenney Impact Sounds 的拳擊打擊；火、冰、治療改 lentikula 的法術命中；地面衝擊改 Druid 的 Earth。檔名沿用（`hit_light_1` 等），只改內容與 gain；響度目標：輕擊 -17、重擊 -15、魔法 -20、地面 -19（最響 150 ms RMS dBFS，含 gain）。法術音去頭靜音、裁到 1.6 s 淡出。原始包在 `C:\Git\_asset_staging\audio_sfx\`。其餘（揮空、弓、詠唱、死亡、出場、崩塌、震動、暈眩、介面）仍是舊音。使用者聽了不好會再說。
+- **戰鬥音換新包（12-18，主席挑、使用者授權不必先問）**：命中、重擊改 Kenney Impact Sounds 的拳擊打擊；火、冰、治療改 lentikula 的法術命中；地面衝擊改 Druid 的 Earth。檔名沿用（`hit_light_1` 等），只改內容與 gain；響度目標：輕擊 -17、重擊 -15、魔法 -20、地面 -19（最響 150 ms RMS dBFS，含 gain）。法術音去頭靜音、裁到 1.6 s 淡出。原始包在 `C:\Git\_asset_staging\audio_sfx\`。同日第二批：揮空改 Still North 的刀劍揮動、弓改長弓與反曲弓放箭（都從多次錄音切單發）、死亡分男女：男聲 HaelDB 的悶哼，女聲是 CC0 女聲包的受傷喊聲（新 cue `DEATH_FEMALE`，依 `resolveBodyType` 判斷，和渲染同一套後備）；這批 gain 對齊舊檔響度。其餘（詠唱、出場、崩塌、震動、暈眩、介面）仍是舊音。使用者聽了不好會再說。
 - **音效試換 SFX Kit 後退回（12-17）**：16 個音換成 SFX Kit 上線後，使用者說試聽卡片那時沒聽、每題都全選，結果很難聽，整包退回舊音（`b411fc1a` 的反向提交）；素材帳的 id、來源 SHA-256 兩欄留著。使用者 12-18 定：SFX Kit 只用在介面音，見待辦。試聽頁與產生腳本在 `tools/ui-e2e/out/sfx-audition/`（不進版控）。
 - **TreeGen 島緣地標（12-17，已上線）**：五個地形的島緣主地標各一棵 TreeGen 樹（離線烘成頂點色、不挖空），障礙物著色器加第三種受光（baked）。經過與後續在 [treegen-eval §6](plans/treegen-eval.md)，待辦在 TODO「TreeGen 地標」。
 - **TreeGen 收尾（12-17 夜，已合併、push、部署 Cloud Run 與 GitHub Pages）**：樹吃投影（影子裡留 55%）、換地形時佈景等模型到齊才一起長、預設鏡頭拍得到主地標（改擺位，不動鏡頭）。lint／test／build／smoke、ios-sim 綠；2.5D 對齊版的小浮島共用 3D 的地標錨點，地標一移 2.5D 也跟著移；使用者 12-17 選「取證重錄」，兩組保真基準已重錄（`7fb927cc`），`perf:guard` 全綠。經過與沒驗證的範圍在 [treegen-eval §6](plans/treegen-eval.md)。

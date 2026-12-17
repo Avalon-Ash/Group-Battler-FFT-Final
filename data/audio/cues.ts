@@ -39,6 +39,7 @@ export type CueId =
     | 'MAGIC_ICE'
     | 'MAGIC_HEAL'
     | 'DEATH'
+    | 'DEATH_FEMALE'
     | 'SPAWN'
     | 'COLLAPSE'
     | 'RUMBLE'
@@ -140,7 +141,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/slash_4.ogg'
         ],
         bus: 'sfx',
-        gain: 0.65,
+        gain: 0.57, // 12-18 換戰鬥音包，對齊舊檔響度（見 docs/ASSET_LEDGER.md §1）
         throttleMs: 70,
         priority: 3,
         pitchJitter: AUDIO.PITCH_JITTER,
@@ -148,12 +149,12 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
     },
     BOW: {
         files: [
-            'assets/audio/sfx/bow_1.wav',
-            'assets/audio/sfx/bow_2.wav',
-            'assets/audio/sfx/bow_3.wav'
+            'assets/audio/sfx/bow_1.ogg',
+            'assets/audio/sfx/bow_2.ogg',
+            'assets/audio/sfx/bow_3.ogg'
         ],
         bus: 'sfx',
-        gain: 0.55,
+        gain: 0.90, // 12-18 換戰鬥音包，對齊舊檔響度（見 docs/ASSET_LEDGER.md §1）
         throttleMs: 80,
         priority: 4,
         pitchJitter: AUDIO.PITCH_JITTER,
@@ -218,7 +219,20 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/death_3.ogg'
         ],
         bus: 'sfx',
-        gain: 0.80,
+        gain: 0.95, // 12-18 換戰鬥音包，對齊舊檔響度（見 docs/ASSET_LEDGER.md §1）
+        throttleMs: 100,
+        priority: 8,
+        pitchJitter: AUDIO.PITCH_JITTER,
+        synth: 'DEATH'
+    },
+    DEATH_FEMALE: { // 女性體型（resolveBodyType）的死亡聲
+        files: [
+            'assets/audio/sfx/death_f_1.ogg',
+            'assets/audio/sfx/death_f_2.ogg',
+            'assets/audio/sfx/death_f_3.ogg'
+        ],
+        bus: 'sfx',
+        gain: 1.0, // 12-18 換戰鬥音包，對齊舊檔響度（見 docs/ASSET_LEDGER.md §1）
         throttleMs: 100,
         priority: 8,
         pitchJitter: AUDIO.PITCH_JITTER,
