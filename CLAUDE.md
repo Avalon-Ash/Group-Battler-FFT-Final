@@ -19,6 +19,10 @@
 - 資料夾登記：在 `C:\Git` 根目錄、或 `C:\Git\_ext`、`C:\Git\_refs` 底下開任何資料夾（工作樹、clone、暫存、工具、參考 repo）之前，先在 `C:\Git\_contracts\FOLDERS.md` 加一列（誰放的、做什麼用、誰在用、什麼時候拆），拆掉時刪那一列；派工單要開資料夾的，由開派工單的人先登記。檢查：`node %USERPROFILE%\.claude\skills\worktree-cleanup\folder-check.mjs`（只讀）。
 - 收尾：誰開誰收。工作樹的內容回 `main` 的那一輪拆（先拆 `node_modules` 連結，不加 `--force`）；內容已在 `main` 的分支可以直接刪，還沒合併的先問使用者。幫手不刪資料夾。清之前當下重查分支與工作階段。
 <!-- shared:folders 結束 -->
+<!-- shared:sfx 開始：由 C:\Git\_contracts\tools\sync-shared.mjs 產生，不要手改；正本 C:\Git\_contracts\shared\sfx.md -->
+- 音效來源：SFX Kit 1.0.0（CC0）。本機音源庫 `C:\Git\_ext\sfx-kit`，唯讀；讀不到該路徑的工作階段自行 clone 公開 repo `wyzowl/sfx-kit`。repo 只放用到的音檔（用全域 skill `sfx-kit` 的 `sfx-use` 轉 OGG），執行時不讀音源庫。
+- 派工時把候選 id、`sync.at`、`under_voiceover_db` 寫進派工單。新增音檔要在素材帳記 id、kit 版本、來源 SHA-256、輸出檔名。
+<!-- shared:sfx 結束 -->
 - **改到渲染或生命週期，一定要本機實跑驗證**（`render-verify` skill；最小是 `node tools/ui-e2e/runtime-smoke.mjs`）。lint／test／build 全綠曾經交出凍結的畫面，`docs/METHODOLOGY.md` §4 審查教訓有細節。
 - 改完跑 `npm run lint`、`npm test`、`npm run build`；動到渲染再加 `npm run perf:guard`。保真基準不得任意重錄、門檻不得放寬。
 - **重錄保真基準要有證據**（`rebaseline-fidelity` skill；重錄後 hook 會提醒取證清單）：先產生新舊差異圖，確認只有預期元素變動，並在重錄的 commit 訊息寫明哪些元素變了、哪些基準 0 差異。合併衝突時不得「取一邊再重錄」——每次這樣做都會把偏離收編成新標準（2026-10 一週內重錄 9 次，座標錯位就是這樣累積的）。
