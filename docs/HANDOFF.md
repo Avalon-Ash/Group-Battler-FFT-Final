@@ -1,11 +1,11 @@
 # 交接
 
-> 更新 2026-12-17（TreeGen 收尾上線）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
+> 更新 2026-12-17（TreeGen 收尾上線；音效換 SFX Kit）。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
 > 12-09～12-16 各班的經過、數字與對照板路徑在 [封存交接 12-16](archive/HANDOFF-2026-12-16.md)，查舊案才讀。
 
 ## 0. 下一棒從這裡開始
 
-- **音效換成 SFX Kit（12-17，已提交、沒 push）**：進 repo 的 19 個音效有 16 個換成 SFX Kit（使用者試聽後選，SPELL_CAST、CC_STUN、UI_START、DEFEAT 由主席各留一個），gain 對齊換檔前的中位音量、單一聲部峰值不超過 -1 dBTP（HIT_LIGHT 比舊音小約 6 dB，DEATH、UI_START 約 3 dB），合成後備另用 `synthGain` 保留舊音量；調過音的不加音高隨機。保留：MAGIC_FIRE（套件沒有火）、UI_HOVER 與 VICTORY（程式沒在播）。試聽頁在 `tools/ui-e2e/out/sfx-audition/index.html`（不進版控）。
+- **音效換成 SFX Kit（12-17，已提交、沒 push）**：進 repo 的 19 個音效有 16 個換成 SFX Kit（使用者試聽後選，SPELL_CAST、CC_STUN、UI_START、DEFEAT 由主席各留一個），gain 對齊換檔前的中位音量、單一聲部峰值不超過 -1 dBTP（HIT_LIGHT 比舊音小約 6 dB，DEATH、UI_START 約 3 dB），合成後備另用 `synthGain` 保留舊音量；調過音的不加音高隨機。保留：MAGIC_FIRE（套件沒有火）、UI_HOVER 與 VICTORY（程式沒在播）。試聽頁在 `tools/ui-e2e/out/sfx-audition/index.html`（不進版控；它照每個檔各自的建議 gain 播，和遊戲裡每個 cue 一個 gain 不同）。已知：RUMBLE、IMPACT_GROUND、COLLAPSE、擊殺時的 HIT_HEAVY 低音重，疊在擊殺播報人聲上沒有壓低；manifest 剛好 55 個檔，是 `tests/AudioAssets.test.ts` 的下限，刪 UI_HOVER 或 VICTORY 會撞到。
 - **TreeGen 島緣地標（12-17，已上線）**：五個地形的島緣主地標各一棵 TreeGen 樹（離線烘成頂點色、不挖空），障礙物著色器加第三種受光（baked）。經過與後續在 [treegen-eval §6](plans/treegen-eval.md)，待辦在 TODO「TreeGen 地標」。
 - **TreeGen 收尾（12-17 夜，已合併、push、部署 Cloud Run 與 GitHub Pages）**：樹吃投影（影子裡留 55%）、換地形時佈景等模型到齊才一起長、預設鏡頭拍得到主地標（改擺位，不動鏡頭）。lint／test／build／smoke、ios-sim 綠；2.5D 對齊版的小浮島共用 3D 的地標錨點，地標一移 2.5D 也跟著移；使用者 12-17 選「取證重錄」，兩組保真基準已重錄（`7fb927cc`），`perf:guard` 全綠。經過與沒驗證的範圍在 [treegen-eval §6](plans/treegen-eval.md)。
 - **島外小浮島的樹（12-17，已上線）**：每個地形 6 個小浮島種主地標樹的減面版（每棵約 2 千三角形），低功耗內顯 u40 比 `main` 約 −3%（雜訊內）；手機實機沒量。見 [treegen-eval §6](plans/treegen-eval.md)。
