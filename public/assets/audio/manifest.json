@@ -1,31 +1,25 @@
 {
   "HIT_LIGHT": [
-    "assets/audio/sfx/hit_light_1.ogg",
-    "assets/audio/sfx/hit_light_2.ogg",
-    "assets/audio/sfx/hit_light_3.ogg",
-    "assets/audio/sfx/hit_light_4.ogg"
+    "assets/audio/sfx/impact-medium-hard.ogg",
+    "assets/audio/sfx/impact-medium-firm.ogg",
+    "assets/audio/sfx/impact-light-hard.ogg"
   ],
   "HIT_HEAVY": [
-    "assets/audio/sfx/hit_heavy_1.ogg",
-    "assets/audio/sfx/hit_heavy_2.ogg",
-    "assets/audio/sfx/hit_heavy_3.ogg",
-    "assets/audio/sfx/hit_heavy_4.ogg"
+    "assets/audio/sfx/impact-heavy-hard.ogg",
+    "assets/audio/sfx/impact-heavy-firm.ogg",
+    "assets/audio/sfx/impact-heavy-soft.ogg"
   ],
   "SLASH": [
-    "assets/audio/sfx/slash_1.ogg",
-    "assets/audio/sfx/slash_2.ogg",
-    "assets/audio/sfx/slash_3.ogg",
-    "assets/audio/sfx/slash_4.ogg"
+    "assets/audio/sfx/zip-out-hard.ogg",
+    "assets/audio/sfx/zip-out-medium.ogg",
+    "assets/audio/sfx/foley-fabric-slide.ogg"
   ],
   "BOW": [
-    "assets/audio/sfx/bow_1.wav",
-    "assets/audio/sfx/bow_2.wav",
-    "assets/audio/sfx/bow_3.wav"
+    "assets/audio/sfx/zip-out-soft.ogg",
+    "assets/audio/sfx/swipe-fast-firm.ogg"
   ],
   "SPELL_CAST": [
-    "assets/audio/sfx/spell_cast_1.ogg",
-    "assets/audio/sfx/spell_cast_2.ogg",
-    "assets/audio/sfx/spell_cast_3.ogg"
+    "assets/audio/sfx/transform-grow.ogg"
   ],
   "MAGIC_FIRE": [
     "assets/audio/sfx/magic_fire_1.ogg",
@@ -33,49 +27,45 @@
     "assets/audio/sfx/magic_fire_3.ogg"
   ],
   "MAGIC_ICE": [
-    "assets/audio/sfx/magic_ice_1.ogg",
-    "assets/audio/sfx/magic_ice_2.ogg",
-    "assets/audio/sfx/magic_ice_3.ogg"
+    "assets/audio/sfx/shimmer-short-sparkle.ogg",
+    "assets/audio/sfx/foley-glass-touch.ogg",
+    "assets/audio/sfx/shimmer-short-bright.ogg"
   ],
   "MAGIC_HEAL": [
-    "assets/audio/sfx/magic_heal_1.ogg",
-    "assets/audio/sfx/magic_heal_2.ogg",
-    "assets/audio/sfx/magic_heal_3.ogg"
+    "assets/audio/sfx/shimmer-medium-soft.ogg",
+    "assets/audio/sfx/shimmer-short-soft.ogg",
+    "assets/audio/sfx/shimmer-long-soft.ogg"
   ],
   "DEATH": [
-    "assets/audio/sfx/death_1.ogg",
-    "assets/audio/sfx/death_2.ogg",
-    "assets/audio/sfx/death_3.ogg"
+    "assets/audio/sfx/appear-poof.ogg",
+    "assets/audio/sfx/appear-dissolve.ogg",
+    "assets/audio/sfx/faller-1s-soft.ogg"
   ],
   "SPAWN": [
-    "assets/audio/sfx/spawn_1.ogg",
-    "assets/audio/sfx/spawn_2.ogg",
-    "assets/audio/sfx/spawn_3.ogg"
+    "assets/audio/sfx/appear-materialise.ogg",
+    "assets/audio/sfx/pop-large-in.ogg",
+    "assets/audio/sfx/shimmer-medium-bright.ogg"
   ],
   "COLLAPSE": [
-    "assets/audio/sfx/collapse_1.ogg",
-    "assets/audio/sfx/collapse_2.ogg",
-    "assets/audio/sfx/collapse_3.ogg"
+    "assets/audio/sfx/impact-deep-hard.ogg",
+    "assets/audio/sfx/impact-deep-firm.ogg",
+    "assets/audio/sfx/boom-hit-medium.ogg"
   ],
   "RUMBLE": [
-    "assets/audio/sfx/rumble_1.ogg",
-    "assets/audio/sfx/rumble_2.ogg",
-    "assets/audio/sfx/rumble_3.ogg"
+    "assets/audio/sfx/bass-rumble-short.ogg",
+    "assets/audio/sfx/bass-sub-drop-short.ogg"
   ],
   "IMPACT_GROUND": [
-    "assets/audio/sfx/impact_ground_1.ogg",
-    "assets/audio/sfx/impact_ground_2.ogg",
-    "assets/audio/sfx/impact_ground_3.ogg"
+    "assets/audio/sfx/impact-deep-soft.ogg",
+    "assets/audio/sfx/boom-hit-soft.ogg"
   ],
   "CC_STUN": [
-    "assets/audio/sfx/cc_stun_1.ogg",
-    "assets/audio/sfx/cc_stun_2.ogg",
-    "assets/audio/sfx/cc_stun_3.ogg"
+    "assets/audio/sfx/tone-ding-high.ogg"
   ],
   "UI_CLICK": [
-    "assets/audio/sfx/ui_click_1.ogg",
-    "assets/audio/sfx/ui_click_2.ogg",
-    "assets/audio/sfx/ui_click_3.ogg"
+    "assets/audio/sfx/click-button-medium.ogg",
+    "assets/audio/sfx/click-mouse-medium.ogg",
+    "assets/audio/sfx/click-tap-medium.ogg"
   ],
   "UI_HOVER": [
     "assets/audio/sfx/ui_hover_1.ogg",
@@ -83,15 +73,13 @@
     "assets/audio/sfx/ui_hover_3.ogg"
   ],
   "UI_START": [
-    "assets/audio/sfx/ui_start_1.ogg",
-    "assets/audio/sfx/ui_start_2.ogg"
+    "assets/audio/sfx/click-rocker-firm.ogg"
   ],
   "VICTORY": [
     "assets/audio/sfx/victory_1.ogg"
   ],
   "DEFEAT": [
-    "assets/audio/sfx/defeat_1.ogg",
-    "assets/audio/sfx/defeat_2.ogg"
+    "assets/audio/sfx/notification-failure-low.ogg"
   ],
   "music": {
     "SHOWCASE_AMBIENT": [

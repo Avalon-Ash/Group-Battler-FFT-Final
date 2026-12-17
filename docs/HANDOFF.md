@@ -5,12 +5,13 @@
 
 ## 0. 下一棒從這裡開始
 
+- **音效換成 SFX Kit（12-17，已提交、沒 push）**：進 repo 的 19 個音效有 16 個換成 SFX Kit（使用者試聽後選，SPELL_CAST、CC_STUN、UI_START、DEFEAT 由主席各留一個），gain 對齊換檔前的中位音量、單一聲部峰值不超過 -1 dBTP（HIT_LIGHT 比舊音小約 6 dB，DEATH、UI_START 約 3 dB），合成後備另用 `synthGain` 保留舊音量；調過音的不加音高隨機。保留：MAGIC_FIRE（套件沒有火）、UI_HOVER 與 VICTORY（程式沒在播）。試聽頁在 `tools/ui-e2e/out/sfx-audition/index.html`（不進版控）。
 - **TreeGen 島緣地標（12-17，已上線）**：五個地形的島緣主地標各一棵 TreeGen 樹（離線烘成頂點色、不挖空），障礙物著色器加第三種受光（baked）。經過與後續在 [treegen-eval §6](plans/treegen-eval.md)，待辦在 TODO「TreeGen 地標」。
 - **TreeGen 收尾（12-17 夜，已合併、push、部署 Cloud Run 與 GitHub Pages）**：樹吃投影（影子裡留 55%）、換地形時佈景等模型到齊才一起長、預設鏡頭拍得到主地標（改擺位，不動鏡頭）。lint／test／build／smoke、ios-sim 綠；2.5D 對齊版的小浮島共用 3D 的地標錨點，地標一移 2.5D 也跟著移；使用者 12-17 選「取證重錄」，兩組保真基準已重錄（`7fb927cc`），`perf:guard` 全綠。經過與沒驗證的範圍在 [treegen-eval §6](plans/treegen-eval.md)。
 - **島外小浮島的樹（12-17，已上線）**：每個地形 6 個小浮島種主地標樹的減面版（每棵約 2 千三角形），低功耗內顯 u40 比 `main` 約 −3%（雜訊內）；手機實機沒量。見 [treegen-eval §6](plans/treegen-eval.md)。
 - **剛上線（12-16）**：PLAY 手感線全部各包與嚴格空值檢查（[ADR 0057](adr/0057-strict-null-checks.md)），已合併、push、部署 Cloud Run 與 GitHub Pages。等使用者試玩，見 §2。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
-- **初始包只剩約 0.1 kB**（389.3／389.4 kB，`tools/check-bundle-budget.mjs`）：下一個動到初始包的包大概會撞線，先找可以延後載入的東西，再談加量測值。
+- **初始包只剩約 0.06 kB**（389,489／389,546 bytes，`tools/check-bundle-budget.mjs`；12-17 音效換檔經使用者同意加 100）：下一個動到初始包的包會撞線，先找可以延後載入的東西，再談加量測值。
 
 ## 1. 現況
 
@@ -46,6 +47,8 @@
 
 ## 2. 等使用者回答
 
+
+0. **新音效實際玩一局聽**：音量是用數字對齊舊音的，遊戲裡沒人耳聽過；太大或太小說哪個音，改 `data/audio/cues.ts` 的 gain。
 
 1. **PLAY 試玩**（12-16 版，還沒有回饋）：桌機右鍵下令、左鍵拖鏡頭順不順；手機縮放有沒有記住、擠在一起時點不點得準；走到一半改方向還會不會跳。存過 Quick Cast 的瀏覽器會照舊值。
    - 知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣，而且不跳「舊規則」提示。
