@@ -1089,6 +1089,11 @@ const landmarkPlatform = (rock: number, top: number): R3dSetDressPiece[] => [
 /** 照模型原色畫的一塊（樹、冰晶、黑曜柱、虛空石碑：和障礙物同一個模型檔與頂點色） */
 const sourcePiece = (file: string, h: number, a: number, o = 0, u = -6, more: Partial<R3dSetDressPiece> = {}): R3dSetDressPiece =>
     ({ file, color: SOURCE_TONE, paint: true, a, o, u, h, ...more });
+/**
+ * 小浮島上的 TreeGen 樹：主地標那棵的減面版（tools/assets/blender/lod_treegen.py，每棵約 2 千三角形，原版 5～21 千）。
+ * 同一個檔共用一個 InstancedMesh，多種幾棵不加繪製次數；使用者 12-17：島外多一點，但效能不能炸。
+ */
+const isletTree = (file: string, h: number, a: number, o = -6): R3dSetDressPiece => sourcePiece(file, h, a, o, -6, { baked: true });
 const stoneBlock = (color: number, a: number, u: number, h: number, half: readonly [number, number], more: Partial<R3dSetDressPiece> = {}): R3dSetDressPiece =>
     ({ file: 'statue_block.glb', color, a, o: 0, u, h, half, ...more });
 /** 轉四分之一圈：轉了之後 lean 變成往左右歪（兩根柱子往中間靠成拱） */
@@ -1112,9 +1117,11 @@ const fallOf = (flow: number, core: number, more: Partial<R3dSetDressFall> = {})
 const DESERT_ISLETS = ringIslets(SANDSTONE_ROCK, SANDSTONE_FOOT, [
     { file: 'statue_columnDamaged.glb', color: SANDSTONE_RUIN, a: -10, o: 0, u: -6, h: 46 },
     { file: 'statue_block.glb', color: SANDSTONE_RUIN, a: 20, o: -10, u: 0, h: 12, turn: 0.6, lean: 0.3 },
+    isletTree('treegen_baobab_anime_lod.glb', 58, 30),
 ], [
     { file: 'statue_column.glb', color: SANDSTONE_RUIN, a: 6, o: 0, u: -8, h: 62, lean: 0.2 },
     { file: 'rock_largeA.glb', color: SANDSTONE_ROCK, a: -22, o: -8, u: 0, h: 10, turn: 2.1 },
+    isletTree('treegen_baobab_anime_lod.glb', 44, 28),
 ]);
 /** 森林：島的土、草皮、長青苔的石牆、溪水 */
 const FOREST_EARTH = 0x4d3f2e;
@@ -1240,8 +1247,8 @@ export const R3D_SETDRESS = {
             ],
             fall: fallOf(STREAM_WATER, STREAM_DEEP),
             islets: ringIslets(FOREST_EARTH, FOREST_TURF,
-                [sourcePiece('Tree_1_A_Color1.glb', 92, -6), stoneBlock(FOREST_STONE, 24, -4, 12, [12, 8], { o: -8, turn: 0.4 })],
-                [sourcePiece('Tree_2_A_Color1.glb', 78, 8), sourcePiece('Tree_4_A_Color1.glb', 46, -20, -6)]),
+                [isletTree('treegen_oak_anime_lod.glb', 80, -6), stoneBlock(FOREST_STONE, 24, -4, 12, [12, 8], { o: -8, turn: 0.4 })],
+                [isletTree('treegen_oak_anime_lod.glb', 64, 8), sourcePiece('Tree_4_A_Color1.glb', 46, -20, -6)]),
         },
         // 極光凍土：兩根冰柱往中間靠成的拱門殘骸（沒有橫楣），旁邊斜插的冰柱簇；凍住的冰瀑（不流動）掛到岩台下
         ICE: {
@@ -1259,8 +1266,8 @@ export const R3D_SETDRESS = {
             ],
             fall: fallOf(ICEFALL, ICEFALL_CORE, { STREAKS: 0, LENGTH_PX: 120, core: { file: 'rock_tallA.glb', color: ICEFALL, half: [11, 6] } }),
             islets: ringIslets(ICE_ROCK, ICE_SNOW,
-                [sourcePiece('ice_2.glb', 70, -4, 0, -6, { lean: 0.2 }), sourcePiece('ice_4.glb', 40, 24, -6, -6, { lean: 0.5 })],
-                [sourcePiece('ice_1.glb', 60, 6, 0, -6, { lean: -0.25 })]),
+                [sourcePiece('ice_2.glb', 70, -4, 0, -6, { lean: 0.2 }), sourcePiece('ice_4.glb', 40, 24, -6, -6, { lean: 0.5 }), isletTree('treegen_birch_porcelain_lod.glb', 84, -28)],
+                [sourcePiece('ice_1.glb', 60, 6, 0, -6, { lean: -0.25 }), isletTree('treegen_birch_porcelain_lod.glb', 66, -24)]),
         },
         // 地核熔爐：黑曜石祭壇與殘柱，冷卻的暗灰岩台；熔岩從岩台邊瀉下
         MAGMA: {
@@ -1278,8 +1285,8 @@ export const R3D_SETDRESS = {
             ],
             fall: fallOf(LAVA_FLOW, LAVA_CORE),
             islets: ringIslets(BASALT, BASALT_CRUST,
-                [sourcePiece('obsidian_14.glb', 72, -4)],
-                [sourcePiece('obsidian_12.glb', 56, 8, 0, -6, { lean: 0.22 }), stoneBlock(ALTAR_STONE, -20, -4, 10, [11, 8], { o: -8 })]),
+                [sourcePiece('obsidian_14.glb', 72, -4), isletTree('treegen_pine_ember_lod.glb', 60, 26)],
+                [sourcePiece('obsidian_12.glb', 56, 8, 0, -6, { lean: 0.22 }), stoneBlock(ALTAR_STONE, -20, -4, 10, [11, 8], { o: -8 }), isletTree('treegen_pine_ember_lod.glb', 48, 30)]),
         },
         // 虛空星河：兩塊石碑往中間靠成的斷裂石門，一根傾斜的方尖碑；星塵流往下淡出
         VOID: {
@@ -1295,8 +1302,8 @@ export const R3D_SETDRESS = {
             ],
             fall: fallOf(STARDUST, STARDUST_CORE, { STREAK_HALF_PX: [2.4, 1.4], END_WIDTH: 0.2 }),
             islets: ringIslets(VOID_ROCK, VOID_SLAB,
-                [sourcePiece('void_monolith_34.glb', 74, -4, 0, -6, { lean: 0.15 })],
-                [sourcePiece('void_monolith_32.glb', 58, 6), stoneBlock(VOID_SLAB, -20, -4, 8, [11, 8], { o: -8, turn: 0.7 })]),
+                [sourcePiece('void_monolith_34.glb', 74, -4, 0, -6, { lean: 0.15 }), isletTree('treegen_spruce_aurora_lod.glb', 66, 26)],
+                [sourcePiece('void_monolith_32.glb', 58, 6), stoneBlock(VOID_SLAB, -20, -4, 8, [11, 8], { o: -8, turn: 0.7 }), isletTree('treegen_spruce_aurora_lod.glb', 52, 30)]),
         },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dSetDressLandmark>>>,
 } as const;

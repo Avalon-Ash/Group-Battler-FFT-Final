@@ -342,9 +342,9 @@ export class ObstacleLayer {
     public preload(biome?: TerrainAmbienceBiome): Promise<void>[] {
         if (!this.enabled) return [];
         for (const type of Object.keys(R3D_OBSTACLE.MODELS)) this.handles(type);
-        // baked 的地標（TreeGen 樹，一棵約 1 MB）只要開局這個地形的；換地形時 SetDress 在換圖那一幀要、載完才長出
+        // baked 的地標與小浮島的樹（TreeGen，地標一棵約 1 MB、小浮島的減面版約 0.1 MB）只要開局這個地形的；換地形時 SetDress 在換圖那一幀要、載完才長出
         const landmark = biome ? R3D_SETDRESS.LANDMARKS[biome] : undefined;
-        for (const p of landmark?.pieces ?? []) if (p.baked) this.request({ file: p.file, heightPx: p.h, color: p.color, paint: p.paint, baked: true });
+        for (const p of [...(landmark?.pieces ?? []), ...(landmark?.islets ?? []).flat()]) if (p.baked) this.request({ file: p.file, heightPx: p.h, color: p.color, paint: p.paint, baked: true });
         return [...this.requested.values()];
     }
 
