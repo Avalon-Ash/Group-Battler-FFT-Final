@@ -14,7 +14,7 @@
 - **島外小浮島的樹（12-17，已上線）**：每個地形 6 個小浮島種主地標樹的減面版（每棵約 2 千三角形），低功耗內顯 u40 比 `main` 約 −3%（雜訊內）；手機實機沒量。見 [treegen-eval §6](plans/treegen-eval.md)。
 - **12-16 上線**：PLAY 手感線全部各包與嚴格空值檢查（[ADR 0057](adr/0057-strict-null-checks.md)）。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
-- **啟動前要等的下載少了約 48 kB（12-19）**：圖示從 `vendor-ui` 拆成 `vendor-icons`，radix、tanstack 不再擋啟動；gzip 389.4 → 341.7 kB，總量上限跟著收緊到 352.0 kB（`tools/check-bundle-budget.mjs`）。那一包仍會在開場後由隱藏的播放列帶進來；試過第一次顯示才掛播放列，它會從左上角滑到定位（`useDraggable` 從 0,0 起算），已退回。現在緊的是主程式檔自己的上限 264.7 kB，只剩約 340 位元組：下一個動到進入點的包先找可以延後載入的東西。
+- **啟動前要等的下載少了約 48 kB（12-19）**：圖示從 `vendor-ui` 拆成 `vendor-icons`，radix、tanstack 不再擋啟動；gzip 389.4 → 341.7 kB，總量上限跟著收緊到 352.0 kB（`tools/check-bundle-budget.mjs`）。那一包仍會在開場後由隱藏的播放列帶進來；試過第一次顯示才掛播放列，它會從左上角滑到定位（`useDraggable` 從 0,0 起算），已退回。主程式檔自己的上限是 264.7 kB：12-19 把只有 2.5D 會畫的遠景背景（`background.ts`）改成 2.5D 啟動時才載，264.4 → 260.9 kB（分支 `perf/entry-diet`）。還要空間時，下一個候選是 2.5D 的地塊繪製（`grid/TerrainRenderer.ts`，3D 幾乎沒執行到），但有五個檔引用它，要先拆開。
 
 ## 1. 現況
 
