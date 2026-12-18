@@ -166,7 +166,7 @@ export const COMBAT_PARAM = {
     BASE_VAMP_PCT: 0.35,
     MANA_BURN_DEFAULT: 25,
     MANA_RESTORE_DEFAULT: 25,
-    /** 持續傷害／治療每隔幾秒發一次回饋事件（EffectSystem）；補血飄字用它把每秒速率換成這一拍的量（EventHUDMapper） */
+    /** 持續傷害／治療每隔幾秒發一次回饋事件（EffectSystem）；事件的數值是這一拍的量 */
     PERIODIC_FEEDBACK_SEC: 0.5,
     GRAVITY_PULL_FORCE: 150,
     GRAVITY_MIN_DIST: 5,

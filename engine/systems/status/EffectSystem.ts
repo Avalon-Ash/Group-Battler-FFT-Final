@@ -36,13 +36,15 @@ export class EffectSystem {
 
             // Periodic Visual Feedback
             if (dotTimer <= 0 && agent.effects.DOT.value > 0) { 
-                const rateAbsorb = absorbed / dt;
+                // 事件與紀錄寫這一拍（PERIODIC_FEEDBACK_SEC）的量，不是每秒速率：一秒發兩次，寫速率會看起來加倍
+                const beatDamage = Math.round(damagePerSec * COMBAT_PARAM.PERIODIC_FEEDBACK_SEC);
+                const beatAbsorb = Math.round(absorbed / dt * COMBAT_PARAM.PERIODIC_FEEDBACK_SEC);
                 
-                if (rateAbsorb > 0) {
+                if (beatAbsorb > 0) {
                     engine.events.push({ 
                         type: 'DAMAGE', 
                         pos: unitEventPos(agent, engine), 
-                        value: -Math.floor(rateAbsorb), 
+                        value: -beatAbsorb, 
                         color: DAMAGE_TEXT_COLORS.ABSORB, 
                         text: "ABSORB",
                         targetId: agent.id,
@@ -56,7 +58,7 @@ export class EffectSystem {
                     engine.events.push({ 
                         type: 'DAMAGE', 
                         pos: unitEventPos(agent, engine), 
-                        value: -Math.floor(damagePerSec), 
+                        value: -beatDamage, 
                         color: dotColor, 
                         skill: { onHit: [{ action: 'STATUS', status: 'DOT' }], dotType: agent.effects.DOT.tag ?? undefined },
                         targetId: agent.id,
@@ -64,7 +66,7 @@ export class EffectSystem {
                         dotVariant: agent.effects.DOT.tag === 'BURN' ? 'BURN' : 'DOT'
                     });
                 }
-                engine.log(null, 'HAZARD', '持續傷害', agent.id, `受到 ${Math.floor(damagePerSec)} 傷害 (護盾抵擋 ${Math.floor(rateAbsorb)}) (${agent.effects.DOT.tag})`);
+                engine.log(null, 'HAZARD', '持續傷害', agent.id, `受到 ${beatDamage} 傷害 (護盾抵擋 ${beatAbsorb}) (${agent.effects.DOT.tag})`);
                 triggerHitFlash(agent, COMBAT_PARAM.HIT_FLASH_DURATION);
                 dotTimer = COMBAT_PARAM.PERIODIC_FEEDBACK_SEC; // 無論有無 HoT 都先 reset
                 this.feedbackTimers.set(dotKey, dotTimer);
@@ -91,12 +93,12 @@ export class EffectSystem {
                 engine.events.push({ 
                     type: 'HEAL', 
                     pos: unitEventPos(agent, engine), 
-                    value: Math.floor(healPerSec), 
+                    value: healPerSec * COMBAT_PARAM.PERIODIC_FEEDBACK_SEC, // 這一拍的量；不取整，飄字累加才不會越加越偏
                     color: DAMAGE_TEXT_COLORS.HEAL,
                     targetId: agent.id,
                     periodicKind: 'HOT', rate: healPerSec
                 });
-                engine.log(null, 'HEAL', '持續治療', agent.id, `回復 ${Math.floor(healPerSec)} HP (再生)`);
+                engine.log(null, 'HEAL', '持續治療', agent.id, `回復 ${Math.round(healPerSec * COMBAT_PARAM.PERIODIC_FEEDBACK_SEC)} HP (再生)`);
                 // Reset timer now
                 hotTimer = COMBAT_PARAM.PERIODIC_FEEDBACK_SEC;
                 this.feedbackTimers.set(hotKey, hotTimer);
