@@ -336,7 +336,7 @@ export class SkillExecutor {
                 pos: unitEventPos(target, engine), 
                 value: result.manaRestore, 
                 color: DAMAGE_TEXT_COLORS.MANA_RESTORE, 
-                text: "MP",
+                text: "MP", // EventHUDMapper 靠這個字把回魔排除在補血累加之外
                 sourceId: source.id,
                 targetId: target.id
             });

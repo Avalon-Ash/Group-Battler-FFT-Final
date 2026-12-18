@@ -3,6 +3,7 @@
 // ║                                                                  ║
 // ║  職責：將 GameEvent 轉換為 HUDSystem.addFloatingText() 呼叫      ║
 // ║    暴擊判定：event.crit（DamageCalculator 的結果，不另用數值猜）    ║
+// ║    補血走 addHealText 累加（回魔除外）                           ║
 // ║                                                                  ║
 // ║  HUD 佈局常數來源：                                              ║
 // ║    hudTextHeight（投影頭頂 + 血條間距 + 文字間距，data/units/    ║
@@ -16,7 +17,7 @@ import { HUDSystem } from "../hud";
 import { GridSystem } from "../../systems/grid";
 import type { CameraImpactSink } from "../ShakeDirector";
 import { HexUtils } from "../../utils";
-import { HUD_LAYOUT, DAMAGE_TEXT_COLORS, FLOATING_TEXT, HUD_TEXT_DEFAULTS } from "../../../constants";
+import { COMBAT_PARAM, HUD_LAYOUT, DAMAGE_TEXT_COLORS, FLOATING_TEXT, HUD_TEXT_DEFAULTS } from "../../../constants";
 import { resolveBodyType } from "../../../data/units/appearance/bodyTypes";
 import { hudTextHeight } from "../../../data/units/appearance/projection";
 import { STATUS_VISUALS } from "../../../data/vfx/status_visuals";
@@ -121,8 +122,14 @@ export class EventHUDMapper {
             xOffset = (Math.random() - 0.5) * HUD_LAYOUT.DAMAGE_TEXT_SCATTER;
 
         } else if (event.type === 'HEAL') {
-            text = "+" + Math.abs(event.value || 0);
             color = STATUS_VISUALS['REGEN']?.primaryColor || DAMAGE_TEXT_COLORS.HEAL;
+            if (event.text !== 'MP') {
+                // 持續治療的 value 是每秒速率、每拍發一次：累加要用這一拍實際補的量
+                const amount = event.periodicKind === 'HOT' ? (event.rate || 0) * COMBAT_PARAM.PERIODIC_FEEDBACK_SEC : Math.abs(event.value || 0);
+                hud.addHealText(event.pos.x, baseY, amount, color, size, event.targetId);
+                return;
+            }
+            text = "+" + Math.abs(event.value || 0);
             type = 'HEAL';
             xOffset = (Math.random() - 0.5) * HUD_LAYOUT.DAMAGE_TEXT_SCATTER;
         } else {

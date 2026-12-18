@@ -10,9 +10,6 @@ import { triggerHitFlash } from "../../core/ViewCommands";
 import { unitEventPos } from "../../events/EventPos";
 
 export class EffectSystem {
-    
-    // Throttle visual numbers to avoid UI clutter
-    private readonly FEEDBACK_INTERVAL = 0.5; 
     private feedbackTimers = new Map<string, number>();
 
     public reset() {
@@ -69,7 +66,7 @@ export class EffectSystem {
                 }
                 engine.log(null, 'HAZARD', '持續傷害', agent.id, `受到 ${Math.floor(damagePerSec)} 傷害 (護盾抵擋 ${Math.floor(rateAbsorb)}) (${agent.effects.DOT.tag})`);
                 triggerHitFlash(agent, COMBAT_PARAM.HIT_FLASH_DURATION);
-                dotTimer = this.FEEDBACK_INTERVAL; // 無論有無 HoT 都先 reset
+                dotTimer = COMBAT_PARAM.PERIODIC_FEEDBACK_SEC; // 無論有無 HoT 都先 reset
                 this.feedbackTimers.set(dotKey, dotTimer);
             }
 
@@ -101,22 +98,22 @@ export class EffectSystem {
                 });
                 engine.log(null, 'HEAL', '持續治療', agent.id, `回復 ${Math.floor(healPerSec)} HP (再生)`);
                 // Reset timer now
-                hotTimer = this.FEEDBACK_INTERVAL;
+                hotTimer = COMBAT_PARAM.PERIODIC_FEEDBACK_SEC;
                 this.feedbackTimers.set(hotKey, hotTimer);
             }
         }
         
         // Update timer if we didn't reset it in either block
-        if (dotTimer > 0 && dotTimer !== this.FEEDBACK_INTERVAL) {
+        if (dotTimer > 0 && dotTimer !== COMBAT_PARAM.PERIODIC_FEEDBACK_SEC) {
             this.feedbackTimers.set(dotKey, dotTimer);
         } else if (dotTimer <= 0) {
-            this.feedbackTimers.set(dotKey, this.FEEDBACK_INTERVAL);
+            this.feedbackTimers.set(dotKey, COMBAT_PARAM.PERIODIC_FEEDBACK_SEC);
         }
 
-        if (hotTimer > 0 && hotTimer !== this.FEEDBACK_INTERVAL) {
+        if (hotTimer > 0 && hotTimer !== COMBAT_PARAM.PERIODIC_FEEDBACK_SEC) {
             this.feedbackTimers.set(hotKey, hotTimer);
         } else if (hotTimer <= 0) {
-            this.feedbackTimers.set(hotKey, this.FEEDBACK_INTERVAL);
+            this.feedbackTimers.set(hotKey, COMBAT_PARAM.PERIODIC_FEEDBACK_SEC);
         }
     }
 }
