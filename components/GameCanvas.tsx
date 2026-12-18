@@ -97,7 +97,6 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
             highlight, 
             fps, 
             currentHoverHex, 
-            null, // hoveredSkill：目前沒有來源
             engine.battleTime,
             realTime
         );

@@ -11,7 +11,7 @@
 import { GameEngine, Agent } from "../../game";
 import { GridCache } from "./GridCache";
 import { RenderList, RenderOpType } from "../RenderList";
-import { Hex, Skill, Projectile } from "../../../types";
+import { Hex, Skill } from "../../../types";
 import { terrainThemeOf, warningLookOf } from './TerrainAlign';
 import { GridOverlays } from './GridOverlays';
 import { GRID_OVERLAY, HEX_SIZE, ISO_SCALE_Y, ZONE_RENDER, GRID_TRANSITION_PARAM, UNIT_OUTLINE } from "../../../constants";
@@ -35,9 +35,6 @@ export class GridRenderStrategy {
         renderList: RenderList,
         engine: GameEngine, 
         hoveredHex: Hex | null, 
-        hoveredSkill: Skill | null, 
-        highlightAgent: Agent | null, 
-        projectiles: Projectile[],
         transitionT: number,      
         transitionPhase: 'IN' | 'OUT' | 'IDLE',
         globalTime: number
@@ -79,11 +76,11 @@ export class GridRenderStrategy {
             }
         }
 
-        // PLAY 瞄準中：射程格改看瞄準的那一招與主角（同滑過技能時的射程格）；範圍技在游標格（已是「點下去會施放的位置」，
+        // PLAY 瞄準中：射程格改看瞄準的那一招與主角；範圍技在游標格（已是「點下去會施放的位置」，
         // tapIntent.hoverHexOf）畫出命中範圍，用和詠唱預警同一個 getImpactArea 與同一層 Cast 疊層
         const aimed = aimedCast(engine);
-        const rangeSkill = aimed ? aimed.skill : hoveredSkill;
-        const rangeOwner = aimed ? aimed.hero : highlightAgent;
+        const rangeSkill = aimed ? aimed.skill : null;
+        const rangeOwner = aimed ? aimed.hero : null;
         if (aimed && hoveredHex && aimed.skill.type === 'AOE') {
             for (const c of engine.movement.targeting.getImpactArea(aimed.hero, hoveredHex, aimed.skill, engine)) {
                 groundPriority.addCast(c.q, c.r, aimed.hero);

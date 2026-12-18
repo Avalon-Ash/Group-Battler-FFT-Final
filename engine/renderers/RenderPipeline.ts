@@ -33,7 +33,7 @@
 
 import { Agent, GameEngine, VICTORY_PHASE_DURATION } from "../game";
 import { Camera, GameRenderer } from "../renderer"; 
-import { Hex, Skill } from "../../types";
+import { Hex } from "../../types";
 import { BackgroundRenderer } from "./background";
 import { TacticalRenderer } from "./tactical";
 import { HUDRenderer } from "./HUDRenderer";
@@ -194,7 +194,7 @@ export class RenderPipeline {
             : Math.max(blackoutTarget, this.blackout - blackoutStep);
     }
 
-    public draw(rawCtx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, hoveredSkill: Skill | null, battleTime: number, realTime: number): void {
+    public draw(rawCtx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, battleTime: number, realTime: number): void {
         poisonMaterialStore.beginFrame();
         spriteAtlasStore.syncRoster(engine.agents);
         const { width: pW, height: pH } = rawCtx.canvas;
@@ -243,7 +243,7 @@ export class RenderPipeline {
         this.renderer.camera.sync(camera);
         this.renderer.camera.applyTransform(wctx, lW, lH);
         // World objects use BattleTime to sync with logic
-        this.drawWorld(wctx, engine, camera, highlight, hoveredHex, hoveredSkill, battleTime, this.lastDt, litCtx ? lit : null);
+        this.drawWorld(wctx, engine, camera, highlight, hoveredHex, battleTime, this.lastDt, litCtx ? lit : null);
         // present 要讀世界畫布此刻的相機變換，所以在 restore 之前
         if (lit && litCtx) lit.present(rawCtx, sc.textureType);
         wctx.restore();
@@ -332,9 +332,9 @@ export class RenderPipeline {
         ctx.restore();
     }
 
-    private drawWorld(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, hoveredHex: Hex | null, hoveredSkill: Skill | null, t: number, dt: number, lit: LightingPass | null) {
+    private drawWorld(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, hoveredHex: Hex | null, t: number, dt: number, lit: LightingPass | null) {
         const dpr = getRenderDpr();
-        this.prepareWorld(engine, camera, highlight, hoveredHex, hoveredSkill, t, ctx.canvas.width / dpr, ctx.canvas.height / dpr);
+        this.prepareWorld(engine, camera, highlight, hoveredHex, t, ctx.canvas.width / dpr, ctx.canvas.height / dpr);
 
         // 島外小浮島（只在 2.5D 對齊 3D 時有）：不進 RenderList，一律在島後面（RenderSpec §15）
         drawAlignedIslets(ctx, engine);
@@ -387,7 +387,7 @@ export class RenderPipeline {
      * 這一幀的世界資料：繪製用地面高度、UnitFrame、排好序的 RenderList、貼地鋪設登記。只建資料，不畫。
      * 舊管線的 drawWorld 與新渲染器（engine/render3d/Render3D）都從這裡開始；lW、lH 是畫布的邏輯尺寸。
      */
-    public prepareWorld(engine: GameEngine, camera: Camera, highlight: Agent | null, hoveredHex: Hex | null, hoveredSkill: Skill | null, t: number, lW: number, lH: number): void {
+    public prepareWorld(engine: GameEngine, camera: Camera, highlight: Agent | null, hoveredHex: Hex | null, t: number, lW: number, lH: number): void {
         this.renderList.reset();
         this.groundDrape.begin();
 
@@ -412,7 +412,7 @@ export class RenderPipeline {
         CtxOpCounter.track('submit', () => {
             this.renderer.statusOrchestrator.setMapConfig(engine.mapConfig);
             this.frames.build(engine.agents, terrainH, engine.mapConfig, this.transitionT, this.transitionPhase, this._hasGround ?? undefined, t, this.interpAt(engine.state.time.tick));
-            this.tactical.submitRenderables(this.renderList, engine, hoveredHex, hoveredSkill, highlight, engine.projectiles, this.transitionT, this.transitionPhase, t);
+            this.tactical.submitRenderables(this.renderList, engine, hoveredHex, this.transitionT, this.transitionPhase, t);
             this._viewportScratch.width = lW;
             this._viewportScratch.height = lH;
             this._viewportScratch.camera = camera;

@@ -13,7 +13,7 @@ import { getQualityTier } from "./RenderQuality";
 import { TerrainRenderer } from "./grid/TerrainRenderer";
 import { getLightingPass } from "./lighting/LightingGate";
 import { UnitFrameStore } from "./frame/UnitFrame";
-import { Hex, Skill, Projectile } from "../../types";
+import { Hex } from "../../types";
 import { RenderList } from "./RenderList";
 import { GridRenderStrategy } from "./grid/GridRenderStrategy";
 import { GridCache } from "./grid/GridCache";
@@ -38,9 +38,6 @@ export class TacticalRenderer {
         renderList: RenderList,
         engine: GameEngine,
         hoveredHex: Hex | null,
-        hoveredSkill: Skill | null,
-        highlightAgent: Agent | null,
-        projectiles: Projectile[],
         transitionT: number,
         transitionPhase: 'IN' | 'OUT' | 'IDLE',
         globalTime: number
@@ -50,9 +47,6 @@ export class TacticalRenderer {
             renderList,
             engine,
             hoveredHex,
-            hoveredSkill,
-            highlightAgent,
-            projectiles,
             transitionT,
             transitionPhase,
             globalTime
