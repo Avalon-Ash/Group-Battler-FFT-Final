@@ -6,6 +6,7 @@
 // ║  的 raw 值避免桌面端縮放上限截斷；景別切換採遲滯防抖。     ║
 // ║  [ARCH] 縮放下限只在 clampDirectorZoom 一處夾；提案 P2      ║
 // ║  （?cam=close，預設關）由 setDirectorFraming 換成拉近的下限。║
+// ║  直向 PLAY 由 setPlayPortrait 放寬。                        ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { ShotExtent, ShotMember, ShotSize } from '../../types';
@@ -20,9 +21,17 @@ export function setDirectorFraming(close: boolean): void {
     zoomFloor = close ? DIRECTOR_CLOSE.MIN_ZOOM : UI_SETTINGS.CAMERA_ZOOM.directorMin;
 }
 
+/** 直向畫面的 PLAY（含主角倒下後觀戰）才放寬下限；導播每幀給 */
+let playPortrait = false;
+
+export function setPlayPortrait(on: boolean): void {
+    playPortrait = on;
+}
+
 /** 夾到導播縮放範圍 */
 function clampDirectorZoom(zoom: number): number {
-    return Math.max(zoomFloor, Math.min(UI_SETTINGS.CAMERA_ZOOM.directorMax, zoom));
+    const floor = playPortrait ? Math.min(zoomFloor, DIRECTOR_CLOSE.PLAY_PORTRAIT_MIN_ZOOM) : zoomFloor;
+    return Math.max(floor, Math.min(UI_SETTINGS.CAMERA_ZOOM.directorMax, zoom));
 }
 
 /**

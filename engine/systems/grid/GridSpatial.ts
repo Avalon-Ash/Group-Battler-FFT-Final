@@ -5,11 +5,6 @@ import { BLOCK_HEIGHT, HEX_SIZE, UNIT_OCCLUSION, GRID_SPATIAL } from "../../../c
 import { VisualMath } from "../../math/VisualMath";
 
 export class GridSpatial {
-    public static getValidHexesInRange(centerQ: number, centerR: number, radius: number, engine: GameEngine): Hex[] {
-        const candidates = HexUtils.range({q: centerQ, r: centerR}, radius);
-        return candidates.filter(hex => engine.map.isValid(hex.q, hex.r));
-    }
-
     public static getHexAtWorldPoint(wx: number, wy: number, engine: GameEngine, cache?: HexSpatialLookup): Hex | null {
         if (cache?.ensure) {
             cache.ensure(engine);

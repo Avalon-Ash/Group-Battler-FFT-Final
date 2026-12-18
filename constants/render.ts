@@ -196,6 +196,8 @@ export const POST_PROCESS = {
  */
 export const DIRECTOR_CLOSE = {
     MIN_ZOOM: 1.38,
+    /** 直向畫面玩 PLAY 時下限放寬到這裡：1.38 左右只看得到約 142 px，常看不到下一個敵人（使用者 2026-12-19 看三種縮放對照圖選） */
+    PLAY_PORTRAIT_MIN_ZOOM: 0.7,
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */

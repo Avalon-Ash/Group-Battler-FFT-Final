@@ -19,7 +19,7 @@ import { GameEngine, Agent } from "../game";
 import { HexUtils } from "../utils";
 import type { CameraSafeFrame, EventMap, ShotMember } from "../../types";
 import { DirectorFight } from "./DirectorFight";
-import { CameraWindow, FocusBlend, ShotZoomController, measureMembers } from "./DirectorShot";
+import { CameraWindow, FocusBlend, ShotZoomController, measureMembers, setPlayPortrait } from "./DirectorShot";
 import { DirectorRoster } from "./DirectorRoster";
 import { DIRECTOR_PARAM, SHAKE_DIRECTOR_PARAM } from "../../constants";
 import { ShakeDirector } from "./ShakeDirector";
@@ -267,6 +267,7 @@ export class DirectorSystem {
 
         // 5. 焦點與縮放（契約 R3：以扣掉被 UI 蓋住四邊後的有效區域取景）
         const vp = effectiveViewport(engine.screenW, engine.screenH, this.viewInsets);
+        setPlayPortrait(engine.matchFlow?.isPlay === true && engine.screenW < engine.screenH);
         let rawFocusX: number;
         let rawFocusY: number;
         let zoom: number;

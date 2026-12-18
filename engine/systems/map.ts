@@ -118,20 +118,6 @@ export class MapSystem {
         this.obstacles.delete(k);
         this.obstaclesHash.delete(h);
     }
-    public toggleObstacle(q: number, r: number, engine: GameEngine, type: string = 'WALL') {
-        if (!this.isValid(q, r)) return;
-        const k = HexUtils.key({q, r});
-        const h = HexUtils.hash(q, r);
-        if (this.obstaclesHash.has(h)) {
-            this.obstacles.delete(k);
-            this.obstaclesHash.delete(h);
-        } else {
-            if (!this.getAgentAt(q, r)) {
-                this.obstacles.set(k, type);
-                this.obstaclesHash.add(h);
-            }
-        }
-    }
     public randomizeEnvironment(engine: GameEngine) { MapGenerator.randomize(this, engine); }
     public rebuildMap(engine: GameEngine) { MapGenerator.rebuild(this, engine); }
     public isBlocked(q: number, r: number, engine: GameEngine, ignoreId: string | null = null, movementType: MovementType = MovementType.GROUND): boolean {

@@ -242,10 +242,6 @@ export class MovementSystem {
         return NodeState.FAILURE;
     }
 
-    public moveAgent(a: Agent, t: Agent, r: number, spatial: SpatialProvider, speedMult: number = 1.0): NodeState {
-        return this.moveAgentToHex(a, {q: t.q, r: t.r}, r, spatial, speedMult);
-    }
-
     public resolveStacking(spatial: SpatialProvider, logger: LogProvider) {
         this.stackingResolver.resolve(spatial, logger);
     }
