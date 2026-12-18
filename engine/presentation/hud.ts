@@ -34,6 +34,7 @@ export interface FloatingText {
     time: number;          // 存活時間 (累加)
     totalDuration: number; // 預計總詠唱時間 (用於進度條計算)
     cachedWidth?: number;  // Cached width for text measurement optimization
+    healTotal: number;     // 累加中的補血量（addHealText）；0＝不是可累加的補血字
 }
 
 export class HUDSystem {
@@ -56,7 +57,7 @@ export class HUDSystem {
             text: '', color: HUD_TEXT_DEFAULTS.POOL_INIT_COLOR, life: 0, maxLife: 0, size: 0,
             type: 'DAMAGE', isUlt: false,
             ownerId: undefined, isShattered: false, rotation: 0, vRot: 0,
-            time: 0, totalDuration: 0, cachedWidth: undefined
+            time: 0, totalDuration: 0, cachedWidth: undefined, healTotal: 0
         };
     }
 
@@ -138,8 +139,22 @@ export class HUDSystem {
         ft.time = 0;
         ft.totalDuration = duration > 0 ? duration : 1.0; 
         ft.cachedWidth = undefined; 
+        ft.healTotal = 0;
 
         this.damageNumbers.push(ft);
+    }
+
+    /** 補血：同一單位還有補血字在場時收掉舊字、把量加進新字（位置與壽命重新起算），不疊成一串蓋住血條 */
+    public addHealText(x: number, y: number, amount: number, color: string, size: number, ownerId?: string) {
+        const i = this.damageNumbers.findIndex(t => t.healTotal > 0 && t.ownerId === ownerId);
+        if (i >= 0) {
+            amount += this.damageNumbers[i].healTotal;
+            this.release(this.damageNumbers.splice(i, 1)[0]);
+        }
+        this.addFloatingText(x, y, `+${Math.round(amount)}`, color, size, 'HEAL', false, ownerId);
+        const ft = this.damageNumbers[this.damageNumbers.length - 1];
+        ft.healTotal = amount;
+        ft.vx = 0; // 累加的字每次回到原位，不左右飄才讀得到
     }
 
     /**

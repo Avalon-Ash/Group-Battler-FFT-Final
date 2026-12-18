@@ -3,6 +3,7 @@
 // ║                                                                  ║
 // ║  職責：將 GameEvent 轉換為 HUDSystem.addFloatingText() 呼叫      ║
 // ║    暴擊判定：event.crit（DamageCalculator 的結果，不另用數值猜）    ║
+// ║    補血走 addHealText 累加（回魔除外）                           ║
 // ║                                                                  ║
 // ║  HUD 佈局常數來源：                                              ║
 // ║    hudTextHeight（投影頭頂 + 血條間距 + 文字間距，data/units/    ║
@@ -121,8 +122,13 @@ export class EventHUDMapper {
             xOffset = (Math.random() - 0.5) * HUD_LAYOUT.DAMAGE_TEXT_SCATTER;
 
         } else if (event.type === 'HEAL') {
-            text = "+" + Math.abs(event.value || 0);
             color = STATUS_VISUALS['REGEN']?.primaryColor || DAMAGE_TEXT_COLORS.HEAL;
+            if (event.text !== 'MP') {
+                hud.addHealText(event.pos.x, baseY, Math.abs(event.value || 0), color, size, event.targetId);
+                return;
+            }
+            text = `+${event.value} MP`;
+            color = event.color || color;
             type = 'HEAL';
             xOffset = (Math.random() - 0.5) * HUD_LAYOUT.DAMAGE_TEXT_SCATTER;
         } else {

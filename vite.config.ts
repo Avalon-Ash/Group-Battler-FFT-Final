@@ -43,7 +43,9 @@ function manualChunks(id: string): string | undefined {
     // three.js 與後製不指定分包：只有 M0 試作頁（proto3d.html）import 它們，讓 Rollup 照動態 import 自己切
     // （WebGPURenderer 與 TSL 只在選到那個渲染器時才載）；遊戲的進入點不會帶到。
     if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
-    if (/node_modules\/(radix-ui|@radix-ui|@floating-ui|@tanstack|lucide-react|aria-hidden|react-remove-scroll[^/]*|react-style-singleton|use-callback-ref|use-sidecar|get-nonce|tslib)\//.test(id)) return 'vendor-ui';
+    // 圖示首屏就要；radix、tanstack 只有延後載入的元件在用，綁在同一包會讓啟動多等約 48 kB（gzip）
+    if (/node_modules\/lucide-react\//.test(id)) return 'vendor-icons';
+    if (/node_modules\/(radix-ui|@radix-ui|@floating-ui|@tanstack|aria-hidden|react-remove-scroll[^/]*|react-style-singleton|use-callback-ref|use-sidecar|get-nonce|tslib)\//.test(id)) return 'vendor-ui';
     return undefined;
 }
 
