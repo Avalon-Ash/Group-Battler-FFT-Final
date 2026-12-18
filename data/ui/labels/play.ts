@@ -17,6 +17,7 @@ export const PLAY_TEXT = {
     PAUSE: '暫停（空白鍵）',
     RESUME: '繼續（空白鍵）',
     STOP: '停下（S）',
+    EXIT: '離開這一場，回主畫面',
     AIM_CANCEL: '取消瞄準（Esc／右鍵）',
     /** 瞄準提示：桌機多一段按鍵說明，觸控只說要點什麼 */
     AIM_HINT_TOUCH: '點選目標',

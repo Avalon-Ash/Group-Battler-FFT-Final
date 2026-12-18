@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { DIRECTOR_PARAM } from '../constants';
 import { buildBattle, runTicks, emit } from './contracts/simState';
 
@@ -41,6 +41,28 @@ describe('導播：玩家操控的單位', () => {
         // 看得到四周：畫面短邊的一半（720/2）換算成世界距離不小於視野半徑
         expect(360 / last.zoom).toBeGreaterThanOrEqual(DIRECTOR_PARAM.PLAYER_VIEW_RADIUS_PX * 0.95);
     }, 60000);
+
+    it('玩家單位被放逐時鏡頭留在它身上，不飛去跟別人', () => {
+        const { e, hero } = setup();
+        emit(e, { type: 'SET_CONTROLLER', agentId: hero.id, controller: 'PLAYER' });
+        emit(e, { type: 'START_GAME', seed: 1 });
+        runTicks(e, 5);
+        hero.banished = true;
+        e.director.update(e, 1 / 60);
+        expect(e.state.director.targetId).toBe(hero.id);
+    });
+
+    it('玩家單位站在高地時，取景跟著地面抬高（否則它會偏到畫面上緣）', () => {
+        const focusY = (ground: number) => {
+            const { e, hero, frames } = setup();
+            emit(e, { type: 'SET_CONTROLLER', agentId: hero.id, controller: 'PLAYER' });
+            emit(e, { type: 'START_GAME', seed: 1 });
+            vi.spyOn(e, 'getTerrainHeight').mockReturnValue(ground);
+            for (let i = 0; i < 240; i++) e.director.update(e, 1 / 60);
+            return frames[frames.length - 1].y;
+        };
+        expect(focusY(0) - focusY(120)).toBeCloseTo(120, 0);
+    });
 
     it('有好幾個玩家單位時跟點選中的那一個', () => {
         const { e, hero } = setup();

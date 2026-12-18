@@ -75,8 +75,10 @@ export class UICommandSystem {
         this.applyGame(cmd);
     };
 
-    /** 依序套用排隊中的 GameCommand（GameEngine.tick 開頭呼叫）。 */
+    /** 依序套用排隊中的 GameCommand（GameEngine.tick 開頭呼叫）。瞄準的單位已倒下、換人控制或移除時，順便結束瞄準（不然觸控的慢動作會留到這一場打完） */
     public flushQueued(): void {
+        const { state } = this.engine;
+        if (state.aim && !this.playerUnit(state.aim.agentId)) state.aim = null;
         if (this.engine.commands.pendingCount === 0) return;
         for (const cmd of this.engine.commands.drain()) this.applyGame(cmd);
     }

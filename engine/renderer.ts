@@ -9,7 +9,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Agent, GameEngine } from "./game";
-import { Hex, GameEvent, Skill, EventMap, UICommand } from "../types";
+import { Hex, GameEvent, EventMap, UICommand } from "../types";
 import { UI_SETTINGS } from "../constants";
 import { UnitShatter } from "./presentation/visuals/effects/UnitShatter";
 import { GridSystem } from "./systems/grid";
@@ -274,16 +274,16 @@ export class GameRenderer {
         setRender3DHost(el);
     }
 
-    public draw(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, hoveredSkill: Skill | null, battleTime: number, realTime: number): void {
+    public draw(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, battleTime: number, realTime: number): void {
         const r3d = getRender3D();
         if (r3d === null) {
-            this.pipeline.draw(ctx, engine, camera, highlight, fps, hoveredHex, hoveredSkill, battleTime, realTime);
+            this.pipeline.draw(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime);
         } else if (r3d === 'pending') {
             // 新渲染器還在載入：主畫布保持透明，不閃過舊世界
             ctx.resetTransform();
             ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
         } else {
-            r3d.draw(ctx, this, this.pipeline, engine, camera, highlight, fps, hoveredHex, hoveredSkill, battleTime, realTime);
+            r3d.draw(ctx, this, this.pipeline, engine, camera, highlight, fps, hoveredHex, battleTime, realTime);
         }
     }
 }

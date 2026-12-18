@@ -5,6 +5,7 @@ import { refreshEngineViews } from '../../../hooks/useEngineView';
 import type { AudioBusType } from '../../../data/audio/cues';
 import { checkAnnouncerAvailable, selectAudioSettingsView } from '../../../engine/systems/ui/views/l2';
 import { AUDIO_BUS_SLIDERS } from '../../../data/ui/labels/l2';
+import { LICENSE_URL, MUSIC_CREDITS } from '../../../data/audio/musicCredits';
 import { Icons } from '../icons';
 import { Card, SettingRow, Slider, Switch } from '../primitives';
 import type { UICommand } from '../../../types';
@@ -115,6 +116,18 @@ export const AudioSettingsWindow: React.FC<AudioSettingsWindowProps> = () => {
                         </SettingRow>
                     );
                 })}
+            </Card>
+
+            <Card data-testid="music-credits" className="flex flex-col gap-2 p-3 select-text">
+                <span className="ui-heading text-ui-label text-fg-muted">MUSIC CREDITS</span>
+                {MUSIC_CREDITS.map((c) => (
+                    <div key={c.track} className="text-ui-label text-fg-secondary">
+                        <a className="text-fg-primary underline" href={c.url} target="_blank" rel="noreferrer">{c.title}</a>
+                        {` — ${c.author} · `}
+                        <a className="underline" href={LICENSE_URL[c.license]} target="_blank" rel="license noreferrer">{c.license}</a>
+                        {c.adapted && '（已調整響度）'}
+                    </div>
+                ))}
             </Card>
         </div>
     );

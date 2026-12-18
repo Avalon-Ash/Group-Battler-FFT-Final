@@ -17,9 +17,6 @@ interface ShowcaseOverlayProps {
     onPlay?: () => void;
     /** 場上這一局的陣營設定：標題卡依它標示雙陣營或大逃殺 */
     battleSetup?: BattleSetup;
-    engine?: unknown; 
-    showDirectorMonitor?: boolean;
-    setShowDirectorMonitor?: (v: boolean) => void;
 }
 
 export const ShowcaseOverlay: React.FC<ShowcaseOverlayProps> = ({ onEnter, onPlay, battleSetup }) => {

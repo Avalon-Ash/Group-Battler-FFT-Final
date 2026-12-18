@@ -25,8 +25,6 @@ const ReplayNotice = lazy(() => import('./components/ui/ReplayNotice').then((m) 
 function App() {
   const { engineRef, state, setters, actions } = useGameApp();
   const windowActions = useWindowActions();
-  const monitorState = useWindowState('monitor');
-  const isMonitorOpen = monitorState?.isOpen ?? false;
   const inspectorState = useWindowState('inspector');
   const isInspectorOpen = inspectorState?.isOpen ?? false;
   const prevSelectedAgentIdRef = useRef<string | null>(null);
@@ -70,9 +68,6 @@ function App() {
             onEnter={handleEnterManualMode}
             onPlay={() => setPlaySetupOpen(true)}
             battleSetup={state.battleSetup}
-            engine={engineRef.current} 
-            showDirectorMonitor={isMonitorOpen}
-            setShowDirectorMonitor={(v: boolean) => (v ? windowActions.open('monitor') : windowActions.close('monitor'))}
         />
       )}
 
@@ -85,7 +80,7 @@ function App() {
           />
         )}
         {state.isPlayMode && state.playOutcome === null && (
-          <PlayHUD onTogglePause={actions.togglePlay} playPointerRef={playPointerRef} />
+          <PlayHUD onTogglePause={actions.togglePlay} onExit={actions.exitPlay} playPointerRef={playPointerRef} />
         )}
         {state.playOutcome !== null && (
           <PlayResult
@@ -133,7 +128,6 @@ function App() {
                 selectedObstacle={state.selectedObstacle}
                 hpInput={state.hpInput}
                 selectedAgent={state.selectedAgent}
-                hoveredSkill={null}
                 isShowcaseMode={state.isShowcaseMode}
                 isPlayMode={state.isPlayMode}
                 spawnMode={state.spawnMode}

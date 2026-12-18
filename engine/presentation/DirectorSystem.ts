@@ -9,6 +9,7 @@
 // ║  DirectorFight／DirectorShot；鏡頭只收 CAMERA_MOVE。     ║
 // ║  玩家操控的單位（契約 G3）優先當主角，不看排分：玩家要   ║
 // ║  一直看得到自己控的那一隻，四周留 PLAYER_VIEW_RADIUS_PX。 ║
+// ║  被放逐時鏡頭留在原地；取景高度扣腳下地面（RenderSpec）。 ║
 // ║  [ARCH] 契約 R3：取景縮放、死區與焦點位移皆依              ║
 // ║  effectiveViewport(screenW, screenH, viewInsets) 計算，   ║
 // ║  主角落在未被 UI 蓋住的有效區域中央。                      ║
@@ -92,11 +93,11 @@ export class DirectorSystem {
         this.pickedSide = side;
     }
 
-    /** 鏡頭要跟的玩家單位：玩家操控、能上鏡；有好幾個時優先點選中的那一個。沒有回 undefined */
+    /** 鏡頭要跟的玩家單位：玩家操控、在場上（被放逐也算，鏡頭留在原地等它回來）；有好幾個時優先點選中的那一個。沒有回 undefined */
     private playerAnchor(engine: GameEngine): Agent | undefined {
         let first: Agent | undefined;
         for (const a of engine.agents) {
-            if (a.controller !== 'PLAYER' || !this.isEligible(engine, a)) continue;
+            if (a.controller !== 'PLAYER' || !this.isOnField(engine, a)) continue;
             if (a.id === this.pickedId) return a;
             first ??= a;
         }
@@ -142,9 +143,14 @@ export class DirectorSystem {
         engine.bus.emit('CAMERA_MOVE', frame);
     }
 
-    /** 能上鏡：活著、在場上、沒有正在墜落（避免鏡頭被帶走） */
+    /** 能上鏡：在場上，而且沒被放逐（看不到） */
     private isEligible(engine: GameEngine, a: Agent): boolean {
-        return a.hp > 0 && !a.banished && !a.outOfBounds
+        return !a.banished && this.isOnField(engine, a);
+    }
+
+    /** 活著、在場上、沒有正在墜落（避免鏡頭被帶走） */
+    private isOnField(engine: GameEngine, a: Agent): boolean {
+        return a.hp > 0 && !a.outOfBounds
             && a.physics.z >= -DIRECTOR_PARAM.FALL_DEPTH && engine.isValid(a.q, a.r);
     }
 
@@ -230,7 +236,9 @@ export class DirectorSystem {
             // 玩家主角：開戰就跟著它（不先看全場），而且它永遠在畫面正中央。四個權重 0 的點把畫面撐開：
             // 至少看得到四周 PLAYER_VIEW_RADIUS_PX；它的目標比較遠就撐到框得進目標（最多到遠景）。
             const ax = anchor.px + anchor.physics.x;
-            const ay = VisualMath.getVisualBodyCenterY(anchor.py + anchor.physics.y, anchor.physics.z);
+            // 畫面上的位置要扣腳下的地形高度（RenderSpec：getUnitGroundHeight），不扣的話站高地會偏到畫面上緣
+            const ay = VisualMath.getVisualBodyCenterY(anchor.py + anchor.physics.y, anchor.physics.z)
+                - VisualMath.getUnitGroundHeight(anchor, (q, r) => engine.getTerrainHeight(q, r), engine.mapConfig);
             let r: number = DIRECTOR_PARAM.PLAYER_VIEW_RADIUS_PX;
             const target = anchor.target;
             if (target && this.isEligible(engine, target)) {
@@ -281,12 +289,10 @@ export class DirectorSystem {
         const p = this.window.update(focus.x, focus.y, zoom, vp.w, vp.h);
         const frame = { x: p.x - vp.shiftX / zoom, y: p.y - vp.shiftY / zoom, zoom };
         if (!followsPlayer || engine.matchFlow?.isPlay !== true) return frame;
-        // PLAY 模式主角的安全框：鏡頭保證它的身體中心不離開（手動拖鏡頭與縮放也擋）；手動模式的玩家操控不鎖鏡頭
+        // PLAY 模式主角（members[0]）的安全框：鏡頭保證它的身體中心不離開（手動拖鏡頭與縮放也擋）；手動模式的玩家操控不鎖鏡頭
         const safe: CameraSafeFrame = {
-            x: anchor.px + anchor.physics.x,
-            // 畫面上的位置還要扣腳下的地形高度（RenderSpec：getUnitGroundHeight）；導播自己的取景沒扣，站高地時會差一截
-            y: VisualMath.getVisualBodyCenterY(anchor.py + anchor.physics.y, anchor.physics.z)
-                - VisualMath.getUnitGroundHeight(anchor, (q, r) => engine.getTerrainHeight(q, r), engine.mapConfig),
+            x: members[0].x,
+            y: members[0].y,
             halfW: (vp.w / 2) * DIRECTOR_PARAM.PLAYER_SAFE_FRAME.X,
             halfH: (vp.h / 2) * DIRECTOR_PARAM.PLAYER_SAFE_FRAME.Y,
             shiftX: vp.shiftX,

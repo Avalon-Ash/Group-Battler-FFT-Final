@@ -254,7 +254,7 @@ export class MatchFlowSystem {
         this.spawnAndStart();
     }
 
-    /** 主角交給玩家、換上選的技能（開戰前送，開戰快照才帶得走）。undefined 的槽照一般生成，null 清空。 */
+    /** PLAY 開戰前的設定：主角交給玩家、換上選的技能，全場血量乘 PLAY_PARAM.HP_SCALE（開戰前送，開戰快照才帶得走）。undefined 的槽照一般生成，null 清空。 */
     private equipHero(): void {
         const hero = this.playHero;
         const id = this.heroId;
@@ -265,6 +265,10 @@ export class MatchFlowSystem {
         hero.skillIds?.forEach((skillId, slot) => {
             if (skillId !== undefined) this.send({ type: 'SET_AGENT_SKILL', agentId: id, slot, skillId });
         });
+        for (const { id: agentId, maxHp } of this.engine.agents) {
+            const hp = maxHp * PLAY_PARAM.HP_SCALE;
+            this.send({ type: 'EDIT_AGENT', agentId, maxHp: hp, hp });
+        }
     }
 
     /** 每個畫面呼叫一次；realDt 是真實經過的秒數。一次最多前進一個階段。 */

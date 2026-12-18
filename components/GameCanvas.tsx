@@ -4,7 +4,7 @@ import { Agent, GameEngine } from '../engine/game';
 import { GameRenderer } from '../engine/renderer';
 import { SpriteManager } from '../engine/sprites';
 import { VisualMath } from '../engine/math/VisualMath';
-import { Team, ToolType, Skill, Role, BodyTypeId, BattleSetup, MatchPhase } from '../types';
+import { Team, ToolType, Role, BodyTypeId, BattleSetup, MatchPhase } from '../types';
 import { VictoryOverlay } from './ui/VictoryOverlay';
 import { useGameLoop } from '../hooks/useGameLoop';
 import { useGameCamera } from '../hooks/useGameCamera';
@@ -22,7 +22,6 @@ interface GameCanvasProps {
     selectedObstacle: string; 
     hpInput: number;
     selectedAgent: Agent | null; 
-    hoveredSkill: Skill | null;
     isShowcaseMode: boolean; 
     /** PLAY 模式有自己的結算畫面（App 畫 PlayResult），這裡不畫手動的勝利畫面 */
     isPlayMode?: boolean;
@@ -48,7 +47,7 @@ interface GameCanvasProps {
 }
 const GameCanvas: React.FC<GameCanvasProps> = (props) => {
     const { 
-        engine, tool, selectedObstacle, hpInput, selectedAgent, hoveredSkill, 
+        engine, tool, selectedObstacle, hpInput, selectedAgent, 
         isShowcaseMode, isPlayMode, spawnMode, draftRole, draftBodyType, onSelect, winner, winnerId, winnerSide, battleSetup, rematch, nextLevel, onOpenLogs, onReplay, onSaveReplay, playPointerRef 
     } = props;
     const isCompact = useCompactViewport();
@@ -98,7 +97,6 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
             highlight, 
             fps, 
             currentHoverHex, 
-            hoveredSkill,
             engine.battleTime,
             realTime
         );
@@ -150,7 +148,7 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
             else ctx.drawImage(sprite.image, px - sprite.anchorX, visualY - sprite.anchorY - liftOffset, sprite.width, sprite.height);
             ctx.restore();
         }
-    }, [engine, pressedAgent, selectedAgent, hoveredHexRef, refreshHover, hoveredSkill, draggedObstacle, camera, tool, spawnMode, draftRole, draftBodyType, winner]);
+    }, [engine, pressedAgent, selectedAgent, hoveredHexRef, refreshHover, draggedObstacle, camera, tool, spawnMode, draftRole, draftBodyType, winner]);
 
     const handleResize = useCallback((w: number, h: number) => {
         // 戰鬥中尺寸變了（手機工具列收合、旋轉）交給導播重新取景，不瞬間跳回全圖

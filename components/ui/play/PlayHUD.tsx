@@ -25,6 +25,8 @@ import { isCoarsePointer, readPlayZoom, readQuickCast, readShowSafeFrame, writeP
  */
 export interface PlayHUDProps {
     onTogglePause: () => void;
+    /** 不等打完，直接回主畫面 */
+    onExit: () => void;
     /** PLAY 輸入埠（ADR 0026 K3、K4）：由 useGameInput 填入 Quick Cast 與技能鈕拖曳查詢 */
     playPointerRef?: MutableRefObject<PlayPointerPort | null>;
 }
@@ -50,7 +52,7 @@ const CAST_BLOCK_LABEL: Readonly<Record<CastBlockReason, string>> = {
 
 const slotTitle = (s: HeroSkillSlotView, pos: number): string => `${SKILL_TAG_LABEL[s.tag]}：${s.name}（${SLOT_KEYS[pos]}）`;
 
-export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef }) => {
+export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPointerRef }) => {
     const bar = useView(selectHeroBar);
     const { send } = useCommands();
     const isCompact = useCompactViewport();
@@ -350,6 +352,12 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, playPointerRef 
                                 onClick={() => send({ type: 'ORDER_STOP', agentId: bar.heroId })}
                             >
                                 <Icons.Close className="h-4 w-4" />
+                            </IconButton>
+                        )}
+                        {/* 暫停時與觀戰時才出現：戰鬥中不會誤按而丟掉這一場 */}
+                        {(!bar.isRunning || !bar.alive) && (
+                            <IconButton data-testid="play-exit-btn" label={PLAY_TEXT.EXIT} size="sm" variant="ghost" onClick={onExit}>
+                                <Icons.DirectionLeft className="h-4 w-4" />
                             </IconButton>
                         )}
                     </div>

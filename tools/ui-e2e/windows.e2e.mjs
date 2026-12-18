@@ -2547,6 +2547,19 @@ const runPlaySuite = async () => {
         await page.waitForSelector('[data-testid="showcase-card"]');
         const back = await page.evaluate(() => ({ isPlay: window.__TACTICAL_ENGINE__.matchFlow.isPlay, isShowcase: window.__TACTICAL_ENGINE__.matchFlow.isShowcase }));
         ok(`PLAY ${tag}: main menu returns to the showcase`, !back.isPlay && back.isShowcase, JSON.stringify(back));
+        // 打到一半離開：暫停才看得到離開鈕，按了直接回展示模式
+        await openPlaySetup(page);
+        await page.click('[data-testid="play-start-btn"]');
+        await page.waitForSelector('[data-testid="play-hud"]');
+        const exitWhileRunning = await page.locator('[data-testid="play-exit-btn"]').count();
+        await page.click('[data-testid="play-pause-btn"]');
+        await page.waitForSelector('[data-testid="play-exit-btn"]');
+        const exitIssues = await playLayoutIssues(page, '[data-testid="play-hud"]');
+        ok(`PLAY ${tag}: the exit button shows only while paused and fits the viewport`, exitWhileRunning === 0 && exitIssues.length === 0, JSON.stringify({ exitWhileRunning, exitIssues }));
+        await page.click('[data-testid="play-exit-btn"]');
+        await page.waitForSelector('[data-testid="showcase-card"]');
+        const left = await page.evaluate(() => { const e = window.__TACTICAL_ENGINE__; return { isPlay: e.matchFlow.isPlay, isShowcase: e.matchFlow.isShowcase }; });
+        ok(`PLAY ${tag}: leaving a paused battle returns to the showcase`, !left.isPlay && left.isShowcase, JSON.stringify(left));
         if (!touch) await runPlayQuickCastCheck(page, tag);
         await ctx.close();
     }

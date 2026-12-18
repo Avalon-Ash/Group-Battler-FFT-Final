@@ -70,12 +70,12 @@ describe('ground fill priority', () => {
         engine.state.spatialHazards = [{ id: 'fire', type: 'FIRE', cells: [tile], duration: 10, sourceId: a.id, team: a.team, side: a.side, color: skill.color, power: 0, tickInterval: 1, lastTickTime: 0 }];
         const strategy = new GridRenderStrategy();
         const list = new RenderList();
-        strategy.submit(cache, list, engine, null, null, null, [], 0, 'IDLE', 0);
+        strategy.submit(cache, list, engine, null, 0, 'IDLE', 0);
         expect(groundPriority.flagsAt(tile.q, tile.r)).toBe(F.Warning | F.Cast | F.Hazard | F.Status);
         expect(groundPriority.castColorAt(tile.q, tile.r)).toBe(getFactionSkin(Team.RED).fallbackBodyColor);
         a.targetHex = { q: a.q, r: a.r };
         list.reset();
-        strategy.submit(cache, list, engine, null, null, null, [], 0, 'IDLE', 0);
+        strategy.submit(cache, list, engine, null, 0, 'IDLE', 0);
         expect(groundPriority.flagsAt(tile.q, tile.r)).toBe(F.Warning | F.Hazard | F.Status);
         expect(groundPriority.castColorAt(tile.q, tile.r)).toBeUndefined();
     });

@@ -126,7 +126,7 @@ async function captureStrip({ id, team, step, maxFrames }) {
         renderer.update(SIM_STEP_S, e);
     }
     function draw() {
-        renderer.draw(ctx, e, renderer.camera, null, 0, null, null, e.battleTime, e.battleTime);
+        renderer.draw(ctx, e, renderer.camera, null, 0, null, e.battleTime, e.battleTime);
     }
 
     // Let the normal spawn animation finish before recording the pre-cast frame.

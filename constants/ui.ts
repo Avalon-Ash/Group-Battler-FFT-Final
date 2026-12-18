@@ -113,6 +113,8 @@ export const PLAY_PARAM = {
     UNITS_PER_SIDE: 5,
     /** 反擊姿態（Stance COUNTER）只追這個距離內的攻擊者（格）；依賴：遠程普攻射程約 4～6 格，要追得到它 */
     COUNTER_LEASH_HEX: 8,
+    /** PLAY 兩邊的血量倍率（使用者 2026-12-19）：只拉長玩家操控的場次，展示與平衡模擬不受影響；量測在 docs/plans/playtest-audit-2026-12-18.md F1 */
+    HP_SCALE: 2,
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */

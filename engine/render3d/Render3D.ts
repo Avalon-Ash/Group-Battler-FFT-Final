@@ -57,7 +57,7 @@ import { R3D_FALLBACK, overridingOption, type DisplayOptionValues } from '../../
 import { getDisplayOptions, onDisplayOptionsChange } from '../settings/DisplayOptions';
 import { R3D_BRIDGE, R3D_LOAD, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
-import type { Hex, Skill } from '../../types';
+import type { Hex } from '../../types';
 import type { Agent, GameEngine } from '../game';
 import { createRawCanvas, releaseAllCanvases } from '../graphics/CanvasUtils';
 import type { Camera, GameRenderer } from '../renderer';
@@ -549,7 +549,7 @@ export class Render3D {
         };
     }
 
-    public draw(ctx: CanvasRenderingContext2D, renderer: GameRenderer, pipeline: RenderPipeline, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, hoveredSkill: Skill | null, battleTime: number, realTime: number): void {
+    public draw(ctx: CanvasRenderingContext2D, renderer: GameRenderer, pipeline: RenderPipeline, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, battleTime: number, realTime: number): void {
         if (this.disposed) return;
         const main = ctx.canvas;
         const pW = main.width;
@@ -564,7 +564,7 @@ export class Render3D {
 
         // 2. 這一幀的資料（和舊管線同一段）
         renderer.camera.sync(camera);
-        pipeline.prepareWorld(engine, camera, highlight, hoveredHex, hoveredSkill, battleTime, lW, lH);
+        pipeline.prepareWorld(engine, camera, highlight, hoveredHex, battleTime, lW, lH);
 
         // 3. 3D 場景
         const center = renderer.camera.getViewCenter(this.viewCenter);

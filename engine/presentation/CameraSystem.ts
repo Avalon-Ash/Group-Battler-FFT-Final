@@ -46,7 +46,6 @@ export class CameraSystem {
     
     // Mode Control
     private manualOverrideTimer: number = 0; // 手動操作後的冷卻時間
-    private isManualControlling: boolean = false;
 
     /** 玩家單位的安全框（導播每幀給；null＝不限制）。見 types.ts CameraSafeFrame */
     private safeFrame: CameraSafeFrame | null = null;
@@ -87,7 +86,6 @@ export class CameraSystem {
         this.trauma = 0;
         this.shakeTime = 0;
         this.manualOverrideTimer = 0;
-        this.isManualControlling = false;
         this.safeFrame = null;
         this.resetZoomControl();
     }
@@ -101,7 +99,6 @@ export class CameraSystem {
 
     // 當玩家拖曳畫面時呼叫
     public applyPanOffset(dx: number, dy: number) {
-        this.isManualControlling = true;
         this.manualOverrideTimer = 2.0; // 手動操作後，暫停導播 2 秒
 
         const factor = 1.0 / this.zoom;
@@ -127,7 +124,6 @@ export class CameraSystem {
         this.directorZoom = this.clampZoom(zoom);
         // 只有在非手動模式下，導播系統才能控制目標點
         if (this.manualOverrideTimer <= 0) {
-            this.isManualControlling = false;
             this.targetX = x;
             this.targetY = y;
             if (!this.manualZoom) {
@@ -154,9 +150,6 @@ export class CameraSystem {
         // 2. Manual Timer Decay
         if (this.manualOverrideTimer > 0) {
             this.manualOverrideTimer -= dt;
-            if (this.manualOverrideTimer <= 0) {
-                this.isManualControlling = false;
-            }
         }
 
         // 3. Cinematic Smoothing (Exponential Interpolation)
