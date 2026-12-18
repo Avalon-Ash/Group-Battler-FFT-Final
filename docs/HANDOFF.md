@@ -14,7 +14,7 @@
 - **島外小浮島的樹（12-17，已上線）**：每個地形 6 個小浮島種主地標樹的減面版（每棵約 2 千三角形），低功耗內顯 u40 比 `main` 約 −3%（雜訊內）；手機實機沒量。見 [treegen-eval §6](plans/treegen-eval.md)。
 - **12-16 上線**：PLAY 手感線全部各包與嚴格空值檢查（[ADR 0057](adr/0057-strict-null-checks.md)）。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
-- **初始包幾乎沒有餘裕**（上限 389.4 kB，`tools/check-bundle-budget.mjs`）：12-19 靠刪死碼壓回來，再刪五個沒人呼叫的方法；12-19 飄字修正後餘 76 位元組。下一個動到初始包的包先找可以延後載入的東西，再談加量測值。
+- **啟動前要等的下載少了約 48 kB（12-19）**：圖示從 `vendor-ui` 拆成 `vendor-icons`，radix、tanstack 不再擋啟動；gzip 389.4 → 341.7 kB，總量上限跟著收緊到 352.0 kB（`tools/check-bundle-budget.mjs`）。那一包仍會在開場後由隱藏的播放列帶進來；試過第一次顯示才掛播放列，它會從左上角滑到定位（`useDraggable` 從 0,0 起算），已退回。現在緊的是主程式檔自己的上限 264.7 kB，只剩約 340 位元組：下一個動到進入點的包先找可以延後載入的東西。
 
 ## 1. 現況
 
@@ -34,7 +34,7 @@
 - `r3d:bench-gate` 繪製次數超過門檻，只當警示（ADR 0052）。
 - PLAY e2e 3D，iPhone 直向「技能鈕拖到敵人」：偶發，12-15 夜間 4 次紅 1 次，找不到畫面內的敵人，原因未查明；失敗時會印敵人位置。
 - PLAY e2e 3D，iPhone 橫向：12-19 六次裡紅兩次，各是不同項（「單指滑動放開要下令」「畫面內有敵人可瞄準」）。滑動那項另外實測 1000 次，指令沒有漏、最慢 81 ms，原因未查明。
-- 滿載偶發、單獨跑過：`AgentRunner`、`SetDress`、`StatusResume`（準備階段單獨跑就要約 15 秒，上限 30 秒）、`HarnessContract` 的迴圈守衛。`e2e:ui` 有 touchmove 警告。
+- 滿載偶發、單獨跑過：`AgentRunner`、`SetDress`、`StatusResume`（12-19 準備階段改開空白頁，單獨跑從約 16 秒降到約 10～13 秒，滿載時還會不會逾時再看）、`HarnessContract` 的迴圈守衛。`e2e:ui` 有 touchmove 警告。
 
 ### 提案沒做
 

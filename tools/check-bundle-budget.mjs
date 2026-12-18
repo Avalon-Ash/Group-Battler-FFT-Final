@@ -27,10 +27,12 @@ const DIST = join(ROOT, 'dist');
  * 2026-12-16: +400 (measured value, +412 on the limit) for the PLAY feel line, remaining packs: continuing from mid-step on a
  * re-route (MovementSystem, MotionEngine), nearest-body picking (UnitPick), attack ring on hover (tapIntent, tactical),
  * remembered zoom getter. Simulation, input and camera core the entry already owns. Initial measured 389,331 vs 388,874 before.
+ * 2026-12-19: initial lowered to the new measurement 341,749 (was 378,100): icons split out of vendor-ui, so radix/tanstack
+ * (only used by lazy components) no longer block startup. The entry chunk did not change (264,370) and is now the tight one.
  */
 const MEASURED_ENTRY_GZIP = 257_000;
 /** Same measurement: entry + the vendor chunks index.html preloads (what a first visit downloads before the game starts). */
-const MEASURED_INITIAL_GZIP = 378_100;
+const MEASURED_INITIAL_GZIP = 341_749;
 /** Headroom over the measurement (open-case plan U2: measured value + 3%). Raising it needs a reason in WORKLOG. */
 const HEADROOM = 1.03;
 export const BUDGET = {

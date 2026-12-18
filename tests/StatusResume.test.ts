@@ -23,7 +23,10 @@ beforeAll(async () => {
     await server.listen();
     browser = await chromium.launch({ channel: 'msedge', headless: true });
     page = await browser.newPage();
-    await page.goto(server.resolvedUrls!.local[0], { waitUntil: 'networkidle' });
+    // 只要同源的空白頁：開整個遊戲首頁再等網路靜下來要十幾秒，完整測試滿載時會超過 30 秒
+    const blank = `${server.resolvedUrls!.local[0]}status-resume-blank`;
+    await page.route(blank, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+    await page.goto(blank);
     await page.addScriptTag({ type: 'module', content: `
         import {PoisonMaterialStore as Pool} from '/engine/renderers/status/PoisonMaterialStore.ts';
         import {POISON_COMBAT_POOL as layout} from '/data/vfx/statusArt.ts';
