@@ -13,7 +13,7 @@
 - **島外小浮島的樹（12-17，已上線）**：每個地形 6 個小浮島種主地標樹的減面版（每棵約 2 千三角形），低功耗內顯 u40 比 `main` 約 −3%（雜訊內）；手機實機沒量。見 [treegen-eval §6](plans/treegen-eval.md)。
 - **12-16 上線**：PLAY 手感線全部各包與嚴格空值檢查（[ADR 0057](adr/0057-strict-null-checks.md)）。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
-- **初始包幾乎沒有餘裕**（上限 389.4 kB，`tools/check-bundle-budget.mjs`）：12-19 靠刪死碼壓回來。下一個動到初始包的包先找可以延後載入的東西，再談加量測值。
+- **初始包幾乎沒有餘裕**（上限 389.4 kB，`tools/check-bundle-budget.mjs`）：12-19 靠刪死碼壓回來，只剩 18 位元組，改任何進入點的程式都可能超過。下一個動到初始包的包先找可以延後載入的東西，再談加量測值。
 
 ## 1. 現況
 
