@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CameraSystem } from '../engine/presentation/CameraSystem';
-import { DIRECTOR_PARAM, SKILL_SLOTS } from '../constants';
+import { DIRECTOR_CLOSE, DIRECTOR_PARAM, SKILL_SLOTS } from '../constants';
 import type { CameraSafeFrame } from '../types';
 import { GameEngine } from '../engine/game';
 import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
@@ -12,6 +12,7 @@ import { selectHeroBar } from '../engine/systems/ui/views/play';
 import { HexUtils } from '../engine/utils';
 import { skillTeams, targetModeOf } from '../engine/core/SkillQueries';
 import { effectiveViewport } from '../engine/presentation/ViewInsets';
+import { setDirectorFraming } from '../engine/presentation/DirectorShot';
 
 /** 玩家單位的安全框（使用者 2026-12-15）：單位在畫面上不離開框，手動拖鏡頭、縮放、平滑落後都一樣。 */
 describe('CameraSystem 安全框', () => {
@@ -79,6 +80,28 @@ describe('PLAY：導播帶安全框、技能鈕連點兩下、技能鈕亮暗', 
         if (!hero) throw new Error('沒有主角');
         return { e, hero };
     };
+
+    it('直向畫面的 PLAY 放寬縮放下限，橫向與觀看模式照舊', () => {
+        const settledZoom = (e: GameEngine, width: number, height: number) => {
+            // 無畫面測試沒有渲染器，SET_VIEWPORT 沒人接，直接設尺寸
+            e.screenW = width;
+            e.screenH = height;
+            let zoom = 0;
+            e.bus.on('CAMERA_MOVE', (f) => { zoom = f.zoom; });
+            for (let i = 0; i < 240; i++) e.tick(1 / 60);
+            return zoom;
+        };
+        setDirectorFraming(true);
+        try {
+            expect(settledZoom(play().e, 393, 659)).toBeCloseTo(DIRECTOR_CLOSE.PLAY_PORTRAIT_MIN_ZOOM, 5);
+            expect(settledZoom(play().e, 659, 393)).toBeCloseTo(DIRECTOR_CLOSE.MIN_ZOOM, 5);
+            const watch = buildBattle('TEAMS', 41);
+            emit(watch, { type: 'START_GAME', seed: 1 });
+            expect(settledZoom(watch, 393, 659)).toBeCloseTo(DIRECTOR_CLOSE.MIN_ZOOM, 5);
+        } finally {
+            setDirectorFraming(false);
+        }
+    });
 
     it('導播的 CAMERA_MOVE：PLAY 模式帶主角的安全框（比例照常數、扣掉被 UI 蓋住的邊）；手動模式的玩家操控不帶', () => {
         const { e, hero } = play();

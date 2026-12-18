@@ -10,8 +10,8 @@
 // ║  內層，2026-10-19 重新設計）、聖域紋章＝陣營 sigil、光點＝   ║
 // ║  glow、能量柱＝pillar。色階＝陣營×技能屬性                   ║
 // ║  （data/vfx/element_ramps.ts），不吃技能顏色字串。平面零件   ║
-// ║  先在地面旋轉再壓扁（drawPart 的 ground 標記），與舊的       ║
-// ║  traceRotatedHex 同一個投影；混合模式固定 CAST_RING.BLEND，   ║
+// ║  先在地面旋轉再壓扁（drawPart 的 ground 標記）；             ║
+// ║  混合模式固定 CAST_RING.BLEND，                              ║
 // ║  鋪設的離屏貼回與施法者那格直接畫的結果一致。                 ║
 // ║  sprite 依（色階、陣營）快取，普通施法環、奧義環、光點、     ║
 // ║  能量柱拆成各自第一次用到才取，每幀零配置。                   ║
