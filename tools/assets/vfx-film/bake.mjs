@@ -56,6 +56,7 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN }) {
     scene.add(fx.group);
     const r = { ...recipe }, total = r.pre + r.post;
     const at = (i) => { // 第 i 格（取格子中點）對應到原特效的時間
+        if (r.loop) return (r.from + (r.to - r.from) * (i + 0.5) / FRAMES) * fx.duration;
         const t = (i + 0.5) / FRAMES * total;
         const f = t < r.pre ? r.from + (r.hit - r.from) * t / r.pre : r.hit + (r.to - r.hit) * (t - r.pre) / r.post;
         return f * fx.duration;
@@ -72,7 +73,7 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN }) {
         const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px;
     };
     const iso = Math.asin(isoScaleY), VIEW = 16, PROBE = 400;
-    if (r.hit === undefined) {
+    if (r.hit === undefined && !r.loop) {
         // 爆點：取用片段裡第一次亮到最亮的九成（整張畫面的亮度總和）
         const N = 60, sums = [];
         for (let i = 0; i < N; i++) { fx.update((r.from + (r.to - r.from) * i / (N - 1)) * fx.duration); const px = read(0, camera(iso, 0, 2, VIEW, VIEW), PROBE, PROBE); let n = 0; for (let o = 0; o < px.length; o += 4) n += px[o] + px[o + 1] + px[o + 2]; sums.push(n); }
@@ -108,11 +109,17 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN }) {
     const u = (v) => v / PROBE * VIEW - VIEW / 2, m = VIEW * MARGIN;
     // 左右對稱取框，錨點固定在中線
     const half = Math.min(r.half ?? Infinity, Math.max(Math.abs(u(x0)), Math.abs(u(x1))) + m), lo = u(y0) + 2 - m, hi = Math.min(r.top ?? Infinity, u(y1) + 2 + m);
-    const W = half * 2, H = hi - lo, k = MAX_SIDE / Math.max(W, H), fw = Math.round(W * k), fh = Math.round(H * k);
+    const W = half * 2, H = hi - lo, k = (r.px ?? MAX_SIDE) / Math.max(W, H), fw = Math.round(W * k), fh = Math.round(H * k);
     const cols = Math.ceil(Math.sqrt(FRAMES * fh / fw)), rows = Math.ceil(FRAMES / cols);
     const sheet = document.createElement('canvas'); sheet.width = cols * fw; sheet.height = rows * fh; const g = sheet.getContext('2d');
     const SS = 2, cam = camera(iso, 0, (lo + hi) / 2, W, H), cell = document.createElement('canvas'); cell.width = fw * SS; cell.height = fh * SS; const cg = cell.getContext('2d');
-    for (let i = 0; i < FRAMES; i++) {
+    if (r.loop && r.body) { // 看不見的人形（只寫深度）：擋住繞到身後的那一半
+        const px = W / r.size, tall = r.tall / Math.cos(iso) * px, rad = r.body * px;
+        const body = new T.Mesh(new T.CapsuleGeometry(rad, Math.max(0.01, tall - 2 * rad), 6, 16), new T.MeshBasicMaterial({ colorWrite: false }));
+        body.position.y = tall / 2; body.renderOrder = -1000; scene.add(body);
+    }
+    const FADE = r.loop ? FRAMES / 4 : 0; // 循環：尾巴多算幾格，和開頭幾格交叉淡接，接縫看不出來
+    for (let i = 0; i < FRAMES + FADE; i++) {
         fx.update(at(i));
         const b = read(0x000000, cam, fw * SS, fh * SS), w = read(0xffffff, cam, fw * SS, fh * SS), img = cg.createImageData(fw * SS, fh * SS), d = img.data;
         const EDGE = 10 * SS;
@@ -125,7 +132,9 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN }) {
             for (let c = 0; c < 3; c++) d[o + c] = Math.min(255, b[s + c] * 255 / a);
             d[o + 3] = a * e;
         }
-        cg.putImageData(img, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(cell, (i % cols) * fw, Math.floor(i / cols) * fh, fw, fh);
+        cg.putImageData(img, 0, 0); g.imageSmoothingQuality = 'high';
+        const n = i % FRAMES, w1 = (n + 0.5) / FADE; g.globalCompositeOperation = 'lighter'; g.globalAlpha = n < FADE ? (i < FRAMES ? w1 : 1 - w1) : 1;
+        g.drawImage(cell, (n % cols) * fw, Math.floor(n / cols) * fh, fw, fh);
     }
     fx.dispose?.();
     // 平均不透明度（以不透明度加權）：播放時相鄰兩格淡接的權重要用
@@ -137,25 +146,25 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN }) {
 mkdirSync(OUT, { recursive: true }); mkdirSync(REVIEW, { recursive: true });
 const manifest = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8').match(/= (\{[\s\S]*\}) as const/)[1]) : {};
 for (const id of want) {
-    const r = FILMS[id], base = effects.find((e) => e.id === r.fx);
-    const cfg = { ...NEUTRAL, ...base, seed: r.fx, repeat: false, loop: false, ...(r.colors ? { colors: r.colors } : {}) };
+    const r = { body: 15, tall: 70, ...FILMS[id] }, base = effects.find((e) => e.id === r.fx);
+    const cfg = { ...NEUTRAL, ...base, seed: r.fx, repeat: false, loop: false, ...(r.colors ? { colors: r.colors } : {}), ...r.opts };
     const f = await page.evaluate(film, { cfg, r, isoScaleY: ISO_SCALE_Y, FRAMES, MAX_SIDE, MARGIN });
     const png = Buffer.from(f.png.split(',')[1], 'base64');
     const webp = await sharp(png).webp({ quality: 62, alphaQuality: 70, effort: 6 }).toBuffer();
     writeFileSync(join(OUT, `${id}.webp`), webp);
     const round = (v) => Math.round(v * 10) / 10, px = r.size / f.W;
     // 世界像素外框；錨點＝特效的地面中心
-    manifest[id] = { width: round(r.size), height: round(f.H * px), anchorY: round((f.H + f.lo) * px), frames: FRAMES, cols: f.cols, fw: f.fw, fh: f.fh, opacity: Math.round(f.opacity * 100) / 100, pre: r.pre, post: r.post };
+    manifest[id] = { width: round(r.size), height: round(f.H * px), anchorY: round((f.H + f.lo) * px), frames: FRAMES, cols: f.cols, fw: f.fw, fh: f.fh, opacity: Math.round(f.opacity * 100) / 100, pre: r.pre ?? 0, post: r.post ?? 0, ...(r.loop ? { loop: r.loop } : {}) };
     const meta = await sharp(png).metadata();
     await sharp({ create: { width: meta.width, height: meta.height, channels: 3, background: '#4a5a3c' } }).composite([{ input: png }]).png().toFile(join(REVIEW, `${id}.png`));
-    console.log(id, `#${r.fx} ${base.short}`, `${f.fw}x${f.fh}`, `${(webp.length / 1024).toFixed(0)} kB`, '爆點', f.hit.toFixed(2), '藏掉貼地', f.hidden.length);
+    console.log(id, `#${r.fx} ${base.short}`, `${f.fw}x${f.fh}`, `${(webp.length / 1024).toFixed(0)} kB`, '爆點', f.hit?.toFixed(2) ?? '循環', `${f.dur.toFixed(1)}s`, '藏掉貼地', f.hidden.length);
 }
 for (const k of Object.keys(manifest)) if (!FILMS[k]) { delete manifest[k]; rmSync(join(OUT, `${k}.webp`), { force: true }); }
 const lines = Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `    "${k}": ${JSON.stringify(v)}`);
 writeFileSync(MANIFEST, `/**
  * 奧義連續圖的清單（零件 kind 'film'）。由 tools/assets/vfx-film/bake.mjs 產生，不手改；配方在同資料夾的 recipes.mjs。
  * width／height／anchorY：世界像素外框與地面中心；frames／cols／fw／fh：影格排法；
- * opacity：平均不透明度；pre／post：命中前後各播幾秒。
+ * opacity：平均不透明度；pre／post：命中前後各播幾秒；loop：循環一圈幾秒（身上的狀態，有它就不看 pre／post）。
  */
 export const VFX_FILMS = {\n${lines.join(',\n')}\n} as const;
 

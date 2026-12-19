@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
-import { VFX_FILMS } from '../data/vfx/parts/filmManifest';
+import { VFX_FILMS, type VFXFilmId } from '../data/vfx/parts/filmManifest';
+import { filmLoop } from '../engine/renderers/vfxparts/FilmSheets';
 import { VFX_PARTS } from '../data/vfx/parts/partConfig';
 import { VFX_RAMPS, VFX_NEUTRALS } from '../data/vfx/parts/vfxPalette';
 import {
@@ -290,11 +291,11 @@ describe('drawPart', () => {
 });
 
 describe('film part', () => {
-    it('每張連續圖都有檔案，格數＝影格基準，命中前後的長度為正', () => {
+    it('每張連續圖都有檔案，格數＝影格基準，命中前後（循環圖是一圈）的長度為正', () => {
         for (const [id, f] of Object.entries(VFX_FILMS)) {
             expect(existsSync(`public/assets/vfx/${id}.webp`), id).toBe(true);
             expect(f.frames, id).toBe(VFX_PARTS.FRAMES.film);
-            expect(Math.min(f.pre, f.post, f.opacity), id).toBeGreaterThan(0);
+            expect(Math.min(filmLoop(id as VFXFilmId) || Math.min(f.pre, f.post), f.opacity), id).toBeGreaterThan(0);
         }
     });
 

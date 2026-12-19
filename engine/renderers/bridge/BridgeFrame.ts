@@ -59,7 +59,7 @@ export enum BridgeSegment {
     PEDESTAL,
     /** UNIT op 的核心寶石，壓在角色後面的那一層 */
     CORE_BEHIND,
-    /** UNIT op 身上的東西：狀態美術、冰塊、變羊（本體精靈不在內，3D 畫） */
+    /** 空段：身上的狀態已改由 STATUS 畫。render3d/bridge/BridgeGeometry 還列著它，要刪兩邊一起刪 */
     UNIT_ATTACH,
     /** UNIT op 的核心寶石，角色前面的那一層 */
     CORE_FRONT,

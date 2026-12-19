@@ -1,3 +1,4 @@
+import { filmLoop } from '../engine/renderers/vfxparts/FilmSheets';
 import { describe, it, expect } from 'vitest';
 import { STATUS_PARTS, STATUS_PART_KEYS, STATUS_PART_ORDER, STATUS_PART_RENDER, STATUS_STRIP_ORDER } from '../data/vfx/status_parts';
 import { STATUS_VISUALS } from '../data/vfx/status_visuals';
@@ -40,7 +41,9 @@ describe('STATUS_PARTS table', () => {
     it('every layer part bakes (all ramps exist) and flat layers stay inside the own hex', () => {
         for (const key of STATUS_PART_KEYS) {
             for (const layer of STATUS_PARTS[key].layers) {
-                expect(VFX_RAMPS[layer.spec.kind === 'smoke' ? 'LION_PHYSICAL' : (layer.spec as { ramp: keyof typeof VFX_RAMPS }).ramp], key).toBeTruthy();
+                if ('ramp' in layer.spec) expect(VFX_RAMPS[layer.spec.ramp], key).toBeTruthy();
+                // 狀態會一直在身上：連續圖要能循環
+                if (layer.spec.kind === 'film') expect(filmLoop(layer.spec.film), key).toBeGreaterThan(0);
                 expect(() => store.get(layer.spec), key).not.toThrow();
                 if (layer.flat) {
                     const r = ('radius' in layer.spec ? layer.spec.radius : 0) * (layer.scale ?? 1) * (1 + (layer.pulse?.amp ?? 0)) + (layer.orbitRadius ?? 0);
@@ -52,8 +55,8 @@ describe('STATUS_PARTS table', () => {
 
     it('hard CCs have layers and pairwise-distinct silhouettes', () => {
         const sig = (key: (typeof STATUS_PART_KEYS)[number]) => JSON.stringify(STATUS_PARTS[key].layers.map((l) => {
-            const s = l.spec as { kind: string; ramp?: string; emblem?: string; shape?: string };
-            return [l.anchor, l.flat ?? false, s.kind, s.emblem ?? s.shape ?? '', s.ramp ?? ''];
+            const s = l.spec as { kind: string; ramp?: string; film?: string; shape?: string };
+            return [l.anchor, l.flat ?? false, s.kind, s.film ?? s.shape ?? '', s.ramp ?? ''];
         }));
         const hard = STATUS_PART_KEYS.filter((k) => STATUS_PARTS[k].category === 'HARD_CC');
         expect(hard.length).toBeGreaterThanOrEqual(9);

@@ -1,5 +1,5 @@
 /**
- * FilmSheets — 奧義連續圖（零件 kind 'film'）的下載與切格
+ * FilmSheets — 奧義與身上狀態的連續圖（零件 kind 'film'）的下載與切格
  * -----------------------------------------------------------------------------
  *  - 圖檔在 public/assets/vfx/<id>.webp，由 tools/assets/vfx-film/bake.mjs 產生；格子排法與尺寸在 filmManifest。
  *  - preloadFilm 只先抓壓縮檔（單位出場時呼叫）；解碼要等真的施放，解完由 VFXPartStore 切成影格、原圖立刻釋放，
@@ -8,6 +8,12 @@
 
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
 import type { PartBounds } from './PartSpec';
+
+/** 循環的連續圖一圈幾秒；播一次的（奧義）是 0 */
+export function filmLoop(id: VFXFilmId): number {
+    const f = VFX_FILMS[id];
+    return 'loop' in f ? f.loop : 0;
+}
 
 const files = new Map<VFXFilmId, Promise<Blob>>();
 

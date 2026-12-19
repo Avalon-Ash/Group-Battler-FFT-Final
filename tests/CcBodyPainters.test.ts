@@ -31,16 +31,15 @@ const fakeManifest: CcBodyManifest = {
     elevationDeg: 30,
     types: {
         SHEEP: { file: 'sheep-short.png', atlas: { w: 40, h: 12 }, heightHex: 1, frames: { SE: frame(0), SW: frame(10), NE: frame(20), NW: frame(30) } },
-        ICE_BLOCK: { file: 'ice_block.webp', atlas: { w: 40, h: 12 }, heightHex: 1.4, frames: { SE: frame(0), SW: frame(10), NE: frame(20), NW: frame(30) } },
     },
 };
-const fakeImages = { 'sheep-short.png': {} as CanvasImageSource, 'ice_block.webp': {} as CanvasImageSource };
+const fakeImages = { 'sheep-short.png': {} as CanvasImageSource };
 
-describe('CC body atlas (Blender-baked sheep and ice cage)', () => {
+describe('CC body atlas (Blender-baked sheep)', () => {
     it('the shipped manifest describes four native directions per type and four sheep poses per direction without a collar mask', () => {
         const dir = path.join(ROOT, 'public/assets/cc_bodies');
         const manifest = JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as CcBodyManifest;
-        expect(Object.keys(manifest.types).sort()).toEqual(['ICE_BLOCK', 'SHEEP']);
+        expect(Object.keys(manifest.types).sort()).toEqual(['SHEEP']);
         expect(manifest.pxPerHex).toBeGreaterThan(0);
         for (const [type, def] of Object.entries(manifest.types)) {
             expect(existsSync(path.join(dir, def!.file)), `${type} atlas file`).toBe(true);
@@ -76,7 +75,6 @@ describe('CC body atlas (Blender-baked sheep and ice cage)', () => {
         expect(slots.size).toBe(16);
         const painter = readFileSync(path.join(ROOT, 'engine/renderers/units/painters/PolymorphPainter.ts'), 'utf8');
         expect(painter).not.toMatch(/agent\.(team|look)|getFactionSkin|retintRgb/);
-        expect(manifest.types.ICE_BLOCK!.maskFile).toBeUndefined();
     });
 
     it('shares the unchanged sheep sheet across teams and builds exactly one white silhouette without tinting, gradients or shadowBlur', () => {
@@ -96,18 +94,10 @@ describe('CC body atlas (Blender-baked sheep and ice cage)', () => {
         expect(s.made).toHaveLength(1);
     });
 
-    it('the ice cage is one shared sheet for both teams and has no silhouette (never drawn as an outline)', () => {
-        const s = fakeSurface();
-        const ice = buildCcBodyEntries(fakeManifest, fakeImages, s.make).ICE_BLOCK!;
-        expect(ice.colorByTeam[Team.BLUE]).toBe(ice.colorByTeam[Team.RED]);
-        expect(ice.silhouette).toBeNull();
-    });
-
     it('a missing atlas image leaves that type unavailable (painters then draw the plain unit)', () => {
         const s = fakeSurface();
-        const entries = buildCcBodyEntries(fakeManifest, { 'ice_block.webp': fakeImages['ice_block.webp'] }, s.make);
+        const entries = buildCcBodyEntries(fakeManifest, {}, s.make);
         expect(entries.SHEEP).toBeUndefined();
-        expect(entries.ICE_BLOCK).toBeTruthy();
     });
 
     it('the store loads manifest and images through its dependencies and exposes the pixel scale', async () => {
@@ -120,7 +110,6 @@ describe('CC body atlas (Blender-baked sheep and ice cage)', () => {
         const store = new CcBodyStore(deps);
         await store.readyPromise;
         expect(store.get('SHEEP')).toBeTruthy();
-        expect(store.get('ICE_BLOCK')).toBeTruthy();
         expect(store.pixelScale).toBeGreaterThan(0);
         const offline = new CcBodyStore({ ...deps, fetchManifest: async () => null });
         await offline.readyPromise;

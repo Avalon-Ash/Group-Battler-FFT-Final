@@ -9,7 +9,7 @@ export interface StatusVisualDef {
     overheadType: OverheadEffect;
     floorColor?: string;
     floorOpacity?: number;
-    modelOverride?: 'SHEEP' | 'ICE_BLOCK' | 'NONE';
+    modelOverride?: 'SHEEP' | 'NONE';
 }
 
 export const STATUS_VISUALS: Record<string, StatusVisualDef> = {
@@ -81,7 +81,6 @@ export const STATUS_VISUALS: Record<string, StatusVisualDef> = {
         id: 'FROZEN', label: '凍結',
         primaryColor: '#67e8f9', secondaryColor: '#0e7490', overheadType: 'NONE',
         floorColor: '#67e8f9', floorOpacity: 0.6,
-        modelOverride: 'ICE_BLOCK'
     },
     'STASIS': {
         id: 'STASIS', label: '凝滯',

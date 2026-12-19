@@ -16,7 +16,6 @@
 // ║  drawWorld 畫進它的世界畫布（同尺寸、同變換），畫完貼回主  ║
 // ║  畫布；背景、後製、疊層、HUD 照舊畫主畫布。座標不變。      ║
 // ║  啟用時不跑 applyToneGrade（通道自己做色調映射）。         ║
-// ║  [ARCH] statusOrchestrator.draw 另收 mapConfig 算狀態方向。║
 // ║  [ARCH] prepareWorld（建 UnitFrame 與 RenderList，不畫）與  ║
 // ║  drawOverlays、drawBlackout 是公開的：新渲染器             ║
 // ║  （engine/render3d/Render3D，RenderSpec §15）也呼叫它們，   ║
@@ -25,7 +24,7 @@
 // ║  渲染器的地塊讀 TERRAIN op（位置、轉場、漂浮、崩塌）。      ║
 // ║  [ARCH] 資產就緒閘門（ADR 0041 第 7 條 L3）：新渲染器       ║
 // ║  （isRender3DRequested()）只等畫家橋會畫到的舊 store        ║
-// ║  （obstacleSpriteStore、statusArtStore、ccBodyStore），不   ║
+// ║  （obstacleSpriteStore、ccBodyStore），不                   ║
 // ║  等不載的 spriteAtlasStore 與 terrainTextureStore；舊管線   ║
 // ║  照舊等全部五個，行為不變。                                 ║
 // ║  [ARCH] 遠景背景（background.ts）只有舊管線畫，不隨主程式檔 ║
@@ -61,7 +60,6 @@ import { poisonMaterialStore } from './status/PoisonMaterialStore';
 import { UnitOutlinePass } from './units/UnitOutlinePass';
 import { getLightingPass } from './lighting/LightingGate';
 import type { LightingPass } from './lighting/LightingPass';
-import { statusArtStore } from './status/StatusArtStore';
 import { ccBodyStore } from './units/CcBodyStore';
 import { isRender3DRequested } from '../render3d/Render3DGate';
 import type { StatusOrchestrator } from './status/StatusOrchestrator';
@@ -81,14 +79,12 @@ const loadBackground = (): Promise<void> => import('./background')
 const requiredAssetPromises = isRender3DRequested()
     ? [
         obstacleSpriteStore.readyPromise,
-        statusArtStore.readyPromise,
         ccBodyStore.readyPromise,
     ]
     : [
         spriteAtlasStore.readyPromise,
         terrainTextureStore.readyPromise,
         obstacleSpriteStore.readyPromise,
-        statusArtStore.readyPromise,
         ccBodyStore.readyPromise,
         loadBackground(),
     ];
@@ -422,7 +418,6 @@ export class RenderPipeline {
         const terrainH = this._cachedTerrainH;
 
         CtxOpCounter.track('submit', () => {
-            this.renderer.statusOrchestrator.setMapConfig(engine.mapConfig);
             this.frames.build(engine.agents, terrainH, engine.mapConfig, this.transitionT, this.transitionPhase, this._hasGround ?? undefined, t, this.interpAt(engine.state.time.tick));
             this.tactical.submitRenderables(this.renderList, engine, hoveredHex, this.transitionT, this.transitionPhase, t);
             this._viewportScratch.width = lW;
@@ -471,7 +466,7 @@ export class RenderPipeline {
         
         // [FIX] Pass layout, map validity and mapConfig to StatusOrchestrator
         CtxOpCounter.track('status', () => {
-            this.renderer.statusOrchestrator.draw(ctx, this.frames, t, engine.mapConfig.layout, this._isTileValid ?? undefined, engine.mapConfig);
+            this.renderer.statusOrchestrator.draw(ctx, this.frames, t, engine.mapConfig.layout, this._isTileValid ?? undefined);
         });
     }
 }

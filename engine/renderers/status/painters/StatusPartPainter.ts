@@ -1,8 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  StatusPartPainter — 狀態／控制效果的六角零件繪製           ║
 // ║  [ARCH] 用 isStatusVisible 保留既有外觀成立條件。          ║
-// ║  STUN/ROOT/BURN/POISON/POLYMORPH 舊層只參與原優先序計算， ║
-// ║  其新圖由 UNIT assembly 畫；其他狀態勝者、截斷與 HUD 不變。║
+// ║  多數狀態是一張循環連續圖（零件 film），人形遮擋烘在圖裡。 ║
 // ║  職責：依 STATUS_PARTS 把預烘焙零件（PartSprite）畫在單位    ║
 // ║        腳下／投影中心／頭頂；執行期只有 drawImage 與變換     ║
 // ║  [ARCH] 疊加規則：頭頂標記（HEAD 層）與腳下圈（flat 的 GROUND   ║
@@ -13,14 +12,14 @@
 // ║  之後），所以貼地層限制在腳下那格（GROUND_MAX_RADIUS），不做   ║
 // ║  鋪設。解析後的 sprite 依（隊伍、版面、狀態）快取，品質階層   ║
 // ║  改變時整份重解；每幀不配置物件。                            ║
-// ║  上游：StatusOrchestrator（傳入 UnitFrame 與預先算好的方向角）。║
+// ║  上游：StatusOrchestrator（傳入 UnitFrame）。                    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { Agent } from "../../../core/Agent";
 import { Team, type HexLayout } from "../../../../types";
 import {
     STATUS_PARTS, STATUS_PART_ORDER, STATUS_PART_RENDER,
-    type StatusPartKey, type StatusPartLayer, type StatusAnchor, type StatusOrient,
+    type StatusPartKey, type StatusPartLayer, type StatusAnchor,
 } from "../../../../data/vfx/status_parts";
 import { resolveBodyType } from "../../../../data/units/appearance/bodyTypes";
 import { projectionCenterHeight, projectionTopHeight } from "../../../../data/units/appearance/projection";
@@ -58,8 +57,7 @@ export const StatusPartPainter = {
         ctx: CanvasRenderingContext2D,
         frame: UnitFrame,
         t: number,
-        layout: HexLayout,
-        dirs?: Readonly<Record<StatusOrient, number | null>>
+        layout: HexLayout
     ): void {
         const agent: Agent = frame.agent;
         const tier = getQualityTier();
@@ -111,8 +109,6 @@ export const StatusPartPainter = {
             for (let k = 0; k < nActive; k++) {
                 const oi = activeIdx[k];
                 const key = STATUS_PART_ORDER[oi];
-                // Keep the original winner/cap calculation for untouched status pixels.
-                if (key === 'STUN' || key === 'CC_INTERRUPT' || key === 'ROOT' || key === 'BURN' || key === 'POISON' || key === 'POLYMORPH') continue;
                 if (banished && pass !== 0 && key !== 'BANISH' && key !== 'STASIS') continue;
                 if (anchor === 'HEAD' && k !== headWinner) continue;
                 let set = resolved[teamIdx][layoutIdx][oi];
@@ -122,12 +118,7 @@ export const StatusPartPainter = {
                     if (r.layer.anchor !== anchor) continue;
                     if (r.layer.flat && anchor === 'GROUND' && k !== groundWinner) continue;
                     if (cutDecor && r.layer.decor) continue;
-                    const orient = r.layer.orient;
-                    if (orient && dirs) {
-                        drawPartLayer(ctx, r, x, ay, t, align, 1, dirs[orient.toward], orient.nativeAngle);
-                    } else {
-                        drawPartLayer(ctx, r, x, ay, t, align);
-                    }
+                    drawPartLayer(ctx, r, x, ay, t, align);
                 }
             }
         }

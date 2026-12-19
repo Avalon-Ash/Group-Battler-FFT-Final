@@ -1,3 +1,4 @@
+import { VFX_FILMS } from '../data/vfx/parts/filmManifest';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Agent } from '../engine/core/Agent';
 import { Team, Role, AnimState, ActionState, Skill } from '../types';
@@ -242,10 +243,10 @@ describe('Task A2b & T1 — SpriteUnitRenderer & Coordinate Alignment Test Suite
         const manifestPath = join(process.cwd(), 'public', 'assets', 'units', 'manifest.json');
         const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as UnitManifest;
 
-        it('all 10 units x all anims x 4 directions satisfy screen width <= 2*SHIELD_VISUAL.radius and height <= SHIELD_VISUAL.height', () => {
+        it('all 10 units x all anims x 4 directions satisfy screen width <= the shield sphere and height <= SHIELD_VISUAL.height', () => {
             const refHeight = manifest.referenceHeightPx || UNIT_SPRITE.referenceHeightPx;
             const screenScale = computeSpriteScreenScale(refHeight, 1.0, UNIT_SPRITE.targetHeightCanvasUnits);
-            const maxAllowedWidth = 2 * SHIELD_VISUAL.radius;
+            const maxAllowedWidth = VFX_FILMS.st_shield.width;
             const maxAllowedHeight = SHIELD_VISUAL.height;
 
             let observedMaxW = 0;

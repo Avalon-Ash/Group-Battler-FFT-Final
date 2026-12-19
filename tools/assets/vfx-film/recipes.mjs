@@ -2,6 +2,8 @@
  * 奧義連續圖的配方：奧義 id → 參考包（Eteru-ThreeJS-VFX，Apache-2.0）的現成特效。
  *  fx＝特效編號；colors＝換色（深、主、亮；不寫＝原色）；size＝畫面上的寬（世界像素，HEX_SIZE 48）；
  *  from／hit／to＝取用的片段（佔原特效長度的比例），hit 對齊命中（不寫＝自動取最亮的一刻）；pre／post＝命中前後各播幾秒；
+ *  loop＝循環一圈幾秒（身上的狀態，取 from～to 這段、首尾淡接，錨點是單位腳底，身後那一半會被人形擋住）；
+ *  body＝人形的半徑（世界像素，0＝不擋，整個蓋在單位前面）；px＝影格邊長；half／top＝裁切上限（特效單位）；opts＝特效本身的參數（density、volume…）；
  *  ground＝true 保留貼地網格（預設藏掉，貼地的環與法陣由遊戲自己畫）；tail＝裁切時每邊可捨掉的亮度比例。
  */
 const GOLD = ['#8a5a12', '#fcd34d', '#fffbeb'], BLUE = ['#123a9c', '#3fa9ff', '#e6f7ff'], ARCANE = ['#3a1f9e', '#7c6bff', '#ece4ff'];
@@ -55,4 +57,26 @@ export const FILMS = {
     sr_u3: { fx: 794, size: 170, from: 0.02, hit: 0.5, to: 0.98, pre: 1.1, post: 1 },
     sr_u4: { fx: 1561, size: 420, colors: BLOOD, from: 0.1, to: 0.85, pre: 1.5, post: 1 },
     sr_u5: { fx: 2234, size: 280, colors: VOID, from: 0.02, to: 0.95, pre: 1.1, post: 0.9 },
+
+    // 身上的增減益（循環；顏色照 vfxPalette 的 STATUS_* 色帶）
+    st_stun: { fx: 907, size: 84, loop: 1.2, px: 144, colors: ['#a16207', '#facc15', '#fffbeb'], opts: { density: 2, volume: 2 }, from: 0.1, to: 0.9 },
+    st_silence: { fx: 913, size: 78, loop: 1.8, px: 144, colors: ['#3730a3', '#818cf8', '#ede9fe'], from: 0.3, to: 0.6 },
+    st_fear: { fx: 760, size: 70, loop: 1.8, px: 144, colors: ['#1c0a3a', '#7c3aed', '#ddd0ff'], body: 0, from: 0.3, to: 0.6 },
+    st_taunt: { fx: 2594, size: 96, loop: 1.8, px: 144, colors: ['#7f1d1d', '#ef4444', '#fecaca'], from: 0.25, to: 0.7, ground: true },
+    st_root: { fx: 564, size: 80, loop: 1.8, px: 144, colors: ['#3b2a10', '#65a30d', '#d9f99d'], body: 6, from: 0.3, to: 0.5 },
+    st_frozen: { fx: 904, size: 92, loop: 1.8, px: 144, colors: ['#0e7490', '#67e8f9', '#ffffff'], from: 0.3, to: 0.6 },
+    st_stasis: { fx: 848, size: 100, loop: 1.8, px: 144, colors: ['#92400e', '#f59e0b', '#fcd34d'], from: 0.25, to: 0.75, ground: true },
+    st_banish: { fx: 829, size: 96, loop: 1.8, px: 144, colors: ['#475b66', '#a5c3cf', '#f8fafc'], from: 0.3, to: 0.6, ground: true },
+    st_polymorph: { fx: 2585, size: 92, loop: 1.8, px: 144, colors: ['#9d174d', '#f472b6', '#fff1f2'], from: 0.3, to: 0.7, ground: true },
+    st_burn: { fx: 901, size: 62, loop: 1.8, px: 144, colors: ['#dc2626', '#f97316', '#fde68a'], from: 0.3, to: 0.6 },
+    st_poison: { fx: 925, size: 92, loop: 1.8, px: 144, colors: ['#365314', '#84cc16', '#d9f99d'], opts: { density: 4, volume: 2.4 }, from: 0.3, to: 0.65 },
+    st_blind: { fx: 791, size: 60, loop: 1.8, px: 144, colors: ['#1e293b', '#475569', '#cbd5e1'], body: 0, from: 0.3, to: 0.7 },
+    st_slow: { fx: 914, size: 92, loop: 1.8, px: 144, colors: ['#334155', '#7a9cc0', '#e2e8f0'], from: 0.3, to: 0.55, ground: true },
+    st_vulnerable: { fx: 948, size: 92, loop: 1.8, px: 144, colors: ['#7c2d12', '#ea580c', '#ffedd5'], from: 0.3, to: 0.65, ground: true },
+    st_regen: { fx: 918, size: 92, loop: 1.8, px: 144, colors: ['#166534', '#4ade80', '#f0fdf4'], from: 0.25, to: 0.75, ground: true },
+    st_haste: { fx: 2603, size: 92, loop: 1.8, px: 144, colors: ['#0e7490', '#22d3ee', '#a5f3fc'], from: 0.25, to: 0.7, ground: true },
+    st_reflect: { fx: 831, size: 100, loop: 1.8, px: 144, colors: ['#64748b', '#e2e8f0', '#ffffff'], from: 0.2, to: 0.8, ground: true },
+    st_lifesteal: { fx: 924, size: 88, loop: 1.8, px: 144, colors: ['#7f0d2a', '#f43f5e', '#fda4af'], from: 0.3, to: 0.65, ground: true },
+    st_invincible: { fx: 828, size: 104, loop: 1.8, px: 144, colors: ['#b45309', '#fbbf24', '#fde68a'], top: 4.2, from: 0.2, to: 0.8, ground: true },
+    st_shield: { fx: 802, size: 100, loop: 1.8, px: 144, colors: ['#0369a1', '#38bdf8', '#bae6fd'], from: 0.2, to: 0.8, ground: true },
 };

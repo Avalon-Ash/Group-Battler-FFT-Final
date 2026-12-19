@@ -38,7 +38,7 @@ async function installProbe({ palette, alphaMin, lumaFormula }) {
     const [
         { RenderPipeline }, { RenderDispatcher }, { RenderOpType }, { TerrainRenderer },
         { HexGeometry }, { VisualMath }, { UnitBodyPainter }, { UnitAfterimagePainter },
-        { FrozenPainter }, { StatusArtPainter }, { UnitCorePainter }, { UnitShadowPainter },
+        { UnitCorePainter }, { UnitShadowPainter },
         { SilhouetteMask }, { GroundDrapeLayer }, { PostProcessor },
     ] = await Promise.all([
         import('/engine/renderers/RenderPipeline.ts'),
@@ -49,8 +49,6 @@ async function installProbe({ palette, alphaMin, lumaFormula }) {
         import('/engine/math/VisualMath.ts'),
         import('/engine/renderers/units/painters/UnitBodyPainter.ts'),
         import('/engine/renderers/units/painters/UnitAfterimagePainter.ts'),
-        import('/engine/renderers/units/painters/FrozenPainter.ts'),
-        import('/engine/renderers/status/painters/StatusArtPainter.ts'),
         import('/engine/renderers/units/painters/UnitCorePainter.ts'),
         import('/engine/renderers/units/painters/UnitShadowPainter.ts'),
         import('/engine/renderers/units/SilhouetteMask.ts'),
@@ -124,10 +122,9 @@ async function installProbe({ palette, alphaMin, lumaFormula }) {
         return frame.unitLabel(agent.id);
     });
     scoped(UnitShadowPainter, 'draw', () => tags.terrainTop);
-    for (const painter of [UnitCorePainter, UnitAfterimagePainter, FrozenPainter]) {
+    for (const painter of [UnitCorePainter, UnitAfterimagePainter]) {
         scoped(painter, 'draw', () => tags.vfx);
     }
-    for (const method of ['root', 'torso', 'stars']) scoped(StatusArtPainter, method, () => tags.vfx);
     for (const method of ['apply', 'applyToneGrade', 'applyFinishBlur']) {
         scoped(PostProcessor.prototype, method, () => null);
     }

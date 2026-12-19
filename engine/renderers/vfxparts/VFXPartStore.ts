@@ -24,7 +24,7 @@
 import { ISO_SCALE_Y } from '../../../constants';
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
-import { decodeFilm, drawFilmFrame } from './FilmSheets';
+import { decodeFilm, drawFilmFrame, filmLoop } from './FilmSheets';
 import { createCanvas } from '../../graphics/CanvasUtils';
 import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
 import { type PartSpec, type PartKind, type PartLight, normalizePartSpec, partKey, partBounds, partBlend, partBakeScale, partLight, frameCountForTier, baseFrameCount, emblemCounterRotation } from './PartSpec';
@@ -46,7 +46,7 @@ export interface PartSprite {
     blend: GlobalCompositeOperation;
     /** 立體罩子底面中心到貼地前緣的距離（世界像素，縮放前）：排序鍵往前推這麼多，前半面才不會被自己罩住的地面蓋掉（RenderSpec §2） */
     footReach?: number;
-    /** 連續圖（零件 film）：影格依粒子壽命播一次、相鄰兩格淡接，不循環；值＝畫面的平均不透明度（淡接時兩格的權重要用） */
+    /** 播一次的連續圖（奧義；循環的狀態連續圖沒有這個值，照 fps 循環）：影格依粒子壽命播一次、相鄰兩格淡接；值＝畫面的平均不透明度（淡接時兩格的權重要用） */
     film?: number;
     /** 仿光效零件的光（PartSpec.partLight）；null＝一律貼圖 */
     light: PartLight | null;
@@ -243,7 +243,8 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
             frames.push(canvas);
         }
         if (waiting) decodeFilm(n.film, (sheet) => filmReady(n.film, sheet));
-        const fps = basePartFps(n.kind) * (frameCount / baseFrameCount(n.kind));
+        const loop = n.kind === 'film' ? filmLoop(n.film) : 0;
+        const fps = loop ? frameCount / loop : basePartFps(n.kind) * (frameCount / baseFrameCount(n.kind));
         const entry: CacheEntry = { sprite: null as unknown as PartSprite, frames, bytes: waiting ? BYTES_PER_PIXEL : m.bytes };
         let current = entry;
         const sprite: PartSprite = {
@@ -253,7 +254,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
             },
             width: m.b.width, height: m.b.height, anchorX: m.b.anchorX, anchorY: m.b.anchorY,
             blend: partBlend(n), footReach: n.kind === 'dome' ? n.radius * ISO_SCALE_Y : n.kind === 'film' ? m.b.height - m.b.anchorY : undefined,
-            film: n.kind === 'film' ? VFX_FILMS[n.film].opacity : undefined, light: partLight(n), fps, bytes: m.bytes, key,
+            film: n.kind === 'film' && !loop ? VFX_FILMS[n.film].opacity : undefined, light: partLight(n), fps, bytes: m.bytes, key,
         };
         entry.sprite = sprite;
         return entry;

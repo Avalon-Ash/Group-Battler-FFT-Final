@@ -15,9 +15,7 @@ import { UnitFrameStore } from '../engine/renderers/frame/UnitFrame';
 import { UnitRenderSystem } from '../engine/presentation/unit/UnitSystem';
 import { UnitBodyPainter } from '../engine/renderers/units/painters/UnitBodyPainter';
 import { PolymorphPainter } from '../engine/renderers/units/painters/PolymorphPainter';
-import { FrozenPainter } from '../engine/renderers/units/painters/FrozenPainter';
 import { SpriteUnitRenderer } from '../engine/renderers/units/factions/SpriteUnitRenderer';
-import { StatusArtPainter } from '../engine/renderers/status/painters/StatusArtPainter';
 import { Agent } from '../engine/core/Agent';
 import type { MapConfig } from '../engine/utils';
 import { projectionHeadHeight } from '../data/units/appearance/projection';
@@ -261,29 +259,21 @@ describe('變羊：2D 的羊', () => {
         return new Proxy({}, { get: () => () => undefined, set: () => true }) as unknown as CanvasRenderingContext2D;
     }
 
-    function paint(status: 'POLYMORPH' | 'FROZEN' | 'NONE', attachmentsOnly: boolean, sheepReady = true) {
+    function paint(status: 'POLYMORPH' | 'NONE', sheepReady = true) {
         const sheep = vi.spyOn(PolymorphPainter, 'draw').mockReturnValue(sheepReady);
-        const ice = vi.spyOn(FrozenPainter, 'draw').mockReturnValue(undefined as never);
         const sprite = vi.spyOn(SpriteUnitRenderer, 'draw').mockReturnValue(undefined as never);
         vi.spyOn(SpriteUnitRenderer, 'canRender').mockReturnValue(true);
-        for (const key of ['root', 'torso', 'stars'] as const) vi.spyOn(StatusArtPainter, key).mockReturnValue(undefined as never);
         const a = unit('a', 0);
         a.view.visualStatus = status;
-        UnitBodyPainter.draw(nullCtx(), a, 0, 0, T, false, false, 1, 0, null, attachmentsOnly);
-        const calls = { sheep: sheep.mock.calls.length, ice: ice.mock.calls.length, sprite: sprite.mock.calls.length };
+        UnitBodyPainter.draw(nullCtx(), a, 0, 0, T, false, false, 1, 0, null);
+        const calls = { sheep: sheep.mock.calls.length, sprite: sprite.mock.calls.length };
         vi.restoreAllMocks();
         return calls;
     }
 
-    it('新渲染器的附件模式不畫 2D 羊、精靈與冰塊（本體是 3D 羊）；凍結的冰塊照畫', () => {
-        expect(paint('POLYMORPH', true)).toEqual({ sheep: 0, ice: 0, sprite: 0 });
-        expect(paint('FROZEN', true)).toEqual({ sheep: 0, ice: 1, sprite: 0 });
-        expect(paint('NONE', true)).toEqual({ sheep: 0, ice: 0, sprite: 0 });
-    });
-
-    it('舊管線不變：畫 2D 羊；圖集沒載好就畫原本的單位', () => {
-        expect(paint('POLYMORPH', false)).toEqual({ sheep: 1, ice: 0, sprite: 0 });
-        expect(paint('POLYMORPH', false, false)).toEqual({ sheep: 1, ice: 0, sprite: 1 });
-        expect(paint('FROZEN', false)).toEqual({ sheep: 0, ice: 1, sprite: 1 });
+    it('2.5D 畫 2D 羊；圖集沒載好就畫原本的單位', () => {
+        expect(paint('POLYMORPH')).toEqual({ sheep: 1, sprite: 0 });
+        expect(paint('POLYMORPH', false)).toEqual({ sheep: 1, sprite: 1 });
+        expect(paint('NONE')).toEqual({ sheep: 0, sprite: 1 });
     });
 });

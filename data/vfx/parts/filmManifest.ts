@@ -1,7 +1,7 @@
 /**
  * 奧義連續圖的清單（零件 kind 'film'）。由 tools/assets/vfx-film/bake.mjs 產生，不手改；配方在同資料夾的 recipes.mjs。
  * width／height／anchorY：世界像素外框與地面中心；frames／cols／fw／fh：影格排法；
- * opacity：平均不透明度；pre／post：命中前後各播幾秒。
+ * opacity：平均不透明度；pre／post：命中前後各播幾秒；loop：循環一圈幾秒（身上的狀態，有它就不看 pre／post）。
  */
 export const VFX_FILMS = {
     "mb_u1": {"width":360,"height":354,"anchorY":246.9,"frames":24,"cols":5,"fw":288,"fh":283,"opacity":0.55,"pre":2.4,"post":0.4},
@@ -30,6 +30,26 @@ export const VFX_FILMS = {
     "sr_u3": {"width":170,"height":223.1,"anchorY":194.8,"frames":24,"cols":6,"fw":219,"fh":288,"opacity":0.77,"pre":1.1,"post":1},
     "sr_u4": {"width":420,"height":346.2,"anchorY":270.7,"frames":24,"cols":5,"fw":288,"fh":237,"opacity":0.78,"pre":1.5,"post":1},
     "sr_u5": {"width":280,"height":194,"anchorY":167.7,"frames":24,"cols":5,"fw":288,"fh":200,"opacity":0.65,"pre":1.1,"post":0.9},
+    "st_banish": {"width":96,"height":91.8,"anchorY":70.3,"frames":24,"cols":5,"fw":144,"fh":138,"opacity":0.4,"pre":0,"post":0,"loop":1.8},
+    "st_blind": {"width":60,"height":78.7,"anchorY":73.3,"frames":24,"cols":6,"fw":110,"fh":144,"opacity":0.77,"pre":0,"post":0,"loop":1.8},
+    "st_burn": {"width":62,"height":93.8,"anchorY":77.9,"frames":24,"cols":7,"fw":95,"fh":144,"opacity":0.87,"pre":0,"post":0,"loop":1.8},
+    "st_fear": {"width":70,"height":73.4,"anchorY":64.5,"frames":24,"cols":6,"fw":137,"fh":144,"opacity":0.64,"pre":0,"post":0,"loop":1.8},
+    "st_frozen": {"width":92,"height":113.8,"anchorY":94.3,"frames":24,"cols":6,"fw":116,"fh":144,"opacity":0.88,"pre":0,"post":0,"loop":1.8},
+    "st_haste": {"width":92,"height":109.8,"anchorY":85.3,"frames":24,"cols":6,"fw":121,"fh":144,"opacity":0.66,"pre":0,"post":0,"loop":1.8},
+    "st_invincible": {"width":104,"height":109.8,"anchorY":86.7,"frames":24,"cols":6,"fw":136,"fh":144,"opacity":0.69,"pre":0,"post":0,"loop":1.8},
+    "st_lifesteal": {"width":88,"height":92.7,"anchorY":68.4,"frames":24,"cols":6,"fw":137,"fh":144,"opacity":0.43,"pre":0,"post":0,"loop":1.8},
+    "st_poison": {"width":92,"height":76.9,"anchorY":69.7,"frames":24,"cols":5,"fw":144,"fh":120,"opacity":0.36,"pre":0,"post":0,"loop":1.8},
+    "st_polymorph": {"width":92,"height":118.1,"anchorY":96.8,"frames":24,"cols":6,"fw":112,"fh":144,"opacity":0.54,"pre":0,"post":0,"loop":1.8},
+    "st_reflect": {"width":100,"height":110.7,"anchorY":84.8,"frames":24,"cols":6,"fw":130,"fh":144,"opacity":0.63,"pre":0,"post":0,"loop":1.8},
+    "st_regen": {"width":92,"height":92,"anchorY":70.1,"frames":24,"cols":5,"fw":144,"fh":144,"opacity":0.4,"pre":0,"post":0,"loop":1.8},
+    "st_root": {"width":80,"height":64.7,"anchorY":52.6,"frames":24,"cols":5,"fw":144,"fh":116,"opacity":0.81,"pre":0,"post":0,"loop":1.8},
+    "st_shield": {"width":100,"height":106.7,"anchorY":84.2,"frames":24,"cols":6,"fw":135,"fh":144,"opacity":0.68,"pre":0,"post":0,"loop":1.8},
+    "st_silence": {"width":78,"height":78,"anchorY":63.7,"frames":24,"cols":5,"fw":144,"fh":144,"opacity":0.4,"pre":0,"post":0,"loop":1.8},
+    "st_slow": {"width":92,"height":101,"anchorY":75.8,"frames":24,"cols":6,"fw":131,"fh":144,"opacity":0.44,"pre":0,"post":0,"loop":1.8},
+    "st_stasis": {"width":100,"height":108.7,"anchorY":83.3,"frames":24,"cols":6,"fw":132,"fh":144,"opacity":0.74,"pre":0,"post":0,"loop":1.8},
+    "st_stun": {"width":84,"height":116.5,"anchorY":90.7,"frames":24,"cols":6,"fw":104,"fh":144,"opacity":0.26,"pre":0,"post":0,"loop":1.2},
+    "st_taunt": {"width":96,"height":117,"anchorY":93.3,"frames":24,"cols":6,"fw":118,"fh":144,"opacity":0.66,"pre":0,"post":0,"loop":1.8},
+    "st_vulnerable": {"width":92,"height":113.4,"anchorY":87.9,"frames":24,"cols":6,"fw":117,"fh":144,"opacity":0.4,"pre":0,"post":0,"loop":1.8},
     "tb_u2": {"width":400,"height":430.4,"anchorY":323.2,"frames":24,"cols":6,"fw":268,"fh":288,"opacity":0.6,"pre":1.3,"post":0.9},
     "tb_u3": {"width":330,"height":320.9,"anchorY":264.7,"frames":24,"cols":5,"fw":288,"fh":280,"opacity":0.59,"pre":1.6,"post":0.8},
     "tb_u4": {"width":260,"height":514.2,"anchorY":448.2,"frames":24,"cols":7,"fw":146,"fh":288,"opacity":0.83,"pre":1.2,"post":0.7},

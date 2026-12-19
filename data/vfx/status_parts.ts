@@ -11,8 +11,8 @@
 // ║  狀態；其餘狀態只留身上（BODY／立體 GROUND）的小零件；全部    ║
 // ║  狀態另由圖示列列出。配色依控制種類（MMO／FFT 慣例），用       ║
 // ║  vfxPalette 的 STATUS_* 色帶，不借陣營色帶（LION_／ASH_）。   ║
-// ║  有 orient 的層由 StatusOrchestrator 經 StatusDirection 算角，║
-// ║  PartLayerPainter 套用旋轉與反向飄移。                       ║
+// ║  身上的特效多是循環連續圖（film 'st_*'，錨點 GROUND＝腳底；    ║
+// ║  配方在 tools/assets/vfx-film/recipes.mjs）。                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { PartLayer } from './parts/partLayer';
@@ -20,20 +20,9 @@ import type { PartSpec } from '../../engine/renderers/vfxparts/PartSpec';
 
 export type StatusAnchor = 'GROUND' | 'BODY' | 'HEAD';
 
-/** [契約 R4] 零件的方向來源：MOVE＝移動方向（靜止時依 facing）。嘲諷不指向嘲諷者（使用者 11-23：像 MMO 一樣只標狀態，走過去打嘲諷者就是效果） */
-export type StatusOrient = 'MOVE';
-
-/** [契約 R4] 有方向的零件：toward＝方向來源；nativeAngle＝零件在 rotation 0 時指向的螢幕角度（弧度，0＝右、π/2＝下） */
-interface StatusPartOrient {
-    toward: StatusOrient;
-    nativeAngle: number;
-}
-
 /** 狀態零件層＝共用零件層（data/vfx/parts/partLayer.ts）＋掛在單位的哪個錨點 */
 export interface StatusPartLayer extends PartLayer {
     anchor: StatusAnchor;
-    /** [契約 R4] 有值時 rotation 改由方向決定（StatusDirection.statusAngle − nativeAngle）；方向為 null 時沿用 rotation */
-    orient?: StatusPartOrient;
 }
 
 /** 圖示列的小圖示：一到兩個零件疊在圓底上（rotation 弧度、scale 相對零件原尺寸的倍率） */
@@ -86,180 +75,168 @@ export const STATUS_PART_RENDER = {
 
 export const STATUS_PARTS: Record<StatusPartKey, StatusPartSet> = {
     // ── 硬控：各有獨立剪影與色相（MMO／FFT 慣例）──────────────────────────
-    /** 暈眩（金黃）：頭上繞行的三顆六角星（經典「轉圈圈」） */
+    /** 暈眩（金黃）：身上竄電光，頭上三顆六角星繞行（經典「轉圈圈」） */
     STUN: {
         priority: 90, category: 'HARD_CC',
         icon: [{ spec: { kind: 'ring', radius: 8, thickness: 2, ramp: 'STATUS_GOLD' } }, { spec: { kind: 'shard', size: 6, shape: 'hex', ramp: 'STATUS_GOLD' }, scale: 0.8 }],
         layers: [
+            { spec: { kind: 'film', film: 'st_stun' }, anchor: 'GROUND' },
             { spec: { kind: 'shard', size: 8, shape: 'hex', ramp: 'STATUS_GOLD' }, anchor: 'HEAD', count: 3, orbitRadius: 16, orbitSpeed: 4.5, lift: -6, alpha: 1, blend: 'source-over' },
-            { spec: { kind: 'glow', radius: 16, ramp: 'STATUS_GOLD' }, anchor: 'HEAD', lift: 0, alpha: 0.4, pulse: { amp: 0.15, hz: 2 }, decor: true },
         ],
     },
-    /** 沉默（藍紫）：頭上一枚六角環，被一道斜線劃掉（禁止符號） */
+    /** 沉默（藍紫）：身後一面封咒的符文盤 */
     SILENCE: {
         priority: 70, category: 'HARD_CC',
         icon: [{ spec: { kind: 'ring', radius: 8, thickness: 2, ramp: 'STATUS_VIOLET' } }, { spec: { kind: 'shard', size: 8, shape: 'bone', ramp: 'STATUS_VIOLET' }, rotation: Math.PI / 4 }],
         layers: [
-            { spec: { kind: 'ring', radius: 12, thickness: 3, ramp: 'STATUS_VIOLET' }, anchor: 'HEAD', lift: 0, alpha: 0.95, blend: 'source-over' },
-            { spec: { kind: 'shard', size: 12, shape: 'bone', ramp: 'STATUS_VIOLET' }, anchor: 'HEAD', lift: 0, rotation: Math.PI / 4, alpha: 0.95, blend: 'source-over' },
+            { spec: { kind: 'film', film: 'st_silence' }, anchor: 'GROUND' },
         ],
     },
-    /** 放逐（蒼白青灰）：半透明幽光柱把單位罩住，幽光碎片繞行（最高優先序） */
+    /** 放逐（蒼白青灰）：幽魂光環交錯繞身（最高優先序） */
     BANISH: {
         priority: 100, category: 'HARD_CC',
         icon: [{ spec: { kind: 'pillar', width: 8, height: 12, ramp: 'STATUS_GHOST' } }],
         layers: [
-            { spec: { kind: 'pillar', width: 32, height: 72, ramp: 'STATUS_GHOST' }, anchor: 'GROUND', alpha: 0.55, blend: 'source-over', pulse: { amp: 0.04, hz: 1.5 } },
-            { spec: { kind: 'shard', size: 8, shape: 'crystal', ramp: 'STATUS_GHOST' }, anchor: 'BODY', count: 4, orbitRadius: 22, orbitSpeed: 1.6, alpha: 0.9 },
-            { spec: { kind: 'glow', radius: 24, ramp: 'STATUS_GHOST' }, anchor: 'GROUND', alpha: 0.4, blend: 'source-over', decor: true },
+            { spec: { kind: 'film', film: 'st_banish' }, anchor: 'GROUND' },
         ],
     },
-    /** 禁錮（綠棕）：腳下粗糙的藤蔓環＋一圈向上的棘刺纏住腳 */
+    /** 禁錮（綠棕）：藤蔓從腳下纏上來 */
     ROOT: {
         priority: 60, category: 'HARD_CC',
         icon: [{ spec: { kind: 'ring', radius: 8, thickness: 2, ramp: 'STATUS_VINE', roughness: 0.6 } }, { spec: { kind: 'shard', size: 6, shape: 'crystal', ramp: 'STATUS_VINE' }, scale: 0.9 }],
         layers: [
-            { spec: { kind: 'ring', radius: 24, thickness: 3, ramp: 'STATUS_VINE', roughness: 0.6, seed: 1 }, anchor: 'GROUND', flat: true, alpha: 0.9, pulse: { amp: 0.06, hz: 1.6 } },
-            { spec: { kind: 'shard', size: 12, shape: 'crystal', ramp: 'STATUS_VINE' }, anchor: 'GROUND', count: 5, orbitRadius: 20, lift: 10, alpha: 0.95 },
+            { spec: { kind: 'film', film: 'st_root' }, anchor: 'GROUND' },
         ],
     },
-    /** 恐懼（暗紫黑）：頭上顫抖的骷髏徽記 */
+    /** 恐懼（暗紫）：骷髏符文罩在身上 */
     FEAR: {
         priority: 75, category: 'HARD_CC',
         icon: [{ spec: { kind: 'sigil', radius: 6, emblem: 'hornSkull', ramp: 'STATUS_DREAD' } }],
         layers: [
-            { spec: { kind: 'glow', radius: 16, ramp: 'STATUS_VIOLET' }, anchor: 'HEAD', lift: 0, alpha: 0.35, decor: true },
-            { spec: { kind: 'sigil', radius: 12, emblem: 'hornSkull', ramp: 'STATUS_DREAD' }, anchor: 'HEAD', lift: 0, shake: 1.6, alpha: 0.95, blend: 'source-over' },
+            { spec: { kind: 'film', film: 'st_fear' }, anchor: 'GROUND', lift: 6, alpha: 0.85 },
         ],
     },
-    /** 嘲諷（紅）：頭上上下彈跳的倒三角（尖端朝下），背後紅色放射光 */
+    /** 嘲諷（紅）：腳下竄起一圈赤焰 */
     TAUNT: {
         priority: 65, category: 'HARD_CC',
         icon: [{ spec: { kind: 'sigil', radius: 6, emblem: 'invTriangle', ramp: 'STATUS_RED' } }],
         layers: [
-            { spec: { kind: 'sigil', radius: 12, emblem: 'invTriangle', ramp: 'STATUS_RED' }, anchor: 'HEAD', lift: 0, bob: { amp: 3, hz: 2 }, alpha: 0.95, blend: 'source-over' },
-            { spec: { kind: 'rays', radius: 24, count: 8, ramp: 'STATUS_RED' }, anchor: 'HEAD', lift: 0, spin: 0.7, alpha: 0.55, decor: true },
+            { spec: { kind: 'film', film: 'st_taunt' }, anchor: 'GROUND' },
         ],
     },
-    /** 變羊（粉）：模型換成羊（PolymorphPainter：Blender 烘焙的羊，站在腳底）；這裡補身上上升的粉色光點 */
+    /** 變羊（粉）：模型換成羊（PolymorphPainter），粉色魔法環繞著牠 */
     POLYMORPH: {
         priority: 85, category: 'HARD_CC',
         icon: [{ spec: { kind: 'ring', radius: 8, thickness: 2, ramp: 'STATUS_PINK' } }, { spec: { kind: 'glow', radius: 6, ramp: 'STATUS_PINK', hard: true } }],
         layers: [
-            { spec: { kind: 'glow', radius: 4, ramp: 'STATUS_PINK', hard: true }, anchor: 'BODY', count: 4, orbitRadius: 14, lift: -20, rise: { height: 44, period: 1.6 }, alpha: 0.95 },
+            { spec: { kind: 'film', film: 'st_polymorph' }, anchor: 'GROUND' },
         ],
     },
-    /** 凍結（冰青）：單位被封進六角冰柱牢籠（FrozenPainter：Blender 烘焙的半透明冰籠）；這裡補腳下冰環 */
+    /** 凍結（冰青）：冰晶從腳下長起來，把單位夾住 */
     FROZEN: {
         priority: 88, category: 'HARD_CC',
         icon: [{ spec: { kind: 'shard', size: 8, shape: 'crystal', ramp: 'STATUS_ICE' } }],
         layers: [
-            { spec: { kind: 'ring', radius: 24, thickness: 3, ramp: 'STATUS_ICE' }, anchor: 'GROUND', flat: true, alpha: 0.9 },
-            { spec: { kind: 'glow', radius: 32, ramp: 'STATUS_ICE' }, anchor: 'BODY', alpha: 0.3, decor: true },
+            { spec: { kind: 'film', film: 'st_frozen' }, anchor: 'GROUND' },
         ],
     },
-    /** 凝滯（琥珀金）：琥珀色稜柱把單位封住，上下各一圈緩轉的六角環（時間凍結的框） */
+    /** 凝滯（琥珀金）：封在琥珀色的時間球裡 */
     STASIS: {
         priority: 95, category: 'HARD_CC',
         icon: [{ spec: { kind: 'ring', radius: 8, thickness: 2, ramp: 'STATUS_AMBER' } }, { spec: { kind: 'ring', radius: 4, thickness: 2, ramp: 'STATUS_AMBER' } }],
         layers: [
-            { spec: { kind: 'pillar', width: 32, height: 72, ramp: 'STATUS_AMBER' }, anchor: 'GROUND', alpha: 0.22 },
-            { spec: { kind: 'ring', radius: 24, thickness: 3, ramp: 'STATUS_AMBER' }, anchor: 'GROUND', flat: true, spin: 0.3, alpha: 0.9 },
-            { spec: { kind: 'ring', radius: 24, thickness: 3, ramp: 'STATUS_AMBER' }, anchor: 'GROUND', flat: true, spin: -0.3, lift: 62, alpha: 0.7, decor: true },
+            { spec: { kind: 'film', film: 'st_stasis' }, anchor: 'GROUND', alpha: 0.9 },
         ],
     },
 
     // ── 弱減益：低調，不搶硬控的剪影 ───────────────────────────────────
-    /** 致盲（灰）：頭上兩團灰煙雲繞頭（蒙住視線） */
+    /** 致盲（灰黑）：黑煙罩住頭 */
     BLIND: {
         priority: 55, category: 'DEBUFF',
         icon: [{ spec: { kind: 'smoke', radius: 8, color: 'DUST', roughness: 1, seed: 1 }, scale: 1.2 }],
         layers: [
-            { spec: { kind: 'smoke', radius: 12, color: 'DUST', roughness: 1, seed: 1 }, anchor: 'HEAD', count: 2, orbitRadius: 9, orbitSpeed: 2.4, lift: -2, alpha: 1 },
-            { spec: { kind: 'spark', length: 8, ramp: 'STATUS_SLATE' }, anchor: 'HEAD', count: 3, orbitRadius: 14, orbitSpeed: -3, lift: 2, alpha: 0.6, decor: true },
+            { spec: { kind: 'film', film: 'st_blind' }, anchor: 'GROUND', lift: 26, alpha: 0.9 },
         ],
     },
-    /** 緩速（霜藍）：貼著腳踝的兩枚下壓箭頭（不用圈：腳下圈留給硬控） */
+    /** 緩速（霜藍）：寒流拖著腳步繞身 */
     SLOW: {
         priority: 20, category: 'DEBUFF',
         icon: [{ spec: { kind: 'shard', size: 8, shape: 'chevron', ramp: 'STATUS_FROST' } }],
         layers: [
-            { spec: { kind: 'shard', size: 12, shape: 'chevron', ramp: 'STATUS_FROST' }, anchor: 'BODY', count: 2, orbitRadius: 14, lift: -22, bob: { amp: 2, hz: 1.2 }, alpha: 0.9 },
+            { spec: { kind: 'film', film: 'st_slow' }, anchor: 'GROUND' },
         ],
     },
-    /** 易傷（橘紅）：身上的裂紋（兩道小閃電狀的裂縫） */
+    /** 易傷（橘紅）：橘紅裂痕般的弧光 */
     VULNERABLE: {
         priority: 22, category: 'DEBUFF',
         icon: [{ spec: { kind: 'bolt', length: 12, branches: 1, ramp: 'STATUS_CRACK', seed: 2 } }],
         layers: [
-            { spec: { kind: 'bolt', length: 12, branches: 1, ramp: 'STATUS_CRACK', seed: 2 }, anchor: 'BODY', count: 2, orbitRadius: 8, lift: 6, alpha: 0.85 },
+            { spec: { kind: 'film', film: 'st_vulnerable' }, anchor: 'GROUND' },
         ],
     },
-    /** 燃燒（橘）：身上的火舌 */
+    /** 燃燒（橘）：身上著火 */
     BURN: {
         priority: 30, category: 'DEBUFF',
         icon: [{ spec: { kind: 'flame', height: 12, ramp: 'STATUS_BURN' } }],
         layers: [
-            { spec: { kind: 'flame', height: 16, ramp: 'STATUS_BURN' }, anchor: 'BODY', count: 2, orbitRadius: 10, orbitSpeed: 1, lift: -12, alpha: 0.85 },
+            { spec: { kind: 'film', film: 'st_burn' }, anchor: 'GROUND', alpha: 0.85 },
         ],
     },
-    /** 中毒（綠）：身上上升的毒滴，腳下一團瘴氣（裝飾） */
+    /** 中毒（綠）：毒霧與毒孢子 */
     POISON: {
         priority: 25, category: 'DEBUFF',
         icon: [{ spec: { kind: 'droplet', size: 6, ramp: 'STATUS_POISON' }, scale: 1.2 }],
         layers: [
-            { spec: { kind: 'droplet', size: 4, ramp: 'STATUS_POISON' }, anchor: 'BODY', count: 3, orbitRadius: 12, lift: -18, rise: { height: 40, period: 1.6 }, alpha: 0.85 },
-            { spec: { kind: 'smoke', radius: 12, color: 'MIASMA', roughness: 1, seed: 2 }, anchor: 'GROUND', flat: true, alpha: 0.35, decor: true },
+            { spec: { kind: 'film', film: 'st_poison' }, anchor: 'GROUND' },
         ],
     },
 
     // ── 增益 ───────────────────────────────────────────────────────────
-    /** 再生（草綠）：身上上升的綠色光點 */
+    /** 再生（草綠）：生命環繞身上升 */
     REGEN: {
         priority: 15, category: 'BUFF',
         icon: [{ spec: { kind: 'ring', radius: 8, thickness: 2, ramp: 'STATUS_GREEN' } }, { spec: { kind: 'glow', radius: 6, ramp: 'STATUS_GREEN', hard: true } }],
         layers: [
-            { spec: { kind: 'glow', radius: 4, ramp: 'STATUS_GREEN', hard: true }, anchor: 'BODY', count: 3, orbitRadius: 12, lift: -20, rise: { height: 50, period: 1.8 }, alpha: 0.9 },
+            { spec: { kind: 'film', film: 'st_regen' }, anchor: 'GROUND' },
         ],
     },
-    /** 加速（青白）：身上沿移動方向往身後流的速度線 */
+    /** 加速（青白）：疾風繞身 */
     HASTE: {
         priority: 18, category: 'BUFF',
         icon: [{ spec: { kind: 'spark', length: 12, ramp: 'STATUS_WIND' }, rotation: -Math.PI / 4 }],
         layers: [
-            { spec: { kind: 'spark', length: 12, ramp: 'STATUS_WIND' }, anchor: 'BODY', count: 3, orbitRadius: 12, rotation: -Math.PI / 2, lift: -14, rise: { height: 36, period: 0.7 }, alpha: 0.9, orient: { toward: 'MOVE', nativeAngle: 0 } },
+            { spec: { kind: 'film', film: 'st_haste' }, anchor: 'GROUND', alpha: 0.8 },
         ],
     },
-    /** 反傷（銀白）：環繞身體的六角鏡片 */
+    /** 反傷（銀白）：三面鏡盾環繞 */
     REFLECT: {
         priority: 24, category: 'BUFF',
         icon: [{ spec: { kind: 'shard', size: 8, shape: 'hex', ramp: 'STATUS_SILVER' } }],
         layers: [
-            { spec: { kind: 'shard', size: 6, shape: 'hex', ramp: 'STATUS_SILVER' }, anchor: 'BODY', count: 3, orbitRadius: 16, orbitSpeed: 2, alpha: 0.85 },
+            { spec: { kind: 'film', film: 'st_reflect' }, anchor: 'GROUND' },
         ],
     },
-    /** 吸血（深紅）：身上上升的血滴 */
+    /** 吸血（深紅）：血環繞身 */
     LIFESTEAL: {
         priority: 26, category: 'BUFF',
         icon: [{ spec: { kind: 'droplet', size: 6, ramp: 'STATUS_CRIMSON' }, scale: 1.2 }],
         layers: [
-            { spec: { kind: 'droplet', size: 4, ramp: 'STATUS_CRIMSON' }, anchor: 'BODY', count: 3, orbitRadius: 10, lift: -16, rise: { height: 36, period: 1.5 }, alpha: 0.85 },
+            { spec: { kind: 'film', film: 'st_lifesteal' }, anchor: 'GROUND' },
         ],
     },
-    /** 無敵（金白）：腳下日輪＋身上金白放射光 */
+    /** 無敵（金白）：聖光球 */
     INVINCIBLE: {
         priority: 58, category: 'BUFF',
         icon: [{ spec: { kind: 'rays', radius: 8, count: 8, ramp: 'STATUS_RADIANT' } }, { spec: { kind: 'glow', radius: 6, ramp: 'STATUS_RADIANT', hard: true } }],
         layers: [
-            { spec: { kind: 'sigil', radius: 24, emblem: 'sun', ramp: 'STATUS_RADIANT' }, anchor: 'GROUND', flat: true, spin: 0.4, alpha: 0.7 },
-            { spec: { kind: 'rays', radius: 32, count: 12, ramp: 'STATUS_RADIANT' }, anchor: 'BODY', spin: 0.6, alpha: 0.5, decor: true },
+            { spec: { kind: 'film', film: 'st_invincible' }, anchor: 'GROUND', alpha: 0.85 },
         ],
     },
     /** 護盾（藍）：ShieldPainter 的稜柱（computeShieldGeometry 貼合頭頂高度） */
     SHIELD: {
         priority: 50, category: 'BUFF', layers: [],
         icon: [{ spec: { kind: 'sigil', radius: 6, emblem: 'lionShield', ramp: 'STATUS_SKY' } }],
-        handledBy: 'ShieldPainter（prism 零件，computeShieldGeometry 貼合頭頂高度）',
+        handledBy: 'ShieldPainter（連續圖 st_shield）',
     },
 
     // ── 施法／AI 狀態（極低調的地面提示） ─────────────────────────────────
