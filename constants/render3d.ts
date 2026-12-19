@@ -1982,13 +1982,12 @@ export const R3D_AMBIENT_FALL = {
 
 /** 3D 即時運算的奧義（engine/render3d/fx/LiveUlts.ts，ADR 0059） */
 export const R3D_LIVE_ULT = {
+    /** 除錯旗標：?ults=0 不下載也不編譯，3D 的奧義全部播連續圖（實機 A/B 與退回用） */
+    QUERY_KEY: 'ults',
     /** 在橋的疊光扣除（R3D_BRIDGE.ADD_OVERLAP_ORDER）與單位標記之後、單位剪影（XRAY_RENDER_ORDER）之前 */
     RENDER_ORDER: 1.5,
     /** 特效內部的先後壓進上面那一格 */
     INNER_ORDER_STEP: 0.001,
-    /** 同時即時運算幾招；超過的播連續圖 */
-    MAX_ACTIVE: 6,
-    MAX_ACTIVE_CONSTRAINED: 3,
     /** 參考包的細節級別（0 最細～3）；觸控裝置降一級 */
     LOD: 0,
     LOD_CONSTRAINED: 1,

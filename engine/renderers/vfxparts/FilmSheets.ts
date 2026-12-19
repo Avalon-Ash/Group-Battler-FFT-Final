@@ -15,6 +15,18 @@ export function filmLoop(id: VFXFilmId): number {
     return 'loop' in f ? f.loop : 0;
 }
 
+/** 有別的畫法代替、不必下載也不必解碼的連續圖（3D 的即時奧義，LiveUlts 是唯一寫入者） */
+const replaced = new Set<VFXFilmId>();
+
+export function setFilmReplaced(id: VFXFilmId, on: boolean): void {
+    if (on) replaced.add(id);
+    else replaced.delete(id);
+}
+
+export function filmReplaced(id: VFXFilmId): boolean {
+    return replaced.has(id);
+}
+
 const files = new Map<VFXFilmId, Promise<Blob>>();
 
 export function preloadFilm(id: VFXFilmId): Promise<Blob> {

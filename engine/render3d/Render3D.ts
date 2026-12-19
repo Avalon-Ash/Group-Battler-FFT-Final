@@ -391,7 +391,7 @@ export class Render3D {
         this.biomeLook = new BiomeLook({
             scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend, obstacles: this.bridge, backdrop: this.backdrop,
         });
-        this.liveUlts = new LiveUlts(this.scene, this.camera, this.backend);
+        this.liveUlts = new LiveUlts(this.scene, this.camera, this.backend, this.ledger, typeof location === 'undefined' ? '' : location.search);
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
         this.scene.add(this.lighting.group, this.terrain.group, this.obstacleModels.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);

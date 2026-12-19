@@ -24,7 +24,7 @@
 import { ISO_SCALE_Y } from '../../../constants';
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
-import { decodeFilm, drawFilmFrame, filmLoop } from './FilmSheets';
+import { decodeFilm, filmReplaced, drawFilmFrame, filmLoop } from './FilmSheets';
 import { createCanvas } from '../../graphics/CanvasUtils';
 import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
 import { type PartSpec, type PartKind, type PartLight, normalizePartSpec, partKey, partBounds, partBlend, partBakeScale, partLight, frameCountForTier, baseFrameCount, emblemCounterRotation } from './PartSpec';
@@ -244,7 +244,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
             if (bakeScaleMul !== 1) bakedScales.set(canvas, bakeScaleMul);
             frames.push(canvas);
         }
-        if (waiting) decodeFilm(n.film, (sheet) => filmReady(n.film, sheet));
+        if (waiting && !filmReplaced(n.film)) decodeFilm(n.film, (sheet) => filmReady(n.film, sheet));
         const loop = n.kind === 'film' ? filmLoop(n.film) : 0;
         const fps = loop ? frameCount / loop : basePartFps(n.kind) * (frameCount / baseFrameCount(n.kind));
         const entry: CacheEntry = { sprite: null as unknown as PartSprite, frames, bytes: waiting ? BYTES_PER_PIXEL : m.bytes };

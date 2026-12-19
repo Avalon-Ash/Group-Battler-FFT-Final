@@ -9,8 +9,9 @@
 // ║        tools/assets/vfx-film/bake.mjs 算進 ults.json，和   ║
 // ║        2.5D 的連續圖同一份配方。                           ║
 // ║  [ARCH] 一顆粒子第一次出現時決定走即時或連續圖，播完前     ║
-// ║        不換；還沒編好、同時超過上限的走連續圖（handles 回   ║
-// ║        false，畫家橋照舊記錄）。                           ║
+// ║        不換；還沒編好或載入失敗的走連續圖（handles 回 false， ║
+// ║        畫家橋照舊記錄）。編好的那招不再載連續圖            ║
+// ║        （FilmSheets.setFilmReplaced），省記憶體。          ║
 // ║  [ARCH] 全部奧義在世界閘門開門前編好，開戰後不編譯。    ║
 // ║  [ARCH] 材質只寫顏色，不寫 HDR 緩衝的 alpha（那是特效權重，║
 // ║        FxToneMapping 讀）。畫序在橋與疊光扣除之後、單位    ║
@@ -25,9 +26,13 @@ import { partEnvelope, PartPainter } from '../../presentation/vfx/renderers/pain
 import { RenderOpType } from '../../renderers/RenderList';
 import type { RenderOpsView } from '../../renderers/RenderList';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
+import { setFilmReplaced } from '../../renderers/vfxparts/FilmSheets';
 import type { EteruEffect } from './eteru-ults';
 import type { Backend } from '../backend/Backend';
+import type { LoadLedger } from '../loading/LoadLedger';
 import { WorldSpace } from '../WorldSpace';
+
+const LEDGER_OWNER = 'live-ults';
 
 interface UltRecipe { cfg: object; from: number; hit: number; to: number; px: number; hidden: number[] }
 interface Slot { id: VFXFilmId; fx: EteruEffect; root: Group; fade: { value: number }; ready: boolean; owner: Particle | null }
@@ -90,21 +95,26 @@ export class LiveUlts {
     private readonly claims = new Map<Particle, Claim>();
     private readonly pos = new Vector3();
     private readonly constrained = isMemoryConstrainedDevice();
+    private readonly enabled: boolean;
+    private ledgerBytes = 0;
     private vendor: Vendor | null = null;
     private tick = 0;
+    /** 累計幾次施放走即時、幾次退回連續圖（量測讀） */
+    private readonly casts = { live: 0, film: 0 };
     private disposed = false;
 
-    constructor(private readonly scene: Scene, private readonly camera: Camera, private readonly backend: Backend) {
+    constructor(private readonly scene: Scene, private readonly camera: Camera, private readonly backend: Backend, private readonly ledger: LoadLedger, search: string) {
+        this.enabled = new URLSearchParams(search).get(R3D_LIVE_ULT.QUERY_KEY) !== '0';
         scene.add(this.group);
     }
 
     /** 畫家橋略過這顆粒子（即時特效已經在畫） */
     public readonly handles = (p: Particle): boolean => !!this.claims.get(p)?.slot;
 
-    public stats(): { ready: number; names: string[]; active: number; fallback: number } {
+    public stats(): { ready: number; names: string[]; active: number; fallback: number; casts: { live: number; film: number } } {
         const claims = [...this.claims.values()];
         const ready = this.slots.filter((s) => s.ready);
-        return { ready: ready.length, names: ready.map((s) => s.id), active: claims.filter((c) => c.slot).length, fallback: claims.filter((c) => !c.slot).length };
+        return { ready: ready.length, names: ready.map((s) => s.id), active: claims.filter((c) => c.slot).length, fallback: claims.filter((c) => !c.slot).length, casts: { ...this.casts } };
     }
 
     public sync(ops: RenderOpsView): void {
@@ -133,9 +143,12 @@ export class LiveUlts {
         let claim = this.claims.get(p);
         if (claim && claim.film === film) return claim;
         if (claim?.slot) this.release(claim.slot);
-        const limit = this.constrained ? R3D_LIVE_ULT.MAX_ACTIVE_CONSTRAINED : R3D_LIVE_ULT.MAX_ACTIVE;
-        const free = this.slots.filter((s) => s.owner).length < limit ? this.slots.find((s) => s.id === film && s.ready && !s.owner) ?? null : null;
+        const same = this.slots.filter((s) => s.id === film && s.ready);
+        // 同一招同時有第二個：再建一份（著色器和第一份共用，不編譯），之後重複使用
+        // shortcut: 同時數量不設上限，20 人混戰量到最多 8 招；要支援更大的場面時再加上限與退路
+        const free = same.find((s) => !s.owner) ?? (same.length > 0 ? this.show(this.build(film)) : null);
         if (free) free.owner = p;
+        this.casts[free ? 'live' : 'film']++;
         claim = { slot: free, film, seen: this.tick };
         this.claims.set(p, claim);
         return claim;
@@ -160,6 +173,7 @@ export class LiveUlts {
      * 單位是開門後才上場的，等名單出來再編就會在開戰後編譯（r3d:load-check 不准）。載不到就一直播連續圖。
      */
     public async preload(): Promise<void> {
+        if (!this.enabled) return;
         try {
             const [code, data] = await Promise.all([import('./eteru-ults'), import('./eteru-ults/ults.json')]);
             this.vendor = { createVFX: code.createVFX, ults: data.default as unknown as Record<string, UltRecipe> };
@@ -171,20 +185,35 @@ export class LiveUlts {
         await Promise.all(Object.keys(this.vendor.ults).map((id) => this.prepare(id as VFXFilmId)));
     }
 
-    private async prepare(id: VFXFilmId): Promise<void> {
+    private build(id: VFXFilmId): Slot {
         const recipe = this.vendor!.ults[id];
         const fx = this.vendor!.createVFX({ ...recipe.cfg, lod: this.constrained ? R3D_LIVE_ULT.LOD_CONSTRAINED : R3D_LIVE_ULT.LOD });
         const root = new Group();
         root.add(fx.group);
         const slot: Slot = { id, fx, root, fade: { value: 1 }, ready: false, owner: null };
         adapt(fx.group, recipe.hidden, slot.fade);
+        return slot;
+    }
+
+    /** 掛進場景（先不顯示）、記帳，從此可以用 */
+    private show(slot: Slot): Slot {
+        slot.root.visible = false;
+        this.group.add(slot.root);
+        const bytes = slot.fx.estimateBytes();
+        this.ledger.add(LEDGER_OWNER, bytes);
+        this.ledgerBytes += bytes;
+        slot.ready = true;
         this.slots.push(slot);
+        return slot;
+    }
+
+    private async prepare(id: VFXFilmId): Promise<void> {
+        const slot = this.build(id);
         try {
-            await this.backend.compileAsync(this.scene, this.camera, root);
-            root.visible = false;
+            await this.backend.compileAsync(this.scene, this.camera, slot.root);
             if (this.disposed) return this.drop(slot);
-            this.group.add(root);
-            slot.ready = true;
+            this.show(slot);
+            setFilmReplaced(id, true);
         } catch (e) {
             console.error(`[LiveUlts] ${id} 編譯失敗，改播連續圖`, e);
         }
@@ -197,7 +226,12 @@ export class LiveUlts {
 
     public dispose(): void {
         this.disposed = true;
-        for (const s of this.slots) if (s.ready) this.drop(s);
+        for (const s of this.slots) {
+            setFilmReplaced(s.id, false);
+            this.drop(s);
+        }
+        this.ledger.remove(LEDGER_OWNER, this.ledgerBytes);
+        this.ledgerBytes = 0;
         this.slots.length = 0;
         this.claims.clear();
         this.group.removeFromParent();
