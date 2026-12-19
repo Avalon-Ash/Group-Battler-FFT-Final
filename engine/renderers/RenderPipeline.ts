@@ -28,13 +28,15 @@
 // ║  （obstacleSpriteStore、statusArtStore、ccBodyStore），不   ║
 // ║  等不載的 spriteAtlasStore 與 terrainTextureStore；舊管線   ║
 // ║  照舊等全部五個，行為不變。                                 ║
+// ║  [ARCH] 遠景背景（background.ts）只有舊管線畫，不隨主程式檔 ║
+// ║  下載：舊管線啟動時才載，載完（或失敗）前閘門不開。        ║
 // ╚══════════════════════════════════════════════════════════╝
 
 
 import { Agent, GameEngine, VICTORY_PHASE_DURATION } from "../game";
 import { Camera, GameRenderer } from "../renderer"; 
 import { Hex } from "../../types";
-import { BackgroundRenderer } from "./background";
+import type { BackgroundRenderer } from "./background";
 import { TacticalRenderer } from "./tactical";
 import { HUDRenderer } from "./HUDRenderer";
 import { UnitFrameStore, type FrameInterpolation } from "./frame/UnitFrame";
@@ -68,6 +70,14 @@ import { VFX_BIOME_GAIN, RENDER_QUALITY, GAME_APP_PARAM, RENDER_PIPELINE_PARAM, 
 
 let allAssetsReady = typeof Image === 'undefined';
 
+/** 遠景背景的類別；新渲染器不載。載入失敗就沒有遠景，戰場照畫 */
+let Background: typeof BackgroundRenderer | null = null;
+let backgroundSettled = false;
+const loadBackground = (): Promise<void> => import('./background')
+    .then((m) => { Background = m.BackgroundRenderer; })
+    .catch((e: unknown) => { console.error('[RenderPipeline] 遠景背景載入失敗', e); })
+    .finally(() => { backgroundSettled = true; });
+
 const requiredAssetPromises = isRender3DRequested()
     ? [
         obstacleSpriteStore.readyPromise,
@@ -80,6 +90,7 @@ const requiredAssetPromises = isRender3DRequested()
         obstacleSpriteStore.readyPromise,
         statusArtStore.readyPromise,
         ccBodyStore.readyPromise,
+        loadBackground(),
     ];
 
 void Promise.all(requiredAssetPromises).then(() => {
@@ -102,7 +113,7 @@ export interface BridgeInputs {
 
 export class RenderPipeline {
     private renderer: GameRenderer;
-    private background = new BackgroundRenderer();
+    private background: BackgroundRenderer | null = null;
     private tactical: TacticalRenderer;
     private hud = new HUDRenderer();
     private ultWorld = new UltWorldRenderer();
@@ -201,7 +212,7 @@ export class RenderPipeline {
         if (pW === 0 || pH === 0) return;
 
         // 資產載入閘門：載入完成前不進戰場主渲染（維持乾淨黑底），避免前幾幀閃過未載入殘影
-        if (!allAssetsReady && !spriteAtlasStore.isReady()) {
+        if (!allAssetsReady && !(spriteAtlasStore.isReady() && backgroundSettled)) {
             rawCtx.resetTransform();
             rawCtx.fillStyle = RENDER_PIPELINE_PARAM.CLEAR_COLOR;
             rawCtx.fillRect(0, 0, pW, pH);
@@ -226,8 +237,9 @@ export class RenderPipeline {
         ctx.fillRect(0, 0, pW, pH);
         ctx.scale(dpr, dpr);
         // Background uses RealTime for ambient effects (stars, fog) even when game paused
+        if (!this.background && Background) this.background = new Background();
         CtxOpCounter.track('background', () => {
-            this.background.draw(ctx, lW, lH, sc, cfg, realTime, this.transitionPhase !== 'IDLE');
+            this.background?.draw(ctx, lW, lH, sc, cfg, realTime, this.transitionPhase !== 'IDLE');
         });
         RenderStats.end('background');
         
