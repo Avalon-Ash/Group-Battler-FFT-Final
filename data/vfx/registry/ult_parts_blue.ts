@@ -4,8 +4,11 @@ import { ULT_SEQUENCE, chargedImpactAt, ultHitSpan } from "../ult_visuals";
 
 /** 充能式命中時刻（從詠唱開始起算） */
 const HIT = ULT_SEQUENCE.CHARGED_HIT_AT;
-/** tb_u1 結界罩開始撐開的時刻 */
-const TB_U1_DOME_AT = 0.35;
+/**
+ * tb_u1 結界罩：開始撐開的時刻、零件半徑，撐住與震開時的縮放。撐住時的半徑對齊命中範圍：
+ * R × HOLD × MAX_FX_SCALE（1.4）≈ 250 px＝3 圈的格心距離（HEX_SIZE × √3 × 3）；改技能範圍時要一起改。
+ */
+const TB_U1_DOME = { AT: 0.35, R: 192, HOLD: 0.93, BURST: 1.08 } as const;
 /** wb_u1 雷核落地＝傷害時刻（詠唱結束＋落下時間） */
 const WB_U1_IMPACT = chargedImpactAt('wb_u1');
 /** wb_u1 雷核：顯形時刻與匯聚高度 */
@@ -182,11 +185,11 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 96, emblem: 'lionShield', ramp: 'LION_HOLY' }, count: 1, lifetime: HIT + 0.5, delay: 0, size: 96, vRotation: 0.3,
                 partAnim: { scaleFrom: 0.7, scaleTo: 1, ease: 'linear', fadeIn: 0.15, fadeOut: 0.3 } }),
-            // 六角結界罩：詠唱中從地面撐開、罩住範圍；命中那一刻換成往外震開、淡出的同一個罩子
-            part({ particleType: 'PART', part: { kind: 'dome', radius: 128, ramp: 'LION_HOLY' }, count: 1, lifetime: HIT - TB_U1_DOME_AT, delay: TB_U1_DOME_AT, size: 128, groundAnchored: true,
-                partAnim: { scaleFrom: 0.5, scaleTo: 0.9, fadeIn: 0.15 } }),
-            part({ particleType: 'PART', part: { kind: 'dome', radius: 128, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.7, delay: HIT, size: 128, groundAnchored: true,
-                partAnim: { scaleFrom: 0.9, scaleTo: 1.08, fadeOut: 0.65 } }),
+            // 六角結界罩：詠唱中從地面撐開、罩住範圍；命中那一刻換成往外震開、淡出的同一個罩子（最後一幀淡出，兩個才不會疊亮一下）
+            part({ particleType: 'PART', part: { kind: 'dome', radius: TB_U1_DOME.R, ramp: 'LION_HOLY' }, count: 1, lifetime: HIT - TB_U1_DOME.AT, delay: TB_U1_DOME.AT, size: TB_U1_DOME.R, groundAnchored: true,
+                partAnim: { scaleFrom: 0.5, scaleTo: TB_U1_DOME.HOLD, fadeIn: 0.15, fadeOut: 0.015 } }),
+            part({ particleType: 'PART', part: { kind: 'dome', radius: TB_U1_DOME.R, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.7, delay: HIT, size: TB_U1_DOME.R, groundAnchored: true,
+                partAnim: { scaleFrom: TB_U1_DOME.HOLD, scaleTo: TB_U1_DOME.BURST, fadeOut: 0.65 } }),
             part({ particleType: 'PART', part: { kind: 'glow', radius: 40, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.35, delay: HIT, size: 40,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.3, fadeOut: 0.7 } }),
             // 命中主爆發：衝擊環（範圍 3；96 * 1.6 * 1.4 = 215px）
