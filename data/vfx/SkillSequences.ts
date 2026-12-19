@@ -271,10 +271,11 @@ function fillFactionDefaults(prefix: string, primary: string, secondary: string,
                 case 'BEAM_SNIPE': {
                     const beamStyle = ultConfig.beamStyle ?? 'DEATH_RAY';
                     // 光砲提早發射，前緣在命中那一刻打到目標；其餘光束在命中那一刻整條出現
-                    const reach = BEAM_STYLES[beamStyle].lance ? VFX_PARTS.LANCE.REACH_S : 0;
+                    const lance = BEAM_STYLES[beamStyle].lance;
+                    const reach = lance ? VFX_PARTS.LANCE.REACH_S : 0;
                     // 光束在命中那一刻打出；命中點資產提早 HIT_LEAD 開始（起手紋章在目標腳下浮現）
                     actions.push({ type: 'PARTICLE', id: ultFx, color: ultConfig.secondaryColor, scale: Math.min(U.MAX_FX_SCALE, ULT_ARCHETYPE_PARAM.BEAM_FX_SCALE) });
-                    actions.push({ type: 'BEAM', style: beamStyle, color: ultConfig.primaryColor, duration: ULT_ARCHETYPE_PARAM.BEAM_DURATION_S + reach, scale: ultConfig.scale * ULT_ARCHETYPE_PARAM.BEAM_SCALE_MULT, delay: hitAt - reach });
+                    actions.push({ type: 'BEAM', style: beamStyle, color: ultConfig.primaryColor, duration: (lance?.hold ?? ULT_ARCHETYPE_PARAM.BEAM_DURATION_S) + reach, scale: ultConfig.scale * ULT_ARCHETYPE_PARAM.BEAM_SCALE_MULT, delay: hitAt - reach });
                     actions.push({ type: 'SHAKE', shakeIntensity: shake(ULT_ARCHETYPE_PARAM.BEAM_SHAKE), delay: hitAt });
                     actions.push({ type: 'GRID_PULSE', color: ultConfig.primaryColor, scale: pulse(ULT_ARCHETYPE_PARAM.BEAM_PULSE), delay: hitAt + ULT_ARCHETYPE_PARAM.PULSE_DELAY_S });
                     break;

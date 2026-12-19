@@ -527,6 +527,8 @@ export const VFX_PARTS = {
         STREAKS: 16, STREAK_LEN: [26, 84], STREAK_W: [0.03, 0.09], STREAK_SPREAD: 0.8, STREAK_ALPHA: 0.75,
         /** 白熱芯：外圈主色、內圈核心色 */
         CORE_HALF: 0.46, CORE_INNER: 0.7, CORE_WAVE: 0.06,
+        /** 實色色階（VFX_SOLID_RAMPS，血色）：最外層外鞘用暗色、亮芯較窄 */
+        SOLID_SHEATH_ALPHA: 0.8, SOLID_CORE_INNER: 0.28,
         /** 螺旋：振幅、線寬、線上亮點；背面那股的不透明度 */
         HELIX_AMP: 1.12, HELIX_W: 0.1, HELIX_GLOW_W: 0.34, HELIX_GLOW_ALPHA: 0.3, HELIX_BEADS: 6, HELIX_BEAD_R: 0.11, HELIX_BACK_ALPHA: 0.4,
         /** 描外形用的取樣間隔（world px） */
@@ -539,10 +541,14 @@ export const VFX_PARTS = {
         KICK: 0.35, KICK_S: 0.16, PULSE: 0.05, PULSE_HZ: 11,
         /** 尖端長度（本體高的比例） */
         TIP: 0.3,
+        /** 尖端最長占全長多少（要小於 0.5）；刀光直接用這個長度 */
+        BLADE_TIP: 0.48,
         /** 兩端的法陣盤：半徑、沿光束方向壓扁的比例（側看的圓盤）、離端點的距離、轉速（弧度／秒） */
         MUZZLE_R: 2.2, IMPACT_R: 2.7, DISC_SQUASH: 0.42, DISC_GAP: 1.5, DISC_SPIN: 2.6,
         /** 命中點的光芒：半徑與支數 */
         RAYS_R: 2.8, RAYS: 12, RAYS_ALPHA: 0.8,
+        /** 震波環（LanceStyle.rings）：前緣經過時炸開，半徑與線寬，大小從 RING_FROM 長到 1 倍，RING_S 秒淡出 */
+        RING_R: 2.9, RING_W: 0.5, RING_S: 0.42, RING_FROM: 0.3,
     },
 } as const;
 

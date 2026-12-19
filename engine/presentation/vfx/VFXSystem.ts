@@ -120,9 +120,10 @@ export class VFXSystem {
             const circle = team === Team.RED ? 'ASH' : 'LION';
             const disc = (r: number) => vfxPartStore.get({ kind: 'magicCircle', radius: p.size * r, ramp: rampId, layer: 'outer', style: circle });
             p.beamLance = {
-                helix: vfxPartStore.get({ kind: 'beam', width: p.size, ramp: rampId, edge: 'helix' }),
+                helix: style.lance.helix ? vfxPartStore.get({ kind: 'beam', width: p.size, ramp: rampId, edge: 'helix' }) : undefined,
                 muzzle: disc(L.MUZZLE_R),
                 impact: disc(L.IMPACT_R),
+                ring: style.lance.rings ? vfxPartStore.get({ kind: 'ring', radius: p.size * L.RING_R, thickness: p.size * L.RING_W, ramp: rampId }) : undefined,
                 rays: vfxPartStore.get({ kind: 'rays', radius: p.size * L.RAYS_R, count: L.RAYS, ramp: rampId }),
             };
         }

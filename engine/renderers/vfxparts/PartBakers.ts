@@ -8,7 +8,7 @@
 
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
 import { VFX_RAMPS, VFX_NEUTRALS, type VFXRamp } from '../../../data/vfx/parts/vfxPalette';
-import { type PartSpec, type ShardShape, type SigilEmblem, type BeamEdge, type MissileShape, type PrismStyle, type MagicCircleLayer, type MagicCircleStyle, createPartRng, boltPolyline, domeCells } from './PartSpec';
+import { type PartSpec, type ShardShape, type SigilEmblem, type BeamEdge, type MissileShape, type PrismStyle, type MagicCircleLayer, type MagicCircleStyle, createPartRng, boltPolyline, domeCells, partBlend } from './PartSpec';
 import { HexGeometry } from '../../graphics/utils/HexGeometry';
 import { ISO_SCALE_Y } from '../../../constants';
 import type { HexLayout } from '../../../types';
@@ -103,7 +103,7 @@ export function bakePart(ctx: CanvasRenderingContext2D, n: PartSpec, frame: numb
         case 'spark': return bakeSpark(ctx, n.length, VFX_RAMPS[n.ramp]);
         case 'droplet': return bakeDroplet(ctx, n.size, VFX_RAMPS[n.ramp]);
         case 'beam':
-            if (n.edge === 'lance') return bakeLance(ctx, n.width, VFX_RAMPS[n.ramp], frame);
+            if (n.edge === 'lance') return bakeLance(ctx, n.width, VFX_RAMPS[n.ramp], frame, partBlend(n) === 'source-over');
             if (n.edge === 'helix') return bakeHelix(ctx, n.width, VFX_RAMPS[n.ramp]);
             return bakeBeam(ctx, n.width, VFX_RAMPS[n.ramp], n.edge, n.seed ?? 0, frame);
         case 'missile': return bakeMissile(ctx, n.shape, n.length, VFX_RAMPS[n.ramp]);
@@ -1039,7 +1039,7 @@ function bakeBeam(ctx: CanvasRenderingContext2D, w: number, ramp: VFXRamp, edge:
 }
 
 /** 光砲本體磚：光暈 → 起伏的外鞘 → 竄動的流線 → 白熱芯。所有波形以磚長為週期，首尾無縫。 */
-function bakeLance(ctx: CanvasRenderingContext2D, w: number, ramp: VFXRamp, frame: number): void {
+function bakeLance(ctx: CanvasRenderingContext2D, w: number, ramp: VFXRamp, frame: number, solid: boolean): void {
     const C = VFX_PARTS.LANCE;
     const L = C.TILE_LEN;
     const hh = (w * C.HALO_RATIO) / 2;
@@ -1062,7 +1062,8 @@ function bakeLance(ctx: CanvasRenderingContext2D, w: number, ramp: VFXRamp, fram
         ctx.closePath();
         ctx.fill();
     };
-    for (let i = 0; i < C.SHEATH_LAYERS; i++) band(w * (C.SHEATH_HALF - i * C.SHEATH_STEP), w * C.SHEATH_WAVE, withAlpha(ramp.main, C.SHEATH_ALPHA));
+    // 實色色階（血）用一般混合：外鞘最外層壓暗、亮芯收窄，才不會整條變粉
+    for (let i = 0; i < C.SHEATH_LAYERS; i++) band(w * (C.SHEATH_HALF - i * C.SHEATH_STEP), w * C.SHEATH_WAVE, solid && i === 0 ? withAlpha(ramp.dark, C.SOLID_SHEATH_ALPHA) : withAlpha(ramp.main, C.SHEATH_ALPHA));
 
     const streakRng = createPartRng(C.SHEATH_SEED + 1 + frame);
     ctx.lineCap = 'round';
@@ -1081,7 +1082,8 @@ function bakeLance(ctx: CanvasRenderingContext2D, w: number, ramp: VFXRamp, fram
         }
     }
     band(w * C.CORE_HALF, w * C.CORE_WAVE, ramp.main);
-    band(w * C.CORE_HALF * C.CORE_INNER, w * C.CORE_WAVE * C.CORE_INNER, ramp.core);
+    const inner = solid ? C.SOLID_CORE_INNER : C.CORE_INNER;
+    band(w * C.CORE_HALF * inner, w * C.CORE_WAVE * inner, ramp.core);
 }
 
 /** 繞著光砲的一股螺旋：一個磚長一圈，線上帶亮點。背面那股由 PartPainter 錯開半圈、調淡重畫。 */

@@ -88,7 +88,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
     // wb_u4: 劍刃風暴 -> 六邊形刀光風暴
     'wb_u4': { charged: true, archetype: 'STORM', primaryColor: '#60a5fa', secondaryColor: '#bae6fd', scale: 1.2, vfxOverride: 'FX_ULT_BLUE_BLADESTORM', windupFx: 'FX_ULT_BLUE_BLADESTORM_WINDUP' },
     // wb_u5: 光速斬擊 -> 瞬移軌跡連線 (Beam)
-    'wb_u5': { charged: true, archetype: 'BEAM_SNIPE', primaryColor: '#e0f2fe', secondaryColor: '#fff', scale: 2.5, beamStyle: 'SLASH_CONNECT', vfxOverride: 'FX_ULT_BLUE_LIGHTSPEED' },
+    'wb_u5': { charged: true, archetype: 'BEAM_SNIPE', primaryColor: '#e0f2fe', secondaryColor: '#fff', scale: 2.5, beamStyle: 'FLASH_CUT', vfxOverride: 'FX_ULT_BLUE_LIGHTSPEED' },
 
     // --- RANGER (Ice/Sniper) ---
     // rb_u1: 極地冰河 -> 天降巨大冰晶六邊體
@@ -166,7 +166,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
         primaryColor: '#ea580c', 
         secondaryColor: '#dc2626', 
         scale: 2.0, 
-        beamStyle: 'GENERIC_BEAM', vfxOverride: 'FX_ULT_RED_HEADHUNTER' 
+        beamStyle: 'BLOOD_SHOT', vfxOverride: 'FX_ULT_RED_HEADHUNTER' 
     },
     // rr_u5: 末日審判 -> 末日降臨 (STORM)
     'rr_u5': { charged: true, archetype: 'STORM', primaryColor: '#7f1d1d', secondaryColor: '#581c87', scale: 1.0, vfxOverride: 'FX_ULT_RED_DOOM', windupFx: 'FX_ULT_RED_DOOM_WINDUP' },

@@ -16,6 +16,8 @@ function drawLance(ctx: CanvasRenderingContext2D, p: Particle, x: number, y: num
     const body = p.part;
     const parts = p.beamLance;
     if (!body || !parts) return;
+    const style = BEAM_STYLES[p.style as BeamStyleId]?.lance;
+    if (!style) return;
     const C = VFX_PARTS.LANCE;
     const age = p.maxLife - p.life;
     const reach = Math.min(1, age / C.REACH_S);
@@ -26,8 +28,10 @@ function drawLance(ctx: CanvasRenderingContext2D, p: Particle, x: number, y: num
     const sy = unit * hold * (1 - close);
     const h = body.height * sy;
     if (h < VFX_PARTS.BEAM.MIN_HEIGHT_PX) return;
-    const head = dist * reach;
-    const tail = dist * close * close;
+    // 貫穿：打到之後前緣用同樣的時間再往目標身後衝
+    const through = (style.pierce ?? 0) * Math.max(0, Math.min(1, age / C.REACH_S - 1));
+    const head = dist * reach + through;
+    const tail = head * close * close;
     const angle = Math.atan2(dy, dx);
     const blend = p.blendMode ?? body.blend;
 
@@ -43,7 +47,9 @@ function drawLance(ctx: CanvasRenderingContext2D, p: Particle, x: number, y: num
     ctx.translate(x, y);
     ctx.rotate(angle);
     ctx.globalCompositeOperation = blend;
-    const tip = Math.min((head - tail) / 2, h * C.TIP);
+    // 尖端不到全長一半：上下緣縮成一個點時外形可能被算成不是凸的，3D 的畫家橋就整個不裁切
+    const maxTip = (head - tail) * C.BLADE_TIP;
+    const tip = style.blade ? maxTip : Math.min(maxTip, h * C.TIP);
     ctx.beginPath();
     ctx.moveTo(tail, 0);
     ctx.lineTo(tail + tip, -h / 2);
@@ -53,29 +59,36 @@ function drawLance(ctx: CanvasRenderingContext2D, p: Particle, x: number, y: num
     ctx.lineTo(tail + tip, h / 2);
     ctx.closePath();
     ctx.clip();
-    strip(parts.helix, C.HELIX_SCROLL, 0.5, C.HELIX_BACK_ALPHA);
+    if (parts.helix) strip(parts.helix, C.HELIX_SCROLL, 0.5, C.HELIX_BACK_ALPHA);
     strip(body, C.BODY_SCROLL, 0, 1);
-    strip(parts.helix, C.HELIX_SCROLL, 0, 1);
+    if (parts.helix) strip(parts.helix, C.HELIX_SCROLL, 0, 1);
     ctx.restore();
 
     /** 面向光束方向的圓盤：沿光束壓扁 */
-    const disc = (sprite: typeof body, at: number, scale: number, spin: number) => {
+    const disc = (sprite: typeof body, at: number, scale: number, spin: number, alpha = 1 - close) => {
         ctx.save();
         ctx.translate(x + (dx / dist) * at, y + (dy / dist) * at);
         ctx.rotate(angle);
         ctx.scale(C.DISC_SQUASH, 1);
-        drawPart(ctx, sprite, 0, 0, { scale, rotation: spin, alpha: 1 - close, blend: p.blendMode });
+        drawPart(ctx, sprite, 0, 0, { scale, rotation: spin, alpha, blend: p.blendMode });
         ctx.restore();
     };
     const gap = Math.min(dist / 2, p.size * C.DISC_GAP);
-    disc(parts.muzzle, gap, unit * reach, age * C.DISC_SPIN);
+    const rings = style.rings ?? 0;
+    for (let i = 1; i <= rings; i++) {
+        const at = i / (rings + 1);
+        const t = (age - at * C.REACH_S) / C.RING_S;
+        if (parts.ring && t > 0 && t < 1) disc(parts.ring, dist * at, unit * (C.RING_FROM + (1 - C.RING_FROM) * t), 0, 1 - t);
+    }
+    if (style.seals) disc(parts.muzzle, gap, unit * reach, age * C.DISC_SPIN);
     const end = p.beamEnd;
     const alpha = VFX_PARTS.BEAM.END_ALPHA * (1 - close);
-    if (end) drawPart(ctx, end, x, y, { scale: unit * hold * VFX_PARTS.BEAM.START_SCALE, alpha, blend: p.blendMode });
+    // 刀光沒有砲口：起點不留光球
+    if (end && !style.blade) drawPart(ctx, end, x, y, { scale: unit * hold * VFX_PARTS.BEAM.START_SCALE, alpha, blend: p.blendMode });
     // 前緣光頭：衝出去的途中帶著切口走，打到後停在命中點
     if (end) drawPart(ctx, end, x + dx * reach, y + dy * reach, { scale: unit * hold, alpha, blend: p.blendMode });
     if (reach < 1) return;
-    disc(parts.impact, dist - gap, unit * hold, -age * C.DISC_SPIN);
+    if (style.seals) disc(parts.impact, dist - gap, unit * hold, -age * C.DISC_SPIN);
     drawPart(ctx, parts.rays, x + dx, y + dy, { scale: unit * hold, rotation: age * C.DISC_SPIN, alpha: C.RAYS_ALPHA * (1 - close), blend: p.blendMode });
 }
 
