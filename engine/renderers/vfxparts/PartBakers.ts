@@ -102,7 +102,10 @@ export function bakePart(ctx: CanvasRenderingContext2D, n: PartSpec, frame: numb
         case 'pillar': return bakePillar(ctx, n.width, n.height, VFX_RAMPS[n.ramp]);
         case 'spark': return bakeSpark(ctx, n.length, VFX_RAMPS[n.ramp]);
         case 'droplet': return bakeDroplet(ctx, n.size, VFX_RAMPS[n.ramp]);
-        case 'beam': return bakeBeam(ctx, n.width, VFX_RAMPS[n.ramp], n.edge, n.seed ?? 0, frame);
+        case 'beam':
+            if (n.edge === 'lance') return bakeLance(ctx, n.width, VFX_RAMPS[n.ramp], frame);
+            if (n.edge === 'helix') return bakeHelix(ctx, n.width, VFX_RAMPS[n.ramp]);
+            return bakeBeam(ctx, n.width, VFX_RAMPS[n.ramp], n.edge, n.seed ?? 0, frame);
         case 'missile': return bakeMissile(ctx, n.shape, n.length, VFX_RAMPS[n.ramp]);
         case 'prism': return bakePrism(ctx, n.radius, n.height, VFX_RAMPS[n.ramp], n.layout ?? 'FLAT', n.style);
         case 'dome': return bakeDome(ctx, n.radius, VFX_RAMPS[n.ramp]);
@@ -1032,6 +1035,76 @@ function bakeBeam(ctx: CanvasRenderingContext2D, w: number, ramp: VFXRamp, edge:
             ctx.fillStyle = ramp.core;
             ctx.beginPath(); ctx.arc(x, 0, r, 0, TAU); ctx.fill();
         }
+    }
+}
+
+/** 光砲本體磚：光暈 → 起伏的外鞘 → 竄動的流線 → 白熱芯。所有波形以磚長為週期，首尾無縫。 */
+function bakeLance(ctx: CanvasRenderingContext2D, w: number, ramp: VFXRamp, frame: number): void {
+    const C = VFX_PARTS.LANCE;
+    const L = C.TILE_LEN;
+    const hh = (w * C.HALO_RATIO) / 2;
+    const halo = ctx.createLinearGradient(0, -hh, 0, hh);
+    halo.addColorStop(0, withAlpha(ramp.dark, 0));
+    halo.addColorStop(0.5, withAlpha(ramp.main, C.HALO_ALPHA));
+    halo.addColorStop(1, withAlpha(ramp.dark, 0));
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, -hh, L, hh * 2);
+
+    const rng = createPartRng(C.SHEATH_SEED);
+    /** 上下緣各自起伏的帶子（half＝半寬，wave＝起伏幅度） */
+    const band = (half: number, wave: number, style: string) => {
+        const phase = [rng() * TAU, rng() * TAU, rng() * TAU, rng() * TAU];
+        const edge = (x: number, side: number) => half + wave * (Math.sin((x / L) * TAU * 2 + phase[side]) + Math.sin((x / L) * TAU * 3 + phase[side + 2]));
+        ctx.fillStyle = style;
+        ctx.beginPath();
+        for (let x = 0; x <= L; x += C.STEP) ctx.lineTo(x, -edge(x, 0));
+        for (let x = L; x >= 0; x -= C.STEP) ctx.lineTo(x, edge(x, 1));
+        ctx.closePath();
+        ctx.fill();
+    };
+    for (let i = 0; i < C.SHEATH_LAYERS; i++) band(w * (C.SHEATH_HALF - i * C.SHEATH_STEP), w * C.SHEATH_WAVE, withAlpha(ramp.main, C.SHEATH_ALPHA));
+
+    const streakRng = createPartRng(C.SHEATH_SEED + 1 + frame);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < C.STREAKS; i++) {
+        const len = C.STREAK_LEN[0] + streakRng() * (C.STREAK_LEN[1] - C.STREAK_LEN[0]);
+        const x = streakRng() * L;
+        const y = (streakRng() * 2 - 1) * w * C.STREAK_SPREAD;
+        ctx.lineWidth = w * (C.STREAK_W[0] + streakRng() * (C.STREAK_W[1] - C.STREAK_W[0]));
+        ctx.strokeStyle = withAlpha(ramp.core, C.STREAK_ALPHA);
+        // 跨過磚尾的流線在磚頭再畫一次，接縫才連得起來
+        for (const ox of [x - L, x]) {
+            ctx.beginPath();
+            ctx.moveTo(ox, y);
+            ctx.lineTo(ox + len, y);
+            ctx.stroke();
+        }
+    }
+    band(w * C.CORE_HALF, w * C.CORE_WAVE, ramp.main);
+    band(w * C.CORE_HALF * C.CORE_INNER, w * C.CORE_WAVE * C.CORE_INNER, ramp.core);
+}
+
+/** 繞著光砲的一股螺旋：一個磚長一圈，線上帶亮點。背面那股由 PartPainter 錯開半圈、調淡重畫。 */
+function bakeHelix(ctx: CanvasRenderingContext2D, w: number, ramp: VFXRamp): void {
+    const C = VFX_PARTS.LANCE;
+    const L = C.TILE_LEN;
+    const y = (x: number) => Math.sin((x / L) * TAU) * w * C.HELIX_AMP;
+    const stroke = (width: number, style: string) => {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        for (let x = -C.STEP; x <= L + C.STEP; x += C.STEP) ctx.lineTo(x, y(x));
+        ctx.stroke();
+    };
+    ctx.lineJoin = 'round';
+    stroke(w * C.HELIX_GLOW_W, withAlpha(ramp.main, C.HELIX_GLOW_ALPHA));
+    stroke(w * C.HELIX_W, ramp.core);
+    ctx.fillStyle = ramp.core;
+    for (let i = 0; i < C.HELIX_BEADS; i++) {
+        const x = ((i + 0.5) / C.HELIX_BEADS) * L;
+        ctx.beginPath();
+        ctx.arc(x, y(x), w * C.HELIX_BEAD_R, 0, TAU);
+        ctx.fill();
     }
 }
 

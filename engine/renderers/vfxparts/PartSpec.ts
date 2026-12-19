@@ -16,8 +16,8 @@ import type { HexLayout } from '../../../types';
 export type SigilEmblem = 'sun' | 'lionShield' | 'hornSkull' | 'invTriangle';
 /** chevron＝向下的雙 V 形箭頭（緩速，貼身下壓）；其餘為碎片 */
 export type ShardShape = 'crystal' | 'hex' | 'rock' | 'bone' | 'chevron';
-/** 光束磚的邊緣樣式：乾淨光管、兩側虛線（死光）、鋸齒（閃電）、珠鏈（血鏈） */
-export type BeamEdge = 'clean' | 'dashed' | 'zigzag' | 'beads';
+/** 光束磚的邊緣樣式：乾淨光管、兩側虛線（死光）、鋸齒（閃電）、珠鏈（血鏈）、光砲本體與繞著它的螺旋（lance／helix） */
+export type BeamEdge = 'clean' | 'dashed' | 'zigzag' | 'beads' | 'lance' | 'helix';
 /** 詠唱法陣：outer＝光暈圓盤＋雙環＋符文帶，inner＝星形＋內環；兩層分開烘焙以便反向旋轉 */
 export type MagicCircleLayer = 'outer' | 'inner';
 /** 法陣風格：LION＝六芒星＋圓潤符文（獅心），ASH＝倒三角＋斷弧＋折線符文（灰燼） */
@@ -320,8 +320,9 @@ export function partBounds(n: PartSpec): PartBounds {
         }
         case 'beam': {
             // 左右不加 PAD：磚要首尾無縫平鋪。錨點在左端中線（光束起點）。
-            const h = n.width * VFX_PARTS.BEAM.HALO_RATIO + pad * 2;
-            return { width: VFX_PARTS.BEAM.TILE_LEN, height: h, anchorX: 0, anchorY: h / 2 };
+            const B = n.edge === 'lance' || n.edge === 'helix' ? VFX_PARTS.LANCE : VFX_PARTS.BEAM;
+            const h = n.width * B.HALO_RATIO + pad * 2;
+            return { width: B.TILE_LEN, height: h, anchorX: 0, anchorY: h / 2 };
         }
         case 'shard':
         case 'droplet': {

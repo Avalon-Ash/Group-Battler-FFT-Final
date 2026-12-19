@@ -310,6 +310,7 @@ Loaded by `engine/render3d/scene/obstacles/ObstacleLayer.ts` (ADR 0045). Trees a
 | Where | What was learned | Reference | Licence | Added Date |
 | :--- | :--- | :--- | :--- | :--- |
 | `bakeDome`／`domeCells`（VFX part `dome`） | Hex-lattice hemisphere, rim brighter than centre, bright ground ring, expand-on-hit timing. Drawn with our own geometry and Canvas code; no source, shader or texture copied | `blk-hex-barrier` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
+| `bakeLance`／`bakeHelix`／`drawLance`（VFX part `beam`, edges `lance`／`helix`） | Layered beam: hot core, flowing sheath, orbiting helix, muzzle and target seals, front that travels before impact. Drawn with our own Canvas code; no source, shader or texture copied | `blk-beam-tube` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
 
 ## 7. Local-only audio (NOT in repo, NOT deployed)
 

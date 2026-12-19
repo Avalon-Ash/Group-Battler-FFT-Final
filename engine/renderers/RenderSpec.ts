@@ -205,6 +205,7 @@ export class RenderSpec {
         s += "- 發射點與投影中心的對齊（繪製時補償，模擬端不動）：位移取自「模擬高度 − 繪製用高度」（＝該格的 floatBobAt）。\n";
         s += "  投射物：ProjectileRenderer 把發射格目前的位移加在繪製位置與尾跡，權重由 1 線性淡出，飛行進度 t 到 FLOAT_BOB.LAUNCH_FADE_T 時為 0。\n";
         s += "  光束：VFXRenderer 把起點格位移加在 op.ty、終點格與起點格的位移差寫進 Particle.beamEndDy（PartPainter.drawBeam 讀），兩端各跟自己的投影中心。\n";
+        s += "  光砲（BEAM_STYLES 的 lance）同一條線、同一個排序鍵：砲口盤、命中盤、前緣光頭都畫在起點→終點的螢幕向量上。\n";
         s += "- 地形 sprite 快取鍵不含位移（TerrainBlockCache 固定傳 0），否則每個縮放級距上千種組合（docs/PERF_LIFECYCLE_FINDINGS.md）。\n";
         s += "驗證：node tools/ui-e2e/float-align-probe.mjs --biome=VOID（單位與腳下地塊的距離必須恆定）。\n\n";
 

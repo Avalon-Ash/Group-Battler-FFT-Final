@@ -14,6 +14,8 @@ export interface BeamStyleDef {
     width: number;
     /** 兩側滾動虛線（聚能光束）；也讓寬度以 1.5→0.5 收窄（舊版死光曲線） */
     dashedEdges?: boolean;
+    /** 光砲（奧義級）：VFX_PARTS.LANCE 的外形與節奏——前緣衝到目標、撐住、收尾流向目標；edge 用 'lance' */
+    lance?: boolean;
     /** 光束零件的邊緣樣式 */
     edge: BeamEdge;
     /** 依陣營覆寫色階（未列的陣營用 FACTION_BEAM_RAMP_ID） */
@@ -24,6 +26,8 @@ const DEFS = {
     GENERIC_BEAM: { width: 6, edge: 'clean' },
     SLASH_CONNECT: { width: 10, edge: 'clean' },
     DEATH_RAY: { width: 14, dashedEdges: true, edge: 'dashed' },
+    /** 光砲：白熱芯＋外鞘＋螺旋＋兩端法陣盤（mb_u5 聚輝光柱） */
+    LANCE: { width: 24, lance: true, edge: 'lance' },
     /** 閃電束：細而亮 */
     LIGHTNING_BEAM: { width: 5, edge: 'zigzag', teamRamp: { [Team.BLUE]: 'LION_LIGHTNING' } },
     /** 灰燼：熾紅細芯的穿刺矢（rr_u1 灰燼穿心；細、乾淨） */

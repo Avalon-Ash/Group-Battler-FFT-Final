@@ -13,7 +13,7 @@ import { GameEngine } from "../../game";
 import { HexMath } from "../../math/HexMath";
 import { HEX_SIZE, ISO_SCALE_Y, DEFAULT_HEX_LAYOUT, VFX_RUNTIME } from "../../../constants";
 import type { HexLayout } from "../../../types";
-import type { Team } from "../../types/Enums";
+import { Team } from "../../types/Enums";
 import { BEAM_STYLES, FACTION_BEAM_RAMP_ID, NEUTRAL_BEAM_RAMP_ID, type BeamStyleId } from "../../../data/vfx/beam_styles";
 import { VFX_RAMPS } from "../../../data/vfx/parts/vfxPalette";
 import { VFX_PARTS } from "../../../data/vfx/parts/partConfig";
@@ -115,6 +115,17 @@ export class VFXSystem {
         p.color = colorOverride || ramp.main;
         p.beamEnd = vfxPartStore.get({ kind: 'glow', radius: p.size * VFX_PARTS.BEAM.END_GLOW_RATIO, ramp: rampId, hard: true });
         p.part = vfxPartStore.get({ kind: 'beam', width: p.size, ramp: rampId, edge: style.edge, seed: Math.floor(Math.abs(start.x * VFX_RUNTIME.BEAM_SEED_START + end.x * VFX_RUNTIME.BEAM_SEED_END)) });
+        if (style.lance) {
+            const L = VFX_PARTS.LANCE;
+            const circle = team === Team.RED ? 'ASH' : 'LION';
+            const disc = (r: number) => vfxPartStore.get({ kind: 'magicCircle', radius: p.size * r, ramp: rampId, layer: 'outer', style: circle });
+            p.beamLance = {
+                helix: vfxPartStore.get({ kind: 'beam', width: p.size, ramp: rampId, edge: 'helix' }),
+                muzzle: disc(L.MUZZLE_R),
+                impact: disc(L.IMPACT_R),
+                rays: vfxPartStore.get({ kind: 'rays', radius: p.size * L.RAYS_R, count: L.RAYS, ramp: rampId }),
+            };
+        }
         p.type = 'BEAM'; p.style = styleId; p.locked = true; p.lockReason = 'BEAM';
         this.state.particles.push(p);
     }

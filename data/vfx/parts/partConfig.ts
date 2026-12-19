@@ -514,6 +514,36 @@ export const VFX_PARTS = {
         /** 珠鏈外光半徑倍率（倍） */
         BEAD_OUTER_SCALE: 1.4,
     },
+    /**
+     * 光砲（奧義級光束，BEAM_STYLES 的 lance；做法參考 Eteru blk-beam-tube）：白熱芯＋流動外鞘＋前後兩股螺旋＋兩端法陣盤。
+     * 尺寸都是光束寬 w 的倍數；時間是秒。
+     */
+    LANCE: {
+        /** 磚長（world px）與磚高；外形都以磚長為週期，左右無縫 */
+        TILE_LEN: 192, HALO_RATIO: 3.4, HALO_ALPHA: 0.5,
+        /** 外鞘：SHEATH_LAYERS 層起伏的帶子，由寬而淡疊到窄而亮 */
+        SHEATH_LAYERS: 3, SHEATH_HALF: 0.92, SHEATH_STEP: 0.2, SHEATH_ALPHA: 0.42, SHEATH_WAVE: 0.15, SHEATH_SEED: 5,
+        /** 流線：沿光束的亮絲（每個影格重抽，看起來在竄動） */
+        STREAKS: 16, STREAK_LEN: [26, 84], STREAK_W: [0.03, 0.09], STREAK_SPREAD: 0.8, STREAK_ALPHA: 0.75,
+        /** 白熱芯：外圈主色、內圈核心色 */
+        CORE_HALF: 0.46, CORE_INNER: 0.7, CORE_WAVE: 0.06,
+        /** 螺旋：振幅、線寬、線上亮點；背面那股的不透明度 */
+        HELIX_AMP: 1.12, HELIX_W: 0.1, HELIX_GLOW_W: 0.34, HELIX_GLOW_ALPHA: 0.3, HELIX_BEADS: 6, HELIX_BEAD_R: 0.11, HELIX_BACK_ALPHA: 0.4,
+        /** 描外形用的取樣間隔（world px） */
+        STEP: 6,
+        /** 捲動速度（world px／秒）：本體快、螺旋慢，兩層錯開才有立體感 */
+        BODY_SCROLL: 820, HELIX_SCROLL: 430,
+        /** 前緣從砲口衝到目標的時間（SkillSequences 提早這麼久發射，命中那一刻剛好到）；收尾時尾端流向目標的時間 */
+        REACH_S: 0.1, CLOSE_S: 0.24,
+        /** 打到時脹大一下再穩住；撐住時的脈動 */
+        KICK: 0.35, KICK_S: 0.16, PULSE: 0.05, PULSE_HZ: 11,
+        /** 尖端長度（本體高的比例） */
+        TIP: 0.3,
+        /** 兩端的法陣盤：半徑、沿光束方向壓扁的比例（側看的圓盤）、離端點的距離、轉速（弧度／秒） */
+        MUZZLE_R: 2.2, IMPACT_R: 2.7, DISC_SQUASH: 0.42, DISC_GAP: 1.5, DISC_SPIN: 2.6,
+        /** 命中點的光芒：半徑與支數 */
+        RAYS_R: 2.8, RAYS: 12, RAYS_ALPHA: 0.8,
+    },
 } as const;
 
 /** 投射物本體外形：箭、能量彈、法球、飛斧、炸彈、血鉤（PartSpec 的 missile 零件、data/vfx/projectile_visuals.ts） */
