@@ -42,7 +42,7 @@
 
 # 第二輪：新版 v2026.12.7 的積木（2026-12-19）
 
-結論：新版多了 41 個可單獨使用的特效積木。值得做成我們自己零件的有三個：**六角結界罩**（接在「聖光結界」，使用者 12-19 選 B 採用）、**光砲**（接在「聚輝光柱」，等使用者選）與**分岔地裂**（還沒做）。其餘多半已經有同類零件，理由在最後的表。
+結論：新版多了 41 個可單獨使用的特效積木。值得做成我們自己零件的有三個：**六角結界罩**（接在「聖光結界」，使用者 12-19 選 B 採用）、**光砲**（接在「聚輝光柱」，使用者 12-19 採用）與**分岔地裂**（還沒做）。其餘多半已經有同類零件，理由在最後的表。
 
 來源：同一個 repo，tag `v2026.12.7`（`bb7815a`），Apache-2.0，只讀副本 `C:\Git\_refs\sunnev-eteru-threejs-vfx-2026.12.7`。
 
@@ -85,14 +85,14 @@
 - 沒有照抄的地方：原版加法很重，後面的地形和單位會糊成一團白光；我們保留看得到後面的程度。顏色維持獅心的金色。
 - 參數在 `VFX_PARTS.LANCE`，排程在 `SkillSequences` 的 `BEAM_SNIPE`，畫法在 `PartPainter.drawLance`。測試在 `LanceBeam`。
 - 退回方法：把 `mb_u5` 的 `beamStyle` 改回 `DEATH_RAY`。
-- 其他光束奧義（灰燼穿心 `rr_u1`、`mr_u2` 等）還沒動，等這一招選定再決定。
+- 其他光束奧義（灰燼穿心 `rr_u1`、`mr_u2` 等）使用者 12-19 定：逐招做到同等級，做完送對照圖選。
 
 ## 41 個積木怎麼處理
 
 | 處理 | 積木 | 理由 |
 | :-- | :-- | :-- |
 | 做了 | hex-barrier | 上一節 |
-| 做了，等使用者選 | beam-tube | 見「光砲」一節。原本只看總覽圖就歸成「已有同類」，使用者指出它明顯比我們好，放進戰場比過後改判 |
+| 採用（使用者 12-19） | beam-tube | 見「光砲」一節。原本只看總覽圖就歸成「已有同類」，使用者指出它明顯比我們好，放進戰場比過後改判 |
 | 下一個 | ground-crack | 我們所有「裂紋」其實是筆直的放射線，零件庫沒有分岔地裂。原版在戰場上太細、會被高起的地塊切斷，要加粗並走貼地鋪設。先用在「鮮血怒吼」看 |
 | 不做：已有同類零件（19） | spark-burst、ember-stream、shockwave-ring、ground-wave、impact-flash、arc-lightning、runic-ring、vortex-singularity、ribbon-slash、crescent-wave、motion-trail、fracture-debris、crater-burst、fire-stream、inferno-plume、volume-plume、charge-orb、dust-shaft、aura-halo | 火花、環、閃光、雷、法陣、黑洞、刀弧、碎片、火、煙、光柱都有了。飛行月牙在真戰場比過（「斷罪重斬」），現行劍弧不輸 |
 | 不做：現在沒有對應的招式（4） | water-barrier、water-serpent、water-splash、beam-clash | 沒有水系或光束對撞的招；以後開新招再回來看 |
