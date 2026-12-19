@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { riseOffsetAt, partAnimEase } from '../engine/presentation/vfx/partAnimEase';
 import { VFXPhysics } from '../engine/presentation/vfx/VFXPhysics';
 import { VFXStateManager } from '../engine/presentation/vfx/state';
+import { VFXSystem } from '../engine/presentation/vfx';
 
 const newParticle = () => new VFXStateManager().getParticle();
 
@@ -35,6 +36,21 @@ describe('PartAnim.rise', () => {
         p.life = 0.6; // 進度 0.4
         VFXPhysics.update(p, 1 / 60);
         expect(p.z).toBeCloseTo(170, 6);
+    });
+
+    it('a delayed ground-anchored particle already stands on the ground on the first frame it is drawn', () => {
+        const vfx = new VFXSystem();
+        const p = vfx.state.getParticle();
+        p.type = 'PART';
+        p.groundAnchored = true;
+        p.delay = 0.01;
+        p.z = 70; // 生成時在受擊點高度
+        p.maxLife = p.life = 1;
+        vfx.state.particles.push(p);
+        vfx.update(1 / 60, 0, 'NONE', () => ({ height: 48, isValid: true }));
+        expect(p.delay).toBeLessThanOrEqual(0);
+        expect(p.z).toBe(48);
+        expect(p.life).toBe(1);
     });
 
     it('ground-anchored particles add the offset to the current ground height', () => {

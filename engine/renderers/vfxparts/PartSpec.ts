@@ -79,6 +79,8 @@ export type PartSpec =
     | { kind: 'magicCircle'; radius: number; ramp: VFXRampId; layer: MagicCircleLayer; style: MagicCircleStyle; seed?: number }
     /** 立體零件：等距投影與版面（FLAT／POINTY）烘焙在 sprite 裡，繪製時不可再旋轉或壓扁 */
     | { kind: 'prism'; radius: number; height: number; ramp: VFXRampId; layout?: HexLayout; style: PrismStyle }
+    /** 六角結界罩：半球上鋪六角格的半透明殼；投影烘在 sprite 裡，同稜柱不可再旋轉或壓扁 */
+    | { kind: 'dome'; radius: number; ramp: VFXRampId }
     /** 具象實體（ConstructShape）：size＝主軸長度（world px），錨點依造型（見 partBounds） */
     | { kind: 'construct'; shape: ConstructShape; size: number; ramp: VFXRampId };
 
@@ -169,6 +171,8 @@ export function normalizePartSpec(spec: PartSpec): PartSpec {
             const q = (v: number) => Math.max(step, Math.round(v / step) * step);
             return { kind: 'prism', radius: q(spec.radius), height: q(spec.height), ramp: spec.ramp, layout: spec.layout ?? 'FLAT', style: spec.style };
         }
+        case 'dome':
+            return { kind: 'dome', radius: quantizeSize(spec.radius), ramp: spec.ramp };
         case 'construct':
             return { kind: 'construct', shape: spec.shape, size: quantizeSize(spec.size), ramp: spec.ramp };
     }
@@ -297,6 +301,12 @@ export function partBounds(n: PartSpec): PartBounds {
             const h = n.height + ry * 2 + pad * 2;
             return { width: w, height: h, anchorX: w / 2, anchorY: pad + ry + n.height };
         }
+        case 'dome': {
+            // 底面中心為錨點；球的剪影半徑就是 radius，底緣往下多一個壓扁的半徑
+            const m = pad + n.radius * VFX_PARTS.DOME.GLOW_W / 2 + VFX_PARTS.DOME.BLUR * 2;
+            const w = (n.radius + m) * 2;
+            return { width: w, height: n.radius * (1 + ISO_SCALE_Y) + m * 2, anchorX: w / 2, anchorY: m + n.radius };
+        }
         case 'pillar': {
             const w = n.width + pad * 2;
             const h = n.height + n.width * VFX_PARTS.PILLAR.BASE_ELLIPSE + pad * 2;
@@ -380,6 +390,33 @@ export function partBounds(n: PartSpec): PartBounds {
 /** 烘焙用的確定性亂數（mulberry32）；只用於視覺外形，不影響戰鬥。 */
 export function createPartRng(seed: number): () => number {
     return offsetMulberry32(seed);
+}
+
+/** 半球上的一點：x、y 為螢幕座標（半徑 1、往上為負），facing＝朝向鏡頭的程度（-1～1） */
+export interface DomePoint { x: number; y: number; facing: number }
+
+/** 六角結界罩的格子（半徑 1 的半球，純幾何，可測試）：平面六角格以等面積投影鋪上半球，各格面積相同，底緣外的頂點收到底緣。 */
+export function domeCells(rings: number): DomePoint[][] {
+    const edge = Math.SQRT2; // 等面積投影：平面半徑 √2 ＝ 半球底緣
+    const step = edge / (rings + 0.5);
+    const cosEl = Math.sqrt(1 - ISO_SCALE_Y * ISO_SCALE_Y);
+    const lift = (px: number, pz: number): DomePoint => {
+        const rho = Math.hypot(px, pz), k = rho > edge ? edge / rho : 1;
+        const h = 1 - (rho * k) ** 2 / 2, s = rho === 0 ? 0 : Math.sqrt(Math.max(0, 1 - h * h)) / rho;
+        return { x: px * s, y: pz * s * ISO_SCALE_Y - h * cosEl, facing: pz * s * cosEl + h * ISO_SCALE_Y };
+    };
+    const cells: DomePoint[][] = [];
+    for (let q = -rings; q <= rings; q++) {
+        for (let r = Math.max(-rings, -q - rings); r <= Math.min(rings, -q + rings); r++) {
+            const cx = step * (q + r / 2), cz = step * r * Math.sqrt(3) / 2;
+            if (Math.hypot(cx, cz) >= edge) continue;
+            cells.push(Array.from({ length: VFX_PARTS.HEX.SIDES }, (_, i) => {
+                const a = (i + 0.5) * Math.PI / 3;
+                return lift(cx + Math.cos(a) * step / Math.sqrt(3), cz + Math.sin(a) * step / Math.sqrt(3));
+            }));
+        }
+    }
+    return cells;
 }
 
 /** 中點位移分叉雷的折線（純幾何，可測試）。起點 (0,0) 在上，終點 (0,length) 在下。 */

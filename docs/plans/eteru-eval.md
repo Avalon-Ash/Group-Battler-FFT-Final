@@ -1,6 +1,6 @@
 # Eteru 特效庫試接（2026-12-19）
 
-結論：能用，而且和我們的 3D 戰場很合。建議先換「劍刃風暴」，「極地冰河」可換，「誓約勝利」留現在的。還沒改遊戲程式，等使用者看過對照板再決定。
+結論：能用，而且和我們的 3D 戰場很合。建議先換「劍刃風暴」，「極地冰河」可換，「誓約勝利」留現在的。使用者沒有選，三招維持現狀。新版的第二輪在後半。
 
 來源：`SunneV/Eteru-ThreeJS-VFX` commit `e3044a5`，Apache-2.0，只讀副本在 `C:\Git\_refs\sunnev-eteru-threejs-vfx`。同一套在 relay-diorama 也試過（它的 `docs/evidence/eteru-trial/README.md`）。
 
@@ -39,3 +39,52 @@
 - 真手機、20 人混戰、多招同時放、沙漠與虛空地形、詠唱中斷。
 - 手機圖是桌機模擬的尺寸；冰原那組新舊兩次抽到的地圖不同，只比特效本身。
 - 探針與影片在 `tools/ui-e2e/out/eteru/`（不進版控）：`compare.mjs` 錄影、`cost.mjs` 量測、`slim.mjs` 精簡模組、`compare.mp4` 左舊右新。
+
+# 第二輪：新版 v2026.12.7 的積木（2026-12-19）
+
+結論：新版多了 41 個可單獨使用的特效積木。值得做成我們自己零件的有兩個：**六角結界罩**（接在「聖光結界」，使用者 12-19 選 B 採用）與**分岔地裂**（還沒做）。其餘多半已經有同類零件，理由在最後的表。
+
+來源：同一個 repo，tag `v2026.12.7`（`bb7815a`），Apache-2.0，只讀副本 `C:\Git\_refs\sunnev-eteru-threejs-vfx-2026.12.7`。
+
+做法：只學造形、明暗與節奏，用我們的零件系統重畫，不搬它的程式與著色器。好處是 2.5D 和 3D 共用、沒有新著色器（不必預熱）、多色階可換。沒有抄碼，所以不必附它的 LICENSE；出處記在素材帳 §6c。
+
+## 六角結界罩（零件 `dome`）
+
+兩種大小：**A** 半徑約 160 px（接近現行那圈盾）；**B** 半徑約 250 px，對齊實際命中範圍（3 圈）。採用的是 B。
+
+看圖：[森林，現行／A／B／原版](eteru/dome-sizes.jpg)、[20 人混戰](eteru/dome-crowd.jpg)、[手機尺寸](eteru/dome-phone.jpg)、[B 的灰階與熔岩、沙漠、虛空](eteru/dome-terrains.jpg)、[2.5D 與冰原](eteru/dome-25d-ice.jpg)。
+
+| 項目 | 結果（主席看圖，沒有送別人評） |
+| :-- | :-- |
+| 看得懂嗎 | 現行是六面盾各自站著，新版一眼就是「被罩住」；灰階也成立 |
+| 混戰 | 現行的盾被單位與血條蓋到幾乎認不出。A 會讓外圈被打到的人站在罩子外，B 把被打到的人都罩住 |
+| B 的代價 | 大：手機直向撐住時約占畫面寬的 87%，震開時會碰到兩側，前後約 1.5 秒；裡面的單位疊上淡金色格線；前方高起的地塊會擋掉一段底環 |
+| 兩版共同的代價 | 獅心盾的造型沒了（地上的獅盾紋章還在）；六向光芒拿掉了（奧義規則最多 6 個發射器，而且和格線互相干擾） |
+| 繪製次數（現行→B） | 森林 150 → 152、熔岩 145 → 148、冰原 142 → 142、混戰 182 → 183；本來就超過 140 的警示線 |
+| 檢查 | lint、測試、build、2.5D 與 3D 實跑、`perf:guard`（保真 0 差異，但基準裡沒有這一招）、`verify:coords`、`r3d:xray-check`、`r3d:load-check`、`r3d:unit-washout` 都過；`r3d:shots` 只有已知的沙漠亮度紅 |
+
+罩子以貼地前緣排序（RenderSpec §2），不然前半面會被自己罩住的地面蓋掉。命中時兩個罩子接力，逐幀拍過，沒有疊亮或空一幀。
+
+順便修好一個舊問題：有延遲的貼地零件，開始的那一幀畫在生成高度（胸口），下一幀才落地，會跳約 20 px（`VFXSystem.update`，測試在 `PartAnimRise`）。共用這條路的其他奧義零件也一起修正，沒有逐招看圖。
+
+退回方法：還原 `FX_ULT_BLUE_SANCTUARY_IMPACT` 的配方即可，零件留著不影響其他招。要改 A，把 `TB_U1_DOME` 的 R 改 128、HOLD 改 0.9。
+
+## 41 個積木怎麼處理
+
+| 處理 | 積木 | 理由 |
+| :-- | :-- | :-- |
+| 做了 | hex-barrier | 上一節 |
+| 下一個 | ground-crack | 我們所有「裂紋」其實是筆直的放射線，零件庫沒有分岔地裂。原版在戰場上太細、會被高起的地塊切斷，要加粗並走貼地鋪設。先用在「鮮血怒吼」看 |
+| 不做：已有同類零件（20） | spark-burst、ember-stream、shockwave-ring、ground-wave、impact-flash、arc-lightning、beam-tube、runic-ring、vortex-singularity、ribbon-slash、crescent-wave、motion-trail、fracture-debris、crater-burst、fire-stream、inferno-plume、volume-plume、charge-orb、dust-shaft、aura-halo | 火花、環、閃光、雷、光束、法陣、黑洞、刀弧、碎片、火、煙、光柱都有了。飛行月牙在真戰場比過（「斷罪重斬」），現行劍弧不輸 |
+| 不做：現在沒有對應的招式（4） | water-barrier、water-serpent、water-splash、beam-clash | 沒有水系或光束對撞的招；以後開新招再回來看 |
+| 先不做：有招可用，但現行零件夠（4） | twin-vortex、ice-ribbons、homing-ribbons、portal-gate | 「奧術漩渦」已有螺旋吸積帶零件；冰系已有冰稜與碎晶；追蹤魔彈是普攻、瞬移是小招，用這麼大的特效太搶眼。都沒有在真戰場比過 |
+| 不做：不適合（3） | cloud-parting-blast、zoltraak-barrage、post-cue | 滿版遮畫面；仿特定動畫；後製提示不是特效本體 |
+| 沒評到（2） | light-pulse、butterfly-flower | 試拍時沒給燈光與錨點，畫面是空的，不代表不好 |
+| 不用：授權不清楚（6） | aurora-weave、orbital-helix、astral-bloom、crystal-vein、solar-lensing、rune-shell | 檔頭寫改自 TsubuNova（MIT），但 repo 裡找不到原作者的版權聲明 |
+
+除了六角護罩、地裂、月牙三個在真戰場比過，其餘是看單獨播放的總覽圖判斷的；總覽沒開色調映射，只看造形與節奏，不看顏色。
+
+## 沒驗
+
+- 真手機、多招同時放、詠唱被打斷時罩子怎麼收；沒有獨立評審。
+- 探針在 `tools/ui-e2e/out/blocks/`（不進版控）：`sheet.mjs` 總覽、`duel.mjs` 真戰場新舊對照、`board.py` 拼圖。

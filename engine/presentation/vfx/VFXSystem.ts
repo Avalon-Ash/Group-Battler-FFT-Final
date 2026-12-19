@@ -155,6 +155,8 @@ export class VFXSystem {
             // Apply Time Dilation to Delays
             if (p.delay && p.delay > 0) { 
                 p.delay -= dt; 
+                // 延遲結束的這一幀就會畫出來：貼地零件先貼到地面，否則第一幀停在生成高度（受擊點）
+                if (p.delay <= 0 && p.groundAnchored) VFXPhysics.update(p, 0, getSpatialInfo);
                 continue; 
             }
             
