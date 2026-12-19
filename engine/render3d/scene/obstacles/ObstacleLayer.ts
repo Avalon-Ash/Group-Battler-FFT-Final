@@ -581,6 +581,8 @@ export class ObstacleLayer {
 
     /** 在 this.position／this.rotation 擺一個 instance */
     private place(model: Model, scale: Vector3, color: number): void {
+        // 有一軸是 0（落瀑沙條循環的起點）：看不到，而且 three 換算法線會除以 0
+        if (scale.x * scale.y * scale.z === 0) return;
         if (model.count >= model.mesh.instanceMatrix.count) this.grow(model);
         model.mesh.setMatrixAt(model.count, this.matrix.compose(this.position, this.rotation, scale));
         model.mesh.setColorAt(model.count, this.tint.setHex(color));
