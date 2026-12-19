@@ -37,6 +37,8 @@ export interface PartSprite {
     anchorX: number;
     anchorY: number;
     blend: GlobalCompositeOperation;
+    /** 立體罩子底面中心到貼地前緣的距離（世界像素，縮放前）：排序鍵往前推這麼多，前半面才不會被自己罩住的地面蓋掉（RenderSpec §2） */
+    footReach?: number;
     /** 仿光效零件的光（PartSpec.partLight）；null＝一律貼圖 */
     light: PartLight | null;
     /** 建議播放速率：影格數因品質階層減少時同步降低，循環週期不變 */
@@ -222,7 +224,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
                 return current.frames!;
             },
             width: m.b.width, height: m.b.height, anchorX: m.b.anchorX, anchorY: m.b.anchorY,
-            blend: partBlend(n), light: partLight(n), fps, bytes: m.bytes, key,
+            blend: partBlend(n), footReach: n.kind === 'dome' ? n.radius * ISO_SCALE_Y : undefined, light: partLight(n), fps, bytes: m.bytes, key,
         };
         entry.sprite = sprite;
         return entry;

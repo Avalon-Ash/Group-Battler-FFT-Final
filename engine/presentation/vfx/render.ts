@@ -5,7 +5,8 @@
 // ║        不提交 op，登記進 GroundDrapeLayer 鋪在格子頂面；    ║
 // ║        其餘貼地特效以前緣排序（sortBias＝gHalfH＋           ║
 // ║        GROUND_SORT_BIAS），不做任何法陣抬升。空中特效以     ║
-// ║        足跡 Y＋固定 AIR_SORT_BIAS 排序，高度 z 不進鍵。     ║
+// ║        足跡 Y＋固定 AIR_SORT_BIAS 排序，高度 z 不進鍵；     ║
+// ║        立體罩子改用貼地前緣（PartSprite.footReach）。       ║
 // ║  [ARCH] 規則見 engine/renderers/RenderSpec.ts §2、§3、§5、  ║
 // ║  §7、§9；貼花跟地塊浮動；光束兩端與投射物發射點各加所在格  ║
 // ║  的漂浮位移（§5，只動 op.ty／繪製位置，不進排序鍵）。      ║
@@ -101,7 +102,9 @@ export class VFXRenderer {
                 op.sortBias = op.gHalfH + VFX_RENDER.GROUND_SORT_BIAS;
             } else {
                 // 空中特效：鍵＝足跡 Y（op.y）＋固定前緣。高度 z 不進鍵（RenderSpec §2），鍵對粒子壽命單調。
-                op.sortBias = VFX_RENDER.AIR_SORT_BIAS;
+                // 立體罩子（PartSprite.footReach）站在貼地前緣那條線上，前半面才在它罩住的地面與單位之前。
+                const reach = (p.part?.footReach ?? 0) * PartPainter.scaleAt(p, 1 - p.life / p.maxLife);
+                op.sortBias = Math.max(VFX_RENDER.AIR_SORT_BIAS, reach);
                 // 光束是一條空中的線：以兩端中最靠前的足跡排序（sy／ty 是螢幕 Y），整條畫在它經過的地塊之後；
                 // 只用起點排序時，朝畫面前方延伸的那段會被起點前方的地塊蓋住（看起來穿進地底）。
                 if (p.sy !== undefined && p.ty !== undefined) op.sortBias += Math.max(0, p.ty - p.sy);

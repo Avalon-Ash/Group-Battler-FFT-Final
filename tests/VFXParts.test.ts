@@ -3,7 +3,7 @@ import { VFX_PARTS } from '../data/vfx/parts/partConfig';
 import { VFX_RAMPS, VFX_NEUTRALS } from '../data/vfx/parts/vfxPalette';
 import {
     type PartSpec, normalizePartSpec, partKey, partBounds, partBlend, frameCountForTier,
-    quantizeSize, quantizeSeed, boltPolyline, createPartRng, partBakeScale,
+    quantizeSize, quantizeSeed, boltPolyline, createPartRng, partBakeScale, domeCells,
 } from '../engine/renderers/vfxparts/PartSpec';
 import { createVFXPartStore, drawPart, partFrameAt } from '../engine/renderers/vfxparts/VFXPartStore';
 
@@ -47,6 +47,7 @@ const ALL_SPECS: PartSpec[] = [
     { kind: 'droplet', size: 14, ramp: 'ASH_BLOOD' },
     { kind: 'prism', radius: 38, height: 67, ramp: 'STATUS_SKY', layout: 'POINTY', style: 'glass' },
     { kind: 'prism', radius: 38, height: 8, ramp: 'LION_ICE', style: 'solid' },
+    { kind: 'dome', radius: 60, ramp: 'LION_HOLY' },
     { kind: 'spiral', radius: 40, arms: 3, turns: 0.75, thickness: 10, ramp: 'LION_VOID' },
     { kind: 'construct', shape: 'greatsword', size: 64, ramp: 'LION_HOLY' },
     { kind: 'construct', shape: 'singularity', size: 64, ramp: 'ASH_VOID' },
@@ -285,6 +286,36 @@ describe('drawPart', () => {
         expect(partFrameAt(sprite, 0, 10)).toBe(0);
         expect(partFrameAt(sprite, n / 10, 10)).toBe(0);
         expect(partFrameAt(sprite, 0.1, 10)).toBe(1);
+    });
+});
+
+describe('dome part', () => {
+    const cells = domeCells(VFX_PARTS.DOME.RINGS);
+    it('covers the hemisphere with hexes that stay inside the baked outline', () => {
+        expect(cells.length).toBeGreaterThan(VFX_PARTS.DOME.RINGS * 6);
+        for (const p of cells.flat()) {
+            expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual(1 + 1e-9);
+            // 底緣以下只能到貼地橢圓
+            if (p.y > 0) expect(Math.hypot(p.x, p.y / 0.5)).toBeLessThanOrEqual(1 + 1e-9);
+        }
+    });
+    it('is left-right symmetric with one cell centred on the top', () => {
+        const key = (x: number, y: number) => `${Math.round(Math.abs(x) * 1e6) === 0 ? 0 : Math.round(x * 1e6)},${Math.round(y * 1e6)}`;
+        const all = new Set(cells.flat().map((p) => key(p.x, p.y)));
+        for (const p of cells.flat()) expect(all.has(key(-p.x, p.y))).toBe(true);
+    });
+    it('anchors at the base centre and bakes as additive light', () => {
+        const n = normalizePartSpec({ kind: 'dome', radius: 128, ramp: 'LION_HOLY' });
+        const b = partBounds(n);
+        expect(b.anchorX).toBeCloseTo(b.width / 2);
+        expect(b.anchorY).toBeGreaterThanOrEqual(128);
+        expect(b.height - b.anchorY).toBeGreaterThanOrEqual(128 * 0.5);
+        expect(partBlend(n)).toBe('lighter');
+    });
+    it('only the dome sorts at its ground front edge', () => {
+        const store = createVFXPartStore(fakeSurface, () => 0);
+        expect(store.get({ kind: 'dome', radius: 128, ramp: 'LION_HOLY' })?.footReach).toBe(64);
+        expect(store.get({ kind: 'glow', radius: 32, ramp: 'LION_HOLY' })?.footReach).toBeUndefined();
     });
 });
 

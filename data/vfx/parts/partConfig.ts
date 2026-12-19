@@ -273,6 +273,16 @@ export const VFX_PARTS = {
         SOLID: { BACK_FACES: false, SIDE_TOP: 1, SIDE_BASE: 0, EDGE_ALPHA: 1, EDGE_W: 1, CAP_FILL: 0.6, CAP_EDGE_ALPHA: 1, CAP_EDGE_W: 1.5, BASE_EDGE_ALPHA: 0 },
     },
     /**
+     * 六角結界罩（半球，錨點＝底面中心）。造形與明暗配方參考 Eteru-ThreeJS-VFX 的 hex-barrier（docs/ASSET_LEDGER.md §6c）。
+     * RINGS＝從頂端到底緣的格數（頂端正中一格，六向對稱）；FRONT／BACK＝正對與背對鏡頭的格線不透明度；
+     * LINE_W、GLOW_W＝格線與光暈寬（相對半徑）；RIM_*＝外緣越斜越亮的殼；CELL_ALPHA＝各格玻璃面的隨機亮度上限；BASE_W＝貼地底環寬。
+     */
+    DOME: {
+        RINGS: 4, FRONT: 0.95, BACK: 0.22, LINE_W: 0.009, GLOW_W: 0.04, GLOW_ALPHA: 0.2,
+        RIM_START: 0.55, RIM_ALPHA: 0.36, SHELL_ALPHA: 0.02, CELL_ALPHA: 0.08, CELL_SEED: 11,
+        BASE_W: 0.022, BASE_BACK: 0.35, BLUR: 2,
+    },
+    /**
      * 奧義魔法構造體（kind 'construct'，ULT-V01）：有體積但不是實心物件——半透明能量體＋外暈＋亮邊＋內光。
      * 比例都是相對主軸長度 size。LIT_ALPHA＝受光面 [core 端, main 端] 不透明度；SHADE_ALPHA＝背光面 [main 端, dark 端]（較暗較透）；
      * AURA_BLUR／AURA_ALPHA＝烘焙時的外暈；RIM_W／RIM_ALPHA＝core 亮邊；CORE_W／CORE_BLUR＝中脊內光。

@@ -1,6 +1,6 @@
 # Eteru 特效庫試接（2026-12-19）
 
-結論：能用，而且和我們的 3D 戰場很合。建議先換「劍刃風暴」，「極地冰河」可換，「誓約勝利」留現在的。還沒改遊戲程式，等使用者看過對照板再決定。
+結論：能用，而且和我們的 3D 戰場很合。建議先換「劍刃風暴」，「極地冰河」可換，「誓約勝利」留現在的。使用者沒有選，三招維持現狀。新版的第二輪在後半。
 
 來源：`SunneV/Eteru-ThreeJS-VFX` commit `e3044a5`，Apache-2.0，只讀副本在 `C:\Git\_refs\sunnev-eteru-threejs-vfx`。同一套在 relay-diorama 也試過（它的 `docs/evidence/eteru-trial/README.md`）。
 
@@ -39,3 +39,45 @@
 - 真手機、20 人混戰、多招同時放、沙漠與虛空地形、詠唱中斷。
 - 手機圖是桌機模擬的尺寸；冰原那組新舊兩次抽到的地圖不同，只比特效本身。
 - 探針與影片在 `tools/ui-e2e/out/eteru/`（不進版控）：`compare.mjs` 錄影、`cost.mjs` 量測、`slim.mjs` 精簡模組、`compare.mp4` 左舊右新。
+
+# 第二輪：新版 v2026.12.7 的積木（2026-12-19）
+
+結論：新版多了 41 個可單獨使用的特效積木。值得做成我們自己零件的有兩個：**六角結界罩**（做好了，接在「聖光結界」）與**分岔地裂**（還沒做）。其餘不是已經有同類零件，就是沒有對應的招式。
+
+來源：同一個 repo，tag `v2026.12.7`（`bb7815a`），Apache-2.0，只讀副本 `C:\Git\_refs\sunnev-eteru-threejs-vfx-2026.12.7`。
+
+做法：只學造形、明暗與節奏，用我們的零件系統重畫，不搬它的程式與著色器。好處是 2.5D 和 3D 共用、沒有新著色器（不必預熱）、多色階可換。沒有抄碼，所以不必附它的 LICENSE；出處記在素材帳 §6c。
+
+## 六角結界罩（零件 `dome`）
+
+看圖（上現行、下新版，原尺寸）：[森林與灰階](eteru/dome-forest.jpg)、[熔岩與冰原](eteru/dome-magma-ice.jpg)、[2.5D 與 20 人混戰](eteru/dome-25d-crowd.jpg)、[手機尺寸](eteru/dome-phone.jpg)。2.5D 那組新舊抽到的地圖不同，只比特效本身。
+
+| 項目 | 結果（主席看圖，沒有送別人評） |
+| :-- | :-- |
+| 看得懂嗎 | 現行是六面盾各自站著，新版一眼就是「被罩住」；灰階也成立 |
+| 混戰 | 現行的盾被單位與血條蓋到幾乎認不出；新版看得到罩子的外緣與底環 |
+| 代價 | 罩子在場時，裡面的單位會疊上淡金色格線；獅心盾的造型沒了（地上的獅盾紋章還在） |
+| 繪製次數 | 森林 150 → 147、熔岩 145 → 147、冰原 142 → 142、混戰 182 → 186，差距在粒子亂數的起伏內；本來就超過 140 的警示線 |
+| 檢查 | lint、2197 條測試、build、2.5D 與 3D 實跑、`perf:guard` 都過，保真基準 0 差異 |
+
+原本的六向光芒拿掉了：奧義規則最多 6 個發射器，而且它和罩子的格線互相干擾。罩子以貼地前緣排序（RenderSpec §2），不然前半面會被自己罩住的地面蓋掉。
+
+退回方法：還原 `FX_ULT_BLUE_SANCTUARY_IMPACT` 的配方即可，零件留著不影響其他招。
+
+## 41 個積木怎麼處理
+
+| 處理 | 積木 | 理由 |
+| :-- | :-- | :-- |
+| 做了 | hex-barrier | 上一節 |
+| 下一個 | ground-crack | 我們所有「裂紋」其實是筆直的放射線，零件庫沒有分岔地裂。原版在戰場上太細、會被高起的地塊切斷，要加粗並走貼地鋪設。先用在「鮮血怒吼」看 |
+| 不做：已有同類零件（20） | spark-burst、ember-stream、shockwave-ring、ground-wave、impact-flash、arc-lightning、beam-tube、runic-ring、vortex-singularity、ribbon-slash、crescent-wave、motion-trail、fracture-debris、crater-burst、fire-stream、inferno-plume、volume-plume、charge-orb、dust-shaft、aura-halo | 火花、環、閃光、雷、光束、法陣、黑洞、刀弧、碎片、火、煙、光柱都有了。飛行月牙在真戰場比過（「斷罪重斬」），現行劍弧不輸 |
+| 不做：現在沒有對應的招式（8） | water-barrier、water-serpent、water-splash、twin-vortex、portal-gate、ice-ribbons、homing-ribbons、beam-clash | 以後開新招再回來看 |
+| 不做：不適合（5） | cloud-parting-blast、zoltraak-barrage、light-pulse、post-cue、butterfly-flower | 滿版遮畫面；仿特定動畫；後面三個是燈光、後製或試拍時沒畫出東西 |
+| 不用：授權不清楚（6） | aurora-weave、orbital-helix、astral-bloom、crystal-vein、solar-lensing、rune-shell | 檔頭寫改自 TsubuNova（MIT），但 repo 裡找不到原作者的版權聲明 |
+
+除了六角護罩、地裂、月牙三個在真戰場比過，其餘是看單獨播放的總覽圖判斷的。
+
+## 沒驗
+
+- 真手機、沙漠與虛空地形、多招同時放。
+- 探針在 `tools/ui-e2e/out/blocks/`（不進版控）：`sheet.mjs` 總覽、`duel.mjs` 真戰場新舊對照、`board.py` 拼圖。

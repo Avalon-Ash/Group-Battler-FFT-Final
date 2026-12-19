@@ -82,6 +82,7 @@ export class RenderSpec {
         s += "| GridRenderStrategy | OVERLAY | 0（畫在格子頂面，同格先於障礙與單位；2026-10-18 拿掉半格前緣） |\n";
         s += "| UnitSystem | AURA | VFX_RENDER.AIR_SORT_BIAS（op.y＝UnitFrame.sortFootY，死區濾波後的足跡 Y，不含高度；光環是掛在施法者身上的空中效果，鍵比施法者高一個前緣，永遠排在施法者與腳下格之後） |\n";
         s += "| VFXRenderer | VFX (air)、PROJECTILE | VFX_RENDER.AIR_SORT_BIAS（HEX_SIZE * 0.5）：空中物件當作站在它飄過那一格的前緣；粒子高度 z 不進鍵 |\n";
+        s += "| VFXRenderer | VFX（立體罩子，零件 dome） | max(AIR_SORT_BIAS, PartSprite.footReach × 縮放)：鍵＝貼地前緣，罩子前半面畫在它罩住的地面、單位與障礙物之前；3D 的鉛直面也站在這條線上（2026-12-19） |\n";
         s += "| VFXRenderer | BEAM（光束） | AIR_SORT_BIAS ＋ max(0, 終點螢幕 Y − 起點螢幕 Y)：以兩端中最靠前的足跡排序，整條畫在經過的地塊之後（2026-10-18） |\n";
         s += "| UnitSystem（值來自 UnitFrame） | UNIT、CORPSE | max(死區濾波後的腳點 Y, 排序用腳下格格心 Y) − 腳 Y：腳進入前方格時，排在該格地塊之後（排序用腳下格帶滯後與腳點死區，見下）。濾波使它可為 ≥ −SORT_DEADBAND_PX 的小負值，但鍵永遠不低於腳下格格心 |\n";
         s += "| VFXRenderer | VFX (isGround) | gHalfH + VFX_RENDER.GROUND_SORT_BIAS（法陣前緣） |\n\n";
@@ -229,7 +230,7 @@ export class RenderSpec {
         s += "- isGround = true：subLayer 32，不套 z-boost；op.z = max(p.z + GROUND_Z_BIAS, GROUND_Z_BIAS)，\n";
         s += "  繪製位置再扣 GROUND_VISUAL_BIAS（只動 op.ty，不動排序用 op.y）。isGround 且型別在 GROUND_DRAPE.MODE、\n";
         s += "  gHalfH ≥ GROUND_DRAPE.MIN_HALF_H 的粒子不產生 op，走 §9 鋪設\n";
-        s += "- isGround = false（空中特效、HEX_PRISM、護盾、平面空中 Billboard）：subLayer 50，sortBias = VFX_RENDER.AIR_SORT_BIAS，\n";
+        s += "- isGround = false（空中特效、HEX_PRISM、護盾、平面空中 Billboard）：subLayer 50，sortBias = VFX_RENDER.AIR_SORT_BIAS（立體罩子用貼地前緣，§2），\n";
         s += "  z 不進排序鍵（z > 0 與 z == 0 同一規則；op.z 只用於 z > 600 的 +1e8 與繪製）\n\n";
 
         s += "--- \n\n";

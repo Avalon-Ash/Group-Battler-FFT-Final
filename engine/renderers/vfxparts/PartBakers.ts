@@ -8,8 +8,9 @@
 
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
 import { VFX_RAMPS, VFX_NEUTRALS, type VFXRamp } from '../../../data/vfx/parts/vfxPalette';
-import { type PartSpec, type ShardShape, type SigilEmblem, type BeamEdge, type MissileShape, type PrismStyle, type MagicCircleLayer, type MagicCircleStyle, createPartRng, boltPolyline } from './PartSpec';
+import { type PartSpec, type ShardShape, type SigilEmblem, type BeamEdge, type MissileShape, type PrismStyle, type MagicCircleLayer, type MagicCircleStyle, createPartRng, boltPolyline, domeCells } from './PartSpec';
 import { HexGeometry } from '../../graphics/utils/HexGeometry';
+import { ISO_SCALE_Y } from '../../../constants';
 import type { HexLayout } from '../../../types';
 
 const TAU = Math.PI * 2;
@@ -104,6 +105,7 @@ export function bakePart(ctx: CanvasRenderingContext2D, n: PartSpec, frame: numb
         case 'beam': return bakeBeam(ctx, n.width, VFX_RAMPS[n.ramp], n.edge, n.seed ?? 0, frame);
         case 'missile': return bakeMissile(ctx, n.shape, n.length, VFX_RAMPS[n.ramp]);
         case 'prism': return bakePrism(ctx, n.radius, n.height, VFX_RAMPS[n.ramp], n.layout ?? 'FLAT', n.style);
+        case 'dome': return bakeDome(ctx, n.radius, VFX_RAMPS[n.ramp]);
         case 'spiral': return bakeSpiral(ctx, n.radius, n.arms, n.turns, n.thickness, VFX_RAMPS[n.ramp]);
         case 'construct': {
             const ramp = VFX_RAMPS[n.ramp];
@@ -861,6 +863,72 @@ function bakePrism(ctx: CanvasRenderingContext2D, r: number, h: number, ramp: VF
         ctx.lineWidth = S.EDGE_W;
         ctx.stroke();
     }
+}
+
+/**
+ * 六角結界罩（錨點＝底面中心）：外緣越斜越亮的殼 → 各格玻璃面 → 格線光暈與細線（朝向鏡頭的亮、背面的暗）→ 貼地底環。
+ * 中央保持透明，裡面的單位看得清楚。
+ */
+function bakeDome(ctx: CanvasRenderingContext2D, r: number, ramp: VFXRamp): void {
+    const D = VFX_PARTS.DOME;
+    const shell = () => {
+        ctx.beginPath();
+        ctx.arc(0, 0, r, Math.PI, TAU);
+        ctx.ellipse(0, 0, r, r * ISO_SCALE_Y, 0, 0, Math.PI);
+        ctx.closePath();
+    };
+    const rim = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    rim.addColorStop(0, withAlpha(ramp.main, D.SHELL_ALPHA));
+    rim.addColorStop(D.RIM_START, withAlpha(ramp.main, D.SHELL_ALPHA));
+    rim.addColorStop(1, withAlpha(ramp.main, D.RIM_ALPHA));
+    ctx.fillStyle = rim;
+    shell();
+    ctx.fill();
+
+    const rng = createPartRng(D.CELL_SEED);
+    const edges = new Map<string, [number, number, number, number, number]>();
+    for (const cell of domeCells(D.RINGS)) {
+        ctx.beginPath();
+        for (const p of cell) ctx.lineTo(p.x * r, p.y * r);
+        ctx.closePath();
+        ctx.fillStyle = withAlpha(ramp.main, rng() * D.CELL_ALPHA);
+        ctx.fill();
+        cell.forEach((a, i) => {
+            const b = cell[(i + 1) % cell.length];
+            // 相鄰兩格共用一條邊，只畫一次（疊加會變亮）
+            const key = `${Math.round((a.x + b.x) * 1e3)},${Math.round((a.y + b.y) * 1e3)},${Math.round((a.facing + b.facing) * 1e3)}`;
+            edges.set(key, [a.x * r, a.y * r, b.x * r, b.y * r, (a.facing + b.facing) / 2]);
+        });
+    }
+    const strokeEdges = (width: number, color: string, alpha: number) => {
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        for (const [x0, y0, x1, y1, facing] of edges.values()) {
+            ctx.strokeStyle = withAlpha(color, alpha * (D.BACK + (D.FRONT - D.BACK) * Math.max(0, facing)));
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+        }
+    };
+    strokeEdges(r * D.GLOW_W, ramp.main, D.GLOW_ALPHA);
+    strokeEdges(Math.max(1, r * D.LINE_W), ramp.core, 1);
+
+    const base = (from: number, alpha: number) => {
+        const arc = () => { ctx.beginPath(); ctx.ellipse(0, 0, r, r * ISO_SCALE_Y, 0, from, from + Math.PI); };
+        ctx.filter = `blur(${D.BLUR * activeBakeScale}px)`;
+        ctx.strokeStyle = withAlpha(ramp.main, alpha);
+        ctx.lineWidth = r * D.GLOW_W;
+        arc();
+        ctx.stroke();
+        ctx.filter = 'none';
+        ctx.strokeStyle = withAlpha(ramp.core, alpha);
+        ctx.lineWidth = r * D.BASE_W;
+        arc();
+        ctx.stroke();
+    };
+    base(Math.PI, D.BASE_BACK);
+    base(0, 1);
 }
 
 /** 火花拖尾：頭端在錨點（朝 +x），尾巴往 -x 漸細淡出。 */
