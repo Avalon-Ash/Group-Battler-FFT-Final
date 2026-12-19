@@ -7,67 +7,32 @@
 // ║  [ARCH] 座標：x＝UnitFrame.footX、y＝UnitFrame.hudAnchorY       ║
 // ║  （RenderSpec §4 血條錨點），圖示底緣在血條外框頂端之上          ║
 // ║  HUD_STATUS_STRIP.ABOVE_BAR；縮小到螢幕上不足 MIN_SCREEN_PX      ║
-// ║  時依相機縮放放大（stripScale，每幀算一次）。圖示由狀態零件      ║
-// ║  （data/vfx/status_parts.ts 的 icon）烘焙一次成小畫布，每幀只有   ║
+// ║  時依相機縮放放大（stripScale，每幀算一次）。圖示由             ║
+// ║  StatusIconSheet 烘焙一次成小畫布，每幀只有                      ║
 // ║  drawImage 與扇形填色，不配置物件、不建漸層、不設 shadowBlur；    ║
 // ║  數量與扇形遮罩依品質階層（階層 3 只留 2 個、不畫遮罩）。          ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { Agent } from "../../core/Agent";
 import { HUD_BAR, HUD_STATUS_STRIP } from "../../../constants";
-import { STATUS_PARTS, STATUS_STRIP_ORDER, type StatusPartKey } from "../../../data/vfx/status_parts";
-import { createCanvas } from "../../graphics/CanvasUtils";
+import { STATUS_STRIP_ORDER, type StatusPartKey } from "../../../data/vfx/status_parts";
 import { isStatusVisible as isStatusActive, statusFraction } from "../status/StatusActivity";
 import { getQualityTier, getRenderDpr } from "../RenderQuality";
-import { vfxPartStore, drawPart } from "../vfxparts/VFXPartStore";
+import { bakeStatusIcon, statusIconsReady } from "./StatusIconSheet";
 
 const TAU = Math.PI * 2;
 const TOP = -Math.PI / 2;
 const H = HUD_STATUS_STRIP;
 
-/** 烘焙好的圖示（依狀態鍵）；零件圖鑑未烘焙完成前不快取空圖示 */
-const icons: Partial<Record<StatusPartKey, HTMLCanvasElement>> = {};
+/** 烘焙好的圖示（依狀態鍵）；圖集載到後清掉重烘 */
+let icons: Partial<Record<StatusPartKey, HTMLCanvasElement>> = {};
+void statusIconsReady.then(() => { icons = {}; });
 
 /** 每幀暫存（重用，不配置）：本單位挑出的狀態鍵 */
 const picked: StatusPartKey[] = new Array<StatusPartKey>(H.MAX_BY_TIER[0]);
 
-function bakeIcon(key: StatusPartKey): HTMLCanvasElement {
-    const px = Math.ceil(H.ICON * H.BAKE_SCALE);
-    const { canvas, ctx } = createCanvas(px, px);
-    const c = px / 2;
-    const set = STATUS_PARTS[key];
-    ctx.fillStyle = H.BG;
-    ctx.beginPath();
-    ctx.arc(c, c, c, 0, TAU);
-    ctx.fill();
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(c, c, c - H.BORDER_WIDTH * H.BAKE_SCALE, 0, TAU);
-    ctx.clip();
-    for (const part of set.icon ?? []) {
-        const sprite = vfxPartStore.get(part.spec, 0);
-        // 縮到字形框內（不放大）；以零件外框中心對齊圖示中心（零件的錨點各不相同）。
-        // drawPart 把錨點放在 (x, y) 並繞錨點旋轉，外框中心落在 (x, y) + R(rotation)·(width/2 − anchorX, height/2 − anchorY)·k，
-        // 所以錨點要往反方向退同一個（旋轉後的）向量
-        const fit = Math.min(1, (H.ICON * H.GLYPH_FIT) / Math.max(sprite.width, sprite.height));
-        const k = H.BAKE_SCALE * fit * (part.scale ?? 1);
-        const ox = (sprite.width / 2 - sprite.anchorX) * k;
-        const oy = (sprite.height / 2 - sprite.anchorY) * k;
-        const cos = Math.cos(part.rotation ?? 0);
-        const sin = Math.sin(part.rotation ?? 0);
-        drawPart(ctx, sprite, c - (ox * cos - oy * sin), c - (ox * sin + oy * cos), { scale: k, rotation: part.rotation, frame: 0 });
-    }
-    ctx.restore();
-    ctx.lineWidth = H.BORDER_WIDTH * H.BAKE_SCALE;
-    ctx.strokeStyle = set.category === 'BUFF' ? H.BORDER_BUFF : H.BORDER_DEBUFF;
-    ctx.beginPath();
-    ctx.arc(c, c, c - ctx.lineWidth / 2, 0, TAU);
-    ctx.stroke();
-    return canvas;
-}
-
 function iconOf(key: StatusPartKey): HTMLCanvasElement {
-    return icons[key] ?? (icons[key] = bakeIcon(key));
+    return icons[key] ?? (icons[key] = bakeStatusIcon(key));
 }
 
 export const StatusStripPainter = {
