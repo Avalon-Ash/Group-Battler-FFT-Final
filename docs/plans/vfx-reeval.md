@@ -14,7 +14,7 @@
 | 光柱、治療 | 換 | 光柱從兩條平色塊改成亮芯加絲狀光幕；治療加一圈往上升的光鞘 |
 | 閃電 | 換 | 加粗、加外暈與分岔 |
 | 奧義 | 換底 | 跟著零件換；光砲五招與六角罩維持上一輪的成品 |
-| 格框、法陣、狀態標記 | 留 | 要貼齊六角格、要在原尺寸認得出來，乾淨的線比雜訊邊好 |
+| 格框、法陣 | 留 | 要貼齊六角格、要在原尺寸認得出來，乾淨的線比雜訊邊好 |
 | 漩渦 | 換 | 順著旋臂的光絲加中心亮圈；黑洞、血月、惡靈附身共用。「時間凝結」詠唱中原本幾乎看不見的細弧也改用它 |
 | 冰爆、碎石、槍口、傳送、投射物 | 留 | 參考版並排後不合用：冰是單向噴射、碎石是平面菱形、傳送壓過單位；我們的已經跟著新爆閃變好 |
 | 待機餘燼、全域光環、地形氛圍 | 留 | 常駐的東西要安靜，參考版會一直亮在單位身上 |
@@ -129,3 +129,22 @@
 - 沒有一招需要自己刻。
 - 增減益圖示：20 個換成 NB3 出的圖集，血條上方與 Inspector 共用（`engine/renderers/hud/StatusIconSheet.ts`）；圓底與增減益色框不變，圖集載不到時退回零件字形。
 - 退回方法：還原這一輪的合併提交；只退一招就把它的 `film(...)` 換回舊的 emitter。
+
+## 單位身上的增減益換新（使用者 2026-12-20 要求）
+
+20 種都從參考包挑現成的，改成該狀態的色帶後算成循環圖（[ADR 0058](../adr/0058-ultimates-play-prebaked-films.md)）。一個單位最多同時畫兩組，控制優先。
+
+| 狀態 | 換成 | 狀態 | 換成 |
+| :-- | :-- | :-- | :-- |
+| 暈眩 | Paralysis #907＋三顆六角星 | 沉默 | Silenced #913 |
+| 恐懼 | Curse of Weakness #760 | 嘲諷 | Battle rage crimson #2594 |
+| 禁錮 | Entangling Vines #564 | 凍結 | Frozen #904 |
+| 凝滯 | Time Barrier #848 | 放逐 | Ghost Form #829 |
+| 變羊 | Blessing amethyst #2585（羊保留） | 致盲 | Veil of Blindness #791 |
+| 緩速 | Slowed #914 | 易傷 | Overheated Gear #948 |
+| 燃燒 | Burning #901 | 中毒 | Diseased #925 |
+| 再生 | Health Recovery #918 | 加速 | Haste storm #2603 |
+| 反傷 | Orbiting Shields #831 | 吸血 | Cursed #924 |
+| 無敵 | Invulnerability #828 | 護盾 | Hex Shield #802 |
+
+- 退回：還原 `data/vfx/status_parts.ts`、`ShieldPainter.ts`，並從 `main` 的 `c2e2cca3` 取回附件圖集與 `FrozenPainter`。

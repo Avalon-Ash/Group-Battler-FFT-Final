@@ -251,8 +251,6 @@ Rendered by `tools/assets/blender/render_cc_body.py` (shared camera/toon setup i
 | Asset Path | Used for | Source models | Author | License | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `assets/cc_bodies/sheep-short.png` | Approved short-legged POLYMORPH sheep, four directions × four poses; no collar or faction tint. `render_status_art.py` → `pack_status_art.mjs`. | Scripted low-poly meshes (no external model) | project | own work | 2026-11-06 |
-| `assets/cc_bodies/status-effects.png` | Approved STUN, ROOT, BURN, POISON attachments, 21 original raster cells | Project status-art prototype | project | own work | 2026-11-06 |
-| `assets/cc_bodies/ice_block.webp` | FROZEN body (translucent hex ice cage around the unit) | Scripted low-poly meshes (no external model) | project | own work | 2026-10-30 |
 
 ### 6.3 3D ground cover (2026-12-09, last-mile 4a v3)
 
@@ -321,7 +319,7 @@ Loaded by `engine/render3d/scene/obstacles/ObstacleLayer.ts` (ADR 0045). Trees a
 | `bakeSlashField`（VFX part `slashArc`） | Blade trail with a sharp leading edge and streaks fading behind it. Redrawn with our own noise field and Canvas code; no source, shader or texture copied | `blk-ribbon-slash`、`blk-crescent-wave` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
 | `bakePillarField`（VFX part `pillar`，含治療光鞘） | Light column and rising aura sheath with vertical streaks. Redrawn with our own noise field and Canvas code; no source, shader or texture copied | `blk-dust-shaft`、`blk-aura-halo` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
 | `bakeSpiralField`（VFX part `spiral`） | Swirl with streaks following the arms and a bright eye. Redrawn with our own noise field and Canvas code; no source, shader or texture copied | `blk-vortex-singularity`、`blk-portal-gate` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
-| `public/assets/vfx/*.webp`（44 張奧義連續圖） | Frames rendered offline from the pack's own effects (`createEffect` presets, recoloured) by `tools/assets/vfx-film/bake.mjs`; effect numbers per ultimate in `recipes.mjs`. Rendered output only, no source or shader shipped; LICENSE and NOTICE travel next to the images as `ETERU-LICENSE.txt`、`ETERU-NOTICE.txt` | https://github.com/SunneV/Eteru-ThreeJS-VFX (`e3044a5`) | Apache-2.0 | 2026-12-20 |
+| `public/assets/vfx/*.webp`（44 張奧義、20 張身上狀態連續圖） | Frames rendered offline from the pack's own effects (`createEffect` presets, recoloured) by `tools/assets/vfx-film/bake.mjs`; effect numbers per entry in `recipes.mjs`. Rendered output only, no source or shader shipped; LICENSE and NOTICE travel next to the images as `ETERU-LICENSE.txt`、`ETERU-NOTICE.txt` | https://github.com/SunneV/Eteru-ThreeJS-VFX (`e3044a5`) | Apache-2.0 | 2026-12-20 |
 
 ## 7. Local-only audio (NOT in repo, NOT deployed)
 

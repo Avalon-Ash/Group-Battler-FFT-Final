@@ -67,8 +67,8 @@ export const STATUS_PART_RENDER = {
     GROUND_BIAS: 0,
     /** 貼地零件的半徑上限（px）：狀態在總覽層（單位之後）繪製，不做鋪設，所以必須待在腳下那格內 */
     GROUND_MAX_RADIUS: 32,
-    /** 同一單位同時繪製的狀態組數上限，依品質階層 [0..3] */
-    MAX_SETS_BY_TIER: [3, 3, 2, 1] as const,
+    /** 同一單位同時繪製的狀態組數上限，依品質階層 [0..3]。連續圖會包住全身，疊三組就看不出單位；其餘狀態看圖示列 */
+    MAX_SETS_BY_TIER: [2, 2, 2, 1] as const,
     /** 品質階層 ≥ 此值時略過 decor 層 */
     DECOR_CUT_TIER: 2,
 } as const;
