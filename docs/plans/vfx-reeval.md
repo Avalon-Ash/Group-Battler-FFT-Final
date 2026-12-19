@@ -23,15 +23,17 @@
 | 血條、飄字、狀態列、喊招 | 留 | 資訊用途，參考包沒有對應；使用者定過的口味（不堆圖示、橫幅太廉價）照舊 |
 | 沒用到的網頁動畫 | 刪 | `index.css` 四組沒有任何元件使用 |
 
-[六招總覽](eteru/parts-summary.jpg)。各情境對照圖（左兩格現行、右兩格新版）：[熔岩](eteru/parts-magma.jpg)、[冰原](eteru/parts-ice.jpg)、[混戰](eteru/parts-crowd.jpg)、[手機](eteru/parts-phone.jpg)、[2.5D](eteru/parts-25d.jpg)、[勝利畫面](eteru/victory.jpg)、[命中](eteru/parts-hit.jpg)與[近戰](eteru/parts-melee.jpg)和參考包並排、[剩餘類別和參考包並排](eteru/parts-rest.jpg)（最後這張的黑洞與裂隙門是換之前的樣子）。真手機沒驗。
+[六招總覽](eteru/parts-summary.jpg)。各情境對照圖（左兩格現行、右兩格新版）：[熔岩](eteru/parts-magma.jpg)、[冰原](eteru/parts-ice.jpg)、[混戰](eteru/parts-crowd.jpg)、[手機](eteru/parts-phone.jpg)、[2.5D](eteru/parts-25d.jpg)、[勝利畫面](eteru/victory.jpg)、[命中](eteru/parts-hit.jpg)與[近戰](eteru/parts-melee.jpg)和參考包並排、[剩餘類別和參考包並排](eteru/parts-rest.jpg)。真手機沒驗。
 
 毒沼與重力場生成時不再每格播一次命中爆閃：範圍技一次鋪十幾格會疊成一片毛球，場地本身的淡入已經夠。
 
+**六角的取捨**：藍方波前是圓角六角，看得出六角；灰燼側邊緣撕裂，底是六角但遠看接近圓。ART_SPEC §0 說不用圓形取代六角，這裡換來的是火舌感；要更六角就調小 `WAVE.ROUGH_DEPTH`、`ROUGH_RIM`。
+
 **退回**：一整包是 `feat/vfx-shared-parts` 的提交，反向提交即可。只退一種零件：把配方裡的 `wave` 改回 `ring`（補 `thickness`）、`burst` 改回 `glow`；`flame`、`smoke`、`slashArc`、`pillar`、`spiral` 的畫法在 `FieldBakers.ts`，舊畫法在 `dbcec84e` 的 `PartBakers.ts`。
 
-**畫法延後載入**：`PartBakers` 改成另一包（約 13.5 kB），啟動後才載；載到前零件是空白，載完自動重烘。主程式檔 263.5 → 約 253 kB。
+**畫法延後載入**：`PartBakers` 改成另一包（約 13.5 kB），啟動後才載；載到前零件是空白，載完自動重烘（真瀏覽器擋住那一包測過，3D 與 2.5D 都會自己補上）。主程式檔 263.5 → 約 253 kB。
 
-**代價**：雜訊零件逐像素算，第一次用到時同步烘。436 種零件在桌機最久 10 ms（大刀光），多數 1～5 ms；烘焙邊長上限 `FIELD.MAX_SIDE` 300 就是為了這個。手機沒量。
+**代價**：雜訊零件逐像素算，第一次用到時同步烘。同一招的零件會在同一幀一起烘，所以看單招加總（桌機、150 個特效、新舊各量兩次）：最久的「血月」舊 170／187 ms、新 151／170 ms；中位數舊 3～9 ms、新 4～5 ms；前一成舊 8～17 ms、新 15～16 ms。最久的幾招沒變慢，中段的招略慢。烘焙邊長上限 `FIELD.MAX_SIDE` 300 就是為了壓這個。要根治是交接裡的「VFX 零件預載」。手機沒量；`perf:guard` 的幀時間只量空地形，不能當特效的證據。
 
 以下是開工時的交辦，留著查界線與工具。
 
