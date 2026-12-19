@@ -95,3 +95,37 @@
 - 範圍表每一類都有結論，附真戰場對照圖；換掉的在森林、熔岩、冰原、混戰、手機尺寸、2.5D 都看過。
 - lint、測試、建置、兩條管線實跑、`perf:guard` 通過；3D 另跑 `render-verify` 列的檢查，已知紅看 [交接](../HANDOFF.md)。
 - 可以分批上線，每批送一次對照圖。
+
+## 奧義全面換新（使用者 2026-12-19 要求）
+
+做法在 [ADR 0058](../adr/0058-ultimates-play-prebaked-films.md)。44 招換成參考包的特效，每招用哪一個如下（編號是參考包的特效編號）：
+
+| 奧義 | 換成 | 奧義 | 換成 |
+| :-- | :-- | :-- | :-- |
+| 王者之風 `tb_u2` | #1517 Throne of Dawn | 絕對防禦 `tb_u3` | #805 Cathedral Ward |
+| 泰坦降臨 `tb_u4` | #717 Divine Hammer | 鋼鐵長城 `tb_u5` | #4509 Glass phalanx |
+| 雷霆之怒 `wb_u1` | #4799 Five-pronged bolt | 破曉聖擊 `wb_u2` | #663 Supernova |
+| 誓約勝利 `wb_u3` | #1685 Judgment of Dawn | 劍刃風暴 `wb_u4` | #964 Thousand Cuts in Stilled Time |
+| 極地冰河 `rb_u1` | #458 Frozen Shatter | 星辰墜落 `rb_u2` | #1525 Rain of Ashes |
+| 穿日神矢 `rb_u3` | #575 Solar Beam | 六芒封鎖 `rb_u4` | #1693 Constellation of Ashes |
+| 疾風百矢 `rb_u5` | #2171 Constellation Bow · Crown | 奧術漩渦 `mb_u1` | #660 Gravity Well |
+| 絕對零度 `mb_u2` | #474 Absolute Zero | 時間停止 `mb_u3` | #4731 Thirteenth hour |
+| 奧術洪流 `mb_u4` | #656 Arcane Mandalas | 神聖干涉 `sb_u1` | #710 Angelic Wings |
+| 復活之光 `sb_u2` | #711 Resurrection Pillar | 英勇讚美 `sb_u3` | #705 Healing Nova |
+| 神之怒火 `sb_u4` | #1577 Gates of Dawn | 寧靜之雨 `sb_u5` | #487 Frost Aurora |
+| 處決斷頭台 `tr_u1` | #273 Crimson Slash | 亡靈瘟疫 `tr_u2` | #629 Plague Burst |
+| 不朽屍王 `tr_u3` | #815 Bone Armor | 永恆夢魘 `tr_u4` | #4741 Abyssal gaze |
+| 鮮血之牆 `tr_u5` | #812 Blood Barrier | 諸神黃昏 `wr_u1` | #409 Fire Pillar |
+| 血腥旋風 `wr_u2` | #412 Fire Tornado | 惡魔降臨 `wr_u3` | #433 Wings of Fire |
+| 千刃魔相 `wr_u4` | #1537 Arsenal of Ashes | 毀滅重擊 `wr_u5` | #416 Inner Combustion |
+| 焦土衝擊 `rr_u2` | #402 Fireball Detonation | 煉獄火雨 `rr_u3` | #2223 Meteor Cascade · Blaze |
+| 末日審判 `rr_u5` | #1729 Apotheosis of Ashes | 毀滅隕石 `mr_u1` | #2779 Meteor Heart |
+| 時間凝結 `mr_u3` | #1638 Hourglass of Night | 末世毒雨 `mr_u4` | #2226 Meteor Cascade · Venom |
+| 靈魂爆燃 `mr_u5` | #1717 Heart of Ashes | 靈魂連結 `sr_u1` | #4749 Six poles |
+| 鮮血契約 `sr_u2` | #641 Blood Nova | 靈魂放逐 `sr_u3` | #794 Shadow Passage |
+| 猩紅血月 `sr_u4` | #1561 Eclipse of Ashes | 惡靈附身 `sr_u5` | #2234 Soul Pressure · Void |
+
+- 沒換的 6 招已經是照參考包做、使用者採用過的：聖光結界 `tb_u1`、光速斬擊 `wb_u5`、聚輝光柱 `mb_u5`、灰燼穿心 `rr_u1`、血腥獵殺 `rr_u4`、死亡宣告 `mr_u2`。
+- 沒有一招需要自己刻。
+- 增減益圖示：20 個換成 NB3 出的圖集，血條上方與 Inspector 共用（`engine/renderers/hud/StatusIconSheet.ts`）；圓底與增減益色框不變，圖集載不到時退回零件字形。
+- 退回方法：還原這一輪的合併提交；只退一招就把它的 `film(...)` 換回舊的 emitter。
