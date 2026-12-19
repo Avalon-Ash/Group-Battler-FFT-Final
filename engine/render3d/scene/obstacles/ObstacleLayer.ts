@@ -46,6 +46,10 @@
 // ║  BAKED_SHADOW），也會投影。                                ║
 // ║  脈動照舊精靈 OBSTACLE_SPRITE.ANIM（glow 類的週期與振幅， ║
 // ║  每頂點屬性 glowPulse），時鐘 setTime（戰鬥時間）。        ║
+// ║  [ARCH] 平面著色的法線來自幾何（normalise 逐面算好），不用 ║
+// ║  flatShading 的螢幕導數；載入時丟掉沒有面積的三角形。兩者 ║
+// ║  都會算出 NaN，一個壞像素經泛光擴成整塊純黑（沙漠閃黑，    ║
+// ║  2026-12-19；檢查：npm run r3d:nan-check）。               ║
 // ║  [ARCH] 額外的 instance（setExtras；S4 島緣佈景 SetDress   ║
 // ║  給的）：位置、朝向、大小已是場景座標，照樣擺進同一批     ║
 // ║  InstancedMesh，不讀 op、不沉不歪、不墊碎石墩。            ║
@@ -121,10 +125,28 @@ export interface ObstacleExtra {
 /** InstancedMesh 一次配幾個；不夠就加倍重配 */
 const INITIAL_CAPACITY = 32;
 const UP = new Vector3(0, 1, 0);
+/** 三角形的高 ÷ 最長邊低於它＝32 位元浮點分不出面積（模型檔裡幾乎共線的三點） */
+const SLIVER_ASPECT = 1e-6;
+
+/** 丟掉沒有面積的三角形：看不到，但法線算不出來（非索引幾何；回傳的也是非索引） */
+function withoutSlivers(geometry: BufferGeometry): BufferGeometry {
+    const pos = geometry.getAttribute('position');
+    const a = new Vector3(), ab = new Vector3(), ac = new Vector3();
+    const kept: number[] = [];
+    for (let i = 0; i < pos.count; i += 3) {
+        a.fromBufferAttribute(pos, i);
+        ab.fromBufferAttribute(pos, i + 1).sub(a);
+        ac.fromBufferAttribute(pos, i + 2).sub(a);
+        const longestSq = Math.max(ab.lengthSq(), ac.lengthSq(), ab.distanceToSquared(ac));
+        if (ab.cross(ac).length() > longestSq * SLIVER_ASPECT) kept.push(i, i + 1, i + 2);
+    }
+    return kept.length === pos.count ? geometry : geometry.setIndex(kept).toNonIndexed();
+}
 
 function normalise(parts: BufferGeometry[]): { geometry: BufferGeometry; halfWidth: number } | null {
-    const merged = mergeGeometries(parts, false);
-    if (!merged) return null;
+    const joined = mergeGeometries(parts, false);
+    if (!joined) return null;
+    const merged = withoutSlivers(joined);
     merged.computeBoundingBox();
     const box = merged.boundingBox;
     if (!box) return null;
@@ -134,6 +156,7 @@ function normalise(parts: BufferGeometry[]): { geometry: BufferGeometry; halfWid
     const halfWidth = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 / height;
     merged.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
     merged.scale(1 / height, 1 / height, 1 / height);
+    // 非索引幾何：每個三角形的三個頂點都是同一個面法線，材質照它畫就是平面著色
     merged.computeVertexNormals();
     // 貼地的暗部：底部頂點壓暗、往上漸回原色（乘在每塊的底色上，再和 instance 顏色相乘）
     const pos = merged.getAttribute('position');
@@ -199,7 +222,7 @@ if (revealFade < ${f(R3D_BRIDGE.OBSTACLE_ALPHA_CUT)}) discard;`);
 }
 
 /**
- * 障礙物共用的材質：平面著色、頂點色。
+ * 障礙物共用的材質：平面著色（法線見 normalise）、頂點色。
  * 發光：發光量 × 脈動 × 底色（含 instance 顏色）× GLOW_STRENGTH 加進自發光，不吃光照。脈動照 PULSE_BY_FILE，
  * 時間是 uObstacleTime（畫面時間），相位由 instance 位置雜湊。
  * 局部淡出（RenderSpec §15，和精靈版 bridgeShader 同一條式子、同一組常數）：片段的 2D 世界座標在某隻單位的頭肩橢圓內，
@@ -207,7 +230,7 @@ if (revealFade < ${f(R3D_BRIDGE.OBSTACLE_ALPHA_CUT)}) discard;`);
  * OBSTACLE_ALPHA_CUT 的片段整個丟掉（模型不透明，不做半透明那一圈）；投影照完整模型（不挖洞，否則會改到單位框外的地面）。
  */
 function obstacleMaterial(reveal: RevealUniforms, time: { value: number }): MeshLambertMaterial {
-    const material = new MeshLambertMaterial({ flatShading: true, vertexColors: true });
+    const material = new MeshLambertMaterial({ vertexColors: true });
     const cel = R3D_OBSTACLE.CEL;
     material.onBeforeCompile = (shader) => {
         shader.uniforms.uObstacleTime = time;
@@ -558,6 +581,8 @@ export class ObstacleLayer {
 
     /** 在 this.position／this.rotation 擺一個 instance */
     private place(model: Model, scale: Vector3, color: number): void {
+        // 有一軸是 0（落瀑沙條循環的起點）：看不到，而且 three 換算法線會除以 0
+        if (scale.x * scale.y * scale.z === 0) return;
         if (model.count >= model.mesh.instanceMatrix.count) this.grow(model);
         model.mesh.setMatrixAt(model.count, this.matrix.compose(this.position, this.rotation, scale));
         model.mesh.setColorAt(model.count, this.tint.setHex(color));
