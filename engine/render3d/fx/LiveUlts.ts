@@ -16,7 +16,7 @@
 // ║        剪影之前。                                          ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { AddEquation, AdditiveBlending, CustomBlending, Group, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor, Vector3, ZeroFactor, type Camera, type Object3D, type Scene, type ShaderMaterial } from 'three';
+import { AddEquation, AdditiveBlending, CustomBlending, Group, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, SrcAlphaFactor, Vector3, ZeroFactor, type Camera, type Object3D, type Scene, type ShaderMaterial } from 'three';
 import { R3D_LIVE_ULT } from '../../../constants/render3d';
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
 import type { Agent } from '../../../types';
@@ -46,6 +46,7 @@ export function liveUltSeconds(id: VFXFilmId, r: Pick<UltRecipe, 'from' | 'hit' 
  * 所以先在片段裡套一次，和連續圖烘圖時的順序相同（three 的 ACESFilmicToneMapping，曝光 1）。
  */
 const FILMIC = /* glsl */ `
+#define SRGB_GAMMA 2.2
 vec3 liveFilmic(vec3 c) {
     const mat3 inM = mat3(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
     const mat3 outM = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
@@ -64,13 +65,18 @@ function adapt(root: Object3D, hidden: readonly number[], fade: { value: number 
         for (const m of material ? [material].flat() : []) {
             if (m.uniforms.uLiveFade) continue;
             m.uniforms = { ...m.uniforms, uLiveFade: fade };
-            const scaled = m.premultipliedAlpha ? 'gl_FragColor *= uLiveFade;' : 'gl_FragColor.a *= uLiveFade;';
-            m.fragmentShader = `uniform float uLiveFade;\n${FILMIC}\n${m.fragmentShader.replace(/void\s+main\s*\(\s*(?:void)?\s*\)/, 'void renderLive()')}\nvoid main(){ renderLive(); gl_FragColor.rgb = liveFilmic(gl_FragColor.rgb); ${scaled} }`;
             const additive = m.blending === AdditiveBlending;
+            // 加法改成濾色（1 − (1−來源)(1−底)）：淡的時候和加法相同，多層疊起來停在 1，不會在 HDR 緩衝衝過頭又觸發泛光
+            // 原特效在 sRGB 畫布上疊光，不透明度 a 的光換回線性是 a^2.2；照線性直接乘，柔邊會糊成實心的一片
+            const premultiplied = additive || m.premultipliedAlpha;
+            const scaled = additive && !m.premultipliedAlpha ? 'gl_FragColor.rgb *= pow(clamp(gl_FragColor.a, 0.0, 1.0) * uLiveFade, SRGB_GAMMA);' : premultiplied ? 'gl_FragColor *= uLiveFade;' : 'gl_FragColor.a *= uLiveFade;';
+            // 原特效沒做色調映射的材質只截在 1（烘圖的 8 位元畫布也是這樣）
+            const tone = m.toneMapped && m.fragmentShader.includes('<tonemapping_fragment>') ? 'liveFilmic(gl_FragColor.rgb)' : 'clamp(gl_FragColor.rgb, 0.0, 1.0)';
+            m.fragmentShader = `uniform float uLiveFade;\n${FILMIC}\n${m.fragmentShader.replace(/void\s+main\s*\(\s*(?:void)?\s*\)/, 'void renderLive()')}\nvoid main(){ renderLive(); gl_FragColor.rgb = ${tone}; ${scaled} }`;
             m.blending = CustomBlending;
             m.blendEquation = AddEquation;
-            m.blendSrc = m.premultipliedAlpha ? OneFactor : SrcAlphaFactor;
-            m.blendDst = additive ? OneFactor : OneMinusSrcAlphaFactor;
+            m.blendSrc = premultiplied ? OneFactor : SrcAlphaFactor;
+            m.blendDst = additive ? OneMinusSrcColorFactor : OneMinusSrcAlphaFactor;
             m.blendSrcAlpha = ZeroFactor;
             m.blendDstAlpha = OneFactor;
             m.needsUpdate = true;
