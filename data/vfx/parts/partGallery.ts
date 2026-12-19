@@ -25,7 +25,7 @@ export const PART_GALLERY: readonly PartGalleryEntry[] = [
     { kind: 'pillar', name: '光柱', desc: '六角稜柱光柱，左右側面分亮暗。', spec: { kind: 'pillar', width: 18, height: 72, ramp: 'LION_HOLY' } },
     { kind: 'spark', name: '火花', desc: '細長流星狀火花。', spec: { kind: 'spark', length: 24, ramp: 'ASH_FIRE' } },
     { kind: 'droplet', name: '液滴', desc: '血、毒液等液滴。', spec: { kind: 'droplet', size: 14, ramp: 'ASH_BLOOD' } },
-    { kind: 'beam', name: '光束段', desc: '光束本體（clean／dashed／zigzag／beads 四種邊）。', spec: { kind: 'beam', width: 16, ramp: 'LION_ARCANE', edge: 'clean' } },
+    { kind: 'beam', name: '光束段', desc: '光束本體（clean／dashed／zigzag／beads 四種邊；奧義級光砲用 lance＋helix）。', spec: { kind: 'beam', width: 16, ramp: 'LION_ARCANE', edge: 'clean' } },
     { kind: 'missile', name: '投射物', desc: '箭、弩矢、法球、飛斧、炸彈、鉤爪。', spec: { kind: 'missile', shape: 'orb', length: 28, ramp: 'ASH_VOID' } },
     { kind: 'prism', name: '稜柱', desc: '護盾稜柱（glass）與實心稜柱；投影烘在 sprite 裡。', spec: { kind: 'prism', radius: 26, height: 40, ramp: 'LION_ARCANE', style: 'glass' } },
     { kind: 'dome', name: '六角結界罩', desc: '半球上鋪六角格的半透明殼，中央透、外緣亮；投影烘在 sprite 裡。', spec: { kind: 'dome', radius: 48, ramp: 'LION_HOLY' } },

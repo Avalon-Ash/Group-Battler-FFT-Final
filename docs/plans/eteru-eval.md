@@ -42,7 +42,7 @@
 
 # 第二輪：新版 v2026.12.7 的積木（2026-12-19）
 
-結論：新版多了 41 個可單獨使用的特效積木。值得做成我們自己零件的有兩個：**六角結界罩**（接在「聖光結界」，使用者 12-19 選 B 採用）與**分岔地裂**（還沒做）。其餘多半已經有同類零件，理由在最後的表。
+結論：新版多了 41 個可單獨使用的特效積木。值得做成我們自己零件的有三個：**六角結界罩**（接在「聖光結界」，使用者 12-19 選 B 採用）、**光砲**（接在「聚輝光柱」，使用者 12-19 採用）與**分岔地裂**（還沒做）。其餘多半已經有同類零件，理由在最後的表。
 
 來源：同一個 repo，tag `v2026.12.7`（`bb7815a`），Apache-2.0，只讀副本 `C:\Git\_refs\sunnev-eteru-threejs-vfx-2026.12.7`。
 
@@ -69,20 +69,39 @@
 
 退回方法：還原 `FX_ULT_BLUE_SANCTUARY_IMPACT` 的配方即可，零件留著不影響其他招。要改 A，把 `TB_U1_DOME` 的 R 改 128、HOLD 改 0.9。
 
+## 光砲：聚輝光柱（`mb_u5`）
+
+使用者 12-19：「雷射的奧義很明顯比我們好啊」。對照後他說得對：我們的光束是一條細貼圖，命中那一刻整條出現，接著一路變細。
+
+看圖：[森林，現行／新版／原版](eteru/lance-forest.jpg)、[混戰與貼身](eteru/lance-crowd.jpg)、[手機](eteru/lance-phone.jpg)、[五地形與灰階](eteru/lance-terrains.jpg)、[2.5D](eteru/lance-25d.jpg)。
+
+| 項目 | 現行 | 新版（光束樣式 `LANCE`） |
+| :-- | :-- | :-- |
+| 外形 | 光管約 17 px、光暈約 34 px，兩側虛線 | 白熱芯、起伏的外鞘、竄動的流線、兩股螺旋；外鞘約 44 px、螺旋約 54 px、光暈約 82 px（縮放 1 的設定值） |
+| 兩端 | 一顆光點 | 砲口與命中點各一個側看的法陣盤，命中點加光芒 |
+| 節奏 | 命中時整條出現，一路變細 | 提早 0.1 秒射出、命中那一刻打到、脹一下後撐住、最後 0.24 秒往目標流走 |
+| 繪製次數 | 森林 91、混戰 126 | 森林 90～94、混戰 123～126 |
+
+- 沒有照抄的地方：原版加法很重，後面的地形和單位會糊成一團白光；我們保留看得到後面的程度。顏色維持獅心的金色。
+- 參數在 `VFX_PARTS.LANCE`，排程在 `SkillSequences` 的 `BEAM_SNIPE`，畫法在 `PartPainter.drawLance`。測試在 `LanceBeam`。
+- 退回方法：把 `mb_u5` 的 `beamStyle` 改回 `DEATH_RAY`。
+- 其他光束奧義（灰燼穿心 `rr_u1`、`mr_u2` 等）使用者 12-19 定：逐招做到同等級，做完送對照圖選。
+
 ## 41 個積木怎麼處理
 
 | 處理 | 積木 | 理由 |
 | :-- | :-- | :-- |
 | 做了 | hex-barrier | 上一節 |
+| 採用（使用者 12-19） | beam-tube | 見「光砲」一節。原本只看總覽圖就歸成「已有同類」，使用者指出它明顯比我們好，放進戰場比過後改判 |
 | 下一個 | ground-crack | 我們所有「裂紋」其實是筆直的放射線，零件庫沒有分岔地裂。原版在戰場上太細、會被高起的地塊切斷，要加粗並走貼地鋪設。先用在「鮮血怒吼」看 |
-| 不做：已有同類零件（20） | spark-burst、ember-stream、shockwave-ring、ground-wave、impact-flash、arc-lightning、beam-tube、runic-ring、vortex-singularity、ribbon-slash、crescent-wave、motion-trail、fracture-debris、crater-burst、fire-stream、inferno-plume、volume-plume、charge-orb、dust-shaft、aura-halo | 火花、環、閃光、雷、光束、法陣、黑洞、刀弧、碎片、火、煙、光柱都有了。飛行月牙在真戰場比過（「斷罪重斬」），現行劍弧不輸 |
+| 不做：已有同類零件（19） | spark-burst、ember-stream、shockwave-ring、ground-wave、impact-flash、arc-lightning、runic-ring、vortex-singularity、ribbon-slash、crescent-wave、motion-trail、fracture-debris、crater-burst、fire-stream、inferno-plume、volume-plume、charge-orb、dust-shaft、aura-halo | 火花、環、閃光、雷、法陣、黑洞、刀弧、碎片、火、煙、光柱都有了。飛行月牙在真戰場比過（「斷罪重斬」），現行劍弧不輸 |
 | 不做：現在沒有對應的招式（4） | water-barrier、water-serpent、water-splash、beam-clash | 沒有水系或光束對撞的招；以後開新招再回來看 |
 | 先不做：有招可用，但現行零件夠（4） | twin-vortex、ice-ribbons、homing-ribbons、portal-gate | 「奧術漩渦」已有螺旋吸積帶零件；冰系已有冰稜與碎晶；追蹤魔彈是普攻、瞬移是小招，用這麼大的特效太搶眼。都沒有在真戰場比過 |
 | 不做：不適合（3） | cloud-parting-blast、zoltraak-barrage、post-cue | 滿版遮畫面；仿特定動畫；後製提示不是特效本體 |
 | 沒評到（2） | light-pulse、butterfly-flower | 試拍時沒給燈光與錨點，畫面是空的，不代表不好 |
 | 不用：授權不清楚（6） | aurora-weave、orbital-helix、astral-bloom、crystal-vein、solar-lensing、rune-shell | 檔頭寫改自 TsubuNova（MIT），但 repo 裡找不到原作者的版權聲明 |
 
-除了六角護罩、地裂、月牙三個在真戰場比過，其餘是看單獨播放的總覽圖判斷的；總覽沒開色調映射，只看造形與節奏，不看顏色。
+除了六角護罩、光束、地裂、月牙四個在真戰場比過，其餘是看單獨播放的總覽圖判斷的；總覽沒開色調映射，只看造形與節奏，不看顏色。
 
 ## 沒驗
 

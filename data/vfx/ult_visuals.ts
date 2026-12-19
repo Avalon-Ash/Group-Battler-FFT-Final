@@ -112,7 +112,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
     // mb_u4: 奧術洪流 -> 導彈群
     'mb_u4': { charged: true, archetype: 'STORM', primaryColor: '#a855f7', secondaryColor: '#d8b4fe', scale: 1.0, vfxOverride: 'FX_ULT_BLUE_TORRENT', windupFx: 'FX_ULT_BLUE_TORRENT_WINDUP' },
     // mb_u5: 聚輝光柱 -> 粗大的六邊形雷射
-    'mb_u5': { charged: true, archetype: 'BEAM_SNIPE', primaryColor: '#60a5fa', secondaryColor: '#3b82f6', scale: 3.5, beamStyle: 'DEATH_RAY', vfxOverride: 'FX_ULT_BLUE_FOCUS_BEAM' },
+    'mb_u5': { charged: true, archetype: 'BEAM_SNIPE', primaryColor: '#60a5fa', secondaryColor: '#3b82f6', scale: 3.5, beamStyle: 'LANCE', vfxOverride: 'FX_ULT_BLUE_FOCUS_BEAM' },
 
     // --- SUPPORT (Heal/Buff) ---
     // sb_u1: 神聖干涉 -> 無敵六邊形結界

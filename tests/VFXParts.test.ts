@@ -48,6 +48,8 @@ const ALL_SPECS: PartSpec[] = [
     { kind: 'prism', radius: 38, height: 67, ramp: 'STATUS_SKY', layout: 'POINTY', style: 'glass' },
     { kind: 'prism', radius: 38, height: 8, ramp: 'LION_ICE', style: 'solid' },
     { kind: 'dome', radius: 60, ramp: 'LION_HOLY' },
+    { kind: 'beam', width: 24, ramp: 'LION_HOLY', edge: 'lance' },
+    { kind: 'beam', width: 24, ramp: 'LION_HOLY', edge: 'helix' },
     { kind: 'spiral', radius: 40, arms: 3, turns: 0.75, thickness: 10, ramp: 'LION_VOID' },
     { kind: 'construct', shape: 'greatsword', size: 64, ramp: 'LION_HOLY' },
     { kind: 'construct', shape: 'singularity', size: 64, ramp: 'ASH_VOID' },

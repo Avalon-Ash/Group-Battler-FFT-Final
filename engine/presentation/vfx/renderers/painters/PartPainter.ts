@@ -9,6 +9,77 @@ import { BEAM_STYLES, type BeamStyleId } from "../../../../../data/vfx/beam_styl
 import { partAnimEase as ease } from "../../partAnimEase";
 
 /**
+ * 光砲（VFX_PARTS.LANCE）：前緣衝到目標 → 撐住 → 尾端流向目標。疊放順序：背面螺旋、本體、正面螺旋、兩端的盤與光。
+ * 座標同 drawBeam：(x, y) 是起點的繪製位置，(dx, dy) 是起點到終點的螢幕向量。
+ */
+function drawLance(ctx: CanvasRenderingContext2D, p: Particle, x: number, y: number, dx: number, dy: number, dist: number, now: number): void {
+    const body = p.part;
+    const parts = p.beamLance;
+    if (!body || !parts) return;
+    const C = VFX_PARTS.LANCE;
+    const age = p.maxLife - p.life;
+    const reach = Math.min(1, age / C.REACH_S);
+    const close = Math.max(0, 1 - p.life / C.CLOSE_S);
+    const kick = age < C.REACH_S ? 0 : Math.max(0, 1 - (age - C.REACH_S) / C.KICK_S);
+    const hold = (1 + C.KICK * kick) * (1 + Math.sin(now * Math.PI * 2 * C.PULSE_HZ) * C.PULSE);
+    const unit = p.size / quantizeSize(p.size);
+    const sy = unit * hold * (1 - close);
+    const h = body.height * sy;
+    if (h < VFX_PARTS.BEAM.MIN_HEIGHT_PX) return;
+    const head = dist * reach;
+    const tail = dist * close * close;
+    const angle = Math.atan2(dy, dx);
+    const blend = p.blendMode ?? body.blend;
+
+    const strip = (sprite: typeof body, speed: number, shift: number, alpha: number) => {
+        const tile = sprite.width;
+        const img = sprite.frames[partFrameAt(sprite, age)];
+        const top = -sprite.anchorY * sy;
+        const x0 = ((now * speed + shift * tile) % tile) - tile;
+        ctx.globalAlpha = alpha;
+        for (let tx = x0; tx < head; tx += tile) if (tx + tile > tail) ctx.drawImage(img, tx, top, tile, h);
+    };
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.globalCompositeOperation = blend;
+    const tip = Math.min((head - tail) / 2, h * C.TIP);
+    ctx.beginPath();
+    ctx.moveTo(tail, 0);
+    ctx.lineTo(tail + tip, -h / 2);
+    ctx.lineTo(head - tip, -h / 2);
+    ctx.lineTo(head, 0);
+    ctx.lineTo(head - tip, h / 2);
+    ctx.lineTo(tail + tip, h / 2);
+    ctx.closePath();
+    ctx.clip();
+    strip(parts.helix, C.HELIX_SCROLL, 0.5, C.HELIX_BACK_ALPHA);
+    strip(body, C.BODY_SCROLL, 0, 1);
+    strip(parts.helix, C.HELIX_SCROLL, 0, 1);
+    ctx.restore();
+
+    /** 面向光束方向的圓盤：沿光束壓扁 */
+    const disc = (sprite: typeof body, at: number, scale: number, spin: number) => {
+        ctx.save();
+        ctx.translate(x + (dx / dist) * at, y + (dy / dist) * at);
+        ctx.rotate(angle);
+        ctx.scale(C.DISC_SQUASH, 1);
+        drawPart(ctx, sprite, 0, 0, { scale, rotation: spin, alpha: 1 - close, blend: p.blendMode });
+        ctx.restore();
+    };
+    const gap = Math.min(dist / 2, p.size * C.DISC_GAP);
+    disc(parts.muzzle, gap, unit * reach, age * C.DISC_SPIN);
+    const end = p.beamEnd;
+    const alpha = VFX_PARTS.BEAM.END_ALPHA * (1 - close);
+    if (end) drawPart(ctx, end, x, y, { scale: unit * hold * VFX_PARTS.BEAM.START_SCALE, alpha, blend: p.blendMode });
+    // 前緣光頭：衝出去的途中帶著切口走，打到後停在命中點
+    if (end) drawPart(ctx, end, x + dx * reach, y + dy * reach, { scale: unit * hold, alpha, blend: p.blendMode });
+    if (reach < 1) return;
+    disc(parts.impact, dist - gap, unit * hold, -age * C.DISC_SPIN);
+    drawPart(ctx, parts.rays, x + dx, y + dy, { scale: unit * hold, rotation: age * C.DISC_SPIN, alpha: C.RAYS_ALPHA * (1 - close), blend: p.blendMode });
+}
+
+/**
  * PartPainter — 以 V1 特效零件（預烘焙 PartSprite）繪製粒子（ART_SPEC §7、§8）。
  * 執行期只有 drawImage／alpha／混合模式／變換；外形與色階全在烘焙時決定，粒子 color 不參與。
  */
@@ -57,6 +128,7 @@ export const PartPainter = {
         const relY = (p.ty - (p.tz ?? 0)) - (p.sy - (p.sz ?? 0)) + (p.beamEndDy ?? 0);
         const dist = Math.sqrt(relX * relX + relY * relY);
         if (dist < 1) return;
+        if (p.beamLance) return drawLance(ctx, p, drawX, drawY, relX, relY, dist, now);
         const t = Math.max(0, Math.min(1, progress));
         const widthMul = BEAM_STYLES[p.style as BeamStyleId]?.dashedEdges ? VFX_PRESENTATION_PARAM.BEAM_DASHED_WIDTH_MUL - t : 1 - t;
         if (widthMul <= 0) return;
