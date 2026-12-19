@@ -33,7 +33,7 @@ export const VFX_PARTS = {
     /** 受限裝置新渲染器壓低烘焙倍率時的下限（相對 BAKE_SCALE／SOFT_BAKE_SCALE；依賴 Render3D.sourceScale） */
     MIN_BAKE_SCALE_MUL: 0.1,
     /** 動畫零件的影格數（品質階層 0） */
-    FRAMES: { flame: 8, bolt: 3, beam: 4 } as const,
+    FRAMES: { flame: 8, bolt: 3, beam: 4, film: 24 } as const,
     /** 各品質階層影格係數 [Tier 0..3]；主形狀永遠保留，只減少影格 */
     TIER_FRAME_RATIO: [1, 1, 0.5, 0.5] as const,
     MIN_FRAMES: 2,

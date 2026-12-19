@@ -6,6 +6,8 @@ import { Point3D } from "../../../math/VisualMath";
 import { HexUtils } from "../../../utils";
 import { AOE_BREAK, aoeBreakFxId, castBreakFxId, castBreakBurstFxId } from "../../../../data/vfx/registry/cast_break";
 import { VFX_PRESENTATION_PARAM } from "../../../../constants";
+import { VFX_FILMS, type VFXFilmId } from "../../../../data/vfx/parts/filmManifest";
+import { preloadFilm } from "../../../renderers/vfxparts/FilmSheets";
 
 export class UnitVFXHandler {
     public static handle(event: GameEvent, engine: GameEngine, vfx: VFXSystem, impacts: CameraImpactSink, origin: Point3D, groundZ: number, hexKey?: string) {
@@ -17,6 +19,7 @@ export class UnitVFXHandler {
 
         if (event.type === 'SPAWN') {
             const agent = engine.agents.find(a => a.id === event.sourceId);
+            for (const id of agent?.skillIds ?? []) if (id && id in VFX_FILMS) void preloadFilm(id as VFXFilmId).catch(() => {}); // 失敗就等施放時重抓
             const isRed = agent?.team === 1; // Team.RED is 1
             const fxId = isRed ? 'FX_SPAWN_RED' : 'FX_SPAWN_BLUE';
             vfx.playEffect(fxId, origin.x, origin.y, groundZ, event.color, groundZ, undefined, hexKey);

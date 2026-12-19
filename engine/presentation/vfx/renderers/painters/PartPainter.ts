@@ -1,6 +1,6 @@
 import { Particle } from "../../state";
 import { VFX_PRESENTATION_PARAM } from "../../../../../constants";
-import { drawPart, partFrameAt } from "../../../../renderers/vfxparts/VFXPartStore";
+import { drawPart, partFrameAt, type PartSprite } from "../../../../renderers/vfxparts/VFXPartStore";
 import type { HexLayout } from "../../../../../types";
 import { VFX_PARTS } from "../../../../../data/vfx/parts/partConfig";
 import { HexGeometry } from "../../../../graphics/utils/HexGeometry";
@@ -93,6 +93,18 @@ function drawLance(ctx: CanvasRenderingContext2D, p: Particle, x: number, y: num
 }
 
 /**
+ * 連續圖：整段壽命播一次，相鄰兩格淡接。先畫目前這格、再把下一格疊上去；兩格的權重照平均不透明度算，
+ * 疊完的不透明度和單獨一格相同，淡接途中不會忽明忽暗。
+ */
+function drawFilm(ctx: CanvasRenderingContext2D, sprite: PartSprite, opacity: number, x: number, y: number, t: number, scale: number, alpha: number): void {
+    const last = sprite.frames.length - 1;
+    const pos = Math.max(0, Math.min(last, t * (last + 1) - 0.5));
+    const i = Math.floor(pos), f = pos - i;
+    drawPart(ctx, sprite, x, y, { frame: i, scale, alpha: alpha * (1 - f) / (1 - f * opacity) });
+    if (f > 0) drawPart(ctx, sprite, x, y, { frame: i + 1, scale, alpha: alpha * f });
+}
+
+/**
  * PartPainter — 以 V1 特效零件（預烘焙 PartSprite）繪製粒子（ART_SPEC §7、§8）。
  * 執行期只有 drawImage／alpha／混合模式／變換；外形與色階全在烘焙時決定，粒子 color 不參與。
  */
@@ -117,6 +129,7 @@ export const PartPainter = {
         if (fadeOut > 0 && t > 1 - fadeOut) alpha *= (1 - t) / fadeOut;
         if (alpha <= 0) return;
         const ground = p.type === 'PART_GROUND';
+        if (sprite.film !== undefined) return drawFilm(ctx, sprite, sprite.film, drawX, drawY, t, scale, alpha);
         drawPart(ctx, sprite, drawX, drawY, {
             frame: partFrameAt(sprite, p.maxLife - p.life),
             scale,

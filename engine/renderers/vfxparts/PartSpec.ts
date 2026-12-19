@@ -8,6 +8,7 @@ import { offsetMulberry32 } from '../../math/hash';
  */
 
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
+import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
 import { VFX_RAMPS, VFX_SOLID_RAMPS, type VFXRampId, type VFXNeutralId } from '../../../data/vfx/parts/vfxPalette';
 import { hexToRgbChannels } from '../../../data/ui/tokens';
 import { ISO_SCALE_Y } from '../../../constants';
@@ -88,7 +89,9 @@ export type PartSpec =
     /** 六角結界罩：半球上鋪六角格的半透明殼；投影烘在 sprite 裡，同稜柱不可再旋轉或壓扁 */
     | { kind: 'dome'; radius: number; ramp: VFXRampId }
     /** 具象實體（ConstructShape）：size＝主軸長度（world px），錨點依造型（見 partBounds） */
-    | { kind: 'construct'; shape: ConstructShape; size: number; ramp: VFXRampId };
+    | { kind: 'construct'; shape: ConstructShape; size: number; ramp: VFXRampId }
+    /** 連續圖：離線算好的整段特效（tools/assets/vfx-film），依粒子壽命從頭播到尾一次；投影與顏色都烘在圖裡，錨點是地面中心 */
+    | { kind: 'film'; film: VFXFilmId };
 
 export type PartKind = PartSpec['kind'];
 
@@ -188,6 +191,8 @@ export function normalizePartSpec(spec: PartSpec): PartSpec {
             return { kind: 'dome', radius: quantizeSize(spec.radius), ramp: spec.ramp };
         case 'construct':
             return { kind: 'construct', shape: spec.shape, size: quantizeSize(spec.size), ramp: spec.ramp };
+        case 'film':
+            return { kind: 'film', film: spec.film };
     }
 }
 
@@ -197,6 +202,7 @@ const SOFT_BAKED: ReadonlySet<PartKind> = new Set<PartKind>(['smoke', 'wave', 'f
 /** 烘焙解析度倍率：柔邊零件（非硬光暈 glow、煙）用 SOFT_BAKE_SCALE，其餘 BAKE_SCALE；逐像素算的零件邊長不超過 FIELD.MAX_SIDE。 */
 export function partBakeScale(n: PartSpec): number {
     if (n.kind === 'glow') return n.hard ? VFX_PARTS.BAKE_SCALE : VFX_PARTS.SOFT_BAKE_SCALE;
+    if (n.kind === 'film') return VFX_FILMS[n.film].fw / VFX_FILMS[n.film].width; // 原圖多大就切多大
     const soft = SOFT_BAKED.has(n.kind);
     if (!soft && n.kind !== 'slashArc') return VFX_PARTS.BAKE_SCALE;
     const b = partBounds(n);
@@ -214,6 +220,7 @@ export function baseFrameCount(kind: PartKind): number {
     if (kind === 'flame') return VFX_PARTS.FRAMES.flame;
     if (kind === 'bolt') return VFX_PARTS.FRAMES.bolt;
     if (kind === 'beam') return VFX_PARTS.FRAMES.beam;
+    if (kind === 'film') return VFX_PARTS.FRAMES.film;
     return 1;
 }
 
@@ -230,6 +237,8 @@ export function frameCountForTier(kind: PartKind, tier: number): number {
 export function partBlend(n: PartSpec): GlobalCompositeOperation {
     // 光束一律是光（血鏈也是能量連線，不是實體血）
     if (n.kind === 'beam') return 'lighter';
+    // 連續圖的透明度已含發光的部分，也有暗的部分（黑洞、眼瞳）
+    if (n.kind === 'film') return 'source-over';
     // 火焰本體一般混合：加法疊在冷色或亮地表上，橘紅外焰會變粉紫或洗白（光暈另由 glow 零件加法提供）
     // 地裂要有焦黑的溝，加法畫不出暗色
     if (n.kind === 'smoke' || n.kind === 'droplet' || n.kind === 'flame' || n.kind === 'crack') return 'source-over';
@@ -361,6 +370,10 @@ export function partBounds(n: PartSpec): PartBounds {
             const w = n.length + pad * 2;
             const h = n.length * VFX_PARTS.MISSILE.HEIGHT[n.shape] + pad * 2;
             return { width: w, height: h, anchorX: w / 2, anchorY: h / 2 };
+        }
+        case 'film': {
+            const f = VFX_FILMS[n.film];
+            return { width: f.width, height: f.height, anchorX: f.width / 2, anchorY: f.anchorY };
         }
         case 'construct': {
             const m = pad + n.size * VFX_PARTS.CONSTRUCT.AURA_BLUR * 2;

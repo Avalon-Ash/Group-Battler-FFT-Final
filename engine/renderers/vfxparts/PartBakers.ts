@@ -113,6 +113,7 @@ export function bakePart(ctx: CanvasRenderingContext2D, n: PartSpec, frame: numb
         case 'missile': return bakeMissile(ctx, n.shape, n.length, VFX_RAMPS[n.ramp]);
         case 'prism': return bakePrism(ctx, n.radius, n.height, VFX_RAMPS[n.ramp], n.layout ?? 'FLAT', n.style);
         case 'dome': return bakeDome(ctx, n.radius, VFX_RAMPS[n.ramp]);
+        case 'film': return; // 由 VFXPartStore 從連續圖切格，不在這裡畫
         case 'spiral': return bakeSpiralField(ctx, n, VFX_RAMPS[n.ramp], bakeScale);
         case 'construct': {
             const ramp = VFX_RAMPS[n.ramp];
