@@ -1,6 +1,6 @@
 import { Particle } from "../../state";
 import { VFX_PRESENTATION_PARAM } from "../../../../../constants";
-import { drawPart, partFrameAt, type PartSprite } from "../../../../renderers/vfxparts/VFXPartStore";
+import { drawFramePair, drawPart, partFrameAt, type DrawPartOptions, type PartSprite } from "../../../../renderers/vfxparts/VFXPartStore";
 import type { HexLayout } from "../../../../../types";
 import { VFX_PARTS } from "../../../../../data/vfx/parts/partConfig";
 import { HexGeometry } from "../../../../graphics/utils/HexGeometry";
@@ -92,16 +92,26 @@ function drawLance(ctx: CanvasRenderingContext2D, p: Particle, x: number, y: num
     drawPart(ctx, parts.rays, x + dx, y + dy, { scale: unit * hold, rotation: age * C.DISC_SPIN, alpha: C.RAYS_ALPHA * (1 - close), blend: p.blendMode });
 }
 
-/**
- * 連續圖：整段壽命播一次，相鄰兩格淡接。先畫目前這格、再把下一格疊上去；兩格的權重照平均不透明度算，
- * 疊完的不透明度和單獨一格相同，淡接途中不會忽明忽暗。
- */
-function drawFilm(ctx: CanvasRenderingContext2D, sprite: PartSprite, opacity: number, x: number, y: number, t: number, scale: number, alpha: number): void {
+const FILM_OPTS: DrawPartOptions = { frame: 0, scale: 1, alpha: 1 };
+
+/** 連續圖：整段壽命播一次，相鄰兩格淡接 */
+function drawFilm(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, t: number, scale: number, alpha: number): void {
     const last = sprite.frames.length - 1;
     const pos = Math.max(0, Math.min(last, t * (last + 1) - 0.5));
-    const i = Math.floor(pos), f = pos - i;
-    drawPart(ctx, sprite, x, y, { frame: i, scale, alpha: alpha * (1 - f) / (1 - f * opacity) });
-    if (f > 0) drawPart(ctx, sprite, x, y, { frame: i + 1, scale, alpha: alpha * f });
+    const i = Math.floor(pos);
+    FILM_OPTS.scale = scale;
+    FILM_OPTS.alpha = alpha;
+    drawFramePair(ctx, sprite, x, y, i, Math.min(last, i + 1), pos - i, FILM_OPTS);
+}
+
+/** 這個進度的不透明度（含淡入淡出）；3D 的即時奧義（LiveUlts）讀同一份 */
+export function partEnvelope(a: Particle['partAnim'], t: number): number {
+    let alpha = a?.alpha ?? 1;
+    const fadeIn = a?.fadeIn ?? 0;
+    const fadeOut = a?.fadeOut ?? 0;
+    if (fadeIn > 0 && t < fadeIn) alpha *= t / fadeIn;
+    if (fadeOut > 0 && t > 1 - fadeOut) alpha *= (1 - t) / fadeOut;
+    return alpha;
 }
 
 /**
@@ -122,14 +132,10 @@ export const PartPainter = {
         const a = p.partAnim;
         const t = Math.max(0, Math.min(1, progress));
         const scale = PartPainter.scaleAt(p, progress);
-        let alpha = a?.alpha ?? 1;
-        const fadeIn = a?.fadeIn ?? 0;
-        const fadeOut = a?.fadeOut ?? 0;
-        if (fadeIn > 0 && t < fadeIn) alpha *= t / fadeIn;
-        if (fadeOut > 0 && t > 1 - fadeOut) alpha *= (1 - t) / fadeOut;
+        const alpha = partEnvelope(a, t);
         if (alpha <= 0) return;
         const ground = p.type === 'PART_GROUND';
-        if (sprite.film !== undefined) return drawFilm(ctx, sprite, sprite.film, drawX, drawY, t, scale, alpha);
+        if (sprite.film !== undefined) return drawFilm(ctx, sprite, drawX, drawY, t, scale, alpha);
         drawPart(ctx, sprite, drawX, drawY, {
             frame: partFrameAt(sprite, p.maxLife - p.life),
             scale,

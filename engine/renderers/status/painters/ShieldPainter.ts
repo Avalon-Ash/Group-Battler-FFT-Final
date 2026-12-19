@@ -10,7 +10,7 @@ import { Agent } from "../../../game";
 import { SHIELD_VISUAL } from "../../../../constants";
 import { VisualMath } from "../../../math/VisualMath";
 import { SpriteUnitRenderer } from "../../units/factions/SpriteUnitRenderer";
-import { vfxPartStore, drawPart, partFrameAt, type PartSprite, type DrawPartOptions } from "../../vfxparts/VFXPartStore";
+import { vfxPartStore, drawPartLoop, type PartSprite, type DrawPartOptions } from "../../vfxparts/VFXPartStore";
 
 export interface ShieldGeometry {
     /** 護盾球總高度（螢幕單位） */
@@ -43,9 +43,8 @@ export const ShieldPainter = {
         const S = SHIELD_VISUAL;
         sphere ??= vfxPartStore.get({ kind: 'film', film: 'st_shield' });
         const geometry = computeShieldGeometry(SpriteUnitRenderer.getHeadHeight(agent));
-        OPTS.frame = partFrameAt(sphere, t);
         OPTS.scale = geometry.height / S.height;
         OPTS.alpha = S.BASE_ALPHA + Math.min(1, agent.shield / (agent.maxShield || S.DEFAULT_MAX)) * S.STRENGTH_ALPHA;
-        drawPart(ctx, sphere, x, y + geometry.centerOffsetY + geometry.height / 2, OPTS);
+        drawPartLoop(ctx, sphere, x, y + geometry.centerOffsetY + geometry.height / 2, t, OPTS);
     },
 };

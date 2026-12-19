@@ -205,9 +205,8 @@ export function baseFrameCount(kind: PartKind): number {
     return 1;
 }
 
-/** 依品質階層縮減影格數；主形狀不消失（至少 MIN_FRAMES）。 */
-export function frameCountForTier(kind: PartKind, tier: number): number {
-    const base = baseFrameCount(kind);
+/** 依品質階層縮減影格數；主形狀不消失（至少 MIN_FRAMES）。連續圖的 base 傳該張清單的格數。 */
+export function frameCountForTier(kind: PartKind, tier: number, base: number = baseFrameCount(kind)): number {
     if (base <= 1) return 1;
     const ratios = VFX_PARTS.TIER_FRAME_RATIO;
     const ratio = ratios[Math.max(0, Math.min(ratios.length - 1, tier))];

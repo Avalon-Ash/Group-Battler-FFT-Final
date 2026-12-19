@@ -34,6 +34,8 @@ export const VFX_PARTS = {
     MIN_BAKE_SCALE_MUL: 0.1,
     /** 動畫零件的影格數（品質階層 0） */
     FRAMES: { flame: 8, bolt: 3, beam: 4, film: 24 } as const,
+    /** 身上狀態的循環連續圖每秒幾格（烘圖時定格數，tools/assets/vfx-film/bake.mjs 讀）；播放時再淡接 */
+    FILM_LOOP_FPS: 30,
     /** 各品質階層影格係數 [Tier 0..3]；主形狀永遠保留，只減少影格 */
     TIER_FRAME_RATIO: [1, 1, 0.5, 0.5] as const,
     MIN_FRAMES: 2,

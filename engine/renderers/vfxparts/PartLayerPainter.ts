@@ -18,7 +18,7 @@ import { ISO_SCALE_Y } from "../../../constants";
 import { VFX_PARTS } from "../../../data/vfx/parts/partConfig";
 import type { PartLayer } from "../../../data/vfx/parts/partLayer";
 import { HexGeometry } from "../../graphics/utils/HexGeometry";
-import { vfxPartStore, drawPart, partFrameAt, type PartSprite, type DrawPartOptions } from "./VFXPartStore";
+import { vfxPartStore, drawPart, drawPartLoop, partFrameAt, type PartSprite, type DrawPartOptions } from "./VFXPartStore";
 import type { PartSpec } from "./PartSpec";
 
 const TAU = Math.PI * 2;
@@ -55,8 +55,11 @@ export interface PartInstanceSink {
 /** 接上 Canvas 2D 的出口（每幀零配置：同一個物件換 ctx） */
 const CTX_SINK = {
     ctx: null as unknown as CanvasRenderingContext2D,
+    t: 0,
     part(sprite: PartSprite, x: number, y: number, opts: DrawPartOptions): void {
-        drawPart(this.ctx, sprite, x, y, opts);
+        // 連續圖相鄰兩格淡接；其他零件用 layoutPartLayer 選好的那一格
+        if (sprite.filmId) drawPartLoop(this.ctx, sprite, x, y, this.t, opts);
+        else drawPart(this.ctx, sprite, x, y, opts);
     },
 };
 
@@ -71,6 +74,7 @@ export function drawPartLayer(
     alphaMul: number = 1
 ): void {
     CTX_SINK.ctx = ctx;
+    CTX_SINK.t = t;
     layoutPartLayer(CTX_SINK, r, x, y, t, align, alphaMul);
 }
 
