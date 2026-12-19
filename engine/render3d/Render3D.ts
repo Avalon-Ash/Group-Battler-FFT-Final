@@ -483,6 +483,8 @@ export class Render3D {
         this.gateStartMs = startMs;
         this.gateRequired = manifest.length;
         this.preloadPromise = (async () => {
+            // 奧義和單位模型同時載，編譯疊在等模型的時間裡；載不到就播連續圖
+            const ults = this.liveUlts.preload();
             const settled = await settleWithTimeout(this.unitModels.preload(manifest), R3D_LOAD.GATE_TIMEOUT_MS);
             // 小物件的圖先好，暖機才編得到有貼圖的那支著色器
             // 圖集卡住也照常開門（小物件不畫，載好後 revision 變了再建）
@@ -490,6 +492,7 @@ export class Render3D {
             const coverAtlas = this.terrain.coverTexture();
             if (coverAtlas) this.uploadInLoadWindow(coverAtlas);
             if (engine) this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
+            await settleWithTimeout([ults], R3D_LOAD.GATE_TIMEOUT_MS);
             this.disposeWarmupMaterials = await warmupShaders({
                 scene: this.scene,
                 camera: this.camera,
@@ -614,7 +617,7 @@ export class Render3D {
         let tSync = tCapture;
         // 橋關掉時整段跳過：記錄端 capture、橋的 sync 與提交都不跑（不是只把那一層藏起來）
         if (this.bridgeEnabled) {
-            this.liveUlts.sync(pipeline.worldOps, engine.agents);
+            this.liveUlts.sync(pipeline.worldOps);
             const capture = this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame);
             if (timed) tBridge = performance.now();
             this.bridgeCropMarginPx = this.bridgeCropMarginBufferPx * (lW / renderer.camera.zoom) / this.bufferW;

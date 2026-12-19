@@ -1992,6 +1992,4 @@ export const R3D_LIVE_ULT = {
     /** 參考包的細節級別（0 最細～3）；觸控裝置降一級 */
     LOD: 0,
     LOD_CONSTRAINED: 1,
-    /** 離場單位的奧義最多留幾招不釋放 */
-    KEEP: 24,
 } as const;

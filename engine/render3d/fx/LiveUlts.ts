@@ -11,6 +11,7 @@
 // ║  [ARCH] 一顆粒子第一次出現時決定走即時或連續圖，播完前     ║
 // ║        不換；還沒編好、同時超過上限的走連續圖（handles 回   ║
 // ║        false，畫家橋照舊記錄）。                           ║
+// ║  [ARCH] 全部奧義在世界閘門開門前編好，開戰後不編譯。    ║
 // ║  [ARCH] 材質只寫顏色，不寫 HDR 緩衝的 alpha（那是特效權重，║
 // ║        FxToneMapping 讀）。畫序在橋與疊光扣除之後、單位    ║
 // ║        剪影之前。                                          ║
@@ -19,7 +20,6 @@
 import { AddEquation, AdditiveBlending, CustomBlending, Group, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, SrcAlphaFactor, Vector3, ZeroFactor, type Camera, type Object3D, type Scene, type ShaderMaterial } from 'three';
 import { R3D_LIVE_ULT } from '../../../constants/render3d';
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
-import type { Agent } from '../../../types';
 import type { Particle } from '../../presentation/vfx/state';
 import { partEnvelope, PartPainter } from '../../presentation/vfx/renderers/painters/PartPainter';
 import { RenderOpType } from '../../renderers/RenderList';
@@ -30,8 +30,8 @@ import type { Backend } from '../backend/Backend';
 import { WorldSpace } from '../WorldSpace';
 
 interface UltRecipe { cfg: object; from: number; hit: number; to: number; px: number; hidden: number[] }
-interface Slot { id: VFXFilmId; fx: EteruEffect; root: Group; fade: { value: number }; ready: boolean; owner: Particle | null; seen: number }
-interface Claim { slot: Slot | null; film: string; progress: number; seen: number }
+interface Slot { id: VFXFilmId; fx: EteruEffect; root: Group; fade: { value: number }; ready: boolean; owner: Particle | null }
+interface Claim { slot: Slot | null; film: VFXFilmId; seen: number }
 type Vendor = { createVFX: typeof import('./eteru-ults').createVFX; ults: Record<string, UltRecipe> };
 
 /** 命中前後各自線性對應到原特效的時間（和烘連續圖時取格的公式相同） */
@@ -91,8 +91,6 @@ export class LiveUlts {
     private readonly pos = new Vector3();
     private readonly constrained = isMemoryConstrainedDevice();
     private vendor: Vendor | null = null;
-    private loading = false;
-    private preparing = false;
     private tick = 0;
     private disposed = false;
 
@@ -109,17 +107,15 @@ export class LiveUlts {
         return { ready: ready.length, names: ready.map((s) => s.id), active: claims.filter((c) => c.slot).length, fallback: claims.filter((c) => !c.slot).length };
     }
 
-    public sync(ops: RenderOpsView, agents: readonly Agent[]): void {
+    public sync(ops: RenderOpsView): void {
         this.tick++;
-        this.prepareRoster(agents);
         for (let i = 0; i < ops.count; i++) {
             const op = ops.ops[i];
             const p = op.type === RenderOpType.VFX ? op.particle : null;
             const film = p?.part?.filmId;
             if (!p || !film || p.part!.film === undefined) continue;
             const progress = Math.max(0, Math.min(1, op.vProgress));
-            const claim = this.claim(p, film, progress);
-            claim.progress = progress;
+            const claim = this.claim(p, film);
             claim.seen = this.tick;
             if (!claim.slot) continue;
             // 地面線用含 sortBias 的前緣（和連續圖的直立面相同）：沿視線往鏡頭移，螢幕位置不變，外圈不會被旁邊的高地切掉
@@ -132,15 +128,15 @@ export class LiveUlts {
         }
     }
 
-    /** 粒子物件會重複使用：換了招或進度倒退到開頭就當成新的一顆 */
-    private claim(p: Particle, film: VFXFilmId, progress: number): Claim {
+    /** 粒子物件會重複使用：換了招就當成新的一顆（同一招接著用沒關係，畫面只由進度決定） */
+    private claim(p: Particle, film: VFXFilmId): Claim {
         let claim = this.claims.get(p);
         if (claim && claim.film === film) return claim;
         if (claim?.slot) this.release(claim.slot);
         const limit = this.constrained ? R3D_LIVE_ULT.MAX_ACTIVE_CONSTRAINED : R3D_LIVE_ULT.MAX_ACTIVE;
         const free = this.slots.filter((s) => s.owner).length < limit ? this.slots.find((s) => s.id === film && s.ready && !s.owner) ?? null : null;
         if (free) free.owner = p;
-        claim = { slot: free, film, progress, seen: this.tick };
+        claim = { slot: free, film, seen: this.tick };
         this.claims.set(p, claim);
         return claim;
     }
@@ -159,41 +155,28 @@ export class LiveUlts {
         slot.root.visible = false;
     }
 
-    /** 場上單位帶的奧義逐招建立並非同步編譯；離場且沒在播的釋放 */
-    private prepareRoster(agents: readonly Agent[]): void {
-        const wanted = new Set<string>();
-        for (const a of agents) for (const id of a.skillIds) if (id && id in VFX_FILMS) wanted.add(id);
-        if (wanted.size === 0) return;
-        if (!this.vendor) return this.load();
-        for (let i = this.slots.length - 1; i >= 0; i--) {
-            const s = this.slots[i];
-            if (s.ready && !s.owner && !wanted.has(s.id) && this.slots.length > R3D_LIVE_ULT.KEEP) {
-                this.drop(s);
-                this.slots.splice(i, 1);
-            }
+    /**
+     * 世界閘門開門前（Render3D.preload）：下載參考包，全部奧義一次平行編好。
+     * 單位是開門後才上場的，等名單出來再編就會在開戰後編譯（r3d:load-check 不准）。載不到就一直播連續圖。
+     */
+    public async preload(): Promise<void> {
+        try {
+            const [code, data] = await Promise.all([import('./eteru-ults'), import('./eteru-ults/ults.json')]);
+            this.vendor = { createVFX: code.createVFX, ults: data.default as unknown as Record<string, UltRecipe> };
+        } catch (e) {
+            console.error('[LiveUlts] 即時奧義載入失敗，改播連續圖', e);
+            return;
         }
-        if (this.preparing) return;
-        for (const id of wanted) {
-            if (id in this.vendor.ults && !this.slots.some((s) => s.id === id)) return void this.prepare(id as VFXFilmId);
-        }
-    }
-
-    private load(): void {
-        if (this.loading) return;
-        this.loading = true;
-        Promise.all([import('./eteru-ults'), import('./eteru-ults/ults.json')]).then(
-            ([code, data]) => { this.vendor = { createVFX: code.createVFX, ults: data.default as unknown as Record<string, UltRecipe> }; },
-            (e) => console.error('[LiveUlts] 即時奧義載入失敗，改播連續圖', e),
-        );
+        if (this.disposed) return;
+        await Promise.all(Object.keys(this.vendor.ults).map((id) => this.prepare(id as VFXFilmId)));
     }
 
     private async prepare(id: VFXFilmId): Promise<void> {
-        this.preparing = true;
         const recipe = this.vendor!.ults[id];
         const fx = this.vendor!.createVFX({ ...recipe.cfg, lod: this.constrained ? R3D_LIVE_ULT.LOD_CONSTRAINED : R3D_LIVE_ULT.LOD });
         const root = new Group();
         root.add(fx.group);
-        const slot: Slot = { id, fx, root, fade: { value: 1 }, ready: false, owner: null, seen: 0 };
+        const slot: Slot = { id, fx, root, fade: { value: 1 }, ready: false, owner: null };
         adapt(fx.group, recipe.hidden, slot.fade);
         this.slots.push(slot);
         try {
@@ -204,8 +187,6 @@ export class LiveUlts {
             slot.ready = true;
         } catch (e) {
             console.error(`[LiveUlts] ${id} 編譯失敗，改播連續圖`, e);
-        } finally {
-            this.preparing = false;
         }
     }
 
