@@ -42,7 +42,7 @@ export const HAZARD_VISUALS: Record<HazardType, HazardVisualDef> = {
         layers: [
             { spec: { kind: 'glow', radius: 40, ramp: 'ASH_FIRE' }, flat: true, alpha: 0.28, pulse: { amp: 0.06, hz: 1.2 } },
             { spec: { kind: 'rays', radius: 32, count: 7, ramp: 'ASH_FIRE', lengthJitter: 0.75, seed: 1 }, flat: true, alpha: 0.7 },
-            { spec: { kind: 'flame', height: 26, ramp: 'ASH_FIRE', jagged: true }, count: 3, orbitRadius: 14, rise: { height: 14, period: 1.1 }, alpha: 0.9, blend: 'source-over' },
+            { spec: { kind: 'flame', height: 38, ramp: 'ASH_FIRE', jagged: true }, count: 3, orbitRadius: 14, rise: { height: 14, period: 1.1 }, alpha: 0.9, blend: 'source-over' },
             { spec: { kind: 'glow', radius: 3, ramp: 'ASH_FIRE', hard: true }, count: 4, orbitRadius: 20, rise: { height: 46, period: 1.6 }, alpha: 0.9, decor: true },
         ],
         spawnVfx: 'FX_HIT_RED_MAGMA',
@@ -55,7 +55,6 @@ export const HAZARD_VISUALS: Record<HazardType, HazardVisualDef> = {
             { spec: { kind: 'smoke', radius: 16, color: 'MIASMA', roughness: 0.5, seed: 3 }, count: 2, orbitRadius: 12, rise: { height: 28, period: 2.4 }, alpha: 0.5, decor: true },
             { spec: { kind: 'glow', radius: 3, ramp: 'ASH_POISON', hard: true }, count: 3, orbitRadius: 18, rise: { height: 12, period: 1.3 }, alpha: 0.9, decor: true },
         ],
-        spawnVfx: 'FX_HIT_RED_FEL',
     },
     /** 冰封：冰藍地面光＋矮冰塊（實心稜柱）＋冰晶與閃光 */
     // 冰封格讀成冰面、不是發光地磚：地面光、冰塊、冰晶降亮度（vfx-relook S4；mb_u2 一次亮數十格）
@@ -83,7 +82,6 @@ export const HAZARD_VISUALS: Record<HazardType, HazardVisualDef> = {
             { spec: { kind: 'smoke', radius: 22, color: 'CHAR', roughness: 0, seed: 0 }, flat: true, alpha: 1 },
             { spec: { kind: 'glow', radius: 3, ramp: 'LION_VOID', hard: true }, count: 6, orbitRadius: 28, orbitSpeed: 3.2, lift: 6, alpha: 1, decor: true },
         ],
-        spawnVfx: 'FX_HIT_RED_SHADOW',
     },
     /** 一般場：灰色地面光＋淡淡的塵霧 */
     GENERIC: {

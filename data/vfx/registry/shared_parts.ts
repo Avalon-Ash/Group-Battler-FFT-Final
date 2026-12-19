@@ -52,13 +52,15 @@ export const SHARED_PART_VFX: Record<string, VFXAsset> = {
         ],
     },
 
-    // 治療：柔光一閃＋上飄光點（兩陣營同為綠色，治療的辨識度優先於陣營色）
+    // 治療：腳下竄起一層綠色光鞘包住身體＋上飄光點（兩陣營同為綠色，治療的辨識度優先於陣營色）
     'FX_HEAL_BURST': {
         id: 'FX_HEAL_BURST',
         emitters: [
+            part({ particleType: 'PART', part: { kind: 'pillar', width: 40, height: 64, ramp: 'STATUS_GREEN' }, count: 1, lifetime: 0.55, delay: 0, size: 40, groundAnchored: true,
+                partAnim: { scaleFrom: 0.45, scaleTo: 1, fadeIn: 0.08, fadeOut: 0.6, alpha: 0.75 } }),
             part({ particleType: 'PART', part: { kind: 'glow', radius: 30, ramp: 'STATUS_GREEN' }, count: 1, lifetime: 0.4, delay: 0, size: 30,
                 partAnim: { scaleFrom: 0.6, scaleTo: 1.2, fadeOut: 0.7, alpha: 0.8 } }),
-            part({ particleType: 'PART', part: { kind: 'glow', radius: 3, ramp: 'STATUS_GREEN', hard: true }, count: [6, 8], lifetime: [0.45, 0.7], delay: 0, size: 3,
+            part({ particleType: 'PART', part: { kind: 'glow', radius: 3, ramp: 'STATUS_GREEN', hard: true }, count: [8, 11], lifetime: [0.45, 0.8], delay: 0, size: 3,
                 shape: 'CIRCLE', shapeRadius: 16, speed: [10, 30], vz: [90, 160], drag: 0.06, partAnim: { fadeIn: 0.1, fadeOut: 0.6 } }),
         ],
     },
@@ -89,7 +91,7 @@ export const SHARED_PART_VFX: Record<string, VFXAsset> = {
         id: 'FX_HIT_SHIELD_SPARK',
         emitters: [
             flash('LION_ICE', 20, 0.14),
-            groundRing('LION_ICE', 24, 1.8, 0.32, { thickness: 4 }),
+            groundRing('LION_ICE', 24, 1.8, 0.32),
             debris('hex', 'LION_ICE', [6, 8], 5, [150, 250], [0.2, 0.32]),
         ],
     },

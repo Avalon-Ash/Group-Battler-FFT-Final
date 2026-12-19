@@ -61,7 +61,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'glow', radius: 48, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.35, delay: TB_U3_IMPACT, size: 48,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.3, fadeOut: 0.7 } }),
             // 命中主爆發：衝擊環（範圍 4；128 * 1.6 * 1.4 = 286.7px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 128, thickness: 12, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.6, delay: TB_U3_IMPACT, size: 128,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 128, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.6, delay: TB_U3_IMPACT, size: 128,
                 partAnim: { scaleFrom: 0.4, scaleTo: 1.6, fadeOut: 0.6 } }),
             // 盾片往外震飛
             part({ particleType: 'PART_DEBRIS', part: { kind: 'shard', size: 8, shape: 'hex', ramp: 'LION_HOLY' }, count: [8, 10], lifetime: [0.6, 0.8], delay: TB_U3_IMPACT, size: 8,
@@ -89,7 +89,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART_GROUND', part: { kind: 'rays', radius: 48, count: 7, ramp: 'LION_HOLY', lengthJitter: 0.6, seed: 5 }, count: 1, lifetime: 0.9, delay: HIT, size: 48,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1, fadeOut: 0.6 } }),
             // 命中主爆發：單體衝擊環（24 * 1.6 * 1.4 = 53.8px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 24, thickness: 12, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.5, delay: HIT, size: 24,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 24, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.5, delay: HIT, size: 24,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.6, fadeOut: 0.5 } }),
             // 大塊碎石
             part({ particleType: 'PART_DEBRIS', part: { kind: 'shard', size: 12, shape: 'rock', ramp: 'LION_PHYSICAL', seed: 2 }, count: 6, lifetime: [0.7, 0.9], delay: HIT, size: 12,
@@ -121,7 +121,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'bolt', length: 320, branches: 3, ramp: 'LION_LIGHTNING', seed: 4 }, count: 1, lifetime: 0.3, delay: WB_U1_IMPACT, size: 160, groundAnchored: true,
                 partAnim: { fadeOut: 0.5 } }),
             // 命中主爆發：衝擊環（範圍 3；96 * 1.6 * 1.4 = 215px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 96, thickness: 10, ramp: 'LION_LIGHTNING' }, count: 1, lifetime: 0.55, delay: WB_U1_IMPACT, size: 96,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 96, ramp: 'LION_LIGHTNING' }, count: 1, lifetime: 0.55, delay: WB_U1_IMPACT, size: 96,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.6, fadeOut: 0.6 } }),
             // 電火花沿地面四竄
             part({ particleType: 'PART', part: { kind: 'spark', length: 18, ramp: 'LION_LIGHTNING' }, count: 12, lifetime: [0.3, 0.5], delay: [WB_U1_IMPACT, WB_U1_IMPACT + 0.1], size: 18,
@@ -147,7 +147,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART_GROUND', part: { kind: 'slashArc', radius: 112, arcDeg: 300, thickness: 18, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.35, delay: HIT, size: 112, vRotation: 14,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.5, fadeOut: 0.5 } }),
             // 命中主爆發：衝擊環（範圍 4；120 * 1.5 * 1.4 = 252px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 120, thickness: 10, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.6, delay: HIT, size: 120,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 120, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.6, delay: HIT, size: 120,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.5, fadeOut: 0.6 } }),
             // 光點上浮（餘韻）
             part({ particleType: 'PART', part: { kind: 'glow', radius: 6, ramp: 'LION_HOLY', hard: true }, count: 12, lifetime: [0.6, 0.9], delay: [HIT + 0.1, HIT + 0.4], size: 6,
@@ -169,7 +169,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'pillar', width: 40, height: 224, ramp: 'LION_HOLY' }, count: 3, lifetime: 0.5, delay: [HIT, HIT + 0.24], size: 40, groundAnchored: true,
                 shape: 'CIRCLE', shapeRadius: 80, partAnim: { scaleFrom: 1.2, scaleTo: 0.85, fadeIn: 0.05, fadeOut: 0.6 } }),
             // 命中主爆發：衝擊環（範圍 4；128 * 1.6 * 1.4 = 286.7px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 128, thickness: 10, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.6, delay: HIT, size: 128,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 128, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.6, delay: HIT, size: 128,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.6, fadeOut: 0.6 } }),
             part({ particleType: 'PART', part: { kind: 'glow', radius: 40, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.35, delay: HIT, size: 40,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.2, fadeOut: 0.7 } }),
@@ -193,7 +193,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'glow', radius: 40, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.35, delay: HIT, size: 40,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.3, fadeOut: 0.7 } }),
             // 命中主爆發：衝擊環（範圍 3；96 * 1.6 * 1.4 = 215px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 96, thickness: 12, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.6, delay: HIT, size: 96,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 96, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.6, delay: HIT, size: 96,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.6, fadeOut: 0.6 } }),
             part({ particleType: 'PART', part: { kind: 'glow', radius: 8, ramp: 'LION_HOLY', hard: true }, count: [10, 12], lifetime: [0.7, 1.0], delay: [HIT + 0.1, HIT + 0.35], size: 8,
                 shape: 'CIRCLE', shapeRadius: 100, speed: [5, 20], vz: [40, 90], drag: 0.02, partAnim: { fadeIn: 0.15, fadeOut: 0.5 } }),
@@ -217,7 +217,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'prism', radius: 12, height: 36, ramp: 'LION_ICE', style: 'solid' }, count: 5, lifetime: 0.8, delay: [RB_U1_IMPACT + 0.03, RB_U1_IMPACT + 0.12], size: 12, groundAnchored: true,
                 shape: 'RING', shapeRadius: 40, partAnim: { scaleFrom: 0.2, scaleTo: 1, fadeOut: 0.35 } }),
             // 命中主爆發：單體冰環（32 * 1.5 * 1.4 = 67.2px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 32, thickness: 8, ramp: 'LION_ICE' }, count: 1, lifetime: 0.5, delay: RB_U1_IMPACT, size: 32,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 32, ramp: 'LION_ICE' }, count: 1, lifetime: 0.5, delay: RB_U1_IMPACT, size: 32,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.5, fadeOut: 0.6 } }),
             part({ particleType: 'PART_DEBRIS', part: { kind: 'shard', size: 6, shape: 'crystal', ramp: 'LION_ICE' }, count: 8, lifetime: [0.5, 0.7], delay: RB_U1_IMPACT, size: 6,
                 shape: 'BURST_DIR', speed: [120, 260], vz: [200, 360], gravity: 1800, vRotation: [-8, 8], partAnim: { fadeOut: 0.4 } }),
@@ -246,7 +246,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'pillar', width: 12, height: 256, ramp: 'LION_LIGHTNING' }, count: 1, lifetime: 0.7, delay: RB_U3_IMPACT, size: 12, groundAnchored: true,
                 partAnim: { scaleFrom: 1, scaleTo: 0.6, fadeOut: 0.6 } }),
             // 命中主爆發：單體環（32 * 1.5 * 1.4 = 67.2px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 32, thickness: 8, ramp: 'LION_LIGHTNING' }, count: 1, lifetime: 0.5, delay: RB_U3_IMPACT, size: 32,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 32, ramp: 'LION_LIGHTNING' }, count: 1, lifetime: 0.5, delay: RB_U3_IMPACT, size: 32,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.5, fadeOut: 0.6 } }),
             part({ particleType: 'PART_DEBRIS', part: { kind: 'shard', size: 6, shape: 'hex', ramp: 'LION_LIGHTNING' }, count: 6, lifetime: [0.5, 0.7], delay: RB_U3_IMPACT, size: 6,
                 shape: 'BURST_DIR', speed: [150, 300], vz: [150, 300], gravity: 2000, vRotation: [-8, 8], partAnim: { fadeOut: 0.4 } }),
@@ -275,7 +275,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'glow', radius: 96, ramp: 'LION_ARCANE' }, count: 1, lifetime: 0.4, delay: HIT, size: 96, groundAnchored: true,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.2, fadeOut: 0.7, alpha: 0.5, rise: [{ at: 0, z: 100 }] } }),
             // 坍縮（最後一段命中後）：奇點消失時放出擴張衝擊環（C7；64 * 1.3 * 1.4 = 116.5px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 64, thickness: 8, ramp: 'LION_ARCANE' }, count: 1, lifetime: MB_U1.COLLAPSE_LIFE, delay: MB_U1_COLLAPSE, size: 64,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 64, ramp: 'LION_ARCANE' }, count: 1, lifetime: MB_U1.COLLAPSE_LIFE, delay: MB_U1_COLLAPSE, size: 64,
                 partAnim: { scaleFrom: 0.2, scaleTo: 1.3, fadeOut: 0.6 } }),
         ],
     },
@@ -285,7 +285,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
     'FX_ULT_BLUE_BLACKHOLE_PULSE': {
         id: 'FX_ULT_BLUE_BLACKHOLE_PULSE',
         emitters: [
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 120, thickness: 10, ramp: 'LION_VOID' }, count: 1, lifetime: 0.35, delay: 0, size: 120,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 120, ramp: 'LION_VOID' }, count: 1, lifetime: 0.35, delay: 0, size: 120,
                 partAnim: { scaleFrom: 1.2, scaleTo: 0.25, ease: 'in', fadeOut: 0.3 } }),
             part({ particleType: 'PART_GROUND', part: { kind: 'spiral', radius: 80, arms: 4, turns: 1, thickness: 12, ramp: 'LION_VOID' }, count: 1, lifetime: 0.4, delay: 0, size: 80, vRotation: -5,
                 partAnim: { scaleFrom: 1.1, scaleTo: 0.3, ease: 'linear', fadeIn: 0.1, fadeOut: 0.3 } }),
@@ -311,7 +311,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'prism', radius: 64, height: 48, ramp: 'LION_ICE', style: 'glass' }, count: 1, lifetime: 0.9, delay: HIT, size: 64, groundAnchored: true,
                 partAnim: { scaleFrom: 1.3, scaleTo: 1, fadeIn: 0.05, fadeOut: 0.35 } }),
             // 命中主爆發：冰環（範圍 4；128 * 1.5 * 1.4 = 268.8px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 128, thickness: 10, ramp: 'LION_ICE' }, count: 1, lifetime: 0.5, delay: HIT, size: 128,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 128, ramp: 'LION_ICE' }, count: 1, lifetime: 0.5, delay: HIT, size: 128,
                 partAnim: { scaleFrom: 0.4, scaleTo: 1.5, fadeOut: 0.6 } }),
             part({ particleType: 'PART_DEBRIS', part: { kind: 'shard', size: 8, shape: 'crystal', ramp: 'LION_ICE' }, count: 8, lifetime: [0.5, 0.7], delay: HIT, size: 8,
                 shape: 'BURST_DIR', speed: [150, 300], vz: [180, 360], gravity: 1800, vRotation: [-8, 8], partAnim: { fadeOut: 0.4 } }),
@@ -377,7 +377,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'prism', radius: 22, height: 40, ramp: 'LION_ARCANE', style: 'glass' }, count: 6, lifetime: 1.0, delay: [0.3, 1.0], size: 22, groundAnchored: true,
                 shape: 'RING', shapeRadius: 90, partAnim: { scaleFrom: 0.2, scaleTo: 1, fadeIn: 0.1, fadeOut: 0.3 } }),
             // 生效主爆發：城牆輪廓合攏（靜止的六角環）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 100, thickness: 8, ramp: 'LION_ARCANE' }, count: 1, lifetime: 0.6, delay: HIT, size: 100,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 100, ramp: 'LION_ARCANE' }, count: 1, lifetime: 0.6, delay: HIT, size: 100,
                 partAnim: { fadeOut: 0.6 } }),
             part({ particleType: 'PART', part: { kind: 'glow', radius: 48, ramp: 'LION_ARCANE' }, count: 1, lifetime: 0.4, delay: HIT, size: 48,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.2, fadeOut: 0.7 } }),
@@ -404,7 +404,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'pillar', width: 16, height: 120, ramp: 'LION_ARCANE' }, count: 6, lifetime: 0.8, delay: HIT, size: 16, groundAnchored: true,
                 shape: 'RING', shapeRadius: 100, partAnim: { scaleFrom: 1.3, scaleTo: 1, fadeIn: 0.05, fadeOut: 0.4 } }),
             // 命中主爆發：衝擊環（範圍 4；128 * 1.6 * 1.4 = 286.7px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 128, thickness: 10, ramp: 'LION_ARCANE' }, count: 1, lifetime: 0.7, delay: HIT, size: 128,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 128, ramp: 'LION_ARCANE' }, count: 1, lifetime: 0.7, delay: HIT, size: 128,
                 partAnim: { scaleFrom: 0.4, scaleTo: 1.6, fadeOut: 0.5 } }),
             part({ particleType: 'PART', part: { kind: 'glow', radius: 40, ramp: 'LION_ARCANE' }, count: 1, lifetime: 0.4, delay: HIT, size: 40,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.2, fadeOut: 0.7 } }),
@@ -427,7 +427,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 128, emblem: 'sun', ramp: 'LION_HOLY' }, count: 1, lifetime: 1.0, delay: HIT, size: 128,
                 partAnim: { fadeOut: 0.4, alpha: 0.9 } }),
             // 生效主爆發：外環往內一縮（140 * 1.25 * 1.4 = 245px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 140, thickness: 6, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.5, delay: HIT, size: 140,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 140, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.5, delay: HIT, size: 140,
                 partAnim: { scaleFrom: 1.25, scaleTo: 1, fadeOut: 0.6 } }),
             // 懸浮碎片：慢慢浮起、被阻力減速到幾乎定格（vz > 0）
             part({ particleType: 'PART', part: { kind: 'shard', size: 8, shape: 'hex', ramp: 'LION_HOLY' }, count: 12, lifetime: [1.4, 1.8], delay: [0.3, 1.0], size: 8,

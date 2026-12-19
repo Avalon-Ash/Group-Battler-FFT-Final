@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { STATUS_PARTS, STATUS_PART_KEYS, STATUS_PART_ORDER, STATUS_PART_RENDER, STATUS_STRIP_ORDER } from '../data/vfx/status_parts';
 import { STATUS_VISUALS } from '../data/vfx/status_visuals';
 import { VFX_RAMPS } from '../data/vfx/parts/vfxPalette';
-import { createVFXPartStore } from '../engine/renderers/vfxparts/VFXPartStore';
+import { createVFXPartStore, partBakersReady } from '../engine/renderers/vfxparts/VFXPartStore';
 import { isStatusActive, statusFraction } from '../engine/renderers/status/StatusActivity';
 import { Agent } from '../engine/core/Agent';
 import { Team, AIState } from '../types';
@@ -12,6 +12,7 @@ import type { MapConfig } from '../engine/utils';
 const fakeCtx = () => new Proxy({ globalAlpha: 1, globalCompositeOperation: 'source-over' } as Record<string, unknown>, {
     get(t, prop: string) {
         if (prop in t) return t[prop];
+        if (prop === 'createImageData') return (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
         if (prop.startsWith('create')) return () => ({ addColorStop: () => {} });
         return () => undefined;
     },
@@ -20,6 +21,8 @@ const fakeCtx = () => new Proxy({ globalAlpha: 1, globalCompositeOperation: 'sou
 const store = createVFXPartStore((w, h) => ({ canvas: { width: w, height: h } as HTMLCanvasElement, ctx: fakeCtx() }), () => 0);
 
 const MAP: MapConfig = { w: 10, h: 10, offsetX: 0, offsetY: 0, layout: 'FLAT' };
+
+await partBakersReady;
 
 describe('STATUS_PARTS table', () => {
     it('covers every STATUS_VISUALS key (and nothing else)', () => {

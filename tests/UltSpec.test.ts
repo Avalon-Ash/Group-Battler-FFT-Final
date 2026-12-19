@@ -17,6 +17,9 @@ import type { Skill, MapConfig } from '../types';
 import type { VFXAsset, EmitterConfig } from '../types/VFXSchema';
 import type { PartSpec } from '../engine/renderers/vfxparts/PartSpec';
 
+/** 擴張的環：格框 ring 或衝擊波 wave（2026-12-19 起奧義的擴張環改用 wave，規則不變） */
+const isRing = (kind: string | undefined): boolean => kind === 'ring' || kind === 'wave';
+
 export type RuleCode = 'C1' | 'C2' | 'C3' | 'C4' | 'C5' | 'C6' | 'C7' | 'C8';
 
 export const ALL_RULES: readonly RuleCode[] = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8'];
@@ -90,13 +93,13 @@ export function evaluateUlt(id: string): UltEvalResult {
 
     // C2: 命中對齊 — 主爆發 (半徑最大的 glow 或 ring 發射器) 落在 hitAt ± 0.08 s
     const glowRingEmitters = recipeAsset.emitters.filter(
-        (e) => e.part && (e.part.kind === 'glow' || e.part.kind === 'ring'),
+        (e) => e.part && (e.part.kind === 'glow' || isRing(e.part.kind)),
     );
     let mainBurst: EmitterConfig | null = null;
     let maxGlowRingRadius = -1;
     for (const em of glowRingEmitters) {
         const part = em.part as PartSpec | undefined;
-        const partRadius = part && (part.kind === 'glow' || part.kind === 'ring') ? part.radius : undefined;
+        const partRadius = part && (part.kind === 'glow' || part.kind === 'ring' || part.kind === 'wave') ? part.radius : undefined;
         const r = partRadius ?? maxOf(em.size, 0);
         if (r > maxGlowRingRadius) {
             maxGlowRingRadius = r;
@@ -209,13 +212,13 @@ export function evaluateUlt(id: string): UltEvalResult {
     const mainBurstIsExpandingGroundRing =
         mainBurst !== null &&
         mainBurst.particleType === 'PART_GROUND' &&
-        mainBurst.part?.kind === 'ring' &&
+        isRing(mainBurst.part?.kind) &&
         (mainBurst.partAnim?.scaleTo ?? 1) > (mainBurst.partAnim?.scaleFrom ?? 1);
 
     const hasExpandingGroundRing = recipeAsset.emitters.some(
         (e) =>
             e.particleType === 'PART_GROUND' &&
-            e.part?.kind === 'ring' &&
+            isRing(e.part?.kind) &&
             (e.partAnim?.scaleTo ?? 1) > (e.partAnim?.scaleFrom ?? 1),
     );
 

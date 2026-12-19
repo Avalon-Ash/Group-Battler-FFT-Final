@@ -1,6 +1,6 @@
 import { VFXAsset } from "../../../types/VFXSchema";
 import { part } from "./ult_parts";
-import { flash, groundRing, spray, debris, puff } from "./basic_parts";
+import { groundCrack, flash, groundRing, spray, debris, puff } from "./basic_parts";
 
 // ==========================================
 // 主動技特效（零件版，V2b）
@@ -61,7 +61,7 @@ export const ACTIVE_PART_VFX: Record<string, VFXAsset> = {
     'FX_ACTIVE_BLUE_HOLY_MEND': {
         id: 'FX_ACTIVE_BLUE_HOLY_MEND',
         emitters: [
-            part({ particleType: 'PART', part: { kind: 'pillar', width: 20, height: 24, ramp: 'LION_LIGHTNING' }, count: 1, lifetime: 0.55, delay: 0, size: 20, groundAnchored: true,
+            part({ particleType: 'PART', part: { kind: 'pillar', width: 36, height: 60, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.55, delay: 0, size: 36, groundAnchored: true,
                 partAnim: { scaleFrom: 0.2, scaleTo: 1, fadeIn: 0.05, fadeOut: 0.5 } }),
             groundRing('LION_HOLY', 26, 1.0, 0.4),
         ],
@@ -77,7 +77,7 @@ export const ACTIVE_PART_VFX: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'rays', radius: 64, count: 12, ramp: 'LION_HOLY', lengthJitter: 0.5 }, count: 1, lifetime: 0.35, delay: 0.08, size: 64,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.3, fadeOut: 0.6, rotation: 0.2 } }),
             groundRing('LION_HOLY', 64, 2.0, 0.5, { delay: 0.08 }),
-            groundRing('LION_HOLY', 64, 1.3, 0.4, { delay: 0.18, thickness: 6 }),
+            groundRing('LION_HOLY', 64, 1.3, 0.4, { delay: 0.18 }),
         ],
     },
 
@@ -101,8 +101,8 @@ export const ACTIVE_PART_VFX: Record<string, VFXAsset> = {
                 partAnim: { scaleFrom: 0.7, scaleTo: 1, fadeIn: 0.15, fadeOut: 0.5 } }),
             flash('LION_ARCANE', 56, 0.3, 0.1),
             groundRing('LION_ARCANE', 64, 1.8, 0.5, { delay: 0.1 }),
-            groundRing('LION_ARCANE', 64, 1.4, 0.45, { delay: 0.2, thickness: 6 }),
-            groundRing('LION_ARCANE', 64, 1.0, 0.4, { delay: 0.3, thickness: 4 }),
+            groundRing('LION_ARCANE', 64, 1.4, 0.45, { delay: 0.2 }),
+            groundRing('LION_ARCANE', 64, 1.0, 0.4, { delay: 0.3 }),
             spray('LION_ARCANE', [4, 5], [60, 140], [0.35, 0.5], 4, 0.1),
         ],
     },
@@ -132,7 +132,7 @@ export const ACTIVE_PART_VFX: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 64, emblem: 'invTriangle', ramp: 'ASH_VOID' }, count: 1, lifetime: 0.8, delay: 0, size: 64,
                 partAnim: { scaleFrom: 1.2, scaleTo: 1, fadeIn: 0.1, fadeOut: 0.45 } }),
-            groundRing('ASH_VOID', 64, 2.0, 0.5, { rough: 1, seed: 1, thickness: 12, delay: 0.08 }),
+            groundRing('ASH_VOID', 64, 2.0, 0.5, { rough: 1, seed: 1, delay: 0.08 }),
             flash('ASH_VOID', 48, 0.25, 0.08),
             puff('CHAR', 36, [3, 4], [0.5, 0.7], 0.75, 0.1),
         ],
@@ -143,8 +143,8 @@ export const ACTIVE_PART_VFX: Record<string, VFXAsset> = {
         id: 'FX_ACTIVE_RED_WAR_STOMP',
         emitters: [
             flash('ASH_PHYSICAL', 56, 0.2),
-            groundRing('ASH_PHYSICAL', 64, 2.0, 0.5, { rough: 1, seed: 1, thickness: 14 }),
-            groundRing('ASH_PHYSICAL', 64, 1.2, 0.4, { rough: 1, seed: 2, thickness: 8, delay: 0.08 }),
+            groundCrack('ASH_FIRE', 112, 1, { seed: 1 }),
+            groundRing('ASH_FIRE', 64, 2.0, 0.5, { rough: 1, seed: 1 }),
             debris('rock', 'ASH_PHYSICAL', [6, 8], 10, [200, 380], [0.5, 0.7]),
             puff('DUST', 40, [3, 4], [0.5, 0.7], 0.6, 0.05),
         ],
@@ -159,7 +159,7 @@ export const ACTIVE_PART_VFX: Record<string, VFXAsset> = {
             flash('ASH_BLOOD', 48, 0.3),
             part({ particleType: 'PART_DEBRIS', part: { kind: 'droplet', size: 6, ramp: 'ASH_BLOOD' }, count: [5, 6], lifetime: [0.5, 0.7], delay: [0, 0.12], size: 6,
                 shape: 'CIRCLE', shapeRadius: 24, speed: [10, 40], vz: [220, 360], gravity: 1500, partAnim: { fadeOut: 0.3 } }),
-            groundRing('ASH_BLOOD', 44, 1.5, 0.4, { rough: 1, seed: 3, thickness: 8 }),
+            groundRing('ASH_BLOOD', 44, 1.5, 0.4, { rough: 1, seed: 3 }),
         ],
     },
 
@@ -172,7 +172,7 @@ export const ACTIVE_PART_VFX: Record<string, VFXAsset> = {
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.1, fadeOut: 0.5 } }),
             part({ particleType: 'PART', part: { kind: 'flame', height: 64, ramp: 'ASH_FIRE', jagged: true }, count: [4, 5], lifetime: [0.5, 0.7], delay: [0.05, 0.2], size: 32, groundAnchored: true,
                 shape: 'CIRCLE', shapeRadius: 48, partAnim: { scaleFrom: 0.4, scaleTo: 1, fadeOut: 0.5 } }),
-            groundRing('ASH_FIRE', 64, 1.9, 0.5, { rough: 1, seed: 1, thickness: 12 }),
+            groundRing('ASH_FIRE', 64, 1.9, 0.5, { rough: 1, seed: 1 }),
             debris('rock', 'ASH_PHYSICAL', [4, 5], 8, [180, 340], [0.5, 0.7]),
             puff('ASH', 36, [2, 3], [0.6, 0.8], 0.7, 0.15),
         ],
@@ -183,7 +183,7 @@ export const ACTIVE_PART_VFX: Record<string, VFXAsset> = {
         id: 'FX_ACTIVE_RED_FEL_SPLASH',
         emitters: [
             flash('ASH_POISON', 48, 0.3),
-            groundRing('ASH_POISON', 52, 1.7, 0.5, { rough: 1, seed: 1, thickness: 10 }),
+            groundRing('ASH_POISON', 52, 1.7, 0.5, { rough: 1, seed: 1 }),
             puff('MIASMA', 34, [3, 4], [0.6, 0.85], 0.65, 0.02),
             part({ particleType: 'PART_DEBRIS', part: { kind: 'droplet', size: 6, ramp: 'ASH_POISON' }, count: [4, 6], lifetime: [0.4, 0.6], delay: 0.02, size: 6,
                 shape: 'BURST_DIR', speed: [80, 180], gravity: 1500, partAnim: { fadeOut: 0.3 } }),
