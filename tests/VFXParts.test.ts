@@ -294,7 +294,8 @@ describe('film part', () => {
     it('每張連續圖都有檔案，格數＝影格基準，命中前後（循環圖是一圈）的長度為正', () => {
         for (const [id, f] of Object.entries(VFX_FILMS)) {
             expect(existsSync(`public/assets/vfx/${id}.webp`), id).toBe(true);
-            expect(f.frames, id).toBe(VFX_PARTS.FRAMES.film);
+            const loop = filmLoop(id as VFXFilmId);
+            expect(f.frames, id).toBe(loop ? Math.round(loop * VFX_PARTS.FILM_LOOP_FPS) : VFX_PARTS.FRAMES.film);
             expect(Math.min(filmLoop(id as VFXFilmId) || Math.min(f.pre, f.post), f.opacity), id).toBeGreaterThan(0);
         }
     });

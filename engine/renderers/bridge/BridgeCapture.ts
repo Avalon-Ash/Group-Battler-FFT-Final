@@ -57,6 +57,7 @@ import {
 } from './HazardEmit';
 import { GridOverlays } from '../grid/GridOverlays';
 import { R3D_WARNING_LOOK } from '../../../constants/render3d';
+import type { Particle } from '../../presentation/vfx/state';
 import type { EventLightCandidates } from './EventLightCandidates';
 
 /** 這一段不屬於任何單位（flush 的 floorDrawY） */
@@ -73,6 +74,7 @@ export class BridgeCapture {
     private readonly hazardEmitter = new HazardEmitter();
     private hazardMode: HazardDirectModeKind = HazardDirectMode.ON;
     private obstacleSkip: ((type: string) => boolean) | null = null;
+    private particleSkip: ((p: Particle) => boolean) | null = null;
     /** CHECK 模式下直出那一份的暫存 frame（和記錄畫布那份比對，用完即丟） */
     private hazardScratch: BridgeFrame | null = null;
 
@@ -88,6 +90,11 @@ export class BridgeCapture {
     /** 哪些障礙物種類不記錄（新渲染器改用模型畫的那幾種，ObstacleLayer.handles）；null＝全部照舊記錄精靈 */
     public setObstacleSkip(skip: ((type: string) => boolean) | null): void {
         this.obstacleSkip = skip;
+    }
+
+    /** 哪些粒子不記錄（新渲染器即時運算的奧義，LiveUlts.handles）；null＝全部記錄 */
+    public setParticleSkip(skip: ((p: Particle) => boolean) | null): void {
+        this.particleSkip = skip;
     }
 
     public getHazardMode(): HazardDirectModeKind {
@@ -182,7 +189,7 @@ export class BridgeCapture {
                     units.drawAura(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), op.agent, op.tx, op.ty, op.time, layout, null);
                     this.flush(rec, rec.end(), out, frame ? frame.drawY : op.ty, BridgeSegment.AURA, groundY, op.y + op.sortBias);
                 } else if (type === RenderOpType.VFX) {
-                    if (!op.particle) continue;
+                    if (!op.particle || this.particleSkip?.(op.particle)) continue;
                     const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                     RenderDispatcher.dispatch(ctx, op, layout, t, units);
                     this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.VFX, op.y - op.ty, op.y + op.sortBias);

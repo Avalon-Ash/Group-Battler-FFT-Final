@@ -24,7 +24,7 @@
 import { ISO_SCALE_Y } from '../../../constants';
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
-import { decodeFilm, drawFilmFrame, filmLoop } from './FilmSheets';
+import { decodeFilm, filmReplaced, drawFilmFrame, filmLoop } from './FilmSheets';
 import { createCanvas } from '../../graphics/CanvasUtils';
 import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
 import { type PartSpec, type PartKind, type PartLight, normalizePartSpec, partKey, partBounds, partBlend, partBakeScale, partLight, frameCountForTier, baseFrameCount, emblemCounterRotation } from './PartSpec';
@@ -48,6 +48,8 @@ export interface PartSprite {
     footReach?: number;
     /** 播一次的連續圖（奧義；循環的狀態連續圖沒有這個值，照 fps 循環）：影格依粒子壽命播一次、相鄰兩格淡接；值＝畫面的平均不透明度（淡接時兩格的權重要用） */
     film?: number;
+    /** 連續圖是哪一張（3D 管線用它換成即時特效，LiveUlts） */
+    filmId?: VFXFilmId;
     /** 仿光效零件的光（PartSpec.partLight）；null＝一律貼圖 */
     light: PartLight | null;
     /** 建議播放速率：影格數因品質階層減少時同步降低，循環週期不變 */
@@ -242,7 +244,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
             if (bakeScaleMul !== 1) bakedScales.set(canvas, bakeScaleMul);
             frames.push(canvas);
         }
-        if (waiting) decodeFilm(n.film, (sheet) => filmReady(n.film, sheet));
+        if (waiting && !filmReplaced(n.film)) decodeFilm(n.film, (sheet) => filmReady(n.film, sheet));
         const loop = n.kind === 'film' ? filmLoop(n.film) : 0;
         const fps = loop ? frameCount / loop : basePartFps(n.kind) * (frameCount / baseFrameCount(n.kind));
         const entry: CacheEntry = { sprite: null as unknown as PartSprite, frames, bytes: waiting ? BYTES_PER_PIXEL : m.bytes };
@@ -254,7 +256,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
             },
             width: m.b.width, height: m.b.height, anchorX: m.b.anchorX, anchorY: m.b.anchorY,
             blend: partBlend(n), footReach: n.kind === 'dome' ? n.radius * ISO_SCALE_Y : n.kind === 'film' ? m.b.height - m.b.anchorY : undefined,
-            film: n.kind === 'film' && !loop ? VFX_FILMS[n.film].opacity : undefined, light: partLight(n), fps, bytes: m.bytes, key,
+            film: n.kind === 'film' && !loop ? VFX_FILMS[n.film].opacity : undefined, filmId: n.kind === 'film' ? n.film : undefined, light: partLight(n), fps, bytes: m.bytes, key,
         };
         entry.sprite = sprite;
         return entry;
@@ -262,7 +264,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
 
     function resolveEntry(n: PartSpec, groundRotation: number): CacheEntry {
         const tier = Math.max(0, Math.min(VFX_PARTS.MAX_BYTES_BY_TIER.length - 1, getTier()));
-        const frameCount = frameCountForTier(n.kind, tier);
+        const frameCount = frameCountForTier(n.kind, tier, n.kind === 'film' ? VFX_FILMS[n.film].frames : undefined);
         const limitTier = constrained ? Math.max(tier, VFX_PARTS.CONSTRAINED_MIN_LIMIT_TIER) : tier;
         const emblemRotation = emblemCounterRotation(n, groundRotation);
         const key = emblemRotation === 0 ? partKey(n, frameCount) : `${partKey(n, frameCount)}|emblemRot=${emblemRotation.toFixed(4)}`;
@@ -330,6 +332,37 @@ export function partFrameAt(sprite: PartSprite, seconds: number, fps: number = s
     const n = sprite.frames.length;
     if (n <= 1 || fps <= 0) return 0;
     return ((Math.floor(seconds * fps) % n) + n) % n;
+}
+
+/**
+ * 淡接兩格連續圖：先畫第 i 格、再把第 j 格疊上去。權重照平均不透明度算，疊完的不透明度和單獨一格相同，
+ * 淡接途中不會忽明忽暗。opts 的 frame、alpha 會被改寫，畫完還原 alpha。
+ */
+export function drawFramePair(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, i: number, j: number, f: number, opts: DrawPartOptions): void {
+    const alpha = opts.alpha ?? 1;
+    const opacity = sprite.filmId ? VFX_FILMS[sprite.filmId].opacity : 0;
+    opts.frame = i;
+    opts.alpha = alpha * (1 - f) / (1 - f * opacity);
+    drawPart(ctx, sprite, x, y, opts);
+    if (f > 0) {
+        opts.frame = j;
+        opts.alpha = alpha * f;
+        drawPart(ctx, sprite, x, y, opts);
+    }
+    opts.alpha = alpha;
+}
+
+/** 循環播放的零件：連續圖相鄰兩格淡接（最後一格接回第一格），其他零件照 partFrameAt 選一格 */
+export function drawPartLoop(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, seconds: number, opts: DrawPartOptions): void {
+    const n = sprite.frames.length;
+    if (!sprite.filmId || n <= 1) {
+        opts.frame = partFrameAt(sprite, seconds);
+        drawPart(ctx, sprite, x, y, opts);
+        return;
+    }
+    const pos = (((seconds * sprite.fps) % n) + n) % n;
+    const i = Math.floor(pos) % n;
+    drawFramePair(ctx, sprite, x, y, i, (i + 1) % n, pos - Math.floor(pos), opts);
 }
 
 /**

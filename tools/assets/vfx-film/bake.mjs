@@ -1,6 +1,7 @@
 /**
  * 把參考包的現成特效離線算成奧義連續圖（零件 kind 'film'）。
  *   node tools/assets/vfx-film/bake.mjs [奧義 id,…]        不寫 id＝全部
+ *   node tools/assets/vfx-film/bake.mjs --live             只重算即時播放的清單（engine/render3d/fx/eteru-ults/ults.json），不重烘圖
  * 需要：本機參考包（ETERU_DIR，預設 C:/Git/_refs/sunnev-eteru-threejs-vfx，含 node_modules）、Edge。
  * 產出：public/assets/vfx/<id>.webp（影格排成一張）、data/vfx/parts/filmManifest.ts、
  *       tools/ui-e2e/out/films/<id>.png（審圖用的連續格，不進版控）。
@@ -18,11 +19,13 @@ import { FILMS } from './recipes.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const ETERU = process.env.ETERU_DIR ?? 'C:/Git/_refs/sunnev-eteru-threejs-vfx';
 const THREE_DIR = join(ETERU, 'node_modules/three');
-const OUT = join(ROOT, 'public/assets/vfx'), REVIEW = join(ROOT, 'tools/ui-e2e/out/films'), MANIFEST = join(ROOT, 'data/vfx/parts/filmManifest.ts');
+const OUT = join(ROOT, 'public/assets/vfx'), REVIEW = join(ROOT, 'tools/ui-e2e/out/films'), MANIFEST = join(ROOT, 'data/vfx/parts/filmManifest.ts'), LIVE = join(ROOT, 'engine/render3d/fx/eteru-ults/ults.json');
 const ISO_SCALE_Y = 0.5; // constants/geometry.ts
-const FRAMES = 24 /* VFX_PARTS.FRAMES.film */, MAX_SIDE = 288, MARGIN = 0.02;
+const framesOf = (r) => r.loop ? Math.round(r.loop * 30 /* VFX_PARTS.FILM_LOOP_FPS */) : 24 /* VFX_PARTS.FRAMES.film */;
+const MAX_SIDE = 288, MARGIN = 0.02;
 
-const want = process.argv[2]?.split(',') ?? Object.keys(FILMS);
+const liveOnly = process.argv[2] === '--live', isUlt = (id) => !id.startsWith('st_');
+const want = liveOnly ? Object.keys(FILMS).filter(isUlt) : process.argv[2]?.split(',') ?? Object.keys(FILMS);
 const from = (p) => import(pathToFileURL(join(ETERU, p)).href);
 const { effects } = await from('src/catalog/collection.js');
 const NEUTRAL = { style: 'cinematic', wind: 0, gusts: 0, direction: 0, girth: 1, stretch: 1, volume: 1, parallax: 1, density: 1, scale: 1, rate: 1, turbulence: 1, height: 0, main: true };
@@ -45,7 +48,7 @@ page.setDefaultTimeout(180000);
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
 
 /** 在頁面裡算一個特效的全部影格；回傳外框（特效單位）與一張影格排好的 PNG */
-async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN }) {
+async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN, liveOnly }) {
     const T = await import('three'), E = await import('/eteru.mjs');
     const renderer = window.__r ??= new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -79,7 +82,7 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN }) {
         for (let i = 0; i < N; i++) { fx.update((r.from + (r.to - r.from) * i / (N - 1)) * fx.duration); const px = read(0, camera(iso, 0, 2, VIEW, VIEW), PROBE, PROBE); let n = 0; for (let o = 0; o < px.length; o += 4) n += px[o] + px[o + 1] + px[o + 2]; sums.push(n); }
         const top = Math.max(...sums); r.hit = r.from + (r.to - r.from) * sums.findIndex((n) => n >= top * 0.9) / (N - 1);
     }
-    const hidden = [];
+    const hidden = [], order = []; fx.group.traverse((m) => order.push(m));
     if (!r.ground) {
         // 貼地網格：水平側視時幾乎沒有像素高過地面
         const meshes = []; fx.group.traverse((m) => { if (m.isMesh || m.isPoints || m.isLine) meshes.push(m); });
@@ -95,7 +98,7 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN }) {
             });
             meshes.forEach((m, k) => { m.visible = vis[k]; });
         }
-        for (const [m, [high, all]] of lit) if (all > 0 && high < all * 0.03) { m.layers.set(31); hidden.push(m.name || '-'); }
+        for (const [m, [high, all]] of lit) if (all > 0 && high < all * 0.03) { m.layers.set(31); hidden.push(order.indexOf(m)); }
     }
     // 外框：每格去掉最外側零星的亮度（CROP_TAIL）後取聯集，免得幾顆飛散的光點把主體擠小
     const CROP_TAIL = r.tail ?? 0.004; let x0 = PROBE, x1 = 0, y0 = PROBE, y1 = 0;
@@ -110,6 +113,7 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN }) {
     // 左右對稱取框，錨點固定在中線
     const half = Math.min(r.half ?? Infinity, Math.max(Math.abs(u(x0)), Math.abs(u(x1))) + m), lo = u(y0) + 2 - m, hi = Math.min(r.top ?? Infinity, u(y1) + 2 + m);
     const W = half * 2, H = hi - lo, k = (r.px ?? MAX_SIDE) / Math.max(W, H), fw = Math.round(W * k), fh = Math.round(H * k);
+    if (liveOnly) { const dur = fx.duration; fx.dispose?.(); return { W, hidden, dur, hit: r.hit }; }
     const cols = Math.ceil(Math.sqrt(FRAMES * fh / fw)), rows = Math.ceil(FRAMES / cols);
     const sheet = document.createElement('canvas'); sheet.width = cols * fw; sheet.height = rows * fh; const g = sheet.getContext('2d');
     const SS = 2, cam = camera(iso, 0, (lo + hi) / 2, W, H), cell = document.createElement('canvas'); cell.width = fw * SS; cell.height = fh * SS; const cg = cell.getContext('2d');
@@ -118,7 +122,7 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN }) {
         const body = new T.Mesh(new T.CapsuleGeometry(rad, Math.max(0.01, tall - 2 * rad), 6, 16), new T.MeshBasicMaterial({ colorWrite: false }));
         body.position.y = tall / 2; body.renderOrder = -1000; scene.add(body);
     }
-    const FADE = r.loop ? FRAMES / 4 : 0; // 循環：尾巴多算幾格，和開頭幾格交叉淡接，接縫看不出來
+    const FADE = r.loop ? Math.round(FRAMES / 4) : 0; // 循環：尾巴多算幾格，和開頭幾格交叉淡接，接縫看不出來
     for (let i = 0; i < FRAMES + FADE; i++) {
         fx.update(at(i));
         const b = read(0x000000, cam, fw * SS, fh * SS), w = read(0xffffff, cam, fw * SS, fh * SS), img = cg.createImageData(fw * SS, fh * SS), d = img.data;
@@ -144,22 +148,29 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN }) {
 }
 
 mkdirSync(OUT, { recursive: true }); mkdirSync(REVIEW, { recursive: true });
+const live = existsSync(LIVE) ? JSON.parse(readFileSync(LIVE, 'utf8')) : {};
 const manifest = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8').match(/= (\{[\s\S]*\}) as const/)[1]) : {};
 for (const id of want) {
     const r = { body: 15, tall: 70, ...FILMS[id] }, base = effects.find((e) => e.id === r.fx);
     const cfg = { ...NEUTRAL, ...base, seed: r.fx, repeat: false, loop: false, ...(r.colors ? { colors: r.colors } : {}), ...r.opts };
-    const f = await page.evaluate(film, { cfg, r, isoScaleY: ISO_SCALE_Y, FRAMES, MAX_SIDE, MARGIN });
+    const f = await page.evaluate(film, { cfg, r, isoScaleY: ISO_SCALE_Y, FRAMES: framesOf(r), MAX_SIDE, MARGIN, liveOnly });
+    // 3D 即時播放同一個特效要的參數：時間用秒（from→hit 播 pre 秒、hit→to 播 post 秒）、一個特效單位幾個世界像素、要藏的貼地網格（走訪序號）
+    if (isUlt(id)) live[id] = { cfg, from: r.from * f.dur, hit: f.hit * f.dur, to: r.to * f.dur, px: r.size / f.W, hidden: f.hidden };
+    if (liveOnly) { console.log(id, `#${r.fx} ${base.kind}`, '藏掉貼地', f.hidden.length); continue; }
     const png = Buffer.from(f.png.split(',')[1], 'base64');
     const webp = await sharp(png).webp({ quality: 62, alphaQuality: 70, effort: 6 }).toBuffer();
     writeFileSync(join(OUT, `${id}.webp`), webp);
     const round = (v) => Math.round(v * 10) / 10, px = r.size / f.W;
     // 世界像素外框；錨點＝特效的地面中心
-    manifest[id] = { width: round(r.size), height: round(f.H * px), anchorY: round((f.H + f.lo) * px), frames: FRAMES, cols: f.cols, fw: f.fw, fh: f.fh, opacity: Math.round(f.opacity * 100) / 100, pre: r.pre ?? 0, post: r.post ?? 0, ...(r.loop ? { loop: r.loop } : {}) };
+    manifest[id] = { width: round(r.size), height: round(f.H * px), anchorY: round((f.H + f.lo) * px), frames: framesOf(r), cols: f.cols, fw: f.fw, fh: f.fh, opacity: Math.round(f.opacity * 100) / 100, pre: r.pre ?? 0, post: r.post ?? 0, ...(r.loop ? { loop: r.loop } : {}) };
     const meta = await sharp(png).metadata();
     await sharp({ create: { width: meta.width, height: meta.height, channels: 3, background: '#4a5a3c' } }).composite([{ input: png }]).png().toFile(join(REVIEW, `${id}.png`));
     console.log(id, `#${r.fx} ${base.short}`, `${f.fw}x${f.fh}`, `${(webp.length / 1024).toFixed(0)} kB`, '爆點', f.hit?.toFixed(2) ?? '循環', `${f.dur.toFixed(1)}s`, '藏掉貼地', f.hidden.length);
 }
 for (const k of Object.keys(manifest)) if (!FILMS[k]) { delete manifest[k]; rmSync(join(OUT, `${k}.webp`), { force: true }); }
+for (const k of Object.keys(live)) if (!FILMS[k]) delete live[k];
+writeFileSync(LIVE, `{\n${Object.entries(live).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `"${k}": ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
+if (liveOnly) { await browser.close(); server.close(); process.exit(0); }
 const lines = Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `    "${k}": ${JSON.stringify(v)}`);
 writeFileSync(MANIFEST, `/**
  * 奧義連續圖的清單（零件 kind 'film'）。由 tools/assets/vfx-film/bake.mjs 產生，不手改；配方在同資料夾的 recipes.mjs。

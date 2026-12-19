@@ -58,6 +58,7 @@ import { getDisplayOptions, onDisplayOptionsChange } from '../settings/DisplayOp
 import { R3D_BRIDGE, R3D_LOAD, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex } from '../../types';
+import { LiveUlts } from './fx/LiveUlts';
 import type { Agent, GameEngine } from '../game';
 import { createRawCanvas, releaseAllCanvases } from '../graphics/CanvasUtils';
 import type { Camera, GameRenderer } from '../renderer';
@@ -240,6 +241,7 @@ export class Render3D {
     private readonly units: UnitLayer;
     private readonly unitBatches = new UnitBatches();
     private readonly trails = new UnitTrail();
+    private readonly liveUlts: LiveUlts;
     private readonly bridgeCapture: BridgeCapture;
     /** 要不要量每幀各段耗時：預設關（正式版不多叫 performance.now），resetTiming（量測開始）時才開 */
     private timingEnabled = false;
@@ -389,6 +391,7 @@ export class Render3D {
         this.biomeLook = new BiomeLook({
             scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend, obstacles: this.bridge, backdrop: this.backdrop,
         });
+        this.liveUlts = new LiveUlts(this.scene, this.camera, this.backend, this.ledger, typeof location === 'undefined' ? '' : location.search);
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
         this.scene.add(this.lighting.group, this.terrain.group, this.obstacleModels.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
@@ -396,6 +399,7 @@ export class Render3D {
         this.scene.onBeforeRender = () => this.unitBatches.sync(this.units);
         this.bridgeCapture.setHazardMode(readHazardDirectMode(search));
         this.bridgeCapture.setObstacleSkip(this.obstacleModels.handles);
+        this.bridgeCapture.setParticleSkip(this.liveUlts.handles);
         this.terrain.setRockCells(this.obstacleModels.footColorAt);
         if (typeof window !== 'undefined') {
             window.addEventListener('pagehide', this.handlePageHide);
@@ -447,6 +451,7 @@ export class Render3D {
         this.terrain.dispose();
         this.obstacleModels.dispose();
         this.trails.dispose();
+        this.liveUlts.dispose();
         this.units.dispose();
         this.unitBatches.dispose();
         this.unitModels.dispose();
@@ -478,6 +483,8 @@ export class Render3D {
         this.gateStartMs = startMs;
         this.gateRequired = manifest.length;
         this.preloadPromise = (async () => {
+            // 奧義和單位模型同時載，編譯疊在等模型的時間裡；載不到就播連續圖
+            const ults = this.liveUlts.preload();
             const settled = await settleWithTimeout(this.unitModels.preload(manifest), R3D_LOAD.GATE_TIMEOUT_MS);
             // 小物件的圖先好，暖機才編得到有貼圖的那支著色器
             // 圖集卡住也照常開門（小物件不畫，載好後 revision 變了再建）
@@ -485,6 +492,7 @@ export class Render3D {
             const coverAtlas = this.terrain.coverTexture();
             if (coverAtlas) this.uploadInLoadWindow(coverAtlas);
             if (engine) this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
+            await settleWithTimeout([ults], R3D_LOAD.GATE_TIMEOUT_MS);
             this.disposeWarmupMaterials = await warmupShaders({
                 scene: this.scene,
                 camera: this.camera,
@@ -609,6 +617,7 @@ export class Render3D {
         let tSync = tCapture;
         // 橋關掉時整段跳過：記錄端 capture、橋的 sync 與提交都不跑（不是只把那一層藏起來）
         if (this.bridgeEnabled) {
+            this.liveUlts.sync(pipeline.worldOps);
             const capture = this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame);
             if (timed) tBridge = performance.now();
             this.bridgeCropMarginPx = this.bridgeCropMarginBufferPx * (lW / renderer.camera.zoom) / this.bufferW;
@@ -737,6 +746,7 @@ export class Render3D {
                     scorch: this.terrain.scorchInfo(),
                     obstacleModels: this.obstacleModels.info(),
                     units: { ...this.units.info(), batched: this.unitBatches.count, failed: this.unitModels.failed },
+                    liveUlts: this.liveUlts.stats(),
                     bridge: { ...this.bridge.info(), ...this.bridgeTextures.stats() },
                     hazardDirect: { mode: this.bridgeCapture.getHazardMode(), check: { ...this.bridgeCapture.hazardCheck } },
                 };

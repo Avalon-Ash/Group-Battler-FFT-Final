@@ -14,6 +14,8 @@ describe('deterministic hash ownership', () => {
         const offenders: string[] = [];
         for (const file of files) {
             if (file.startsWith('engine/math/')) continue;
+            // 第三方打包檔（build-live.mjs 原樣產生），不是我們的雜湊；只豁免這一個目錄
+            if (file.startsWith('engine/render3d/fx/eteru-ults/')) continue;
             readFileSync(file, 'utf8').split(/\r?\n/).forEach((line, i) => {
                 for (const match of line.matchAll(/\b(?:0x[\da-f]+|\d+)\b/gi)) {
                     if (signatures.has(Number(match[0]))) offenders.push(`${file}:${i + 1}: ${match[0]}`);
