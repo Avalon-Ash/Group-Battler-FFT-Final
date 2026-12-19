@@ -625,11 +625,10 @@ const SCORCH_FLOOR = /* glsl */ `
 diffuseColor.rgb *= r3dScorchK;
 `;
 
-/** 單位腳前的光池與特效光池：乘底色加進出射光（法線用螢幕導數求，翻成朝鏡頭） */
+/** 單位腳前的光池與特效光池：乘底色加進出射光（法線取幾何的面法線；格線材質的 normal 會往上拉，所以讀 vNormal） */
 const UNIT_POOLS = /* glsl */ `
 if (uPoolCount > 0 || uFxCount > 0) {
-    vec3 r3dPoolN = normalize(cross(dFdx(vR3dPos), dFdy(vR3dPos)));
-    if (dot(r3dPoolN, cameraPosition - vR3dPos) < 0.0) r3dPoolN = -r3dPoolN;
+    vec3 r3dPoolN = transformNormalByInverseViewMatrix(normalize(vNormal), viewMatrix);
     outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vR3dPos, r3dPoolN) + r3dFxPools(vR3dPos, r3dPoolN)) * vR3dMeta.w;
 }
 {
