@@ -6,7 +6,7 @@
 ## 0. 下一棒從這裡開始
 
 - **PLAY 體檢與修正（12-19，已上線）**：血量 ×2、主角倒下解除慢動作、暫停或觀戰可離開、六首音樂署名、鏡頭在放逐與高地時都跟住主角；直向手機縮放下限改 0.7。數字、看圖結果與沒測的在 [體檢報告 §7](plans/playtest-audit-2026-12-18.md)。使用者 12-19：這個 repo 是引擎，PLAY 只驗證可控視角；試玩與看畫面由主席自己做，不列成等使用者。
-- **手機橫向往上偏 16 px（12-19，分支 `test/play-landscape-flake`）**：首頁與選角畫面可能被捲上去又不會回來，因為 App 外框的 `overflow-hidden` 仍能被程式捲動；改 `overflow-clip`，e2e 加了「外框不能捲」的檢查。同一包也修好 PLAY 手機 e2e 的偶發紅，兩個都是測試取點的問題：敵人跳在半空仍點腳底、點貼著格界（鏡頭停下後還會走約 0.1 px）。橫向 24 次從 9 次有紅降到 0。真手機沒驗。
+- **手機橫向往上偏 16 px（12-19，已上線 GitHub Pages）**：首頁與選角畫面可能被捲上去又不會回來，因為 App 外框的 `overflow-hidden` 仍能被程式捲動；改 `overflow-clip`，e2e 加了「外框不能捲」的檢查。同一包也修好 PLAY 手機 e2e 的偶發紅，兩個都是測試取點的問題：敵人跳在半空仍點腳底、點貼著格界（鏡頭停下後還會走約 0.1 px）。橫向 24 次從 9 次有紅降到 0。真手機沒驗。
 - **飄字修正（12-19）**：同一個單位的補血併成一個累加的數字；持續傷害與再生改顯示每一拍實際的量（以前看起來是兩倍）；回魔標 `MP`、藍色。2.5D、3D、展示模式共用，理由在 [小決定](DECISIONS.md)。補血字在短時間挨很多下時會換欄 40 px 避開傷害字（80 場模擬約占累加次數 2.8%），是刻意保留的。
 - **戰鬥音換新包（12-18，主席挑、使用者授權不必先問）**：命中、重擊改 Kenney Impact Sounds 的拳擊打擊；火、冰、治療改 lentikula 的法術命中；地面衝擊改 Druid 的 Earth。檔名沿用（`hit_light_1` 等），只改內容與 gain；響度目標：輕擊 -17、重擊 -15、魔法 -20、地面 -19（最響 150 ms RMS dBFS，含 gain）。法術音去頭靜音、裁到 1.6 s 淡出。原始包在 `C:\Git\_asset_staging\audio_sfx\`。同日第二批：揮空改 Still North 的刀劍揮動、弓改長弓與反曲弓放箭（都從多次錄音切單發）、死亡分男女：男聲 HaelDB 的悶哼，女聲是 CC0 女聲包的受傷喊聲（新 cue `DEATH_FEMALE`，依 `resolveBodyType` 判斷，和渲染同一套後備）；這批 gain 對齊舊檔響度。其餘（詠唱、出場、崩塌、震動、暈眩、介面）仍是舊音。使用者聽了不好會再說。
 - **音效試換 SFX Kit 後退回（12-17）**：16 個音換成 SFX Kit 上線後，使用者說試聽卡片那時沒聽、每題都全選，結果很難聽，整包退回舊音（`b411fc1a` 的反向提交）；素材帳的 id、來源 SHA-256 兩欄留著。使用者 12-18 定：SFX Kit 只用在介面音，見待辦。試聽頁與產生腳本在 `tools/ui-e2e/out/sfx-audition/`（不進版控）。
@@ -15,11 +15,11 @@
 - **島外小浮島的樹（12-17，已上線）**：每個地形 6 個小浮島種主地標樹的減面版（每棵約 2 千三角形），低功耗內顯 u40 比 `main` 約 −3%（雜訊內）；手機實機沒量。見 [treegen-eval §6](plans/treegen-eval.md)。
 - **12-16 上線**：PLAY 手感線全部各包與嚴格空值檢查（[ADR 0057](adr/0057-strict-null-checks.md)）。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
-- **啟動前要等的下載少了約 48 kB（12-19）**：圖示從 `vendor-ui` 拆成 `vendor-icons`，radix、tanstack 不再擋啟動；gzip 389.4 → 341.7 kB，總量上限跟著收緊到 352.0 kB（`tools/check-bundle-budget.mjs`）。那一包仍會在開場後由隱藏的播放列帶進來；試過第一次顯示才掛播放列，它會從左上角滑到定位（`useDraggable` 從 0,0 起算），已退回。主程式檔自己的上限是 264.7 kB：12-19 把只有 2.5D 會畫的遠景背景（`background.ts`）改成 2.5D 啟動時才載，264.4 → 260.9 kB（分支 `perf/entry-diet`）。還要空間時，下一個候選是 2.5D 的地塊繪製（`grid/TerrainRenderer.ts`，3D 幾乎沒執行到），但有五個檔引用它，要先拆開。
+- **啟動前要等的下載少了約 48 kB（12-19）**：圖示從 `vendor-ui` 拆成 `vendor-icons`，radix、tanstack 不再擋啟動；gzip 389.4 → 341.7 kB，總量上限跟著收緊到 352.0 kB（`tools/check-bundle-budget.mjs`）。那一包仍會在開場後由隱藏的播放列帶進來；試過第一次顯示才掛播放列，它會從左上角滑到定位（`useDraggable` 從 0,0 起算），已退回。主程式檔自己的上限是 264.7 kB：12-19 把只有 2.5D 會畫的遠景背景（`background.ts`）改成 2.5D 啟動時才載，264.4 → 260.9 kB（已上線 GitHub Pages）。還要空間時，下一個候選是 2.5D 的地塊繪製（`grid/TerrainRenderer.ts`，3D 幾乎沒執行到），但有五個檔引用它，要先拆開。
 
 ## 1. 現況
 
-- **部署**：Cloud Run `tactical-os-00040-7zs`（12-19，PLAY 修正、飄字修正、啟動少等 48 kB），`https://tactical-os-450392589080.asia-east1.run.app`；GitHub Pages 同一版。預設 3D，`?r3d=0` 看 2.5D，`?r3d=0&align25=0` 看 2.5D 舊外觀。Cloud Run 只在使用者要求時部署。
+- **部署**：Cloud Run `tactical-os-00040-7zs`（12-19，PLAY 修正、飄字修正、啟動少等 48 kB），`https://tactical-os-450392589080.asia-east1.run.app`；GitHub Pages 比它新一包（手機橫向偏移修正、主程式檔少 3.5 kB）。預設 3D，`?r3d=0` 看 2.5D，`?r3d=0&align25=0` 看 2.5D 舊外觀。Cloud Run 只在使用者要求時部署。
 - **雙管線**：3D 預設，2.5D 長期保留並對齊（[ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)）。沙漠岩柱在 3D 與 2.5D 顏色不同是已知狀態（使用者 12-15 定 2.5D 先不換）。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`。最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名的本機分支停在第三版（`5453b4a7`）。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別，因為嚴格空值檢查已開。
 - **未提交變更**：`.codex/config.toml` 多了 `threejs-devtools` 的 MCP 設定、少了兩行註解，不是本線改的，別收進提交。
@@ -50,7 +50,7 @@
 
 ## 2. 等使用者回答
 
-- **Eteru 特效庫要換哪幾招**：試接的對照板與建議在 [eteru-eval](plans/eteru-eval.md)（分支 `docs/eteru-trial`，只有文件與圖，沒動遊戲程式）。建議先換劍刃風暴。
+- **Eteru 特效庫要換哪幾招**：試接的對照板與建議在 [eteru-eval](plans/eteru-eval.md)（只有文件與圖，沒動遊戲程式）。建議先換劍刃風暴。
 
 知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣（血量也變了），而且不跳「舊規則」提示；存過 Quick Cast 的瀏覽器照舊值。
 
