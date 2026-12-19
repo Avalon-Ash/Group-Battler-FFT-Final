@@ -55,7 +55,7 @@ function App() {
 
   return (
     <EngineProvider engine={engineRef.current}>
-    <div data-hud={hideHUD ? 'off' : 'on'} className="h-dvh w-screen bg-surface-base text-fg-secondary overflow-hidden font-sans flex flex-col relative select-none">
+    <div data-hud={hideHUD ? 'off' : 'on'} className="h-dvh w-screen bg-surface-base text-fg-secondary overflow-hidden overflow-clip font-sans flex flex-col relative select-none">
       <FactionWarning show={state.showFactionWarning} />
       {state.replayNotice && (
         <Suspense fallback={null}>

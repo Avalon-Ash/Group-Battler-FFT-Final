@@ -1856,10 +1856,13 @@ const K3_PAN_MARGIN = 80;
  * 加觸控容差再多留這麼多（螢幕 px），鏡頭還有微小收斂也不會翻面
  */
 const K3_PICK_SLACK_PX = 6;
-/** 點敵人時點在腳下往上這麼多（世界 px，乘上鏡頭縮放）：腳下那一點在身體框的下緣，差一點就落到上一格的空地 */
-const K3_FOE_BODY_LIFT = 12;
-/** 腳下往上依序試這幾倍的 K3_FOE_BODY_LIFT，取第一個經身體框命中確認是這個敵人的點 */
-const K3_FOE_LIFT_STEPS = [1, 2, 3, 4];
+/**
+ * 點地面用的點離格界至少這麼多（px）：判定鏡頭停下後它還會再走約 0.05～0.13 px（12-19 量），貼著格界的點會換格；
+ * 遊戲照放開當下的格子下令，那是對的
+ */
+const K3_HEX_EDGE_PX = 1;
+/** 點敵人時依序試身體框由下往上的這幾個位置（比例），取第一個經身體框命中確認是這個敵人的點 */
+const K3_FOE_BODY_STEPS = [0.5, 0.3, 0.7];
 /**
  * 暫停後鏡頭還會緩動一陣子：等到相鄰兩次取樣之間，畫面上最遠的點（離中心 CAMERA_SETTLE_REACH_PX）移動小於
  * CAMERA_SETTLE_EPS_PX 才取目標（最多等 CAMERA_SETTLE_MAX_MS）。鏡頭朝目標指數緩動，每 100 ms 走剩下距離的約三成：
@@ -1887,28 +1890,38 @@ const playScreenTargets = async (page) => {
     return { ...(await playScreenTargetsNow(page)), settled };
 };
 /**
- * 檢查需要的目標（need＝'foe' 要點的敵人、'behind' 己方身體蓋住的地面）畫面裡沒有時，先把鏡頭對到合適的單位再取一次：
- * foe 對到離其他單位最遠的敵人，behind 對到主角（手機可視範圍小、敵人擠在一起或主角在畫面邊緣時會沒有；
- * 測的是點擊與拖放，不是鏡頭；CAMERA_SNAP 是既有指令；暫停中導播不改鏡頭目標，對好就停在那裡）。
+ * 檢查需要的目標（need＝'foe' 要點的敵人、'behind' 己方身體蓋住的地面）畫面裡沒有時，把鏡頭依序對到合適的單位再取：
+ * foe 由離其他單位最遠的敵人開始，behind 由主角開始、再換隊友（手機可視範圍小，第一個對到的可能被擋住或背後沒有空地）。
+ * 測的是點擊與拖放，不是鏡頭；CAMERA_SNAP 是既有指令；暫停中導播不改鏡頭目標，對好就停在那裡。
  */
 const playTargetsFor = async (page, need) => {
-    const t = await playScreenTargets(page);
+    let t = await playScreenTargets(page);
     if (t[need]) return t;
-    await page.evaluate((need) => {
+    const spots = await page.evaluate((need) => {
         const e = window.__TACTICAL_ENGINE__;
         const hero = e.agents.find((a) => a.id === e.matchFlow.playHeroId);
-        const living = e.agents.filter((a) => a.hp > 0);
-        const gap = (a) => Math.min(...living.filter((o) => o !== a).map((o) => Math.hypot(o.px - a.px, o.py - a.py)));
-        const unit = need === 'behind' ? hero : living.filter((a) => hero && a.side !== hero.side).sort((a, b) => gap(b) - gap(a))[0];
-        if (!unit) return;
-        const th = e.map?.getTerrainHeight ? e.map.getTerrainHeight(unit.q, unit.r) : 0;
-        // PLAY 的安全框把鏡頭夾在主角附近，對不到遠處的單位；暫停中導播不會再送框，這裡先拿掉（框由 CameraSafeFrame.test 驗）
-        e.renderer.camera.setSafeFrame(null);
-        e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: unit.px, y: unit.py - th });
+        const frames = e.renderer.unit.pickFrames.list.filter((f) => f.visible && !f.isCorpse && f.agent.hp > 0);
+        const gap = (f) => Math.min(...frames.filter((o) => o !== f).map((o) => Math.hypot(o.footX - f.footX, o.floorY - f.floorY)));
+        const own = frames.filter((f) => hero && f.agent.side === hero.side).sort((a, b) => (b.agent === hero) - (a.agent === hero));
+        const foes = frames.filter((f) => hero && f.agent.side !== hero.side).sort((a, b) => gap(b) - gap(a));
+        // 敵人對身體中央（半空中的也看得到），己方對腳下
+        return need === 'behind'
+            ? own.map((f) => ({ x: f.footX, y: f.floorY }))
+            : foes.map((f) => ({ x: f.footX, y: (f.floorY - (f.agent.physics.z || 0) + f.hudAnchorY) / 2 }));
     }, need);
-    return playScreenTargets(page);
+    for (const at of spots) {
+        await page.evaluate((at) => {
+            const e = window.__TACTICAL_ENGINE__;
+            // PLAY 的安全框把鏡頭夾在主角附近，對不到遠處的單位；暫停中導播不會再送框，這裡先拿掉（框由 CameraSafeFrame.test 驗）
+            e.renderer.camera.setSafeFrame(null);
+            e.bus.emit('UI_COMMAND', { type: 'CAMERA_SNAP', x: at.x, y: at.y });
+        }, at);
+        t = await playScreenTargets(page);
+        if (t[need]) break;
+    }
+    return t;
 };
-const playScreenTargetsNow = (page) => page.evaluate(async ({ panMargin, pickSlack, foeLift, foeLiftSteps }) => {
+const playScreenTargetsNow = (page) => page.evaluate(async ({ panMargin, pickSlack, hexEdge, foeBodySteps }) => {
     const { GAME_INPUT_PARAM } = await import('/constants.ts');
     const e = window.__TACTICAL_ENGINE__;
     const hero = e.agents.find((a) => a.id === e.matchFlow.playHeroId);
@@ -1919,10 +1932,12 @@ const playScreenTargetsNow = (page) => page.evaluate(async ({ panMargin, pickSla
     const cam = e.renderer.camera;
     // ground＝沒有任何單位會被點到的空地；behind＝格子是空地、但點落在己方身體框本體裡（被主角或隊友擋住的地面）
     let ground = null, behind = null;
+    const hexAt = (x, y) => e.renderer.getHexAtScreenPoint(x, y, rect.width, rect.height, cam, e);
+    const nearEdge = (x, y, h) => [[hexEdge, 0], [-hexEdge, 0], [0, hexEdge], [0, -hexEdge]].some(([dx, dy]) => { const n = hexAt(x + dx, y + dy); return n?.q !== h.q || n?.r !== h.r; });
     for (let y = 100; y < bottom && !(ground && behind); y += 15) {
         for (let x = 60; x < rect.width - 60 && !(ground && behind); x += 15) {
-            const h = e.renderer.getHexAtScreenPoint(x, y, rect.width, rect.height, cam, e);
-            if (!h || document.elementFromPoint(rect.left + x, rect.top + y) !== canvas || !e.map.isValid(h.q, h.r) || e.map.hasObstacle(h.q, h.r)) continue;
+            const h = hexAt(x, y);
+            if (!h || nearEdge(x, y, h) || document.elementFromPoint(rect.left + x, rect.top + y) !== canvas || !e.map.isValid(h.q, h.r) || e.map.hasObstacle(h.q, h.r)) continue;
             if (e.agents.some((a) => a.hp > 0 && a.q === h.q && a.r === h.r)) continue;
             const wx = (x - rect.width / 2) / cam.zoom + cam.x, wy = (y - rect.height / 2) / cam.zoom + cam.y;
             const near = e.renderer.unit.pickAgent(wx, wy, (GAME_INPUT_PARAM.PICK_PAD_TOUCH_PX + pickSlack) / cam.zoom);
@@ -1931,35 +1946,35 @@ const playScreenTargetsNow = (page) => page.evaluate(async ({ panMargin, pickSla
             else if (hero && near.side === hero.side && e.renderer.unit.pickAgent(wx, wy, 0)?.side === hero.side) behind ??= point;
         }
     }
-    const screenOf = (a) => {
-        const th = e.map?.getTerrainHeight ? e.map.getTerrainHeight(a.q, a.r) : 0;
-        return { id: a.id, side: a.side, x: rect.left + (a.px - cam.x) * cam.zoom + rect.width / 2, y: rect.top + (a.py - th - cam.y) * cam.zoom + rect.height / 2 };
-    };
-    const living = e.agents.filter((a) => a.hp > 0).map(screenOf);
-    // 點下去的那一點要經產品自己的身體框命中（UnitPick，讀這一幀的 UnitFrame）確認是這個敵人：
-    // 腳點用 px／py 與邏輯格高度估的，和畫出來的身體框不一定對得上：浮空的單位 physics.z 約 43（框底比估的腳點高 40～45 世界 px），
-    // 走在高低差上的腳下高度和邏輯格差到 12（11-28 量，WORKLOG §2 DX）。不加容差點得到它，加上觸控容差也還是它（不會被前面的人蓋住）
-    const pickedAt = (p, lift) => {
-        const x = p.x, y = p.y - lift * cam.zoom;
-        const wx = (x - rect.left - rect.width / 2) / cam.zoom + cam.x, wy = (y - rect.top - rect.height / 2) / cam.zoom + cam.y;
-        const exact = e.renderer.unit.pickAgent(wx, wy, 0)?.id;
-        const padded = e.renderer.unit.pickAgent(wx, wy, (GAME_INPUT_PARAM.PICK_PAD_TOUCH_PX + pickSlack) / cam.zoom)?.id;
-        return exact === p.id && padded === p.id && document.elementFromPoint(x, y) === canvas ? { id: p.id, x, y } : null;
+    // 單位的位置讀產品這一幀的身體框（UnitFrame，和 UnitPick 同一套算法）：跳在半空的單位身體離腳下的格子可以超過 100 世界 px，
+    // 用 px／py 估會點到空的地方（12-19 查出的偶發紅）。沒畫出來的單位點不到，不列入
+    const living = e.renderer.unit.pickFrames.list.filter((f) => f.visible && !f.isCorpse && f.agent.hp > 0).map((f) => {
+        const a = f.agent, foot = f.floorY - (a.physics.z || 0) + f.transition, head = f.hudAnchorY + f.transition;
+        return { id: a.id, side: a.side, z: a.physics.z || 0, x: rect.left + (f.footX - cam.x) * cam.zoom + rect.width / 2, y: rect.top + (foot - cam.y) * cam.zoom + rect.height / 2, h: (foot - head) * cam.zoom };
+    });
+    const pickAt = (x, y, pad) => e.renderer.unit.pickAgent((x - rect.left - rect.width / 2) / cam.zoom + cam.x, (y - rect.top - rect.height / 2) / cam.zoom + cam.y, pad)?.id;
+    const padded = (GAME_INPUT_PARAM.PICK_PAD_TOUCH_PX + pickSlack) / cam.zoom;
+    // 不加容差點得到這個敵人，加上觸控容差也還是它（不會被前面的人蓋住），而且點在畫布上、HUD 之上
+    const pickedAt = (p, k) => {
+        const x = p.x, y = p.y - p.h * k;
+        if (x < rect.left + 40 || x > rect.right - 40 || y < rect.top + 100 || y > rect.top + bottom) return null;
+        return pickAt(x, y, 0) === p.id && pickAt(x, y, padded) === p.id && document.elementFromPoint(x, y) === canvas ? { id: p.id, x, y } : null;
     };
     let foe = null;
     const nearest = (p) => Math.min(...living.filter((q) => q.id !== p.id).map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
     const foes = living.filter((o) => hero && o.side !== hero.side);
     // 離別人最遠的先試；擠在一起的敵人也可以，只要身體框命中確認點得到它（被前面的人蓋住的點 pickedAt 會退回 null）
-    for (const p of foes
-        .filter((o) => o.x > rect.left + 40 && o.x < rect.right - 40 && o.y > rect.top + 100 && o.y < rect.top + bottom)
-        .sort((a, b) => nearest(b) - nearest(a))) {
-        for (const k of foeLiftSteps) { foe = pickedAt(p, foeLift * k); if (foe) break; }
+    for (const p of [...foes].sort((a, b) => nearest(b) - nearest(a))) {
+        for (const k of foeBodySteps) { foe = pickedAt(p, k); if (foe) break; }
         if (foe) break;
     }
     // 沒有敵人時記下每個敵人的位置與離最近單位的距離（失敗訊息用）
-    const foeMisses = foe ? undefined : foes.map((p) => `${p.id}@${Math.round(p.x)},${Math.round(p.y)} near=${Math.round(nearest(p))}`);
+    const foeMisses = foe ? undefined : foes.map((p) => {
+        const y = p.y - p.h / 2, top = document.elementFromPoint(p.x, y);
+        return `${p.id}@${Math.round(p.x)},${Math.round(y)} near=${Math.round(nearest(p))} z=${Math.round(p.z)} pick=${pickAt(p.x, y, 0) ?? '-'}/${pickAt(p.x, y, padded) ?? '-'} top=${top === canvas ? 'canvas' : top?.getAttribute('data-testid') ?? top?.tagName}`;
+    });
     return { ground, behind, foe, foeMisses, band: [100, Math.round(bottom)], center: { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + Math.min(rect.height / 2, bottom - panMargin)) } };
-}, { panMargin: K3_PAN_MARGIN, pickSlack: K3_PICK_SLACK_PX, foeLift: K3_FOE_BODY_LIFT, foeLiftSteps: K3_FOE_LIFT_STEPS }).catch(() => ({ ground: null, behind: null, foe: null, center: null }));
+}, { panMargin: K3_PAN_MARGIN, pickSlack: K3_PICK_SLACK_PX, hexEdge: K3_HEX_EDGE_PX, foeBodySteps: K3_FOE_BODY_STEPS }).catch(() => ({ ground: null, behind: null, foe: null, center: null }));
 /** 主畫面進選主角畫面：入口鈕若還是模擬，先按交換鈕 */
 const openPlaySetup = async (page) => {
     if (await page.locator('[data-testid="showcase-play-btn"]').count() === 0) await page.click('[data-testid="showcase-mode-swap"]');
@@ -2444,6 +2459,9 @@ const runPlaySuite = async () => {
         ok(`PLAY ${tag}: the showcase shows one entry button plus a mode swap`, !entry.play && entry.swap, JSON.stringify(entry));
         const cardIssues = await playLayoutIssues(page, '[data-testid="showcase-card"]');
         ok(`PLAY ${tag}: the showcase title card and entry fit the viewport`, cardIssues.length === 0, cardIssues.slice(0, 4).join(' | '));
+        // 點按鈕與移焦點會把可捲的祖先捲動；外框被捲上去就停在那裡，整個畫面往上偏（12-19：手機橫向偏 16 px）
+        const frameScroll = await page.evaluate(() => { const root = document.querySelector('[data-hud]'); root.scrollTop = innerHeight; const top = root.scrollTop; root.scrollTop = 0; return top; });
+        ok(`PLAY ${tag}: the app frame cannot be scrolled`, frameScroll === 0, String(frameScroll));
         await page.click('[data-testid="showcase-mode-swap"]');
         await page.waitForSelector('[data-testid="showcase-play-btn"]');
         ok(`PLAY ${tag}: swapping replaces the entry button`, await page.locator('[data-testid="showcase-enter-btn"]').count() === 0);
