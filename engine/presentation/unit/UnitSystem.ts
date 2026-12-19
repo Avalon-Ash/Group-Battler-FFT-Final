@@ -203,12 +203,12 @@ export class UnitRenderSystem {
     }
 
     /**
-     * 畫家橋分四段記錄單位組裝（ADR 0039）：共用 drawAssembly 的原點、墜落淡出與條件，
-     * 只畫棋座（不畫影子）、核心前後層或身上附件（UnitBodyPainter 的 attachmentsOnly 模式），不畫屍體。
+     * 畫家橋分三段記錄單位組裝（ADR 0039）：共用 drawAssembly 的原點、墜落淡出與條件，
+     * 只畫棋座（不畫影子）、核心前後層，不畫屍體。
      */
     public drawBridgePart(
         ctx: CanvasRenderingContext2D,
-        part: 'PEDESTAL' | 'CORE_BEHIND' | 'UNIT_ATTACH' | 'CORE_FRONT',
+        part: 'PEDESTAL' | 'CORE_BEHIND' | 'CORE_FRONT',
         agent: Agent,
         drawX: number,
         drawY: number,
@@ -226,11 +226,6 @@ export class UnitRenderSystem {
             UnitShadowPainter.drawBase(ctx, agent, 0, 0, layout);
         } else if (part === 'CORE_BEHIND') {
             UnitCorePainter.draw(ctx, agent, globalTime, layout, 'BEHIND');
-        } else if (part === 'UNIT_ATTACH') {
-            const isDragPreview = agent.dragOverQ !== null || agent.dragOverR !== null;
-            if (!isDragPreview) {
-                UnitBodyPainter.draw(ctx, agent, 0, 0, globalTime, false, isSelected, 1.0, terrainHeight, frame, true);
-            }
         } else {
             UnitCorePainter.draw(ctx, agent, globalTime, layout, 'FRONT');
         }

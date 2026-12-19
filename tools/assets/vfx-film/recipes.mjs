@@ -1,0 +1,82 @@
+/**
+ * 奧義連續圖的配方：奧義 id → 參考包（Eteru-ThreeJS-VFX，Apache-2.0）的現成特效。
+ *  fx＝特效編號；colors＝換色（深、主、亮；不寫＝原色）；size＝畫面上的寬（世界像素，HEX_SIZE 48）；
+ *  from／hit／to＝取用的片段（佔原特效長度的比例），hit 對齊命中（不寫＝自動取最亮的一刻）；pre／post＝命中前後各播幾秒；
+ *  loop＝循環一圈幾秒（身上的狀態，取 from～to 這段、首尾淡接，錨點是單位腳底，身後那一半會被人形擋住）；
+ *  body＝人形的半徑（世界像素，0＝不擋，整個蓋在單位前面）；px＝影格邊長；half／top＝裁切上限（特效單位）；opts＝特效本身的參數（density、volume…）；
+ *  ground＝true 保留貼地網格（預設藏掉，貼地的環與法陣由遊戲自己畫）；tail＝裁切時每邊可捨掉的亮度比例。
+ */
+const GOLD = ['#8a5a12', '#fcd34d', '#fffbeb'], BLUE = ['#123a9c', '#3fa9ff', '#e6f7ff'], ARCANE = ['#3a1f9e', '#7c6bff', '#ece4ff'];
+const ICE = ['#2a6fc0', '#8fe3ff', '#ffffff'], TEAL = ['#0c5c66', '#3fe0d0', '#f0fffb'];
+const BLOOD = ['#4a0610', '#d0142a', '#ff9a86'], FIRE = ['#8a1508', '#ff6a1a', '#ffe9a8'], VOID = ['#2a0f52', '#8b35d6', '#f0b8ff'];
+
+export const FILMS = {
+    // 獅心（藍方）
+    tb_u2: { fx: 1517, size: 400, from: 0.1, to: 0.8, pre: 1.3, post: 0.9 },
+    tb_u3: { fx: 805, size: 330, colors: GOLD, from: 0.05, hit: 0.5, to: 0.95, pre: 1.6, post: 0.8 },
+    tb_u4: { fx: 717, size: 260, from: 0.02, hit: 0.47, to: 0.98, pre: 1.2, post: 0.7 },
+    tb_u5: { fx: 4509, size: 300, colors: BLUE, from: 0.05, hit: 0.5, to: 0.97, pre: 1.3, post: 0.9 },
+    wb_u1: { fx: 4799, size: 400, colors: BLUE, from: 0.05, to: 0.95, pre: 0.5, post: 0.9 },
+    wb_u2: { fx: 663, size: 420, colors: GOLD, from: 0.02, to: 1, pre: 1.4, post: 0.7 },
+    wb_u3: { fx: 1685, size: 200, colors: GOLD, from: 0.2, hit: 0.56, to: 0.9, pre: 1.2, post: 0.8 },
+    wb_u4: { fx: 964, size: 360, colors: BLUE, from: 0.02, hit: 0.4, to: 0.98, pre: 0.6, post: 1.2 },
+    rb_u1: { fx: 458, size: 280, colors: ICE, from: 0, to: 0.9, pre: 0.6, post: 1.1 },
+    rb_u2: { fx: 1525, size: 460, colors: BLUE, from: 0.15, to: 0.85, pre: 1, post: 1 },
+    rb_u3: { fx: 575, size: 200, colors: GOLD, from: 0.02, hit: 0.5, to: 0.98, pre: 0.5, post: 0.8 },
+    rb_u4: { fx: 1693, size: 360, colors: BLUE, from: 0.1, to: 0.9, pre: 1.3, post: 0.9 },
+    rb_u5: { fx: 2171, size: 420, colors: TEAL, from: 0.02, to: 0.98, pre: 1, post: 0.8 },
+    mb_u1: { fx: 660, size: 360, colors: ARCANE, from: 0.05, hit: 0.66, to: 0.95, pre: 2.4, post: 0.4 },
+    mb_u2: { fx: 474, size: 380, colors: ICE, from: 0.02, to: 1, pre: 1.4, post: 0.7 },
+    mb_u3: { fx: 4731, tail: 0.03, size: 300, colors: ['#1b2f7a', '#6fa8ff', '#fff3c4'], from: 0.03, hit: 0.46, to: 0.97, pre: 1.35, post: 0.95 },
+    mb_u4: { fx: 656, size: 300, colors: ARCANE, from: 0.02, hit: 0.4, to: 0.98, pre: 0.8, post: 1.4 },
+    sb_u1: { fx: 710, size: 230, colors: GOLD, from: 0.02, hit: 0.5, to: 0.98, pre: 1.2, post: 1 },
+    sb_u2: { fx: 711, size: 260, colors: GOLD, from: 0.02, hit: 0.3, to: 0.98, pre: 0.6, post: 1 },
+    sb_u3: { fx: 705, size: 360, colors: GOLD, from: 0.02, to: 1, pre: 1.2, post: 0.8 },
+    sb_u4: { fx: 1577, size: 420, colors: GOLD, from: 0.1, to: 0.9, pre: 1.2, post: 1 },
+    sb_u5: { fx: 487, size: 460, colors: TEAL, from: 0.1, hit: 0.45, to: 0.95, pre: 0.9, post: 1.3 },
+    // 灰燼（紅方）
+    tr_u1: { fx: 273, size: 240, colors: BLOOD, from: 0, hit: 0.2, to: 0.95, pre: 0.15, post: 0.8 },
+    tr_u2: { fx: 629, size: 320, from: 0, to: 0.95, pre: 0.2, post: 1.1 },
+    tr_u3: { fx: 815, size: 170, from: 0.02, hit: 0.5, to: 0.98, pre: 1.1, post: 1 },
+    tr_u4: { fx: 4741, size: 440, from: 0.05, hit: 0.57, to: 0.9, pre: 1.3, post: 0.8 },
+    tr_u5: { fx: 812, size: 300, colors: BLOOD, from: 0.02, hit: 0.5, to: 0.98, pre: 1, post: 1 },
+    wr_u1: { fx: 409, size: 260, from: 0.02, to: 0.95, pre: 0.5, post: 1.1 },
+    wr_u2: { fx: 412, size: 300, colors: BLOOD, from: 0.02, hit: 0.35, to: 0.98, pre: 0.7, post: 1.5 },
+    wr_u3: { fx: 433, size: 240, colors: BLOOD, from: 0.02, hit: 0.5, to: 0.98, pre: 1.2, post: 1 },
+    wr_u4: { fx: 1537, size: 360, colors: BLOOD, from: 0.12, to: 0.88, pre: 1, post: 1.2 },
+    wr_u5: { fx: 416, size: 340, from: 0, to: 0.95, pre: 0.15, post: 1.1 },
+    rr_u2: { fx: 402, size: 440, from: 0, to: 0.95, pre: 0.2, post: 1.2 },
+    rr_u3: { fx: 2223, size: 480, from: 0.03, to: 0.95, pre: 0.8, post: 1.1 },
+    rr_u5: { fx: 1729, size: 300, from: 0.12, to: 0.9, pre: 1, post: 1.1 },
+    mr_u1: { fx: 2779, size: 400, from: 0.05, to: 0.85, pre: 1.3, post: 1 },
+    mr_u3: { fx: 1638, size: 310, colors: VOID, from: 0.15, to: 0.92, pre: 1.3, post: 1 },
+    mr_u4: { fx: 2226, size: 440, from: 0.02, hit: 0.45, to: 0.98, pre: 1, post: 1 },
+    mr_u5: { fx: 1717, size: 260, colors: VOID, from: 0.2, hit: 0.6, to: 0.85, pre: 1.1, post: 0.9 },
+    sr_u1: { fx: 4749, size: 360, colors: BLOOD, from: 0.05, hit: 0.5, to: 0.95, pre: 1.3, post: 0.9 },
+    sr_u2: { fx: 641, size: 360, colors: BLOOD, from: 0.02, to: 1, pre: 1.3, post: 0.8 },
+    sr_u3: { fx: 794, size: 170, from: 0.02, hit: 0.5, to: 0.98, pre: 1.1, post: 1 },
+    sr_u4: { fx: 1561, size: 420, colors: BLOOD, from: 0.1, to: 0.85, pre: 1.5, post: 1 },
+    sr_u5: { fx: 2234, size: 280, colors: VOID, from: 0.02, to: 0.95, pre: 1.1, post: 0.9 },
+
+    // 身上的增減益（循環；顏色照 vfxPalette 的 STATUS_* 色帶）
+    st_stun: { fx: 907, size: 84, loop: 1.2, px: 144, colors: ['#a16207', '#facc15', '#fffbeb'], opts: { density: 2, volume: 2 }, from: 0.1, to: 0.9 },
+    st_silence: { fx: 913, size: 78, loop: 1.8, px: 144, colors: ['#3730a3', '#818cf8', '#ede9fe'], from: 0.3, to: 0.6 },
+    st_fear: { fx: 760, size: 70, loop: 1.8, px: 144, colors: ['#1c0a3a', '#7c3aed', '#ddd0ff'], body: 0, from: 0.3, to: 0.6 },
+    st_taunt: { fx: 2594, size: 96, loop: 1.8, px: 144, colors: ['#7f1d1d', '#ef4444', '#fecaca'], from: 0.25, to: 0.7, ground: true },
+    st_root: { fx: 564, size: 80, loop: 1.8, px: 144, colors: ['#3b2a10', '#65a30d', '#d9f99d'], body: 6, from: 0.3, to: 0.5 },
+    st_frozen: { fx: 904, size: 92, loop: 1.8, px: 144, colors: ['#0e7490', '#67e8f9', '#ffffff'], from: 0.3, to: 0.6 },
+    st_stasis: { fx: 848, size: 100, loop: 1.8, px: 144, colors: ['#92400e', '#f59e0b', '#fcd34d'], from: 0.25, to: 0.75, ground: true },
+    st_banish: { fx: 829, size: 96, loop: 1.8, px: 144, colors: ['#475b66', '#a5c3cf', '#f8fafc'], from: 0.3, to: 0.6, ground: true },
+    st_polymorph: { fx: 2585, size: 92, loop: 1.8, px: 144, colors: ['#9d174d', '#f472b6', '#fff1f2'], from: 0.3, to: 0.7, ground: true },
+    st_burn: { fx: 901, size: 62, loop: 1.8, px: 144, colors: ['#dc2626', '#f97316', '#fde68a'], from: 0.3, to: 0.6 },
+    st_poison: { fx: 925, size: 92, loop: 1.8, px: 144, colors: ['#365314', '#84cc16', '#d9f99d'], opts: { density: 4, volume: 2.4 }, from: 0.3, to: 0.65 },
+    st_blind: { fx: 791, size: 60, loop: 1.8, px: 144, colors: ['#1e293b', '#475569', '#cbd5e1'], body: 0, from: 0.3, to: 0.7 },
+    st_slow: { fx: 914, size: 92, loop: 1.8, px: 144, colors: ['#334155', '#7a9cc0', '#e2e8f0'], from: 0.3, to: 0.55, ground: true },
+    st_vulnerable: { fx: 948, size: 92, loop: 1.8, px: 144, colors: ['#7c2d12', '#ea580c', '#ffedd5'], from: 0.3, to: 0.65, ground: true },
+    st_regen: { fx: 918, size: 92, loop: 1.8, px: 144, colors: ['#166534', '#4ade80', '#f0fdf4'], from: 0.25, to: 0.75, ground: true },
+    st_haste: { fx: 2603, size: 92, loop: 1.8, px: 144, colors: ['#0e7490', '#22d3ee', '#a5f3fc'], from: 0.25, to: 0.7, ground: true },
+    st_reflect: { fx: 831, size: 100, loop: 1.8, px: 144, colors: ['#64748b', '#e2e8f0', '#ffffff'], from: 0.2, to: 0.8, ground: true },
+    st_lifesteal: { fx: 924, size: 88, loop: 1.8, px: 144, colors: ['#7f0d2a', '#f43f5e', '#fda4af'], from: 0.3, to: 0.65, ground: true },
+    st_invincible: { fx: 828, size: 104, loop: 1.8, px: 144, colors: ['#b45309', '#fbbf24', '#fde68a'], top: 4.2, from: 0.2, to: 0.8, ground: true },
+    st_shield: { fx: 802, size: 100, loop: 1.8, px: 144, colors: ['#0369a1', '#38bdf8', '#bae6fd'], from: 0.2, to: 0.8, ground: true },
+};

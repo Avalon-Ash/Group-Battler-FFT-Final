@@ -31,6 +31,7 @@ beforeAll(async () => {
         import {PoisonMaterialStore as Pool} from '/engine/renderers/status/PoisonMaterialStore.ts';
         import {POISON_COMBAT_POOL as layout} from '/data/vfx/statusArt.ts';
         import {getStatusIconUrl} from '/hooks/adapters/statusIcon.ts';
+        import {statusIconsReady} from '/engine/renderers/hud/StatusIconSheet.ts'; await statusIconsReady;
         import {StatusStripPainter} from '/engine/renderers/hud/StatusStripPainter.ts';
         import {Agent} from '/engine/core/Agent.ts';
         import {Team} from '/types.ts';
@@ -96,7 +97,7 @@ describe('combat status resources in real Canvas2D', () => {
         expect(result.evictedMiss).toBe(false);
     }, 30000);
 
-    it('centres the existing glyphs only for Inspector and leaves strip pixels identical', async () => {
+    it('bakes every status glyph for Inspector and leaves strip pixels identical', async () => {
         const result = await page.evaluate(async () => {
             const { getStatusIconUrl, StatusStripPainter, Agent, Team } = window.__statusTestModules;
             const agent = new Agent('icons', Team.BLUE, 0, 0, { w: 8, h: 8, offsetX: 0, offsetY: 0, layout: 'FLAT' });

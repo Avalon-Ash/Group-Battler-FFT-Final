@@ -1,5 +1,5 @@
 import { VFXAsset } from "../../../types/VFXSchema";
-import { part } from "./ult_parts";
+import { part, film } from "./ult_parts";
 import { ULT_SEQUENCE } from "../ult_visuals";
 
 /** 充能式命中時刻（從詠唱開始起算） */
@@ -37,8 +37,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 64, emblem: 'sun', ramp: 'LION_HOLY' }, count: 1, lifetime: HIT + 0.5, delay: 0, size: 64, vRotation: 0.5,
                 partAnim: { scaleFrom: 0.7, scaleTo: 1, fadeIn: 0.15, fadeOut: 0.3, alpha: 0.8 } }),
-            part({ particleType: 'PART_GROUND', part: { kind: 'construct', shape: 'bladeWheel', size: 224, ramp: 'LION_ARCANE' }, count: 1, lifetime: HIT + 0.85, delay: 0.1, size: 224, vRotation: 9,
-                partAnim: { scaleFrom: 0.5, scaleTo: 1, ease: 'linear', fadeIn: 0.15, fadeOut: 0.2 } }),
+            film('wb_u4', HIT),
         ],
     },
     // wb_u4 每一段（散落在範圍內）：切面斬弧＋小閃＋細環＋碎光；不放大白閃（8 段疊起來會洗白）
@@ -61,6 +60,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 112, emblem: 'sun', ramp: 'LION_HOLY' }, count: 1, lifetime: HIT + 0.5, delay: 0, size: 112, vRotation: 0.3,
                 partAnim: { scaleFrom: 0.7, scaleTo: 1, fadeIn: 0.15, fadeOut: 0.3, alpha: 0.85 } }),
+            film('rb_u2', HIT),
             part({ particleType: 'PART', part: { kind: 'glow', radius: 7, ramp: 'LION_HOLY', hard: true }, count: 8, lifetime: [1.0, 1.3], delay: [0.2, 0.9], size: 7, groundAnchored: true,
                 shape: 'CIRCLE', shapeRadius: 170, partAnim: { scaleFrom: 0.4, scaleTo: 1, fadeIn: 0.2, fadeOut: 0.2, rise: [{ at: 0, z: 200 }] } }),
         ],
@@ -83,6 +83,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 30, emblem: 'lionShield', ramp: 'LION_PHYSICAL' }, count: 1, lifetime: HIT + 0.6, delay: 0, size: 30,
                 partAnim: { scaleFrom: 0.7, scaleTo: 1, fadeIn: 0.1, fadeOut: 0.3 } }),
+            film('rb_u5', HIT),
             part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 30, ramp: 'LION_PHYSICAL' }, count: 3, lifetime: 0.6, delay: [0.3, 1.0], size: 30,
                 partAnim: { scaleFrom: 1.8, scaleTo: 0.8, ease: 'in', fadeIn: 0.2, fadeOut: 0.2 } }),
         ],
@@ -117,6 +118,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'magicCircle', radius: 96, ramp: 'LION_ARCANE', layer: 'outer', style: 'LION', seed: 2 }, count: 1, lifetime: HIT + 0.7, delay: 0, size: 96, vRotation: 0.6,
                 partAnim: { scaleFrom: 0.6, scaleTo: 1, fadeIn: 0.15, fadeOut: 0.3 } }),
+            film('mb_u4', HIT),
             // 光點往法陣上空聚集
             part({ particleType: 'PART', part: { kind: 'glow', radius: 6, ramp: 'LION_ARCANE', hard: true }, count: 6, lifetime: 0.7, delay: [0.15, 0.9], size: 6, groundAnchored: true,
                 shape: 'RING', shapeRadius: 70, speed: -95, partAnim: { fadeIn: 0.2, fadeOut: 0.1, rise: [{ at: 0, z: 30 }, { at: 1, z: 160 }] } }),
@@ -131,6 +133,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 112, emblem: 'sun', ramp: 'LION_HOLY' }, count: 1, lifetime: HIT + 0.6, delay: 0, size: 112, vRotation: 0.3,
                 partAnim: { scaleFrom: 0.7, scaleTo: 1, fadeIn: 0.15, fadeOut: 0.3, alpha: 0.85 } }),
+            film('sb_u3', HIT),
             part({ particleType: 'PART', part: { kind: 'shard', size: 8, shape: 'hex', ramp: 'LION_HOLY' }, count: 8, lifetime: 0.9, delay: [0.2, 1.2], size: 8,
                 shape: 'CIRCLE', shapeRadius: 60, vz: [40, 70], drag: 0.02, vRotation: [-2, 2], partAnim: { fadeIn: 0.2, fadeOut: 0.3 } }),
         ],
@@ -153,6 +156,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 112, emblem: 'sun', ramp: 'LION_HOLY' }, count: 1, lifetime: HIT + 0.6, delay: 0, size: 112, vRotation: -0.3,
                 partAnim: { scaleFrom: 0.7, scaleTo: 1, fadeIn: 0.15, fadeOut: 0.3, alpha: 0.85 } }),
+            film('sb_u5', HIT),
             part({ particleType: 'PART', part: { kind: 'droplet', size: 4, ramp: 'LION_HOLY' }, count: 12, lifetime: 0.5, delay: [0.6, HIT + 0.3], size: 4, groundAnchored: true,
                 shape: 'CIRCLE', shapeRadius: 160, partAnim: { fadeIn: 0.15, rise: [{ at: 0, z: 200 }, { at: 1, z: 0, ease: 'in' }] } }),
         ],
@@ -177,8 +181,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 96, emblem: 'hornSkull', ramp: 'ASH_BLOOD' }, count: 1, lifetime: HIT + 0.6, delay: 0, size: 96,
                 partAnim: { scaleFrom: 1.2, scaleTo: 1, fadeIn: 0.08, fadeOut: 0.3, alpha: 0.85 } }),
-            part({ particleType: 'PART_GROUND', part: { kind: 'spiral', radius: 100, arms: 2, turns: 0.5, thickness: 18, ramp: 'ASH_BLOOD' }, count: 1, lifetime: HIT + 0.8 - 0.3, delay: 0.3, size: 100, vRotation: 8,
-                partAnim: { scaleFrom: 0.4, scaleTo: 1, ease: 'linear', fadeIn: 0.15, fadeOut: 0.25 } }),
+            film('wr_u2', HIT),
             part({ particleType: 'PART_GROUND', part: { kind: 'slashArc', radius: 90, arcDeg: 200, thickness: 16, ramp: 'ASH_BLOOD' }, count: 1, lifetime: HIT + 0.8 - 0.5, delay: 0.5, size: 90, vRotation: 12,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1, ease: 'linear', fadeIn: 0.15, fadeOut: 0.25 } }),
         ],
@@ -203,8 +206,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 96, emblem: 'hornSkull', ramp: 'ASH_VOID' }, count: 1, lifetime: HIT + 0.6, delay: 0, size: 96,
                 partAnim: { scaleFrom: 1.2, scaleTo: 1, fadeIn: 0.08, fadeOut: 0.3, alpha: 0.85 } }),
-            part({ particleType: 'PART', part: { kind: 'construct', shape: 'bladeWheel', size: 160, ramp: 'ASH_VOID' }, count: 1, lifetime: HIT + 0.8 - 0.3, delay: 0.3, size: 160, vRotation: 0.4, groundAnchored: true,
-                partAnim: { scaleFrom: 0.3, scaleTo: 1, fadeIn: 0.2, fadeOut: 0.25, rise: [{ at: 0, z: 50 }] } }),
+            film('wr_u4', HIT),
         ],
     },
     // wr_u4 每一段：暗影刀斬＋細暗環＋一道火花（不放大白閃）
@@ -227,6 +229,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 112, emblem: 'hornSkull', ramp: 'ASH_FIRE' }, count: 1, lifetime: HIT + 0.5, delay: 0, size: 112,
                 partAnim: { scaleFrom: 1.2, scaleTo: 1, fadeIn: 0.08, fadeOut: 0.3, alpha: 0.85 } }),
+            film('rr_u3', HIT),
             part({ particleType: 'PART', part: { kind: 'spark', length: 40, ramp: 'ASH_FIRE' }, count: 10, lifetime: 0.3, delay: [0.6, HIT + 0.2], size: 40, groundAnchored: true,
                 shape: 'CIRCLE', shapeRadius: 200, partAnim: { rotation: 1.95, fadeIn: 0.15, rise: [{ at: 0, z: 220 }, { at: 1, z: 0, ease: 'in' }] } }),
         ],
@@ -251,6 +254,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'magicCircle', radius: 96, ramp: 'ASH_VOID', layer: 'outer', style: 'ASH', seed: 3 }, count: 1, lifetime: HIT + 0.8, delay: 0, size: 96, vRotation: -0.5,
                 partAnim: { scaleFrom: 0.6, scaleTo: 1, fadeIn: 0.15, fadeOut: 0.3 } }),
+            film('rr_u5', HIT),
             part({ particleType: 'PART', part: { kind: 'spark', length: 14, ramp: 'ASH_VOID' }, count: 8, lifetime: 0.6, delay: [0.3, 1.1], size: 14, groundAnchored: true,
                 shape: 'RING', shapeRadius: 110, speed: -160, partAnim: { fadeIn: 0.2, fadeOut: 0.2, rise: [{ at: 0, z: 20 }] } }),
         ],
@@ -275,6 +279,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'magicCircle', radius: 80, ramp: 'ASH_VOID', layer: 'outer', style: 'ASH', seed: 6 }, count: 1, lifetime: HIT + 0.8, delay: 0, size: 80, vRotation: 0.5,
                 partAnim: { scaleFrom: 0.6, scaleTo: 1, fadeIn: 0.15, fadeOut: 0.3 } }),
+            film('mr_u5', HIT),
             part({ particleType: 'PART', part: { kind: 'glow', radius: 10, ramp: 'ASH_VOID', hard: true }, count: 6, lifetime: [1.0, 1.4], delay: [0.2, 0.6], size: 10, groundAnchored: true,
                 shape: 'CIRCLE', shapeRadius: 70, partAnim: { scaleFrom: 0.5, scaleTo: 1.4, ease: 'in', fadeIn: 0.2, fadeOut: 0.1, rise: [{ at: 0, z: 20 }] } }),
         ],
@@ -301,18 +306,16 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
             // 印記（32 * 1.2 * 1.0 = 38.4px）
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 32, emblem: 'invTriangle', ramp: 'ASH_VOID' }, count: 1, lifetime: HIT + 0.3, delay: 0, size: 32, vRotation: -0.6,
                 partAnim: { scaleFrom: 1.2, scaleTo: 1, fadeIn: 0.1, fadeOut: 0.3 } }),
-            // 裂縫張開（平貼地面的弧形裂口）
-            part({ particleType: 'PART_GROUND', part: { kind: 'slashArc', radius: 40, arcDeg: 160, thickness: 10, ramp: 'ASH_VOID' }, count: 1, lifetime: HIT - 0.6, delay: 0.6, size: 40,
-                partAnim: { scaleFrom: 0.2, scaleTo: 1, ease: 'linear', fadeIn: 0.2, rotation: 0.4 } }),
+            film('sr_u3', HIT),
+            // 影體被拖出：黑煙往外上升（vz > 0）
+            part({ particleType: 'PART', part: { kind: 'smoke', radius: 28, color: 'CHAR', roughness: 1, seed: 15 }, count: 3, lifetime: 0.9, delay: [HIT, HIT + 0.1], size: 28,
+                shape: 'CIRCLE', shapeRadius: 10, speed: [40, 80], vz: [60, 110], drag: 0.03, partAnim: { scaleFrom: 0.5, scaleTo: 1.3, fadeIn: 0.1, fadeOut: 0.6, alpha: 0.75 } }),
             // 虛空火花被吸進裂縫
             part({ particleType: 'PART', part: { kind: 'spark', length: 10, ramp: 'ASH_VOID' }, count: 8, lifetime: 0.5, delay: [0.4, 1.2], size: 10, groundAnchored: true,
                 shape: 'RING', shapeRadius: 50, speed: -90, partAnim: { fadeIn: 0.2, fadeOut: 0.2, rise: [{ at: 0, z: 10 }] } }),
             // 生效主爆發：暗光（柔光；沒有地面衝擊環）
             part({ particleType: 'PART', part: { kind: 'glow', radius: 36, ramp: 'ASH_VOID' }, count: 1, lifetime: 0.35, delay: HIT, size: 36,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.3, fadeOut: 0.7 } }),
-            // 影體被拖出：黑煙往外上升（vz > 0）
-            part({ particleType: 'PART', part: { kind: 'smoke', radius: 28, color: 'CHAR', roughness: 1, seed: 15 }, count: 3, lifetime: 0.9, delay: [HIT, HIT + 0.1], size: 28,
-                shape: 'CIRCLE', shapeRadius: 10, speed: [40, 80], vz: [60, 110], drag: 0.03, partAnim: { scaleFrom: 0.5, scaleTo: 1.3, fadeIn: 0.1, fadeOut: 0.6, alpha: 0.75 } }),
             // 裂縫閉合
             part({ particleType: 'PART_GROUND', part: { kind: 'slashArc', radius: 40, arcDeg: 160, thickness: 10, ramp: 'ASH_VOID' }, count: 1, lifetime: 0.5, delay: HIT, size: 40,
                 partAnim: { scaleFrom: 1, scaleTo: 0.1, ease: 'in', fadeOut: 0.3, rotation: 0.4 } }),

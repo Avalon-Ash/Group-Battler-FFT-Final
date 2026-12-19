@@ -173,9 +173,6 @@ export class BridgeCapture {
                     units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'CORE_BEHIND', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
                     this.flush(rec, rec.end(), out, floorY, BridgeSegment.CORE_BEHIND, groundY, uprightY);
 
-                    units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'UNIT_ATTACH', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
-                    this.flush(rec, rec.end(), out, floorY, BridgeSegment.UNIT_ATTACH, groundY, uprightY);
-
                     units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'CORE_FRONT', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
                     this.flush(rec, rec.end(), out, floorY, BridgeSegment.CORE_FRONT, groundY, uprightY);
                 } else if (type === RenderOpType.AURA) {

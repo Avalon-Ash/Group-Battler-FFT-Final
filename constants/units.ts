@@ -150,24 +150,11 @@ export const DEATH_KNOCKBACK = {
 export const SHIELD_VISUAL = {
     /** 須高於所有存活動作格（2026-10-27 新 skin 法師帽＋法杖最高 82.0 px，使用者核准 80→82） */
     height: 82,
-    radius: 38,
     headMargin: 8,
-    PRISM_RAMP: 'STATUS_SKY',
-    BLEND: 'screen' as GlobalCompositeOperation,
-    /** 不透明度＝BASE_ALPHA＋護盾比例×STRENGTH_ALPHA＋sin(t×PULSE_FREQ)×PULSE_ALPHA；maxShield 未設定時以 DEFAULT_MAX 為分母 */
-    BASE_ALPHA: 0.3,
+    /** 不透明度＝BASE_ALPHA＋剩餘護盾比例×STRENGTH_ALPHA；maxShield 未設定時以 DEFAULT_MAX 當分母 */
+    BASE_ALPHA: 0.45,
     STRENGTH_ALPHA: 0.4,
-    PULSE_FREQ: 5,
-    PULSE_ALPHA: 0.1,
     DEFAULT_MAX: 100,
-    /** 掃描環：上升速度（px/s）、各道環的半徑比例與不透明度倍率（份數＝陣列長度，相位均分）、粗細（px） */
-    SCAN_SPEED: 120,
-    SCAN_RATIOS: [0.9, 0.7] as const,
-    SCAN_ALPHA_MULS: [1.2, 0.6] as const,
-    SCAN_THICKNESS: 2,
-    /** 上下緣陣營環 */
-    RIM_THICKNESS: 1,
-    RIM_ALPHA: 0.4,
 } as const;
 
 /** 單位腳下接地陰影（UnitShadowPainter；貼圖 VFXFactory SHADOW_BLOB，multiply）。WIDTH＝陰影寬（UNIT_SCALE 前），BASE_HALF＝底座貼圖半邊長 */

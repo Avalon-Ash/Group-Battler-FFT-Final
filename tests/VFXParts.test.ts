@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
+import { VFX_FILMS, type VFXFilmId } from '../data/vfx/parts/filmManifest';
+import { filmLoop } from '../engine/renderers/vfxparts/FilmSheets';
 import { VFX_PARTS } from '../data/vfx/parts/partConfig';
 import { VFX_RAMPS, VFX_NEUTRALS } from '../data/vfx/parts/vfxPalette';
 import {
@@ -55,19 +58,7 @@ const ALL_SPECS: PartSpec[] = [
     { kind: 'beam', width: 24, ramp: 'LION_HOLY', edge: 'lance' },
     { kind: 'beam', width: 24, ramp: 'LION_HOLY', edge: 'helix' },
     { kind: 'spiral', radius: 40, arms: 3, turns: 0.75, thickness: 10, ramp: 'LION_VOID' },
-    { kind: 'construct', shape: 'greatsword', size: 64, ramp: 'LION_HOLY' },
-    { kind: 'construct', shape: 'singularity', size: 64, ramp: 'ASH_VOID' },
-    { kind: 'construct', shape: 'warhead', size: 64, ramp: 'ASH_FIRE' },
-    { kind: 'construct', shape: 'eclipse', size: 64, ramp: 'ASH_BLOOD' },
-    { kind: 'construct', shape: 'bladeWheel', size: 96, ramp: 'LION_PHYSICAL' },
-    { kind: 'construct', shape: 'towerShield', size: 96, ramp: 'LION_HOLY' },
-    { kind: 'construct', shape: 'crown', size: 64, ramp: 'LION_HOLY' },
-    { kind: 'construct', shape: 'fist', size: 96, ramp: 'LION_HOLY' },
-    { kind: 'construct', shape: 'guillotine', size: 96, ramp: 'ASH_BLOOD' },
-    { kind: 'construct', shape: 'ribSpike', size: 64, ramp: 'ASH_BLOOD' },
-    { kind: 'construct', shape: 'eye', size: 64, ramp: 'ASH_VOID' },
-    { kind: 'construct', shape: 'arrow', size: 96, ramp: 'LION_LIGHTNING' },
-    { kind: 'construct', shape: 'demonWings', size: 128, ramp: 'ASH_BLOOD' },
+    { kind: 'film', film: 'tr_u4' },
 ];
 
 // 畫法延後載入；沒等它，烘焙測試只會畫到空白
@@ -219,6 +210,7 @@ describe('VFXPartStore', () => {
     it('bakes every part kind without throwing, at BAKE_SCALE resolution', () => {
         const store = createVFXPartStore(fakeSurface, () => 0);
         for (const spec of ALL_SPECS) {
+            if (spec.kind === 'film') continue; // 圖檔解碼後才有影格，見下方 film part
             const s = store.get(spec);
             expect(s.frames.length).toBe(frameCountForTier(spec.kind, 0));
             expect(s.frames[0].width).toBe(Math.ceil(s.width * partBakeScale(normalizePartSpec(spec))));
@@ -295,6 +287,24 @@ describe('drawPart', () => {
         expect(partFrameAt(sprite, 0, 10)).toBe(0);
         expect(partFrameAt(sprite, n / 10, 10)).toBe(0);
         expect(partFrameAt(sprite, 0.1, 10)).toBe(1);
+    });
+});
+
+describe('film part', () => {
+    it('每張連續圖都有檔案，格數＝影格基準，命中前後（循環圖是一圈）的長度為正', () => {
+        for (const [id, f] of Object.entries(VFX_FILMS)) {
+            expect(existsSync(`public/assets/vfx/${id}.webp`), id).toBe(true);
+            expect(f.frames, id).toBe(VFX_PARTS.FRAMES.film);
+            expect(Math.min(filmLoop(id as VFXFilmId) || Math.min(f.pre, f.post), f.opacity), id).toBeGreaterThan(0);
+        }
+    });
+
+    it('還沒解碼時只有一張空白小圖；排序鍵推到貼地前緣', () => {
+        const store = createVFXPartStore(fakeSurface, () => 0);
+        const sprite = store.get({ kind: 'film', film: 'tr_u4' });
+        expect(sprite.frames).toHaveLength(1);
+        expect(sprite.frames[0].width).toBe(1);
+        expect(sprite.footReach).toBeCloseTo(VFX_FILMS.tr_u4.height - VFX_FILMS.tr_u4.anchorY);
     });
 });
 

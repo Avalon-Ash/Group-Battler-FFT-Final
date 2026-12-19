@@ -8,19 +8,13 @@
 // ║  [ARCH] AnimState 由 AnimationSystem 寫入，此處唯讀       ║
 // ║  [ARCH] 衝刺殘影：本體之前呼叫 UnitAfterimagePainter，偏移讀 ║
 // ║  UnitFrame.ghosts（局部座標原點＝腳底繪製點，RenderSpec §10）║
-// ║  [ARCH] 本體替換：變羊 → PolymorphPainter（取代精靈）、凍結 → ║
-// ║  FrozenPainter（疊在精靈上）；Blender 烘焙四向圖集（CcBodyStore），║
-// ║  畫在同一個局部座標，腳底貼 UNIT_SPRITE.footOffsetLocal，不新增  ║
-// ║  座標／排序規則                                              ║
+// ║  [ARCH] 本體替換：變羊 → PolymorphPainter（取代精靈），畫在同 ║
+// ║  一個局部座標，腳底貼 UNIT_SPRITE.footOffsetLocal             ║
 // ║  [ARCH] 純繪製動態（浮動、傾斜、奧義脈動、出生下落）參數在  ║
 // ║  UNIT_BODY_MOTION；只動局部座標，不進 UnitFrame／排序鍵，   ║
 // ║  發射點不跟著浮動（RenderSpec §4）                          ║
-// ║  [ARCH] ROOT 前後深度帶不重疊 alpha，共用本體變換。       ║
-// ║  [ARCH] 新狀態附件在 UNIT assembly：藤後→本體→火／毒泡→藤前→星。║
-// ║  精靈腳底取 footOffsetLocal；暈眩繞腳底失衡，HUD／排序不變。║
-// ║  [ARCH] attachmentsOnly＝true（畫家橋用，ADR 0039）：共用本體 ║
-// ║  變換與狀態附件，跳過本體精靈、退路圓與衝刺殘影。         ║
-// ║  變羊時也跳過 2D 羊和冰塊，由 3D 本體接手（§15）。        ║
+// ║  [ARCH] 身上的狀態特效不在這裡（StatusPartPainter 的循環連續  ║
+// ║  圖）；這裡只有暈眩繞腳底搖晃。3D 本體由 render3d 畫，不經此檔。║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Agent } from "../../../game";
@@ -28,7 +22,6 @@ import { AnimState } from "../../../../types";
 import { UNIT_SCALE, UNIT_SPRITE } from "../../../../constants";
 import { SpriteUnitRenderer } from "../factions/SpriteUnitRenderer";
 import { PolymorphPainter } from "./PolymorphPainter";
-import { FrozenPainter } from "./FrozenPainter";
 import { VisualMath } from "../../../math/VisualMath";
 import { getAgentSkin } from "../../../../data/units/factionTint";
 import { UnitAfterimagePainter } from "./UnitAfterimagePainter";
@@ -60,8 +53,7 @@ export const UnitBodyPainter = {
         _isSelected: boolean,
         _scaleFactor: number,
         terrainHeight: number,
-        frame: UnitFrame | null = null,
-        attachmentsOnly: boolean = false
+        frame: UnitFrame | null = null
     ) {
         if (agent.hp <= 0 || agent.banished || agent.outOfBounds) return;
         
@@ -71,7 +63,7 @@ export const UnitBodyPainter = {
         const polymorphed = agent.view.visualStatus === 'POLYMORPH';
 
         // 衝刺／高速移動殘影：本體之前、單位局部座標（原點＝腳底繪製點），偏移來自 UnitFrame（RenderSpec §10）
-        if (!attachmentsOnly && frame && frame.ghostCount > 0 && !isSilhouette && !polymorphed) {
+        if (frame && frame.ghostCount > 0 && !isSilhouette && !polymorphed) {
             UnitAfterimagePainter.draw(ctx, agent, frame, t, finalRotation, bodyFloat);
         }
 
@@ -104,7 +96,6 @@ export const UnitBodyPainter = {
 
         ctx.translate(0, bodyFloat);
 
-        const showArt = !isSilhouette && fall === 0;
         ctx.save();
         if (StatusArtPainter.stunned(agent)) {
             const stun = unitStunMotion(true, t, stunScratch);
@@ -114,34 +105,20 @@ export const UnitBodyPainter = {
             ctx.translate(0, -UNIT_SPRITE.footOffsetLocal);
         }
 
-        if (showArt) StatusArtPainter.root(ctx, agent, t);
-
-        // 畫家橋由 3D 本體接手。舊管線等圖集載好才換成羊。
-        const bodyReplaced = polymorphed && (attachmentsOnly || PolymorphPainter.draw(ctx, agent, t, isSilhouette));
+        // 等圖集載好才換成羊
+        const bodyReplaced = polymorphed && PolymorphPainter.draw(ctx, agent, t, isSilhouette);
         if (!bodyReplaced) {
-            if (!attachmentsOnly) {
-                // Layer 2: Main Body (Sprite Atlas with 5-line team circle fallback on load failure)
-                if (SpriteUnitRenderer.canRender(agent)) {
-                    SpriteUnitRenderer.draw(ctx, agent, t, isSilhouette);
-                } else {
-                    ctx.fillStyle = isSilhouette ? UNIT_SPRITE.fallbackSilhouetteColor : getAgentSkin(agent).fallbackBodyColor;
-                    ctx.beginPath();
-                    ctx.arc(0, 0, UNIT_SPRITE.fallbackRadius, 0, Math.PI * 2);
-                    ctx.fill();
-                }
+            // Layer 2: Main Body (Sprite Atlas with 5-line team circle fallback on load failure)
+            if (SpriteUnitRenderer.canRender(agent)) {
+                SpriteUnitRenderer.draw(ctx, agent, t, isSilhouette);
+            } else {
+                ctx.fillStyle = isSilhouette ? UNIT_SPRITE.fallbackSilhouetteColor : getAgentSkin(agent).fallbackBodyColor;
+                ctx.beginPath();
+                ctx.arc(0, 0, UNIT_SPRITE.fallbackRadius, 0, Math.PI * 2);
+                ctx.fill();
             }
-
-            // Layer 3: Overlay Status (Ice Block：六角稜柱，烘焙一次)
-            if (agent.view.visualStatus === 'FROZEN' && !isSilhouette) {
-                FrozenPainter.draw(ctx, agent, t);
-            }
-        }
-        if (showArt) {
-            StatusArtPainter.torso(ctx, agent, t);
-            StatusArtPainter.root(ctx, agent, t, true);
         }
         ctx.restore();
-        if (showArt) StatusArtPainter.stars(ctx, agent, t);
         
         ctx.restore(); 
     }

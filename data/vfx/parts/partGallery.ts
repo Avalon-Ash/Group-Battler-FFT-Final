@@ -33,5 +33,5 @@ export const PART_GALLERY: readonly PartGalleryEntry[] = [
     { kind: 'prism', name: '稜柱', desc: '護盾稜柱（glass）與實心稜柱；投影烘在 sprite 裡。', spec: { kind: 'prism', radius: 26, height: 40, ramp: 'LION_ARCANE', style: 'glass' } },
     { kind: 'dome', name: '六角結界罩', desc: '半球上鋪六角格的半透明殼，中央透、外緣亮；投影烘在 sprite 裡。', spec: { kind: 'dome', radius: 48, ramp: 'LION_HOLY' } },
     { kind: 'spiral', name: '螺旋吸積帶', desc: '彎曲光帶繞圈收進中心，越往內越細越亮（向心壓縮）；給負 vRotation 往內流。', spec: { kind: 'spiral', radius: 40, arms: 3, turns: 0.75, thickness: 10, ramp: 'LION_VOID' } },
-    { kind: 'construct', name: '魔法構造體', desc: '奧義主體（獅翼聖劍等）：有體積的半透明能量體，受光面亮、背光面較透，帶外暈與亮邊。', spec: { kind: 'construct', shape: 'greatsword', size: 64, ramp: 'LION_HOLY' } },
+    { kind: 'film', name: '連續圖', desc: '奧義主體：離線把參考特效算成一段連續圖（tools/assets/vfx-film），依粒子壽命播一次；投影與顏色都烘在圖裡，錨點是地面中心。', spec: { kind: 'film', film: 'tr_u4' } },
 ];

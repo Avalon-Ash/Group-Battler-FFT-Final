@@ -1,11 +1,11 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  CcBodyStore — 變羊／冰塊的 Blender 烘焙圖集（四向）         ║
+// ║  CcBodyStore — 變羊的 Blender 烘焙圖集（四向）               ║
 // ║  職責：載入 public/assets/cc_bodies/manifest.json 與圖集，   ║
 // ║        羊兩隊共用一張，載入後產生一次白色剪影；無項圈遮罩。 ║
 // ║        羊的白色剪影；執行期（painter）只有 drawImage          ║
-// ║  上游：PolymorphPainter、FrozenPainter（UnitBodyPainter）。   ║
+// ║  上游：PolymorphPainter（UnitBodyPainter）。                  ║
 // ║  [ARCH] 圖集由 tools/assets/blender/render_cc_body.py →       ║
-// ║  pack_status_art.mjs 產生新羊四向各四幀；冰籠仍由 pack_cc_body.py。║
+// ║  pack_status_art.mjs 產生新羊四向各四幀。                         ║
 // ║  座標規則見 data/units/appearance/ccBody.ts 與 RenderSpec §4。 ║
 // ║  純衍生資源快取，不持遊戲狀態；圖集未載入時 get() 回傳 null，  ║
 // ║  呼叫端畫原本的單位（不保留第二套程式繪製）。                 ║
@@ -48,10 +48,10 @@ export interface CcBodyManifest {
 export interface CcBodyEntry {
     frames: Record<SpriteDirection, CcFrameDef>;
     animationFrames?: Record<SpriteDirection, CcAnimationFrame[]>;
-    /** 依 Team 取用的彩色圖集（冰塊兩隊共用同一張） */
+    /** 依 Team 取用的彩色圖集（兩隊共用同一張） */
     colorByTeam: readonly CanvasImageSource[];
-    /** 純白剪影（受擊閃白、被遮擋輪廓）；沒有時為 null */
-    silhouette: CanvasImageSource | null;
+    /** 純白剪影（受擊閃白、被遮擋輪廓） */
+    silhouette: CanvasImageSource;
 }
 
 /** 載入器依賴（測試注入） */
@@ -87,7 +87,7 @@ export function buildCcBodyEntries(
             frames: def.frames,
             animationFrames: def.animationFrames,
             colorByTeam,
-            silhouette: type === 'SHEEP' ? composeSilhouette(colorByTeam[0], w, h, createSurface) : null,
+            silhouette: composeSilhouette(img, w, h, createSurface),
         };
     }
     return out;

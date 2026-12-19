@@ -1,7 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  ccBody — 控制狀態的「本體替換」外觀表（變羊、冰塊）       ║
-// ║  職責：Blender 烘焙的羊與冰塊圖集（public/assets/cc_bodies） ║
-// ║        的路徑、繪製倍率、跳動與透明度；只有數據，沒有繪製    ║
+// ║  ccBody — 控制狀態的「本體替換」外觀表（變羊）             ║
+// ║  職責：Blender 烘焙的羊圖集      （public/assets/cc_bodies） ║
+// ║        的路徑、繪製倍率、跳動；只有數據        ，沒有繪製    ║
 // ║  [ARCH] 圖集由 tools/assets/blender/render_cc_body.py →       ║
 // ║  pack_cc_body.py 產生，四向（SE／SW／NE／NW）原生渲染，方向   ║
 // ║  依 selectSpriteDirection 與單位精靈同一套選取。錨點＝格子    ║
@@ -18,7 +18,7 @@ export const CC_BODY_ASSETS = {
 } as const;
 
 /** 圖集的類型鍵（manifest.types 的鍵） */
-export type CcBodyType = 'SHEEP' | 'ICE_BLOCK';
+export type CcBodyType = 'SHEEP';
 
 /**
  * 變羊的羊。drawScale＝相對烘焙尺寸（1 px＝HEX_SIZE／pxPerHex canvas 單位）的繪製倍率；
@@ -30,10 +30,4 @@ export const SHEEP_BODY = {
     materialKey: 'STATUS_SHEEP',
     /** 剪影變體（被遮擋輪廓、受擊閃白）的填色 */
     silhouetteColor: '#ffffff',
-} as const;
-
-/** 凍結冰塊（六角冰柱牢籠，半透明，單位在裡面）。drawAlpha＝整體繪製透明度（疊在單位之上） */
-export const ICE_BLOCK = {
-    drawScale: 1,
-    drawAlpha: 1,
 } as const;

@@ -1,10 +1,10 @@
-/** Pack the approved short-legged Blender sheep and copy accepted effect pixels.
+/** Pack the approved short-legged Blender sheep.
  * node tools/assets/blender/pack_status_art.mjs C:/Git/_asset_staging/art/status_art
  * The input is read-only. Output is confined to public/assets/cc_bodies.
  * Blender source: render_status_art.py -- <render_dir> --short-legs --sheep-only
  */
 import { chromium } from 'playwright-core';
-import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
 const source = resolve(process.argv[2]);
@@ -39,7 +39,6 @@ try {
         return { png: canvas.toDataURL().split(',')[1], frames };
     }, files);
     writeFileSync(join(output, 'sheep-short.png'), Buffer.from(packed.png, 'base64'));
-    copyFileSync(join(source, 'v3/accepted-effects.png'), join(output, 'status-effects.png'));
     const manifestPath = join(output, 'manifest.json');
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
     manifest.types.SHEEP = {
@@ -48,7 +47,7 @@ try {
         animationFrames: Object.fromEntries(dirs.map((dir, i) => [dir, packed.frames.slice(i * 4, i * 4 + 4)])),
     };
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 1) + '\n');
-    console.log(JSON.stringify({ frames: packed.frames.length, sheepBytes: 512 * 512 * 4, effectsBytes: 1024 * 384 * 4 }));
+    console.log(JSON.stringify({ frames: packed.frames.length, sheepBytes: 512 * 512 * 4 }));
 } finally {
     await browser.close();
 }

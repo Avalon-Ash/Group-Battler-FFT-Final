@@ -14,6 +14,7 @@
  *    遮罩畫布照同一個 op 世界那一趟的決定；其他畫布與排不進上限的照舊貼圖。各 painter 不判斷打光狀態。
  *  - 3D 橋開啟事件光時，在同一筆貼圖附上 PartSpec 的零件光與錨點，橋保留原貼圖。
  *  - 畫法（PartBakers）延後載入：partBakersReady 之前烘的是空白，載完清一次快取重烘。
+ *  - 連續圖（零件 film）不烘焙：第一次取用先給一張 1×1 的空白並開始解碼，解完切成影格換進同一個條目（filmReady）。
  *  - 純衍生資源快取（不持遊戲狀態），可注入 createSurface 與 getTier 供測試。
  *  - 受限裝置開新渲染器時由 Render3D 經 setBakeScale 設定烘焙倍率；倍率改變時清空快取重烘，
  *    並在 sourceBakeScales 登記每張縮小畫布的倍率（getPartSourceScale 是唯一查詢點，畫家橋讀它以免重複縮圖）。
@@ -22,6 +23,8 @@
 
 import { ISO_SCALE_Y } from '../../../constants';
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
+import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
+import { decodeFilm, drawFilmFrame, filmLoop } from './FilmSheets';
 import { createCanvas } from '../../graphics/CanvasUtils';
 import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
 import { type PartSpec, type PartKind, type PartLight, normalizePartSpec, partKey, partBounds, partBlend, partBakeScale, partLight, frameCountForTier, baseFrameCount, emblemCounterRotation } from './PartSpec';
@@ -43,6 +46,8 @@ export interface PartSprite {
     blend: GlobalCompositeOperation;
     /** 立體罩子底面中心到貼地前緣的距離（世界像素，縮放前）：排序鍵往前推這麼多，前半面才不會被自己罩住的地面蓋掉（RenderSpec §2） */
     footReach?: number;
+    /** 播一次的連續圖（奧義；循環的狀態連續圖沒有這個值，照 fps 循環）：影格依粒子壽命播一次、相鄰兩格淡接；值＝畫面的平均不透明度（淡接時兩格的權重要用） */
+    film?: number;
     /** 仿光效零件的光（PartSpec.partLight）；null＝一律貼圖 */
     light: PartLight | null;
     /** 建議播放速率：影格數因品質階層減少時同步降低，循環週期不變 */
@@ -135,6 +140,8 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     const evictionsByKind: Record<string, number> = {};
     let bytes = 0;
     let bakeScaleMul = 1;
+    /** 解碼好、正要切格的連續圖（只在 filmReady 那一刻有值） */
+    const filmSheets = new Map<VFXFilmId, ImageBitmap>();
     const releaseListeners = new Set<PartReleaseListener>();
     let ledger: MemoryLedgerSink | null = null;
 
@@ -209,19 +216,36 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         clear();
     }
 
+    /** 連續圖解碼完成：丟掉先前留白的條目，持有中的 sprite 下次讀 frames 會重切；切完就釋放整張原圖 */
+    function filmReady(id: VFXFilmId, sheet: ImageBitmap): void {
+        filmSheets.set(id, sheet);
+        for (const [key, entry] of Array.from(cache)) {
+            if (!key.includes(`film=${id}|`)) continue;
+            cache.delete(key);
+            releaseEntry(entry);
+            void entry.sprite.frames;
+        }
+        filmSheets.delete(id);
+        sheet.close();
+    }
+
     function bake(n: PartSpec, frameCount: number, key: string, emblemRotation: number, groundRotation: number, m: ReturnType<typeof partMetrics>): CacheEntry {
         const frames: HTMLCanvasElement[] = [];
-        for (let f = 0; f < frameCount; f++) {
-            const { canvas, ctx } = createSurface(m.pw, m.ph);
+        const waiting = n.kind === 'film' && !filmSheets.has(n.film);
+        for (let f = 0; f < (waiting ? 1 : frameCount); f++) {
+            const { canvas, ctx } = waiting ? createSurface(1, 1) : createSurface(m.pw, m.ph);
             ctx.setTransform(m.s, 0, 0, m.s, m.b.anchorX * m.s, m.b.anchorY * m.s);
-            if (bakePart) bakePart(ctx, n, f, frameCount, emblemRotation, m.s);
+            if (n.kind === 'film') drawFilmFrame(ctx, n.film, f, frameCount, m.b, filmSheets.get(n.film));
+            else if (bakePart) bakePart(ctx, n, f, frameCount, emblemRotation, m.s);
             else bakedBlank = true;
             partCanvases.add(canvas);
             if (bakeScaleMul !== 1) bakedScales.set(canvas, bakeScaleMul);
             frames.push(canvas);
         }
-        const fps = basePartFps(n.kind) * (frameCount / baseFrameCount(n.kind));
-        const entry: CacheEntry = { sprite: null as unknown as PartSprite, frames, bytes: m.bytes };
+        if (waiting) decodeFilm(n.film, (sheet) => filmReady(n.film, sheet));
+        const loop = n.kind === 'film' ? filmLoop(n.film) : 0;
+        const fps = loop ? frameCount / loop : basePartFps(n.kind) * (frameCount / baseFrameCount(n.kind));
+        const entry: CacheEntry = { sprite: null as unknown as PartSprite, frames, bytes: waiting ? BYTES_PER_PIXEL : m.bytes };
         let current = entry;
         const sprite: PartSprite = {
             get frames(): HTMLCanvasElement[] {
@@ -229,7 +253,8 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
                 return current.frames!;
             },
             width: m.b.width, height: m.b.height, anchorX: m.b.anchorX, anchorY: m.b.anchorY,
-            blend: partBlend(n), footReach: n.kind === 'dome' ? n.radius * ISO_SCALE_Y : undefined, light: partLight(n), fps, bytes: m.bytes, key,
+            blend: partBlend(n), footReach: n.kind === 'dome' ? n.radius * ISO_SCALE_Y : n.kind === 'film' ? m.b.height - m.b.anchorY : undefined,
+            film: n.kind === 'film' && !loop ? VFX_FILMS[n.film].opacity : undefined, light: partLight(n), fps, bytes: m.bytes, key,
         };
         entry.sprite = sprite;
         return entry;

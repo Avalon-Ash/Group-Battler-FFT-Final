@@ -14,7 +14,7 @@
 | 光柱、治療 | 換 | 光柱從兩條平色塊改成亮芯加絲狀光幕；治療加一圈往上升的光鞘 |
 | 閃電 | 換 | 加粗、加外暈與分岔 |
 | 奧義 | 換底 | 跟著零件換；光砲五招與六角罩維持上一輪的成品 |
-| 格框、法陣、狀態標記 | 留 | 要貼齊六角格、要在原尺寸認得出來，乾淨的線比雜訊邊好 |
+| 格框、法陣 | 留 | 要貼齊六角格、要在原尺寸認得出來，乾淨的線比雜訊邊好 |
 | 漩渦 | 換 | 順著旋臂的光絲加中心亮圈；黑洞、血月、惡靈附身共用。「時間凝結」詠唱中原本幾乎看不見的細弧也改用它 |
 | 冰爆、碎石、槍口、傳送、投射物 | 留 | 參考版並排後不合用：冰是單向噴射、碎石是平面菱形、傳送壓過單位；我們的已經跟著新爆閃變好 |
 | 待機餘燼、全域光環、地形氛圍 | 留 | 常駐的東西要安靜，參考版會一直亮在單位身上 |
@@ -95,3 +95,56 @@
 - 範圍表每一類都有結論，附真戰場對照圖；換掉的在森林、熔岩、冰原、混戰、手機尺寸、2.5D 都看過。
 - lint、測試、建置、兩條管線實跑、`perf:guard` 通過；3D 另跑 `render-verify` 列的檢查，已知紅看 [交接](../HANDOFF.md)。
 - 可以分批上線，每批送一次對照圖。
+
+## 奧義全面換新（使用者 2026-12-19 要求）
+
+做法在 [ADR 0058](../adr/0058-ultimates-play-prebaked-films.md)。44 招換成參考包的特效，每招用哪一個如下（編號是參考包的特效編號）：
+
+| 奧義 | 換成 | 奧義 | 換成 |
+| :-- | :-- | :-- | :-- |
+| 王者之風 `tb_u2` | #1517 Throne of Dawn | 絕對防禦 `tb_u3` | #805 Cathedral Ward |
+| 泰坦降臨 `tb_u4` | #717 Divine Hammer | 鋼鐵長城 `tb_u5` | #4509 Glass phalanx |
+| 雷霆之怒 `wb_u1` | #4799 Five-pronged bolt | 破曉聖擊 `wb_u2` | #663 Supernova |
+| 誓約勝利 `wb_u3` | #1685 Judgment of Dawn | 劍刃風暴 `wb_u4` | #964 Thousand Cuts in Stilled Time |
+| 極地冰河 `rb_u1` | #458 Frozen Shatter | 星辰墜落 `rb_u2` | #1525 Rain of Ashes |
+| 穿日神矢 `rb_u3` | #575 Solar Beam | 六芒封鎖 `rb_u4` | #1693 Constellation of Ashes |
+| 疾風百矢 `rb_u5` | #2171 Constellation Bow · Crown | 奧術漩渦 `mb_u1` | #660 Gravity Well |
+| 絕對零度 `mb_u2` | #474 Absolute Zero | 時間停止 `mb_u3` | #4731 Thirteenth hour |
+| 奧術洪流 `mb_u4` | #656 Arcane Mandalas | 神聖干涉 `sb_u1` | #710 Angelic Wings |
+| 復活之光 `sb_u2` | #711 Resurrection Pillar | 英勇讚美 `sb_u3` | #705 Healing Nova |
+| 神之怒火 `sb_u4` | #1577 Gates of Dawn | 寧靜之雨 `sb_u5` | #487 Frost Aurora |
+| 處決斷頭台 `tr_u1` | #273 Crimson Slash | 亡靈瘟疫 `tr_u2` | #629 Plague Burst |
+| 不朽屍王 `tr_u3` | #815 Bone Armor | 永恆夢魘 `tr_u4` | #4741 Abyssal gaze |
+| 鮮血之牆 `tr_u5` | #812 Blood Barrier | 諸神黃昏 `wr_u1` | #409 Fire Pillar |
+| 血腥旋風 `wr_u2` | #412 Fire Tornado | 惡魔降臨 `wr_u3` | #433 Wings of Fire |
+| 千刃魔相 `wr_u4` | #1537 Arsenal of Ashes | 毀滅重擊 `wr_u5` | #416 Inner Combustion |
+| 焦土衝擊 `rr_u2` | #402 Fireball Detonation | 煉獄火雨 `rr_u3` | #2223 Meteor Cascade · Blaze |
+| 末日審判 `rr_u5` | #1729 Apotheosis of Ashes | 毀滅隕石 `mr_u1` | #2779 Meteor Heart |
+| 時間凝結 `mr_u3` | #1638 Hourglass of Night | 末世毒雨 `mr_u4` | #2226 Meteor Cascade · Venom |
+| 靈魂爆燃 `mr_u5` | #1717 Heart of Ashes | 靈魂連結 `sr_u1` | #4749 Six poles |
+| 鮮血契約 `sr_u2` | #641 Blood Nova | 靈魂放逐 `sr_u3` | #794 Shadow Passage |
+| 猩紅血月 `sr_u4` | #1561 Eclipse of Ashes | 惡靈附身 `sr_u5` | #2234 Soul Pressure · Void |
+
+- 沒換的 6 招已經是照參考包做、使用者採用過的：聖光結界 `tb_u1`、光速斬擊 `wb_u5`、聚輝光柱 `mb_u5`、灰燼穿心 `rr_u1`、血腥獵殺 `rr_u4`、死亡宣告 `mr_u2`。
+- 沒有一招需要自己刻。
+- 增減益圖示：20 個換成 NB3 出的圖集，血條上方與 Inspector 共用（`engine/renderers/hud/StatusIconSheet.ts`）；圓底與增減益色框不變，圖集載不到時退回零件字形。
+- 退回方法：還原這一輪的合併提交；只退一招就把它的 `film(...)` 換回舊的 emitter。
+
+## 單位身上的增減益換新（使用者 2026-12-20 要求）
+
+20 種都從參考包挑現成的，改成該狀態的色帶後算成循環圖（[ADR 0058](../adr/0058-ultimates-play-prebaked-films.md)）。一個單位最多同時畫兩組，控制優先。
+
+| 狀態 | 換成 | 狀態 | 換成 |
+| :-- | :-- | :-- | :-- |
+| 暈眩 | Paralysis #907＋三顆六角星 | 沉默 | Silenced #913 |
+| 恐懼 | Curse of Weakness #760 | 嘲諷 | Battle rage crimson #2594 |
+| 禁錮 | Entangling Vines #564 | 凍結 | Frozen #904 |
+| 凝滯 | Time Barrier #848 | 放逐 | Ghost Form #829 |
+| 變羊 | Blessing amethyst #2585（羊保留） | 致盲 | Veil of Blindness #791 |
+| 緩速 | Slowed #914 | 易傷 | Overheated Gear #948 |
+| 燃燒 | Burning #901 | 中毒 | Diseased #925 |
+| 再生 | Health Recovery #918 | 加速 | Haste storm #2603 |
+| 反傷 | Orbiting Shields #831 | 吸血 | Cursed #924 |
+| 無敵 | Invulnerability #828 | 護盾 | Hex Shield #802 |
+
+- 退回：還原 `data/vfx/status_parts.ts`、`ShieldPainter.ts`，並從 `main` 的 `c2e2cca3` 取回附件圖集與 `FrozenPainter`。

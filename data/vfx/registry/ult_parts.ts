@@ -1,6 +1,7 @@
 import { VFXAsset, EmitterConfig } from "../../../types/VFXSchema";
 import type { VFXRampId } from "../parts/vfxPalette";
 import { ULT_SEQUENCE } from "../ult_visuals";
+import { VFX_FILMS, type VFXFilmId } from "../parts/filmManifest";
 
 // ==========================================
 // 奧義特效（V2a，零件版）
@@ -18,6 +19,16 @@ const IMPACT_GLOW_ALPHA = 0.65;
 /** 零件 emitter 的共通預設 */
 export function part(cfg: Omit<EmitterConfig, 'colors' | 'speed' | 'shape'> & Partial<Pick<EmitterConfig, 'speed' | 'shape' | 'shapeRadius'>>): EmitterConfig {
     return { ...still, ...cfg };
+}
+
+/**
+ * 奧義主體：離線算好的連續圖（tools/assets/vfx-film），播一次。長度與命中對齊都讀清單（pre＝命中前、post＝命中後的秒數），
+ * hitAt 是命中在這個資產時間軸上的時刻。貼地的法陣、衝擊環與碎屑仍由一般零件畫，排序與六角骨架不變。
+ */
+export function film(id: VFXFilmId, hitAt: number, anim?: EmitterConfig['partAnim']): EmitterConfig {
+    const f = VFX_FILMS[id];
+    return part({ particleType: 'PART', part: { kind: 'film', film: id }, count: 1, lifetime: f.pre + f.post, delay: hitAt - f.pre, size: f.height / 2, groundAnchored: true,
+        partAnim: { fadeIn: 0.1, fadeOut: 0.2, ...anim } });
 }
 
 /**
@@ -80,14 +91,11 @@ export const ULT_PART_VFX: Record<string, VFXAsset> = {
             // 起手（0 s）：日輪法陣，整段詠唱緩慢放大旋轉
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 36, emblem: 'sun', ramp: 'LION_HOLY' }, count: 1, lifetime: 2.0, delay: 0, size: 36, vRotation: 0.6,
                 partAnim: { scaleFrom: 0.55, scaleTo: 1.1, ease: 'linear', fadeIn: 0.08, fadeOut: 0.25 } }),
+            film('wb_u3', ULT_SEQUENCE.CHARGED_HIT_AT),
             // 成形（0.15–1.05 s）：劍片由外圈向中心收、往上空劍的位置升起
             part({ particleType: 'PART', part: { kind: 'shard', size: 12, shape: 'crystal', ramp: 'LION_HOLY' }, count: 10, lifetime: 0.75, delay: [0.15, 0.3], size: 12,
                 shape: 'RING', shapeRadius: 70, speed: -85, vRotation: [-6, 6], groundAnchored: true,
                 partAnim: { fadeIn: 0.25, fadeOut: 0.25, rise: [{ at: 0, z: 30 }, { at: 1, z: 120 }] } }),
-            // 聖劍（0.75–2.35 s）：上空顯形並緩慢抬起 → 1.4 s 急墜 → 1.5 s 插地停留後淡出（劍尖高度＝rise）
-            part({ particleType: 'PART', part: { kind: 'construct', shape: 'greatsword', size: 128, ramp: 'LION_HOLY' }, count: 1, lifetime: 1.6, delay: 0.75, size: 128, groundAnchored: true,
-                partAnim: { scaleFrom: 0.8, scaleTo: 1, fadeIn: 0.16, fadeOut: 0.24,
-                    rise: [{ at: 0, z: 100 }, { at: 0.40625, z: 150 }, { at: 0.46875, z: 0, ease: 'in' }, { at: 1, z: 0 }] } }),
             // 命中：地面放射裂紋與衝擊環
             // 單體技能：貼地零件不超過 1.5 格（C6），畫面不暗示比實際更大的打擊範圍
             part({ particleType: 'PART_GROUND', part: { kind: 'rays', radius: 48, count: 8, ramp: 'LION_HOLY', lengthJitter: 0.6, seed: 3 }, count: 1, lifetime: 0.9, delay: 1.5, size: 48,
@@ -108,21 +116,16 @@ export const ULT_PART_VFX: Record<string, VFXAsset> = {
             // 角骷髏印記（36 * 1.0 * 1.4 = 50.4px）
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 36, emblem: 'hornSkull', ramp: 'ASH_FIRE' }, count: 1, lifetime: ULT_SEQUENCE.CHARGED_HIT_AT + 0.4, delay: 0, size: 36,
                 partAnim: { scaleFrom: 1.2, scaleTo: 1, fadeIn: 0.1, fadeOut: 0.3 } }),
+            film('wr_u1', ULT_SEQUENCE.CHARGED_HIT_AT),
             // 熔岩裂紋往中心收攏（36 * 1.4 * 1.4 = 70.6px <= 72px）
             part({ particleType: 'PART_GROUND', part: { kind: 'rays', radius: 36, count: 6, ramp: 'ASH_FIRE', lengthJitter: 0.5, seed: 9 }, count: 1, lifetime: ULT_SEQUENCE.CHARGED_HIT_AT - 0.3 + 0.2, delay: 0.3, size: 36,
                 partAnim: { scaleFrom: 1.4, scaleTo: 0.6, ease: 'in', fadeIn: 0.2, fadeOut: 0.2 } }),
-            // 火柱分三階噴發
-            part({ particleType: 'PART', part: { kind: 'flame', height: 112, ramp: 'ASH_FIRE', jagged: true }, count: 3, lifetime: 0.6, delay: [ULT_SEQUENCE.CHARGED_HIT_AT, ULT_SEQUENCE.CHARGED_HIT_AT + 0.24], size: 56, groundAnchored: true,
-                shape: 'CIRCLE', shapeRadius: 10, partAnim: { scaleFrom: 0.4, scaleTo: 1.2, fadeOut: 0.5 } }),
             // 命中主爆發：單體碎裂環（30 * 1.6 * 1.4 = 67.2px）
             part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 30, ramp: 'ASH_FIRE', roughness: 1, seed: 10 }, count: 1, lifetime: 0.5, delay: ULT_SEQUENCE.CHARGED_HIT_AT, size: 30,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.6, fadeOut: 0.5 } }),
             // 熔岩彈
             part({ particleType: 'PART_DEBRIS', part: { kind: 'shard', size: 8, shape: 'rock', ramp: 'ASH_FIRE', seed: 4 }, count: 8, lifetime: [0.6, 0.9], delay: [ULT_SEQUENCE.CHARGED_HIT_AT, ULT_SEQUENCE.CHARGED_HIT_AT + 0.2], size: 8,
                 shape: 'BURST_DIR', speed: [100, 220], vz: [350, 600], gravity: 2200, vRotation: [-8, 8], partAnim: { fadeOut: 0.3 } }),
-            // 灰煙上竄
-            part({ particleType: 'PART', part: { kind: 'smoke', radius: 28, color: 'ASH', roughness: 1, seed: 11 }, count: 3, lifetime: 0.9, delay: ULT_SEQUENCE.CHARGED_HIT_AT + 0.1, size: 28,
-                shape: 'CIRCLE', shapeRadius: 16, vz: [60, 120], drag: 0.03, partAnim: { scaleFrom: 0.5, scaleTo: 1.4, fadeIn: 0.15, fadeOut: 0.6, alpha: 0.7 } }),
         ],
     },
 };

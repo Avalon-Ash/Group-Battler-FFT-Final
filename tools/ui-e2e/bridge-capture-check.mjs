@@ -70,9 +70,7 @@ async function runSeed(seed) {
         const { UnitCorePainter } = await mod('/engine/renderers/units/painters/UnitCorePainter.ts');
         const { UnitAuraPainter } = await mod('/engine/renderers/units/painters/UnitAuraPainter.ts');
         const { PolymorphPainter } = await mod('/engine/renderers/units/painters/PolymorphPainter.ts');
-        const { FrozenPainter } = await mod('/engine/renderers/units/painters/FrozenPainter.ts');
         const { UnitAfterimagePainter } = await mod('/engine/renderers/units/painters/UnitAfterimagePainter.ts');
-        const { StatusArtPainter } = await mod('/engine/renderers/status/painters/StatusArtPainter.ts');
         const { SilhouetteMask } = await mod('/engine/renderers/units/SilhouetteMask.ts');
         const { HexUtils } = await mod('/engine/utils.ts');
         const { planeMark, BridgePlane: MARK } = await mod('/engine/renderers/bridge/PlaneMark.ts');
@@ -126,9 +124,7 @@ async function runSeed(seed) {
         wrap(UnitShadowPainter, 'draw', 'PEDESTAL');
         wrap(UnitCorePainter, 'draw', (args) => (args[4] === 'BEHIND' ? 'CORE_BEHIND' : 'CORE_FRONT'));
         wrap(PolymorphPainter, 'draw', SKIP);
-        wrap(FrozenPainter, 'draw', 'UNIT_ATTACH');
         wrap(UnitAfterimagePainter, 'draw', SKIP);
-        for (const k of Object.keys(StatusArtPainter)) if (typeof StatusArtPainter[k] === 'function' && k !== 'stunned') wrap(StatusArtPainter, k, 'UNIT_ATTACH');
         // 詠唱環：貼地鋪設的成員；AURA op 只補畫施法者那格的前半，記錄端不畫（第二階段和鋪設一起）
         wrap(UnitAuraPainter, 'drawRings', SKIP);
         wrap(SilhouetteMask, 'draw', SKIP);
