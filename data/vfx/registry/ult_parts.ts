@@ -33,9 +33,9 @@ function ultImpact(id: string, ramp: VFXRampId, debrisRamp: VFXRampId, glowRamp:
         emitters: [
             part({ particleType: 'PART', part: { kind: 'glow', radius: 56, ramp: glowRamp }, count: 1, lifetime: 0.28, delay: 0, size: 56,
                 partAnim: { scaleFrom: 0.4, scaleTo: 1.2, fadeOut: 0.85, alpha: IMPACT_GLOW_ALPHA } }),
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 100, thickness: 7, ramp }, count: 1, lifetime: 0.55, delay: 0, size: 200,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 100, ramp }, count: 1, lifetime: 0.55, delay: 0, size: 200,
                 partAnim: { scaleFrom: 0.15, scaleTo: 1, ease: 'out', fadeOut: 0.55 } }),
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 70, thickness: 5, ramp, roughness: 0.5, seed: 2 }, count: 1, lifetime: 0.7, delay: 0.06, size: 140,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 70, ramp, roughness: 0.5, seed: 2 }, count: 1, lifetime: 0.7, delay: 0.06, size: 140,
                 partAnim: { scaleFrom: 0.2, scaleTo: 1, ease: 'out', fadeOut: 0.6 } }),
             part({ particleType: 'PART_GROUND', part: { kind: 'rays', radius: 80, count: 10, ramp, lengthJitter: 0.75, seed: 4 }, count: 1, lifetime: 0.9, delay: 0, size: 80,
                 partAnim: { scaleFrom: 0.6, scaleTo: 1, fadeIn: 0.05, fadeOut: 0.6 } }),
@@ -54,7 +54,7 @@ function ultImpactSingle(id: string, ramp: VFXRampId, debrisRamp: VFXRampId, glo
         emitters: [
             part({ particleType: 'PART', part: { kind: 'glow', radius: 36, ramp: glowRamp }, count: 1, lifetime: 0.25, delay: 0, size: 36,
                 partAnim: { scaleFrom: 0.4, scaleTo: 1.2, fadeOut: 0.85, alpha: IMPACT_GLOW_ALPHA } }),
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 32, thickness: 5, ramp }, count: 1, lifetime: 0.45, delay: 0, size: 64,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 32, ramp }, count: 1, lifetime: 0.45, delay: 0, size: 64,
                 partAnim: { scaleFrom: 0.2, scaleTo: 1, ease: 'out', fadeOut: 0.55 } }),
             part({ particleType: 'PART_DEBRIS', part: { kind: 'shard', size: 7, shape: 'rock', ramp: debrisRamp, seed: 1 }, count: [4, 6], lifetime: [0.6, 0.9], delay: 0, size: 7,
                 shape: 'BURST_DIR', speed: [180, 360], gravity: 2200, vRotation: [-8, 8], partAnim: { fadeOut: 0.3 } }),
@@ -92,7 +92,7 @@ export const ULT_PART_VFX: Record<string, VFXAsset> = {
             // 單體技能：貼地零件不超過 1.5 格（C6），畫面不暗示比實際更大的打擊範圍
             part({ particleType: 'PART_GROUND', part: { kind: 'rays', radius: 48, count: 8, ramp: 'LION_HOLY', lengthJitter: 0.6, seed: 3 }, count: 1, lifetime: 0.9, delay: 1.5, size: 48,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1, fadeOut: 0.6 } }),
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 40, thickness: 6, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.5, delay: 1.5, size: 40,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 40, ramp: 'LION_HOLY' }, count: 1, lifetime: 0.5, delay: 1.5, size: 40,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.2, fadeOut: 0.6 } }),
             // 命中：碎晶噴濺
             part({ particleType: 'PART_DEBRIS', part: { kind: 'shard', size: 9, shape: 'crystal', ramp: 'LION_HOLY' }, count: 8, lifetime: [0.6, 0.9], delay: 1.5, size: 9,
@@ -115,7 +115,7 @@ export const ULT_PART_VFX: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'flame', height: 112, ramp: 'ASH_FIRE', jagged: true }, count: 3, lifetime: 0.6, delay: [ULT_SEQUENCE.CHARGED_HIT_AT, ULT_SEQUENCE.CHARGED_HIT_AT + 0.24], size: 56, groundAnchored: true,
                 shape: 'CIRCLE', shapeRadius: 10, partAnim: { scaleFrom: 0.4, scaleTo: 1.2, fadeOut: 0.5 } }),
             // 命中主爆發：單體碎裂環（30 * 1.6 * 1.4 = 67.2px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 30, thickness: 10, ramp: 'ASH_FIRE', roughness: 1, seed: 10 }, count: 1, lifetime: 0.5, delay: ULT_SEQUENCE.CHARGED_HIT_AT, size: 30,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 30, ramp: 'ASH_FIRE', roughness: 1, seed: 10 }, count: 1, lifetime: 0.5, delay: ULT_SEQUENCE.CHARGED_HIT_AT, size: 30,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.6, fadeOut: 0.5 } }),
             // 熔岩彈
             part({ particleType: 'PART_DEBRIS', part: { kind: 'shard', size: 8, shape: 'rock', ramp: 'ASH_FIRE', seed: 4 }, count: 8, lifetime: [0.6, 0.9], delay: [ULT_SEQUENCE.CHARGED_HIT_AT, ULT_SEQUENCE.CHARGED_HIT_AT + 0.2], size: 8,

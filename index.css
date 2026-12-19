@@ -282,31 +282,17 @@
   * { scrollbar-width: thin; scrollbar-color: var(--mat-scroll-thumb) transparent; }
 }
 
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes slideUp { from { transform: translateY(30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 @keyframes slideDown { from { transform: translateY(-20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-@keyframes pulseGlow { 
-  0%, 100% { box-shadow: 0 0 5px rgba(6, 182, 212, 0.2); border-color: rgba(6, 182, 212, 0.3); }
-  50% { box-shadow: 0 0 20px rgba(6, 182, 212, 0.5); border-color: rgba(6, 182, 212, 0.6); }
-}
 @keyframes bounceIn {
   0% { opacity: 0; transform: scale(0.3); }
   50% { opacity: 1; transform: scale(1.05); }
   70% { transform: scale(0.9); }
   100% { transform: scale(1); }
 }
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-5px); }
-}
 
 /* 只用 backwards：forwards／both 留著的動畫會讓子孫的 backdrop-filter 失效（2026-11-04 選單 A/B 實測） */
-.animate-fade-in { animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
-.animate-slide-up { animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
 .animate-slide-down { animation: slideDown 0.4s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-.animate-pulse-glow { animation: pulseGlow 3s infinite; }
 .animate-bounce-in { animation: bounceIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
-.animate-float { animation: float 3s ease-in-out infinite; }
 
 /* 行為樹視窗的列 */
 .bt-row {
@@ -877,12 +863,8 @@
     scroll-behavior: auto !important;
   }
   [class*="animate-"],
-  .animate-fade-in,
-  .animate-slide-up,
   .animate-slide-down,
-  .animate-pulse-glow,
-  .animate-bounce-in,
-  .animate-float {
+  .animate-bounce-in {
     animation: none !important;
     animation-name: none !important;
   }

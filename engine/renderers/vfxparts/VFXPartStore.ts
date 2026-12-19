@@ -13,6 +13,7 @@
  *    仿光效零件（PartSpec.partLight）在打光開啟時依畫布（PartLightSink.roleOf）：世界畫布登記成光、只畫縮小核心；
  *    遮罩畫布照同一個 op 世界那一趟的決定；其他畫布與排不進上限的照舊貼圖。各 painter 不判斷打光狀態。
  *  - 3D 橋開啟事件光時，在同一筆貼圖附上 PartSpec 的零件光與錨點，橋保留原貼圖。
+ *  - 畫法（PartBakers）延後載入：partBakersReady 之前烘的是空白，載完清一次快取重烘。
  *  - 純衍生資源快取（不持遊戲狀態），可注入 createSurface 與 getTier 供測試。
  *  - 受限裝置開新渲染器時由 Render3D 經 setBakeScale 設定烘焙倍率；倍率改變時清空快取重烘，
  *    並在 sourceBakeScales 登記每張縮小畫布的倍率（getPartSourceScale 是唯一查詢點，畫家橋讀它以免重複縮圖）。
@@ -26,7 +27,10 @@ import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
 import { type PartSpec, type PartKind, type PartLight, normalizePartSpec, partKey, partBounds, partBlend, partBakeScale, partLight, frameCountForTier, baseFrameCount, emblemCounterRotation } from './PartSpec';
 import { getPartLightSink } from '../lighting/PartLightSink';
 import { BridgePlane, UNMARKED_PLANE, bridgeLightContexts, partLightMark, planeMark } from '../bridge/PlaneMark';
-import { bakePart } from './PartBakers';
+
+/** 畫法只在烘焙時用到，另成一包（約 12 kB gzip）不擋啟動；載到之前烘出來的是空白畫布 */
+let bakePart: typeof import('./PartBakers').bakePart | null = null;
+let bakedBlank = false;
 
 export interface PartSprite {
     /** 烘焙影格（靜態零件只有一張） */
@@ -210,7 +214,8 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         for (let f = 0; f < frameCount; f++) {
             const { canvas, ctx } = createSurface(m.pw, m.ph);
             ctx.setTransform(m.s, 0, 0, m.s, m.b.anchorX * m.s, m.b.anchorY * m.s);
-            bakePart(ctx, n, f, frameCount, emblemRotation, m.s);
+            if (bakePart) bakePart(ctx, n, f, frameCount, emblemRotation, m.s);
+            else bakedBlank = true;
             partCanvases.add(canvas);
             if (bakeScaleMul !== 1) bakedScales.set(canvas, bakeScaleMul);
             frames.push(canvas);
@@ -429,3 +434,9 @@ export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: n
         ctx.globalCompositeOperation = prevBlend;
     }
 }
+
+/** 畫法載完：先前留白的整批丟掉，持有中的 sprite 下次讀 frames 會自己重烘 */
+export const partBakersReady: Promise<void> = import('./PartBakers').then((m) => {
+    bakePart = m.bakePart;
+    if (bakedBlank) vfxPartStore.clear();
+}).catch((e) => console.error('[VFXPartStore] 零件畫法載入失敗，特效會是空白', e));

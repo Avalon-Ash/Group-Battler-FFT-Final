@@ -50,6 +50,13 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
                     isCompact ? 'p-5 gap-3' : 'p-8 gap-5',
                 )}
             >
+                {(!battleSetup || battleSetup.factions === 2) && (
+                    <img
+                        src={`${import.meta.env.BASE_URL}assets/ui/victory-${winner === Team.BLUE ? 'blue' : 'red'}.webp`}
+                        alt=""
+                        className={cn('animate-bounce-in [@media(max-height:480px)]:hidden', isCompact ? 'h-24 w-24' : 'h-40 w-40')}
+                    />
+                )}
                 <div className={isCompact ? 'space-y-1' : 'space-y-2'}>
                     <span className="ui-heading text-ui-label text-fg-muted block">
                         SIMULATION COMPLETE

@@ -59,7 +59,7 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'glow', radius: 24, ramp: 'ASH_BLOOD' }, count: 1, lifetime: 0.3, delay: TR_U1_IMPACT, size: 24,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.3, fadeOut: 0.7 } }),
             // 命中主爆發：單體血環（32 * 1.55 * 1.4 = 69.4px <= 72px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 32, thickness: 8, ramp: 'ASH_BLOOD', roughness: 1, seed: 23 }, count: 1, lifetime: 0.45, delay: TR_U1_IMPACT, size: 32,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 32, ramp: 'ASH_BLOOD', roughness: 1, seed: 23 }, count: 1, lifetime: 0.45, delay: TR_U1_IMPACT, size: 32,
                 partAnim: { scaleFrom: 0.4, scaleTo: 1.55, fadeOut: 0.5 } }),
             part({ particleType: 'PART_DEBRIS', part: { kind: 'droplet', size: 5, ramp: 'ASH_BLOOD' }, count: [6, 8], lifetime: 0.8, delay: TR_U1_IMPACT, size: 5,
                 shape: 'BURST_DIR', speed: [120, 250], vz: [120, 250], gravity: 2200, partAnim: { fadeOut: 0.3 } }),
@@ -128,7 +128,7 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
             part({ particleType: 'PART_GROUND', part: { kind: 'rays', radius: 112, count: 9, ramp: 'ASH_PHYSICAL', lengthJitter: 0.6, seed: 12 }, count: 1, lifetime: 0.9, delay: HIT, size: 112,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1, fadeOut: 0.6 } }),
             // 命中主爆發：厚重斷裂環（範圍 4；128 * 1.6 * 1.4 = 286.7px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 128, thickness: 18, ramp: 'ASH_PHYSICAL', roughness: 1, seed: 13 }, count: 1, lifetime: 0.6, delay: HIT, size: 128,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 128, ramp: 'ASH_FIRE', roughness: 1, seed: 13 }, count: 1, lifetime: 0.6, delay: HIT, size: 128,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.6, fadeOut: 0.6 } }),
             // 地塊翻飛
             part({ particleType: 'PART_DEBRIS', part: { kind: 'shard', size: 16, shape: 'rock', ramp: 'ASH_PHYSICAL', seed: 8 }, count: 8, lifetime: [0.7, 0.9], delay: HIT, size: 16,
@@ -155,7 +155,7 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'spark', length: 160, ramp: 'ASH_FIRE' }, count: 1, lifetime: MR_U1_ROCK_LIFE, delay: MR_U1_ROCK.APPEAR, size: 160, groundAnchored: true,
                 partAnim: { fadeIn: 0.1, rotation: Math.PI / 2, rise: MR_U1_FALL } }),
             // 命中主爆發：碎裂環（範圍 2；56 * 1.5 * 1.4 = 117.6px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 56, thickness: 14, ramp: 'ASH_FIRE', roughness: 1, seed: 7 }, count: 1, lifetime: 0.5, delay: MR_U1_IMPACT, size: 56,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 56, ramp: 'ASH_FIRE', roughness: 1, seed: 7 }, count: 1, lifetime: 0.5, delay: MR_U1_IMPACT, size: 56,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.5, fadeOut: 0.5 } }),
             // 坑沿火舌
             part({ particleType: 'PART', part: { kind: 'flame', height: 40, ramp: 'ASH_FIRE', jagged: true }, count: 6, lifetime: 0.8, delay: [MR_U1_IMPACT, MR_U1_IMPACT + 0.1], size: 28, groundAnchored: true,
@@ -183,7 +183,7 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
                     { at: 1, z: 0, ease: 'in' },
                 ] } }),
             // 命中主爆發：衝擊裙（範圍 3 擴張環；160 * 1.4 * 1.4 = 313.6px，上限 324.2px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 160, thickness: 24, ramp: 'ASH_FIRE', roughness: 1, seed: 8 }, count: 1, lifetime: 0.7, delay: RR_U2_IMPACT, size: 160,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 160, ramp: 'ASH_FIRE', roughness: 1, seed: 8 }, count: 1, lifetime: 0.7, delay: RR_U2_IMPACT, size: 160,
                 partAnim: { scaleFrom: 0.2, scaleTo: 1.4, fadeOut: 0.55 } }),
             // 雲幹：灰煙慢慢往上推，集中在中心一束
             part({ particleType: 'PART', part: { kind: 'smoke', radius: 24, color: 'ASH', roughness: 0.6, seed: 3 }, count: 12, lifetime: [1.0, 1.2], delay: [RR_U2_IMPACT, RR_U2_IMPACT + 0.3], size: 24,
@@ -252,7 +252,7 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'glow', radius: 40, ramp: 'ASH_BLOOD' }, count: 1, lifetime: 0.4, delay: HIT, size: 40,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.2, fadeOut: 0.7 } }),
             // 鎖環一收（32 * 1.4 * 1.4 = 62.7px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 32, thickness: 6, ramp: 'ASH_BLOOD' }, count: 1, lifetime: 0.5, delay: HIT, size: 32,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 32, ramp: 'ASH_BLOOD' }, count: 1, lifetime: 0.5, delay: HIT, size: 32,
                 partAnim: { scaleFrom: 1.4, scaleTo: 1, fadeOut: 0.6 } }),
             // 毒光上浮（vz > 0）
             part({ particleType: 'PART', part: { kind: 'glow', radius: 5, ramp: 'ASH_POISON', hard: true }, count: 8, lifetime: [0.6, 0.9], delay: [HIT + 0.05, HIT + 0.25], size: 5,
@@ -274,7 +274,7 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'construct', shape: 'ribSpike', size: 56, ramp: 'ASH_BLOOD' }, count: 6, lifetime: 1.1, delay: [0.7, 1.2], size: 56, groundAnchored: true,
                 shape: 'RING', shapeRadius: 70, partAnim: { scaleFrom: 0.2, scaleTo: 1, fadeIn: 0.1, fadeOut: 0.3 } }),
             // 生效主爆發：血牆輪廓（收縮環，不是擴張衝擊環；112 * 1.2 * 1.4 = 188px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 112, thickness: 10, ramp: 'ASH_BLOOD', roughness: 0.5, seed: 24 }, count: 1, lifetime: 0.6, delay: HIT, size: 112,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 112, ramp: 'ASH_BLOOD', roughness: 0.5, seed: 24 }, count: 1, lifetime: 0.6, delay: HIT, size: 112,
                 partAnim: { scaleFrom: 1.2, scaleTo: 1, fadeOut: 0.6 } }),
             part({ particleType: 'PART', part: { kind: 'glow', radius: 48, ramp: 'ASH_BLOOD' }, count: 1, lifetime: 0.4, delay: HIT, size: 48,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.2, fadeOut: 0.7 } }),
@@ -322,7 +322,7 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'glow', radius: 40, ramp: 'ASH_POISON' }, count: 1, lifetime: 0.35, delay: HIT, size: 40,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.2, fadeOut: 0.7 } }),
             // 命中主爆發：斷裂毒環（範圍 3；64 * 1.7 * 1.4 = 152px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 64, thickness: 14, ramp: 'ASH_POISON', roughness: 1, seed: 15 }, count: 1, lifetime: 0.6, delay: HIT, size: 64,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 64, ramp: 'ASH_POISON', roughness: 1, seed: 15 }, count: 1, lifetime: 0.6, delay: HIT, size: 64,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.7, fadeOut: 0.6 } }),
             // 低伏瘴氣往外翻滾
             part({ particleType: 'PART', part: { kind: 'smoke', radius: 48, color: 'MIASMA', roughness: 1, seed: 12 }, count: 6, lifetime: [1.0, 1.2], delay: [HIT, HIT + 0.15], size: 48,
@@ -332,16 +332,16 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
         ],
     },
 
-    // mr_u3 時間凝結（單體凝滯＋傷害，充能式，命中 1.5 s）：目標周圍幾片時間切片高速旋轉 →
-    // 命中：切片戛然停住（換成靜止的切片）＋封印環一收＋小擴張環＋暗光（凝滯外觀由狀態層 STASIS 接手）
+    // mr_u3 時間凝結（單體凝滯＋傷害，充能式，命中 1.5 s）：胸口的時間漩渦往內收 →
+    // 命中：漩渦停住、換成靜止的時間切片＋封印環一收＋小擴張環＋暗光（凝滯外觀由狀態層 STASIS 接手）
     'FX_ULT_RED_VOID_PORTAL': {
         id: 'FX_ULT_RED_VOID_PORTAL',
         emitters: [
             part({ particleType: 'PART_GROUND', part: { kind: 'sigil', radius: 32, emblem: 'invTriangle', ramp: 'ASH_VOID' }, count: 1, lifetime: HIT + 0.4, delay: 0, size: 32, vRotation: 0.6,
                 partAnim: { scaleFrom: 1.2, scaleTo: 1, fadeIn: 0.1, fadeOut: 0.3 } }),
-            // 旋轉的時間切片
-            part({ particleType: 'PART', part: { kind: 'slashArc', radius: 40, arcDeg: 100, thickness: 6, ramp: 'ASH_VOID' }, count: 4, lifetime: HIT - 0.4, delay: 0.4, size: 40,
-                shape: 'CIRCLE', shapeRadius: 14, vRotation: [3, 6], partAnim: { fadeIn: 0.2 } }),
+            // 時間漩渦：胸口高度往內收，命中那刻停住
+            part({ particleType: 'PART', part: { kind: 'spiral', radius: 48, arms: 4, turns: 0.5, thickness: 14, ramp: 'ASH_VOID' }, count: 1, lifetime: HIT - 0.3, delay: 0.3, size: 48, vRotation: -4, groundAnchored: true,
+                partAnim: { scaleFrom: 1.2, scaleTo: 0.7, fadeIn: 0.15, rise: [{ at: 0, z: 45 }] } }),
             // 停住的切片
             part({ particleType: 'PART', part: { kind: 'slashArc', radius: 40, arcDeg: 100, thickness: 6, ramp: 'ASH_VOID' }, count: 4, lifetime: 0.8, delay: HIT, size: 40,
                 shape: 'CIRCLE', shapeRadius: 14, vRotation: [-0.2, 0.2], partAnim: { fadeOut: 0.5, rotation: 1.1 } }),
@@ -349,10 +349,10 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'glow', radius: 32, ramp: 'ASH_VOID' }, count: 1, lifetime: 0.4, delay: HIT, size: 32,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.2, fadeOut: 0.7 } }),
             // 封印環一收（30 * 1.5 * 1.4 = 63px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 30, thickness: 5, ramp: 'ASH_VOID' }, count: 1, lifetime: 0.4, delay: HIT, size: 30,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 30, ramp: 'ASH_VOID' }, count: 1, lifetime: 0.4, delay: HIT, size: 30,
                 partAnim: { scaleFrom: 1.5, scaleTo: 1, fadeOut: 0.5 } }),
             // 傷害：小擴張環（24 * 1.5 * 1.4 = 50.4px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 24, thickness: 6, ramp: 'ASH_VOID', roughness: 1, seed: 19 }, count: 1, lifetime: 0.75, delay: HIT, size: 24,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 24, ramp: 'ASH_VOID', roughness: 1, seed: 19 }, count: 1, lifetime: 0.75, delay: HIT, size: 24,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.5, fadeOut: 0.5 } }),
         ],
     },
@@ -368,10 +368,10 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'droplet', size: 6, ramp: 'ASH_POISON' }, count: 14, lifetime: 0.45, delay: [0.6, HIT + 0.4], size: 6, groundAnchored: true,
                 shape: 'CIRCLE', shapeRadius: 170, partAnim: { fadeIn: 0.15, rise: [{ at: 0, z: 240 }, { at: 1, z: 0, ease: 'in' }] } }),
             // 地面濺起的小環
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 10, thickness: 3, ramp: 'ASH_POISON' }, count: 10, lifetime: 0.3, delay: [1.0, HIT + 0.8], size: 10,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 10, ramp: 'ASH_POISON' }, count: 10, lifetime: 0.3, delay: [1.0, HIT + 0.8], size: 10,
                 shape: 'CIRCLE', shapeRadius: 160, partAnim: { scaleFrom: 0.3, scaleTo: 1.4, fadeOut: 0.5 } }),
             // 命中主爆發：斷裂毒環（96 * 1.6 * 1.4 = 215px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 96, thickness: 12, ramp: 'ASH_POISON', roughness: 1, seed: 16 }, count: 1, lifetime: 0.6, delay: HIT, size: 96,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 96, ramp: 'ASH_POISON', roughness: 1, seed: 16 }, count: 1, lifetime: 0.6, delay: HIT, size: 96,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.6, fadeOut: 0.6 } }),
             part({ particleType: 'PART', part: { kind: 'glow', radius: 40, ramp: 'ASH_POISON' }, count: 1, lifetime: 0.35, delay: HIT, size: 40,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1.2, fadeOut: 0.7 } }),
@@ -392,10 +392,10 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'flame', height: 48, ramp: 'ASH_VOID', jagged: true }, count: 5, lifetime: HIT + 0.2, delay: 0.2, size: 32, groundAnchored: true,
                 shape: 'RING', shapeRadius: 100, partAnim: { scaleFrom: 0.3, scaleTo: 1, ease: 'linear', fadeIn: 0.15, fadeOut: 0.2 } }),
             // 命中主爆發：鎖鏈環瞬間收緊（96 * 2.0 * 1.4 = 268.8px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 96, thickness: 14, ramp: 'ASH_VOID', roughness: 1, seed: 18 }, count: 1, lifetime: 0.45, delay: HIT, size: 96,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 96, ramp: 'ASH_VOID', roughness: 1, seed: 18 }, count: 1, lifetime: 0.45, delay: HIT, size: 96,
                 partAnim: { scaleFrom: 2.0, scaleTo: 0.7, fadeIn: 0.08, fadeOut: 0.45 } }),
             // 內圈禁錮衝擊（傷害：擴張貼地環）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 48, thickness: 10, ramp: 'ASH_VOID', roughness: 1, seed: 19 }, count: 1, lifetime: 0.5, delay: HIT + 0.05, size: 48,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 48, ramp: 'ASH_VOID', roughness: 1, seed: 19 }, count: 1, lifetime: 0.5, delay: HIT + 0.05, size: 48,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.2, fadeIn: 0.08, fadeOut: 0.5 } }),
             // 鏈絲
             part({ particleType: 'PART', part: { kind: 'bolt', length: 140, branches: 1, ramp: 'ASH_VOID', seed: 5 }, count: 5, lifetime: 0.5, delay: [HIT, HIT + 0.1], size: 70, groundAnchored: true,
@@ -427,7 +427,7 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
             part({ particleType: 'PART', part: { kind: 'spark', length: 10, ramp: 'ASH_VOID' }, count: [6, 8], lifetime: [0.6, 0.9], delay: [HIT, HIT + 0.15], size: 10,
                 shape: 'CIRCLE', shapeRadius: 20, speed: [-15, 15], vz: [70, 130], drag: 0.02, partAnim: { fadeIn: 0.1, fadeOut: 0.5 } }),
             // 小鬼火環（24 * 1.4 * 1.4 = 47px <= 72px）
-            part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: 24, thickness: 8, ramp: 'ASH_VOID', roughness: 1, seed: 19 }, count: 1, lifetime: 0.5, delay: HIT, size: 24,
+            part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: 24, ramp: 'ASH_VOID', roughness: 1, seed: 19 }, count: 1, lifetime: 0.5, delay: HIT, size: 24,
                 partAnim: { scaleFrom: 0.3, scaleTo: 1.4, fadeOut: 0.5 } }),
         ],
     },

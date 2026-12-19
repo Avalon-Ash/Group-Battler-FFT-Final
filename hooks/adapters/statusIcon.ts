@@ -3,9 +3,11 @@ import type { StatusPartKey } from '../../data/vfx/status_parts';
 import { HUD_STATUS_STRIP as H } from '../../constants';
 import { STATUS_PARTS } from '../../data/vfx/status_parts';
 import { createCanvas } from '../../engine/graphics/CanvasUtils';
-import { vfxPartStore, drawPart } from '../../engine/renderers/vfxparts/VFXPartStore';
+import { vfxPartStore, drawPart, partBakersReady } from '../../engine/renderers/vfxparts/VFXPartStore';
 
 const urls = new Map<StatusPartKey, string>();
+// 零件畫法延後載入：載到之前存的是空白圖
+void partBakersReady.then(() => urls.clear());
 
 /** Same baked glyphs and palette as the strip, centred only for Inspector.
  * The legacy strip's crop/alignment is deliberately untouched. */

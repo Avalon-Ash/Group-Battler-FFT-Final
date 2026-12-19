@@ -1,11 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { VFX_PARTS } from '../data/vfx/parts/partConfig';
 import { VFX_RAMPS, VFX_NEUTRALS } from '../data/vfx/parts/vfxPalette';
 import {
     type PartSpec, normalizePartSpec, partKey, partBounds, partBlend, frameCountForTier,
     quantizeSize, quantizeSeed, boltPolyline, createPartRng, partBakeScale, domeCells,
 } from '../engine/renderers/vfxparts/PartSpec';
-import { createVFXPartStore, drawPart, partFrameAt } from '../engine/renderers/vfxparts/VFXPartStore';
+import { createVFXPartStore, partBakersReady, drawPart, partFrameAt } from '../engine/renderers/vfxparts/VFXPartStore';
 
 /** 只記錄呼叫的假 2D context：所有方法皆為 no-op，漸層物件可加色標。 */
 function makeFakeCtx(log: string[] = []): CanvasRenderingContext2D {
@@ -14,6 +14,7 @@ function makeFakeCtx(log: string[] = []): CanvasRenderingContext2D {
     return new Proxy(target, {
         get(t, prop: string) {
             if (prop in t) return t[prop];
+            if (prop === 'createImageData') return (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
             if (prop.startsWith('create')) return () => gradient;
             return (...args: unknown[]) => { log.push(prop); return args.length ? undefined : undefined; };
         },
@@ -29,6 +30,9 @@ const fakeSurface = (w: number, h: number) => ({
 const ALL_SPECS: PartSpec[] = [
     { kind: 'glow', radius: 30, ramp: 'LION_HOLY' },
     { kind: 'ring', radius: 30, thickness: 6, ramp: 'ASH_FIRE', roughness: 1, seed: 2 },
+    { kind: 'wave', radius: 30, ramp: 'ASH_FIRE', roughness: 1, seed: 2 },
+    { kind: 'burst', radius: 40, ramp: 'LION_HOLY', seed: 1 },
+    { kind: 'crack', radius: 64, ramp: 'ASH_FIRE', seed: 1 },
     { kind: 'slashArc', radius: 40, arcDeg: 130, thickness: 10, ramp: 'LION_PHYSICAL' },
     { kind: 'rays', radius: 40, count: 12, ramp: 'LION_HOLY', lengthJitter: 0.5 },
     { kind: 'bolt', length: 90, branches: 3, ramp: 'LION_LIGHTNING', seed: 1 },
@@ -65,6 +69,9 @@ const ALL_SPECS: PartSpec[] = [
     { kind: 'construct', shape: 'arrow', size: 96, ramp: 'LION_LIGHTNING' },
     { kind: 'construct', shape: 'demonWings', size: 128, ramp: 'ASH_BLOOD' },
 ];
+
+// 畫法延後載入；沒等它，烘焙測試只會畫到空白
+await partBakersReady;
 
 describe('VFX part palette', () => {
     it('every ramp and neutral is a #rrggbb color', () => {
@@ -335,5 +342,20 @@ describe('prism part', () => {
     it('solid prisms use source-over, glass prisms are additive light', () => {
         expect(partBlend(normalizePartSpec({ kind: 'prism', radius: 38, height: 8, ramp: 'LION_ICE', style: 'solid' }))).toBe('source-over');
         expect(partBlend(normalizePartSpec({ kind: 'prism', radius: 38, height: 8, ramp: 'LION_ICE', style: 'glass' }))).toBe('lighter');
+    });
+});
+
+describe('畫法延後載入', () => {
+    it('載入前烘的是空白；載完清快取後，持有中的 sprite 讀 frames 會重烘', async () => {
+        vi.resetModules();
+        const { createVFXPartStore: create, partBakersReady: ready } = await import('../engine/renderers/vfxparts/VFXPartStore');
+        const log: string[] = [];
+        const store = create((w, h) => ({ canvas: { width: w, height: h } as HTMLCanvasElement, ctx: makeFakeCtx(log) }), () => 0);
+        const sprite = store.get({ kind: 'glow', radius: 30, ramp: 'LION_HOLY' });
+        expect(log).not.toContain('fill');
+        await ready;
+        store.clear();
+        expect(sprite.frames.length).toBe(1);
+        expect(log).toContain('fill');
     });
 });

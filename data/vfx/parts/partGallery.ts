@@ -14,6 +14,9 @@ export interface PartGalleryEntry {
 export const PART_GALLERY: readonly PartGalleryEntry[] = [
     { kind: 'glow', name: '光暈', desc: '柔邊光球；hard 為硬芯版（光點、火花）。', spec: { kind: 'glow', radius: 32, ramp: 'LION_HOLY' } },
     { kind: 'ring', name: '六角環', desc: '光暈→主色→核心三層；roughness 為灰燼缺口，soft 為逐格鋪開的柔光版。', spec: { kind: 'ring', radius: 32, thickness: 5, ramp: 'LION_ARCANE' } },
+    { kind: 'wave', name: '衝擊波', desc: '六角骨架的亮前緣＋往中心淡掉的尾流；roughness 為灰燼火舌。', spec: { kind: 'wave', radius: 36, ramp: 'LION_ARCANE' } },
+    { kind: 'burst', name: '命中爆閃', desc: '熱芯＋薄亮殼＋飛針，整張放大就是往外炸。', spec: { kind: 'burst', radius: 40, ramp: 'LION_HOLY' } },
+    { kind: 'crack', name: '分岔地裂', desc: '焦黑的溝、溝底發光，主幹往外分岔；貼地。', spec: { kind: 'crack', radius: 40, ramp: 'ASH_FIRE' } },
     { kind: 'slashArc', name: '斬擊弧', desc: '刀光弧，尾端漸細。', spec: { kind: 'slashArc', radius: 36, arcDeg: 140, thickness: 10, ramp: 'ASH_BLOOD' } },
     { kind: 'rays', name: '放射線', desc: '爆點的星芒放射。', spec: { kind: 'rays', radius: 34, count: 10, ramp: 'LION_HOLY' } },
     { kind: 'bolt', name: '閃電', desc: '分岔電弧，每格影格重新抖動。', spec: { kind: 'bolt', length: 64, branches: 2, ramp: 'LION_LIGHTNING' } },

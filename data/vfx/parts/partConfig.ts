@@ -48,21 +48,42 @@ export const VFX_PARTS = {
     /** 零件層（data/vfx/parts/partLayer.ts）的確定性抖動頻率（Hz）與垂直分量比例、上升層水平散佈用的黃金角（rad） */
     LAYER: { SHAKE_HZ: 9, SHAKE_Y_HZ_MUL: 1.3, SHAKE_Y_AMP: 0.5, GOLDEN_ANGLE: 2.399 },
 
+    /**
+     * 雜訊場零件（engine/renderers/vfxparts/FieldBakers.ts）。比例都相對零件尺寸；TONE 是亮階（0 暗部、0.5 主色、1 亮芯）。
+     * 造形與明暗配方參考 Eteru-ThreeJS-VFX 的 shockwave-ring、fire-stream、volume-plume、ribbon-slash、dust-shaft（docs/ASSET_LEDGER.md §6c）。
+     */
+    FIELD: {
+        /** 烘焙畫布邊長上限（像素）：成本和面積成正比，第一次用到時同步烘 */
+        MAX_SIDE: 300,
+        /** 雜訊格邊長，必須是 2 的次方（fieldNoise 用遮罩取週期） */
+        NOISE_SIZE: 128, NOISE_CELLS: 8, NOISE_OCTAVES: 4, NOISE_GAIN: 0.5, NOISE_CONTRAST: 1.9,
+        /** 衝擊波：ROUND 0＝正六角、1＝圓；HOLE 以內全空 */
+        WAVE: { ROUND: 0.35, HOLE: 0.3, OUTER: 0.022, RIM: 0.1, ROUGH_RIM: 1.4, TONGUES: 5, TONGUE_DRIFT: 0.6, ROUGH_DEPTH: 0.2, WISPS: 3, SWIRL: 0.35, WISP_RADIAL: 1.1, WAKE_POWER: 1.9, WAKE_MIN: 0.35, WAKE_ALPHA: 0.95, BREAK: 0.3, BREAK_FROM: 0.55, BREAK_TO: 0.8, TONE_BASE: 0.15, TONE_RIM: 0.6, TONE_WAKE: 0.35 },
+        FLAME: { WIDTH: 0.85, TAPER: 0.75, FOOT: 0.07, SWAY: 0.55, SLOW_X: 0.55, SLOW_Y: 0.5, FAST_X: 1.5, FAST_Y: 1, LICK: 1.1, LICK_JAGGED: 1.6, LICK_FOOT: 0.3, COOL: 0.25, EDGE: 0.3, TONE: 0.95, TONE_COOL: 0.3 },
+        SMOKE: { FREQ: 0.42, ERODE: 0.9, ERODE_ROUGH: 0.5, CORE: 1.25, EDGE: 0.75, RIM: 0.3, ALPHA: 0.58, LIGHT_STEP: 0.16, RELIEF: 1.3, FORM: 0.16, SHADE: 0.5, LIGHT: 1.45 },
+        SLASH: { WAKE: 2.6, TAPER: 0.55, TIP: 0.14, EDGE_PX: 1.4, RAZOR: 4, TEAR_U: 1.1, TEAR_V: 0.35, TEAR_FROM: 0.22, TEAR_TO: 0.85, TEAR_EDGE: 0.6, TEAR_TAIL: 0.35, WISP_ALPHA: 1, HEAD: 0.3, TONE_BASE: 0.05, TONE_V: 0.5, TONE_EDGE: 0.6 },
+        /** 漩渦：每條臂前緣銳、後緣拖長；STREAKS 是順著旋臂的光絲數，EYE 是中心亮圈 */
+        SPIRAL: { LEAD: 0.7, TRAIL: 2.4, STREAKS: 6, STREAK_D: 0.35, STREAK_MIN: 0.35, VEIL: 0.7, VEIL_FROM: 0.4, VEIL_TO: 0.85, RIM_FADE: 0.72, EYE: 0.16, EYE_W: 0.05, EYE_ALPHA: 0.9, TONE_BASE: 0.32, TONE_ARM: 0.45, TONE_INNER: 0.3 },
+        PILLAR: { CORE: 0.5, STRAND_X: 0.9, STRAND_Y: 0.18, STRAND_MIN: 0.45, VEIL_POWER: 0.8, VEIL_ALPHA: 1, FADE_FROM: 0.45, FADE_TEAR: 0.5, POOL: 0.9, TONE_BASE: 0.35, TONE_CORE: 0.65, TONE_POOL: 0.45 },
+    },
+    /**
+     * 命中爆閃：小熱芯、薄亮殼、射出殼外的飛針烘成一張，整張放大就是往外炸。STOPS＝[位置, 主色不透明度]，SHELL 是亮殼的半徑比例。
+     * 造形參考 Eteru-ThreeJS-VFX 的 impact-flash、spark-burst（docs/ASSET_LEDGER.md §6c）。
+     */
+    BURST: { STOPS: [[0.14, 0.95], [0.26, 0.6], [0.42, 0.22], [0.54, 0.2], [0.62, 0.42], [0.68, 0]] as const, SHELL: 0.62, SHELL_W: 0.016, SHELL_ALPHA: 0.32, NEEDLES: 15, FROM: 0.2, SPREAD: 0.35, LEN: 0.1, LEN_RANGE: 0.6, WIDTH: 0.04 },
+    /** 分岔地裂：焦黑的溝＋溝底發光，主幹往外走、越遠越細。線寬是半徑的比例 */
+    CRACK: { TRUNKS: 6, REACH: [0.62, 0.98] as const, ANGLE_JITTER: 0.5, WANDER: 0.14, FORKS: 2, FORK_ANGLE: 0.75, FORK_LEN: 0.45, GROOVE: 0.11, MAIN: 0.06, CORE: 0.026, TIP: 0.18, GROOVE_ALPHA: 0.75, DEPTH: 3 },
     GLOW: { SOFT_MAIN_STOP: 0.35, HARD_CORE_STOP: 0.3, HARD_MAIN_STOP: 0.6, MAIN_ALPHA: 0.55 },
     /** 六角環：以三層描邊（光暈、主色、核心）畫六角外框；寬度是 thickness 的倍數 */
     RING: { HALO_WIDTH: 2, HALO_ALPHA: 0.45, HALO_BLUR: 2, SOFT_GLOW_ALPHA: 0.7, SOFT_CORE_ALPHA: 0.55, MAIN_WIDTH: 1, MAIN_ALPHA: 0.85, CORE_WIDTH: 0.35, NOTCH_WIDTH: 0.35, NOTCHES_AT_FULL: 28, NOTCH_DEPTH: 0.9, GAPS_AT_FULL: 3, GAP_ARC_RAD: 0.35,
         /** 環缺口起始角的隨機範圍（rad） */
         GAP_ANGLE_JITTER: 0.8,
     },
-    SLASH: { SEGMENTS: 28, TAIL_POWER: 0.8, HEAD_FADE: 0.12, CORE_RATIO: 0.4, HALO_RATIO: 1.8, HALO_ALPHA: 0.35,
-        /** 外暈半徑相對額外厚度的偏移比例（倍） */
-        HALO_RADIUS_OFFSET: 0.3,
-    },
-    RAYS: { BASE_HALF_WIDTH: 0.07, REF_COUNT: 12, ALT_SHORTEN: 0.5, JITTER: 0.15, MAIN_STOP: 0.45, MAIN_ALPHA: 0.85, CENTER_GLOW_RATIO: 0.35,
+    RAYS: { BELLY: 0.22, SPLINTERS: 2, SPLINTER_FROM: 0.35, SPLINTER_SPREAD: 0.35, SPLINTER_LEN: 0.14, SPLINTER_W: 0.45, BASE_HALF_WIDTH: 0.07, REF_COUNT: 12, ALT_SHORTEN: 0.5, JITTER: 0.15, MAIN_STOP: 0.45, MAIN_ALPHA: 0.85, CENTER_GLOW_RATIO: 0.35,
         /** 光芒數量上限（條） */
         MAX_COUNT: 32,
     },
-    BOLT: { WIDTH_RATIO: 0.5, DISPLACE: 0.22, DEPTH: 5, BRANCH_LEN: 0.35, BRANCH_ANGLE_RAD: 0.6, HALO_W: 7, MAIN_W: 3, CORE_W: 1.2, HALO_ALPHA: 0.35, FALLOFF: 0.5, BRANCH_REACH: 0.7, SUB_DEPTH_DROP: 2,
+    BOLT: { WIDTH_RATIO: 0.5, DISPLACE: 0.22, DEPTH: 5, BRANCH_LEN: 0.35, BRANCH_ANGLE_RAD: 0.6, HALO_W: 9, HALO_BLUR: 2.5, MAIN_W: 3.2, CORE_W: 1.8, HALO_ALPHA: 0.8, FALLOFF: 0.5, BRANCH_REACH: 0.7, SUB_DEPTH_DROP: 2,
         /** 分支亂數流的種子偏移（整數） */
         BRANCH_SEED_OFFSET: 101,
         /** 子分支種子倍率（倍） */
@@ -76,27 +97,9 @@ export const VFX_PARTS = {
         /** 雷電分支數上限（條） */
         MAX_BRANCHES: 6,
     },
-    FLAME: { WIDTH_RATIO: 0.42, SWAY: 0.2, JAG: 0.08, JAG_FREQ: 9, SIDE_SCALE: 0.55, SIDE_OFFSET: 0.32, LAYER_SCALES: [1, 0.72, 0.42] as const, SEGMENTS: 20, EXTENT: 2.2, SIDE_ALPHA: 0.8, SIDE_PHASES: [0.33, 0.66] as const, LAYER_PHASE: 0.11, RIM_WIDTH: 1.6, RIM_ALPHA: 0.85,
-        /** 火舌寬度正弦的相位餘量（rad） */
-        WIDTH_PHASE_EPS: 0.0001,
-        /** 火舌寬度曲線指數（無單位） */
-        WIDTH_POWER: 0.8,
-        /** 火舌底部收斂速率（倍） */
-        BASE_TAPER_RATE: 6,
-        /** 火舌底部最小寬度比例（倍） */
-        BASE_WIDTH_RATIO: 0.35,
-    },
-    SMOKE: { LUMPS_MIN: 5, LUMPS_EXTRA_AT_FULL: 6, LUMP_MIN: 0.35, LUMP_MAX: 0.6, ALPHA: 0.55, MID_ALPHA: 0.6, EXTENT: 1.2,
-        /** 煙團距中心的最小半徑比例（倍） */
-        LUMP_DISTANCE_MIN: 0.25,
-        /** 煙團距中心的隨機半徑範圍（倍） */
-        LUMP_DISTANCE_RANGE: 0.45,
-        /** 中央煙團半徑倍率（倍） */
-        CENTER_LUMP_SCALE: 1.3,
-        /** 煙團主色漸層位置（比例） */
-        MID_STOP: 0.6,
-    },
-    SHARD: { HEX_BEVEL: 0.55, HEX_SQUASH: 0.8, CRYSTAL_ASPECT: 0.32, ROCK_POINTS: 7, ROCK_JITTER: 0.35, BONE_ASPECT: 0.22, OUTLINE_W: 1, ROCK_LIGHT_ALPHA: 0.55,
+    FLAME: { WIDTH_RATIO: 0.42, EXTENT: 2.2 },
+    SMOKE: { EXTENT: 1.2 },
+    SHARD: { HEX_BEVEL: 0.55, HEX_SQUASH: 0.8, CRYSTAL_ASPECT: 0.32, ROCK_POINTS: 7, ROCK_JITTER: 0.35, BONE_ASPECT: 0.22, OUTLINE_W: 1, ROCK_LIGHT_ALPHA: 0.9,
         /** 晶片肩部高度相對尺寸（比例） */
         CRYSTAL_SHOULDER_Y: 0.2,
         /** 晶片下段寬度相對半寬（比例） */
@@ -261,7 +264,7 @@ export const VFX_PARTS = {
         TRI_RUNE_END_Y: 0.12,
     },
     /** 六角稜柱光柱：正面寬 = 寬度的 FRONT_RATIO，左右側面依光源（左上）分亮暗 */
-    PILLAR: { FRONT_RATIO: 0.5, LIT_SIDE_ALPHA: 0.75, SHADE_SIDE_ALPHA: 0.4, EDGE_ALPHA: 0.9, EDGE_WIDTH: 0.06, TOP_FADE: 0.65, BASE_ELLIPSE: 0.35 },
+    PILLAR: { BASE_ELLIPSE: 0.35 },
     /**
      * 六角稜柱（等距投影與地圖版面烘焙在 sprite 裡，錨點＝底面中心）。半徑與高度以 STEP px 量化
      * （呼叫端的尺寸只有少數幾種：護盾＝各體型頭頂高度、冰晶＝固定），不用 SIZE_STEPS，免得繪製時拉伸變形。
@@ -431,7 +434,7 @@ export const VFX_PARTS = {
      * 填色是以中心為圓心的放射漸層（外緣 OUTER_ALPHA 的 dark → MID_STOP 處 main → 中心 core），越往內越亮＝向心壓縮。
      * HALO_W／HALO_BLUR／HALO_ALPHA＝外暈（相對 thickness）；CORE_W＝中線亮芯寬；SEGMENTS＝每條光帶取樣點數。
      */
-    SPIRAL: { INNER: 0.12, TAPER: 0.2, OUTER_ALPHA: 0.1, MID_STOP: 0.55, MID_ALPHA: 0.8, HALO_W: 2, HALO_BLUR: 0.6, HALO_ALPHA: 0.6, CORE_W: 0.3, CORE_ALPHA: 0.9, SEGMENTS: 48, TURN_STEP: 0.25, MAX_TURNS: 2, MAX_ARMS: 8 },
+    SPIRAL: { INNER: 0.12, TAPER: 0.2, HALO_W: 2, HALO_BLUR: 0.6, TURN_STEP: 0.25, MAX_TURNS: 2, MAX_ARMS: 8 },
     SPARK: { THICK_RATIO: 0.12, HEAD_GLOW_RATIO: 0.22, MAIN_STOP: 0.6, MAIN_ALPHA: 0.85 },
     DROPLET: { TIP_RATIO: 1.6, HIGHLIGHT_RATIO: 0.28, BODY_RATIO: 0.55,
         /** 液滴肩部控制高度（體半徑比例） */

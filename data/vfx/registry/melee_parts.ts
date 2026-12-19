@@ -120,7 +120,7 @@ export const MELEE_PART_VFX: Record<string, VFXAsset> = {
                 size: 32,
                 partAnim: { scaleFrom: 0.4, scaleTo: 1.1, fadeOut: 0.6, rotation: 0 },
             }),
-            groundRing('LION_PHYSICAL', 22, 1.2, 0.18, { thickness: 4, delay: 0.02 }),
+            groundRing('LION_PHYSICAL', 22, 1.2, 0.18, { delay: 0.02 }),
         ],
     },
 
@@ -137,7 +137,7 @@ export const MELEE_PART_VFX: Record<string, VFXAsset> = {
                 size: 24,
                 partAnim: { fadeOut: 0.5 },
             }),
-            groundRing('LION_LIGHTNING', 22, 1.2, 0.18, { thickness: 4, delay: 0.02 }),
+            groundRing('LION_LIGHTNING', 22, 1.2, 0.18, { delay: 0.02 }),
         ],
     },
 
@@ -154,7 +154,7 @@ export const MELEE_PART_VFX: Record<string, VFXAsset> = {
                 size: 30,
                 partAnim: { scaleFrom: 0.4, scaleTo: 1.1, fadeOut: 0.6 },
             }),
-            groundRing('LION_HOLY', 22, 1.2, 0.18, { thickness: 4, delay: 0.02 }),
+            groundRing('LION_HOLY', 22, 1.2, 0.18, { delay: 0.02 }),
         ],
     },
 
@@ -245,7 +245,7 @@ export const MELEE_PART_VFX: Record<string, VFXAsset> = {
                 size: 32,
                 partAnim: { scaleFrom: 0.4, scaleTo: 1.1, fadeOut: 0.6, rotation: 0 },
             }),
-            groundRing('ASH_PHYSICAL', 24, 1.2, 0.18, { thickness: 5, rough: 1, seed: 1, delay: 0.02 }),
+            groundRing('ASH_FIRE', 24, 1.2, 0.18, { rough: 1, seed: 1, delay: 0.02 }),
         ],
     },
 
@@ -264,7 +264,7 @@ export const MELEE_PART_VFX: Record<string, VFXAsset> = {
         id: 'FX_ACTIVE_BLUE_PRISM_REFLECT',
         emitters: [
             flash('LION_LIGHTNING', 48, 0.25),
-            groundRing('LION_LIGHTNING', 52, 1.8, 0.45, { thickness: 8, delay: 0.04 }),
+            groundRing('LION_LIGHTNING', 52, 1.8, 0.45, { delay: 0.04 }),
             part({
                 particleType: 'PART',
                 part: { kind: 'rays', radius: 48, count: 6, ramp: 'LION_LIGHTNING' },
@@ -292,7 +292,7 @@ export const MELEE_PART_VFX: Record<string, VFXAsset> = {
                 partAnim: { scaleFrom: 0.7, scaleTo: 1.25, fadeOut: 0.6, rotation: -0.5 },
             }),
             flash('LION_PHYSICAL', 44, 0.2, 0.02),
-            groundRing('LION_PHYSICAL', 48, 1.7, 0.4, { thickness: 7, delay: 0.04 }),
+            groundRing('LION_PHYSICAL', 48, 1.7, 0.4, { delay: 0.04 }),
             part({
                 particleType: 'PART',
                 part: { kind: 'rays', radius: 50, count: 8, ramp: 'LION_HOLY' },
@@ -320,7 +320,7 @@ export const MELEE_PART_VFX: Record<string, VFXAsset> = {
                 partAnim: { scaleFrom: 1.1, scaleTo: 1.0, fadeIn: 0.1, fadeOut: 0.5 },
             }),
             flash('ASH_BLOOD', 40, 0.25, 0.02),
-            groundRing('ASH_BLOOD', 48, 1.6, 0.45, { rough: 1, seed: 4, thickness: 9, delay: 0.03 }),
+            groundRing('ASH_BLOOD', 48, 1.6, 0.45, { rough: 1, seed: 4, delay: 0.03 }),
             part({
                 particleType: 'PART_DEBRIS',
                 part: { kind: 'droplet', size: 6, ramp: 'ASH_BLOOD' },
@@ -361,7 +361,7 @@ export const MELEE_PART_VFX: Record<string, VFXAsset> = {
                 partAnim: { scaleFrom: 0.7, scaleTo: 1.2, fadeOut: 0.6, rotation: 1.2 },
             }),
             flash('ASH_FIRE', 46, 0.22, 0.04),
-            groundRing('ASH_PHYSICAL', 56, 1.8, 0.45, { rough: 1, seed: 5, thickness: 10, delay: 0.05 }),
+            groundRing('ASH_FIRE', 56, 1.8, 0.45, { rough: 1, seed: 5, delay: 0.05 }),
             debris('rock', 'ASH_PHYSICAL', [4, 5], 8, [140, 280], [0.35, 0.5], 0.05),
         ],
     },
@@ -380,7 +380,7 @@ export const MELEE_PART_VFX: Record<string, VFXAsset> = {
                 partAnim: { scaleFrom: 0.6, scaleTo: 1.2, fadeOut: 0.6, rotation: -0.3 },
             }),
             flash('ASH_BLOOD', 38, 0.2, 0.02),
-            groundRing('ASH_PHYSICAL', 44, 1.5, 0.38, { rough: 1, seed: 2, thickness: 9, delay: 0.03 }),
+            groundRing('ASH_FIRE', 44, 1.5, 0.38, { rough: 1, seed: 2, delay: 0.03 }),
             debris('bone', 'ASH_PHYSICAL', [4, 5], 8, [120, 240], [0.3, 0.45], 0.04),
             part({
                 particleType: 'PART_DEBRIS',
@@ -420,7 +420,7 @@ export const MELEE_PART_VFX: Record<string, VFXAsset> = {
                 partAnim: { scaleFrom: 1.2, scaleTo: 1.0, fadeIn: 0.08, fadeOut: 0.5 },
             }),
             flash('ASH_FIRE', 48, 0.22, 0.02),
-            groundRing('ASH_BLOOD', 48, 1.8, 0.45, { rough: 1, seed: 6, thickness: 10, delay: 0.04 }),
+            groundRing('ASH_BLOOD', 48, 1.8, 0.45, { rough: 1, seed: 6, delay: 0.04 }),
             part({
                 particleType: 'PART_DEBRIS',
                 part: { kind: 'droplet', size: 7, ramp: 'ASH_BLOOD' },
@@ -450,7 +450,7 @@ export const MELEE_PART_VFX: Record<string, VFXAsset> = {
                 partAnim: { scaleFrom: 0.8, scaleTo: 1.1, fadeIn: 0.15, fadeOut: 0.5 },
             }),
             flash('ASH_BLOOD', 48, 0.28, 0.05),
-            groundRing('ASH_BLOOD', 60, 1.8, 0.55, { rough: 1, seed: 1, thickness: 8, delay: 0.05 }),
+            groundRing('ASH_BLOOD', 60, 1.8, 0.55, { rough: 1, seed: 1, delay: 0.05 }),
             part({
                 particleType: 'PART_DEBRIS',
                 part: { kind: 'droplet', size: 5, ramp: 'ASH_POISON' },

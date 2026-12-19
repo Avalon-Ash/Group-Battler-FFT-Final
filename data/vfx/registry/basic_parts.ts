@@ -9,22 +9,33 @@ import { part } from "./ult_parts";
 // 獅心：金白、乾淨、正六角環、均勻擴張；灰燼：鋸齒斷環、碎石煙塵、爆發快。
 // ==========================================
 
-/** 核心閃光：一次小閃 */
+/** 爆閃外緣相對閃光半徑（飛針要射出身體輪廓）、壽命倍率（要看得到炸開的過程） */
+const FLASH_REACH = 1.9;
+const FLASH_LIFE = 1.5;
+
+/** 命中爆閃：熱芯炸開成亮殼與飛針 */
 export function flash(ramp: VFXRampId, radius: number, life = 0.18, delay = 0): EmitterConfig {
-    return part({ particleType: 'PART', part: { kind: 'glow', radius, ramp, hard: true }, count: 1, lifetime: life, delay, size: radius,
-        partAnim: { scaleFrom: 0.5, scaleTo: 1.2, fadeOut: 0.8 } });
+    const reach = radius * FLASH_REACH;
+    return part({ particleType: 'PART', part: { kind: 'burst', radius: reach, ramp, seed: Math.round(radius) }, count: 1, lifetime: life * FLASH_LIFE, delay, size: reach,
+        partAnim: { scaleFrom: 0.35, scaleTo: 1, fadeOut: 0.55 } });
 }
 
 /** 貼地環起始大小（相對起點半徑） */
 const RING_START_SCALE = 0.35;
 
-/** 貼地六角衝擊環 */
-export function groundRing(ramp: VFXRampId, radius: number, scaleTo: number, life = 0.28, opts: { thickness?: number; rough?: number; seed?: number; delay?: number } = {}): EmitterConfig {
-    // 烘焙在「終點半徑」、之後只縮小：環放大到終點時線寬就是 thickness。舊版以起點半徑烘焙再放大 scaleTo 倍，
+/** 分岔地裂：瞬間裂開、慢慢冷掉 */
+export function groundCrack(ramp: VFXRampId, radius: number, life = 0.9, opts: { seed?: number; delay?: number } = {}): EmitterConfig {
+    return part({ particleType: 'PART_GROUND', part: { kind: 'crack', radius, ramp, seed: opts.seed }, count: 1, lifetime: life, delay: opts.delay ?? 0, size: radius * 2,
+        partAnim: { scaleFrom: 0.7, scaleTo: 1, fadeOut: 0.5 } });
+}
+
+/** 貼地六角衝擊波 */
+export function groundRing(ramp: VFXRampId, radius: number, scaleTo: number, life = 0.28, opts: { rough?: number; seed?: number; delay?: number } = {}): EmitterConfig {
+    // 烘焙在「終點半徑」、之後只縮小：波前的粗細不會被放大。舊版以起點半徑烘焙再放大 scaleTo 倍，
     // 線寬跟著放大 scaleTo 倍（scaleTo 2.0 時主線 21 px、光暈 43 px），在 lighter 疊加混合下飽和成一整片白帶，
     // 逐格裁切後變成方塊狀白條（docs 的 cast-ring-shot --skill=wb_a3 重現）。
     const finalRadius = radius * scaleTo;
-    return part({ particleType: 'PART_GROUND', part: { kind: 'ring', radius: finalRadius, thickness: opts.thickness ?? Math.max(4, radius / 6), ramp, roughness: opts.rough, seed: opts.seed }, count: 1, lifetime: life, delay: opts.delay ?? 0, size: finalRadius * 2,
+    return part({ particleType: 'PART_GROUND', part: { kind: 'wave', radius: finalRadius, ramp, roughness: opts.rough, seed: opts.seed }, count: 1, lifetime: life, delay: opts.delay ?? 0, size: finalRadius * 2,
         partAnim: { scaleFrom: RING_START_SCALE / scaleTo, scaleTo: 1, fadeOut: 0.6 } });
 }
 
@@ -94,7 +105,7 @@ export const BASIC_PART_VFX: Record<string, VFXAsset> = {
         emitters: [
             flash('LION_ARCANE', 30, 0.2),
             groundRing('LION_ARCANE', 28, 1.6, 0.3),
-            groundRing('LION_ARCANE', 28, 1.0, 0.26, { thickness: 3, delay: 0.06 }),
+            groundRing('LION_ARCANE', 28, 1.0, 0.26, { delay: 0.06 }),
             spray('LION_ARCANE', 3, [60, 150], [0.2, 0.3], 3),
         ],
     },
@@ -116,7 +127,7 @@ export const BASIC_PART_VFX: Record<string, VFXAsset> = {
         id: 'FX_HIT_RED_PHYSICAL',
         emitters: [
             flash('ASH_PHYSICAL', 26, 0.14),
-            groundRing('ASH_PHYSICAL', 32, 1.4, 0.26, { rough: 1, seed: 1, thickness: 8 }),
+            groundRing('ASH_FIRE', 32, 1.4, 0.26, { rough: 1, seed: 1 }),
             debris('rock', 'ASH_PHYSICAL', [2, 3], 6, [120, 260], [0.22, 0.32]),
             puff('DUST', 24, 1, [0.22, 0.30], 0.55, 0.02),
         ],
@@ -127,7 +138,8 @@ export const BASIC_PART_VFX: Record<string, VFXAsset> = {
         id: 'FX_HIT_RED_HEAVY',
         emitters: [
             flash('ASH_FIRE', 32, 0.16),
-            groundRing('ASH_PHYSICAL', 40, 1.6, 0.3, { rough: 1, seed: 2, thickness: 10 }),
+            groundRing('ASH_FIRE', 40, 1.6, 0.3, { rough: 1, seed: 2 }),
+            groundCrack('ASH_FIRE', 48, 0.34, { seed: 2 }),
             debris('rock', 'ASH_PHYSICAL', [3, 4], 8, [140, 300], [0.24, 0.32]),
             puff('ASH', 28, 1, [0.22, 0.30], 0.55, 0.02),
         ],
@@ -141,7 +153,7 @@ export const BASIC_PART_VFX: Record<string, VFXAsset> = {
                 partAnim: { scaleFrom: 0.8, scaleTo: 1.1, fadeOut: 0.6, rotation: -0.5 } }),
             part({ particleType: 'PART_DEBRIS', part: { kind: 'droplet', size: 6, ramp: 'ASH_BLOOD' }, count: [4, 5], lifetime: [0.22, 0.32], delay: 0.02, size: 6,
                 shape: 'BURST_DIR', speed: [100, 220], gravity: 1800, partAnim: { fadeOut: 0.3 } }),
-            groundRing('ASH_BLOOD', 26, 1.2, 0.24, { rough: 1, seed: 3, thickness: 6 }),
+            groundRing('ASH_BLOOD', 26, 1.2, 0.24, { rough: 1, seed: 3 }),
         ],
     },
 
@@ -152,7 +164,7 @@ export const BASIC_PART_VFX: Record<string, VFXAsset> = {
             flash('ASH_FIRE', 32, 0.2),
             part({ particleType: 'PART', part: { kind: 'flame', height: 56, ramp: 'ASH_FIRE', jagged: true }, count: 1, lifetime: 0.34, delay: 0, size: 28, groundAnchored: true,
                 partAnim: { scaleFrom: 0.5, scaleTo: 1, fadeOut: 0.6 } }),
-            groundRing('ASH_FIRE', 30, 1.4, 0.26, { rough: 1, seed: 1, thickness: 8 }),
+            groundRing('ASH_FIRE', 30, 1.4, 0.26, { rough: 1, seed: 1 }),
             spray('ASH_FIRE', [3, 4], [120, 260], [0.22, 0.36], 3),
         ],
     },
@@ -173,7 +185,7 @@ export const BASIC_PART_VFX: Record<string, VFXAsset> = {
         id: 'FX_HIT_RED_SHADOW',
         emitters: [
             flash('ASH_VOID', 28, 0.18),
-            groundRing('ASH_VOID', 32, 1.5, 0.3, { rough: 1, seed: 2, thickness: 9 }),
+            groundRing('ASH_VOID', 32, 1.5, 0.3, { rough: 1, seed: 2 }),
             puff('CHAR', 24, [1, 2], [0.35, 0.45], 0.7),
         ],
     },

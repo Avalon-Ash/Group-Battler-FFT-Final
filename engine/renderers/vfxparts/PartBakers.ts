@@ -9,6 +9,7 @@
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
 import { VFX_RAMPS, VFX_NEUTRALS, type VFXRamp } from '../../../data/vfx/parts/vfxPalette';
 import { type PartSpec, type ShardShape, type SigilEmblem, type BeamEdge, type MissileShape, type PrismStyle, type MagicCircleLayer, type MagicCircleStyle, createPartRng, boltPolyline, domeCells, partBlend } from './PartSpec';
+import { bakeFlameField, bakePillarField, bakeSlashField, bakeSmokeField, bakeSpiralField, bakeWave } from './FieldBakers';
 import { HexGeometry } from '../../graphics/utils/HexGeometry';
 import { ISO_SCALE_Y } from '../../../constants';
 import type { HexLayout } from '../../../types';
@@ -91,15 +92,18 @@ export function bakePart(ctx: CanvasRenderingContext2D, n: PartSpec, frame: numb
     switch (n.kind) {
         case 'glow': return bakeGlow(ctx, n.radius, VFX_RAMPS[n.ramp], !!n.hard);
         case 'ring': return bakeRing(ctx, n.radius, n.thickness, VFX_RAMPS[n.ramp], n.roughness ?? 0, n.seed ?? 0, !!n.soft);
-        case 'slashArc': return bakeSlashArc(ctx, n.radius, n.arcDeg, n.thickness, VFX_RAMPS[n.ramp]);
+        case 'slashArc': return bakeSlashField(ctx, n, VFX_RAMPS[n.ramp], bakeScale);
+        case 'wave': return bakeWave(ctx, n, VFX_RAMPS[n.ramp], bakeScale);
         case 'rays': return bakeRays(ctx, n.radius, n.count, VFX_RAMPS[n.ramp], n.lengthJitter ?? 0, n.seed ?? 0);
+        case 'burst': return bakeBurst(ctx, n.radius, VFX_RAMPS[n.ramp], n.seed ?? 0);
+        case 'crack': return bakeCrack(ctx, n.radius, VFX_RAMPS[n.ramp], n.seed ?? 0);
         case 'bolt': return bakeBolt(ctx, n.length, n.branches, VFX_RAMPS[n.ramp], (n.seed ?? 0) * frames + frame);
-        case 'flame': return bakeFlame(ctx, n.height, VFX_RAMPS[n.ramp], !!n.jagged, frame / frames);
-        case 'smoke': return bakeSmoke(ctx, n.radius, VFX_NEUTRALS[n.color], n.roughness ?? 0, n.seed ?? 0);
+        case 'flame': return bakeFlameField(ctx, n, VFX_RAMPS[n.ramp], frame / frames, bakeScale);
+        case 'smoke': return bakeSmokeField(ctx, n, VFX_NEUTRALS[n.color], bakeScale);
         case 'shard': return bakeShard(ctx, n.size, n.shape, VFX_RAMPS[n.ramp], n.seed ?? 0);
         case 'sigil': return bakeSigil(ctx, n.radius, n.emblem, VFX_RAMPS[n.ramp], emblemRotation);
         case 'magicCircle': return bakeMagicCircle(ctx, n.radius, VFX_RAMPS[n.ramp], n.layer, n.style, n.seed ?? 0);
-        case 'pillar': return bakePillar(ctx, n.width, n.height, VFX_RAMPS[n.ramp]);
+        case 'pillar': return bakePillarField(ctx, n, VFX_RAMPS[n.ramp], bakeScale);
         case 'spark': return bakeSpark(ctx, n.length, VFX_RAMPS[n.ramp]);
         case 'droplet': return bakeDroplet(ctx, n.size, VFX_RAMPS[n.ramp]);
         case 'beam':
@@ -109,7 +113,7 @@ export function bakePart(ctx: CanvasRenderingContext2D, n: PartSpec, frame: numb
         case 'missile': return bakeMissile(ctx, n.shape, n.length, VFX_RAMPS[n.ramp]);
         case 'prism': return bakePrism(ctx, n.radius, n.height, VFX_RAMPS[n.ramp], n.layout ?? 'FLAT', n.style);
         case 'dome': return bakeDome(ctx, n.radius, VFX_RAMPS[n.ramp]);
-        case 'spiral': return bakeSpiral(ctx, n.radius, n.arms, n.turns, n.thickness, VFX_RAMPS[n.ramp]);
+        case 'spiral': return bakeSpiralField(ctx, n, VFX_RAMPS[n.ramp], bakeScale);
         case 'construct': {
             const ramp = VFX_RAMPS[n.ramp];
             if (n.shape === 'singularity') return bakeSingularity(ctx, n.size, ramp);
@@ -210,43 +214,70 @@ function bakeRing(ctx: CanvasRenderingContext2D, r: number, t: number, ramp: VFX
     ctx.globalCompositeOperation = 'source-over';
 }
 
-/** 劍弧：擺動中心在原點，弧心朝 +x；尾端（逆時針側）漸細，前緣厚、末梢收尖。 */
-function slashPath(ctx: CanvasRenderingContext2D, r: number, arcRad: number, t: number): void {
-    const C = VFX_PARTS.SLASH;
-    const a0 = -arcRad / 2;
-    const n = C.SEGMENTS;
-    const width = (u: number) => t * Math.pow(u, C.TAIL_POWER) * Math.min(1, (1 - u) / C.HEAD_FADE);
+/** 一根針：沿角度 a 從 from 到 to，兩端收尖、最寬處偏內側 */
+function needle(ctx: CanvasRenderingContext2D, ramp: VFXRamp, a: number, from: number, to: number, w: number): void {
+    const C = VFX_PARTS.RAYS;
+    const ca = Math.cos(a), sa = Math.sin(a), mid = from + (to - from) * C.BELLY;
+    const g = ctx.createLinearGradient(ca * from, sa * from, ca * to, sa * to);
+    g.addColorStop(0, ramp.core);
+    g.addColorStop(C.MAIN_STOP, withAlpha(ramp.main, C.MAIN_ALPHA));
+    g.addColorStop(1, withAlpha(ramp.main, 0));
+    ctx.fillStyle = g;
     ctx.beginPath();
-    for (let i = 0; i <= n; i++) {
-        const u = i / n;
-        const a = a0 + arcRad * u;
-        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    for (let i = n; i >= 0; i--) {
-        const u = i / n;
-        const a = a0 + arcRad * u;
-        const ri = r - width(u);
-        ctx.lineTo(Math.cos(a) * ri, Math.sin(a) * ri);
-    }
-    ctx.closePath();
+    ctx.moveTo(ca * from, sa * from);
+    ctx.quadraticCurveTo(ca * mid - sa * w, sa * mid + ca * w, ca * to, sa * to);
+    ctx.quadraticCurveTo(ca * mid + sa * w, sa * mid - ca * w, ca * from, sa * from);
+    ctx.fill();
 }
 
-function bakeSlashArc(ctx: CanvasRenderingContext2D, r: number, arcDeg: number, t: number, ramp: VFXRamp): void {
-    const C = VFX_PARTS.SLASH;
-    const arc = (arcDeg * Math.PI) / 180;
-    // 外光暈（較寬、暗部色、低透明）
-    ctx.globalAlpha = C.HALO_ALPHA;
-    ctx.fillStyle = ramp.dark;
-    slashPath(ctx, r + t * (C.HALO_RATIO - 1) * VFX_PARTS.SLASH.HALO_RADIUS_OFFSET, arc, t * C.HALO_RATIO);
+/** 命中爆閃：熱芯＋亮殼＋飛針 */
+function bakeBurst(ctx: CanvasRenderingContext2D, r: number, ramp: VFXRamp, seed: number): void {
+    const C = VFX_PARTS.BURST;
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, ramp.core);
+    for (const [at, alpha] of C.STOPS) g.addColorStop(at, withAlpha(ramp.main, alpha));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
     ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = ramp.main;
-    slashPath(ctx, r, arc, t);
-    ctx.fill();
-    ctx.fillStyle = ramp.core;
-    slashPath(ctx, r, arc, t * C.CORE_RATIO);
-    ctx.fill();
+    ctx.strokeStyle = withAlpha(ramp.core, C.SHELL_ALPHA);
+    ctx.lineWidth = r * C.SHELL_W;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * C.SHELL, 0, TAU);
+    ctx.stroke();
+    const rng = createPartRng(seed + 1);
+    for (let i = 0; i < C.NEEDLES; i++) {
+        const from = C.FROM + C.SPREAD * rng();
+        needle(ctx, ramp, ((i + rng()) / C.NEEDLES) * TAU, r * from, r * Math.min(1, from + C.LEN + C.LEN_RANGE * rng()), r * C.WIDTH);
+    }
+}
+
+/** 分岔地裂：每條主幹是一條抖動折線，途中長出岔路；三層由粗到細（焦溝、主色、亮芯），越往外越細 */
+function bakeCrack(ctx: CanvasRenderingContext2D, r: number, ramp: VFXRamp, seed: number): void {
+    const C = VFX_PARTS.CRACK;
+    const rng = createPartRng(seed + 1);
+    const paths: Array<{ pts: Array<[number, number]>; from: number }> = [];
+    const grow = (x: number, y: number, a: number, len: number, from: number, forks: number): void => {
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const pts = boltPolyline(len, Math.floor(rng() * VFX_PARTS.MAGIC.RUNE_SEED_RANGE), C.DEPTH, C.WANDER).map(([side, along]) => [x + ca * along - sa * side, y + sa * along + ca * side] as [number, number]);
+        paths.push({ pts, from });
+        for (let i = 1; i <= forks; i++) {
+            const at = Math.floor((pts.length - 1) * i / (forks + 1));
+            grow(pts[at][0], pts[at][1], a + (rng() < 0.5 ? -1 : 1) * C.FORK_ANGLE, len * C.FORK_LEN, i / (forks + 1), 0);
+        }
+    };
+    for (let i = 0; i < C.TRUNKS; i++) grow(0, 0, ((i + C.ANGLE_JITTER * rng()) / C.TRUNKS) * TAU, r * (C.REACH[0] + (C.REACH[1] - C.REACH[0]) * rng()), 0, C.FORKS);
+    ctx.lineCap = 'round';
+    for (const [color, width] of [[withAlpha(MASK_COLOR.SOLID, C.GROOVE_ALPHA), C.GROOVE], [ramp.main, C.MAIN], [ramp.core, C.CORE]] as const) {
+        ctx.strokeStyle = color;
+        for (const { pts, from } of paths) {
+            for (let i = 1; i < pts.length; i++) {
+                const along = from + (1 - from) * (i / (pts.length - 1));
+                ctx.lineWidth = r * width * (1 - (1 - C.TIP) * along);
+                strokePolyline(ctx, [pts[i - 1], pts[i]]);
+            }
+        }
+    }
 }
 
 function bakeRays(ctx: CanvasRenderingContext2D, r: number, count: number, ramp: VFXRamp, jitter: number, seed: number): void {
@@ -255,21 +286,14 @@ function bakeRays(ctx: CanvasRenderingContext2D, r: number, count: number, ramp:
     const halfW = r * C.BASE_HALF_WIDTH * Math.min(1, C.REF_COUNT / count);
     for (let i = 0; i < count; i++) {
         const a = (i / count) * TAU - Math.PI / 2;
-        // 日輪：長短交錯；jitter 只作小幅隨機（灰燼語彙用較大值）
+        // 長短交錯；jitter 只作小幅隨機（灰燼語彙用較大值）
         const alt = i % 2 === 1 ? 1 - C.ALT_SHORTEN * jitter : 1;
-        const len = r * alt * (1 - C.JITTER * jitter * rng());
-        const ca = Math.cos(a), sa = Math.sin(a);
-        const g = ctx.createLinearGradient(0, 0, ca * len, sa * len);
-        g.addColorStop(0, ramp.core);
-        g.addColorStop(C.MAIN_STOP, withAlpha(ramp.main, C.MAIN_ALPHA));
-        g.addColorStop(1, withAlpha(ramp.dark, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(-sa * halfW, ca * halfW);
-        ctx.lineTo(ca * len, sa * len);
-        ctx.lineTo(sa * halfW, -ca * halfW);
-        ctx.closePath();
-        ctx.fill();
+        needle(ctx, ramp, a, 0, r * alt * (1 - C.JITTER * jitter * rng()), halfW);
+    }
+    // 飛散的針：離開中心、長短角度不一；整張放大時看起來是往外射
+    for (let i = 0; i < count * C.SPLINTERS; i++) {
+        const from = r * (C.SPLINTER_FROM + C.SPLINTER_SPREAD * rng());
+        needle(ctx, ramp, rng() * TAU, from, Math.min(r, from + r * (C.SPLINTER_LEN + C.SPLINTER_LEN * rng())), halfW * C.SPLINTER_W);
     }
     bakeGlow(ctx, r * C.CENTER_GLOW_RATIO, ramp, true);
 }
@@ -307,79 +331,12 @@ function bakeBolt(ctx: CanvasRenderingContext2D, length: number, branches: numbe
             strokePolyline(ctx, paths[i]);
         }
     };
-    pass(ramp.dark, C.HALO_W, C.HALO_ALPHA);
+    ctx.filter = `blur(${C.HALO_BLUR * activeBakeScale}px)`;
+    pass(ramp.main, C.HALO_W, C.HALO_ALPHA);
+    ctx.filter = 'none';
     pass(ramp.main, C.MAIN_W, 1);
     pass(ramp.core, C.CORE_W, 1);
     ctx.globalAlpha = 1;
-}
-
-/** 火舌外形：底部寬、往上收尖，搖曳只用 phase 的週期函數 → 影格首尾無縫。 */
-function flamePath(ctx: CanvasRenderingContext2D, h: number, halfW: number, phase: number, jagged: boolean, offsetX: number): void {
-    const C = VFX_PARTS.FLAME;
-    const n = C.SEGMENTS;
-    const p = phase * TAU;
-    const sway = (v: number) => Math.sin(p + v * 3) * h * C.SWAY * v;
-    const width = (v: number) => {
-        let w = halfW * Math.pow(Math.sin(Math.PI * (1 - v) * 0.5 + VFX_PARTS.FLAME.WIDTH_PHASE_EPS), VFX_PARTS.FLAME.WIDTH_POWER) * Math.min(1, v * VFX_PARTS.FLAME.BASE_TAPER_RATE + VFX_PARTS.FLAME.BASE_WIDTH_RATIO);
-        if (jagged) w *= 1 + C.JAG * Math.sin(v * C.JAG_FREQ * Math.PI + p * 2) * 2;
-        return Math.max(0, w);
-    };
-    ctx.beginPath();
-    for (let i = 0; i <= n; i++) {
-        const v = i / n;
-        const x = offsetX + sway(v) - width(v);
-        if (i === 0) ctx.moveTo(x, -v * h); else ctx.lineTo(x, -v * h);
-    }
-    for (let i = n; i >= 0; i--) {
-        const v = i / n;
-        ctx.lineTo(offsetX + sway(v) + width(v), -v * h);
-    }
-    ctx.closePath();
-}
-
-function bakeFlame(ctx: CanvasRenderingContext2D, h: number, ramp: VFXRamp, jagged: boolean, phase: number): void {
-    const C = VFX_PARTS.FLAME;
-    const halfW = h * C.WIDTH_RATIO * 0.5;
-    const colors = [ramp.dark, ramp.main, ramp.core];
-    // 兩側小火舌（不同相位）
-    for (const side of [-1, 1]) {
-        ctx.fillStyle = withAlpha(ramp.dark, C.SIDE_ALPHA);
-        flamePath(ctx, h * C.SIDE_SCALE, halfW * C.SIDE_SCALE, (phase + C.SIDE_PHASES[side > 0 ? 0 : 1]) % 1, jagged, side * halfW * C.SIDE_OFFSET * 2);
-        ctx.fill();
-    }
-    for (let i = 0; i < C.LAYER_SCALES.length; i++) {
-        const s = C.LAYER_SCALES[i];
-        ctx.fillStyle = colors[i];
-        flamePath(ctx, h * s, halfW * s, (phase + i * C.LAYER_PHASE) % 1, jagged, 0);
-        ctx.fill();
-        if (i === 0) {
-            // 外層細亮邊：讓火焰在暗色地形上讀得出輪廓（烘焙一次，零每幀成本）
-            ctx.lineJoin = 'round';
-            ctx.lineWidth = C.RIM_WIDTH;
-            ctx.strokeStyle = withAlpha(ramp.core, C.RIM_ALPHA);
-            ctx.stroke();
-        }
-    }
-}
-
-function bakeSmoke(ctx: CanvasRenderingContext2D, r: number, color: string, roughness: number, seed: number): void {
-    const C = VFX_PARTS.SMOKE;
-    const rng = createPartRng(seed);
-    const lumps = C.LUMPS_MIN + Math.round(C.LUMPS_EXTRA_AT_FULL * roughness);
-    for (let i = 0; i < lumps; i++) {
-        const a = rng() * TAU;
-        const d = i === 0 ? 0 : r * (VFX_PARTS.SMOKE.LUMP_DISTANCE_MIN + rng() * VFX_PARTS.SMOKE.LUMP_DISTANCE_RANGE);
-        const lr = r * (C.LUMP_MIN + rng() * (C.LUMP_MAX - C.LUMP_MIN)) * (i === 0 ? VFX_PARTS.SMOKE.CENTER_LUMP_SCALE : 1);
-        const x = Math.cos(a) * d, y = Math.sin(a) * d;
-        const g = ctx.createRadialGradient(x, y, 0, x, y, lr);
-        g.addColorStop(0, withAlpha(color, C.ALPHA));
-        g.addColorStop(VFX_PARTS.SMOKE.MID_STOP, withAlpha(color, C.ALPHA * C.MID_ALPHA));
-        g.addColorStop(1, withAlpha(color, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(x, y, lr, 0, TAU);
-        ctx.fill();
-    }
 }
 
 function bakeShard(ctx: CanvasRenderingContext2D, s: number, shape: ShardShape, ramp: VFXRamp, seed: number): void {
@@ -427,13 +384,14 @@ function bakeShard(ctx: CanvasRenderingContext2D, s: number, shape: ShardShape, 
             const rr = s * (1 - C.ROCK_JITTER * rng());
             pts.push([Math.cos(a) * rr, Math.sin(a) * rr * VFX_PARTS.SHARD.ROCK_SQUASH]);
         }
-        ctx.fillStyle = ramp.main;
+        // 焦石本體，受光面才露主色；整塊塗主色在 3D 色調下會變成紅糖果
+        ctx.fillStyle = ramp.dark;
         ctx.beginPath();
         pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.closePath();
         ctx.fill(); ctx.stroke();
         // 左上受光面
-        ctx.fillStyle = ramp.core;
+        ctx.fillStyle = ramp.main;
         ctx.globalAlpha = C.ROCK_LIGHT_ALPHA;
         ctx.beginPath();
         ctx.moveTo(pts[3][0] * VFX_PARTS.SHARD.ROCK_LIGHT_START, pts[3][1] * VFX_PARTS.SHARD.ROCK_LIGHT_START); ctx.lineTo(pts[4][0] * VFX_PARTS.SHARD.ROCK_LIGHT_END, pts[4][1] * VFX_PARTS.SHARD.ROCK_LIGHT_END); ctx.lineTo(0, 0);
@@ -779,37 +737,6 @@ function bakeMagicCircle(ctx: CanvasRenderingContext2D, r: number, ramp: VFXRamp
 }
 
 /** 光柱（六角稜柱）：錨點在底部中央，往上延伸 height，頂端淡出。正面最亮，左側面受光、右側面背光。 */
-function bakePillar(ctx: CanvasRenderingContext2D, w: number, h: number, ramp: VFXRamp): void {
-    const C = VFX_PARTS.PILLAR;
-    const hw = w / 2;
-    const fw = hw * C.FRONT_RATIO;
-    ctx.fillStyle = withAlpha(ramp.main, C.LIT_SIDE_ALPHA);
-    ctx.fillRect(-hw, -h, hw - fw, h);
-    ctx.fillStyle = withAlpha(ramp.dark, C.SHADE_SIDE_ALPHA);
-    ctx.fillRect(fw, -h, hw - fw, h);
-    ctx.fillStyle = ramp.core;
-    ctx.fillRect(-fw, -h, fw * 2, h);
-    // 稜線
-    ctx.fillStyle = withAlpha(ramp.core, C.EDGE_ALPHA);
-    const ew = Math.max(1, w * C.EDGE_WIDTH);
-    ctx.fillRect(-fw - ew / 2, -h, ew, h);
-    ctx.fillRect(fw - ew / 2, -h, ew, h);
-    // 頂端淡出
-    ctx.globalCompositeOperation = 'destination-in';
-    const v = ctx.createLinearGradient(0, -h, 0, 0);
-    v.addColorStop(0, MASK_COLOR.CLEAR);
-    v.addColorStop(1 - C.TOP_FADE, MASK_COLOR.SOLID);
-    v.addColorStop(1, MASK_COLOR.SOLID);
-    ctx.fillStyle = v;
-    ctx.fillRect(-hw, -h, w, h);
-    ctx.globalCompositeOperation = 'source-over';
-    // 底部光暈（橢圓，等距地面比例）
-    ctx.save();
-    ctx.scale(1, C.BASE_ELLIPSE);
-    bakeGlow(ctx, hw, ramp, false);
-    ctx.restore();
-}
-
 /**
  * 六角稜柱（錨點＝底面中心，往上長 h）：側面漸層填色 → 垂直稜線 → 頂蓋 → 底面輪廓。
  * 面朝向以邊中點的螢幕 Y 判斷（> 0＝朝向鏡頭）；glass 先畫背面再畫正面。
@@ -1367,62 +1294,6 @@ function bakeGreatsword(ctx: CanvasRenderingContext2D, L: number, ramp: VFXRamp)
     ctx.fillStyle = ramp.core;
     ctx.fill();
     ctx.restore();
-}
-
-/**
- * 螺旋吸積帶（kind 'spiral'）：arms 條彎曲光帶，從外緣 R 繞 turns 圈收到 INNER×R，越往內越細。
- * 填色是以中心為圓心的放射漸層（外緣暗而透 → 中心 core 亮）：亮度只跟半徑有關，光帶整條一次填完，沒有分段接縫。
- * 角度隨深入而增加，所以執行期要「往內流」須給負的 vRotation。
- */
-function bakeSpiral(ctx: CanvasRenderingContext2D, R: number, arms: number, turns: number, thickness: number, ramp: VFXRamp): void {
-    const S = VFX_PARTS.SPIRAL;
-    const r0 = R * S.INNER;
-    const fill = ctx.createRadialGradient(0, 0, r0, 0, 0, R);
-    fill.addColorStop(0, ramp.core);
-    fill.addColorStop(1 - S.MID_STOP, withAlpha(ramp.main, S.MID_ALPHA));
-    fill.addColorStop(1, withAlpha(ramp.dark, S.OUTER_ALPHA));
-    const coreFill = ctx.createRadialGradient(0, 0, r0, 0, 0, R);
-    coreFill.addColorStop(0, withAlpha(ramp.core, S.CORE_ALPHA));
-    coreFill.addColorStop(1, withAlpha(ramp.core, 0));
-    const N = S.SEGMENTS;
-    for (let a = 0; a < arms; a++) {
-        const a0 = (a / arms) * TAU;
-        const center: Array<[number, number]> = [];
-        const left: Array<[number, number]> = [];
-        const right: Array<[number, number]> = [];
-        for (let i = 0; i <= N; i++) {
-            const t = i / N;
-            const r = R - (R - r0) * t;
-            const th = a0 + turns * TAU * t;
-            const w = (thickness * (1 - (1 - S.TAPER) * t)) / 2;
-            const cx = Math.cos(th) * r, cy = Math.sin(th) * r;
-            // 法線取半徑方向：光帶寬度落在內外兩側
-            const nx = Math.cos(th), ny = Math.sin(th);
-            center.push([cx, cy]);
-            left.push([cx + nx * w, cy + ny * w]);
-            right.push([cx - nx * w, cy - ny * w]);
-        }
-        ctx.beginPath();
-        ctx.moveTo(left[0][0], left[0][1]);
-        for (let i = 1; i <= N; i++) ctx.lineTo(left[i][0], left[i][1]);
-        for (let i = N; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
-        ctx.closePath();
-        ctx.save();
-        ctx.shadowColor = withAlpha(ramp.main, S.HALO_ALPHA);
-        ctx.shadowBlur = thickness * S.HALO_BLUR;
-        ctx.fillStyle = fill;
-        ctx.fill();
-        ctx.restore();
-        // 中線亮芯
-        ctx.beginPath();
-        ctx.moveTo(center[0][0], center[0][1]);
-        for (let i = 1; i <= N; i++) ctx.lineTo(center[i][0], center[i][1]);
-        ctx.strokeStyle = coreFill;
-        ctx.lineWidth = Math.max(1, thickness * S.CORE_W);
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.stroke();
-    }
 }
 
 /**

@@ -9,7 +9,7 @@ import {
     partBounds,
 } from '../engine/renderers/vfxparts/PartSpec';
 import {
-    createVFXPartStore,
+    createVFXPartStore, partBakersReady,
     getPartSourceScale,
 } from '../engine/renderers/vfxparts/VFXPartStore';
 
@@ -23,6 +23,7 @@ function makeFakeCtx(transforms?: number[][]): CanvasRenderingContext2D {
     return new Proxy(target, {
         get(t, prop: string) {
             if (prop in t) return t[prop];
+            if (prop === 'createImageData') return (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
             if (prop.startsWith('create')) return () => gradient;
             if (prop === 'setTransform') {
                 return (...args: number[]) => {
@@ -50,6 +51,9 @@ const SHARP_NORM = normalizePartSpec(SHARP_SPEC);
 const SHARP_BOUNDS = partBounds(SHARP_NORM);
 const SOFT_NORM = normalizePartSpec(SOFT_SPEC);
 const SOFT_BOUNDS = partBounds(SOFT_NORM);
+
+// 畫法延後載入；沒等它，烘焙測試只會畫到空白
+await partBakersReady;
 
 describe('VFXPartStore 受限裝置縮小烘焙（M1）', () => {
     it('受限＋新渲染器設定倍率時，烘焙倍率等於設定的倍率，世界單位不變並登記來源倍率', () => {

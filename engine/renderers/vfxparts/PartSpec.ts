@@ -62,6 +62,12 @@ export type PartSpec =
     | { kind: 'glow'; radius: number; ramp: VFXRampId; hard?: boolean }
     /** soft：只畫模糊光暈＋細芯、沒有實心主線（逐格大量鋪開時用，避免排成硬邊網格）；不套 roughness */
     | { kind: 'ring'; radius: number; thickness: number; ramp: VFXRampId; roughness?: number; seed?: number; soft?: boolean }
+    /** 衝擊波：六角骨架的亮前緣＋往中心淡掉的尾流；會擴張的環用它，靜止的格框用 ring。roughness 為灰燼火舌 */
+    | { kind: 'wave'; radius: number; ramp: VFXRampId; roughness?: number; seed?: number }
+    /** 命中爆閃：熱芯＋薄亮殼＋飛針 */
+    | { kind: 'burst'; radius: number; ramp: VFXRampId; seed?: number }
+    /** 分岔地裂（貼地） */
+    | { kind: 'crack'; radius: number; ramp: VFXRampId; seed?: number }
     | { kind: 'slashArc'; radius: number; arcDeg: number; thickness: number; ramp: VFXRampId }
     | { kind: 'rays'; radius: number; count: number; ramp: VFXRampId; lengthJitter?: number; seed?: number }
     /** 螺旋吸積帶：arms 條彎曲光帶從外緣 radius 繞 turns 圈收進中心，越往內越細越亮（向心壓縮）；貼地用 PART_GROUND */
@@ -129,6 +135,13 @@ export function normalizePartSpec(spec: PartSpec): PartSpec {
             // 種子只影響粗糙外緣；乾淨環共用同一張
             return { kind: 'ring', radius, thickness: Math.min(radius, quantizeSize(spec.thickness)), ramp: spec.ramp, roughness, seed: roughness > 0 ? quantizeSeed(spec.seed) : 0, ...(spec.soft ? { soft: true } : {}) };
         }
+        case 'burst':
+        case 'crack':
+            return { kind: spec.kind, radius: quantizeSize(spec.radius), ramp: spec.ramp, seed: quantizeSeed(spec.seed) };
+        case 'wave': {
+            const roughness = quantizeUnit(spec.roughness);
+            return { kind: 'wave', radius: quantizeSize(spec.radius), ramp: spec.ramp, roughness, seed: quantizeSeed(spec.seed) };
+        }
         case 'slashArc': {
             const radius = quantizeSize(spec.radius);
             return { kind: 'slashArc', radius, arcDeg: quantizeAngleDeg(spec.arcDeg), thickness: Math.min(radius, quantizeSize(spec.thickness)), ramp: spec.ramp };
@@ -178,9 +191,16 @@ export function normalizePartSpec(spec: PartSpec): PartSpec {
     }
 }
 
-/** 烘焙解析度倍率：柔邊零件（非硬光暈 glow、煙）用 SOFT_BAKE_SCALE，其餘 BAKE_SCALE。 */
+/** 逐像素算的柔邊零件（FieldBakers）：1 倍烘焙就夠，邊長另有上限 */
+const SOFT_BAKED: ReadonlySet<PartKind> = new Set<PartKind>(['smoke', 'wave', 'flame', 'pillar', 'spiral']);
+
+/** 烘焙解析度倍率：柔邊零件（非硬光暈 glow、煙）用 SOFT_BAKE_SCALE，其餘 BAKE_SCALE；逐像素算的零件邊長不超過 FIELD.MAX_SIDE。 */
 export function partBakeScale(n: PartSpec): number {
-    return (n.kind === 'glow' && !n.hard) || n.kind === 'smoke' ? VFX_PARTS.SOFT_BAKE_SCALE : VFX_PARTS.BAKE_SCALE;
+    if (n.kind === 'glow') return n.hard ? VFX_PARTS.BAKE_SCALE : VFX_PARTS.SOFT_BAKE_SCALE;
+    const soft = SOFT_BAKED.has(n.kind);
+    if (!soft && n.kind !== 'slashArc') return VFX_PARTS.BAKE_SCALE;
+    const b = partBounds(n);
+    return Math.min(soft ? VFX_PARTS.SOFT_BAKE_SCALE : VFX_PARTS.BAKE_SCALE, VFX_PARTS.FIELD.MAX_SIDE / Math.max(b.width, b.height));
 }
 
 /** 快取鍵：量化後參數依固定欄位順序串接（不含時間）。 */
@@ -211,7 +231,8 @@ export function partBlend(n: PartSpec): GlobalCompositeOperation {
     // 光束一律是光（血鏈也是能量連線，不是實體血）
     if (n.kind === 'beam') return 'lighter';
     // 火焰本體一般混合：加法疊在冷色或亮地表上，橘紅外焰會變粉紫或洗白（光暈另由 glow 零件加法提供）
-    if (n.kind === 'smoke' || n.kind === 'droplet' || n.kind === 'flame') return 'source-over';
+    // 地裂要有焦黑的溝，加法畫不出暗色
+    if (n.kind === 'smoke' || n.kind === 'droplet' || n.kind === 'flame' || n.kind === 'crack') return 'source-over';
     if (n.kind === 'missile' && SOLID_MISSILES.has(n.shape)) return 'source-over';
     if (n.kind === 'prism' && n.style === 'solid') return 'source-over';
     if (n.kind === 'construct') return 'source-over';
@@ -261,6 +282,8 @@ export function partBounds(n: PartSpec): PartBounds {
             return { width: d, height: d, anchorX: d / 2, anchorY: d / 2 };
         }
         case 'glow':
+        case 'burst':
+        case 'crack':
         case 'rays': {
             const d = n.radius * 2 + pad * 2;
             return { width: d, height: d, anchorX: d / 2, anchorY: d / 2 };
@@ -273,6 +296,10 @@ export function partBounds(n: PartSpec): PartBounds {
         }
         case 'slashArc': {
             const d = (n.radius + n.thickness) * 2 + pad * 2;
+            return { width: d, height: d, anchorX: d / 2, anchorY: d / 2 };
+        }
+        case 'wave': {
+            const d = n.radius * 2 * (1 + VFX_PARTS.FIELD.WAVE.OUTER * 3) + pad * 2;
             return { width: d, height: d, anchorX: d / 2, anchorY: d / 2 };
         }
         case 'smoke': {

@@ -191,6 +191,8 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 
 | Relative Path | Asset ID | Source Pack | Author / Model | Source URL / Prompt | License | Attribution Required | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `assets/ui/victory-blue.webp` | VICTORY_EMBLEM_BLUE | AI generated, text prompt only, transparent PNG → cropped, 384×384 WebP | Google Gemini Nano Banana 3（API）| 提示：六角盾＋獅首、十二道日光、月桂，三色階，透明背景 | Google 生成內容條款 | No | 2026-12-19 |
+| `assets/ui/victory-red.webp` | VICTORY_EMBLEM_RED | AI generated, text prompt only, transparent PNG → cropped, 384×384 WebP | Google Gemini Nano Banana 3（API）| 提示：六角盾＋角骷髏、崩裂盾、火焰、雙斧，三色階，透明背景 | Google 生成內容條款 | No | 2026-12-19 |
 | `art-source/terrain_grid.jpg` | TERRAIN_SOURCE_GRID | AI Synthesis 2x5 Swatch | Google Gemini | ART_STYLE_BIBLE.md §5 | Public Domain / CC0 Equivalent | No | 2026-10-14 |
 | `assets/terrain/void_top.webp` | TERRAIN_VOID_TOP | AI Synthesis Swatch (Derived Seamless) | Google Gemini / process-terrain.mjs | Internal Pipeline | Public Domain / CC0 Equivalent | No | 2026-10-14 |
 | `assets/terrain/void_side.webp` | TERRAIN_VOID_SIDE | AI Synthesis Swatch (Derived Seamless) | Google Gemini / process-terrain.mjs | Internal Pipeline | Public Domain / CC0 Equivalent | No | 2026-10-14 |
@@ -311,6 +313,13 @@ Loaded by `engine/render3d/scene/obstacles/ObstacleLayer.ts` (ADR 0045). Trees a
 | :--- | :--- | :--- | :--- | :--- |
 | `bakeDome`／`domeCells`（VFX part `dome`） | Hex-lattice hemisphere, rim brighter than centre, bright ground ring, expand-on-hit timing. Drawn with our own geometry and Canvas code; no source, shader or texture copied | `blk-hex-barrier` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
 | `bakeLance`／`bakeHelix`／`drawLance`（VFX part `beam`, edges `lance`／`helix`） | Layered beam: hot core, flowing sheath, orbiting helix, muzzle and target seals, front that travels before impact. Drawn with our own Canvas code; no source, shader or texture copied | `blk-beam-tube` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
+| `bakeWave`（VFX part `wave`） | Shockwave with a thin torn bright front and streaks trailing inwards, kept on a rounded hexagon. Redrawn with our own noise field and Canvas code; no source, shader or texture copied | `blk-ground-wave`、`blk-shockwave-ring` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
+| `bakeBurst`／`bakeRays`（VFX parts `burst`、`rays`） | Hot core, thin expanding shell, uneven flying needles. Redrawn with our own noise field and Canvas code; no source, shader or texture copied | `blk-impact-flash`、`blk-spark-burst` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
+| `bakeCrack`（VFX part `crack`） | Branching fissures with charred groove and glowing bottom. Redrawn with our own noise field and Canvas code; no source, shader or texture copied | `blk-ground-crack` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
+| `bakeFlameField`／`bakeSmokeField`（VFX parts `flame`、`smoke`） | Noise-torn flame tongues and volumetric smoke puffs. Redrawn with our own noise field and Canvas code; no source, shader or texture copied | `blk-inferno-plume`、`blk-volume-plume` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
+| `bakeSlashField`（VFX part `slashArc`） | Blade trail with a sharp leading edge and streaks fading behind it. Redrawn with our own noise field and Canvas code; no source, shader or texture copied | `blk-ribbon-slash`、`blk-crescent-wave` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
+| `bakePillarField`（VFX part `pillar`，含治療光鞘） | Light column and rising aura sheath with vertical streaks. Redrawn with our own noise field and Canvas code; no source, shader or texture copied | `blk-dust-shaft`、`blk-aura-halo` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
+| `bakeSpiralField`（VFX part `spiral`） | Swirl with streaks following the arms and a bright eye. Redrawn with our own noise field and Canvas code; no source, shader or texture copied | `blk-vortex-singularity`、`blk-portal-gate` in https://github.com/SunneV/Eteru-ThreeJS-VFX `v2026.12.7` (`bb7815a`) | Apache-2.0 | 2026-12-19 |
 
 ## 7. Local-only audio (NOT in repo, NOT deployed)
 
