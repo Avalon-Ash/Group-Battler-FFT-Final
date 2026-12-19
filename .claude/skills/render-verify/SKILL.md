@@ -31,7 +31,7 @@ npm run perf:guard      # 保真 Canvas 2D 6 張 + 打光 6 張 + perf A/B；失
 - 保真失敗而變動是預期的：**不准直接重錄**，改走 `rebaseline-fidelity` skill。
 - 要證明「畫面沒變」（重構、搬常數），不能拿兩次執行的 meanAbsDiff 比：同一台機器、不同次執行就會漂移（2026-10-29 O5a：程式碼沒變，`battle_frozen` 0.001→0.164）。做法是同環境 A/B：同一次執行裡切換改前（HEAD）與改後程式碼，各截同一組場景，逐像素比較，要 0 差異；刻意的畫面變更則用遮罩證明差異只在預期範圍內。
 - 幀時間量測（`perf:frames`）只在使用者主螢幕跑，雲端與副螢幕的數字不可信。
-- `perf:guard` 與保真基準只涵蓋 2.5D。改到 3D（`engine/render3d`、`constants/render3d.ts`、3D 素材）另跑：`npm run r3d:shots`（五地形截圖檢查，釘一般光）、`npm run r3d:xray-check`、`npm run r3d:load-check`、`npm run r3d:unit-washout`（單位被光洗白的比例）。目前已知紅的項目列在 `docs/HANDOFF.md` §1，新出現的紅才算這次引入。
+- `perf:guard` 與保真基準只涵蓋 2.5D。改到 3D（`engine/render3d`、`constants/render3d.ts`、3D 素材）另跑：`npm run r3d:shots`（五地形截圖檢查，釘一般光）、`npm run r3d:xray-check`、`npm run r3d:load-check`、`npm run r3d:unit-washout`（單位被光洗白的比例）、`npm run r3d:nan-check`（掃鏡頭找整片黑的壞像素；改到著色器、法線或 3D 模型時跑）。目前已知紅的項目列在 `docs/HANDOFF.md` §1，新出現的紅才算這次引入。
 
 ## 4. 動到位置／高度／排序／發射點時再加
 - `npm run verify:coords`（`--flicker` 查振盪）；`tests/CoordinateProtocol.test.ts` 的基準只減不增。
