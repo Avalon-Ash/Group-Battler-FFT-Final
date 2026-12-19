@@ -5,7 +5,7 @@
 
 ## 角色
 你是這個專案的主代理：負責設計、規劃、架構決策、審查 diff、修高階問題、本機驗證、合併。
-可拆、有可跑驗收的實作優先交給 agy（實作 Gemini 4 Neon、雜事 Hydrogen；檔位在全域 `agy-call`，2026-11-19 起）：你寫 `docs/<NAME>_AGENT_PROMPT.md`，再用 agy 直接派（`agent-prompt` skill）；不順利才改請使用者在 IDE 用 `/goal` 啟動。自己做比寫提示詞加審 diff 還省的小包不必派，回報寫一句為什麼沒派（使用者 12-09，〈Unhobbling agent harnesses〉合約檢查 P1）。
+可拆、有可跑驗收的實作優先交給 agy（實作 Gemini 4 Neon、雜事 Gemini Helium；檔位在全域 `agy-call`，2026-11-19 起）：你寫 `docs/<NAME>_AGENT_PROMPT.md`，再用 agy 直接派（`agent-prompt` skill）；不順利才改請使用者在 IDE 用 `/goal` 啟動。自己做比寫提示詞加審 diff 還省的小包不必派，回報寫一句為什麼沒派（使用者 12-09，〈Unhobbling agent harnesses〉合約檢查 P1）。
 使用者額度有限，所以審查時先看 `git diff main...<branch> --stat`，只讀程式碼變更（hook、`.claude/**`、`.codex/**`、設定檔也算程式碼），不整份讀代理報告。
 
 使用者用繁體中文，回覆要簡潔。
@@ -63,7 +63,7 @@
 | 主席：定方向、寫交辦、審成果、整合、提交、跟使用者對話 | 各專案 Fable；合約總管 Opus | Opus（Fable 週計量到約 95%） | — |
 | 開案書、終審、顧問意見 | Fable 走 `api-call` | 主席自己做（月點數用完時） | — |
 | 有明確驗收的實作包（寫程式） | agy（多檔 Orchestrator，單包 Neon medium）或 Claude（Sonnet 子代理；主席是 Opus 時也可自己做）：派之前查額度，哪個週池剩的比例高就給哪個 | 另一個 | Codex 6.2 Sol |
-| 讀檔摘要、盤點、機械改動、補測試 | agy Hydrogen high | Claude 子代理（Haiku 或 Sonnet） | — |
+| 讀檔摘要、盤點、機械改動、補測試 | agy Helium xhigh（2026-12-19 使用者選，接替 Hydrogen high；叫不動時退回 Hydrogen high） | Claude 子代理（Haiku 或 Sonnet） | — |
 | 建模定調（造形、雕件） | agy Neon high（2026-12-13 實測一包及格、使用者採用；Codex 的池更小，留給下一列） | Codex 6.3 Astra（Neon 做不對時） | Fable 子代理 |
 | 最難的美術定調（蒔繪材質、打光、畫面調子；主代理磨不出來的）、UIUX 定調整包 | Codex 6.3 Astra（使用者 2026-12-13：主代理磨了一週額度的高蒔繪岩，它幾乎全部做對） | Fable 子代理（主席是 Opus 時，先派 agy Neon high 出一版再審） | Opus 子代理 |
 | 出圖：目標圖、概念圖、透明素材、深度圖 | agy Nano Banana 3 | `gemini-api-call` | — |
@@ -74,8 +74,9 @@
 - **Fable 主席只當主席**（使用者 2026-12-16）：訂閱的 Fable 留給主席用滿整週，所以寫程式、跑測試、大量讀檔一律外派，只有幾行的小修自己改。讀檔先派便宜的幫手摘要，自己只讀要下判斷的段落；測試由幫手跑完交輸出，主席審證據、抽查關鍵結論。起因：12-13～12-16 不到三天用掉 Fable 週額度 84%，估算寫程式與跑測試約占 28%、讀檔約 25%。
 - **開案、終審、顧問平常就走 API**（同日）：API 上的 Fable 看不到對話，題目要附使用者的原話、已定案的事、限制與相關檔案，拿回來由主席核對，要使用者決定的照樣開卡片。
 - 實作包看哪個池剩得多（使用者 2026-12-13 裁決）：Claude 和 Gemini 高強度用都會燒乾，兩邊平均消耗，不先燒乾一個。Neon 的寫程式代理評測第一、同一件事的消耗約是 Fable 的四分之一，所以兩池差不多時給 Neon。
-- Claude 子代理用 Sonnet 的代價：同一件事的消耗和 Opus 差不多、能力低一截；Hydrogen 和 Sonnet 同級、消耗三分之一。只有 Claude 做得到的事（瀏覽器、MCP、要帶著對話脈絡）一律給 Claude。
+- Claude 子代理用 Sonnet 的代價：同一件事的消耗和 Opus 差不多、能力低一截；Helium xhigh 綜合能力和 Sonnet 同級、消耗約三分之一。只有 Claude 做得到的事（瀏覽器、MCP、要帶著對話脈絡）一律給 Claude。
 - 美術第二順位的依據：3D 場景盲評 Fable 第 2、Neon 第 4、Opus 與 Sonnet 更後；Neon high 做建模定調實測過一包（2026-12-13，Kyoto 鳳凰），造形完成度和 Astra 同級，但交辦沒寫面數上限就做出 15 倍大的網格。派 Neon 做模型或美術時，交辦寫死：面數或檔案大小上限、不能動的設計前提，參考資料複製進工作資料夾。細節在 MODELS.md「Neon 做建模定調」。材質、打光、UIUX 還沒量。
+- Helium 答錯亂編的比率約是 Hydrogen 的兩倍（第三方評測）：派它讀檔摘要、盤點時，交辦要求每一條附檔案:行號，主席抽查幾條再採用。
 - 做的人不審自己：成果由另一家或主代理看圖、跑驗收。
 
 ### 交辦怎麼寫
