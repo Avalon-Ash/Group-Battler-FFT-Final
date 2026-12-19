@@ -23,7 +23,7 @@
 | 血條、飄字、狀態列、喊招 | 留 | 資訊用途，參考包沒有對應；使用者定過的口味（不堆圖示、橫幅太廉價）照舊 |
 | 沒用到的網頁動畫 | 刪 | `index.css` 四組沒有任何元件使用 |
 
-對照圖（左兩格現行、右兩格新版）：[熔岩](eteru/parts-magma.jpg)、[冰原](eteru/parts-ice.jpg)、[混戰](eteru/parts-crowd.jpg)、[手機](eteru/parts-phone.jpg)、[2.5D](eteru/parts-25d.jpg)、[勝利畫面](eteru/victory.jpg)、[命中](eteru/parts-hit.jpg)與[近戰](eteru/parts-melee.jpg)和參考包並排、[剩餘類別和參考包並排](eteru/parts-rest.jpg)（最後這張的黑洞與裂隙門是換之前的樣子）。真手機沒驗。
+[六招總覽](eteru/parts-summary.jpg)。各情境對照圖（左兩格現行、右兩格新版）：[熔岩](eteru/parts-magma.jpg)、[冰原](eteru/parts-ice.jpg)、[混戰](eteru/parts-crowd.jpg)、[手機](eteru/parts-phone.jpg)、[2.5D](eteru/parts-25d.jpg)、[勝利畫面](eteru/victory.jpg)、[命中](eteru/parts-hit.jpg)與[近戰](eteru/parts-melee.jpg)和參考包並排、[剩餘類別和參考包並排](eteru/parts-rest.jpg)（最後這張的黑洞與裂隙門是換之前的樣子）。真手機沒驗。
 
 毒沼與重力場生成時不再每格播一次命中爆閃：範圍技一次鋪十幾格會疊成一片毛球，場地本身的淡入已經夠。
 
