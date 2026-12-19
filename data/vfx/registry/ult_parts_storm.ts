@@ -365,7 +365,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         ],
     },
     // rr_u1 灰燼穿心（單體貫穿斬殺，充能式，命中 1.5 s）：詠唱中鎖定印記收緊、火星往目標聚攏 →
-    // 命中：熾紅細芯穿刺光束（PIERCE）＋穿刺點小閃＋碎裂環＋焦灰碎片噴出 → 餘燼與灰煙
+    // 命中：貫穿目標的火矛（PIERCE）＋穿刺點小閃＋碎裂環＋焦灰碎片噴出 → 餘燼與灰煙
     'FX_ULT_RED_RAILGUN': {
         id: 'FX_ULT_RED_RAILGUN',
         emitters: [
@@ -390,7 +390,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         ],
     },
     // rr_u4 血腥獵殺（單體秒殺，充能式，命中 1.5 s）：獵殺準星在詠唱尾段急速收縮 →
-    // 命中：細光束＋兩道血痕交叉成十字＋單體血環＋血滴飛濺
+    // 命中：短促一槍（BLOOD_SHOT）＋兩道血痕交叉成十字＋單體血環＋血滴飛濺
     'FX_ULT_RED_HEADHUNTER': {
         id: 'FX_ULT_RED_HEADHUNTER',
         emitters: [
@@ -413,7 +413,7 @@ export const ULT_PART_VFX_STORM: Record<string, VFXAsset> = {
         ],
     },
     // mr_u2 死亡宣告（單體秒殺，充能式，命中 1.5 s）：死亡符記（角骷髏）浮在目標身上、腳下倒三角收緊 →
-    // 命中：細血珠鏈光束（BLOOD_LINK）＋血光向內塌縮 → 爆成血霧＋魂煙上竄＋單體暗環
+    // 命中：纏螺旋的血色死光（BLOOD_LINK）＋血光向內塌縮 → 爆成血霧＋魂煙上竄＋單體暗環
     'FX_ULT_RED_DEATH_FINGER': {
         id: 'FX_ULT_RED_DEATH_FINGER',
         emitters: [

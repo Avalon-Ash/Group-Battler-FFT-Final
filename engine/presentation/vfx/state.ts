@@ -28,8 +28,8 @@ export interface Particle {
     fxScale?: number;
     /** 光束兩端光點（硬光暈零件，VFXSystem.playBeam 設定、PartPainter.drawBeam 畫在起點與終點） */
     beamEnd?: PartSprite;
-    /** 光砲（BEAM_STYLES 的 lance）另外疊的零件：螺旋、砲口盤、命中盤、命中光芒（VFXSystem.playBeam 設定） */
-    beamLance?: { helix: PartSprite; muzzle: PartSprite; impact: PartSprite; rays: PartSprite };
+    /** 光砲（BEAM_STYLES 的 lance）另外疊的零件：螺旋、砲口盤、命中盤、命中光芒、震波環（VFXSystem.playBeam 設定） */
+    beamLance?: { helix?: PartSprite; muzzle: PartSprite; impact: PartSprite; rays: PartSprite; ring?: PartSprite };
     /**
      * 光束終點相對起點的繪製時額外 Y 位移（螢幕 px，正值往下）＝終點格漂浮位移 − 起點格漂浮位移（RenderSpec §5）。
      * 唯一寫入者 VFXRenderer.submitRenderables（每幀提交時算），只給 PartPainter.drawBeam 讀；模擬端不讀不寫。
