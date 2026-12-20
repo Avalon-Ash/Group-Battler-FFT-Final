@@ -4,15 +4,15 @@
  * opacity：平均不透明度；pre／post：命中前後各播幾秒；loop：循環一圈幾秒（身上的狀態，有它就不看 pre／post）。
  */
 export const VFX_FILMS = {
-    "fx_active_blue_arcane_ripple": {"width":230,"height":146.4,"anchorY":134.7,"frames":49,"cols":6,"fw":160,"fh":102,"opacity":0.54,"pre":0.06,"post":0.7},
+    "fx_active_blue_arcane_ripple": {"width":150,"height":95.5,"anchorY":87.9,"frames":49,"cols":6,"fw":120,"fh":76,"opacity":0.55,"pre":0.06,"post":0.7},
     "fx_active_blue_judgment_slash": {"width":168,"height":159.4,"anchorY":125,"frames":36,"cols":6,"fw":134,"fh":127,"opacity":0.66,"pre":0.06,"post":0.5},
     "fx_active_blue_prism_reflect": {"width":188,"height":135.6,"anchorY":123.7,"frames":43,"cols":6,"fw":150,"fh":108,"opacity":0.55,"pre":0.06,"post":0.6},
     "fx_active_blue_radiant_burst": {"width":256,"height":329.6,"anchorY":307.2,"frames":49,"cols":8,"fw":124,"fh":160,"opacity":0.55,"pre":0.06,"post":0.7},
     "fx_active_red_blood_barrier": {"width":154,"height":145.9,"anchorY":123.9,"frames":43,"cols":7,"fw":123,"fh":117,"opacity":0.74,"pre":0.06,"post":0.6},
     "fx_active_red_hamstring_strike": {"width":144,"height":117.3,"anchorY":88.8,"frames":36,"cols":6,"fw":115,"fh":94,"opacity":0.69,"pre":0.06,"post":0.5},
-    "fx_active_red_shadow_scream": {"width":256,"height":199.9,"anchorY":185.5,"frames":56,"cols":7,"fw":160,"fh":125,"opacity":0.61,"pre":0.06,"post":0.8},
-    "fx_active_red_war_stomp": {"width":250,"height":244.7,"anchorY":176.3,"frames":49,"cols":7,"fw":160,"fh":157,"opacity":0.52,"pre":0.06,"post":0.7},
-    "fx_active_red_whirlwind": {"width":200,"height":136.7,"anchorY":112.8,"frames":36,"cols":5,"fw":160,"fh":109,"opacity":0.69,"pre":0.06,"post":0.5},
+    "fx_active_red_shadow_scream": {"width":170,"height":132.8,"anchorY":123.2,"frames":56,"cols":7,"fw":136,"fh":106,"opacity":0.61,"pre":0.06,"post":0.8},
+    "fx_active_red_war_stomp": {"width":170,"height":166.4,"anchorY":119.9,"frames":49,"cols":7,"fw":136,"fh":133,"opacity":0.52,"pre":0.06,"post":0.7},
+    "fx_active_red_whirlwind": {"width":160,"height":109.4,"anchorY":90.3,"frames":36,"cols":5,"fw":128,"fh":87,"opacity":0.69,"pre":0.06,"post":0.5},
     "fx_hit_blue_lightning": {"width":125,"height":188.9,"anchorY":142.7,"frames":22,"cols":6,"fw":66,"fh":100,"opacity":0.34,"pre":0.04,"post":0.3},
     "mb_u1": {"width":360,"height":354,"anchorY":246.9,"frames":24,"cols":5,"fw":288,"fh":283,"opacity":0.55,"pre":2.4,"post":0.4},
     "mb_u2": {"width":380,"height":324,"anchorY":246,"frames":24,"cols":5,"fw":288,"fh":246,"opacity":0.47,"pre":1.4,"post":0.7},

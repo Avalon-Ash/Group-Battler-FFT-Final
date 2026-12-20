@@ -37,7 +37,7 @@ export const FX_REPLACED: Record<string, { film: VFXFilmId; alpha: number; flash
     FX_ACTIVE_BLUE_PRISM_REFLECT: { film: 'fx_active_blue_prism_reflect', alpha: 0.85 },
     FX_HIT_BLUE_LIGHTNING: { film: 'fx_hit_blue_lightning', alpha: 0.85 },
     FX_ACTIVE_BLUE_ARCANE_RIPPLE: { film: 'fx_active_blue_arcane_ripple', alpha: 0.85 },
-    FX_ACTIVE_BLUE_RADIANT_BURST: { film: 'fx_active_blue_radiant_burst', alpha: 0.85 },
+    FX_ACTIVE_BLUE_RADIANT_BURST: { film: 'fx_active_blue_radiant_burst', alpha: 0.55 },
 };
 
 export const SKILL_FILM_VFX: Record<string, VFXAsset> = {

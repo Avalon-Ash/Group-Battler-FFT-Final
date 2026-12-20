@@ -67,15 +67,15 @@ export const FILMS = {
     wr_a4: { fx: 252, size: 150, colors: BLOOD, from: 0.06, to: 0.9, pre: 0.05, post: 0.55, px: 120, frames: 40, center: true, live: true },
     sr_a3: { fx: 703, size: 200, colors: ['#365314', '#84cc16', '#ecfccb'], from: 0, to: 0.9, pre: 0.08, post: 0.7, px: 112, frames: 48, live: true },
     // 小招與命中特效換新（feat/skill-renew）：fx_* ＝登記特效（FX id）整個換掉，3D 即時、2.5D 連續圖；每秒格數＝frames÷(pre+post)，要 ≥ 60；lift＝特效整體抬高（特效單位），讓爆點落在身體高度
-    fx_active_red_war_stomp: SK(408, 250, EMBER, { from: 0.35, to: 0.95, pre: 0.06, post: 0.7 }),
+    fx_active_red_war_stomp: SK(408, 170, EMBER, { from: 0.35, to: 0.95, pre: 0.06, post: 0.7 }),
     fx_active_red_hamstring_strike: SK(297, 144, BLOOD, { from: 0.05, to: 0.8, pre: 0.06, post: 0.5, center: true }),
-    fx_active_red_whirlwind: SK(257, 200, BLOOD, { from: 0.05, to: 0.9, pre: 0.06, post: 0.5 }),
+    fx_active_red_whirlwind: SK(257, 160, BLOOD, { from: 0.05, to: 0.9, pre: 0.06, post: 0.5 }),
     fx_active_red_blood_barrier: SK(822, 154, BLOOD, { from: 0.02, to: 0.45, pre: 0.06, post: 0.6 }),
-    fx_active_red_shadow_scream: SK(752, 256, null, { from: 0.02, to: 0.5, pre: 0.06, post: 0.8 }),
+    fx_active_red_shadow_scream: SK(752, 170, null, { from: 0.02, to: 0.5, pre: 0.06, post: 0.8 }),
     fx_active_blue_judgment_slash: SK(274, 168, GOLD, { from: 0.05, to: 0.8, pre: 0.06, post: 0.5, center: true }),
     fx_active_blue_prism_reflect: SK(317, 188, null, { from: 0.02, to: 0.5, pre: 0.06, post: 0.6 }),
     fx_hit_blue_lightning: SK(329, 125, null, { from: 0, to: 0.9, post: 0.3 }), // 普攻命中包最晚 0.35 s 結束（tests/MeleeFxSpec M2）
-    fx_active_blue_arcane_ripple: SK(677, 230, ARCANE, { from: 0.02, to: 0.5, pre: 0.06, post: 0.7 }),
+    fx_active_blue_arcane_ripple: SK(677, 150, ARCANE, { from: 0.02, to: 0.5, pre: 0.06, post: 0.7 }),
     fx_active_blue_radiant_burst: SK(742, 256, GOLD, { from: 0.02, to: 0.5, pre: 0.06, post: 0.7 }),
     // 身上的增減益（循環；顏色照 vfxPalette 的 STATUS_* 色帶）
     st_stun: { fx: 907, size: 84, loop: 1.2, px: 144, colors: ['#a16207', '#facc15', '#fffbeb'], opts: { density: 2, volume: 2 }, from: 0.1, to: 0.9 },
