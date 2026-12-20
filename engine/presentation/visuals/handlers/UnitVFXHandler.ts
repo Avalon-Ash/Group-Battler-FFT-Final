@@ -7,6 +7,8 @@ import { HexUtils } from "../../../utils";
 import { AOE_BREAK, aoeBreakFxId, castBreakFxId, castBreakBurstFxId } from "../../../../data/vfx/registry/cast_break";
 import { VFX_PRESENTATION_PARAM } from "../../../../constants";
 import { VFX_FILMS, type VFXFilmId } from "../../../../data/vfx/parts/filmManifest";
+import { FACTION_VISUALS } from "../../../../data/vfx/faction_visuals";
+import { fxFilmIds, skillFilmIds } from "../../../../data/vfx/skillFilmIds";
 import { filmLoop, filmReplaced, preloadFilm } from "../../../renderers/vfxparts/FilmSheets";
 
 export class UnitVFXHandler {
@@ -20,7 +22,10 @@ export class UnitVFXHandler {
         if (event.type === 'SPAWN') {
             const agent = engine.agents.find(a => a.id === event.sourceId);
             // 先抓這個單位的奧義，和誰都可能中的身上狀態（同一張只抓一次；失敗就等用到時重抓）
-            for (const id of Object.keys(VFX_FILMS) as VFXFilmId[]) if (!filmReplaced(id) && (filmLoop(id) || agent?.skillIds.includes(id))) void preloadFilm(id).catch(() => {});
+            const owned = new Set<string>((agent?.skillIds ?? []).filter((x): x is string => !!x));
+            for (const sid of agent?.skillIds ?? []) { const sk = sid ? engine.skillDB.find((s) => s.id === sid) : undefined; if (sk) for (const f of skillFilmIds(sk)) owned.add(f); }
+            if (agent) for (const f of fxFilmIds(FACTION_VISUALS[agent.team].defaultHitEffect)) owned.add(f); // 技能沒指定命中特效時的陣營預設
+            for (const id of Object.keys(VFX_FILMS) as VFXFilmId[]) if (!filmReplaced(id) && (filmLoop(id) || owned.has(id))) void preloadFilm(id).catch(() => {});
             const isRed = agent?.team === 1; // Team.RED is 1
             const fxId = isRed ? 'FX_SPAWN_RED' : 'FX_SPAWN_BLUE';
             vfx.playEffect(fxId, origin.x, origin.y, groundZ, event.color, groundZ, undefined, hexKey);

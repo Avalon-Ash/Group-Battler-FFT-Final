@@ -10,6 +10,10 @@ const GOLD = ['#8a5a12', '#fcd34d', '#fffbeb'], BLUE = ['#123a9c', '#3fa9ff', '#
 const ICE = ['#2a6fc0', '#8fe3ff', '#ffffff'], TEAL = ['#0c5c66', '#3fe0d0', '#f0fffb'];
 const BLOOD = ['#4a0610', '#d0142a', '#ff9a86'], FIRE = ['#8a1508', '#ff6a1a', '#ffe9a8'], VOID = ['#2a0f52', '#8b35d6', '#f0b8ff'];
 
+const EMBER = ['#4a0610', '#e8501a', '#ffd9a0'], STEEL = ['#2a4f8a', '#9fd0ff', '#ffffff'];
+/** 小招與命中特效的配方縮寫：size＝畫面上的寬（世界像素）；frames 依 pre＋post 算到每秒 ≥ 64 格；px＝影格邊長 */
+const SK = (fx, size, colors, o = {}) => { const pre = o.pre ?? 0.04, post = o.post ?? 0.45; return { fx, size, ...(colors ? { colors } : {}), pre, post, px: Math.min(160, Math.max(96, Math.round(size * 0.8))), frames: Math.ceil((pre + post) * 64), live: true, ...o }; };
+
 export const FILMS = {
     // 獅心（藍方）
     tb_u2: { fx: 1517, size: 400, from: 0.1, to: 0.8, pre: 1.3, post: 0.9 },
@@ -62,6 +66,17 @@ export const FILMS = {
     wr_a3: { fx: 408, size: 224, colors: BLOOD, from: 0.35, to: 0.95, pre: 0.08, post: 0.7, px: 128, frames: 48, live: true },
     wr_a4: { fx: 252, size: 150, colors: BLOOD, from: 0.06, to: 0.9, pre: 0.05, post: 0.55, px: 120, frames: 40, center: true, live: true },
     sr_a3: { fx: 703, size: 200, colors: ['#365314', '#84cc16', '#ecfccb'], from: 0, to: 0.9, pre: 0.08, post: 0.7, px: 112, frames: 48, live: true },
+    // 小招與命中特效換新（feat/skill-renew）：fx_* ＝登記特效（FX id）整個換掉，3D 即時、2.5D 連續圖；每秒格數＝frames÷(pre+post)，要 ≥ 60；lift＝特效整體抬高（特效單位），讓爆點落在身體高度
+    fx_active_red_war_stomp: SK(408, 250, EMBER, { from: 0.35, to: 0.95, pre: 0.06, post: 0.7 }),
+    fx_active_red_hamstring_strike: SK(297, 144, BLOOD, { from: 0.05, to: 0.8, pre: 0.06, post: 0.5, center: true }),
+    fx_active_red_whirlwind: SK(257, 200, BLOOD, { from: 0.05, to: 0.9, pre: 0.06, post: 0.5 }),
+    fx_active_red_blood_barrier: SK(822, 154, BLOOD, { from: 0.02, to: 0.45, pre: 0.06, post: 0.6 }),
+    fx_active_red_shadow_scream: SK(752, 256, null, { from: 0.02, to: 0.5, pre: 0.06, post: 0.8 }),
+    fx_active_blue_judgment_slash: SK(274, 168, GOLD, { from: 0.05, to: 0.8, pre: 0.06, post: 0.5, center: true }),
+    fx_active_blue_prism_reflect: SK(317, 188, null, { from: 0.02, to: 0.5, pre: 0.06, post: 0.6 }),
+    fx_hit_blue_lightning: SK(329, 125, null, { from: 0, to: 0.9, post: 0.3 }), // 普攻命中包最晚 0.35 s 結束（tests/MeleeFxSpec M2）
+    fx_active_blue_arcane_ripple: SK(677, 230, ARCANE, { from: 0.02, to: 0.5, pre: 0.06, post: 0.7 }),
+    fx_active_blue_radiant_burst: SK(742, 256, GOLD, { from: 0.02, to: 0.5, pre: 0.06, post: 0.7 }),
     // 身上的增減益（循環；顏色照 vfxPalette 的 STATUS_* 色帶）
     st_stun: { fx: 907, size: 84, loop: 1.2, px: 144, colors: ['#a16207', '#facc15', '#fffbeb'], opts: { density: 2, volume: 2 }, from: 0.1, to: 0.9 },
     st_silence: { fx: 913, size: 78, loop: 1.8, px: 144, colors: ['#3730a3', '#818cf8', '#ede9fe'], from: 0.3, to: 0.6 },

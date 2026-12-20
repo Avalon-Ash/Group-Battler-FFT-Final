@@ -68,6 +68,8 @@ function adapt(root: Object3D, hidden: readonly number[], fade: { value: number 
         o.renderOrder = R3D_LIVE_ULT.RENDER_ORDER + o.renderOrder * R3D_LIVE_ULT.INNER_ORDER_STEP;
         const material = (o as { material?: ShaderMaterial | ShaderMaterial[] }).material;
         for (const m of material ? [material].flat() : []) {
+            // 配方只挑材質全是 ShaderMaterial 的特效（bake.mjs 會警告）；萬一混進別的，整個物件藏起來，不讓它不淡出、不受後製地留在場上
+            if (!m.uniforms) { o.visible = false; continue; }
             if (m.uniforms.uLiveFade) continue;
             m.uniforms = { ...m.uniforms, uLiveFade: fade };
             const additive = m.blending === AdditiveBlending;

@@ -83,6 +83,7 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN, liveO
         const top = Math.max(...sums); r.hit = r.from + (r.to - r.from) * sums.findIndex((n) => n >= top * 0.9) / (N - 1);
     }
     const hidden = [], order = []; fx.group.traverse((m) => order.push(m));
+    const odd = []; fx.group.traverse((m) => { for (const x of m.material ? [m.material].flat() : []) if (!x.isShaderMaterial) odd.push(x.type); }); // 即時版（LiveUlts.adapt）只接 ShaderMaterial
     if (!r.ground) {
         // 貼地網格：水平側視時幾乎沒有像素高過地面
         const meshes = []; fx.group.traverse((m) => { if (m.isMesh || m.isPoints || m.isLine) meshes.push(m); });
@@ -145,7 +146,7 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN, liveO
     // 平均不透明度（以不透明度加權）：播放時相鄰兩格淡接的權重要用
     const px = g.getImageData(0, 0, sheet.width, sheet.height).data; let sum = 0, sq = 0;
     for (let o = 3; o < px.length; o += 4) { const a = px[o] / 255; sum += a; sq += a * a; }
-    return { png: sheet.toDataURL('image/png'), W, H, lo, fw, fh, cols, cx, hidden, dur: fx.duration, hit: r.hit, opacity: sum ? sq / sum : 0 };
+    return { png: sheet.toDataURL('image/png'), odd, W, H, lo, fw, fh, cols, cx, hidden, dur: fx.duration, hit: r.hit, opacity: sum ? sq / sum : 0 };
 }
 
 mkdirSync(OUT, { recursive: true }); mkdirSync(REVIEW, { recursive: true });
@@ -166,7 +167,7 @@ for (const id of want) {
     manifest[id] = { width: round(r.size), height: round(f.H * px), anchorY: round((f.H + f.lo) * px), frames: framesOf(r), cols: f.cols, fw: f.fw, fh: f.fh, opacity: Math.round(f.opacity * 100) / 100, pre: r.pre ?? 0, post: r.post ?? 0, ...(r.loop ? { loop: r.loop } : {}) };
     const meta = await sharp(png).metadata();
     await sharp({ create: { width: meta.width, height: meta.height, channels: 3, background: '#4a5a3c' } }).composite([{ input: png }]).png().toFile(join(REVIEW, `${id}.png`));
-    console.log(id, `#${r.fx} ${base.short}`, `${f.fw}x${f.fh}`, `${(webp.length / 1024).toFixed(0)} kB`, '爆點', f.hit?.toFixed(2) ?? '循環', `${f.dur.toFixed(1)}s`, '藏掉貼地', f.hidden.length);
+    console.log(id, `#${r.fx} ${base.short}`, `${f.fw}x${f.fh}`, `${(webp.length / 1024).toFixed(0)} kB`, '爆點', f.hit?.toFixed(2) ?? '循環', `${f.dur.toFixed(1)}s`, '藏掉貼地', f.hidden.length, f.odd?.length ? `警告：非 ShaderMaterial ${[...new Set(f.odd)]}` : '');
 }
 for (const k of Object.keys(manifest)) if (!FILMS[k]) { delete manifest[k]; rmSync(join(OUT, `${k}.webp`), { force: true }); }
 for (const k of Object.keys(live)) if (!FILMS[k]) delete live[k];
