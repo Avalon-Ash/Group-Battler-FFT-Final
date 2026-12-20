@@ -24,7 +24,7 @@ const ISO_SCALE_Y = 0.5; // constants/geometry.ts
 const framesOf = (r) => r.loop ? Math.round(r.loop * 30 /* VFX_PARTS.FILM_LOOP_FPS */) : 24 /* VFX_PARTS.FRAMES.film */;
 const MAX_SIDE = 288, MARGIN = 0.02;
 
-const liveOnly = process.argv[2] === '--live', isUlt = (id) => !id.startsWith('st_');
+const liveOnly = process.argv[2] === '--live', isUlt = (id) => /^\w\w_u\d$/.test(id); // 只有奧義進即時清單（ults.json）；狀態與小招只走連續圖
 const want = liveOnly ? Object.keys(FILMS).filter(isUlt) : process.argv[2]?.split(',') ?? Object.keys(FILMS);
 const from = (p) => import(pathToFileURL(join(ETERU, p)).href);
 const { effects } = await from('src/catalog/collection.js');

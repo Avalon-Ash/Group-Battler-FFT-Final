@@ -13,6 +13,7 @@ import { ACTIVE_PART_VFX } from "./registry/active_parts";
 import { CAST_BREAK_VFX } from "./registry/cast_break";
 import { SHARED_PART_VFX } from "./registry/shared_parts";
 import { MELEE_PART_VFX } from "./registry/melee_parts";
+import { SKILL_FILM_VFX } from "./registry/skill_films";
 
 // ==========================================
 // 📚 VFX ASSET REGISTRY (AGGREGATOR)
@@ -36,5 +37,6 @@ export const VFX_REGISTRY: Record<string, VFXAsset> = {
     ...CAST_BREAK_VFX,
     ...SHARED_PART_VFX,
     ...MELEE_PART_VFX,
+    ...SKILL_FILM_VFX,
 };
 

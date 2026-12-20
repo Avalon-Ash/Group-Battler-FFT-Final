@@ -67,7 +67,7 @@ export const RED_ACTIVE: Skill[] = [
         name: '鮮血怒吼', desc: '震懾周圍敵人使其易傷並吸取生命',
         range: 0, cast: 0.3, cd: 7.5, cost: 35, gain: 0,
         type: 'AOE', aoeRadius: 2, power: 145, color: '#b91c1c', visual: 'SMASH', projectileSpeed: 0,
-        visualHitEffect: 'FX_ACTIVE_RED_WAR_STOMP', element: 'BLOOD',
+        visualHitEffect: 'FX_ACTIVE_RED_BLOOD_ROAR', element: 'BLOOD',
         onHit: [{ action: 'VAMP', value: 0.5 }, { action: 'STATUS', status: 'VULNERABLE', duration: 3.5 }],
     },
     {
@@ -75,7 +75,7 @@ export const RED_ACTIVE: Skill[] = [
         name: '殘忍處決', desc: '斬殺傷害',
         range: 1, cast: 0.4, cd: 7.0, cost: 35, gain: 0,
         type: 'SINGLE', power: 250, color: '#7f1d1d', visual: 'SLASH', projectileSpeed: 0,
-        visualHitEffect: 'FX_ACTIVE_RED_EXECUTE_SLASH', element: 'BLOOD',
+        visualHitEffect: 'FX_ACTIVE_RED_EXECUTE_SLASH_FILM', element: 'BLOOD',
         onHit: [{ action: 'EXECUTE', value: 2.2 }],
     },
     {
@@ -195,7 +195,7 @@ export const RED_ACTIVE: Skill[] = [
         name: '治療圖騰', desc: '範圍回血',
         range: 0, cast: 0.7, cd: 9.0, cost: 40, gain: 0,
         type: 'AOE', aoeRadius: 2, power: -160, color: '#84cc16', visual: 'SMASH', projectileSpeed: 0,
-        visualHitEffect: 'FX_ACTIVE_RED_BLOOD_TOTEM', element: 'BLOOD',
+        visualHitEffect: 'FX_ACTIVE_RED_BLOOD_TOTEM_FILM', element: 'BLOOD',
         onHit: [{ action: 'STATUS', status: 'HOT', duration: 5, force: 40 }],
     },
     {

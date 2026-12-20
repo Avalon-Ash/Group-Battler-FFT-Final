@@ -95,8 +95,8 @@ export const ACTIVE_VISUALS: Record<string, ActiveVisualDef> = {
     // --- WARRIOR ---
     'wr_a1': { archetype: 'BURST_AOE', color: '#ef4444', secondaryColor: '#991b1b', scale: 1.3, impactFx: 'FX_ACTIVE_RED_WHIRLWIND' },
     'wr_a2': { archetype: 'SIMPLE_IMPACT', color: '#450a0a', secondaryColor: '#000', scale: 1.2, impactFx: 'FX_ACTIVE_RED_HAMSTRING_STRIKE' },
-    'wr_a3': { archetype: 'GROUND_SLAM', color: '#b91c1c', secondaryColor: '#7f1d1d', scale: 1.4, impactFx: 'FX_ACTIVE_RED_WAR_STOMP' },
-    'wr_a4': { archetype: 'SIMPLE_IMPACT', color: '#7f1d1d', secondaryColor: '#991b1b', scale: 1.5, impactFx: 'FX_ACTIVE_RED_EXECUTE_SLASH' },
+    'wr_a3': { archetype: 'GROUND_SLAM', color: '#b91c1c', secondaryColor: '#7f1d1d', scale: 1.4, impactFx: 'FX_ACTIVE_RED_BLOOD_ROAR' },
+    'wr_a4': { archetype: 'SIMPLE_IMPACT', color: '#7f1d1d', secondaryColor: '#991b1b', scale: 1.5, impactFx: 'FX_ACTIVE_RED_EXECUTE_SLASH_FILM' },
     'wr_a5': { archetype: 'BUFF_AURA', color: '#ef4444', secondaryColor: '#fca5a5', scale: 1.2, impactFx: 'FX_ACTIVE_RED_BLOOD_RAGE' },
     'wr_m1': { archetype: 'DASH_ASSAULT', color: '#b91c1c', secondaryColor: '#7f1d1d', scale: 1.4, impactFx: 'FX_ACTIVE_RED_WAR_STOMP', beamStyle: 'SLASH_CONNECT' },
     'wr_m2': { archetype: 'DEBUFF_RAY', color: '#7f1d1d', secondaryColor: '#991b1b', scale: 1.0, impactFx: 'FX_HIT_RED_BLOOD' },
@@ -122,7 +122,7 @@ export const ACTIVE_VISUALS: Record<string, ActiveVisualDef> = {
     // --- SUPPORT ---
     'sr_a1': { archetype: 'DEBUFF_RAY', color: '#be123c', secondaryColor: '#fb7185', scale: 1.0 },
     'sr_a2': { archetype: 'BUFF_AURA', color: '#a3e635', secondaryColor: '#d9f99d', scale: 1.2, impactFx: 'FX_ACTIVE_RED_FEL_SPLASH' },
-    'sr_a3': { archetype: 'BUFF_AURA', color: '#84cc16', secondaryColor: '#bef264', scale: 1.2, impactFx: 'FX_ACTIVE_RED_BLOOD_TOTEM' },
+    'sr_a3': { archetype: 'BUFF_AURA', color: '#84cc16', secondaryColor: '#bef264', scale: 1.2, impactFx: 'FX_ACTIVE_RED_BLOOD_TOTEM_FILM' },
     'sr_a4': { archetype: 'BURST_AOE', color: '#581c87', secondaryColor: '#7c3aed', scale: 1.3, impactFx: 'FX_HIT_RED_SHADOW' },
     'sr_a5': { archetype: 'BUFF_AURA', color: '#991b1b', secondaryColor: '#ef4444', scale: 1.2, impactFx: 'FX_ACTIVE_RED_BLOOD_RAGE' },
     'sr_m1': { archetype: 'BURST_AOE', color: '#581c87', secondaryColor: '#7c3aed', scale: 1.3, impactFx: 'FX_ACTIVE_RED_SHADOW_SCREAM' },
