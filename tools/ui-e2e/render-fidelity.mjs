@@ -301,8 +301,14 @@ const captureBattleFrozen = async (page) => {
         const e = window.__TACTICAL_ENGINE__;
         e?.play();
     });
-    // Advance 120 frames
-    await page.evaluate(() => window.__stepFrames(120));
+    // 第一個 tick 備好單位要用的連續圖（抓檔與解碼是非同步的）；真玩時單位上場到第一次施放隔了真實時間，這裡等它們落定再往下走，
+    // 凍結畫面才不會因為合成時間不經過任何 await 而讓小招的圖還沒解碼就畫成空的。
+    await page.evaluate(async () => {
+        window.__stepFrames(1);
+        await (await import('/engine/renderers/vfxparts/FilmSheets.ts')).filmsSettled();
+    });
+    // Advance the remaining 119 frames (120 in total)
+    await page.evaluate(() => window.__stepFrames(119));
     // Guard against a hollow capture: the scene must really contain units.
     const agentCount = await page.evaluate(() => window.__TACTICAL_ENGINE__.agents.length);
     if (agentCount < 2) throw new Error(`battle_frozen: expected units on the field, got ${agentCount}`);

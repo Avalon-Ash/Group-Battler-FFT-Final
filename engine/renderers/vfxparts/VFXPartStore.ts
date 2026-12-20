@@ -24,7 +24,7 @@
 import { ISO_SCALE_Y } from '../../../constants';
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
-import { decodeFilm, filmReplaced, drawFilmFrame, filmLoop } from './FilmSheets';
+import { decodeFilm, filmReplaced, drawFilmFrame, filmLoop, isUltFilm } from './FilmSheets';
 import { createCanvas } from '../../graphics/CanvasUtils';
 import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
 import { type PartSpec, type PartKind, type PartLight, normalizePartSpec, partKey, partBounds, partBlend, partBakeScale, partLight, frameCountForTier, baseFrameCount, emblemCounterRotation } from './PartSpec';
@@ -323,6 +323,12 @@ export type VFXPartStore = ReturnType<typeof createVFXPartStore>;
 
 /** 共用實例（遊戲內使用）。 */
 export const vfxPartStore: VFXPartStore = createVFXPartStore();
+
+/** 單位出場就解碼它的小招連續圖（奧義大、循環圖別處抓，不在此列），第一次施放命中那一刻就有影格；舊畫面上同一張圖要等到施放才開始解碼，短招的開頭會是空的 */
+export function warmFilms(ids: readonly VFXFilmId[], store: VFXPartStore = vfxPartStore): void {
+    if (typeof createImageBitmap === 'undefined') return; // 沒有解碼能力的環境（無頭測試）什麼都不備
+    for (const id of ids) if (!filmReplaced(id) && !filmLoop(id) && !isUltFilm(id)) store.get({ kind: 'film', film: id });
+}
 
 /**
  * 依經過秒數選影格（循環）；預設用 sprite.fps，品質降階時循環週期不變。

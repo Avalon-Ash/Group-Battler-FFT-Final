@@ -15,6 +15,11 @@ export function filmLoop(id: VFXFilmId): number {
     return 'loop' in f ? f.loop : 0;
 }
 
+/** 奧義的連續圖（id 形如 tr_u4）：大、單獨處理；小招與登記特效不是 */
+export function isUltFilm(id: string): boolean {
+    return /^\w\w_u\d$/.test(id);
+}
+
 /** 有別的畫法代替、不必下載也不必解碼的連續圖（3D 的即時奧義，LiveUlts 是唯一寫入者） */
 const replaced = new Set<VFXFilmId>();
 
@@ -28,6 +33,18 @@ export function filmReplaced(id: VFXFilmId): boolean {
 }
 
 const files = new Map<VFXFilmId, Promise<Blob>>();
+const inFlight = new Set<Promise<unknown>>();
+
+/** 抓檔與解碼都告一段落（成功或失敗）；量測工具在凍結畫面前等它，讓「已經過了真實時間」的畫面不被還沒解碼的圖弄空 */
+export async function filmsSettled(): Promise<void> {
+    while (inFlight.size) await Promise.allSettled([...inFlight]);
+}
+
+function track<T>(p: Promise<T>): Promise<T> {
+    inFlight.add(p);
+    void p.finally(() => inFlight.delete(p)).catch(() => {});
+    return p;
+}
 
 export function preloadFilm(id: VFXFilmId): Promise<Blob> {
     let file = files.get(id);
@@ -36,7 +53,7 @@ export function preloadFilm(id: VFXFilmId): Promise<Blob> {
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
             return r.blob();
         });
-        files.set(id, file);
+        files.set(id, track(file));
         file.catch(() => files.delete(id)); // 斷線不記住，下次再抓
     }
     return file;
@@ -47,7 +64,7 @@ const decoding = new Set<VFXFilmId>();
 export function decodeFilm(id: VFXFilmId, ready: (sheet: ImageBitmap) => void): void {
     if (decoding.has(id) || typeof createImageBitmap === 'undefined') return;
     decoding.add(id);
-    preloadFilm(id).then((blob) => createImageBitmap(blob)).then(
+    track(preloadFilm(id).then((blob) => createImageBitmap(blob))).then(
         (sheet) => { decoding.delete(id); ready(sheet); },
         (e) => { decoding.delete(id); console.error(`[FilmSheets] 奧義連續圖 ${id} 載入失敗，這次施放只有地面特效`, e); },
     );

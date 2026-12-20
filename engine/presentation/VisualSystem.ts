@@ -25,7 +25,8 @@
 
 import { StatusPresentationSystem } from "./StatusPresentationSystem";
 import { GameEngine } from "../game";
-import { GameEvent } from "../../types";
+import { Agent, GameEvent } from "../../types";
+import { UnitVFXHandler } from "./visuals/handlers/UnitVFXHandler";
 import type { VFXSequence } from "../../types/VFXSchema";
 import { VFXSystem } from "./vfx";
 import { HUDSystem } from "./hud";
@@ -44,6 +45,7 @@ import { VISUAL_MATH_PARAM, VFX_PRESENTATION_PARAM } from "../../constants";
 export class VisualSystem {
     private hudMapper: EventHUDMapper;
     private vfxMapper: EventVFXMapper;
+    private filmsPrepared = new WeakSet<Agent>();
     private impactSinks = new WeakMap<GameEngine, CameraImpactSink>();
 
     constructor() {
@@ -74,6 +76,7 @@ export class VisualSystem {
         _camera: CameraSystem,
         sequences: SequenceSystem
     ) {
+        for (const a of engine.agents) if (!this.filmsPrepared.has(a)) { this.filmsPrepared.add(a); UnitVFXHandler.prepareFilms(a, engine); }
         if (events.length === 0) return;
         const impacts = this.getImpactSink(engine);
         events.forEach(event => {

@@ -1,4 +1,4 @@
-import { GameEvent } from "../../../../types";
+import { Agent, GameEvent } from "../../../../types";
 import { GameEngine } from "../../../game";
 import { VFXSystem } from "../../vfx";
 import type { CameraImpactSink } from "../../ShakeDirector";
@@ -10,8 +10,19 @@ import { VFX_FILMS, type VFXFilmId } from "../../../../data/vfx/parts/filmManife
 import { FACTION_VISUALS } from "../../../../data/vfx/faction_visuals";
 import { fxFilmIds, skillFilmIds } from "../../../../data/vfx/skillFilmIds";
 import { filmLoop, filmReplaced, preloadFilm } from "../../../renderers/vfxparts/FilmSheets";
+import { warmFilms } from "../../../renderers/vfxparts/VFXPartStore";
 
 export class UnitVFXHandler {
+    /** 單位上場前先備好它會用到的連續圖：抓檔（奧義，和誰都可能中的身上狀態）、解碼小招。VisualSystem 對每個新單位呼叫一次——開戰前就放在場上的單位不會有 SPAWN 事件 */
+    public static prepareFilms(agent: Agent, engine: GameEngine): void {
+        const owned = new Set<string>((agent.skillIds ?? []).filter((x): x is string => !!x));
+        for (const sid of agent.skillIds ?? []) { const sk = sid ? engine.skillDB.find((s) => s.id === sid) : undefined; if (sk) for (const f of skillFilmIds(sk)) owned.add(f); }
+        for (const f of fxFilmIds(FACTION_VISUALS[agent.team].defaultHitEffect)) owned.add(f); // 技能沒指定命中特效時的陣營預設
+        const ids = Object.keys(VFX_FILMS) as VFXFilmId[];
+        for (const id of ids) if (!filmReplaced(id) && (filmLoop(id) || owned.has(id))) void preloadFilm(id).catch(() => {});
+        warmFilms(ids.filter((id) => owned.has(id)));
+    }
+
     public static handle(event: GameEvent, engine: GameEngine, vfx: VFXSystem, impacts: CameraImpactSink, origin: Point3D, groundZ: number, hexKey?: string) {
         
         if (event.type === 'DEATH') {
@@ -21,11 +32,7 @@ export class UnitVFXHandler {
 
         if (event.type === 'SPAWN') {
             const agent = engine.agents.find(a => a.id === event.sourceId);
-            // 先抓這個單位的奧義，和誰都可能中的身上狀態（同一張只抓一次；失敗就等用到時重抓）
-            const owned = new Set<string>((agent?.skillIds ?? []).filter((x): x is string => !!x));
-            for (const sid of agent?.skillIds ?? []) { const sk = sid ? engine.skillDB.find((s) => s.id === sid) : undefined; if (sk) for (const f of skillFilmIds(sk)) owned.add(f); }
-            if (agent) for (const f of fxFilmIds(FACTION_VISUALS[agent.team].defaultHitEffect)) owned.add(f); // 技能沒指定命中特效時的陣營預設
-            for (const id of Object.keys(VFX_FILMS) as VFXFilmId[]) if (!filmReplaced(id) && (filmLoop(id) || owned.has(id))) void preloadFilm(id).catch(() => {});
+            if (agent) UnitVFXHandler.prepareFilms(agent, engine);
             const isRed = agent?.team === 1; // Team.RED is 1
             const fxId = isRed ? 'FX_SPAWN_RED' : 'FX_SPAWN_BLUE';
             vfx.playEffect(fxId, origin.x, origin.y, groundZ, event.color, groundZ, undefined, hexKey);
