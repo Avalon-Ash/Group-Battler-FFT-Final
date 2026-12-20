@@ -58,10 +58,10 @@ export const FILMS = {
     sr_u4: { fx: 1561, size: 420, colors: BLOOD, from: 0.1, to: 0.85, pre: 1.5, post: 1 },
     sr_u5: { fx: 2234, size: 280, colors: VOID, from: 0.02, to: 0.95, pre: 1.1, post: 0.9 },
 
-    // 小招（非奧義）：只走連續圖、兩條管線共用，不進 3D 即時清單；影格邊長比奧義小，大小對齊現行零件的範圍
-    wr_a3: { fx: 408, size: 224, colors: BLOOD, from: 0.35, to: 0.95, pre: 0.08, post: 0.7, px: 160 },
-    wr_a4: { fx: 252, size: 150, colors: BLOOD, from: 0, to: 0.9, pre: 0.08, post: 0.55, px: 160 },
-    sr_a3: { fx: 703, size: 200, colors: ['#365314', '#84cc16', '#ecfccb'], from: 0, to: 0.9, pre: 0.08, post: 0.7, px: 144 },
+    // 小招（非奧義）：只走連續圖、兩條管線共用，不進 3D 即時清單；影格邊長比奧義小，大小對齊現行零件的範圍；frames＝格數（每秒格數＝frames÷(pre+post)，要 ≥ 60）；center＝畫面中線對亮部中心；live＝3D 也進即時清單（ults.json）
+    wr_a3: { fx: 408, size: 224, colors: BLOOD, from: 0.35, to: 0.95, pre: 0.08, post: 0.7, px: 128, frames: 48, live: true },
+    wr_a4: { fx: 252, size: 150, colors: BLOOD, from: 0.06, to: 0.9, pre: 0.05, post: 0.55, px: 120, frames: 40, center: true, live: true },
+    sr_a3: { fx: 703, size: 200, colors: ['#365314', '#84cc16', '#ecfccb'], from: 0, to: 0.9, pre: 0.08, post: 0.7, px: 112, frames: 48, live: true },
     // 身上的增減益（循環；顏色照 vfxPalette 的 STATUS_* 色帶）
     st_stun: { fx: 907, size: 84, loop: 1.2, px: 144, colors: ['#a16207', '#facc15', '#fffbeb'], opts: { density: 2, volume: 2 }, from: 0.1, to: 0.9 },
     st_silence: { fx: 913, size: 78, loop: 1.8, px: 144, colors: ['#3730a3', '#818cf8', '#ede9fe'], from: 0.3, to: 0.6 },

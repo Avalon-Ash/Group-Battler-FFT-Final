@@ -1,4 +1,5 @@
-import { VFXAsset } from "../../../types/VFXSchema";
+import { VFXAsset, EmitterConfig } from "../../../types/VFXSchema";
+import { VFX_FILMS, type VFXFilmId } from "../parts/filmManifest";
 import { ACTIVE_PART_VFX } from "./active_parts";
 import { MELEE_PART_VFX } from "./melee_parts";
 import { film } from "./ult_parts";
@@ -11,13 +12,15 @@ import { film } from "./ult_parts";
 // 退回：ACTIVE_VISUALS 的 impactFx 改回舊的 FX id。
 // ==========================================
 
-function withFilm(id: string, from: string, filmId: Parameters<typeof film>[0], hitAt: number, alpha: number): VFXAsset {
+/** 命中對齊資產時間 0（hitAt＝清單的 pre）；flash＝保留原資產的命中爆閃（PART 的 burst／glow），命中當下就有東西 */
+function withFilm(id: string, from: string, filmId: VFXFilmId, alpha: number, flash = false): VFXAsset {
     const old = ACTIVE_PART_VFX[from] ?? MELEE_PART_VFX[from];
-    return { id, emitters: [film(filmId, hitAt, { fadeIn: 0.05, alpha }), ...old.emitters.filter((e) => e.particleType === 'PART_GROUND')] };
+    const keep = (e: EmitterConfig) => e.particleType === 'PART_GROUND' || (flash && e.particleType === 'PART' && (e.part?.kind === 'burst' || e.part?.kind === 'glow'));
+    return { id, emitters: [film(filmId, VFX_FILMS[filmId].pre, { fadeIn: 0.05, alpha }), ...old.emitters.filter(keep)] };
 }
 
 export const SKILL_FILM_VFX: Record<string, VFXAsset> = {
-    FX_ACTIVE_RED_BLOOD_ROAR: withFilm('FX_ACTIVE_RED_BLOOD_ROAR', 'FX_ACTIVE_RED_WAR_STOMP', 'wr_a3', 0.08, 0.6),
-    FX_ACTIVE_RED_EXECUTE_SLASH_FILM: withFilm('FX_ACTIVE_RED_EXECUTE_SLASH_FILM', 'FX_ACTIVE_RED_EXECUTE_SLASH', 'wr_a4', 0.08, 0.85),
-    FX_ACTIVE_RED_BLOOD_TOTEM_FILM: withFilm('FX_ACTIVE_RED_BLOOD_TOTEM_FILM', 'FX_ACTIVE_RED_BLOOD_TOTEM', 'sr_a3', 0.08, 0.9),
+    FX_ACTIVE_RED_BLOOD_ROAR: withFilm('FX_ACTIVE_RED_BLOOD_ROAR', 'FX_ACTIVE_RED_WAR_STOMP', 'wr_a3', 0.6),
+    FX_ACTIVE_RED_EXECUTE_SLASH_FILM: withFilm('FX_ACTIVE_RED_EXECUTE_SLASH_FILM', 'FX_ACTIVE_RED_EXECUTE_SLASH', 'wr_a4', 0.85, true),
+    FX_ACTIVE_RED_BLOOD_TOTEM_FILM: withFilm('FX_ACTIVE_RED_BLOOD_TOTEM_FILM', 'FX_ACTIVE_RED_BLOOD_TOTEM', 'sr_a3', 0.9),
 };

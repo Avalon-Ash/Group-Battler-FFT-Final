@@ -295,7 +295,9 @@ describe('film part', () => {
         for (const [id, f] of Object.entries(VFX_FILMS)) {
             expect(existsSync(`public/assets/vfx/${id}.webp`), id).toBe(true);
             const loop = filmLoop(id as VFXFilmId);
-            expect(f.frames, id).toBe(loop ? Math.round(loop * VFX_PARTS.FILM_LOOP_FPS) : VFX_PARTS.FRAMES.film);
+            if (/^\w\w_[abm]\d$/.test(id)) { // 小招：格數由配方指定，每秒不少於 60 格
+                expect(f.frames / (f.pre + f.post), id).toBeGreaterThanOrEqual(60);
+            } else expect(f.frames, id).toBe(loop ? Math.round(loop * VFX_PARTS.FILM_LOOP_FPS) : VFX_PARTS.FRAMES.film);
             expect(Math.min(filmLoop(id as VFXFilmId) || Math.min(f.pre, f.post), f.opacity), id).toBeGreaterThan(0);
         }
     });

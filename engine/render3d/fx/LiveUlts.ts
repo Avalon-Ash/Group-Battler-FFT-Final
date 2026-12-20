@@ -34,7 +34,7 @@ import { WorldSpace } from '../WorldSpace';
 
 const LEDGER_OWNER = 'live-ults';
 
-interface UltRecipe { cfg: object; from: number; hit: number; to: number; px: number; hidden: number[] }
+interface UltRecipe { cfg: object; from: number; hit: number; to: number; px: number; hidden: number[]; /** 特效水平位移（特效單位）：連續圖把畫面中線對在亮部中心的招才有 */ ox?: number }
 interface Slot { id: VFXFilmId; fx: EteruEffect; root: Group; fade: { value: number }; ready: boolean; owner: Particle | null }
 interface Claim { slot: Slot | null; film: VFXFilmId; seen: number }
 type Vendor = { createVFX: typeof import('./eteru-ults').createVFX; ults: Record<string, UltRecipe> };
@@ -190,6 +190,7 @@ export class LiveUlts {
         const fx = this.vendor!.createVFX({ ...recipe.cfg, lod: this.constrained ? R3D_LIVE_ULT.LOD_CONSTRAINED : R3D_LIVE_ULT.LOD });
         const root = new Group();
         root.add(fx.group);
+        fx.group.position.x = recipe.ox ?? 0;
         const slot: Slot = { id, fx, root, fade: { value: 1 }, ready: false, owner: null };
         adapt(fx.group, recipe.hidden, slot.fade);
         return slot;

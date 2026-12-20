@@ -21,11 +21,11 @@ const ETERU = process.env.ETERU_DIR ?? 'C:/Git/_refs/sunnev-eteru-threejs-vfx';
 const THREE_DIR = join(ETERU, 'node_modules/three');
 const OUT = join(ROOT, 'public/assets/vfx'), REVIEW = join(ROOT, 'tools/ui-e2e/out/films'), MANIFEST = join(ROOT, 'data/vfx/parts/filmManifest.ts'), LIVE = join(ROOT, 'engine/render3d/fx/eteru-ults/ults.json');
 const ISO_SCALE_Y = 0.5; // constants/geometry.ts
-const framesOf = (r) => r.loop ? Math.round(r.loop * 30 /* VFX_PARTS.FILM_LOOP_FPS */) : 24 /* VFX_PARTS.FRAMES.film */;
+const framesOf = (r) => r.frames ?? (r.loop ? Math.round(r.loop * 30 /* VFX_PARTS.FILM_LOOP_FPS */) : 24 /* VFX_PARTS.FRAMES.film */); // frames：配方指定（小招要每秒 ≥ 60 格）
 const MAX_SIDE = 288, MARGIN = 0.02;
 
-const liveOnly = process.argv[2] === '--live', isUlt = (id) => /^\w\w_u\d$/.test(id); // 只有奧義進即時清單（ults.json）；狀態與小招只走連續圖
-const want = liveOnly ? Object.keys(FILMS).filter(isUlt) : process.argv[2]?.split(',') ?? Object.keys(FILMS);
+const liveOnly = process.argv[2] === '--live', isUlt = (id) => /^\w\w_u\d$/.test(id), inLive = (id) => isUlt(id) || !!FILMS[id].live; // 即時清單（ults.json）：奧義，加上配方標 live 的小招；狀態只走連續圖
+const want = liveOnly ? Object.keys(FILMS).filter(inLive) : process.argv[2]?.split(',') ?? Object.keys(FILMS);
 const from = (p) => import(pathToFileURL(join(ETERU, p)).href);
 const { effects } = await from('src/catalog/collection.js');
 const NEUTRAL = { style: 'cinematic', wind: 0, gusts: 0, direction: 0, girth: 1, stretch: 1, volume: 1, parallax: 1, density: 1, scale: 1, rate: 1, turbulence: 1, height: 0, main: true };
@@ -111,12 +111,13 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN, liveO
     }
     const u = (v) => v / PROBE * VIEW - VIEW / 2, m = VIEW * MARGIN;
     // 左右對稱取框，錨點固定在中線
-    const half = Math.min(r.half ?? Infinity, Math.max(Math.abs(u(x0)), Math.abs(u(x1))) + m), lo = u(y0) + 2 - m, hi = Math.min(r.top ?? Infinity, u(y1) + 2 + m);
+    const cx = r.center ? (u(x0) + u(x1)) / 2 : 0; // center：畫面中線對在亮部的水平中心（斬光這類偏一側的特效，才會貼著目標）
+    const half = Math.min(r.half ?? Infinity, Math.max(Math.abs(u(x0) - cx), Math.abs(u(x1) - cx)) + m), lo = u(y0) + 2 - m, hi = Math.min(r.top ?? Infinity, u(y1) + 2 + m);
     const W = half * 2, H = hi - lo, k = (r.px ?? MAX_SIDE) / Math.max(W, H), fw = Math.round(W * k), fh = Math.round(H * k);
-    if (liveOnly) { const dur = fx.duration; fx.dispose?.(); return { W, hidden, dur, hit: r.hit }; }
+    if (liveOnly) { const dur = fx.duration; fx.dispose?.(); return { W, hidden, dur, hit: r.hit, cx }; }
     const cols = Math.ceil(Math.sqrt(FRAMES * fh / fw)), rows = Math.ceil(FRAMES / cols);
     const sheet = document.createElement('canvas'); sheet.width = cols * fw; sheet.height = rows * fh; const g = sheet.getContext('2d');
-    const SS = 2, cam = camera(iso, 0, (lo + hi) / 2, W, H), cell = document.createElement('canvas'); cell.width = fw * SS; cell.height = fh * SS; const cg = cell.getContext('2d');
+    const SS = 2, cam = camera(iso, cx, (lo + hi) / 2, W, H), cell = document.createElement('canvas'); cell.width = fw * SS; cell.height = fh * SS; const cg = cell.getContext('2d');
     if (r.loop && r.body) { // 看不見的人形（只寫深度）：擋住繞到身後的那一半
         const px = W / r.size, tall = r.tall / Math.cos(iso) * px, rad = r.body * px;
         const body = new T.Mesh(new T.CapsuleGeometry(rad, Math.max(0.01, tall - 2 * rad), 6, 16), new T.MeshBasicMaterial({ colorWrite: false }));
@@ -144,7 +145,7 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN, liveO
     // 平均不透明度（以不透明度加權）：播放時相鄰兩格淡接的權重要用
     const px = g.getImageData(0, 0, sheet.width, sheet.height).data; let sum = 0, sq = 0;
     for (let o = 3; o < px.length; o += 4) { const a = px[o] / 255; sum += a; sq += a * a; }
-    return { png: sheet.toDataURL('image/png'), W, H, lo, fw, fh, cols, hidden, dur: fx.duration, hit: r.hit, opacity: sum ? sq / sum : 0 };
+    return { png: sheet.toDataURL('image/png'), W, H, lo, fw, fh, cols, cx, hidden, dur: fx.duration, hit: r.hit, opacity: sum ? sq / sum : 0 };
 }
 
 mkdirSync(OUT, { recursive: true }); mkdirSync(REVIEW, { recursive: true });
@@ -155,7 +156,7 @@ for (const id of want) {
     const cfg = { ...NEUTRAL, ...base, seed: r.fx, repeat: false, loop: false, ...(r.colors ? { colors: r.colors } : {}), ...r.opts };
     const f = await page.evaluate(film, { cfg, r, isoScaleY: ISO_SCALE_Y, FRAMES: framesOf(r), MAX_SIDE, MARGIN, liveOnly });
     // 3D 即時播放同一個特效要的參數：時間用秒（from→hit 播 pre 秒、hit→to 播 post 秒）、一個特效單位幾個世界像素、要藏的貼地網格（走訪序號）
-    if (isUlt(id)) live[id] = { cfg, from: r.from * f.dur, hit: f.hit * f.dur, to: r.to * f.dur, px: r.size / f.W, hidden: f.hidden };
+    if (inLive(id)) live[id] = { cfg, from: r.from * f.dur, hit: f.hit * f.dur, to: r.to * f.dur, px: r.size / f.W, hidden: f.hidden, ...(f.cx ? { ox: -f.cx } : {}) }; // ox：連續圖的畫面中線對在亮部中心時，即時版把特效往反方向挪同樣的量
     if (liveOnly) { console.log(id, `#${r.fx} ${base.kind}`, '藏掉貼地', f.hidden.length); continue; }
     const png = Buffer.from(f.png.split(',')[1], 'base64');
     const webp = await sharp(png).webp({ quality: 62, alphaQuality: 70, effort: 6 }).toBuffer();
