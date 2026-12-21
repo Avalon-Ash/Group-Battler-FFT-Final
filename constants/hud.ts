@@ -353,6 +353,8 @@ export const UI_ICON_BAKE = {
  * 誰拿哪一種只在 UnitOutlinePass.outlineKindOf 判斷。
  */
 export const UNIT_OUTLINE = {
+    /** 奧義直傷的短暫暗邊。只描身體，不亮地塊。 */
+    CONTACT: { COLOR: '#100f20', WIDTH_PX: 2.25, GLOW_WIDTH_PX: 4, GLOW_ALPHA: 0.32, ALPHA: 0.91, TILE_LIGHT: 0 },
     /** PLAY 主角（controller === PLAYER）：和頭上箭頭同一個金色（TACTICAL_COLORS.PLAYER_MARK）。使用者 11-24：輪廓 50% 透明、腳下改地塊光（不畫橢圓） */
     HERO: { COLOR: TACTICAL_COLORS.PLAYER_MARK, WIDTH_PX: 2, GLOW_WIDTH_PX: 4, GLOW_ALPHA: 0.45, ALPHA: 0.5, TILE_LIGHT: 1.25 },
 } as const;

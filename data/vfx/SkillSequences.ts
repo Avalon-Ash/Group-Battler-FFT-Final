@@ -12,7 +12,7 @@ const ULT_ARCHETYPE_PARAM = {
     DOMAIN_PULSE_MULT: 2,
     /** 領域鏡頭震動強度（比例） */
     DOMAIN_SHAKE: 0.3,
-    /** 多段領域：第 2 段起每段的鏡頭震動相對第 1 段的倍率（倍；第 1 段維持 DOMAIN_SHAKE，後續段降低以免累積成持續劇震） */
+    /** 多段領域：格子脈衝的弱震倍率（直傷重音另外由 UltContact 送） */
     DOMAIN_HIT_SHAKE_FOLLOW: 0.5,
     /** 狙擊光束粒子尺寸上限（倍） */
     BEAM_FX_SCALE: 1.5,
@@ -224,7 +224,8 @@ function fillFactionDefaults(prefix: string, primary: string, secondary: string,
             const U = ULT_SEQUENCE;
             const fxScale = Math.min(U.MAX_FX_SCALE, ultConfig.scale);
             const pulse = (k: number) => Math.min(U.MAX_PULSE_SCALE, k);
-            const shake = (k: number) => Math.max(U.MIN_SHAKE, k);
+            // 直傷震動由 UltContact 確認命中才送，非直傷仍照演出時間。多段領域另保留格子脈衝的弱震。
+            const direct = (ultSkill?.power ?? 0) > 0;
             // hitAt＝序列開始後的命中時刻；CAST_START 延後 (詠唱 − hitAt) 才開始，命中與傷害同一刻（VFXSequence.hitAt）
             let hitAt = ultConfig.charged ? U.CHARGED_HIT_AT : U.HIT_LEAD;
             // 多段命中（skill.hits）：落點數與節奏一律讀技能資料（hitOffsets，和 MultiHitScheduler 同一個純函式），畫面落點＝真實命中。
@@ -236,6 +237,9 @@ function fillFactionDefaults(prefix: string, primary: string, secondary: string,
             const impactActions: VFXAction[] = [];
             const hitActions = impactTimed ? impactActions : actions;
             const hitBase = impactTimed ? 0 : hitAt;
+            const stageShake = (amount: number, delay = hitAt, timeline = actions) => {
+                if (!direct) timeline.push({ type: 'SHAKE', shakeIntensity: Math.max(U.MIN_SHAKE, amount), delay });
+            };
 
             switch (ultConfig.archetype) {
                 case 'HEAVEN_FALL': {
@@ -249,14 +253,14 @@ function fillFactionDefaults(prefix: string, primary: string, secondary: string,
                         actions.push({ type: 'HEAVEN_FALL', style: 'METEOR', color: ultConfig.primaryColor, height: fall.height, scale: ultConfig.scale, delay: fallStart + (fall.delay ?? 0) });
                     }
                     actions.push({ type: 'PARTICLE', id: ultFx, scale: fxScale, delay: ultConfig.charged ? 0 : Math.max(0, hitAt - U.HIT_LEAD) });
-                    actions.push({ type: 'SHAKE', shakeIntensity: shake(ultConfig.scale), delay: hitAt });
+                    stageShake(ultConfig.scale);
                     actions.push({ type: 'GRID_PULSE', color: ultConfig.secondaryColor, scale: pulse(ultConfig.scale * ULT_ARCHETYPE_PARAM.FALL_PULSE_MULT), delay: hitAt + ULT_ARCHETYPE_PARAM.PULSE_DELAY_S });
                     break;
                 }
                 case 'SANCTUARY':
                     actions.push({ type: 'PARTICLE', id: ultFx, scale: fxScale, color: ultConfig.primaryColor });
                     actions.push({ type: 'GRID_PULSE', color: ultConfig.primaryColor, scale: pulse(ULT_ARCHETYPE_PARAM.SANCTUARY_PULSE), delay: hitAt });
-                    actions.push({ type: 'SHAKE', shakeIntensity: shake(ULT_ARCHETYPE_PARAM.SANCTUARY_SHAKE), delay: hitAt });
+                    stageShake(ULT_ARCHETYPE_PARAM.SANCTUARY_SHAKE);
                     break;
                 case 'DOMAIN':
                     actions.push({ type: 'PARTICLE', id: ultFx, scale: fxScale, color: ultConfig.primaryColor });
@@ -264,7 +268,11 @@ function fillFactionDefaults(prefix: string, primary: string, secondary: string,
                     for (let k = 0; k < hitOffs.length; k++) {
                         const at = hitAt + hitOffs[k];
                         actions.push({ type: 'GRID_PULSE', color: ultConfig.secondaryColor, scale: pulse(ultConfig.scale * ULT_ARCHETYPE_PARAM.DOMAIN_PULSE_MULT), delay: at });
-                        actions.push({ type: 'SHAKE', shakeIntensity: k === 0 ? shake(ULT_ARCHETYPE_PARAM.DOMAIN_SHAKE) : ULT_ARCHETYPE_PARAM.DOMAIN_SHAKE * ULT_ARCHETYPE_PARAM.DOMAIN_HIT_SHAKE_FOLLOW, delay: at });
+                        if (skillHits && (direct || k > 0)) {
+                            actions.push({ type: 'SHAKE', shakeIntensity: ULT_ARCHETYPE_PARAM.DOMAIN_SHAKE * ULT_ARCHETYPE_PARAM.DOMAIN_HIT_SHAKE_FOLLOW, delay: at });
+                        } else {
+                            stageShake(ULT_ARCHETYPE_PARAM.DOMAIN_SHAKE, at);
+                        }
                         if (skillHits && ultConfig.hitFx) actions.push({ type: 'PARTICLE', id: ultConfig.hitFx, scale: fxScale, color: ultConfig.primaryColor, delay: at });
                     }
                     break;
@@ -276,7 +284,7 @@ function fillFactionDefaults(prefix: string, primary: string, secondary: string,
                     // 光束在命中那一刻打出；命中點資產提早 HIT_LEAD 開始（起手紋章在目標腳下浮現）
                     actions.push({ type: 'PARTICLE', id: ultFx, color: ultConfig.secondaryColor, scale: Math.min(U.MAX_FX_SCALE, ULT_ARCHETYPE_PARAM.BEAM_FX_SCALE) });
                     actions.push({ type: 'BEAM', style: beamStyle, color: ultConfig.primaryColor, duration: (lance?.hold ?? ULT_ARCHETYPE_PARAM.BEAM_DURATION_S) + reach, scale: ultConfig.scale * ULT_ARCHETYPE_PARAM.BEAM_SCALE_MULT, delay: hitAt - reach });
-                    actions.push({ type: 'SHAKE', shakeIntensity: shake(ULT_ARCHETYPE_PARAM.BEAM_SHAKE), delay: hitAt });
+                    stageShake(ULT_ARCHETYPE_PARAM.BEAM_SHAKE);
                     actions.push({ type: 'GRID_PULSE', color: ultConfig.primaryColor, scale: pulse(ULT_ARCHETYPE_PARAM.BEAM_PULSE), delay: hitAt + ULT_ARCHETYPE_PARAM.PULSE_DELAY_S });
                     break;
                 }
@@ -299,19 +307,19 @@ function fillFactionDefaults(prefix: string, primary: string, secondary: string,
                             scatterCount: count,
                         });
                     }
-                    hitActions.push({ type: 'SHAKE', shakeIntensity: shake(ULT_ARCHETYPE_PARAM.STORM_SHAKE), delay: hitBase });
+                    stageShake(ULT_ARCHETYPE_PARAM.STORM_SHAKE, hitBase, hitActions);
                     break;
                 }
                 case 'INSTANT_IMPACT':
                     actions.push({ type: 'PARTICLE', id: ultFx, scale: fxScale, color: ultConfig.primaryColor });
-                    actions.push({ type: 'SHAKE', shakeIntensity: shake(ULT_ARCHETYPE_PARAM.IMPACT_SHAKE_MULT * ultConfig.scale), delay: hitAt });
+                    stageShake(ULT_ARCHETYPE_PARAM.IMPACT_SHAKE_MULT * ultConfig.scale);
                     actions.push({ type: 'GRID_PULSE', color: ultConfig.secondaryColor, scale: pulse(ultConfig.scale * ULT_ARCHETYPE_PARAM.IMPACT_PULSE_MULT), delay: hitAt + ULT_ARCHETYPE_PARAM.PULSE_DELAY_S });
                     break;
             }
             // 共用命中包：衝擊環、爆閃、裂紋、碎石（打得多重），與傷害同一刻。
             // 只給造成傷害的奧義（power > 0）；治療、增益、純控制沒有打擊，畫打擊會誤導（ULT-V01：視覺忠於實際作用）
             // 單體技用單體版（只有一道小環），不畫出比實際更大的打擊範圍
-            if ((ultSkill?.power ?? 0) > 0) {
+            if (direct) {
                 const impactId = (isRed ? 'FX_ULT_IMPACT_RED' : 'FX_ULT_IMPACT_BLUE') + (ultSkill?.type === 'SINGLE' ? '_SINGLE' : '');
                 hitActions.push({ type: 'PARTICLE', id: impactId, scale: fxScale * U.IMPACT_SCALE, delay: hitBase });
             }

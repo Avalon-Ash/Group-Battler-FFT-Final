@@ -13,10 +13,12 @@
 // ║  [ARCH] 純繪製動態（浮動、傾斜、奧義脈動、出生下落）參數在  ║
 // ║  UNIT_BODY_MOTION；只動局部座標，不進 UnitFrame／排序鍵，   ║
 // ║  發射點不跟著浮動（RenderSpec §4）                          ║
+// ║  [ARCH] 奧義直傷與暈眩共用腳底支點，排序與錨點不變。         ║
 // ║  [ARCH] 身上的狀態特效不在這裡（StatusPartPainter 的循環連續  ║
-// ║  圖）；這裡只有暈眩繞腳底搖晃。3D 本體由 render3d 畫，不經此檔。║
+// ║  圖）；暈眩繞腳底搖晃。3D 本體由 render3d 畫，不經此檔。║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { ultFeelStore } from "../../../presentation/vfx/UltFeelStore";
 import { Agent } from "../../../game";
 import { AnimState } from "../../../../types";
 import { UNIT_SCALE, UNIT_SPRITE } from "../../../../constants";
@@ -97,8 +99,9 @@ export const UnitBodyPainter = {
         ctx.translate(0, bodyFloat);
 
         ctx.save();
-        if (StatusArtPainter.stunned(agent)) {
-            const stun = unitStunMotion(true, t, stunScratch);
+        const stun = unitStunMotion(StatusArtPainter.stunned(agent), t, stunScratch);
+        ultFeelStore.contact.apply(agent, t, stun);
+        if (stun.rollRad !== 0 || stun.scaleY !== 1) {
             ctx.translate(0, UNIT_SPRITE.footOffsetLocal);
             ctx.rotate(stun.rollRad);
             ctx.scale(1, stun.scaleY);

@@ -6,7 +6,8 @@
 // ║  [ARCH] 由這一幀的模擬狀態與戰鬥時間導出，本檔沒有跨幀     ║
 // ║  狀態：暫停、倍速、seek、回放都對得上，截圖可重現。        ║
 // ║  動作不用 mixer 累加時間，也不做交叉淡入。                 ║
-// ║  唯一的例外是面向：selectSpriteDirection 自己記著上次      ║
+// ║  奧義直傷讀 UltContact（腳底支點，seek 清空，與精靈共用）。║
+// ║  面向：selectSpriteDirection 自己記著上次              ║
 // ║  換向的時間（南北向 120 ms 的滯後、死亡後鎖定），所以      ║
 // ║  seek 之後的頭 120 ms 面向可能和連續播到那裡時不同         ║
 // ║  （精靈也是這樣；要改就改那一個函式）。                    ║
@@ -27,6 +28,7 @@
 // ║  的舊面向與換向時刻在 R3D_UNIT.TURN_S 秒內走最短弧導出。   ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { ultFeelStore } from '../../../presentation/vfx/UltFeelStore';
 import { UNIT_SCALE, UNIT_SPRITE } from '../../../../constants';
 import { R3D_UNIT } from '../../../../constants/render3d';
 import {
@@ -127,7 +129,7 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
     const sel = selectUnitAnim(agent, UNIT_MODEL_CLIPS[agent.role].cast !== undefined, animScratch);
     out.anim = sel.anim;
     out.yawRad = computeSmoothedYaw(agent, t);
-    out.flash = Math.min(1, Math.max(0, agent.view.hitFlashTimer / UNIT_SPRITE.hitFlashDuration));
+    out.flash = Math.min(1, Math.max(0, agent.view.hitFlashTimer / UNIT_SPRITE.hitFlashDuration)) * ultFeelStore.contact.flashGain(agent, t);
     out.visible = frame.visible && !agent.banished;
 
     if (sel.anim === 'death') {
@@ -163,6 +165,7 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
     out.scale = unitUltPulseScale(agent.animState, agent.castTimer, agent.castingAnimationTimer) * unitFallScale(fall);
     out.tumbleRad = unitFallTumble(fall, agent.facing);
     const stun = unitStunMotion(StatusArtPainter.stunned(agent), t, stunScratch);
+    ultFeelStore.contact.apply(agent, t, stun);
     out.stunRollRad = stun.rollRad;
     out.stunScaleY = stun.scaleY;
     out.offsetX = agent.view.visualOffset.x;

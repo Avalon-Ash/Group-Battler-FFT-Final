@@ -12,6 +12,7 @@
  *  - [ARCH] 剪影的貼圖經 SpriteCapture.blit：打光幾何遮罩（GL）查同一塊切片與變換，不另算。
  */
 
+import { ultFeelStore } from '../../../presentation/vfx/UltFeelStore';
 import { Agent } from '../../../core/Agent';
 import { UNIT_SPRITE, UNIT_SCALE } from '../../../../constants';
 import { spriteAtlasStore, selectMipLevel, UnitFrameDef } from '../SpriteAtlasStore';
@@ -227,13 +228,13 @@ export const SpriteUnitRenderer = {
         // 剪影切片：輪廓光（PLAY 主角；UnitOutlinePass 記下這一刻的切片與變換，世界層畫完再補）與受擊閃白共用
         const silhouetteAtlas = spriteAtlasStore.getSilhouette(manifestKey, mipLevel);
         if (!silhouetteAtlas) return;
-        UnitOutlinePass.capture(ctx, agent, silhouetteAtlas, sx, sy, sw, sh, dx, dy, dw, dh);
+        UnitOutlinePass.capture(ctx, agent, silhouetteAtlas, sx, sy, sw, sh, dx, dy, dw, dh, t);
 
         // 受擊閃白疊層（預烘焙剪影直接 blit）
         if (agent.view.hitFlashTimer > 0) {
             const flashAlpha = Math.min(1.0, agent.view.hitFlashTimer / (UNIT_SPRITE.hitFlashDuration || HIT_FLASH_FALLBACK_S));
             ctx.save();
-            ctx.globalAlpha = flashAlpha * r.flashStrength;
+            ctx.globalAlpha = flashAlpha * r.flashStrength * ultFeelStore.contact.flashGain(agent, t);
             ctx.drawImage(silhouetteAtlas, sx, sy, sw, sh, dx, dy, dw, dh);
             ctx.restore();
         }

@@ -16,7 +16,7 @@
 // ║  單位把頭肩橢圓與腳下地面線收進 RevealZones（障礙物淡出）。    ║
 // ║  [ARCH] 被擋住的剪影（UnitXray）每隻一個網格，共用主網格的   ║
 // ║  幾何與骨架；顯示與否只看 Agent 的活著、出界（舊管線規則）。 ║
-// ║  [ARCH] 主角依 outlineKindOf 掛輪廓到 outlineGroup；各網格 ║
+// ║  [ARCH] 主角和受擊者依 outlineKindOf 掛輪廓到 outlineGroup；各網格 ║
 // ║  共用本體骨架，在剪影後畫，外擴用畫布 CSS 尺寸（§15）。    ║
 // ║  [ARCH] 繪製由 UnitBatches 合批（ADR 0043）：本檔只擺骨架，  ║
 // ║  forEachBatchable 交出可以合批的；沒交出的照舊逐隻畫。       ║
@@ -248,7 +248,7 @@ export class UnitLayer implements UnitBatchSource {
                 );
             }
 
-            const outlineKind = outlineKindOf(agent);
+            const outlineKind = outlineKindOf(agent, op.time);
             if (outlineKind !== (inst.outline?.kind ?? null)) {
                 this.removeOutline(inst);
                 if (outlineKind !== null) {

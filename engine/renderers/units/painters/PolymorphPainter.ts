@@ -12,6 +12,7 @@
 // ║  用同一條路查切片與變換）。                                  ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { ultFeelStore } from '../../../presentation/vfx/UltFeelStore';
 import type { Agent } from "../../../core/Agent";
 import { UnitOutlinePass } from '../UnitOutlinePass';
 import { SpriteCapture } from '../../SpriteCapture';
@@ -51,9 +52,9 @@ export const PolymorphPainter = {
                 f, 1, poisonRect, dx, entry.colorByTeam[0]))) {
                 ctx.drawImage(entry.colorByTeam[0], f.x, f.y, f.w, f.h, dx, dy, dw, dh);
             }
-            UnitOutlinePass.capture(ctx, agent, entry.silhouette, f.x, f.y, f.w, f.h, dx, dy, dw, dh);
+            UnitOutlinePass.capture(ctx, agent, entry.silhouette, f.x, f.y, f.w, f.h, dx, dy, dw, dh, t);
             if (agent.view.hitFlashTimer > 0) {
-                ctx.globalAlpha *= Math.min(1, agent.view.hitFlashTimer / UNIT_SPRITE.hitFlashDuration);
+                ctx.globalAlpha *= Math.min(1, agent.view.hitFlashTimer / UNIT_SPRITE.hitFlashDuration) * ultFeelStore.contact.flashGain(agent, t);
                 ctx.drawImage(entry.silhouette, f.x, f.y, f.w, f.h, dx, dy, dw, dh);
             }
         }
