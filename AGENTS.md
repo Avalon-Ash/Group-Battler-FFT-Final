@@ -124,7 +124,7 @@
 **文件分工**
 
 - [交接](docs/HANDOFF.md) 放目前進度和等使用者回答的事，最多 80 行。[待辦](docs/TODO.md) 放已定做法、還沒做的事。
-- 完成經過寫進 Git 提交訊息。有效的架構決策寫進 [ADR](docs/adr/README.md)，小決定寫進 [DECISIONS](docs/DECISIONS.md)。舊紀錄封存。需要時查 `docs/archive/` 或 [WORKLOG](docs/WORKLOG.md)。
+- 完成經過寫進 Git 提交訊息。有效的架構決策寫進 [ADR](docs/adr/README.md)，小決定寫進 [DECISIONS](docs/DECISIONS.md)。舊紀錄封存。需要時查 `docs/archive/` 或 [WORKLOG](docs/archive/WORKLOG.md)。
 
 ## 5a. Architecture Contracts (`tests/contracts/`)
 

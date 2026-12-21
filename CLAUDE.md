@@ -129,4 +129,4 @@
 - `docs/METHODOLOGY.md`：怎麼工作、審查、量測、環境陷阱。
 - `docs/DECISIONS.md`：已定決策的索引與小決定（口味、小取捨）。
 - `docs/adr/`：架構級決策，一決策一檔；推翻時新開一份、舊的標「已取代」，不改原文（規則在 `docs/adr/README.md`；`tests/AdrIndex.test.ts` 呼叫 `tools/adr/check-adr.mjs` 檢查，腳本正本在全域 `adr` skill）。
-- `docs/WORKLOG.md`：舊的完成紀錄，已封存、不再加節；完成的經過寫在提交訊息。
+- `docs/archive/WORKLOG.md`：舊的完成紀錄，已封存、不再加節；完成的經過寫在提交訊息。

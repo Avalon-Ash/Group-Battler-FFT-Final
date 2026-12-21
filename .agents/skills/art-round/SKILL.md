@@ -14,7 +14,7 @@ description: 開美術輪的關卡流程：先定標、再寫視覺系統與技�
 - 定標後照原流程核准一件代表素材，再成組製作。
 
 ## 1. 先盤點，不從零發想
-- 讀 `docs/ART_STYLE_BIBLE.md`、`docs/ART_SPEC.md`（§10 可讀性、§11 驗收），再查 `docs/DECISIONS.md` 的既定偏好。需要看否決過的版本時，查舊提交或 `docs/WORKLOG.md` §2 BR。
+- 讀 `docs/ART_STYLE_BIBLE.md`、`docs/ART_SPEC.md`（§10 可讀性、§11 驗收），再查 `docs/DECISIONS.md` 的既定偏好。需要看否決過的版本時，查舊提交或 `docs/archive/WORKLOG.md` §2 BR。
 - 使用者的既定偏好（memory）：狀態表現在模型本身，不在單位上堆圖示；奧義是半透明發光的能量構造體；現在的素材就是正式版；UI 標題不用中文。
 - 找出要取代的現行素材，在截圖上量它的實際高度（px），新素材的目標尺寸以這個為準，不用猜的。
 

@@ -4,7 +4,7 @@
 // ║    ① repo 內路徑（engine/…、docs/…、tests/… 等）與 md 相對連結   ║
 // ║    ② 已移除的狀態欄位名（LEGACY_EFFECT_FIELDS）不得出現在註解    ║
 // ║  [ARCH] 僅路徑與禁用欄位檢查，不能判定語義、責任、數量、時序與   ║
-// ║  規範是否正確。WORKLOG 與 docs/archive/ 為歷史封存，不檢查。     ║
+// ║  規範是否正確。docs/archive/（含 WORKLOG）為歷史封存，不檢查。   ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
 import { describe, it, expect } from 'vitest';
@@ -16,12 +16,12 @@ const ROOT = path.resolve(__dirname, '..');
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', 'worktrees', 'baseline']);
 const TEXT_EXT = /\.(ts|tsx|mjs|js|md)$/;
 // 歷史紀錄：允許提到已刪除的檔案與舊欄位
-const HISTORY_DOCS = new Set(['docs/WORKLOG.md']);
+const HISTORY_DOCS = new Set<string>();
 const isArchivedDoc = (f: string) => f.startsWith('docs/archive/');
 // 任務提示詞與多輪計畫會寫「要新增的檔案」，路徑尚不存在；做完即刪除（METHODOLOGY §3）
 const isAgentPrompt = (f: string) => /^docs\/(?:[A-Z0-9_]+_(?:AGENT_PROMPT|PLAN)|plans\/[\w.-]+)\.md$/.test(f);
 // 設計當時的欄位名有「現況」說明，只檢查路徑
-const LEGACY_FIELD_ALLOWED = new Set(['docs/WORKLOG.md', 'docs/DECISIONS.md', 'docs/STATE_OWNERSHIP_DESIGN.md', 'tests/EffectFieldsRatchet.test.ts', 'tests/DocDrift.test.ts']);
+const LEGACY_FIELD_ALLOWED = new Set(['docs/DECISIONS.md', 'docs/STATE_OWNERSHIP_DESIGN.md', 'tests/EffectFieldsRatchet.test.ts', 'tests/DocDrift.test.ts']);
 // 執行期才產生的輸出位置，不在 repo 裡
 const GENERATED_PREFIXES = ['tools/ui-e2e/out/', 'dist/'];
 

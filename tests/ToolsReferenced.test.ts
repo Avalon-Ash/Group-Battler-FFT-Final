@@ -8,7 +8,7 @@ import path from 'node:path';
 const ROOT = path.resolve(__dirname, '..');
 const SCRIPT_EXT = /\.(mjs|cjs|js|ts|py|html)$/;
 // 歷史紀錄與清冊會提到已刪除的腳本，不算入口
-const NOT_AN_ENTRY = new Set(['docs/WORKLOG.md']);
+const NOT_AN_ENTRY = new Set(['docs/archive/WORKLOG.md']);
 const NOT_AN_ENTRY_EXT = /\.csv$/;
 
 function tracked(...pathspecs: string[]): string[] {
