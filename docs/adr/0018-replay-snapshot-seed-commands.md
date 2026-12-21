@@ -29,4 +29,4 @@
 - `docs/plans/optimization-2026-11.md`「契約」、§1 第 2 點、§4 S2
 - `types/Match.ts`、`engine/core/MatchSnapshot.ts`、`engine/math/rng.ts`
 - `tests/contracts/S2.contract.test.ts`、`tests/RngSplit.test.ts`
-- `docs/WORKLOG.md` §2 BW
+- `docs/archive/WORKLOG.md` §2 BW

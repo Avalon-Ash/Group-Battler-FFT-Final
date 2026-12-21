@@ -30,4 +30,4 @@
 - `AGENTS.md` §4
 - `engine/renderers/RenderSpec.ts`、`engine/math/VisualMath.ts`、`engine/renderers/frame/UnitFrame.ts`
 - `tests/CoordinateProtocol.test.ts`、`tools/hooks/agent-guardrails.mjs`
-- `docs/WORKLOG.md` §2 H、§2 I（commit `52bea09`）
+- `docs/archive/WORKLOG.md` §2 H、§2 I（commit `52bea09`）

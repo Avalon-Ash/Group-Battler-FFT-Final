@@ -28,4 +28,4 @@ iPhone 14 Pro 實機 5v5 連續施放奧義僅 34～36 FPS（低 5% 13 FPS）；
 - `docs/DECISIONS.md`「AI 與大逃殺」
 - `engine/renderers/DrapeHexMask.ts`、`engine/renderers/GroundDrape.ts`
 - `tests/DrapeHexMask.test.ts`
-- `docs/WORKLOG.md` §2 BH、§2 BI、§2 BN
+- `docs/archive/WORKLOG.md` §2 BH、§2 BI、§2 BN

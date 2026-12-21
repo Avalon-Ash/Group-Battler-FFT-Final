@@ -30,4 +30,4 @@
 - `docs/STATE_OWNERSHIP_DESIGN.md` §3、§5～§8
 - `engine/core/Agent.ts`、`engine/core/AgentOwnership.ts`、`engine/ai/TargetingSystem.ts`
 - `tests/AgentOwnership.test.ts`、`tests/agent-ownership.baseline.json`、`tests/TauntRetarget.test.ts`
-- `docs/WORKLOG.md` §2 F、§2 I、§2 N（commit `70035ab`、`c2c0bfc`）
+- `docs/archive/WORKLOG.md` §2 F、§2 I、§2 N（commit `70035ab`、`c2c0bfc`）

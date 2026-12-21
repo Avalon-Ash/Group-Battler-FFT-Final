@@ -32,4 +32,4 @@
 - `tests/MagicNumberBudget.test.ts`、`tests/magic-number-budget.json`、`tests/color-literal-budget.json`
 - `tests/NoLocalHash.test.ts`、`engine/math/hash.ts`、`tests/ToolsReferenced.test.ts`
 - `tests/WhitepaperDrift.test.ts`、`tests/DocDrift.test.ts`
-- `docs/WORKLOG.md` §2 AH、§2 AI、§2 AJ、§2 AL、§2 AO
+- `docs/archive/WORKLOG.md` §2 AH、§2 AI、§2 AJ、§2 AL、§2 AO

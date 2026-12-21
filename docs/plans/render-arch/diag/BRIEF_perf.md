@@ -21,7 +21,7 @@
 - 量測：`docs/plans/render-arch/measure-fixed-replays.md`、`measure-cpu-breakdown.md`、`bridge-measure.md`
 - 現行計畫草稿：`docs/plans/render-arch/bridge-batching.md`
 - 程式：`engine/render3d/**`（尤其 `bridge/`、`scene/units/`、`backend/`）、`engine/renderers/bridge/**`、`engine/renderers/lighting/MaskRecorder.ts`、`MaskStream.ts`、`engine/renderer.ts`
-- 歷程（需要時）：`docs/WORKLOG.md` §2 EM～EW
+- 歷程（需要時）：`docs/archive/WORKLOG.md` §2 EM～EW
 
 ## 要回答的
 1. **根因**：繪製呼叫、CPU、記憶體三項各自的主要來源，用程式碼位置佐證（檔案:行號）。

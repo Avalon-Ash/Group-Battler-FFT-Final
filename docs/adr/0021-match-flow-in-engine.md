@@ -30,4 +30,4 @@
 - `docs/plans/optimization-2026-11.md` §1 第 4 點、§4 R2
 - `engine/systems/match/MatchFlowSystem.ts`、`engine/systems/match/Deployment.ts`、`engine/systems/ui/views/session.ts`、`hooks/useGameApp.ts`
 - `tests/contracts/R.contract.test.ts`、`tests/MatchFlow.test.ts`、`tests/LayerBoundary.test.ts`、`tests/SimBusListeners.test.ts`
-- `docs/WORKLOG.md` §2 CA
+- `docs/archive/WORKLOG.md` §2 CA

@@ -256,7 +256,7 @@ export const TerrainRenderer = {
 
         // 漂浮位移不進快取鍵（傳 0）：整塊地形在繪製時平移（漂浮島整塊上下浮動）。
         // 若把位移烘進 sprite，浮動地圖每個縮放級距會有 1500+ 種組合，跨級距時超過 MAX_TERRAIN_SPRITES 而不斷重烘焙
-        // （見 docs/PERF_LIFECYCLE_FINDINGS.md）。
+        // （見 docs/archive/PERF_LIFECYCLE_FINDINGS.md）。
         const key = terrainSpriteKey(theme, layout, type, height, variant, 0, renderScale, edgeMask, baseLevel);
         const tileKey = (q + TILE_KEY_OFFSET) * TILE_KEY_SPAN + (r2 + TILE_KEY_OFFSET);
         const prevSprite = this.lastSpriteByTile.get(tileKey);

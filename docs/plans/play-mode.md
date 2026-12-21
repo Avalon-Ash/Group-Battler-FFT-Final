@@ -3,7 +3,7 @@
 > **2026-11-23 結案**：P0～P7 全部完成（WORKLOG §2 CU、CW、CY）；尚待回饋的項目見 [實機檢查細項](#實機檢查細項12-11-從待辦搬來)。本檔不刪：ADR 0025、DECISIONS 與受保護的 `tests/contracts/PLAY.contract.test.ts` 引用它。
 > **2026-11-24 註記**：P5 的選目標規則（下面「機動技點地面或單位」「射程 0＝SELF，範圍技與機動技＝UNIT_OR_GROUND」）已改：射程 0 的機動技＝SELF；機動技照出手時實際位移分三種（突進／瞬移＝可點地面、後撤＝SELF、不動自己的照一般規則）。以程式 `engine/systems/ui/castTargeting.ts` 與 DECISIONS 2026-11-24 為準（WORKLOG §2 CZ、DA）。本文其餘不改。
 > 範圍：[封存交接 L2](../archive/HANDOFF-2026-12-02.md#2-下一步)（手動模式改成主動式遊戲 UI）＋開案書 `docs/plans/optimization-2026-11.md` 的 G3 第二片。G5 行為編輯器不在本檔。
-> Fable 本週額度用完，由 Opus 開案；Fable 經 API 終審一次（2026-11-23，報告在 commit 訊息），本檔已照它修訂。執行者照本檔拆包做，覺得不合理就回報，不自己改方向。舊實作經過見 [WORKLOG](../WORKLOG.md)。
+> Fable 本週額度用完，由 Opus 開案；Fable 經 API 終審一次（2026-11-23，報告在 commit 訊息），本檔已照它修訂。執行者照本檔拆包做，覺得不合理就回報，不自己改方向。舊實作經過見 [WORKLOG](../archive/WORKLOG.md)。
 > 每個數字附產生它的指令；沒附的是讀程式碼的推論，標「推論」。
 
 ## 1. 使用者定的前提（2026-11-23）

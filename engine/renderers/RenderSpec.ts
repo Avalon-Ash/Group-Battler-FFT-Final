@@ -99,13 +99,13 @@ export class RenderSpec {
         s += "鍵＝max(濾波後腳點, 腳下格格心)，所以單位永遠排在自己腳下那格地塊之後。\n\n";
         s += "**空中物件的鍵（VFX air、PROJECTILE、AURA）= 足跡 Y ＋ 固定 AIR_SORT_BIAS，不含高度 z**。足跡 Y 是粒子在地面的投影（op.y），\n";
         s += "高度只影響繪製位置（op.ty）。舊的 `op.z * 20`（z > 0）與固定 `+60`（z == 0）和 y*100 互相抵銷，往下掉的碎片鍵在鄰居兩側來回，\n";
-        s += "相對地塊／單位／疊層逐幀翻轉（docs/COORD_GUARD_FINDINGS.md H3）。現在掉落的碎片 y 不變則鍵不變，水平移動則鍵單調，\n";
+        s += "相對地塊／單位／疊層逐幀翻轉（docs/archive/COORD_GUARD_FINDINGS.md H3）。現在掉落的碎片 y 不變則鍵不變，水平移動則鍵單調，\n";
         s += `對任何靜止物件最多翻轉一次。投射物的 op.z = 5000 + 高度是刻意的：z > ${R.TOP_Z_THRESHOLD} 的 +${R.TOP_SORT_BIAS} 讓它永遠在最上層。\n`;
         s += "零件高度路徑（PartAnim.rise，ULT-V01 奧義主體的成形／抬起／砸落）只依生命進度改 z（VFXPhysics），足跡不動，所以同樣不進鍵；\n";
         s += "貼地零件（groundAnchored）以當前地面高度為基準加上路徑偏移。\n";
-        s += "AURA 去掉舊的 `高度 * TERRAIN_SORT_SCALE`（證據：docs/COORD_GUARD_FINDINGS.md §8，景深預言判 AURA 的穩定錯序 361 → 70）。\n\n";
+        s += "AURA 去掉舊的 `高度 * TERRAIN_SORT_SCALE`（證據：docs/archive/COORD_GUARD_FINDINGS.md §8，景深預言判 AURA 的穩定錯序 361 → 70）。\n\n";
         s += "**沒有「法陣抬升」**：舊規則（RenderList.sort 把站在大型法陣橢圓內的單位／屍體的鍵抬到法陣前緣之後）已移除——它隨法陣生滅、縮放而開關，\n";
-        s += "是 docs/COORD_GUARD_FINDINGS.md 量到的 85% 排序震盪。單位站在法陣後半需要「前緣格 < 法陣 < 單位 < 前方地塊」，這是環，沒有任何單一排序鍵能滿足；\n";
+        s += "是 docs/archive/COORD_GUARD_FINDINGS.md 量到的 85% 排序震盪。單位站在法陣後半需要「前緣格 < 法陣 < 單位 < 前方地塊」，這是環，沒有任何單一排序鍵能滿足；\n";
         s += "解法是讓法陣不再是獨立排序單位（§9）。\n\n";
         s += "**繪製時才套用的位移必須進排序鍵**（腳點 op.y 含 physics.y 與屍體擊飛滑行；腳下格以含位移的腳點判斷）。\n";
         s += "唯一例外是 §5 漂浮位移：整片地形一起起伏，相鄰格相位差很小，不改變前後關係，所以不進排序鍵。\n\n";
@@ -118,7 +118,7 @@ export class RenderSpec {
         s += "visualBaseY    = py + transitionOffset           地塊足跡 Y。TERRAIN／OVERLAY 的 op.y 與 op.ty\n";
         s += "visualSurfaceY = getIsoVisualY(visualBaseY, h)   地塊頂面 Y。OBSTACLE／HAZARD 的 op.ty\n";
         s += "OBSTACLE／HAZARD 的 op.y = visualBaseY：與地塊、單位同一把尺，高度不進排序鍵\n";
-        s += "  （2026-10-18 依 docs/DEPTH_ORDER_FINDINGS.md 拿掉 h*0.7：它讓高台上的障礙／危害蓋住同一座高台上前方的單位）\n";
+        s += "  （2026-10-18 依 docs/archive/DEPTH_ORDER_FINDINGS.md 拿掉 h*0.7：它讓高台上的障礙／危害蓋住同一座高台上前方的單位）\n";
         s += "OBSTACLE 精靈錨點＝格子中心地面點，對齊 (op.tx, op.ty)：預渲染圖集讀 public/assets/obstacles/manifest.json 的 ax／ay\n";
         s += "  （ObstacleSpriteStore，依 q,r 雜湊選變體）；未載入時退回程序化 ENV_SPRITE.ANCHOR_X／Y。精靈高度不影響排序。\n";
         s += "transitionOffset 的進度 T：進場（IN）在 GAME_APP_PARAM.TRANSITION_IN_MS − TRANSITION_IN_SETTLE_MS 走到 1（RenderPipeline.update），\n";
@@ -207,7 +207,7 @@ export class RenderSpec {
         s += "  投射物：ProjectileRenderer 把發射格目前的位移加在繪製位置與尾跡，權重由 1 線性淡出，飛行進度 t 到 FLOAT_BOB.LAUNCH_FADE_T 時為 0。\n";
         s += "  光束：VFXRenderer 把起點格位移加在 op.ty、終點格與起點格的位移差寫進 Particle.beamEndDy（PartPainter.drawBeam 讀），兩端各跟自己的投影中心。\n";
         s += "  光砲（BEAM_STYLES 的 lance）同一條線、同一個排序鍵：砲口盤、命中盤、前緣光頭都畫在起點→終點的螢幕向量上。\n";
-        s += "- 地形 sprite 快取鍵不含位移（TerrainBlockCache 固定傳 0），否則每個縮放級距上千種組合（docs/PERF_LIFECYCLE_FINDINGS.md）。\n";
+        s += "- 地形 sprite 快取鍵不含位移（TerrainBlockCache 固定傳 0），否則每個縮放級距上千種組合（docs/archive/PERF_LIFECYCLE_FINDINGS.md）。\n";
         s += "驗證：node tools/ui-e2e/float-align-probe.mjs --biome=VOID（單位與腳下地塊的距離必須恆定）。\n\n";
 
         s += "--- \n\n";

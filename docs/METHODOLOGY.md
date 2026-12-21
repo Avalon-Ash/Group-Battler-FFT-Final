@@ -7,7 +7,7 @@
 - **分工**：長時間、機械性、無人值守的實作交給低階代理（agy：拆得開的由高階模型拆工、Gemini Helium 蜂群執行，拆不開的給 Gemini 4 Neon，雜事給 Helium，檔位在全域 `agy-call`；主代理用 agy 直接派，見 `agent-prompt` skill；不順利才改 IDE `/goal`）；主代理只做 ① 設計／寫提示詞 ② 審查 diff ③ 小修 ④ 本機驗證 ⑤ 合併。
 - **審查要便宜**：先 `git diff main...<branch> --stat`，只讀**程式碼**變更（`engine/`、`components/`、`data/`、`constants/`）；不整份讀 `docs/*REPORT*`（代理報告常誇大，只看數字表與回退指南）；用 `grep`／`Select-String` 抓關鍵字；每次只讀一小段。
 - **不要重複量測**；少截圖；回覆精簡；一次對話做完一輪就收。
-- 換班先讀交接、本檔與 `AGENTS.md`。依任務讀待辦。經過先查 `git log`，舊紀錄才查 [WORKLOG](WORKLOG.md)。
+- 換班先讀交接、本檔與 `AGENTS.md`。依任務讀待辦。經過先查 `git log`，舊紀錄才查 [WORKLOG](archive/WORKLOG.md)。
 - 美術輪先走 [art-round 的定標關卡](../.claude/skills/art-round/SKILL.md#0-定標)。
 - **常駐文字與快取**：`CLAUDE.md`＋本檔＋`HANDOFF.md` 每一輪都重新計費（多半是快取重讀），只放每次都適用的規則；有觸發情境的寫成 skill，偶爾才查的放 `docs/PROJECT_MAP.md`。快取比對請求開頭（工具→系統提示→對話），所以合約、`.claude/settings*.json`、deny 清單在工作階段中途改，**下一個工作階段才生效**；改完別緊接 `--continue` 舊對話（會整段重寫快取），留到收尾再改。
 

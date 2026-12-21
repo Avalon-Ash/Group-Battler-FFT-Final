@@ -28,4 +28,4 @@
 - `AGENTS.md` §5a
 - `docs/plans/optimization-2026-11.md`「契約」節
 - `engine/core/ContractPending.ts`、`tests/contracts/status.ts`、`tests/contracts/MANIFEST.json`、`tests/contracts/Manifest.test.ts`
-- `docs/WORKLOG.md` §2 BY、§2 CB、§2 CC
+- `docs/archive/WORKLOG.md` §2 BY、§2 CB、§2 CC

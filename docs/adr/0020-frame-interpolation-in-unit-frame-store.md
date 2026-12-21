@@ -30,4 +30,4 @@ L3 固定步長為 60 Hz 後，主螢幕（120／239 Hz）或手機掉幀至 40 
 - `docs/plans/optimization-2026-11.md` §1 第 3 點、§4 R1
 - `engine/renderers/frame/UnitFrame.ts`、`engine/renderers/RenderSpec.ts`、`hooks/useGameLoop.ts`
 - `tests/contracts/R.contract.test.ts`、`tests/CoordinateProtocol.test.ts`
-- `docs/WORKLOG.md` §2 BY（commit `0efe8f57`）
+- `docs/archive/WORKLOG.md` §2 BY（commit `0efe8f57`）

@@ -30,7 +30,7 @@
 
 ## 證據
 
-- 合併提交 `538366ea`、`docs/WORKLOG.md` §2 EX（遮罩串流回退）
+- 合併提交 `538366ea`、`docs/archive/WORKLOG.md` §2 EX（遮罩串流回退）
 - `docs/adr/0037-realtime-3d-world-renderer.md`
 - `docs/adr/0036-rendering-technique-limits-lifted.md`
 - `docs/TODO.md` 雙管線排程

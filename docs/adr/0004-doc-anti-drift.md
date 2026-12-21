@@ -11,7 +11,7 @@
 
 - 過時文件直接刪除、不設歸檔目錄（歷史內容由 git 保存）；刪除前若程式註解曾引用該文件說明設計理由，必須先將理由寫回程式註解或改指對應 commit。
 - 程式碼方框檔頭僅保留「職責＋`[ARCH]` 不變式」，不記載可由 import 或搜尋推得的上下游與檔案路徑清單。
-- 可檢查的文件規則改寫為測試：由 `tests/DocDrift.test.ts` 掃描文件與註解內的 repo 路徑、Markdown 相對連結與檔頭標題名稱是否皆存在，並配合 `tests/legacyEffectFields.ts` 與 `tests/EffectFieldsRatchet.test.ts` 禁止已移除狀態欄位名出現在文件、註解或程式碼中（`docs/WORKLOG.md` 歷史紀錄不檢查路徑與舊欄位）。
+- 可檢查的文件規則改寫為測試：由 `tests/DocDrift.test.ts` 掃描文件與註解內的 repo 路徑、Markdown 相對連結與檔頭標題名稱是否皆存在，並配合 `tests/legacyEffectFields.ts` 與 `tests/EffectFieldsRatchet.test.ts` 禁止已移除狀態欄位名出現在文件、註解或程式碼中（`docs/archive/WORKLOG.md` 歷史紀錄不檢查路徑與舊欄位）。
 
 ## 放棄的做法
 
@@ -27,4 +27,4 @@
 
 - `docs/DECISIONS.md` §4
 - `tests/DocDrift.test.ts`、`tests/legacyEffectFields.ts`、`tests/EffectFieldsRatchet.test.ts`
-- `docs/WORKLOG.md` §2 Q（commit `b63f1da`）
+- `docs/archive/WORKLOG.md` §2 Q（commit `b63f1da`）

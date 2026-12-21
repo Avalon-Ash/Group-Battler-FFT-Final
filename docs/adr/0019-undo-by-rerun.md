@@ -28,4 +28,4 @@
 - `docs/plans/optimization-2026-11.md` §0、§1 第 5 點、§4 S3
 - `engine/core/Replay.ts`、`engine/events/EventBus.ts`
 - `tests/contracts/S3.contract.test.ts`、`tests/Replay.test.ts`、`tests/SimBusListeners.test.ts`
-- `docs/WORKLOG.md` §2 BX
+- `docs/archive/WORKLOG.md` §2 BX

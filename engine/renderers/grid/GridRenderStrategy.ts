@@ -105,7 +105,7 @@ export class GridRenderStrategy {
                 op.tq = q; op.tr = r; op.th = h; 
                 op.tx = px; op.ty = visualSurfaceY + bob; 
                 // 排序只看足跡 Y，不加高度：舊的 h*TERRAIN_SORT_SCALE 讓高地上的障礙物排到同一座高台上前方單位之後，
-                // 蓋住單位（docs/DEPTH_ORDER_FINDINGS.md，穩定錯序 449→50）。同格時 subLayer 決定先後。
+                // 蓋住單位（docs/archive/DEPTH_ORDER_FINDINGS.md，穩定錯序 449→50）。同格時 subLayer 決定先後。
                 op.y = visualBaseY;
                 op.ttype = obstacleType;
             }

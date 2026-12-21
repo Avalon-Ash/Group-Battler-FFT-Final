@@ -28,4 +28,4 @@
 - `AGENTS.md` §1 第 5 點
 - `engine/core/CommandQueue.ts`、`engine/systems/ui/UICommandSystem.ts`、`engine/game.ts`
 - `tests/CommandQueue.test.ts`
-- `docs/WORKLOG.md` §2 BU
+- `docs/archive/WORKLOG.md` §2 BU

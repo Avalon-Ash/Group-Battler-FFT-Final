@@ -1,4 +1,4 @@
-// H4 root cause probe (docs/COORD_GUARD_FINDINGS.md 8.2): units whose draw foot y (py + physics.y) wobbles 0.3..3 px per frame while not moving, with the physics state at that moment.
+// H4 root cause probe (docs/archive/COORD_GUARD_FINDINGS.md 8.2): units whose draw foot y (py + physics.y) wobbles 0.3..3 px per frame while not moving, with the physics state at that moment.
 // Usage: node tools/ui-e2e/unit-jitter-probe.mjs  (evidence only; patches the page, never the engine)
 import { pinRenderer } from './lib/renderer-pin.mjs';
 

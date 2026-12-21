@@ -26,7 +26,7 @@
 2. **過關表門檻彼此衝突且欠缺實機基準** **[已查證]**：`render-arch.md` §5（296 行）自承門檻無實機依據。非橋底數 104.5 MB 使「常駐 ≤ 128 MiB」數學上放不下任何圖集；單隻 `SkinnedMesh`＋陰影＋剪影即 119～145 draw call，與「40 隻 ≤ 140」直接衝突（連 M0 開描邊都已 152，[m0/STATUS.md](../../../../docs/plans/render-arch/m0/STATUS.md) §6）；替身警戒線 45 FPS 僅由無橋無特效的 M0 校準（[MEASUREMENT.md](../../../../docs/plans/render-arch/MEASUREMENT.md) §3.2），且跨日漂移 30%（`measure-cpu-breakdown.md` §0）。
 
 ### 執行問題
-- **順序倒置** **[已查證]**：第 4 步（[WORKLOG.md](../../../../docs/WORKLOG.md) §2 EQ）已見 10 人局 670 draw call 與 15.6/s 上傳，卻先做第 6 步四輪外觀盲評並引入模板緩衝，造成返工。
+- **順序倒置** **[已查證]**：第 4 步（[WORKLOG.md](../../../../docs/archive/WORKLOG.md) §2 EQ）已見 10 人局 670 draw call 與 15.6/s 上傳，卻先做第 6 步四輪外觀盲評並引入模板緩衝，造成返工。
 - **閘門失準與實作漂移** **[已查證]**：前 6 步只跑 10 人隨機 `ios:sim` 且未釘 `quality=0`；`BridgeTextures` 違背 [0039](../../../../docs/adr/0039-painter-bridge-records-planes-and-sources.md)「跟 store 擠出」；自寫著色器散落三處違背 [0037](../../../../docs/adr/0037-realtime-3d-world-renderer.md)（[HANDOFF.md](../../../../docs/HANDOFF.md) §2）。
 
 ### ADR 0040 三包（A、B1、B2）做完能不能過關？

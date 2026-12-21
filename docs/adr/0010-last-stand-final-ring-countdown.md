@@ -30,5 +30,5 @@
 - `docs/DECISIONS.md`「AI 與大逃殺」
 - `engine/systems/ZoneSystem.ts`、`engine/systems/movement/StackingResolver.ts`
 - `tests/ZoneShrink.test.ts`
-- `docs/WORKLOG.md` §2 BG
+- `docs/archive/WORKLOG.md` §2 BG
 - `docs/adr/0009-last-stand-early-trigger.md`

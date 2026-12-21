@@ -1,7 +1,7 @@
 # 換很多場之後頁面會當（soak-hang，2026-11-28～29）
 
 > B 線主席 Opus 5.5（指揮派的 QUEUE 第 10 包）。分支 `fix/soak-hang`，從 main `3c3b869a` 開。不改渲染程式。
-> 來源：`docs/HANDOFF.md` §2「瀏覽器探針換很多場（約 20～30 場）後頁面會當，main 也一樣，原因未查」，出處 `docs/WORKLOG.md` §2 DH（K1 那一輪：「第 27 輪」）。
+> 來源：`docs/HANDOFF.md` §2「瀏覽器探針換很多場（約 20～30 場）後頁面會當，main 也一樣，原因未查」，出處 `docs/archive/WORKLOG.md` §2 DH（K1 那一輪：「第 27 輪」）。
 > 機器：RTX 4070（每支探針都印 `UNMASKED_RENDERER_WEBGL`，全部是 `ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 …)`）、Edge 158 無頭、開發伺服器。
 
 ## 1. 結論

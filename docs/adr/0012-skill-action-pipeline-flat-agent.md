@@ -30,4 +30,4 @@
 - `engine/core/Agent.ts`、`engine/systems/combat/SkillStateMachine.ts`、`engine/systems/combat/SkillActions.ts`
 - `engine/core/SkillQueries.ts`、`data/status/effect_defs.ts`、`data/skills/flatView.ts`
 - `tests/SkillStateMachine.test.ts`、`tests/SkillMechanics.test.ts`
-- `docs/WORKLOG.md` §2 BK、§2 BL
+- `docs/archive/WORKLOG.md` §2 BK、§2 BL

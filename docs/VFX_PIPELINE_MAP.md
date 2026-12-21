@@ -1,6 +1,6 @@
 # 特效管線地圖（現行拓樸與操作手冊）
 
-> **現況**：所有特效與投射物均已全面零件化。粒子分派依據 `constants/vfx.ts` 的 `PARTICLE_TRAITS`。舊管線（`ProceduralPainter`、`GroundPainter`、看板繪製器、舊投射物繪製器）已全數刪除。歷史遷移過程請參閱 Git 歷史與 `docs/WORKLOG.md`。
+> **現況**：所有特效與投射物均已全面零件化。粒子分派依據 `constants/vfx.ts` 的 `PARTICLE_TRAITS`。舊管線（`ProceduralPainter`、`GroundPainter`、看板繪製器、舊投射物繪製器）已全數刪除。歷史遷移過程請參閱 Git 歷史與 `docs/archive/WORKLOG.md`。
 
 ## 1. 現行管線拓樸
 

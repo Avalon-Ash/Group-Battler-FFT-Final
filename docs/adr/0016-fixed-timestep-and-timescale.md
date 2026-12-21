@@ -28,4 +28,4 @@ L3 以前每個模擬 tick 的 `dt` 隨畫面幀間隔與時間倍率浮動，�
 - `AGENTS.md` §1 第 5 點
 - `engine/core/FixedStep.ts`、`engine/core/Replay.ts`、`hooks/useGameLoop.ts`
 - `tests/CommandQueue.test.ts`、`tests/BalanceToolStep.test.ts`
-- `docs/WORKLOG.md` §2 BU、§2 BW
+- `docs/archive/WORKLOG.md` §2 BU、§2 BW

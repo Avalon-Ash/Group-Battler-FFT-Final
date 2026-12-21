@@ -89,7 +89,7 @@ export class UnitRenderSystem {
                 auraOp.agent = agent;
                 auraOp.tx = f.footX;
 
-                // AURA 是掛在施法者身上的空中效果：足跡 Y 不含高度（docs/COORD_GUARD_FINDINGS.md §8）；
+                // AURA 是掛在施法者身上的空中效果：足跡 Y 不含高度（docs/archive/COORD_GUARD_FINDINGS.md §8）；
                 // y＝死區濾波後的腳點（與單位同一把尺，受擊擺盪不動鍵），sortBias＝固定前緣 AIR_SORT_BIAS：
                 // 鍵比施法者的鍵（腳點與腳下格格心取大）高，永遠排在施法者與腳下格之後。
                 auraOp.y = f.sortFootY;

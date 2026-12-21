@@ -31,4 +31,4 @@
 
 - `docs/DECISIONS.md` §4
 - `AGENTS.md`、`CLAUDE.md`、`tools/hooks/agent-guardrails.mjs`、`tests/HarnessContract.test.ts`
-- `docs/WORKLOG.md` §2 R、§2 AS、§2 AT
+- `docs/archive/WORKLOG.md` §2 R、§2 AS、§2 AT

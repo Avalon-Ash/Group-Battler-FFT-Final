@@ -30,4 +30,4 @@
 - `AGENTS.md` §1 第 4 點
 - `data/vfx/parts/partConfig.ts`、`data/vfx/parts/vfxPalette.ts`
 - `tests/VFXBackend.test.ts`
-- `docs/WORKLOG.md` §2 J、§2 K、§2 V
+- `docs/archive/WORKLOG.md` §2 J、§2 K、§2 V

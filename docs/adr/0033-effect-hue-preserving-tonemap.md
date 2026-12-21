@@ -33,7 +33,7 @@ A 線量到原因在合成：特效像素的線性值（畫出來的顏色 × `E
 ## 證據
 
 - `docs/plans/vfx-relook.md` §2.2、§2.4、§5 S5
-- `docs/WORKLOG.md` §2 EB
+- `docs/archive/WORKLOG.md` §2 EB
 - `engine/renderers/lighting/shaders.ts`
 - `engine/renderers/lighting/LightingPass.ts`
 - `constants/lighting.ts`

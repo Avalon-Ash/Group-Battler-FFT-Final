@@ -26,4 +26,4 @@ UI 全面改版須淘汰原本的原生 `<select>` 與 emoji 圖示，並提供�
 - `docs/DECISIONS.md`「UI」
 - `package.json`、`tools/check-bundle-budget.mjs`
 - `docs/plans/optimization-2026-11.md` §0、§4 U2
-- `docs/WORKLOG.md` §2 BP、§2 CF
+- `docs/archive/WORKLOG.md` §2 BP、§2 CF

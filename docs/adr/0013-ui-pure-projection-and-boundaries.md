@@ -31,4 +31,4 @@
 - `hooks/useEnginePort.tsx`、`hooks/useSelection.ts`、`components/GameCanvas.tsx`
 - `data/ui/windows.ts`、`engine/systems/ui/UICommandSystem.ts`
 - `tests/UIBoundary.test.ts`、`tests/UIAudit.test.ts`
-- `docs/WORKLOG.md` §2 BP
+- `docs/archive/WORKLOG.md` §2 BP

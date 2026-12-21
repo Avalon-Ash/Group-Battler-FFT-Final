@@ -28,4 +28,4 @@
 - `docs/AI_ROYALE_DESIGN.md` §8、§9、§11
 - `data/ai_profiles.ts`、`engine/ai/ModeMachine.ts`、`engine/ai/ModeGraphValidation.ts`、`engine/ai/BTRegistry.ts`
 - `tests/ModeGraphKeys.test.ts`
-- `docs/WORKLOG.md` §2 BD、§2 CE
+- `docs/archive/WORKLOG.md` §2 BD、§2 CE

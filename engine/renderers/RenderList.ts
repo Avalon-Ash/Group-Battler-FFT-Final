@@ -209,7 +209,7 @@ export class RenderList {
             sortKey += subLayer;
             
             // 空中特效／投射物的高度 z 不進排序鍵：舊的 `op.z * 20`（z>0）與固定 `+60`（z==0）和 y*100 互相抵銷，
-            // 往下掉的碎片會相對地塊、單位、疊層逐幀翻轉（docs/COORD_GUARD_FINDINGS.md H3）。
+            // 往下掉的碎片會相對地塊、單位、疊層逐幀翻轉（docs/archive/COORD_GUARD_FINDINGS.md H3）。
             // 鍵對粒子壽命單調：只看足跡 Y（粒子在地面的投影）＋ VFXRenderer 提交的固定 sortBias（VFX_RENDER.AIR_SORT_BIAS）。
 
             // Tiebreaker for UNIT determinism (unchanged)

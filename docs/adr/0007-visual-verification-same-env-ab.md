@@ -29,4 +29,4 @@
 - `docs/DECISIONS.md` §4、§5
 - `AGENTS.md` §5
 - `tools/ui-e2e/render-fidelity.mjs`
-- `docs/WORKLOG.md` §2 I、§2 AJ、§2 AK、§2 AM、§2 AN、§2 AO
+- `docs/archive/WORKLOG.md` §2 I、§2 AJ、§2 AK、§2 AM、§2 AN、§2 AO

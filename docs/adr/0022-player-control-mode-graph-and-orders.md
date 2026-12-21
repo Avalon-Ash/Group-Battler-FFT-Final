@@ -31,4 +31,4 @@
 - `types/Orders.ts`、`data/ai_profiles.ts`、`engine/core/Orders.ts`、`engine/ai/BTRegistry.ts`
 - `engine/systems/ui/UICommandSystem.ts`、`engine/systems/ui/tapIntent.ts`、`engine/game.ts`
 - `tests/contracts/G3.contract.test.ts`、`tests/PlayerOrders.test.ts`、`tests/TapIntent.test.ts`
-- `docs/WORKLOG.md` §2 CC
+- `docs/archive/WORKLOG.md` §2 CC

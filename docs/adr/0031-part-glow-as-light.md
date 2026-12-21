@@ -34,7 +34,7 @@
 ## 證據
 
 - `docs/plans/lighting-cost.md` §5.1、§9
-- `docs/WORKLOG.md` §2 DT、DU
+- `docs/archive/WORKLOG.md` §2 DT、DU
 - `engine/renderers/vfxparts/PartSpec.ts`
 - `engine/renderers/vfxparts/VFXPartStore.ts`
 - `engine/renderers/lighting/PartLightSink.ts`
