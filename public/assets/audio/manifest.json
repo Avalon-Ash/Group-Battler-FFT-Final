@@ -1,4 +1,25 @@
 {
+  "KILL_SPREE_1": [
+    "assets/audio/voice/kill_1.ogg"
+  ],
+  "KILL_SPREE_2": [
+    "assets/audio/voice/kill_2.ogg"
+  ],
+  "KILL_SPREE_3": [
+    "assets/audio/voice/kill_3.ogg"
+  ],
+  "KILL_SPREE_4": [
+    "assets/audio/voice/kill_4.ogg"
+  ],
+  "KILL_SPREE_5": [
+    "assets/audio/voice/kill_5.ogg"
+  ],
+  "KILL_SPREE_6": [
+    "assets/audio/voice/kill_6.ogg"
+  ],
+  "KILL_SPREE_7": [
+    "assets/audio/voice/kill_7.ogg"
+  ],
   "HIT_LIGHT": [
     "assets/audio/sfx/hit_light_1.ogg",
     "assets/audio/sfx/hit_light_2.ogg",

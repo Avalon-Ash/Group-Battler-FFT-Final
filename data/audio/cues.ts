@@ -61,16 +61,11 @@ export interface CueDef {
     pitchJitter?: number;
     /** 檔案缺失或尚未載入時的程序化合成後備；省略則該次靜音 */
     synth?: SynthId;
-    /** 檔案只放在本機 LOCAL_AUDIO_DIR（已 gitignore，不進 repo、不部署）：不列入 manifest，缺檔時靜音 */
-    localOnly?: true;
     /** 互斥群組：同群組同一時間只播一條；rank 較高的打斷正在播的，相同或較低的丟掉 */
     exclusive?: { group: CueExclusiveGroup; rank: number };
 }
 
 export type CueExclusiveGroup = 'ANNOUNCER';
-
-/** 本機音檔資料夾：版權素材由使用者自行放置，只供本機使用（見 docs/ASSET_LEDGER.md §7） */
-export const LOCAL_AUDIO_DIR = 'assets/audio/local/';
 
 /** KILL_SPREE 事件的 value（1＝全場首殺，2～7＝擊殺者本場累計擊殺數）→ 播報 Cue */
 export const KILL_SPREE_CUE_BY_TIER: Readonly<Partial<Record<number, CueId>>> = {
@@ -83,14 +78,13 @@ export const KILL_SPREE_CUE_BY_TIER: Readonly<Partial<Record<number, CueId>>> = 
     7: 'KILL_SPREE_7'
 };
 
-/** 累計擊殺播報：First Blood、Killing Spree、Rampage、Dominating、Unstoppable、Godlike、Massacre */
+/** 累計擊殺播報：First Blood、Killing Spree、Rampage、Dominating、Unstoppable、Godlike、Massacre。沒有合成後備：語音缺檔就靜音 */
 function killSpreeCue(tier: number): CueDef {
     return {
-        files: [`${LOCAL_AUDIO_DIR}Kill/kill_${tier}.mp3`],
+        files: [`assets/audio/voice/kill_${tier}.ogg`],
         bus: 'sfx',
         gain: 0.9,
         priority: 9,
-        localOnly: true,
         exclusive: { group: 'ANNOUNCER', rank: tier }
     };
 }

@@ -7,6 +7,10 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
 
 ## Audio Assets
 
+### Announcer Voice
+
+- Synthetic voice generated with Google Gemini TTS and processed for this project. It does not imitate a real person.
+
 ### Sound Effects (SFX)
 
 - **Still North Media**
