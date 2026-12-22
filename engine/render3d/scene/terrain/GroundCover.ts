@@ -43,7 +43,8 @@ import type { LoadLedger } from '../../loading/LoadLedger';
 import { WorldSpace } from '../../WorldSpace';
 import { pullTowardLuma } from '../vertexColor';
 import type { CoverCellTraits } from './GroundDecor';
-import { tileCorners } from './tileCorners';
+import { hexEdges, tileCorners } from './tileCorners';
+import { rampHeightAt } from './tileRamp';
 import { GLOW_FALL_GLSL, type PoolUniforms } from './TerrainShading';
 import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL } from '../../lighting/UnitPools';
 import { FX_POOL_GLSL } from '../../lighting/FxPools';
@@ -415,6 +416,8 @@ export class GroundCover {
         const clusterPatch = C.CLUSTER_PATCH * radius;
         const edgeDrop = C.EDGE_DROP_PX;
         const drops = new Float32Array(EDGE_COUNT);
+        const rise = new Float32Array(EDGE_COUNT);
+        const edges = hexEdges(corners);
         const center = new Vector3();
         const counts = new Array<number>(config.species.length).fill(0);
         const weights = new Array<number>(config.species.length).fill(0);
@@ -423,6 +426,7 @@ export class GroundCover {
         for (const cell of this.cells) {
             const h = this.heightPx?.(cell.q, cell.r) ?? 0;
             computeEdgeDrops(cell.q, cell.r, h, mapConfig.layout, (q, r) => this.heightPx?.(q, r), drops, edgeDrop + 1);
+            for (let e = 0; e < EDGE_COUNT; e++) rise[e] = WorldSpace.heightLength(drops[e]);
             const g = WorldSpace.groundOfHex(cell.q, cell.r, mapConfig);
             WorldSpace.fromUnprojected(g.x, g.y, 0, center);
             const inCenter = cell.ring < MAP_GENERATION.CLEAR_CENTER_RADIUS;
@@ -466,9 +470,11 @@ export class GroundCover {
                 const s = config.species[species];
                 if (s.edgeOnly) edgeUsed = true;
                 const size = WorldSpace.heightLength(s.height) * (C.SCALE_MIN + (C.SCALE_MAX - C.SCALE_MIN) * rnd(DRAW.SIZE)) * (inCenter ? C.CENTER_SCALE : 1);
-                this.rotation.setFromAxisAngle(UP, rnd(DRAW.TURN) * TWO_PI);
-                this.position.set(lx, 0, lz);
-                this.scale.set(size * (s.widen ?? 1), size, size * (s.widen ?? 1));
+                const turn = rnd(DRAW.TURN);
+                this.rotation.setFromAxisAngle(UP, s.face ? 0 : turn * TWO_PI);
+                // 坡上的草站在坡面上（tileRamp；和著色器同一個公式）
+                this.position.set(lx, rampHeightAt(lx, lz, edges, rise), lz);
+                this.scale.set(size * (s.widen ?? 1) * (s.face && turn < 0.5 ? -1 : 1), size, size * (s.widen ?? 1));
                 const local = new Float32Array(MATRIX_SIZE);
                 this.matrix.compose(this.position, this.rotation, this.scale).toArray(local);
                 // 色抖動：明度 ±LIGHT_JITTER，冷暖 ±HUE_JITTER（紅藍反向）

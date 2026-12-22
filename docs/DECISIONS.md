@@ -18,7 +18,8 @@
 - 2.5D 與 3D 雙管線並存（修訂 0037 的刪除舊管線、0036 第 2 條）：不刪 Canvas 2D 世界，0001、0011、0029～0034 持續約束 2.5D；素材與色表一份正本，新外觀先做 3D 再對齊 2.5D（2026-12-09，使用者），詳見 [0048](adr/0048-dual-pipeline-coexistence.md)。
 - 預設 3D、畫面選項正本表（網址 > 已存 > 預設，唯一解析處 `engine/settings/DisplayOptions.ts`）、3D 預設低環境光、3D 不可用時自動退回 2.5D（只記在分頁）、量測工具釘 `r3d=0`（2026-12-09，使用者），詳見 [0049](adr/0049-default-3d-and-display-options.md)。之後使用者同日把特效保色相 `fxTone`（面板 FX COLOR）改成預設開，`?fxtone=0` 關。
 - last-mile 提案 P1 整幀保色相（`hueCurve`，蓋過 fxTone）、P2 鏡頭拉近、P5 移軸、P6 飄落、P7 網點預設開；量測工具取樣時用 `R3D_EXTRAS_OFF` 關掉加料（2026-12-09，使用者），取代 0049「其餘提案關」，詳見 [0050](adr/0050-last-mile-proposals-default-on.md)。
-- 3D 外觀定調期間 2.5D 對齊色表改手動重取（修訂 0048 的重取時機）：旗標 `BIOME_PALETTE_TUNING` 只在 `data/terrain/biomePaletteHash.ts`，定調完一次重取＋附證據板重錄（2026-12-10，使用者），詳見 [0051](adr/0051-biome-palette-manual-refresh-while-tuning.md)。
+- 3D 外觀定調期間 2.5D 對齊色表改手動重取（2026-12-10，使用者；已由 0064 取代）：[0051](adr/0051-biome-palette-manual-refresh-while-tuning.md)
+- 2.5D 對齊色表固定在上線那一版，不再跟 3D 群系表同步（使用者 2026-12-22）：[0064](adr/0064-25d-palette-frozen.md)
 - `r3d:bench-gate` 以每幀判（FPS 紅線與新舊比值），繪製次數中位只印警示（修訂 render-arch §5 過關表，2026-12-10，使用者），詳見 [0052](adr/0052-bench-gate-judges-frame-time.md)。
 - 3D 地形手繪貼圖入口 `TerrainTextures.ts`，比照 BridgeTextures 的載入窗與釋放規則（修訂 0039 的唯一例外，2026-12-10，使用者），詳見 [0053](adr/0053-terrain-texture-entry.md)。
 - `r3d:bench-gate` 的新舊比改成分支對 `main` 交替量（`npm run r3d:bench-ab -- --base=<main 工作樹>`，各 ≥ 3 趟；分支中位數低於門檻而且低於 `main` 最小值才紅；門檻 ≥ 1 不動，2026-12-10，上層主席），詳見 [0054](adr/0054-bench-gate-ab-against-main.md)。
@@ -29,6 +30,7 @@
 - 小招與命中特效換成參考包的：3D 即時運算，2.5D 播每秒 60 格以上的連續圖；逐個比，誰好看誰贏，效能不當否決理由（使用者 2026-12-20，修訂 0058 第 4 條）：[ADR 0060](adr/0060-live-skills-and-60fps-films.md)
 - 直傷奧義的命中回饋兩條管線共用、只動表現層，停頓只在受擊者身上、不停全場（使用者 2026-12-22 採用）：[ADR 0061](adr/0061-ultimate-contact-feedback.md)
 - 3D 的天空、大氣、打光與命中時的場景反應重做；背景一律冷色、背景亮度上限取消（使用者 2026-12-22 授權）：[ADR 0062](adr/0062-atmosphere-lighting-and-impact-reaction.md)
+- 3D 地形有斜坡（只是外觀）、障礙物連成片、樹與地被由 TreeGen 烘焙；岩地格與碎石墩取消（使用者 2026-12-22，修訂 0045 接地的前兩件）：[ADR 0063](adr/0063-slopes-linked-scenery-and-treegen-plants.md)
 - 3D 紅色預警格保留偏粉的底色 `#ff6a58`（`constants/render3d.ts`；為了紅格對崖面亮度差 ≥ 15 從 `#ff2a1f` 提亮而來），熔岩上看起來偏粉也不調回偏紅（2026-12-10，使用者，上層主席轉述）。
 - 2.5D 對齊 3D 的外觀（DISPLAY `3D LOOK`，`align25`）預設開，2.5D 保真基準照這版重錄；開關保留，舊外觀之後要不要刪另議（2026-12-09，使用者）。2026-12-10 使用者定：舊外觀開關永久保留，不刪。色表沒有用新的 3D 預設重取：障礙物色取樣有系統偏移（森林 119→66／72，關色調曲線也一樣，原因未查，不是這輪的改動造成），地面差 1～9，保留使用者看過的那版。
 - 新渲染器的三類接法：地塊與單位在 3D 裡新寫；特效、格線標示、詠唱法陣等現有 painter 經「畫家橋」記錄後畫成有深度的 GL 四邊形；HUD 留在疊在上面的 2D 畫布。全部搬完再量，一定要上實機的只有兩個量測點（2026-11-30，使用者接受風險），詳見 [0038](adr/0038-painter-bridge-and-layer-split.md)。

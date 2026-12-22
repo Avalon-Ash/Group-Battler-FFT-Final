@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bake_common import (PX_PER_HEX, HEX_SIZE_CANVAS, RES_X, RES_Y, ANCHOR, ELEVATION_DEG, OUTLINE_RGB, OUTLINE_PX,
                          reset, toon, setup_scene, normalise)
 
-# Imported as a module (export_obstacle_prisms.py reuses TYPES and build_prisms): no arguments, nothing is rendered.
+# Imported as a module: no arguments, nothing is rendered.
 MAIN = __name__ == '__main__'
 argv = sys.argv[sys.argv.index('--') + 1:] if MAIN else ['', '']
 ASSETS, OUT = argv[0], argv[1]
@@ -140,7 +140,7 @@ def basalt_column(bm, x, y, r, h, slant, slant_dir, tilt_x, tilt_y, z0=0.0, tip=
 
 def glow_mask(nt, kind):
     """Procedural mask (object space), 1 where the model glows: lava cracks + base band / void veins + plinth ring.
-    Returns the output socket. Shared by the sprite material below and the vertex bake in export_obstacle_prisms.py."""
+    Returns the output socket. Used by the sprite material below."""
     def node(t, **kw):
         n = nt.nodes.new(t)
         for k, v in kw.items():

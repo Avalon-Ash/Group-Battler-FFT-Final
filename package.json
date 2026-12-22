@@ -46,7 +46,6 @@
     "r3d:unit-washout": "node tools/ui-e2e/r3d-unit-washout.mjs",
     "r3d:nan-check": "node tools/ui-e2e/r3d-nan-check.mjs",
     "r3d:floor-readability": "node tools/ui-e2e/r3d-floor-readability.mjs",
-    "r3d:palette": "node tools/render3d/gen-biome-palette.mjs",
     "r3d:capture-check": "node tools/ui-e2e/bridge-capture-check.mjs",
 
     "r3d:drape-check": "node tools/ui-e2e/bridge-drape-check.mjs",

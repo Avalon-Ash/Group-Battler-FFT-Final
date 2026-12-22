@@ -198,12 +198,20 @@ async function checkAlignment(touch = false) {
                 if (x0 < 0 || y0 < 0 || x0 + size > c.width || y0 + size > c.height) return { skipped: true };
                 const d = g.getImageData(x0, y0, size, size).data;
                 const o = bare.getImageData(x0, y0, size, size).data;
-                let sx = 0, sy = 0, n = 0;
+                const hits = [];
                 for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
                     const i = (y * size + x) * 4;
                     // 洋紅經色調映射後偏粉紫：紅、藍都明顯高於綠（地塊是綠的、影子是暗青的，都不符合）
                     const changed = Math.abs(d[i] - o[i]) + Math.abs(d[i + 1] - o[i + 1]) + Math.abs(d[i + 2] - o[i + 2]) > minDiff;
-                    if (changed && d[i] > 150 && d[i] - d[i + 1] > 50 && d[i + 2] - d[i + 1] > 50) { sx += x + 0.5; sy += y + 0.5; n++; }
+                    if (changed && d[i] > 150 && d[i] - d[i + 1] > 50 && d[i + 2] - d[i + 1] > 50) hits.push([x + 0.5, y + 0.5]);
+                }
+                // 場景自己在變的洋紅（虛空的粉色草、脈動的符文）會混進搜尋框：先算一次重心，再只留球那麼大的一圈重算，直到不動
+                let sx = 0, sy = 0, n = 0, keep = hits;
+                for (let pass = 0; pass < 6 && keep.length; pass++) {
+                    n = keep.length; sx = 0; sy = 0;
+                    for (const [x, y] of keep) { sx += x; sy += y; }
+                    const cx = sx / n, cy = sy / n, reach = Math.sqrt(n / Math.PI) * 1.1;
+                    keep = hits.filter(([x, y]) => Math.hypot(x - cx, y - cy) <= reach);
                 }
                 return n ? { err: Math.hypot(x0 + sx / n - p.x, y0 + sy / n - p.y), n } : { err: Infinity, n: 0 };
             });

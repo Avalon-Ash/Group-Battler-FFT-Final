@@ -16,12 +16,13 @@
 // ║  載入失敗就一直走精靈，並留一行警告。                      ║
 // ║  [ARCH] 角色與造形的快取只在地圖版本、障礙物數或路格數變了 ║
 // ║  才重算，不在每幀配置。                                    ║
-// ║  [ARCH] 接地：障礙物那一格的地塊換成岩地（footColorAt 給   ║
-// ║  TerrainMesh 乘色，亮邊變岩色；造形表標 plainCell 的種類   ║
-// ║  不換，回 null）；模型往下沉 SINK × 高度、                 ║
-// ║  繞格心歪 TILT_MIN～MAX_RAD（每格雜湊固定）。               ║
-// ║  每個障礙物底下墊一個壓扁的碎石墩（同位置、               ║
-// ║  用造形表的 foot，和岩堆共用 InstancedMesh，不加繪製次數），║
+// ║  [ARCH] 接地：模型往下沉 SINK × 高度、                     ║
+// ║  繞格心歪 TILT_MIN～MAX_RAD（每格雜湊固定）；              ║
+// ║  地塊不變色、不墊碎石墩（ADR 0063 取代 0045 的岩地格）。   ║
+// ║  [ARCH] 連接件（造形表 link）：相鄰兩格同類、高低差在      ║
+// ║  LINK.MAX_TIERS 內，沿連線補一件，讀成一整片；不擋路。     ║
+// ║  [ARCH] 葉片：頂點 _LEAF＝圖集座標與積雪，片段照圖集挖空， ║
+// ║  影子也挖空（customDepthMaterial）；圖集 leaves.webp 共用。║
 // ║  模型底部頂點色壓暗（R3D_OBSTACLE.FOOT_SHADE／FOOT_FADE）。║
 // ║  [ARCH] 載入與暖機（ADR 0041）：開關開著時 preload() 在開門║
 // ║  前把造形表的模型全部要來（Render3D.preload 等它，逾時照開）；║
@@ -37,8 +38,8 @@
 // ║  縫與底帶、虛空石碑的紋路與符文環、冰晶整體微亮）在共用材  ║
 // ║  質裡加進自發光（× 底色 × R3D_OBSTACLE.GLOW_STRENGTH），   ║
 // ║  沒有 _GLOW 的檔全 0；仍是一支著色器。發光的面不壓暗。     ║
-// ║  [ARCH] 受光三態（每頂點 cel 屬性，CEL_MODE）：照常、兩階 ║
-// ║  受光（造形標 cel）、明暗已烘在頂點色（造形標 baked：     ║
+// ║  [ARCH] 受光兩態（每頂點 baked 屬性）：照常、明暗已烘在頂  ║
+// ║  點色（造形標 baked：                                      ║
 // ║  TreeGen 樹，直射光＝底色×主光色×BAKED_LIGHT，不看法線）；║
 // ║  開局地形的 baked 佈景模型在 preload 一起要來；換地形時由 ║
 // ║  SetDress 經 isSettled 在換圖那一幀要，載完才一起長出。   ║
@@ -52,10 +53,10 @@
 // ║  2026-12-19；檢查：npm run r3d:nan-check）。               ║
 // ║  [ARCH] 額外的 instance（setExtras；S4 島緣佈景 SetDress   ║
 // ║  給的）：位置、朝向、大小已是場景座標，照樣擺進同一批     ║
-// ║  InstancedMesh，不讀 op、不沉不歪、不墊碎石墩。            ║
+// ║  InstancedMesh，不讀 op、不沉不歪。                        ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Mesh, type WebGLProgramParametersWithUniforms } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshDepthMaterial, MeshLambertMaterial, Quaternion, RGBADepthPacking, SRGBColorSpace, TextureLoader, Vector3, type Mesh, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -65,6 +66,7 @@ import { floatXorHash2 } from '../../../math/hash';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
 import type { MapSystem } from '../../../systems/map';
 import type { TerrainAmbienceBiome } from '../../../../types';
+import { HexMath } from '../../../math/HexMath';
 import { HexUtils, type MapConfig } from '../../../utils';
 import { WorldSpace } from '../../WorldSpace';
 import { REVEAL_FRONT_MARGIN, REVEAL_MIN_OPACITY, RevealZones } from '../units/RevealZones';
@@ -80,20 +82,20 @@ interface Model {
     count: number;
 }
 
-/** 一種障礙物用到的所有模型檔（各角色的造形＋碎石墩） */
+/** 一種障礙物用到的所有模型檔（各角色的造形＋連接件） */
 /** 模型快取的鍵：同一個檔，保留材質色的版本和單色版本是兩份幾何 */
-const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.file}|paint|${shape.chroma ?? 1}` : shape.file) + (shape.cel ? '|cel' : '') + (shape.baked ? '|baked' : '');
-/** CEL_ATTRIBUTE 的三態：0＝照常受光、1＝兩階受光（cel）、2＝明暗已烘在頂點色（baked） */
-const CEL_MODE = { PLAIN: 0, CEL: 1, BAKED: 2 } as const;
-const celModeOf = (shape: R3dObstacleShape): number => (shape.baked ? CEL_MODE.BAKED : shape.cel ? CEL_MODE.CEL : CEL_MODE.PLAIN);
-
-const specShapes = (spec: R3dObstacleSpec): R3dObstacleShape[] => [spec.foot, ...Object.values(spec.roles).flat()];
+const modelKey = (shape: R3dObstacleShape): string => (shape.paint ? `${shape.file}|paint|${shape.chroma ?? 1}` : shape.file) + (shape.baked ? '|baked' : '');
+const specShapes = (spec: R3dObstacleSpec): R3dObstacleShape[] => [...(spec.link ? [spec.link] : []), ...Object.values(spec.roles).flat()];
 
 /** 每頂點的發光量（0～1）：幾何上的屬性名，以及模型檔裡的來源屬性（glTF 的 _GLOW，GLTFLoader 轉成小寫） */
 const GLOW_ATTRIBUTE = 'glow';
 const GLOW_SOURCE_ATTRIBUTE = '_glow';
-/** 每頂點的受光方式（CEL_MODE）：照常、兩階受光（R3D_OBSTACLE.CEL）、或明暗已烘好（R3D_OBSTACLE.BAKED_LIGHT） */
-const CEL_ATTRIBUTE = 'cel';
+/** 每頂點的葉片圖集座標與積雪（不是葉子是 −1）：來源屬性 _LEAF（tools/assets/scenery/bake_trees.mjs），圖集 R3D_OBSTACLE.LEAVES */
+const LEAF_ATTRIBUTE = 'leaf';
+const LEAF_SOURCE_ATTRIBUTE = '_leaf';
+const LEAF_SIZE = 3;
+/** 每頂點：1＝明暗已烘好（R3D_OBSTACLE.BAKED_LIGHT）、0＝照常受光 */
+const BAKED_ATTRIBUTE = 'baked';
 /** 每頂點的發光脈動（角頻率 rad/s、振幅）：沒有脈動的檔是 (0, 0) */
 const PULSE_ATTRIBUTE = 'glowPulse';
 
@@ -122,6 +124,9 @@ export interface ObstacleExtra {
     half: readonly [number, number] | null;
 }
 
+const X_AXIS = new Vector3(1, 0, 0);
+/** 六個方向裡互不相反的三個 */
+const LINK_DIRECTIONS = HexMath.directions.slice(0, 3);
 /** InstancedMesh 一次配幾個；不夠就加倍重配 */
 const INITIAL_CAPACITY = 32;
 const UP = new Vector3(0, 1, 0);
@@ -185,7 +190,7 @@ const f = (n: number): string => n.toFixed(GLSL_DECIMALS);
 
 /**
  * 局部淡出的那一段（主材質與投影用的深度材質共用：模型被挖掉的地方，影子也一起挖掉）。
- * vertexExtra 插在 begin_vertex 之後（主材質放發光與兩階受光的 varying）。
+ * vertexExtra 插在 begin_vertex 之後（主材質放發光與 baked 的 varying）。
  */
 function patchReveal(shader: WebGLProgramParametersWithUniforms, reveal: RevealUniforms, vertexExtra: string): void {
     const drawn = WorldSpace.drawnFromScene();
@@ -229,20 +234,52 @@ if (revealFade < ${f(R3D_BRIDGE.OBSTACLE_ALPHA_CUT)}) discard;`);
  * 而且這個障礙物的地面線（instance 原點的場景 Z）比單位的地面線靠鏡頭 REVEAL_FRONT_MARGIN 以上，淡出係數低於
  * OBSTACLE_ALPHA_CUT 的片段整個丟掉（模型不透明，不做半透明那一圈）；投影照完整模型（不挖洞，否則會改到單位框外的地面）。
  */
-function obstacleMaterial(reveal: RevealUniforms, time: { value: number }): MeshLambertMaterial {
-    const material = new MeshLambertMaterial({ vertexColors: true });
-    const cel = R3D_OBSTACLE.CEL;
+/** 葉片：頂點隨風輕晃，片段照圖集挖空。主材質與投影用的深度材質共用 */
+const LEAF_VERTEX_HEAD = `attribute vec3 ${LEAF_ATTRIBUTE};
+varying vec3 vLeaf;
+uniform float uObstacleTime;
+`;
+const LEAF_VERTEX = `vLeaf = ${LEAF_ATTRIBUTE};
+#ifdef USE_INSTANCING
+if (vLeaf.x >= 0.0) {
+    float leafPhase = uObstacleTime * ${f(R3D_OBSTACLE.LEAVES.SWAY_RATE)} + dot(instanceMatrix[3].xz + position.xz * 3.0, vec2(1.7, 2.3));
+    transformed.xz += vec2(sin(leafPhase), cos(leafPhase * 0.83)) * ${f(R3D_OBSTACLE.LEAVES.SWAY)} * position.y;
+}
+#endif`;
+const LEAF_FRAGMENT_HEAD = `varying vec3 vLeaf;
+uniform sampler2D uLeaves;
+`;
+const LEAF_CUT = `vec4 leafTexel = vec4(1.0);
+if (vLeaf.x >= 0.0) {
+    leafTexel = texture2D(uLeaves, vLeaf.xy);
+    if (leafTexel.a < ${f(R3D_OBSTACLE.LEAVES.CUT)}) discard;
+}`;
+
+/** 投影用的深度材質：葉片照圖集挖空，樹影才是一片片光斑 */
+function leafDepthMaterial(time: { value: number }, leaves: { value: Texture | null }): MeshDepthMaterial {
+    const material = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
     material.onBeforeCompile = (shader) => {
         shader.uniforms.uObstacleTime = time;
-        shader.vertexShader = `attribute float ${GLOW_ATTRIBUTE};
-attribute float ${CEL_ATTRIBUTE};
+        shader.uniforms.uLeaves = leaves;
+        shader.vertexShader = LEAF_VERTEX_HEAD + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${LEAF_VERTEX}`);
+        shader.fragmentShader = LEAF_FRAGMENT_HEAD + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${LEAF_CUT}`);
+    };
+    return material;
+}
+
+function obstacleMaterial(reveal: RevealUniforms, time: { value: number }, leaves: { value: Texture | null }): MeshLambertMaterial {
+    const material = new MeshLambertMaterial({ vertexColors: true });
+    material.onBeforeCompile = (shader) => {
+        shader.uniforms.uObstacleTime = time;
+        shader.uniforms.uLeaves = leaves;
+        shader.vertexShader = `${LEAF_VERTEX_HEAD}attribute float ${GLOW_ATTRIBUTE};
+attribute float ${BAKED_ATTRIBUTE};
 attribute vec2 ${PULSE_ATTRIBUTE};
-uniform float uObstacleTime;
 varying float vObstacleGlow;
-varying float vObstacleCel;
+varying float vObstacleBaked;
 ${shader.vertexShader}`;
-        shader.fragmentShader = `varying float vObstacleGlow;
-varying float vObstacleCel;
+        shader.fragmentShader = `${LEAF_FRAGMENT_HEAD}varying float vObstacleGlow;
+varying float vObstacleBaked;
 ${shader.fragmentShader}`;
         patchReveal(shader, reveal, `#ifdef USE_INSTANCING
 vec2 pulseAt = (modelMatrix * instanceMatrix[3]).xz;
@@ -251,13 +288,17 @@ vec2 pulseAt = modelMatrix[3].xz;
 #endif
 float pulsePhase = fract(sin(dot(pulseAt, vec2(12.9898, 78.233))) * 43758.5453) * ${f(Math.PI * 2)};
 vObstacleGlow = ${GLOW_ATTRIBUTE} * (1.0 - ${PULSE_ATTRIBUTE}.y * (0.5 - 0.5 * sin(uObstacleTime * ${PULSE_ATTRIBUTE}.x + pulsePhase)));
-vObstacleCel = ${CEL_ATTRIBUTE};`);
+vObstacleBaked = ${BAKED_ATTRIBUTE};
+${LEAF_VERTEX}`);
         shader.fragmentShader = shader.fragmentShader
+            .replace('#include <color_fragment>', `#include <color_fragment>
+${LEAF_CUT}
+diffuseColor.rgb *= mix(leafTexel.rgb, vec3(1.0), max(vLeaf.z, 0.0));`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += diffuseColor.rgb * vObstacleGlow * ${f(R3D_OBSTACLE.GLOW_STRENGTH)};`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-if (vObstacleCel > ${f(CEL_MODE.CEL + 0.5)}) {
+if (vObstacleBaked > 0.5) {
     vec3 bakedKey = directionalLights[0].color;
     bakedKey = mix(vec3(dot(bakedKey, vec3(${R3D_LUMA_709.map(f).join(', ')}))), bakedKey, ${f(R3D_OBSTACLE.BAKED_HUE)});
     // 投影：和 lights_fragment_begin 對第 0 盞同一條（投影的平行光排在最前面，所以第 0 盞就是主光）
@@ -265,11 +306,6 @@ if (vObstacleCel > ${f(CEL_MODE.CEL + 0.5)}) {
     bakedKey *= receiveShadow ? mix(${f(R3D_OBSTACLE.BAKED_SHADOW)}, 1.0, getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0])) : 1.0;
     #endif
     reflectedLight.directDiffuse = BRDF_Lambert(diffuseColor.rgb) * bakedKey * ${f(R3D_OBSTACLE.BAKED_LIGHT)};
-} else if (vObstacleCel > ${f(CEL_MODE.PLAIN + 0.5)}) {
-    float celLit = smoothstep(-${f(cel.SOFT)}, ${f(cel.SOFT)}, dot(normal, directionalLights[0].direction) - ${f(cel.THRESHOLD)});
-    vec3 celTone = mix(vec3(${cel.SHADE.map(f).join(', ')}), vec3(${cel.LIT.map(f).join(', ')}), celLit);
-    reflectedLight.directDiffuse *= celTone;
-    reflectedLight.indirectDiffuse *= celTone;
 }
 #endif`);
     };
@@ -296,7 +332,10 @@ export class ObstacleLayer {
     })();
     /** 發光脈動的時間（畫面時間，秒；setTime 每幀寫） */
     private readonly time = { value: 0 };
-    private readonly material = obstacleMaterial(this.revealUniforms, this.time);
+    private readonly leaves: { value: Texture | null } = { value: null };
+    private readonly material = obstacleMaterial(this.revealUniforms, this.time, this.leaves);
+    private readonly depthMaterial = leafDepthMaterial(this.time, this.leaves);
+    private leavesPromise: Promise<void> | null = null;
     private readonly models = new Map<string, Model>();
     /** 檔名 → 載入結束（成功或失敗都 resolve；閘門只等結束） */
     private readonly requested = new Map<string, Promise<void>>();
@@ -310,7 +349,7 @@ export class ObstacleLayer {
     private readonly loader = new GLTFLoader();
 
     /** 格（HexUtils.hash）→ 這一格用哪個造形、轉幾步；地圖變了才重算 */
-    private readonly picks = new Map<number, { shape: R3dObstacleShape; turn: number; type: string; foot: R3dObstacleShape; settle: number; rockCell: boolean }>();
+    private readonly picks = new Map<number, { shape: R3dObstacleShape; turn: number; settle: number }>();
     private pickMap: ObstacleMap | null = null;
     private pickGeneration = -1;
     private pickObstacles = -1;
@@ -326,6 +365,9 @@ export class ObstacleLayer {
     private readonly leanTurn = new Quaternion();
     private readonly pickScratch: ObstaclePick = { shape: 0, turn: 0 };
     private extras: readonly ObstacleExtra[] = [];
+    /** 這一幀站著的障礙物（連接件用） */
+    private readonly standing = new Map<number, { q: number; r: number; type: string; at: Vector3 }>();
+    private readonly linkSpan = new Vector3();
 
     constructor(search = '', private readonly ledger: LoadLedger | null = null) {
         this.enabled = new URLSearchParams(search).get(R3D_OBSTACLE.QUERY_KEY) !== '0';
@@ -355,20 +397,28 @@ export class ObstacleLayer {
         this.extras = extras;
     }
 
-    /** 這一格是不是由真模型畫的障礙物：是就回碎石墩底色（地塊拿去把那一格換成岩地），不是回 null */
-    public readonly footColorAt = (q: number, r: number): number | null => {
-        const pick = this.picks.get(HexUtils.hash(q, r));
-        return pick && pick.rockCell && this.handles(pick.type) ? pick.foot.color : null;
-    };
-
     /** 開門前要等的載入：開關開著時把造形表每一種的模型都要來，加上這個地形島緣佈景裡 baked 的大模型；關著回空陣列 */
     public preload(biome?: TerrainAmbienceBiome): Promise<void>[] {
         if (!this.enabled) return [];
         for (const type of Object.keys(R3D_OBSTACLE.MODELS)) this.handles(type);
-        // baked 的地標與小浮島的樹（TreeGen，地標一棵約 1 MB、小浮島的減面版約 0.1 MB）只要開局這個地形的；換地形時 SetDress 在換圖那一幀要、載完才長出
+        // baked 的地標與小浮島的樹（TreeGen）只要開局這個地形的；換地形時 SetDress 在換圖那一幀要、載完才長出
         const landmark = biome ? R3D_SETDRESS.LANDMARKS[biome] : undefined;
         for (const p of [...(landmark?.pieces ?? []), ...(landmark?.islets ?? []).flat()]) if (p.baked) this.request({ file: p.file, heightPx: p.h, color: p.color, paint: p.paint, baked: true });
-        return [...this.requested.values()];
+        return [...this.requested.values(), this.loadLeaves()];
+    }
+
+    /** 葉片圖集（開門前載好、由 Render3D 在載入窗上傳；context 復原時重傳） */
+    public leafTexture(): Texture | null {
+        return this.leaves.value;
+    }
+
+    private loadLeaves(): Promise<void> {
+        return this.leavesPromise ??= new TextureLoader().loadAsync(import.meta.env.BASE_URL + R3D_OBSTACLE.DIR + R3D_OBSTACLE.LEAVES.FILE).then((texture) => {
+            texture.colorSpace = SRGBColorSpace;
+            texture.flipY = false;
+            texture.anisotropy = R3D_OBSTACLE.LEAVES.ANISOTROPY;
+            this.leaves.value = texture;
+        }, () => { console.warn('[ObstacleLayer] leaf atlas failed to load; leaf cards draw as solid quads'); });
     }
 
     /** 暖機用的一個實例（和戰鬥中同一個材質、同樣帶實例顏色與陰影）；沒開或還沒有模型回 null。用完由呼叫端 dispose（幾何是共用的，不會被釋放） */
@@ -408,7 +458,7 @@ export class ObstacleLayer {
             this.loader.load(
                 `${import.meta.env.BASE_URL}${R3D_OBSTACLE.DIR}${file}`,
                 (gltf) => {
-                    this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1, celModeOf(shape), PULSE_BY_FILE.get(file));
+                    this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1, shape.baked === true, PULSE_BY_FILE.get(file));
                     this.settled.add(key);
                     resolve();
                 },
@@ -422,7 +472,7 @@ export class ObstacleLayer {
         }));
     }
 
-    private accept(file: string, gltf: GLTF, paint: boolean, chroma: number, celMode: number, pulse: { omega: number; amp: number } | undefined): void {
+    private accept(file: string, gltf: GLTF, paint: boolean, chroma: number, baked: boolean, pulse: { omega: number; amp: number } | undefined): void {
         gltf.scene.updateMatrixWorld(true);
         const parts: BufferGeometry[] = [];
         gltf.scene.traverse((o) => {
@@ -431,6 +481,7 @@ export class ObstacleLayer {
             const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
             const own = paint ? g.getAttribute('color') : undefined;
             const ownGlow = g.getAttribute(GLOW_SOURCE_ATTRIBUTE);
+            const ownLeaf = g.getAttribute(LEAF_SOURCE_ATTRIBUTE);
             for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
             g.applyMatrix4(mesh.matrixWorld);
             // 每個頂點先帶上這一塊的顏色：保留原色就取檔案的頂點色 × 材質色，否則白（之後只吃 instance 顏色）
@@ -448,7 +499,10 @@ export class ObstacleLayer {
             const glow = new Float32Array(base.length / 3);
             if (ownGlow) for (let v = 0; v < glow.length; v++) glow[v] = ownGlow.getX(v);
             g.setAttribute(GLOW_ATTRIBUTE, new BufferAttribute(glow, 1));
-            g.setAttribute(CEL_ATTRIBUTE, new BufferAttribute(new Float32Array(glow.length).fill(celMode), 1));
+            const leaf = new Float32Array(glow.length * LEAF_SIZE).fill(-1);
+            if (ownLeaf) for (let v = 0; v < glow.length; v++) for (let k = 0; k < LEAF_SIZE; k++) leaf[v * LEAF_SIZE + k] = ownLeaf.getComponent(v, k);
+            g.setAttribute(LEAF_ATTRIBUTE, new BufferAttribute(leaf, LEAF_SIZE));
+            g.setAttribute(BAKED_ATTRIBUTE, new BufferAttribute(new Float32Array(glow.length).fill(baked ? 1 : 0), 1));
             const pulseAttr = new Float32Array(glow.length * 2);
             if (pulse) for (let v = 0; v < glow.length; v++) { pulseAttr[v * 2] = pulse.omega; pulseAttr[v * 2 + 1] = pulse.amp; }
             g.setAttribute(PULSE_ATTRIBUTE, new BufferAttribute(pulseAttr, 2));
@@ -474,6 +528,7 @@ export class ObstacleLayer {
 
     private build(geometry: BufferGeometry, capacity: number): InstancedMesh {
         const mesh = new InstancedMesh(geometry, this.material, capacity);
+        mesh.customDepthMaterial = this.depthMaterial;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.frustumCulled = false;
@@ -511,7 +566,7 @@ export class ObstacleLayer {
             const { q, r } = HexUtils.parseKey(key);
             const shapes = spec.roles[obstacleRole(q, r, around, ridgeDropPx)];
             const pick = pickObstacle(q, r, shapes.length, floatXorHash2(q, r, R3D_OBSTACLE.FLIP_SEED), this.pickScratch);
-            this.picks.set(HexUtils.hash(q, r), { shape: shapes[pick.shape], turn: pick.turn, type, foot: spec.foot, settle: spec.settle ?? 1, rockCell: spec.plainCell !== true });
+            this.picks.set(HexUtils.hash(q, r), { shape: shapes[pick.shape], turn: pick.turn, settle: spec.settle ?? 1 });
         }
     }
 
@@ -522,9 +577,9 @@ export class ObstacleLayer {
     public sync(frame: RenderOpsView, mapConfig: MapConfig, map: ObstacleMap): void {
         if (!this.enabled) return;
         for (const m of this.models.values()) m.count = 0;
+        this.standing.clear();
         this.refreshPicks(map);
         const maxHalfWidth = R3D_OBSTACLE.FIT * WorldSpace.groundLength(HEX_SIZE);
-        const footHalfWidth = R3D_OBSTACLE.FOOT_FIT * WorldSpace.groundLength(HEX_SIZE);
         for (let i = 0; i < frame.count; i++) {
             const op = frame.ops[i];
             if (op.type !== RenderOpType.OBSTACLE || !this.handles(op.ttype)) continue;
@@ -532,13 +587,8 @@ export class ObstacleLayer {
             const model = pick ? this.models.get(modelKey(pick.shape)) : undefined;
             if (!pick || !model) continue;
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, 0, this.position);
+            this.standing.set(HexUtils.hash(op.tq, op.tr), { q: op.tq, r: op.tr, type: op.ttype, at: this.position.clone() });
             this.rotation.setFromAxisAngle(UP, pick.turn * R3D_OBSTACLE.TURN_STEP_RAD);
-            // 碎石墩：格心、不沉不歪，壓扁鋪到格的內切圓
-            const mound = this.models.get(modelKey(pick.foot));
-            if (mound) {
-                const wide = footHalfWidth / mound.halfWidth;
-                this.place(mound, this.scale.set(wide, WorldSpace.heightLength(pick.foot.heightPx), wide), pick.foot.color);
-            }
             // 模型：半埋（往下沉 SINK × 高度）並繞格心歪一點，方向與角度每格固定
             const size = Math.min(WorldSpace.heightLength(pick.shape.heightPx), maxHalfWidth * (pick.shape.spread ?? 1) / model.halfWidth);
             const lean = floatXorHash2(op.tq, op.tr, R3D_OBSTACLE.FLIP_SEED + 1) * Math.PI * 2;
@@ -548,6 +598,7 @@ export class ObstacleLayer {
             this.position.y -= size * R3D_OBSTACLE.SINK * pick.settle;
             this.place(model, this.scale.setScalar(size), pick.shape.color);
         }
+        this.placeLinks();
         for (const extra of this.extras) {
             const model = this.models.get(modelKey(extra.shape));
             if (!model) {
@@ -580,6 +631,26 @@ export class ObstacleLayer {
     }
 
     /** 在 this.position／this.rotation 擺一個 instance */
+    /** 相鄰的障礙格之間補連接件：沿兩格中心的連線擺，高低差一層以內跟著斜，差太多（崖）不接 */
+    private placeLinks(): void {
+        for (const here of this.standing.values()) {
+            const link = R3D_OBSTACLE.MODELS[here.type]?.link;
+            const model = link ? this.models.get(modelKey(link)) : undefined;
+            if (!link || !model) continue;
+            // 三個方向就把每一對走過一次
+            for (const dir of LINK_DIRECTIONS) {
+                const there = this.standing.get(HexUtils.hash(here.q + dir.q, here.r + dir.r));
+                if (!there || there.type !== here.type || Math.abs(there.at.y - here.at.y) > WorldSpace.heightLength(BLOCK_HEIGHT) * R3D_OBSTACLE.LINK.MAX_TIERS) continue;
+                const span = this.linkSpan.subVectors(there.at, here.at);
+                const length = span.length();
+                this.position.addVectors(here.at, there.at).multiplyScalar(0.5);
+                this.rotation.setFromUnitVectors(X_AXIS, span.multiplyScalar(1 / length));
+                const wide = length * R3D_OBSTACLE.LINK.OVERLAP / (2 * model.halfWidth);
+                this.place(model, this.scale.set(wide, WorldSpace.heightLength(link.heightPx), wide), link.color);
+            }
+        }
+    }
+
     private place(model: Model, scale: Vector3, color: number): void {
         // 有一軸是 0（落瀑沙條循環的起點）：看不到，而且 three 換算法線會除以 0
         if (scale.x * scale.y * scale.z === 0) return;

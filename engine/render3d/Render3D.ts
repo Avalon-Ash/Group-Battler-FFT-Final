@@ -359,6 +359,8 @@ export class Render3D {
             this.unitModels.invalidateAtlases();
             const cover = this.terrain.coverTexture();
             if (cover) this.backend.uploadTexture(cover);
+            const leaves = this.obstacleModels.leafTexture();
+            if (leaves) this.backend.uploadTexture(leaves);
             this.terrainTextures.reupload((t) => this.backend.uploadTexture(t));
         }, readBackendKnobs());
         const uploadInLoadWindow = (texture: Texture): void => this.uploadInLoadWindow(texture);
@@ -406,7 +408,6 @@ export class Render3D {
         this.bridgeCapture.setHazardMode(readHazardDirectMode(search));
         this.bridgeCapture.setObstacleSkip(this.obstacleModels.handles);
         this.bridgeCapture.setParticleSkip(this.liveUlts.handles);
-        this.terrain.setRockCells(this.obstacleModels.footColorAt);
         if (typeof window !== 'undefined') {
             window.addEventListener('pagehide', this.handlePageHide);
         }
@@ -498,6 +499,8 @@ export class Render3D {
             await settleWithTimeout([obstacleSpriteStore.readyPromise, ...this.obstacleModels.preload(engine?.currentScene.textureType), ...this.terrain.preloadCover()], R3D_LOAD.GATE_TIMEOUT_MS);
             const coverAtlas = this.terrain.coverTexture();
             if (coverAtlas) this.uploadInLoadWindow(coverAtlas);
+            const leaves = this.obstacleModels.leafTexture();
+            if (leaves) this.uploadInLoadWindow(leaves);
             if (engine) this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
             await settleWithTimeout([ults], R3D_LOAD.GATE_TIMEOUT_MS);
             this.disposeWarmupMaterials = await warmupShaders({

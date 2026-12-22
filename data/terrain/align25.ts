@@ -71,7 +71,7 @@ export const ALIGN_ENV_CHROMA: Readonly<Record<string, number>> = {
 
 /**
  * 障礙物與地被圖集（ObstacleSpriteStore 的類型）對齊時的換色：圖的明暗保留，色相換成色表欄位（反解後）。
- * biome＝這個類型屬於哪個地形（那個地形校過才換）；field＝色表欄位（obstacle＝3D 模型本體色，r3d:palette 取樣）；
+ * biome＝這個類型屬於哪個地形（那個地形校過才換）；field＝色表欄位（obstacle＝障礙物本體色）；
  * mode：foliage＝只換綠多於紅的像素（樹幹不動），all＝全部；k＝亮度倍率；chroma＝反解後再往亮度收多少（1＝不收）。
  * 直立的精靈受光和地面不同，照地面模型反解的彩度會偏高，所以 chroma 小於 1。
  */

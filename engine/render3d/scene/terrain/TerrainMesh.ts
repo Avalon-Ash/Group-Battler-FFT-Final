@@ -28,9 +28,6 @@
 // ║  換地圖時算一次存成表，路格與障礙物格每幀即時遮成 0。      ║
 // ║  路格（MapSystem.roads）：instance 顏色再乘 roadTop÷tileTop ║
 // ║  （群系表）。                                              ║
-// ║  岩地格（真模型障礙物那一格）：setRockCells 接
-// ║  ObstacleLayer.footColorAt，instance 顏色再往「碎石墩底色
-// ║  ÷ tileRim」乘 ROCK_CELL_STRENGTH；哪一格算由那邊判斷。
 // ║  aDropA／aDropB＝六條邊往外相鄰柱頂的高度落差（場景單位；   ║
 // ║  由本幀站立 TERRAIN op 的頂面高度經 computeEdgeDrops 算，   ║
 // ║  地圖改高、漂浮、轉場、崩塌每幀自動同步）。                 ║
@@ -42,7 +39,7 @@
 
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Texture } from 'three';
 import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../../../../constants';
-import { R3D_EVENT_LIGHT, R3D_FLOOR_MATERIAL, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_OBSTACLE, R3D_SCORCH, R3D_SIDE_ZONES, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_EVENT_LIGHT, R3D_FLOOR_MATERIAL, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_RELIEF, R3D_SCORCH, R3D_SIDE_ZONES, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
@@ -63,10 +60,11 @@ import { WorldSpace } from '../../WorldSpace';
 import { DECOR_TILE_ATTR, GROUND_DECOR_WARMUP_BIOME, GroundDecor, groundCoverCells, groundDecorField, type DecorFieldMap, type GroundDecorSource } from './GroundDecor';
 import { GroundCover, type CoverCell } from './GroundCover';
 import { TerrainShading, TILE_COVER_ATTR } from './TerrainShading';
-import { tileCorners } from './tileCorners';
+import { hexEdges, tileCorners, type PrismEdge } from './tileCorners';
+import { rampVertices } from './tileRamp';
 import type { LoadLedger } from '../../loading/LoadLedger';
 
-/** 不乘色（岩地格強度內插的另一端） */
+/** 不乘色（地被底色內插的另一端） */
 const NO_TINT = new Color(1, 1, 1);
 
 const VERTEX_SIZE = 3;
@@ -99,14 +97,6 @@ function tileKey(q: number, r: number): number {
     return (q + TILE_KEY_OFFSET) * TILE_KEY_SPAN + (r + TILE_KEY_OFFSET);
 }
 
-interface PrismEdge {
-    a: Vector3;
-    b: Vector3;
-    nx: number;
-    nz: number;
-    apothem: number;
-}
-
 /**
  * 單位六角柱：頂面在 y＝0，底在 y＝−1（柱深由 instance 的 Y 縮放決定）。
  * 頂面內縮到 TOP_INSET（中心的頂點色 1、邊上 TOP_EDGE_SHADE），外圈一圈往下斜的倒角當格線（自己一個材質）；
@@ -130,17 +120,18 @@ function buildPrism(layout: HexLayout): { geometry: BufferGeometry; edges: Prism
     };
     const inset = R3D_TILE.TOP_INSET;
     const rimY = RIM_Y;
-    const edges: PrismEdge[] = corners.map((a, i) => {
-        const b = corners[(i + 1) % corners.length];
-        // 外法線是這條邊中點的方向；apothem＝中心到邊的距離
-        const apothem = Math.hypot(a.x + b.x, a.z + b.z) / 2;
-        return { a, b, nx: (a.x + b.x) / 2 / apothem, nz: (a.z + b.z) / 2 / apothem, apothem };
-    });
+    const edges = hexEdges(corners);
     for (let i = 0; i < edges.length; i++) {
         const { a, b } = edges[i];
         push(0, 0, 0, 0, 1, 0, 1, i);
         push(b.x * inset, 0, b.z * inset, 0, 1, 0, R3D_TILE.TOP_EDGE_SHADE, i);
         push(a.x * inset, 0, a.z * inset, 0, 1, 0, R3D_TILE.TOP_EDGE_SHADE, i);
+    }
+    // 斜坡（tileRamp）：和頂面同一組、同一個材質；真正的位置在著色器裡照鄰格落差擺，這裡先收在柱子裡
+    const ramp: number[] = new Array<number>(positions.length / VERTEX_SIZE).fill(0).flatMap(() => [0, 0, 0]);
+    for (const { x, z } of rampVertices(corners)) {
+        push(0, rimY, 0, 0, 1, 0, 1, 0);
+        ramp.push(x, z, 1);
     }
     const topVertices = positions.length / VERTEX_SIZE;
     for (let i = 0; i < edges.length; i++) {
@@ -153,10 +144,11 @@ function buildPrism(layout: HexLayout): { geometry: BufferGeometry; edges: Prism
         const rx = (nx * drop) / tilt;
         const ry = run / tilt;
         const rz = (nz * drop) / tilt;
-        push(a.x * inset, 0, a.z * inset, rx, ry, rz, 1, i);
-        push(b.x * inset, 0, b.z * inset, rx, ry, rz, 1, i);
+        // 內緣的法線朝上（和頂面接續）、外緣是倒角的斜度：光在邊上是滑過去的，不是一圈平的斜面
+        push(a.x * inset, 0, a.z * inset, 0, 1, 0, 1, i);
+        push(b.x * inset, 0, b.z * inset, 0, 1, 0, 1, i);
         push(b.x, rimY, b.z, rx, ry, rz, 1, i, 1);
-        push(a.x * inset, 0, a.z * inset, rx, ry, rz, 1, i);
+        push(a.x * inset, 0, a.z * inset, 0, 1, 0, 1, i);
         push(b.x, rimY, b.z, rx, ry, rz, 1, i, 1);
         push(a.x, rimY, a.z, rx, ry, rz, 1, i, 1);
     }
@@ -177,6 +169,8 @@ function buildPrism(layout: HexLayout): { geometry: BufferGeometry; edges: Prism
     geometry.setAttribute('normal', new Float32BufferAttribute(normals, VERTEX_SIZE));
     geometry.setAttribute('color', new Float32BufferAttribute(colors, VERTEX_SIZE));
     geometry.setAttribute('aEdge', new Float32BufferAttribute(edgeness, 1));
+    while (ramp.length < positions.length) ramp.push(0, 0, 0);
+    geometry.setAttribute('aRamp', new Float32BufferAttribute(ramp, VERTEX_SIZE));
     geometry.setAttribute('aFace', new Float32BufferAttribute(faces, 1));
     geometry.addGroup(0, topVertices, TOP);
     geometry.addGroup(topVertices, rimEnd - topVertices, RIM);
@@ -250,11 +244,6 @@ export class TerrainMesh {
     private roadGeneration: number | null = null;
     /** 路格的 instance 乘色＝roadTop ÷ tileTop（setLook 每幀算） */
     private readonly roadTint = new Color(1, 1, 1);
-    /** 岩地格：這一格有真模型障礙物時回它的碎石墩底色，否則 null（ObstacleLayer.footColorAt；判斷只在那裡） */
-    private rockColorAt: ((q: number, r: number) => number | null) | null = null;
-    /** 岩地格的 instance 乘色＝碎石墩底色 ÷ tileRim：亮邊因此變成岩色，頂面與側面一起壓暗 */
-    private readonly rockTint = new Color();
-    private readonly rimBase = new Color(1, 1, 1);
     private decorGeneration: number | null = null;
     private decorBiome: TerrainAmbienceBiome | null = null;
     private decorRevision = -1;
@@ -297,6 +286,7 @@ export class TerrainMesh {
         const floor = biomeFloor && !this.meltOn ? { ...biomeFloor, MELT: undefined } : biomeFloor;
         this.shading.setSideZones(this.sideZonesOn ? floor?.SIDE?.ZONES ?? R3D_SIDE_ZONES.BIOMES[biome] : null);
         this.shading.setFloorMaterial(floor);
+        this.shading.setRelief(R3D_RELIEF[biome]);
         if (this.roadMap !== map || this.roadGeneration !== map.generation) {
             this.roadMap = map;
             this.roadGeneration = map.generation;
@@ -424,10 +414,6 @@ export class TerrainMesh {
         };
     }
 
-    public setRockCells(rockColorAt: (q: number, r: number) => number | null): void {
-        this.rockColorAt = rockColorAt;
-    }
-
     public setCrackGlowEnabled(enabled: boolean): void {
         this.shading.setCrackGlowEnabled(enabled);
     }
@@ -438,7 +424,6 @@ export class TerrainMesh {
         this.roadTint.setRGB(channelRatio(look.roadTop.r, look.tileTop.r), channelRatio(look.roadTop.g, look.tileTop.g), channelRatio(look.roadTop.b, look.tileTop.b));
         this.materials[SIDE].color.copy(look.tileSide);
         this.materials[RIM].color.copy(look.tileRim);
-        this.rimBase.copy(look.tileRim);
         this.materials[RIM].emissive.copy(look.tileRim);
         this.materials[RIM].emissiveIntensity = look.rimGlow;
         this.jitter = look.topJitter;
@@ -540,12 +525,6 @@ export class TerrainMesh {
             if (coverAmount > 0 && this.cover) this.tint.multiply(this.coverTint.copy(NO_TINT).lerp(this.cover.groundTint, coverAmount));
             this.coverAttr?.setX(drawn, coverAmount);
             if (isRoad) this.tint.multiply(this.roadTint);
-            const rock = this.rockColorAt?.(op.tq, op.tr);
-            if (rock != null) {
-                this.rockTint.setHex(rock);
-                this.rockTint.setRGB(channelRatio(this.rockTint.r, this.rimBase.r), channelRatio(this.rockTint.g, this.rimBase.g), channelRatio(this.rockTint.b, this.rimBase.b));
-                this.tint.multiply(this.rockTint.lerp(NO_TINT, 1 - R3D_OBSTACLE.ROCK_CELL_STRENGTH));
-            }
             mesh.setColorAt(drawn, this.tint);
             const variant = this.decorMap ? variantFor(op.tq, op.tr, MATERIAL_CONFIG.terrain.grain.variants) + 1 : 0;
             this.tileAttr?.setXYZ(

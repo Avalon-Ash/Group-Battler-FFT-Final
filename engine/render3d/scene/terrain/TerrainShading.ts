@@ -31,10 +31,11 @@
 
 import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial, type Texture } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_DIR, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, R3D_MOOD_GLOW_FALL, R3D_SCORCH, R3D_SHADOW, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_DIR, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, type R3dRelief, R3D_RAMP, R3D_MOOD_GLOW_FALL, R3D_SCORCH, R3D_SHADOW, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { GRASS_DETAIL, ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
+import { RAMP_GLSL, RAMP_NORMAL_VERTEX } from './tileRamp';
 import { WorldSpace } from '../../WorldSpace';
 import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL, UNIT_POOL_HEIGHT_SCALE, UNIT_POOL_STRIDE, type UnitPools } from '../../lighting/UnitPools';
 import { FX_POOL_GLSL, type FxPools } from '../../lighting/FxPools';
@@ -175,10 +176,12 @@ varying vec4 vR3dMeta;
 varying vec3 vR3dTile;
 varying vec3 vR3dDropA;
 varying vec3 vR3dDropB;
+${RAMP_GLSL}
 `;
 
 const BEGIN_VERTEX = /* glsl */ `
 #include <begin_vertex>
+transformed = r3dRampPos;
 vR3dPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
 float r3dSideDrop = aFace < 0.5 ? aDropA.x
     : aFace < 1.5 ? aDropA.y
@@ -221,6 +224,7 @@ float r3dGlowFall(vec3 p) {
 
 const COMMON_FRAGMENT = /* glsl */ `
 #include <common>
+varying float vR3dRamp;
 ${UNIT_POOL_GLSL}
 ${UNIT_POOL_CAPPED_GLSL}
 ${FX_POOL_GLSL}
@@ -454,10 +458,17 @@ float r3dMeltNet = 0.0;
         if (cliffLip > 0.0) {
             diffuseColor.rgb = mix(diffuseColor.rgb, uRimColor * vR3dMeta.w, cliffLip * uCliffLip);
         }
+        // 斜坡蓋住了牆腳：不再壓暗
         if (topAo > 0.0) {
-            diffuseColor.rgb *= 1.0 - topAo * uCliffAo;
+            diffuseColor.rgb *= 1.0 - topAo * uCliffAo * (1.0 - vR3dRamp);
         }
     }
+}
+// 坡面蓋住了倒角：格線改畫在坡上
+if (vR3dRamp > 0.0) {
+    float toEdge = 0.0;
+    for (int i = 0; i < ${EDGE_COUNT}; i++) toEdge = max(toEdge, dot(vR3dLocal.xy, uEdgeN[i]) * uTopEdgeScale * ${glslFloat(R3D_TILE.TOP_INSET)});
+    diffuseColor.rgb = mix(diffuseColor.rgb, uRimColor * vR3dMeta.w, smoothstep(${glslFloat(R3D_RAMP.LINE_FROM - R3D_RAMP.LINE_SOFT)}, ${glslFloat(R3D_RAMP.LINE_FROM + R3D_RAMP.LINE_SOFT)}, toEdge) * ${glslFloat(R3D_RAMP.LINE)} * vR3dRamp);
 }
 // 熔池（R3dFloorMaterial.MELT；uMelt.x＝0 時整段不算）
 if (uMelt.x > 0.0) {
@@ -693,10 +704,72 @@ const RIM_EMISSIVE = /* glsl */ `
 totalEmissiveRadiance *= r3dSeam * (1.0 - r3dCoverFade) * r3dGlowFall(vR3dPos);
 `;
 
+/**
+ * 起伏（R3D_RELIEF）：崖壁當成一層層岩塊，每塊凸出的量不同、塊與塊之間有縫；用有限差分算斜率改法線（不用螢幕導數，沒有 NaN）。
+ * 座標沿世界的水平切線與高度，相鄰柱子的同一面接得起來。
+ */
+const RELIEF_GLSL = /* glsl */ `
+uniform vec4 uRelief;       // 塊寬、層高、深度、細碎
+uniform vec3 uReliefMore;   // 縫寬、明暗差、地面起伏
+// x＝高度，y＝塊的亂數，z＝縫（1＝縫心）
+// bend、jag：變化很慢的兩個雜訊，一個像素只算一次，差分的三點共用
+vec3 r3dRock(vec2 p, float bend, float jag) {
+    float sy = p.y / uRelief.y + bend;
+    float layer = floor(sy), fy = fract(sy);
+    float ledge = r3dHash(vec2(layer, 3.7));
+    float w = uRelief.x * mix(0.65, 1.5, r3dHash(vec2(layer, 9.1)));
+    float sx = p.x / w + ledge * 17.0 + jag;
+    float cell = floor(sx), fx = fract(sx);
+    float id = r3dHash(vec2(cell, layer * 1.7 + 0.3));
+    float dx = min(fx, 1.0 - fx) * w, dy = min(fy, 1.0 - fy) * uRelief.y;
+    float edge = min(dx * mix(1.0, 2.2, id), dy);
+    float round_ = smoothstep(0.0, uReliefMore.x * 2.4, edge);
+    float rough = (r3dValueNoise(p * 7.1 + id * 9.0) - 0.5) * uRelief.w;
+    return vec3((0.35 + 0.65 * mix(ledge, id, 0.6)) * uRelief.z * round_ + rough, id, 1.0 - smoothstep(0.0, uReliefMore.x, edge));
+}
+`;
+
+/** 崖壁：法線照岩塊的斜率傾，縫裡壓暗、塊與塊深淺不同 */
+const SIDE_NORMAL = /* glsl */ `
+#include <normal_fragment_begin>
+{
+    vec3 wn = transformNormalByInverseViewMatrix(normalize(vNormal), viewMatrix);
+    vec3 tangent = vec3(-wn.z, 0.0, wn.x);
+    vec2 p = vec2(dot(vR3dPos, tangent) + dot(wn.xz, vec2(31.7, 17.3)), vR3dPos.y);
+    const float e = 0.018;
+    float bend = (r3dValueNoise(p * vec2(0.7, 0.5)) - 0.5) * 0.7, jag = (r3dValueNoise(p * 2.1) - 0.5) * 0.35;
+    vec3 r0 = r3dRock(p, bend, jag);
+    float gx = (r3dRock(p + vec2(e, 0.0), bend, jag).x - r0.x) / e;
+    float gy = (r3dRock(p + vec2(0.0, e), bend, jag).x - r0.x) / e;
+    // 頂緣的草皮、霜帶是蓋在石頭上的，不跟著凹凸
+    float bare = smoothstep(0.02, 0.2, vR3dMeta.x);
+    vec3 bent = normalize(wn - (tangent * gx + vec3(0.0, 1.0, 0.0) * gy) * bare);
+    normal = normalize((viewMatrix * vec4(bent, 0.0)).xyz);
+    diffuseColor.rgb *= 1.0 + (r0.y - 0.5) * 2.0 * uReliefMore.y * bare;
+    diffuseColor.rgb *= 1.0 - r0.z * 0.55 * bare;
+}
+`;
+
+/** 頂面：很緩的起伏，讓大片平地在斜光下有明暗 */
+const TOP_NORMAL = /* glsl */ `
+#include <normal_fragment_begin>
+if (uReliefMore.z > 0.0) {
+    vec2 p = vR3dPos.xz * 1.6;
+    const float e = 0.06;
+    float h = r3dValueNoise(p);
+    vec2 g = vec2(r3dValueNoise(p + vec2(e, 0.0)) - h, r3dValueNoise(p + vec2(0.0, e)) - h) / e * uReliefMore.z * 3.2;
+    vec3 wn = transformNormalByInverseViewMatrix(normalize(vNormal), viewMatrix);
+    normal = normalize((viewMatrix * vec4(normalize(wn + vec3(-g.x, 0.0, -g.y)), 0.0)).xyz);
+}
+`;
+
 /** 三個材質共用的 uniform（值只在 setLook、setEdgeNormals 與建構時寫） */
 type Uniform<T> = { value: T };
 interface TileUniforms {
+    uRelief: Uniform<Vector4>;
+    uReliefMore: Uniform<Vector3>;
     uRimY: Uniform<number>;
+    uApothem: Uniform<number>;
     uTintMid: Uniform<Color>;
     uTintLow: Uniform<Color>;
     uStrataEnds: Uniform<readonly number[]>;
@@ -841,6 +914,9 @@ export class TerrainShading {
         const pixel = WorldSpace.fromProjected(1, 1, 0, new Vector3());
         this.uniforms = {
             uRimY: { value: rimY },
+            uApothem: { value: DEFAULT_APOTHEM },
+            uRelief: { value: new Vector4(1, 1, 0, 0) },
+            uReliefMore: { value: new Vector3(1, 0, 0) },
             uTintMid: { value: new Color(1, 1, 1) },
             uTintLow: { value: new Color(1, 1, 1) },
             uStrataEnds: { value: R3D_TILE.STRATA_ENDS },
@@ -1005,6 +1081,7 @@ export class TerrainShading {
             dst[i].set(edges[i].nx, edges[i].nz);
         }
         if (edges.length > 0 && edges[0].apothem > 0) {
+            this.uniforms.uApothem.value = edges[0].apothem;
             this.uniforms.uTopEdgeScale.value = 1 / (edges[0].apothem * R3D_TILE.TOP_INSET);
         }
     }
@@ -1050,6 +1127,12 @@ export class TerrainShading {
         if (this.lastLook) this.setLook(this.lastLook);
     }
 
+    /** 崖壁與地面的起伏換成這個地形的參數 */
+    public setRelief(r: R3dRelief): void {
+        this.uniforms.uRelief.value.set(r.WIDTH, r.HEIGHT, r.DEPTH, r.ROUGH);
+        this.uniforms.uReliefMore.value.set(r.JOINT, r.TONE, r.GROUND);
+    }
+
     /** 側面三區換成這個地形的參數（null＝關掉，側面回到改前） */
     public setSideZones(zones: R3dSideZones | null): void {
         const u = this.uniforms;
@@ -1073,14 +1156,15 @@ export class TerrainShading {
             Object.assign(shader.uniforms, this.uniforms);
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', COMMON_VERTEX)
+                .replace('#include <beginnormal_vertex>', RAMP_NORMAL_VERTEX)
                 .replace('#include <begin_vertex>', BEGIN_VERTEX);
-            const common = kind === 'top' ? COMMON_FRAGMENT + TOP_DETAIL_FUNCTIONS : COMMON_FRAGMENT;
+            const common = COMMON_FRAGMENT + (kind === 'top' ? TOP_DETAIL_FUNCTIONS : '') + RELIEF_GLSL;
             let frag = shader.fragmentShader
                 .replace('#include <common>', common)
                 .replace('#include <color_fragment>', fragment);
             if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE).replace('#include <normal_fragment_begin>', RIM_NORMAL);
-            if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE);
-            if (kind === 'side') frag = frag.replace('#include <emissivemap_fragment>', SIDE_EMISSIVE);
+            if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE).replace('#include <normal_fragment_begin>', TOP_NORMAL);
+            if (kind === 'side') frag = frag.replace('#include <emissivemap_fragment>', SIDE_EMISSIVE).replace('#include <normal_fragment_begin>', SIDE_NORMAL);
             frag = frag.replace('#include <envmap_fragment>', kind === 'top'
                 ? SCORCH + UNIT_POOLS + SCORCH_FLOOR + SHADOW_FLOOR
                 : UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR));
