@@ -192,16 +192,13 @@ describe('契約 U1 視窗 modes', () => {
     const EXPECTED: Record<string, readonly AppMode[]> = {
         logs: ['MANUAL', 'GAME_OVER'],
         db: ['MANUAL'],
-        vfxmap: ['MANUAL'],
         inspector: ['MANUAL'],
         behaviorTree: ['MANUAL'],
-        monitor: ['MANUAL'],
         directorSettings: ['MANUAL'],
         zoneSettings: ['MANUAL'],
         showcaseSettings: ['SHOWCASE'],
-        audioSettings: ['SHOWCASE', 'MANUAL'],
-        /** 2026-12-09 新增（ADR 0049 畫面選項），沒有舊布林 */
-        displaySettings: ['SHOWCASE', 'MANUAL'],
+        /** 聲音與畫面選項合成一個（使用者 2026-12-23），PLAY 也能開；沒有舊布林 */
+        settings: ['SHOWCASE', 'MANUAL', 'PLAY'],
     };
 
     contractTest('U1', '現在的三個布林和換算表一致（換算表沒抄錯）；每個視窗都有 modes', () => {
