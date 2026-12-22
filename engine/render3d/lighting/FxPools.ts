@@ -1,7 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  FxPools：技能與特效的光打在地面上（新渲染器）              ║
+// ║  FxPools：技能與特效的光打在地面上                          ║
 // ║  職責：每幀讀畫家橋記錄到的零件光（EventLightCandidates），  ║
-// ║    照 2D 仿光效零件的規則（LIGHTING.PART_LIGHT：範圍＝半徑  ║
+// ║    照仿光效零件的規則（LIGHTING.PART_LIGHT：範圍＝半徑      ║
 // ║    × RANGE_PER_RADIUS、強度＝主色 × 不透明度 × INTENSITY、  ║
 // ║    名目離地高度 HEIGHT_AIR／HEIGHT_GROUND、膝點 KNEE）算出   ║
 // ║    光池，交給地形著色器（衰減式和 UnitPools 共用            ║
@@ -10,12 +10,11 @@
 // ║    HazardEmit 填）、R3D_FX_POOLS、WorldSpace。              ║
 // ║  [ARCH] 位置只取換算後的地面 xz（WorldSpace.fromGroundPlane ║
 // ║    ／fromUprightPlane）；直立零件的地面線是排序鍵（含        ║
-// ║    sortBias，空中特效約往鏡頭 1 格的 2/3），和 2D 把畫點     ║
-// ║    往下 HEIGHT_AIR 當腳底的偏移同方向、同量級，不另外補正。  ║
+// ║    sortBias，空中特效約往鏡頭 1 格的 2/3），不另外補正。    ║
 // ║  [ARCH] 高度用名目值、不用零件真實高度：半徑 × 6 的光從     ║
-// ║    單位身高照不到地面（2D 也是名目值）。                    ║
-// ║  [ARCH] 同一格（MERGE_PX）併成一格（光色相加，同 2D 的光    ║
-// ║    疊加）；再由強到弱挑格，每盞吸收 ABSORB_PX 內的格（光色  ║
+// ║    單位身高照不到地面。                                    ║
+// ║  [ARCH] 同一格（MERGE_PX）併成一格（光色相加）；            ║
+// ║    再由強到弱挑格，每盞吸收 ABSORB_PX 內的格（光色  ║
 // ║    守恆、往質心收、範圍取大），最多 MAX 盞。吸收後還剩的才用第 MAX＋1 ║
 // ║    盞當軟門檻從每盞扣掉（尾端保護）。                       ║
 // ║  [ARCH] 只打在地形上、不多一次繪製；四盞點光（EventLights） ║

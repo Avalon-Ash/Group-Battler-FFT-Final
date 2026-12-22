@@ -30,8 +30,7 @@ export class UnitDeathPainter {
     }
 
     /**
-     * 繪製死亡中的單位（hp <= 0 且尚未 fullyDead）。淡出與下沉只讀 computeDeathFade（打光通道的屍體光也讀它）。
-     * isSilhouette：只畫剪影形狀（打光幾何遮罩經 SpriteCapture 擷取；不畫備援圓形）
+     * 繪製死亡中的單位（hp <= 0 且尚未 fullyDead）。淡出與下沉只讀 computeDeathFade。
      */
     public static draw(
         ctx: CanvasRenderingContext2D,
@@ -40,7 +39,6 @@ export class UnitDeathPainter {
         visY: number,
         alpha: number,
         t: number,
-        isSilhouette = false,
     ): void {
         if (agent.fullyDead || agent.outOfBounds) return;
 
@@ -61,8 +59,8 @@ export class UnitDeathPainter {
         ctx.translate(visX, bodyY + sinkY - knock.lift);
         ctx.scale(UNIT_SCALE, UNIT_SCALE);
         if (SpriteUnitRenderer.canRender(agent)) {
-            SpriteUnitRenderer.draw(ctx, agent, t, isSilhouette);
-        } else if (!isSilhouette) {
+            SpriteUnitRenderer.draw(ctx, agent, t, false);
+        } else {
             ctx.fillStyle = getAgentSkin(agent).fallbackBodyColor;
             ctx.beginPath();
             ctx.arc(0, 0, UNIT_SPRITE.fallbackRadius, 0, Math.PI * 2);

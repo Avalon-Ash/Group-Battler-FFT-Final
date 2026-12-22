@@ -4,8 +4,6 @@
 // ║        restore、路徑與 clip 換成記錄：painter 照原樣跑一次，║
 // ║        每一次 drawImage 記下來源、矩形、當下的變換、不透明 ║
 // ║        度、混合與裁切（凸多邊形→裝置像素的半平面）。        ║
-// ║        原本是 2D 打光遮罩串流（ADR 0034）的記錄端；串流在    ║
-// ║        main 回退（iPhone 打光 0.6 FPS），現在只給 3D 用。    ║
 // ║  上游：bridge/BridgeCapture（畫家橋記錄端，ADR 0039：另外    ║
 // ║        讀每筆的原始混合 compositeOp、純色染色 cr/cg/cb 與    ║
 // ║        平面標記 plane）。                                    ║
@@ -67,8 +65,7 @@ export const NO_CLIP = -1;
 const WHOLE_IMAGE = -1;
 const NATURAL_SIZE = -1;
 /**
- * 一個裁切狀態最多幾個半平面：最多的是棋座矩形 4 ＋ 地塊柱外形（columnShape，兩個六角的凸包）最多 8
- * （LightingPass.hidePedestalsBehind）；其次是懸空平面施法者那格（六角 6＋矩形 4）。
+ * 一個裁切狀態最多幾個半平面；超過的記不下來（badClip）。貼地鋪設逐格加的六角 6 個也算在這個上限裡（BridgeDrape）。
  */
 export const MAX_CLIP_PLANES = 12;
 /** 描邊一塊梯形的半平面數：外緣、內緣、兩條分角線 */
@@ -76,8 +73,7 @@ const STROKE_PIECE_PLANES = 4;
 /** 硬邊（描邊接角的分角線）：半平面乘這個倍數，著色器的反鋸齒寬度縮成 1／HARD_EDGE 個目的像素 */
 const HARD_EDGE = 256;
 /**
- * 填色、描邊的四邊形往外多蓋的裝置像素：裁切反鋸齒在邊外再推半個目的像素
- * （遮罩解析度 LIGHTING.MASK_SCALE ≥ 0.25 時 ≤ 2 裝置像素）。
+ * 填色、描邊的四邊形往外多蓋的像素：裁切反鋸齒在邊外再推半個目的像素。
  */
 const FILL_PAD_PX = 2;
 /** 純色來源圖（全白、不透明）的邊長；線性取樣下整張都是 1 */

@@ -3,7 +3,6 @@ import {
     getRenderDpr,
     getTierScale,
     getQualityTier,
-    isToneGradeEnabled,
     setQualityTier,
     forceSetQualityTier,
     setPinnedTier,
@@ -36,25 +35,21 @@ describe('RenderQuality & createQualityGovernor', () => {
     });
 
     describe('getRenderDpr & tier properties', () => {
-        it('maps quality tier to tone grade and tier scale correctly', () => {
+        it('maps quality tier to tier scale correctly', () => {
             forceSetQualityTier(0);
             expect(getQualityTier()).toBe(0);
-            expect(isToneGradeEnabled()).toBe(true);
             expect(getTierScale()).toBe(1.0);
 
             forceSetQualityTier(1);
             expect(getQualityTier()).toBe(1);
-            expect(isToneGradeEnabled()).toBe(false);
             expect(getTierScale()).toBe(1.0);
 
             forceSetQualityTier(2);
             expect(getQualityTier()).toBe(2);
-            expect(isToneGradeEnabled()).toBe(false);
             expect(getTierScale()).toBe(0.75);
 
             forceSetQualityTier(3);
             expect(getQualityTier()).toBe(3);
-            expect(isToneGradeEnabled()).toBe(false);
             expect(getTierScale()).toBe(0.5);
         });
 

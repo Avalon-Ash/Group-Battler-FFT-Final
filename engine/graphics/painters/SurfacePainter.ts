@@ -2,7 +2,6 @@ import { ISO_SCALE_Y } from "../../../constants";
 import { VFXFactory } from "../VFXFactory";
 import { HexLayout } from "../../../types";
 import { RenderStats } from "../../renderers/RenderStats";
-import { CtxOpCounter } from "../../renderers/CtxOpCounter";
 import { TerrainLoopAtlas, loopFrameIndex } from "../../renderers/grid/TerrainLoopAtlas";
 import { GRASS_DETAIL, ICE_SHEEN, SAND_RIPPLES, TERRAIN_LIQUID } from "../../../data/vfx/terrainAmbience";
 
@@ -47,7 +46,6 @@ export const SurfacePainter = {
         renderScale: number = TERRAIN_LIQUID.bakeScale
     ) {
         if (RenderStats.enabled) RenderStats.beginSubPhase('liquid');
-        if (CtxOpCounter.enabled) CtxOpCounter.setScope('liquid');
 
         const p = LIQUID_PLACEMENT;
         SurfacePainter.liquidPlacement(x, y, color, time, intensity, layout, variant, phase, renderScale, p);

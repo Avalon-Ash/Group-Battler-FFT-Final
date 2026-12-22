@@ -70,7 +70,7 @@
 
 - VFXPartStore 快取鍵由參數與影格數構成，依品質階層限制條目及位元組並以 LRU 淘汰；觸控裝置另有限制策略。（`engine/renderers/vfxparts/VFXPartStore.ts`、`data/vfx/parts/partConfig.ts`）
 - 懸空平面的畫布組每幀借還，同時有幾個平面就只有幾組；觸控裝置另限制每個平面的單邊尺寸與地塊烘焙倍率。離屏畫布依裝置縮放配置，放大鏡頭會讓它們的面積平方變大。（`engine/renderers/GroundDrape.ts`、`engine/renderers/grid/TerrainRenderer.ts`、`constants/vfx.ts`、`constants/render.ts`）
-- RenderQuality 可由查詢參數固定階層，或依視窗平均、降升階等待與冷卻調度；階層影響色調分級與 DPR，最大 DPR 為 {{RENDER_QUALITY.MAX_DPR}}。（`engine/renderers/RenderQuality.ts`、`constants/render.ts`）
+- RenderQuality 可由查詢參數固定階層，或依視窗平均、降升階等待與冷卻調度；階層影響特效、狀態的量與 DPR，最大 DPR 為 {{RENDER_QUALITY.MAX_DPR}}。（`engine/renderers/RenderQuality.ts`、`constants/render.ts`）
 
 ## 12. 亂數與決定性
 

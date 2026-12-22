@@ -21,25 +21,12 @@ import { groundPriority } from './GroundPriority';
 
 const LOOK: SoftTileLook = { fill: '', edge: '', fillAlpha: 0, edgeAlpha: 0, coreAlpha: 0 };
 
-type WarningShape = typeof GRID_OVERLAY.WARNING;
-/** 預警格（下一次縮圈那一圈）的外觀，欄位同 GRID_OVERLAY.WARNING */
-export type WarningLook = { readonly [K in keyof WarningShape]: WarningShape[K] extends string ? string : number };
-/** 目前用的預警外觀：預設是 2D 的；GridRenderStrategy 每幀依地形設（2.5D 對齊版，TerrainAlign）；畫家橋記錄期間換成 3D 的（BridgeCapture，R3D_WARNING_LOOK），結束還原 */
-let warningLook: WarningLook = GRID_OVERLAY.WARNING;
-
 function drawTile(ctx: CanvasRenderingContext2D, fill: string, edge: string, fillAlpha: number, edgeAlpha: number, coreAlpha: number, size: number, layout: HexLayout): void {
     LOOK.fill = fill; LOOK.edge = edge; LOOK.fillAlpha = fillAlpha; LOOK.edgeAlpha = edgeAlpha; LOOK.coreAlpha = coreAlpha;
     SoftTile.draw(ctx, LOOK, size, layout);
 }
 
 export const GridOverlays = {
-    /** 換預警格的外觀，回傳換之前的（呼叫端負責還原；同 RenderDispatcher.setSnapDisabled 的用法） */
-    setWarningLook(look: WarningLook): WarningLook {
-        const prev = warningLook;
-        warningLook = look;
-        return prev;
-    },
-
     drawOverlays(
         ctx: CanvasRenderingContext2D,
         x: number, baseY: number, 
@@ -126,20 +113,18 @@ export const GridOverlays = {
             ctx.translate(x, overlayY); 
             
             if (isWarning) {
-                const W = warningLook;
+                const W = G.WARNING;
                 const pulse = (Math.sin(globalTime * W.FREQ) + 1) / 2;
                 ctx.globalAlpha = W.ALPHA_MIN + pulse * W.ALPHA_PULSE;
                 drawTile(ctx, W.FILL, W.EDGE, Math.min(W.FILL_ALPHA, G.PRIORITY.WARNING_FILL_MAX) * layers.warning, W.EDGE_ALPHA, W.CORE_ALPHA, size, layout);
-                // 深色外框（3D 才有；2D 的 OUTLINE_ALPHA 是 0）：紅格的外緣和下方的崖拉開明度差
-                if (W.OUTLINE_ALPHA > 0) {
-                    ctx.save();
-                    ctx.globalAlpha *= W.OUTLINE_ALPHA * layers.warning;
-                    ctx.strokeStyle = W.OUTLINE;
-                    ctx.lineWidth = W.OUTLINE_W;
-                    HexGeometry.traceHex(ctx, 0, 0, size * G.TILE.FILL_RADIUS, true, layout);
-                    ctx.stroke();
-                    ctx.restore();
-                }
+                // 深色外框：紅格的外緣和下方的崖拉開明度差
+                ctx.save();
+                ctx.globalAlpha *= layers.warning;
+                ctx.strokeStyle = W.OUTLINE;
+                ctx.lineWidth = W.OUTLINE_W;
+                HexGeometry.traceHex(ctx, 0, 0, size * G.TILE.FILL_RADIUS, true, layout);
+                ctx.stroke();
+                ctx.restore();
             }
 
             ctx.globalCompositeOperation = 'screen';

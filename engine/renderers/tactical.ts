@@ -10,7 +10,6 @@ import { HexUtils } from "../utils";
 import { TACTICAL_COLORS } from "../../constants";
 import { RenderStats } from "./RenderStats";
 import { getQualityTier } from "./RenderQuality";
-import { TerrainRenderer } from "./grid/TerrainRenderer";
 import { UnitFrameStore } from "./frame/UnitFrame";
 import { Hex } from "../../types";
 import { RenderList } from "./RenderList";
@@ -50,9 +49,6 @@ export class TacticalRenderer {
             transitionPhase,
             globalTime
         );
-    }
-
-    public update(dt: number, engine: GameEngine) {
     }
 
     public drawOverlay(ctx: CanvasRenderingContext2D, engine: GameEngine, highlight: Agent | null, grid: GridSystem, globalTime: number, frames: UnitFrameStore, hoveredHex: Hex | null = null) {
@@ -255,9 +251,6 @@ export class TacticalRenderer {
             const text = summary ? `${summary} | tier:${getQualityTier()}` : `tier:${getQualityTier()}`;
             ctx.fillText(text, 10, TACTICAL_DRAW.DEBUG_SUMMARY_Y);
             ctx.fillText(RenderStats.formatSpikeSummary(), 10, TACTICAL_DRAW.DEBUG_SPIKE_Y);
-            // 地塊快取的計數
-            const t = TerrainRenderer.store.getStats();
-            ctx.fillText(`terrain bakes:${t.misses} fallbacks:${t.fallbacks} deferrals:${t.deferrals} stale:${t.staleTileFallbacks}`, 10, TACTICAL_DRAW.DEBUG_SPIKE_Y + TACTICAL_DRAW.DEBUG_LINE_H);
         }
 
         // SUDDEN DEATH WARNING

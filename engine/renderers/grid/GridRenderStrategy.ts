@@ -12,9 +12,7 @@ import { GameEngine, Agent } from "../../game";
 import { GridCache } from "./GridCache";
 import { RenderList, RenderOpType } from "../RenderList";
 import { Hex, Skill } from "../../../types";
-import { terrainThemeOf, warningLookOf } from './TerrainAlign';
-import { GridOverlays } from './GridOverlays';
-import { GRID_OVERLAY, HEX_SIZE, ISO_SCALE_Y, ZONE_RENDER, GRID_TRANSITION_PARAM, UNIT_OUTLINE } from "../../../constants";
+import { HEX_SIZE, ISO_SCALE_Y, ZONE_RENDER, GRID_TRANSITION_PARAM, TERRAIN_THEMES, UNIT_OUTLINE } from "../../../constants";
 import { HexUtils } from "../../utils";
 import { VisualMath } from "../../math/VisualMath";
 
@@ -22,7 +20,7 @@ import { groundPriority, GroundFlag as F, isCasterCenteredTelegraph } from './Gr
 import { HAZARD_VISUALS } from '../../../data/vfx/hazard_visuals';
 import { STATUS_VISUALS } from '../../../data/vfx/status_visuals';
 import { aimedCast } from '../../systems/ui/castTargeting';
-import { outlineKindOf } from '../units/UnitOutlinePass';
+import { outlineKindOf } from '../units/outlineKind';
 
 export class GridRenderStrategy {
     private _unitPresence = new Set<string>();
@@ -43,9 +41,7 @@ export class GridRenderStrategy {
 
         cache.ensure(engine);
         const scene = engine.currentScene;
-        const theme = terrainThemeOf(scene.textureType);
-        // 預警格外觀跟著地形（2.5D 對齊版換色；3D 畫家橋擷取時 BridgeCapture 會再換成 3D 的並還原）
-        GridOverlays.setWarningLook(warningLookOf(GRID_OVERLAY.WARNING, scene.textureType));
+        const theme = TERRAIN_THEMES[scene.textureType] ?? TERRAIN_THEMES.VOID;
         // 漂浮位移只加在繪製位置 ty（不進排序鍵 op.y）；同一個值也由 RenderPipeline 併入繪製用地面高度（見 RenderSpec）
         const floating = VisualMath.isFloatingBiome(scene.textureType);
 

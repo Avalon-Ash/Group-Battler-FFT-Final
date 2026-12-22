@@ -1,7 +1,7 @@
 /**
  * MATERIAL SSOT
  * -----------------------------------------------------------------------------
- * 烘焙期材質參數（地形顆粒、障礙物風化、棋座 Token、危害裂痕噪聲、色調分級）集中一處。
+ * 烘焙期材質參數（地形顆粒、障礙物風化、棋座 Token、危害裂痕噪聲）集中一處。
  * 只在烘焙時讀（MaterialPainter、NoiseLib、VFXFactory CRACKS）；TerrainBlockCache 以地形欄位簽章偵測即時調參並重烘。
  * 特效外觀不在這裡：零件參數在 data/vfx/parts/（VFX_PARTS、VFX_RAMPS）。
  *
@@ -109,14 +109,6 @@ export const MATERIAL_CONFIG = {
             grainStrength: 0.28,
             edgeGlow: 0.20,
         } as UnitTokenConfig,
-    },
-
-    /** 最終合成色調分級（對應對方的 post-processing tone pass） */
-    grade: {
-        enabled: true,
-        contrast: 1.06,
-        saturate: 1.12,
-        brightness: 1.02,
     },
 };
 

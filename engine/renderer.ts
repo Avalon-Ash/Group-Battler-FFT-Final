@@ -216,7 +216,7 @@ export class GameRenderer {
         this.sequences.update(engine, this.vfx);
 
         // 4. Render Pipeline (Transitions)
-        this.pipeline.update(dt, engine, interpAlpha);
+        this.pipeline.update(dt, interpAlpha);
         
         // 5. VFX System (Time Dilation Applied)
         // Ambience and Particles now move in sync with game speed (Bullet Time ready)

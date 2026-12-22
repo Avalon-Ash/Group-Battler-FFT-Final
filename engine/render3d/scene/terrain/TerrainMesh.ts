@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  TerrainMesh — 地塊：一個 InstancedMesh 的六角柱           ║
-// ║  職責：每幀照舊管線排好的 TERRAIN op 更新每根柱子的位置、  ║
+// ║  職責：每幀照排好的 TERRAIN op 更新每根柱子的位置、        ║
 // ║        柱深、亮度與六向鄰格落差；回報戰場的中心與半徑給    ║
 // ║        主光的陰影相機。                                    ║
 // ║  上游：RenderPipeline.worldOps（GridRenderStrategy 提交的  ║
@@ -10,12 +10,12 @@
 // ║        六向鄰格落差共用 GridCache.computeEdgeDrops。        ║
 // ║  [ARCH] 座標協議 RenderSpec §15「地塊」：漂浮、崩塌、轉場  ║
 // ║  落下都不在這裡算，位置只經 WorldSpace.fromTileOp（螢幕    ║
-// ║  位移換成高度），所以和舊管線同一個時間點對得上；不查      ║
+// ║  位移換成高度），所以和單位、疊層同一個時間點對得上；不查  ║
 // ║  地形高度、不呼叫漂浮函式（tests/Render3DContract、        ║
 // ║  CoordinateProtocol）。                                    ║
 // ║  [ARCH] 柱子是剛體：柱深＝op.th＋BASE_DEPTH＋島底鐘形      ║
 // ║  （bellDepth，格心離戰場中心越近越深），位移只平移。        ║
-// ║  崩塌中的格照 terrainFallFade（和舊管線同一條規則）變暗，  ║
+// ║  崩塌中的格照 terrainFallFade 變暗，                       ║
 // ║  淡到 0 不畫。instance 數＝這一幀要畫的 TERRAIN op 數。    ║
 // ║  [ARCH] 配色不在這裡定：頂面、格線（倒角）、側面各一個     ║
 // ║  材質（三次繪製，不再多），底色、格線發的光與每格亮度雜訊   ║
@@ -495,7 +495,7 @@ export class TerrainMesh {
             const op = frame.ops[i];
             if (op.type !== RenderOpType.TERRAIN) continue;
             needed++;
-            // 崩塌掉落中的地塊不算相鄰地面（同舊管線 GridRenderStrategy op.tEdge = 0）
+            // 崩塌掉落中的地塊不算相鄰地面（同 GridRenderStrategy 的 op.tEdge = 0）
             if (op.z < 0) continue;
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, op.th, this.position);
             this.topYByKey.set(tileKey(op.tq, op.tr), this.position.y);

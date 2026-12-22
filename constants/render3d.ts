@@ -88,7 +88,7 @@ export const R3D_EVENT_LIGHT = {
     FADE_PER_S: 6,
     INTENSITY_PER_STRENGTH: 5,
     INTENSITY_MAX: 60,
-    /** 光色往 2D 單位腳前暖光（LIGHTING.UNIT_LIGHT.FALLBACK）混的比例：冷色特效不把暖地形照成綠色 */
+    /** 光色往單位腳前暖光（LIGHTING.UNIT_LIGHT.FALLBACK）混的比例：冷色特效不把暖地形照成綠色 */
     WARM_MIX: 0.5,
     STRENGTH_FLOOR: 2,
     DARK_EPSILON: 0.005,
@@ -114,30 +114,6 @@ export const R3D_POST = {
 // constants/displayOptions.ts 的 fxTone（ADR 0049）。預設開（使用者 2026-12-09）；當初預設關的理由是 P1 沒過停下條件
 // （彩度只往 2D 靠 0.013、最重回放每幀多畫平均 136 次）。
 // 執行時開關在 window.__R3D__.setFxTone（r3d:fxtone-check 在同一幀切換用）。
-
-/**
- * 3D 的預警格（下一次縮圈那一圈；欄位同 constants/terrain.ts 的 GRID_OVERLAY.WARNING，那份是 2D 的）。
- * 畫家橋記錄期間由 BridgeCapture 換上（GridOverlays.setWarningLook）。last-mile 包 1（A1）：2D 版整格實心亮紅，
- * 在 3D 是全圖彩度最高、面積最大的東西，蓋過單位；3D 改成暗紅薄底＋亮的內緣光，格子仍一眼看得出，彩度讓給單位。
- * 包 8 盲評（12-09）：兩位評審都說外圈紅格比 2D 難讀，薄底加厚、脈動下限拉高（仍比 2D 暗）。
- * 地板第二版盲評（12-10）：斷面改成暖土崖後，紅格和崖的色相、明度都靠近，外緣糊掉（可讀性否決）。
- * 加一圈深色外框（OUTLINE，畫在底色外緣 GRID_OVERLAY.TILE.FILL_RADIUS；寬 OUTLINE_W px）把紅格從崖上切出來；2D 的外框透明度 0，不畫。
- * 第三版量到紅格對受光崖面的亮度差只有 9（npm run r3d:floor-readability；使用者 12-10 定下限 15）：底色從 #ff2a1f 提亮到 #ff6a58，
- * 連跑兩次量到 22.0、23.0（#ff5a48 是 16.6～19.8，餘裕不夠）。底色透明度被 2D 共用上限 GRID_OVERLAY.PRIORITY.WARNING_FILL_MAX 封住，所以動顏色的明度，不動透明度。
- */
-export const R3D_WARNING_LOOK = {
-    FREQ: 5,
-    ALPHA_MIN: 0.7,
-    ALPHA_PULSE: 0.3,
-    FILL: '#ff6a58',
-    EDGE: '#ffb0a6',
-    FILL_ALPHA: 0.8,
-    EDGE_ALPHA: 1,
-    CORE_ALPHA: 0.6,
-    OUTLINE: '#1a0806',
-    OUTLINE_ALPHA: 1,
-    OUTLINE_W: 4,
-} as const;
 
 /** Rec.709 的亮度權重（線性色）：降彩度時往同亮度的灰拉（障礙物模型、地表小物件共用） */
 export const R3D_LUMA_709 = [0.2126, 0.7152, 0.0722] as const;
@@ -299,7 +275,7 @@ export interface R3dMelt {
 
 /**
  * 土崖斷面（地板材質第二版，docs/plans/floor-material.md §8）：取代砌磚紋。
- * 側面底色與保底光改用這裡的顏色（群系表的 tileSide 不動，2.5D 對齊色表因此和 3D 側面分岔，見開案書限制盤點）。
+ * 側面底色與保底光改用這裡的顏色，不用群系表的 tileSide。
  */
 export interface R3dSoilSide {
     /** 土的三層顏色：上、中、下（沿用 R3D_TILE.STRATA_ENDS 的層界） */
@@ -1298,7 +1274,7 @@ export const R3D_SETDRESS = {
 } as const;
 
 /**
- * 單位腳前的暖色光池（engine/render3d/lighting/UnitPools）：位置、光色、衰減照 2D 的 LIGHTING.UNIT_LIGHT，
+ * 單位腳前的暖色光池（engine/render3d/lighting/UnitPools）：位置、光色、衰減照 LIGHTING.UNIT_LIGHT，
  * 寫在地形著色器裡（不多一次繪製），只照地面。
  */
 export const R3D_UNIT_POOLS = {
@@ -1306,7 +1282,7 @@ export const R3D_UNIT_POOLS = {
     QUERY_KEY: 'pools',
     /** 一幀最多幾盞（地形著色器的 uniform 陣列長度；40 人回放＋屍體） */
     MAX: 48,
-    /** 3D 才有的倍率：3D 打光的強度單位和 2D 不同，對照板上調 */
+    /** 光池強度的倍率（對照板上調） */
     GAIN: 1,
     /**
      * 多盞相加的上限：單盞光源正下方的亮度（UnitPools 依 LIGHTING.UNIT_LIGHT 導出）的這個倍數。
@@ -1318,7 +1294,6 @@ export const R3D_UNIT_POOLS = {
 /**
  * 3D 整體光量（使用者 12-08：整體光源先壓低 10～20%）：乘在場景三盞主光（SceneLighting）、
  * 單位光池（UnitPools）與事件點光（EventLights）上。泛光與特效光池不乘（使用者：映照散光先不動）。
- * 2D 共用的 constants/lighting.ts 不動。
  */
 export const R3D_LIGHT_LEVEL = 0.85;
 
@@ -1391,8 +1366,8 @@ export const R3D_SCORCH = {
 } as const;
 
 /**
- * 特效光池（fft-anchor 包 4「技能光照到地面」）：畫家橋記錄到的零件光（EventLightCandidates）照 2D 的規則
- * （LIGHTING.PART_LIGHT 的範圍、名目離地高度、強度與衰減膝點）打在地形上，算在地形著色器裡（不多繪製）。
+ * 特效光池（fft-anchor 包 4「技能光照到地面」）：畫家橋記錄到的零件光（EventLightCandidates）照
+ * LIGHTING.PART_LIGHT 的範圍、名目離地高度、強度與衰減膝點打在地形上，算在地形著色器裡（不多繪製）。
  * 同一格（MERGE_PX）的零件光併成一盞，取最強的 MAX 盞；第 MAX＋1 盞的強度當軟門檻扣掉，進出名單時不跳。
  */
 export const R3D_FX_POOLS = {
@@ -1749,8 +1724,7 @@ export const R3D_UNIT = {
     /** 邊緣光的顏色：偏冷的天光色，對應「暖主光＋冷環境光」的方向（開案書第 6 步 §2） */
     RIM_COLOR: 0xbcd4ff,
     /**
-     * 被擋住的剪影（舊管線的 SilhouetteMask，RenderSpec §13）：顏色與透明度沿用舊管線的 UNIT_SPRITE.silhouetteFill、
-     * UNIT_SPRITE.silhouetteAlpha，這裡只放新渲染器多出來的繪製參數。
+     * 被擋住的剪影（UnitXray，RenderSpec §15）的繪製參數；顏色與不透明度在下面的 XRAY_TINT_WHITE_MIX、XRAY_ALPHA。
      * 排在橋那一層之後（橋的 renderOrder 是 0、對位標記是 R3D_MARKER 的 1）：障礙物先寫深度與模板，剪影才看得到它。
      */
     XRAY_RENDER_ORDER,
@@ -1765,8 +1739,7 @@ export const R3D_UNIT = {
     XRAY_DEPTH_OFFSET_FACTOR: -1,
     XRAY_DEPTH_OFFSET_UNITS: -4,
     /**
-     * 剪影的陣營色（新渲染器；舊管線的白色剪影 UNIT_SPRITE.silhouetteFill、silhouetteAlpha 不動）：
-     * 顏色＝單位的陣營色（getAgentSkin(agent).pedestal.topBase，三個以上陣營時是換色後的，同一個入口）往白色混這個比例（0＝純陣營色、1＝純白），
+     * 剪影的陣營色：顏色＝單位的陣營色（getAgentSkin(agent).pedestal.topBase，三個以上陣營時是換色後的，同一個入口）往白色混這個比例（0＝純陣營色、1＝純白），
      * 不透明度＝XRAY_ALPHA。起始值要讓剪影在深色的樹冠與暗色的柱壁上都看得出來，同時分得出紅藍。
      * 12-08 從 0.65 降到 0.45：使用者回報被擋住的單位整個泛白（白色混合比例影響很小，不透明度才是主因）。
      */
@@ -1835,7 +1808,7 @@ export const R3D_TRAIL = {
 /**
  * 模板緩衝的值（只定義在這裡）：單位本體畫到的像素寫 UNIT；障礙物（寫深度的那一段）畫到的像素寫回 NONE
  * （單位被它蓋住了）；剪影只畫在 NONE 的像素，畫了就加一，同一個像素只畫一層（不重疊加深）。
- * 單位互相擋住的像素是 UNIT，所以單位擋單位不出剪影（和舊管線只對地塊與障礙物出剪影一致）。
+ * 單位互相擋住的像素是 UNIT，所以單位擋單位不出剪影。
  */
 export const R3D_STENCIL = {
     NONE: 0,
@@ -1858,7 +1831,7 @@ export const R3D_MARKER = {
 export const R3D_BRIDGE = {
     /**
      * 網址參數：危害區直出（HAZARD op 不經記錄畫布，直接用共用的版面算法寫紀錄；seams.md 包 1）。
-     * 沒設或 1＝直出；0＝照舊走記錄畫布（對照組）；check＝兩條路都跑、逐筆比對（紀錄照舊管線寫）。
+     * 沒設或 1＝直出；0＝走記錄畫布（對照組）；check＝兩條路都跑、逐筆比對（留下記錄畫布那一份）。
      */
     HAZARD_DIRECT_QUERY_KEY: 'hazdirect',
     /** 貼地的四邊形比所屬的地面高多少（世界像素）：和地塊頂面共面會互搶深度 */

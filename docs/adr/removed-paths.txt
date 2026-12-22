@@ -1,6 +1,19 @@
 # 決策與開案書提到、後來刪掉的檔案，一行一個。tests/DocDrift.test.ts 只對 docs/adr 與 docs/plans 放行這些路徑。
 # 2.5D 的檔案最後存在於提交 3a53503f（本機標籤 archive/last-25d，2026-12-23）。
+data/terrain/align25.ts
+data/terrain/biomePalette.ts
 engine/render3d/RendererChoice.ts
+engine/renderers/CtxOpCounter.ts
+engine/renderers/SpriteCapture.ts
+engine/renderers/background.ts
+engine/renderers/lighting/GeoMaskGpu.ts
+engine/renderers/lighting/LightingGate.ts
+engine/renderers/lighting/LightingPass.ts
+engine/renderers/lighting/PartLightSink.ts
+engine/renderers/lighting/shaders.ts
+engine/renderers/ult/ContactBurst.ts
+tests/BiomePalette.test.ts
+tests/SpriteCapture.test.ts
 tools/ui-e2e/canvas-workset.mjs
 tools/ui-e2e/layer-luma-probe.mjs
 tools/ui-e2e/lit-cost.mjs

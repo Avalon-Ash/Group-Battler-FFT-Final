@@ -346,11 +346,11 @@ export const UI_ICON_BAKE = {
 } as const;
 
 /**
- * 單位標示（RenderSpec §4「玩家單位標示」）：輪廓光（UnitOutlinePass）＋腳下那一格的地塊光（GridRenderStrategy → GridOverlays 的 LIGHT）。
- * 輪廓畫在世界層之後、血條之前，人擠在一起或站在障礙物後面也看得到。粗細是螢幕 CSS px，不隨鏡頭縮放變；
+ * 單位標示（RenderSpec §4「玩家單位標示」）：輪廓光（engine/render3d/scene/units/UnitOutline）＋腳下那一格的地塊光（GridRenderStrategy → GridOverlays 的 LIGHT）。
+ * 輪廓畫在剪影之後、不測深度，人擠在一起或站在障礙物後面也看得到。粗細是螢幕 CSS px，不隨鏡頭縮放變；
  * 內圈實線 WIDTH_PX，外圈淡光暈 GLOW_WIDTH_PX（要比 WIDTH_PX 寬才看得到），光暈不透明度 GLOW_ALPHA，整圈再乘 ALPHA。
  * TILE_LIGHT＝地塊光強度：格子頂面 screen 疊色，不透明度＝min(GRID_OVERLAY.LIGHT.MAX_ALPHA, 強度×GAIN)；優先序最低，同格有預警、危害、區域時讓開。
- * 誰拿哪一種只在 UnitOutlinePass.outlineKindOf 判斷。
+ * 誰拿哪一種只在 engine/renderers/units/outlineKind.ts 的 outlineKindOf 判斷。
  */
 export const UNIT_OUTLINE = {
     /** 奧義直傷的短暫暗邊。只描身體，不亮地塊。 */
@@ -425,8 +425,6 @@ export const TACTICAL_DRAW = {
     DEBUG_SUMMARY_Y: 32,
     /** 尖峰摘要縱向位置（px） */
     DEBUG_SPIKE_Y: 44,
-    /** 尖峰摘要之後的診斷行（地塊快取、打光計數、飛行記錄）的行距（px），第一行在 DEBUG_SPIKE_Y 下一行 */
-    DEBUG_LINE_H: 12,
     /** 驟死警告閃爍半週期（ms） */
     SUDDEN_DEATH_BLINK_MS: 500,
     /** 驟死警告標題縱向位置（px） */

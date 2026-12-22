@@ -16,7 +16,7 @@
 // ║  點擊命中（pickAgent）：記住最近一幀的 UnitFrame 快照，判斷  ║
 // ║  只在 renderers/frame/UnitPick.ts（身體框＋容差＋最前面優先）。║
 // ║  畫家橋（drawBridgePart，ADR 0039）：共用 drawAssembly 的原點、║
-// ║  墜落淡出與條件，分四段（棋座／核心後／附件／核心前）繪製。   ║
+// ║  墜落淡出與條件，分三段（棋座／核心後／核心前）繪製。         ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Agent } from "../../game";
@@ -33,7 +33,6 @@ import { UnitDeathPainter } from "../../renderers/units/painters/UnitDeathPainte
 import { HexLayout } from "../../../types";
 import { VFX_RENDER, HEX_SIZE, GROUND_DRAPE } from "../../../constants";
 import type { GroundDrapeLayer } from "../../renderers/GroundDrape";
-import { HexGeometry } from "../../graphics/utils/HexGeometry";
 
 export class UnitRenderSystem {
     /** 最近一幀提交時的單位快照（輸入層點擊命中用；只讀，唯一寫入者仍是 UnitFrameStore.build） */
@@ -100,8 +99,7 @@ export class UnitRenderSystem {
                 auraOp.th = f.groundH;
                 auraOp.unitFrame = f;
 
-                // 詠唱環（腰部高度的水平面）：懸空平面逐格繪製，前方較低的地塊不再蓋掉它，較高的前景照樣擋住；
-                // 施法者那格的前半在 drawAura 補畫（排在施法者之後）。
+                // 詠唱環（腰部高度的水平面）：登記成懸空平面，被較高的地塊與單位擋住由深度測試決定（BridgeDrape）
                 const ringR = drape && agent.hp > 0 ? UnitAuraPainter.ringRadius(agent) : 0;
                 if (ringR > 0 && drape) {
                     drape.addPlane(UnitAuraPainter.drawRings, agent, f.footX, f.sortY, ringR,
@@ -115,50 +113,10 @@ export class UnitRenderSystem {
         }
     }
 
-    public drawSilhouette(
-        ctx: CanvasRenderingContext2D,
-        frame: UnitFrame,
-        globalTime: number,
-        layout: HexLayout
-    ) {
-        const agent = frame.agent;
-        if (agent.hp <= 0 || agent.fullyDead || agent.outOfBounds) return;
-        this.drawAssembly(ctx, agent, frame.footX, frame.floorY, globalTime, false, true, layout, frame.groundH);
-    }
-
-    /**
-     * 只畫棋座（打光的玩法標示遮罩用，LightingPass.tag）：原點、墜落淡出同 drawAssembly，棋座同 UnitShadowPainter.drawBase。回傳有沒有畫（死亡、出界不畫）。
-     */
-    public drawPedestal(ctx: CanvasRenderingContext2D, frame: UnitFrame, layout: HexLayout): boolean {
-        const agent = frame.agent;
-        if (agent.hp <= 0 || agent.fullyDead || agent.outOfBounds) return false;
-        ctx.save();
-        ctx.translate(frame.footX, frame.floorY);
-        UnitRenderSystem.applyFallAlpha(ctx, agent);
-        UnitShadowPainter.drawBase(ctx, agent, 0, 0, layout);
-        ctx.restore();
-        return true;
-    }
-
-    /** drawPedestal 畫的棋座矩形（世界座標，同一個原點；UnitShadowPainter.baseRect） */
-    public pedestalRect(frame: UnitFrame, out: { x0: number; y0: number; x1: number; y1: number }) {
-        return UnitShadowPainter.baseRect(frame.footX, frame.floorY, out);
-    }
-
-    /** 墜落（縮圈塌陷）：影子、本體、核心整組淡出（drawAssembly、drawPedestal 共用）；翻滾與縮小在 UnitBodyPainter */
+    /** 墜落（縮圈塌陷）：影子、本體、核心整組淡出（drawAssembly、drawBridgePart 共用）；翻滾與縮小在 UnitBodyPainter */
     private static applyFallAlpha(ctx: CanvasRenderingContext2D, agent: Agent): void {
         const fall = agent.hp > 0 ? unitFallProgress(agent.physics.z) : 0;
         if (fall > 0) ctx.globalAlpha *= unitFallAlpha(fall);
-    }
-
-    /** 屍體的剪影（打光幾何遮罩用；同一個 UnitDeathPainter，含擊飛彈跳、淡出不透明度與下沉，原點同 drawSilhouette） */
-    public drawCorpseSilhouette(ctx: CanvasRenderingContext2D, frame: UnitFrame, globalTime: number) {
-        const agent = frame.agent;
-        if (agent.hp > 0 || agent.fullyDead || agent.outOfBounds) return;
-        ctx.save();
-        ctx.translate(frame.footX, frame.floorY);
-        UnitDeathPainter.draw(ctx, agent, 0, 0, 1.0, globalTime, true);
-        ctx.restore();
     }
 
     public drawAssembly(
@@ -232,14 +190,14 @@ export class UnitRenderSystem {
         ctx.restore();
     }
 
+    /** 詠唱的直立部分（上升光點、能量柱）；環與 AOE 地面預警走 GroundDrapeLayer（submitRenderables 登記） */
     public drawAura(
         ctx: CanvasRenderingContext2D,
         agent: Agent,
         drawX: number,
         drawY: number,
         globalTime: number,
-        layout: HexLayout,
-        frame: UnitFrame | null = null
+        layout: HexLayout
     ) {
         if (agent.hp <= 0 || agent.castingSkillIdx === -1) return;
         const skill = agent.skills[agent.castingSkillIdx];
@@ -255,24 +213,6 @@ export class UnitRenderSystem {
             UnitAuraPainter.drawUltimateChantVFX(ctx, agent, 0, surfaceY, globalTime, layout);
         } else {
             UnitAuraPainter.drawCastingVFX(ctx, agent, 0, surfaceY, globalTime, layout);
-        }
-
-        // 詠唱環在施法者那格的前半（平面中心線以下）：裁切到該格在環平面高度上的六邊形，畫在施法者之後。
-        // 其餘部分由 GroundDrapeLayer 逐格畫（submitRenderables 登記）。AOE 地面預警同樣走 GroundDrapeLayer。
-        if (frame) {
-            const ringY = -UnitAuraPainter.RING_LIFT;
-            const hx = frame.hexCenterX - frame.footX;
-            const hy = frame.hexCenterY - frame.footY + ringY;
-            ctx.save();
-            HexGeometry.traceHex(ctx, hx, hy, HEX_SIZE + GROUND_DRAPE.CLIP_EXPAND_PX, true, layout);
-            ctx.clip();
-            ctx.beginPath();
-            ctx.rect(hx - HEX_SIZE * 2, ringY, HEX_SIZE * 4, HEX_SIZE * 2);
-            ctx.clip();
-            ctx.translate(0, ringY);
-            ctx.globalCompositeOperation = GROUND_DRAPE.PLANE_BLEND;
-            UnitAuraPainter.drawRings(ctx, agent, globalTime, layout);
-            ctx.restore();
         }
 
         ctx.restore();

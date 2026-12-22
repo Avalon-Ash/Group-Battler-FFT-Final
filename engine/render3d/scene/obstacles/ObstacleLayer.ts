@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  ObstacleLayer — 障礙物的真模型（受光、投影）              ║
-// ║  職責：每幀照舊管線排好的 OBSTACLE op 擺模型；每個模型檔   ║
+// ║  職責：每幀照排好的 OBSTACLE op 擺模型；每個模型檔         ║
 // ║        一個 InstancedMesh（一次繪製）。造形與朝向依結構角色║
 // ║        挑（obstacleRole）。                                ║
 // ║  上游：RenderPipeline.worldOps（GridRenderStrategy 提交的  ║

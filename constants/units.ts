@@ -19,11 +19,6 @@ export const UNIT_STEP_BLEND = {
     FALL_END: 0.75,
 } as const;
 
-/** 前方（螢幕下方）鄰格比單位腳下高出此值以上，就視為遮擋該單位（補畫輪廓） */
-export const UNIT_OCCLUSION = {
-    MIN_STEP: 20,
-} as const;
-
 /** 職業字形刻在棋座頂面（俯視字形，烘焙時套等距壓扁）：相對棋座半徑的大小與不透明度 */
 export const CLASS_GLYPH = {
     scale: 0.55,

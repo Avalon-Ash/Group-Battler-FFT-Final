@@ -1,6 +1,4 @@
 {
-  "engine/renderers/PostProcessor.ts": 1,
-  "engine/renderers/background.ts": 2,
   "engine/renderers/grid/TerrainLoopAtlas.ts": 1,
   "engine/renderers/grid/TerrainRenderer.ts": 1,
   "engine/renderers/vfxparts/PartBakers.ts": 1

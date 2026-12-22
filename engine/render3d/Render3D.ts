@@ -8,7 +8,7 @@
 // ║  [ARCH] 只讀不寫：模擬狀態、GameRenderer 持有的表現層系統  ║
 // ║  （camera、grid、tactical…）都只讀；它們的 update 仍由     ║
 // ║  Facade 呼叫，這裡只換「畫」。                             ║
-// ║  [ARCH] 這一幀的資料（UnitFrame、RenderList）與疊層沿用    ║
+// ║  [ARCH] 這一幀的資料（UnitFrame、RenderList）與疊層來自    ║
 // ║  RenderPipeline.prepareWorld／drawOverlays，不另寫一份。   ║
 // ║  [ARCH] 座標只經 WorldSpace（RenderSpec §15）。GL 緩衝的   ║
 // ║  寬高＝主畫布的 width／height × worldScale（各自取整），   ║
@@ -30,9 +30,6 @@
 // ║  load() 與探針回報；監聽 pagehide（persisted＝false 時先停 ║
 // ║  畫再 dispose 全部 GL 資源與丟棄 context、並經             ║
 // ║  CanvasUtils.releaseAllCanvases 歸零全部 2D 畫布）。       ║
-// ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
-// ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
-// ║  painter 畫。                                              ║
 // ║  [ARCH] G1 配件與紋路跟隨地塊，在 WorldGate 一起暖機。   ║
 // ║  [ARCH] G2 全螢幕背景最先畫，隨場景過 WorldGate 暖機。   ║
 // ║  [ARCH] G3 畫家橋候選更新場景內固定點光；換地圖清空。    ║
@@ -68,6 +65,7 @@ import { BridgeFrame } from '../renderers/bridge/BridgeFrame';
 import { readHazardDirectMode, type HazardCheckStats, type HazardDirectModeKind } from '../renderers/bridge/HazardEmit';
 import type { RenderPipeline } from '../renderers/RenderPipeline';
 import { getRenderDpr, isMemoryConstrainedDevice } from '../renderers/RenderQuality';
+import { RenderStats } from '../renderers/RenderStats';
 import { GROUND_DECOR_NAME } from './scene/terrain/GroundDecor';
 import { obstacleSpriteStore } from '../renderers/grid/ObstacleSpriteStore';
 import { PART_LEDGER_OWNER, vfxPartStore } from '../renderers/vfxparts/VFXPartStore';
@@ -584,14 +582,15 @@ export class Render3D {
         // 1. 先同步 GL 緩衝與來源圖倍率（受限裝置下 VFXPartStore 照 sourceScale 烘焙，須在取零件前生效）
         this.matchMainCanvas(main, pW, pH, lW, lH, dpr);
 
-        // 2. 這一幀的資料（和舊管線同一段）
+        // 2. 這一幀的資料
+        RenderStats.begin('world');
         renderer.camera.sync(camera);
         pipeline.prepareWorld(engine, camera, highlight, hoveredHex, battleTime, lW, lH);
 
         // 3. 3D 場景
         const center = renderer.camera.getViewCenter(this.viewCenter);
         WorldSpace.placeCamera(this.camera, center.x, center.y, renderer.camera.zoom, lW, lH);
-        // 轉場中換場是在黑幕下換的：外觀直接套用，不內插（和 Facade 餵給舊管線的是同一個轉場狀態）
+        // 轉場中換場是在黑幕下換的：外觀直接套用，不內插
         const inTransition = (engine.matchFlow?.transition ?? 'IDLE') !== 'IDLE';
         const dt = this.lastRealTime === null ? 0 : realTime - this.lastRealTime;
         this.biomeLook.update(engine.currentScene.textureType, dt, inTransition);
@@ -665,6 +664,7 @@ export class Render3D {
         this.lastInfo = this.backend.render(this.scene, this.camera);
         // 這一幀的貼圖都畫完了，才丟掉這段期間淘汰的零件圖（連同橋的貼圖）
         vfxPartStore.flushReleased();
+        RenderStats.end('world');
         if (timed) {
             const sum = this.timingSum;
             sum.frames++;
@@ -676,11 +676,11 @@ export class Render3D {
         if (this.frames === 0) this.uploads.markSteady();
         this.frames++;
 
-        // 3. 主畫布：清成透明，只畫疊層與 HUD（由瀏覽器合成在 GL 畫布上面，不當貼圖來源）
+        // 4. 主畫布：清成透明，只畫疊層與 HUD（由瀏覽器合成在 GL 畫布上面，不當貼圖來源）
         ctx.resetTransform();
         ctx.clearRect(0, 0, pW, pH);
         ctx.scale(dpr, dpr);
-        pipeline.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH, dpr, false);
+        pipeline.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH);
         pipeline.drawBlackout(ctx, pW, pH);
     }
 

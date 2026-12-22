@@ -336,36 +336,10 @@ export const VFX_FACTORY = {
     TEXTURE_SIZE: 128,
     /** 接地陰影半徑（px） */
     SHADOW_RADIUS: 40,
-    /** 森林光束半高（px） */
-    BEAM_HALF_HEIGHT: 60,
-    /** 森林光束淡入漸層位置（比例） */
-    BEAM_FADE_IN: 0.2,
-    /** 森林光束淡出漸層位置（比例） */
-    BEAM_FADE_OUT: 0.8,
-    /** 森林光束左緣（px） */
-    BEAM_LEFT: -10,
-    /** 森林光束寬度（px） */
-    BEAM_WIDTH: 20,
-    /** 森林光束高度（px） */
-    BEAM_HEIGHT: 120,
     /** 除錯方塊左上角（px） */
     DEBUG_ORIGIN: -5,
     /** 除錯方塊邊長（px） */
     DEBUG_SIZE: 10,
-    /** 霧雲畫布寬（px） */
-    FOG_WIDTH: 128,
-    /** 霧雲畫布高（px） */
-    FOG_HEIGHT: 64,
-    /** 霧雲中心水平位置（px） */
-    FOG_CENTER_X: 64,
-    /** 霧雲中心垂直位置（px） */
-    FOG_CENTER_Y: 32,
-    /** 霧雲漸層半徑（px） */
-    FOG_GRADIENT_RADIUS: 64,
-    /** 霧雲橢圓水平半徑（px） */
-    FOG_RADIUS_X: 40,
-    /** 霧雲橢圓垂直半徑（px） */
-    FOG_RADIUS_Y: 25,
     /** 地表細節不透明度（比例） */
     DETAIL_ALPHA: 0.3,
     /** 森林細節尖端高度（px） */

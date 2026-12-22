@@ -2,33 +2,19 @@
 // ║  StatusOrchestrator — 單位狀態特效渲染分發                  ║
 // ║  職責：分發六角零件版狀態層（StatusPartPainter，表在        ║
 // ║        data/vfx/status_parts.ts）與護盾球（ShieldPainter），  ║
-// ║  上游：RenderPipeline（UnitFrameStore）、                    ║
-// ║        bridge/BridgeCapture（逐單位呼叫 drawUnit，ADR 0039）。║
+// ║  上游：bridge/BridgeCapture（逐單位呼叫 drawUnit，ADR 0039）。║
 // ║  [ARCH] 座標一律讀 UnitFrame（RenderSpec §3、§4），本檔不取  ║
 // ║  地形高度。                                                  ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { ShieldPainter } from "./painters/ShieldPainter";
 import { StatusPartPainter } from "./painters/StatusPartPainter";
-import { UnitFrameStore, type UnitFrame } from "../frame/UnitFrame";
+import type { UnitFrame } from "../frame/UnitFrame";
 import { HexLayout } from "../../../types";
 import { unitFallProgress } from "../../../data/units/appearance/fallMotion";
 
 export class StatusOrchestrator {
-    public draw(
-        ctx: CanvasRenderingContext2D,
-        frames: UnitFrameStore,
-        globalTime: number,
-        layout: HexLayout = 'FLAT',
-        isTileValid?: (q: number, r: number) => boolean
-    ) {
-        const list = frames.list;
-        for (let i = 0; i < list.length; i++) {
-            this.drawUnit(ctx, list[i], globalTime, layout, isTileValid);
-        }
-    }
-
-    /** 畫單一單位的狀態零件層與護盾（draw 與畫家橋共用） */
+    /** 畫單一單位的狀態零件層與護盾 */
     public drawUnit(
         ctx: CanvasRenderingContext2D,
         frame: UnitFrame,

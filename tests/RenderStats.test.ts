@@ -71,10 +71,7 @@ describe('RenderStatsCollector', () => {
         expect(RENDER_PERF.QUERY_KEY).toBe('perf');
         expect(RENDER_PERF.EMA_ALPHA).toBeGreaterThan(0);
         expect(RENDER_PERF.EMA_ALPHA).toBeLessThan(1);
-        expect(RENDER_PERF.PHASES).toContain('background');
-        expect(RENDER_PERF.PHASES).toContain('world');
-        expect(RENDER_PERF.PHASES).toContain('post');
-        expect(RENDER_PERF.PHASES).toContain('overlay+hud');
+        expect(RENDER_PERF.PHASES).toEqual(['world', 'overlay+hud']);
     });
 
     it('tracks frame intervals, sliding average FPS, 1% low, and max1s', () => {
@@ -83,24 +80,24 @@ describe('RenderStatsCollector', () => {
         vi.spyOn(performance, 'now').mockImplementation(() => mockTime);
 
         // Frame 1
-        stats.begin('background');
+        stats.begin(RENDER_PERF.PHASES[0]);
         mockTime += 8.33;
-        stats.end('background');
+        stats.end(RENDER_PERF.PHASES[0]);
 
         // Frame 2 (8.33ms later)
         mockTime = 1008.33;
-        stats.begin('background');
+        stats.begin(RENDER_PERF.PHASES[0]);
         mockTime += 8.33;
-        stats.end('background');
+        stats.end(RENDER_PERF.PHASES[0]);
 
         expect(stats.getFps()).toBeGreaterThan(110);
         expect(stats.getFrameTotalMs()).toBeCloseTo(8.33, 1);
 
         // Add a long frame spike
         mockTime = 1050;
-        stats.begin('background');
+        stats.begin(RENDER_PERF.PHASES[0]);
         mockTime += 8.33;
-        stats.end('background');
+        stats.end(RENDER_PERF.PHASES[0]);
 
         const hud = stats.getHudStats();
         expect(hud.max1sMs).toBeGreaterThanOrEqual(30);

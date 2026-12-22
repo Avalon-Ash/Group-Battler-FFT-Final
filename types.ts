@@ -532,15 +532,9 @@ export * from './types/Play';
 export interface SceneTheme {
     id: string;
     name: string;
-    background: string; 
-    horizon: string;    
-    fogColor: string;   
     textureType: 'VOID' | 'FOREST' | 'ICE' | 'MAGMA' | 'DESERT';
     obstacleStyle: string; 
-    hexStroke: string; 
     ambientType: 'NONE' | 'SNOW' | 'ASH' | 'SPORES' | 'RAIN' | 'EMBER' | 'SAND';
-    ambientColor: string;
-    bgFeature: 'NONE' | 'SKY_RIVER' | 'AURORA' | 'CANOPY' | 'HEAT_WAVE' | 'DUNES';
 }
 
 

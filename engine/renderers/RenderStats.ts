@@ -10,7 +10,6 @@
  */
 
 import { RENDER_STATS_PARAM, RENDER_PERF } from '../../constants';
-import { CtxOpCounter } from './CtxOpCounter';
 
 export interface TerrainCacheRuntimeStats {
     hits: number;
@@ -23,7 +22,6 @@ export interface PerfSpikeSnapshot {
     frameMs: number;
     phases: Record<string, number>;
     subPhases: Record<string, number>;
-    ctxOps: Record<string, number>;
     terrainCache: TerrainCacheRuntimeStats;
 }
 
@@ -75,7 +73,8 @@ export class RenderStatsCollector {
     public begin(phase: string): void {
         if (!this.enabled) return;
         const now = performance.now();
-        if (phase === 'background') {
+        // 每幀的第一段：這一次和上一次開始之間就是幀間隔
+        if (phase === RENDER_PERF.PHASES[0]) {
             this.flushSubPhases();
             if (this.lastFrameStart > 0) {
                 const dt = Math.max(RENDER_STATS_PARAM.MIN_FRAME_MS, now - this.lastFrameStart);
@@ -184,20 +183,11 @@ export class RenderStatsCollector {
         for (const [k, v] of this.subPhaseLatest.entries()) {
             subPhases[k] = +v.toFixed(2);
         }
-        const ctxOps: Record<string, number> = {};
-        if (CtxOpCounter.enabled) {
-            const totals = CtxOpCounter.getLatestCounts();
-            for (const [k, v] of Object.entries(totals)) {
-                ctxOps[k] = Math.round(v);
-            }
-        }
-
         const snapshot: PerfSpikeSnapshot = {
             timestamp: +now.toFixed(2),
             frameMs: +dt.toFixed(2),
             phases,
             subPhases,
-            ctxOps,
             terrainCache: { ...this.terrainCacheStats },
         };
 

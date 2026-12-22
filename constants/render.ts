@@ -8,13 +8,13 @@
  */
 export const RENDER_PERF = {
     QUERY_KEY: 'perf',
-    OPS_QUERY_KEY: 'perfops',
     EMA_ALPHA: 0.1,
     HISTORY_FRAMES: 60,
     HISTORY_WINDOW_MS: 2000,
     SPIKE_THRESHOLD_MS: 16.7,
     SPIKE_RING_SIZE: 64,
-    PHASES: ['background', 'world', 'post', 'overlay+hud'] as const,
+    /** 每幀依序計時的段（RenderStats）：world＝這一幀的資料到 GL 提交，overlay+hud＝主畫布的疊層。第一段開始＝一幀開始 */
+    PHASES: ['world', 'overlay+hud'] as const,
 } as const;
 
 /**
@@ -60,17 +60,11 @@ export const RENDER_QUALITY = {
     IMAGE_SMOOTHING: 'low' as ImageSmoothingQuality,
     MAX_DPR: 2,
     DEFAULT_DPR: 1,
-    /**
-     * 全畫面後處理濾鏡（轉場色差、戰鬥結束的模糊＋灰階）只在這個品質階層以下套用。
-     * 每次都要複製整張畫布再套 filter；手機模擬（CPU 4 倍）profile 佔約 4～5%，2026-10-28 改成階層 2／3 跳過，
-     * 戰鬥結束只留壓暗。
-     */
-    POST_FX_MAX_TIER: 1,
     IGNORE_FRAME_MS: 250,
     /** 降階門檻：幀間隔平均 > 14ms（約 < 70 FPS）持續 DOWN_HOLD_S 才降階；一般 100+ FPS 遊玩不得降畫質（僅應付真正的瞬間掉幀） */
     DOWN_MS: 14,
     /**
-     * 降到解析度階層（2／3，畫面變糊）的門檻：幀間隔平均 > 22ms（約 < 45 FPS）。0→1 只關色調分級，用 DOWN_MS。
+     * 降到解析度階層（2／3，畫面變糊）的門檻：幀間隔平均 > 22ms（約 < 45 FPS）。0→1 不動解析度，用 DOWN_MS。
      * 2026-10-19「放著不動越跑越糊」：以前所有階層共用 14ms，偶發重場面就把解析度降下去。
      */
     DOWN_RES_MS: 22,
@@ -149,38 +143,8 @@ export const TERRAIN_CACHE_KEY = {
     VARIANT_MASK: 15,
 } as const;
 
-/** 程序繪製參數：保留原始數值與運算次序。 */
-export const BACKGROUND_DRAW = {
-    /** 星星垂直分布頻率倍率（倍） */
-    STAR_Y_FREQUENCY: 1.5,
-    /** 星星尺寸取樣種子（整數） */
-    STAR_SIZE_SEED: 1013,
-    /** 星星透明度取樣種子（整數） */
-    STAR_ALPHA_SEED: 2017,
-    /** 星河第一段次色漸層位置（比例） */
-    RIVER_FIRST_STOP: 0.3,
-    /** 星河第二段次色漸層位置（比例） */
-    RIVER_SECOND_STOP: 0.7,
-    /** 沙塵霧主色漸層位置（比例） */
-    MIST_COLOR_STOP: 0.4,
-} as const;
-
-/** 程序繪製參數：保留原始數值與運算次序。 */
-export const POST_PROCESS = {
-    /** 色差處理啟用門檻（比例） */
-    ABERRATION_MIN: 0.01,
-    /** 色差分離啟用門檻（比例） */
-    ABERRATION_SPLIT_MIN: 0.05,
-    /** 色差分離最大水平位移（px） */
-    ABERRATION_OFFSET: 15.0,
-    /** 結束畫面最大灰階（百分比） */
-    FINISH_GRAYSCALE: 50,
-    /** 結束畫面最大壓暗不透明度（比例） */
-    FINISH_DIM_ALPHA: 0.6,
-} as const;
-
 /**
- * 提案 P2（last-mile §4，預設關，畫面選項 camClose）：開啟時觀看模式的導播縮放下限拉高，畫面約 10 格寬（3D 版才讀）。
+ * 提案 P2（last-mile §4，預設關，畫面選項 camClose）：開啟時觀看模式的導播縮放下限拉高，畫面約 10 格寬。
  * 1600×900 時 1.7 倍約 10 格寬（r14 board_p2_proposals 的拉近欄）；使用者 12-09 手機直向實測太近，退到 1.38
  * （直向約 13～14 格寬，之後再優化）。景別與切人照舊由導播決定。
  */
@@ -331,12 +295,10 @@ export const RENDER_DISPATCH_PARAM = {
     Z_FADE_DIST_PX: 800,
 } as const;
 
-/** 具名參數：保持原值與運算次序。 */
-export const RENDER_PIPELINE_PARAM = {
-    /** 第一幀之前的預設幀時間（秒） */
-    INITIAL_DT_S: 0.016,
-    /** 每幀清除畫布的底色 */
-    CLEAR_COLOR: '#020617',
+/** 轉場黑幕（RenderPipeline.drawBlackout，最上層）：OUT 時漸入、IN 時漸出的秒數，與顏色 */
+export const TRANSITION_BLACKOUT = {
+    FADE_S: 0.35,
+    COLOR: '#000000',
 } as const;
 
 /**
@@ -362,13 +324,4 @@ export const CAMERA_SHAKE_PARAM = {
     FREQ_Y: 53,
     /** Y 軸相位偏移（rad），讓兩軸不同步 */
     PHASE_Y: 1.3,
-} as const;
-
-/**
- * 遮擋剪影的裁切（engine/renderers/units/SilhouetteMask.ts，RenderSpec §13）：剪影只畫在擋住單位的東西上。
- * 地塊＝頂面六角（半徑 HEX_SIZE）往下延伸 COLUMN_DEPTH 的凸包；障礙物＝該障礙物圖的不透明像素。
- */
-export const SILHOUETTE_MASK = {
-    /** 地塊柱往下延伸的深度（px），要大於任何單位的螢幕高度 */
-    COLUMN_DEPTH: 400,
 } as const;

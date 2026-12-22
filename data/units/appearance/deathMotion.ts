@@ -17,7 +17,7 @@ const MIN_FADE_SPAN_S = 0.01;
 
 /**
  * 死亡動畫的進度（純函式，只由死亡經過時間 deathTimer 與總長 duration 導出；deathTimer 的唯一寫入者是 AgentManager）。
- * 精靈（UnitDeathPainter）與打光通道（屍體腳下的光，LightingPass）都讀這裡，不各自算。
+ * 姿勢（UnitPose）、屍體腳下的光（UnitPools）與精靈（UnitDeathPainter）都讀這裡，不各自算。
  */
 export interface DeathFade {
     /** 倒下動畫（death 影格 ÷ deathFps）的進度 0→1 */

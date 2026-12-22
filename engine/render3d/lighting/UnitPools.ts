@@ -1,14 +1,13 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  UnitPools：單位腳前的暖色光池（新渲染器）                 ║
-// ║  職責：每幀從 RenderOps 收單位，照 2D 腳前光（LIGHTING.     ║
-// ║    UNIT_LIGHT）的位置、光色、衰減算出光池，交給地形著色器   ║
+// ║  UnitPools：單位腳前的暖色光池                             ║
+// ║  職責：每幀從 RenderOps 收單位，照 LIGHTING.UNIT_LIGHT 的   ║
+// ║    位置、光色、衰減算出光池，交給地形著色器                 ║
 // ║    在真正的地面位置上加光（高低差會照著地面走）。           ║
 // ║  上游：RenderOpsView（UNIT／CORPSE 的 unitFrame）、         ║
 // ║    LIGHTING.UNIT_LIGHT、R3D_UNIT_POOLS、WorldSpace。        ║
-// ║  [ARCH] 衰減公式和 2D 的 lightFrag（engine/renderers/       ║
-// ║    lighting/shaders.ts）同一條；刪 2D 時收成一份。          ║
-// ║  [ARCH] 只打在地形上：單位身上的亮度由單位材質負責（2D 的   ║
-// ║    ON_UNIT 也只留一點），不多一次繪製（寫在地形材質裡）。   ║
+// ║  [ARCH] 衰減公式只有 poolLightGlsl 一份，FxPools 共用。     ║
+// ║  [ARCH] 只打在地形上：單位身上的亮度由單位材質負責，        ║
+// ║    不多一次繪製（寫在地形材質裡）。                         ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Vector3 } from 'three';
@@ -23,7 +22,7 @@ export const UNIT_POOL_STRIDE = 4;
 
 /**
  * 地形著色器裡的光池函式（片段著色器；P＝場景位置，N＝表面法線，回傳要乘上底色的光）。
- * 單位光池與特效光池（FxPools）共用這一條衰減式（同 2D 的 lightFrag）：
+ * 單位光池與特效光池（FxPools）共用這一條衰減式：
  * fixedLift＝false 時光的高度是真實位置（場景 Y 經 HeightScale 換回地面長度）；
  * fixedLift＝true 時 Pos.y 是名目離地高度（地面長度），光永遠在受光點上方這麼高。
  */
@@ -39,7 +38,7 @@ vec3 ${fn}(vec3 P, vec3 N) {
     for (int i = 0; i < ${max}; i++) {
         if (i >= ${prefix}Count) break;
         vec3 d = ${prefix}Pos[i].xyz - P;
-        // 2D 的光空間：高度和地面同一種像素（場景的 Y 多除了 cos 仰角，換回去）
+        // 光空間：高度和地面同一種像素（場景的 Y 多除了 cos 仰角，換回去）
         ${fixedLift ? `d.y = ${prefix}Pos[i].y;` : `d.y *= ${prefix}HeightScale;`}
         float dist2 = dot(d, d), r2 = ${prefix}Pos[i].w * ${prefix}Pos[i].w;
         float fall = max(0.0, 1.0 - dist2 / r2);
@@ -89,7 +88,7 @@ vec3 r3dUnitPoolsCapped(vec3 P, vec3 N) {
 }
 `;
 
-/** 從腳底換到 2D 光源位置：往上 HEIGHT＋空中高度、往鏡頭 FRONT（世界像素） */
+/** 從腳底換到光源位置：往上 HEIGHT＋空中高度、往鏡頭 FRONT（世界像素） */
 const U = LIGHTING.UNIT_LIGHT;
 
 export class UnitPools {
@@ -102,7 +101,7 @@ export class UnitPools {
     private readonly fade: DeathFade = { fall: 0, alpha: 1, sink: 0 };
     private readonly foot = new Vector3();
 
-    /** 這一幀的光池（2D 規則：活著＝1，屍體跟著死亡動畫減弱；超過 MAX 的不畫） */
+    /** 這一幀的光池（活著＝1，屍體跟著死亡動畫減弱；超過 MAX 的不畫） */
     public collect(frame: RenderOpsView): number {
         let n = 0;
         const range = WorldSpace.groundLength(U.RANGE);

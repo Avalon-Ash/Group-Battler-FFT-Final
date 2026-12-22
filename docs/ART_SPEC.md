@@ -21,7 +21,7 @@
 | 單位 | **3D 離線預渲染**：KayKit Adventurers 模型於 Blender 離線卡通渲染（256×256 四向無鏡射）→ 打包 WebP 圖集 | Blender 管線（`render_unit.py` / `pack_sprites.py`） | 依 `SpriteAtlasStore` 載入；外觀軸 `Team×Role×BodyType` |
 | 障礙物（樹、柱、岩、冰晶） | **3D 離線預渲染**：依各自生成腳本與 manifest 定義，來源涵蓋 KayKit 自然/地城、Kenney 模型與自製冰晶／黑曜柱等例外；障礙物不強制四向，以各 manifest 錨點為準 | Blender 管線（`render_obstacle.py` / `pack_obstacles.py`） | 依 `ObstacleSpriteStore` 載入；與單位同相機、同光源 |
 | 地形材質（頂面、側面） | 程序化材質烘焙：`TerrainRenderer` 預先烘焙六角稜柱 Sprite，亮度預算控管 | 主系統 | 支援 5 大主題、液面循環圖表 `LoopSheet` 與崖邊裝飾 |
-| 背景、天空、遠景、霧 | 離屏背景渲染與粒子氛圍層（`BIOME_ATMOSPHERE`） | 主系統 | 低負載離屏畫布與零件粒子 |
+| 背景、天空、遠景、霧 | 天空雲海著色器 `Backdrop3D`（`R3D_SKY`）與粒子氛圍層（`BIOME_ATMOSPHERE`） | 主系統 | 一個全螢幕三角形與零件粒子 |
 | 技能特效 | 程序化零件庫（`vfxparts`）＋資料驅動序列編排 | 主系統 | 本檔 §5～§8，全面零件化 |
 | UI 圖示／HUD | 預烘焙切片（`HUD_BAR`, `HUD_GAUGE`）與字形光暈快取（`GlowTextCache`） | 主系統 | 穩態繪製使用快取，未命中時由 `BarPainter` 等 bake 函式烘焙（仍設 `shadowBlur`）；穩態渲染路徑避免每幀 `shadowBlur` 重複呼叫 |
 

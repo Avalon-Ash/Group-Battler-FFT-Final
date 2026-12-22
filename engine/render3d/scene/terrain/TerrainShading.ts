@@ -885,7 +885,7 @@ function ratio(out: Color, num: Color, den: Color): void {
 
 /**
  * 三階色塊的平均守恆：把暗階、亮階的比例各除以「三階的面積加權平均」（R3D_PAINT 量好的面積與深邊壓暗），
- * 頂面平均亮度和沒畫色塊時一樣（亮度預算與 2.5D 對齊版的色表都取自頂面平均）。
+ * 頂面平均亮度和沒畫色塊時一樣（亮度預算取自頂面平均）。
  */
 function paintNorm(shade: Color, light: Color): void {
     const { SHADE_AREA, LIGHT_AREA, BEAD_LOSS } = R3D_PAINT;

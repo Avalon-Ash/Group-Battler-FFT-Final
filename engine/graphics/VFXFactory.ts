@@ -10,7 +10,7 @@ const CENTER = TEXTURE_SIZE / 2;
  * 程序化貼圖的型別（封閉清單）：呼叫端傳不支援的名稱會編譯失敗。
  * V5a 刪貼圖時 SMOKE／GLOW／ROCK／SHADOW_BLOB 仍有呼叫者，字串型別讓它們悄悄變成洋紅除錯方塊——這個型別就是為了擋那種回歸。
  */
-export type VFXTextureType = 'BEAM' | 'SHADOW_BLOB' | 'DEBUG';
+export type VFXTextureType = 'SHADOW_BLOB' | 'DEBUG';
 
 /** 非零件粒子用哪張貼圖：只剩 GENERIC_DEBUG＝除錯方塊（天氣 T4 已改零件） */
 export function particleTexture(_particleType: string): VFXTextureType {
@@ -23,7 +23,7 @@ class VFXTextureCache {
     public reset() { this.cache.clear(); }
 
     /**
-     * 程序化貼圖（快取）：SHADOW_BLOB（單位接地陰影）、BEAM（森林背景光束）、DEBUG（洋紅除錯方塊）。
+     * 程序化貼圖（快取）：SHADOW_BLOB（單位接地陰影）、DEBUG（洋紅除錯方塊）。
      */
     public getTexture(type: VFXTextureType, color: string): HTMLCanvasElement {
         const key = `T92_${type}_${color}`;
@@ -42,16 +42,6 @@ class VFXTextureCache {
                 grad.addColorStop(1, 'transparent');
                 ctx.fillStyle = grad;
                 ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-                break;
-            }
-            case 'BEAM': {
-                const beamGrad = ctx.createLinearGradient(0, -VFX_FACTORY.BEAM_HALF_HEIGHT, 0, VFX_FACTORY.BEAM_HALF_HEIGHT);
-                beamGrad.addColorStop(0, 'transparent');
-                beamGrad.addColorStop(VFX_FACTORY.BEAM_FADE_IN, color);
-                beamGrad.addColorStop(VFX_FACTORY.BEAM_FADE_OUT, color);
-                beamGrad.addColorStop(1, 'transparent');
-                ctx.fillStyle = beamGrad;
-                ctx.fillRect(VFX_FACTORY.BEAM_LEFT, -VFX_FACTORY.BEAM_HALF_HEIGHT, VFX_FACTORY.BEAM_WIDTH, VFX_FACTORY.BEAM_HEIGHT);
                 break;
             }
             case 'DEBUG':
@@ -104,18 +94,6 @@ class VFXTextureCache {
         ctx.closePath();
         ctx.fill();
 
-        this.cache.set(key, canvas);
-        return canvas;
-    }
-
-    public generateFogCloud(color: string): HTMLCanvasElement {
-        const key = `FOG_${color}`;
-        if (this.cache.has(key)) return this.cache.get(key)!;
-        const { canvas, ctx } = createCanvas(VFX_FACTORY.FOG_WIDTH, VFX_FACTORY.FOG_HEIGHT);
-        const grad = ctx.createRadialGradient(VFX_FACTORY.FOG_CENTER_X, VFX_FACTORY.FOG_CENTER_Y, 0, VFX_FACTORY.FOG_CENTER_X, VFX_FACTORY.FOG_CENTER_Y, VFX_FACTORY.FOG_GRADIENT_RADIUS);
-        grad.addColorStop(0, color); grad.addColorStop(1, 'transparent');
-        ctx.fillStyle = grad;
-        ctx.beginPath(); ctx.ellipse(VFX_FACTORY.FOG_CENTER_X, VFX_FACTORY.FOG_CENTER_Y, VFX_FACTORY.FOG_RADIUS_X, VFX_FACTORY.FOG_RADIUS_Y, 0, 0, Math.PI*2); ctx.fill();
         this.cache.set(key, canvas);
         return canvas;
     }
