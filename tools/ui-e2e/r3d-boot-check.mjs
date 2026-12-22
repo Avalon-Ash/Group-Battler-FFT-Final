@@ -304,6 +304,12 @@ const url = (q) => `http://localhost:${port}/${q}`;
             await c.repair(page);
             await page.locator('#r3d-failure button').click();
             if (!(await open(page))) failures.push(`${label}: RELOAD did not bring 3D back after the fault was gone`);
+            const kept = () => page.evaluate(async () => { const { R3D_FAILURE: f } = await import('/constants/displayOptions.ts'); return { mark: sessionStorage.getItem(f.SESSION_KEY), stableMs: f.STABLE_MS }; });
+            const { mark, stableMs } = await kept();
+            await page.waitForTimeout(stableMs + 1000);
+            const settled = (await kept()).mark;
+            console.log(`[boot-check] ${label}: retry mark ${mark} right after reopening, ${settled} once stable`);
+            if (mark === null || settled !== null) failures.push(`${label}: the retry mark must stay until 3D has been up for ${stableMs} ms, then go (${mark} -> ${settled})`);
         }
         await ctx.close();
     }
