@@ -29,7 +29,8 @@ MATERIALS = {
 }
 
 
-BROW = 0.011            # half the height of the thickest brow, in image heights
+HEAD = 'hair', 'skin'
+BROW, INK = 0.005, 0.011        # half the height of a brow, width of the line around a face; in image heights
 
 
 def read_view(src, name, view):
@@ -42,22 +43,28 @@ def read_view(src, name, view):
     best, names, top = far.argmin(-1), list(MATERIALS), image.max(-1)
     warm = (image[..., 0] - image[..., 2]) / np.maximum(top, 1e-6)
     best[(best == names.index('metal')) & (top > 0.7) & (warm > 0.14) & (warm < 0.42)] = names.index('cloth')      # cream trim, too pale for gold
-    hair, skin, r = names.index('hair'), names.index('skin'), round(BROW * image.shape[0])
+    hair, skin = names.index('hair'), names.index('skin')
+    r = round(BROW * image.shape[0])
     around = box((box((best == skin)[..., None].astype(float), r) > 1e-6).astype(float), r)[..., 0] > 1 - 1e-6
     best[(best == hair) & around] = skin                               # brows are mapped as hair, but sit on the face
     face = best == skin
     if face.any():
         tone = np.median(image[face], axis=0)
-        inside = box(face[..., None].astype(float), r)[..., 0] > 1 - 1e-6
+        inside = box(face[..., None].astype(float), round(INK * image.shape[0]))[..., 0] > 1 - 1e-6
         off = np.abs(image - tone).sum(-1)
         image[face & ~inside & (off > 0.2)] = tone                     # the ink line around jaw and ears
-        if view in ('left', 'right'):                                  # the profile's eye belongs to the front painting
-            y, x = np.indices(face.shape)
-            rows = np.flatnonzero((image.min(-1) < 0.93).any(1))
-            head = face & (y < rows[0] + 0.36 * (rows[-1] - rows[0]))
-            if head.any():
+        y, x = np.indices(face.shape)
+        rows = np.flatnonzero((image.min(-1) < 0.93).any(1))
+        head = face & (y < rows[0] + 0.36 * (rows[-1] - rows[0]))
+        if head.any() and view != 'back':
+            brow, neck = np.percentile(y[head], (1, 99))
+            down = (y - brow) / (neck - brow)
+            if view == 'front':
+                drawn = down < 0.87                                    # all but the line under the chin
+            else:                                                      # the profile's eye belongs to the front painting
                 nose, nape = np.percentile(x[head], (1, 99) if view == 'left' else (99, 1))
-                image[head & (off > 0.12) & ((x - nose) / (nape - nose) < 0.6)] = tone
+                drawn = ((x - nose) / (nape - nose) > 0.6) & (down < 0.72)
+            image[head & (off > 0.12) & ~drawn] = tone
     kind = np.eye(len(MATERIALS) + 1)[best][..., :-1]
     return np.concatenate([image, kind], -1)
 
@@ -147,7 +154,7 @@ class Camera:
         self.z = z
 
     def sample(self, p, n):
-        """Colour and trust (0..1) for points p with normals n."""
+        """Colour, materials, hair and skin colour (see prepare) and trust (0..1) for points p with normals n."""
         x, y, d = self.project(p)
         c = self.cell
         hh, ww = self.z.shape
@@ -163,6 +170,11 @@ class Camera:
         return col[:, :-1], trust * (col[:, -1] > 0.9)
 
     def prepare(self, texel):
-        """Soften to the atlas' density; alpha says how much of the neighbourhood is figure, not paper."""
+        """Soften to the atlas' density. After the materials come the hair and the skin alone, each spread over the rest,
+        and last how much of the neighbourhood is figure, not paper."""
         ink = (self.image[..., :3].min(-1) < 0.93).astype(float)
-        self.soft = box(np.concatenate([self.image, ink[..., None]], -1), max(1, round(self.k / texel / 2.5)))
+        alone = []
+        for m in HEAD:
+            own = (box(self.image[..., 3 + list(MATERIALS).index(m), None], 3)[..., 0] > 0.99).astype(float)
+            alone.append(fill(self.image[..., :3], own))
+        self.soft = box(np.concatenate([self.image, *alone, ink[..., None]], -1), max(1, round(self.k / texel / 2.5)))

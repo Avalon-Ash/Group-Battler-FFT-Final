@@ -133,7 +133,7 @@ def off_arm(v, mk):
 
 
 def tidy(w, v, mk):
-    """What heat cannot know: the head is one solid piece down to the chin, an arm never pulls the skirt."""
+    """What heat cannot know: the head is one solid piece down to the chin, an arm never pulls the skirt or the collar."""
     c = {b: i for i, b in enumerate(BONES)}
     head = smooth_step(w[:, c['head']], 0.35, 0.65)
     head = np.maximum(head, smooth_step(v[:, 2], mk['chin'] - 0.02, mk['chin'] + 0.05) * (np.abs(v[:, 0]) < mk['head_half']))
@@ -147,6 +147,10 @@ def tidy(w, v, mk):
     arm = (out[:, reach].sum(1) > out[:, lower].sum(1)) & (off_arm(v, mk) < ARM_REACH)
     out[np.ix_(~arm, reach)] = 0
     out[np.ix_(arm, lower)] = 0
+    pull = smooth_step(np.abs(v[:, 0]), 0.5 * mk['shoulder'][0], 0.95 * mk['shoulder'][0])       # a lifted arm leaves the collar alone
+    for b in (c['upperarm.l'], c['upperarm.r']):
+        out[:, c['chest']] += out[:, b] * (1 - pull)
+        out[:, b] *= pull
     order = np.argsort(out, axis=1)
     np.put_along_axis(out, order[:, :-4], 0, axis=1)       # glTF carries four bones per vertex
     out[out < 0.01] = 0

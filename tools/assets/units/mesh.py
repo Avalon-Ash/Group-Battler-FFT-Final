@@ -86,6 +86,9 @@ def components(t, n):
         root = new
 
 
+HEM = 4                 # triangles of the 60000-triangle shell
+
+
 def outside(v, t):
     """Faces somebody could ever see. Generated clothes are thick shells with a whole inner skin; it would eat half the texture."""
     tree = BVHTree.FromPolygons(v.tolist(), t.tolist())
@@ -97,11 +100,10 @@ def outside(v, t):
     for d in rays:
         for f in np.nonzero(~seen & (n @ d > 0.05))[0]:
             seen[f] = tree.ray_cast(centre[f] + n[f] * 0.002, d)[0] is None
-    # close the pinholes: a face with two kept neighbours stays
+    # and a hem around them: a raised arm or a turned head shows a little of what was tucked in
     pair = neighbours(t)
-    for _ in range(2):
-        votes = np.bincount(np.r_[pair[seen[pair[:, 1]], 0], pair[seen[pair[:, 0]], 1]], minlength=len(t))
-        seen |= votes >= 2
+    for _ in range(HEM):
+        seen = np.bincount(np.r_[pair[seen[pair[:, 1]], 0], pair[seen[pair[:, 0]], 1], np.flatnonzero(seen)], minlength=len(t)) > 0
     return seen
 
 
