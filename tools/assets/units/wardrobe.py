@@ -2,7 +2,8 @@
 
 Judged against Final Fantasy Tactics battle sprites (docs/plans/unit-remodel.md); the costumes themselves are our own.
 Everything is drawn on the design mannequin (fit.py): feet 0, chin 1.455, crown 2.165. fit() applies the real proportions.
-Four or five big colour blocks per unit, neighbours far apart in value; nothing smaller than 0.05 (one pixel on a phone).
+Big colour blocks first, neighbours far apart in value; then belts, buckles, pouches, plates and cuffs as real shapes, because
+the image model that paints the final texture (turnaround.py) stays inside our silhouettes.
 """
 import math
 
@@ -76,13 +77,14 @@ def torso(paint, f):
     return lathe('torso', rows, paint, torso_w, cols=20, n=2.3)
 
 
-def plate_legs(leg, knee, boot, thick=1.0):
+def plate_legs(leg, knee, boot, thick=1.0, cuff=None, sole=None):
     x = HIP_X
-    thigh = lathe('thigh', [(KNEE_Z - 0.02, 0.080, 0.085, 0, x), (KNEE_Z + 0.10, 0.100, 0.105, 0, x), (KNEE_Z + 0.24, 0.118, 0.122, 0, x), (HIP_JOINT_Z + 0.05, 0.118, 0.125, 0, x)], leg, leg_w, cols=12)
+    thigh = lathe('thigh', [(KNEE_Z - 0.02, 0.080, 0.085, 0, x), (KNEE_Z + 0.10, 0.100, 0.105, 0, x), (KNEE_Z + 0.24, 0.100, 0.105, 0, x), (HIP_JOINT_Z + 0.02, 0.060, 0.070, 0, x * 0.8)], leg, leg_w, cols=12)
     cop = lathe('knee', [(KNEE_Z - 0.085, 0.070, 0.075, 0, x), (KNEE_Z - 0.05, 0.108, 0.122, -0.012, x), (KNEE_Z + 0.01, 0.118, 0.142, -0.018, x), (KNEE_Z + 0.06, 0.110, 0.120, -0.012, x), (KNEE_Z + 0.085, 0.085, 0.090, 0, x)],
                 knee, blend({'lowerleg.l': 0.6, 'upperleg.l': 0.4}), cols=12, texel=0.9)
-    greave = lathe('greave', [(0.085, 0.092, 0.100, 0.0, x), (0.14, 0.078, 0.088, 0.0, x), (0.22, 0.098, 0.108, 0.012, x), (KNEE_Z - 0.06, 0.108, 0.115, 0.006, x), (KNEE_Z - 0.03, 0.118, 0.128, 0.0, x)], boot, leg_w, cols=12)
-    legs = [thigh, cop, greave, shoe(boot)]
+    greave = lathe('greave', [(0.075, 0.112, 0.120, 0.0, x), (0.110, 0.106, 0.114, 0.0, x), (0.112, 0.084, 0.092, 0.0, x), (0.20, 0.100, 0.112, 0.008, x), (KNEE_Z - 0.09, 0.112, 0.122, 0.004, x), (KNEE_Z - 0.03, 0.146, 0.160, -0.008, x), (KNEE_Z - 0.028, 0.110, 0.120, 0.0, x)],
+                   cuff or boot, leg_w, cols=14)
+    legs = [thigh, cop, greave] + shoe(boot, sole)
     for p in legs:
         p.p[..., 0] = x + (p.p[..., 0] - x) * thick
         p.p[..., 1] *= thick
@@ -90,13 +92,20 @@ def plate_legs(leg, knee, boot, thick=1.0):
     return legs
 
 
-def shoe(paint, long=0.0):
+def shoe(paint, sole=None):
+    """Plated boot: three overlapping lames over the instep, a round toe cap and a dark welt."""
     x = HIP_X
-    path = [(x, 0.135, 0.050), (x, 0.115, 0.060), (x, 0.03, 0.085), (x, -0.07, 0.070), (x + 0.004, -0.16, 0.050), (x + 0.004, -0.225 - long, 0.034), (x + 0.004, -0.245 - long, 0.030)]
-    radii = [(0.002, 0.002), (0.066, 0.055), (0.084, 0.085), (0.086, 0.070), (0.078, 0.052), (0.045, 0.034), (0.002, 0.002)]
-    s = tube('shoe', path, radii, paint, foot_w, cols=10, n=2.4)
-    s.p[..., 2] = np.maximum(s.p[..., 2], 0.004)
-    return s
+    #        y      side   height of the crown
+    body = [(0.098, 0.030, 0.0), (0.092, 0.050, 0.075), (0.080, 0.080, 0.130), (0.010, 0.092, 0.170), (-0.050, 0.096, 0.158), (-0.052, 0.090, 0.140), (-0.105, 0.094, 0.126), (-0.107, 0.088, 0.110),
+            (-0.160, 0.086, 0.092), (-0.200, 0.062, 0.066), (-0.216, 0.036, 0.034), (-0.219, 0.030, 0.0)]
+    u = np.linspace(0, 1, 11)
+    a = (u - 0.5) * math.pi * 1.06
+    pts = np.array([np.stack([x + w * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** 0.75, np.full_like(a, y), np.maximum(h * np.clip(np.cos(a), 0, 1) ** 0.62, 0.0) + 0.012], -1) for y, w, h in body])
+    top = Patch('shoe', pts, paint, foot_w)
+    top.flip = float(top.n[4, 5, 2]) < 0
+    top.n = top._normals()
+    welt = lathe('sole', [(0.002, 0.098, 0.150, -0.060, x), (0.034, 0.106, 0.160, -0.060, x), (0.036, 0.080, 0.130, -0.060, x)], sole or paint, foot_w, cols=14, n=2.6, texel=0.5)
+    return [top, welt]
 
 
 def plate_arm(plate, elbow, vambrace, glove, slim=1.0):
@@ -106,7 +115,13 @@ def plate_arm(plate, elbow, vambrace, glove, slim=1.0):
                [0.070 * slim, 0.100 * slim, 0.112 * slim, 0.100 * slim, 0.070 * slim], elbow, blend({'upperarm.l': 0.5, 'lowerarm.l': 0.5}), cols=10, texel=0.8)
     fore = tube('forearm', [(ELBOW_X + 0.03, 0, z), (ELBOW_X + 0.13, 0, z), (WRIST_X - 0.05, 0, z), (WRIST_X, 0, z)],
                 [0.074 * slim, 0.092 * slim, 0.086 * slim, 0.108 * slim], vambrace, arm_w, cols=10)
-    return [upper, cop, fore] + hand(glove, slim)
+    return [upper, cop, fore] + [cuff(glove, slim)] + hand(glove, slim)
+
+
+def cuff(paint, slim=1.0):
+    """Wide gauntlet cuff, open towards the elbow."""
+    z = SHOULDER_Z
+    return tube('cuff', [(WRIST_X - 0.075, 0, z), (WRIST_X - 0.080, 0, z), (WRIST_X - 0.030, 0, z), (WRIST_X + 0.015, 0, z)], [0.080 * slim, 0.122 * slim, 0.104 * slim, 0.078 * slim], paint, arm_w, cols=12)
 
 
 def hand(paint, slim=1.0):
@@ -134,6 +149,71 @@ def pauldron(paint, r=0.205, lame=None, drop=0.0):
 def belt(paint, f=False, z=0.875):
     a, b = (0.195, 0.165) if f else (0.232, 0.185)
     return lathe('belt', [(z - 0.032, a, b), (z - 0.026, a + 0.018, b + 0.018), (z + 0.026, a + 0.014, b + 0.014), (z + 0.032, a - 0.006, b - 0.006)], paint, torso_w, cols=18, n=2.2)
+
+
+def buckle(paint, sides, r=0.075, z=0.875, y=0.205):
+    """Domed plate on the belt: a hexagon for Lionheart, a downward triangle for Ashen."""
+    turn = 0.5 / sides if sides == 6 else 0.5
+    ang = (np.linspace(0, 1, sides + 1) + turn) * TAU
+    ring = lambda k, d: np.stack([np.sin(ang) * r * k, np.full_like(ang, -y - d), z + np.cos(ang) * r * k], -1)
+    p = Patch('buckle', np.array([ring(1.0, -0.02), ring(1.0, 0.012), ring(0.80, 0.030), ring(0.55, 0.018), ring(0.02, 0.034)]), paint, rigid('hips'), closed=True)
+    p.flip = float(p.n[2, :, 1].mean()) > 0
+    p.n = p._normals()
+    return p
+
+
+def pouch(paint, name, u, r=(0.252, 0.205), z=0.80, size=(0.068, 0.075, 0.044)):
+    """Belt bag with a flap that overhangs its body."""
+    ang = u * TAU
+    c, out = np.array([math.sin(ang) * r[0], math.cos(ang) * r[1]]), np.array([math.sin(ang), math.cos(ang)])
+    w, h, d = size
+    p = lathe(name, [(-h, w * 0.80, d * 0.8), (-h * 0.8, w * 0.96, d), (0.0, w * 0.92, d * 0.95), (0.004, w * 1.10, d * 1.22), (h * 0.62, w * 1.06, d * 1.05), (h * 0.8, w * 0.8, d * 0.5)], paint, rigid('hips'), cols=12, n=3.6, texel=0.9)
+    q = p.p.copy()
+    p.p[..., 0] = c[0] + q[..., 0] * out[1] + q[..., 1] * out[0]
+    p.p[..., 1] = c[1] - q[..., 0] * out[0] + q[..., 1] * out[1]
+    p.p[..., 2] = z + q[..., 2]
+    p.flip = float((p.n * (p.p - p.p.mean((0, 1)))).sum()) < 0
+    p.n = p._normals()
+    if float((p.n * (p.p - p.p.mean((0, 1)))).sum()) < 0:
+        p.flip = not p.flip
+        p.n = p._normals()
+    return p
+
+
+def scabbard(leather_, tip):
+    """Hangs from the left hip, slanting back past the skirt."""
+    w = skirt_w(0.25)
+    a, b = np.array([0.315, -0.10, 0.90]), np.array([0.470, 0.36, 0.40])
+    at = lambda t: tuple(a + (b - a) * t)
+    body = tube('scabbard', [at(t) for t in (0.0, 0.002, 0.12, 0.122, 0.8)], [(0.030, 0.050), (0.040, 0.062), (0.040, 0.062), (0.030, 0.050), (0.026, 0.042)], leather_, w, cols=8, texel=0.8)
+    end = tube('chape', [at(t) for t in (0.76, 0.762, 0.95, 1.0)], [(0.026, 0.040), (0.036, 0.054), (0.026, 0.038), (0.002, 0.002)], tip, w, cols=8, texel=0.8)
+    return [body, end]
+
+
+def tasset(paint, x=0.235, name='tasset'):
+    """Hip plate over the skirt: three lames, the lowest one pointed."""
+    def fn(u, v):
+        s, t = u * 2 - 1, 1 - v
+        step = np.floor(np.clip(t * 3, 0, 2.999))
+        ang = 0.25 * TAU + s * 0.115 * TAU * (1 + 0.10 * t)
+        r = 0.262 + 0.115 * t + 0.012 * (t * 3 - step)
+        return np.sin(ang) * r, np.cos(ang) * r * 0.86 - 0.05, 0.885 - 0.30 * t - 0.055 * (1 - np.abs(s)) * t
+    return sheet(name, fn, paint, skirt_w(0.5), 9, 8, flip=True, texel=0.9)
+
+
+def baldric(paint, r=(0.312, 0.262)):
+    """Strap from the right shoulder to the left hip and round the back."""
+    u = np.linspace(0, 1, 25)
+    ang = u * TAU
+    x, y = np.sin(ang) * r[0], np.cos(ang) * r[1]
+    z = 1.10 - 0.17 * np.sin(ang)
+    lift = np.array([0.036, -0.036])[:, None]
+    k = np.interp(z, [0.9, 1.0, 1.15, 1.27], [0.84, 0.92, 1.0, 0.98])
+    pts = np.stack([np.broadcast_to(x * k, (2, 25)), np.broadcast_to(y * k, (2, 25)), z + lift], -1)
+    p = Patch('baldric', pts, paint, torso_w, closed=True, two_sided=True)
+    p.flip = float((p.n[..., :2] * p.p[..., :2]).sum()) < 0
+    p.n = p._normals()
+    return p
 
 
 def panel(name, front, top, bottom, w0, w1, y0, y1, paint, wave=0.018, rows=8, cols=6, curve=0.05, grip=0.55, jag=None, folds=2.0, x0=0.0):
@@ -285,6 +365,9 @@ class Team:
     def gilt(self):
         return P.metal(self.gold, self.gold_dark)
 
+    def dark(self):
+        return P.leather(P.LEATHER, P.LEATHER_DARK, edge=False)
+
     def hide(self, **k):
         return P.leather(self.tan, self.tan_dark, edge=False, **k)
 
@@ -413,15 +496,16 @@ def tank(t, f):
     colour, hair = tank_hair(t, f)
     k = 0.92 if f else 1.08
     rim = dict(trim=t.gold if t.blue else t.pale, trim_w=0.036)
-    legs = plate_legs(t.dim(), t.plate(), t.plate(trim_bottom=False, **rim), 0.98 if f else 1.12)
+    legs = plate_legs(t.dim(), t.plate(), t.plate(), 0.98 if f else 1.10, cuff=t.plate(trim_bottom=False, **rim), sole=t.dark())
     arms = plate_arm(t.dim(), t.plate(), t.plate(trim_bottom=False, **rim), t.hide(), 0.95 if f else 1.1)
     out = both([p for p in legs if p.name != 'knee'] + [p for p in arms if p.name != 'elbow'])
-    out += [torso(t.plate(trim_top=False, trim_bottom=False), f), belt(t.hide(buckle=t.gold), f)]
+    out += [torso(t.plate(trim_top=False, trim_bottom=False), f), belt(t.hide(), f), buckle(t.gilt() if t.blue else P.metal(t.pale, t.pale_dark), 6 if t.blue else 3),
+            pouch(t.dark(), 'pouch', 0.665), pouch(t.dark(), 'pouchback', 0.90)] + both([tasset(t.plate(trim_top=False, **rim))]) + scabbard(t.dark(), t.gilt() if t.blue else t.plate())
     chest = [(0.89, 0.190 if f else 0.225, 0.172), (1.02, 0.235 * k, 0.182), (1.14, 0.280 * k, 0.210, -0.02 if f else 0), (1.24, 0.282 * k, 0.204, -0.02 if f else 0), (1.335, 0.200 * k, 0.165)]
     out += [head(P.face(hair=rgb(H.COLOURS[colour][0]), female=f, eye=rgb('#2c4f9c') if t.blue else rgb('#8a1f1a'), tone=rgb('#f3c8a2') if t.blue else rgb('#e8bfa4')))] + hair
     if t.blue:
         side = dict(trim=t.pale, trim_w=0.036, sides=True)
-        out += both(pauldron(t.plate(trim_bottom=False, **rim), 0.215 if f else 0.245))
+        out += both(pauldron(t.plate(trim_bottom=False, **rim), 0.215 if f else 0.240, lame=t.plate(trim_bottom=False, **rim)))
         out += [lathe('tabard', chest, t.cloth(folds=2, fold=0.2, **side), torso_w, cols=12, n=2.3, u0=0.37, u1=0.63), mane(t),
                 skirt('coat', 0.87, 0.42, 0.215, 0.175, 0.390, 0.335, t.cloth(folds=8, fold=0.7, trim=t.pale, trim_w=0.036), folds=8, wave=0.014),
                 cape(t.cloth(folds=4, fold=0.6, **side), top=1.34, bottom=0.32, w0=0.22, w1=0.42, y1=0.50)]
@@ -432,6 +516,7 @@ def tank(t, f):
             p.share = None                             # its left twin is not worn
         out += small + broken_pauldron(t)
         out += [lathe('tabard', chest, t.cloth(folds=2, fold=0.2), torso_w, cols=12, n=2.3, u0=0.36, u1=0.64),
+                baldric(t.hide()),
                 lathe('scarf', [(1.27, 0.24, 0.19, -0.01), (1.30, 0.275, 0.225, -0.01), (1.37, 0.27, 0.22, -0.01), (1.42, 0.20, 0.17, 0)], t.cloth(folds=5, fold=0.7), rigid('chest'), cols=16),
                 skirt('coat', 0.87, 0.36, 0.215, 0.175, 0.400, 0.345, t.cloth(folds=8, fold=0.7, hem=rgb('#3a0d12')), cols=32, folds=8, wave=0.014, jag=torn(5, 0.42, 9)),
                 cape(t.cloth(folds=4, fold=0.6, hem=rgb('#3a0d12')), top=1.36, bottom=0.24, w0=0.20, w1=0.42, y1=0.50, jag=torn(11, 0.40, 5))]

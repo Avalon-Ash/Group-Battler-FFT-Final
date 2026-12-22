@@ -24,6 +24,7 @@ from fit import fit  # noqa: E402
 from role_cfg import ROLE_CFG  # noqa: E402
 
 ATLAS = 512            # one texture per unit; total memory stays what it was
+SHEETS = os.environ.get('UNIT_SHEETS') or os.path.join(HERE, '..', '..', '..', 'art-source', 'units')     # painted by project.py's rules
 GUTTER = 2             # texels repeated around each island
 AO_STEP = 2            # one occlusion probe per 2 x 2 texels
 AO_RAYS = 40
@@ -120,7 +121,7 @@ def triangles_of(patch, start):
     return faces
 
 
-def assemble(patches, stem, out_dir):
+def assemble(patches, stem, out_dir, painted=None):
     islands, density = layout(patches)
     verts, faces = [], []
     starts = {}
@@ -142,6 +143,8 @@ def assemble(patches, stem, out_dir):
         ao = occlusion(bvh, probe.at, probe.n, p.two_sided)
         c = kit.Ctx(p, w, h, np.clip(resize(ao, w, h), 0, 1))
         col = p.paint(c)
+        if painted:
+            col = painted.over(p, c, col)
         tile = np.concatenate([np.clip(col, 0, 1), np.clip(c.alpha, 0, 1)[..., None]], axis=-1)
         padded = np.pad(tile, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode='edge')
         atlas[y - GUTTER:y + h + GUTTER, x - GUTTER:x + w + GUTTER] = padded
@@ -204,7 +207,12 @@ def build(characters_dir, out_dir, team, role, body):
     names = [p.name for p in patches]
     if len(set(names)) != len(names):
         raise ValueError(f'duplicate patch names: {sorted({n for n in names if names.count(n) > 1})}')
-    obj, stats = assemble(patches, stem, out_dir)
+    sheet = os.path.join(SHEETS, stem[5:] + '.png')
+    painted = None
+    if os.path.exists(sheet):
+        import project
+        painted = project.Projection(rig, patches, sheet)
+    obj, stats = assemble(patches, stem, out_dir, painted)
     obj.parent = rig
     obj.modifiers.new('Armature', 'ARMATURE').object = rig
     bpy.ops.export_scene.gltf(filepath=os.path.join(out_dir, stem + '.glb'), export_format='GLB', export_yup=True,

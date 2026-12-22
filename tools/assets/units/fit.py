@@ -1,7 +1,7 @@
 """From design space to the rig's proportions.
 
 wardrobe.py draws every costume on one straight mannequin (the constants below). fit() moves the finished patches onto
-the real joints and applies the exaggeration: big head, hands, boots and weapons, narrow trunk. Paint and weights keep
+the real joints and applies the exaggeration: big hands, boots and weapons, narrow trunk, tall narrow head. Paint and weights keep
 reading design space (Patch.src), so a change of proportion never touches a costume.
 """
 import numpy as np
@@ -14,8 +14,8 @@ HIP_X = 0.171
 WRIST_X = 0.713 * ARM
 
 CHIN, CROWN = 1.455, 2.165        # design heights of the head
-HEAD_BOTTOM, HEAD_TOP = 1.345, 2.2
-HEAD_WIDE, HEAD_DEEP = 1.30, 1.22
+HEAD_BOTTOM, HEAD_TOP = 1.40, 2.2
+HEAD_WIDE, HEAD_DEEP = 0.95, 0.92
 TRUNK_WIDE, HAND, BOOT, WEAPON = 0.95, 1.38, 1.24, 1.16
 
 # design height -> rig height, for everything that hangs on hips, spine and chest
