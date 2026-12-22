@@ -8,8 +8,8 @@ from kit import TAU, finish, lay, mix, noise, rgb, smooth
 HERE = os.path.dirname(os.path.abspath(__file__))
 _images = {}
 
-STEEL = rgb('#aeb9c6')
-STEEL_DARK = rgb('#5f6a7a')
+STEEL = rgb('#c9d3dd')
+STEEL_DARK = rgb('#7c8a9e')
 GOLD = rgb('#e2ad43')
 GOLD_DARK = rgb('#8a5a1c')
 IRON = rgb('#6f6872')
@@ -54,7 +54,7 @@ def stamp(c, a, b, name, half):
     return out / 9
 
 
-def metal(base=STEEL, dark=STEEL_DARK, trim=None, lames=0, trim_top=True, trim_bottom=True, trim_w=0.022, rivets=0, scratches=0.0, seed=0, shine=1.0):
+def metal(base=STEEL, dark=STEEL_DARK, trim=None, lames=0, trim_top=True, trim_bottom=True, trim_w=0.022, rivets=0, scratches=0.0, seed=0, shine=0.4):
     """Plate: broad brushed reflections, dark seams between lames, bright rolled edges, optional trim bands."""
     def paint(c):
         s = noise(np.stack([c.u * 7, c.v * 1.2, c.u * 0], -1), 1.0, seed + 3)
@@ -205,7 +205,7 @@ def skin(base=rgb('#f1c39c'), dark=rgb('#b9734f')):
     return paint
 
 
-def face(tone=rgb('#f3c8a2'), eye=rgb('#2c4f9c'), hair=rgb('#6a3d22'), female=False, eye_z=1.735, eye_x=0.118):
+def face(tone=rgb('#f3c8a2'), eye=rgb('#2c4f9c'), hair=rgb('#6a3d22'), female=False, eye_z=1.700, eye_x=0.118):
     """Front of the head: tall dark eyes, light whites, brows in the hair colour, warm cheeks."""
     def paint(c):
         x, z, front = c.p[..., 0], c.p[..., 2], smooth(0.0, 0.12, -c.p[..., 1])
@@ -216,13 +216,13 @@ def face(tone=rgb('#f3c8a2'), eye=rgb('#2c4f9c'), hair=rgb('#6a3d22'), female=Fa
         # eye white, iris, pupil, glint, upper lash
         def disc(cx, cz, rx, rz, e=0.18):
             return (1 - smooth(1 - e, 1 + e, np.hypot((ax - cx) / rx, (z - cz) / rz))) * front
-        col = lay(col, rgb('#fbf6ee'), disc(eye_x, eye_z, 0.052, 0.072))
-        col = lay(col, eye, disc(eye_x - 0.006, eye_z - 0.004, 0.038, 0.066))
-        col = lay(col, rgb('#1a1420'), disc(eye_x - 0.006, eye_z + 0.008, 0.026, 0.046))
+        col = lay(col, rgb('#fbf6ee'), disc(eye_x + 0.010, eye_z, 0.052, 0.088))
+        col = lay(col, eye, disc(eye_x - 0.008, eye_z - 0.004, 0.036, 0.086))
+        col = lay(col, rgb('#1a1420'), disc(eye_x - 0.008, eye_z + 0.014, 0.028, 0.060))
         col = lay(col, rgb('#ffffff'), (1 - smooth(0.7, 1.3, np.hypot((x - np.sign(x) * eye_x - 0.012) / 0.012, (z - eye_z - 0.030) / 0.014))) * front)
-        lash = (1 - smooth(0.010, 0.020, np.abs(z - (eye_z + 0.070 - 0.9 * (ax - eye_x) ** 2 / 0.06)))) * (1 - smooth(0.048, 0.062, np.abs(ax - eye_x - (0.008 if female else 0))))
+        lash = (1 - smooth(0.010, 0.020, np.abs(z - (eye_z + 0.088 - 0.9 * (ax - eye_x) ** 2 / 0.06)))) * (1 - smooth(0.048, 0.062, np.abs(ax - eye_x - (0.008 if female else 0))))
         col = lay(col, rgb('#2a1a1a'), lash * front)
-        brow = (1 - smooth(0.009, 0.018, np.abs(z - (eye_z + 0.112 - (0.10 if not female else 0.02) * (0.17 - ax))))) * smooth(0.05, 0.07, ax) * (1 - smooth(0.17, 0.19, ax))
+        brow = (1 - smooth(0.009, 0.018, np.abs(z - (eye_z + 0.130 - (0.10 if not female else 0.02) * (0.17 - ax))))) * smooth(0.05, 0.07, ax) * (1 - smooth(0.17, 0.19, ax))
         col = lay(col, hair * 0.7, brow * front * (0.95 if not female else 0.75))
         nose = np.exp(-((x / 0.018) ** 2 + ((z - eye_z + 0.085) / 0.014) ** 2))
         col = lay(col, rgb('#c97f5b'), nose * 0.7 * front)

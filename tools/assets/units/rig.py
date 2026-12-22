@@ -1,6 +1,7 @@
 """KayKit skeleton with new proportions (offline). Same 41 bones and clips; only the rest joints move.
 
-The head is about a third of the height (it was close to half), so the costume has room to say what the unit does.
+Proportions are measured from Final Fantasy Tactics battle sprites (docs/plans/unit-remodel.md): the head with its hair
+is 36-37 % of the height and 40 % of it wide, hands and boots are oversized, the waist is narrow.
 Leg chains scale by one factor and the hips' location keys scale with them, so feet land where the clips put them.
 """
 import os
@@ -8,11 +9,11 @@ import os
 import bpy
 from mathutils import Vector
 
-SHOULDER_Z = 1.285
+SHOULDER_Z = 1.185
 ARM = 1.12          # arm chain and shoulder width
-LEG = 1.60          # hip-to-ankle chain and the clips' hip travel
+LEG = 1.50          # hip-to-ankle chain and the clips' hip travel
 ANKLE_Z = 0.145
-CHEST_Z, SPINE_Z, HEAD_Z = 1.16, 0.86, 1.42
+CHEST_Z, SPINE_Z, HEAD_Z = 1.07, 0.80, 1.31
 
 LEG_Z = 0.519 - ANKLE_Z
 HIP_JOINT_Z = ANKLE_Z + LEG_Z * LEG

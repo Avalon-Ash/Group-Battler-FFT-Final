@@ -61,6 +61,7 @@ class Patch:
         self.share = share                             # island owner (mirrored limbs)
         self.two_sided = two_sided
         self.flip = flip
+        self.src = self.p                              # design-space points; fit.py replaces p, never src
         self.n = self._normals()
 
     def _normals(self):
@@ -205,7 +206,8 @@ class Ctx:
 
         def lerp(a):
             return (a[j, i] * (1 - fx) + a[j, i + 1] * fx) * (1 - fy) + (a[j + 1, i] * (1 - fx) + a[j + 1, i + 1] * fx) * fy
-        self.p = lerp(patch.p)
+        self.at = lerp(patch.p)                                       # real place, for occlusion
+        self.p = lerp(patch.src)                                      # design space, for painting
         n = lerp(patch.n)
         self.n = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
         self.w, self.h = patch.size()

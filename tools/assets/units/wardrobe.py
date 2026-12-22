@@ -1,7 +1,8 @@
 """What each unit wears. dress(team, role, body) returns the list of kit.Patch objects of one unit.
 
-Shapes follow the faction sheets the user supplied (docs/ART_STYLE_BIBLE.md section 2); finish is judged against FFT.
-Heights are in model units: feet 0, chin about 1.46, crown 2.2 (R3D_UNIT.MODEL_HEAD_TOP). Only plumes, horns and hats go above.
+Judged against Final Fantasy Tactics battle sprites (docs/plans/unit-remodel.md); the costumes themselves are our own.
+Everything is drawn on the design mannequin (fit.py): feet 0, chin 1.455, crown 2.165. fit() applies the real proportions.
+Four or five big colour blocks per unit, neighbours far apart in value; nothing smaller than 0.05 (one pixel on a phone).
 """
 import math
 
@@ -9,9 +10,8 @@ import numpy as np
 
 import paint as P
 from kit import TAU, blade, blend, lathe, lay, mix, noise, rgb, rigid, sheet, smooth, tube, Patch
-from rig import ANKLE_Z, ARM, HIP_JOINT_Z, LEG, SHOULDER_Z
+from fit import ANKLE_Z, ARM, HIP_JOINT_Z, HIP_X, LEG, SHOULDER_Z
 
-HIP_X = 0.171
 KNEE_Z = ANKLE_Z + 0.147 * LEG
 SHOULDER_X, ELBOW_X, WRIST_X = 0.212 * ARM, 0.454 * ARM, 0.713 * ARM
 GRIP = np.array([0.883 * ARM, 0.0, SHOULDER_Z + (1.049 - 1.107) * ARM])
@@ -165,20 +165,6 @@ def skirt(name, top, bottom, a0, b0, a1, b1, paint, cols=28, rows=6, folds=7, wa
     return p
 
 
-def torn(seed, depth=0.32, teeth=9):
-    """Ragged hem profile."""
-    rng = np.random.default_rng(seed)
-    xs = np.linspace(0, 1, teeth * 2 + 1)
-    ys = np.where(np.arange(len(xs)) % 2 == 0, rng.uniform(0.35, 1.0, len(xs)), rng.uniform(0.0, 0.25, len(xs))) * depth
-    ys[-1] = ys[0]
-    return lambda u: np.interp(u, xs, ys)
-
-
-def spike(name, base, tip, r, weights, paint):
-    base, tip = np.array(base, float), np.array(tip, float)
-    return tube(name, [base, base + (tip - base) * 0.5, tip], [r, r * 0.55, 0.002], paint, weights, cols=6, texel=0.6)
-
-
 # ── heads ───────────────────────────────────────────────────────────
 HEAD_ROWS = [(1.455, 0.02, 0.02, -0.05), (1.462, 0.10, 0.09, -0.06), (1.50, 0.175, 0.17, -0.05), (1.57, 0.245, 0.245, -0.03), (1.66, 0.285, 0.285, -0.01), (1.76, 0.300, 0.300, 0), (1.87, 0.300, 0.300, 0.01),
              (1.98, 0.270, 0.275, 0.015), (2.07, 0.205, 0.215, 0.02), (2.13, 0.10, 0.11, 0.02), (2.145, 0.004, 0.004, 0.02)]
@@ -271,227 +257,132 @@ def cape(paint, top=1.37, bottom=0.34, w0=0.21, w1=0.40, y0=0.205, y1=0.44, jag=
     return sheet('cape', fn, paint, cape_w, 9, 12, flip=False, texel=0.8)
 
 
-def bulk(patches, sx, sy, names):
-    """Widen the parts called `names` about the spine."""
-    for p in patches:
-        if p.name.split('.R')[0] in names:
-            p.p[..., 0] *= sx
-            p.p[..., 1] *= sy
-            p.n = p._normals()
-    return patches
-
-
-TRUNK = ('torso', 'belt', 'tabard', 'tabardback', 'chestplate', 'gorget', 'mail', 'tasset', 'rags', 'under', 'front', 'back')
-
-
 # ── TANK ────────────────────────────────────────────────────────────
-def lion_field(gold=P.GOLD, half=0.27, field=P.ROYAL, dark=P.ROYAL_DARK, b0=0.05):
-    def paint(c):
-        a, b = (c.u - 0.5) * 2, (c.v - 0.5) * c.h
-        half_w = shield_kite(c.v)
-        x = a * half_w
-        edge = np.minimum((1 - np.abs(a)) * half_w, c.d1)
-        col = mix(dark, field, (0.35 + 0.65 * smooth(-0.5, 0.45, b) + 0.25 * (noise(c.p, 7, 3) - 0.5))[..., None])
-        col = lay(col, rgb('#6f93ee'), smooth(0.55, 0.0, np.hypot(x + 0.10, b - 0.18) / 0.32) * 0.45)
-        m = P.stamp(c, x, b - b0, 'lionheart-warrior/lion-emblem-v02.png', half)[..., 3]
-        sh = P.stamp(c, x - 0.010, b - b0 + 0.012, 'lionheart-warrior/lion-emblem-v02.png', half)[..., 3]
-        col = lay(col, dark * 0.45, sh * 0.8)
-        col = lay(col, mix(P.GOLD_DARK, gold * 1.12, smooth(-0.35, 0.3, b)[..., None]), m)
-        rim = c.under(edge, 0.052)
-        col = lay(col, dark * 0.4, c.under(edge, 0.064) * 0.9)
-        col = lay(col, gold, rim)
-        col = lay(col, np.minimum(gold * 1.3, 1), c.line(edge, 0.030, 0.007))
-        c.metal(np.maximum(rim, m * 0.8))
-        c.metal(np.full_like(c.u, 0.35))
-        return P.finish(c, col, depth=0.4, top=0.05, brush=0.06)
-    return paint
-
-
 def shield_kite(v):
     """Half width of the Lionheart kite shield."""
     return 0.012 + 0.318 * np.minimum(1, np.sin(np.clip(v / 0.72, 0, 1) * math.pi / 2) ** 0.72) * (1 - 0.05 * smooth(0.72, 1, v))
 
 
-def shield_ashen(v):
-    return 0.03 + 0.29 * np.minimum(1, (np.clip(v / 0.45, 0, 1)) ** 0.7) * (1 - 0.10 * smooth(0.75, 1, v))
+# ── palettes ────────────────────────────────────────────────────────
+# One silhouette per job, both teams; the palette says whose it is (the way FFT's generic jobs work).
+class Team:
+    def __init__(self, blue):
+        self.blue = blue
+        self.main, self.main_dark = (P.ROYAL, P.ROYAL_DARK) if blue else (P.CRIMSON, P.CRIMSON_DARK)
+        self.deep, self.deep_dark = (rgb('#2b3d78'), rgb('#18234a')) if blue else (rgb('#6b1a26'), rgb('#360b13'))
+        self.pale, self.pale_dark = (rgb('#f2ead6'), rgb('#a99f92')) if blue else (rgb('#efdcc0'), rgb('#a08672'))
+        self.steel, self.steel_dark = (rgb('#c3cedb'), rgb('#70809a')) if blue else (rgb('#8f8790'), rgb('#474049'))
+        self.gold, self.gold_dark = P.GOLD, P.GOLD_DARK
+        self.tan, self.tan_dark = rgb('#b8763a'), rgb('#69391a')
+
+    def cloth(self, **k):
+        return P.cloth(self.main, self.main_dark, **k)
+
+    def light(self, **k):
+        return P.cloth(self.pale, self.pale_dark, **k)
+
+    def dim(self, **k):
+        return P.cloth(self.deep, self.deep_dark, **k)
+
+    def plate(self, **k):
+        return P.metal(self.steel, self.steel_dark, **k)
+
+    def gilt(self):
+        return P.metal(self.gold, self.gold_dark)
+
+    def hide(self, **k):
+        return P.leather(self.tan, self.tan_dark, edge=False, **k)
 
 
-def skull_field(c):
-    a, b = (c.u - 0.5) * 2, (c.v - 0.5) * c.h
-    half_w = shield_ashen(c.v)
-    x = a * half_w
-    ax = np.abs(x)
-    edge = np.minimum((1 - np.abs(a)) * half_w, np.minimum(c.d1, c.d0 * 1.2))
-    col = mix(P.IRON_DARK * 0.8, P.CHARCOAL * 1.1, (0.3 + 0.7 * noise(c.p, 6, 2))[..., None])
-    # flames behind the skull
-    tongue = 0.23 + 0.085 * np.abs(np.sin(np.arctan2(x, b + 0.05) * 3.5)) + 0.05 * smooth(0, 0.3, b)
-    d = np.hypot(x * 1.12, b + 0.01)
-    flame = 1 - smooth(tongue - 0.02, tongue + 0.005, d)
-    col = lay(col, rgb('#d8371c'), flame)
-    col = lay(col, P.EMBER, 1 - smooth(tongue - 0.075, tongue - 0.045, d))
-    c.glow((1 - smooth(tongue - 0.075, tongue - 0.03, d)) * 0.55)
-
-    def blob(cx, cz, rx, rz, e=0.10):
-        return 1 - smooth(1 - e, 1 + e, np.hypot((ax - cx) / rx, (b - cz) / rz))
-    horn_c = np.hypot((ax - 0.105) / 1.0, (b - 0.165) / 1.0)
-    horn = c.line(horn_c, 0.085, 0.030) * ((ax > 0.09) | (b < 0.12)) * (b > 0.10)
-    cranium, jaw = blob(0, 0.055, 0.145, 0.125), blob(0, -0.085, 0.082, 0.085)
-    bone = np.maximum(np.maximum(cranium, jaw), horn)
-    col = lay(col, rgb('#1c1214'), np.maximum(blob(0, 0.055, 0.165, 0.145), np.maximum(blob(0, -0.085, 0.102, 0.105), c.line(horn_c, 0.085, 0.046) * ((ax > 0.075)) * (b > 0.085))))
-    col = lay(col, mix(rgb('#a98f6c'), rgb('#f2e6c8'), smooth(-0.14, 0.14, b)[..., None]), bone)
-    col = lay(col, rgb('#1a1012'), np.maximum(blob(0.062, 0.030, 0.046, 0.040), blob(0, -0.035, 0.020, 0.028)))
-    teeth = (np.abs(((ax * 2) / 0.036) % 1 - 0.5) > 0.36) * (np.abs(b + 0.115) < 0.035) * (ax < 0.07)
-    col = lay(col, rgb('#1a1012'), teeth)
-    out = 1 - np.clip(bone, 0, 1)
-    c.alpha = 1 - (1 - c.alpha) * out
-    rim = c.under(edge, 0.046)
-    col = lay(col, P.IRON_DARK * 0.5, c.under(edge, 0.058) * 0.9)
-    col = lay(col, mix(rgb('#8d7f6c'), P.BONE, noise(c.p, 9, 7)[..., None]), rim)
-    return P.finish(c, col, depth=0.4, top=0.05, brush=0.06)
+HAIR = {'brown': ('#a05a2c', '#4e2510', '#e39a58'), 'blond': ('#e0a043', '#8a4d17', '#ffe08c'), 'black': ('#40384a', '#1b1722', '#8d86a8'),
+        'red': ('#b8432a', '#5c170f', '#f08a5a'), 'silver': ('#cfcbd2', '#7b7488', '#ffffff')}
 
 
-def chest_emblem(name, half, colour, z0, x_gain=1.0):
-    def f(c, col):
-        m = P.stamp(c, c.p[..., 0] * x_gain, c.p[..., 2] - z0, name, half)[..., 3]
-        c.metal(m * 0.6)
-        return lay(col, colour, m)
-    return f
+def hair_of(name):
+    return tuple(rgb(h) for h in HAIR[name])
 
 
-def visor_paint(base, dark, trim, slit_z, glow=None, breaths=True):
-    plain = P.metal(base, dark, trim=trim, trim_w=0.020)
-
+# ── TANK ────────────────────────────────────────────────────────────
+def shield_field(t):
+    """Team field, one bold pale cross, steel rim: reads at eight pixels."""
     def paint(c):
-        col = plain(c)
-        x, z = c.p[..., 0], c.p[..., 2]
-        ax = np.abs(x)
-        line = slit_z + 0.10 * ax
-        s = c.line(z, line, 0.022) * (1 - smooth(0.235, 0.255, ax))
-        col = lay(col, trim, c.line(z, line, 0.038) * (1 - smooth(0.25, 0.27, ax)))
-        col = lay(col, rgb('#0c0a10'), s)
-        c.alpha = np.where(s > 0.5, 1, c.alpha)
-        if glow is not None:
-            e = s * np.exp(-((ax - 0.105) / 0.045) ** 2)
-            col = lay(col, glow, e)
-            c.glow(e)
-        if breaths:
-            f = ax / 0.042
-            b = (np.abs(f - np.round(f)) * 0.042 < 0.0085) * (np.round(f) > 0) * (np.round(f) < 5) * (np.abs(z - (slit_z - 0.155)) < 0.062 - 0.10 * ax)
-            col = lay(col, rgb('#14121a'), b)
-            c.alpha = np.where(b, 1, c.alpha)
-        return col
+        half_w = shield_kite(c.v)
+        x, z = (c.u - 0.5) * 2 * half_w, (c.v - 0.5) * c.h
+        edge = np.minimum((1 - np.abs(c.u - 0.5) * 2) * half_w, c.d1)
+        col = mix(t.main_dark, t.main, (0.45 + 0.55 * smooth(-0.45, 0.4, z))[..., None])
+        d = np.minimum(np.abs(x), np.abs(z - 0.10))
+        col = lay(col, t.main_dark * 0.5, c.under(d, 0.076))
+        col = lay(col, mix(t.pale_dark, t.pale, smooth(-0.5, 0.3, z)[..., None]), c.under(d, 0.058))
+        col = lay(col, t.main_dark * 0.45, c.under(edge, 0.078))
+        return P.finish(c, col, depth=0.4, top=0.05, brush=0.06)
     return paint
 
 
-HELM_ROWS = [(1.41, 0.265, 0.275, 0.01), (1.47, 0.235, 0.245, 0.01), (1.55, 0.272, 0.287, 0.01), (1.68, 0.312, 0.330, 0.01), (1.82, 0.328, 0.347, 0.01), (1.94, 0.318, 0.338, 0.01), (2.04, 0.278, 0.298, 0.012), (2.11, 0.205, 0.222, 0.015), (2.15, 0.110, 0.120, 0.018), (2.162, 0.003, 0.003, 0.02)]
+HELM_ROWS = [(1.52, 0.305, 0.325, 0.03), (1.60, 0.322, 0.340, 0.02), (1.74, 0.334, 0.352, 0.01), (1.86, 0.330, 0.348, 0.01), (1.96, 0.305, 0.325, 0.012), (2.05, 0.240, 0.260, 0.015), (2.11, 0.150, 0.165, 0.02), (2.145, 0.003, 0.003, 0.02)]
 
 
-def plume(base, dark, light):
-    ink = P.strands(base, dark, light, count=7, seed=3, tip=light)
-    flute = lambda u, v: 1 + 0.13 * np.sin(u * 7 * TAU + v * 5)
-    main = tube('plume', [(0, 0.04, 2.13), (0, 0.03, 2.23), (0, 0.08, 2.36), (0, 0.20, 2.45), (0, 0.35, 2.43), (0, 0.47, 2.30), (0, 0.53, 2.12), (0, 0.53, 1.94), (0, 0.48, 1.78)],
-                [0.028, 0.045, 0.085, 0.112, 0.122, 0.112, 0.090, 0.055, 0.003], ink, rigid('head'), cols=14, up=(0, -1, 0), mod=flute)
-    curl = tube('plume2', [(0.02, 0.20, 2.44), (0.07, 0.36, 2.44), (0.11, 0.52, 2.30), (0.10, 0.62, 2.12), (0.05, 0.66, 1.99)], [0.03, 0.075, 0.075, 0.048, 0.003], ink, rigid('head'), cols=8, up=(0, -1, 0), texel=0.7)
-    socket = lathe('socket', [(2.11, 0.055, 0.055, 0.035), (2.15, 0.060, 0.060, 0.035), (2.195, 0.040, 0.040, 0.035), (2.20, 0.02, 0.02, 0.035)], P.metal(P.GOLD, P.GOLD_DARK), rigid('head'), cols=8, texel=0.6)
-    return [main, curl, socket]
+def open_helm(shell, band):
+    """Close-fitting steel cap: the whole face is free, a thick band frames it."""
+    back = 0.290
+
+    def drop(u, v):
+        return 1 + 0.10 * smooth(0.25, 0.0, v) * np.exp(-((u - 0.0) / 0.16) ** 2)
+    return [lathe('helm', HELM_ROWS, shell, rigid('head'), cols=20, u0=-back, u1=back, mod=drop),
+            lathe('helmtop', [(1.93, 0.315, 0.334, 0.01), (1.96, 0.306, 0.326, 0.012), (2.05, 0.241, 0.261, 0.015), (2.11, 0.151, 0.166, 0.02), (2.146, 0.003, 0.003, 0.02)], shell, rigid('head'), cols=10, u0=back - 0.01, u1=1.01 - back),
+            tube('helmband', [(math.sin(a) * 0.342, math.cos(a) * 0.362 + 0.01, 1.945 + 0.030 * math.cos((a - math.pi) * 1.3)) for a in np.linspace(TAU * (back - 0.02), TAU * (1.02 - back), 11)], [(0.022, 0.030)] * 11, band, rigid('head'), cols=6, texel=0.6)]
 
 
-def comb(paint, front_z=1.90, h=0.030):
-    a = np.linspace(-0.98, 1.05, 11)
-    path = [(0, 0.012 + 0.352 * math.sin(t * 1.35), 1.80 + 0.366 * math.cos(t * 1.35)) for t in a]
-    return tube('comb', path, [(0.020, h)] * len(path), paint, rigid('head'), cols=6, up=(0, 0, 1), texel=0.6)
+def fringe(paint, z=1.93, seed=0, locks=6, long=0.13):
+    """Pointed locks over the brow."""
+    rng = np.random.default_rng(seed)
+    drops = rng.uniform(0.55, 1.0, locks) * long
+
+    def fn(u, v):
+        k = np.clip(u, 0, 0.9999) * locks
+        i, f = k.astype(int), k % 1
+        tip = drops[i] * (1 - np.abs(f * 2 - 1)) + 0.02
+        a = (0.29 + 0.42 * u) * TAU
+        r = 1.045 - 0.02 * v
+        return 0.308 * np.sin(a) * r, 0.318 * np.cos(a) * r, z + 0.03 - (1 - v) * tip
+    return sheet('fringe', fn, paint, rigid('head'), 2, locks * 6, flip=True, texel=1.0)
 
 
-def tank(team, f):
-    if team == 'BLUE':
-        plate = lambda **k: P.metal(P.STEEL, P.STEEL_DARK, trim=P.GOLD, **k)
-        bare = lambda **k: P.metal(P.STEEL, P.STEEL_DARK, **k)
-        gold = P.metal(P.GOLD, P.GOLD_DARK)
-        out = both(plate_legs(bare(), plate(trim_top=False), plate(trim_bottom=False), 1.0 if f else 1.16) +
-                   plate_arm(bare(lames=3), plate(), plate(trim_bottom=False), P.leather(rgb('#6b5548'), rgb('#33251f')), 0.96 if f else 1.16) +
-                   pauldron(plate(trim_bottom=False), 0.215 if f else 0.265, bare()))
-        out += [torso(plate(trim_top=False, trim_bottom=False), f), belt(P.leather(buckle=P.GOLD, straps=(0.5,)), f)]
-        k = 0.9 if f else 1.0
-        chest = [(0.89, 0.215 * (0.86 if f else 1), 0.170 * (0.94 if f else 1)), (1.02, 0.238 * k, 0.180), (1.14, 0.280 * k, 0.204, -0.02 if f else 0), (1.24, 0.282 * k, 0.198, -0.02 if f else 0), (1.325, 0.215 * k, 0.168)]
-        blue = lambda **q: P.cloth(P.ROYAL, P.ROYAL_DARK, trim=P.GOLD, sides=True, **q)
-        out += [lathe('tabard', chest, blue(folds=2, fold=0.2, top_trim=True, pattern=chest_emblem('lionheart-warrior/lion-emblem-v02.png', 0.125, P.GOLD, 1.115)), torso_w, cols=10, n=2.3, u0=0.375, u1=0.625, texel=1.1),
-                lathe('tabardback', chest, blue(folds=2, fold=0.2, top_trim=True), torso_w, cols=10, n=2.3, u0=-0.125, u1=0.125, texel=0.8),
-                panel('front', True, 0.86, 0.24, 0.135, 0.165, 0.195, 0.285, blue(folds=2.5)),
-                panel('back', False, 0.86, 0.24, 0.150, 0.185, 0.195, 0.290, blue(folds=2.5))]
-        out += both([lathe('tasset', [(0.56, 0.330, 0.270), (0.65, 0.318, 0.258), (0.655, 0.300, 0.242), (0.75, 0.290, 0.232), (0.755, 0.272, 0.216), (0.86, 0.245, 0.195)], plate(lames=3, trim_top=False, rivets=5), skirt_w(0.45), cols=8, n=2.2, u0=0.10, u1=0.40)])
-        out += [lathe('mail', [(0.50, 0.268, 0.215), (0.66, 0.255, 0.205), (0.82, 0.235, 0.180)], P.mail(), skirt_w(0.5), cols=18, texel=0.6)]
-        out += [lathe('gorget', [(1.30, 0.235 * k, 0.185), (1.36, 0.185, 0.165), (1.44, 0.165, 0.160), (1.475, 0.185, 0.180)], plate(), blend({'chest': 1.0}), cols=16)]
-        out += [tube('scabbard', [(0.235, -0.06, 0.88), (0.255, 0.02, 0.80), (0.315, 0.23, 0.56), (0.345, 0.34, 0.44), (0.348, 0.35, 0.43)], [0.030, 0.036, 0.032, 0.026, 0.004], P.leather(straps=(0.12, 0.9)), blend({'hips': 1.0}), cols=8, texel=0.6)]
-        if f:
-            hair, hair_d, hair_l = rgb('#8a5a34'), rgb('#4b2c18'), rgb('#d29a5f')
-            out += [head(P.face(hair=hair, eye=rgb('#5a3a22'), female=True))]
-            # open helm: the shell stops at the cheeks, the raised visor sits on the brow
-            out += [lathe('helm', [r for r in HELM_ROWS if r[0] > 1.5], plate(trim_top=False), rigid('head'), cols=20, u0=-0.335, u1=0.335),
-                    lathe('brow', [(1.905, 0.342, 0.364, 0.005), (1.96, 0.334, 0.360, 0.0), (2.05, 0.285, 0.308, 0.005), (2.125, 0.205, 0.222, 0.015), (2.17, 0.10, 0.11, 0.018), (2.182, 0.003, 0.003, 0.02)], plate(trim_top=False), rigid('head'), cols=16, u0=0.22, u1=0.78, mod=lambda u, v: 1 + 0.07 * np.exp(-((u - 0.5) / 0.035) ** 2))]
-            out += [lathe('nape', [(1.46, 0.375, 0.42, 0.03), (1.53, 0.340, 0.365, 0.015), (1.60, 0.312, 0.328, 0.01)], plate(trim_top=False), rigid('head'), cols=10, u0=-0.24, u1=0.24)]
-            out += [braid([(0, 0.30, 1.58), (0, 0.37, 1.44), (0, 0.33, 1.26), (0, 0.28, 1.08), (0, 0.27, 0.95)], 0.062, P.strands(hair, hair_d, hair_l, count=4), cape_w)]
-        else:
-            out += [lathe('helm', HELM_ROWS, plate(trim_top=False), rigid('head'), cols=22),
-                    lathe('visor', [(1.485, 0.255, 0.275, -0.01), (1.56, 0.300, 0.320, -0.005), (1.68, 0.338, 0.358, 0.0), (1.80, 0.350, 0.370, 0.005), (1.895, 0.342, 0.362, 0.008)],
-                          visor_paint(P.STEEL, P.STEEL_DARK, P.GOLD, 1.80), rigid('head'), cols=18, u0=0.27, u1=0.73, texel=1.2,
-                          mod=lambda u, v: 1 + (0.20 - 0.10 * v) * np.exp(-((u - 0.5) / 0.055) ** 2)),
-                    lathe('nape', [(1.45, 0.385, 0.43, 0.03), (1.52, 0.350, 0.375, 0.015), (1.60, 0.318, 0.335, 0.01)], plate(trim_top=False), rigid('head'), cols=10, u0=-0.24, u1=0.24)]
-        out += [cape(blue(folds=4, fold=0.55))]
-        out += [comb(gold)] + plume(P.ROYAL * 1.05, P.ROYAL_DARK, rgb('#8fb0ff'))
-        bulk(out, 1.04 if f else 1.17, 1.02 if f else 1.10, TRUNK)
-        out += at_grip(shield(shield_kite, 0.94, lion_field(), P.wood(planks=6), gold), 1, about_x=38, offset=(0.02, -0.02, 0.07))
-        out += at_grip(sword(0.92, 0.048, P.steel_blade(), gold), -1, about_z=38)
-        return out
+def plume(ink, socket):
+    """One fat feather swept back, short enough to stay part of the head."""
+    flute = lambda u, v: 1 + 0.10 * np.sin(u * 6 * TAU + v * 5)
+    path = np.array([(0, 0.02, 2.13), (0, 0.02, 2.22), (0, 0.08, 2.34), (0, 0.19, 2.41), (0, 0.32, 2.39), (0, 0.43, 2.28), (0, 0.49, 2.12), (0, 0.50, 1.95), (0, 0.47, 1.82)])
+    t, tt = np.linspace(0, 1, len(path)), np.linspace(0, 1, 15)
+    r = [0.03, 0.05, 0.088, 0.112, 0.122, 0.115, 0.094, 0.060, 0.003]
+    fine = np.stack([np.interp(tt, t, path[:, k]) for k in range(3)], -1)
+    return [tube('plume', fine, list(np.interp(tt, t, r)), ink, rigid('head'), cols=14, up=(0, -1, 0), mod=flute),
+            lathe('socket', [(2.10, 0.065, 0.065, 0.02), (2.16, 0.070, 0.070, 0.02), (2.20, 0.045, 0.045, 0.02), (2.205, 0.02, 0.02, 0.02)], socket, rigid('head'), cols=8, texel=0.6)]
 
-    plate = lambda trim=P.BRONZE, **k: P.metal(P.IRON, P.IRON_DARK, trim=trim, scratches=0.4, **k)
-    bare = lambda **k: P.metal(P.IRON, P.IRON_DARK, scratches=0.4, **k)
-    trim = P.BONE if f else P.BRONZE
-    bone = P.horn()
-    red = lambda **q: P.cloth(P.CRIMSON, P.CRIMSON_DARK, hem=rgb('#4a1016'), **q)
-    out = both(plate_legs(bare(), plate(trim, trim_top=False), plate(trim, trim_bottom=False), 1.0 if f else 1.16) +
-               plate_arm(bare(lames=3), plate(trim), plate(trim, trim_bottom=False), bare(), 0.96 if f else 1.16) +
-               pauldron(plate(trim, trim_bottom=False), 0.220 if f else 0.270, P.metal(P.CRIMSON * 0.95, P.CRIMSON_DARK, trim=trim, trim_top=False)))
-    w = blend({'upperarm.l': 0.62, 'chest': 0.38})
-    s = SHOULDER_X
-    out += both([spike('spike0', (s - 0.03, -0.02, 1.49), (s - 0.06, -0.05, 1.67), 0.045, w, bone),
-                 spike('spike1', (s + 0.07, -0.05, 1.49), (s + 0.12, -0.12, 1.69), 0.050, w, bone),
-                 spike('spike2', (s + 0.06, 0.10, 1.46), (s + 0.11, 0.20, 1.62), 0.045, w, bone),
-                 spike('spike3', (s + 0.13, -0.13, 1.40), (s + 0.21, -0.27, 1.50), 0.045, w, bone)])
-    k = 0.9 if f else 1.0
-    out += [torso(plate(trim, trim_top=False, trim_bottom=False, lames=4), f), belt(P.leather(buckle=P.BRONZE, straps=(0.5,)), f),
-            lathe('chestplate', [(1.02, 0.222 * k, 0.176), (1.10, 0.268 * k, 0.212, -0.012), (1.20, 0.284 * k, 0.214, -0.012), (1.32, 0.222 * k, 0.170)], plate(trim), torso_w, cols=18, n=2.3,
-                  mod=lambda u, v: 1 + 0.06 * np.exp(-((u - 0.5) / 0.04) ** 2) * (1 - v)),
-            lathe('gorget', [(1.29, 0.245 * k, 0.200), (1.36, 0.195, 0.175), (1.45, 0.175, 0.168), (1.485, 0.200, 0.192)], plate(trim), blend({'chest': 1.0}), cols=16)]
-    out += [skirt('rags', 0.86, 0.30, 0.225, 0.180, 0.345, 0.300, red(folds=8, fold=0.6), jag=torn(5, 0.42, 11), folds=8, wave=0.012),
-            skirt('under', 0.80, 0.24, 0.200, 0.160, 0.290, 0.255, P.cloth(P.CHARCOAL * 1.15, P.IRON_DARK * 0.8, folds=7), jag=torn(8, 0.35, 9), folds=7, wave=0.012, cols=22, rows=4),
-            panel('front', True, 0.85, 0.20, 0.115, 0.125, 0.215, 0.330, red(folds=2, fold=0.6), jag=torn(2, 0.30, 3), cols=8)]
-    out += both([lathe('tasset', [(0.56, 0.350, 0.285), (0.65, 0.338, 0.275), (0.655, 0.315, 0.255), (0.75, 0.302, 0.245), (0.755, 0.280, 0.225), (0.86, 0.250, 0.200)], plate(trim, lames=3, trim_top=False), skirt_w(0.45), cols=8, n=2.2, u0=0.13, u1=0.37)])
-    ember = rgb('#ff5a1e')
-    ridge = lambda u, v: 1 + (0.13 - 0.05 * v) * np.exp(-((u - 0.5) / 0.05) ** 2)
+
+def ears_and_sidelocks(ink, long=0.30):
+    """A lock in front of each ear: frames the face and shows the hair colour under a hat."""
+    return both([tube('sidelock', [(0.285, -0.14, 1.86), (0.312, -0.15, 1.78), (0.318, -0.15, 1.68), (0.300, -0.16, 1.86 - long), (0.285, -0.17, 1.82 - long)], [(0.014, 0.04), (0.036, 0.075), (0.040, 0.075), (0.022, 0.04), (0.002, 0.002)], ink, rigid('head'), cols=6, texel=0.7)])
+
+
+def tank(t, f):
+    hair = hair_of('blond' if f else 'brown') if t.blue else hair_of('red' if f else 'black')
+    ink = P.strands(*hair, count=5)
+    k = 0.92 if f else 1.08
+    rim = dict(trim=t.gold, trim_w=0.036)
+    legs = plate_legs(t.dim(), t.plate(), t.plate(trim_bottom=False, **rim), 0.98 if f else 1.12)
+    arms = plate_arm(t.dim(), t.plate(), t.plate(trim_bottom=False, **rim), t.hide(), 0.95 if f else 1.1)
+    out = both([p for p in legs if p.name != 'knee'] + [p for p in arms if p.name != 'elbow'] + pauldron(t.plate(trim_bottom=False, **rim), 0.215 if f else 0.255))
+    out += [torso(t.plate(trim_top=False, trim_bottom=False), f), belt(t.hide(buckle=t.gold), f)]
+    chest = [(0.89, 0.190 if f else 0.225, 0.172), (1.02, 0.235 * k, 0.182), (1.14, 0.280 * k, 0.210, -0.02 if f else 0), (1.24, 0.282 * k, 0.204, -0.02 if f else 0), (1.335, 0.200 * k, 0.165)]
+    side = dict(trim=t.pale, trim_w=0.036, sides=True)
+    out += [lathe('tabard', chest, t.cloth(folds=2, fold=0.2, **side), torso_w, cols=12, n=2.3, u0=0.37, u1=0.63),
+            skirt('coat', 0.87, 0.42, 0.215, 0.175, 0.390, 0.335, t.cloth(folds=8, fold=0.7, trim=t.pale, trim_w=0.036), folds=8, wave=0.014),
+            cape(t.cloth(folds=4, fold=0.6, **side), top=1.36, bottom=0.32, w0=0.20, w1=0.42, y1=0.50)]
+    out += [head(P.face(hair=hair[0], female=f)), fringe(ink, seed=3 if f else 1)] + ears_and_sidelocks(ink, 0.36 if f else 0.24)
+    out += open_helm(t.plate(trim_top=False, **rim), t.gilt()) + plume(P.strands(t.main * 1.1, t.main_dark, mix(t.main, np.ones(3), 0.5), count=6, seed=3), t.gilt())
     if f:
-        hair, hair_d, hair_l = rgb('#8c1f35'), rgb('#3d0d1b'), rgb('#d9566a')
-        out += [head(P.face(tone=rgb('#efd0bb'), eye=rgb('#7a1d1d'), hair=hair, female=True)),
-                lathe('helm', [r for r in HELM_ROWS if r[0] > 1.5], plate(trim, trim_top=False), rigid('head'), cols=20, u0=-0.33, u1=0.33),
-                lathe('visor', [(1.66, 0.325, 0.345, 0.0), (1.74, 0.345, 0.368, 0.0), (1.84, 0.350, 0.372, 0.002), (1.95, 0.330, 0.352, 0.005), (2.06, 0.272, 0.294, 0.012), (2.125, 0.205, 0.222, 0.016), (2.17, 0.100, 0.11, 0.018), (2.182, 0.003, 0.003, 0.02)],
-                      visor_paint(P.IRON, P.IRON_DARK, trim, 1.79, glow=ember, breaths=False), rigid('head'), cols=18, u0=0.23, u1=0.77, mod=ridge),
-                braid([(0, 0.24, 2.12), (0, 0.42, 2.10), (0.02, 0.50, 1.86), (0.03, 0.46, 1.55), (0.02, 0.38, 1.28), (0.02, 0.35, 1.10)], 0.072, P.strands(hair, hair_d, hair_l, count=4), lambda p: {'head': smooth(1.3, 1.6, p[..., 2]), 'chest': 1 - smooth(1.3, 1.6, p[..., 2])})]
-    else:
-        out += [lathe('helm', HELM_ROWS, plate(trim, trim_top=False), rigid('head'), cols=22),
-                lathe('visor', [(1.475, 0.262, 0.285, -0.015), (1.56, 0.305, 0.328, -0.005), (1.68, 0.340, 0.362, 0.0), (1.80, 0.350, 0.372, 0.004), (1.90, 0.342, 0.364, 0.008), (1.96, 0.325, 0.345, 0.01)],
-                      visor_paint(P.IRON, P.IRON_DARK, trim, 1.79, glow=ember), rigid('head'), cols=18, u0=0.27, u1=0.73, texel=1.2, mod=ridge)]
-    out += [lathe('nape', [(1.45, 0.385, 0.43, 0.03), (1.52, 0.350, 0.375, 0.015), (1.60, 0.318, 0.335, 0.01)], plate(trim, trim_top=False), rigid('head'), cols=10, u0=-0.24, u1=0.24),
-            comb(P.metal(trim, trim * 0.5)), spike('crown', (0, -0.05, 2.17), (0, -0.09, 2.40), 0.045, rigid('head'), bone)]
-    out += both([tube('horn', [(0.27, -0.02, 1.96), (0.36, -0.03, 1.985), (0.455, -0.05, 2.04), (0.505, -0.06, 2.15), (0.495, -0.05, 2.29), (0.445, -0.04, 2.41), (0.43, -0.06, 2.52)],
-                      [0.078, 0.080, 0.074, 0.062, 0.046, 0.026, 0.002], bone, rigid('head'), cols=10, up=(0, -1, 0))])
-    out += [cape(red(folds=4, fold=0.6), jag=torn(11, 0.30, 6))]
-    if not f:
-        mane = P.strands(P.CRIMSON, P.CRIMSON_DARK, rgb('#ff6a5a'), count=6, seed=4)
-        out += [tube('mane', [(0, -0.02, 2.15), (0, 0.05, 2.24), (0, 0.20, 2.27), (0, 0.38, 2.17), (0, 0.50, 1.97), (0, 0.55, 1.74), (0, 0.56, 1.52), (0, 0.60, 1.34)],
-                     [(0.01, 0.01), (0.050, 0.060), (0.075, 0.095), (0.085, 0.110), (0.090, 0.105), (0.085, 0.085), (0.065, 0.060), (0.003, 0.003)], mane, lambda p: {'head': smooth(1.35, 1.75, p[..., 2]), 'chest': 1 - smooth(1.35, 1.75, p[..., 2])},
-                     cols=12, up=(0, -1, 0), mod=lambda u, v: 1 + 0.12 * np.sin(u * 6 * TAU + v * 14))]
-    bulk(out, 1.04 if f else 1.17, 1.02 if f else 1.10, TRUNK)
-    out += at_grip(shield(shield_ashen, 0.90, skull_field, P.wood(rgb('#5a3c2c'), rgb('#2a1a14'), planks=6), P.metal(rgb('#a8977c'), rgb('#4d4238'))), 1, about_x=38, offset=(0.02, -0.02, 0.07))
-    out += at_grip(sword(0.96, 0.062, P.steel_blade(rgb('#a9a5a6'), rgb('#554e52'), rgb('#e9e2da')), P.metal(P.BRONZE, P.BRONZE * 0.45), jagged=True), -1, about_z=38)
+        out += [braid([(0, 0.34, 1.60), (0, 0.42, 1.50), (0, 0.45, 1.30), (0, 0.47, 1.10), (0, 0.50, 0.90)], 0.105, ink, lambda p: {'head': np.full(p.shape[:-1], 0.49), 'chest': np.full(p.shape[:-1], 0.51)})]
+    out += at_grip(shield(shield_kite, 0.98, shield_field(t), P.wood(planks=5), t.plate()), 1, about_x=38, offset=(0.02, -0.02, 0.07))
+    out += at_grip(sword(0.86, 0.074, P.steel_blade(), t.gilt(), guard_w=0.18, thick=0.026), -1, about_z=78)
     return out
 
 
@@ -499,4 +390,4 @@ DRESS = {'TANK': tank}
 
 
 def dress(team, role, body):
-    return DRESS[role](team, body == 'FEMALE')
+    return DRESS[role](Team(team == 'BLUE'), body == 'FEMALE')

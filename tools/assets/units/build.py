@@ -20,6 +20,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, '..', 'blender')]
 import kit  # noqa: E402
 import rig as rigging  # noqa: E402
 import wardrobe  # noqa: E402
+from fit import fit  # noqa: E402
 from role_cfg import ROLE_CFG  # noqa: E402
 
 ATLAS = 512            # one texture per unit; total memory stays what it was
@@ -138,7 +139,7 @@ def assemble(patches, stem, out_dir):
         x, y, w, h = islands[p.name]
         lw, lh = max(2, w // AO_STEP), max(2, h // AO_STEP)
         probe = kit.Ctx(p, lw, lh, None)
-        ao = occlusion(bvh, probe.p, probe.n, p.two_sided)
+        ao = occlusion(bvh, probe.at, probe.n, p.two_sided)
         c = kit.Ctx(p, w, h, np.clip(resize(ao, w, h), 0, 1))
         col = p.paint(c)
         tile = np.concatenate([np.clip(col, 0, 1), np.clip(c.alpha, 0, 1)[..., None]], axis=-1)
@@ -179,7 +180,7 @@ def assemble(patches, stem, out_dir):
     bpy.context.scene.collection.objects.link(obj)
     for p in patches:
         base = starts[p.name]
-        for bone, w in p.weights(p.p).items():
+        for bone, w in p.weights(p.src).items():
             group = obj.vertex_groups.get(bone) or obj.vertex_groups.new(name=bone)
             for k, value in enumerate(np.asarray(w).ravel()):
                 if value > 0.004:
@@ -199,7 +200,7 @@ def build(characters_dir, out_dir, team, role, body):
     clips = sorted(set(ROLE_CFG[role]['anims'].values()))
     rig = rigging.load(characters_dir, clips)
     stem = f'skin_{team}_{role}_{body}'.lower()
-    patches = wardrobe.dress(team, role, body)
+    patches = fit(wardrobe.dress(team, role, body))
     names = [p.name for p in patches]
     if len(set(names)) != len(names):
         raise ValueError(f'duplicate patch names: {sorted({n for n in names if names.count(n) > 1})}')
