@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { partLight, type PartSpec } from '../engine/renderers/vfxparts/PartSpec';
-import { createVFXPartStore } from '../engine/renderers/vfxparts/VFXPartStore';
+import { createVFXPartStore, drawPart } from '../engine/renderers/vfxparts/VFXPartStore';
+import { bridgeLightContexts, partLightMark } from '../engine/renderers/bridge/PlaneMark';
 import { VFX_RAMPS, VFX_SOLID_RAMPS, type VFXRampId } from '../data/vfx/parts/vfxPalette';
 import { hexToRgbChannels } from '../data/ui/tokens';
 import { VFX_PARTS } from '../data/vfx/parts/partConfig';
@@ -37,5 +38,30 @@ describe('partLight：仿光效零件只定義在零件表一處', () => {
     it('烘好的 sprite 帶著光，半徑是量化後的零件半徑（painter 的 scale 把它縮回實際大小）', () => {
         const glow = createVFXPartStore(fakeSurface, () => 0).get({ kind: 'glow', radius: 40, ramp: lightRamp });
         expect(glow.light?.radius).toBe(glow.width / 2 - VFX_PARTS.PAD);
+    });
+});
+
+describe('drawPart：仿光效零件照貼原圖，光只附在記錄畫布的那一筆上', () => {
+    const glow = createVFXPartStore(fakeSurface, () => 0).get({ kind: 'glow', radius: 40, ramp: lightRamp });
+
+    /** 記下每次 drawImage 的目的寬高，和那一刻附著的光 */
+    function draw(recording: boolean) {
+        const blits: { w: number; h: number; light: unknown; scale: number }[] = [];
+        const ctx = {
+            globalAlpha: 1, globalCompositeOperation: 'source-over',
+            drawImage: (_img: unknown, _x: number, _y: number, w: number, h: number) => { blits.push({ w, h, light: partLightMark.light, scale: partLightMark.scale }); },
+        } as unknown as CanvasRenderingContext2D;
+        if (recording) bridgeLightContexts.add(ctx);
+        drawPart(ctx, glow, 5, 7, { scale: 2 });
+        return blits;
+    }
+
+    it('一般畫布：貼一次、原尺寸，不附光', () => {
+        expect(draw(false)).toMatchObject([{ w: glow.width * 2, h: glow.height * 2, light: null }]);
+    });
+
+    it('畫家橋的記錄畫布：貼一次、原尺寸，附上零件的光與縮放，畫完清掉', () => {
+        expect(draw(true)).toMatchObject([{ w: glow.width * 2, h: glow.height * 2, light: glow.light, scale: 2 }]);
+        expect(partLightMark.light).toBeNull();
     });
 });
