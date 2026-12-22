@@ -25,6 +25,14 @@
     },
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "strictNullChecks": true
-  }
+    "strictNullChecks": true,
+    "incremental": true,
+    "tsBuildInfoFile": "./tools/ui-e2e/out/tsconfig.tsbuildinfo"
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "deploy/cloudrun/dist",
+    "tools/ui-e2e/out"
+  ]
 }
