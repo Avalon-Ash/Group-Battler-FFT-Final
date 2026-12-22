@@ -39,7 +39,8 @@ HEAD_TILT = 9           # degrees the face looks up: the battle camera sits high
 FLESH = [3 + list(MATERIALS).index(m) for m in ('hair', 'skin')]
 LINE_TEXEL = 300        # texels per unit when the hairline is decided
 TOUCH = 0.05            # skirt this close to a sleeve or a hand
-GRAZED = 0.03
+FAINT = 0.03            # how much the generator's own colour counts against a painting that looks straight at a spot (1)
+FAR = 0.75              # a painted colour this far (r + g + b) from what the generator's stands for hit the wrong part
 FRAY = 2                # rings of faces trimmed off a tear before it is closed
 JAW = -0.5              # skin that looks down this much is under the chin
 HEAD_GROW = 1.2         # FFT's proportion once seen from above; hair may rise over HEIGHT, as it did on the KayKit heads
@@ -185,16 +186,20 @@ class Piece:
     def __init__(self, src, name, height, brim=9.0):
         self.high_v, self.high_t, self.high_c = import_mesh(os.path.join(src, name + '.glb'), height)
         self.high_n = vertex_normals(self.high_v, self.high_t)
-        broad = np.stack([self.smooth(c, 60) for c in self.high_n.T], -1)          # the head without brows and lids
-        self.broad = broad / np.maximum(np.linalg.norm(broad, axis=1, keepdims=True), 1e-9)
+        self.broad = self.flow()
         self.brim = brim
-        self.shell = decimate(self.high_v, self.high_t, 60000)                     # still closed: bone heat needs an inside
         self.cams = {k: Camera(k, read_view(src, name, k, 1.055 - BASE['chin'] / height), self.high_v, height) for k in VIEWS}
         self.tree = tree_of(self.high_v)
         for cam in self.cams.values():
             cam.prepare(LINE_TEXEL)
         self.flesh = self.by_colour(FLESH)
-        self.line = self.skin_line()
+        self.ought = self.painted_as()
+        self.drawn = np.zeros(len(self.high_v), bool)                             # eyes, brows, mouth
+        self.line = self.skin_line() if height > BASE['chin'] else np.zeros(len(self.high_v))
+        self.high_v = self.calm_face()
+        self.high_n = vertex_normals(self.high_v, self.high_t)
+        self.broad = self.flow()
+        self.shell = decimate(self.high_v, self.high_t, 60000)                     # still closed: bone heat needs an inside
 
     def thin_out(self, t, triangles, w=None):
         """The mesh that ships: `triangles` faces out of the shell's t. Weights follow it down."""
@@ -203,11 +208,17 @@ class Piece:
         own = vertex_normals(self.v, self.t)
         own = np.where(np.linalg.norm(own, axis=1, keepdims=True) > 0.5, own, self.high_n[at])
         self.own, self.touch = own, np.zeros(len(self.v))  # touch: 1 where an arm leaned on it, -1 on the arm
-        n = np.where(self.line[at, None] > 0.5, self.broad[at], self.high_n[at])   # light must not find facets on a face
-        n = np.where(((n * own).sum(1) > 0.3)[:, None], n * 0.75 + own * 0.25, own)     # the closest point of a sheet may be its lining
+        skin = self.line[at, None] > 0.5                   # light must not find facets on a face
+        n = np.where(skin, self.broad[at], self.high_n[at] * 0.75 + own * 0.25)
+        n = np.where(((n * own).sum(1) > np.where(skin[:, 0], 0, 0.3))[:, None], n, own)       # the closest point of a sheet may be its lining
         self.n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         self.is_head = np.zeros(len(self.t), dtype=int)
         return w[0] if w else None
+
+    def flow(self):
+        """Normals of the large shape: the head without brows and lids."""
+        n = np.stack([self.smooth(c, 60) for c in self.high_n.T], -1)
+        return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 
     def smooth(self, x, rounds=30):
         """Average a value over the generated surface (along edges, so a lock never mixes with the forehead behind it)."""
@@ -249,95 +260,130 @@ class Piece:
         views = [(c, tr * inside) for c, tr in (cam.sample(p, n) for cam in self.cams.values())]
         return views if flesh is None else [(c, tr * (np.abs(c[:, FLESH].sum(1) - flesh) < 0.65)) for c, tr in views]
 
+    def painted_as(self):
+        """Per generated vertex: the paint and the material its own colour stands for. A painting misses the model by a few pixels; the generator's colours do not."""
+        q = (self.high_c * 23.99).astype(int) @ [576, 24, 1]
+        width = 3 + len(MATERIALS)
+        total, count = np.zeros((24 ** 3, width)), np.zeros(24 ** 3)
+        for c, tr in self.look(self.high_v, self.high_n):
+            clear = (tr > 0.3) & (c[:, 3:3 + len(MATERIALS)].max(1) > 0.95)
+            count += np.bincount(q[clear], tr[clear], 24 ** 3)
+            for ch in range(width):
+                total[:, ch] += np.bincount(q[clear], tr[clear] * c[clear, ch], 24 ** 3)
+        grid = np.concatenate([total, count[:, None]], 1).reshape(24, 24, 24, -1)
+        for _ in range(40):                                # colours no painting ever showed learn from the closest that one did
+            for axis in range(3):
+                pad = np.pad(grid, [(1, 1) if a == axis else (0, 0) for a in range(4)])
+                cut = lambda k: pad.take(range(k, k + 24), axis)
+                grid = grid + 0.02 * (cut(0) + cut(2))
+        grid = grid.reshape(-1, width + 1)
+        return grid[q, :-1] / np.maximum(grid[q, -1:], 1e-30)
+
     def skin_line(self):
-        """Per generated vertex: 1 on skin, 0 on hair. The paintings and the generator each miss a lock by a few pixels, so
-        all of them vote and the votes are averaged along the surface: one clean line, wherever it is looked at from."""
+        """Per generated vertex: 1 on skin, 0 on hair. The generator knows where its own locks end, except around the eyes:
+        there it paints anything, and the front painting decides."""
         hair, skin = FLESH
         views = self.look(self.high_v, self.high_n, self.flesh)
-        num, den, mean = np.zeros(len(self.high_v)), np.full(len(self.high_v), 1e-6), []
+        mean = []
         for m in (hair, skin):
             hit = np.concatenate([self.high_c[(tr > 0.3) & (c[:, m] > 0.95)] for c, tr in views])
             mean.append(np.median(hit, axis=0) if len(hit) > 200 else None)
+        num, den = np.zeros(len(self.high_v)), np.full(len(self.high_v), 1e-6)
+        front = self.cams['front']
+        self.drawn = front.pick(front.features(), self.high_v) & (self.high_n @ front.toward > 0.1)
         if mean[0] is not None and mean[1] is not None:
-            axis = mean[1] - mean[0]
-            num += np.clip((self.high_c - mean[0]) @ axis / max(axis @ axis, 1e-6), 0, 1)
-            den += 1
+            axis, w = mean[1] - mean[0], np.where(self.drawn, 0, 6.0)
+            num += w * np.clip((self.high_c - mean[0]) @ axis / max(axis @ axis, 1e-6), 0, 1)
+            den += w
         for name, (c, tr) in zip(self.cams, views):
-            w = tr ** 0.33 * (c[:, hair] + c[:, skin] > 0.5) * (6 if name == 'front' else 2)       # wider than for colour
-            num, den = num + w * c[:, skin] / np.maximum(c[:, hair] + c[:, skin], 1e-6), den + w
-        return self.smooth(num, 60) / self.smooth(den, 60)
+            both = np.maximum(c[:, hair] + c[:, skin], 1e-6)
+            w = tr ** 0.33 * (both > 0.5) * (3 if name == 'front' else 1)
+            num, den = num + w * c[:, skin] / both, den + w
+        line = self.smooth(num, 20) / self.smooth(den, 20)
+        for kind, least in ((line > 0.5, 150), (line <= 0.5, 900)):          # a patch of one inside the other: a bald spot, or an eye printed on the temple
+            inside = kind[self.high_t].all(1)
+            label = components(self.high_t[inside], len(line))
+            size = np.bincount(label, minlength=len(line))[label]
+            stray = kind & (size < least) & (self.flesh > 0.5)
+            line = np.where(stray, 1 - np.round(line), line)
+        return self.smooth(line, 12)
 
-    def colour(self, p, n, own, texel, touch):
-        acc, total = 0, 1e-9
-        at = self.nearest(p)
-        made = self.high_c[at]                              # the generator's own colour
-        names = list(MATERIALS)
+    def calm_face(self):
+        """The generator carves lids and brows; thinned out they turn into splinters. The face keeps its large shape, the paint does the rest."""
+        v = self.high_v
+        face = (self.line > 0.6) & (self.flesh > 0.5) & (v[:, 2] > BASE['chin'] - 0.05) & (np.abs(v[:, 0]) < 0.24) & (self.broad[:, 1] < 0.2)
+        e = np.concatenate([self.high_t[:, [0, 1]], self.high_t[:, [1, 2]], self.high_t[:, [2, 0]]])
+        e = np.concatenate([e, e[:, ::-1]])
+        e = e[face[e].all(1)]
+        count = np.maximum(np.bincount(e[:, 0], minlength=len(v)), 1)
+        mix = self.smooth(face.astype(float), 6)[:, None] * face[:, None]
+        for k in range(120):                               # Taubin: a push back after every pull, so nose and cheeks do not shrink
+            mean = np.stack([np.bincount(e[:, 0], v[e[:, 1], a], len(v)) for a in range(3)], -1) / count[:, None]
+            v = v + (mean - v) * mix * (0.5 if k % 2 == 0 else -0.51) * (np.bincount(e[:, 0], minlength=len(v)) > 2)[:, None]
+        return v
+
+    def colour(self, p, n, texel, touch):
+        """Paint and material at points p. Everything starts as what the generator's colour stands for; the straighter a painting
+        looks at a spot, the more of it is that painting, unless it shows the wrong part there."""
+        at, end = self.nearest(p), 3 + len(MATERIALS)
         hair, skin = FLESH
         for cam in self.cams.values():
             cam.prepare(texel)
-        line = np.clip((self.line[at] - 0.4) / 0.2, 0, 1)
+        line, flesh, drawn = np.clip((self.line[at] - 0.4) / 0.2, 0, 1), self.flesh[at] > 0.5, self.drawn[at]
         n = np.where(line[:, None] > 0.5, self.broad[at], n)          # an eye runs on under the brow
-        views = [(c, tr * (touch < 0.5)) for c, tr in self.look(p, n, self.flesh[at])]
-        c, tr = views[0]
-        both = c[:, hair] + c[:, skin]
-        straight = np.clip((tr - 0.2) / 0.2, 0, 1) * (both > 0.5) * np.clip(5 - np.abs(p[:, 0]) / 0.04, 0, 1)     # the front painting looks right at it: its own line, mouth in a beard and all
-        line = line + (c[:, skin] / np.maximum(both, 1e-6) - line) * straight
+        views = self.look(p, n, self.flesh[at])
         bare = np.concatenate([c[(tr > 0.3) & (c[:, skin] > 0.95), :3] for c, tr in views])
         tone = np.median(bare, axis=0) if len(bare) else np.zeros(3)
-        for k, cam in enumerate(self.cams.values()):
-            c, tr = views[k]
-            end = 3 + len(names)
-            head = c[:, hair] + c[:, skin] > 0.5            # hair is only read from hair, skin from skin
+
+        def head_of(kinds, part, skinny):
+            kinds[part] = 0
+            kinds[part, hair - 3], kinds[part, skin - 3] = 1 - skinny[part], skinny[part]
+
+        base = self.ought[at].copy()
+        head_of(base[:, 3:], flesh, line)
+        base[flesh, :3] += (tone - base[flesh, :3]) * line[flesh, None]
+        acc, total, front = base * FAINT, np.full(len(p), FAINT), 0
+        for k, (cam, (c, tr)) in enumerate(zip(self.cams.values(), views)):
+            both = np.maximum(c[:, hair] + c[:, skin], 1e-6)
+            head = both > 0.5                                  # hair is only read from hair, skin from skin
             of_hair, of_skin = c[:, end:end + 3], c[:, end + 3:end + 6]
             edge = (n @ cam.toward < 0.55) & ((k > 0) | (p[:, 2] < BASE['chin'] + 0.06))      # not the corner of an eye
             ink = (np.abs(of_skin - tone).sum(1) > 0.2) & (edge | (n[:, 2] < JAW))          # the line under the jaw
             of_skin = np.where(ink[:, None], tone, of_skin)
-            agree = 1 - np.abs(line - c[:, skin] / np.maximum(c[:, hair] + c[:, skin], 1e-6))
-            tr = tr * np.where(head, np.maximum(agree, 0.02), 1)
-            apart = of_hair + (of_skin - of_hair) * line[:, None]
-            c = c[:, :end].copy()
-            c[head, :3] = (apart + (c[:, :3] - apart) * (straight * (k == 0))[:, None])[head]
-            c[head, 3:] = 0
-            c[head, hair], c[head, skin] = 1 - line[head], line[head]
-            views[k] = c, tr
-        face = np.clip((views[0][1] - 0.04) / 0.1, 0, 1) * views[0][0][:, skin]        # the profiles have no eyes: the front painting goes first
-        for k, (col, trust) in enumerate(views):
-            trust = trust * np.where(own == k, 8, 1) * (1 - face * (k > 0))
-            acc, total = acc + col * trust[:, None], total + trust
-        seen = total > np.where(self.flesh[at] > 0.5, GRAZED, 1e-6)       # the crown of the head only shows its outline
-        out = np.where(seen[:, None], acc / total[:, None], 0)
-        # what no painting shows takes the material of the closest painted spot, but never hair on a hat
-        flesh, beside = self.flesh[at] > 0.5, np.zeros((len(p), 3))
-        leaned = touch >= 0.5
-        for part, lender in ((flesh & ~leaned, flesh), (~flesh & ~leaned, ~flesh), (leaned, ~flesh & (touch > -0.5))):
-            known = np.flatnonzero(seen & lender & ((out[:, FLESH].sum(1) > 0.5) == flesh))
-            known, blank = known if len(known) else np.flatnonzero(seen), np.flatnonzero(~seen & part)
-            if not len(blank):
-                continue
-            wide = (part is leaned or flesh[blank[0]]) and len(known) > 1000
-            known = known[::8] if wide else known
-            near = tree_of(p[known])
-            around = known[np.array([[q[1] for q in near.find_n(p[i], 64)] for i in blank], dtype=int)]
-            alike = np.abs(made[around] - made[blank][:, None]).sum(2)       # of those, what the generator gave the same colour
-            around = np.take_along_axis(around, np.argsort(alike, axis=1, kind='stable')[:, :64 if flesh[blank[0]] else 16], 1)
-            out[blank, 3:], beside[blank] = out[around[:, 0], 3:], np.median(out[around, :3], 1)
-        head = ~seen & (out[:, hair] + out[:, skin] > 0.5)
-        out[head, 3:] = 0
-        out[head, hair], out[head, skin] = 1 - line[head], line[head]
-        # its colour: the generator's, pulled by rank to what the paintings show on the same material
-        kind, steps = out[:, 3:].argmax(1), np.linspace(0, 100, 33)
-        for m in range(len(MATERIALS)):
-            known, blank = seen & (kind == m), ~seen & (kind == m)
-            known = known if known.sum() > 500 else seen
-            for ch in range(3):
-                out[blank, ch] = np.interp(made[blank, ch], np.percentile(made[known, ch], steps), np.percentile(out[known, ch], steps))
-        # but where the generator had nothing to go by it is dirty: there the paint beside it runs on
-        grey = lambda q: np.maximum(q @ [0.299, 0.587, 0.114], 1e-3)
-        blank = ~seen & (flesh | (p[:, 2] < BASE['chin']))
-        out[blank, :3] = beside[blank] * np.clip(grey(out[blank, :3]) / grey(beside[blank]), 0.85, 1.1)[:, None]
-        out[head & (line > 0.5), :3] = tone                 # the generator prints a second pair of eyes
+            paint = np.where(head[:, None], of_hair + (of_skin - of_hair) * line[:, None], c[:, :3])
+            off = np.abs(paint - self.ought[at, :3]).sum(1)
+            tr = tr * np.where(line > 0.5, 1, np.clip((FAR - off) / (0.4 * FAR), 0, 1))
+            tr = tr * np.where(head, np.maximum(1 - np.abs(line - c[:, skin] / both), 0.02), 1)
+            skinny = line
+            if k == 0:                                         # eyes, brows and the mouth are the front painting's own, line and all
+                own = drawn & head & flesh
+                paint, skinny = np.where(own[:, None], c[:, :3], paint), np.where(own, c[:, skin] / both, line)
+                tr = np.where(own, views[0][1], tr)
+                front = np.clip((tr - 0.04) / 0.1, 0, 1) * skinny
+            else:
+                tr = tr * (1 - front)                          # the profiles have no eyes
+            kinds = c[:, 3:end].copy()
+            head_of(kinds, head, skinny)
+            tr = tr * (touch < 0.5)
+            acc, total = acc + np.c_[paint, kinds] * tr[:, None], total + tr
+        out = acc / total[:, None]
+        # what a hand rested on carries the hand's paint: it borrows from the cloth around it
+        leaned, lender = touch >= 0.5, np.flatnonzero((touch < 0.5) & (touch > -0.5) & ~flesh)
+        if leaned.any() and len(lender):
+            lender = lender[::8] if len(lender) > 1000 else lender
+            tree = tree_of(p[lender])
+            for i in np.flatnonzero(leaned):
+                out[i] = np.median(out[lender[[q[1] for q in tree.find_n(p[i], 16)]]], 0)
         out[:, 3:] /= np.maximum(out[:, 3:].sum(1, keepdims=True), 1e-6)
-        return out, seen
+        return out, total > 2 * FAINT
+
+
+def locks(hair, t, z):
+    """Of everything coloured like hair (arrows have feathers too), what grows on the head."""
+    label = components(t[hair[t].all(1)], len(z))
+    top = np.full(len(z), -9.0)
+    np.maximum.at(top, label, z)
+    return hair & (top[label] > BASE['chin'] + 0.25)
 
 
 def tree_of(points):
@@ -390,6 +436,10 @@ def build(characters_dir, src, out_dir, name):
         return np.einsum('vij,vj->vi', inv[:, :3, :3], v) + inv[:, :3, 3], inv
 
     w = tidy(heat_weights(v, body.shell, joints, mk), v, mk, cloth, t)
+    hair = locks(made_of('hair'), t, v[:, 2])
+    w[hair] = 0                                            # a ponytail on a pauldron still belongs to the head
+    w[hair, BONES.index('head')] = np.clip((v[hair, 2] - mk['chin']) / 0.5 + 1, 0.35, 1)
+    w[hair, BONES.index('chest')] = 1 - w[hair, BONES.index('head')]
     # the generator fuses what touches (a glove on a skirt); once the arm lifts those faces would span the gap
     held = lambda q: q[:, [BONES.index(f'{b}.{s}') for b in ('lowerarm', 'hand') for s in 'lr']].sum(1) > 0.5
     edge = lambda q: np.linalg.norm(q[t] - q[np.roll(t, 1, axis=1)], axis=2)
@@ -397,7 +447,8 @@ def build(characters_dir, src, out_dir, name):
     for last in (False, True):
         up, _ = raised(v, w)
         arm = held(w)[t].sum(1)
-        whole = ((edge(up) < 2.2 * edge(v)) | (edge(up) < 0.03)).all(1) | (arm == 0) | (arm == 3)       # a cape may stretch
+        fused = (hair[t].sum(1) % 3 > 0) & (w[t][:, :, BONES.index('head')].min(1) < 0.3)              # hair stuck to a shoulder
+        whole = ((edge(up) < 2.2 * edge(v)) | (edge(up) < 0.03)).all(1) | (((arm == 0) | (arm == 3)) & ~fused)       # a cape may stretch
         label = components(t[whole], len(v))
         group = label[t[whole][:, 0]]
         names, count = np.unique(group, return_counts=True)
@@ -461,7 +512,7 @@ def build(characters_dir, src, out_dir, name):
     colour, seen = np.zeros((len(p), 3 + len(MATERIALS))), np.zeros(len(p), bool)
     for k, q in enumerate(pieces):
         m = owner[f] == k
-        colour[m], seen[m] = q.colour(p[m], n[m], lab[f[m]] % 10, texel, touch[m])
+        colour[m], seen[m] = q.colour(p[m], n[m], texel, touch[m])
     share = dict(zip(MATERIALS, colour[:, 3:].T))
     colour[:, :3] = grade(colour[:, :3], share)
     paint, known = np.zeros((size, size, 4)), np.zeros((size, size))

@@ -4,6 +4,8 @@ import os
 import bpy
 import numpy as np
 
+from marks import BASE
+
 VIEWS = {               # name: (screen right, towards the camera)
     'front': ((1, 0, 0), (0, -1, 0)),
     'left': ((0, 1, 0), (1, 0, 0)),
@@ -30,6 +32,7 @@ MATERIALS = {
 
 
 HEAD = 'hair', 'skin'
+SHADE, SPOT = 0.012, 0.02       # share of the head: a shadow bigger than this is not a nose, a patch smaller than this is an eye or a brow
 BROW, INK = 0.005, 0.011        # half the height of a brow, width of the line around a face; in image heights
 
 
@@ -48,14 +51,16 @@ def read_view(src, name, view, neck):
     y, x = np.indices(best.shape)
     head = y < rows[0] + neck * (rows[-1] - rows[0])
     brow, ink = (round(r * image.shape[0]) for r in (BROW, INK))
-    lock = spread(deep(best == hair, 3 * brow), (best == hair) & head)
+    paper = spread(border(best.shape), best == len(MATERIALS))         # an eye has white in it too, but that is not the sheet
     if (head & (best == skin)).any():
-        best[head & (best == hair) & ~lock] = skin                     # brows are mapped as hair
         ear = np.percentile(x[head & (best == skin)], (1, 99))
-        lock &= np.abs(x - ear.mean()) > 0.34 * (ear[1] - ear[0])      # further in it is a brow under the fringe
-    for r, stray in ((ink, head & (best != hair)), (brow, (best == hair) & ~lock)):       # eyes come as anything, but sit on the face
-        around = deep(box((best == skin)[..., None].astype(float), r)[..., 0] > 1e-6, r)
-        best[stray & around] = skin
+        inner = head & (y < rows[0] + (neck - 0.055) * (rows[-1] - rows[0])) & (np.abs(x - ear.mean()) < 0.34 * (ear[1] - ear[0]))
+        drawn = head & (best != skin) & ~paper                         # brows are mapped as hair, eyes as anything
+        small = drawn & ~wide(drawn, SPOT * head.sum()) & inner
+        lock = spread(deep(best == hair, 3 * brow), (best == hair) & head)
+        thin = inner & (best == hair) & ~lock                          # a brow that touches the fringe
+        thin |= inner & (best == hair) & ~deep(best == hair, brow) & deep(box((best == skin)[..., None].astype(float), brow)[..., 0] > 1e-6, brow)
+        best[small | thin] = skin
     face = best == skin
     if face.any():
         tone = np.median(image[face], axis=0)
@@ -64,6 +69,9 @@ def read_view(src, name, view, neck):
         if view == 'front':
             inside |= spread(line & inside & head, line & head, ink)   # brows and lashes may touch the fringe
         image[face & (off > 0.1) & ~inside] = tone                                   # the ink line around jaw, ears and locks
+        level = (image @ tone) / (tone @ tone)                         # a hat's shadow: near the skin's own hue, only darker, and wide
+        shade = face & head & (level < 0.96) & (level > 0.55) & (np.abs(image - level[..., None] * tone).sum(-1) < 0.34)
+        image[wide(shade, SHADE * head.sum())] = tone
         head &= face
         if head.any() and view in ('left', 'right'):                   # the profile's eye belongs to the front painting
             nose, nape = np.percentile(x[head], (1, 99) if view == 'left' else (99, 1))
@@ -90,6 +98,25 @@ def spread(seed, mask, steps=10000):
                 got = got | np.roll(got, 1, axis) | np.roll(got, -1, axis)
             got &= m
     out[part] = got
+    return out
+
+
+def border(shape):
+    edge = np.zeros(shape, bool)
+    edge[[0, -1]] = edge[:, [0, -1]] = True
+    return edge
+
+
+def wide(mask, least):
+    """The patches of a mask with more than `least` pixels."""
+    out, left = np.zeros_like(mask), mask.copy()
+    while left.sum() > least:
+        seed = np.zeros_like(mask)
+        seed.flat[np.flatnonzero(left)[0]] = True
+        patch = spread(seed, left)
+        left &= ~patch
+        if patch.sum() > least:
+            out |= patch
     return out
 
 
@@ -197,6 +224,19 @@ class Camera:
         col = (g[j, i] * (1 - fx) + g[j, i + 1] * fx) * (1 - fy) + (g[j + 1, i] * (1 - fx) + g[j + 1, i + 1] * fx) * fy
         open_ = np.where(d > front - 0.05, 1, 0.1 * (d > front - 0.2) * col[:, 3 + list(MATERIALS).index('skin')])     # the painter's fringe left this skin bare
         return col[:, :-1], np.where(facing > 0.15, np.clip(facing, 0, 1) ** 6, 0) * open_ * (col[:, -1] > 0.9)
+
+    def pick(self, mask, p):
+        """What a picture-sized mask says at points p."""
+        x, y, _ = self.project(p)
+        return mask[np.clip(y.astype(int), 0, self.h - 1), np.clip(x.astype(int), 0, self.w - 1)]
+
+    def features(self):
+        """Where the face has eyes, brows and a mouth, with a margin: dark marks well inside the skin."""
+        skin = self.image[..., 3 + list(MATERIALS).index('skin')] > 0.5
+        skin &= np.arange(self.h)[:, None] < self.cy - (BASE['chin'] - 0.02) * self.k
+        tone = np.median(self.image[skin][:, :3], axis=0)
+        mark = deep(skin, round(INK * self.h / 2)) & (np.abs(self.image[..., :3] - tone).sum(-1) > 0.3)
+        return box(mark[..., None].astype(float), round(0.006 * self.h))[..., 0] > 1e-6
 
     def prepare(self, texel):
         """Soften to the atlas' density. After the materials come the hair and the skin alone, each spread over the rest,
