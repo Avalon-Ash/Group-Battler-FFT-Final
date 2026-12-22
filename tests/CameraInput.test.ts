@@ -65,7 +65,7 @@ describe('R6 zoom inputs', () => {
     it('PLAY mode: double click / double tap are orders, not a zoom reset (ADR 0026)', () => {
         const engine = new GameEngine({ audio: false });
         let seed = 900;
-        const flow = new MatchFlowSystem(engine, { isRosterReady: () => true, nextSeed: () => seed++ });
+        const flow = new MatchFlowSystem(engine, { nextSeed: () => seed++ });
         engine.matchFlow = flow;
         flow.startPlay({ role: Role.SUPPORT });
         expect(flow.isPlay).toBe(true);

@@ -25,7 +25,7 @@ const emptyHex = (e: GameEngine) => {
 const playSetup = () => {
     const e = new GameEngine({ audio: false });
     let seed = 900;
-    const flow = new MatchFlowSystem(e, { isRosterReady: () => true, nextSeed: () => seed++ });
+    const flow = new MatchFlowSystem(e, { nextSeed: () => seed++ });
     e.matchFlow = flow;
     flow.startPlay({ role: Role.TANK });
     const hero = e.agents.find((a) => a.id === flow.playHeroId) as Agent;

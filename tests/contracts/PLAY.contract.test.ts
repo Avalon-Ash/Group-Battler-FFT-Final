@@ -36,7 +36,7 @@ function loadoutOf(db: readonly Skill[], role: Role): string[] {
 const makeFlow = () => {
     const e = new GameEngine({ audio: false });
     let seed = 500;
-    const flow = new MatchFlowSystem(e, { isRosterReady: () => true, nextSeed: () => seed++ });
+    const flow = new MatchFlowSystem(e, { nextSeed: () => seed++ });
     let starts = 0;
     e.bus.on('GAME_START', () => { starts++; });
     return { e, flow, starts: () => starts };

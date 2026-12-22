@@ -11,7 +11,7 @@ import { DT, emit } from './contracts/simState';
 const startPlay = () => {
     const e = new GameEngine({ audio: false });
     let seed = 900;
-    const flow = new MatchFlowSystem(e, { isRosterReady: () => true, nextSeed: () => seed++ });
+    const flow = new MatchFlowSystem(e, { nextSeed: () => seed++ });
     flow.startPlay({ role: Role.WARRIOR });
     const hero = e.agents.find((a) => a.id === flow.playHeroId);
     if (!hero) throw new Error('沒有主角');

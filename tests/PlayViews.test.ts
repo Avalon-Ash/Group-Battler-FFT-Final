@@ -42,7 +42,7 @@ describe('PLAY 的 UI 投影', () => {
     it('selectHeroBar：PLAY 外是 null；內容沒變時同一個物件；反映瞄準；施放指令成立會取消瞄準', () => {
         const e = new GameEngine({ audio: false });
         let seed = 300;
-        const flow = new MatchFlowSystem(e, { isRosterReady: () => true, nextSeed: () => seed++ });
+        const flow = new MatchFlowSystem(e, { nextSeed: () => seed++ });
         expect(selectHeroBar(e)).toBeNull();
         flow.startPlay({ role: Role.RANGER });
         const bar = selectHeroBar(e);

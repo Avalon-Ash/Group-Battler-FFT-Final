@@ -38,10 +38,7 @@ export const useGameApp = () => {
     const [initialEngine] = useState(() => {
         const eng = new GameEngine();
         // 對局流程建構時自己掛到 eng.matchFlow。單位模型在世界閘門就載齊了，換一批陣容不用等
-        const flow = new MatchFlowSystem(eng, {
-            isRosterReady: () => true,
-            nextSeed: setupSeed,
-        });
+        const flow = new MatchFlowSystem(eng, { nextSeed: setupSeed });
         // ?replay=<檔> 開機直接播回放檔（效能基準場景），不進展示模式；否則第一個畫面就照展示模式畫
         if (replayQuery() === null) flow.primeShowcase();
         if (import.meta.env.DEV && typeof window !== 'undefined') {

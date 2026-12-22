@@ -156,8 +156,6 @@ export const GAME_APP_PARAM = {
     TRANSITION_OUT_SPEED: 0.5,
     /** 進場後換隊：切 IDLE 之後至少再等幾個畫面才生成單位（避開邊界幀） */
     SPAWN_AFTER_IDLE_FRAMES: 3,
-    /** 進場後換隊：等新陣容圖集載好的最長毫秒數，逾時照樣生成（圖集會邊載邊出現） */
-    SPAWN_ATLAS_WAIT_MAX_MS: 2500,
     /** 對局流程每個畫面最多前進的毫秒數：分頁回到前景那一幀可能隔了好幾秒，設上限轉場才不會被一口氣跳過 */
     FLOW_MAX_FRAME_MS: 100,
     /** 展示結算停留時間（毫秒） */

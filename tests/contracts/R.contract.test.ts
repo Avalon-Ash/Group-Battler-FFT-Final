@@ -92,10 +92,10 @@ describe('契約 R1 畫面插值', () => {
 /** 契約 R2：對局流程在引擎端，無畫面也能一局接一局。 */
 describe('契約 R2 對局流程', () => {
     /** 跑展示模式直到開了 rounds 局（或超過 20 分鐘的模擬時間） */
-    const showcase = (rounds: number, ready: () => boolean = () => true) => {
+    const showcase = (rounds: number) => {
         const e = new GameEngine({ audio: false });
         let seed = 100;
-        const flow = new MatchFlowSystem(e, { isRosterReady: ready, nextSeed: () => seed++ });
+        const flow = new MatchFlowSystem(e, { nextSeed: () => seed++ });
         let starts = 0, overs = 0;
         const phases = new Set<MatchPhase>();
         const matches: string[] = [];
@@ -124,10 +124,6 @@ describe('契約 R2 對局流程', () => {
 
     contractTest('R2', '同一串種子跑兩次，三局的地圖與佈陣完全相同', () => {
         expect(showcase(3).matches).toEqual(showcase(3).matches);
-    }, 60000);
-
-    contractTest('R2', '圖集一直沒準備好：等到逾時照樣開打', () => {
-        expect(showcase(2, () => false).starts).toBe(2);
     }, 60000);
 
     contractTest('R2', '關掉展示模式回到 LOBBY，不會自己開下一局', () => {

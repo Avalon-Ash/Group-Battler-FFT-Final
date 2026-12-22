@@ -11,7 +11,7 @@ describe('PLAY：主角陣亡後觀戰到結束', () => {
     it('主角倒下不結束對局；導播改跟別人；最後照常分出勝負', () => {
         const e = new GameEngine({ audio: false });
         let seed = 900;
-        const flow = new MatchFlowSystem(e, { isRosterReady: () => true, nextSeed: () => seed++ });
+        const flow = new MatchFlowSystem(e, { nextSeed: () => seed++ });
         flow.startPlay({ role: Role.SUPPORT });
         const heroId = flow.playHeroId;
         expect(heroId).not.toBeNull();

@@ -73,7 +73,7 @@ describe('PLAY：導播帶安全框、技能鈕連點兩下、技能鈕亮暗', 
     const play = () => {
         const e = new GameEngine({ audio: false });
         let seed = 900;
-        const flow = new MatchFlowSystem(e, { isRosterReady: () => true, nextSeed: () => seed++ });
+        const flow = new MatchFlowSystem(e, { nextSeed: () => seed++ });
         e.matchFlow = flow;
         flow.startPlay({ role: Role.RANGER });
         const hero = e.agents.find((a) => a.id === flow.playHeroId);

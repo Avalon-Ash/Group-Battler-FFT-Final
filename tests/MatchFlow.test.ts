@@ -13,7 +13,7 @@ import type { MatchPhase, UICommand } from '../types';
 const make = () => {
     const e = new GameEngine({ audio: false });
     let seed = 500;
-    const flow = new MatchFlowSystem(e, { isRosterReady: () => true, nextSeed: () => seed++ });
+    const flow = new MatchFlowSystem(e, { nextSeed: () => seed++ });
     return { e, flow };
 };
 
