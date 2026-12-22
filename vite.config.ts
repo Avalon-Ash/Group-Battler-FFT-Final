@@ -56,7 +56,7 @@ function manualChunks(id: string): string | undefined {
 const AGENT_WORKTREES = '.claude/**';
 
 /**
- * 開發伺服器不監看的資料夾（不是 app 原始碼：量測產物、建置與部署輸出、美術原檔）。照樣讀得到，只是改了不通知。
+ * 開發伺服器不監看的資料夾（不是 app 原始碼：量測產物、建置與部署輸出、美術原檔）。照樣讀得到，但改了不通知：已載入過的 JS 模組要重開伺服器或換查詢字串才拿得到新內容。
  * 以專案根為起點：寫成 **／ 開頭時，在工作樹（路徑本身含 .claude）裡開伺服器會整份都不監看。
  */
 const UNWATCHED = [AGENT_WORKTREES, '.agent/**', 'tools/ui-e2e/out/**', 'dist/**', 'deploy/**', 'art-source/**']

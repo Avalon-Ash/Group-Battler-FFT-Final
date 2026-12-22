@@ -25,7 +25,6 @@ export async function loadBattles(entry) {
     const file = resolve('tools/ui-e2e/out/balance-bundle', `${basename(entry, '.mjs')}-${process.pid}.mjs`);
     await build({
         entryPoints: [entry], outfile: file, bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'error',
-        define: { 'import.meta.env': JSON.stringify({ BASE_URL: '/', MODE: 'development', DEV: true, PROD: false, SSR: true }) },
     });
     const url = pathToFileURL(file).href;
 
@@ -34,7 +33,8 @@ export async function loadBattles(entry) {
         let next = 0, finished = 0;
         const workers = [];
         const stop = () => Promise.all(workers.map((w) => w.terminate()));
-        const abort = (err) => { stop().then(() => fail(err)); };
+        // 先回報再收 worker：terminate 會觸發 'exit'，反過來寫時戰鬥自己的錯誤會被它蓋掉
+        const abort = (err) => { fail(err); stop(); };
         const give = (w) => { if (next < jobs.length) { w.postMessage({ i: next, job: jobs[next] }); next++; } };
         if (jobs.length === 0) return done(results);
         for (let n = 0; n < Math.min(WORKERS, jobs.length); n++) {
