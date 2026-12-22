@@ -18,6 +18,7 @@ def arm(height, *joints):
 
 
 UNITS = {
+    **{f'{team}_tank_{sex}': {} for team in ('blue', 'red') for sex in ('male', 'female')},      # BASE was read off the tanks
     'blue_warrior_male': arm(2.10, (0.25, 1.36), (0.37, 1.09), (0.42, 0.88), (0.42, 0.72)),
     'blue_warrior_female': arm(2.30, (0.26, 1.375), (0.38, 1.13), (0.45, 0.88), (0.49, 0.715)),
     'red_warrior_male': arm(2.17, (0.275, 1.36), (0.39, 1.09), (0.45, 0.875), (0.485, 0.68)),
@@ -38,7 +39,7 @@ UNITS = {
 }
 
 
-# each eye with its brow, and the mouth, in the front painting, in its pixels, drawn around whatever hair hangs over it: here the painting is copied as it is
+# each eye with its brow, and the mouth, in the front painting, in its pixels (1300 rows, see painting.SHEET), drawn around whatever hair hangs over it: here the painting is copied as it is
 EYES = {
     'blue_mage_female': (
         ((225, 414), (237, 412), (254, 413), (272, 421), (270, 434), (268, 444), (264, 454), (260, 469), (244, 469), (228, 455), (219, 432)),
@@ -143,4 +144,4 @@ FEATHERS = {
 
 
 def marks_of(name):
-    return {**BASE, **UNITS.get(name, {})}
+    return {**BASE, **UNITS[name]}

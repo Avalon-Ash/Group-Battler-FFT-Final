@@ -3,7 +3,7 @@
 import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
-import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions';
+import { ALL_EXTENSIONS, EXTTextureWebP, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { dedup, prune, quantize, resample } from '@gltf-transform/functions';
 import sharp from 'sharp';
 
@@ -22,6 +22,7 @@ for (const file of readdirSync(from).filter((f) => /^skin_.*\.glb$/.test(f))) {
     await doc.transform(prune(), dedup(), resample());
     // 重取樣後要重讀一次檔，去重才有效（不重讀檔案大三倍，實測）
     const packed = await io.readBinary(await io.writeBinary(doc));
+    packed.createExtension(KHRMeshQuantization).setRequired(true);      // quantize() 只在位置也量化時才自己宣告
     await packed.transform(prune(), dedup(), resample(), quantize(SMALL));
     await io.write(join(to, file), packed);
     console.log(file, `${Math.round(statSync(join(to, file)).size / 1024)} KB`);

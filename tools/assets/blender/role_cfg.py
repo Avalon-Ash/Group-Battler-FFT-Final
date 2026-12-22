@@ -1,4 +1,4 @@
-"""Role table shared by the offline unit scripts (render_unit.py, export_unit_glb.py).
+"""Role table shared by the offline unit scripts (render_unit.py, export_unit_glb.py, ../units/build.py).
 
 One place for: which KayKit glb a role uses, which mesh nodes are shown, which parts take the
 faction cloth / robe tint in the non-skin bake, and which clips map to the game animations.
