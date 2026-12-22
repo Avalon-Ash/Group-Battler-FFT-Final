@@ -344,11 +344,11 @@ export const R3D_FLOOR_MATERIAL = {
     MELT_QUERY_KEY: 'melt',
     BIOMES: {
         FOREST: {
-            PAINT_SHADE: 0x33443a, PAINT_LIGHT: 0x647845, PAINT_AMP: 1, PAINT_SCALE: 0.4, LEAF_AMP: 1, TEETH: [0.7, 3],
+            PAINT_SHADE: 0x33443a, PAINT_LIGHT: 0x586c3e, PAINT_AMP: 1, PAINT_SCALE: 0.4, LEAF_AMP: 1, TEETH: [0.7, 3],
             DIRT: [0x7c7050, 0.28, 0.12],
             RIM_DROP_FADE: 0.8,
             SIDE: {
-                SOIL: [0x9a7458, 0x9a6c4e, 0x946448],
+                SOIL: [0x886650, 0x865e46, 0x7e5640],
                 SIDE_FLOOR: 0x3e2f22,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.18, LIP_SOFT: 0.012, LIP_WOBBLE: 0.08, LIP_STRENGTH: 1 },
                 BAND: [0.26, 0.3, 0.45, 0.22],
@@ -368,7 +368,7 @@ export const R3D_FLOOR_MATERIAL = {
             PAINT_SHADE: 0x56503e, PAINT_LIGHT: 0x88805c, PAINT_AMP: 1, PAINT_SCALE: 0.25, LEAF_AMP: 0, TEETH: [0.25, 4],
             RIM_DROP_FADE: 0.8,
             SIDE: {
-                SOIL: [0x988056, 0x92724e, 0x84664c],
+                SOIL: [0x826e4c, 0x7c6244, 0x705844],
                 SIDE_FLOOR: 0x3e3022,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.15, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
                 BAND: [0.2, 0.32, 0.35, 0.16],
@@ -386,7 +386,7 @@ export const R3D_FLOOR_MATERIAL = {
             PAINT_SHADE: 0x3a4a70, PAINT_LIGHT: 0x8090b8, PAINT_AMP: 1, PAINT_SCALE: 0.25, LEAF_AMP: 0, TEETH: [0.6, 5],
             RIM_DROP_FADE: 0.8,
             SIDE: {
-                SOIL: [0x7088b4, 0x5e78a6, 0x4c628c],
+                SOIL: [0x5e74a0, 0x4e6692, 0x40547c],
                 SIDE_FLOOR: 0x2a3650,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.12, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
                 BAND: [0.15, 0.36, 0.25, 0.2],
@@ -406,7 +406,7 @@ export const R3D_FLOOR_MATERIAL = {
             DIRT: [0x6e6c90, 0.12, 0.1],
             RIM_DROP_FADE: 0.8,
             SIDE: {
-                SOIL: [0x8a78b8, 0x76649e, 0x5c4c80],
+                SOIL: [0x7c6cac, 0x6a5a92, 0x524476],
                 SIDE_FLOOR: 0x262240,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.1, LIP_SOFT: 0.012, LIP_WOBBLE: 0.04, LIP_STRENGTH: 1 },
                 BAND: [0.22, 0.4, 0.3, 0.2],
@@ -469,7 +469,7 @@ export const R3D_RAMP = {
     RISE_MIN: 0.36, RISE_MAX: 0.8, LOWER: 0.25,
     REACH: 0.36, TOP: 0.99, CURVE: 1.05,
     /** 坡面上的格線：從離邊多近（內切半徑的比例）開始、往格線色拉多少 */
-    LINE_FROM: 0.965, LINE: 0.5, LIP: 0.42, SINK: 0.02,
+    LINE_FROM: 0.935, LINE_SOFT: 0.015, LINE: 1, LIP: 0.42, SINK: 0.02,
     SUBDIVISIONS: 6,
 } as const;
 
@@ -579,9 +579,13 @@ export interface R3dObstacleSpec {
     /** 相鄰兩格都是障礙物時，中間補的連接件（殘牆、樹叢、冰脊…），讀成一整片；模型沿 x 軸，長度＝兩格中心的距離 */
     link?: R3dObstacleShape;
 }
+/** 樹冠可以伸到格寬上限的幾倍：再大，前緣會蓋到站在樹前那一格的單位（r3d:xray-check 的 BEHIND） */
+const TREE_SPREAD = 1.6;
 /** tools/assets/scenery/make_scenery.py 產的模型：顏色畫在頂點上。LEAFY＝樹（明暗已畫好，不算每片葉子的受光） */
 const SCENERY = (name: string, heightPx: number, spread = 1): R3dObstacleShape => ({ file: `sc_${name}.glb`, heightPx, color: 0xffffff, paint: true, spread });
-const LEAFY = (name: string, heightPx: number): R3dObstacleShape => ({ ...SCENERY(name, heightPx, 2.1), baked: true });
+const LEAFY = (name: string, heightPx: number): R3dObstacleShape => ({ ...SCENERY(name, heightPx, TREE_SPREAD), baked: true });
+/** 楓樹壓暗一階：全圖最豔的一棵，不搶單位，也讓樹後的藍色剪影比它亮 */
+const MAPLE = (heightPx: number): R3dObstacleShape => ({ ...LEAFY('maple', heightPx), color: 0xd8d0c8 });
 
 /** 沙漠障礙物的兩種底色：岩石（取地塊側面 tileSide 那一族的低彩度色再亮一階：模型會再吃暖色主光，照舊精靈的砂岩色會變成橘紅）、遺跡的石材（偏灰、較亮，和岩石分得開） */
 const SANDSTONE_ROCK = 0x7a6f5c;
@@ -662,10 +666,10 @@ export const R3D_OBSTACLE = {
             settle: TREE_SETTLE,
             link: LEAFY('link_hedge', 46),
             roles: {
-                GATE: [LEAFY('birch', 158), SCENERY('boulder', 44, 1.15), LEAFY('maple', 112)],
+                GATE: [LEAFY('birch', 158), SCENERY('boulder', 44, 1.15), MAPLE(112)],
                 RIDGE: [LEAFY('pine', 158), LEAFY('spruce', 160), LEAFY('birch', 160)],
                 CLUMP: [LEAFY('oak', 142), LEAFY('spruce', 166), LEAFY('birch', 152)],
-                LONE: [LEAFY('maple', 122), LEAFY('oak', 146), LEAFY('pine', 156)],
+                LONE: [MAPLE(122), LEAFY('oak', 146), LEAFY('pine', 156)],
             },
         },
         ICE_CRYSTAL: {
@@ -862,8 +866,8 @@ export const R3D_GROUND_COVER = {
     CLUSTER_PATCH: 1.6,
     /** 草滿的格，格線（倒角壓暗）只剩 1 − RIM_FADE（按草量內插）：草地上格線退到背景，露土處照舊。
      *  戰場內圈（R3D_MOOD_GLOW_FALL 的 FROM 以內）改用 RIM_FADE_CENTER，到 TO 漸回 RIM_FADE：外圈草地安靜、內圈格線留給玩法 */
-    RIM_FADE: 0.6,
-    RIM_FADE_CENTER: 0.3,
+    RIM_FADE: 0.35,
+    RIM_FADE_CENTER: 0.1,
     /** 風：擺動頻率（弧度／秒）、沿世界位置的相位變化（弧度／場景單位）、方向（場景 xz，單位向量） */
     WIND_FREQ: 1.6,
     WIND_PHASE: 0.9,
@@ -926,11 +930,11 @@ export const R3D_GROUND_COVER = {
         // 冰原：霜草、冰晶芽、冰晶簇、雪堆（頂面往霜白靠）
         ICE: {
             species: [
-                { model: 'bluefescue', height: 11, weight: 0.26, chroma: 1, tint: 0xbcd4f4, gain: 0.85, sway: 0.12, face: true, center: true },
+                { model: 'bluefescue', height: 11, weight: 0.26, chroma: 0.6, tint: 0xbcd4f4, gain: 0.85, sway: 0.12, face: true, center: true },
                 { model: 'cottongrass', height: 13, weight: 0.05, chroma: 1, tint: 0xbcd4f4, gain: 0.72, sway: 0.14, face: true, cluster: 0x7e3 },
                 { model: 'avens', height: 9, weight: 0.04, chroma: 1, tint: 0xbcd4f4, gain: 0.75, sway: 0.06, face: true, cluster: 0x7e2 },
                 { model: 'lichen', height: 8, weight: 0.07, chroma: 1, tint: 0xbcd4f4, gain: 0.65, sway: 0, face: true, center: true },
-                { model: 'heather', height: 11, weight: 0.05, chroma: 1, tint: 0xbcd4f4, gain: 0.8, sway: 0.03, face: true, outer: true },
+                { model: 'heather', height: 11, weight: 0.05, chroma: 0.35, tint: 0xbcd4f4, gain: 0.8, sway: 0.03, face: true, outer: true },
                 { model: 'stone_flat', height: 1.5, weight: 0.14, chroma: 0, tint: 0xc4d0e4, gain: 0.9, sway: 0, widen: 3.5, edgeOnly: true },
                 { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.7, tint: 0xa8dcff, gain: 0.75, sway: 0, glow: 0.1, inner: 0.5, cluster: 0x7e1 },
                 { model: 'crystal', height: 15, weight: 0.03, chroma: 0.7, tint: 0x98d0ff, gain: 0.75, sway: 0, glow: 0.1, outer: true, cluster: 0x7e1 },
@@ -946,8 +950,8 @@ export const R3D_GROUND_COVER = {
         // 熔岩：焦枝、餘燼石（發光）、黑曜碎片、焦草（頂面往焦黑靠）
         MAGMA: {
             species: [
-                { model: 'bloodgrass', height: 12, weight: 0.16, chroma: 1, tint: 0xffffff, gain: 0.5, sway: 0.12, face: true, center: true, glow: 0.05 },
-                { model: 'charbrush', height: 13, weight: 0.07, chroma: 0.25, tint: 0x9a7060, gain: 0.35, sway: 0.03, face: true, outer: true },
+                { model: 'bloodgrass', height: 12, weight: 0.13, chroma: 1, tint: 0xffffff, gain: 0.6, sway: 0.12, face: true, glow: 0.05 },
+                { model: 'charbrush', height: 13, weight: 0.03, chroma: 0.25, tint: 0x9a7060, gain: 0.6, sway: 0.03, face: true, outer: true },
                 { model: 'fireweed', height: 15, weight: 0.02, chroma: 1, tint: 0xffa070, gain: 0.6, sway: 0.1, face: true, outer: true, cluster: 0x7f4 },
                 { model: 'twig', height: 9, weight: 0.1, chroma: 0.2, tint: 0x4a3830, gain: 0.8, sway: 0 },
                 { model: 'pebble_a', height: 3, weight: 0.07, chroma: 1, tint: 0xff8a40, gain: 1.1, sway: 0, glow: 0.6, center: true },
@@ -1535,7 +1539,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.35,
         tileTop: 0x4a5e46, roadTop: 0x4a5e46, tileSide: 0x64564a, tileSideMid: 0x524840, tileSideLow: 0x423e42,
         tilePattern: 0x6c7856, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
-        tileRim: 0xb8c898, rimGlow: 0.15, // 格線：12-10 地板材質把頂面墊亮後提亮（原 0x8c9c7c、0.08），開案書 floor-material §3 格線下限
+        tileRim: 0xf0f6cc, rimGlow: 0.45, // 格線：12-10 地板材質把頂面墊亮後提亮（原 0x8c9c7c、0.08），開案書 floor-material §3 格線下限
         topJitter: 0.02,
         sideFloor: 0x192722, shadowFloor: 0x6e8794, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
@@ -1563,7 +1567,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
         // patScale 1.3→0.7（12-10 熔岩包）：岩殼板放大到跨格，不再每格一套小板（floor-material §12）
         tilePattern: 0xa8603e, patScale: 0.7, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
-        tileRim: 0xa49c9c, rimGlow: 0.4,
+        tileRim: 0xc4b8b4, rimGlow: 0.6,
         topJitter: 0.02,
         sideFloor: 0x4a2220, shadowFloor: 0x8078a0, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x6e260a, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
@@ -1576,7 +1580,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.4,
         tileTop: 0x6b6e54, roadTop: 0x857f72, tileSide: 0x5e584a, tileSideMid: 0x4c4840, tileSideLow: 0x3e3c42,
         tilePattern: 0x85856a, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.08,
-        tileRim: 0xd0cca4, rimGlow: 0.15, // 格線：12-10 地板材質沙漠包提亮（原 0xa2a084、0.05；改前量 19.7 沒過下限 30），開案書 floor-material §3
+        tileRim: 0xf0ecc8, rimGlow: 0.42, // 格線：12-10 地板材質沙漠包提亮（原 0xa2a084、0.05；改前量 19.7 沒過下限 30），開案書 floor-material §3
         // top2Cover 0.4→0（12-10 沙漠包）：石板斑和地板材質的色塊是同一件事（跨格第二材質），頂面大形只留色塊一層（floor-material §10）
         topJitter: 0.02,
         sideFloor: 0x30231d, shadowFloor: 0x6e7798, frostColor: 0x948a6c, frostSide: 0.5, frostPatch: 0, frostLip: 0.25, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90, top2: 0x847f70, top2Cover: 0, top2Scale: 0.35, strataLines: 0.35,

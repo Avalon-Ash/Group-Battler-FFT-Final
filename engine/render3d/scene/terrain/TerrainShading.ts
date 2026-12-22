@@ -468,7 +468,7 @@ float r3dMeltNet = 0.0;
 if (vR3dRamp > 0.0) {
     float toEdge = 0.0;
     for (int i = 0; i < ${EDGE_COUNT}; i++) toEdge = max(toEdge, dot(vR3dLocal.xy, uEdgeN[i]) * uTopEdgeScale * ${glslFloat(R3D_TILE.TOP_INSET)});
-    diffuseColor.rgb = mix(diffuseColor.rgb, uRimColor * vR3dMeta.w, smoothstep(${glslFloat(R3D_RAMP.LINE_FROM)}, 0.985, toEdge) * ${glslFloat(R3D_RAMP.LINE)} * vR3dRamp);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uRimColor * vR3dMeta.w, smoothstep(${glslFloat(R3D_RAMP.LINE_FROM - R3D_RAMP.LINE_SOFT)}, ${glslFloat(R3D_RAMP.LINE_FROM + R3D_RAMP.LINE_SOFT)}, toEdge) * ${glslFloat(R3D_RAMP.LINE)} * vR3dRamp);
 }
 // 熔池（R3dFloorMaterial.MELT；uMelt.x＝0 時整段不算）
 if (uMelt.x > 0.0) {
