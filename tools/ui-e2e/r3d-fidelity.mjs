@@ -199,6 +199,8 @@ async function checkContent(page, scene, shots) {
         const out = { obstacles: changed(() => r3d.setLayerVisible('obstacles', false)) };
         r3d.setLayerVisible('obstacles', true);
         if (battle) {
+            // 即時奧義沒有單獨的開關，看數量
+            if (r3d.info().liveUlts.active < 1) throw new Error('no live ultimate is playing');
             out.silhouettes = changed(() => r3d.setXrayVisible(false));
             out.heroOutline = changed(() => { e.agents.find((a) => a.controller === 'PLAYER').controller = 'AI'; });
             out.hazards = changed(() => { e.state.spatialHazards.length = 0; });
