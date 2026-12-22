@@ -14,7 +14,7 @@
 
 ## 2. 錨點 SSOT：投影中心 `VisualMath.projectionCenterAt`
 - 發射點（`getCoreAnchor`）、受擊點（`getUnitAnchor`）、投影成形後的核心寶石是**同一個點**：x、y ＝ `px + physics.x`、`py + physics.y`（沒有水平位移）；z ＝ 腳下地面 ＋ `physics.z` ＋ `projectionCenterHeight(體型)`。
-- `projectionCenterHeight` 從精靈資料推導（`data/units/appearance/projection.ts`：精靈目標高度 × 體型 `heightScale` × `centerFraction` ＋ `footHover`），模擬端不需要圖集；`tests/CoreProjection.test.ts` 比對它與圖集實際頭頂高度。
+- `projectionCenterHeight` 從 `UNIT_SPRITE` 的角色高度推導（`data/units/appearance/projection.ts`：角色高度 × 體型 `heightScale` × `centerFraction` ＋ `footHover`），模擬端不需要載入模型；3D 模型照同一個頭頂高度縮放。
 - **含** `physics.z`：飛行單位從身體中心發射（2026-10 使用者要求，推翻原本「從地面核心發射」的決定）。
 - 繪製（`UnitCorePainter`）：投影可見時寶石畫在投影中心（`VisualMath.getProjectionCenterY`，同一個高度公式），再加純繪製位移（受擊晃動）；出生期間依 `spawnTimer` 從棋座升到投影中心並淡出成內光；投影不可見時畫實體寶石，高度 `CORE_VISUAL.hoverHeight`。
 - 血條錨點也從同一份資料推導：投影頭頂 ＋ `HUD_ANCHOR.barHeadMargin`（`UnitFrame.hudAnchorY`，取代舊的 `HUD_BAR_OFFSET = 150`）。

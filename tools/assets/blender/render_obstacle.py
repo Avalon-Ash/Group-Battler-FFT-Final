@@ -2,7 +2,7 @@
 
 Usage: blender -b -P render_obstacle.py -- <assets3d_dir> <out_dir> [TYPE ...]
   TYPE = TREE | WALL | SANDSTONE | ICE_CRYSTAL | OBSIDIAN_PILLAR (default: all)
-Camera: same as render_unit.py (orthographic, elevation 30deg = engine ISO_SCALE_Y 0.5, sun from upper left).
+Camera: bake_common.py (orthographic, elevation 30deg = engine ISO_SCALE_Y 0.5, sun from upper left).
 World scale: 1 Blender unit = HEX_SIZE (hex circumradius). PX_PER_HEX pixels per unit, so the hex footprint
 is PX_PER_HEX px wide-radius on screen; the ground origin (cell centre) lands at pixel ANCHOR.
 Heights are given in engine canvas units of vertical screen height (BLOCK_HEIGHT = 24); the model is scaled so

@@ -2,7 +2,6 @@
 // [ARCH] §11: ultimate contact rotates/compresses the body about the existing stun pivot, without changing placement. Contact shards are GPU particles in the scene (ImpactFx).
 // [ARCH] §3: capped corpse slide endpoint uses fixed initial velocity direction.
 // [ARCH] Section 12 also defines per-cell ground information priority.
-// [ARCH] §4: approved status attachments are part of the UNIT assembly.
 // [ARCH] §15: renderer (engine/render3d/) coordinate contract K1/K2/K3; depth orders opaque things, §1 and §2 order the painter bridge records.
 // [ARCH] §15: 3D tiles read TERRAIN ops via RenderPipeline.worldOps; screen shifts become height only in WorldSpace.fromTileOp.
 // [ARCH] §15: ground decor borrows terrain instance data and cannot write depth or stencil; terrain markings are sampled in tile-local coordinates.
@@ -141,18 +140,18 @@ export class RenderSpec {
         s += "禁止在繪製、特效、HUD 程式碼裡自己用 getTerrainHeight(agent.q, agent.r) 算單位高度。\n\n";
         s += "| 用途 | 函式 | 定義 |\n";
         s += "|------|------|------|\n";
-        s += "| 單位腳下地面高度 | getUnitGroundHeight | 邏輯格高度；移動中依 UNIT_STEP_BLEND 過渡；精靈實際所在格較高時取較高者（腳不陷進柱子） |\n";
-        s += "| 投影中心 | projectionCenterAt(x, y, 腳下高度, physics.z, 體型) | 腳下高度 + physics.z + projectionCenterHeight(體型)；高度＝精靈腳底懸浮 + 頭頂高度 × centerFraction（頭頂高度＝UNIT_SPRITE.targetHeightCanvasUnits × 體型 heightScale，data/units/appearance/projection.ts，從精靈資料推導，不依賴圖集，模擬端可直接讀）。**發射點、受擊點、核心寶石都是這一點** |\n";
+        s += "| 單位腳下地面高度 | getUnitGroundHeight | 邏輯格高度；移動中依 UNIT_STEP_BLEND 過渡；單位實際所在格較高時取較高者（腳不陷進柱子） |\n";
+        s += "| 投影中心 | projectionCenterAt(x, y, 腳下高度, physics.z, 體型) | 腳下高度 + physics.z + projectionCenterHeight(體型)；高度＝腳底懸浮 + 頭頂高度 × centerFraction（頭頂高度＝UNIT_SPRITE.targetHeightCanvasUnits × 體型 heightScale，data/units/appearance/projection.ts，不依賴模型載入，模擬端可直接讀）。**發射點、受擊點、核心寶石都是這一點** |\n";
         s += "| 受擊點／身體中心 | getUnitAnchor | ＝投影中心 |\n";
         s += "| 施法／投射物／光束起點 | getCoreAnchor | ＝投影中心（與受擊點同一點，沒有水平位移；飛行單位從身體中心發射，含 physics.z）。核心寶石投影成形後藏在這裡，所以「從核心出發」與「從投影中心出發」是同一件事 |\n";
         s += "| 投影中心（繪製） | getProjectionCenterY(腳底繪製 Y, physics.z, 體型) | 腳底繪製 Y − physics.z − projectionCenterHeight(體型)；UnitCorePainter 用，與上列同一個高度公式 |\n";
         s += "| 血條錨點 | UnitFrame.hudAnchorY（hudBarHeight） | 腳底繪製 Y − physics.z − (頭頂高度 + HUD_ANCHOR.barHeadMargin)；血條上緣在錨點之上 5px。詠唱量表（GaugePainter）、狀態圖示列（StatusStripPainter：圖示底緣在血條外框頂端之上 HUD_STATUS_STRIP.ABOVE_BAR，相機縮小時依 stripScale 放大；有圖示列時詠唱量表往上讓位）與頭頂狀態圖示（錨點之下 HUD_ANCHOR.overheadBelowBar，落在頭頂上方）都掛在它上面 |\n";
-        s += "| 狀態零件層（StatusPartPainter） | GROUND／BODY／HEAD 三種錨點（data/vfx/status_parts.ts） | 全部讀 UnitFrame 與 projection SSOT：GROUND＝floorY − physics.z（腳下，貼地層半徑 ≤ STATUS_PART_RENDER.GROUND_MAX_RADIUS，因為狀態在單位之後的總覽層繪製、不做 §9 鋪設，必須待在腳下那格）；BODY＝投影中心（floorY − physics.z − projectionCenterHeight）；HEAD＝頭頂（projectionTopHeight）+ STATUS_PART_RENDER.HEAD_MARGIN，頭頂標記擠在頭與血條之間。疊加規則：頭頂標記（HEAD 層）與腳下圈（flat 的 GROUND 層）每個單位各只畫優先序最高的那個狀態，其餘狀態只留身上（BODY／立體 GROUND）的零件，全部狀態另列在圖示列。繪製順序：GROUND → BODY → HEAD。層格式與繪製共用 PartLayerPainter（危害也用）。護盾由 ShieldPainter 畫連續圖 st_shield，底部＝腳底、高度＝頭頂＋headMargin（computeShieldGeometry） |\n";
+        s += "| 狀態零件層（StatusPartPainter） | GROUND／BODY／HEAD 三種錨點（data/vfx/status_parts.ts） | 全部讀 UnitFrame 與 projection SSOT：GROUND＝floorY − physics.z（腳下，貼地層半徑 ≤ STATUS_PART_RENDER.GROUND_MAX_RADIUS，因為狀態在單位之後的總覽層繪製、不做 §9 鋪設，必須待在腳下那格）；BODY＝投影中心（floorY − physics.z − projectionCenterHeight）；HEAD＝頭頂（projectionTopHeight）+ STATUS_PART_RENDER.HEAD_MARGIN，頭頂標記擠在頭與血條之間。疊加規則：頭頂標記（HEAD 層）與腳下圈（flat 的 GROUND 層）每個單位各只畫優先序最高的那個狀態，其餘狀態只留身上（BODY／立體 GROUND）的零件，全部狀態另列在圖示列。繪製順序：GROUND → BODY → HEAD。層格式與繪製共用 PartLayerPainter（危害也用）。護盾由 ShieldPainter 畫連續圖 st_shield，原尺寸，底部＝腳底 |\n";
         s += "| 玩家單位標示（TacticalRenderer，契約 G3） | UnitFrame.footX／floorY／hudAnchorY；腳下那格＝agent.q／r | 腳下那格亮地塊光（GridRenderStrategy 寫 op.oLightCol／oLightInt，GridOverlays 的 LIGHT 層，優先序最低；UNIT_OUTLINE.TILE_LIGHT），不另畫圈。頭上箭頭：尖端在 hudAnchorY − TACTICAL_DRAW.PLAYER_ARROW_LIFT（開戰前只有核心時改用 floorY − PLAYER_ARROW_CORE_LIFT），畫在 HUD 之後（血條之上）。只讀 UnitFrame，不自己算高度；沒有玩家單位時不畫。輪廓光 UnitOutline：沿用本體的骨架與世界矩陣（§15），不進排序鍵。誰標示只看 outlineKindOf |\n";
         s += "| PLAY 瞄準目標圈（TacticalRenderer，P5） | UnitFrame.footX／floorY | engine.state.aim 有值時（aimedCast；PLAY 沒在瞄準時只圈游標格上的敵人），queryCastTargeting 的 unitIds 各畫一圈：中心 (footX, floorY)，半徑 TACTICAL_DRAW.AIM_RING_RADIUS、壓扁 DESTINATION_SQUASH，敵方 TARGET_ENEMY、友方 TARGET_ALLY；游標格（tapIntent.hoverHexOf＝點下去會施放的位置）上的那一個用 AIM_RING_FOCUS_WIDTH、不脈動；畫在 tactical overlay（血條之下）。只讀 UnitFrame |\n";
         s += "| 單位點擊命中（UnitPick，輸入層唯一入口 hooks/pickAgentAt.ts） | UnitFrame.footX／floorY／hudAnchorY／transition／sortY／sortBias | 身體框：腳底 (footX, floorY − physics.z + transition) 到血條錨點 (hudAnchorY + transition)，半寬 = 框高 × GAME_INPUT_PARAM.PICK_HALF_WIDTH_RATIO，向外加容差（螢幕像素 PICK_PAD_MOUSE_PX／PICK_PAD_TOUCH_PX ÷ 鏡頭縮放）；先選離身體框最近的（框內＝0），一樣近時選 sortY + sortBias 最大的（畫在最前面）；屍體與看不見的不算；都沒點到才退回格子判定。只讀 UnitFrame，不自己算高度 |\n";
         s += "| 浮動文字基準線 | hudTextHeight | 血條錨點 + HUD_ANCHOR.textGap（傷害數字、詠唱字、KILL_STREAK；EventHUDMapper 依事件主角的體型取值） |\n";
-        s += "| 精靈繪製原點 | getVisualBodyCenterY(腳底繪製 Y, physics.z) | 腳底繪製 Y − physics.z − UNIT_BODY_OFFSET − UNIT_HOVER_OFFSET。**這是 UnitBodyPainter／護盾／包裹類狀態的繪製原點（精靈腳底落在它之下 42px，見 UNIT_SPRITE.footOffsetLocal），不是投影中心**：投影中心在腳底之上頭頂高度的一半（目前約 29.5px），繪製原點在腳底之上 42px。UNIT_BODY_OFFSET／UNIT_HOVER_OFFSET 只剩這個繪製慣例與護盾貼地在用，錨點不再讀它們 |\n";
+        s += "| 身體上半 | getVisualBodyCenterY(腳底繪製 Y, physics.z) | 腳底繪製 Y − physics.z − UNIT_BODY_OFFSET − UNIT_HOVER_OFFSET（腳底之上 42px）。護盾的原點與導播取景讀它，**不是投影中心**：投影中心在腳底之上頭頂高度的一半（目前約 29.5px），發射點與受擊點不讀它 |\n";
         s += `| 地面目標點 | resolveTargetPoint（ground-q,r） | 格高 + ${VISUAL_MATH_PARAM.GROUND_TARGET_LIFT}（VISUAL_MATH_PARAM.GROUND_TARGET_LIFT） |\n`;
         s += "| 漂浮位移 | floatBobAt／isFloatingBiome | 見 §5 |\n";
         s += "| 單位事件位置 | unitEventPos（engine/events/EventPos.ts） | xy＝px+physics；z＝getUnitGroundHeight（模擬高度）+ physics.z |\n";
@@ -160,7 +159,7 @@ export class RenderSpec {
         s += "| 純 2D 事件位置 | pointEventPos | 只有 xy（無 z），消費端自查該格高度 |\n\n";
         s += "**單位的繪製座標只有一個出處：UnitFrame**（engine/renderers/frame/UnitFrame.ts）。RenderPipeline.prepareWorld 用繪製用高度函式每幀建一次\n";
         s += "UnitFrameStore，每個單位一份：footX／footY（含 physics、屍體擊飛）、transition、groundH（拖曳預覽＝游標格；屍體＝computeDeathGround）、\n";
-        s += "floorY、drawY（＝UNIT op.ty）、sortY（＝op.y）、sortBias、bodyCenterY（繪製原點）、hudAnchorY（血條錨點）。UNIT／CORPSE／AURA 提交、3D 單位、血條、狀態、\n";
+        s += "floorY、drawY（＝UNIT op.ty）、sortY（＝op.y）、sortBias、bodyCenterY（身體上半）、hudAnchorY（血條錨點）。UNIT／CORPSE／AURA 提交、3D 單位、血條、狀態、\n";
         s += "選取連線只讀 frames，**拿不到地形高度函式**，所以無法自己重算；engine/renderers 內只有 UnitFrame.ts 可以呼叫 getUnitGroundHeight（棘輪測試擋住）。\n";
         s += "HUD、狀態用不含轉場位移的 floorY／hudAnchorY（沿用原行為）。模擬端（EventVFXMapper、AgentVFXSystem、hud.ts SHOUT 跟隨）在 tick 內執行，\n";
         s += "讀不到每幀快照，維持用下表的模擬高度函式。\n\n";
@@ -209,7 +208,7 @@ export class RenderSpec {
         s += "粒子後端只有一個出處：constants/vfx.ts 的 PARTICLE_TRAITS（PART／PART_GROUND／PART_DEBRIS 走零件；BEAM 掛光束零件；\n";
         s += "天氣也是 PART 粒子（VFXAmbience，T4）；其餘舊型別只畫洋紅除錯點，tests/VFXBackend.test.ts 以只減不增的棘輪擋住）。\n\n";
         s += "單位本體外觀不在本表：陣營外觀唯一入口是 data/units/factionTint.ts 的 getAgentSkin（三個以上陣營時換色，雙陣營等同 getFactionSkin），\n";
-        s += "精靈圖集與體型在 data/units/appearance/（sprite.ts、bodyTypes.ts、projection.ts），棋座顏色在 appearance/imperial.ts、covenant.ts。\n\n";
+        s += "模型型錄、體型與高度在 data/units/appearance/（unitModels.ts、bodyTypes.ts、projection.ts），棋座顏色在 appearance/imperial.ts、covenant.ts。\n\n";
 
         s += "--- \n\n";
 
@@ -257,25 +256,19 @@ export class RenderSpec {
         s += "--- \n\n";
 
         s += "## 10. 衝刺／高速移動殘影 (Afterimages)\n\n";
-        s += "殘影是**單位 op 的一部分**（沒有新的 op）：UnitBodyPainter 在畫本體之前、同一個 drawAssembly 的 ctx 裡畫，所以跟著單位排序。\n\n";
+        s += "殘影是衝刺路徑上的幾個點，掛在 UnitFrame.ghosts（UNIT op 帶著），沒有新的 op；3D 把它們連成拖曳光（UnitTrail）。\n\n";
         s += "- 軌跡來源：Agent.trailHistory＝繪製位置 px + physics 的最近 AFTERIMAGE.HISTORY_LENGTH 點（每個物理 tick 一點），**唯一寫入者 PhysicsSystem**（AgentOwnership）。\n";
         s += "  衝刺是 MotionCommands.dashTo：px/py 設到終點、physics.x/y 設成反向差值，並注入順向爆發初速（PHYSICS.DASH_BURST_FACTOR）再由彈簧減速滑入，所以第 0 幀就有殘影、軌跡走過整段路徑；擊退滑行（teleportTo，無初速）同理。\n";
         s += "  起點：PhysicsSystem 在積分前、軌跡為空且速度超過門檻時先記下起點，殘影從起點格開始。近戰前衝（MotionCommands.lungeToward）只有約 10 px，不跨格。\n";
         s += "- 換算：UnitFrame.fill 呼叫 Afterimage.computeAfterimageGhosts，把軌跡點換成**相對單位目前腳底繪製點**的偏移：\n";
         s += "  dx = 點.x − footX；dy = (點.y − 該點腳下繪製用高度) − floorY；z = 點.physics.z。腳下高度用繪製用高度函式（已扣漂浮位移），VOID／MAGMA 上殘影跟著地塊浮。\n";
-        s += "- 條件：物理速度 > VFX_PARAM.SPEED_TILT_THRESHOLD；屍體、拖曳預覽、剪影、變羊沒有殘影；距離本體不到 AFTERIMAGE.MIN_SEPARATION_PX 的點省略。\n";
+        s += "- 條件：物理速度 > VFX_PARAM.SPEED_TILT_THRESHOLD；屍體、拖曳預覽、變羊沒有殘影；距離本體不到 AFTERIMAGE.MIN_SEPARATION_PX 的點省略。\n";
         s += "- 停留：UnitFrameStore 以單位物件為鍵保存最後一組殘影的世界 x、繪製 Y（已扣該點繪製高度）、z 與原 alpha；高速期間峰值 ≥ AFTERIMAGE.LINGER_MIN_PEAK_SPEED 才在降速後停留 AFTERIMAGE.LINGER_SEC，依 battleTime 線性淡出，暫停不流逝。\n";
         s += "  停留每幀只減目前 footX／floorY 轉成局部偏移，不再重取地形高度，故殘影固定在原路徑。仍跟隨單位 op 排序及轉場；新高速軌跡取代舊記憶，死亡、移除、隱藏、拖曳或變羊清除記憶。槽位每單位初次高速時配置並重用，無每幀新增殘影物件；一般移動與近戰前衝不延長。\n";
-        s += "- 繪製：UnitAfterimagePainter。原點＝腳底繪製點；每個殘影 translate(dx, getVisualBodyCenterY(dy, z))、scale(UNIT_SCALE)、同本體的旋轉與漂浮，\n";
-        s += "  畫 SpriteUnitRenderer.resolveFrame 解析出的**同一張影格**（同朝向），染成陣營軌跡色（getAgentSkin(agent).projection.trailColor）的快取畫布。\n";
-        s += "  染色影格每 (圖集, Mip, 影格, 顏色) 一張，第一次用到才建立，數量上限 AFTERIMAGE.MAX_TINTED_FRAMES；每幀零分配。\n";
-        s += "- 品質階層：殘影數 ≤ AFTERIMAGE.GHOSTS_BY_TIER[tier]。\n";
-        s += "- 舊的 assets.base 糊影（MaterialPainter.drawMotionTrail）與梯形預留圖形已移除。\n";
-        s += "- 舊的 UnitFlightPainter（飛行緞帶與「引擎光點」）已移除：它在 UNIT_SCALE 與本體旋轉之後畫世界座標差，軌跡被縮成 0.65 倍並跟著傾斜轉，\n";
-        s += "  15 個 tick 的軌跡在正常飛行速度下只有十幾 px；引擎光點是舊程序化身體的殘留。飛行單位的移動感由懸浮浮動（UNIT_BODY_MOTION）與衝刺殘影提供。\n\n";
+        s += "- 繪製：UnitTrail 沿 ghosts 拉一條陣營色（TEAM_COLORS）光帶，頭寬亮、尾窄淡，起點與終點各一圈地面光環；整條隨 ghosts[0].alpha ÷ AFTERIMAGE.ALPHA_NEAREST 淡出。位置只經 WorldSpace，參數在 R3D_TRAIL。\n\n";
 
         s += "## 11. 奧義專屬演出層 (Ultimate Feel Layers)\n\n";
-        s += "奧義主特效的爆點對齊傷害那一刻，由連續圖配方的 hit 決定（tools/assets/vfx-film/recipes.mjs），執行期不調它的不透明度。UnitBodyPainter、UnitPose 將受擊回彈與暈眩共用原腳底支點，重音用原輪廓通道描暗邊，玩家金邊優先，不改地塊光。UnitFrame、排序、點選、發射與受擊點不變。落地在該批事件結尾由 DirectorSystem.flushShake 取最大值。受擊破片是場景裡的 GPU 粒子（ImpactFx，§15「大氣與命中反應」）。\n";
+        s += "奧義主特效的爆點對齊傷害那一刻，由連續圖配方的 hit 決定（tools/assets/vfx-film/recipes.mjs），執行期不調它的不透明度。UnitPose 將受擊回彈與暈眩共用腳底支點，重音用原輪廓通道描暗邊，玩家金邊優先，不改地塊光。UnitFrame、排序、點選、發射與受擊點不變。落地在該批事件結尾由 DirectorSystem.flushShake 取最大值。受擊破片是場景裡的 GPU 粒子（ImpactFx，§15「大氣與命中反應」）。\n";
         s += "奧義專屬演出（UF，ART_SPEC §6、DECISIONS §4）：\n";
         s += "同組透明網格依 R3D_BRIDGE 的畫序畫：畫家橋段色、特效權重、HDR 疊光扣除。扣光只讀當幀疊光，依扣除比例減少特效權重，暖機群組不畫扣光。\n";
         s += "- 奧義命中光爆（UltWorldRenderer）：表現層狀態，世界座標，由畫家橋記成直立面（§15 的 ULT_IMPACT 段）。奧義名稱沿用施法者頭頂的喊招文字。畫面橫幅與詠唱暗場＋聚光都已於 2026-10-21 依使用者回饋移除：詠唱短於 5 秒不得加全畫面亮度變化（來不及聚焦，只會亮暗交替）。\n\n";
@@ -292,8 +285,7 @@ export class RenderSpec {
         s += "## 13. 遮擋剪影 (Occlusion Silhouette)\n\n";
         s += "被地塊柱或障礙物擋住的單位補一層陣營色剪影：由深度測試判定，見 §15「單位」的 UnitXray。\n";
         s += "\n## 14. 身上的狀態（§4）\n\n";
-        s += "增減益與控制的身上特效是循環連續圖（零件 film，data/vfx/parts/filmManifest.ts 的 st_*，配方在 tools/assets/vfx-film/recipes.mjs），由 StatusPartPainter 在狀態零件層畫，錨點 GROUND＝腳底；繞到身後的那一半在烘焙時就被人形擋掉，所以整張畫在單位前面，不分前後帶、不新增 sortBias。護盾由 ShieldPainter 畫 st_shield，底部貼腳底、依頭頂高度縮放。暈眩時本體另外繞腳底搖晃（data/vfx/statusArt.ts）。變羊的本體是羊。時間只有 battleTime，暫停不流逝。\n";
-        s += "短腿羊四向各四幀，8fps，沿用 selectSpriteDirection；裁邊 draw rect 保留 Blender 腳錨，無項圈、無陣營上色、不另加跳躍。戰鬥毒材質固定 2048×1024（8MiB），八個完整外觀頁（每頁 512×512），以含 hue 的外觀鍵＋來源圖集／mip 識別，全頁準備後同時啟用全部動作／方向；活躍頁保護，僅 update 排程的分批 task 可準備，draw miss 畫原人物。\n";
+        s += "增減益與控制的身上特效是循環連續圖（零件 film，data/vfx/parts/filmManifest.ts 的 st_*，配方在 tools/assets/vfx-film/recipes.mjs），由 StatusPartPainter 在狀態零件層畫，錨點 GROUND＝腳底；繞到身後的那一半在烘焙時就被人形擋掉，所以整張畫在單位前面，不分前後帶、不新增 sortBias。護盾由 ShieldPainter 畫 st_shield，原尺寸、底部貼腳底。暈眩時本體另外繞腳底搖晃（data/vfx/statusArt.ts）。變羊時本體換成 3D 羊（§15「單位」）。時間只有 battleTime，暫停不流逝。\n";
         s += "\n## 15. 3D 渲染器的座標（engine/render3d/，ADR 0037）\n\n";
         s += "它把世界畫成 3D 場景：不透明物的前後由深度緩衝決定；§1 的層序與排序鍵、§2 的 sortBias、排序用腳下格與腳點死區決定畫家橋紀錄彼此的先後，和直立紀錄站的地面線（K3）。\n";
         s += "§3、§4 的高度、腳點、錨點、發射點（VisualMath、UnitFrame）這裡只讀，不自己算。\n\n";
@@ -324,7 +316,7 @@ export class RenderSpec {
         s += "**單位**（engine/render3d/scene/units）：每隻模型對應 worldOps 裡的一個 UNIT 或 CORPSE op，位置只讀 op.unitFrame（§3、§4 的 UnitFrame，已含畫面插值、屍體擊飛滑行、腳下格高度與漂浮）。\n";
         s += "WorldSpace.fromUnitFrame(frame, 離地高度)：地面點＝(footX, footY)，腳底畫在 (footX, drawY − 離地高度)；它和 fromTileOp 都經 WorldSpace.fromDrawn（畫的 Y 與地面點的差全部算成高度），\n";
         s += "所以單位站在格心、沒離地時和那一格 TERRAIN op 的頂面中心是同一個場景點，轉場落下與漂浮時跟著地塊動。前後由深度決定，不看 §2 的 sortBias、腳下格滯後、腳點死區。\n";
-        s += "姿勢（UnitPose.computeUnitPose）每幀由模擬狀態與戰鬥時間導出，沒有跨幀狀態：動作判定＝selectUnitAnim（精靈選格也讀它）、面向＝selectSpriteDirection 的四個方向查 R3D_UNIT.YAW_DEG、\n";
+        s += "姿勢（UnitPose.computeUnitPose）每幀由模擬狀態與戰鬥時間導出，沒有跨幀狀態：動作判定＝selectUnitAnim、面向＝selectSpriteDirection 的四個方向查 R3D_UNIT.YAW_DEG、\n";
         s += "離地高度＝physics.z（屍體再加擊飛彈跳、減淡出下沉）、淡出＝computeDeathFade 與 unitFallAlpha。模型縮放讀型錄，scale 為 null 時先用 projectionHeadHeight 取頭頂高度，再以 WorldSpace.heightLength 換成場景高度，除以 R3D_UNIT.MODEL_HEAD_TOP。\n";
         s += "血條錨點、點選身體框與障礙物淡出範圍沿用頭頂高度（§4）。換模型沿用腳底位置與面向。本體的局部位移用當下模型縮放的倒數換算。\n";
         s += "材質（UnitMaterial）：底色貼圖的 alpha 是材質代碼（1 霧面、0.5 金屬、0 發光；ADR 0065），讀完設回 1；glb 的頂點色 COLOR_0 紅＝遮蔽（乘在整個受光結果上，新單位是 1）、綠＝1−柔高光、藍＝1−絨毛感；視角掠射處朝天的一側加邊緣光、其餘壓暗。\n";

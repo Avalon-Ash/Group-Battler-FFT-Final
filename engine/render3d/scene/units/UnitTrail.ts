@@ -1,7 +1,6 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  UnitTrail — 新渲染器的衝刺拖曳光與起訖地面光環            ║
-// ║  職責：取代舊管線的身體殘影（UnitAfterimagePainter）：      ║
-// ║        沿衝刺路徑拉一條陣營色光帶（頭寬亮、尾窄淡），       ║
+// ║  UnitTrail — 衝刺拖曳光與起訖地面光環                      ║
+// ║  職責：沿衝刺路徑拉一條陣營色光帶（頭寬亮、尾窄淡），       ║
 // ║        起點與終點各一圈短暫的地面光環。                     ║
 // ║  上游：RenderPipeline.worldOps 裡 UNIT op 的 UnitFrame     ║
 // ║        （ghosts／ghostCount，已含 AFTERIMAGE.LINGER_SEC    ║

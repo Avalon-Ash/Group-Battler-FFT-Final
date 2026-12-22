@@ -8,7 +8,7 @@
 // ║  陣營多過色票時重複（已知限制）。                                  ║
 // ║  換色規則：藍色範圍內（色相 SOURCE_HUE、飽和度 ≥ MIN_SATURATION）   ║
 // ║  的像素／色碼把色相換成目標色相，其餘（皮膚、頭髮、金屬、金邊）不動。║
-// ║  圖集像素在 SpriteAtlasStore.bakeAtlas 烘焙期做一次；皮膚色碼由      ║
+// ║  模型的像素由著色器換（UnitMaterial，同一組門檻）；皮膚色碼由        ║
 // ║  deriveTintedSkin 派生。陣營外觀唯一入口是 getAgentSkin(agent)。    ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
@@ -28,12 +28,10 @@ export const FACTION_TINT = {
     /** 被換色的來源色相範圍（度，含端點） */
     SOURCE_HUE_MIN: 190,
     SOURCE_HUE_MAX: 262,
-    /** 血條色碼的來源色相下限（度）：藍隊血條是偏綠的青色（187°），比圖集的藍色範圍寬 */
+    /** 血條色碼的來源色相下限（度）：藍隊血條是偏綠的青色（187°），比模型貼圖的藍色範圍寬 */
     HUD_SOURCE_HUE_MIN: 180,
     /** 被換色的最低飽和度（HSV）。低於它的灰藍、白、金屬不動 */
     MIN_SATURATION: 0.18,
-    /** 圖集變體鍵的分隔字元：`BLUE:MAGE:MALE@135` */
-    VARIANT_SEPARATOR: '@',
 } as const;
 
 const DEGREES = 360;
@@ -81,18 +79,6 @@ export function pickFactionLooks(factionCount: number, saltKey: string): Faction
 // ─────────────────────────────────────────────────────────────
 // 換色（HSV：只換色相，保留飽和度與明度）
 // ─────────────────────────────────────────────────────────────
-
-/** 圖集變體鍵：基底鍵加上色相（hue 為 null 時原樣） */
-export function variantKey(baseKey: string, hue: number | null): string {
-    return hue === null ? baseKey : `${baseKey}${FACTION_TINT.VARIANT_SEPARATOR}${hue}`;
-}
-
-/** 拆開圖集變體鍵 */
-export function splitVariantKey(key: string): { baseKey: string; hue: number | null } {
-    const at = key.indexOf(FACTION_TINT.VARIANT_SEPARATOR);
-    if (at < 0) return { baseKey: key, hue: null };
-    return { baseKey: key.slice(0, at), hue: Number(key.slice(at + 1)) };
-}
 
 /** 單一像素：藍色範圍內就把色相換成 targetHue（度），回傳新的 [r, g, b]（0～255）；不在範圍內回傳原值 */
 export function retintRgb(r: number, g: number, b: number, targetHue: number, minHue: number = FACTION_TINT.SOURCE_HUE_MIN): [number, number, number] {
@@ -165,7 +151,7 @@ export interface HasFactionLook {
 
 /**
  * 查詢單位的陣營皮膚：沒有 look 或 hue 為 null 時就是 getFactionSkin(team, role, body) 原物件；
- * 有 hue 時回傳派生並快取的換色版（色碼欄位換色，樣式 id、名稱、圖集鍵不動）。
+ * 有 hue 時回傳派生並快取的換色版（色碼欄位換色，樣式 id、名稱不動）。
  */
 export function getLookSkin(look: FactionLook, role: Role, body: BodyTypeId): FactionSkin {
     const base = getFactionSkin(look.skinTeam, role, body);

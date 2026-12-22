@@ -111,37 +111,30 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
 
 ---
 
-## Visual & Unit Sprite Art
+## Visual & Unit Art
 
-### 3D Unit Character Models & Animation (Derived Pre-rendered Sprites)
+### 3D Unit Skeletons & Animation
 
 - **Kay Lousberg (KayKit)**
   - *Pack*: KayKit Adventurers Character Pack 1.0
   - *Source*: [github.com/KayKit-Game-Assets](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
-  - *Usage*: Base 3D character meshes and animations (Knight, Barbarian, Rogue, Mage) offline pre-rendered via Blender with custom cel-shading, elevation matching isometric projection, and faction palette colors (Lionheart Blue / Ashen Red). Attribution is non-mandatory for CC0 but gratefully acknowledged.
+  - *Usage*: the skeleton and animation clips (Knight, Barbarian, Rogue, Mage) that every unit model is skinned to. Attribution is non-mandatory for CC0 but gratefully acknowledged.
 
 ### 3D Unit Models (3D renderer)
 
 - **Project team** — twenty characters (two factions, five roles, both sexes). Concept sheets by OpenAI GPT-6.3 Astra and Google Gemini Nano Banana 3, turned into meshes locally with [Pixal3D](https://github.com/TencentARC/Pixal3D) (MIT) in ComfyUI, then reduced, painted from the drawings and skinned with `tools/assets/units/`. No generator code or weights ship with the game.
-- **Kay Lousberg (KayKit)** — their skeleton and animation clips come from KayKit Adventurers 1.0, CC0 1.0.
 
 ### Obstacle Models (Derived Pre-rendered Sprites)
 
 - **Kay Lousberg (KayKit)** — KayKit Forest Nature Pack 1.0 (trees, grass and bush tufts) and KayKit Dungeon Remastered 1.0 (pillars, columns), [kaylousberg.com](https://www.kaylousberg.com), CC0 1.0.
 - **SamG-Coder and contributors (TreeGen)** — every tree, hedge and ground plant of the 3D renderer (`public/assets/obstacles3d/`, `public/assets/cover3d/cover.glb`) was generated with [TreeGen / ProcThreeTree](https://github.com/SamG-Coder/ProcThreeTree) v2.21.0 and baked to light meshes and leaf cards with `tools/assets/scenery/bake_trees.mjs` and `tools/assets/scenery/bake_cover.mjs`. MIT licensed, Copyright (c) 2026 SamG-Coder and contributors.
 - **Kenney (Kenney.nl)** — Nature Kit 2.1 (statue block / column / obelisk, large and tall rocks, small stones; ground cover: the twig from `stump_oldTall`, `stone_smallFlatA`, `stone_smallA`), [kenney.nl](https://kenney.nl/assets/nature-kit), CC0 1.0.
-  - *Usage*: offline pre-rendered in Blender with the unit camera and cel-shading, recoloured per biome. Ice crystals and obsidian columns are scripted geometry (own work). Attribution is non-mandatory for CC0 but gratefully acknowledged.
+  - *Usage*: offline pre-rendered in Blender with the game camera and cel-shading, recoloured per biome. Ice crystals and obsidian columns are scripted geometry (own work). Attribution is non-mandatory for CC0 but gratefully acknowledged.
 
 ### 3D Ground Cover
 
 - **Quaternius** — Stylized Nature MegaKit (pebbles), [quaternius.com](https://quaternius.com), CC0 1.0. Decimated and baked into `public/assets/cover3d/cover.glb`.
-
-### Terrain Concept & Textures
-
-- **Procedural AI Synthesis (Google Gemini)**
-  - *Source*: Offline generated 2x5 biome terrain swatch palette (Void, Forest, Ice, Magma, Desert) based on project artistic style guide (ART_STYLE_BIBLE.md §5).
-  - *License*: Public Domain / CC0 Equivalent
 
 ---
 

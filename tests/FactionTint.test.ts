@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Team, Role } from '../types';
 import { getFactionSkin } from '../data/units/factionSkin';
 import {
-    FACTION_TINT, pickFactionLooks, plainLook, retintRgb, retintCss, variantKey, splitVariantKey, getAgentSkin, getLookSkin,
+    FACTION_TINT, pickFactionLooks, plainLook, retintRgb, retintCss, getAgentSkin, getLookSkin,
 } from '../data/units/factionTint';
 
 describe('faction tint', () => {
@@ -23,7 +23,7 @@ describe('faction tint', () => {
         expect(pickFactionLooks(8, 'round-2')).not.toEqual(a);
     });
 
-    it('血條跟著陣營色：藍隊的青色血條也會換色（色相在圖集範圍之外）', () => {
+    it('血條跟著陣營色：藍隊的青色血條也會換色（色相在來源色相範圍之外）', () => {
         const base = getFactionSkin(Team.BLUE, Role.WARRIOR, 'MALE').hud;
         const hud = getAgentSkin({ team: Team.BLUE, role: Role.WARRIOR, bodyType: 'MALE', look: { skinTeam: Team.BLUE, hue: 135 } }).hud;
         for (const field of ['top', 'bottom', 'glow', 'border'] as const) expect(hud[field]).not.toBe(base[field]);
@@ -46,13 +46,6 @@ describe('faction tint', () => {
         expect(retintCss('Lionheart', 135)).toBe('Lionheart');
         expect(retintCss('source-over', 135)).toBe('source-over');
         expect(retintCss('rgba(30, 58, 138, 0.5)', 135)).toMatch(/^rgba\(\d+, \d+, \d+, 0\.5\)$/);
-    });
-
-    it('圖集變體鍵來回拆得開', () => {
-        expect(variantKey('BLUE:MAGE:MALE', null)).toBe('BLUE:MAGE:MALE');
-        expect(variantKey('BLUE:MAGE:MALE', 135)).toBe('BLUE:MAGE:MALE@135');
-        expect(splitVariantKey('BLUE:MAGE:MALE@135')).toEqual({ baseKey: 'BLUE:MAGE:MALE', hue: 135 });
-        expect(splitVariantKey('RED:TANK:FEMALE')).toEqual({ baseKey: 'RED:TANK:FEMALE', hue: null });
     });
 
     it('沒有換色時皮膚就是原本的 getFactionSkin（雙陣營畫面不變）', () => {

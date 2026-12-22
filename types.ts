@@ -224,7 +224,7 @@ import type { MatchPhase } from './types/Match';
 import type { AimState } from './types/Play';
 import type { DisplayOptionKey } from './constants/displayOptions';
 
-/** 單位的陣營外觀：用哪一隊的皮膚（圖集、棋座樣式），以及藍色系要換成什麼色相（null＝不換）。分配與換色規則在 data/units/factionTint.ts */
+/** 單位的陣營外觀：用哪一隊的皮膚（模型、棋座樣式），以及藍色系要換成什麼色相（null＝不換）。分配與換色規則在 data/units/factionTint.ts */
 export interface FactionLook {
     skinTeam: Team;
     hue: number | null;
@@ -661,7 +661,7 @@ interface SerializedWindowState {
 export type SerializedWindowMap = Record<string, SerializedWindowState>;
 
 // ══════════════════════════════════════════════════════════════
-// Unit Appearance, Body Types & 2.5D Sprite Types (SSOT)
+// Unit Appearance & Body Types (SSOT)
 // ══════════════════════════════════════════════════════════════
 
 export type BodyTypeId = 'MALE' | 'FEMALE';
@@ -670,18 +670,8 @@ export interface BodyTypeProfile {
     label: string;
     enabled: boolean;
     heightScale: number;
-    shadowScale: number;
-    anchorYOffset: number;
     fallback: BodyTypeId | null;
 }
-
-export interface SpriteAppearanceConfig {
-    manifestKey: string;
-    targetHeight: number;
-    shadowRadius: number;
-    flashStrength: number;
-}
-
 
 
 // ══════════════════════════════════════════════════════════════

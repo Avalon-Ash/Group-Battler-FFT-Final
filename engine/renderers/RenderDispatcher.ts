@@ -5,7 +5,9 @@
 // ║  上游：bridge/BridgeCapture 逐個 op 呼叫，ctx 是記錄畫布   ║
 // ║        （ADR 0039）。                                       ║
 // ║  [ARCH] TERRAIN 不在這裡：地塊由 render3d 的 TerrainMesh    ║
-// ║  畫，它的疊層與貼地鋪設由 BridgeCapture 直接記。            ║
+// ║  畫，它的疊層與貼地鋪設由 BridgeCapture 直接記。UNIT、      ║
+// ║  CORPSE 也不在：本體由 render3d 的 UnitLayer 畫，棋座與核心 ║
+// ║  由 BridgeCapture 呼叫 UnitRenderSystem.drawBridgePart。    ║
 // ║  [ARCH] 規則見 engine/renderers/RenderSpec.ts §1、§3。      ║
 // ║         OBSTACLE 錨點讀精靈本身（SpriteManager），不寫死。  ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -17,15 +19,13 @@ import { SpriteManager } from "../sprites";
 import { ParticleRenderer } from "../presentation/vfx/renderers/ParticleRenderer";
 import { ProjectilePartPainter } from "../presentation/vfx/renderers/painters/ProjectilePartPainter";
 import { HexLayout } from "../../types";
-import { UnitRenderSystem } from "../presentation/unit";
 
 export class RenderDispatcher {
     public static dispatch(
         ctx: CanvasRenderingContext2D, 
         op: RenderOp, 
         layout: HexLayout, 
-        globalTime: number,
-        unitRenderer: UnitRenderSystem
+        globalTime: number
     ) {
         const x = op.tx;
         const y = op.ty;
@@ -57,12 +57,6 @@ export class RenderDispatcher {
                     ctx.globalCompositeOperation = prevOp;
                 }
             }
-                break;
-
-            case RenderOpType.UNIT:
-            case RenderOpType.CORPSE:
-                // [ARCH] 統一分發至 UnitRenderSystem 進行狀態組裝（Alive Body 或 Death Ragdoll）
-                if (op.agent) unitRenderer.drawAssembly(ctx, op.agent, x, y, op.time, op.uSelected, op.uSilhouette, layout, op.th, op.unitFrame);
                 break;
 
             case RenderOpType.VFX:

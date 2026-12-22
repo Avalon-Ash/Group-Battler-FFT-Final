@@ -7,12 +7,11 @@ import { OrthographicCamera, Vector3 } from 'three';
 import { WorldSpace } from '../engine/render3d/WorldSpace';
 import { computeUnitPose, createUnitPose } from '../engine/render3d/scene/units/UnitPose';
 import { UnitFrameStore, type UnitFrame, type UnitFramePhase } from '../engine/renderers/frame/UnitFrame';
-import { UnitDeathPainter } from '../engine/renderers/units/painters/UnitDeathPainter';
 import { PointerProjector } from '../engine/math/PointerProjector';
 import { VisualMath } from '../engine/math/VisualMath';
 import { Agent } from '../engine/core/Agent';
 import { HexUtils, type MapConfig } from '../engine/utils';
-import { computeDeathFade } from '../data/units/appearance/deathMotion';
+import { computeDeathFade, deathKnockOffset } from '../data/units/appearance/deathMotion';
 import { getAgentPhaseOffset } from '../data/units/appearance/selectSpriteFrame';
 import { UNIT_SPRITE } from '../constants';
 import { R3D_SPACE, R3D_UNIT } from '../constants/render3d';
@@ -172,7 +171,7 @@ describe('單位姿勢：computeUnitPose', () => {
         expect(early.anim).toBe('death');
         expect(early.progress).toBeCloseTo(fade.fall, 9);
         expect(early.alpha).toBe(1);
-        const lift = UnitDeathPainter.getKnockOffset(a).lift;
+        const lift = deathKnockOffset(a).lift;
         expect(lift, '這組初速真的有彈起來').toBeGreaterThan(1);
         expect(early.airPx).toBeCloseTo(lift, 9);
         expect(early.flash).toBe(0);
@@ -183,7 +182,7 @@ describe('單位姿勢：computeUnitPose', () => {
         expect(late.progress).toBe(1);
         expect(late.alpha).toBeCloseTo(lateFade.alpha, 9);
         expect(late.alpha).toBeLessThan(1);
-        expect(late.airPx).toBeCloseTo(UnitDeathPainter.getKnockOffset(a).lift - lateFade.sink, 9);
+        expect(late.airPx).toBeCloseTo(deathKnockOffset(a).lift - lateFade.sink, 9);
 
         a.deathTimer = a.DEATH_ANIM_DURATION;
         expect(computeUnitPose(frameOf(a), T, createUnitPose()).visible).toBe(false);

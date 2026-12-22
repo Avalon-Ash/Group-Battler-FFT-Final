@@ -9,7 +9,7 @@ import { VisualMath } from "../../math/VisualMath";
  * 視覺狀態觀察者 (Visual State Observer)
  * 負責監控 Agent 的狀態（速度、Debuff）並生成對應的持續性粒子。
  * 這屬於 Render Loop 的一部分，確保 Logic Loop 純淨無汙染。
- * 粒子高度一律取 VisualMath.getUnitGroundHeight（精靈實際所在格），不直接查 agent.q/r 的格高（RenderSpec「單位座標」）。
+ * 粒子高度一律取 VisualMath.getUnitGroundHeight（單位實際所在格），不直接查 agent.q/r 的格高（RenderSpec「單位座標」）。
  */
 export class AgentVFXSystem {
     private vfxTimers = new Map<string, number>();

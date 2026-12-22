@@ -91,31 +91,10 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 
 ---
 
-## 3. Unit Sprites (3D Pre-rendered Atlas) — Task A0a
+## 3. Unit Models
 
 | Relative Path | Unit Key | Source Pack | Author | Source URL | License | Attribution Required | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `assets/units/blue_tank_male.webp` | BLUE:TANK:MALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-14 |
-| `assets/units/blue_warrior_male.webp` | BLUE:WARRIOR:MALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-14 |
-| `assets/units/blue_ranger_male.webp` | BLUE:RANGER:MALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-14 |
-| `assets/units/blue_mage_male.webp` | BLUE:MAGE:MALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-14 |
-| `assets/units/blue_support_male.webp` | BLUE:SUPPORT:MALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-14 |
-| `assets/units/red_tank_male.webp` | RED:TANK:MALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-14 |
-| `assets/units/red_warrior_male.webp` | RED:WARRIOR:MALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-14 |
-| `assets/units/red_ranger_male.webp` | RED:RANGER:MALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-14 |
-| `assets/units/red_mage_male.webp` | RED:MAGE:MALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-14 |
-| `assets/units/red_support_male.webp` | RED:SUPPORT:MALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-14 |
-| `assets/units/blue_tank_female.webp` | BLUE:TANK:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
-| `assets/units/blue_warrior_female.webp` | BLUE:WARRIOR:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
-| `assets/units/blue_ranger_female.webp` | BLUE:RANGER:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
-| `assets/units/blue_mage_female.webp` | BLUE:MAGE:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
-| `assets/units/blue_support_female.webp` | BLUE:SUPPORT:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
-| `assets/units/red_tank_female.webp` | RED:TANK:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
-| `assets/units/red_warrior_female.webp` | RED:WARRIOR:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
-| `assets/units/red_ranger_female.webp` | RED:RANGER:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
-| `assets/units/red_mage_female.webp` | RED:MAGE:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
-| `assets/units/red_support_female.webp` | RED:SUPPORT:FEMALE | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-10-27 |
-| `assets/units/manifest.json` | MANIFEST | Manifest metadata | Principal Systems / Blender Pipeline | Internal | CC0 1.0 (Derived) | No | 2026-10-14 |
 | `proto3d/units/knight.glb` | M0 試作頁（proto3d）：Knight.glb 只留 14 組動作 | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-11-29 |
 | `proto3d/units/barbarian.glb` | M0 試作頁（proto3d）：Barbarian.glb 只留 14 組動作 | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-11-29 |
 | `proto3d/units/rogue_hooded.glb` | M0 試作頁（proto3d）：Rogue_Hooded.glb 只留 14 組動作 | KayKit Adventurers 1.0 | Kay Lousberg (derived) | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | CC0 1.0 (Derived) | Optional (KayKit) | 2026-11-29 |
@@ -161,15 +140,6 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 | `assets/ui/victory-blue.webp` | VICTORY_EMBLEM_BLUE | AI generated, text prompt only, transparent PNG → cropped, 384×384 WebP | Google Gemini Nano Banana 3（API）| 提示：六角盾＋獅首、十二道日光、月桂，三色階，透明背景 | Google 生成內容條款 | No | 2026-12-19 |
 | `assets/ui/victory-red.webp` | VICTORY_EMBLEM_RED | AI generated, text prompt only, transparent PNG → cropped, 384×384 WebP | Google Gemini Nano Banana 3（API）| 提示：六角盾＋角骷髏、崩裂盾、火焰、雙斧，三色階，透明背景 | Google 生成內容條款 | No | 2026-12-19 |
 | `art-source/terrain_grid.jpg` | TERRAIN_SOURCE_GRID | AI Synthesis 2x5 Swatch | Google Gemini | ART_STYLE_BIBLE.md §5 | Public Domain / CC0 Equivalent | No | 2026-10-14 |
-| `assets/terrain/void_top.webp` | TERRAIN_VOID_TOP | AI Synthesis Swatch (Derived Seamless) | Google Gemini / process-terrain.mjs | Internal Pipeline | Public Domain / CC0 Equivalent | No | 2026-10-14 |
-| `assets/terrain/void_side.webp` | TERRAIN_VOID_SIDE | AI Synthesis Swatch (Derived Seamless) | Google Gemini / process-terrain.mjs | Internal Pipeline | Public Domain / CC0 Equivalent | No | 2026-10-14 |
-| `assets/terrain/forest_top.webp` | TERRAIN_FOREST_TOP | AI Synthesis Swatch (Derived Seamless) | Google Gemini / process-terrain.mjs | Internal Pipeline | Public Domain / CC0 Equivalent | No | 2026-10-14 |
-| `assets/terrain/forest_side.webp` | TERRAIN_FOREST_SIDE | AI Synthesis Swatch (Derived Seamless) | Google Gemini / process-terrain.mjs | Internal Pipeline | Public Domain / CC0 Equivalent | No | 2026-10-14 |
-| `assets/terrain/ice_top.webp` | TERRAIN_ICE_TOP | AI Synthesis Swatch (Derived Seamless) | Google Gemini / process-terrain.mjs | Internal Pipeline | Public Domain / CC0 Equivalent | No | 2026-10-14 |
-| `assets/terrain/ice_side.webp` | TERRAIN_ICE_SIDE | AI Synthesis Swatch (Derived Seamless) | Google Gemini / process-terrain.mjs | Internal Pipeline | Public Domain / CC0 Equivalent | No | 2026-10-14 |
-| `assets/terrain/magma_top.webp` | TERRAIN_MAGMA_TOP | AI Synthesis Swatch (Derived Seamless) | Google Gemini / process-terrain.mjs | Internal Pipeline | Public Domain / CC0 Equivalent | No | 2026-10-14 |
-| `assets/terrain/magma_side.webp` | TERRAIN_MAGMA_SIDE | AI Synthesis Swatch (Derived Seamless) | Google Gemini / process-terrain.mjs | Internal Pipeline | Public Domain / CC0 Equivalent | No | 2026-10-14 |
-| `assets/terrain/desert_top.webp` | TERRAIN_DESERT_TOP | AI Synthesis Swatch (Derived Seamless) | Google Gemini / process-terrain.mjs | Internal Pipeline | Public Domain / CC0 Equivalent | No | 2026-10-14 |
 ---
 
 ## 5. Particle Sprites (VFX) — Task A3
@@ -210,14 +180,6 @@ Rendered by `tools/assets/blender/render_obstacle.py`, packed by `pack_obstacles
 | `assets/obstacles/ice_crystal.webp` | ICE_CRYSTAL | Scripted hex prisms (no external model) | project | own work | 2026-10-19 |
 | `assets/obstacles/obsidian_pillar.webp` | OBSIDIAN_PILLAR | Scripted hex prisms (no external model) | project | own work | 2026-10-19 |
 
-### 6.2 Rendered CC body atlases (2026-10-30, status visual normalisation)
-
-Rendered by `tools/assets/blender/render_cc_body.py` (shared camera/toon setup in `bake_common.py`), packed by `pack_cc_body.py` (manifest: `public/assets/cc_bodies/manifest.json`). Four native directions (SE/SW/NE/NW). Models are scripted low-poly meshes built in Blender (no external model, no download).
-
-| Asset Path | Used for | Source models | Author | License | Added Date |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `assets/cc_bodies/sheep-short.png` | Approved short-legged POLYMORPH sheep, four directions × four poses; no collar or faction tint. `render_status_art.py` → `pack_status_art.mjs`. | Scripted low-poly meshes (no external model) | project | own work | 2026-11-06 |
-
 ### 6.3 3D ground cover (2026-12-09, last-mile 4a v3)
 
 Decimated with Blender (`tools/assets/blender/decimate_cover.py`, targets in the bake script's TARGET_TRIS) and baked by `tools/assets/bake_ground_cover.py` (minimal GLB writer; leaf/flower textures packed into one 512 atlas embedded in the GLB as material 0's base colour texture, other materials baked to vertex colour). Loaded by `engine/render3d/scene/terrain/GroundCover.ts` before the world gate opens.
@@ -247,7 +209,7 @@ Loaded by `engine/render3d/scene/obstacles/ObstacleLayer.ts` (ADR 0045, ADR 0063
 
 | Asset Path | Used for | Source models | Author | License | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `assets/units3d/sheep.glb` | Polymorph sheep for the 3D renderer (rigged, idle nod and walk); `tools/assets/blender/export_sheep_glb.py` | Scripted low-poly sheep, same proportions as `render_status_art.py` (no external model) | project | own work | 2026-12-04 |
+| `assets/units3d/sheep.glb` | Polymorph sheep for the 3D renderer (rigged, idle nod and walk); `tools/assets/blender/export_sheep_glb.py` | Scripted low-poly sheep, no external model | project | own work | 2026-12-04 |
 
 ## 6b. UI skill icon glyphs — WORKLOG §2 DE
 

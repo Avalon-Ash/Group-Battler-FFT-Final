@@ -3,12 +3,9 @@
 // 與場上單位共用同一組烘焙（SpriteManager.getUnitImages）與核心位置（CORE_VISUAL）。
 
 import { BodyTypeId, HexLayout, Role, Team } from "../../../../types";
-import { CORE_VISUAL, UNIT_SCALE } from "../../../../constants";
+import { CORE_VISUAL, PEDESTAL_HALF_PX, UNIT_SCALE } from "../../../../constants";
 import { SpriteManager } from "../../../sprites";
 import { UnitCorePainter } from "./UnitCorePainter";
-
-/** 預渲染棋座半寬高（px） */
-const PEDESTAL_HALF_PX = 64;
 
 export const PedestalGhostPainter = {
     /**

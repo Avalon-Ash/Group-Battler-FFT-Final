@@ -19,7 +19,6 @@ export interface FactionVisualDef {
     darkColor: string;
     
     // Visual Preferences
-    flightTrailColor: string;
     defaultHitEffect: string; // VFX Registry Key
     
     // Death VFX
@@ -37,7 +36,6 @@ export const FACTION_VISUALS: Record<Team, FactionVisualDef> = {
         secondaryColor: THEME_IMPERIAL.energy,
         darkColor: THEME_IMPERIAL.armorDark,
         
-        flightTrailColor: '#bae6fd',
         defaultHitEffect: 'FX_HIT_BLUE_PHYSICAL', // Updated
         
         deathShatterColors: [THEME_IMPERIAL.primary, THEME_IMPERIAL.armorLight, THEME_IMPERIAL.armorDark],
@@ -53,7 +51,6 @@ export const FACTION_VISUALS: Record<Team, FactionVisualDef> = {
         secondaryColor: THEME_COVENANT.secondary,
         darkColor: THEME_COVENANT.armorDark,
         
-        flightTrailColor: '#fecaca',
         defaultHitEffect: 'FX_HIT_RED_PHYSICAL', // Updated
         
         deathShatterColors: [THEME_COVENANT.primary, THEME_COVENANT.armorBase, '#450a0a'],

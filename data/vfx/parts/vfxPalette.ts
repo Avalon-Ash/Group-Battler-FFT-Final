@@ -48,7 +48,7 @@ export const VFX_RAMPS = {
     STATUS_SILVER: { core: '#ffffff', main: '#e2e8f0', dark: '#64748b' },
     STATUS_CRIMSON: { core: '#fecdd3', main: '#be123c', dark: '#4c0519' },
     STATUS_RADIANT: { core: '#ffffff', main: '#fde68a', dark: '#d97706' },
-    /** 護盾稜柱（兩隊同色；陣營只出現在掃描環，factionSkin.shield.accentRamp） */
+    /** 護盾（兩隊同色） */
     STATUS_SKY: { core: '#f0f9ff', main: '#bae6fd', dark: '#0369a1' },
     /** 天氣（地圖氛圍，data/vfx/terrainAmbience.ts WEATHER_AMBIENCE）：不屬於任何陣營 */
     WEATHER_SNOW: { core: '#ffffff', main: '#e0f2fe', dark: '#7dd3fc' },

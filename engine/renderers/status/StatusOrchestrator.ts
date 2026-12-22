@@ -34,7 +34,7 @@ export class StatusOrchestrator {
         // 1. 零件版狀態層（腳下 → 投影中心 → 頭頂；放逐中只留放逐／凝滯與腳下層）
         StatusPartPainter.draw(ctx, frame, globalTime, layout);
 
-        // 2. 護盾：貼合頭頂高度的能量球，跟隨 bodyCenterY；放逐中不畫
+        // 2. 護盾：腳底往上罩住單位的能量球，跟隨 bodyCenterY；放逐中不畫
         if (!agent.banished) {
             ShieldPainter.draw(ctx, agent, frame.footX, frame.bodyCenterY, globalTime);
         }

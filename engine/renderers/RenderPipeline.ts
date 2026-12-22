@@ -15,8 +15,8 @@
 // ║  轉場黑幕：最上層、只在轉場中（OUT 漸黑、IN 漸亮）。         ║
 // ║  [ARCH] worldOps：prepareWorld 排好的 op 的唯讀視圖；3D     ║
 // ║  的地塊讀 TERRAIN op（位置、轉場、漂浮、崩塌）。            ║
-// ║  [ARCH] window.__ASSETS_READY__：畫家橋會畫到的 store        ║
-// ║  （obstacleSpriteStore、ccBodyStore）載完設 true，量測工具等它。║
+// ║  [ARCH] window.__ASSETS_READY__：畫家橋會畫到的圖集          ║
+// ║  （obstacleSpriteStore）載完設 true，量測工具等它。          ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Agent, GameEngine } from "../game";
@@ -34,12 +34,11 @@ import { isFrameInterpolationEnabled } from "./RenderQuality";
 import { UltWorldRenderer } from "./ult/UltWorldRenderer";
 import { obstacleSpriteStore } from "./grid/ObstacleSpriteStore";
 import { setAdditiveGain } from "./vfxparts/VFXPartStore";
-import { ccBodyStore } from './units/CcBodyStore';
 import type { StatusOrchestrator } from './status/StatusOrchestrator';
 import type { UnitRenderSystem } from '../presentation/unit/UnitSystem';
 import { VFX_BIOME_GAIN, GAME_APP_PARAM, TRANSITION_BLACKOUT } from "../../constants";
 
-void Promise.all([obstacleSpriteStore.readyPromise, ccBodyStore.readyPromise]).then(() => {
+void obstacleSpriteStore.readyPromise.then(() => {
     if (typeof window !== 'undefined') {
         (window as unknown as { __ASSETS_READY__?: boolean }).__ASSETS_READY__ = true;
     }
@@ -199,7 +198,7 @@ export class RenderPipeline {
      * 這一幀的世界資料：繪製用地面高度、UnitFrame、排好序的 RenderList、貼地鋪設登記。只建資料，不畫。
      * 每一幀從這裡開始；lW、lH 是畫布的邏輯尺寸。
      */
-    public prepareWorld(engine: GameEngine, camera: Camera, highlight: Agent | null, hoveredHex: Hex | null, t: number, lW: number, lH: number): void {
+    public prepareWorld(engine: GameEngine, camera: Camera, hoveredHex: Hex | null, t: number, lW: number, lH: number): void {
         this.renderList.reset();
         this.groundDrape.begin();
 
@@ -227,7 +226,7 @@ export class RenderPipeline {
         this._viewportScratch.height = lH;
         this._viewportScratch.camera = camera;
         this.renderer.vfxRenderer.submitRenderables(this.renderList, engine, this.renderer.vfx, this.groundDrape, terrainH, engine.mapConfig, this.transitionT, this.transitionPhase, this._viewportScratch);
-        this.renderer.unit.submitRenderables(this.renderList, this.frames, t, highlight, this.groundDrape);
+        this.renderer.unit.submitRenderables(this.renderList, this.frames, t, this.groundDrape);
         this.renderList.sort();
     }
 }

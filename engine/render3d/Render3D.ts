@@ -585,7 +585,7 @@ export class Render3D {
         // 2. 這一幀的資料
         RenderStats.begin('world');
         renderer.camera.sync(camera);
-        pipeline.prepareWorld(engine, camera, highlight, hoveredHex, battleTime, lW, lH);
+        pipeline.prepareWorld(engine, camera, hoveredHex, battleTime, lW, lH);
 
         // 3. 3D 場景
         const center = renderer.camera.getViewCenter(this.viewCenter);

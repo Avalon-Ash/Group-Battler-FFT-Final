@@ -4,7 +4,7 @@ import path from 'path';
 import { VFX_REGISTRY } from '../data/vfx/VFXRegistry';
 import {
     PARTICLE_TRAITS, particleBackend, VFX_GROUND_TYPES, PHYSICAL_PARTICLE_TYPES,
-    FIXED_ORIENTATION_PARTICLE_TYPES, SELF_DRAWN_PARTICLE_TYPES, PART_PARTICLE_TYPES,
+    FIXED_ORIENTATION_PARTICLE_TYPES, PART_PARTICLE_TYPES,
 } from '../constants';
 
 // 特效繪製後端的守門（docs/VFX_PIPELINE_MAP.md §5-5）。
@@ -21,7 +21,6 @@ describe('particle traits table', () => {
         expect(sorted(VFX_GROUND_TYPES)).toEqual(['PART_GROUND']);
         expect(sorted(PHYSICAL_PARTICLE_TYPES)).toEqual(['PART_DEBRIS']);
         expect(sorted(FIXED_ORIENTATION_PARTICLE_TYPES)).toEqual(['PART', 'PART_DEBRIS', 'PART_GROUND']);
-        expect(sorted(SELF_DRAWN_PARTICLE_TYPES)).toEqual(['BEAM', 'PART', 'PART_DEBRIS', 'PART_GROUND']);
         expect(sorted(PART_PARTICLE_TYPES)).toEqual(['PART', 'PART_DEBRIS', 'PART_GROUND']);
         const byBackend = (b: string) => Object.keys(PARTICLE_TRAITS).filter((k) => particleBackend(k) === b).sort();
         expect(byBackend('BILL')).toEqual(['BEAM', 'GENERIC_DEBUG']);

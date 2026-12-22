@@ -54,7 +54,7 @@ const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 
 export const UnitCorePainter = {
     /**
-     * @param ctx 已平移到棋座中心（地面，與 UnitShadowPainter 同一原點）
+     * @param ctx 已平移到棋座中心（地面，與 UnitPedestalPainter 同一原點）
      */
     draw(ctx: CanvasRenderingContext2D, agent: Agent, t: number, layout: HexLayout, layer: CoreLayer): void {
         if (agent.hp <= 0 || agent.banished || agent.outOfBounds) return;
@@ -82,7 +82,7 @@ export const UnitCorePainter = {
 
         ctx.save();
         if (projected > 0) {
-            // 投影跟著受擊晃動（UnitBodyPainter 以 visualOffset 平移身體）
+            // 投影跟著受擊晃動（UnitPose 以 visualOffset 平移模型）
             ctx.translate(agent.view.visualOffset.x * projected, agent.view.visualOffset.y * projected);
         }
         UnitCorePainter.drawCore(ctx, agent.look ?? agent.team, agent.role, body, layout, t, {

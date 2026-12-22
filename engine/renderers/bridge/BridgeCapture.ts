@@ -127,7 +127,7 @@ export class BridgeCapture {
                 this.drape.onTile(drape, op, layout, out, this.lights);
             } else if (type === RenderOpType.OVERLAY) {
                 const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
-                RenderDispatcher.dispatch(ctx, op, layout, t, units);
+                RenderDispatcher.dispatch(ctx, op, layout, t);
                 this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.OVERLAY, op.y - (op.ty - op.th), op.y + op.sortBias);
             } else if (type === RenderOpType.HAZARD) {
                 if (!op.oHazard) continue;
@@ -141,7 +141,7 @@ export class BridgeCapture {
                 }
                 const l0 = out.count;
                 const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
-                RenderDispatcher.dispatch(ctx, op, layout, t, units);
+                RenderDispatcher.dispatch(ctx, op, layout, t);
                 this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.HAZARD, groundY, uprightY);
                 if (this.hazardMode === HazardDirectMode.CHECK) {
                     const scratch = this.hazardScratch ?? (this.hazardScratch = new BridgeFrame());
@@ -153,24 +153,24 @@ export class BridgeCapture {
             } else if (type === RenderOpType.OBSTACLE) {
                 if (this.obstacleSkip?.(op.ttype)) continue;
                 const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
-                RenderDispatcher.dispatch(ctx, op, layout, t, units);
+                RenderDispatcher.dispatch(ctx, op, layout, t);
                 this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.OBSTACLE, op.y - op.ty, op.y + op.sortBias);
             } else if (type === RenderOpType.UNIT || type === RenderOpType.CORPSE) {
                 const agent = op.agent;
-                if (!agent || agent.hp <= 0 || op.uSilhouette) continue;
+                if (!agent || agent.hp <= 0) continue;
                 const frame = op.unitFrame;
                 const groundY = frame ? frame.sortY - frame.drawY : op.y - op.ty;
                 const uprightY = frame ? frame.sortY + frame.sortBias : op.y + op.sortBias;
                 const floorY = frame ? frame.drawY : op.ty;
 
-                units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'PEDESTAL', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
+                units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'PEDESTAL', agent, op.tx, op.ty, op.time, layout);
                 // 棋座貼在腳下那一格的地面：不套「懸空的貼地零件」的高度推算（它的圖畫在腳底上方幾 px，推算會把它抬到小腿）
                 this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.PEDESTAL, groundY, uprightY);
 
-                units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'CORE_BEHIND', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
+                units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'CORE_BEHIND', agent, op.tx, op.ty, op.time, layout);
                 this.flush(rec, rec.end(), out, floorY, BridgeSegment.CORE_BEHIND, groundY, uprightY);
 
-                units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'CORE_FRONT', agent, op.tx, op.ty, op.time, op.uSelected, layout, op.th, frame);
+                units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'CORE_FRONT', agent, op.tx, op.ty, op.time, layout);
                 this.flush(rec, rec.end(), out, floorY, BridgeSegment.CORE_FRONT, groundY, uprightY);
             } else if (type === RenderOpType.AURA) {
                 if (!op.agent) continue;
@@ -181,11 +181,11 @@ export class BridgeCapture {
             } else if (type === RenderOpType.VFX) {
                 if (!op.particle || this.particleSkip?.(op.particle)) continue;
                 const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
-                RenderDispatcher.dispatch(ctx, op, layout, t, units);
+                RenderDispatcher.dispatch(ctx, op, layout, t);
                 this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.VFX, op.y - op.ty, op.y + op.sortBias);
             } else if (type === RenderOpType.PROJECTILE) {
                 const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
-                RenderDispatcher.dispatch(ctx, op, layout, t, units);
+                RenderDispatcher.dispatch(ctx, op, layout, t);
                 this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.PROJECTILE, op.y - op.pVisY, op.y + op.sortBias);
             }
         }

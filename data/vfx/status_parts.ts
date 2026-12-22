@@ -124,7 +124,7 @@ export const STATUS_PARTS: Record<StatusPartKey, StatusPartSet> = {
             { spec: { kind: 'film', film: 'st_taunt' }, anchor: 'GROUND' },
         ],
     },
-    /** 變羊（粉）：模型換成羊（PolymorphPainter），粉色魔法環繞著牠 */
+    /** 變羊（粉）：模型換成羊（UNIT_BODY_SWAPS），粉色魔法環繞著牠 */
     POLYMORPH: {
         priority: 85, category: 'HARD_CC',
         icon: [{ spec: { kind: 'ring', radius: 8, thickness: 2, ramp: 'STATUS_PINK' } }, { spec: { kind: 'glow', radius: 6, ramp: 'STATUS_PINK', hard: true } }],
@@ -232,7 +232,7 @@ export const STATUS_PARTS: Record<StatusPartKey, StatusPartSet> = {
             { spec: { kind: 'film', film: 'st_invincible' }, anchor: 'GROUND', alpha: 0.85 },
         ],
     },
-    /** 護盾（藍）：ShieldPainter 的稜柱（computeShieldGeometry 貼合頭頂高度） */
+    /** 護盾（藍）：ShieldPainter 的能量球 */
     SHIELD: {
         priority: 50, category: 'BUFF', layers: [],
         icon: [{ spec: { kind: 'sigil', radius: 6, emblem: 'lionShield', ramp: 'STATUS_SKY' } }],

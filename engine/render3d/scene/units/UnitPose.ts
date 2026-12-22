@@ -6,25 +6,25 @@
 // ║  [ARCH] 由這一幀的模擬狀態與戰鬥時間導出，本檔沒有跨幀     ║
 // ║  狀態：暫停、倍速、seek、回放都對得上，截圖可重現。        ║
 // ║  動作不用 mixer 累加時間，也不做交叉淡入。                 ║
-// ║  奧義直傷讀 UltContact（腳底支點，seek 清空，與精靈共用）。║
+// ║  奧義直傷讀 UltContact（腳底支點，seek 清空）。            ║
 // ║  面向：selectSpriteDirection 自己記著上次              ║
 // ║  換向的時間（南北向 120 ms 的滯後、死亡後鎖定），所以      ║
 // ║  seek 之後的頭 120 ms 面向可能和連續播到那裡時不同         ║
-// ║  （精靈也是這樣；要改就改那一個函式）。                    ║
+// ║  （要改就改那一個函式）。                                  ║
 // ║  [ARCH] 判定都讀既有的正本，不另寫一份：                   ║
-// ║    哪個動作 → selectUnitAnim（精靈選格也讀它）；           ║
+// ║    哪個動作 → selectUnitAnim；                             ║
 // ║    面向 → selectSpriteDirection（四個方向、含滯後與死亡    ║
 // ║           鎖定），再查 R3D_UNIT.YAW_DEG；                  ║
 // ║    死亡倒下、淡出、下沉 → computeDeathFade；               ║
-// ║    擊飛彈跳的離地高度 → UnitDeathPainter.getKnockOffset    ║
+// ║    擊飛彈跳的離地高度 → deathKnockOffset                   ║
 // ║    （水平滑行已經在 UnitFrame 的腳點裡）；                 ║
 // ║    墜落淡出 → unitFallProgress／unitFallAlpha。            ║
 // ║  [ARCH] 不 import three、不換算座標（位置由 UnitLayer 把   ║
 // ║  airPx 交給 WorldSpace.fromUnitFrame）；node 測試直接跑。  ║
 // ║  [ARCH] 純繪製動態（待機浮動、高速前傾、奧義脈動、出生     ║
 // ║  下落、墜落翻滾與縮小、受擊位移 visualOffset、暈眩搖晃）   ║
-// ║  已帶過來，公式正本在 data/units/appearance/bodyMotion.ts  ║
-// ║  （與 UnitBodyPainter 共用）；換向由 selectSpriteDirection ║
+// ║  的公式正本在 data/units/appearance/bodyMotion.ts；         ║
+// ║  換向由 selectSpriteDirection                              ║
 // ║  的舊面向與換向時刻在 R3D_UNIT.TURN_S 秒內走最短弧導出。   ║
 // ╚══════════════════════════════════════════════════════════╝
 
@@ -42,7 +42,7 @@ import {
     type SpawnMotion,
     type StunMotion,
 } from '../../../../data/units/appearance/bodyMotion';
-import { computeDeathFade, type DeathFade } from '../../../../data/units/appearance/deathMotion';
+import { computeDeathFade, deathKnockOffset, type DeathFade } from '../../../../data/units/appearance/deathMotion';
 import { unitFallAlpha, unitFallProgress } from '../../../../data/units/appearance/fallMotion';
 import {
     getAgentPhaseOffset,
@@ -56,7 +56,6 @@ import { UNIT_MODEL_CLIPS } from '../../../../data/units/appearance/unitModels';
 import type { Agent } from '../../../core/Agent';
 import type { UnitFrame } from '../../../renderers/frame/UnitFrame';
 import { StatusArtPainter } from '../../../renderers/status/painters/StatusArtPainter';
-import { UnitDeathPainter } from '../../../renderers/units/painters/UnitDeathPainter';
 
 export interface UnitPose {
     /** 這一幀畫不畫本體 */
@@ -74,7 +73,7 @@ export interface UnitPose {
     alpha: number;
     /** 受擊閃白 0～1（hitFlashTimer 佔 hitFlashDuration 的比例） */
     flash: number;
-    // ── 純繪製的身體動態（舊管線在 UnitBodyPainter 的局部變換；公式的正本在 data/units/appearance/bodyMotion.ts）──
+    // ── 純繪製的身體動態（公式的正本在 data/units/appearance/bodyMotion.ts）──
     /** 只套在模型本體上的上下位移（世界像素，往上為正）：待機浮動加出生下落。影子、棋座、血條的錨點不跟著動（airPx 不含它） */
     bodyLiftPx: number;
     /** 高速移動的前傾（弧度，正＝朝面向前傾；反向移動、煞車時為負） */
@@ -125,7 +124,7 @@ export function createUnitPose(): UnitPose {
 export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): UnitPose {
     const agent = frame.agent;
     const z = Number.isFinite(agent.physics.z) ? agent.physics.z : 0;
-    // 型錄裡沒有 cast 的職業退回 attack（和精靈「沒有 cast 動畫」同一條規則，判定在 selectUnitAnim）
+    // 型錄裡沒有 cast 的職業退回 attack（判定在 selectUnitAnim）
     const sel = selectUnitAnim(agent, UNIT_MODEL_CLIPS[agent.role].cast !== undefined, animScratch);
     out.anim = sel.anim;
     out.yawRad = computeSmoothedYaw(agent, t);
@@ -136,7 +135,7 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
         const fade = computeDeathFade(agent.deathTimer, agent.DEATH_ANIM_DURATION, fadeScratch);
         out.progress = fade.fall;
         out.loopTime = 0;
-        out.airPx = z + UnitDeathPainter.getKnockOffset(agent).lift - fade.sink;
+        out.airPx = z + deathKnockOffset(agent).lift - fade.sink;
         out.alpha = fade.alpha;
         out.flash = 0;
         out.bodyLiftPx = 0;
@@ -152,7 +151,7 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
     }
 
     out.progress = sel.progress;
-    // 循環的待機與走路依單位錯開相位；沒有計時器的攻擊不錯開（和精靈選格同一個時間基準）
+    // 循環的待機與走路依單位錯開相位；沒有計時器的攻擊不錯開
     const phase = sel.anim === 'idle' || sel.anim === 'walk' ? getAgentPhaseOffset(agent.id) : 0;
     out.loopTime = (t + phase) * R3D_UNIT.LOOP_RATE;
     out.airPx = z;

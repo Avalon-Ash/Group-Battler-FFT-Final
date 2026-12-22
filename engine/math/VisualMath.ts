@@ -2,7 +2,7 @@
 // ║  VisualMath — 視覺錨點 SSOT                               ║
 // ║  職責：腳下地面高度、投影中心（發射點＝受擊點）、漂浮位移   ║
 // ║  投影中心的高度由 data/units/appearance/projection.ts 從    ║
-// ║  精靈資料推導（模擬端不依賴圖集）。                         ║
+// ║  UNIT_SPRITE 的角色高度推導（模擬端不依賴模型載入）。       ║
 // ║  [ARCH] 繪製／特效／HUD 一律從這裡取，不得自己用           ║
 // ║  getTerrainHeight(agent.q, agent.r) 重算。規則與用途表見   ║
 // ║  engine/renderers/RenderSpec.ts §4、§5。                   ║
@@ -106,8 +106,8 @@ export class VisualMath {
             }
         }
         if (mapConfig) {
-            // 精靈不一定在邏輯格上方：受擊／擊退的 physics 位移、瞬移後 px/py 還在漂向新格、換路徑時 moveProgress 對不上位置。
-            // 腳下地面不得低於精靈實際所在格的頂面（否則腳陷進較高的柱子）；較低的鄰格不降（不憑空掉落）。
+            // 單位不一定畫在邏輯格上方：受擊／擊退的 physics 位移、瞬移後 px/py 還在漂向新格、換路徑時 moveProgress 對不上位置。
+            // 腳下地面不得低於單位實際所在格的頂面（否則腳陷進較高的柱子）；較低的鄰格不降（不憑空掉落）。
             const hv = HexUtils.fromPx(agent.px + agent.physics.x, agent.py + agent.physics.y, mapConfig);
             if (hv.q !== agent.q || hv.r !== agent.r) h = Math.max(h, heightAt(hv.q, hv.r));
         }
@@ -146,9 +146,8 @@ export class VisualMath {
     }
 
     /**
-     * 精靈繪製原點（身體中心）的螢幕 Y：精靈腳底落在 surfaceY（見 SpriteUnitRenderer 的 footOffsetLocal）。
-     * 這是「繪製原點」，不是投影中心：投影中心在腳底之上頭頂高度的一半（getProjectionCenterY）。
-     * UNIT_BODY_OFFSET + UNIT_HOVER_OFFSET 只剩這個繪製慣例與護盾稜柱貼地在用（RenderSpec §4）。
+     * 身體上半（腳底之上 UNIT_BODY_OFFSET + UNIT_HOVER_OFFSET）的螢幕 Y：護盾的原點與導播取景看的點。
+     * 不是投影中心：投影中心在腳底之上頭頂高度的一半（getProjectionCenterY）。這兩個常數只有這裡在用（RenderSpec §4）。
      */
     public static getVisualBodyCenterY(surfaceY: number, z: number): number {
         return surfaceY - z - UNIT_BODY_OFFSET - UNIT_HOVER_OFFSET;
@@ -159,15 +158,9 @@ export class VisualMath {
         return floorY - z - projectionCenterHeight(body);
     }
 
-    public static getShadowProperties(z: number): { scale: number, alpha: number } {
-        const scale = Math.max(VISUAL_MATH_PARAM.SHADOW_MIN_SCALE, 1.0 - (z / VISUAL_MATH_PARAM.SHADOW_SCALE_HEIGHT));
-        const alpha = Math.max(VISUAL_MATH_PARAM.SHADOW_MIN_ALPHA, VISUAL_MATH_PARAM.SHADOW_BASE_ALPHA - (z / VISUAL_MATH_PARAM.SHADOW_ALPHA_HEIGHT));
-        return { scale, alpha };
-    }
-
     /**
      * SSOT：投影中心的世界座標——發射點、受擊點、核心寶石都是這一點。
-     * 高度＝腳下地面 + physics.z + projectionCenterHeight(體型)（從精靈資料推導，不依賴圖集）。
+     * 高度＝腳下地面 + physics.z + projectionCenterHeight(體型)（從 UNIT_SPRITE 的角色高度推導，不依賴模型載入）。
      */
     public static projectionCenterAt(x: number, y: number, groundH: number, physicsZ: number, body: BodyTypeId): Point3D {
         return { x, y, z: groundH + physicsZ + projectionCenterHeight(body) };

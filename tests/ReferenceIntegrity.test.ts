@@ -24,10 +24,8 @@ import { BTConditions, BTActions } from '../engine/ai/BTRegistry';
 import { SCENE_DB } from '../data/scenes';
 import { OBSTACLE_DB } from '../data/obstacles';
 import { DOT_COLORS, OBSTACLE_STYLES } from '../constants';
-import { lookupSpriteAppearance } from '../data/units/appearance/sprite';
-import { BODY_TYPE_PROFILE } from '../data/units/appearance/bodyTypes';
 import type { SpecialVisualStatus } from '../engine/core/Agent';
-import { Role, Team, SpatialHazard, BodyTypeId } from '../types';
+import { Role, Team, SpatialHazard } from '../types';
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAN_DIRS = ['engine', 'data', 'components', 'hooks'];
@@ -299,32 +297,6 @@ describe('scene and obstacle keys', () => {
         for (const [name, table] of Object.entries(tables)) {
             for (const h of scan(new RegExp(String.raw`${name}\[[^\]]*?['"]([A-Z_]+)['"]`, 'g'))) {
                 if (!table[h.key]) bad.push(`${h.file}: ${name}.${h.key}`);
-            }
-        }
-        expect(bad).toEqual([]);
-    });
-});
-
-describe('unit sprite manifest', () => {
-    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets/units/manifest.json'), 'utf8')) as {
-        directions: string[];
-        units: Record<string, { file: string; anims: Record<string, { frames: Record<string, unknown[]> }> }>;
-    };
-    const REQUIRED_ANIMS = ['idle', 'walk', 'attack', 'hit', 'death'];
-
-    it('every team x role x body type resolves to a manifest unit with its atlas file and required anims', () => {
-        const bad: string[] = [];
-        for (const team of TEAMS) for (const role of ROLES) for (const body of Object.keys(BODY_TYPE_PROFILE) as BodyTypeId[]) {
-            const ap = lookupSpriteAppearance(team, role, body);
-            const label = `${Team[team]}:${role}:${body}`;
-            if (!ap) { bad.push(`${label} unresolved`); continue; }
-            const unit = manifest.units[ap.manifestKey];
-            if (!unit) { bad.push(`${label} -> ${ap.manifestKey} missing`); continue; }
-            if (!fs.existsSync(path.join(ROOT, 'public/assets/units', unit.file))) bad.push(`${ap.manifestKey} file ${unit.file}`);
-            for (const anim of REQUIRED_ANIMS) {
-                for (const dir of manifest.directions) {
-                    if (!unit.anims[anim]?.frames[dir]?.length) bad.push(`${ap.manifestKey} ${anim}/${dir}`);
-                }
             }
         }
         expect(bad).toEqual([]);

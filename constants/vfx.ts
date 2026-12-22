@@ -243,16 +243,15 @@ export const PROJECTILE_RENDER = {
  *  - ground：貼地（排序用前緣、z 鎖地面、VFXPlayer 以 groundZ 生成）→ VFX_GROUND_TYPES
  *  - physical：受重力與落地反彈（VFXPhysics）→ PHYSICAL_PARTICLE_TYPES
  *  - fixed：生成時不給隨機自轉（VFXPlayer）→ FIXED_ORIENTATION_PARTICLE_TYPES
- *  - selfDrawn：繪製器自己畫外形、不需要粒子貼圖（VFXPlayer）→ SELF_DRAWN_PARTICLE_TYPES
  * 新增型別時只改這張表；tests/VFXBackend.test.ts 鎖住推導結果。
  */
 export type ParticleBackend = 'PART' | 'BILL';
-interface ParticleTraits { backend: ParticleBackend; ground?: true; physical?: true; fixed?: true; selfDrawn?: true }
+interface ParticleTraits { backend: ParticleBackend; ground?: true; physical?: true; fixed?: true }
 export const PARTICLE_TRAITS: Readonly<Record<ParticleType, ParticleTraits>> = {
-    PART: { backend: 'PART', fixed: true, selfDrawn: true },
-    PART_GROUND: { backend: 'PART', ground: true, fixed: true, selfDrawn: true },
-    PART_DEBRIS: { backend: 'PART', physical: true, fixed: true, selfDrawn: true },
-    BEAM: { backend: 'BILL', selfDrawn: true },
+    PART: { backend: 'PART', fixed: true },
+    PART_GROUND: { backend: 'PART', ground: true, fixed: true },
+    PART_DEBRIS: { backend: 'PART', physical: true, fixed: true },
+    BEAM: { backend: 'BILL' },
     GENERIC_DEBUG: { backend: 'BILL' },
 };
 const particleTypesWhere = (pred: (t: ParticleTraits) => boolean): ReadonlySet<string> =>
@@ -262,7 +261,6 @@ export const particleBackend = (type: string): ParticleBackend => PARTICLE_TRAIT
 export const VFX_GROUND_TYPES = particleTypesWhere((t) => !!t.ground);
 export const PHYSICAL_PARTICLE_TYPES = particleTypesWhere((t) => !!t.physical);
 export const FIXED_ORIENTATION_PARTICLE_TYPES = particleTypesWhere((t) => !!t.fixed);
-export const SELF_DRAWN_PARTICLE_TYPES = particleTypesWhere((t) => !!t.selfDrawn);
 export const PART_PARTICLE_TYPES = particleTypesWhere((t) => t.backend === 'PART');
 
 /**
@@ -293,18 +291,6 @@ export const ULT_FEEL = {
     SCATTER_CLAMP_RETRACT_RATIO: 0.75,
     /** 散布落點超出地圖時，最大收縮嘗試次數（超過仍出界則直接落在中心） */
     SCATTER_CLAMP_MAX_STEPS: 4,
-} as const;
-
-/** VFX_FACTORY：保留既有視覺參數值。 */
-export const VFX_FACTORY = {
-    /** 程序貼圖邊長（px） */
-    TEXTURE_SIZE: 128,
-    /** 接地陰影半徑（px） */
-    SHADOW_RADIUS: 40,
-    /** 除錯方塊左上角（px） */
-    DEBUG_ORIGIN: -5,
-    /** 除錯方塊邊長（px） */
-    DEBUG_SIZE: 10,
 } as const;
 
 /** UNIT_SHATTER：保留既有視覺參數值。 */

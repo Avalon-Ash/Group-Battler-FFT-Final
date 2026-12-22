@@ -9,17 +9,17 @@
 3. **法術特效刻意做成六角形**：法陣、衝擊環、護盾、光柱截面、碎片都以六角幾何為基礎；兩個陣營在六角幾何之上，以**顏色、邊緣處理、節奏、紋章**區分。
 
 ## 1. 總原則
-1. **HD 主線、現代特效與卡通預渲染**（DECISIONS §1 定案，SD 像素原型已於 `pixel-proto-ckpt` 移除）：單位預渲染原生四向（正交仰角 30°）；障礙物按各自 manifest 與生成腳本（`render_obstacle.py` / `pack_obstacles.py`）定義，不強制四向，並保留自製冰晶／黑曜柱等來源例外；地形為著色器程序產生的 3D 地塊；技能特效是全解析度程序化零件發光層。不再使用強制像素化與低解析度限制。
-2. **光源固定在左上**（與單位預渲染一致）：亮面朝左上、陰影落右下。地形側面、障礙物、特效的高光都照這個方向。
+1. **HD 主線、現代特效與卡通預渲染**（DECISIONS §1 定案，SD 像素原型已於 `pixel-proto-ckpt` 移除）：單位是 3D 模型（ADR 0065），相機正交仰角 30°；障礙物按各自 manifest 與生成腳本（`render_obstacle.py` / `pack_obstacles.py`）定義，不強制四向，並保留自製冰晶／黑曜柱等來源例外；地形為著色器程序產生的 3D 地塊；技能特效是全解析度程序化零件發光層。不再使用強制像素化與低解析度限制。
+2. **光源固定在左上**：亮面朝左上、陰影落右下。地形側面、障礙物、特效的高光都照這個方向。
 3. **明度分層**：地形最暗、單位中間、特效與 UI 最亮。特效不得讓地形或單位比它更搶眼；地形不得出現比單位更亮的大面積高光。
 4. **陣營一眼可辨**：任何特效只看形狀與色調（不看位置）就要分得出是獅心還是灰燼。
 5. **六角是共同語言、陣營是腔調**：所有特效以六角形為骨架（見 §0）；不要用圓形取代六角。數位感（掃描線、錯位、閃爍）**只屬於「投影失真」時刻**（詠唱中斷、受創、死亡），平常不用；細節見 §13（2026-10-16 使用者定義）。
 
-## 2. 素材分工（現行 HD 預渲染管線）
+## 2. 素材分工
 | 類別 | 做法 | 負責 | 備註 |
 | :-- | :-- | :-- | :-- |
-| 單位 | **3D 離線預渲染**：KayKit Adventurers 模型於 Blender 離線卡通渲染（256×256 四向無鏡射）→ 打包 WebP 圖集 | Blender 管線（`render_unit.py` / `pack_sprites.py`） | 依 `SpriteAtlasStore` 載入；外觀軸 `Team×Role×BodyType` |
-| 障礙物（樹、柱、岩、冰晶） | **3D 離線預渲染**：依各自生成腳本與 manifest 定義，來源涵蓋 KayKit 自然/地城、Kenney 模型與自製冰晶／黑曜柱等例外；障礙物不強制四向，以各 manifest 錨點為準 | Blender 管線（`render_obstacle.py` / `pack_obstacles.py`） | 依 `ObstacleSpriteStore` 載入；與單位同相機、同光源 |
+| 單位 | **即時 3D 模型**：設定稿轉 3D、套 KayKit 骨架與動作（`docs/plans/unit-remodel.md`，ADR 0065） | `tools/assets/units/`（`build.py` / `pack.mjs`） | 依 `UnitModelStore` 載入；外觀軸 `Team×Role×BodyType` |
+| 障礙物（樹、柱、岩、冰晶） | **3D 離線預渲染**：依各自生成腳本與 manifest 定義，來源涵蓋 KayKit 自然/地城、Kenney 模型與自製冰晶／黑曜柱等例外；障礙物不強制四向，以各 manifest 錨點為準 | Blender 管線（`render_obstacle.py` / `pack_obstacles.py`） | 依 `ObstacleSpriteStore` 載入 |
 | 地形材質（頂面、側面） | 3D 六角柱，頂面圖樣與側面地層色帶在著色器程序產生（`TerrainMesh`、`TerrainShading`） | 主系統 | 5 個地形的顏色與圖樣在群系表 `R3D_BIOMES` |
 | 背景、天空、遠景、霧 | 天空雲海著色器 `Backdrop3D`（`R3D_SKY`）與粒子氛圍層（`BIOME_ATMOSPHERE`） | 主系統 | 一個全螢幕三角形與零件粒子 |
 | 技能特效 | 程序化零件庫（`vfxparts`）＋資料驅動序列編排 | 主系統 | 本檔 §5～§8，全面零件化 |

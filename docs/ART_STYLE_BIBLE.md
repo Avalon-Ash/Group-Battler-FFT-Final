@@ -9,7 +9,7 @@
 | 單位比例 | 約 3.5 頭身的 chibi-realistic，全身、強辨識剪影 |
 | 線條 | 乾淨的深棕色外框（約 2–3px @ 原圖），不用純黑 |
 | 上色 | 手繪質感 + 柔和賽璐珞陰影；暖色大地調為底，重點色用在陣營識別 |
-| 光源 | 左上方柔光；不烘焙地面陰影（陰影由引擎 `UnitShadowPainter` 繪製） |
+| 光源 | 左上方柔光；不烘焙地面陰影（陰影由 3D 的陰影圖算） |
 | 背景（生成時） | **純綠 #00FF00 平塗，無地面、無陰影、無文字**，以便程式去背 |
 | 朝向 | `front` 表＝面向**右下（SE）**的 3/4 正面；`back` 表＝面向**左上（NW）**的 3/4 背面。其餘兩個方向（SW／NE）由程式**水平鏡射**取得（相機不旋轉，故只需 2 張） |
 | 同表一致性 | 一張表內 5 個職業等比例、同高度基線、同間距；換陣營/換朝向時**必須帶前一張當參考圖**，並明說「same art style, proportions, line weight, scale, positions」 |
@@ -47,7 +47,7 @@
 
 ## 5. 生成記錄（歷史探索紀錄）
 
-> **歷史製作流程說明**：§5、§6、§8、§9 為專案早期採用 AI 逐張生成旋轉圖之探索紀錄。現行單位素材生產已由 §11「3D 預渲染單位精靈管線」全面取代；本節僅保留作為服裝造型與風格意圖參考，不再作為現行操作指令。
+> **歷史製作流程說明**：§5、§6、§8、§9 為專案早期採用 AI 逐張生成旋轉圖之探索紀錄。後來改用 §11 的 3D 預渲染精靈，2026-12 再改成即時 3D 模型（`docs/plans/unit-remodel.md`、ADR 0065）；本節僅保留作為服裝造型與風格意圖參考，不再作為現行操作指令。
 
 模型：Google Gemini 圖像生成（透過 Antigravity `generate_image`）。以下為實際使用的提示摘要，原圖在 `art-source/`。
 
@@ -79,8 +79,8 @@
 `art-source/units_<blue|red>_<m|f>_<front|back>.jpg`。一張表固定 5 人（TANK／WARRIOR／RANGER／MAGE／SUPPORT）、同基準線、同間距。manifest 鍵：`<TEAM>:<ROLE>:<BODY>:<front|back>`，例：`BLUE:MAGE:FEMALE:front`。（§5 中舊檔名 `units_<team>_<view>.jpg` 已更名為 `units_<team>_m_<view>.jpg`。）
 
 ### 7.3 擴充規則（未來體型）
-- 新增體型＝新增 `BodyTypeId` 成員 + `data/units/appearance/bodyTypes.ts` 的一筆 `BODY_TYPE_PROFILE`（`heightScale`、`shadowScale`、`hitboxVisualScale`、`anchorYOffset`、`animProfile` 〔呼吸／跳步幅度倍率，巨人較慢、幼童較快〕、`fallback` 〔缺圖時退回哪個體型，預設 `MALE`〕）+ 該體型的圖集。**不得改渲染器程式**。
-- 非人形（動物／神話生物）的職業造型可不同：`SPRITE_APPEARANCE` 以 `Team × Role × BodyType` 取值，缺值走 `BodyType.fallback` 鏈，最終退回 `procedural`。
+- 新增體型＝新增 `BodyTypeId` 成員 + `data/units/appearance/bodyTypes.ts` 的一筆 `BODY_TYPE_PROFILE`（`heightScale`、`fallback` 〔缺模型時退回哪個體型，預設 `MALE`〕）+ 該體型的模型。**不得改渲染器程式**。
+- 非人形（動物／神話生物）的職業造型可不同：`UNIT_MODEL_FILES`（`data/units/appearance/unitModels.ts`）以 `Team × Role × BodyType` 取值，缺值走 `BodyType.fallback` 鏈。
 - 每次生成新體型：一次一張表，**帶同陣營 MALE 表當風格參考＋明說「重畫身體輪廓，不只換髮型」**（只改髮型與臉是實測會發生的失敗模式）。
 - 參考資料：`art-source/ref_v0_gpt_pixel/`（使用者提供的 GPT 像素風造型稿）**僅作服裝／髮型／配件設計參考，不得直接入庫為遊戲素材**（畫風為像素風，與本專案 HD 手繪不同）。
 
@@ -138,11 +138,13 @@ AI 逐張生成旋轉圖（含單圖多視角）的正背面一致性（持握�
 - **降級為風格參考（不入遊戲）**：`art/_superseded/`、`art/turn_*.jpg`、舊的生圖提示詞，以及使用者自備的雙陣營五職業 10 張圖。
 - **待試驗後確認**：低多邊形卡通渲染已定案（§11）；Quaternius 女性素材因風格與 KayKit 差距過大已否決（[小決定第 5 節](DECISIONS.md#5-專案範圍2026-10-16-使用者決定)），其他新模型標為「待評估」；動作格清單已於 §11.1 定案。
 
-## 11. 3D 預渲染單位精靈管線規格（2026-10-11，取代 §8、§9 的「AI 逐張生圖」製作方式）
+## 11. 3D 預渲染單位精靈管線規格（2026-10-11～2026-12-23，已退役）
+
+> **已退役**：這套圖集與產生它的腳本隨 2.5D 一起拔除（ADR 0066），最後存在於本機標籤 `archive/last-25d`。現在的單位是即時 3D 模型，做法見 `docs/plans/unit-remodel.md` 與 ADR 0065。本節只供查舊案。
 
 **決策**：單位美術＝**CC0 已綁骨架角色（KayKit Adventurers）＋Blender 離線卡通渲染＋圖集打包**，風格「Q 版卡通，先求有再求好」。AI 生圖僅保留給地形材質與日後的圖示類素材。
 
-### 11.1 渲染規格（腳本：`tools/assets/blender/render_unit.py`、`pack_sprites.py`）
+### 11.1 渲染規格（腳本 `render_unit.py`、`pack_sprites.py`）
 - **相機**：正交，仰角 30°（＝引擎 `ISO_SCALE_Y = 0.5 = sin 30°`），固定；模型以 Z 軸旋轉取得四個**原生**斜向：SE＝+45°、SW＝−45°、NE＝+135°、NW＝−135°（SE＝面向畫面右下，NW＝背向面左上）。**不鏡射**。
 - **著色**：自發光卡通——漫射 → ShaderToRGB → 三階常數色階（0.50／0.80／1.00）× 貼圖色；Freestyle 深褐描邊（`(0.07, 0.04, 0.03)`，約 1.25 px @ 160 px）；無地面陰影（引擎自畫）；透明背景。
 - **格**：256×256 來源像素；世界原點（腳底）固定落在 `(128, 184.32)`；`pxPerWorldUnit = 256 / 3.6`。打包時裁切透明邊並以 shelf 演算法排版（圖集寬 2048、間距 2 px），manifest 記錄每格矩形與相對錨點的偏移。

@@ -116,7 +116,7 @@ function opsFor(agents: Agent[], time = T) {
     const terrain = list.next();
     terrain.type = RenderOpType.TERRAIN;
     terrain.tx = 9999; terrain.ty = 9999;
-    new UnitRenderSystem().submitRenderables(list, frames, time, null);
+    new UnitRenderSystem().submitRenderables(list, frames, time);
     return { list, frames };
 }
 

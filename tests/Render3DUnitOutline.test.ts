@@ -60,7 +60,7 @@ function sync(layer: UnitLayer, agents: Agent[]): void {
     const frames = new UnitFrameStore();
     frames.build(agents, () => 0, CFG, 0, 'IDLE');
     const list = new RenderList();
-    new UnitRenderSystem().submitRenderables(list, frames, 1, null);
+    new UnitRenderSystem().submitRenderables(list, frames, 1);
     layer.sync(list);
 }
 

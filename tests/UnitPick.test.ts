@@ -18,7 +18,7 @@ function draw(agents: Agent[]) {
     const store = new UnitFrameStore();
     store.build(agents, () => 0, MAP, 0, 'IDLE');
     const unit = new UnitRenderSystem();
-    unit.submitRenderables(new RenderList(), store, 0, null);
+    unit.submitRenderables(new RenderList(), store, 0);
     return { store, unit };
 }
 

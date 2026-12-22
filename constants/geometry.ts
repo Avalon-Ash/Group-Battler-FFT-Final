@@ -141,16 +141,6 @@ export const VISUAL_MATH_PARAM = {
     IN_RATE: 1.5,
     /** 進場緩動曲線指數（無單位） */
     IN_CURVE_POWER: 4,
-    /** 陰影尺寸下限（倍） */
-    SHADOW_MIN_SCALE: 0.4,
-    /** 陰影尺寸衰減高度（px） */
-    SHADOW_SCALE_HEIGHT: 500,
-    /** 陰影不透明度下限（比例） */
-    SHADOW_MIN_ALPHA: 0.05,
-    /** 地面陰影不透明度（比例） */
-    SHADOW_BASE_ALPHA: 0.35,
-    /** 陰影不透明度衰減高度（px） */
-    SHADOW_ALPHA_HEIGHT: 300,
     /** 缺失目標深度絕對值（px） */
     MISSING_TARGET_DEPTH: 9999,
     /** 地面目標字串前綴長度（字元） */

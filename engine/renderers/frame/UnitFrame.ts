@@ -27,8 +27,7 @@
 import { Agent } from "../../game";
 import { HexUtils, MapConfig } from "../../utils";
 import { VisualMath } from "../../math/VisualMath";
-import { UnitDeathPainter } from "../units/painters/UnitDeathPainter";
-import { computeDeathGround } from "../../../data/units/appearance/deathMotion";
+import { computeDeathGround, deathKnockOffset, deathKnockVelocity } from "../../../data/units/appearance/deathMotion";
 import { UNIT_FRAME, ISO_SCALE_Y, AFTERIMAGE, VFX_PARAM } from "../../../constants";
 import { resolveBodyType } from "../../../data/units/appearance/bodyTypes";
 import { hudBarHeight } from "../../../data/units/appearance/projection";
@@ -404,14 +403,14 @@ export class UnitFrameStore {
         // 擊飛中的屍體：滑行位移併入繪製位置與深度排序鍵，
         // 否則排序仍以死亡點計算，滑到前方時會被後排地塊／障礙物來回覆蓋而閃爍。
         if (isCorpse) {
-            const knock = UnitDeathPainter.getKnockOffset(agent);
+            const knock = deathKnockOffset(agent);
             footX += knock.x;
             footY += knock.y;
 
             // 擊飛滑行是繪製位移，物理不知道屍體移動了：腳下高度要跟著滑到的那一格，
             // 滑出已塌陷的地塊（虛空）就從該刻起墜落（回收仍走原本的死亡計時，不新增寫入者）。
             if (hasGround) {
-                const v = UnitDeathPainter.getKnockVelocity(agent);
+                const v = deathKnockVelocity(agent);
                 groundH = computeDeathGround(baseX, baseY, v.vx, v.vy, v.vz, agent.deathTimer, {
                     hexAt: (x, y) => HexUtils.fromPx(x, y, mapConfig),
                     hasGround,

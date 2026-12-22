@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║ StatusArtPainter — 判斷本體要不要做暈眩搖晃               ║
-// ║ 2.5D（UnitBodyPainter）與 3D（UnitPose）共用同一個判斷。  ║
+// ║ UnitPose 讀它；變羊時不搖。                               ║
 // ╚══════════════════════════════════════════════════════════╝
 import type { Agent } from '../../../core/Agent';
 import { isStatusVisible } from '../StatusActivity';

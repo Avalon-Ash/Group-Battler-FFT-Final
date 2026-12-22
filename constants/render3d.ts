@@ -1661,20 +1661,20 @@ export const R3D_UNIT = {
     BATCH_CAPACITY_STEP: 16,
     /**
      * 模型空間裡腳底到頭頂的高度（不含帽子與髮束）：KayKit 角色的頭頂在 2.2（皮膚匯出檔 LH_HairCap 的上緣）。
-     * 模型縮放＝精靈的頭頂高度（projectionHeadHeight，世界像素，經 WorldSpace.heightLength）÷ 這個值，
+     * 模型縮放＝單位的頭頂高度（projectionHeadHeight，世界像素，經 WorldSpace.heightLength）÷ 這個值，
      * 所以血條錨點與點選身體框（都由同一個頭頂高度導出）對得上模型。
      */
     MODEL_HEAD_TOP: 2.2,
-    /** 面向：精靈的四個方向（selectSpriteDirection）各對到繞 Y 軸幾度。模型原本面向 +Z（朝鏡頭），45＝東南 */
+    /** 面向：四個方向（selectSpriteDirection）各對到繞 Y 軸幾度。模型原本面向 +Z（朝鏡頭），45＝東南 */
     YAW_DEG: { SE: 45, SW: -45, NE: 135, NW: -135 },
     /**
-     * 換面向時從舊面向轉到新面向花幾秒（戰鬥時間；由換向的時刻導出，不累加）。精靈是瞬間換圖，3D 模型瞬間轉 90～180 度很突兀。
-     * 0.12 秒和換向滯後（SPRITE_FRAME_PARAM，120 ms）同量級：轉完之前不會再換一次向。
+     * 換面向時從舊面向轉到新面向花幾秒（戰鬥時間；由換向的時刻導出，不累加）。模型瞬間轉 90～180 度很突兀。
+     * 0.12 秒和換向滯後（UNIT_SPRITE.facingHysteresisMs，120 ms）同量級：轉完之前不會再換一次向。
      */
     TURN_S: 0.12,
     /**
-     * 3D 模型的前傾倍率（乘在 UnitPose.leanRad 上）：2D 精靈的前傾是畫面平面上的旋轉（上限 UNIT_BODY_MOTION.maxTilt 0.5 弧度），
-     * 3D 模型繞腳底朝前轉同樣的角度看起來像撲倒（12-02 特寫看過）；0.6 倍約 17 度。
+     * 3D 模型的前傾倍率（乘在 UnitPose.leanRad 上）：前傾上限 UNIT_BODY_MOTION.maxTilt（0.5 弧度）是照畫面平面上的旋轉調的，
+     * 模型繞腳底朝前轉同樣的角度看起來像撲倒（12-02 特寫看過）；0.6 倍約 17 度。
      */
     LEAN_GAIN: 0.6,
     /** 循環動作（idle、walk、沒有計時器的 attack）的播放速率：每個戰鬥秒走幾秒 clip */
@@ -1769,7 +1769,7 @@ export const R3D_UNIT = {
 } as const;
 
 /**
- * 單位衝刺拖曳光（engine/render3d/scene/units/UnitTrail；取代舊管線的身體殘影 UnitAfterimagePainter）。
+ * 單位衝刺拖曳光（engine/render3d/scene/units/UnitTrail）。
  * 路徑來源是 UnitFrame.ghosts（依賴 constants/units.ts 的 AFTERIMAGE.MAX_GHOSTS、ALPHA_NEAREST、LINGER_SEC），
  * 陣營色只讀 constants/palette.ts 的 TEAM_COLORS。
  */
@@ -1843,7 +1843,7 @@ export const R3D_BRIDGE = {
     GROUND_LIFT_PX: 1,
     /**
      * 直立的四邊形沿地面往鏡頭推多少（未投影的世界像素）才不會被自己那隻單位的模型擋住：
-     * 單位身體的半寬約＝精靈的頭頂高度（59）× 點選框的半寬比（0.35）≈ 21，再留一成多。
+     * 單位身體的半寬約＝單位的頭頂高度（59）× 點選框的半寬比（0.35）≈ 21，再留一成多。
      * 掛在單位身上的前層與空中的特效往前推這麼多，後層往後推這麼多。
      */
     UNIT_DEPTH_PX: 24,

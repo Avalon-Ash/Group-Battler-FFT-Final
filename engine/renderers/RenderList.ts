@@ -49,10 +49,8 @@ export class RenderOp {
     oWarning: boolean = false;
     oLastStand: boolean = false;
     agent: Agent | null = null;
-    /** UNIT／CORPSE：本幀的 UnitFrame（殘影偏移來源；唯讀） */
+    /** UNIT／CORPSE／AURA：本幀的 UnitFrame（唯讀） */
     unitFrame: UnitFrame | null = null;
-    uSelected: boolean = false;
-    uSilhouette: boolean = false;
     isGround: boolean = false;
     sortBias: number = 0; // 排序前緣偏移（RenderSpec §2）
     /** 貼地 VFX 的投影後半寬／半高（前緣 sortBias 的來源；大型平貼特效已改鋪設，不進排序，RenderSpec §9） */
@@ -89,8 +87,6 @@ export class RenderOp {
         // 地塊光（主角腳下那格）：池子裡的 op 會被拿去畫別的格，不重設就整片亮（WORKLOG §2 DG）
         this.oLightCol = null;
         this.oLightInt = 0;
-        this.uSelected = false;
-        this.uSilhouette = false;
         this.isGround = false;
         this.sortBias = 0;
         this.gHalfW = 0; this.gHalfH = 0;

@@ -42,7 +42,6 @@ export interface Particle {
     seqRun?: number;
     visualStyle?: string;
     delay?: number;
-    image?: HTMLCanvasElement; 
     locked?: boolean; 
     lockReason?: 'BEAM' | 'HAZARD_FIELD';
     drag?: number;
@@ -85,7 +84,6 @@ export class VFXStateManager {
             p.targetX = undefined;
             p.targetY = undefined;
             p.targetZ = undefined;
-            p.image = undefined; 
             p.texture = undefined;
             p.blendMode = undefined;
             p.style = undefined; 
@@ -128,7 +126,6 @@ export class VFXStateManager {
     }
     public releaseParticle(p: Particle) {
         p.active = false;
-        p.image = undefined;
         p.texture = undefined;
         p.part = undefined;
         if (this.particlePool.length >= VFX_PARAM.MAX_POOL_SIZE) return;

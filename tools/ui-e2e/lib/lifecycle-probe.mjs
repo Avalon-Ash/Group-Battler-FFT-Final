@@ -238,12 +238,10 @@ export async function collectSnapshot(opts) {
     // singletons with stats APIs
     const caches = {};
     const tryImport = async (p) => { try { return await import(p); } catch { return null; } };
-    const [vf, la, rs] = await Promise.all([
-        tryImport('/engine/graphics/VFXFactory.ts'),
+    const [la, rs] = await Promise.all([
         tryImport('/engine/renderers/grid/TerrainLoopAtlas.ts'),
         tryImport('/engine/renderers/RenderStats.ts'),
     ]);
-    if (vf) caches.VFXFactory = vf.VFXFactory.cache.size;
     if (la) caches.TerrainLoopAtlas = { liquid: la.TerrainLoopAtlas.getLiquidStats() };
     if (rs) {
         const R = rs.RenderStats;
@@ -304,7 +302,6 @@ export async function collectSnapshot(opts) {
         };
         walk(engine, 'engine', 0);
         for (const [name, mod, key] of [
-            ['VFXFactory', vf, 'VFXFactory'],
             ['TerrainLoopAtlas', la, 'TerrainLoopAtlas'], ['RenderStats', rs, 'RenderStats'],
         ]) {
             if (mod && mod[key]) walk(mod[key], name, 0);

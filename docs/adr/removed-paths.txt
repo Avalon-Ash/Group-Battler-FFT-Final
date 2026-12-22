@@ -16,9 +16,13 @@ engine/renderers/lighting/LightingPass.ts
 engine/renderers/lighting/PartLightSink.ts
 engine/renderers/lighting/shaders.ts
 engine/renderers/ult/ContactBurst.ts
+engine/renderers/units/SpriteAtlasStore.ts
+engine/renderers/units/painters/UnitAfterimagePainter.ts
+engine/renderers/units/painters/UnitBodyPainter.ts
 tests/BiomePalette.test.ts
 tests/DrapeHexMask.test.ts
 tests/SpriteCapture.test.ts
+tools/assets/blender/render_unit.py
 tools/ui-e2e/canvas-workset.mjs
 tools/ui-e2e/layer-luma-probe.mjs
 tools/ui-e2e/lit-cost.mjs

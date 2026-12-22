@@ -214,7 +214,7 @@ describe('unit render op follows the protocol', () => {
 
     function submit(agent: Agent, h = heightAt, type = RenderOpType.UNIT) {
         const list = new RenderList();
-        new UnitRenderSystem().submitRenderables(list, buildFrames([agent], h), 0, null);
+        new UnitRenderSystem().submitRenderables(list, buildFrames([agent], h), 0);
         return list.ops.slice(0, list.count).find(o => o.type === type)!;
     }
 
@@ -255,7 +255,7 @@ describe('UnitFrame is the single source of unit render coordinates', () => {
         a.physics.y = 9;
         const store = build([a]);
         const list = new RenderList();
-        new UnitRenderSystem().submitRenderables(list, store, 0, null);
+        new UnitRenderSystem().submitRenderables(list, store, 0);
         const op = list.ops.slice(0, list.count).find(o => o.type === RenderOpType.UNIT)!;
         const f = store.get(a)!;
         expect(op.tx).toBe(f.footX);
@@ -295,7 +295,7 @@ describe('UnitFrame is the single source of unit render coordinates', () => {
         expect(f.isCorpse).toBe(true);
         expect(f.groundH).toBe(0);
         const list = new RenderList();
-        new UnitRenderSystem().submitRenderables(list, store, 0, null);
+        new UnitRenderSystem().submitRenderables(list, store, 0);
         const op = list.ops.slice(0, list.count).find(o => o.type === RenderOpType.CORPSE)!;
         expect(op.ty).toBe(f.drawY);
         expect(op.y).toBe(f.sortY);

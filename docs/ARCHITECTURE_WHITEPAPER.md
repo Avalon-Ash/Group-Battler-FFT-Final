@@ -57,9 +57,9 @@
 
 ## 9. 單位外觀與素材
 
-- 陣營外觀由 `getFactionSkin` 提供；圖集映射、體型與動畫選格分別由 appearance 資料及函式供應，SpriteUnitRenderer 消費它們。（`data/units/factionSkin.ts`、`data/units/appearance/sprite.ts`、`data/units/appearance/bodyTypes.ts`、`data/units/appearance/selectSpriteFrame.ts`、`engine/renderers/units/factions/SpriteUnitRenderer.ts`）
-- 精靈選格依死亡、受擊、施法／攻擊、移動、待機優先序，缺少施法動畫時回退攻擊動畫，朝向包含垂直遲滯。（`data/units/appearance/selectSpriteFrame.ts`）
-- 單位素材由圖集 store 管理；地塊是 3D 幾何，外觀由著色器程序產生，沒有烘焙快取。（`engine/renderers/units/SpriteAtlasStore.ts`、`engine/render3d/scene/terrain/TerrainMesh.ts`、`engine/render3d/scene/terrain/TerrainShading.ts`）
+- 陣營外觀由 `getFactionSkin` 提供；模型型錄、體型、動作與面向的判定分別由 appearance 資料及函式供應，UnitLayer 與 UnitPose 消費它們。（`data/units/factionSkin.ts`、`data/units/appearance/unitModels.ts`、`data/units/appearance/bodyTypes.ts`、`data/units/appearance/selectSpriteFrame.ts`、`engine/render3d/scene/units/UnitLayer.ts`、`engine/render3d/scene/units/UnitPose.ts`）
+- 單位的動作依死亡、受擊、施法／攻擊、移動、待機優先序，缺少施法動畫時回退攻擊動畫，朝向包含垂直遲滯。（`data/units/appearance/selectSpriteFrame.ts`）
+- 單位是 3D 模型，由 UnitModelStore 載入；地塊是 3D 幾何，外觀由著色器程序產生，沒有烘焙快取。（`engine/render3d/scene/units/UnitModelStore.ts`、`engine/render3d/scene/terrain/TerrainMesh.ts`、`engine/render3d/scene/terrain/TerrainShading.ts`）
 
 ## 10. HUD
 

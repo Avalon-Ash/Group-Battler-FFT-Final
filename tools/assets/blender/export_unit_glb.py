@@ -74,7 +74,7 @@ for o in bpy.data.objects:
         o.hide_render = True
         o.hide_viewport = True
 
-# ── 2. skin (same entry points as render_unit.py --skin) ────────────
+# ── 2. skin (lionheart_roles / lionheart_skin) ────────────
 if args.team == 'BLUE' and args.role == 'WARRIOR':
     from lionheart_skin import apply_skin
     apply_skin(rig, args.body, keep_plain, OUT_DIR)

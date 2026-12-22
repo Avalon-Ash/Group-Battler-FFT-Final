@@ -23,7 +23,7 @@ import type { VFXRampId, VFXNeutralId } from '../vfx/parts/vfxPalette';
 /** 死亡碎裂的零件色階（UnitShatter）：火花、靈魂光（SPIRIT_RISE）、血滴（BLOOD_SPRAY）、塵煙 */
 interface DeathPartRamps { spark: VFXRampId; spirit: VFXRampId; blood: VFXRampId; puff: VFXNeutralId }
 
-/** Manifest 與檔案路徑使用的陣營鍵（與單位圖集 manifestKey 前綴一致） */
+/** Manifest 與檔案路徑使用的陣營鍵 */
 export type FactionKey = 'BLUE' | 'RED';
 
 export const FACTION_KEY: Record<Team, FactionKey> = {
@@ -129,18 +129,6 @@ export interface CoreSkin {
     sizeScale: number;
 }
 
-interface SpriteSkin {
-    /** 精靈圖集鍵（public/assets/units/manifest.json 的 units 鍵） */
-    atlasKey: string;
-    /** 烘焙期染色；null = 不染色（目前兩陣營皆為 null，保持原圖） */
-    tint: { color: string; strength: number } | null;
-}
-
-/** 角色投影的陣營色：衝刺殘影的染色（UnitAfterimagePainter） */
-interface ProjectionSkin {
-    trailColor: string;
-}
-
 export interface FactionSkin {
     team: Team;
     key: FactionKey;
@@ -148,13 +136,9 @@ export interface FactionSkin {
     pedestal: PedestalSkin;
     classIcon: ClassIconSkin;
     core: CoreSkin;
-    sprite: SpriteSkin;
-    projection: ProjectionSkin;
-    /** 護盾掃描環與上下緣的色階（稜柱本體兩隊同色，SHIELD_VISUAL.PRISM_RAMP） */
-    shield: { accentRamp: VFXRampId };
     hud: { top: string; bottom: string; glow: string; border: string };
     death: { style: DeathStyle; burstColor: string; shatterColors: string[]; spiritColor: string; bloodColor: string; ramps: DeathPartRamps };
-    /** 精靈尚未載入時的退路圓盤色 */
+    /** 陣營主色：地面上標示陣營的底色讀它（GroundPriority、GridOverlays） */
     fallbackBodyColor: string;
 }
 
@@ -175,7 +159,6 @@ interface FactionStyleDef {
     emblemAlpha: number;
     emblemScale: number;
     ember: string;
-    shieldAccent: VFXRampId;
     core: CoreSkin;
     glyph: GlyphStyleId;
 }
@@ -195,7 +178,6 @@ const FACTION_STYLE: Record<FactionKey, FactionStyleDef> = {
         emblemAlpha: 0.55,
         emblemScale: 0.38,
         ember: '#fcd34d',
-        shieldAccent: 'LION_ARCANE',
         core: {
             style: 'LIONHEART_PRISM',
             light: '#fffbeb',
@@ -222,7 +204,6 @@ const FACTION_STYLE: Record<FactionKey, FactionStyleDef> = {
         emblemAlpha: 0.55,
         emblemScale: 0.3,
         ember: '#f97316',
-        shieldAccent: 'ASH_BLOOD',
         core: {
             style: 'ASHEN_SHARD',
             light: '#dc2626',
@@ -278,11 +259,6 @@ function buildSkin(team: Team, role: Role, body: BodyTypeId): FactionSkin {
         },
         classIcon: { color: ap.iconColor, glow: ap.iconGlow, glyph: style.glyph, scale: CLASS_GLYPH.scale, alpha: CLASS_GLYPH.alpha },
         core: style.core,
-        sprite: { atlasKey: `${key}:${role}:${body}`, tint: null },
-        projection: {
-            trailColor: fv.flightTrailColor,
-        },
-        shield: { accentRamp: style.shieldAccent },
         hud: HUD_COLORS.HP[team],
         death: {
             style: style.deathStyle,
@@ -317,7 +293,7 @@ export const FACTION_SKINS: SkinTable = buildSkinTable();
 
 /**
  * 查詢單位的陣營皮膚。查無（未知陣營／職業／體型）時依序退回預設，不會丟例外。
- * 只需要陣營層級欄位（護盾、血條、投影）時可省略 role／body。
+ * 只需要陣營層級欄位（血條、死亡特效）時可省略 role／body。
  */
 export function getFactionSkin(team: Team, role: Role = Role.WARRIOR, body: BodyTypeId = 'MALE'): FactionSkin {
     const byRole = FACTION_SKINS[FACTION_KEY[team]] ?? FACTION_SKINS.BLUE;
@@ -369,11 +345,4 @@ export function isValidTextureSlotKey(key: string): boolean {
     if (role !== undefined && !(ALL_ROLES as string[]).includes(role)) return false;
     if (body !== undefined && !(ALL_BODY_TYPES as string[]).includes(body)) return false;
     return true;
-}
-
-/** 依單位圖集鍵（例如 `BLUE:MAGE:MALE`）反查皮膚；SpriteAtlasStore 烘焙染色時使用。格式不符回傳 null */
-export function getFactionSkinByAtlasKey(atlasKey: string): FactionSkin | null {
-    const [teamKey, role, body] = atlasKey.split(':');
-    const byRole = FACTION_SKINS[teamKey as FactionKey];
-    return byRole?.[role as Role]?.[body as BodyTypeId] ?? null;
 }
