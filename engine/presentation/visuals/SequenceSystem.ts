@@ -6,6 +6,7 @@
 // ║    單體有詠唱非投射物在 lockAt 前每幀採樣 VisualMath.getUnitAnchor║
 // ║    首次 battleTime >= lockAt 鎖定錨點；AOE 與舊呼叫維持原快照     ║
 // ║    鎖定前已生成的粒子（充能式資產在詠唱開始就生成）跟著目標平移   ║
+// ║  [ARCH] run 回傳編號，讓直傷只影響同次施放的主特效。         ║
 // ║  [ARCH] 每次 run 有編號，生成的粒子記 seqRun；CAST_BREAK 只清掉  ║
 // ║    被打斷那次詠唱序列（castRun）的佇列與粒子，不動同施法者的舊餘波║
 // ╚══════════════════════════════════════════════════════════════════╝
@@ -186,6 +187,7 @@ export class SequenceSystem {
                 this.actionQueue.push({ executeAt, action, target, source: sourcePos, sourceId, binding, runId });
             }
         });
+        return runId;
     }
 
     private groundOf(agent: Agent, engine: GameEngine): number {
@@ -256,6 +258,8 @@ export class SequenceSystem {
                 this.actionQueue.splice(i, 1);
             }
         }
+        // 延遲落地也可能完全沒有事件（單體目標已離場）。
+        ultFeelStore.contact.flush(engine);
     }
 
     private teamOf(sourceId: string | undefined, engine: GameEngine): Team | undefined {

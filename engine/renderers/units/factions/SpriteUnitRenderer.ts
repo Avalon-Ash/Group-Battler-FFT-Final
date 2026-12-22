@@ -227,7 +227,7 @@ export const SpriteUnitRenderer = {
         // 剪影切片：輪廓光（PLAY 主角；UnitOutlinePass 記下這一刻的切片與變換，世界層畫完再補）與受擊閃白共用
         const silhouetteAtlas = spriteAtlasStore.getSilhouette(manifestKey, mipLevel);
         if (!silhouetteAtlas) return;
-        UnitOutlinePass.capture(ctx, agent, silhouetteAtlas, sx, sy, sw, sh, dx, dy, dw, dh);
+        UnitOutlinePass.capture(ctx, agent, silhouetteAtlas, sx, sy, sw, sh, dx, dy, dw, dh, t);
 
         // 受擊閃白疊層（預烘焙剪影直接 blit）
         if (agent.view.hitFlashTimer > 0) {

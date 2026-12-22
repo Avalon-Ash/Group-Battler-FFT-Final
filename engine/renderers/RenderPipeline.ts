@@ -11,6 +11,7 @@
 // ║  邊界不跳變；進入 IN 時 TerrainRenderer.forgetTileHistory。 ║
 // ║  剪影只畫在擋住單位的地塊柱與障礙物上（SilhouetteMask，§13）。║
 // ║  轉場黑幕：最上層、只在轉場中（OUT 漸黑、IN 漸亮）。         ║
+// ║  [ARCH] 受擊破片讀 UnitFrame，輪廓後、HUD 前（§11）。     ║
 // ║  [ARCH] 毒材質在 update 排程準備，draw 只登記活躍頁。     ║
 // ║  [ARCH] 打光通道（lighting/LightingGate，ADR 0029）啟用時  ║
 // ║  drawWorld 畫進它的世界畫布（同尺寸、同變換），畫完貼回主  ║
@@ -57,6 +58,7 @@ import { UltWorldRenderer } from "./ult/UltWorldRenderer";
 import { obstacleSpriteStore } from "./grid/ObstacleSpriteStore";
 import { setAdditiveGain } from "./vfxparts/VFXPartStore";
 import { poisonMaterialStore } from './status/PoisonMaterialStore';
+import { drawContactBursts } from './ult/ContactBurst';
 import { UnitOutlinePass } from './units/UnitOutlinePass';
 import { getLightingPass } from './lighting/LightingGate';
 import type { LightingPass } from './lighting/LightingPass';
@@ -307,6 +309,7 @@ export class RenderPipeline {
             this.tactical.drawOverlay(ctx, engine, highlight, this.renderer.grid, realTime, this.frames, hoveredHex);
             // 單位輪廓光（PLAY 主角）：世界層之後、血條之前，壓在擋住主角的單位與障礙物上面（UnitOutlinePass）
             UnitOutlinePass.flush(ctx, dpr);
+            drawContactBursts(ctx, this.frames.list, battleTime);
         });
 
         // this.frames 已由 drawWorld() 建立（先於此處執行）

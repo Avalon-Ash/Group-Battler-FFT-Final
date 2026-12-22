@@ -3,6 +3,8 @@
 // ║  DirectorSystem — 戰鬥演出導演                           ║
 // ║  職責：從排分清單選主角、決定取景群組成員、算鏡頭目標      ║
 // ║  觀看陣營 getWatchSide：擊殺播報與連殺字只給這個陣營      ║
+// ║  [ARCH] 奧義直傷重音在當次視覺事件送完就消耗震動，         ║
+// ║  不重跑導播決策。其他衝擊仍隨 update 消耗。               ║
 // ║  [ARCH] targetId 只在 update 開頭改，擊殺不切鏡           ║
 // ║  [ARCH] 主角是榜首：要贏過黏著分、至少看滿最短時間才換，  ║
 // ║  主角失效立刻換。計分在 DirectorRoster，取景在            ║
@@ -123,11 +125,15 @@ export class DirectorSystem {
         engine.bus.emit('WATCH_SIDE', { side });
     }
 
-    public update(engine: GameEngine, dt: number) {
+    public flushShake(engine: GameEngine) {
         const shake = this.shakeDirector.consume();
         if (shake >= SHAKE_DIRECTOR_PARAM.MIN_OUTPUT) {
             engine.bus.emit('CAMERA_SHAKE', { intensity: shake });
         }
+    }
+
+    public update(engine: GameEngine, dt: number) {
+        this.flushShake(engine);
         if (!this.enabled) {
             this.publishWatchSide(engine);
             return;

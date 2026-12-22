@@ -43,6 +43,8 @@ type UltArchetype =
 
 export interface UltVisualDef {
     archetype: UltArchetype;
+    /** 直傷命中時的身體反應，未指定時依單發威力與段數分級。 */
+    contact?: 'cleave' | 'crush';
     primaryColor: string;   // Main theme color
     secondaryColor: string; // Highlights/Core
     scale: number;          // Size multiplier (default 1.0)
@@ -86,7 +88,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
     // wb_u3: 誓約勝利 -> 光片聚成獅翼聖劍、在目標上空抬起，再重刃砸落插地（充能式，ULT-V01 代表作）
     'wb_u3': { archetype: 'INSTANT_IMPACT', primaryColor: '#facc15', secondaryColor: '#eab308', scale: 2.2, vfxOverride: 'FX_ULT_BLUE_EXCALIBUR', charged: true },
     // wb_u4: 劍刃風暴 -> 六邊形刀光風暴
-    'wb_u4': { charged: true, archetype: 'STORM', primaryColor: '#60a5fa', secondaryColor: '#bae6fd', scale: 1.2, vfxOverride: 'FX_ULT_BLUE_BLADESTORM', windupFx: 'FX_ULT_BLUE_BLADESTORM_WINDUP' },
+    'wb_u4': { contact: 'cleave', charged: true, archetype: 'STORM', primaryColor: '#60a5fa', secondaryColor: '#bae6fd', scale: 1.2, vfxOverride: 'FX_ULT_BLUE_BLADESTORM', windupFx: 'FX_ULT_BLUE_BLADESTORM_WINDUP' },
     // wb_u5: 光速斬擊 -> 瞬移軌跡連線 (Beam)
     'wb_u5': { charged: true, archetype: 'BEAM_SNIPE', primaryColor: '#e0f2fe', secondaryColor: '#fff', scale: 2.5, beamStyle: 'FLASH_CUT', vfxOverride: 'FX_ULT_BLUE_LIGHTSPEED' },
 
@@ -173,7 +175,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
 
     // --- MAGE (Fel/Void) ---
     // mr_u1: 毀滅隕石 -> 召喚巨大隕石 (Heaven Fall)
-    'mr_u1': { charged: true, ownFallObject: true, primaryColor: '#f97316', secondaryColor: '#7c2d12', scale: 2.0, vfxOverride: 'FX_ULT_RED_METEOR_IMPACT' },
+    'mr_u1': { contact: 'crush', charged: true, ownFallObject: true, primaryColor: '#f97316', secondaryColor: '#7c2d12', scale: 2.0, vfxOverride: 'FX_ULT_RED_METEOR_IMPACT' },
     // mr_u2: 死亡一指 -> 紅色死光
     'mr_u2': { charged: true, archetype: 'BEAM_SNIPE', primaryColor: '#dc2626', secondaryColor: '#7f1d1d', scale: 2.0, beamStyle: 'BLOOD_LINK', vfxOverride: 'FX_ULT_RED_DEATH_FINGER' },
     // mr_u3: 虛空降臨 -> 虛空傳送門 (Domain)

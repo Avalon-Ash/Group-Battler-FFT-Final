@@ -51,7 +51,7 @@ export const PolymorphPainter = {
                 f, 1, poisonRect, dx, entry.colorByTeam[0]))) {
                 ctx.drawImage(entry.colorByTeam[0], f.x, f.y, f.w, f.h, dx, dy, dw, dh);
             }
-            UnitOutlinePass.capture(ctx, agent, entry.silhouette, f.x, f.y, f.w, f.h, dx, dy, dw, dh);
+            UnitOutlinePass.capture(ctx, agent, entry.silhouette, f.x, f.y, f.w, f.h, dx, dy, dw, dh, t);
             if (agent.view.hitFlashTimer > 0) {
                 ctx.globalAlpha *= Math.min(1, agent.view.hitFlashTimer / UNIT_SPRITE.hitFlashDuration);
                 ctx.drawImage(entry.silhouette, f.x, f.y, f.w, f.h, dx, dy, dw, dh);

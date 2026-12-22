@@ -10,6 +10,7 @@
 // ║    天降類＝序列有 HEAVEN_FALL 動作或 ultImpactDelay > 0           ║
 // ║    （ownFallObject 的天降招落下物畫在資產裡，序列沒有該動作）      ║
 // ║    CAST_START 一律標 castRun：CAST_BREAK 只清掉那次詠唱序列        ║
+// ║  [ARCH] 施放編號交給 UltContact 辨識實際命中的主特效。           ║
 // ║  [ARCH] 投射物多段奧義（序列有 impact）：命中動作不在施放序列裡，  ║
 // ║    PROJECTILE_HIT（＝傷害第 0 段）那一刻播 impact，目標錨點每幀跟隨 ║
 // ║    到最後一個落點（binding.lockAt＝抵達＋最後一個動作的 delay），   ║
@@ -23,6 +24,7 @@
 // ║    SequenceSystem  → CAST_START 技能序列排程                      ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
+import { ultFeelStore } from "./vfx/UltFeelStore";
 import { StatusPresentationSystem } from "./StatusPresentationSystem";
 import { GameEngine } from "../game";
 import { Agent, GameEvent } from "../../types";
@@ -83,6 +85,9 @@ export class VisualSystem {
             StatusPresentationSystem.process(event, engine.agents);
             if (event.type === 'STATUS_OBSERVATION') return;
             this.hudMapper.process(event, engine, hud, grid, impacts);
+            if (event.type === 'CAST_FINISH' || event.type === 'PROJECTILE_HIT' || event.type === 'IMPACT_AOE') {
+                ultFeelStore.contact.landed(event, engine.battleTime);
+            }
             if (event.type === 'PROJECTILE_HIT' && event.skill?.id) {
                 const impact = SKILL_SEQUENCES[event.skill.id]?.impact;
                 if (impact) this.runImpact(impact, event, engine, vfx, sequences);
@@ -111,7 +116,8 @@ export class VisualSystem {
                         castRun: true,
                     } : { castRun: true };
 
-                    sequences.run(sequence, target3D, engine, vfx, event.sourceId, startDelay, options);
+                    const run = sequences.run(sequence, target3D, engine, vfx, event.sourceId, startDelay, options);
+                    if (event.skill.tag === 'ULT' && event.sourceId) ultFeelStore.contact.start(event.sourceId, sequence.id, run);
                     return; 
                 }
             }
@@ -122,8 +128,11 @@ export class VisualSystem {
                 // Also let Mapper handle the particles
             }
 
+            // 受擊反應不攔截原有 HIT / CRIT / MASSIVE 分級與中段震動。
+            if (event.type === 'DAMAGE') ultFeelStore.contact.hit(event, engine.battleTime, engine.agents, vfx.state.particles);
             this.vfxMapper.process(event, engine, vfx, grid, impacts, sequences);
         });
+        ultFeelStore.contact.flush(engine);
     }
 
     /** 序列落點：目標單位的錨點；地面目標或解析失敗（目標已死）時退回事件位置所在格的地面。 */

@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  UnitOutlinePass — 單位輪廓光（PLAY 主角的金色描邊）        ║
+// ║  UnitOutlinePass — 單位輪廓光（PLAY 主角、奧義直傷）        ║
 // ║  職責：本體繪製時記下要描邊的精靈切片與當下畫布變換，       ║
 // ║  世界層畫完後在最上面補一圈輪廓（實線＋淡光暈），           ║
 // ║  人擠在一起、站在障礙物後面也看得出是哪一隻。               ║
@@ -13,6 +13,7 @@
 // ║  本體，不用 shadowBlur；暫存畫布只依輪廓的螢幕大小配置。     ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { ultFeelStore } from '../../presentation/vfx/UltFeelStore';
 import type { Agent } from '../../core/Agent';
 import { UNIT_OUTLINE, UNIT_OUTLINE_SAMPLES } from '../../../constants';
 import { createCanvas } from '../../graphics/CanvasUtils';
@@ -23,8 +24,11 @@ type UnitOutlineKind = keyof typeof UNIT_OUTLINE;
  * 這個單位要不要標示、標哪一種（唯一判斷點；輪廓與腳下地塊光 GridRenderStrategy 都讀它）。
  * 屍體也走 SpriteUnitRenderer（UnitDeathPainter），倒下就不標。
  */
-export function outlineKindOf(agent: Agent): UnitOutlineKind | null {
-    return agent.controller === 'PLAYER' && agent.hp > 0 ? 'HERO' : null;
+export function outlineKindOf(agent: Agent, t?: number): UnitOutlineKind | null {
+    if (agent.hp <= 0) return null;
+    if (agent.controller === 'PLAYER') return 'HERO';
+    // 地塊標記沒有傳時間，保留給玩家。只有本體渲染需要受擊輪廓。
+    return t !== undefined && ultFeelStore.contact.outlined(agent, t) ? 'CONTACT' : null;
 }
 
 interface OutlineCapture {
@@ -53,9 +57,9 @@ class UnitOutlinePassImpl {
      */
     public capture(
         ctx: CanvasRenderingContext2D, agent: Agent, image: CanvasImageSource,
-        sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number,
+        sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number, t: number,
     ): void {
-        const kind = outlineKindOf(agent);
+        const kind = outlineKindOf(agent, t);
         if (!kind) return;
         this.captures.push({ kind, image, sx, sy, sw, sh, dx, dy, dw, dh, m: ctx.getTransform(), alpha: ctx.globalAlpha });
     }
