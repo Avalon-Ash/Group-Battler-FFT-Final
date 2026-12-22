@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "lint": "tsc --noEmit",
     "test": "vitest run",
+    "test:fast": "vitest run --exclude tests/HarnessContract.test.ts --exclude tests/AgentRunner.test.ts --exclude tests/MapRecipes.test.ts --exclude tests/StatusResume.test.ts",
     "e2e:ui": "node tools/ui-e2e/windows.e2e.mjs",
     "e2e:play": "node tools/ui-e2e/windows.e2e.mjs --only=play",
 
@@ -92,6 +93,7 @@
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^5.0.0",
     "autoprefixer": "^10.6.1",
+    "esbuild": "^0.25.12",
     "knip": "^6.41.0",
     "playwright-core": "^1.64.0",
     "postcss": "^8.5.29",

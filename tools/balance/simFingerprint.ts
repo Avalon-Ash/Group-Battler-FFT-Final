@@ -2,7 +2,7 @@
 // ║  simFingerprint — 「兩場戰鬥是否相同」的唯一定義          ║
 // ║  職責：情境表、單位與整場狀態字串、步長；佈陣轉呼叫        ║
 // ║        tools/sim/headlessBattle.ts（規則在 Deployment.ts）。║
-// ║  下游：tools/balance/sim-fingerprint.mjs（ssrLoadModule）、 ║
+// ║  下游：tools/balance/fingerprintBattle、batchBattle.mjs、   ║
 // ║        tests/contracts/simState.ts（契約驗收轉呼叫）。     ║
 // ║  [ARCH] 兩邊只讀這裡，不得各自再定義欄位、情境或佈陣步驟。 ║
 // ║  放在 tools/ 而不是 engine/core/：它要 new GameEngine，    ║
