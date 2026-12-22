@@ -3,7 +3,7 @@
 // ║ Origins: rng.ts / TerrainLoopAtlas seeded / PartSpec createPartRng ║
 // ║ and Synth AudioPRNG: mulberry32; only rng.ts owns combat state.    ║
 // ║ NoiseLib hash2: FLOAT multiplication + xor, deliberately no imul. ║
-// ║ TerrainRenderer edgeHash: three-input imul; ObstacleSpriteStore:  ║
+// ║ EventLights cell slot: three-input imul; ObstacleSpriteStore:     ║
 // ║ two-input imul; bodyTypes: FNV-1a.                                ║
 // ║ useMatrixRain: linear remainder. These callers affect appearance ║
 // ║ or audio only; this module owns no shared simulation state.       ║

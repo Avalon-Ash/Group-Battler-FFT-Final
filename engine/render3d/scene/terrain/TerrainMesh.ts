@@ -79,7 +79,7 @@ const TILE_ATTR_SIZE = 3;
 /** 六條邊的鄰格落差拆成兩個 vec3 instance 屬性（aDropA＝邊 0..2、aDropB＝邊 3..5） */
 const DROP_ATTR_SIZE = 3;
 const EDGE_COUNT = 6;
-/** 格座標整數鍵的平移與跨距（與 TerrainRenderer 同規格；避免每幀字串配置） */
+/** 格座標整數鍵的平移與跨距：(q+OFFSET)×SPAN+(r+OFFSET)，地圖座標遠小於 ±OFFSET；避免每幀字串配置 */
 const TILE_KEY_OFFSET = 1024;
 const TILE_KEY_SPAN = 2048;
 /** 暖機用暫時地塊實例藏在畫面外的 Y 座標（場景單位） */
@@ -495,7 +495,7 @@ export class TerrainMesh {
             const op = frame.ops[i];
             if (op.type !== RenderOpType.TERRAIN) continue;
             needed++;
-            // 崩塌掉落中的地塊不算相鄰地面（同 GridRenderStrategy 的 op.tEdge = 0）
+            // 崩塌掉落中的地塊不算相鄰地面，鄰格的那一側當成虛空
             if (op.z < 0) continue;
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, op.th, this.position);
             this.topYByKey.set(tileKey(op.tq, op.tr), this.position.y);

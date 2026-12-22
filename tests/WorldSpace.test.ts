@@ -112,7 +112,7 @@ describe('WorldSpace：3D 投影與 Canvas 2D 公式等價（K2）', () => {
 
             const view = { x: between(-800, 800), y: between(-400, 400), zoom: between(UI_SETTINGS.CAMERA_ZOOM.min, UI_SETTINGS.CAMERA_ZOOM.max) };
             WorldSpace.placeCamera(camera3, view.x, view.y, view.zoom, lW, lH);
-            // Canvas 2D：TerrainRenderer 把頂面畫在 (op.tx, op.ty − op.th)
+            // 頂面投回螢幕要在 (op.tx, op.ty − op.th)（RenderSpec §15）
             const expected = PointerProjector.worldToCanvas(cell.x, VisualMath.getIsoVisualY(drawY, th), lW, lH, view);
             const actual = WorldSpace.toCanvas(WorldSpace.fromTileOp(q, r, cfg, drawY, th, scene), camera3, lW, lH, out);
             worst = Math.max(worst, Math.hypot(actual.x - expected.x, actual.y - expected.y));

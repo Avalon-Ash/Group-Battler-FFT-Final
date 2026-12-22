@@ -187,7 +187,7 @@ export class GridRenderStrategy {
             op.tq = q; op.tr = r; op.th = h; // Keep original height for block thickness
             op.tx = pos.x; op.ty = visualBaseY + (floating ? VisualMath.floatBobAt(pos.x, pos.y, globalTime) : 0); 
             op.y = pos.y + offset; // Sorting based on initial footprint, ignore falling Z
-            op.z = z; // Negative Z indicates falling and used for opacity calculation
+            op.z = z; // Negative Z indicates falling and used to darken it (terrainFallFade)
             op.tsize = HEX_SIZE; op.ttype = scene.textureType;
             op.oStatus = undefined;
             op.oDanger = undefined; 
