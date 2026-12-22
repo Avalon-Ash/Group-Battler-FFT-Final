@@ -356,9 +356,24 @@ export class BridgeLayer {
             applyRunState(mat, variant.screen, variant.writesDepth);
             (mat.uniforms.maps.value as (Texture | null)[]).fill(dummyTexture);
             mats.push(mat);
+        }
+        const addMeshes = (): Mesh[] => mats.map((mat) => {
             const mesh = new Mesh(geo, mat);
             mesh.frustumCulled = false;
             group.add(mesh);
+            return mesh;
+        });
+        addMeshes();
+        // 畫特效時場景緩衝多接一張附件（AdditiveOverlap），驅動程式要為那種輸出再編一次：兩種都先畫過，不然頓在開戰頭幾秒。
+        // 同一個位置的透明物件照建立順序畫，所以頭尾兩個網格各接、拆一次，扣光的那一張排最後
+        const { overlap } = this;
+        if (overlap) {
+            const meshes = addMeshes();
+            meshes[0].onBeforeRender = () => overlap.begin(true);
+            meshes[meshes.length - 1].onAfterRender = () => overlap.end();
+            const settle = overlap.createMesh();
+            settle.visible = true;
+            group.add(settle);
         }
         // 特效權重變體（一支 program；混合狀態不進編譯鍵）
         const weight = createWeightMaterial(new Array<Texture | null>(R3D_BRIDGE.BATCH_TEXTURES).fill(dummyTexture), this.reveal);
@@ -366,7 +381,6 @@ export class BridgeLayer {
         const weightMesh = new Mesh(geo, weight);
         weightMesh.frustumCulled = false;
         group.add(weightMesh);
-        // compileAsync(scene) 已包含現場的扣光網格，即使它當時不可見。
         return {
             group,
             disposeGeometry: () => {

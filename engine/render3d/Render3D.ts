@@ -26,7 +26,9 @@
 // ║  UnitModelStore 圖集記進同一本帳、上傳完關閉 ImageBitmap， ║
 // ║  context 還原時經 invalidateAtlases 只重抓場上所需圖集；   ║
 // ║  preload() 預載必備清單（unitModelManifest）經             ║
-// ║  settleWithTimeout 等完或逾時，並做 ShaderWarmup 後開門供  ║
+// ║  settleWithTimeout 等完或逾時，做 ShaderWarmup、           ║
+// ║  CanvasWarmup，等顯示卡做完才開門（ADR 0067；開門前 draw   ║
+// ║  只同步資料、不畫），供                                    ║
 // ║  load() 與探針回報；監聽 pagehide（persisted＝false 時先停 ║
 // ║  畫再 dispose 全部 GL 資源與丟棄 context、並經             ║
 // ║  CanvasUtils.releaseAllCanvases 歸零全部 2D 畫布）。       ║
@@ -85,6 +87,7 @@ import { setDirectorFraming } from '../presentation/DirectorShot';
 import { SceneLighting } from './lighting/SceneLighting';
 import { LoadLedger, type LedgerStats } from './loading/LoadLedger';
 import { LoadScheduler } from './loading/LoadScheduler';
+import { warmupCanvas2D } from './loading/CanvasWarmup';
 import { warmupShaders } from './loading/ShaderWarmup';
 import { settleWithTimeout, type WorldGateReport } from './loading/WorldGate';
 import { createBackdrop3D } from './scene/Backdrop3D';
@@ -222,7 +225,7 @@ export class Render3D {
     private readonly canvas: HTMLCanvasElement;
     private readonly backend: Backend;
     private readonly uploads: UploadCounter;
-    private readonly ledger = new LoadLedger(R3D_LOAD.PEAK_BYTES);
+    private readonly ledger = new LoadLedger(isMemoryConstrainedDevice() ? R3D_LOAD.PEAK_BYTES : R3D_LOAD.PEAK_BYTES_DESKTOP);
     /** 開門那一刻已編好的 program（找晚編的那一支用） */
     private programIdsAtOpen: Set<number> | null = null;
     private programKeysAtOpen: string[] = [];
@@ -519,9 +522,12 @@ export class Render3D {
                 prototypes: this.unitModels.prototypes(),
                 markerGeometry: this.markerGeometry,
                 markerMaterial: this.markerMaterial,
-                hasDrawnFrame: this.frames > 0,
+                cameraPlaced: this.lastRealTime !== null,
+                liveUlts: this.liveUlts,
                 obstacleWarmup: this.obstacleModels.createWarmupMesh(),
             });
+            if (engine) warmupCanvas2D(engine.mapConfig, (canvas) => this.bridgeTextures.get(canvas));
+            await this.backend.gpuIdle(R3D_LOAD.GPU_IDLE_TIMEOUT_MS);
             this.gateOpen = true;
             const ledgerStats = this.ledger.stats();
             const programsAtOpen = this.backend.programCount();
@@ -660,9 +666,12 @@ export class Render3D {
         this.terrain.setScorchSources(engine.spatialHazards, engine.mapConfig, battleDt);
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         if (this.tiltShift) this.fitTiltBand();
-        this.backend.requestShadowUpdate(this.lighting.sun);
-        this.backend.setWaves(this.impactFx.screenWaves(battleTime, this.camera));
-        this.lastInfo = this.backend.render(this.scene, this.camera);
+        // 閘門沒開時讀取畫面蓋著：資料照樣同步（零件烘好、貼圖傳好），不畫。第一次畫由 warmupShaders 做
+        if (this.gateOpen) {
+            this.backend.requestShadowUpdate(this.lighting.sun);
+            this.backend.setWaves(this.impactFx.screenWaves(battleTime, this.camera));
+            this.lastInfo = this.backend.render(this.scene, this.camera);
+        }
         // 這一幀的貼圖都畫完了，才丟掉這段期間淘汰的零件圖（連同橋的貼圖）
         vfxPartStore.flushReleased();
         if (timed) {
@@ -673,8 +682,10 @@ export class Render3D {
             sum.renderMs += performance.now() - tSync;
         }
         // 第一幀畫完才算載入完成；之後以畫布為來源的貼圖上傳都算穩態
-        if (this.frames === 0) this.uploads.markSteady();
-        this.frames++;
+        if (this.gateOpen) {
+            if (this.frames === 0) this.uploads.markSteady();
+            this.frames++;
+        }
 
         // 3. 主畫布：清成透明，只畫疊層與 HUD（由瀏覽器合成在 GL 畫布上面，不當貼圖來源）
         ctx.resetTransform();

@@ -40,6 +40,8 @@ import type { ScreenWave } from '../fx/ImpactFx';
 
 /** program 沒有名字時（自訂著色器），量測清單改印編譯鍵的前這麼多字 */
 const PROGRAM_KEY_CHARS = 160;
+/** 等顯示卡做完時隔多久問一次 */
+const GPU_POLL_MS = 10;
 
 /** 預設關的後製提案（R3D_POST_PROPOSALS） */
 export interface PostExtras {
@@ -83,6 +85,8 @@ export interface Backend {
     compileAsync(scene: Scene, camera: Camera, target?: Object3D): Promise<void>;
     /** 暖機用單幀提交（走陰影圖與完整後製鏈，確保陰影與泛光／色調映射 program 在開門前都已編譯） */
     warmupRender(scene: Scene, camera: Camera): void;
+    /** 等顯示卡把送出去的工作做完，最多 timeoutMs。開門前用：不等的話，暖機的工作會排在開戰頭幾秒的畫面前面 */
+    gpuIdle(timeoutMs: number): Promise<void>;
     /** three 目前已編譯的 WebGL program 數（renderer.info.programs.length） */
     programCount(): number;
     /** 目前已編譯的 program：id 與名字（量測用：找出開門後才編的是哪一支） */
@@ -129,6 +133,8 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
     renderer.shadowMap.type = PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.info.autoReset = false;
+    // 正式版不查著色器編譯紀錄：每支第一次用時都要等驅動程式回話（three 的建議）；開發與測試照查
+    renderer.debug.checkShaderErrors = import.meta.env.DEV;
     renderer.outputColorSpace = SRGBColorSpace;
     // 色調映射交給合成的最後一步，渲染器自己不做
     renderer.toneMapping = NoToneMapping;
@@ -271,6 +277,17 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             ensurePasses(scene, camera);
             if (additiveOverlap) additiveOverlap.uniforms.overlapReady.value = 0;
             composer.render();
+        },
+        async gpuIdle(timeoutMs) {
+            const context = gl as WebGL2RenderingContext;
+            const fence = disposed ? null : context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
+            if (!fence) return;
+            gl.flush();
+            const deadline = performance.now() + timeoutMs;
+            while (!gl.isContextLost() && context.getSyncParameter(fence, context.SYNC_STATUS) !== context.SIGNALED && performance.now() < deadline) {
+                await new Promise((resolve) => setTimeout(resolve, GPU_POLL_MS));
+            }
+            context.deleteSync(fence);
         },
         programCount: () => (disposed ? 0 : (renderer.info.programs?.length ?? 0)),
         programList: () => (disposed ? [] : (renderer.info.programs ?? []).map((p) => ({ id: p.id, name: p.name || p.cacheKey.slice(0, PROGRAM_KEY_CHARS), key: p.cacheKey }))),

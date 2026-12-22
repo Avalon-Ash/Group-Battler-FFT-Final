@@ -241,6 +241,16 @@ export class LiveUlts {
         }
     }
 
+    /**
+     * 暖機：全部奧義完全透明地畫一次。編好的著色器第一次真的畫時驅動程式還要準備，不先畫過就會頓在第一次施放。
+     * 回傳還原函式。
+     */
+    public prepareWarmup(): () => void {
+        const idle = this.slots.filter((s) => !s.root.visible);
+        for (const s of idle) { s.root.visible = true; s.fade.value = 0; }
+        return () => { for (const s of idle) s.root.visible = false; };
+    }
+
     private drop(slot: Slot): void {
         slot.fx.dispose();
         slot.root.removeFromParent();

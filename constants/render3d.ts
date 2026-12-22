@@ -1925,10 +1925,15 @@ export const R3D_LOAD = {
     /** 同時在抓或抓好等處理的資產上限（網路並行 2～3 個就夠吃滿頻寬，再多只是把原始資料堆在記憶體） */
     MAX_FETCH: 2,
     /**
-     * 帳本的峰值上限（位元組）：沿用過關表「記憶體」列的換場峰值 192 MiB（MEASUREMENT.md §9 的 LIMITS），不新訂。
+     * 受限裝置（isMemoryConstrainedDevice）的帳本峰值上限（位元組）：沿用過關表「記憶體」列的換場峰值 192 MiB（MEASUREMENT.md §9 的 LIMITS），不新訂。
      * 記的是新渲染器自己持有的 CPU 來源（零件畫布、解碼圖）與 GPU 副本（貼圖、renderbuffer）。
      */
     PEAK_BYTES: 192 * 1024 * 1024,
+    /**
+     * 桌機的上限：要放得下零件快取的滿載量兩份（CPU 畫布＋GPU 貼圖，依賴 VFX_PARTS.MAX_BYTES_BY_TIER 的 224 MiB）
+     * 加上單位、障礙物、奧義、狀態圖約 110 MiB，不然 20 人混戰會一直丟掉再重傳。2026-12-23 在 4070 上 10v10 連打五個地形，平台值 536 MiB。
+     */
+    PEAK_BYTES_DESKTOP: 640 * 1024 * 1024,
     /**
      * 單一單位模型（glb）在 process 期間的暫存估計（位元組）：
      * 依賴匯出管線（tools/assets/units/pack.mjs，單檔 0.7～0.9 MB）與單位圖集解碼
@@ -1940,6 +1945,8 @@ export const R3D_LOAD = {
      * 依賴：二十個單位模型（約 12 MB）一件一件解碼，手機上估幾秒；留到這麼久是給慢網路，不是給正常情況。
      */
     GATE_TIMEOUT_MS: 15000,
+    /** 暖機送出去之後，最多再等顯示卡多久才開門（毫秒）；4070 上約 1 秒 */
+    GPU_IDLE_TIMEOUT_MS: 5000,
     /** context 還原後每個單位圖集最多重抓幾次（網路斷了就停，下一次還原再從頭算） */
     ATLAS_RESTORE_TRIES: 3,
 } as const;

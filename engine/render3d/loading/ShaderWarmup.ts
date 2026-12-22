@@ -6,7 +6,8 @@
 // ║        單位剪影（UnitXray）、主角輪廓（UnitOutline，§15）、 ║
 // ║        單位合批（UnitBatches）、衝刺拖曳光（UnitTrail）、  ║
 // ║        畫家橋各種混合與寫深度段（BridgeLayer）、障礙物真模 ║
-// ║        型（ObstacleLayer，開關開著才有）、對位標記球       ║
+// ║        型（ObstacleLayer，開關開著才有）、對位標記球、即時 ║
+// ║        奧義（LiveUlts，編譯在它的 preload，這裡只先畫過）  ║
 // ║        以及後製合成鏈（泛光與色調映射）。                  ║
 // ║  [ARCH] 正式場景的 G2 背景一起編譯；G3 點光數在開門前固定。║
 // ║  上游：Render3D.preload() 在必備清單結算後呼叫。           ║
@@ -17,6 +18,8 @@
 // ║  卸下並釋放暫時幾何、骨架與 1×1 DataTexture；暖機材質保留  ║
 // ║  至回傳的 dispose()（Render3D.dispose 時呼叫），避免 three ║
 // ║  因 usedTimes 歸零立刻刪掉剛編好的 WebGLProgram。          ║
+// ║  [ARCH] 編好不等於準備好：每種實際會用的輸出狀態（緩衝接   ║
+// ║  幾張附件）都要真的畫過一次（ADR 0067）。                  ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import {
@@ -34,6 +37,7 @@ import {
 } from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Backend } from '../backend/Backend';
+import type { LiveUlts } from '../fx/LiveUlts';
 import type { BridgeLayer } from '../bridge/BridgeLayer';
 import type { SceneLighting } from '../lighting/SceneLighting';
 import type { TerrainMesh } from '../scene/terrain/TerrainMesh';
@@ -69,7 +73,9 @@ export interface ShaderWarmupInputs {
     readonly prototypes: readonly UnitPrototype[];
     readonly markerGeometry: SphereGeometry;
     readonly markerMaterial: MeshBasicMaterial;
-    readonly hasDrawnFrame: boolean;
+    /** 相機已經照這一場擺好（draw 同步過）；還沒就先擺一個最小的 */
+    readonly cameraPlaced: boolean;
+    readonly liveUlts: LiveUlts;
     /** 障礙物真模型的暖機實例（ObstacleLayer.createWarmupMesh；沒開就是 null），用完在這裡 dispose */
     readonly obstacleWarmup: InstancedMesh | null;
 }
@@ -110,7 +116,7 @@ function disposeSkeletons(root: Object3D): void {
 
 /** 預編譯新渲染器戰鬥中會用到的全部著色器 program；回傳釋放保留材質的函式（於 Render3D.dispose 呼叫） */
 export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => void> {
-    const { scene, camera, backend, lighting, terrain, bridge, trails, unitBatches, prototypes, markerGeometry, markerMaterial, hasDrawnFrame, obstacleWarmup } = inputs;
+    const { scene, camera, backend, lighting, terrain, bridge, trails, unitBatches, prototypes, markerGeometry, markerMaterial, cameraPlaced, liveUlts, obstacleWarmup } = inputs;
 
     const warmupGroup = new Group();
     warmupGroup.position.set(0, WARMUP_OFFSCREEN_Y, 0);
@@ -147,7 +153,7 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
         markerMesh.frustumCulled = false;
         warmupGroup.add(markerMesh);
 
-        if (!hasDrawnFrame) {
+        if (!cameraPlaced) {
             WorldSpace.placeCamera(camera, 0, 0, WARMUP_CAMERA_SIZE, WARMUP_CAMERA_SIZE, WARMUP_CAMERA_SIZE);
         }
 
@@ -162,6 +168,7 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
 
         // 2. 同一個同步回合內跑一次陰影＋後製提交，編齊陰影深度著色器（InstancedMesh／SkinnedMesh）與後製泛光／色調映射
         const restoreTerrainRender = terrain.prepareWarmup();
+        const restoreUlts = liveUlts.prepareWarmup();
         lighting.fitTo(terrain.center, Math.max(WARMUP_LIGHT_MIN_RADIUS, terrain.radius));
         scene.add(warmupGroup);
         try {
@@ -173,6 +180,7 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
             }
         } finally {
             scene.remove(warmupGroup);
+            restoreUlts();
             restoreTerrainRender();
         }
         succeeded = true;
