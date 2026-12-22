@@ -6,6 +6,7 @@
 // ║  詠唱暗場＋聚光已移除：詠唱只有 0.1～2 秒，只見亮暗交替。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { ImpactStore } from './ImpactStore';
 import { UltContact } from './UltContact';
 import { Team } from '../../../types';
 import { ULT_FEEL } from '../../../constants/vfx';
@@ -20,7 +21,8 @@ export interface UltImpactRecord {
 }
 
 export class UltFeelStore {
-    readonly contact = new UltContact();
+    readonly hits = new ImpactStore();
+    readonly contact = new UltContact(this.hits);
     private readonly impacts: UltImpactRecord[];
 
     // Preallocated buffer for queries (zero allocations per frame)

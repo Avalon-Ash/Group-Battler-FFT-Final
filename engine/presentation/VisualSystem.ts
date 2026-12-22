@@ -40,9 +40,10 @@ import { EventHUDMapper } from "./visuals/EventHUDMapper";
 import { EventVFXMapper } from "./visuals/EventVFXMapper";
 import { VisualMath } from "../math/VisualMath";
 import { SKILL_SEQUENCES } from "../../data/vfx/SkillSequences";
-import { ultImpactDelay } from "../../data/vfx/ult_visuals";
+import { impactColor, ultImpactDelay } from "../../data/vfx/ult_visuals";
+import { IMPACT_FX } from "../../data/vfx/impact_fx";
 import { HexUtils } from "../utils";
-import { VISUAL_MATH_PARAM, VFX_PRESENTATION_PARAM } from "../../constants";
+import { HEX_SIZE, ISO_SCALE_Y, VISUAL_MATH_PARAM, VFX_PRESENTATION_PARAM } from "../../constants";
 
 export class VisualSystem {
     private hudMapper: EventHUDMapper;
@@ -118,6 +119,7 @@ export class VisualSystem {
 
                     sequences.run(sequence, target3D, engine, vfx, event.sourceId, startDelay, options);
                     if (event.skill.tag === 'ULT' && event.sourceId) ultFeelStore.contact.start(event.sourceId, sequence.id);
+                    if (event.skill.tag === 'ULT') ultFeelStore.hits.record(event.pos, engine.battleTime, 1, 0, impactColor(event.skill), 0, 0, event.skill.cast || 0);
                     return; 
                 }
             }
@@ -129,10 +131,28 @@ export class VisualSystem {
             }
 
             // 受擊反應不攔截原有 HIT / CRIT / MASSIVE 分級與中段震動。
+            this.recordImpact(event, engine);
             if (event.type === 'DAMAGE') ultFeelStore.contact.hit(event, engine.battleTime, engine.agents);
             this.vfxMapper.process(event, engine, vfx, grid, impacts, sequences);
         });
         ultFeelStore.contact.flush(engine);
+    }
+
+    /** 場景反應的紀錄：每次扣血一筆，小招的範圍命中一筆（奧義的重音由 UltContact 記） */
+    private recordImpact(event: GameEvent, engine: GameEngine): void {
+        const { skill } = event;
+        const hits = ultFeelStore.hits;
+        if (event.type === 'IMPACT_AOE' && skill && skill.tag !== 'ULT' && (skill.power ?? 0) > 0) {
+            hits.record(event.pos, engine.battleTime, IMPACT_FX.ACTIVE_FORCE, (skill.aoeRadius ?? 1) * HEX_SIZE * Math.sqrt(3), impactColor(skill));
+            return;
+        }
+        const value = event.value ?? 0;
+        if (event.type !== 'DAMAGE' || event.text || event.periodicKind || value <= 0 || !skill) return;
+        const source = engine.agents.find(a => a.id === event.sourceId);
+        const dx = source ? event.pos.x - source.px : 0, dy = source ? (event.pos.y - source.py) / ISO_SCALE_Y : 0;
+        const len = Math.hypot(dx, dy);
+        const force = Math.max(IMPACT_FX.FORCE_MIN, value / IMPACT_FX.DAMAGE_FULL) * (event.crit ? IMPACT_FX.CRIT : 1);
+        hits.record(event.pos, engine.battleTime, force, 0, impactColor(skill), len > 1 ? dx / len : 0, len > 1 ? dy / len : 0);
     }
 
     /** 序列落點：目標單位的錨點；地面目標或解析失敗（目標已死）時退回事件位置所在格的地面。 */

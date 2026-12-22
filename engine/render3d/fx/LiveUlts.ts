@@ -18,13 +18,15 @@
 // ║        剪影之前。                                          ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { AddEquation, AdditiveBlending, CustomBlending, Group, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, SrcAlphaFactor, Vector3, ZeroFactor, type Camera, type Object3D, type Scene, type ShaderMaterial } from 'three';
+import { AddEquation, AdditiveBlending, Color, CustomBlending, Group, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor, Vector3, ZeroFactor, type Camera, type Object3D, type Scene, type ShaderMaterial } from 'three';
 import { R3D_LIVE_ULT } from '../../../constants/render3d';
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
 import type { Particle } from '../../presentation/vfx/state';
 import { partEnvelope, PartPainter } from '../../presentation/vfx/renderers/painters/PartPainter';
 import { RenderOpType } from '../../renderers/RenderList';
 import type { RenderOpsView } from '../../renderers/RenderList';
+import type { EventLightCandidates } from '../../renderers/bridge/EventLightCandidates';
+import type { PartLight } from '../../renderers/vfxparts/PartSpec';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import { setFilmReplaced } from '../../renderers/vfxparts/FilmSheets';
 import type { EteruEffect } from './eteru-ults';
@@ -35,7 +37,7 @@ import { WorldSpace } from '../WorldSpace';
 const LEDGER_OWNER = 'live-ults';
 
 interface UltRecipe { cfg: object; from: number; hit: number; to: number; px: number; hidden: number[]; /** 特效水平位移（特效單位）：連續圖把畫面中線對在亮部中心的招才有 */ ox?: number }
-interface Slot { id: VFXFilmId; fx: EteruEffect; root: Group; fade: { value: number }; ready: boolean; owner: Particle | null }
+interface Slot { id: VFXFilmId; fx: EteruEffect; root: Group; fade: { value: number }; hot: { value: number }; light: PartLight; glow: number; lightRadius: number; at: Vector3; ready: boolean; owner: Particle | null }
 interface Claim { slot: Slot | null; film: VFXFilmId; seen: number }
 type Vendor = { createVFX: typeof import('./eteru-ults').createVFX; ults: Record<string, UltRecipe> };
 
@@ -61,7 +63,7 @@ vec3 liveFilmic(vec3 c) {
 }`;
 
 /** 參考包的材質全是 ShaderMaterial：整體淡入淡出乘在片段不透明度上，混合改成不碰目的 alpha */
-function adapt(root: Object3D, hidden: readonly number[], fade: { value: number }): void {
+function adapt(root: Object3D, hidden: readonly number[], fade: { value: number }, hot: { value: number }): void {
     let index = 0;
     root.traverse((o) => {
         if (hidden.includes(index++)) o.layers.disableAll();
@@ -71,19 +73,20 @@ function adapt(root: Object3D, hidden: readonly number[], fade: { value: number 
             // 配方只挑材質全是 ShaderMaterial 的特效（bake.mjs 會警告）；萬一混進別的，整個物件藏起來，不讓它不淡出、不受後製地留在場上
             if (!m.uniforms) { o.visible = false; continue; }
             if (m.uniforms.uLiveFade) continue;
-            m.uniforms = { ...m.uniforms, uLiveFade: fade };
+            m.uniforms = { ...m.uniforms, uLiveFade: fade, uLiveHot: hot };
             const additive = m.blending === AdditiveBlending;
-            // 加法改成濾色（1 − (1−來源)(1−底)）：淡的時候和加法相同，多層疊起來停在 1，不會在 HDR 緩衝衝過頭又觸發泛光
+            // 加法改成「越亮越蓋住後面」：來源的 alpha 填自己的亮度當遮蓋量（不寫進緩衝的 alpha），多層疊起來會收斂不會爆掉，
+            // 核心又可以超過 1 讓泛光亮起來（uLiveHot：命中那一刻最高）。逐色頻的濾色做不到，來源超過 1 會把底扣成負的
             // 原特效在 sRGB 畫布上疊光，不透明度 a 的光換回線性是 a^2.2；照線性直接乘，柔邊會糊成實心的一片
             const premultiplied = additive || m.premultipliedAlpha;
             const scaled = additive && !m.premultipliedAlpha ? 'gl_FragColor.rgb *= pow(clamp(gl_FragColor.a, 0.0, 1.0) * uLiveFade, SRGB_GAMMA);' : premultiplied ? 'gl_FragColor *= uLiveFade;' : 'gl_FragColor.a *= uLiveFade;';
             // 原特效沒做色調映射的材質只截在 1（烘圖的 8 位元畫布也是這樣）
             const tone = m.toneMapped && m.fragmentShader.includes('<tonemapping_fragment>') ? 'liveFilmic(gl_FragColor.rgb)' : 'clamp(gl_FragColor.rgb, 0.0, 1.0)';
-            m.fragmentShader = `uniform float uLiveFade;\n${FILMIC}\n${m.fragmentShader.replace(/void\s+main\s*\(\s*(?:void)?\s*\)/, 'void renderLive()')}\nvoid main(){ renderLive(); gl_FragColor.rgb = ${tone}; ${scaled} }`;
+            m.fragmentShader = `uniform float uLiveFade;\nuniform float uLiveHot;\n${FILMIC}\n${m.fragmentShader.replace(/void\s+main\s*\(\s*(?:void)?\s*\)/, 'void renderLive()')}\nvoid main(){ renderLive(); gl_FragColor.rgb = ${tone}; ${scaled} float peak = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); ${additive ? 'gl_FragColor.a = clamp(dot(gl_FragColor.rgb, vec3(0.34)), 0.0, 1.0);' : ''} gl_FragColor.rgb *= 1.0 + uLiveHot * smoothstep(0.45, 1.0, peak); }`;
             m.blending = CustomBlending;
             m.blendEquation = AddEquation;
             m.blendSrc = premultiplied ? OneFactor : SrcAlphaFactor;
-            m.blendDst = additive ? OneMinusSrcColorFactor : OneMinusSrcAlphaFactor;
+            m.blendDst = OneMinusSrcAlphaFactor;
             m.blendSrcAlpha = ZeroFactor;
             m.blendDstAlpha = OneFactor;
             m.needsUpdate = true;
@@ -159,10 +162,25 @@ export class LiveUlts {
     private place(slot: Slot, p: Particle, progress: number, x: number, groundY: number, drawnY: number): void {
         const recipe = this.vendor!.ults[slot.id];
         slot.fade.value = partEnvelope(p.partAnim, progress);
+        const { pre, post, width } = VFX_FILMS[slot.id];
+        const since = progress * (pre + post) - pre, H = R3D_LIVE_ULT.HOT, G = R3D_LIVE_ULT.LIGHT;
+        const flash = since < 0 ? 0 : Math.exp(-since / H.FALL_S);
+        slot.hot.value = since < 0 ? H.WINDUP : H.REST + H.PEAK * flash;
+        slot.glow = slot.fade.value * (since < 0 ? G.WINDUP[0] + (G.WINDUP[1] - G.WINDUP[0]) * (1 + since / pre) : G.REST + G.PEAK * flash);
+        slot.lightRadius = width * G.RADIUS_OF_WIDTH * PartPainter.scaleAt(p, progress);
+        slot.at.set(x, drawnY, groundY);
         slot.fx.update(liveUltSeconds(slot.id, recipe, progress));
         slot.root.visible = slot.fade.value > 0;
         slot.root.position.copy(WorldSpace.fromDrawn(x, groundY, drawnY, this.pos));
         slot.root.scale.setScalar(WorldSpace.groundLength(recipe.px * PartPainter.scaleAt(p, progress)));
+    }
+
+    /** 正在播的特效把光打在地面、單位與岩壁上（顏色＝配方的主色；命中那一刻最亮）。畫家橋收完零件光之後呼叫 */
+    public emitLights(candidates: EventLightCandidates): void {
+        for (const s of this.slots) {
+            if (!s.owner || !s.root.visible || s.glow <= 0) continue;
+            candidates.add(s.at.x, s.at.y - R3D_LIVE_ULT.LIGHT.HEIGHT_PX, s.at.z, false, s.light, s.lightRadius, s.glow);
+        }
     }
 
     private release(slot: Slot): void {
@@ -193,8 +211,9 @@ export class LiveUlts {
         const root = new Group();
         root.add(fx.group);
         fx.group.position.x = recipe.ox ?? 0;
-        const slot: Slot = { id, fx, root, fade: { value: 1 }, ready: false, owner: null };
-        adapt(fx.group, recipe.hidden, slot.fade);
+        const main = new Color((recipe.cfg as { colors: string[] }).colors[1]).convertLinearToSRGB();
+        const slot: Slot = { id, fx, root, fade: { value: 1 }, hot: { value: 0 }, light: { radius: 1, color: [main.r, main.g, main.b] }, glow: 0, lightRadius: 0, at: new Vector3(), ready: false, owner: null };
+        adapt(fx.group, recipe.hidden, slot.fade, slot.hot);
         return slot;
     }
 

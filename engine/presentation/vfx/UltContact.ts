@@ -8,13 +8,18 @@
 import { Team, type Agent, type GameEvent } from '../../../types';
 import { COMBAT_PARAM } from '../../../constants';
 import { CONTACT as C, openingBeat } from '../../../data/vfx/ult_contact';
-import { ultImpactDelay } from '../../../data/vfx/ult_visuals';
+import { impactColor, ultImpactDelay } from '../../../data/vfx/ult_visuals';
+import { IMPACT_FX } from '../../../data/vfx/impact_fx';
+import { HEX_SIZE } from '../../../constants';
 import { hitOffset } from '../../math/HitCadence';
 import type { GameEngine } from '../../game';
+import type { ImpactStore } from './ImpactStore';
 import { partAnimEase } from './partAnimEase';
 
 interface Cast {
     skillId: string;
+    /** 重音落在哪裡（範圍招＝落點格，單體＝目標） */
+    pos?: GameEvent['pos'];
     origin?: number;
     victims: Set<string>;
     finished?: number;
@@ -35,6 +40,8 @@ export class UltContact {
     private lastShake = -Infinity;
     private pending = 0;
     private focus?: string;
+
+    constructor(private readonly impacts: ImpactStore) {}
 
     reset() {
         this.casts.clear();
@@ -64,7 +71,15 @@ export class UltContact {
                 return;
             }
         }
+        if (event.type === 'IMPACT_AOE') cast.pos = { ...event.pos };
         this.open(cast, now, beat.shake, event.targetId);
+        if (cast.pos) this.strike(cast, now, skill);
+    }
+
+    /** 場景反應（火花、塵浪、衝擊波）：首段與尾段各一次 */
+    private strike(cast: Cast, now: number, skill: NonNullable<GameEvent['skill']>) {
+        const reach = skill.type === 'AOE' ? (skill.aoeRadius ?? 1) * HEX_SIZE * Math.sqrt(3) : IMPACT_FX.ULT_SINGLE_REACH;
+        this.impacts.record(cast.pos!, now, IMPACT_FX.ULT_FORCE, Math.min(reach, IMPACT_FX.ULT_REACH_MAX), impactColor(skill));
     }
 
     private open(cast: Cast, now: number, intensity: number, targetId?: string) {
@@ -109,12 +124,17 @@ export class UltContact {
         const initial = openingBeat(skill);
         if (!initial) return false;
         this.open(cast, now, initial.shake, targetId);
+        if (!cast.pos) {
+            cast.pos = { ...event.pos };
+            this.strike(cast, now, skill);
+        }
         const hits = skill.hits;
         const end = hits ? (cast.origin ?? now) + hitOffset(hits, hits.count - 1) : Infinity;
         const last = now >= end - COMBAT_PARAM.HIT_TIME_EPSILON_S && cast.finished === undefined;
         if (last) {
             cast.finished = now;
             this.accent(C.finish.shake, targetId);
+            if (hits) this.strike(cast, now, skill);
         }
         const target = agents.find(a => a.id === targetId);
         if (!target) return true;

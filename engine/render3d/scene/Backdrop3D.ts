@@ -1,36 +1,22 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║ Backdrop3D — 新渲染器的靜態背景（RenderSpec §15）          ║
-// ║ [ARCH] 場景最先畫的單一全螢幕三角形，跟 WorldGate 暖機。 ║
-// ║ 顏色取群系表 background 與 R3D_BACKDROP_COLORS，跟       ║
-// ║ BiomeLook 用同一過渡與頂面亮度。                         ║
+// ║ Backdrop3D — 島外的天空與雲海（RenderSpec §15）             ║
+// ║ [ARCH] 單一全螢幕三角形，深度 1，不透明物件都畫完才畫      ║
+// ║ （被島擋住的像素不算），跟 WorldGate 暖機。                ║
+// ║ 顏色取 R3D_SKY，和 BiomeLook 用同一段過渡。                ║
 // ║ 不吃霧、不寫深度或模板、不進陰影圖。                     ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import {
-    BufferGeometry, Color, ColorManagement, Float32BufferAttribute, Mesh, ShaderMaterial, Vector2, Vector3, Vector4, type Scene,
-} from 'three';
-import { BACKGROUND_COLORS, BACKGROUND_DRAW, BACKGROUND_FX, VISUAL_MATH_PARAM } from '../../../constants';
-import { R3D_BACKDROP, R3D_BACKDROP_COLORS, R3D_BIOMES } from '../../../constants/render3d';
-import { BackdropMode, STATIC_BACKGROUND_MODE } from '../../../data/scenes';
+import { BufferGeometry, Color, Float32BufferAttribute, Mesh, ShaderMaterial, Vector2, Vector4, type Scene } from 'three';
+import { R3D_BACKDROP, R3D_SKY } from '../../../constants/render3d';
 import type { SceneTheme } from '../../../types';
-import { advanceBiomeBlend, easeBiomeBlend, type LookState } from '../lighting/BiomeLook';
+import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
+import { advanceBiomeBlend, easeBiomeBlend } from '../lighting/BiomeLook';
 import { backdropFragment, backdropVertex } from './backdropShader';
 
-type Mode = typeof BackdropMode[keyof typeof BackdropMode];
-
-const ST = BACKGROUND_FX.STATIC;
-const PALETTE_KEYS = ['background', 'fogColor', 'horizon'] as const;
-const LUMA = ColorManagement.getLuminanceCoefficients(new Vector3());
-const alphaOf = (rgba: string) => parseFloat(rgba.split(',')[3]);
-
-function rgba(style: string): Vector4 {
-    // Color 轉到線性 RGB；alpha 仍是 Canvas 2D 原數值。
-    const color = new Color(style.slice(0, style.lastIndexOf(',')).replace('rgba', 'rgb') + ')');
-    return new Vector4(color.r, color.g, color.b, alphaOf(style));
-}
+const KEYS = ['deep', 'haze', 'cloudLit', 'cloudShade', 'glow'] as const;
 
 function palette() {
-    return { background: new Color(), fogColor: new Color(), horizon: new Color() };
+    return { deep: new Color(), haze: new Color(), cloudLit: new Color(), cloudShade: new Color(), glow: new Color(), sky: new Vector4() };
 }
 
 export function createBackdrop3D(scene: Scene, search: string): Backdrop3D | null {
@@ -41,24 +27,18 @@ class Backdrop3D {
     private readonly from = palette();
     private readonly to = palette();
     private readonly current = palette();
-    private readonly terrainReference = new Color();
     private theme: SceneTheme | null = null;
     private blend = 1;
     private readonly uniforms = {
         uSize: { value: new Vector2(1, 1) },
-        uMode: { value: BackdropMode.STARS as Mode },
-        uHorizonY: { value: VISUAL_MATH_PARAM.HORIZON_Y_PCT },
-        uFogStop: { value: ST.BG_GRAD_FOG_STOP },
-        uStarCount: { value: Number(ST.STARS_COUNT_DEFAULT) },
-        uRiverStops: { value: new Vector2(BACKGROUND_DRAW.RIVER_FIRST_STOP, BACKGROUND_DRAW.RIVER_SECOND_STOP) },
-        uVignetteAlpha: { value: alphaOf(BACKGROUND_COLORS.VIGNETTE_END) },
-        uBackground: { value: this.current.background },
-        uFog: { value: this.current.fogColor },
-        uHorizon: { value: this.current.horizon },
-        uStar: { value: new Color(BACKGROUND_COLORS.STAR_WHITE) },
-        uRiverPrimary: { value: rgba(BACKGROUND_COLORS.SKY_RIVER_PRIMARY) },
-        uRiverSecondary: { value: rgba(BACKGROUND_COLORS.SKY_RIVER_SECONDARY) },
-        uLuminanceLimit: { value: 0 },
+        uPan: { value: new Vector2() },
+        uTime: { value: 0 },
+        uDeep: { value: this.current.deep },
+        uHaze: { value: this.current.haze },
+        uCloudLit: { value: this.current.cloudLit },
+        uCloudShade: { value: this.current.cloudShade },
+        uGlow: { value: this.current.glow },
+        uSky: { value: this.current.sky },
     };
     public readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
 
@@ -67,11 +47,12 @@ class Backdrop3D {
         // 一個超出裁切區的三角形，覆蓋 [-1, 1]²。
         geometry.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
         const material = new ShaderMaterial({
-            uniforms: this.uniforms, vertexShader: backdropVertex, fragmentShader: backdropFragment,
-            depthTest: false, depthWrite: false, stencilWrite: false, fog: false,
+            name: 'Backdrop3D', uniforms: this.uniforms, vertexShader: backdropVertex, fragmentShader: backdropFragment,
+            defines: { SKY_OCTAVES: isMemoryConstrainedDevice() ? R3D_BACKDROP.OCTAVES_CONSTRAINED : R3D_BACKDROP.OCTAVES },
+            depthWrite: false, stencilWrite: false, fog: false,
         });
         this.mesh = new Mesh(geometry, material);
-        this.mesh.renderOrder = Number.NEGATIVE_INFINITY;
+        this.mesh.renderOrder = R3D_BACKDROP.RENDER_ORDER;
         this.mesh.frustumCulled = false;
         scene.add(this.mesh);
     }
@@ -80,35 +61,36 @@ class Backdrop3D {
         this.uniforms.uSize.value.set(width, height);
     }
 
+    /** 雲慢慢飄；鏡頭移動時天空只跟一點（視差） */
+    public setView(panX: number, panY: number, time: number): void {
+        this.uniforms.uPan.value.set(panX, panY);
+        this.uniforms.uTime.value = time;
+    }
+
     public setTheme(theme: SceneTheme, dt: number, snap: boolean): void {
         if (this.theme !== theme) {
             this.blend = !this.theme || snap ? 1 : 0;
             this.theme = theme;
-            // 背景色在群系表與 R3D_BACKDROP_COLORS（和地面分色相）；SceneTheme 的背景色是 2D 舊版的
-            const low = R3D_BACKDROP_COLORS[theme.textureType];
-            const colors = { background: R3D_BIOMES[theme.textureType].background, fogColor: low.low, horizon: low.horizon };
-            for (const key of PALETTE_KEYS) {
+            const next = R3D_SKY[theme.textureType];
+            for (const key of KEYS) {
                 this.from[key].copy(this.current[key]);
-                this.to[key].set(colors[key]);
+                this.to[key].set(next[key]);
             }
-            const mode = STATIC_BACKGROUND_MODE[theme.bgFeature];
-            this.uniforms.uMode.value = mode;
-            this.uniforms.uStarCount.value = mode === BackdropMode.SKY_RIVER ? ST.STARS_COUNT_SKY_RIVER : ST.STARS_COUNT_DEFAULT;
+            this.from.sky.copy(this.current.sky);
+            this.to.sky.set(...next.sky);
         } else if (this.blend < 1) {
             this.blend = advanceBiomeBlend(this.blend, dt);
         } else {
             return;
         }
-        const blend = easeBiomeBlend(this.blend);
-        for (const key of PALETTE_KEYS) {
-            if (blend === 1) this.current[key].copy(this.to[key]);
-            else this.current[key].lerpColors(this.from[key], this.to[key], blend);
+        const t = easeBiomeBlend(this.blend);
+        if (t === 1) {
+            for (const key of KEYS) this.current[key].copy(this.to[key]);
+            this.current.sky.copy(this.to.sky);
+            return;
         }
-    }
-
-    public setTerrainLook(look: Pick<LookState, 'tileTop' | 'shadowFloor'>): void {
-        const { r, g, b } = this.terrainReference.copy(look.tileTop).multiply(look.shadowFloor);
-        this.uniforms.uLuminanceLimit.value = (LUMA.x * r + LUMA.y * g + LUMA.z * b) * R3D_BACKDROP.TOP_LUMINANCE_RATIO;
+        for (const key of KEYS) this.current[key].lerpColors(this.from[key], this.to[key], t);
+        this.current.sky.lerpVectors(this.from.sky, this.to.sky, t);
     }
 
     public dispose(): void {

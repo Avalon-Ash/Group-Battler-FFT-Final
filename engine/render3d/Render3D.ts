@@ -51,14 +51,15 @@
 // ║  照 engine.currentScene.textureType 套用。                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
+import { Color, Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
 import { RENDER_QUALITY } from '../../constants';
 import { R3D_FALLBACK, overridingOption, type DisplayOptionValues } from '../../constants/displayOptions';
 import { getDisplayOptions, onDisplayOptionsChange } from '../settings/DisplayOptions';
-import { R3D_BRIDGE, R3D_LOAD, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
+import { R3D_ATMOSPHERE, R3D_BIOMES, R3D_BRIDGE, R3D_GRADE, R3D_SKY, R3D_LOAD, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex } from '../../types';
 import { LiveUlts } from './fx/LiveUlts';
+import { ImpactFx } from './fx/ImpactFx';
 import type { Agent, GameEngine } from '../game';
 import { createRawCanvas, releaseAllCanvases } from '../graphics/CanvasUtils';
 import type { Camera, GameRenderer } from '../renderer';
@@ -94,7 +95,7 @@ import { TerrainMesh } from './scene/terrain/TerrainMesh';
 import { RevealZones, type RevealInput } from './scene/units/RevealZones';
 import { UnitBatches } from './scene/units/UnitBatches';
 import { UnitLayer, type UnitLayerInfo } from './scene/units/UnitLayer';
-import { unitShading } from './scene/units/UnitMaterial';
+import { setUnitExposure, unitShading } from './scene/units/UnitMaterial';
 import { UnitModelStore } from './scene/units/UnitModelStore';
 import { UnitTrail } from './scene/units/UnitTrail';
 import { WorldSpace } from './WorldSpace';
@@ -242,6 +243,9 @@ export class Render3D {
     private readonly unitBatches = new UnitBatches();
     private readonly trails = new UnitTrail();
     private readonly liveUlts: LiveUlts;
+    private readonly impactFx: ImpactFx;
+    private readonly mist = new Color();
+    private readonly mistHaze = new Color();
     private readonly bridgeCapture: BridgeCapture;
     /** 要不要量每幀各段耗時：預設關（正式版不多叫 performance.now），resetTiming（量測開始）時才開 */
     private timingEnabled = false;
@@ -389,9 +393,10 @@ export class Render3D {
         this.eventLights = createEventLights(this.scene, search);
         this.bridgeCapture = new BridgeCapture(this.eventLights?.candidates);
         this.biomeLook = new BiomeLook({
-            scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend, obstacles: this.bridge, backdrop: this.backdrop,
+            scene: this.scene, lighting: this.lighting, terrain: this.terrain, backend: this.backend, obstacles: this.bridge,
         });
         this.liveUlts = new LiveUlts(this.scene, this.camera, this.backend, this.ledger, typeof location === 'undefined' ? '' : location.search);
+        this.impactFx = new ImpactFx(this.scene);
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
         this.scene.add(this.lighting.group, this.terrain.group, this.obstacleModels.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
@@ -452,6 +457,7 @@ export class Render3D {
         this.obstacleModels.dispose();
         this.trails.dispose();
         this.liveUlts.dispose();
+        this.impactFx.dispose();
         this.units.dispose();
         this.unitBatches.dispose();
         this.unitModels.dispose();
@@ -583,6 +589,11 @@ export class Render3D {
         this.biomeLook.update(engine.currentScene.textureType, dt, inTransition);
         this.backdrop?.setTheme(engine.currentScene, dt, inTransition);
         this.backdrop?.setSize(lW, lH);
+        this.backdrop?.setView(this.camera.position.x, this.camera.position.z, realTime);
+        const biome = engine.currentScene.textureType;
+        this.mist.set(R3D_SKY[biome].deep).lerp(this.mistHaze.set(R3D_SKY[biome].haze), R3D_ATMOSPHERE.MIST_HAZE);
+        this.backend.setLook(R3D_GRADE[biome], this.mist);
+        setUnitExposure(this.lighting.sun.intensity * R3D_BIOMES[biome].exposure);
         this.lastRealTime = realTime;
         // 局部光跟特效走遊戲時間：暫停時光與畫面一起停；回放倒退時 EventLights 把負值當 0
         const battleDt = this.lastBattleTime === null ? 0 : battleTime - this.lastBattleTime;
@@ -618,6 +629,8 @@ export class Render3D {
         // 橋關掉時整段跳過：記錄端 capture、橋的 sync 與提交都不跑（不是只把那一層藏起來）
         if (this.bridgeEnabled) {
             this.liveUlts.sync(pipeline.worldOps);
+            this.impactFx.setGround(R3D_BIOMES[engine.currentScene.textureType].tileSide);
+            this.impactFx.sync(battleTime);
             const capture = this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame);
             if (timed) tBridge = performance.now();
             this.bridgeCropMarginPx = this.bridgeCropMarginBufferPx * (lW / renderer.camera.zoom) / this.bufferW;
@@ -625,6 +638,11 @@ export class Render3D {
             if (timed) tSync = performance.now();
         }
         if (this.eventLights) {
+            // 即時特效與命中閃光不經畫家橋：在橋收完零件光之後補進同一份候選，地面、單位、障礙物一起受光
+            if (this.bridgeEnabled) {
+                this.liveUlts.emitLights(this.eventLights.candidates);
+                this.impactFx.emitLights(this.eventLights.candidates, battleTime);
+            }
             const hasBridge = this.bridgeEnabled && this.bridge.group.visible;
             this.eventLights.update(hasBridge ? this.eventLights.candidates : null, battleDt);
             // 只要記錄端有跑就收（setBridgeVisible(false) 只藏橋，探針藉此看橋底下的地面受光）
@@ -634,6 +652,7 @@ export class Render3D {
         this.lighting.fitTo(this.terrain.center, this.terrain.radius);
         if (this.tiltShift) this.fitTiltBand();
         this.backend.requestShadowUpdate(this.lighting.sun);
+        this.backend.setWaves(this.impactFx.screenWaves(battleTime, this.camera));
         this.lastInfo = this.backend.render(this.scene, this.camera);
         // 這一幀的貼圖都畫完了，才丟掉這段期間淘汰的零件圖（連同橋的貼圖）
         vfxPartStore.flushReleased();
@@ -652,7 +671,7 @@ export class Render3D {
         ctx.resetTransform();
         ctx.clearRect(0, 0, pW, pH);
         ctx.scale(dpr, dpr);
-        pipeline.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH, dpr);
+        pipeline.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH, dpr, false);
         pipeline.drawBlackout(ctx, pW, pH);
     }
 
@@ -747,6 +766,7 @@ export class Render3D {
                     obstacleModels: this.obstacleModels.info(),
                     units: { ...this.units.info(), batched: this.unitBatches.count, failed: this.unitModels.failed },
                     liveUlts: this.liveUlts.stats(),
+                    impactFx: this.impactFx.info(),
                     bridge: { ...this.bridge.info(), ...this.bridgeTextures.stats() },
                     hazardDirect: { mode: this.bridgeCapture.getHazardMode(), check: { ...this.bridgeCapture.hazardCheck } },
                 };

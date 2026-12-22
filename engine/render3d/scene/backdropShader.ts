@@ -1,169 +1,91 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║ backdropShader — 全螢幕程序背景（RenderSpec §15）           ║
-// ║ [ARCH] 舊背景的 CSS 像素參數；格線與星空用解析式取樣，   ║
-// ║ 不讀貼圖、不跟鏡頭、線性顏色交給既有後製。               ║
+// ║ backdropShader — 島外的天空與雲海（RenderSpec §15）         ║
+// ║ 島飄在雲海上：畫面上緣是遠方的地平線與霞光，往下是腳下的   ║
+// ║ 深處。雲是一張往遠處收的平面（程序雜訊，兩層不同高度），    ║
+// ║ 朝太陽的一側亮、背側沉進影色，慢慢飄；鏡頭移動有視差。      ║
+// ║ [ARCH] 全部在片段算，不讀貼圖；線性顏色交給既有後製。       ║
+// ║ [ARCH] 畫在不透明物件之後、深度 1：被島擋住的像素不算。     ║
 // ╚══════════════════════════════════════════════════════════╝
-
-import { BACKGROUND_DRAW as DRAW, BACKGROUND_FX } from '../../../constants';
-import { BackdropMode } from '../../../data/scenes';
-
-const ST = BACKGROUND_FX.STATIC;
-const GLOW = BACKGROUND_FX.HORIZON_GLOW;
-const RIVER = ST.SKY_RIVER;
-const gl = (n: number) => Number.isInteger(n) ? n.toFixed(1) : String(n);
-const floats = (ns: readonly number[]) => ns.map(gl).join(', ');
 
 export const backdropVertex = /* glsl */`
 varying vec2 vScreen;
 void main() {
     vScreen = position.xy * vec2(0.5, -0.5) + 0.5;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
+    gl_Position = vec4(position.xy, 1.0, 1.0);
 }
 `;
 
 export const backdropFragment = /* glsl */`
-#include <common>
 uniform vec2 uSize;
-uniform vec2 uRiverStops;
-uniform float uHorizonY;
-uniform float uFogStop;
-uniform float uStarCount;
-uniform float uLuminanceLimit;
-uniform float uVignetteAlpha;
-uniform int uMode;
-uniform vec3 uBackground;
-uniform vec3 uFog;
-uniform vec3 uHorizon;
-uniform vec3 uStar;
-uniform vec4 uRiverPrimary;
-uniform vec4 uRiverSecondary;
+uniform vec2 uPan;
+uniform float uTime;
+uniform vec3 uDeep;
+uniform vec3 uHaze;
+uniform vec3 uCloudLit;
+uniform vec3 uCloudShade;
+uniform vec3 uGlow;
+uniform vec4 uSky;   // 雲量、星、極光、地火（雲底透出來的紅光）
 varying vec2 vScreen;
 
-float ramp(float a, float b, float x) {
-    return clamp((x - a) / (b - a), 0.0, 1.0);
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
-
-float lineCoverage(float x, float aa, float halfWidth) {
-    return 1.0 - smoothstep(halfWidth - aa, halfWidth + aa, abs(x));
+const mat2 TURN = mat2(1.6, 1.2, -1.2, 1.6);
+float fbm(vec2 p) {
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < SKY_OCTAVES; i++) { s += a * noise(p); p = TURN * p + 7.3; a *= 0.5; }
+    return s;
 }
-
-float stars(vec2 px) {
-    vec2 sky = uSize * vec2(1.0, ${gl(ST.STARS_HEIGHT_PCT)});
-    vec2 cells = max(vec2(1.0), round(sqrt(uStarCount / (sky.x * sky.y)) * sky));
-    vec2 p = px / sky * cells;
-    vec2 id = floor(p);
-    vec2 cellSize = sky / cells;
-    // 一格一顆，留出邊緣給圓與抗鋸齒，片段只需取樣自己那格。
-    float seed = (id.x + cells.x * id.y) * ${gl(ST.STARS_SEED)};
-    float pad = min(${gl(ST.STARS_MAX_SIZE)}, 0.5 * min(cellSize.x, cellSize.y));
-    vec2 center = mix(vec2(pad), cellSize - pad,
-        0.5 + 0.5 * vec2(sin(seed), cos(seed * ${gl(DRAW.STAR_Y_FREQUENCY)})));
-    float radius = pad * rand(vec2(seed, ${gl(DRAW.STAR_SIZE_SEED)}));
-    float alpha = ${gl(ST.STARS_MIN_ALPHA)} + ${gl(ST.STARS_ALPHA_RANGE)} *
-        rand(vec2(seed, ${gl(DRAW.STAR_ALPHA_SEED)}));
-    float aa = max(fwidth(px.x), fwidth(px.y)) * 0.5;
-    return alpha * lineCoverage(length(fract(p) * cellSize - center), aa, radius) *
-        ramp(0.0, aa, radius) * (1.0 - step(sky.y, px.y));
-}
-
-float curveY(float x, vec2 a, vec2 ctrl, vec2 b) {
-    float dx = clamp(x, a.x, b.x) - a.x;
-    float linear = 2.0 * (ctrl.x - a.x);
-    float quadratic = b.x - a.x - linear;
-    float t = 2.0 * dx / (linear + sqrt(max(0.0, linear * linear + 4.0 * quadratic * dx)));
-    return mix(mix(a.y, ctrl.y, t), mix(ctrl.y, b.y, t), t);
-}
-
-vec3 river(vec3 col, vec2 uv) {
-    float y0 = curveY(uv.x, vec2(0.0, ${gl(RIVER.P0_Y_RATIO)}),
-        vec2(${gl(RIVER.CP0_X_RATIO)}, ${gl(RIVER.CP0_Y_RATIO)}), vec2(${gl(RIVER.P1_X_RATIO)}, ${gl(RIVER.P1_Y_RATIO)}));
-    float y1 = curveY(uv.x, vec2(${gl(RIVER.P3_X_RATIO)}, ${gl(RIVER.P3_Y_RATIO)}),
-        vec2(${gl(RIVER.CP1_X_RATIO)}, ${gl(RIVER.CP1_Y_RATIO)}), vec2(${gl(RIVER.P2_X_RATIO)}, ${gl(RIVER.P2_Y_RATIO)}));
-    vec2 gradient = uSize * vec2(1.0, ${gl(RIVER.HEIGHT_RATIO)});
-    float g = dot(uv * uSize, gradient) / dot(gradient, gradient);
-    vec4 tint = mix(uRiverSecondary, uRiverPrimary,
-        min(ramp(uRiverStops.x, 0.5, g), 1.0 - ramp(0.5, uRiverStops.y, g)));
-    float endFade = min(ramp(0.0, uRiverStops.x, g), 1.0 - ramp(uRiverStops.y, 1.0, g));
-    float coverage = smoothstep(y0, y0 + fwidth(y0 - uv.y), uv.y) *
-        (1.0 - smoothstep(y1 - fwidth(y1 - uv.y), y1, uv.y));
-    return col + (1.0 - col) * tint.rgb * tint.a * endFade * coverage;
-}
-
-float grid(vec2 p, float horizon) {
-    float range = uSize.y - horizon;
-    float distanceY = p.y - horizon;
-    float dist = distanceY / range;
-    float converge = mix(${gl(ST.GRID_CONVERGE_RATIO)}, 1.0, max(0.0, dist));
-    float columns = ((p.x - 0.5 * uSize.x) / converge + 1.5 * uSize.x) / ${gl(ST.GRID_STEP_X)};
-    float columnAA = fwidth(columns);
-    float width = ${gl(ST.GRID_LINE_WIDTH)} * 0.5;
-    float vertical = lineCoverage(fract(columns + 0.5) - 0.5, columnAA * 0.5, columnAA * width);
-
-    // d[n+1] = d[n] * (1 - decay) - step：解出連續索引再找最近一條。
-    float decay = ${gl(ST.GRID_DECAY_RATE)};
-    float shift = ${gl(ST.GRID_STEP_MIN)} / decay;
-    float rows = log((max(0.0, distanceY) + shift) / (range + shift)) / log(1.0 - decay);
-    float rowY = (range + shift) * pow(1.0 - decay, round(rows)) - shift;
-    float horizontal = lineCoverage(distanceY - rowY, fwidth(p.y) * 0.5, width) *
-        step(${gl(ST.GRID_MIN_DIST)}, dist) * pow(max(0.0, dist), ${gl(ST.GRID_DIST_POW)});
-    return ${gl(ST.GRID_ALPHA)} * max(vertical, horizontal) * step(0.0, distanceY);
-}
-
-float ridgeY(float x, vec4 layer, bool dunes) {
-    if (dunes) return layer.x + sin(x * layer.z + layer.w) * layer.y;
-    return layer.x + sin(x * ${gl(ST.MOUNTAINS_FREQ_A)} + layer.z) * cos(x * ${gl(ST.MOUNTAINS_FREQ_B)}) * layer.y;
-}
-
-float ridge(vec2 p, float horizon, vec4 layer, bool dunes) {
-    float stride = dunes ? ${gl(ST.DUNES_STEP)} : ${gl(ST.MOUNTAINS_STEP)};
-    float a = floor(p.x / stride) * stride;
-    float edge = horizon + mix(ridgeY(a, layer, dunes), ridgeY(a + stride, layer, dunes), (p.x - a) / stride);
-    float aa = fwidth(p.y - edge) * 0.5;
-    return smoothstep(edge - aa, edge + aa, p.y);
-}
-
-float seam(float y, float horizon) {
-    const float stops[] = float[](${floats(ST.SEAM_STOPS)});
-    const float alphas[] = float[](${floats(ST.SEAM_ALPHAS)});
-    float start = horizon - ${gl(ST.SEAM_HEIGHT * ST.SEAM_TOP_OFFSET_RATIO)};
-    float end = horizon + ${gl(ST.SEAM_HEIGHT * ST.SEAM_BOTTOM_OFFSET_RATIO)};
-    float t = ramp(start, end, y);
-    for (int i = 1; i < stops.length(); i++) {
-        if (t <= stops[i]) return mix(alphas[i - 1], alphas[i], ramp(stops[i - 1], stops[i], t));
-    }
-    return 0.0;
+/** 一層雲：回傳（濃度、受光） */
+vec2 clouds(vec2 q, float cover) {
+    vec2 warp = vec2(noise(q * 0.9 + 3.1), noise(q * 0.9 + 9.7)) * 0.8;
+    float d = fbm(q + warp);
+    float toSun = fbm(q + warp + vec2(-0.28, -0.2));
+    float dense = smoothstep(0.78 - cover * 0.7, 0.78 - cover * 0.7 + 0.16, d);
+    return vec2(dense, clamp(0.42 + (d - toSun) * 4.6, 0.0, 1.0));
 }
 
 void main() {
-    vec2 p = vScreen * uSize;
-    float horizon = uSize.y * uHorizonY;
-    vec3 bg = mix(uBackground, uFog, ramp(0.0, uFogStop, vScreen.y));
-    bg = mix(bg, uHorizon, ramp(uFogStop, ${gl(ST.BG_GRAD_HORIZON_STOP)}, vScreen.y));
-    if (uMode == ${BackdropMode.SKY_RIVER}) bg = river(bg, vScreen);
-    bg = mix(bg, uStar, stars(p));
-    bg = mix(bg, uHorizon, grid(p, horizon));
+    float aspect = uSize.x / uSize.y;
+    vec2 s = vec2((vScreen.x - 0.5) * aspect, vScreen.y);
+    // 上緣亮的霞光往下沉進深處；太陽在左上
+    float sun = exp(-dot(s - vec2(-0.55 * aspect, -0.12), s - vec2(-0.55 * aspect, -0.12)) * 1.5);
+    vec3 col = mix(uHaze, uDeep, smoothstep(-0.1, 0.75, s.y));
+    col += uGlow * sun;
 
-    if (uMode == ${BackdropMode.DUNES}) {
-        bg = mix(bg, uHorizon, ${gl(ST.DUNES_FAR.alpha)} * ridge(p, horizon, vec4(${floats([ST.DUNES_FAR.yOffset, ST.DUNES_FAR.amp, ST.DUNES_FAR.freq, ST.DUNES_FAR.offset])}), true));
-        bg = mix(bg, uFog, ${gl(ST.DUNES_NEAR.alpha)} * ridge(p, horizon, vec4(${floats([ST.DUNES_NEAR.yOffset, ST.DUNES_NEAR.amp, ST.DUNES_NEAR.freq, ST.DUNES_NEAR.offset])}), true));
-    } else {
-        bg = mix(bg, uHorizon, ${gl(ST.MOUNTAINS_FAR.alpha)} * ridge(p, horizon, vec4(${floats([ST.MOUNTAINS_FAR.yOffset, ST.MOUNTAINS_FAR.roughness, ST.MOUNTAINS_FAR.seedOffset, 0])}), false));
-        bg = mix(bg, uFog, ${gl(ST.MOUNTAINS_NEAR.alpha)} * ridge(p, horizon, vec4(${floats([ST.MOUNTAINS_NEAR.yOffset, ST.MOUNTAINS_NEAR.roughness, ST.MOUNTAINS_NEAR.seedOffset, 0])}), false));
+    if (uSky.y > 0.0) {
+        vec2 g = s * 46.0 + uPan * 0.35;
+        vec2 id = floor(g);
+        float h = hash(id);
+        vec2 c = fract(g) - 0.5 - (vec2(hash(id + 3.7), hash(id + 8.1)) - 0.5) * 0.7;
+        float star = step(0.82, h) * exp(-dot(c, c) * mix(260.0, 90.0, hash(id + 1.3)));
+        col += uSky.y * star * (0.6 + 0.4 * sin(uTime * (1.0 + h * 3.0) + h * 40.0)) * mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.85, 0.7), hash(id + 5.5)) * (1.0 - s.y * 0.6);
     }
-    bg = mix(bg, uFog, seam(p.y, horizon));
-    float glowRange = uSize.x * ${gl(GLOW.OUTER_RADIUS_RATIO)};
-    vec2 delta = p - vec2(0.5 * uSize.x, horizon + ${gl(GLOW.Y_OFFSET)});
-    float glow = 1.0 - ramp(uSize.x * ${gl(GLOW.INNER_RADIUS_RATIO)}, glowRange, length(delta));
-    bg += (1.0 - bg) * uHorizon * glow * ${gl(GLOW.ALPHA)};
-    float vignette = ramp(${gl(ST.VIGNETTE_INNER_RATIO)}, ${gl(ST.VIGNETTE_OUTER_RATIO)},
-        length(p - 0.5 * uSize) / max(uSize.x, uSize.y));
-    bg *= 1.0 - uVignetteAlpha * vignette;
-
-    // 壓縮亮部，保留同一色相，也保留亮星和地平線之間的層次。
-    float luma = luminance(bg);
-    bg *= uLuminanceLimit / max(uLuminanceLimit + luma, EPSILON);
-    gl_FragColor = vec4(bg, 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
+    if (uSky.z > 0.0) {
+        // 極光：直立的簾，上緣散開
+        float x = s.x * 1.4 + noise(vec2(s.x * 1.7, uTime * 0.05)) * 1.3 + uPan.x * 0.03;
+        float fold = pow(noise(vec2(x * 3.0, uTime * 0.08)), 2.0);
+        float rays = 0.55 + 0.45 * noise(vec2(x * 34.0, uTime * 0.25));
+        float band = smoothstep(0.62, 0.12, s.y) * smoothstep(-0.05, 0.12, s.y);
+        col += uSky.z * fold * rays * band * mix(vec3(0.10, 0.85, 0.55), vec3(0.45, 0.25, 0.95), smoothstep(0.4, 0.0, s.y));
+    }
+    // 往遠處收的雲面：低層密、高層薄而快
+    float depth = 1.0 / (s.y * 0.8 + 0.3);
+    vec2 plane = vec2(s.x * depth, depth * 1.5);
+    vec2 low = clouds(plane * 2.6 + uPan * 0.05 + vec2(uTime * 0.012, 0.0), uSky.x);
+    float far = smoothstep(2.9, 1.0, depth);
+    vec3 lowCol = mix(uCloudShade, uCloudLit, low.y * (0.6 + 0.4 * sun));
+    lowCol += uGlow * low.y * sun * 0.5;
+    lowCol += vec3(1.0, 0.24, 0.05) * uSky.w * pow(1.0 - low.y, 2.0) * smoothstep(0.1, 0.9, s.y);
+    col = mix(col, mix(uHaze, lowCol, mix(0.45, 1.0, far)), low.x * 0.92);
+    vec2 high = clouds(plane * 1.25 + uPan * 0.11 + vec2(uTime * 0.03, 4.0), uSky.x * 0.72);
+    col = mix(col, mix(uCloudShade, uCloudLit, high.y), high.x * 0.38);
+    // 畫面四周沉下去，視線留在島上
+    vec2 v = vScreen - 0.5;
+    col *= 1.0 - 0.55 * smoothstep(0.12, 0.62, dot(v, v) * 1.6);
+    gl_FragColor = vec4(col, 1.0);
 }
 `;

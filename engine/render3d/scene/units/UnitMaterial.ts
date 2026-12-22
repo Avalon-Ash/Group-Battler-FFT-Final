@@ -36,6 +36,8 @@ export const unitShading = {
     rimPower: { value: R3D_UNIT.RIM_POWER },
     rimColor: { value: new Color(R3D_UNIT.RIM_COLOR) },
     lightCap: { value: R3D_UNIT.DIRECT_LIGHT_CAP },
+    /** 這個地形的主光多亮，角色就收多少（setUnitExposure） */
+    expose: { value: 1 },
 };
 
 const PROGRAM_KEY = 'unit-ao-rim';
@@ -51,6 +53,7 @@ uniform float uRimStrength;
 uniform float uRimPower;
 uniform vec3 uRimColor;
 uniform float uLightCap;
+uniform float uUnitExpose;
 #ifdef UNIT_HUE_VARYING
 varying float vUnitHue;
 #define UNIT_HUE vUnitHue
@@ -93,7 +96,7 @@ const OUTGOING_CHUNK = `
 float unitAlbedoPeak = max( max( diffuseColor.r, diffuseColor.g ), max( diffuseColor.b, 1e-3 ) );
 float unitLightPeak = max( reflectedLight.directDiffuse.r, max( reflectedLight.directDiffuse.g, reflectedLight.directDiffuse.b ) ) / ( unitAlbedoPeak * RECIPROCAL_PI );
 vec3 unitDirect = reflectedLight.directDiffuse * min( 1.0, uLightCap / max( unitLightPeak, 1e-4 ) );
-vec3 outgoingLight = ( unitDirect + reflectedLight.indirectDiffuse + totalEmissiveRadiance ) * unitAo;
+vec3 outgoingLight = ( unitDirect + reflectedLight.indirectDiffuse + totalEmissiveRadiance ) * unitAo * uUnitExpose;
 float unitRim = pow( 1.0 - saturate( dot( normalize( vViewPosition ), normal ) ), uRimPower );
 outgoingLight += uRimColor * ( uRimStrength * unitRim * unitAo );
 `;
@@ -125,6 +128,7 @@ function patchShader(shader: WebGLProgramParametersWithUniforms, hue: { value: n
     shader.uniforms.uRimPower = unitShading.rimPower;
     shader.uniforms.uRimColor = unitShading.rimColor;
     shader.uniforms.uLightCap = unitShading.lightCap;
+    shader.uniforms.uUnitExpose = unitShading.expose;
     // three 升級改了 chunk 的內容時，這兩個取代會落空：留一行警告、不丟例外（單位會變成 three 預設的頂點色乘底色）
     if (![AO_TARGET, OUTGOING_TARGET, MAP_TARGET, EMISSIVE_TARGET].every((t) => shader.fragmentShader.includes(t))) {
         console.warn('[UnitMaterial] toon fragment shader changed: ambient occlusion, rim light and faction recolor are not applied');
@@ -157,6 +161,10 @@ export function setUnitHue(material: MeshToonMaterial, hue: number): void {
     (material.userData.unitHue as { value: number }).value = hue;
 }
 
+/** 角色的亮度不跟著地形的主光與曝光走：每個地形都收到同一個受光水準，五官才看得清楚 */
+export function setUnitExposure(sunTimesExposure: number): void {
+    unitShading.expose.value = Math.min(1, R3D_UNIT.LIT_TARGET / sunTimesExposure);
+}
 /** 複製單位材質（Material.clone 不帶 onBeforeCompile 與 customProgramCacheKey，要重新套） */
 export function cloneUnitMaterial(material: MeshToonMaterial): MeshToonMaterial {
     const copy = material.clone();

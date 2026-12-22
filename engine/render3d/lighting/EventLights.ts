@@ -67,9 +67,11 @@ class EventLights {
         this.gather(candidates);
         this.pick();
         this.assign();
-        const blend = 1 - Math.exp(-L.FADE_PER_S * Math.max(0, dt));
+        const step = Math.max(0, dt);
+        const fade = 1 - Math.exp(-L.FADE_PER_S * step), rise = 1 - Math.exp(-L.RISE_PER_S * step);
         for (const slot of this.slots) {
             const { light } = slot;
+            const blend = slot.target > light.intensity ? rise : fade;
             light.intensity += (slot.target - light.intensity) * blend;
             if (slot.target === 0 && light.intensity < L.DARK_EPSILON) light.intensity = 0;
             light.position.lerp(slot.position, blend);

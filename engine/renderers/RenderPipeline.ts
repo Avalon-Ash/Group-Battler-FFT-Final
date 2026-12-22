@@ -301,7 +301,7 @@ export class RenderPipeline {
      * 舊管線的 draw 與新渲染器（engine/render3d/Render3D，畫在疊於 GL 畫布上的透明 2D 畫布）都呼叫這一段；
      * 進來時 ctx 的變換是「只乘過 dpr」，UnitFrame 已由 prepareWorld 建好。
      */
-    public drawOverlays(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, battleTime: number, realTime: number, lW: number, lH: number, dpr: number): void {
+    public drawOverlays(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, battleTime: number, realTime: number, lW: number, lH: number, dpr: number, contactShards = true): void {
         RenderStats.begin('overlay+hud');
         ctx.save();
         this.renderer.camera.applyTransform(ctx, lW, lH);
@@ -309,7 +309,8 @@ export class RenderPipeline {
             this.tactical.drawOverlay(ctx, engine, highlight, this.renderer.grid, realTime, this.frames, hoveredHex);
             // 單位輪廓光（PLAY 主角）：世界層之後、血條之前，壓在擋住主角的單位與障礙物上面（UnitOutlinePass）
             UnitOutlinePass.flush(ctx, dpr);
-            drawContactBursts(ctx, this.frames.list, battleTime);
+            // 3D 的命中破片是場景裡的 GPU 粒子（render3d/fx/ImpactFx），不再疊一層平面的
+            if (contactShards) drawContactBursts(ctx, this.frames.list, battleTime);
         });
 
         // this.frames 已由 drawWorld() 建立（先於此處執行）

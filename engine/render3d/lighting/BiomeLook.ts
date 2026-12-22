@@ -46,7 +46,6 @@ export interface LookTargets {
     terrain: { setLook(look: LookState): void };
     obstacles: { setLook(look: LookState): void };
     backend: { setExposure(exposure: number): void };
-    backdrop?: { setTerrainLook(look: LookState): void } | null;
 }
 
 function blank(): LookState {
@@ -119,7 +118,6 @@ export class BiomeLook {
         this.targets.lighting.setLook(look);
         this.targets.terrain.setLook(look);
         this.targets.obstacles.setLook(look);
-        this.targets.backdrop?.setTerrainLook(look);
         this.targets.backend.setExposure(look.exposure);
     }
 }

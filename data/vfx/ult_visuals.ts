@@ -33,6 +33,14 @@ export const ULT_SEQUENCE = {
 // （ult_parts_blue／red／storm），光束樣式指向 beam_styles.ts。tests/ReferenceIntegrity.test.ts 檢查全部引用。
 // =========================================================================================
 
+/** 技能的光與火花用什麼顏色：奧義讀視覺表，太暗的（黑洞、死亡宣告）改用副色 */
+export function impactColor(skill: { id?: string; color?: string }): string {
+    const look = skill.id ? ULT_VISUALS[skill.id] : undefined;
+    if (!look) return skill.color ?? '#ffffff';
+    const n = parseInt(look.primaryColor.slice(1).replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3'), 16);
+    return Math.max(n >> 16, (n >> 8) & 255, n & 255) < 128 ? look.secondaryColor : look.primaryColor;
+}
+
 type UltArchetype = 
     | 'HEAVEN_FALL'   // Object falls from sky -> Impact (Meteor, Nuke)
     | 'SANCTUARY'     // Ring of pillars/beams around center

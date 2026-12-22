@@ -69,8 +69,10 @@ export const R3D_LIGHT_DIR = {
 
 export const R3D_BACKDROP = {
     QUERY_KEY: 'backdrop',
-    /** 線性亮度的壓縮上限＝群系頂面的陰影保底 × 這個倍率；進同一條色調映射（五地形看圖定的）。 */
-    TOP_LUMINANCE_RATIO: 1.2,
+    /** 雜訊層數；觸控裝置少兩層 */
+    OCTAVES: 5, OCTAVES_CONSTRAINED: 3,
+    /** 不透明物件之後才畫（只算沒被島擋住的像素） */
+    RENDER_ORDER: 1000,
 } as const;
 
 export const R3D_EVENT_LIGHT = {
@@ -82,6 +84,8 @@ export const R3D_EVENT_LIGHT = {
     DISTANCE_PX: HEX_SIZE * Math.sqrt(3) * 4.5,
     HEIGHT_PX: 70,
     DECAY: 2,
+    /** 光變亮要快（命中閃光只有 0.1 秒），變暗慢慢退 */
+    RISE_PER_S: 45,
     FADE_PER_S: 6,
     INTENSITY_PER_STRENGTH: 5,
     INTENSITY_MAX: 60,
@@ -1359,7 +1363,7 @@ export interface R3dLightMood {
 // r3d:shots 釘一般光量側面受光比，門檻在一般光下定（開案書 floor-material §14）
 export const R3D_LIGHT_MOOD: { NORMAL: R3dLightMood; LOW: R3dLightMood } = {
     NORMAL: { HEMI: 1, FILL: 1, SUN: 1, SIDE_FLOOR: 1, SHADOW_FLOOR: 1, COVER_POOLS: 0, SCORCH: false, OUTER_GLOW: 1 },
-    LOW: { HEMI: 0.35, FILL: 0.3, SUN: 0.7, SIDE_FLOOR: 0.84, SHADOW_FLOOR: 0.7, COVER_POOLS: 1, SCORCH: true, OUTER_GLOW: 0.4 },
+    LOW: { HEMI: 0.7, FILL: 0.95, SUN: 1.3, SIDE_FLOOR: 0.84, SHADOW_FLOOR: 0.7, COVER_POOLS: 1, SCORCH: true, OUTER_GLOW: 0.4 },
 };
 
 /**
@@ -1559,7 +1563,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         sunColor: 0xffdcb8, sunIntensity: 2.4,
         fillColor: 0x5a86c8, fillIntensity: 0.88,
         fogColor: 0x161a22, fogFar: 0.5,
-        exposure: 1.25,
+        exposure: 1.5,
         tileTop: 0x485876, roadTop: 0x485876, tileSide: 0x4a5a78, tileSideMid: 0x3a4862, tileSideLow: 0x2e3644,
         // patAmp 0.4→0.15（12-10 冰原包）：v6 否決「黑白碎紋蓋過字與格線」，裂紋降成輔助，大形交給地板材質的色塊（floor-material §11）
         tilePattern: 0x5e7090, patScale: 1.2, patAmp: 0.15, patCells: 0.7, patGrain: 0.03,
@@ -1569,17 +1573,17 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
     },
     MAGMA: {
         background: 0x0c0a1c,
-        hemiSky: 0x74667a, hemiGround: 0xff9c1f, hemiIntensity: 1.02,
-        sunColor: 0xffc09a, sunIntensity: 2.8,
-        fillColor: 0xff5a2a, fillIntensity: 0.75,
+        hemiSky: 0x74667a, hemiGround: 0xff9c1f, hemiIntensity: 1.7,
+        sunColor: 0xffb488, sunIntensity: 4.4,
+        fillColor: 0xff5a2a, fillIntensity: 1.8,
         fogColor: 0x140e1c, fogFar: 0.5,
-        exposure: 1.25,
+        exposure: 1.75,
         tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
         // patScale 1.3→0.7（12-10 熔岩包）：岩殼板放大到跨格，不再每格一套小板（floor-material §12）
         tilePattern: 0xa8603e, patScale: 0.7, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xa49c9c, rimGlow: 0.4,
         topJitter: 0.02,
-        sideFloor: 0x2a1a20, shadowFloor: 0x776f8d, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x6e260a, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+        sideFloor: 0x4a2220, shadowFloor: 0x8078a0, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x6e260a, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
     DESERT: {
         background: 0x0a1a3c,
@@ -1597,16 +1601,50 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
     },
 };
 
-/**
- * 3D 背景（Backdrop3D）下半部的兩個顏色：low＝下方的霧，horizon＝地平線（山稜、格線與地平線光暈也用它）；上方的顏色是群系表的 background。
- * 和地面分開色相（開案書 fft-anchor.md §3：背景一律冷色，不跟著地面）；2D 舊版的背景色仍在 SceneTheme（data/scenes.ts），兩邊各管各的。
- */
-export const R3D_BACKDROP_COLORS: Record<SceneTheme['textureType'], { low: number; horizon: number }> = {
-    VOID: { low: 0x0e0e14, horizon: 0x24242e },
-    FOREST: { low: 0x10243e, horizon: 0x2c4c74 },
-    ICE: { low: 0x1c2028, horizon: 0x3a424e },
-    MAGMA: { low: 0x141026, horizon: 0x30264a },
-    DESERT: { low: 0x12305c, horizon: 0x2f5f96 },
+/** 島外的天空與雲海（Backdrop3D）。顏色是 sRGB；sky＝雲量、星、極光、雲底地火（0～1） */
+export interface R3dSky {
+    /** 腳下的深處、遠方地平線 */
+    readonly deep: number; readonly haze: number;
+    /** 雲的受光面、背光面 */
+    readonly cloudLit: number; readonly cloudShade: number;
+    /** 太陽那一角的霞光 */
+    readonly glow: number;
+    readonly sky: readonly [number, number, number, number];
+}
+export const R3D_SKY: Record<SceneTheme['textureType'], R3dSky> = {
+    // 黃金時刻：青藍的深谷上浮著被夕陽染橘的雲
+    FOREST: { deep: 0x0d2c40, haze: 0x6d8f97, cloudLit: 0xf2c9a0, cloudShade: 0x35586a, glow: 0x9a5a2c, sky: [0.5, 0, 0, 0] },
+    // 沙漠傍晚：紫色的低空、金色的雲邊
+    DESERT: { deep: 0x2a2450, haze: 0xb8776a, cloudLit: 0xffc48a, cloudShade: 0x5a4470, glow: 0xb4602c, sky: [0.42, 0.25, 0, 0] },
+    // 極夜：星、極光、藍灰的雲海
+    ICE: { deep: 0x081426, haze: 0x2a4a68, cloudLit: 0x9cc4dc, cloudShade: 0x1c3450, glow: 0x24506c, sky: [0.46, 0.9, 0.55, 0] },
+    // 火山：黑煙被底下的岩漿映紅
+    MAGMA: { deep: 0x1c0a10, haze: 0x3a2028, cloudLit: 0x8a5344, cloudShade: 0x160c14, glow: 0x5c2410, sky: [0.62, 0.15, 0, 0.32] },
+    // 虛空：星雲
+    VOID: { deep: 0x0b0820, haze: 0x3b2a6c, cloudLit: 0x9a72d8, cloudShade: 0x1a2458, glow: 0x3c2c90, sky: [0.44, 1.2, 0.16, 0] },
+};
+
+/** 環境遮蔽與高度霧（AtmosphereEffect）。長度與高度是場景單位（1＝HEX_SIZE 世界像素） */
+export const R3D_ATMOSPHERE = {
+    AO_SAMPLES: 14, AO_SAMPLES_CONSTRAINED: 6,
+    AO_RADIUS: 0.62, AO_BIAS: 0.03, AO_REACH: 1.1, AO_STRENGTH: 0.95,
+    /** 從這個高度開始有霧、到這裡最濃 */
+    MIST_FROM: -0.2, MIST_TO: -5.5, MIST_MAX: 0.92,
+    /** 霧色＝深處色往霞色混多少 */
+    MIST_HAZE: 0.35,
+} as const;
+
+/** 最後的調色（GradeEffect）：對比、飽和、暗角、冷影暖亮（cool／warm 是 0.5 為中性的偏移） */
+export interface R3dGrade {
+    readonly contrast: number; readonly saturation: number; readonly vignette: number; readonly split: number;
+    readonly cool: readonly [number, number, number]; readonly warm: readonly [number, number, number];
+}
+export const R3D_GRADE: Record<SceneTheme['textureType'], R3dGrade> = {
+    FOREST: { contrast: 0.24, saturation: 1.12, vignette: 0.3, split: 0.14, cool: [0.34, 0.52, 0.72], warm: [0.68, 0.52, 0.3] },
+    DESERT: { contrast: 0.24, saturation: 1.14, vignette: 0.3, split: 0.16, cool: [0.44, 0.36, 0.76], warm: [0.7, 0.54, 0.3] },
+    ICE: { contrast: 0.24, saturation: 1.12, vignette: 0.32, split: 0.12, cool: [0.32, 0.48, 0.8], warm: [0.56, 0.54, 0.44] },
+    MAGMA: { contrast: 0.24, saturation: 1.14, vignette: 0.34, split: 0.14, cool: [0.46, 0.34, 0.6], warm: [0.76, 0.48, 0.26] },
+    VOID: { contrast: 0.24, saturation: 1.16, vignette: 0.34, split: 0.14, cool: [0.38, 0.36, 0.82], warm: [0.62, 0.5, 0.52] },
 };
 
 /** 線性霧的範圍（場景單位，沿視線；0＝畫面中心對到的地面點）。正交相機下指數霧會整片蓋掉，所以用線性 */
@@ -1691,6 +1729,8 @@ export const R3D_UNIT = {
      * 平常的日光加補光碰不到它；tests/Render3DBiome 守門。
      */
     DIRECT_LIGHT_CAP: UNIT_NORMAL_DIRECT_MAX * UNIT_LIGHT_CAP_MARGIN,
+    /** 角色受光面的目標（主光強度 × 曝光）；地形的光比這個亮就照比例收 */
+    LIT_TARGET: 2.9,
     /**
      * 頂點遮蔽的強度（0～1）：受光結果乘 mix(1, 烘進頂點色的遮蔽, 這個值)。0＝不吃遮蔽、1＝完全照烘的值。
      * 遮蔽本身由匯出管線烘（export_unit_glb.py 的 AO_DISTANCE、AO_SAMPLES）；建議範圍 0.4～0.9，
@@ -1942,7 +1982,7 @@ export const R3D_POST_PROPOSALS = {
         /** 網點格寬（緩衝像素）、網格角度（弧度）、網點處壓暗多少、全黑處網點半徑與柔邊（格寬的比例） */
         CELL_PX: 3,
         ANGLE: 0.6,
-        STRENGTH: 0.16,
+        STRENGTH: 0.072,
         MAX_RADIUS: 0.45,
         SOFT: 0.08,
     },
@@ -1991,4 +2031,8 @@ export const R3D_LIVE_ULT = {
     /** 參考包的細節級別（0 最細～3）；觸控裝置降一級 */
     LOD: 0,
     LOD_CONSTRAINED: 1,
+    /** 亮部超過 1 多少（泛光門檻 R3D_POST.BLOOM_THRESHOLD 1.2）：起手、命中那一刻、之後；命中的那一份照 FALL_S 退 */
+    HOT: { WINDUP: 0, PEAK: 1.3, REST: 0.12, FALL_S: 0.11 },
+    /** 特效自己發的光：半徑＝畫面寬 × 比例（世界像素），亮度分起手、命中、之後 */
+    LIGHT: { RADIUS_OF_WIDTH: 0.1, HEIGHT_PX: 30, WINDUP: [0.12, 0.3], PEAK: 0.8, REST: 0.4 },
 } as const;

@@ -25,14 +25,18 @@
 // ║  dispose 時移除監聽並經 WEBGL_lose_context 主動還回系統。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type DirectionalLight, type Object3D, type Scene, type Texture } from 'three';
+import { HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type Color, type DirectionalLight, type OrthographicCamera, type Object3D, type Scene, type Texture } from 'three';
 import { BloomEffect, EffectComposer, EffectPass, KernelSize, RenderPass, TiltShiftEffect, type Effect } from 'postprocessing';
-import { R3D_POST, R3D_POST_PROPOSALS } from '../../../constants/render3d';
+import { R3D_ATMOSPHERE, R3D_POST, R3D_POST_PROPOSALS, type R3dGrade } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import { AdditiveOverlap } from './AdditiveOverlap';
 import type { BackendKnobs } from './BackendKnobs';
 import { FxToneMapping } from './FxToneMapping';
 import { HalftoneEffect } from './HalftoneEffect';
+import { ShockwaveEffect } from './ShockwaveEffect';
+import { AtmosphereEffect } from './AtmosphereEffect';
+import { GradeEffect } from './GradeEffect';
+import type { ScreenWave } from '../fx/ImpactFx';
 
 /** program 沒有名字時（自訂著色器），量測清單改印編譯鍵的前這麼多字 */
 const PROGRAM_KEY_CHARS = 160;
@@ -70,6 +74,10 @@ export interface Backend {
     setPostExtras(extras: PostExtras): void;
     /** 移軸清楚帶（P5）：中心與半寬（畫面高的一半＝1，向上為正）、模糊倍率（緩衝像素 ÷ CSS 像素）；沒開移軸時不做事 */
     setTiltBand(center: number, half: number, blurScale: number): void;
+    /** 這一幀的命中衝擊波（折射）；空陣列＝沒有 */
+    setWaves(waves: readonly ScreenWave[]): void;
+    /** 這個地形的調色與霧色 */
+    setLook(grade: R3dGrade, mist: Color): void;
     render(scene: Scene, camera: Camera): FrameInfo;
     /** 著色器暖機（ADR 0041 第 7 條）：以合成器場景緩衝的色彩空間平行編譯 target（省略＝整個 scene）的材質 */
     compileAsync(scene: Scene, camera: Camera, target?: Object3D): Promise<void>;
@@ -130,6 +138,10 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
     });
     // 色調映射只建一個：開關是它的 uniform，重建後製鏈也沿用同一個
     const toneMapping = new FxToneMapping(additiveOverlap);
+    const shockwave = new ShockwaveEffect();
+    const grade = new GradeEffect();
+    let atmosphere: AtmosphereEffect | null = null;
+    let look: { grade: R3dGrade; mist: Color } | null = null;
     let passesFor: Scene | null = null;
     let extras: PostExtras = { tiltShift: false, halftone: false };
     let tilt: TiltShiftEffect | null = null;
@@ -139,7 +151,9 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         composer.removeAllPasses();
         tilt = null;
         composer.addPass(new RenderPass(scene, camera));
-        const effects: Effect[] = [];
+        atmosphere = new AtmosphereEffect(camera as OrthographicCamera, isMemoryConstrainedDevice() ? R3D_ATMOSPHERE.AO_SAMPLES_CONSTRAINED : R3D_ATMOSPHERE.AO_SAMPLES);
+        if (look) atmosphere.setMist(look.mist);
+        const effects: Effect[] = [atmosphere, shockwave];
         if (bloomOn) {
             effects.push(new BloomEffect({
                 luminanceThreshold: R3D_POST.BLOOM_THRESHOLD,
@@ -154,7 +168,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             tilt = new TiltShiftEffect({ offset: 0, rotation: T.ROTATION, focusArea: 1 + T.FEATHER, feather: T.FEATHER, kernelSize: KernelSize.SMALL });
             effects.push(tilt);
         }
-        effects.push(toneMapping);
+        effects.push(toneMapping, grade);
         if (extras.halftone) {
             const D = R3D_POST_PROPOSALS.DOTS;
             effects.push(new HalftoneEffect(D.CELL_PX, D.ANGLE, D.STRENGTH, D.MAX_RADIUS, D.SOFT));
@@ -207,6 +221,14 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             tilt.offset = center;
             tilt.focusArea = half + R3D_POST_PROPOSALS.TILT.FEATHER;
             tilt.blurPass.blurMaterial.scale = blurScale;
+        },
+        setWaves(waves) {
+            shockwave.set(waves);
+        },
+        setLook(next, mist) {
+            look = { grade: next, mist };
+            grade.set(next);
+            atmosphere?.setMist(mist);
         },
         setPostExtras(next) {
             extras = { ...next };
@@ -266,6 +288,8 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             additiveOverlap?.dispose();
             composer.dispose();
             toneMapping.dispose();
+            shockwave.dispose();
+            grade.dispose();
             renderer.dispose();
             lossExt ??= gl.getExtension('WEBGL_lose_context');
             if (lossExt && !gl.isContextLost()) {
