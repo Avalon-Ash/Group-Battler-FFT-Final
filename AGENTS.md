@@ -1,5 +1,5 @@
 # AGENTS.md — TACTICAL.OS 實作代理合約
-> **System**: TACTICAL.OS is a designer-driven 5v5 hex tactical combat simulation built with Vite, React 19, TypeScript, and HTML5 Canvas 2.5D isometric rendering.
+> **System**: TACTICAL.OS is a designer-driven 5v5 hex tactical combat simulation built with Vite, React 19, TypeScript, and a real-time 3D renderer on three.js (isometric camera).
 > **Your role**: You are an implementation agent. You carry out the task prompt you were given (usually `docs/<NAME>_AGENT_PROMPT.md`). A main agent reviews your diff before anything reaches `main`. Follow this contract strictly. If your task prompt conflicts with this contract, stop and report the conflict instead of choosing.
 
 ---
@@ -32,9 +32,9 @@
 
 4. **Rendering technique is not restricted (ADR 0036, 2026-11-29)**:
    - Libraries, graphics API, 2D or 3D, real-time lighting, post-processing and shader effects are all allowed. What the project actually uses is decided by the architecture plan `docs/plans/render-arch.md` (ADR 0037: real-time 3D world on three.js with a WebGL2 baseline, built in `engine/render3d/`), not by individual tasks.
-   - Two pipelines coexist permanently (ADR 0048, 0049). The 3D renderer is the default; the 2.5D renderer (Canvas 2D world plus the WebGL2 lighting pass in `engine/renderers/lighting/`, ADR 0029 to 0034) stays, selected by `?r3d=0`, the DISPLAY settings, or automatic fallback. They share simulation, UI and VFX, so a change to shared presentation must be verified on both. When a task edits the 2.5D renderer, its ADRs and `engine/renderers/RenderSpec.ts` still apply, and with the lighting pass off or WebGL2 unavailable the frame must equal the Canvas 2D path. They do not constrain the 3D renderer.
-   - Display options (renderer, lighting, camera and effect toggles) are defined only in `constants/displayOptions.ts` and read through `engine/settings/DisplayOptions.ts`; do not read `URLSearchParams` or `localStorage` for them elsewhere. Measurement and e2e tools open pages through `tools/ui-e2e/lib/renderer-pin.mjs`, which pins 2.5D unless the URL names a renderer.
-   - In the new renderer, import three.js only under `engine/render3d/` and build tools, and never upload a 2D canvas (or an `ImageBitmap` made from one) as a texture inside the render loop.
+   - There is one renderer (ADR 0066, 2026-12-23): `engine/render3d/`. `engine/renderers/` is not an older renderer: it holds the per-frame data preparation, the painters for effects, ground marks and HUD that the painter bridge replays into the 3D scene, and `RenderSpec.ts`. When WebGL2 is missing or the renderer cannot start, the page shows a failure screen and no battle starts.
+   - Display options (lighting, camera and effect toggles) are defined only in `constants/displayOptions.ts` and read through `engine/settings/DisplayOptions.ts`; do not read `URLSearchParams` or `localStorage` for them elsewhere.
+   - Import three.js only under `engine/render3d/` and build tools, and never upload a 2D canvas (or an `ImageBitmap` made from one) as a texture inside the render loop.
 
 5. **Mutation gate**:
    - Combat and status changes go through their System pipelines.
@@ -59,7 +59,7 @@
 | :--- | :--- |
 | **Every task** | `types.ts`, the relevant `constants/*.ts` file, your task prompt |
 | **Renderers / VFX** | `engine/renderers/RenderSpec.ts`, `data/vfx/materialConfig.ts`, `VFX_PARAM` in `constants/vfx.ts` |
-| **Unit appearance** | `engine/renderers/RenderSpec.ts`, `data/units/factionSkin.ts`, `data/units/appearance/sprite.ts`, `bodyTypes.ts`, `selectSpriteFrame.ts`, `engine/renderers/units/factions/SpriteUnitRenderer.ts` |
+| **Unit appearance** | `engine/renderers/RenderSpec.ts`, `data/units/factionSkin.ts`, `data/units/appearance/unitModels.ts`, `bodyTypes.ts`, `selectSpriteFrame.ts`, `engine/render3d/scene/units/UnitLayer.ts` |
 | **Anything that positions, lifts or sorts a visual** (terrain, units, pedestals, cores, VFX, projectiles, HUD over units) | `engine/renderers/RenderSpec.ts` (layer order, sortBias, coordinate protocol), `engine/math/VisualMath.ts`, and the box header of every file you edit |
 | **AI** (state topology: one small tree per mode) | `data/ai_profiles.ts` (`AI_MODE_GRAPH`), `engine/ai/ModeMachine.ts`, `engine/ai/BTRegistry.ts`, `engine/behaviorTree.ts`, `engine/systems/ai.ts` |
 | **Combat / skills / CC** | `engine/systems/combat/`, `data/skills/`, `skillDatabase.ts` |
@@ -111,7 +111,7 @@
 ## 5. Git and Test Discipline
 
 - Commit only on the branch named in your task prompt. **Never merge into `main`, never `git push`, never rebase or force anything.**
-- **Never re-record test baselines** (`perf:fidelity:record`, `E2E_UPDATE_STYLE=1`, any `*baseline*` file) **and never loosen a threshold**, unless your task prompt explicitly says so for that baseline. When you are allowed to, first save an old/new/diff image, confirm only the expected elements changed, and list in the commit message what changed and which baselines stayed at 0 diff.
+- **Never re-record test baselines** (`r3d:fidelity:record`, `E2E_UPDATE_STYLE=1`, any `*baseline*` file) **and never loosen a threshold**, unless your task prompt explicitly says so for that baseline. When you are allowed to, first save an old/new/diff image, confirm only the expected elements changed, and list in the commit message what changed and which baselines stayed at 0 diff.
 - Keep each file's existing line endings (most source files are CRLF) and encoding (UTF-8).
 - If a check fails and the cause is outside your task, stop and report it. Do not "fix" unrelated code to make it pass.
 - 不得刪工作資料夾，包括工作樹、clone 和暫存資料夾。內容回到 `main` 後，由派工的主代理確認並清理。
@@ -160,7 +160,7 @@ For VFX part changes, preview with `node tools/vfx/fx-shot.mjs` (single-effect s
 | `npm test` | Unit tests (`tests/`) |
 | `npm run build` | Production bundle into `dist/` |
 | `npm run e2e:ui` | Headless UI tests (`tools/ui-e2e/`) |
-| `npm run perf:guard` | Render fidelity + performance regression check |
+| `npm run perf:guard` | Pixel comparison against the committed 3D baseline (`r3d:fidelity`); only valid on the graphics card that recorded it |
 
 ### Long commands: detach, then wait in short chunks (`tools/agent/run.mjs`)
 
@@ -177,7 +177,7 @@ Your IDE turns any tool call that runs longer than a few seconds into a backgrou
   `--wait` prints one first line: `STATE=RUNNING` → **call `--wait <name>` again right away, in the same turn**; `STATE=DONE EXIT=<code>` → read the tail it prints (full log in `tools/ui-e2e/out/agent-logs/<name>.log`) and continue; `STATE=TIMEOUT` → rerun once; `STATE=LOST` → the background process never started or died: run that command once in the foreground instead (`node tools/agent/run.mjs <name> <timeoutSec> -- <command...>`). On Windows `--detach` launches through WMI so the IDE terminal's job object cannot kill it (2026-10-21: a plain detached spawn was killed instantly and the agent polled `--wait` 30 times).
 - Short commands (lint, a single small test file) may run directly; if one ever comes back as "running in the background", switch to `--wait` for it instead of waiting.
 - **Never end your turn while a command you started is running. Never send a message like "waiting for it to complete" or "I will report when it finishes"** — that hands the turn back and nothing wakes you up. Keep calling `--wait` until it says DONE, then move on.
-- **Timeouts** (upper bounds, not estimates): lint 120, test 300, build 180, `perf:fidelity` 600, `perf:guard` 900, `e2e:ui` 600, `runtime-smoke` 180, `br-soak` 900, `balance:sim` 1000 battles 1200, screenshot/sheet tools 900. On timeout the wrapper kills only that command's own process tree (exit 124).
+- **Timeouts** (upper bounds, not estimates): lint 120, test 300, build 180, `perf:guard` 600, `e2e:ui` 600, `runtime-smoke` 180, `br-soak` 900, `balance:sim` 1000 battles 1200, screenshot/sheet tools 900. On timeout the wrapper kills only that command's own process tree (exit 124).
 - **The same step fails or times out twice** → write it in your report as "not completed: <name> (log path)" and move on to the next task. One stuck command must not stall the whole round.
 - `node tools/agent/run.mjs --check <name>` prints the state and the next step if you are unsure. Never start a second copy of a command that is still running (`--detach` refuses).
 
@@ -193,8 +193,8 @@ Your IDE turns any tool call that runs longer than a few seconds into a backgrou
 │   ├── systems/         # Simulation systems (combat, movement, status, zone, ai, ui, audio...)
 │   ├── presentation/    # VFX, event visuals, unit submission, HUD, animation, camera/director
 │   ├── ai/              # Behavior tree registry, targeting, pathfinding
-│   ├── renderers/       # 2.5D pipeline: Canvas 2D world, painters, WebGL2 lighting pass
-│   ├── render3d/        # 3D pipeline (three.js): backend, scene, lighting, painter bridge, loading
+│   ├── renderers/       # Per-frame data, effect/HUD painters and the painter bridge the 3D renderer replays; RenderSpec
+│   ├── render3d/        # The renderer (three.js): backend, scene, lighting, painter bridge, loading
 │   ├── settings/        # Display options parsing and persistence
 │   ├── graphics/        # Procedural materials (materials/NoiseLib, MaterialPainter), factories
 │   ├── math/            # Coordinate transforms, pointer projection

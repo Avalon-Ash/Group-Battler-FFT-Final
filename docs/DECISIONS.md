@@ -7,19 +7,12 @@
 - 題材奇幻（FFT-like）、保持六角格、固定等距視角（相機正交仰角 30°＝`ISO_SCALE_Y 0.5`、四向原生渲染）。
 - 陣營色：BLUE＝皇家藍、RED＝深紅＋暗護甲。已知弱點：兩陣營辨識度偏弱（待辦池）。
 - HD 為主線，SD 像素原型已移除（tag `pixel-proto-ckpt`）。
-- 2.5D 世界用 Canvas 2D，打光與後製另走 WebGL2。關閉打光或拿不到 WebGL2 時走 Canvas 2D。詳見 [0029](adr/0029-webgl-lighting-pass-over-canvas2d.md)。
-- 打光通道所有裝置預設開、載入後不因效能關閉（跑不動時降解析度；context 還原後繼續打光）；只改 0029 的預設與自動關閉那一條（2026-11-28，使用者實機回饋），詳見 [0030](adr/0030-lighting-always-on.md)。
-- 打光開啟時柔邊加法的 `glow` 零件改登記成點光、只畫縮小核心（定義只在 `PartSpec.partLight`、決定只在 `drawPart`；打光關閉照舊貼圖）；修訂 0029「特效一律走預烘焙零件」在打光開啟時的做法（2026-11-28，使用者：新製程和舊 ADR 衝突時主代理直接決定），詳見 [0031](adr/0031-part-glow-as-light.md)。
-- 打光的幾何遮罩（單位剪影、障礙物）由 WebGL 用 instanced quad 直接畫，貼圖與變換經 `SpriteCapture` 從同一個 painter 取得，不保留 Canvas 2D 舊路徑；部分修訂 0029「世界由 Canvas 2D 畫、另加全螢幕通道」那一條（2026-11-28，使用者：現代化、舊管線可以拔掉），詳見 [0032](adr/0032-gpu-geometry-mask.md)。
-- 打光的合成對特效像素的亮部改用保色相的色調映射（特效權重經 HDR 貼圖的 alpha 傳到合成，權重 0 的像素照舊）；部分修訂 0029「色調映射」那一條（2026-11-29，打光下特效被壓成奶白），詳見 [0033](adr/0033-effect-hue-preserving-tonemap.md)。
 - 世界改由 WebGL 繪製（換架構的方向），解除渲染函式庫與 WebGL 範圍的禁令（2026-11-29，使用者），詳見 [0035](adr/0035-webgl-world-renderer-direction.md)。
-- 渲染技術的使用限制全面取消：函式庫、圖形 API、即時光照、後製都由開案書決定；舊管線的 ADR 只約束還沒刪的舊渲染器（2026-11-29，使用者；12-09 起雙管線並存，舊管線 ADR 永久約束 2.5D，見 0048），詳見 [0036](adr/0036-rendering-technique-limits-lifted.md)。
+- **只有 3D 一條渲染路徑**：2.5D 整條拔掉；3D 開不起來時先自動重載一次，再失敗就顯示原因（2026-12-23，使用者），詳見 [0066](adr/0066-drop-the-25d-renderer.md)。
+- 渲染技術的使用限制全面取消：函式庫、圖形 API、即時光照、後製都由開案書決定（2026-11-29，使用者），詳見 [0036](adr/0036-rendering-technique-limits-lifted.md)。
 - （使用者 2026-11-29 核准；同日指示全部搬完再量測與最佳化，中途不設實機關卡）世界改為全 3D 即時渲染：three.js、WebGL2 基線、KayKit 原模型與動作、新渲染器平行新建後取代 Canvas 2D 世界，詳見 [0037](adr/0037-realtime-3d-world-renderer.md)。
-- 2.5D 與 3D 雙管線並存（修訂 0037 的刪除舊管線、0036 第 2 條）：不刪 Canvas 2D 世界，0001、0011、0029～0034 持續約束 2.5D；素材與色表一份正本，新外觀先做 3D 再對齊 2.5D（2026-12-09，使用者），詳見 [0048](adr/0048-dual-pipeline-coexistence.md)。
-- 預設 3D、畫面選項正本表（網址 > 已存 > 預設，唯一解析處 `engine/settings/DisplayOptions.ts`）、3D 預設低環境光、3D 不可用時自動退回 2.5D（只記在分頁）、量測工具釘 `r3d=0`（2026-12-09，使用者），詳見 [0049](adr/0049-default-3d-and-display-options.md)。之後使用者同日把特效保色相 `fxTone`（面板 FX COLOR）改成預設開，`?fxtone=0` 關。
+- 預設 3D、畫面選項正本表（網址 > 已存 > 預設，唯一解析處 `engine/settings/DisplayOptions.ts`）、3D 預設低環境光（2026-12-09，使用者；退回 2.5D 與工具釘選兩條由 0066 取消），詳見 [0049](adr/0049-default-3d-and-display-options.md)。之後使用者同日把特效保色相 `fxTone`（面板 FX COLOR）改成預設開，`?fxtone=0` 關。
 - last-mile 提案 P1 整幀保色相（`hueCurve`，蓋過 fxTone）、P2 鏡頭拉近、P5 移軸、P6 飄落、P7 網點預設開；量測工具取樣時用 `R3D_EXTRAS_OFF` 關掉加料（2026-12-09，使用者），取代 0049「其餘提案關」，詳見 [0050](adr/0050-last-mile-proposals-default-on.md)。
-- 3D 外觀定調期間 2.5D 對齊色表改手動重取（2026-12-10，使用者；已由 0064 取代）：[0051](adr/0051-biome-palette-manual-refresh-while-tuning.md)
-- 2.5D 對齊色表固定在上線那一版，不再跟 3D 群系表同步（使用者 2026-12-22）：[0064](adr/0064-25d-palette-frozen.md)
 - `r3d:bench-gate` 以每幀判（FPS 紅線與新舊比值），繪製次數中位只印警示（修訂 render-arch §5 過關表，2026-12-10，使用者），詳見 [0052](adr/0052-bench-gate-judges-frame-time.md)。
 - 3D 地形手繪貼圖入口 `TerrainTextures.ts`，比照 BridgeTextures 的載入窗與釋放規則（修訂 0039 的唯一例外，2026-12-10，使用者），詳見 [0053](adr/0053-terrain-texture-entry.md)。
 - `r3d:bench-gate` 的新舊比改成分支對 `main` 交替量（`npm run r3d:bench-ab -- --base=<main 工作樹>`，各 ≥ 3 趟；分支中位數低於門檻而且低於 `main` 最小值才紅；門檻 ≥ 1 不動，2026-12-10，上層主席），詳見 [0054](adr/0054-bench-gate-ab-against-main.md)。
@@ -33,7 +26,6 @@
 - 3D 地形有斜坡（只是外觀）、障礙物連成片、樹與地被由 TreeGen 烘焙；岩地格與碎石墩取消（使用者 2026-12-22，修訂 0045 接地的前兩件）：[ADR 0063](adr/0063-slopes-linked-scenery-and-treegen-plants.md)
 - 3D 單位由設定稿轉成模型，骨架與動作不變；一個材質用貼圖 alpha 與頂點色分出金屬、發光、皮革、頭髮、布（使用者 2026-12-22）：[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)
 - 3D 紅色預警格保留偏粉的底色 `#ff6a58`（`constants/render3d.ts`；為了紅格對崖面亮度差 ≥ 15 從 `#ff2a1f` 提亮而來），熔岩上看起來偏粉也不調回偏紅（2026-12-10，使用者，上層主席轉述）。
-- 2.5D 對齊 3D 的外觀（DISPLAY `3D LOOK`，`align25`）預設開，2.5D 保真基準照這版重錄；開關保留，舊外觀之後要不要刪另議（2026-12-09，使用者）。2026-12-10 使用者定：舊外觀開關永久保留，不刪。色表沒有用新的 3D 預設重取：障礙物色取樣有系統偏移（森林 119→66／72，關色調曲線也一樣，原因未查，不是這輪的改動造成），地面差 1～9，保留使用者看過的那版。
 - 新渲染器的三類接法：地塊與單位在 3D 裡新寫；特效、格線標示、詠唱法陣等現有 painter 經「畫家橋」記錄後畫成有深度的 GL 四邊形；HUD 留在疊在上面的 2D 畫布。全部搬完再量，一定要上實機的只有兩個量測點（2026-11-30，使用者接受風險），詳見 [0038](adr/0038-painter-bridge-and-layer-split.md)。
 - 畫家橋的細節（修訂 0038 的後果段）：記錄器留在 Canvas 2D 那一側、輸出型別化的四邊形紀錄；貼地或直立用明確標記（`drawPart` 加 `ground`）；貼地鋪設逐成員逐格畫、不上傳離屏畫布；來源圖只在宣告的載入窗上傳；`screen` 用 screen 型係數（2026-11-30，量了五場：記不下來的繪製 0 類、零件圖一場 33～60 MB），詳見 [0039](adr/0039-painter-bridge-records-planes-and-sources.md)。
 - 畫家橋的合批、圖集與記錄端（修訂 0039 的來源圖快取、鋪設各格成段、貼圖預算）：切段只看混合、寫不寫深度與貼圖物件，裁切改成每筆四邊形的資料；來源圖進固定頁數的圖集、鍵是零件鍵、戰鬥中不淘汰不重傳、放不下的計數；危害區這類逐格重複的來源只記一次再複製；橋用自己的輕量記錄畫布，記錄規則和打光通道共用一份；固定回放進每一步的閘門（2026-11-30，量到最重回放一幀約 2,500 次繪製、貼圖記帳 240～256 MB、提交佔一幀 40%、記錄 22%），詳見 [0040](adr/0040-painter-bridge-batching-atlas-and-recording.md)。
@@ -45,11 +37,11 @@
 - 島緣佈景：每張圖一個主地標，放在島後緣一側的島外、不占格，開局記一次位置、縮圈不動；用障礙物同一批模型拼、由 `ObstacleLayer.setExtras` 畫；流體只在格外；`?setdress=0` 關（2026-12-07），詳見 [0046](adr/0046-set-dress-outside-the-island.md)。
 - 島緣佈景第二版：主地標之外圍一圈大小不一的浮島；直立畫面的主地標放島後方（下方是標題和按鈕）；流沙瀑用同一批模型的沙條、不加著色器（2026-12-08，使用者指示），取代 0046 的副地標上限與單側擺位，詳見 [0047](adr/0047-set-dress-ring-and-portrait.md)。
 - 島緣佈景套到森林、冰原、熔岩、虛空（2026-12-08，沙漠第二版使用者通過後）：主體用各地形自己的障礙物模型，落瀑只換顏色（冰瀑不流動）；`r3d:xray-check` 固定帶 `setdress=0`。
-- [0034 遮罩串流](adr/0034-mask-stream-in-draw-order.md) 已從舊版 `main` 回退。3D 線（12-09 已併入 main）的畫家橋仍使用記錄器。見 [回退與整合紀錄](plans/render-arch/coordination-2026-12-01.md)。
 
 - 新渲染器以黃昏為方向。使用者看過壓暗對照，覺得夜景太暗。見 [外觀開案](plans/render-arch.md#21-美術方向)。
 - 手機縮小特效來源圖的畫質可接受。衝刺路徑用拖曳光提示。見 [外觀積壓評估](plans/render-arch/visual-backlog-review.md)。
 - 2026-11-29：舊版單位用左側方向主光，減少腳前光照在身上的亮度。補光降低偏冷，VOID 另有設定。使用者確認一般鏡頭可接受。暗底辨識仍待實機回饋。見 [WORKLOG](archive/WORKLOG.md) §2 EC。
+- 已隨 2.5D 結束、只供查舊案（0066 第 5 條）：打光通道 [0029](adr/0029-webgl-lighting-pass-over-canvas2d.md)、打光預設開 [0030](adr/0030-lighting-always-on.md)、光效零件改成光 [0031](adr/0031-part-glow-as-light.md)、幾何遮罩 [0032](adr/0032-gpu-geometry-mask.md)、特效亮部保色相 [0033](adr/0033-effect-hue-preserving-tonemap.md)、標示遮罩 [0034](adr/0034-mask-stream-in-draw-order.md)、雙管線並存（由 0066 取代） [0048](adr/0048-dual-pipeline-coexistence.md)、色表手動重取（由 0064 取代） [0051](adr/0051-biome-palette-manual-refresh-while-tuning.md)、色表固定 [0064](adr/0064-25d-palette-frozen.md)。
 
 ## 2. 素材策略與授權
 - 單位：AI 逐張生圖已放棄，改 KayKit 預渲染（Blender 可攜版在 `_asset_staging`）。AI 圖只用於地形材質與日後圖示。

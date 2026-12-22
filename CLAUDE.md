@@ -26,16 +26,16 @@
 <!-- shared:sfx 結束 -->
 - **戰鬥音不用 SFX Kit**：命中、揮空、弓、魔法、死亡、出場用 CC0 的 RPG／戰鬥音包（原始檔 `C:\Git\_asset_staging\audio_sfx\`，來源記在 `docs/ASSET_LEDGER.md` §1），Kit 只用在介面音（使用者 2026-12-18）。
 - **改到渲染或生命週期，一定要本機實跑驗證**（`render-verify` skill；最小是 `node tools/ui-e2e/runtime-smoke.mjs`）。lint／test／build 全綠曾經交出凍結的畫面，`docs/METHODOLOGY.md` §4 審查教訓有細節。
-- 改完跑 `npm run lint`、`npm test`、`npm run build`；動到渲染再加 `npm run perf:guard`。保真基準不得任意重錄、門檻不得放寬。
+- 改完跑 `npm run lint`、`npm test`、`npm run build`；動到渲染再加 `npm run perf:guard`（3D 畫面逐像素比對，只在錄製它的 4070 上有效）。保真基準不得任意重錄、門檻不得放寬。
 - **重錄保真基準要有證據**（`rebaseline-fidelity` skill；重錄後 hook 會提醒取證清單）：先產生新舊差異圖，確認只有預期元素變動，並在重錄的 commit 訊息寫明哪些元素變了、哪些基準 0 差異。合併衝突時不得「取一邊再重錄」——每次這樣做都會把偏離收編成新標準（2026-10 一週內重錄 9 次，座標錯位就是這樣累積的）。
-- **動到渲染／座標的工作同一時間只開一條**（子工作階段或分支）。並行拆工時，各條就地加的排序、高度規則沒人對照整套協議，這是 2026-10 錯位回歸的主因。不碰渲染的工作照常並行。離線素材製作（概念稿、Blender 建模與烘焙，不改 `engine/`、`data/vfx/` 也不改圖集載入）不算渲染工作，可以並行；接進圖集或渲染器的那一步才算。重量測（`perf:guard`、`perf:fidelity`、`perf:frames`）不得和 Blender 烘焙同時跑。
+- **動到渲染／座標的工作同一時間只開一條**（子工作階段或分支）。並行拆工時，各條就地加的排序、高度規則沒人對照整套協議，這是 2026-10 錯位回歸的主因。不碰渲染的工作照常並行。離線素材製作（概念稿、Blender 建模與烘焙，不改 `engine/`、`data/vfx/` 也不改圖集載入）不算渲染工作，可以並行；接進圖集或渲染器的那一步才算。重量測（`perf:guard`、`perf:frames`、`r3d:*` 的效能量測）不得和 Blender 烘焙同時跑。
 
 ## 架構不變式（摘要；完整版在 `AGENTS.md`）
 `AGENTS.md` 是寫給低階代理的嚴格合約，也是你審查 diff 時的檢查清單——審查或做跨系統修改前再讀它。自己動手時記住這些重點：
 - `Agent` 是純資料，邏輯放在 System；改別的系統擁有的狀態要呼叫擁有者開的 API，`engine.bus` 只做通知、模擬層不訂閱（ADR 0027）；UI 只經 `UICommand` 寫入引擎。
 - SSOT：型別在 `types.ts`，參數與顏色在 `constants/*.ts`（依領域分檔，`constants.ts` 只轉發）或 `data/**`，不寫魔術數字。
 - 修改 Facade 底下的子目錄實作，不改 Facade（`engine/renderer.ts`、`engine/game.ts` 等），除非刻意改公開介面。
-- 不用 `as any`；tick 和渲染迴圈裡不放 `console.log`；渲染技術的使用限制全面取消（ADR 0036）；雙管線並存（ADR 0048、0049；使用者 2026-12-09）：3D 即時渲染（`engine/render3d/`，ADR 0037、開案書 `docs/plans/render-arch.md`）是預設，2.5D Canvas（`engine/renderers/`）長期保留、`?r3d=0` 或 DISPLAY 設定切換，兩者共用模擬、UI、特效；舊管線的 ADR 持續約束 2.5D。畫面選項只定義在 `constants/displayOptions.ts`；量測與 e2e 工具經 `tools/ui-e2e/lib/renderer-pin.mjs` 預設釘在 2.5D。
+- 不用 `as any`；tick 和渲染迴圈裡不放 `console.log`；渲染技術的使用限制全面取消（ADR 0036）；只有 3D 一條渲染路徑（`engine/render3d/`，ADR 0037、0066；使用者 2026-12-23 拔掉 2.5D）。`engine/renderers/` 不是舊渲染器：裡面是每幀的資料準備、特效與血條的畫法、畫家橋、RenderSpec，3D 都在用。畫面選項只定義在 `constants/displayOptions.ts`。
 - 一個狀態欄位只能有一個擁有者（單一模組，或 `engine/core/AgentOwnership.ts` 列為 `domain` 的同一 tick 階段模組組）；depth sort 的鍵要包含繪製時才套用的位移。
 - **座標協議以 `engine/renderers/RenderSpec.ts` 為準**（層序、sortBias、三種 Y、腳下高度 `getUnitGroundHeight`、發射點 `getCoreAnchor`、受擊點 `getUnitAnchor`）。各檔的方框檔頭（職責／上游／[ARCH]）是它的局部說明。寫任何動到位置、高度、排序、發射點的任務說明時，**必須要求代理先讀 RenderSpec 與檔頭，並在同一個 commit 同步更新兩者**；審查時對照 RenderSpec。`tests/CoordinateProtocol.test.ts` 用只減不增的基準擋住偏離。
 
