@@ -18,7 +18,8 @@
 - 2.5D 與 3D 雙管線並存（修訂 0037 的刪除舊管線、0036 第 2 條）：不刪 Canvas 2D 世界，0001、0011、0029～0034 持續約束 2.5D；素材與色表一份正本，新外觀先做 3D 再對齊 2.5D（2026-12-09，使用者），詳見 [0048](adr/0048-dual-pipeline-coexistence.md)。
 - 預設 3D、畫面選項正本表（網址 > 已存 > 預設，唯一解析處 `engine/settings/DisplayOptions.ts`）、3D 預設低環境光、3D 不可用時自動退回 2.5D（只記在分頁）、量測工具釘 `r3d=0`（2026-12-09，使用者），詳見 [0049](adr/0049-default-3d-and-display-options.md)。之後使用者同日把特效保色相 `fxTone`（面板 FX COLOR）改成預設開，`?fxtone=0` 關。
 - last-mile 提案 P1 整幀保色相（`hueCurve`，蓋過 fxTone）、P2 鏡頭拉近、P5 移軸、P6 飄落、P7 網點預設開；量測工具取樣時用 `R3D_EXTRAS_OFF` 關掉加料（2026-12-09，使用者），取代 0049「其餘提案關」，詳見 [0050](adr/0050-last-mile-proposals-default-on.md)。
-- 3D 外觀定調期間 2.5D 對齊色表改手動重取（修訂 0048 的重取時機）：旗標 `BIOME_PALETTE_TUNING` 只在 `data/terrain/biomePaletteHash.ts`，定調完一次重取＋附證據板重錄（2026-12-10，使用者），詳見 [0051](adr/0051-biome-palette-manual-refresh-while-tuning.md)。
+- 3D 外觀定調期間 2.5D 對齊色表改手動重取（2026-12-10，使用者；已由 0064 取代）：[0051](adr/0051-biome-palette-manual-refresh-while-tuning.md)
+- 2.5D 對齊色表固定在上線那一版，不再跟 3D 群系表同步（使用者 2026-12-22）：[0064](adr/0064-25d-palette-frozen.md)
 - `r3d:bench-gate` 以每幀判（FPS 紅線與新舊比值），繪製次數中位只印警示（修訂 render-arch §5 過關表，2026-12-10，使用者），詳見 [0052](adr/0052-bench-gate-judges-frame-time.md)。
 - 3D 地形手繪貼圖入口 `TerrainTextures.ts`，比照 BridgeTextures 的載入窗與釋放規則（修訂 0039 的唯一例外，2026-12-10，使用者），詳見 [0053](adr/0053-terrain-texture-entry.md)。
 - `r3d:bench-gate` 的新舊比改成分支對 `main` 交替量（`npm run r3d:bench-ab -- --base=<main 工作樹>`，各 ≥ 3 趟；分支中位數低於門檻而且低於 `main` 最小值才紅；門檻 ≥ 1 不動，2026-12-10，上層主席），詳見 [0054](adr/0054-bench-gate-ab-against-main.md)。
