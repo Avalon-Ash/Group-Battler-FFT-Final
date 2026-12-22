@@ -5,7 +5,7 @@
 
 ## 背景
 
-合約寫「系統之間只透過 `engine.bus` 溝通、不直接呼叫別的系統」，但 ADR 0019 為了回放快轉把匯流排靜音（只放行 `UI_COMMAND`），並禁止模擬層監聽匯流排；ADR 0002 規定跨域修改要經擁有者匯出的寫入 API。程式實際上也是直接呼叫：行為樹與 `CCManager` 呼叫 `engine.combat.breakCast`，多個系統呼叫 `stopMovement`。2026-11-25 K1～K4 終審指出玩家指令的套用（取消前搖、停步、解除換路節流、寫入指令）寫在 `UICommandSystem` 的私有方法裡、直接呼叫戰鬥與移動系統：照合約字面是違規，照 ADR 0022 則是職責放錯（該檔只該驗證），而且之後 AI 要下同一種指令時沒有入口。研究與選項在 `docs/plans/play-order-decoupling.md`。
+合約寫「系統之間只透過 `engine.bus` 溝通、不直接呼叫別的系統」，但 ADR 0019 為了回放快轉把匯流排靜音（只放行 `UI_COMMAND`），並禁止模擬層監聽匯流排；ADR 0002 規定跨域修改要經擁有者匯出的寫入 API。程式實際上也是直接呼叫：行為樹與 `CCManager` 呼叫 `engine.combat.breakCast`，多個系統呼叫 `stopMovement`。2026-11-25 K1～K4 終審指出玩家指令的套用（取消前搖、停步、解除換路節流、寫入指令）寫在 `UICommandSystem` 的私有方法裡、直接呼叫戰鬥與移動系統：照合約字面是違規，照 ADR 0022 則是職責放錯（該檔只該驗證），而且之後 AI 要下同一種指令時沒有入口。研究與選項在 `docs/archive/plans/play-order-decoupling.md`。
 
 ## 決定
 
@@ -29,7 +29,7 @@
 
 ## 證據
 
-- `docs/plans/play-order-decoupling.md`
+- `docs/archive/plans/play-order-decoupling.md`
 - ADR 0002、0019、0021、0022、0026
 - `engine/systems/orders/OrderIntake.ts`、`engine/systems/ui/UICommandSystem.ts`、`engine/core/Orders.ts`
 - `engine/core/Replay.ts`、`tests/SimBusListeners.test.ts`、`tests/AgentOwnership.test.ts`

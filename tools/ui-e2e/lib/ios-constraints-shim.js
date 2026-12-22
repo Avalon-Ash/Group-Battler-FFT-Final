@@ -5,7 +5,7 @@
 // ║    1. 上傳偵測：貼圖上傳的來源是 2D 畫布（或由畫布產生的         ║
 // ║       ImageBitmap）就記一筆，連同位元組數；ALPHA／LUMINANCE      ║
 // ║       格式、開著 UNPACK_FLIP_Y 的上傳另外記（WebKit 會走 CPU     ║
-// ║       轉換，docs/plans/ios-webgl-research.md）。                 ║
+// ║       轉換，docs/archive/plans/ios-webgl-research.md）。                 ║
 // ║    2. 記憶體記帳：貼圖、renderbuffer、畫布各佔多少位元組，       ║
 // ║       記下目前值與最高值。                                       ║
 // ║    3. 能力裁剪：getExtension／getSupportedExtensions／           ║

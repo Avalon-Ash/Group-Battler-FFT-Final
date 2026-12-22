@@ -6,7 +6,7 @@
 ## 背景
 
 0029 接手自 0001 的一條是「特效一律走預烘焙零件」。打光通道常開（0030）之後，用得最多的仿光效零件（柔邊、加法的 `glow`）仍是一張蓋在畫面上的漸層貼圖：照不到地面與旁邊的單位，打光時還要再畫一次進特效遮罩。
-`npm run perf:lit-cost` 量到桌機上多 64 盞點光 +0.16 ms、多 64 張光暈貼圖 +0.72 ms（`docs/plans/lighting-cost.md` §5.1，WORKLOG §2 DT）。使用者 11-28 要的方向是「仿光效特效全面改光效通道」「現代化」。
+`npm run perf:lit-cost` 量到桌機上多 64 盞點光 +0.16 ms、多 64 張光暈貼圖 +0.72 ms（`docs/archive/plans/lighting-cost.md` §5.1，WORKLOG §2 DT）。使用者 11-28 要的方向是「仿光效特效全面改光效通道」「現代化」。
 使用者 2026-11-28 另定：「新製程需求和舊 ADR 衝突時主代理直接決定，舊的不應該成阻礙項」。本份依此直接採用，修訂 0029「特效一律走預烘焙零件」在打光開啟時的做法；0029 其他各條與打光關閉時的做法不變，所以不標取代。
 
 ## 決定
@@ -33,7 +33,7 @@
 
 ## 證據
 
-- `docs/plans/lighting-cost.md` §5.1、§9
+- `docs/archive/plans/lighting-cost.md` §5.1、§9
 - `docs/archive/WORKLOG.md` §2 DT、DU
 - `engine/renderers/vfxparts/PartSpec.ts`
 - `engine/renderers/vfxparts/VFXPartStore.ts`
@@ -42,5 +42,5 @@
 - `constants/lighting.ts`
 - `tests/PartLight.test.ts`
 - commit `ebbd545c`（機制）、`96d9a9c6`（對照板工具、初值）
-- `docs/plans/lighting-cost.md` §4.3
+- `docs/archive/plans/lighting-cost.md` §4.3
 - `docs/adr/0029-webgl-lighting-pass-over-canvas2d.md`

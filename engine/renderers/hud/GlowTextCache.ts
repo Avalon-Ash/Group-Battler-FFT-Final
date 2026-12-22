@@ -10,7 +10,7 @@
  *
  * 純衍生資源：不持遊戲狀態、容量上限保護。
  * 淘汰與 clear 時 releaseCanvas（寬高設 0）：呼叫端（TextPainter、HUDRenderer）都是取了當場畫、不留參照，
- * 所以被丟的那張之後不會再被畫（docs/plans/canvas-workset.md §6 P1）。
+ * 所以被丟的那張之後不會再被畫（docs/archive/plans/canvas-workset.md §6 P1）。
  */
 
 import { RENDER_HOTSPOT_CACHE } from '../../../constants';

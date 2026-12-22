@@ -5,7 +5,7 @@
 
 ## 背景
 
-0029 的打光通道在合成時對整張畫面做同一條逐通道 filmic 色調映射。打光常開（0030）之後，C 線重看技能特效（`docs/plans/vfx-relook.md` §2）：盲評兩位都偏好打光關的有 6 招，打光讓特效亮區變大 13～86%、命中時亮區的彩度掉（`rb_u1` 50.9 → 28.9），評審說「奶白平塗」；泛光、特效增益、分色、覆蓋率這些常數都調不回色相。
+0029 的打光通道在合成時對整張畫面做同一條逐通道 filmic 色調映射。打光常開（0030）之後，C 線重看技能特效（`docs/archive/plans/vfx-relook.md` §2）：盲評兩位都偏好打光關的有 6 招，打光讓特效亮區變大 13～86%、命中時亮區的彩度掉（`rb_u1` 50.9 → 28.9），評審說「奶白平塗」；泛光、特效增益、分色、覆蓋率這些常數都調不回色相。
 A 線量到原因在合成：特效像素的線性值（畫出來的顏色 × `EMISSIVE_GAIN` × 曝光，約 1.5 倍）逐通道過 filmic，飽和亮色的低通道被抬、高通道被壓，就變成奶白；著色那一步的降彩（`envChroma`）與部分覆蓋率只占小部分（WORKLOG §2 EB）。
 使用者 2026-11-28 授權「新製程需求和舊 ADR 衝突時主代理直接決定」。
 
@@ -32,7 +32,7 @@ A 線量到原因在合成：特效像素的線性值（畫出來的顏色 × `E
 
 ## 證據
 
-- `docs/plans/vfx-relook.md` §2.2、§2.4、§5 S5
+- `docs/archive/plans/vfx-relook.md` §2.2、§2.4、§5 S5
 - `docs/archive/WORKLOG.md` §2 EB
 - `engine/renderers/lighting/shaders.ts`
 - `engine/renderers/lighting/LightingPass.ts`

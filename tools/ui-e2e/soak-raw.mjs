@@ -1,4 +1,4 @@
-// 不經 Playwright 的長跑（npm run perf:soak-raw；docs/plans/soak-hang.md §4）：不經 Playwright、一般設定檔、展示模式 1×，跑到 20～30 分鐘，看 renderer 行程記憶體持平、被回收還是當掉。
+// 不經 Playwright 的長跑（npm run perf:soak-raw；docs/archive/plans/soak-hang.md §4）：不經 Playwright、一般設定檔、展示模式 1×，跑到 20～30 分鐘，看 renderer 行程記憶體持平、被回收還是當掉。
 // 中間讓一次 HEAVY：前景開一個空白分頁，遊戲分頁進背景（等於使用者切走分頁）；讀兩次 battleTime 確認模擬真的停了才放 HEAVY；
 // 停不下來就不放（照樣占著、記下來）。讓的期間照樣量記憶體（看進背景時會不會被回收）。
 // 用法：node tools/ui-e2e/soak-raw.mjs <HEAVY 檔> [每段分鐘=11] [讓出秒數=130] [HEAVY 那行的開頭=soak]

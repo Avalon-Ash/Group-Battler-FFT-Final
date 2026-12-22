@@ -6,7 +6,7 @@
 ## 背景
 
 0029 決定世界由 Canvas 2D 畫、上面加一個 WebGL2「全螢幕」打光通道；通道要的每像素類別（直立物離腳底的高度、是不是單位、橫向位置）由 `LightingPass.tag` 用 Canvas 2D 把單位剪影與障礙物再畫一次進半解析度的暫存畫布、蓋漸層章、整幀貼進幾何遮罩，再整張上傳成貼圖。
-`npm run perf:lit-cost` 量到打光的額外成本約 3.1 ms（RTX 4070、2560×1440），幾乎都花在這類 Canvas 2D 重畫與上傳；現有架構下畫面等價的小優化都在雜訊內（`docs/plans/lighting-cost.md` §4.2）。
+`npm run perf:lit-cost` 量到打光的額外成本約 3.1 ms（RTX 4070、2560×1440），幾乎都花在這類 Canvas 2D 重畫與上傳；現有架構下畫面等價的小優化都在雜訊內（`docs/archive/plans/lighting-cost.md` §4.2）。
 使用者 2026-11-28 要「現代化」、精靈由顯示卡畫，並授權主代理在新做法和舊 ADR 衝突時直接決定；同日：「舊的管線真的沒用了可以拔掉，不需要併行」。
 
 ## 決定
@@ -27,15 +27,15 @@
 
 ## 後果
 
-- 新舊同一幀的幾何遮罩逐像素比：內部 alpha 與 g 0 差、r／b 最多差 2（64 格漸層章的量化），差異只在直立物邊緣（`docs/plans/gpu-geo-mask.md` §6）。打光的最終畫面差超過 8 的像素（每張 69～635 個）在單位與障礙物邊緣；另有 1～4% 的像素差 1。打光的額外成本和舊路徑同一次量差 −0.25 ms，在雜訊內。
+- 新舊同一幀的幾何遮罩逐像素比：內部 alpha 與 g 0 差、r／b 最多差 2（64 格漸層章的量化），差異只在直立物邊緣（`docs/archive/plans/gpu-geo-mask.md` §6）。打光的最終畫面差超過 8 的像素（每張 69～635 個）在單位與障礙物邊緣；另有 1～4% 的像素差 1。打光的額外成本和舊路徑同一次量差 −0.25 ms，在雜訊內。
 - 顯示卡上多一份圖集的 alpha 貼圖（量測場景 13.5 MB）；第一次用到某張圖集的那一幀要上傳它。手機（WebKit）的 `gl.ALPHA` 上傳與 instanced 繪製沒有實測。
 - 特效遮罩與玩法標示遮罩（含直立物在上面挖洞）仍由 Canvas 2D 畫，是下一片。
 - 之後要接法線圖（單位真的受光面）時，只是同一個 instance 多取樣一張圖。
 
 ## 證據
 
-- `docs/plans/gpu-geo-mask.md`
-- `docs/plans/lighting-cost.md` §3、§4.2
+- `docs/archive/plans/gpu-geo-mask.md`
+- `docs/archive/plans/lighting-cost.md` §3、§4.2
 - `engine/renderers/SpriteCapture.ts`
 - `engine/renderers/lighting/GeoMaskGpu.ts`
 - `engine/renderers/lighting/shaders.ts`

@@ -12,7 +12,7 @@ import { HexLayout } from '../types';
 import { MATERIAL_CONFIG } from '../data/vfx/materialConfig';
 
 /**
- * 丟掉的離屏畫布要明確釋放（寬高設 0）：沒釋放的畫布點陣留在 GPU 行程直到 GC（docs/plans/canvas-workset.md §3.2、§6 P1）。
+ * 丟掉的離屏畫布要明確釋放（寬高設 0）：沒釋放的畫布點陣留在 GPU 行程直到 GC（docs/archive/plans/canvas-workset.md §3.2、§6 P1）。
  * 釋放後不能再被畫：drawImage 一張寬或高為 0 的畫布會丟 InvalidStateError，整幀中斷。
  */
 

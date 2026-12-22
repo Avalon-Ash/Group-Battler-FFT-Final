@@ -14,7 +14,7 @@
 - **AI**：狀態拓樸 `data/ai_profiles.ts`（`AI_MODE_GRAPH`）＋`engine/ai/ModeMachine.ts`，節點在 `engine/ai/BTRegistry.ts`。量測 `npm run balance:idle`（發呆、繞圈、職業勝率；連續發呆滿 1 秒會記下單位狀態）；雙陣營平衡 `npm run balance:sim`。設計與基準 `docs/AI_ROYALE_DESIGN.md`。
 - **對局與 PLAY**：流程 `engine/systems/match/`（`MatchFlowSystem`、`Deployment`）；回放 `engine/core/Replay.ts`（匯入匯出與版本、規則比對 `engine/presentation/ReplayIO.ts`，提示卡 `components/ui/ReplayNotice.tsx`）；玩家指令 `engine/core/Orders.ts`；PLAY 的選目標 `engine/systems/ui/castTargeting.ts`、點擊 `engine/systems/ui/tapIntent.ts`＋`hooks/pickAgentAt.ts`；畫面 `components/ui/play/`；投影 `engine/systems/ui/views/play.ts`。設計 `docs/plans/play-mode.md`、ADR 0025。
 - **棋座核心與發射點**：設計說明 `docs/PEDESTAL_CORE.md`（錨點規則以 `engine/renderers/RenderSpec.ts` 為準）。
-- **離屏畫布**：`engine/graphics/CanvasUtils.ts`（`createCanvas`；要丟掉的畫布用 `releaseCanvas` 寬高設 0 立刻還點陣，`isCanvasReleased` 判斷還能不能畫；地塊快取、光暈字、殘影都走它，`docs/plans/canvas-workset.md`）。
+- **離屏畫布**：`engine/graphics/CanvasUtils.ts`（`createCanvas`；要丟掉的畫布用 `releaseCanvas` 寬高設 0 立刻還點陣，`isCanvasReleased` 判斷還能不能畫；地塊快取、光暈字、殘影都走它，`docs/archive/plans/canvas-workset.md`）。
 - **dev server**：`npm run dev`（port 3000，`0.0.0.0`）。
 
 ## 2. 暫存區 `C:\Git\_asset_staging\`（repo 之外）

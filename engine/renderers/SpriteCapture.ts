@@ -7,7 +7,7 @@
 // ║  上游：SpriteUnitRenderer／PolymorphPainter 的剪影分支、    ║
 // ║        RenderDispatcher 的 OBSTACLE（本體與加法疊層）。     ║
 // ║        讀者：lighting/LightingPass（幾何遮罩由 GL 畫，      ║
-// ║        docs/plans/gpu-geo-mask.md）。                       ║
+// ║        docs/archive/plans/gpu-geo-mask.md）。                       ║
 // ║  [ARCH] 位置、旋轉、縮放、淡入淡出都不在這裡算：擷取時就是  ║
 // ║        painter 自己那一串 translate／scale／rotate 跑一次， ║
 // ║        數字只存在 painter 裡（RenderSpec §1 尾段）。         ║

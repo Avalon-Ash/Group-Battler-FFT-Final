@@ -14,7 +14,7 @@
  *   2. OFF 對 NOHAZ：FIRE_FRONT、FIRE_BEHIND 的「樹框」（樹腳往上 TREE_BOX_UP × 格距）內差異像素各 > MIN_OVERLAP_PX
  *      （火和樹在螢幕上真的重疊，交錯才有東西可驗）。
  *   3. 頁面沒有錯誤；兩張之間鏡頭沒動。
- * 輸出：docs/plans/render-arch/seams/hazard/（front_on.png、front_off.png、front_nohaz.png、behind_*.png、result.json）。
+ * 輸出：tools/ui-e2e/out/hazard/（front_on.png、front_off.png、front_nohaz.png、behind_*.png、result.json）。
  * 用法（先 npm run build）：npm run perf:heavy -- --what=r3d-seams -- node tools/ui-e2e/r3d-hazard-order.mjs [--out=<資料夾>]
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ import { R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argOut = process.argv.find((a) => a.startsWith('--out='));
-const out = argOut ? resolve(argOut.slice(6)) : resolve(here, '../../docs/plans/render-arch/seams/hazard');
+const out = argOut ? resolve(argOut.slice(6)) : resolve(here, 'out/hazard');
 mkdirSync(out, { recursive: true });
 
 const VIEWPORT = { width: 1600, height: 900 };

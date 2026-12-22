@@ -37,4 +37,4 @@
 - `engine/renderers/lighting/LightingPass.ts`
 - `constants/render.ts`
 - `docs/adr/0029-webgl-lighting-pass-over-canvas2d.md`
-- `docs/plans/lighting-pass.md` §7 F（原本為什麼要自動關）
+- `docs/archive/plans/lighting-pass.md` §7 F（原本為什麼要自動關）

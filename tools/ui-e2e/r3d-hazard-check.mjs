@@ -9,7 +9,7 @@
 // ║    npm run perf:heavy -- --what=r3d-seams -- node tools/ui-e2e/r3d-hazard-check.mjs ║
 // ║    選項：--sec=45（量測秒數）、--seed=2（回放組：0=u20、1=u40、2=u40ult）║
 // ║  反向驗證：在 HazardEmitter.part 把直出的不透明度暫時乘 0.5、重新   ║
-// ║    build，這個工具必須判紅（結果記在 docs/plans/render-arch/seams/hazard/）。║
+// ║    build，這個工具必須判紅（12-02 驗過）。                                    ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
 import { preview } from 'vite';

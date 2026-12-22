@@ -80,7 +80,7 @@ void main(){
 }`;
 
 /**
- * 幾何遮罩（GL 路徑，docs/plans/gpu-geo-mask.md）：一張精靈貼圖一個 instance。
+ * 幾何遮罩（GL 路徑，docs/archive/plans/gpu-geo-mask.md）：一張精靈貼圖一個 instance。
  * iM0、iM1.xy＝drawImage 當下的畫布變換 (a,b,c,d,e,f)（裝置像素）；iDst＝局部目的矩形；iUv＝來源矩形（貼圖已上下翻轉）；
  * iM1.z＝不透明度，iM1.w＝是不是單位；iStamp＝章的世界矩形 (x0, y0, 寬)，高＝uStampH。uK＝遮罩相對主畫布的解析度。
  * iOrder.x＝這張貼圖屬於本幀第幾個 op（繪製順序）→ 深度：之後才畫的地塊柱（OCCLUDER_VERT）把它擋掉。

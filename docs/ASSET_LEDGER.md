@@ -184,7 +184,7 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 | `assets/vfx/magic_01.png` | VFX_MAGIC | Particle Pack (1.1) | Kenney Vleugels (Kenney.nl) | https://kenney.nl/assets/particle-pack | CC0 1.0 | Optional (Kenney.nl) | 2026-10-14 |
 | `assets/vfx/star_01.png` | VFX_STAR | Particle Pack (1.1) | Kenney Vleugels (Kenney.nl) | https://kenney.nl/assets/particle-pack | CC0 1.0 | Optional (Kenney.nl) | 2026-10-14 |
 
-## 6. 3D Source Packs (Obstacle pre-render) — docs/VISUAL_ROADMAP.md §B
+## 6. 3D Source Packs (Obstacle pre-render) — docs/archive/VISUAL_ROADMAP.md §B
 
 Source models only. They live in `C:\Git\_asset_staging\assets3d\` (outside the repo) and are pre-rendered in Blender; only the rendered sprites will enter `public/assets/obstacles/` (each sprite gets its own row when added).
 

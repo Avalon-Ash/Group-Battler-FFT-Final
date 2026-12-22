@@ -9,7 +9,7 @@ import { TERRAIN_CACHE_KEY } from "../../../constants";
  *  - 依照 RENDER_CACHE.SCALE_STEPS 向上量化解析度，無字窗配置，純衍生快取不持遊戲狀態。
  *  - 內含 MATERIAL_CONFIG 逐欄數值簽章比對，即時調參時自動清空重建。
  *  - 丟掉的 sprite（clear、evictOtherScales、evictOtherThemes）一律 releaseCanvas（寬高設 0），
- *    不等 GC 才還 GPU 行程的點陣（docs/plans/canvas-workset.md §6 P1）。
+ *    不等 GC 才還 GPU 行程的點陣（docs/archive/plans/canvas-workset.md §6 P1）。
  *    快取外唯一還留著參照的是 TerrainRenderer.lastSpriteByTile（傳進來當 tileFallback）：get 不借用已釋放的那張。
  */
 

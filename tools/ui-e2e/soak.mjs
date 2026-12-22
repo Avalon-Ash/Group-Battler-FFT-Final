@@ -1,5 +1,5 @@
 // 長跑探針（npm run perf:soak）：同一頁連續換很多場，每換一場記一列資源數字；頁面當掉、停住、變慢或資源一直長，就以非零退出碼結束。
-// 來由：HANDOFF「瀏覽器探針換很多場（約 20～30 場）後頁面會當」，調查與數字在 docs/plans/soak-hang.md。
+// 來由：HANDOFF「瀏覽器探針換很多場（約 20～30 場）後頁面會當」，調查與數字在 docs/archive/plans/soak-hang.md。
 //
 // 換場方式（--mode）：
 //   showcase     展示模式自己一局接一局（產品首頁的路；探針只送 SET_TIME_SCALE 加速，走 UICommand）。
@@ -60,7 +60,7 @@ const PLAY_ROLE = 'WARRIOR';
 const EVAL_TIMEOUT_MS = 20000;
 /** HANG 之後探活性（1+1）等多久 */
 const LIVENESS_TIMEOUT_MS = 5000;
-/** 多久沒有開新的一場算停住：一場最長的模擬秒（STALL_SIM_S，取試跑量到最長一場的約 2 倍，docs/plans/soak-hang.md）換成真實秒，下限 STALL_MIN_S */
+/** 多久沒有開新的一場算停住：一場最長的模擬秒（STALL_SIM_S，取試跑量到最長一場的約 2 倍，docs/archive/plans/soak-hang.md）換成真實秒，下限 STALL_MIN_S */
 const STALL_SIM_S = 300;
 const STALL_MIN_S = 90;
 const STALL_WALL_S = Math.max(STALL_MIN_S, STALL_SIM_S / Math.max(1, SCALE));

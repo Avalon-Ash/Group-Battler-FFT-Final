@@ -64,5 +64,5 @@ Used to build and review the Lionheart / Ashen faction skins (`art-source/factio
 
 ## 5. Real-time export (2026-11, M0 of `docs/plans/render-arch.md`)
 
-`export_unit_glb.py` applies the same faction skins and exports one glb per variant for the real-time prototype (`proto3d/`). It reuses the skin modules above unchanged, bakes all materials into a single atlas so a unit has one material and one texture, and leaves toon shading and outlines to the runtime material. `role_cfg.py` holds the role table shared with `render_unit.py`. Commands, results and known gaps are in `docs/plans/render-arch/m0/STATUS.md` section 7.
+`export_unit_glb.py` applies the same faction skins and exports one glb per variant for the real-time prototype (`proto3d/`). It reuses the skin modules above unchanged, bakes all materials into a single atlas so a unit has one material and one texture, and leaves toon shading and outlines to the runtime material. `role_cfg.py` holds the role table shared with `render_unit.py`. Commands, results and known gaps are in `docs/archive/plans/render-arch/m0-status.md` section 7.
 

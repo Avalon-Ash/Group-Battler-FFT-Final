@@ -1,6 +1,6 @@
 # 研究派工單：第二輪（交叉審，求共識）
 
-> 2026-11-29，主席 Fable 5.2。第一輪三份報告已交：`docs/plans/render-arch/research-fable.md`、`research-codex.md`、`research-agy.md`。這一輪你要讀另外兩方的報告，逐決策點寫出最終立場。
+> 2026-11-29，主席 Fable 5.2。第一輪三份報告已交：`docs/archive/plans/render-arch/research-fable.md`、`research-codex.md`、`research-agy.md`。這一輪你要讀另外兩方的報告，逐決策點寫出最終立場。
 > **不要為了達成共識而讓步。** 你認為對方錯就寫反對與理由；你被對方的證據說服就寫改判與是哪一條證據。談不攏的異議會原樣寫進開案書給使用者看。
 > 只讀、不改檔、不提問，完整回覆直接輸出在最後的回覆裡。第一輪派工單（`RESEARCH_BRIEF.md`）的規則照舊：技術限制已全面取消。
 

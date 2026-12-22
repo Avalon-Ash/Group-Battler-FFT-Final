@@ -1,7 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║ align25 — 2.5D 對齊 3D 的校正參數（階段 4，只有對齊執行  ║
 // ║   模組 engine/renderers/grid/alignRuntime 讀，旗標開才載入，║
-// ║   不進 2.5D 入口）。開案書 docs/plans/stage4-25d-align.md。 ║
+// ║   不進 2.5D 入口）。開案書 docs/archive/plans/stage4-25d-align.md。 ║
 // ║ 上游：3D 畫面色表 data/terrain/biomePalette。             ║
 // ║ [ARCH] 放 2.5D 的打光校正與頂面岩殼參數，顏色由色表推導。  ║
 // ║   有列在 LIT 的地形才算校過，其他地形旗標開也照舊。        ║

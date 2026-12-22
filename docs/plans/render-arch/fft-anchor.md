@@ -2,7 +2,7 @@
 
 > 2026-12-06，主席 Fable 5.2。使用者 12-06：「效能還行，視覺細節不足；先查 FFT 視覺情報當色指定與美術風格定錨，場景細節也要跟進。」
 > 這是 [交接](../../HANDOFF.md) 說的最後一輪。美術輪照全域 `art-benchmark`：先定標、交圖並排、盲評取低分。
-> 取代 [look.md](look.md) §2 的色調定標（Cinderwatch 只保留「光與遮蔽怎麼做」）；look.md 的機制與既有檢查照舊。
+> 取代 [look.md](../../archive/plans/render-arch/look.md) §2 的色調定標（Cinderwatch 只保留「光與遮蔽怎麼做」）；look.md 的機制與既有檢查照舊。
 
 ## 1. 證據與來源
 

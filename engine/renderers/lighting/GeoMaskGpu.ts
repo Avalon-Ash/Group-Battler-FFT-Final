@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  GeoMaskGpu — 幾何遮罩由 GL 畫（docs/plans/gpu-geo-mask.md）║
+// ║  GeoMaskGpu — 幾何遮罩由 GL 畫（docs/archive/plans/gpu-geo-mask.md）║
 // ║  職責：直立物（單位剪影、障礙物）每張精靈貼圖一個 instance，║
 // ║        一趟 instanced 繪製畫進一張 RGBA8 貼圖（遮罩解析度，  ║
 // ║        LIGHTING.MASK_SCALE），著色器照漸層章的定義算 r、g、b ║

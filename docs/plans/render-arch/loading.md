@@ -1,5 +1,6 @@
 # 開案書：新渲染器的載入流程（2026-12-02，顧問設計、主席整理；使用者 12-02 同意）
 
+> 本檔提到的 `benchmark/`、`m0/`、`diag/`、`look/` 圖檔與紀錄已從現行版本移除；要看原件用 `git show 3a53503f:<路徑>`。
 > 起因：新渲染器在 iPhone 上閃退（`diag/post-iphone.md`、`diag/soak-iphone.md`）。使用者 12-02：「這樣看起來很單純是沒做 loading 流程，補上會不會好一點？現在是一次塞爆。理論上應該是依序或安全的可以併發一起。」顧問、Codex（`diag/crash-rootcause-codex.md`）、Neon（`diag/crash-rootcause-neon.md`）與主席都同意：第一次確認的閃退發生在今晚的功能加進去之前，問題是記憶體餘裕，不是哪個 commit 壞掉。
 > 使用者另交代：不再用量測去洗真正該做的工作；修好之前不請使用者跑手機。
 

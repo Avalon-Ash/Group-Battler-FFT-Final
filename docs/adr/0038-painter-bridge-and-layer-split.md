@@ -5,7 +5,7 @@
 
 ## 背景
 
-0037 決定世界改為全 3D 即時渲染，並在新渲染器平行新建後取代舊的。現有畫面的內容除了地塊與單位，還有約 150 招資料驅動的特效、格線標示、危害區、詠唱法陣、狀態零件、HUD，全部是 Canvas 2D 的繪製程式（盤點在 `docs/plans/gpu-sprites-survey.md`）。逐項重寫的量很大，而且每一項重寫都可能改掉已經定案的外觀。
+0037 決定世界改為全 3D 即時渲染，並在新渲染器平行新建後取代舊的。現有畫面的內容除了地塊與單位，還有約 150 招資料驅動的特效、格線標示、危害區、詠唱法陣、狀態零件、HUD，全部是 Canvas 2D 的繪製程式（盤點在 `docs/archive/plans/gpu-sprites-survey.md`）。逐項重寫的量很大，而且每一項重寫都可能改掉已經定案的外觀。
 打光通道已經有一套機制（0034）：讓 painter 在記錄用的畫布上照原樣跑，記下每一次貼圖的來源、變換、不透明度與混合，改由 GL 依序畫。
 使用者 2026-11-29：「地形特效網格效果詠唱效果等等等等全部都還原後再量，之前也是每一步量結果還是翻掉。不如一次作完再優化」；2026-11-30：「我接受你說的風險，所以你定義一定要量的那一步就設計要量的流程」「模擬 iOS 的方式應該都有，不可能每一次都要我手機直接跑」。
 
@@ -40,6 +40,6 @@
 - `docs/plans/render-arch.md` §5.1
 - `docs/plans/render-arch/ARCHITECTURE.md`
 - `docs/plans/render-arch/MEASUREMENT.md`
-- `docs/plans/render-arch/m0/STATUS.md`
+- `docs/archive/plans/render-arch/m0-status.md`
 - `docs/adr/0034-mask-stream-in-draw-order.md`
 - `docs/adr/0037-realtime-3d-world-renderer.md`

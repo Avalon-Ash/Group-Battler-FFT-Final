@@ -1,5 +1,5 @@
 // 單位合批（engine/render3d/scene/units/UnitBatches，ADR 0043）：哪些單位進合批、骨頭資料寫對、容量長大、著色器取代對得上現在這版 three。
-// 畫出來和逐隻畫一不一樣是實跑比的（docs/plans/render-arch/diag/unit-batch-compare.md）。
+// 畫出來和逐隻畫一不一樣是實跑比的（docs/archive/plans/render-arch/unit-batch-compare.md）。
 import { describe, it, expect } from 'vitest';
 import {
     Bone, BoxGeometry, BufferAttribute, Color, Group, InstancedBufferGeometry, Mesh, MeshToonMaterial, ShaderLib, Skeleton, SkinnedMesh,

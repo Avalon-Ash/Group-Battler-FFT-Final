@@ -7,7 +7,7 @@
 
 ADR 0029 讓世界繼續由 Canvas 2D 畫，打光是疊在上面的 WebGL2 後製；`CLAUDE.md`、`AGENTS.md` 另外禁止引入 Three／Pixi 等渲染函式庫，WebGL 只准用在 `engine/renderers/lighting/`。
 2026-11-29 使用者用 iPhone 14 Pro 實測：打光開時展示模式 FPS 0.6、單幀最長 9.3 秒、換兩次場景 Safari 就「重複發生問題」（分頁被殺）；打光關不崩、約 16.5 FPS。中午以前同一支手機看還好，問題在下午遮罩串流（ADR 0034 的 S0、S2、S3）上線後出現。
-網路查證（`docs/plans/ios-webgl-research.md`）：在 WebKit，2D 畫布在 GPU 行程、WebGL 在 WebContent 行程，`texImage2D` 從 2D 畫布上傳要把整張複製回 CPU；目的格式是 `ALPHA` 或開了 `UNPACK_FLIP_Y_WEBGL` 時再走 CPU 逐像素轉換；每幀整張上傳世界畫布也付同樣的代價。也就是說，「Canvas 2D 畫、WebGL 讀」這個架構在 Safari 上每一步都要付讀回的錢，桌機 Chrome 量不出來。
+網路查證（`docs/archive/plans/ios-webgl-research.md`）：在 WebKit，2D 畫布在 GPU 行程、WebGL 在 WebContent 行程，`texImage2D` 從 2D 畫布上傳要把整張複製回 CPU；目的格式是 `ALPHA` 或開了 `UNPACK_FLIP_Y_WEBGL` 時再走 CPU 逐像素轉換；每幀整張上傳世界畫布也付同樣的代價。也就是說，「Canvas 2D 畫、WebGL 讀」這個架構在 Safari 上每一步都要付讀回的錢，桌機 Chrome 量不出來。
 使用者 2026-11-29：「現在很多 AI 直接渲染 3D 無材質的都順得很，我們慢應該是原來架構上設計不合適，該換就換，因為現狀修起來不見得比較省。」「合約不應該阻擋換架構，註解掉這些阻擋項。」
 
 ## 決定
@@ -21,7 +21,7 @@ ADR 0029 讓世界繼續由 Canvas 2D 畫，打光是疊在上面的 WebGL2 後�
 
 - `CLAUDE.md`、`AGENTS.md` 的對應禁令改成指向本 ADR。
 - 新架構完成前，線上版在 iPhone 上仍會卡頓與崩潰（使用者知情）。
-- 開案書要逐項回答 `docs/plans/canvas-workset.md` 的畫布清單：每一類的像素怎麼不經 2D 畫布到達顯示卡（地塊快取、鋪設、零件庫、換色圖集、指示圖示）。
+- 開案書要逐項回答 `docs/archive/plans/canvas-workset.md` 的畫布清單：每一類的像素怎麼不經 2D 畫布到達顯示卡（地塊快取、鋪設、零件庫、換色圖集、指示圖示）。
 - 重寫前先做一頁 iPhone 實機試作（圖集從檔案直接上傳、20 個單位加地塊加打光著色器、顯示 FPS），桌機數字不能當依據。
 
 ## 放棄的做法
@@ -33,5 +33,5 @@ ADR 0029 讓世界繼續由 Canvas 2D 畫，打光是疊在上面的 WebGL2 後�
 ## 證據
 
 - iPhone 實測數字：`docs/HANDOFF.md` §2 第 0 點（使用者 11-29 19:27～19:48 的 `?perf` 截圖）。
-- 網路查證與出處：`docs/plans/ios-webgl-research.md`。
+- 網路查證與出處：`docs/archive/plans/ios-webgl-research.md`。
 - 被取代：ADR 0029「世界仍由 Canvas 2D 畫」。

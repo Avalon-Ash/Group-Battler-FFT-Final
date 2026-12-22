@@ -7,7 +7,7 @@
 ## 背景
 
 0032 把幾何遮罩（直立物）搬到 GL；特效遮罩與玩法標示遮罩仍是兩張 Canvas 2D 畫布：`LightingPass.tag` 把特效、投射物、危害、光環、貼地鋪設與射程、預警格照原樣再畫一次進去，直立物在上面 `destination-out` 挖洞，每幀整張上傳。
-C 線量到打光的額外成本（`full − direct`）約 3 ms，其中兩張 Canvas 2D 遮罩的內容合計 2.1～2.5 ms，最大的一塊是貼地鋪設畫進特效遮罩（0.8～1.8 ms）；光暈多的奧義放出時，特效類重畫進特效遮罩一個視窗 2.0～2.5 ms（`docs/plans/gpu-vfx-mask.md` §2～§4）。
+C 線量到打光的額外成本（`full − direct`）約 3 ms，其中兩張 Canvas 2D 遮罩的內容合計 2.1～2.5 ms，最大的一塊是貼地鋪設畫進特效遮罩（0.8～1.8 ms）；光暈多的奧義放出時，特效類重畫進特效遮罩一個視窗 2.0～2.5 ms（`docs/archive/plans/gpu-vfx-mask.md` §2～§4）。
 著色器只讀這兩張遮罩的 alpha（`shaders.ts` `shadeFrag`），所以它們可以變成一張 GL 貼圖的兩個通道。使用者 2026-11-28 要「現代化」，並授權主代理在新做法和舊 ADR 衝突時直接決定、舊管線沒用了直接拔掉。
 
 ## 決定
@@ -31,7 +31,7 @@ C 線量到打光的額外成本（`full − direct`）約 3 ms，其中兩張 C
 
 ## 後果
 
-- S0：每個直立物每幀在記錄畫布上多跑一次 painter，串流多一趟 GL 繪製（清空加挖洞），著色多讀一張貼圖。串流的兩個通道此時恆為 0，所以打光保真逐像素不變只證明沒有 GL 狀態外洩，不證明記錄與串流的正確性；正確性在搬第一個通道時用逐像素比對驗。實際成本見 `docs/plans/gpu-vfx-mask.md` §7。
+- S0：每個直立物每幀在記錄畫布上多跑一次 painter，串流多一趟 GL 繪製（清空加挖洞），著色多讀一張貼圖。串流的兩個通道此時恆為 0，所以打光保真逐像素不變只證明沒有 GL 狀態外洩，不證明記錄與串流的正確性；正確性在搬第一個通道時用逐像素比對驗。實際成本見 `docs/archive/plans/gpu-vfx-mask.md` §7。
 - S2（特效遮罩搬進串流，Canvas 2D 特效遮罩刪掉）：鋪設照兩層混合，平面成員在 GL 暫存裡照世界那一趟再畫一次，每格由 GL 裁成同一個六角（`DrapeHexMask.DRAPE_HEX_RADIUS`），`GroundDrape.maskOnTile` 和 `drawOnTile` 共用逐格邏輯。凍結戰鬥的 `full − direct` 少約 1.1 ms（幾乎都是鋪設）；奧義本身多出來的那段沒有變便宜：特效 painter 每幀在世界與記錄畫布各跑一次，剩下的成本是這份 JS。暫存貼圖不問 FBO 完整性（RGBA8 一定可當 render target；問一次是數 ms 的同步）。玩法標示遮罩（S3）仍是 Canvas 2D。
 - S3（玩法標示遮罩搬進串流 g 通道，最後一張 Canvas 2D 遮罩、它的上傳與 `tag` 裡對它的重畫刪掉）：OVERLAY op、地塊基礎疊層、棋座、`hidePedestalsBehind` 都在記錄畫布上照原樣再跑。記錄畫布因此多記三種繪製：純色凸多邊形 `fill`（純白來源圖貼在外框、裁成那個多邊形；六角填色走這條，不另寫「純色六角」instance）、純色 miter 接角的封閉凸多邊形 `stroke`（每條邊一塊梯形，接角分角線是硬邊；背水一戰的外框）、三參數 `drawImage`（原尺寸，棋座）；一個裁切狀態的半平面上限 10 → 12（棋座矩形 4＋地塊柱外形 8）。直立物挖洞一次記錄同時寫 r、g（同一個 painter、同一個覆蓋率；障礙物的加法疊層跟著挖洞一起進兩個通道，和 S2 時兩邊各畫一次的結果相同）。從此打光開啟時沒有 Canvas 2D 遮罩，著色只讀串流與幾何遮罩；成本與比對在開案書 §7。
 - - 手機（WebKit）上 instanced 繪製、`gl.ALPHA` 上傳、記錄畫布覆寫 context 方法都沒有實測。第一次用到某張零件圖的那一幀要上傳它。
@@ -39,7 +39,7 @@ C 線量到打光的額外成本（`full − direct`）約 3 ms，其中兩張 C
 
 ## 證據
 
-- `docs/plans/gpu-vfx-mask.md`
+- `docs/archive/plans/gpu-vfx-mask.md`
 - `MaskStreamts`
 - `MaskRecorderts`
 - `AlphaTextureCachets`

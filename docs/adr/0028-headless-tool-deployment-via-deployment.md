@@ -5,7 +5,7 @@
 
 ## 背景
 
-「換圖、取出生格、排陣營與職業、決定放置順序、放上戰場」除了 `engine/systems/match/Deployment.ts`（`planRoster`、`deployRoster`），五支無畫面工具還各有一份：`tools/balance/simFingerprint.ts`、`ai-idle-sim.mjs`、`batch-sim.mjs`、`mobility-probe.mjs`、`tools/replay/record-bench.mjs`。各份的排法和遊戲本身不同（例如交錯放置、各自的洗牌），所以工具量到的是遊戲不會產生的陣容；放置順序又會改變每個單位抽到的技能（`addAgent` 依序從全域 `random()` 抽）。開案書 `docs/plans/tool-deployment.md`（2026-11-24 Fable 撰寫，使用者 2026-11-26 同意動工含 P5）。
+「換圖、取出生格、排陣營與職業、決定放置順序、放上戰場」除了 `engine/systems/match/Deployment.ts`（`planRoster`、`deployRoster`），五支無畫面工具還各有一份：`tools/balance/simFingerprint.ts`、`ai-idle-sim.mjs`、`batch-sim.mjs`、`mobility-probe.mjs`、`tools/replay/record-bench.mjs`。各份的排法和遊戲本身不同（例如交錯放置、各自的洗牌），所以工具量到的是遊戲不會產生的陣容；放置順序又會改變每個單位抽到的技能（`addAgent` 依序從全域 `random()` 抽）。開案書 `docs/archive/plans/tool-deployment.md`（2026-11-24 Fable 撰寫，使用者 2026-11-26 同意動工含 P5）。
 
 ## 決定
 
@@ -32,7 +32,7 @@
 
 ## 證據
 
-- 開案書 `docs/plans/tool-deployment.md`（含 P0 取證、§3.2(c) 判準、P5 停下紀錄）。
+- 開案書 `docs/archive/plans/tool-deployment.md`（含 P0 取證、§3.2(c) 判準、P5 停下紀錄）。
 - commit：P0 `1e02cd6a`、P1 `7e7955e1`、P4 `f7b275d6`、P2 `6d55d9b9`、P3 `b50f01f4`、判準 `4ec72ed9`、情境表 `5ba85f97`、測試前提 `1bfa2e80`、P5 `31c74032`。
 - 程式：`tools/sim/headlessBattle.ts`、`engine/systems/match/Deployment.ts`、`tools/balance/simFingerprint.ts`。
 - 測試：`tests/HeadlessBattle.test.ts`、`npm run balance:fingerprint`（重錄後 180/180）。

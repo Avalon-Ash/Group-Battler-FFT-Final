@@ -9,7 +9,7 @@ TACTICAL.OS 是瀏覽器裡的 2.5D 等距六角戰棋自走棋（Vite + React 1
 
 兩個問題：
 
-1. **iPhone 上崩潰**：iPhone 14 Pro 實測打光開啟時 0.6 FPS、分頁被系統殺掉。原因是 WebKit 上「2D 畫布 → WebGL 貼圖」每次都要整張讀回 CPU（`docs/plans/ios-webgl-research.md`）。ADR 0035 已決定世界改由 GPU 直接畫。
+1. **iPhone 上崩潰**：iPhone 14 Pro 實測打光開啟時 0.6 FPS、分頁被系統殺掉。原因是 WebKit 上「2D 畫布 → WebGL 貼圖」每次都要整張讀回 CPU（`docs/archive/plans/ios-webgl-research.md`）。ADR 0035 已決定世界改由 GPU 直接畫。
 2. **畫面不夠好**：使用者 2026-11-29 的要求是「視覺合理性提升」，而且**視覺上不應該比 Cinderwatch 差**。Cinderwatch 是一個單一 HTML 檔、內嵌 three.js、沒有任何素材檔的超輕量 3D 塔防（https://github.com/kevo589/cinderwatch ，線上版 https://kevo589.github.io/cinderwatch/ ）。本機有一份原始碼在 `C:/Git/_refs/cinderwatch/`，之前的拆解在 `C:/Git/_art_study/cinderwatch.md`。
 
 **重要：原先合約裡的技術使用限制已全面取消（使用者 2026-11-29）。** 你會在 `AGENTS.md`、`docs/METHODOLOGY.md`、舊 ADR 裡讀到「世界用 Canvas 2D 畫」「禁用 Three／Pixi 等渲染函式庫」「WebGL 只用在打光通道」「不寫每幀的模糊與泛光」這類句子：全部當作已失效。函式庫、圖形 API、3D 或 2D、即時光照、後製，都可以自由選。仍然有效的只有與渲染技術無關的架構原則（模擬層與畫面分離、單一資料來源、不寫魔術數字）。
@@ -26,9 +26,9 @@ TACTICAL.OS 是瀏覽器裡的 2.5D 等距六角戰棋自走棋（Vite + React 1
 建議先讀（讀檔只用檔案工具）：
 
 - `docs/adr/0035-webgl-world-renderer-direction.md`
-- `docs/plans/ios-webgl-research.md`
-- `docs/plans/gpu-sprites-survey.md`（現在每一種東西是怎麼畫的）
-- `docs/plans/canvas-workset.md`（現在有哪些畫布、各佔多少記憶體）
+- `docs/archive/plans/ios-webgl-research.md`
+- `docs/archive/plans/gpu-sprites-survey.md`（現在每一種東西是怎麼畫的）
+- `docs/archive/plans/canvas-workset.md`（現在有哪些畫布、各佔多少記憶體）
 - `engine/renderers/RenderSpec.ts`（座標、層序、排序的規則）
 - `C:/Git/_art_study/cinderwatch.md` 與 `C:/Git/_art_study/group-battler-fft.md`
 - `C:/Git/_refs/cinderwatch/src/10-gfx.js`、`20-post.js`、`29-biome.js`、`40-fx.js`（它的材質、後製、地形表、光）

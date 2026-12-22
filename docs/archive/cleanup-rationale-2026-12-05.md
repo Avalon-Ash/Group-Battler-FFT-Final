@@ -26,7 +26,7 @@
 - **當時看到的扣分項**：
   - 遠端仍停在「Canvas 2D＋WebGL2 打光（iPhone 實測 0.6 FPS／分頁被殺、遮罩串流回退）」與「3D 新渲染器只到第 1/8 步」。
   - Repo 體積達 329 MB（二進位資產與大圖直接進 Git）、缺少 `LICENSE`、`tsconfig.json` 未開 `strict`（沒有 `strictNullChecks` / `noImplicitAny`）。
-  - 遠端還留著多座高摩擦假牆與漏網模擬 bug（當時依據 `docs/plans/walls-audit-recommendations.md` 的盤點）。
+  - 遠端還留著多座高摩擦假牆與漏網模擬 bug（當時依據 `docs/archive/plans/walls-audit-recommendations.md` 的盤點）。
 
 ### 階段二：納入本地 `_wt_r3d_seams` 與本地 `main` 後修正 — 上修至 A-（85–88 分）
 

@@ -36,4 +36,4 @@
 - `engine/render3d/bridge/BridgeGeometry.ts`
 - `engine/render3d/bridge/bridgeShader.ts`
 - `docs/adr/0040-painter-bridge-batching-atlas-and-recording.md`
-- `docs/plans/render-arch/diag/batch-compare.md`
+- `docs/archive/plans/render-arch/batch-compare.md`

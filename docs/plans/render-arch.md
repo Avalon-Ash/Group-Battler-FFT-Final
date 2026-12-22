@@ -1,5 +1,6 @@
 # 開案書：世界改為全 3D 即時渲染（render-arch）
 
+> 本檔提到的 `benchmark/`、`m0/`、`diag/`、`look/` 圖檔與紀錄已從現行版本移除；要看原件用 `git show 3a53503f:<路徑>`。
 > 2026-11-29，主席 Fable 5.2。依據：使用者 2026-11-29 的要求（「視覺管線已成阻礙」「技術使用限制全面取消」「視覺上不應該比 Cinderwatch 差」）、ADR 0035、三方研究（Fable、agy／Gemini 4 Neon high、Codex／GPT-6.2 Sol high）兩輪的共識。
 > 研究原文與證據在 `docs/plans/render-arch/`：第一輪 `research-fable.md`、`research-agy.md`、`research-codex.md`；第二輪 `round2-agy.md`、`round2-codex.md`；派工單 `docs/archive/render-arch/RESEARCH_BRIEF.md`、`ROUND2_BRIEF.md`（已封存）；定標圖在 `benchmark/`。
 > 狀態：**使用者 2026-11-29 核准方向；同日晚改成「全部做完再量」**（見 §5 開頭）。ADR 0037 已改為採用。契約抽成 ADR 0036、0037（皆採用）。**12-09 起雙管線並存（ADR 0048）：3D 已併入 `main`，2.5D 不刪；本文「刪舊世界、不保留 Canvas 2D 退路」各處（D8、§5.1 第 8 步、M6）已被 0048 修訂。**使用者的 iPhone 14 Pro 是 iOS 27.x，M0 三種渲染器組合都量得到。
@@ -187,7 +188,7 @@
 - 壓縮與合併：glTF Transform 依相容的骨架、材質與繪製狀態合併子網格（相容的才併，不相容的保留成另一個子網格，不硬併成一個）、meshopt 壓縮。地塊用程式產生的六角柱（頂面、側面剖層、邊緣倒角、烘進頂點的接觸遮蔽）加 instancing 或 `BatchedMesh`；障礙物用 KayKit、Kenney 的原模型。
 - 貼圖一律從檔案上傳。測試加一條只減不增的檢查：`engine/render3d/` 的渲染迴圈裡不得出現以畫布（含由畫布產生的 `ImageBitmap`）為來源的貼圖上傳。
 
-ADR 0035 要求逐項回答 `docs/plans/canvas-workset.md` 的清單：
+ADR 0035 要求逐項回答 `docs/archive/plans/canvas-workset.md` 的清單：
 
 | 現在的畫布（手機估計最高） | 新架構怎麼到 GPU |
 | :-- | :-- |
@@ -222,7 +223,7 @@ ADR 0035 要求逐項回答 `docs/plans/canvas-workset.md` 的清單：
 
 > **2026-11-29 晚，使用者改流程**（原話：「地形特效網格效果詠唱效果等等等等全部都還原後再量，之前也是每一步量結果還是翻掉。不如一次作完再優化」）：
 > - M1～M5 連著做完，中途不設 iPhone 關卡、不每一步上實機量。下面的 M0 過關表改成**全部做完之後的驗收**，不是進 M1 的門檻。
-> - 依據是 M0 的第一筆實機數字（iPhone 14 Pro，全開、DPR 3、40 隻：中位 58.8 FPS、p95 18 ms，`docs/plans/render-arch/m0/STATUS.md` §6）：這條路有餘裕。
+> - 依據是 M0 的第一筆實機數字（iPhone 14 Pro，全開、DPR 3、40 隻：中位 58.8 FPS、p95 18 ms，`docs/archive/plans/render-arch/m0-status.md` §6）：這條路有餘裕。
 > - 仍然每一步都守的只有架構性的兩條，因為事後補不回來：每幀「畫布 → 貼圖」上傳是 0 次；座標只經 `WorldSpace`（§4.2）。統計面板一路留著，但不當關卡。
 > - 風險（主席記下，使用者知情）：功能齊了才發現某一類東西在 iPhone 太貴，回頭改的範圍會比逐步量大。到時照下面「不過關時」的順序處理。
 > - 桌機的實跑驗證（`runtime-smoke`、e2e）與 lint、test、build 照舊每一步都跑：那是防壞掉，不是量效能。
@@ -291,7 +292,7 @@ ADR 0035 要求逐項回答 `docs/plans/canvas-workset.md` 的清單：
 - 畫面上顯示：中位 FPS、p95 幀間隔、1% low、單幀最長、draw call、三角形、渲染器字串、瀏覽器與 iOS 版本、冷載到可操作的時間；分段時間（骨架更新、主畫面、陰影、描邊、後製）；可以一鍵複製成文字回報。
 - 上傳計數：WebGL2 與 WebGPU 兩條路徑都攔下貼圖上傳，數「來源是畫布或由畫布產生的 `ImageBitmap`」的次數與位元組，每幀必須是 0。
 
-M0 第一版的現況（做了什麼、桌機量到什麼、還缺什麼）記在 `docs/plans/render-arch/m0/STATUS.md`。
+M0 第一版的現況（做了什麼、桌機量到什麼、還缺什麼）記在 `docs/archive/plans/render-arch/m0-status.md`。
 
 **M0 過關**（iPhone 14 Pro 的 Safari；數字是三方提案取嚴的一邊，**沒有實機依據**。第一次量完後只能補訂沒定義的項目或收緊；沒過關就走下面的退路，**要放寬任何一項都得回來問使用者**。每次量測記下 iOS 的版本與 build 號、有沒有接 Inspector、冷載時間、幀率隨時間的曲線（看有沒有熱降頻、從第幾分鐘開始），Safari 行程記憶體拿得到就一起記。Safari 的畫面更新若是 60 Hz，幀間隔只會落在 16.7、33.3 ms 這幾格：「p95 ≤ 25 ms」的意思是九成五的幀趕上 60 Hz，「中位 ≥ 45 FPS」的意思是中位那一幀是 16.7 ms）
 

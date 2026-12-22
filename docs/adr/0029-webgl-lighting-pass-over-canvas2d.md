@@ -7,7 +7,7 @@
 ## 背景
 
 使用者 2026-11-27 指出戰場畫面「亂而平」，並以 Cinderwatch（前向渲染、冷色月光加暖色點光、陰影、泛光、調色）為對照。
-`npm run perf:layers` 量到 FOREST、ICE、DESERT 的地形與障礙物比單位亮；在 Canvas 2D 內壓暗環境、加六角光池（`docs/plans/visual-experiment.md` §9～§12）之後，
+`npm run perf:layers` 量到 FOREST、ICE、DESERT 的地形與障礙物比單位亮；在 Canvas 2D 內壓暗環境、加六角光池（`docs/archive/plans/visual-experiment.md` §9～§12）之後，
 光仍然只是蓋在圖上的一層顏色：不依距離衰減、不被物體擋住、不照出物體的受光面。這三件事需要逐像素運算，Canvas 2D 沒有著色器。
 使用者 2026-11-28 同意推翻 0001 並接進引擎（原話：「0001 改！畫面證明自己鎖死自己沒意義。抓眼睛最重要」「接進去跑看看」）。
 
@@ -32,12 +32,12 @@
 - 原型在桌機 RTX 4070、1280×720 量到打光加後製每幀 0.22～0.41 ms；內顯（無頭 Edge、AMD Radeon 內顯、1280×720）量到引擎版讓 33 FPS 掉到 17；手機 GPU 已是瓶頸（HANDOFF §2 I）。
 - 多出全畫面的離屏畫布與 HDR 貼圖，手機記憶體要量（`docs/METHODOLOGY.md` §4 第 13 條）。
 - 保真基準只對應 Canvas 2D 路徑；打光開啟時的畫面沒有基準，方向定案後才重錄。
-- 分階段做法與每階段的退路在 `docs/plans/lighting-pass.md`。
+- 分階段做法與每階段的退路在 `docs/archive/plans/lighting-pass.md`。
 
 ## 證據
 
-- `docs/plans/visual-experiment.md` §7～§13
-- `docs/plans/lighting-pass.md`
+- `docs/archive/plans/visual-experiment.md` §7～§13
+- `docs/archive/plans/lighting-pass.md`
 - 離線原型：commit `819386b8`（離線重打凍結幀的探針，引擎版完成後已刪）
 - `engine/renderers/lighting/LightingPass.ts`
 - `constants/lighting.ts`

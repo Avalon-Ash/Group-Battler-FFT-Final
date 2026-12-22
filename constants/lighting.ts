@@ -61,7 +61,7 @@ export const LIGHTING = {
         /** 點光打在障礙物（樹、岩柱、冰晶）上的倍率：它們整面朝鏡頭，不減弱會比地上的光池還亮 */
         ON_OBSTACLE: 0.45,
         /**
-         * 這種光打在單位身上的倍率（unit-light，docs/plans/unit-light.md）：腳前光只負責地上的光池（單位在哪裡），
+         * 這種光打在單位身上的倍率（unit-light，docs/archive/plans/unit-light.md）：腳前光只負責地上的光池（單位在哪裡），
          * 單位自己的亮度由 UNIT_KEY＋補光（LightingLook.unitFill）撐起。1＝改版前（光高 95、往前 40，離頭最近，頭部過曝）。
          * 0.2：留一點暖色，單位站在別人的光池裡仍看得出受光；和主光、補光一起調（三者加起來是單位的曝光預算）。
          */

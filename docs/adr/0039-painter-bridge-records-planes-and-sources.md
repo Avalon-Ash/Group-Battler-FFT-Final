@@ -5,8 +5,8 @@
 
 ## 背景
 
-0038 決定現有的特效、格線標示、詠唱法陣等 painter 不重寫，經畫家橋記錄後畫成有深度的 GL 四邊形，細節留到動手時定。稽核（`docs/plans/walls-audit-response.md` §1.1）要求開工前先量兩個數字再定。
-量到的（`docs/plans/render-arch/bridge-measure.md`，展示模式五場；PLAY 的瞄準標示沒跑到）：橋要搬的各段沒有記不下來的繪製（0 類），混合只有 `source-over`、`lighter`、`screen`、`multiply`；零件圖一場 33～60 MB，幾乎全部是開打後才烘；貼地鋪設每幀重畫離屏畫布再貼到世界（一場 24～45 張、重畫 5 千到 1 萬多次）；照變換矩陣分不出平面的有兩類（預先投影好的地面圖 4 處、`drawPart` 的 `scaleY` 一詞兩義 1 處）。
+0038 決定現有的特效、格線標示、詠唱法陣等 painter 不重寫，經畫家橋記錄後畫成有深度的 GL 四邊形，細節留到動手時定。稽核（`docs/archive/plans/walls-audit-response.md` §1.1）要求開工前先量兩個數字再定。
+量到的（`docs/archive/plans/render-arch/bridge-measure.md`，展示模式五場；PLAY 的瞄準標示沒跑到）：橋要搬的各段沒有記不下來的繪製（0 類），混合只有 `source-over`、`lighter`、`screen`、`multiply`；零件圖一場 33～60 MB，幾乎全部是開打後才烘；貼地鋪設每幀重畫離屏畫布再貼到世界（一場 24～45 張、重畫 5 千到 1 萬多次）；照變換矩陣分不出平面的有兩類（預先投影好的地面圖 4 處、`drawPart` 的 `scaleY` 一詞兩義 1 處）。
 
 ## 決定
 
@@ -39,8 +39,8 @@
 
 ## 證據
 
-- `docs/plans/render-arch/bridge-measure.md`
-- `docs/plans/walls-audit-response.md` §1.1
+- `docs/archive/plans/render-arch/bridge-measure.md`
+- `docs/archive/plans/walls-audit-response.md` §1.1
 - `docs/adr/0038-painter-bridge-and-layer-split.md`
 - `docs/adr/0035-webgl-world-renderer-direction.md`
 - `engine/renderers/lighting/MaskRecorder.ts`

@@ -9,7 +9,7 @@ import { buildBattle, runTicks, emit } from './contracts/simState';
 
 /**
  * 預警格（Agent.currentTelegraph）是前搖狀態的附屬資料，只由 SkillStateMachine 寫
- * （docs/plans/play-order-decoupling.md §3）：beginWindup 寫入、endWindup 清掉。
+ * （docs/archive/plans/play-order-decoupling.md §3）：beginWindup 寫入、endWindup 清掉。
  */
 const MAP: MapConfig = { w: 12, h: 8, offsetX: 0, offsetY: 0, layout: DEFAULT_HEX_LAYOUT };
 const HEXES = [{ q: 3, r: 3 }, { q: 3, r: 4 }];

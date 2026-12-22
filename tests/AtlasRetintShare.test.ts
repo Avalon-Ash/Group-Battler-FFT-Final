@@ -3,7 +3,7 @@ import { SpriteAtlasStore } from '../engine/renderers/units/SpriteAtlasStore';
 import { variantKey } from '../data/units/factionTint';
 
 /**
- * 換色變體共用原圖像素（docs/plans/canvas-workset.md §6 P2）：同一基底還有別的換色變體在等時，原圖只讀回一次；
+ * 換色變體共用原圖像素（docs/archive/plans/canvas-workset.md §6 P2）：同一基底還有別的換色變體在等時，原圖只讀回一次；
  * 寫進換色畫布的值要和每張各自讀回、就地換色的結果逐位元相同。用假畫布（逐像素的記憶體緩衝）在 node 裡比。
  */
 

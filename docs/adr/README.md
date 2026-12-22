@@ -37,7 +37,7 @@
 - 必須包含五個章節標題：`## 背景`、`## 決定`、`## 放棄的做法`、`## 後果`、`## 證據`。
 - 每份篇幅控制在 20～50 行，使用繁體中文，只寫事實與理由，不寫效果形容詞。
 - 原紀錄查不到的欄位（例如未記載曾考慮的替代方案）填寫「原紀錄沒有寫。」，不可自行補編。
-- `## 證據` 只列寫的當下 repo 內真實存在的檔案路徑（由 `tests/DocDrift.test.ts` 檢查；檔案之後被刪，把路徑列進 `removed-paths.txt`，原文不改。格式由 `tests/AdrIndex.test.ts` 呼叫 `tools/adr/check-adr.mjs` 檢查，正本在全域 `adr` skill）、WORKLOG 節次、設計文件章節或 commit SHA。
+- `## 證據` 只列寫的當下 repo 內真實存在的檔案路徑（由 `tests/DocDrift.test.ts` 檢查；檔案之後被刪，把路徑列進 `removed-paths.txt`，原文不改；檔案搬家時只換路徑。格式由 `tests/AdrIndex.test.ts` 呼叫 `tools/adr/check-adr.mjs` 檢查，正本在全域 `adr` skill）、WORKLOG 節次、設計文件章節或 commit SHA。
 
 ### 範本
 

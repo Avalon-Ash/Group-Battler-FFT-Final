@@ -5,14 +5,14 @@
 
 ## 背景
 
-0039 定了畫家橋的紀錄格式與來源圖規則，沒有定「紀錄怎麼變成繪製」的成本。第 4 步做完後每一步跑的 `ios:sim` 用的是約 10 人的隨機展示局；改用固定回放量（`docs/plans/render-arch/measure-fixed-replays.md`、`measure-cpu-breakdown.md`，手機畫布、CPU 降速 2 倍），過關表的硬條件在最重的回放（40 人加奧義）沒過，而且第 4 步做完時就沒過：
+0039 定了畫家橋的紀錄格式與來源圖規則，沒有定「紀錄怎麼變成繪製」的成本。第 4 步做完後每一步跑的 `ios:sim` 用的是約 10 人的隨機展示局；改用固定回放量（`docs/archive/plans/render-arch/measure-fixed-replays.md`、`measure-cpu-breakdown.md`，手機畫布、CPU 降速 2 倍），過關表的硬條件在最重的回放（40 人加奧義）沒過，而且第 4 步做完時就沒過：
 
 - 一幀約 2,500 次繪製呼叫、約 3,300 筆四邊形（過關表 40 隻 ≤ 140）。內顯 23 FPS，RTX 4070 也只有 22：瓶頸在 CPU。
 - 一幀的拆解（內顯）：three 提交 40%（其中 uniform 上傳約佔一半）、記錄端 22%（記錄畫布的攔截 55%、舊 painter 本身 38%、寫紀錄 7%）、模擬 9%、疊層 5%。橋那一層不畫（記錄照跑）回到 32 FPS；整個橋不跑 49 FPS。
 - 貼圖與 renderbuffer 記帳 240～256 MB（上限 192），橋的零件圖 124 MB，佔一半。
 - 每幀的紀錄和上一幀完全相同的只有 6.6～12.3%。危害區（HAZARD）與貼地鋪設（DRAPE）各約佔紀錄的三分之一；鋪設那一段整段只花 1.85 ms（它是複製紀錄），危害區是逐格讓 painter 在記錄畫布上跑。
 
-斷批的原因（設計草稿 `docs/plans/render-arch/bridge-batching.md` §1，讀碼）：一段的條件是「來源圖、混合、裁切序號、寫不寫深度」全部相同；裁切比的是序號不是內容，純色填色、描邊的每條邊、鋪設的每一格都新開一個序號；每個零件、每個動畫格、每個尺寸級距各是一張來源圖。
+斷批的原因（設計草稿 `docs/archive/plans/render-arch/bridge-batching.md` §1，讀碼）：一段的條件是「來源圖、混合、裁切序號、寫不寫深度」全部相同；裁切比的是序號不是內容，純色填色、描邊的每條邊、鋪設的每一格都新開一個序號；每個零件、每個動畫格、每個尺寸級距各是一張來源圖。
 
 ## 決定
 
@@ -63,8 +63,8 @@
 
 ## 證據
 
-- 量測：`docs/plans/render-arch/measure-fixed-replays.md`（三份固定回放的記帳、FPS、逐 commit 歸因）、`docs/plans/render-arch/measure-cpu-breakdown.md`（每幀拆解、兩個拿掉一段的對照、各段紀錄數、舊管線基準）。
-- 設計草稿：`docs/plans/render-arch/bridge-batching.md`（斷批條件的出處、圖集頁數的算法、拆包；只讀程式寫成，沒有量測）。
+- 量測：`docs/archive/plans/render-arch/measure-fixed-replays.md`（三份固定回放的記帳、FPS、逐 commit 歸因）、`docs/archive/plans/render-arch/measure-cpu-breakdown.md`（每幀拆解、兩個拿掉一段的對照、各段紀錄數、舊管線基準）。
+- 設計草稿：`docs/archive/plans/render-arch/bridge-batching.md`（斷批條件的出處、圖集頁數的算法、拆包；只讀程式寫成，沒有量測）。
 - 斷批的條件：`engine/render3d/bridge/BridgeGeometry.ts`；每段一個材質與 uniform：`engine/render3d/bridge/BridgeLayer.ts`；裁切一律新增不比內容：`engine/renderers/bridge/BridgeFrame.ts`。
 - 橋的貼圖快取以畫布物件為鍵、閒置幀數才釋放：`engine/render3d/bridge/BridgeTextures.ts`；零件 store 擠出後重烘成新畫布：`engine/renderers/vfxparts/VFXPartStore.ts`。
 - 記錄端：`engine/renderers/bridge/BridgeCapture.ts`、`engine/renderers/bridge/BridgeDrape.ts`、`engine/renderers/lighting/MaskRecorder.ts`。

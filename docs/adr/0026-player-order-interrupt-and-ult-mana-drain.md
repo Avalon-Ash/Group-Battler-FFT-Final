@@ -5,7 +5,7 @@
 
 ## 背景
 
-ADR 0022 讓玩家指令的執行節點直接呼叫既有 AI 節點，不複製決策程式碼。使用者 11-25 試玩 PLAY 說控制不貼手、技能像要在範圍中才放得出。實測（`docs/plans/control-feel.md` §2）：主角閒著時指令 1～3 tick 就生效，延遲來自 AI 規則套到玩家身上：普攻前搖中的新指令要等前搖走完（中位數 0.48 秒）；走路中改目的地要等換路間隔 `PATH_RULES.REPATH_MIN_S`（0.25 秒）；施放指令遇到冷卻、魔力不足或 AI 判定不值得放時，主角原地等待且不普攻，魔力不足時等不到（魔力只靠出招累積）；輸入層在放開時才送指令，游標漂移超過門檻就變拖鏡頭而丟掉指令。
+ADR 0022 讓玩家指令的執行節點直接呼叫既有 AI 節點，不複製決策程式碼。使用者 11-25 試玩 PLAY 說控制不貼手、技能像要在範圍中才放得出。實測（`docs/archive/plans/control-feel.md` §2）：主角閒著時指令 1～3 tick 就生效，延遲來自 AI 規則套到玩家身上：普攻前搖中的新指令要等前搖走完（中位數 0.48 秒）；走路中改目的地要等換路間隔 `PATH_RULES.REPATH_MIN_S`（0.25 秒）；施放指令遇到冷卻、魔力不足或 AI 判定不值得放時，主角原地等待且不普攻，魔力不足時等不到（魔力只靠出招累積）；輸入層在放開時才送指令，游標漂移超過門檻就變拖鏡頭而丟掉指令。
 
 ## 決定
 
@@ -31,6 +31,6 @@ ADR 0022 讓玩家指令的執行節點直接呼叫既有 AI 節點，不複製�
 
 ## 證據
 
-- `docs/plans/control-feel.md`
+- `docs/archive/plans/control-feel.md`
 - ADR 0012、0015、0022、0025
 - `engine/ai/BTRegistry.ts`、`engine/systems/movement/MovementSystem.ts`、`engine/systems/combat/SkillStateMachine.ts`、`engine/systems/ui/UICommandSystem.ts`、`hooks/useGameInput.ts`、`components/ui/play/PlayHUD.tsx`

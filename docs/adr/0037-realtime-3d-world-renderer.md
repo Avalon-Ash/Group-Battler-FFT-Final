@@ -7,7 +7,7 @@
 
 0035 決定世界改由 WebGL 繪製，做法留給開案書。使用者 2026-11-29 加了視覺標準：不比 Cinderwatch 差（單一 HTML、three.js、零素材檔的 3D 塔防）。
 三方研究（Fable、agy／Gemini 4 Neon high、Codex／GPT-6.2 Sol high）兩輪後的共識：定標的畫面靠會動的影子、遮蔽、吃光色的霧，三樣都要真的幾何與深度；本機已有 KayKit 原模型（每隻約 6.5 千個三角形、41 根骨頭、內含 76 組動作），不必預烘成精靈。現役單位另外套了陣營皮膚（`tools/assets/blender/lionheart_skin.py` 等，頭髮、披風、配件與 Blender 節點材質），要補一條匯出 glb 的離線管線。
-iPhone 的崩潰來自「2D 畫布 → 貼圖」的讀回與上千張存活畫布（`docs/plans/canvas-workset.md`）；精靈路線每加一種性質就多一套圖集。
+iPhone 的崩潰來自「2D 畫布 → 貼圖」的讀回與上千張存活畫布（`docs/archive/plans/canvas-workset.md`）；精靈路線每加一種性質就多一套圖集。
 
 ## 決定
 
@@ -36,11 +36,11 @@ iPhone 的崩潰來自「2D 畫布 → 貼圖」的讀回與上千張存活畫�
 ## 證據
 
 - `docs/plans/render-arch.md`
-- `docs/plans/render-arch/research-fable.md`
-- `docs/plans/render-arch/research-agy.md`
-- `docs/plans/render-arch/research-codex.md`
-- `docs/plans/render-arch/round2-agy.md`
-- `docs/plans/render-arch/round2-codex.md`
+- `docs/archive/plans/render-arch/research-fable.md`
+- `docs/archive/plans/render-arch/research-agy.md`
+- `docs/archive/plans/render-arch/research-codex.md`
+- `docs/archive/plans/render-arch/round2-agy.md`
+- `docs/archive/plans/render-arch/round2-codex.md`
 - `docs/plans/render-arch/benchmark/board_current_vs_cinderwatch.jpg`
 - `docs/adr/0035-webgl-world-renderer-direction.md`
-- `docs/plans/render-arch/m0/STATUS.md`
+- `docs/archive/plans/render-arch/m0-status.md`

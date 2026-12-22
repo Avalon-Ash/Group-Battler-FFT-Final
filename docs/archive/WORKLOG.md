@@ -950,7 +950,7 @@
 - **射程 0 的機動技**（HANDOFF §3 那項「6 招射程 0 沒專門驗」）：`tb_m2`、`mb_m2`、`sb_m1`、`tr_m2`、`mr_m2`、`sr_m1` 都是自身周圍半徑 1 的擊退，沒有位移，卻因為 `castTargeting.targetModeOf` 先判斷 MOBILITY 而進了 UNIT_OR_GROUND。探針：點 3 格外的地面，主角走到差 1 格就停住挨打，15 秒內 12 種情況（6 招 × 點地面／不帶目標）都沒放出。改成先判斷射程 0（SELF，按一下就放）；敵人貼身時 13～19 tick 放出、敵人被推到 4 格。`tests/PlayerOrders.test.ts` 加一則（修前紅、修後綠）。SELF 技能身邊沒敵人時會一直等（G3 的既有設計），沒改。
 - 驗證：lint、`npm test` 175 檔 1630 則、build、`E2E_ONLY=play npm run e2e:ui` 全過。
 - **大逃殺加樣本**（只量沒改）：`ai-idle-sim --scenario=ROYALE --battles=1500`，種子 21、77 各一次（各約 140 秒）。職業勝率（每場 2 人，期望 20%）：坦克 13.5／15.5%、戰士 10.6／10.2%、遠程 24.2／27.3%、法師 27.0／25.3%、輔助 24.0／21.0%。單技能和同職業同槽的其他招比（奧義、主動技；`tools/ui-e2e/out/royale-z.mjs`，不進版控），兩個種子都同方向 |z|≥3 的：偏強 `tb_u3`（21.8／23.4% 對 7.4／8.1%）、`tb_a1`（24.5／23.4% 對 10.0%）、`tr_a4`、`tb_a5`、`wr_u5`、`wr_a5`、`wr_a3`、`rr_u2`；偏弱 `tb_u2`（1.0／4.3%）、`mb_u3`（1.5／4.2%）、`sr_u3`、`tr_a3`。CP 的 300 場名單裡 `tb_a1`、`tb_a5` 這次也偏強；`rr_u3` 只有種子 21 超標。
-- **工具佈陣開案書**：API 點數的 Fable 5.2 寫 `docs/plans/tool-deployment.md`（single 附 9 個檔）。第一次 high、上限 40000：思考用掉 36882，正文只寫到 §1 就截斷（$2.03）；第二次 medium、上限 48000、限制篇幅，end_turn（$1.36）。等使用者決定（HANDOFF L 第 4 項）。
+- **工具佈陣開案書**：API 點數的 Fable 5.2 寫 `docs/archive/plans/tool-deployment.md`（single 附 9 個檔）。第一次 high、上限 40000：思考用掉 36882，正文只寫到 §1 就截斷（$2.03）；第二次 medium、上限 48000、限制篇幅，end_turn（$1.36）。等使用者決定（HANDOFF L 第 4 項）。
 - **回退**：射程 0 的修正一個 commit，`git revert`。
 
 ### DA. 2026-11-24 PLAY 瞄準引導、機動技選目標分三種、預警參數（主代理 Opus，使用者：問顧問、用現成資源、照推薦分三種、調共用預警參數）
@@ -1017,7 +1017,7 @@
 - **回退**：一個 commit，`git revert`。
 
 ### DH. 2026-11-25 PLAY 操控手感：實測延遲來源、MOBA／RTS 對照、ADR 0026、K1 玩家指令打斷規則（主代理 Opus，K1 實作 agy Gemini 4 Neon high；使用者：控制不貼手、研究 MOBA／RTS、問答定規則、合併 K1）
-- 研究（`docs/plans/control-feel.md`）：探針 `tools/ui-e2e/out/input-latency3.mjs`（不進版控）量到傳導鏈本身 1～3 tick；延遲來自玩家指令沿用 AI 規則：普攻前搖中下移動等前搖走完（中位數 0.48 秒，10 筆）、走路中改向等 `REPATH_MIN_S`（中位數 0.23 秒，10 筆）、冷卻／魔力不足／自身技身邊沒敵人時乾站不普攻（魔力只靠出招累積，魔力不足會卡死）；輸入層放開才送、漂移超過 8 px 指令不見。使用者問答定案寫成 ADR 0026，拆 K1～K4（§7）。
+- 研究（`docs/archive/plans/control-feel.md`）：探針 `tools/ui-e2e/out/input-latency3.mjs`（不進版控）量到傳導鏈本身 1～3 tick；延遲來自玩家指令沿用 AI 規則：普攻前搖中下移動等前搖走完（中位數 0.48 秒，10 筆）、走路中改向等 `REPATH_MIN_S`（中位數 0.23 秒，10 筆）、冷卻／魔力不足／自身技身邊沒敵人時乾站不普攻（魔力只靠出招累積，魔力不足會卡死）；輸入層放開才送、漂移超過 8 px 指令不見。使用者問答定案寫成 ADR 0026，拆 K1～K4（§7）。
 - K1（Neon 約 16 分鐘，7 則紅色驗收一次全綠、沒動測試）：打斷規則集中在 `Orders.orderInterrupts`；取消走 `SkillStateMachine` 新的 CANCEL 邊；`MovementSystem.allowImmediateRepath`；`ORDER_CAST` 依 `playerCastRefusal` 拒收、HUD 變暗並在上方提示原因（`PLAY_TEXT.CAST_BLOCK_*`）；SELF 招直接放，`targetModeOf` 搬到 `SkillQueries`。
 - 主代理審查補兩處：取消前搖原本不發事件，詠唱字與詠唱序列會殘留 → 新事件 `CAST_CANCEL`（`CombatSystem.cancelCast` 發，`announcesCast` 與 CAST_START 共用判斷；HUD 直接收掉詠唱字、`SequenceSystem.cancel`）。普攻冷卻被當成拒收，反擊中普攻鈕幾乎一直變暗（PLAY e2e 抓到）→ 普攻冷卻不拒收（攻擊間隔，MOBA 也不拒收），加一則驗收。舊測試「冷卻中下的施放指令不會被丟掉」與 ADR 0026 相反，移除。
 - 改後：普攻前搖中下移動，固定種子模擬 23 次有 22 次 1 tick 內換路；剩 1 次是路被隊友擋住、先照堅守打一下（ADR 0022 既有設計，沒改，改了可能來回抖動）。走路改向 4 筆都 1 tick。瀏覽器探針換很多場後頁面會當（main 同樣會，第 27 輪），樣本因此小。
@@ -1071,25 +1071,25 @@
 - onCast（照 `docs/plans/oncast-motion-decoupling.md`）：`SkillQueries` 匯出 `castMotion`、新增 `movesSelf`、`hasCastAction`；`motionOfAction` 用 `never` 窮舉，`CastAction` 加新種類沒處理就編譯失敗。`SkillExecutor` 的 `mobilityDash`（仍只認 DASH）、`retreated`（`castMotion === 'BACK'`）、不前衝條件（`!movesSelf`），`SkillStateMachine` 的定身擋招（`movesSelf`）都改讀它。資料裡的 `onCast` 都只有一個動作（BLINK 2、DASH 3、RETREAT 6），同義替換。
 - 驗證（主資料夾 main）：lint、`npm test` 182 檔 1689 則、build（進入點 257.0／257.5 kB）、knip、`balance:fingerprint`（TEAMS／ROYALE／SQUADS 各 60/60 相同）、`e2e:play` 100 項全過。沒驗的：實機（HANDOFF §3）。
 - **回退**：`git revert` 這一輪的 commit（瞄準與 onCast 各一個）。
-### DO. 2026-11-27 PLAY 指令路徑三項耦合（開案書 `docs/plans/play-order-decoupling.md`；研究與 D0～D3 實作 Fable 5.2 子代理，審查與合約其餘四處主代理 Opus；使用者 11-26：第 1 項選 A、D1／D2 動工）
+### DO. 2026-11-27 PLAY 指令路徑三項耦合（開案書 `docs/archive/plans/play-order-decoupling.md`；研究與 D0～D3 實作 Fable 5.2 子代理，審查與合約其餘四處主代理 Opus；使用者 11-26：第 1 項選 A、D1／D2 動工）
 - 研究：Fable 讀 Game Programming Patterns（Command、Event Queue、State）、OpenRA、0 A.D.、Unity／Android 的拖曳門檻；結論是不改走 `engine.bus`（回放快轉時 bus 靜音，ADR 0019 禁止模擬層訂閱），改把職責放回擁有者。
 - D1（`55a0cd8f`）：`currentTelegraph` 只由 `SkillStateMachine` 寫：`beginWindup` 多收預警格參數、`endWindup` 清掉，`CombatSystem`、`CastingEngine` 不再寫；登記進 `AGENT_FIELD_OWNERS`。新測試 `tests/TelegraphOwnership.test.ts`（先紅後綠）。審查時把重複的「會不會預警」判斷收成 `SkillQueries.announcesCast`，`CombatSystem` 與測試都讀它（`7c3d853e`）。
 - D2（`756e8822`）：拖曳門檻收成 `tapIntent.isPastDragSlop`；`useGameInput` 兩處直接讀，`PlayHUD` 經 `PlayPointerPort` 讀（元件不能 import 引擎模組）。埠還沒填時當成還沒開始拖。
 - D3（`48b1c6ce`）：`UICommandSystem.applyPlayerOrder` 搬成 `engine/systems/orders/OrderIntake.ts` 的 `applyOrder`，`UICommandSystem` 回到只驗證；ADR 0027。合約「系統之間只透過 `engine.bus`」改寫成「改別的系統的狀態呼叫擁有者的 API，bus 只通知、模擬層不訂閱」：`AGENTS.md`（Fable）、`CLAUDE.md`、`docs/METHODOLOGY.md`、`.claude/agents/reviewer.md`、`.codex/agents/reviewer.toml`（主代理；子代理不改主代理合約）。合約改動下一個工作階段才生效。
 - 驗證：D0 逐 tick 探針（`tools/ui-e2e/out/order-ab.mjs`，不進版控；3 種子、89 道 `ORDER_*`，取消前搖 16、立即換路 15、拒收 8、預警格出現 14／清掉 13）D1、D3 後和基準 `cmp` 相同；`balance:fingerprint` 每包 180/180；`perf:fidelity` 六張 PASS、改前改後數字相同；runtime-smoke 過。審查後重跑（`_wt_play-orders`）：lint、`npm test` 183 檔 1695 則、build（進入點 257.0／257.5 kB）、knip、指紋 180/180；主資料夾 `e2e:play` 100 項全過。沒驗的：實機（行為不變，無新項目）。
 - **回退**：反向 `git revert` 這四個 commit（`7c3d853e`、`48b1c6ce`、`756e8822`、`55a0cd8f`）。
-### DP. 2026-11-27 工具佈陣收斂（開案書 `docs/plans/tool-deployment.md`、ADR 0028；P0～P4 與判準、情境表 Fable 5.2 子代理，P5 收尾、P6、審查主代理 Opus；使用者 11-26 同意動工含 P5）
+### DP. 2026-11-27 工具佈陣收斂（開案書 `docs/archive/plans/tool-deployment.md`、ADR 0028；P0～P4 與判準、情境表 Fable 5.2 子代理，P5 收尾、P6、審查主代理 Opus；使用者 11-26 同意動工含 P5）
 - 五支無畫面工具（`simFingerprint.ts`、`ai-idle-sim.mjs`、`batch-sim.mjs`、`mobility-probe.mjs`、`record-bench.mjs`）的佈陣改走新入口 `tools/sim/headlessBattle.ts` 的 `buildHeadlessBattle`，它只組合 `Deployment.ts` 的 `planRoster`／`deployRoster`；對戰規模只留 `SIM_SCENARIOS` 一份。引擎、`data/`、`constants/`、`types.ts` 零修改。`tests/HeadlessBattle.test.ts` 驗入口並掃描 `tools/balance`、`replay`、`sim` 不得自己佈陣。
 - 停下兩次：① P2／P3 的「新值落在舊版三種子最小～最大」判準有約一半機率誤判（20/105 值在外）。主代理加跑 ai-idle TEAMS 種子 4～9 改前改後（`node tools/balance/ai-idle-sim.mjs --scenario=TEAMS --battles=200 --seed=N`），合併種子 1～9 後各職業勝率 |z|≤0.75、idle% 差 ≤0.1 點，判為雜訊，開案書 §3.2(c) 改成兩比例 z 檢定（|z|<2）。swapSides 3000 場×3 種子合計 A +0.69（±1.46）、B −0.35（±2.06），在雜訊內，沒動 `Deployment.ts`。② P5 讓 `PlayerOrders`（縮圈）、`PlayerStance`（反擊）兩則測試變紅：它們靠種子湊站位。改成明寫前提（縮圈：全部原地堅守、縮圈掃到誰就由誰當主角；反擊：找攻擊者在 2 格到 `COUNTER_LEASH_HEX` 之間的種子），新舊佈陣下都過。種子 73 在新站位下攻擊者 9 格外，照規則不追，不是 bug。
 - P5：預測（改前寫定）TEAMS 0/60、SQUADS 0/60、ROYALE 60/60，結果一致；重錄後逐筆比對基準 TEAMS 60、SQUADS 60、ROYALE 0 場變，180/180。
 - 工具輸出從這一輪起和舊紀錄不能直接比（分界 `31c74032`）；新工具和遊戲同樣左邊陣營先放。
 - 驗證（`integ/2026-11-27`，DN、DO、DP 三條合在一起）：lint、`npm test` 184 檔 1704 則、build（進入點 257.0／257.5 kB）、knip、`balance:fingerprint` 180/180、runtime-smoke 過。`e2e:play` 四次 2／2／3／0 項紅，main（`08f81481`）交替跑兩次 3／2 項紅，失敗項目都是 K3／K4 既有偶發（HANDOFF §2 D），判為偶發。
 - **回退**：反向 revert；P3 依賴 P2 與情境表收斂（`5ba85f97`），先退後者之後的 commit；P5 程式與基準同一個 commit，不用 `--record` 回退。
-### DQ. 2026-11-28 畫面打光：WebGL2 打光與後製通道（ADR 0029 取代 0001；開案書 `docs/plans/visual-experiment.md`、`docs/plans/lighting-pass.md`；主席 Fable 5.2，階段 A～E 由排程工作階段跑；Codex 做 F0 探針、F3 長條圖工具、盲評與 F4 調查；使用者 11-27「畫面好很重要」、11-28「0001 改」「你全權處理弄好你滿意就回主線部署」）
+### DQ. 2026-11-28 畫面打光：WebGL2 打光與後製通道（ADR 0029 取代 0001；開案書 `docs/archive/plans/visual-experiment.md`、`docs/archive/plans/lighting-pass.md`；主席 Fable 5.2，階段 A～E 由排程工作階段跑；Codex 做 F0 探針、F3 長條圖工具、盲評與 F4 調查；使用者 11-27「畫面好很重要」、11-28「0001 改」「你全權處理弄好你滿意就回主線部署」）
 - **結論**：使用者說戰場「亂而平」。量測（`npm run perf:layers`）證實 FOREST、ICE、DESERT 的環境比單位亮；只調烘焙打光在 64 px 下看不出差別、只在 Canvas 2D 壓暗做不出衰減與投影。改成世界照舊用 Canvas 2D 畫，之上加一個 WebGL2 通道打光：冷環境光加月光、每個單位一盞暖色點光、地面投影與接觸暗部、特效與玩法標示不受壓暗、特效照亮周圍、泛光、色調映射。
 - **做法**（`engine/renderers/lighting/`，參數只在 `constants/lighting.ts`）：`RenderPipeline.draw` 在通道啟用時把世界畫進離屏的世界畫布，每畫完一個 op 呼叫 `LightingPass.tag` 記遮罩（直立物幾何、特效、玩法標示，半解析度；地塊本體不重畫）並收集點光與投影物；`present` 上傳、打光、後製、貼回主畫布。疊層與 HUD 照舊畫在主畫布，不打光。不引入任何函式庫。
 - **開關與退路**：預設桌機開、觸控裝置關；`?lit=0`／`?lit=1` 覆寫。WebGL2 或 `EXT_color_buffer_float` 拿不到、只有軟體算圖（`failIfMajorPerformanceCaveat`）、render target 建不起來、context 遺失時走原路徑。自適應品質降到解析度階層（`RENDER_QUALITY.LIT_MAX_TIER`）時釋放通道、這個頁面不再打開（網址明寫 `lit=1` 時不關）。
-- **量測**（每個數字的指令在 `docs/plans/lighting-pass.md` §7）：
+- **量測**（每個數字的指令在 `docs/archive/plans/lighting-pass.md` §7）：
   - 盲評（兩位 Sonnet `reviewer`，匿名、左右隨機的對照板，取低分，六張平均）：打光關 3.5、開 5.2；兩位六張都偏好打光版。體積感與材質兩項開關同分（40 px 的單位上看不出來）。第一位在四張圖給打光版的可讀性 1 分（關是 2 分）：光池外的單位與暗處的格線要找；之後把單位保底受光與環境光調高，這次調整沒有再送評。
   - 內顯（無頭 Edge 不加旗標選到 AMD 內顯、1280×720）：打光讓 33 FPS 掉到 17；約 30 秒內自動關掉，回到 56 FPS（關掉後品質階層也降了）。
   - 桌機 RTX 4070、2560×1440：特效壓力下平均少約 7 FPS（被 56 Hz vsync 釘住，沒有每幀毫秒數）。
@@ -1111,7 +1111,7 @@
 | 全域 `art-benchmark` skill（開案先定標、交圖盲評） | 第一輪盲評就判 F1 不量產，省掉整組重烘；排程工作階段的第一位評審派工單洩漏了版本，靠「盲評要匿名」這條才發現並重評 | helped |
 | 排程任務的派工單寫「驗收失敗兩次就停、不改驗收」 | C1 的 0 差異驗收第一種做法沒過，它照備案改做法而不是放寬門檻（`lighting-pass.md` §7 C1） | helped |
 ### DR. 2026-11-28 打光常開：拿掉自動關閉、所有裝置預設開、context 還原後繼續打光（ADR 0030；主席 Fable 5.2；使用者 11-28 實機回饋「沒兩下就被關掉了，不論如何都不可以被關掉」「預設開，然後我們要優化特效系統」）
-- **結論**：DQ 上線當天使用者在桌機看到打光很快被關掉。重現後確認不是選到內顯：一般 Chrome 視窗用的是 RTX 4070，打光開著 45～192 FPS，幀率短暫低於 45 就觸發 `LIT_MAX_TIER` 的自動關閉，關掉後 56～229 FPS。照使用者的決定拿掉自動關閉，手機也預設開；之後的效能工作改成降打光自己的成本（開案書 `docs/plans/lighting-cost.md`，等使用者選先做哪一包）。
+- **結論**：DQ 上線當天使用者在桌機看到打光很快被關掉。重現後確認不是選到內顯：一般 Chrome 視窗用的是 RTX 4070，打光開著 45～192 FPS，幀率短暫低於 45 就觸發 `LIT_MAX_TIER` 的自動關閉，關掉後 56～229 FPS。照使用者的決定拿掉自動關閉，手機也預設開；之後的效能工作改成降打光自己的成本（開案書 `docs/archive/plans/lighting-cost.md`，等使用者選先做哪一包）。
 - **做法**：`LightingGate` 不再讀品質階層與裝置類別（`requested()` 只看網址與 `RENDER_QUALITY.LIT_DEFAULT_ON`）；刪 `RENDER_QUALITY.LIT_MAX_TIER` 與 `LightingPass.dispose`。跑不動時自適應品質照舊降解析度，打光通道的畫布跟著變小。
 - **順帶修到的錯**：用 `WEBGL_lose_context` 觸發 context 遺失再還原，還原後 `lost` 一直是 true、打光回不來。原因是擴充在還原後失效，`EXT_color_buffer_float` 只在建構子啟用一次，render target 建不起來就被判成永久停用。改成 `createResources` 每次重建都重新啟用；同時接受 `EXT_color_buffer_half_float` 當備援（中間貼圖是 RGBA16F）。
 - **量測**（探針都不進版控，在 `tools/ui-e2e/out/`）：
@@ -1128,7 +1128,7 @@
 | 合約改動 | 實際造成的行為差異（在哪看到） | 判定 |
 | :-- | :-- | :-- |
 | ADR 0030（只改 0029 的預設與自動關閉一條，0029 維持採用） | 還沒有後續工作用到 | unverified |
-### DS. 2026-11-28 打光成本 C0、C1：量測工具與直立物遮罩（開案書 `docs/plans/lighting-cost.md`；主席 Fable 5.2；使用者 11-28「處理效能部分到你滿意，視覺也是，我只有一個需求，現代化」）
+### DS. 2026-11-28 打光成本 C0、C1：量測工具與直立物遮罩（開案書 `docs/archive/plans/lighting-cost.md`；主席 Fable 5.2；使用者 11-28「處理效能部分到你滿意，視覺也是，我只有一個需求，現代化」）
 - **結論**：使用者的假設是「最大成本是舊的仿光效特效」。量到的是：打光讓每幀 4.75 → 9.94 ms，八成以上花在用 Canvas 2D 重畫遮罩，著色器量不出來，特效類 op 全部加起來不打光 0.65、打光 2.23 ms。這個渲染器執行期沒有多邊形，面數不影響打光；貴的是貼圖次數與畫布之間互相讀取。仿光效零件改成光仍然值得做（少畫、省快取記憶體、光會照到場景），排在開案書 C2。
 - **C0**：`npm run perf:lit-cost`（`tools/ui-e2e/lit-cost.mjs`）。凍結戰鬥的固定場景、每種做法開新頁面畫相同的幀、逐幀同步推進後強制顯示卡做完再計時；量的是真實時鐘（保真工具的假時鐘會把每幀量成 16.67 ms，第一次就踩到）。場景不同或頁面出錯時退出碼 1。
 - **C1**（都在 `engine/renderers/lighting/LightingPass.ts`）：
@@ -1146,7 +1146,7 @@
 | :-- | :-- | :-- |
 | 開案書寫「每次連不打光的對照組一起量，不跨次比絕對值」 | 同一輪第二次量測全組慢三成，靠對照組才沒把負載干擾當成改動的效果 | helped |
 
-### DT. 2026-11-28 打光成本第二批 P1～P6：量測修正、遮罩成本的去向、光的成本（開案書 `docs/plans/lighting-cost.md` §8；主席 Opus 5.5，分支 `perf/lighting-cost-2`；使用者 11-28「妳安排，到明天之前所有額度都妳調用，我要結果」）
+### DT. 2026-11-28 打光成本第二批 P1～P6：量測修正、遮罩成本的去向、光的成本（開案書 `docs/archive/plans/lighting-cost.md` §8；主席 Opus 5.5，分支 `perf/lighting-cost-2`；使用者 11-28「妳安排，到明天之前所有額度都妳調用，我要結果」）
 - **結論**：目標（打光的額外成本 3.52 → 2 ms 以下）**沒有達到，正式路徑沒有改動**。修正量測工具之後，同一份程式（和 main 相同）的額外成本是 3.06～3.29 ms（6 次執行），3.52 有一部分是第一頁偏差。剩下的成本是遮罩上的 2D 重畫（瓶頸在 Chrome 的 GPU 行程）；這一批想到的精確等價做法都量過，沒有一個超過雜訊。最大的一項（貼地鋪設重畫進特效遮罩約 1 ms）比它的呼叫數該有的貴，成因沒查明，是下一步。3.52 → 約 3.1 是量測更正，不是改善。2 ms 以下要等鋪設查明、C5（精靈由顯示卡成批畫），或接受畫面差異。這台機器今天 `direct` 5.6～5.9 ms（§8 要求 4.6～4.9；使用者的 Chrome 同時佔顯示卡 3D 約 14%），所以只比同一次執行裡的差：完整打光 ÷ 不打光 1.54～1.59 倍（C1 之後 1.76 倍是第一頁偏差下的數字）。
 - **P1（工具，`tools/ui-e2e/lit-cost.mjs`）**：
   - kept -> 正式量測前先跑一個不計時的頁面 -> 第一個頁面固定比後面慢 0.3～1 ms（同一次執行 `full` 7.66／8.01／12.87、`full_again` 7.31／7.01／11.86 ms）；C1 的各項差與「點光 0.09 ms 一盞」都帶著這個偏差。
@@ -1158,7 +1158,7 @@
   - dropped -> 遮罩延後到世界畫完再重畫、地塊遮罩先畫、鋪設不切換混合模式 -> +0.03、−0.21（雜訊 0.90）、−0.01 ms。
   - dropped（沒做，先量上限）-> 三張遮罩合成一張上傳、背景不經 GL、玩法標示改在著色器擋、鋪設改 WebGL 畫 -> 上傳兩次不變貴、背景上傳 +0.02、挖洞 −0.06、上傳鋪設圖層就要 0.68 ms。
 - **P4**（光的成本，只量，開案書 §5.1）：多 16／32／64 盞光（帶投影 +0.06／+0.20／+0.16 ms，64 盞範圍 300 +0.13，不帶投影 +0.00／−0.19／+0.09）都在雜訊附近；同樣數量的光暈貼圖（世界＋特效遮罩各一次）+0.31／+0.81／+0.72 ms。桌機上點光比光暈貼圖便宜，「0.09 ms 一盞」是第一頁偏差。建議 C2 在打光開啟時把 `glow` 零件改成點光；「不帶投影」是為手機做的假設（桌機分不出），要先處理 64 盞上限與取捨規則。C3、C4 建議不做（待終審）。用 `--shot` 確認光真的有畫出來（64 盞換掉 18 萬～147 萬像素）。
-- **P6**（Sonnet 子代理，只讀）：`docs/plans/gpu-sprites-survey.md`，47 列 painter 的 Canvas 2D 功能與檔案行號；op 數是實測、每 op 呼叫數是讀碼推算。主席審過後提交。
+- **P6**（Sonnet 子代理，只讀）：`docs/archive/plans/gpu-sprites-survey.md`，47 列 painter 的 Canvas 2D 功能與檔案行號；op 數是實測、每 op 呼叫數是讀碼推算。主席審過後提交。
 - **P5**（Sonnet 子代理，只查不修）：`tools/ui-e2e/windows.e2e.mjs` 加 `--lit=0`（網址多接 `&lit=0`）。`npm run e2e:play` 打光開／關交替各 5 次（每次 100 項）：開 5 次中 3 次紅、共 3 項；關 5 次中 2 次紅、共 5 項（一次連鎖紅 4 項）。紅的都是 iPhone 觸控 K4 的點擊、點身後地面、拖放技能鈕、瞄準時點敵人，兩組都有；這個樣本分不出偶發紅和打光有關（`tools/ui-e2e/out/p5-e2e.md`、`p5-lit-*.log`、`p5-nolit-*.log`）。前提由主席另外驗過（`tools/ui-e2e/out/p5-litcheck.mjs`，同樣的無頭 Edge 與啟動參數）：桌機與 iPhone 橫向檢視預設 `__LIGHTING__` = `active ANGLE (NVIDIA … RTX 4070 …)`，加 `lit=0` 是 `null`。
 - **驗證**（分支相對 main 沒有任何 `engine/`、`constants/`、`data/`、`components/`、`hooks/`、`tests/` 的差異；`git diff --stat main -- engine constants data components hooks types.ts constants.ts tests` 為空）：lint、`npm test` 1704 項、build（進入點 257.4／257.5 kB）、knip、`runtime-smoke`（0 頁面錯誤、引擎在跑、畫面在變）、`perf:guard`（保真六張 VOID 0.296、FOREST 0.659、ICE 0.302、MAGMA 0.614、DESERT 0.500、battle_frozen 0.177，和 main 相同；效能護欄過）。`perf:lit -- --walk 60` 和 `lit-main-walk/` 比：靜止六張 0.27～1.28%、連續格 2.38%，和 DS 補驗記的 C1 差異同量；`lit-main-walk/` 是 C1 合併前拍的，所以這是 C1 的差，不是這一批的。同版本連拍兩次差 0～2 個像素。幀中途貼圖的路徑（`flushItems`）沒有改，沒有重驗。HEAD 上 `npm test` 1704 項過；`npm run e2e:ui` 一次 1 項紅（PLAY iPhone 直向 K4「點己方身後地面送出移動指令」，`behindSent: []`），和 P5 兩組都出現的偶發同一類，沒有為它改程式。
 - **回退**：這一批只動了量測工具與文件；revert 各 commit 即可。`perf:lit-cost` 的新做法靠成員名稱修補 `LightingPass`、`GroundDrapeLayer`（`blitPlane`、`drawPlaneOnTile`、`drawOnTile`、`planes`、`entries`），改名會直接失敗。
@@ -1168,7 +1168,7 @@
 | 開案書 §8「同一份程式重跑兩次的差當雜訊，改動的效果要超過它才算」 | 主席照做才發現第一頁偏差（`full_again`），把 `texSubImage2D` 的 −0.84 ms 判成偏差而不是收進正式路徑 | helped |
 | 開案書 §8「做不到 2 ms 也要交出量到的最好結果與原因」 | 主席沒有為了達標去做會動畫面的近似（鋪設不跟逐格高度），停在精確等價的做法都試完 | helped |
 
-### DU. 2026-11-28 打光成本第三批 Q1～Q4：仿光效零件改成光（ADR 0031；開案書 `docs/plans/lighting-cost.md` §9；主席 Opus 5.5，分支 `perf/lighting-cost-2`；使用者 11-28「仿光效特效全面改光效通道」「現代化」，同日「新製程需求和舊 ADR 衝突時主代理直接決定」）
+### DU. 2026-11-28 打光成本第三批 Q1～Q4：仿光效零件改成光（ADR 0031；開案書 `docs/archive/plans/lighting-cost.md` §9；主席 Opus 5.5，分支 `perf/lighting-cost-2`；使用者 11-28「仿光效特效全面改光效通道」「現代化」，同日「新製程需求和舊 ADR 衝突時主代理直接決定」）
 - **結論**：打光開啟時，柔邊、加法的 `glow` 零件改登記成點光（不帶投影）、只畫縮小核心；打光關閉時畫面與保真數字和 main 相同。桌機量測場景每幀只有 3～9 個柔邊 glow，光暈改成光的開關差在雜訊內，打光的額外成本 3.07～3.21 ms（第二批 3.06～3.29），沒有變大也沒有變小。外觀只調一次初值（範圍 2.5 → 6、強度 3 → 12），定調待原工作階段看對照板（`tools/ui-e2e/out/c2-boards/`，`INDEX.md` 列每一格）。
 - **Q1**（Sonnet 子代理實作，主席審 diff）：首屏 5 個元件改成直接 import 單一 primitives 檔，進入點 gzip 257,365 → 253,581 位元組（`npm run build`），`e2e:ui` 全過（commit `210b501f`）。
 - **Q2 機制**（commit `ebbd545c`）：
@@ -1187,7 +1187,7 @@
 | :-- | :-- | :-- |
 | 派工單 §9「外觀由原工作階段看圖決定，線主席調一次初值就停」 | 主席看到草擬值幾乎沒有受光後只調一次（6／12），保留草擬值那一列在對照板上，沒有反覆調 | helped |
 
-### DV. 2026-11-28 幾何遮罩改由 WebGL 畫（C5 第一片；ADR 0032；開案書 `docs/plans/gpu-geo-mask.md`；主席 Opus 5.5，分支 `feat/gpu-geo-mask`；使用者 11-28「現代化」「精靈由顯示卡畫」，同日「舊的管線真的沒用了可以拔掉，不需要併行」）
+### DV. 2026-11-28 幾何遮罩改由 WebGL 畫（C5 第一片；ADR 0032；開案書 `docs/archive/plans/gpu-geo-mask.md`；主席 Opus 5.5，分支 `feat/gpu-geo-mask`；使用者 11-28「現代化」「精靈由顯示卡畫」，同日「舊的管線真的沒用了可以拔掉，不需要併行」）
 - **結論**：打光開啟時，幾何遮罩（單位剪影、障礙物）不再用 Canvas 2D 暫存畫布蓋漸層章、整張上傳，改由 GL 一趟 instanced quad 畫進遮罩貼圖；舊路徑與比對用的旗標已刪。同一幀新舊幾何遮罩內部 alpha、g 0 差，r／b 最多 2（FOREST、ICE、MAGMA）；最終畫面差超過 8 的像素在單位與障礙物邊緣。成本在雜訊內（新舊同一次執行 −0.25 ms，雜訊 0.66）：這一片是之後法線圖、特效遮罩、世界本體走同一條 instance 路的地基，不是省時間的那一步。
 - **機制**（commit `fe44cf45`）：
   - kept -> `engine/renderers/SpriteCapture.ts`：painter 貼精靈的唯一出口（`SpriteUnitRenderer`、`PolymorphPainter` 的剪影分支、`RenderDispatcher` 的 OBSTACLE 本體與加法疊層）；擷取畫布（1×1、不點陣化）上只記來源圖、來源矩形、目的矩形、變換、不透明度、混合 -> 單位剪影的影格、mip、目的矩形、傾斜、翻滾、淡入淡出全部只在 painter 裡，打光目錄不重算；`tests/SpriteCapture.test.ts` 3 項。
@@ -1275,13 +1275,13 @@
 - **產品長跑**：`npm run perf:soak -- --mode=<showcase|play-ui|play-direct> --lit=<1|0>` 三種換場 × 打光開關各 56～61 場，沒有一次當、停住或變慢。工具自我驗證（`--inject-leak`，每場多留一張 2048² 畫布）30 場會紅。
 - **renderer 行程記憶體**（`npm run perf:soak-raw`，不經 Playwright、展示 1×）：開頭幾分鐘長到 0.9～1.1 GB，之後約 +9 MB／分還在慢慢長，沒量到真正持平；打光關掉也長（8.5 分 20 場：lit=1 198→1,080 MB、lit=0 197→943 MB）；分頁進背景時瀏覽器放到約 505 MB。懷疑是 2D 畫布點陣工作集（存活畫布約 1,050→2,100 張、120→150 MPx，30 場後大致平；長的是 VFXPartStore、CoreFactory／UnitFactory、UnitIndicatorPainter）；GL 貼圖、ImageBitmap、JS heap 都平。手機會不會因此被回收分頁沒量。
 - **Playwright 下 browser 行程每抓一次單位圖集多留一份**（每場約 +9.3 MB，關分頁才放）：不經 Playwright 三次都平，指向工具；所以 `perf:soak` 現在在 main 上會因 browserMB、rendererMB 紅，**不是閘門**，判紅條件沒為了綠改。
-- **指揮抽查**：讀 diff（只改 `tools/ui-e2e/` 的 `soak.mjs`、`soak-raw.mjs`、`lib/lifecycle-probe.mjs`（`procMemory` 移來共用）、`perf-lifecycle-soak.mjs`、`package.json` 兩個 scripts，與 `docs/plans/soak-hang.md`）；合併結果上 lint、`npm test` 過。B 線在工作樹跑過 knip、build（254.4 kB）、`runtime-smoke`。
+- **指揮抽查**：讀 diff（只改 `tools/ui-e2e/` 的 `soak.mjs`、`soak-raw.mjs`、`lib/lifecycle-probe.mjs`（`procMemory` 移來共用）、`perf-lifecycle-soak.mjs`、`package.json` 兩個 scripts，與 `docs/archive/plans/soak-hang.md`）；合併結果上 lint、`npm test` 過。B 線在工作樹跑過 knip、build（254.4 kB）、`runtime-smoke`。
 - **HEAVY 互斥的違規**（B 線自己記在 `.agent/shift/LOG-B.md`）：23:17～23:22、23:29～23:42、00:28～00:29 有和別的線重疊的可能；那幾段別條線量的幀時間只當參考。
-- **沒驗**：iPhone／Safari、有頭瀏覽器、正式建置；`--reuse-atlas-blob` 沒跑；play-ui 每場多約 2.4 個 CDP 監聽的來源沒查。細節與提案在 `docs/plans/soak-hang.md` §7、§8。
+- **沒驗**：iPhone／Safari、有頭瀏覽器、正式建置；`--reuse-atlas-blob` 沒跑；play-ui 每場多約 2.4 個 CDP 監聽的來源沒查。細節與提案在 `docs/archive/plans/soak-hang.md` §7、§8。
 - **回退**：revert 本節的合併 commit（只有工具與文件）。
 
 ### DZ. 2026-11-29 打光看得到的缺陷：屍體的光（輪班 QUEUE 第 4 包 lit-defects；主席 Opus 5.5 子代理，分支 `feat/lit-defects`；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
-- **結論**：四項做了一項。4a 屍體與死亡時的光做了（`fee39db1`）；4b 狀態層不被壓暗試了兩種做法，盲評不過、不做；4c 精靈形狀的月光影子試了三版，盲評不過、擱置；4d 地塊側面沒做（評估不必動排序與座標，提案可以直接照做：`docs/plans/lighting-pass.md` §7 G，連同「被前方高地塊擋住的單位遮罩多一塊」一起修；這一輪的時間花在 4b、4c 的三輪盲評）。
+- **結論**：四項做了一項。4a 屍體與死亡時的光做了（`fee39db1`）；4b 狀態層不被壓暗試了兩種做法，盲評不過、不做；4c 精靈形狀的月光影子試了三版，盲評不過、擱置；4d 地塊側面沒做（評估不必動排序與座標，提案可以直接照做：`docs/archive/plans/lighting-pass.md` §7 G，連同「被前方高地塊擋住的單位遮罩多一塊」一起修；這一輪的時間花在 4b、4c 的三輪盲評）。
 - **4a 機制**（kept -> `fee39db1`）：以前 `LightingPass.tag` 對 CORPSE 直接返回，死亡那一幀單位離開幾何遮罩（保底受光、彩度跳成環境的）、點光瞬間消失；逐幀條帶看到單位在死亡白閃後先變黑再彈回。現在：`deathMotion.computeDeathFade`（純函式，只由 `deathTimer` 導出倒下進度 `fall` 與精靈淡出 `alpha`／`sink`）是唯一出處，`UnitDeathPainter` 改讀它（行為不變，Canvas 2D 保真 0 變化）；屍體經 `UnitRenderSystem.drawCorpseSilhouette`（同一個死亡 painter 的剪影，經 `SpriteCapture`）和活人同一類進幾何遮罩、在特效與標示遮罩挖洞；點光乘 `1 − fall`（倒下動畫 0.75 秒內熄掉）；屍體不當投影物。光跟精靈淡出的版本也拍了（死後約 4.3 秒才開始減弱）：屍體頂著和活人一樣亮的光池躺著，分不出誰還活著，不採用。RenderSpec §1 尾段、`LightingPass` 檔頭同步。
 - **4a 驗證**：對照板 `tools/ui-e2e/out/lit-defects/4a/`（`death-strip.mjs`：凍結戰鬥第 40 幀殺掉離其他人最遠的單位，-6～+340 幀逐格裁切；`before`＝main、`after_fall`＝採用、`after_body`＝跟精靈淡出）。盲評兩位 Sonnet（`blind/4a_r1.png`、`4a_r2.png`，新版一上一下）都判新版較好（7 對 5），理由都是「舊版 0～6 幀單位突然變黑再彈回」。`npm run lint` 過；`npm test` 1714 項過；`npm run build` 過（進入點 254.5／257.5 kB）；`npm run knip` 無輸出；`node tools/ui-e2e/runtime-smoke.mjs` PASS；`npm run perf:guard` 過：Canvas 2D 0.207／0.695／0.359／0.668／0.529／0.000（和 22:41 在同一分支改前跑的 `npm run perf:fidelity` 相同）、打光六張 0.000（保真畫面在第 36、120 幀，第一個死亡在第 310 幀，所以不必重錄）、效能護欄過（工作樹 `C:\Git\_wt_lit_defects_gate`，23:40 前後；主資料夾收尾再跑一次見下）。
 - **成本**（`node tools/ui-e2e/lit-cost.mjs --repeat 2 --only direct,full_again,direct_again`，RTX 4070、2560×1440，HEAVY 由 A 線獨占時量，時間見表）：主程式與 4a 在同一次 HEAVY 占用裡交替量兩輪（01:00 前後，工作樹 `C:\Git\_wt_lit_defects_gate` 依序切 `2899d5b1`、`fee39db1`），只比同一頁組裡的差：
@@ -1343,7 +1343,7 @@
 | 指揮「保真容差用起點連拍兩次的差」 | ICE、battle_frozen 有 23～30 px 的同版本差，逐像素相同的要求會讓不打光的畫面也判紅；照容差判，三個參考都過 | helped |
 | 派工單「有一位判較差就不留」 | 12b 第三版、12c 各有一位多張低信心判較差，另一位偏好新版；照規則不留，程式在本機分支 | neutral |
 
-### EB. 2026-11-29 打光下的技能特效（輪班 QUEUE 第 16 包 vfx-fix；A 線 Opus 5.5 子代理，分支 `feat/vfx-fix`，從 main `35e74b3e` 開、合進 `90fdec3f`；規格 `docs/plans/vfx-relook.md`；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
+### EB. 2026-11-29 打光下的技能特效（輪班 QUEUE 第 16 包 vfx-fix；A 線 Opus 5.5 子代理，分支 `feat/vfx-fix`，從 main `35e74b3e` 開、合進 `90fdec3f`；規格 `docs/archive/plans/vfx-relook.md`；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
 - **結論**：留了四項：S5 特效亮部保色相（`9774c952`，ADR 0033）、S3 奧義命中包藍方改皇家藍（`51ac6eb3`）、S4 冰封格降亮度（`60ace32b`）、`sb_a1` 矮光柱（`0a1c1853`），另有 knip 收尾 `20551ae6`。不留四項（程式在本機分支）：S1、S2、`rb_u1`、`wb_a1`。S6 查到成因不是特效，只寫提案。S7 與其餘逐招沒做。盲評一律兩位 Sonnet `reviewer`、左右對調、答案鍵在 scratchpad，有一位判較差就不留。
 - **工具**（不進版控，`tools/ui-e2e/out/vfx-fix/`）：`fxm.py`（規格的 bright／white／chroma／cover，加上 `chFix`＝打光關那一格「亮而且和第 0 格不同」的像素上的平均彩度，人口固定、去掉靜態的亮格線）、`patch.py`（評審點名的區域依改前亮度分段的亮度與彩度）、`cmp.py`（同一招多個版本的連續格並排）、`sceneblind.py`（`perf:lit` 整畫面盲評板）、`heavy.sh`／`run.sh`（HEAVY 帶 PID）、`fid2.sh`＋`pixeq.py`（保真逐像素）。長條都是 `node tools/ui-e2e/vfx-strip.mjs <招> --biome VOID --lit --out vfx-fix/<名>`，12 招＝`tb_u1 tb_a1 wb_u1 wb_a1 rb_u1 rb_a1 mb_u1 mb_a1 sb_u1 sb_a1 rr_u3 mb_u2`。
 - **S5 降彩在哪一步**（VOID 6～12 招，同一晚的 `base_lit0_VOID`／`base_lit1_VOID` 對照）：
@@ -1398,7 +1398,7 @@
 | 顧問「同一輪加打光關對照組」 | 偏好打光關的減少能歸因到 S5，而不是評審換人 | helped |
 | 派工單「有一位判較差就不留」 | S1、S2、`rb_u1`、`wb_a1` 都是多數判好、一位判差，照規則不留；理由都具體（預兆淡掉、命中點沒亮點、冰柱更清楚、森林太弱），可以直接當下一輪的修法 | neutral |
 
-### EC. 2026-11-29 單位受光重新設計（輪班 QUEUE 第 18 包 unit-light；A 線 Opus 5.5 子代理，分支 `feat/unit-light`，從 main `cd3da5e8` 開；開案書 `docs/plans/unit-light.md`；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
+### EC. 2026-11-29 單位受光重新設計（輪班 QUEUE 第 18 包 unit-light；A 線 Opus 5.5 子代理，分支 `feat/unit-light`，從 main `cd3da5e8` 開；開案書 `docs/archive/plans/unit-light.md`；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
 - **結論（第四輪之後，最終）**：四輪盲評都沒有全過，停在分支 `feat/unit-light-r4`，等使用者決定；第四輪在本節最後。
 - **前三輪的結論**：程式做完、閘門過，**盲評三輪都沒有全過**（每輪都有一位評審在某一張判新版較差），照派工單停在本機分支、不建議直接合併；第三輪一位 0 張判較差、22 個判斷偏新版，另一位 16 對 5 偏新版，判較差的集中在 VOID（暗藍底）的打光板。法線圖（第 5 步）因為新受光沒過盲評而沒做。
 - **定標**（開案書 §2）：Dead Cells 的 3D→2D 角色管線（以公開重現 Broxxar/PixelArtPipeline 的 `ToonLitSprite.shader` 讀碼：一盞方向主光，背光面換成環境色）、Cinderwatch（`C:\Git\_art_study\cinderwatch.md`，讀碼：冷色月光＋弱冷補光，暖色點光只當局部、衰減加常數不爆亮）、Octopath Traveler HD-2D（訪談：特效出手時同時放點光照角色）。方向：單位自帶只打在單位上的角色光，腳前光只負責地上光池，特效光照舊打單位。評分錨點在開工前寫進開案書 §3，三輪沒改。
@@ -1495,7 +1495,7 @@
 | 派工單「通過條件開工時寫死、最後一輪」 | 盲評結果出來後沒有調整空間，直接停；棋座只差一個低信心判斷也照寫好的條件不收，交給使用者 | neutral |
 | 派工單「棋座的遮擋先拍近拍」 | 找到前三輪板子裡就有的透出（DESERT 一般鏡頭），修掉 | helped |
 | 派工單「一般鏡頭為主」 | 近拍時看不出的「暗底上紅方深色單位讀不出」在一般鏡頭被一位評審集中指出，光模型的問題比前三輪看到的大 | helped |
-### ED. 2026-11-29 畫布記憶體的減量：丟掉的畫布明確釋放、換色變體共用讀回（輪班 QUEUE 第 19 包 canvas-release；A 線 Opus 5.5 子代理，分支 `perf/canvas-release`，從 main `94e3e0e5` 開；依據 `docs/plans/canvas-workset.md` §6；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
+### ED. 2026-11-29 畫布記憶體的減量：丟掉的畫布明確釋放、換色變體共用讀回（輪班 QUEUE 第 19 包 canvas-release；A 線 Opus 5.5 子代理，分支 `perf/canvas-release`，從 main `94e3e0e5` 開；依據 `docs/archive/plans/canvas-workset.md` §6；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
 - **結論**：P1 `67fd96c3`、P2 `59333af4`，都不改外觀。P1 讓 GPU 行程與畫布估計的峰值往下（各一次，方向對，但落在 B 線五次跑的帶子邊上，見下表）；P2 讓換色變體的讀回少約三成（真實展示流程兩次 3 分鐘：31%、33%，見下面「P2 實際省多少」），renderer 在 GC 前的峰值雜訊大，量不出差別（照實寫）。P3（降解析度，會改外觀）沒做。
 - **P1 做法**：`engine/graphics/CanvasUtils.ts` 加 `releaseCanvas`（寬高設 0）與 `isCanvasReleased`，三檔都用它。
   - `TerrainBlockCache`：`clear`、`evictOtherScales`、`evictOtherThemes` 丟的 sprite 都釋放。確認沒人引用的方法：`git grep` 這個快取的 entry 在快取外只有 `TerrainRenderer.lastSpriteByTile`（當 `tileFallback` 傳回來）；它只在 `TerrainRenderer` 自己呼叫 `clear`／`evictOtherThemes` 時一起清，快取內部的三條路（材質簽章變了的 `clear`、容量滿的 `evictOtherScales` 與 `clear`）它不知道。釋放後再 `drawImage` 會丟 `InvalidStateError`，所以 `get` 不借用已釋放的 `tileFallback`，那一格改成強制烘焙（轉場中照舊延後）；`getStats` 加 `staleTileFallbacks` 計數。同一幀稍早已經畫過的不受影響（`drawImage` 當下取來源快照，GroundDrape 一直這樣做）。
@@ -1535,7 +1535,7 @@
 | 顧問「`lastSpriteByTile` 是外部持有者」 | 找到一條會在釋放後 `drawImage` 0 寬畫布的路，先寫了紅色測試再修 | helped |
 | 派工單「量不出差別就照實寫」 | renderer 峰值寫成量不出；P1 的 GPU 峰值注明改前那次在帶子之上 | neutral |
 
-### EE. 2026-11-29 打光的特效遮罩搬到 GL 遮罩串流（輪班 QUEUE 第 13 包 gpu-vfx-mask；A 線 Opus 5.5 子代理，分支 `feat/gpu-vfx-mask`，接手被停的半成品 `26432658`、合進 main `34db843b`；開案書 `docs/plans/gpu-vfx-mask.md` §5；ADR 0034；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
+### EE. 2026-11-29 打光的特效遮罩搬到 GL 遮罩串流（輪班 QUEUE 第 13 包 gpu-vfx-mask；A 線 Opus 5.5 子代理，分支 `feat/gpu-vfx-mask`，接手被停的半成品 `26432658`、合進 main `34db843b`；開案書 `docs/archive/plans/gpu-vfx-mask.md` §5；ADR 0034；使用者 11-28「現代化」，輪班授權見 `.agent/shift/PROTOCOL.md`）
 - **結論**：S0 `ec57a371`（地基，外觀不變）、S2 `863d3db8`＋`b20daead`（特效遮罩整張進串流、刪 Canvas 2D 特效遮罩）都收。凍結戰鬥的打光額外成本（`full − direct`，三視窗平均）main 3.19～3.48 → S2 2.22／2.27（平均少 1.13 ms）；鋪設多的第 3 視窗 4.48～4.94 → 2.17～2.88。**沒全過的兩項**（照實寫，見下面「驗收」）：相鄰那一對 s2d／mainD 只差 0.92；奧義 `mb_u2` 放出那個視窗只少 0.86／0.98（`rr_u3` 少 1.34）。S1、S3、S0b 沒做（派工單）。打光保真基準沒重錄：S2 之後六張仍在門檻內（battle_frozen mean 0.007 ≤ 0.01、bad 0%）。
 - **接手**：半成品裡用不到 S0 的（鋪設暫存、六角裁切）先拿掉、S2 再從 `26432658` 取回；`MaskRecorder` 的路徑欄改名（`AgentOwnership` 把 `path` 當成 Agent 欄位）、`drawImage` 參數個數具名；`vfx-strip --lit` 原本要求 S0 沒有的 `fxBlits`，S0 先拿掉、S2 加回；ADR 0034 草稿把 S2 寫成已採用、證據列了不存在的 `DrapeMaskGl.ts`，改寫成 S0 範圍，S2 做了再補後果。合 main 的衝突只在 `LightingPass.ts` 檔頭、單位分支（棋座與挖洞記錄兩邊都留）、`shaders.ts` 的 uniform 宣告。
 - **S0 做法**：`MaskStream`（一張遮罩解析度 RGBA8，r＝特效、g＝玩法標示；instance：來源貼圖、變換、來源矩形、不透明度、通道、混合、凸裁切的半平面）、`MaskRecorder`（1×1 Canvas 2D 換掉自己的 `drawImage`、`save/restore`、路徑與 `clip`，painter 照原樣跑一次，記下每次貼圖；記不下來的計數）、`AlphaTextureCache`（幾何遮罩與串流共用的來源貼圖快取）。S0 只把直立物挖洞放進串流（兩個通道的內容都還在 Canvas 2D，串流恆為 0、著色器取聯集）。**S0 的保真 0 差只證明沒有 GL 狀態外洩**，不證明記錄與串流正確（正確性在 S2 用逐像素比對驗）。
@@ -1619,7 +1619,7 @@
 ### EK. 2026-11-29 文件對齊與清理（B 線 Opus 5.5 子代理，分支 `chore/docs-tidy`，工作樹 `_wt_soak_hang`，從 main `44468ce3`；使用者：「把落後文件補齊；整理專案，把沒用的剔除」）
 - **補齊**：HANDOFF §1 打光段與工具清單、§2 只留還開著的（PLAY 操控、O 第 2／3／5／8 點、D、K）、§3 加今晚上線的六項；PROJECT_MAP 補打光模組、`releaseCanvas`、回放規則與新量測工具；DECISIONS 補單位受光收下、回放 `rules`；VFX_PIPELINE_MAP 加「打光開啟時」一節；白皮書、視覺路線圖補打光；BAKED_RENDERING_DESIGN 的「WebGL 絕對禁止」改成 ADR 0029 的界線；`backup/*` 分支在現行文件改成 `archive/*` 標籤（使用者 11-29 把分支轉成標籤）。HANDOFF §1「下一個節號」那條與 §2 O 第 1 點沒動（A 線 drape-hexclip 會改）。
 - **刪掉**：`docs/BAKE_P2_AGENT_PROMPT.md`（規則搬進 BAKED_RENDERING_DESIGN §4.2）、`docs/plans/oncast-motion-decoupling.md`（已完成，DN）。HANDOFF D 的「Pages 部署」那條：拆 job 後 11-24～11-29 push 33 次第一次就成功（`gh run list --workflow deploy.yml --limit 40`），照它自己寫的條件刪掉。
-- **補記（原本只寫在 HANDOFF §2 O 第 5 點）**：打光那組保真基準 11-29 重錄（`765d449c`，直接在 main 上、接在 unit-light 合併 `5a6174fe` 之後）：12a、vfx-fix、unit-light 之後；重錄前照 `docs/plans/fidelity-text.md` §7 白天驗證（主顯示器 DISPLAY1；加文字旗標白天對半夜 0 差，ICE 7～15 px 雜訊；不加旗標白天對舊基準 0 差，凌晨的文字漂移是螢幕休眠時主顯示器換成內顯）；Canvas 2D 那組沒重錄（battle_frozen 在旗標下 0.002）；重錄後 `perf:guard` 全過。差異圖在工作樹 `_wt_lit_plan` 的 `tools/ui-e2e/out/rebase-lit/`（不進版控）。
+- **補記（原本只寫在 HANDOFF §2 O 第 5 點）**：打光那組保真基準 11-29 重錄（`765d449c`，直接在 main 上、接在 unit-light 合併 `5a6174fe` 之後）：12a、vfx-fix、unit-light 之後；重錄前照 `docs/archive/plans/fidelity-text.md` §7 白天驗證（主顯示器 DISPLAY1；加文字旗標白天對半夜 0 差，ICE 7～15 px 雜訊；不加旗標白天對舊基準 0 差，凌晨的文字漂移是螢幕休眠時主顯示器換成內顯）；Canvas 2D 那組沒重錄（battle_frozen 在旗標下 0.002）；重錄後 `perf:guard` 全過。差異圖在工作樹 `_wt_lit_plan` 的 `tools/ui-e2e/out/rebase-lit/`（不進版控）。
 - **閘門**（工作樹，HEAD 在文件 commit 之前）：`npm run lint`、`npm run knip`、`npm run build`（進入點 256.4／257.5 kB）、`npm test`（191 檔 1755 項）都 exit 0。不動程式，沒跑 e2e、perf。
 - **回退**：revert 本分支的 commit（只有文件）。
 
@@ -1637,10 +1637,10 @@
 - **閘門**：`npm run lint`、`npm test`（193 檔 1765 項）、`npm run knip`、`npm run build`（進入點 255.9／257.5 kB，main 同次量 255.4；three.js 不在首頁預載）。`e2e:ui` 沒跑（預設路徑的 DOM 與 class 沒變，只多一個條件式）。
 - **看得到、沒做**：影子邊緣有階梯（陰影相機包整個戰場、1024²）；地塊沒有漂浮、崩塌、轉場落下與各地形配色（第 2 步）。清單在 `docs/plans/render-arch/ARCHITECTURE.md` §11。
 - **順帶看到、沒動**：`GameCanvas` 的放置預覽與拖曳疊圖在 `renderer.draw` 之後又 `ctx.scale(dpr, dpr)` 一次，而舊管線結束時主畫布的變換還留著一次 dpr；裝置像素比不是 1 時位置可能偏（讀碼推論，沒實測）。
-- **稽核書點到、這一步就收掉的**（`docs/plans/walls-audit-recommendations.md` A1、A2.3）：上傳計數器整頁只裝一次（重複建立不會把 WebGL 的 prototype 包兩層）；預算測試只掃已追蹤的檔，所以新檔先 `git add` 再跑過一次 `npm test`。
+- **稽核書點到、這一步就收掉的**（`docs/archive/plans/walls-audit-recommendations.md` A1、A2.3）：上傳計數器整頁只裝一次（重複建立不會把 WebGL 的 prototype 包兩層）；預算測試只掃已追蹤的檔，所以新檔先 `git add` 再跑過一次 `npm test`。
 - **回退**：revert 本節的 commit；新渲染器整個在旗標後面，`RenderPipeline` 的抽段與 `getViewCenter` 是等價重排。
 
-### EN. 2026-11-30 新渲染器第 2 步：地形（主席 Fable 5.2，分支 `feat/r3d-terrain`，從 main `376a4e51`；開案書 `docs/plans/render-arch.md` §5.1 第 2 步，稽核計劃 `docs/plans/walls-audit-response.md` A2.1）
+### EN. 2026-11-30 新渲染器第 2 步：地形（主席 Fable 5.2，分支 `feat/r3d-terrain`，從 main `376a4e51`；開案書 `docs/plans/render-arch.md` §5.1 第 2 步，稽核計劃 `docs/archive/plans/walls-audit-response.md` A2.1）
 
 - **做了什麼**：`?r3d=1` 下真實地圖的地塊有五個地形的配色、漂浮、崩塌、轉場落下。兩個 commit：`d6ef9d89`（A2.1）、`a3451835`（群系表與工具）。沒帶旗標的預設路徑不變。
 - **A2.1（地塊讀 TERRAIN op）**：`TerrainMesh` 不再讀 `engine.getTerrainHeight`，每根柱子對應 `RenderPipeline.worldOps`（新開的唯讀介面）裡的一個 TERRAIN op；`WorldSpace.fromTileOp` 把 `op.ty − 格心 py` 的螢幕位移（轉場、漂浮、崩塌掉落）全部換成高度，地面位置不動，所以頂面投回螢幕＝`(op.tx, op.ty − op.th)`，和 `TerrainRenderer` 畫的同一點、同一個時間點。op 夠用，沒有另外公開繪製用高度。柱子是剛體（柱深＝`op.th`＋`R3D_TILE.BASE_DEPTH`）；崩塌淡出規則集中成 `RenderList.terrainFallFade`，舊管線當 alpha、新渲染器當亮度（instance 沒有逐根的不透明度），到 0 不畫。沒有新增 `floatBobAt`／`isFloatingBiome` 的呼叫端；`engine/render3d/` 進了 `CoordinateProtocol` 的 `VISUAL_SCOPE`；`Render3DContract` 加一條「不查地形高度」。`RenderSpec` §15 加「地塊」。
@@ -1703,7 +1703,7 @@
   - 擊飛、跳躍、掉出場外、有單位在場時的轉場，這幾種的畫面沒有逐一看到（連拍那 10 張裡沒有刻意觸發）；屍體淡出看了三張。
 - **回退**：revert 本節的三個 commit；`selectUnitAnim` 的抽出是等價改寫，要單獨留著也可以。新渲染器整個在旗標後面。獨立 clone `C:\Git\_wt_r3d_units`（含 agy 的報告 `docs/R3D_UNITS_REPORT.md`）還在，確認不需要後可以整個刪掉（裡面的 `node_modules` 是實體複製，不是 junction）。
 
-### EP. 2026-11-30 稽核書的四條非渲染線：韁繩 H、文件 D、邏輯 L、介面與音訊 U（各線是 Sonnet 5.5 子工作階段，指揮 Fable 5.2 彙整在分支 `integ/overnight`，使用者 11-30 早上同意後合併進 `main`；稽核書 `docs/plans/walls-audit-recommendations.md`，計劃 `docs/plans/walls-audit-response.md` §3；指揮寫本節）
+### EP. 2026-11-30 稽核書的四條非渲染線：韁繩 H、文件 D、邏輯 L、介面與音訊 U（各線是 Sonnet 5.5 子工作階段，指揮 Fable 5.2 彙整在分支 `integ/overnight`，使用者 11-30 早上同意後合併進 `main`；稽核書 `docs/archive/plans/walls-audit-recommendations.md`，計劃 `docs/archive/plans/walls-audit-response.md` §3；指揮寫本節）
 - **H 韁繩**（8 個 commit，`a4a6fb5e`～`c4b8ed6b`）：hook 的渲染路徑補 `engine/render3d/`、新渲染器另有驗證提醒、npm 安裝規則改看 `node_modules` 是不是真的 junction；預算與雜湊測試改掃含未追蹤檔；常數快照退役（`ConstantsBarrel` 改驗轉發檔只轉發、沒有重名匯出）；預算檔清殘骸並收緊；派工範本補兩條固定條款；`.codex` 預設模型對齊派工表；agy 允許清單補 `audit:ui -- all`。
 - **D 文件**（3 個 commit，`0e6bf48f`、`bc534bff`、`b207fe44`）：核心文件、六個方框檔頭、落後的行內註解對齊現在的程式；程式面只刪一個空的 `if`。
 - **L 邏輯**（12 個 commit，`21f76905`～`d42f6763`；指紋基準只重錄一次，`9560483e`）：C2.1 開戰、重開、清盤時重置戰鬥系統（落下中的奧義、投射物）；C2.2 驅散與清洗走和到期相同的附屬狀態清理；C2.3 恐懼逃離施加恐懼的人，不再借用嘲諷來源；C2.4 持續傷害記擊殺歸屬，致死當下進死亡流程，那一 tick 不再回血、行動；C2.5 致死的一擊（含斬殺）之後不再對目標套控制與位移；C2.6 機動槽的追擊退路不再吞掉出手，中斷詠唱照 `HazardRisk` 判危害；C1 #4 突進起跳改呼叫 `PhysicsEngine` 的 API；C1 #5 假物件池換成工廠函式 `createGameEvent`（`pushEvent` 不再漏 `side`、`crit`）；C2.13 前半（天降奧義的落下資料移到 `ULT_FALL`）；C2.8 只刪走不到的死者分支。藍方勝率 51.0% → 50.9%（L 線回報的數字，指揮沒重量）。
@@ -1724,7 +1724,7 @@
 
 ### EQ. 2026-11-30 新渲染器第 4 步：畫家橋（主席 Fable 5.2，分支 `feat/r3d-bridge`，接在 `feat/r3d-units` 的 `e366f915` 之後，沒合併沒 push；開案書 `docs/plans/render-arch.md` §5.1 第 4 步，ADR 0039）
 - **做了什麼**：`?r3d=1` 時，特效、投射物、格線標示、危害區、棋座、核心、單位身上的零件、狀態外觀、障礙物、貼地鋪設（法陣、震波、施法預警）與詠唱環都畫得出來。現有的 painter 一行沒重寫：記錄端 `engine/renderers/bridge/BridgeCapture`（鋪設在 `BridgeDrape`）每幀讓 painter 在記錄畫布（`lighting/MaskRecorder`）上跑一次，寫成型別化紀錄 `BridgeFrame`（來源圖、仿射、混合、平面、段、裁切）；3D 那一側 `engine/render3d/bridge/`（`BridgeGeometry`、`BridgeTextures`、`BridgeLayer`）把紀錄畫成做深度測試、不寫深度的四邊形。預設路徑（沒帶旗標）不變。
-- **決定**（ADR 0039，開工前先量了兩個數字，`docs/plans/render-arch/bridge-measure.md`）：貼地或直立是明確標記（`drawPart` 的 `ground`、`PlaneMark`），不從矩陣猜；直立＝立在地面線上的鉛直面，照所屬的段往鏡頭或往後推 `R3D_BRIDGE.UNIT_DEPTH_PX`；貼地＝水平面；鋪設逐成員逐格、裁成那一格的六角，詠唱環整個一片交給深度測試；來源圖第一次被橋用到時在宣告的載入窗裡上傳一次；混合三種（OVER、ADD、SCREEN）。手機的世界解析度由 DPR 2 降到 1.5（`R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED`，指揮 11-30 同意）。
+- **決定**（ADR 0039，開工前先量了兩個數字，`docs/archive/plans/render-arch/bridge-measure.md`）：貼地或直立是明確標記（`drawPart` 的 `ground`、`PlaneMark`），不從矩陣猜；直立＝立在地面線上的鉛直面，照所屬的段往鏡頭或往後推 `R3D_BRIDGE.UNIT_DEPTH_PX`；貼地＝水平面；鋪設逐成員逐格、裁成那一格的六角，詠唱環整個一片交給深度測試；來源圖第一次被橋用到時在宣告的載入窗裡上傳一次；混合三種（OVER、ADD、SCREEN）。手機的世界解析度由 DPR 2 降到 1.5（`R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED`，指揮 11-30 同意）。
 - **怎麼做的**（主席寫契約、型別、空殼、紅色驗收與派工單，實作派 agy `gemini-4-neon-high`，一包一個獨立 clone，主席審 diff 後代為 commit）：
 
   | 包 | 內容 | agy 耗時 | 結果 |
@@ -1760,7 +1760,7 @@
 - **主畫布的解析度**：手機上限 DPR 2 本來就是（`RENDER_QUALITY.MAX_DPR`）；`runtime-smoke` 的觸控頁量到主畫布 DPR 2、世界 1.5（worldScale 0.75）。
 - **測試看不到、新渲染器下還缺的**（都掛在舊的精靈繪製上，新渲染器不畫精靈；排進第 7 步）：PLAY 主角的輪廓光（`UnitOutlinePass` 由 `SpriteUnitRenderer` 餵）；變羊的羊（`PolymorphPainter`）；殘影與剪影。還畫在 2D 疊層、之後要搬進 GL 的：奧義命中光爆（`UltWorldRenderer`）；震動色差、勝利與轉場的模糊、色調分級（第 6 步的後製）。
 
-### ES. 2026-11-30 新渲染器第 6 步前三項：地塊材質、影子、單位遮蔽（主席 Fable 5.2 定標與調參，機制派 Sonnet 5.5 子代理，盲評 Codex 只讀；分支 `feat/r3d-bridge`，沒合併沒 push；開案 `docs/plans/render-arch/look.md`）
+### ES. 2026-11-30 新渲染器第 6 步前三項：地塊材質、影子、單位遮蔽（主席 Fable 5.2 定標與調參，機制派 Sonnet 5.5 子代理，盲評 Codex 只讀；分支 `feat/r3d-bridge`，沒合併沒 push；開案 `docs/archive/plans/render-arch/look.md`）
 - **狀態：機制都進去了，盲評兩輪後還有三項沒到 3 分，照開案 §6 停下回報，沒有再調。**零件光、泛光、調色還沒開始。
 - **做了什麼**：
   - A 地塊（`8ea9c00f`）：側面三層地層色帶（交界每柱抖動）、頂面世界座標取樣的程序圖樣（斑塊與裂紋）、格間暗縫，都在 `engine/render3d/scene/terrain/TerrainShading`，參數在群系表與 `R3D_TILE`。地塊仍是一個 InstancedMesh、三次繪製，沒有新貼圖。舊管線的地形貼圖沒沿用（子代理查過：是 2D 疊加用的 webp，要在受光面上重做混合與變體，還要進貼圖記帳）。
@@ -1831,7 +1831,7 @@
 - **回退**：兩個 commit 可以單獨 revert。
 
 ### EV. 2026-11-30 新渲染器用固定回放重量貼圖記帳與 FPS（主席 Fable 5.2 派 Sonnet 5.5 子代理量，只量不改；分支 `feat/r3d-bridge`，沒合併沒 push；指揮 11-30 指示在等使用者看對照板時先做這件）
-- **結論：過關表的兩個硬條件在最重的固定回放下都沒過，而且第 4 步做完時就沒過；之前用隨機對局的 `ios:sim` 沒量到。**報告全文 `docs/plans/render-arch/measure-fixed-replays.md`（量法、雜訊表、每次量測的指令；原始 JSON 130 份在量測用的 clone `C:\Git\_wt_r3d_meas\tools\ui-e2e\out\meas\`，沒進版控）。
+- **結論：過關表的兩個硬條件在最重的固定回放下都沒過，而且第 4 步做完時就沒過；之前用隨機對局的 `ios:sim` 沒量到。**報告全文 `docs/archive/plans/render-arch/measure-fixed-replays.md`（量法、雜訊表、每次量測的指令；原始 JSON 130 份在量測用的 clone `C:\Git\_wt_r3d_meas\tools\ui-e2e\out\meas\`，沒進版控）。
 - **量法**：`?bench=auto` 一頁跑一份固定回放（`bench-20`、`bench-40`、`bench-40-ult`），量 dist，手機條件同 `ios:sim` 的限制趟（393×695、DPR 3、觸控、CPU 降速 2 倍），內顯與 RTX 4070 各量、每種設定三次。**品質階層要釘住（`?quality=0`）**：不釘的話世界緩衝在第 11 秒左右 590→786→393 跳動，數字不穩，貼圖記帳峰值還會更高。
 - **貼圖記帳**（上限 192 MB；三次的值，內顯）：20 人 174.5／176.4／188.4；40 人 221.5／222.2／221.4；**40 人加奧義 240.4／253.1／256.4（超過 48～64 MB）**；第 4 步做完的版本同一份回放 239.5～246.3。不釘階層時最高 282.6（降階那一瞬間 renderbuffer 變 54.2 MB）。峰值不是載入的瞬間：第 15～31 秒都在 242 MB 的平台上。
   - 最壞一場的來源：畫家橋的零件圖（`VFXPartStore.bake`）123.9 MB，約一半；單位模型圖集 53.3（十張 1024² 含 mip）；場景 renderbuffer 30.5；其餘場景貼圖 16.7；障礙物精靈 12.5；液面 8.3；陰影圖 4.0。
@@ -1842,7 +1842,7 @@
 - **沒量的**：40 人的第 4 步對照；實機；每幀 GPU 時間；壓法的組合。
 
 ### EW. 2026-11-30 最重回放的每幀 CPU 拆解與舊管線基準（主席 Fable 5.2 派 Sonnet 5.5 子代理量，只量不改；分支 `feat/r3d-bridge`，沒合併沒 push；指揮 11-30 指示開合批之前先交這兩樣數字）
-- 報告全文 `docs/plans/render-arch/measure-cpu-breakdown.md`（量法、雜訊、每個數字的指令；原始輸出在量測用的 clone `C:\Git\_wt_r3d_meas\tools\ui-e2e\out\cpu\`，沒進版控）。條件同 EV（dist、`?quality=0`、手機視窗、CPU 降速 2 倍）。**這一天的絕對 FPS 比 EV 那次慢約三成**（同一個 dist，內顯 40 人加奧義 13.6 對 23.2，原因沒查），所以只在這一份報告內互相比；插了計時的 build 再慢 13～16%，佔比可信、絕對值偏慢。
+- 報告全文 `docs/archive/plans/render-arch/measure-cpu-breakdown.md`（量法、雜訊、每個數字的指令；原始輸出在量測用的 clone `C:\Git\_wt_r3d_meas\tools\ui-e2e\out\cpu\`，沒進版控）。條件同 EV（dist、`?quality=0`、手機視窗、CPU 降速 2 倍）。**這一天的絕對 FPS 比 EV 那次慢約三成**（同一個 dist，內顯 40 人加奧義 13.6 對 23.2，原因沒查），所以只在這一份報告內互相比；插了計時的 build 再慢 13～16%，佔比可信、絕對值偏慢。
 - **一幀的拆解**（40 人加奧義，內顯，插計時的 build 一幀 71.8 ms）：three 提交 28.4 ms（40%，其中陰影那一趟 1.0；提交裡 uniform 上傳約佔 47%）；記錄端 `BridgeCapture.capture` 15.9 ms（22%；裡面記錄畫布的攔截 55%、舊 painter 本身 38%、寫紀錄 7%）；模擬 6.8（9%）；主畫布的疊層與 HUD 3.7（5%）；單位 2.0；`prepareWorld` 1.9；橋的 3D 側組頂點與切段 1.3（2%）。RTX 4070 一幀 48.0 ms：提交 17.9（37%）、記錄 11.9（25%）。
 - **拿掉一段看整體**（沒插計時的 build；原本內顯 16.7 FPS）：橋那一層不畫（記錄照跑）→ 內顯 32.0 FPS（三次最大差 0.6）、RTX 4070 35.3；整個橋不跑 → 內顯 49.4（2.0）、RTX 4070 89.9。也就是：**合批把提交降到接近 0，最重回放的上限約 32 FPS，剛過判紅線 30、還不到警戒線 45；剩下的差距在記錄端。**
 - **每幀的紀錄有多少和上一幀相同**：完全相同 6.6%（40 人加奧義）、12.3%（40 人、20 人）；同形狀不看位置 15.0／25.2／22.8%。危害區加貼地鋪設佔最重回放紀錄的 71%，幾乎每幀都變。跳過不變的紀錄省不了多少。

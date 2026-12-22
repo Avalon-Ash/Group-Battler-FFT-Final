@@ -40,13 +40,13 @@
 - 島緣佈景套到森林、冰原、熔岩、虛空（2026-12-08，沙漠第二版使用者通過後）：主體用各地形自己的障礙物模型，落瀑只換顏色（冰瀑不流動）；`r3d:xray-check` 固定帶 `setdress=0`。
 
 - 新渲染器以黃昏為方向。使用者看過壓暗對照，覺得夜景太暗。見 [外觀開案](plans/render-arch.md#21-美術方向)。
-- 手機縮小特效來源圖的畫質可接受。衝刺路徑用拖曳光提示。見 [外觀積壓評估](plans/render-arch/visual-backlog-review.md)。
+- 手機縮小特效來源圖的畫質可接受。衝刺路徑用拖曳光提示。見 [外觀積壓評估](archive/plans/render-arch/visual-backlog-review.md)。
 - 2026-11-29：舊版單位用左側方向主光，減少腳前光照在身上的亮度。補光降低偏冷，VOID 另有設定。使用者確認一般鏡頭可接受。暗底辨識仍待實機回饋。見 [WORKLOG](archive/WORKLOG.md) §2 EC。
 - 已隨 2.5D 結束、只供查舊案（0066 第 5 條）：零件預烘 [0001](adr/0001-canvas2d-and-prebaked-vfx.md)、貼地遮罩 [0011](adr/0011-ground-drape-baked-hex-mask.md)、打光通道 [0029](adr/0029-webgl-lighting-pass-over-canvas2d.md)、打光預設開 [0030](adr/0030-lighting-always-on.md)、光效零件改成光 [0031](adr/0031-part-glow-as-light.md)、幾何遮罩 [0032](adr/0032-gpu-geometry-mask.md)、特效亮部保色相 [0033](adr/0033-effect-hue-preserving-tonemap.md)、標示遮罩 [0034](adr/0034-mask-stream-in-draw-order.md)、雙管線並存（由 0066 取代） [0048](adr/0048-dual-pipeline-coexistence.md)、色表手動重取（由 0064 取代） [0051](adr/0051-biome-palette-manual-refresh-while-tuning.md)、色表固定 [0064](adr/0064-25d-palette-frozen.md)。
 
 ## 2. 素材策略與授權
 - 單位：AI 逐張生圖已放棄，改 KayKit 預渲染（Blender 可攜版在 `_asset_staging`）。AI 圖只用於地形材質與日後圖示。
-- 障礙物：選 CC0 3D 套件預渲染（KayKit Forest Nature／Dungeon Remastered／Medieval Hexagon、Kenney Nature Kit），不走改良程序化（`VISUAL_ROADMAP.md` D1）。
+- 障礙物：選 CC0 3D 套件預渲染（KayKit Forest Nature／Dungeon Remastered／Medieval Hexagon、Kenney Nature Kit），不走改良程序化（`docs/archive/VISUAL_ROADMAP.md` D1）。
 - 授權：CC0 優先、CC-BY 可（致謝）、拒絕 NC／ND／GPL／不明；維護 `docs/ASSET_LEDGER.md`、`CREDITS.md`。
 - 使用者的風格參考圖（`_asset_staging\art\ref_*`）不得進 repo。
 - repo 授權：保留所有權利（根目錄 `LICENSE`），第三方素材照 `CREDITS.md` 各自的授權；資產減肥（LFS、重寫歷史）不做（2026-12-10，使用者）。
@@ -98,7 +98,7 @@
 - 2026-11-23：G1 單技能勝率差只處理兩個種子都超標的，其餘當抽樣雜訊結案（使用者）。拆解後實際只修 `sb_b4`（驅散方向）；藍方勝率因此到 52.5％，使用者決定不補刀。
 - 2026-11-23：手動模式重做成獨立的 PLAY 模式：一隻主角、其他隊友 AI；桌機優先；即時、選目標時自動放慢；技能按鈕＋點目標（使用者）。作法在 `docs/plans/play-mode.md`，機動技點地面或單位、主角陣亡後觀戰到結束、沒有指令時自動反擊（同日追加）。模式、瞄準狀態與放慢的擁有者詳見 [0025](adr/0025-play-mode-and-aim-slowdown.md)。
 - 2026-11-24：PLAY 機動技的選目標照出手時實際怎麼位移分三種：突進、瞬移＝點單位或地面；後撤＝按一下就放；不動自己的（鉤拉、擊退）照一般規則（單體只能點單位）（使用者）。理由：探針顯示鉤拉擊退點地面等於白放、後撤方向和點哪裡無關。判斷讀 `SkillQueries.castMotion`。
-- 2026-11-25：PLAY 操控對齊 MOBA／RTS：玩家新指令可取消自己的前搖（奧義也可，奧義改成詠唱中逐步扣魔、全部單位適用、取消或被打斷不退）、移動指令立即換路、冷卻與魔力不足拒收並在按鈕提示、自身技按了就放；桌機左鍵按下就下令、右／中鍵拖鏡頭，觸控單指下令、兩指鏡頭，技能鈕可拖到目標放開，Quick Cast 做成設定預設關（使用者）。實測與對照在 `docs/plans/control-feel.md`，規則詳見 [0026](adr/0026-player-order-interrupt-and-ult-mana-drain.md)。
+- 2026-11-25：PLAY 操控對齊 MOBA／RTS：玩家新指令可取消自己的前搖（奧義也可，奧義改成詠唱中逐步扣魔、全部單位適用、取消或被打斷不退）、移動指令立即換路、冷卻與魔力不足拒收並在按鈕提示、自身技按了就放；桌機左鍵按下就下令、右／中鍵拖鏡頭，觸控單指下令、兩指鏡頭，技能鈕可拖到目標放開，Quick Cast 做成設定預設關（使用者）。實測與對照在 `docs/archive/plans/control-feel.md`，規則詳見 [0026](adr/0026-player-order-interrupt-and-ult-mana-drain.md)。
 - 2026-12-15：PLAY 桌機改 MOBA 滑鼠：右鍵下令（瞄準中取消）、左鍵瞄準中施放或拖鏡頭、Quick Cast 預設開；放慢只留給觸控開始的瞄準，手機操作不變（使用者）。修訂 0025 的放慢條件與 0026 的桌機輸入對應，詳見 [0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。
 - 2026-12-19：這個 repo 是引擎，本質是自走棋；PLAY 只用來驗證玩家可控的視角，不做教學、結算包裝、入口改版（使用者）。PLAY 兩邊血量 ×2（`PLAY_PARAM.HP_SCALE`），展示與手動模式不變；理由：一場從約 16 秒拉到約 24 秒，主動打比不動多贏的幅度從 7 變 22 個百分點。數據在 `docs/plans/playtest-audit-2026-12-18.md`。
 - 2026-12-19：直向畫面的 PLAY 縮放下限 0.7（`DIRECTOR_CLOSE.PLAY_PORTRAIT_MIN_ZOOM`，使用者看 1.38／1.0／0.7 對照圖選），觀看模式、橫向、桌機維持 1.38。理由：1.38 在直向左右各只看得到約 142 px，常看不到下一個敵人。

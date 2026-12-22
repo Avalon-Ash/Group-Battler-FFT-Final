@@ -1,5 +1,9 @@
 # 決策與開案書提到、後來刪掉的檔案，一行一個。tests/DocDrift.test.ts 只對 docs/adr 與 docs/plans 放行這些路徑。
 # 2.5D 的檔案最後存在於提交 3a53503f（本機標籤 archive/last-25d，2026-12-23）。
+docs/plans/render-arch/benchmark/board_current_vs_cinderwatch.jpg
+docs/plans/render-arch/look/r13/board_obstacle_ground_v2.jpg
+docs/plans/render-arch/look/r13/board_s4_landmark.jpg
+docs/plans/render-arch/look/r13/board_s4_ring.jpg
 engine/render3d/RendererChoice.ts
 tools/ui-e2e/canvas-workset.mjs
 tools/ui-e2e/layer-luma-probe.mjs

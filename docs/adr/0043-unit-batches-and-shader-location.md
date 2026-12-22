@@ -35,5 +35,5 @@
 
 - `engine/render3d/scene/units/UnitBatches.ts`
 - `tests/Render3DUnitBatches.test.ts`
-- `docs/plans/render-arch/diag/unit-batch-compare.md`
+- `docs/archive/plans/render-arch/unit-batch-compare.md`
 - `docs/adr/0037-realtime-3d-world-renderer.md`
