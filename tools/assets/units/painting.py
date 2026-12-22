@@ -32,12 +32,14 @@ MATERIALS = {
 
 
 HEAD = 'hair', 'skin'
-SHADE, SPOT = 0.012, 0.02       # share of the head: a shadow bigger than this is not a nose, a patch smaller than this is an eye or a brow
-BROW, INK = 0.005, 0.011        # half the height of a brow, width of the line around a face; in image heights
+SHADE = 0.05                    # share of the skin on a head: a shadow bigger than this is a hat's
+ALIGN = 430                     # rows of the picture a painting is bent on
+BAND, INK = 0.008, 0.011        # how far off the borders of a material map may be; width of the line around a face; in image heights
 
 
-def read_view(src, name, view, neck):
-    """The painting with one more channel per material: 1 where the material map says so. The head is the top `neck` of the figure."""
+def read_view(src, name, view, neck, eyes=()):
+    """The painting with one more channel per material, 1 where it is made of that, and where its eyes and brows are.
+    The head is the top `neck` of the figure; `eyes` are outlines in pixels (see marks.py)."""
     image = read_image(os.path.join(src, f'{name}_{view}.png'))[..., :3]
     flat_ = read_image(os.path.join(src, f'{name}_mat_{view}.png'))[..., :3]
     if flat_.shape != image.shape:
@@ -47,39 +49,71 @@ def read_view(src, name, view, neck):
     warm = (image[..., 0] - image[..., 2]) / np.maximum(top, 1e-6)
     best[(best == names.index('metal')) & (top > 0.7) & (warm > 0.14) & (warm < 0.42)] = names.index('cloth')      # cream trim, too pale for gold
     hair, skin = names.index('hair'), names.index('skin')
+    best = borders(image, best, round(BAND * image.shape[0]))
     rows = np.flatnonzero((image.min(-1) < 0.93).any(1))
     y, x = np.indices(best.shape)
-    head = y < rows[0] + neck * (rows[-1] - rows[0])
-    brow, ink = (round(r * image.shape[0]) for r in (BROW, INK))
-    paper = spread(border(best.shape), best == len(MATERIALS))         # an eye has white in it too, but that is not the sheet
+    top_, tall = rows[0], rows[-1] - rows[0]
+    head = y < top_ + neck * tall
+    drawn = np.zeros(best.shape, bool)
+    for outline in eyes:
+        drawn |= within(outline, x + 0.5, y + 0.5)
+    best[drawn] = skin
+    ink = round(INK * image.shape[0])
     if (head & (best == skin)).any():
-        ear = np.percentile(x[head & (best == skin)], (1, 99))
-        inner = head & (y < rows[0] + (neck - 0.055) * (rows[-1] - rows[0])) & (np.abs(x - ear.mean()) < 0.34 * (ear[1] - ear[0]))
-        drawn = head & (best != skin) & ~paper                         # brows are mapped as hair, eyes as anything
-        small = drawn & ~wide(drawn, SPOT * head.sum()) & inner
-        lock = spread(deep(best == hair, 3 * brow), (best == hair) & head)
-        thin = inner & (best == hair) & ~lock                          # a brow that touches the fringe
-        thin |= inner & (best == hair) & ~deep(best == hair, brow) & deep(box((best == skin)[..., None].astype(float), brow)[..., 0] > 1e-6, brow)
-        best[small | thin] = skin
+        for patch in patches(head & (best != skin) & (best != len(MATERIALS)), 12):           # closed in by skin: a profile's eye, a mouth
+            ring = grow(patch, 3) & ~patch
+            if (best[ring] == skin).mean() > 0.9:
+                best[patch] = skin
     face = best == skin
     if face.any():
-        tone = np.median(image[face], axis=0)
-        inside, off = deep(face, ink), np.abs(image - tone).sum(-1)
-        line = face & (off > 0.2)
-        if view == 'front':
-            inside |= spread(line & inside & head, line & head, ink)   # brows and lashes may touch the fringe
-        image[face & (off > 0.1) & ~inside] = tone                                   # the ink line around jaw, ears and locks
+        tone = np.median(image[face & ~drawn], axis=0)
+        off = np.abs(image - tone).sum(-1)
+        wrong = face & (off > 0.1) & ~deep(face, ink)                  # the ink line around jaw, ears and locks
         level = (image @ tone) / (tone @ tone)                         # a hat's shadow: near the skin's own hue, only darker, and wide
-        shade = face & head & (level < 0.96) & (level > 0.55) & (np.abs(image - level[..., None] * tone).sum(-1) < 0.34)
-        image[wide(shade, SHADE * head.sum())] = tone
+        shade = face & head & (level < 0.92) & (level > 0.55) & (np.abs(image - level[..., None] * tone).sum(-1) < 0.34)
+        wrong |= wide(shade, SHADE * (head & face).sum())
+        wrong |= face & (off > 0.12) & (y > top_ + (neck - 0.058) * tall) & (y < top_ + (neck + 0.03) * tall)      # the hatching on the throat
         head &= face
         if head.any() and view in ('left', 'right'):                   # the profile's eye belongs to the front painting
             nose, nape = np.percentile(x[head], (1, 99) if view == 'left' else (99, 1))
             brow, jaw = np.percentile(y[head], (1, 99))
             ear = ((x - nose) / (nape - nose) > 0.68) & ((y - brow) / (jaw - brow) < 0.72)
-            image[head & (off > 0.12) & ~ear] = tone
+            wrong |= head & (off > 0.12) & ~ear
+        wrong &= ~drawn
+        rows, cols = np.flatnonzero(face.any(1)), np.flatnonzero(face.any(0))
+        part = slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1)                 # the skin around a hole closes it, so no patch has an edge
+        good = (face & deep(~wrong & ~drawn, 2) & (off < 0.3))[part].astype(float)
+        image[wrong] = fill(image[part], good)[wrong[part]]
+        lip = min(q[1] for q in eyes[2]) if len(eyes) > 2 else top_ + (neck - 0.09) * tall
+        marks = deep(face, ink) & (off > 0.3) & ~wrong & (y < lip)     # the nose, not the line of the jaw
+        drawn |= grow(marks, round(0.004 * image.shape[0]))
     kind = np.eye(len(MATERIALS) + 1)[best][..., :-1]
-    return np.concatenate([image, kind], -1)
+    return np.concatenate([image, kind], -1), drawn
+
+
+def borders(image, best, r):
+    """The material map is a second drawing: its borders miss the painting's by a few pixels. There the colours decide."""
+    kinds = np.unique(best)
+    sure = np.stack([deep(best == k, r) for k in kinds], -1)
+    q = (image * 15.99).astype(int) @ [256, 16, 1]
+    like = []
+    for k in range(len(kinds)):
+        hist = np.bincount(q[sure[..., k]], minlength=4096).reshape(16, 16, 16).astype(float)
+        for axis in range(3):
+            hist = hist + 0.5 * (np.roll(hist, 1, axis) + np.roll(hist, -1, axis))
+        like.append((hist.ravel() + 0.5) / (hist.sum() + 2048))
+    like = np.stack(like, -1)[q]
+    near = box((best[..., None] == kinds).astype(float), r)
+    vote = box(np.log(like), 1) + 0.6 * np.log(np.maximum(near, 1e-9))
+    return np.where(sure.any(-1), best, kinds[vote.argmax(-1)])
+
+
+def within(outline, x, y):
+    """Points inside a polygon."""
+    out = np.zeros(x.shape, bool)
+    for (x0, y0), (x1, y1) in zip(outline, (*outline[1:], outline[0])):
+        out ^= ((y0 > y) != (y1 > y)) & (x < x0 + (y - y0) * (x1 - x0) / (y1 - y0 if y1 != y0 else 1))
+    return out
 
 
 def spread(seed, mask, steps=10000):
@@ -101,28 +135,37 @@ def spread(seed, mask, steps=10000):
     return out
 
 
-def border(shape):
-    edge = np.zeros(shape, bool)
-    edge[[0, -1]] = edge[:, [0, -1]] = True
-    return edge
-
-
-def wide(mask, least):
-    """The patches of a mask with more than `least` pixels."""
-    out, left = np.zeros_like(mask), mask.copy()
+def patches(mask, least):
+    """The connected patches of a mask with more than `least` pixels, one mask each."""
+    left = mask.copy()
     while left.sum() > least:
         seed = np.zeros_like(mask)
         seed.flat[np.flatnonzero(left)[0]] = True
         patch = spread(seed, left)
         left &= ~patch
         if patch.sum() > least:
-            out |= patch
+            yield patch
+
+
+def wide(mask, least):
+    out = np.zeros_like(mask)
+    for patch in patches(mask, least):
+        out |= patch
     return out
 
 
 def deep(mask, r):
     """The part of a mask at least r pixels from its edge."""
     return box(mask[..., None].astype(float), r)[..., 0] > 1 - 1e-6
+
+
+def hue(c):
+    """Colour with little weight on light and dark."""
+    return np.stack([0.35 * c.mean(-1), c[..., 0] - c[..., 1], c[..., 1] - c[..., 2]], -1)
+
+
+def grow(mask, r):
+    return box(mask[..., None].astype(float), r)[..., 0] > 1e-6
 
 
 def box(a, r):
@@ -132,6 +175,20 @@ def box(a, r):
         c = np.cumsum(np.concatenate([a[:1]] * (r + 1) + [a] + [a[-1:]] * r), axis=0)
         a = np.moveaxis((c[2 * r + 1:] - c[:-2 * r - 1]) / (2 * r + 1), 0, axis)
     return a
+
+
+def bend(a, u, y=None, x=None, points=False):
+    """Picture a read at every pixel moved by u (rows, columns), at the given rows and columns, or at points (y, x)."""
+    h, w = a.shape[:2]
+    if u is not None:
+        y, x = np.indices((h, w), dtype=float)
+        y, x = y + u[..., 0], x + u[..., 1]
+    y, x = np.clip(y, 0, h - 1.001), np.clip(x, 0, w - 1.001)
+    if u is None and not points:
+        y, x = np.meshgrid(y, x, indexing='ij')
+    j, i = y.astype(int), x.astype(int)
+    fy, fx = (y - j)[..., None], (x - i)[..., None]
+    return (a[j, i] * (1 - fx) + a[j, i + 1] * fx) * (1 - fy) + (a[j + 1, i] * (1 - fx) + a[j + 1, i + 1] * fx) * fy
 
 
 def fill(col, w):
@@ -150,9 +207,10 @@ def fill(col, w):
 class Camera:
     """Where a painting sees a model point. Fitted, because the generator's framing is close to ours but not exact."""
 
-    def __init__(self, name, image, points, height):
+    def __init__(self, name, read, points, height):
         self.right, self.toward = (np.array(a, dtype=float) for a in VIEWS[name])
-        self.image, self.height = image, height
+        (self.image, self.drawn), self.height = read, height
+        image = self.image
         self.h, self.w = image.shape[:2]
         ink = image[..., :3].min(-1) < 0.93
         ys, xs = np.nonzero(ink)
@@ -209,6 +267,42 @@ class Camera:
         np.maximum.at(z, (j, i), d)
         self.z = z
 
+    def align(self, v, t, paint, care):
+        """Bend the painting onto the model. The generator puts a hairline or a hat band a few dozen pixels from where it was drawn, but
+        its own colours sit exactly on its shape: `paint` is what they stand for at every vertex, `care` 0 where that is not to be believed."""
+        c = max(1, round(self.h / ALIGN))
+        hh, ww = self.h // c // 4 * 4, self.w // c // 4 * 4
+        cloth = (self.image[..., 3:].sum(-1, keepdims=True) > 0.5).astype(float)
+        have = np.concatenate([hue(self.image[..., :3] * cloth + 1 - cloth), 1.5 * cloth], -1)[:hh * c, :ww * c].reshape(hh, c, ww, c, 4).mean((1, 3))
+        mix = np.array([(a, b, 1 - a - b) for a, b in ((1, 0), (0, 1), (0, 0), (.5, .5), (0, .5), (.5, 0), (.34, .33), (.6, .2), (.2, .6), (.2, .2))])
+        x, y, d = (np.concatenate([q[t] @ m for m in mix]) for q in self.project(v))
+        i, j = np.clip((x / c).astype(int), 0, ww - 1), np.clip((y / c).astype(int), 0, hh - 1)
+        near = np.argsort(d)
+        goal, sure = np.zeros((hh, ww, 4)), np.ones((hh, ww))
+        goal[..., :3] = hue(np.ones(3))
+        paint = hue(paint)
+        goal[j[near], i[near]] = np.concatenate([np.c_[paint[t].transpose(0, 2, 1) @ m, np.full(len(t), 1.5)] for m in mix])[near]
+        sure[j[near], i[near]] = np.tile(care[t].min(1), len(mix))[near]
+        u = np.zeros((hh // 4, ww // 4, 2))
+        for level, rounds in ((4, 90), (2, 40), (1, 20)):              # coarse to fine
+            cell = lambda q: q.reshape(hh // level, level, ww // level, level, -1).mean((1, 3)).astype(np.float32)
+            a, b, w = box(box(cell(goal), 2), 2), box(box(cell(have), 2), 2), cell(sure)
+            if u.shape[0] != a.shape[0]:
+                u = 2 * bend(u, None, np.arange(a.shape[0]) / 2 - 0.25, np.arange(a.shape[1]) / 2 - 0.25)
+            for _ in range(rounds):
+                now = bend(b, u)
+                gy, gx = np.gradient(now, axis=(0, 1))
+                off = a - now
+                off = np.sign(off) * np.maximum(np.abs(off) - 0.05, 0)       # light and shade inside one thing are not its border
+                push = np.stack([(off * gy).sum(-1), (off * gx).sum(-1)], -1) / ((gy ** 2 + gx ** 2).sum(-1) + (off ** 2).sum(-1) * 0.1 + 1e-4)[..., None]
+                push *= np.minimum(1, 1.5 / np.maximum(np.linalg.norm(push, axis=-1), 1e-9))[..., None] * w
+                u = box(box(u + push, 3 if level == 4 else 2), 2)
+        yy, xx = ((np.arange(q) + 0.5) / c - 0.5 for q in (self.h, self.w))
+        miss = lambda q: round(float(np.abs(box(q, 1) - box(goal, 1))[..., :3].sum(-1)[(goal[..., 3] > 1) & (sure > 0)].mean()), 3)
+        self.agree = miss(have), miss(bend(have, u))
+        full = bend(u, None, np.clip(yy, 0, hh - 1), np.clip(xx, 0, ww - 1)) * c
+        self.image, self.drawn = bend(self.image, full), bend(self.drawn[..., None].astype(float), full)[..., 0] > 0.5
+
     def sample(self, p, n):
         """Colour, materials, hair and skin colour (see prepare) and trust (0..1) for points p with normals n."""
         x, y, d = self.project(p)
@@ -225,18 +319,17 @@ class Camera:
         open_ = np.where(d > front - 0.05, 1, 0.1 * (d > front - 0.2) * col[:, 3 + list(MATERIALS).index('skin')])     # the painter's fringe left this skin bare
         return col[:, :-1], np.where(facing > 0.15, np.clip(facing, 0, 1) ** 6, 0) * open_ * (col[:, -1] > 0.9)
 
+    def sees(self, p, slack=0.05):
+        """Nothing stands more than `slack` in front of these points."""
+        x, y, d = self.project(p)
+        hh, ww = self.z.shape
+        i, j = np.clip((x / self.cell).astype(int), 1, ww - 2), np.clip((y / self.cell).astype(int), 1, hh - 2)
+        return d > np.max([self.z[j + a, i + b] for a in (-1, 0, 1) for b in (-1, 0, 1)], axis=0) - slack
+
     def pick(self, mask, p):
         """What a picture-sized mask says at points p."""
         x, y, _ = self.project(p)
         return mask[np.clip(y.astype(int), 0, self.h - 1), np.clip(x.astype(int), 0, self.w - 1)]
-
-    def features(self):
-        """Where the face has eyes, brows and a mouth, with a margin: dark marks well inside the skin."""
-        skin = self.image[..., 3 + list(MATERIALS).index('skin')] > 0.5
-        skin &= np.arange(self.h)[:, None] < self.cy - (BASE['chin'] - 0.02) * self.k
-        tone = np.median(self.image[skin][:, :3], axis=0)
-        mark = deep(skin, round(INK * self.h / 2)) & (np.abs(self.image[..., :3] - tone).sum(-1) > 0.3)
-        return box(mark[..., None].astype(float), round(0.006 * self.h))[..., 0] > 1e-6
 
     def prepare(self, texel):
         """Soften to the atlas' density. After the materials come the hair and the skin alone, each spread over the rest,
