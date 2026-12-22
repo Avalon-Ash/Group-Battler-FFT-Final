@@ -125,6 +125,7 @@ async function shoot(browser, url, scene) {
         window.__resetSeed(SEED);
         seedSetupStream(SEED);
         // three.js 每建一個物件、材質、幾何或貼圖就用 Math.random 抽 4 個數當 uuid：改用真亂數，和畫面用的那一串分開
+        // shortcut: 靠呼叫堆疊裡的函式名認，three.js 改名時下面的 __uuidDraws 檢查會報錯，到時改這個名字
         const seeded = Math.random;
         window.__uuidDraws = 0;
         Math.random = () => {
