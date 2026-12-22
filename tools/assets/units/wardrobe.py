@@ -434,7 +434,7 @@ def mane(t):
         f = np.abs(np.sin(c.u * n * math.pi))
         col = mix(t.pale_dark, t.pale, smooth(0.05, 0.5, f)[..., None])
         return P.finish(c, col, depth=0.5, top=0.2, brush=0.05)
-    return lathe('mane', rows, fur, rigid('chest'), cols=45, mod=tuft)
+    return lathe('mane', rows, P.made_of(P.FUR, fur), rigid('chest'), cols=45, mod=tuft)
 
 
 def torn(seed, depth=0.3, teeth=7):

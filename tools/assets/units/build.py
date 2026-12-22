@@ -166,6 +166,8 @@ def assemble(patches, stem, out_dir, painted=None):
     loops = np.empty(len(mesh.loops), dtype=np.int32)
     mesh.loops.foreach_get('vertex_index', loops)
     mesh.uv_layers.new(name='UVMap').data.foreach_set('uv', uv[loops].ravel())
+    kind = np.concatenate([np.tile([1, *(1 - np.array(getattr(p.paint, 'kind', (0, 0)))), 1], (p.p[..., 0].size, 1)) for p in patches])
+    mesh.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', kind.astype(np.float32).ravel())
     mesh.shade_smooth()
     mesh.normals_split_custom_set_from_vertices(nrm.tolist())
 
@@ -217,7 +219,7 @@ def build(characters_dir, out_dir, team, role, body):
     obj.modifiers.new('Armature', 'ARMATURE').object = rig
     bpy.ops.export_scene.gltf(filepath=os.path.join(out_dir, stem + '.glb'), export_format='GLB', export_yup=True,
                               export_skins=True, export_animations=True, export_animation_mode='ACTIONS',
-                              export_materials='EXPORT', export_image_format='AUTO')
+                              export_materials='EXPORT', export_vertex_color='ACTIVE', export_image_format='AUTO')
     print('UNIT', stem, json.dumps(stats), f'{time.time() - t:.1f}s', flush=True)
     return rig, obj
 

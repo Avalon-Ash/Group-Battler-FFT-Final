@@ -9,6 +9,7 @@ import zlib
 
 import numpy as np
 
+from paint import HAIR, made_of
 from kit import TAU, finish, lay, mix, noise, rgb, rigid, sheet, smooth, tube
 
 COLOURS = {'chestnut': ('#a3592a', '#4d2410', '#eda45c'), 'gold': ('#e3a13c', '#8c4e18', '#ffe596'), 'black': ('#3b3346', '#17131d', '#9088b4'),
@@ -42,7 +43,7 @@ def ink(name, locks):
         col = lay(col, light, ring * smooth(0.30, 0.75, edge) * 0.60)
         col = lay(col, dark, smooth(0.97, 1.0, c.v) * 0.7)
         return finish(c, col, depth=0.55, top=0.22, brush=0.04)
-    return paint
+    return made_of(HAIR, paint)
 
 
 def mass(name, hem, locks=13, tips=0.10, seed=0, puff=1.0, swirl=0.0, flare=0.0, part=0.0, bones=None):

@@ -13,6 +13,9 @@
 // ║  kit.py 寫入）：1＝霧面、0.5＝全金屬、0＝全發光；讀完就設回  ║
 // ║  1，單位淡出仍只看材質的 opacity。金屬的反射是算出來的天空、 ║
 // ║  地平線暗帶與主光高光（METAL_*），不取環境貼圖。             ║
+// ║  [ARCH] 頂點色的綠＝1−柔高光、藍＝1−絨毛感（paint.py 的     ║
+// ║  CLOTH、HIDE、HAIR…）：皮革與頭髮有寬高光，布與毛在掠射角 ║
+// ║  被光擦亮、不壓墨邊。白色（1,1,1）＝都沒有。                 ║
 // ║  [ARCH] 三個以上陣營的換色：底色貼圖取樣後轉 sRGB，照        ║
 // ║  FACTION_TINT 的門檻換色相（factionTint.retintRgb 的著色器   ║
 // ║  版），再轉回線性；色相是每隻的值（UNIT_NO_HUE＝不換），     ║
@@ -44,6 +47,8 @@ export const unitShading = {
     metalGround: { value: new Color(R3D_UNIT.METAL_GROUND) },
     metalGlint: { value: R3D_UNIT.METAL_GLINT },
     glowGain: { value: R3D_UNIT.GLOW_GAIN },
+    softGlint: { value: R3D_UNIT.SOFT_GLINT },
+    fuzz: { value: R3D_UNIT.FUZZ },
     lightCap: { value: R3D_UNIT.DIRECT_LIGHT_CAP },
     /** 這個地形的主光多亮，角色就收多少（setUnitExposure） */
     expose: { value: 1 },
@@ -67,6 +72,8 @@ uniform vec3 uMetalGround;
 uniform float uMetalGlint;
 uniform float uGlowGain;
 uniform float uLightCap;
+uniform float uSoftGlint;
+uniform float uFuzz;
 uniform float uUnitExpose;
 #ifdef UNIT_HUE_VARYING
 varying float vUnitHue;
@@ -121,11 +128,15 @@ vec3 unitMetal = outgoingLight * ${glslFloat(R3D_UNIT.METAL_DIFFUSE)} + unitBase
 #if NUM_DIR_LIGHTS > 0
 float unitGlint = pow( saturate( dot( unitReflect, directionalLights[ 0 ].direction ) ), ${glslFloat(R3D_UNIT.METAL_GLINT_POWER)} );
 unitMetal += directionalLights[ 0 ].color * uUnitExpose * ( uMetalGlint * unitGlint * unitAo );
+float unitSoft = smoothstep( ${glslFloat(R3D_UNIT.SOFT_GLINT_EDGE[0])}, ${glslFloat(R3D_UNIT.SOFT_GLINT_EDGE[1])}, dot( unitReflect, directionalLights[ 0 ].direction ) );
+outgoingLight += sqrt( unitBase ) * directionalLights[ 0 ].color * uUnitExpose * ( uSoftGlint * unitSoft * unitAo * ( 1.0 - vColor.g ) );
 #endif
 outgoingLight = mix( outgoingLight, unitMetal, unitMetalness );
 float unitRim = pow( 1.0 - unitFacing, uRimPower );
 float unitSkyward = saturate( inverseTransformDirection( normal, viewMatrix ).y * 2.0 );
-outgoingLight *= 1.0 - uInkStrength * unitRim * ( 1.0 - unitSkyward );
+float unitFuzz = ( 1.0 - vColor.b ) * ( 1.0 - unitMetalness );
+outgoingLight *= 1.0 - uInkStrength * unitRim * ( 1.0 - unitSkyward ) * ( 1.0 - 0.6 * unitFuzz );
+outgoingLight += unitBase * ( uFuzz * unitFuzz * ( 1.0 - unitFacing ) * ( 1.0 - unitFacing ) * uUnitExpose );
 outgoingLight += uRimColor * ( uRimStrength * unitRim * unitSkyward * unitAo );
 outgoingLight += unitBase * ( uGlowGain * unitGlow );
 `;
@@ -166,6 +177,8 @@ function patchShader(shader: WebGLProgramParametersWithUniforms, hue: { value: n
     shader.uniforms.uMetalGround = unitShading.metalGround;
     shader.uniforms.uMetalGlint = unitShading.metalGlint;
     shader.uniforms.uGlowGain = unitShading.glowGain;
+    shader.uniforms.uSoftGlint = unitShading.softGlint;
+    shader.uniforms.uFuzz = unitShading.fuzz;
     shader.uniforms.uLightCap = unitShading.lightCap;
     shader.uniforms.uUnitExpose = unitShading.expose;
     // three 升級改了 chunk 的內容時，這兩個取代會落空：留一行警告、不丟例外（單位會變成 three 預設的頂點色乘底色）

@@ -27,6 +27,15 @@ CHARCOAL = rgb('#3d363c')
 EMBER = rgb('#ff8a2a')
 
 
+# how a surface answers light: (soft highlight, fuzz that catches light at grazing angles). Metal is marked per texel.
+CLOTH, FUR, HIDE, HAIR, WOOD, SKIN = (0, 0.75), (0, 1), (0.60, 0), (0.85, 0), (0.35, 0), (0.12, 0.25)
+
+
+def made_of(kind, paint):
+    paint.kind = kind
+    return paint
+
+
 def emblem_mask(name):
     """(H, W) mask, row 0 = bottom."""
     if name not in _images:
@@ -114,7 +123,7 @@ def cloth(base, dark, folds=7, fold=0.5, trim=None, trim_w=0.024, sides=False, t
             col = lay(col, trim, c.under(d, trim_w))
             c.metal(c.under(d, trim_w) * 0.7)
         return finish(c, col, depth=0.62, top=0.22, brush=0.07, seed=seed)
-    return paint
+    return made_of(CLOTH, paint)
 
 
 def leather(base=LEATHER, dark=LEATHER_DARK, straps=(), buckle=None, seed=0, edge=True):
@@ -135,7 +144,7 @@ def leather(base=LEATHER, dark=LEATHER_DARK, straps=(), buckle=None, seed=0, edg
                 col = lay(col, buckle, on)
                 c.metal(on)
         return finish(c, col, depth=0.62, top=0.18, brush=0.08, seed=seed)
-    return paint
+    return made_of(HIDE, paint)
 
 
 def mail(base=rgb('#7d8590'), dark=rgb('#2f343d')):
@@ -160,7 +169,7 @@ def strands(base, dark, light, count=9, seed=0, wave=0.6, tip=None):
         if tip is not None:
             col = lay(col, tip, smooth(0.62, 1.0, c.v) * 0.8)
         return finish(c, col, depth=0.6, top=0.24, brush=0.05, seed=seed)
-    return paint
+    return made_of(HAIR, paint)
 
 
 def horn(base=BONE, dark=rgb('#4a382c'), rings=9):
@@ -182,7 +191,7 @@ def wood(base=rgb('#8a5a34'), dark=rgb('#45291a'), planks=0):
             d = np.abs(f - np.round(f)) / planks * c.w
             col = lay(col, dark * 0.5, 1 - smooth(0.004, 0.012, d))
         return finish(c, col, depth=0.6, top=0.15, brush=0.06)
-    return paint
+    return made_of(WOOD, paint)
 
 
 def steel_blade(base=rgb('#cfd8e2'), dark=rgb('#76828f'), edge=rgb('#f4f8fc')):
@@ -202,7 +211,7 @@ def steel_blade(base=rgb('#cfd8e2'), dark=rgb('#76828f'), edge=rgb('#f4f8fc')):
 def skin(base=rgb('#f1c39c'), dark=rgb('#b9734f')):
     def paint(c):
         return finish(c, c.flat(base), depth=0.5, top=0.12, brush=0.03)
-    return paint
+    return made_of(SKIN, paint)
 
 
 def face(tone=rgb('#f3c8a2'), eye=rgb('#2c4f9c'), hair=rgb('#6a3d22'), female=False, eye_z=1.700, eye_x=0.118):
@@ -229,4 +238,4 @@ def face(tone=rgb('#f3c8a2'), eye=rgb('#2c4f9c'), hair=rgb('#6a3d22'), female=Fa
         mouth = (1 - smooth(0.006, 0.013, np.abs(z - (eye_z - 0.150 + 3 * x * x)))) * (1 - smooth(0.030, 0.045, ax))
         col = lay(col, rgb('#a3493f') if not female else rgb('#b8433f'), mouth * front * 0.9)
         return finish(c, col, depth=0.5, top=0.10, brush=0.02)
-    return paint
+    return made_of(SKIN, paint)
