@@ -365,7 +365,8 @@ export class RenderSpec {
         s += "模型檔、縮放、換色和各動作的 clip 都由 unitModels.ts 的型錄決定。活著的單位依外觀狀態查 UNIT_BODY_SWAPS。變羊時只畫 3D 羊。狀態結束或死亡就用原角色。狀態替換的檔也在必備清單裡。\n";
         s += "換檔時重建實例，輪廓、剪影與合批跟著新模型。缺 clip 的動作以 loopTime 播待機。畫家橋不記錄本體（精靈與 2D 羊）。舊管線沿用原繪製規則。\n";
         s += "單位測試見 tests/Render3DUnitPose.test.ts、tests/Render3DUnits.test.ts、tests/UnitModelCatalog.test.ts 和 tests/Render3DSheep.test.ts。實跑對位用 runtime-smoke --query=r3d=1。\n\n";
-        s += "**靜態背景**（Backdrop3D）：以一個全螢幕三角形先畫，不隨鏡頭、不吃霧、不寫深度或模板、不進陰影圖。形狀讀 BACKGROUND_FX／BACKGROUND_DRAW，底色、霧色、地平線色讀 SceneTheme 並沿用 BiomeLook 的內插時間與曲線；亮度在同一色調映射前按當前頂面的陰影保底壓縮。隨世界場景過 WorldGate 暖機，改尺寸只更新 uniform；?backdrop=0 沿用 scene.background。\n\n";
+        s += "**天空雲海**（Backdrop3D）：一個全螢幕三角形，深度 1，排在不透明物件之後畫（被島擋住的像素不算）；不吃霧、不寫深度或模板、不進陰影圖。顏色讀 R3D_SKY，沿用 BiomeLook 的內插；鏡頭移動只有視差。隨世界場景過 WorldGate 暖機。\n";
+        s += "**大氣與命中反應**（ADR 0062）：AtmosphereEffect 從深度算環境遮蔽與高度霧，不改任何位置；ImpactFx 的起點是事件座標（投影後 x、y＋世界高度 z，經 WorldSpace.fromProjected），粒子有深度測試、落到起點的地面高度就停；ShockwaveEffect 只折射世界那一層，HUD 不動。\n";
         s += "**畫家橋**（ADR 0038、0039）：特效、格線標示、危害區、棋座、核心、狀態外觀、障礙物不重寫。記錄端（engine/renderers/bridge/BridgeCapture）讓 painter 在記錄畫布上跑，\n";
         s += "每一筆貼圖寫成紀錄（BridgeFrame）：2D 世界座標的平行四邊形（和 painter 畫的同一個座標系，不含鏡頭、不對齊裝置像素）、平面標記、planeY、所屬的段。\n";
         s += "3D 那一側（engine/render3d/bridge）只吃紀錄：貼地的角＝WorldSpace.fromGroundPlane(x, 繪製 Y, planeY)，planeY＝所屬地面的高度；直立的角＝WorldSpace.fromUprightPlane(x, 繪製 Y, planeY, 推移)，\n";

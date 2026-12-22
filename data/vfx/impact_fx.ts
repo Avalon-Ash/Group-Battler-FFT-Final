@@ -16,7 +16,7 @@ export const IMPACT_FX = {
     /** 粒子總數（一次繪製）；觸控裝置減量 */
     CAPACITY: 3072, CAPACITY_CONSTRAINED: 1024,
     /** 命中單位：火花數＝COUNT＋力道 × COUNT_FORCE；順著攻擊方向噴，SPREAD 是半張角（× π）；GAIN：力道 0／1 時的倍率 */
-    HIT: { COUNT: 3, COUNT_FORCE: 11, SPEED: [160, 560], UP: [-52, 312], SPREAD: 0.5, OUT: 6, GAIN: [0.65, 1.25] },
+    HIT: { COUNT: 7, COUNT_FORCE: 11, SPEED: [160, 560], UP: [-52, 312], SPREAD: 0.5, OUT: 6, GAIN: [0.65, 1.25] },
     /** 範圍重擊：每一種的顆數、水平速度、往上速度、起點離地與散開（世界像素）、放大 */
     BURST: {
         SPARK: { COUNT: 54, SPEED: [120, 760], UP: [155, 775], AT_Z: 14, OUT: 20, LIFE_GAIN: 1.35, SIZE_GAIN: 1.3 },
@@ -25,8 +25,10 @@ export const IMPACT_FX = {
         EMBER: { COUNT: 40, SPEED: [40, 160], UP: [60, 220], AT_Z: 10, OUT: 90, LIFE_GAIN: 1, SIZE_GAIN: 1 },
         /** 範圍是這麼大時速度照表；更大就照開根號放大 */
         REACH_UNIT: 120,
+        /** 範圍到這麼大，碎石、塵、餘燼才滿量：單體重擊不揚一大片塵把人蓋住 */
+        REACH_FULL: 220,
     },
-    SPARK: { LIFE: [0.16, 0.62], SIZE: [0.7, 1.9], STRETCH: 0.026, GRAVITY: 1500, DRAG: 3.2, HEAT: 2.4 },
+    SPARK: { LIFE: [0.16, 0.62], SIZE: [0.9, 2.2], STRETCH: 0.026, GRAVITY: 1500, DRAG: 3.2, HEAT: 2.4 },
     ROCK: { LIFE: [0.7, 1.15], SIZE: [4, 11], GRAVITY: 1700, DRAG: 0.5 },
     EMBER: { LIFE: [0.7, 1.7], SIZE: [2, 4], RISE: 90, DRAG: 2.6, HEAT: 3 },
     DUST: { LIFE: [0.6, 1.25], SIZE: [26, 58], GROW: 1.5, DRAG: 3.4, ALPHA: 0.62, LIGHTEN: 2.2 },

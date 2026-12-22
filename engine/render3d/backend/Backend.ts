@@ -26,7 +26,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type Color, type DirectionalLight, type OrthographicCamera, type Object3D, type Scene, type Texture } from 'three';
-import { BloomEffect, EffectComposer, EffectPass, KernelSize, RenderPass, TiltShiftEffect, type Effect } from 'postprocessing';
+import { BloomEffect, EffectAttribute, EffectComposer, EffectPass, KernelSize, RenderPass, TiltShiftEffect, type Effect } from 'postprocessing';
 import { R3D_ATMOSPHERE, R3D_POST, R3D_POST_PROPOSALS, type R3dGrade } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import { AdditiveOverlap } from './AdditiveOverlap';
@@ -77,7 +77,7 @@ export interface Backend {
     /** 這一幀的命中衝擊波（折射）；空陣列＝沒有 */
     setWaves(waves: readonly ScreenWave[]): void;
     /** 這個地形的調色與霧色 */
-    setLook(grade: R3dGrade, mist: Color): void;
+    setLook(grade: R3dGrade, mist: Color, deep: Color): void;
     render(scene: Scene, camera: Camera): FrameInfo;
     /** 著色器暖機（ADR 0041 第 7 條）：以合成器場景緩衝的色彩空間平行編譯 target（省略＝整個 scene）的材質 */
     compileAsync(scene: Scene, camera: Camera, target?: Object3D): Promise<void>;
@@ -99,6 +99,17 @@ export interface Backend {
     lossCounts(): { lost: number; restored: number };
     /** 釋放合成器、渲染器並主動丟棄 GL context（換頁卸載用，可重複呼叫） */
     dispose(): void;
+}
+
+/**
+ * EffectPass 會把讀深度的效果排到最前面。移軸也標成讀深度，才會留在大氣前面：
+ * 它換掉整個顏色，排在大氣後面的話模糊的地方就沒有霧與遮蔽。
+ */
+class TiltFirst extends TiltShiftEffect {
+    constructor(options: ConstructorParameters<typeof TiltShiftEffect>[0]) {
+        super(options);
+        this.setAttributes(this.getAttributes() | EffectAttribute.DEPTH);
+    }
 }
 
 function gpuString(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
@@ -141,7 +152,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
     const shockwave = new ShockwaveEffect();
     const grade = new GradeEffect();
     let atmosphere: AtmosphereEffect | null = null;
-    let look: { grade: R3dGrade; mist: Color } | null = null;
+    let look: { mist: Color; deep: Color } | null = null;
     let passesFor: Scene | null = null;
     let extras: PostExtras = { tiltShift: false, halftone: false };
     let tilt: TiltShiftEffect | null = null;
@@ -152,8 +163,8 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         tilt = null;
         composer.addPass(new RenderPass(scene, camera));
         atmosphere = new AtmosphereEffect(camera as OrthographicCamera, isMemoryConstrainedDevice() ? R3D_ATMOSPHERE.AO_SAMPLES_CONSTRAINED : R3D_ATMOSPHERE.AO_SAMPLES);
-        if (look) atmosphere.setMist(look.mist);
-        const effects: Effect[] = [atmosphere, shockwave];
+        if (look) atmosphere.setMist(look.mist, look.deep);
+        const effects: Effect[] = [shockwave];
         if (bloomOn) {
             effects.push(new BloomEffect({
                 luminanceThreshold: R3D_POST.BLOOM_THRESHOLD,
@@ -165,10 +176,11 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         }
         if (extras.tiltShift) {
             const T = R3D_POST_PROPOSALS.TILT;
-            tilt = new TiltShiftEffect({ offset: 0, rotation: T.ROTATION, focusArea: 1 + T.FEATHER, feather: T.FEATHER, kernelSize: KernelSize.SMALL });
+            tilt = new TiltFirst({ offset: 0, rotation: T.ROTATION, focusArea: 1 + T.FEATHER, feather: T.FEATHER, kernelSize: KernelSize.SMALL });
             effects.push(tilt);
         }
-        effects.push(toneMapping, grade);
+        // 大氣排在移軸景深後面：景深會換掉整個顏色，排前面的話模糊的地方就沒有霧（另開一步在內顯上多 11 ms）
+        effects.push(atmosphere, toneMapping, grade);
         if (extras.halftone) {
             const D = R3D_POST_PROPOSALS.DOTS;
             effects.push(new HalftoneEffect(D.CELL_PX, D.ANGLE, D.STRENGTH, D.MAX_RADIUS, D.SOFT));
@@ -225,10 +237,10 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         setWaves(waves) {
             shockwave.set(waves);
         },
-        setLook(next, mist) {
-            look = { grade: next, mist };
+        setLook(next, mist, deep) {
+            look = { mist, deep };
             grade.set(next);
-            atmosphere?.setMist(mist);
+            atmosphere?.setMist(mist, deep);
         },
         setPostExtras(next) {
             extras = { ...next };

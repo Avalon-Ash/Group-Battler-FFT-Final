@@ -70,7 +70,7 @@ export const R3D_LIGHT_DIR = {
 export const R3D_BACKDROP = {
     QUERY_KEY: 'backdrop',
     /** 雜訊層數；觸控裝置少兩層 */
-    OCTAVES: 5, OCTAVES_CONSTRAINED: 3,
+    OCTAVES: 4, OCTAVES_CONSTRAINED: 3,
     /** 不透明物件之後才畫（只算沒被島擋住的像素） */
     RENDER_ORDER: 1000,
 } as const;
@@ -1626,12 +1626,14 @@ export const R3D_SKY: Record<SceneTheme['textureType'], R3dSky> = {
 
 /** 環境遮蔽與高度霧（AtmosphereEffect）。長度與高度是場景單位（1＝HEX_SIZE 世界像素） */
 export const R3D_ATMOSPHERE = {
-    AO_SAMPLES: 14, AO_SAMPLES_CONSTRAINED: 6,
+    AO_SAMPLES: 10, AO_SAMPLES_CONSTRAINED: 6,
     AO_RADIUS: 0.62, AO_BIAS: 0.03, AO_REACH: 1.1, AO_STRENGTH: 0.95,
     /** 從這個高度開始有霧、到這裡最濃 */
-    MIST_FROM: -0.2, MIST_TO: -5.5, MIST_MAX: 0.92,
+    MIST_FROM: -0.2, MIST_TO: -5.5, MIST_MAX: 0.97,
     /** 霧色＝深處色往霞色混多少 */
     MIST_HAZE: 0.35,
+    /** 最深處＝天空深處色 × 這個（天空往畫面下緣也是暗下去的） */
+    ABYSS: 0.55,
 } as const;
 
 /** 最後的調色（GradeEffect）：對比、飽和、暗角、冷影暖亮（cool／warm 是 0.5 為中性的偏移） */

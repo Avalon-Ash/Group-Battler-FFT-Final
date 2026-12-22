@@ -282,7 +282,7 @@ export class ImpactFx {
     private burst(i: Impact, c: Color): void {
         const wide = Math.sqrt(Math.max(1, i.reach / F.BURST.REACH_UNIT));
         for (const name of ['SPARK', 'ROCK', 'DUST', 'EMBER'] as const) {
-            const b = F.BURST[name], look = F[name], n = Math.round(b.COUNT * i.force);
+            const b = F.BURST[name], look = F[name], n = Math.round(b.COUNT * i.force * (name === 'SPARK' ? 1 : Math.min(1, i.reach / F.BURST.REACH_FULL)));
             for (let k = 0; k < n; k++) {
                 this.put(KIND[name], i, b.AT_Z, b.OUT * wide, (k + this.rand()) / n * TAU, this.range(b.SPEED) * wide, this.range(b.UP), look.DRAG,
                     this.range(look.LIFE) * b.LIFE_GAIN, this.range(look.SIZE) * b.SIZE_GAIN, c);

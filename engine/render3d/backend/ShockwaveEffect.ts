@@ -40,8 +40,10 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     if (waveCount == 0) return;
     vec3 s = shock(uv);
     if (s.z < 0.0004) return;
-    outputColor.r = texture2D(inputBuffer, uv - s.xy * ${W.SPLIT.toExponential()}).r;
-    outputColor.b = texture2D(inputBuffer, uv + s.xy * ${W.SPLIT.toExponential()}).b;
+    // 加上錯位的差，不整個換掉：前面的大氣、景深已經改過顏色
+    vec3 here = texture2D(inputBuffer, uv).rgb;
+    outputColor.r = max(0.0, outputColor.r + texture2D(inputBuffer, uv - s.xy * ${W.SPLIT.toExponential()}).r - here.r);
+    outputColor.b = max(0.0, outputColor.b + texture2D(inputBuffer, uv + s.xy * ${W.SPLIT.toExponential()}).b - here.b);
     outputColor.rgb *= 1.0 + s.z * 60.0 * ${W.GLOW.toExponential()};
 }`;
 

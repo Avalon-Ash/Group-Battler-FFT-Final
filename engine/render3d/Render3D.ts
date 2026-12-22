@@ -246,6 +246,7 @@ export class Render3D {
     private readonly impactFx: ImpactFx;
     private readonly mist = new Color();
     private readonly mistHaze = new Color();
+    private readonly mistDeep = new Color();
     private readonly bridgeCapture: BridgeCapture;
     /** 要不要量每幀各段耗時：預設關（正式版不多叫 performance.now），resetTiming（量測開始）時才開 */
     private timingEnabled = false;
@@ -591,8 +592,9 @@ export class Render3D {
         this.backdrop?.setSize(lW, lH);
         this.backdrop?.setView(this.camera.position.x, this.camera.position.z, realTime);
         const biome = engine.currentScene.textureType;
-        this.mist.set(R3D_SKY[biome].deep).lerp(this.mistHaze.set(R3D_SKY[biome].haze), R3D_ATMOSPHERE.MIST_HAZE);
-        this.backend.setLook(R3D_GRADE[biome], this.mist);
+        this.mistDeep.set(R3D_SKY[biome].deep);
+        this.mist.copy(this.mistDeep).lerp(this.mistHaze.set(R3D_SKY[biome].haze), R3D_ATMOSPHERE.MIST_HAZE);
+        this.backend.setLook(R3D_GRADE[biome], this.mist, this.mistDeep);
         setUnitExposure(this.lighting.sun.intensity * R3D_BIOMES[biome].exposure);
         this.lastRealTime = realTime;
         // 局部光跟特效走遊戲時間：暫停時光與畫面一起停；回放倒退時 EventLights 把負值當 0

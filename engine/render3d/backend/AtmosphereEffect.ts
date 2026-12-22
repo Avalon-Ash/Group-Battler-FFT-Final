@@ -18,6 +18,7 @@ uniform vec4 frustum;       // 半寬、半高、近、遠
 uniform vec2 pixel;
 uniform mat4 viewToWorld;
 uniform vec3 mist;
+uniform vec3 abyss;
 uniform vec4 mistRange;     // 開始、全滿的高度、最濃、AO 強度
 float eyeZ(vec2 uv) { return mix(frustum.z, frustum.w, readDepth(uv)); }
 void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
@@ -49,7 +50,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
     outputColor.rgb *= mix(vec3(ao * ao, ao * mix(ao, 1.0, 0.25), ao), vec3(ao), 0.4);
     float height = (viewToWorld * vec4(view, 1.0)).y;
     float fog = mistRange.z * smoothstep(mistRange.x, mistRange.y, height);
-    outputColor.rgb = mix(outputColor.rgb, mist, fog);
+    // 再往下就是天空的深處：柱底的切口融進去，不留一塊淡色的底
+    outputColor.rgb = mix(outputColor.rgb, mix(mist, abyss, smoothstep(mistRange.y * 0.7, mistRange.y * 1.5, height)), fog);
 }`;
 
 export class AtmosphereEffect extends Effect {
@@ -63,14 +65,16 @@ export class AtmosphereEffect extends Effect {
                 ['pixel', new Uniform(new Vector2())],
                 ['viewToWorld', new Uniform(new Matrix4())],
                 ['mist', new Uniform(new Color())],
+                ['abyss', new Uniform(new Color())],
                 ['mistRange', new Uniform(new Vector4(A.MIST_FROM, A.MIST_TO, A.MIST_MAX, A.AO_STRENGTH))],
             ]),
         });
     }
 
     /** 霧的顏色＝這個地形雲海的深色與霞色之間 */
-    public setMist(color: Color): void {
+    public setMist(color: Color, deep: Color): void {
         (this.uniforms.get('mist')!.value as Color).copy(color);
+        (this.uniforms.get('abyss')!.value as Color).copy(deep).multiplyScalar(A.ABYSS);
     }
 
     public update(_renderer: WebGLRenderer, inputBuffer: WebGLRenderTarget): void {
