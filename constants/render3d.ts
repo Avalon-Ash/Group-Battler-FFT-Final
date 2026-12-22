@@ -442,9 +442,40 @@ export const R3D_FLOOR_MATERIAL = {
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dFloorMaterial>>>,
 } as const;
 
+/**
+ * 崖壁與地面的起伏（TerrainShading 的 RELIEF）：不加面，用程序高度場改法線，主光照得出岩塊、裂縫與層理。
+ * WIDTH、HEIGHT：一塊岩石的寬與一層的厚（場景單位）；DEPTH：凹凸多深；ROUGH：石面細碎的起伏；JOINT：縫的寬；
+ * TONE：塊與塊的明暗差；GROUND：頂面緩坡的起伏。
+ */
+export interface R3dRelief { readonly WIDTH: number; readonly HEIGHT: number; readonly DEPTH: number; readonly ROUGH: number; readonly JOINT: number; readonly TONE: number; readonly GROUND: number }
+export const R3D_RELIEF: Record<SceneTheme['textureType'], R3dRelief> = {
+    // 泥岩：寬扁、層理明顯
+    FOREST: { WIDTH: 0.72, HEIGHT: 0.34, DEPTH: 0.085, ROUGH: 0.05, JOINT: 0.05, TONE: 0.2, GROUND: 0.05 },
+    // 砂岩：很薄的層、少直縫
+    DESERT: { WIDTH: 1.5, HEIGHT: 0.2, DEPTH: 0.07, ROUGH: 0.03, JOINT: 0.035, TONE: 0.16, GROUND: 0.045 },
+    // 冰崖：大塊、面平
+    ICE: { WIDTH: 0.62, HEIGHT: 0.85, DEPTH: 0.1, ROUGH: 0.02, JOINT: 0.05, TONE: 0.16, GROUND: 0.035 },
+    // 玄武岩：直立的柱節理
+    MAGMA: { WIDTH: 0.34, HEIGHT: 1.1, DEPTH: 0.11, ROUGH: 0.05, JOINT: 0.045, TONE: 0.22, GROUND: 0.06 },
+    // 虛空：切割過的大石塊
+    VOID: { WIDTH: 0.8, HEIGHT: 0.6, DEPTH: 0.07, ROUGH: 0.02, JOINT: 0.04, TONE: 0.18, GROUND: 0.03 },
+};
+
+/**
+ * 差一層的地方長出的斜坡（tileRamp）。RISE_*：鄰格高出多少才長（場景單位，一層＝0.577；平地漂浮差 ≤ 0.14、兩層 1.155 都不長）；
+ * REACH：往格心伸多遠；TOP：坡頂到牆頂的比例；CURVE：坡面的凹度；LOWER：鄰格低多少算崖邊，坡在離它 LIP 以內收掉；SINK：沒有坡的地方埋進地面多深。
+ */
+export const R3D_RAMP = {
+    RISE_MIN: 0.36, RISE_MAX: 0.8, LOWER: 0.25,
+    REACH: 0.36, TOP: 0.99, CURVE: 1.05,
+    /** 坡面上的格線：從離邊多近（內切半徑的比例）開始、往格線色拉多少 */
+    LINE_FROM: 0.965, LINE: 0.5, LIP: 0.42, SINK: 0.02,
+    SUBDIVISIONS: 6,
+} as const;
+
 export const R3D_TILE = {
     /** 頂面往內縮到這個比例，外圈是一圈往下斜的倒角，當格線（顏色在群系表的 tileRim） */
-    TOP_INSET: 0.92,
+    TOP_INSET: 0.94,
     /** 倒角外緣比頂面低多少（場景單位） */
     RIM_DROP: 0.05,
     /**
@@ -468,7 +499,7 @@ export const R3D_TILE = {
      * 中央最深、外圈趨近 0，島底成一層層往下收的岩錐。戰場中心與半徑＝TerrainMesh.measure。?bell=0 關。
      */
     BELL_QUERY_KEY: 'bell',
-    BELL_DEPTH: 16,
+    BELL_DEPTH: 6,
     BELL_POWER: 1,
     BELL_JITTER: 0.35,
     BELL_SEED: 9157,
@@ -538,19 +569,19 @@ export const R3D_TILE = {
 /** paint＝保留模型檔自己的顏色（頂點色 × 材質色；樹幹與樹葉不同色），color 再乘上去當整體色調；不寫＝整個造形只用 color 一色 */
 /** spread＝水平半寬可以到格寬限制（R3D_OBSTACLE.FIT）的幾倍：樹冠在單位頭上、可以伸出格外，岩石不寫（＝1，不出格） */
 /** chroma：paint 造形載入時把頂點色的彩度乘上它（0＝灰、1＝照原色；last-mile 包 3，森林的樹是全圖最豔的綠） */
-/** cel：受光面與背光面分兩階（R3D_OBSTACLE.CEL；last-mile 4a 樹冠） */
-/** baked：明暗已烘在頂點色裡（TreeGen 的樹，tools/assets/blender/bake_treegen.py）：不算 N·L，直射光改成底色 × 主光色 × R3D_OBSTACLE.BAKED_LIGHT */
-export interface R3dObstacleShape { file: string; heightPx: number; color: number; paint?: true; spread?: number; chroma?: number; cel?: true; baked?: true }
+/** baked：明暗已烘在頂點色裡（TreeGen 的樹，tools/assets/scenery/bake_trees.mjs）：不算 N·L，直射光改成底色 × 主光色 × R3D_OBSTACLE.BAKED_LIGHT */
+export interface R3dObstacleShape { file: string; heightPx: number; color: number; paint?: true; spread?: number; chroma?: number; baked?: true }
 /** 一種障礙物（SceneTheme.obstacleStyle）在四種結構角色下各用哪些造形 */
 export interface R3dObstacleSpec {
     roles: Record<'GATE' | 'RIDGE' | 'CLUMP' | 'LONE', readonly R3dObstacleShape[]>;
     /** 半埋與傾斜的程度（乘在 R3D_OBSTACLE.SINK 與傾斜角上）：不寫＝1（岩石、殘柱）；樹要看得到樹幹、近乎直立，給小值 */
     settle?: number;
-    /** true＝腳下那一格不換岩地（地塊照原樣）：舊精靈沒動地塊、而且地塊亮邊很亮的地形，乘色會把整格壓成黑坑 */
-    plainCell?: true;
-    /** 墊在每個障礙物底下的碎石墩：壓扁、鋪滿一格，讓模型從地面長出來，不是擺在格子上 */
-    foot: R3dObstacleShape;
+    /** 相鄰兩格都是障礙物時，中間補的連接件（殘牆、樹叢、冰脊…），讀成一整片；模型沿 x 軸，長度＝兩格中心的距離 */
+    link?: R3dObstacleShape;
 }
+/** tools/assets/scenery/make_scenery.py 產的模型：顏色畫在頂點上。LEAFY＝樹（明暗已畫好，不算每片葉子的受光） */
+const SCENERY = (name: string, heightPx: number, spread = 1): R3dObstacleShape => ({ file: `sc_${name}.glb`, heightPx, color: 0xffffff, paint: true, spread });
+const LEAFY = (name: string, heightPx: number): R3dObstacleShape => ({ ...SCENERY(name, heightPx, 2.1), baked: true });
 
 /** 沙漠障礙物的兩種底色：岩石（取地塊側面 tileSide 那一族的低彩度色再亮一階：模型會再吃暖色主光，照舊精靈的砂岩色會變成橘紅）、遺跡的石材（偏灰、較亮，和岩石分得開） */
 const SANDSTONE_ROCK = 0x7a6f5c;
@@ -558,75 +589,23 @@ const SANDSTONE_RUIN = 0x8c8676;
 /** 流沙的顏色：比地塊頂面的沙亮一階（會流動的細沙），芯再暗一點當它的影子面 */
 const SAND_FLOW = 0xd8c08f;
 const SAND_FLOW_CORE = 0xa88a5c;
-/** 碎石墩的底色：比岩色暗、偏地面的土色，接在地塊頂面與岩石之間 */
+/** 沙漠佈景岩台的頂面：比岩色暗、偏地面的土色 */
 const SANDSTONE_FOOT = 0x5e5c44;
-/** 戰場上的沙漠岩柱（沙漠 v7，docs/plans/desert-pillar-benchmark.md §8）：比浮島碎塊亮一階的暖砂岩與淺石材，向光面要比腳下的地亮；碎石墩與岩地格的底色也調淺，柱腳不再是一圈暗褐 */
-const PILLAR_ROCK = 0xd0b48a;
-const PILLAR_RUIN = 0xe0d4b4;
-const PILLAR_FOOT = 0x8f8058;
-/** 森林的樹：和舊精靈同四棵（KayKit Forest Nature，tools/assets/blender/bake_obstacle_glb.py 把貼圖色烘成頂點色）；高度同 render_obstacle.py 的 TREE，寬度上限同它的 fit 1.05（R3D_OBSTACLE.FIT 的 TREE_SPREAD 倍） */
 /** paint 造形的整體色調：白＝照模型檔原色 */
 const SOURCE_TONE = 0xffffff;
-/** 舊精靈的樹用的寬度上限（render_obstacle.py TYPES.TREE.fit） */
-const TREE_SPRITE_FIT = 1.05;
 /** 模型腳印半徑上限（格外接圓半徑的比例；和舊精靈岩石的 fit 同值） */
 const OBSTACLE_FIT = 0.86;
-/** 樹冠可以到一般上限的幾倍 */
-const TREE_SPREAD = TREE_SPRITE_FIT / OBSTACLE_FIT;
 /** 樹的半埋與傾斜只有岩石的這個比例（要看得到樹幹、近乎直立） */
 const TREE_SETTLE = 0.25;
-/** 樹根的土墩：取森林地塊側面那一族的暗色 */
-const FOREST_FOOT = 0x3d4a2c;
-/** 樹的彩度倍率（fft-anchor §4：森林頂面 S 0.35～0.50；樹冠不比單位陣營色豔） */
-const TREE_CHROMA = 0.55;
-const forestTree = (n: number, heightPx: number): R3dObstacleShape => ({ file: `Tree_${n}_A_Color1.glb`, heightPx, color: SOURCE_TONE, paint: true, spread: TREE_SPREAD, chroma: TREE_CHROMA, cel: true });
-const TREE_1 = forestTree(1, 132);
-const TREE_2 = forestTree(2, 120);
-const TREE_3 = forestTree(3, 140);
-const TREE_4 = forestTree(4, 112);
-
-/**
- * 冰晶、黑曜柱、虛空石碑：和舊精靈同一套程序化稜柱（tools/assets/blender/export_obstacle_prisms.py 用 render_obstacle.py 的
- * build_prisms 與同一組種子匯出，發光部位照同一張遮罩烘成每面的 _GLOW）。檔名＝<造形>_<種子>.glb；
- * 高度與寬度上限（spriteFit）同 render_obstacle.py TYPES 的 height、fit。
- */
-const prism = (kind: string, spriteFit: number) => (seed: number, heightPx: number): R3dObstacleShape =>
-    ({ file: `${kind}_${seed}.glb`, heightPx, color: SOURCE_TONE, paint: true, spread: spriteFit / OBSTACLE_FIT });
-const iceCrystal = prism('ice', 0.80);
-const ICE_1 = iceCrystal(1, 72);
-const ICE_2 = iceCrystal(2, 64);
-const ICE_3 = iceCrystal(3, 80);
-const ICE_4 = iceCrystal(4, 60);
-const obsidianPillar = prism('obsidian', 0.78);
-const OBSIDIAN_1 = obsidianPillar(11, 108);
-const OBSIDIAN_2 = obsidianPillar(12, 96);
-const OBSIDIAN_3 = obsidianPillar(13, 116);
-const OBSIDIAN_4 = obsidianPillar(14, 100);
-const voidMonolith = prism('void_monolith', 0.80);
-const VOID_1 = voidMonolith(31, 104);
-const VOID_2 = voidMonolith(32, 96);
-const VOID_3 = voidMonolith(33, 112);
-const VOID_4 = voidMonolith(34, 100);
 /** 冰晶只沉一半、歪一半（碎晶本來就是斜的） */
 const ICE_SETTLE = 0.5;
 /** 黑曜柱與虛空石碑不沉不歪：發光的熔岩底帶、符文基座都在最底下，埋進去就看不到；石碑的晶體是懸浮的 */
 const GLOW_BASE_SETTLE = 0;
-/** 發光底座那兩種的墊石只留薄薄一片（世界像素），不蓋住底帶與符文環 */
-const GLOW_BASE_FOOT_PX = 2;
-/** 冰原、熔岩、虛空的墊石顏色（這三種 plainCell，腳下那一格不換色）：凍土、玄武岩、暗紫石 */
-const ICE_FOOT = 0x86aac4;
-const MAGMA_FOOT = 0x3a3034;
-const VOID_FOOT = 0x3d3358;
-
-/** 舊精靈只有四個變體的種類：四個結構角色用同一組四個（和精靈版同四個），只是先後順序不同 */
-const sameFour = (a: R3dObstacleShape, b: R3dObstacleShape, c: R3dObstacleShape, d: R3dObstacleShape): R3dObstacleSpec['roles'] =>
-    ({ GATE: [b, d, a], RIDGE: [c, a, d], CLUMP: [a, c, b], LONE: [d, b, c] });
-
 /**
  * 障礙物真模型（scene-design S3；使用者 2026-12-07 同意預設開，?obst3d=0 關＝照舊走畫家橋的精靈）。
  * MODELS 沒列的障礙物種類照舊走精靈；列了的在模型載好之後由 ObstacleLayer 畫、畫家橋略過。
  * 造形依結構角色挑（engine/render3d/scene/obstacles/obstacleRole.ts）：GATE 貼路的門柱、RIDGE 崖頂的殘牆、CLUMP 成團的岩堆、LONE 孤立的碑。
- * 模型來源：Kenney Nature Kit（CC0），原檔在 C:\Git\_asset_staging\assets3d\kenney_nature_kit。
+ * 模型來源：石、冰、玄武岩、石碑與連接件由 tools/assets/scenery/make_scenery.py 產；樹由 bake_trees.mjs 用 TreeGen（MIT）烘（ADR 0063）。
  */
 export const R3D_OBSTACLE = {
     QUERY_KEY: 'obst3d',
@@ -637,14 +616,14 @@ export const R3D_OBSTACLE = {
     FIT: OBSTACLE_FIT,
     /** 朝向的一步（弧度）：六角格的 60 度 */
     TURN_STEP_RAD: Math.PI / 3,
+    /** 樹的葉片圖集（bake_trees.mjs）：挖空門檻、隨風晃動的幅度（樹高的比例）與快慢（rad/s） */
+    LEAVES: { FILE: 'leaves.webp', CUT: 0.38, SWAY: 0.012, SWAY_RATE: 1.6, ANISOTROPY: 4 },
+    /** 連接件：高低差幾層以內才接；長度比兩格中心的距離長多少（兩端埋進障礙物裡） */
+    LINK: { MAX_TIERS: 1.2, OVERLAP: 1.25 },
     /** 每格固定的翻面雜湊種子（engine/math/hash 的 floatXorHash2） */
     FLIP_SEED: 9173,
-    /** 碎石墩的腳印半徑（格外接圓半徑的比例）＝六角格內切圓 √3/2：轉到哪個方向都不伸出格外、不懸在崖邊 */
-    FOOT_FIT: Math.sqrt(3) / 2,
     /** 模型貼地的暗部：最底的頂點亮度乘這個值，往上到 FOOT_FADE（模型高度的比例）回到 1 */
-    /** 岩地格：地塊往「碎石墩底色 ÷ tileRim」乘色的強度（0＝不變；1＝亮邊完全變岩色，但頂面與側面本來就比亮邊暗，同一個乘色會讓側面黑成坑） */
-    ROCK_CELL_STRENGTH: 0.7,
-    /** 半埋：模型往下沉多少（模型高度的比例），底部埋進碎石墩 */
+    /** 半埋：模型往下沉多少（模型高度的比例），底部埋進地裡 */
     SINK: 0.16,
     /** 傾斜：每格固定、繞格心往某個方向歪，角度在這兩個弧度之間（約 5～12 度）；方向與角度取自每格雜湊（FLIP_SEED 往後兩個種子） */
     TILT_MIN_RAD: 0.09,
@@ -653,11 +632,6 @@ export const R3D_OBSTACLE = {
     FOOT_FADE: 0.3,
     /** 發光部位（模型檔的 _GLOW）的自發光＝該處底色 × _GLOW × 這個倍率；不吃光照，暗場景裡也亮 */
     GLOW_STRENGTH: 0.6,
-    /**
-     * 兩階受光（造形標 cel 的模型，last-mile 4a 樹冠）：面法線對太陽的 N·L 過 THRESHOLD 算受光面（SOFT＝過渡半寬），
-     * 受光面的光乘 LIT（偏暖亮）、背光面乘SHADE（偏冷暗）。只乘光，不改底色、不改發光。
-     */
-    CEL: { THRESHOLD: 0.1, SOFT: 0.06, LIT: [1.14, 1.08, 0.96], SHADE: [0.78, 0.86, 1.0] },
     /**
      * baked 造形（明暗烘在頂點色，造形標 baked）的直射光：當作 N·L＝這個值，不看面法線。TreeGen 的葉片卡法線各朝各的，
      * 算 N·L 會碎成雜訊；完全不吃光又在夜景裡比單位亮（2026-12-17 對照板）。環境光照舊。
@@ -675,52 +649,54 @@ export const R3D_OBSTACLE = {
     BAKED_SHADOW: 0.55,
     MODELS: {
         SANDSTONE: {
-            foot: { file: 'rock_largeA.glb', heightPx: 10, color: PILLAR_FOOT },
+            settle: 0.35,
+            link: SCENERY('link_wall', 46),
             roles: {
-                GATE: [
-                    { file: 'statue_column.glb', heightPx: 70, color: PILLAR_RUIN, cel: true },
-                    { file: 'statue_columnDamaged.glb', heightPx: 52, color: PILLAR_RUIN, cel: true },
-                    { file: 'statue_obelisk.glb', heightPx: 76, color: PILLAR_RUIN, cel: true },
-                ],
-                RIDGE: [
-                    { file: 'statue_block.glb', heightPx: 34, color: PILLAR_RUIN, cel: true },
-                    { file: 'rock_tallA.glb', heightPx: 72, color: PILLAR_ROCK, cel: true },
-                    { file: 'statue_columnDamaged.glb', heightPx: 58, color: PILLAR_RUIN, cel: true },
-                ],
-                CLUMP: [
-                    { file: 'rock_tallB.glb', heightPx: 64, color: PILLAR_ROCK, cel: true },
-                    { file: 'rock_largeA.glb', heightPx: 36, color: PILLAR_ROCK, cel: true },
-                    { file: 'rock_tallC.glb', heightPx: 78, color: PILLAR_ROCK, cel: true },
-                ],
-                LONE: [
-                    { file: 'rock_tallD.glb', heightPx: 68, color: PILLAR_ROCK, cel: true },
-                    { file: 'statue_obelisk.glb', heightPx: 80, color: PILLAR_RUIN, cel: true },
-                    { file: 'rock_tallA.glb', heightPx: 60, color: PILLAR_ROCK, cel: true },
-                ],
+                GATE: [SCENERY('hoodoo2', 88, 1.15), SCENERY('mesa', 46, 1.1), SCENERY('hoodoo', 108, 1.15)],
+                RIDGE: [SCENERY('hoodoo', 116, 1.2), SCENERY('mesa', 58, 1.25), SCENERY('hoodoo2', 92, 1.2)],
+                CLUMP: [SCENERY('mesa', 62, 1.3), SCENERY('hoodoo', 104, 1.2), SCENERY('hoodoo2', 84, 1.2)],
+                LONE: [LEAFY('acacia', 104), SCENERY('hoodoo', 112, 1.2), SCENERY('mesa', 54, 1.25)],
             },
         },
         TREE: {
             settle: TREE_SETTLE,
-            foot: { file: 'rock_largeA.glb', heightPx: 8, color: FOREST_FOOT },
-            roles: sameFour(TREE_1, TREE_2, TREE_3, TREE_4),
+            link: LEAFY('link_hedge', 46),
+            roles: {
+                GATE: [LEAFY('birch', 158), SCENERY('boulder', 44, 1.15), LEAFY('maple', 112)],
+                RIDGE: [LEAFY('pine', 158), LEAFY('spruce', 160), LEAFY('birch', 160)],
+                CLUMP: [LEAFY('oak', 142), LEAFY('spruce', 166), LEAFY('birch', 152)],
+                LONE: [LEAFY('maple', 122), LEAFY('oak', 146), LEAFY('pine', 156)],
+            },
         },
         ICE_CRYSTAL: {
             settle: ICE_SETTLE,
-            plainCell: true,
-            foot: { file: 'rock_largeA.glb', heightPx: 8, color: ICE_FOOT },
-            roles: sameFour(ICE_1, ICE_2, ICE_3, ICE_4),
+            link: SCENERY('link_shards', 42),
+            roles: {
+                GATE: [SCENERY('crystal', 104, 1.2), SCENERY('iceberg', 58, 1.15), SCENERY('crystal2', 82, 1.2)],
+                RIDGE: [SCENERY('crystal', 118, 1.25), SCENERY('crystal2', 92, 1.25), SCENERY('iceberg', 66, 1.2)],
+                CLUMP: [SCENERY('crystal2', 88, 1.25), SCENERY('crystal', 108, 1.25), SCENERY('iceberg', 62, 1.25)],
+                LONE: [LEAFY('snowspruce', 150), SCENERY('iceberg', 64, 1.25), SCENERY('crystal', 112, 1.25)],
+            },
         },
         OBSIDIAN_PILLAR: {
             settle: GLOW_BASE_SETTLE,
-            plainCell: true,
-            foot: { file: 'rock_largeA.glb', heightPx: GLOW_BASE_FOOT_PX, color: MAGMA_FOOT },
-            roles: sameFour(OBSIDIAN_1, OBSIDIAN_2, OBSIDIAN_3, OBSIDIAN_4),
+            link: SCENERY('link_basalt', 40),
+            roles: {
+                GATE: [SCENERY('basalt', 92, 1.15), SCENERY('basalt2', 66, 1.15), SCENERY('basalt3', 116, 1.1)],
+                RIDGE: [SCENERY('basalt3', 128, 1.2), SCENERY('basalt', 106, 1.2), SCENERY('basalt2', 74, 1.2)],
+                CLUMP: [SCENERY('basalt2', 72, 1.25), SCENERY('basalt', 102, 1.2), SCENERY('basalt3', 120, 1.2)],
+                LONE: [SCENERY('basalt', 104, 1.2), SCENERY('basalt3', 124, 1.2), SCENERY('basalt2', 72, 1.25)],
+            },
         },
         WALL: {
             settle: GLOW_BASE_SETTLE,
-            plainCell: true,
-            foot: { file: 'rock_largeA.glb', heightPx: GLOW_BASE_FOOT_PX, color: VOID_FOOT },
-            roles: sameFour(VOID_1, VOID_2, VOID_3, VOID_4),
+            link: SCENERY('link_rune', 46),
+            roles: {
+                GATE: [SCENERY('monolith', 124, 1.1), SCENERY('voidrock', 50, 1.15), SCENERY('monolith2', 104, 1.1)],
+                RIDGE: [SCENERY('monolith2', 116, 1.15), SCENERY('monolith', 132, 1.15), SCENERY('voidrock', 58, 1.2)],
+                CLUMP: [SCENERY('voidrock', 56, 1.25), SCENERY('monolith', 126, 1.15), SCENERY('monolith2', 106, 1.15)],
+                LONE: [LEAFY('voidtree', 118), SCENERY('monolith', 130, 1.15), SCENERY('voidrock', 56, 1.25)],
+            },
         },
     } as Readonly<Record<string, R3dObstacleSpec>>,
 } as const;
@@ -783,6 +759,8 @@ export const R3D_DECOR_SCATTER: Readonly<Partial<Record<TerrainAmbienceBiome, R3
 
 /** 地被層的一種東西（last-mile 4a 第三版） */
 export interface R3dCoverSpecies {
+    /** 正對鏡頭的植物卡（tools/assets/scenery/bake_cover.mjs）：不轉向，只左右翻 */
+    face?: true;
     /** 模型：public/assets/cover3d/cover.glb 的節點名（tools/assets/bake_ground_cover.py 的 MODELS） */
     model: string;
     /** 立起來的高度（世界像素，螢幕上往上）；模型載入時正規化成高 1 */
@@ -901,14 +879,16 @@ export const R3D_GROUND_COVER = {
     BIOMES: {
         FOREST: {
             species: [
-                { model: 'grass_short', height: 12, weight: 0.36, chroma: 0.7, tint: 0xe4f08c, gain: 1.6, sway: 0.2, center: true },
-                { model: 'grass_wispy', height: 11, weight: 0.12, chroma: 0.7, tint: 0xe4f08c, gain: 1.6, sway: 0.22, center: true },
-                { model: 'grass_tall', height: 15, weight: 0.08, chroma: 0.7, tint: 0xdcec8c, gain: 1.45, sway: 0.2, outer: true },
-                { model: 'clover_a', height: 6, weight: 0.12, chroma: 0.6, tint: 0xd8e0b0, sway: 0.08, center: true },
-                { model: 'flower_a', height: 13, weight: 0.14, chroma: 0.8, tint: 0xffffff, sway: 0.16, center: true, cluster: 0x6f1 },
-                { model: 'flower_b', height: 12, weight: 0.05, chroma: 0.8, tint: 0xffffff, sway: 0.16, cluster: 0x6f3 },
-                { model: 'fern', height: 10, weight: 0.05, chroma: 0.7, tint: 0xe4f08c, gain: 2.1, sway: 0.1, outer: true },
-                { model: 'mushroom', height: 6, weight: 0.03, chroma: 0.8, tint: 0xffffff, sway: 0, cluster: 0x6f2 },
+                { model: 'meadow', height: 12, weight: 0.5, chroma: 1, tint: 0xb4dc6a, gain: 0.95, sway: 0.18, face: true, center: true },
+                { model: 'fescue', height: 16, weight: 0.035, chroma: 1, tint: 0xe4f0b0, gain: 0.62, sway: 0.16, face: true, outer: true },
+                { model: 'clover', height: 7, weight: 0.12, chroma: 1, tint: 0xffffff, gain: 0.85, sway: 0.06, face: true, center: true },
+                { model: 'daisy', height: 13, weight: 0.05, chroma: 1, tint: 0xffffff, gain: 0.72, sway: 0.12, face: true, center: true, cluster: 0x6f1 },
+                { model: 'bluebell', height: 12, weight: 0.045, chroma: 1, tint: 0xffffff, gain: 0.95, sway: 0.1, face: true, cluster: 0x6f3 },
+                { model: 'poppy', height: 14, weight: 0.022, chroma: 1, tint: 0xffffff, gain: 0.8, sway: 0.12, face: true, outer: true, cluster: 0x6f5 },
+                { model: 'swordfern', height: 14, weight: 0.1, chroma: 1, tint: 0xdcf0a8, gain: 1.15, sway: 0.08, face: true, outer: true },
+                { model: 'ladyfern', height: 15, weight: 0.07, chroma: 1, tint: 0xdcf0a8, gain: 1.15, sway: 0.08, face: true, outer: true },
+                { model: 'bilberry', height: 13, weight: 0.03, chroma: 1, tint: 0xffffff, gain: 1.1, sway: 0.03, face: true, outer: true },
+                { model: 'agaric', height: 9, weight: 0.025, chroma: 1, tint: 0xffffff, gain: 1.15, sway: 0, face: true, cluster: 0x6f2 },
                 { model: 'pebble_a', height: 4, weight: 0.02, chroma: 0.2, tint: 0xd4dcec, gain: 1.5, sway: 0, center: true },
             ],
             fallback: 0,
@@ -923,11 +903,14 @@ export const R3D_GROUND_COVER = {
         // 沙漠：乾草叢、矮灌木、仙人掌、沙色碎石（頂面往乾草色靠）
         DESERT: {
             species: [
-                { model: 'grass_short', height: 10, weight: 0.4, chroma: 0.15, tint: 0xf0dca0, gain: 1.5, sway: 0.15, center: true },
-                { model: 'grass_tall', height: 13, weight: 0.12, chroma: 0.15, tint: 0xe8d090, gain: 1.4, sway: 0.15, outer: true },
-                { model: 'bush_small', height: 7, weight: 0.12, chroma: 0.25, tint: 0xd8c088, gain: 1.1, sway: 0.05 },
-                { model: 'cactus', height: 13, weight: 0.06, chroma: 0.7, tint: 0xb8d8a8, sway: 0, outer: true, cluster: 0x7d1 },
-                { model: 'stone_round', height: 5, weight: 0.16, chroma: 0.3, tint: 0xf0d8b0, sway: 0, center: true },
+                { model: 'ricegrass', height: 12, weight: 0.3, chroma: 1, tint: 0xf0d890, gain: 0.62, sway: 0.14, face: true, center: true },
+                { model: 'feathergrass', height: 14, weight: 0.05, chroma: 1, tint: 0xf4d8a0, gain: 0.6, sway: 0.16, face: true, outer: true },
+                { model: 'sagebrush', height: 13, weight: 0.07, chroma: 1, tint: 0xffffff, gain: 0.8, sway: 0.04, face: true },
+                { model: 'brittlebush', height: 14, weight: 0.035, chroma: 1, tint: 0xffffff, gain: 0.75, sway: 0.04, face: true, outer: true },
+                { model: 'barrel', height: 11, weight: 0.045, chroma: 1, tint: 0xffffff, gain: 0.85, sway: 0, face: true, outer: true, cluster: 0x7d1 },
+                { model: 'pricklypear', height: 17, weight: 0.04, chroma: 1, tint: 0xffffff, gain: 0.9, sway: 0, face: true, outer: true, cluster: 0x7d2 },
+                { model: 'agave', height: 17, weight: 0.045, chroma: 1, tint: 0xffffff, gain: 0.8, sway: 0.02, face: true, outer: true },
+                { model: 'stone_round', height: 5, weight: 0.13, chroma: 0.3, tint: 0xf0d8b0, sway: 0, center: true },
                 { model: 'pebble_a', height: 4, weight: 0.08, chroma: 0.3, tint: 0xf0dcc0, gain: 1.4, sway: 0, center: true },
             ],
             fallback: 0,
@@ -943,9 +926,12 @@ export const R3D_GROUND_COVER = {
         // 冰原：霜草、冰晶芽、冰晶簇、雪堆（頂面往霜白靠）
         ICE: {
             species: [
-                { model: 'grass_wispy', height: 10, weight: 0.32, chroma: 0.05, tint: 0xa8c0dc, gain: 1.3, sway: 0.15, center: true },
-                { model: 'grass_short', height: 9, weight: 0.2, chroma: 0.05, tint: 0xa8c0dc, gain: 1.3, sway: 0.15, center: true },
-                { model: 'stone_flat', height: 1.5, weight: 0.2, chroma: 0, tint: 0xc4d0e4, gain: 0.9, sway: 0, widen: 3.5, edgeOnly: true },
+                { model: 'bluefescue', height: 11, weight: 0.26, chroma: 1, tint: 0xbcd4f4, gain: 0.85, sway: 0.12, face: true, center: true },
+                { model: 'cottongrass', height: 13, weight: 0.05, chroma: 1, tint: 0xbcd4f4, gain: 0.72, sway: 0.14, face: true, cluster: 0x7e3 },
+                { model: 'avens', height: 9, weight: 0.04, chroma: 1, tint: 0xbcd4f4, gain: 0.75, sway: 0.06, face: true, cluster: 0x7e2 },
+                { model: 'lichen', height: 8, weight: 0.07, chroma: 1, tint: 0xbcd4f4, gain: 0.65, sway: 0, face: true, center: true },
+                { model: 'heather', height: 11, weight: 0.05, chroma: 1, tint: 0xbcd4f4, gain: 0.8, sway: 0.03, face: true, outer: true },
+                { model: 'stone_flat', height: 1.5, weight: 0.14, chroma: 0, tint: 0xc4d0e4, gain: 0.9, sway: 0, widen: 3.5, edgeOnly: true },
                 { model: 'crystal_bud', height: 8, weight: 0.05, chroma: 0.7, tint: 0xa8dcff, gain: 0.75, sway: 0, glow: 0.1, inner: 0.5, cluster: 0x7e1 },
                 { model: 'crystal', height: 15, weight: 0.03, chroma: 0.7, tint: 0x98d0ff, gain: 0.75, sway: 0, glow: 0.1, outer: true, cluster: 0x7e1 },
             ],
@@ -960,10 +946,12 @@ export const R3D_GROUND_COVER = {
         // 熔岩：焦枝、餘燼石（發光）、黑曜碎片、焦草（頂面往焦黑靠）
         MAGMA: {
             species: [
-                { model: 'grass_short', height: 8, weight: 0.3, chroma: 0.1, tint: 0x6a5040, gain: 0.9, sway: 0.1, center: true },
-                { model: 'twig', height: 9, weight: 0.12, chroma: 0.2, tint: 0x4a3830, gain: 0.8, sway: 0 },
+                { model: 'bloodgrass', height: 12, weight: 0.16, chroma: 1, tint: 0xffffff, gain: 0.5, sway: 0.12, face: true, center: true, glow: 0.05 },
+                { model: 'charbrush', height: 13, weight: 0.07, chroma: 0.25, tint: 0x9a7060, gain: 0.35, sway: 0.03, face: true, outer: true },
+                { model: 'fireweed', height: 15, weight: 0.02, chroma: 1, tint: 0xffa070, gain: 0.6, sway: 0.1, face: true, outer: true, cluster: 0x7f4 },
+                { model: 'twig', height: 9, weight: 0.1, chroma: 0.2, tint: 0x4a3830, gain: 0.8, sway: 0 },
                 { model: 'pebble_a', height: 3, weight: 0.07, chroma: 1, tint: 0xff8a40, gain: 1.1, sway: 0, glow: 0.6, center: true },
-                { model: 'crystal_bud', height: 8, weight: 0.14, chroma: 0.5, tint: 0x40304c, gain: 0.9, sway: 0, cluster: 0x7f2 },
+                { model: 'crystal_bud', height: 8, weight: 0.12, chroma: 0.5, tint: 0x40304c, gain: 0.9, sway: 0, cluster: 0x7f2 },
                 { model: 'stone_round', height: 5, weight: 0.14, chroma: 0.2, tint: 0x5c5250, sway: 0, center: true },
             ],
             fallback: 0,
@@ -977,8 +965,10 @@ export const R3D_GROUND_COVER = {
         // 虛空：發光菌、符文碎片、晶芽、暗紫細草（頂面往紫靠）
         VOID: {
             species: [
-                { model: 'grass_wispy', height: 9, weight: 0.3, chroma: 0.1, tint: 0x5c5c8c, gain: 0.6, sway: 0.15, center: true },
-                { model: 'mushroom', height: 6, weight: 0.06, chroma: 0, tint: 0xc0a0ff, gain: 1, sway: 0, glow: 0.2, inner: 0.5, cluster: 0x801 },
+                { model: 'muhly', height: 14, weight: 0.14, chroma: 1, tint: 0x9a90ff, gain: 0.55, sway: 0.14, face: true, center: true, glow: 0.03 },
+                { model: 'coralfungus', height: 11, weight: 0.05, chroma: 1, tint: 0xd8b0ff, gain: 0.7, sway: 0, face: true, glow: 0.22, cluster: 0x801 },
+                { model: 'deceiver', height: 10, weight: 0.04, chroma: 1, tint: 0xffffff, gain: 0.75, sway: 0, face: true, glow: 0.2, inner: 0.5, cluster: 0x803 },
+                { model: 'paintedfern', height: 13, weight: 0.1, chroma: 1, tint: 0xa0b0ff, gain: 0.75, sway: 0.06, face: true, outer: true },
                 { model: 'stone_flat', height: 3, weight: 0.06, chroma: 0.1, tint: 0x4c5078, sway: 0, glow: 0.04, center: true },
                 { model: 'crystal_bud', height: 8, weight: 0.03, chroma: 0.4, tint: 0xa088d8, gain: 0.7, sway: 0, glow: 0.12, inner: 0.3, cluster: 0x802 },
                 { model: 'crystal', height: 14, weight: 0.03, chroma: 0.6, tint: 0xb080ff, gain: 0.8, sway: 0, glow: 0.15, outer: true, cluster: 0x802 },
@@ -1093,10 +1083,7 @@ const landmarkPlatform = (rock: number, top: number): R3dSetDressPiece[] => [
 /** 照模型原色畫的一塊（樹、冰晶、黑曜柱、虛空石碑：和障礙物同一個模型檔與頂點色） */
 const sourcePiece = (file: string, h: number, a: number, o = 0, u = -6, more: Partial<R3dSetDressPiece> = {}): R3dSetDressPiece =>
     ({ file, color: SOURCE_TONE, paint: true, a, o, u, h, ...more });
-/**
- * 小浮島上的 TreeGen 樹：主地標那棵的減面版（tools/assets/blender/lod_treegen.py，每棵約 2 千三角形，原版 5～21 千）。
- * 同一個檔共用一個 InstancedMesh，多種幾棵不加繪製次數；使用者 12-17：島外多一點，但效能不能炸。
- */
+/** 小浮島上的樹：和戰場上同一批 TreeGen 樹、同一個檔（bake_trees.mjs），共用一個 InstancedMesh，多種幾棵不加繪製次數 */
 const isletTree = (file: string, h: number, a: number, o = -6): R3dSetDressPiece => sourcePiece(file, h, a, o, -6, { baked: true });
 const stoneBlock = (color: number, a: number, u: number, h: number, half: readonly [number, number], more: Partial<R3dSetDressPiece> = {}): R3dSetDressPiece =>
     ({ file: 'statue_block.glb', color, a, o: 0, u, h, half, ...more });
@@ -1121,11 +1108,11 @@ const fallOf = (flow: number, core: number, more: Partial<R3dSetDressFall> = {})
 const DESERT_ISLETS = ringIslets(SANDSTONE_ROCK, SANDSTONE_FOOT, [
     { file: 'statue_columnDamaged.glb', color: SANDSTONE_RUIN, a: -10, o: 0, u: -6, h: 46 },
     { file: 'statue_block.glb', color: SANDSTONE_RUIN, a: 20, o: -10, u: 0, h: 12, turn: 0.6, lean: 0.3 },
-    isletTree('treegen_baobab_anime_lod.glb', 58, 30),
+    isletTree('sc_acacia.glb', 58, 30),
 ], [
     { file: 'statue_column.glb', color: SANDSTONE_RUIN, a: 6, o: 0, u: -8, h: 62, lean: 0.2 },
     { file: 'rock_largeA.glb', color: SANDSTONE_ROCK, a: -22, o: -8, u: 0, h: 10, turn: 2.1 },
-    isletTree('treegen_baobab_anime_lod.glb', 44, 28),
+    isletTree('sc_acacia.glb', 44, 28),
 ]);
 /** 森林：島的土、草皮、長青苔的石牆、溪水 */
 const FOREST_EARTH = 0x4d3f2e;
@@ -1212,8 +1199,7 @@ export const R3D_SETDRESS = {
                 colonnadeLintel(1),
                 { file: 'statue_block.glb', color: SANDSTONE_RUIN, a: 66, o: -20, u: -4, h: 16, turn: 0.5, lean: 0.35 },
                 { file: 'statue_columnDamaged.glb', color: SANDSTONE_RUIN, a: -80, o: -16, u: -10, h: 38, lean: -0.3 },
-                // TreeGen Studio（MIT）猴麵包樹 seed 42、Anime canopy 風格、Mobile 幾何，bake_treegen.py 烘成頂點色（使用者 12-17：每個場景一棵）
-                sourcePiece('treegen_baobab_anime.glb', 96, -56, -14, -6, { baked: true }),
+                sourcePiece('sc_acacia.glb', 96, -56, -14, -6, { baked: true }),
                 { file: 'rock_largeA.glb', color: SANDSTONE_ROCK, a: 20, o: -24, u: -4, h: 14, turn: 2.1 },
             ],
             // 流沙瀑：從岩台前緣外側（背對島的那一邊）往下流進島外的虛空
@@ -1245,33 +1231,31 @@ export const R3D_SETDRESS = {
                 stoneBlock(FOREST_STONE, -14, 13, 16, [14, 10], { lean: 0.12 }),
                 stoneBlock(FOREST_STONE, 62, -4, 12, [15, 9], { o: -22, turn: 0.5, lean: 0.35 }),
                 stoneBlock(FOREST_STONE, 34, -6, 10, [13, 9], { o: -14 }),
-                // 主樹：TreeGen Studio（MIT）的英國橡樹 seed 42、Anime canopy、Mobile 幾何，bake_treegen.py 烘成頂點色（使用者 12-17：每個場景一棵）
-                sourcePiece('treegen_oak_anime.glb', 120, 22, 6, -6, { baked: true }),
-                sourcePiece('Tree_4_A_Color1.glb', 70, -72, -10),
+                sourcePiece('sc_oak.glb', 120, 22, 6, -6, { baked: true }),
+                isletTree('sc_spruce.glb', 104, -72, -10),
             ],
             fall: fallOf(STREAM_WATER, STREAM_DEEP),
             islets: ringIslets(FOREST_EARTH, FOREST_TURF,
-                [isletTree('treegen_oak_anime_lod.glb', 80, -6), stoneBlock(FOREST_STONE, 24, -4, 12, [12, 8], { o: -8, turn: 0.4 })],
-                [isletTree('treegen_oak_anime_lod.glb', 64, 8), sourcePiece('Tree_4_A_Color1.glb', 46, -20, -6)]),
+                [isletTree('sc_oak.glb', 80, -6), stoneBlock(FOREST_STONE, 24, -4, 12, [12, 8], { o: -8, turn: 0.4 })],
+                [isletTree('sc_oak.glb', 64, 8), isletTree('sc_spruce.glb', 72, -22)]),
         },
         // 極光凍土：兩根冰柱往中間靠成的拱門殘骸（沒有橫楣），旁邊斜插的冰柱簇；凍住的冰瀑（不流動）掛到岩台下
         ICE: {
             LEVEL: 0.5,
             pieces: [
                 ...landmarkPlatform(ICE_ROCK, ICE_SNOW),
-                sourcePiece('ice_3.glb', 118, -30, 0, -8, { turn: QUARTER_TURN, lean: -0.24 }),
-                sourcePiece('ice_1.glb', 112, 26, 0, -8, { turn: QUARTER_TURN, lean: 0.24 }),
-                sourcePiece('ice_2.glb', 64, 66, -10, -8, { lean: 0.5 }),
-                sourcePiece('ice_4.glb', 52, 84, -18, -8, { lean: 0.75, turn: 0.6 }),
-                sourcePiece('ice_4.glb', 58, -72, -12, -8, { lean: 0.4, turn: 2.4 }),
-                // TreeGen Studio（MIT）樺樹 seed 42、Cobalt porcelain 風格、Mobile 幾何，bake_treegen.py 烘成頂點色（使用者 12-17：每個場景一棵）
-                sourcePiece('treegen_birch_porcelain.glb', 150, -2, -18, -8, { baked: true }),
+                sourcePiece('sc_crystal.glb', 118, -30, 0, -8, { turn: QUARTER_TURN, lean: -0.24 }),
+                sourcePiece('sc_crystal2.glb', 112, 26, 0, -8, { turn: QUARTER_TURN, lean: 0.24 }),
+                sourcePiece('sc_crystal.glb', 64, 66, -10, -8, { lean: 0.5 }),
+                sourcePiece('sc_crystal2.glb', 52, 84, -18, -8, { lean: 0.75, turn: 0.6 }),
+                sourcePiece('sc_crystal2.glb', 58, -72, -12, -8, { lean: 0.4, turn: 2.4 }),
+                sourcePiece('sc_snowspruce.glb', 150, -2, -18, -8, { baked: true }),
                 stoneBlock(ICE_STONE, 40, -4, 10, [14, 9], { o: -24, turn: 0.5, lean: 0.3 }),
             ],
             fall: fallOf(ICEFALL, ICEFALL_CORE, { STREAKS: 0, LENGTH_PX: 120, core: { file: 'rock_tallA.glb', color: ICEFALL, half: [11, 6] } }),
             islets: ringIslets(ICE_ROCK, ICE_SNOW,
-                [sourcePiece('ice_2.glb', 70, -4, 0, -6, { lean: 0.2 }), sourcePiece('ice_4.glb', 40, 24, -6, -6, { lean: 0.5 }), isletTree('treegen_birch_porcelain_lod.glb', 84, -28)],
-                [sourcePiece('ice_1.glb', 60, 6, 0, -6, { lean: -0.25 }), isletTree('treegen_birch_porcelain_lod.glb', 66, -24)]),
+                [sourcePiece('sc_crystal.glb', 70, -4, 0, -6, { lean: 0.2 }), sourcePiece('sc_crystal2.glb', 40, 24, -6, -6, { lean: 0.5 }), isletTree('sc_snowspruce.glb', 84, -28)],
+                [sourcePiece('sc_crystal2.glb', 60, 6, 0, -6, { lean: -0.25 }), isletTree('sc_snowspruce.glb', 66, -24)]),
         },
         // 地核熔爐：黑曜石祭壇與殘柱，冷卻的暗灰岩台；熔岩從岩台邊瀉下
         MAGMA: {
@@ -1280,34 +1264,32 @@ export const R3D_SETDRESS = {
                 ...landmarkPlatform(BASALT, BASALT_CRUST),
                 stoneBlock(ALTAR_STONE, 0, -6, 20, [34, 20]),
                 stoneBlock(ALTAR_STONE, 0, 14, 9, [24, 14]),
-                sourcePiece('obsidian_13.glb', 124, -58, 4, -6),
-                sourcePiece('obsidian_11.glb', 104, 56, 4, -6),
-                sourcePiece('obsidian_12.glb', 54, 82, -14, -6, { lean: 0.3 }),
-                // TreeGen Studio（MIT）seed 42、Ember crown 風格、Mobile 幾何，bake_treegen.py 烘成頂點色（使用者 12-17：每個場景一棵）
-                sourcePiece('treegen_pine_ember.glb', 100, 0, -18, -6, { baked: true }),
+                sourcePiece('sc_basalt3.glb', 124, -58, 4, -6),
+                sourcePiece('sc_basalt3.glb', 104, 56, 4, -6),
+                sourcePiece('sc_basalt.glb', 54, 82, -14, -6, { lean: 0.3 }),
+                sourcePiece('sc_embertree.glb', 100, 0, -18, -6, { baked: true }),
                 stoneBlock(ALTAR_STONE, -34, -4, 10, [13, 9], { o: -24, turn: 0.6, lean: 0.3 }),
             ],
             fall: fallOf(LAVA_FLOW, LAVA_CORE),
             islets: ringIslets(BASALT, BASALT_CRUST,
-                [sourcePiece('obsidian_14.glb', 72, -4), isletTree('treegen_pine_ember_lod.glb', 60, 26)],
-                [sourcePiece('obsidian_12.glb', 56, 8, 0, -6, { lean: 0.22 }), stoneBlock(ALTAR_STONE, -20, -4, 10, [11, 8], { o: -8 }), isletTree('treegen_pine_ember_lod.glb', 48, 30)]),
+                [sourcePiece('sc_basalt.glb', 72, -4), isletTree('sc_embertree.glb', 60, 26)],
+                [sourcePiece('sc_basalt.glb', 56, 8, 0, -6, { lean: 0.22 }), stoneBlock(ALTAR_STONE, -20, -4, 10, [11, 8], { o: -8 }), isletTree('sc_embertree.glb', 48, 30)]),
         },
         // 虛空星河：兩塊石碑往中間靠成的斷裂石門，一根傾斜的方尖碑；星塵流往下淡出
         VOID: {
             LEVEL: 0.5,
             pieces: [
                 ...landmarkPlatform(VOID_ROCK, VOID_SLAB),
-                sourcePiece('void_monolith_33.glb', 122, -32, 0, -6, { turn: QUARTER_TURN, lean: -0.3 }),
-                sourcePiece('void_monolith_31.glb', 110, 30, 0, -6, { turn: QUARTER_TURN, lean: 0.3 }),
-                sourcePiece('void_monolith_32.glb', 84, 76, -8, -6, { lean: 0.45, turn: 0.8 }),
-                // TreeGen Studio（MIT）雲杉 seed 42、Polar night 風格、Mobile 幾何，bake_treegen.py 烘成頂點色（使用者 12-17：每個場景一棵）
-                sourcePiece('treegen_spruce_aurora.glb', 112, -2, -18, -6, { baked: true }),
+                sourcePiece('sc_monolith.glb', 122, -32, 0, -6, { turn: QUARTER_TURN, lean: -0.3 }),
+                sourcePiece('sc_monolith2.glb', 110, 30, 0, -6, { turn: QUARTER_TURN, lean: 0.3 }),
+                sourcePiece('sc_monolith2.glb', 84, 76, -8, -6, { lean: 0.45, turn: 0.8 }),
+                sourcePiece('sc_voidtree.glb', 112, -2, -18, -6, { baked: true }),
                 stoneBlock(VOID_SLAB, -66, -4, 9, [14, 9], { o: -20, turn: 0.5 }),
             ],
             fall: fallOf(STARDUST, STARDUST_CORE, { STREAK_HALF_PX: [2.4, 1.4], END_WIDTH: 0.2 }),
             islets: ringIslets(VOID_ROCK, VOID_SLAB,
-                [sourcePiece('void_monolith_34.glb', 74, -4, 0, -6, { lean: 0.15 }), isletTree('treegen_spruce_aurora_lod.glb', 66, 26)],
-                [sourcePiece('void_monolith_32.glb', 58, 6), stoneBlock(VOID_SLAB, -20, -4, 8, [11, 8], { o: -8, turn: 0.7 }), isletTree('treegen_spruce_aurora_lod.glb', 52, 30)]),
+                [sourcePiece('sc_monolith.glb', 74, -4, 0, -6, { lean: 0.15 }), isletTree('sc_voidtree.glb', 66, 26)],
+                [sourcePiece('sc_monolith2.glb', 58, 6), stoneBlock(VOID_SLAB, -20, -4, 8, [11, 8], { o: -8, turn: 0.7 }), isletTree('sc_voidtree.glb', 52, 30)]),
         },
     } as Readonly<Partial<Record<TerrainAmbienceBiome, R3dSetDressLandmark>>>,
 } as const;
@@ -1547,11 +1529,11 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
     FOREST: {
         background: 0x0a1830,
         hemiSky: 0x848e98, hemiGround: 0x516d49, hemiIntensity: 0.984,
-        sunColor: 0xffc58a, sunIntensity: 3.1,
+        sunColor: 0xffe2b8, sunIntensity: 3.1,
         fillColor: 0x3f6f78, fillIntensity: 0.88,
         fogColor: 0x121a26, fogFar: 0.45,
         exposure: 1.35,
-        tileTop: 0x4c5a44, roadTop: 0x4c5a44, tileSide: 0x64564a, tileSideMid: 0x524840, tileSideLow: 0x423e42,
+        tileTop: 0x4a5e46, roadTop: 0x4a5e46, tileSide: 0x64564a, tileSideMid: 0x524840, tileSideLow: 0x423e42,
         tilePattern: 0x6c7856, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
         tileRim: 0xb8c898, rimGlow: 0.15, // 格線：12-10 地板材質把頂面墊亮後提亮（原 0x8c9c7c、0.08），開案書 floor-material §3 格線下限
         topJitter: 0.02,
@@ -1642,7 +1624,7 @@ export interface R3dGrade {
     readonly cool: readonly [number, number, number]; readonly warm: readonly [number, number, number];
 }
 export const R3D_GRADE: Record<SceneTheme['textureType'], R3dGrade> = {
-    FOREST: { contrast: 0.24, saturation: 1.12, vignette: 0.3, split: 0.14, cool: [0.34, 0.52, 0.72], warm: [0.68, 0.52, 0.3] },
+    FOREST: { contrast: 0.24, saturation: 1.06, vignette: 0.3, split: 0.14, cool: [0.34, 0.52, 0.72], warm: [0.68, 0.52, 0.3] },
     DESERT: { contrast: 0.24, saturation: 1.14, vignette: 0.3, split: 0.16, cool: [0.44, 0.36, 0.76], warm: [0.7, 0.54, 0.3] },
     ICE: { contrast: 0.24, saturation: 1.12, vignette: 0.32, split: 0.12, cool: [0.32, 0.48, 0.8], warm: [0.56, 0.54, 0.44] },
     MAGMA: { contrast: 0.24, saturation: 1.14, vignette: 0.34, split: 0.14, cool: [0.46, 0.34, 0.6], warm: [0.76, 0.48, 0.26] },
