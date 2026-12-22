@@ -49,7 +49,7 @@
 | 第二意見審查 diff、追 bug 根因 | `reviewer` | Sonnet／high |
 | 設計、架構、寫 Gemini 提示詞、合併判斷 | 自己做 | — |
 | 可拆、有可跑驗收的實作包（含長時間、無人值守） | 主代理先加型別、先寫紅色驗收與提示詞。派之前查額度：Gemini 與 Claude 哪個週池剩得多就給哪個（全域派工表 2026-12-13）。給 agy 時逐包派（`agent-prompt` skill；不順利才改 IDE `/goal`）；給 Claude 時用最下面一列的 Sonnet 子代理（主席是 Opus 時也可自己做） | agy 預設 `gemini-4-neon-medium`，不及格或包很大用 high；大範圍、多檔、要讀很多再整理的 `gemini-pro-orchestrator-neon`；Neon 卡住的難包 `gemini-4-carbon-medium`。兩邊都不行給 Codex `gpt-6.2-sol` |
-| Codex：整包設計＋實作（給整包目標與驗收，不只給步驟）、美術與視覺（概念稿、畫面判讀、渲染截圖審查）、邏輯根因、跨模型第二意見 | Codex，呼叫方式在全域 `codex-call` skill，本專案規則在 `codex-dispatch`。沙盒不能 commit，由主代理審查後代為 commit | 實作 `gpt-6.2-sol`／xhigh（也是 `.codex/config.toml` 的預設，測試綁著）；看圖與定調 `gpt-6.3-astra`；其餘依 skill |
+| Codex：整包設計＋實作（給整包目標與驗收，不只給步驟）、美術與視覺（概念稿、畫面判讀、渲染截圖審查）、邏輯根因、跨模型第二意見 | Codex，呼叫方式在全域 `codex-call` skill，本專案規則在 `codex-dispatch`。沙盒不能 commit，由主代理審查後代為 commit | 實作 `gpt-6.2-sol`／xhigh（也是 `.codex/config.toml` 的預設，測試綁著）；定調 `gpt-6.3-astra`（只做定調那一輪，缺陷與測試另派；看圖審查與第二意見它排最後，根因用 Sol，見下方同步區塊，2026-12-22）；其餘依 skill |
 | Gemini 池偏低、或 Neon 兩次不及格的實作包 | `general-purpose` 子代理，`model: sonnet`，在獨立 clone；prompt 開頭要求先讀 `AGENTS.md`（內建子代理讀不到本檔）。`worker` 有 3 檔上限，不適合 | Sonnet |
 
 **派工順位、交辦寫法、額度**（各專案共用，由合約工作目錄同步；上表只留本專案特有的執行方式，兩邊不一致時以這一段為準）：
@@ -65,7 +65,7 @@
 | 有明確驗收的實作包（寫程式） | agy：拆得開的由高階模型（主席或 Neon）拆工、散給 Helium xhigh 蜂群；拆不開的單包 Neon medium。或 Claude（Sonnet 子代理；主席是 Opus 時也可自己做）。派之前查額度，哪個週池剩的比例高就給哪個 | 另一個 | Codex 6.2 Sol |
 | 讀檔摘要、盤點、機械改動、補測試 | agy Helium xhigh（2026-12-19 使用者選，接替 Hydrogen high；叫不動時退回 Hydrogen high） | Claude 子代理（Haiku 或 Sonnet） | — |
 | 建模定調（造形、雕件） | agy Neon high（2026-12-13 實測一包及格、使用者採用；Codex 的池更小，留給下一列） | Codex 6.3 Astra（Neon 做不對時） | Fable 子代理 |
-| 最難的美術定調（蒔繪材質、打光、畫面調子；主代理磨不出來的）、UIUX 定調整包 | Codex 6.3 Astra（使用者 2026-12-13：主代理磨了一週額度的高蒔繪岩，它幾乎全部做對） | Fable 子代理（主席是 Opus 時，先派 agy Neon high 出一版再審） | Opus 子代理 |
+| 最難的美術定調（蒔繪材質、打光、畫面調子；主代理磨不出來的）、UIUX 定調（只做定調那一輪，見下方「Astra 只做定調那一輪」） | Codex 6.3 Astra（使用者 2026-12-13：主代理磨了一週額度的高蒔繪岩，它幾乎全部做對） | Fable 子代理（主席是 Opus 時，先派 agy Neon high 出一版再審） | Opus 子代理 |
 | 出圖：目標圖、概念圖、透明素材、深度圖 | agy Nano Banana 3 | `gemini-api-call` | — |
 | 看圖審查、第二意見 | agy Neon high（這包是 Neon 做的就跳過） | Fable 走 `api-call`（single 可附圖） | Codex 6.3 Astra（前兩個判不出來、它沒做這包、5 小時窗裡沒有定調包在排） |
 | 難包、上百萬 token 的只讀分析 | agy Carbon medium | Fable 走 `api-call` | — |
