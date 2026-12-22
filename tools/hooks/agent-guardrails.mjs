@@ -28,8 +28,7 @@
  *
  * PostToolUse
  * 5. The first edit of a rendering / lifecycle file in a session gets a reminder that green
- *    lint/test/build is not enough (METHODOLOGY §4 lesson 1). The new renderer (engine/render3d/)
- *    has its own reminder with its own runtime checks, also once per session.
+ *    lint/test/build is not enough (METHODOLOGY §4 lesson 1).
  * 6. Re-recording a fidelity / style baseline gets the evidence checklist as a reminder
  *    (rebaseline-fidelity skill); it does not block.
  *

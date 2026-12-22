@@ -73,43 +73,6 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 | `assets/audio/sfx/defeat_2.ogg` | DEFEAT | Interface Sounds (100 OGG) | Kenney | https://kenney.nl/assets/interface-sounds | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
 
 
-### 12-18 以前的戰鬥音來源（檔名沿用，內容已換）
-
-| Relative Path | Cue ID | Source Pack | Author | Source URL | License | Attribution Required | Added Date | SFX Kit id | Source SHA-256 |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `assets/audio/sfx/hit_light_1.ogg` | HIT_LIGHT | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_light_2.ogg` | HIT_LIGHT | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_light_3.ogg` | HIT_LIGHT | RPG Audio (50 RPG SFX) | Kenney | https://kenney.nl/assets/rpg-audio | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_light_4.ogg` | HIT_LIGHT | RPG Audio (50 RPG SFX) | Kenney | https://kenney.nl/assets/rpg-audio | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_heavy_1.ogg` | HIT_HEAVY | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_heavy_2.ogg` | HIT_HEAVY | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_heavy_3.ogg` | HIT_HEAVY | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/hit_heavy_4.ogg` | HIT_HEAVY | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_fire_1.ogg` | MAGIC_FIRE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_fire_2.ogg` | MAGIC_FIRE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_fire_3.ogg` | MAGIC_FIRE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_ice_1.ogg` | MAGIC_ICE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_ice_2.ogg` | MAGIC_ICE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_ice_3.ogg` | MAGIC_ICE | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_heal_1.ogg` | MAGIC_HEAL | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_heal_2.ogg` | MAGIC_HEAL | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/magic_heal_3.ogg` | MAGIC_HEAL | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/impact_ground_1.ogg` | IMPACT_GROUND | 75 CC0 breaking / falling / hit sfx | rubberduck | https://opengameart.org/content/75-cc0-breakingfallinghit-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/impact_ground_2.ogg` | IMPACT_GROUND | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/impact_ground_3.ogg` | IMPACT_GROUND | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/slash_1.ogg` | SLASH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/slash_2.ogg` | SLASH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/slash_3.ogg` | SLASH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/slash_4.ogg` | SLASH | RPG Audio (50 RPG SFX) | Kenney | https://kenney.nl/assets/rpg-audio | CC0 1.0 | Optional (Kenney.nl) | 2026-10-12 |  |  |
-| `assets/audio/sfx/death_1.ogg` | DEATH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/death_2.ogg` | DEATH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/death_3.ogg` | DEATH | 80 CC0 RPG SFX | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/bow_1.wav` | BOW | Swishes Sound Pack | artisticdude | https://opengameart.org/content/swishes-sound-pack | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/bow_2.wav` | BOW | Swishes Sound Pack | artisticdude | https://opengameart.org/content/swishes-sound-pack | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-| `assets/audio/sfx/bow_3.wav` | BOW | Swishes Sound Pack | artisticdude | https://opengameart.org/content/swishes-sound-pack | CC0 1.0 | No (Public Domain) | 2026-10-12 |  |  |
-
----
-
 ## 2. Music (BGM) — Task S2a
 
 | Relative Path | Track ID | Track Title | Author | Source URL | License | Attribution Required | Added Date |
@@ -262,8 +225,8 @@ Decimated with Blender (`tools/assets/blender/decimate_cover.py`, targets in the
 | Asset Path | Used for | Source models | Author | License | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `assets/cover3d/cover.glb` | 29 ground plants for all five biomes (camera-facing cards, embedded 1152 px atlas); `tools/assets/scenery/bake_cover.mjs`. Only renders of the plants ship, no TreeGen source | Species generated with TreeGen (https://github.com/SamG-Coder/ProcThreeTree) v2.21.0, listed in the script's `PLANTS` | SamG-Coder and contributors (tool) | MIT | 2026-12-22 |
-| `assets/cover3d/cover.glb` (same file) | Pebbles and stones kept from the previous version | Quaternius Stylized Nature MegaKit `Pebble_Round_1`; Kenney Nature Kit `stone_smallFlatA`, `stone_smallA` | Quaternius、Kenney | CC0 1.0 | 2026-12-09 |
-| `assets/cover3d/cover.glb` (same file) | Crystals and twig | Scripted hex bipyramids in `bake_ground_cover.py` (no external model) | project | own work | 2026-12-09 |
+| `assets/cover3d/cover.glb` (same file) | Pebbles, stones and the twig kept from the previous version | Quaternius Stylized Nature MegaKit `Pebble_Round_1`; Kenney Nature Kit `stone_smallFlatA`, `stone_smallA`, `stump_oldTall` (twig) | Quaternius、Kenney | CC0 1.0 | 2026-12-09 |
+| `assets/cover3d/cover.glb` (same file) | Crystals | Scripted hex bipyramids in `bake_ground_cover.py` (no external model) | project | own work | 2026-12-09 |
 
 ### 6.4 3D obstacle models (2026-12-07, obstacle models v1)
 

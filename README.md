@@ -33,15 +33,15 @@ It runs entirely in the browser: no install, no account, no backend. Open it and
 | **Showcase** | Starts on load. Two AI teams fight on a generated map while an automatic director picks the lead unit and frames the shot. |
 | **Editor** | Place units and obstacles, set the map size and hex orientation, then start. An empty board gets a line-up dealt for you. |
 | **PLAY** | Pick a class and four skills and control one hero; everyone else runs on AI. It is there to check that the same fight works from a player's seat. |
-| **Battle royale** | A rule you can switch on: the map collapses from the edge inward, and units standing on a falling tile drop out. |
-| **Replay** | Every match records its starting snapshot, seed, and orders. Play it again, save it to a file, or open one with `?replay=<name>`. |
+| **Shrinking zone** | A rule that is on by default and can be switched off: the map collapses from the edge inward, and units standing on a falling tile drop out. With three or more teams it becomes a battle royale. |
+| **Replay** | Every match records its starting snapshot, seed, and orders. Play it again, save it to a file, or load a file from the menu. |
 
 ## Tools for the designer
 
-- **Unit inspector**: change the HP, MP, speed, class, and four skill slots of any unit.
-- **Skill database**: edit any skill live. The next battle uses it, with no rebuild.
+- **Unit inspector**: change the HP, MP, class, body type, and four skill slots of any unit.
+- **Skill database**: edit any skill and the running battle uses it at once. New battlefields keep the change; restarting the same battle goes back to the numbers it started with.
 - **Behavior tree viewer**: see a unit's current AI mode, why it switched, and which nodes are running.
-- **Combat log**: filter every event by time, type, and unit.
+- **Combat log**: every event with its time, filtered by type and side, with JSON export.
 - **Playback**: pause, or run at 0.1× to 5× speed.
 
 ## Classes and skills
@@ -65,7 +65,7 @@ A skill is a list of actions fired at four moments: cast, impact, each hit, and 
 | App | React 19, TypeScript, Vite |
 | Rendering | three.js: five terrains with their own light and weather, shadows, ambient occlusion, bloom, and color grading |
 | Units | 20 characters drawn as concept sheets, turned into meshes, painted from the drawings, and skinned in Blender |
-| Effects | Ultimates and key skills run live on the GPU; smaller effects are procedural parts baked once at startup |
+| Effects | Most ultimates and the main skills run live on the GPU; the rest is mostly procedural parts, baked the first time they are needed and cached |
 | Simulation | Plain-data units and seeded randomness, so a replay gives the same fight every time |
 | Tests | Vitest, Playwright UI tests, a pixel comparison of the 3D scene, and a balance fingerprint over 180 simulated battles |
 | Deploy | GitHub Pages |

@@ -41,7 +41,7 @@
 - 新渲染器以黃昏為方向。使用者看過壓暗對照，覺得夜景太暗。見 [外觀開案](plans/render-arch.md#21-美術方向)。
 - 手機縮小特效來源圖的畫質可接受。衝刺路徑用拖曳光提示。見 [外觀積壓評估](plans/render-arch/visual-backlog-review.md)。
 - 2026-11-29：舊版單位用左側方向主光，減少腳前光照在身上的亮度。補光降低偏冷，VOID 另有設定。使用者確認一般鏡頭可接受。暗底辨識仍待實機回饋。見 [WORKLOG](archive/WORKLOG.md) §2 EC。
-- 已隨 2.5D 結束、只供查舊案（0066 第 5 條）：打光通道 [0029](adr/0029-webgl-lighting-pass-over-canvas2d.md)、打光預設開 [0030](adr/0030-lighting-always-on.md)、光效零件改成光 [0031](adr/0031-part-glow-as-light.md)、幾何遮罩 [0032](adr/0032-gpu-geometry-mask.md)、特效亮部保色相 [0033](adr/0033-effect-hue-preserving-tonemap.md)、標示遮罩 [0034](adr/0034-mask-stream-in-draw-order.md)、雙管線並存（由 0066 取代） [0048](adr/0048-dual-pipeline-coexistence.md)、色表手動重取（由 0064 取代） [0051](adr/0051-biome-palette-manual-refresh-while-tuning.md)、色表固定 [0064](adr/0064-25d-palette-frozen.md)。
+- 已隨 2.5D 結束、只供查舊案（0066 第 5 條）：零件預烘 [0001](adr/0001-canvas2d-and-prebaked-vfx.md)、貼地遮罩 [0011](adr/0011-ground-drape-baked-hex-mask.md)、打光通道 [0029](adr/0029-webgl-lighting-pass-over-canvas2d.md)、打光預設開 [0030](adr/0030-lighting-always-on.md)、光效零件改成光 [0031](adr/0031-part-glow-as-light.md)、幾何遮罩 [0032](adr/0032-gpu-geometry-mask.md)、特效亮部保色相 [0033](adr/0033-effect-hue-preserving-tonemap.md)、標示遮罩 [0034](adr/0034-mask-stream-in-draw-order.md)、雙管線並存（由 0066 取代） [0048](adr/0048-dual-pipeline-coexistence.md)、色表手動重取（由 0064 取代） [0051](adr/0051-biome-palette-manual-refresh-while-tuning.md)、色表固定 [0064](adr/0064-25d-palette-frozen.md)。
 
 ## 2. 素材策略與授權
 - 單位：AI 逐張生圖已放棄，改 KayKit 預渲染（Blender 可攜版在 `_asset_staging`）。AI 圖只用於地形材質與日後圖示。
@@ -53,7 +53,7 @@
 ## 3. 視覺細節
 
 - 背水一戰先保留現有紅色畫面與管線。下次改外觀時再重看全紅的用量。見 [封存交接 H](archive/HANDOFF-2026-12-02.md#2-下一步)。
-- 特效一律預烘焙零件、渲染路徑 0 個每幀 `shadowBlur`，原訂於 [0001](adr/0001-canvas2d-and-prebaked-vfx.md)，由 [0029](adr/0029-webgl-lighting-pass-over-canvas2d.md) 接手、內容不變；打光開啟時柔邊加法的 `glow` 零件改成光，見 [0031](adr/0031-part-glow-as-light.md)。
+- 渲染路徑 0 個每幀 `shadowBlur`。特效零件第一次用到時烘焙、之後只貼圖；奧義與主要小招即時運算（[0059](adr/0059-live-ultimates-in-3d.md)、[0060](adr/0060-live-skills-and-60fps-films.md)）。
 - 零件外框語言是六角（ART_SPEC §0）；**詠唱法陣例外改圓形 `magicCircle`**（2026-10-19：實線六角高速旋轉造成毛刺，使用者回饋）。線條一律「模糊光暈＋細亮芯」，不畫實心粗線。
 - 逐格鋪開的疊層（範圍、預警、區域）用柔光格 `SoftTile`，不逐格描實線（相鄰格雙邊會排成網格）。
 - 地形變體 4→8 刻意不做：地塊快取翻倍，地表裝飾已提供變化。
@@ -85,7 +85,7 @@
 - 2026-10-26：遠程光束（雷射）只留給奧義。普攻與主動技原本用雷射的 12 招改成真投射物（命中延遲 0.1～0.3 秒，屬玩法改動，隨平衡一起重跑）；tr_a5 靈魂吞噬射程 1，改成近身命中爆發。長槍突刺（wb_b2、tr_b5）與衝刺殘影（wb_a2、mb_a3、wr_a3）不算雷射，保留。`tests/BeamUltOnly.test.ts` 把守。
 - 2026-10-26：COORD-SINK-01（受擊位移後下坡插值下陷 1.89 px）不修：使用者實機幾乎看不到。有新證據（下陷更大或玩家看得見）才重開。
 - 2026-10-29（OPT-01）：專案衛生改由自動化閘門把關、凍結人工審計清冊，詳見 [0006](adr/0006-automated-hygiene-gates.md)。
-- 2026-10-29：「畫面沒變」一律以同環境 A/B 逐像素證明，不拿跨次保真數字比對，詳見 [0007](adr/0007-visual-verification-same-env-ab.md)。
+- 2026-10-29：「畫面沒變」一律以同環境 A/B 逐像素證明，不拿跨次保真數字比對，詳見 [0007](adr/0007-visual-verification-same-env-ab.md)。2026-12-23 由 [0066](adr/0066-drop-the-25d-renderer.md) 修訂：同一張顯示卡上用 `r3d:fidelity` 和存檔基準比即可。
 - 2026-10-29：縮圈 `minRadius` 的意義定為「縮到幾層後改成外圈逐格塌」，任何設定都縮到 1 格並觸發背水一戰；最終階段塌陷不得切斷剩餘地圖。詠唱預警紅藍同一套畫法（進度波紋＋施法者陣營色），不假設玩家陣營。
 - 2026-10-29：多段命中每段走完整單發流程（總威力不變）；CC 規則照 WoW——硬控一次施放只套一次、遞減依類別 100%→50%→25%→免疫且從控制結束起算、位移與緩速不吃遞減；DOT 等週期傷害是另一條管線，傷害帶直接／週期通道，給之後的防禦公式分流。理由：每段都套控制會讓多段技能自己把目標刷到免疫；WoW 是最多人驗證過的參考。
 - 2026-10-30：狀態視覺規則——配色依控制種類的 MMO／FFT 慣例，不借陣營色帶；場景內頭頂標記與腳下圈各只畫優先序最高的一個（不輪播），全部狀態列在血條上方的圖示列（參考 WoW 名牌、FFXIV）；換身體的狀態（羊、冰塊）用和單位同一套相機的烘焙模型。多段傷害數字同一目標先往上疊、再左右錯開。
@@ -114,7 +114,6 @@
 - 站在敵方危害區上依風險決定去留（會死、血少、出口在旁才走；2026-11-20，使用者提議看血量），詳見 [0023](adr/0023-hazard-stay-or-leave-by-risk.md)。
 - 接近敵人時扛得住的敵方危害格可以走（尋路小成本、不讓路徑作廢；機動技落點照舊避開；2026-11-20），詳見 [0024](adr/0024-hazard-tolerable-cells-for-approach.md)。
 - 近戰在跳躍力內可打高低差。這能避免貼著的兩人都打不到。使用者已確認實機可接受。
-- 貼地鋪設不用路徑裁切（2026-11-03）：合成圖配預烘三色六角遮罩、走畫布變換，詳見 [0011](adr/0011-ground-drape-baked-hex-mask.md)。
 - 背水一戰於最後一圈開始倒數時觸發（警告格數＝地塊數−1）、不提早收地圖、不加新 AI 模式，詳見 [0010](adr/0010-last-stand-final-ring-countdown.md)（取代 [0009](adr/0009-last-stand-early-trigger.md)）。
 - 技能是動作清單加狀態機、`Agent` 不拆元件（2026-11-04），詳見 [0012](adr/0012-skill-action-pipeline-flat-agent.md)。
 - 機動技落點（使用者 2026-11-05）：機動技射程固定是資料值，高低差不增減；突進、後撤由 `LandingPlanner` 在範圍內選落點，不落警告格與敵方危害區，沒有落點就不放；機動擊退推到場邊就停，只有奧義能擊出場外；拉扯一律不會拉出場。奧義射程照舊吃高度，只加落點安全。理由：地圖只有 8～9 × 10～11 格，站高地突進 7 格等於橫跨全場；機動槽人人都有，不該是主要的墜落死來源（WORKLOG §2 BQ）。

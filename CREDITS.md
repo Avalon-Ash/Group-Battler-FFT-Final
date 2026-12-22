@@ -34,7 +34,7 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 
 - **untamedpixels**
-  - *Pack*: 150 Combat Sound Effects (CC0 compilation; source of the Kenney Impact Sounds and Druid Spell Impacts files)
+  - *Pack*: 150 Combat Sound Effects (CC0 compilation; source of the Kenney Impact Sounds, Druid Spell Impacts and CoMiGo files)
   - *Source*: [OpenGameArt.org](https://opengameart.org/node/195932)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 
@@ -48,12 +48,12 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
   - *Source*: [OpenGameArt.org](https://opengameart.org/users/rubberduck)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 
-- **artisticdude**
-  - *Pack*: Swishes Sound Pack (13 swish effects from Summoning Wars)
-  - *Source*: [OpenGameArt.org](https://opengameart.org/content/swishes-sound-pack)
+- **Cosmo Myzrail Gorynych (CoMiGo)**
+  - *Pack*: CoMiGo's Bleeps and Bloops (the heavy hit of an ultimate)
+  - *Source*: [comigo.itch.io](https://comigo.itch.io/bleeps-n-bloops)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 
-- **cynicmusic (Alexandr Zhelanov)**
+- **cynicmusic**
   - *Track*: Victory Fanfare Short
   - *Source*: [cynicmusic.com](http://cynicmusic.com) / [OpenGameArt.org](https://opengameart.org/content/victory-fanfare-short)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
@@ -76,7 +76,7 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
   - *Source*: [OpenGameArt.org](https://opengameart.org/content/69-game-over-jingles-pack)
   - *License*: Creative Commons Attribution 4.0 International (CC-BY 4.0)
 
-- **cynicmusic (Alexandr Zhelanov)**
+- **cynicmusic**
   - *Track*: "Victory Fanfare Short" (Victory Sting)
   - *Source*: [cynicmusic.com](http://cynicmusic.com) / [OpenGameArt.org](https://opengameart.org/content/victory-fanfare-short)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
@@ -91,7 +91,7 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
   - *Source*: [OpenGameArt.org](https://opengameart.org/node/139616)
   - *License*: Creative Commons Attribution 3.0 Unported (CC-BY 3.0)
 
-- **cynicmusic (Alexandr Zhelanov)**
+- **cynicmusic**
   - *Track*: "Icy Realm - Seven and Eight" (Ice battle theme)
   - *Source*: [cynicmusic.com](http://cynicmusic.com) / [OpenGameArt.org](https://opengameart.org/content/icy-realm-seven-and-eight)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
@@ -130,16 +130,31 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
 
 - **Kay Lousberg (KayKit)** — KayKit Forest Nature Pack 1.0 (trees, grass and bush tufts) and KayKit Dungeon Remastered 1.0 (pillars, columns), [kaylousberg.com](https://www.kaylousberg.com), CC0 1.0.
 - **SamG-Coder and contributors (TreeGen)** — every tree, hedge and ground plant of the 3D renderer (`public/assets/obstacles3d/`, `public/assets/cover3d/cover.glb`) was generated with [TreeGen / ProcThreeTree](https://github.com/SamG-Coder/ProcThreeTree) v2.21.0 and baked to light meshes and leaf cards with `tools/assets/scenery/bake_trees.mjs` and `tools/assets/scenery/bake_cover.mjs`. MIT licensed, Copyright (c) 2026 SamG-Coder and contributors.
-- **Kenney (Kenney.nl)** — Nature Kit 2.1 (statue block / column / obelisk, large and tall rocks, small stones; ground-cover `cactus_short`, `stump_oldTall`, `plant_bushSmall`, `stone_smallFlatA`, `stone_smallA`), [kenney.nl](https://kenney.nl/assets/nature-kit), CC0 1.0.
+- **Kenney (Kenney.nl)** — Nature Kit 2.1 (statue block / column / obelisk, large and tall rocks, small stones; ground cover: the twig from `stump_oldTall`, `stone_smallFlatA`, `stone_smallA`), [kenney.nl](https://kenney.nl/assets/nature-kit), CC0 1.0.
   - *Usage*: offline pre-rendered in Blender with the unit camera and cel-shading, recoloured per biome. Ice crystals and obsidian columns are scripted geometry (own work). Attribution is non-mandatory for CC0 but gratefully acknowledged.
 
 ### 3D Ground Cover
 
-- **Quaternius** — Stylized Nature MegaKit (grass, clover, fern, flowers, mushroom, pebbles), [quaternius.com](https://quaternius.com), CC0 1.0. Decimated and baked into `public/assets/cover3d/cover.glb`.
+- **Quaternius** — Stylized Nature MegaKit (pebbles), [quaternius.com](https://quaternius.com), CC0 1.0. Decimated and baked into `public/assets/cover3d/cover.glb`.
 
 ### Terrain Concept & Textures
 
 - **Procedural AI Synthesis (Google Gemini)**
   - *Source*: Offline generated 2x5 biome terrain swatch palette (Void, Forest, Ice, Magma, Desert) based on project artistic style guide (ART_STYLE_BIBLE.md §5).
   - *License*: Public Domain / CC0 Equivalent
+
+---
+
+## Libraries & Fonts
+
+| Name | Used for | License |
+| :-- | :-- | :-- |
+| [three.js](https://threejs.org/) | 3D rendering | MIT |
+| [postprocessing](https://github.com/pmndrs/postprocessing) | bloom, tilt-shift and the effect passes | Zlib |
+| [React](https://react.dev/) | interface | MIT |
+| [Radix UI](https://radix-ui.com/primitives) | sliders, switches, menus | MIT |
+| [TanStack Virtual](https://tanstack.com/virtual) | long lists | MIT |
+| [class-variance-authority](https://github.com/joe-bell/cva) | button styles | Apache-2.0 |
+| [Lucide](https://lucide.dev) | interface icons and skill icons | ISC |
+| [JetBrains Mono](https://www.jetbrains.com/lp/mono/) via [Fontsource](https://fontsource.org/fonts/jetbrains-mono) | interface font | OFL-1.1 |
 

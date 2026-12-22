@@ -96,32 +96,17 @@ describe('Audio Assets & Manifest (S1a)', () => {
         expect(totalMusicBytes).toBeLessThanOrEqual(15 * 1024 * 1024); // BGM total <= 15 MB
     });
 
-    it('ASSET_LEDGER.md and CREDITS.md exist and document SFX and BGM composers', () => {
-        const ledgerPath = path.resolve(__dirname, '../docs/ASSET_LEDGER.md');
-        const creditsPath = path.resolve(__dirname, '../CREDITS.md');
-
-        expect(fs.existsSync(ledgerPath)).toBe(true);
-        expect(fs.existsSync(creditsPath)).toBe(true);
-
-        const ledgerContent = fs.readFileSync(ledgerPath, 'utf-8');
-        const creditsContent = fs.readFileSync(creditsPath, 'utf-8');
-
-        // SFX creators
-        expect(ledgerContent).toContain('Kenney');
-        expect(ledgerContent).toContain('rubberduck');
-        expect(ledgerContent).toContain('artisticdude');
-        expect(ledgerContent).toContain('cynicmusic');
-
-        // BGM creators
-        expect(ledgerContent).toContain('Matthew Pablo');
-        expect(ledgerContent).toContain('Alexandr Zhelanov');
-        expect(ledgerContent).toContain('Devlin Bataric');
-
-        expect(creditsContent).toContain('Kenney');
-        expect(creditsContent).toContain('rubberduck');
-        expect(creditsContent).toContain('artisticdude');
-        expect(creditsContent).toContain('Matthew Pablo');
-        expect(creditsContent).toContain('Alexandr Zhelanov');
-        expect(creditsContent).toContain('Devlin Bataric');
+    it('每個音檔都記在素材帳，作者都在 CREDITS；帳上沒有已經拿掉的音檔', () => {
+        const read = (f: string) => fs.readFileSync(path.resolve(__dirname, '..', f), 'utf-8');
+        const publicDir = path.resolve(__dirname, '../public');
+        const credits = read('CREDITS.md');
+        const rows = [...read('docs/ASSET_LEDGER.md').matchAll(/^\| `(assets\/audio\/[^`]+)` \|(.*)$/gm)]
+            .map(([, file, rest]) => ({ file, author: rest.split(' | ')[2].trim() }));
+        const shipped = fs.readdirSync(path.join(publicDir, 'assets/audio'), { recursive: true, encoding: 'utf-8' })
+            .filter((f) => f.endsWith('.ogg')).map((f) => `assets/audio/${f.replaceAll('\\', '/')}`);
+        expect(rows.map((r) => r.file).sort()).toEqual(shipped.sort());
+        // 自製語音的列記的是雜湊，不是作者；投稿者沒有署名的包以包名列在 CREDITS
+        const authors = new Set(rows.filter((r) => !r.file.includes('/voice/')).map((r) => r.author));
+        expect([...authors].filter((a) => !a.startsWith('OpenGameArt') && !credits.includes(a))).toEqual([]);
     });
 });
