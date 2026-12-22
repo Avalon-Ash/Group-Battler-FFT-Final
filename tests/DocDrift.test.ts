@@ -3,6 +3,9 @@
 // ║  職責：文件與程式註解裡提到的東西必須真的存在：                  ║
 // ║    ① repo 內路徑（engine/…、docs/…、tests/… 等）與 md 相對連結   ║
 // ║    ② 已移除的狀態欄位名（LEGACY_EFFECT_FIELDS）不得出現在註解    ║
+// ║  [ARCH] 決策（docs/adr）與開案書（docs/plans）是當時的紀錄，可以  ║
+// ║  提到後來刪掉的檔，但要列在 docs/adr/removed-paths.txt；程式註解  ║
+// ║  與現行文件不行。                                               ║
 // ║  [ARCH] 僅路徑與禁用欄位檢查，不能判定語義、責任、數量、時序與   ║
 // ║  規範是否正確。docs/archive/（含 WORKLOG）為歷史封存，不檢查。   ║
 // ╚══════════════════════════════════════════════════════════════════╝
@@ -18,6 +21,9 @@ const TEXT_EXT = /\.(ts|tsx|mjs|js|md)$/;
 // 歷史紀錄：允許提到已刪除的檔案與舊欄位
 const HISTORY_DOCS = new Set<string>();
 const isArchivedDoc = (f: string) => f.startsWith('docs/archive/');
+const REMOVED_LIST = 'docs/adr/removed-paths.txt';
+const isRecord = (f: string) => /^docs\/(?:adr|plans)\//.test(f);
+const removed = new Set(fs.readFileSync(path.join(ROOT, REMOVED_LIST), 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#')));
 // 任務提示詞與多輪計畫會寫「要新增的檔案」，路徑尚不存在；做完即刪除（METHODOLOGY §3）
 const isAgentPrompt = (f: string) => /^docs\/(?:[A-Z0-9_]+_(?:AGENT_PROMPT|PLAN)|plans\/[\w.-]+)\.md$/.test(f);
 // 設計當時的欄位名有「現況」說明，只檢查路徑
@@ -72,6 +78,7 @@ function brokenPaths(file: string, text: string): string[] {
         const p = m[1];
         if (!FILE_LIKE.test(p)) continue;                    // 只檢查明確的檔案路徑（目錄名常是概念）
         if (GENERATED_PREFIXES.some(g => p.startsWith(g))) continue;
+        if (isRecord(file) && removed.has(p)) continue;
         if (!fs.existsSync(path.join(ROOT, p))) bad.push(`${file}: ${p}`);
     }
     if (file.endsWith('.md')) {
@@ -79,6 +86,7 @@ function brokenPaths(file: string, text: string): string[] {
             const target = m[1];
             if (/^[a-z]+:/i.test(target)) continue;           // http:、file: 等外部連結
             const abs = path.resolve(ROOT, path.dirname(file), target);
+            if (isRecord(file) && removed.has(path.relative(ROOT, abs).replace(/\\/g, '/'))) continue;
             if (!fs.existsSync(abs)) bad.push(`${file}: (${target})`);
         }
     }
@@ -89,6 +97,10 @@ const files = listFiles();
 const sources = new Map(files.map(f => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')]));
 
 describe('DocDrift', () => {
+    it('已刪除清單只列真的不在的檔', () => {
+        expect([...removed].filter((p) => fs.existsSync(path.join(ROOT, p)))).toEqual([]);
+    });
+
     it('文件與註解裡的 repo 路徑都存在', () => {
         const bad: string[] = [];
         for (const [f, src] of sources) {
