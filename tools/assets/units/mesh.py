@@ -87,7 +87,6 @@ def components(t, n):
 
 
 HEM = 4                 # triangles of the 60000-triangle shell
-CLOTH = 0.06            # thinner than this is a sheet: one side is enough
 PAPER = 0.004           # a feather: neither side is an inside, the upper one stays
 
 
@@ -116,9 +115,9 @@ def outside(v, t):
 
     lining = np.zeros(len(t))
     for f in np.flatnonzero(seen):
-        _, _, g, thick = tree.ray_cast(centre[f] - n[f] * 0.0002, -n[f], CLOTH)
+        _, _, g, thick = tree.ray_cast(centre[f] - n[f] * 0.0002, -n[f], PAPER)
         if g is not None and n[g] @ n[f] < -0.5:
-            under = open_to(f) < 0.4 * open_to(g) or (thick < PAPER and (open_to(f) - open_to(g)) / len(rays) + 2 * n[f, 2] < 0)
+            under = (open_to(f) - open_to(g)) / len(rays) + 2 * n[f, 2] < 0
             lining[f] = 1 if under else -1
     for _ in range(8):
         lining = (lining + np.bincount(pair[:, 0], lining[pair[:, 1]], len(t)) + np.bincount(pair[:, 1], lining[pair[:, 0]], len(t))) / 4

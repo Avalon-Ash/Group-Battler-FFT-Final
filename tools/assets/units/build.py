@@ -28,7 +28,7 @@ from props import props_of  # noqa: E402
 from role_cfg import ROLE_CFG  # noqa: E402
 from skin import BONES, fit_hands, four, heat_weights, lower_arms, off_arm, tidy, to_hand  # noqa: E402
 
-TRIANGLES = 7500
+TRIANGLES = 16000
 ATLAS, OVER = 512, 3    # baked OVER times larger, then averaged down
 HEAD_TEXEL = 1.45       # the face gets more of the atlas than the boots
 GUTTER = 2
@@ -365,7 +365,8 @@ def grade(c, share):
                                      (r == top) * (np.abs(g - b) < 0.18 * top) * np.clip((vivid - 0.5) / 0.1, 0, 1))
     grey = c @ [0.299, 0.587, 0.114]
     c = grey[:, None] + (c - grey[:, None]) * (1 + (TEAM_VIVID - 1) * team)[:, None]
-    return np.clip(c * ((1 - (1 - TEAM_DARK) * team) * (1 - CONTRAST / 2 + CONTRAST * grey))[:, None], 0, 1)
+    gain = (1 - (1 - TEAM_DARK) * team) * (1 - CONTRAST / 2 + CONTRAST * grey)
+    return np.clip(c * np.minimum(gain, 1 / np.maximum(c.max(1), 1e-6))[:, None], 0, 1)      # clipping red alone turns skin yellow-green
 
 
 def build(characters_dir, src, out_dir, name):
