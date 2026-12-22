@@ -602,13 +602,13 @@ describe('AudioEngine', () => {
 
     it('exclusive ANNOUNCER group: one line at a time, higher rank interrupts, same or lower rank is dropped', async () => {
         // kill_7 刻意缺檔（unlock 會背景預載全部 SFX）：缺檔的高階不得打斷正在播的那一條
-        vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('kill_7.mp3')
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('kill_7.ogg')
             ? { ok: false, status: 404 }
             : { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }));
         const { ctx } = createMockAudioContext();
         const engine = new AudioEngine({ audioContext: ctx, skipUrlCheck: true, forceMute: false });
         engine.unlock();
-        for (let tier = 1; tier <= 7; tier++) await engine.loadBuffer(`assets/audio/local/Kill/kill_${tier}.mp3`);
+        for (let tier = 1; tier <= 7; tier++) await engine.loadBuffer(`assets/audio/voice/kill_${tier}.ogg`);
         const lastSource = () => (ctx.createBufferSource as ReturnType<typeof vi.fn>).mock.results.at(-1)!.value;
 
         // 播報開關預設關閉

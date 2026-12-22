@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { AUDIO } from '../../../constants';
 import { useCommands, useView } from '../../../hooks/useEnginePort';
 import { refreshEngineViews } from '../../../hooks/useEngineView';
 import type { AudioBusType } from '../../../data/audio/cues';
-import { checkAnnouncerAvailable, selectAudioSettingsView } from '../../../engine/systems/ui/views/l2';
+import { selectAudioSettingsView } from '../../../engine/systems/ui/views/l2';
 import { AUDIO_BUS_SLIDERS } from '../../../data/ui/labels/l2';
 import { LICENSE_URL, MUSIC_CREDITS } from '../../../data/audio/musicCredits';
 import { Icons } from '../icons';
@@ -19,17 +19,6 @@ const VOLUME_STEP = 0.01;
 export const AudioSettingsWindow: React.FC<AudioSettingsWindowProps> = () => {
     const settings = useView(selectAudioSettingsView);
     const { send } = useCommands();
-    const [announcerAvailable, setAnnouncerAvailable] = useState(false);
-
-    useEffect(() => {
-        let alive = true;
-        void checkAnnouncerAvailable().then((ok) => {
-            if (alive) setAnnouncerAvailable(ok);
-        });
-        return () => {
-            alive = false;
-        };
-    }, []);
 
     const isUrlMuted = typeof window !== 'undefined' && window.location
         ? new URLSearchParams(window.location.search).has(AUDIO.QUERY_MUTE_KEY)
@@ -73,19 +62,17 @@ export const AudioSettingsWindow: React.FC<AudioSettingsWindowProps> = () => {
                     />
                 </SettingRow>
 
-                {announcerAvailable && (
-                    <SettingRow
-                        label="擊殺播報"
-                        description="First Blood、Killing Spree… 語音"
-                    >
-                        <Switch
-                            checked={settings.announcer}
-                            onChange={handleToggleAnnouncer}
-                            ariaLabel="擊殺播報"
-                            inputTestId="btn-announcer-toggle"
-                        />
-                    </SettingRow>
-                )}
+                <SettingRow
+                    label="擊殺播報"
+                    description="First Blood、Killing Spree… 語音"
+                >
+                    <Switch
+                        checked={settings.announcer}
+                        onChange={handleToggleAnnouncer}
+                        ariaLabel="擊殺播報"
+                        inputTestId="btn-announcer-toggle"
+                    />
+                </SettingRow>
             </Card>
 
             <Card className="flex flex-col gap-3 p-3">

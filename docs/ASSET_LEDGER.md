@@ -310,10 +310,18 @@ Loaded by `engine/render3d/scene/obstacles/ObstacleLayer.ts` (ADR 0045, ADR 0063
 | `public/assets/vfx/fx_*.webp`（10 張，小招與命中特效，非奧義） | Frames rendered offline from the pack's effects #408 Fire Nova (war stomp), #297 Counterattack (hamstring), #257 Spinning Slash (whirlwind), #822 Ward Renewal (blood barrier), #752 Shadow Nova (shadow scream), #274 Holy Slash (judgment), #317 Perfect Parry (prism), #329 Electric Shock (blue lightning hit), #677 Dispel (arcane ripple), #742 Martyr's Light (radiant burst), recoloured per faction, by `tools/assets/vfx-film/bake.mjs`; recipes in `recipes.mjs`. Rendered output only; same LICENSE and NOTICE as above. 2.5D and fallback ≥ 60 frames/s; in 3D the same effects run live from `ults.json` | https://github.com/SunneV/Eteru-ThreeJS-VFX (`e3044a5`) | Apache-2.0 | 2026-12-21 |
 | `engine/render3d/fx/eteru-ults/index.js`、`ults.json`（3D 即時運算的奧義） | **Third-party source code**: the pack's effect builders used by the 44 ultimates, bundled with esbuild by `tools/assets/vfx-film/build-live.mjs` (three.js left external). `LiveUlts.ts` patches fade, blending and tone at load time. LICENSE and NOTICE ship with the site in `public/licenses/eteru-threejs-vfx/` | https://github.com/SunneV/Eteru-ThreeJS-VFX commit `e3044a5` | Apache-2.0 | 2026-12-20 |
 
-## 7. Local-only audio (NOT in repo, NOT deployed)
+## 7. Kill announcer voice
 
-`public/assets/audio/local/` is gitignored (`tests/AudioAssets.test.ts` checks it). It holds copyrighted files the user supplies for private local play only; they have no redistribution licence, so they must never be committed, pushed, or included in a deployed build. Cues that point here are marked `localOnly` in `data/audio/cues.ts`, are left out of `manifest.json`, and stay silent when the file is missing (no synth fallback).
+Synthetic voice, made for this project on 2026-12-23 with Google Gemini TTS (`gemini-3.8-flash-tts`, prebuilt voice Algenib) from our own lines and direction; no recording or real person is imitated. Then processed offline: 1.2x speed at the same pitch, a layer a third below, short hall reverb, each line no longer than the file it replaced. The user picked this set as a stand-in on 2026-12-23; a stronger General American reading may replace it.
 
-| Expected path | Cue | Line | Source the user used | Licence |
-| :--- | :--- | :--- | :--- | :--- |
-| `assets/audio/local/Kill/kill_1.mp3`～`kill_7.mp3` | `KILL_SPREE_1`～`7` | First Blood, Killing Spree, Rampage, Dominating, Unstoppable, Godlike, Massacre | PVPSound addon sound pack (Unreal Tournament announcer, (c) Epic Games) | none - personal use only |
+| File | Cue | Line | SHA-256 of the raw take |
+| :--- | :--- | :--- | :--- |
+| `assets/audio/voice/kill_1.ogg` | `KILL_SPREE_1` | First Blood | `e413ecbf59f8d5bc0c83f639a0fe1a370eb0b0a0774279939b9a1ee298705567` |
+| `assets/audio/voice/kill_2.ogg` | `KILL_SPREE_2` | Killing Spree | `9c0a7ca619b8d70daedea8bf3141be541a115e887921d9488a7ede82261da991` |
+| `assets/audio/voice/kill_3.ogg` | `KILL_SPREE_3` | Rampage | `5a453b5307d559d4d3ef0d6d6e238ca13f6379d8df2b77dcfb79595588fe1646` |
+| `assets/audio/voice/kill_4.ogg` | `KILL_SPREE_4` | Dominating | `4fe0278476b58fd928d86fa76016fff4bfec49db37d464cfe18faf95c754a340` |
+| `assets/audio/voice/kill_5.ogg` | `KILL_SPREE_5` | Unstoppable | `1aa4ae39482fcfd26c73333eb6cbfea32c58267de217d5209ad0c24e2d3ea685` |
+| `assets/audio/voice/kill_6.ogg` | `KILL_SPREE_6` | Godlike | `bc953e7eaadf15e19fad11966bdd7995ff66efeb4eaf92d491402e3c172548ea` |
+| `assets/audio/voice/kill_7.ogg` | `KILL_SPREE_7` | Massacre | `b9e6db3adefb17180bc2c8dfbe8e47b8b0979ba0f0ef1b2612121370a5eae5c7` |
+
+`public/assets/audio/local/` stays gitignored for private files. `tests/AudioAssets.test.ts` checks that nothing in it is tracked: seven Unreal Tournament announcer files ((c) Epic Games) were committed there on 2026-11-02 and removed on 2026-12-23.

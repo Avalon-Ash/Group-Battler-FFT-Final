@@ -6,7 +6,6 @@
 import type { GameEngine } from '../../../game';
 import { UI_SETTINGS, SHAKE_DIRECTOR_PARAM } from '../../../../constants';
 import { querySpawnableHexes } from '../editorQueries';
-import { cuesInExclusiveGroup, hasCueFiles } from '../../../audio/localAudioProbe';
 import { loadAudioSettings } from '../../../audio/audioSettings';
 import type { AudioSettingsViewModel, DirectorSettingsViewModel, DisplaySettingsViewModel, GameplaySettingsViewModel } from '../../../../types/ui/l2';
 import { DISPLAY_OPTION_KEYS } from '../../../../constants/displayOptions';
@@ -101,9 +100,4 @@ export function selectGameplaySettingsView(engine: GameEngine): GameplaySettings
     });
     gameplayCaches.set(engine, { signature, view });
     return view;
-}
-
-/** 擊殺播報語音檔是否存在（只放本機的版權音檔） */
-export async function checkAnnouncerAvailable(): Promise<boolean> {
-    return hasCueFiles(cuesInExclusiveGroup('ANNOUNCER'));
 }
