@@ -23,6 +23,7 @@ description: 撰寫給 agy 低階代理（Claude Sonnet 5.5 或 Gemini，主代�
 - 某輪需要別的確切指令（例如某支量測腳本）就加進清單，跟該輪一起 commit。
 
 ## 派給 Codex 時（整包設計＋實作、美術視覺、邏輯根因）
+- **Astra 只做定調那一輪**（使用者 2026-12-22，條文在 `CLAUDE.md` 同步區塊「哪種工作先給誰」「交辦怎麼寫」「額度」，與本檔衝突時以它為準）：給 Astra 的交辦拿掉下面範本的自審、TEST、lint／test／build 與數字表；交回來收成檢查點，審查找到的缺陷與補測試另派 agy 或 Sonnet，不用 `task --resume-last` 接回 Astra；派之前看 Codex 的 5 小時窗。
 - **先選模型**（全域派工表與 `codex-call` skill）：整包設計＋實作用 `gpt-6.2-sol`／xhigh（給整包目標、驗收與停下條件，不只給步驟；驗收由主代理在沙盒外重跑），美術、建模、UIUX 定調整包與看圖為主的包用 `gpt-6.3-astra`（美術與 UIUX 先派它；建模定調先派 agy Neon high），讀碼找根因也用 `gpt-6.2-sol`／medium（使用者 12-04：不再派 6.1）；6.2 的派工單要求把碰到的阻礙寫進報告，摘要用 `gpt-6-luna`／low。每次呼叫都要寫 `--model`（task 還要 `--effort`），沒寫 hook 會擋下；`[codex-cost-ok]` 標記 2026-12-14 取消。使用者是 Plus 方案，額度很緊：Codex 一次只跑 1 包，派之前查額度。
 - **工作樹**：同上的獨立 clone。linked worktree 的 metadata 在主資料夾 `.git` 裡、junction 的 `node_modules` 沙盒寫不進去，都會讓 Codex 在開工前卡住（2026-10-26 R1 卡了三次）。agy 代理在跑的資料夾不派 Codex 寫入；渲染工作同一時間只開一條，agy 代理和 Codex 共用這個限制。
 - **git 擁有者檢查**：獨立 clone 在 Codex 沙盒裡會被判定 dubious ownership，`git status` 等全部失敗，Luna 會照規定直接停下（2026-10-29 O6）。INV 要寫明「所有 git 指令一律 `git -c safe.directory=<工作樹> …`（單次參數，不改設定）」；測試裡呼叫 git 的也要帶這個參數（`MagicNumberBudget`、`ToolsReferenced`、`NoLocalHash` 已改）。
