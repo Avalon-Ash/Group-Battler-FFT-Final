@@ -38,6 +38,8 @@
 5. **手持物**：`props.py` 記每件的大小與握法，同樣的方法轉成 3D，掛在手的插槽。
 6. **打包**：`pack.mjs`（和以前一樣）。
 
+程式都在 `tools/assets/units/`：`build.py` 是入口，`marks.py` 每隻的關節位置，`props.py` 手持物，`painting.py` 讀原畫與材質分區，`mesh.py` 去內層、減面、補洞，`skin.py` 姿勢與權重，`rig.py` 骨架與動作，`preview.py` 檢視圖，`pack.mjs` 打包。
+
 ### 踩過的坑
 
 - 生成器的衣服是有厚度的雙層殼，內側會吃掉一半貼圖；從 38 個方向看不到的面直接丟。
