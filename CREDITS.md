@@ -102,6 +102,15 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
 
 ---
 
+## Visual Effects
+
+- **SunneV (Eteru-ThreeJS-VFX)**
+  - *Source*: [github.com/SunneV/Eteru-ThreeJS-VFX](https://github.com/SunneV/Eteru-ThreeJS-VFX)
+  - *License*: Apache License 2.0. The license and notice ship with the game: [LICENSE](public/licenses/eteru-threejs-vfx/LICENSE), [NOTICE](public/licenses/eteru-threejs-vfx/NOTICE)
+  - *Usage*: ultimates and several skill effects run a modified subset of its effect modules (`engine/render3d/fx/eteru-ults/`), recoloured per faction and timed to our hit moments. The looping effects on buffed or debuffed units are frames rendered offline from the same pack (`public/assets/vfx/`).
+
+---
+
 ## Visual & Unit Sprite Art
 
 ### 3D Unit Character Models & Animation (Derived Pre-rendered Sprites)
