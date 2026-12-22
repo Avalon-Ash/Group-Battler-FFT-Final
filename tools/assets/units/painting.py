@@ -4,8 +4,6 @@ import os
 import bpy
 import numpy as np
 
-from marks import BASE
-
 VIEWS = {               # name: (screen right, towards the camera)
     'front': ((1, 0, 0), (0, -1, 0)),
     'left': ((0, 1, 0), (1, 0, 0)),
@@ -33,14 +31,18 @@ MATERIALS = {
 
 HEAD = 'hair', 'skin'
 SHADE = 0.05                    # share of the skin on a head: a shadow bigger than this is a hat's
+THROAT = 0.055                  # how far below the chin a head reaches
+SHEET = 1300                    # rows of a painting: the outlines in marks.py are pixels of it
 ALIGN = 430                     # rows of the picture a painting is bent on
 BAND, INK = 0.008, 0.011        # how far off the borders of a material map may be; width of the line around a face; in image heights
 
 
-def read_view(src, name, view, neck, eyes=()):
+def read_view(src, name, view, chin, eyes=()):
     """The painting with one more channel per material, 1 where it is made of that, and where its eyes and brows are.
-    The head is the top `neck` of the figure; `eyes` are outlines in pixels (see marks.py)."""
+    `chin`: how far down the figure its chin is (share of its height; -1, above it all: no head); `eyes` are outlines in pixels (see marks.py)."""
     image = read_image(os.path.join(src, f'{name}_{view}.png'))[..., :3]
+    if len(image) != SHEET:
+        raise ValueError(f'{name} {view}: the painting is {len(image)} rows, not {SHEET}')
     flat_ = read_image(os.path.join(src, f'{name}_mat_{view}.png'))[..., :3]
     if flat_.shape != image.shape:
         raise ValueError(f'{name} {view}: material map is {flat_.shape}, painting is {image.shape}')
@@ -53,7 +55,7 @@ def read_view(src, name, view, neck, eyes=()):
     rows = np.flatnonzero((image.min(-1) < 0.93).any(1))
     y, x = np.indices(best.shape)
     top_, tall = rows[0], rows[-1] - rows[0]
-    head = y < top_ + neck * tall
+    head = y < top_ + (chin + THROAT) * tall
     drawn = np.zeros(best.shape, bool)
     for outline in eyes:
         drawn |= within(outline, x + 0.5, y + 0.5)
@@ -72,7 +74,7 @@ def read_view(src, name, view, neck, eyes=()):
         level = (image @ tone) / (tone @ tone)                         # a hat's shadow: near the skin's own hue, only darker, and wide
         shade = face & head & (level < 0.92) & (level > 0.55) & (np.abs(image - level[..., None] * tone).sum(-1) < 0.34)
         wrong |= wide(shade, SHADE * (head & face).sum())
-        wrong |= face & (off > 0.12) & (y > top_ + (neck - 0.058) * tall) & (y < top_ + (neck + 0.03) * tall)      # the hatching on the throat
+        wrong |= face & (off > 0.12) & (y > top_ + (chin - 0.003) * tall) & (y < top_ + (chin + 0.085) * tall)      # the hatching on the throat
         head &= face
         if head.any() and view in ('left', 'right'):                   # the profile's eye belongs to the front painting
             nose, nape = np.percentile(x[head], (1, 99) if view == 'left' else (99, 1))
@@ -84,7 +86,7 @@ def read_view(src, name, view, neck, eyes=()):
         part = slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1)                 # the skin around a hole closes it, so no patch has an edge
         good = (face & deep(~wrong & ~drawn, 2) & (off < 0.3))[part].astype(float)
         image[wrong] = fill(image[part], good)[wrong[part]]
-        lip = min(q[1] for q in eyes[2]) if len(eyes) > 2 else top_ + (neck - 0.09) * tall
+        lip = min(q[1] for q in eyes[2]) if len(eyes) > 2 else top_ + (chin - 0.035) * tall
         marks = deep(face, ink) & (off > 0.3) & ~wrong & (y < lip)     # the nose, not the line of the jaw
         drawn |= grow(marks, round(0.004 * image.shape[0]))
     kind = np.eye(len(MATERIALS) + 1)[best][..., :-1]

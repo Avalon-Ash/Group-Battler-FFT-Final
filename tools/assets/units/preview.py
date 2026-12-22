@@ -1,4 +1,4 @@
-"""Quick look at a built unit: idle from four sides plus attack and walk, large (offline, EEVEE)."""
+"""One sheet per built unit: idle from four sides, then every clip in motion (offline, EEVEE)."""
 import math
 import os
 
@@ -6,15 +6,14 @@ import bpy
 
 import rig as rigging
 
-SHOTS = [('idle', 0.0, 45), ('idle', 0.0, -45), ('idle', 0.0, 135), ('idle', 0.0, -135), ('attack', 0.45, 45), ('walk', 0.25, -45)]
-MOTION = [('walk', 0.0, 60), ('walk', 0.25, 60), ('walk', 0.5, 60), ('walk', 0.75, 60), ('walk', 0.0, 150), ('walk', 0.25, 150), ('walk', 0.5, 150), ('walk', 0.75, 150),
-          ('attack', 0.15, 45), ('attack', 0.35, 45), ('attack', 0.5, 45), ('attack', 0.7, 45), ('cast', 0.5, 45), ('hit', 0.4, 45), ('death', 0.45, 45), ('death', 0.99, 45)]
-CELL = 520
+SHOTS = [('idle', 0.0, 45), ('idle', 0.0, -45), ('idle', 0.0, 135), ('idle', 0.0, -135),
+         ('walk', 0.0, 60), ('walk', 0.25, 60), ('walk', 0.5, 60), ('walk', 0.75, 60), ('walk', 0.0, 150), ('walk', 0.25, 150), ('walk', 0.5, 150), ('walk', 0.75, 150),
+         ('attack', 0.15, 45), ('attack', 0.35, 45), ('attack', 0.5, 45), ('attack', 0.7, 45), ('cast', 0.5, 45), ('hit', 0.4, 45), ('death', 0.45, 45), ('death', 0.99, 45)]
+CELL, COLS = 440, 4
 
 
-def render(rig, obj, anims, path, motion=False):
-    shots, cols = (MOTION, 4) if motion else (SHOTS, 3)
-    rows = -(-len(shots) // cols)
+def render(rig, obj, anims, path):
+    rows = -(-len(SHOTS) // COLS)
     scene = bpy.context.scene
     scene.render.engine = 'BLENDER_EEVEE_NEXT'
     scene.render.resolution_x = scene.render.resolution_y = CELL
@@ -42,7 +41,7 @@ def render(rig, obj, anims, path, motion=False):
     bsdf.inputs['Alpha'].default_value = 1
     bsdf.inputs['Roughness'].default_value = 0.55
     files = []
-    for k, (anim, t, yaw) in enumerate(shots):
+    for k, (anim, t, yaw) in enumerate(SHOTS):
         rigging.pose(rig, anims.get(anim, anims['idle']), t)
         rig.rotation_mode = 'XYZ'
         rig.rotation_euler = (0, 0, math.radians(yaw))
@@ -51,15 +50,15 @@ def render(rig, obj, anims, path, motion=False):
         bpy.ops.render.render(write_still=True)
         files.append(f)
     import numpy as np
-    out = np.zeros((CELL * rows, CELL * cols, 4), dtype=np.float32)
+    out = np.zeros((CELL * rows, CELL * COLS, 4), dtype=np.float32)
     for k, f in enumerate(files):
         img = bpy.data.images.load(f)
         px = np.empty(CELL * CELL * 4, dtype=np.float32)
         img.pixels.foreach_get(px)
-        r, c = rows - 1 - k // cols, k % cols
+        r, c = rows - 1 - k // COLS, k % COLS
         out[r * CELL:(r + 1) * CELL, c * CELL:(c + 1) * CELL] = px.reshape(CELL, CELL, 4)
         os.remove(f)
-    sheet = bpy.data.images.new('Sheet', CELL * cols, CELL * rows)
+    sheet = bpy.data.images.new('Sheet', CELL * COLS, CELL * rows)
     sheet.pixels.foreach_set(out.ravel())
     sheet.filepath_raw = path
     sheet.file_format = 'PNG'

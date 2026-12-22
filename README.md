@@ -2,48 +2,47 @@
 
 # TACTICAL.OS
 
-**A self-running hex tactics simulator, built by a game designer to test combat design in the browser.**
+**A self-running hex tactics simulator in the browser, built by a game designer to test combat design.**
 
 **English** · [繁體中文](README.zh-TW.md)
 
-[![Play Online](https://img.shields.io/badge/Play-GitHub%20Pages-2ea44f?logo=github&logoColor=white)](https://avalon-ash.github.io/Group-Battler-FFT-Final/)
+[![Open it online](https://img.shields.io/badge/Open-GitHub%20Pages-2ea44f?logo=github&logoColor=white)](https://avalon-ash.github.io/Group-Battler-FFT-Final/)
 
-![A battle in the forest biome](docs/readme/hero.jpg)
+![A battle in the forest](docs/readme/hero.jpg)
 
 </div>
 
 ## What it is
 
-TACTICAL.OS is a 5v5 hex-grid auto-battler that runs entirely in the browser. It was made so a designer can build a battlefield, change numbers, watch the AI fight, and check the result against the design, without waiting for engineering time.
+TACTICAL.OS is a combat engine for a hex-grid auto-battler. Set up a battlefield, change the numbers, let two AI teams fight, and see whether the result matches the design.
 
-It opens straight into a showcase battle. No install, no account, no backend.
+It runs entirely in the browser: no install, no account, no backend. Open it and a showcase battle is already playing.
 
-**[Play it here](https://avalon-ash.github.io/Group-Battler-FFT-Final/)** (desktop or phone).
+**[Open it here](https://avalon-ash.github.io/Group-Battler-FFT-Final/)** on a desktop or a phone. It needs a browser with WebGL 2.
 
 <div align="center">
 
-<img src="docs/readme/battle-ice.jpg" alt="A battle in the ice biome" width="64%"> <img src="docs/readme/phone-1.jpg" alt="Phone, portrait" width="17%"> <img src="docs/readme/phone-2.jpg" alt="Phone, portrait" width="17%">
+<img src="docs/readme/battle-ice.jpg" alt="A battle on the ice field" width="64%"> <img src="docs/readme/phone-1.jpg" alt="Phone, portrait" width="17%"> <img src="docs/readme/phone-2.jpg" alt="Phone, portrait" width="17%">
 
 </div>
 
-## What you can do
+## Modes
 
 | Mode | What happens |
 | :-- | :-- |
 | **Showcase** | Starts on load. Two AI teams fight on a generated map while an automatic director picks the lead unit and frames the shot. |
-| **PLAY** | Pick a class and four skills, then control one hero while allies and enemies run on AI. Time slows down while you aim a skill. |
-| **Battle royale** | The map collapses from the edge inward. Units standing on a falling tile drop out. Supports three or more factions. |
-| **Replay** | Every match records its starting snapshot, seed, and orders. Replay it, save it to a file, or load one with `?replay=<name>`. |
+| **Editor** | Place units and obstacles, set the map size and hex orientation, then start. An empty board gets a line-up dealt for you. |
+| **PLAY** | Pick a class and four skills and control one hero; everyone else runs on AI. It is there to check that the same fight works from a player's seat. |
+| **Shrinking zone** | A rule that is on by default and can be switched off: the map collapses from the edge inward, and units standing on a falling tile drop out. With three or more teams it becomes a battle royale. |
+| **Replay** | Every match records its starting snapshot, seed, and orders. Play it again, save it to a file, or load a file from the menu. |
 
-## Design tools
+## Tools for the designer
 
-- **Map editor**: place units and obstacles, set map size and hex orientation, start or reset the fight.
-- **Unit inspector**: edit HP, MP, speed, class, and the four skill slots of any unit.
-- **Skill database**: edit any skill live. Changes apply to the next battle with no rebuild.
+- **Unit inspector**: change the HP, MP, class, body type, and four skill slots of any unit.
+- **Skill database**: edit any skill and the running battle uses it at once. New battlefields keep the change; restarting the same battle goes back to the numbers it started with.
 - **Behavior tree viewer**: see a unit's current AI mode, why it switched, and which nodes are running.
-- **Battle log**: filter every event by time, type, and unit.
-- **Playback speed**: slow motion up to 4× speed.
-- **Director monitor and VFX map**: see who the director is following, and browse every baked effect part.
+- **Combat log**: every event with its time, filtered by type and side, with JSON export.
+- **Playback**: pause, or run at 0.1× to 5× speed.
 
 ## Classes and skills
 
@@ -57,21 +56,21 @@ There are **170 skills**: two factions × five classes, each with basic, active,
 | MAGE | Burst magic | Area skills, chain bounce, swap, fear, polymorph |
 | SUPPORT | Healing | Heal, shield, invulnerability, dispel |
 
-Skills are lists of actions fired at four moments (cast, impact, each hit, end), with 19 status effects and 9 elements.
+A skill is a list of actions fired at four moments: cast, impact, each hit, and end. There are 9 elements and 17 kinds of status effect.
 
 ## Tech
 
-| Layer | Stack |
+| Layer | What it uses |
 | :-- | :-- |
 | App | React 19, TypeScript, Vite |
-| Rendering | Real-time 3D world on three.js (WebGL2), with a Canvas 2D overlay for health bars and text |
-| Effects | Procedural hex "parts" baked to sprites, then drawn with plain `drawImage` |
-| Art | Units and props pre-rendered from KayKit and Kenney models (CC0 / CC-BY, see [CREDITS.md](CREDITS.md)) |
-| Audio | Web Audio |
-| Tests | Vitest, Playwright UI tests, pixel-fidelity and performance guards |
+| Rendering | three.js: five terrains with their own light and weather, shadows, ambient occlusion, bloom, and color grading |
+| Units | 20 characters drawn as concept sheets, turned into meshes, painted from the drawings, and skinned in Blender |
+| Effects | Most ultimates and the main skills run live on the GPU; the rest is mostly procedural parts, baked the first time they are needed and cached |
+| Simulation | Plain-data units and seeded randomness, so a replay gives the same fight every time |
+| Tests | Vitest, Playwright UI tests, a pixel comparison of the 3D scene, and a balance fingerprint over 180 simulated battles |
 | Deploy | GitHub Pages |
 
-WebGL2 is required. If 3D cannot start, the page reloads once, then shows the reason and a reload button.
+Everything borrowed is listed in [CREDITS.md](CREDITS.md).
 
 ## Run it locally
 
@@ -92,11 +91,15 @@ URL flags: `?perf` shows the performance HUD, `?mute` turns audio off.
 - **One coordinate protocol.** `engine/renderers/RenderSpec.ts` defines layer order, sort keys, and anchor points for everything drawn.
 - **Director and camera are separate.** One decides who to frame, the other moves smoothly.
 
-Decisions are recorded in [`docs/adr/`](docs/adr/README.md).
+Decisions, including the ones that were later reversed, are recorded in [`docs/adr/`](docs/adr/README.md).
 
 ## How it was built
 
-A game designer directs the project and AI agents write the code. The designer defines the data structures and system boundaries, agents implement them, and the simulator is the test of whether the combat feels right. The rules the agents work under are in [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md).
+A game designer directs the project and AI agents write the code. The designer defines the data structures and system boundaries, agents implement them, and the simulator is the test of whether the combat feels right. The rules the agents work under are in [`AGENTS.md`](AGENTS.md).
+
+## License
+
+All rights reserved; see [LICENSE](LICENSE). Third-party assets and libraries keep their own licenses.
 
 <div align="center">
 <sub>Designed & Directed by Avalon-Ash</sub>

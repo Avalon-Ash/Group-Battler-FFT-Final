@@ -191,7 +191,7 @@ describe('HarnessContract', () => {
         });
 
         it('Codex PostToolUse Bash retains baseline evidence reminders', () => {
-            expect(codex({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'npm run perf:fidelity:record' } }).additionalContext).toMatch(/rebaseline-fidelity/);
+            expect(codex({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'npm run r3d:fidelity:record' } }).additionalContext).toMatch(/rebaseline-fidelity/);
         });
 
         const bash = (command: string, cwd = ROOT) => runHook({ tool_name: 'Bash', tool_input: { command }, cwd });
@@ -214,14 +214,14 @@ describe('HarnessContract', () => {
 
         it('重錄基準不擋，跑完後提醒取證流程', () => {
             const post = (command: string) => runHook({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command } });
-            expect(bash('npm run perf:fidelity:record').permissionDecision).toBeUndefined();
-            expect(post('npm run perf:fidelity:record').additionalContext).toMatch(/rebaseline-fidelity/);
-            expect(post('node tools/ui-e2e/render-fidelity.mjs --record').additionalContext).toMatch(/差異圖/);
+            expect(bash('npm run r3d:fidelity:record').permissionDecision).toBeUndefined();
+            expect(post('npm run r3d:fidelity:record').additionalContext).toMatch(/rebaseline-fidelity/);
+            expect(post('node tools/ui-e2e/r3d-fidelity.mjs --record').additionalContext).toMatch(/差異圖/);
             expect(post('E2E_UPDATE_STYLE=1 npm run e2e:ui').additionalContext).toMatch(/獨立一個 commit/);
-            expect(post('npm run perf:fidelity').additionalContext).toBeUndefined();
+            expect(post('npm run r3d:fidelity').additionalContext).toBeUndefined();
             // 只提到腳本名稱、沒有執行，不算重錄
-            expect(post(`node -e "console.log(require('./package.json').scripts['perf:fidelity:record'])"`).additionalContext).toBeUndefined();
-            expect(post('grep -n "perf:fidelity:record" package.json').additionalContext).toBeUndefined();
+            expect(post(`node -e "console.log(require('./package.json').scripts['r3d:fidelity:record'])"`).additionalContext).toBeUndefined();
+            expect(post('grep -n "r3d:fidelity:record" package.json').additionalContext).toBeUndefined();
         });
 
         it('改到渲染檔案時，每個工作階段提醒一次實跑驗證', () => {
@@ -321,27 +321,15 @@ describe('HarnessContract', () => {
             expect(start({ title: 't', prompt: '修 engine/renderers 的排序鍵', model: 'claude-sonnet-5-5' }).permissionDecision).toBeUndefined();
         });
 
-        it('改到新渲染器時提醒新渲染器的驗證；舊路徑維持原提醒；兩類各提醒一次', () => {
+        it('改到渲染器時提醒實跑、逐像素比對、手機模擬與座標正本，每個工作階段一次', () => {
             const session = `test-r3d-${process.pid}-${Date.now()}`;
-            const edit = (file_path: string, id = session) => runHook({ hook_event_name: 'PostToolUse', session_id: id, tool_name: 'Edit', tool_input: { file_path } }).additionalContext;
+            const edit = (file_path: string) => runHook({ hook_event_name: 'PostToolUse', session_id: session, tool_name: 'Edit', tool_input: { file_path } }).additionalContext;
             try {
-                const fresh = edit('C:\\Git\\repo\\engine\\render3d\\scene\\terrain\\TerrainMesh.ts');
-                for (const need of [/runtime-smoke\.mjs --query=r3d=1/, /npm run ios:sim/, /RenderSpec\.ts §15/, /engine\/render3d\/WorldSpace\.ts/]) expect(fresh).toMatch(need);
-                expect(fresh).not.toMatch(/perf:guard/);
-                expect(edit('/repo/engine/render3d/WorldSpace.ts')).toBeUndefined();
-                // 新渲染器提醒過，舊路徑照樣提醒自己的那一段
-                const old = edit('/repo/engine/renderer.ts');
-                expect(old).toMatch(/render-verify.*perf:guard/);
-                expect(old).not.toMatch(/ios:sim/);
+                const first = edit('C:\\Git\\repo\\engine\\render3d\\scene\\terrain\\TerrainMesh.ts');
+                for (const need of [/runtime-smoke\.mjs/, /perf:guard/, /npm run ios:sim/, /RenderSpec\.ts/, /engine\/render3d\/WorldSpace\.ts/]) expect(first).toMatch(need);
                 expect(edit('/repo/engine/renderers/RenderList.ts')).toBeUndefined();
-                // Codex 一次 apply_patch 同時改兩邊：兩段都給
-                const both = runHook({ hook_event_name: 'PostToolUse', session_id: `${session}-cx`, tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Update File: engine/render3d/Render3D.ts\n*** Update File: engine/renderers/RenderList.ts\n*** End Patch' } }, ['--codex']).additionalContext;
-                expect(both).toMatch(/ios:sim/);
-                expect(both).toMatch(/perf:guard/);
             } finally {
-                for (const id of [session, `${session}-cx`]) {
-                    for (const kind of ['render', 'render3d']) fs.rmSync(path.join(os.tmpdir(), `tactical-${kind}-reminder-${id}`), { force: true });
-                }
+                fs.rmSync(path.join(os.tmpdir(), `tactical-render-reminder-${session}`), { force: true });
             }
         });
 

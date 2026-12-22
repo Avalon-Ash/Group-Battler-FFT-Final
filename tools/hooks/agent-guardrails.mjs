@@ -28,8 +28,7 @@
  *
  * PostToolUse
  * 5. The first edit of a rendering / lifecycle file in a session gets a reminder that green
- *    lint/test/build is not enough (METHODOLOGY §4 lesson 1). The new renderer (engine/render3d/)
- *    has its own reminder with its own runtime checks, also once per session.
+ *    lint/test/build is not enough (METHODOLOGY §4 lesson 1).
  * 6. Re-recording a fidelity / style baseline gets the evidence checklist as a reminder
  *    (rebaseline-fidelity skill); it does not block.
  *
@@ -109,25 +108,20 @@ function codexCommandReason(cmd) {
     return null;
 }
 
-// 只認真的執行：`npm run perf:fidelity:record` 才算，指令字串裡提到這個名字（grep、讀 package.json）不算
+// 只認真的執行：`npm run r3d:fidelity:record` 才算，指令字串裡提到這個名字（grep、讀 package.json）不算
 // （2026-11-01 prompt-audit：`node -e` 讀 package.json 被誤判成重錄）
-const BASELINE_RECORD = /\bnpm\s+run\s+perf:fidelity:record\b|render-fidelity\.mjs[^;&|\n]*--record|E2E_UPDATE_STYLE\s*=\s*1|\$env:E2E_UPDATE_STYLE\s*=\s*['"]?1/;
+const BASELINE_RECORD = /\bnpm\s+run\s+(?:-s\s+)?r3d:fidelity:record\b|r3d-fidelity\.mjs[^;&|\n]*--record|E2E_UPDATE_STYLE\s*=\s*1|\$env:E2E_UPDATE_STYLE\s*=\s*['"]?1/;
 const BASELINE_REMINDER = '你剛重錄了保真／樣式基準（rebaseline-fidelity skill）。確認：① 重錄前已產生新舊差異圖，'
     + '只有本輪預期的元素變動；② 重錄獨立一個 commit，訊息寫明哪些元素變了、哪些基準 0 差異、證據圖路徑；'
-    + '③ 重錄後再跑一次 npm run perf:fidelity 全部通過。合併衝突時不得「取一邊再重錄」。';
+    + '③ 重錄後再跑一次 npm run r3d:fidelity 全部通過。合併衝突時不得「取一邊再重錄」。';
 
-const RENDER_REMINDER = '你改到渲染或生命週期檔案。lint／test／build 全綠不代表畫面正常：結束前要本機實跑'
-    + '（render-verify skill：createServer＋playwright-core 讀 window.__TACTICAL_ENGINE__，0 頁面錯誤），'
-    + '再加 npm run perf:guard。動到位置／高度／排序時同一個 commit 更新 RenderSpec.ts 與檔頭。';
-const RENDER3D_REMINDER = '你改到新渲染器（engine/render3d/）。lint／test／build 全綠不代表畫面正常：結束前要先 npm run build，'
-    + '再本機實跑 node tools/ui-e2e/runtime-smoke.mjs --query=r3d=1 與 npm run ios:sim（要帶 --name 與 --url，網址帶 r3d=1）。'
-    + '座標規則在 engine/renderers/RenderSpec.ts §15 與 engine/render3d/WorldSpace.ts，改規則時同一個 commit 更新兩者與檔頭。';
+const RENDER_REMINDER = '你改到渲染或生命週期檔案。lint／test／build 全綠不代表畫面正常：結束前要本機實跑 node tools/ui-e2e/runtime-smoke.mjs'
+    + '（render-verify skill，0 頁面錯誤），再加 npm run perf:guard（3D 逐像素比對）。動到手機相關再跑 npm run ios:sim（帶 --name 與 --url）。'
+    + '動到位置／高度／排序時，同一個 commit 更新 engine/renderers/RenderSpec.ts、engine/render3d/WorldSpace.ts 與檔頭。';
 
-// 改到這些路徑就是渲染或生命週期變更（CLAUDE.md：一定要本機實跑驗證）。新舊渲染器的驗證方式不同，
-// 各自帶提醒、各自每個工作階段提醒一次（kind 是提醒標記檔名的一段）
+// 改到這些路徑就是渲染或生命週期變更（CLAUDE.md：一定要本機實跑驗證），每個工作階段提醒一次。kind 是提醒標記檔名的一段
 const RENDER_KINDS = [
-    { kind: 'render3d', path: /(^|\/)engine\/render3d\//, reminder: RENDER3D_REMINDER },
-    { kind: 'render', path: /(^|\/)(engine\/(renderers|graphics|presentation)\/|engine\/(renderer|game)\.ts$|engine\/math\/VisualMath\.ts$|data\/vfx\/|hooks\/useGameApp\.ts$|components\/GameCanvas)/, reminder: RENDER_REMINDER },
+    { kind: 'render', path: /(^|\/)(engine\/(render3d|renderers|graphics|presentation)\/|engine\/(renderer|game)\.ts$|engine\/math\/VisualMath\.ts$|data\/vfx\/|hooks\/useGameApp\.ts$|components\/GameCanvas)/, reminder: RENDER_REMINDER },
 ];
 
 /** 這批編輯路徑裡，這個工作階段還沒提醒過的類別 → 回傳提醒文字（可能多段）並記下已提醒 */

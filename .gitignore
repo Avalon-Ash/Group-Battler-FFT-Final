@@ -23,8 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 
-# npm lockfile is intentionally untracked in this repo
-
 # headless UI e2e screenshots
 tools/ui-e2e/out/
 

@@ -60,5 +60,5 @@ Pastes candidate images onto real game captures at their on-screen height, plus 
 
 ### Command:
 ```bash
-python tools/assets/art-board.py <candidate.png ...> --bg tools/ui-e2e/baseline/fidelity/FOREST.png tools/ui-e2e/baseline/fidelity/MAGMA.png --height 43 --out tools/ui-e2e/out/board.png
+python tools/assets/art-board.py <candidate.png ...> --bg tools/ui-e2e/out/battle_forest.png tools/ui-e2e/out/battle_magma.png --height 43 --out tools/ui-e2e/out/board.png
 ```

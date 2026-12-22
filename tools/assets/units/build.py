@@ -3,11 +3,14 @@
   blender -b --python-exit-code 1 -P tools/assets/units/build.py -- <characters_dir> <src_dir> <out_dir> blue_tank_male ...
 
 <src_dir>/<name>.glb                              the generated mesh, any density, arms lowered, facing -Y once imported
-<src_dir>/<name>_{front,left,back,right}.png      the four paintings it was made from, on white
+<src_dir>/<name>_{front,left,back,right}.png      the four paintings it was made from, on white, 1300 px high (marks.py counts in them)
+<src_dir>/<name>_mat_{front,left,back,right}.png  the same four in flat colours, one per material (painting.MATERIALS)
+The same nine files for every held prop of the unit (props.py).
 Output: <out_dir>/skin_<name>.glb, one mesh, one 512 atlas, the KayKit skeleton and the role's clips. pack.mjs shrinks it.
 
-The generator is only trusted for the shape. Colour is read straight from the paintings: each island of the atlas is a
-patch of one painting, so lines and faces stay as drawn. See docs/adr/0065.
+The generator is only trusted for the shape and for what is where. The paintings are bent onto that shape and blended by
+how squarely each one faces a spot; where none of them looks, its colour is the paint the generator's own colour stands
+for. See docs/adr/0065.
 """
 import json
 import os
@@ -188,19 +191,19 @@ def rasterise(uv, size):
 class Piece:
     """The body or one held prop: its low mesh, where its texels look for colour, and its place in the rest pose."""
 
-    def __init__(self, src, name, height, brim=9.0):
+    def __init__(self, src, name, height, brim=9.0, body=False):
         self.high_v, self.high_t, self.high_c = import_mesh(os.path.join(src, name + '.glb'), height)
         self.high_n = vertex_normals(self.high_v, self.high_t)
         self.broad = self.flow()
         self.brim = brim
-        self.cams = {k: Camera(k, read_view(src, name, k, 1.055 - BASE['chin'] / height, EYES.get(name, ()) if k == 'front' else ()), self.high_v, height) for k in VIEWS}
+        self.cams = {k: Camera(k, read_view(src, name, k, 1 - BASE['chin'] / height if body else -1, EYES.get(name, ()) if k == 'front' else ()), self.high_v, height) for k in VIEWS}
         self.tree = tree_of(self.high_v)
         self.read()
         self.align()
         self.read()
         self.plume = self.pluck(src, name, FEATHERS[name]) if name in FEATHERS else None
         self.line = np.zeros(len(self.high_v))
-        if height > BASE['chin']:
+        if body:
             front = self.cams['front']
             eyes = front.pick(front.drawn, self.high_v) & front.sees(self.high_v, 0.05) & (self.high_n @ front.toward > 0.5)
             self.middle = np.array([0, np.median(self.high_v[eyes, 1]) + SKULL, np.median(self.high_v[eyes, 2])])       # a ponytail moves the box, not the head
@@ -554,7 +557,7 @@ def build(characters_dir, src, out_dir, name):
     began = time.time()
     _, role, _ = name.upper().split('_')
     mk = marks_of(name)
-    body = Piece(src, name, mk['height'], mk['brim'])
+    body = Piece(src, name, mk['height'], mk['brim'], body=True)
     v, t = body.shell
     made_of = lambda *m: body.by_colour([3 + list(MATERIALS).index(k) for k in m])[body.nearest(v)] > 0.6
     cloth = made_of('cloth')
@@ -673,7 +676,8 @@ def build(characters_dir, src, out_dir, name):
     obj = export(rig, out_dir, name, np.concatenate([q.rest for q in pieces]), t, uv, np.concatenate([q.rest_n for q in pieces]), weights, atlas, kind)
     print('UNIT', name, json.dumps({'hand_y': round(mk['wrist'][1], 2),
         'triangles': len(t), 'islands': len(np.unique(island)), 'texels_per_unit': round(texel / OVER), 'painted': round(float(seen.mean()), 3),
-        'fit': [[round(float(c.iou), 2) for c in q.cams.values()] for q in pieces]}), f'{time.time() - began:.0f}s', flush=True)
+        'fit': [[round(float(c.iou), 2) for c in q.cams.values()] for q in pieces],
+        'bent': [[c.agree for c in q.cams.values()] for q in pieces]}), f'{time.time() - began:.0f}s', flush=True)
     return rig, obj
 
 
@@ -721,4 +725,4 @@ if __name__ == '__main__':
         rig_, obj_ = build(chars, os.path.abspath(src_dir), out, unit)
         import preview
         role_ = unit.upper().split('_')[1]
-        preview.render(rig_, obj_, ROLE_CFG[role_]['anims'], os.path.join(out, unit + '.png'), False)
+        preview.render(rig_, obj_, ROLE_CFG[role_]['anims'], os.path.join(out, unit + '.png'))

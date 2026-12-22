@@ -6,8 +6,8 @@
 ## 0. 下一棒從這裡開始
 
 - **大整理（12-23 使用者定案，一路做完再給他看）**：單位臉 → 開發工具 → 拔 2.5D → 3D 效能 → UI → 文件與 README。決定、每一包要動什麼、已查清的坑都在 [cleanup-2026-12-23](plans/cleanup-2026-12-23.md)；工作在 clone `C:\Git\_wt_units` 的 `feat/units-remodel` 接著做，最後一次問合併與 push。
-- **現在做到單位臉**：馬尾碎片、帽子接縫、膚色好了；還剩女戰士眼角、女法師瀏海與鼻樑，之後 20 隻重出。表與試法在 [unit-remodel](plans/unit-remodel.md#未完成臉部放大有破圖12-23-換班時的狀態)，決定在 [ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)。
-- **12-23 已上線**：遮罩拷貝拿掉（`11697b3c`，4070 畫一幀快約 2.5 倍，自動畫質也不再掉到 1080p）；擊殺播報換成自製語音「領主 4」頂著（`dab5cda0`，7 個 Epic 版權檔移除，歷史不動）。使用者想要的是**粗獷、更有力、美語**：美式版已錄 16 句在本機 `tools/ui-e2e/out/kill-voice/`（`kill-voice-lord-us.html`，美式 1 整套 7 句），還沒回覆要不要換。Gemini 語音每天限 100 次請求，用 `tts7.py` 一次唸 7 句。只要人聲、1.2 倍速、不超過舊檔長度（`tight.py` 的 `CAP`）。
+- **做完的（都在 `feat/units-remodel`，沒合併）**：20 隻單位的臉修好重出、模型檔縮到 15.9 MB（[unit-remodel](plans/unit-remodel.md)、[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)）；平衡模擬與型別檢查加速；`r3d:fidelity` 3D 畫面基準；[ADR 0066](adr/0066-drop-the-25d-renderer.md) 與合約改成只有 3D；README、致謝、套件資料。**進行中**：拔 2.5D 在 `C:\Git\_wt_drop25` 的 `feat/drop-25d`，最後一個 2.5D 版本是本機標籤 `archive/last-25d`。
+- **12-23 已上線**：遮罩拷貝拿掉（`11697b3c`，4070 畫一幀快約 2.5 倍，自動畫質也不再掉到 1080p）；擊殺播報換成自製語音「領主 4」（`dab5cda0`，7 個 Epic 版權檔移除，歷史不動）。**播報定案**：使用者 12-23 聽過美式版後回「還是領主」，不換、不再問；錄音工具與試聽頁在本機 `tools/ui-e2e/out/kill-voice/`。
 - **3D 地形重捏（12-22，使用者同意合併並 push）**：相鄰差一層的地方長斜坡、崖壁有岩塊起伏、相鄰障礙物連成片；樹、樹籬與五地形的草花全部改用 TreeGen 烘（使用者點名），石、冰、玄武岩、石碑重做。2.5D 不變。內顯每幀約 45 → 54 ms；手機實機沒量。做法與代價在 [ADR 0063](adr/0063-slopes-linked-scenery-and-treegen-plants.md)。
 - **3D 視覺升級（12-22，使用者同意合併並 push；授權整條視覺管線都能改）**：天空雲海、環境遮蔽與高度霧、主光重打、調色；特效會發光、命中有火花塵浪與折射衝擊波。做法、代價在 [ADR 0062](adr/0062-atmosphere-lighting-and-impact-reaction.md)。2.5D 顏色固定不跟（[ADR 0064](adr/0064-25d-palette-frozen.md)）。這一包 12-22 第一次 push 因色表檢查沒過、沒部署成功，和地形重捏一起上線。手機實機沒驗。
 - **直傷奧義的打擊感（12-22，使用者同意合併並 push）**：35 招命中時受擊者有壓縮姿勢、描邊與定向破片，震動改照出手時間送；18 招主特效的爆點重對到傷害那一刻（原本劍刃風暴早 0.45 秒、極地冰河早 0.6 秒炸開），加了專屬重擊聲；2.5D 與 3D 共用，模擬不變。做法、限制與參數在 [ADR 0061](adr/0061-ultimate-contact-feedback.md)。2.5D 受擊者約 0.1 秒是白色剪影，使用者選先上線。聲音、連續播放的手感與真手機沒驗。
@@ -33,7 +33,7 @@
 ## 1. 現況
 
 - **部署**：Cloud Run `tactical-os-00042-x6l`（12-20），`https://tactical-os-450392589080.asia-east1.run.app`；GitHub Pages 是 12-22 的地形重捏版（`f0583656`，含 3D 視覺升級；Cloud Run 還是 12-20 那版）。Pages 12-22 打開看過：預設 3D 與 `?r3d=0` 展示戰都正常播。push 後要看部署結果，不能只看 push 成功。預設 3D，`?r3d=0` 看 2.5D，`?r3d=0&align25=0` 看 2.5D 舊外觀。Cloud Run 只在使用者要求時部署。
-- **雙管線**：3D 預設，2.5D 長期保留並對齊（[ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)）。沙漠岩柱在 3D 與 2.5D 顏色不同是已知狀態（使用者 12-15 定 2.5D 先不換）。
+- **只有 3D 一條渲染路徑**（[ADR 0066](adr/0066-drop-the-25d-renderer.md)）：3D 開不起來時顯示失敗畫面。線上版（`main`）在大整理合併前仍是雙管線，`?r3d=0` 還開得出 2.5D。畫面選項與預設看 [0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`。最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名的本機分支停在第三版（`5453b4a7`）。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別，因為嚴格空值檢查已開。
 - **未提交變更**：`.codex/config.toml` 多了 `threejs-devtools` 的 MCP 設定、少了兩行註解，不是本線改的，別收進提交。
 - **3D 外觀的來源**：[fft-anchor](plans/render-arch/fft-anchor.md)（色調）、[scene-design](plans/render-arch/scene-design.md)（場景）、[ADR 0045](adr/0045-obstacle-models-and-rock-cells.md)（障礙物）、[last-mile §7](plans/render-arch/last-mile.md#7-代做的決定與退回方法2026-12-09-從交接搬來)（退回方法）。

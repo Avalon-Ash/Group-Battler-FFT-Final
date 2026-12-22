@@ -1,5 +1,9 @@
 {
-  "name": "tactical-battler:-kernel-v9.7",
+  "name": "tactical-os",
+  "description": "A self-running hex tactics simulator in the browser, rendered with three.js.",
+  "license": "UNLICENSED",
+  "homepage": "https://avalon-ash.github.io/Group-Battler-FFT-Final/",
+  "repository": { "type": "git", "url": "git+https://github.com/Avalon-Ash/Group-Battler-FFT-Final.git" },
   "private": true,
   "version": "0.0.0",
   "type": "module",

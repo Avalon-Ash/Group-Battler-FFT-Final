@@ -3,9 +3,9 @@
 // ║  職責：文件與程式註解裡提到的東西必須真的存在：                  ║
 // ║    ① repo 內路徑（engine/…、docs/…、tests/… 等）與 md 相對連結   ║
 // ║    ② 已移除的狀態欄位名（LEGACY_EFFECT_FIELDS）不得出現在註解    ║
-// ║  [ARCH] 決策（docs/adr）與開案書（docs/plans）是當時的紀錄，可以  ║
+// ║  [ARCH] 決策（docs/adr）與 docs/plans 子資料夾是當時的紀錄，可以  ║
 // ║  提到後來刪掉的檔，但要列在 docs/adr/removed-paths.txt；程式註解  ║
-// ║  與現行文件不行。                                               ║
+// ║  與現行文件不行。docs/plans 第一層的開案書不檢查路徑。           ║
 // ║  [ARCH] 僅路徑與禁用欄位檢查，不能判定語義、責任、數量、時序與   ║
 // ║  規範是否正確。docs/archive/（含 WORKLOG）為歷史封存，不檢查。   ║
 // ╚══════════════════════════════════════════════════════════════════╝
@@ -68,9 +68,9 @@ function commentText(file: string, src: string): string {
     return parts.join('\n');
 }
 
-const ROOTS = '(?:engine|components|data|constants|hooks|tests|tools|docs|public|types|art-source)';
+const ROOTS = '(?:engine|components|data|constants|hooks|tests|tools|docs|public|types|styles|art-source|\\.claude|\\.github)';
 const PATH_RE = new RegExp(`(?<![\\w./-])(${ROOTS}/[\\w./@-]*[\\w])`, 'g');
-const FILE_LIKE = /\.(ts|tsx|mjs|js|md|json|png|jpg|ogg|mp3|html|py|css)$/;
+const FILE_LIKE = /\.(ts|tsx|mjs|js|md|json|png|jpg|webp|glb|ogg|mp3|html|py|css|txt|yml|toml)$/;
 
 function brokenPaths(file: string, text: string): string[] {
     const bad: string[] = [];
