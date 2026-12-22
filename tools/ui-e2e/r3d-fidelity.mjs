@@ -1,7 +1,8 @@
 /**
  * 3D 畫面基準（npm run r3d:fidelity 比對、npm run r3d:fidelity:record 錄製）：證明「這次重構沒有改到畫面」。
  *
- * 場景：五個地形各一張（交付回放的開戰前佈陣，不開打）＋一張凍住的 20 人混戰（battle）。每個場景兩張圖分開比：
+ * 場景：五個地形各一張（交付回放的開戰前佈陣，不開打）＋一張凍住的 20 人混戰（battle）＋一張玩家正在下指令的
+ * 戰場（orders：瞄準圈、射程格、範圍預覽、移動路徑、目標線）。每個場景兩張圖分開比：
  *   gl    3D 畫布自己的像素
  *   page  瀏覽器合成後的 3D 畫布＋2D 疊層（血條、飄字、狀態圖示）；React 介面藏起來，介面改版不該讓這支變紅
  *
@@ -38,6 +39,7 @@ const SCENES = [
         hero: 0,
         hazards: [['FIRE', 3, 1], ['POISON', -4, 3], ['ICE', 0, 2], ['GRAVITY', 1, -2]],
     },
+    { name: 'orders', replay: 'bench-20.json', frames: 60, camera: { x: 0, y: -113, zoom: 0.75 }, hero: 0, hazards: [], orders: true },
 ];
 /** 一次走這麼多格就停下來等圖解碼：開打後才第一次用到的連續圖是這時候載的 */
 const CHUNK_FRAMES = 30;
@@ -163,6 +165,20 @@ async function shoot(browser, url, scene) {
         }
         // 每次都重新固定鏡頭：讓出去的空檔裡，介面的重新置中計時器可能剛好到
         const redraw = () => { holdCamera(); window.__stepFrames(1, 0); };
+        if (scene.orders) {
+            // 時間停在這一刻，模擬不會把這些欄位蓋回去。瞄準範圍技才有「點下去打到哪」的預覽
+            const { targetModeOf, skillTeams } = await import('/engine/core/SkillQueries.ts');
+            const { HexUtils } = await import('/engine/utils.ts');
+            const hero = e.agents.find((a) => a.controller === 'PLAYER');
+            const foe = e.agents.filter((a) => a.hp > 0 && a.team !== hero.team).sort((a, b) => HexUtils.dist(hero, a) - HexUtils.dist(hero, b))[0];
+            const skill = e.skillDB.find((s) => s.type === 'AOE' && s.team === hero.team && targetModeOf(s) !== 'SELF' && skillTeams(s) === 'ENEMY');
+            hero.skillIds[0] = skill.id;
+            e.state.aim = { agentId: hero.id, slot: 0 };
+            hero.trajectory = [[1, 0], [2, 0], [2, 1], [2, 2]].map(([q, r]) => ({ q: hero.q + q, r: hero.r + r })).filter((h) => e.isValid(h.q, h.r));
+            hero.target = foe;
+            const draw = e.renderer.draw.bind(e.renderer);
+            e.renderer.draw = (ctx, engine, camera, highlight, fps, hovered, ...rest) => draw(ctx, engine, camera, hero, fps, { q: foe.q, r: foe.r }, ...rest);
+        }
         for (let i = 0; i < SETTLE_DRAWS; i++) {
             redraw();
             await new Promise((r) => setTimeout(r, SETTLE_GAP_MS));
@@ -189,23 +205,24 @@ async function shoot(browser, url, scene) {
  */
 const MIN_PART_PX = 60;
 async function checkContent(page, scene, shots) {
-    const found = await page.evaluate((battle) => {
+    const found = await page.evaluate(({ battle, orders }) => {
         const e = window.__TACTICAL_ENGINE__;
         const r3d = window.__R3D__;
-        const gl = document.querySelectorAll('canvas')[1];
+        const [overlay, gl] = document.querySelectorAll('canvas');
         const copy = document.createElement('canvas');
         copy.width = gl.width;
         copy.height = gl.height;
         const ctx = copy.getContext('2d', { willReadFrequently: true });
-        const look = () => {
+        const look = (withOverlay) => {
             window.__stepFrames(1, 0);
             ctx.drawImage(gl, 0, 0);
+            if (withOverlay) ctx.drawImage(overlay, 0, 0);
             return ctx.getImageData(0, 0, copy.width, copy.height).data;
         };
-        const changed = (off) => {
-            const before = look();
+        const changed = (off, withOverlay = false) => {
+            const before = look(withOverlay);
             off();
-            const after = look();
+            const after = look(withOverlay);
             let px = 0;
             for (let i = 0; i < before.length; i += 4) if ([0, 1, 2].some((k) => Math.abs(before[i + k] - after[i + k]) > 1)) px++;
             return px;
@@ -222,9 +239,15 @@ async function checkContent(page, scene, shots) {
             // 排在橋關掉之後：主角腳下那格的光也看 controller，它畫在橋上
             out.heroOutline = changed(() => { e.agents.find((a) => a.controller === 'PLAYER').controller = 'AI'; });
         }
+        if (orders) {
+            const hero = e.agents.find((a) => a.controller === 'PLAYER');
+            out.targetLine = changed(() => { hero.target = null; }, true);
+            out.path = changed(() => { hero.trajectory = []; }, true);
+            out.aim = changed(() => { e.state.aim = null; }, true);
+        }
         out.units = changed(() => r3d.setLayerVisible('units', false));
         return out;
-    }, scene.hero !== undefined);
+    }, { battle: scene.hazards?.length > 0, orders: scene.orders });
     found.overlay = diffOf(shots.gl, shots.page).px;
     console.log(`[r3d-fidelity] ${scene.name}: pixels drawn by each part ${JSON.stringify(found)}`);
     const missing = Object.keys(found).filter((k) => found[k] < MIN_PART_PX);
