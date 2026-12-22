@@ -5,9 +5,12 @@ from mathutils import Vector
 from mathutils.kdtree import KDTree
 
 from marks import HEIGHT
-from mesh import apply, arrays, compact, components, mesh_object
+from mesh import apply, arrays, compact, components, mesh_object, vertex_normals
 
 ARM_REACH = 0.17        # cloth farther than this from the arm's line never follows the hand
+HAND_REACH = 0.13
+PALM = 0.07             # this close to its axis it is hand, whatever the colour says
+CREASE = 60
 ZOOM = 20               # bone heat finds no solution on a figure only two units tall
 BONES = ['hips', 'spine', 'chest', 'head'] + [f'{b}.{s}' for s in 'lr' for b in ('upperarm', 'lowerarm', 'hand', 'upperleg', 'lowerleg', 'foot', 'toes')]
 
@@ -115,13 +118,22 @@ def heat_weights(v, shell, joints, mk):
     return out / out.sum(1, keepdims=True)
 
 
+def four(w):
+    """glTF carries four bones per vertex."""
+    w = w.copy()
+    np.put_along_axis(w, np.argsort(w, axis=1)[:, :-4], 0, axis=1)
+    w[w < 0.01] = 0
+    w[w.sum(1) == 0, BONES.index('hips')] = 1
+    return w / w.sum(1, keepdims=True)
+
+
 def smooth_step(x, a, b):
     s = np.clip((x - a) / (b - a), 0, 1)
     return s * s * (3 - 2 * s)
 
 
 def off_arm(v, mk):
-    """Distance of each vertex from the nearer arm (shoulder, elbow, wrist, fingertips)."""
+    """Distance of each vertex from the nearer arm (shoulder, elbow, wrist, fingertips), and how far it is below the wrist."""
     q = v * [1, 1, 1]
     q[:, 0] = np.abs(q[:, 0])
     line = [np.array(mk[k], dtype=float) for k in ('shoulder', 'elbow', 'wrist', 'fingertip')]
@@ -129,10 +141,45 @@ def off_arm(v, mk):
     for a, b in zip(line, line[1:]):
         s = np.clip((q - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
         best = np.minimum(best, np.linalg.norm(q - a - s[:, None] * (b - a), axis=1))
-    return best
+    return best, (q - a) @ (b - a) / np.linalg.norm(b - a)
 
 
-def tidy(w, v, mk):
+def fit_hands(v, cloth, mk):
+    """The front painting does not tell how far forward the hands hang: read it off the figure."""
+    flat = {**mk, **{k: (mk[k][0], 0, mk[k][2]) for k in ('shoulder', 'elbow', 'wrist', 'fingertip')}}
+    off, past = off_arm(v * [1, 0, 1], flat)
+    y = v[(off < 0.05) & (past > 0.03) & ~cloth, 1]
+    y = float(np.percentile(y, (5, 95)).mean()) if len(y) > 50 else mk['wrist'][1]
+    return {**mk, 'wrist': (mk['wrist'][0], y, mk['wrist'][2]), 'fingertip': (mk['fingertip'][0], y, mk['fingertip'][2])}
+
+
+def to_hand(w, v, some):
+    """Those vertices belong to the hand on their side, all of them alike."""
+    w[some] = 0
+    w[some, np.where(v[some, 0] > 0, BONES.index('hand.l'), BONES.index('hand.r'))] = 1
+
+
+def effort(v, t, e):
+    """What it takes to walk each edge: its length, but where two things are fused lies a crease, and creases are walls."""
+    step = v[e[:, 1]] - v[e[:, 0]]
+    length = np.linalg.norm(step, axis=1)
+    rise = (vertex_normals(v, t)[e[:, 0]] * step).sum(1) / np.maximum(length, 1e-9)
+    crease = np.maximum(np.bincount(e[:, 0], rise, len(v)) / np.maximum(np.bincount(e[:, 0], minlength=len(v)), 1), 0)
+    return length * (1 + CREASE * (crease[e[:, 0]] + crease[e[:, 1]]))
+
+
+def walk(e, length, seeds):
+    """Distance along the surface from the seeds."""
+    far = np.where(seeds, 0.0, 99.0)
+    for _ in range(400):
+        before = far.copy()
+        np.minimum.at(far, e[:, 0], before[e[:, 1]] + length)
+        if np.array_equal(far, before):
+            break
+    return far
+
+
+def tidy(w, v, mk, cloth, t):
     """What heat cannot know: the head is one solid piece down to the chin, an arm never pulls the skirt or the collar."""
     c = {b: i for i, b in enumerate(BONES)}
     head = smooth_step(w[:, c['head']], 0.35, 0.65)
@@ -144,15 +191,26 @@ def tidy(w, v, mk):
     out[:, c['head']] = head
     reach = [c[f'{b}.{s}'] for b in ('lowerarm', 'hand') for s in 'lr']
     lower = [c[b] for b in ('hips', 'spine')] + [c[f'{b}.{s}'] for b in ('upperleg', 'lowerleg') for s in 'lr']
-    arm = (out[:, reach].sum(1) > out[:, lower].sum(1)) & (off_arm(v, mk) < ARM_REACH)
+    off, past = off_arm(v, mk)
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    e = np.concatenate([e, e[:, ::-1]])
+    warm = out[:, reach].sum(1) > out[:, lower].sum(1)
+    hand = (past > 0.03) & (off < np.where(cloth, PALM, HAND_REACH))
+    # a hanging sleeve and the skirt beside it are equally far from the bones; along the surface they are not
+    sleeve = hand | (warm & (past < 0) & (off < ARM_REACH / 2))
+    skirt = ~sleeve & ((off > 2 * ARM_REACH) | (~warm & (np.abs(v[:, 0]) < 0.8 * mk['shoulder'][0])))
+    length = effort(v, t, e)
+    arm = walk(e, length, sleeve) < walk(e, length, skirt)
+    vote = arm.astype(float)
+    for _ in range(10):                                    # no lone patches, no ragged edge
+        vote = (arm + np.bincount(e[:, 0], vote[e[:, 1]], len(v))) / (1 + np.bincount(e[:, 0], minlength=len(v)))
+    arm = vote > 0.5
+    to_hand(out, v, np.flatnonzero(hand & arm))
     out[np.ix_(~arm, reach)] = 0
     out[np.ix_(arm, lower)] = 0
     pull = smooth_step(np.abs(v[:, 0]), 0.5 * mk['shoulder'][0], 0.95 * mk['shoulder'][0])       # a lifted arm leaves the collar alone
+    pull *= np.where(arm, 1, smooth_step(v[:, 2], mk['elbow'][2] - 0.05, mk['elbow'][2] + 0.15))    # and the skirt beside the elbow
     for b in (c['upperarm.l'], c['upperarm.r']):
         out[:, c['chest']] += out[:, b] * (1 - pull)
         out[:, b] *= pull
-    order = np.argsort(out, axis=1)
-    np.put_along_axis(out, order[:, :-4], 0, axis=1)       # glTF carries four bones per vertex
-    out[out < 0.01] = 0
-    out[out.sum(1) == 0, c['hips']] = 1
-    return out / out.sum(1, keepdims=True)
+    return four(out)

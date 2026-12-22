@@ -87,6 +87,7 @@ def components(t, n):
 
 
 HEM = 4                 # triangles of the 60000-triangle shell
+CLOTH = 0.06            # thinner than this is a sheet: one side is enough
 
 
 def outside(v, t):
@@ -104,7 +105,22 @@ def outside(v, t):
     pair = neighbours(t)
     for _ in range(HEM):
         seen = np.bincount(np.r_[pair[seen[pair[:, 1]], 0], pair[seen[pair[:, 0]], 1], np.flatnonzero(seen)], minlength=len(t)) > 0
-    return seen
+    # both skins of a sheet would cross once they are coarse. The one that sees much less of the sky goes; materials are double sided
+    sky = {}
+
+    def open_to(f):
+        if f not in sky:
+            sky[f] = sum(tree.ray_cast(centre[f] + n[f] * 0.002, d)[0] is None for d in rays if n[f] @ d > 0.05)
+        return sky[f]
+
+    lining = np.zeros(len(t))
+    for f in np.flatnonzero(seen):
+        _, _, g, _ = tree.ray_cast(centre[f] - n[f] * 0.001, -n[f], CLOTH)
+        if g is not None and n[g] @ n[f] < -0.5:
+            lining[f] = 1 if open_to(f) < 0.4 * open_to(g) else -1
+    for _ in range(8):
+        lining = (lining + np.bincount(pair[:, 0], lining[pair[:, 1]], len(t)) + np.bincount(pair[:, 1], lining[pair[:, 0]], len(t))) / 4
+    return seen & (lining < 0.2)
 
 
 def compact(v, t):
@@ -116,16 +132,72 @@ def compact(v, t):
 
 
 
-def decimate(v, t, count):
+def decimate(v, t, count, w=None):
+    """Fewer triangles, without the crumbs. With weights (n, bones) it gives those of the new vertices too."""
+    v, t, *w = compact(v, t) + (() if w is None else (w[np.unique(t)],))
     o = mesh_object('Low', v, t)
+    for k in range(w[0].shape[1] if w else 0):
+        group = o.vertex_groups.new(name=str(k))
+        for i in np.nonzero(w[0][:, k])[0]:
+            group.add([int(i)], float(w[0][i, k]), 'REPLACE')
     apply(o, 'DECIMATE', ratio=min(1.0, count / len(t)), use_collapse_triangulate=True)
     v, t = arrays(o)
+    if w:
+        w = [np.zeros((len(v), w[0].shape[1]))]
+        for i, vert in enumerate(o.data.vertices):
+            for g in vert.groups:
+                w[0][i, g.group] = g.weight
+        w[0] /= np.maximum(w[0].sum(1, keepdims=True), 1e-6)
     bpy.data.objects.remove(o, do_unlink=True)
     lab = components(t, len(v))
     names, n = np.unique(lab[t[:, 0]], return_counts=True)
     keep = np.isin(lab[t[:, 0]], names[n >= 24])           # crumbs the generator left floating
     t = t[keep]
-    return compact(v, t)
+    return compact(v, t) + tuple(x[np.unique(t)] for x in w)
+
+
+def cap(v, t):
+    """Triangles that close every hole in t: each rim gets the skin of least area."""
+    a, b = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]).T
+    key, back = a * len(v) + b, b * len(v) + a
+    after = {}
+    for i, j in zip(*(q[~np.isin(key, back)].tolist() for q in (b, a))):       # the new face runs the other way
+        after.setdefault(i, []).append(j)
+    out = []
+    while after:
+        path = [next(iter(after))]
+        while path[-1] in after:
+            i = path[-1]
+            j = after[i].pop()
+            if not after[i]:
+                del after[i]
+            if j in path:                                  # closed a loop; rims that touch in a point come apart here
+                k = path.index(j)
+                out += [[path[k:][q] for q in f] for f in span(v[path[k:]])]
+                del path[k + 1:]
+            else:
+                path.append(j)
+    return np.array(out, dtype=np.int64).reshape(-1, 3)
+
+
+def span(p):
+    """Triangulation of a closed loop with the least total area."""
+    n = len(p)
+    best, via = np.zeros((n, n)), np.zeros((n, n), dtype=int)
+    for gap in range(2, n):
+        for i in range(n - gap):
+            j, k = i + gap, np.arange(i + 1, i + gap)
+            cost = best[i, k] + best[k, j] + np.linalg.norm(np.cross(p[k] - p[i], p[j] - p[i]), axis=1)
+            at = int(cost.argmin())
+            best[i, j], via[i, j] = cost[at], k[at]
+    out, todo = [], [(0, n - 1)]
+    while todo:
+        i, j = todo.pop()
+        if j - i > 1:
+            k = int(via[i, j])
+            out.append((i, k, j))
+            todo += [(i, k), (k, j)]
+    return out
 
 
 def face_normals(v, t):

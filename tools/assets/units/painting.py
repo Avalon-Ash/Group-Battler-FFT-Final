@@ -33,8 +33,8 @@ HEAD = 'hair', 'skin'
 BROW, INK = 0.005, 0.011        # half the height of a brow, width of the line around a face; in image heights
 
 
-def read_view(src, name, view):
-    """The painting with one more channel per material: 1 where the material map says so."""
+def read_view(src, name, view, neck):
+    """The painting with one more channel per material: 1 where the material map says so. The head is the top `neck` of the figure."""
     image = read_image(os.path.join(src, f'{name}_{view}.png'))[..., :3]
     flat_ = read_image(os.path.join(src, f'{name}_mat_{view}.png'))[..., :3]
     if flat_.shape != image.shape:
@@ -44,29 +44,58 @@ def read_view(src, name, view):
     warm = (image[..., 0] - image[..., 2]) / np.maximum(top, 1e-6)
     best[(best == names.index('metal')) & (top > 0.7) & (warm > 0.14) & (warm < 0.42)] = names.index('cloth')      # cream trim, too pale for gold
     hair, skin = names.index('hair'), names.index('skin')
-    r = round(BROW * image.shape[0])
-    around = box((box((best == skin)[..., None].astype(float), r) > 1e-6).astype(float), r)[..., 0] > 1 - 1e-6
-    best[(best == hair) & around] = skin                               # brows are mapped as hair, but sit on the face
+    rows = np.flatnonzero((image.min(-1) < 0.93).any(1))
+    y, x = np.indices(best.shape)
+    head = y < rows[0] + neck * (rows[-1] - rows[0])
+    brow, ink = (round(r * image.shape[0]) for r in (BROW, INK))
+    lock = spread(deep(best == hair, 3 * brow), (best == hair) & head)
+    if (head & (best == skin)).any():
+        best[head & (best == hair) & ~lock] = skin                     # brows are mapped as hair
+        ear = np.percentile(x[head & (best == skin)], (1, 99))
+        lock &= np.abs(x - ear.mean()) > 0.34 * (ear[1] - ear[0])      # further in it is a brow under the fringe
+    for r, stray in ((ink, head & (best != hair)), (brow, (best == hair) & ~lock)):       # eyes come as anything, but sit on the face
+        around = deep(box((best == skin)[..., None].astype(float), r)[..., 0] > 1e-6, r)
+        best[stray & around] = skin
     face = best == skin
     if face.any():
         tone = np.median(image[face], axis=0)
-        inside = box(face[..., None].astype(float), round(INK * image.shape[0]))[..., 0] > 1 - 1e-6
-        off = np.abs(image - tone).sum(-1)
-        image[face & ~inside & (off > 0.2)] = tone                     # the ink line around jaw and ears
-        y, x = np.indices(face.shape)
-        rows = np.flatnonzero((image.min(-1) < 0.93).any(1))
-        head = face & (y < rows[0] + 0.36 * (rows[-1] - rows[0]))
-        if head.any() and view != 'back':
-            brow, neck = np.percentile(y[head], (1, 99))
-            down = (y - brow) / (neck - brow)
-            if view == 'front':
-                drawn = down < 0.87                                    # all but the line under the chin
-            else:                                                      # the profile's eye belongs to the front painting
-                nose, nape = np.percentile(x[head], (1, 99) if view == 'left' else (99, 1))
-                drawn = ((x - nose) / (nape - nose) > 0.6) & (down < 0.72)
-            image[head & (off > 0.12) & ~drawn] = tone
+        inside, off = deep(face, ink), np.abs(image - tone).sum(-1)
+        line = face & (off > 0.2)
+        if view == 'front':
+            inside |= spread(line & inside & head, line & head, ink)   # brows and lashes may touch the fringe
+        image[face & (off > 0.1) & ~inside] = tone                                   # the ink line around jaw, ears and locks
+        head &= face
+        if head.any() and view in ('left', 'right'):                   # the profile's eye belongs to the front painting
+            nose, nape = np.percentile(x[head], (1, 99) if view == 'left' else (99, 1))
+            brow, jaw = np.percentile(y[head], (1, 99))
+            ear = ((x - nose) / (nape - nose) > 0.68) & ((y - brow) / (jaw - brow) < 0.72)
+            image[head & (off > 0.12) & ~ear] = tone
     kind = np.eye(len(MATERIALS) + 1)[best][..., :-1]
     return np.concatenate([image, kind], -1)
+
+
+def spread(seed, mask, steps=10000):
+    """Everything in `mask` that hangs together with `seed`, at most `steps` pixels away."""
+    y, x = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
+    out = np.zeros_like(mask)
+    if not len(y):
+        return out
+    part = slice(y[0], y[-1] + 1), slice(x[0], x[-1] + 1)
+    m = mask[part]
+    got, size = seed[part] & m, -1
+    while steps > 0 and got.sum() != size:
+        size, steps = got.sum(), steps - 8
+        for _ in range(8):
+            for axis in (0, 1):
+                got = got | np.roll(got, 1, axis) | np.roll(got, -1, axis)
+            got &= m
+    out[part] = got
+    return out
+
+
+def deep(mask, r):
+    """The part of a mask at least r pixels from its edge."""
+    return box(mask[..., None].astype(float), r)[..., 0] > 1 - 1e-6
 
 
 def box(a, r):
@@ -161,13 +190,13 @@ class Camera:
         i, j = np.clip((x / c).astype(int), 1, ww - 2), np.clip((y / c).astype(int), 1, hh - 2)
         front = np.max([self.z[j + a, i + b] for a in (-1, 0, 1) for b in (-1, 0, 1)], axis=0)
         facing = n @ self.toward
-        trust = np.where((d > front - 0.05) & (facing > 0.15), np.clip(facing, 0, 1) ** 6, 0)
         x, y = np.clip(x - 0.5, 0, self.w - 1.001), np.clip(y - 0.5, 0, self.h - 1.001)
         i, j = x.astype(int), y.astype(int)
         fx, fy = (x - i)[:, None], (y - j)[:, None]
         g = self.soft
         col = (g[j, i] * (1 - fx) + g[j, i + 1] * fx) * (1 - fy) + (g[j + 1, i] * (1 - fx) + g[j + 1, i + 1] * fx) * fy
-        return col[:, :-1], trust * (col[:, -1] > 0.9)
+        open_ = np.where(d > front - 0.05, 1, 0.1 * (d > front - 0.2) * col[:, 3 + list(MATERIALS).index('skin')])     # the painter's fringe left this skin bare
+        return col[:, :-1], np.where(facing > 0.15, np.clip(facing, 0, 1) ** 6, 0) * open_ * (col[:, -1] > 0.9)
 
     def prepare(self, texel):
         """Soften to the atlas' density. After the materials come the hair and the skin alone, each spread over the rest,
