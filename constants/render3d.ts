@@ -1721,7 +1721,7 @@ export const R3D_UNIT = {
     LIT_TARGET: 2.9,
     /**
      * 頂點遮蔽的強度（0～1）：受光結果乘 mix(1, 烘進頂點色的遮蔽, 這個值)。0＝不吃遮蔽、1＝完全照烘的值。
-     * 遮蔽本身由匯出管線烘（export_unit_glb.py 的 AO_DISTANCE、AO_SAMPLES）；建議範圍 0.4～0.9，
+     * 遮蔽由匯出管線寫進頂點色的紅（ADR 0065 起的單位是 1，明暗已畫在貼圖裡）；建議範圍 0.4～0.9，
      * 烘的值整體偏暗（平均約 0.5），所以不要設到 1。
      */
     AO_STRENGTH: 0.8,
@@ -1932,7 +1932,7 @@ export const R3D_LOAD = {
     PEAK_BYTES: 192 * 1024 * 1024,
     /**
      * 單一單位模型（glb）在 process 期間的暫存估計（位元組）：
-     * 依賴匯出管線（tools/assets/gltf/build-units.mjs，單檔 0.5～0.8 MB）與單位圖集解碼
+     * 依賴匯出管線（tools/assets/units/pack.mjs，單檔 0.7～0.9 MB）與單位圖集解碼
      * （512×512 RGBA＝1 MiB）。原本照 1024 圖集、2.1 MB 的檔估的值，現在偏寬，沒有調小。
      */
     UNIT_MODEL_TRANSIENT_BYTES: 12 * 1024 * 1024,

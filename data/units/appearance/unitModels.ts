@@ -49,7 +49,7 @@ export const UNIT_BODY_SWAPS: Readonly<Partial<Record<SpecialVisualStatus, { fil
 };
 
 /**
- * 已經匯出的皮膚模型（tools/assets/blender/export_unit_glb.py → tools/assets/gltf/build-units.mjs）：
+ * 單位模型（tools/assets/units/build.py → pack.mjs，ADR 0065）：
  * [皮膚陣營][職業][體型] → 檔名。檔案裡只有這個變體要顯示的網格，全部共用一張圖集、一個材質。
  */
 export const UNIT_MODEL_FILES: Record<Team, Record<Role, Readonly<Partial<Record<BodyTypeId, string>>>>> = {

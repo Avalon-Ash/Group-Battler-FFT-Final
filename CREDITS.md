@@ -108,6 +108,11 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
   - *Usage*: Base 3D character meshes and animations (Knight, Barbarian, Rogue, Mage) offline pre-rendered via Blender with custom cel-shading, elevation matching isometric projection, and faction palette colors (Lionheart Blue / Ashen Red). Attribution is non-mandatory for CC0 but gratefully acknowledged.
 
+### 3D Unit Models (3D renderer)
+
+- **Project team** — twenty characters (two factions, five roles, both sexes). Concept sheets by OpenAI GPT-6.3 Astra and Google Gemini Nano Banana 3, turned into meshes locally with [Pixal3D](https://github.com/TencentARC/Pixal3D) (MIT) in ComfyUI, then reduced, painted from the drawings and skinned with `tools/assets/units/`. No generator code or weights ship with the game.
+- **Kay Lousberg (KayKit)** — their skeleton and animation clips come from KayKit Adventurers 1.0, CC0 1.0.
+
 ### Obstacle Models (Derived Pre-rendered Sprites)
 
 - **Kay Lousberg (KayKit)** — KayKit Forest Nature Pack 1.0 (trees, grass and bush tufts) and KayKit Dungeon Remastered 1.0 (pillars, columns), [kaylousberg.com](https://www.kaylousberg.com), CC0 1.0.
