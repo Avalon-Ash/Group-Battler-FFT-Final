@@ -67,6 +67,11 @@
     "assets/audio/sfx/rumble_2.ogg",
     "assets/audio/sfx/rumble_3.ogg"
   ],
+  "ULT_IMPACT": [
+    "assets/audio/sfx/ult_impact_1.ogg",
+    "assets/audio/sfx/ult_impact_2.ogg",
+    "assets/audio/sfx/ult_impact_3.ogg"
+  ],
   "IMPACT_GROUND": [
     "assets/audio/sfx/impact_ground_1.ogg",
     "assets/audio/sfx/impact_ground_2.ogg",

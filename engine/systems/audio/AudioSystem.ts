@@ -133,6 +133,7 @@ export class AudioSystem {
             if (data.kind === 'ULT' || data.kind === 'FALL' || data.kind === 'KNOCKBACK' || data.kind === 'DASH') {
                 const intensity = Math.min(AUDIO_EVENT_PARAM.SHAKE_MAX_GAIN, Math.max(AUDIO_EVENT_PARAM.SHAKE_MIN_GAIN, data.intensity * AUDIO_EVENT_PARAM.SHAKE_GAIN_MULT));
                 this.audioEngine.playCue('RUMBLE', { intensity });
+                if (data.kind === 'ULT') this.audioEngine.playCue('ULT_IMPACT', { intensity });
             }
         });
 

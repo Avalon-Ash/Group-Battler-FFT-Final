@@ -207,6 +207,11 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         expect(playCueSpy).not.toHaveBeenCalledWith('RUMBLE', expect.anything());
         bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: 0.5 });
         expect(playCueSpy).toHaveBeenCalledWith('RUMBLE', expect.objectContaining({ intensity: 1.0 }));
+        expect(playCueSpy).toHaveBeenCalledWith('ULT_IMPACT', expect.anything());
+        playCueSpy.mockClear();
+        bus.emit('CAMERA_IMPACT', { kind: 'KNOCKBACK', intensity: 0.5 });
+        expect(playCueSpy).toHaveBeenCalledWith('RUMBLE', expect.anything());
+        expect(playCueSpy).not.toHaveBeenCalledWith('ULT_IMPACT', expect.anything());
     });
 
     it('GAME_START picks the battle track of the scene (per-map BGM channel)', () => {

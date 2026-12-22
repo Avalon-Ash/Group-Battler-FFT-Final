@@ -43,6 +43,7 @@ export type CueId =
     | 'SPAWN'
     | 'COLLAPSE'
     | 'RUMBLE'
+    | 'ULT_IMPACT'
     | 'IMPACT_GROUND'
     | 'CC_STUN'
     | 'UI_CLICK'
@@ -276,6 +277,19 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         priority: 6,
         pitchJitter: 0.04,
         synth: 'RUMBLE'
+    },
+    ULT_IMPACT: {
+        files: [
+            'assets/audio/sfx/ult_impact_1.ogg',
+            'assets/audio/sfx/ult_impact_2.ogg',
+            'assets/audio/sfx/ult_impact_3.ogg'
+        ],
+        bus: 'sfx',
+        gain: 1.0, // 檔案本身最響 150 ms RMS 約 -14 dBFS、峰值 -5.8；與 RUMBLE 同時播（見 docs/ASSET_LEDGER.md §1）
+        throttleMs: 200,
+        priority: 7,
+        pitchJitter: 0.04,
+        synth: 'HIT_HEAVY'
     },
     IMPACT_GROUND: {
         files: [
