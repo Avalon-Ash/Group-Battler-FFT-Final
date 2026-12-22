@@ -48,7 +48,8 @@ export const useCameraControl = ({ canvasRef, onZoom, engine }: CameraControlPro
         };
         const onTouchMove = (e: TouchEvent) => {
             if (e.touches.length === 2) {
-                e.preventDefault();
+                // 第一指已經滑動過才放第二指時，這串 touchmove 不能取消，硬呼叫只會在主控台報錯
+                if (e.cancelable) e.preventDefault();
                 const [t1, t2] = [e.touches[0], e.touches[1]];
                 const dist = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
                 if (lastPinchDist.current > 0 && dist > 0) onZoom(dist / lastPinchDist.current);

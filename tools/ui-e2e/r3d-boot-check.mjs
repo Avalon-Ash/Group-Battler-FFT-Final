@@ -16,7 +16,7 @@ import { startServer } from './lib/coord-probes.mjs';
 
 /** 和 r3d-load-check 同一組條件（橫向、DPR 3、觸控：isMemoryConstrainedDevice 成立） */
 const TOUCH_CONTEXT = { viewport: { width: 901, height: 633 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true };
-const QUERY = '?r3d=1&mute&quality=0';
+const QUERY = '?mute&quality=0';
 /** 以前 2.5D 的網址參數 */
 const RETIRED_QUERY = '?mute&quality=0&r3d=0&align25=0&lit=0';
 const OPEN_WAIT_MS = 60000;

@@ -23,7 +23,7 @@ export interface LitModel {
 }
 
 /**
- * 量法：tools/ui-e2e/stage4-median.py ground（地面框中位數，FOREST tick 198），對上 3D light=0 同框。
+ * 量法：stage4-median.py ground（地面框中位數，FOREST tick 198），對上 3D light=0 同框。
  * GAIN、CHROMA、OFFSET＝兩點擬合（底色 (66,63,29)→(37,39,31)、(139,113,27)→(83,81,56)）；GAIN 再依中性貼圖的平均亮度校一次。
  * 依賴：constants/lighting.ts 的 2.5D 打光（含 FOREST envChroma）與 TERRAIN_SKIN 的貼圖疊加；改了要重量。
  */

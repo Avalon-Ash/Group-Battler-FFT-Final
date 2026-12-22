@@ -4,21 +4,19 @@
  * 用很短的暖機與量測秒數把整個劇本跑完一次，檢查：
  *   1. 每一組照順序跑（中間重新載入、進度接得上），播的是劇本指定的回放、單位數對。
  *   2. 跑的時候畫面上有進度（[data-bench-progress]）；跑完有回報文字與複製鈕（[data-bench-copy]）。
- *   3. 每組的統計有數字（幀數、中位 FPS…）；新渲染器下 draw call、上傳、context 不是 n/a。
+ *   3. 每組的統計有數字（幀數、中位 FPS…）；draw call、上傳、context 不是 n/a。
  *   4. 回報文字和 window.__BENCH__.report 一樣，第一行是 'TACTICAL.OS bench auto'。
  *   5. 沒帶 bench 參數時不載入量測的程式、沒有 window.__BENCH__。
- *   6. 舊管線（不帶 r3d）也跑得完，回報裡渲染器是 canvas2d。
- *   7. --dist：同一套檢查改在正式建置（dist/，要先 npm run build）上跑新渲染器那一趟：
+ *   6. --dist：同一套檢查改在正式建置（dist/，要先 npm run build）上跑：
  *      量測是在正式建置上給手機跑的，開發模式才有的東西（例如 window.__TACTICAL_ENGINE__）不能依賴。
  * 不過就退出碼 1。
  *
- * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|old|off] [--dist] [--plan=auto|bridge|pixels|split|split-old|knobs]
+ * 用法：node tools/ui-e2e/bench-check.mjs [--only r3d|off] [--dist] [--plan=auto|bridge|pixels|split|knobs]
  * window.__BENCH__（engine/bench/AutoBench 設）：{ phase: 'running' | 'report', state: BenchState, report: string | null }
  */
 import { preview } from 'vite';
 import { launchBrowser } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
-import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const argv = process.argv.slice(2);
 const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : null;
@@ -26,7 +24,7 @@ const WARM_S = 1;
 const MEASURE_S = 3;
 /** 每組：載入＋暖機＋量測＋重新載入的上限（毫秒） */
 const GROUP_TIMEOUT_MS = 60000;
-/** --plan=bridge：關橋對照劇本（?bench=bridge；只跑新渲染器，另外查關橋那一組 quads 是 0） */
+/** --plan=bridge：關橋對照劇本（?bench=bridge；另外查關橋那一組 quads 是 0） */
 const planArg = argv.find((a) => a.startsWith('--plan='));
 const PLAN = planArg ? planArg.slice('--plan='.length) : 'auto';
 /** 劇本（和 data/bench/benchPlans.ts 的 BENCH_PLANS.auto 對照；頁面裡再讀一次正本比對） */
@@ -50,12 +48,12 @@ async function openPage(query) {
     const requests = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('request', (r) => requests.push(r.url()));
-    await page.goto(pinRenderer(`http://localhost:${port}/?${query}`), { waitUntil: 'domcontentloaded' });
+    await page.goto(`http://localhost:${port}/?${query}`, { waitUntil: 'domcontentloaded' });
     return { ctx, page, errors, requests };
 }
 
-async function runPlan(label, query) {
-    const { ctx, page, errors, requests } = await openPage(`${query}&mute&bench=${PLAN}&benchWarm=${WARM_S}&benchSec=${MEASURE_S}`);
+async function runPlan(label) {
+    const { ctx, page, errors, requests } = await openPage(`mute&bench=${PLAN}&benchWarm=${WARM_S}&benchSec=${MEASURE_S}`);
     const groups = BENCH_PLANS[PLAN];
     let sawProgress = false;
     const seenIndex = new Set();
@@ -85,7 +83,6 @@ async function runPlan(label, query) {
         const shown = document.querySelector('[data-bench-report]');
         return { state: b.state, report: b.report, hasCopy: !!copy, copyIsButton: copy?.tagName === 'BUTTON', hasRestart: document.querySelector('[data-bench-restart]')?.tagName === 'BUTTON', shownText: shown?.textContent ?? null };
     });
-    const r3d = /(^|&)r3d=1(&|$)/.test(query);
     const lines = final.report.split('\n');
     console.log(`[bench-check] ${label}: ${final.state.results.length} groups | ${final.state.results.map((r) => `${r.id} units ${r.units} frames ${r.stats.frames} median ${r.stats.medianFps.toFixed(1)} fps p95 ${r.stats.p95FrameMs.toFixed(1)} ms restarts ${r.restarts}`).join(' | ')}`);
     console.log(`[bench-check] ${label}: report ${lines.length} lines, first "${lines[0]}"`);
@@ -144,13 +141,6 @@ async function runPlan(label, query) {
         const stored = await page.evaluate(() => window.sessionStorage.getItem('tactical.bench.knobs'));
         if (stored) failures.push(`${label}: knobs were not cleared after the last group (${stored})`);
     }
-    if (PLAN === 'split-old') {
-        const [old] = final.state.results;
-        console.log(`[bench-check] ${label}: old pipeline tier ${old?.detail?.qualityTier} | bridge ${old?.detail?.bridge} | buffer ${JSON.stringify(old?.detail?.buffer)} | alive ${JSON.stringify(old?.detail?.alive)}`);
-        if (old?.detail?.bridge !== null || old?.detail?.buffer !== null || old?.detail?.r3dTiming !== null) failures.push(`${label}: the old pipeline should report bridge / buffer / r3d timing as null (n/a) ${JSON.stringify(old?.detail)}`);
-        if (old?.detail?.qualityTier !== 0 || !/Quality: tier 0 \| render DPR \S+ \| pinned by plan \(tier 0\)/.test(final.report)) failures.push(`${label}: tier was not pinned to 0 on the old pipeline`);
-        if (!/bridge: n\/a/.test(final.report)) failures.push(`${label}: report does not say bridge n/a`);
-    }
     if (!final.hasCopy || !final.copyIsButton) failures.push(`${label}: no copy button [data-bench-copy]`);
     if (!final.hasRestart) failures.push(`${label}: no run-again button [data-bench-restart]`);
     if (final.shownText === null || final.shownText.trim() !== final.report.trim()) failures.push(`${label}: the report shown on the page ([data-bench-report]) is not the same text as __BENCH__.report`);
@@ -165,27 +155,23 @@ async function runPlan(label, query) {
         if (!(s.frames > 10) || !(s.medianFps > 0) || !(s.p95FrameMs > 0) || !(s.low1Fps > 0) || !(s.maxFrameMs > 0)) failures.push(`${where}: empty stats ${JSON.stringify(s)}`);
         // 量到的長度要接近要求的秒數（收滿就結束，最多多一幀）
         if (!(s.seconds >= MEASURE_S && s.seconds < MEASURE_S + 1)) failures.push(`${where}: measured ${s.seconds} s, asked for ${MEASURE_S}`);
-        // 舊管線在最重回放上每隔一陣有 1 秒以上的停頓（HANDOFF 已知），量測會因此重來；split-old 只印出來不判紅
-        if (res.restarts !== 0 && PLAN !== 'split-old') failures.push(`${where}: ${res.restarts} restarts in a foreground headless run`);
-        if (r3d) {
-            if (!res.drawCalls || !(res.drawCalls.median > 0) || !res.triangles || !(res.triangles.median > 0)) failures.push(`${where}: no draw call / triangle samples under r3d`);
-            if (!res.uploads || !res.context) failures.push(`${where}: uploads / context are n/a under r3d`);
-            else if (res.context.lost !== 0) failures.push(`${where}: context lost ${res.context.lost} times`);
-        } else if (res.drawCalls !== null || res.uploads !== null || res.context !== null) failures.push(`${where}: the old pipeline has no GL probe, these should be null`);
+        if (res.restarts !== 0) failures.push(`${where}: ${res.restarts} restarts in a foreground headless run`);
+        if (!res.drawCalls || !(res.drawCalls.median > 0) || !res.triangles || !(res.triangles.median > 0)) failures.push(`${where}: no draw call / triangle samples`);
+        if (!res.uploads || !res.context) failures.push(`${where}: uploads / context are n/a`);
+        else if (res.context.lost !== 0) failures.push(`${where}: context lost ${res.context.lost} times`);
         if (!final.report.includes(g.id) || !final.report.includes(g.replay)) failures.push(`${where}: missing from the report text`);
     });
-    if (r3d ? !/WebGLRenderer/.test(final.report) : !/canvas2d/.test(final.report)) failures.push(`${label}: the report does not name the renderer`);
+    if (!/WebGLRenderer/.test(final.report)) failures.push(`${label}: the report does not name the renderer`);
     if (!DIST && !requests.some((u) => /engine\/bench\/AutoBench/.test(u))) failures.push(`${label}: AutoBench was not loaded as its own module`);
     if (errors.length) failures.push(`${label}: page errors: ${errors.slice(0, 3).join(' | ')}`);
     await ctx.close();
 }
 
 try {
-    if (DIST) await runPlan(PLAN === 'split-old' ? 'old pipeline (dist)' : 'r3d (dist)', PLAN === 'split-old' ? 'lit=0' : 'r3d=1');
-    if (!DIST && PLAN !== 'split-old' && (!only || only === 'r3d')) await runPlan('r3d', 'r3d=1');
-    if (!DIST && (PLAN === 'auto' || PLAN === 'split-old') && (!only || only === 'old')) await runPlan('old pipeline', 'lit=0');
+    if (DIST) await runPlan('r3d (dist)');
+    if (!DIST && (!only || only === 'r3d')) await runPlan('r3d');
     if (!DIST && PLAN === 'auto' && (!only || only === 'off')) {
-        const { ctx, page, errors, requests } = await openPage('r3d=1&mute');
+        const { ctx, page, errors, requests } = await openPage('mute');
         await page.waitForTimeout(4000);
         const has = await page.evaluate(() => typeof window.__BENCH__ !== 'undefined' || !!document.querySelector('[data-bench-progress], [data-bench-report]'));
         const loaded = requests.filter((u) => /engine\/bench\//.test(u));

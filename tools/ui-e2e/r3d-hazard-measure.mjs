@@ -2,11 +2,11 @@
 // ║  r3d-hazard-measure — 危害區直出的交錯量測（seams.md 包 1）        ║
 // ║  職責：同一份固定回放（預設 bench-40-ult）、手機條件（393x695、    ║
 // ║    DPR 3、觸控、CPU 降速 2 倍、ios-constraints-shim）、內顯，      ║
-// ║    把幾種設定（1＝直出開、0＝直出關即記錄畫布、old＝舊管線 lit=0） ║
+// ║    把兩種設定（1＝直出開、0＝直出關即記錄畫布）                    ║
 // ║    交錯跑 reps 輪，量：繪製呼叫中位數、FPS、每幀 capture／橋同步／ ║
 // ║    three 提交毫秒、貼圖加 renderbuffer 記帳峰值、穩態畫布上傳。    ║
 // ║  用法：先 npm run build，再包在 perf:heavy 裡：                    ║
-// ║    npm run perf:heavy -- --what=r3d-seams -- node tools/ui-e2e/r3d-hazard-measure.mjs --variants=0,1,old --reps=3 ║
+// ║    npm run perf:heavy -- --what=r3d-seams -- node tools/ui-e2e/r3d-hazard-measure.mjs --variants=0,1 --reps=3 ║
 // ║    選項：--sec=30（量測秒數）、--warm=8、--seed=2、--gpu=low|high  ║
 // ║  輸出：tools/ui-e2e/out/hazard-measure/<時間>.json 與表格。        ║
 // ║  [ARCH] 絕對 FPS 會漂（同一個 build 兩天差三成），只在同一趟內比。 ║
@@ -29,8 +29,6 @@ const PORT = 5199;
 const POLL_MS = 1000;
 const SAMPLE_MS = 250;
 const SLACK_S = 120;
-/** 舊管線的 FPS 由頁面自己收幀間隔；超過這麼久（毫秒）的間隔當成停頓（同 r3d-bench-gate） */
-const OLD_HIDDEN_GAP_MS = 1000;
 const GPU_FLAGS = ['--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--disable-frame-rate-limit', '--disable-gpu-vsync', '--disable-features=UseGammaContrastRegistrySettings'];
 
 const argv = process.argv.slice(2);
@@ -51,7 +49,7 @@ const profile = loaded && loaded.webgl2 ? loaded : null;
 const OUT = resolve(ROOT, 'tools/ui-e2e/out/hazard-measure');
 mkdirSync(OUT, { recursive: true });
 
-/** 頁面端：記帳峰值、每幀各段耗時、舊管線的幀間隔 */
+/** 頁面端：記帳峰值、每幀各段耗時 */
 function pageProbe(cfg) {
     const BENCH_KEY = 'tactical.bench';
     const STASH_KEY = 'measure.stash';
@@ -94,28 +92,6 @@ function pageProbe(cfg) {
         } catch { /* 下一次再試 */ }
     };
     setInterval(tick, cfg.sampleMs);
-    if (cfg.collectOld) {
-        const iv = [];
-        const gaps = [];
-        let last = 0;
-        let t0 = 0;
-        let started = 0;
-        const loop = (t) => {
-            if (!t0 && document.querySelector('[data-bench-progress]')) t0 = t;
-            if (t0 && t - t0 >= cfg.warmMs) {
-                if (!started) started = t;
-                if (last) { const d = t - last; if (d > cfg.hiddenGapMs) gaps.push(d); else iv.push(d); }
-                if (t - started >= cfg.measureMs) {
-                    const sum = iv.reduce((x, y) => x + y, 0);
-                    sessionStorage.setItem('measure.old', JSON.stringify({ frames: iv.length, seconds: sum / 1000 }));
-                    return;
-                }
-            }
-            last = t;
-            requestAnimationFrame(loop);
-        };
-        requestAnimationFrame(loop);
-    }
 }
 
 const server = await preview({ root: ROOT, preview: { port: PORT, strictPort: false }, logLevel: 'error' });
@@ -131,11 +107,10 @@ async function runOne(variant) {
         page.on('pageerror', (e) => rec.errors.push(String(e).slice(0, 300)));
         await page.addInitScript((cfg) => { window.__IOS_SIM_CONFIG__ = cfg; }, { profile });
         await page.addInitScript(shim);
-        await page.addInitScript(pageProbe, { seed: SEED, sampleMs: SAMPLE_MS, collectOld: variant === 'old', warmMs: WARM * 1000, measureMs: SEC * 1000, hiddenGapMs: OLD_HIDDEN_GAP_MS });
+        await page.addInitScript(pageProbe, { seed: SEED, sampleMs: SAMPLE_MS });
         const cdp = await ctx.newCDPSession(page);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE });
-        const query = variant === 'old' ? 'lit=0' : `r3d=1&${R3D_EXTRAS_OFF}&hazdirect=${variant}`;
-        await page.goto(`http://localhost:${port}/?${query}${EXTRA ? `&${EXTRA}` : ''}&bench=auto&quality=0&mute&benchWarm=${WARM}&benchSec=${SEC}`, { waitUntil: 'load', timeout: 90000 });
+        await page.goto(`http://localhost:${port}/?${R3D_EXTRAS_OFF}&hazdirect=${variant}${EXTRA ? `&${EXTRA}` : ''}&bench=auto&quality=0&mute&benchWarm=${WARM}&benchSec=${SEC}`, { waitUntil: 'load', timeout: 90000 });
         rec.gpu = await page.evaluate(() => {
             const gl = document.createElement('canvas').getContext('webgl2');
             const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
@@ -143,23 +118,14 @@ async function runOne(variant) {
         }).catch(() => '');
         const deadline = Date.now() + (WARM + SEC + SLACK_S) * 1000;
         let state = null;
-        let old = null;
         while (Date.now() < deadline) {
             await page.waitForTimeout(POLL_MS);
             try {
-                if (variant === 'old') {
-                    const raw = await page.evaluate(() => sessionStorage.getItem('measure.old'));
-                    if (raw) { old = JSON.parse(raw); break; }
-                    continue;
-                }
                 state = await page.evaluate(() => { const raw = sessionStorage.getItem('tactical.bench'); return raw ? JSON.parse(raw) : null; });
             } catch { continue; }
             if (state && state.results && state.results.length >= 1) break;
         }
-        if (variant === 'old') {
-            if (!old) rec.failed = 'old pipeline did not finish';
-            else rec.fps = old.frames / old.seconds;
-        } else if (!state || !state.results || !state.results.length) {
+        if (!state || !state.results || !state.results.length) {
             rec.failed = 'replay did not finish';
         } else {
             const b = state.results[0];

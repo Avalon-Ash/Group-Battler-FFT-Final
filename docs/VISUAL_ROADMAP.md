@@ -3,7 +3,7 @@
 > 關聯文件：`docs/VFX_PIPELINE_MAP.md`（現行管線拓樸）、`docs/DECISIONS.md`（定案決策）、[交接](HANDOFF.md)（目前進度）、[待辦](TODO.md)（排程）。
 > 核心鐵律：渲染／座標工作同一時間只開一條；修改位置／高度／排序須同 commit 更新 `RenderSpec.ts` 與檔頭；保真基準重錄須附新舊差異圖與獨立 commit。
 >
-> **目前主線（2026-11-30）**：世界改為全 3D 即時渲染（ADR 0035～0038，開案書 `docs/plans/render-arch.md`）。新渲染器在旗標 `?r3d=1` 後面，功能還沒搬齊（進度看開案書與 `docs/HANDOFF.md`）。下面各項描述的是現行 Canvas 2D 管線（含打光通道）。
+> **目前主線**：世界是全 3D 即時渲染（ADR 0037），2.5D 管線正在拔除（`docs/plans/cleanup-2026-12-23.md`）。下面各項是 Canvas 2D 時期的紀錄；其中打光（ADR 0029～0034）已經不再載入。
 
 ## 1. 歷史階段完成狀態摘要（已落地並核對 source）
 

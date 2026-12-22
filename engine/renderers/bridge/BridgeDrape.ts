@@ -22,7 +22,7 @@
 // ║  那格只畫後半、前半由 AURA op 補」在這裡都不需要）。       ║
 // ║  [ARCH] 紀錄仍是整個成員的四邊形加那一格的六角裁切；光柵化   ║
 // ║  面積的收縮在 3D 那一側（BridgeGeometry.build 的 crop），    ║
-// ║  所以這裡的紀錄位置與驗收（bridge-drape-check）不受影響。   ║
+// ║  所以這裡的紀錄位置不受影響。                              ║
 // ║  [ARCH] 只讀 GroundDrapeLayer：不改它的任何狀態，不碰      ║
 // ║  drawOnTile（舊管線照舊）。                                ║
 // ║  [ARCH] 事件光只從保有零件錨點的一份鋪設紀錄收一次。      ║

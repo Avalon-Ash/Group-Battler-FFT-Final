@@ -423,7 +423,7 @@ export interface TerrainSkinConfig {
      * 群系曝光（地形 T0 亮度預算，docs/VISUAL_ROADMAP.md §C）：整塊地塊（頂面＋側面）在烘焙最後乘上這個增益，
      * 側面與頂面的明暗比例不變。目標是讓每張地圖頂面中心平均亮度（Rec.709 luma，0～255）落在 lumaBudget 內：
      * 太亮（ICE、DESERT）時 lighter 疊加的特效會飽和成白；太暗（VOID）時畫面只剩網格線在撐。
-     * 量測與驗收：node tools/ui-e2e/terrain-contrast.mjs（acceptance 會檢查 lumaBudget）。未列的群系為 1。
+     * 未列的群系為 1。
      */
     exposure: Readonly<Record<string, number>>;
     lumaBudget: { readonly min: number; readonly max: number };

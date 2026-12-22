@@ -26,7 +26,6 @@ import {
     prepareManualBattle,
     measureScenarioFrames,
 } from './lib/perf-common.mjs';
-import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(here, 'out');
@@ -77,7 +76,7 @@ async function runSession({ unthrottled = true } = {}) {
         });
         const page = await ctx.newPage();
 
-        await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+        await page.goto(baseUrl, { waitUntil: 'networkidle' });
         await page.waitForTimeout(1500);
 
         const envInfo = await getEnvInfo(page, unthrottled);
@@ -98,11 +97,11 @@ async function runSession({ unthrottled = true } = {}) {
 
                 if (scenario === 'showcase') {
                     // Navigate fresh to showcase mode
-                    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+                    await page.goto(baseUrl, { waitUntil: 'networkidle' });
                     await page.waitForTimeout(1500);
                 } else if (scenario === 'manual_battle') {
                     // Fresh manual battle with ongoing units
-                    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+                    await page.goto(baseUrl, { waitUntil: 'networkidle' });
                     await page.waitForTimeout(800);
                     await prepareManualBattle(page, { boostHp: true });
                 } else {

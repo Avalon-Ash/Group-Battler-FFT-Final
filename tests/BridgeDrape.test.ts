@@ -1,5 +1,5 @@
 // 畫家橋的貼地鋪設（engine/renderers/bridge/BridgeDrape，ADR 0039）：一格頂面的六角裁切。
-// 逐成員逐格的紀錄要瀏覽器的 2D 畫布，由 npm run r3d:capture-check 的鋪設段實跑驗。
+// 逐成員逐格的紀錄要瀏覽器的 2D 畫布，由 npm run r3d:fidelity 的混戰那張實跑驗。
 import { describe, it, expect } from 'vitest';
 import { BRIDGE_PLANE_FLOATS } from '../engine/renderers/bridge/BridgeFrame';
 import { DRAPE_HEX_PLANES, writeDrapeHexClip } from '../engine/renderers/bridge/BridgeDrape';

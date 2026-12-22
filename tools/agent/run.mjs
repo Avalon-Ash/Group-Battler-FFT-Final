@@ -7,7 +7,7 @@
  *
  * 執行（前景）：
  *   node tools/agent/run.mjs <名稱> <逾時秒數> -- <指令…>
- *   例：node tools/agent/run.mjs fidelity 600 -- npm run perf:fidelity
+ *   例：node tools/agent/run.mjs fidelity 600 -- npm run r3d:fidelity
  * 產出（tools/ui-e2e/out/agent-logs/）：
  *   <名稱>.log          指令完整輸出；最後一行是 EXIT=<代碼>（逾時為 EXIT=TIMEOUT）
  *   <名稱>.status.json  { state: running|done|timeout, exit, pid, startedAt, lastOutputAt, seconds }

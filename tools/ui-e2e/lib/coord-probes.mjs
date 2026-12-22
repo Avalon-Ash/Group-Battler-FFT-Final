@@ -8,7 +8,7 @@
  *                input (op.y, op.sortBias, op.sortKey, op.z ...). It feeds
  *                  - the SINK check (unit feet vs the top of the tile under them) and
  *                  - the FLICKER check (pairs of overlapping ops whose relative order oscillates).
- * Sorting then dispatching in index order is exactly what RenderPipeline.drawWorld does, so the sorted list IS the draw order.
+ * The 3D renderer and the painter bridge both read this sorted list (RenderPipeline.worldOps).
  */
 import { createServer } from 'vite';
 import { dirname, join } from 'node:path';
@@ -22,7 +22,7 @@ export async function startServer(port) {
     return { server, port: server.config.server.port };
 }
 
-/** Seeded, steppable harness (same idea as br-soak.mjs / render-fidelity.mjs): rAF only advances through __stepFrames. */
+/** Seeded, steppable harness (same idea as br-soak.mjs): rAF only advances through __stepFrames. */
 export function seededHarnessInit() {
     let seed = 1337;
     function mulberry32() {
@@ -58,7 +58,7 @@ export function seededHarnessInit() {
 
 /* ------------------------------------------------------------------ FLOAT */
 
-/** Page-side: set up a small board on `biome`, hook dispatch, collect per-frame tile/unit draw Y. Returns setup info. */
+/** Page-side: set up a small board on `biome`, hook the op sort, collect per-frame tile/unit draw Y. Returns setup info. */
 export async function floatSetup(page, biome) {
     return page.evaluate(async ({ biome }) => {
         const e = window.__TACTICAL_ENGINE__;
@@ -74,18 +74,17 @@ export async function floatSetup(page, biome) {
         for (let i = 0; i < 3 && i < valid.length; i++) {
             e.bus.emit('UI_COMMAND', { type: 'PLACE_AGENT', team: i % 2 ? Team.RED : Team.BLUE, q: valid[i * 3].q, r: valid[i * 3].r, hp: 800, role: roles[i] });
         }
-        const { RenderDispatcher } = await import('/engine/renderers/RenderDispatcher.ts');
-        const { RenderOpType } = await import('/engine/renderers/RenderList.ts');
+        const { RenderList, RenderOpType } = await import('/engine/renderers/RenderList.ts');
         const rec = (window.__ALIGN__ = { frames: [], cur: null });
-        const orig = RenderDispatcher.dispatch;
-        RenderDispatcher.dispatch = function (c, op, ...rest) {
-            if (!rec.cur) rec.cur = { tiles: {}, units: [] };
-            if (op.type === RenderOpType.TERRAIN) rec.cur.tiles[`${op.tq},${op.tr}`] = Math.round(op.ty);
-            if (op.type === RenderOpType.UNIT && op.agent) {
-                const a = op.agent;
-                rec.cur.units.push({ id: a.id, key: `${a.q},${a.r}`, y: Math.round(op.ty), h: op.th });
+        const orig = RenderList.prototype.sort;
+        RenderList.prototype.sort = function () {
+            orig.call(this);
+            const cur = (rec.cur = { tiles: {}, units: [] });
+            for (let i = 0; i < this.count; i++) {
+                const op = this.ops[i];
+                if (op.type === RenderOpType.TERRAIN) cur.tiles[`${op.tq},${op.tr}`] = op.ty;
+                else if (op.type === RenderOpType.UNIT && op.agent) cur.units.push({ id: op.agent.id, key: `${op.agent.q},${op.agent.r}`, y: op.ty, h: op.th });
             }
-            return orig.call(this, c, op, ...rest);
         };
         // edit mode does not advance battleTime (the bob clock); drive it here so units stay put while tiles bob
         const tick = () => {
@@ -116,7 +115,7 @@ export function floatAnalyze(biome, frames) {
             const tY = f.tiles[u.key];
             if (tY === undefined) continue;
             (perUnit[u.id] ||= { gaps: new Set(), tileYs: new Set() });
-            perUnit[u.id].gaps.add(tY - u.y);
+            perUnit[u.id].gaps.add(+(tY - u.y).toFixed(3));
             perUnit[u.id].tileYs.add(tY);
         }
     }

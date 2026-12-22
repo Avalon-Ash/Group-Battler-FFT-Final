@@ -1,5 +1,5 @@
 /**
- * 新渲染器（?r3d=1，ADR 0037）的地形截圖：五個地形各一張、轉場中、崩塌中，外加兩個實跑檢查。
+ * 新渲染器（ADR 0037）的地形截圖：五個地形各一張、轉場中、崩塌中，外加兩個實跑檢查。
  *
  * 每個地形：固定種子重抽同尺寸的地圖、清空單位、鏡頭對到整個戰場，拍「合成畫面」與「只有 GL 畫布」各一張；
  * 在 GL 那張上取每格頂面中心的小塊量亮度（Rec.709，0～255；只取看得到整個頂面的格）。
@@ -220,7 +220,7 @@ page.on('response', (r) => { if (r.status() >= 400) badResponses.push(`${r.statu
 
 /** 載入新渲染器、等資源、按開始（地塊趟、障礙物趟、頂面色趟共用；query 是 R3D_EXTRAS_OFF 之後的旗標） */
 async function loadR3d(query) {
-    await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&tonecurve=0&mute&quality=0${query}${extraQuery}`, { waitUntil: 'networkidle' });
+    await page.goto(`http://localhost:${port}/?${R3D_EXTRAS_OFF}&tonecurve=0&mute&quality=0${query}${extraQuery}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
     await page.getByText(START_TEXT).click();

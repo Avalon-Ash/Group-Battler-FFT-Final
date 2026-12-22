@@ -26,7 +26,7 @@
 // ║  [ARCH] 記不下來的一律計數、不畫：上面以外的繪製（漸層或     ║
 // ║        圖樣填色、曲線路徑、文字、clearRect…）、曲線或凹的裁切、║
 // ║        alpha 規則不是「相加封頂／a + d(1 − a)／d(1 − a)」的  ║
-// ║        混合、濾鏡與陰影。量測與 vfx-strip 把它們當失敗。     ║
+// ║        混合、濾鏡與陰影。runtime-smoke 把它們當失敗。       ║
 // ║  [ARCH] 對 alpha 來說：lighter＝相加封頂；source-over 與所有 ║
 // ║        blend mode（screen、multiply…）＝a + d(1 − a)；       ║
 // ║        destination-out＝d(1 − a)（W3C Compositing §9）。     ║
@@ -167,7 +167,7 @@ function solidSource(): HTMLCanvasElement {
     return solid;
 }
 
-/** 記不下來的計數（累計；量測工具與 vfx-strip 讀） */
+/** 記不下來的計數（累計；量測工具讀） */
 export interface MaskRecorderStats {
     blits: number;
     /** 不是 drawImage 的繪製（fill、stroke、fillRect、fillText、clearRect、putImageData…） */

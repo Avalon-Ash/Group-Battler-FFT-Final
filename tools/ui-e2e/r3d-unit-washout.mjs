@@ -1,5 +1,5 @@
 /**
- * 新渲染器（?r3d=1）單位不被事件光洗白的檢查（npm run r3d:unit-washout）。
+ * 新渲染器單位不被事件光洗白的檢查（npm run r3d:unit-washout）。
  *
  * 起因（2026-12-09 使用者回報「單位周圍發光過曝」）：事件光（R3D_EVENT_LIGHT）強度到 INTENSITY_MAX，
  * 光源離單位頭頂約一個場景單位，平方反比讓單位直接光衝到平常的幾十倍，整隻洗成白的。
@@ -94,7 +94,7 @@ try {
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e)));
-        await page.goto(`http://127.0.0.1:${port}/?r3d=1&${R3D_EXTRAS_OFF}&replay=deliver-${scene.toLowerCase()}.json&mute`);
+        await page.goto(`http://127.0.0.1:${port}/?${R3D_EXTRAS_OFF}&replay=deliver-${scene.toLowerCase()}.json&mute`);
         await page.waitForFunction(() => !!window.__TACTICAL_ENGINE__?.commands?.replay && typeof window.__R3D__?.setUnitLightCap === 'function', null, { timeout: READY_MS });
         const state = await page.evaluate(async ({ tick, ZOOM, RUN_FRAMES_MAX, SETTLE_FRAMES }) => {
             const e = window.__TACTICAL_ENGINE__;

@@ -28,7 +28,6 @@ import {
     assertAgents,
 } from './lib/perf-common.mjs';
 import { startVfxStorm, stopVfxStorm } from './lib/vfx-storm.mjs';
-import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(here, 'out');
@@ -109,7 +108,7 @@ const server = await createServer({
     logLevel: 'error',
 });
 await server.listen();
-// PERF_QUERY：附加的網址參數（例：PERF_QUERY=lit=1 量打光通道，ADR 0029），寫進輸出的 env.query
+// PERF_QUERY：附加的網址參數（例：PERF_QUERY=light=0 量一般光），寫進輸出的 env.query
 const EXTRA_QUERY = process.env.PERF_QUERY ? `&${process.env.PERF_QUERY}` : '';
 const baseUrl = `${server.resolvedUrls.local[0]}?quality=0&mute${EXTRA_QUERY}`;
 
@@ -130,7 +129,7 @@ const ctx = await browser.newContext({
 });
 const page = await ctx.newPage();
 
-await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+await page.goto(baseUrl, { waitUntil: 'networkidle' });
 await page.waitForTimeout(1500);
 
 const envInfo = await getEnvInfo(page, false);
@@ -221,13 +220,13 @@ async function runScenarioMeasurement(scenario, round) {
     console.log(`\n>>> [Round ${round}/${ROUNDS}] Measuring [${scenario}] for ${DURATION_SECONDS}s ...`);
 
     if (scenario === 'replay_magma20') {
-        await page.goto(pinRenderer(`${baseUrl}&replay=${REPLAY_BENCH_FILE}`), { waitUntil: 'networkidle' });
+        await page.goto(`${baseUrl}&replay=${REPLAY_BENCH_FILE}`, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => window.__TACTICAL_ENGINE__?.commands?.replay?.active === true, null, { timeout: 15000 });
         await assertAgents(page, 2);
         // 這份基準檔沒有 rules 欄、build 也舊：回放規則提示（backdrop-filter 的卡片）會一直蓋在畫布上，量測前先關掉
         await page.locator('[data-testid="replay-notice"] button').click({ timeout: 3000 }).catch(() => {});
     } else if (scenario === 'showcase') {
-        await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+        await page.goto(baseUrl, { waitUntil: 'networkidle' });
         await page.waitForTimeout(1000);
         await page.evaluate(() => {
             window.__TACTICAL_ENGINE__?.bus?.emit('UI_COMMAND', { type: 'SET_SHOWCASE_MODE', enabled: true });
@@ -235,7 +234,7 @@ async function runScenarioMeasurement(scenario, round) {
         await page.waitForTimeout(1000);
     } else {
         // Prepare battle with boosted HP
-        await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+        await page.goto(baseUrl, { waitUntil: 'networkidle' });
         await page.waitForTimeout(1000);
         await prepareManualBattle(page, { boostHp: true });
         await assertAgents(page, 2);

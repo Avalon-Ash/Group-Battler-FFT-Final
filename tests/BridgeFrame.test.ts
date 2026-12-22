@@ -1,5 +1,5 @@
 // 畫家橋的紀錄格式（engine/renderers/bridge/BridgeFrame，ADR 0039）：容器、裁切表、混合對應、每一段的預設平面，
-// 以及 drawPart 的平面標記。記錄端（BridgeCapture）要瀏覽器的 2D 畫布，由 npm run r3d:capture-check 實跑驗。
+// 以及 drawPart 的平面標記。記錄端（BridgeCapture）要瀏覽器的 2D 畫布，由 npm run r3d:fidelity 的混戰那張實跑驗。
 import { describe, it, expect } from 'vitest';
 import {
     BRIDGE_PLANE_FLOATS, BRIDGE_SEGMENT_PLANE, BridgeBlend, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, bridgeBlendOf,

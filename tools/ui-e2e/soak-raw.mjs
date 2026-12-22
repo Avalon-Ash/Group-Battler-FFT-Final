@@ -1,7 +1,7 @@
 // 不經 Playwright 的長跑（npm run perf:soak-raw；docs/plans/soak-hang.md §4）：不經 Playwright、一般設定檔、展示模式 1×，跑到 20～30 分鐘，看 renderer 行程記憶體持平、被回收還是當掉。
 // 中間讓一次 HEAVY：前景開一個空白分頁，遊戲分頁進背景（等於使用者切走分頁）；讀兩次 battleTime 確認模擬真的停了才放 HEAVY；
 // 停不下來就不放（照樣占著、記下來）。讓的期間照樣量記憶體（看進背景時會不會被回收）。
-// 用法：node tools/ui-e2e/soak-raw.mjs <HEAVY 檔> [每段分鐘=11] [讓出秒數=130] [lit=1] [HEAVY 那行的開頭=soak]
+// 用法：node tools/ui-e2e/soak-raw.mjs <HEAVY 檔> [每段分鐘=11] [讓出秒數=130] [HEAVY 那行的開頭=soak]
 // 每 SAMPLE_S 秒印一列 browser／renderer／GPU 行程私有記憶體；結尾印場數（MatchFlowSystem.rosterRound）與 UNMASKED_RENDERER_WEBGL。
 import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync, rmSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -13,8 +13,7 @@ import { procMemory } from './lib/lifecycle-probe.mjs';
 const HEAVY = process.argv[2];
 const SEG_MIN = Number(process.argv[3] || 11);
 const YIELD_S = Number(process.argv[4] || 130);
-const LIT = process.argv[5] || '1';
-const WHO = process.argv[6] || 'soak';
+const WHO = process.argv[5] || 'soak';
 const SAMPLE_S = 30;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const line = `${WHO} soak-raw pid${process.pid} ${new Date().toISOString()}`;
@@ -40,7 +39,7 @@ const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C
 const PORT = 9334;
 const server = await createServer({ server: { port: 3239, strictPort: false, host: '127.0.0.1', watch: { ignored: ['**/out/soak/profiles/**'] } }, logLevel: 'error' });
 await server.listen();
-const url = `${server.resolvedUrls.local[0]}?mute&lit=${LIT}`;
+const url = `${server.resolvedUrls.local[0]}?mute`;
 const profRoot = join(dirname(fileURLToPath(import.meta.url)), 'out', 'soak', 'profiles');
 mkdirSync(profRoot, { recursive: true });
 const profile = mkdtempSync(join(profRoot, 'long-'));

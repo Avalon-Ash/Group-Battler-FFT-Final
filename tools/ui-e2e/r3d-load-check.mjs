@@ -7,18 +7,16 @@
 //   C 一個模型永遠不回：到 GATE_TIMEOUT_MS 左右逾時開門。
 //   D 量測頁（?bench=auto）：開機不開展示局（window.__BOOT_SHOWCASE__ 不是 true），直接進回放。
 //   G 最重回放 CHURN_MS：沒有 0×0 的畫布上傳警告、零件淘汰數 ≤ 烘焙數 × CHURN_MAX_RATIO。
-//   E 新渲染器不抓舊管線的單位精靈圖集（UNIT_ATLAS_PATH 底下的圖；L3）：開門後展示局跑 BATTLE_MS 都是 0 次；
-//     同樣條件的舊管線至少 1 次（證明篩選真的抓得到）。
 //   F 換場先放後載（L3）：開門後強制換一個地形，SCENE_SETTLE_MS 後帳本的歷史峰值不得超過
 //     「換場前的歷史峰值」與「換場後常駐＋一件模型的暫存」兩者的較大值。
 // 探針：window.__R3D__.load()（WorldGateReport，engine/render3d/loading/WorldGate.ts）。
 import { launchBrowser } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
-import { pinRenderer, R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
+import { R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
 /** 和 runtime-smoke 的觸控頁同一組條件（橫向、DPR 3、觸控：isMemoryConstrainedDevice 成立） */
 const TOUCH_CONTEXT = { viewport: { width: 901, height: 633 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true };
-const QUERY = `?r3d=1&${R3D_EXTRAS_OFF}&mute&quality=0`;
+const QUERY = `?${R3D_EXTRAS_OFF}&mute&quality=0`;
 /** 等開門的上限：閘門自己的逾時再多給一段（頁面載入、three 延後載入） */
 const OPEN_WAIT_EXTRA_MS = 25000;
 /** 開打後觀察多久（毫秒）：涵蓋開局出生淡入、第一批技能與衝刺 */
@@ -33,8 +31,6 @@ const BENCH_SETTLE_MS = 3000;
 /** 最重回放看多久；淘汰數最多佔烘焙數的比例（12-02 壞掉時 0.88，修好後 0） */
 const CHURN_MS = 30000;
 const CHURN_MAX_RATIO = 0.1;
-/** 舊管線的單位精靈圖集放在哪（engine/renderers/units/SpriteAtlasStore 的 assets/units/<檔>） */
-const UNIT_ATLAS_PATH = '/assets/units/';
 /** 換場後等多久再看帳本（毫秒）：轉場動畫與新地形的第一批繪製 */
 const SCENE_SETTLE_MS = 4000;
 
@@ -54,7 +50,7 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
         errors.push(t);
     });
     if (route) await page.route(`**/${VICTIM}`, route);
-    await page.goto(pinRenderer(`http://localhost:${port}/${query}`), { waitUntil: 'domcontentloaded' });
+    await page.goto(`http://localhost:${port}/${query}`, { waitUntil: 'domcontentloaded' });
     const consts = await page.evaluate(async () => {
         const m = await import('/constants/render3d.ts');
         return { gateTimeout: m.R3D_LOAD.GATE_TIMEOUT_MS, transient: m.R3D_LOAD.UNIT_MODEL_TRANSIENT_BYTES };
@@ -77,10 +73,12 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
         if (report.battleTimeAtOpen !== 0) failures.push(`A: battle clock ran before the gate opened (${report.battleTimeAtOpen})`);
         const overshoot = report.ledgerPeakAtOpen - report.ledgerResidentAtOpen;
         if (overshoot > consts.transient) failures.push(`A: loading peak − resident ${overshoot} B > one asset's transient ${consts.transient} B`);
+        // 展示局可能在 BATTLE_MS 內就打完、換下一局（戰鬥時間歸零），所以看有沒有走過，不看最後的值
+        const moved = await page.waitForFunction(() => window.__TACTICAL_ENGINE__?.battleTime > 1, null, { timeout: BATTLE_MS }).then(() => true, () => false);
         await page.waitForTimeout(BATTLE_MS);
-        const after = await page.evaluate(() => ({ r: window.__R3D__.load(), late: window.__R3D__.lateProgramNames(), t: window.__TACTICAL_ENGINE__?.battleTime ?? -1 }));
-        console.log(`[load-check] A after ${BATTLE_MS} ms: battleTime ${after.t.toFixed(1)} ${JSON.stringify(after.r)}`);
-        if (!(after.t > 0)) failures.push(`A: the showcase battle did not advance after the gate opened (battleTime ${after.t})`);
+        const after = await page.evaluate(() => ({ r: window.__R3D__.load(), late: window.__R3D__.lateProgramNames() }));
+        console.log(`[load-check] A after ${BATTLE_MS} ms: battle moved ${moved} ${JSON.stringify(after.r)}`);
+        if (!moved) failures.push('A: the showcase battle did not advance after the gate opened');
         if (after.r.programsNow !== after.r.programsAtOpen) failures.push(`A: ${after.r.programsNow - after.r.programsAtOpen} shader program(s) compiled after the gate opened (warm-up missed them): ${after.late.join(', ')}`);
         if (after.r.requiredUploadsAfterOpen !== 0) failures.push(`A: ${after.r.requiredUploadsAfterOpen} required-asset upload(s) after the gate opened`);
     }
@@ -110,26 +108,6 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
     await ctx.close();
 }
 
-// E 新渲染器不抓單位精靈圖集（舊管線對照）
-{
-    const countAtlas = async (query) => {
-        const ctx = await browser.newContext(TOUCH_CONTEXT);
-        const page = await ctx.newPage();
-        let n = 0;
-        page.on('request', (r) => { if (new URL(r.url()).pathname.includes(UNIT_ATLAS_PATH)) n++; });
-        await page.goto(pinRenderer(`http://localhost:${port}/${query}`), { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => window.__ASSETS_READY__ === true || window.__R3D__?.load?.()?.state === 'open', null, { timeout: 60000, polling: 100 }).catch(() => {});
-        await page.waitForTimeout(BATTLE_MS);
-        await ctx.close();
-        return n;
-    };
-    const r3d = await countAtlas(QUERY);
-    const old = await countAtlas('?mute&quality=0&lit=0');
-    console.log(`[load-check] E: unit sprite atlas requests r3d ${r3d}, old pipeline ${old}`);
-    if (old < 1) failures.push(`E: the old pipeline made no ${UNIT_ATLAS_PATH} requests (the filter would prove nothing)`);
-    if (r3d !== 0) failures.push(`E: the new renderer fetched ${r3d} old unit sprite atlas file(s) it never draws`);
-}
-
 // F 換場先放後載
 {
     const { ctx, page, consts, report } = await openPage('F scene change');
@@ -153,7 +131,7 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
 
 // D 量測頁不先開展示局
 {
-    const { ctx, page, report } = await openPage('D bench', { query: '?r3d=1&mute&bench=auto' });
+    const { ctx, page, report } = await openPage('D bench', { query: '?mute&bench=auto' });
     if (report) {
         await page.waitForTimeout(BENCH_SETTLE_MS);
         const boot = await page.evaluate(() => ({ showcase: window.__BOOT_SHOWCASE__ === true, replay: Boolean(window.__TACTICAL_ENGINE__?.commands?.replay) }));
@@ -170,7 +148,7 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
     const page = await ctx.newPage();
     let emptyUploads = 0;
     page.on('console', (m) => { if (/no canvas|dimensions are not positive/.test(m.text())) emptyUploads++; });
-    await page.goto(`http://localhost:${port}/?r3d=1&mute&bench=soak&benchSec=24`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`http://localhost:${port}/?mute&bench=soak&benchSec=24`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(CHURN_MS);
     const s = await page.evaluate(async () => {
         const { vfxPartStore } = await import('/engine/renderers/vfxparts/VFXPartStore.ts');

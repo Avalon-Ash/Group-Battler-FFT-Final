@@ -1,5 +1,5 @@
 /**
- * 新渲染器（?r3d=1）的場景緩衝沒有 NaN／Inf 的檢查（npm run r3d:nan-check）。
+ * 新渲染器的場景緩衝沒有 NaN／Inf 的檢查（npm run r3d:nan-check）。
  *
  * 起因（2026-12-19 使用者回報「沙漠會閃黑」）：岩柱模型的退化三角形讓一個像素的法線變成 NaN，泛光的降採樣把它擴成整塊純黑。
  *
@@ -28,7 +28,7 @@ try {
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e)));
-        await page.goto(`http://127.0.0.1:${port}/?r3d=1&replay=deliver-${biome}.json&mute`);
+        await page.goto(`http://127.0.0.1:${port}/?replay=deliver-${biome}.json&mute`);
         await page.waitForFunction(() => !!window.__TACTICAL_ENGINE__?.commands?.replay && window.__R3D__?.frames > 5, null, { timeout: READY_MS });
         const r = await page.evaluate(async ({ FRAMES }) => {
             // 和引擎同一份後製套件：從轉譯後的 Backend.ts 取網址（vite 帶雜湊）

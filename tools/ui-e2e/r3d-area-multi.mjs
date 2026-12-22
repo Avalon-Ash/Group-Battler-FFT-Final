@@ -66,7 +66,7 @@ page.on('pageerror', (e) => pageErrors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) pageErrors.push(m.text()); });
 await attachIosSim(page, iosEnv);
 
-await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&quality=0&mute`, { waitUntil: 'networkidle' });
+await page.goto(`http://localhost:${port}/?${R3D_EXTRAS_OFF}&quality=0&mute`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 30000 });
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 30000 }).catch(() => {});
 const gpuString = await page.evaluate(() => {

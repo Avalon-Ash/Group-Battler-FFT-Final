@@ -3,7 +3,7 @@
 // ║  職責：集中定義 iPhone 14 Pro 視窗／DPR／觸控設定、GPU 旗標、     ║
 // ║        ios-constraints-shim 與 ios-profile.json 載入。           ║
 // ║  上游：tools/ui-e2e/r3d-area-multi.mjs、                         ║
-// ║        tools/ui-e2e/r3d-phone-board.mjs。                        ║
+// ║        tools/ui-e2e/r3d-fxtone-check.mjs。                       ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
 import { existsSync, readFileSync } from 'node:fs';

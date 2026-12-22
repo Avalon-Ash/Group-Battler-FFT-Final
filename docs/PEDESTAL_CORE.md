@@ -30,7 +30,7 @@
 ## 4. 舊債處理
 | 項目 | 處理 | 證據 |
 | :-- | :-- | :-- |
-| 懸浮職業圖示看板（`generateRoleIcon`、`UnitAssets.icon`、`UnitShadowPainter` 內的圖示＋橢圓陰影＋`shadowBlur`） | 刪除，字形改刻在棋座頂面 | 只有 `UnitShadowPainter`／`faction-shot.mjs` 使用；後者已改畫核心 |
+| 懸浮職業圖示看板（`generateRoleIcon`、`UnitAssets.icon`、`UnitShadowPainter` 內的圖示＋橢圓陰影＋`shadowBlur`） | 刪除，字形改刻在棋座頂面 | 只有 `UnitShadowPainter` 使用 |
 | `SpriteManager.getUnitLayers`／`UnitLayers` | 刪除 | `git grep` 零外部引用（原檔註解即寫「已無外部使用端」） |
 | `appearance` 的 `coreGlowColor`／`coreGlowMidColor`／`coreGlowFadeColor`／`coreShadowColor` | 刪除 | `git grep` 只剩定義與兩個資料檔，沒有任何讀取者 |
 | `centerCoreColor` | **保留** | `factionSkin.ts` 的 `pedestal.topEdge` 仍在讀 |
@@ -39,5 +39,4 @@
 ## 5. 驗證
 - `tests/CoreAnchor.test.ts`：站立單位發射點＝受擊點＝投影中心；飛行含 `physics.z`；位移、地形高度過渡；投射物起點／終點。
 - `tests/CoreProjection.test.ts`：投影高度與圖集頭頂高度的誤差（平均 2 px 內；法師帽 +7、輔助 −6 是職業本身的差異）、血條錨點在頭頂上方固定間距。
-- `node tools/ui-e2e/pedestal-core-shot.mjs`：地面／飛行遠程基礎技的投射物離開核心、放置預覽；`node tools/ui-e2e/faction-shot.mjs --tag=<name>`：棋座＋核心總表。輸出在 `tools/ui-e2e/out/`（gitignored）。
-- `battle_frozen` 基準因核心出現而重錄（獨立 commit），5 個地形基準 0 差異。
+- `npm run r3d:fidelity`：混戰那張有棋座與核心。

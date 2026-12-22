@@ -6,14 +6,12 @@
 //   play-ui      PLAY 模式（選主角→開打），每場打完按結算畫面的「再來一場」（play-next-btn，產品 UI 的路）。
 //   play-direct  PLAY 模式，主角陣亡或分出勝負就直接呼叫 engine.matchFlow.nextPlayMatch()（舊探針 input-latency3 的路，
 //                戰鬥中途就換場；產品 UI 只有結算畫面那顆鈕會呼叫它）。
-// 其他參數：--lit=1|0（打光開關，網址 ?lit=）、--matches=60、--minutes=9（到了就停，HEAVY 一次不超過 10 分鐘）、
+// 其他參數：--matches=60、--minutes=9（到了就停，HEAVY 一次不超過 10 分鐘）、
 //   --scale=5（時間倍率，上限是 UI_SETTINGS.TIME_SCALE.max；1＝真實速度）、--query=<額外網址參數>、--out=<檔名>、
 //   --heavy=<HEAVY 檔路徑>（開跑前占、跑完放；沒有分段：同一頁不能暫停又不重載，CDP 的 Page.setWebLifecycleState frozen
 //   在無頭下頁面照跑，2026-11-28 量過，見 soak-hang.md）、
 //   --inject-leak（工具自我驗證：每開一場在頁面裡多留一張 INJECT_SIDE² 畫布，偵測器應該紅；不是產品的問題）、
-//   --bare（對照：不掛 init script、不聽 console、不開 Performance，每場只量瀏覽器各行程的記憶體；分辨「探針自己累積」）、
-//   --no-reuse-atlas-blob（預設是開著的：同一張單位圖集第二次起 Response.blob() 回第一次的 Blob，所以 Playwright 下 browser 行程不再每場多一份；
-//   開著時 browserMB 的 GROWTH 不再看圖集 fetch 那條路，要看它就加這個旗標；來由與數字在 docs/plans/canvas-workset.md §5）。
+//   --bare（對照：不掛 init script、不聽 console、不開 Performance，每場只量瀏覽器各行程的記憶體；分辨「探針自己累積」）。
 // 每場都量瀏覽器各行程的私有記憶體（browser、renderer、GPU，Windows PowerShell）；跑完再量三次：原樣、模擬記憶體壓力＋GC 後、
 // 關掉分頁後（分辨可回收的快取、頁面擁有的、瀏覽器自己的）。
 //
@@ -30,7 +28,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, getEnvInfo, assertMainGpu } from './lib/perf-common.mjs';
 import { installTrackers, takeFrames, collectSnapshot, frameStats, procMemory, median } from './lib/lifecycle-probe.mjs';
-import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -43,7 +40,6 @@ const arg = (name, def) => {
 const flag = (name) => process.argv.includes(`--${name}`);
 
 const MODE = arg('mode', 'showcase');
-const LIT = arg('lit', '1');
 const MATCHES = Number(arg('matches', 60));
 const MINUTES = Number(arg('minutes', 9));
 const SCALE = Number(arg('scale', 5));
@@ -51,17 +47,11 @@ const EXTRA_QUERY = arg('query', '');
 const HEAVY_FILE = arg('heavy', '');
 /** 寫進 HEAVY 那一行的開頭（PROTOCOL 的格式是 <線> <在跑什麼> <時間>） */
 const HEAVY_WHO = arg('heavy-who', 'soak');
-/** 預設開（canvas-workset.md §6）：Playwright 掛著 CDP 時，圖集 fetch 的本體被探針的連線留住，browser 行程每場約多 1 MB（8.5 分鐘 72 → 644 MB）；
- *  沒有 Playwright 的同一頁，browser 行程 66～82 MB 不長。開了這個 browser 行程不再長（72 → 72 MB），renderer 與 GPU 的數字不受影響。
- *  要量「圖集每次重新 fetch」本身的成本才用 --no-reuse-atlas-blob。 */
-const REUSE_ATLAS_BLOB = !flag('no-reuse-atlas-blob');
-/** 單位圖集的網址（SpriteAtlasStore 從這裡 fetch；劑量計數與圖集 blob 重用只看這些） */
-const ATLAS_URL_RE_SRC = '/assets/units/[^?]*[.]webp';
 /** 物件圖普查每幾場做一次（一次約 0.3 秒；每場都做，展示 60 場塞不進 10 分鐘） */
 const WALK_EVERY = 5;
 const INJECT_LEAK = flag('inject-leak');
 const BARE = flag('bare');
-const OUT = join(outDir, arg('out', `soak_${MODE}_lit${LIT}${BARE ? '_bare' : ''}.json`));
+const OUT = join(outDir, arg('out', `soak_${MODE}${BARE ? '_bare' : ''}.json`));
 if (!['showcase', 'play-ui', 'play-direct'].includes(MODE)) throw new Error(`unknown --mode=${MODE}`);
 
 const VIEWPORT = { width: 1600, height: 900 };
@@ -107,8 +97,6 @@ const GROWTH_KEYS = {
     audioNodes: 50,
     commandLog: 50,
     engineLogs: 500,
-    atlasEntries: 10,
-    atlasMPx: 4,
 };
 /** 自我驗證每場漏的畫布邊長（2048² ≈ 4.2 MPx，60 場約 1 GB，是會把分頁撐爆的量級） */
 const INJECT_SIDE = 2048;
@@ -116,33 +104,9 @@ const EXIT = { OK: 0, GROWTH: 1, HANG: 2, STALL: 3, SLOW: 4, NO_UNITS: 5, ERROR:
 
 // ---------------- page-side ----------------
 /** init script：GL 物件、getContext、OffscreenCanvas、ImageBitmap 的建立與刪除（不改原始碼） */
-function installSoakTrackers({ injectSide, reuseAtlasBlob, atlasUrlSrc }) {
-    const S = { glLive: {}, glCreated: {}, contexts: {}, glCanvasRefs: [], offscreenRefs: [], bitmapRefs: [], bitmapsCreated: 0, leak: [], injectSide, atlasFetches: 0, atlasFetchBytes: 0, atlasBlobReused: 0 };
+function installSoakTrackers({ injectSide }) {
+    const S = { glLive: {}, glCreated: {}, contexts: {}, glCanvasRefs: [], offscreenRefs: [], bitmapRefs: [], bitmapsCreated: 0, leak: [], injectSide };
     window.__SOAK = S;
-    // 劑量：單位圖集被 fetch 了幾次、幾個位元組（content-length）
-    const atlasRe = new RegExp(atlasUrlSrc);
-    const origFetch = window.fetch.bind(window);
-    window.fetch = async (input, init) => {
-        const res = await origFetch(input, init);
-        const u = typeof input === 'string' ? input : input.url;
-        if (atlasRe.test(u)) { S.atlasFetches++; S.atlasFetchBytes += Number(res.headers.get('content-length') || 0); }
-        return res;
-    };
-    // 「拿掉它」的對照（預設開，--no-reuse-atlas-blob 關）：同一張圖集第二次起，Response.blob() 回第一次的 Blob、不再讀新的本體
-    // （模擬提案「每張圖集只留一份編碼資料」；只在探針裡，不改產品）
-    if (reuseAtlasBlob) {
-        const kept = new Map();
-        const origBlob = Response.prototype.blob;
-        Response.prototype.blob = async function () {
-            const key = this.url.split('?')[0];
-            if (!atlasRe.test(key)) return origBlob.call(this);
-            const hit = kept.get(key);
-            if (hit) { S.atlasBlobReused++; this.body?.cancel().catch(() => {}); return hit; }
-            const b = await origBlob.call(this);
-            kept.set(key, b);
-            return b;
-        };
-    }
     const G = window.WebGL2RenderingContext && window.WebGL2RenderingContext.prototype;
     if (G) {
         for (const n of ['Texture', 'Framebuffer', 'Buffer', 'Renderbuffer', 'Program', 'Shader', 'VertexArray', 'Query', 'Sampler']) {
@@ -262,9 +226,6 @@ async function soakSnapshot() {
         return { n, px: p };
     };
     const out = {};
-    out.atlasFetches = S.atlasFetches;
-    out.atlasFetchMB = +(S.atlasFetchBytes / 1048576).toFixed(1);
-    out.atlasBlobReused = S.atlasBlobReused;
     out.glLive = Object.values(S.glLive).reduce((a, b) => a + b, 0);
     out.glByType = { ...S.glLive };
     out.contexts = { ...S.contexts };
@@ -292,21 +253,6 @@ async function soakSnapshot() {
     out.agents = e.agents.length;
     out.isRunning = e.isRunning;
     out.phase = e.matchFlow?.phase ?? null;
-    try {
-        const { spriteAtlasStore } = await import('/engine/renderers/units/SpriteAtlasStore.ts');
-        const m = spriteAtlasStore.atlases;
-        let px = 0;
-        const isImg = (v) => v && typeof v === 'object' && (v instanceof HTMLCanvasElement || v instanceof HTMLImageElement || (window.ImageBitmap && v instanceof ImageBitmap) || (window.OffscreenCanvas && v instanceof OffscreenCanvas));
-        // 條目裡是 mip 等級 → 畫布的 Map（normalMips、silhouetteMips）；共用剪影另外存在 sharedSilhouettes，同一張只算一次
-        const seen = new Set();
-        const addImg = (v) => { if (isImg(v) && !seen.has(v)) { seen.add(v); px += (v.width || 0) * (v.height || 0); } };
-        const addAny = (v) => { if (v instanceof Map) for (const x of v.values()) addImg(x); else addImg(v); };
-        for (const entry of m.values()) for (const v of Object.values(entry)) addAny(v);
-        for (const sh of spriteAtlasStore.sharedSilhouettes.values()) addAny(sh.mips);
-        out.atlasEntries = m.size;
-        out.atlasShared = spriteAtlasStore.sharedSilhouettes.size;
-        out.atlasMPx = +(px / 1e6).toFixed(2);
-    } catch (err) { out.atlasError = String(err.message).slice(0, 80); }
     try {
         const { getQualityTier } = await import('/engine/renderers/RenderQuality.ts');
         out.qualityTier = getQualityTier();
@@ -423,14 +369,14 @@ if (!BARE) {
     page.on('pageerror', (err) => errors.push(`pageerror: ${String(err.message).slice(0, 200)}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`console.error: ${m.text().slice(0, 200)}`); });
     await page.addInitScript(installTrackers);
-    await page.addInitScript(installSoakTrackers, { injectSide: INJECT_LEAK ? INJECT_SIDE : 0, reuseAtlasBlob: REUSE_ATLAS_BLOB, atlasUrlSrc: ATLAS_URL_RE_SRC });
+    await page.addInitScript(installSoakTrackers, { injectSide: INJECT_LEAK ? INJECT_SIDE : 0 });
 }
-const query = ['mute', `lit=${LIT}`, EXTRA_QUERY].filter(Boolean).join('&');
-await page.goto(pinRenderer(`${baseUrl}?${query}`), { waitUntil: 'load' });
+const query = ['mute', EXTRA_QUERY].filter(Boolean).join('&');
+await page.goto(`${baseUrl}?${query}`, { waitUntil: 'load' });
 await page.waitForFunction(() => window.__TACTICAL_ENGINE__ && window.__TACTICAL_ENGINE__.matchFlow, null, { timeout: 60000 });
 const env = await getEnvInfo(page, false);
 console.log(`[soak] gpu: ${env.gpu}`);
-console.log(`[soak] mode=${MODE} lit=${LIT} scale=${SCALE} matches=${MATCHES} minutes=${MINUTES} viewport=${VIEWPORT.width}x${VIEWPORT.height} query=?${query}${INJECT_LEAK ? ' INJECT_LEAK' : ''}${BARE ? ' BARE' : ''}${REUSE_ATLAS_BLOB ? ' REUSE_ATLAS_BLOB' : ''}`);
+console.log(`[soak] mode=${MODE} scale=${SCALE} matches=${MATCHES} minutes=${MINUTES} viewport=${VIEWPORT.width}x${VIEWPORT.height} query=?${query}${INJECT_LEAK ? ' INJECT_LEAK' : ''}${BARE ? ' BARE' : ''}`);
 assertMainGpu(env);
 let cdp = null;
 if (!BARE) {
@@ -532,7 +478,7 @@ async function takeRow(count) {
     rows.push(row);
     const prevWall = rows.length > 1 ? rows[rows.length - 2].wallS : 0;
     row.matchWallS = +(row.wallS - prevWall).toFixed(1);
-    console.log(`#${String(count).padStart(3)} t=${String(row.wallS).padStart(6)}s dt=${String(row.matchWallS).padStart(5)} units=${match.cur?.units} scene=${match.cur?.scene} bt=${match.cur ? match.cur.maxBt.toFixed(0) : '-'} heap=${m.heapGcMB} dom=${m.dom} lst=${m.listeners}/${m.cdpListeners} canv=${m.canvasLive}/${m.canvasMPx}MPx off=${m.offscreenLive} bmp=${m.bitmapLive} gl=${m.glLive} glc=${m.glCanvasLive} bus=${m.busHandlers} raf=${m.rafLoops} cmd=${m.commandLog} logs=${m.engineLogs} atlas=${m.atlasEntries}/${m.atlasMPx}MPx fetch=${m.atlasFetches}/${m.atlasFetchMB}MB reuse=${m.atlasBlobReused} q=${m.qualityTier} fmed=${fs.median} p95=${fs.p95} max=${fs.max} MB br/rend/gpu=${m.browserMB}/${m.rendererMB}/${m.gpuMB}`);
+    console.log(`#${String(count).padStart(3)} t=${String(row.wallS).padStart(6)}s dt=${String(row.matchWallS).padStart(5)} units=${match.cur?.units} scene=${match.cur?.scene} bt=${match.cur ? match.cur.maxBt.toFixed(0) : '-'} heap=${m.heapGcMB} dom=${m.dom} lst=${m.listeners}/${m.cdpListeners} canv=${m.canvasLive}/${m.canvasMPx}MPx off=${m.offscreenLive} bmp=${m.bitmapLive} gl=${m.glLive} glc=${m.glCanvasLive} bus=${m.busHandlers} raf=${m.rafLoops} cmd=${m.commandLog} logs=${m.engineLogs} q=${m.qualityTier} fmed=${fs.median} p95=${fs.p95} max=${fs.max} MB br/rend/gpu=${m.browserMB}/${m.rendererMB}/${m.gpuMB}`);
     return row;
 }
 
@@ -608,7 +554,7 @@ if (grownContainers.length) {
     for (const c of grownContainers) console.log(`  ${c.key}: ${c.maxFirst} -> ${c.minLast}..${c.last} rho=${c.rho}`);
 }
 console.log('errors:', errors.length ? errors.slice(0, 10) : 'none');
-writeFileSync(OUT, JSON.stringify({ env, config: { MODE, LIT, SCALE, MATCHES, MINUTES, query, INJECT_LEAK, BARE, REUSE_ATLAS_BLOB }, verdict, growth, grownContainers, gaps, tail, errors, rows }, null, 1));
+writeFileSync(OUT, JSON.stringify({ env, config: { MODE, SCALE, MATCHES, MINUTES, query, INJECT_LEAK, BARE }, verdict, growth, grownContainers, gaps, tail, errors, rows }, null, 1));
 console.log('wrote', OUT);
 await Promise.race([browser.close(), sleep(10000)]);
 await Promise.race([server.close(), sleep(5000)]);

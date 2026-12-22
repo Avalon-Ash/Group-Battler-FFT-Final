@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════════════╗
 // ║  r3d-hazard-check — 危害區直出和記錄畫布的逐筆比對（seams.md 包 1）║
-// ║  職責：開 ?r3d=1&hazdirect=check&bench=auto，跑最重的固定回放      ║
+// ║  職責：開 ?hazdirect=check&bench=auto，跑最重的固定回放      ║
 // ║    （bench-40-ult）一段時間；check 模式下每個危害格兩條路都跑      ║
 // ║    （記錄畫布路徑與直出），逐筆比對來源圖、來源矩形、四邊形、      ║
 // ║    不透明度、混合、平面、planeY、段、裁切。不一致（筆數不同、      ║
@@ -47,7 +47,7 @@ try {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
     await page.addInitScript((seed) => { sessionStorage.setItem('tactical.bench', JSON.stringify({ plan: 'auto', index: seed, results: [] })); }, SEED);
-    await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&hazdirect=check&bench=auto&quality=0&mute&benchWarm=1&benchSec=${SEC + 30}`, { waitUntil: 'load', timeout: 90000 });
+    await page.goto(`http://localhost:${port}/?${R3D_EXTRAS_OFF}&hazdirect=check&bench=auto&quality=0&mute&benchWarm=1&benchSec=${SEC + 30}`, { waitUntil: 'load', timeout: 90000 });
     const deadline = Date.now() + (SEC + 60) * 1000;
     const t0 = Date.now();
     let info = null;

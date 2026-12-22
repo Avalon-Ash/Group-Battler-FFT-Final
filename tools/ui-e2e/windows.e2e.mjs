@@ -11,8 +11,6 @@
  * recovery of the stored rect when the viewport grows again. Plus a multi-window check
  * (bring-to-front, canvas click-through).
  *
- * Option `--lit=0`: append `&lit=0` to every page URL (baseUrl), turning the WebGL lighting pass off (A/B for flaky checks).
- *
  * Add a window: add an entry to SUITES below (how to open it) — everything else is generic.
  */
 import { chromium } from 'playwright-core';
@@ -20,7 +18,6 @@ import { createServer } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = join(here, 'out');
@@ -100,7 +97,7 @@ const launchBrowser = async () => {
 
 const server = await createServer({ server: { port: 3199, strictPort: false, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
-const baseUrl = `${server.resolvedUrls.local[0]}?quality=0&mute${process.argv.includes('--lit=0') ? '&lit=0' : ''}${process.argv.includes('--r3d') ? '&r3d=1' : ''}`;
+const baseUrl = `${server.resolvedUrls.local[0]}?quality=0&mute`;
 const browser = await launchBrowser();
 const consoleErrors = [];
 
@@ -109,7 +106,7 @@ const consoleErrors = [];
 {
     const warmCtx = await browser.newContext();
     const warmPage = await warmCtx.newPage();
-    await warmPage.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle', timeout: 120000 });
+    await warmPage.goto(baseUrl, { waitUntil: 'networkidle', timeout: 120000 });
     await warmCtx.close();
 }
 
@@ -131,7 +128,7 @@ const newPage = async (suite) => {
 };
 
 const enterManualMode = async (page) => {
-    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.getByText(START_TEXT).click();
     await page.waitForTimeout(800);
 };
@@ -202,7 +199,7 @@ const runSuite = async (suite) => {
     console.log(`\n── window: ${id}`);
     const { ctx, page } = await newPage(suite);
     if (id === 'showcaseSettings') {
-        await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+        await page.goto(baseUrl, { waitUntil: 'networkidle' });
         await page.waitForTimeout(500);
     } else {
         await enterManualMode(page);
@@ -449,7 +446,7 @@ const runToolMenuSuite = async () => {
 
     // 5. Verify showcase mode SystemMenu: only showcaseSettings, reset-layout, spec exist
     const { ctx: scCtx, page: scPage } = await newPage({ id: 'toolmenu_showcase' });
-    await scPage.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+    await scPage.goto(baseUrl, { waitUntil: 'networkidle' });
     await scPage.waitForTimeout(500);
 
     await scPage.locator('[data-testid="system-menu-button"]').click();
@@ -540,7 +537,7 @@ const runShowcaseAndPinSuite = async () => {
     });
 
     // 1. Enter page in showcase mode (do NOT click START_TEXT)
-    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.waitForTimeout(600);
 
     // Assert standard windows (e.g. logs) are NOT visible in showcase mode
@@ -1680,13 +1677,12 @@ const runEditorSuite = async () => {
 };
 
 /**
- * 畫面選項視窗（ADR 0049）。e2e 釘 2.5D（r3d=0），所以只對 3D 有效的項目要停用；
- * 列數跟正本表一致（DISPLAY_OPTION_KEYS 有 6 項）。解析與保存的規則在 tests/DisplayOptions.test.ts。
+ * 畫面選項視窗（ADR 0049）。列數跟正本表一致；被另一項蓋過的停用、其餘可切；不用重載的切了就生效。解析與保存的規則在 tests/DisplayOptions.test.ts。
  */
 const runDisplaySettingsSuite = async () => {
     console.log('\n── DisplaySettings (ADR 0049)');
     const { ctx, page } = await newPage({ id: 'displaySettings' });
-    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.waitForTimeout(500);
     await openViaMenu(page, 'displaySettings');
     ok('displaySettings: opens in showcase mode', (await rectOf(page, 'displaySettings')) !== null);
@@ -1695,12 +1691,11 @@ const runDisplaySettingsSuite = async () => {
     const optionCount = await page.evaluate(async () => (await import('/constants/displayOptions.ts')).DISPLAY_OPTION_KEYS.length);
     ok(`displaySettings: one row per option (${optionCount})`, rows === optionCount, `rows=${rows}`);
 
-    const r3dToggle = page.locator('[data-testid="display-toggle-renderer3d"]');
-    ok('displaySettings: renderer row is enabled in 2.5D', await r3dToggle.isEnabled());
-    ok('displaySettings: renderer row shows off under ?r3d=0', !(await r3dToggle.isChecked()));
     const camToggle = page.locator('[data-testid="display-toggle-camClose"]');
-    ok('displaySettings: 3D-only rows are disabled in 2.5D', await camToggle.isDisabled());
-    ok('displaySettings: no fallback notice when 3D was not requested', (await page.locator('[data-testid="r3d-fallback-notice"]').count()) === 0);
+    ok('displaySettings: a row can be switched', await camToggle.isEnabled() && await camToggle.isChecked());
+    ok('displaySettings: FX COLOR is disabled while HUE CURVE is on', await page.locator('[data-testid="display-toggle-fxTone"]').isDisabled());
+    await camToggle.uncheck();
+    ok('displaySettings: switching CLOSE CAM applies at once', await page.evaluate(async () => (await import('/engine/settings/DisplayOptions.ts')).getDisplayOptions().camClose) === false && !(await camToggle.isChecked()));
 
     await page.locator(`[data-window-id=displaySettings] button[title="${CLOSE_TITLE}"]`).click();
     await page.waitForTimeout(300);
@@ -1713,7 +1708,7 @@ const runAudioSettingsSuite = async () => {
     const { ctx, page } = await newPage({ id: 'audioSettings' });
 
     // 1. Showcase mode: open via menu and verify
-    await page.goto(pinRenderer(baseUrl), { waitUntil: 'networkidle' });
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.waitForTimeout(500);
 
     await openViaMenu(page, 'audioSettings');
@@ -2448,7 +2443,7 @@ const runPlaySuite = async () => {
         page.on('console', (m) => {
             if (m.type() === 'error' && !/favicon|404/.test(m.text())) consoleErrors.push('console.error: ' + m.text().slice(0, 200));
         });
-        await page.goto(pinRenderer(baseUrl));
+        await page.goto(baseUrl);
         // 主畫面只有一顆入口鈕，旁邊的交換鈕切換「模擬／PLAY」；預設模擬（工具腳本都點 START SIMULATION）
         await page.waitForSelector('[data-testid="showcase-enter-btn"]');
         await page.waitForTimeout(600);
@@ -2619,7 +2614,12 @@ const runEditTouchSuite = async () => {
                 acc.set(key, s);
             }
         }
-        const all = [...acc.values()].map((s) => ({ q: s.q, r: s.r, x: Math.round(rect.left + s.sx / s.n), y: Math.round(rect.top + s.sy / s.n) }));
+        // 被前面高地擋掉一部分的格子，取樣點的中心可能落在別格：不拿來當手勢的點
+        const all = [...acc.values()].map((s) => ({ q: s.q, r: s.r, x: Math.round(rect.left + s.sx / s.n), y: Math.round(rect.top + s.sy / s.n) }))
+            .filter((c) => {
+                const h = engine.renderer.getHexAtScreenPoint(c.x - rect.left, c.y - rect.top, rect.width, rect.height, engine.renderer.camera, engine);
+                return h && h.q === c.q && h.r === c.r;
+            });
         const empty = all.filter((c) => !engine.map.hasObstacle(c.q, c.r) && !engine.agents.some((a) => a.hp > 0 && a.q === c.q && a.r === c.r));
         const unit = all.find((c) => engine.agents.some((a) => a.hp > 0 && a.q === c.q && a.r === c.r));
         return { all, empty, unit: unit ?? null };
@@ -2750,7 +2750,7 @@ const runReplayNoticeSuite = async () => {
             contentType: 'application/json',
             body: JSON.stringify({ ...bench, ...c.patch }),
         }));
-        await page.goto(pinRenderer(`${baseUrl}&replay=rules-notice.json`));
+        await page.goto(`${baseUrl}&replay=rules-notice.json`);
         await page.waitForFunction(() => window.__TACTICAL_ENGINE__?.commands?.replay?.active === true);
         // 該出現的等它出現（固定等 400 ms 偶爾讀得太早）；不該出現的才固定等一段再看
         if (c.shows) await page.waitForSelector(NOTICE, { timeout: 5000 }).catch(() => null);

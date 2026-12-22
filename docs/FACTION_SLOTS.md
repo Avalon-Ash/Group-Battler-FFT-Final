@@ -63,4 +63,4 @@
 - 兩者皆有實體側面厚度與落地陰影；FLAT／POINTY 皆正確貼合六角。
 
 ## 5. 驗證
-`node tools/ui-e2e/faction-shot.mjs --tag=<name>` 輸出 `tools/ui-e2e/out/faction/<tag>_{frozen,t300,pedestals}.png`（gitignored）。
+`npm run r3d:fidelity`（整張戰場的畫面基準）；棋座外觀的截圖自己寫一次性探針（`tools/ui-e2e/out/`，不進版控）。

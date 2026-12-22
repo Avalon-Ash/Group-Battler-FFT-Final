@@ -3,7 +3,7 @@
 // ║  職責：持有 GL 畫布、後端、記憶體帳本與載入排程器、場景、  ║
 // ║        相機、光、地塊、單位；每幀依序建這一幀的資料 → 擺相 ║
 // ║        機 → 畫 3D 場景 → 把主畫布清成透明、畫疊層與 HUD。  ║
-// ║  上游：engine/renderer.ts（Facade）在 ?r3d=1 時呼叫 draw； ║
+// ║  上游：engine/renderer.ts（Facade）每幀呼叫 draw；         ║
 // ║        由 Render3DGate 延後載入，three.js 不進進入點。     ║
 // ║  [ARCH] 只讀不寫：模擬狀態、GameRenderer 持有的表現層系統  ║
 // ║  （camera、grid、tactical…）都只讀；它們的 update 仍由     ║

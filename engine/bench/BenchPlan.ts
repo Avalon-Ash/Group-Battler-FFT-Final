@@ -193,7 +193,7 @@ function formatPair(pair: { median: number; max: number } | null): string {
 }
 
 /**
- * 讀網址的查詢字串（例如 '?r3d=1&bench=auto&benchSec=3'）。
+ * 讀網址的查詢字串（例如 '?bench=auto&benchSec=3'）。
  * 沒有 bench 參數、或它不是 BENCH_PLANS 的鍵：回 null。暖機與量測秒數沒給、不是正數就用 BENCH_PARAM 的預設。
  */
 export function parseBenchQuery(search: string): BenchQuery | null {

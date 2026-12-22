@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════════════╗
-// ║  r3d-bench-gate — 新渲染器每一步都跑的固定回放閘門（會紅）       ║
-// ║  職責：用 ?r3d=1&bench=auto 把三份固定回放（bench-20、bench-40、 ║
+// ║  r3d-bench-gate — 3D 每一步都跑的固定回放閘門（會紅）            ║
+// ║  職責：用 ?bench=auto 把三份固定回放（bench-20、bench-40、 ║
 // ║    bench-40-ult）各開一頁跑完，在手機條件下（393x695、DPR 3、    ║
 // ║    觸控、CPU 降速 2 倍、ios-constraints-shim 的能力裁剪與記帳）  ║
 // ║    量：繪製呼叫、貼圖與 renderbuffer 記帳峰值、穩態畫布上傳、    ║
@@ -14,15 +14,14 @@
 // ║    選項：--gpu=high（預設 low＝內顯替身）、--only=u20|u40|       ║
 // ║      u40ult、--warm=8、--sec=45（每份量測秒數，要 ≥ 回放長度）、 ║
 // ║      --expect fail（自我檢查：預期判紅，判紅才回傳 0）、         ║
-// ║      --limit-gpu-mb=N、--limit-calls=N、--limit-fps=N、--limit-ratio=N║
+// ║      --limit-gpu-mb=N、--limit-calls=N、--limit-fps=N            ║
 // ║      （只用來驗證「不是永遠    ║
 // ║      紅」：覆寫門檻，輸出會醒目標示，不得用來交差）。            ║
 // ║  [ARCH] 開瀏覽器量東西，跟 ios-sim 一致：要在 npm run perf:heavy ║
 // ║  裡跑（占 HEAVY 鎖）：                                           ║
 // ║    npm run perf:heavy -- --what=r3d-bench-gate -- node tools/ui-e2e/r3d-bench-gate.mjs
-// ║  [ARCH] 每份回放先量舊管線（lit=0，不帶 r3d）再量新渲染器；FPS    ║
-// ║  判：絕對值 ≥ 30（MEASUREMENT.md §3.3）、內顯下限 ≥ 60（ADR 0055）；║
-// ║  比值 新÷舊 只印（ADR 0055）。門檻在下面 LIMITS，出處在旁邊； ║
+// ║  [ARCH] FPS 判：絕對值 ≥ 30（MEASUREMENT.md §3.3）、內顯下限     ║
+// ║  ≥ 60（ADR 0055）。門檻在下面 LIMITS，出處在旁邊；               ║
 // ║  過關表首次量測後只能收緊，放寬要問使用者。                      ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
@@ -50,7 +49,7 @@ const GROUPS = [
 ];
 
 /**
- * 判紅綠的新渲染器那一趟釘這組旗標：門檻（過關表）訂在障礙物真模型（12-07）與地被層（12-09）之前，比照 r3d:shots。
+ * 判紅綠的那一趟釘這組旗標：門檻（過關表）訂在障礙物真模型（12-07）與地被層（12-09）之前，比照 r3d:shots。
  * 照出貨設定（兩者都開）另跑一趟，繪製次數只印資訊列、不判紅綠（上層主席 12-09 裁定：140 不動、不重訂）。
  */
 const JUDGED_PIN = 'cover=0&obst3d=0';
@@ -69,21 +68,13 @@ const LIMITS = {
     IGPU_FPS_RED_LINE: 30,
     IGPU_FPS_WARN_LINE: 45,
     /**
-     * FPS 比值：新渲染器平均 FPS ÷ 舊管線（lit=0）平均 FPS，同一趟、同一張顯示卡量，不得低於這個值（指揮裁定 2026-11-30：新的不得比舊的 lit=0 慢）。
-     * 只在內顯（替身）上判；高效能顯示卡上 GPU 不是瓶頸，比值反映 CPU 側，只印不判。現況參考：指揮的 CPU 拆解量測報告（measure-cpu-breakdown，最重回放內顯約 1.44 倍、4070 約 0.83～0.99 倍）。
-     */
-    FPS_RATIO_MIN: 1.0,
-    /**
-     * 內顯（替身）上新渲染器平均 FPS 的絕對下限（ADR 0055，使用者 2026-12-10）：美術輪是刻意加像素成本，
-     * 判紅看這條；新舊比（FPS_RATIO_MIN）只印不判。手機實機由使用者在合併前看。
+     * 內顯（替身）上平均 FPS 的絕對下限（ADR 0055，使用者 2026-12-10）：美術輪是刻意加像素成本，
+     * 判紅看這條。手機實機由使用者在合併前看。
      */
     IGPU_FPS_FLOOR: 60,
     /** 量測的穩態畫布上傳若在殼層（shim）看見超過這個次數（扣掉橋的首次上傳後）就印警告；判定只看引擎探針 */
     SHIM_UNDECLARED_UPLOADS_WARN: 0,
 };
-
-/** 舊管線基準裡，幀間隔超過這麼久（毫秒）當成停頓不算進 FPS（和 data/bench/benchPlans.ts 的 BENCH_PARAM.HIDDEN_GAP_MS 同值：新渲染器那邊超過它整段重來） */
-const OLD_HIDDEN_GAP_MS = 1000;
 
 const DEFAULTS = {
     /** 每份回放暖機秒數（不計入統計）：同上一輪量測用的 8 */
@@ -108,7 +99,7 @@ const SOURCE_PATHS = ['engine', 'components', 'constants', 'constants.ts', 'data
 const STALE_TOLERANCE_MS = 2000;
 
 function parseArgs(argv) {
-    const out = { gpu: 'low', only: null, warm: DEFAULTS.WARM_S, sec: DEFAULTS.MEASURE_S, expect: 'pass', limitGpuMb: null, limitCalls: null, limitFps: null, limitRatio: null, query: '' };
+    const out = { gpu: 'low', only: null, warm: DEFAULTS.WARM_S, sec: DEFAULTS.MEASURE_S, expect: 'pass', limitGpuMb: null, limitCalls: null, limitFps: null, query: '' };
     for (let i = 0; i < argv.length; i++) {
         let a = argv[i];
         let v = null;
@@ -123,7 +114,6 @@ function parseArgs(argv) {
         else if (a === '--limit-gpu-mb') out.limitGpuMb = Number(next());
         else if (a === '--limit-calls') out.limitCalls = Number(next());
         else if (a === '--limit-fps') out.limitFps = Number(next());
-        else if (a === '--limit-ratio') out.limitRatio = Number(next());
         else if (a === '--query') out.query = next();
         else { console.error(`unknown option ${argv[i]}`); process.exit(2); }
     }
@@ -217,32 +207,6 @@ function pageGate(cfg) {
         } catch { /* sessionStorage 或探針暫時讀不到：下一次再試 */ }
     };
     setInterval(tick, cfg.sampleMs);
-    if (cfg.collect) {
-        // 舊管線的基準：AutoBench 在舊管線下遇到每隔十幾秒的數秒停頓（回放重播）會把整段量測重來而永遠量不完，
-        // 所以舊管線改由這裡自己收 rAF 幀間隔：自量測面板出現起暖機 warmMs，再收 measureMs；超過 hiddenGapMs 的間隔不算進 FPS，另計次數與時間。
-        const iv = [];
-        const gaps = [];
-        let last = 0;
-        let t0 = 0;
-        let started = 0;
-        const loop = (t) => {
-            if (!t0 && document.querySelector('[data-bench-progress]')) t0 = t;
-            if (t0 && t - t0 >= cfg.warmMs) {
-                if (!started) started = t;
-                if (last) { const d = t - last; if (d > cfg.hiddenGapMs) gaps.push(d); else iv.push(d); }
-                if (t - started >= cfg.measureMs) {
-                    const sorted = [...iv].sort((a, b) => a - b);
-                    const sum = iv.reduce((x, y) => x + y, 0);
-                    const pick = (q) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))];
-                    sessionStorage.setItem('gate.old', JSON.stringify({ done: true, frames: iv.length, seconds: sum / 1000, medianMs: pick(0.5), p95Ms: pick(0.95), maxMs: Math.max(...iv, ...gaps), stalls: gaps.length, stallSeconds: gaps.reduce((x, y) => x + y, 0) / 1000, wallSeconds: (t - started) / 1000 }));
-                    return;
-                }
-            }
-            last = t;
-            requestAnimationFrame(loop);
-        };
-        requestAnimationFrame(loop);
-    }
 }
 
 const opts = parseArgs(process.argv.slice(2));
@@ -261,9 +225,8 @@ const effLimits = {
     gpuMb: opts.limitGpuMb ?? LIMITS.GPU_LEDGER_PEAK_MB,
     calls: (g) => opts.limitCalls ?? LIMITS.DRAW_CALLS_MEDIAN[g.drawCallLimit],
     fpsRed: opts.limitFps ?? LIMITS.IGPU_FPS_RED_LINE,
-    ratio: opts.limitRatio ?? LIMITS.FPS_RATIO_MIN,
 };
-const overridden = [opts.limitGpuMb, opts.limitCalls, opts.limitFps, opts.limitRatio].some((v) => v !== null);
+const overridden = [opts.limitGpuMb, opts.limitCalls, opts.limitFps].some((v) => v !== null);
 
 const server = await preview({ root: ROOT, preview: { port: DEFAULTS.PORT, strictPort: false }, logLevel: 'error' });
 const port = server.config.preview.port;
@@ -293,10 +256,10 @@ async function runGroup(g, variant) {
         page.on('pageerror', (e) => rec.errors.push(String(e).slice(0, 300)));
         await page.addInitScript((cfg) => { window.__IOS_SIM_CONFIG__ = cfg; }, { profile });
         await page.addInitScript(shim);
-        await page.addInitScript(pageGate, { seed: g.seed, sampleMs: DEFAULTS.PAGE_SAMPLE_MS, runSampleMs: 1000, collect: variant === 'old', warmMs: opts.warm * 1000, measureMs: opts.sec * 1000, hiddenGapMs: OLD_HIDDEN_GAP_MS });
+        await page.addInitScript(pageGate, { seed: g.seed, sampleMs: DEFAULTS.PAGE_SAMPLE_MS, runSampleMs: 1000 });
         const cdp = await ctx.newCDPSession(page);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE });
-        await page.goto(`http://localhost:${port}/?${variant === 'old' ? 'lit=0' : variant === 'r3d' ? `r3d=1&${JUDGED_PIN}&${R3D_EXTRAS_OFF}` : 'r3d=1'}&bench=auto&quality=0&mute&benchWarm=${opts.warm}&benchSec=${opts.sec}${opts.query ? `&${opts.query}` : ''}`, { waitUntil: 'load', timeout: 90000 });
+        await page.goto(`http://localhost:${port}/?bench=auto&quality=0&mute${variant === 'judged' ? `&${JUDGED_PIN}&${R3D_EXTRAS_OFF}` : ''}&benchWarm=${opts.warm}&benchSec=${opts.sec}${opts.query ? `&${opts.query}` : ''}`, { waitUntil: 'load', timeout: 90000 });
         rec.gpu = await page.evaluate(() => {
             const gl = document.createElement('canvas').getContext('webgl2');
             const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
@@ -304,15 +267,9 @@ async function runGroup(g, variant) {
         }).catch(() => '');
         const deadline = Date.now() + (opts.warm + opts.sec + DEFAULTS.SLACK_S) * 1000;
         let state = null;
-        let oldDone = null;
         while (Date.now() < deadline) {
             await page.waitForTimeout(DEFAULTS.POLL_MS);
             try {
-                if (variant === 'old') {
-                    const raw = await page.evaluate(() => sessionStorage.getItem('gate.old'));
-                    if (raw) { oldDone = JSON.parse(raw); break; }
-                    continue;
-                }
                 state = await page.evaluate(() => {
                     const raw = sessionStorage.getItem('tactical.bench');
                     return raw ? JSON.parse(raw) : null;
@@ -320,18 +277,12 @@ async function runGroup(g, variant) {
             } catch { continue; } // 換組重新載入的瞬間
             if (state && state.results && state.results.length >= 1) break;
         }
-        if (variant === 'old') {
-            if (!oldDone) rec.failed = 'the old-pipeline baseline did not finish within the time limit';
-            else {
-                rec.oldStats = oldDone;
-                rec.bench = { units: g.units, restarts: 0, drawCalls: null, quads: null, uploads: null, context: null, stats: { frames: oldDone.frames, seconds: oldDone.seconds, medianFps: 1000 / oldDone.medianMs, p95FrameMs: oldDone.p95Ms, maxFrameMs: oldDone.maxMs } };
-            }
-        } else if (!state || !state.results || state.results.length < 1) {
+        if (!state || !state.results || state.results.length < 1) {
             rec.failed = `the replay did not finish within the time limit (bench state ${JSON.stringify(state)})`;
         } else {
             rec.bench = state.results[0];
         }
-        if (variant === 'r3d' && rec.bench) {
+        if (variant === 'judged' && rec.bench) {
             const stash = await page.evaluate(() => sessionStorage.getItem('gate.stash')).catch(() => null);
             rec.stash = stash ? JSON.parse(stash) : null;
             if (!rec.stash) rec.failed = 'no accounting stash from the page (shim not injected?)';
@@ -347,7 +298,7 @@ async function runGroup(g, variant) {
 }
 
 /** 把一份原始紀錄變成要印的數字與判定 */
-function judge(g, rec, oldRec) {
+function judge(g, rec) {
     const checks = [];
     const add = (name, status, detail) => checks.push({ name, status, detail });
     if (rec.failed) {
@@ -391,7 +342,7 @@ function judge(g, rec, oldRec) {
     if (!b.drawCalls) add('draw calls (median)', 'FAIL', 'no r3d probe samples (renderer not active?)');
     else {
         const limit = effLimits.calls(g);
-        // ADR 0052：繪製次數只當警示，判定看每幀（下面的 FPS 紅線與新舊比值）
+        // ADR 0052：繪製次數只當警示，判定看每幀（下面的 FPS 紅線）
         add('draw calls (median, warning only)', b.drawCalls.median > limit ? 'WARN' : 'PASS', `median ${b.drawCalls.median}, max ${b.drawCalls.max} (limit median <= ${limit}); bridge quads median ${b.quads ? b.quads.median : 'n/a'} / max ${b.quads ? b.quads.max : 'n/a'}, bridge runs median ${s.runsSummary.median} / max ${s.runsSummary.max}`);
     }
     add('texture + renderbuffer ledger peak', metrics.gpuLedgerPeakMB > effLimits.gpuMb ? 'FAIL' : 'PASS', `${metrics.gpuLedgerPeakMB} MB (limit ${effLimits.gpuMb}) = texture ${metrics.textureMB} (own peak) + renderbuffer ${metrics.renderbufferMB} (own peak; they do not peak together, so the sum of the parts can exceed the total)`);
@@ -404,18 +355,6 @@ function judge(g, rec, oldRec) {
     const fmtFps = (m) => `${m.fps.toFixed(1)} avg, median ${m.medianFps.toFixed(1)}, p95 ${m.p95FrameMs.toFixed(1)} ms`;
     add('FPS absolute (judged)', fps < effLimits.fpsRed ? 'FAIL' : fps < LIMITS.IGPU_FPS_WARN_LINE ? 'WARN' : 'PASS', `${fmtFps(metrics)}, max frame ${metrics.maxFrameMs.toFixed(1)} ms (red line < ${effLimits.fpsRed}, warning line < ${LIMITS.IGPU_FPS_WARN_LINE}, MEASUREMENT.md 3.3)`);
     if (opts.gpu === 'low') add('FPS floor (ADR 0055)', fps < LIMITS.IGPU_FPS_FLOOR ? 'FAIL' : 'PASS', `${fps.toFixed(1)} avg (floor >= ${LIMITS.IGPU_FPS_FLOOR} on the low-power GPU)`);
-    if (!oldRec || oldRec.failed || !oldRec.bench) {
-        add('FPS ratio new/old(lit=0) (info, ADR 0055)', 'INFO', `the old-pipeline baseline run failed: ${oldRec ? oldRec.failed : 'not run'}`);
-    } else {
-        const ob = oldRec.bench.stats;
-        const oldFps = ob.frames / ob.seconds;
-        const ratio = fps / oldFps;
-        metrics.oldPipeline = { fps: oldFps, medianFps: ob.medianFps, p95FrameMs: ob.p95FrameMs, maxFrameMs: ob.maxFrameMs, frames: ob.frames, seconds: ob.seconds, units: oldRec.bench.units, gpu: oldRec.gpu, pageErrors: oldRec.errors.length };
-        metrics.fpsRatio = ratio;
-        const judged = opts.gpu === 'low';
-        const detail = `new ${fps.toFixed(1)} / old ${oldFps.toFixed(1)} = ${ratio.toFixed(2)}x (limit >= ${effLimits.ratio}); old pipeline lit=0 (gate's own rAF collector, ${oldRec.oldStats.stalls} stalls > ${OLD_HIDDEN_GAP_MS} ms = ${oldRec.oldStats.stallSeconds.toFixed(1)} s dropped from the FPS): ${oldFps.toFixed(1)} avg, median ${ob.medianFps.toFixed(1)}, p95 ${ob.p95FrameMs.toFixed(1)} ms, gpu "${oldRec.gpu}"`;
-        add('FPS ratio new/old(lit=0) (info, ADR 0055)', 'INFO', judged ? `${detail}; printed only, not judged (ADR 0055: the FPS floor check is judged instead)` : `${detail}; not judged on --gpu=high: with a fast GPU the ratio measures CPU-side cost`);
-    }
     return { checks, metrics };
 }
 
@@ -424,22 +363,20 @@ const report = { at: new Date().toISOString(), gpuMode: opts.gpu, limits: LIMITS
 const summary = [];
 let anyFail = false;
 try {
-    if (overridden) console.log(`***** THRESHOLDS OVERRIDDEN (gpu ${effLimits.gpuMb} MB, calls ${opts.limitCalls ?? 'default'}, fps red line ${effLimits.fpsRed}, ratio ${effLimits.ratio}): for the "not always red" self-check only *****`);
+    if (overridden) console.log(`***** THRESHOLDS OVERRIDDEN (gpu ${effLimits.gpuMb} MB, calls ${opts.limitCalls ?? 'default'}, fps red line ${effLimits.fpsRed}): for the "not always red" self-check only *****`);
     for (const g of selected) {
-        let oldRec = await runGroup(g, 'old');
-        if (oldRec.failed && !oldRec.bench) { console.log(`[gate] ${g.id} old pipeline: ${oldRec.failed}; retrying once`); oldRec = await runGroup(g, 'old'); }
-        let rec = await runGroup(g, 'r3d');
-        if (rec.failed && !rec.bench) { console.log(`[gate] ${g.id}: ${rec.failed}; retrying once`); rec = await runGroup(g, 'r3d'); }
-        const { checks, metrics } = judge(g, rec, oldRec);
-        const shipped = await runGroup(g, 'r3d-shipped');
+        let rec = await runGroup(g, 'judged');
+        if (rec.failed && !rec.bench) { console.log(`[gate] ${g.id}: ${rec.failed}; retrying once`); rec = await runGroup(g, 'judged'); }
+        const { checks, metrics } = judge(g, rec);
+        const shipped = await runGroup(g, 'shipped');
         const sc = shipped.bench && shipped.bench.drawCalls;
         checks.push({ name: 'draw calls as shipped (info, not judged)', status: 'INFO', detail: sc ? `median ${sc.median}, max ${sc.max} with obstacle models and ground cover on (judged run pins ${JUDGED_PIN})` : `no samples: ${shipped.failed}` });
         const failed = checks.filter((c) => c.status === 'FAIL');
         if (failed.length) anyFail = true;
-        console.log(`\n== ${g.id} (${g.units} units, old+new, ${opts.gpu === 'high' ? 'high-performance' : 'low-power'} GPU, warm ${opts.warm} s, measure ${opts.sec} s, ${rec.wallS} s wall; other jobs may have been running on this machine, so absolute FPS is noisy; the ratio is measured in the same run)`);
+        console.log(`\n== ${g.id} (${g.units} units, ${opts.gpu === 'high' ? 'high-performance' : 'low-power'} GPU, warm ${opts.warm} s, measure ${opts.sec} s, ${rec.wallS} s wall; other jobs may have been running on this machine, so FPS is noisy)`);
         for (const c of checks) console.log(`  [${c.status}] ${c.name}: ${c.detail}`);
         summary.push(`${g.id} ${failed.length ? `FAIL (${failed.map((c) => c.name).join('; ')})` : 'PASS'}`);
-        const full = { ...rec, oldPipeline: oldRec, metrics, checks, verdict: failed.length ? 'FAIL' : 'PASS' };
+        const full = { ...rec, metrics, checks, verdict: failed.length ? 'FAIL' : 'PASS' };
         report.runs.push(full);
         writeFileSync(resolve(OUT, `${g.id}_${opts.gpu}.json`), JSON.stringify(full, null, 2));
     }

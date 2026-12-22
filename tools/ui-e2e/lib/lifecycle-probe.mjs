@@ -1,4 +1,4 @@
-// Shared helpers for the performance-lifecycle investigation (terrain-float-probe.mjs, perf-lifecycle-soak.mjs).
+// Shared helpers for the performance-lifecycle investigation (perf-lifecycle-soak.mjs, soak.mjs, soak-raw.mjs).
 // Evidence only: nothing here edits engine/ sources. Module-level Map/Set caches that are not exported are
 // exposed through an in-memory Vite transform (dev server only, no file on disk is touched).
 import { execFileSync } from 'node:child_process';
@@ -238,19 +238,13 @@ export async function collectSnapshot(opts) {
     // singletons with stats APIs
     const caches = {};
     const tryImport = async (p) => { try { return await import(p); } catch { return null; } };
-    const [tr, vf, la, sa, tt, rs] = await Promise.all([
-        tryImport('/engine/renderers/grid/TerrainRenderer.ts'),
+    const [vf, la, rs] = await Promise.all([
         tryImport('/engine/graphics/VFXFactory.ts'),
         tryImport('/engine/renderers/grid/TerrainLoopAtlas.ts'),
-        tryImport('/engine/renderers/units/SpriteAtlasStore.ts'),
-        tryImport('/engine/renderers/grid/TerrainTextureStore.ts'),
         tryImport('/engine/renderers/RenderStats.ts'),
     ]);
-    if (tr) { const s = tr.TerrainRenderer.store.getStats(); caches.terrainSprites = s; }
     if (vf) caches.VFXFactory = vf.VFXFactory.cache.size;
     if (la) caches.TerrainLoopAtlas = { liquid: la.TerrainLoopAtlas.getLiquidStats(), grassColors: la.TerrainLoopAtlas._grass.size, bakeCount: la.TerrainLoopAtlas.bakeCount };
-    if (sa) caches.spriteAtlases = sa.spriteAtlasStore.atlases.size;
-    if (tt) caches.terrainTexturePatterns = { top: tt.terrainTextureStore.topPatterns.size, side: tt.terrainTextureStore.sidePatterns.size };
     if (rs) {
         const R = rs.RenderStats;
         if (R.enabled) {
@@ -311,7 +305,6 @@ export async function collectSnapshot(opts) {
         walk(engine, 'engine', 0);
         for (const [name, mod, key] of [
             ['VFXFactory', vf, 'VFXFactory'],
-            ['spriteAtlasStore', sa, 'spriteAtlasStore'], ['terrainTextureStore', tt, 'terrainTextureStore'],
             ['TerrainLoopAtlas', la, 'TerrainLoopAtlas'], ['RenderStats', rs, 'RenderStats'],
         ]) {
             if (mod && mod[key]) walk(mod[key], name, 0);

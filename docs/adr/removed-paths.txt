@@ -1,3 +1,15 @@
 # 決策與開案書提到、後來刪掉的檔案，一行一個。tests/DocDrift.test.ts 只對 docs/adr 與 docs/plans 放行這些路徑。
 # 2.5D 的檔案最後存在於本機標籤 archive/last-25d（2026-12-23）。
 engine/render3d/RendererChoice.ts
+tools/ui-e2e/canvas-workset.mjs
+tools/ui-e2e/layer-luma-probe.mjs
+tools/ui-e2e/lit-cost.mjs
+tools/ui-e2e/lit-shots.mjs
+tools/ui-e2e/perf-ab.mjs
+tools/ui-e2e/phone-board.py
+tools/ui-e2e/r3d-phone-board.mjs
+tools/ui-e2e/render-fidelity.mjs
+tools/ui-e2e/stage4-median.py
+tools/ui-e2e/unit-jitter-probe.mjs
+tools/ui-e2e/vfx-board.py
+tools/ui-e2e/vfx-strip.mjs

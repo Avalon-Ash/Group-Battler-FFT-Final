@@ -20,8 +20,6 @@ const GRID_TICK = Number(arg('--grid-tick', '120'));
 const EXTRA = arg('--query', '');
 /** 預設量出貨的畫面（加料開著，評審看的板也是）；--extras-off 關掉鏡頭拉近、移軸、飄落、網點 */
 const EXTRAS = argv.includes('--extras-off') ? `&${R3D_EXTRAS_OFF}` : '';
-/** --r3d=0 量 2.5D（同一條螢幕公式） */
-const R3D = arg('--r3d', '1');
 /** --only red|grid 只跑一項（調參時省時間；驗收跑全部） */
 const ONLY = arg('--only', '');
 
@@ -63,7 +61,7 @@ async function openAt(browser, port, tick, query) {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
-    await page.goto(`http://127.0.0.1:${port}/?r3d=${R3D}${EXTRAS}&replay=deliver-${SCENE.toLowerCase()}.json&mute${query}`);
+    await page.goto(`http://127.0.0.1:${port}/?replay=deliver-${SCENE.toLowerCase()}.json&mute${EXTRAS}${query}`);
     await page.waitForFunction(() => !!window.__TACTICAL_ENGINE__?.commands?.replay, null, { timeout: 90000 });
     // 頁內裝一個函式：（可選）放 advanceMs 的真實時間，暫停、固定鏡頭幾幀，再從引擎狀態算格子的螢幕位置。
     // 每張截圖前都重算（放時間時加料的鏡頭會動）
@@ -176,7 +174,7 @@ try {
         reds.push(redContrast(await shot(red.page), geo));
     }
     const worst = reds.reduce((a, b) => (b.delta < a.delta ? b : a));
-    console.log(`[floor-readability] ${SCENE} r3d=${R3D} tick ${red.geo.tick}: red vs cliff face below (left/right), darkest of ${PULSE_SHOTS} = ${worst.left.toFixed(1)} / ${worst.right.toFixed(1)} (${worst.n} faces; min per shot ${reds.map((r) => r.delta.toFixed(1)).join(' ')}; darkest shot: cell ${worst.cell.toFixed(1)}, cliff ${worst.cliffL.toFixed(1)} / ${worst.cliffR.toFixed(1)}) min ${RED_MIN_DELTA}`);
+    console.log(`[floor-readability] ${SCENE} tick ${red.geo.tick}: red vs cliff face below (left/right), darkest of ${PULSE_SHOTS} = ${worst.left.toFixed(1)} / ${worst.right.toFixed(1)} (${worst.n} faces; min per shot ${reds.map((r) => r.delta.toFixed(1)).join(' ')}; darkest shot: cell ${worst.cell.toFixed(1)}, cliff ${worst.cliffL.toFixed(1)} / ${worst.cliffR.toFixed(1)}) min ${RED_MIN_DELTA}`);
     if (!(worst.n > 0)) failures.push('PREMISE: no warning cell with an open cliff below in view');
     else if (!(worst.delta >= RED_MIN_DELTA)) failures.push(`red warning vs cliff ${worst.delta.toFixed(1)} < ${RED_MIN_DELTA}`);
     if (red.errors.length) failures.push(`page errors: ${red.errors[0]}`);
@@ -187,7 +185,7 @@ try {
     const g = await openAt(browser, port, GRID_TICK, EXTRA);
     const grid = gridContrast(await shot(g.page), g.geo);
     await g.ctx.close();
-    console.log(`[floor-readability] ${SCENE} r3d=${R3D} tick ${GRID_TICK}: grid line vs top ${grid.delta.toFixed(1)} (${grid.n} edges; line ${grid.line.toFixed(1)}, top ${grid.side.toFixed(1)}) min ${GRID_MIN_DELTA.toFixed(1)}`);
+    console.log(`[floor-readability] ${SCENE} tick ${GRID_TICK}: grid line vs top ${grid.delta.toFixed(1)} (${grid.n} edges; line ${grid.line.toFixed(1)}, top ${grid.side.toFixed(1)}) min ${GRID_MIN_DELTA.toFixed(1)}`);
     if (!(grid.n > 0)) failures.push('PREMISE: no quiet flat edge in view');
     else if (!(grid.delta >= GRID_MIN_DELTA)) failures.push(`grid line contrast ${grid.delta.toFixed(1)} < ${GRID_MIN_DELTA.toFixed(1)}`);
     }

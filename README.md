@@ -64,14 +64,14 @@ Skills are lists of actions fired at four moments (cast, impact, each hit, end),
 | Layer | Stack |
 | :-- | :-- |
 | App | React 19, TypeScript, Vite |
-| Rendering | Custom 2.5D isometric renderer on Canvas 2D, with a WebGL2 lighting and post-processing pass on top |
+| Rendering | Real-time 3D world on three.js (WebGL2), with a Canvas 2D overlay for health bars and text |
 | Effects | Procedural hex "parts" baked to sprites, then drawn with plain `drawImage` |
 | Art | Units and props pre-rendered from KayKit and Kenney models (CC0 / CC-BY, see [CREDITS.md](CREDITS.md)) |
 | Audio | Web Audio |
 | Tests | Vitest, Playwright UI tests, pixel-fidelity and performance guards |
 | Deploy | GitHub Pages |
 
-The world renders in full 3D (three.js) by default; `?r3d=0` (or the DISPLAY window) switches to the 2.5D Canvas renderer, and 3D falls back to 2.5D automatically when WebGL2 is unavailable. Both renderers ship side by side.
+WebGL2 is required. If 3D cannot start, the page reloads once, then shows the reason and a reload button.
 
 ## Run it locally
 

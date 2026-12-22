@@ -1,5 +1,5 @@
 /**
- * 新渲染器（?r3d=1）特效亮部保色相的驗收（開案書 fx-tone §6 第 1～3 項，在文件分支的 render-arch 計畫底下；npm run r3d:fxtone-check）。
+ * 特效亮部保色相的驗收（開案書 fx-tone §6 第 1～3 項，在文件分支的 render-arch 計畫底下；npm run r3d:fxtone-check）。
  *
  * 情境：手機條件（PHONE_CONTEXT_OPTIONS）、回放 REPLAY、地形 SCENE、走到 TICK 後暫停（timeScale 0）、鏡頭固定在原點 ZOOM。
  * 開與關都在同一頁、暫停後的同一幀用 window.__R3D__.setFxTone 切換再截圖，不重新載入。
@@ -12,17 +12,16 @@
  *      藏橋的必須逐像素差 0（第 1 項不放寬）。
  *   P3 藏橋 ≠ 不藏橋（差異像素 > 0）；橋藏了再開、開關切回原狀後，和最初那張的差也在 P2 的容許量內。
  *   P4 凍結幀的中央框裡有單位；當幀含加法或 screen 的段數 ≥ 1；光暈遮罩不是空的。
- *   P5 2D 兩趟與 3D 停在同一個 tick；2D 的打光通道真的在跑（window.__LIGHTING__ 以 active 開頭）。
- *   P6 顯示卡字串讀得到，而且不是內顯。
+ *   P5 顯示卡字串讀得到，而且不是內顯。
  *
  * 第 1 項 沒有特效的像素位元相同：藏掉橋（setBridgeVisible(false)），只拍 GL 畫布，開對關逐像素差 0。
- * 第 2 項 沙漠中央框（3D 的開與關只拍 GL 畫布：疊層吃真實時間、和這一包無關；2D 參考拍它自己的合成畫面）：
+ * 第 2 項 沙漠中央框（3D 的開與關只拍 GL 畫布：疊層吃真實時間、和這一包無關）：
  *   中央框＝畫面中心左右各 CENTER.HALF_W × 寬、上下各 CENTER.HALF_H × 高（舊探針 board6 選「中央單位」用的同一個範圍）。
  *   光暈像素＝中央框裡，同一幀「不藏橋（關）」比「藏橋（關）」亮度多 HALO.MIN_LUMA_GAIN 以上、而且最大通道 ≥ HALO.MIN_VALUE × 255 的像素；
- *     這個遮罩固定套在 3D 開、3D 關、2D 三張上。彩度＝HSV 的 S（(max − min) ÷ max）在遮罩上的平均。
+ *     這個遮罩固定套在 3D 開、3D 關兩張上。彩度＝HSV 的 S（(max − min) ÷ max）在遮罩上的平均。
  *   過關：光暈彩度 開 > 關；彩度對 2D 的距離縮短量（|關 − 2D| − |開 − 2D|）≥ SAT_GAIN_MIN。
  *   近白比例（中央框裡三通道都 > NEAR_WHITE × 255）只印不判：等載入開門後 3D 的近白本來就比 2D 少。
- *   2D 參考：網址明寫 lit=1，同回放同刻同鏡頭，載入兩次取平均（兩次的差只印）。
+ *   2D 參考：2.5D 渲染器拔掉之前最後一次量到的值（REF_2D），同回放同刻同鏡頭、打光開。
  * 第 3 項 多出的繪製有結構上限：同一幀 calls(開) − calls(關) ≤ fxBlendRuns()；GL 的 framebuffer、renderbuffer
  *   存活數開＝關（暫存張數不變；貼圖存活數含橋的來源圖快取，會隨時間變，只印不判）。另跑最重回放 HEAVY.REPLAY：每幀記 fxBlendRuns，每 HEAVY.PAUSE_EVERY_MS 暫停一次量開對關的
  *   繪製差，印出最大值與平均；任何一個暫停點超過上限就紅。
@@ -35,7 +34,6 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import { startServer } from './lib/coord-probes.mjs';
-import { getEnvInfo } from './lib/perf-common.mjs';
 import { PHONE_CONTEXT_OPTIONS, phoneGpuLaunchArgs } from './lib/phone-device.mjs';
 import { R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
@@ -48,9 +46,10 @@ const REPLAY = 'bench-20.json';
 const SCENE = 'DESERT';
 const TICK = 420;
 const ZOOM = 0.62;
-/** 3D 釘 light=0、2D 釘 r3d=0：這支檢查定在階段 3（預設 3D＋低環境光，ADR 0049）之前的條件 */
-const QUERY_3D = `?r3d=1&light=0&tonecurve=0&${R3D_EXTRAS_OFF}&quality=0&mute`;
-const QUERY_2D = '?r3d=0&quality=0&mute&lit=1';
+/** 釘 light=0、tonecurve=0：這支檢查定在低環境光與整幀保色相預設開（ADR 0049、0050）之前的條件 */
+const QUERY = `?light=0&tonecurve=0&${R3D_EXTRAS_OFF}&quality=0&mute`;
+/** 2.5D 的光暈彩度、近白比例、平均亮度：2026-12-23 在本機標籤 archive/last-25d 量兩次的平均 */
+const REF_2D = { haloSat: 0.4059, nearWhite: 0.00428, luma: 165.61 };
 /** 關保色相的網址旗標；頁面裡會和 DISPLAY_OPTIONS.fxTone 的 query／off 對一次，不一致就紅 */
 const FXTONE_OFF_QUERY = 'fxtone=0';
 const READY_MS = 60000;
@@ -69,7 +68,7 @@ const NEAR_WHITE = 0.9;
  */
 const SAT_GAIN_MIN = 0.03;
 const HALO = { MIN_LUMA_GAIN: 16, MIN_VALUE: 0.6 };
-/** 2D 與 3D 的顯示卡字串裡出現這些＝落在內顯 */
+/** 顯示卡字串裡出現這些＝落在內顯 */
 const IGPU_RE = /amd|radeon/i;
 const HEAVY = { REPLAY: 'bench-40-ult.json', RUN_MS: 30000, PAUSE_EVERY_MS: 3000 };
 const HIDE_DOM_CSS = 'button,header,nav,[id*=hud],[id*=toolbar]{visibility:hidden!important}';
@@ -83,7 +82,7 @@ const browser = await chromium.launch({ channel: 'msedge', headless: true, args:
 console.log(`[fxtone] started: node pid ${process.pid} (vite server and browser are its children; both closed at the end)`);
 
 /** 開一頁；GL 資源存活數由 init script 記在 window.__GL_LIVE__ */
-async function openPage(label, query) {
+async function openPage(query) {
     const ctx = await browser.newContext(PHONE_CONTEXT_OPTIONS);
     const page = await ctx.newPage();
     const errors = [];
@@ -101,12 +100,11 @@ async function openPage(label, query) {
         }
     });
     await page.goto(`http://127.0.0.1:${port}/${query}`);
-    const is3d = query.includes('r3d=1');
-    // 3D 要等世界閘門開了（展示局這時才開打）再換成回放，否則回放的開局會被晚到的展示局動到
-    await page.waitForFunction((r3d) => !!window.__TACTICAL_ENGINE__ && window.__ASSETS_READY__ === true
-        && (!r3d || (String(window.__R3D__?.state ?? '').startsWith('active') && window.__R3D__.load?.()?.state === 'open')), is3d, { timeout: READY_MS });
+    // 要等世界閘門開了（展示局這時才開打）再換成回放，否則回放的開局會被晚到的展示局動到
+    await page.waitForFunction(() => !!window.__TACTICAL_ENGINE__ && window.__ASSETS_READY__ === true
+        && String(window.__R3D__?.state ?? '').startsWith('active') && window.__R3D__.load?.()?.state === 'open', null, { timeout: READY_MS });
     await page.addStyleTag({ content: HIDE_DOM_CSS });
-    return { ctx, page, errors, label, is3d };
+    return { ctx, page, errors };
 }
 
 /** 開始回放（關導播、固定地形與鏡頭）；不等 */
@@ -142,7 +140,6 @@ async function freeze(page) {
         return {
             tick: e.state.time.tick, scene: e.currentScene.textureType, agents: e.agents.filter((a) => a.hp > 0).length,
             sw: e.screenW, sh: e.screenH,
-            lighting: String(window.__LIGHTING__ ?? ''),
             r3d: info ? { state: String(r3d.state), lookBlend: info.lookBlend, pending: info.units.pending, drawn: info.units.drawn, unitPoints: r3d.unitPoints() } : null,
         };
     }, { TICK, RUN_FRAMES_MAX, SETTLE_FRAMES });
@@ -183,12 +180,11 @@ function diffStats(a, b) {
 }
 
 /** 切換後等幾幀，同狀態連拍兩張；回傳第二張與這一對的差 */
-async function pairShot(page, kind, name) {
+async function pairShot(page, name) {
     await frames(page, TOGGLE_FRAMES);
-    const take = () => (kind === 'gl' ? shotGl(page) : page.screenshot());
-    const first = await raw(await take());
+    const first = await raw(await shotGl(page));
     await page.waitForTimeout(STABLE.GAP_MS);
-    const buf = await take();
+    const buf = await shotGl(page);
     const img = await raw(buf);
     writeFileSync(join(out, `${name}.png`), buf);
     return { img, aa: diffStats(first, img) };
@@ -239,7 +235,7 @@ const report = { replay: REPLAY, scene: SCENE, tick: TICK, zoom: ZOOM, center: C
 
 try {
     // ───── 3D：凍結幀 ─────
-    const p3 = await openPage('3d', QUERY_3D);
+    const p3 = await openPage(QUERY);
     await startReplayAt(p3.page, REPLAY, SCENE);
     const st3 = await freeze(p3.page);
     const gpu3 = st3.r3d?.state ?? '';
@@ -273,17 +269,17 @@ try {
 
         // P2／P3 與第 3 項（同一幀；全部只拍 GL 畫布）
         await set(true, true);
-        const glOn = await pairShot(p3.page, 'gl', '3d_gl_on');
+        const glOn = await pairShot(p3.page, '3d_gl_on');
         const sOn = await stats();
         await set(false, true);
-        const glOff = await pairShot(p3.page, 'gl', '3d_gl_off');
+        const glOff = await pairShot(p3.page, '3d_gl_off');
         const sOff = await stats();
         await set(true, false);
-        const glHidOn = await pairShot(p3.page, 'gl', '3d_gl_nobridge_on');
+        const glHidOn = await pairShot(p3.page, '3d_gl_nobridge_on');
         await set(false, false);
-        const glHidOff = await pairShot(p3.page, 'gl', '3d_gl_nobridge_off');
+        const glHidOff = await pairShot(p3.page, '3d_gl_nobridge_off');
         await set(true, true);
-        const glBack = await pairShot(p3.page, 'gl', '3d_gl_on_again');
+        const glBack = await pairShot(p3.page, '3d_gl_on_again');
 
         const within = (d) => d.px <= STABLE.MAX_PX && d.max <= STABLE.MAX_DELTA;
         const shown = { glOn: glOn.aa, glOff: glOff.aa, glBack: glBack.aa, backVsFirst: diffStats(glOn.img, glBack.img) };
@@ -313,37 +309,12 @@ try {
         const mask = haloMask(glOff.img, glHidOff.img);
         if (mask.length < 1) premise('halo mask is empty (no pixel in the centre box is brightened by the bridge)');
         report.item2 = { maskPx: mask.length, centerUnits, on: measure(glOn.img, mask), off: measure(glOff.img, mask) };
-        report.item2.mask = mask;
-        report.item2.size = { w: glOff.img.w, h: glOff.img.h };
     }
     if (p3.errors.length) failures.push(`3D page errors: ${p3.errors.slice(0, 3).join(' | ')}`);
     await p3.ctx.close();
 
-    // ───── 2D 參考（lit=1，兩次載入）─────
-    const ref = [];
-    for (const tag of ['a', 'b']) {
-        const p2 = await openPage(`2d_${tag}`, QUERY_2D);
-        const env = await getEnvInfo(p2.page, true);
-        await startReplayAt(p2.page, REPLAY, SCENE);
-        const st2 = await freeze(p2.page);
-        console.log(`[fxtone] 2D ${tag} UNMASKED_RENDERER_WEBGL: ${env.gpu}; lighting: ${st2.lighting}; scene ${st2.scene} tick ${st2.tick} alive ${st2.agents}`);
-        if (!env.gpu || !/\(/.test(env.gpu)) premise(`2D ${tag} GPU string missing (${env.gpu})`);
-        if (IGPU_RE.test(env.gpu)) premise(`2D ${tag} ran on the integrated GPU (${env.gpu})`);
-        if (!st2.lighting.startsWith('active')) premise(`2D ${tag}: lighting pass not active (${st2.lighting})`);
-        if (st2.tick !== st3.tick) premise(`2D ${tag} froze at tick ${st2.tick}, 3D at ${st3.tick}`);
-        if (st2.agents !== st3.agents) premise(`2D ${tag} has ${st2.agents} units alive, 3D ${st3.agents}`);
-        const shot = await pairShot(p2.page, 'full', `2d_${tag}`);
-        console.log(`[fxtone] 2D ${tag} same-state pair: ${shot.aa.px} px, max ${shot.aa.max} (reported only)`);
-        const mask = report.item2?.mask ?? [];
-        const size = report.item2?.size;
-        if (size && (size.w !== shot.img.w || size.h !== shot.img.h)) premise(`2D ${tag} screenshot size ${shot.img.w}x${shot.img.h} differs from 3D ${size.w}x${size.h}`);
-        else ref.push(measure(shot.img, mask));
-        if (p2.errors.length) failures.push(`2D ${tag} page errors: ${p2.errors.slice(0, 3).join(' | ')}`);
-        await p2.ctx.close();
-    }
-
     // ───── 最重回放：段數與多出的繪製 ─────
-    const ph = await openPage('heavy', `${QUERY_3D}&${FXTONE_OFF_QUERY}`);
+    const ph = await openPage(`${QUERY}&${FXTONE_OFF_QUERY}`);
     const flag = await ph.page.evaluate(async () => { const { DISPLAY_OPTIONS } = await import('/constants/displayOptions.ts'); const opt = DISPLAY_OPTIONS.fxTone; return { query: `${opt.query}=${opt.off[0]}`, initial: window.__R3D__.fxTone }; });
     console.log(`[fxtone] page with ${FXTONE_OFF_QUERY}: fxTone reads ${flag.initial} (constants say ${flag.query})`);
     if (flag.query !== FXTONE_OFF_QUERY || flag.initial !== false) premise(`the URL flag ${FXTONE_OFF_QUERY} did not turn fxtone off (constants ${flag.query}, fxTone ${flag.initial})`);
@@ -395,17 +366,15 @@ try {
     await ph.ctx.close();
 
     // ───── 第 2 項的判定 ─────
-    if (report.item2 && ref.length === 2) {
+    if (report.item2) {
         const { on, off } = report.item2;
-        const ref2d = { nearWhite: (ref[0].nearWhite + ref[1].nearWhite) / 2, haloSat: (ref[0].haloSat + ref[1].haloSat) / 2, luma: (ref[0].luma + ref[1].luma) / 2 };
-        const noise = { nearWhite: Math.abs(ref[0].nearWhite - ref[1].nearWhite), haloSat: Math.abs(ref[0].haloSat - ref[1].haloSat) };
-        const dist = (m, k) => Math.abs(m[k] - ref2d[k]);
+        const dist = (m, k) => Math.abs(m[k] - REF_2D[k]);
         const gain = { nearWhite: dist(off, 'nearWhite') - dist(on, 'nearWhite'), haloSat: dist(off, 'haloSat') - dist(on, 'haloSat') };
-        Object.assign(report.item2, { ref2d, refA: ref[0], refB: ref[1], noise, gain });
+        Object.assign(report.item2, { ref2d: REF_2D, gain });
         if (!(on.haloSat > off.haloSat)) failures.push(`ITEM 2: halo saturation did not rise (on ${round(on.haloSat)} vs off ${round(off.haloSat)})`);
         if (!(gain.haloSat >= SAT_GAIN_MIN)) failures.push(`ITEM 2: halo saturation moved ${round(gain.haloSat)} toward 2D, less than ${SAT_GAIN_MIN}`);
     } else {
-        premise('item 2 could not be measured (3D numbers or the two 2D references are missing)');
+        premise('item 2 could not be measured (3D numbers are missing)');
     }
 } catch (err) {
     failures.push(`script error: ${String(err?.stack ?? err).slice(0, 400)}`);
@@ -416,21 +385,20 @@ try {
 
 // ───── 數字表 ─────
 const i2 = report.item2;
-if (i2) { delete i2.mask; }
 const cell = (v, d = 4) => (typeof v === 'number' && Number.isFinite(v) ? round(v, d).toString() : 'n/a');
-console.log('\n| item | measure | 2D a | 2D b | 3D on | 3D off | note |');
-console.log('| :-- | :-- | --: | --: | --: | --: | :-- |');
-console.log(`| 1 | px differing, bridge hidden | | | ${cell(report.item1?.diffPx, 0)} | (vs on) | of ${cell(report.item1?.total, 0)} px; want 0 |`);
-console.log(`| 2 | near-white ratio (centre box) | ${cell(i2?.refA?.nearWhite, 5)} | ${cell(i2?.refB?.nearWhite, 5)} | ${cell(i2?.on?.nearWhite, 5)} | ${cell(i2?.off?.nearWhite, 5)} | reported only |`);
-console.log(`| 2 | near-white px (centre box) | ${cell(i2?.refA?.nearWhitePx, 0)} | ${cell(i2?.refB?.nearWhitePx, 0)} | ${cell(i2?.on?.nearWhitePx, 0)} | ${cell(i2?.off?.nearWhitePx, 0)} | reported only |`);
-console.log(`| 2 | halo saturation (mask ${cell(i2?.maskPx, 0)} px) | ${cell(i2?.refA?.haloSat)} | ${cell(i2?.refB?.haloSat)} | ${cell(i2?.on?.haloSat)} | ${cell(i2?.off?.haloSat)} | want on > off |`);
-console.log(`| 2 | mean luma (centre box) | ${cell(i2?.refA?.luma, 2)} | ${cell(i2?.refB?.luma, 2)} | ${cell(i2?.on?.luma, 2)} | ${cell(i2?.off?.luma, 2)} | reported only |`);
-console.log(`| 2 | saturation gain toward 2D | | | ${cell(i2?.gain?.haloSat)} | | want >= ${SAT_GAIN_MIN}; 2D retake difference ${cell(i2?.noise?.haloSat)} (reported only) |`);
-console.log(`| 2 | near-white gain toward 2D | | | ${cell(i2?.gain?.nearWhite)} | | reported only; 2D retake difference ${cell(i2?.noise?.nearWhite)} |`);
-console.log(`| 3 | draw calls, frozen frame | | | ${cell(report.item3?.callsOn, 0)} | ${cell(report.item3?.callsOff, 0)} | extra ${cell(report.item3?.extra, 0)}, want <= ${cell(report.item3?.fxBlendRuns, 0)} additive/screen runs (of ${cell(report.item3?.runs, 0)} runs) |`);
-console.log(`| 3 | live GL textures / framebuffers / renderbuffers | | | ${report.item3 ? Object.values(report.item3.liveOn).join(' / ') : 'n/a'} | ${report.item3 ? Object.values(report.item3.liveOff).join(' / ') : 'n/a'} | framebuffers and renderbuffers must be equal; textures reported only |`);
-console.log(`| 3 | ${HEAVY.REPLAY}: additive/screen runs per frame | | | max ${cell(report.heavy?.fxRunsMax, 0)} | mean ${cell(report.heavy?.fxRunsMean, 2)} | ${cell(report.heavy?.frames, 0)} frames, up to tick ${cell(report.heavy?.maxTick, 0)} |`);
-console.log(`| 3 | ${HEAVY.REPLAY}: extra draw calls at ${cell(report.heavy?.pauses?.length, 0)} pauses | | | max ${cell(report.heavy?.extraMax, 0)} | mean ${cell(report.heavy?.extraMean, 2)} | each must be <= that frame's runs |`);
+console.log('\n| item | measure | 2D | 3D on | 3D off | note |');
+console.log('| :-- | :-- | --: | --: | --: | :-- |');
+console.log(`| 1 | px differing, bridge hidden | | ${cell(report.item1?.diffPx, 0)} | (vs on) | of ${cell(report.item1?.total, 0)} px; want 0 |`);
+console.log(`| 2 | near-white ratio (centre box) | ${REF_2D.nearWhite} | ${cell(i2?.on?.nearWhite, 5)} | ${cell(i2?.off?.nearWhite, 5)} | reported only |`);
+console.log(`| 2 | near-white px (centre box) | | ${cell(i2?.on?.nearWhitePx, 0)} | ${cell(i2?.off?.nearWhitePx, 0)} | reported only |`);
+console.log(`| 2 | halo saturation (mask ${cell(i2?.maskPx, 0)} px) | ${REF_2D.haloSat} | ${cell(i2?.on?.haloSat)} | ${cell(i2?.off?.haloSat)} | want on > off |`);
+console.log(`| 2 | mean luma (centre box) | ${REF_2D.luma} | ${cell(i2?.on?.luma, 2)} | ${cell(i2?.off?.luma, 2)} | reported only |`);
+console.log(`| 2 | saturation gain toward 2D | | ${cell(i2?.gain?.haloSat)} | | want >= ${SAT_GAIN_MIN} |`);
+console.log(`| 2 | near-white gain toward 2D | | ${cell(i2?.gain?.nearWhite)} | | reported only |`);
+console.log(`| 3 | draw calls, frozen frame | | ${cell(report.item3?.callsOn, 0)} | ${cell(report.item3?.callsOff, 0)} | extra ${cell(report.item3?.extra, 0)}, want <= ${cell(report.item3?.fxBlendRuns, 0)} additive/screen runs (of ${cell(report.item3?.runs, 0)} runs) |`);
+console.log(`| 3 | live GL textures / framebuffers / renderbuffers | | ${report.item3 ? Object.values(report.item3.liveOn).join(' / ') : 'n/a'} | ${report.item3 ? Object.values(report.item3.liveOff).join(' / ') : 'n/a'} | framebuffers and renderbuffers must be equal; textures reported only |`);
+console.log(`| 3 | ${HEAVY.REPLAY}: additive/screen runs per frame | | max ${cell(report.heavy?.fxRunsMax, 0)} | mean ${cell(report.heavy?.fxRunsMean, 2)} | ${cell(report.heavy?.frames, 0)} frames, up to tick ${cell(report.heavy?.maxTick, 0)} |`);
+console.log(`| 3 | ${HEAVY.REPLAY}: extra draw calls at ${cell(report.heavy?.pauses?.length, 0)} pauses | | max ${cell(report.heavy?.extraMax, 0)} | mean ${cell(report.heavy?.extraMean, 2)} | each must be <= that frame's runs |`);
 
 report.failures = failures;
 writeFileSync(join(out, 'r3d-fxtone.json'), JSON.stringify(report, null, 2));

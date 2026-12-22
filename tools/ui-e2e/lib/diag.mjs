@@ -15,6 +15,11 @@ import { join } from 'node:path';
 function snapshotInPage(ids) {
     const e = window.__TACTICAL_ENGINE__;
     if (!e) return { error: 'window.__TACTICAL_ENGINE__ 不存在' };
+    // 3D 的畫布不保留內容：先重畫一格（__stepFrames 由探針的 init script 提供），在同一段程式裡把兩張畫布疊起來
+    window.__stepFrames?.(1, 0);
+    const main = document.querySelector('canvas:has(+ div > canvas)');
+    const shot = main && Object.assign(document.createElement('canvas'), { width: main.width, height: main.height });
+    for (const c of shot ? [main.nextElementSibling.firstElementChild, main] : []) shot.getContext('2d').drawImage(c, 0, 0, shot.width, shot.height);
     const cam = e.renderer?.camera;
     const pick = ids ? e.agents.filter((a) => ids.includes(a.id)) : e.agents;
     const agents = pick.map((a) => ({
@@ -40,7 +45,7 @@ function snapshotInPage(ids) {
         agentCount: e.agents.length,
         alive: e.agents.filter((a) => a.hp > 0).length,
         agents,
-        png: document.querySelector('canvas')?.toDataURL('image/png') ?? null,
+        png: shot?.toDataURL('image/png') ?? null,
     };
 }
 

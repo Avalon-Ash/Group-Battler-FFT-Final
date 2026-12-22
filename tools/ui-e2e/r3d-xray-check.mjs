@@ -1,5 +1,5 @@
 /**
- * 新渲染器（?r3d=1）被擋住的單位的剪影（UnitXray）與障礙物局部淡出（RevealZones）的檢查：固定的擺法，不靠戰鬥。
+ * 新渲染器被擋住的單位的剪影（UnitXray）與障礙物局部淡出（RevealZones）的檢查：固定的擺法，不靠戰鬥。
  *
  * 擺法（FOREST、平地、12x8，鏡頭對到六隻單位，由左到右）：
  *   TILE_BLUE、TILE_RED   一隻單位，正前方（螢幕下方）的鄰格抬高成柱子（TILE_RISE_PX，比單位高）→ 被地塊柱擋住。
@@ -89,7 +89,7 @@ page.on('pageerror', (e) => pageErrors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) pageErrors.push(m.text()); });
 
 // setdress=0、backdrop=0：島緣佈景的落瀑與天空的雲每幀在流（畫面時間），前後兩張截圖會差在它身上；這支只驗剪影與局部淡出，畫面要靜止
-await page.goto(`http://localhost:${port}/?r3d=1&${R3D_EXTRAS_OFF}&mute&quality=0&setdress=0&backdrop=0`, { waitUntil: 'networkidle' });
+await page.goto(`http://localhost:${port}/?${R3D_EXTRAS_OFF}&mute&quality=0&setdress=0&backdrop=0`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
 await page.getByText(START_TEXT).click();

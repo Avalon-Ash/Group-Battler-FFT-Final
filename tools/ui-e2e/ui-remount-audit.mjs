@@ -14,7 +14,6 @@ import { createServer } from 'vite';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
@@ -72,7 +71,7 @@ try {
     await server.listen();
     browser = await launch();
     const page = await (await browser.newContext({ viewport: { width: VW, height: VH } })).newPage();
-    await page.goto(pinRenderer(`${server.resolvedUrls.local[0]}?mute`), { waitUntil: 'networkidle' });
+    await page.goto(`${server.resolvedUrls.local[0]}?mute`, { waitUntil: 'networkidle' });
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForTimeout(1500);
@@ -94,7 +93,7 @@ try {
         try {
             await btn.click({ timeout: 2000 });
             await page.waitForTimeout(200);
-            ok = /text-cyan-400/.test((await btn.getAttribute('class')) || '');
+            ok = await btn.evaluate((el) => el.closest('[role="tab"]')?.getAttribute('aria-selected') === 'true');
         } catch { ok = false; }
         report.tabClicks[tab] = ok;
         if (!ok) report.problems.push({ surface: `showcase-tab-${tab}`, detail: 'click did not activate tab' });

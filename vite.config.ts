@@ -5,7 +5,7 @@ import { configDefaults } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { execSync } from 'child_process';
 import { createHash } from 'crypto';
-import { readFileSync } from 'fs';
+import { readFileSync, realpathSync } from 'fs';
 
 /** 回放檔記下產生它的程式版本（engine/core/Replay.ts 的 BUILD_ID）；拿不到 git 時是 'dev' */
 function buildId(): string {
@@ -68,6 +68,8 @@ export default defineConfig({
         port: 3000,
         host: '0.0.0.0',
         watch: { ignored: UNWATCHED },
+        // 工作樹的 node_modules 是連結：放行它真正的位置，不然字型回 403
+        fs: { allow: [__dirname, realpathSync(path.join(__dirname, 'node_modules'))] },
     },
     optimizeDeps: { entries: ['index.html'] },
     test: { exclude: [...configDefaults.exclude, AGENT_WORKTREES] },

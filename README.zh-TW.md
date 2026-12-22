@@ -64,14 +64,14 @@ TACTICAL.OS 是一款完全在瀏覽器裡跑的 5v5 六角格自走戰棋。做
 | 層級 | 技術 |
 | :-- | :-- |
 | 應用 | React 19、TypeScript、Vite |
-| 渲染 | 自製 2.5D 等距渲染器（Canvas 2D），上面再加一層 WebGL2 打光與後製 |
+| 渲染 | three.js 即時 3D 世界（WebGL2），上面疊一層 Canvas 2D 畫血條與文字 |
 | 特效 | 程式產生的六角「零件」烘焙成圖，執行時只做 `drawImage` |
 | 美術 | 單位與場景物件由 KayKit、Kenney 的模型預先渲染（CC0／CC-BY，見 [CREDITS.md](CREDITS.md)） |
 | 音訊 | Web Audio |
 | 測試 | Vitest、Playwright 介面測試、像素保真與效能守門 |
 | 部署 | GitHub Pages |
 
-世界預設用全 3D（three.js）渲染；`?r3d=0`（或 DISPLAY 視窗）切回 2.5D Canvas 渲染器，WebGL2 不可用時自動退回 2.5D。兩種渲染器並存。
+需要 WebGL2。3D 開不起來時會自動重新載入一次，還是不行就顯示原因與重新載入鈕。
 
 ## 本機執行
 

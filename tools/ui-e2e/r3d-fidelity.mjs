@@ -12,7 +12,7 @@
  *
  * 只能和錄製時同一張顯示卡比（meta.json）。不過時新、舊、差異圖在 out/r3d-fidelity/。
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -97,7 +97,7 @@ async function shoot(browser, url, scene) {
     };
 
     await page.addInitScript(seededHarnessInit);
-    await page.goto(`${url}?r3d=1&quality=0&mute&replay=${scene.replay}`);
+    await page.goto(`${url}?quality=0&mute&replay=${scene.replay}`);
     await page.waitForFunction(() => window.__R3D__?.load?.()?.state === 'open' && window.__TACTICAL_ENGINE__?.commands?.replay, null, { polling: 50, timeout: READY_MS });
     const load = await page.evaluate(async () => {
         // 飄字第一次用到某個字重時才下載字型：先全部載好
@@ -216,14 +216,13 @@ async function checkContent(page, scene, shots) {
 }
 
 // 相依套件預先打包的快取放自己這裡：工作樹的 node_modules 連到主資料夾，共用快取會和別的工作樹的伺服器互相蓋掉。
-// 同一個原因要放行真正的 node_modules，否則字型被擋，疊層的字會和主資料夾拍的不同。
 const server = await createServer({
     root, cacheDir: join(here, 'out', '.vite-r3d-fidelity'), logLevel: 'error',
-    server: { port: 3271, host: '127.0.0.1', fs: { allow: [root, realpathSync(join(root, 'node_modules'))] } },
+    server: { port: 3271, host: '127.0.0.1' },
 });
 await server.listen();
 const url = server.resolvedUrls.local[0];
-// 疊層文字的灰階不跟著主螢幕的登錄檔設定走（同 render-fidelity）
+// 疊層文字的灰階不跟著主螢幕的登錄檔設定走
 const browser = await launchBrowser({ headed: false, extraArgs: ['--disable-features=UseGammaContrastRegistrySettings'] });
 const failures = [];
 const passed = [];

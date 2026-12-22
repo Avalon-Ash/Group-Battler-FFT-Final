@@ -210,7 +210,7 @@ export class RenderSpec {
         s += "  光束：VFXRenderer 把起點格位移加在 op.ty、終點格與起點格的位移差寫進 Particle.beamEndDy（PartPainter.drawBeam 讀），兩端各跟自己的投影中心。\n";
         s += "  光砲（BEAM_STYLES 的 lance）同一條線、同一個排序鍵：砲口盤、命中盤、前緣光頭都畫在起點→終點的螢幕向量上。\n";
         s += "- 地形 sprite 快取鍵不含位移（TerrainBlockCache 固定傳 0），否則每個縮放級距上千種組合（docs/archive/PERF_LIFECYCLE_FINDINGS.md）。\n";
-        s += "驗證：node tools/ui-e2e/float-align-probe.mjs --biome=VOID（單位與腳下地塊的距離必須恆定）。\n\n";
+        s += "驗證：npm run verify:coords -- --float（單位與腳下地塊的距離必須恆定）。\n\n";
 
         s += "--- \n\n";
 
@@ -321,8 +321,8 @@ export class RenderSpec {
         s += "\n## 14. 身上的狀態（§4）\n\n";
         s += "增減益與控制的身上特效是循環連續圖（零件 film，data/vfx/parts/filmManifest.ts 的 st_*，配方在 tools/assets/vfx-film/recipes.mjs），由 StatusPartPainter 在狀態零件層畫，錨點 GROUND＝腳底；繞到身後的那一半在烘焙時就被人形擋掉，所以整張畫在單位前面，不分前後帶、不新增 sortBias。護盾由 ShieldPainter 畫 st_shield，底部貼腳底、依頭頂高度縮放。暈眩時本體另外繞腳底搖晃（data/vfx/statusArt.ts，2.5D 與 3D 共用）。變羊的本體是羊。時間只有 battleTime，暫停不流逝。\n";
         s += "短腿羊四向各四幀，8fps，沿用 selectSpriteDirection；裁邊 draw rect 保留 Blender 腳錨，無項圈、無陣營上色、不另加跳躍。戰鬥毒材質固定 2048×1024（8MiB），八個完整外觀頁（每頁 512×512），以含 hue 的外觀鍵＋來源圖集／mip 識別，全頁準備後同時啟用全部動作／方向；活躍頁保護，僅 update 排程的分批 task 可準備，draw miss 畫原人物。\n";
-        s += "\n## 15. 新渲染器的座標（engine/render3d/，ADR 0037；網址 ?r3d=1）\n\n";
-        s += "適用範圍：新渲染器把世界畫成 3D 場景，不透明物的前後由深度緩衝決定，所以 §1 的層序與排序鍵、§2 的 sortBias、排序用腳下格與腳點死區**只適用舊渲染器**，直到它被刪除。\n";
+        s += "\n## 15. 3D 渲染器的座標（engine/render3d/，ADR 0037）\n\n";
+        s += "適用範圍：網頁只有這個渲染器（下面的「新渲染器」都是它）。它把世界畫成 3D 場景，不透明物的前後由深度緩衝決定，所以 §1 的層序與排序鍵、§2 的 sortBias、排序用腳下格與腳點死區**只適用舊渲染器**（2.5D，已經開不起來，程式分批刪除中）。\n";
         s += "§3、§4 的高度、腳點、錨點、發射點（VisualMath、UnitFrame）兩邊都有效：新渲染器只讀它們，不自己算。\n\n";
         s += "**K1 單一轉接**：engine/render3d/WorldSpace.ts 是唯一把世界座標換成場景位置、擺相機、把場景位置換回主畫布上的點的地方；engine/render3d/ 其他檔案不得碰 ISO_SCALE_Y、HexUtils.toPx、getIsoVisualY（tests/Render3DContract.test.ts）。\n";
         s += "- 場景座標 X 向右、Y 向上、Z 朝鏡頭。P＝R3D_SPACE.PX_PER_UNIT（＝HEX_SIZE，一格的外接圓半徑是 1 個場景單位），θ＝R3D_SPACE.ELEVATION_RAD（＝asin(ISO_SCALE_Y)）：\n";
@@ -330,7 +330,7 @@ export class RenderSpec {
         s += "- 兩種 Y 不混用：WorldSpace.fromProjected 吃投影後的 py（HexUtils.toPx、UnitFrame 的腳點），fromUnprojected 吃未投影 Y（特效粒子存的，§3）。\n\n";
         s += "**K2 相機等價**：正交相機、仰角 θ、看向畫面中心對到的地面點；畫面中心＝CameraSystem.getViewCenter()（鏡頭位置加震動，震動公式只有這一個出口，applyTransform 也讀它），一個邏輯像素＝1 ÷ zoom 個世界像素。\n";
         s += "場景點投到主畫布的位置因此等於 Canvas 2D 的公式：((px − 中心X) × zoom ＋ 寬 ÷ 2，(py − 高度 − 中心Y) × zoom ＋ 高 ÷ 2)，差距小於 R3D_SPACE.K2_TOLERANCE_PX。\n";
-        s += "驗收：tests/WorldSpace.test.ts（隨機取樣，對 CameraSystem.applyTransform 與 getIsoVisualY）；tools/ui-e2e/runtime-smoke.mjs --query=r3d=1 的對位檢查（合成截圖上 GL 標記與 2D 公式的點重合）。\n";
+        s += "驗收：tests/WorldSpace.test.ts（隨機取樣，對 CameraSystem.applyTransform 與 getIsoVisualY）；tools/ui-e2e/runtime-smoke.mjs 的對位檢查（合成截圖上 GL 標記與 2D 公式的點重合）。\n";
         s += "點選（PointerProjector、UnitPick、tapIntent）、HUD 錨點、導播、鏡頭平移縮放因此不分新舊渲染器。\n\n";
         s += "**兩張畫布**：GL 畫布疊在主畫布下面；它的緩衝寬高直接抄主畫布的 width、height（不另乘 dpr、不另取整），CSS 尺寸抄主畫布的 style；同一幀裡 GL 的相機與 2D 疊層讀同一次鏡頭狀態。主畫布每幀清成透明，只畫疊層與 HUD，永遠不當貼圖來源。\n\n";
         s += "**K3 深度取代排序**：同高度時 py 越大（越靠畫面下方）離相機越近。透明物（之後經畫家橋畫的特效、貼花、玩法標示）彼此的先後沿用 RenderList 排好的順序，細則在接上時補進本節。\n\n";
@@ -346,7 +346,6 @@ export class RenderSpec {
         s += "整張地圖重建（map.generation）、換地形或圖集載好時重建目前地形的一個 InstancedMesh。配件頂點依格頂局部座標擺放，逐幀借用 TerrainMesh 已上傳的矩陣、顏色與每格畫哪一組的 aTileDecor（0＝不畫），跟著 TERRAIN op 漂浮、崩塌、轉場及淡出；只取矩陣的位移，不吃柱深縮放。路格與障礙格每幀即時寫成 0。\n";
         s += "配件吃場景光、做深度測試，在透明單位之前畫，唯讀不透明單位的模板位元，且不寫深度或模板、不進陰影圖。沙紋、冰刮痕與靜態反光、虛空刻紋在 TerrainShading 以格頂局部座標取樣，沿用頂面同一次繪製。配件隨地塊過 WorldGate 暖機及釋放；貼圖每幀向 BridgeTextures 借（載入窗內上傳、context 還原後重傳），圖集還沒好就不畫，revision 變了重建。驗證：tests/GroundDecor.test.ts、tests/GroundDecorScatter.test.ts。\n";
         s += "**島緣佈景（S4，ADR 0046）**：每張圖一個主地標，在島後緣一側的島外，不占任何一格；?setdress=0 關，?obst3d=0 時也沒有（它畫在障礙物模型層）。擺位由 engine/render3d/scene/setdress/setDressPlan 算：開局當下（map.generation）記一次島的範圍，錨點照預設取景（useGameCamera.centerCamera，填充 GAME_CAMERA_FIT.PAD_HEXES）哪一軸有空挑：直立畫面＝後排正後方 BEHIND；橫向、島的取景長寬比（SetDressSite.fitAspect，螢幕 Y 經 WorldSpace.screenYOfUnprojected）小於 SIDE_ASPECT＝最側那一格外 GAP_PX、前後在後排到島心的 DEPTH；否則＝最側邊的格到後排端點那條島邊上、從側角算 ALONG 的那一點往外 GAP_PX；高度＝最高地面 × LEVEL（橫向再 × SIDE_LEVEL）；之後縮圈不重算。輸出是未投影的世界座標（x, y＝py ÷ ISO_SCALE_Y）加高度，換成場景位置只經 WorldSpace.fromUnprojected；不讀任何 op，不跟地塊的轉場、漂浮、崩塌動。\n";
-        s += "2.5D 對齊版（?align25=1，階段 4，engine/renderers/grid/AlignedIslets）：同一組錨點（ISLET 與 LANDMARK，setDressPlan 動態載入）換成 2.5D 座標＝(x, y × ISO_SCALE_Y − heightPx)，每座畫一塊縮小的地塊加倒錐岩塊與樹；在 RenderPipeline.drawWorld 的 render list 之前經 TerrainAlign.drawAlignedIslets（旗標開才動態載入的 alignRuntime）畫進世界畫布（跟相機、進 2.5D 打光），不進 RenderList、不占排序鍵，所以一律在島的後面。\n";
         s += "地標的每一塊（R3D_SETDRESS.LANDMARKS）照畫面的左右、前後擺，不跟島緣轉；由 SetDress 換成位置、朝向、大小後交給 ObstacleLayer.setExtras，和障礙物同一批 InstancedMesh、同一支著色器，不加繪製次數；不沉不歪、不墊碎石墩。陰影相機範圍照 GridCache.tileList，不為它放大；地標大多落在範圍內，baked 的樹吃主光的陰影項（影子裡留 R3D_OBSTACLE.BAKED_SHADOW），範圍外的部分 getShadow 回 1（不加陰影）。驗證：tests/SetDress.test.ts。\n";
         s += "**一圈浮島、直立擺位、流沙瀑（ADR 0047）**：主地標之外，從島心往外照角度均分 R3D_SETDRESS.RING.COUNT 個位置，各在島於那個方向的邊緣（格心最遠的投影）再往外 RING.GAP_PX 放一個小浮島，離主地標不到 RING.CLEAR_PX 的空著；後方高度在 0～最高地面之間，前方再低 RING.FRONT_DROP_PX × 靠前的程度。畫面直立（寬 < 高）時主地標改放後排正後方（R3D_SETDRESS.BEHIND），直立橫向互換時重算一次。流沙瀑的源頭＝主地標錨點加 fall 的 a（正＝背對島心）、o、u；沙條的上下兩端由 setDressPlan.fallStreak(規格, 第幾條, 畫面時間) 每幀算，永遠在源頭與源頭下方 LENGTH_PX 之間，沒有跨幀狀態。全部仍是 ObstacleLayer 的額外 instance，不占格、不讀 op、縮圈不動。\n";
         s += "**單位**（engine/render3d/scene/units）：每隻模型對應 worldOps 裡的一個 UNIT 或 CORPSE op，位置只讀 op.unitFrame（§3、§4 的 UnitFrame，已含畫面插值、屍體擊飛滑行、腳下格高度與漂浮）。\n";
@@ -365,7 +364,7 @@ export class RenderSpec {
         s += "橋的片段著色器只對寫深度的障礙物段（OBSTACLE 的 OVER）算：片段的 2D 世界座標在橢圓內（REVEAL_CORE_RATIO 以內全淡、往外柔邊），而且片段的地面線（直立面的頂點場景 Z 是常數）比單位的地面線更靠鏡頭至少 R3D_BRIDGE.UNIT_DEPTH_PX（一個身體厚度）才算擋在單位前面——這兩條線的先後就是深度測試的先後，不另外判誰擋誰；後面的樹、沒擋到單位的障礙物不變。淡出的係數乘在整個片段（顏色與不透明度）上，最低是 OBSTACLE_ALPHA_CUT × REVEAL_MIN_OF_CUT；乘完低於 OBSTACLE_ALPHA_CUT 的片段整個丟掉，所以中心透空、深度與模板讓出來（後面的單位不被它擋，也不出剪影），邊緣半透明。淡出用 uniform，不多切段、不多一次繪製。只改不透明度與深度，不改位置、高度、排序。驗收：npm run r3d:xray-check、tests/Render3DUnits.test.ts、tests/Render3DBridge.test.ts。\n";
         s += "模型檔、縮放、換色和各動作的 clip 都由 unitModels.ts 的型錄決定。活著的單位依外觀狀態查 UNIT_BODY_SWAPS。變羊時只畫 3D 羊。狀態結束或死亡就用原角色。狀態替換的檔也在必備清單裡。\n";
         s += "換檔時重建實例，輪廓、剪影與合批跟著新模型。缺 clip 的動作以 loopTime 播待機。畫家橋不記錄本體（精靈與 2D 羊）。舊管線沿用原繪製規則。\n";
-        s += "單位測試見 tests/Render3DUnitPose.test.ts、tests/Render3DUnits.test.ts、tests/UnitModelCatalog.test.ts 和 tests/Render3DSheep.test.ts。實跑對位用 runtime-smoke --query=r3d=1。\n\n";
+        s += "單位測試見 tests/Render3DUnitPose.test.ts、tests/Render3DUnits.test.ts、tests/UnitModelCatalog.test.ts 和 tests/Render3DSheep.test.ts。實跑對位用 runtime-smoke。\n\n";
         s += "**天空雲海**（Backdrop3D）：一個全螢幕三角形，深度 1，排在不透明物件之後畫（被島擋住的像素不算）；不吃霧、不寫深度或模板、不進陰影圖。顏色讀 R3D_SKY，沿用 BiomeLook 的內插；鏡頭移動只有視差。隨世界場景過 WorldGate 暖機。\n";
         s += "**大氣與命中反應**（ADR 0062）：AtmosphereEffect 從深度算環境遮蔽與高度霧，不改任何位置；ImpactFx 的起點是事件座標（投影後 x、y＋世界高度 z，經 WorldSpace.fromProjected），粒子有深度測試、落到起點的地面高度就停；ShockwaveEffect 只折射世界那一層，HUD 不動。\n";
         s += "**畫家橋**（ADR 0038、0039）：特效、格線標示、危害區、棋座、核心、狀態外觀、障礙物不重寫。記錄端（engine/renderers/bridge/BridgeCapture）讓 painter 在記錄畫布上跑，\n";
@@ -383,7 +382,7 @@ export class RenderSpec {
         s += "- 事件光（EventLights）：橋只從 PartSpec.partLight 的已記錄零件收候選。位置用四邊形內的零件錨點及同一個 planeY；貼地鋪設只取仍含錨點的一份。座標經 WorldSpace.fromGroundPlane／fromUprightPlane，點光在錨點上方，聚團後續接近處的光，並依遊戲時間淡入淡出（暫停時不動）；光色往 LIGHTING.UNIT_LIGHT.FALLBACK 混 WARM_MIX。點光數固定、不投影；橋不顯示時淡出，換地圖清空，?evlights=0 不建立點光與候選。\n";
         s += "- 單位光池（engine/render3d/lighting/UnitPools）：每個 UNIT／CORPSE 的 unitFrame 經 WorldSpace.fromUnitFrame 取腳底，往上 LIGHTING.UNIT_LIGHT.HEIGHT＋physics.z、往鏡頭 FRONT 放一盞光；光色依陣營、屍體依死亡淡出減弱，衰減同 2D lightFrag。寫在地形著色器（只照地面、不多繪製），上限 R3D_UNIT_POOLS.MAX，?pools=0 不收。多盞相加超過單盞光源正下方的亮度（UNIT_POOL_PEAK）後依最大分量等比壓縮，趨近它的 SUM_HEADROOM 倍（r3dUnitPoolsCapped，只壓單位光池）。強度乘整體光量 R3D_LIGHT_LEVEL（同時乘在場景三盞主光與事件點光上；泛光與特效光池不乘）。\n";
         s += "- 特效光池（engine/render3d/lighting/FxPools，fft-anchor 包 4）：讀事件光的同一份候選（EventLightCandidates，帶零件畫出來的半徑與不透明度），經 WorldSpace.fromGroundPlane／fromUprightPlane 只取地面 xz（直立零件的地面線含 sortBias，和 2D 把畫點往下 HEIGHT_AIR 當腳底同方向，不補正）；離地高度用 LIGHTING.PART_LIGHT.HEIGHT_AIR／HEIGHT_GROUND 名目值，範圍＝半徑 × RANGE_PER_RADIUS，強度＝主色 × 不透明度 × INTENSITY × R3D_FX_POOLS.GAIN。同一 MERGE_PX 格併一格；由強到弱挑格、每盞吸收 ABSORB_PX 內的格（光色相加、往質心收、範圍取大），最多 R3D_FX_POOLS.MAX 盞，還剩的才用第 MAX＋1 盞當軟門檻扣掉。和單位光池同一條衰減式（poolLightGlsl），只照地形、不多繪製；只要記錄端有跑就收（setBridgeVisible(false) 照收），?fxpools=0 不收；候選由事件光收，?evlights=0 也一起關掉光池。\n";
-        s += "驗收：npm run r3d:capture-check（記到的＝舊管線這一幀真的畫的）、npm run r3d:drape-check（鋪設的平面、高度、裁切、位置）、tests/BridgeFrame.test.ts、tests/BridgeDrape.test.ts、tests/Render3DBridge.test.ts。\n";
+        s += "驗收：npm run r3d:drape-clip（鋪設裁切）、npm run r3d:fidelity（整張畫面）、tests/BridgeFrame.test.ts、tests/BridgeDrape.test.ts、tests/Render3DBridge.test.ts。\n";
         return s;
     }
 

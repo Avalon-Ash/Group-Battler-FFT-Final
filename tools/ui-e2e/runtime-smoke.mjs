@@ -4,8 +4,7 @@
  *   1. 0 個頁面錯誤（pageerror）
  *   2. 開戰後有單位（window.__TACTICAL_ENGINE__.agents）
  *   3. 引擎在走：state.time.battleTime 有前進
- *   4. 畫面沒凍結：相隔一段時間的兩張畫布截圖不相同
- * 新渲染器（--query=r3d=1，ADR 0037）另外檢查（不然只會抓到疊在上面的 2D 畫布，GL 壞了也綠）：
+ *   4. 畫面沒凍結：相隔一段時間的兩張合成畫面不相同
  *   8. 單位（開案書 §5.1 第 3 步）：模型都載好（pending 0、failed 0）、場景裡有單位、每隻一個網格（沒併的零件 0）、
  *      op 數＝畫的＋沒載好的＋不畫的；模型的圖集在載入窗裡上傳（第 5 項的穩態上傳仍是 0）；
  *      每隻活著的單位的腳底（探針 unitPoints）和 Canvas 2D 公式 (footX, drawY − physics.z) 差 < 對位容許值。
@@ -26,7 +25,6 @@ import { createServer } from 'vite';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pinRenderer } from './lib/renderer-pin.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -36,8 +34,6 @@ const arg = (name, fallback) => {
 const SECONDS = Number(arg('seconds', '4'));
 const EXTRA_QUERY = arg('query', '');
 const SAVE_SHOT = process.argv.includes('--shot');
-/** 這次跑的是不是新渲染器 */
-const R3D = /(^|&)r3d=1(&|$)/.test(EXTRA_QUERY);
 /** 對位容許值（邏輯像素）：和 constants/render3d.ts 的 R3D_SPACE.K2_TOLERANCE_PX 同值 */
 const R3D_ALIGN_TOLERANCE_PX = 0.5;
 /** 對位檢查的頁面：寬高取奇數（主畫布的實體尺寸要取整）、裝置像素比 2、鏡頭縮放不是 1；gapOfSearch＝兩顆標記在畫面上至少隔幾個搜尋框半邊長（實體像素） */
@@ -79,10 +75,8 @@ const browser = await launchBrowser();
 
 const failures = [];
 const pageErrors = [];
-// 新渲染器的世界在另一張 GL 畫布上（沒開 preserveDrawingBuffer，toDataURL 是空的），所以改截合成後的畫面
-const grab = (page) => R3D
-    ? page.screenshot().then((buf) => `data:image/png;base64,${buf.toString('base64')}`)
-    : page.evaluate(() => document.querySelector('canvas')?.toDataURL('image/png') ?? '');
+// 世界在另一張 GL 畫布上（沒開 preserveDrawingBuffer，toDataURL 是空的），所以截合成後的畫面
+const grab = (page) => page.screenshot();
 const r3dInfo = (page) => page.evaluate(() => {
     const p = window.__R3D__;
     const main = document.querySelector('canvas');
@@ -113,7 +107,7 @@ async function checkAlignment(touch = false) {
         : { viewport: { width: R3D_ALIGN.width, height: R3D_ALIGN.height }, deviceScaleFactor: R3D_ALIGN.dpr });
     const page = await ctx.newPage();
     page.on('pageerror', (err) => pageErrors.push(err.message));
-    await page.goto(pinRenderer(`${baseUrl}?quality=0&mute&${EXTRA_QUERY}`), { waitUntil: 'networkidle' });
+    await page.goto(`${baseUrl}?quality=0&mute&${EXTRA_QUERY}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 15000 }).catch(() => {});
     await enterBattlefield(page);
     // 等換地圖後的自動置中做完，再把鏡頭移到有平移、有縮放的位置
@@ -311,83 +305,81 @@ try {
     const page = await ctx.newPage();
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto(pinRenderer(`${baseUrl}?quality=0&mute${EXTRA_QUERY ? `&${EXTRA_QUERY}` : ''}`), { waitUntil: 'networkidle' });
+    await page.goto(`${baseUrl}?quality=0&mute${EXTRA_QUERY ? `&${EXTRA_QUERY}` : ''}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 10000 }).catch(() => {});
     await enterBattlefield(page);
     await page.evaluate(() => window.__TACTICAL_ENGINE__?.play());
     await page.waitForTimeout(500);
 
     // 單位模型載完才開始算穩態（載入窗裡的上傳不算，但沒載完時畫面上沒有單位，後面的檢查沒有意義）
-    if (R3D) await page.waitForFunction(unitsReady, null, { timeout: R3D_UNITS_READY_MS }).catch(() => {});
+    await page.waitForFunction(unitsReady, null, { timeout: R3D_UNITS_READY_MS }).catch(() => {});
     const before = await engineState(page);
-    const r3dBefore = R3D ? await r3dInfo(page) : null;
+    const r3dBefore = await r3dInfo(page);
     const shotA = await grab(page);
     await page.waitForTimeout(SECONDS * 1000);
     const after = await engineState(page);
     const shotB = await grab(page);
 
-    if (R3D && r3dBefore) {
-        const now = await r3dInfo(page);
-        const i = now.info;
-        console.log(`[smoke] r3d ${now.state} | frames ${r3dBefore.frames} -> ${now.frames} | draw calls ${i?.calls} tris ${i?.triangles} | buffer ${i?.bufferW}x${i?.bufferH} hdr=${i?.hdr} | uploads ${JSON.stringify(i?.uploads)}`);
-        if (!now.state.startsWith('active')) failures.push(`r3d not active: ${now.state} (fell back to the old pipeline?)`);
+    const now = await r3dInfo(page);
+    const i = now.info;
+    console.log(`[smoke] r3d ${now.state} | frames ${r3dBefore.frames} -> ${now.frames} | draw calls ${i?.calls} tris ${i?.triangles} | buffer ${i?.bufferW}x${i?.bufferH} hdr=${i?.hdr} | uploads ${JSON.stringify(i?.uploads)}`);
+    if (!now.state.startsWith('active')) failures.push(`r3d not active: ${now.state} (3D did not start)`);
+    else {
+        if (!(now.frames > r3dBefore.frames)) failures.push('r3d frame counter did not advance (GL not drawing)');
+        if (i.contextLost !== 0) failures.push(`r3d context lost ${i.contextLost} times`);
+        if (i.uploads.steady !== 0) failures.push(`r3d steady-state texture uploads from canvas/ImageBitmap: ${i.uploads.steady}`);
+        if (i.bufferW !== Math.round(now.mainW * i.worldScale) || i.bufferH !== Math.round(now.mainH * i.worldScale)) failures.push(`r3d buffer ${i.bufferW}x${i.bufferH} != main canvas ${now.mainW}x${now.mainH} x worldScale ${i.worldScale}`);
+        if (i.cssW !== now.mainCssW || i.cssH !== now.mainCssH) failures.push(`r3d css size ${i.cssW}x${i.cssH} != main canvas ${now.mainCssW}x${now.mainCssH}`);
+        if (!(i.calls > 0 && i.triangles > 0)) failures.push('r3d drew nothing (0 draw calls or 0 triangles)');
+        // 第 8 項：單位
+        const u = i.units;
+        console.log(`[smoke] r3d units: ${JSON.stringify(u ?? null)}`);
+        if (!u) failures.push('r3d info() has no units block (unit layer not wired)');
         else {
-            if (!(now.frames > r3dBefore.frames)) failures.push('r3d frame counter did not advance (GL not drawing)');
-            if (i.contextLost !== 0) failures.push(`r3d context lost ${i.contextLost} times`);
-            if (i.uploads.steady !== 0) failures.push(`r3d steady-state texture uploads from canvas/ImageBitmap: ${i.uploads.steady}`);
-            if (i.bufferW !== Math.round(now.mainW * i.worldScale) || i.bufferH !== Math.round(now.mainH * i.worldScale)) failures.push(`r3d buffer ${i.bufferW}x${i.bufferH} != main canvas ${now.mainW}x${now.mainH} x worldScale ${i.worldScale}`);
-            if (i.cssW !== now.mainCssW || i.cssH !== now.mainCssH) failures.push(`r3d css size ${i.cssW}x${i.cssH} != main canvas ${now.mainCssW}x${now.mainCssH}`);
-            if (!(i.calls > 0 && i.triangles > 0)) failures.push('r3d drew nothing (0 draw calls or 0 triangles)');
-            // 第 8 項：單位
-            const u = i.units;
-            console.log(`[smoke] r3d units: ${JSON.stringify(u ?? null)}`);
-            if (!u) failures.push('r3d info() has no units block (unit layer not wired)');
-            else {
-                if (!(u.drawn > 0)) failures.push('r3d drew no units');
-                if (u.pending !== 0) failures.push(`r3d units: ${u.pending} still waiting for their model after ${SECONDS}s of battle`);
-                if (u.failed !== 0) failures.push(`r3d units: ${u.failed} model files failed to load`);
-                if (u.ops !== u.drawn + u.pending + u.hidden) failures.push(`r3d units: ops ${u.ops} != drawn ${u.drawn} + pending ${u.pending} + hidden ${u.hidden}`);
-                if (u.drawn > 0 && (u.meshesPerUnit !== 1 || u.keptParts !== 0)) failures.push(`r3d units: not merged to one mesh each (meshesPerUnit ${u.meshesPerUnit}, keptParts ${u.keptParts})`);
-            }
-            // 第 10 項：畫家橋（ADR 0039）：有在畫、沒有記不下來的、貼圖數＝上傳數 − 釋放數
-            const b = i.bridge;
-            console.log(`[smoke] r3d bridge: ${JSON.stringify(b ?? null)}`);
-            if (!b) failures.push('r3d info() has no bridge block (painter bridge not wired)');
-            else {
-                if (!(b.quads > 0 && b.runs > 0)) failures.push(`r3d bridge drew nothing (quads ${b.quads}, runs ${b.runs})`);
-                const lost = b.nonBlit + b.badClip + b.badBlend + b.badState;
-                if (lost !== 0) failures.push(`r3d bridge: ${lost} draws could not be recorded (nonBlit ${b.nonBlit}, badClip ${b.badClip}, badBlend ${b.badBlend}, badState ${b.badState})`);
-                if (b.textures !== b.uploads - b.evictions) failures.push(`r3d bridge: ${b.textures} textures cached != uploads ${b.uploads} - evictions ${b.evictions}`);
-            }
-            // 第 6 項：模擬 context 遺失，還原後要繼續畫
-            const canLose = await page.evaluate(() => window.__R3D__.simulateLoss());
-            await page.waitForTimeout(R3D_LOSS_WAIT_MS);
-            const restored = await r3dInfo(page);
-            await page.waitForTimeout(500);
-            const later = await r3dInfo(page);
-            console.log(`[smoke] r3d context loss: simulated=${canLose} lost ${restored.info?.contextLost} restored ${restored.info?.contextRestored} | frames ${restored.frames} -> ${later.frames} | draw calls ${later.info?.calls}`);
-            if (!canLose) failures.push('r3d context loss could not be simulated');
-            else if (restored.info.contextRestored !== 1) failures.push(`r3d context not restored (restored=${restored.info.contextRestored})`);
-            else if (!(later.frames > restored.frames) || !(later.info.calls > 0)) failures.push('r3d stopped drawing after context restore');
+            if (!(u.drawn > 0)) failures.push('r3d drew no units');
+            if (u.pending !== 0) failures.push(`r3d units: ${u.pending} still waiting for their model after ${SECONDS}s of battle`);
+            if (u.failed !== 0) failures.push(`r3d units: ${u.failed} model files failed to load`);
+            if (u.ops !== u.drawn + u.pending + u.hidden) failures.push(`r3d units: ops ${u.ops} != drawn ${u.drawn} + pending ${u.pending} + hidden ${u.hidden}`);
+            if (u.drawn > 0 && (u.meshesPerUnit !== 1 || u.keptParts !== 0)) failures.push(`r3d units: not merged to one mesh each (meshesPerUnit ${u.meshesPerUnit}, keptParts ${u.keptParts})`);
         }
+        // 第 10 項：畫家橋（ADR 0039）：有在畫、沒有記不下來的、貼圖數＝上傳數 − 釋放數
+        const b = i.bridge;
+        console.log(`[smoke] r3d bridge: ${JSON.stringify(b ?? null)}`);
+        if (!b) failures.push('r3d info() has no bridge block (painter bridge not wired)');
+        else {
+            if (!(b.quads > 0 && b.runs > 0)) failures.push(`r3d bridge drew nothing (quads ${b.quads}, runs ${b.runs})`);
+            const lost = b.nonBlit + b.badClip + b.badBlend + b.badState;
+            if (lost !== 0) failures.push(`r3d bridge: ${lost} draws could not be recorded (nonBlit ${b.nonBlit}, badClip ${b.badClip}, badBlend ${b.badBlend}, badState ${b.badState})`);
+            if (b.textures !== b.uploads - b.evictions) failures.push(`r3d bridge: ${b.textures} textures cached != uploads ${b.uploads} - evictions ${b.evictions}`);
+        }
+        // 第 6 項：模擬 context 遺失，還原後要繼續畫
+        const canLose = await page.evaluate(() => window.__R3D__.simulateLoss());
+        await page.waitForTimeout(R3D_LOSS_WAIT_MS);
+        const restored = await r3dInfo(page);
+        await page.waitForTimeout(500);
+        const later = await r3dInfo(page);
+        console.log(`[smoke] r3d context loss: simulated=${canLose} lost ${restored.info?.contextLost} restored ${restored.info?.contextRestored} | frames ${restored.frames} -> ${later.frames} | draw calls ${later.info?.calls}`);
+        if (!canLose) failures.push('r3d context loss could not be simulated');
+        else if (restored.info.contextRestored !== 1) failures.push(`r3d context not restored (restored=${restored.info.contextRestored})`);
+        else if (!(later.frames > restored.frames) || !(later.info.calls > 0)) failures.push('r3d stopped drawing after context restore');
     }
 
     console.log(`[smoke] agents=${after.agents} running=${after.running} battleTime ${before.battleTime.toFixed(2)} -> ${after.battleTime.toFixed(2)} s`);
     if (after.agents === 0) failures.push('no agents spawned');
     if (!(after.battleTime > before.battleTime)) failures.push('battleTime did not advance (engine stopped?)');
-    if (!shotA || shotA === shotB) failures.push(`canvas identical across ${SECONDS}s (frozen screen?)`);
+    if (shotA.equals(shotB)) failures.push(`screen identical across ${SECONDS}s (frozen screen?)`);
     if (pageErrors.length) failures.push(`page errors: ${pageErrors.join(' | ')}`);
 
-    if (SAVE_SHOT && shotB) {
+    if (SAVE_SHOT) {
         const out = join(here, 'out');
         mkdirSync(out, { recursive: true });
         const dest = join(out, 'runtime-smoke.png');
-        writeFileSync(dest, Buffer.from(shotB.replace(/^data:image\/png;base64,/, ''), 'base64'));
+        writeFileSync(dest, shotB);
         console.log(`[smoke] screenshot ${dest}`);
     }
     await ctx.close();
-    if (R3D) await checkAlignment();
-    if (R3D) await checkAlignment(true);
+    await checkAlignment();
+    await checkAlignment(true);
 } finally {
     await browser.close();
     await server.close();
@@ -397,4 +389,4 @@ if (failures.length) {
     console.error(`FAIL:\n- ${failures.join('\n- ')}`);
     process.exit(1);
 }
-console.log(`PASS: runtime smoke (0 page errors, engine advancing, canvas changing${R3D ? ', r3d active + context restore + canvas alignment + units' : ''})`);
+console.log('PASS: runtime smoke (0 page errors, engine advancing, screen changing, r3d active + context restore + canvas alignment + units)');
