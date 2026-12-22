@@ -8,6 +8,7 @@ import math
 
 import numpy as np
 
+import hair as H
 import paint as P
 from kit import TAU, blade, blend, lathe, lay, mix, noise, rgb, rigid, sheet, smooth, tube, Patch
 from fit import ANKLE_Z, ARM, HIP_JOINT_Z, HIP_X, LEG, SHOULDER_Z
@@ -166,8 +167,8 @@ def skirt(name, top, bottom, a0, b0, a1, b1, paint, cols=28, rows=6, folds=7, wa
 
 
 # ── heads ───────────────────────────────────────────────────────────
-HEAD_ROWS = [(1.455, 0.02, 0.02, -0.05), (1.462, 0.10, 0.09, -0.06), (1.50, 0.175, 0.17, -0.05), (1.57, 0.245, 0.245, -0.03), (1.66, 0.285, 0.285, -0.01), (1.76, 0.300, 0.300, 0), (1.87, 0.300, 0.300, 0.01),
-             (1.98, 0.270, 0.275, 0.015), (2.07, 0.205, 0.215, 0.02), (2.13, 0.10, 0.11, 0.02), (2.145, 0.004, 0.004, 0.02)]
+HEAD_ROWS = [(1.455, 0.02, 0.02, -0.05), (1.462, 0.10, 0.09, -0.06), (1.50, 0.175, 0.17, -0.05), (1.57, 0.245, 0.245, -0.03), (1.66, 0.285, 0.285, -0.01), (1.76, 0.300, 0.300, 0), (1.87, 0.292, 0.292, 0.01),
+             (1.95, 0.250, 0.255, 0.015), (2.01, 0.185, 0.195, 0.02), (2.05, 0.09, 0.10, 0.02), (2.06, 0.004, 0.004, 0.02)]
 
 
 def head(paint):
@@ -225,16 +226,17 @@ def sword(length, width, metal, guard, grip_len=0.20, guard_w=0.15, jagged=False
 
 
 def shield(profile, height, front, back, rim, bulge=0.07, rows=12, cols=8):
-    """Face +Z, up = -X (it hangs upright once the arm is down). profile(v) = half width; v = 0 tip, 1 top."""
+    """Face +Z, up = -X (it hangs upright once the arm is down). profile(v) = (left, right) half widths; v = 0 tip, 1 top."""
     w = rigid('handslot.l')
 
     def face(off, inset):
         def fn(u, v):
             s = u * 2 - 1
-            half = profile(v) * inset
+            a, b_ = profile(v)
+            y = (-a + (a + b_) * u) * inset
             b = (v - 0.5) * height * inset
             crest = 0.0
-            return -(b + crest), s * half, off + bulge * (1 - s * s) + 0.03 * np.sin(v * math.pi)
+            return -(b + crest), y, off + bulge * (1 - s * s) + 0.03 * np.sin(v * math.pi)
         return fn
     f = sheet('shield', face(0.0, 1.0), front, w, rows, cols, two_sided=False, texel=1.15)
     k = sheet('shieldback', face(-0.030, 0.985), back, w, rows // 2, cols // 2, flip=True, two_sided=False, texel=0.5)
@@ -257,21 +259,14 @@ def cape(paint, top=1.37, bottom=0.34, w0=0.21, w1=0.40, y0=0.205, y1=0.44, jag=
     return sheet('cape', fn, paint, cape_w, 9, 12, flip=False, texel=0.8)
 
 
-# ── TANK ────────────────────────────────────────────────────────────
-def shield_kite(v):
-    """Half width of the Lionheart kite shield."""
-    return 0.012 + 0.318 * np.minimum(1, np.sin(np.clip(v / 0.72, 0, 1) * math.pi / 2) ** 0.72) * (1 - 0.05 * smooth(0.72, 1, v))
-
-
 # ── palettes ────────────────────────────────────────────────────────
-# One silhouette per job, both teams; the palette says whose it is (the way FFT's generic jobs work).
 class Team:
     def __init__(self, blue):
         self.blue = blue
         self.main, self.main_dark = (P.ROYAL, P.ROYAL_DARK) if blue else (P.CRIMSON, P.CRIMSON_DARK)
         self.deep, self.deep_dark = (rgb('#2b3d78'), rgb('#18234a')) if blue else (rgb('#6b1a26'), rgb('#360b13'))
         self.pale, self.pale_dark = (rgb('#f2ead6'), rgb('#a99f92')) if blue else (rgb('#efdcc0'), rgb('#a08672'))
-        self.steel, self.steel_dark = (rgb('#c3cedb'), rgb('#70809a')) if blue else (rgb('#8f8790'), rgb('#474049'))
+        self.steel, self.steel_dark = (rgb('#c3cedb'), rgb('#70809a')) if blue else (rgb('#6f6671'), rgb('#332c36'))
         self.gold, self.gold_dark = P.GOLD, P.GOLD_DARK
         self.tan, self.tan_dark = rgb('#b8763a'), rgb('#69391a')
 
@@ -294,96 +289,156 @@ class Team:
         return P.leather(self.tan, self.tan_dark, edge=False, **k)
 
 
-HAIR = {'brown': ('#a05a2c', '#4e2510', '#e39a58'), 'blond': ('#e0a043', '#8a4d17', '#ffe08c'), 'black': ('#40384a', '#1b1722', '#8d86a8'),
-        'red': ('#b8432a', '#5c170f', '#f08a5a'), 'silver': ('#cfcbd2', '#7b7488', '#ffffff')}
-
-
-def hair_of(name):
-    return tuple(rgb(h) for h in HAIR[name])
-
-
 # ── TANK ────────────────────────────────────────────────────────────
-def shield_field(t):
-    """Team field, one bold pale cross, steel rim: reads at eight pixels."""
+# docs/ART_SPEC.md section 4: Lionheart is the whole, symmetric hexagon; Ashen the broken one.
+def shield_hex(v):
+    w = 0.34 * np.clip(np.minimum(v / 0.27, (1 - v) / 0.27), 0.03, 1)
+    return w, w
+
+
+def shield_broken(v):
+    """The same hexagon with a corner torn off and a bite out of the side."""
+    w = shield_hex(v)[0]
+    bite = 0.13 * np.clip(1 - np.abs(v - 0.40) / 0.07, 0, 1)
+    torn_ = np.interp(v, [0, 0.66, 0.74, 0.80, 0.88, 1.0], [1, 1, 0.62, 0.70, 0.18, 0.05])
+    return w - bite, np.minimum(w, 0.34 * torn_)
+
+
+def _hexagon(x, z):
+    """Distance to the centre measured in pointy-top hexagons."""
+    return np.maximum(np.abs(x), np.abs(x) * 0.5 + np.abs(z) * 0.866)
+
+
+def shield_field(t, profile):
     def paint(c):
-        half_w = shield_kite(c.v)
-        x, z = (c.u - 0.5) * 2 * half_w, (c.v - 0.5) * c.h
-        edge = np.minimum((1 - np.abs(c.u - 0.5) * 2) * half_w, c.d1)
+        a, b = profile(c.v)
+        x, z = -a + (a + b) * c.u, (c.v - 0.5) * c.h
+        edge = np.minimum(np.minimum(c.u * (a + b), (1 - c.u) * (a + b)), c.dv * 0.9)
         col = mix(t.main_dark, t.main, (0.45 + 0.55 * smooth(-0.45, 0.4, z))[..., None])
-        d = np.minimum(np.abs(x), np.abs(z - 0.10))
-        col = lay(col, t.main_dark * 0.5, c.under(d, 0.076))
-        col = lay(col, mix(t.pale_dark, t.pale, smooth(-0.5, 0.3, z)[..., None]), c.under(d, 0.058))
-        col = lay(col, t.main_dark * 0.45, c.under(edge, 0.078))
+        if t.blue:                                     # six-rayed sun
+            ang = (np.arctan2(x, z) / (TAU / 6) + 0.5) % 1 - 0.5
+            r = np.hypot(x, z)
+            ray = np.abs(ang) * r * TAU / 6 - np.clip(0.055 * (1 - r / 0.30), 0, 1)
+            d = np.minimum(_hexagon(x, z) - 0.105, np.where(r < 0.30, ray, 1))
+            col = lay(col, t.main_dark * 0.5, c.under(d, 0.020))
+            col = lay(col, mix(t.gold_dark, t.gold * 1.1, smooth(-0.35, 0.25, z)[..., None]), c.under(d, 0.0))
+            col = lay(col, t.pale, c.under(_hexagon(x, z), 0.062))
+        else:                                          # broken hexagon ring over ember cracks
+            n = noise(c.p, 7, 5) - 0.5
+            crack = np.minimum(np.abs(x * 0.9 + z * 0.55 + 0.10 * n + 0.02), np.abs(x * 0.5 - z * 0.8 + 0.12 * n - 0.05) + 0.012 * (z > 0.1))
+            ring = np.abs(_hexagon(x, z) - 0.175)
+            gap = (np.abs(x * 0.9 + z * 0.55 + 0.02) < 0.045)
+            col = lay(col, t.main_dark * 0.45, c.under(ring, 0.050) * ~gap)
+            col = lay(col, mix(t.pale_dark, t.pale, smooth(-0.3, 0.25, z)[..., None]), c.under(ring, 0.034) * ~gap)
+            hot = c.under(crack, 0.017)
+            col = lay(col, rgb('#2a0a08'), c.under(crack, 0.034) * 0.9)
+            col = lay(col, P.EMBER, hot)
+            c.glow(hot * 0.75)
+        col = lay(col, t.main_dark * 0.4, c.under(edge, 0.05))
         return P.finish(c, col, depth=0.4, top=0.05, brush=0.06)
     return paint
 
 
-HELM_ROWS = [(1.52, 0.305, 0.325, 0.03), (1.60, 0.322, 0.340, 0.02), (1.74, 0.334, 0.352, 0.01), (1.86, 0.330, 0.348, 0.01), (1.96, 0.305, 0.325, 0.012), (2.05, 0.240, 0.260, 0.015), (2.11, 0.150, 0.165, 0.02), (2.145, 0.003, 0.003, 0.02)]
+def mane(t):
+    """Lionheart's one big thing: a pale lion's-mane collar over the blue cape."""
+    n = 15
+
+    def tuft(u, v):
+        return 1 + 0.14 * np.abs(np.sin(u * n * math.pi)) * np.sin(np.clip(v, 0, 1) * math.pi) ** 0.5
+    rows = [(1.090, 0.360, 0.265, 0.02), (1.115, 0.420, 0.310, 0.02), (1.210, 0.455, 0.345, 0.02), (1.310, 0.430, 0.325, 0.02), (1.385, 0.330, 0.255, 0.02), (1.410, 0.180, 0.150, 0.02)]
+
+    def fur(c):
+        f = np.abs(np.sin(c.u * n * math.pi))
+        col = mix(t.pale_dark, t.pale, smooth(0.05, 0.5, f)[..., None])
+        return P.finish(c, col, depth=0.5, top=0.2, brush=0.05)
+    return lathe('mane', rows, fur, rigid('chest'), cols=45, mod=tuft)
 
 
-def open_helm(shell, band):
-    """Close-fitting steel cap: the whole face is free, a thick band frames it."""
-    back = 0.290
-
-    def drop(u, v):
-        return 1 + 0.10 * smooth(0.25, 0.0, v) * np.exp(-((u - 0.0) / 0.16) ** 2)
-    return [lathe('helm', HELM_ROWS, shell, rigid('head'), cols=20, u0=-back, u1=back, mod=drop),
-            lathe('helmtop', [(1.93, 0.315, 0.334, 0.01), (1.96, 0.306, 0.326, 0.012), (2.05, 0.241, 0.261, 0.015), (2.11, 0.151, 0.166, 0.02), (2.146, 0.003, 0.003, 0.02)], shell, rigid('head'), cols=10, u0=back - 0.01, u1=1.01 - back),
-            tube('helmband', [(math.sin(a) * 0.342, math.cos(a) * 0.362 + 0.01, 1.945 + 0.030 * math.cos((a - math.pi) * 1.3)) for a in np.linspace(TAU * (back - 0.02), TAU * (1.02 - back), 11)], [(0.022, 0.030)] * 11, band, rigid('head'), cols=6, texel=0.6)]
-
-
-def fringe(paint, z=1.93, seed=0, locks=6, long=0.13):
-    """Pointed locks over the brow."""
+def torn(seed, depth=0.3, teeth=7):
+    """Ragged hem: jag(u) for skirt() and cape()."""
     rng = np.random.default_rng(seed)
-    drops = rng.uniform(0.55, 1.0, locks) * long
+    high, low = rng.uniform(0.45, 1.0, teeth + 1) * depth, rng.uniform(0, 0.25, teeth + 1) * depth
 
-    def fn(u, v):
-        k = np.clip(u, 0, 0.9999) * locks
-        i, f = k.astype(int), k % 1
-        tip = drops[i] * (1 - np.abs(f * 2 - 1)) + 0.02
-        a = (0.29 + 0.42 * u) * TAU
-        r = 1.045 - 0.02 * v
-        return 0.308 * np.sin(a) * r, 0.318 * np.cos(a) * r, z + 0.03 - (1 - v) * tip
-    return sheet('fringe', fn, paint, rigid('head'), 2, locks * 6, flip=True, texel=1.0)
+    def jag(u):
+        k = np.clip(u, 0, 1) * teeth
+        i, f = np.minimum(k.astype(int), teeth - 1), k - np.minimum(k.astype(int), teeth - 1)
+        return np.where(f < 0.5, low[i] + (high[i] - low[i]) * f * 2, high[i] + (low[i + 1] - high[i]) * (f * 2 - 1))
+    return jag
 
 
-def plume(ink, socket):
-    """One fat feather swept back, short enough to stay part of the head."""
-    flute = lambda u, v: 1 + 0.10 * np.sin(u * 6 * TAU + v * 5)
-    path = np.array([(0, 0.02, 2.13), (0, 0.02, 2.22), (0, 0.08, 2.34), (0, 0.19, 2.41), (0, 0.32, 2.39), (0, 0.43, 2.28), (0, 0.49, 2.12), (0, 0.50, 1.95), (0, 0.47, 1.82)])
-    t, tt = np.linspace(0, 1, len(path)), np.linspace(0, 1, 15)
-    r = [0.03, 0.05, 0.088, 0.112, 0.122, 0.115, 0.094, 0.060, 0.003]
-    fine = np.stack([np.interp(tt, t, path[:, k]) for k in range(3)], -1)
-    return [tube('plume', fine, list(np.interp(tt, t, r)), ink, rigid('head'), cols=14, up=(0, -1, 0), mod=flute),
-            lathe('socket', [(2.10, 0.065, 0.065, 0.02), (2.16, 0.070, 0.070, 0.02), (2.20, 0.045, 0.045, 0.02), (2.205, 0.02, 0.02, 0.02)], socket, rigid('head'), cols=8, texel=0.6)]
+def broken_pauldron(t):
+    """Ashen's one big thing: three snapped plates climbing off the left shoulder, bone edges, embers between them."""
+    out, w = [], blend({'upperarm.l': 0.55, 'chest': 0.45})
+    for k, (r, lift, lean, x) in enumerate([(0.320, -0.02, 0.10, 0.10), (0.290, 0.115, 0.03, 0.035), (0.235, 0.245, -0.04, -0.03)]):
+        def snap(u, v, k=k):
+            f = (u * 5 + 0.35 * k) % 1
+            return 1 + smooth(0.40, 1.0, v) * (0.52 * f - 0.12)
+        x0, z = SHOULDER_X + x, SHOULDER_Z + 0.04 + lift
+        out.append(tube(f'snap{k}', [(x0 - 0.17, 0, z + 0.07), (x0 - 0.15, 0, z + 0.07), (x0 - 0.06, 0, z + 0.05), (x0 + 0.05, 0, z + 0.015), (x0 + 0.14, 0, z - lean * 0.5)],
+                        [0.004, r * 0.55, r * 0.92, r, r * 0.98], t.plate(trim=t.pale, trim_w=0.040, trim_bottom=False), w, cols=30))
+    return out
 
 
-def ears_and_sidelocks(ink, long=0.30):
-    """A lock in front of each ear: frames the face and shows the hair colour under a hat."""
-    return both([tube('sidelock', [(0.285, -0.14, 1.86), (0.312, -0.15, 1.78), (0.318, -0.15, 1.68), (0.300, -0.16, 1.86 - long), (0.285, -0.17, 1.82 - long)], [(0.014, 0.04), (0.036, 0.075), (0.040, 0.075), (0.022, 0.04), (0.002, 0.002)], ink, rigid('head'), cols=6, texel=0.7)])
+def tank_hair(t, f):
+    if t.blue and not f:        # neat side parting, combed back over the ears
+        c = 'chestnut'
+        return c, [H.mass(c, {0: 1.62, 0.20: 1.68, 0.28: 1.74, 0.325: 1.88, 0.42: 1.96, 0.58: 1.97, 0.675: 1.90, 0.72: 1.74, 0.80: 1.68}, locks=10, tips=0.15, seed=2, part=-0.10),
+                   H.strand(c, [(0.60, 2.10, 0.02), (0.53, 2.04, 0.05), (0.45, 1.98, 0.05), (0.365, 1.90, 0.04), (0.310, 1.78, 0.02)], 0.105),
+                   H.strand(c, [(0.61, 2.09, 0.02), (0.645, 1.98, 0.04), (0.685, 1.88, 0.02), (0.710, 1.76, 0.0)], 0.090)]
+    if t.blue:                  # long gold hair, centre parting, thick braid down the back
+        c = 'gold'
+        half = lambda p: {'head': np.full(p.shape[:-1], 0.49), 'chest': np.full(p.shape[:-1], 0.51)}
+        return c, [H.mass(c, {0: 1.46, 0.22: 1.50, 0.29: 1.56, 0.335: 1.88, 0.5: 2.00, 0.665: 1.88, 0.71: 1.56, 0.78: 1.50}, locks=12, tips=0.10, seed=4)] + \
+            both([H.strand(c, [(0.49, 2.10, 0.02), (0.425, 2.02, 0.045), (0.350, 1.90, 0.045), (0.315, 1.70, 0.04), (0.310, 1.48, 0.03), (0.335, 1.32, 0.02)], 0.090)]) + \
+            [braid([(0, 0.36, 1.60), (0, 0.47, 1.48), (0, 0.50, 1.28), (0, 0.51, 1.06), (0, 0.53, 0.84)], 0.125, P.strands(*(rgb(h) for h in H.COLOURS[c]), count=4), half)]
+    if not f:                   # black, hacked short on one side, blown up into spikes on the other
+        c = 'black'
+        return c, [H.mass(c, {0: 1.60, 0.20: 1.62, 0.31: 1.72, 0.36: 1.86, 0.5: 1.94, 0.62: 1.92, 0.70: 1.80, 0.80: 1.72}, locks=10, tips=0.13, seed=8, part=-0.12),
+                   H.strand(c, [(0.60, 2.10, 0.02), (0.52, 2.05, 0.07), (0.44, 1.95, 0.07), (0.41, 1.80, 0.05), (0.42, 1.66, 0.03)], 0.115),
+                   H.strand(c, [(0.62, 2.10, 0.02), (0.60, 2.00, 0.06), (0.585, 1.84, 0.05)], 0.080),
+                   H.lock(c, [(-0.04, -0.06, 1.94), (0.07, -0.14, 2.20), (0.25, -0.14, 2.38)], 0.140),
+                   H.lock(c, [(0.06, 0.02, 1.90), (0.25, 0.05, 2.14), (0.48, 0.10, 2.24)], 0.145),
+                   H.lock(c, [(-0.08, 0.06, 1.94), (-0.05, 0.20, 2.20), (0.05, 0.40, 2.36)], 0.140),
+                   H.lock(c, [(0.10, 0.08, 1.82), (0.32, 0.24, 1.94), (0.50, 0.38, 1.95)], 0.135),
+                   H.lock(c, [(-0.10, 0.08, 1.88), (-0.17, 0.34, 2.02), (-0.24, 0.56, 2.04)], 0.135),
+                   H.lock(c, [(-0.08, -0.02, 1.90), (-0.24, 0.06, 2.10), (-0.40, 0.16, 2.18)], 0.125)]
+    c = 'silver'                # long and loose, one side falls over the eye
+    return c, [H.mass(c, {0: 1.20, 0.18: 1.24, 0.27: 1.44, 0.315: 1.86, 0.42: 1.95, 0.58: 1.99, 0.675: 1.88, 0.72: 1.46, 0.82: 1.24}, locks=11, tips=0.22, seed=6, flare=0.12, part=-0.10),
+               H.strand(c, [(0.60, 2.11, 0.02), (0.53, 2.04, 0.06), (0.43, 1.97, 0.07), (0.355, 1.86, 0.06), (0.310, 1.68, 0.05), (0.305, 1.48, 0.04), (0.33, 1.30, 0.03)], 0.110),
+               H.strand(c, [(0.61, 2.10, 0.02), (0.65, 1.98, 0.045), (0.695, 1.82, 0.03), (0.690, 1.58, 0.02), (0.675, 1.34, 0.02)], 0.085),
+               H.strand(c, [(0.59, 2.10, 0.03), (0.52, 2.03, 0.075), (0.465, 1.92, 0.07), (0.450, 1.78, 0.05)], 0.080)]
 
 
 def tank(t, f):
-    hair = hair_of('blond' if f else 'brown') if t.blue else hair_of('red' if f else 'black')
-    ink = P.strands(*hair, count=5)
+    colour, hair = tank_hair(t, f)
     k = 0.92 if f else 1.08
-    rim = dict(trim=t.gold, trim_w=0.036)
+    rim = dict(trim=t.gold if t.blue else t.pale, trim_w=0.036)
     legs = plate_legs(t.dim(), t.plate(), t.plate(trim_bottom=False, **rim), 0.98 if f else 1.12)
     arms = plate_arm(t.dim(), t.plate(), t.plate(trim_bottom=False, **rim), t.hide(), 0.95 if f else 1.1)
-    out = both([p for p in legs if p.name != 'knee'] + [p for p in arms if p.name != 'elbow'] + pauldron(t.plate(trim_bottom=False, **rim), 0.215 if f else 0.255))
+    out = both([p for p in legs if p.name != 'knee'] + [p for p in arms if p.name != 'elbow'])
     out += [torso(t.plate(trim_top=False, trim_bottom=False), f), belt(t.hide(buckle=t.gold), f)]
     chest = [(0.89, 0.190 if f else 0.225, 0.172), (1.02, 0.235 * k, 0.182), (1.14, 0.280 * k, 0.210, -0.02 if f else 0), (1.24, 0.282 * k, 0.204, -0.02 if f else 0), (1.335, 0.200 * k, 0.165)]
-    side = dict(trim=t.pale, trim_w=0.036, sides=True)
-    out += [lathe('tabard', chest, t.cloth(folds=2, fold=0.2, **side), torso_w, cols=12, n=2.3, u0=0.37, u1=0.63),
-            skirt('coat', 0.87, 0.42, 0.215, 0.175, 0.390, 0.335, t.cloth(folds=8, fold=0.7, trim=t.pale, trim_w=0.036), folds=8, wave=0.014),
-            cape(t.cloth(folds=4, fold=0.6, **side), top=1.36, bottom=0.32, w0=0.20, w1=0.42, y1=0.50)]
-    out += [head(P.face(hair=hair[0], female=f)), fringe(ink, seed=3 if f else 1)] + ears_and_sidelocks(ink, 0.36 if f else 0.24)
-    out += open_helm(t.plate(trim_top=False, **rim), t.gilt()) + plume(P.strands(t.main * 1.1, t.main_dark, mix(t.main, np.ones(3), 0.5), count=6, seed=3), t.gilt())
-    if f:
-        out += [braid([(0, 0.34, 1.60), (0, 0.42, 1.50), (0, 0.45, 1.30), (0, 0.47, 1.10), (0, 0.50, 0.90)], 0.105, ink, lambda p: {'head': np.full(p.shape[:-1], 0.49), 'chest': np.full(p.shape[:-1], 0.51)})]
-    out += at_grip(shield(shield_kite, 0.98, shield_field(t), P.wood(planks=5), t.plate()), 1, about_x=38, offset=(0.02, -0.02, 0.07))
-    out += at_grip(sword(0.86, 0.074, P.steel_blade(), t.gilt(), guard_w=0.18, thick=0.026), -1, about_z=78)
-    return out
+    out += [head(P.face(hair=rgb(H.COLOURS[colour][0]), female=f, eye=rgb('#2c4f9c') if t.blue else rgb('#8a1f1a'), tone=rgb('#f3c8a2') if t.blue else rgb('#e8bfa4')))] + hair
+    if t.blue:
+        side = dict(trim=t.pale, trim_w=0.036, sides=True)
+        out += both(pauldron(t.plate(trim_bottom=False, **rim), 0.215 if f else 0.245))
+        out += [lathe('tabard', chest, t.cloth(folds=2, fold=0.2, **side), torso_w, cols=12, n=2.3, u0=0.37, u1=0.63), mane(t),
+                skirt('coat', 0.87, 0.42, 0.215, 0.175, 0.390, 0.335, t.cloth(folds=8, fold=0.7, trim=t.pale, trim_w=0.036), folds=8, wave=0.014),
+                cape(t.cloth(folds=4, fold=0.6, **side), top=1.34, bottom=0.32, w0=0.22, w1=0.42, y1=0.50)]
+        held, edge_ = sword(0.86, 0.074, P.steel_blade(), t.gilt(), guard_w=0.18, thick=0.026), t.gilt()
+    else:
+        small = [p.mirrored(other_side) for p in pauldron(t.plate(trim_bottom=False, **rim), 0.190)]
+        for p in small:
+            p.share = None                             # its left twin is not worn
+        out += small + broken_pauldron(t)
+        out += [lathe('tabard', chest, t.cloth(folds=2, fold=0.2), torso_w, cols=12, n=2.3, u0=0.36, u1=0.64),
+                lathe('scarf', [(1.27, 0.24, 0.19, -0.01), (1.30, 0.275, 0.225, -0.01), (1.37, 0.27, 0.22, -0.01), (1.42, 0.20, 0.17, 0)], t.cloth(folds=5, fold=0.7), rigid('chest'), cols=16),
+                skirt('coat', 0.87, 0.36, 0.215, 0.175, 0.400, 0.345, t.cloth(folds=8, fold=0.7, hem=rgb('#3a0d12')), cols=32, folds=8, wave=0.014, jag=torn(5, 0.42, 9)),
+                cape(t.cloth(folds=4, fold=0.6, hem=rgb('#3a0d12')), top=1.36, bottom=0.24, w0=0.20, w1=0.42, y1=0.50, jag=torn(11, 0.40, 5))]
+        held, edge_ = sword(0.90, 0.090, P.steel_blade(rgb('#b9b3b6'), rgb('#625a60'), rgb('#f4eee6')), P.metal(t.pale, t.pale_dark), jagged=True, guard_w=0.18, thick=0.026), t.plate()
+    profile = shield_hex if t.blue else shield_broken
+    out += at_grip(shield(profile, 0.98, shield_field(t, profile), P.wood(planks=5), edge_, rows=18), 1, about_x=38, offset=(0.02, -0.02, 0.07))
+    return out + at_grip(held, -1, about_z=40)
 
 
 DRESS = {'TANK': tank}
