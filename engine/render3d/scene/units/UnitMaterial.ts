@@ -9,6 +9,10 @@
 // ║        RIM_*）；頂點屬性由 UnitMerge 帶過來；材質由          ║
 // ║        UnitModelStore 建、UnitLayer 每隻複製（複製要        ║
 // ║        經 cloneUnitMaterial：clone 不帶 onBeforeCompile）。  ║
+// ║  [ARCH] 底色貼圖的 alpha 是材質代碼（tools/assets/units/     ║
+// ║  kit.py 寫入）：1＝霧面、0.5＝全金屬、0＝全發光；讀完就設回  ║
+// ║  1，單位淡出仍只看材質的 opacity。金屬的反射是算出來的天空、 ║
+// ║  地平線暗帶與主光高光（METAL_*），不取環境貼圖。             ║
 // ║  [ARCH] 三個以上陣營的換色：底色貼圖取樣後轉 sRGB，照        ║
 // ║  FACTION_TINT 的門檻換色相（factionTint.retintRgb 的著色器   ║
 // ║  版），再轉回線性；色相是每隻的值（UNIT_NO_HUE＝不換），     ║
@@ -35,6 +39,11 @@ export const unitShading = {
     rimStrength: { value: R3D_UNIT.RIM_STRENGTH },
     rimPower: { value: R3D_UNIT.RIM_POWER },
     rimColor: { value: new Color(R3D_UNIT.RIM_COLOR) },
+    inkStrength: { value: R3D_UNIT.INK_STRENGTH },
+    metalSky: { value: new Color(R3D_UNIT.METAL_SKY) },
+    metalGround: { value: new Color(R3D_UNIT.METAL_GROUND) },
+    metalGlint: { value: R3D_UNIT.METAL_GLINT },
+    glowGain: { value: R3D_UNIT.GLOW_GAIN },
     lightCap: { value: R3D_UNIT.DIRECT_LIGHT_CAP },
     /** 這個地形的主光多亮，角色就收多少（setUnitExposure） */
     expose: { value: 1 },
@@ -52,6 +61,11 @@ uniform float uAoStrength;
 uniform float uRimStrength;
 uniform float uRimPower;
 uniform vec3 uRimColor;
+uniform float uInkStrength;
+uniform vec3 uMetalSky;
+uniform vec3 uMetalGround;
+uniform float uMetalGlint;
+uniform float uGlowGain;
 uniform float uLightCap;
 uniform float uUnitExpose;
 #ifdef UNIT_HUE_VARYING
@@ -88,7 +102,8 @@ float unitAo = mix( 1.0, vColor.r, uAoStrength );
 `;
 
 /**
- * 取代 outgoingLight 那一行：直接光先過受光上限，遮蔽乘在整個受光結果（含最低受光的自發光）上，再加邊緣光。
+ * 取代 outgoingLight 那一行：直接光先過受光上限，遮蔽乘在整個受光結果（含最低受光的自發光）上；
+ * 金屬換成反射；掠射角朝天的一側加天光邊、其餘的一側壓暗成墨邊；最後加發光。
  * 受光上限（R3D_UNIT.DIRECT_LIGHT_CAP）：直接光除以底色換回照度，最亮通道超過上限就整組等比例縮，
  * 色相與底色的明暗都不動（黑髮仍是黑的）。貼近單位的事件光是平方反比，沒有它會把單位洗成一團白。
  */
@@ -97,16 +112,35 @@ float unitAlbedoPeak = max( max( diffuseColor.r, diffuseColor.g ), max( diffuseC
 float unitLightPeak = max( reflectedLight.directDiffuse.r, max( reflectedLight.directDiffuse.g, reflectedLight.directDiffuse.b ) ) / ( unitAlbedoPeak * RECIPROCAL_PI );
 vec3 unitDirect = reflectedLight.directDiffuse * min( 1.0, uLightCap / max( unitLightPeak, 1e-4 ) );
 vec3 outgoingLight = ( unitDirect + reflectedLight.indirectDiffuse + totalEmissiveRadiance ) * unitAo * uUnitExpose;
-float unitRim = pow( 1.0 - saturate( dot( normalize( vViewPosition ), normal ) ), uRimPower );
-outgoingLight += uRimColor * ( uRimStrength * unitRim * unitAo );
+vec3 unitView = isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition );
+float unitFacing = saturate( dot( unitView, normal ) );
+vec3 unitReflect = reflect( - unitView, normal );
+float unitUp = inverseTransformDirection( unitReflect, viewMatrix ).y;
+vec3 unitEnv = mix( uMetalGround, uMetalSky, smoothstep( ${glslFloat(R3D_UNIT.METAL_HORIZON[0])}, ${glslFloat(R3D_UNIT.METAL_HORIZON[1])}, unitUp ) );
+vec3 unitMetal = outgoingLight * ${glslFloat(R3D_UNIT.METAL_DIFFUSE)} + unitBase * unitEnv * unitAo;
+#if NUM_DIR_LIGHTS > 0
+float unitGlint = pow( saturate( dot( unitReflect, directionalLights[ 0 ].direction ) ), ${glslFloat(R3D_UNIT.METAL_GLINT_POWER)} );
+unitMetal += directionalLights[ 0 ].color * uUnitExpose * ( uMetalGlint * unitGlint * unitAo );
+#endif
+outgoingLight = mix( outgoingLight, unitMetal, unitMetalness );
+float unitRim = pow( 1.0 - unitFacing, uRimPower );
+float unitSkyward = saturate( inverseTransformDirection( normal, viewMatrix ).y * 2.0 );
+outgoingLight *= 1.0 - uInkStrength * unitRim * ( 1.0 - unitSkyward );
+outgoingLight += uRimColor * ( uRimStrength * unitRim * unitSkyward * unitAo );
+outgoingLight += unitBase * ( uGlowGain * unitGlow );
 `;
 
 /** 取代 map_fragment：取樣一次、換色相，記下來給最低受光用 */
 const MAP_CHUNK = `
 vec3 unitBase = vec3( 1.0 );
+float unitMetalness = 0.0;
+float unitGlow = 0.0;
 #ifdef USE_MAP
 vec4 unitTexel = texture2D( map, vMapUv );
 if ( UNIT_HUE >= 0.0 ) unitTexel.rgb = unitRetint( unitTexel.rgb, UNIT_HUE );
+unitMetalness = 1.0 - abs( unitTexel.a * 2.0 - 1.0 );
+unitGlow = saturate( 1.0 - unitTexel.a * 2.0 );
+unitTexel.a = 1.0;
 unitBase = unitTexel.rgb;
 diffuseColor *= unitTexel;
 #endif
@@ -127,6 +161,11 @@ function patchShader(shader: WebGLProgramParametersWithUniforms, hue: { value: n
     shader.uniforms.uRimStrength = unitShading.rimStrength;
     shader.uniforms.uRimPower = unitShading.rimPower;
     shader.uniforms.uRimColor = unitShading.rimColor;
+    shader.uniforms.uInkStrength = unitShading.inkStrength;
+    shader.uniforms.uMetalSky = unitShading.metalSky;
+    shader.uniforms.uMetalGround = unitShading.metalGround;
+    shader.uniforms.uMetalGlint = unitShading.metalGlint;
+    shader.uniforms.uGlowGain = unitShading.glowGain;
     shader.uniforms.uLightCap = unitShading.lightCap;
     shader.uniforms.uUnitExpose = unitShading.expose;
     // three 升級改了 chunk 的內容時，這兩個取代會落空：留一行警告、不丟例外（單位會變成 three 預設的頂點色乘底色）
@@ -165,6 +204,7 @@ export function setUnitHue(material: MeshToonMaterial, hue: number): void {
 export function setUnitExposure(sunTimesExposure: number): void {
     unitShading.expose.value = Math.min(1, R3D_UNIT.LIT_TARGET / sunTimesExposure);
 }
+
 /** 複製單位材質（Material.clone 不帶 onBeforeCompile 與 customProgramCacheKey，要重新套） */
 export function cloneUnitMaterial(material: MeshToonMaterial): MeshToonMaterial {
     const copy = material.clone();

@@ -39,8 +39,8 @@ import {
     AnimationClip,
     DataTexture,
     FrontSide,
+    LinearFilter,
     MeshToonMaterial,
-    NearestFilter,
     RedFormat,
     type Mesh,
     type MeshStandardMaterial,
@@ -155,8 +155,8 @@ function disposeTempGltfScene(root: Object3D): void {
 
 function createToonGradient(): DataTexture {
     const tex = new DataTexture(new Uint8Array(R3D_UNIT.TOON_STEPS), R3D_UNIT.TOON_STEPS.length, 1, RedFormat);
-    tex.minFilter = NearestFilter;
-    tex.magFilter = NearestFilter;
+    tex.minFilter = LinearFilter;
+    tex.magFilter = LinearFilter;
     tex.needsUpdate = true;
     return tex;
 }
