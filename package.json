@@ -31,6 +31,8 @@
     "perf:fidelity:record:lit": "node tools/ui-e2e/render-fidelity.mjs --lit --record",
     "verify:coords": "node tools/ui-e2e/coord-guard.mjs",
     "ios:sim": "node tools/ui-e2e/ios-sim.mjs",
+    "r3d:fidelity": "node tools/ui-e2e/r3d-fidelity.mjs",
+    "r3d:fidelity:record": "node tools/ui-e2e/r3d-fidelity.mjs --record",
     "r3d:shots": "node tools/ui-e2e/r3d-shots.mjs",
     "r3d:bench-gate": "node tools/ui-e2e/r3d-bench-gate.mjs",
     "r3d:bench-gate:worst": "node tools/ui-e2e/r3d-bench-gate.mjs --only=u40ult",

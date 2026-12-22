@@ -45,9 +45,10 @@ export function seededHarnessInit() {
     const rafCallbacks = new Map();
     window.requestAnimationFrame = (cb) => { const id = ++rafId; rafCallbacks.set(id, cb); return id; };
     window.cancelAnimationFrame = (id) => { rafCallbacks.delete(id); };
-    window.__stepFrames = (n = 1) => {
+    // dtMs 0: redraw the same instant (same-frame A/B, or draw what has just finished loading without moving time)
+    window.__stepFrames = (n = 1, dtMs = 16.666666666666668) => {
         for (let i = 0; i < n; i++) {
-            syntheticTime += 16.666666666666668;
+            syntheticTime += dtMs;
             const callbacks = Array.from(rafCallbacks.entries());
             rafCallbacks.clear();
             for (const [, cb] of callbacks) cb(syntheticTime);
