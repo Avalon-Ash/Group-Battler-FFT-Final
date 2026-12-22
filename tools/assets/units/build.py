@@ -37,6 +37,7 @@ HEAD_TILT = 9           # degrees the face looks up: the battle camera sits high
 FLESH = [3 + list(MATERIALS).index(m) for m in ('hair', 'skin')]
 LINE_TEXEL = 300        # texels per unit when the hairline is decided
 TOUCH = 0.05            # skirt this close to a sleeve or a hand
+GRAZED = 0.03
 FRAY = 2                # rings of faces trimmed off a tear before it is closed
 JAW = -0.5              # skin that looks down this much is under the chin
 HEAD_GROW = 1.2         # FFT's proportion once seen from above; hair may rise over HEIGHT, as it did on the KayKit heads
@@ -301,7 +302,7 @@ class Piece:
         for k, (col, trust) in enumerate(views):
             trust = trust * np.where(own == k, 8, 1) * (1 - face * (k > 0))
             acc, total = acc + col * trust[:, None], total + trust
-        seen = total > 1e-6
+        seen = total > np.where(self.flesh[at] > 0.5, GRAZED, 1e-6)       # the crown of the head only shows its outline
         out = np.where(seen[:, None], acc / total[:, None], 0)
         # what no painting shows takes the material of the closest painted spot, but never hair on a hat
         flesh, beside = self.flesh[at] > 0.5, np.zeros((len(p), 3))
@@ -311,11 +312,12 @@ class Piece:
             known, blank = known if len(known) else np.flatnonzero(seen), np.flatnonzero(~seen & part)
             if not len(blank):
                 continue
-            known = known[::8] if part is leaned and len(known) > 1000 else known
+            wide = (part is leaned or flesh[blank[0]]) and len(known) > 1000
+            known = known[::8] if wide else known
             near = tree_of(p[known])
             around = known[np.array([[q[1] for q in near.find_n(p[i], 64)] for i in blank], dtype=int)]
             alike = np.abs(made[around] - made[blank][:, None]).sum(2)       # of those, what the generator gave the same colour
-            around = np.take_along_axis(around, np.argsort(alike, axis=1, kind='stable')[:, :16], 1)
+            around = np.take_along_axis(around, np.argsort(alike, axis=1, kind='stable')[:, :64 if flesh[blank[0]] else 16], 1)
             out[blank, 3:], beside[blank] = out[around[:, 0], 3:], np.median(out[around, :3], 1)
         head = ~seen & (out[:, hair] + out[:, skin] > 0.5)
         out[head, 3:] = 0
