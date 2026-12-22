@@ -5,7 +5,7 @@ description: 本專案派工給 Codex（GPT）的專屬規則：額度暫停、h
 
 # Codex 派工（本專案專屬）
 
-通用的檔位表、額度、呼叫方式在全域 `codex-call` skill（`~/.claude/skills/codex-call`，只在本機；雲端工作階段沒有 Codex）。本檔只放這個 repo 加上的規則，兩份都照做，本檔優先。
+通用的檔位表、額度、呼叫方式在全域 `codex-call` skill（`~/.claude/skills/codex-call`，只在本機；雲端工作階段沒有 Codex）。本檔只放這個 repo 加上的規則，兩份都照做：模型順位、額度門檻、Astra 的範圍以全域為準，其餘本檔優先。
 
 ## 派不派
 - Astra 只做定調那一輪、派之前看 Codex 的 5 小時窗（`CLAUDE.md` 同步區塊，2026-12-22，與本檔衝突時以它為準）。

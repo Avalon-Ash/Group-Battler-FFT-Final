@@ -73,7 +73,7 @@ function destructivePushReason(cmd) {
 }
 
 // Codex（GPT）額度：使用者是 ChatGPT Plus，池很小；選哪個模型與強度看全域 dispatch 順位表與 codex-call skill
-const CODEX_TIERS = '選法（全域 dispatch 順位表）：最難的美術定調、UIUX、看圖審查 gpt-6.3-astra；整包實作 gpt-6.2-sol；大量讀檔與摘要 gpt-6-luna。Codex 一次只跑 1 包，派之前用 quota skill 查額度。';
+const CODEX_TIERS = '選法（全域 dispatch 順位表）：最難的美術定調、UIUX 定調 gpt-6.3-astra（只做定調那一輪；看圖審查先給 agy Neon、Fable API）；整包實作 gpt-6.2-sol；大量讀檔與摘要 gpt-6-luna。Codex 一次只跑 1 包，派之前用 quota skill 查額度。';
 // 一段指令的開頭可帶環境變數、env、完整路徑（含引號包住的路徑，如 PowerShell 的 & "C:\…\node.exe"）
 const CMD_HEAD = String.raw`^\s*(?:env\s+)?(?:\w+=\S*\s+)*(?:"[^"]*[\\/]|'[^']*[\\/]|[^\s"']*[\\/])?`;
 const CODEX_TASK = new RegExp(`${CMD_HEAD}(?:node(?:\\.exe)?["']?\\s.*codex-companion\\.mjs["']?\\s+task\\b|codex(?:\\.exe)?["']?\\s+exec\\b)`, 'i');

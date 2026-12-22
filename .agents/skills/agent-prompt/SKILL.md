@@ -1,6 +1,6 @@
 ---
 name: agent-prompt
-description: 撰寫給 agy 低階代理（Claude Sonnet 5.5 或 Gemini，主代理用 agy 直接派；備援是使用者在 IDE 用 /goal 啟動）或 Codex（主代理以 codex-companion task 派出）執行的任務提示詞 docs/<NAME>_AGENT_PROMPT.md，以及開新一輪工作的資料夾與分支流程。要把長時間、機械性的實作交出去、或規劃新一輪工作時使用。
+description: 撰寫給 agy 低階代理（Claude Sonnet 或 Gemini，主代理用 agy 直接派；備援是使用者在 IDE 用 /goal 啟動）或 Codex（主代理以 codex-companion task 派出）執行的任務提示詞 docs/<NAME>_AGENT_PROMPT.md，以及開新一輪工作的資料夾與分支流程。要把長時間、機械性的實作交出去、或規劃新一輪工作時使用。
 ---
 
 # 寫任務提示詞並派出
@@ -10,7 +10,7 @@ description: 撰寫給 agy 低階代理（Claude Sonnet 5.5 或 Gemini，主代�
 ## 開一輪的流程（預設：主代理用 agy 派）
 1. 寫 `docs/<NAME>_AGENT_PROMPT.md`（本 skill 的範本），放在下一步開好的工作樹 clone 裡，派工時用絕對路徑。不放 scratchpad：那在 `C:\Git` 工作區外（憲法），代理不該去讀。
 2. **工作資料夾**：在 repo 外開**獨立 clone**（`git clone --no-hardlinks <主資料夾> C:\Git\_wt_<topic>`），切好分支 `feat/<topic>`，`node_modules` 用 `robocopy` 複製真目錄，不跑 npm 安裝。不可放在主資料夾或 `.claude/worktrees` 底下。
-3. **派工**（檔位、換池順序與韁繩只定義在全域 `agy-call` skill，派前讀它的「檔位」「依額度切換」。摘要：可寫、主代理已寫好紅色驗收的包先看拆不拆得開：拆得開的由高階模型（主代理或 Neon 總管）拆工，`gemini-helium-xhigh` 蜂群執行，同一個檔只給一隻，開法看 `agy-call`「蜂群」；拆不開的單包用 `gemini-4-neon-medium` 起。開 `gemini-4-neon-high` 要符合任一條：同一包 medium 已不及格一次且派工單寫了新的假設，或派工單標題下一行寫一句理由。大範圍多檔的 `gemini-pro-orchestrator-neon`；只讀查找、讀檔摘要、機械性改動、補測試、小而具體的包 `gemini-helium-xhigh`（ID 不帶 4；叫不動時退回 `gemini-4-hydrogen-high`；亂編率較高，摘要要求每一條附檔案:行號，主代理抽查）；只讀審查、根因、第二意見由主代理自己看，要第二雙眼派 Codex（讀碼用 6.2 Sol）；外觀定調不派。派前用 `quota` skill 查額度，再跑 `node ~/.claude/skills/quota/agy-usage.mjs`：Gemini 週池超前時間進度達到全域憲法的進度門檻時，Neon 只接可寫的包、不開新的 agy 線。agy 裡的 Claude 模型不派可寫的包。長線工作拆成多份逐份派）：背景 Bash 執行
+3. **派工**（檔位、換池順序與韁繩只定義在全域 `agy-call` skill，派前讀它的「檔位」「依額度切換」。摘要：可寫、主代理已寫好紅色驗收的包先看拆不拆得開：拆得開的由高階模型（主代理或 Neon 總管）拆工，`gemini-helium-xhigh` 蜂群執行，同一個檔只給一隻，開法看 `agy-call`「蜂群」；拆不開的單包用 `gemini-4-neon-medium` 起。medium 不及格再開 `gemini-4-neon-high`，派工單寫新的假設。大範圍多檔的 `gemini-pro-orchestrator-neon`；只讀查找、讀檔摘要、機械性改動、補測試、小而具體的包 `gemini-helium-xhigh`（ID 不帶 4；叫不動時退回 `gemini-4-hydrogen-high`；長交辦會漏規則，每塊交辦寫短，完成由測試或主代理判定）；只讀審查、根因、第二意見由主代理自己看，要第二雙眼派 Codex（讀碼用 6.2 Sol）；外觀定調不派。派前用 `quota` skill 查額度，再跑 `node ~/.claude/skills/quota/agy-usage.mjs`：Gemini 週池偏低或見底時照 `CLAUDE.md` 同步區塊「額度」的三種狀態派。agy 裡的 Claude 模型不派可寫的包。長線工作拆成多份逐份派）：背景 Bash 執行
    `cd C:/Git/_wt_<topic> && "$LOCALAPPDATA/agy/bin/agy.exe" --model <模型> --mode accept-edits --settings C:/Git/_wt_<topic>/tools/agent/gemini-allow.json --print-timeout 5400s --output-format json -p "讀 <提示詞絕對路徑> 並照做"`
    新 clone 沒有 `tools/ui-e2e/out/`（不進版控），要把輸出導到那裡就先建資料夾（2026-11-20 沒建，agy 立刻結束）。
    等 harness 通知，不輪詢。代理跑的期間主代理對該資料夾只讀不寫，也不跑 e2e／perf／Blender。
@@ -24,12 +24,12 @@ description: 撰寫給 agy 低階代理（Claude Sonnet 5.5 或 Gemini，主代�
 
 ## 派給 Codex 時（整包設計＋實作、美術視覺、邏輯根因）
 - **Astra 只做定調那一輪**（使用者 2026-12-22，條文在 `CLAUDE.md` 同步區塊「哪種工作先給誰」「交辦怎麼寫」「額度」，與本檔衝突時以它為準）：給 Astra 的交辦拿掉下面範本的自審、TEST、lint／test／build 與數字表；交回來收成檢查點，審查找到的缺陷與補測試另派 agy 或 Sonnet，不用 `task --resume-last` 接回 Astra；派之前看 Codex 的 5 小時窗。
-- **先選模型**（全域派工表與 `codex-call` skill）：整包設計＋實作用 `gpt-6.2-sol`／xhigh（給整包目標、驗收與停下條件，不只給步驟；驗收由主代理在沙盒外重跑），美術、建模、UIUX 定調整包與看圖為主的包用 `gpt-6.3-astra`（美術與 UIUX 先派它；建模定調先派 agy Neon high），讀碼找根因也用 `gpt-6.2-sol`／medium（使用者 12-04：不再派 6.1）；6.2 的派工單要求把碰到的阻礙寫進報告，摘要用 `gpt-6-luna`／low。每次呼叫都要寫 `--model`（task 還要 `--effort`），沒寫 hook 會擋下；`[codex-cost-ok]` 標記 2026-12-14 取消。使用者是 Plus 方案，額度很緊：Codex 一次只跑 1 包，派之前查額度。
+- **先選模型**（全域派工表與 `codex-call` skill）：整包設計＋實作用 `gpt-6.2-sol`／xhigh（給整包目標、驗收與停下條件，不只給步驟；驗收由主代理在沙盒外重跑），美術、UIUX 的定調整包用 `gpt-6.3-astra`（看圖審查先給 agy Neon high、Fable API，Astra 排最後）（美術與 UIUX 先派它；建模定調先派 agy Neon high），讀碼找根因也用 `gpt-6.2-sol`／medium（使用者 12-04：不再派 6.1）；6.2 的派工單要求把碰到的阻礙寫進報告，摘要用 `gpt-6-luna`／low。每次呼叫都要寫 `--model`（task 還要 `--effort`），沒寫 hook 會擋下；`[codex-cost-ok]` 標記 2026-12-14 取消。使用者是 Plus 方案，額度很緊：Codex 一次只跑 1 包，派之前查額度。
 - **工作樹**：同上的獨立 clone。linked worktree 的 metadata 在主資料夾 `.git` 裡、junction 的 `node_modules` 沙盒寫不進去，都會讓 Codex 在開工前卡住（2026-10-26 R1 卡了三次）。agy 代理在跑的資料夾不派 Codex 寫入；渲染工作同一時間只開一條，agy 代理和 Codex 共用這個限制。
 - **git 擁有者檢查**：獨立 clone 在 Codex 沙盒裡會被判定 dubious ownership，`git status` 等全部失敗，Luna 會照規定直接停下（2026-10-29 O6）。INV 要寫明「所有 git 指令一律 `git -c safe.directory=<工作樹> …`（單次參數，不改設定）」；測試裡呼叫 git 的也要帶這個參數（`MagicNumberBudget`、`ToolsReferenced`、`NoLocalHash` 已改）。
 - **沙盒限制要寫進提示詞**：workspace-write 沙盒連獨立 clone 的 `.git` 都唯讀，**Codex 不能 commit**（同 agy 代理，主代理代為 commit，訊息加 `Co-Authored-By: Codex`）。測試指令寫 `npx vitest run --exclude "**/AgentRunner.test.ts"`（那 2 項在沙盒內必失敗），主代理在沙盒外補跑完整 `npm test`。寫明「中途不要詢問；遇到停下條件就寫報告後結束」，非互動執行時它問了也沒人答（要答用 `task --resume-last`）。
 - **啟動**：背景 Bash 執行 `node "<plugin>/scripts/codex-companion.mjs" task --write --model <m> --effort <e> --cwd <工作樹> --prompt-file <提示詞絕對路徑>`，不加 `--background`，結束時 harness 會通知；不輪詢。只讀任務拿掉 `--write`。
-- 長指令照樣用 `tools/agent/run.mjs`。Codex 能在本機開瀏覽器截圖，渲染任務要求把截圖路徑寫進報告當證據。
+- 長指令照樣用 `tools/agent/run.mjs`。Codex 的沙箱開不了有 GPU 的 Chrome（全域 `codex-call`）：渲染任務由主代理先在沙箱外開好 dev server 與無頭 Chrome 讓它連現成的埠，或由主代理自己截圖。
 - 跑完照樣走 `review-round`；Codex 的報告也不整份讀。
 
 ## 共通寫法
