@@ -12,7 +12,6 @@
  *  - [ARCH] 剪影的貼圖經 SpriteCapture.blit：打光幾何遮罩（GL）查同一塊切片與變換，不另算。
  */
 
-import { ultFeelStore } from '../../../presentation/vfx/UltFeelStore';
 import { Agent } from '../../../core/Agent';
 import { UNIT_SPRITE, UNIT_SCALE } from '../../../../constants';
 import { spriteAtlasStore, selectMipLevel, UnitFrameDef } from '../SpriteAtlasStore';
@@ -234,7 +233,7 @@ export const SpriteUnitRenderer = {
         if (agent.view.hitFlashTimer > 0) {
             const flashAlpha = Math.min(1.0, agent.view.hitFlashTimer / (UNIT_SPRITE.hitFlashDuration || HIT_FLASH_FALLBACK_S));
             ctx.save();
-            ctx.globalAlpha = flashAlpha * r.flashStrength * ultFeelStore.contact.flashGain(agent, t);
+            ctx.globalAlpha = flashAlpha * r.flashStrength;
             ctx.drawImage(silhouetteAtlas, sx, sy, sw, sh, dx, dy, dw, dh);
             ctx.restore();
         }

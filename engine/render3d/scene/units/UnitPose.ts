@@ -129,7 +129,7 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
     const sel = selectUnitAnim(agent, UNIT_MODEL_CLIPS[agent.role].cast !== undefined, animScratch);
     out.anim = sel.anim;
     out.yawRad = computeSmoothedYaw(agent, t);
-    out.flash = Math.min(1, Math.max(0, agent.view.hitFlashTimer / UNIT_SPRITE.hitFlashDuration)) * ultFeelStore.contact.flashGain(agent, t);
+    out.flash = Math.min(1, Math.max(0, agent.view.hitFlashTimer / UNIT_SPRITE.hitFlashDuration));
     out.visible = frame.visible && !agent.banished;
 
     if (sel.anim === 'death') {

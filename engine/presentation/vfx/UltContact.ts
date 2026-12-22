@@ -1,13 +1,13 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║ UltContact — 從實際直傷事件取首段、尾段與受擊者。           ║
-// ║ 上游 VisualSystem 的施放編號、同 tick 的 DAMAGE。   ║
+// ║ UltContact — 落地驅動鏡頭與音效，扣血驅動受擊者。           ║
+// ║ 上游 VisualSystem 的施放編號、落地、同 tick 的 DAMAGE。   ║
 // ║ [ARCH] 只記表現狀態。姿勢繞原腳點，連續圖與即時特效共用   ║
 // ║ 同一個不透明度包絡。由 VFXSystem.reset 清除。               ║
 // ╚══════════════════════════════════════════════════════════╝
-import type { Agent, GameEvent } from '../../../types';
+import { Team, type Agent, type GameEvent } from '../../../types';
 import { COMBAT_PARAM } from '../../../constants';
-import { CONTACT as C } from '../../../data/vfx/ult_contact';
-import { ULT_VISUALS } from '../../../data/vfx/ult_visuals';
+import { CONTACT as C, openingBeat } from '../../../data/vfx/ult_contact';
+import { ultImpactDelay } from '../../../data/vfx/ult_visuals';
 import { VisualMath } from '../../math/VisualMath';
 import { hitOffset } from '../../math/HitCadence';
 import type { GameEngine } from '../../game';
@@ -19,18 +19,22 @@ interface Cast {
     skillId: string;
     origin?: number;
     first?: number;
+    victims: Set<string>;
     finished?: number;
 }
 interface Pose {
     at: number;
     hold: number;
     roll: number;
+    recoveryRate: number;
+    red: boolean;
     squash: number;
 }
 interface Cut { run: number; life: number }
 
 export class UltContact {
     private readonly casts = new Map<string, Cast>();
+    private readonly falls: { cast: Cast; at: number; intensity: number }[] = [];
     private bodies = new WeakMap<Agent, Pose>();
     private cuts = new WeakMap<Particle, Cut>();
     private lastShake = -Infinity;
@@ -39,6 +43,7 @@ export class UltContact {
 
     reset() {
         this.casts.clear();
+        this.falls.length = 0;
         this.bodies = new WeakMap();
         this.cuts = new WeakMap();
         this.lastShake = -Infinity;
@@ -47,17 +52,49 @@ export class UltContact {
     }
 
     start(source: string, skillId: string, run: number) {
-        this.casts.set(source, { run, skillId });
+        this.casts.set(source, { run, skillId, victims: new Set() });
     }
 
-    /** 多段第一下全閃避時，仍以實際落地或投射物抵達的 tick 推算末段。 */
+    /** 單體瞬發沒有 IMPACT_AOE。天降單體從出手時計時，投射物等抵達。 */
     landed(event: GameEvent, now: number) {
-        const cast = event.sourceId && this.casts.get(event.sourceId);
-        if (cast && event.skill?.id === cast.skillId) cast.origin = now;
+        const { skill, sourceId } = event;
+        const cast = sourceId && this.casts.get(sourceId);
+        if (!cast || skill?.id !== cast.skillId || cast.origin !== undefined) return;
+        const beat = openingBeat(skill);
+        if (!beat) return;
+        if (event.type === 'CAST_FINISH') {
+            if (skill.type !== 'SINGLE' || skill.projectileSpeed) return;
+            const delay = ultImpactDelay(skill.id);
+            if (delay > 0) {
+                this.falls.push({ cast, at: now + delay, intensity: beat.shake });
+                return;
+            }
+        }
+        this.open(cast, now, beat.shake, event.targetId);
+    }
+
+    private open(cast: Cast, now: number, intensity: number, targetId?: string) {
+        if (cast.origin !== undefined) return;
+        cast.origin = now;
+        this.accent(intensity, targetId);
+    }
+
+    private accent(intensity: number, targetId?: string) {
+        if (intensity > this.pending) {
+            this.pending = intensity;
+            this.focus = targetId;
+        }
     }
 
     /** 同 tick 的多招取最大值，只發一個 ULT（同時驅動 RUMBLE）。 */
     flush(engine: GameEngine) {
+        // 對齊 CombatSystem 的延後結算。全吸收時只有無技能欄的 ABSORB，目標消失時沒有事件。
+        for (let i = this.falls.length - 1; i >= 0; i--) {
+            const fall = this.falls[i];
+            if (engine.battleTime < fall.at) continue;
+            this.falls.splice(i, 1);
+            this.open(fall.cast, engine.battleTime, fall.intensity);
+        }
         if (this.pending && engine.battleTime - this.lastShake >= C.cameraGap) {
             engine.bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: this.pending, targetId: this.focus });
             // director.update 在傷害之前。這批事件已全部送完，當下消耗，不等下一個 tick。
@@ -68,48 +105,52 @@ export class UltContact {
         this.focus = undefined;
     }
 
-    /** 只有實扣血才有重音。AOE 同一刻共用重音，但每位受擊者各自反應。 */
+    /** 投射物可能先送傷害再送 PROJECTILE_HIT，兩個入口共用同一次落地。 */
     hit(event: GameEvent, now: number, agents: readonly Agent[], particles: readonly Particle[]): boolean {
         const { skill, sourceId, targetId } = event;
-        if (event.type !== 'DAMAGE' || skill?.tag !== 'ULT' || !skill.id || !sourceId || !targetId ||
+        if (event.type !== 'DAMAGE' || !skill?.id || !sourceId || !targetId ||
             event.text || event.periodicKind || (event.value ?? 0) <= 0) return false;
         const cast = this.casts.get(sourceId);
         if (!cast || cast.skillId !== skill.id) return false;
+        const initial = openingBeat(skill);
+        if (!initial) return false;
+        this.open(cast, now, initial.shake, targetId);
         const hits = skill.hits;
-        const first = cast.first === undefined;
-        cast.first ??= now;
-        const opening = now === cast.first;
-        const final = hits && !opening && now - (cast.origin ?? cast.first) >= hitOffset(hits, hits.count - 1) - COMBAT_PARAM.HIT_TIME_EPSILON_S;
-        const last = final && cast.finished === undefined;
-        if (last) cast.finished = now;
-        const style = ULT_VISUALS[skill.id]?.contact;
-        const heavy = !hits && (skill.power ?? 0) >= C.heavyPower;
-        const initial = style ? C[style] : heavy ? C.heavy : C.normal;
-        const beat = opening ? initial : now === cast.finished ? C.finish : C.middle;
-        if (first || last) {
-            const film = particles.find(p => p.seqRun === cast.run && p.part?.filmId === skill.id);
+        const end = hits ? (cast.origin ?? now) + hitOffset(hits, hits.count - 1) : Infinity;
+        const last = now >= end - COMBAT_PARAM.HIT_TIME_EPSILON_S && cast.finished === undefined;
+        if (last) {
+            cast.finished = now;
+            this.accent(C.finish.shake, targetId);
+        }
+        if (cast.first === undefined || last) {
+            cast.first ??= now;
+            const film = particles.find(p => p.active && p.seqRun === cast.run && p.part?.filmId === skill.id);
             if (film) this.cuts.set(film, { run: cast.run, life: film.life });
-            if (beat.shake > this.pending) {
-                this.pending = beat.shake;
-                this.focus = targetId;
-            }
         }
         const target = agents.find(a => a.id === targetId);
         if (!target) return true;
+        const beat = now === cast.finished ? C.finish : cast.victims.has(targetId) ? C.middle : initial;
+        cast.victims.add(targetId);
         const prev = this.bodies.get(target);
         if (prev && now - prev.at < C.bodyGap) {
-            // 同一格只留壓縮量最大的姿勢。跨格的重音可打斷中段，不能延長另一個重音。
             if (now === prev.at ? prev.squash >= beat.squash : prev.hold > 0 || beat.hold === 0) return true;
         }
+        // 尾擊前不足一個回彈行程時縮短中段，保留最後一個間隔回到原姿勢。
+        const remaining = end - now;
+        if (beat === C.middle && remaining <= C.rebound) return true;
+        const recoveryRate = beat === C.middle ? Math.max(1, (C.rebound + C.settle) / remaining) : 1;
         const source = agents.find(a => a.id === sourceId);
         const direction = source && target.px !== source.px ? Math.sign(source.px - target.px) : target.facing;
-        this.bodies.set(target, { at: now, hold: beat.hold, squash: beat.squash, roll: beat.roll * direction });
+        this.bodies.set(target, {
+            at: now, hold: beat.hold, squash: beat.squash, roll: beat.roll * direction,
+            recoveryRate, red: skill.team === Team.RED,
+        });
         return true;
     }
 
-    flashGain(agent: Agent, t: number): number {
+    burst(agent: Agent, t: number) {
         const pose = this.bodies.get(agent);
-        return pose && t >= pose.at && t - pose.at < C.bodyGap ? C.flash : 1;
+        return pose && pose.hold > 0 && t >= pose.at && t - pose.at < C.burst.life ? pose : undefined;
     }
 
     outlined(agent: Agent, t: number): boolean {
@@ -122,7 +163,7 @@ export class UltContact {
         const pose = this.bodies.get(agent);
         if (!pose) return;
         const age = t - pose.at;
-        const release = age - pose.hold;
+        const release = (age - pose.hold) * pose.recoveryRate;
         if (age < 0 || release >= C.rebound + C.settle) return;
         const k = release <= 0 ? 1 : release < C.rebound
             ? 1 - (1 + C.overshoot) * partAnimEase(release / C.rebound, 'out')

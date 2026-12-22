@@ -258,6 +258,8 @@ export class SequenceSystem {
                 this.actionQueue.splice(i, 1);
             }
         }
+        // 延遲落地也可能完全沒有事件（單體目標已離場）。
+        ultFeelStore.contact.flush(engine);
     }
 
     private teamOf(sourceId: string | undefined, engine: GameEngine): Team | undefined {

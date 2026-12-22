@@ -42,6 +42,7 @@ import { VFXSequence, VFXAction } from "../../types/VFXSchema";
 import { Team } from "../../types";
 import { ULT_FALL } from "../../constants";
 import { DEFAULT_SKILL_DB } from "../../skillDatabase";
+import { openingBeat } from "./ult_contact";
 import { ULT_VISUALS, ultImpactDelay } from "./ult_visuals";
 import { hitOffsets } from "../../engine/math/HitCadence";
 import { ACTIVE_VISUALS, ActiveVisualDef } from "./active_visuals";
@@ -224,8 +225,8 @@ function fillFactionDefaults(prefix: string, primary: string, secondary: string,
             const U = ULT_SEQUENCE;
             const fxScale = Math.min(U.MAX_FX_SCALE, ultConfig.scale);
             const pulse = (k: number) => Math.min(U.MAX_PULSE_SCALE, k);
-            // 直傷震動由 UltContact 確認命中才送，非直傷仍照演出時間。多段領域另保留格子脈衝的弱震。
-            const direct = (ultSkill?.power ?? 0) > 0;
+            // 傷害奧義由 UltContact 確認落地就送，非直傷仍照演出時間。多段領域另保留格子脈衝的弱震。
+            const direct = openingBeat(ultSkill) !== undefined;
             // hitAt＝序列開始後的命中時刻；CAST_START 延後 (詠唱 − hitAt) 才開始，命中與傷害同一刻（VFXSequence.hitAt）
             let hitAt = ultConfig.charged ? U.CHARGED_HIT_AT : U.HIT_LEAD;
             // 多段命中（skill.hits）：落點數與節奏一律讀技能資料（hitOffsets，和 MultiHitScheduler 同一個純函式），畫面落點＝真實命中。

@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// [ARCH] §11: ultimate contact rotates/compresses the body about the existing stun pivot, without changing placement.
+// [ARCH] §11: ultimate contact rotates/compresses the body about the existing stun pivot, without changing placement. Contact shards share the overlay after outlines, before HUD.
 // [ARCH] §3: capped corpse slide endpoint uses fixed initial velocity direction.
 // [ARCH] Section 12 also defines per-cell ground information priority.
 // [ARCH] §4: approved status attachments are part of the UNIT assembly.
@@ -296,7 +296,7 @@ export class RenderSpec {
         s += "  15 個 tick 的軌跡在正常飛行速度下只有十幾 px；引擎光點是舊程序化身體的殘留。飛行單位的移動感由懸浮浮動（UNIT_BODY_MOTION）與衝刺殘影提供。\n\n";
 
         s += "## 11. 奧義專屬演出層 (Ultimate Feel Layers)\n\n";
-        s += "奧義直接扣血時，UltContact 依該次施放編號降低主特效不透明度。UnitBodyPainter、UnitPose 將受擊回彈與暈眩共用原腳底支點，重音用原輪廓通道描暗邊，玩家金邊優先，不改地塊光。UnitFrame、排序、點選、發射與受擊點不變。重音在該批事件結尾由 DirectorSystem.flushShake 取最大值。\n";
+        s += "奧義直接扣血時，UltContact 依該次施放編號降低主特效不透明度。UnitBodyPainter、UnitPose 將受擊回彈與暈眩共用原腳底支點，重音用原輪廓通道描暗邊，玩家金邊優先，不改地塊光。UnitFrame、排序、點選、發射與受擊點不變。落地在該批事件結尾由 DirectorSystem.flushShake 取最大值。兩管線的受擊破片以 UnitFrame.footX、bodyCenterY 為中心，在世界座標輪廓後、血條前繪製，不寫深度。\n";
         s += "奧義專屬演出（UF，ART_SPEC §6、DECISIONS §4）：\n";
         s += "同組透明網格依 R3D_BRIDGE 的畫序畫：畫家橋段色、特效權重、HDR 疊光扣除。扣光只讀當幀疊光，依扣除比例減少特效權重，暖機群組不畫扣光。\n";
         s += "- 奧義命中光爆：表現層狀態，畫在後製之後、tactical overlay 與 HUD 之前（世界座標）。奧義名稱沿用施法者頭頂的喊招文字。畫面橫幅與詠唱暗場＋聚光都已於 2026-10-21 依使用者回饋移除：詠唱短於 5 秒不得加全畫面亮度變化（來不及聚焦，只會亮暗交替）。\n\n";

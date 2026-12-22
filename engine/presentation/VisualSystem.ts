@@ -85,7 +85,7 @@ export class VisualSystem {
             StatusPresentationSystem.process(event, engine.agents);
             if (event.type === 'STATUS_OBSERVATION') return;
             this.hudMapper.process(event, engine, hud, grid, impacts);
-            if (event.type === 'PROJECTILE_HIT' || event.type === 'IMPACT_AOE') {
+            if (event.type === 'CAST_FINISH' || event.type === 'PROJECTILE_HIT' || event.type === 'IMPACT_AOE') {
                 ultFeelStore.contact.landed(event, engine.battleTime);
             }
             if (event.type === 'PROJECTILE_HIT' && event.skill?.id) {
@@ -128,7 +128,8 @@ export class VisualSystem {
                 // Also let Mapper handle the particles
             }
 
-            if (event.type === 'DAMAGE' && ultFeelStore.contact.hit(event, engine.battleTime, engine.agents, vfx.state.particles)) return;
+            // 受擊反應不攔截原有 HIT / CRIT / MASSIVE 分級與中段震動。
+            if (event.type === 'DAMAGE') ultFeelStore.contact.hit(event, engine.battleTime, engine.agents, vfx.state.particles);
             this.vfxMapper.process(event, engine, vfx, grid, impacts, sequences);
         });
         ultFeelStore.contact.flush(engine);

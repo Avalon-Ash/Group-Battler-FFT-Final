@@ -1,4 +1,3 @@
-import { CONTACT } from "../../../../data/vfx/ult_contact";
 import { GameEvent, ImpactKind } from "../../../../types";
 import { isDotSkill } from "../../../core/SkillQueries";
 import { VFXSystem } from "../../vfx";
@@ -21,10 +20,9 @@ export class CombatVFXHandler {
                 vfx.playEffect('FX_HIT_SHIELD_SPARK', hitX, hitY, target.z, undefined, hitZ, undefined, hexKey);
             } else {
                 // 零件特效：看板貼在受擊者身體高度，貼地零件（衝擊環）落在格子地面
-                const scale = event.skill?.tag === 'ULT' ? (event.skill.hits ? CONTACT.flurrySpark : CONTACT.spark) : 1;
-                vfx.playEffect(hitFX, hitX, hitY, target.z, undefined, hitZ, undefined, hexKey, scale);
+                vfx.playEffect(hitFX, hitX, hitY, target.z, undefined, hitZ, undefined, hexKey);
                 if (hitDamage >= COMBAT_PARAM.HIT_MEDIUM_THRESHOLD) {
-                    vfx.playEffect(hitFX, hitX + COMBAT_PARAM.HIT_FX_OFFSET, hitY - COMBAT_PARAM.HIT_FX_OFFSET, target.z, undefined, hitZ, undefined, hexKey, scale);
+                    vfx.playEffect(hitFX, hitX + COMBAT_PARAM.HIT_FX_OFFSET, hitY - COMBAT_PARAM.HIT_FX_OFFSET, target.z, undefined, hitZ, undefined, hexKey);
                 }
             }
 
