@@ -34,17 +34,14 @@
 | :-- | :-- | :-- |
 | B 畫家橋太吃效能 | A 期間只讀。先判手機成本跟像素面積還是繪製次數走，兩種做法不同：縮透明空白覆畫（Codex）、障礙物集中先畫（Neon，動排序規則，沒手機證據不做）。 | 使用者 12-15 手機長跑沒閃退、順；不必為效能動，再掉幀時才開。 |
 
-## 3D 重捏單位（下一包）
-
-- **使用者原話（12-22）**：「整個視覺管線你都能優化 場景 單位 打光都能改 未來還要重新捏單位 地形」「想改都能改 畫面對標的是三十年前的fft 最近有重置版能對標更好」。重製版只當品質標尺，不照抄角色與畫風。
-- **現況**：`public/assets/units3d/` 二十個人物（兩隊 × 五職業 × 男女，KayKit 改的）加變羊；載入與受光在 `engine/render3d/scene/units/`。地形與植物已換成高細節，單位是現在畫面裡最粗的一層。
-- **先做一個代表職業**，放進真實戰場看，再量產其餘。要在手機尺寸也認得出職業、隊伍。狀態表現在模型本身，不堆圖示。2.5D 精靈不動。
-- **探針**（不進版控，從 repo 根目錄跑，換 clone 要連 `tools/ui-e2e/out/eteru/revlib.mjs` 一起複製）：`tools/ui-e2e/out/ult-impact/` 的 `beauty.mjs <名稱> [地形…]`（`FIGHT=3` 開戰、`ZOOM`、`W`、`H`、`R3D=0`）、`five.py` 拼五地形、`fps.mjs` 量內顯每幀（現在約 54 ms）。
-- **驗收**：lint（記憶體不足時加 `NODE_OPTIONS=--max-old-space-size=12288`）、test、build、兩種 `runtime-smoke`、`r3d:xray-check`、`r3d:floor-readability -- --scene <地形>` 五個、`r3d:nan-check`、`r3d:load-check`、`perf:guard`。合併前另跑 `GITHUB_REF=refs/heads/main CI=true npx vitest run`；push 後等部署成功、打開網頁看過才算上線。
+## 3D 單位（ADR 0065）
+- 手機實機看一次：20 隻的辨識度、載入時間（每隻約 0.76 MB，比舊的多約四成）。
+- 弓手沒有拉弓動作（KayKit 的動作包沒有，現在用弩的射擊動作，弓平舉）；要做得另找授權允許的拉弓動作。
+- **探針**（不進版控，從 repo 根目錄跑，換 clone 要連 `tools/ui-e2e/out/eteru/revlib.mjs` 一起複製）：`tools/ui-e2e/out/ult-impact/` 的 `beauty.mjs <名稱> [地形…]`（`FIGHT=3` 開戰、`ZOOM`、`W`、`H`、`R3D=0`）、`five.py` 拼五地形、`fps.mjs` 量內顯每幀。
 
 ## 3D 地形與植物（ADR 0063）
 - 效能：障礙物與島外的樹在內顯約 9 ms（影子 3 ms）。可試：島外的樹用減面版、不投影；葉卡改索引頂點與半精度（檔案約減半）。手機實機先量。
-- 2.5D 要不要跟上新樹與地被，等單位重捏完一起定。
+- 2.5D 要不要跟上新樹、地被與新單位，沒定。
 
 ## 等證據才動
 

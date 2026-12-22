@@ -25,7 +25,7 @@
 **不做**
 
 - 不改玩法、平衡、技能資料的時序。
-- 不換模型來源：仍是 KayKit 的身體、骨架、動作，加現役的陣營皮膚（`art-source/faction-skins/` 的資料、`tools/assets/blender/` 的腳本）。模型升級是另一輪。
+- （2026-12-22 起身體改由設定稿轉模型，骨架與動作仍是 KayKit，見 [ADR 0065](../adr/0065-units-from-paintings-and-material-zones.md)）不換模型來源：仍是 KayKit 的身體、骨架、動作，加現役的陣營皮膚（`art-source/faction-skins/` 的資料、`tools/assets/blender/` 的腳本）。模型升級是另一輪。
 - 不追寫實：不做螢幕空間反射、全域光照、體積光。
 - 新渲染器上線前，舊管線只修會擋住線上版的錯，不再做打光後續（[暫緩清單](../TODO.md#等證據才動)）。
 
