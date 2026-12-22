@@ -15,13 +15,10 @@ import { windowStore } from './windowStore';
 const ToolWindow = React.lazy(() => import('./ToolWindow').then((m) => ({ default: m.ToolWindow })));
 const LogTab = React.lazy(() => import('../../inspector/tabs/LogTab').then((m) => ({ default: m.LogTab })));
 const SkillDbTab = React.lazy(() => import('../../inspector/tabs/SkillDbTab').then((m) => ({ default: m.SkillDbTab })));
-const VFXMapTab = React.lazy(() => import('../../inspector/tabs/VFXMapTab').then((m) => ({ default: m.VFXMapTab })));
-const DirectorMonitorHUD = React.lazy(() => import('../DirectorMonitorHUD').then((m) => ({ default: m.DirectorMonitorHUD })));
 const DirectorSettingsWindow = React.lazy(() => import('../settings/SettingsWindows').then((m) => ({ default: m.DirectorSettingsWindow })));
 const GameplaySettingsWindow = React.lazy(() => import('../settings/SettingsWindows').then((m) => ({ default: m.GameplaySettingsWindow })));
 const ShowcaseSettings = React.lazy(() => import('../showcase/ShowcaseSettings').then((m) => ({ default: m.ShowcaseSettings })));
-const DisplaySettingsWindow = React.lazy(() => import('../settings/DisplaySettingsWindow').then((m) => ({ default: m.DisplaySettingsWindow })));
-const AudioSettingsWindow = React.lazy(() => import('../settings/AudioSettingsWindow').then((m) => ({ default: m.AudioSettingsWindow })));
+const SettingsWindow = React.lazy(() => import('../settings/SettingsWindow').then((m) => ({ default: m.SettingsWindow })));
 const UnitInspectorBody = React.lazy(() => import('../inspector/UnitInspectorBody').then((m) => ({ default: m.UnitInspectorBody })));
 const BehaviorTreeWindow = React.lazy(() => import('../behaviorTree/BehaviorTreeWindow').then((m) => ({ default: m.BehaviorTreeWindow })));
 
@@ -54,11 +51,6 @@ const WINDOW_REGISTRY: Partial<Record<WindowId, WindowRegistration>> = {
         flush: true,
         render: () => <SkillDbTab />,
     },
-    vfxmap: {
-        icon: <Icons.VFX className="w-4 h-4" />,
-        flush: true,
-        render: () => <VFXMapTab />,
-    },
     inspector: {
         icon: <Icons.Select className="w-4 h-4" />,
         flush: true,
@@ -71,11 +63,6 @@ const WINDOW_REGISTRY: Partial<Record<WindowId, WindowRegistration>> = {
         flush: true,
         render: () => <BehaviorTreeWindow />,
     },
-    monitor: {
-        icon: <Icons.TV className="w-4 h-4" />,
-        flush: true,
-        render: () => <DirectorMonitorHUD />,
-    },
     directorSettings: {
         icon: <Icons.TV className="w-4 h-4" />,
         flush: true,
@@ -87,19 +74,14 @@ const WINDOW_REGISTRY: Partial<Record<WindowId, WindowRegistration>> = {
         render: () => <GameplaySettingsWindow />,
     },
     showcaseSettings: {
-        icon: <Icons.Settings className="w-4 h-4" />,
+        icon: <Icons.Display className="w-4 h-4" />,
         flush: true,
         render: () => <ShowcaseSettings />,
     },
-    audioSettings: {
-        icon: <Icons.Volume className="w-4 h-4" />,
+    settings: {
+        icon: <Icons.Settings className="w-4 h-4" />,
         flush: true,
-        render: () => <AudioSettingsWindow />,
-    },
-    displaySettings: {
-        icon: <Icons.Display className="w-4 h-4" />,
-        flush: true,
-        render: () => <DisplaySettingsWindow />,
+        render: () => <SettingsWindow />,
     },
 };
 

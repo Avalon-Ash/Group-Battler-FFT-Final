@@ -231,10 +231,22 @@ export const useGameApp = () => {
                 selectionStore.clear();
                 act((engine) => engine.matchFlow?.exitPlay());
             },
-            /** 回到手動：停下、清盤、還原玩家自己的陣營設定 */
+            /** 回到手動：停下、還原玩家自己的陣營設定，發一組陣容等玩家按開始（空棋盤按 clearBoard） */
             enterManualMode: () => {
                 leaveReplay();
-                act((engine) => engine.matchFlow?.setShowcase(false));
+                act((engine) => {
+                    engine.matchFlow?.setShowcase(false);
+                    engine.matchFlow?.newBattlefield();
+                });
+            },
+            /** 清空：停下、拿掉單位，同一個場景重生一張空戰場，等玩家自己佈陣 */
+            clearBoard: () => {
+                leaveReplay();
+                selectionStore.clear();
+                act((engine) => {
+                    engine.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
+                    engine.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });
+                });
             },
             /** 從手動切進展示：沿用玩家目前的陣營設定開第一局，之後每局隨機 */
             startShowcase: () => {
@@ -258,7 +270,8 @@ export const useGameApp = () => {
             handleReset: () => {
                 leaveReplay();
                 act((engine) => {
-                    engine.bus.emit('UI_COMMAND', { type: 'RESET_GAME' });
+                    // 還沒開打就沒有開戰快照可還原：這時 RESET_GAME 會把剛發好的陣容清掉
+                    if (engine.commands.matchStart) engine.bus.emit('UI_COMMAND', { type: 'RESET_GAME' });
                     engine.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: UI_SETTINGS.TIME_SCALE.default });
                 });
             },
@@ -299,7 +312,7 @@ export const useGameApp = () => {
                 const file = playing?.active ? playing.file : (engine.commands.matchStart ? exportReplay(engine) : null);
                 if (file) startReplay(engine, file);
             }),
-            /** 白皮書原文與常數表只在按下載時才載入（U2），不進進入點 */
+            /** 架構白皮書匯出：選單入口 2026-12-23 先收起來，要放回來只接這一個。原文與常數表用到才載入（U2），不進進入點 */
             downloadSpec: () => {
                 import('../engine/presentation/DesignExporter')
                     .then((m) => m.DesignExporter.downloadAll())

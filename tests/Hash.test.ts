@@ -58,7 +58,6 @@ function results(): Record<string, unknown> {
     const edge = load('engine/renderers/grid/TerrainRenderer.ts', 'edgeHash', 'imulMix3');
     const obstacle = load('engine/renderers/grid/ObstacleSpriteStore.ts', 'obstacleVariant');
     const star = load('engine/renderers/background.ts', 'starHash', 'murmur2Mix');
-    const matrix = load('components/ui/showcase/useMatrixRain.ts', 'getStableChar', 'stableMatrixChar');
     const simText = fs.readFileSync('engine/math/rng.ts', 'utf8');
     const sim = (seed: number) => {
         const exports: Record<string, Function> = {};
@@ -77,7 +76,6 @@ function results(): Record<string, unknown> {
         obstacle: triples.map(([q, r], i) => obstacle(q, r, i - 1)),
         star: triples.map(([i, salt]) => star(i, salt)),
         fnv: strings.map(originalFNV),
-        matrix: triples.map(([lane, cell, seed], i) => matrix(lane, cell, seed, i === 0 ? '' : 'ABC012中文', i - 3, seeds[i])),
     };
 }
 
@@ -2919,28 +2917,6 @@ const golden = {
     621580159,
     252472541,
     3672115655
-  ],
-  "matrix": [
-    "",
-    "B",
-    "文",
-    "A",
-    "A",
-    "文",
-    "A",
-    "1",
-    "A",
-    "A",
-    "A",
-    "A",
-    "2",
-    "0",
-    "C",
-    "中",
-    "A",
-    "A",
-    "A",
-    "A"
   ]
 };
 

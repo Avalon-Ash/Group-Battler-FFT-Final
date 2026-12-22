@@ -128,7 +128,7 @@ const measureScenario = async (name, prepare) => {
 };
 
 try {
-    // 1) The game boots into Showcase mode (auto battle + matrix rain overlay).
+    // 1) The game boots into Showcase mode (auto battle).
     await measureScenario('showcase', async () => { /* default boot state */ });
     // 2) Manual mode: random battlefield + running simulation with guaranteed agents.
     await measureScenario('manual_battle', async (page) => {

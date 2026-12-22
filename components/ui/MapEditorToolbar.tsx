@@ -44,6 +44,9 @@ interface MapEditorToolbarProps {
     // Layout Settings
     hexLayout: HexLayout;
     onSetLayout: (l: HexLayout) => void;
+
+    /** 清空：拿掉全部單位，留一張空戰場 */
+    onClear: () => void;
 }
 
 export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
@@ -64,6 +67,7 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
         setSelectedObstacle,
         hexLayout,
         onSetLayout,
+        onClear,
     } = props;
 
     const isCompact = useCompactViewport();
@@ -168,6 +172,19 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
                     onPointerDown={(e) => e.stopPropagation()}
                 >
                     <Icons.Delete className="h-4 w-4" />
+                </IconButton>
+
+                {/* 6. CLEAR */}
+                <IconButton
+                    data-testid="toolbar-clear"
+                    label="清空戰場"
+                    variant="ghost"
+                    size="sm"
+                    className="rounded-ui-pill"
+                    onClick={onClear}
+                    onPointerDown={(e) => e.stopPropagation()}
+                >
+                    <Icons.Clear className="h-4 w-4" />
                 </IconButton>
             </div>
 

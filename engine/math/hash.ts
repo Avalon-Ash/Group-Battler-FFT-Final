@@ -5,8 +5,8 @@
 // ║ NoiseLib hash2: FLOAT multiplication + xor, deliberately no imul. ║
 // ║ TerrainRenderer edgeHash: three-input imul; ObstacleSpriteStore:  ║
 // ║ two-input imul; background starHash: murmur2; bodyTypes: FNV-1a.  ║
-// ║ useMatrixRain: linear remainder. These callers affect appearance ║
-// ║ or audio only; this module owns no shared simulation state.       ║
+// ║ These callers affect appearance or audio only;                     ║
+// ║ this module owns no shared simulation state.                      ║
 // ╚══════════════════════════════════════════════════════════╝
 
 const HASH_PARAM = {
@@ -31,10 +31,6 @@ const HASH_PARAM = {
     VALUE_18: 668265261,
     VALUE_19: 2166136261,
     VALUE_20: 16777619,
-    VALUE_21: 0.1,
-    VALUE_22: 15485863,
-    VALUE_23: 1231,
-    VALUE_24: 7919,
 };
 
 export function advanceMulberry32(state: number): number {
@@ -100,11 +96,3 @@ export function fnv1a32(seedStr: string): number {
     const u32 = hash >>> 0;
     return u32;
 }
-
-export const stableMatrixChar = (laneIdx: number, cellIdx: number, seed: number, charSet: string, volatility: number, time: number) => {
-    const len = charSet.length;
-    if (len === 0) return "";
-    const timeStep = volatility > 0 ? Math.floor(time * volatility * HASH_PARAM.VALUE_21) : 0;
-    const index = Math.abs((laneIdx * HASH_PARAM.VALUE_22 + cellIdx * HASH_PARAM.VALUE_23 + timeStep * HASH_PARAM.VALUE_24 + Math.floor(seed)) % len);
-    return charSet[index];
-};

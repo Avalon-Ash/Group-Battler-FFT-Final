@@ -3,7 +3,7 @@ import type { BodyTypeId, Skill } from '../../../types';
 import type { InspectorStatusKind, TeamTone } from '../../../types/ui/l3';
 import { BODY_TYPE_PROFILE } from '../../units/appearance/bodyTypes';
 
-/** L3（單位檢查器、技能配置、導演監視器）的標籤與選項清單。標題用英文全大寫，內文維持繁體中文。 */
+/** L3（單位檢查器、技能配置）的標籤與選項清單。標題用英文全大寫，內文維持繁體中文。 */
 
 type LabelTone = 'neutral' | 'accent' | 'danger' | 'warn' | 'success' | 'blue' | 'red';
 
@@ -103,15 +103,3 @@ export const SKILL_STAT_FIELDS: readonly { key: 'power' | 'cd' | 'cost' | 'range
     { key: 'cost', label: '消耗', suffix: '' },
     { key: 'range', label: '射程', suffix: '' },
 ];
-
-export const MONITOR_TEXT = {
-    heading: 'TRACKING',
-    emptyTitle: '尚未鎖定目標',
-    emptyHint: '鏡頭尚未聚焦任何單位，開始戰鬥後會自動追蹤',
-    hp: '生命值',
-    mp: '能量值',
-    engageHeading: 'ENGAGE',
-    target: '目標單位',
-    noTarget: '無鎖定目標',
-    flow: '執行流程',
-} as const;

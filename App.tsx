@@ -108,7 +108,6 @@ function App() {
       {state.winner === null && (
           <SystemMenu 
               mode={state.appMode}
-              onDownloadSpec={actions.downloadSpec}
               onLoadReplay={actions.loadReplay}
           />
       )}
@@ -161,6 +160,7 @@ function App() {
               hpInput={state.hpInput} setHpInput={setters.setHpInput}
               selectedObstacle={state.selectedObstacle} setSelectedObstacle={setters.setSelectedObstacle}
               hexLayout={state.hexLayout} onSetLayout={actions.handleUpdateLayout}
+              onClear={actions.clearBoard}
           />
         </Suspense>
       )}

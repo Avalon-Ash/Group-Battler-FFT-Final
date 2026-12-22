@@ -11,14 +11,12 @@ import { cn } from './primitives/cn';
 import { MENU_DOT_CLASSES, MENU_SECTIONS } from '../../data/ui/labels/l1';
 
 interface SystemMenuProps {
-    onDownloadSpec: () => void;
     /** 選一份回放檔來播（useGameApp） */
     onLoadReplay: () => void;
     mode?: AppMode;
 }
 
 export const SystemMenu: React.FC<SystemMenuProps> = ({
-    onDownloadSpec,
     onLoadReplay,
     mode = 'MANUAL',
 }: SystemMenuProps) => {
@@ -74,39 +72,42 @@ export const SystemMenu: React.FC<SystemMenuProps> = ({
                         )}
                         style={isCompact ? { maxHeight: 'calc(100dvh - 5.5rem)' } : undefined}
                     >
-                        {/* WINDOWS */}
-                        <div className="flex flex-col gap-0.5">
-                            <span className="ui-heading px-3 py-1 text-fg-muted">{MENU_SECTIONS.windows}</span>
-                            {registeredWindows.map((win) => {
-                                const isWinOpen = windowStates[win.id]?.isOpen ?? false;
-                                return (
-                                    <Button
-                                        key={win.id}
-                                        data-testid={`menu-item-${win.id}`}
-                                        variant="ghost"
-                                        size="sm"
-                                        align="between"
-                                        className="w-full gap-2 px-3 text-fg-secondary hover:text-fg-primary rounded-ui-control"
-                                        onClick={() => {
-                                            windowActions.toggle(win.id);
-                                            setIsOpen(false);
-                                        }}
-                                    >
-                                        <div className="flex items-center gap-2.5 min-w-0">
-                                            <span className="w-4 h-4 flex items-center justify-center text-fg-muted shrink-0">
-                                                {win.icon}
-                                            </span>
-                                            <span className="ui-heading min-w-0 truncate">
-                                                {win.title}
-                                            </span>
-                                        </div>
-                                        <span className={cn('w-2 h-2 shrink-0', isWinOpen ? MENU_DOT_CLASSES.active : MENU_DOT_CLASSES.inactive)} />
-                                    </Button>
-                                );
-                            })}
-                        </div>
-
-                        <div className="h-px bg-line-subtle/15 my-0.5" />
+                        {/* WINDOWS：這個模式沒有視窗可開就整段不顯示 */}
+                        {registeredWindows.length > 0 && (
+                            <>
+                                <div className="flex flex-col gap-0.5">
+                                    <span className="ui-heading px-3 py-1 text-fg-muted">{MENU_SECTIONS.windows}</span>
+                                    {registeredWindows.map((win) => {
+                                        const isWinOpen = windowStates[win.id]?.isOpen ?? false;
+                                        return (
+                                            <Button
+                                                key={win.id}
+                                                data-testid={`menu-item-${win.id}`}
+                                                variant="ghost"
+                                                size="sm"
+                                                align="between"
+                                                className="w-full gap-2 px-3 text-fg-secondary hover:text-fg-primary rounded-ui-control"
+                                                onClick={() => {
+                                                    windowActions.toggle(win.id);
+                                                    setIsOpen(false);
+                                                }}
+                                            >
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <span className="w-4 h-4 flex items-center justify-center text-fg-muted shrink-0">
+                                                        {win.icon}
+                                                    </span>
+                                                    <span className="ui-heading min-w-0 truncate">
+                                                        {win.title}
+                                                    </span>
+                                                </div>
+                                                <span className={cn('w-2 h-2 shrink-0', isWinOpen ? MENU_DOT_CLASSES.active : MENU_DOT_CLASSES.inactive)} />
+                                            </Button>
+                                        );
+                                    })}
+                                </div>
+                                <div className="h-px bg-line-subtle/15 my-0.5" />
+                            </>
+                        )}
 
                         {/* ACTIONS */}
                         <div className="flex flex-col gap-0.5">
@@ -148,26 +149,6 @@ export const SystemMenu: React.FC<SystemMenuProps> = ({
                                 <div className="flex flex-col items-start text-left min-w-0">
                                     <span className="font-bold truncate">載入回放</span>
                                     <span className="font-mono text-ui-num text-fg-muted truncate">從頭播一份回放檔</span>
-                                </div>
-                            </Button>
-
-                            <Button
-                                data-testid="menu-item-spec"
-                                variant="ghost"
-                                size="auto"
-                                align="start"
-                                className="w-full gap-2.5 px-3 py-1.5 text-fg-secondary hover:text-fg-primary rounded-ui-control"
-                                onClick={() => {
-                                    onDownloadSpec();
-                                    setIsOpen(false);
-                                }}
-                            >
-                                <span className="w-4 h-4 flex items-center justify-center text-fg-muted shrink-0">
-                                    <Icons.Save className="w-4 h-4" />
-                                </span>
-                                <div className="flex flex-col items-start text-left min-w-0">
-                                    <span className="font-bold truncate">下載架構白皮書</span>
-                                    <span className="font-mono text-ui-num text-fg-muted truncate">白皮書與座標規格</span>
                                 </div>
                             </Button>
                         </div>

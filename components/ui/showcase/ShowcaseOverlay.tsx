@@ -1,11 +1,10 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { useMatrixRain } from './useMatrixRain';
-import { UI_Z, UI_PANEL_PARAM, ROYALE_RULES } from '../../../constants';
+import React, { useState } from 'react';
+import { UI_Z, ROYALE_RULES } from '../../../constants';
 import type { BattleSetup } from '../../../types';
 import { useCompactViewport } from '../../../hooks/useCompactViewport';
 import { useWindowStore } from '../../../hooks/useWindowStore';
 import { WINDOW_DEFINITIONS } from '../../../data/ui/windows';
-import { useShowcaseConfig, useShowcaseLayout } from './showcaseConfigStore';
+import { useShowcaseLayout } from './showcaseLayout';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { Icons } from '../icons';
@@ -20,14 +19,12 @@ interface ShowcaseOverlayProps {
 }
 
 export const ShowcaseOverlay: React.FC<ShowcaseOverlayProps> = ({ onEnter, onPlay, battleSetup }) => {
-    const canvasRef = useRef<HTMLCanvasElement>(null);
     const isRoyale = !!battleSetup && battleSetup.factions >= ROYALE_RULES.MIN_FACTIONS;
     const modeLabel = !battleSetup
         ? 'SYSTEM READY'
         : isRoyale
             ? `BATTLE ROYALE · ${battleSetup.factions} FACTIONS × ${battleSetup.unitsPerFaction}`
             : `TEAM BATTLE · ${battleSetup.unitsPerFaction} VS ${battleSetup.unitsPerFaction}`;
-    const config = useShowcaseConfig();
     const layout = useShowcaseLayout();
     // 窄螢幕上任何展示模式視窗（設定、音訊…）開著時收起標題卡，讓出空間
     const windows = useWindowStore();
@@ -40,30 +37,9 @@ export const ShowcaseOverlay: React.FC<ShowcaseOverlayProps> = ({ onEnter, onPla
     const entry = SHOWCASE_ENTRY[onPlay ? entryMode : 'SIMULATION'];
     const onEntry = onPlay && entryMode === 'PLAY' ? onPlay : onEnter;
 
-    const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight });
-
-    useEffect(() => {
-        const handleResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
-        window.addEventListener('resize', handleResize);
-        return () => window.removeEventListener('resize', handleResize);
-    }, []);
-
-    useMatrixRain(canvasRef, config, viewport.w, viewport.h);
-
     return (
         <>
-            <div className="hero-rain" style={{ zIndex: UI_Z.SHOWCASE }} aria-hidden>
-                <div className="hero-rain-background" style={{
-                    backgroundColor: config.bgColor,
-                    opacity: config.enabled ? config.bgOpacity : 0,
-                }} />
-                <canvas ref={canvasRef} className="hero-rain-canvas" />
-                {config.enabled && config.bgOpacity > UI_PANEL_PARAM.SHOWCASE_BG_MIN_OPACITY && (
-                    <div className="hero-rain-texture" />
-                )}
-                <div className="hero-shade" />
-            </div>
-            {/* Keep the card outside the rain blend group so the button can blur the battlefield. */}
+            <div className="hero-shade" style={{ zIndex: UI_Z.SHOWCASE }} aria-hidden />
             <div
                 data-testid="showcase-card"
                 data-layout={layout}

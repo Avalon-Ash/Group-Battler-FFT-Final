@@ -9,7 +9,9 @@
   ],
   "L2": [
     "components/ui/settings/SchemaForm.tsx",
+    "components/ui/settings/SettingsWindow.tsx",
     "components/ui/settings/AudioSettingsWindow.tsx",
+    "components/ui/settings/DisplaySettingsWindow.tsx",
     "components/ui/settings/SettingsWindows.tsx",
     "components/ui/showcase/ShowcaseSettings.tsx",
     "components/ui/showcase/ShowcaseOverlay.tsx",
@@ -19,14 +21,12 @@
     "components/ui/inspector/UnitInspectorBody.tsx",
     "components/ui/inspector/UnitEffectsPanel.tsx",
     "components/inspector/tabs/UnitStatusTab.tsx",
-    "components/ui/DirectorMonitorHUD.tsx",
     "components/ui/behaviorTree/BehaviorTreeWindow.tsx"
   ],
   "L4": [
     "components/inspector/tabs/SkillDbTab.tsx",
     "components/inspector/parts/SkillIcon.tsx",
     "components/inspector/tabs/LogTab.tsx",
-    "components/inspector/tabs/VFXMapTab.tsx",
     "components/ui/VictoryOverlay.tsx",
     "components/ui/play/PlayResult.tsx"
   ],

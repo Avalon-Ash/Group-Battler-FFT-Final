@@ -145,7 +145,7 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
             maxWidth: '100vw',
             height: isCollapsed ? 'auto' : id === 'inspector'
                 ? `min(${Math.min(displayRect.height, maxSheetHeightPx)}px, calc(100dvh - var(--ui-sheet-bottom) - var(--ui-status-inset)))`
-                : `${Math.min(displayRect.height, maxSheetHeightPx)}px`,
+                : `min(${Math.min(displayRect.height, maxSheetHeightPx)}px, calc(100dvh - var(--ui-sheet-bottom, 0px) - ${UI_WINDOW.SHEET_TOP_CLEAR_PX}px))`,
             maxHeight: `${UI_WINDOW.SHEET_MAX_VH}vh`,
             zIndex: state.zIndex,
             pointerEvents: 'auto',

@@ -2,7 +2,8 @@
 // ║  useViewInsets — 窄螢幕底部 UI 遮擋量測（契約 R3）         ║
 // ║  職責：唯一量測底部面板（ToolWindow）與播放列（PlaybackHUD）║
 // ║        蓋住畫布容器高度的模組；值變更時透過 UI_COMMAND     ║
-// ║        送出 SET_VIEW_INSETS。                              ║
+// ║        送出 SET_VIEW_INSETS。操作列自己佔的高度另外寫進    ║
+// ║        CSS 變數 --ui-bar-inset，底部面板靠它讓開。         ║
 // ║  [ARCH] 只在 GameCanvas 掛一次。寬螢幕（> SHEET_BREAKPOINT）║
 // ║  浮動視窗不算遮擋，直接送全 0 且不掛觀察器。                ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -17,6 +18,9 @@ export const VIEW_INSET_KIND = {
     BOTTOM_SHEET: 'bottom',
     BOTTOM_BAR: 'bottom-bar',
 } as const;
+
+/** 操作列蓋住畫布下緣的高度（CSS px）；index.css 的 --ui-sheet-bottom 讀它 */
+const BAR_INSET_VAR = '--ui-bar-inset';
 
 const VIEW_INSET_ATTR = 'data-view-inset';
 const VIEW_INSET_SELECTOR = `[${VIEW_INSET_ATTR}]`;
@@ -169,7 +173,10 @@ export function useViewInsets(containerRef: RefObject<HTMLElement | null>, engin
                 if (attr !== VIEW_INSET_KIND.BOTTOM_SHEET && attr !== VIEW_INSET_KIND.BOTTOM_BAR) continue;
                 samples.push({ kind: attr, rect: el.getBoundingClientRect() });
             }
-            emitIfChanged(computeViewInsets(host.getBoundingClientRect(), samples));
+            const hostRect = host.getBoundingClientRect();
+            emitIfChanged(computeViewInsets(hostRect, samples));
+            const bars = samples.filter((s) => s.kind === VIEW_INSET_KIND.BOTTOM_BAR);
+            document.documentElement.style.setProperty(BAR_INSET_VAR, `${computeViewInsets(hostRect, bars).bottom}px`);
         };
 
         const scheduleMeasure = () => {

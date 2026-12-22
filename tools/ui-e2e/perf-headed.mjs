@@ -5,7 +5,7 @@
  * Measures:
  *   - 5 idle terrain scenes (VOID, FOREST, ICE, MAGMA, DESERT)
  *   - manual_battle (units real battle, sustained combat)
- *   - showcase (Showcase cycling + matrix rain, transition frames isolated)
+ *   - showcase (Showcase cycling, transition frames isolated)
  *
  * Measures 3 interleaved rounds per scenario.
  * Collects both unthrottled throughput (--disable-frame-rate-limit --disable-gpu-vsync)

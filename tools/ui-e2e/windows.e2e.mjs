@@ -36,13 +36,10 @@ const CLOSE_TITLE = '\u95dc\u9589\u8996\u7a97';
 const SUITES = [
     { id: 'logs' },
     { id: 'db' },
-    { id: 'vfxmap' },
-    { id: 'monitor' },
     { id: 'directorSettings' },
     { id: 'zoneSettings' },
     { id: 'showcaseSettings' },
-    { id: 'audioSettings' },
-    { id: 'displaySettings' },
+    { id: 'settings' },
     {
         id: 'inspector',
         open: async (page) => {
@@ -95,7 +92,8 @@ const launchBrowser = async () => {
     throw new Error('No Edge/Chrome found. Install one or set E2E_BROWSER_PATH.');
 };
 
-const server = await createServer({ server: { port: 3199, strictPort: false, host: '127.0.0.1' }, logLevel: 'error' });
+// 相依快取放自己的 out/：工作樹共用同一個 node_modules，別棵樹的開發伺服器一啟動就會清掉預設位置的快取，跑到一半的頁面會自己重載回主畫面
+const server = await createServer({ cacheDir: join(OUT, '.vite'), server: { port: 3199, strictPort: false, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const baseUrl = `${server.resolvedUrls.local[0]}?quality=0&mute`;
 const browser = await launchBrowser();
@@ -298,18 +296,18 @@ const runSuite = async (suite) => {
 
 const runMultiWindow = async () => {
     console.log('\n── multi-window');
-    const { ctx, page } = await newPage({ id: 'vfxmap', seed: { x: 100, y: 80, w: 720, h: 520 } });
+    const { ctx, page } = await newPage({ id: 'directorSettings', seed: { x: 100, y: 80, w: 720, h: 520 } });
     await enterManualMode(page);
     await openViaMenu(page, 'logs');
     await openViaMenu(page, 'db');
 
-    const [logs, db, vfx] = await Promise.all(['logs', 'db', 'vfxmap'].map((id) => rectOf(page, id)));
-    ok('three windows open at the same time', !!logs && !!db && !!vfx);
-    if (!logs || !db || !vfx) { await ctx.close(); return; }
+    const [logs, db, director] = await Promise.all(['logs', 'db', 'directorSettings'].map((id) => rectOf(page, id)));
+    ok('three windows open at the same time', !!logs && !!db && !!director);
+    if (!logs || !db || !director) { await ctx.close(); return; }
     await page.screenshot({ path: join(OUT, 'multi_1_three_windows.png') });
 
     // Press on the title bar of the window that is currently underneath -> it must come to front.
-    const lowest = [['logs', logs], ['db', db], ['vfxmap', vfx]].sort((a, b) => a[1].z - b[1].z)[0];
+    const lowest = [['logs', logs], ['db', db], ['directorSettings', director]].sort((a, b) => a[1].z - b[1].z)[0];
     // Find a point on the lowest window's title bar that no other window covers.
     const pt = await page.evaluate((wid) => {
         const e = document.querySelector(`[data-window-id=${wid}]`);
@@ -327,9 +325,9 @@ const runMultiWindow = async () => {
     await page.mouse.move(pt.x, pt.y);
     await page.mouse.down();
     await page.mouse.up();
-    const after = await Promise.all(['logs', 'db', 'vfxmap'].map((id) => rectOf(page, id)));
+    const after = await Promise.all(['logs', 'db', 'directorSettings'].map((id) => rectOf(page, id)));
     const maxZ = Math.max(...after.map((r) => r.z));
-    const lowestAfter = after[['logs', 'db', 'vfxmap'].indexOf(lowest[0])];
+    const lowestAfter = after[['logs', 'db', 'directorSettings'].indexOf(lowest[0])];
     ok(`pressing the title bar raises the window (${lowest[0]})`, lowestAfter.z === maxZ);
 
     // Click-through: a point far from every window must hit the game canvas.
@@ -343,21 +341,22 @@ const runToolMenuSuite = async () => {
     const { ctx, page } = await newPage({ id: 'toolmenu' });
     await enterManualMode(page);
 
-    // 1. Open menu and check all 7 window items + reset layout + spec item exist
+    // 1. Open menu and check the window items and actions exist
     await page.locator('[data-testid="system-menu-button"]').click();
     await page.waitForTimeout(300);
 
-    const manualWindowIds = ['logs', 'db', 'vfxmap', 'monitor', 'directorSettings', 'zoneSettings', 'inspector'];
+    const manualWindowIds = ['logs', 'db', 'directorSettings', 'zoneSettings', 'inspector'];
     for (const wid of manualWindowIds) {
         const item = page.locator(`[data-testid="menu-item-${wid}"]`);
         ok(`menu item exists: ${wid}`, await item.isVisible());
     }
     const scItemInManual = page.locator('[data-testid="menu-item-showcaseSettings"]');
     ok('manual mode: menu-item-showcaseSettings does not exist', (await scItemInManual.count()) === 0 || !(await scItemInManual.isVisible()));
-    ok('menu item exists: audioSettings', await page.locator('[data-testid="menu-item-audioSettings"]').isVisible());
+    ok('menu item exists: settings', await page.locator('[data-testid="menu-item-settings"]').isVisible());
     ok('menu item exists: reset-layout', await page.locator('[data-testid="menu-item-reset-layout"]').isVisible());
-    ok('menu item exists: spec', await page.locator('[data-testid="menu-item-spec"]').isVisible());
-    const menuRows = await page.evaluate(() => ['menu-item-reset-layout', 'menu-item-spec'].map((id) => {
+    const menuIds = await page.locator('[data-testid^="menu-item-"]').evaluateAll((els) => els.map((e) => e.dataset.testid));
+    ok('menu has no removed or hidden entries', !menuIds.some((id) => /^menu-item-(vfxmap|monitor|audioSettings|displaySettings|spec)$/.test(id)), menuIds.join(' '));
+    const menuRows = await page.evaluate(() => ['menu-item-reset-layout', 'menu-item-load-replay'].map((id) => {
         const el = document.querySelector(`[data-testid="${id}"]`);
         const rowLeft = el.getBoundingClientRect().left;
         const iconLeft = el.firstElementChild.getBoundingClientRect().left;
@@ -444,7 +443,7 @@ const runToolMenuSuite = async () => {
 
     await ctx.close();
 
-    // 5. Verify showcase mode SystemMenu: only showcaseSettings, reset-layout, spec exist
+    // 5. Verify showcase mode SystemMenu: showcaseSettings and settings, no manual-only windows
     const { ctx: scCtx, page: scPage } = await newPage({ id: 'toolmenu_showcase' });
     await scPage.goto(baseUrl, { waitUntil: 'networkidle' });
     await scPage.waitForTimeout(500);
@@ -454,8 +453,7 @@ const runToolMenuSuite = async () => {
 
     const scItemInShowcase = scPage.locator('[data-testid="menu-item-showcaseSettings"]');
     ok('showcase mode: menu-item-showcaseSettings exists', await scItemInShowcase.isVisible());
-    const audioItemInShowcase = scPage.locator('[data-testid="menu-item-audioSettings"]');
-    ok('showcase mode: menu-item-audioSettings exists', await audioItemInShowcase.isVisible());
+    ok('showcase mode: menu-item-settings exists', await scPage.locator('[data-testid="menu-item-settings"]').isVisible());
 
     for (const wid of manualWindowIds) {
         const item = scPage.locator(`[data-testid="menu-item-${wid}"]`);
@@ -554,6 +552,34 @@ const runShowcaseAndPinSuite = async () => {
     await openShowcaseSettings();
     const scRect = await rectOf(page, 'showcaseSettings');
     ok('showcase mode: showcaseSettings window visible and interactive', scRect !== null);
+    // 每個開關顯示的就是引擎現在的值，切了只動它自己
+    const showcaseState = () => page.evaluate(() => {
+        const e = window.__TACTICAL_ENGINE__;
+        return {
+            director: e.director.enabled,
+            speed: e.state.time.targetTimeScale,
+            directorUi: document.querySelector('[data-testid="showcase-toggle-director"]').checked,
+            speedUi: Number(document.querySelector('[data-testid="showcase-slider-timescale"]').value),
+            layout: document.querySelector('[data-testid="showcase-card"]').dataset.layout,
+        };
+    });
+    const sc0 = await showcaseState();
+    ok('showcase settings: shows the real state on open', sc0.director === true && sc0.directorUi === true && near(sc0.speedUi, sc0.speed, 0.01), JSON.stringify(sc0));
+    await page.locator('[data-testid="showcase-toggle-director"]').click();
+    const sc1 = await showcaseState();
+    ok('showcase settings: the camera switch turns only the auto camera off', !sc1.director && !sc1.directorUi && sc1.layout === sc0.layout, JSON.stringify(sc1));
+    await page.locator('[data-testid="showcase-toggle-director"]').click();
+    const sc2 = await showcaseState();
+    ok('showcase settings: switching back restores the auto camera', sc2.director && sc2.directorUi, JSON.stringify(sc2));
+    await page.locator('[data-testid="showcase-slider-timescale"]').fill('2');
+    const sc3 = await showcaseState();
+    ok('showcase settings: the speed slider sets the simulation speed', near(sc3.speed, 2, 0.01) && near(sc3.speedUi, 2, 0.01), JSON.stringify(sc3));
+    for (const layout of ['CENTER', 'BOTTOM_LEFT', 'BOTTOM_RIGHT', 'BOTTOM_CENTER']) {
+        await page.locator(`[data-testid="showcase-layout-${layout.toLowerCase()}"]`).click();
+        const now = await showcaseState();
+        const on = await page.locator('[data-testid^="showcase-layout-"][data-state="on"]').getAttribute('data-testid');
+        ok(`showcase settings: title position ${layout}`, now.layout === layout && on === `showcase-layout-${layout.toLowerCase()}`, `${now.layout} ${on}`);
+    }
 
     // Only open windows listen to resize: opening adds listeners, closing removes them
     const resizeOpen = await page.evaluate(() => window.__liveResizeListeners());
@@ -570,6 +596,19 @@ const runShowcaseAndPinSuite = async () => {
     // Assert showcaseSettings was closed when entering manual mode
     const scInManual = await rectOf(page, 'showcaseSettings');
     ok('manual mode: showcaseSettings closed after entering manual mode', scInManual === null);
+
+    // START SIMULATION 發好一組陣容、不開戰；開打前按重新開始不會弄丟它；清空一鍵
+    const board = () => page.evaluate(() => { const e = window.__TACTICAL_ENGINE__; return { blue: e.agents.filter((a) => a.team === 0).length, red: e.agents.filter((a) => a.team === 1).length, running: e.isRunning, started: e.battleStarted }; });
+    const dealt = await board();
+    ok('manual mode: a line-up is dealt and the battle has not started', dealt.blue > 0 && dealt.red > 0 && !dealt.running && !dealt.started, JSON.stringify(dealt));
+    await page.locator('button[title="重新開始"]').click();
+    const kept = await board();
+    ok('manual mode: restart before the battle keeps the dealt line-up', kept.blue === dealt.blue && kept.red === dealt.red, JSON.stringify(kept));
+    await page.locator('[data-testid="toolbar-clear"]').click();
+    const cleared = await board();
+    ok('manual mode: one click clears the board', cleared.blue + cleared.red === 0 && !cleared.running, JSON.stringify(cleared));
+    await page.locator('[data-testid="playback-play-btn"]').click();
+    ok('manual mode: play on an empty board does not start a battle', !(await board()).running);
 
     // Assert standard windows are now restored and visible
     const logsInManual = await rectOf(page, 'logs');
@@ -930,8 +969,6 @@ const TARGET_ELEMENTS_MANUAL = [
     { id: 'window_logs_close_btn', selector: '[data-window-id="logs"] button[title="\u95dc\u9589\u8996\u7a97"]' },
     { id: 'window_logs_collapse_btn', selector: '[data-window-id="logs"] button[title="\u6536\u5408\u8996\u7a97"]' },
     { id: 'window_db', selector: '[data-window-id="db"]' },
-    { id: 'window_vfxmap', selector: '[data-window-id="vfxmap"]' },
-    { id: 'window_monitor', selector: '[data-window-id="monitor"]' },
     { id: 'window_director_settings', selector: '[data-window-id="directorSettings"]' },
     { id: 'window_zone_settings', selector: '[data-window-id="zoneSettings"]' },
     { id: 'slider_zone_radius', selector: '[data-testid="setting-slider-initialRadius"]' },
@@ -952,8 +989,6 @@ const TARGET_ELEMENTS_SHOWCASE = [
     { id: 'showcase_card', selector: '[data-testid="showcase-card"]' },
     { id: 'showcase_enter_btn', selector: '[data-testid="showcase-enter-btn"]' },
     { id: 'window_showcase_settings', selector: '[data-window-id="showcaseSettings"]' },
-    { id: 'showcase_settings_tab_system', selector: '[data-testid="showcase-tab-system"]' },
-    { id: 'showcase_settings_tab_matrix', selector: '[data-testid="showcase-tab-visual"]' },
     { id: 'showcase_settings_slider_timescale', selector: '[data-testid="showcase-slider-timescale"]' },
 ];
 
@@ -1022,8 +1057,6 @@ const runStyleSnapshotSuite = async () => {
     // 2. Open needed windows via menu
     await openViaMenu(page, 'logs');
     await openViaMenu(page, 'db');
-    await openViaMenu(page, 'vfxmap');
-    await openViaMenu(page, 'monitor');
     await openViaMenu(page, 'directorSettings');
     await openViaMenu(page, 'zoneSettings');
 
@@ -1429,6 +1462,8 @@ const runEditorSuite = async () => {
     });
 
     await enterManualMode(page);
+    // 從空戰場開始：發好的陣容會讓「點空格」「拖單位」點到旁邊那隻的身體
+    await page.locator('[data-testid="toolbar-clear"]').click();
     await page.waitForTimeout(400);
 
     // Scan canvas using engine.renderer.getHexAtScreenPoint
@@ -1522,12 +1557,18 @@ const runEditorSuite = async () => {
     ok('DELETE: removed obstacle from hex', hasObsAfterDel === false);
 
     // ④ SELECT: drag unit to valid and invalid hex
+    const dragFrom = await getEmptyHexWithCoord();
+    await page.locator('button[title="部署藍軍 (帝國)"]').click();
+    await page.waitForTimeout(200);
+    await page.mouse.click(dragFrom.screenX, dragFrom.screenY);
+    await page.waitForTimeout(300);
     await page.locator('button[title="選取 / 移動"]').click();
     await page.waitForTimeout(200);
     const agentToDrag = await page.evaluate(() => {
         const a = window.__TACTICAL_ENGINE__.agents.find(u => u.hp > 0);
         return a ? { id: a.id, q: a.q, r: a.r } : null;
     });
+    ok('SELECT drag: a unit is on the board to drag (probe check)', agentToDrag !== null, JSON.stringify(agentToDrag));
     if (agentToDrag) {
         const fromCoord = await getHexScreenCoord(agentToDrag.q, agentToDrag.r);
         const targetEmpty = await getEmptyHexWithCoord();
@@ -1677,64 +1718,72 @@ const runEditorSuite = async () => {
 };
 
 /**
- * 畫面選項視窗（ADR 0049）。列數跟正本表一致；被另一項蓋過的停用、其餘可切；不用重載的切了就生效。解析與保存的規則在 tests/DisplayOptions.test.ts。
+ * SETTINGS 的 DISPLAY 分頁（ADR 0049）。有作用的選項各一列（被另一項蓋過的不列）；不用重載的切了就生效。解析與保存的規則在 tests/DisplayOptions.test.ts。
  */
 const runDisplaySettingsSuite = async () => {
-    console.log('\n── DisplaySettings (ADR 0049)');
-    const { ctx, page } = await newPage({ id: 'displaySettings' });
+    console.log('\n── SETTINGS: DISPLAY tab (ADR 0049)');
+    const { ctx, page } = await newPage({ id: 'settings' });
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.waitForTimeout(500);
-    await openViaMenu(page, 'displaySettings');
-    ok('displaySettings: opens in showcase mode', (await rectOf(page, 'displaySettings')) !== null);
+    await openViaMenu(page, 'settings');
+    await page.locator('[data-testid="settings-tab-display"]').click();
+    ok('display settings: open in showcase mode', await page.locator('[data-testid="display-settings-window"]').isVisible());
 
-    const rows = await page.locator('[data-testid^="display-row-"]').count();
-    const optionCount = await page.evaluate(async () => (await import('/constants/displayOptions.ts')).DISPLAY_OPTION_KEYS.length);
-    ok(`displaySettings: one row per option (${optionCount})`, rows === optionCount, `rows=${rows}`);
+    const rowKeys = () => page.locator('[data-testid^="display-row-"]').evaluateAll((els) => els.map((e) => e.dataset.testid.slice('display-row-'.length)));
+    const effective = () => page.evaluate(async () => {
+        const { DISPLAY_OPTION_KEYS, overridingOption } = await import('/constants/displayOptions.ts');
+        const values = (await import('/engine/settings/DisplayOptions.ts')).getDisplayOptions();
+        return DISPLAY_OPTION_KEYS.filter((k) => overridingOption(k, values) === null);
+    });
+    const [rows, expected] = [await rowKeys(), await effective()];
+    ok('display settings: one row per option that has an effect', rows.join() === expected.join(), rows.join());
+    ok('display settings: FX COLOR is not listed while HUE CURVE is on', !rows.includes('fxTone') && rows.includes('hueCurve'), rows.join());
 
     const camToggle = page.locator('[data-testid="display-toggle-camClose"]');
-    ok('displaySettings: a row can be switched', await camToggle.isEnabled() && await camToggle.isChecked());
-    ok('displaySettings: FX COLOR is disabled while HUE CURVE is on', await page.locator('[data-testid="display-toggle-fxTone"]').isDisabled());
+    ok('display settings: a row can be switched', await camToggle.isEnabled() && await camToggle.isChecked());
     await camToggle.uncheck();
-    ok('displaySettings: switching CLOSE CAM applies at once', await page.evaluate(async () => (await import('/engine/settings/DisplayOptions.ts')).getDisplayOptions().camClose) === false && !(await camToggle.isChecked()));
+    ok('display settings: switching CLOSE CAM applies at once', await page.evaluate(async () => (await import('/engine/settings/DisplayOptions.ts')).getDisplayOptions().camClose) === false && !(await camToggle.isChecked()));
+    await page.locator('[data-testid="display-toggle-hueCurve"]').uncheck();
+    ok('display settings: FX COLOR appears once HUE CURVE is off', (await rowKeys()).includes('fxTone'));
 
-    await page.locator(`[data-window-id=displaySettings] button[title="${CLOSE_TITLE}"]`).click();
+    await page.locator(`[data-window-id=settings] button[title="${CLOSE_TITLE}"]`).click();
     await page.waitForTimeout(300);
-    ok('displaySettings: closes', (await rectOf(page, 'displaySettings')) === null);
+    ok('settings: closes', (await rectOf(page, 'settings')) === null);
     await ctx.close();
 };
 
 const runAudioSettingsSuite = async () => {
-    console.log('\n── AudioSettings (S0c E2E)');
-    const { ctx, page } = await newPage({ id: 'audioSettings' });
+    console.log('\n── SETTINGS: AUDIO tab (S0c E2E)');
+    const { ctx, page } = await newPage({ id: 'settings' });
 
     // 1. Showcase mode: open via menu and verify
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.waitForTimeout(500);
 
-    await openViaMenu(page, 'audioSettings');
-    const audioWinShowcase = await rectOf(page, 'audioSettings');
-    ok('audioSettings: opens in showcase mode', audioWinShowcase !== null);
+    await openViaMenu(page, 'settings');
+    const audioWinShowcase = await rectOf(page, 'settings');
+    ok('audio settings: open in showcase mode', audioWinShowcase !== null);
 
     // Verify ?mute indicator
     const mutedIndicator = page.locator('[data-testid="url-muted-indicator"]');
-    ok('audioSettings: ?mute shows URL muted indicator', await mutedIndicator.isVisible());
+    ok('audio settings: ?mute shows URL muted indicator', await mutedIndicator.isVisible());
 
     // Verify audio system is not created in engine under ?mute
     const engineAudio = await page.evaluate(() => window.__TACTICAL_ENGINE__?.audio);
-    ok('audioSettings: ?mute does not instantiate audio in engine', engineAudio === undefined);
+    ok('audio settings: ?mute does not instantiate audio in engine', engineAudio === undefined);
 
     // Close in showcase mode
-    await page.locator(`[data-window-id=audioSettings] button[title="${CLOSE_TITLE}"]`).click();
+    await page.locator(`[data-window-id=settings] button[title="${CLOSE_TITLE}"]`).click();
     await page.waitForTimeout(300);
-    ok('audioSettings: closes in showcase mode', (await rectOf(page, 'audioSettings')) === null);
+    ok('audio settings: close in showcase mode', (await rectOf(page, 'settings')) === null);
 
     // 2. Manual mode: enter manual mode, open via menu and verify
     await page.getByText(START_TEXT).click();
     await page.waitForTimeout(800);
 
-    await openViaMenu(page, 'audioSettings');
-    const audioWinManual = await rectOf(page, 'audioSettings');
-    ok('audioSettings: opens in manual mode', audioWinManual !== null);
+    await openViaMenu(page, 'settings');
+    const audioWinManual = await rectOf(page, 'settings');
+    ok('audio settings: open in manual mode', audioWinManual !== null);
 
     // 3. Slider change updates localStorage
     const masterSlider = page.locator('[data-testid="slider-master"]');
@@ -1747,7 +1796,7 @@ const runAudioSettingsSuite = async () => {
         const raw = localStorage.getItem(k);
         return raw ? JSON.parse(raw) : null;
     }, 'tactical_audio_settings');
-    ok('audioSettings: slider updates localStorage', !!savedAudio && Math.abs(savedAudio.master - 0.45) < 0.05, JSON.stringify(savedAudio));
+    ok('audio settings: slider updates localStorage', !!savedAudio && Math.abs(savedAudio.master - 0.45) < 0.05, JSON.stringify(savedAudio));
 
     // 4. Mute toggle updates localStorage
     const muteToggle = page.locator('[data-testid="btn-mute-toggle"]');
@@ -1758,12 +1807,12 @@ const runAudioSettingsSuite = async () => {
         const raw = localStorage.getItem(k);
         return raw ? JSON.parse(raw) : null;
     }, 'tactical_audio_settings');
-    ok('audioSettings: mute toggle updates localStorage', !!savedAfterMute && savedAfterMute.muted === true, JSON.stringify(savedAfterMute));
+    ok('audio settings: mute toggle updates localStorage', !!savedAfterMute && savedAfterMute.muted === true, JSON.stringify(savedAfterMute));
 
     // Close in manual mode
-    await page.locator(`[data-window-id=audioSettings] button[title="${CLOSE_TITLE}"]`).click();
+    await page.locator(`[data-window-id=settings] button[title="${CLOSE_TITLE}"]`).click();
     await page.waitForTimeout(300);
-    ok('audioSettings: closes in manual mode', (await rectOf(page, 'audioSettings')) === null);
+    ok('audio settings: close in manual mode', (await rectOf(page, 'settings')) === null);
 
     await ctx.close();
 };
@@ -2429,6 +2478,36 @@ const runPlayTouchChecks = async (page, tag) => {
     await settle();
 };
 
+/** PLAY 中開 SETTINGS：關閉鈕按得到、技能列每顆鈕都露出來；要重載的畫面選項鎖住（重載會丟掉這一場），其餘照樣能切 */
+const runPlaySettingsCheck = async (page, tag, touch) => {
+    const press = (sel) => (touch ? page.tap(sel) : page.click(sel));
+    await press('[data-testid="system-menu-button"]');
+    const windows = await page.locator('[data-testid^="menu-item-"]').evaluateAll((els) => els.map((e) => e.dataset.testid));
+    ok(`PLAY ${tag}: the menu offers SETTINGS and no tool windows`, windows.includes('menu-item-settings') && !windows.includes('menu-item-logs'), windows.join(' '));
+    await press('[data-testid="menu-item-settings"]');
+    await page.waitForSelector('[data-testid="audio-settings-window"]');
+    await page.waitForTimeout(400);
+    const covered = await page.evaluate(() => {
+        const reach = (el) => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && el.contains(hit); };
+        const bad = [...document.querySelectorAll('[data-testid="play-hud"] button, [data-window-id="settings"] [data-window-btn], [data-testid="system-menu-button"]')].filter((el) => !reach(el));
+        const win = document.querySelector('[data-window-id="settings"]').getBoundingClientRect();
+        const hud = document.querySelector('[data-testid="play-hud"]').getBoundingClientRect();
+        const body = document.querySelector('[data-window-id="settings"] [role="tabpanel"][data-state="active"]').getBoundingClientRect();
+        return { bad: bad.map((el) => el.getAttribute('aria-label')), overlap: Math.round(win.bottom - hud.top), top: Math.round(win.top), body: Math.round(body.height) };
+    });
+    ok(`PLAY ${tag}: SETTINGS leaves the skill bar, its own buttons and the menu reachable`, covered.bad.length === 0 && covered.overlap <= 0 && covered.top >= 0, JSON.stringify(covered));
+    await press('[data-testid="settings-tab-display"]');
+    const locked = await page.evaluate(async () => {
+        const { DISPLAY_OPTIONS } = await import('/constants/displayOptions.ts');
+        return [...document.querySelectorAll('[data-testid^="display-toggle-"]')].filter((el) => el.disabled !== DISPLAY_OPTIONS[el.dataset.testid.slice('display-toggle-'.length)].reload).map((el) => el.dataset.testid);
+    });
+    ok(`PLAY ${tag}: only the display options that reload the page are locked`, locked.length === 0, locked.join(' '));
+    await press('[data-window-id="settings"] [data-window-btn="close"]');
+    await page.waitForTimeout(200);
+    const after = await page.evaluate(() => ({ open: !!document.querySelector('[data-window-id="settings"]'), isPlay: window.__TACTICAL_ENGINE__.matchFlow.isPlay }));
+    ok(`PLAY ${tag}: SETTINGS closes and the match goes on`, !after.open && after.isPlay, JSON.stringify(after));
+};
+
 const runPlaySuite = async () => {
     // E2E_PLAY_VIEWS=iphone-landscape,desktop：只跑指定的版面（除錯用）
     const only = process.env.E2E_PLAY_VIEWS ? process.env.E2E_PLAY_VIEWS.split(',') : null;
@@ -2541,6 +2620,7 @@ const runPlaySuite = async () => {
         const resumed = await page.evaluate(() => window.__TACTICAL_ENGINE__.isRunning);
         ok(`PLAY ${tag}: pause (space / button) pauses and resumes`, paused && resumed, JSON.stringify({ paused, resumed }));
         if (!touch) await runPlayMouseChecks(page, tag);
+        await runPlaySettingsCheck(page, tag, touch);
         await stopKeepingHeroAlive(page);
 
         await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: 5 }));
@@ -2640,7 +2720,7 @@ const runEditTouchSuite = async () => {
         }
         return null;
     };
-    // 手動模式一開始沒有單位：先在最後一個空格放一個
+    // 發好的陣容可能都不在掃描範圍裡：那就先在最後一個空格放一個
     const firstScan = await scanCells();
     if (firstScan.empty.length > 0 && !firstScan.unit) {
         await page.evaluate(({ q, r }) => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'PLACE_AGENT', team: 0, q, r, hp: 1000 }), firstScan.empty[firstScan.empty.length - 1]);

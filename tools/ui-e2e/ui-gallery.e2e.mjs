@@ -27,7 +27,7 @@ const launch = async () => {
     throw new Error('No Edge/Chrome found.');
 };
 
-const server = await createServer({ server: { port: 3193, strictPort: false, host: '127.0.0.1' }, logLevel: 'error' });
+const server = await createServer({ cacheDir: join(OUT, '.vite'), server: { port: 3193, strictPort: false, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const browser = await launch();
 const errors = [];
@@ -38,7 +38,7 @@ const openGallery = async (contextOptions) => {
     page.setDefaultTimeout(8000);
     page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
     page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text().slice(0, 200)); });
-    await page.goto(`${server.resolvedUrls.local[0]}?mute&ui-gallery`, { waitUntil: 'networkidle' });
+    await page.goto(`${server.resolvedUrls.local[0]}?mute&ui-gallery`, { waitUntil: 'networkidle', timeout: 120000 }); // 冷快取要先轉譯
     await page.waitForSelector('[data-testid="gallery-root"]');
     return { ctx, page };
 };

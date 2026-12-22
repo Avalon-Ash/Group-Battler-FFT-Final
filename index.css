@@ -325,31 +325,10 @@
 }
 
 /* 展示模式大標題：不放玻璃板，直接浮在戰場上。暗場沒有邊界，看起來不是一塊板子 */
-.hero-rain {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.hero-rain-background, .hero-rain-canvas, .hero-rain-texture {
-  position: absolute;
-  inset: 0;
-}
-.hero-rain-background {
-  transition: opacity 300ms;
-}
-.hero-rain-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  mix-blend-mode: screen;
-}
-.hero-rain-texture {
-  background: repeating-linear-gradient(0deg, transparent 0 3px, rgb(255 255 255 / .015) 3px 4px);
-}
 .hero-shade {
   position: absolute;
   inset: 0;
+  pointer-events: none;
   background: linear-gradient(180deg,transparent 25%,rgba(3,10,19,.12) 45%,rgba(3,10,19,.78) 100%)
 }
 .hero-card {
@@ -603,7 +582,7 @@
   }
 }
 @media(prefers-reduced-motion: reduce) {
-  .hero-block,.hero-cta,.hero-rain-background {
+  .hero-block,.hero-cta {
     animation: none!important;
     transition: none!important
   }
@@ -737,6 +716,10 @@
     width: 48px;
     height: 48px
   }
+  /* 這個尺寸標題卡只有一種排法：版位選項沒有作用，不顯示（ShowcaseSettings） */
+  .showcase-title-position {
+    display: none
+  }
 }
 
 /* 技能圖示「白線色底」（components/inspector/parts/SkillIcon.tsx、data/ui/skillGlyphs.ts）：底＝技能色壓暗到 55%、外框＝技能色、白色線條（lucide 原始線寬 2，小尺寸加粗到 2.25）。
@@ -809,6 +792,10 @@
   }
   [data-hud='on'] {
     --ui-sheet-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  /* PLAY 的技能列：高度由 useViewInsets 量（展示模式沒有操作列，值是 0） */
+  [data-hud='off'] {
+    --ui-sheet-bottom: var(--ui-bar-inset, 0px);
   }
 }
 

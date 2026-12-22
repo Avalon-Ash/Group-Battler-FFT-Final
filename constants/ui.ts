@@ -25,6 +25,8 @@ export const UI_WINDOW = {
     MOBILE_BREAKPOINT: 900,
     SHEET_BREAKPOINT: 900,
     SHEET_MAX_VH: 72,
+    /** 底部面板的上緣至少離畫面頂端這麼遠（px）：讓開右上角的選單鈕（top-3 的 12 px＋44 px＋間隔），關閉鈕才按得到 */
+    SHEET_TOP_CLEAR_PX: 64,
     /** Corner handle edge length = edge thickness * this factor. */
     HANDLE_CORNER_FACTOR: 2,
     /** Resize handles sit above window content (z-order inside the window's own stacking context). */
@@ -83,8 +85,6 @@ export const UI_SETTINGS = {
     SHAKE_OFF_FOCUS: { min: 0, max: 1, step: 0.05 },
     SHAKE_MAX: { min: 0.1, max: 1, step: 0.05 },
     TIME_SCALE: { min: 0.1, max: 5.0, default: 1.0, step: 0.1 },
-    MATRIX_SPEED: { min: 0.1, max: 5.0, step: 0.1 },
-    MATRIX_GAP: { min: 0, max: 1.0, step: 0.05 },
     MAP_WIDTH: { min: 6, max: 24, default: 12, step: 1 },
     MAP_HEIGHT: { min: 6, max: 24, default: 8, step: 1 },
 } as const;
@@ -166,33 +166,6 @@ export const GAME_APP_PARAM = {
     WARNING_MS: 2500,
 } as const;
 
-/** 矩陣雨的預設顏色（展示設定裡使用者可改，改過的存在 localStorage） */
-export const MATRIX_RAIN_COLORS = {
-    TEXT: '#06b6d4',
-    HEAD: '#ffffff',
-    BACKGROUND: '#020617',
-} as const;
-
-/** 具名參數：保持原值與運算次序。 */
-export const MATRIX_RAIN_PARAM = {
-    /** 離畫面邊界的清除餘量（px） */
-    END_MARGIN_PX: 100,
-    /** 生成點離邊界字高數（字高） */
-    SPAWN_MARGIN_FONTS: 5,
-    /** 允許生成時每幀生成機率（比例） */
-    SPAWN_PROBABILITY: 0.1,
-    /** 深度不透明度下限（比例） */
-    MIN_DEPTH_ALPHA: 0.2,
-    /** 深度不透明度偏移（比例） */
-    DEPTH_ALPHA_OFFSET: 0.2,
-    /** 頭字啟用光暈深度門檻（比值） */
-    GLOW_DEPTH: 0.8,
-    /** 頭字光暈模糊基準（px） */
-    GLOW_BLUR_PX: 5,
-    /** 幀節流容差（毫秒） */
-    FRAME_SLACK_MS: 4,
-} as const;
-
 /** 具名參數：保持原值與運算次序。 */
 export const BT_VIEW_PARAM = {
     /** 檢視器顯示最近幾筆模式轉換。 */
@@ -203,20 +176,6 @@ export const BT_VIEW_PARAM = {
     FADE_MID_MS: 200,
     /** 結果轉成弱化色的時間（毫秒） */
     FADE_OLD_MS: 500,
-} as const;
-
-/** 具名參數：保持原值與運算次序。 */
-export const DIRECTOR_HUD_PARAM = {
-    /** 裝飾音量條數（條） */
-    BARS: 20,
-    /** 裝飾音量條最低高度（百分比） */
-    BAR_MIN_PERCENT: 20,
-    /** 裝飾音量條高度序列步幅（百分點） */
-    BAR_HEIGHT_STEP: 17,
-    /** 裝飾音量條高度序列範圍（百分點） */
-    BAR_HEIGHT_RANGE: 80,
-    /** 裝飾音量條動畫延遲步幅（秒） */
-    BAR_DELAY_S: 0.1,
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */
@@ -239,8 +198,6 @@ export const INSPECTOR_PARAM = {
     SCROLL_FRICTION: 0.95,
     /** 日誌自動滾動距離門檻（px） */
     LOG_AUTO_SCROLL_PX: 200,
-    /** 特效地圖邊界留白（px） */
-    VFX_MAP_PAD: 6,
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */
@@ -249,8 +206,6 @@ export const UI_PANEL_PARAM = {
     PLAYBACK_HUD_MARGIN: 30,
     /** 可拖曳面板預設邊距（px） */
     DRAGGABLE_MARGIN: 20,
-    /** 展示背景最低不透明度（比例） */
-    SHOWCASE_BG_MIN_OPACITY: 0.1,
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */
