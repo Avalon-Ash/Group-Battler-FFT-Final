@@ -7,12 +7,13 @@
  *
  * 決定性全部從外面釘（seededHarnessInit：亂數有種子、時鐘是假的、畫面只在 __stepFrames 時前進）：
  *   - 時鐘停著等下載、解碼與真實計時器做完，再一次走固定的格數；載入快慢與先後不會變成畫面差異。
+ *   - three.js 給每個物件抽的 uuid 不佔有種子的那一串：重構多建或少建物件，粒子與震動才不會跟著移位。
  *   - 出貨的畫面選項全開（雲、落瀑、落葉、草、網點、移軸都在畫面裡），只釘 quality=0。
  * 雜訊、門檻與靈敏度的數字：docs/plans/render-arch/MEASUREMENT.md §11。
  *
  * 只能和錄製時同一張顯示卡比（meta.json）。不過時新、舊、差異圖在 out/r3d-fidelity/。
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -88,6 +89,9 @@ async function shoot(browser, url, scene) {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
+    // 圖或模型抓不到、解不開都會記在這裡（vite 沒有 favicon，每次都 404）
+    const logged = [];
+    page.on('console', (m) => { if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico')) logged.push(`${m.text().split('\n')[0]} ${m.location().url}`); });
     let open = 0, changedAt = Date.now();
     page.on('request', () => { open++; changedAt = Date.now(); });
     for (const end of ['requestfinished', 'requestfailed']) page.on(end, () => { open--; changedAt = Date.now(); });
@@ -120,6 +124,15 @@ async function shoot(browser, url, scene) {
         const { file } = await fetchPublicReplay(scene.replay);
         window.__resetSeed(SEED);
         seedSetupStream(SEED);
+        // three.js 每建一個物件、材質、幾何或貼圖就用 Math.random 抽 4 個數當 uuid：改用真亂數，和畫面用的那一串分開
+        // shortcut: 靠呼叫堆疊裡的函式名認，three.js 改名時下面的 __uuidDraws 檢查會報錯，到時改這個名字
+        const seeded = Math.random;
+        window.__uuidDraws = 0;
+        Math.random = () => {
+            if (!new Error().stack.includes('generateUUID')) return seeded();
+            window.__uuidDraws++;
+            return crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+        };
         e.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
         if (scene.hero === undefined) {
             e.commands.attachReplay(null);
@@ -140,6 +153,7 @@ async function shoot(browser, url, scene) {
 
     const { png, state } = await page.evaluate(async ({ scene, CHUNK_FRAMES, SETTLE_DRAWS, SETTLE_GAP_MS }) => {
         const e = window.__TACTICAL_ENGINE__;
+        if (!window.__uuidDraws) throw new Error('no uuid draw seen: three.js renamed generateUUID, its draws are back in the seeded stream');
         const { filmsSettled } = await import('/engine/renderers/vfxparts/FilmSheets.ts');
         const holdCamera = () => { const c = e.renderer.camera, { x, y, zoom } = scene.camera; c.x = c.targetX = x; c.y = c.targetY = y; c.zoom = c.targetZoom = zoom; };
         for (let left = scene.frames; left > 0; left -= CHUNK_FRAMES) {
@@ -166,7 +180,7 @@ async function shoot(browser, url, scene) {
     }, { scene, CHUNK_FRAMES, SETTLE_DRAWS, SETTLE_GAP_MS });
     const shots = { gl: await raw(Buffer.from(png.split(',')[1], 'base64')), page: await raw(await page.screenshot()) };
     if (errors.length) throw new Error(`${scene.name}: page errors ${errors.slice(0, 3).join(' | ')}`);
-    return { shots, state, page, close: () => context.close() };
+    return { shots, state, logged, page, close: () => context.close() };
 }
 
 /**
@@ -202,9 +216,11 @@ async function checkContent(page, scene, shots) {
             // 即時奧義沒有單獨的開關，看數量
             if (r3d.info().liveUlts.active < 1) throw new Error('no live ultimate is playing');
             out.silhouettes = changed(() => r3d.setXrayVisible(false));
-            out.heroOutline = changed(() => { e.agents.find((a) => a.controller === 'PLAYER').controller = 'AI'; });
             out.hazards = changed(() => { e.state.spatialHazards.length = 0; });
-            out.effectsAndStatuses = changed(() => r3d.setBridgeVisible(false));
+            out.statuses = changed(() => { for (const a of e.agents) for (const slot of Object.values(a.effects)) slot.remaining = 0; });
+            out.effects = changed(() => r3d.setBridgeVisible(false));
+            // 排在橋關掉之後：主角腳下那格的光也看 controller，它畫在橋上
+            out.heroOutline = changed(() => { e.agents.find((a) => a.controller === 'PLAYER').controller = 'AI'; });
         }
         out.units = changed(() => r3d.setLayerVisible('units', false));
         return out;
@@ -242,11 +258,14 @@ try {
         if (meta.gpu !== env.gpu) throw new Error(`baseline was recorded on "${meta.gpu}"; pictures from another GPU are not comparable`);
         if (meta.browser !== env.browser) console.warn(`[r3d-fidelity] WARNING: baseline was recorded with browser ${meta.browser}; if every scene fails, suspect the browser first`);
     }
-    mkdirSync(record ? BASELINE : OUT, { recursive: true });
+    for (const dir of record ? [BASELINE, OUT] : [OUT]) mkdirSync(dir, { recursive: true });
+    // 上次失敗的圖留著會被當成這次的
+    for (const f of readdirSync(OUT)) if (f.endsWith('.png')) rmSync(join(OUT, f));
 
     for (const scene of SCENES) {
         const now = await shoot(browser, url, scene);
         if (record) {
+            if (now.logged.length) throw new Error(`${scene.name}: the page logged errors, something may be missing from the picture:\n  ${now.logged.join('\n  ')}`);
             await checkContent(now.page, scene, now.shots);
             await now.close();
             // 拍第二次：自己和自己都對不上的場景不能當基準
@@ -270,6 +289,7 @@ try {
             for (const [tag, data] of [['new', now.shots[kind]], ['old', base[kind]], ['diff', d.picture]]) await asImage(data).png().toFile(join(OUT, `${scene.name}_${kind}_${tag}.png`));
             failures.push(`${scene.name} ${kind}`);
         }
+        if (now.logged.length) console.log(`[r3d-fidelity] ${scene.name}: the page logged errors\n  ${now.logged.join('\n  ')}`);
         if (!sameState) console.log(`[r3d-fidelity] ${scene.name}: the battle itself differs, not only its picture (simulation, camera or number of random draws)\n  old ${JSON.stringify(meta.states[scene.name])}\n  new ${JSON.stringify(now.state)}`);
     }
     // 全部場景都過了才寫：中途失敗不留下新舊混雜的基準
