@@ -10,11 +10,11 @@
 // ║        UnitModelStore 建、UnitLayer 每隻複製（複製要        ║
 // ║        經 cloneUnitMaterial：clone 不帶 onBeforeCompile）。  ║
 // ║  [ARCH] 底色貼圖的 alpha 是材質代碼（tools/assets/units/     ║
-// ║  kit.py 寫入）：1＝霧面、0.5＝全金屬、0＝全發光；讀完就設回  ║
+// ║  painting.py）：1＝霧面、0.5＝全金屬、0＝全發光；讀完就設回  ║
 // ║  1，單位淡出仍只看材質的 opacity。金屬的反射是算出來的天空、 ║
 // ║  地平線暗帶與主光高光（METAL_*），不取環境貼圖。             ║
-// ║  [ARCH] 頂點色的綠＝1−柔高光、藍＝1−絨毛感（paint.py 的     ║
-// ║  CLOTH、HIDE、HAIR…）：皮革與頭髮有寬高光，布與毛在掠射角 ║
+// ║  [ARCH] 頂點色的綠＝1−柔高光、藍＝1−絨毛感（painting.py     ║
+// ║  MATERIALS）：皮革與頭髮有寬高光，布與毛在掠射角 ║
 // ║  被光擦亮、不壓墨邊。白色（1,1,1）＝都沒有。                 ║
 // ║  [ARCH] 三個以上陣營的換色：底色貼圖取樣後轉 sRGB，照        ║
 // ║  FACTION_TINT 的門檻換色相（factionTint.retintRgb 的著色器   ║

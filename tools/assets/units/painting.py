@@ -1,0 +1,149 @@
+"""The four paintings of a figure and what they say about a point on its surface. Offline, Blender 4.5."""
+import os
+
+import bpy
+import numpy as np
+
+VIEWS = {               # name: (screen right, towards the camera)
+    'front': ((1, 0, 0), (0, -1, 0)),
+    'left': ((0, 1, 0), (1, 0, 0)),
+    'back': ((-1, 0, 0), (0, 1, 0)),
+    'right': ((0, -1, 0), (-1, 0, 0)),
+}
+
+
+def read_image(path):
+    img = bpy.data.images.load(path)
+    img.colorspace_settings.name = 'Non-Color'
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    bpy.data.images.remove(img)
+    return px.reshape(h, w, 4)[::-1].astype(np.float64)
+
+
+# what a surface is made of, by its flat colour in the painted material map: (r, g, b), soft highlight, fuzz (see UnitMaterial)
+MATERIALS = {
+    'metal': ((0, 1, 1), 0, 0), 'hair': ((1, 1, 0), 0.85, 0), 'skin': ((1, 0, 0), 0.12, 0.25),
+    'hide': ((0, 1, 0), 0.60, 0), 'cloth': ((0, 0, 1), 0, 0.75), 'glow': ((1, 0, 1), 0, 0),
+}
+
+
+def read_view(src, name, view):
+    """The painting with one more channel per material: 1 where the material map says so."""
+    image = read_image(os.path.join(src, f'{name}_{view}.png'))[..., :3]
+    flat_ = read_image(os.path.join(src, f'{name}_mat_{view}.png'))[..., :3]
+    if flat_.shape != image.shape:
+        raise ValueError(f'{name} {view}: material map is {flat_.shape}, painting is {image.shape}')
+    far = np.stack([np.abs(flat_ - np.array(c)).sum(-1) for c, _, _ in MATERIALS.values()] + [np.abs(flat_ - 1).sum(-1)], -1)
+    best, names, top = far.argmin(-1), list(MATERIALS), image.max(-1)
+    warm = (image[..., 0] - image[..., 2]) / np.maximum(top, 1e-6)
+    best[(best == names.index('metal')) & (top > 0.7) & (warm > 0.14) & (warm < 0.42)] = names.index('cloth')      # cream trim, too pale for gold
+    kind = np.eye(len(MATERIALS) + 1)[best][..., :-1]
+    return np.concatenate([image, kind], -1)
+
+
+def box(a, r):
+    """Box blur of radius r pixels."""
+    for axis in (0, 1):
+        a = np.moveaxis(a, axis, 0)
+        c = np.cumsum(np.concatenate([a[:1]] * (r + 1) + [a] + [a[-1:]] * r), axis=0)
+        a = np.moveaxis((c[2 * r + 1:] - c[:-2 * r - 1]) / (2 * r + 1), 0, axis)
+    return a
+
+
+def fill(col, w):
+    """Push-pull: spreads known colours (weight w) into the unknown ones."""
+    h, k = w.shape
+    if min(h, k) < 4:
+        return np.broadcast_to((col * w[..., None]).sum((0, 1)) / max(w.sum(), 1e-9), col.shape)
+    a, b = h // 2 * 2, k // 2 * 2
+    cell = lambda q: q[:a, :b].reshape(a // 2, 2, b // 2, 2, *q.shape[2:]).sum((1, 3))
+    sw, sc = cell(w), cell(col * w[..., None])
+    small = fill(sc / np.maximum(sw, 1e-9)[..., None], np.minimum(sw, 1))
+    y, x = np.minimum(np.arange(h) // 2, a // 2 - 1), np.minimum(np.arange(k) // 2, b // 2 - 1)
+    return col * w[..., None] + box(small[y][:, x], 1) * (1 - w[..., None])
+
+
+class Camera:
+    """Where a painting sees a model point. Fitted, because the generator's framing is close to ours but not exact."""
+
+    def __init__(self, name, image, points, height):
+        self.right, self.toward = (np.array(a, dtype=float) for a in VIEWS[name])
+        self.image, self.height = image, height
+        self.h, self.w = image.shape[:2]
+        ink = image[..., :3].min(-1) < 0.93
+        ys, xs = np.nonzero(ink)
+        self.k = (ys.max() - ys.min() + 1) / height
+        self.cx, self.cy, self.persp = (xs.min() + xs.max() + 1) / 2, ys.max() + 1.0, 0.0
+        self.fit(ink, points)
+        self.depth_map(points)
+
+    def project(self, p):
+        """Pixel column, pixel row, depth (larger = nearer)."""
+        x, z, d = p @ self.right, p[..., 2], p @ self.toward
+        k = self.k / (1 - d * self.persp)
+        return self.cx + x * k, self.cy - self.height / 2 * self.k - (z - self.height / 2) * k, d
+
+    def fit(self, ink, points):
+        cell = max(1, round(self.h / 270))
+        hh, ww = self.h // cell, self.w // cell
+        goal = ink[:hh * cell, :ww * cell].reshape(hh, cell, ww, cell).mean((1, 3)) > 0.5
+        some = points[:: max(1, len(points) // 120000)]
+
+        def score():
+            x, y, _ = self.project(some)
+            i, j = (x / cell).astype(int), (y / cell).astype(int)
+            ok = (i >= 0) & (i < ww) & (j >= 0) & (j < hh)
+            m = np.zeros((hh, ww), bool)
+            m[j[ok], i[ok]] = True
+            return (m & goal).sum() / (m | goal).sum()
+
+        best = score()
+        step = {'k': self.k * 0.03, 'cx': self.h * 0.012, 'cy': self.h * 0.012, 'persp': 0.04}
+        for _ in range(6):
+            for _ in range(4):
+                moved = False
+                for name in step:
+                    for sign in (1, -1):
+                        old = getattr(self, name)
+                        setattr(self, name, old + sign * step[name])
+                        s = score()
+                        if s > best + 1e-5:
+                            best, moved = s, True
+                            break
+                        setattr(self, name, old)
+                if not moved:
+                    break
+            step = {n: s / 2 for n, s in step.items()}
+        self.iou = best
+
+    def depth_map(self, points):
+        self.cell = c = self.h / 420
+        x, y, d = self.project(points)
+        hh, ww = int(self.h / c) + 2, int(self.w / c) + 2
+        z = np.full((hh, ww), -9.0)
+        i, j = np.clip((x / c).astype(int), 0, ww - 1), np.clip((y / c).astype(int), 0, hh - 1)
+        np.maximum.at(z, (j, i), d)
+        self.z = z
+
+    def sample(self, p, n):
+        """Colour and trust (0..1) for points p with normals n."""
+        x, y, d = self.project(p)
+        c = self.cell
+        hh, ww = self.z.shape
+        i, j = np.clip((x / c).astype(int), 1, ww - 2), np.clip((y / c).astype(int), 1, hh - 2)
+        front = np.max([self.z[j + a, i + b] for a in (-1, 0, 1) for b in (-1, 0, 1)], axis=0)
+        facing = n @ self.toward
+        trust = np.where((d > front - 0.05) & (facing > 0.15), np.clip(facing, 0, 1) ** 6, 0)
+        x, y = np.clip(x - 0.5, 0, self.w - 1.001), np.clip(y - 0.5, 0, self.h - 1.001)
+        i, j = x.astype(int), y.astype(int)
+        fx, fy = (x - i)[:, None], (y - j)[:, None]
+        g = self.soft
+        col = (g[j, i] * (1 - fx) + g[j, i + 1] * fx) * (1 - fy) + (g[j + 1, i] * (1 - fx) + g[j + 1, i + 1] * fx) * fy
+        return col[:, :-1], trust * (col[:, -1] > 0.9)
+
+    def prepare(self, texel):
+        """Soften to the atlas' density; alpha says how much of the neighbourhood is figure, not paper."""
+        ink = (self.image[..., :3].min(-1) < 0.93).astype(float)
+        self.soft = box(np.concatenate([self.image, ink[..., None]], -1), max(1, round(self.k / texel / 2.5)))

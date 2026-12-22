@@ -1,46 +1,47 @@
 """KayKit skeleton with new proportions (offline). Same 41 bones and clips; only the rest joints move.
 
-Proportions are measured from Final Fantasy Tactics battle sprites and compared in OUR camera (proportion.py): the head
-with its hair is 38 % of the height and 31 % wide, the widest row (shoulders and hands) 51 %, the legs 40 %.
-Leg chains scale by one factor and the hips' location keys scale with them, so feet land where the clips put them.
+The joints go where marks.py measured them in the painting. Leg chains stretch as one and the hips' location keys scale
+with them, so feet land where the clips put them.
 """
+import math
 import os
 
 import bpy
 from mathutils import Vector
 
-SHOULDER_Z = 1.235
-ARM = 1.12          # arm chain and shoulder width
-LEG = 1.56          # hip-to-ankle chain and the clips' hip travel
-ANKLE_Z = 0.145
-CHEST_Z, SPINE_Z, HEAD_Z = 1.115, 0.83, 1.365
-
-LEG_Z = 0.519 - ANKLE_Z
-HIP_JOINT_Z = ANKLE_Z + LEG_Z * LEG
+ANKLE_Z = 0.145         # of the KayKit body
 
 
-def joint(name, old):
-    """New rest position of a joint (Blender axes)."""
+def fitted(name, old, mk):
+    """New rest position of a joint for a body measured in marks.py: arms straight out, legs straight down."""
     side = 1 if name.endswith('.l') else -1
-    x, y, z = old
     base = name.split('.')[0]
+    old = Vector(old)
+    sx, sy, sz = mk['shoulder']
+    hx, hy, _ = mk['hip']
+    upper, lower = math.dist(mk['shoulder'], mk['elbow']), math.dist(mk['elbow'], mk['wrist'])
+    thigh, shin, ankle = math.dist(mk['hip'], mk['knee']), math.dist(mk['knee'], mk['ankle']), mk['ankle'][2]
     if base in ('upperarm', 'lowerarm', 'wrist', 'hand', 'handslot', 'elbowIK', 'handIK'):
-        return Vector((x * ARM, y * ARM, SHOULDER_Z + (z - 1.107) * ARM))
+        x = {'upperarm': 0, 'lowerarm': upper, 'elbowIK': upper}.get(base, upper + lower)
+        if base in ('hand', 'handslot'):
+            x += abs(old.x) - 0.713
+        return Vector((side * (sx + x), sy + (old.y if base == 'elbowIK' else 0), sz + (old.z - 1.107)))
     if base in ('upperleg', 'lowerleg', 'kneeIK'):
-        return Vector((x, y * LEG, ANKLE_Z + (z - ANKLE_Z) * LEG))
+        return Vector((side * hx, hy + (old.y if base == 'kneeIK' else 0), ankle + shin + (thigh if base == 'upperleg' else 0)))
     if base == 'hips':
-        return Vector((x, y, HIP_JOINT_Z - 0.113))
-    if base == 'spine':
-        return Vector((x, y, SPINE_Z))
-    if base == 'chest':
-        return Vector((x, y, CHEST_Z))
+        return Vector((0, hy, ankle + shin + thigh - 0.113))
+    if base in ('spine', 'chest'):
+        return Vector((0, hy, mk[base]))
     if base == 'head':
-        return Vector((x, y, HEAD_Z))
-    return Vector(old)
+        return Vector(mk['head'])
+    if side * old.x > 0:                             # feet and their controls keep their shape
+        return Vector((old.x + side * (hx - 0.171), old.y + hy, old.z + (ankle - ANKLE_Z if old.z > 0.1 else 0)))
+    return old
 
 
-def load(characters_dir, clips):
+def load(characters_dir, clips, marks):
     """Import the skeleton, drop the KayKit meshes, move the joints, keep only `clips`. Returns the armature object."""
+    leg = (math.dist(marks['hip'], marks['knee']) + math.dist(marks['knee'], marks['ankle'])) / (0.519 - ANKLE_Z)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.join(characters_dir, 'Knight.glb'))
     rig = bpy.data.objects['Rig']
@@ -60,7 +61,7 @@ def load(characters_dir, clips):
         b.use_connect = False
     for b in bones:
         head, tail, roll = old[b.name]
-        b.head = joint(b.name, head)
+        b.head = fitted(b.name, head, marks)
         b.tail = b.head + (tail - head)              # direction and roll unchanged: the clips' rotations still mean the same
         b.roll = roll
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -69,9 +70,9 @@ def load(characters_dir, clips):
         for f in a.fcurves:
             if f.data_path == 'pose.bones["hips"].location':
                 for k in f.keyframe_points:
-                    k.co.y *= LEG
-                    k.handle_left.y *= LEG
-                    k.handle_right.y *= LEG
+                    k.co.y *= leg
+                    k.handle_left.y *= leg
+                    k.handle_right.y *= leg
     return rig
 
 

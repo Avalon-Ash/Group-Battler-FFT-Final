@@ -9,7 +9,7 @@ import rig as rigging
 SHOTS = [('idle', 0.0, 45), ('idle', 0.0, -45), ('idle', 0.0, 135), ('idle', 0.0, -135), ('attack', 0.45, 45), ('walk', 0.25, -45)]
 MOTION = [('walk', 0.0, 60), ('walk', 0.25, 60), ('walk', 0.5, 60), ('walk', 0.75, 60), ('walk', 0.0, 150), ('walk', 0.25, 150), ('walk', 0.5, 150), ('walk', 0.75, 150),
           ('attack', 0.15, 45), ('attack', 0.35, 45), ('attack', 0.5, 45), ('attack', 0.7, 45), ('cast', 0.5, 45), ('hit', 0.4, 45), ('death', 0.45, 45), ('death', 0.99, 45)]
-CELL = 420
+CELL = 520
 
 
 def render(rig, obj, anims, path, motion=False):
@@ -28,7 +28,7 @@ def render(rig, obj, anims, path, motion=False):
     sun.rotation_euler = (math.radians(40), math.radians(-28), 0)
     cam = bpy.data.objects.new('Cam', bpy.data.cameras.new('Cam'))
     cam.data.type = 'ORTHO'
-    cam.data.ortho_scale = 3.3
+    cam.data.ortho_scale = 2.75
     elev = math.radians(35)
     cam.location = (0, -10 * math.cos(elev), 1.15 + 10 * math.sin(elev))
     cam.rotation_euler = (math.pi / 2 - elev, 0, 0)
