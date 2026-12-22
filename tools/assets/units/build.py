@@ -33,6 +33,7 @@ ATLAS, OVER = 512, 3    # baked OVER times larger, then averaged down
 HEAD_TEXEL = 1.45       # the face gets more of the atlas than the boots
 GUTTER = 2
 VIVID, BRIGHT = 1.18, 1.12     # see grade()
+TEAM_VIVID, TEAM_DARK, CONTRAST = 1.4, 0.85, 0.4
 TEAM_BLUE = 0.25        # how far green stands above red in the blue of one team: hue 225 at most
 HEAD_TILT = 9           # degrees the face looks up: the battle camera sits high above
 FLESH = [3 + list(MATERIALS).index(m) for m in ('hair', 'skin')]
@@ -355,7 +356,16 @@ def grade(c, share):
     r, g, b = c.T
     c = np.c_[r, g + share['cloth'] * (b > r) * np.maximum(r + TEAM_BLUE * (b - r) - g, 0), b]      # some robes were painted nearly violet
     c = grey + (c - grey) * (1 + (VIVID - 1) * (share['cloth'] + share['hide']) - 0.55 * steel)[:, None]
-    return np.clip(c * np.minimum(BRIGHT, 1 / np.maximum(c.max(1), 1e-6))[:, None], 0, 1)
+    c = np.clip(c * np.minimum(BRIGHT, 1 / np.maximum(c.max(1), 1e-6))[:, None], 0, 1)
+    # the team's blue and red go deep, and every shadow deeper: over lava and ice a pale figure is lost
+    r, g, b = c.T
+    top = np.maximum(c.max(1), 1e-6)
+    vivid = 1 - c.min(1) / top
+    team = share['cloth'] * np.where(b == top, np.clip((vivid - 0.2) / 0.15, 0, 1),
+                                     (r == top) * (np.abs(g - b) < 0.18 * top) * np.clip((vivid - 0.5) / 0.1, 0, 1))
+    grey = c @ [0.299, 0.587, 0.114]
+    c = grey[:, None] + (c - grey[:, None]) * (1 + (TEAM_VIVID - 1) * team)[:, None]
+    return np.clip(c * ((1 - (1 - TEAM_DARK) * team) * (1 - CONTRAST / 2 + CONTRAST * grey))[:, None], 0, 1)
 
 
 def build(characters_dir, src, out_dir, name):
