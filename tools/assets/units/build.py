@@ -33,6 +33,7 @@ ATLAS, OVER = 512, 3    # baked OVER times larger, then averaged down
 HEAD_TEXEL = 1.45       # the face gets more of the atlas than the boots
 GUTTER = 2
 VIVID, BRIGHT = 1.18, 1.12     # see grade()
+TEAM_BLUE = 0.25        # how far green stands above red in the blue of one team: hue 225 at most
 HEAD_TILT = 9           # degrees the face looks up: the battle camera sits high above
 FLESH = [3 + list(MATERIALS).index(m) for m in ('hair', 'skin')]
 LINE_TEXEL = 300        # texels per unit when the hairline is decided
@@ -351,6 +352,8 @@ def grade(c, share):
     grey = (c @ [0.299, 0.587, 0.114])[:, None]
     top = c.max(1)
     steel = share['metal'] * ((top - c.min(1)) < 0.28 * top)           # gold keeps its colour, steel loses stray tints
+    r, g, b = c.T
+    c = np.c_[r, g + share['cloth'] * (b > r) * np.maximum(r + TEAM_BLUE * (b - r) - g, 0), b]      # some robes were painted nearly violet
     c = grey + (c - grey) * (1 + (VIVID - 1) * (share['cloth'] + share['hide']) - 0.55 * steel)[:, None]
     return np.clip(c * np.minimum(BRIGHT, 1 / np.maximum(c.max(1), 1e-6))[:, None], 0, 1)
 
@@ -361,8 +364,12 @@ def build(characters_dir, src, out_dir, name):
     mk = marks_of(name)
     body = Piece(src, name, mk['height'], mk['brim'])
     v, t = body.shell
-    cloth = body.by_colour([3 + list(MATERIALS).index('cloth')])[body.nearest(v)] > 0.6
+    made_of = lambda *m: body.by_colour([3 + list(MATERIALS).index(k) for k in m])[body.nearest(v)] > 0.6
+    cloth = made_of('cloth')
     mk = fit_hands(v, cloth, mk)
+    off, past = off_arm(v, mk)
+    if made_of('skin')[(off < 0.05) & (past > 0.03)].mean() > 0.5:          # a bare hand resting on a bag
+        cloth |= made_of('hide')
     rig = rigging.load(characters_dir, sorted(set(ROLE_CFG[role]['anims'].values())), mk)
     pose, joints = lower_arms(rig, mk)
 
