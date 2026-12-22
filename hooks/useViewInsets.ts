@@ -4,7 +4,7 @@
 // ║        蓋住畫布容器高度的模組；值變更時透過 UI_COMMAND     ║
 // ║        送出 SET_VIEW_INSETS。操作列自己佔的高度另外寫進    ║
 // ║        CSS 變數 --ui-bar-inset，底部面板靠它讓開。         ║
-// ║  [ARCH] 只在 GameCanvas 掛一次。寬螢幕（> SHEET_BREAKPOINT）║
+// ║  [ARCH] 只在 GameCanvas 掛一次。不是手機版面（COMPACT_QUERY）║
 // ║  浮動視窗不算遮擋，直接送全 0 且不掛觀察器。                ║
 // ╚══════════════════════════════════════════════════════════╝
 

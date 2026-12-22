@@ -1,10 +1,9 @@
 import React from 'react';
 import { useDirectorSettingsValues } from '../settings/SettingsWindows';
-import { useCommands, useView } from '../../../hooks/useEnginePort';
+import { useCommands } from '../../../hooks/useEnginePort';
 import { refreshEngineViews } from '../../../hooks/useEngineView';
-import { selectGamePlaybackView } from '../../../engine/systems/ui/selectors';
 import { UI_SETTINGS } from '../../../constants';
-import { setShowcaseLayout, useShowcaseLayout, type LayoutPreset } from './showcaseLayout';
+import { setShowcasePrefs, useShowcasePrefs, type LayoutPreset } from './showcasePrefs';
 import { Button, Card, SectionHeading, SettingRow, Slider, Switch } from '../primitives';
 import type { UICommand } from '../../../types';
 
@@ -16,15 +15,14 @@ const LAYOUT_OPTIONS: { value: LayoutPreset; label: string; testId: string }[] =
 ];
 
 /**
- * 展示模式的面板：自動鏡頭、輪播速度、標題版位，各只有一個開關，值都讀引擎。
+ * 展示模式的面板：自動鏡頭、輪播速度、標題版位，各只有一個開關。
+ * 速度顯示玩家選的值、每一局都套用（showcasePrefs）；引擎自己的倍率在結算慢動作與換局時會變。
  * 鏡頭細調與玩法（陣營、縮圈）在手動模式的 DIRECTOR SETTINGS、GAMEPLAY，這裡不重複。
  */
 export const ShowcaseSettings: React.FC = () => {
-    const layout = useShowcaseLayout();
+    const { layout, speed } = useShowcasePrefs();
     const { directorEnabled } = useDirectorSettingsValues();
-    const speed = UI_SETTINGS.TIME_SCALE;
-    // 讀目標倍率：實際倍率在緩動，滑桿跟著它會自己滑動
-    const timeScale = useView(selectGamePlaybackView)?.targetTimeScale ?? speed.default;
+    const speedRange = UI_SETTINGS.TIME_SCALE;
     const { send } = useCommands();
 
     // 設定指令當場套用；立刻刷新，不等下一次輪詢
@@ -47,17 +45,17 @@ export const ShowcaseSettings: React.FC = () => {
                 <SettingRow label="輪播速度">
                     <div className="flex items-center gap-2 w-36 max-w-full">
                         <Slider
-                            min={speed.min}
-                            max={speed.max}
-                            step={speed.step}
-                            value={timeScale}
+                            min={speedRange.min}
+                            max={speedRange.max}
+                            step={speedRange.step}
+                            value={speed}
                             ariaLabel="輪播速度"
                             className="setting-slider"
                             inputTestId="showcase-slider-timescale"
-                            onChange={(next) => apply({ type: 'SET_TIME_SCALE', timeScale: next })}
+                            onChange={(next) => { setShowcasePrefs({ speed: next }); apply({ type: 'SET_TIME_SCALE', timeScale: next }); }}
                         />
                         <span className="w-10 text-right font-mono text-ui-num text-fg-secondary shrink-0">
-                            {timeScale.toFixed(1)}x
+                            {speed.toFixed(1)}x
                         </span>
                     </div>
                 </SettingRow>
@@ -72,7 +70,7 @@ export const ShowcaseSettings: React.FC = () => {
                             size="sm"
                             data-testid={opt.testId}
                             data-state={layout === opt.value ? 'on' : undefined}
-                            onClick={() => setShowcaseLayout(opt.value)}
+                            onClick={() => setShowcasePrefs({ layout: opt.value })}
                         >
                             {opt.label}
                         </Button>

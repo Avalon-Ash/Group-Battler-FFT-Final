@@ -21,12 +21,15 @@ export const UI_WINDOW = {
     MAXIMIZE_MARGIN: 12,
     MIN_WIDTH: 260,
     MIN_HEIGHT: 160,
-    BOTTOM_SHEET_MAX_HEIGHT_VH: 72,
-    MOBILE_BREAKPOINT: 900,
+    /** 手機版面（視窗變底部面板）：寬度不超過 SHEET_BREAKPOINT，或橫放而且高度不超過 SHEET_LANDSCAPE_MAX_HEIGHT（大手機橫放寬 932，也是手機）。
+     *  條件組在 hooks/useCompactViewport.ts；index.css 的 @media 寫同一個條件（tests/CompactViewport.test.ts 對照） */
     SHEET_BREAKPOINT: 900,
+    SHEET_LANDSCAPE_MAX_HEIGHT: 500,
     SHEET_MAX_VH: 72,
     /** 底部面板的上緣至少離畫面頂端這麼遠（px）：讓開右上角的選單鈕（top-3 的 12 px＋44 px＋間隔），關閉鈕才按得到 */
     SHEET_TOP_CLEAR_PX: 64,
+    /** PLAY 進行中，浮動視窗不進畫面最底下這一段（px），才不會蓋住技能列：滑鼠版技能列 82（--ui-play-slot、--ui-play-pad）＋離底 8＋間隔 6 */
+    PLAY_BAR_CLEAR_PX: 96,
     /** Corner handle edge length = edge thickness * this factor. */
     HANDLE_CORNER_FACTOR: 2,
     /** Resize handles sit above window content (z-order inside the window's own stacking context). */

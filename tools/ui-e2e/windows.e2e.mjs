@@ -574,6 +574,25 @@ const runShowcaseAndPinSuite = async () => {
     await page.locator('[data-testid="showcase-slider-timescale"]').fill('2');
     const sc3 = await showcaseState();
     ok('showcase settings: the speed slider sets the simulation speed', near(sc3.speed, 2, 0.01) && near(sc3.speedUi, 2, 0.01), JSON.stringify(sc3));
+    // 選的速度管整個輪播：這一局快快打完（這裡的 5 倍只送引擎，不是玩家選的），下一局仍是玩家選的
+    const nextRound = await page.evaluate(async () => {
+        const e = window.__TACTICAL_ENGINE__;
+        const seed = e.commands.matchStart?.seed;
+        const side = e.agents[0].side;
+        for (const a of e.agents) if (a.side !== side) e.bus.emit('UI_COMMAND', { type: 'EDIT_AGENT', agentId: a.id, hp: 1 });
+        e.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: 5 });
+        const slider = document.querySelector('[data-testid="showcase-slider-timescale"]');
+        const shown = new Set();
+        const until = performance.now() + 90000;
+        while (performance.now() < until) {
+            await new Promise((r) => setTimeout(r, 100));
+            shown.add(Number(slider.value));
+            const now = e.commands.matchStart?.seed;
+            if (now !== undefined && now !== seed && e.isRunning) return { started: true, speed: e.state.time.targetTimeScale, shown: [...shown] };
+        }
+        return { started: false, shown: [...shown] };
+    });
+    ok('showcase settings: the chosen speed holds for the next round and the slider never moves by itself', nextRound.started && near(nextRound.speed, 2, 0.01) && nextRound.shown.length === 1 && near(nextRound.shown[0], 2, 0.01), JSON.stringify(nextRound));
     for (const layout of ['CENTER', 'BOTTOM_LEFT', 'BOTTOM_RIGHT', 'BOTTOM_CENTER']) {
         await page.locator(`[data-testid="showcase-layout-${layout.toLowerCase()}"]`).click();
         const now = await showcaseState();
@@ -2496,6 +2515,24 @@ const runPlaySettingsCheck = async (page, tag, touch) => {
         return { bad: bad.map((el) => el.getAttribute('aria-label')), overlap: Math.round(win.bottom - hud.top), top: Math.round(win.top), body: Math.round(body.height) };
     });
     ok(`PLAY ${tag}: SETTINGS leaves the skill bar, its own buttons and the menu reachable`, covered.bad.length === 0 && covered.overlap <= 0 && covered.top >= 0, JSON.stringify(covered));
+    if (!touch) {
+        // 滑鼠點過滑桿、開關之後焦點留在上面：空白鍵仍是暫停，也不會去切那個開關
+        const running = () => page.evaluate(() => window.__TACTICAL_ENGINE__.isRunning);
+        const space = async () => { await page.keyboard.press(' '); await page.waitForTimeout(150); return running(); };
+        const before = await running();
+        await page.click('[data-testid="slider-master"]');
+        const afterSlider = await space();
+        const toggle = page.locator('[data-testid="audio-settings-window"] input[type="checkbox"]').first();
+        await toggle.click();
+        const checked = await toggle.isChecked();
+        const afterSwitch = await space();
+        ok(`PLAY ${tag}: space still pauses after clicking a slider or a switch, and leaves the switch alone`, afterSlider === !before && afterSwitch === before && await toggle.isChecked() === checked, JSON.stringify({ before, afterSlider, afterSwitch }));
+        // 用鍵盤走過去的開關：空白鍵切它，不暫停
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        const afterTab = await space();
+        ok(`PLAY ${tag}: space toggles a switch reached with the keyboard and does not pause`, afterTab === before && await toggle.isChecked() !== checked, JSON.stringify({ before, afterTab }));
+    }
     await press('[data-testid="settings-tab-display"]');
     const locked = await page.evaluate(async () => {
         const { DISPLAY_OPTIONS } = await import('/constants/displayOptions.ts');
@@ -2658,6 +2695,28 @@ const runPlaySuite = async () => {
     }
 };
 
+/** PLAY 開 SETTINGS 的另外兩種畫面：大手機橫放（寬超過 900 但很矮，走底部面板）、矮的筆電（浮動視窗要停在技能列上面） */
+const PLAY_SETTINGS_VIEWS = [
+    ['bigphone-landscape', { viewport: { width: 932, height: 430 }, ...PLAY_PHONE }],
+    ['short-laptop', { viewport: { width: 1366, height: 640 } }],
+];
+const runPlaySettingsViewsSuite = async () => {
+    for (const [tag, opts] of PLAY_SETTINGS_VIEWS) {
+        console.log(`\n── PLAY SETTINGS (${tag})`);
+        const ctx = await browser.newContext(opts);
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(15000);
+        page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message.slice(0, 300)));
+        await page.goto(baseUrl);
+        await openPlaySetup(page);
+        await page.click('[data-testid="play-start-btn"]');
+        await page.waitForSelector('[data-testid="play-hud"]');
+        await keepHeroAlive(page);
+        await runPlaySettingsCheck(page, tag, !!opts.hasTouch);
+        await ctx.close();
+    }
+};
+
 // ── 編輯模式觸控拖曳：拖到一半放第二指（B 線，docs/plans/input-audio.md 第 1 項）
 // 拖障礙物一開始就先把它從原格移除；第二根手指落下時，被拖的東西要回到原格，不能留在「移除」的狀態。
 // 紅色驗收的前提（METHODOLOGY §4 第 11 條）：畫布真的收到觸控指標、真的同時按過兩根、拖曳真的開始（原格障礙物在滑動後已不在）。
@@ -2672,6 +2731,8 @@ const runEditTouchSuite = async () => {
         if (m.type() === 'error' && !/favicon|404/.test(m.text())) consoleErrors.push('console.error: ' + m.text().slice(0, 200));
     });
     await enterManualMode(page);
+    // 從空戰場開始（和 Editor 組同一個理由）：觸控點選以單位身體優先，旁邊那隻會被抓走
+    await page.locator('[data-testid="toolbar-clear"]').click();
     await page.waitForTimeout(400);
     const cdp = await ctx.newCDPSession(page);
     const settle = () => page.waitForTimeout(K3_SETTLE_MS);
@@ -2720,9 +2781,9 @@ const runEditTouchSuite = async () => {
         }
         return null;
     };
-    // 發好的陣容可能都不在掃描範圍裡：那就先在最後一個空格放一個
+    // 場上只放一隻單位，放在最後一個空格
     const firstScan = await scanCells();
-    if (firstScan.empty.length > 0 && !firstScan.unit) {
+    if (firstScan.empty.length > 0) {
         await page.evaluate(({ q, r }) => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'PLACE_AGENT', team: 0, q, r, hp: 1000 }), firstScan.empty[firstScan.empty.length - 1]);
         await settle();
     }
@@ -2882,6 +2943,7 @@ try {
     if (!filterOnly || filterOnly.includes('audio-settings')) await runAudioSettingsSuite();
     if (!filterOnly || filterOnly.includes('display-settings')) await runDisplaySettingsSuite();
     if (!filterOnly || filterOnly.includes('play')) await runPlaySuite();
+    if (!filterOnly || filterOnly.includes('play') || filterOnly.includes('play-settings')) await runPlaySettingsViewsSuite();
     if (!filterOnly || filterOnly.includes('play') || filterOnly.includes('replay-notice')) await runReplayNoticeSuite();
 } catch (e) {
     failures++;

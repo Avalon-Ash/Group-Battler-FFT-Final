@@ -112,6 +112,8 @@ async function runSession({ unthrottled = true } = {}) {
                     await page.evaluate(async (targetId) => {
                         const mod = await import('/data/scenes.ts');
                         const e = window.__TACTICAL_ENGINE__;
+                        // START SIMULATION 會發好一組陣容：量空地形要先清掉
+                        e?.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });
                         const s = mod.SCENE_DB.find((x) => x.id === targetId);
                         if (s && e) {
                             e.currentScene = s;

@@ -1,6 +1,7 @@
 import React, { Suspense } from 'react';
 import { AppMode, WindowDef, WindowId } from '../../../types';
 import { WINDOW_DEFINITIONS } from '../../../data/ui/windows';
+import { UI_WINDOW } from '../../../constants';
 import { Icons } from '../icons';
 import { EmptyState } from '../primitives/EmptyState';
 import { useWindowStore } from '../../../hooks/useWindowStore';
@@ -110,6 +111,7 @@ export const RegisteredWindows: React.FC<{ onCloseInspector?: () => void; mode: 
                         id={def.id}
                         icon={reg.icon}
                         contentClassName={reg.flush ? 'p-0' : 'p-3'}
+                        bottomClear={mode === 'PLAY' ? UI_WINDOW.PLAY_BAR_CLEAR_PX : 0}
                         onClose={def.id === 'inspector' ? onCloseInspector : undefined}
                     >
                         <Suspense fallback={<WindowLoading />}>{reg.render()}</Suspense>

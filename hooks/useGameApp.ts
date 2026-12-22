@@ -13,6 +13,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 import { GAME_APP_PARAM, UI_SETTINGS } from '../constants';
 import { selectionStore, usePrimarySelectedId, useWatchSelectedId } from './useSelection';
+import { getShowcasePrefs } from '../components/ui/showcase/showcasePrefs';
 import { useEngineView, refreshEngineViews } from './useEngineView';
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { GameEngine, Agent } from '../engine/game';
@@ -120,9 +121,15 @@ export const useGameApp = () => {
             engine.matchFlow?.applyBattleSetup();
             refreshEngineViews();
         };
+        // 清盤會把倍率歸 1：展示模式每一局開打時換回玩家選的輪播速度（從別的模式切進來的第一局也算，MATCH_PHASE 那時不一定會變）
+        const onStart = () => {
+            if (engine.matchFlow?.isShowcase) engine.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: getShowcasePrefs().speed });
+        };
+        engine.bus.on('GAME_START', onStart);
         engine.bus.on('MATCH_PHASE', onPhase);
         engine.bus.on('BATTLE_SETUP_APPLY', onApply);
         return () => {
+            engine.bus.off('GAME_START', onStart);
             engine.bus.off('MATCH_PHASE', onPhase);
             engine.bus.off('BATTLE_SETUP_APPLY', onApply);
         };

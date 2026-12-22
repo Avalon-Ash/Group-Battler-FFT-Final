@@ -4,7 +4,7 @@ import type { BattleSetup } from '../../../types';
 import { useCompactViewport } from '../../../hooks/useCompactViewport';
 import { useWindowStore } from '../../../hooks/useWindowStore';
 import { WINDOW_DEFINITIONS } from '../../../data/ui/windows';
-import { useShowcaseLayout } from './showcaseLayout';
+import { useShowcasePrefs } from './showcasePrefs';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { Icons } from '../icons';
@@ -25,7 +25,7 @@ export const ShowcaseOverlay: React.FC<ShowcaseOverlayProps> = ({ onEnter, onPla
         : isRoyale
             ? `BATTLE ROYALE · ${battleSetup.factions} FACTIONS × ${battleSetup.unitsPerFaction}`
             : `TEAM BATTLE · ${battleSetup.unitsPerFaction} VS ${battleSetup.unitsPerFaction}`;
-    const layout = useShowcaseLayout();
+    const { layout } = useShowcasePrefs();
     // 窄螢幕上任何展示模式視窗（設定、音訊…）開著時收起標題卡，讓出空間
     const windows = useWindowStore();
     const isSettingsOpen = WINDOW_DEFINITIONS.some((def) => def.modes.includes('SHOWCASE') && windows[def.id]?.isOpen);
