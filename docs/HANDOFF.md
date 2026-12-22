@@ -29,7 +29,7 @@
 
 ## 1. 現況
 
-- **部署**：Cloud Run `tactical-os-00042-x6l`（12-20），`https://tactical-os-450392589080.asia-east1.run.app`；GitHub Pages 是 12-21 的小招換新版（`c1211312`；Cloud Run 還是 12-20 那版，沒含小招換新）。Pages 12-21 打開看過：預設 3D 與 `?r3d=0` 展示戰都正常播、主控台沒有錯誤。預設 3D，`?r3d=0` 看 2.5D，`?r3d=0&align25=0` 看 2.5D 舊外觀。Cloud Run 只在使用者要求時部署。
+- **部署**：Cloud Run `tactical-os-00042-x6l`（12-20），`https://tactical-os-450392589080.asia-east1.run.app`；GitHub Pages 是 12-22 的地形重捏版（`f0583656`，含 3D 視覺升級；Cloud Run 還是 12-20 那版）。Pages 12-22 打開看過：預設 3D 與 `?r3d=0` 展示戰都正常播。push 後要看部署結果，不能只看 push 成功。預設 3D，`?r3d=0` 看 2.5D，`?r3d=0&align25=0` 看 2.5D 舊外觀。Cloud Run 只在使用者要求時部署。
 - **雙管線**：3D 預設，2.5D 長期保留並對齊（[ADR 0048](adr/0048-dual-pipeline-coexistence.md)、[0049](adr/0049-default-3d-and-display-options.md)、[0050](adr/0050-last-mile-proposals-default-on.md)）。沙漠岩柱在 3D 與 2.5D 顏色不同是已知狀態（使用者 12-15 定 2.5D 先不換）。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`。最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名的本機分支停在第三版（`5453b4a7`）。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別，因為嚴格空值檢查已開。
 - **未提交變更**：`.codex/config.toml` 多了 `threejs-devtools` 的 MCP 設定、少了兩行註解，不是本線改的，別收進提交。
