@@ -12,7 +12,7 @@ import { HexUtils, type MapConfig } from '../engine/utils';
 import type { TerrainAmbienceBiome } from '../types';
 
 const cfg: MapConfig = { w: 5, h: 5, offsetX: 0, offsetY: 0, layout: 'FLAT' };
-const variants = MATERIAL_CONFIG.terrain.grain.variants;
+const variants = MATERIAL_CONFIG.terrain.variants;
 /** 錨點在圖的中間（不在底部）的假圖集；ready=false＝還沒載好 */
 function fakeSource(state = { ready: true, revision: 1 }): GroundDecorSource & { textureOf: ReturnType<typeof vi.fn> } {
     const image = { width: 64, height: 32 } as HTMLImageElement;

@@ -11,18 +11,11 @@
 
 import { RENDER_STATS_PARAM, RENDER_PERF } from '../../constants';
 
-export interface TerrainCacheRuntimeStats {
-    hits: number;
-    misses: number;
-    evictions: number;
-}
-
 export interface PerfSpikeSnapshot {
     timestamp: number;
     frameMs: number;
     phases: Record<string, number>;
     subPhases: Record<string, number>;
-    terrainCache: TerrainCacheRuntimeStats;
 }
 
 export class RenderStatsCollector {
@@ -34,11 +27,6 @@ export class RenderStatsCollector {
     private subPhaseFrameAccum = new Map<string, number>();
     private subPhaseLatest = new Map<string, number>();
     private subPhaseEma = new Map<string, number>();
-    private terrainCacheStats: TerrainCacheRuntimeStats = {
-        hits: 0,
-        misses: 0,
-        evictions: 0,
-    };
     private spikeRing: Array<PerfSpikeSnapshot | undefined> = new Array(RENDER_PERF.SPIKE_RING_SIZE);
     private spikeWriteIdx: number = 0;
     private spikeCount: number = 0;
@@ -130,28 +118,6 @@ export class RenderStatsCollector {
         return this.subPhaseLatest.get(name) ?? 0;
     }
 
-    public recordTerrainCacheHit(): void {
-        if (!this.enabled) return;
-        this.terrainCacheStats.hits++;
-    }
-
-    public recordTerrainCacheMiss(): void {
-        if (!this.enabled) return;
-        this.terrainCacheStats.misses++;
-    }
-
-    public recordTerrainCacheEviction(count: number = 1): void {
-        if (!this.enabled) return;
-        this.terrainCacheStats.evictions += Math.max(0, count);
-    }
-
-    public getTerrainCacheStats(): TerrainCacheRuntimeStats {
-        if (!this.enabled) {
-            return { hits: 0, misses: 0, evictions: 0 };
-        }
-        return { ...this.terrainCacheStats };
-    }
-
     public recordFrame(now: number, dt: number): void {
         if (!this.enabled) return;
         this.frameHistory.push({ t: now, dt });
@@ -188,7 +154,6 @@ export class RenderStatsCollector {
             frameMs: +dt.toFixed(2),
             phases,
             subPhases,
-            terrainCache: { ...this.terrainCacheStats },
         };
 
         const ringSize = RENDER_PERF.SPIKE_RING_SIZE;
@@ -332,9 +297,6 @@ export class RenderStatsCollector {
         this.subPhaseFrameAccum.clear();
         this.subPhaseLatest.clear();
         this.subPhaseEma.clear();
-        this.terrainCacheStats.hits = 0;
-        this.terrainCacheStats.misses = 0;
-        this.terrainCacheStats.evictions = 0;
         this.spikeRing = new Array(RENDER_PERF.SPIKE_RING_SIZE);
         this.spikeWriteIdx = 0;
         this.spikeCount = 0;

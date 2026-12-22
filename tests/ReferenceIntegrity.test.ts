@@ -23,7 +23,7 @@ import { AI_MODE_GRAPH, BTDef } from '../data/ai_profiles';
 import { BTConditions, BTActions } from '../engine/ai/BTRegistry';
 import { SCENE_DB } from '../data/scenes';
 import { OBSTACLE_DB } from '../data/obstacles';
-import { DOT_COLORS, OBSTACLE_STYLES, TERRAIN_THEMES, TERRAIN_SKIN } from '../constants';
+import { DOT_COLORS, OBSTACLE_STYLES } from '../constants';
 import { lookupSpriteAppearance } from '../data/units/appearance/sprite';
 import { BODY_TYPE_PROFILE } from '../data/units/appearance/bodyTypes';
 import type { SpecialVisualStatus } from '../engine/core/Agent';
@@ -279,12 +279,10 @@ describe('AI behavior tree keys', () => {
     });
 });
 
-describe('scene, terrain and obstacle keys', () => {
-    it('every scene resolves its terrain theme, terrain skin and obstacle style', () => {
+describe('scene and obstacle keys', () => {
+    it('every scene resolves its obstacle style', () => {
         const bad: string[] = [];
         for (const s of SCENE_DB) {
-            if (!TERRAIN_THEMES[s.textureType]) bad.push(`${s.id} theme ${s.textureType}`);
-            if (!TERRAIN_SKIN.themes[s.textureType]) bad.push(`${s.id} skin ${s.textureType}`);
             if (!OBSTACLE_DB[s.obstacleStyle]) bad.push(`${s.id} obstacle ${s.obstacleStyle}`);
             if (!OBSTACLE_STYLES[s.obstacleStyle]) bad.push(`${s.id} obstacleStyle ${s.obstacleStyle}`);
         }
@@ -295,8 +293,8 @@ describe('scene, terrain and obstacle keys', () => {
         expect(Object.keys(OBSTACLE_STYLES).sort()).toEqual(Object.keys(OBSTACLE_DB).sort());
     });
 
-    it('literal OBSTACLE_STYLES / OBSTACLE_DB / TERRAIN_THEMES lookups exist', () => {
-        const tables: Record<string, Record<string, unknown>> = { OBSTACLE_STYLES, OBSTACLE_DB, TERRAIN_THEMES };
+    it('literal OBSTACLE_STYLES / OBSTACLE_DB lookups exist', () => {
+        const tables: Record<string, Record<string, unknown>> = { OBSTACLE_STYLES, OBSTACLE_DB };
         const bad: string[] = [];
         for (const [name, table] of Object.entries(tables)) {
             for (const h of scan(new RegExp(String.raw`${name}\[[^\]]*?['"]([A-Z_]+)['"]`, 'g'))) {

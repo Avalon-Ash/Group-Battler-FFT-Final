@@ -15,7 +15,6 @@ import { Agent } from "../game";
 import type { UnitFrame } from "./frame/UnitFrame";
 import { Particle } from "../presentation/vfx/state";
 import { Projectile, Point, SpatialHazard, Team, ActiveZone } from "../../types";
-import type { TerrainTheme } from "../../constants";
 
 export enum RenderOpType {
     TERRAIN,
@@ -35,11 +34,9 @@ export class RenderOp {
     y: number = 0; 
     z: number = 0; 
     tx: number = 0; ty: number = 0; th: number = 0; 
-    tsize: number = 0; ttheme: TerrainTheme | null = null;
+    tsize: number = 0;
     tq: number = 0; tr: number = 0;
-    tEdge: number = 0; // 地形鄰格高度遮罩（6-bit，見 GridCache.CachedTile.edgeMask）
-    tBase: number = 0; // 島嶼底座深度級數（見 GridCache.CachedTile.baseLevel）
-    ttype: string = ''; tdetail: string = '';
+    ttype: string = '';
     oStatus: string | undefined;
     oDanger: ActiveZone | undefined;
     oHazard: SpatialHazard | undefined;
@@ -54,7 +51,6 @@ export class RenderOp {
     agent: Agent | null = null;
     /** UNIT／CORPSE：本幀的 UnitFrame（殘影偏移來源；唯讀） */
     unitFrame: UnitFrame | null = null;
-    alpha: number = 1.0;
     uSelected: boolean = false;
     uSilhouette: boolean = false;
     isGround: boolean = false;
@@ -78,11 +74,8 @@ export class RenderOp {
         this.y = 0; this.z = 0;
         this.tx = 0; this.ty = 0; this.th = 0;
         this.tq = 0; this.tr = 0;
-        this.tEdge = 0;
-        this.tBase = 0;
         this.agent = null;
         this.unitFrame = null;
-        this.alpha = 1.0;
         this.particle = null;
         this.proj = null;
         this.pIsUlt = false;
@@ -101,7 +94,6 @@ export class RenderOp {
         this.isGround = false;
         this.sortBias = 0;
         this.gHalfW = 0; this.gHalfH = 0;
-        this.ttheme = null;
         // [PERF5] 重用自有陣列，不每幀配置；只有 ProjectilePartPainter 在同一幀內區域讀取
         this.pTrail.length = 0;
     }
@@ -128,8 +120,7 @@ const CORPSE_TIEBREAK = 0.5;
 const VFX_TIEBREAK = 1.0;
 
 /**
- * 崩塌中的地塊（TERRAIN op 的 z＜0＝已經掉了多深）還剩多少不透明度：掉得越深越淡，到 Z_FADE_DIST_PX 為 0。
- * 舊管線（RenderDispatcher，當 alpha）與新渲染器（engine/render3d 的地塊，當亮度）讀同一條規則。
+ * 崩塌中的地塊（TERRAIN op 的 z＜0＝已經掉了多深）還剩多少亮度：掉得越深越暗，到 Z_FADE_DIST_PX 為 0（TerrainMesh 讀）。
  */
 export function terrainFallFade(z: number): number {
     return Math.max(0, 1.0 - (Math.abs(z) / RENDER_DISPATCH_PARAM.Z_FADE_DIST_PX));

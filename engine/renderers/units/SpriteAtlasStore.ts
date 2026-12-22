@@ -23,6 +23,7 @@ import { lookupSpriteAppearance } from '../../../data/units/appearance/sprite';
 import { resolveBodyType } from '../../../data/units/appearance/bodyTypes';
 import { getFactionSkinByAtlasKey } from '../../../data/units/factionSkin';
 import { createRawCanvas } from '../../graphics/CanvasUtils';
+import { resolveAssetUrl } from '../assetUrl';
 
 /** 換色每次讀回／寫回的列數（一段的緩衝 = 寬 × 列 × 4 位元組） */
 const RETINT_CHUNK_ROWS = 256;
@@ -87,17 +88,6 @@ interface BakedAtlasEntry {
 interface SharedSilhouette {
     mips: Map<number, HTMLCanvasElement>;
     refs: number;
-}
-
-/**
- * resolveAssetUrl — 依據 Vite BASE_URL 解析相對資產路徑
- */
-export function resolveAssetUrl(relativePath: string): string {
-    const base = (typeof import.meta !== 'undefined' && import.meta.env && typeof import.meta.env.BASE_URL === 'string')
-        ? import.meta.env.BASE_URL
-        : './';
-    const cleanRel = relativePath.startsWith('/') ? relativePath.slice(1) : relativePath;
-    return base.endsWith('/') ? `${base}${cleanRel}` : `${base}/${cleanRel}`;
 }
 
 /**

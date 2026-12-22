@@ -340,14 +340,6 @@ export const VFX_FACTORY = {
     DEBUG_ORIGIN: -5,
     /** 除錯方塊邊長（px） */
     DEBUG_SIZE: 10,
-    /** 地表細節不透明度（比例） */
-    DETAIL_ALPHA: 0.3,
-    /** 森林細節尖端高度（px） */
-    FOREST_TIP_Y: -10,
-    /** 森林細節底邊半寬（px） */
-    FOREST_HALF_WIDTH: 8,
-    /** 森林細節底邊高度（px） */
-    FOREST_BASE_Y: 5,
 } as const;
 
 /** UNIT_SHATTER：保留既有視覺參數值。 */

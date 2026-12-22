@@ -15,7 +15,7 @@ import { HEX_SIZE } from "../../../constants";
 import { CC_BODY_ASSETS, SHEEP_BODY, type CcBodyType } from "../../../data/units/appearance/ccBody";
 import type { SpriteDirection } from "../../../data/units/appearance/selectSpriteFrame";
 import { createCanvas } from "../../graphics/CanvasUtils";
-import { resolveAssetUrl } from "../grid/TerrainTextureStore";
+import { resolveAssetUrl } from "../assetUrl";
 
 type Surface = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
 export type SurfaceFactory = (w: number, h: number) => Surface;

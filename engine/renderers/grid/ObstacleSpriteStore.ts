@@ -17,7 +17,7 @@ import { loopFrameIndex } from './TerrainLoopAtlas';
 import { HexLayout } from '../../../types';
 import { createCanvas } from '../../graphics/CanvasUtils';
 import { EnvironmentFactory } from '../../graphics/EnvironmentFactory';
-import { resolveAssetUrl } from './TerrainTextureStore';
+import { resolveAssetUrl } from '../assetUrl';
 
 /** 具名參數：保持原值與運算次序。 */
 const ICE_GLINT = {
@@ -97,7 +97,7 @@ class ObstacleSpriteStoreImpl {
     /** glint／glow 的疊層原型（每組一份，get() 每次只改 alpha 與位置後回傳同一個物件） */
     private overlays = new Map<string, ObstacleOverlaySet>();
     private _readyPromise: Promise<void>;
-    /** 圖集載入完成時遞增；用到裝飾的烘焙快取（地塊 sprite、草叢循環）據此重烘 */
+    /** 圖集載入完成時遞增；3D 的地表小物件（GroundDecor）據此重建 */
     private _revision = 0;
 
     constructor() {
@@ -133,11 +133,6 @@ class ObstacleSpriteStoreImpl {
 
     get revision(): number {
         return this._revision;
-    }
-
-    /** 此類型已載入的影格數（0＝沒有圖集或尚未載入） */
-    frameCount(type: string): number {
-        return this.images.has(type) ? (this.manifest?.types[type]?.variants.length ?? 0) : 0;
     }
 
     /** 地表裝飾用：取原始影格（idx 會取模） */

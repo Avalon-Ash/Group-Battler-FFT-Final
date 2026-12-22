@@ -52,7 +52,7 @@ export class RenderSpec {
 
         s += "| RenderOpType     | subLayer | 描述 |\n";
         s += "|------------------|----------|------|\n";
-        s += "| TERRAIN          | 10       | 地塊本體＋地表細節＋狀態／區域／地塊光（§12 優先序）＋貼地鋪設特效（§9，不是獨立 op） |\n";
+        s += "| TERRAIN          | 10       | 地塊（TerrainMesh 讀這個 op 畫）＋狀態／區域／地塊光（§12 優先序）＋貼地鋪設特效（§9，不是獨立 op） |\n";
         s += "| HAZARD           | 30       | 持續性空間危害（熔岩、毒沼、冰封、重力場；HazardPainter 零件層，錨點＝格子頂面中心，flat 層 ≤ HAZARD_RENDER.FLAT_MAX_RADIUS） |\n";
         s += "| VFX (isGround)   | 32       | 一般貼地特效（小型平貼、直立的柱／光束／結界），不套 z-boost；大型平貼特效改走 §9 |\n";
         s += "| AURA             | 38       | 單位施法圈 |\n";
@@ -194,7 +194,6 @@ export class RenderSpec {
         s += "  投射物：ProjectileRenderer 把發射格目前的位移加在繪製位置與尾跡，權重由 1 線性淡出，飛行進度 t 到 FLOAT_BOB.LAUNCH_FADE_T 時為 0。\n";
         s += "  光束：VFXRenderer 把起點格位移加在 op.ty、終點格與起點格的位移差寫進 Particle.beamEndDy（PartPainter.drawBeam 讀），兩端各跟自己的投影中心。\n";
         s += "  光砲（BEAM_STYLES 的 lance）同一條線、同一個排序鍵：砲口盤、命中盤、前緣光頭都畫在起點→終點的螢幕向量上。\n";
-        s += "- 地形 sprite 快取鍵不含位移（TerrainBlockCache 固定傳 0），否則每個縮放級距上千種組合（docs/archive/PERF_LIFECYCLE_FINDINGS.md）。\n";
         s += "驗證：npm run verify:coords -- --float（單位與腳下地塊的距離必須恆定）。\n\n";
 
         s += "--- \n\n";
@@ -319,10 +318,10 @@ export class RenderSpec {
         s += "不另外列舉地圖、不查地形高度（engine.getTerrainHeight 是模擬高度）、不呼叫 §5 的漂浮函式（FLOAT_CALLERS 不增加）。\n";
         s += "外觀（側面地層色帶、頂面程序圖樣、格間暗縫、側面保底亮度、頂面與格線的影內保底、冰原階緣霜、熔岩裂紋發光；TerrainShading；主光陰影的柔邊半徑 R3D_SHADOW.RADIUS*，只影響亮度）只在著色器裡，用世界座標與 instance 屬性取樣，不查貼圖、不改位置與排序；數值在群系表與 R3D_TILE。\n";
         s += "op.ty − 格心 py＝這一幀的螢幕位移（轉場落下、漂浮、崩塌掉落；往下為正）。WorldSpace.fromTileOp 把位移全部換成高度：場景高度＝op.th − 位移，地面位置（X、Z）不動，\n";
-        s += "所以頂面投回螢幕＝(op.tx, op.ty − op.th)，和 TerrainRenderer.drawBlock 畫的頂面同一點、同一個時間點；別處不換算。\n";
+        s += "所以頂面投回螢幕＝(op.tx, op.ty − op.th)；別處不換算。\n";
         s += "柱子是剛體：柱深＝op.th ＋ R3D_TILE.BASE_DEPTH ＋ 島底鐘形（R3D_TILE.BELL_*，格心離戰場中心越近越深，只往下長、不動頂面），位移只平移整根。崩塌中的格（op.z＜0）照 RenderList.terrainFallFade 變暗，到 0 不畫。\n";
         s += "戰場範圍（主光的陰影相機）看 GridCache.tileList，不看這一幀畫了幾根。驗收：tests/Render3DTerrain.test.ts、tests/Render3DContract.test.ts（不查地形高度）。\n\n";
-        s += "**地表小物件與紋路（G1）**：?decor=0 同時關閉配件與紋路。配件的小圖與擺放點讀 TERRAIN_AMBIENCE；R3D_DECOR_SCATTER 有登記的地形（目前沙漠，S1 群落與留白）由 GroundDecor.groundDecorField 依崖腳、鄰接障礙物、路邊與雜湊決定每格放幾個，中心留白（CLEAR_CENTER_RADIUS）、路格、障礙物格為 0，相鄰格的組一定不同；其餘地形沿用舊版的 variantFor 與 MATERIAL_CONFIG.terrain.grain.variants，每個變體一組。森林草叢、沙漠碎石、冰原碎冰、虛空碎塊用舊版同一批小圖（ObstacleSpriteStore.getFrame），每個是一片直立面，站在小圖下緣的地面線上（WorldSpace.fromUprightPlane），投回螢幕和舊版同一點；法線朝上。熔岩保留原有裂縫。\n";
+        s += "**地表小物件與紋路（G1）**：?decor=0 同時關閉配件與紋路。配件的小圖與擺放點讀 TERRAIN_AMBIENCE；R3D_DECOR_SCATTER 有登記的地形（目前沙漠，S1 群落與留白）由 GroundDecor.groundDecorField 依崖腳、鄰接障礙物、路邊與雜湊決定每格放幾個，中心留白（CLEAR_CENTER_RADIUS）、路格、障礙物格為 0，相鄰格的組一定不同；其餘地形用 variantFor 從 MATERIAL_CONFIG.terrain.variants 選，每個變體一組。森林草叢、沙漠碎石、冰原碎冰、虛空碎塊的小圖來自 ObstacleSpriteStore.getFrame，每個是一片直立面，站在小圖下緣的地面線上（WorldSpace.fromUprightPlane），錨點投回螢幕＝格頂中心＋擺放點；法線朝上。熔岩保留原有裂縫。\n";
         s += "整張地圖重建（map.generation）、換地形或圖集載好時重建目前地形的一個 InstancedMesh。配件頂點依格頂局部座標擺放，逐幀借用 TerrainMesh 已上傳的矩陣、顏色與每格畫哪一組的 aTileDecor（0＝不畫），跟著 TERRAIN op 漂浮、崩塌、轉場及淡出；只取矩陣的位移，不吃柱深縮放。路格與障礙格每幀即時寫成 0。\n";
         s += "配件吃場景光、做深度測試，在透明單位之前畫，唯讀不透明單位的模板位元，且不寫深度或模板、不進陰影圖。沙紋、冰刮痕與靜態反光、虛空刻紋在 TerrainShading 以格頂局部座標取樣，沿用頂面同一次繪製。配件隨地塊過 WorldGate 暖機及釋放；貼圖每幀向 BridgeTextures 借（載入窗內上傳、context 還原後重傳），圖集還沒好就不畫，revision 變了重建。驗證：tests/GroundDecor.test.ts、tests/GroundDecorScatter.test.ts。\n";
         s += "**島緣佈景（S4，ADR 0046）**：每張圖一個主地標，在島後緣一側的島外，不占任何一格；?setdress=0 關，?obst3d=0 時也沒有（它畫在障礙物模型層）。擺位由 engine/render3d/scene/setdress/setDressPlan 算：開局當下（map.generation）記一次島的範圍，錨點照預設取景（useGameCamera.centerCamera，填充 GAME_CAMERA_FIT.PAD_HEXES）哪一軸有空挑：直立畫面＝後排正後方 BEHIND；橫向、島的取景長寬比（SetDressSite.fitAspect，螢幕 Y 經 WorldSpace.screenYOfUnprojected）小於 SIDE_ASPECT＝最側那一格外 GAP_PX、前後在後排到島心的 DEPTH；否則＝最側邊的格到後排端點那條島邊上、從側角算 ALONG 的那一點往外 GAP_PX；高度＝最高地面 × LEVEL（橫向再 × SIDE_LEVEL）；之後縮圈不重算。輸出是未投影的世界座標（x, y＝py ÷ ISO_SCALE_Y）加高度，換成場景位置只經 WorldSpace.fromUnprojected；不讀任何 op，不跟地塊的轉場、漂浮、崩塌動。\n";

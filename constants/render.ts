@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  constants/render.ts — 渲染效能、快取、品質與光暈常數 SSOT ║
-// ║  職責：定義渲染效能診斷、地塊快取、自適應品質與光暈快取     ║
+// ║  職責：定義渲染效能診斷、液面快取、自適應品質與光暈快取     ║
 // ╚══════════════════════════════════════════════════════════╝
 
 /**
@@ -17,30 +17,10 @@ export const RENDER_PERF = {
     PHASES: ['world', 'overlay+hud'] as const,
 } as const;
 
-/**
- * 地形 Sprite 快取與量化參數 SSOT。
- */
+/** 漂浮位移的量化與液面循環影格的快取 */
 export const RENDER_CACHE = {
-    SCALE_STEPS: [1, 1.5, 2, 3, 4] as const,
-    /** 縮放級距遲滯比例：超出目前級距 5% 才升級（容許最多 5% 的放大模糊）；降級立即生效 */
-    SCALE_HYSTERESIS: 0.05,
-    MAX_TERRAIN_SPRITES: 2048,
-    /** 觸控裝置的地塊烘焙倍率上限：導播特寫時裝置縮放約 2.3，升到 3 倍每塊多 2.25 倍記憶體 */
-    MAX_SCALE_TOUCH: 2,
+    /** 漂浮地形位移的量化步距（px；VisualMath.floatBobAt） */
     FLOAT_STEP: 0.5,
-    HEIGHT_KEY_SCALE: 2,
-    SPRITE_PADDING: 4,
-    /**
-     * 地形 sprite 烘焙預算：每幀（TerrainRenderer.beginFrame 重置）累計烘焙超過此毫秒數，其餘未命中改借用
-     * 相鄰縮放級距或同一格上一次的 sprite。2026-10-19 前是「每 16 ms 時間窗」：單塊 4～9 ms，一幀內烘到一半
-     * 時間窗就過期重置，長幀永遠擋不住（戰鬥結束 300 ms、換圖 660 ms）。
-     */
-    BAKE_BUDGET_MS: 4,
-    /**
-     * 轉場（換圖 IN／OUT）期間的烘焙預算：新地圖沒有任何可借用的 sprite，超過預算的地塊延後到下一幀才畫
-     * （地塊正從畫面外落入，晚幾幀看不出來）。2560×1440 一塊約 4～9 ms，IN 約 1.5 秒內要烘完整張圖。
-     */
-    TRANSITION_BAKE_BUDGET_MS: 12,
     /** 液面循環影格（TerrainLoopAtlas）同時快取的組數上限（顏色 x layout x 量化強度）；每組約 2 MB，LRU 淘汰 */
     LOOP_LIQUID_SLOTS: 16,
     /** 液面循環影格排成一張圖的最大寬度（px）；超過就換行 */
@@ -127,20 +107,6 @@ export const SHOUT_GLOW = {
     SUCCESS_BLUR: 15,
     /** SUCCESS 昇華光暈隨壽命遞減，模糊量以此級距量化以重用 sprite */
     SUCCESS_BLUR_STEP: 3,
-} as const;
-
-/** 程序繪製參數：保留原始數值與運算次序。 */
-export const TERRAIN_CACHE_KEY = {
-    /** 縮放級距比較容差（倍） */
-    SCALE_EPSILON: 1e-4,
-    /** 快取縮放索引匹配容差（倍） */
-    SCALE_MATCH_EPSILON: 0.01,
-    /** 快取高度欄位遮罩（位元） */
-    HEIGHT_MASK: 511,
-    /** 快取高度欄位左移位數（bit） */
-    HEIGHT_SHIFT: 13,
-    /** 快取變體欄位遮罩（位元） */
-    VARIANT_MASK: 15,
 } as const;
 
 /**
@@ -291,7 +257,7 @@ export const GRID_TRANSITION_PARAM = {
 
 /** 具名參數：保持原值與運算次序。 */
 export const RENDER_DISPATCH_PARAM = {
-    /** 掉落深度淡出距離：z 為負時透明度＝1 − |z| ÷ 此值（px） */
+    /** 掉落深度變暗的距離：z 為負時亮度＝1 − |z| ÷ 此值（px；RenderList.terrainFallFade） */
     Z_FADE_DIST_PX: 800,
 } as const;
 

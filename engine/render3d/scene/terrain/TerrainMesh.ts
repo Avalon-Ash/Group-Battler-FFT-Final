@@ -526,7 +526,7 @@ export class TerrainMesh {
             this.coverAttr?.setX(drawn, coverAmount);
             if (isRoad) this.tint.multiply(this.roadTint);
             mesh.setColorAt(drawn, this.tint);
-            const variant = this.decorMap ? variantFor(op.tq, op.tr, MATERIAL_CONFIG.terrain.grain.variants) + 1 : 0;
+            const variant = this.decorMap ? variantFor(op.tq, op.tr, MATERIAL_CONFIG.terrain.variants) + 1 : 0;
             this.tileAttr?.setXYZ(
                 drawn,
                 floatXorHash2(op.tq, op.tr, R3D_TILE.STRATA_SEED) * 2 - 1,

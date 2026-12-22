@@ -193,7 +193,7 @@ export const R3D_PAINT = {
     SHADE_AREA: 0.338,
     LIGHT_AREA: 0.269,
     BEAD_LOSS: 0.0167,
-    /** 葉形筆觸（2.5D 像素座標，和 GRASS_DETAIL.tufts 同一套）：一叢三片葉，長、寬、左右張角（弧度） */
+    /** 葉形筆觸（畫布像素座標，和 GRASS_DETAIL.tufts 同一套）：一叢三片葉，長、寬、左右張角（弧度） */
     LEAF_LENGTH: 13,
     LEAF_WIDTH: 3,
     LEAF_SPREAD: 0.55,
@@ -229,7 +229,7 @@ export interface R3dFloorMaterial {
     PAINT_LIGHT: number;
     PAINT_AMP: number;
     PAINT_SCALE: number;
-    /** 葉形筆觸的強度（0＝不畫）：只畫在沒有地被的格（乘 1 − 草量），位置讀 2.5D 的 GRASS_DETAIL.tufts */
+    /** 葉形筆觸的強度（0＝不畫）：只畫在沒有地被的格（乘 1 − 草量），位置讀 GRASS_DETAIL.tufts */
     LEAF_AMP: number;
     /** 側面頂緣草皮往下垂的苔（雜訊決定垂多長）：最大垂長（世界長度）與沿面頻率（每世界長度）；側面三區開著才看得到 */
     TEETH: readonly [number, number];
@@ -464,7 +464,7 @@ export const R3D_TILE = {
      */
     SIDE_TOP_SHADE: 0.95,
     SIDE_BOTTOM_SHADE: 0.7,
-    /** 柱子在高度 0 以下再往下延伸多深（場景單位；舊管線的島嶼底座約 55～120 世界像素） */
+    /** 柱子在高度 0 以下再往下延伸多深（場景單位） */
     BASE_DEPTH: 2.4,
     /** 每格亮度雜訊的種子（engine/math/hash 的 floatXorHash2） */
     TOP_JITTER_SEED: 4177,
@@ -688,6 +688,11 @@ export const R3D_GROUND_DECOR = {
     LIFT_PX: 0.35,
     /** 片段不透明度低於這個值就丟掉（只丟看不見的；柔邊靠混色） */
     ALPHA_CUT: 0.02,
+    /**
+     * 小物件的亮度倍率（sRGB 上乘），沒列的地形是 1。只加亮不壓暗：
+     * 地面與光本來就偏暗，再壓暗小物件會糊進地面（12-04 對照圖）。
+     */
+    GAIN: { VOID: 1.65 } as Readonly<Partial<Record<TerrainAmbienceBiome, number>>>,
     SURFACE: {
         SAND_CONTRAST: 1.5,
         ICE_SCRATCH_ALPHA: 0.18,
@@ -700,7 +705,7 @@ export const R3D_GROUND_DECOR = {
 } as const;
 
 /**
- * S1 群落與留白（scene-design §6）：3D 專用的小物件擺法，不動 2D 共用的 TERRAIN_AMBIENCE。
+ * S1 群落與留白（scene-design §6）：這裡有登記的地形，每格放幾個由下面的分數決定，不看 TERRAIN_AMBIENCE 的 countByVariant。
  * 每格一個「佈景分數」＝雜湊雜訊 ＋ 崖腳 ＋ 鄰接障礙物 ＋ 路邊，取整數就是這格放幾個小物件（上限 MAX_COUNT）；
  * 中心留白（MAP_GENERATION.CLEAR_CENTER_RADIUS）、路格、障礙物格一律 0。
  * 崖腳＝有鄰格比這格高 R3D_OBSTACLE.RIDGE_DROP_TIERS 層以上（和障礙物的崖頂同一把尺）。

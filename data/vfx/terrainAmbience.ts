@@ -2,17 +2,13 @@
  * TERRAIN AMBIENCE SSOT (R2)
  * -----------------------------------------------------------------------------
  * 地表氛圍效果的單一設定表：
- *  - TERRAIN_AMBIENCE：以地形類型為鍵，記錄該地形的地表細節（種類、是否烘焙、參數、循環週期與影格數）
- *    與熔岩液面（顏色、強度）。
- *  - TERRAIN_LIQUID：液面循環影格的共用參數（HazardPainter 也經由 drawLiquid 使用）。
+ *  - TERRAIN_AMBIENCE：以地形類型為鍵，記錄該地形的地表紋路與小物件擺法（TerrainShading、GroundDecor 讀）。
+ *  - TERRAIN_LIQUID：液態危害區循環影格的參數（TerrainLoopAtlas）。
  *  - WEATHER_AMBIENCE / WEATHER_BOUNDS：以 ambientType 為鍵的天氣粒子參數與生成範圍。
  *
  * 規則：
- *  - 靜態細節（baked: true）烘進地形 sprite；動態效果（baked: false）預渲染成循環影格，
- *    執行期每格每幀只做一次 drawImage。
- *  - 循環週期內所有動作都必須是週期函數（頭尾影格無縫銜接）。
- *  - 修改本檔數值後，若頁面已在跑，需呼叫 TerrainLoopAtlas.reset()（或重新整理）才會重烘；
- *    烘焙型細節則隨地形 sprite 快取重烘（改貼圖版本或重整）。
+ *  - 液面循環週期內所有動作都必須是週期函數（頭尾影格無縫銜接）。
+ *  - 紋路的數值寫進地塊的著色器、液面預烘成影格：頁面已在跑時改本檔，要重新整理才看得到。
  */
 import type {
     AmbienceWeatherType,
@@ -24,92 +20,49 @@ import type {
     TerrainAmbienceBiome,
     TerrainAmbienceEntry,
     TerrainDecorConfig,
-    TerrainEdgeConfig,
     WeatherAmbienceConfig,
     WeatherBoundsConfig,
 } from '../../types';
 import type { PartAnim } from '../../types/VFXSchema';
 
-const TWO_PI = Math.PI * 2;
-
-/** 冰面反光：高光帶沿對角線滑過整格，slide = u * wrap - offset，u 為週期內進度（0..1） */
-const ICE_SLIDE_SPEED = 0.5;
-const ICE_SLIDE_WRAP = 2.5;
-/** 草叢風擺角速度（rad/s）；週期 = 2π / 角速度 */
-const GRASS_WIND_OMEGA = 1.2;
-
 export const GRASS_DETAIL: GrassDetailConfig = {
     kind: 'GRASS',
-    baked: false,
-    loop: { period: TWO_PI / GRASS_WIND_OMEGA, frames: 16 },
-    fallbackColor: '#14532d',
-    // 3 叢草相對格心的位置與使用的草叢精靈編號（精靈編號會隨地形 variant 輪替，variant 0 與舊版一致）
+    // 3 叢草相對格心的位置與使用的草叢精靈編號（精靈編號會隨地形 variant 輪替）
     tufts: [
         { x: -14, y: -2, sprite: 1 },
         { x: 12, y: 4, sprite: 2 },
         { x: -2, y: 14, sprite: 3 },
     ],
-    // 風擺幅度（px）；xPhase（rad/px）讓不同位置的格子相位錯開，形成風吹過草地的波浪
-    windAmplitude: 4,
-    windXPhase: 0.05,
-    // 單叢草精靈（VFXFactory.getGrassSprite）的繪製參數
-    sprite: {
-        size: 64,
-        anchorX: 32,
-        anchorY: 48,
-        scaleBase: 0.8,
-        scaleStep: 0.1,
-        scaleCycle: 5,
-        bladeHeight: 22,
-        bladeWidth: 6,
-        shadowRadiusMul: 2,
-        shadowColor: 'rgba(0,0,0,0.35)',
-        rootColor: 'rgba(0,0,0,0.4)',
-        tipColor: '#ffffff',
-        midStop: 0.5,
-        curveCtrl: 0.5,
-    },
-    // 2026-10-19：KayKit 草叢／灌木預渲染（tools/assets/blender/render_obstacle.py DECOR_GRASS），風擺改為以底部為軸的斜切
-    decor: { type: 'DECOR_GRASS', bakeScale: 2, scale: 1, frameStep: 2, countByVariant: [2, 1, 3, 1] },
+    // 2026-10-19：KayKit 草叢／灌木預渲染（tools/assets/blender/render_obstacle.py DECOR_GRASS）
+    decor: { type: 'DECOR_GRASS', scale: 1, frameStep: 2, countByVariant: [2, 1, 3, 1] },
 };
 
 export const ICE_SHEEN: IceSheenDetailConfig = {
     kind: 'ICE_SHEEN',
-    baked: false,
-    loop: { period: ICE_SLIDE_WRAP / ICE_SLIDE_SPEED, frames: 24 },
-    // 裁切六角形半徑 = HEX_SIZE * radiusRatio
+    // 反光帶收邊的六角形半徑 = HEX_SIZE * radiusRatio
     radiusRatio: 0.9,
     // 漸層軸長 = HEX_SIZE * gradientSpan（從 (-w,-w) 到 (w,w)）
     gradientSpan: 2,
-    slideWrap: ICE_SLIDE_WRAP,
-    slideOffset: 0.7,
     bandHalfWidth: 0.3,
-    bandPeakColor: 'rgba(255,255,255,0.25)',
-    bandEdgeColor: 'rgba(255,255,255,0)',
     // 固定的兩道刮痕（線段 x1,y1,x2,y2）
-    scratchColor: 'rgba(255,255,255,0.1)',
     scratchWidth: 1,
     scratches: [
         [-5, 5, 5, -5],
         [2, 8, 8, 4],
     ],
-    framePad: 2,
 };
 
 export const SAND_RIPPLES: SandRipplesDetailConfig = {
     kind: 'SAND_RIPPLES',
-    baked: true,
-    fallbackColor: '#92400e',
     lineWidth: 1.5,
     alpha: 0.15,
     // 三條沙紋：列索引 -1..1，列距（等距壓縮後的像素）
     rowFrom: -1,
     rowTo: 1,
     rowSpacing: 8,
-    // 每條沙紋的橫向範圍與取樣間隔
+    // 每條沙紋的橫向範圍
     xFrom: -15,
     xTo: 15,
-    xStep: 5,
     waveFrequency: 0.3,
     waveAmplitude: 2,
     // 沙紋整體垂直偏移 = offsetAmplitude * variantPhases[variant % length]
@@ -119,7 +72,6 @@ export const SAND_RIPPLES: SandRipplesDetailConfig = {
 
 export const VOID_RUNES: RunesDetailConfig = {
     kind: 'RUNES',
-    baked: true,
     // 哪些 variant 的格子帶有紋路（索引 = variant % length）
     variantMask: [true, false, true, false],
     arms: 4,
@@ -135,36 +87,22 @@ const DECOR_SPOTS = [
     { x: 2, y: 15 },
 ] as const;
 
-/** 靜態裝飾：同一格第 i 個往後跳幾張影格（2.5D 地塊與 3D 小物件共用，選圖規則在 DecorPlacement.staticDecorPlacements） */
+/** 靜態裝飾：同一格第 i 個往後跳幾張影格（選圖規則在 DecorPlacement.staticDecorPlacements） */
 export const STATIC_DECOR_FRAME_STEP = 3;
 
 const SAND_PEBBLES: TerrainDecorConfig = { type: 'DECOR_PEBBLE', scale: 1, spots: DECOR_SPOTS, countByVariant: [2, 0, 1, 1] };
 const ICE_SHARDS: TerrainDecorConfig = { type: 'DECOR_ICE', scale: 1, spots: DECOR_SPOTS, countByVariant: [1, 0, 2, 0] };
 const VOID_RUBBLE: TerrainDecorConfig = { type: 'DECOR_RUBBLE', scale: 1, spots: DECOR_SPOTS, countByVariant: [0, 1, 0, 1] };
 
-/** 崖邊裝飾（T2，2026-10-19）：顏色在曝光（TERRAIN_SKIN.exposure）之前，所以 VOID 用偏暗的值 */
-const FOREST_FRINGE: TerrainEdgeConfig = { kind: 'FRINGE', color: '#0d3a1c', tipColor: '#2f6b25', spacing: 2.6, minLen: 3, maxLen: 9, width: 1.4 };
-const ICE_EAVE: TerrainEdgeConfig = { kind: 'EAVE', color: '#f0f9ff', width: 3, dripEvery: 6, dripMin: 3, dripMax: 9, dripWidth: 2.2 };
-const MAGMA_GLOW: TerrainEdgeConfig = { kind: 'GLOW', color: '#ff8a1f', width: 2.5, alpha: 0.75, dripEvery: 9, dripMin: 6, dripMax: 18 };
-const VOID_GLOW: TerrainEdgeConfig = { kind: 'GLOW', color: '#3f3290', width: 1.6, alpha: 0.35, dripEvery: 0, dripMin: 0, dripMax: 0 };
-
 export const TERRAIN_AMBIENCE: Readonly<Record<TerrainAmbienceBiome, TerrainAmbienceEntry>> = {
-    VOID: { detail: VOID_RUNES, liquid: null, decor: VOID_RUBBLE, edge: VOID_GLOW },
-    FOREST: { detail: GRASS_DETAIL, liquid: null, decor: null, edge: FOREST_FRINGE },
-    ICE: { detail: ICE_SHEEN, liquid: null, decor: ICE_SHARDS, edge: ICE_EAVE },
-    // 熔岩：地塊頂面疊一層循環液面
-    MAGMA: { detail: { kind: 'NONE', baked: false }, liquid: { color: '#ef4444', intensity: 1.0 }, decor: null, edge: MAGMA_GLOW },
-    DESERT: { detail: SAND_RIPPLES, liquid: null, decor: SAND_PEBBLES, edge: null },
+    VOID: { detail: VOID_RUNES, decor: VOID_RUBBLE },
+    FOREST: { detail: GRASS_DETAIL, decor: null },
+    ICE: { detail: ICE_SHEEN, decor: ICE_SHARDS },
+    MAGMA: { detail: { kind: 'NONE' }, decor: null },
+    DESERT: { detail: SAND_RIPPLES, decor: SAND_PEBBLES },
 };
 
-const TERRAIN_AMBIENCE_BY_NAME: Readonly<Record<string, TerrainAmbienceEntry | undefined>> = TERRAIN_AMBIENCE;
-
-/** 以地形類型字串取設定；未登記的類型回傳 undefined */
-export function getTerrainAmbience(type: string): TerrainAmbienceEntry | undefined {
-    return TERRAIN_AMBIENCE_BY_NAME[type];
-}
-
-/** 液面循環影格的共用參數：drawLiquid（地塊熔岩與 HazardPainter 的液態危害區）共用 */
+/** 液面循環影格的參數：HazardPainter 的液態危害區 */
 export const TERRAIN_LIQUID: LiquidLoopConfig = {
     // 週期內所有動作的諧波數 k 必須是整數（角速度 = 2π * k / period）
     loop: { period: 10, frames: 48 },

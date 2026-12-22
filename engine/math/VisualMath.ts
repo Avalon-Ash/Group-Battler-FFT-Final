@@ -62,8 +62,8 @@ export class VisualMath {
         return 0;
     }
 
-    public static getIsoVisualY(y: number, z: number, extraOffset: number = 0): number {
-        return y - z + extraOffset;
+    public static getIsoVisualY(y: number, z: number): number {
+        return y - z;
     }
 
     public static calculateProjectedAngle(p1: Point3D, p2: Point3D): number {

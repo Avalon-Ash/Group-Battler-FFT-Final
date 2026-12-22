@@ -53,7 +53,7 @@ TYPES = {
     'OBSIDIAN_PILLAR': {'fit': 0.78, 'variants': [
         {'prisms': 'obsidian', 'seed': s, 'height': h} for s, h in ((11, 108), (12, 96), (13, 116), (14, 100))
     ]},
-    # 不阻擋的地表裝飾（VISUAL_ROADMAP T2）：小尺寸、細描邊；TerrainLoopAtlas／bakeBlock 依格子雜湊擺放
+    # 不阻擋的地表裝飾（VISUAL_ROADMAP T2）：小尺寸、細描邊；GroundDecor 依格子雜湊擺放
     'DECOR_GRASS': {'fit': 0.30, 'outline': 1.0, 'tint': (0.54, 0.78, 0.48), 'variants': [
         {'file': f'{FOREST}/Grass_1_A_Color1.gltf', 'height': 16},
         {'file': f'{FOREST}/Grass_1_C_Color1.gltf', 'height': 16},

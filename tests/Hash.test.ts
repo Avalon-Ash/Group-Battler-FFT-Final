@@ -55,7 +55,7 @@ function results(): Record<string, unknown> {
     const terrain = load('engine/renderers/grid/TerrainLoopAtlas.ts', 'seeded', 'mulberry32');
     const part = load('engine/renderers/vfxparts/PartSpec.ts', 'createPartRng');
     const noise = load('engine/graphics/materials/NoiseLib.ts', 'hash2', 'floatXorHash2');
-    const edge = load('engine/renderers/grid/TerrainRenderer.ts', 'edgeHash', 'imulMix3');
+    const edge = shared().imulMix3;
     const obstacle = load('engine/renderers/grid/ObstacleSpriteStore.ts', 'obstacleVariant');
     const matrix = load('components/ui/showcase/useMatrixRain.ts', 'getStableChar', 'stableMatrixChar');
     const simText = fs.readFileSync('engine/math/rng.ts', 'utf8');

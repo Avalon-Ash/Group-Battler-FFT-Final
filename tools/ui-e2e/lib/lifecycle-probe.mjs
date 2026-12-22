@@ -244,7 +244,7 @@ export async function collectSnapshot(opts) {
         tryImport('/engine/renderers/RenderStats.ts'),
     ]);
     if (vf) caches.VFXFactory = vf.VFXFactory.cache.size;
-    if (la) caches.TerrainLoopAtlas = { liquid: la.TerrainLoopAtlas.getLiquidStats(), grassColors: la.TerrainLoopAtlas._grass.size, bakeCount: la.TerrainLoopAtlas.bakeCount };
+    if (la) caches.TerrainLoopAtlas = { liquid: la.TerrainLoopAtlas.getLiquidStats() };
     if (rs) {
         const R = rs.RenderStats;
         if (R.enabled) {

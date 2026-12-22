@@ -40,7 +40,7 @@ function otherOp(list: RenderList, type: RenderOpType) {
 
 function cachedTile(q: number, r: number): CachedTile {
     const p = HexUtils.toPx(q, r, CFG);
-    return { q, r, px: p.x, py: p.y, h: 0, key: `${q},${r}`, edgeMask: 0, baseLevel: 0 };
+    return { q, r, px: p.x, py: p.y, h: 0, key: `${q},${r}` };
 }
 
 interface Column {

@@ -1,9 +1,9 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  GroundDecor — 地表小物件的直立小圖（RenderSpec §15，G1）  ║
 // ║  職責：目前地形各組小圖合入一個 InstancedMesh。            ║
-// ║  上游：小圖與擺放點取 TERRAIN_AMBIENCE，選圖規則和 2.5D    ║
-// ║  共用 graphics/utils/DecorPlacement；影格讀                ║
-// ║  ObstacleSpriteStore（舊版同一批圖）；貼圖向 BridgeTextures║
+// ║  上游：小圖與擺放點取 TERRAIN_AMBIENCE，選圖規則在         ║
+// ║  graphics/utils/DecorPlacement；影格讀                     ║
+// ║  ObstacleSpriteStore；貼圖向 BridgeTextures                ║
 // ║  借；TerrainMesh 按 TERRAIN op 順序提供原本就上傳的矩陣、  ║
 // ║  顏色，和每格畫哪一組的 aTileDecor。                       ║
 // ║  [ARCH] S1 群落與留白（R3D_DECOR_SCATTER 有登記的地形）：  ║
@@ -23,7 +23,6 @@
 import { BufferGeometry, Float32BufferAttribute, InstancedMesh, MeshLambertMaterial, NotEqualStencilFunc, Vector3, type InstancedBufferAttribute, type Texture } from 'three';
 import { BLOCK_HEIGHT, FIELD_CENTER, MAP_GENERATION } from '../../../../constants';
 import { R3D_DECOR_CHROMA, R3D_DECOR_SCATTER, R3D_GROUND_DECOR, R3D_LUMA_709, R3D_OBSTACLE, R3D_STENCIL } from '../../../../constants/render3d';
-import { TERRAIN_SKIN } from '../../../../constants/terrain';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceBiome } from '../../../../types';
@@ -72,7 +71,7 @@ export function groundDecorSets(biome: TerrainAmbienceBiome): readonly DecorSet[
     const scatter = R3D_DECOR_SCATTER[biome];
     const decor = TERRAIN_AMBIENCE[biome].decor;
     if (!scatter || !decor) {
-        return Array.from({ length: MATERIAL_CONFIG.terrain.grain.variants }, (_, variant) => ({ group: variant + 1, placements: groundDecorPlacements(biome, variant) }));
+        return Array.from({ length: MATERIAL_CONFIG.terrain.variants }, (_, variant) => ({ group: variant + 1, placements: groundDecorPlacements(biome, variant) }));
     }
     const sets: DecorSet[] = [];
     for (let count = 1; count <= scatter.MAX_COUNT; count++) {
@@ -152,20 +151,16 @@ export function groundCoverCells(map: DecorFieldMap): CoverCellTraits[] {
     return cells;
 }
 
-/** 擺放與選圖：和 2.5D 同一份規則（DecorPlacement；草＝TerrainLoopAtlas.bakeGrassDecor，其他＝TerrainRenderer.paintStaticDecor） */
+/** 擺放與選圖（規則在 DecorPlacement）：草地形擺草叢，其他地形擺 decor 登記的小物件 */
 export function groundDecorPlacements(biome: TerrainAmbienceBiome, variant: number): readonly DecorPlacement[] {
     const { detail, decor } = TERRAIN_AMBIENCE[biome];
     if (detail.kind === 'GRASS') return grassDecorPlacements(detail, variant);
     return decor ? staticDecorPlacements(decor, variant) : [];
 }
 
-/**
- * 舊版把非草的小物件烘進地塊後一起乘 TERRAIN_SKIN.exposure（sRGB 上乘）；草另外畫、不乘。這裡換成線性的倍率。
- * 只取加亮：3D 的地面與光已經比舊版暗，再壓暗小物件會糊進地面（12-04 對照圖）。
- */
+/** 小物件的線性亮度倍率（R3D_GROUND_DECOR.GAIN 記的是 sRGB 上的倍率） */
 export function groundDecorGain(biome: TerrainAmbienceBiome): number {
-    if (TERRAIN_AMBIENCE[biome].detail.kind === 'GRASS') return 1;
-    return Math.max(1, TERRAIN_SKIN.exposure[biome] ?? 1) ** SRGB_GAMMA;
+    return (R3D_GROUND_DECOR.GAIN[biome] ?? 1) ** SRGB_GAMMA;
 }
 
 function buildGeometry(biome: TerrainAmbienceBiome, frames: GroundDecorSource['frames']): { geometry: BufferGeometry; image: CanvasImageSource } | null {

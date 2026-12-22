@@ -4,13 +4,13 @@
 // ║        （op.tx、op.ty）。                                   ║
 // ║  上游：bridge/BridgeCapture 逐個 op 呼叫，ctx 是記錄畫布   ║
 // ║        （ADR 0039）。                                       ║
-// ║  [ARCH] 規則見 engine/renderers/RenderSpec.ts §1、§3、§9。  ║
+// ║  [ARCH] TERRAIN 不在這裡：地塊由 render3d 的 TerrainMesh    ║
+// ║  畫，它的疊層與貼地鋪設由 BridgeCapture 直接記。            ║
+// ║  [ARCH] 規則見 engine/renderers/RenderSpec.ts §1、§3。      ║
 // ║         OBSTACLE 錨點讀精靈本身（SpriteManager），不寫死。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { RenderOp, RenderOpType, terrainFallFade } from "./RenderList";
-import type { GroundDrapeLayer } from "./GroundDrape";
-import { TerrainRenderer } from "./grid/TerrainRenderer";
+import { RenderOp, RenderOpType } from "./RenderList";
 import { GridOverlays } from "./grid/GridOverlays";
 import { HazardPainter } from "./grid/painters/HazardPainter";
 import { SpriteManager } from "../sprites";
@@ -25,28 +25,12 @@ export class RenderDispatcher {
         op: RenderOp, 
         layout: HexLayout, 
         globalTime: number,
-        unitRenderer: UnitRenderSystem,
-        drape?: GroundDrapeLayer
+        unitRenderer: UnitRenderSystem
     ) {
         const x = op.tx;
         const y = op.ty;
 
         switch (op.type) {
-            case RenderOpType.TERRAIN:
-                // [FIX] 為掉落的地塊計算淡出透明度
-                let finalAlpha = op.alpha;
-                if (op.z < 0) {
-                    // 掉落深度越深，透明度越低 (從 0 到 -1000 掉落)
-                    finalAlpha = terrainFallFade(op.z);
-                }
-                TerrainRenderer.drawBlock(ctx, x, y, op.tsize, op.th, op.ttheme!, op.ttype, globalTime, layout, finalAlpha, op.tq, op.tr, op.tEdge, op.tBase);
-                TerrainRenderer.drawTerrainDetail(ctx, x, y, op.th, op.ttype, op.tdetail, op.tq, op.tr, globalTime, layout, op.ttheme!, finalAlpha);
-                // Draw base overlays (status, zones, lights, presence)
-                GridOverlays.drawOverlays(ctx, x, y, op.th, op.tsize, op.oStatus, op.oDanger, op.oLightCol, op.oLightInt, false, '', false, false, false, op.oHasUnit, op.tq, op.tr, op.time, layout);
-                // 貼地鋪設特效：裁切到這格頂面（RenderSpec §9）
-                if (drape) drape.drawOnTile(ctx, op, x, y, layout, globalTime);
-                break;
-
             case RenderOpType.OVERLAY:
                 // Draw indicators (range, hover, warning, last stand)
                 GridOverlays.drawOverlays(ctx, x, y, op.th, op.tsize, undefined, undefined, null, 0, op.oRange, op.oRangeCol, op.oHover, op.oWarning, op.oLastStand, false, op.tq, op.tr, op.time, layout);

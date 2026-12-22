@@ -4,11 +4,8 @@
 // ║        影格。座標原點＝頂面中心（canvas 單位，y 已等距壓縮）║
 // ║  上游：TERRAIN_AMBIENCE 的 decor（靜態）與 GRASS_DETAIL    ║
 // ║        （草叢）。                                          ║
-// ║  下游：2.5D TerrainRenderer.paintStaticDecor（烘進地塊）、 ║
-// ║        TerrainLoopAtlas.bakeGrassDecor（草叢循環影格）、   ║
-// ║        3D GroundDecor.groundDecorPlacements（每變體一組）。║
-// ║  [ARCH] 只回資料；缺圖時怎麼辦（停、跳過、整組不建）由各  ║
-// ║  呼叫端決定。不 import 任何渲染器（2.5D 入口不拉進 three）。║
+// ║  下游：GroundDecor.groundDecorPlacements（每變體一組）。   ║
+// ║  [ARCH] 只回資料；缺圖時怎麼辦由呼叫端決定。               ║
 // ╚══════════════════════════════════════════════════════════╝
 import { STATIC_DECOR_FRAME_STEP } from '../../../data/vfx/terrainAmbience';
 import type { GrassDetailConfig, TerrainDecorConfig } from '../../../types';

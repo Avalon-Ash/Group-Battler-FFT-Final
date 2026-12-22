@@ -12,7 +12,7 @@ import { GameEngine, Agent } from "../../game";
 import { GridCache } from "./GridCache";
 import { RenderList, RenderOpType } from "../RenderList";
 import { Hex, Skill } from "../../../types";
-import { HEX_SIZE, ISO_SCALE_Y, ZONE_RENDER, GRID_TRANSITION_PARAM, TERRAIN_THEMES, UNIT_OUTLINE } from "../../../constants";
+import { HEX_SIZE, ISO_SCALE_Y, ZONE_RENDER, GRID_TRANSITION_PARAM, UNIT_OUTLINE } from "../../../constants";
 import { HexUtils } from "../../utils";
 import { VisualMath } from "../../math/VisualMath";
 
@@ -41,7 +41,6 @@ export class GridRenderStrategy {
 
         cache.ensure(engine);
         const scene = engine.currentScene;
-        const theme = TERRAIN_THEMES[scene.textureType] ?? TERRAIN_THEMES.VOID;
         // 漂浮位移只加在繪製位置 ty（不進排序鍵 op.y）；同一個值也由 RenderPipeline 併入繪製用地面高度（見 RenderSpec）
         const floating = VisualMath.isFloatingBiome(scene.textureType);
 
@@ -84,7 +83,7 @@ export class GridRenderStrategy {
         }
 
         for (const tile of cache.tileList) {
-            const { q, r, px, py, h, key, edgeMask, baseLevel } = tile;
+            const { q, r, px, py, h, key } = tile;
             
             // 使用 VisualMath 進行轉場位移解算
             const offset = VisualMath.getTransitionOffset(px, py, engine.mapConfig, transitionT, transitionPhase);
@@ -122,11 +121,9 @@ export class GridRenderStrategy {
             const op = renderList.next();
             op.type = RenderOpType.TERRAIN;
             op.tq = q; op.tr = r; op.th = h;
-            op.tEdge = edgeMask;
-            op.tBase = baseLevel;
             op.tx = px; op.ty = visualBaseY + bob; 
             op.y = visualBaseY; // Sorting based on footprint
-            op.tsize = HEX_SIZE; op.ttheme = theme; op.ttype = scene.textureType; op.tdetail = theme.detail;
+            op.tsize = HEX_SIZE; op.ttype = scene.textureType;
             op.oStatus = this._unitVisualStatus.get(key);
             // 主角腳下那格的地塊光（UNIT_OUTLINE.TILE_LIGHT；GridOverlays 的 LIGHT 層，優先序最低）
             const marker = this._markerTiles.get(key);
@@ -188,12 +185,10 @@ export class GridRenderStrategy {
             const op = renderList.next();
             op.type = RenderOpType.TERRAIN;
             op.tq = q; op.tr = r; op.th = h; // Keep original height for block thickness
-            op.tEdge = 0; // 掉落中的地塊不套用鄰格遮罩
-            op.tBase = 0; // 掉落中的地塊維持舊基座
             op.tx = pos.x; op.ty = visualBaseY + (floating ? VisualMath.floatBobAt(pos.x, pos.y, globalTime) : 0); 
             op.y = pos.y + offset; // Sorting based on initial footprint, ignore falling Z
             op.z = z; // Negative Z indicates falling and used for opacity calculation
-            op.tsize = HEX_SIZE; op.ttheme = theme; op.ttype = scene.textureType; op.tdetail = theme.detail;
+            op.tsize = HEX_SIZE; op.ttype = scene.textureType;
             op.oStatus = undefined;
             op.oDanger = undefined; 
             op.oRange = false;

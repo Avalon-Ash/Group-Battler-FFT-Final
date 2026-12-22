@@ -6,6 +6,9 @@ engine/render3d/RendererChoice.ts
 engine/renderers/CtxOpCounter.ts
 engine/renderers/SpriteCapture.ts
 engine/renderers/background.ts
+engine/renderers/grid/TerrainBlockCache.ts
+engine/renderers/grid/TerrainRenderer.ts
+engine/renderers/grid/TerrainTextureStore.ts
 engine/renderers/lighting/GeoMaskGpu.ts
 engine/renderers/lighting/LightingGate.ts
 engine/renderers/lighting/LightingPass.ts

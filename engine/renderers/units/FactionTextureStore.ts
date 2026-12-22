@@ -14,7 +14,7 @@ import {
     FACTION_MANIFEST_PATH,
     resolveTextureSlot,
 } from '../../../data/units/factionSkin';
-import { resolveAssetUrl } from './SpriteAtlasStore';
+import { resolveAssetUrl } from '../assetUrl';
 
 class FactionTextureStore {
     private manifest: FactionAssetManifest | null = null;

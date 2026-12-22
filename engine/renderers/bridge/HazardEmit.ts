@@ -19,7 +19,6 @@
 
 import type { HexLayout } from '../../../types';
 import { R3D_BRIDGE } from '../../../constants/render3d';
-import { TERRAIN_LIQUID } from '../../../data/vfx/terrainAmbience';
 import { SurfacePainter, createLiquidPlacement } from '../../graphics/painters/SurfacePainter';
 import {
     createPartPlacement, placePart, type DrawPartOptions, type PartPlacement, type PartSprite,
@@ -143,7 +142,7 @@ export class HazardEmitter implements HazardSink {
         // 舊路徑（MaskRecorder.drawState）alpha <= 0 不記錄
         if (alpha <= 0) return;
         const p = this.liquidP;
-        SurfacePainter.liquidPlacement(x, y, color, time, intensity, layout, variant, phase, TERRAIN_LIQUID.bakeScale, p);
+        SurfacePainter.liquidPlacement(x, y, color, time, intensity, layout, variant, phase, p);
         if (!isDrawableImage(p.sheet, this.size)) return;
         const q = out.next(p.sheet);
         q.sx = p.sx; q.sy = p.sy; q.sw = p.sw; q.sh = p.sh;

@@ -14,7 +14,7 @@
 | **V5** | 直接繪製器零件化 | ✅ `UnitAuraPainter`（法陣）、`ShieldPainter`（稜柱）、`HazardPainter`（零件層）。 |
 | **V6–V7** | 外觀調校、生物群系增益與保真基準驗證 | ✅ `VFX_BIOME_GAIN`（防止亮底發白）、隕石落影、光束端點；battle_frozen 重錄於 `359bc66`。 |
 | **O1–O4** | 場景障礙物 CC0 3D 預渲染 | ✅ KayKit 與 Kenney 模型於 Blender 離線渲染，`ObstacleSpriteStore` 依 manifest 錨點載入；`ad64afd`。 |
-| **T0–T5** | 地形調色盤、熔岩重繪、裝飾與天氣零件化 | ✅ `TERRAIN_SKIN.lumaBudget`、`TERRAIN_AMBIENCE.edge` 崖邊裝飾、PART 天氣粒子；`f312187`。 |
+| **T0–T5** | 地形調色盤、熔岩重繪、裝飾與天氣零件化 | ✅ 熔岩液面、地表小物件（`TERRAIN_AMBIENCE`）、PART 天氣粒子；`f312187`。地塊精靈與崖邊裝飾已隨 2.5D 刪除。 |
 | **UA / UF / MF** | 奧義時序反饋、命中光爆、近戰揮擊命中包 | ✅ `tests/UltSpec.test.ts`、`UltFeelStore` 命中局部光爆（`c7df349`）、`tests/MeleeFxSpec.test.ts`（`3c9d06f`）。 |
 | **打光（11-28～29）** | WebGL2 打光與後製通道、GL 遮罩、特效保色相、單位受光 | ✅ ADR 0029～0034；打光那組保真基準 `tools/ui-e2e/baseline/fidelity-lit/`；暫緩項目見 [待辦](TODO.md#等證據才動)。 |
 

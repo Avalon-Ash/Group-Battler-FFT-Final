@@ -710,57 +710,24 @@ interface GrassTuftConfig {
     sprite: number;
 }
 
-interface GrassSpriteConfig {
-    size: number;
-    anchorX: number;
-    anchorY: number;
-    scaleBase: number;
-    scaleStep: number;
-    scaleCycle: number;
-    bladeHeight: number;
-    bladeWidth: number;
-    shadowRadiusMul: number;
-    shadowColor: string;
-    rootColor: string;
-    tipColor: string;
-    midStop: number;
-    curveCtrl: number;
-}
-
 export interface GrassDetailConfig {
     kind: 'GRASS';
-    baked: false;
-    loop: LoopTiming;
-    fallbackColor: string;
     tufts: readonly GrassTuftConfig[];
-    windAmplitude: number;
-    windXPhase: number;
-    sprite: GrassSpriteConfig;
-    /** 預渲染草叢（ObstacleSpriteStore 的裝飾圖集）；載入前退回 sprite 程序化草叢 */
-    decor: { type: string; bakeScale: number; scale: number; frameStep: number; countByVariant: readonly number[] };
+    /** 預渲染草叢（ObstacleSpriteStore 的裝飾圖集） */
+    decor: { type: string; scale: number; frameStep: number; countByVariant: readonly number[] };
 }
 
 export interface IceSheenDetailConfig {
     kind: 'ICE_SHEEN';
-    baked: false;
-    loop: LoopTiming;
     radiusRatio: number;
     gradientSpan: number;
-    slideWrap: number;
-    slideOffset: number;
     bandHalfWidth: number;
-    bandPeakColor: string;
-    bandEdgeColor: string;
-    scratchColor: string;
     scratchWidth: number;
     scratches: readonly (readonly [number, number, number, number])[];
-    framePad: number;
 }
 
 export interface SandRipplesDetailConfig {
     kind: 'SAND_RIPPLES';
-    baked: true;
-    fallbackColor: string;
     lineWidth: number;
     alpha: number;
     rowFrom: number;
@@ -768,7 +735,6 @@ export interface SandRipplesDetailConfig {
     rowSpacing: number;
     xFrom: number;
     xTo: number;
-    xStep: number;
     waveFrequency: number;
     waveAmplitude: number;
     offsetAmplitude: number;
@@ -777,7 +743,6 @@ export interface SandRipplesDetailConfig {
 
 export interface RunesDetailConfig {
     kind: 'RUNES';
-    baked: true;
     variantMask: readonly boolean[];
     arms: number;
     armLength: number;
@@ -787,7 +752,6 @@ export interface RunesDetailConfig {
 
 interface NoDetailConfig {
     kind: 'NONE';
-    baked: false;
 }
 
 type TerrainSurfaceDetailConfig =
@@ -797,14 +761,9 @@ type TerrainSurfaceDetailConfig =
     | RunesDetailConfig
     | NoDetailConfig;
 
-interface TerrainLiquidSurfaceConfig {
-    color: string;
-    intensity: number;
-}
-
 /**
- * 靜態地表裝飾（VISUAL_ROADMAP T2）：烘進地塊 sprite（bakeBlock），依地形 variant 決定擺幾個、擺哪裡。
- * spots 是頂面中心起算的地面座標（canvas 單位，y 已是等距壓縮後）；只用前半格（y ≥ 0），裝飾頂端才不會超出 sprite。
+ * 靜態地表裝飾（GroundDecor）：依地形 variant 決定擺幾個、擺哪裡。
+ * spots 是頂面中心起算的地面座標（canvas 單位，y 已是等距壓縮後）。
  */
 export interface TerrainDecorConfig {
     type: string;
@@ -814,29 +773,14 @@ export interface TerrainDecorConfig {
     countByVariant: readonly number[];
 }
 
-/**
- * 崖邊裝飾（VISUAL_ROADMAP T2）：烘進地塊 sprite，只畫在「前側、鄰格較低」的邊（edgeMask 位元且 edgeIsFront）。
- *  - FRINGE：垂草（沿邊每 spacing 一根，往下垂 minLen..maxLen）
- *  - EAVE：積雪簷（沿邊粗白帶＋垂冰）
- *  - GLOW：發光邊（加法描邊＋往下滴落的光痕；drips 0＝只描邊）
- */
-export type TerrainEdgeConfig =
-    | { kind: 'FRINGE'; color: string; tipColor: string; spacing: number; minLen: number; maxLen: number; width: number }
-    | { kind: 'EAVE'; color: string; width: number; dripEvery: number; dripMin: number; dripMax: number; dripWidth: number }
-    | { kind: 'GLOW'; color: string; width: number; alpha: number; dripEvery: number; dripMin: number; dripMax: number };
-
 export interface TerrainAmbienceEntry {
-    /** 非 null 時在崖邊（前側落差邊）烘進裝飾 */
-    edge: TerrainEdgeConfig | null;
-    /** 非 null 時烘進靜態地表裝飾 */
+    /** 非 null 時擺靜態地表裝飾 */
     decor: TerrainDecorConfig | null;
     detail: TerrainSurfaceDetailConfig;
-    /** 非 null 時，地塊頂面疊一層循環液面（drawLiquid） */
-    liquid: TerrainLiquidSurfaceConfig | null;
 }
 
 /**
- * 液面循環影格（熔岩地塊、液態危害；TerrainLoopAtlas.bakeLiquid）。
+ * 液面循環影格（液態危害；TerrainLoopAtlas.bakeLiquid）。
  * 結構：發光熔體（中心亮、邊緣暗的放射漸層＋脈動）→ 漂移的冷卻硬殼（無縫 Voronoi，裂縫露出熔體）→
  * 冒泡 → 邊緣暗環。所有動作的諧波數都是整數，頭尾影格無縫。
  */

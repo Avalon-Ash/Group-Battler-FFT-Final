@@ -1,9 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  constants/terrain.ts — 地形、覆蓋層、背景與障礙物常數 SSOT  ║
-// ║  職責：定義戰術疊層色、地格覆蓋、背景特效、地形皮膚與障礙物 ║
+// ║  constants/terrain.ts — 地格疊層、液面與障礙物常數 SSOT      ║
+// ║  職責：定義戰術疊層色、地格覆蓋、液面烘焙與障礙物            ║
 // ╚══════════════════════════════════════════════════════════╝
-
-import { HEX_SIZE, BLOCK_HEIGHT } from './geometry';
 
 // SSOT: Tactical and Debug Overlay Colors
 export const TACTICAL_COLORS = {
@@ -133,143 +131,6 @@ export type ObstacleAnimConfig =
   | { kind: 'glint'; frames: number; period: number; amp: number; visible: number; radius: number }
   | { kind: 'glow'; frames: number; period: number; amp: number; blurPx: number; key: 'EMBER' | 'VIOLET' };
 
-export interface TerrainTheme { top: string; sideLight: string; sideDark: string; detail: string; rim: string }
-
-export const TERRAIN_THEMES: Record<string, TerrainTheme> = {
-    'VOID':   { top: '#1e293b', sideLight: '#334155', sideDark: '#0f172a', detail: '#6366f1', rim: '#818cf8' }, // Indigo tints
-    'FOREST': { top: '#14532d', sideLight: '#166534', sideDark: '#052e16', detail: '#4ade80', rim: '#86efac' }, // Deep Jungle
-    'ICE':    { top: '#3b82f6', sideLight: '#2563eb', sideDark: '#1e3a8a', detail: '#bae6fd', rim: '#e0f2fe' }, // Glacial
-    'MAGMA':  { top: '#7f1d1d', sideLight: '#991b1b', sideDark: '#450a0a', detail: '#fca5a5', rim: '#f87171' }, // Obsidian/Lava
-    'DESERT': { top: '#b45309', sideLight: '#d97706', sideDark: '#78350f', detail: '#fde047', rim: '#fcd34d' }  // Sandstone
-};
-
-interface TerrainSkinThemePaths {
-    top: string;
-    side: string;
-}
-
-/** 貼圖細節疊加層：先以光照漸層全強度填底色，再以 blend 混合貼圖（光照決定明暗，貼圖只提供細節） */
-interface TerrainDetailLayer {
-    blend: 'soft-light' | 'overlay' | 'multiply';
-    alpha: number;
-}
-
-/** 鄰格高度遮罩（R1 / T2）：崖邊亮邊、接觸陰影、輪廓線 alpha */
-interface TerrainEdgeConfig {
-    /** 高度差至少達到此值（與 BLOCK_HEIGHT 同單位）才算有落差 */
-    minStep: number;
-    /** 前側崖邊亮邊：線寬（世界單位）與 alpha，顏色取 theme.rim */
-    lip: { width: number; alpha: number };
-    /** 背側接觸陰影：寬度＝（邊中點到中心距離）× widthRatio，起點強度 strength，顏色取 sideShadeFloor */
-    ao: { widthRatio: number; strength: number };
-    /** 平接邊（遮罩 bit = 0）的頂面輪廓線 alpha */
-    flatRimAlpha: number;
-    /** 有落差邊（遮罩 bit = 1）的頂面輪廓線 alpha */
-    cliffRimAlpha: number;
-}
-
-/** 島嶼底座輪廓（依地形 type）：外露格的側面往下延伸到此深度（世界單位，自地面基準 y 起算） */
-interface TerrainFoundationProfile {
-    /** 外露格延伸後的最淺／最深底端深度；實際深度不小於舊基座深度 */
-    minDepth: number;
-    maxDepth: number;
-    /** true = 每個前側面底端中點下垂成尖角（漂浮島鐘乳岩）；false = 平底土台 */
-    tips: boolean;
-    /** 尖角時，面兩端頂點的延伸比例（0 = 停在舊基座、1 = 與尖角同深） */
-    shoulder: number;
-    /** 延伸段底端加暗的 alpha（顏色 sideShadeFloor；漸層只在烘焙時建立） */
-    bottomShade: number;
-}
-
-/** 島嶼底座：只加深「前側有邊外露（鄰格不存在）」的格，其餘格維持舊基座，烘進既有地形 sprite */
-interface TerrainFoundationConfig {
-    /** 深度量化級數：GridCache 對外露格寫 1..levels，0 = 非外露格（舊基座）；sprite 快取鍵只有 4 bit，上限 15 */
-    levels: number;
-    /** 中央深、兩端淺的鐘形：bell = (1 - t²)^bellPower，t = 格中心離島中心的水平距離 ÷ 半寬 */
-    bellPower: number;
-    /** 半寬外加的餘裕（世界單位），讓最外側外露格仍保留少許深度 */
-    halfWidthMargin: number;
-    /** 每格固定雜訊在深度比例中的占比（0～1），打散底緣成不規則岩塊 */
-    jitter: number;
-    /** 雜訊種子（與材質變體的種子錯開，避免深度與貼圖變體同步） */
-    noiseSeed: number;
-    /** 尖角深度倍率表：第 i 個前側面取 tipScales[(i + variant) % length]，讓同一欄的尖角長短不一 */
-    tipScales: readonly number[];
-    /** 依地形 type 的輪廓；未列出的 type 用 defaultProfile */
-    profiles: Record<string, TerrainFoundationProfile>;
-    defaultProfile: TerrainFoundationProfile;
-}
-
-export interface TerrainSkinConfig {
-    texturePxPerHex: number;
-    sideTexturePxPerUnit: number;
-    /** 頂面貼圖細節層 */
-    topDetail: TerrainDetailLayer;
-    /** 側面貼圖細節層 */
-    sideDetail: TerrainDetailLayer;
-    /** 暗側面漸層的底端色（亮側面底端取 theme.sideDark） */
-    sideShadeFloor: string;
-    /** 鄰格高度遮罩的烘焙參數 */
-    edge: TerrainEdgeConfig;
-    /** 島嶼底座（外露格的不規則底緣） */
-    foundation: TerrainFoundationConfig;
-    variantOffsets: readonly { x: number; y: number }[];
-    themes: Record<string, TerrainSkinThemePaths>;
-    /**
-     * 群系曝光（地形 T0 亮度預算，docs/VISUAL_ROADMAP.md §C）：整塊地塊（頂面＋側面）在烘焙最後乘上這個增益，
-     * 側面與頂面的明暗比例不變。目標是讓每張地圖頂面中心平均亮度（Rec.709 luma，0～255）落在 lumaBudget 內：
-     * 太亮（ICE、DESERT）時 lighter 疊加的特效會飽和成白；太暗（VOID）時畫面只剩網格線在撐。
-     * 未列的群系為 1。
-     */
-    exposure: Readonly<Record<string, number>>;
-    lumaBudget: { readonly min: number; readonly max: number };
-}
-
-export const TERRAIN_SKIN: TerrainSkinConfig = {
-    texturePxPerHex: 96,
-    sideTexturePxPerUnit: 1.0,
-    topDetail: { blend: 'overlay', alpha: 0.5 },
-    sideDetail: { blend: 'overlay', alpha: 0.5 },
-    sideShadeFloor: '#020617',
-    edge: {
-        minStep: BLOCK_HEIGHT,
-        // 2026-10-19 T3：落差邊描邊降低對比（原 lip 0.85／cliffRim 0.7，螢光描邊太搶眼）；選取／射程／預警另有高對比樣式
-        lip: { width: 1.5, alpha: 0.6 },
-        ao: { widthRatio: 0.35, strength: 0.55 },
-        flatRimAlpha: 0.22,
-        cliffRimAlpha: 0.45,
-    },
-    // 2026-10-18 量測（貼圖路徑頂面中心 luma）：VOID 29、FOREST 53、MAGMA 46、ICE 128、DESERT 104
-    exposure: { VOID: 1.65, FOREST: 1.18, MAGMA: 1.12, ICE: 0.67, DESERT: 0.81 },
-    lumaBudget: { min: 45, max: 90 },
-    foundation: {
-        levels: 15,
-        bellPower: 1,
-        halfWidthMargin: HEX_SIZE,
-        jitter: 0.05,
-        noiseSeed: 7919,
-        tipScales: [1, 0.78, 0.9, 0.66] as const,
-        profiles: {
-            VOID: { minDepth: 60, maxDepth: 120, tips: false, shoulder: 1, bottomShade: 0.55 },
-            MAGMA: { minDepth: 60, maxDepth: 120, tips: false, shoulder: 1, bottomShade: 0.45 },
-        },
-        defaultProfile: { minDepth: 55, maxDepth: 100, tips: false, shoulder: 1, bottomShade: 0.5 },
-    },
-    variantOffsets: [
-        { x: 0, y: 0 },
-        { x: 128, y: 64 },
-        { x: 256, y: 128 },
-        { x: 384, y: 192 },
-    ] as const,
-    themes: {
-        VOID: { top: 'assets/terrain/void_top.webp', side: 'assets/terrain/void_side.webp' },
-        FOREST: { top: 'assets/terrain/forest_top.webp', side: 'assets/terrain/forest_side.webp' },
-        ICE: { top: 'assets/terrain/ice_top.webp', side: 'assets/terrain/ice_side.webp' },
-        MAGMA: { top: 'assets/terrain/magma_top.webp', side: 'assets/terrain/magma_side.webp' },
-        DESERT: { top: 'assets/terrain/desert_top.webp', side: 'assets/terrain/desert_side.webp' },
-    },
-};
-
 export interface ObstacleStyle { main: string; light: string; dark: string; detail: string; highlight: string; sideLight?: string; sideDark?: string }
 
 export const OBSTACLE_STYLES: Record<string, ObstacleStyle> = {
@@ -279,58 +140,6 @@ export const OBSTACLE_STYLES: Record<string, ObstacleStyle> = {
     'OBSIDIAN_PILLAR': { main: '#18181b', light: '#27272a', dark: '#09090b', detail: '#ef4444', highlight: '#fca5a5' },
     'SANDSTONE': { main: '#b45309', light: '#d97706', dark: '#92400e', detail: '#f59e0b', highlight: '#fde047' }
 };
-
-/** 程序繪製參數：保留原始數值與運算次序。 */
-export const TERRAIN_DRAW = {
-    /** 垂草擺動取樣種子偏移（整數） */
-    FRINGE_SWAY_SEED: 97,
-    /** 垂草曲線控制點水平擺幅（倍） */
-    FRINGE_CONTROL_X: 0.3,
-    /** 垂草亮梢線寬（倍） */
-    FRINGE_TIP_WIDTH: 0.6,
-    /** 亮梢控制點長度（倍） */
-    TIP_CONTROL_Y: 0.35,
-    /** 亮梢端點水平擺幅（倍） */
-    TIP_END_X: 0.6,
-    /** 亮梢端點長度（倍） */
-    TIP_END_Y: 0.6,
-    /** 屋簷滴落格內起始位置（比例） */
-    EAVE_POSITION_BASE: 0.3,
-    /** 屋簷滴落位置隨機範圍（比例） */
-    EAVE_POSITION_RANGE: 0.4,
-    /** 屋簷滴落長度取樣種子偏移（整數） */
-    EAVE_LENGTH_SEED: 31,
-    /** 屋簷滴落最小寬度（倍） */
-    EAVE_WIDTH_BASE: 0.6,
-    /** 屋簷滴落寬度隨機範圍（倍） */
-    EAVE_WIDTH_RANGE: 0.4,
-    /** 屋簷滴落寬度取樣種子偏移（整數） */
-    EAVE_WIDTH_SEED: 57,
-    /** 發光滴落是否顯示的取樣種子偏移（整數） */
-    GLOW_SKIP_SEED: 211,
-    /** 發光滴落略過機率（比例） */
-    GLOW_SKIP_CHANCE: 0.35,
-    /** 發光滴落格內起始位置（比例） */
-    GLOW_POSITION_BASE: 0.2,
-    /** 發光滴落位置隨機範圍（比例） */
-    GLOW_POSITION_RANGE: 0.6,
-    /** 發光滴落長度取樣種子偏移（整數） */
-    GLOW_LENGTH_SEED: 19,
-    /** 發光滴落線寬（倍） */
-    GLOW_WIDTH: 0.8,
-    /** 既有底座深度相對頂面的留白（px） */
-    PEDESTAL_CLEARANCE: 15,
-    /** 側面貼圖參照半徑（px） */
-    SIDE_TEXTURE_REF_RADIUS: 96,
-    /** 頂面主色漸層位置（比例） */
-    TOP_MAIN_STOP: 0.3,
-    /** 貼圖地塊輪廓線寬（px） */
-    TEXTURED_RIM_WIDTH: 1.5,
-    /** 程序地塊輪廓線寬（px） */
-    FALLBACK_RIM_WIDTH: 1.5,
-    /** 程序地塊輪廓不透明度（比例） */
-    FALLBACK_RIM_ALPHA: 0.6,
-} as const;
 
 /** 程序繪製參數：保留原始數值與運算次序。 */
 export const TERRAIN_LOOP_DRAW = {

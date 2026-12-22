@@ -1,5 +1,4 @@
 {
   "engine/renderers/grid/TerrainLoopAtlas.ts": 1,
-  "engine/renderers/grid/TerrainRenderer.ts": 1,
   "engine/renderers/vfxparts/PartBakers.ts": 1
 }

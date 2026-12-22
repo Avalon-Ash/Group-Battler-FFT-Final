@@ -59,7 +59,7 @@
 
 - 陣營外觀由 `getFactionSkin` 提供；圖集映射、體型與動畫選格分別由 appearance 資料及函式供應，SpriteUnitRenderer 消費它們。（`data/units/factionSkin.ts`、`data/units/appearance/sprite.ts`、`data/units/appearance/bodyTypes.ts`、`data/units/appearance/selectSpriteFrame.ts`、`engine/renderers/units/factions/SpriteUnitRenderer.ts`）
 - 精靈選格依死亡、受擊、施法／攻擊、移動、待機優先序，缺少施法動畫時回退攻擊動畫，朝向包含垂直遲滯。（`data/units/appearance/selectSpriteFrame.ts`）
-- 單位素材由圖集 store 管理，地形素材與地塊烘焙另有各自 store／cache。（`engine/renderers/units/SpriteAtlasStore.ts`、`engine/renderers/grid/TerrainTextureStore.ts`、`engine/renderers/grid/TerrainBlockCache.ts`）
+- 單位素材由圖集 store 管理；地塊是 3D 幾何，外觀由著色器程序產生，沒有烘焙快取。（`engine/renderers/units/SpriteAtlasStore.ts`、`engine/render3d/scene/terrain/TerrainMesh.ts`、`engine/render3d/scene/terrain/TerrainShading.ts`）
 
 ## 10. HUD
 
@@ -69,7 +69,7 @@
 ## 11. 快取與品質階層
 
 - VFXPartStore 快取鍵由參數與影格數構成，依品質階層限制條目及位元組並以 LRU 淘汰；觸控裝置另有限制策略。（`engine/renderers/vfxparts/VFXPartStore.ts`、`data/vfx/parts/partConfig.ts`）
-- 懸空平面的畫布組每幀借還，同時有幾個平面就只有幾組；觸控裝置另限制每個平面的單邊尺寸與地塊烘焙倍率。離屏畫布依裝置縮放配置，放大鏡頭會讓它們的面積平方變大。（`engine/renderers/GroundDrape.ts`、`engine/renderers/grid/TerrainRenderer.ts`、`constants/vfx.ts`、`constants/render.ts`）
+- 懸空平面的畫布組每幀借還，同時有幾個平面就只有幾組；觸控裝置另限制每個平面的單邊尺寸。離屏畫布依裝置縮放配置，放大鏡頭會讓它們的面積平方變大。（`engine/renderers/GroundDrape.ts`、`constants/vfx.ts`）
 - RenderQuality 可由查詢參數固定階層，或依視窗平均、降升階等待與冷卻調度；階層影響特效、狀態的量與 DPR，最大 DPR 為 {{RENDER_QUALITY.MAX_DPR}}。（`engine/renderers/RenderQuality.ts`、`constants/render.ts`）
 
 ## 12. 亂數與決定性

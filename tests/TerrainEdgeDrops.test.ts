@@ -1,16 +1,15 @@
 // 地形鄰格落差純函式（engine/renderers/grid/GridCache.ts 的 computeEdgeDrops）單元測試：
-// 舊管線（computeEdgeMask → op.tEdge）與新渲染器（TerrainMesh instance 屬性）共用同一份鄰格方向與高度差判定。
-// 邊界規則（沿用舊管線 computeEdgeMask）：沒有鄰格的方向視為「往虛空落差」（預設值 TERRAIN_SKIN.edge.minStep，
-// 呼叫端可傳自訂 voidDrop 以區分有限高差與虛空），絕不視為「較高鄰格」。
+// 地塊（TerrainMesh instance 屬性）與地被（GroundCover）共用同一份鄰格方向與高度差判定。
+// 邊界規則：沒有鄰格的方向視為「往虛空落差」（呼叫端給的 voidDrop），絕不視為「較高鄰格」。
 import { describe, it, expect } from 'vitest';
 import { InstancedBufferAttribute, InstancedMesh } from 'three';
-import { computeEdgeDrops, computeEdgeMask, getEdgeTable } from '../engine/renderers/grid/GridCache';
+import { computeEdgeDrops, getEdgeTable } from '../engine/renderers/grid/GridCache';
 import { RenderList, RenderOpType } from '../engine/renderers/RenderList';
 import { TerrainMesh } from '../engine/render3d/scene/terrain/TerrainMesh';
 import { WorldSpace } from '../engine/render3d/WorldSpace';
 import { HexMath } from '../engine/math/HexMath';
 import { HexUtils, type MapConfig } from '../engine/utils';
-import { BLOCK_HEIGHT, TERRAIN_SKIN } from '../constants';
+import { BLOCK_HEIGHT } from '../constants';
 import { R3D_TILE } from '../constants/render3d';
 import type { HexLayout } from '../types';
 
@@ -20,14 +19,36 @@ function mapHeightAt(heights: Record<string, number>): (q: number, r: number) =>
     return (q, r) => heights[`${q},${r}`];
 }
 
-describe('computeEdgeDrops（鄰格落差純函式，舊管線與 3D 地塊共用）', () => {
+const VOID_DROP = 100;
+const dropsOf = (q: number, r: number, h: number, layout: HexLayout, heights: Record<string, number>): number[] =>
+    Array.from(computeEdgeDrops(q, r, h, layout, mapHeightAt(heights), new Float32Array(6), VOID_DROP));
+
+describe('getEdgeTable（邊 → 鄰格方向；HexMath.neighbors × HexUtils.toPx）', () => {
+    // 獨立幾何推導（不經過被測程式）：HexMath.directions 順序為 (1,0) (1,-1) (0,-1) (-1,0) (-1,1) (0,1)
+    // FLAT：頂點角 0°,60°..；邊 i 中點角 = 30°+60i（螢幕 y 向下）。
+    //   (1,0) 右下 → 邊0；(1,-1) 右上 → 邊5；(0,-1) 正上 → 邊4；(-1,0) 左上 → 邊3；(-1,1) 左下 → 邊2；(0,1) 正下 → 邊1
+    // POINTY：頂點角 30°,90°..；邊 i 中點角 = 60°+60i。
+    //   (1,0) 正右 → 邊5；(1,-1) 右上 → 邊4；(0,-1) 左上 → 邊3；(-1,0) 正左 → 邊2；(-1,1) 左下 → 邊1；(0,1) 右下 → 邊0
+    const expectedDirToEdge: Record<HexLayout, number[]> = {
+        FLAT: [0, 5, 4, 3, 2, 1],
+        POINTY: [5, 4, 3, 2, 1, 0],
+    };
+
+    it.each(LAYOUTS)('%s：和獨立幾何推導一致', (layout) => {
+        const dirToEdge = new Array(6).fill(-1);
+        getEdgeTable(layout).forEach((dir, edge) => { dirToEdge[dir] = edge; });
+        expect(dirToEdge).toEqual(expectedDirToEdge[layout]);
+    });
+});
+
+describe('computeEdgeDrops（鄰格落差純函式）', () => {
     for (const layout of LAYOUTS) {
         describe(`layout=${layout}`, () => {
             it('平地（六個鄰格都存在且同高）六個方向全為 0', () => {
                 const heights: Record<string, number> = { '0,0': BLOCK_HEIGHT };
                 for (const d of HexMath.directions) heights[`${d.q},${d.r}`] = BLOCK_HEIGHT;
 
-                const drops = computeEdgeDrops(0, 0, BLOCK_HEIGHT, layout, mapHeightAt(heights));
+                const drops = dropsOf(0, 0, BLOCK_HEIGHT, layout, heights);
                 expect(drops).toEqual([0, 0, 0, 0, 0, 0]);
             });
 
@@ -39,88 +60,54 @@ describe('computeEdgeDrops（鄰格落差純函式，舊管線與 3D 地塊共�
                 // 六周全低 N
                 const allLow: Record<string, number> = { '0,0': base + N };
                 for (const d of HexMath.directions) allLow[`${d.q},${d.r}`] = base;
-                expect(computeEdgeDrops(0, 0, base + N, layout, mapHeightAt(allLow))).toEqual([N, N, N, N, N, N]);
+                expect(dropsOf(0, 0, base + N, layout, allLow)).toEqual([N, N, N, N, N, N]);
 
                 // 只壓低第 targetEdge 條邊外的那一格
                 for (let targetEdge = 0; targetEdge < 6; targetEdge++) {
                     const heights: Record<string, number> = { '0,0': base + N };
                     for (let i = 0; i < 6; i++) {
-                        const dir = HexMath.directions[table.edgeToDir[i]];
+                        const dir = HexMath.directions[table[i]];
                         heights[`${dir.q},${dir.r}`] = i === targetEdge ? base : base + N;
                     }
-                    const drops = computeEdgeDrops(0, 0, base + N, layout, mapHeightAt(heights));
+                    const drops = dropsOf(0, 0, base + N, layout, heights);
                     for (let i = 0; i < 6; i++) {
                         expect(drops[i], `edge ${i} when targetEdge=${targetEdge}`).toBe(i === targetEdge ? N : 0);
                     }
 
                     // 較低鄰格回頭看高柱：對應方向的值＝−N
-                    const dir = HexMath.directions[table.edgeToDir[targetEdge]];
+                    const dir = HexMath.directions[table[targetEdge]];
                     const nbHeights: Record<string, number> = { ...heights };
                     for (const d of HexMath.directions) {
                         const k = `${dir.q + d.q},${dir.r + d.r}`;
                         if (!(k in nbHeights)) nbHeights[k] = base;
                     }
-                    const nbDrops = computeEdgeDrops(dir.q, dir.r, base, layout, mapHeightAt(nbHeights));
+                    const nbDrops = dropsOf(dir.q, dir.r, base, layout, nbHeights);
                     const oppEdge = (targetEdge + 3) % 6;
                     expect(nbDrops[oppEdge], `opposite edge of ${targetEdge}`).toBe(-N);
                 }
             });
 
-            it('邊界格沒有鄰格的方向依舊管線規則視為往虛空落差（預設 TERRAIN_SKIN.edge.minStep，可傳自訂 voidDrop）', () => {
+            it('邊界格沒有鄰格的方向視為往虛空落差（voidDrop）', () => {
                 const table = getEdgeTable(layout);
                 // 只留第 0、2 條邊有平地鄰格，其餘四條邊沒有鄰格（邊界）
                 const heights: Record<string, number> = { '0,0': 0 };
                 for (const presentEdge of [0, 2]) {
-                    const dir = HexMath.directions[table.edgeToDir[presentEdge]];
+                    const dir = HexMath.directions[table[presentEdge]];
                     heights[`${dir.q},${dir.r}`] = 0;
                 }
 
-                const defaultDrops = computeEdgeDrops(0, 0, 0, layout, mapHeightAt(heights));
+                const drops = dropsOf(0, 0, 0, layout, heights);
                 for (let i = 0; i < 6; i++) {
-                    const expected = i === 0 || i === 2 ? 0 : TERRAIN_SKIN.edge.minStep;
-                    expect(defaultDrops[i], `default voidDrop edge ${i}`).toBe(expected);
-                }
-
-                const customVoid = 100;
-                const customDrops = computeEdgeDrops(0, 0, 0, layout, mapHeightAt(heights), undefined, customVoid);
-                for (let i = 0; i < 6; i++) {
-                    const expected = i === 0 || i === 2 ? 0 : customVoid;
-                    expect(customDrops[i], `custom voidDrop edge ${i}`).toBe(expected);
+                    expect(drops[i], `edge ${i}`).toBe(i === 0 || i === 2 ? 0 : VOID_DROP);
                 }
             });
 
-            it('與舊管線 computeEdgeMask 判定完全一致（前側落差 >= minStep、背側較高 <= -minStep）', () => {
-                const table = getEdgeTable(layout);
-                const minStep = TERRAIN_SKIN.edge.minStep;
-                const heights: Record<string, number> = {
-                    '0,0': minStep,
-                    '1,0': 0,             // 低一階
-                    '1,-1': minStep * 2,  // 高一階
-                    '0,-1': minStep,      // 同高
-                    '-1,0': minStep - 4,  // 差不到 minStep
-                    // '-1,1' 與 '0,1' 刻意缺失（邊界）
-                };
-                const lookup = mapHeightAt(heights);
-                const drops = computeEdgeDrops(0, 0, minStep, layout, lookup);
-                const mask = computeEdgeMask(0, 0, minStep, layout, lookup, minStep);
-
-                let derived = 0;
-                for (let i = 0; i < 6; i++) {
-                    if (table.edgeIsFront[i]) {
-                        if (drops[i] >= minStep) derived |= 1 << i;
-                    } else if (drops[i] <= -minStep) {
-                        derived |= 1 << i;
-                    }
-                }
-                expect(mask).toBe(derived);
-            });
-
-            it('支援就地寫入 Float32Array（每幀零配置路徑）', () => {
+            it('就地寫進呼叫端的陣列並回傳它（每幀零配置）', () => {
                 const buf = new Float32Array(6);
                 const heights: Record<string, number> = { '0,0': BLOCK_HEIGHT * 2 };
                 for (const d of HexMath.directions) heights[`${d.q},${d.r}`] = 0;
 
-                const returned = computeEdgeDrops(0, 0, BLOCK_HEIGHT * 2, layout, mapHeightAt(heights), buf);
+                const returned = computeEdgeDrops(0, 0, BLOCK_HEIGHT * 2, layout, mapHeightAt(heights), buf, VOID_DROP);
                 expect(returned).toBe(buf);
                 expect(Array.from(buf)).toEqual([
                     BLOCK_HEIGHT * 2, BLOCK_HEIGHT * 2, BLOCK_HEIGHT * 2,
@@ -170,7 +157,7 @@ describe('TerrainMesh instance 屬性 aDropA／aDropB 同步', () => {
 
         // 2. 高度改變：把中心改平、把第 0 條邊的鄰格降到 −BLOCK_HEIGHT（比中心低 1 階）
         list.reset();
-        const lowDir = HexMath.directions[table.edgeToDir[0]];
+        const lowDir = HexMath.directions[table[0]];
         pushTile(list, 0, 0, BLOCK_HEIGHT);
         for (const d of HexMath.directions) {
             const isLow = d.q === lowDir.q && d.r === lowDir.r;

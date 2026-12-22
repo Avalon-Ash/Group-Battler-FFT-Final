@@ -127,8 +127,6 @@ describe('RenderStatsCollector', () => {
 
             // Enable and inject normal + spike frames
             collector.setEnabled(true);
-            collector.recordTerrainCacheHit();
-            collector.recordTerrainCacheMiss();
 
             // Below threshold (<= 16.7ms) -> ignored by spike ring
             collector.recordFrame(200, 16.0);
@@ -150,7 +148,6 @@ describe('RenderStatsCollector', () => {
             expect(spikes[0].frameMs).toBeCloseTo(20 + 7 * 0.5, 2);
             // Newest is i=70 (dt = 55.0ms)
             expect(spikes[63].frameMs).toBeCloseTo(20 + 70 * 0.5, 2);
-            expect(spikes[63].terrainCache).toEqual({ hits: 1, misses: 1, evictions: 0 });
             expect(Array.isArray(fakeWin.__PERF_SPIKES__)).toBe(true);
             expect(fakeWin.__PERF_SPIKES__?.length).toBe(64);
         } finally {
