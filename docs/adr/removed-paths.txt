@@ -4,6 +4,7 @@ data/terrain/align25.ts
 data/terrain/biomePalette.ts
 engine/render3d/RendererChoice.ts
 engine/renderers/CtxOpCounter.ts
+engine/renderers/DrapeHexMask.ts
 engine/renderers/SpriteCapture.ts
 engine/renderers/background.ts
 engine/renderers/grid/TerrainBlockCache.ts
@@ -16,6 +17,7 @@ engine/renderers/lighting/PartLightSink.ts
 engine/renderers/lighting/shaders.ts
 engine/renderers/ult/ContactBurst.ts
 tests/BiomePalette.test.ts
+tests/DrapeHexMask.test.ts
 tests/SpriteCapture.test.ts
 tools/ui-e2e/canvas-workset.mjs
 tools/ui-e2e/layer-luma-probe.mjs

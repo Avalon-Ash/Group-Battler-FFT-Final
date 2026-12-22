@@ -121,15 +121,6 @@ function castingSkill(agent: Agent) {
 export const UnitAuraPainter = {
     RING_LIFT,
 
-    /** 施法中的環在平面上的最大半徑（含光暈），GroundDrape 用來判斷蓋到哪些格；不在施法回傳 0 */
-    ringRadius(agent: Agent): number {
-        const skill = castingSkill(agent);
-        if (!skill) return 0;
-        const ring = skill.tag === 'ULT' ? HEX_SIZE * CAST_RING.ULT_SIZE : HEX_SIZE * CAST_RING.BASE_SIZE * (1 + CAST_RING.PULSE);
-        const aoe = skill.tag !== 'ULT' && skill.type === 'AOE' ? (skill.aoeRadius || 1) * HEX_SIZE : 0;
-        return Math.max(ring, aoe) + CAST_RING.GLOW_PAD;
-    },
-
     /** 在原點（環平面的中心）畫施法者的所有水平環。GroundDrape 登記的繪製函式，由 BridgeDrape 記錄。 */
     drawRings(ctx: CanvasRenderingContext2D, agent: Agent, t: number, layout: HexLayout): void {
         const skill = castingSkill(agent);

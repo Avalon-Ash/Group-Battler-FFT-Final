@@ -159,7 +159,7 @@ export function groundDecorPlacements(biome: TerrainAmbienceBiome, variant: numb
 }
 
 /** 小物件的線性亮度倍率（R3D_GROUND_DECOR.GAIN 記的是 sRGB 上的倍率） */
-export function groundDecorGain(biome: TerrainAmbienceBiome): number {
+function groundDecorGain(biome: TerrainAmbienceBiome): number {
     return (R3D_GROUND_DECOR.GAIN[biome] ?? 1) ** SRGB_GAMMA;
 }
 

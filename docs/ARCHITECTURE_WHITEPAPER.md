@@ -52,7 +52,7 @@
 ## 8. 特效與詠唱預警
 
 - 現行特效拓樸與工具入口另見管線地圖；事件路由至 HUD、VFX 與 Sequence，投射物則由獨立提交及零件 painter 繪製。（`docs/VFX_PIPELINE_MAP.md`、`engine/presentation/VisualSystem.ts`、`engine/presentation/vfx/renderers/ProjectileRenderer.ts`）
-- 粒子分派讀取 `PARTICLE_TRAITS`，零件經參數量化、烘焙與快取後繪製；大型貼地效果由 GroundDrape 逐格鋪設。（`constants/vfx.ts`、`engine/renderers/vfxparts/PartSpec.ts`、`engine/renderers/vfxparts/VFXPartStore.ts`、`engine/renderers/GroundDrape.ts`）
+- 粒子分派讀取 `PARTICLE_TRAITS`，零件經參數量化、烘焙與快取後繪製；大型貼地效果登記在 GroundDrape，由 BridgeDrape 逐格貼在頂面。（`constants/vfx.ts`、`engine/renderers/vfxparts/PartSpec.ts`、`engine/renderers/vfxparts/VFXPartStore.ts`、`engine/renderers/GroundDrape.ts`、`engine/renderers/bridge/BridgeDrape.ts`）
 - 詠唱預警對紅藍使用相同的存活、詠唱與範圍條件；施法者中心預警去重也不依敵我分流，色彩由陣營資料決定。（`engine/renderers/grid/GridRenderStrategy.ts`、`engine/renderers/grid/GroundPriority.ts`）
 
 ## 9. 單位外觀與素材
@@ -69,7 +69,6 @@
 ## 11. 快取與品質階層
 
 - VFXPartStore 快取鍵由參數與影格數構成，依品質階層限制條目及位元組並以 LRU 淘汰；觸控裝置另有限制策略。（`engine/renderers/vfxparts/VFXPartStore.ts`、`data/vfx/parts/partConfig.ts`）
-- 懸空平面的畫布組每幀借還，同時有幾個平面就只有幾組；觸控裝置另限制每個平面的單邊尺寸。離屏畫布依裝置縮放配置，放大鏡頭會讓它們的面積平方變大。（`engine/renderers/GroundDrape.ts`、`constants/vfx.ts`）
 - RenderQuality 可由查詢參數固定階層，或依視窗平均、降升階等待與冷卻調度；階層影響特效、狀態的量與 DPR，最大 DPR 為 {{RENDER_QUALITY.MAX_DPR}}。（`engine/renderers/RenderQuality.ts`、`constants/render.ts`）
 
 ## 12. 亂數與決定性

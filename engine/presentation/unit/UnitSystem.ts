@@ -100,13 +100,12 @@ export class UnitRenderSystem {
                 auraOp.unitFrame = f;
 
                 // 詠唱環（腰部高度的水平面）：登記成懸空平面，被較高的地塊與單位擋住由深度測試決定（BridgeDrape）
-                const ringR = drape && agent.hp > 0 ? UnitAuraPainter.ringRadius(agent) : 0;
-                if (ringR > 0 && drape) {
-                    drape.addPlane(UnitAuraPainter.drawRings, agent, f.footX, f.sortY, ringR,
+                if (drape && agent.hp > 0) {
+                    drape.addPlane(UnitAuraPainter.drawRings, agent, f.footX, f.sortY,
                         f.groundH + UnitAuraPainter.RING_LIFT, f.hexUnderFoot.q, f.hexUnderFoot.r);
                 }
 
-                // AOE 地面預警：鋪在施法者腳下附近的每一格頂面（足跡 Y＝含轉場、不含高度與漂浮，GroundDrape 自己貼合各格）
+                // AOE 地面預警：鋪在施法者腳下附近的每一格頂面（足跡 Y＝含轉場、不含高度與漂浮，BridgeDrape 貼合各格）
                 const aoeR = drape && f.agent.hp > 0 ? UnitRenderSystem.aoeIndicatorRadius(agent) : 0;
                 if (aoeR > 0 && drape) drape.addPainted(UnitRenderSystem.paintAoeIndicator, agent, f.footX, f.sortY, aoeR * (1 + GROUND_DRAPE.AOE_INDICATOR_PAD));
             }

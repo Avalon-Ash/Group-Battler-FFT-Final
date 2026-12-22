@@ -31,13 +31,6 @@ export const RENDER_CACHE = {
  * 渲染解析度與自適應品質調度參數 SSOT。
  */
 export const RENDER_QUALITY = {
-    /**
-     * 貼地鋪設離屏每幀 drawImage 的取樣品質（只有 GroundDrape 讀；主畫布不設）。必須是 'low'：
-     * 來源多是離屏畫布，'medium'／'high' 每次 drawImage 都要重算 mipmap／雙三次濾波，
-     * 2560×1440 展示戰鬥幀間隔中位數 4.3 → 8.3 ms、p99 16.8 → 25～50 ms（2026-10-19 A/B，tools/ui-e2e/out 探針）。
-     * 一次性烘焙（engine/graphics/CanvasUtils.createCanvas、SpriteAtlasStore 縮圖）仍用 'high'，不受此值影響。
-     */
-    IMAGE_SMOOTHING: 'low' as ImageSmoothingQuality,
     MAX_DPR: 2,
     DEFAULT_DPR: 1,
     IGNORE_FRAME_MS: 250,

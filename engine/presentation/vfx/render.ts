@@ -1,7 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  VFXRenderer — 粒子／貼花／投射物 RenderOp 提交            ║
 // ║  職責：未投影 Y（p.y）乘回 ISO_SCALE_Y 成足跡 Y。大型平貼   ║
-// ║        特效（GROUND_DRAPE.MODE 內且 gHalfH ≥ MIN_HALF_H）   ║
+// ║        特效（貼地型別且 gHalfH ≥ GROUND_DRAPE.MIN_HALF_H） ║
 // ║        不提交 op，登記進 GroundDrapeLayer 鋪在格子頂面；    ║
 // ║        其餘貼地特效以前緣排序（sortBias＝gHalfH＋           ║
 // ║        GROUND_SORT_BIAS），不做任何法陣抬升。空中特效以     ║
@@ -21,7 +21,7 @@ import { Camera } from "../CameraSystem";
 import { VisualMath } from "../../math/VisualMath";
 import { ProjectileRenderer } from "./renderers/ProjectileRenderer";
 import { PartPainter } from "./renderers/painters/PartPainter";
-import { GroundDrapeLayer } from "../../renderers/GroundDrape";
+import type { GroundDrapeLayer } from "../../renderers/GroundDrape";
 
 import { VFX_RENDER, ISO_SCALE_Y, VFX_GROUND_TYPES, GROUND_DRAPE, VFX_PRESENTATION_PARAM } from "../../../constants";
 
@@ -84,7 +84,7 @@ export class VFXRenderer {
                     halfW = Math.max(p.part.anchorX, p.part.width - p.part.anchorX) * s;
                 }
                 // 大型平貼特效（RenderSpec §9）：不進排序，鋪在它蓋到的每一格頂面
-                if (GroundDrapeLayer.modeOf(p.type) !== undefined && halfW * ISO_SCALE_Y >= GROUND_DRAPE.MIN_HALF_H) {
+                if (halfW * ISO_SCALE_Y >= GROUND_DRAPE.MIN_HALF_H) {
                     drape.add(p, p.x, projectedY + offset, halfW, 1 - (p.life / p.maxLife));
                     return;
                 }
