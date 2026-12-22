@@ -254,7 +254,7 @@ export class RenderSpec {
         s += "- 分類（SSOT 在 constants/vfx.ts GROUND_DRAPE.MODE）：表內的粒子型別走鋪設，目前只有 PART_GROUND；施法 AOE 預警等繪製函式一律走鋪設。\n";
         s += "- 非粒子鋪設：施法 AOE 地面預警（UnitRenderSystem.paintAoeIndicator，GroundDrapeLayer.addPainted）和粒子一起進合成圖，逐格貼在頂面；\n";
         s += "- 懸空平面（GroundDrapeLayer.addPlane，planeZ＝腳下繪製高度＋UnitAuraPainter.RING_LIFT）：詠唱法陣（magicCircle 零件）、奧義聖域、AOE 擴張波紋是腰部高度的水平面，\n";
-        s += "  以 screen 貼回（GROUND_DRAPE.PLANE_BLEND＝CAST_RING.BLEND，兩者必須一致，否則施法者那格的補畫與鋪設結果不同），\n";
+        s += "  以 screen 混合（GROUND_DRAPE.PLANE_BLEND；CAST_RING.BLEND 同值），\n";
         s += "  逐格以平面高度裁切繪製；格子頂面高過平面＝被擋住不畫（前景高地照樣遮擋）。\n";
         s += "  垂直部分（上升粒子、能量柱）在 AURA op。\n";
         s += "  不鋪設（直立或有高度，維持 VFX (isGround) op、前緣 sortBias、無抬升）：PILLAR、HEX_BEAM（立柱）、DOMAIN（80px 稜柱）、GIANT_HEX（懸浮三層＋角柱）、BLACK_HOLE（球狀核心）。\n";

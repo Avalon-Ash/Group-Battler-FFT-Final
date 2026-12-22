@@ -130,7 +130,7 @@ export const UnitAuraPainter = {
         return Math.max(ring, aoe) + CAST_RING.GLOW_PAD;
     },
 
-    /** 在原點（環平面的中心）畫施法者的所有水平環。GroundDrape 的繪製函式，也供 AURA op 補畫施法者那格的前半。 */
+    /** 在原點（環平面的中心）畫施法者的所有水平環。GroundDrape 登記的繪製函式，由 BridgeDrape 記錄。 */
     drawRings(ctx: CanvasRenderingContext2D, agent: Agent, t: number, layout: HexLayout): void {
         const skill = castingSkill(agent);
         if (!skill) return;

@@ -217,8 +217,8 @@ try {
     }
     md += '\n';
 
-    md += '| 場景 / 模式 | 取消限制 中位數 (min~max) | 取消限制 FPS | Vsync 中位數 (FPS) | World (JS) | Post (JS) | HUD (JS) | 備註 / 捨棄幀 |\n';
-    md += '| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |\n';
+    md += '| 場景 / 模式 | 取消限制 中位數 (min~max) | 取消限制 FPS | Vsync 中位數 (FPS) | World (JS) | HUD (JS) | 備註 / 捨棄幀 |\n';
+    md += '| :--- | :---: | :---: | :---: | :---: | :---: | :--- |\n';
 
     for (const name of ALL_SCENARIOS) {
         const u = unthrottledSession?.summarized.find((x) => x.name === name);
@@ -230,7 +230,6 @@ try {
 
         const phases = u?.phases || v?.phases || {};
         const world = phases['world'] !== undefined ? `${phases['world'].toFixed(3)}ms` : '-';
-        const post = phases['post'] !== undefined ? `${phases['post'].toFixed(3)}ms` : '-';
         const hud = phases['overlay+hud'] !== undefined ? `${phases['overlay+hud'].toFixed(3)}ms` : '-';
 
         let note = '';
@@ -238,7 +237,7 @@ try {
             note = `交戰幀 ${u.totalUsedFrames}，捨棄轉場幀 ${u.totalDiscardedFrames}`;
         }
 
-        md += `| **\`${name}\`** | ${uCol} | ${uFps} | ${vCol} | ${world} | ${post} | ${hud} | ${note} |\n`;
+        md += `| **\`${name}\`** | ${uCol} | ${uFps} | ${vCol} | ${world} | ${hud} | ${note} |\n`;
     }
 
     console.log('\n' + md);

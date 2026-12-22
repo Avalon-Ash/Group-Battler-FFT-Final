@@ -20,7 +20,7 @@ const DIST = join(ROOT, 'dist');
  * 2026-12-11: +100 (initial) for the decoupling pack: the entry now also exports FIELD_CENTER and the decor placement
  * functions (DecorPlacement) to the lazy Render3D chunk; initial measured 388,325 vs 388,301 before.
  * 2026-12-11: +100 (initial) for the 2.5D lava crust: TerrainRenderer (entry) now asks the aligned ambience for
- * a rock color and crack painter (the painter itself stays in the lazy alignRuntime); initial measured 388,417.
+ * a rock color and crack painter (both removed with the 2.5D pipeline, 2026-12-23); initial measured 388,417.
  * 2026-12-15: +500 (initial) for the PLAY feel line, pack 1: camera safe frame (CameraSystem clamp, DirectorSystem
  * frame payload) and nearest-target casting (castTargeting, tapIntent). All of it is camera and input core that the
  * entry already owns; the drawn frame and its toggle stay in the lazy PLAY chunk. Initial measured 388,874 vs 388,4xx before.

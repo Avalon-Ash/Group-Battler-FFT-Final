@@ -56,8 +56,8 @@
 
 ## 3. 取樣品質與對齊規範
 
-- **Smoothing 規範**：主畫布與貼地離屏畫布每幀 `ctx.imageSmoothingQuality = RENDER_QUALITY.IMAGE_SMOOTHING`（現值為 `low`，見 `RenderSpec.ts` §3；歷史上曾設 high，因 drawImage 重複計算致幀時間倍增而降為 low；離線烘焙維持 high）。
-- **像素對齊**：繪製點對齊裝置像素（`RenderDispatcher.setDeviceGrid` / `snap`），避免抗鋸齒模糊。
+- **取樣**：零件圖在 3D 裡是貼圖，用線性過濾、不產生 mipmap（`engine/render3d/bridge/BridgeTextures.ts`）。一次性烘焙的畫布（`CanvasUtils.createCanvas`）`imageSmoothingQuality` 用 `high`（`RenderSpec.ts` §3）；主畫布只畫疊層與 HUD，不另外設。
+- **像素對齊**：繪製點不對齊裝置像素；記錄畫布收到的是原始的世界座標，投影交給場景相機（`RenderSpec.ts` §3、§15）。
 - **生物群系增益**：加法零件乘群系增益 `VFX_BIOME_GAIN`（ICE 0.77、DESERT 0.94，RenderPipeline 每幀依場景設定），防止亮底發白。
 
 ## 3.5 3D 怎麼畫這些零件（ADR 0038、0039、0059、0060）
