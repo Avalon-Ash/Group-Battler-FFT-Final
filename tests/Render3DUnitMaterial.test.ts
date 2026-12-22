@@ -85,6 +85,14 @@ describe('單位材質的著色器修改', () => {
         expect(shader.uniforms.uRimStrength).toBe(unitShading.rimStrength);
         expect(shader.uniforms.uRimPower).toBe(unitShading.rimPower);
         expect(shader.uniforms.uRimColor).toBe(unitShading.rimColor);
+        // 材質分區：貼圖 alpha 決定金屬與發光，頂點色綠、藍決定柔高光與絨毛
+        expect(shader.uniforms.uMetalSky).toBe(unitShading.metalSky);
+        expect(shader.uniforms.uMetalGround).toBe(unitShading.metalGround);
+        expect(shader.uniforms.uMetalGlint).toBe(unitShading.metalGlint);
+        expect(shader.uniforms.uSoftGlint).toBe(unitShading.softGlint);
+        expect(shader.uniforms.uFuzz).toBe(unitShading.fuzz);
+        expect(shader.fragmentShader).toContain('1.0 - vColor.g');
+        expect(shader.fragmentShader).toContain('1.0 - vColor.b');
     });
 
     it('起始值來自 R3D_UNIT；複製出來的材質仍帶著修改', () => {

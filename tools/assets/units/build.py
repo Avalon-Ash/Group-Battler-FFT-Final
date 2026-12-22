@@ -32,8 +32,9 @@ TRIANGLES = 7500
 ATLAS, OVER = 512, 3    # baked OVER times larger, then averaged down
 HEAD_TEXEL = 1.45       # the face gets more of the atlas than the boots
 GUTTER = 2
-VIVID, BRIGHT = 1.15, 1.12     # the paintings are made for white paper; on the battlefield a 60 px figure has to stand out
+VIVID, BRIGHT = 1.18, 1.12     # see grade()
 HEAD_TILT = 9           # degrees the face looks up: the battle camera sits high above
+HEAD_GROW = 1.2         # FFT's proportion once seen from above; hair may rise over HEIGHT, as it did on the KayKit heads
 
 
 # ---------------------------------------------------------------- atlas
@@ -224,19 +225,14 @@ class Piece:
             on_head = self.high_v[at, 2] > np.percentile(p[(views[0][1] > 0.3) & (views[0][0][:, skin] > 0.95), 2], 2)
             skin_like = np.where(on_head, grown[at], 0)
             tone = np.median(np.concatenate([c[(tr > 0.3) & (c[:, skin] > 0.95), :3] for c, tr in views]), axis=0)
-            for name, (c, tr) in zip(self.cams, views):
+            for c, tr in views:
                 tr[(c[:, hair] > 0.3) & (skin_like > 0.65)] = 0
                 tr[(c[:, skin] > 0.3) & (skin_like < 0.3) & on_head] = 0
-                if name in ('left', 'right'):               # the profile's eye belongs to the front painting
-                    tr[(c[:, skin] > 0.3) & (np.abs(c[:, :3] - tone).sum(1) > 0.3) & (n[:, 1] < -0.15)] = 0
         for k, (col, trust) in enumerate(views):
             trust = trust * np.where(own == k, 8, 1)
             acc, total = acc + col * trust[:, None], total + trust
         seen = total > 1e-6
         out = np.where(seen[:, None], acc / total[:, None], 0)
-        for ch in range(3):
-            steps = np.linspace(0, 100, 33)                 # unseen: the generator's colour, pulled to the paintings' by rank
-            out[~seen, ch] = np.interp(made[~seen, ch], np.percentile(made[seen, ch], steps), np.percentile(out[seen, ch], steps))
         near = KDTree(int(seen.sum()))                      # and the material of the closest painted spot
         kinds = out[seen, 3:]
         for i, q in enumerate(p[seen]):
@@ -244,12 +240,28 @@ class Piece:
         near.balance()
         closest = np.array([near.find(q)[1] for q in p[~seen]], dtype=int)
         out[~seen, 3:] = kinds[closest]
+        # its colour: the generator's, pulled by rank to what the paintings show on the same material
+        kind, steps = out[:, 3:].argmax(1), np.linspace(0, 100, 33)
+        for m in range(len(MATERIALS)):
+            known, blank = seen & (kind == m), ~seen & (kind == m)
+            known = known if known.sum() > 500 else seen
+            for ch in range(3):
+                out[blank, ch] = np.interp(made[blank, ch], np.percentile(made[known, ch], steps), np.percentile(out[known, ch], steps))
         # the generator prints a second pair of eyes: unseen skin is only a hint of the plain tone, the painted skin around it flows in
         face = ~seen & (skin_like > 0.5)
         if face.any():
             out[face, :3], out[face, 3:] = tone, np.eye(len(MATERIALS))[skin - 3]
         out[:, 3:] /= np.maximum(out[:, 3:].sum(1, keepdims=True), 1e-6)
         return out, seen, np.where(face, 0.02, 1)
+
+
+def grade(c, share):
+    """The paintings are made for white paper; on the battlefield a 60 px figure has to stand out."""
+    grey = (c @ [0.299, 0.587, 0.114])[:, None]
+    top = c.max(1)
+    steel = share['metal'] * ((top - c.min(1)) < 0.28 * top)           # gold keeps its colour, steel loses stray tints
+    c = grey + (c - grey) * (1 + (VIVID - 1) * (share['cloth'] + share['hide']) - 0.55 * steel)[:, None]
+    return np.clip(c * np.minimum(BRIGHT, 1 / np.maximum(c.max(1), 1e-6))[:, None], 0, 1)
 
 
 def build(characters_dir, src, out_dir, name):
@@ -271,8 +283,7 @@ def build(characters_dir, src, out_dir, name):
     look = np.radians(HEAD_TILT) * w[:, BONES.index('head')]
     neck = np.array([0, mk['head'][1], mk['chin']])
     turn = lambda q: np.stack([q[:, 0], q[:, 1] * np.cos(look) + q[:, 2] * np.sin(look), q[:, 2] * np.cos(look) - q[:, 1] * np.sin(look)], -1)
-    body.rest, body.rest_n = turn(body.rest - neck) + neck, turn(body.rest_n)
-    body.rest[:, 2] *= HEIGHT / body.rest[:, 2].max()
+    body.rest, body.rest_n = turn(body.rest - neck) * (1 + (HEAD_GROW - 1) * w[:, [BONES.index('head')]]) + neck, turn(body.rest_n)
     body.w = {b: w[:, k] for k, b in enumerate(BONES)}
     # the generator fuses what touches (a glove on a skirt); once the arm lifts those faces would span the gap
     edge = lambda q: np.linalg.norm(q[body.t] - q[np.roll(body.t, 1, axis=1)], axis=2)
@@ -314,9 +325,8 @@ def build(characters_dir, src, out_dir, name):
     for k, q in enumerate(pieces):
         m = owner[f] == k
         colour[m], seen[m], sure[m] = q.colour(p[m], n[m], lab[f[m]] % 10, texel)
-    grey = colour[:, :3] @ [0.299, 0.587, 0.114]
-    colour[:, :3] = np.clip((grey[:, None] + (colour[:, :3] - grey[:, None]) * VIVID) * BRIGHT, 0, 1)
     share = dict(zip(MATERIALS, colour[:, 3:].T))
+    colour[:, :3] = grade(colour[:, :3], share)
     paint, known = np.zeros((size, size, 4)), np.zeros((size, size))
     paint[j, i], known[j, i] = np.c_[colour[:, :3], 1 - 0.5 * share['metal'] - share['glow']], sure
     atlas = np.clip(fill(paint, known).reshape(ATLAS, OVER, ATLAS, OVER, 4).mean((1, 3)), 0, 1)

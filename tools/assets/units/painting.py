@@ -29,6 +29,9 @@ MATERIALS = {
 }
 
 
+BROW = 0.011            # half the height of the thickest brow, in image heights
+
+
 def read_view(src, name, view):
     """The painting with one more channel per material: 1 where the material map says so."""
     image = read_image(os.path.join(src, f'{name}_{view}.png'))[..., :3]
@@ -39,6 +42,22 @@ def read_view(src, name, view):
     best, names, top = far.argmin(-1), list(MATERIALS), image.max(-1)
     warm = (image[..., 0] - image[..., 2]) / np.maximum(top, 1e-6)
     best[(best == names.index('metal')) & (top > 0.7) & (warm > 0.14) & (warm < 0.42)] = names.index('cloth')      # cream trim, too pale for gold
+    hair, skin, r = names.index('hair'), names.index('skin'), round(BROW * image.shape[0])
+    around = box((box((best == skin)[..., None].astype(float), r) > 1e-6).astype(float), r)[..., 0] > 1 - 1e-6
+    best[(best == hair) & around] = skin                               # brows are mapped as hair, but sit on the face
+    face = best == skin
+    if face.any():
+        tone = np.median(image[face], axis=0)
+        inside = box(face[..., None].astype(float), r)[..., 0] > 1 - 1e-6
+        off = np.abs(image - tone).sum(-1)
+        image[face & ~inside & (off > 0.2)] = tone                     # the ink line around jaw and ears
+        if view in ('left', 'right'):                                  # the profile's eye belongs to the front painting
+            y, x = np.indices(face.shape)
+            rows = np.flatnonzero((image.min(-1) < 0.93).any(1))
+            head = face & (y < rows[0] + 0.36 * (rows[-1] - rows[0]))
+            if head.any():
+                nose, nape = np.percentile(x[head], (1, 99) if view == 'left' else (99, 1))
+                image[head & (off > 0.12) & ((x - nose) / (nape - nose) < 0.6)] = tone
     kind = np.eye(len(MATERIALS) + 1)[best][..., :-1]
     return np.concatenate([image, kind], -1)
 
