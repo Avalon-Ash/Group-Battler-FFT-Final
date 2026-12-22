@@ -147,6 +147,8 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         // 模板緩衝：被擋住的單位的剪影只畫單位以外的像素（UnitXray、R3D_STENCIL）
         stencilBuffer: true,
     });
+    // 模板只在畫場景時測試，resolve 之後沒人讀：不拷出去（D3D 上這一步每幀多十幾毫秒，three 的 #27799）
+    composer.inputBuffer.resolveStencilBuffer = composer.outputBuffer.resolveStencilBuffer = false;
     // 色調映射只建一個：開關是它的 uniform，重建後製鏈也沿用同一個
     const toneMapping = new FxToneMapping(additiveOverlap);
     const shockwave = new ShockwaveEffect();
