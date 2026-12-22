@@ -116,8 +116,8 @@ export class VisualSystem {
                         castRun: true,
                     } : { castRun: true };
 
-                    const run = sequences.run(sequence, target3D, engine, vfx, event.sourceId, startDelay, options);
-                    if (event.skill.tag === 'ULT' && event.sourceId) ultFeelStore.contact.start(event.sourceId, sequence.id, run);
+                    sequences.run(sequence, target3D, engine, vfx, event.sourceId, startDelay, options);
+                    if (event.skill.tag === 'ULT' && event.sourceId) ultFeelStore.contact.start(event.sourceId, sequence.id);
                     return; 
                 }
             }
@@ -129,7 +129,7 @@ export class VisualSystem {
             }
 
             // 受擊反應不攔截原有 HIT / CRIT / MASSIVE 分級與中段震動。
-            if (event.type === 'DAMAGE') ultFeelStore.contact.hit(event, engine.battleTime, engine.agents, vfx.state.particles);
+            if (event.type === 'DAMAGE') ultFeelStore.contact.hit(event, engine.battleTime, engine.agents);
             this.vfxMapper.process(event, engine, vfx, grid, impacts, sequences);
         });
         ultFeelStore.contact.flush(engine);

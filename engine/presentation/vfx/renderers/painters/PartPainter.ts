@@ -1,4 +1,3 @@
-import { ultFeelStore } from "../../UltFeelStore";
 import { Particle } from "../../state";
 import { VFX_PRESENTATION_PARAM } from "../../../../../constants";
 import { drawFramePair, drawPart, partFrameAt, type DrawPartOptions, type PartSprite } from "../../../../renderers/vfxparts/VFXPartStore";
@@ -106,14 +105,13 @@ function drawFilm(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, 
 }
 
 /** 這個進度的不透明度（含淡入淡出）；3D 的即時奧義（LiveUlts）讀同一份 */
-export function partEnvelope(p: Particle, t: number): number {
-    const a = p.partAnim;
+export function partEnvelope(a: Particle['partAnim'], t: number): number {
     let alpha = a?.alpha ?? 1;
     const fadeIn = a?.fadeIn ?? 0;
     const fadeOut = a?.fadeOut ?? 0;
     if (fadeIn > 0 && t < fadeIn) alpha *= t / fadeIn;
     if (fadeOut > 0 && t > 1 - fadeOut) alpha *= (1 - t) / fadeOut;
-    return p.part?.filmId ? alpha * ultFeelStore.contact.filmGain(p) : alpha;
+    return alpha;
 }
 
 /**
@@ -131,9 +129,10 @@ export const PartPainter = {
     draw(ctx: CanvasRenderingContext2D, p: Particle, drawX: number, drawY: number, progress: number, layout: HexLayout): void {
         const sprite = p.part;
         if (!sprite) return;
+        const a = p.partAnim;
         const t = Math.max(0, Math.min(1, progress));
         const scale = PartPainter.scaleAt(p, progress);
-        const alpha = partEnvelope(p, t);
+        const alpha = partEnvelope(a, t);
         if (alpha <= 0) return;
         const ground = p.type === 'PART_GROUND';
         if (sprite.film !== undefined) return drawFilm(ctx, sprite, drawX, drawY, t, scale, alpha);

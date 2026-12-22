@@ -7,7 +7,7 @@ import { ULT_VISUALS } from './ult_visuals';
 
 export const CONTACT = {
     heavyPower: 600,
-    // hold 是本體保持壓縮的時間。中段不定格，不重啟主特效的淡出。
+    // hold 是本體保持壓縮的時間。中段不定格。
     heavy:   { hold: 0.050, squash: 0.33, roll: 0.24, shake: 0.70 },
     normal:  { hold: 0.033, squash: 0.23, roll: 0.18, shake: 0.59 },
     crush:   { hold: 0.050, squash: 0.42, roll: 0.09, shake: 0.70 },
@@ -27,7 +27,7 @@ export const CONTACT = {
     },
     // 相鄰重音間留出回復時間，避免群攻持續定格或搖鏡。
     bodyGap: 0.15, cameraGap: 0.18,
-    outline: 0.135, filmMin: 0.28, filmHold: 0.042, filmReturn: 0.14,
+    outline: 0.135,
 } as const;
 
 /** 只有這裡分類。配方排程與執行期落地共用，是否扣到血只控制受擊者。 */

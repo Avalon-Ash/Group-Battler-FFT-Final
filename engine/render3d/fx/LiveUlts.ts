@@ -158,7 +158,7 @@ export class LiveUlts {
 
     private place(slot: Slot, p: Particle, progress: number, x: number, groundY: number, drawnY: number): void {
         const recipe = this.vendor!.ults[slot.id];
-        slot.fade.value = partEnvelope(p, progress);
+        slot.fade.value = partEnvelope(p.partAnim, progress);
         slot.fx.update(liveUltSeconds(slot.id, recipe, progress));
         slot.root.visible = slot.fade.value > 0;
         slot.root.position.copy(WorldSpace.fromDrawn(x, groundY, drawnY, this.pos));

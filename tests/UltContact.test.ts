@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
-import { VFX_FILMS } from '../data/vfx/parts/filmManifest';
-import { VFXStateManager } from '../engine/presentation/vfx/state';
-import { partEnvelope } from '../engine/presentation/vfx/renderers/painters/PartPainter';
 import { CONTACT } from '../data/vfx/ult_contact';
 import { GAME_LOOP_PARAM } from '../constants';
 import { GameEngine, type Agent } from '../engine/game';
@@ -71,7 +68,7 @@ describe('奧義命中', () => {
             engine.seedSimulation(2185);
             const executor = new SkillExecutor();
             const damage: number[] = [];
-            if (render) impact.start(src.id, storm.id, 1);
+            if (render) impact.start(src.id, storm.id);
             for (const time of times) {
                 engine.battleTime = time;
                 if (time === 0) executor.deliverHits(src, storm, [dst], undefined, engine, undefined);
@@ -80,7 +77,7 @@ describe('奧義命中', () => {
                     if (event.type !== 'DAMAGE' || event.skill !== storm) continue;
                     if (event.value === undefined) throw new Error('missing damage');
                     damage.push(event.value);
-                    if (render) expect(impact.hit(event, time, engine.agents, [])).toBe(true);
+                    if (render) expect(impact.hit(event, time, engine.agents)).toBe(true);
                 }
                 if (render) {
                     flush(time);
@@ -103,10 +100,10 @@ describe('奧義命中', () => {
     it('同格多招只送一次最大衝擊，關閉震動後仍有局部反應，玩家金邊優先', () => {
         const { engine, src, dst, other, damage, flush, impulses, shakes } = arrange();
         engine.bus.emit('UI_COMMAND', { type: 'SET_SHAKE_TUNING', strength: 0 });
-        impact.start(src.id, storm.id, 1);
-        impact.start(other.id, meteor.id, 2);
+        impact.start(src.id, storm.id);
+        impact.start(other.id, meteor.id);
         for (const hit of [damage(storm), damage(storm, src, other), damage(meteor, other, src)]) {
-            expect(impact.hit(hit, 0, engine.agents, [])).toBe(true);
+            expect(impact.hit(hit, 0, engine.agents)).toBe(true);
         }
         flush(0);
         expect(impulses).toEqual([CONTACT.crush.shake]);
@@ -128,8 +125,8 @@ describe('奧義命中', () => {
         const hit = damage(meteor);
         for (let i = 0; i <= 6; i++) {
             const t = dt * i;
-            impact.start(src.id, meteor.id, i);
-            expect(impact.hit(hit, t, engine.agents, [])).toBe(true);
+            impact.start(src.id, meteor.id);
+            expect(impact.hit(hit, t, engine.agents)).toBe(true);
             flush(t);
             const p = pose(dst, t);
             if (t <= hold) expect(p.scaleY).toBeCloseTo(1 - CONTACT.crush.squash);
@@ -146,10 +143,10 @@ describe('奧義命中', () => {
 
     it('同一人同格受兩招只取較大壓縮，該格消耗震動，下次更新不重送', () => {
         const { engine, src, dst, other, damage, flush, shakes } = arrange();
-        impact.start(src.id, storm.id, 1);
-        impact.start(other.id, meteor.id, 2);
+        impact.start(src.id, storm.id);
+        impact.start(other.id, meteor.id);
         for (const hit of [damage(storm), damage(meteor, other)]) {
-            expect(impact.hit(hit, 0, engine.agents, [])).toBe(true);
+            expect(impact.hit(hit, 0, engine.agents)).toBe(true);
         }
         flush(0);
         expect(shakes).toEqual([CONTACT.crush.shake]);
@@ -164,11 +161,11 @@ describe('奧義命中', () => {
         const { engine, src, dst, damage, flush, impulses } = arrange();
         const offsets = hitOffsets(storm.hits);
         const hit = damage(storm);
-        impact.start(src.id, storm.id, 1);
+        impact.start(src.id, storm.id);
         impact.landed({ ...hit, type: 'IMPACT_AOE' }, 0);
-        expect(impact.hit({ ...hit, text: 'MISS' }, 0, engine.agents, [])).toBe(false);
+        expect(impact.hit({ ...hit, text: 'MISS' }, 0, engine.agents)).toBe(false);
         for (const t of offsets.slice(1)) {
-            expect(impact.hit(hit, t, engine.agents, [])).toBe(true);
+            expect(impact.hit(hit, t, engine.agents)).toBe(true);
             flush(t);
         }
         expect(impulses).toEqual([CONTACT.cleave.shake, CONTACT.finish.shake]);
@@ -176,46 +173,16 @@ describe('奧義命中', () => {
         engine.clear();
     });
 
-    it('只壓低同次施放的主特效，回復後及粒子回收再用時都還原', () => {
-        const { engine, src, damage } = arrange();
-        const pool = new VFXStateManager();
-        const film = VFX_FILMS[stormId];
-        function particle(run: number) {
-            const p = pool.getParticle();
-            p.seqRun = run;
-            p.life = film.post;
-            p.maxLife = film.pre + film.post;
-            p.part = {
-                frames: [], fps: film.frames / p.maxLife, width: film.width, height: film.height,
-                anchorX: film.width / 2, anchorY: film.anchorY, blend: 'lighter', film: film.opacity,
-                filmId: stormId, light: null, bytes: 0, key: stormId,
-            };
-            return p;
-        }
-        const old = particle(1), current = particle(2);
-        impact.start(src.id, storm.id, 2);
-        expect(impact.hit(damage(storm), 0, engine.agents, [old, current])).toBe(true);
-        expect(partEnvelope(old, 0)).toBe(1);
-        expect(partEnvelope(current, 0)).toBeCloseTo(CONTACT.filmMin);
-        current.life -= CONTACT.filmHold + CONTACT.filmReturn + dt;
-        expect(partEnvelope(current, 0)).toBeCloseTo(1);
-        pool.releaseParticle(current);
-        const next = particle(3);
-        expect(next).toBe(current);
-        expect(partEnvelope(next, 0)).toBe(1);
-        engine.clear();
-    });
-
     it('不把落空、吸收、持續傷害、普攻或治療當作奧義直傷', () => {
         const { engine, src, dst, damage, flush, impulses } = arrange();
-        impact.start(src.id, storm.id, 1);
+        impact.start(src.id, storm.id);
         const hit = damage(storm);
         const rejected: GameEvent[] = [
             { ...hit, text: 'MISS' }, { ...hit, text: 'BLOCK' }, { ...hit, text: 'ABSORB' },
             { ...hit, periodicKind: 'HAZARD' }, { ...hit, type: 'HEAL' }, { ...hit, value: 0 },
             { ...hit, skill: { ...storm, tag: 'BASIC' } }, { ...hit, value: undefined },
         ];
-        for (const event of rejected) expect(impact.hit(event, 0, engine.agents, [])).toBe(false);
+        for (const event of rejected) expect(impact.hit(event, 0, engine.agents)).toBe(false);
         flush(0);
         expect(impulses).toEqual([]);
         expect(outlineKindOf(dst, 0)).toBeNull();

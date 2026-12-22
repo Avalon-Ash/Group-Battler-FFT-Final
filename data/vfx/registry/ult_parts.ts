@@ -26,9 +26,10 @@ export function part(cfg: Omit<EmitterConfig, 'colors' | 'speed' | 'shape'> & Pa
  * hitAt 是命中在這個資產時間軸上的時刻。貼地的法陣、衝擊環與碎屑仍由一般零件畫，排序與六角骨架不變。
  */
 export function film(id: VFXFilmId, hitAt: number, anim?: EmitterConfig['partAnim']): EmitterConfig {
-    const f = VFX_FILMS[id];
-    return part({ particleType: 'PART', part: { kind: 'film', film: id }, count: 1, lifetime: f.pre + f.post, delay: hitAt - f.pre, size: f.height / 2, groundAnchored: true,
-        partAnim: { fadeIn: 0.1, fadeOut: 0.2, ...anim } });
+    const f = VFX_FILMS[id], life = f.pre + f.post;
+    return part({ particleType: 'PART', part: { kind: 'film', film: id }, count: 1, lifetime: life, delay: hitAt - f.pre, size: f.height / 2, groundAnchored: true,
+        // 命中前才淡入：前段很短的爆炸不能在傷害那一刻還半透明
+        partAnim: { fadeIn: Math.min(0.1, f.pre / life), fadeOut: 0.2, ...anim } });
 }
 
 /**

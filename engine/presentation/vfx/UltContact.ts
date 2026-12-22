@@ -1,24 +1,21 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║ UltContact — 落地驅動鏡頭與音效，扣血驅動受擊者。           ║
 // ║ 上游 VisualSystem 的施放編號、落地、同 tick 的 DAMAGE。   ║
-// ║ [ARCH] 只記表現狀態。姿勢繞原腳點，連續圖與即時特效共用   ║
-// ║ 同一個不透明度包絡。由 VFXSystem.reset 清除。               ║
+// ║ [ARCH] 只記表現狀態，姿勢繞原腳點。由 VFXSystem.reset 清除。║
+// ║ 主特效的爆點對齊落地由連續圖配方負責（recipes.mjs 的 hit），║
+// ║ 這裡不調它的亮度。                                         ║
 // ╚══════════════════════════════════════════════════════════╝
 import { Team, type Agent, type GameEvent } from '../../../types';
 import { COMBAT_PARAM } from '../../../constants';
 import { CONTACT as C, openingBeat } from '../../../data/vfx/ult_contact';
 import { ultImpactDelay } from '../../../data/vfx/ult_visuals';
-import { VisualMath } from '../../math/VisualMath';
 import { hitOffset } from '../../math/HitCadence';
 import type { GameEngine } from '../../game';
-import type { Particle } from './state';
 import { partAnimEase } from './partAnimEase';
 
 interface Cast {
-    run: number;
     skillId: string;
     origin?: number;
-    first?: number;
     victims: Set<string>;
     finished?: number;
 }
@@ -30,13 +27,11 @@ interface Pose {
     red: boolean;
     squash: number;
 }
-interface Cut { run: number; life: number }
 
 export class UltContact {
     private readonly casts = new Map<string, Cast>();
     private readonly falls: { cast: Cast; at: number; intensity: number }[] = [];
     private bodies = new WeakMap<Agent, Pose>();
-    private cuts = new WeakMap<Particle, Cut>();
     private lastShake = -Infinity;
     private pending = 0;
     private focus?: string;
@@ -45,14 +40,13 @@ export class UltContact {
         this.casts.clear();
         this.falls.length = 0;
         this.bodies = new WeakMap();
-        this.cuts = new WeakMap();
         this.lastShake = -Infinity;
         this.pending = 0;
         this.focus = undefined;
     }
 
-    start(source: string, skillId: string, run: number) {
-        this.casts.set(source, { run, skillId, victims: new Set() });
+    start(source: string, skillId: string) {
+        this.casts.set(source, { skillId, victims: new Set() });
     }
 
     /** 單體瞬發沒有 IMPACT_AOE。天降單體從出手時計時，投射物等抵達。 */
@@ -106,7 +100,7 @@ export class UltContact {
     }
 
     /** 投射物可能先送傷害再送 PROJECTILE_HIT，兩個入口共用同一次落地。 */
-    hit(event: GameEvent, now: number, agents: readonly Agent[], particles: readonly Particle[]): boolean {
+    hit(event: GameEvent, now: number, agents: readonly Agent[]): boolean {
         const { skill, sourceId, targetId } = event;
         if (event.type !== 'DAMAGE' || !skill?.id || !sourceId || !targetId ||
             event.text || event.periodicKind || (event.value ?? 0) <= 0) return false;
@@ -121,11 +115,6 @@ export class UltContact {
         if (last) {
             cast.finished = now;
             this.accent(C.finish.shake, targetId);
-        }
-        if (cast.first === undefined || last) {
-            cast.first ??= now;
-            const film = particles.find(p => p.active && p.seqRun === cast.run && p.part?.filmId === skill.id);
-            if (film) this.cuts.set(film, { run: cast.run, life: film.life });
         }
         const target = agents.find(a => a.id === targetId);
         if (!target) return true;
@@ -170,13 +159,5 @@ export class UltContact {
             : -C.overshoot * (1 - partAnimEase((release - C.rebound) / C.settle, 'out'));
         out.scaleY *= 1 - k * pose.squash;
         out.rollRad += k * pose.roll;
-    }
-
-    filmGain(p: Particle): number {
-        const cut = this.cuts.get(p);
-        if (!cut || p.seqRun !== cut.run) return 1;
-        const elapsed = cut.life - p.life;
-        const u = VisualMath.smoothstep(C.filmHold, C.filmHold + C.filmReturn, elapsed);
-        return C.filmMin + (1 - C.filmMin) * u;
     }
 }
