@@ -5,10 +5,9 @@
 // ║  長度單位是「世界像素」（相機縮放前，與 HexUtils.toPx 同   ║
 // ║  一把尺）；著色器把它乘上相機縮放與 dpr，所以鏡頭拉近拉遠   ║
 // ║  時光的大小跟著地圖走。顏色是線性 RGB。                    ║
-// ║  開關不在這裡：RENDER_QUALITY.LIT_QUERY_KEY／LIT_DEFAULT_ON  ║
-// ║  （進入點要讀；這張表只進延後載入的打光 chunk）。          ║
+// ║  打光通道只給 2.5D 用，網頁不再載入（LightingGate）。       ║
 // ║  數值來源：離線原型（commit 819386b8）的 LOOK，換成世界像素 ║
-// ║  後在引擎裡看 npm run perf:lit 的截圖調過（WORKLOG §2 DQ）。║
+// ║  後在引擎裡看打光開關對照截圖調過（WORKLOG §2 DQ）。║
 // ╚══════════════════════════════════════════════════════════╝
 
 type RGB = readonly [number, number, number];

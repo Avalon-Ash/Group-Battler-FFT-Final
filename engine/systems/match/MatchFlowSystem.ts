@@ -15,7 +15,7 @@
 // ║  不監聽 engine.bus（tests/SimBusListeners.test.ts）：回放    ║
 // ║  快轉時匯流排靜音，靠事件的流程會漏接。                     ║
 // ║  本檔屬模擬層，不得 import 表現層：等圖集這件事由組裝層     ║
-// ║  注入 isRosterReady；下一批陣容用 MATCH_ROSTER 公布。       ║
+// ║  注入 isRosterReady。                                       ║
 // ║  展示回合的亂數全部來自 nextSeed：流程自己的抽號（陣營設定、║
 // ║  地圖大小與佈局、出生格）用這一局的本地序列；地圖生成器與   ║
 // ║  場景抽選讀的是模擬流，所以換圖前先用一個種子重設模擬流；   ║
@@ -318,7 +318,7 @@ export class MatchFlowSystem {
         this.spawnAndStart();
     }
 
-    /** 結算停留結束：清掉舊場、抽下一局的陣營設定並排好陣容（表現層此刻起預載圖集），開始退場。 */
+    /** 結算停留結束：清掉舊場、抽下一局的陣營設定並排好陣容，開始退場。 */
     private enterTransitionOut(): void {
         // 清盤會重設勝負、移除單位：先把結果記下來，轉場期間 UI 還要顯示
         this.latched = liveResult(this.engine);
@@ -327,7 +327,6 @@ export class MatchFlowSystem {
         this.rand = createRandomStream(this.deps.nextSeed());
         this.nextSetup = rollShowcaseSetup(this.rand);
         this.plan(this.nextSetup);
-        this.engine.bus.emit('MATCH_ROSTER', { roster: this.roster });
         this.enter('TRANSITION_OUT');
     }
 
@@ -353,7 +352,6 @@ export class MatchFlowSystem {
         this.deal(this.rand);
         this.equipHero();
         this.roster = [];
-        this.engine.bus.emit('MATCH_ROSTER', { roster: [] });
         this.resetTimers();
         this.send({ type: 'START_GAME', seed: this.deps.nextSeed() });
     }

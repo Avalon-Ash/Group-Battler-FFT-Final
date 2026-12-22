@@ -434,8 +434,6 @@ export interface EventMap {
     BATTLE_SETUP_APPLY: BattleSetup;
     /** 對局流程的階段變了（engine/systems/match/MatchFlowSystem.ts，契約 R2）：UI 立刻刷新、進場時畫面置中、換圖時清選取 */
     MATCH_PHASE: { phase: MatchPhase };
-    /** 下一批要上場的陣容（空陣列＝已經上場）：表現層趁轉場預載圖集；流程本身不碰圖集 */
-    MATCH_ROSTER: { roster: readonly { team: Team; role: Role; bodyType: BodyTypeId; look?: FactionLook }[] };
     TILE_COLLAPSED: { q: number; r: number; worldX?: number; worldY?: number };
     ZONE_SHRUNK: { radius: number };
     LAST_STAND_TRIGGERED: { q: number; r: number; worldX?: number };

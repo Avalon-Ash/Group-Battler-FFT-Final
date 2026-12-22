@@ -30,23 +30,23 @@ export interface BenchSize {
 
 /** 一組量測期間的補充數字（關橋對照用；舊的結果沒有這一項，回報就不印那幾行） */
 export interface BenchGroupDetail {
-    /** 這一組畫家橋開不開；舊管線（沒有橋）是 null */
+    /** 這一組畫家橋開不開；沒讀到探針是 null */
     bridge: boolean | null;
-    /** __R3D__.timing() 在量測期間的每幀平均（毫秒）；舊管線沒有就是 null */
+    /** __R3D__.timing() 在量測期間的每幀平均（毫秒）；沒讀到探針是 null */
     r3dTiming: { captureMs: number; bridgeSyncMs: number; renderMs: number } | null;
     /** 主迴圈粗計時的每幀平均（毫秒）：模擬步進、整個繪製回呼 */
     loop: { simMs: number; drawMs: number };
-    /** 量測期間 GL 緩衝尺寸（以像素數比大小）的最小與最大；舊管線沒有就是 null */
+    /** 量測期間 GL 緩衝尺寸（以像素數比大小）的最小與最大；沒讀到探針是 null */
     buffer: { min: BenchSize; max: BenchSize } | null;
     /** 量測結束時的畫質階層 */
     qualityTier: number;
     /** 場上存活的單位數：量測開始與結束時各讀一次（單位數欄位 units 是回放開局的總數，量測期間會陣亡，存活數才會變） */
     alive?: { start: number; end: number };
-    /** 這一組實際的場景緩衝設定（從 __R3D__.info() 讀）；舊管線與舊結果沒有 */
+    /** 這一組實際的場景緩衝設定（從 __R3D__.info() 讀）；舊結果沒有 */
     gl?: { sceneFormat: string; msaa: number; bloom: boolean; worldMaxDpr: number };
     /** 解碼後的音訊（量測結束時）；靜音參數下沒有 */
     audio?: AudioMemoryInfo;
-    /** 畫家橋的來源圖貼圖：量測結束時的張數與位元組、量測期間位元組的最高值（每秒取樣）；舊管線沒有 */
+    /** 畫家橋的來源圖貼圖：量測結束時的張數與位元組、量測期間位元組的最高值（每秒取樣）；沒讀到探針就沒有 */
     bridgeTextures?: { textures: number; bytes: number; peakBytes: number };
 }
 
@@ -59,14 +59,14 @@ export interface BenchGroupResult {
     units: number;
     /** 量測期間被切走而重來的次數 */
     restarts: number;
-    /** 每秒取樣一次的 draw call、三角形數：中位數與最大值；舊管線沒有就是 null */
+    /** 每秒取樣一次的 draw call、三角形數：中位數與最大值；沒讀到探針是 null */
     drawCalls: { median: number; max: number } | null;
     triangles: { median: number; max: number } | null;
-    /** 橋的四邊形數（每秒取樣）；橋還沒接上、或舊管線，就是 null */
+    /** 橋的四邊形數（每秒取樣）；橋還沒接上就是 null */
     quads: { median: number; max: number } | null;
-    /** 量測期間的貼圖上傳次數（穩態、其中以畫布為來源的）；舊管線沒有就是 null */
+    /** 量測期間的貼圖上傳次數（穩態、其中以畫布為來源的）；沒讀到探針是 null */
     uploads: { steady: number; steadyCanvas: number } | null;
-    /** 量測期間 context 遺失與還原的次數；舊管線沒有就是 null */
+    /** 量測期間 context 遺失與還原的次數；沒讀到探針是 null */
     context: { lost: number; restored: number } | null;
     /** 補充數字；沒有這一項的結果（舊版）回報不印 */
     detail?: BenchGroupDetail;
@@ -119,10 +119,10 @@ export interface BenchEnv {
     userAgent: string;
     /** 網址的查詢字串（看得出新舊渲染器與其他旗標） */
     query: string;
-    /** 渲染器的描述（window.__R3D__.state；舊管線寫 'canvas2d'） */
+    /** 渲染器的描述（window.__R3D__.state） */
     renderer: string;
     devicePixelRatio: number;
-    /** 主畫布與 GL 緩衝的像素尺寸（舊管線沒有 GL 緩衝：null） */
+    /** 主畫布與 GL 緩衝的像素尺寸（沒讀到探針：null） */
     canvas: { width: number; height: number };
     buffer: { width: number; height: number } | null;
     build: string;

@@ -16,6 +16,12 @@
         #boot-loading .bl-track{width:min(260px,68vw);height:4px;background:#1e293b;border-radius:999px;overflow:hidden}
         #boot-loading .bl-bar{width:0;height:100%;background:#38bdf8;transition:width .12s linear}
         #boot-loading .bl-num{font-size:12px;letter-spacing:.12em;color:#94a3b8}
+        #r3d-failure{display:none;position:fixed;inset:0;z-index:9999;background:#050811;color:#e2e8f0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+        #r3d-failure[data-open]{display:flex}
+        #r3d-failure .rf-title{font-size:14px;font-weight:700;letter-spacing:.22em}
+        #r3d-failure .rf-reason{font-size:12px;letter-spacing:.12em;color:#38bdf8}
+        #r3d-failure .rf-detail{max-width:min(560px,100%);font-size:12px;line-height:1.5;overflow-wrap:anywhere;color:#94a3b8}
+        #r3d-failure button{min-width:132px;min-height:44px;padding:0 20px;border:1px solid #38bdf8;border-radius:8px;background:transparent;color:#e2e8f0;font:inherit;font-size:13px;letter-spacing:.12em;cursor:pointer}
     </style>
 </head>
 <body>
@@ -24,6 +30,12 @@
         <div class="bl-title">LOADING TACTICAL.OS</div>
         <div class="bl-track"><div class="bl-bar" id="boot-bar"></div></div>
         <div class="bl-num" id="boot-num">0%</div>
+    </div>
+    <div id="r3d-failure" role="alertdialog" aria-labelledby="rf-title" aria-describedby="rf-detail">
+        <div class="rf-title" id="rf-title">3D GRAPHICS UNAVAILABLE</div>
+        <div class="rf-reason"></div>
+        <div class="rf-detail" id="rf-detail"></div>
+        <button type="button" onclick="location.reload()">RELOAD</button>
     </div>
 <script type="module" src="/index.tsx"></script>
 </body>

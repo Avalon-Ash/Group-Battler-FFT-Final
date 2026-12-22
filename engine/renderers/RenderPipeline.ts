@@ -13,30 +13,20 @@
 // ║  轉場黑幕：最上層、只在轉場中（OUT 漸黑、IN 漸亮）。         ║
 // ║  [ARCH] 受擊破片讀 UnitFrame，輪廓後、HUD 前（§11）。     ║
 // ║  [ARCH] 毒材質在 update 排程準備，draw 只登記活躍頁。     ║
-// ║  [ARCH] 打光通道（lighting/LightingGate，ADR 0029）啟用時  ║
-// ║  drawWorld 畫進它的世界畫布（同尺寸、同變換），畫完貼回主  ║
-// ║  畫布；背景、後製、疊層、HUD 照舊畫主畫布。座標不變。      ║
-// ║  啟用時不跑 applyToneGrade（通道自己做色調映射）。         ║
-// ║  [ARCH] prepareWorld（建 UnitFrame 與 RenderList，不畫）與  ║
-// ║  drawOverlays、drawBlackout 是公開的：新渲染器             ║
-// ║  （engine/render3d/Render3D，RenderSpec §15）也呼叫它們，   ║
-// ║  自己畫世界；draw 是舊管線的完整流程，行為不變。           ║
-// ║  [ARCH] worldOps：prepareWorld 排好的 op 的唯讀視圖；新     ║
-// ║  渲染器的地塊讀 TERRAIN op（位置、轉場、漂浮、崩塌）。      ║
-// ║  [ARCH] 資產就緒閘門（ADR 0041 第 7 條 L3）：新渲染器       ║
-// ║  （isRender3DRequested()）只等畫家橋會畫到的舊 store        ║
-// ║  （obstacleSpriteStore、ccBodyStore），不                   ║
-// ║  等不載的 spriteAtlasStore 與 terrainTextureStore；舊管線   ║
-// ║  照舊等全部五個，行為不變。                                 ║
-// ║  [ARCH] 遠景背景（background.ts）只有舊管線畫，不隨主程式檔 ║
-// ║  下載：舊管線啟動時才載，載完（或失敗）前閘門不開。        ║
+// ║  [ARCH] 世界由 engine/render3d/Render3D 畫（RenderSpec §15）║
+// ║  ：它呼叫 prepareWorld（建 UnitFrame 與 RenderList，不畫）、║
+// ║  drawOverlays、drawBlackout。draw 與 drawWorld 是 2.5D 的   ║
+// ║  畫圖迴圈，已經沒有人呼叫，等著整段刪掉。                  ║
+// ║  [ARCH] worldOps：prepareWorld 排好的 op 的唯讀視圖；3D     ║
+// ║  的地塊讀 TERRAIN op（位置、轉場、漂浮、崩塌）。            ║
+// ║  [ARCH] 資產就緒閘門（ADR 0041 第 7 條 L3）：等畫家橋會畫到 ║
+// ║  的 store（obstacleSpriteStore、ccBodyStore）。             ║
 // ╚══════════════════════════════════════════════════════════╝
 
 
 import { Agent, GameEngine, VICTORY_PHASE_DURATION } from "../game";
 import { Camera, GameRenderer } from "../renderer"; 
 import { Hex } from "../../types";
-import type { BackgroundRenderer } from "./background";
 import { TacticalRenderer } from "./tactical";
 import { HUDRenderer } from "./HUDRenderer";
 import { UnitFrameStore, type FrameInterpolation } from "./frame/UnitFrame";
@@ -51,7 +41,6 @@ import { RenderStats } from "./RenderStats";
 import { getRenderDpr, isFrameInterpolationEnabled } from "./RenderQuality";
 import { CtxOpCounter } from "./CtxOpCounter";
 import { spriteAtlasStore } from "./units/SpriteAtlasStore";
-import { terrainTextureStore } from "./grid/TerrainTextureStore";
 import { TerrainRenderer } from "./grid/TerrainRenderer";
 import { drawAlignedIslets } from "./grid/TerrainAlign";
 import { UltWorldRenderer } from "./ult/UltWorldRenderer";
@@ -63,35 +52,13 @@ import { UnitOutlinePass } from './units/UnitOutlinePass';
 import { getLightingPass } from './lighting/LightingGate';
 import type { LightingPass } from './lighting/LightingPass';
 import { ccBodyStore } from './units/CcBodyStore';
-import { isRender3DRequested } from '../render3d/Render3DGate';
 import type { StatusOrchestrator } from './status/StatusOrchestrator';
 import type { UnitRenderSystem } from '../presentation/unit/UnitSystem';
 import { VFX_BIOME_GAIN, RENDER_QUALITY, GAME_APP_PARAM, RENDER_PIPELINE_PARAM, BACKGROUND_FX } from "../../constants";
 
 let allAssetsReady = typeof Image === 'undefined';
 
-/** 遠景背景的類別；新渲染器不載。載入失敗就沒有遠景，戰場照畫 */
-let Background: typeof BackgroundRenderer | null = null;
-let backgroundSettled = false;
-const loadBackground = (): Promise<void> => import('./background')
-    .then((m) => { Background = m.BackgroundRenderer; })
-    .catch((e: unknown) => { console.error('[RenderPipeline] 遠景背景載入失敗', e); })
-    .finally(() => { backgroundSettled = true; });
-
-const requiredAssetPromises = isRender3DRequested()
-    ? [
-        obstacleSpriteStore.readyPromise,
-        ccBodyStore.readyPromise,
-    ]
-    : [
-        spriteAtlasStore.readyPromise,
-        terrainTextureStore.readyPromise,
-        obstacleSpriteStore.readyPromise,
-        ccBodyStore.readyPromise,
-        loadBackground(),
-    ];
-
-void Promise.all(requiredAssetPromises).then(() => {
+void Promise.all([obstacleSpriteStore.readyPromise, ccBodyStore.readyPromise]).then(() => {
     allAssetsReady = true;
     if (typeof window !== 'undefined') {
         (window as unknown as { __ASSETS_READY__?: boolean }).__ASSETS_READY__ = true;
@@ -111,7 +78,6 @@ export interface BridgeInputs {
 
 export class RenderPipeline {
     private renderer: GameRenderer;
-    private background: BackgroundRenderer | null = null;
     private tactical: TacticalRenderer;
     private hud = new HUDRenderer();
     private ultWorld = new UltWorldRenderer();
@@ -210,7 +176,7 @@ export class RenderPipeline {
         if (pW === 0 || pH === 0) return;
 
         // 資產載入閘門：載入完成前不進戰場主渲染（維持乾淨黑底），避免前幾幀閃過未載入殘影
-        if (!allAssetsReady && !(spriteAtlasStore.isReady() && backgroundSettled)) {
+        if (!allAssetsReady && !spriteAtlasStore.isReady()) {
             rawCtx.resetTransform();
             rawCtx.fillStyle = RENDER_PIPELINE_PARAM.CLEAR_COLOR;
             rawCtx.fillRect(0, 0, pW, pH);
@@ -223,7 +189,7 @@ export class RenderPipeline {
         const dpr = getRenderDpr();
         const lW = pW / dpr;
         const lH = pH / dpr;
-        const { mapConfig: cfg, currentScene: sc } = engine;
+        const { currentScene: sc } = engine;
         
         // 1. Clear & Background
         RenderStats.begin('background');
@@ -234,11 +200,6 @@ export class RenderPipeline {
         ctx.fillStyle = RENDER_PIPELINE_PARAM.CLEAR_COLOR; 
         ctx.fillRect(0, 0, pW, pH);
         ctx.scale(dpr, dpr);
-        // Background uses RealTime for ambient effects (stars, fog) even when game paused
-        if (!this.background && Background) this.background = new Background();
-        CtxOpCounter.track('background', () => {
-            this.background?.draw(ctx, lW, lH, sc, cfg, realTime, this.transitionPhase !== 'IDLE');
-        });
         RenderStats.end('background');
         
         // 2. Main Scene (World Space)

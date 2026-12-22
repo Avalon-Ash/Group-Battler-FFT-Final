@@ -1,4 +1,4 @@
-import { Gamepad2, Camera, Contrast, Focus, Grid3x3, Layers, Monitor, Moon, Palette, Snowflake,
+import { Gamepad2, Camera, Contrast, Focus, Grid3x3, Monitor, Moon, Palette, Snowflake,
     ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Box, Check, ChevronDown, ChevronRight, Crosshair, Database, Diamond, Dices, Flag, FolderOpen, GitBranch, GitFork, HeartPulse, ListOrdered, Map as MapIcon, Maximize2, Menu, Minimize2, MousePointer2, Pause, Play, RotateCcw, Save, ScrollText, Search, Settings, Shield, SkipBack, Sparkles, Swords, Trash2, TriangleAlert, Tv, Volume2, WandSparkles, X, Zap,
 } from 'lucide-react';
 
@@ -56,7 +56,6 @@ export const Icons = {
     Control: Gamepad2,
     // --- 畫面選項（constants/displayOptions.ts 的 icon 欄） ---
     Display: Monitor,
-    World3d: Box,
     LowLight: Moon,
     CloseCam: Camera,
     TiltShift: Focus,
@@ -64,7 +63,6 @@ export const Icons = {
     Halftone: Grid3x3,
     HueCurve: Contrast,
     FxTone: Palette,
-    Align25: Layers,
     DirectionUp: ArrowUp,
     DirectionDown: ArrowDown,
     DirectionLeft: ArrowLeft,

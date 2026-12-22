@@ -4,8 +4,7 @@
 // ║        已存設定、預設合成一份值；優先序網址 > 已存 > 預設。║
 // ║        唯一碰 DISPLAY_OPTIONS_STORAGE_KEY 的地方。         ║
 // ║  上游：UICommandSystem 的 SET_DISPLAY_OPTION（唯一寫入）。 ║
-// ║  下游：Render3DGate（用哪個渲染器）、Render3D（即時套用）、║
-// ║        AutoBench、設定面板的 view。                        ║
+// ║  下游：Render3D（即時套用）、設定面板的 view。             ║
 // ║  [ARCH] 一頁只解析一次（模組載入時的網址與已存設定）；之後 ║
 // ║         只由 setDisplayOption 改。切換時把該鍵從網址拿掉   ║
 // ║         （history.replaceState），重載後才不會被網址蓋回。 ║
@@ -20,7 +19,6 @@ import {
     type DisplayOptionKey,
     type DisplayOptionValues,
 } from '../../constants/displayOptions';
-import type { R3dFallbackReason } from '../render3d/RendererChoice';
 
 /** 網址裡有寫的選項（沒寫或值認不得的不出現） */
 export function parseDisplayQuery(search: string): Partial<DisplayOptionValues> {
@@ -31,13 +29,12 @@ export function parseDisplayQuery(search: string): Partial<DisplayOptionValues> 
         const raw = params.get(def.query);
         if (raw === null) continue;
         if ((def.off as readonly string[]).includes(raw)) out[key] = false;
-        // 渲染器沿用舊寫法：除了關的值以外都算開（?r3d、?r3d=1、?r3d=yes）
-        else if (raw === def.on || key === 'renderer3d') out[key] = true;
+        else if (raw === def.on) out[key] = true;
     }
     return out;
 }
 
-/** 已存設定（JSON）；壞掉或型別不對的欄位略過 */
+/** 已存設定（JSON）；壞掉、型別不對、已經不在正本表的欄位略過 */
 export function parseStoredDisplayOptions(raw: string | null): Partial<DisplayOptionValues> {
     if (!raw) return {};
     let data: unknown;
@@ -106,25 +103,6 @@ export function setDisplayOption(key: DisplayOptionKey, value: boolean): void {
         }
     }
     for (const fn of listeners) fn(current, key);
-}
-
-/** 這一頁實際用的渲染器（Render3DGate 在模組載入時決定後寫入一次；面板讀它） */
-export interface RendererState {
-    readonly active3d: boolean;
-    readonly fallback: R3dFallbackReason | null;
-    /** 退回時記下的錯誤訊息（只有建立失敗才有）；沒有是 null */
-    readonly fallbackDetail: string | null;
-}
-
-let rendererState: RendererState = { active3d: false, fallback: null, fallbackDetail: null };
-
-/** 唯一寫入：Render3DGate */
-export function setRendererState(state: RendererState): void {
-    rendererState = state;
-}
-
-export function getRendererState(): RendererState {
-    return rendererState;
 }
 
 /** 訂閱即時變更（Render3D 用來套用不必重載的選項）；回傳取消訂閱 */

@@ -30,26 +30,11 @@ export const DisplaySettingsWindow: React.FC<DisplaySettingsWindowProps> = () =>
 
     return (
         <div data-testid="display-settings-window" className="w-full max-w-2xl mx-auto p-4 flex flex-col gap-4 ui-scroll overflow-y-auto select-none">
-            {view.fallback && (
-                <div data-testid="r3d-fallback-notice" className="card flex items-center gap-3 p-3 text-fg-primary">
-                    <Icons.Warning className="h-5 w-5 shrink-0 text-text-warn" />
-                    <span className="text-ui-label text-fg-secondary">
-                        3D 無法使用（{view.fallback}），這個分頁改用 2.5D；關掉分頁重開會再試一次。
-                        {view.fallbackDetail && (
-                            <span data-testid="r3d-fallback-detail" className="mt-1 block break-all font-mono text-fg-muted">
-                                {view.fallbackDetail}
-                            </span>
-                        )}
-                    </span>
-                </div>
-            )}
             <Card className="flex flex-col gap-3 p-3">
                 {DISPLAY_OPTION_KEYS.map((key) => {
                     const def = DISPLAY_OPTIONS[key];
                     const Icon = Icons[def.icon];
-                    const wrongPipeline = (def.only === '3d' && !view.active3d) || (def.only === '2d' && view.active3d);
                     const overridden = overridingOption(key, view.values);
-                    const disabled = wrongPipeline || overridden !== null;
                     return (
                         <SettingRow
                             key={key}
@@ -61,12 +46,12 @@ export const DisplaySettingsWindow: React.FC<DisplaySettingsWindowProps> = () =>
                                     {def.reload && <Tag>RELOAD</Tag>}
                                 </span>
                             }
-                            description={wrongPipeline ? (def.only === '3d' ? '3D ONLY' : '2.5D ONLY') : overridden !== null ? `${DISPLAY_OPTIONS[overridden].label} ON` : def.hint}
+                            description={overridden !== null ? `${DISPLAY_OPTIONS[overridden].label} ON` : def.hint}
                         >
                             <Switch
                                 checked={view.values[key]}
                                 onChange={(next) => toggle(key, next)}
-                                disabled={disabled}
+                                disabled={overridden !== null}
                                 ariaLabel={def.label}
                                 inputTestId={`display-toggle-${key}`}
                             />

@@ -6,12 +6,10 @@
 // ║  不存在這裡：一律用 selector 從引擎讀（selectSessionView、  ║
 // ║  selectBoardView）。一局接一局的流程在                      ║
 // ║  engine/systems/match/MatchFlowSystem.ts（契約 R2），這裡   ║
-// ║  只注入「圖集載好了嗎」與種子來源，並轉接它公布的事件       ║
-// ║  （預載圖集、清選取、刷新 UI）。開機在 ?r3d=1 時先等        ║
-// ║  whenWorldReady（ADR 0041 第 7 條），網址帶有效 bench 劇本  ║
-// ║  時不開展示局（由 AutoBench 接手）；新渲染器下不預載舊單位  ║
-// ║  精靈圖集（MATCH_ROSTER 略過、isRosterReady 立即回 true）； ║
-// ║  舊管線維持同步開機與原預載時序。                           ║
+// ║  只注入種子來源，並轉接它公布的事件（清選取、刷新 UI）。    ║
+// ║  開機先等 whenWorldReady（ADR 0041 第 7 條）；3D 開不起來   ║
+// ║  就不開打，網址帶有效 bench 劇本時不開展示局（由 AutoBench  ║
+// ║  接手）。                                                   ║
 // ╚══════════════════════════════════════════════════════════╝
 import { GAME_APP_PARAM, UI_SETTINGS } from '../constants';
 import { selectionStore, usePrimarySelectedId, useWatchSelectedId } from './useSelection';
@@ -24,11 +22,10 @@ import type { PlayHero } from '../types';
 import { setupSeed } from '../engine/math/rng';
 import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
 import { selectSessionView, selectBoardView, appModeOf, playOutcome } from '../engine/systems/ui/views/session';
-import { spriteAtlasStore } from '../engine/renderers/units/SpriteAtlasStore';
 import { BUILD_ID, RULES_ID, exportReplay, startReplay, takeOver } from '../engine/core/Replay';
 import { activeEngine } from '../engine/core/ActiveEngine';
 import { downloadReplay, fetchPublicReplay, pickReplayFile, readReplayFile, replayQuery, type LoadedReplay } from '../engine/presentation/ReplayIO';
-import { isRender3DRequested, whenWorldReady } from '../engine/render3d/Render3DGate';
+import { whenWorldReady } from '../engine/render3d/Render3DGate';
 
 type DevWindow = Window & {
     __TACTICAL_ENGINE__?: GameEngine;
@@ -40,9 +37,9 @@ export const useGameApp = () => {
     // [ARCH] Use a lazy initializer for the ref to avoid 'new GameEngine()' on every render
     const [initialEngine] = useState(() => {
         const eng = new GameEngine();
-        // 對局流程建構時自己掛到 eng.matchFlow。等圖集是表現層的事，由這裡注入；新渲染器不載舊單位精靈圖集
+        // 對局流程建構時自己掛到 eng.matchFlow。單位模型在世界閘門就載齊了，換一批陣容不用等
         const flow = new MatchFlowSystem(eng, {
-            isRosterReady: () => isRender3DRequested() || spriteAtlasStore.isPrefetchReady(),
+            isRosterReady: () => true,
             nextSeed: setupSeed,
         });
         // ?replay=<檔> 開機直接播回放檔（效能基準場景），不進展示模式；否則第一個畫面就照展示模式畫
@@ -118,21 +115,15 @@ export const useGameApp = () => {
             if (data.phase === 'TRANSITION_IN') selectionStore.clear();
             refreshEngineViews();
         };
-        // 下一批陣容：此刻起預載圖集（退場＋進場約 2.7 秒內載完，單位生成時不用再解碼）；新渲染器不載舊單位圖集
-        const onRoster = (data: EventMap['MATCH_ROSTER']) => {
-            if (!isRender3DRequested()) spriteAtlasStore.prefetchRoster(data.roster);
-        };
         // 玩法面板「套用並重新開局」
         const onApply = () => {
             engine.matchFlow?.applyBattleSetup();
             refreshEngineViews();
         };
         engine.bus.on('MATCH_PHASE', onPhase);
-        engine.bus.on('MATCH_ROSTER', onRoster);
         engine.bus.on('BATTLE_SETUP_APPLY', onApply);
         return () => {
             engine.bus.off('MATCH_PHASE', onPhase);
-            engine.bus.off('MATCH_ROSTER', onRoster);
             engine.bus.off('BATTLE_SETUP_APPLY', onApply);
         };
     }, []);
@@ -159,11 +150,10 @@ export const useGameApp = () => {
         });
     }, [act]);
 
-    // 開機：?r3d=1 先等世界閘門（ADR 0041）；帶有效 ?bench= 劇本時交給 AutoBench 不開展示局；?replay= 播回放檔；否則開第一個展示回合
+    // 開機：先等世界閘門（ADR 0041）；帶有效 ?bench= 劇本時交給 AutoBench 不開展示局；?replay= 播回放檔；否則開第一個展示回合
     useEffect(() => {
         let cancelled = false;
         const startBoot = (): void => {
-            if (cancelled) return;
             const replayName = replayQuery();
             if (replayName !== null) {
                 fetchPublicReplay(replayName).then((loaded) => {
@@ -171,22 +161,14 @@ export const useGameApp = () => {
                 }).catch((err: unknown) => console.error(err));
                 return;
             }
-            if (typeof window !== 'undefined') {
-                (window as DevWindow).__BOOT_SHOWCASE__ = true;
-            }
+            (window as DevWindow).__BOOT_SHOWCASE__ = true;
             act((engine) => engine.matchFlow?.setShowcase(true));
         };
 
-        const hasBenchParam = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('bench');
-        if (!isRender3DRequested() && !hasBenchParam) {
-            // 舊管線維持原本的同步開機時序，不經過微任務也不載入 bench 模組
-            startBoot();
-            return () => { cancelled = true; };
-        }
         void (async () => {
-            await whenWorldReady(engineRef.current);
-            if (cancelled) return;
-            if (hasBenchParam) {
+            // null＝3D 開不起來（失敗畫面蓋著，或正要重載）：不開打
+            if (!(await whenWorldReady(engineRef.current)) || cancelled) return;
+            if (new URLSearchParams(window.location.search).has('bench')) {
                 const { parseBenchQuery } = await import('../engine/bench/BenchPlan');
                 if (cancelled || parseBenchQuery(window.location.search) !== null) return;
             }

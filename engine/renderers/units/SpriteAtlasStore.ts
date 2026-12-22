@@ -12,8 +12,8 @@
  *  - 預烘焙 UNIT_SPRITE.mipLevels 列出的縮小層級（目前只有 0.5：選層級的縮放 screenScale 約 0.37，
  *    從來選不到 1.0 與 0.25），原圖與全尺寸暫存畫布烘完即釋放。
  *  - 純衍生資源快取，不含遊戲狀態；提供 readyPromise 與 window.__UNIT_ASSETS_READY__。
- *  - 新渲染器（isRender3DRequested()，ADR 0041 第 7 條 L3）的單位改由 UnitModelStore 載入 3D 模型，
- *    本快取不抓 manifest 與圖集、不預載、不建換色／剪影畫布；readyPromise 立即完成、isPrefetchReady 回 true。
+ *  - 網頁上的單位是 3D 模型（UnitModelStore，ADR 0041 第 7 條 L3）：共用的 spriteAtlasStore 不抓 manifest，
+ *    也沒有人交陣容給它，所以什麼都不載。
  */
 
 import { UNIT_SPRITE } from '../../../constants';
@@ -23,7 +23,6 @@ import { lookupSpriteAppearance } from '../../../data/units/appearance/sprite';
 import { resolveBodyType } from '../../../data/units/appearance/bodyTypes';
 import { getFactionSkinByAtlasKey } from '../../../data/units/factionSkin';
 import { createRawCanvas } from '../../graphics/CanvasUtils';
-import { isRender3DRequested } from '../../render3d/Render3DGate';
 
 /** 換色每次讀回／寫回的列數（一段的緩衝 = 寬 × 列 × 4 位元組） */
 const RETINT_CHUNK_ROWS = 256;
@@ -153,8 +152,6 @@ export class SpriteAtlasStore {
     private atlases: Map<string, BakedAtlasEntry> = new Map();
     private sharedSilhouettes: Map<string, SharedSilhouette> = new Map();
     private loadingPromises: Map<string, Promise<void>> = new Map();
-    /** 新渲染器下停用（單位是 3D 模型，ADR 0041 第 7 條 L3）：不抓 manifest 與圖集、不建畫布。判斷只在這一處 */
-    private readonly disabled = isRender3DRequested();
     private manifestPromise: Promise<UnitManifest | null>;
     private warnedAssets: Set<string> = new Set();
     private revision: number = 0;
@@ -172,15 +169,15 @@ export class SpriteAtlasStore {
     /** 從 retintSources 換色時共用的一段工作緩衝（寬 × RETINT_CHUNK_ROWS），retintSources 空了就丟 */
     private retintWork: ImageData | null = null;
 
-    constructor() {
-        this.manifestPromise = this.loadManifest();
+    constructor(fetchManifest = true) {
+        this.manifestPromise = fetchManifest ? this.loadManifest() : Promise.resolve(null);
     }
 
     /**
      * 載入 manifest.json
      */
     private async loadManifest(): Promise<UnitManifest | null> {
-        if (typeof window === 'undefined' || typeof fetch === 'undefined' || this.disabled) {
+        if (typeof window === 'undefined' || typeof fetch === 'undefined') {
             return null;
         }
         try {
@@ -206,7 +203,6 @@ export class SpriteAtlasStore {
 
     /** Keep only the current roster's derived resources; never mutate agents. */
     public syncRoster(agents: readonly { team: Team; role: Role; bodyType?: BodyTypeId; look?: FactionLook }[]): void {
-        if (this.disabled) return;
         this.nextKeys.clear();
         for (const agent of agents) {
             const skinTeam = agent.look?.skinTeam ?? agent.team;
@@ -236,7 +232,6 @@ export class SpriteAtlasStore {
      * 傳空陣列＝解除預載（單位生成後由 syncRoster 依實際陣容接手）。同一時間只有一組預載，舊的不在新陣容裡就釋放。
      */
     public prefetchRoster(entries: readonly { team: Team; role: Role; bodyType: BodyTypeId; look?: FactionLook }[]): void {
-        if (this.disabled) return;
         this.prefetchKeys.clear();
         for (const e of entries) {
             const skinTeam = e.look?.skinTeam ?? e.team;
@@ -297,7 +292,6 @@ export class SpriteAtlasStore {
     }
 
     public loadAtlas(manifestKey: string): Promise<void> {
-        if (this.disabled) return Promise.resolve();
         if (this.atlases.has(manifestKey) || this.failedKeys.has(manifestKey)) return Promise.resolve();
         const existing = this.loadingPromises.get(manifestKey);
         if (existing) return existing;
@@ -561,4 +555,4 @@ export class SpriteAtlasStore {
     }
 }
 
-export const spriteAtlasStore = new SpriteAtlasStore();
+export const spriteAtlasStore = new SpriteAtlasStore(false);

@@ -8,7 +8,6 @@
 // ║  （LIGHTING 經轉發也沒進進入點）；原本的理由（常數快照     ║
 // ║  逐項鎖值）已隨快照退役消失。要搬回轉發檔時，同時拿掉      ║
 // ║  tests/ConstantsBarrel.test.ts 不轉發清單裡的這一項。      ║
-// ║  開關的網址鍵在 RENDER_QUALITY.R3D_QUERY_KEY。             ║
 // ║  [ARCH] 影子的柔度（R3D_SHADOW.RADIUS*）與影內保底（群系表    ║
 // ║  shadowFloor）只管亮度；陰影圖大小與取樣數見 R3D_SHADOW。    ║
 // ║  [ARCH] 場景比例與相機仰角是導出值：改 HEX_SIZE、          ║

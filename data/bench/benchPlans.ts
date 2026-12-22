@@ -78,11 +78,6 @@ const SPLIT_AB: readonly BenchGroup[] = [
     { id: 'split-on-full', label: '40 units, ultimates, bridge ON, full buffer', replay: 'bench-40-ult.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER },
 ];
 
-/** 舊管線對照（?lit=0&bench=split-old，不帶 r3d）：同一份回放、同一個畫質階層釘法，一組。舊管線沒有橋與 GL 緩衝，所以不寫 bridge、bufferScale */
-const SPLIT_OLD: readonly BenchGroup[] = [
-    { id: 'split-old', label: '40 units, ultimates, old Canvas 2D pipeline', replay: 'bench-40-ult.json', units: 40, pinTier: BRIDGE_AB_PIN_TIER },
-];
-
 /**
  * 旋鈕劇本（?bench=knobs）：最重回放、橋開、畫質釘 tier 0；以現行預設（世界 DPR 上限 0.9、MSAA 4、半浮點）為基準，
  * 每段只動一個設定，最後再跑一次基準看手機狀態有沒有漂。
@@ -148,7 +143,6 @@ export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     bridge: BRIDGE_AB,
     pixels: PIXELS_AB,
     split: SPLIT_AB,
-    'split-old': SPLIT_OLD,
     knobs: KNOBS_AB,
     post: POST_AB,
     soak: SOAK_AB,

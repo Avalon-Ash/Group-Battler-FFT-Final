@@ -1,9 +1,15 @@
 // 新渲染器的讀取頁、換頁釋放與單位圖集驗收（開案書 render-arch 的 loading §11；npm run r3d:boot-check）。任一條不成立就紅：
-//   H 讀取頁（#boot-loading）：開門前蓋滿畫面、有進度數字；開門後看不到、不擋點擊；換場不再出現；舊管線全程看不到。
+//   H 讀取頁（#boot-loading）：開門前蓋滿畫面、有進度數字；開門後看不到、不擋點擊；換場不再出現。
 //     讀取中（還沒開打）畫普通施法的環，不會烘出奧義的環。
 //   I 換頁釋放：pagehide（persisted 為 true）什麼都不動、畫面照跑；真的重新載入時，我們的 pagehide 之後全部 2D 畫布
 //     剩 ≤ LEFTOVER_MAX_BYTES、GL context 已遺失；重新載入後照常開門。
 //   J 單位圖集不留 CPU 副本：開門後活著的 ImageBitmap 是 0；context 遺失還原後，凍結的地塊加單位畫面和之前一樣。
+//   K 3D 開不起來（constants/displayOptions 的 R3D_FAILURE）：沒有 WebGL2 直接顯示失敗畫面；./Render3D 載不到、context
+//     遺失不還原，先自動重載一次、再失敗才顯示。顯示時沒有在打。故障排除後按 RELOAD 開得起來。截圖在 out/boot-check/。
+//   L 以前切到 2.5D 的網址與已存設定照樣開 3D。
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { launchBrowser } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
@@ -11,7 +17,8 @@ import { startServer } from './lib/coord-probes.mjs';
 /** 和 r3d-load-check 同一組條件（橫向、DPR 3、觸控：isMemoryConstrainedDevice 成立） */
 const TOUCH_CONTEXT = { viewport: { width: 901, height: 633 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true };
 const QUERY = '?r3d=1&mute&quality=0';
-const OLD_QUERY = '?mute&quality=0&lit=0';
+/** 以前 2.5D 的網址參數 */
+const RETIRED_QUERY = '?mute&quality=0&r3d=0&align25=0&lit=0';
 const OPEN_WAIT_MS = 60000;
 /** 不回的那一個模型檔：讓閘門停在讀取中 */
 const VICTIM = 'skin_red_mage_male.glb';
@@ -19,7 +26,6 @@ const VICTIM = 'skin_red_mage_male.glb';
 const LOADING_ID = 'boot-loading';
 const LOADING_FADE_MS = 1500;
 const SCENE_WATCH_MS = 5000;
-const OLD_WATCH_MS = 4000;
 const SETTLE_MS = 3000;
 /** 換頁釋放之後剩下的 2D 畫布位元組上限 */
 const LEFTOVER_MAX_BYTES = 1024 * 1024;
@@ -33,6 +39,11 @@ const DIFF_MAX_PCT = 0.1;
 const AFTER_RELEASE_MS = 3000;
 /** 還原時每個檔最多抓幾次（R3D_LOAD.ATLAS_RESTORE_TRIES） */
 const RESTORE_TRIES_MAX = 3;
+/** K：等失敗畫面出來最多多久（context 遺失要等 RESTORE_WAIT_MS，而且兩次）；按鈕最小高度 */
+const FAILURE_WAIT_MS = 90000;
+const BUTTON_MIN_PX = 44;
+const FAILURE_SHOTS = join(fileURLToPath(new URL('.', import.meta.url)), 'out', 'boot-check');
+mkdirSync(FAILURE_SHOTS, { recursive: true });
 
 const failures = [];
 const { server, port } = await startServer(3249);
@@ -115,31 +126,11 @@ const url = (q) => `http://localhost:${port}/${q}`;
     const seenOnScene = await page.evaluate(() => window.__LOADING_SEEN__);
     await ctx.close();
 
-    const ctx2 = await browser.newContext(TOUCH_CONTEXT);
-    const old = await ctx2.newPage();
-    await old.addInitScript((id) => {
-        window.__OLD_SEEN__ = 0;
-        const watch = () => {
-            const el = document.getElementById(id);
-            if (el) {
-                const s = getComputedStyle(el);
-                if (s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0) window.__OLD_SEEN__++;
-            }
-            requestAnimationFrame(watch);
-        };
-        requestAnimationFrame(watch);
-    }, LOADING_ID);
-    await old.goto(url(OLD_QUERY), { waitUntil: 'domcontentloaded' });
-    await old.waitForTimeout(OLD_WATCH_MS);
-    const oldSeen = await old.evaluate(() => window.__OLD_SEEN__);
-    await ctx2.close();
-
-    console.log(`[boot-check] H: during ${JSON.stringify(during)} after ${JSON.stringify(after)} scene ${seenOnScene} old ${oldSeen} aura basic ${aura.basic.length} ult ${aura.ult.length}`);
+    console.log(`[boot-check] H: during ${JSON.stringify(during)} after ${JSON.stringify(after)} scene ${seenOnScene} aura basic ${aura.basic.length} ult ${aura.ult.length}`);
     if (!during.visible || !during.full) failures.push('H: the loading page is not covering the screen while the gate is closed');
     if (!/\d/.test(during.text)) failures.push('H: the loading page shows no progress number');
     if (after.visible || after.blocks) failures.push('H: the loading page is still there after the gate opened');
     if (seenOnScene > 0) failures.push(`H: the loading page came back on a scene change (${seenOnScene} frames)`);
-    if (oldSeen > 0) failures.push(`H: the old pipeline showed the loading page (${oldSeen} frames)`);
     if (aura.basic.length < 1) failures.push('H: the basic cast ring baked nothing (the check proves nothing)');
     if (aura.ult.length < 3) failures.push(`H: a basic cast already baked the ultimate rings (only ${aura.ult.length} new parts when the ultimate is drawn)`);
 }
@@ -251,11 +242,92 @@ const url = (q) => `http://localhost:${port}/${q}`;
     await ctx.close();
 }
 
+// K 3D 開不起來
+{
+    const blockWebgl2 = () => {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function getContext(type, ...rest) { return type === 'webgl2' ? null : get.call(this, type, ...rest); };
+    };
+    /** 每次載入都把 3D 畫布的 context 弄丟、不還原；inBattle＝打起來之後才丟 */
+    const loseContext = (inBattle) => {
+        const timer = setInterval(() => {
+            const gl = document.querySelector('canvas + div > canvas'); // 主畫布旁邊的宿主（components/GameCanvas）
+            if (!window.__R3D__?.load || !gl || (inBattle && !(window.__TACTICAL_ENGINE__.battleTime > 1))) return;
+            clearInterval(timer);
+            gl.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+        }, 50);
+    };
+    const MODULE = '**/engine/render3d/Render3D.ts*';
+    const CASES = [
+        { name: 'no-webgl2', loads: 1, view: { width: 1280, height: 720 }, breakPage: (page) => page.addInitScript(blockWebgl2) },
+        { name: 'init-failed', loads: 2, view: { width: 390, height: 844 }, breakPage: (page) => page.route(MODULE, (r) => r.abort()), repair: (page) => page.unroute(MODULE) },
+        { name: 'context-lost', loads: 2, view: { width: 844, height: 390 }, breakPage: (page) => page.addInitScript(loseContext, false) },
+        { name: 'context-lost', loads: 2, view: { width: 1280, height: 720 }, inBattle: true, breakPage: (page) => page.addInitScript(loseContext, true) },
+    ];
+    for (const c of CASES) {
+        const label = `K ${c.name}${c.inBattle ? ' in battle' : ''}`;
+        const ctx = await browser.newContext({ viewport: c.view });
+        const page = await ctx.newPage();
+        const thrown = [];
+        let loads = 0;
+        page.on('pageerror', (e) => thrown.push(String(e)));
+        page.on('domcontentloaded', () => { loads++; });
+        await c.breakPage(page);
+        await page.goto(url(QUERY), { waitUntil: 'domcontentloaded' });
+        const shown = await page.locator('#r3d-failure button').waitFor({ timeout: FAILURE_WAIT_MS }).then(() => true).catch(() => false);
+        const loadsWhenShown = loads;
+        const look = () => page.evaluate(() => {
+            const text = (sel) => document.querySelector(`#r3d-failure ${sel}`).textContent;
+            const box = document.querySelector('#r3d-failure button').getBoundingClientRect();
+            const top = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+            const e = window.__TACTICAL_ENGINE__;
+            return {
+                reason: text('.rf-reason'), detail: text('.rf-detail'), button: Math.round(box.height), covers: Boolean(top?.closest('#r3d-failure')),
+                focused: document.activeElement?.textContent, inView: box.bottom <= innerHeight, booted: window.__BOOT_SHOWCASE__ === true, units: e.agents.length, running: e.isRunning, battleTime: e.battleTime,
+            };
+        });
+        const first = shown ? await look() : null;
+        await page.waitForTimeout(AFTER_RELEASE_MS);
+        const later = shown ? await look() : null;
+        await page.screenshot({ path: join(FAILURE_SHOTS, `fail-${c.name}${c.inBattle ? '-in-battle' : ''}.png`) });
+        console.log(`[boot-check] ${label}: loads ${loadsWhenShown} ${JSON.stringify(later)}`);
+        if (!shown) failures.push(`${label}: the failure screen never showed`);
+        else {
+            if (later.reason !== c.name || !later.detail) failures.push(`${label}: the screen says "${later.reason}" / "${later.detail}"`);
+            if (loadsWhenShown !== c.loads || loads !== c.loads) failures.push(`${label}: the page loaded ${loads} times, expected ${c.loads}`);
+            if (later.button < BUTTON_MIN_PX || !later.inView || !later.covers || later.focused !== 'RELOAD') failures.push(`${label}: the screen does not cover the page with a usable RELOAD button`);
+            if (later.running || later.battleTime !== first.battleTime) failures.push(`${label}: a battle runs behind the failure screen`);
+            if (!c.inBattle && (later.booted || later.units > 0)) failures.push(`${label}: a battle was started without 3D`);
+        }
+        if (thrown.length) failures.push(`${label}: ${thrown.length} page errors, first: ${thrown[0]}`);
+        if (shown && c.repair) {
+            await c.repair(page);
+            await page.locator('#r3d-failure button').click();
+            if (!(await open(page))) failures.push(`${label}: RELOAD did not bring 3D back after the fault was gone`);
+        }
+        await ctx.close();
+    }
+}
+
+// L 以前切到 2.5D 的網址與已存設定
+{
+    const ctx = await browser.newContext(TOUCH_CONTEXT);
+    const page = await ctx.newPage();
+    await page.addInitScript(() => localStorage.setItem('tactical.displayOptions.v1', JSON.stringify({ renderer3d: false, align25: false, halftone: false })));
+    await page.goto(url(RETIRED_QUERY), { waitUntil: 'domcontentloaded' });
+    const opened = await open(page);
+    const state = await page.evaluate(async () => ({ r3d: window.__R3D__?.state, options: (await import('/engine/settings/DisplayOptions.ts')).getDisplayOptions() }));
+    console.log(`[boot-check] L: ${JSON.stringify(state)}`);
+    if (!opened || !String(state.r3d).startsWith('active')) failures.push(`L: an old 2.5D link did not open 3D (${state.r3d})`);
+    if (state.options.halftone !== false || 'renderer3d' in state.options) failures.push(`L: the stored options were not read (${JSON.stringify(state.options)})`);
+    await ctx.close();
+}
+
 await browser.close();
 server.close();
 if (failures.length) {
     for (const f of failures) console.log(`FAIL: ${f}`);
     process.exit(1);
 }
-console.log('PASS: r3d boot (loading page once, pagehide releases everything, no CPU copy of unit atlases)');
+console.log('PASS: r3d boot (loading page once, pagehide releases everything, no CPU copy of unit atlases, failure screen)');
 process.exit(0);

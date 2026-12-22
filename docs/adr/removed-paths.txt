@@ -1,2 +1,3 @@
 # 決策與開案書提到、後來刪掉的檔案，一行一個。tests/DocDrift.test.ts 只對 docs/adr 與 docs/plans 放行這些路徑。
 # 2.5D 的檔案最後存在於本機標籤 archive/last-25d（2026-12-23）。
+engine/render3d/RendererChoice.ts

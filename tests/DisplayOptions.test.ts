@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DISPLAY_OPTIONS, DISPLAY_OPTION_KEYS, overridingOption, type DisplayOptionDef } from '../constants/displayOptions';
 import { parseDisplayQuery, parseStoredDisplayOptions, resolveDisplayOptions } from '../engine/settings/DisplayOptions';
-import { decideRenderer } from '../engine/render3d/RendererChoice';
+import { claimAutoReload } from '../engine/render3d/Render3DGate';
 
 const defaults = Object.fromEntries(DISPLAY_OPTION_KEYS.map((k) => [k, DISPLAY_OPTIONS[k].default]));
 
@@ -27,11 +27,10 @@ describe('畫面選項解析（ADR 0049）', () => {
         expect(parseDisplayQuery(`?${DISPLAY_OPTIONS.camClose.query}=wide`).camClose).toBeUndefined();
     });
 
-    it('渲染器沿用舊寫法：除了關的值都算開', () => {
-        const q = DISPLAY_OPTIONS.renderer3d.query;
-        expect(parseDisplayQuery(`?${q}`).renderer3d).toBe(true);
-        expect(parseDisplayQuery(`?${q}=yes`).renderer3d).toBe(true);
-        expect(parseDisplayQuery(`?${q}=false`).renderer3d).toBe(false);
+    it('以前切到 2.5D 的網址與已存設定不影響現在的選項', () => {
+        const stored = parseStoredDisplayOptions(JSON.stringify({ renderer3d: false, align25: false, tiltShift: false }));
+        expect(stored).toEqual({ tiltShift: false });
+        expect(resolveDisplayOptions('?r3d=0&align25=0&lit=0', stored)).toEqual({ ...defaults, tiltShift: false });
     });
 
     it('已存設定壞掉或型別不對的欄位略過', () => {
@@ -46,40 +45,23 @@ describe('畫面選項解析（ADR 0049）', () => {
     });
 });
 
-describe('渲染器選擇與自動退回（ADR 0049）', () => {
-    const never = (): boolean => {
-        throw new Error('不要 3D 或已退回時不該試建 WebGL context');
-    };
+describe('3D 開不起來：先自動重載一次', () => {
+    afterEach(() => vi.unstubAllGlobals());
 
-    it('不要 3D：走 2.5D，不試 WebGL2', () => {
-        expect(decideRenderer({ wants3d: false, sessionFallback: null, webgl2: never })).toEqual({ use3d: false, fallback: null });
+    it('同一個分頁只重載一次', () => {
+        const session = new Map<string, string>();
+        vi.stubGlobal('window', { sessionStorage: { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => session.set(k, v) } });
+        expect(claimAutoReload()).toBe(true);
+        expect(claimAutoReload()).toBe(false);
     });
 
-    it('要 3D、能用：走 3D', () => {
-        expect(decideRenderer({ wants3d: true, sessionFallback: null, webgl2: () => true })).toEqual({ use3d: true, fallback: null });
-    });
-
-    it('沒有 WebGL2：退回並說明原因', () => {
-        expect(decideRenderer({ wants3d: true, sessionFallback: null, webgl2: () => false })).toEqual({ use3d: false, fallback: 'no-webgl2' });
-    });
-
-    it('這個分頁先前退回過：照舊走 2.5D，不再試', () => {
-        expect(decideRenderer({ wants3d: true, sessionFallback: 'context-lost', webgl2: never })).toEqual({ use3d: false, fallback: 'context-lost' });
-        expect(decideRenderer({ wants3d: true, sessionFallback: 'init-failed', webgl2: never })).toEqual({ use3d: false, fallback: 'init-failed' });
-    });
-
-    it('分頁裡的退回值認不得時忽略', () => {
-        expect(decideRenderer({ wants3d: true, sessionFallback: 'garbage', webgl2: () => true })).toEqual({ use3d: true, fallback: null });
+    it('記不住就不重載，免得一直重載', () => {
+        vi.stubGlobal('window', { get sessionStorage(): never { throw new Error('blocked'); } });
+        expect(claimAutoReload()).toBe(false);
     });
 });
 
-describe('工具開頁釘 2.5D（tools/ui-e2e/lib/renderer-pin.mjs）', () => {
-    it('參數名和正本表一致', async () => {
-        const pin = await import('../tools/ui-e2e/lib/renderer-pin.mjs');
-        expect(pin.RENDERER_QUERY_KEY).toBe(DISPLAY_OPTIONS.renderer3d.query);
-        expect(DISPLAY_OPTIONS.renderer3d.off).toContain(pin.RENDERER_2D_VALUE);
-    });
-
+describe('工具的畫面加料開關（tools/ui-e2e/lib/renderer-pin.mjs）', () => {
     it('3D 加料關閉串的鍵和正本表一致，關的值是正本表認得的', async () => {
         const pin = await import('../tools/ui-e2e/lib/renderer-pin.mjs');
         const extras = [DISPLAY_OPTIONS.camClose, DISPLAY_OPTIONS.tiltShift, DISPLAY_OPTIONS.ambientFall, DISPLAY_OPTIONS.halftone];
@@ -96,15 +78,5 @@ describe('工具開頁釘 2.5D（tools/ui-e2e/lib/renderer-pin.mjs）', () => {
         const values = resolveDisplayOptions('', {});
         expect(overridingOption('fxTone', values)).toBe(values.hueCurve ? 'hueCurve' : null);
         expect(overridingOption('fxTone', { ...values, hueCurve: false })).toBeNull();
-    });
-
-    it('沒寫渲染器才補；寫了就照原樣', async () => {
-        const { pinRenderer } = await import('../tools/ui-e2e/lib/renderer-pin.mjs');
-        expect(pinRenderer('http://x/?mute&quality=0')).toBe('http://x/?mute&quality=0&r3d=0');
-        expect(pinRenderer('http://x/')).toBe('http://x/?r3d=0');
-        expect(pinRenderer('http://x/?quality=0&r3d=1')).toBe('http://x/?quality=0&r3d=1');
-        expect(pinRenderer('http://x/?r3d&mute')).toBe('http://x/?r3d&mute');
-        expect(pinRenderer('http://x/?mute#a')).toBe('http://x/?mute&r3d=0#a');
-        expect(resolveDisplayOptions('?mute&r3d=0', { renderer3d: true }).renderer3d).toBe(false);
     });
 });

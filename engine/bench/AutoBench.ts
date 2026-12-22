@@ -32,7 +32,7 @@ import {
     type BenchEnv, type BenchGroupDetail, type BenchGroupResult, type BenchQuery, type BenchSize, type BenchState, type BenchTrail,
 } from './BenchPlan';
 import type { BackendKnobs } from '../render3d/backend/BackendKnobs';
-import { isRender3DRequested, whenWorldReady } from '../render3d/Render3DGate';
+import { whenWorldReady } from '../render3d/Render3DGate';
 import { peekSharedAudioEngine } from '../audio/AudioEngine';
 import { BenchSegment, type BenchPhase } from './BenchSegment';
 import { frameStats } from './BenchStats';
@@ -100,8 +100,6 @@ const READY_POLL_MS = 50;
 const READY_TIMEOUT_MS = 30000;
 /** 秒轉分 */
 const SECONDS_PER_MINUTE = 60;
-/** 未啟用新渲染器時的預設渲染器名稱 */
-const FALLBACK_RENDERER = 'canvas2d';
 /** 頁面文字（全英文，符合專案 UI 規則） */
 const LABELS = {
     REPORT_TITLE: 'BENCHMARK REPORT',
@@ -220,25 +218,16 @@ function formatDuration(seconds: number): string {
     return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
 }
 
-function waitForReady(expectR3D: boolean, needEngine: boolean): Promise<GameEngine | null> {
+function waitForReady(needEngine: boolean): Promise<GameEngine | null> {
     return new Promise((resolve, reject) => {
         const deadline = Date.now() + READY_TIMEOUT_MS;
         const poll = () => {
-            const win = benchWindow();
             const canvas = document.querySelector('canvas');
             const canvasReady = canvas !== null && canvas.width > 0 && canvas.height > 0;
             const engine = activeEngine.get();
             const engineReady = !needEngine || (engine !== null && engine.renderer !== undefined);
-            let r3dReady = true;
-            if (expectR3D) {
-                const r3d = win.__R3D__;
-                if (!r3d || r3d.state === 'loading') {
-                    r3dReady = false;
-                } else if (typeof r3d.info === 'function') {
-                    const info = r3d.info();
-                    r3dReady = (r3d.frames ?? 0) > 0 && (info.bufferW ?? 0) > 0;
-                }
-            }
+            const r3d = benchWindow().__R3D__;
+            const r3dReady = (r3d?.frames ?? 0) > 0 && (r3d?.info?.().bufferW ?? 0) > 0;
             if (canvasReady && engineReady && r3dReady) {
                 resolve(engine);
                 return;
@@ -253,7 +242,7 @@ function waitForReady(expectR3D: boolean, needEngine: boolean): Promise<GameEngi
     });
 }
 
-/** 探針資料裡的場景緩衝設定（舊管線、探針沒有這幾個欄位就是 undefined） */
+/** 探針資料裡的場景緩衝設定（探針沒有這幾個欄位就是 undefined） */
 function sceneOf(info: R3DProbeInfo | null): BenchGroupDetail['gl'] {
     if (!info || typeof info.hdr !== 'boolean' || typeof info.msaa !== 'number') return undefined;
     return { sceneFormat: info.hdr ? 'HalfFloat' : 'UnsignedByte (RGBA8)', msaa: info.msaa, bloom: info.bloom !== false, worldMaxDpr: info.worldMaxDpr ?? 0 };
@@ -261,7 +250,6 @@ function sceneOf(info: R3DProbeInfo | null): BenchGroupDetail['gl'] {
 
 function collectEnv(pinnedBy: string): BenchEnv {
     const canvas = document.querySelector('canvas');
-    const r3d = benchWindow().__R3D__;
     const info = readProbeInfo();
     const buffer = info && typeof info.bufferW === 'number' && typeof info.bufferH === 'number'
         ? { width: info.bufferW, height: info.bufferH }
@@ -269,7 +257,7 @@ function collectEnv(pinnedBy: string): BenchEnv {
     return {
         userAgent: navigator.userAgent,
         query: window.location.search,
-        renderer: r3d ? r3d.state : FALLBACK_RENDERER,
+        renderer: benchWindow().__R3D__?.state ?? '',
         devicePixelRatio: window.devicePixelRatio || 1,
         canvas: { width: canvas?.width ?? 0, height: canvas?.height ?? 0 },
         buffer,
@@ -377,7 +365,7 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
 
     const [loaded, engine] = await Promise.all([
         fetchPublicReplay(group.replay),
-        waitForReady(isRender3DRequested(), true),
+        waitForReady(true),
     ]);
     if (!engine) throw new Error('AutoBench: engine unavailable');
 
@@ -385,21 +373,21 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
     applyQualityPin(group);
     const r3d = benchWindow().__R3D__;
     if (group.bridge !== undefined) {
-        if (!r3d || typeof r3d.setBridgeEnabled !== 'function') throw new Error('AutoBench: this group switches the painter bridge, which needs ?r3d=1');
+        if (!r3d || typeof r3d.setBridgeEnabled !== 'function') throw new Error('AutoBench: this group switches the painter bridge, but the renderer probe cannot');
         r3d.setBridgeEnabled(group.bridge);
     }
 
     if (group.worldDpr !== undefined) {
-        if (!r3d || typeof r3d.setWorldMaxDpr !== 'function') throw new Error('AutoBench: this group sets the world DPR cap, which needs ?r3d=1');
+        if (!r3d || typeof r3d.setWorldMaxDpr !== 'function') throw new Error('AutoBench: this group sets the world DPR cap, but the renderer probe cannot');
         r3d.setWorldMaxDpr(group.worldDpr);
     }
 
     if (group.bufferScale !== undefined) {
-        if (!r3d || typeof r3d.setBufferScale !== 'function') throw new Error('AutoBench: this group scales the GL buffer, which needs ?r3d=1');
+        if (!r3d || typeof r3d.setBufferScale !== 'function') throw new Error('AutoBench: this group scales the GL buffer, but the renderer probe cannot');
         r3d.setBufferScale(group.bufferScale);
     }
 
-    await whenWorldReady(engine);
+    if (!(await whenWorldReady(engine))) throw new Error('AutoBench: the 3D renderer did not start');
     engine.matchFlow?.setShowcase(false);
     startReplay(engine, loaded.file);
 
@@ -619,7 +607,7 @@ function patchStoredState(fn: (state: BenchState) => BenchState): void {
 }
 
 async function showReport(state: BenchState, groups: readonly BenchGroup[]): Promise<void> {
-    const engine = await waitForReady(isRender3DRequested(), false);
+    const engine = await waitForReady(false);
     if (engine) {
         engine.matchFlow?.setShowcase(false);
         engine.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });

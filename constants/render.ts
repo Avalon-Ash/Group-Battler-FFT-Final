@@ -105,16 +105,6 @@ export const RENDER_QUALITY = {
     GLOW_QUERY_KEY: 'glow',
     /** 網址 ?interp=0 關掉兩個模擬 tick 之間的畫面插值（UnitFrameStore.build，契約 R1），給實機 A/B 與診斷 */
     INTERP_QUERY_KEY: 'interp',
-    /** 打光通道（ADR 0029）：網址 ?lit=1 開、?lit=0 關；沒寫時看 LIT_DEFAULT_ON。外觀參數在 constants/lighting.ts */
-    LIT_QUERY_KEY: 'lit',
-    /**
-     * 網址沒寫 lit 時的預設，桌機與觸控裝置都一樣（ADR 0030，使用者 2026-11-28）。載入後不因效能關閉：
-     * 跑不動時由自適應品質降解析度（TIER_SCALES），打光通道跟著畫布變小。
-     * 保真基準只對應 Canvas 2D 路徑，所以 render-fidelity 與凍結幀探針的網址固定帶 lit=0。
-     */
-    LIT_DEFAULT_ON: true,
-    /** 新渲染器（ADR 0037，engine/render3d/）：網址 ?r3d=1 才用；它的參數在 constants/render3d.ts（不經 constants.ts 轉發） */
-    R3D_QUERY_KEY: 'r3d',
 } as const;
 
 /**

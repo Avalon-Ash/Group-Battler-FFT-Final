@@ -62,7 +62,6 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
         engine.renderer = rendererRef.current;
     }
 
-    const worldBehind = rendererRef.current.worldBehind;
     const attachWorldHost = useCallback((el: HTMLDivElement | null) => rendererRef.current?.attachWorldHost(el), []);
 
     const { camera, centerCamera, zoom } = useGameCamera(engine);
@@ -194,22 +193,22 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
     }, [engine, recenterSoon]);
 
     return (
-        <div ref={wrapperRef} className={worldBehind ? "w-full h-full overflow-hidden relative grid bg-surface-base" : "w-full h-full overflow-hidden relative bg-surface-base"}>
+        <div ref={wrapperRef} className="w-full h-full overflow-hidden relative grid bg-surface-base">
             <canvas 
                 ref={canvasRef} 
-                className={worldBehind ? "block w-full h-full relative col-start-1 row-start-1" : "block w-full h-full"}
+                className="block w-full h-full relative col-start-1 row-start-1"
                 style={{ 
-                    backgroundColor: worldBehind ? 'transparent' : engine.currentScene.background,
+                    backgroundColor: 'transparent',
                     touchAction: 'none' 
                 }} 
                 onContextMenu={(e) => e.preventDefault()}
             />
             {/*
-              新渲染器的 GL 畫布放這裡。和主畫布同一個 grid 格；主畫布有定位、這一層沒有，所以這一層畫在下面，
+              3D 世界的 GL 畫布放這裡。和主畫布同一個 grid 格；主畫布有定位、這一層沒有，所以這一層畫在下面，
               不用 z-index、不另建 stacking context（勝利畫面等疊層的層級才出得去）。
               DOM 順序在主畫布之後：工具抓第一張 canvas 仍是主畫布。
             */}
-            {worldBehind && <div ref={attachWorldHost} className="col-start-1 row-start-1 overflow-hidden" />}
+            <div ref={attachWorldHost} className="col-start-1 row-start-1 overflow-hidden" />
             {winner !== null && !isShowcaseMode && !isPlayMode && (
                 <VictoryOverlay
                     winner={winner}

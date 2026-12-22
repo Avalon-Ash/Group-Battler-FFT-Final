@@ -53,7 +53,7 @@
 
 import { Color, Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
 import { RENDER_QUALITY } from '../../constants';
-import { R3D_FALLBACK, overridingOption, type DisplayOptionValues } from '../../constants/displayOptions';
+import { R3D_FAILURE, overridingOption, type DisplayOptionValues } from '../../constants/displayOptions';
 import { getDisplayOptions, onDisplayOptionsChange } from '../settings/DisplayOptions';
 import { R3D_ATMOSPHERE, R3D_BIOMES, R3D_BRIDGE, R3D_GRADE, R3D_SKY, R3D_LOAD, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
@@ -327,7 +327,7 @@ export class Render3D {
         releaseAllCanvases();
     };
 
-    /** context 遺失後等還原的計時器（R3D_FALLBACK.RESTORE_WAIT_MS） */
+    /** context 遺失後等還原的計時器（R3D_FAILURE.RESTORE_WAIT_MS） */
     private lossTimer: ReturnType<typeof setTimeout> | null = null;
     private readonly handleContextLost = (): void => {
         if (this.lossTimer !== null || !this.onContextGiveUp) return;
@@ -335,16 +335,20 @@ export class Render3D {
         this.lossTimer = setTimeout(() => {
             this.lossTimer = null;
             if (!this.disposed) giveUp();
-        }, R3D_FALLBACK.RESTORE_WAIT_MS);
+        }, R3D_FAILURE.RESTORE_WAIT_MS);
     };
     private readonly handleContextRestored = (): void => {
         if (this.lossTimer !== null) clearTimeout(this.lossTimer);
         this.lossTimer = null;
     };
+    /** context 遺失了、還在等還原 */
+    public get awaitingContext(): boolean {
+        return this.lossTimer !== null;
+    }
 
     /**
-     * @param onContextGiveUp context 遺失後 R3D_FALLBACK.RESTORE_WAIT_MS 內沒還原時呼叫（Render3DGate 退回 2.5D）
-     * @throws 拿不到 WebGL2 時；Render3DGate 接住後退回舊管線
+     * @param onContextGiveUp context 遺失後 R3D_FAILURE.RESTORE_WAIT_MS 內沒還原時呼叫（Render3DGate 重載或顯示失敗畫面）
+     * @throws 建不起來時；Render3DGate 接住
      */
     constructor(private readonly onContextGiveUp: (() => void) | null = null) {
         this.uploads = installUploadCounter();
@@ -435,7 +439,7 @@ export class Render3D {
     public dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
-        // 導播的拉近下限是模組層級的設定：3D 卸載後回到預設，不留給 2D
+        // 導播的拉近下限是模組層級的設定：卸載後回到預設
         setDirectorFraming(false);
         if (typeof window !== 'undefined') {
             window.removeEventListener('pagehide', this.handlePageHide);

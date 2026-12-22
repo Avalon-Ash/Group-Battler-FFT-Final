@@ -94,8 +94,8 @@ export const useGameLoop = (
                 frameRef.current = requestAnimationFrame(loop);
                 return;
             }
-            // 新渲染器的世界畫在這張畫布下面，所以它要透明；舊管線每幀自己鋪底色，不需要 alpha
-            const ctx = canvasRef.current.getContext('2d', { alpha: rendererRef.current.worldBehind });
+            // 3D 世界畫在這張畫布下面：它是透明的，只畫疊層
+            const ctx = canvasRef.current.getContext('2d');
             if (!ctx) {
                 frameRef.current = requestAnimationFrame(loop);
                 return;
