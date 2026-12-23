@@ -23,11 +23,9 @@ import { AI_MODE_GRAPH, BTDef } from '../data/ai_profiles';
 import { BTConditions, BTActions } from '../engine/ai/BTRegistry';
 import { SCENE_DB } from '../data/scenes';
 import { OBSTACLE_DB } from '../data/obstacles';
-import { DOT_COLORS, OBSTACLE_STYLES, TERRAIN_THEMES, TERRAIN_SKIN } from '../constants';
-import { lookupSpriteAppearance } from '../data/units/appearance/sprite';
-import { BODY_TYPE_PROFILE } from '../data/units/appearance/bodyTypes';
+import { DOT_COLORS, OBSTACLE_STYLES } from '../constants';
 import type { SpecialVisualStatus } from '../engine/core/Agent';
-import { Role, Team, SpatialHazard, BodyTypeId } from '../types';
+import { Role, Team, SpatialHazard } from '../types';
 
 const ROOT = path.resolve(__dirname, '..');
 const SCAN_DIRS = ['engine', 'data', 'components', 'hooks'];
@@ -279,12 +277,10 @@ describe('AI behavior tree keys', () => {
     });
 });
 
-describe('scene, terrain and obstacle keys', () => {
-    it('every scene resolves its terrain theme, terrain skin and obstacle style', () => {
+describe('scene and obstacle keys', () => {
+    it('every scene resolves its obstacle style', () => {
         const bad: string[] = [];
         for (const s of SCENE_DB) {
-            if (!TERRAIN_THEMES[s.textureType]) bad.push(`${s.id} theme ${s.textureType}`);
-            if (!TERRAIN_SKIN.themes[s.textureType]) bad.push(`${s.id} skin ${s.textureType}`);
             if (!OBSTACLE_DB[s.obstacleStyle]) bad.push(`${s.id} obstacle ${s.obstacleStyle}`);
             if (!OBSTACLE_STYLES[s.obstacleStyle]) bad.push(`${s.id} obstacleStyle ${s.obstacleStyle}`);
         }
@@ -295,38 +291,12 @@ describe('scene, terrain and obstacle keys', () => {
         expect(Object.keys(OBSTACLE_STYLES).sort()).toEqual(Object.keys(OBSTACLE_DB).sort());
     });
 
-    it('literal OBSTACLE_STYLES / OBSTACLE_DB / TERRAIN_THEMES lookups exist', () => {
-        const tables: Record<string, Record<string, unknown>> = { OBSTACLE_STYLES, OBSTACLE_DB, TERRAIN_THEMES };
+    it('literal OBSTACLE_STYLES / OBSTACLE_DB lookups exist', () => {
+        const tables: Record<string, Record<string, unknown>> = { OBSTACLE_STYLES, OBSTACLE_DB };
         const bad: string[] = [];
         for (const [name, table] of Object.entries(tables)) {
             for (const h of scan(new RegExp(String.raw`${name}\[[^\]]*?['"]([A-Z_]+)['"]`, 'g'))) {
                 if (!table[h.key]) bad.push(`${h.file}: ${name}.${h.key}`);
-            }
-        }
-        expect(bad).toEqual([]);
-    });
-});
-
-describe('unit sprite manifest', () => {
-    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets/units/manifest.json'), 'utf8')) as {
-        directions: string[];
-        units: Record<string, { file: string; anims: Record<string, { frames: Record<string, unknown[]> }> }>;
-    };
-    const REQUIRED_ANIMS = ['idle', 'walk', 'attack', 'hit', 'death'];
-
-    it('every team x role x body type resolves to a manifest unit with its atlas file and required anims', () => {
-        const bad: string[] = [];
-        for (const team of TEAMS) for (const role of ROLES) for (const body of Object.keys(BODY_TYPE_PROFILE) as BodyTypeId[]) {
-            const ap = lookupSpriteAppearance(team, role, body);
-            const label = `${Team[team]}:${role}:${body}`;
-            if (!ap) { bad.push(`${label} unresolved`); continue; }
-            const unit = manifest.units[ap.manifestKey];
-            if (!unit) { bad.push(`${label} -> ${ap.manifestKey} missing`); continue; }
-            if (!fs.existsSync(path.join(ROOT, 'public/assets/units', unit.file))) bad.push(`${ap.manifestKey} file ${unit.file}`);
-            for (const anim of REQUIRED_ANIMS) {
-                for (const dir of manifest.directions) {
-                    if (!unit.anims[anim]?.frames[dir]?.length) bad.push(`${ap.manifestKey} ${anim}/${dir}`);
-                }
             }
         }
         expect(bad).toEqual([]);

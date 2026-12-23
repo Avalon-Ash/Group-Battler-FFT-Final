@@ -11,7 +11,7 @@ import type { BeamStyleId } from "./beam_styles";
 type ActiveArchetype = 
     | 'BURST_AOE'       // Instant explosion (Magic/Tech)
     | 'PROJECTILE_SALVO'// Multiple small projectiles
-    | 'DASH_ASSAULT'    // 施放者位移（effectType 'DASH'）：出手線條 + 落點特效；殘影由位移速度自動產生（UnitAfterimagePainter）。只給 DASH 技能用（tests/DashSkillVisuals.test.ts）
+    | 'DASH_ASSAULT'    // 施放者位移（effectType 'DASH'）：出手線條 + 落點特效；拖曳光由位移速度自動產生（UnitTrail）。只給 DASH 技能用（tests/DashSkillVisuals.test.ts）
     | 'BUFF_AURA'       // Upward flowing particles on self
     | 'DEBUFF_RAY'      // Dark cloud/beam on target
     | 'GROUND_SLAM'     // Physical debris shockwave

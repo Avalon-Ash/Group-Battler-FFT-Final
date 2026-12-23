@@ -6,7 +6,7 @@
 // ║        onRelease 釋放（或帳本空間不足 evictBytes）時丟；   ║
 // ║        其餘來源連續 R3D_BRIDGE.TEXTURE_IDLE_FRAMES 幀沒用  ║
 // ║        到就釋放。                                          ║
-// ║  [ARCH] 整個新渲染器只有這個檔可以拿 2D 畫布當貼圖來源     ║
+// ║  [ARCH] engine/render3d 只有這個檔可以拿 2D 畫布當貼圖來源 ║
 // ║  （tests/Render3DContract.test.ts）。上傳一律經建構子      ║
 // ║  給的 upload：呼叫端（Render3D）把它包在 UploadCounter 的  ║
 // ║  載入窗裡立刻上傳，所以算載入、不算穩態；穩態每幀上傳      ║

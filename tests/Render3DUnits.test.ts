@@ -1,4 +1,4 @@
-// 新渲染器的單位場景層（engine/render3d/scene/units/UnitLayer、UnitMerge；開案書 render-arch §5.1 第 3 步、RenderSpec §15「單位」）。
+// 單位場景層（engine/render3d/scene/units/UnitLayer、UnitMerge；開案書 render-arch §5.1 第 3 步、RenderSpec §15「單位」）。
 // 不經 GL、不載檔：模型來源是假的原型（一根骨頭一個方塊），骨架複製、AnimationMixer、材質在 node 裡都跑得起來。
 //   UnitLayer：每個看得到的 UNIT／CORPSE op 一隻模型；位置、動作、面向、不透明度全部照 computeUnitPose 與
 //              WorldSpace.fromUnitFrame，不自己讀 Agent 的計時器、不自己換算座標。
@@ -116,7 +116,7 @@ function opsFor(agents: Agent[], time = T) {
     const terrain = list.next();
     terrain.type = RenderOpType.TERRAIN;
     terrain.tx = 9999; terrain.ty = 9999;
-    new UnitRenderSystem().submitRenderables(list, frames, time, null);
+    new UnitRenderSystem().submitRenderables(list, frames, time);
     return { list, frames };
 }
 
@@ -424,7 +424,7 @@ describe('被擋住的剪影 UnitXray', () => {
         expect(mine.material).not.toBe(body.material);
     });
 
-    it('剪影的規則照舊管線：活著、沒出界才顯示；全場開關關掉就都不顯示；顏色與透明度是陣營色往白色混 XRAY_TINT_WHITE_MIX、XRAY_ALPHA', () => {
+    it('剪影的規則：活著、沒出界才顯示；全場開關關掉就都不顯示；顏色與透明度是陣營色往白色混 XRAY_TINT_WHITE_MIX、XRAY_ALPHA', () => {
         const a = agent('xv', Team.BLUE, 0, 0);
         const { source } = fakeSource(ALL_FILES);
         const layer = new UnitLayer(source);

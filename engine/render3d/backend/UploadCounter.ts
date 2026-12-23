@@ -3,8 +3,7 @@
 // ║  職責：攔下 WebGL 的貼圖上傳，數「來源是畫布或             ║
 // ║        ImageBitmap」的次數，分載入、穩態、context 還原後   ║
 // ║        重傳三類。穩態每幀必須是 0（ADR 0037）。            ║
-// ║  上游：從試作頁 proto3d/stats.ts 搬來；只在新渲染器啟用時  ║
-// ║        安裝（它會改 WebGL 的 prototype）。                 ║
+// ║  它會改 WebGL 的 prototype，由 Render3D 建立時安裝。       ║
 // ║  [ARCH] 載入窗（beginLoad／endLoad）：第一幀之後才到的     ║
 // ║        素材（單位模型的圖集）在宣告的窗內上傳，算載入；    ║
 // ║        窗外的上傳才算穩態。窗可以巢狀，要成對呼叫。        ║

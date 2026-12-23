@@ -4,8 +4,8 @@
 // ║        提供無副作用的純幾何與對數緩動運算。               ║
 // ║  [ARCH] 不依賴遊戲引擎與繪製管線；所有縮放比較使用未夾    ║
 // ║  的 raw 值避免桌面端縮放上限截斷；景別切換採遲滯防抖。     ║
-// ║  [ARCH] 縮放下限只在 clampDirectorZoom 一處夾；提案 P2      ║
-// ║  （?cam=close，預設關）由 setDirectorFraming 換成拉近的下限。║
+// ║  [ARCH] 縮放下限只在 clampDirectorZoom 一處夾；鏡頭拉近   ║
+// ║  （畫面選項 camClose）由 setDirectorFraming 換下限。      ║
 // ║  直向 PLAY 由 setPlayPortrait 放寬。                        ║
 // ╚══════════════════════════════════════════════════════════╝
 
@@ -13,10 +13,10 @@ import type { ShotExtent, ShotMember, ShotSize } from '../../types';
 import { DIRECTOR_CLOSE, DIRECTOR_PARAM, UI_SETTINGS } from '../../constants';
 import { VisualMath } from '../math/VisualMath';
 
-/** 導播縮放下限（預設 UI_SETTINGS 的 directorMin；?cam=close 時換成 DIRECTOR_CLOSE.MIN_ZOOM） */
+/** 導播縮放下限：UI_SETTINGS 的 directorMin，鏡頭拉近開著時是 DIRECTOR_CLOSE.MIN_ZOOM */
 let zoomFloor: number = UI_SETTINGS.CAMERA_ZOOM.directorMin;
 
-/** 提案 P2：觀看模式的鏡頭拉近（true＝下限換成 DIRECTOR_CLOSE.MIN_ZOOM）；開場讀網址設一次 */
+/** 觀看模式的鏡頭拉近（true＝下限換成 DIRECTOR_CLOSE.MIN_ZOOM）；Render3D 照畫面選項 camClose 設 */
 export function setDirectorFraming(close: boolean): void {
     zoomFloor = close ? DIRECTOR_CLOSE.MIN_ZOOM : UI_SETTINGS.CAMERA_ZOOM.directorMin;
 }

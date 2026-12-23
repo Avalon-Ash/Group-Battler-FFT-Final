@@ -1,4 +1,4 @@
-// 主角輪廓（新渲染器；RenderSpec §15）：誰描邊只問 outlineKindOf，模板另用一個位元，畫在最上面、不進深度。
+// 主角輪廓（RenderSpec §15）：誰描邊只問 outlineKindOf，模板另用一個位元，畫在最上面、不進深度。
 import { describe, it, expect } from 'vitest';
 import {
     AlwaysStencilFunc, AnimationClip, Bone, BoxGeometry, BufferAttribute, Color, DataTexture, Group, type Material, Mesh, type MeshBasicMaterial, MeshToonMaterial,
@@ -60,7 +60,7 @@ function sync(layer: UnitLayer, agents: Agent[]): void {
     const frames = new UnitFrameStore();
     frames.build(agents, () => 0, CFG, 0, 'IDLE');
     const list = new RenderList();
-    new UnitRenderSystem().submitRenderables(list, frames, 1, null);
+    new UnitRenderSystem().submitRenderables(list, frames, 1);
     layer.sync(list);
 }
 

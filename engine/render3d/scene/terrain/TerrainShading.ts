@@ -79,7 +79,7 @@ uniform float uLeafAmp;
 uniform vec3 uDirtTint;
 uniform vec2 uDirt;
 
-// 一片葉（2.5D 像素座標，基部在原點、朝畫面上方，往左右張 ang）：覆蓋率 0～1
+// 一片葉（畫布像素座標，基部在原點、朝畫面上方，往左右張 ang）：覆蓋率 0～1
 float r3dLeaf(vec2 p, float ang, float len, float aa) {
     float c = cos(ang);
     float s = sin(ang);
@@ -95,7 +95,7 @@ float r3dLeafTuft(vec2 p, float aa) {
         max(r3dLeaf(p, ${glslFloat(-R3D_PAINT.LEAF_SPREAD)}, ${glslFloat(R3D_PAINT.LEAF_LENGTH * R3D_PAINT.LEAF_SIDE_RATIO)}, aa),
             r3dLeaf(p, ${glslFloat(R3D_PAINT.LEAF_SPREAD)}, ${glslFloat(R3D_PAINT.LEAF_LENGTH * R3D_PAINT.LEAF_SIDE_RATIO)}, aa)));
 }
-// 葉形筆觸：只在沒有地被的格（amt 已乘 1 − 草量），位置是 2.5D 的 GRASS_DETAIL.tufts，每格雜湊決定畫哪幾叢、鏡像
+// 葉形筆觸：只在沒有地被的格（amt 已乘 1 − 草量），位置是 GRASS_DETAIL.tufts，每格雜湊決定畫哪幾叢、鏡像
 void r3dLeaves(vec2 local, float seed, float amt, vec3 lightCol, vec3 shadeCol, inout vec3 col) {
     vec2 px = local / uGroundPixel;
     float aa = max(0.5 * length(fwidth(px)), ${glslFloat(SURFACE.MIN_AA_PX)});
@@ -885,7 +885,7 @@ function ratio(out: Color, num: Color, den: Color): void {
 
 /**
  * 三階色塊的平均守恆：把暗階、亮階的比例各除以「三階的面積加權平均」（R3D_PAINT 量好的面積與深邊壓暗），
- * 頂面平均亮度和沒畫色塊時一樣（亮度預算與 2.5D 對齊版的色表都取自頂面平均）。
+ * 頂面平均亮度和沒畫色塊時一樣（亮度預算取自頂面平均）。
  */
 function paintNorm(shade: Color, light: Color): void {
     const { SHADE_AREA, LIGHT_AREA, BEAD_LOSS } = R3D_PAINT;

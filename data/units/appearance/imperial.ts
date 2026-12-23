@@ -1,10 +1,8 @@
 import { FactionAppearanceProfile } from './types';
-import { THEME_IMPERIAL } from '../../../constants';
-import { Role, Team } from '../../../types';
+import { Role } from '../../../types';
 
 const COMMON_IMPERIAL = {
   primaryColor: '#2563eb',                // Bright Cobalt (matching Factory)
-  secondaryColor: THEME_IMPERIAL.energy,   // #60a5fa
   highlightColor: '#6b9fff',               // Cerulean Specular Highlight
   innerRimColor: 'rgba(255, 255, 255, 0.12)',
   techRingColor: 'rgba(255, 255, 255, 0.3)',
@@ -12,7 +10,6 @@ const COMMON_IMPERIAL = {
 };
 
 export const IMPERIAL_APPEARANCE: FactionAppearanceProfile = {
-  factionId: Team.BLUE,
   roles: {
     [Role.WARRIOR]: {
       ...COMMON_IMPERIAL,

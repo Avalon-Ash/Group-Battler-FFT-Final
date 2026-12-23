@@ -40,8 +40,7 @@ function rulesId(): string {
  */
 function manualChunks(id: string): string | undefined {
     if (!id.includes('node_modules')) return undefined;
-    // three.js 與後製不指定分包：只有 M0 試作頁（proto3d.html）import 它們，讓 Rollup 照動態 import 自己切
-    // （WebGPURenderer 與 TSL 只在選到那個渲染器時才載）；遊戲的進入點不會帶到。
+    // three.js 與後製不指定分包：跟著 Render3D 的動態 import 自己切，遊戲的進入點不會帶到
     if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
     // 圖示首屏就要；radix、tanstack 只有延後載入的元件在用，綁在同一包會讓啟動多等約 48 kB（gzip）
     if (/node_modules\/lucide-react\//.test(id)) return 'vendor-icons';
@@ -79,11 +78,7 @@ export default defineConfig({
         __RULES_ID__: JSON.stringify(rulesId()),
     },
     build: {
-        rollupOptions: {
-            // 兩頁：遊戲本體與 M0 iPhone 試作頁（docs/plans/render-arch.md §5）
-            input: { main: path.resolve(__dirname, 'index.html'), proto3d: path.resolve(__dirname, 'proto3d.html') },
-            output: { manualChunks },
-        },
+        rollupOptions: { output: { manualChunks } },
     },
     resolve: {
         alias: {

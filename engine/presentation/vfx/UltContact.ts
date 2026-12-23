@@ -5,7 +5,7 @@
 // ║ 主特效的爆點對齊落地由連續圖配方負責（recipes.mjs 的 hit），║
 // ║ 這裡不調它的亮度。                                         ║
 // ╚══════════════════════════════════════════════════════════╝
-import { Team, type Agent, type GameEvent } from '../../../types';
+import type { Agent, GameEvent } from '../../../types';
 import { COMBAT_PARAM } from '../../../constants';
 import { CONTACT as C, openingBeat } from '../../../data/vfx/ult_contact';
 import { impactColor, ultImpactDelay } from '../../../data/vfx/ult_visuals';
@@ -29,7 +29,6 @@ interface Pose {
     hold: number;
     roll: number;
     recoveryRate: number;
-    red: boolean;
     squash: number;
 }
 
@@ -152,14 +151,9 @@ export class UltContact {
         const direction = source && target.px !== source.px ? Math.sign(source.px - target.px) : target.facing;
         this.bodies.set(target, {
             at: now, hold: beat.hold, squash: beat.squash, roll: beat.roll * direction,
-            recoveryRate, red: skill.team === Team.RED,
+            recoveryRate,
         });
         return true;
-    }
-
-    burst(agent: Agent, t: number) {
-        const pose = this.bodies.get(agent);
-        return pose && pose.hold > 0 && t >= pose.at && t - pose.at < C.burst.life ? pose : undefined;
     }
 
     outlined(agent: Agent, t: number): boolean {

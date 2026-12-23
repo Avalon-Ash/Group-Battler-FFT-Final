@@ -10,26 +10,26 @@
  *  - 垂直：拋物線彈跳，每次彈跳高度依恢復係數遞減，彈跳次數用盡後貼地
  */
 import { DEATH_KNOCKBACK, PHYSICS, UNIT_SPRITE } from '../../../constants';
-import { DEFAULT_FRAME_COUNTS } from './selectSpriteFrame';
+import type { Agent } from '../../../types';
 
 /** 死亡淡出時間差下限（秒，避免除以零） */
 const MIN_FADE_SPAN_S = 0.01;
 
 /**
  * 死亡動畫的進度（純函式，只由死亡經過時間 deathTimer 與總長 duration 導出；deathTimer 的唯一寫入者是 AgentManager）。
- * 精靈（UnitDeathPainter）與打光通道（屍體腳下的光，LightingPass）都讀這裡，不各自算。
+ * 姿勢（UnitPose）與屍體腳下的光（UnitPools）都讀這裡，不各自算。
  */
 export interface DeathFade {
-    /** 倒下動畫（death 影格 ÷ deathFps）的進度 0→1 */
+    /** 倒下動畫（UNIT_SPRITE.deathFallDuration）的進度 0→1 */
     fall: number;
-    /** 精靈不透明度：倒下播完、且剩 deathFadeDuration 時才從 1 降到 0 */
+    /** 本體不透明度：倒下播完、且剩 deathFadeDuration 時才從 1 降到 0 */
     alpha: number;
     /** 淡出時往下沉的距離（與 alpha 同一段時間） */
     sink: number;
 }
 
 export function computeDeathFade(deathTimer: number, duration: number, out: DeathFade = { fall: 0, alpha: 1, sink: 0 }): DeathFade {
-    const fallTime = DEFAULT_FRAME_COUNTS.death / UNIT_SPRITE.deathFps;
+    const fallTime = UNIT_SPRITE.deathFallDuration;
     const fadeStart = Math.max(fallTime, duration - UNIT_SPRITE.deathFadeDuration);
     out.fall = Math.min(1, Math.max(0, deathTimer) / fallTime);
     out.alpha = 1;
@@ -83,6 +83,18 @@ export function computeDeathOffset(vx: number, vy: number, vz: number, t: number
     }
 
     return { x, y, lift: Math.max(0, lift) };
+}
+
+/** Ragdoll 軀幹初速（擊飛滑行的唯一輸入；死亡那一刻的快照，AgentManager 建立） */
+export function deathKnockVelocity(agent: Agent): { vx: number; vy: number; vz: number } {
+    const torso = agent.ragdoll?.find((bone) => bone.id === 'torso');
+    return torso ? { vx: torso.vx, vy: torso.vy, vz: torso.vz } : { vx: 0, vy: 0, vz: 0 };
+}
+
+/** 屍體這一刻的擊飛位移：x／y 由 UnitFrame 併入腳點與深度排序，lift 由 UnitPose 抬模型 */
+export function deathKnockOffset(agent: Agent): DeathOffset {
+    const v = deathKnockVelocity(agent);
+    return computeDeathOffset(v.vx, v.vy, v.vz, agent.deathTimer);
 }
 
 export interface DeathGroundQuery {

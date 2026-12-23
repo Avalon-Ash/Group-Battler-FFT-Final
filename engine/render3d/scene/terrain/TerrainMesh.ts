@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  TerrainMesh — 地塊：一個 InstancedMesh 的六角柱           ║
-// ║  職責：每幀照舊管線排好的 TERRAIN op 更新每根柱子的位置、  ║
+// ║  職責：每幀照排好的 TERRAIN op 更新每根柱子的位置、        ║
 // ║        柱深、亮度與六向鄰格落差；回報戰場的中心與半徑給    ║
 // ║        主光的陰影相機。                                    ║
 // ║  上游：RenderPipeline.worldOps（GridRenderStrategy 提交的  ║
@@ -10,12 +10,12 @@
 // ║        六向鄰格落差共用 GridCache.computeEdgeDrops。        ║
 // ║  [ARCH] 座標協議 RenderSpec §15「地塊」：漂浮、崩塌、轉場  ║
 // ║  落下都不在這裡算，位置只經 WorldSpace.fromTileOp（螢幕    ║
-// ║  位移換成高度），所以和舊管線同一個時間點對得上；不查      ║
+// ║  位移換成高度），所以和單位、疊層同一個時間點對得上；不查  ║
 // ║  地形高度、不呼叫漂浮函式（tests/Render3DContract、        ║
 // ║  CoordinateProtocol）。                                    ║
 // ║  [ARCH] 柱子是剛體：柱深＝op.th＋BASE_DEPTH＋島底鐘形      ║
 // ║  （bellDepth，格心離戰場中心越近越深），位移只平移。        ║
-// ║  崩塌中的格照 terrainFallFade（和舊管線同一條規則）變暗，  ║
+// ║  崩塌中的格照 terrainFallFade 變暗，                       ║
 // ║  淡到 0 不畫。instance 數＝這一幀要畫的 TERRAIN op 數。    ║
 // ║  [ARCH] 配色不在這裡定：頂面、格線（倒角）、側面各一個     ║
 // ║  材質（三次繪製，不再多），底色、格線發的光與每格亮度雜訊   ║
@@ -23,7 +23,7 @@
 // ║  暗縫與崖邊效果的著色在 TerrainShading。instance 的顏色    ║
 // ║  ＝崩塌淡出 × 每格雜訊（格座標的雜湊，engine/math/hash）；  ║
 // ║  instance 屬性 aTile＝兩個地層交界的每柱抖動（同一個雜湊），║
-// ║  aTile.z 帶舊版變體（頂面圖樣用）；aTileDecor＝這格畫哪一組 ║
+// ║  aTile.z 帶變體（頂面圖樣用）；aTileDecor＝這格畫哪一組    ║
 // ║  小物件（GroundDecor.groundDecorField／變體；0＝不畫），   ║
 // ║  換地圖時算一次存成表，路格與障礙物格每幀即時遮成 0。      ║
 // ║  路格（MapSystem.roads）：instance 顏色再乘 roadTop÷tileTop ║
@@ -79,7 +79,7 @@ const TILE_ATTR_SIZE = 3;
 /** 六條邊的鄰格落差拆成兩個 vec3 instance 屬性（aDropA＝邊 0..2、aDropB＝邊 3..5） */
 const DROP_ATTR_SIZE = 3;
 const EDGE_COUNT = 6;
-/** 格座標整數鍵的平移與跨距（與 TerrainRenderer 同規格；避免每幀字串配置） */
+/** 格座標整數鍵的平移與跨距：(q+OFFSET)×SPAN+(r+OFFSET)，地圖座標遠小於 ±OFFSET；避免每幀字串配置 */
 const TILE_KEY_OFFSET = 1024;
 const TILE_KEY_SPAN = 2048;
 /** 暖機用暫時地塊實例藏在畫面外的 Y 座標（場景單位） */
@@ -219,7 +219,7 @@ export class TerrainMesh {
     /** 每格的草量（地被層；格線著色器讀它淡化） */
     private coverAttr: InstancedBufferAttribute | null = null;
     private readonly coverTint = new Color();
-    /** 群落擺法的地形：tileKey → 小物件組；null＝照舊版每格變體 */
+    /** 群落擺法的地形：tileKey → 小物件組；null＝照每格的變體 */
     private decorField: Map<number, number> | null = null;
     /** 每根柱子六條邊的鄰格高度落差（場景單位；aDropA＝邊 0..2、aDropB＝邊 3..5）；跟著 mesh 一起重建 */
     private dropAAttr: InstancedBufferAttribute | null = null;
@@ -495,7 +495,7 @@ export class TerrainMesh {
             const op = frame.ops[i];
             if (op.type !== RenderOpType.TERRAIN) continue;
             needed++;
-            // 崩塌掉落中的地塊不算相鄰地面（同舊管線 GridRenderStrategy op.tEdge = 0）
+            // 崩塌掉落中的地塊不算相鄰地面，鄰格的那一側當成虛空
             if (op.z < 0) continue;
             WorldSpace.fromTileOp(op.tq, op.tr, mapConfig, op.ty, op.th, this.position);
             this.topYByKey.set(tileKey(op.tq, op.tr), this.position.y);
@@ -526,7 +526,7 @@ export class TerrainMesh {
             this.coverAttr?.setX(drawn, coverAmount);
             if (isRoad) this.tint.multiply(this.roadTint);
             mesh.setColorAt(drawn, this.tint);
-            const variant = this.decorMap ? variantFor(op.tq, op.tr, MATERIAL_CONFIG.terrain.grain.variants) + 1 : 0;
+            const variant = this.decorMap ? variantFor(op.tq, op.tr, MATERIAL_CONFIG.terrain.variants) + 1 : 0;
             this.tileAttr?.setXYZ(
                 drawn,
                 floatXorHash2(op.tq, op.tr, R3D_TILE.STRATA_SEED) * 2 - 1,

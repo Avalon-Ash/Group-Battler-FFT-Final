@@ -61,9 +61,4 @@ export const UnitIndicatorPainter = {
         draw(ctx, s.glow, s.glowScale * progress, 0, alpha * A.GLOW_ALPHA_MUL);
         draw(ctx, s.circle, s.circleScale * progress, align + t * A.ROT_SPEED, Math.min(1, alpha * A.CIRCLE_ALPHA_MUL));
     },
-
-    /** 測試／工具用：丟掉解析快取 */
-    reset(): void {
-        cache.clear();
-    },
 };

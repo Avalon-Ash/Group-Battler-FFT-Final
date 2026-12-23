@@ -1,5 +1,5 @@
 import { HexLayout, Role } from "../../types";
-import { ISO_SCALE_Y } from "../../constants";
+import { ISO_SCALE_Y, PEDESTAL_HALF_PX } from "../../constants";
 import { createCanvas } from "./CanvasUtils";
 import { ImperialTokenFactory } from "./units/ImperialTokenFactory";
 import { CovenantTokenFactory } from "./units/CovenantTokenFactory";
@@ -9,8 +9,8 @@ import { MaterialPainter } from "./materials/MaterialPainter";
 import { PedestalOutline, tracePedestalOutline } from "./units/PedestalGeometry";
 import { CLASS_GLYPHS, CLASS_GLYPH_STYLE, type GlyphStyleId } from "../../data/units/classGlyphs";
 
-/** 棋座畫布尺寸（UnitShadowPainter 以 -BASE/2 對齊中心） */
-const PEDESTAL_CANVAS_SIZE = 128;
+/** 棋座畫布尺寸（繪製端以 −PEDESTAL_HALF_PX 對齊中心） */
+const PEDESTAL_CANVAS_SIZE = PEDESTAL_HALF_PX * 2;
 /** 職業字形的設計半幅（drawClassGlyph 座標約 ±14），用來把字形縮放到 skin.classIcon.scale × radius */
 const CLASS_GLYPH_HALF_EXTENT = 14;
 const HEX_SIDES = 6;

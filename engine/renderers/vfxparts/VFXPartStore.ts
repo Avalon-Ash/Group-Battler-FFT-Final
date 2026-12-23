@@ -8,15 +8,12 @@
  *  - 快取鍵只含參數與影格數，不含時間；觸控裝置的上限至少取 CONSTRAINED_MIN_LIMIT_TIER（影格數仍跟實際階層）。
  *  - drawPart：執行期只用 drawImage／globalAlpha／globalCompositeOperation／平移縮放旋轉。
  *  - 貼地或直立由 DrawPartOptions.ground 明確標記（ADR 0039）：貼地零件的壓扁（ISO_SCALE_Y）由它導出；
- *    scaleY 只表示直立零件的拉長。零件光是不是貼地、新渲染器的畫家橋落在哪個平面，都讀這個標記。
- *  - drawPart 是「這個零件這一幀貼圖還是登記成光」唯一的決定點（ADR 0031，RenderSpec §1 尾段）：
- *    仿光效零件（PartSpec.partLight）在打光開啟時依畫布（PartLightSink.roleOf）：世界畫布登記成光、只畫縮小核心；
- *    遮罩畫布照同一個 op 世界那一趟的決定；其他畫布與排不進上限的照舊貼圖。各 painter 不判斷打光狀態。
- *  - 3D 橋開啟事件光時，在同一筆貼圖附上 PartSpec 的零件光與錨點，橋保留原貼圖。
+ *    scaleY 只表示直立零件的拉長。零件光是不是貼地、畫家橋落在哪個平面，都讀這個標記。
+ *  - 仿光效零件（PartSpec.partLight）畫在畫家橋的記錄畫布上時，drawPart 在同一筆貼圖附上它的光與錨點（partLightMark），貼圖照畫。
  *  - 畫法（PartBakers）延後載入：partBakersReady 之前烘的是空白，載完清一次快取重烘。
  *  - 連續圖（零件 film）不烘焙：第一次取用先給一張 1×1 的空白並開始解碼，解完切成影格換進同一個條目（filmReady）。
  *  - 純衍生資源快取（不持遊戲狀態），可注入 createSurface 與 getTier 供測試。
- *  - 受限裝置開新渲染器時由 Render3D 經 setBakeScale 設定烘焙倍率；倍率改變時清空快取重烘，
+ *  - 受限裝置由 Render3D 經 setBakeScale 設定烘焙倍率；倍率改變時清空快取重烘，
  *    並在 sourceBakeScales 登記每張縮小畫布的倍率（getPartSourceScale 是唯一查詢點，畫家橋讀它以免重複縮圖）。
  *  - 烘出的每張畫布皆登記進 partCanvases（WeakSet），由 isPartCanvas 回答；畫家橋據此不因閒置丟掉零件貼圖，只跟著 onRelease。
  */
@@ -28,7 +25,6 @@ import { decodeFilm, filmReplaced, drawFilmFrame, filmLoop, isUltFilm } from './
 import { createCanvas } from '../../graphics/CanvasUtils';
 import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
 import { type PartSpec, type PartKind, type PartLight, normalizePartSpec, partKey, partBounds, partBlend, partBakeScale, partLight, frameCountForTier, baseFrameCount, emblemCounterRotation } from './PartSpec';
-import { getPartLightSink } from '../lighting/PartLightSink';
 import { BridgePlane, UNMARKED_PLANE, bridgeLightContexts, partLightMark, planeMark } from '../bridge/PlaneMark';
 
 /** 畫法只在烘焙時用到，另成一包（約 12 kB gzip）不擋啟動；載到之前烘出來的是空白畫布 */
@@ -50,7 +46,7 @@ export interface PartSprite {
     film?: number;
     /** 連續圖是哪一張（3D 管線用它換成即時特效，LiveUlts） */
     filmId?: VFXFilmId;
-    /** 仿光效零件的光（PartSpec.partLight）；null＝一律貼圖 */
+    /** 仿光效零件的光（PartSpec.partLight）；null＝不是 */
     light: PartLight | null;
     /** 建議播放速率：影格數因品質階層減少時同步降低，循環週期不變 */
     fps: number;
@@ -96,7 +92,7 @@ export function getPartSourceScale(image: CanvasImageSource): number {
 }
 
 /**
- * 新渲染器的記憶體帳本在零件快取這一側看到的介面（ADR 0041；實作是 engine/render3d/loading/LoadLedger）。
+ * 記憶體帳本在零件快取這一側看到的介面（ADR 0041；實作是 engine/render3d/loading/LoadLedger）。
  * 烘焙前 makeRoom(新零件的位元組)、烘完 add、淘汰或清空時 remove；owner 固定是 PART_LEDGER_OWNER。
  */
 export interface MemoryLedgerSink {
@@ -147,7 +143,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     const releaseListeners = new Set<PartReleaseListener>();
     let ledger: MemoryLedgerSink | null = null;
 
-    /** 延後釋放（新渲染器）：記錄端先記下來源圖、稍後才上傳，所以淘汰的畫布留到 flushReleased 才通知並歸零 */
+    /** 延後釋放：記錄端先記下來源圖、稍後才上傳，所以淘汰的畫布留到 flushReleased 才通知並歸零 */
     let deferRelease = false;
     const pending: HTMLCanvasElement[] = [];
 
@@ -381,21 +377,6 @@ export function setAdditiveGain(gain: number): void {
 }
 
 /**
- * 仿光效零件在這張畫布上怎麼畫：−1＝照舊貼圖，0＝什麼都不畫，正數＝登記成光、只畫縮成這個比例的核心。
- * 位置與半徑用呼叫當下（平移、旋轉之前）的變換換成裝置像素；貼地零件＝DrawPartOptions.ground（畫點就是腳底）。
- */
-function partLightCore(ctx: CanvasRenderingContext2D, light: PartLight, x: number, y: number, scale: number, ground: boolean, strength: number): number {
-    const sink = getPartLightSink();
-    if (!sink) return -1;
-    const role = sink.roleOf(ctx.canvas);
-    if (role === 'mask') return sink.takeMaskLight();
-    if (role !== 'world') return -1;
-    const m = ctx.getTransform();
-    return sink.addPartLight(m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f, light.radius * scale * Math.hypot(m.a, m.b),
-        ground, light.color, strength);
-}
-
-/**
  * 一個零件實例怎麼畫的結果（placePart 填、drawPart 與直接提交共用）：
  * 變換＝平移 (tx, ty) → 垂直壓扁 sy → 旋轉 rot（Canvas 2D 的 translate、scale(1, sy)、rotate 順序），
  * 之後在原點畫 (dx, dy, w, h)。transformed＝false 時沒有任何變換呼叫（tx、ty 是 0，dx、dy 已是世界座標）。
@@ -421,7 +402,6 @@ export function createPartPlacement(): PartPlacement {
 
 /**
  * 算一個零件實例的影格、不透明度、混合與幾何，不碰任何 context。回 false＝這個實例不畫（不透明度或縮放 ≤ 0）。
- * @param scale 已含仿光效核心縮放的最終縮放（opts.scale 乘過核心比例）
  * @param prevAlpha 呼叫當下的 globalAlpha（直接提交給 1）
  */
 export function placePart(sprite: PartSprite, x: number, y: number, opts: DrawPartOptions, scale: number, prevAlpha: number, out: PartPlacement): boolean {
@@ -455,20 +435,12 @@ export function placePart(sprite: PartSprite, x: number, y: number, opts: DrawPa
 const PLACEMENT = createPartPlacement();
 
 export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, opts: DrawPartOptions = {}): void {
-    let scale = opts.scale ?? 1;
+    const scale = opts.scale ?? 1;
     const prevAlpha = ctx.globalAlpha;
     const prevBlend = ctx.globalCompositeOperation;
     const pl = PLACEMENT;
-    // 不透明度、混合、幾何只在 placePart 算一份；只有仿光效核心要縮小時才用縮過的比例重放一次
+    // 不透明度、混合、幾何只在 placePart 算一份
     if (!placePart(sprite, x, y, opts, scale, prevAlpha, pl)) return;
-    if (sprite.light && pl.blend === 'lighter') {
-        const core = partLightCore(ctx, sprite.light, x, y, scale, opts.ground === true, pl.alpha);
-        if (core === 0) return;
-        if (core > 0) {
-            scale *= core;
-            if (!placePart(sprite, x, y, opts, scale, prevAlpha, pl)) return;
-        }
-    }
     ctx.globalAlpha = pl.alpha;
     ctx.globalCompositeOperation = pl.blend;
     // 貼圖的這一刻標明平面（記錄畫布讀它，ADR 0039）；貼完清掉

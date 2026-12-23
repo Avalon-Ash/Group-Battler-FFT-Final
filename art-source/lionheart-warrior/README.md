@@ -1,5 +1,7 @@
 # Lionheart warrior offline sources
 
+Kept as a design record: the Blender scripts that read these files were removed with the 2.5D renderer (ADR 0066); the last copy is under the local tag `archive/last-25d`.
+
 These are review-stage skin sources, not live game atlases. See ../../docs/art/lionheart-warrior-v01/TRIAL_REPORT.md for commands, validation and the completed fixed-padding death-clipping repair.
 
 - clean-face.json: unchanged skin-surface coordinates extracted from the existing KayKit Adventurers 1.0 Knight_Head, with its original nose, brows, eyes and hair omitted. Source hash and extraction rule are embedded. The JSON is the geometry source; bind it to the original Barbarian head bone. Original body and source GLB remain untouched.

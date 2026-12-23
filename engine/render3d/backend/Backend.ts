@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  Backend — 新渲染器的後端：three 的渲染器與後製鏈          ║
+// ║  Backend — three 的渲染器與後製鏈                          ║
 // ║  職責：engine/render3d/ 裡唯一知道「用的是哪一個 three     ║
 // ║        渲染器」的地方（開案書 §4.3）；場景圖不依賴它。     ║
 // ║        現在只有 WebGLRenderer ＋ pmndrs/postprocessing     ║
@@ -9,10 +9,8 @@
 // ║        （compileAsync、warmupRender）、program 計數探針，  ║
 // ║        以及換頁釋放用的 dispose（釋放合成器、渲染器並主動  ║
 // ║        丟棄 WebGL context）。                              ║
-// ║  上游：從試作頁 proto3d/backend.ts 搬來，這裡是正本；      ║
-// ║        試作頁那份是凍結的三種渲染器對照頁。                ║
-// ║        WebGPURenderer 要過開案書 §4.3 的五個條件才加進來。 ║
-// ║  [ARCH] 提案 P5 移軸景深、P7 網點（預設關，setPostExtras）： ║
+// ║  WebGPURenderer 要過開案書 §4.3 的五個條件才加進來。       ║
+// ║  [ARCH] 移軸景深、網點（畫面選項，setPostExtras）：        ║
 // ║  postprocessing 內建的 TiltShiftEffect 與自寫的             ║
 // ║  HalftoneEffect，和泛光、色調映射併在同一個 EffectPass      ║
 // ║  （網點在色調映射之後）。                                   ║
@@ -43,8 +41,8 @@ const PROGRAM_KEY_CHARS = 160;
 /** 等顯示卡做完時隔多久問一次 */
 const GPU_POLL_MS = 10;
 
-/** 預設關的後製提案（R3D_POST_PROPOSALS） */
-export interface PostExtras {
+/** 後製的加料（R3D_POST_PROPOSALS） */
+interface PostExtras {
     tiltShift: boolean;
     halftone: boolean;
 }
@@ -72,7 +70,7 @@ export interface Backend {
     setFxTone(on: boolean): void;
     /** 整幀保色相曲線開不開（畫面選項 hueCurve，last-mile 提案 P1） */
     setHueCurve(on: boolean): void;
-    /** 提案 P5（移軸景深）、P7（網點）開不開；建構後、暖機前設一次（重建後製鏈） */
+    /** 移軸景深、網點開不開；設了就重建後製鏈 */
     setPostExtras(extras: PostExtras): void;
     /** 移軸清楚帶（P5）：中心與半寬（畫面高的一半＝1，向上為正）、模糊倍率（緩衝像素 ÷ CSS 像素）；沒開移軸時不做事 */
     setTiltBand(center: number, half: number, blurScale: number): void;

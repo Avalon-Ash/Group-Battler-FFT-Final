@@ -117,7 +117,7 @@ export interface BenchState {
 /** 回報開頭的環境資訊 */
 export interface BenchEnv {
     userAgent: string;
-    /** 網址的查詢字串（看得出新舊渲染器與其他旗標） */
+    /** 網址的查詢字串（看得出開了哪些旗標） */
     query: string;
     /** 渲染器的描述（window.__R3D__.state） */
     renderer: string;

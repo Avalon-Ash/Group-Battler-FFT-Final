@@ -67,7 +67,6 @@ const UPRIGHT_NUDGE_PX: Readonly<Record<BridgeSegmentKind, number>> = {
     [BridgeSegment.OBSTACLE]: 0,
     [BridgeSegment.PEDESTAL]: 0,
     [BridgeSegment.CORE_BEHIND]: -R3D_BRIDGE.UNIT_DEPTH_PX,
-    [BridgeSegment.UNIT_ATTACH]: R3D_BRIDGE.UNIT_DEPTH_PX,
     [BridgeSegment.CORE_FRONT]: R3D_BRIDGE.UNIT_DEPTH_PX,
     [BridgeSegment.AURA]: R3D_BRIDGE.UNIT_DEPTH_PX,
     [BridgeSegment.VFX]: R3D_BRIDGE.UNIT_DEPTH_PX,
@@ -98,7 +97,7 @@ function bridgeWritesDepth(segment: BridgeSegmentKind, blend: BridgeBlendKind): 
 
 /**
  * 直立的四邊形照所屬的段沿地面推多少（未投影的世界像素，往鏡頭為正）：
- * 單位身上的前層（UNIT_ATTACH、CORE_FRONT、STATUS、AURA）與特效（VFX）＝＋R3D_BRIDGE.UNIT_DEPTH_PX；
+ * 單位身上的前層（CORE_FRONT、STATUS、AURA）與特效（VFX）＝＋R3D_BRIDGE.UNIT_DEPTH_PX；
  * CORE_BEHIND＝−R3D_BRIDGE.UNIT_DEPTH_PX；其餘（OBSTACLE、PROJECTILE、HAZARD…）＝0。
  */
 export function uprightNudgePx(segment: BridgeSegmentKind): number {

@@ -9,10 +9,9 @@ import { DEATH_PARTS } from "../../../../data/vfx/registry/shared_parts";
 
 export const UnitShatter = {
     /**
-     * 單位死亡特效：新精靈的 death 動畫由 UnitDeathPainter 播放，這裡只補輕量粒子——
+     * 單位死亡特效：倒下的動作由 3D 模型播（UnitPose），這裡只補輕量粒子——
      * 塵煙團＋向外飛散的火花，以及陣營專屬的靈魂飛升 / 血噴。粒子外形全是零件（PART／PART_DEBRIS，
      * 色階 death.ramps、動畫 DEATH_PARTS）；逐顆生成是為了保留受擊方向的噴濺與預算降階。
-     * （舊版以程序化 token 圖層炸成碎片，已隨舊管線移除。）
      */
     spawn(system: VFXSystem | undefined, agent: Agent, groundZ: number, impactX: number = 0, impactY: number = 0) {
         if (!system) return;

@@ -65,7 +65,7 @@ export interface CueDef {
     exclusive?: { group: CueExclusiveGroup; rank: number };
 }
 
-export type CueExclusiveGroup = 'ANNOUNCER';
+type CueExclusiveGroup = 'ANNOUNCER';
 
 /** KILL_SPREE 事件的 value（1＝全場首殺，2～7＝擊殺者本場累計擊殺數）→ 播報 Cue */
 export const KILL_SPREE_CUE_BY_TIER: Readonly<Partial<Record<number, CueId>>> = {

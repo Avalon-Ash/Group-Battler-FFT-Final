@@ -56,9 +56,4 @@ export const SoftTile = {
         const half = (size + GRID_OVERLAY.TILE.PAD) * scale;
         ctx.drawImage(sprite(look, size, layout), -half, -half, half * 2, half * 2);
     },
-
-    /** 測試／工具用 */
-    reset(): void {
-        cache.clear();
-    },
 };

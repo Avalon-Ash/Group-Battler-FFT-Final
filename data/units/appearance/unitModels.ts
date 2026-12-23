@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  unitModels — 3D 單位模型的型錄（新渲染器，ADR 0037）      ║
+// ║  unitModels — 3D 單位模型的型錄（ADR 0037）                ║
 // ║  職責：依皮膚陣營、職業、體型或活著時的外觀狀態選 glb。     ║
 // ║        各檔的動作、縮放和換色都由規格提供。純資料，不匯入   ║
 // ║        three，node 測試與型別檢查都讀得到。                ║
@@ -20,7 +20,7 @@ import { Role, Team, type BodyTypeId, type FactionLook, type SpecialVisualStatus
 import { BODY_TYPE_PROFILE, resolveBodyType } from './bodyTypes';
 import type { UnitAnimName } from './selectSpriteFrame';
 
-/** 模型檔所在的目錄（BASE_URL 之下）；試作頁 proto3d 自己另有一份舊的匯出檔 */
+/** 模型檔所在的目錄（BASE_URL 之下） */
 export const UNIT_MODEL_DIR = 'assets/units3d/';
 
 /** 每個職業的動作 → glb 裡的 clip 名（role_cfg.py ROLE_CFG.anims 的鏡像）。沒列 cast 的職業施法時播 attack */

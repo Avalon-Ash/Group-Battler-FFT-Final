@@ -56,8 +56,6 @@ export const TARGET_RULES = {
     LOCK_S: 2,
     /** 射程劣勢判定的高度差（像素）。 */
     LOW_GROUND_THRESHOLD: -4,
-    /** 安全格後備搜尋半徑上限（格）。 */
-    SAFETY_SEARCH_RADIUS: 12,
     /** 選敵距離倒數評分權重（分）。 */
     DISTANCE_SCORE_WEIGHT: 2000,
     /** 目標缺血比例評分權重（分）。 */

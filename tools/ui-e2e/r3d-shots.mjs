@@ -1,5 +1,5 @@
 /**
- * 新渲染器（ADR 0037）的地形截圖：五個地形各一張、轉場中、崩塌中，外加兩個實跑檢查。
+ * 3D 的地形截圖：五個地形各一張、轉場中、崩塌中，外加兩個實跑檢查。
  *
  * 每個地形：固定種子重抽同尺寸的地圖、清空單位、鏡頭對到整個戰場，拍「合成畫面」與「只有 GL 畫布」各一張；
  * 在 GL 那張上取每格頂面中心的小塊量亮度（Rec.709，0～255；只取看得到整個頂面的格）。
@@ -13,7 +13,7 @@
  *      單柱場景（一根 COLUMN_BLOCKS 層的高柱）：影子的兩條側邊與光的水平方向平行（直線），沿垂直方向取剖面（沿邊平均 EDGE_LINES 條），
  *      亮度由 10% 到 90% 的過渡寬度 ≥ EDGE_WIDTH_MIN_PX 個畫面像素、而且單調（影子穿透率＝有影子 ÷ 同一批像素沒影子，百分比；從暗端往亮端的最大回落 ≤ EDGE_MONO_TOL 個百分點）。
  *   1. 漂浮：戰鬥時間往前 FLOAT_STEP_S 秒再拍一張 GL，漂浮地形（VisualMath.isFloatingBiome）要有像素變動、其他地形要完全相同。
- *   2. 頁面沒有錯誤、新渲染器 active、穩態以畫布為來源的貼圖上傳 0 次。
+ *   2. 頁面沒有錯誤、渲染器 active、穩態以畫布為來源的貼圖上傳 0 次。
  * 轉場與崩塌只拍圖給人看（最後一個地形上）：
  *   transition_in_<n>.png、transition_out_<n>.png：把 matchFlow.transition 暫時換成 IN／OUT，隔一段拍一張，當下的進度 T 記在 json。
  *   collapse.png：前排幾格放進 zones.collapsingTiles（不同的掉落深度）並從地圖移除。
@@ -21,9 +21,6 @@
  *   units_lineup.png、units_lineup_gl.png：兩個陣營各五個職業排兩排。檢查：十隻都畫了、每隻一個網格、
  *     戰鬥時間不動時連拍兩張完全相同、時間往前後畫面有變（動作由戰鬥時間導出）、穩態貼圖上傳 0（圖集在載入窗裡上傳）。
  *   units_battle.png：開打幾秒後的一張（只給人看）。
- *
- * 頂面色（palette.top，2.5D 對齊用）另跑一趟：只拿掉 cover=0（地被開著，出貨的樣子），每個地形用那一趟自己的取樣計畫；
- *   其餘檢查照舊在地被關著的地塊趟量。地塊趟的頂面色留成 palette.topBare 對照。
  *
  * 用法：node tools/ui-e2e/r3d-shots.mjs [--biome VOID ...] [--out r3d-shots] [--query '&k=v'] [--constrained] [--shadow-only]
  * 輸出：tools/ui-e2e/out/<out>/<BIOME>.png、<BIOME>_gl.png、transition_*.png、collapse.png、r3d-shots.json
@@ -49,22 +46,6 @@ const extraQuery = argList('--query')[0] ?? '';
  * 光照釘一般光（light=0）：亮度與側面門檻是在一般光下定的；3D 預設改低環境光（ADR 0049）後沒有重定門檻。
  */
 const TERRAIN_ONLY_QUERY = '&obst3d=0&cover=0&light=0';
-
-/** 障礙物主色取樣（palette.obstacle）：模型載入的等待、框的高與寬、樣本數下限 */
-const OBSTACLE_MODEL_WAIT_MS = 1500;
-/** 框的上緣：離地幾格高（森林最高的樹冠約 2 格） */
-const OBSTACLE_SAMPLE_LIFT_HEX = 2.4;
-/** 框的半寬＝框高 × 這個比例（樹冠比高窄） */
-const OBSTACLE_BOX_HALF_WIDTH = 0.45;
-const OBSTACLE_MIN_PX = 200;
-/** 有／無障礙物兩張圖的 RGB 差（三通道絕對值和）超過它才算障礙物像素：濾掉壓縮與抖動雜訊 */
-const OBSTACLE_MASK_DIFF = 24;
-/**
- * 頂面色取樣（palette.top）：地被開著時格心 7×7 會落在單一草葉、白花或空地斑塊上，所以每塊取整個 TOP_SAMPLE_RADIUS 橢圓的平均，
- * 再跨塊取各通道中位數（少數落在花叢或空地上的塊不拉偏）。地被實例少於 TOP_COVER_MIN_DRAWN 就判失敗（探針前提：地被真的畫了）。
- */
-const TOP_COVER_MIN_DRAWN = 1;
-const TOP_COVER_WAIT_MS = 1500;
 
 const ALL_BIOMES = ['VOID', 'FOREST', 'ICE', 'MAGMA', 'DESERT'];
 const biomes = argList('--biome').length ? argList('--biome') : ALL_BIOMES;
@@ -218,15 +199,11 @@ page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Fa
 const badResponses = [];
 page.on('response', (r) => { if (r.status() >= 400) badResponses.push(`${r.status()} ${r.url()}`); });
 
-/** 載入新渲染器、等資源、按開始（地塊趟、障礙物趟、頂面色趟共用；query 是 R3D_EXTRAS_OFF 之後的旗標） */
-async function loadR3d(query) {
-    await page.goto(`http://localhost:${port}/?${R3D_EXTRAS_OFF}&tonecurve=0&mute&quality=0${query}${extraQuery}`, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
-    await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
-    await page.getByText(START_TEXT).click();
-    await page.waitForTimeout(800);
-}
-await loadR3d(TERRAIN_ONLY_QUERY);
+await page.goto(`http://localhost:${port}/?${R3D_EXTRAS_OFF}&tonecurve=0&mute&quality=0${TERRAIN_ONLY_QUERY}${extraQuery}`, { waitUntil: 'networkidle' });
+await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
+await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
+await page.getByText(START_TEXT).click();
+await page.waitForTimeout(800);
 const state = await page.evaluate(() => String(window.__R3D__?.state ?? 'missing'));
 if (!state.startsWith('active')) failures.push(`r3d not active: ${state}`);
 
@@ -473,15 +450,6 @@ async function measureShading(buf, plan) {
         topMean: round1(topMean), litSamples: plan.lit.length, darkSamples: plan.dark.length, litLuma: round1(lit), darkLuma: round1(dark),
         sideRatio: dark > 0 ? Math.round((lit / dark) * 100) / 100 : Infinity,
         topStdTiles: stds.length, topStd: round1(stds.reduce((a, b) => a + b, 0) / Math.max(1, stds.length)),
-        // 畫面色（寫進報告，看 3D 顏色用；2.5D 不讀，ADR 0064）
-        palette: {
-            top: meanRgb(plan.topPatches, LUMA_PATCH).map(Math.round),
-            sideLit: meanRgb(plan.lit, SIDE_PATCH).map(Math.round),
-            sideDark: meanRgb(plan.dark, SIDE_PATCH).map(Math.round),
-            rim: meanRgb(plan.rim, 0).map(Math.round),
-            skyTop: meanRgb(BG_SAMPLE_UV.slice(0, 2).map(([u, v]) => ({ x: u * info.width, y: v * info.height })), BG_PATCH).map(Math.round),
-            skyMid: meanRgb(BG_SAMPLE_UV.slice(2).map(([u, v]) => ({ x: u * info.width, y: v * info.height })), BG_PATCH).map(Math.round),
-        },
     };
 }
 
@@ -838,7 +806,6 @@ for (const biome of shadowOnly ? [] : biomes) {
     const camNow = await page.evaluate(() => { const c = window.__TACTICAL_ENGINE__.renderer.camera; return { x: c.x, y: c.y, zoom: c.zoom }; });
     if (Math.abs(camNow.x - info.cam.x) > CAMERA_EPS_PX || Math.abs(camNow.y - info.cam.y) > CAMERA_EPS_PX || Math.abs(camNow.zoom - info.cam.zoom) > CAMERA_EPS_ZOOM) failures.push(`${biome}: camera moved between the sample plan and the shot (${JSON.stringify(info.cam)} -> ${JSON.stringify(camNow)})`);
     const luma = await topLuma(gl, info.tops);
-    writeFileSync(join(out, `${biome}_top_patches.json`), JSON.stringify(info.plan.topPatches));
     const shading = await measureShading(gl, info.plan);
     if (shading.litSamples < SIDE_MIN_SAMPLES || shading.darkSamples < SIDE_MIN_SAMPLES) failures.push(`${biome}: side samples lit ${shading.litSamples} dark ${shading.darkSamples} (< ${SIDE_MIN_SAMPLES})`);
     else if (!(shading.sideRatio >= SIDE_LIT_RATIO_MIN)) failures.push(`${biome}: lit/dark side luma ${shading.litLuma}/${shading.darkLuma} = ${shading.sideRatio} < ${SIDE_LIT_RATIO_MIN}`);
@@ -993,102 +960,6 @@ const end = await page.evaluate(() => window.__R3D__.info());
 report.uploads = end.uploads;
 if (end.uploads.steady !== 0) failures.push(`steady uploads ${end.uploads.steady} (unit atlases must upload inside a load window)`);
 if (end.uploads.steadyCanvas !== 0) failures.push(`steady canvas uploads ${end.uploads.steadyCanvas}`);
-// 障礙物主色（2.5D 對齊染障礙物精靈用；寫進 palette.obstacle）：開障礙物模型重載一次，只留障礙物層與全藏各拍一張，
-// 相減挑出障礙物像素，取亮度上半部的中位數。（開模型後地圖與只有地塊那趟不同，不能逐像素比）
-if (!shadowOnly) {
-    await loadR3d('&cover=0&light=0');
-    await page.evaluate(() => window.__R3D__.setBridgeVisible(false));
-    for (const biome of biomes) {
-        await setBiome(biome);
-        await page.waitForFunction((b) => { const i = window.__R3D__.info(); return i.biome === b && i.lookBlend === 1; }, biome, { timeout: 5000 }).catch(() => {});
-        await page.waitForTimeout(OBSTACLE_MODEL_WAIT_MS);
-        const points = await page.evaluate(async (lift) => {
-            const { HEX_SIZE } = await import('/constants/geometry.ts');
-            const { RenderOpType } = await import('/engine/renderers/RenderList.ts');
-            const e = window.__TACTICAL_ENGINE__;
-            const tiles = new Map(e.renderer.tactical.gridCache.tileList.map((t) => [`${t.q},${t.r}`, t]));
-            const ops = e.renderer.pipeline.worldOps;
-            const out = [];
-            for (let i = 0; i < ops.count; i++) {
-                const op = ops.ops[i];
-                if (op.type !== RenderOpType.OBSTACLE) continue;
-                const t = tiles.get(`${op.tq},${op.tr}`);
-                if (!t) continue;
-                // 障礙物 op 的 ty 已含地面高度（RenderSpec §15：底座在 fromTileOp(q, r, mapConfig, op.ty, 0)），只往上加 lift
-                const base = window.__R3D__.project(t.px, op.ty, 0);
-                const top = window.__R3D__.project(t.px, op.ty, HEX_SIZE * lift);
-                out.push({ x: base.x, base: base.y, top: top.y });
-            }
-            return out;
-        }, OBSTACLE_SAMPLE_LIFT_HEX);
-        // 只留障礙物層拍一張、再連障礙物都藏拍一張，兩張相減挑出障礙物像素（地塊、單位、橋都藏起來，不會被樹幹後的地面或影子混進來）。
-        // 舊做法是在障礙物格上方固定高度取一小塊：樹有高有矮，點常落在樹幹或地面上，森林取成褐色（DECISIONS 12-09）。
-        await page.evaluate(() => { for (const l of ['terrain', 'units']) window.__R3D__.setLayerVisible(l, false); });
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        const withObst = await raw(await shotGl(join(out, `${biome}_obst_gl.png`)));
-        await page.evaluate(() => window.__R3D__.setLayerVisible('obstacles', false));
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        const bare = await raw(await shotGl(join(out, `${biome}_obst_bare_gl.png`)));
-        await page.evaluate(() => { for (const l of ['terrain', 'units', 'obstacles']) window.__R3D__.setLayerVisible(l, true); });
-        const { data, info } = withObst;
-        const picked = [[], [], []];
-        // 只收島上障礙物格上方的框（背景小浮島的岩座與樹也在障礙物層，不算）；同一像素只收一次
-        const inBox = new Uint8Array(info.width * info.height);
-        for (const p of points) {
-            const h = p.base - p.top, w = h * OBSTACLE_BOX_HALF_WIDTH;
-            for (let y = Math.max(0, Math.round(p.top)); y <= Math.min(info.height - 1, Math.round(p.base)); y++)
-                for (let x = Math.max(0, Math.round(p.x - w)); x <= Math.min(info.width - 1, Math.round(p.x + w)); x++) inBox[y * info.width + x] = 1;
-        }
-        for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
-            if (!inBox[y * info.width + x]) continue;
-            const c = rgbAt(data, info.width, x, y), b = rgbAt(bare.data, info.width, x, y);
-            if (Math.abs(c[0] - b[0]) + Math.abs(c[1] - b[1]) + Math.abs(c[2] - b[2]) <= OBSTACLE_MASK_DIFF) continue;
-            for (let k = 0; k < 3; k++) picked[k].push(c[k]);
-        }
-        if (picked[0].length < OBSTACLE_MIN_PX) {
-            failures.push(`${biome}: obstacle sample ${picked[0].length} px from ${points.length} obstacles (< ${OBSTACLE_MIN_PX})`);
-            continue;
-        }
-        // 只取亮度上半部（受光的本體；下半部是樹幹、背光面與影子），再取各通道中位數
-        const luma = picked[0].map((r, i) => 0.2126 * r + 0.7152 * picked[1][i] + 0.0722 * picked[2][i]);
-        const cut = [...luma].sort((x, y) => x - y)[Math.floor(luma.length / 2)];
-        const lit = picked.map((ch) => ch.filter((_, i) => luma[i] >= cut));
-        const median = lit.map((ch) => ch.sort((x, y) => x - y)[Math.floor(ch.length / 2)]);
-        const pal = report.biomes[biome]?.shading?.palette;
-        if (pal) pal.obstacle = median;
-        console.log(`[r3d-shots] ${biome}: obstacle ${points.length} ops ${picked[0].length} px median ${median.join(',')}`);
-    }
-}
-
-// 頂面色（palette.top）：地被開著（出貨的樣子）再載一次，每個地形用這一趟自己的取樣計畫（換參數重載後地圖會變，不能沿用地塊趟的點）。
-// 地塊趟關了地被，森林頂面大半是空地泥色斑塊、取成橘褐（開案書 floor-material §15）。
-if (!shadowOnly) {
-    await loadR3d(TERRAIN_ONLY_QUERY.replace('&cover=0', ''));
-    await page.evaluate(() => window.__R3D__.setBridgeVisible(false));
-    for (const biome of biomes) {
-        const info = await setBiome(biome);
-        await page.waitForFunction((b) => { const i = window.__R3D__.info(); return i.biome === b && i.lookBlend === 1; }, biome, { timeout: 5000 }).catch(() => {});
-        await page.waitForTimeout(TOP_COVER_WAIT_MS);
-        const drawn = await page.evaluate(() => window.__R3D__.info().cover?.drawn ?? 0);
-        if (!(drawn >= TOP_COVER_MIN_DRAWN)) { failures.push(`${biome}: top colour pass has no ground cover drawn (${drawn})`); continue; }
-        const { data, info: img } = await raw(await shotGl(join(out, `${biome}_cover_gl.png`)));
-        writeFileSync(join(out, `${biome}_cover_top_patches.json`), JSON.stringify(info.plan.topPatches));
-        const means = info.plan.topPatches.map((p) => {
-            const sum = [0, 0, 0]; let n = 0;
-            for (let y = Math.ceil(p.y - p.ry); y <= Math.floor(p.y + p.ry); y++) for (let x = Math.ceil(p.x - p.rx); x <= Math.floor(p.x + p.rx); x++) {
-                if (((x - p.x) / p.rx) ** 2 + ((y - p.y) / p.ry) ** 2 > 1 || x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
-                const c = rgbAt(data, img.width, x, y); sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; n++;
-            }
-            return n ? sum.map((v) => v / n) : null;
-        }).filter(Boolean);
-        if (means.length < TOP_MIN_TILES) { failures.push(`${biome}: top colour pass has ${means.length} patches (< ${TOP_MIN_TILES})`); continue; }
-        const top = [0, 1, 2].map((k) => Math.round(means.map((m) => m[k]).sort((a, b) => a - b)[Math.floor(means.length / 2)]));
-        const pal = report.biomes[biome]?.shading?.palette;
-        if (pal) { pal.topBare = pal.top; pal.top = top; }
-        console.log(`[r3d-shots] ${biome}: top with cover ${top.join(',')} (bare ${pal?.topBare?.join(',')}) from ${means.length} patches, cover drawn ${drawn}`);
-    }
-}
-
 if (pageErrors.length) failures.push(`page errors: ${pageErrors.slice(0, 3).join(' | ')}`);
 report.badResponses = badResponses;
 report.failures = failures;

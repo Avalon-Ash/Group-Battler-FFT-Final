@@ -101,9 +101,4 @@ export const ProjectilePartPainter = {
         ctx.drawImage(body.frames[0], -body.anchorX, -body.anchorY, body.width, body.height);
         ctx.restore();
     },
-
-    /** 測試／工具用：丟掉解析快取（外觀表或品質階層變動後） */
-    reset(): void {
-        cache.clear();
-    },
 };

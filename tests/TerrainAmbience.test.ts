@@ -5,18 +5,15 @@ import { vfxPartStore } from '../engine/renderers/vfxparts/VFXPartStore';
 import { VFXAmbience } from '../engine/presentation/vfx/VFXAmbience';
 import { VFXStateManager } from '../engine/presentation/vfx/state';
 import { forceSetQualityTier } from '../engine/renderers/RenderQuality';
-import { HEX_SIZE, RENDER_CACHE, VFX_BUDGET } from '../constants';
+import { RENDER_CACHE, VFX_BUDGET } from '../constants';
 import type { HexLayout } from '../types';
 import {
-    GRASS_DETAIL,
-    ICE_SHEEN,
     SAND_RIPPLES,
     TERRAIN_AMBIENCE,
     TERRAIN_LIQUID,
     VOID_RUNES,
     WEATHER_AMBIENCE,
     WEATHER_BOUNDS,
-    getTerrainAmbience,
     getWeatherAmbience,
 } from '../data/vfx/terrainAmbience';
 
@@ -32,8 +29,8 @@ function collectNumbers(value: unknown, out: number[] = []): number[] {
 }
 
 describe('TerrainAmbience loop frame index', () => {
-    const P = ICE_SHEEN.loop.period;
-    const N = ICE_SHEEN.loop.frames;
+    const P = TERRAIN_LIQUID.loop.period;
+    const N = TERRAIN_LIQUID.loop.frames;
 
     it('returns to frame 0 when time crosses the period and never leaves [0, N)', () => {
         expect(loopFrameIndex(0, P, N)).toBe(0);
@@ -77,8 +74,6 @@ describe('TerrainAmbience loop frame index', () => {
             TERRAIN_LIQUID.bubbles.harmonic,
         ];
         for (const k of harmonics) expect(Number.isInteger(k) && k > 0).toBe(true);
-        // 冰面反光：週期內滑過一整個 wrap 距離，頭尾位置相差剛好一個 wrap
-        expect(ICE_SHEEN.loop.period * 0.5).toBeCloseTo(ICE_SHEEN.slideWrap, 9);
     });
 });
 
@@ -119,32 +114,7 @@ describe('TerrainLoopAtlas bakes once per configuration', () => {
         TerrainLoopAtlas.reset();
     });
 
-    it('ICE: second request for the same layout and size does not redraw', () => {
-        const first = TerrainLoopAtlas.getIce('FLAT', HEX_SIZE);
-        expect(first.frames.length).toBe(ICE_SHEEN.loop.frames);
-        expect(TerrainLoopAtlas.bakeCount).toBe(1);
-        const createdAfterFirst = created;
-        const second = TerrainLoopAtlas.getIce('FLAT', HEX_SIZE);
-        expect(second).toBe(first);
-        expect(TerrainLoopAtlas.bakeCount).toBe(1);
-        expect(created).toBe(createdAfterFirst);
-        TerrainLoopAtlas.getIce('POINTY', HEX_SIZE);
-        expect(TerrainLoopAtlas.bakeCount).toBe(2);
-    });
-
-    it('FOREST: one composite loop per (color, variant); repeats are free', () => {
-        const a = TerrainLoopAtlas.getGrass('#14532d', 0);
-        expect(a.frames.length).toBe(GRASS_DETAIL.loop.frames);
-        const bakes = TerrainLoopAtlas.bakeCount;
-        const createdAfterFirst = created;
-        expect(TerrainLoopAtlas.getGrass('#14532d', 0)).toBe(a);
-        expect(TerrainLoopAtlas.bakeCount).toBe(bakes);
-        expect(created).toBe(createdAfterFirst);
-        TerrainLoopAtlas.getGrass('#14532d', 1);
-        expect(TerrainLoopAtlas.bakeCount).toBe(bakes + 1);
-    });
-
-    it('MAGMA liquid: slots are keyed by color, layout and quantized intensity', () => {
+    it('liquid: slots are keyed by color, layout and quantized intensity', () => {
         const layout: HexLayout = 'FLAT';
         const a = TerrainLoopAtlas.getLiquid('#ef4444', layout, 1.0);
         expect(a.sheet.count).toBe(TERRAIN_LIQUID.loop.frames);
@@ -159,27 +129,31 @@ describe('TerrainLoopAtlas bakes once per configuration', () => {
         expect(TerrainLoopAtlas.getLiquidStats().slots).toBe(4);
     });
 
-    it('MAGMA liquid: slot count never exceeds RENDER_CACHE.LOOP_LIQUID_SLOTS', () => {
+    it('liquid: slot count never exceeds RENDER_CACHE.LOOP_LIQUID_SLOTS', () => {
         for (let i = 0; i < RENDER_CACHE.LOOP_LIQUID_SLOTS + 5; i++) {
             TerrainLoopAtlas.getLiquid(`#00${(i + 16).toString(16)}00`, 'FLAT', 1.0);
         }
         expect(TerrainLoopAtlas.getLiquidStats().slots).toBe(RENDER_CACHE.LOOP_LIQUID_SLOTS);
     });
 
-    it('runtime painters do one drawImage per call with no clip or gradient', () => {
+    it('liquid: two colours interleaved in one frame bake once each', () => {
+        for (let row = 0; row < 20; row++) {
+            TerrainLoopAtlas.getLiquid('#ef4444', 'FLAT', 1.0);
+            TerrainLoopAtlas.getLiquid('#f97316', 'FLAT', 0.9);
+        }
+        expect(TerrainLoopAtlas.getLiquidStats()).toEqual({ slots: 2, bakes: 2, hits: 38 });
+    });
+
+    it('drawLiquid does one drawImage per call with no clip or gradient', () => {
         const ctx = makeCtx() as unknown as CanvasRenderingContext2D;
         // 先預熱（預渲染階段允許 clip／漸層）
-        SurfacePainter.drawIceSheen(ctx, 0, 0, HEX_SIZE, 0, 'FLAT');
-        SurfacePainter.drawGrass(ctx, 0, 0, '#14532d', 0, 0);
         SurfacePainter.drawLiquid(ctx, 0, 0, '#ef4444', 0, 1.0, 'FLAT');
         calls.clip = 0; calls.drawImage = 0; calls.gradient = 0;
         const createdBefore = created;
         for (let i = 0; i < 100; i++) {
-            SurfacePainter.drawIceSheen(ctx, i, i, HEX_SIZE, i * 0.37, 'FLAT');
-            SurfacePainter.drawGrass(ctx, i, i, '#14532d', i * 0.37, 0);
             SurfacePainter.drawLiquid(ctx, i, i, '#ef4444', i * 0.37, 1.0, 'FLAT');
         }
-        expect(calls.drawImage).toBe(300);
+        expect(calls.drawImage).toBe(100);
         expect(calls.clip).toBe(0);
         expect(calls.gradient).toBe(0);
         expect(created).toBe(createdBefore);
@@ -190,18 +164,11 @@ describe('TerrainAmbience config table', () => {
     it('covers the 5 terrain types and 6 weather types', () => {
         expect(Object.keys(TERRAIN_AMBIENCE).sort()).toEqual([...BIOMES].sort());
         expect(Object.keys(WEATHER_AMBIENCE).sort()).toEqual([...WEATHERS].sort());
-        for (const b of BIOMES) expect(getTerrainAmbience(b)).toBe(TERRAIN_AMBIENCE[b as keyof typeof TERRAIN_AMBIENCE]);
         for (const w of WEATHERS) expect(getWeatherAmbience(w)).toBeDefined();
-        expect(getTerrainAmbience('NOPE')).toBeUndefined();
         expect(getWeatherAmbience('NONE')).toBeUndefined();
     });
 
-    it('records which details are baked and which are loop animations', () => {
-        expect(TERRAIN_AMBIENCE.DESERT.detail.baked).toBe(true);
-        expect(TERRAIN_AMBIENCE.VOID.detail.baked).toBe(true);
-        expect(TERRAIN_AMBIENCE.FOREST.detail.baked).toBe(false);
-        expect(TERRAIN_AMBIENCE.ICE.detail.baked).toBe(false);
-        expect(TERRAIN_AMBIENCE.MAGMA.liquid).not.toBeNull();
+    it('only some variants carry runes, and sand has a phase per variant', () => {
         expect(VOID_RUNES.variantMask.some(Boolean)).toBe(true);
         expect(VOID_RUNES.variantMask.some((v) => !v)).toBe(true);
         expect(SAND_RIPPLES.variantPhases.length).toBeGreaterThan(0);
@@ -211,10 +178,8 @@ describe('TerrainAmbience config table', () => {
         for (const n of collectNumbers([TERRAIN_AMBIENCE, TERRAIN_LIQUID, WEATHER_AMBIENCE, WEATHER_BOUNDS])) {
             expect(Number.isFinite(n)).toBe(true);
         }
-        for (const loop of [GRASS_DETAIL.loop, ICE_SHEEN.loop, TERRAIN_LIQUID.loop]) {
-            expect(loop.period).toBeGreaterThan(0);
-            expect(Number.isInteger(loop.frames) && loop.frames >= 2).toBe(true);
-        }
+        expect(TERRAIN_LIQUID.loop.period).toBeGreaterThan(0);
+        expect(Number.isInteger(TERRAIN_LIQUID.loop.frames) && TERRAIN_LIQUID.loop.frames >= 2).toBe(true);
         expect(TERRAIN_LIQUID.intensityStep).toBeGreaterThan(0);
         for (const w of WEATHERS) {
             const cfg = WEATHER_AMBIENCE[w as keyof typeof WEATHER_AMBIENCE];

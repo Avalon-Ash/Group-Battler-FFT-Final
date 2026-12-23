@@ -1,5 +1,5 @@
-// 變羊（新渲染器；RenderSpec §15「單位」）：本體換成型錄裡的羊模型，縮放、動作、換色都由型錄給；變回來、死亡時換回原本的模型。
-import { describe, it, expect, vi, afterEach } from 'vitest';
+// 變羊（RenderSpec §15「單位」）：本體換成型錄裡的羊模型，縮放、動作、換色都由型錄給；變回來、死亡時換回原本的模型。
+import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -13,9 +13,6 @@ import { WorldSpace } from '../engine/render3d/WorldSpace';
 import { RenderList } from '../engine/renderers/RenderList';
 import { UnitFrameStore } from '../engine/renderers/frame/UnitFrame';
 import { UnitRenderSystem } from '../engine/presentation/unit/UnitSystem';
-import { UnitBodyPainter } from '../engine/renderers/units/painters/UnitBodyPainter';
-import { PolymorphPainter } from '../engine/renderers/units/painters/PolymorphPainter';
-import { SpriteUnitRenderer } from '../engine/renderers/units/factions/SpriteUnitRenderer';
 import { Agent } from '../engine/core/Agent';
 import type { MapConfig } from '../engine/utils';
 import { projectionHeadHeight } from '../data/units/appearance/projection';
@@ -90,7 +87,7 @@ function sync(layer: UnitLayer, agents: Agent[], time = T): UnitFrameStore {
     const frames = new UnitFrameStore();
     frames.build(agents, () => 0, CFG, 0, 'IDLE');
     const list = new RenderList();
-    new UnitRenderSystem().submitRenderables(list, frames, time, null);
+    new UnitRenderSystem().submitRenderables(list, frames, time);
     layer.sync(list);
     return frames;
 }
@@ -248,32 +245,5 @@ describe('變羊：UnitLayer', () => {
         a.view.visualStatus = 'NONE';
         sync(layer, [a]);
         expect(check()).toBe(n);
-    });
-});
-
-describe('變羊：2D 的羊', () => {
-    afterEach(() => { vi.restoreAllMocks(); });
-
-    /** 什麼都收、什麼都不做的畫布 */
-    function nullCtx(): CanvasRenderingContext2D {
-        return new Proxy({}, { get: () => () => undefined, set: () => true }) as unknown as CanvasRenderingContext2D;
-    }
-
-    function paint(status: 'POLYMORPH' | 'NONE', sheepReady = true) {
-        const sheep = vi.spyOn(PolymorphPainter, 'draw').mockReturnValue(sheepReady);
-        const sprite = vi.spyOn(SpriteUnitRenderer, 'draw').mockReturnValue(undefined as never);
-        vi.spyOn(SpriteUnitRenderer, 'canRender').mockReturnValue(true);
-        const a = unit('a', 0);
-        a.view.visualStatus = status;
-        UnitBodyPainter.draw(nullCtx(), a, 0, 0, T, false, false, 1, 0, null);
-        const calls = { sheep: sheep.mock.calls.length, sprite: sprite.mock.calls.length };
-        vi.restoreAllMocks();
-        return calls;
-    }
-
-    it('2.5D 畫 2D 羊；圖集沒載好就畫原本的單位', () => {
-        expect(paint('POLYMORPH')).toEqual({ sheep: 1, sprite: 0 });
-        expect(paint('POLYMORPH', false)).toEqual({ sheep: 1, sprite: 1 });
-        expect(paint('NONE')).toEqual({ sheep: 0, sprite: 1 });
     });
 });

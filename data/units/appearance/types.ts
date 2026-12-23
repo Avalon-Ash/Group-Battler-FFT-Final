@@ -1,9 +1,6 @@
 // data/units/appearance/types.ts
-import { Team } from '../../../types';
-
 interface RoleAppearance {
   primaryColor: string;   // 主色（棋座頂面、量表／圖示主色）
-  secondaryColor: string; // 次色（棋座邊框）
   highlightColor?: string; // 棋座 Token 烘焙期高光（MaterialPainter.weatherToken）
   tokenRadius:    number;       // Token 圓形半徑（canvas unit）
   deepColor:      string;       // 深色調：陰影面/內層
@@ -20,6 +17,5 @@ interface RoleAppearance {
 }
 
 export interface FactionAppearanceProfile {
-  factionId: Team | string;
   roles: Record<string, RoleAppearance>; // key = Role enum string
 }

@@ -3,24 +3,20 @@ import { BodyTypeId, BodyTypeProfile } from '../../../types';
 
 /**
  * BODY_TYPE_PROFILE (SSOT)
- * 定義單位體型外觀軸之基礎設定、縮放、偏移與回退鏈。
- * 男女皆具備預渲染素材；保留 FEMALE -> MALE 作為停用時的回退。
+ * 定義單位體型外觀軸之基礎設定、縮放與回退鏈。
+ * 男女皆有模型；保留 FEMALE -> MALE 作為停用時的回退。
  */
 export const BODY_TYPE_PROFILE: Record<BodyTypeId, BodyTypeProfile> = {
     MALE: {
         label: '男',
         enabled: true,
         heightScale: 1.0,
-        shadowScale: 1.0,
-        anchorYOffset: 0,
         fallback: null
     },
     FEMALE: {
         label: '女',
         enabled: true,
         heightScale: 1.0,
-        shadowScale: 1.0,
-        anchorYOffset: 0,
         fallback: 'MALE'
     }
 };

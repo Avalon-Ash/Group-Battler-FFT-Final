@@ -5,9 +5,8 @@
 ## 1. 總覽與分層
 
 - `GameEngine` 組合地圖、AI、移動、物理、戰鬥、狀態、縮圈及表現系統，並安排 tick 與生命週期；渲染入口由 `GameRenderer` 提供。（`engine/game.ts`、`engine/renderer.ts`）
-- 模擬系統計算戰場狀態，presentation 衍生動畫並將事件映射為 HUD、序列與特效，renderers 負責提交、排序及 Canvas 繪製。（`engine/game.ts`、`engine/presentation/AnimationSystem.ts`、`engine/presentation/VisualSystem.ts`、`engine/renderers/RenderPipeline.ts`）
+- 模擬系統計算戰場狀態，presentation 衍生動畫並將事件映射為 HUD、序列與特效，renderers 建每幀資料、排序，並提供特效、地面標示與 HUD 的畫法；世界由 render3d 畫。（`engine/game.ts`、`engine/presentation/AnimationSystem.ts`、`engine/presentation/VisualSystem.ts`、`engine/renderers/RenderPipeline.ts`、`engine/render3d/Render3D.ts`）
 - 世界由 three.js 即時 3D 渲染，畫在主畫布下面的 GL 畫布；主畫布是透明的，畫疊層與 HUD。3D 開不起來時（沒有 WebGL2、建立失敗、context 遺失不還原）不開打，顯示失敗畫面。畫面選項只定義在 `constants/displayOptions.ts`，由 `engine/settings/DisplayOptions.ts` 解析（網址 > 已存 > 預設）。（`engine/render3d/Render3D.ts`、`engine/render3d/Render3DGate.ts`、`engine/renderer.ts`、ADR 0037、0049）
-- 2.5D 管線（Canvas 2D 世界、WebGL2 打光）已經開不起來，程式分批刪除中；本文其他章節還有描述它的地方。
 - UI 的遊戲操作透過 `UI_COMMAND` 交給 `UICommandSystem`；拖曳預覽座標與 `GameCanvas` 綁定 renderer 是現存的直接寫入用途。（`types.ts`、`engine/systems/ui/UICommandSystem.ts`、`components/GameCanvas.tsx`）
 - 下載動作由 hook actions 傳入系統選單，元件不直接匯入匯出器。（`App.tsx`、`hooks/useGameApp.ts`、`components/ui/SystemMenu.tsx`）
 
@@ -21,7 +20,7 @@
 ## 3. SSOT 地圖
 
 - 全域型別入口為 `types.ts`，Agent、列舉及粒子細節分別在下列契約檔案。（`types.ts`、`engine/core/Agent.ts`、`engine/types/Enums.ts`、`types/VFXSchema.ts`）
-- `constants.ts` 只轉發領域常數：幾何、戰鬥、配色、單位、HUD、地形、VFX、UI、渲染、打光、音訊及 AI；新增參數應放入對應領域檔案。新渲染器的常數不經轉發檔，由使用端直接匯入。（`constants.ts`、`constants/render3d.ts`、`tests/ConstantsBarrel.test.ts`）
+- `constants.ts` 只轉發領域常數：幾何、戰鬥、配色、單位、HUD、地形、VFX、UI、渲染、打光、音訊及 AI；新增參數應放入對應領域檔案。渲染器的常數（`render3d.ts`）不經轉發檔，由使用端直接匯入。（`constants.ts`、`constants/render3d.ts`、`tests/ConstantsBarrel.test.ts`）
 - 技能、AI 樹、效果規則及陣營外觀由資料表供應，烘焙材質與 VFX 零件參數分開管理。（`skillDatabase.ts`、`data/ai_profiles.ts`、`data/status/effect_defs.ts`、`data/units/factionSkin.ts`、`data/vfx/materialConfig.ts`、`data/vfx/parts/partConfig.ts`）
 
 ## 4. 座標協議摘要
@@ -52,14 +51,14 @@
 ## 8. 特效與詠唱預警
 
 - 現行特效拓樸與工具入口另見管線地圖；事件路由至 HUD、VFX 與 Sequence，投射物則由獨立提交及零件 painter 繪製。（`docs/VFX_PIPELINE_MAP.md`、`engine/presentation/VisualSystem.ts`、`engine/presentation/vfx/renderers/ProjectileRenderer.ts`）
-- 粒子分派讀取 `PARTICLE_TRAITS`，零件經參數量化、烘焙與快取後繪製；大型貼地效果由 GroundDrape 逐格鋪設。（`constants/vfx.ts`、`engine/renderers/vfxparts/PartSpec.ts`、`engine/renderers/vfxparts/VFXPartStore.ts`、`engine/renderers/GroundDrape.ts`）
+- 粒子分派讀取 `PARTICLE_TRAITS`，零件經參數量化、烘焙與快取後繪製；大型貼地效果登記在 GroundDrape，由 BridgeDrape 逐格貼在頂面。（`constants/vfx.ts`、`engine/renderers/vfxparts/PartSpec.ts`、`engine/renderers/vfxparts/VFXPartStore.ts`、`engine/renderers/GroundDrape.ts`、`engine/renderers/bridge/BridgeDrape.ts`）
 - 詠唱預警對紅藍使用相同的存活、詠唱與範圍條件；施法者中心預警去重也不依敵我分流，色彩由陣營資料決定。（`engine/renderers/grid/GridRenderStrategy.ts`、`engine/renderers/grid/GroundPriority.ts`）
 
 ## 9. 單位外觀與素材
 
-- 陣營外觀由 `getFactionSkin` 提供；圖集映射、體型與動畫選格分別由 appearance 資料及函式供應，SpriteUnitRenderer 消費它們。（`data/units/factionSkin.ts`、`data/units/appearance/sprite.ts`、`data/units/appearance/bodyTypes.ts`、`data/units/appearance/selectSpriteFrame.ts`、`engine/renderers/units/factions/SpriteUnitRenderer.ts`）
-- 精靈選格依死亡、受擊、施法／攻擊、移動、待機優先序，缺少施法動畫時回退攻擊動畫，朝向包含垂直遲滯。（`data/units/appearance/selectSpriteFrame.ts`）
-- 單位素材由圖集 store 管理，地形素材與地塊烘焙另有各自 store／cache。（`engine/renderers/units/SpriteAtlasStore.ts`、`engine/renderers/grid/TerrainTextureStore.ts`、`engine/renderers/grid/TerrainBlockCache.ts`）
+- 陣營外觀由 `getFactionSkin` 提供；模型型錄、體型、動作與面向的判定分別由 appearance 資料及函式供應，UnitLayer 與 UnitPose 消費它們。（`data/units/factionSkin.ts`、`data/units/appearance/unitModels.ts`、`data/units/appearance/bodyTypes.ts`、`data/units/appearance/selectSpriteFrame.ts`、`engine/render3d/scene/units/UnitLayer.ts`、`engine/render3d/scene/units/UnitPose.ts`）
+- 單位的動作依死亡、受擊、施法／攻擊、移動、待機優先序，缺少施法動畫時回退攻擊動畫，朝向包含垂直遲滯。（`data/units/appearance/selectSpriteFrame.ts`）
+- 單位是 3D 模型，由 UnitModelStore 載入；地塊是 3D 幾何，外觀由著色器程序產生，沒有烘焙快取。（`engine/render3d/scene/units/UnitModelStore.ts`、`engine/render3d/scene/terrain/TerrainMesh.ts`、`engine/render3d/scene/terrain/TerrainShading.ts`）
 
 ## 10. HUD
 
@@ -69,8 +68,7 @@
 ## 11. 快取與品質階層
 
 - VFXPartStore 快取鍵由參數與影格數構成，依品質階層限制條目及位元組並以 LRU 淘汰；觸控裝置另有限制策略。（`engine/renderers/vfxparts/VFXPartStore.ts`、`data/vfx/parts/partConfig.ts`）
-- 懸空平面的畫布組每幀借還，同時有幾個平面就只有幾組；觸控裝置另限制每個平面的單邊尺寸與地塊烘焙倍率。離屏畫布依裝置縮放配置，放大鏡頭會讓它們的面積平方變大。（`engine/renderers/GroundDrape.ts`、`engine/renderers/grid/TerrainRenderer.ts`、`constants/vfx.ts`、`constants/render.ts`）
-- RenderQuality 可由查詢參數固定階層，或依視窗平均、降升階等待與冷卻調度；階層影響色調分級與 DPR，最大 DPR 為 {{RENDER_QUALITY.MAX_DPR}}。（`engine/renderers/RenderQuality.ts`、`constants/render.ts`）
+- RenderQuality 可由查詢參數固定階層，或依視窗平均、降升階等待與冷卻調度；階層影響特效、狀態的量與 DPR，最大 DPR 為 {{RENDER_QUALITY.MAX_DPR}}。（`engine/renderers/RenderQuality.ts`、`constants/render.ts`）
 
 ## 12. 亂數與決定性
 
@@ -101,7 +99,7 @@
 - SimBusListeners：阻擋模擬層監聽 `UI_COMMAND` 以外的匯流排事件；例外清單列在測試裡，只減不增。（`tests/SimBusListeners.test.ts`）
 - UIBoundary：以只減不增基準阻擋 UI 直接寫入或呼叫引擎的次數增加。（`tests/UIBoundary.test.ts`）
 - UIAudit：UI 靜態稽核的違規數必須為零。（`tests/UIAudit.test.ts`、`tools/ui-e2e/ui-audit-static.mjs`）
-- Render3DContract：新渲染器的架構契約——圖形函式庫只准在列明的目錄匯入、座標換算只在 `WorldSpace`、不以 2D 畫布當貼圖來源。（`tests/Render3DContract.test.ts`、`engine/render3d/WorldSpace.ts`）
+- Render3DContract：渲染器的架構契約——圖形函式庫只准在列明的目錄匯入、座標換算只在 `WorldSpace`、不以 2D 畫布當貼圖來源。（`tests/Render3DContract.test.ts`、`engine/render3d/WorldSpace.ts`）
 - ReferenceIntegrity：阻擋新增查不到目標的字串鍵引用，基準只減不增。（`tests/ReferenceIntegrity.test.ts`）
 - AdrIndex：檢查架構決策紀錄的格式、取代鏈與索引。（`tests/AdrIndex.test.ts`、`tools/adr/check-adr.mjs`）
 - HarnessContract：檢查代理合約的 skill、子代理定義、hook 掛載、指令允許清單與環境事實格式。（`tests/HarnessContract.test.ts`）

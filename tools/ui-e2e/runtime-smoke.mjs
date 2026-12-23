@@ -16,7 +16,7 @@
  *      和 Canvas 2D 公式算的同一個世界點在合成截圖上重合（差 < R3D_ALIGN_TOLERANCE_PX 個邏輯像素）；
  *      視窗縮小、放大、context 遺失還原之後各再驗一次
  * Run:
- *   node tools/ui-e2e/runtime-smoke.mjs [--seconds=4] [--query=glow=1] [--shot]
+ *   node tools/ui-e2e/runtime-smoke.mjs [--seconds=4] [--query=k=v] [--shot]
  *   --shot 會把最後一張畫面存到 tools/ui-e2e/out/runtime-smoke.png
  *   找不到 Edge／Chrome 時設 E2E_BROWSER_PATH（雲端容器：/opt/pw-browsers/chromium-1194/chrome-linux/chrome）
  */

@@ -93,12 +93,10 @@ export interface EmitterConfig {
     lifetime: Range | number;
     delay: Range | number;
     size: Range | number;
-    height?: Range | number;
     colors: string[];
     /** RING：count 個粒子均勻分布在 shapeRadius 圓周上（例：六根光柱＝六角頂點） */
     shape: 'POINT' | 'BURST_DIR' | 'CIRCLE' | 'RING';
     shapeRadius?: number;
-    visualStyle?: string;
     /** 每 1/60 秒損失的速度比例，必須在 [0,1)（≥1 會讓 VFXPhysics 的 pow(1 - drag, dt * 60) 變 NaN） */
     drag?: number;
     locked?: boolean;

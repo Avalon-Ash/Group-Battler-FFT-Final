@@ -7,7 +7,7 @@ import { loopTiming } from '../engine/core/LoopTiming';
 const groups = BENCH_PLANS.bridge;
 
 const env: BenchEnv = {
-    userAgent: 'UA', query: '?r3d=1&bench=bridge', renderer: 'active WebGLRenderer', devicePixelRatio: 3,
+    userAgent: 'UA', query: '?mute&bench=bridge', renderer: 'active WebGLRenderer', devicePixelRatio: 3,
     canvas: { width: 786, height: 1704 }, buffer: { width: 590, height: 1278 }, build: 'b', rules: 'r',
     quality: { tier: 0, renderDpr: 2, pinnedBy: 'plan (tier 0)' },
 };
@@ -30,7 +30,7 @@ describe('關橋對照劇本', () => {
         expect(groups.every((g) => g.units === 40)).toBe(true);
         expect(new Set(groups.map((g) => g.pinTier)).size).toBe(1);
         expect(groups[0].pinTier).toBeDefined();
-        expect(parseBenchQuery('?r3d=1&bench=bridge')).toEqual({ plan: 'bridge', warmS: BENCH_PARAM.WARM_S, measureS: BENCH_PARAM.MEASURE_S });
+        expect(parseBenchQuery('?mute&bench=bridge')).toEqual({ plan: 'bridge', warmS: BENCH_PARAM.WARM_S, measureS: BENCH_PARAM.MEASURE_S });
     });
 
     it('既有劇本 auto 不帶橋與畫質的條件（沒寫＝照舊）', () => {

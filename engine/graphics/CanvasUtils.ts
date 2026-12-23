@@ -51,11 +51,6 @@ export function releaseCanvas(canvas: Sized | null | undefined): void {
     canvas.height = 0;
 }
 
-/** releaseCanvas 過的畫布（快取裡活著的畫布寬高都大於 0）：外面還留著參照的人用它判斷能不能再畫 */
-export function isCanvasReleased(canvas: Sized): boolean {
-    return canvas.width === 0 || canvas.height === 0;
-}
-
 /** 換頁釋放（pagehide，persisted === false）：把這一頁登記過與 DOM 裡全部畫布歸零，立刻還回點陣記憶體 */
 export function releaseAllCanvases(): void {
     for (const ref of trackedCanvases) {

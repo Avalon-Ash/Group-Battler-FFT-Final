@@ -105,9 +105,4 @@ export const HazardPainter = {
             layoutLayers(sink, set.center, x, drawY, t, align, fade, cutDecor);
         }
     },
-
-    /** 測試／工具用：丟掉解析快取 */
-    reset(): void {
-        cache.clear();
-    },
 };

@@ -63,11 +63,11 @@ export const FILMS = {
     sr_u4: { fx: 1561, size: 420, colors: BLOOD, from: 0.1, to: 0.85, pre: 1.5, post: 1 },
     sr_u5: { fx: 2234, size: 280, colors: VOID, from: 0.02, to: 0.95, pre: 1.1, post: 0.9 },
 
-    // 小招（非奧義）：只走連續圖、兩條管線共用，不進 3D 即時清單；影格邊長比奧義小，大小對齊現行零件的範圍；frames＝格數（每秒格數＝frames÷(pre+post)，要 ≥ 60）；center＝畫面中線對亮部中心；live＝3D 也進即時清單（ults.json）
+    // 小招（非奧義）：連續圖只當備援；影格邊長比奧義小，大小對齊現行零件的範圍；frames＝格數（每秒格數＝frames÷(pre+post)，要 ≥ 60）；center＝畫面中線對亮部中心；live＝進即時清單（ults.json）
     wr_a3: { fx: 408, size: 224, colors: BLOOD, from: 0.35, to: 0.95, pre: 0.08, post: 0.7, px: 128, frames: 48, live: true },
     wr_a4: { fx: 252, size: 150, colors: BLOOD, from: 0.06, to: 0.9, pre: 0.05, post: 0.55, px: 120, frames: 40, center: true, live: true },
     sr_a3: { fx: 703, size: 200, colors: ['#365314', '#84cc16', '#ecfccb'], from: 0, to: 0.9, pre: 0.08, post: 0.7, px: 112, frames: 48, live: true },
-    // 小招與命中特效換新（feat/skill-renew）：fx_* ＝登記特效（FX id）整個換掉，3D 即時、2.5D 連續圖；每秒格數＝frames÷(pre+post)，要 ≥ 60；lift＝特效整體抬高（特效單位），讓爆點落在身體高度
+    // 小招與命中特效換新（feat/skill-renew）：fx_* ＝登記特效（FX id）整個換掉，平常即時運算、備援播連續圖；每秒格數＝frames÷(pre+post)，要 ≥ 60；lift＝特效整體抬高（特效單位），讓爆點落在身體高度
     fx_active_red_war_stomp: SK(408, 170, EMBER, { from: 0.35, to: 0.95, pre: 0.06, post: 0.7 }),
     fx_active_red_hamstring_strike: SK(297, 144, BLOOD, { from: 0.05, to: 0.8, pre: 0.06, post: 0.5, center: true }),
     fx_active_red_whirlwind: SK(257, 160, BLOOD, { from: 0.05, to: 0.9, pre: 0.06, post: 0.5 }),

@@ -23,9 +23,8 @@ export const VFX_RENDER = {
     AIR_SORT_BIAS:      HEX_SIZE * 0.5,
 };
 
-/** 貼地鋪設（FFT 風格）：大型平貼特效不再是獨立排序 op，而是畫在它蓋到的每一格頂面（RenderSpec §9） */
 /**
- * 詠唱光環（UnitAuraPainter）的幾何參數。環是腰部高度的水平面，由 GroundDrapeLayer 以懸空平面逐格繪製（RenderSpec §9）。
+ * 詠唱光環（UnitAuraPainter）的幾何參數。環是腰部高度的水平面，登記成懸空平面（RenderSpec §9）。
  */
 /**
  * 詠唱光環（UnitAuraPainter，全部是零件）：色階＝陣營×技能屬性（data/vfx/element_ramps.ts）。
@@ -75,58 +74,24 @@ export const CAST_RING = {
     MOTE_CYCLE_SPEED: 2.5,
     MOTE_SPIN: 5,
     MOTE_ALPHA: 0.85,
-    /** 法陣的混合模式：screen 讓光線疊在地面上有透光感、不會像加法那樣在亮地表洗白；鋪設的離屏貼回（GROUND_DRAPE.PLANE_BLEND）要一致 */
+    /** 法陣的混合模式：screen 讓光線疊在地面上有透光感、不會像加法那樣在亮地表洗白；懸空平面的混合（GROUND_DRAPE.PLANE_BLEND）要一致 */
     BLEND: 'screen' as GlobalCompositeOperation,
-    /** 法陣光暈超出幾何半徑的餘量（px），判斷蓋到哪些格 */
-    GLOW_PAD: 8,
 } as const;
 
+/** 貼地鋪設（FFT 風格）：大型平貼特效不是獨立排序 op，而是貼在它蓋到的每一格頂面（RenderSpec §9） */
 export const GROUND_DRAPE = {
     /** 投影後半高 ≥ 此值才鋪設；更小的平貼特效維持一般貼地 op（前緣排序） */
     MIN_HALF_H: 20,
-    /** 非粒子鋪設（施法 AOE 預警等繪製函式）貼回主畫布的混合模式：與原本直接繪製的 screen 一致 */
+    /** 非粒子鋪設（施法 AOE 預警等繪製函式）的混合模式 */
     PAINTER_BLEND: 'screen' as GlobalCompositeOperation,
-    /** 懸空平面（詠唱法陣）貼回的混合模式：與 CAST_RING.BLEND 一致（2026-10-19 法陣改成發光線條，screen） */
+    /** 懸空平面（詠唱法陣）的混合模式：與 CAST_RING.BLEND 一致（2026-10-19 法陣改成發光線條，screen） */
     PLANE_BLEND: 'screen' as GlobalCompositeOperation,
-    /** 繪製函式類鋪設的離屏畫布半邊長（× halfW，正方形）：涵蓋 AOE 預警的範圍光（AOE_INDICATOR.GLOW_RADIUS_MUL 1.4 倍範圍） */
-    PAINTER_EXTENT: 1.5,
     /** 施法 AOE 預警的涵蓋半徑額外加的格數比例（描邊光暈超出幾何半徑的部分） */
     AOE_INDICATOR_PAD: 0.15,
-    /** 懸空平面（詠唱環）在格子頂面高過平面多少 px 以上才算被該格擋住（避免漂浮位移造成邊緣閃動） */
-    PLANE_OCCLUDE_EPS: 2,
     /** 判斷哪些格被蓋到時，特效半徑的放大倍率（涵蓋光暈／描邊超出 size 的部分） */
     REACH_MARGIN: 1.15,
     /** 頂面裁切六邊形比格子外擴的像素：相鄰格的裁切重疊，接縫不露底 */
     CLIP_EXPAND_PX: 0.5,
-    /** 離屏畫布的邊界餘量（邏輯像素），涵蓋描邊與光暈 */
-    CANVAS_PAD_PX: 24,
-    /** 預烘六角遮罩（DrapeHexMask）的顏色數：三色就能讓相鄰格不同色 */
-    HEX_MASK_COLORS: 3,
-    /** 遮罩重複單元的烘焙倍率（相對世界座標）：夠高才不會在高 DPR 下糊邊 */
-    HEX_MASK_BAKE_SCALE: 4,
-    /** 烘遮罩時涵蓋的格座標範圍（±格數）：要蓋滿一個重複週期 */
-    HEX_MASK_LATTICE_REACH: 6,
-    /** 遮罩不透明部分的填色（只用到 alpha） */
-    HEX_MASK_FILL: '#ffffff',
-    /** 離屏畫布單邊上限（裝置像素）；超過時降低離屏解析度 */
-    MAX_CANVAS_PX: 2048,
-    /** 觸控裝置的離屏畫布單邊上限：合成圖加三色層是 4 張，2048² 會到 64 MB，iPhone 會回收分頁 */
-    MAX_CANVAS_PX_TOUCH: 1024,
-    /** 觸控裝置上每個懸空平面（詠唱環）的畫布單邊上限：場上可能同時 14 個，每個 4 張，1024² 就有 224 MB */
-    MAX_PLANE_PX_TOUCH: 640,
-    /** 離屏畫布容量取整單位（裝置像素）：縮放動畫時尺寸每幀變動，不能每幀重配畫布 */
-    CANVAS_GROW_STEP_PX: 128,
-    /** 每幾幀整理一次離屏畫布池（GroundDrape.trimCanvases）：整段沒用到的釋放，過大的縮小 */
-    CANVAS_TRIM_FRAMES: 120,
-    /** 畫布面積超過該週期實際需求的幾倍才縮小（避免大小特效輪流用同一格時反覆重配） */
-    CANVAS_SHRINK_RATIO: 4,
-    /**
-     * 哪些粒子型別走鋪設（不在表內＝一般貼地 op）。兩種模式現在畫法相同：貼頂面的都進合成圖
-     * （GroundDrapeLayer.renderPlanes），保留這張表是因為它也是「可以鋪設」的白名單。
-     */
-    MODE: {
-        PART_GROUND: 'DIRECT',
-    } as Readonly<Record<string, 'DIRECT' | 'OFFSCREEN'>>,
 } as const;
 
 // SSOT: VFX Thresholds
@@ -278,16 +243,15 @@ export const PROJECTILE_RENDER = {
  *  - ground：貼地（排序用前緣、z 鎖地面、VFXPlayer 以 groundZ 生成）→ VFX_GROUND_TYPES
  *  - physical：受重力與落地反彈（VFXPhysics）→ PHYSICAL_PARTICLE_TYPES
  *  - fixed：生成時不給隨機自轉（VFXPlayer）→ FIXED_ORIENTATION_PARTICLE_TYPES
- *  - selfDrawn：繪製器自己畫外形、不需要粒子貼圖（VFXPlayer）→ SELF_DRAWN_PARTICLE_TYPES
  * 新增型別時只改這張表；tests/VFXBackend.test.ts 鎖住推導結果。
  */
 export type ParticleBackend = 'PART' | 'BILL';
-interface ParticleTraits { backend: ParticleBackend; ground?: true; physical?: true; fixed?: true; selfDrawn?: true }
+interface ParticleTraits { backend: ParticleBackend; ground?: true; physical?: true; fixed?: true }
 export const PARTICLE_TRAITS: Readonly<Record<ParticleType, ParticleTraits>> = {
-    PART: { backend: 'PART', fixed: true, selfDrawn: true },
-    PART_GROUND: { backend: 'PART', ground: true, fixed: true, selfDrawn: true },
-    PART_DEBRIS: { backend: 'PART', physical: true, fixed: true, selfDrawn: true },
-    BEAM: { backend: 'BILL', selfDrawn: true },
+    PART: { backend: 'PART', fixed: true },
+    PART_GROUND: { backend: 'PART', ground: true, fixed: true },
+    PART_DEBRIS: { backend: 'PART', physical: true, fixed: true },
+    BEAM: { backend: 'BILL' },
     GENERIC_DEBUG: { backend: 'BILL' },
 };
 const particleTypesWhere = (pred: (t: ParticleTraits) => boolean): ReadonlySet<string> =>
@@ -297,7 +261,6 @@ export const particleBackend = (type: string): ParticleBackend => PARTICLE_TRAIT
 export const VFX_GROUND_TYPES = particleTypesWhere((t) => !!t.ground);
 export const PHYSICAL_PARTICLE_TYPES = particleTypesWhere((t) => !!t.physical);
 export const FIXED_ORIENTATION_PARTICLE_TYPES = particleTypesWhere((t) => !!t.fixed);
-export const SELF_DRAWN_PARTICLE_TYPES = particleTypesWhere((t) => !!t.selfDrawn);
 export const PART_PARTICLE_TYPES = particleTypesWhere((t) => t.backend === 'PART');
 
 /**
@@ -328,52 +291,6 @@ export const ULT_FEEL = {
     SCATTER_CLAMP_RETRACT_RATIO: 0.75,
     /** 散布落點超出地圖時，最大收縮嘗試次數（超過仍出界則直接落在中心） */
     SCATTER_CLAMP_MAX_STEPS: 4,
-} as const;
-
-/** VFX_FACTORY：保留既有視覺參數值。 */
-export const VFX_FACTORY = {
-    /** 程序貼圖邊長（px） */
-    TEXTURE_SIZE: 128,
-    /** 接地陰影半徑（px） */
-    SHADOW_RADIUS: 40,
-    /** 森林光束半高（px） */
-    BEAM_HALF_HEIGHT: 60,
-    /** 森林光束淡入漸層位置（比例） */
-    BEAM_FADE_IN: 0.2,
-    /** 森林光束淡出漸層位置（比例） */
-    BEAM_FADE_OUT: 0.8,
-    /** 森林光束左緣（px） */
-    BEAM_LEFT: -10,
-    /** 森林光束寬度（px） */
-    BEAM_WIDTH: 20,
-    /** 森林光束高度（px） */
-    BEAM_HEIGHT: 120,
-    /** 除錯方塊左上角（px） */
-    DEBUG_ORIGIN: -5,
-    /** 除錯方塊邊長（px） */
-    DEBUG_SIZE: 10,
-    /** 霧雲畫布寬（px） */
-    FOG_WIDTH: 128,
-    /** 霧雲畫布高（px） */
-    FOG_HEIGHT: 64,
-    /** 霧雲中心水平位置（px） */
-    FOG_CENTER_X: 64,
-    /** 霧雲中心垂直位置（px） */
-    FOG_CENTER_Y: 32,
-    /** 霧雲漸層半徑（px） */
-    FOG_GRADIENT_RADIUS: 64,
-    /** 霧雲橢圓水平半徑（px） */
-    FOG_RADIUS_X: 40,
-    /** 霧雲橢圓垂直半徑（px） */
-    FOG_RADIUS_Y: 25,
-    /** 地表細節不透明度（比例） */
-    DETAIL_ALPHA: 0.3,
-    /** 森林細節尖端高度（px） */
-    FOREST_TIP_Y: -10,
-    /** 森林細節底邊半寬（px） */
-    FOREST_HALF_WIDTH: 8,
-    /** 森林細節底邊高度（px） */
-    FOREST_BASE_Y: 5,
 } as const;
 
 /** UNIT_SHATTER：保留既有視覺參數值。 */

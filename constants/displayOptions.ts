@@ -51,7 +51,7 @@ export const DISPLAY_OPTIONS = {
      * 取代 ACES＋特效權重。開著時 fxTone 沒有作用（橋也不必多畫權重那一次）
      */
     hueCurve: { query: 'tonecurve', on: 'hue', off: OFF_VALUES, default: true, reload: false, icon: 'HueCurve', label: 'HUE CURVE', hint: '整個畫面的亮部保留顏色' },
-    /** 特效亮部保色相（R3D_FX_TONE）：加法特效疊亮處不洗成白、留住色相；使用者 12-09 定預設開。hueCurve 開著時沒有作用 */
+    /** 特效亮部保色相（LIGHTING.FX_TONE，ADR 0033；開案書 fx-tone）：加法特效疊亮處不洗成白、留住色相；使用者 12-09 定預設開。hueCurve 開著時沒有作用 */
     fxTone: { query: 'fxtone', on: '1', off: OFF_VALUES, default: true, reload: false, icon: 'FxTone', label: 'FX COLOR', hint: '特效亮部保留顏色，不洗成白', overriddenBy: 'hueCurve' },
 } as const satisfies Record<string, DisplayOptionDef>;
 

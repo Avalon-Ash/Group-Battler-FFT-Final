@@ -4,9 +4,9 @@
 // ║  本檔負責：網格查詢統一 API、地形高度讀取               ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { GameEngine, Agent } from "../game";
+import { GameEngine } from "../game";
 import { Hex, HexSpatialLookup } from "../../types";
-import { GridSpatial, type OcclusionSource } from "./grid/GridSpatial";
+import { GridSpatial } from "./grid/GridSpatial";
 
 export class GridSystem {
     public spatialCache?: HexSpatialLookup;
@@ -21,17 +21,5 @@ export class GridSystem {
 
     public getHexAtWorldPoint(wx: number, wy: number, engine: GameEngine): Hex | null {
         return GridSpatial.getHexAtWorldPoint(wx, wy, engine, this.spatialCache);
-    }
-
-    public getOccludedAgents(engine: GameEngine): Agent[] {
-        return GridSpatial.getOccludedAgents(engine);
-    }
-
-    public getObstacleOccludedAgents(engine: GameEngine): Agent[] {
-        return GridSpatial.getObstacleOccludedAgents(engine);
-    }
-
-    public getOcclusionSources(engine: GameEngine): OcclusionSource[] {
-        return GridSpatial.getOcclusionSources(engine);
     }
 }

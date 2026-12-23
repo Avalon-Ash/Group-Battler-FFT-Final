@@ -9,7 +9,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 import { ANIMATION_PARAM } from '../../constants';
 
-import { Agent, GameEngine } from "../game";
+import { GameEngine } from "../game";
 import { AnimState, ActionState } from "../../types";
 
 

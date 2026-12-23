@@ -1,65 +1,44 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  RenderPipeline — 每幀渲染流程（提交→排序→分發→剪影→HUD） ║
-// ║  職責：建立「繪製用地面高度」＝模擬高度－該格漂浮位移，    ║
-// ║        傳給特效與 UnitFrameStore；drawWorld 開頭建一次     ║
-// ║        UnitFrame，單位、HUD、狀態、剪影、選取連線都讀它    ║
-// ║  [ARCH] 座標協議見 engine/renderers/RenderSpec.ts §4、§5、§11；║
-// ║  奧義命中光爆畫在後製之後、overlay 與 HUD 之前（世界座標）。║
+// ║  RenderPipeline — 每幀的世界資料、疊層與 HUD               ║
+// ║  職責：prepareWorld 建這一幀的 UnitFrame 與排好序的        ║
+// ║        RenderList（只建資料，不畫）；drawOverlays 畫世界   ║
+// ║        之上的疊層與 HUD；drawBlackout 畫轉場黑幕。         ║
+// ║  上游：engine/render3d/Render3D 每幀依序呼叫，中間由它畫   ║
+// ║        3D 場景（RenderSpec §15）；Facade 每幀呼叫 update。 ║
+// ║  [ARCH] 座標協議見 engine/renderers/RenderSpec.ts §4、§5、§11。║
+// ║  建立「繪製用地面高度」＝模擬高度－該格漂浮位移，傳給特效與 ║
+// ║  UnitFrameStore；單位、HUD、狀態、選取連線都讀 UnitFrame。 ║
 // ║  模擬端永遠不讀繪製用高度。每幀 begin 貼地鋪設層（§9），    ║
-// ║  VFXRenderer 登記、RenderDispatcher 逐格繪製。             ║
+// ║  VFXRenderer 登記、BridgeDrape 記錄。                       ║
 // ║  轉場進度 T：進場在 TRANSITION_IN_MS − SETTLE 走到 1，IDLE  ║
-// ║  邊界不跳變；進入 IN 時 TerrainRenderer.forgetTileHistory。 ║
-// ║  剪影只畫在擋住單位的地塊柱與障礙物上（SilhouetteMask，§13）。║
+// ║  邊界不跳變。                                              ║
 // ║  轉場黑幕：最上層、只在轉場中（OUT 漸黑、IN 漸亮）。         ║
-// ║  [ARCH] 受擊破片讀 UnitFrame，輪廓後、HUD 前（§11）。     ║
-// ║  [ARCH] 毒材質在 update 排程準備，draw 只登記活躍頁。     ║
-// ║  [ARCH] 世界由 engine/render3d/Render3D 畫（RenderSpec §15）║
-// ║  ：它呼叫 prepareWorld（建 UnitFrame 與 RenderList，不畫）、║
-// ║  drawOverlays、drawBlackout。draw 與 drawWorld 是 2.5D 的   ║
-// ║  畫圖迴圈，已經沒有人呼叫，等著整段刪掉。                  ║
 // ║  [ARCH] worldOps：prepareWorld 排好的 op 的唯讀視圖；3D     ║
 // ║  的地塊讀 TERRAIN op（位置、轉場、漂浮、崩塌）。            ║
-// ║  [ARCH] 資產就緒閘門（ADR 0041 第 7 條 L3）：等畫家橋會畫到 ║
-// ║  的 store（obstacleSpriteStore、ccBodyStore）。             ║
+// ║  [ARCH] window.__ASSETS_READY__：畫家橋會畫到的圖集          ║
+// ║  （obstacleSpriteStore）載完設 true，量測工具等它。          ║
 // ╚══════════════════════════════════════════════════════════╝
 
-
-import { Agent, GameEngine, VICTORY_PHASE_DURATION } from "../game";
+import { Agent, GameEngine } from "../game";
 import { Camera, GameRenderer } from "../renderer"; 
 import { Hex } from "../../types";
 import { TacticalRenderer } from "./tactical";
 import { HUDRenderer } from "./HUDRenderer";
 import { UnitFrameStore, type FrameInterpolation } from "./frame/UnitFrame";
-import { PostProcessor } from "./PostProcessor"; 
-import { RenderList, RenderOpType, type RenderOp, type RenderOpsView } from "./RenderList";
-import { SilhouetteMask } from "./units/SilhouetteMask";
+import { RenderList, type RenderOpsView } from "./RenderList";
 import { GroundDrapeLayer } from "./GroundDrape";
-import { RenderDispatcher } from "./RenderDispatcher";
 import { VisualMath } from "../math/VisualMath";
 import { HexUtils } from "../utils";
 import { RenderStats } from "./RenderStats";
-import { getRenderDpr, isFrameInterpolationEnabled } from "./RenderQuality";
-import { CtxOpCounter } from "./CtxOpCounter";
-import { spriteAtlasStore } from "./units/SpriteAtlasStore";
-import { TerrainRenderer } from "./grid/TerrainRenderer";
-import { drawAlignedIslets } from "./grid/TerrainAlign";
+import { isFrameInterpolationEnabled } from "./RenderQuality";
 import { UltWorldRenderer } from "./ult/UltWorldRenderer";
 import { obstacleSpriteStore } from "./grid/ObstacleSpriteStore";
 import { setAdditiveGain } from "./vfxparts/VFXPartStore";
-import { poisonMaterialStore } from './status/PoisonMaterialStore';
-import { drawContactBursts } from './ult/ContactBurst';
-import { UnitOutlinePass } from './units/UnitOutlinePass';
-import { getLightingPass } from './lighting/LightingGate';
-import type { LightingPass } from './lighting/LightingPass';
-import { ccBodyStore } from './units/CcBodyStore';
 import type { StatusOrchestrator } from './status/StatusOrchestrator';
 import type { UnitRenderSystem } from '../presentation/unit/UnitSystem';
-import { VFX_BIOME_GAIN, RENDER_QUALITY, GAME_APP_PARAM, RENDER_PIPELINE_PARAM, BACKGROUND_FX } from "../../constants";
+import { VFX_BIOME_GAIN, GAME_APP_PARAM, TRANSITION_BLACKOUT } from "../../constants";
 
-let allAssetsReady = typeof Image === 'undefined';
-
-void Promise.all([obstacleSpriteStore.readyPromise, ccBodyStore.readyPromise]).then(() => {
-    allAssetsReady = true;
+void obstacleSpriteStore.readyPromise.then(() => {
     if (typeof window !== 'undefined') {
         (window as unknown as { __ASSETS_READY__?: boolean }).__ASSETS_READY__ = true;
     }
@@ -81,11 +60,10 @@ export class RenderPipeline {
     private tactical: TacticalRenderer;
     private hud = new HUDRenderer();
     private ultWorld = new UltWorldRenderer();
-    private post = new PostProcessor();
     private renderList = new RenderList();
-    /** 本幀貼地鋪設特效（VFXRenderer 登記、RenderDispatcher 逐格繪製；RenderSpec §9） */
+    /** 本幀貼地鋪設特效（VFXRenderer 登記、BridgeDrape 逐格記錄；RenderSpec §9） */
     private groundDrape = new GroundDrapeLayer();
-    /** 每幀單位快照；唯一寫入者是 build（drawWorld 開頭），其餘只讀 */
+    /** 每幀單位快照；唯一寫入者是 build（prepareWorld），其餘只讀 */
     private frames = new UnitFrameStore();
     /** 屍體擊飛滑出已塌陷地塊就墜落用；與 _cachedTerrainH 同生命週期 */
     private _hasGround: ((q: number, r: number) => boolean) | null = null;
@@ -94,14 +72,10 @@ export class RenderPipeline {
     // [FIX] 避免每幀重建 closure，只在 engine 實例變更時重建
     private _cachedTerrainH: ((q: number, r: number) => number) | null = null;
     private _terrainHEngine: GameEngine | null = null;
-    /** 本幀漂浮位移的時間；非漂浮地形為 null。繪製用地面高度讀它（見 drawWorld） */
+    /** 本幀漂浮位移的時間；非漂浮地形為 null。繪製用地面高度讀它（見 prepareWorld） */
     private _floatT: number | null = null;
     
     // Scratch structures to eliminate per-frame allocations
-    /** 剪影 pass 的暫存：本幀 TERRAIN／OBSTACLE op 依格查找（key＝T/O 加 q,r） */
-    private _opByKey = new Map<string, RenderOp>();
-    private _tileOps: RenderOp[] = [];
-    private _obstacleOps: RenderOp[] = [];
     private _viewportScratch: { width: number; height: number; camera: Camera } = {
         width: 0,
         height: 0,
@@ -111,9 +85,8 @@ export class RenderPipeline {
     // Transition State managed internally (SSOT)
     private transitionT: number = 0;
     private transitionPhase: 'IN' | 'OUT' | 'IDLE' = 'IDLE';
-    /** 轉場黑幕不透明度 0～1：OUT 往 1、其他往 0，速度 1/BLACKOUT_FADE_S（唯一寫入者 update） */
+    /** 轉場黑幕不透明度 0～1：OUT 往 1、其他往 0，速度 1/TRANSITION_BLACKOUT.FADE_S（唯一寫入者 update） */
     private blackout = 0;
-    private lastDt: number = RENDER_PIPELINE_PARAM.INITIAL_DT_S;
     /** 畫面插值（契約 R1）：?interp=0 關；alpha 由 update 從遊戲迴圈收下，build 時配上目前的 tick */
     private readonly interpEnabled = isFrameInterpolationEnabled();
     private interpAlpha = 1;
@@ -139,20 +112,15 @@ export class RenderPipeline {
             if (phase !== 'IDLE') {
                 this.transitionT = 0;
             }
-            // 退場→進場就是換地圖：舊地圖同座標的 sprite 不能當新地圖的借用品
-            if (phase === 'IN') TerrainRenderer.forgetTileHistory();
         }
     }
 
-    public update(dt: number, engine: GameEngine, interpAlpha = 1) { 
-        poisonMaterialStore.prepare();
+    public update(dt: number, interpAlpha = 1) { 
         this.interpAlpha = interpAlpha;
-        this.tactical.update(dt, engine); 
-        this.lastDt = dt;
 
         // Animation Logic moved from GameCanvas to here
         if (this.transitionPhase !== 'IDLE') {
-            // 進場：T 在「進場時間 − 定格時間」走到 1，之後 IDLE 邊界的暗角／色差／落地位移早已是 0，沒有跳變；
+            // 進場：T 在「進場時間 − 定格時間」走到 1，之後 IDLE 邊界的落地位移早已是 0，沒有跳變；
             // 退場維持較慢的節奏（它在 T 走完前就被計時器切成進場）。
             const speed = this.transitionPhase === 'IN'
                 ? 1000 / (GAME_APP_PARAM.TRANSITION_IN_MS - GAME_APP_PARAM.TRANSITION_IN_SETTLE_MS)
@@ -163,181 +131,47 @@ export class RenderPipeline {
         }
 
         const blackoutTarget = this.transitionPhase === 'OUT' ? 1 : 0;
-        const blackoutStep = dt / BACKGROUND_FX.BLACKOUT_FADE_S;
+        const blackoutStep = dt / TRANSITION_BLACKOUT.FADE_S;
         this.blackout = blackoutTarget > this.blackout
             ? Math.min(blackoutTarget, this.blackout + blackoutStep)
             : Math.max(blackoutTarget, this.blackout - blackoutStep);
     }
 
-    public draw(rawCtx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, battleTime: number, realTime: number): void {
-        poisonMaterialStore.beginFrame();
-        spriteAtlasStore.syncRoster(engine.agents);
-        const { width: pW, height: pH } = rawCtx.canvas;
-        if (pW === 0 || pH === 0) return;
-
-        // 資產載入閘門：載入完成前不進戰場主渲染（維持乾淨黑底），避免前幾幀閃過未載入殘影
-        if (!allAssetsReady && !spriteAtlasStore.isReady()) {
-            rawCtx.resetTransform();
-            rawCtx.fillStyle = RENDER_PIPELINE_PARAM.CLEAR_COLOR;
-            rawCtx.fillRect(0, 0, pW, pH);
-            return;
-        }
-
-        const ctx = CtxOpCounter.wrapContext(rawCtx);
-        CtxOpCounter.beginFrame();
-
-        const dpr = getRenderDpr();
-        const lW = pW / dpr;
-        const lH = pH / dpr;
-        const { currentScene: sc } = engine;
-        
-        // 1. Clear & Background
-        RenderStats.begin('background');
-        ctx.resetTransform(); 
-        // 畫布改尺寸會重設 context 狀態，所以每幀設定（縮小取樣品質，RENDER_QUALITY.IMAGE_SMOOTHING）
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = RENDER_QUALITY.IMAGE_SMOOTHING;
-        ctx.fillStyle = RENDER_PIPELINE_PARAM.CLEAR_COLOR; 
-        ctx.fillRect(0, 0, pW, pH);
-        ctx.scale(dpr, dpr);
-        RenderStats.end('background');
-        
-        // 2. Main Scene (World Space)
-        RenderStats.begin('world');
-        // 地形烘焙預算每幀重置；轉場中地塊從畫面外落入，超過預算的延後一幀（RENDER_CACHE.TRANSITION_BAKE_BUDGET_MS）
-        TerrainRenderer.beginFrame(this.transitionPhase !== 'IDLE');
-        // 打光通道（ADR 0029）啟用時，世界畫進它的世界畫布，畫完由它處理後貼回主畫布；否則直接畫主畫布
-        const lit = getLightingPass();
-        const litCtx = lit ? lit.beginWorld(pW, pH, dpr) : null;
-        const wctx = litCtx ? CtxOpCounter.wrapContext(litCtx) : ctx;
-        wctx.save();
-        this.renderer.camera.sync(camera);
-        this.renderer.camera.applyTransform(wctx, lW, lH);
-        // World objects use BattleTime to sync with logic
-        this.drawWorld(wctx, engine, camera, highlight, hoveredHex, battleTime, this.lastDt, litCtx ? lit : null);
-        // present 要讀世界畫布此刻的相機變換，所以在 restore 之前
-        if (lit && litCtx) lit.present(rawCtx, sc.textureType);
-        wctx.restore();
-        RenderStats.end('world');
-
-        // 3. Post Processing
-        RenderStats.begin('post');
-        CtxOpCounter.track('post', () => {
-            let transAb = (this.transitionPhase !== 'IDLE') ? 4 * this.transitionT * (1 - this.transitionT) * 0.5 : 0;
-            this.post.apply(ctx, pW, pH, this.renderer.camera.getTrauma(), transAb);
-            // [MATERIAL UPGRADE] 色調分級：只作用於世界層，HUD/Overlay 之前
-            // 打光通道自己做色調映射，不再疊一次色調分級
-            if (!litCtx) this.post.applyToneGrade(ctx, pW, pH);
-        });
-        RenderStats.end('post');
-        
-        // 4. 奧義命中光爆（世界座標；新渲染器改由畫家橋記錄，所以不放進共用的 drawOverlays）
-        ctx.save();
-        this.renderer.camera.applyTransform(ctx, lW, lH);
-        CtxOpCounter.track('ult-world', () => {
-            this.ultWorld.draw(ctx, battleTime);
-        });
-        ctx.restore();
-
-        // 5. Overlays (Screen/World Hybrid)
-        this.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH, dpr);
-
-        // 6. Global Transition/Finish Blur
-        let blur = engine.victory.isFinishing ? 1.0 - (engine.victory.victoryTimer / VICTORY_PHASE_DURATION) : (engine.victory.winningTeam !== null ? 1.0 : 0);
-        if (this.transitionPhase === 'OUT') blur = 1.0;
-        else if (this.transitionPhase === 'IN') blur = 1.0 - this.transitionT;
-        if (blur > 0) this.post.applyFinishBlur(ctx, pW, pH, Math.max(0, Math.min(1, blur)));
-
-        // 7. 轉場黑幕（最上層、只在轉場中）：OUT 漸黑、IN 漸亮，換場景的色相跳動藏在黑底下
-        this.drawBlackout(ctx, pW, pH);
-
-        if (CtxOpCounter.enabled) {
-            CtxOpCounter.drawDebug(ctx);
-        }
-        CtxOpCounter.endFrame();
-    }
-
     /**
-     * 疊層與 HUD（世界之上）：戰術疊層、單位輪廓光、血條與文字、玩家箭頭、導播框、除錯字。
-     * 舊管線的 draw 與新渲染器（engine/render3d/Render3D，畫在疊於 GL 畫布上的透明 2D 畫布）都呼叫這一段；
-     * 進來時 ctx 的變換是「只乘過 dpr」，UnitFrame 已由 prepareWorld 建好。
+     * 疊層與 HUD（世界之上）：戰術疊層、血條與文字、玩家箭頭、導播框、除錯字。
+     * 畫在疊於 GL 畫布上的透明 2D 畫布；進來時 ctx 的變換是「只乘過 dpr」，UnitFrame 已由 prepareWorld 建好。
      */
-    public drawOverlays(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, battleTime: number, realTime: number, lW: number, lH: number, dpr: number, contactShards = true): void {
+    public drawOverlays(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, fps: number, hoveredHex: Hex | null, battleTime: number, realTime: number, lW: number, lH: number): void {
         RenderStats.begin('overlay+hud');
         ctx.save();
         this.renderer.camera.applyTransform(ctx, lW, lH);
-        CtxOpCounter.track('tactical-overlay', () => {
-            this.tactical.drawOverlay(ctx, engine, highlight, this.renderer.grid, realTime, this.frames, hoveredHex);
-            // 單位輪廓光（PLAY 主角）：世界層之後、血條之前，壓在擋住主角的單位與障礙物上面（UnitOutlinePass）
-            UnitOutlinePass.flush(ctx, dpr);
-            // 3D 的命中破片是場景裡的 GPU 粒子（render3d/fx/ImpactFx），不再疊一層平面的
-            if (contactShards) drawContactBursts(ctx, this.frames.list, battleTime);
-        });
-
-        // this.frames 已由 drawWorld() 建立（先於此處執行）
-        CtxOpCounter.track('hud', () => {
-            this.hud.draw(ctx, this.renderer.hud, this.frames, highlight, battleTime, engine.state.isLastStand);
-        });
+        this.tactical.drawOverlay(ctx, engine, highlight, this.renderer.grid, realTime, this.frames, hoveredHex);
+        this.hud.draw(ctx, this.renderer.hud, this.frames, highlight, battleTime, engine.state.isLastStand);
         // 玩家單位頭上的箭頭畫在血條之上（契約 G3）；沒有玩家單位時不畫任何東西
-        CtxOpCounter.track('player-arrows', () => {
-            this.tactical.drawPlayerArrows(ctx, engine, realTime, this.frames);
-        });
+        this.tactical.drawPlayerArrows(ctx, engine, realTime, this.frames);
         ctx.restore(); 
 
         // 導播攝影機框（DIRECTOR_CAM_FEED、TRK_ID）是展示與手動觀戰的裝飾；PLAY 有自己的 HUD，不畫
         if (engine.directorTargetId && !engine.matchFlow?.isPlay) {
-            CtxOpCounter.track('director-hud', () => {
-                this.tactical.drawHUD(ctx, engine, lW, lH, camera, realTime);
-            });
+            this.tactical.drawHUD(ctx, engine, lW, lH, camera, realTime);
         }
         RenderStats.end('overlay+hud');
         this.tactical.drawDebug(ctx, fps, engine);
     }
 
-    /** 轉場黑幕（最上層、只在轉場中）；舊管線與新渲染器共用 */
+    /** 轉場黑幕（最上層、只在轉場中） */
     public drawBlackout(ctx: CanvasRenderingContext2D, pW: number, pH: number): void {
         if (this.blackout <= 0) return;
         ctx.save();
         ctx.resetTransform();
         ctx.globalAlpha = this.blackout;
-        ctx.fillStyle = BACKGROUND_FX.BLACKOUT_COLOR;
+        ctx.fillStyle = TRANSITION_BLACKOUT.COLOR;
         ctx.fillRect(0, 0, pW, pH);
         ctx.restore();
     }
 
-    private drawWorld(ctx: CanvasRenderingContext2D, engine: GameEngine, camera: Camera, highlight: Agent | null, hoveredHex: Hex | null, t: number, dt: number, lit: LightingPass | null) {
-        const dpr = getRenderDpr();
-        this.prepareWorld(engine, camera, highlight, hoveredHex, t, ctx.canvas.width / dpr, ctx.canvas.height / dpr);
-
-        // 島外小浮島（只在 2.5D 對齊 3D 時有）：不進 RenderList，一律在島後面（RenderSpec §15）
-        drawAlignedIslets(ctx, engine);
-        // 單一渲染 pass：依據深度排序後的順序進行繪製（包含存活單位與死亡布娃娃）
-        RenderDispatcher.setDeviceGrid(ctx);
-        for (let i = 0; i < this.renderList.count; i++) {
-            const op = this.renderList.ops[i];
-            if (CtxOpCounter.enabled) {
-                const scope = op.type === RenderOpType.TERRAIN ? 'terrain' :
-                              op.type === RenderOpType.UNIT || op.type === RenderOpType.CORPSE || op.type === RenderOpType.AURA ? 'units' :
-                              op.type === RenderOpType.VFX ? 'vfx' :
-                              op.type === RenderOpType.PROJECTILE ? 'projectile' :
-                              op.type === RenderOpType.HAZARD ? 'hazard' :
-                              op.type === RenderOpType.OBSTACLE ? 'obstacle' :
-                              op.type === RenderOpType.OVERLAY ? 'overlay' : 'other';
-                CtxOpCounter.setScope(scope);
-            }
-            RenderDispatcher.dispatch(ctx, op, engine.mapConfig.layout, t, this.renderer.unit, this.groundDrape);
-            lit?.tag(op, engine.mapConfig.layout, t, this.renderer.unit, this.groundDrape);
-        }
-
-        this.drawWorldTail(ctx, engine, t);
-    }
-
     /**
-     * prepareWorld 排好序的這一幀 op（唯讀）。新渲染器的地塊讀其中的 TERRAIN op：位置、轉場位移、漂浮、崩塌
-     * 都已經在 op 裡（GridRenderStrategy），不另外算（RenderSpec §15）。下一次 prepareWorld 會覆寫。
-     */
-    /**
-     * 畫家橋（engine/renderers/bridge/BridgeCapture，新渲染器才載入）要的這一幀的東西：prepareWorld 排好的 op、
+     * 畫家橋（engine/renderers/bridge/BridgeCapture，和 Render3D 一起延後載入）要的這一幀的東西：prepareWorld 排好的 op、
      * 單位快照、這一幀登記好的貼地鋪設、狀態零件層、單位的繪製入口、格子還在不在。唯讀；下一次 prepareWorld 會覆寫。
      */
     public bridgeInputs(): BridgeInputs {
@@ -352,15 +186,19 @@ export class RenderPipeline {
         };
     }
 
+    /**
+     * prepareWorld 排好序的這一幀 op（唯讀）。3D 的地塊讀其中的 TERRAIN op：位置、轉場位移、漂浮、崩塌
+     * 都已經在 op 裡（GridRenderStrategy），不另外算（RenderSpec §15）。下一次 prepareWorld 會覆寫。
+     */
     public get worldOps(): RenderOpsView {
         return this.renderList;
     }
 
     /**
      * 這一幀的世界資料：繪製用地面高度、UnitFrame、排好序的 RenderList、貼地鋪設登記。只建資料，不畫。
-     * 舊管線的 drawWorld 與新渲染器（engine/render3d/Render3D）都從這裡開始；lW、lH 是畫布的邏輯尺寸。
+     * 每一幀從這裡開始；lW、lH 是畫布的邏輯尺寸。
      */
-    public prepareWorld(engine: GameEngine, camera: Camera, highlight: Agent | null, hoveredHex: Hex | null, t: number, lW: number, lH: number): void {
+    public prepareWorld(engine: GameEngine, camera: Camera, hoveredHex: Hex | null, t: number, lW: number, lH: number): void {
         this.renderList.reset();
         this.groundDrape.begin();
 
@@ -382,56 +220,13 @@ export class RenderPipeline {
         setAdditiveGain(VFX_BIOME_GAIN[engine.currentScene.textureType] ?? 1);
         const terrainH = this._cachedTerrainH;
 
-        CtxOpCounter.track('submit', () => {
-            this.frames.build(engine.agents, terrainH, engine.mapConfig, this.transitionT, this.transitionPhase, this._hasGround ?? undefined, t, this.interpAt(engine.state.time.tick));
-            this.tactical.submitRenderables(this.renderList, engine, hoveredHex, this.transitionT, this.transitionPhase, t);
-            this._viewportScratch.width = lW;
-            this._viewportScratch.height = lH;
-            this._viewportScratch.camera = camera;
-            this.renderer.vfxRenderer.submitRenderables(this.renderList, engine, this.renderer.vfx, this.groundDrape, terrainH, engine.mapConfig, this.transitionT, this.transitionPhase, this._viewportScratch);
-            this.renderer.unit.submitRenderables(this.renderList, this.frames, t, highlight, this.groundDrape);
-        });
-        
-        CtxOpCounter.track('sort', () => {
-            this.renderList.sort();
-        });
-    }
-
-    /** drawWorld 的尾段：被遮擋單位的剪影、狀態零件層（都畫在世界畫布上） */
-    private drawWorldTail(ctx: CanvasRenderingContext2D, engine: GameEngine, t: number): void {
-        // [FIX] 編輯模式（isRunning === false）下禁用 silhouette pass：
-        // 地形高度被拖拉改變時，遮擋偵測會誤判，產生幽靈梯形。
-        // Silhouette 只在戰鬥進行中有意義。
-        // 剪影只畫在擋住單位的東西上（SilhouetteMask，RenderSpec §13）：前方高地塊柱、障礙物不透明像素。
-        // 位置取本幀已排好的 TERRAIN／OBSTACLE op，和實際畫出來的地塊、障礙物同一個座標。
-        if (engine.isRunning) {
-            const sources = this.renderer.grid.getOcclusionSources(engine);
-            if (sources.length > 0) {
-                CtxOpCounter.track('silhouette', () => {
-                    this._opByKey.clear();
-                    for (let i = 0; i < this.renderList.count; i++) {
-                        const op = this.renderList.ops[i];
-                        if (op.type === RenderOpType.TERRAIN) this._opByKey.set(`T${op.tq},${op.tr}`, op);
-                        else if (op.type === RenderOpType.OBSTACLE) this._opByKey.set(`O${op.tq},${op.tr}`, op);
-                    }
-                    const layout = engine.mapConfig.layout;
-                    for (const src of sources) {
-                        const frame = this.frames.get(src.agent);
-                        if (!frame) continue;
-                        this._tileOps.length = 0;
-                        this._obstacleOps.length = 0;
-                        for (const k of src.tiles) { const op = this._opByKey.get(`T${k}`); if (op) this._tileOps.push(op); }
-                        for (const k of src.obstacles) { const op = this._opByKey.get(`O${k}`); if (op) this._obstacleOps.push(op); }
-                        SilhouetteMask.draw(ctx, this._tileOps, this._obstacleOps, layout, t,
-                            (c) => this.renderer.unit.drawSilhouette(c, frame, t, layout));
-                    }
-                });
-            }
-        }
-        
-        // [FIX] Pass layout, map validity and mapConfig to StatusOrchestrator
-        CtxOpCounter.track('status', () => {
-            this.renderer.statusOrchestrator.draw(ctx, this.frames, t, engine.mapConfig.layout, this._isTileValid ?? undefined);
-        });
+        this.frames.build(engine.agents, terrainH, engine.mapConfig, this.transitionT, this.transitionPhase, this._hasGround ?? undefined, t, this.interpAt(engine.state.time.tick));
+        this.tactical.submitRenderables(this.renderList, engine, hoveredHex, this.transitionT, this.transitionPhase, t);
+        this._viewportScratch.width = lW;
+        this._viewportScratch.height = lH;
+        this._viewportScratch.camera = camera;
+        this.renderer.vfxRenderer.submitRenderables(this.renderList, engine, this.renderer.vfx, this.groundDrape, terrainH, engine.mapConfig, this.transitionT, this.transitionPhase, this._viewportScratch);
+        this.renderer.unit.submitRenderables(this.renderList, this.frames, t, this.groundDrape);
+        this.renderList.sort();
     }
 }

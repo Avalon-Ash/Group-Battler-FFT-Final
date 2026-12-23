@@ -1,9 +1,9 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  constants/units.ts — 單位外觀、投影、動畫與視覺動態 SSOT    ║
-// ║  職責：定義單位階梯過渡、遮擋、核心投影、幀快取、殘影與精靈 ║
+// ║  職責：定義單位階梯過渡、遮擋、核心投影、幀快取、殘影與本體 ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { HEX_SIZE, UNIT_BODY_OFFSET, UNIT_HOVER_OFFSET, UNIT_SCALE } from './geometry';
+import { HEX_SIZE } from './geometry';
 
 /**
  * 單位腳下地面高度的過渡（VisualMath.getUnitGroundHeight）。
@@ -19,11 +19,6 @@ export const UNIT_STEP_BLEND = {
     FALL_END: 0.75,
 } as const;
 
-/** 前方（螢幕下方）鄰格比單位腳下高出此值以上，就視為遮擋該單位（補畫輪廓） */
-export const UNIT_OCCLUSION = {
-    MIN_STEP: 20,
-} as const;
-
 /** 職業字形刻在棋座頂面（俯視字形，烘焙時套等距壓扁）：相對棋座半徑的大小與不透明度 */
 export const CLASS_GLYPH = {
     scale: 0.55,
@@ -33,7 +28,7 @@ export const CLASS_GLYPH = {
 /**
  * 棋座核心（懸浮六角晶體，把角色投影出來的投影器）。
  * 投影成形後，核心藏到角色後面（先畫、被角色擋住，不蓋住臉），只有光暈從輪廓邊緣透出；發射點與受擊點都是投影中心
- * （VisualMath.projectionCenterAt，高度由 data/units/appearance/projection.ts 從精靈資料推導），
+ * （VisualMath.projectionCenterAt，高度由 data/units/appearance/projection.ts 推導），
  * 繪製（UnitCorePainter）用同一個公式。投影不可見（拖曳預覽、放置幽靈、出生前）時才畫實體寶石，懸在棋座上。
  */
 export const CORE_VISUAL = {
@@ -96,29 +91,23 @@ export const UNIT_FRAME = {
 } as const;
 
 /**
- * 衝刺／高速移動殘影（角色投影的半透明複製，FFT 式）。
+ * 衝刺／高速移動的軌跡點（拖曳光的路徑）。
  * 位置來自 Agent.trailHistory（PhysicsSystem 唯一寫入者），換算在 engine/renderers/frame/Afterimage.ts，
- * 繪製在 UnitAfterimagePainter（RenderSpec §10）。
+ * 畫成光帶在 engine/render3d/scene/units/UnitTrail（RenderSpec §10）。
  */
 export const AFTERIMAGE = {
     /** trailHistory 保留的最大點數（每個物理 tick 一點） */
     HISTORY_LENGTH: 20,
     /** 物理端開始記錄軌跡的速度平方（px/s）² */
     RECORD_SPEED_SQ: 10000,
-    /** 殘影最多幾個（再依品質階層取較少者） */
+    /** 殘影最多幾個 */
     MAX_GHOSTS: 6,
-    /** 各品質階層 [Tier 0, 1, 2, 3] 的殘影數上限 */
-    GHOSTS_BY_TIER: [6, 4, 3, 1] as const,
     /** 相鄰殘影在 trailHistory 中相隔幾個點 */
     STRIDE: 3,
     /** 殘影與本體腳點的最小水平距離（px）；更近的殘影整個疊在本體後面，省略 */
     MIN_SEPARATION_PX: 6,
     /** 最近一個殘影的不透明度；其後依序線性遞減 */
     ALPHA_NEAREST: 0.8,
-    /** 陣營軌跡色疊在殘影上的強度（0～1，source-atop） */
-    TINT_STRENGTH: 0.85,
-    /** 染色影格快取上限（超過時淘汰最舊） */
-    MAX_TINTED_FRAMES: 96,
     /** 高速結束後，最後一組世界座標殘影的線性淡出秒數（戰鬥時間） */
     LINGER_SEC: 0.55,
     /** 只有軌跡峰值達此速度才停留；高於近戰前衝的 540 px/s */
@@ -144,68 +133,38 @@ export const DEATH_KNOCKBACK = {
 } as const;
 
 /**
- * 護盾稜柱（ShieldPainter，全部是零件）：height 為圖集未就緒時的預設高度；實際高度＝角色頭頂高度＋headMargin。
- * 稜柱用 PRISM_RAMP（兩隊同色＝同一個狀態），掃描環與上下緣用陣營色階（factionSkin.shield.accentRamp）。
+ * 護盾能量球（ShieldPainter，循環連續圖 st_shield，兩隊同色＝同一個狀態）：原尺寸貼在腳底。
  */
 export const SHIELD_VISUAL = {
-    /** 須高於所有存活動作格（2026-10-27 新 skin 法師帽＋法杖最高 82.0 px，使用者核准 80→82） */
-    height: 82,
-    headMargin: 8,
     /** 不透明度＝BASE_ALPHA＋剩餘護盾比例×STRENGTH_ALPHA；maxShield 未設定時以 DEFAULT_MAX 當分母 */
     BASE_ALPHA: 0.45,
     STRENGTH_ALPHA: 0.4,
     DEFAULT_MAX: 100,
 } as const;
 
-/** 單位腳下接地陰影（UnitShadowPainter；貼圖 VFXFactory SHADOW_BLOB，multiply）。WIDTH＝陰影寬（UNIT_SCALE 前），BASE_HALF＝底座貼圖半邊長 */
-export const UNIT_SHADOW = {
-    WIDTH: 110,
-    BASE_HALF: 64,
-    CORE_COLOR: 'rgba(0,0,0,1)',
-    MID_STOP: 0.6,
-    MID_COLOR: 'rgba(0,0,0,0.3)',
-} as const;
+/** 棋座貼圖的半邊長（px，UNIT_SCALE 前）：烘焙的畫布邊長是它的兩倍，貼的時候對齊中心 */
+export const PEDESTAL_HALF_PX = 64;
 
+/** 單位本體的尺寸與計時（名字沿用精靈時代；3D 模型、錨點與模擬端都讀它） */
 export const UNIT_SPRITE = {
-    /** Bound temporary image decode memory when the roster changes. */
-    maxConcurrentLoads: 2,
+    /** 站姿從腳底到頭頂的高度（世界像素；體型倍率見 BODY_TYPE_PROFILE） */
     targetHeightCanvasUnits: 59,
-    referenceHeightPx: 158.3,
-    footOffsetLocal: (UNIT_BODY_OFFSET + UNIT_HOVER_OFFSET) / UNIT_SCALE,
-    /** 精靈腳底離棋座地面的高度（目前精靈直接站在地面上；投影中心＝此值＋頭頂高度 × centerFraction） */
+    /** 腳底離棋座地面的高度（目前直接站在地面上；投影中心＝此值＋頭頂高度 × centerFraction） */
     footHover: 0,
     /** 投影中心在腳底到頭頂之間的位置（0.5＝正中央） */
     centerFraction: 0.5,
-    /** 出生動畫長度（秒）；Agent.spawnTimer 從這裡倒數（UnitBodyPainter／UnitCorePainter 讀它） */
+    /** 出生動畫長度（秒）；Agent.spawnTimer 從這裡倒數（unitSpawnMotion 與 UnitCorePainter 讀它） */
     spawnDuration: 0.5,
     facingHysteresisMs: 120,
     hitFlashDuration: 0.15,
+    /** 倒下動畫的長度（秒） */
+    deathFallDuration: 0.75,
     deathFadeDuration: 1.2,
     deathSinkDistance: 12,
-    /** 精靈尚未載入時的退路圓盤半徑（UNIT_SCALE 前）與剪影色（UnitBodyPainter／UnitDeathPainter） */
-    fallbackRadius: 20,
-    fallbackSilhouetteColor: '#ffffff',
-    /**
-     * 預烘焙的圖集層級（SpriteAtlasStore）。選層級的縮放（screenScale＝targetHeightCanvasUnits ÷ referenceHeightPx ≈ 0.37）
-     * 不含鏡頭與 DPR，所以永遠選到 0.5；1.0 與 0.25 從未被畫到，2026-10-26 拿掉以省記憶體（展示模式實測單位在螢幕上
-     * 44～75 裝置像素高，0.5 層級約 79 px 已足夠）
-     */
-    mipLevels: [0.5] as const,
-    silhouetteAlpha: 0.25,
-    /** 剪影的底色（預烘焙的白閃剪影圖集與新渲染器的被擋住剪影共用） */
-    silhouetteFill: '#ffffff',
-    shadowScale: 1.0,
-    idleFps: 6,
-    walkFps: 10,
-    attackFps: 12,
-    castFps: 10,
-    hitFps: 12,
-    deathFps: 8,
-    manifestPath: 'assets/units/manifest.json',
 } as const;
 
 /**
- * 單位本體的純繪製動態（UnitBodyPainter）：只在單位局部座標內套用，不寫 Agent、不進 UnitFrame 與排序鍵，
+ * 單位本體的純繪製動態（公式在 data/units/appearance/bodyMotion.ts，UnitPose 套用）：只在單位局部座標內套用，不寫 Agent、不進 UnitFrame 與排序鍵，
  * 發射點／受擊點（投影中心）不跟著浮動（RenderSpec §4）。
  */
 export const UNIT_BODY_MOTION = {

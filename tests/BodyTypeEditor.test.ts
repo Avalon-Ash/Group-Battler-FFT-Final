@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { GameEngine } from '../engine/game';
 import { Team, Role, BodyTypeId } from '../types';
-import { resetAgent } from '../engine/core/AgentLifecycle';
-import { pickBodyType, resolveBodyType, BODY_TYPE_PROFILE } from '../data/units/appearance/bodyTypes';
+import { Agent } from '../engine/core/Agent';
+import { resetAgent, saveAgentState } from '../engine/core/AgentLifecycle';
+import { pickBodyType, resolveBodyType, BODY_TYPE_PROFILE, BODY_TYPE_SPAWN } from '../data/units/appearance/bodyTypes';
 
 describe('Task A2e: BodyType Generation & Editor Integration', () => {
     describe('pickBodyType pure function determinism and distribution', () => {
@@ -64,6 +65,38 @@ describe('Task A2e: BodyType Generation & Editor Integration', () => {
             // Production enables FEMALE; an explicitly disabled profile still falls back.
             expect(resolveBodyType({ bodyType: 'FEMALE' })).toBe('FEMALE');
             expect(resolveBodyType({ bodyType: 'FEMALE' }, { ...BODY_TYPE_PROFILE, FEMALE: { ...BODY_TYPE_PROFILE.FEMALE, enabled: false } })).toBe('MALE');
+        });
+    });
+
+    describe('BODY_TYPE_PROFILE and the fallback chain', () => {
+        it('enables both bodies with MALE fallback and an even spawn split', () => {
+            expect(BODY_TYPE_PROFILE.MALE.enabled).toBe(true);
+            expect(BODY_TYPE_PROFILE.MALE.fallback).toBeNull();
+            expect(BODY_TYPE_PROFILE.FEMALE.enabled).toBe(true);
+            expect(BODY_TYPE_PROFILE.FEMALE.fallback).toBe('MALE');
+            expect(BODY_TYPE_SPAWN.weights).toEqual({ MALE: 50, FEMALE: 50 });
+        });
+
+        it('resolveBodyType breaks cyclical fallbacks safely', () => {
+            const cyclicProfile = {
+                MALE: { enabled: false, fallback: 'FEMALE' as const },
+                FEMALE: { enabled: false, fallback: 'MALE' as const }
+            };
+            expect(resolveBodyType({ bodyType: 'MALE' }, cyclicProfile)).toBe('MALE');
+        });
+
+        it('saveAgentState and resetAgent preserve bodyType', () => {
+            const config = { w: 10, h: 10, offsetX: 0, offsetY: 0, layout: 'FLAT' as const };
+            const agent = new Agent('agent_001', Team.BLUE, 0, 0, config);
+            expect(agent.bodyType).toBeUndefined();
+
+            agent.bodyType = 'MALE';
+            saveAgentState(agent);
+            expect(agent.initialState.bodyType).toBe('MALE');
+
+            agent.bodyType = 'FEMALE';
+            resetAgent(agent, config);
+            expect(agent.bodyType).toBe('MALE');
         });
     });
 

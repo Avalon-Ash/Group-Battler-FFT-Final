@@ -1,5 +1,5 @@
 /**
- * 新渲染器被擋住的單位的剪影（UnitXray）與障礙物局部淡出（RevealZones）的檢查：固定的擺法，不靠戰鬥。
+ * 被擋住的單位的剪影（UnitXray）與障礙物局部淡出（RevealZones）的檢查：固定的擺法，不靠戰鬥。
  *
  * 擺法（FOREST、平地、12x8，鏡頭對到六隻單位，由左到右）：
  *   TILE_BLUE、TILE_RED   一隻單位，正前方（螢幕下方）的鄰格抬高成柱子（TILE_RISE_PX，比單位高）→ 被地塊柱擋住。
@@ -12,7 +12,7 @@
  *   UNITS 橋整層關（探針 setBridgeVisible(false)）：只有地塊與單位，當作「單位本來長怎樣」。
  * 檢查（不過就退出碼 1；--before 只跑剪影的舊檢查，用來在改動前拍「現況」圖）：
  *   剪影（ON 對 OFF）：
- *     TILE_*、TREE_*：單位範圍框內差異像素 > MIN_DIFF_PX，差異像素的平均顏色往剪影色（UNIT_SPRITE.silhouetteFill，白）移動
+ *     TILE_*、TREE_*：單位範圍框內差異像素 > MIN_DIFF_PX，差異像素的平均顏色往白色移動（剪影＝陣營色往白色混）
  *       （開的那張離白色比關的那張近，三個通道的平均都不降）。
  *     OPEN、BEHIND：單位範圍框內差異像素 = 0。
  *   陣營色（同一組差異像素）：用 R3D_UNIT.XRAY_ALPHA 把剪影色還原（on = off × (1 − a) + c × a），
@@ -148,7 +148,7 @@ const setup = await page.evaluate(async ({ MAP, SEED, BIOME, UNIT_ROLE, UNITS_RE
         e.bus.emit('UI_COMMAND', { type: 'PLACE_AGENT', team: c.team, q: t.q, r: t.r, role: UNIT_ROLE, bodyType: 'MALE' });
     }
     // 這個場景要的是站定的單位：PLACE_AGENT 會設 spawnTimer（出生下落與淡入，CooldownSystem 在模擬跑時才遞減），
-    // 這裡模擬不跑，單位會一直停在出生的第一幀（從上方、近乎透明）。2026-12-02 新渲染器接上出生動態（bodyMotion）後才看得到差別。
+    // 這裡模擬不跑，單位會一直停在出生的第一幀（從上方、近乎透明）。2026-12-02 單位接上出生動態（bodyMotion）後才看得到差別。
     for (const a of e.agents) a.spawnTimer = 0;
     const t0 = performance.now();
     for (;;) {
@@ -239,16 +239,8 @@ const [rOn, rOff] = await Promise.all([raw(on.gl), raw(off.gl)]);
 const [rNoFade, rUnits] = noFade && unitsOnly ? await Promise.all([raw(noFade.gl), raw(unitsOnly.gl)]) : [null, null];
 const W = rOn.info.width;
 const H = rOn.info.height;
-const params = await page.evaluate(async () => {
-    const { UNIT_SPRITE } = await import('/constants/units.ts');
-    const render3d = await import('/constants/render3d.ts');
-    const hex = UNIT_SPRITE.silhouetteFill.replace('#', '');
-    return {
-        silhouetteFill: [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)),
-        xrayAlpha: render3d.R3D_UNIT.XRAY_ALPHA ?? UNIT_SPRITE.silhouetteAlpha,
-    };
-});
-const silhouetteFill = params.silhouetteFill;
+const params = await page.evaluate(async () => ({ xrayAlpha: (await import('/constants/render3d.ts')).R3D_UNIT.XRAY_ALPHA }));
+const silhouetteFill = [255, 255, 255];
 
 /** 單位範圍框（螢幕像素，含端點，夾在畫面內） */
 function boxOf(c, half, up, down) {

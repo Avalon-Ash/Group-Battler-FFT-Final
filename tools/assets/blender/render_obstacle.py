@@ -2,7 +2,7 @@
 
 Usage: blender -b -P render_obstacle.py -- <assets3d_dir> <out_dir> [TYPE ...]
   TYPE = TREE | WALL | SANDSTONE | ICE_CRYSTAL | OBSIDIAN_PILLAR (default: all)
-Camera: same as render_unit.py (orthographic, elevation 30deg = engine ISO_SCALE_Y 0.5, sun from upper left).
+Camera: bake_common.py (orthographic, elevation 30deg = engine ISO_SCALE_Y 0.5, sun from upper left).
 World scale: 1 Blender unit = HEX_SIZE (hex circumradius). PX_PER_HEX pixels per unit, so the hex footprint
 is PX_PER_HEX px wide-radius on screen; the ground origin (cell centre) lands at pixel ANCHOR.
 Heights are given in engine canvas units of vertical screen height (BLOCK_HEIGHT = 24); the model is scaled so
@@ -53,7 +53,7 @@ TYPES = {
     'OBSIDIAN_PILLAR': {'fit': 0.78, 'variants': [
         {'prisms': 'obsidian', 'seed': s, 'height': h} for s, h in ((11, 108), (12, 96), (13, 116), (14, 100))
     ]},
-    # 不阻擋的地表裝飾（VISUAL_ROADMAP T2）：小尺寸、細描邊；TerrainLoopAtlas／bakeBlock 依格子雜湊擺放
+    # 不阻擋的地表裝飾（VISUAL_ROADMAP T2）：小尺寸、細描邊；GroundDecor 依格子雜湊擺放
     'DECOR_GRASS': {'fit': 0.30, 'outline': 1.0, 'tint': (0.54, 0.78, 0.48), 'variants': [
         {'file': f'{FOREST}/Grass_1_A_Color1.gltf', 'height': 16},
         {'file': f'{FOREST}/Grass_1_C_Color1.gltf', 'height': 16},

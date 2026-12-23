@@ -8,7 +8,7 @@ import { hitOffsets } from '../engine/math/HitCadence';
 import { random, resetRandomSource } from '../engine/math/rng';
 import { SkillExecutor } from '../engine/systems/combat/SkillExecutor';
 import { ultFeelStore } from '../engine/presentation/vfx/UltFeelStore';
-import { outlineKindOf } from '../engine/renderers/units/UnitOutlinePass';
+import { outlineKindOf } from '../engine/renderers/units/outlineKind';
 import { Team, type GameEvent, type Skill } from '../types';
 
 const impact = ultFeelStore.contact;

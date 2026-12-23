@@ -2,11 +2,10 @@ import { ULT_IMPACT_COLORS } from "../../../data/vfx/parts/vfxPalette";
 // ╔══════════════════════════════════════════════════════════╗
 // ║  UltWorldRenderer — 奧義世界層共用演出繪製器 (UF A3)       ║
 // ║  職責：命中點局部光爆                                     ║
-// ║  [ARCH] 規則見 engine/renderers/RenderSpec.ts §11：       ║
-// ║  表現層狀態，畫在後製之後、tactical overlay 與 HUD 之前     ║
-// ║  （世界座標）。每幀零配置、sprite 一次性預烘焙。           ║
-// ║  新渲染器不走 draw：BridgeCapture 逐顆叫 drawImpact，記成  ║
-// ║  有深度的加法直立面（RenderSpec §15）。                    ║
+// ║  上游：BridgeCapture 逐顆叫 drawImpact，記成有深度的加法   ║
+// ║  直立面（RenderSpec §15）。                                ║
+// ║  [ARCH] 規則見 engine/renderers/RenderSpec.ts §11：表現層  ║
+// ║  狀態，世界座標。每幀零配置、sprite 一次性預烘焙。         ║
 // ║  詠唱暗場＋聚光已移除（詠唱太短，只見亮暗交替；c7df349）。║
 // ╚══════════════════════════════════════════════════════════╝
 
@@ -50,20 +49,6 @@ export class UltWorldRenderer {
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, size, size);
         return canvas;
-    }
-
-    /**
-     * 繪製 A3 命中光爆
-     * 呼叫時機：在 post-processing 之後、tactical overlay 與 HUD 之前
-     * 上下文：已套用 camera.applyTransform(ctx, lW, lH)
-     */
-    public draw(ctx: CanvasRenderingContext2D, battleTime: number): void {
-        const impacts = this.activeImpacts(battleTime);
-        if (impacts.length === 0) return;
-
-        ctx.save();
-        for (let i = 0; i < impacts.length; i++) this.drawImpact(ctx, impacts[i], battleTime);
-        ctx.restore();
     }
 
     /** 這一刻進行中的命中光爆（下一次呼叫前有效） */

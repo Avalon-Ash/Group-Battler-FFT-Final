@@ -4,10 +4,10 @@
  * 說明：
  *  - 提供全局統一日 DPR 計算閘門，依據 RENDER_QUALITY.MAX_DPR 進行上限保護。
  *  - 階層表 (Quality Tier):
- *      0: 完整效果 (ToneGrade ON, DPR Scale 1.0)
- *      1: 關閉色調分級 (ToneGrade OFF, DPR Scale 1.0)
- *      2: 色調分級關 + DPR 倍率 0.75 (ToneGrade OFF, DPR Scale 0.75)
- *      3: 色調分級關 + DPR 倍率 0.5 (ToneGrade OFF, DPR Scale 0.5)
+ *      0: 完整效果 (DPR Scale 1.0)
+ *      1: 特效、狀態、展示矩陣雨減量 (DPR Scale 1.0)
+ *      2: 再減量 + DPR 倍率 0.75
+ *      3: 再減量 + DPR 倍率 0.5
  *  - 支援 ?quality=<0-3> 查詢參數釘死品質階層。
  *  - 包含視窗平均降階/升階/冷卻/忽略長幀的自適應品質調度器 (createQualityGovernor)。
  *  - 降階門檻至少是「推估的螢幕刷新週期 × DOWN_REFRESH_RATIO」（vsync 鎖住的間隔不算掉幀）；
@@ -82,14 +82,6 @@ export function isMemoryConstrainedDevice(): boolean {
 }
 
 /**
- * 設定目前品質階層（若未釘死）
- */
-export function setQualityTier(tier: QualityTier): void {
-    if (activePinnedTier !== null) return;
-    activeQualityTier = Math.max(0, Math.min(3, tier)) as QualityTier;
-}
-
-/**
  * 強制設定模組內部階層（供測試與調度器同步使用）
  */
 export function forceSetQualityTier(tier: QualityTier): void {
@@ -104,13 +96,6 @@ export function setPinnedTier(pinned: QualityTier | null): void {
     if (pinned !== null) {
         activeQualityTier = pinned;
     }
-}
-
-/**
- * 是否啟用色調分級 (ToneGrade) — 僅在 Tier 0 啟用
- */
-export function isToneGradeEnabled(): boolean {
-    return activeQualityTier === 0;
 }
 
 /**

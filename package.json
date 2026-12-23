@@ -34,7 +34,6 @@
     "r3d:hazard-order": "node tools/ui-e2e/r3d-hazard-order.mjs",
     "r3d:drape-clip": "node tools/ui-e2e/r3d-drape-clip.mjs",
     "r3d:hazard-measure": "node tools/ui-e2e/r3d-hazard-measure.mjs",
-    "r3d:fxtone-check": "node tools/ui-e2e/r3d-fxtone-check.mjs",
     "r3d:unit-washout": "node tools/ui-e2e/r3d-unit-washout.mjs",
     "r3d:nan-check": "node tools/ui-e2e/r3d-nan-check.mjs",
     "r3d:floor-readability": "node tools/ui-e2e/r3d-floor-readability.mjs",

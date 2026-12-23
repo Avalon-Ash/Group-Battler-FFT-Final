@@ -8,7 +8,7 @@
 // ║  [ARCH] 純計數器：不讀時鐘（時間由呼叫端量）、不碰 DOM。   ║
 // ╚══════════════════════════════════════════════════════════╝
 
-export interface LoopTimingMeans {
+interface LoopTimingMeans {
     frames: number;
     /** 每幀模擬步進的平均毫秒（沒有 tick 的幀算 0） */
     simMs: number;

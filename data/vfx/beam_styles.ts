@@ -10,7 +10,7 @@ import type { VFXRampId } from './parts/vfxPalette';
 import type { BeamEdge } from '../../engine/renderers/vfxparts/PartSpec';
 
 /** 光砲每一招的特徵；外形與節奏的共同參數在 VFX_PARTS.LANCE */
-export interface LanceStyle {
+interface LanceStyle {
     /** 打到目標之後撐多久（秒，含收尾） */
     hold: number;
     /** 纏繞的螺旋 */

@@ -3,8 +3,8 @@
 // ║ Origins: rng.ts / TerrainLoopAtlas seeded / PartSpec createPartRng ║
 // ║ and Synth AudioPRNG: mulberry32; only rng.ts owns combat state.    ║
 // ║ NoiseLib hash2: FLOAT multiplication + xor, deliberately no imul. ║
-// ║ TerrainRenderer edgeHash: three-input imul; ObstacleSpriteStore:  ║
-// ║ two-input imul; background starHash: murmur2; bodyTypes: FNV-1a.  ║
+// ║ EventLights cell slot: three-input imul; ObstacleSpriteStore:     ║
+// ║ two-input imul; bodyTypes: FNV-1a.                                ║
 // ║ useMatrixRain: linear remainder. These callers affect appearance ║
 // ║ or audio only; this module owns no shared simulation state.       ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -27,7 +27,6 @@ const HASH_PARAM = {
     VALUE_14: 3266489909,
     VALUE_15: 739982445,
     VALUE_16: 12,
-    VALUE_17: 1540483477,
     VALUE_18: 668265261,
     VALUE_19: 2166136261,
     VALUE_20: 16777619,
@@ -71,14 +70,6 @@ export function floatXorHash2(ix: number, iy: number, seed: number): number {
 export function imulMix3(variant: number, edge: number, k: number): number {
     let h = Math.imul(variant + 1, HASH_PARAM.VALUE_12) ^ Math.imul(edge + HASH_PARAM.VALUE_2, HASH_PARAM.VALUE_13) ^ Math.imul(k + HASH_PARAM.VALUE_10, HASH_PARAM.VALUE_14);
     h ^= h >>> HASH_PARAM.VALUE_1; h = Math.imul(h, HASH_PARAM.VALUE_15); h ^= h >>> HASH_PARAM.VALUE_16;
-    return (h >>> 0) / HASH_PARAM.VALUE_5;
-}
-
-export function murmur2Mix(i: number, salt: number): number {
-    let h = Math.imul(i ^ salt, HASH_PARAM.VALUE_17);
-    h ^= h >>> HASH_PARAM.VALUE_1;
-    h = Math.imul(h, HASH_PARAM.VALUE_17);
-    h ^= h >>> HASH_PARAM.VALUE_1;
     return (h >>> 0) / HASH_PARAM.VALUE_5;
 }
 

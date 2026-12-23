@@ -5,7 +5,7 @@ export const IMPERIAL_VFX: Record<string, VFXAsset> = {
     
     // --- 🔵 BASIC & ACTIVE (Standard) ---
 
-    // --- 🔵 ULTIMATE UNIQUE EFFECTS (2.5D Volumetric Optimized) ---
+    // --- 🔵 ULTIMATE UNIQUE EFFECTS ---
 
     // TANK
 

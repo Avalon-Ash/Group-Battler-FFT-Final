@@ -12,7 +12,7 @@ import { UnitRenderSystem } from '../engine/presentation/unit/UnitSystem';
 import { UnitFrameStore } from '../engine/renderers/frame/UnitFrame';
 import { Agent } from '../engine/core/Agent';
 import { HexUtils, type MapConfig } from '../engine/utils';
-import { FLOAT_BOB, GROUND_DRAPE, ISO_SCALE_Y, UNIT_FRAME, VFX_GROUND_TYPES, VFX_RENDER } from '../constants';
+import { FLOAT_BOB, GROUND_DRAPE, ISO_SCALE_Y, UNIT_FRAME, VFX_RENDER } from '../constants';
 import { hudBarHeight } from '../data/units/appearance/projection';
 import { Team } from '../types';
 
@@ -144,19 +144,10 @@ describe('RenderSpec matches the implementation', () => {
         }
     });
 
-    it('ground drape: spec names the constants, every drape type is a ground type, no decal lift remains', () => {
-        for (const k of ['GROUND_DRAPE.MODE', 'GROUND_DRAPE.MIN_HALF_H', 'UNIT_FRAME.HEX_HYSTERESIS_PX']) expect(spec, k).toContain(k);
+    it('ground drape: spec names the constants, no decal lift remains', () => {
+        for (const k of ['GROUND_DRAPE.MIN_HALF_H', 'UNIT_FRAME.HEX_HYSTERESIS_PX']) expect(spec, k).toContain(k);
         expect(GROUND_DRAPE.MIN_HALF_H).toBeTypeOf('number');
         expect(UNIT_FRAME.HEX_HYSTERESIS_PX).toBeTypeOf('number');
-        for (const [type, mode] of Object.entries(GROUND_DRAPE.MODE)) {
-            expect(VFX_GROUND_TYPES.has(type), type).toBe(true);
-            expect(['DIRECT', 'OFFSCREEN']).toContain(mode);
-            expect(spec, type).toContain(type);
-        }
-        // 直立或有高度的地面錨定特效不得鋪設（會被裁切到頂面而斷頭）
-        for (const upright of ['PILLAR', 'HEX_BEAM', 'DOMAIN', 'GIANT_HEX', 'BLACK_HOLE']) {
-            expect(GROUND_DRAPE.MODE[upright], upright).toBeUndefined();
-        }
         expect(renderList).not.toMatch(/DECAL_LIFT|decalView|MIN_HALF_H/);
     });
 
@@ -223,7 +214,7 @@ describe('unit render op follows the protocol', () => {
 
     function submit(agent: Agent, h = heightAt, type = RenderOpType.UNIT) {
         const list = new RenderList();
-        new UnitRenderSystem().submitRenderables(list, buildFrames([agent], h), 0, null);
+        new UnitRenderSystem().submitRenderables(list, buildFrames([agent], h), 0);
         return list.ops.slice(0, list.count).find(o => o.type === type)!;
     }
 
@@ -264,7 +255,7 @@ describe('UnitFrame is the single source of unit render coordinates', () => {
         a.physics.y = 9;
         const store = build([a]);
         const list = new RenderList();
-        new UnitRenderSystem().submitRenderables(list, store, 0, null);
+        new UnitRenderSystem().submitRenderables(list, store, 0);
         const op = list.ops.slice(0, list.count).find(o => o.type === RenderOpType.UNIT)!;
         const f = store.get(a)!;
         expect(op.tx).toBe(f.footX);
@@ -304,7 +295,7 @@ describe('UnitFrame is the single source of unit render coordinates', () => {
         expect(f.isCorpse).toBe(true);
         expect(f.groundH).toBe(0);
         const list = new RenderList();
-        new UnitRenderSystem().submitRenderables(list, store, 0, null);
+        new UnitRenderSystem().submitRenderables(list, store, 0);
         const op = list.ops.slice(0, list.count).find(o => o.type === RenderOpType.CORPSE)!;
         expect(op.ty).toBe(f.drawY);
         expect(op.y).toBe(f.sortY);

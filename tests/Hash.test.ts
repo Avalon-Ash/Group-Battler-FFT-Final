@@ -55,9 +55,8 @@ function results(): Record<string, unknown> {
     const terrain = load('engine/renderers/grid/TerrainLoopAtlas.ts', 'seeded', 'mulberry32');
     const part = load('engine/renderers/vfxparts/PartSpec.ts', 'createPartRng');
     const noise = load('engine/graphics/materials/NoiseLib.ts', 'hash2', 'floatXorHash2');
-    const edge = load('engine/renderers/grid/TerrainRenderer.ts', 'edgeHash', 'imulMix3');
+    const edge = shared().imulMix3;
     const obstacle = load('engine/renderers/grid/ObstacleSpriteStore.ts', 'obstacleVariant');
-    const star = load('engine/renderers/background.ts', 'starHash', 'murmur2Mix');
     const matrix = load('components/ui/showcase/useMatrixRain.ts', 'getStableChar', 'stableMatrixChar');
     const simText = fs.readFileSync('engine/math/rng.ts', 'utf8');
     const sim = (seed: number) => {
@@ -75,7 +74,6 @@ function results(): Record<string, unknown> {
         noise: triples.map(a => noise(...a)),
         edge: triples.map(a => edge(...a)),
         obstacle: triples.map(([q, r], i) => obstacle(q, r, i - 1)),
-        star: triples.map(([i, salt]) => star(i, salt)),
         fnv: strings.map(originalFNV),
         matrix: triples.map(([lane, cell, seed], i) => matrix(lane, cell, seed, i === 0 ? '' : 'ABC012中文', i - 3, seeds[i])),
     };
@@ -2875,28 +2873,6 @@ const golden = {
     12,
     12,
     8
-  ],
-  "star": [
-    0.41244239592924714,
-    0,
-    0.10816645971499383,
-    0.9496587670873851,
-    0.019000203581526875,
-    0.12035087123513222,
-    0.011693931417539716,
-    0.15503695979714394,
-    0.7425949438475072,
-    0.7114321491681039,
-    0.14148983033373952,
-    0.10816645971499383,
-    0.9978221235796809,
-    0.6470676639582962,
-    0.26912446436472237,
-    0.4034905906300992,
-    0.0011314773000776768,
-    0.34733779286034405,
-    0.15453961351886392,
-    0.9102406417950988
   ],
   "fnv": [
     2166136261,

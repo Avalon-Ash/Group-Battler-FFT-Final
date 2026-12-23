@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  constants/render3d — 新渲染器（engine/render3d/）的參數   ║
+// ║  constants/render3d — 渲染器（engine/render3d/）的參數     ║
 // ║  職責：場景比例、相機、陰影、後製、地塊、群系表（每個地形  ║
 // ║        的光、霧、曝光、地塊配色）的數值都在這裡命名        ║
 // ║        （ADR 0037、開案書 render-arch §4.4）。             ║
@@ -22,7 +22,7 @@ import { HEX_SIZE, ISO_SCALE_Y } from './geometry';
 
 /** 座標（engine/render3d/WorldSpace 是唯一的讀者） */
 export const R3D_SPACE = {
-    /** 1 個場景單位＝幾個世界像素。取六角外接圓半徑：一格的半徑是 1，試作頁調好的光與陰影偏移可以直接沿用 */
+    /** 1 個場景單位＝幾個世界像素。取六角外接圓半徑：一格的半徑是 1，光與陰影偏移都照這個比例調的 */
     PX_PER_UNIT: HEX_SIZE,
     /** 正交相機的仰角（弧度）：sin(仰角)＝ISO_SCALE_Y，地面前後方向在螢幕上才會壓成現有的比例 */
     ELEVATION_RAD: Math.asin(ISO_SCALE_Y),
@@ -88,7 +88,7 @@ export const R3D_EVENT_LIGHT = {
     FADE_PER_S: 6,
     INTENSITY_PER_STRENGTH: 5,
     INTENSITY_MAX: 60,
-    /** 光色往 2D 單位腳前暖光（LIGHTING.UNIT_LIGHT.FALLBACK）混的比例：冷色特效不把暖地形照成綠色 */
+    /** 光色往單位腳前暖光（LIGHTING.UNIT_LIGHT.FALLBACK）混的比例：冷色特效不把暖地形照成綠色 */
     WARM_MIX: 0.5,
     STRENGTH_FLOOR: 2,
     DARK_EPSILON: 0.005,
@@ -108,35 +108,6 @@ export const R3D_POST = {
      * 使用者 2026-12-02 實機看過邊緣鋸齒說可以接受（診斷紀錄 knobs-iphone，在主資料夾的 render-arch/diag）。要調回來只動這裡。
      */
     MSAA_SAMPLES_CONSTRAINED: 0,
-} as const;
-
-// 特效亮部保色相（開案書 docs/plans/render-arch/fx-tone.md）：開關、網址鍵（?fxtone=0 關）與預設值在畫面選項正本表
-// constants/displayOptions.ts 的 fxTone（ADR 0049）。預設開（使用者 2026-12-09）；當初預設關的理由是 P1 沒過停下條件
-// （彩度只往 2D 靠 0.013、最重回放每幀多畫平均 136 次）。
-// 執行時開關在 window.__R3D__.setFxTone（r3d:fxtone-check 在同一幀切換用）。
-
-/**
- * 3D 的預警格（下一次縮圈那一圈；欄位同 constants/terrain.ts 的 GRID_OVERLAY.WARNING，那份是 2D 的）。
- * 畫家橋記錄期間由 BridgeCapture 換上（GridOverlays.setWarningLook）。last-mile 包 1（A1）：2D 版整格實心亮紅，
- * 在 3D 是全圖彩度最高、面積最大的東西，蓋過單位；3D 改成暗紅薄底＋亮的內緣光，格子仍一眼看得出，彩度讓給單位。
- * 包 8 盲評（12-09）：兩位評審都說外圈紅格比 2D 難讀，薄底加厚、脈動下限拉高（仍比 2D 暗）。
- * 地板第二版盲評（12-10）：斷面改成暖土崖後，紅格和崖的色相、明度都靠近，外緣糊掉（可讀性否決）。
- * 加一圈深色外框（OUTLINE，畫在底色外緣 GRID_OVERLAY.TILE.FILL_RADIUS；寬 OUTLINE_W px）把紅格從崖上切出來；2D 的外框透明度 0，不畫。
- * 第三版量到紅格對受光崖面的亮度差只有 9（npm run r3d:floor-readability；使用者 12-10 定下限 15）：底色從 #ff2a1f 提亮到 #ff6a58，
- * 連跑兩次量到 22.0、23.0（#ff5a48 是 16.6～19.8，餘裕不夠）。底色透明度被 2D 共用上限 GRID_OVERLAY.PRIORITY.WARNING_FILL_MAX 封住，所以動顏色的明度，不動透明度。
- */
-export const R3D_WARNING_LOOK = {
-    FREQ: 5,
-    ALPHA_MIN: 0.7,
-    ALPHA_PULSE: 0.3,
-    FILL: '#ff6a58',
-    EDGE: '#ffb0a6',
-    FILL_ALPHA: 0.8,
-    EDGE_ALPHA: 1,
-    CORE_ALPHA: 0.6,
-    OUTLINE: '#1a0806',
-    OUTLINE_ALPHA: 1,
-    OUTLINE_W: 4,
 } as const;
 
 /** Rec.709 的亮度權重（線性色）：降彩度時往同亮度的灰拉（障礙物模型、地表小物件共用） */
@@ -217,7 +188,7 @@ export const R3D_PAINT = {
     SHADE_AREA: 0.338,
     LIGHT_AREA: 0.269,
     BEAD_LOSS: 0.0167,
-    /** 葉形筆觸（2.5D 像素座標，和 GRASS_DETAIL.tufts 同一套）：一叢三片葉，長、寬、左右張角（弧度） */
+    /** 葉形筆觸（畫布像素座標，和 GRASS_DETAIL.tufts 同一套）：一叢三片葉，長、寬、左右張角（弧度） */
     LEAF_LENGTH: 13,
     LEAF_WIDTH: 3,
     LEAF_SPREAD: 0.55,
@@ -253,7 +224,7 @@ export interface R3dFloorMaterial {
     PAINT_LIGHT: number;
     PAINT_AMP: number;
     PAINT_SCALE: number;
-    /** 葉形筆觸的強度（0＝不畫）：只畫在沒有地被的格（乘 1 − 草量），位置讀 2.5D 的 GRASS_DETAIL.tufts */
+    /** 葉形筆觸的強度（0＝不畫）：只畫在沒有地被的格（乘 1 − 草量），位置讀 GRASS_DETAIL.tufts */
     LEAF_AMP: number;
     /** 側面頂緣草皮往下垂的苔（雜訊決定垂多長）：最大垂長（世界長度）與沿面頻率（每世界長度）；側面三區開著才看得到 */
     TEETH: readonly [number, number];
@@ -278,7 +249,7 @@ export interface R3dFloorMaterial {
  * 跨格的低頻斑當池，池內換成熔體色並自發光，池邊一圈暗殼；池內兩層錯向漂移的 Voronoi 邊取 min 做亮網（假焦散），
  * 菲涅爾只加在池內的高光。時間是戰鬥秒數（暫停不動）。
  */
-export interface R3dMelt {
+interface R3dMelt {
     /** 覆蓋比例（0～1）與斑塊頻率（每場景單位） */
     COVER: number;
     FREQ: number;
@@ -299,9 +270,9 @@ export interface R3dMelt {
 
 /**
  * 土崖斷面（地板材質第二版，docs/plans/floor-material.md §8）：取代砌磚紋。
- * 側面底色與保底光改用這裡的顏色（群系表的 tileSide 不動，2.5D 對齊色表因此和 3D 側面分岔，見開案書限制盤點）。
+ * 側面底色與保底光改用這裡的顏色，不用群系表的 tileSide。
  */
-export interface R3dSoilSide {
+interface R3dSoilSide {
     /** 土的三層顏色：上、中、下（沿用 R3D_TILE.STRATA_ENDS 的層界） */
     SOIL: readonly [number, number, number];
     /** 側面保底光的顏色（取代群系表 sideFloor；乘光的氣氛檔位） */
@@ -488,7 +459,7 @@ export const R3D_TILE = {
      */
     SIDE_TOP_SHADE: 0.95,
     SIDE_BOTTOM_SHADE: 0.7,
-    /** 柱子在高度 0 以下再往下延伸多深（場景單位；舊管線的島嶼底座約 55～120 世界像素） */
+    /** 柱子在高度 0 以下再往下延伸多深（場景單位） */
     BASE_DEPTH: 2.4,
     /** 每格亮度雜訊的種子（engine/math/hash 的 floatXorHash2） */
     TOP_JITTER_SEED: 4177,
@@ -712,6 +683,11 @@ export const R3D_GROUND_DECOR = {
     LIFT_PX: 0.35,
     /** 片段不透明度低於這個值就丟掉（只丟看不見的；柔邊靠混色） */
     ALPHA_CUT: 0.02,
+    /**
+     * 小物件的亮度倍率（sRGB 上乘），沒列的地形是 1。只加亮不壓暗：
+     * 地面與光本來就偏暗，再壓暗小物件會糊進地面（12-04 對照圖）。
+     */
+    GAIN: { VOID: 1.65 } as Readonly<Partial<Record<TerrainAmbienceBiome, number>>>,
     SURFACE: {
         SAND_CONTRAST: 1.5,
         ICE_SCRATCH_ALPHA: 0.18,
@@ -724,11 +700,11 @@ export const R3D_GROUND_DECOR = {
 } as const;
 
 /**
- * S1 群落與留白（scene-design §6）：3D 專用的小物件擺法，不動 2D 共用的 TERRAIN_AMBIENCE。
+ * S1 群落與留白（scene-design §6）：這裡有登記的地形，每格放幾個由下面的分數決定，不看 TERRAIN_AMBIENCE 的 countByVariant。
  * 每格一個「佈景分數」＝雜湊雜訊 ＋ 崖腳 ＋ 鄰接障礙物 ＋ 路邊，取整數就是這格放幾個小物件（上限 MAX_COUNT）；
  * 中心留白（MAP_GENERATION.CLEAR_CENTER_RADIUS）、路格、障礙物格一律 0。
  * 崖腳＝有鄰格比這格高 R3D_OBSTACLE.RIDGE_DROP_TIERS 層以上（和障礙物的崖頂同一把尺）。
- * 沒登記的地形照舊版每格一套（groundDecorPlacements）。
+ * 沒登記的地形每個變體一套（groundDecorPlacements）。
  */
 export interface R3dDecorScatter {
     /** 一格最多幾個；SLOT_SCALES 的長度要 ≥ 它 */
@@ -1298,7 +1274,7 @@ export const R3D_SETDRESS = {
 } as const;
 
 /**
- * 單位腳前的暖色光池（engine/render3d/lighting/UnitPools）：位置、光色、衰減照 2D 的 LIGHTING.UNIT_LIGHT，
+ * 單位腳前的暖色光池（engine/render3d/lighting/UnitPools）：位置、光色、衰減照 LIGHTING.UNIT_LIGHT，
  * 寫在地形著色器裡（不多一次繪製），只照地面。
  */
 export const R3D_UNIT_POOLS = {
@@ -1306,7 +1282,7 @@ export const R3D_UNIT_POOLS = {
     QUERY_KEY: 'pools',
     /** 一幀最多幾盞（地形著色器的 uniform 陣列長度；40 人回放＋屍體） */
     MAX: 48,
-    /** 3D 才有的倍率：3D 打光的強度單位和 2D 不同，對照板上調 */
+    /** 光池強度的倍率（對照板上調） */
     GAIN: 1,
     /**
      * 多盞相加的上限：單盞光源正下方的亮度（UnitPools 依 LIGHTING.UNIT_LIGHT 導出）的這個倍數。
@@ -1318,7 +1294,6 @@ export const R3D_UNIT_POOLS = {
 /**
  * 3D 整體光量（使用者 12-08：整體光源先壓低 10～20%）：乘在場景三盞主光（SceneLighting）、
  * 單位光池（UnitPools）與事件點光（EventLights）上。泛光與特效光池不乘（使用者：映照散光先不動）。
- * 2D 共用的 constants/lighting.ts 不動。
  */
 export const R3D_LIGHT_LEVEL = 0.85;
 
@@ -1391,8 +1366,8 @@ export const R3D_SCORCH = {
 } as const;
 
 /**
- * 特效光池（fft-anchor 包 4「技能光照到地面」）：畫家橋記錄到的零件光（EventLightCandidates）照 2D 的規則
- * （LIGHTING.PART_LIGHT 的範圍、名目離地高度、強度與衰減膝點）打在地形上，算在地形著色器裡（不多繪製）。
+ * 特效光池（fft-anchor 包 4「技能光照到地面」）：畫家橋記錄到的零件光（EventLightCandidates）照
+ * LIGHTING.PART_LIGHT 的範圍、名目離地高度、強度與衰減膝點打在地形上，算在地形著色器裡（不多繪製）。
  * 同一格（MERGE_PX）的零件光併成一盞，取最強的 MAX 盞；第 MAX＋1 盞的強度當軟門檻扣掉，進出名單時不跳。
  */
 export const R3D_FX_POOLS = {
@@ -1669,7 +1644,7 @@ function srgbPeak(hex: number): number {
  * 平常光（R3D_LIGHT_MOOD.NORMAL，低環境光只會往下乘）下，任一地形的日光加補光打在單位上的最亮通道照度
  * （兩盞同時正對的最壞情況；SceneLighting 的強度＝群系表強度 × R3D_LIGHT_LEVEL × 氣氛倍率）。
  */
-export const UNIT_NORMAL_DIRECT_MAX = Math.max(...Object.values(R3D_BIOMES).map((b) =>
+const UNIT_NORMAL_DIRECT_MAX = Math.max(...Object.values(R3D_BIOMES).map((b) =>
     b.sunIntensity * srgbPeak(b.sunColor) * R3D_LIGHT_MOOD.NORMAL.SUN
     + b.fillIntensity * srgbPeak(b.fillColor) * R3D_LIGHT_MOOD.NORMAL.FILL)) * R3D_LIGHT_LEVEL;
 
@@ -1681,20 +1656,20 @@ export const R3D_UNIT = {
     BATCH_CAPACITY_STEP: 16,
     /**
      * 模型空間裡腳底到頭頂的高度（不含帽子與髮束）：KayKit 角色的頭頂在 2.2（皮膚匯出檔 LH_HairCap 的上緣）。
-     * 模型縮放＝精靈的頭頂高度（projectionHeadHeight，世界像素，經 WorldSpace.heightLength）÷ 這個值，
+     * 模型縮放＝單位的頭頂高度（projectionHeadHeight，世界像素，經 WorldSpace.heightLength）÷ 這個值，
      * 所以血條錨點與點選身體框（都由同一個頭頂高度導出）對得上模型。
      */
     MODEL_HEAD_TOP: 2.2,
-    /** 面向：精靈的四個方向（selectSpriteDirection）各對到繞 Y 軸幾度。模型原本面向 +Z（朝鏡頭），45＝東南 */
+    /** 面向：四個方向（selectSpriteDirection）各對到繞 Y 軸幾度。模型原本面向 +Z（朝鏡頭），45＝東南 */
     YAW_DEG: { SE: 45, SW: -45, NE: 135, NW: -135 },
     /**
-     * 換面向時從舊面向轉到新面向花幾秒（戰鬥時間；由換向的時刻導出，不累加）。精靈是瞬間換圖，3D 模型瞬間轉 90～180 度很突兀。
-     * 0.12 秒和換向滯後（SPRITE_FRAME_PARAM，120 ms）同量級：轉完之前不會再換一次向。
+     * 換面向時從舊面向轉到新面向花幾秒（戰鬥時間；由換向的時刻導出，不累加）。模型瞬間轉 90～180 度很突兀。
+     * 0.12 秒和換向滯後（UNIT_SPRITE.facingHysteresisMs，120 ms）同量級：轉完之前不會再換一次向。
      */
     TURN_S: 0.12,
     /**
-     * 3D 模型的前傾倍率（乘在 UnitPose.leanRad 上）：2D 精靈的前傾是畫面平面上的旋轉（上限 UNIT_BODY_MOTION.maxTilt 0.5 弧度），
-     * 3D 模型繞腳底朝前轉同樣的角度看起來像撲倒（12-02 特寫看過）；0.6 倍約 17 度。
+     * 3D 模型的前傾倍率（乘在 UnitPose.leanRad 上）：前傾上限 UNIT_BODY_MOTION.maxTilt（0.5 弧度）是照畫面平面上的旋轉調的，
+     * 模型繞腳底朝前轉同樣的角度看起來像撲倒（12-02 特寫看過）；0.6 倍約 17 度。
      */
     LEAN_GAIN: 0.6,
     /** 循環動作（idle、walk、沒有計時器的 attack）的播放速率：每個戰鬥秒走幾秒 clip */
@@ -1749,8 +1724,7 @@ export const R3D_UNIT = {
     /** 邊緣光的顏色：偏冷的天光色，對應「暖主光＋冷環境光」的方向（開案書第 6 步 §2） */
     RIM_COLOR: 0xbcd4ff,
     /**
-     * 被擋住的剪影（舊管線的 SilhouetteMask，RenderSpec §13）：顏色與透明度沿用舊管線的 UNIT_SPRITE.silhouetteFill、
-     * UNIT_SPRITE.silhouetteAlpha，這裡只放新渲染器多出來的繪製參數。
+     * 被擋住的剪影（UnitXray，RenderSpec §15）的繪製參數；顏色與不透明度在下面的 XRAY_TINT_WHITE_MIX、XRAY_ALPHA。
      * 排在橋那一層之後（橋的 renderOrder 是 0、對位標記是 R3D_MARKER 的 1）：障礙物先寫深度與模板，剪影才看得到它。
      */
     XRAY_RENDER_ORDER,
@@ -1765,8 +1739,7 @@ export const R3D_UNIT = {
     XRAY_DEPTH_OFFSET_FACTOR: -1,
     XRAY_DEPTH_OFFSET_UNITS: -4,
     /**
-     * 剪影的陣營色（新渲染器；舊管線的白色剪影 UNIT_SPRITE.silhouetteFill、silhouetteAlpha 不動）：
-     * 顏色＝單位的陣營色（getAgentSkin(agent).pedestal.topBase，三個以上陣營時是換色後的，同一個入口）往白色混這個比例（0＝純陣營色、1＝純白），
+     * 剪影的陣營色：顏色＝單位的陣營色（getAgentSkin(agent).pedestal.topBase，三個以上陣營時是換色後的，同一個入口）往白色混這個比例（0＝純陣營色、1＝純白），
      * 不透明度＝XRAY_ALPHA。起始值要讓剪影在深色的樹冠與暗色的柱壁上都看得出來，同時分得出紅藍。
      * 12-08 從 0.65 降到 0.45：使用者回報被擋住的單位整個泛白（白色混合比例影響很小，不透明度才是主因）。
      */
@@ -1791,7 +1764,7 @@ export const R3D_UNIT = {
 } as const;
 
 /**
- * 單位衝刺拖曳光（engine/render3d/scene/units/UnitTrail；取代舊管線的身體殘影 UnitAfterimagePainter）。
+ * 單位衝刺拖曳光（engine/render3d/scene/units/UnitTrail）。
  * 路徑來源是 UnitFrame.ghosts（依賴 constants/units.ts 的 AFTERIMAGE.MAX_GHOSTS、ALPHA_NEAREST、LINGER_SEC），
  * 陣營色只讀 constants/palette.ts 的 TEAM_COLORS。
  */
@@ -1835,7 +1808,7 @@ export const R3D_TRAIL = {
 /**
  * 模板緩衝的值（只定義在這裡）：單位本體畫到的像素寫 UNIT；障礙物（寫深度的那一段）畫到的像素寫回 NONE
  * （單位被它蓋住了）；剪影只畫在 NONE 的像素，畫了就加一，同一個像素只畫一層（不重疊加深）。
- * 單位互相擋住的像素是 UNIT，所以單位擋單位不出剪影（和舊管線只對地塊與障礙物出剪影一致）。
+ * 單位互相擋住的像素是 UNIT，所以單位擋單位不出剪影。
  */
 export const R3D_STENCIL = {
     NONE: 0,
@@ -1858,14 +1831,14 @@ export const R3D_MARKER = {
 export const R3D_BRIDGE = {
     /**
      * 網址參數：危害區直出（HAZARD op 不經記錄畫布，直接用共用的版面算法寫紀錄；seams.md 包 1）。
-     * 沒設或 1＝直出；0＝照舊走記錄畫布（對照組）；check＝兩條路都跑、逐筆比對（紀錄照舊管線寫）。
+     * 沒設或 1＝直出；0＝走記錄畫布（對照組）；check＝兩條路都跑、逐筆比對（留下記錄畫布那一份）。
      */
     HAZARD_DIRECT_QUERY_KEY: 'hazdirect',
     /** 貼地的四邊形比所屬的地面高多少（世界像素）：和地塊頂面共面會互搶深度 */
     GROUND_LIFT_PX: 1,
     /**
      * 直立的四邊形沿地面往鏡頭推多少（未投影的世界像素）才不會被自己那隻單位的模型擋住：
-     * 單位身體的半寬約＝精靈的頭頂高度（59）× 點選框的半寬比（0.35）≈ 21，再留一成多。
+     * 單位身體的半寬約＝單位的頭頂高度（59）× 點選框的半寬比（0.35）≈ 21，再留一成多。
      * 掛在單位身上的前層與空中的特效往前推這麼多，後層往後推這麼多。
      */
     UNIT_DEPTH_PX: 24,
@@ -1926,7 +1899,7 @@ export const R3D_LOAD = {
     MAX_FETCH: 2,
     /**
      * 受限裝置（isMemoryConstrainedDevice）的帳本峰值上限（位元組）：沿用過關表「記憶體」列的換場峰值 192 MiB（MEASUREMENT.md §9 的 LIMITS），不新訂。
-     * 記的是新渲染器自己持有的 CPU 來源（零件畫布、解碼圖）與 GPU 副本（貼圖、renderbuffer）。
+     * 記的是渲染器自己持有的 CPU 來源（零件畫布、解碼圖）與 GPU 副本（貼圖、renderbuffer）。
      */
     PEAK_BYTES: 192 * 1024 * 1024,
     /**
@@ -1975,7 +1948,7 @@ export const R3D_STATS = {
 } as const;
 
 /**
- * 預設關的後製提案（last-mile §6，只出開關對照板）：P5 移軸景深（微縮模型感）、P7 全螢幕細網點。
+ * 後製的加料（last-mile 提案 P5、P7；畫面選項 tiltShift、halftone，預設開，ADR 0050）：移軸景深（微縮模型感）、全螢幕細網點。
  * 移軸用 postprocessing 內建的 TiltShiftEffect，網點是自寫的 HalftoneEffect，都併在泛光與色調映射同一個 EffectPass。
  */
 export const R3D_POST_PROPOSALS = {
@@ -2001,7 +1974,7 @@ export const R3D_POST_PROPOSALS = {
 } as const;
 
 /**
- * 提案 P6（預設關，畫面選項 ambientFall）：開啟時戰場上空飄落的小東西（AmbientFall）。一個 InstancedMesh、一次繪製。
+ * 戰場上空飄落的小東西（AmbientFall；last-mile 提案 P6，畫面選項 ambientFall，預設開）。一個 InstancedMesh、一次繪製。
  * 場景單位；speed 為負＝往上飄（熔岩的灰燼）。顏色是 sRGB 十六進位。
  */
 export const R3D_AMBIENT_FALL = {

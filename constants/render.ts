@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  constants/render.ts — 渲染效能、快取、品質與光暈常數 SSOT ║
-// ║  職責：定義渲染效能診斷、地塊快取、自適應品質與光暈快取     ║
+// ║  職責：定義渲染效能診斷、液面快取、自適應品質與光暈快取     ║
 // ╚══════════════════════════════════════════════════════════╝
 
 /**
@@ -8,39 +8,19 @@
  */
 export const RENDER_PERF = {
     QUERY_KEY: 'perf',
-    OPS_QUERY_KEY: 'perfops',
     EMA_ALPHA: 0.1,
     HISTORY_FRAMES: 60,
     HISTORY_WINDOW_MS: 2000,
     SPIKE_THRESHOLD_MS: 16.7,
     SPIKE_RING_SIZE: 64,
-    PHASES: ['background', 'world', 'post', 'overlay+hud'] as const,
+    /** 每幀依序計時的段（RenderStats）：world＝這一幀的資料到 GL 提交，overlay+hud＝主畫布的疊層。第一段開始＝一幀開始 */
+    PHASES: ['world', 'overlay+hud'] as const,
 } as const;
 
-/**
- * 地形 Sprite 快取與量化參數 SSOT。
- */
+/** 漂浮位移的量化與液面循環影格的快取 */
 export const RENDER_CACHE = {
-    SCALE_STEPS: [1, 1.5, 2, 3, 4] as const,
-    /** 縮放級距遲滯比例：超出目前級距 5% 才升級（容許最多 5% 的放大模糊）；降級立即生效 */
-    SCALE_HYSTERESIS: 0.05,
-    MAX_TERRAIN_SPRITES: 2048,
-    /** 觸控裝置的地塊烘焙倍率上限：導播特寫時裝置縮放約 2.3，升到 3 倍每塊多 2.25 倍記憶體 */
-    MAX_SCALE_TOUCH: 2,
+    /** 漂浮地形位移的量化步距（px；VisualMath.floatBobAt） */
     FLOAT_STEP: 0.5,
-    HEIGHT_KEY_SCALE: 2,
-    SPRITE_PADDING: 4,
-    /**
-     * 地形 sprite 烘焙預算：每幀（TerrainRenderer.beginFrame 重置）累計烘焙超過此毫秒數，其餘未命中改借用
-     * 相鄰縮放級距或同一格上一次的 sprite。2026-10-19 前是「每 16 ms 時間窗」：單塊 4～9 ms，一幀內烘到一半
-     * 時間窗就過期重置，長幀永遠擋不住（戰鬥結束 300 ms、換圖 660 ms）。
-     */
-    BAKE_BUDGET_MS: 4,
-    /**
-     * 轉場（換圖 IN／OUT）期間的烘焙預算：新地圖沒有任何可借用的 sprite，超過預算的地塊延後到下一幀才畫
-     * （地塊正從畫面外落入，晚幾幀看不出來）。2560×1440 一塊約 4～9 ms，IN 約 1.5 秒內要烘完整張圖。
-     */
-    TRANSITION_BAKE_BUDGET_MS: 12,
     /** 液面循環影格（TerrainLoopAtlas）同時快取的組數上限（顏色 x layout x 量化強度）；每組約 2 MB，LRU 淘汰 */
     LOOP_LIQUID_SLOTS: 16,
     /** 液面循環影格排成一張圖的最大寬度（px）；超過就換行 */
@@ -51,26 +31,13 @@ export const RENDER_CACHE = {
  * 渲染解析度與自適應品質調度參數 SSOT。
  */
 export const RENDER_QUALITY = {
-    /**
-     * 每幀繪製（主畫布、貼地鋪設離屏）的 drawImage 取樣品質。必須是 'low'：
-     * 來源多是離屏畫布，'medium'／'high' 每次 drawImage 都要重算 mipmap／雙三次濾波，
-     * 2560×1440 展示戰鬥幀間隔中位數 4.3 → 8.3 ms、p99 16.8 → 25～50 ms（2026-10-19 A/B，tools/ui-e2e/out 探針）。
-     * 一次性烘焙（engine/graphics/CanvasUtils.createCanvas、SpriteAtlasStore 縮圖）仍用 'high'，不受此值影響。
-     */
-    IMAGE_SMOOTHING: 'low' as ImageSmoothingQuality,
     MAX_DPR: 2,
     DEFAULT_DPR: 1,
-    /**
-     * 全畫面後處理濾鏡（轉場色差、戰鬥結束的模糊＋灰階）只在這個品質階層以下套用。
-     * 每次都要複製整張畫布再套 filter；手機模擬（CPU 4 倍）profile 佔約 4～5%，2026-10-28 改成階層 2／3 跳過，
-     * 戰鬥結束只留壓暗。
-     */
-    POST_FX_MAX_TIER: 1,
     IGNORE_FRAME_MS: 250,
     /** 降階門檻：幀間隔平均 > 14ms（約 < 70 FPS）持續 DOWN_HOLD_S 才降階；一般 100+ FPS 遊玩不得降畫質（僅應付真正的瞬間掉幀） */
     DOWN_MS: 14,
     /**
-     * 降到解析度階層（2／3，畫面變糊）的門檻：幀間隔平均 > 22ms（約 < 45 FPS）。0→1 只關色調分級，用 DOWN_MS。
+     * 降到解析度階層（2／3，畫面變糊）的門檻：幀間隔平均 > 22ms（約 < 45 FPS）。0→1 不動解析度，用 DOWN_MS。
      * 2026-10-19「放著不動越跑越糊」：以前所有階層共用 14ms，偶發重場面就把解析度降下去。
      */
     DOWN_RES_MS: 22,
@@ -135,52 +102,8 @@ export const SHOUT_GLOW = {
     SUCCESS_BLUR_STEP: 3,
 } as const;
 
-/** 程序繪製參數：保留原始數值與運算次序。 */
-export const TERRAIN_CACHE_KEY = {
-    /** 縮放級距比較容差（倍） */
-    SCALE_EPSILON: 1e-4,
-    /** 快取縮放索引匹配容差（倍） */
-    SCALE_MATCH_EPSILON: 0.01,
-    /** 快取高度欄位遮罩（位元） */
-    HEIGHT_MASK: 511,
-    /** 快取高度欄位左移位數（bit） */
-    HEIGHT_SHIFT: 13,
-    /** 快取變體欄位遮罩（位元） */
-    VARIANT_MASK: 15,
-} as const;
-
-/** 程序繪製參數：保留原始數值與運算次序。 */
-export const BACKGROUND_DRAW = {
-    /** 星星垂直分布頻率倍率（倍） */
-    STAR_Y_FREQUENCY: 1.5,
-    /** 星星尺寸取樣種子（整數） */
-    STAR_SIZE_SEED: 1013,
-    /** 星星透明度取樣種子（整數） */
-    STAR_ALPHA_SEED: 2017,
-    /** 星河第一段次色漸層位置（比例） */
-    RIVER_FIRST_STOP: 0.3,
-    /** 星河第二段次色漸層位置（比例） */
-    RIVER_SECOND_STOP: 0.7,
-    /** 沙塵霧主色漸層位置（比例） */
-    MIST_COLOR_STOP: 0.4,
-} as const;
-
-/** 程序繪製參數：保留原始數值與運算次序。 */
-export const POST_PROCESS = {
-    /** 色差處理啟用門檻（比例） */
-    ABERRATION_MIN: 0.01,
-    /** 色差分離啟用門檻（比例） */
-    ABERRATION_SPLIT_MIN: 0.05,
-    /** 色差分離最大水平位移（px） */
-    ABERRATION_OFFSET: 15.0,
-    /** 結束畫面最大灰階（百分比） */
-    FINISH_GRAYSCALE: 50,
-    /** 結束畫面最大壓暗不透明度（比例） */
-    FINISH_DIM_ALPHA: 0.6,
-} as const;
-
 /**
- * 提案 P2（last-mile §4，預設關，畫面選項 camClose）：開啟時觀看模式的導播縮放下限拉高，畫面約 10 格寬（3D 版才讀）。
+ * 鏡頭拉近（last-mile 提案 P2，畫面選項 camClose，預設開）：開著時觀看模式的導播縮放下限拉高，畫面約 10 格寬。
  * 1600×900 時 1.7 倍約 10 格寬（r14 board_p2_proposals 的拉近欄）；使用者 12-09 手機直向實測太近，退到 1.38
  * （直向約 13～14 格寬，之後再優化）。景別與切人照舊由導播決定。
  */
@@ -327,16 +250,14 @@ export const GRID_TRANSITION_PARAM = {
 
 /** 具名參數：保持原值與運算次序。 */
 export const RENDER_DISPATCH_PARAM = {
-    /** 掉落深度淡出距離：z 為負時透明度＝1 − |z| ÷ 此值（px） */
+    /** 掉落深度變暗的距離：z 為負時亮度＝1 − |z| ÷ 此值（px；RenderList.terrainFallFade） */
     Z_FADE_DIST_PX: 800,
 } as const;
 
-/** 具名參數：保持原值與運算次序。 */
-export const RENDER_PIPELINE_PARAM = {
-    /** 第一幀之前的預設幀時間（秒） */
-    INITIAL_DT_S: 0.016,
-    /** 每幀清除畫布的底色 */
-    CLEAR_COLOR: '#020617',
+/** 轉場黑幕（RenderPipeline.drawBlackout，最上層）：OUT 時漸入、IN 時漸出的秒數，與顏色 */
+export const TRANSITION_BLACKOUT = {
+    FADE_S: 0.35,
+    COLOR: '#000000',
 } as const;
 
 /**
@@ -362,13 +283,4 @@ export const CAMERA_SHAKE_PARAM = {
     FREQ_Y: 53,
     /** Y 軸相位偏移（rad），讓兩軸不同步 */
     PHASE_Y: 1.3,
-} as const;
-
-/**
- * 遮擋剪影的裁切（engine/renderers/units/SilhouetteMask.ts，RenderSpec §13）：剪影只畫在擋住單位的東西上。
- * 地塊＝頂面六角（半徑 HEX_SIZE）往下延伸 COLUMN_DEPTH 的凸包；障礙物＝該障礙物圖的不透明像素。
- */
-export const SILHOUETTE_MASK = {
-    /** 地塊柱往下延伸的深度（px），要大於任何單位的螢幕高度 */
-    COLUMN_DEPTH: 400,
 } as const;

@@ -23,7 +23,7 @@ import {
 } from 'three';
 import { UNIT_OUTLINE, UNIT_OUTLINE_SAMPLES } from '../../../../constants/hud';
 import { R3D_STENCIL, R3D_UNIT } from '../../../../constants/render3d';
-import type { outlineKindOf } from '../../../renderers/units/UnitOutlinePass';
+import type { outlineKindOf } from '../../../renderers/units/outlineKind';
 
 type OutlineKind = NonNullable<ReturnType<typeof outlineKindOf>>;
 

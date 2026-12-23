@@ -2,8 +2,8 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  AgentManager — 單位生命週期管理                         ║
 // ║  職責：addAgent / handleDeadState / updateDeathState      ║
-// ║  [ARCH] deathTimer 由此累計，UnitDeathPainter 消費        ║
-// ║  ragdoll 快照由此建立，供 UnitDeathPainter 取軀幹初速    ║
+// ║  [ARCH] deathTimer 由此累計，deathMotion.ts 導出死亡動畫  ║
+// ║  ragdoll 快照由此建立，deathMotion.ts 取軀幹初速         ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { GameEngine } from "../game";           // GameEngine 仍從 game.ts 取（避免循環依賴）
@@ -171,7 +171,7 @@ export class AgentManager {
         }
             
         a.deadLogged = true;
-        a.deathTimer = 0; // [FIX] Start accumulator at 0 for UnitDeathPainter
+        a.deathTimer = 0; // [FIX] Start accumulator at 0 (computeDeathFade reads it)
         
         // ── [FIX] Freeze physics on death ──
         a.physics.vx = 0;
@@ -216,8 +216,7 @@ export class AgentManager {
             impactY = Math.sin(angle) * IMPACT_STRENGTH * AGENT_CONSTANTS.RANDOM_DEATH_IMPACT_FACTOR;
         }
         
-        // [ARCH] 建立 Ragdoll 初始骨骼快照，供 UnitDeathPainter 使用
-        // [ARCH] UnitDeathPainter 讀取軀幹初速快照，結合 deathTimer 推導死亡擊飛位移（渲染層無狀態）。
+        // [ARCH] 建立 Ragdoll 初始骨骼快照：deathKnockOffset 讀軀幹初速，結合 deathTimer 推導死亡擊飛位移（渲染層無狀態）。
         a.ragdoll = RagdollFactory.createFromAgent(a, impactX, impactY);
 
         engine.bus.emit('AGENT_DIED', { agent: a, groundZ, impactX, impactY });
@@ -226,12 +225,11 @@ export class AgentManager {
     }
 
     /**
-     * [ARCH] 累計死亡計時器，為 UnitDeathPainter 提供資料基礎
+     * [ARCH] 累計死亡計時器，死亡動畫、擊飛與淡出都由它導出（deathMotion.ts）
      * 當累計時間超過 DEATH_ANIM_DURATION 後將單位標記為 fullyDead
      */
     public updateDeathState(agent: Agent, dt: number) {
         if (agent.hp <= 0 && !agent.fullyDead) {
-            // [ARCH] deathTimer 為 UnitDeathPainter 提供死亡進度資料（逐格動畫、擊飛與淡出）
             agent.deathTimer += dt;
 
             // 墜入虛空（outOfBounds）的屍體沒有可播的死亡動畫，立即回收

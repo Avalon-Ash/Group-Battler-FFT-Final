@@ -1,9 +1,9 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  VFXRenderer — 粒子／貼花／投射物 RenderOp 提交            ║
 // ║  職責：未投影 Y（p.y）乘回 ISO_SCALE_Y 成足跡 Y。大型平貼   ║
-// ║        特效（GROUND_DRAPE.MODE 內且 gHalfH ≥ MIN_HALF_H）   ║
+// ║        特效（貼地型別且半高 ≥ GROUND_DRAPE.MIN_HALF_H）     ║
 // ║        不提交 op，登記進 GroundDrapeLayer 鋪在格子頂面；    ║
-// ║        其餘貼地特效以前緣排序（sortBias＝gHalfH＋           ║
+// ║        其餘貼地特效以前緣排序（sortBias＝投影後的半高＋     ║
 // ║        GROUND_SORT_BIAS），不做任何法陣抬升。空中特效以     ║
 // ║        足跡 Y＋固定 AIR_SORT_BIAS 排序，高度 z 不進鍵；     ║
 // ║        立體罩子改用貼地前緣（PartSprite.footReach）。       ║
@@ -21,7 +21,7 @@ import { Camera } from "../CameraSystem";
 import { VisualMath } from "../../math/VisualMath";
 import { ProjectileRenderer } from "./renderers/ProjectileRenderer";
 import { PartPainter } from "./renderers/painters/PartPainter";
-import { GroundDrapeLayer } from "../../renderers/GroundDrape";
+import type { GroundDrapeLayer } from "../../renderers/GroundDrape";
 
 import { VFX_RENDER, ISO_SCALE_Y, VFX_GROUND_TYPES, GROUND_DRAPE, VFX_PRESENTATION_PARAM } from "../../../constants";
 
@@ -84,7 +84,7 @@ export class VFXRenderer {
                     halfW = Math.max(p.part.anchorX, p.part.width - p.part.anchorX) * s;
                 }
                 // 大型平貼特效（RenderSpec §9）：不進排序，鋪在它蓋到的每一格頂面
-                if (GroundDrapeLayer.modeOf(p.type) !== undefined && halfW * ISO_SCALE_Y >= GROUND_DRAPE.MIN_HALF_H) {
+                if (halfW * ISO_SCALE_Y >= GROUND_DRAPE.MIN_HALF_H) {
                     drape.add(p, p.x, projectedY + offset, halfW, 1 - (p.life / p.maxLife));
                     return;
                 }
@@ -97,9 +97,7 @@ export class VFXRenderer {
             if (isGroundLocked) {
                 // 貼地特效以前緣排序（RenderSpec §2）。
                 // In iso view, front edge is approx projectedY + 0.5 * visual_height.
-                op.gHalfW = halfW;
-                op.gHalfH = halfW * ISO_SCALE_Y;
-                op.sortBias = op.gHalfH + VFX_RENDER.GROUND_SORT_BIAS;
+                op.sortBias = halfW * ISO_SCALE_Y + VFX_RENDER.GROUND_SORT_BIAS;
             } else {
                 // 空中特效：鍵＝足跡 Y（op.y）＋固定前緣。高度 z 不進鍵（RenderSpec §2），鍵對粒子壽命單調。
                 // 立體罩子（PartSprite.footReach）站在貼地前緣那條線上，前半面才在它罩住的地面與單位之前。

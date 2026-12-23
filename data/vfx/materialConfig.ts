@@ -1,8 +1,8 @@
 /**
  * MATERIAL SSOT
  * -----------------------------------------------------------------------------
- * 烘焙期材質參數（地形顆粒、障礙物風化、棋座 Token、危害裂痕噪聲、色調分級）集中一處。
- * 只在烘焙時讀（MaterialPainter、NoiseLib、VFXFactory CRACKS）；TerrainBlockCache 以地形欄位簽章偵測即時調參並重烘。
+ * 烘焙期材質參數（障礙物風化、棋座 Token、危害裂痕噪聲）集中一處。
+ * 只在烘焙時讀（MaterialPainter、NoiseLib）；例外是 terrain.variants，3D 的地塊每格讀它。
  * 特效外觀不在這裡：零件參數在 data/vfx/parts/（VFX_PARTS、VFX_RAMPS）。
  *
  * 規則：
@@ -59,29 +59,8 @@ export const MATERIAL_CONFIG = {
     /** 離屏噪聲遮罩解析度（越低越省記憶體，128 足夠 hex 尺度） */
     maskResolution: 128,
 
-
-    /**
-     * 地形頂面顆粒：整場戰鬥覆蓋面積最大的材質。
-     * 一次烘焙 N 張 hex 形狀的灰階顆粒貼圖，每帧只做一次 drawImage（overlay 混合），
-     * 等價於對方在 shader 裡對地面套 detail noise，但成本從 per-pixel 降到 per-tile blit。
-     */
-    terrain: {
-        grain: {
-            enabled: true,
-            octaves: 4,
-            frequency: 7.5,
-            persistence: 0.52,
-            lacunarity: 2.0,
-            strength: 0.42,
-            contrast: 0.34,
-            variants: 4,
-            tintSpread: 0.10,
-            edgeAO: 0.30,
-            edgeBand: 0.28,
-        } as SurfaceGrainConfig,
-        /** 側面（pedestal）垂直岩紋強度，0 = 關閉 */
-        sideGrain: 0.22,
-    },
+    /** 地塊外觀的變體數：依格座標雜湊選（NoiseLib.variantFor），決定小物件的擺法與地表紋路的相位 */
+    terrain: { variants: 4 },
 
     /**
      * 障礙物 sprite 風化：sprite 本身已經有 cache，所以這是純烘焙期成本，
@@ -109,14 +88,6 @@ export const MATERIAL_CONFIG = {
             grainStrength: 0.28,
             edgeGlow: 0.20,
         } as UnitTokenConfig,
-    },
-
-    /** 最終合成色調分級（對應對方的 post-processing tone pass） */
-    grade: {
-        enabled: true,
-        contrast: 1.06,
-        saturate: 1.12,
-        brightness: 1.02,
     },
 };
 

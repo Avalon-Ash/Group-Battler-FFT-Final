@@ -1,6 +1,6 @@
 // STATE_OWNERSHIP_DESIGN §1.10 / P1a：CC 施加的特殊視覺狀態在完整 tick 後是否仍存在。
 // 若 AnimationSystem（tick 最後執行）把 CCManager／ControlSystem 寫的值覆寫掉，
-// 渲染層（GaugePainter、UnitBodyPainter…）永遠看不到 FROZEN／POLYMORPH／INVINCIBLE。
+// 渲染層（GaugePainter、UnitPose…）永遠看不到 FROZEN／POLYMORPH／INVINCIBLE。
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { GameEngine } from '../engine/game';
 import { Team, Role } from '../types';

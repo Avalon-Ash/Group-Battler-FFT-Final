@@ -23,7 +23,7 @@ import { cropToClip, createCropRange } from './BridgeCrop';
 import { BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD, BridgeClipSlots } from './bridgeShared';
 
 /** 2D 世界點 (x, y) → 緩衝像素：bx＝ox＋ax·x＋bx2·y，by＝oy＋ay·x＋by2·y */
-export interface WorldToBuffer {
+interface WorldToBuffer {
     ox: number; oy: number;
     ax: number; ay: number;
     bx: number; by: number;
@@ -43,7 +43,7 @@ export interface BridgeAreaInput {
     marginPx: number;
 }
 
-export interface BridgeAreaRow {
+interface BridgeAreaRow {
     segment: string;
     quads: number;
     /** 帶裁切的筆數 */

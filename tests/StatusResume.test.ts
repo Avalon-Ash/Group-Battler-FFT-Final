@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type ViteDevServer } from 'vite';
 import { chromium, type Browser, type Page } from 'playwright-core';
-import { POISON_COMBAT_POOL } from '../data/vfx/statusArt';
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -9,8 +8,6 @@ let page: Page;
 declare global {
     interface Window {
         __statusTestModules: {
-            Pool: typeof import('../engine/renderers/status/PoisonMaterialStore').PoisonMaterialStore;
-            layout: typeof POISON_COMBAT_POOL;
             getStatusIconUrl: typeof import('../hooks/adapters/statusIcon').getStatusIconUrl;
             StatusStripPainter: typeof import('../engine/renderers/hud/StatusStripPainter').StatusStripPainter;
             Agent: typeof import('../engine/core/Agent').Agent;
@@ -28,75 +25,18 @@ beforeAll(async () => {
     await page.route(blank, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
     await page.goto(blank);
     await page.addScriptTag({ type: 'module', content: `
-        import {PoisonMaterialStore as Pool} from '/engine/renderers/status/PoisonMaterialStore.ts';
-        import {POISON_COMBAT_POOL as layout} from '/data/vfx/statusArt.ts';
         import {getStatusIconUrl} from '/hooks/adapters/statusIcon.ts';
         import {statusIconsReady} from '/engine/renderers/hud/StatusIconSheet.ts'; await statusIconsReady;
         import {StatusStripPainter} from '/engine/renderers/hud/StatusStripPainter.ts';
         import {Agent} from '/engine/core/Agent.ts';
         import {Team} from '/types.ts';
-        window.__statusTestModules = {Pool,layout,getStatusIconUrl,StatusStripPainter,Agent,Team};
+        window.__statusTestModules = {getStatusIconUrl,StatusStripPainter,Agent,Team};
     ` });
     await page.waitForFunction(() => Boolean(window.__statusTestModules));
 }, 30000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 describe('combat status resources in real Canvas2D', () => {
-    it('serves eight complete appearances without evicting live pages, then recycles only an inactive page', async () => {
-        const result = await page.evaluate(async () => {
-            const { Pool, layout } = window.__statusTestModules;
-            const pool = new Pool(layout);
-            const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 16;
-            const ctx = canvas.getContext('2d')!;
-            const sources = Array.from({ length: 9 }, () => {
-                const source = document.createElement('canvas'); source.width = 128; source.height = 128;
-                const g = source.getContext('2d')!; g.fillStyle = 'rgb(100, 35, 45)'; g.fillRect(0, 0, 128, 128);
-                return source;
-            });
-            const frames = [{ x: 0, y: 0, w: 16, h: 16 }], otherFrames = [{ x: 32, y: 32, w: 16, h: 16 }];
-            const rect = { dx: 0, dy: 0, dw: 16, dh: 16, screenScale: 1, localScale: 1 };
-            const draw = (index: number, turn = false) => {
-                const sequence = turn ? otherFrames : frames;
-                return pool.draw(ctx, 'test-appearance-' + index, sequence, sequence[0], 1, rect, 0, sources[index]);
-            };
-            try {
-                pool.beginFrame();
-                const cold = sources.slice(0, 8).map((_, index) => draw(index));
-                const beforePreparationAlpha = ctx.getImageData(0, 0, 1, 1).data[3];
-                let warmed = false;
-                for (let tick = 0; tick < 120 && !warmed; tick++) {
-                    pool.beginFrame(); warmed = sources.slice(0, 8).map((_, index) => draw(index)).every(Boolean);
-                    pool.prepare(); await new Promise(resolve => setTimeout(resolve, 2));
-                }
-                const activeHits: boolean[] = [], saturation: boolean[] = [];
-                for (let tick = 0; tick < 30; tick++) {
-                    pool.beginFrame();
-                    for (let index = 0; index < 8; index++) activeHits.push(draw(index, tick % 2 === 0));
-                    saturation.push(draw(8));
-                }
-                const greenPixel = Array.from(ctx.getImageData(0, 0, 1, 1).data);
-                pool.beginFrame(); for (let index = 0; index < 7; index++) draw(index);
-                pool.beginFrame(); for (let index = 0; index < 7; index++) draw(index);
-                const replacementCold = draw(8); pool.prepare();
-                await new Promise(resolve => setTimeout(resolve, 10));
-                const replacementHot = draw(8), protectedHits = Array.from({ length: 7 }, (_, index) => draw(index));
-                const evictedMiss = draw(7);
-                return { cold, beforePreparationAlpha, warmed, activeHits, saturation, greenPixel, replacementCold, replacementHot, protectedHits, evictedMiss };
-            } finally { pool.dispose(); }
-        });
-        expect(POISON_COMBAT_POOL.width * POISON_COMBAT_POOL.height * 4).toBe(8388608);
-        expect(result.cold).toEqual(Array(8).fill(false));
-        expect(result.beforePreparationAlpha).toBe(0);
-        expect(result.warmed).toBe(true);
-        expect(result.activeHits).toEqual(Array(240).fill(true));
-        expect(result.saturation).toEqual(Array(30).fill(false));
-        expect(result.greenPixel).toEqual([82, 75, 40, 255]);
-        expect(result.replacementCold).toBe(false);
-        expect(result.replacementHot).toBe(true);
-        expect(result.protectedHits).toEqual(Array(7).fill(true));
-        expect(result.evictedMiss).toBe(false);
-    }, 30000);
-
     it('bakes every status glyph for Inspector and leaves strip pixels identical', async () => {
         const result = await page.evaluate(async () => {
             const { getStatusIconUrl, StatusStripPainter, Agent, Team } = window.__statusTestModules;

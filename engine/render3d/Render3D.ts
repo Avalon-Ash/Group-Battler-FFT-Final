@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  Render3D — 新渲染器的根（ADR 0037、0038、0041）           ║
+// ║  Render3D — 渲染器的根（ADR 0037、0038、0041）             ║
 // ║  職責：持有 GL 畫布、後端、記憶體帳本與載入排程器、場景、  ║
 // ║        相機、光、地塊、單位；每幀依序建這一幀的資料 → 擺相 ║
 // ║        機 → 畫 3D 場景 → 把主畫布清成透明、畫疊層與 HUD。  ║
@@ -8,7 +8,7 @@
 // ║  [ARCH] 只讀不寫：模擬狀態、GameRenderer 持有的表現層系統  ║
 // ║  （camera、grid、tactical…）都只讀；它們的 update 仍由     ║
 // ║  Facade 呼叫，這裡只換「畫」。                             ║
-// ║  [ARCH] 這一幀的資料（UnitFrame、RenderList）與疊層沿用    ║
+// ║  [ARCH] 這一幀的資料（UnitFrame、RenderList）與疊層來自    ║
 // ║  RenderPipeline.prepareWorld／drawOverlays，不另寫一份。   ║
 // ║  [ARCH] 座標只經 WorldSpace（RenderSpec §15）。GL 緩衝的   ║
 // ║  寬高＝主畫布的 width／height × worldScale（各自取整），   ║
@@ -32,9 +32,6 @@
 // ║  load() 與探針回報；監聽 pagehide（persisted＝false 時先停 ║
 // ║  畫再 dispose 全部 GL 資源與丟棄 context、並經             ║
 // ║  CanvasUtils.releaseAllCanvases 歸零全部 2D 畫布）。       ║
-// ║  [ARCH] 舊圖集的每幀準備（SpriteAtlasStore.syncRoster、    ║
-// ║  中毒頁的 beginFrame）在這條路徑不跑：單位本體不由舊       ║
-// ║  painter 畫。                                              ║
 // ║  [ARCH] G1 配件與紋路跟隨地塊，在 WorldGate 一起暖機。   ║
 // ║  [ARCH] G2 全螢幕背景最先畫，隨場景過 WorldGate 暖機。   ║
 // ║  [ARCH] G3 畫家橋候選更新場景內固定點光；換地圖清空。    ║
@@ -70,6 +67,7 @@ import { BridgeFrame } from '../renderers/bridge/BridgeFrame';
 import { readHazardDirectMode, type HazardCheckStats, type HazardDirectModeKind } from '../renderers/bridge/HazardEmit';
 import type { RenderPipeline } from '../renderers/RenderPipeline';
 import { getRenderDpr, isMemoryConstrainedDevice } from '../renderers/RenderQuality';
+import { RenderStats } from '../renderers/RenderStats';
 import { GROUND_DECOR_NAME } from './scene/terrain/GroundDecor';
 import { obstacleSpriteStore } from '../renderers/grid/ObstacleSpriteStore';
 import { PART_LEDGER_OWNER, vfxPartStore } from '../renderers/vfxparts/VFXPartStore';
@@ -170,8 +168,8 @@ interface Render3DProbe {
     setDecorVisible(visible: boolean): void;
     /** 單柱影緣探針：固定地形，暫停裂光與地面小物，參考張只關主光投影。 */
     setShadowEdgeProbe(mode: 'shadow' | 'reference' | 'off'): void;
-    /** 整層畫不畫（量測用：r3d:shots 取障礙物主色時只留障礙物，前後兩張相減挑出障礙物像素）；預設都畫 */
-    setLayerVisible(layer: 'terrain' | 'obstacles' | 'units', visible: boolean): void;
+    /** 整層畫不畫（r3d:fidelity 用它確認障礙物與單位真的在畫面裡）；預設都畫 */
+    setLayerVisible(layer: 'obstacles' | 'units', visible: boolean): void;
     /** 畫家橋整個跑不跑：關＝跳過記錄端 capture、橋的 sync 與提交（和 setBridgeVisible 不同，那個記錄照跑）；量測關橋上限用，預設開 */
     setBridgeEnabled(enabled: boolean): void;
     /** 3D 場景緩衝的寬高再乘這個倍率（量測像素量 vs 繪製成本用，預設 1）；只動緩衝，不動特效密度、零件尺寸級、橋的四邊形或畫質階層 */
@@ -189,12 +187,6 @@ interface Render3DProbe {
     setXrayVisible(visible: boolean): void;
     /** 障礙物擋住單位頭肩時局部淡出（RevealZones）開不開（檢查拍開與關的同一幀用；預設開） */
     setRevealVisible(visible: boolean): void;
-    /** 特效亮部保色相現在開不開（畫面選項 fxTone：網址 > 已存 > 預設，`?fxtone=1` 開、`?fxtone=0` 關） */
-    readonly fxTone: boolean;
-    /** 執行時切換特效亮部保色相（檢查在同一個凍結幀拍開與關用）：橋的特效權重那一次繪製與色調映射一起開關 */
-    setFxTone(on: boolean): void;
-    /** 這一幀橋有加法或 screen 的段數（保色相多出的繪製次數以它為上限） */
-    fxBlendRuns(): number;
     /** 事件光每個槽這一幀的強度與位置（場景單位）；null＝事件光關閉（?evlights=0） */
     eventLights(): { intensity: number; x: number; y: number; z: number }[] | null;
     /** 執行時改單位直接光的照度上限（R3D_UNIT.DIRECT_LIGHT_CAP；檢查在同一個凍結幀拍有上限與沒上限用） */
@@ -261,8 +253,6 @@ export class Render3D {
     /** 單位的頭肩淡出範圍：UnitLayer.sync 每幀填，BridgeLayer 的著色器讀；開關只給量測工具用 */
     private readonly reveal = new RevealZones();
     private revealEnabled = true;
-    /** 特效亮部保色相開不開（建構時讀網址，探針 setFxTone 可改）；改它只經 applyFxTone */
-    private fxTone = false;
     /** 畫家橋整個跑不跑（記錄端、sync、提交）；只給量測用，預設跑 */
     private bridgeEnabled = true;
     /** 帶裁切的橋四邊形收縮到裁切區域外框：開不開、外擴幾個緩衝像素（量測探針可改，預設開、R3D_BRIDGE.CROP_MARGIN_BUFFER_PX） */
@@ -274,7 +264,7 @@ export class Render3D {
     private readonly biomeLook: BiomeLook;
     private readonly backdrop: ReturnType<typeof createBackdrop3D>;
     private readonly eventLights: ReturnType<typeof createEventLights>;
-    /** 提案 P6 的飄落（?fall=1 才有） */
+    /** 空中飄落（畫面選項 ambientFall 關著時是 null） */
     private readonly ambientFall: ReturnType<typeof createAmbientFall> | null;
     private lightMap: GameEngine['map'] | null = null;
     private lightMapGeneration = -1;
@@ -294,7 +284,7 @@ export class Render3D {
     /** 受限裝置（觸控）：世界的 DPR 有自己的上限 */
     private readonly constrained = isMemoryConstrainedDevice();
     private worldScale = 1;
-    /** ?tilt=1（P5）：每幀把清楚帶對到島 */
+    /** 移軸景深（畫面選項 tiltShift）：每幀把清楚帶對到島 */
     private tiltShift = false;
     private readonly tiltCorner = new Vector3();
     /** 量測用的緩衝倍率（?bench=pixels 經探針設定；預設 1）。只乘在 GL 緩衝的寬高上，sourceScale 與品質階層都不讀它 */
@@ -421,22 +411,16 @@ export class Render3D {
         (window as unknown as { __R3D__?: Render3DProbe }).__R3D__ = this.createProbe();
     }
 
-    /** 特效亮部保色相的開關：橋寫不寫特效權重、色調映射讀不讀它，兩邊一起換 */
-    private applyFxTone(on: boolean): void {
-        this.fxTone = on;
-        this.bridge.setFxWeight(on);
-        this.backend.setFxTone(on);
-    }
-
-    /** 銷毀渲染器：先停畫，解除監聽與帳本，釋放全部 GPU 資源並丟棄 GL context */
     /** 不必重載的畫面選項（DISPLAY_OPTIONS 的 reload: false）：開場與每次切換各套一次 */
     private applyDisplayOptions(values: Readonly<DisplayOptionValues>): void {
         this.tiltShift = values.tiltShift;
         setDirectorFraming(values.camClose);
         this.backend.setPostExtras({ tiltShift: values.tiltShift, halftone: values.halftone });
         this.backend.setHueCurve(values.hueCurve);
-        // 整幀保色相開著時特效權重沒有作用：橋不畫權重那一次、色調映射也不讀
-        this.applyFxTone(values.fxTone && overridingOption('fxTone', values) === null);
+        // 特效亮部保色相：橋寫不寫特效權重、色調映射讀不讀它，兩邊一起換。整幀保色相開著時權重沒有作用，都關
+        const fxTone = values.fxTone && overridingOption('fxTone', values) === null;
+        this.bridge.setFxWeight(fxTone);
+        this.backend.setFxTone(fxTone);
     }
 
     public dispose(): void {
@@ -590,14 +574,15 @@ export class Render3D {
         // 1. 先同步 GL 緩衝與來源圖倍率（受限裝置下 VFXPartStore 照 sourceScale 烘焙，須在取零件前生效）
         this.matchMainCanvas(main, pW, pH, lW, lH, dpr);
 
-        // 2. 這一幀的資料（和舊管線同一段）
+        // 2. 這一幀的資料
+        RenderStats.begin('world');
         renderer.camera.sync(camera);
-        pipeline.prepareWorld(engine, camera, highlight, hoveredHex, battleTime, lW, lH);
+        pipeline.prepareWorld(engine, camera, hoveredHex, battleTime, lW, lH);
 
         // 3. 3D 場景
         const center = renderer.camera.getViewCenter(this.viewCenter);
         WorldSpace.placeCamera(this.camera, center.x, center.y, renderer.camera.zoom, lW, lH);
-        // 轉場中換場是在黑幕下換的：外觀直接套用，不內插（和 Facade 餵給舊管線的是同一個轉場狀態）
+        // 轉場中換場是在黑幕下換的：外觀直接套用，不內插
         const inTransition = (engine.matchFlow?.transition ?? 'IDLE') !== 'IDLE';
         const dt = this.lastRealTime === null ? 0 : realTime - this.lastRealTime;
         this.biomeLook.update(engine.currentScene.textureType, dt, inTransition);
@@ -674,6 +659,7 @@ export class Render3D {
         }
         // 這一幀的貼圖都畫完了，才丟掉這段期間淘汰的零件圖（連同橋的貼圖）
         vfxPartStore.flushReleased();
+        RenderStats.end('world');
         if (timed) {
             const sum = this.timingSum;
             sum.frames++;
@@ -687,11 +673,11 @@ export class Render3D {
             this.frames++;
         }
 
-        // 3. 主畫布：清成透明，只畫疊層與 HUD（由瀏覽器合成在 GL 畫布上面，不當貼圖來源）
+        // 4. 主畫布：清成透明，只畫疊層與 HUD（由瀏覽器合成在 GL 畫布上面，不當貼圖來源）
         ctx.resetTransform();
         ctx.clearRect(0, 0, pW, pH);
         ctx.scale(dpr, dpr);
-        pipeline.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH, dpr, false);
+        pipeline.drawOverlays(ctx, engine, camera, highlight, fps, hoveredHex, battleTime, realTime, lW, lH);
         pipeline.drawBlackout(ctx, pW, pH);
     }
 
@@ -832,9 +818,8 @@ export class Render3D {
                 this.lighting.sun.castShadow = mode !== 'reference';
             },
             setLayerVisible: (layer, visible) => {
-                const groups = layer === 'terrain' ? [this.terrain.group]
-                    : layer === 'obstacles' ? [this.obstacleModels.group]
-                        : [this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group];
+                const groups = layer === 'obstacles' ? [this.obstacleModels.group]
+                    : [this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group];
                 for (const g of groups) g.visible = visible;
             },
             setBufferScale: (scale) => {
@@ -876,11 +861,6 @@ export class Render3D {
             setRevealVisible: (visible) => {
                 this.revealEnabled = visible;
             },
-            get fxTone() {
-                return self.fxTone;
-            },
-            setFxTone: (on) => this.applyFxTone(on),
-            fxBlendRuns: () => this.bridge.fxBlendRuns(),
             eventLights: () => this.eventLights?.info() ?? null,
             setUnitLightCap: (cap) => { unitShading.lightCap.value = cap; },
             simulateLoss: () => this.backend.simulateLoss(R3D_STATS.LOSS_RESTORE_DELAY_MS),

@@ -1,19 +1,19 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  GroundDecor — 地表小物件的直立小圖（RenderSpec §15，G1）  ║
 // ║  職責：目前地形各組小圖合入一個 InstancedMesh。            ║
-// ║  上游：小圖與擺放點取 TERRAIN_AMBIENCE，選圖規則和 2.5D    ║
-// ║  共用 graphics/utils/DecorPlacement；影格讀                ║
-// ║  ObstacleSpriteStore（舊版同一批圖）；貼圖向 BridgeTextures║
+// ║  上游：小圖與擺放點取 TERRAIN_AMBIENCE，選圖規則在         ║
+// ║  graphics/utils/DecorPlacement；影格讀                     ║
+// ║  ObstacleSpriteStore；貼圖向 BridgeTextures                ║
 // ║  借；TerrainMesh 按 TERRAIN op 順序提供原本就上傳的矩陣、  ║
 // ║  顏色，和每格畫哪一組的 aTileDecor。                       ║
 // ║  [ARCH] S1 群落與留白（R3D_DECOR_SCATTER 有登記的地形）：  ║
 // ║  groundDecorField 依崖腳、鄰接障礙物、路邊與雜湊算每格放  ║
 // ║  幾個，中心留白、路格、障礙物格為 0；相鄰格的組一定不同    ║
-// ║  （三色著色）。沒登記的地形照舊版每格變體一組。            ║
+// ║  （三色著色）。沒登記的地形每個變體一組。                  ║
 // ║  [ARCH] 每個 instance 對應一格；頂點著色器只畫該格那一組。 ║
 // ║  只跟隨矩陣的格頂位移，不吃柱深縮放。                      ║
 // ║  [ARCH] 直立面站在小圖下緣那條地面線（不是錨點），不然    ║
-// ║  錨點以下會被格頂的深度擋掉；投回螢幕和舊版同一點。      ║
+// ║  錨點以下會被格頂的深度擋掉；位置仍是擺放點。              ║
 // ║  [ARCH] 貼圖不歸本檔：每幀重新借，快取因此不會把它丟掉，  ║
 // ║  context 還原後自動換成重傳的那張。                      ║
 // ║  [ARCH] 吃場景光、測試深度，唯讀單位模板；不寫深度、      ║
@@ -23,7 +23,6 @@
 import { BufferGeometry, Float32BufferAttribute, InstancedMesh, MeshLambertMaterial, NotEqualStencilFunc, Vector3, type InstancedBufferAttribute, type Texture } from 'three';
 import { BLOCK_HEIGHT, FIELD_CENTER, MAP_GENERATION } from '../../../../constants';
 import { R3D_DECOR_CHROMA, R3D_DECOR_SCATTER, R3D_GROUND_DECOR, R3D_LUMA_709, R3D_OBSTACLE, R3D_STENCIL } from '../../../../constants/render3d';
-import { TERRAIN_SKIN } from '../../../../constants/terrain';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceBiome } from '../../../../types';
@@ -43,7 +42,7 @@ export interface GroundDecorSource {
 
 /** 還原預乘時 alpha 的下限：避免除以 0；比它更透明的片段本來就被 ALPHA_CUT 丟掉 */
 const DECOR_MIN_ALPHA = R3D_GROUND_DECOR.ALPHA_CUT.toFixed(3);
-/** sRGB 編碼的近似指數（把舊版在 sRGB 上乘的曝光換成線性倍率） */
+/** sRGB 編碼的近似指數（把在 sRGB 上調的倍率換成線性倍率） */
 const SRGB_GAMMA = 2.2;
 
 /** 暖機用的地形：第一個有小物件的（開場地形沒有小物件時，材質也要在開門前編好） */
@@ -67,12 +66,12 @@ const MIRROR_SEED_OFFSET = 1;
 const MIRROR_SPLIT = 0.5;
 const scatterGroup = (count: number, pattern: number): number => 1 + (count - 1) * SCATTER_PATTERNS + pattern;
 
-/** 這個地形每一組小物件的擺法：有 R3D_DECOR_SCATTER 的走群落（張數 × 造形），其餘照舊版每個變體一組 */
+/** 這個地形每一組小物件的擺法：有 R3D_DECOR_SCATTER 的走群落（張數 × 造形），其餘每個變體一組 */
 export function groundDecorSets(biome: TerrainAmbienceBiome): readonly DecorSet[] {
     const scatter = R3D_DECOR_SCATTER[biome];
     const decor = TERRAIN_AMBIENCE[biome].decor;
     if (!scatter || !decor) {
-        return Array.from({ length: MATERIAL_CONFIG.terrain.grain.variants }, (_, variant) => ({ group: variant + 1, placements: groundDecorPlacements(biome, variant) }));
+        return Array.from({ length: MATERIAL_CONFIG.terrain.variants }, (_, variant) => ({ group: variant + 1, placements: groundDecorPlacements(biome, variant) }));
     }
     const sets: DecorSet[] = [];
     for (let count = 1; count <= scatter.MAX_COUNT; count++) {
@@ -92,7 +91,7 @@ export function groundDecorSets(biome: TerrainAmbienceBiome): readonly DecorSet[
 export type DecorFieldMap = Pick<MapSystem, 'mapKeys' | 'roads' | 'hasObstacle' | 'getHeightByKey'>;
 
 /**
- * 每格畫哪一組小物件（R3D_DECOR_SCATTER）：不在表裡的格是 0。沒有群落擺法的地形回 null（照舊版每格變體）。
+ * 每格畫哪一組小物件（R3D_DECOR_SCATTER）：不在表裡的格是 0。沒有群落擺法的地形回 null（照每格的變體）。
  * 只讀崩塌不會新增的事實（鄰格的路、障礙物、高度），縮圈時小物件不會憑空冒出來。
  * 相鄰兩格的三色著色不同，所以組也不同（同款不相鄰）。
  */
@@ -152,20 +151,16 @@ export function groundCoverCells(map: DecorFieldMap): CoverCellTraits[] {
     return cells;
 }
 
-/** 擺放與選圖：和 2.5D 同一份規則（DecorPlacement；草＝TerrainLoopAtlas.bakeGrassDecor，其他＝TerrainRenderer.paintStaticDecor） */
+/** 擺放與選圖（規則在 DecorPlacement）：草地形擺草叢，其他地形擺 decor 登記的小物件 */
 export function groundDecorPlacements(biome: TerrainAmbienceBiome, variant: number): readonly DecorPlacement[] {
     const { detail, decor } = TERRAIN_AMBIENCE[biome];
     if (detail.kind === 'GRASS') return grassDecorPlacements(detail, variant);
     return decor ? staticDecorPlacements(decor, variant) : [];
 }
 
-/**
- * 舊版把非草的小物件烘進地塊後一起乘 TERRAIN_SKIN.exposure（sRGB 上乘）；草另外畫、不乘。這裡換成線性的倍率。
- * 只取加亮：3D 的地面與光已經比舊版暗，再壓暗小物件會糊進地面（12-04 對照圖）。
- */
-export function groundDecorGain(biome: TerrainAmbienceBiome): number {
-    if (TERRAIN_AMBIENCE[biome].detail.kind === 'GRASS') return 1;
-    return Math.max(1, TERRAIN_SKIN.exposure[biome] ?? 1) ** SRGB_GAMMA;
+/** 小物件的線性亮度倍率（R3D_GROUND_DECOR.GAIN 記的是 sRGB 上的倍率） */
+function groundDecorGain(biome: TerrainAmbienceBiome): number {
+    return (R3D_GROUND_DECOR.GAIN[biome] ?? 1) ** SRGB_GAMMA;
 }
 
 function buildGeometry(biome: TerrainAmbienceBiome, frames: GroundDecorSource['frames']): { geometry: BufferGeometry; image: CanvasImageSource } | null {

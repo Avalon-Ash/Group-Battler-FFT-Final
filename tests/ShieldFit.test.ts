@@ -1,27 +1,45 @@
-import { describe, it, expect } from 'vitest';
-import { computeShieldGeometry } from '../engine/renderers/status/painters/ShieldPainter';
-import { SHIELD_VISUAL, UNIT_BODY_OFFSET, UNIT_HOVER_OFFSET } from '../constants';
+import { describe, it, expect, vi } from 'vitest';
+import type { DrawPartOptions } from '../engine/renderers/vfxparts/VFXPartStore';
+import { Agent } from '../engine/core/Agent';
+import { VisualMath } from '../engine/math/VisualMath';
+import { SHIELD_VISUAL } from '../constants';
+import { Team } from '../types';
 
-describe('computeShieldGeometry', () => {
-    const feetDropY = UNIT_BODY_OFFSET + UNIT_HOVER_OFFSET;
+const draws = vi.hoisted(() => [] as { x: number; y: number; opts: DrawPartOptions }[]);
+vi.mock('../engine/renderers/vfxparts/VFXPartStore', () => ({
+    vfxPartStore: { get: () => ({}) },
+    drawPartLoop: (_ctx: unknown, _sprite: unknown, x: number, y: number, _t: number, opts: DrawPartOptions) => { draws.push({ x, y, opts: { ...opts } }); },
+}));
 
-    it('fits the shield to the unit head height plus the margin', () => {
-        const geometry = computeShieldGeometry(59);
-        expect(geometry.height).toBe(59 + SHIELD_VISUAL.headMargin);
-    });
+import { ShieldPainter } from '../engine/renderers/status/painters/ShieldPainter';
 
-    it('anchors the prism base exactly at the feet (center offset + half height == feet drop)', () => {
-        for (const head of [40, 59, 90, 140]) {
-            const geometry = computeShieldGeometry(head);
-            expect(geometry.centerOffsetY + geometry.height / 2).toBeCloseTo(feetDropY, 6);
+describe('ShieldPainter', () => {
+    const ctx = {} as CanvasRenderingContext2D;
+    const unit = (shield: number, maxShield: number) => {
+        const a = new Agent('s', Team.BLUE, 0, 0, { w: 10, h: 10, offsetX: 0, offsetY: 0, layout: 'FLAT' });
+        a.shield = shield;
+        a.maxShield = maxShield;
+        return a;
+    };
+
+    it('anchors the sphere at the feet at its baked size, wherever the body center is', () => {
+        for (const [feetY, z] of [[240, 0], [240, 40]]) {
+            draws.length = 0;
+            ShieldPainter.draw(ctx, unit(50, 100), 12, VisualMath.getVisualBodyCenterY(feetY, z), 0);
+            expect(draws).toHaveLength(1);
+            expect(draws[0].x).toBe(12);
+            expect(draws[0].y).toBeCloseTo(feetY - z, 9);
+            expect(draws[0].opts.scale).toBe(1);
         }
     });
 
-    it('scales with taller units (e.g. larger body types) instead of being capped', () => {
-        expect(computeShieldGeometry(120).height).toBeGreaterThan(computeShieldGeometry(59).height);
-    });
-
-    it('falls back to the default height when the sprite atlas is not ready', () => {
-        expect(computeShieldGeometry(null).height).toBe(SHIELD_VISUAL.height);
+    it('fades with the remaining shield and draws nothing without one', () => {
+        draws.length = 0;
+        ShieldPainter.draw(ctx, unit(0, 100), 0, 0, 0);
+        expect(draws).toHaveLength(0);
+        ShieldPainter.draw(ctx, unit(25, 100), 0, 0, 0);
+        ShieldPainter.draw(ctx, unit(100, 100), 0, 0, 0);
+        expect(draws[0].opts.alpha).toBeCloseTo(SHIELD_VISUAL.BASE_ALPHA + 0.25 * SHIELD_VISUAL.STRENGTH_ALPHA, 9);
+        expect(draws[1].opts.alpha).toBeCloseTo(SHIELD_VISUAL.BASE_ALPHA + SHIELD_VISUAL.STRENGTH_ALPHA, 9);
     });
 });

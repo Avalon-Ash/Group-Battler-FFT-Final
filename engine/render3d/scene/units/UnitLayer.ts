@@ -1,9 +1,9 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  UnitLayer — 新渲染器的單位場景層（開案書 §5.1 第 3 步）   ║
+// ║  UnitLayer — 單位場景層（開案書 §5.1 第 3 步）             ║
 // ║  職責：每個看得到的 UNIT／CORPSE op 一隻模型：照           ║
 // ║        computeUnitPose 擺位置、面向、動作、不透明度與      ║
 // ║        受擊閃白；單位不在這一幀的 op 裡就從場景拿掉。      ║
-// ║  上游：RenderPipeline.worldOps（和舊管線同一批 op，        ║
+// ║  上游：RenderPipeline.worldOps（排好的這一幀 op，          ║
 // ║        op.unitFrame 是這一幀的 UnitFrame、op.time 是戰鬥   ║
 // ║        時間）；模型來源是 UnitModelSource。                ║
 // ║  [ARCH] 位置只經 WorldSpace.fromUnitFrame（RenderSpec §15  ║
@@ -15,7 +15,7 @@
 // ║  [ARCH] sync 帶 RevealInput 時，每隻 isOcclusionVisible 的     ║
 // ║  單位把頭肩橢圓與腳下地面線收進 RevealZones（障礙物淡出）。    ║
 // ║  [ARCH] 被擋住的剪影（UnitXray）每隻一個網格，共用主網格的   ║
-// ║  幾何與骨架；顯示與否只看 Agent 的活著、出界（舊管線規則）。 ║
+// ║  幾何與骨架；顯示與否只看 Agent 的活著、出界。              ║
 // ║  [ARCH] 主角和受擊者依 outlineKindOf 掛輪廓到 outlineGroup；各網格 ║
 // ║  共用本體骨架，在剪影後畫，外擴用畫布 CSS 尺寸（§15）。    ║
 // ║  [ARCH] 繪製由 UnitBatches 合批（ADR 0043）：本檔只擺骨架，  ║
@@ -45,7 +45,7 @@ import { createUnitModelChoice, resolveUnitModel, type UnitModelChoice } from '.
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Agent } from '../../../game';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
-import { outlineKindOf } from '../../../renderers/units/UnitOutlinePass';
+import { outlineKindOf } from '../../../renderers/units/outlineKind';
 import { WorldSpace } from '../../WorldSpace';
 import { UNIT_NO_HUE, cloneUnitMaterial, setUnitHue } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
@@ -230,7 +230,7 @@ export class UnitLayer implements UnitBatchSource {
                 inst.batch.light = inst.material.emissiveIntensity;
             }
 
-            // 剪影的規則照舊管線（UnitRenderSystem.drawSilhouette）：活著、沒出界才有；局部淡出用同一個條件
+            // 活著、沒出界才有剪影；局部淡出用同一個條件
             const occludable = isOcclusionVisible(agent);
             const xrayOn = this.xrayEnabled && occludable;
             if (inst.xrayTeam !== agent.team || inst.xrayLook !== agent.look) this.retintXray(inst, agent);

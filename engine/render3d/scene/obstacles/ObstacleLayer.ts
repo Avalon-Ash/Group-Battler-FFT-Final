@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  ObstacleLayer — 障礙物的真模型（受光、投影）              ║
-// ║  職責：每幀照舊管線排好的 OBSTACLE op 擺模型；每個模型檔   ║
+// ║  職責：每幀照排好的 OBSTACLE op 擺模型；每個模型檔         ║
 // ║        一個 InstancedMesh（一次繪製）。造形與朝向依結構角色║
 // ║        挑（obstacleRole）。                                ║
 // ║  上游：RenderPipeline.worldOps（GridRenderStrategy 提交的  ║
@@ -313,7 +313,7 @@ if (vObstacleBaked > 0.5) {
 }
 
 /** 帳本上的擁有者名：障礙物模型的幾何（常駐，不登記淘汰） */
-export const OBSTACLE_LEDGER_OWNER = 'obstacleModels';
+const OBSTACLE_LEDGER_OWNER = 'obstacleModels';
 
 /** 一份幾何佔多少位元組（各頂點屬性的陣列長度相加） */
 function geometryBytes(geometry: BufferGeometry): number {

@@ -1,21 +1,17 @@
 /**
- * MaterialPainter — 烘焙期的材質處理（顆粒、風化、色調分級）
+ * MaterialPainter — 烘焙期的材質處理（顆粒、風化）
  * -----------------------------------------------------------------------------
- * 全部只在烘焙階段執行（地形 sprite、障礙物 sprite、棋座 Token），執行期零成本：
- *   paintTerrainGrain  地形頂面顆粒（TerrainRenderer.bakeBlock）
+ * 全部只在烘焙階段執行（障礙物 sprite、棋座 Token），執行期零成本：
  *   weatherSprite      障礙物風化（EnvironmentFactory）
  *   weatherToken       棋座微顆粒＋鑄造高光（UnitFactory）
- *   gradeFilter        最終合成前的色調分級字串（RenderPipeline）
  * 噪聲貼圖來自 NoiseLib（確定性、快取）；所有數值讀 MATERIAL_CONFIG，不在此檔寫死。
  * 注意：destination-in 會影響整個目標 canvas，因此遮罩類效果一律
  * 在離屏 canvas 完成後才 drawImage 回目標，絕不直接對主 ctx 操作。
  */
 
 import { createCanvas } from '../CanvasUtils';
-import { getGrainTile, variantFor } from './NoiseLib';
+import { getGrainTile } from './NoiseLib';
 import { MATERIAL_CONFIG } from '../../../data/vfx/materialConfig';
-import { HexGeometry } from '../utils/HexGeometry';
-import type { HexLayout } from '../../../types';
 
 const GRAIN_CONTRAST = 0.28;
 const HIGHLIGHT_OFFSET_X = 0.35;
@@ -24,38 +20,6 @@ const HIGHLIGHT_INNER_R = 0.05;
 
 
 export const MaterialPainter = {
-
-    /**
-     * 地形頂面顆粒層。
-     * 呼叫前 ctx 的原點必須已經在該格頂面中心（TerrainRenderer 已 translate 好）。
-     * 只做一次 clip + drawImage：clip 保證顆粒不溢出六邊形，overlay 保留 theme 色相。
-     *
-     * @param r      六邊形半徑（含 EXPANSION_BIAS）
-     * @param layout hex 排列方向
-     * @param q,r2   格座標，用來選變體（確定性）
-     */
-    paintTerrainGrain(
-        ctx: CanvasRenderingContext2D,
-        r: number,
-        layout: HexLayout,
-        q: number,
-        r2: number,
-    ) {
-        const cfg = MATERIAL_CONFIG.terrain.grain;
-        if (!MATERIAL_CONFIG.enabled || !cfg.enabled || !Number.isFinite(r) || r <= 0) return;
-
-        const variant = variantFor(q, r2, cfg.variants);
-        const tile = getGrainTile(cfg, variant, MATERIAL_CONFIG.maskResolution);
-
-        ctx.save();
-        HexGeometry.traceHex(ctx, 0, 0, r, true, layout);
-        ctx.clip();
-        ctx.globalCompositeOperation = 'overlay';
-        ctx.globalAlpha *= cfg.strength;
-        ctx.drawImage(tile, -r, -r, r * 2, r * 2);
-        ctx.restore();
-    },
-
     /**
      * 障礙物 sprite 風化。
      * 在 sprite 烘焙階段呼叫一次，執行期零成本。
@@ -84,13 +48,6 @@ export const MaterialPainter = {
         ctx.drawImage(layer.canvas, 0, 0);
         ctx.restore();
         return canvas;
-    },
-
-    /** 色調分級：直接接在最終合成前 */
-    gradeFilter(): string {
-        const g = MATERIAL_CONFIG.grade;
-        if (!MATERIAL_CONFIG.enabled || !g.enabled) return 'none';
-        return `contrast(${g.contrast}) saturate(${g.saturate}) brightness(${g.brightness})`;
     },
 
     /**

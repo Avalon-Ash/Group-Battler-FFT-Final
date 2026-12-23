@@ -10,21 +10,12 @@
  */
 
 import { RENDER_STATS_PARAM, RENDER_PERF } from '../../constants';
-import { CtxOpCounter } from './CtxOpCounter';
-
-export interface TerrainCacheRuntimeStats {
-    hits: number;
-    misses: number;
-    evictions: number;
-}
 
 export interface PerfSpikeSnapshot {
     timestamp: number;
     frameMs: number;
     phases: Record<string, number>;
     subPhases: Record<string, number>;
-    ctxOps: Record<string, number>;
-    terrainCache: TerrainCacheRuntimeStats;
 }
 
 export class RenderStatsCollector {
@@ -36,11 +27,6 @@ export class RenderStatsCollector {
     private subPhaseFrameAccum = new Map<string, number>();
     private subPhaseLatest = new Map<string, number>();
     private subPhaseEma = new Map<string, number>();
-    private terrainCacheStats: TerrainCacheRuntimeStats = {
-        hits: 0,
-        misses: 0,
-        evictions: 0,
-    };
     private spikeRing: Array<PerfSpikeSnapshot | undefined> = new Array(RENDER_PERF.SPIKE_RING_SIZE);
     private spikeWriteIdx: number = 0;
     private spikeCount: number = 0;
@@ -75,7 +61,8 @@ export class RenderStatsCollector {
     public begin(phase: string): void {
         if (!this.enabled) return;
         const now = performance.now();
-        if (phase === 'background') {
+        // 每幀的第一段：這一次和上一次開始之間就是幀間隔
+        if (phase === RENDER_PERF.PHASES[0]) {
             this.flushSubPhases();
             if (this.lastFrameStart > 0) {
                 const dt = Math.max(RENDER_STATS_PARAM.MIN_FRAME_MS, now - this.lastFrameStart);
@@ -121,38 +108,6 @@ export class RenderStatsCollector {
         this.subPhaseLatest.set(name, next);
     }
 
-    public getSubPhaseMs(name: string): number {
-        if (!this.enabled) return 0;
-        return this.subPhaseEma.get(name) ?? this.subPhaseLatest.get(name) ?? 0;
-    }
-
-    public getSubPhaseLatestMs(name: string): number {
-        if (!this.enabled) return 0;
-        return this.subPhaseLatest.get(name) ?? 0;
-    }
-
-    public recordTerrainCacheHit(): void {
-        if (!this.enabled) return;
-        this.terrainCacheStats.hits++;
-    }
-
-    public recordTerrainCacheMiss(): void {
-        if (!this.enabled) return;
-        this.terrainCacheStats.misses++;
-    }
-
-    public recordTerrainCacheEviction(count: number = 1): void {
-        if (!this.enabled) return;
-        this.terrainCacheStats.evictions += Math.max(0, count);
-    }
-
-    public getTerrainCacheStats(): TerrainCacheRuntimeStats {
-        if (!this.enabled) {
-            return { hits: 0, misses: 0, evictions: 0 };
-        }
-        return { ...this.terrainCacheStats };
-    }
-
     public recordFrame(now: number, dt: number): void {
         if (!this.enabled) return;
         this.frameHistory.push({ t: now, dt });
@@ -184,21 +139,11 @@ export class RenderStatsCollector {
         for (const [k, v] of this.subPhaseLatest.entries()) {
             subPhases[k] = +v.toFixed(2);
         }
-        const ctxOps: Record<string, number> = {};
-        if (CtxOpCounter.enabled) {
-            const totals = CtxOpCounter.getLatestCounts();
-            for (const [k, v] of Object.entries(totals)) {
-                ctxOps[k] = Math.round(v);
-            }
-        }
-
         const snapshot: PerfSpikeSnapshot = {
             timestamp: +now.toFixed(2),
             frameMs: +dt.toFixed(2),
             phases,
             subPhases,
-            ctxOps,
-            terrainCache: { ...this.terrainCacheStats },
         };
 
         const ringSize = RENDER_PERF.SPIKE_RING_SIZE;
@@ -342,9 +287,6 @@ export class RenderStatsCollector {
         this.subPhaseFrameAccum.clear();
         this.subPhaseLatest.clear();
         this.subPhaseEma.clear();
-        this.terrainCacheStats.hits = 0;
-        this.terrainCacheStats.misses = 0;
-        this.terrainCacheStats.evictions = 0;
         this.spikeRing = new Array(RENDER_PERF.SPIKE_RING_SIZE);
         this.spikeWriteIdx = 0;
         this.spikeCount = 0;

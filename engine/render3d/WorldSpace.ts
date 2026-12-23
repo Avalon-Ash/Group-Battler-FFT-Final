@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  WorldSpace — 新渲染器唯一的座標轉接（契約 K1、K2）        ║
+// ║  WorldSpace — 渲染器唯一的座標轉接（契約 K1、K2）          ║
 // ║  職責：把遊戲的世界座標（HexUtils.toPx 的 px、py，加高度） ║
 // ║        換成 3D 場景位置；擺正交相機；把場景位置換回主畫布  ║
 // ║        上的點。engine/render3d/ 其他檔案不得自己換算       ║
@@ -14,7 +14,7 @@
 // ║    （tests/WorldSpace.test.ts 驗 < K2_TOLERANCE_PX）。     ║
 // ║  [ARCH] 兩種 Y 不能混：函式名寫明吃的是投影後的 py         ║
 // ║    （fromProjected）還是未投影的 Y（fromUnprojected）。    ║
-// ║  [ARCH] 地塊的位置讀舊管線排好的 TERRAIN op（fromTileOp）、 ║
+// ║  [ARCH] 地塊的位置讀 RenderPipeline 排好的 TERRAIN op（fromTileOp）、║
 // ║    單位讀 UnitFrame（fromUnitFrame）：兩者都經 fromDrawn，  ║
 // ║    把「畫在螢幕上的 Y」和地面點的差換成高度，所以轉場、    ║
 // ║    漂浮、崩塌的螢幕位移只在這裡換算，單位跟著腳下的地塊動。║
@@ -88,7 +88,7 @@ export const WorldSpace = {
     },
 
     /**
-     * 一格地塊頂面中心的場景位置，由舊管線排好的 TERRAIN op 換算（RenderSpec §15「地塊」）。
+     * 一格地塊頂面中心的場景位置，由 RenderPipeline 排好的 TERRAIN op 換算（RenderSpec §15「地塊」）。
      * op 的繪製 Y 裡除了格心 py 以外的螢幕位移（轉場落下、漂浮、崩塌掉落）全部換成高度：
      * 地塊只上下動，地面位置（X、Z）不動。投回螢幕＝(格心 px, drawY − heightPx)，和 Canvas 2D 畫的頂面同一點。
      * @param q、r op.tq、op.tr

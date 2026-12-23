@@ -1,6 +1,6 @@
-// 新渲染器的地塊（engine/render3d/scene/terrain/TerrainMesh，開案書 render-arch §5.1 第 2 步、RenderSpec §15「地塊」）：
-// 每根六角柱的位置來自舊管線排好的 TERRAIN op（GridRenderStrategy 提交：op.tx＝格心 px、op.ty＝格心 py＋轉場位移＋漂浮位移
-// ＋崩塌掉落、op.th＝地形高度、op.z＜0＝崩塌中），所以漂浮、崩塌、轉場落下和舊管線是同一個時間點的同一份資料。
+// 3D 的地塊（engine/render3d/scene/terrain/TerrainMesh，開案書 render-arch §5.1 第 2 步、RenderSpec §15「地塊」）：
+// 每根六角柱的位置來自 RenderPipeline 排好的 TERRAIN op（GridRenderStrategy 提交：op.tx＝格心 px、op.ty＝格心 py＋轉場位移＋漂浮位移
+// ＋崩塌掉落、op.th＝地形高度、op.z＜0＝崩塌中），所以漂浮、崩塌、轉場落下和單位、疊層是同一個時間點的同一份資料。
 // 這裡不經 GL：InstancedMesh 的矩陣與顏色在 node 裡就讀得到。
 import { describe, it, expect } from 'vitest';
 import { Color, InstancedMesh, Matrix4, OrthographicCamera, Quaternion, Vector3 } from 'three';
@@ -40,7 +40,7 @@ function otherOp(list: RenderList, type: RenderOpType) {
 
 function cachedTile(q: number, r: number): CachedTile {
     const p = HexUtils.toPx(q, r, CFG);
-    return { q, r, px: p.x, py: p.y, h: 0, key: `${q},${r}`, edgeMask: 0, baseLevel: 0 };
+    return { q, r, px: p.x, py: p.y, h: 0, key: `${q},${r}` };
 }
 
 interface Column {
@@ -80,7 +80,7 @@ function topError(col: Column, op: { tx: number; ty: number; th: number }): numb
     return Math.hypot(actual.x - expected.x, actual.y - expected.y);
 }
 
-describe('新渲染器的地塊讀 TERRAIN op', () => {
+describe('地塊讀 TERRAIN op', () => {
     it('每個 TERRAIN op 一根柱子（其他 op 不算），頂面投到 Canvas 2D 畫的同一點：平地、高台、漂浮、轉場、崩塌', () => {
         const list = new RenderList();
         const ops = [
@@ -127,7 +127,7 @@ describe('新渲染器的地塊讀 TERRAIN op', () => {
         expect(raised.top.y - still.top.y).toBeCloseTo(WorldSpace.heightLength(300), 6);
     });
 
-    it('崩塌中的格照舊管線的規則淡出（1 − |z| ÷ Z_FADE_DIST_PX）：變暗，淡到 0 就不畫', () => {
+    it('崩塌中的格越掉越暗（1 − |z| ÷ Z_FADE_DIST_PX）：變暗，淡到 0 就不畫', () => {
         const list = new RenderList();
         terrainOp(list, 1, 1, BLOCK_HEIGHT, 0, 0);
         terrainOp(list, 1, 1, BLOCK_HEIGHT, FADE / 4, -FADE / 2);

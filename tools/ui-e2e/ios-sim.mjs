@@ -8,7 +8,7 @@
 // ║    B. 引擎趟：Playwright 的 WebKit（Safari 同引擎）加同一份      ║
 // ║       裁剪：有沒有錯誤、有沒有在畫。                             ║
 // ║  用法：npm run build 之後                                        ║
-// ║    node tools/ui-e2e/ios-sim.mjs --name proto --url "proto3d.html?r=webgl&units=40"
+// ║    node tools/ui-e2e/ios-sim.mjs --name game --url "?mute"       ║
 // ║    選項：--seconds 12（量測秒數）、--settle 8（載入等待秒數）、  ║
 // ║          --expect fail（自我檢查：預期判紅，判紅才算通過）、     ║
 // ║          --dev（開 dev server 而不是 dist/）、--no-webkit        ║
@@ -114,7 +114,7 @@ async function limitsPass(url) {
     try {
         const { ctx, page, errors } = await openPage(browser, url, true);
         await page.waitForTimeout(opts.settle * 1000);
-        // 畫家橋累計上傳了幾張來源圖（沒有新渲染器或沒有橋就是 0）
+        // 畫家橋累計上傳了幾張來源圖（沒有橋就是 0）
         const bridgeUploads = () => page.evaluate(() => window.__R3D__?.info?.().bridge?.uploads ?? 0);
         const a = await snap(page);
         const bridgeA = await bridgeUploads();
@@ -126,7 +126,7 @@ async function limitsPass(url) {
             const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
             return gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'no webgl2';
         });
-        // 新渲染器的探針（沒有就是 null）：GL 緩衝的尺寸、世界解析度的比例、載了幾種單位模型的圖集
+        // 渲染器的探針（沒有就是 null）：GL 緩衝的尺寸、世界解析度的比例、載了幾種單位模型的圖集
         const r3d = await page.evaluate(() => {
             const i = window.__R3D__?.info?.();
             return i ? { bufferW: i.bufferW, bufferH: i.bufferH, worldScale: i.worldScale ?? null, unitAtlasUploads: i.uploads?.loading ?? null, units: i.units ?? null } : null;

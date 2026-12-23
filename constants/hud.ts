@@ -11,12 +11,10 @@ import { TACTICAL_COLORS } from './terrain';
  * 公式在 data/units/appearance/projection.ts（hudBarHeight／hudTextHeight）。
  * barHeadMargin：血條錨點（血條上緣再往上 5px，容器高約 17px）離頭頂的距離，足以清開法師帽尖等較高的職業。
  * textGap：浮動文字（傷害數字、詠唱字、KILL_STREAK）基準線在血條錨點之上的距離。
- * overheadBelowBar：頭頂狀態圖示（暈眩星等）中心在血條錨點之下的距離（＝落在頭頂上方）。
  */
 export const HUD_ANCHOR = {
     barHeadMargin: 24,
     textGap: 30,
-    overheadBelowBar: 6,
 } as const;
 
 /** 戰鬥浮字的字級與版面（EventHUDMapper）；顏色在 DAMAGE_TEXT_COLORS */
@@ -75,11 +73,6 @@ export const HUD_COLORS = {
         border: 'rgba(255, 255, 255, 0.3)',
         defaultColor: '#ffffff'
     },
-    CC_BAR: {
-        bg: 'rgba(0, 0, 0, 0.6)',
-        border: 'rgba(255, 255, 255, 0.2)',
-        text: '#ffffff'
-    },
     GLOSS_HIGHLIGHT: 'rgba(255, 255, 255, 0.3)'
 };
 
@@ -108,8 +101,6 @@ export const HUD_BAR = {
     /** 護盾超過最大血量的此比例時加白框 */
     OVERSHIELD_RATIO: 0.5,
     CAST: { GAP: 2, HEIGHT: 4 },
-    /** 控制條：位在外框上方 OFFSET，沒有記錄最大值的控制以 DEFAULT_MAX 秒為滿條 */
-    CC: { OFFSET: 12, HEIGHT: 6, LABEL_GAP: 2, FONT: 'bold 9px Arial', DEFAULT_MAX: 5 },
 } as const;
 
 /** 單位頭頂圓形量表（GaugePainter）：詠唱進度（控制與增益的剩餘時間改由 HUD_STATUS_STRIP 圖示列顯示） */
@@ -279,78 +270,14 @@ export const UI_ICON_BAKE = {
     BOMB_FUSE_END_UP: 8,
     /** 預設技能圖示半徑（px） */
     DEFAULT_SKILL_RADIUS: 6,
-    /** 狀態符號光暈模糊（px） */
-    STATUS_GLOW_BLUR: 5,
-    /** 暈眩螺旋每點半徑增量（px） */
-    HALO_SPIRAL_STEP: 1.5,
-    /** 沉默方框半寬（px） */
-    LOCK_HALF_WIDTH: 12,
-    /** 沉默方框向上位移（px） */
-    LOCK_TOP: 10,
-    /** 沉默方框寬度（px） */
-    LOCK_WIDTH: 24,
-    /** 沉默點水平間距（px） */
-    LOCK_DOT_SPACING: 6,
-    /** 沉默點向上距離（px） */
-    LOCK_DOT_UP: 2,
-    /** 放逐稜晶圖示半徑（px） */
-    PRISM_RADIUS: 14,
-    /** 中毒符文半徑（px） */
-    POISON_RUNE_RADIUS: 14,
-    /** 中毒交叉線向左位移（px） */
-    POISON_CROSS_LEFT: 4,
-    /** 中毒交叉線向上位移（px） */
-    POISON_CROSS_UP: 4,
-    /** 再生十字半高（px） */
-    REGEN_HALF_HEIGHT: 10,
-    /** 再生十字半寬（px） */
-    REGEN_HALF_WIDTH: 10,
-    /** 預設符文半徑（px） */
-    DEFAULT_RUNE_RADIUS: 14,
-    /** 骷髏頭部向上距離（px） */
-    SKULL_HEAD_UP: 4,
-    /** 骷髏頭部半徑（px） */
-    SKULL_HEAD_RADIUS: 8,
-    /** 骷髏下顎向左位移（px） */
-    SKULL_JAW_LEFT: 6,
-    /** 骷髏下顎寬度（px） */
-    SKULL_JAW_WIDTH: 12,
-    /** 骷髏下顎高度（px） */
-    SKULL_JAW_HEIGHT: 8,
-    /** 骷髏左眼向左距離（px） */
-    SKULL_EYE_LEFT: 3,
-    /** 骷髏眼睛向上距離（px） */
-    SKULL_EYE_UP: 4,
-    /** 嘲諷左括號向左距離（px） */
-    ANGRY_LEFT: 10,
-    /** 嘲諷括號半高（px） */
-    ANGRY_HALF_HEIGHT: 10,
-    /** 嘲諷左括號折點向左距離（px） */
-    ANGRY_LEFT_KINK: 5,
-    /** 嘲諷中心直線半高（px） */
-    ANGRY_CENTER_HALF_HEIGHT: 12,
-    /** 嘲諷右括號折點水平位置（px） */
-    ANGRY_RIGHT_KINK: 5,
-    /** 致盲眼形水平半徑（px） */
-    EYE_RADIUS_X: 12,
-    /** 致盲眼形垂直半徑（px） */
-    EYE_RADIUS_Y: 6,
-    /** 致盲斜線端點距中心（px） */
-    EYE_SLASH_EXTENT: 12,
-    /** 護盾十字半高（px） */
-    SHIELD_CROSS_HALF_HEIGHT: 8,
-    /** 護盾十字半寬（px） */
-    SHIELD_CROSS_HALF_WIDTH: 8,
-    /** 預設狀態圖示半徑（px） */
-    DEFAULT_STATUS_RADIUS: 8,
 } as const;
 
 /**
- * 單位標示（RenderSpec §4「玩家單位標示」）：輪廓光（UnitOutlinePass）＋腳下那一格的地塊光（GridRenderStrategy → GridOverlays 的 LIGHT）。
- * 輪廓畫在世界層之後、血條之前，人擠在一起或站在障礙物後面也看得到。粗細是螢幕 CSS px，不隨鏡頭縮放變；
+ * 單位標示（RenderSpec §4「玩家單位標示」）：輪廓光（engine/render3d/scene/units/UnitOutline）＋腳下那一格的地塊光（GridRenderStrategy → GridOverlays 的 LIGHT）。
+ * 輪廓畫在剪影之後、不測深度，人擠在一起或站在障礙物後面也看得到。粗細是螢幕 CSS px，不隨鏡頭縮放變；
  * 內圈實線 WIDTH_PX，外圈淡光暈 GLOW_WIDTH_PX（要比 WIDTH_PX 寬才看得到），光暈不透明度 GLOW_ALPHA，整圈再乘 ALPHA。
  * TILE_LIGHT＝地塊光強度：格子頂面 screen 疊色，不透明度＝min(GRID_OVERLAY.LIGHT.MAX_ALPHA, 強度×GAIN)；優先序最低，同格有預警、危害、區域時讓開。
- * 誰拿哪一種只在 UnitOutlinePass.outlineKindOf 判斷。
+ * 誰拿哪一種只在 engine/renderers/units/outlineKind.ts 的 outlineKindOf 判斷。
  */
 export const UNIT_OUTLINE = {
     /** 奧義直傷的短暫暗邊。只描身體，不亮地塊。 */
@@ -425,8 +352,6 @@ export const TACTICAL_DRAW = {
     DEBUG_SUMMARY_Y: 32,
     /** 尖峰摘要縱向位置（px） */
     DEBUG_SPIKE_Y: 44,
-    /** 尖峰摘要之後的診斷行（地塊快取、打光計數、飛行記錄）的行距（px），第一行在 DEBUG_SPIKE_Y 下一行 */
-    DEBUG_LINE_H: 12,
     /** 驟死警告閃爍半週期（ms） */
     SUDDEN_DEATH_BLINK_MS: 500,
     /** 驟死警告標題縱向位置（px） */

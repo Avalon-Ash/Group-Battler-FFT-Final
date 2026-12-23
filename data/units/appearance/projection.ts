@@ -1,17 +1,16 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  projection — 角色投影的高度 SSOT（投影中心、頭頂、血條）  ║
-// ║  職責：從「精靈資料」推導投影離腳下地面的高度，不依賴圖集    ║
-// ║        載入，所以模擬端（tick 內發射投射物）也能直接讀      ║
-// ║  [ARCH] 規則見 engine/renderers/RenderSpec.ts §4。測試      ║
-// ║  tests/CoreProjection.test.ts 比對本檔與                    ║
-// ║  SpriteUnitRenderer.getHeadHeight（實際圖集），不得漂移。   ║
+// ║  職責：從 UNIT_SPRITE 的角色高度推導投影離腳下地面的高度，  ║
+// ║        不依賴模型載入，所以模擬端（tick 內發射投射物）也能  ║
+// ║        直接讀；3D 模型照頭頂高度縮放（UnitLayer）。         ║
+// ║  [ARCH] 規則見 engine/renderers/RenderSpec.ts §4。          ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BodyTypeId } from '../../../types';
 import { HUD_ANCHOR, UNIT_SPRITE } from '../../../constants';
 import { BODY_TYPE_PROFILE } from './bodyTypes';
 
-/** 站姿「腳底到頭頂」的高度（螢幕 px）＝精靈目標高度 × 體型 heightScale。傳入已解析的體型（resolveBodyType） */
+/** 站姿「腳底到頭頂」的高度（螢幕 px）＝角色高度 × 體型 heightScale。傳入已解析的體型（resolveBodyType） */
 export function projectionHeadHeight(body: BodyTypeId): number {
     return UNIT_SPRITE.targetHeightCanvasUnits * (BODY_TYPE_PROFILE[body]?.heightScale ?? 1);
 }

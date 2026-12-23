@@ -8,8 +8,7 @@
 import { VFXSystem } from "./VFXSystem";
 import { VFX_REGISTRY } from "../../../data/vfx/VFXRegistry";
 import { EmitterConfig, Range } from "../../../types/VFXSchema";
-import { VFXFactory, particleTexture } from "../../graphics/VFXFactory";
-import { ISO_SCALE_Y, VFX_GROUND_TYPES, VFX_PARAM, VFX_BUDGET, FIXED_ORIENTATION_PARTICLE_TYPES, SELF_DRAWN_PARTICLE_TYPES, VFX_PRESENTATION_PARAM } from "../../../constants";
+import { ISO_SCALE_Y, VFX_GROUND_TYPES, VFX_PARAM, VFX_BUDGET, FIXED_ORIENTATION_PARTICLE_TYPES, VFX_PRESENTATION_PARAM } from "../../../constants";
 import { getQualityTier } from "../../renderers/RenderQuality";
 import { vfxPartStore } from "../../renderers/vfxparts/VFXPartStore";
 import { VFX_PARTS } from "../../../data/vfx/parts/partConfig";
@@ -124,13 +123,8 @@ export class VFXPlayer {
             p.delay = rnd(config.delay);
             p.size = rnd(config.size) * scale;
             if (scale !== 1) p.fxScale = scale;
-            if (config.height !== undefined) p.height = rnd(config.height);
             p.color = colorOverride || pickColor(config.colors);
             p.type = config.particleType;
-            if (config.visualStyle) {
-                p.style = config.visualStyle;
-                p.visualStyle = config.visualStyle; // Ensure visualStyle is also set
-            }
             if (config.drag !== undefined) p.drag = config.drag;
             if (config.locked) p.locked = true;
             if (config.lockReason) p.lockReason = config.lockReason;
@@ -148,9 +142,6 @@ export class VFXPlayer {
             }
             if (config.groundAnchored) p.groundAnchored = true;
             if (config.partAnim?.rise) p.spawnZ = pz;
-            if (!p.image && !SELF_DRAWN_PARTICLE_TYPES.has(p.type)) {
-                p.image = VFXFactory.getTexture(particleTexture(p.type), p.color);
-            }
             system.state.particles.push(p);
         }
     }

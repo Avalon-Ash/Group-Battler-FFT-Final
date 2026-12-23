@@ -1,5 +1,7 @@
 # Lionheart role skin sources
 
+Kept as a design record: the Blender scripts that read these files were removed with the 2.5D renderer (ADR 0066); the last copy is under the local tag `archive/last-25d`.
+
 Offline trials for BLUE TANK / RANGER / MAGE / SUPPORT. Runtime assets are unchanged.
 
 - `hair-scalp.json` contains original Barbarian head vertices and only the source polygons whose mean UV u is below 0.125. This excludes raised eyebrow geometry and retains the exact scalp used by the approved warrior hairstyle. No vertex coordinates were sculpted or scaled in this source extraction. The full source GLB SHA256 is embedded in the file.

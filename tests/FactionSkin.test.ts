@@ -1,5 +1,5 @@
 // 陣營皮膚表（data/units/factionSkin.ts）守門測試：
-// 1. 每個 Team × Role × BodyType 都有完整皮膚；2. 每個貼圖槽都能解析（資產或程序化退路）；
+// 1. 每個 Team × Role 都有完整皮膚；2. 每個貼圖槽都能解析（資產或程序化退路）；
 // 3. public/assets/factions/manifest.json 合法且登記的檔案存在；4. 單位／棋座繪製器不再自行判斷陣營。
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
@@ -15,7 +15,6 @@ import {
     FactionAssetManifest,
     FactionSkin,
     getFactionSkin,
-    getFactionSkinByAtlasKey,
     resolveTextureSlot,
     textureSlotKeys,
     isValidTextureSlotKey,
@@ -35,26 +34,21 @@ function collectLeaves(value: unknown, path: string, out: { path: string; value:
 }
 
 describe('FACTION_SKINS completeness', () => {
-    it('every Team x Role x BodyType has a complete skin', () => {
+    it('every Team x Role has a complete skin', () => {
         for (const team of TEAMS) {
             for (const role of ROLES) {
-                for (const body of BODIES) {
-                    const skin = FACTION_SKINS[FACTION_KEY[team]][role][body];
-                    expect(skin, `${team}:${role}:${body}`).toBeDefined();
-                    expect(skin.team).toBe(team);
-                    const leaves: { path: string; value: unknown }[] = [];
-                    collectLeaves(skin, `${FACTION_KEY[team]}:${role}:${body}`, leaves);
-                    for (const leaf of leaves) {
-                        if (leaf.path.endsWith('.tint')) continue; // null = 不染色
-                        expect(leaf.value, leaf.path).not.toBeUndefined();
-                        if (typeof leaf.value === 'string') expect(leaf.value.length, leaf.path).toBeGreaterThan(0);
-                        if (typeof leaf.value === 'number') expect(Number.isFinite(leaf.value), leaf.path).toBe(true);
-                        if (Array.isArray(leaf.value)) expect(leaf.value.length, leaf.path).toBeGreaterThan(0);
-                    }
-                    expect(skin.pedestal.radius).toBeGreaterThan(0);
-                    expect(skin.sprite.atlasKey).toBe(`${FACTION_KEY[team]}:${role}:${body}`);
-                    expect(getFactionSkinByAtlasKey(skin.sprite.atlasKey)).toBe(skin);
+                const skin = FACTION_SKINS[FACTION_KEY[team]][role];
+                expect(skin, `${team}:${role}`).toBeDefined();
+                expect(skin.team).toBe(team);
+                const leaves: { path: string; value: unknown }[] = [];
+                collectLeaves(skin, `${FACTION_KEY[team]}:${role}`, leaves);
+                for (const leaf of leaves) {
+                    expect(leaf.value, leaf.path).not.toBeUndefined();
+                    if (typeof leaf.value === 'string') expect(leaf.value.length, leaf.path).toBeGreaterThan(0);
+                    if (typeof leaf.value === 'number') expect(Number.isFinite(leaf.value), leaf.path).toBe(true);
+                    if (Array.isArray(leaf.value)) expect(leaf.value.length, leaf.path).toBeGreaterThan(0);
                 }
+                expect(skin.pedestal.radius).toBeGreaterThan(0);
             }
         }
     });
@@ -63,7 +57,6 @@ describe('FACTION_SKINS completeness', () => {
         const blue = getFactionSkin(Team.BLUE);
         const red = getFactionSkin(Team.RED);
         expect(blue.pedestal.style).not.toBe(red.pedestal.style);
-        expect(blue.projection.trailColor).not.toBe(red.projection.trailColor);
         expect(blue.death.style).not.toBe(red.death.style);
         expect(blue.pedestal.rim).not.toBe(red.pedestal.rim);
     });
@@ -71,11 +64,8 @@ describe('FACTION_SKINS completeness', () => {
     it('getFactionSkin never throws and falls back for unknown keys', () => {
         const unknownTeam = 99 as unknown as Team;
         const unknownRole = 'BARD' as unknown as Role;
-        const unknownBody = 'GIANT' as unknown as BodyTypeId;
         expect(getFactionSkin(unknownTeam).key).toBe('BLUE');
         expect(getFactionSkin(Team.RED, unknownRole).key).toBe('RED');
-        expect(getFactionSkin(Team.RED, Role.MAGE, unknownBody).sprite.atlasKey).toBe('RED:MAGE:MALE');
-        expect(getFactionSkinByAtlasKey('nonsense')).toBeNull();
     });
 });
 
@@ -142,9 +132,7 @@ describe('Renderers read faction visuals only from FACTION_SKINS', () => {
         'engine/graphics/units/ImperialTokenFactory.ts',
         'engine/graphics/units/CovenantTokenFactory.ts',
         'engine/graphics/units/PedestalGeometry.ts',
-        'engine/renderers/units/painters/UnitShadowPainter.ts',
-        'engine/renderers/units/painters/UnitBodyPainter.ts',
-        'engine/renderers/units/painters/UnitDeathPainter.ts',
+        'engine/renderers/units/painters/UnitPedestalPainter.ts',
         'engine/renderers/status/painters/ShieldPainter.ts',
         'engine/presentation/visuals/effects/UnitShatter.ts',
     ];

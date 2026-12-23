@@ -145,7 +145,6 @@ export class ImpactFx {
     private readonly waves: ScreenWave[] = [];
     private readonly rand = createRandomStream(F.SEED);
     private readonly point = new Vector3();
-    private readonly dir = new Vector3();
     private readonly color = new Color();
     private seen = 0;
     private next = 0;

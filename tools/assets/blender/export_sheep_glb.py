@@ -1,8 +1,8 @@
 """Polymorph sheep for the 3D renderer: a small rigged glb (idle nod, walk).
 Run: blender -b -t 4 -P tools/assets/blender/export_sheep_glb.py -- public/assets/units3d/sheep.glb
-The output is the runtime file: it does not go through build-units.mjs (that one is for roles).
+The output is the runtime file.
 
-Same proportions as the approved short-legged sheep of render_status_art.py (sheep(), --short-legs).
+Proportions follow the approved short-legged sheep.
 Model space: 1 unit = HEX_SIZE, feet at the origin, facing -Y (glTF +Z), so the runtime scale is 1
 (data/units/appearance/unitModels.ts). One mesh, one colour atlas of flat swatches, COLOR_0 red = occlusion.
 """

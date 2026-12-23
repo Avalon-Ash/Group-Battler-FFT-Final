@@ -1,4 +1,4 @@
-// 新渲染器的單位擺位與姿勢（開案書 render-arch §5.1 第 3 步、RenderSpec §15「單位」）。不經 GL。
+// 單位的擺位與姿勢（開案書 render-arch §5.1 第 3 步、RenderSpec §15「單位」）。不經 GL。
 //   位置：WorldSpace.fromUnitFrame 把 UnitFrame 換成場景位置，投回螢幕＝Canvas 2D 畫腳底的那一點；
 //         和腳下那格的 TERRAIN op（fromTileOp）是同一把尺，轉場與漂浮時單位跟著地塊動。
 //   姿勢：computeUnitPose 只由這一幀的模擬狀態與戰鬥時間導出（沒有跨幀狀態）。
@@ -7,12 +7,11 @@ import { OrthographicCamera, Vector3 } from 'three';
 import { WorldSpace } from '../engine/render3d/WorldSpace';
 import { computeUnitPose, createUnitPose } from '../engine/render3d/scene/units/UnitPose';
 import { UnitFrameStore, type UnitFrame, type UnitFramePhase } from '../engine/renderers/frame/UnitFrame';
-import { UnitDeathPainter } from '../engine/renderers/units/painters/UnitDeathPainter';
 import { PointerProjector } from '../engine/math/PointerProjector';
 import { VisualMath } from '../engine/math/VisualMath';
 import { Agent } from '../engine/core/Agent';
 import { HexUtils, type MapConfig } from '../engine/utils';
-import { computeDeathFade } from '../data/units/appearance/deathMotion';
+import { computeDeathFade, deathKnockOffset } from '../data/units/appearance/deathMotion';
 import { getAgentPhaseOffset } from '../data/units/appearance/selectSpriteFrame';
 import { UNIT_SPRITE } from '../constants';
 import { R3D_SPACE, R3D_UNIT } from '../constants/render3d';
@@ -172,7 +171,7 @@ describe('單位姿勢：computeUnitPose', () => {
         expect(early.anim).toBe('death');
         expect(early.progress).toBeCloseTo(fade.fall, 9);
         expect(early.alpha).toBe(1);
-        const lift = UnitDeathPainter.getKnockOffset(a).lift;
+        const lift = deathKnockOffset(a).lift;
         expect(lift, '這組初速真的有彈起來').toBeGreaterThan(1);
         expect(early.airPx).toBeCloseTo(lift, 9);
         expect(early.flash).toBe(0);
@@ -183,7 +182,7 @@ describe('單位姿勢：computeUnitPose', () => {
         expect(late.progress).toBe(1);
         expect(late.alpha).toBeCloseTo(lateFade.alpha, 9);
         expect(late.alpha).toBeLessThan(1);
-        expect(late.airPx).toBeCloseTo(UnitDeathPainter.getKnockOffset(a).lift - lateFade.sink, 9);
+        expect(late.airPx).toBeCloseTo(deathKnockOffset(a).lift - lateFade.sink, 9);
 
         a.deathTimer = a.DEATH_ANIM_DURATION;
         expect(computeUnitPose(frameOf(a), T, createUnitPose()).visible).toBe(false);

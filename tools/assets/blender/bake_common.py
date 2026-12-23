@@ -1,8 +1,8 @@
-"""Shared Blender bake setup for sprite-style renders (obstacles, CC bodies): camera, toon material, outline, normalise.
+"""Shared Blender bake setup for the obstacle sprites: camera, toon material, outline, normalise.
 
-Camera: orthographic, elevation 30deg = engine ISO_SCALE_Y 0.5, key sun from upper left (SUN_EULER_DEG; render_unit.py reads it from here).
+Camera: orthographic, elevation 30deg = engine ISO_SCALE_Y 0.5, key sun from upper left (SUN_EULER_DEG).
 World scale: 1 Blender unit = HEX_SIZE (hex circumradius). PX_PER_HEX pixels per unit; the ground origin (cell centre)
-lands at pixel ANCHOR. Imported by render_obstacle.py and render_cc_body.py (run inside Blender: blender -b -P ...).
+lands at pixel ANCHOR. Imported by render_obstacle.py (run inside Blender: blender -b -P ...).
 """
 import bpy, math
 from mathutils import Vector
@@ -15,7 +15,7 @@ ELEVATION_DEG = 30.0
 OUTLINE_RGB = (0.07, 0.05, 0.05)
 OUTLINE_PX = 2.0
 
-# Bake lighting, single source for render_unit.py / render_obstacle.py / render_cc_body.py / render_status_art.py.
+# Bake lighting.
 # TOON_RAMP: (position on the diffuse-lit value, multiplier colour); CONSTANT interpolation = 3 flat bands
 # (ART_STYLE_BIBLE 11.1). The darkest band leans blue on purpose.
 TOON_RAMP = ((0.0, (0.50, 0.50, 0.58)), (0.38, (0.80, 0.80, 0.82)), (0.72, (1.0, 1.0, 1.0)))

@@ -27,8 +27,7 @@
 import { Agent } from "../../game";
 import { HexUtils, MapConfig } from "../../utils";
 import { VisualMath } from "../../math/VisualMath";
-import { UnitDeathPainter } from "../units/painters/UnitDeathPainter";
-import { computeDeathGround } from "../../../data/units/appearance/deathMotion";
+import { computeDeathGround, deathKnockOffset, deathKnockVelocity } from "../../../data/units/appearance/deathMotion";
 import { UNIT_FRAME, ISO_SCALE_Y, AFTERIMAGE, VFX_PARAM } from "../../../constants";
 import { resolveBodyType } from "../../../data/units/appearance/bodyTypes";
 import { hudBarHeight } from "../../../data/units/appearance/projection";
@@ -78,9 +77,6 @@ export interface UnitFrame {
     /** 死區濾波後的腳點 Y ＋ 轉場位移：AURA 的 op.y（掛在施法者身上的空中效果，不含腳下格抬升，RenderSpec §2） */
     readonly sortFootY: number;
     readonly hexUnderFoot: Hex;
-    /** hexUnderFoot 的格心（世界座標，不含轉場位移）：詠唱環在施法者那格的前半由 AURA op 補畫時的裁切中心 */
-    readonly hexCenterX: number;
-    readonly hexCenterY: number;
     /** VisualMath.getVisualBodyCenterY(floorY, physics.z)：護盾與包裹類狀態 */
     readonly bodyCenterY: number;
     /** 血條錨點 Y：腳底繪製 Y − physics.z − hudBarHeight(體型)（投影頭頂 + HUD_ANCHOR.barHeadMargin；血條、量表、頭頂狀態圖示共用） */
@@ -96,7 +92,7 @@ function createFrame(agent: Agent): MutableUnitFrame {
     return {
         agent, isCorpse: false, visible: false,
         footX: 0, footY: 0, transition: 0, groundH: 0, floorY: 0, drawY: 0, sortY: 0, sortBias: 0, sortFootY: 0,
-        hexUnderFoot: { q: 0, r: 0 }, hexCenterX: 0, hexCenterY: 0, bodyCenterY: 0, hudAnchorY: 0,
+        hexUnderFoot: { q: 0, r: 0 }, bodyCenterY: 0, hudAnchorY: 0,
         ghosts: createGhostSlots(), ghostCount: 0,
     };
 }
@@ -180,7 +176,7 @@ export class UnitFrameStore {
     }
 
     /**
-     * drawWorld 開頭呼叫一次（提交之前）。renderHeightAt 是 RenderPipeline 的繪製用高度函式（已扣漂浮位移）。
+     * RenderPipeline.prepareWorld 每幀呼叫一次（提交之前）。renderHeightAt 是 RenderPipeline 的繪製用高度函式（已扣漂浮位移）。
      * hasGround 有值時，屍體擊飛滑出已塌陷地塊就墜落（computeDeathGround）。
      */
     public build(
@@ -407,14 +403,14 @@ export class UnitFrameStore {
         // 擊飛中的屍體：滑行位移併入繪製位置與深度排序鍵，
         // 否則排序仍以死亡點計算，滑到前方時會被後排地塊／障礙物來回覆蓋而閃爍。
         if (isCorpse) {
-            const knock = UnitDeathPainter.getKnockOffset(agent);
+            const knock = deathKnockOffset(agent);
             footX += knock.x;
             footY += knock.y;
 
             // 擊飛滑行是繪製位移，物理不知道屍體移動了：腳下高度要跟著滑到的那一格，
             // 滑出已塌陷的地塊（虛空）就從該刻起墜落（回收仍走原本的死亡計時，不新增寫入者）。
             if (hasGround) {
-                const v = UnitDeathPainter.getKnockVelocity(agent);
+                const v = deathKnockVelocity(agent);
                 groundH = computeDeathGround(baseX, baseY, v.vx, v.vy, v.vz, agent.deathTimer, {
                     hexAt: (x, y) => HexUtils.fromPx(x, y, mapConfig),
                     hasGround,
@@ -445,10 +441,7 @@ export class UnitFrameStore {
         // 排序用腳下格帶滯後（resolveSortHex）：高度仍由 getUnitGroundHeight 決定，不受影響
         const hexUnderFoot = f.hexUnderFoot;
         const sortMem = this.resolveSortHex(hexUnderFoot, agent, footX, footY, mapConfig);
-        const hexCenter = HexUtils.toPx(hexUnderFoot.q, hexUnderFoot.r, mapConfig);
-        const hexCenterY = hexCenter.y;
-        f.hexCenterX = hexCenter.x;
-        f.hexCenterY = hexCenterY;
+        const hexCenterY = HexUtils.toPx(hexUnderFoot.q, hexUnderFoot.r, mapConfig).y;
 
         const floorY = footY - groundH;
         const pz = isNaN(agent.physics?.z) ? 0 : agent.physics.z;

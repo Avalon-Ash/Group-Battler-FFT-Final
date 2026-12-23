@@ -1,9 +1,9 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  UnitAuraPainter — 詠唱光環（一般詠唱環、奧義聖域、AOE 擴張） ║
 // ║  拆成兩部分（RenderSpec §9「懸空平面」）：                   ║
-// ║  ・drawRings：腰部高度的水平環（平面），由 GroundDrapeLayer   ║
-// ║    以 planeZ 逐格裁切繪製——前方較低的地塊不再蓋掉環，        ║
-// ║    比環高的前景地塊照樣擋住；施法者那格的前半由 AURA op 補畫。║
+// ║  ・drawRings：腰部高度的水平環（平面），登記進               ║
+// ║    GroundDrapeLayer，由 BridgeDrape 以 planeZ 記成一整片——    ║
+// ║    比環高的地塊與單位擋住它，交給深度測試。                  ║
 // ║  ・drawCastingVFX／drawUltimateChantVFX：只剩垂直部分        ║
 // ║    （上升光點、能量柱），留在 AURA op。                      ║
 // ║  [ARCH] 全部是預烘焙零件（V5b）：法陣＝magicCircle（外層／   ║
@@ -11,8 +11,7 @@
 // ║  glow、能量柱＝pillar。色階＝陣營×技能屬性                   ║
 // ║  （data/vfx/element_ramps.ts），不吃技能顏色字串。平面零件   ║
 // ║  先在地面旋轉再壓扁（drawPart 的 ground 標記）；             ║
-// ║  混合模式固定 CAST_RING.BLEND，                              ║
-// ║  鋪設的離屏貼回與施法者那格直接畫的結果一致。                 ║
+// ║  混合模式固定 CAST_RING.BLEND。                              ║
 // ║  sprite 依（色階、陣營）快取，普通施法環、奧義環、光點、     ║
 // ║  能量柱拆成各自第一次用到才取，每幀零配置。                   ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -122,16 +121,7 @@ function castingSkill(agent: Agent) {
 export const UnitAuraPainter = {
     RING_LIFT,
 
-    /** 施法中的環在平面上的最大半徑（含光暈），GroundDrape 用來判斷蓋到哪些格；不在施法回傳 0 */
-    ringRadius(agent: Agent): number {
-        const skill = castingSkill(agent);
-        if (!skill) return 0;
-        const ring = skill.tag === 'ULT' ? HEX_SIZE * CAST_RING.ULT_SIZE : HEX_SIZE * CAST_RING.BASE_SIZE * (1 + CAST_RING.PULSE);
-        const aoe = skill.tag !== 'ULT' && skill.type === 'AOE' ? (skill.aoeRadius || 1) * HEX_SIZE : 0;
-        return Math.max(ring, aoe) + CAST_RING.GLOW_PAD;
-    },
-
-    /** 在原點（環平面的中心）畫施法者的所有水平環。GroundDrape 的繪製函式，也供 AURA op 補畫施法者那格的前半。 */
+    /** 在原點（環平面的中心）畫施法者的所有水平環。GroundDrape 登記的繪製函式，由 BridgeDrape 記錄。 */
     drawRings(ctx: CanvasRenderingContext2D, agent: Agent, t: number, layout: HexLayout): void {
         const skill = castingSkill(agent);
         if (!skill) return;
@@ -199,10 +189,5 @@ export const UnitAuraPainter = {
             const alpha = (C.ULT_PILLAR_ALPHA + C.ULT_PILLAR_FLICKER * Math.sin(t * C.ULT_PILLAR_FLICKER_FREQ + i)) * progress;
             drawPart(ctx, pillar, x + verts[i].x, y - RING_LIFT + verts[i].y, { scaleY: sy, alpha });
         }
-    },
-
-    /** 測試／工具用：丟掉解析快取 */
-    reset(): void {
-        cache.clear();
     },
 };

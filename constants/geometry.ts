@@ -109,18 +109,10 @@ export const GRID_SPATIAL = {
     PICK_HALF_WIDTH_FACTOR: 0.9,
     /** 選格垂直半高相對 HEX_SIZE 的倍率。 */
     PICK_HALF_HEIGHT_FACTOR: 0.6,
-    /** 障礙物遮擋單位的垂直距離上限（像素）。 */
-    OBSTACLE_OCCLUSION_Y_RANGE: 120,
-    /** 障礙物遮擋判定的水平距離（px，格心到單位） */
-    OBSTACLE_OCCLUSION_X_RANGE: 60,
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */
 export const VISUAL_MATH_PARAM = {
-    /** 地平線垂直位置（畫面高度比例） */
-    HORIZON_Y_PCT: 0.62,
-    /** 投射物命中容許距離平方（px²） */
-    PROJECTILE_HIT_TOLERANCE_SQ: 900,
     /** 地面覆蓋層抬升（px） */
     LAYER_OVERLAY: 5,
     /** 陰影層抬升（px） */
@@ -145,16 +137,6 @@ export const VISUAL_MATH_PARAM = {
     IN_RATE: 1.5,
     /** 進場緩動曲線指數（無單位） */
     IN_CURVE_POWER: 4,
-    /** 陰影尺寸下限（倍） */
-    SHADOW_MIN_SCALE: 0.4,
-    /** 陰影尺寸衰減高度（px） */
-    SHADOW_SCALE_HEIGHT: 500,
-    /** 陰影不透明度下限（比例） */
-    SHADOW_MIN_ALPHA: 0.05,
-    /** 地面陰影不透明度（比例） */
-    SHADOW_BASE_ALPHA: 0.35,
-    /** 陰影不透明度衰減高度（px） */
-    SHADOW_ALPHA_HEIGHT: 300,
     /** 缺失目標深度絕對值（px） */
     MISSING_TARGET_DEPTH: 9999,
     /** 地面目標字串前綴長度（字元） */

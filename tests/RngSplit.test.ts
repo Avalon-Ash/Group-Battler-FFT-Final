@@ -13,11 +13,6 @@ vi.mock('../engine/renderers/vfxparts/VFXPartStore', async (orig) => ({
     vfxPartStore: { get: () => undefined },
 }));
 
-vi.mock('../engine/graphics/VFXFactory', async (orig) => ({
-    ...(await orig<typeof import('../engine/graphics/VFXFactory')>()),
-    VFXFactory: { getTexture: () => undefined, reset: () => undefined },
-}));
-
 const ROOT = path.resolve(__dirname, '..');
 
 // 模擬層：任何影響戰鬥結果／場景生成的程式碼。這些檔案不得呼叫 Math.random（改用 engine/math/rng 的 random()）。

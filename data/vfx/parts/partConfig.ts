@@ -10,7 +10,7 @@ export const VFX_PARTS = {
     },
     /** 各品質階層條目上限 [0..3]；459 條工作集 × 1.25 取整，階層 2／3 維持 320 條 */
     MAX_ENTRIES_BY_TIER: [576, 576, 320, 320] as const,
-    /** 縮小烘焙時（新渲染器的受限裝置）的條目上限：圖小了，記憶體由位元組上限管；低於 459 條工作集就會互相擠掉、反覆重烘（12-02 實測） */
+    /** 縮小烘焙時（受限裝置）的條目上限：圖小了，記憶體由位元組上限管；低於 459 條工作集就會互相擠掉、反覆重烘（12-02 實測） */
     SCALED_BAKE_MAX_ENTRIES: 576,
     /** 各階層 RGBA 預算；R1 工作集 177.61 MiB × 1.25 取整，階層 2／3 維持 96 MiB；超額丟 LRU */
     MAX_BYTES_BY_TIER: [224 * 1024 * 1024, 224 * 1024 * 1024, 96 * 1024 * 1024, 96 * 1024 * 1024] as const,
@@ -30,7 +30,7 @@ export const VFX_PARTS = {
     BAKE_SCALE: 2,
     /** 柔邊零件（非硬光暈 glow、煙）只有漸層、沒有線條，放大也不會糊；以 1 倍烘焙省 3/4 記憶體（壓力情境的最大條目就是 256 半徑光暈，4.2 MB） */
     SOFT_BAKE_SCALE: 1,
-    /** 受限裝置新渲染器壓低烘焙倍率時的下限（相對 BAKE_SCALE／SOFT_BAKE_SCALE；依賴 Render3D.sourceScale） */
+    /** 受限裝置壓低烘焙倍率時的下限（相對 BAKE_SCALE／SOFT_BAKE_SCALE；依賴 Render3D.sourceScale） */
     MIN_BAKE_SCALE_MUL: 0.1,
     /** 動畫零件的影格數（品質階層 0） */
     FRAMES: { flame: 8, bolt: 3, beam: 4, film: 24 } as const,
