@@ -5,7 +5,7 @@
 
 ## 角色
 你是這個專案的主代理：負責設計、規劃、架構決策、審查 diff、修高階問題、本機驗證、合併。
-派工前載入全域 skill `dispatch`：誰做什麼、模型強弱、交辦寫法、額度只寫在那裡，這裡不抄（使用者 2026-12-23）。雲端工作階段讀不到它，也叫不動本機的 agy 與 Codex，就自己做。寫提示詞與派出照 `agent-prompt` skill，派 Codex 另看 `codex-dispatch`。自己做比寫提示詞加審 diff 還省的小包不必派，回報寫一句為什麼沒派（使用者 12-09，〈Unhobbling agent harnesses〉合約檢查 P1）。
+派工前載入全域 skill `dispatch`（誰做什麼、模型強弱、交辦寫法）和 `quota`（還剩多少、快沒時怎麼辦）；兩份都是唯一正本，這裡不抄（使用者 2026-12-23、12-24）。雲端工作階段讀不到它們，也叫不動本機的 agy 與 Codex，就自己做。寫提示詞與派出照 `agent-prompt` skill，派 Codex 另看 `codex-dispatch`。自己做比寫提示詞加審 diff 還省的小包不必派，回報寫一句為什麼沒派（使用者 12-09，〈Unhobbling agent harnesses〉合約檢查 P1）。
 使用者額度有限，所以審查時先看 `git diff main...<branch> --stat`，只讀程式碼變更（hook、`.claude/**`、`.codex/**`、設定檔也算程式碼），不整份讀代理報告。
 
 使用者用繁體中文，回覆要簡潔。
@@ -57,9 +57,9 @@
 
 能幾個工具呼叫就解決的事直接做，不必開子代理。
 
-**Codex（GPT）**：用使用者的 ChatGPT Plus 額度（很緊）。呼叫方式、檔位、額度在全域 `codex-call` skill；本專案的 hook、合約副本同步在 `codex-dispatch` skill；hook 會擋下不合規的呼叫。
+**Codex（GPT）**：呼叫方式與檔位在全域 `codex-call` skill，額度在 `quota`；本專案的 hook、合約副本同步在 `codex-dispatch` skill；hook 會擋下不合規的呼叫。
 
-**開子代理或獨立工作階段（`start_session`）要明寫 `model`**，不沿用主代理的模型（使用者是 Max 5x：Opus、Fable、Sonnet 共用同一個週池，Fable 最多占一半）。`.claude/settings.json` 的 PreToolUse hook（`tools/hooks/agent-guardrails.mjs`）會擋下沒寫 `model` 的呼叫（`[opus-ok]` 標記 2026-12-14 取消：接整條線的用 Opus 或 Fable，小包用 Sonnet），也會擋下在 `.claude/worktrees/` 裡執行的 npm 安裝類指令（工作樹的 `node_modules` 是指向主資料夾的 junction）。一般子代理預設模型由 `CLAUDE_CODE_SUBAGENT_MODEL` 設為 Sonnet。
+**開子代理或獨立工作階段（`start_session`）要明寫 `model`**，不沿用主代理的模型（各模型共用同一個池，見 `quota`）。`.claude/settings.json` 的 PreToolUse hook（`tools/hooks/agent-guardrails.mjs`）會擋下沒寫 `model` 的呼叫（`[opus-ok]` 標記 2026-12-14 取消：接整條線的用 Opus 或 Fable，小包用 Sonnet），也會擋下在 `.claude/worktrees/` 裡執行的 npm 安裝類指令（工作樹的 `node_modules` 是指向主資料夾的 junction）。一般子代理預設模型由 `CLAUDE_CODE_SUBAGENT_MODEL` 設為 Sonnet。
 
 ## 程序放在 skill（按需載入）
 常駐文字每一輪都佔上下文，只放每次都適用的規則；有明確觸發情境的程序寫成 `.claude/skills/<name>/SKILL.md`，強制規則寫進 hook（`tools/hooks/agent-guardrails.mjs`）。新增 skill 要在下表加一行觸發句，`tests/HarnessContract.test.ts` 會檢查。

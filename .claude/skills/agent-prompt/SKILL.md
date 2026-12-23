@@ -10,7 +10,7 @@ description: 撰寫給 agy（Gemini，主代理直接派；備援是使用者在
 ## 開一輪的流程（預設：主代理用 agy 派）
 1. 寫 `docs/<NAME>_AGENT_PROMPT.md`（本 skill 的範本），放在下一步開好的工作樹 clone 裡，派工時用絕對路徑。不放 scratchpad：那在 `C:\Git` 工作區外（憲法），代理不該去讀。
 2. **工作資料夾**：在 repo 外開**獨立 clone**（`git clone --no-hardlinks <主資料夾> C:\Git\_wt_<topic>`），切好分支 `feat/<topic>`，`node_modules` 用 `robocopy` 複製真目錄，不跑 npm 安裝。不可放在主資料夾或 `.claude/worktrees` 底下。
-3. **派工**：派給誰照全域 `dispatch`，檔位、換池與韁繩照全域 `agy-call`，這裡不抄型號。主代理先寫好紅色驗收。
+3. **派工**：派給誰照全域 `dispatch`，檔位與韁繩照全域 `agy-call`，額度與換池照 `quota`，這裡不抄型號。主代理先寫好紅色驗收。
    `cd C:/Git/_wt_<topic> && "$LOCALAPPDATA/agy/bin/agy.exe" --model <模型> --mode accept-edits --settings C:/Git/_wt_<topic>/tools/agent/gemini-allow.json --print-timeout 5400s --output-format json -p "讀 <提示詞絕對路徑> 並照做"`
    新 clone 沒有 `tools/ui-e2e/out/`（不進版控），要把輸出導到那裡就先建資料夾（2026-11-20 沒建，agy 立刻結束）。
    等 harness 通知，不輪詢。代理跑的期間主代理對該資料夾只讀不寫，也不跑 e2e／perf／Blender。
@@ -23,8 +23,8 @@ description: 撰寫給 agy（Gemini，主代理直接派；備援是使用者在
 - 某輪需要別的確切指令（例如某支量測腳本）就加進清單，跟該輪一起 commit。
 
 ## 派給 Codex 時（整包設計＋實作、美術視覺、邏輯根因）
-- **Astra 只做定調那一輪**（使用者 2026-12-22，條文在全域 `dispatch`，與本檔衝突時以它為準）：給 Astra 的交辦拿掉下面範本的自審、TEST、lint／test／build 與數字表；交回來收成檢查點，審查找到的缺陷與補測試另派 agy 或 Sonnet，不用 `task --resume-last` 接回 Astra；派之前看 Codex 的 5 小時窗。
-- **先選模型**：照全域 `dispatch`「模型強弱與適配」與 `codex-call`，這裡不抄型號。派工單要求把碰到的阻礙寫進報告。每次呼叫都要寫 `--model`（task 還要 `--effort`），沒寫 hook 會擋下。Codex 一次只跑 1 包，派之前查額度。
+- **Astra 只做定調那一輪**（使用者 2026-12-22，條文在全域 `dispatch`，與本檔衝突時以它為準）：給 Astra 的交辦拿掉下面範本的自審、TEST、lint／test／build 與數字表；交回來收成檢查點，審查找到的缺陷與補測試另派 agy 或 Sonnet，不用 `task --resume-last` 接回 Astra。
+- **先選模型**：照全域 `dispatch`「模型強弱與適配」與 `codex-call`，這裡不抄型號。派工單要求把碰到的阻礙寫進報告。每次呼叫都要寫 `--model`（task 還要 `--effort`），沒寫 hook 會擋下。能不能送、同時幾包照全域 `quota`。
 - **工作樹**：同上的獨立 clone。linked worktree 的 metadata 在主資料夾 `.git` 裡、junction 的 `node_modules` 沙盒寫不進去，都會讓 Codex 在開工前卡住（2026-10-26 R1 卡了三次）。agy 代理在跑的資料夾不派 Codex 寫入；渲染工作同一時間只開一條，agy 代理和 Codex 共用這個限制。
 - **git 擁有者檢查**：獨立 clone 在 Codex 沙盒裡會被判定 dubious ownership，`git status` 等全部失敗，Luna 會照規定直接停下（2026-10-29 O6）。INV 要寫明「所有 git 指令一律 `git -c safe.directory=<工作樹> …`（單次參數，不改設定）」；測試裡呼叫 git 的也要帶這個參數（`MagicNumberBudget`、`ToolsReferenced`、`NoLocalHash` 已改）。
 - **沙盒限制要寫進提示詞**：workspace-write 沙盒連獨立 clone 的 `.git` 都唯讀，**Codex 不能 commit**（同 agy 代理，主代理代為 commit，訊息加 `Co-Authored-By: Codex`）。測試指令寫 `npx vitest run --exclude "**/AgentRunner.test.ts"`（那 2 項在沙盒內必失敗），主代理在沙盒外補跑完整 `npm test`。寫明「中途不要詢問；遇到停下條件就寫報告後結束」，非互動執行時它問了也沒人答（要答用 `task --resume-last`）。

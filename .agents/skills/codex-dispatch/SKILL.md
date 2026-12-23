@@ -1,15 +1,15 @@
 ---
 name: codex-dispatch
-description: 本專案派工給 Codex（GPT）的專屬規則：額度暫停、hook 檢查、Codex 端 hook 與合約副本同步。要呼叫 codex-companion task／review／adversarial-review、codex exec、codex:rescue，或改了 .claude/skills、.claude/agents 要同步 Codex 副本時使用。
+description: 本專案派工給 Codex（GPT）的專屬規則：hook 檢查、Codex 端 hook 與合約副本同步。要呼叫 codex-companion task／review／adversarial-review、codex exec、codex:rescue，或改了 .claude/skills、.claude/agents 要同步 Codex 副本時使用。
 ---
 
 # Codex 派工（本專案專屬）
 
-通用的檔位表、額度、呼叫方式在全域 `codex-call` skill（`~/.claude/skills/codex-call`，只在本機；雲端工作階段沒有 Codex）。本檔只放這個 repo 加上的規則，兩份都照做：模型順位、額度門檻、Astra 的範圍以全域為準，其餘本檔優先。
+通用的檔位表、呼叫方式在全域 `codex-call` skill，額度在 `quota`（都在 `~/.claude/skills/`，只在本機；雲端工作階段沒有 Codex）。本檔只放這個 repo 加上的規則，兩份都照做：模型順位、額度、Astra 的範圍以全域為準，其餘本檔優先。
 
 ## 派不派
-- Astra 只做定調那一輪、派之前看 Codex 的 5 小時窗（全域 `dispatch`，與本檔衝突時以它為準）。
-- 哪些工作派 Codex、額度緊時改派誰：照全域 `dispatch`。
+- 哪些工作派 Codex、Astra 做到哪一輪：照全域 `dispatch`。
+- 能不能送、額度緊時怎麼辦：照全域 `quota`。
 - 可寫任務的提示詞照 `agent-prompt` skill 的 Codex 版（獨立 clone、`safe.directory`、受保護檔案）。
 
 ## hook（`tools/hooks/agent-guardrails.mjs`）
