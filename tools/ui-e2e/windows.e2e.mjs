@@ -2889,7 +2889,10 @@ const runPlaySuite = async () => {
         const logsOpen = await page.locator('[data-window-id="logs"] [data-window-body]').waitFor({ state: 'visible' }).then(() => true, () => false);
         await page.click('[data-window-id="logs"] [data-window-btn="close"]').catch(() => {});
         ok(`PLAY ${tag}: the result screen opens COMBAT LOGS, and it closes again`, logsOpen && (await rectOf(page, 'logs')) === null, `opened ${logsOpen}`);
-        await page.click('[data-testid="play-next-btn"]');
+        // 開著紀錄視窗就按「再來一場」（手機上視窗蓋住一半按鈕，直接送 click）：下一次結算不能自己跳出來
+        await page.click('[data-testid="play-result"] button:has-text("戰鬥記錄")');
+        await page.waitForSelector('[data-window-id="logs"]');
+        await page.locator('[data-testid="play-next-btn"]').dispatchEvent('click');
         await page.waitForSelector('[data-testid="play-hud"]');
         const again = await page.evaluate((s) => ({ isPlay: window.__TACTICAL_ENGINE__.matchFlow.isPlay, newSeed: window.__TACTICAL_ENGINE__.commands.matchStart?.seed !== s }), seed);
         ok(`PLAY ${tag}: next battle keeps PLAY with a new seed`, again.isPlay && again.newSeed, JSON.stringify(again));
@@ -2901,6 +2904,8 @@ const runPlaySuite = async () => {
         }
         await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: 5 }));
         await page.waitForSelector('[data-testid="play-result"]', { timeout: 120000 });
+        await page.waitForTimeout(400);
+        ok(`PLAY ${tag}: COMBAT LOGS left open does not come back by itself on the next result`, (await rectOf(page, 'logs')) === null);
         await page.click('[data-testid="play-menu-btn"]');
         ok(`PLAY ${tag}: the main menu shows the entry button`, await page.locator('[data-testid="showcase-card"]').waitFor({ state: 'visible' }).then(() => true, () => false));
         const back = await page.evaluate(() => ({ isPlay: window.__TACTICAL_ENGINE__.matchFlow.isPlay, isShowcase: window.__TACTICAL_ENGINE__.matchFlow.isShowcase }));

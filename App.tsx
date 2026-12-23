@@ -50,6 +50,11 @@ function App() {
     if (state.isShowcaseMode && isCompactViewport()) windowActions.close('settings');
   }, [state.isShowcaseMode, windowActions]);
 
+  // PLAY 裡只有結算按「戰鬥記錄」才開紀錄視窗：進結算前、離開結算時都關掉，免得它自己跳出來、或在手機上擋掉 SETTINGS
+  useEffect(() => {
+    if (state.isPlayMode) return () => windowActions.close('logs');
+  }, [state.isPlayMode, state.playOutcome, windowActions]);
+
   const isGameOver = state.appMode === 'GAME_OVER';
   const hideHUD = state.isShowcaseMode || isGameOver || state.isPlayMode;
 
