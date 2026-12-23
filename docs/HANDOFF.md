@@ -24,9 +24,8 @@
 ### 已知紅（不擋）
 
 - `r3d:shots`：約 20 項紅，天空亮度與色相是舊標準（ADR 0062 已取消），其餘沒逐項查。
-- `r3d:boot-check` J 段 3 項：圖集在 CPU 留一份、凍結畫面自己動約 0.3%、還原後差 0.3%。拔 2.5D 之前就這樣，由實作代理比對過。
 - `r3d:unit-washout`：時紅時綠，紅在「沒上限時應該洗白」的前提；「有上限時不洗白」每次都過。
-- `r3d:drape-clip`、`r3d:xray-check`：近景雜訊或差 1 px，時過時紅。
+- `r3d:xray-check`：約六成機會差 1 px。沒被擋住的單位腳邊剛好長草時，鞋底漏出 1 px 剪影；地被關掉（`cover=0`）就不紅。
 - `r3d:bench-gate` 繪製次數超過門檻，只當警示（ADR 0052）。
 - 滿載偶發、單獨跑過：`AgentRunner`、`SetDress`、`StatusResume`、`HarnessContract` 的迴圈守衛。
 

@@ -28,7 +28,7 @@
 ## 3D 單位（ADR 0065）
 - 手機實機看一次：20 隻的辨識度、載入時間（每隻約 0.77 MB）。
 - 弓手沒有拉弓動作（KayKit 的動作包沒有，現在用弩的射擊動作，弓平舉）；要做得另找授權允許的拉弓動作。
-- **探針**（不進版控，從 repo 根目錄跑，換 clone 要連 `tools/ui-e2e/out/eteru/revlib.mjs` 一起複製）：`tools/ui-e2e/out/ult-impact/` 的 `beauty.mjs <名稱> [地形…]`（`FIGHT=3` 開戰、`ZOOM`、`W`、`H`、`R3D=0`）、`five.py` 拼五地形、`fps.mjs` 量內顯每幀。
+- **探針**（不進版控，從 repo 根目錄跑，換 clone 要連 `tools/ui-e2e/out/eteru/revlib.mjs` 一起複製）：`tools/ui-e2e/out/ult-impact/` 的 `beauty.mjs <名稱> [地形…]`（`FIGHT=3` 開戰、`ZOOM`、`W`、`H`）、`five.py` 拼五地形、`fps.mjs` 量內顯每幀。
 
 ## 3D 地形與植物（ADR 0063）
 - 效能：障礙物與島外的樹在內顯約 9 ms（影子 3 ms）。可試：島外的樹用減面版、不投影；葉卡改索引頂點與半精度（檔案約減半）。手機實機先量。
@@ -48,7 +48,6 @@
 - 剪影移除模板。草稿沒審、暫存改動未驗收。先量合批後的實機成本。[外觀積壓 C1](archive/plans/render-arch/visual-backlog.md)
 - 影邊閃動、拖曳光偏細、屍體淡出影子和其他外觀缺口。等新對照板或手機連續畫面證明值得修。[外觀積壓](archive/plans/render-arch/visual-backlog.md)
 - 額外的手機對照板、iOS 模擬器雲端自動化和轉場讀取進度。等現有工具漏掉證據或實機讀取需要提示。[量測流程](plans/render-arch/MEASUREMENT.md) · [載入流程](plans/render-arch/loading.md)
-- 舊版 P3 畫布降解析度、中毒頁讀回、地形烘焙、轉場尖峰和圖集合批。等實機分頁再被回收或找到新瓶頸。轉場先做 profile。[畫布用量](archive/plans/canvas-workset.md) · [烘焙設計](archive/BAKED_RENDERING_DESIGN.md)
 - 20 人岩漿掉幀。四輪 A/B 沒找到單一原因。等可重現的操作或場景，再固定回放量。[封存交接 I](archive/HANDOFF-2026-12-02.md#2-下一步)
 - 全坦克過早逃跑、雙陣營戰士繞圈、戰士互彈。等實機錄到或回放能重現。[封存交接 G、H](archive/HANDOFF-2026-12-02.md#2-下一步)
 - 狀態零件偏小、`BLOOD`／`PHYSICAL` 持續傷害、聖印衝擊圖示。等下一輪美術定標。其他舊版狀態維持已核准版本。[美術輪](../.claude/skills/art-round/SKILL.md)
@@ -74,4 +73,5 @@
 - [ ] **行為樹編輯器 G5 手動模式加復原按鈕、突進落點算瞬移**（使用者 12-08 答「要」「算瞬移」；[G5](plans/optimization-2026-11.md#g5-行為編輯器)，開始條件：G5 開工）。
 - 小招換新的後續（[ADR 0060](adr/0060-live-skills-and-60fps-films.md)）：手機尺寸記憶體帳峰值 91～93 MB、離 96 MB 上限剩 3～5 MB，再加即時特效前先省（同種特效共用幾何、不顯示時釋放）；即時小招讓混戰繪製次數多約 55 次，可試同一招合併繪製。危險格生成的特效還沒進戰場比。
 - 打擊感的後續（[ADR 0061](adr/0061-ultimate-contact-feedback.md)）：小招與普攻還沒做；奧義重擊聲 `ULT_IMPACT` 是用量測挑的，還沒有人聽過；天降奧義共用光爆仍讀改時間前的命中時刻（`data/vfx/SkillSequences.ts` 的 `hitBase`）。
+- 拔 2.5D 的後續：`Particle.color` 只寫不讀，拿掉會少抽一次亂數、混戰基準會變，下次要重錄時一起拿；障礙物的精靈圖（約 290 kB）與 `EnvironmentFactory` 的動畫只在模型還沒載好、載入失敗或編輯器拖曳預覽時用，要不要留另外決定。
 - 3D 視覺升級的後續（[ADR 0062](adr/0062-atmosphere-lighting-and-impact-reaction.md)）：手機實機量幀率（觸控裝置的遮蔽取樣 6、雲 3 層、粒子 1024）。

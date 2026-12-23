@@ -10,7 +10,7 @@
    - **Types**: `types.ts` is the master contract. VFX particle/decal schemas are in `types/VFXSchema.ts`. Check types here before implementing.
    - **Parameters**: `constants/*.ts` holds all physics, combat, color, and layout constants, one file per domain (`geometry`, `combat`, `palette`, `units`, `hud`, `terrain`, `vfx`, `ui`, `render`, `audio`). `constants.ts` only re-exports them: keep importing from `constants`, but add new constants to the matching domain file. Never hardcode numbers or colors in engine/renderer code.
    - **Unit appearance**: `data/units/appearance/` (`unitModels.ts`, `bodyTypes.ts`, `unitAnim.ts`) defines the model catalogue, body types, and which animation plays, consumed by `engine/render3d/scene/units/`. Renderers only consume these profiles; they never define visual config or colors.
-   - **Procedural VFX**: `data/vfx/materialConfig.ts` controls bake-time material parameters (terrain grain, obstacle weathering, pedestal tokens, hazard cracks); baked VFX part shapes live in `data/vfx/parts/partConfig.ts` (`VFX_PARTS`) with colours in `data/vfx/parts/vfxPalette.ts`.
+   - **Procedural VFX**: `data/vfx/materialConfig.ts` controls bake-time material parameters (tile variants, obstacle weathering, pedestal tokens, hazard cracks); baked VFX part shapes live in `data/vfx/parts/partConfig.ts` (`VFX_PARTS`) with colours in `data/vfx/parts/vfxPalette.ts`.
    - **Agent entity**: `Agent` (`engine/core/Agent.ts`) is pure data. **Never add methods to `Agent`.** All logic lives in Systems.
    - **One writer per field**: each state field is written by exactly one system. Before writing a field, `git grep` for other writers. (A timer once had two writers — one adding, one subtracting — so it stayed at 0 and death animations never played.)
    - **No coupling — one rule, one place**: a concept's properties (material, state, setting, rule) are defined in exactly one table or module; everything else reads it. If the same judgement appears in two or more places, centralise it instead of branching on ids or strings in each place. This includes test and demo fixtures: names, models and values that can change are taken from the source table (e.g. a function that builds fixtures from config), not hardcoded in each test. Existing coupling you run into: report it, don't add another copy; decoupling is an architecture change that needs a proposal first.
@@ -202,7 +202,7 @@ Your IDE turns any tool call that runs longer than a few seconds into a backgrou
 │   ├── audio/           # AudioEngine
 │   ├── game.ts          # GameEngine facade and tick loop
 │   └── renderer.ts      # Renderer facade
-├── public/assets/       # Sprites, terrain textures, particles, audio
+├── public/assets/       # Unit and scenery models, VFX films, obstacle sprites, UI images, audio
 ├── tests/               # Unit tests
 ├── tools/               # Preview harnesses, e2e and perf scripts
 ├── docs/                # Task prompts, reports, handoff

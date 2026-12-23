@@ -49,7 +49,7 @@
 
 > **歷史製作流程說明**：§5、§6、§8、§9 為專案早期採用 AI 逐張生成旋轉圖之探索紀錄。後來改用 §11 的 3D 預渲染精靈，2026-12 再改成即時 3D 模型（`docs/plans/unit-remodel.md`、ADR 0065）；本節僅保留作為服裝造型與風格意圖參考，不再作為現行操作指令。
 
-模型：Google Gemini 圖像生成（透過 Antigravity `generate_image`）。以下為實際使用的提示摘要，原圖在 `art-source/`。
+模型：Google Gemini 圖像生成（透過 Antigravity `generate_image`）。以下為實際使用的提示摘要，原圖已隨 2.5D 移除（標籤 `archive/last-25d`）。
 
 1. **units_blue_front**：*Character sprite sheet for a tactical RPG in the style of FFT: The War of the Lions HD and Tactics Ogre Reborn. Five full-body fantasy characters in a single horizontal row, same 3/4 front-facing pose looking toward the lower-right … chibi-realistic about 3.5 heads tall, hand-painted HD, soft cel shading, clean dark-brown outline … Faction Lionheart Knights — royal blue, silver, gold, white … TANK / WARRIOR / RANGER / MAGE / SUPPORT … flat pure green #00FF00 background.*
 2. **units_red_front**：帶 `units_blue_front` 當參考圖，指定 Ashen Legion 配色與紋章，其餘同上。
@@ -134,7 +134,7 @@
 
 AI 逐張生成旋轉圖（含單圖多視角）的正背面一致性（持握手、盾劍、髮型飄帶）無法保證，**改採 3D 預渲染管線**：CC0 已綁骨架角色包（KayKit Adventurers、Quaternius Universal）＋ Blender 離線渲染四向（SE／SW／NE／NW，不鏡射）與固定動作清單。。
 
-- **保留**：§7 體型軸（`Team × Role × BodyType`）、§9 的四向資料結構與 `mirrorFrom` 後備、A2e 的隨機派發與編輯器、陣營識別（§2）、地形材質（§4，仍用 `terrain_grid.jpg`）。
+- **保留**：§7 體型軸（`Team × Role × BodyType`）、§9 的四向資料結構與 `mirrorFrom` 後備、A2e 的隨機派發與編輯器、陣營識別（§2）。
 - **降級為風格參考（不入遊戲）**：`art/_superseded/`、`art/turn_*.jpg`、舊的生圖提示詞，以及使用者自備的雙陣營五職業 10 張圖。
 - **待試驗後確認**：低多邊形卡通渲染已定案（§11）；Quaternius 女性素材因風格與 KayKit 差距過大已否決（[小決定第 5 節](DECISIONS.md#5-專案範圍2026-10-16-使用者決定)），其他新模型標為「待評估」；動作格清單已於 §11.1 定案。
 

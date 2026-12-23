@@ -24,7 +24,7 @@ node tools/ui-e2e/runtime-smoke.mjs --query=ults=0    # 有開關的功能，帶
 
 ## 3. 畫面與效能
 ```bash
-npm run perf:guard      # ＝ r3d:fidelity：五地形＋一場凍住的混戰，各兩張（3D 畫布、合成後），逐像素比對
+npm run perf:guard      # ＝ r3d:fidelity：五地形、一場凍住的混戰、一張玩家下指令的畫面，各兩張（3D 畫布、合成後），逐像素比對
 ```
 - 證明「這次重構沒有改到畫面」就靠它：同一張顯示卡上正常是 0 差異，門檻只吸收驅動程式的雜訊（數字在 `docs/plans/render-arch/MEASUREMENT.md` §11）。不過時新、舊、差異圖在 `tools/ui-e2e/out/r3d-fidelity/`。
 - 只能在錄製它的顯示卡上比（`tools/ui-e2e/baseline/r3d-fidelity/meta.json`）。別台機器寫「畫面比對未驗（顯示卡不同）」，不改基準。
@@ -34,7 +34,7 @@ npm run perf:guard      # ＝ r3d:fidelity：五地形＋一場凍住的混戰�
 - 幀時間量測（`perf:frames`）只在使用者主螢幕跑，雲端與副螢幕的數字不可信；桌機量測一律用 RTX 4070。
 
 ## 4. 動到位置／高度／排序／發射點時再加
-- `npm run verify:coords`（`--flicker` 查振盪）；`tests/CoordinateProtocol.test.ts` 的基準只減不增。
+- `npm run verify:coords`（單位漂浮與陷進地裡）；`tests/CoordinateProtocol.test.ts` 的基準只減不增。
 - 確認同一個 commit 已同步更新 `engine/renderers/RenderSpec.ts` 與所改檔案的方框檔頭。
 
 ## 5. 專題探針

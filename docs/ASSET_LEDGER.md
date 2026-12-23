@@ -118,14 +118,13 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 
 ---
 
-## 4. Terrain Source & Textures — Task A0a / A0b
+## 4. UI Images
 
 | Relative Path | Asset ID | Source Pack | Author / Model | Source URL / Prompt | License | Attribution Required | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `assets/ui/status-icons.webp` | STATUS_ICONS | AI generated, text prompt only, transparent PNG → `tools/assets/status-icons.py` 切成 5×4、每格 64 px 的 WebP | Google Gemini Nano Banana 3（API，兩次共 US$0.084）| 提示：粗外框、亮面彩繪的奇幻遊戲狀態圖示總表，一格一個單純外形，20 px 可辨，無文字；第二次重出嘲諷（拳頭）、反射、護盾三格 | Google 生成內容條款 | No | 2026-12-20 |
 | `assets/ui/victory-blue.webp` | VICTORY_EMBLEM_BLUE | AI generated, text prompt only, transparent PNG → cropped, 384×384 WebP | Google Gemini Nano Banana 3（API）| 提示：六角盾＋獅首、十二道日光、月桂，三色階，透明背景 | Google 生成內容條款 | No | 2026-12-19 |
 | `assets/ui/victory-red.webp` | VICTORY_EMBLEM_RED | AI generated, text prompt only, transparent PNG → cropped, 384×384 WebP | Google Gemini Nano Banana 3（API）| 提示：六角盾＋角骷髏、崩裂盾、火焰、雙斧，三色階，透明背景 | Google 生成內容條款 | No | 2026-12-19 |
-| `art-source/terrain_grid.jpg` | TERRAIN_SOURCE_GRID | AI Synthesis 2x5 Swatch | Google Gemini | ART_STYLE_BIBLE.md §5 | Public Domain / CC0 Equivalent | No | 2026-10-14 |
 ---
 
 ## 5. Particle Sprites (VFX) — Task A3

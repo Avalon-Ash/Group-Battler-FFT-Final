@@ -19,9 +19,9 @@
 - 效能閘門改看絕對下限（內顯新渲染器 FPS ≥ 60，寫進 bench-gate 退出碼；手機實機由使用者在合併前看），新舊比只印，修訂 0052 第 2 條與 0054 第 2 條；美術輪是刻意加像素成本（2026-12-10，使用者核可），詳見 [0055](adr/0055-bench-gate-absolute-floor-for-art-rounds.md)。
 - 型別檢查一次打開 `strictNullChecks`，涵蓋全專案；非空斷言 `!` 只用在前一步已保證存在的地方（2026-12-16），詳見 [0057](adr/0057-strict-null-checks.md)。
 - 奧義主體播離線算好的連續圖（零件 `film`），貼地的法陣與衝擊環仍由零件畫；身上的增減益用循環版、每個單位最多畫兩組；換一招就改配方重烘（2026-12-20），詳見 [0058](adr/0058-ultimates-play-prebaked-films.md)。
-- 3D 的奧義主體即時運算（跟畫面同幀率），連續圖留給 2.5D 與備援；身上狀態的循環圖每秒 30 格加淡接（使用者 2026-12-20，修訂 0058 第 2 條）：[ADR 0059](adr/0059-live-ultimates-in-3d.md)
-- 小招與命中特效換成參考包的：3D 即時運算，2.5D 播每秒 60 格以上的連續圖；逐個比，誰好看誰贏，效能不當否決理由（使用者 2026-12-20，修訂 0058 第 4 條）：[ADR 0060](adr/0060-live-skills-and-60fps-films.md)
-- 直傷奧義的命中回饋兩條管線共用、只動表現層，停頓只在受擊者身上、不停全場（使用者 2026-12-22 採用）：[ADR 0061](adr/0061-ultimate-contact-feedback.md)
+- 3D 的奧義主體即時運算（跟畫面同幀率），連續圖只當備援；身上狀態的循環圖每秒 30 格加淡接（使用者 2026-12-20，修訂 0058 第 2 條）：[ADR 0059](adr/0059-live-ultimates-in-3d.md)
+- 小招與命中特效換成參考包的：3D 即時運算，連續圖只當備援；逐個比，誰好看誰贏，效能不當否決理由（使用者 2026-12-20，修訂 0058 第 4 條）：[ADR 0060](adr/0060-live-skills-and-60fps-films.md)
+- 直傷奧義的命中回饋只動表現層，停頓只在受擊者身上、不停全場（使用者 2026-12-22 採用）：[ADR 0061](adr/0061-ultimate-contact-feedback.md)
 - 3D 的天空、大氣、打光與命中時的場景反應重做；背景一律冷色、背景亮度上限取消（使用者 2026-12-22 授權）：[ADR 0062](adr/0062-atmosphere-lighting-and-impact-reaction.md)
 - 3D 地形有斜坡（只是外觀）、障礙物連成片、樹與地被由 TreeGen 烘焙；岩地格與碎石墩取消（使用者 2026-12-22，修訂 0045 接地的前兩件）：[ADR 0063](adr/0063-slopes-linked-scenery-and-treegen-plants.md)
 - 3D 單位由設定稿轉成模型，骨架與動作不變；一個材質用貼圖 alpha 與頂點色分出金屬、發光、皮革、頭髮、布（使用者 2026-12-22）：[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)
@@ -45,7 +45,7 @@
 - 已隨 2.5D 結束、只供查舊案（0066 第 5 條）：零件預烘 [0001](adr/0001-canvas2d-and-prebaked-vfx.md)、貼地遮罩 [0011](adr/0011-ground-drape-baked-hex-mask.md)、打光通道 [0029](adr/0029-webgl-lighting-pass-over-canvas2d.md)、打光預設開 [0030](adr/0030-lighting-always-on.md)、光效零件改成光 [0031](adr/0031-part-glow-as-light.md)、幾何遮罩 [0032](adr/0032-gpu-geometry-mask.md)、特效亮部保色相 [0033](adr/0033-effect-hue-preserving-tonemap.md)、標示遮罩 [0034](adr/0034-mask-stream-in-draw-order.md)、雙管線並存（由 0066 取代） [0048](adr/0048-dual-pipeline-coexistence.md)、色表手動重取（由 0064 取代） [0051](adr/0051-biome-palette-manual-refresh-while-tuning.md)、色表固定 [0064](adr/0064-25d-palette-frozen.md)。
 
 ## 2. 素材策略與授權
-- 單位：AI 逐張生圖已放棄，改 KayKit 預渲染（Blender 可攜版在 `_asset_staging`）。AI 圖只用於地形材質與日後圖示。
+- 單位：AI 逐張生圖與 KayKit 預渲染精靈都已退役；身體由設定稿轉 3D、套 KayKit 骨架與動作（[0065](adr/0065-units-from-paintings-and-material-zones.md)）。
 - 障礙物：選 CC0 3D 套件預渲染（KayKit Forest Nature／Dungeon Remastered／Medieval Hexagon、Kenney Nature Kit），不走改良程序化（`docs/archive/VISUAL_ROADMAP.md` D1）。
 - 授權：CC0 優先、CC-BY 可（致謝）、拒絕 NC／ND／GPL／不明；維護 `docs/ASSET_LEDGER.md`、`CREDITS.md`。
 - 使用者的風格參考圖（`_asset_staging\art\ref_*`）不得進 repo。
@@ -61,7 +61,6 @@
 - 障礙物動態：樹風擺用影格表；冰晶星芒、黑曜柱發光用疊層（影格表版多 3～5 ms p99）。
 - 3D 線 last-mile 代做的外觀改動（地被層、側面三區、島底鐘形、樹冠兩階受光等）預設開，`light=low`、`cam=close` 等提案預設關（2026-12-09，上層主席在使用者離線時授權）；清單與退回方法在 [last-mile §7](plans/render-arch/last-mile.md#7-代做的決定與退回方法2026-12-09-從交接搬來)。
 - 地板材質美術輪（2026-12-10，使用者核可開案書 §9）：fft-anchor 第 3 條「明度不加」改成以使用者給的目標圖 13_as 為準（頂面亮度預算 45～90 保留）；3D 的頂緣壓暗、側面底部壓暗與每格亮度抖動歸零或大幅降，改用跨格的大明暗；可讀性否決改用量得到的下限（`npm run r3d:floor-readability`：紅色預警格對下方崖面亮度差 ≥ 15），不再拿 3D 現行比。
-- 繪製點對齊裝置像素、主畫布 `imageSmoothingQuality` 為 low（`RENDER_QUALITY.IMAGE_SMOOTHING`，RenderSpec §3；歷史上曾設 high，因 drawImage 重複計算致幀時間倍增而降為 low；離線烘焙維持 high）。
 
 ## 4. 架構
 - 座標協議以 `engine/renderers/RenderSpec.ts` 為準，渲染／座標工作一次只開一條，詳見 [0003](adr/0003-coordinate-protocol-and-serial-render.md)。
@@ -78,8 +77,8 @@
 - 奧義要有感（2026-10-21 使用者）：加共用演出（命中光爆；畫面名稱橫幅實作後使用者評「太難看、很廉價」，移除並恢復頭頂喊招；詠唱暗場＋聚光實作後使用者評：不是不好，而是奧義詠唱只有 0.1～2 秒，來不及聚焦，只看到畫面亮暗快速交替（VRR OLED 上像閃爍），移除；詠唱要 5～10 秒才值得做，實作在 `c7df349` 可取回），放寬 ART_SPEC §6「閃光不得高於現在」為有上限的局部光；不做鏡頭推近（縮放會觸發地形重烘焙，曾造成卡頓）、不做模擬時間的頓格（表現層不得寫模擬時間）。範圍由詠唱逐格預警表示，命中時不加範圍格閃光（使用者：瞬發的看到也沒用、干擾視覺）。
 
 ## 5. 專案範圍（2026-10-16 使用者決定）
-- 刪除與 `public/assets/units/` 完全相同的 `art-source/sprites/`，保留 `art-source/terrain_grid.jpg`（地形處理工具的來源圖）。
-- 2026-10-19：網格線維持現狀（參數在 `TERRAIN_SKIN.edge`，隨時可調）。縮圈墜落用程式化動畫。
+- 2.5D 的原始素材（`terrain_grid.jpg`、陣營皮膚、獅心軍試作）隨 2.5D 移除，舊檔在標籤 `archive/last-25d`（2026-12-23）。
+- 2026-10-19：網格線維持現狀。縮圈墜落用程式化動畫。
 - 2026-10-19：Quaternius 女性素材與 KayKit 風格差太多，維持 KayKit 方向。
 - 2026-10-26：天降類奧義詠唱結束就算施放成功（ULT-V01 實戰探針後使用者選 B）。落下途中被暈、被打斷或施法者陣亡都照樣在詠唱結束時的落點與目標結算；只有詠唱期間的打斷會取消。理由：改版前傷害被取消、畫面上的落下物卻照樣落地，兩者對不上；「已出手就會落下」和投射物的規則一致。
 - 2026-10-26：粒子預算放寬為軟 630／硬 1000（原 240／380），大範圍危害場的生成爆發每幀每場最多 12 格。依據是 `perf-particle-budget.mjs` 的真實 8 招量測（數字在 `constants/vfx.ts` 註解與 ULT-V01 報告 §4）。
