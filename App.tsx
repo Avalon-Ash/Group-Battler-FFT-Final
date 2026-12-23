@@ -9,7 +9,7 @@ import { useWindowActions, useWindowState } from './hooks/useWindowStore';
 import { FactionWarning } from './components/ui/FactionWarning';
 import { useGameApp } from './hooks/useGameApp';
 import { EngineProvider } from './hooks/useEnginePort';
-import { useCompactViewport } from './hooks/useCompactViewport';
+import { isCompactViewport, useCompactViewport } from './hooks/useCompactViewport';
 
 // PLAY 模式的畫面延遲載入：展示模式用不到，不進進入點（docs/plans/play-mode.md P4）
 const PlaySetup = lazy(() => import('./components/ui/play/PlaySetup').then((m) => ({ default: m.PlaySetup })));
@@ -44,6 +44,11 @@ function App() {
       }
     }
   }, [state.selectedAgent, isInspectorOpen, windowActions]);
+
+  // 手機上展示模式的視窗開著時標題卡會收起來：從 PLAY 或手動回到展示模式就把 SETTINGS 關掉，START 才看得到
+  useEffect(() => {
+    if (state.isShowcaseMode && isCompactViewport()) windowActions.close('settings');
+  }, [state.isShowcaseMode, windowActions]);
 
   const isGameOver = state.appMode === 'GAME_OVER';
   const hideHUD = state.isShowcaseMode || isGameOver || state.isPlayMode;

@@ -9,11 +9,27 @@ const SETTINGS_TABS: TabItem[] = [
     { value: 'DISPLAY', label: 'DISPLAY', testId: 'settings-tab-display' },
 ];
 
+/** 這個瀏覽器分頁記住上次停在哪一頁：DISPLAY 有些選項切了會重新載入，載回來要停在原處，才能來回比較 */
+const TAB_STORAGE_KEY = 'tactical_settings_tab';
+
+function readTab(): string {
+    try {
+        const saved = sessionStorage.getItem(TAB_STORAGE_KEY);
+        return SETTINGS_TABS.find((t) => t.value === saved)?.value ?? 'AUDIO';
+    } catch {
+        return 'AUDIO';
+    }
+}
+
 /** 聲音與畫面選項合成一個視窗（使用者 2026-12-23）：展示、手動、PLAY 都能開。兩頁的內容各自一個檔。 */
 export const SettingsWindow: React.FC = () => {
-    const [tab, setTab] = useState('AUDIO');
+    const [tab, setTab] = useState(readTab);
+    const changeTab = (next: string) => {
+        setTab(next);
+        try { sessionStorage.setItem(TAB_STORAGE_KEY, next); } catch { /* 存不了就不記，下次從 AUDIO 開始 */ }
+    };
     return (
-        <Tabs value={tab} onValueChange={setTab} tabs={SETTINGS_TABS} className="h-full select-none">
+        <Tabs value={tab} onValueChange={changeTab} tabs={SETTINGS_TABS} className="h-full select-none">
             <TabsContent value="AUDIO" className="ui-scroll -mt-3 min-h-0 flex-1 overflow-y-auto">
                 <AudioSettingsWindow />
             </TabsContent>

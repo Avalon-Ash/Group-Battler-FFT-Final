@@ -42,23 +42,23 @@ export const ShowcaseSettings: React.FC = () => {
                         inputTestId="showcase-toggle-director"
                     />
                 </SettingRow>
-                <SettingRow label="輪播速度">
-                    <div className="flex items-center gap-2 w-36 max-w-full">
-                        <Slider
-                            min={speedRange.min}
-                            max={speedRange.max}
-                            step={speedRange.step}
-                            value={speed}
-                            ariaLabel="輪播速度"
-                            className="setting-slider"
-                            inputTestId="showcase-slider-timescale"
-                            onChange={(next) => { setShowcasePrefs({ speed: next }); apply({ type: 'SET_TIME_SCALE', timeScale: next }); }}
-                        />
-                        <span className="w-10 text-right font-mono text-ui-num text-fg-secondary shrink-0">
-                            {speed.toFixed(1)}x
-                        </span>
+                {/* 滑桿自己一行（和 DIRECTOR SETTINGS 同一種排法）：存過的窄視窗也不會折行 */}
+                <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="text-ui-body text-fg-primary">輪播速度</div>
+                        <span className="font-mono text-ui-num text-fg-secondary shrink-0">{speed.toFixed(1)}x</span>
                     </div>
-                </SettingRow>
+                    <Slider
+                        min={speedRange.min}
+                        max={speedRange.max}
+                        step={speedRange.step}
+                        value={speed}
+                        ariaLabel="輪播速度"
+                        className="setting-slider"
+                        inputTestId="showcase-slider-timescale"
+                        onChange={(next) => { setShowcasePrefs({ speed: next }); apply({ type: 'SET_TIME_SCALE', timeScale: next }); }}
+                    />
+                </div>
             </Card>
 
             <Card className="showcase-title-position flex flex-col gap-3 p-3">

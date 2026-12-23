@@ -608,9 +608,25 @@ const runShowcaseAndPinSuite = async () => {
     ok('closed tool windows hold no resize listener', resizeOpen > resizeBefore && resizeClosed === resizeBefore, JSON.stringify({ resizeBefore, resizeOpen, resizeClosed }));
     await openShowcaseSettings();
 
+    // 單位編號每次清盤都從頭編：留著上一局的選取，會變成新陣容裡編號相同的另一隻
+    const pickFirst = () => page.evaluate(async () => {
+        const id = window.__TACTICAL_ENGINE__.agents.find((a) => a.id.endsWith('-0001'))?.id ?? null;
+        if (id) (await import('/hooks/useSelection.ts')).selectionStore.set([id]);
+        return id;
+    });
+    const picked = (id) => page.evaluate(async (wanted) => ({
+        reused: window.__TACTICAL_ENGINE__.agents.some((a) => a.id === wanted),
+        selected: (await import('/hooks/useSelection.ts')).selectionStore.getIds(),
+        inspector: !!document.querySelector('[data-window-id=inspector]'),
+    }), id);
+    const watched = await pickFirst();
+
     // Enter manual mode
     await page.getByText(START_TEXT).click();
     await page.waitForTimeout(800);
+    const carried = await picked(watched);
+    ok('manual mode: the new line-up reuses the id picked in the showcase (probe check)', watched !== null && carried.reused, JSON.stringify({ watched, ...carried }));
+    ok('manual mode: a unit picked in the showcase is not carried into the new line-up', carried.selected.length === 0 && !carried.inspector, JSON.stringify(carried));
 
     // Assert showcaseSettings was closed when entering manual mode
     const scInManual = await rectOf(page, 'showcaseSettings');
@@ -623,6 +639,12 @@ const runShowcaseAndPinSuite = async () => {
     await page.locator('button[title="重新開始"]').click();
     const kept = await board();
     ok('manual mode: restart before the battle keeps the dealt line-up', kept.blue === dealt.blue && kept.red === dealt.red, JSON.stringify(kept));
+    const own = await pickFirst();
+    await page.locator('[data-window-id=inspector]').waitFor({ state: 'visible' });
+    await page.locator('button[title="隨機生成戰場與陣容"]').click();
+    await page.waitForTimeout(400);
+    const rolled = await picked(own);
+    ok('manual mode: dealing a new battlefield drops the selection', rolled.reused && rolled.selected.length === 0 && !rolled.inspector, JSON.stringify({ own, ...rolled }));
     await page.locator('[data-testid="toolbar-clear"]').click();
     const cleared = await board();
     ok('manual mode: one click clears the board', cleared.blue + cleared.red === 0 && !cleared.running, JSON.stringify(cleared));
@@ -695,7 +717,8 @@ const runInspectorCommandSuite = async () => {
     const editBtn = page.locator('button[title="編輯單位屬性"]');
 
     for (let attempt = 0; attempt < 3; attempt++) {
-        target = await page.evaluate((idx) => {
+        target = await page.evaluate(async (idx) => {
+            const { pickAgentAt } = await import('/hooks/pickAgentAt.ts');
             const engine = window.__TACTICAL_ENGINE__;
             if (!engine || !engine.agents || engine.agents.length === 0) return null;
             const alive = engine.agents.filter(a => a.hp > 0);
@@ -709,9 +732,11 @@ const runInspectorCommandSuite = async () => {
                 const terrainH = engine.map?.getTerrainHeight ? engine.map.getTerrainHeight(u.q, u.r) : 0;
                 const sx = rect.left + (u.px - cam.x) * cam.zoom + cx;
                 const sy = rect.top + (u.py - terrainH - cam.y) * cam.zoom + cy;
-                // 那一點要經產品自己的命中判斷（身體框）確認是這一隻：20 局有 3 局被旁邊那隻的身體蓋住，之後的斷言會驗錯對象
+                // 那一點要經產品自己的命中判斷（身體框，沒有才看格子）確認是這一隻：被旁邊那隻的身體、或前面高地上有人的格子蓋住時，之後的斷言會驗錯對象
+                const world = { x: (sx - rect.left - cx) / cam.zoom + cam.x, y: (sy - rect.top - cy) / cam.zoom + cam.y };
+                const hex = engine.renderer.getHexAtScreenPoint(sx - rect.left, sy - rect.top, rect.width, rect.height, cam, engine);
                 return sx > 380 && sx < rect.width - 100 && sy > 120 && sy < rect.height - 120
-                    && [u.id, undefined].includes(engine.renderer.unit.pickAgent((sx - rect.left - cx) / cam.zoom + cam.x, (sy - rect.top - cy) / cam.zoom + cam.y, 0)?.id);
+                    && pickAgentAt(engine, engine.renderer.unit, world, cam.zoom, 'mouse', hex)?.id === u.id;
             });
             const agent = (candidates.length > 0 ? candidates[idx % candidates.length] : null) || alive[idx % alive.length] || engine.agents[0];
             if (!agent) return null;
@@ -751,6 +776,24 @@ const runInspectorCommandSuite = async () => {
 
     ok('inspector opened on unit select', isInspectorOpen);
 
+    // 掃畫面找一個沒人、沒障礙物的格子（避開左邊的 Inspector 與上下的操作列）
+    const emptyCell = () => page.evaluate((slack) => {
+        const engine = window.__TACTICAL_ENGINE__;
+        const rect = document.querySelector('canvas').getBoundingClientRect();
+        const cam = engine.renderer.camera;
+        for (let y = 180; y < rect.height - 160; y += 15) {
+            for (let x = 420; x < rect.width - 120; x += 15) {
+                const h = engine.renderer.getHexAtScreenPoint(x, y, rect.width, rect.height, cam, engine);
+                if (h && engine.map.isValid(h.q, h.r) && !engine.map.hasObstacle(h.q, h.r) && !engine.agents.some((a) => a.q === h.q && a.r === h.r)
+                    // 空格上也可能蓋著別人的身體（點下去是選單位，不是移動）：用產品的命中判斷排除
+                    && !engine.renderer.unit.pickAgent((x - rect.width / 2) / cam.zoom + cam.x, (y - rect.height / 2) / cam.zoom + cam.y, slack / cam.zoom)) {
+                    return { screenX: Math.round(rect.left + x), screenY: Math.round(rect.top + y), q: h.q, r: h.r };
+                }
+            }
+        }
+        return null;
+    }, K3_PICK_SLACK_PX);
+
     // 玩家操控（契約 G3）：Inspector 的開關切換控制者；選取中的玩家單位點空地＝移動指令。做完切回 AI，不影響後面的檢查
     {
         const control = page.locator('[data-testid="inspector-control"]');
@@ -761,23 +804,7 @@ const runInspectorCommandSuite = async () => {
         const playerId = await playerUnitId();
         ok('G3: PLAYER CONTROL switch hands the selected unit to the player', playerId !== null && await control.isChecked(), String(playerId));
         if (playerId) {
-            // 掃畫面找一個沒人、沒障礙物的格子（避開左邊的 Inspector 與上下的操作列）
-            const cell = await page.evaluate((slack) => {
-                const engine = window.__TACTICAL_ENGINE__;
-                const rect = document.querySelector('canvas').getBoundingClientRect();
-                const cam = engine.renderer.camera;
-                for (let y = 180; y < rect.height - 160; y += 15) {
-                    for (let x = 420; x < rect.width - 120; x += 15) {
-                        const h = engine.renderer.getHexAtScreenPoint(x, y, rect.width, rect.height, cam, engine);
-                        if (h && engine.map.isValid(h.q, h.r) && !engine.map.hasObstacle(h.q, h.r) && !engine.agents.some((a) => a.q === h.q && a.r === h.r)
-                            // 空格上也可能蓋著別人的身體（點下去是選單位，不是移動）：用產品的命中判斷排除
-                            && !engine.renderer.unit.pickAgent((x - rect.width / 2) / cam.zoom + cam.x, (y - rect.height / 2) / cam.zoom + cam.y, slack / cam.zoom)) {
-                            return { screenX: Math.round(rect.left + x), screenY: Math.round(rect.top + y), q: h.q, r: h.r };
-                        }
-                    }
-                }
-                return null;
-            }, K3_PICK_SLACK_PX);
+            const cell = await emptyCell();
             if (cell) {
                 await page.mouse.click(cell.screenX, cell.screenY);
                 await page.waitForTimeout(250);
@@ -868,8 +895,10 @@ const runInspectorCommandSuite = async () => {
     }
     ok('selecting another unit preserves inspector rect (D5)', Boolean(r1 && r2 && near(r1.x, r2.x, 2) && near(r1.y, r2.y, 2) && near(r1.width, r2.width, 2) && near(r1.height, r2.height, 2)), `${JSON.stringify(r1)} vs ${JSON.stringify(r2)}`);
 
-    // 2. Click outside inspector on empty canvas area to deselect
-    await page.mouse.click(650, 450);
+    // 2. Click outside inspector on empty canvas area to deselect（現場找空格：固定的點 200 張隨機戰場有 12 張站著單位）
+    const blank = await emptyCell();
+    ok('an empty hex is on screen to click (probe check)', blank !== null, JSON.stringify(blank));
+    if (blank) await page.mouse.click(blank.screenX, blank.screenY);
     await page.waitForTimeout(400);
     const closedAfterUnselect = await rectOf(page, 'inspector');
     ok('clicking outside inspector deselects agent and closes inspector', closedAfterUnselect === null);
@@ -1605,12 +1634,28 @@ const runEditorSuite = async () => {
             }, agentToDrag.id);
             ok('SELECT drag: moved agent to valid hex', newPos && newPos.q === targetEmpty.q && newPos.r === targetEmpty.r, JSON.stringify(newPos));
 
-            // Drag to invalid off-board location (top toolbar area)
-            await page.mouse.move(targetEmpty.screenX, targetEmpty.screenY);
-            await page.mouse.down();
-            await page.mouse.move(targetEmpty.screenX, 20, { steps: 5 });
-            await page.mouse.up();
-            await page.waitForTimeout(300);
+            // 丟到棋盤外：地圖大小是隨機的，固定的點有時底下就是合法格子，所以現場找一個畫布上、底下沒有合法格子的點
+            const offBoard = await page.evaluate(() => {
+                const engine = window.__TACTICAL_ENGINE__;
+                const canvas = document.querySelector('canvas');
+                const rect = canvas.getBoundingClientRect();
+                for (let y = 15; y < rect.height; y += 15) {
+                    for (let x = 15; x < rect.width; x += 15) {
+                        const h = engine.renderer.getHexAtScreenPoint(x, y, rect.width, rect.height, engine.renderer.camera, engine);
+                        const at = { x: Math.round(rect.left + x), y: Math.round(rect.top + y) };
+                        if (!(h && engine.map.isValid(h.q, h.r)) && document.elementFromPoint(at.x, at.y) === canvas) return at;
+                    }
+                }
+                return null;
+            });
+            ok('SELECT drag: a point off the board is on screen (probe check)', offBoard !== null, JSON.stringify(offBoard));
+            if (offBoard) {
+                await page.mouse.move(targetEmpty.screenX, targetEmpty.screenY);
+                await page.mouse.down();
+                await page.mouse.move(offBoard.x, offBoard.y, { steps: 5 });
+                await page.mouse.up();
+                await page.waitForTimeout(300);
+            }
 
             const revertedPos = await page.evaluate((id) => {
                 const a = window.__TACTICAL_ENGINE__.agents.find(u => u.id === id);
@@ -1764,6 +1809,12 @@ const runDisplaySettingsSuite = async () => {
     ok('display settings: switching CLOSE CAM applies at once', await page.evaluate(async () => (await import('/engine/settings/DisplayOptions.ts')).getDisplayOptions().camClose) === false && !(await camToggle.isChecked()));
     await page.locator('[data-testid="display-toggle-hueCurve"]').uncheck();
     ok('display settings: FX COLOR appears once HUE CURVE is off', (await rowKeys()).includes('fxTone'));
+
+    // 要重載的選項：切了頁面重新載入，視窗要停在 DISPLAY 這一頁，才能來回比較開與關
+    const reloadKey = await page.evaluate(async () => Object.entries((await import('/constants/displayOptions.ts')).DISPLAY_OPTIONS).find(([k, d]) => d.reload && document.querySelector(`[data-testid="display-toggle-${k}"]`))?.[0]);
+    await page.waitForTimeout(400); // 視窗版面延遲存檔（UI_WINDOW.SAVE_DEBOUNCE_MS）
+    await Promise.all([page.waitForEvent('load', { timeout: 60000 }), page.locator(`[data-testid="display-toggle-${reloadKey}"]`).click()]);
+    ok('display settings: a reloading option comes back to the DISPLAY tab', await page.locator('[data-testid="display-settings-window"]').waitFor({ state: 'visible' }).then(() => true, () => false), String(reloadKey));
 
     await page.locator(`[data-window-id=settings] button[title="${CLOSE_TITLE}"]`).click();
     await page.waitForTimeout(300);
@@ -2671,10 +2722,16 @@ const runPlaySuite = async () => {
         await page.waitForSelector('[data-testid="play-hud"]');
         const again = await page.evaluate((s) => ({ isPlay: window.__TACTICAL_ENGINE__.matchFlow.isPlay, newSeed: window.__TACTICAL_ENGINE__.commands.matchStart?.seed !== s }), seed);
         ok(`PLAY ${tag}: next battle keeps PLAY with a new seed`, again.isPlay && again.newSeed, JSON.stringify(again));
+        // 手機：SETTINGS 開著打完，回主畫面要看得到標題卡與入口（展示模式的面板開著時標題卡會收起來）
+        if (touch) {
+            await page.tap('[data-testid="system-menu-button"]');
+            await page.tap('[data-testid="menu-item-settings"]');
+            await page.waitForSelector('[data-window-id="settings"]');
+        }
         await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: 5 }));
         await page.waitForSelector('[data-testid="play-result"]', { timeout: 120000 });
         await page.click('[data-testid="play-menu-btn"]');
-        await page.waitForSelector('[data-testid="showcase-card"]');
+        ok(`PLAY ${tag}: the main menu shows the entry button`, await page.locator('[data-testid="showcase-card"]').waitFor({ state: 'visible' }).then(() => true, () => false));
         const back = await page.evaluate(() => ({ isPlay: window.__TACTICAL_ENGINE__.matchFlow.isPlay, isShowcase: window.__TACTICAL_ENGINE__.matchFlow.isShowcase }));
         ok(`PLAY ${tag}: main menu returns to the showcase`, !back.isPlay && back.isShowcase, JSON.stringify(back));
         // 打到一半離開：暫停才看得到離開鈕，按了直接回展示模式

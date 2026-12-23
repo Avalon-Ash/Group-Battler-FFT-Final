@@ -59,7 +59,7 @@ export const WINDOW_DEFINITIONS: WindowDef[] = [
         id: 'showcaseSettings',
         title: 'SHOWCASE SETTINGS',
         icon: 'sliders',
-        defaultRect: { x: 24, y: 80, width: 400, height: 340 },
+        defaultRect: { x: 24, y: 80, width: 400, height: 360 },
         minSize: { width: 280, height: 240 },
         kind: 'window',
         modes: ['SHOWCASE'],
