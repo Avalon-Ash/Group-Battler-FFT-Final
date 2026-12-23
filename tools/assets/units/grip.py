@@ -74,15 +74,24 @@ def close(v, n, t, mine, wrist, sign, thick, axis):
 
     thumb = ~finger & (x[:, 0] > THUMB) & (x[:, 2] < line - 0.012)
     if thumb.sum() > 6:
-        root = np.array([THUMB, side, np.median(x[thumb & (x[:, 0] < THUMB + 0.03), 2]) if (thumb & (x[:, 0] < THUMB + 0.03)).any() else middle[2]])
         share = np.clip((x[thumb, 0] - THUMB) / 0.035, 0, 1)
-        for up in np.radians(np.arange(0, 62, 4)):
-            e, z = x[thumb, 0] - root[0], x[thumb, 2] - root[2]
+        y, tip = x[thumb], share == 1
+        # its root is where the thing goes: the whole of it makes room, as thick as it was
+        r, a = polar(y)
+        near = np.exp(-0.5 * (((a[:, None] - a + np.pi) % (2 * np.pi) - np.pi) / 0.3) ** 2)
+        inner = np.where(near > 0.6, r, np.inf).min(1)
+        room = share * (near @ np.maximum(thick + SKIN - inner, 0)) / near.sum(1)
+        y = y + np.outer(room * np.sin(a), ahead) + np.outer(room * np.cos(a), [0, 0, 1])
+        moved[thumb] = y
+        base = x[thumb, 0] < THUMB + 0.03
+        root = np.array([THUMB, side, np.median(y[base, 2]) if base.any() else middle[2]])
+        for up in np.radians(np.arange(0, 62, 4)) if tip.sum() > 3 else ():
+            e, z = y[:, 0] - root[0], y[:, 2] - root[2]
             c, d = np.cos(up * share), np.sin(up * share)
-            y = np.c_[root[0] + e * c - z * d, x[thumb, 1], root[2] + e * d + z * c]
-            if np.sort(polar(y)[0])[:3].mean() < thick + SKIN and up:
+            turned = np.c_[root[0] + e * c - z * d, y[:, 1], root[2] + e * d + z * c]
+            if np.sort(polar(turned)[0])[:3].mean() < thick + SKIN / 2 and up:
                 break
-            moved[thumb], bent[thumb] = y, -up * share
+            moved[thumb], bent[thumb] = turned, -up * share
 
     v[id_] = moved @ frame + wrist
     m = n[id_] @ frame.T
