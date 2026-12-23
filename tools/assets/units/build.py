@@ -733,8 +733,8 @@ def build(characters_dir, src, out_dir, name):
     cloth = made_of('cloth')
     mk = fit_hands(v, cloth, mk)
     off, past = off_arm(v, mk)
-    if made_of('skin')[(off < 0.05) & (past > 0.03)].mean() > 0.5:          # a bare hand resting on a bag
-        cloth |= made_of('hide')
+    bag = made_of('hide') & (made_of('skin')[(off < 0.05) & (past > 0.03)].mean() > 0.5)          # a bare hand resting on a bag
+    cloth |= bag
     rig = rigging.load(characters_dir, sorted(set(ROLE_CFG[role]['anims'].values())), mk)
     pose, joints = lower_arms(rig, mk)
 
@@ -748,6 +748,9 @@ def build(characters_dir, src, out_dir, name):
     w[hair] = 0                                            # a ponytail on a pauldron still belongs to the head
     w[hair, BONES.index('head')] = np.clip((v[hair, 2] - mk['chin']) / 0.5 + 1, 0.35, 1)
     w[hair, BONES.index('chest')] = 1 - w[hair, BONES.index('head')]
+    fore = [BONES.index(f'{b}.{s}') for b in ('lowerarm', 'hand') for s in 'lr']
+    w[bag, BONES.index('hips')] += w[np.ix_(bag, fore)].sum(1)                      # and the bag does not come off with it
+    w[np.ix_(bag, fore)] = 0
     load = on_back(v, t, mk, hair | made_of('hair'))
     w[load, BONES.index('chest')] += w[load, BONES.index('head')]
     w[load, BONES.index('head')] = 0
