@@ -105,7 +105,7 @@ def outside(v, t):
     pair = neighbours(t)
     for _ in range(HEM):
         seen = np.bincount(np.r_[pair[seen[pair[:, 1]], 0], pair[seen[pair[:, 0]], 1], np.flatnonzero(seen)], minlength=len(t)) > 0
-    # both skins of a sheet would cross once they are coarse. The one that sees much less of the sky goes; materials are double sided
+    # both skins of a sheet would cross once they are coarse. The one that sees much less of the sky goes, if the other stays; materials are double sided
     sky = {}
 
     def open_to(f):
@@ -116,7 +116,7 @@ def outside(v, t):
     lining = np.zeros(len(t))
     for f in np.flatnonzero(seen):
         _, _, g, thick = tree.ray_cast(centre[f] - n[f] * 0.0002, -n[f], PAPER)
-        if g is not None and n[g] @ n[f] < -0.5:
+        if g is not None and seen[g] and n[g] @ n[f] < -0.5:
             under = (open_to(f) - open_to(g)) / len(rays) + 2 * n[f, 2] < 0
             lining[f] = 1 if under else -1
     for _ in range(8):

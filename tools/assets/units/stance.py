@@ -24,6 +24,7 @@ REST_ARM = {'upper': (14, 4), 'fore': (10, 16)}
 
 # upper, fore: which way that half of the arm points, (out to the side, forward); hanging straight down is (0, 0)
 # aim: where the long side of the held thing points (x, y, z); face: where its front looks
+# stride: what of that is different on the move, so nothing drags or cuts a knee
 # feet: ankle (sideways from the middle, forward) and how far the toes turn out; swing: how much the arm takes part in the walk
 STANCES = {
     'TANK': {
@@ -36,7 +37,8 @@ STANCES = {
         'hips': (-0.025, 0.0, 0.016), 'turn': 10, 'lean': 2, 'look': -6,
         'feet': {'l': (0.23, 0.09, 18), 'r': (0.21, -0.07, 28)},
         'l': {**REST_ARM, 'swing': 0.8},
-        'r': {'upper': (20, 4), 'fore': (6, 40), 'aim': (0.48, -0.54, -0.52), 'swing': 0.35},
+        'r': {'upper': (20, 4), 'fore': (6, 40), 'aim': (0.48, -0.54, -0.52), 'swing': 0.35,
+              'stride': {'upper': (22, 2), 'fore': (12, 44), 'aim': (0.22, -0.82, -0.36)}},
     },
     'RANGER': {
         'hips': (0.015, 0.0, 0.01), 'turn': -10, 'lean': 1, 'look': 8,
@@ -48,12 +50,12 @@ STANCES = {
         'hips': (-0.01, 0.0, 0.006), 'turn': 6, 'lean': 1, 'look': -4,
         'feet': {'l': (0.17, 0.03, 16), 'r': (0.17, -0.03, 20)},
         'l': {'upper': (20, 2), 'fore': (18, 14), 'swing': 0.5},
-        'r': {'upper': (26, 6), 'fore': (40, 66), 'aim': (-0.04, 0.02, 1), 'swing': 0.12},
+        'r': {'upper': (26, 6), 'fore': (34, 50), 'aim': (-0.04, 0.02, 1), 'swing': 0.12, 'stride': {'fore': (34, 62)}},
     },
     'BLUE_SUPPORT': {
         'hips': (0.0, 0.0, 0.006), 'turn': 0, 'lean': 1, 'look': 0,
         'feet': {'l': (0.16, 0.02, 14), 'r': (0.16, -0.02, 18)},
-        'l': {'upper': (16, 40), 'fore': (-30, 96), 'aim': (0.2, 0.3, 1), 'face': (0.15, -1, 0), 'swing': 0.1},
+        'l': {'upper': (20, 48), 'fore': (-46, 84), 'aim': (0.14, 0.16, 1), 'face': (0.1, -1, 0), 'swing': 0.1},
         'r': {'upper': (16, 2), 'fore': (12, 22), 'aim': (0, 0, 1), 'swing': 0.4},
     },
     'RED_SUPPORT': {
@@ -133,7 +135,7 @@ class Body:
             t = hand @ b.inverted()
             twist = 2 * math.atan2(Vector((t.x, t.y, t.z)).dot(fore), t.w)
             twist = (twist + math.pi) % (2 * math.pi) - math.pi
-            a, b = Quaternion(upper, 0.3 * twist) @ a, Quaternion(fore, 0.85 * twist) @ b
+            a, b = Quaternion(upper, 0.6 * twist) @ a, Quaternion(fore, 0.9 * twist) @ b
         return dict(zip(arm_of(s), (a, b, b, hand, hand)))
 
     def ankle(self, s, sign, foot):
@@ -256,7 +258,7 @@ def walk(body, stance, props, seen, action):
     for (f, turn, _), now in zip(seen, ahead):
         turned = {}
         for s, sign in SIDES:
-            turned |= body.arm(s, sign, stance[s], turn['chest'], props, (now[s] - middle[s]) * stance[s]['swing'])
+            turned |= body.arm(s, sign, {**stance[s], **stance[s].get('stride', {})}, turn['chest'], props, (now[s] - middle[s]) * stance[s]['swing'])
         body.key(curves, f, turned, known={'chest': turn['chest']})
     curves.write(action)
 
