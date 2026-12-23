@@ -6,7 +6,7 @@ description: 審查 Gemini（或子工作階段）跑完的分支 diff、決定�
 # 審查一輪、收尾一輪
 
 ## 1. 便宜地審查
-1. `git diff main...<branch> --stat`；只讀程式碼變更（`engine/`、`components/`、`data/`、`constants/`、`tests/`；動到 `tools/hooks/`、`.claude/`、`.codex/`、設定檔時這些也要讀）。報告只看數字表與回退指南，不整份讀。
+1. `git diff main...<branch> --stat`；只讀程式碼變更（`engine/`、`components/`、`data/`、`constants/`、`tests/`；動到 `tools/hooks/`、`.claude/`、`.codex/`、設定檔時這些也要讀）。報告只看改檔清單、自審、數字表與回退指南，不整份讀。
    - 每個問題標一種：**這次引入**、**這次弄壞**、**本來就有**（看原因，不看它在哪一行；分不清用 `git blame` 對照 base）。只有前兩種影響結論。
    - **讀被刪掉的行**：刪掉又沒有等效替代才算弄壞。改到介面時照全域 `ui-review` skill；畫在畫布上的介面只套可讀性、對比、觸控大小、只靠顏色、動態。
 2. 對照 `AGENTS.md`（檢查清單）；動到位置／排序時對照 `engine/renderers/RenderSpec.ts`。需要第二意見才開 `reviewer` 子代理。
@@ -25,7 +25,7 @@ description: 審查 Gemini（或子工作階段）跑完的分支 diff、決定�
    - 新增的數字與顏色在 `constants/`、`data/` 以外 → 要求改成具名常數。
 5. 渲染／生命週期改動 → `render-verify` skill。基準檔有變 → `rebaseline-fidelity` skill。
    報告裡每一項「通過」，都要對照驗證四級（`agent-prompt` 回報格式）：沒標級的、或把靜態寫成實跑的，一律當成未驗證，主代理自己補跑或要求重做。給使用者的回報也照四級寫。
-6. 要修的由誰修：做這包的是 Codex Astra 時，先把它的成果收成檢查點，缺陷與補測試另派 agy 或 Sonnet，不退回 Astra（`CLAUDE.md` 同步區塊「Astra 只做定調那一輪」，2026-12-22）。修完問使用者能不能合併；push 另外問（hook 只攔破壞性 push，一般 push／merge 靠這條規則）。
+6. 要修的由誰修：做這包的是 Codex Astra 時，先把它的成果收成檢查點，缺陷與補測試另派 agy 或 Sonnet，不退回 Astra（全域 `dispatch`「Astra 只做定調那一輪」）。修完照 `CLAUDE.md` 鐵律第一條問合併與 push。
 
 ## 2. 收尾（合併後）
 - 把結論、數字和回退方式寫進提交訊息，再清理該輪提示詞與報告。仍有現行文件引用的先保留（`tests/DocDrift.test.ts` 檢查連結）。

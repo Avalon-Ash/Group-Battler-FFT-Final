@@ -13,7 +13,7 @@
    - **Procedural VFX**: `data/vfx/materialConfig.ts` controls bake-time material parameters (tile variants, obstacle weathering, pedestal tokens, hazard cracks); baked VFX part shapes live in `data/vfx/parts/partConfig.ts` (`VFX_PARTS`) with colours in `data/vfx/parts/vfxPalette.ts`.
    - **Agent entity**: `Agent` (`engine/core/Agent.ts`) is pure data. **Never add methods to `Agent`.** All logic lives in Systems.
    - **One writer per field**: each state field is written by exactly one system. Before writing a field, `git grep` for other writers. (A timer once had two writers — one adding, one subtracting — so it stayed at 0 and death animations never played.)
-   - **No coupling — one rule, one place**: a concept's properties (material, state, setting, rule) are defined in exactly one table or module; everything else reads it. If the same judgement appears in two or more places, centralise it instead of branching on ids or strings in each place. This includes test and demo fixtures: names, models and values that can change are taken from the source table (e.g. a function that builds fixtures from config), not hardcoded in each test. Existing coupling you run into: report it, don't add another copy; decoupling is an architecture change that needs a proposal first.
+   - **No coupling — one rule, one place**: a concept's properties (material, state, setting, rule) are defined in exactly one table or module; everything else reads it. If the same judgement appears in two or more places, centralise it instead of branching on ids or strings in each place. This includes test and demo fixtures: names, models and values that can change are taken from the source table (e.g. a function that builds fixtures from config), not hardcoded in each test.
    - **Animation derivation**: visual/animation states are derived at the end of each tick in `AnimationSystem` (`engine/presentation/`).
    - **Status effects**: all control / over-time effects live in `agent.effects` (fixed slots, `engine/core/Effects.ts`); their rules (polarity, hard CC, cleanses) are data in `data/status/effect_defs.ts`. Add an effect by adding a kind + def, not new `xxxTimer` fields (`tests/EffectFieldsRatchet.test.ts`).
    - **Visual fields**: `agent.view` (`visualStatus`, `hitFlashTimer`, `visualOffset`) is written only by presentation code and `engine/core/ViewCommands.ts` (`triggerHitFlash`, `triggerHitShake`); simulation code calls those commands.
@@ -45,11 +45,7 @@
    - Player control (contract G3): a unit's `controller` picks its mode graph (`AI_MODE_GRAPH` or `PLAYER_MODE_GRAPH` in `data/ai_profiles.ts`). Orders arrive only as `GameCommand`s (`ORDER_*`, `SET_CONTROLLER`); `UICommandSystem` validates them and hands them to `applyOrder` in `engine/systems/orders/OrderIntake.ts` (the single place that applies an order's interrupts), `engine/core/Orders.ts` is the only writer of `Agent.order`, and the order nodes in `engine/ai/BTRegistry.ts` execute them by calling the existing AI nodes. The tap-to-order rule lives in `engine/systems/ui/tapIntent.ts`; input code only sends what it returns.
    - *Deliberate UI exceptions*: drag-preview transient coordinates (`px/py/dragOverQ/dragOverR`); the state change itself still goes through a command (e.g. `MOVE_AGENT`). The composition-root binding `engine.renderer = ...` stays in `GameCanvas`.
 
-6. **No coupling (one definition per concept)**:
-   - The properties of a concept (a material, a state, a setting, a rule) are defined in one place (one table or one module); everything else reads it. Do not re-decide the same thing in several places by branching on the same id or string.
-   - Two constants that must change together become one constant or a derived value.
-   - Existing coupling: report it and do not add another copy. Removing it is an architecture change: propose it first (what changes, how you prove behaviour is unchanged, how to roll back) and wait for the user's approval.
-   - Every task brief written for another agent carries three fixed clauses: stop only the processes you started (record the PID); do not change shapes or acceptance checks to get a check to pass; do not add coupling; ask before sending the user's images or files to any external service, and use only the tool the user named.
+6. **Constants**: two constants that must change together become one constant or a derived value.
 
 ---
 
@@ -57,7 +53,7 @@
 
 | Task scope | Read first |
 | :--- | :--- |
-| **Every task** | `types.ts`, the relevant `constants/*.ts` file, your task prompt |
+| **Every task** | your task prompt; `types.ts` and the relevant `constants/*.ts` file when you touch types or parameters |
 | **Renderers / VFX** | `engine/renderers/RenderSpec.ts`, `data/vfx/materialConfig.ts`, `VFX_PARAM` in `constants/vfx.ts` |
 | **Unit appearance** | `engine/renderers/RenderSpec.ts`, `data/units/factionSkin.ts`, `data/units/appearance/unitModels.ts`, `bodyTypes.ts`, `unitAnim.ts`, `engine/render3d/scene/units/UnitLayer.ts` |
 | **Anything that positions, lifts or sorts a visual** (terrain, units, pedestals, cores, VFX, projectiles, HUD over units) | `engine/renderers/RenderSpec.ts` (layer order, sortBias, coordinate protocol), `engine/math/VisualMath.ts`, and the box header of every file you edit |
@@ -79,7 +75,6 @@
 - **No duplicate utilities.** Randomness comes from `engine/math/rng.ts` (seeded, splittable). Never write a local PRNG, LCG or integer hash; if a shared helper is missing, add it next to `rng.ts` and reuse it.
 - **No committed one-off scripts.** Probes, screenshot and repro scripts go in `tools/ui-e2e/out/` (gitignored). A file you commit under `tools/` must be referenced by a `package.json` script, a test, a skill, or another committed tool.
 - **No new dead code.** `npm run knip` must not report anything new compared with `main`.
-- **No large blast radius.** If a step touches more than 3 files and your task prompt does not already list them, write the plan in your report/commit message before editing.
 
 ---
 
@@ -114,10 +109,25 @@
 - **Never re-record test baselines** (`r3d:fidelity:record`, `E2E_UPDATE_STYLE=1`, any `*baseline*` file) **and never loosen a threshold**, unless your task prompt explicitly says so for that baseline. When you are allowed to, first save an old/new/diff image, confirm only the expected elements changed, and list in the commit message what changed and which baselines stayed at 0 diff.
 - Keep each file's existing line endings (most source files are CRLF) and encoding (UTF-8).
 - If a check fails and the cause is outside your task, stop and report it. Do not "fix" unrelated code to make it pass.
-- 不得刪工作資料夾，包括工作樹、clone 和暫存資料夾。內容回到 `main` 後，由派工的主代理確認並清理。
-- 金鑰、憑證、個資不進報告與日誌；把使用者的圖或檔案送外部服務前先確認。權限被擋時寫進報告，不繞路；只結束自己啟動的行程。
-- 在 `C:\Git` 根目錄、`C:\Git\_ext`、`C:\Git\_refs` 底下開任何資料夾（工作樹 clone、暫存、工具、參考 repo）之前，先在 `C:\Git\_contracts\FOLDERS.md` 加一列（誰放的、做什麼用、誰在用、什麼時候拆），拆掉時刪那一列；派工單要開資料夾的，由開派工單的人先登記。檢查用 `node %USERPROFILE%\.claude\skills\worktree-cleanup\folder-check.mjs`（只讀）。（使用者 2026-12-11）
 - 報告、派工單與產出寫到派工單指定的 repo 路徑。
+
+<!-- shared:helper 開始：由 C:\Git\_contracts\tools\sync-shared.mjs 產生，不要手改；正本 ~/.claude/skills/dispatch/SKILL.md「幫手守則」 -->
+### 幫手守則
+給被派工的代理（Claude 子代理、agy、Codex）；同步腳本把這一節寫進各專案的 `AGENTS.md` 與 `~/.codex/AGENTS.md`。專案合約或交辦另有寫的照它們。
+- 只在交辦寫明的範圍與授權內工作；要動範圍外的檔、要擴大授權，先停下回報。
+- 可以在交辦指定的分支上 commit；不合併、不 push、不刪資料夾。交辦沒指定分支就留 diff（agy 與 Codex 的沙盒不能 commit，由派工的人審 diff 後代為提交）。
+- 只結束自己啟動的行程（記 PID）。
+- 把使用者的圖或檔案傳到外部服務前先問；使用者點名的工具只用那一個。
+- 金鑰、登入憑證、個資不寫進報告、日誌或提交。要刪除或覆寫無法復原的資料、或權限被擋時，停下回報，不繞路。
+- 不新增耦合；不為過關降低標準或改驗收。驗收本身有錯就提出反例，保留原要求。重試要帶新的證據或假設，沒有就停下回報，不改驗收讓它過。
+- 修錯：動程式前先用三行內寫出根因，再用會失敗的測試重現（畫面的錯改用修前截圖或量測），修完同一個測試轉綠或同一視角前後對照；重現不了就回報卡在哪，不猜著修。
+- 交件附改了哪些檔、各為什麼改的清單，以及交件前自審找到什麼、改了什麼（交辦說免的免）。
+- 到時限或卡住：先交已完成的部分與阻礙。
+<!-- shared:helper 結束 -->
+<!-- shared:folders 開始：由 C:\Git\_contracts\tools\sync-shared.mjs 產生，不要手改；正本 C:\Git\_contracts\shared\folders.md -->
+- 資料夾登記：在 `C:\Git` 根目錄、或 `C:\Git\_ext`、`C:\Git\_refs` 底下開任何資料夾（工作樹、clone、暫存、工具、參考 repo）之前，先在 `C:\Git\_contracts\FOLDERS.md` 加一列（誰放的、做什麼用、誰在用、什麼時候拆），拆掉時刪那一列；派工單要開資料夾的，由開派工單的人先登記。檢查：`node %USERPROFILE%\.claude\skills\worktree-cleanup\folder-check.mjs`（只讀）。
+- 收尾：誰開誰收。工作樹的內容回 `main` 的那一輪拆（先拆 `node_modules` 連結，不加 `--force`）；內容已在 `main` 的分支可以直接刪，還沒合併的先問使用者。幫手不刪資料夾。清之前當下重查分支與工作階段。
+<!-- shared:folders 結束 -->
 
 ---
 
@@ -128,8 +138,6 @@
 
 ## 5a. Architecture Contracts (`tests/contracts/`)
 
-- Some packages already have their types, function signatures and acceptance tests written (see the contract tables in `docs/plans/optimization-2026-11.md` and `docs/plans/play-mode.md`). The stubs throw `ContractPending` (`engine/core/ContractPending.ts`).
-- When you start a package, first set it to `done` in `tests/contracts/status.ts`. Its acceptance tests turn red; implement until they are green. A finished package has no `ContractPending` left on its code paths.
 - **Protected files — never edit:** `tests/contracts/*.contract.test.ts`, `tests/contracts/contractTest.ts`, `tests/contracts/simState.ts`, `tests/contracts/MANIFEST.json`. Do not change a contract type or signature either. If an acceptance test itself looks wrong (not just hard to satisfy), stop and report it.
 - `status.ts` is the only contract file you may change.
 
@@ -137,7 +145,7 @@
 
 ## 6. Verification (before handing off)
 
-Run the full set before you hand off (report done, ask for merge). While working, run only the tests affected by your change.
+Run the full set before you hand off (report done, ask for merge). While working, run only the tests affected by your change. If your task prompt says the main agent runs verification, skip this section and say so in your report.
 
 ```bash
 npm run lint        # tsc --noEmit, must be 0 errors
@@ -178,7 +186,7 @@ Your IDE turns any tool call that runs longer than a few seconds into a backgrou
 - Short commands (lint, a single small test file) may run directly; if one ever comes back as "running in the background", switch to `--wait` for it instead of waiting.
 - **Never end your turn while a command you started is running. Never send a message like "waiting for it to complete" or "I will report when it finishes"** — that hands the turn back and nothing wakes you up. Keep calling `--wait` until it says DONE, then move on.
 - **Timeouts** (upper bounds, not estimates): lint 120, test 300, build 180, `perf:guard` 600, `e2e:ui` 600, `runtime-smoke` 180, `br-soak` 900, `balance:sim` 1000 battles 1200, screenshot/sheet tools 900. On timeout the wrapper kills only that command's own process tree (exit 124).
-- **The same step fails or times out twice** → write it in your report as "not completed: <name> (log path)" and move on to the next task. One stuck command must not stall the whole round.
+- **A step fails or times out** → retry only with new evidence or a changed cause; otherwise write "not completed: <name> (log path)" in your report and move on to the next task. One stuck command must not stall the whole round.
 - `node tools/agent/run.mjs --check <name>` prints the state and the next step if you are unsure. Never start a second copy of a command that is still running (`--detach` refuses).
 
 ---

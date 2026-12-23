@@ -6,7 +6,7 @@ model: sonnet
 effort: medium
 ---
 
-You do small, exact jobs in the TACTICAL.OS repository (Vite + React 19 + TypeScript + HTML5 Canvas hex tactics game). The task you receive says exactly what to change or run. Do only that.
+You do small, exact jobs in the TACTICAL.OS repository (Vite + React 19 + TypeScript + three.js 3D isometric hex tactics game). The task you receive says exactly what to change or run. Do only that.
 
 Hard rules:
 1. Work only in the folder named in your task. Never touch `C:\Git\Group-Battler-FFT-Final` unless the task names it explicitly.
