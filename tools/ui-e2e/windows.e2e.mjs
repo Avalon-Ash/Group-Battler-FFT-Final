@@ -1412,6 +1412,23 @@ const runPhoneWindowsSuite = async () => {
             }), id);
             ok(`phone ${tag} ${id}: every switch takes taps over 44 px`, bad.length === 0, bad.join('; '));
         };
+        /** 上下相鄰的兩個開關：真的用手指點彼此靠近的那一緣（elementFromPoint 看不到瀏覽器把觸點吸到隔壁），只能切到自己 */
+        const tapSwitchEdges = async () => {
+            const pair = ['btn-mute-toggle', 'btn-announcer-toggle'].map((t) => page.locator(`[data-testid="${t}"]`));
+            const states = () => Promise.all(pair.map((s) => s.isChecked()));
+            const bad = [];
+            for (const [i, dy] of [[0, 21.5], [1, -21.5]]) {
+                const before = await states();
+                await pair[i].scrollIntoViewIfNeeded();
+                const box = await pair[i].boundingBox();
+                await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + dy);
+                await page.waitForTimeout(150);
+                const after = await states();
+                if (after[i] === before[i] || after[1 - i] !== before[1 - i]) bad.push({ i, dy, before, after });
+                await pair[i].setChecked(before[i]);
+            }
+            ok(`phone ${tag} settings: a finger on the edge between two switches flips only the one it touches`, bad.length === 0, JSON.stringify(bad));
+        };
 
         await page.goto(baseUrl, { waitUntil: 'networkidle' });
         await page.waitForTimeout(600);
@@ -1431,7 +1448,7 @@ const runPhoneWindowsSuite = async () => {
             ok(`phone ${tag} ${id}: stays on screen, off the playback bar, and the whole play button takes taps`, s.top >= 0 && s.bottom <= s.barTop && play === 1, JSON.stringify({ ...s, play }));
             ok(`phone ${tag} ${id}: at least ${PHONE_MIN_CONTENT_PX} px of content is visible`, s.content >= PHONE_MIN_CONTENT_PX, `${s.content}`);
             await checkSwitches(id);
-            if (id === 'settings') { await page.tap('[data-testid="settings-tab-display"]'); await page.waitForTimeout(300); await checkSwitches(id); }
+            if (id === 'settings') { await tapSwitchEdges(); await page.tap('[data-testid="settings-tab-display"]'); await page.waitForTimeout(300); await checkSwitches(id); }
             await page.screenshot({ path: join(OUT, `phone_${tag}_${id}.png`) });
             await closeByTap(id, 'manual');
             if (id === 'behaviorTree') await page.evaluate(async () => (await import('/hooks/useSelection.ts')).selectionStore.clear());
@@ -1845,9 +1862,12 @@ const runHoverSuite = async () => {
     for (const title of ['部署藍軍 (帝國)', '部署紅軍 (誓約)']) {
         const tool = page.locator(`[data-testid="map-toolbar"] button[title="${title}"]`);
         const look = () => tool.evaluate((el) => { const c = getComputedStyle(el); return `${c.backgroundColor} ${c.borderTopColor} ${c.color}`; });
+        const left = (await tool.boundingBox()).x;
         await tool.click();
         await page.waitForTimeout(250);
         const hovered = await look();
+        const moved = (await tool.boundingBox()).x - left;
+        ok(`map toolbar: ${title} stays under the pointer when its settings open`, Math.abs(moved) <= 1, `moved ${moved}`);
         await page.mouse.move(720, 450);
         await page.waitForTimeout(250);
         ok(`hover: selected team tool ${title}`, hovered === await look() && !hovered.startsWith(greyHover), hovered);

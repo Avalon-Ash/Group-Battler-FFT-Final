@@ -13,7 +13,7 @@ export const SettingRow = forwardRef<HTMLDivElement, SettingRowProps>(function S
     ref,
 ) {
     return (
-        <div ref={ref} className={cn('flex flex-wrap items-center justify-between gap-x-4 gap-y-2', className)} {...rest}>
+        <div ref={ref} className={cn('setting-row flex flex-wrap items-center justify-between gap-x-4 gap-y-2', className)} {...rest}>
             <div className="min-w-0 grow basis-40">
                 <div className="text-ui-body text-fg-primary">{label}</div>
                 {description ? <div className="text-ui-label text-fg-muted">{description}</div> : null}
