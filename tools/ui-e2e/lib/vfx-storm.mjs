@@ -4,7 +4,7 @@
  * 全部走真實引擎入口（2026-10-19 重寫；舊版寫的是已不存在的欄位，如 a.currentSkill／a.x／engine.vfx，大多是空轉）：
  *   - 每 BURST_MS：每個單位換一個自己陣營的奧義、補滿 MP、指定對手為目標，經 engine.initiateCast 詠唱
  *     （詠唱環、聖域、能量柱 → 奧義序列：光束、隕石、法陣、命中、浮字、死亡以外的全部）
- *   - 一半單位掛滿護盾（ShieldPainter 稜柱）
+ *   - 一半單位掛滿護盾（ShieldPainter 連續圖 st_shield）
  *   - 地圖中央附近登記四種空間危害（HazardPainter 零件層，含重力中心格）
  *   - 每輪每個單位對目標發一發投射物（combat.spawnProjectile，輪替 PROJECTILE_VISUALS 外觀）＋一條光束（vfx.playBeam，輪替樣式）
  * window.__vfxStormStats() 回傳零件快取（命中／未命中／擠出、條目、位元組）與粒子數，量測端記錄 evictions。

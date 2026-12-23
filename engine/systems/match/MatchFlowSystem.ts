@@ -14,8 +14,8 @@
 // ║  通知流程；流程自己只記計時階段（退場、進場、等素材）。     ║
 // ║  不監聽 engine.bus（tests/SimBusListeners.test.ts）：回放    ║
 // ║  快轉時匯流排靜音，靠事件的流程會漏接。                     ║
-// ║  本檔屬模擬層，不得 import 表現層：等圖集這件事由組裝層     ║
-// ║  注入 isRosterReady。                                       ║
+// ║  本檔屬模擬層，不得 import 表現層：單位素材好了沒由組裝層   ║
+// ║  注入 isRosterReady（模型在開門前就載齊，正式版一律 true）。 ║
 // ║  展示回合的亂數全部來自 nextSeed：流程自己的抽號（陣營設定、║
 // ║  地圖大小與佈局、出生格）用這一局的本地序列；地圖生成器與   ║
 // ║  場景抽選讀的是模擬流，所以換圖前先用一個種子重設模擬流；   ║
@@ -32,7 +32,7 @@ import { rollShowcaseSetup } from '../ui/editorQueries';
 import { planRoster, planPlayRoster, deployRoster, rollShowcaseMap, type RosterSlot } from './Deployment';
 
 export interface MatchFlowDeps {
-    /** 下一批單位的圖集載好了嗎（表現層的事）。逾時（GAME_APP_PARAM.SPAWN_ATLAS_WAIT_MAX_MS）照樣生成 */
+    /** 下一批單位的素材載好了嗎（表現層的事）。逾時（GAME_APP_PARAM.SPAWN_ATLAS_WAIT_MAX_MS）照樣生成 */
     isRosterReady: () => boolean;
     /** 種子來源（uint32）。正式由組裝層提供隨機值；測試注入固定序列，流程就完全可重現 */
     nextSeed: () => number;
@@ -291,7 +291,7 @@ export class MatchFlowSystem {
                 if (this.elapsedMs >= GAME_APP_PARAM.TRANSITION_IN_MS) this.enter('SPAWN_WAIT');
                 break;
             case 'SPAWN_WAIT':
-                // 不在進場結束那一幀生成：等圖集載好、且已過幾個畫面（逾時照樣生成，圖集會邊載邊出現）
+                // 不在進場結束那一幀生成：等素材載好、且已過幾個畫面（逾時照樣生成）
                 this.elapsedMs += dtMs;
                 this.waitFrames++;
                 if ((this.waitFrames >= GAME_APP_PARAM.SPAWN_AFTER_IDLE_FRAMES && this.deps.isRosterReady())

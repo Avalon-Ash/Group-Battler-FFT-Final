@@ -33,10 +33,10 @@
 
 不經粒子的直接零件繪製（各自讀取 Agent 或空間狀態）：
   - 單位光環：UnitAuraPainter（magicCircle 圓形法陣零件，反向慢轉）
-  - 護盾表現：ShieldPainter（prism 六角稜柱零件＋上升掃描環）
+  - 護盾表現：ShieldPainter（循環連續圖 st_shield，原尺寸貼在腳底，濃淡隨剩餘護盾）
   - 危害場域：HazardPainter（partLayer 零件層＋中心格漩渦）
-  - AOE 預警：UnitIndicatorPainter（magicCircle 外環＋softTile 柔光格）
-  - 終局縮圈：ZoneRenderer（softTile 柔光格＋邊界）
+  - AOE 預警：UnitIndicatorPainter（magicCircle 外環＋glow 柔光）
+  - 技能區域：ZoneRenderer（SoftTile 柔光格的波紋＋邊界，由 GridOverlays 逐格呼叫）
   - 奧義反饋：UltWorldRenderer（UltFeelStore 記錄之局部加法光爆，不透明度上限 0.35）
 ```
 
@@ -44,13 +44,13 @@
 
 `constants/vfx.ts` 中的 `PARTICLE_TRAITS` 是粒子特性的單一來源：
 
-| ParticleType | backend | ground | physical | fixed | selfDrawn | 繪製行為 |
-| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| `PART` | `PART` | — | — | ✓ | ✓ | `PartPainter.draw` |
-| `PART_GROUND` | `PART` | ✓ | — | ✓ | ✓ | `PartPainter.draw`（貼地排序） |
-| `PART_DEBRIS` | `PART` | — | ✓ | ✓ | ✓ | `PartPainter.draw`（受重力與反彈） |
-| `BEAM` | `BILL` | — | — | — | ✓ | `p.part ? PartPainter.drawBeam : drawDebugDot` |
-| `GENERIC_DEBUG`| `BILL` | — | — | — | — | `ParticleRenderer.drawDebugDot` |
+| ParticleType | backend | ground | physical | fixed | 繪製行為 |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| `PART` | `PART` | — | — | ✓ | `PartPainter.draw` |
+| `PART_GROUND` | `PART` | ✓ | — | ✓ | `PartPainter.draw`（貼地排序） |
+| `PART_DEBRIS` | `PART` | — | ✓ | ✓ | `PartPainter.draw`（受重力與反彈） |
+| `BEAM` | `BILL` | — | — | — | `p.part ? PartPainter.drawBeam : drawDebugDot` |
+| `GENERIC_DEBUG`| `BILL` | — | — | — | `ParticleRenderer.drawDebugDot` |
 
 - 守門測試：`tests/VFXBackend.test.ts` 鎖定推導集合，舊後端資產與未掛零件型別只減不增。
 
