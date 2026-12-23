@@ -208,6 +208,16 @@ def walk(e, length, seeds):
     return far
 
 
+def on_back(v, t, mk, hair):
+    """What reaches up beside the head but hangs on the body: arrows in a quiver, whose feathers may look like hair."""
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    e = np.concatenate([e, e[:, ::-1]])
+    length = np.linalg.norm(v[e[:, 1]] - v[e[:, 0]], axis=1)
+    beside = (v[:, 2] > mk['chin'] - 0.2) & (np.hypot(v[:, 0], v[:, 1] - 0.02) > 0.28)
+    up, down = walk(e, length, v[:, 2] > mk['chin'] + 0.3), walk(e, length, (v[:, 2] < mk['chin'] - 0.3) & ~hair)
+    return beside & (up > 0.8) & (up > 2 * down)
+
+
 def tidy(w, v, mk, cloth, t):
     """What heat cannot know: the head is one solid piece down to the chin, an arm never pulls the skirt or the collar."""
     c = {b: i for i, b in enumerate(BONES)}

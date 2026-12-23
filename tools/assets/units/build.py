@@ -32,7 +32,7 @@ from mesh import cap, components, decimate, face_normals, import_mesh, islands_o
 from painting import MATERIALS, VIEWS, Camera, bend, box, fill, grow, hue, stuff, read_image, read_view, within  # noqa: E402
 from props import FISTS, held_as, props_of  # noqa: E402
 from role_cfg import ROLE_CFG  # noqa: E402
-from skin import BONES, fit_hands, four, heat_weights, lower_arms, off_arm, tidy, to_hand  # noqa: E402
+from skin import BONES, fit_hands, four, heat_weights, lower_arms, off_arm, on_back, tidy, to_hand  # noqa: E402
 from stance import ARROW, STRING, stand  # noqa: E402
 
 TRIANGLES = 16000
@@ -49,12 +49,15 @@ LINE_TEXEL = 300        # texels per unit when the hairline is decided
 TOUCH = 0.05            # skirt this close to a sleeve or a hand
 FAINT = 0.012           # how much the generator's own colour counts against a painting that looks straight at a spot (1)
 FAR = 0.6               # a painted colour this far (see hue) from what the generator's stands for hit the wrong part
+STRAY = 0.3             # paint borrowed for what an arm covers may differ this much in hue (see stuff) from what the generator has there
+LENT = 0.05             # how much paint made up for what an arm covers counts against paint that is there
+SPECK = 0.25            # and where so much of the neighbourhood does, none of it is borrowed
 ARM = 0.2               # what follows an arm this much is not what the arm covers
 ELBOW = 0.1             # nor is anything out there down to this far below an elbow, whatever it follows
 FRAY = 2                # rings of faces trimmed off a tear before it is closed
 RELAX, FACE_GRID = 400, 128
 PINHOLE = 0.6           # a hole in a face or a neck at most this long around is a mistake
-CRUMB = 25              # so few faces on their own below a neck are what is left of a hand cut off the clothes
+CRUMB = 40              # so few faces on their own between the knees and the collar are what is left of a hand cut off the clothes
 NECK, NECK_ROUND = 0.3, 1.3     # from the chin down to the collar; around the stump that is left of a neck in its collar
 LASH, SOCKET = 0.04, 0.08     # how far a painted-over lash stands off a face (a lock of hair stands further), how deep an eye is carved
 SWELL, TUCK = 0.004, 0.015     # how far a cheek may grow, and a brow go back under a lock
@@ -293,8 +296,8 @@ class Piece:
         self.part, w = w[:, 0] / w[:, :2].sum(1), w[:, 2:] / np.maximum(w[:, 2:].sum(1, keepdims=True), 1e-6)      # 1 on skin, 0 off it, like the line
         at = self.nearest(self.v)
         if self.line.any():
-            label = components(self.t, len(self.v))[self.t[:, 0]]
-            self.t = self.t[(np.bincount(label)[label] >= CRUMB) | (self.v[self.t[:, 0], 2] > BASE['chin'] - NECK)]
+            label, z = components(self.t, len(self.v))[self.t[:, 0]], self.v[self.t[:, 0], 2]
+            self.t = self.t[(np.bincount(label)[label] >= CRUMB) | (z > BASE['chin'] - NECK) | (z < BASE['knee'][2])]
         # outside() may take a face tucked under a lock for lining, and thinned out the lock no longer hides the hole: the hood behind shows through
         def pinhole(rim):
             x, y, z = self.v[rim].mean(0)
@@ -357,6 +360,9 @@ class Piece:
         arm, fore = arm[at], self.high_v[fore[at]]
         near = tree_of(fore)
         clean = ~arm & np.array([near.find(q)[2] > TOUCH for q in self.high_v])       # the generator printed the hand on what it rested on
+        close, near = np.flatnonzero(~clean & ~arm), tree_of(self.high_v, np.flatnonzero(clean))
+        self.under = self.ought.copy()
+        self.under[close] = self.ought[[near.find(q)[1] for q in self.high_v[close]]]
         for cam in self.cams.values():
             cam.limb = cam.shade(self.high_v[arm])
         self.bare = {k: cam.without(fore, self.high_v[~arm], [q for q in self.cams.values() if q is not cam], cam.show(self.high_v[clean], stuff(self.ought[clean])))
@@ -445,10 +451,10 @@ class Piece:
 
         d, own, r = field(skin & region & open_ & ~lids)(v)
         out, facing = own - r, (self.high_n * d).sum(1) > 0
-        lids &= front.sees(v, 0.1) & (ink | drawn) & (out < np.where(ink, SOCKET, np.where((hair > 0.5) & (dark > 0.35) | (loose > FUSED), LASH / 2, LASH))) & (out > -SOCKET)      # what stands off further is a lock over the eye
+        lids &= front.sees(v, 0.1) & (ink | drawn) & (out < np.where(ink, SOCKET, np.where((hair > 0.5) & (dark > 0.35) | pale & (loose > FUSED), LASH / 2, LASH))) & (out > -SOCKET)      # what stands off further is a lock over the eye
         black = drawn & (self.line < 0.5) & (not pale)               # half a brow painted and half of it carved is worse than either
         label = components(self.high_t[black[self.high_t].all(1)], len(v))
-        lids &= ~black | (2 * np.bincount(label, lids & black, len(v)) > np.bincount(label, black, len(v)))[label]
+        lids &= ~black | (2 * np.bincount(label, lids & black & (out < LASH / 2), len(v)) > np.bincount(label, black, len(v)))[label]
         region &= open_ | facing & (out < LASH) & (out > -SOCKET) | ring & (hair < 0.5) & (out > 0) & (out < SOCKET)      # and the back of a lash
         self.high_t = self.high_t[~(lids & (loose > WIRE))[self.high_t].any(1)]                  # a lash strung across an eye like a wire: off; the paint has it
         self.flesh[lids], self.line[lids] = 1, 1
@@ -525,6 +531,9 @@ class Piece:
 
         base = self.ought[at].copy()
         head_of(base[:, 3:], flesh, line)
+        under, strayed, hide = self.under[at] if self.bare else base, np.zeros(len(p), bool), 3 + list(MATERIALS).index('hide')
+        around = lambda q: (self.smooth(np.bincount(at, q * stained, len(self.high_v)), 12) / np.maximum(self.smooth(np.bincount(at, stained, len(self.high_v)), 12), 1e-6))[at]
+        base = np.where(stained[:, None], under, base)
         base[flesh, :3] += (tone - base[flesh, :3]) * line[flesh, None]
         neck = (np.abs(p[:, 0]) < 0.25) & (np.abs(p[:, 2] - BASE['chin'] + NECK / 2) < NECK / 2)
         total, faced = np.where(stained, 1e-6, FAINT), 0          # nor is the shade of an arm the cloth's own colour
@@ -538,7 +547,14 @@ class Piece:
             of_skin = np.where(ink[:, None], tone, of_skin)
             paint = np.where(head[:, None], of_hair + (of_skin - of_hair) * line[:, None], c[:, :3])
             off = np.abs(hue(paint) - hue(self.ought[at, :3])).sum(1)
-            tr = tr * np.where((line > 0.5) | (touch >= 0.5), 1, np.clip((FAR - off) / (0.4 * FAR), 0, 1))
+            tr = tr * np.where((line > 0.5) | stained, 1, np.clip((FAR - off) / (0.4 * FAR), 0, 1))
+            stray = (np.abs(stuff(c)[:, :2] - stuff(under)[:, :2]).sum(1) > STRAY) | (np.abs(c[:, hide] - under[:, hide]) > 0.5)      # a bag hangs there, not the coat
+            bare = list(self.bare.values())[k] if self.bare else None
+            lent = stained & bare.pick(bare.gone, p) if bare else np.zeros(len(p), bool)      # painted in here; what another painting shows outright comes first
+            tr = np.where(lent, LENT * tr, tr)
+            stray = lent & (around(stray) > SPECK)
+            strayed |= stray & (tr > 0.05 * LENT)
+            tr = tr * ~stray
             tr = tr * np.where(head, np.maximum(1 - np.abs(line - c[:, skin] / both), 0.02), 1)
             skinny = line
             if k == 0:                                         # eyes, brows and the mouth are the front painting's own, line and all
@@ -553,7 +569,7 @@ class Piece:
             acc, total = acc + np.c_[paint, kinds] * tr[:, None], total + tr
         out = acc / total[:, None]
         # where no painting looks there either, the cloth around it runs on
-        leaned = stained & (total < 1e-4)
+        leaned = stained & (total < 1e-4) & ~strayed
         lender = np.flatnonzero(~leaned & (touch > -0.5) & ~flesh)
         if leaned.any() and len(lender):
             lender = lender[::8] if len(lender) > 1000 else lender
@@ -732,6 +748,9 @@ def build(characters_dir, src, out_dir, name):
     w[hair] = 0                                            # a ponytail on a pauldron still belongs to the head
     w[hair, BONES.index('head')] = np.clip((v[hair, 2] - mk['chin']) / 0.5 + 1, 0.35, 1)
     w[hair, BONES.index('chest')] = 1 - w[hair, BONES.index('head')]
+    load = on_back(v, t, mk, hair | made_of('hair'))
+    w[load, BONES.index('chest')] += w[load, BONES.index('head')]
+    w[load, BONES.index('head')] = 0
     # the generator fuses what touches (a glove on a skirt); once the arm lifts those faces would span the gap
     held = lambda q: q[:, [BONES.index(f'{b}.{s}') for b in ('lowerarm', 'hand') for s in 'lr']].sum(1) > 0.5
     edge = lambda q: np.linalg.norm(q[t] - q[np.roll(t, 1, axis=1)], axis=2)

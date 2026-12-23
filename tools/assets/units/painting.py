@@ -35,7 +35,7 @@ SHADE = 0.05                    # share of the skin on a head: a shadow bigger t
 THROAT = 0.055                  # how far below the chin a head reaches
 SHEET = 1300                    # rows of a painting: the outlines in marks.py are pixels of it
 ALIGN = 430                     # rows of the picture a painting is bent on
-PATCH, LEVEL, GUIDE = 3, 4.0, 2.0    # see repaint: half a patch, in pixels of each size; how much a patch minds being moved up or down, and what it is a part of
+PATCH, LEVEL, GUIDE = 3, 8.0, 2.0    # see repaint: half a patch, in pixels of each size; how much a patch minds being moved up or down, and what it is a part of
 SHADOW = 0.02                   # how far the line around an arm and the shade it throws reach, in image heights
 BAND, INK = 0.008, 0.011        # how far off the borders of a material map may be; width of the line around a face; in image heights
 
