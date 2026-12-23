@@ -85,7 +85,7 @@ ACTS = {
         (0.50, {'turn': 24, 'lean': -6, 'look': 0, 'hips': (-0.01, 0.03, 0.015), 'r': {'reach': (-0.58, -0.02, 1.52), 'pole': (-0.8, 0.6, -0.7), 'aim': (-0.20, 0.72, 0.66)}}, 'out'),
         (0.78, {'turn': 4, 'lean': 2, 'look': 0, 'hips': (0.0, -0.02, 0.02), 'r': {'reach': (-0.46, -0.40, 1.54), 'pole': (-1, 0.3, -0.7), 'aim': (-0.10, -0.16, 1)}}, 'smooth'),
         (1.00, {'turn': -24, 'lean': 13, 'look': 0, 'hips': (0.0, -0.08, 0.05), 'feet': {'l': (0.20, 0.15, 14), 'r': (0.20, -0.10, 30)},
-                'r': {'reach': (-0.26, -0.64, 0.88), 'pole': (-1, 0.2, -0.5), 'aim': (0.06, -0.92, -0.34)}}, 'in'),
+                'r': {'reach': (-0.34, -0.50, 0.80), 'pole': (-1, 0.5, 0.3), 'aim': (0.06, -0.92, -0.34)}}, 'in'),
     ]},
     'WARRIOR': {'attack': [
         (0.24, {'turn': 16, 'lean': -3, 'look': 0, 'hips': (-0.02, 0.01, 0.016), 'l': {'upper': (24, 24), 'fore': (10, 44)},
@@ -559,13 +559,10 @@ def draw(body, actions, string, nocked):
         for i, (f, turn, place) in enumerate(seen):
             q = turn['handslot.l']
             with_bow = lambda p: place['handslot.l'] + q @ (p - body.at['handslot.l'])
-            pulled = with_bow(string)
-            shot = k == 'attack' and i / (len(seen) - 1) >= nocked - 0.02
-            if shot:
-                pulled = place['hand.r'] + turn['hand.r'] @ (body.palm['r'] - body.at['hand.r'])
-            grip = with_bow(body.palm['l'])
-            line = (grip - pulled).normalized()
-            for bone, turned in ((STRING, q), (ARROW, (q @ lies).rotation_difference(line) @ q)):
+            hand = place['hand.r'] + turn['hand.r'] @ (body.palm['r'] - body.at['hand.r'])
+            shot, soon = (k == 'attack' and (i + early) / (len(seen) - 1) >= nocked - 0.02 for early in (0, 1))
+            line = (with_bow(body.palm['l']) - hand).normalized()                # the arrow waits there a frame early: between two places it would fly about
+            for bone, turned, pulled in ((STRING, q, hand if shot else with_bow(string)), (ARROW, (q @ lies).rotation_difference(line) @ q if soon else q, hand if soon else with_bow(string))):
                 where = pulled + turned @ (body.at[bone] - string)
                 back = turn['root'].inverted()
                 body.key(curves, f, {bone: turned}, {bone: back @ (where - place['root']) - (body.at[bone] - body.at['root'])}, known=turn)

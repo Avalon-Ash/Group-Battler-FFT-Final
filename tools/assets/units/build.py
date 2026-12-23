@@ -100,7 +100,7 @@ def charts(v, t, part):
         same = lab[pair[:, 0]] == lab[pair[:, 1]]
         root = islands_of(pair[same], len(t))
         size = np.bincount(root, minlength=len(t))[root]
-        small = size < 14
+        small = (size < 14) & (np.bincount(root, area, len(t))[root] < 0.01 * area.sum())      # the cover of a book is a few large ones
         if not small.any():
             break
         votes = {}
@@ -468,7 +468,11 @@ class Piece:
         lids &= (ink | drawn) & (out < np.where(ink, SOCKET, np.where((hair > 0.5) & (dark > 0.35) | pale & (loose > FUSED), LASH / 2, LASH)))      # what stands off further is a lock over the eye
         lids &= pale | ~over | most(lids & (out < LASH / 2), over)   # half a brow painted and half of it carved is worse than either
         label = components(self.high_t[brow[self.high_t].all(1)], len(v))
-        lids |= brow & most(drawn | front.pick(front.image[..., FLESH[1]] > 0.5, v), brow, BARE) & (np.bincount(label, brow & drawn, len(v)) > 0)[label]      # carved beside the painted one, on what is bare there
+        low, high = np.full_like(v, 9), np.full_like(v, -9)
+        np.minimum.at(low, label[brow], v[brow])
+        np.maximum.at(high, label[brow], v[brow])
+        wide, _, tall = (high - low)[label].T                        # a brow lies across, a lock hangs
+        lids |= brow & (wide > tall) & most(drawn | front.pick(front.image[..., FLESH[1]] > 0.5, v), brow, BARE) & (np.bincount(label, brow & drawn, len(v)) > 0)[label]      # carved beside the painted one, on what is bare there
         rest = ~skin & ~lids
         label = components(self.high_t[rest[self.high_t].all(1)], len(v))
         lids |= rest & region & ring & (np.abs(out) < SOCKET) & (np.bincount(label, rest, len(v)) < SCRAP)[label]      # and what is left of one: no hair grows there
@@ -565,11 +569,11 @@ class Piece:
             paint = np.where(head[:, None], of_hair + (of_skin - of_hair) * line[:, None], c[:, :3])
             off = np.abs(hue(paint) - hue(self.ought[at, :3])).sum(1)
             tr = tr * np.where((line > 0.5) | stained, 1, np.clip((FAR - off) / (0.4 * FAR), 0, 1))
-            stray = (np.abs(stuff(c)[:, :2] - stuff(under)[:, :2]).sum(1) > STRAY) | (np.abs(c[:, hide] - under[:, hide]) > 0.5) | (c[:, :3].max(1) < 0.6 * under[:, :3].max(1))      # a bag hangs there, not the coat; and no shadow falls there
+            stray = (np.abs(stuff(c)[:, :2] - stuff(under)[:, :2]).sum(1) > STRAY) | (np.abs(c[:, hide] - under[:, hide]) > 0.5)      # a bag hangs there, not the coat
             bare = list(self.bare.values())[k] if self.bare else None
             lent = stained & bare.pick(bare.gone, p) if bare else np.zeros(len(p), bool)      # painted in here; what another painting shows outright comes first
             tr = np.where(lent, LENT * tr, tr)
-            stray = lent & (around(stray) > SPECK)
+            stray = lent & ((around(stray) > SPECK) | (c[:, :3].max(1) < 0.6 * under[:, :3].max(1)))      # nor does the seam of a coat run down a leg
             strayed |= stray & (tr > 0.05 * LENT)
             tr = tr * ~stray
             tr = tr * np.where(head, np.maximum(1 - np.abs(line - c[:, skin] / both), 0.02), 1)
