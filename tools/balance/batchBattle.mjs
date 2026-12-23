@@ -114,11 +114,11 @@ export function createRunner({ SEED, MAX_TIME, DT_ARG, SWAP }) {
         return out;
     };
 
-    // 5. 危害區（地面效果）傷害歸屬：spawnHazards 時記下 hazard→技能，跳傷時包住 applyHazardEffect 量扣血
-    const origSpawnHazards = HazardManager.spawnHazards;
-    HazardManager.spawnHazards = function (source, cells, skill, engine, center) {
+    // 5. 危害區（地面效果）傷害歸屬：spawnHazard 時記下 hazard→技能，跳傷時包住 applyHazardEffect 量扣血
+    const origSpawnHazard = HazardManager.spawnHazard;
+    HazardManager.spawnHazard = function (source, cells, skill, engine, ...rest) {
         const before = new Set(engine.state.spatialHazards);
-        const out = origSpawnHazards.call(this, source, cells, skill, engine, center);
+        const out = origSpawnHazard.call(this, source, cells, skill, engine, ...rest);
         if (cur) for (const h of engine.state.spatialHazards) if (!before.has(h)) cur.hazardSkill.set(h.id, skill.id);
         return out;
     };

@@ -5,7 +5,7 @@
 ## 1. 現行管線拓樸
 
 ```
- 遊戲事件（engine.bus）
+ 遊戲事件（engine.events，每個 tick 經 GameRenderer.processVisualEvents 送出）
   ├─ VisualSystem.flush(events)
   │   ├─ EventHUDMapper  ──► DAMAGE / HEAL / CC / CAST 事件 ──► HUDSystem
   │   ├─ EventVFXMapper  ──► 狀態、受創、護盾火花、出場、中斷等 ──► VFXSystem
@@ -13,8 +13,8 @@
   │         ├─ PARTICLE   ──► VFXSystem.playEffect(id)（掛零件）
   │         ├─ BEAM       ──► VFXSystem.playBeam(style)（掛光束零件，依陣營色階）
   │         ├─ GRID_PULSE ──► VFXSystem.playEffect（依 teamOf 選 FX_GRID_IMPACT_BLUE 或 RED）
-  │         ├─ HEAVEN_FALL──► 生成兩顆同步自由落體 PART_DEBRIS（rock＋glow）＋貼地 PART_GROUND shadow
-  │         ├─ SHAKE      ──► engine.bus.emit('CAMERA_SHAKE')
+  │         ├─ HEAVEN_FALL──► 生成兩顆同步自由落體 PART_DEBRIS（rock＋glow）＋貼地 PART_GROUND shadow（目前的天降奧義都由資產自己畫落下物，沒有序列排這個動作）
+  │         ├─ SHAKE      ──► engine.bus.emit('CAMERA_IMPACT')（DirectorSystem 彙整後才發 CAMERA_SHAKE）
   │         └─ ULT_IMPACT ──► UltFeelStore.recordImpact（奧義命中光爆）
  │
  ├─ 投射物管線
@@ -26,7 +26,8 @@
  │                     └─ 頭部：glow 零件
  │
  └─ 粒子與空間渲染（VFXRenderer.submitRenderables）
-       └─ RenderOp VFX ──► ParticleRenderer.drawSingleParticle（依 particleBackend 分派）：
+       ├─ 大型平貼特效（貼地且投影後半高 ≥ GROUND_DRAPE.MIN_HALF_H）──► GroundDrapeLayer（不產生 op，逐格鋪在頂面，RenderSpec §9）
+       └─ 其餘 ──► RenderOp VFX ──► ParticleRenderer.drawSingleParticle（依 particleBackend 分派）：
              ├─ PART (PART, PART_GROUND, PART_DEBRIS) ──► PartPainter.draw（預烘焙六角零件）
              ├─ BEAM (帶 p.part) ───────────────────────► PartPainter.drawBeam（可捲動光管磚）
              └─ 其餘未掛零件／除錯型別 ─────────────────► ParticleRenderer.drawDebugDot（洋紅除錯點）
@@ -37,7 +38,7 @@
   - 危害場域：HazardPainter（partLayer 零件層＋中心格漩渦）
   - AOE 預警：UnitIndicatorPainter（magicCircle 外環＋glow 柔光）
   - 技能區域：ZoneRenderer（SoftTile 柔光格的波紋＋邊界，由 GridOverlays 逐格呼叫）
-  - 奧義反饋：UltWorldRenderer（UltFeelStore 記錄之局部加法光爆，不透明度上限 0.35）
+  - 奧義反饋：UltWorldRenderer（UltFeelStore 記錄之局部加法光爆，不透明度上限 `ULT_FEEL.IMPACT_BURST_MAX_ALPHA`＝0.32）
 ```
 
 ## 2. 粒子特性與分派規則（SSOT）
@@ -63,7 +64,7 @@
 ## 3.5 3D 怎麼畫這些零件（ADR 0038、0039、0059、0060）
 
 - 奧義與換新的小招直接跑即時特效（`engine/render3d/fx/LiveUlts.ts`），不經下面的橋。
-- 其餘零件照原樣在記錄畫布 `engine/renderers/bridge/MaskRecorder.ts` 上跑一次，畫家橋（`engine/renderers/bridge/`、`engine/render3d/bridge/`）把記下的每次貼圖變成場景裡的四邊形。記不下來的繪製（凹多邊形、其他混合、漸層填色）會計數，`tools/ui-e2e/runtime-smoke.mjs` 看到就紅：painter 新用到的 Canvas 2D 呼叫要 `MaskRecorder` 認得。
+- 其餘零件照原樣在記錄畫布 `engine/renderers/bridge/MaskRecorder.ts` 上跑一次（危害區由 `engine/renderers/bridge/HazardEmit.ts` 直接寫紀錄），畫家橋（`engine/renderers/bridge/`、`engine/render3d/bridge/`）把記下的每次貼圖變成場景裡的四邊形。記不下來的繪製（凹多邊形、其他混合、漸層填色）會計數，`tools/ui-e2e/runtime-smoke.mjs` 看到就紅：painter 新用到的 Canvas 2D 呼叫要 `MaskRecorder` 認得。
 
 ## 4. 操作與驗證命令入口
 

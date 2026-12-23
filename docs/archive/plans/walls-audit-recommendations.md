@@ -154,8 +154,8 @@
 - **`docs/plans/render-arch.md`**：L5 修正同行自相矛盾（「ADR 0037 已改為採用…0037（提議）」）；§10 標記已完成項目（M0 實測、10 皮膚 glb 匯出、iPhone 能力擷取）。
 - **`docs/plans/render-arch/ARCHITECTURE.md`**：修正 §5.3（`scaleY` 誤判）與 §5.4（`overlay`/`soft-light` 0 處 vs `screen` 10+ 處）。
 - **`docs/SKILL_PIPELINE_DESIGN.md`**：對齊 `activationBlock` 繞過點、標記 0 招使用的 `MANA_RESTORE`、統一測試檔指向（L25 vs `SkillActions.ts:10`）、確認 `tb_m1` 硬控規則。
-- **`docs/STATE_OWNERSHIP_DESIGN.md`**：修正 §8 L338（寫 P11/P12 未做，與頂部 L3 矛盾）與已刪除的 `escapeCooldown` 紀錄。
-- **`docs/AI_ROYALE_DESIGN.md`**：頂部備註明確標出草案與實作分歧（無 `resumeState`/最短停留遲滯、`LAST_STAND_PUSH` 仍在使用、大逃殺未濾純友軍治療）。
+- **`docs/archive/STATE_OWNERSHIP_DESIGN.md`**：修正 §8 L338（寫 P11/P12 未做，與頂部 L3 矛盾）與已刪除的 `escapeCooldown` 紀錄。
+- **`docs/archive/AI_ROYALE_DESIGN.md`**：頂部備註明確標出草案與實作分歧（無 `resumeState`/最短停留遲滯、`LAST_STAND_PUSH` 仍在使用、大逃殺未濾純友軍治療）。
 - **`docs/VISUAL_ROADMAP.md`**：補 ADR 0035–0038 與 3D 主線狀態，刪 L26「目前效能足夠」。
 
 #### 方框檔頭（`// ╔═ ... ╚═`）

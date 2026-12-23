@@ -33,7 +33,7 @@
 // ║  畫再 dispose 全部 GL 資源與丟棄 context、並經             ║
 // ║  CanvasUtils.releaseAllCanvases 歸零全部 2D 畫布）。       ║
 // ║  [ARCH] G1 配件與紋路跟隨地塊，在 WorldGate 一起暖機。   ║
-// ║  [ARCH] G2 全螢幕背景最先畫，隨場景過 WorldGate 暖機。   ║
+// ║  [ARCH] G2 全螢幕背景在不透明物之後畫，隨場景暖機。     ║
 // ║  [ARCH] G3 畫家橋候選更新場景內固定點光；換地圖清空。    ║
 // ║  [ARCH] 接著畫地塊（讀 pipeline.worldOps 的 TERRAIN op）、║
 // ║  單位（UNIT／CORPSE op，UnitLayer＋UnitModelStore＋衝刺    ║

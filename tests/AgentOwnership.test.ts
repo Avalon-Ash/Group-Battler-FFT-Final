@@ -1,4 +1,4 @@
-// Agent 欄位所有權守門測試（docs/STATE_OWNERSHIP_DESIGN.md §3.3）。
+// Agent 欄位所有權守門測試（docs/archive/STATE_OWNERSHIP_DESIGN.md §3.3）。
 // 掃描寫入點 → 不在 owners ∪ lifecycle 內即為違規；違規只能減少（新增違規失敗、基準內已消失的項目也失敗，
 // 強迫同步刪除基準）。只抓 `.field` 形式的寫入；別名寫入（const s = agent.x; s.y = …）抓不到，審查時另看。
 import { describe, it, expect } from 'vitest';

@@ -1,4 +1,4 @@
-// [SSOT] Agent 欄位所有權表（docs/STATE_OWNERSHIP_DESIGN.md §3.3 方案 C）。
+// [SSOT] Agent 欄位所有權表（docs/archive/STATE_OWNERSHIP_DESIGN.md §3.3 方案 C）。
 // 純資料、零執行期成本：只由 tests/AgentOwnership.test.ts 讀取，掃描原始碼中對每個欄位的寫入，
 // 不在 owners ∪ lifecycle 內的寫入點記為違規，違規清單以 tests/agent-ownership.baseline.json 棘輪往下收斂。
 // 只有表內欄位受檢查，表外欄位沒有任何保證；全部填完後改為 Record<AgentField, …>。

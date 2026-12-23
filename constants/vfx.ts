@@ -200,7 +200,7 @@ export const AOE_INDICATOR = {
 
 /**
  * 加法零件的群系增益（VFXPartStore.setAdditiveGain，RenderPipeline 每幀依 scene.textureType 設定；未列＝1）。
- * 依 fx-shot --scene 的白色飽和像素比例校到與 FOREST 同級（docs/VFX_PIPELINE_MAP.md §4.14）。
+ * 依 fx-shot --scene 的白色飽和像素比例校到與 FOREST 同級。
  */
 export const VFX_BIOME_GAIN: Readonly<Record<string, number>> = {
     /** 2026-10-19 實機：0.7／0.85 偏暗，各提亮 10% */
@@ -236,10 +236,10 @@ export const PROJECTILE_RENDER = {
 } as const;
 
 /**
- * 粒子型別特性表（SSOT，docs/VFX_PIPELINE_MAP.md §5-5）：每個 ParticleType 一列，下面的集合都由它推導。
+ * 粒子型別特性表（SSOT，docs/VFX_PIPELINE_MAP.md §2）：每個 ParticleType 一列，下面的集合都由它推導。
  *  - backend：ParticleRenderer 交給哪個繪製器——PART＝PartPainter（零件）、BILL＝非零件（光束掛零件另走 drawBeam；其餘只畫除錯點）。
  *    天氣在地形 T4（2026-10-19）改成 PART 粒子，ATMOSPHERE 型別與看板繪製器已刪。
- *    BEAM 一律掛光束零件走 PartPainter.drawBeam。舊的 PROC／GROUND 型別與繪製器已全部移除（docs/VFX_PIPELINE_MAP.md §4.10、§4.12）。
+ *    BEAM 一律掛光束零件走 PartPainter.drawBeam。舊的 PROC／GROUND 型別與繪製器已全部移除。
  *  - ground：貼地（排序用前緣、z 鎖地面、VFXPlayer 以 groundZ 生成）→ VFX_GROUND_TYPES
  *  - physical：受重力與落地反彈（VFXPhysics）→ PHYSICAL_PARTICLE_TYPES
  *  - fixed：生成時不給隨機自轉（VFXPlayer）→ FIXED_ORIENTATION_PARTICLE_TYPES

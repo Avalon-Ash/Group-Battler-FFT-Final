@@ -1,5 +1,5 @@
 /**
- * vfx-coverage — 特效繪製後端的執行期覆蓋率探針（docs/VFX_PIPELINE_MAP.md 的 P1）。
+ * vfx-coverage — 特效繪製後端的執行期覆蓋率探針（docs/VFX_PIPELINE_MAP.md §4）。
  * 不改引擎：在頁面裡動態 import 與 app 相同的模組，包住各繪製器的方法與 VFXSystem.playEffect／playBeam，
  * 依「目前標籤」累計：播了哪些登記特效、哪些光束樣式、粒子實際走哪個後端（PART／PROC／GROUND／BILL）、
  * 哪些直接繪製器被呼叫。
@@ -36,7 +36,6 @@ const DICE_TITLE = '隨機生成戰場與陣容';
 // 被包住的繪製模組（路徑：匯出名）。新增繪製器時加進來。
 const PAINTER_MODULES = {
     '/engine/presentation/vfx/renderers/painters/PartPainter.ts': ['PartPainter'],
-    '/engine/presentation/vfx/renderers/painters/BillboardPainter.ts': ['BillboardPainter'],
     '/engine/presentation/vfx/renderers/ProjectileRenderer.ts': ['ProjectileRenderer'],
     '/engine/presentation/vfx/VFXAmbience.ts': ['VFXAmbience'],
     '/engine/presentation/visuals/effects/UnitShatter.ts': ['UnitShatter'],
@@ -54,7 +53,6 @@ const PAINTER_MODULES = {
     '/engine/renderers/units/painters/UnitIndicatorPainter.ts': ['UnitIndicatorPainter'],
     '/engine/renderers/units/painters/UnitPedestalPainter.ts': ['UnitPedestalPainter'],
     '/engine/presentation/unit/UnitSystem.ts': ['UnitRenderSystem'],
-    '/engine/graphics/painters/ParticlePainter.ts': ['ParticlePainter'],
     '/engine/renderers/hud/TextPainter.ts': ['TextPainter'],
 };
 // 存活探針掃描的目錄（視覺管線全部）：每個模組的全部匯出都包（'*'）

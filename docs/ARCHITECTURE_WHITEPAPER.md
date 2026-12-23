@@ -20,7 +20,7 @@
 ## 3. SSOT 地圖
 
 - 全域型別入口為 `types.ts`，Agent、列舉及粒子細節分別在下列契約檔案。（`types.ts`、`engine/core/Agent.ts`、`engine/types/Enums.ts`、`types/VFXSchema.ts`）
-- `constants.ts` 只轉發領域常數：幾何、戰鬥、配色、單位、HUD、地形、VFX、UI、渲染、打光、音訊及 AI；新增參數應放入對應領域檔案。渲染器的常數（`render3d.ts`）不經轉發檔，由使用端直接匯入。（`constants.ts`、`constants/render3d.ts`、`tests/ConstantsBarrel.test.ts`）
+- `constants.ts` 只轉發領域常數：幾何、戰鬥、配色、單位、HUD、地形、VFX、UI、渲染、打光、音訊、AI、地圖配方及畫面選項；新增參數應放入對應領域檔案。渲染器的常數（`render3d.ts`）不經轉發檔，由使用端直接匯入。（`constants.ts`、`constants/render3d.ts`、`tests/ConstantsBarrel.test.ts`）
 - 技能、AI 樹、效果規則及陣營外觀由資料表供應，烘焙材質與 VFX 零件參數分開管理。（`skillDatabase.ts`、`data/ai_profiles.ts`、`data/status/effect_defs.ts`、`data/units/factionSkin.ts`、`data/vfx/materialConfig.ts`、`data/vfx/parts/partConfig.ts`）
 
 ## 4. 座標協議摘要
@@ -31,7 +31,7 @@
 
 ## 5. AI、選敵與尋路
 
-- `AISystem` 依 `AI_MODE_GRAPH` 建出 `ModeMachine`：模式之間只能走圖上的邊，每個模式一棵小樹；小樹建成 Selector、Sequence、Condition 與 Action，行為實作由 registry 提供；目前建樹入口使用標準 profile。（`engine/systems/ai.ts`、`engine/behaviorTree.ts`、`engine/ai/BTRegistry.ts`、`data/ai_profiles.ts`）
+- `AISystem` 依控制者選模式圖建出 `ModeMachine`（AI 依職業查 `AI_PROFILE_BY_ROLE`，目前都是 `AI_MODE_GRAPH`；玩家用 `PLAYER_MODE_GRAPH`）：模式之間只能走圖上的邊，每個模式一棵小樹；小樹建成 Selector、Sequence、Condition 與 Action，行為實作由 registry 提供。（`engine/systems/ai.ts`、`engine/behaviorTree.ts`、`engine/ai/BTRegistry.ts`、`data/ai_profiles.ts`）
 - `TargetingSystem` 檢查存活、放逐、出界、地圖有效性及技能敵意，並計算地形影響後的射程；選敵參數集中於 AI 常數。（`engine/ai/TargetingSystem.ts`、`constants/ai.ts`）
 - `Pathfinder` 使用優先佇列、成本與前驅記錄搜尋，透過 `SpatialProvider` 查詢地圖、障礙與單位，爬升判斷使用共用規則。（`engine/ai/Pathfinder.ts`、`engine/math/ClimbRule.ts`、`types.ts`）
 
@@ -56,9 +56,9 @@
 
 ## 9. 單位外觀與素材
 
-- 陣營外觀由 `getFactionSkin` 提供；模型型錄、體型、動作與面向的判定分別由 appearance 資料及函式供應，UnitLayer 與 UnitPose 消費它們。（`data/units/factionSkin.ts`、`data/units/appearance/unitModels.ts`、`data/units/appearance/bodyTypes.ts`、`data/units/appearance/unitAnim.ts`、`engine/render3d/scene/units/UnitLayer.ts`、`engine/render3d/scene/units/UnitPose.ts`）
+- 單位的陣營外觀由 `getAgentSkin` 提供（底層是 `getFactionSkin`，三個以上陣營時換色）；模型型錄、體型、動作與面向的判定分別由 appearance 資料及函式供應，UnitLayer 與 UnitPose 消費它們。（`data/units/factionTint.ts`、`data/units/factionSkin.ts`、`data/units/appearance/unitModels.ts`、`data/units/appearance/bodyTypes.ts`、`data/units/appearance/unitAnim.ts`、`engine/render3d/scene/units/UnitLayer.ts`、`engine/render3d/scene/units/UnitPose.ts`）
 - 單位的動作依死亡、受擊、施法／攻擊、移動、待機優先序，缺少施法動畫時回退攻擊動畫，朝向包含垂直遲滯。（`data/units/appearance/unitAnim.ts`）
-- 單位是 3D 模型，由 UnitModelStore 載入；地塊是 3D 幾何，外觀由著色器程序產生，沒有烘焙快取。（`engine/render3d/scene/units/UnitModelStore.ts`、`engine/render3d/scene/terrain/TerrainMesh.ts`、`engine/render3d/scene/terrain/TerrainShading.ts`）
+- 單位是 3D 模型，由 UnitModelStore 載入；地塊是 3D 幾何，底色與圖樣由著色器程序產生（焦痕用貼圖），沒有烘焙快取。（`engine/render3d/scene/units/UnitModelStore.ts`、`engine/render3d/scene/terrain/TerrainMesh.ts`、`engine/render3d/scene/terrain/TerrainShading.ts`）
 
 ## 10. HUD
 
@@ -88,7 +88,7 @@
 - color-literal-budget：由 MagicNumberBudget 比對色碼預算，阻擋色彩字面值增加。（`tests/MagicNumberBudget.test.ts`、`tests/color-literal-budget.json`）
 - NoLocalHash：掃描雜湊特徵常數，阻擋演算法在共用數學模組之外重新散落。（`tests/NoLocalHash.test.ts`）
 - ToolsReferenced：阻擋進版控工具腳本缺少可辨識入口。（`tests/ToolsReferenced.test.ts`）
-- DocDrift：阻擋文件／註解失效路徑、部分檔頭名稱漂移與已移除狀態欄位名稱。（`tests/DocDrift.test.ts`）
+- DocDrift：阻擋文件／註解失效路徑與已移除狀態欄位名稱。（`tests/DocDrift.test.ts`）
 - CoordinateProtocol：以只減不增基準阻擋繞過座標協議的既定違規增加。（`tests/CoordinateProtocol.test.ts`）
 - RngSplit：阻擋模擬／表現亂數流混用，檢查同種子重現。（`tests/RngSplit.test.ts`）
 - ConstantsBarrel：`constants.ts` 只准轉發、各領域檔不得重名匯出、`constants/` 每個檔要嘛被轉發要嘛列明不轉發的理由；不鎖匯出清單與值。（`tests/ConstantsBarrel.test.ts`）
@@ -99,7 +99,7 @@
 - SimBusListeners：阻擋模擬層監聽 `UI_COMMAND` 以外的匯流排事件；例外清單列在測試裡，只減不增。（`tests/SimBusListeners.test.ts`）
 - UIBoundary：以只減不增基準阻擋 UI 直接寫入或呼叫引擎的次數增加。（`tests/UIBoundary.test.ts`）
 - UIAudit：UI 靜態稽核的違規數必須為零。（`tests/UIAudit.test.ts`、`tools/ui-e2e/ui-audit-static.mjs`）
-- Render3DContract：渲染器的架構契約——圖形函式庫只准在列明的目錄匯入、座標換算只在 `WorldSpace`、不以 2D 畫布當貼圖來源。（`tests/Render3DContract.test.ts`、`engine/render3d/WorldSpace.ts`）
+- Render3DContract：渲染器的架構契約——圖形函式庫只准在列明的目錄匯入、座標換算只在 `WorldSpace`、除畫家橋貼圖快取外不以 2D 畫布當貼圖來源、不自己查地形高度。（`tests/Render3DContract.test.ts`、`engine/render3d/WorldSpace.ts`）
 - ReferenceIntegrity：阻擋新增查不到目標的字串鍵引用，基準只減不增。（`tests/ReferenceIntegrity.test.ts`）
 - AdrIndex：檢查架構決策紀錄的格式、取代鏈與索引。（`tests/AdrIndex.test.ts`、`tools/adr/check-adr.mjs`）
 - HarnessContract：檢查代理合約的 skill、子代理定義、hook 掛載、指令允許清單與環境事實格式。（`tests/HarnessContract.test.ts`）
@@ -107,8 +107,8 @@
 
 ## 15. 導播與鏡頭
 
-- 排分清單依單位正在做的事給分並隨時間衰減，榜首要贏過黏著分、看滿最短時間才換主角，主角失效立刻換；計分不看 ID、職業或陣列順序。（`engine/presentation/DirectorRoster.ts`、`engine/presentation/DirectorSystem.ts`）
-- 鏡頭只框主角和它的目標，打主角的人與別處的奧義都不算；舊目標多留一下，死了立刻離開。（`engine/presentation/DirectorFight.ts`）
+- 排分清單依單位正在做的事給分並隨時間衰減，榜首要贏過黏著分、看滿最短時間才換主角，主角失效立刻換；玩家操控的單位優先當主角；計分不看 ID、職業或陣列順序。（`engine/presentation/DirectorRoster.ts`、`engine/presentation/DirectorSystem.ts`）
+- 交戰後鏡頭只框主角和它的目標，打主角的人與別處的奧義都不算；舊目標多留一下，死了立刻離開。接觸前框全場；主角是玩家單位時以它為中心、固定視野半徑，目標較遠才撐大。（`engine/presentation/DirectorFight.ts`、`engine/presentation/DirectorSystem.ts`）
 - 取景範圍換算成特寫、中景、全景三種景別，以遲滯與最短停留防抖，再經鏡頭視窗死區與焦點平滑轉場；純計算，不依賴引擎與繪製管線。參數在 `DIRECTOR_PARAM`。（`engine/presentation/DirectorShot.ts`、`constants/render.ts`）
 - 導播只決定目標，透過 `CAMERA_MOVE` 交給鏡頭；鏡頭負責平移、縮放與跟隨平滑。（`engine/presentation/CameraSystem.ts`）
 
@@ -117,4 +117,4 @@
 - 對局流程（展示回合、手動的隨機戰場、PLAY 模式）在引擎端，用真實時間推進；階段多半由引擎狀態推導，不監聽匯流排。佈陣只在 `Deployment`。（`engine/systems/match/MatchFlowSystem.ts`、`engine/systems/match/Deployment.ts`、ADR 0021）
 - 回放＝開戰快照＋種子＋開戰後指令；遊戲指令排到 tick 開頭套用並記錄，seek 與 undo 都從快照重跑。（`engine/core/MatchSnapshot.ts`、`engine/core/Replay.ts`、`engine/core/CommandQueue.ts`、ADR 0015、0018、0019）
 - 玩家操控＝換一張模式圖（`PLAYER_MODE_GRAPH`），指令（`ORDER_*`）驗證在 `UICommandSystem`，套用（取消前搖、停步、解除換路節流）在 `applyOrder`，指令欄位寫入在 `engine/core/Orders.ts`，執行在玩家圖的節點；沒指令時依姿態堅守或反擊。（`data/ai_profiles.ts`、`engine/ai/BTRegistry.ts`、`engine/systems/orders/OrderIntake.ts`、ADR 0022、0026、0027）
-- PLAY 模式：選目標的狀態 `engine.state.aim` 只由 `UICommandSystem` 寫，瞄準中放慢由 `effectiveTimeScale` 推導；「這招能點誰」只在 `castTargeting`，HUD、戰場高亮、點擊、`ORDER_CAST` 驗證共用；點到哪個單位只在 `UnitPick`。（`engine/core/FixedStep.ts`、`engine/systems/ui/castTargeting.ts`、`engine/renderers/frame/UnitPick.ts`、ADR 0025）
+- PLAY 模式：選目標的狀態 `engine.state.aim` 只由 `UICommandSystem` 寫，觸控起手的瞄準中放慢由 `effectiveTimeScale` 推導；「這招能點誰」只在 `castTargeting`，HUD、戰場高亮、點擊、`ORDER_CAST` 驗證共用；點到哪個單位只在 `UnitPick`。（`engine/core/FixedStep.ts`、`engine/systems/ui/castTargeting.ts`、`engine/renderers/frame/UnitPick.ts`、ADR 0025）

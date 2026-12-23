@@ -245,7 +245,7 @@ R1 畫面插值（獨立，渲染線第一條）
 - **停下來問**：`mb_u3` 要不要加傷害（要連特效一起改，違反奧義視覺規則 C7）、`wb_a5`／`rb_a3` 多段（要先做主動技多段視覺）這兩項是設計決定，列選項給使用者，不自己定。
 
 ### G2 施法目標與戰鬥目標分開（完成 2026-11-18，WORKLOG §2 BZ）
-- **現況**：`a.target` 同時當戰鬥目標與施法目標，對友軍施法時把敵人暫存在 `_savedCombatTarget`（`engine/ai/BTRegistry.ts` 8 行、`engine/core/AgentLifecycle.ts` 1 行）。設計在 `docs/AI_ROYALE_DESIGN.md` §10 M2。
+- **現況**：`a.target` 同時當戰鬥目標與施法目標，對友軍施法時把敵人暫存在 `_savedCombatTarget`（`engine/ai/BTRegistry.ts` 8 行、`engine/core/AgentLifecycle.ts` 1 行）。設計在 `docs/archive/AI_ROYALE_DESIGN.md` §10 M2。
 - **作法**：`Agent` 加 `castTarget`（唯一寫入者：施法開始寫、施法結束或中斷清，登記進 `engine/core/AgentOwnership.ts`）；戰鬥管線讀施法目標的地方改讀它；`a.target` 只表示戰鬥目標；刪 `_savedCombatTarget` 與 `restoreCombatTarget`。
 - **驗收**：`tests/BTOptimization.test.ts` 相關兩則改寫成新語意後通過；`npm run balance:fingerprint`——預期**會變**（目標不再被施法打斷重選），所以改看 `balance:sim` 600 場勝率與 `balance:idle` 發呆、繞圈比例都在改動前 ±1.5 個百分點內，再重錄指紋。
 - **停下來問**：勝率或發呆比例超出範圍。

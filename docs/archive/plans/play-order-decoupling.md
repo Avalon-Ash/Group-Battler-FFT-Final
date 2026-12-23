@@ -174,7 +174,7 @@ Game Programming Patterns〈State〉：跟某個狀態綁在一起的設定與�
 - `AGENT_FIELD_OWNERS` 加一筆：`currentTelegraph: { group: 'casting', kind: 'single', owners: ['engine/systems/combat/SkillStateMachine.ts'], lifecycle: ['engine/core/AgentLifecycle.ts'], note: … }`。之後誰再直接寫就會被 `tests/AgentOwnership.test.ts` 擋下（基準 `tests/agent-ownership.baseline.json` 目前是 `[]`，不用動）。
 - 不新增型別、不新增常數。`CombatSystem` 仍負責「算哪些格」（它知道技能與目標），狀態機只負責存與清。
 
-**為什麼不登記成 domain 就好**：所有權表有 `kind: 'domain'`（同一 tick 階段的一組模組算同一擁有者，`_interruptCooldown` 就是），`docs/STATE_OWNERSHIP_DESIGN.md:48` 當初也把這個欄位標成「戰鬥域內」。把三個檔登記成 domain、程式一行不改，也過得了 ADR 0002。不選它的理由：三個寫入點裡有兩個是同一個動作（離開前搖要清）各寫一次，正是「同一個判斷出現在兩處」；K1 加第三個清除點就是因為沒有單一出口。收成 single 的代價只有約 20 行，而且和其他前搖欄位的管法一致。
+**為什麼不登記成 domain 就好**：所有權表有 `kind: 'domain'`（同一 tick 階段的一組模組算同一擁有者，`_interruptCooldown` 就是），`docs/archive/STATE_OWNERSHIP_DESIGN.md:48` 當初也把這個欄位標成「戰鬥域內」。把三個檔登記成 domain、程式一行不改，也過得了 ADR 0002。不選它的理由：三個寫入點裡有兩個是同一個動作（離開前搖要清）各寫一次，正是「同一個判斷出現在兩處」；K1 加第三個清除點就是因為沒有單一出口。收成 single 的代價只有約 20 行，而且和其他前搖欄位的管法一致。
 
 ### 3.3 為什麼行為不變
 
@@ -185,7 +185,7 @@ Game Programming Patterns〈State〉：跟某個狀態綁在一起的設定與�
 
 ### 3.4 改哪些檔
 
-`engine/systems/combat/SkillStateMachine.ts`、`engine/systems/combat/CombatSystem.ts`、`engine/systems/combat/CastingEngine.ts`、`engine/core/AgentOwnership.ts`，加一則測試（§5）。`docs/STATE_OWNERSHIP_DESIGN.md:48` 那一列是設計當時的紀錄，不改。
+`engine/systems/combat/SkillStateMachine.ts`、`engine/systems/combat/CombatSystem.ts`、`engine/systems/combat/CastingEngine.ts`、`engine/core/AgentOwnership.ts`，加一則測試（§5）。`docs/archive/STATE_OWNERSHIP_DESIGN.md:48` 那一列是設計當時的紀錄，不改。
 
 ## 4. 第 3 項：`PlayHUD` 自己判斷拖曳門檻
 

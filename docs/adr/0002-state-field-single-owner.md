@@ -17,7 +17,7 @@
 
 ## 放棄的做法
 
-- `docs/STATE_OWNERSHIP_DESIGN.md` §3.2 評估並否決方案 A（將 `Agent` 全面改寫為子物件分組，須改動 600+ 處參照且無法自動消除多寫入者）與方案 B（獨立元件儲存 ECS-lite，等同重寫引擎資料層與渲染 join）。
+- `docs/archive/STATE_OWNERSHIP_DESIGN.md` §3.2 評估並否決方案 A（將 `Agent` 全面改寫為子物件分組，須改動 600+ 處參照且無法自動消除多寫入者）與方案 B（獨立元件儲存 ECS-lite，等同重寫引擎資料層與渲染 join）。
 
 ## 後果
 
@@ -27,7 +27,7 @@
 ## 證據
 
 - `docs/DECISIONS.md` §4
-- `docs/STATE_OWNERSHIP_DESIGN.md` §3、§5～§8
+- `docs/archive/STATE_OWNERSHIP_DESIGN.md` §3、§5～§8
 - `engine/core/Agent.ts`、`engine/core/AgentOwnership.ts`、`engine/ai/TargetingSystem.ts`
 - `tests/AgentOwnership.test.ts`、`tests/agent-ownership.baseline.json`、`tests/TauntRetarget.test.ts`
 - `docs/archive/WORKLOG.md` §2 F、§2 I、§2 N（commit `70035ab`、`c2c0bfc`）

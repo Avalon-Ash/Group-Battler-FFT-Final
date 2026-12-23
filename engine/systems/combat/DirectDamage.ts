@@ -11,7 +11,7 @@ export interface DirectDamageResult {
 }
 
 /**
- * [OWNER] 生命值（hp / lastHitSourceId）的單一寫入入口（docs/STATE_OWNERSHIP_DESIGN.md §3.4 vitals）。
+ * [OWNER] 生命值（hp / lastHitSourceId）的單一寫入入口（docs/archive/STATE_OWNERSHIP_DESIGN.md §3.4 vitals）。
  * 其他模組一律呼叫下列函式，不直接寫 agent.hp。
  * sourceId：擊殺歸屬。傳入 id 就覆寫 lastHitSourceId；null 代表無可歸屬的來源（環境、自傷），沿用先前的歸屬。
  */

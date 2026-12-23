@@ -102,7 +102,7 @@ export interface Skill {
     visualHitEffect?: string;
     visualProjectileEffect?: string;
     /**
-     * 多段命中（docs/MULTI_HIT_DESIGN.md）：施放結算時排 count 段，第 i 段在施放時刻＋i×interval（秒）觸發，
+     * 多段命中（docs/MULTI_HIT_DESIGN.md）：施放結算時排 count 段，相鄰兩段平均隔 interval 秒（節奏見 hitOffset），
      * 每段各走一次完整的單發流程、威力為 power÷count。沒有這個欄位＝單發。
      * 各段的時間偏移只由 engine/math/HitCadence.ts 的 hitOffset 算出（排程器與畫面落點共用）。
      */

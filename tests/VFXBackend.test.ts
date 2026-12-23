@@ -7,7 +7,7 @@ import {
     FIXED_ORIENTATION_PARTICLE_TYPES, PART_PARTICLE_TYPES,
 } from '../constants';
 
-// 特效繪製後端的守門（docs/VFX_PIPELINE_MAP.md §5-5）。
+// 特效繪製後端的守門（docs/VFX_PIPELINE_MAP.md §2）。
 // 1. 粒子型別特性表只剩零件、光束、天氣與除錯點；推導出的集合鎖在下面。
 // 2. 只減不增：登記表裡還在用舊後端（非零件）的資產、引擎裡直接指定舊粒子型別的字面值，只能從下面的名單刪，不能新增。
 //    遷移掉一個就把它從名單刪掉；要新增舊後端資產，先說服主代理（理由寫在 commit）。
@@ -16,7 +16,7 @@ const sorted = (s: ReadonlySet<string>) => [...s].sort();
 
 describe('particle traits table', () => {
     it('only the part types, beams and the debug dot exist (V5a, T4)', () => {
-        // 舊的 PROC／GROUND／看板型別已全部移除（docs/VFX_PIPELINE_MAP.md §4.12）；新增型別要先在特性表登記
+        // 舊的 PROC／GROUND／看板型別已全部移除；新增型別要先在特性表登記
         expect(Object.keys(PARTICLE_TRAITS).sort()).toEqual(['BEAM', 'GENERIC_DEBUG', 'PART', 'PART_DEBRIS', 'PART_GROUND']);
         expect(sorted(VFX_GROUND_TYPES)).toEqual(['PART_GROUND']);
         expect(sorted(PHYSICAL_PARTICLE_TYPES)).toEqual(['PART_DEBRIS']);

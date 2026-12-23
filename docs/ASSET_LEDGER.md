@@ -115,6 +115,7 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 | `assets/units3d/skin_red_mage_female.glb` | 3D 單位：RED MAGE FEMALE（ADR 0065），`tools/assets/units/build.py` 組裝、`pack.mjs` 打包 | AI generated：設定稿 `art-source/units/concept/`（OpenAI GPT-6.3 Astra、Google Gemini Nano Banana 3）→ 四視圖（Nano Banana 3）→ 網格 Pixal3D（MIT，本機）；骨架與動作 KayKit Adventurers 1.0 | Project team；Kay Lousberg（骨架、動作） | https://github.com/TencentARC/Pixal3D · https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | Generated output；CC0 1.0（骨架、動作） | Optional | 2026-12-22 |
 | `assets/units3d/skin_red_support_male.glb` | 3D 單位：RED SUPPORT MALE（ADR 0065），`tools/assets/units/build.py` 組裝、`pack.mjs` 打包 | AI generated：設定稿 `art-source/units/concept/`（OpenAI GPT-6.3 Astra、Google Gemini Nano Banana 3）→ 四視圖（Nano Banana 3）→ 網格 Pixal3D（MIT，本機）；骨架與動作 KayKit Adventurers 1.0 | Project team；Kay Lousberg（骨架、動作） | https://github.com/TencentARC/Pixal3D · https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | Generated output；CC0 1.0（骨架、動作） | Optional | 2026-12-22 |
 | `assets/units3d/skin_red_support_female.glb` | 3D 單位：RED SUPPORT FEMALE（ADR 0065），`tools/assets/units/build.py` 組裝、`pack.mjs` 打包 | AI generated：設定稿 `art-source/units/concept/`（OpenAI GPT-6.3 Astra、Google Gemini Nano Banana 3）→ 四視圖（Nano Banana 3）→ 網格 Pixal3D（MIT，本機）；骨架與動作 KayKit Adventurers 1.0 | Project team；Kay Lousberg（骨架、動作） | https://github.com/TencentARC/Pixal3D · https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | Generated output；CC0 1.0（骨架、動作） | Optional | 2026-12-22 |
+| `art-source/units/concept/`（12 張 jpg，不隨遊戲出貨） | 單位設定稿（ADR 0065） | AI generated：`lineup.jpg`（OpenAI GPT-6.3 Astra 第四版）、10 張單一角色稿（Google Gemini Nano Banana 3 以它為參考）、`cast20.jpg`（20 隻總覽） | Project team | — | Generated output | Optional | 2026-12-22 |
 
 ---
 
@@ -125,23 +126,12 @@ All assets adhere strictly to the project licensing policy: **CC0 prioritized, C
 | `assets/ui/status-icons.webp` | STATUS_ICONS | AI generated, text prompt only, transparent PNG → `tools/assets/status-icons.py` 切成 5×4、每格 64 px 的 WebP | Google Gemini Nano Banana 3（API，兩次共 US$0.084）| 提示：粗外框、亮面彩繪的奇幻遊戲狀態圖示總表，一格一個單純外形，20 px 可辨，無文字；第二次重出嘲諷（拳頭）、反射、護盾三格 | Google 生成內容條款 | No | 2026-12-20 |
 | `assets/ui/victory-blue.webp` | VICTORY_EMBLEM_BLUE | AI generated, text prompt only, transparent PNG → cropped, 384×384 WebP | Google Gemini Nano Banana 3（API）| 提示：六角盾＋獅首、十二道日光、月桂，三色階，透明背景 | Google 生成內容條款 | No | 2026-12-19 |
 | `assets/ui/victory-red.webp` | VICTORY_EMBLEM_RED | AI generated, text prompt only, transparent PNG → cropped, 384×384 WebP | Google Gemini Nano Banana 3（API）| 提示：六角盾＋角骷髏、崩裂盾、火焰、雙斧，三色階，透明背景 | Google 生成內容條款 | No | 2026-12-19 |
+| `assets/terrain/scorch.png` | SCORCH | Scripted drawing, `tools/assets/scorch/make_scorch.py` | project | — | own work | No | 2026-12-10 |
 ---
-
-## 5. Particle Sprites (VFX) — Task A3
-
-> **Removed 2026-10-19 (terrain T4)**: weather was the last user of these textures (via ParticleTextureStore); weather now uses the hex-part pipeline, so the five PNGs and the store were deleted. Rows kept for history.
-
-| Relative Path | Asset ID | Source Pack | Author | Source URL | License | Attribution Required | Added Date |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `assets/vfx/light_01.png` | VFX_LIGHT | Particle Pack (1.1) | Kenney Vleugels (Kenney.nl) | https://kenney.nl/assets/particle-pack | CC0 1.0 | Optional (Kenney.nl) | 2026-10-14 |
-| `assets/vfx/spark_01.png` | VFX_SPARK | Particle Pack (1.1) | Kenney Vleugels (Kenney.nl) | https://kenney.nl/assets/particle-pack | CC0 1.0 | Optional (Kenney.nl) | 2026-10-14 |
-| `assets/vfx/smoke_01.png` | VFX_SMOKE | Particle Pack (1.1) | Kenney Vleugels (Kenney.nl) | https://kenney.nl/assets/particle-pack | CC0 1.0 | Optional (Kenney.nl) | 2026-10-14 |
-| `assets/vfx/magic_01.png` | VFX_MAGIC | Particle Pack (1.1) | Kenney Vleugels (Kenney.nl) | https://kenney.nl/assets/particle-pack | CC0 1.0 | Optional (Kenney.nl) | 2026-10-14 |
-| `assets/vfx/star_01.png` | VFX_STAR | Particle Pack (1.1) | Kenney Vleugels (Kenney.nl) | https://kenney.nl/assets/particle-pack | CC0 1.0 | Optional (Kenney.nl) | 2026-10-14 |
 
 ## 6. 3D Source Packs (Obstacle pre-render) — docs/archive/VISUAL_ROADMAP.md §B
 
-Source models only. They live in `C:\Git\_asset_staging\assets3d\` (outside the repo) and are pre-rendered in Blender; only the rendered sprites will enter `public/assets/obstacles/` (each sprite gets its own row when added).
+Source models only. They live in `C:\Git\_asset_staging\assets3d\` (outside the repo); what enters `public/assets/` is rendered sprites or converted models, each with its own row below.
 
 | Staging Path | Source Pack | Author | Source URL | License | Attribution Required | Size | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -160,14 +150,18 @@ Rendered by `tools/assets/blender/render_obstacle.py`, packed by `pack_obstacles
 | Asset Path | Obstacle | Source models | Author | License | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `assets/obstacles/tree.webp` | TREE | KayKit Forest Nature `Tree_1_A`～`Tree_4_A` | Kay Lousberg | CC0 1.0 | 2026-10-19 |
-| `assets/obstacles/wall.webp` | WALL | KayKit Dungeon Remastered `pillar`, `column`; Kenney Nature Kit `statue_column`, `statue_obelisk` (recoloured) | Kay Lousberg; Kenney | CC0 1.0 | 2026-10-19 |
+| `assets/obstacles/wall.webp` | WALL | Scripted void monoliths (no external model) | project | own work | 2026-10-19 |
 | `assets/obstacles/sandstone.webp` | SANDSTONE | Kenney Nature Kit `rock_tallA`～`D` (recoloured) | Kenney | CC0 1.0 | 2026-10-19 |
 | `assets/obstacles/ice_crystal.webp` | ICE_CRYSTAL | Scripted hex prisms (no external model) | project | own work | 2026-10-19 |
 | `assets/obstacles/obsidian_pillar.webp` | OBSIDIAN_PILLAR | Scripted hex prisms (no external model) | project | own work | 2026-10-19 |
+| `assets/obstacles/decor_grass.webp` | DECOR_GRASS | KayKit Forest Nature `Grass_1_A`～`D`, `Bush_1_A`, `Bush_2_A` | Kay Lousberg | CC0 1.0 | 2026-10-19 |
+| `assets/obstacles/decor_pebble.webp` | DECOR_PEBBLE | Kenney Nature Kit `rock_smallA`, `rock_smallFlatA`, `rock_smallC`, `stone_smallB` (recoloured) | Kenney | CC0 1.0 | 2026-10-19 |
+| `assets/obstacles/decor_ice.webp` | DECOR_ICE | Scripted ice shards (no external model) | project | own work | 2026-10-19 |
+| `assets/obstacles/decor_rubble.webp` | DECOR_RUBBLE | Kenney Nature Kit `rock_smallB`, `rock_smallG`, `stone_smallFlatA`, `rock_smallTopA` (recoloured) | Kenney | CC0 1.0 | 2026-10-19 |
 
 ### 6.3 3D ground cover (2026-12-09, last-mile 4a v3)
 
-Decimated with Blender (`tools/assets/blender/decimate_cover.py`, targets in the bake script's TARGET_TRIS) and baked by `tools/assets/bake_ground_cover.py` (minimal GLB writer; leaf/flower textures packed into one 512 atlas embedded in the GLB as material 0's base colour texture, other materials baked to vertex colour). Loaded by `engine/render3d/scene/terrain/GroundCover.ts` before the world gate opens.
+Plant cards are made by `tools/assets/scenery/bake_cover.mjs`; pebbles, stones, twig and crystals are carried over from the earlier `tools/assets/bake_ground_cover.py` build. Loaded by `engine/render3d/scene/terrain/GroundCover.ts` before the world gate opens.
 
 | Asset Path | Used for | Source models | Author | License | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -181,12 +175,12 @@ Loaded by `engine/render3d/scene/obstacles/ObstacleLayer.ts` (ADR 0045, ADR 0063
 
 | Asset Path | Used for | Source models | Author | License | Added Date |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `assets/obstacles3d/rock_largeA.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `rock_largeA` | Kenney | CC0 1.0 | 2026-12-07 |
-| `assets/obstacles3d/rock_tallA.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `rock_tallA` | Kenney | CC0 1.0 | 2026-12-07 |
-| `assets/obstacles3d/rock_tallC.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `rock_tallC` | Kenney | CC0 1.0 | 2026-12-07 |
-| `assets/obstacles3d/statue_block.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `statue_block` | Kenney | CC0 1.0 | 2026-12-07 |
-| `assets/obstacles3d/statue_column.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `statue_column` | Kenney | CC0 1.0 | 2026-12-07 |
-| `assets/obstacles3d/statue_columnDamaged.glb` | Desert obstacle model | Kenney Nature Kit 2.1 `statue_columnDamaged` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/rock_largeA.glb` | Island landmarks and set dressing | Kenney Nature Kit 2.1 `rock_largeA` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/rock_tallA.glb` | Island landmarks and set dressing | Kenney Nature Kit 2.1 `rock_tallA` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/rock_tallC.glb` | Island landmarks and set dressing | Kenney Nature Kit 2.1 `rock_tallC` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/statue_block.glb` | Island landmarks and set dressing | Kenney Nature Kit 2.1 `statue_block` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/statue_column.glb` | Island landmarks and set dressing | Kenney Nature Kit 2.1 `statue_column` | Kenney | CC0 1.0 | 2026-12-07 |
+| `assets/obstacles3d/statue_columnDamaged.glb` | Island landmarks and set dressing | Kenney Nature Kit 2.1 `statue_columnDamaged` | Kenney | CC0 1.0 | 2026-12-07 |
 | `assets/obstacles3d/sc_oak.glb`、`sc_birch`、`sc_spruce`、`sc_maple`、`sc_pine`、`sc_acacia`、`sc_snowspruce`、`sc_voidtree`、`sc_embertree`、`sc_link_hedge`、`leaves.webp` | Trees and hedge on the board and on the outer islands; `tools/assets/scenery/bake_trees.mjs` (species and seeds in `TREES`). Baked meshes and leaf photos only, no TreeGen source | Generated with TreeGen (https://github.com/SamG-Coder/ProcThreeTree) v2.21.0 | SamG-Coder and contributors (tool) | MIT | 2026-12-22 |
 | `assets/obstacles3d/sc_*.glb`（其餘） | Boulders, hoodoos, mesa, crystals, iceberg, basalt, monoliths, link pieces; `tools/assets/scenery/make_scenery.py` | Scripted geometry (no external model) | project | own work | 2026-12-22 |
 
@@ -202,7 +196,7 @@ Loaded by `engine/render3d/scene/obstacles/ObstacleLayer.ts` (ADR 0045, ADR 0063
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `public/assets/ui/skill_glyphs.json` | 114 line-icon path sets (SVG nodes) picked per skill by `data/ui/skillGlyphs.ts`; generated by `npm run gen:skill-glyphs` from the installed npm package, not hand-edited | lucide-react (npm dependency, v1.61.0) | Lucide Contributors | https://lucide.dev | ISC | Licence notice kept with the package; no in-game credit required | 2026-11-24 |
 
-## 6c. Design references (redrawn in code, nothing copied; last row: rendered frames)
+## 6c. Design references (redrawn in code, nothing copied; last four rows: rendered frames and bundled source)
 
 | Where | What was learned | Reference | Licence | Added Date |
 | :--- | :--- | :--- | :--- | :--- |
@@ -218,7 +212,7 @@ Loaded by `engine/render3d/scene/obstacles/ObstacleLayer.ts` (ADR 0045, ADR 0063
 | `public/assets/vfx/*.webp`（44 張奧義、20 張身上狀態連續圖） | Frames rendered offline from the pack's own effects (`createEffect` presets, recoloured) by `tools/assets/vfx-film/bake.mjs`; effect numbers per entry in `recipes.mjs`. Rendered output only, no source or shader shipped; LICENSE and NOTICE travel next to the images as `ETERU-LICENSE.txt`、`ETERU-NOTICE.txt` | https://github.com/SunneV/Eteru-ThreeJS-VFX (`e3044a5`) | Apache-2.0 | 2026-12-20 |
 | `public/assets/vfx/wr_a3.webp`、`wr_a4.webp`、`sr_a3.webp`（小招代表素材，非奧義） | Frames rendered offline from the pack's effects #408 Fire Nova (wr_a3, recoloured blood red), #252 Heavy Slash (wr_a4, blood red), #703 Healing Flash (sr_a3, lime) by `tools/assets/vfx-film/bake.mjs`; recipes in `recipes.mjs`. Rendered output only; same LICENSE and NOTICE as the row above. Film parts used as the fallback (≥ 60 frames/s); in 3D the same three effects run live from `ults.json` (bundle `eteru-ults/index.js` unchanged) | https://github.com/SunneV/Eteru-ThreeJS-VFX (`e3044a5`) | Apache-2.0 | 2026-12-20 |
 | `public/assets/vfx/fx_*.webp`（10 張，小招與命中特效，非奧義） | Frames rendered offline from the pack's effects #408 Fire Nova (war stomp), #297 Counterattack (hamstring), #257 Spinning Slash (whirlwind), #822 Ward Renewal (blood barrier), #752 Shadow Nova (shadow scream), #274 Holy Slash (judgment), #317 Perfect Parry (prism), #329 Electric Shock (blue lightning hit), #677 Dispel (arcane ripple), #742 Martyr's Light (radiant burst), recoloured per faction, by `tools/assets/vfx-film/bake.mjs`; recipes in `recipes.mjs`. Rendered output only; same LICENSE and NOTICE as above. Fallback at ≥ 60 frames/s; in 3D the same effects run live from `ults.json` | https://github.com/SunneV/Eteru-ThreeJS-VFX (`e3044a5`) | Apache-2.0 | 2026-12-21 |
-| `engine/render3d/fx/eteru-ults/index.js`、`ults.json`（3D 即時運算的奧義） | **Third-party source code**: the pack's effect builders used by the 44 ultimates, bundled with esbuild by `tools/assets/vfx-film/build-live.mjs` (three.js left external). `LiveUlts.ts` patches fade, blending and tone at load time. LICENSE and NOTICE ship with the site in `public/licenses/eteru-threejs-vfx/` | https://github.com/SunneV/Eteru-ThreeJS-VFX commit `e3044a5` | Apache-2.0 | 2026-12-20 |
+| `engine/render3d/fx/eteru-ults/index.js`、`ults.json`（3D 即時運算的奧義） | **Third-party source code**: the pack's effect builders used by the 44 ultimates and 13 skill and hit effects, bundled with esbuild by `tools/assets/vfx-film/build-live.mjs` (three.js left external). `LiveUlts.ts` patches fade, blending and tone at load time. LICENSE and NOTICE ship with the site in `public/licenses/eteru-threejs-vfx/` | https://github.com/SunneV/Eteru-ThreeJS-VFX commit `e3044a5` | Apache-2.0 | 2026-12-20 |
 
 ## 7. Kill announcer voice
 

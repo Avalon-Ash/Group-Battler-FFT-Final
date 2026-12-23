@@ -15,7 +15,7 @@
 
 ## 放棄的做法
 
-- 將 `Agent` 與模擬引擎改寫為標準 ECS 元件儲存（`docs/STATE_OWNERSHIP_DESIGN.md` §3.2 已否決）。
+- 將 `Agent` 與模擬引擎改寫為標準 ECS 元件儲存（`docs/archive/STATE_OWNERSHIP_DESIGN.md` §3.2 已否決）。
 - 繼續在固定控制欄位上擴充 switch 分支，或由元素隱性決定危害區。
 
 ## 後果
@@ -26,7 +26,7 @@
 ## 證據
 
 - `docs/DECISIONS.md`「AI 與大逃殺」
-- `docs/SKILL_PIPELINE_DESIGN.md`、`docs/STATE_OWNERSHIP_DESIGN.md` §3.2
+- `docs/SKILL_PIPELINE_DESIGN.md`、`docs/archive/STATE_OWNERSHIP_DESIGN.md` §3.2
 - `engine/core/Agent.ts`、`engine/systems/combat/SkillStateMachine.ts`、`engine/systems/combat/SkillActions.ts`
 - `engine/core/SkillQueries.ts`、`data/status/effect_defs.ts`、`data/skills/flatView.ts`
 - `tests/SkillStateMachine.test.ts`、`tests/SkillMechanics.test.ts`

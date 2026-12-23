@@ -106,7 +106,7 @@ const SUB_LAYER = {
 } as const;
 
 // [ARCH] Tiebreak 偏移：僅解決同格深度平局，不影響跨格遮蔽邏輯
-// 值必須遠小於相鄰格 screenY 差距（約 24px），建議不超過 2.0
+// 值必須遠小於相鄰格 screenY 差距（最小約 21 px），建議不超過 2.0
 const CORPSE_TIEBREAK = 0.5;
 const VFX_TIEBREAK = 1.0;
 
@@ -183,7 +183,7 @@ export class RenderList {
             else if (op.type === RenderOpType.UNIT) subLayer = SUB_LAYER.UNIT;
             else if (op.type === RenderOpType.CORPSE) subLayer = SUB_LAYER.CORPSE;
             else if (op.type === RenderOpType.VFX || op.type === RenderOpType.PROJECTILE) {
-                // Ground VFX sits at 32 - above HAZARD(30)/AURA(35) but below OBSTACLE(40)
+                // Ground VFX sits at 32 - above HAZARD but below AURA and OBSTACLE (see SUB_LAYER)
                 // so that nearby obstacles correctly occlude ground effects.
                 subLayer = op.isGround ? SUB_LAYER.GROUND_VFX : SUB_LAYER.AIR_VFX;
             }

@@ -9,7 +9,7 @@ import { contractTest, pendingIf } from './contractTest';
 
 /**
  * 契約 G2：施法目標（castTarget）和戰鬥目標（target）分開，拆掉 _savedCombatTarget。
- * 設計：docs/AI_ROYALE_DESIGN.md §10 M2；docs/plans/optimization-2026-11.md。
+ * 設計：docs/archive/AI_ROYALE_DESIGN.md §10 M2；docs/plans/optimization-2026-11.md。
  */
 describe('契約 G2 施法目標與戰鬥目標分開', () => {
     const scene = () => {

@@ -338,7 +338,7 @@ export const CONTROL_RULES = {
     FEAR_FALLBACK_SPEED_MULTIPLIER: 1.2,
 } as const;
 
-/** 大逃殺：陣營多到打混戰時，技能脫離職業與隊伍、血量差距減半（平衡依據 docs/AI_ROYALE_DESIGN.md §6）。 */
+/** 大逃殺：陣營多到打混戰時，技能脫離職業與隊伍、血量差距減半（平衡依據 docs/archive/AI_ROYALE_DESIGN.md §4、§5、§11）。 */
 export const ROYALE_RULES = {
     /** 幾個陣營以上算大逃殺。 */
     MIN_FACTIONS: 3,

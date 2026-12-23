@@ -17,7 +17,7 @@ OUTLINE_PX = 2.0
 
 # Bake lighting.
 # TOON_RAMP: (position on the diffuse-lit value, multiplier colour); CONSTANT interpolation = 3 flat bands
-# (ART_STYLE_BIBLE 11.1). The darkest band leans blue on purpose.
+# (docs/archive/ART_STYLE_BIBLE-sprites.md 11.1). The darkest band leans blue on purpose.
 TOON_RAMP = ((0.0, (0.50, 0.50, 0.58)), (0.38, (0.80, 0.80, 0.82)), (0.72, (1.0, 1.0, 1.0)))
 SUN_ENERGY = 3.0
 SUN_EULER_DEG = (50.0, 10.0, -35.0)   # key light from the upper left (ART_SPEC 1.2)

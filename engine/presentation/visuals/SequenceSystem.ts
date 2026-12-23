@@ -321,7 +321,7 @@ export class SequenceSystem {
                 engine.bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: action.shakeIntensity || VFX_SEQUENCE.SHAKE_INTENSITY });
                 break;
             case 'GRID_PULSE':
-                // 依施法者陣營選格子脈衝；曾用 action.color 是否含 '#3b' 判斷，29 個藍方技能播成紅色（docs/VFX_PIPELINE_MAP.md §2.3）
+                // 依施法者陣營選格子脈衝；曾用 action.color 是否含 '#3b' 判斷，29 個藍方技能播成紅色
                 vfx.playEffect(this.teamOf(sourceId, engine) === Team.BLUE ? 'FX_GRID_IMPACT_BLUE' : 'FX_GRID_IMPACT_RED', target.x, target.y, groundZ + VisualMath.Z_LAYERS.HAZARD, action.color, groundZ, undefined, undefined, action.scale ?? 1);
                 break;
             case 'HEAVEN_FALL': {

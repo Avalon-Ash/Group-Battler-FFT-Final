@@ -11,7 +11,7 @@
 - **單位**：模型 `public/assets/units3d/`、型錄 `data/units/appearance/unitModels.ts`、擺位與動作 `engine/render3d/scene/units/`、怎麼做出來的 `docs/plans/unit-remodel.md`；地面底座與職業圖示由 Token 工廠產生。
 - **UI**（規則見 DECISIONS「UI」）：共用元件 `components/ui/primitives/`、token `data/ui/tokens.ts`（生成 `styles/tokens.css`）、引擎入口 `hooks/useEnginePort.tsx`、selector `engine/systems/ui/views/`、稽核 `npm run audit:ui -- all`。視窗系統 `components/ui/window/*`、展示頁 `components/ui/showcase/ShowcaseOverlay.tsx`（標題卡除按鈕外穿透）。樣式基準 `tools/ui-e2e/style-baseline.json`（改 UI 樣式需 `E2E_UPDATE_STYLE=1 npm run e2e:ui` 並確認只有預期元素變動）。
 - **量測工具**：`perf:guard`＝`r3d:fidelity`（五地形、一場凍住的混戰、玩家正在下指令，逐像素比，只在錄製它的顯示卡上有效；雜訊與門檻在 `docs/plans/render-arch/MEASUREMENT.md` §11）、`perf:frames`（2560×1440，**用主螢幕**）、`perf:mem`（iPhone 解析度的畫布記憶體與組成）、`?perf` HUD（rAF 真實幀間隔＋尖峰記錄）、`node tools/vfx/fx-shot.mjs --keys=…`（單一特效的截圖）、`perf:soak`（同一頁連換很多場）、`perf:soak-raw`（不經 Playwright）。多條線同時跑時重量測包在 `perf:heavy`（HEAVY 鎖，`tools/ui-e2e/lib/heavy-lock.mjs`）。鐵律：基準不得任意重錄、門檻不得放寬。**測試用 hook `__resetSeed`／`__stepFrames` 不在 app 內**，由 `tools/ui-e2e/lib/coord-probes.mjs` 以 `addInitScript` 注入。
-- **AI**：狀態拓樸 `data/ai_profiles.ts`（`AI_MODE_GRAPH`）＋`engine/ai/ModeMachine.ts`，節點在 `engine/ai/BTRegistry.ts`。量測 `npm run balance:idle`（發呆、繞圈、職業勝率；連續發呆滿 1 秒會記下單位狀態）；雙陣營平衡 `npm run balance:sim`。設計與基準 `docs/AI_ROYALE_DESIGN.md`。
+- **AI**：狀態拓樸 `data/ai_profiles.ts`（`AI_MODE_GRAPH`）＋`engine/ai/ModeMachine.ts`，節點在 `engine/ai/BTRegistry.ts`。量測 `npm run balance:idle`（發呆、繞圈、職業勝率；連續發呆滿 1 秒會記下單位狀態）；雙陣營平衡 `npm run balance:sim`。設計與基準 `docs/archive/AI_ROYALE_DESIGN.md`。
 - **對局與 PLAY**：流程 `engine/systems/match/`（`MatchFlowSystem`、`Deployment`）；回放 `engine/core/Replay.ts`（匯入匯出與版本、規則比對 `engine/presentation/ReplayIO.ts`，提示卡 `components/ui/ReplayNotice.tsx`）；玩家指令 `engine/core/Orders.ts`；PLAY 的選目標 `engine/systems/ui/castTargeting.ts`、點擊 `engine/systems/ui/tapIntent.ts`＋`hooks/pickAgentAt.ts`；畫面 `components/ui/play/`；投影 `engine/systems/ui/views/play.ts`。設計 `docs/plans/play-mode.md`、ADR 0025。
 - **棋座核心與發射點**：設計說明 `docs/PEDESTAL_CORE.md`（錨點規則以 `engine/renderers/RenderSpec.ts` 為準）。
 - **離屏畫布**：`engine/graphics/CanvasUtils.ts`（`createCanvas`；要丟掉的畫布用 `releaseCanvas` 寬高設 0 立刻還點陣；光暈字走它，`docs/archive/plans/canvas-workset.md`）。
@@ -19,5 +19,5 @@
 
 ## 2. 暫存區 `C:\Git\_asset_staging\`（repo 之外）
 - `docs\`：舊手冊備份（**以 repo 為準**）；`art\terrain_grid.jpg`、`art\ref_*`（使用者風格參考，**不得進 repo**）；`sprites\`（10 張精靈＋manifest）；`assets3d\kaykit_adventurers\`；`tools\blender\...\blender.exe`（可攜）與 `tools\blender_scripts\`（`render_unit.py`、`pack_sprites.py`）；`audio_tmp\`；`art\status_art\`、`art\status_design\`、`art\status_art_spec\`（狀態美術對照板、原型、規格，11-20 從舊工作樹搬來，見 [封存交接 N](archive/HANDOFF-2026-12-02.md#2-下一步)）。
-- 美術風格：相機正交仰角 30°（=`ISO_SCALE_Y 0.5`）、四向原生渲染；BLUE＝皇家藍、RED＝深紅＋暗護甲。已知弱點：兩陣營辨識度偏弱。
+- 美術風格：相機正交仰角 30°（=`ISO_SCALE_Y 0.5`）、單位四向面向（SE／SW／NE／NW）；BLUE＝皇家藍、RED＝深紅＋暗護甲。已知弱點：兩陣營辨識度偏弱。
 - 使用者機器細節：主螢幕 2560×1440 @ 239 Hz（量測用）；副螢幕 59 Hz（AMD 內顯，會污染量測要避開）；Python 3.10、Node 24、`msedge` 供 Playwright；Blender、PIL、ffmpeg 已在本機。

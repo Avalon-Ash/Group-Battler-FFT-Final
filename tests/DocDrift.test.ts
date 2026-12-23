@@ -27,7 +27,7 @@ const removed = new Set(fs.readFileSync(path.join(ROOT, REMOVED_LIST), 'utf8').s
 // 任務提示詞與多輪計畫會寫「要新增的檔案」，路徑尚不存在；做完即刪除（METHODOLOGY §3）
 const isAgentPrompt = (f: string) => /^docs\/(?:[A-Z0-9_]+_(?:AGENT_PROMPT|PLAN)|plans\/[\w.-]+)\.md$/.test(f);
 // 設計當時的欄位名有「現況」說明，只檢查路徑
-const LEGACY_FIELD_ALLOWED = new Set(['docs/DECISIONS.md', 'docs/STATE_OWNERSHIP_DESIGN.md', 'tests/EffectFieldsRatchet.test.ts', 'tests/DocDrift.test.ts']);
+const LEGACY_FIELD_ALLOWED = new Set(['docs/DECISIONS.md', 'docs/archive/STATE_OWNERSHIP_DESIGN.md', 'tests/EffectFieldsRatchet.test.ts', 'tests/DocDrift.test.ts']);
 // 執行期才產生的輸出位置，不在 repo 裡
 const GENERATED_PREFIXES = ['tools/ui-e2e/out/', 'dist/'];
 

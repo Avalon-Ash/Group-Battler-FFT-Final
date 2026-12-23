@@ -5,7 +5,7 @@
 
 ## 背景
 
-舊版 AI 全單位共用單一大行為樹，每 60～100 ms 從根節點重跑且沒有狀態記憶；優先序、防抖、`aiState` 隱形轉換、以及會偷改 `target`／`targetHex` 的條件節點混在樹裡，造成發呆、繞圈與逃跑時機互相牽動（`docs/AI_ROYALE_DESIGN.md` §8）。
+舊版 AI 全單位共用單一大行為樹，每 60～100 ms 從根節點重跑且沒有狀態記憶；優先序、防抖、`aiState` 隱形轉換、以及會偷改 `target`／`targetHex` 的條件節點混在樹裡，造成發呆、繞圈與逃跑時機互相牽動（`docs/archive/AI_ROYALE_DESIGN.md` §8）。
 
 ## 決定
 
@@ -25,7 +25,7 @@
 ## 證據
 
 - `docs/DECISIONS.md`「AI 與大逃殺」
-- `docs/AI_ROYALE_DESIGN.md` §8、§9、§11
+- `docs/archive/AI_ROYALE_DESIGN.md` §8、§9、§11
 - `data/ai_profiles.ts`、`engine/ai/ModeMachine.ts`、`engine/ai/ModeGraphValidation.ts`、`engine/ai/BTRegistry.ts`
 - `tests/ModeGraphKeys.test.ts`
 - `docs/archive/WORKLOG.md` §2 BD、§2 CE

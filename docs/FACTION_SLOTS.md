@@ -1,7 +1,7 @@
 # 陣營外觀槽位（Faction Skin）
 
 > 目標：現在用免費素材與程序化畫法，日後把手繪貼圖放進資料夾、改一行 manifest，就能換掉陣營辨識度的弱點，**不改程式**。
-> SSOT：[`data/units/factionSkin.ts`](../data/units/factionSkin.ts)（`FACTION_SKINS`、`getFactionSkin()`）。渲染器只讀這張表，不再自己判斷 Team。
+> SSOT：[`data/units/factionSkin.ts`](../data/units/factionSkin.ts)（`FACTION_SKINS`、`getFactionSkin()`）。渲染端讀這張表（單位外觀經 [`factionTint.ts`](../data/units/factionTint.ts)，三個以上陣營時換色），不自己判斷 Team。
 
 ## 1. 單位身上「隨陣營改變」的視覺清單（改造後的來源）
 
@@ -13,14 +13,14 @@
 | 棋座頂面 | `UnitFactory.ts`（頂面步驟） | `pedestal.top*`、`textureBlend/Alpha` | `pedestalTexture` |
 | 棋座邊框（Lionheart 乾淨金邊六角／Ashen 缺角焦黑斷邊） | `ImperialTokenFactory.ts`／`CovenantTokenFactory.ts` | `pedestal.rim*`、`ring` | `pedestalRim` |
 | 棋座中央徽記 | 同上 `drawEmblem` | `pedestal.emblem*` | `emblem` |
-| 職業字形（刻在棋座頂面） | `UnitFactory.drawEngravedGlyph`（烘焙進棋座） | `classIcon.color/glow/scale/alpha` | `classIcon` |
+| 職業字形（刻在棋座頂面） | `UnitFactory.ts` 的 `drawEngravedGlyph`（烘焙進棋座） | `classIcon.color/glow/scale/alpha` | `classIcon` |
 | 棋座核心（懸浮六角晶體） | `CoreFactory.generate`、`UnitCorePainter` | `core.*`（尺寸位置見 `CORE_VISUAL`） | `core` |
-| 棋座/圖示繪製與快取 | `UnitPedestalPainter.ts`、`engine/sprites.ts`（`getUnitImages`，鍵含 team/role/body/layout） | — | — |
+| 棋座/圖示繪製與快取 | `UnitPedestalPainter.ts`、`engine/sprites.ts`（`getUnitImages`，鍵含 team/role/body/layout/hue） | — | — |
 | 血條/選取框顏色 | `BarPainter.ts` | `hud.*` | — |
 | 死亡碎片/靈魂/血噴 | `UnitShatter.ts` | `death.*` | — |
 | 地面上標示陣營的底色 | `GroundPriority.ts`、`GridOverlays.ts` | `fallbackBodyColor` | — |
 
-未納入（不屬本輪範圍）：`AgentVFXSystem.ts:80`（`FX_IDLE_RED/BLUE` 特效鍵）、`agentManager.ts:70` 出生事件色（仍讀 `FACTION_VISUALS.primaryColor`）、`GridRenderStrategy` 陣營高亮、技能特效。選取環目前沒有獨立繪製（選取只改血條邊框）。
+未納入（不屬本輪範圍）：`AgentVFXSystem.ts`（`FX_IDLE_RED/BLUE` 特效鍵）、`agentManager.ts` 出生事件色（仍讀 `FACTION_VISUALS.primaryColor`）、`GridRenderStrategy` 陣營高亮、技能特效。選取環目前沒有獨立繪製（選取只改血條邊框）。
 
 ## 2. 解析順序與退路
 
@@ -53,7 +53,7 @@
    - `core`：直立看板 128 px（縮成 `CORE_VISUAL.canvasSize` 畫布），只換晶體本體，光暈仍由 `core.glow` 烘焙。
    - 鍵語法：`slot`、`slot:ROLE`、`slot:ROLE:BODY`（ROLE 為 TANK/WARRIOR/RANGER/MAGE/SUPPORT，BODY 為 MALE/FEMALE）。
 4. 想改色調而非整張貼圖：改 `FACTION_STYLE`／`FACTION_SKINS` 或 `data/units/appearance/{imperial,covenant}.ts` 的顏色欄位。
-5. 跑 `npx vitest run --dir tests tests/FactionSkin.test.ts`：驗證 manifest 鍵合法、檔案存在、每個 Team×Role×Body 皮膚完整。
+5. 跑 `npx vitest run --dir tests tests/FactionSkin.test.ts`：驗證 manifest 鍵合法、檔案存在、每個 Team×Role 皮膚完整、每個 Team×Role×Body 的貼圖槽都解析得到。
 
 ## 4. 本輪佔位改進
 - Lionheart：乾淨連續的金色六角邊框、皇家藍琺瑯頂面、金色小六角徽記。

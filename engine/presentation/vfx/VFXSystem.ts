@@ -108,7 +108,7 @@ export class VFXSystem {
         // sx/sy/tx/ty 留螢幕座標給 PartPainter.drawBeam。曾直接存螢幕 Y，光束整條畫在 0.5 倍 Y 的位置。
         p.x = start.x; p.y = start.y / ISO_SCALE_Y; p.z = start.z;
         p.life = duration; p.maxLife = duration; 
-        // 光束零件：烘焙一段可平鋪的光管磚，PartPainter.drawBeam 沿起點→終點鋪滿（docs/VFX_PIPELINE_MAP.md §5-3）。
+        // 光束零件：烘焙一段可平鋪的光管磚，PartPainter.drawBeam 沿起點→終點鋪滿。
         // 色階取施法者陣營；沒有陣營的後備光束用中性色階（零件不吃 colorOverride）。種子只給鋸齒（閃電）挑折線變體。
         const rampId = team !== undefined ? (style.teamRamp?.[team] ?? FACTION_BEAM_RAMP_ID[team]) : NEUTRAL_BEAM_RAMP_ID;
         const ramp = VFX_RAMPS[rampId];

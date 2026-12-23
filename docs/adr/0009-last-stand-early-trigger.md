@@ -23,6 +23,6 @@
 ## 證據
 
 - `docs/DECISIONS.md`「AI 與大逃殺」
-- `docs/AI_ROYALE_DESIGN.md` §2、§3 P3、§11
+- `docs/archive/AI_ROYALE_DESIGN.md` §2、§3 P3、§11
 - `engine/systems/ZoneSystem.ts`
 - `docs/archive/WORKLOG.md` §2 BD、§2 BG
