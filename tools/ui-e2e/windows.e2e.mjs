@@ -2798,11 +2798,12 @@ const runEditTouchSuite = async () => {
 
     // 畫布上掃出格子的螢幕座標（和 Editor 組同一個掃法），取每一格取樣點的中心（不是第一個掃到的邊緣點：
     // 鏡頭有一點點緩動就會翻到隔壁格）；挑沒單位沒障礙物的格子與一個有單位的格子
+    // 下緣多留一段：手指貼著播放列時瀏覽器會把觸點判給列上的鈕，單位放在那裡就拖不起來
     const scanCells = () => page.evaluate(() => {
         const engine = window.__TACTICAL_ENGINE__;
         const rect = document.querySelector('canvas').getBoundingClientRect();
         const acc = new Map();
-        for (let y = 160; y < rect.height - 120; y += 15) {
+        for (let y = 160; y < rect.height - 160; y += 15) {
             for (let x = 400; x < rect.width - 120; x += 15) {
                 const h = engine.renderer.getHexAtScreenPoint(x, y, rect.width, rect.height, engine.renderer.camera, engine);
                 if (!h || !engine.map.isValid(h.q, h.r)) continue;

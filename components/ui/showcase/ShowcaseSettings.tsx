@@ -32,7 +32,7 @@ export const ShowcaseSettings: React.FC = () => {
     };
 
     return (
-        <div className="w-full max-w-2xl mx-auto p-4 flex flex-col gap-4 select-none">
+        <div className="w-full max-w-2xl mx-auto p-3 flex flex-col gap-3 select-none">
             <Card className="flex flex-col gap-3 p-3">
                 <SettingRow label="自動鏡頭" description="導播自己找戰況拍">
                     <Switch
