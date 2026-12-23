@@ -5,6 +5,7 @@ import { WINDOW_DEF_MAP } from '../../../data/ui/windows';
 import { useWindowState, useWindowActions, useTopmostOpenWindowId } from '../../../hooks/useWindowStore';
 import { useWindowInteraction, ResizeDirection } from '../../../hooks/useWindowInteraction';
 import { VIEW_INSET_KIND } from '../../../hooks/useViewInsets';
+import { useCompactViewport } from '../../../hooks/useCompactViewport';
 import { clampRect, getMaximizedRect, getWindowLayerZ } from './windowStore';
 import { Icons } from '../icons';
 import { IconButton } from '../primitives/IconButton';
@@ -18,6 +19,8 @@ export interface ToolWindowProps {
     className?: string;
     /** Classes for the scrollable content body (defaults to padded). Pass e.g. `p-0` for edge-to-edge content. */
     contentClassName?: string;
+    /** 浮動視窗不進畫面最底下這一段（px）；手機底部面板另外讓開（useViewInsets 量的 --ui-bar-inset） */
+    bottomClear?: number;
     onClose?: () => void;
 }
 
@@ -66,6 +69,7 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
     headerActions,
     className = '',
     contentClassName = 'p-3',
+    bottomClear = 0,
     onClose,
 }) => {
     const windowRef = useRef<HTMLDivElement | null>(null);
@@ -83,15 +87,17 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
     const displayTitle = title ?? def?.title ?? id;
     const minSize = def?.minSize;
     const viewport = useViewportSize(isOpen);
-    const isNarrow = viewport.width <= UI_WINDOW.SHEET_BREAKPOINT;
+    const isNarrow = useCompactViewport();
+    const areaHeight = viewport.height - (isNarrow ? 0 : bottomClear);
+    const area = useMemo(() => ({ width: viewport.width, height: areaHeight }), [viewport.width, areaHeight]);
 
     // Display rect is derived, never written back to the store: a saved layout survives a small
     // viewport and comes back once the viewport grows again. Maximized always follows the viewport.
     const storedRect = state?.rect ?? def?.defaultRect ?? UI_WINDOW.FALLBACK_RECT;
     const isMaximizedState = state?.isMaximized ?? false;
     const displayRect: WindowRect = useMemo(
-        () => (isMaximizedState ? getMaximizedRect(viewport) : clampRect(storedRect, viewport, minSize)),
-        [isMaximizedState, storedRect, viewport, minSize]
+        () => (isMaximizedState ? getMaximizedRect(area) : clampRect(storedRect, area, minSize)),
+        [isMaximizedState, storedRect, area, minSize]
     );
 
     const dummyRef = useRef<HTMLDivElement | null>(null);
@@ -109,6 +115,7 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
         windowRef: interactionRef,
         rect: displayRect,
         minSize,
+        area,
         isMaximized: state?.isMaximized ?? false,
         isCollapsed: state?.isCollapsed ?? false,
         onCommitRect: (rect) => actions.setRect(id, rect),
@@ -119,34 +126,31 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
         return null;
     }
 
-    // Narrow screen (<=900px): only render the topmost open window as a bottom sheet.
+    // Compact screen (useCompactViewport): only render the topmost open window as a bottom sheet.
     if (isNarrow && id !== topmostOpenId) {
         return null;
     }
 
     const isCollapsed = state.isCollapsed;
     const isMaximized = state.isMaximized;
-    // 螢幕邊還剩多少空間可以放把手的外側部分（視窗已被夾在畫面內，貼邊時為 0）
+    // 可用範圍的邊還剩多少空間可以放把手的外側部分（視窗已被夾在範圍內，貼邊時為 0）
     const outsideRoom: OutsideRoom = {
         w: displayRect.x,
-        e: viewport.width - (displayRect.x + displayRect.width),
-        s: viewport.height - (displayRect.y + (isCollapsed ? 0 : displayRect.height)),
+        e: area.width - (displayRect.x + displayRect.width),
+        s: area.height - (displayRect.y + (isCollapsed ? 0 : displayRect.height)),
     };
 
-    const maxSheetHeightPx = Math.round(viewport.height * (UI_WINDOW.SHEET_MAX_VH / 100));
     const windowStyle: React.CSSProperties = isNarrow
         ? {
             position: 'fixed',
             left: 0,
             right: 0,
-            bottom: 'var(--ui-sheet-bottom, 0px)',
+            bottom: 'var(--ui-bar-inset, 0px)',
             top: 'auto',
             width: `${viewport.width}px`,
             maxWidth: '100vw',
-            height: isCollapsed ? 'auto' : id === 'inspector'
-                ? `min(${Math.min(displayRect.height, maxSheetHeightPx)}px, calc(100dvh - var(--ui-sheet-bottom) - var(--ui-status-inset)))`
-                : `${Math.min(displayRect.height, maxSheetHeightPx)}px`,
-            maxHeight: `${UI_WINDOW.SHEET_MAX_VH}vh`,
+            height: isCollapsed ? 'auto'
+                : `min(${displayRect.height}px, calc(${UI_WINDOW.SHEET_MAX_VH}vh + var(--ui-bar-inset, 0px)), calc(100dvh - var(--ui-bar-inset, 0px) - var(--ui-sheet-top)))`,
             zIndex: state.zIndex,
             pointerEvents: 'auto',
             transition: 'none',
@@ -208,7 +212,8 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
                     </span>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0" data-no-drag="true">
+                {/* 疊在縮放把手之上：觸控的右上角把手 44 px，視窗貼右緣時會整塊蓋住關閉鈕 */}
+                <div className="relative flex items-center gap-1 shrink-0" style={{ zIndex: UI_WINDOW.HANDLE_Z_INDEX + 1 }} data-no-drag="true">
                     {headerActions}
 
                     <IconButton

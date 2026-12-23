@@ -49,12 +49,6 @@ export const LOG_SOURCE_OPTIONS: SegmentedOption[] = [
     { value: 'RED', label: '紅軍' },
 ];
 
-export const VFX_TAB_OPTIONS: SegmentedOption[] = [
-    { value: 'PARTS', label: '零件' },
-    { value: 'REGISTRY', label: '登記特效' },
-    { value: 'STATUS', label: '狀態' },
-];
-
 export const SKILL_EDIT_TAG_OPTIONS: SelectOption[] = [
     { value: 'BASIC', label: '基礎普攻' },
     { value: 'ACTIVE', label: '戰術主動' },

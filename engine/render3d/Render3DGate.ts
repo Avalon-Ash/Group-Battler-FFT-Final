@@ -1,7 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  Render3DGate — 3D 渲染器的延後載入與失敗處理              ║
 // ║  （ADR 0037、0041）                                        ║
-// ║  職責：確認有 WebGL2、動態載入 ./Render3D（three.js 不進   ║
+// ║  職責：動態載入 ./Render3D（three.js 不進               ║
 // ║        進入點）、開關 index.html 的 #boot-loading 讀取頁； ║
 // ║        保管 GL 畫布的宿主元素；提供世界閘門                ║
 // ║        whenWorldReady（等 Render3D 建好、預載必備清單與著  ║
@@ -46,7 +46,7 @@ function describeError(e: unknown): string {
     return `${e} ${(e as Error)?.stack ?? ''}`.slice(0, R3D_FAILURE.DETAIL_MAX_CHARS);
 }
 
-/** 建一個 WebGL2 context 試試，用完立刻釋放 */
+/** 建一個 WebGL2 context 試試，用完立刻釋放。約 0.2 秒，所以只在建立失敗後用來分辨原因，不擋在開機路上 */
 function probeWebGL2(): boolean {
     try {
         const gl = document.createElement('canvas').getContext('webgl2');
@@ -103,7 +103,8 @@ function fail(reason: R3dFailureReason, detail: string): void {
 }
 
 function initFailed(e: unknown): null {
-    fail('init-failed', describeError(e));
+    if (probeWebGL2()) fail('init-failed', describeError(e));
+    else fail('no-webgl2', 'WebGL2 is not available in this browser.');
     return null;
 }
 
@@ -139,18 +140,14 @@ function openLoading(): void {
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    if (probeWebGL2()) {
-        report('loading');
-        openLoading();
-        loadPromise = import('./Render3D').then((m) => {
-            const created = new m.Render3D(() => fail('context-lost', `not restored within ${R3D_FAILURE.RESTORE_WAIT_MS} ms`));
-            if (host) created.mount(host);
-            instance = created;
-            return created;
-        }).catch(initFailed);
-    } else {
-        fail('no-webgl2', 'WebGL2 is not available in this browser.');
-    }
+    report('loading');
+    openLoading();
+    loadPromise = import('./Render3D').then((m) => {
+        const created = new m.Render3D(() => fail('context-lost', `not restored within ${R3D_FAILURE.RESTORE_WAIT_MS} ms`));
+        if (host) created.mount(host);
+        instance = created;
+        return created;
+    }).catch(initFailed);
 }
 
 /** null＝還在載入，或 3D 開不起來 */

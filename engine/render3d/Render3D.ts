@@ -86,7 +86,7 @@ import { SceneLighting } from './lighting/SceneLighting';
 import { LoadLedger, type LedgerStats } from './loading/LoadLedger';
 import { LoadScheduler } from './loading/LoadScheduler';
 import { warmupCanvas2D } from './loading/CanvasWarmup';
-import { warmupShaders } from './loading/ShaderWarmup';
+import { compileSceneShaders, warmupShaders } from './loading/ShaderWarmup';
 import { settleWithTimeout, type WorldGateReport } from './loading/WorldGate';
 import { createBackdrop3D } from './scene/Backdrop3D';
 import { ObstacleLayer } from './scene/obstacles/ObstacleLayer';
@@ -221,7 +221,7 @@ export class Render3D {
     /** 開門那一刻已編好的 program（找晚編的那一支用） */
     private programIdsAtOpen: Set<number> | null = null;
     private programKeysAtOpen: string[] = [];
-    private readonly scheduler = new LoadScheduler({ maxFetch: R3D_LOAD.MAX_FETCH, ledger: this.ledger });
+    private readonly scheduler = new LoadScheduler({ maxFetch: isMemoryConstrainedDevice() ? R3D_LOAD.MAX_FETCH : R3D_LOAD.MAX_FETCH_DESKTOP, ledger: this.ledger });
     private readonly unbindPartRelease: () => void;
     private readonly unbindDisplayOptions: () => void;
     private readonly scene = new Scene();
@@ -270,6 +270,9 @@ export class Render3D {
     private lightMapGeneration = -1;
     /** 上一幀的真實時間（秒）；外觀內插用 */
     private lastRealTime: number | null = null;
+    /** 主畫布拿到正式尺寸（useGameLoop 設的 style）之後同步過一次；之前是瀏覽器預設的 300×150 */
+    private sized = false;
+    private onSized: (() => void) | null = null;
     private lastBattleTime: number | null = null;
     private readonly markers = new Group();
     private readonly markerGeometry = new SphereGeometry(WorldSpace.groundLength(R3D_MARKER.RADIUS_PX));
@@ -482,19 +485,26 @@ export class Render3D {
         this.gateStartMs = startMs;
         this.gateRequired = manifest.length;
         this.preloadPromise = (async () => {
-            // 奧義和單位模型同時載，編譯疊在等模型的時間裡；載不到就播連續圖
+            // 準備著色器疊在下載單位的時間裡：場景的東西和第一隻單位一到就先暖機，全部單位共用同一批著色器。
+            // 奧義的編譯也同時跑，載不到就播連續圖
+            const units = this.unitModels.preload(manifest);
+            const unitsSettled = settleWithTimeout(units, R3D_LOAD.GATE_TIMEOUT_MS);
+            // 小物件的圖先好，暖機才編得到有貼圖的那支著色器；圖集卡住也照常開門（小物件不畫，載好後 revision 變了再建）
+            const firstSettled = settleWithTimeout([units[0], obstacleSpriteStore.readyPromise, ...this.obstacleModels.preload(engine?.currentScene.textureType), ...this.terrain.preloadCover()], R3D_LOAD.GATE_TIMEOUT_MS);
+            // 定好緩衝尺寸與來源圖倍率再送工作給顯示卡：改緩衝尺寸要等顯示卡把前面排的做完，排在後面就白等一秒。
+            // 背景分頁不會有這一幀，所以有上限
+            if (!this.sized) await new Promise<void>((resolve) => { this.onSized = resolve; setTimeout(resolve, R3D_LOAD.SIZED_MAX_MS); });
+            const early = compileSceneShaders({ backend: this.backend, scene: this.scene, camera: this.camera, terrain: this.terrain });
             const ults = this.liveUlts.preload();
-            const settled = await settleWithTimeout(this.unitModels.preload(manifest), R3D_LOAD.GATE_TIMEOUT_MS);
-            // 小物件的圖先好，暖機才編得到有貼圖的那支著色器
-            // 圖集卡住也照常開門（小物件不畫，載好後 revision 變了再建）
-            await settleWithTimeout([obstacleSpriteStore.readyPromise, ...this.obstacleModels.preload(engine?.currentScene.textureType), ...this.terrain.preloadCover()], R3D_LOAD.GATE_TIMEOUT_MS);
+            // 2D 畫布的管線要佔住顯示卡行程的主執行緒約 1 秒：現在就排，不然後面送編的著色器全卡在它後面
+            if (engine) warmupCanvas2D(engine.mapConfig, (canvas) => this.bridgeTextures.get(canvas));
+            await firstSettled;
             const coverAtlas = this.terrain.coverTexture();
             if (coverAtlas) this.uploadInLoadWindow(coverAtlas);
             const leaves = this.obstacleModels.leafTexture();
             if (leaves) this.uploadInLoadWindow(leaves);
             if (engine) this.terrain.setGroundDecor(engine.currentScene.textureType, engine.map);
-            await settleWithTimeout([ults], R3D_LOAD.GATE_TIMEOUT_MS);
-            this.disposeWarmupMaterials = await warmupShaders({
+            const warmup = (): Promise<() => void> => warmupShaders({
                 scene: this.scene,
                 camera: this.camera,
                 backend: this.backend,
@@ -510,7 +520,13 @@ export class Render3D {
                 liveUlts: this.liveUlts,
                 obstacleWarmup: this.obstacleModels.createWarmupMesh(),
             });
-            if (engine) warmupCanvas2D(engine.mapConfig, (canvas) => this.bridgeTextures.get(canvas));
+            await early;
+            const disposeFirst = await warmup();
+            const settled = await unitsSettled;
+            await settleWithTimeout([ults], R3D_LOAD.GATE_TIMEOUT_MS);
+            // 第二次：其餘單位的模型與貼圖、奧義都真的畫過一次；著色器大多編好了，很快
+            const disposeRest = await warmup();
+            this.disposeWarmupMaterials = () => { disposeFirst(); disposeRest(); };
             await this.backend.gpuIdle(R3D_LOAD.GPU_IDLE_TIMEOUT_MS);
             this.gateOpen = true;
             const ledgerStats = this.ledger.stats();
@@ -595,6 +611,10 @@ export class Render3D {
         this.backend.setLook(R3D_GRADE[biome], this.mist, this.mistDeep);
         setUnitExposure(this.lighting.sun.intensity * R3D_BIOMES[biome].exposure);
         this.lastRealTime = realTime;
+        if (!this.sized && main.style.width) {
+            this.sized = true;
+            this.onSized?.();
+        }
         // 局部光跟特效走遊戲時間：暫停時光與畫面一起停；回放倒退時 EventLights 把負值當 0
         const battleDt = this.lastBattleTime === null ? 0 : battleTime - this.lastBattleTime;
         this.lastBattleTime = battleTime;

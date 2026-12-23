@@ -11,7 +11,6 @@ import {
     selectCameraTuningView,
     selectLogView,
     selectGamePlaybackView,
-    selectDirectorTargetView,
 } from '../engine/systems/ui/selectors';
 import { EngineViewTicker } from '../hooks/useEngineView';
 
@@ -161,60 +160,7 @@ describe('UISelectors & EngineViewTicker', () => {
         });
     });
 
-    describe('selectDirectorTargetView & per-engine cache isolation', () => {
-        it('returns null when director has no target or target agent does not exist', () => {
-            engine.state.director.targetId = null;
-            expect(selectDirectorTargetView(engine)).toBeNull();
-
-            engine.state.director.targetId = 'non_existent_id';
-            expect(selectDirectorTargetView(engine)).toBeNull();
-        });
-
-        it('returns stable reference when director target properties do not change', () => {
-            const agent = new Agent('dir_agent_1', Team.BLUE, 0, 0, engine.mapConfig);
-            agent.hp = 500;
-            agent.maxHp = 1000;
-            engine.agents = [agent];
-            engine.state.director.targetId = agent.id;
-
-            const view1 = selectDirectorTargetView(engine);
-            expect(view1).not.toBeNull();
-            expect(view1?.id).toBe(agent.id);
-            expect(view1?.hp).toBe(500);
-
-            const view2 = selectDirectorTargetView(engine);
-            expect(view1).toBe(view2);
-        });
-
-        it('per-engine cache isolation: changing engines does not share or collide cached views', () => {
-            const engine1 = new GameEngine({ audio: false });
-            const engine2 = new GameEngine({ audio: false });
-            const agentA = new Agent('agent_A', Team.BLUE, 0, 0, engine1.mapConfig);
-            agentA.hp = 300;
-            const agentB = new Agent('agent_B', Team.RED, 1, 1, engine2.mapConfig);
-            agentB.hp = 700;
-
-            engine1.agents = [agentA];
-            engine2.agents = [agentB];
-            engine1.state.director.targetId = agentA.id;
-            engine2.state.director.targetId = agentB.id;
-
-            const viewA1 = selectDirectorTargetView(engine1);
-            const viewB1 = selectDirectorTargetView(engine2);
-
-            expect(viewA1?.id).toBe('agent_A');
-            expect(viewA1?.hp).toBe(300);
-            expect(viewB1?.id).toBe('agent_B');
-            expect(viewB1?.hp).toBe(700);
-
-            // Repeated calls per engine return stable reference for that engine
-            const viewA2 = selectDirectorTargetView(engine1);
-            expect(viewA2).toBe(viewA1);
-
-            const viewB2 = selectDirectorTargetView(engine2);
-            expect(viewB2).toBe(viewB1);
-        });
-
+    describe('per-engine cache isolation', () => {
         it('per-engine cache isolation for selectAgentView', () => {
             const engine1 = new GameEngine({ audio: false });
             const engine2 = new GameEngine({ audio: false });

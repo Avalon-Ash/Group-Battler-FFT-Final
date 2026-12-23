@@ -13,11 +13,12 @@
 // ╚══════════════════════════════════════════════════════════╝
 import { GAME_APP_PARAM, UI_SETTINGS } from '../constants';
 import { selectionStore, usePrimarySelectedId, useWatchSelectedId } from './useSelection';
+import { getShowcasePrefs } from '../components/ui/showcase/showcasePrefs';
 import { useEngineView, refreshEngineViews } from './useEngineView';
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { GameEngine, Agent } from '../engine/game';
-import { ToolType, Team, Role, HexLayout, BodyTypeId, EventMap } from '../types';
-import type { PlayHero } from '../types';
+import { ToolType, Team, Role, HexLayout, BodyTypeId } from '../types';
+import type { PlayHero, UICommand } from '../types';
 // 佈陣流：種子都從它取，不碰模擬流（結果記在開戰快照裡，契約 S2）
 import { setupSeed } from '../engine/math/rng';
 import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
@@ -107,20 +108,28 @@ export const useGameApp = () => {
     // 轉接對局流程公布的事件
     useEffect(() => {
         const engine = engineRef.current;
-        const onPhase = (data: EventMap['MATCH_PHASE']) => {
-            // 換圖（進場開始）時清選取：舊的選取 id 可能對到下一局的新單位
-            if (data.phase === 'TRANSITION_IN') selectionStore.clear();
-            refreshEngineViews();
+        // 清盤後單位編號從頭編，舊的選取會對到新陣容裡編號相同的另一隻：每條換盤的路都送這個指令，選取只在這裡清。
+        // 不掛 GAME_CLEAR：重開也會發，但那時單位照快照還原、編號不變，選取要留著
+        const onCommand = (cmd: UICommand) => {
+            if (cmd.type === 'CLEAR_BOARD') selectionStore.clear();
         };
         // 玩法面板「套用並重新開局」
         const onApply = () => {
             engine.matchFlow?.applyBattleSetup();
             refreshEngineViews();
         };
-        engine.bus.on('MATCH_PHASE', onPhase);
+        // 清盤會把倍率歸 1：展示模式每一局開打時換回玩家選的輪播速度（從別的模式切進來的第一局也算，MATCH_PHASE 那時不一定會變）
+        const onStart = () => {
+            if (engine.matchFlow?.isShowcase) engine.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: getShowcasePrefs().speed });
+        };
+        engine.bus.on('GAME_START', onStart);
+        engine.bus.on('MATCH_PHASE', refreshEngineViews);
+        engine.bus.on('UI_COMMAND', onCommand);
         engine.bus.on('BATTLE_SETUP_APPLY', onApply);
         return () => {
-            engine.bus.off('MATCH_PHASE', onPhase);
+            engine.bus.off('GAME_START', onStart);
+            engine.bus.off('MATCH_PHASE', refreshEngineViews);
+            engine.bus.off('UI_COMMAND', onCommand);
             engine.bus.off('BATTLE_SETUP_APPLY', onApply);
         };
     }, []);
@@ -224,19 +233,26 @@ export const useGameApp = () => {
                 selectPlayHero(engine);
             }),
             /** 離開 PLAY 回主畫面（展示模式） */
-            exitPlay: () => {
-                selectionStore.clear();
-                act((engine) => engine.matchFlow?.exitPlay());
-            },
-            /** 回到手動：停下、清盤、還原玩家自己的陣營設定 */
+            exitPlay: () => act((engine) => engine.matchFlow?.exitPlay()),
+            /** 回到手動：停下、還原玩家自己的陣營設定，發一組陣容等玩家按開始（空棋盤按 clearBoard） */
             enterManualMode: () => {
                 leaveReplay();
-                act((engine) => engine.matchFlow?.setShowcase(false));
+                act((engine) => {
+                    engine.matchFlow?.setShowcase(false);
+                    engine.matchFlow?.newBattlefield();
+                });
+            },
+            /** 清空：停下、拿掉單位，同一個場景重生一張空戰場，等玩家自己佈陣 */
+            clearBoard: () => {
+                leaveReplay();
+                act((engine) => {
+                    engine.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
+                    engine.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });
+                });
             },
             /** 從手動切進展示：沿用玩家目前的陣營設定開第一局，之後每局隨機 */
             startShowcase: () => {
                 leaveReplay();
-                selectionStore.clear();
                 act((engine) => engine.matchFlow?.setShowcase(true, 'KEEP_SETUP'));
             },
             handleUpdateMapSize: (w: number, h: number) => act((engine) => {
@@ -255,7 +271,8 @@ export const useGameApp = () => {
             handleReset: () => {
                 leaveReplay();
                 act((engine) => {
-                    engine.bus.emit('UI_COMMAND', { type: 'RESET_GAME' });
+                    // 還沒開打就沒有開戰快照可還原：這時 RESET_GAME 會把剛發好的陣容清掉
+                    if (engine.commands.matchStart) engine.bus.emit('UI_COMMAND', { type: 'RESET_GAME' });
                     engine.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: UI_SETTINGS.TIME_SCALE.default });
                 });
             },
@@ -296,7 +313,7 @@ export const useGameApp = () => {
                 const file = playing?.active ? playing.file : (engine.commands.matchStart ? exportReplay(engine) : null);
                 if (file) startReplay(engine, file);
             }),
-            /** 白皮書原文與常數表只在按下載時才載入（U2），不進進入點 */
+            /** 架構白皮書匯出：選單入口 2026-12-23 先收起來，要放回來只接這一個。原文與常數表用到才載入（U2），不進進入點 */
             downloadSpec: () => {
                 import('../engine/presentation/DesignExporter')
                     .then((m) => m.DesignExporter.downloadAll())

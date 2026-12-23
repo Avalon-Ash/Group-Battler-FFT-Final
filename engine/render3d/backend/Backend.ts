@@ -23,8 +23,8 @@
 // ║  dispose 時移除監聽並經 WEBGL_lose_context 主動還回系統。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { HalfFloatType, NoToneMapping, PCFShadowMap, REVISION, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type Color, type DirectionalLight, type OrthographicCamera, type Object3D, type Scene, type Texture } from 'three';
-import { BloomEffect, EffectAttribute, EffectComposer, EffectPass, KernelSize, RenderPass, TiltShiftEffect, type Effect } from 'postprocessing';
+import { BufferGeometry, Float32BufferAttribute, HalfFloatType, Mesh, NoToneMapping, PCFShadowMap, REVISION, Scene, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type Color, type DirectionalLight, type Material, type OrthographicCamera, type Object3D, type Texture } from 'three';
+import { BloomEffect, EffectAttribute, EffectComposer, EffectPass, KernelSize, RenderPass, TiltShiftEffect, type Effect, type Pass } from 'postprocessing';
 import { R3D_ATMOSPHERE, R3D_POST, R3D_POST_PROPOSALS, type R3dGrade } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import { AdditiveOverlap } from './AdditiveOverlap';
@@ -194,6 +194,34 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         composer.addPass(new EffectPass(camera, ...effects));
     };
 
+    /** 後製鏈的著色器不在場景裡，另外送編：中間步驟寫線性的緩衝，最後一步寫螢幕，色彩空間不同就是不同的 program */
+    const compilePost = (camera: Camera): Promise<unknown> => {
+        // 後製的全螢幕三角形有位置、沒有法線，照樣才會編到同一支
+        const triangle = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(3, 3));
+        const mesh = (material: Material): Mesh => new Mesh(triangle, material);
+        const inner = new Scene();
+        const screen = new Scene();
+        const add = (pass: Pass | undefined): void => { if (pass?.fullscreenMaterial) inner.add(mesh(pass.fullscreenMaterial)); };
+        for (const pass of composer.passes) {
+            if (!(pass instanceof EffectPass)) continue;
+            screen.add(mesh(pass.fullscreenMaterial));
+            for (const effect of (pass as unknown as { effects: Effect[] }).effects) {
+                if (effect instanceof BloomEffect) {
+                    add(effect.luminancePass);
+                    const blur = effect.mipmapBlurPass as unknown as { downsamplingMaterial: Material; upsamplingMaterial: Material };
+                    inner.add(mesh(blur.downsamplingMaterial), mesh(blur.upsamplingMaterial));
+                } else if (effect instanceof TiltShiftEffect) add(effect.blurPass);
+            }
+        }
+        const prev = renderer.getRenderTarget();
+        renderer.setRenderTarget(composer.inputBuffer);
+        const a = renderer.compileAsync(inner, camera);
+        renderer.setRenderTarget(null);
+        const b = renderer.compileAsync(screen, camera);
+        renderer.setRenderTarget(prev);
+        return Promise.all([a, b]);
+    };
+
     let lost = 0;
     let restored = 0;
     let disposed = false;
@@ -268,7 +296,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             renderer.setRenderTarget(composer.inputBuffer);
             const pending = renderer.compileAsync(target ?? scene, camera, target ? scene : undefined);
             renderer.setRenderTarget(prev);
-            await pending;
+            await Promise.all(target ? [pending] : [pending, compilePost(camera)]);
         },
         warmupRender(scene, camera) {
             if (disposed) return;

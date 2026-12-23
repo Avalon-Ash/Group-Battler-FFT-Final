@@ -27,8 +27,8 @@ const sampleDefs: WindowDef[] = [
         modes: ['MANUAL'],
     },
     {
-        id: 'monitor',
-        title: '監控儀表',
+        id: 'behaviorTree',
+        title: '行為樹',
         defaultRect: { x: 150, y: 150, width: 300, height: 200 },
         minSize: { width: 260, height: 160 },
         modes: ['MANUAL'],
@@ -134,6 +134,17 @@ describe('WindowStore & Window Clamping/Restoration', () => {
             });
             const state = restoreState(invalidData, sampleDefs);
             expect(state.logs.rect).toEqual(sampleDefs[0].defaultRect);
+        });
+
+        it('已拿掉的視窗留在舊存檔裡：略過，其餘照樣還原，新的 SETTINGS 用預設位置', async () => {
+            const { WINDOW_DEFINITIONS } = await import('../data/ui/windows');
+            const saved = { x: 60, y: 90, w: 700, h: 450, max: false, open: true, collapsed: false };
+            const old = Object.fromEntries(['logs', 'vfxmap', 'monitor', 'audioSettings', 'displaySettings'].map((id) => [id, saved]));
+            const state = restoreState(JSON.stringify(old), WINDOW_DEFINITIONS);
+            expect(Object.keys(state).sort()).toEqual(WINDOW_DEFINITIONS.map((d) => d.id).sort());
+            expect(state.logs).toMatchObject({ isOpen: true, rect: { x: 60, y: 90, width: 700, height: 450 } });
+            const settings = WINDOW_DEFINITIONS.find((d) => d.id === 'settings')!;
+            expect(state.settings).toMatchObject({ isOpen: false, rect: settings.defaultRect });
         });
 
         it('correctly serializes window state', () => {

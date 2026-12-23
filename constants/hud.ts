@@ -208,6 +208,8 @@ export const TEXT_ANIM = {
     KILL_PULSE_AMP: 0.1,
     KILL_SCALE: 1.5,
     KILL_STROKE_W: 4,
+    /** 連殺字離畫布邊緣至少留畫布寬的這個比例；放不下就整條縮小（手機直向） */
+    KILL_EDGE_PAD: 0.03,
     NUMBER_STROKE_W: 3,
 } as const;
 

@@ -1897,6 +1897,10 @@ export const R3D_BRIDGE = {
 export const R3D_LOAD = {
     /** 同時在抓或抓好等處理的資產上限（網路並行 2～3 個就夠吃滿頻寬，再多只是把原始資料堆在記憶體） */
     MAX_FETCH: 2,
+    /** 桌機的上限：記憶體不是問題，解碼排隊時頻寬不要閒著 */
+    MAX_FETCH_DESKTOP: 6,
+    /** 開機時最多等主畫布拿到尺寸多久（毫秒）：平常一兩幀，背景分頁沒有畫面更新才會等滿 */
+    SIZED_MAX_MS: 500,
     /**
      * 受限裝置（isMemoryConstrainedDevice）的帳本峰值上限（位元組）：沿用過關表「記憶體」列的換場峰值 192 MiB（MEASUREMENT.md §9 的 LIMITS），不新訂。
      * 記的是渲染器自己持有的 CPU 來源（零件畫布、解碼圖）與 GPU 副本（貼圖、renderbuffer）。

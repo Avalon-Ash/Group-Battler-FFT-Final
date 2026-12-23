@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useLayoutEffect, useCallback } from 'react';
-import { UI_PIN, UI_PANEL_PARAM } from '../constants';
+import { UI_PIN, UI_PANEL_PARAM, UI_WINDOW } from '../constants';
 
 export interface DraggableOptions {
     initialX?: number;
@@ -80,7 +80,6 @@ export const useDraggable = (ref: React.RefObject<HTMLElement | null>, options: 
     const dragStartMouseRef = useRef({ x: 0, y: 0 });
     const dragStartElemRef = useRef({ x: 0, y: 0 });
     const currentPosRef = useRef(position);
-    const hasInitialized = useRef(false);
     const capturedTargetRef = useRef<Element | null>(null);
     const pointerIdRef = useRef<number | null>(null);
 
@@ -111,14 +110,14 @@ export const useDraggable = (ref: React.RefObject<HTMLElement | null>, options: 
         if (clamped.x !== newX || clamped.y !== newY) {
             currentPosRef.current = clamped;
             setPosition(clamped);
-            saveStoredPosition(storageKey, clamped);
         }
-    }, [margin, ref, storageKey]);
+    }, [margin, ref]);
 
+    // 位置每次都從「拖過存下來的，沒有就用錨點」重新算，再夾進畫面；夾過的結果不存，手機轉向、視窗變回原來大小才回得來
     useEffect(() => {
-        if (hasInitialized.current || !ref.current) return;
-        const el = ref.current;
-        requestAnimationFrame(() => {
+        const place = () => {
+            const el = ref.current;
+            if (!el) return;
             const rect = el.getBoundingClientRect();
             const vw = typeof window !== 'undefined' ? window.innerWidth : UI_PIN.FALLBACK_VIEWPORT.w;
             const vh = typeof window !== 'undefined' ? window.innerHeight : UI_PIN.FALLBACK_VIEWPORT.h;
@@ -136,7 +135,8 @@ export const useDraggable = (ref: React.RefObject<HTMLElement | null>, options: 
             } else {
                 if (anchor.includes('center')) x = (vw / 2) - (elementW / 2);
                 if (anchor.includes('right')) x = vw - elementW - margin;
-                if (anchor.includes('bottom')) y = vh - elementH - (margin * 2); 
+                // 手機橫放很矮：貼低一點，把高度留給戰場與視窗
+                if (anchor.includes('bottom')) y = vh - elementH - (vh > UI_WINDOW.SHEET_LANDSCAPE_MAX_HEIGHT ? margin * 2 : margin);
                 if (options.initialX !== undefined) x = options.initialX;
                 if (options.initialY !== undefined) y = options.initialY;
             }
@@ -150,15 +150,14 @@ export const useDraggable = (ref: React.RefObject<HTMLElement | null>, options: 
 
             setPosition(clamped);
             currentPosRef.current = clamped;
-            hasInitialized.current = true;
-        });
-    }, [anchor, margin, options.initialX, options.initialY, storageKey]);
-
-    useEffect(() => {
-        const handleResize = () => clampToScreen();
-        window.addEventListener('resize', handleResize);
-        return () => window.removeEventListener('resize', handleResize);
-    }, [clampToScreen]);
+        };
+        const raf = requestAnimationFrame(place);
+        window.addEventListener('resize', place);
+        return () => {
+            cancelAnimationFrame(raf);
+            window.removeEventListener('resize', place);
+        };
+    }, [anchor, margin, options.initialX, options.initialY, ref, storageKey]);
 
     // Clamp on element resize or when shown
     useEffect(() => {

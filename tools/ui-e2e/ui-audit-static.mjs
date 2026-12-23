@@ -35,15 +35,6 @@ const RULES = [
 const RAW_CONTROL = { id: 'raw-control', re: /<(?:button|select|input|textarea)\b/ };
 const ENGINE_IMPORT = { id: 'engine-import', re: /from\s+['"][^'"]*\/engine\/(?!systems\/ui\/(?:selectors|views\/))[^'"]*['"]/ };
 
-/** 具名例外：只放行「這個檔的這條規則、而且那一行含這個字串」。掃到該檔卻沒用到的例外算違規，清單只減不增。 */
-const EXCEPTIONS = [
-    // 純函式（字元雜湊），沒有引擎狀態
-    { file: 'components/ui/showcase/useMatrixRain.ts', rule: 'engine-import', has: 'engine/math/hash' },
-    // 裝置畫質預算；判斷只在 RenderQuality 一處，UI 不另抄一份
-    { file: 'components/ui/showcase/useMatrixRain.ts', rule: 'engine-import', has: 'engine/renderers/RenderQuality' },
-];
-const usedExceptions = new Set();
-
 const stripComments = (src) => src
     .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
     .replace(/\{\/\*[\s\S]*?\*\/\}/g, (m) => m.replace(/[^\n]/g, ' '))
@@ -105,19 +96,11 @@ for (const file of files) {
     lines.forEach((line, i) => {
         for (const rule of rules) {
             if (!rule.re.test(line)) continue;
-            const exception = EXCEPTIONS.find((x) => x.file === file && x.rule === rule.id && line.includes(x.has));
-            if (exception) { usedExceptions.add(exception); continue; }
             violations++;
             perRule[rule.id] = (perRule[rule.id] ?? 0) + 1;
             console.log(`${relative(ROOT, join(ROOT, file)).replace(/\\/g, '/')}:${i + 1} ${rule.id} ${line.trim().slice(0, 110)}`);
         }
     });
-}
-for (const x of EXCEPTIONS) {
-    if (!files.includes(x.file) || usedExceptions.has(x)) continue;
-    violations++;
-    perRule['stale-exception'] = (perRule['stale-exception'] ?? 0) + 1;
-    console.log(`${x.file} stale-exception ${x.rule} ${x.has}`);
 }
 console.log(`\n${target}: ${files.length} 檔，違規 ${violations}`, perRule);
 process.exit(violations === 0 ? 0 : 1);

@@ -113,7 +113,7 @@ export const UI_SCALE_TOKENS = {
         display: '40px', displayLh: '44px',
         hero: '72px', heroLh: '76px',
     },
-    status: { row: '48px', rowMobile: '56px', icon: '24px', iconMobile: '32px', time: '56px', timeFont: '14px', inset: '8px', sheetBottom: '136px', progress: '2px', action: '44px' },
+    status: { row: '48px', rowMobile: '56px', icon: '24px', iconMobile: '32px', time: '56px', timeFont: '14px', inset: '8px', progress: '2px', action: '44px' },
     scrollbar: '8px',
     /**
      * PLAY 戰鬥 HUD：技能鈕邊長（觸控版改讀 slotTouch，index.css 的 coarse 媒體查詢；不小於 44 的觸控下限）、

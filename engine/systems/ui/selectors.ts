@@ -7,9 +7,8 @@ import {
     LogView,
     GamePlaybackView,
 } from '../../../types/UIViewModel';
-import { Skill, Team, AIState, ActionState, BattleSetup } from '../../../types';
+import { Skill } from '../../../types';
 import { UI_SETTINGS } from '../../../constants';
-import { displayAiState } from '../../core/AgentDerived';
 import { querySpawnableHexes } from './editorQueries';
 import { stableView } from './stableView';
 
@@ -21,20 +20,7 @@ export interface BattleSetupView {
     readonly maxUnitsPerFaction: number;
 }
 
-export interface DirectorTargetView {
-    readonly id: string;
-    readonly team: Team;
-    readonly hp: number;
-    readonly maxHp: number;
-    readonly mp: number;
-    readonly maxMp: number;
-    readonly targetId: string | null;
-    readonly aiState: AIState;
-    readonly actionState: ActionState;
-}
-
 let agentViewCaches = new WeakMap<GameEngine, Map<string, AgentView>>();
-let directorTargetViewCaches = new WeakMap<GameEngine, DirectorTargetView | null>();
 let directorViewCaches = new WeakMap<GameEngine, DirectorView>();
 let zoneViewCaches = new WeakMap<GameEngine, ZoneView>();
 let cameraTuningViewCaches = new WeakMap<GameEngine, CameraTuningView>();
@@ -47,7 +33,6 @@ let battleSetupViewCaches = new WeakMap<GameEngine, BattleSetupView>();
  */
 export function clearSelectorCache(): void {
     agentViewCaches = new WeakMap();
-    directorTargetViewCaches = new WeakMap();
     directorViewCaches = new WeakMap();
     zoneViewCaches = new WeakMap();
     cameraTuningViewCaches = new WeakMap();
@@ -237,63 +222,3 @@ export function selectGamePlaybackView(engine: GameEngine): GamePlaybackView {
         winner,
     });
 }
-
-/**
- * Returns a stable read-only DirectorTargetView snapshot for the current director target.
- * Returns null if no target is locked or the agent is not found.
- */
-export function selectDirectorTargetView(engine: GameEngine): DirectorTargetView | null {
-    const ds = engine.state?.director;
-    if (!ds?.targetId) {
-        directorTargetViewCaches.set(engine, null);
-        return null;
-    }
-    const agent = engine.agents.find((a) => a.id === ds.targetId);
-    if (!agent) {
-        directorTargetViewCaches.set(engine, null);
-        return null;
-    }
-
-    const prev = directorTargetViewCaches.get(engine);
-
-    const id = agent.id;
-    const team = agent.team;
-    const hp = agent.hp;
-    const maxHp = agent.maxHp;
-    const mp = agent.mp;
-    const maxMp = agent.maxMp;
-    const targetId = agent.target?.id ?? null;
-    const aiState = displayAiState(agent);
-    const actionState = agent.actionState;
-
-    if (
-        prev &&
-        prev.id === id &&
-        prev.team === team &&
-        prev.hp === hp &&
-        prev.maxHp === maxHp &&
-        prev.mp === mp &&
-        prev.maxMp === maxMp &&
-        prev.targetId === targetId &&
-        prev.aiState === aiState &&
-        prev.actionState === actionState
-    ) {
-        return prev;
-    }
-
-    const next: DirectorTargetView = {
-        id,
-        team,
-        hp,
-        maxHp,
-        mp,
-        maxMp,
-        targetId,
-        aiState,
-        actionState,
-    };
-
-    directorTargetViewCaches.set(engine, next);
-    return next;
-}
-

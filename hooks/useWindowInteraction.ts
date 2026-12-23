@@ -9,6 +9,8 @@ interface UseWindowInteractionOptions {
     windowRef: React.RefObject<HTMLDivElement | null>;
     rect: WindowRect;
     minSize?: { width: number; height: number };
+    /** 視窗可以待的範圍（左上角是 0,0）：拖曳與縮放夾在裡面 */
+    area: { width: number; height: number };
     isMaximized: boolean;
     isCollapsed: boolean;
     onCommitRect: (rect: WindowRect) => void;
@@ -19,6 +21,7 @@ export function useWindowInteraction({
     windowRef,
     rect,
     minSize,
+    area,
     isMaximized,
     isCollapsed,
     onCommitRect,
@@ -50,13 +53,6 @@ export function useWindowInteraction({
             windowRef.current.style.height = isCollapsed ? 'auto' : `${rect.height}px`;
         }
     }, [rect, isCollapsed, windowRef]);
-
-    const getViewport = useCallback(() => {
-        return {
-            width: typeof window !== 'undefined' ? window.innerWidth : UI_WINDOW.FALLBACK_VIEWPORT.width,
-            height: typeof window !== 'undefined' ? window.innerHeight : UI_WINDOW.FALLBACK_VIEWPORT.height,
-        };
-    }, []);
 
     // ── Dragging Handler ──────────────────────────────────────────
     const handleTitlePointerDown = useCallback(
@@ -111,7 +107,7 @@ export function useWindowInteraction({
                 height: drag.startRect.height,
             };
 
-            const clamped = clampRect(proposed, getViewport(), minSize);
+            const clamped = clampRect(proposed, area, minSize);
             rectRef.current = clamped;
 
             if (windowRef.current) {
@@ -119,7 +115,7 @@ export function useWindowInteraction({
                 windowRef.current.style.top = `${clamped.y}px`;
             }
         },
-        [getViewport, minSize, windowRef]
+        [area, minSize, windowRef]
     );
 
     const handleTitlePointerUp = useCallback(
@@ -202,7 +198,7 @@ export function useWindowInteraction({
 
             const clamped = clampRect(
                 { x: nextX, y: nextY, width: nextW, height: nextH },
-                getViewport(),
+                area,
                 minSize
             );
             rectRef.current = clamped;
@@ -214,7 +210,7 @@ export function useWindowInteraction({
                 windowRef.current.style.height = `${clamped.height}px`;
             }
         },
-        [getViewport, minSize, windowRef]
+        [area, minSize, windowRef]
     );
 
     const handleResizePointerUp = useCallback(

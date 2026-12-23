@@ -31,10 +31,10 @@ export interface AudioSettingsViewModel {
     readonly announcer: boolean;
 }
 
-type ShowcaseTabKey = 'SYSTEM' | 'CAMERA' | 'VISUAL' | 'GAMEPLAY';
-
-/** 畫面選項視窗（ADR 0049） */
+/** SETTINGS 的 DISPLAY 分頁（ADR 0049） */
 export interface DisplaySettingsViewModel {
     /** 已選的值（網址 > 已存 > 預設） */
     readonly values: Readonly<DisplayOptionValues>;
+    /** 現在能不能重新載入頁面：PLAY 進行中不行（這一場會不見） */
+    readonly canReload: boolean;
 }
