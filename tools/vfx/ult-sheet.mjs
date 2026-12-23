@@ -177,9 +177,15 @@ try {
                 const targetCenterPx = HexUtils.toPx(0, 0, e.mapConfig);
                 const gz = e.getTerrainHeight(0, 0);
 
-                const gameCanvas = document.querySelector('canvas');
-                const gW = gameCanvas.width;
-                const gH = gameCanvas.height;
+                // 世界與特效在 GL 畫布（第二張），第一張只有血條與飄字；要在 __stepFrames 的同一個同步段裡取
+                const [hud, gl] = document.querySelectorAll('canvas');
+                const blit = (to, sx, sy, sw, sh, dx, dy, dw = sw, dh = sh) => {
+                    const k = gl.width / hud.width;
+                    to.drawImage(gl, sx * k, sy * k, sw * k, sh * k, dx, dy, dw, dh);
+                    to.drawImage(hud, sx, sy, sw, sh, dx, dy, dw, dh);
+                };
+                const gW = hud.width;
+                const gH = hud.height;
                 const cropX = Math.round(gW / 2 - cellW / 2);
                 const cropY = Math.round(gH / 2 - cellH * 0.65);
 
@@ -193,6 +199,7 @@ try {
                     const isStorm = ULT_VISUALS[ultId]?.archetype === 'STORM';
 
                     // Clean board
+                    cmd({ type: 'STOP_GAME' }); // 上一列的 play() 還在跑時，清場與擺位會被排到下一個 tick
                     cmd({ type: 'CLEAR_BOARD', keepScene: true });
 
                     // Spawn 1 Caster and 3 Targets
@@ -258,7 +265,7 @@ try {
 
                         // Capture crop to sheet
                         const x = labelW + colIdx * cellW;
-                        ctx.drawImage(gameCanvas, cropX, cropY, cellW, cellH, x, y, cellW, cellH);
+                        blit(ctx, cropX, cropY, cellW, cellH, x, y);
 
                         // Border for frame cell
                         ctx.strokeStyle = '#1e293b';
@@ -281,7 +288,7 @@ try {
                                 currentTau += 1 / 60;
 
                                 const cropPanoramaY = Math.round(gH / 2 - cellH / 2);
-                                ctx.drawImage(gameCanvas, cropX, cropPanoramaY, cellW, cellH, x5, y, cellW, cellH);
+                                blit(ctx, cropX, cropPanoramaY, cellW, cellH, x5, y);
                                 ctx.strokeStyle = '#1e293b';
                                 ctx.strokeRect(x5, y, cellW, cellH);
 
@@ -343,9 +350,15 @@ try {
                 const targetCenterPx = HexUtils.toPx(0, 0, e.mapConfig);
                 const gz = e.getTerrainHeight(0, 0);
 
-                const gameCanvas = document.querySelector('canvas');
-                const gW = gameCanvas.width;
-                const gH = gameCanvas.height;
+                // 世界與特效在 GL 畫布（第二張），第一張只有血條與飄字；要在 __stepFrames 的同一個同步段裡取
+                const [hud, gl] = document.querySelectorAll('canvas');
+                const blit = (to, sx, sy, sw, sh, dx, dy, dw = sw, dh = sh) => {
+                    const k = gl.width / hud.width;
+                    to.drawImage(gl, sx * k, sy * k, sw * k, sh * k, dx, dy, dw, dh);
+                    to.drawImage(hud, sx, sy, sw, sh, dx, dy, dw, dh);
+                };
+                const gW = hud.width;
+                const gH = hud.height;
                 const cropX = Math.round(gW / 2 - cellW / 2);
                 const cropY = Math.round(gH / 2 - cellH * 0.65);
 
@@ -363,6 +376,7 @@ try {
                     const cast = skill.cast;
                     const isRed = skill.team === 1;
 
+                    cmd({ type: 'STOP_GAME' }); // 上一列的 play() 還在跑時，清場與擺位會被排到下一個 tick
                     cmd({ type: 'CLEAR_BOARD', keepScene: true });
 
                     const casterTeam = isRed ? types.Team.RED : types.Team.BLUE;
@@ -406,7 +420,7 @@ try {
                     window.__stepFrames(1);
 
                     mCtx.clearRect(0, 0, cellW, cellH);
-                    mCtx.drawImage(gameCanvas, cropX, cropY, cellW, cellH, 0, 0, cellW, cellH);
+                    blit(mCtx, cropX, cropY, cellW, cellH, 0, 0);
                     const imgData = mCtx.getImageData(0, 0, cellW, cellH);
                     const data = imgData.data;
 
@@ -483,9 +497,15 @@ try {
                 const targetCenterPx = HexUtils.toPx(0, 0, e.mapConfig);
                 const gz = e.getTerrainHeight(0, 0);
 
-                const gameCanvas = document.querySelector('canvas');
-                const gW = gameCanvas.width;
-                const gH = gameCanvas.height;
+                // 世界與特效在 GL 畫布（第二張），第一張只有血條與飄字；要在 __stepFrames 的同一個同步段裡取
+                const [hud, gl] = document.querySelectorAll('canvas');
+                const blit = (to, sx, sy, sw, sh, dx, dy, dw = sw, dh = sh) => {
+                    const k = gl.width / hud.width;
+                    to.drawImage(gl, sx * k, sy * k, sw * k, sh * k, dx, dy, dw, dh);
+                    to.drawImage(hud, sx, sy, sw, sh, dx, dy, dw, dh);
+                };
+                const gW = hud.width;
+                const gH = hud.height;
 
                 for (let rowIdx = 0; rowIdx < ultIds.length; rowIdx++) {
                     const ultId = ultIds[rowIdx];
@@ -495,6 +515,7 @@ try {
                     const cast = skill?.cast ?? 0;
                     const isRed = skill ? (skill.team === 1 || skill.team === types.Team.RED) : false;
 
+                    cmd({ type: 'STOP_GAME' }); // 上一列的 play() 還在跑時，清場與擺位會被排到下一個 tick
                     cmd({ type: 'CLEAR_BOARD', keepScene: true });
 
                     const casterTeam = isRed ? types.Team.RED : types.Team.BLUE;
@@ -559,7 +580,7 @@ try {
 
                         const x = LABEL_W + colIdx * CELL_W;
                         // Draw uncropped full screen
-                        ctx.drawImage(gameCanvas, 0, 0, gW, gH, x, y, CELL_W, CELL_H);
+                        blit(ctx, 0, 0, gW, gH, x, y, CELL_W, CELL_H);
                         ctx.strokeStyle = '#1e293b';
                         ctx.strokeRect(x, y, CELL_W, CELL_H);
                     }

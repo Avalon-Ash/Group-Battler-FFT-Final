@@ -84,10 +84,12 @@ try {
         cmd({ type: 'SET_DIRECTOR_ENABLED', enabled: false });
         cmd({ type: 'SET_ZONE_CONFIG', config: { enabled: false } });
 
+        const { DAMAGE_TEXT_COLORS } = await import('/constants.ts');
         const log = [];
         const orig = e.renderer.processVisualEvents.bind(e.renderer);
         e.renderer.processVisualEvents = (evs) => {
-            for (const ev of evs) log.push({ type: ev.type, sourceId: ev.sourceId, skillId: ev.skill?.id, t: e.battleTime });
+            // 位移招出手時的「瞬移／突進」飄字借用 CC_APPLIED，不是傷害生效
+            for (const ev of evs) if (!(ev.type === 'CC_APPLIED' && ev.color === DAMAGE_TEXT_COLORS.DASH)) log.push({ type: ev.type, sourceId: ev.sourceId, skillId: ev.skill?.id, t: e.battleTime });
             return orig(evs);
         };
         const EFFECT_TYPES = new Set(['DAMAGE', 'HEAL', 'IMPACT_AOE', 'CC_APPLIED']);
@@ -120,9 +122,14 @@ try {
             seqParticles() {
                 return e.renderer.vfx.state.particles.filter((p) => p.seqRun !== undefined && !(p.locked && p.lockReason === 'HAZARD_FIELD')).length;
             },
-            /** 擺一個施法者＋三個目標，回傳 { caster, target, castStart } 並開始施放 */
-            setup(ultId, cHex, tHex, extra = []) {
+            /** 清場：會重建地圖（障礙與高度重抽），依地形選格要在這之後 */
+            clearBoard() {
+                cmd({ type: 'STOP_GAME' }); // 上一招的 play() 還在跑時，清場與擺位會被排到下一個 tick
                 cmd({ type: 'CLEAR_BOARD', keepScene: true });
+            },
+            /** 擺一個施法者＋三個目標，回傳 { caster, target, castStart } 並開始施放；cleared＝呼叫端已清場並照當下地形選好格 */
+            setup(ultId, cHex, tHex, extra = [], cleared = false) {
+                if (!cleared) P.clearBoard();
                 const skill = e.skillDB.find((s) => s.id === ultId);
                 const isRed = skill.team === 1;
                 const ct = isRed ? types.Team.RED : types.Team.BLUE;
@@ -193,7 +200,6 @@ try {
                 const e = window.__TACTICAL_ENGINE__;
                 const P = window.__PROBE__;
                 P.setScene(scene);
-                let pair = P.heightPair();
                 const pairs = new Set();
                 const rows = [];
                 const ids = P.ults();
@@ -201,20 +207,26 @@ try {
                 const sheet = document.createElement('canvas');
                 sheet.width = COLS * CW; sheet.height = Math.ceil(ids.length / COLS) * CH;
                 const sctx = sheet.getContext('2d');
-                const game = document.querySelector('canvas');
+                // 世界與特效在 GL 畫布（第二張），第一張只有血條與飄字；要在 __stepFrames 的同一個同步段裡取
+                const [hud, gl] = document.querySelectorAll('canvas');
+                const blit = (to, sx, sy, sw, sh, dx, dy, dw = sw, dh = sh) => {
+                    const k = gl.width / hud.width;
+                    to.drawImage(gl, sx * k, sy * k, sw * k, sh * k, dx, dy, dw, dh);
+                    to.drawImage(hud, sx, sy, sw, sh, dx, dy, dw, dh);
+                };
                 const cacheBefore = P.vfxPartStore.size();
                 for (let i = 0; i < ids.length; i++) {
                     const id = ids[i];
-                    // 有些地圖會在戰鬥中長出障礙（DESERT）：清場後格子不空就重新選一對
-                    P.cmd({ type: 'CLEAR_BOARD', keepScene: true });
-                    if (![pair.c, pair.t, { q: pair.t.q + 1, r: pair.t.r }, { q: pair.t.q, r: pair.t.r + 1 }].every((h) => P.free(h.q, h.r))) pair = P.heightPair();
+                    P.clearBoard();
+                    const pair = P.heightPair();
+                    if (!pair) throw new Error(`no free pair on ${scene} for ${id}`);
                     pairs.add(`${pair.c.q},${pair.c.r}->${pair.t.q},${pair.t.r} dh${pair.dh}`);
                     const extra = [{ q: pair.t.q + 1, r: pair.t.r }, { q: pair.t.q, r: pair.t.r + 1 }];
-                    const s = P.setup(id, pair.c, pair.t, extra);
+                    const s = P.setup(id, pair.c, pair.t, extra, true);
                     P.stepTo(s.castStart, s.expected + 0.05);
                     // 命中瞬間總表
-                    const gx = Math.round(game.width / 2 - CW / 2), gy = Math.round(game.height / 2 - CH * 0.65);
-                    sctx.drawImage(game, gx, gy, CW, CH, (i % COLS) * CW, Math.floor(i / COLS) * CH, CW, CH);
+                    const gx = Math.round(hud.width / 2 - CW / 2), gy = Math.round(hud.height / 2 - CH * 0.65);
+                    blit(sctx, gx, gy, CW, CH, (i % COLS) * CW, Math.floor(i / COLS) * CH);
                     sctx.fillStyle = '#fff'; sctx.font = 'bold 12px monospace';
                     sctx.fillText(id, (i % COLS) * CW + 4, Math.floor(i / COLS) * CH + 14);
                     const atHit = P.seqParticles();
@@ -222,7 +234,7 @@ try {
                     const effectAt = P.firstEffect(s.caster.id, s.castStart);
                     rows.push({ id, projectile: (s.skill.projectileSpeed ?? 0) > 0, expected: +s.expected.toFixed(3), effectAt: effectAt === null ? null : +effectAt.toFixed(3), atHit, residue: P.seqParticles() });
                 }
-                return { scene, pair, pairs: [...pairs], rows, cacheBefore, cacheAfter: P.vfxPartStore.size(), sheet: sheet.toDataURL('image/png') };
+                return { scene, pairs: [...pairs], rows, cacheBefore, cacheAfter: P.vfxPartStore.size(), sheet: sheet.toDataURL('image/png') };
             }, { scene });
             writeFileSync(join(outDir, `maps-${scene}.png`), Buffer.from(r.sheet.split(',')[1], 'base64'));
             delete r.sheet;
@@ -234,7 +246,8 @@ try {
             const projectile = r.rows.filter((x) => x.projectile).map((x) => `${x.id}(+${(x.effectAt - x.expected).toFixed(2)}s flight)`);
             const residue = r.rows.filter((x) => x.residue > 0).map((x) => `${x.id}:${x.residue}`);
             results.maps[scene] = r;
-            say(`[maps] ${scene} pairs ${r.pairs.join(' / ')} cache ${r.cacheBefore}->${r.cacheAfter} | timing mismatch: ${late.join(' ') || 'none'} | projectile: ${projectile.join(' ')} | no effect event: ${noEffect.join(' ') || 'none'} | residue@+3s: ${residue.join(' ') || 'none'}`);
+            const dhs = r.pairs.map((p) => Number(p.split(' dh')[1]));
+            say(`[maps] ${scene} pair dh ${Math.min(...dhs)}~${Math.max(...dhs)} cache ${r.cacheBefore}->${r.cacheAfter} | timing mismatch: ${late.join(' ') || 'none'} | projectile: ${projectile.join(' ')} | no effect event: ${noEffect.join(' ') || 'none'} | residue@+3s: ${residue.join(' ') || 'none'}`);
             if (late.length || residue.length || noEffect.length) failed = true;
         }
     }
@@ -304,6 +317,7 @@ try {
                 const T = P.types;
                 const { VFX_BUDGET } = await import('/constants/vfx.ts');
                 P.setScene('DESERT');
+                P.cmd({ type: 'STOP_GAME' });
                 P.cmd({ type: 'CLEAR_BOARD', keepScene: true });
                 // 施法者放在兩個目標周圍 1～2 格的空位（地圖不同，障礙位置不同）
                 const ring = [];

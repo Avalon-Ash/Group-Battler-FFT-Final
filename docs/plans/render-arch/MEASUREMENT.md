@@ -190,21 +190,19 @@ npm run r3d:bench-gate:worst      # 只跑最重的一份（bench-40-ult）
 npm run perf:heavy -- --what=r3d-bench-gate -- node tools/ui-e2e/r3d-bench-gate.mjs
 ```
 
-選項：`--gpu=high`（預設內顯替身）、`--only=u20|u40|u40ult`、`--warm=8`、`--sec=45`、`--expect fail`（自我檢查：預期判紅，判紅才回傳 0）、`--limit-gpu-mb`、`--limit-calls`、`--limit-fps`、`--limit-ratio`（只用來驗證「不是永遠紅」，覆寫門檻，輸出會標示）。開瀏覽器量東西，和 `ios:sim` 一致：包在 `perf:heavy` 裡跑。
+選項：`--gpu=high`（預設內顯替身）、`--only=u20|u40|u40ult`、`--warm=8`、`--sec=45`、`--expect fail`（自我檢查：預期判紅，判紅才回傳 0）、`--limit-gpu-mb`、`--limit-calls`、`--limit-fps`（只用來驗證「不是永遠紅」，覆寫門檻，輸出會標示）。開瀏覽器量東西，和 `ios:sim` 一致：包在 `perf:heavy` 裡跑。
 
-**怎麼量**：網址 `?r3d=1&bench=auto&quality=0&mute`，手機條件同 `ios:sim`（393×695、DPR 3、觸控、CPU 降速 2 倍、`ios-constraints-shim` 的能力裁剪與記帳），每份回放一頁。同一趟裡每份回放**先量舊管線**（`lit=0`、同樣的 `bench=auto`、同顯示卡）再量新渲染器。每筆結果寫進 `UNMASKED_RENDERER_WEBGL`，讀不到就判失敗。結果 JSON 在 `tools/ui-e2e/out/bench-gate/`。
+**怎麼量**：判紅綠的那一趟網址是 `?bench=auto&quality=0&mute`，再釘 `cover=0&obst3d=0` 與 `R3D_EXTRAS_OFF`（`lib/renderer-pin.mjs`）；手機條件同 `ios:sim`（393×695、DPR 3、觸控、CPU 降速 2 倍、`ios-constraints-shim` 的能力裁剪與記帳），每份回放一頁。每份回放量完再照出貨設定（不釘上面那些旗標）跑一趟，繪製次數只印資訊列、不判紅綠。每筆結果寫進 `UNMASKED_RENDERER_WEBGL`，讀不到就判失敗。結果 JSON 在 `tools/ui-e2e/out/bench-gate/`。
 
 | 判定 | 門檻 | 出處 |
 | :-- | :-- | :-- |
 | 貼圖加 renderbuffer 記帳峰值 | ≤ 192 MB | 過關表「記憶體」列（換場峰值） |
-| 繪製呼叫中位數 | 20 隻 ≤ 90、40 隻 ≤ 140 | 過關表第一、二列 |
+| 繪製呼叫中位數 | 20 隻 ≤ 90、40 隻 ≤ 140（超過只警告，ADR 0052） | 過關表第一、二列 |
 | 穩態畫布上傳（引擎探針） | 0 | ADR 0037、過關表「上傳」列 |
 | 頁面錯誤、context 遺失 | 0 | 過關表「穩定度」列 |
 | 回放有跑完 | 有統計、不逾時 | — |
-| FPS 絕對值（新渲染器） | < 30 判紅、< 45 只警告 | 本檔 §3.3 |
-| FPS 比值 新÷舊（lit=0） | ≥ 1.0，只在內顯判；`--gpu=high` 只印 | 指揮裁定 11-30；參考指揮的 CPU 拆解量測報告（measure-cpu-breakdown） |
-
-比值是同一趟量的，替身的絕對值每天漂（同一個 dist 兩天差過三成）時仍可用。
+| FPS 絕對值 | < 30 判紅、< 45 只警告 | 本檔 §3.3 |
+| 內顯平均 FPS 下限 | ≥ 60，只在 `--gpu=low`（預設）判 | ADR 0055 |
 
 ## 10. （已移除）
 

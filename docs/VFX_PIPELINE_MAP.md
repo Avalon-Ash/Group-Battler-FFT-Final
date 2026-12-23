@@ -75,7 +75,7 @@
 | `node tools/vfx/vfx-coverage.mjs` | 特效覆蓋率與後端分派執行期探針 |
 | `node tools/vfx/parts-sheet.mjs` | 零件總表截圖（彩色＋灰階，ART_SPEC §11） |
 | `node tools/vfx/ult-battle-probe.mjs --suite=all` | 奧義實戰探針：跨地圖生效時刻、目標移開、同幀多招、打斷、中途重開 |
-| `npm run verify:coords` | 座標與景深協議驗證 |
+| `npm run verify:coords` | 單位漂浮與陷進地裡的檢查（不含前後順序） |
 | `npx vitest run tests/VFXBackend.test.ts` | 特效後端與型別特性契約測試 |
 | `npx vitest run tests/UltSpec.test.ts` | 奧義時序與粒子規格測試 |
 | `npx vitest run tests/MeleeFxSpec.test.ts` | 近戰揮擊與命中包規格測試 |
