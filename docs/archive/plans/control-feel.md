@@ -112,7 +112,7 @@ HUD 的技能鈕（`PlayHUD.pressSlot`）不看冷卻與魔力，按了就進瞄
 - **手機**：RTS 手感，單指放開就下令（滑動不再變拖鏡頭），兩指拖曳與捏合是鏡頭，第二根手指落下取消還沒送出的指令（參考 [Construct RTS devlog：input and gestures](https://www.construct.net/en/blogs/ashleys-blog-2/rts-devlog-input-gestures-1602)、[Total War 手機版觸控說明](https://r2enc.totalwar.com/en/manual/single-player/0005_enc_page_help_keyboard_shortcuts)）；技能鈕加「拖到目標放開施放」，和點鈕再點目標並存（參考 Wild Rift 的技能拖曳瞄準，[ginx.tv 設定說明](https://www.ginx.tv/en/wild-rift-best-controller-and-ui-settings)）。
 - **Quick Cast**：做成設定，預設關。
 
-## 7. 拆包（主代理 11-25；額度：Claude 週池剩 18%、Fable 11/29 才恢復，實作照憲法派 agy Neon，主代理寫紅色驗收與派工單、審查）
+## 7. 拆包（主代理 11-25；額度：Claude 週池偏低、Fable 11/29 才恢復，實作照憲法派 agy Neon，主代理寫紅色驗收與派工單、審查）
 
 | 包 | 內容 | 主要檔案 | 執行 | 順序 |
 | :-- | :-- | :-- | :-- | :-- |

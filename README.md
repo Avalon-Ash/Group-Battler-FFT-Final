@@ -30,11 +30,11 @@ It runs entirely in the browser: no install, no account, no backend. Open it and
 
 | Mode | What happens |
 | :-- | :-- |
-| **Showcase** | Starts on load. Two AI teams fight on a generated map while an automatic director picks the lead unit and frames the shot. |
-| **Editor** | Place units and obstacles, set the map size and hex orientation, then start. An empty board gets a line-up dealt for you. |
+| **Showcase** | Starts on load. AI teams fight on a generated map, as two sides or a battle royale, while an automatic director picks the lead unit and frames the shot. |
+| **Editor** | It opens with a line-up already dealt; clear the board to place your own. Place units and obstacles, choose the terrain and hex orientation, then start. |
 | **PLAY** | Pick a class and four skills and control one hero; everyone else runs on AI. It is there to check that the same fight works from a player's seat. |
 | **Shrinking zone** | A rule that is on by default and can be switched off: the map collapses from the edge inward, and units standing on a falling tile drop out. With three or more teams it becomes a battle royale. |
-| **Replay** | Every match records its starting snapshot, seed, and orders. Play it again, save it to a file, or load a file from the menu. |
+| **Replay** | Every match records its starting snapshot, seed, and orders. The editor's result screen can play it again or save it to a file, and the menu loads a saved file. |
 
 ## Tools for the designer
 
@@ -65,7 +65,7 @@ A skill is a list of actions fired at four moments: cast, impact, each hit, and 
 | App | React 19, TypeScript, Vite |
 | Rendering | three.js: five terrains with their own light and weather, shadows, ambient occlusion, bloom, and color grading |
 | Units | 20 characters drawn as concept sheets, turned into meshes, painted from the drawings, and skinned in Blender |
-| Effects | Most ultimates and the main skills run live on the GPU; the rest is mostly procedural parts, baked the first time they are needed and cached |
+| Effects | Most ultimates and some of the other skills run live on the GPU; the rest is mostly procedural parts, baked the first time they are needed and cached |
 | Simulation | Plain-data units and seeded randomness, so a replay gives the same fight every time |
 | Tests | Vitest, Playwright UI tests, a pixel comparison of the 3D scene, and a balance fingerprint over 180 simulated battles |
 | Deploy | GitHub Pages |
@@ -76,11 +76,13 @@ Everything borrowed is listed in [CREDITS.md](CREDITS.md).
 
 ```bash
 npm install
-npm run dev      # http://localhost:3000
-npm run lint     # type check
-npm test         # unit tests
-npm run build    # production build in dist/
+npm run dev        # http://localhost:3000
+npm run lint       # type check
+npm run test:fast  # unit tests
+npm run build      # production build in dist/
 ```
+
+Needs Node 22 (22.12 or later) or 24. The full `npm test` also needs Windows and Microsoft Edge.
 
 URL flags: `?perf` shows the performance HUD, `?mute` turns audio off.
 

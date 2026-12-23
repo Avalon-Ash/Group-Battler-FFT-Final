@@ -101,6 +101,6 @@
 | 可讀分（同上） | 3 | 3.5 | 不退；但沒到 4，扣分原因兩版相同：碎石墩蓋住腳下的警告格與格線 |
 | `r3d:shots` | 兩紅 | 同兩紅 | 沒多紅（沙漠頂面亮度 90.5 > 90、冰原影緣；前者是 main 既有、12-10 是 85.4） |
 
-評審只有 Gemini 一位（Codex 週池剩 1%）。取點是主席看放大圖手選的，不是自動量測。對照板 `tools/ui-e2e/out/art-round/board_desert7.jpg`。
+評審只有 Gemini 一位（Codex 週池見底）。取點是主席看放大圖手選的，不是自動量測。對照板 `tools/ui-e2e/out/art-round/board_desert7.jpg`。
 
 合併的代價：`data/terrain/biomePalette.generated.ts` 的沙漠障礙物色取自 3D 岩柱，合併後 2.5D 對齊版的岩柱色會和 3D 不同，要重取色表並重錄保真（走 `rebaseline-fidelity`）。

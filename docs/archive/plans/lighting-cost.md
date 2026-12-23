@@ -235,7 +235,7 @@ Canvas 2D 路徑（`?lit=0`、WebGL2 拿不到、context 遺失期間）在 C2 �
 
 ## 8. 第二批的分工（2026-11-28，使用者：「妳安排，到明天之前所有額度都妳調用，我要結果」）
 
-線：主資料夾、分支 `perf/lighting-cost-2`。主席 Opus 5.5 high（Fable 週計量 83%、其他模型只用週池 13.5%，實作線放 Opus；Fable 留做終審）。WORKLOG 節號 **DT**。不合併、不 push：做完回報，由原工作階段審 diff 後問使用者。
+線：主資料夾、分支 `perf/lighting-cost-2`。主席 Opus 5.5 high（Fable 週計量偏高、其他模型還多，實作線放 Opus；Fable 留做終審）。WORKLOG 節號 **DT**。不合併、不 push：做完回報，由原工作階段審 diff 後問使用者。
 
 **目標**：打光的額外成本（`npm run perf:lit-cost` 的「完整打光 − 不打光」）從 3.52 ms 降到 2 ms 以下，畫面和 main 相比只允許單位輪廓邊緣那一類的差異。做不到 2 ms 也要交出量到的最好結果與原因。
 

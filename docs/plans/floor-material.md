@@ -102,7 +102,7 @@ v6 盲評沒過的部分（`6a5b9df9`）併進可讀性：Neon 判沙漠左半�
 
 ## 7. 包 0 森林的結果（12-10，`05215cfc`）
 
-板：[board_forest_v1.jpg](render-arch/look/floor/board_forest_v1.jpg)（列：全島、安靜地面 1:1、灰階、戰鬥 1:1；欄：2.5D、3D 現行、3D 新版、FFT 定標）。
+板：[board_forest_v1.jpg](render-arch/look/floor/board_forest_v1.jpg)（列：全島、安靜地面 1:1、灰階、戰鬥 1:1；欄：2.5D、3D 現行、3D 新版）。
 
 | 量測 | 3D 現行 | 3D 新版 | 2.5D |
 | :-- | :-- | :-- | :-- |
@@ -323,7 +323,7 @@ B 還差：兩位共同的是斷面太規則（像直條、缺不規則溝與岩
 
 - 暖色主光（`sunColor` 0xffb878）把黃赭也染成橘，崖的色相拉不太開；紅格靠亮度差過關（受光崖面約 62）。
 - **板**：`look/floor/board_desert_v1.jpg`（2.5D／3D 上線版 main `396bfcb3`／新版／森林第五版參照）。上線版用 `C:\Git\_wt_floor_main`（main 的唯讀工作樹）拍，不 stash、不切分支。
-- **盲評**（沙漠 v1 與森林第五版同一份題目；板 `tools/ui-e2e/out/floor/blind_desert_v1.jpg`、`blind_forest_v5.jpg`，A＝main `396bfcb3`、B＝新版、C＝2.5D 對齊版；評審 Sonnet 子代理、agy Hydrogen high。Gemini 週池用了 82.8%、時間進度 43.7%，照 `agy-call` 只讀工作不派 Neon，另一模型改 Hydrogen）：
+- **盲評**（沙漠 v1 與森林第五版同一份題目；板 `tools/ui-e2e/out/floor/blind_desert_v1.jpg`、`blind_forest_v5.jpg`，A＝main `396bfcb3`、B＝新版、C＝2.5D 對齊版；評審 Sonnet 子代理、agy Hydrogen high。Gemini 週池用得比時間進度快，照 `agy-call` 只讀工作不派 Neon，另一模型改 Hydrogen）：
 
 | 項目 | 沙漠 Sonnet A／B／C | 沙漠 Hydrogen A／B／C | 沙漠 B 低分 | 森林 Sonnet A／B／C | 森林 Hydrogen A／B／C | 森林 B 低分 |
 | :-- | :-- | :-- | --: | :-- | :-- | --: |

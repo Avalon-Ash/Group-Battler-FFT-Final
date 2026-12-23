@@ -49,6 +49,7 @@
     "perf:heavy": "node tools/ui-e2e/with-heavy.mjs",
     "gen:tokens": "node tools/run-ui-token-generator.mjs tools/gen-ui-tokens.ts",
     "gen:skill-glyphs": "node tools/assets/gen-skill-glyphs.mjs",
+    "gen:licenses": "node tools/licenses.mjs",
     "knip": "knip",
     "balance:idle": "node tools/balance/ai-idle-sim.mjs",
     "balance:sim": "node tools/balance/batch-sim.mjs",

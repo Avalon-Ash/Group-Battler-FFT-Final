@@ -47,7 +47,7 @@
 - 各開獨立 clone（`C:\Git\_wt_<名>`）；合併前在主資料夾開 `integ/<名>` 跑全部閘門，再問合併。
 - 渲染線擁有的檔案別條線不碰：`engine/render3d/**`、`engine/renderer.ts`、`engine/renderers/**`、`components/GameCanvas.tsx`、`hooks/useGameLoop.ts`、`constants/render*.ts`、`tests/CoordinateProtocol.test.ts`、`tests/Render3DContract.test.ts`、`tools/ui-e2e/runtime-smoke.mjs`。
 - 受保護文件（HANDOFF、METHODOLOGY、DECISIONS、WORKLOG、CLAUDE.md、AGENTS.md、skill、hook）由主席改。
-- 額度：Fable 計量 22%、時間進度 3%，超前。所以四條線的實作都派 agy（Neon、Hydrogen），主席只寫紅色驗收與審 diff；Gemini 池偏低才換 Sonnet 子代理。
+- 額度：Fable 用得比時間進度快。所以四條線的實作都派 agy（Neon、Hydrogen），主席只寫紅色驗收與審 diff；Gemini 池偏低才換 Sonnet 子代理。
 
 | 線 | 內容 | 誰做 | 驗收 | 順序 |
 | :-- | :-- | :-- | :-- | :-- |

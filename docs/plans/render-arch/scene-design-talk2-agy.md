@@ -1,7 +1,7 @@
 # 場景設計會談第二題（有路的高低差與障礙物一體化）：Gemini 4 Neon high 的回覆
 
 > 2026-12-06 23:06，`gemini-4-neon-high`（agy `--mode plan` 只讀；模型以 log 的 `Print mode: starting` 為準），181 秒，82919 token。
-> 決策在 [scene-design.md](scene-design.md) §3、§5.1。下面先是題目，再是回覆原文（只把本機檔案連結換成檔名）。GPT-6.2 Astra 缺席：Codex 週額度剩 7%（見底）。
+> 決策在 [scene-design.md](scene-design.md) §3、§5.1。下面先是題目，再是回覆原文（只把本機檔案連結換成檔名）。GPT-6.2 Astra 缺席：Codex 週額度見底。
 
 ## 題目
 

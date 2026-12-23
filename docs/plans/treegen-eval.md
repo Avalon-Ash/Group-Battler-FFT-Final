@@ -60,7 +60,7 @@ TreeGen 在 12-15 這份評估之後上了 Shader graph（九種風格，Anime �
 - **挖空要動什麼**（讀 `engine/render3d/scene/obstacles/ObstacleLayer.ts`）：障礙物共用一支 MeshLambert 著色器，載入時把頂點屬性只留位置，UV 會被刪掉。要挖空就得留 UV、加葉片貼圖（只需要 alpha），陰影也要跟著挖空。three 的陰影深度材質會沿用 `map` 加 `alphaTest`，但共用材質不能直接加 map，所以要嘛開第二支材質（暖機多編一支，ADR 0041），要嘛在共用著色器裡加「有沒有貼圖」的分支。GPU 端：這支著色器本來就有 `discard`（單位前的局部淡出），提早深度測試早就沒了，再加挖空的 discard 幾乎不增加成本。
 - **合約**：沒有規則禁止挖空（ADR 0036 已取消渲染技術限制）；「所有模型共用一支著色器」是 ObstacleLayer 的設計選擇。照流程是補一份 ADR、接一條渲染線（同時只開一條），不是被擋。
 - **五地形對照板（12-17 長鏈）**：森林 Anime 橡樹、沙漠 Anime 猴麵包樹、冰原 Porcelain 白樺、熔岩 Ember 松、虛空 Aurora 雲杉，全部 Mobile LOD0（3,126～11,498 三角），合成板 `board_biomes_sheet.jpg`。匯出改用無頭 Playwright 開本機的 `ProcThreeTree/index.html`（`export-trees.mjs`），不再跳下載對話框。
-- **顧問（Fable API，12-17，$0.68，`advisor.json`）採用**：先不挖空、不加著色器變體；先拿森林一棵在引擎內過關再做其他四棵；放在島緣主地標（森林換掉原本的大樹），不放格上；明暗吃烘好的頂點色、不算 N·L；2.5D 先不加。
+- **顧問（Fable API，12-17，`advisor.json`）採用**：先不挖空、不加著色器變體；先拿森林一棵在引擎內過關再做其他四棵；放在島緣主地標（森林換掉原本的大樹），不放格上；明暗吃烘好的頂點色、不算 N·L；2.5D 先不加。
 - **森林接進引擎（`feat/treegen-landmark`）**：
   - 素材：當時的 `bake_treegen.py`（已刪） 把貼圖平均色乘進頂點色、拿掉貼圖與 UV、方形葉片卡改菱形、葉片補反面（共用材質是單面）。產出 `public/assets/obstacles3d/treegen_oak_anime.glb`，949 KB、21,244 三角（葉片 4,873 片 × 2 面）。
   - 程式：障礙物層的每頂點 `cel` 屬性從 0／1 擴成三態，第三態 baked 的直射光＝底色 × 主光（亮度為主，只帶 `BAKED_HUE` 0.3 的色相）× `BAKED_LIGHT` 0.8，不看法線；仍是一支著色器。baked 的地標件在 `preload()` 一起要來。主地標高度 185→120（185 時樹冠占了畫面右上一大塊）。

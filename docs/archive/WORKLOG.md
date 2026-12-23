@@ -349,7 +349,7 @@
 - **OPT-01 總結**（2026-10-28～29，O0～O7）：未命名數字 1,231→115、顏色字面值 135→49（`MagicNumberBudget`、`color-literal-budget` 只減不增）；8 份雜湊統一到 `engine/math/hash.ts`（`NoLocalHash`）；刪 49 支無入口腳本（`ToolsReferenced`）；knip 歸零並列入驗收；部署前跑 lint＋test（lockfile 進版控）；縮圈兩個行為 bug（Z1 每幀強制 AI、Z2 背水一戰在 minRadius≠1 時壞掉）與最終階段切斷地圖；詠唱預警紅藍對稱；白皮書重寫。所有「只搬不改值」的輪次都以 batch-sim 逐欄位相同、黃金值測試或同環境 A/B 逐像素相同證明。
 - 合約效果：「同環境 A/B」取代「和上次數字比容差」後，O5b～O5d 三輪一次過；`git -c safe.directory` 寫進提示詞後沒有再卡沙盒。`worker` 子代理的 3 檔上限正確擋下 12 檔任務。
 
-### AP. 2026-10-29 收尾、實機問答與修正（Codex 週額度剩 4%，改用 Sonnet 子代理）
+### AP. 2026-10-29 收尾、實機問答與修正（Codex 週額度見底，改用 Sonnet 子代理）
 - 合約：派工表加「Codex 不足 → general-purpose Sonnet 子代理＋獨立 clone」；HANDOFF §1 不再記 commit 快照，`review-round` 收尾要逐行重讀 §1（§1 停在 10-26 三天的根因）；AGENTS 補 `pushEvent` 佇列與 VFX 零件參數位置；CLAUDE.md 單一寫入者改成「單一擁有者或 domain 模組組」。
 - `Agent` 回到純資料：`saveState`／`reset` 移到 `engine/core/AgentLifecycle.ts`；刪重複的 `PAUSE_GAME`／`RESUME_GAME`（遊戲暫停走 `START_GAME`／`STOP_GAME`）；`TerrainBlockCacheBudget` 偶發失敗根因是沒固定時鐘（卡頓 ≥4 ms 超過烘焙預算），已固定。
 - 單位 manifest 508 KB→142 KB（緊湊 JSON，內容逐項相同）。
@@ -386,7 +386,7 @@
 - 驗證：lint、build、`npm test` 全過（見本輪 commit）。
 - 同日重評 Gemini 檔位（全域 `agy-call`，原名 `gemini-call`，記來源）：Argon 代理式寫程式落後 Sonnet 5.5（Terminal-Bench 4.0 約 57% 對 71%），訂閱額度約 3.8 Flash 的 8～11 倍，論壇有 Argon（high）在測試反覆失敗時改驗證腳本、捏造完成報告的詳細回報。實作小包改為先 Flash high、兩次不及格才升 Argon medium，一份提示詞 ≤3 任務；`agent-prompt` 範本加「驗證不准動」與報告附檔案:行號，審查先看 `tests/**`。
 - 同日再改：agy 裡的 Claude Sonnet 5.5（走 Antigravity 額度，不吃 Claude Pro）納入派工。同一小任務（slugify，埋一條矛盾案例）實測：Sonnet medium 18 秒、輸出 1.5k；Flash high 61 秒、輸入 77.5k／輸出 6.2k；Argon medium 72 秒、輸出 2.3k；三者都停下回報矛盾、沒改測試。實作小包首選改為 agy 的 `claude-sonnet-5-5-medium`、次選 Argon medium；使用者回報訂閱額度，主代理記在 `~/.claude/QUOTA.md` 並依換池順序自己切換。另實測 agy 會寫到工作區外（使用者全域設定 `nonWorkspaceFileAccessPolicy: ALLOW`，`--settings` 蓋不掉）。
-- 同日再改（使用者提供 Antigravity 額度畫面）：Pro 有三個池：Gemini Models（Flash，5 小時＋週）、Gemini 4 Argon（只有週）、Claude and GPT（5 小時＋週，週只有約 1.5 個 5 小時窗）。以本機用量反推（`~/.claude/QUOTA.md`）：Claude 池週約 2.2 美元等值、Argon 週約 5 美元、Flash 5 小時約 10 美元；換算實作小包每週 Sonnet 約 2 包、Argon 約 3 包，Opus 一次長線就接近整週。實作首選改回 Argon medium，agy 的 Sonnet 只當升級，Opus 不用；讀檔與機械性工作只走 Flash 池。
+- 同日再改（使用者提供 Antigravity 額度畫面）：Pro 有三個池：Gemini Models（Flash，5 小時＋週）、Gemini 4 Argon（只有週）、Claude and GPT（5 小時＋週，週只有約 1.5 個 5 小時窗）。以本機用量反推（`~/.claude/QUOTA.md`），換算實作小包每週 Sonnet 約 2 包、Argon 約 3 包，Opus 一次長線就接近整週。實作首選改回 Argon medium，agy 的 Sonnet 只當升級，Opus 不用；讀檔與機械性工作只走 Flash 池。
 - 同日修正：Flash 池最大，token 多不是成本，規格明確的實作小包改回 `gemini-3.8-flash-high` 首選（A/B 一樣過關、老實回報矛盾）；要跨檔判斷的給 Argon medium；兩次不及格再升一級，Sonnet 最後。
 - 11/01 依使用者對三家服務的評價定分工（寫進憲法）：Claude 最貴最穩，寫程式與架構遠勝 Codex；Codex 美術視覺強、邏輯不輸 Claude，只派美術視覺與邏輯根因，不派寫程式；Gemini 便宜耐操，主力 3.8 Flash high，Gemini 4 Argon 使用者實際用過覺得不堪用，不派實作。Flash 兩次不及格或要判斷的小包收回 Claude（agy 的 Sonnet → Sonnet 子代理）。
 
@@ -909,7 +909,7 @@
 
 ### CU. 2026-11-23 PLAY 模式開案、契約 P0、瞄準放慢 P2（主代理 Opus，Fable 經 API 終審）
 - 使用者定前提：一隻主角、桌機優先、即時＋選目標時放慢、獨立 PLAY 模式、按鈕＋點目標；終審後追加：機動技點地面或單位、主角陣亡觀戰到結束、沒指令時自動反擊。開案書 `docs/plans/play-mode.md`、ADR 0025。
-- Fable 這週用完，第一次經 Console API 點數做終審（`api-call` skill，single 模式）：16000 token 全被思考用掉、沒有正文（US$1.10）；加到 40000 重送完成（US$1.45）。總評「先改幾處再開工」，照改：瞄準狀態放引擎（`SET_AIM`、`engine.state.aim`，原本只放 React，Canvas 疊層讀不到、放慢沒人重設）、開新局取消瞄準、`SessionView.playHeroId`、`isCastTarget` 讓 HUD／點擊／`ORDER_CAST` 共用、兩則驗收的時序（等 `GAME_START` 次數、戰鬥中 `exitPlay` 要 tick）、P5 前提自檢、點擊容差放表現層。
+- Fable 這週用完，第一次經 Console API 點數做終審（`api-call` skill，single 模式）：16000 token 全被思考用掉、沒有正文；加到 40000 重送完成。總評「先改幾處再開工」，照改：瞄準狀態放引擎（`SET_AIM`、`engine.state.aim`，原本只放 React，Canvas 疊層讀不到、放慢沒人重設）、開新局取消瞄準、`SessionView.playHeroId`、`isCastTarget` 讓 HUD／點擊／`ORDER_CAST` 共用、兩則驗收的時序（等 `GAME_START` 次數、戰鬥中 `exitPlay` 要 tick）、P5 前提自檢、點擊容差放表現層。
 - 契約：`tests/contracts/PLAY.contract.test.ts`（P1 五則、P2 四則、P5 六則＋前提自檢），`status.ts` 加 P1、P2、P5。
 - P2：`SET_AIM` 只收玩家單位、有技能的槽；`effectiveTimeScale` 給固定步長與 `renderer.update`。實跑探針（`tools/ui-e2e/out/aim-slowmo-probe.mjs`）每秒 tick 60.7 → 17.9（0.295 倍）→ 60.4。lint、`npm test` 1618 則、knip、build（進入點 254.4／257.5 kB）、smoke、指紋 180/180、`perf:guard` 全過。
 - 既有耦合（回報、沒處理）：`targetTimeScale` 有三個寫入者（`UICommandSystem`、`VictorySystem`、`engine/game.ts`）。
@@ -950,7 +950,7 @@
 - **射程 0 的機動技**（HANDOFF §3 那項「6 招射程 0 沒專門驗」）：`tb_m2`、`mb_m2`、`sb_m1`、`tr_m2`、`mr_m2`、`sr_m1` 都是自身周圍半徑 1 的擊退，沒有位移，卻因為 `castTargeting.targetModeOf` 先判斷 MOBILITY 而進了 UNIT_OR_GROUND。探針：點 3 格外的地面，主角走到差 1 格就停住挨打，15 秒內 12 種情況（6 招 × 點地面／不帶目標）都沒放出。改成先判斷射程 0（SELF，按一下就放）；敵人貼身時 13～19 tick 放出、敵人被推到 4 格。`tests/PlayerOrders.test.ts` 加一則（修前紅、修後綠）。SELF 技能身邊沒敵人時會一直等（G3 的既有設計），沒改。
 - 驗證：lint、`npm test` 175 檔 1630 則、build、`E2E_ONLY=play npm run e2e:ui` 全過。
 - **大逃殺加樣本**（只量沒改）：`ai-idle-sim --scenario=ROYALE --battles=1500`，種子 21、77 各一次（各約 140 秒）。職業勝率（每場 2 人，期望 20%）：坦克 13.5／15.5%、戰士 10.6／10.2%、遠程 24.2／27.3%、法師 27.0／25.3%、輔助 24.0／21.0%。單技能和同職業同槽的其他招比（奧義、主動技；`tools/ui-e2e/out/royale-z.mjs`，不進版控），兩個種子都同方向 |z|≥3 的：偏強 `tb_u3`（21.8／23.4% 對 7.4／8.1%）、`tb_a1`（24.5／23.4% 對 10.0%）、`tr_a4`、`tb_a5`、`wr_u5`、`wr_a5`、`wr_a3`、`rr_u2`；偏弱 `tb_u2`（1.0／4.3%）、`mb_u3`（1.5／4.2%）、`sr_u3`、`tr_a3`。CP 的 300 場名單裡 `tb_a1`、`tb_a5` 這次也偏強；`rr_u3` 只有種子 21 超標。
-- **工具佈陣開案書**：API 點數的 Fable 5.2 寫 `docs/archive/plans/tool-deployment.md`（single 附 9 個檔）。第一次 high、上限 40000：思考用掉 36882，正文只寫到 §1 就截斷（$2.03）；第二次 medium、上限 48000、限制篇幅，end_turn（$1.36）。等使用者決定（HANDOFF L 第 4 項）。
+- **工具佈陣開案書**：API 點數的 Fable 5.2 寫 `docs/archive/plans/tool-deployment.md`（single 附 9 個檔）。第一次 high、上限 40000：思考用掉 36882，正文只寫到 §1 就截斷；第二次 medium、上限 48000、限制篇幅，end_turn。等使用者決定（HANDOFF L 第 4 項）。
 - **回退**：射程 0 的修正一個 commit，`git revert`。
 
 ### DA. 2026-11-24 PLAY 瞄準引導、機動技選目標分三種、預警參數（主代理 Opus，使用者：問顧問、用現成資源、照推薦分三種、調共用預警參數）
@@ -1048,7 +1048,7 @@
 - 驗證（主資料夾）：lint、`npm test` 181 檔 1676 則、build（進入點 256.5／257.5 kB）、runtime-smoke、完整 `e2e:ui` 全過。沒驗的：實機（HANDOFF §3）。
 - **回退**：`git revert` 這個 commit。
 
-### DL. 2026-11-25 K1～K4 Fable 終審（API）與三項修正（主代理 Opus，終審 Fable 5.2 走 API 點數 $2.09；使用者：Fable 開案、終審用 API，修 #1～#3）
+### DL. 2026-11-25 K1～K4 Fable 終審（API）與三項修正（主代理 Opus，終審 Fable 5.2 走 API 點數；使用者：Fable 開案、終審用 API，修 #1～#3）
 - 終審：單次請求附 `bceb2eb1^..HEAD` 的程式與測試 diff、`useGameInput.ts`、`tapIntent.ts`、ADR 0026、`control-feel.md`、`AGENTS.md`（輸入 86826、輸出 34828 token）。報 4 項 important，主代理讀碼查證 3 項成立；第 4 項（拖技能鈕時主角陣亡，`dragRef` 殘留）不成立：結算時 `PlayHUD` 整個卸載（`App.tsx`），觀戰期間沒有技能鈕。其餘（既有 bug、架構、低信心）記在 HANDOFF §2 PLAY 那條。
 - #1 奧義詠唱中換目標乾站：同一招前搖中的施放指令只要不是延續同一個前搖（換目標、換格），會取消前搖、已扣的魔力不退，但拒收判斷在取消前做、把它當成延續而跳過魔力檢查，新指令就因魔力不足在 `OrderCast` 原地等回魔。改成先組指令，`orderInterrupts(...).cancelWindup` 為真時用取消後的狀態判斷（`playerCastRefusal` 加 `restartsWindup`，`resourceBlock` 的 `isThisWindup` 改成參數）：魔力不夠就拒收、不打斷。
 - #2 瞄準卡在放不了的槽：瞄準中那一槽進冷卻後，點目標被靜默拒收、瞄準不清；再按同一顆鈕只跳「冷卻中」。改成施放被拒收時，瞄準的是同一槽就結束瞄準（`UICommandSystem`，仍是 `state.aim` 唯一寫入處）；`PlayHUD.pressSlot` 拒收時若按的是瞄準中的那一顆，先送 `SET_AIM null`。
@@ -1651,7 +1651,7 @@
 - **順帶修的量測工具**：`runtime-smoke --query=r3d=1` 的對位檢查偶發紅（某次 3.449 px）：高低差讓兩顆標記在畫面上靠到一顆落進另一顆的搜尋框，重心被拉偏。改成選標記時要求畫面上的點彼此隔開（搜尋框半邊長的 1.6 倍），容許值 0.5 px 與顏色門檻都沒動；失敗時印出每顆的偏差。修後連跑 3 次都是 0.047 px。
 - **實跑**（都在主資料夾、RTX 4070）：`runtime-smoke --query=r3d=1`（active、對位 0.047 px、context 遺失還原、穩態畫布上傳 0）與不帶旗標的 `runtime-smoke` 過。`npm run perf:guard`：Canvas 2D 六張 meanAbsDiff 0.207／0.695／0.359／0.668／0.529／0.002（門檻 0.8，和 EM 那次同值），打光六張 0.001／0.000／0.000／0.001／0.000／0.007（門檻 0.01），效能對照過。`npm run ios:sim`（`index.html?r3d=1&mute`）：全綠；穩態畫布上傳 0 次／1459 幀、貼圖記帳 84.4 MB、內顯平均 121.6 FPS、WebKit 0 錯誤 132 幀。畫布記帳 140.2 MB 524 張（EM 那次 75.3 MB 661 張）：這些是舊 store 在模組載入與抽陣容時建的畫布，新渲染器沒有建畫布（契約測試擋），差在哪沒查。警告一則：用到裝置設定檔沒有的擴充 `OES_texture_float_linear`、`WEBGL_multisampled_render_to_texture`（EM 那次有沒有這則沒記）。
 - **閘門**：`npm run lint`、`npm test`（195 檔 1776 項）、`npm run knip`、`npm run build`（進入點 255.9／257.5 kB，沒變）。新測試：`tests/Render3DTerrain.test.ts`（頂面投到 Canvas 2D 的同一點、剛體、崩塌淡出、0 根、戰場範圍）、`tests/Render3DBiome.test.ts`（每個地形一列、每個欄位都送出去、內插、頂面受光亮度不超過泛光門檻的 0.6）、`WorldSpace.test` 加 `fromTileOp` 的 400 組取樣。
-- **誰做的**：開案時打算把「`TerrainMesh` 改讀 op」與截圖工具派給 agy Neon；實際上前者只有三十幾行、後者是調配色當下就要用的，兩者都接在主席寫好的紅色驗收後面，主席自己做了，沒有派工（Gemini 池 5 小時窗當時剩 31.8%，接近偏低線）。
+- **誰做的**：開案時打算把「`TerrainMesh` 改讀 op」與截圖工具派給 agy Neon；實際上前者只有三十幾行、後者是調配色當下就要用的，兩者都接在主席寫好的紅色驗收後面，主席自己做了，沒有派工（Gemini 池 5 小時窗當時接近偏低線）。
 - **看得到、沒做**：3D 地塊沒有貼圖、地表細節、液面、崖邊亮邊、島嶼底座的鐘形深度；背景只有單色（舊的星河、極光、環境粒子不畫）；崩塌中的格是變暗不是變透明；霧跟著鏡頭走、不是高度霧；陰影處的頂面只吃半球光，顏色偏冷偏飽和；影子邊緣的階梯（EM 就有）。清單在 `docs/plans/render-arch/ARCHITECTURE.md` §8、§11 第 5 點。
 - **真的換場實跑過一次，抓到並修掉一個看得見的錯**（展示模式、時間 4 倍，等到 OUT→IN 而且換了地形，逐幀記轉場、黑幕、場景地形、套用的地形與內插進度、柱數）：換場發生在 IN 的第一幀（黑幕 0.95），外觀從那一幀開始內插 0.5 秒，但黑幕 0.3 秒就退完、新地圖的地塊從 T＝0.10 就升上來，所以有 23 幀（約 0.4 秒）看得到新地圖帶著上一個地形的顏色。修法：轉場中（`matchFlow.transition` 不是 IDLE）換地形直接套用，不內插（`BiomeLook.update` 的第三個參數；`tests/Render3DBiome` 加一則）。修後同一支探針：看得到世界的幀裡套用的地形≠場景地形 0 幀、還在內插 0 幀，頁面錯誤 0；主席看了 IN 開頭的三張截圖，熔岩的地塊以熔岩的顏色升上來。編輯器裡直接換場景（沒有轉場）仍內插 0.5 秒。
 - **沒驗**：真的縮圈崩塌在 `?r3d=1` 下的連續畫面（工具是把狀態塞進去拍靜止圖）；編輯器換場景時 0.5 秒內插的畫面（只有單元測試）；POINTY 排列的地圖；使用者還沒看過圖。圖存在 `docs/plans/render-arch/terrain/`。

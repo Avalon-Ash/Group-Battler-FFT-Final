@@ -39,6 +39,6 @@
 
 ## 額度與規則
 
-- Codex 見底到 12/19；Console API 點數約剩 US$4.9（12/17 重設）；Gemini API 便宜，評審用它。
+- Codex 見底到 12/19；Console API 點數也快用完（12/17 重設）；Gemini API 便宜，評審用它。
 - 一包一個提交，留在分支；合併進 `main`、`git push` 要使用者在同一張卡片分兩題同意。
 - 對照板放主資料夾 `tools/ui-e2e/out/art-round/`，給使用者看前自己開過。

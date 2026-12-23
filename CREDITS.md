@@ -125,6 +125,10 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
 
 - **Project team** — twenty characters (two factions, five roles, both sexes). Concept sheets by OpenAI GPT-6.3 Astra and Google Gemini Nano Banana 3, turned into meshes locally with [Pixal3D](https://github.com/TencentARC/Pixal3D) (MIT) in ComfyUI, then reduced, painted from the drawings and skinned with `tools/assets/units/`. No generator code or weights ship with the game.
 
+### Interface Art
+
+- **Project team** — status icons and victory emblems (`public/assets/ui/`), generated with Google Gemini Nano Banana 3 from text prompts, then cropped for the game.
+
 ### Obstacle Models and Sprites
 
 - **Kay Lousberg (KayKit)** — KayKit Forest Nature Pack 1.0 (trees, grass and bush tufts), [kaylousberg.com](https://www.kaylousberg.com), CC0 1.0.
@@ -139,6 +143,8 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
 ---
 
 ## Libraries & Fonts
+
+The full license texts, including those of the packages these bring in, ship with the game: [THIRD_PARTY.txt](public/licenses/THIRD_PARTY.txt).
 
 | Name | Used for | License |
 | :-- | :-- | :-- |

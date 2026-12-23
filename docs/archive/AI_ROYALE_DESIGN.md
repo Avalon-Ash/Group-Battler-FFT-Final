@@ -88,7 +88,7 @@
 3. 目標：每職業 10～30%。戰士目前最低（13.5%），P0、P1 會改善近戰，要重量才知道。
 
 ## 6. 順序
-AI 會改變所有平衡數字，所以先 P0→P1→P2→P3，再做第 5 節。規格要跨檔判斷，派 agy 的 Sonnet 5.5（Claude 池 99%）或主代理；每包獨立分支、同 seed 重跑驗收。動到位置與高度的部分先對照 `RenderSpec.ts`。
+AI 會改變所有平衡數字，所以先 P0→P1→P2→P3，再做第 5 節。規格要跨檔判斷，派 agy 的 Sonnet 5.5（Claude 池）或主代理；每包獨立分支、同 seed 重跑驗收。動到位置與高度的部分先對照 `RenderSpec.ts`。
 
 ## 7. 參考資料（2026-11-02 查）
 - **有直接用上**：目標遲滯與承諾時間（[Utility AI Enemy Kit](https://studionightfall.itch.io/utility-ai-enemy-kit-for-unity)、[Utility Intelligence 動量加成](https://uintel-go.utilityworlds.com/Documentation/UtilityIntelligence/Decisions/)、[threat table 黏著分](https://www.strayspark.studio/blog/ai-threat-tables-target-selection-ue5)）；攻擊槽位與沒有槽位的不准發呆（[Attack Tokens 文章](https://www.strayspark.studio/blog/attack-token-system-ue5-group-combat-that-feels-fair)，[DOOM 的 token 概念](https://www.gamedeveloper.com/design/cyber-demons-the-ai-of-doom-2016-)）；預約表與交叉限制（[Silver, Cooperative Pathfinding](https://cdn.aaai.org/ojs/18726/18726-52-22369-1-10-20210928.pdf)，只看到摘要）；加時（[TFT wiki](https://wiki.leagueoflegends.com/en-us/Teamfight_Tactics_(game))）；控場後不重選（[TFT 18.1](https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-18-1/)）；限制名單（[Liquipedia Ability Draft](https://liquipedia.net/dota2/Ability_Draft)，只看到搜尋摘要）。
