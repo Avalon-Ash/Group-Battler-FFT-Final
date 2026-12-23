@@ -17,7 +17,7 @@
 
 import { Agent } from "../../../core/Agent";
 import { BodyTypeId, HexLayout, Role, Team, FactionLook } from "../../../../types";
-import { CORE_VISUAL, UNIT_SCALE, UNIT_SPRITE } from "../../../../constants";
+import { CORE_VISUAL, UNIT_SCALE, UNIT_BODY } from "../../../../constants";
 import { SpriteManager } from "../../../sprites";
 import { resolveBodyType } from "../../../../data/units/appearance/bodyTypes";
 import { VisualMath } from "../../../math/VisualMath";
@@ -65,7 +65,7 @@ export const UnitCorePainter = {
         if (!isDragPreview) {
             if (agent.spawnTimer > 0) {
                 // 出生：核心把角色投影出來——寶石從棋座升到投影中心（easeOutCubic）
-                const progress = 1 - Math.min(1, agent.spawnTimer / UNIT_SPRITE.spawnDuration);
+                const progress = 1 - Math.min(1, agent.spawnTimer / UNIT_BODY.spawnDuration);
                 projected = 1 - Math.pow(1 - progress, 3);
             } else {
                 projected = 1;
@@ -91,7 +91,7 @@ export const UnitCorePainter = {
             phase: agent.q * PHASE_Q_MUL + agent.r * PHASE_R_MUL,
             lift,
             projected,
-            flash: Math.min(1, Math.max(0, agent.view.hitFlashTimer / UNIT_SPRITE.hitFlashDuration)),
+            flash: Math.min(1, Math.max(0, agent.view.hitFlashTimer / UNIT_BODY.hitFlashDuration)),
             behind: layer === 'BEHIND',
         });
         ctx.restore();

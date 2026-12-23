@@ -4,11 +4,11 @@ import { VisualMath } from '../engine/math/VisualMath';
 import { UnitFrameStore } from '../engine/renderers/frame/UnitFrame';
 import { hudBarHeight, hudTextHeight, projectionCenterHeight, projectionHeadHeight } from '../data/units/appearance/projection';
 import { resolveBodyType, BODY_TYPE_PROFILE } from '../data/units/appearance/bodyTypes';
-import { HUD_ANCHOR, UNIT_SPRITE } from '../constants';
+import { HUD_ANCHOR, UNIT_BODY } from '../constants';
 import { Team } from '../types';
 import type { MapConfig } from '../engine/utils';
 
-// 投影中心／頭頂／血條高度都從 UNIT_SPRITE 的角色高度推導（data/units/appearance/projection.ts）。
+// 投影中心／頭頂／血條高度都從 UNIT_BODY 的角色高度推導（data/units/appearance/projection.ts）。
 
 const MAP: MapConfig = { w: 10, h: 10, offsetX: 0, offsetY: 0, layout: 'FLAT' };
 
@@ -16,8 +16,8 @@ describe('projection heights derive from the unit height', () => {
     const body = resolveBodyType(undefined);
 
     it('head = unit height × body heightScale; center = foot hover + head × centerFraction', () => {
-        expect(projectionHeadHeight(body)).toBeCloseTo(UNIT_SPRITE.targetHeightCanvasUnits * BODY_TYPE_PROFILE[body].heightScale);
-        expect(projectionCenterHeight(body)).toBeCloseTo(UNIT_SPRITE.footHover + projectionHeadHeight(body) * UNIT_SPRITE.centerFraction);
+        expect(projectionHeadHeight(body)).toBeCloseTo(UNIT_BODY.targetHeightCanvasUnits * BODY_TYPE_PROFILE[body].heightScale);
+        expect(projectionCenterHeight(body)).toBeCloseTo(UNIT_BODY.footHover + projectionHeadHeight(body) * UNIT_BODY.centerFraction);
     });
 });
 
@@ -25,7 +25,7 @@ describe('HUD anchor hangs a fixed margin above the projection head', () => {
     const body = resolveBodyType(undefined);
 
     it('bar height = head + barHeadMargin; text height = bar + textGap', () => {
-        expect(hudBarHeight(body) - UNIT_SPRITE.footHover - projectionHeadHeight(body)).toBeCloseTo(HUD_ANCHOR.barHeadMargin);
+        expect(hudBarHeight(body) - UNIT_BODY.footHover - projectionHeadHeight(body)).toBeCloseTo(HUD_ANCHOR.barHeadMargin);
         expect(hudTextHeight(body) - hudBarHeight(body)).toBeCloseTo(HUD_ANCHOR.textGap);
     });
 

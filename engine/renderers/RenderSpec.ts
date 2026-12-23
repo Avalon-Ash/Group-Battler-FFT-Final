@@ -141,7 +141,7 @@ export class RenderSpec {
         s += "| 用途 | 函式 | 定義 |\n";
         s += "|------|------|------|\n";
         s += "| 單位腳下地面高度 | getUnitGroundHeight | 邏輯格高度；移動中依 UNIT_STEP_BLEND 過渡；單位實際所在格較高時取較高者（腳不陷進柱子） |\n";
-        s += "| 投影中心 | projectionCenterAt(x, y, 腳下高度, physics.z, 體型) | 腳下高度 + physics.z + projectionCenterHeight(體型)；高度＝腳底懸浮 + 頭頂高度 × centerFraction（頭頂高度＝UNIT_SPRITE.targetHeightCanvasUnits × 體型 heightScale，data/units/appearance/projection.ts，不依賴模型載入，模擬端可直接讀）。**發射點、受擊點、核心寶石都是這一點** |\n";
+        s += "| 投影中心 | projectionCenterAt(x, y, 腳下高度, physics.z, 體型) | 腳下高度 + physics.z + projectionCenterHeight(體型)；高度＝腳底懸浮 + 頭頂高度 × centerFraction（頭頂高度＝UNIT_BODY.targetHeightCanvasUnits × 體型 heightScale，data/units/appearance/projection.ts，不依賴模型載入，模擬端可直接讀）。**發射點、受擊點、核心寶石都是這一點** |\n";
         s += "| 受擊點／身體中心 | getUnitAnchor | ＝投影中心 |\n";
         s += "| 施法／投射物／光束起點 | getCoreAnchor | ＝投影中心（與受擊點同一點，沒有水平位移；飛行單位從身體中心發射，含 physics.z）。核心寶石投影成形後藏在這裡，所以「從核心出發」與「從投影中心出發」是同一件事 |\n";
         s += "| 投影中心（繪製） | getProjectionCenterY(腳底繪製 Y, physics.z, 體型) | 腳底繪製 Y − physics.z − projectionCenterHeight(體型)；UnitCorePainter 用，與上列同一個高度公式 |\n";
@@ -316,7 +316,7 @@ export class RenderSpec {
         s += "**單位**（engine/render3d/scene/units）：每隻模型對應 worldOps 裡的一個 UNIT 或 CORPSE op，位置只讀 op.unitFrame（§3、§4 的 UnitFrame，已含畫面插值、屍體擊飛滑行、腳下格高度與漂浮）。\n";
         s += "WorldSpace.fromUnitFrame(frame, 離地高度)：地面點＝(footX, footY)，腳底畫在 (footX, drawY − 離地高度)；它和 fromTileOp 都經 WorldSpace.fromDrawn（畫的 Y 與地面點的差全部算成高度），\n";
         s += "所以單位站在格心、沒離地時和那一格 TERRAIN op 的頂面中心是同一個場景點，轉場落下與漂浮時跟著地塊動。前後由深度決定，不看 §2 的 sortBias、腳下格滯後、腳點死區。\n";
-        s += "姿勢（UnitPose.computeUnitPose）每幀由模擬狀態與戰鬥時間導出，沒有跨幀狀態：動作判定＝selectUnitAnim、面向＝selectSpriteDirection 的四個方向查 R3D_UNIT.YAW_DEG、\n";
+        s += "姿勢（UnitPose.computeUnitPose）每幀由模擬狀態與戰鬥時間導出，沒有跨幀狀態：動作判定＝selectUnitAnim、面向＝selectUnitDirection 的四個方向查 R3D_UNIT.YAW_DEG、\n";
         s += "離地高度＝physics.z（屍體再加擊飛彈跳、減淡出下沉）、淡出＝computeDeathFade 與 unitFallAlpha。模型縮放讀型錄，scale 為 null 時先用 projectionHeadHeight 取頭頂高度，再以 WorldSpace.heightLength 換成場景高度，除以 R3D_UNIT.MODEL_HEAD_TOP。\n";
         s += "血條錨點、點選身體框與障礙物淡出範圍沿用頭頂高度（§4）。換模型沿用腳底位置與面向。本體的局部位移用當下模型縮放的倒數換算。\n";
         s += "材質（UnitMaterial）：底色貼圖的 alpha 是材質代碼（1 霧面、0.5 金屬、0 發光；ADR 0065），讀完設回 1；glb 的頂點色 COLOR_0 紅＝遮蔽（乘在整個受光結果上，新單位是 1）、綠＝1−柔高光、藍＝1−絨毛感；視角掠射處朝天的一側加邊緣光、其餘壓暗。\n";

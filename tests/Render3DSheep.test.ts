@@ -17,10 +17,10 @@ import { Agent } from '../engine/core/Agent';
 import type { MapConfig } from '../engine/utils';
 import { projectionHeadHeight } from '../data/units/appearance/projection';
 import { resolveBodyType } from '../data/units/appearance/bodyTypes';
-import type { UnitAnimName } from '../data/units/appearance/selectSpriteFrame';
+import type { UnitAnimName } from '../data/units/appearance/unitAnim';
 import { UNIT_BODY_SWAPS, UNIT_MODEL_CLIPS, UNIT_MODEL_DIR, resolveUnitModel, unitModelManifest, unitModelSpec } from '../data/units/appearance/unitModels';
 import { FACTION_TINT } from '../data/units/factionTint';
-import { UNIT_SPRITE } from '../constants';
+import { UNIT_BODY } from '../constants';
 import { R3D_UNIT } from '../constants/render3d';
 import { AnimState, Role, Team } from '../types';
 
@@ -194,7 +194,7 @@ describe('變羊：UnitLayer', () => {
         const a = unit('a', 0);
         a.view.visualStatus = 'POLYMORPH';
         a.animState = AnimState.HIT;
-        a.view.hitFlashTimer = UNIT_SPRITE.hitFlashDuration * 0.5;
+        a.view.hitFlashTimer = UNIT_BODY.hitFlashDuration * 0.5;
         const frames = sync(layer, [a]);
         const pose = computeUnitPose(frames.get(a)!, T, createUnitPose());
         expect(pose.anim, '這個測試要有意義：選到的是受擊，而且有進度').toBe('hit');

@@ -5,7 +5,7 @@ import { BRIDGE_PLANE_FLOATS } from '../engine/renderers/bridge/BridgeFrame';
 import { DRAPE_HEX_PLANES, writeDrapeHexClip } from '../engine/renderers/bridge/BridgeDrape';
 import { ISO_SCALE_Y } from '../constants';
 import { R3D_BRIDGE } from '../constants/render3d';
-import { MAX_CLIP_PLANES } from '../engine/renderers/lighting/MaskRecorder';
+import { MAX_CLIP_PLANES } from '../engine/renderers/bridge/MaskRecorder';
 import type { HexLayout } from '../types';
 
 const CX = 320;

@@ -345,49 +345,6 @@ export function getMatrixRainBudget(tier: QualityTier = getQualityTier()): Matri
     };
 }
 
-let testGlowOverride: boolean | null = null;
-
-export function setGlowSpritesEnabledForTest(val: boolean | null): void {
-    testGlowOverride = val;
-}
-
-let glowQueryCache: string | null | undefined = undefined;
-
-function readGlowQuery(): string | null {
-    if (glowQueryCache !== undefined) return glowQueryCache;
-    let val: string | null = null;
-    if (typeof location !== 'undefined' && location.search) {
-        try {
-            val = new URLSearchParams(location.search).get(RENDER_QUALITY.GLOW_QUERY_KEY);
-        } catch {
-            val = null;
-        }
-    }
-    glowQueryCache = val;
-    return val;
-}
-
-/**
- * 純函式：光暈旗標的決策順序
- *  1. 網址 ?glow=1|true → 開；?glow=0|false → 關（明確覆寫，供 A/B 與比較工具使用）
- *  2. 否則：預設旗標 RENDER_QUALITY.GLOW_SPRITES 為 true，或品質階層 >= 2 → 開
- */
-export function resolveGlowFlag(query: string | null, defaultOn: boolean, tier: number): boolean {
-    if (query === '1' || query === 'true') return true;
-    if (query === '0' || query === 'false') return false;
-    return defaultOn || tier >= 2;
-}
-
-/**
- * 是否啟用血條／HUD 光暈旗標 (GLOW_SPRITES)
- * 控制 BarPainter 血條填色光暈；預設取 RENDER_QUALITY.GLOW_SPRITES。
- * 查詢參數僅在首次呼叫時解析並快取（此函式位於逐單位／逐血條的熱路徑）。
- */
-export function isGlowSpritesEnabled(): boolean {
-    if (testGlowOverride !== null) return testGlowOverride;
-    return resolveGlowFlag(readGlowQuery(), RENDER_QUALITY.GLOW_SPRITES, getQualityTier());
-}
-
 /**
  * 兩個模擬 tick 之間的畫面插值（契約 R1，UnitFrameStore.build）是否啟用：預設開，網址 ?interp=0|false 關。
  * 只在建構 RenderPipeline 時讀一次（實機 A/B 與診斷用）。

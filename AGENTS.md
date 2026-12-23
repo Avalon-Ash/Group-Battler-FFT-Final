@@ -9,7 +9,7 @@
 1. **Single Source of Truth (SSOT)**:
    - **Types**: `types.ts` is the master contract. VFX particle/decal schemas are in `types/VFXSchema.ts`. Check types here before implementing.
    - **Parameters**: `constants/*.ts` holds all physics, combat, color, and layout constants, one file per domain (`geometry`, `combat`, `palette`, `units`, `hud`, `terrain`, `vfx`, `ui`, `render`, `audio`). `constants.ts` only re-exports them: keep importing from `constants`, but add new constants to the matching domain file. Never hardcode numbers or colors in engine/renderer code.
-   - **Unit appearance**: `data/units/appearance/` (`unitModels.ts`, `bodyTypes.ts`, `selectSpriteFrame.ts`) defines the model catalogue, body types, and which animation plays, consumed by `engine/render3d/scene/units/`. Renderers only consume these profiles; they never define visual config or colors.
+   - **Unit appearance**: `data/units/appearance/` (`unitModels.ts`, `bodyTypes.ts`, `unitAnim.ts`) defines the model catalogue, body types, and which animation plays, consumed by `engine/render3d/scene/units/`. Renderers only consume these profiles; they never define visual config or colors.
    - **Procedural VFX**: `data/vfx/materialConfig.ts` controls bake-time material parameters (terrain grain, obstacle weathering, pedestal tokens, hazard cracks); baked VFX part shapes live in `data/vfx/parts/partConfig.ts` (`VFX_PARTS`) with colours in `data/vfx/parts/vfxPalette.ts`.
    - **Agent entity**: `Agent` (`engine/core/Agent.ts`) is pure data. **Never add methods to `Agent`.** All logic lives in Systems.
    - **One writer per field**: each state field is written by exactly one system. Before writing a field, `git grep` for other writers. (A timer once had two writers — one adding, one subtracting — so it stayed at 0 and death animations never played.)
@@ -59,7 +59,7 @@
 | :--- | :--- |
 | **Every task** | `types.ts`, the relevant `constants/*.ts` file, your task prompt |
 | **Renderers / VFX** | `engine/renderers/RenderSpec.ts`, `data/vfx/materialConfig.ts`, `VFX_PARAM` in `constants/vfx.ts` |
-| **Unit appearance** | `engine/renderers/RenderSpec.ts`, `data/units/factionSkin.ts`, `data/units/appearance/unitModels.ts`, `bodyTypes.ts`, `selectSpriteFrame.ts`, `engine/render3d/scene/units/UnitLayer.ts` |
+| **Unit appearance** | `engine/renderers/RenderSpec.ts`, `data/units/factionSkin.ts`, `data/units/appearance/unitModels.ts`, `bodyTypes.ts`, `unitAnim.ts`, `engine/render3d/scene/units/UnitLayer.ts` |
 | **Anything that positions, lifts or sorts a visual** (terrain, units, pedestals, cores, VFX, projectiles, HUD over units) | `engine/renderers/RenderSpec.ts` (layer order, sortBias, coordinate protocol), `engine/math/VisualMath.ts`, and the box header of every file you edit |
 | **AI** (state topology: one small tree per mode) | `data/ai_profiles.ts` (`AI_MODE_GRAPH`), `engine/ai/ModeMachine.ts`, `engine/ai/BTRegistry.ts`, `engine/behaviorTree.ts`, `engine/systems/ai.ts` |
 | **Combat / skills / CC** | `engine/systems/combat/`, `data/skills/`, `skillDatabase.ts` |

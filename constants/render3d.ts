@@ -1660,11 +1660,11 @@ export const R3D_UNIT = {
      * 所以血條錨點與點選身體框（都由同一個頭頂高度導出）對得上模型。
      */
     MODEL_HEAD_TOP: 2.2,
-    /** 面向：四個方向（selectSpriteDirection）各對到繞 Y 軸幾度。模型原本面向 +Z（朝鏡頭），45＝東南 */
+    /** 面向：四個方向（selectUnitDirection）各對到繞 Y 軸幾度。模型原本面向 +Z（朝鏡頭），45＝東南 */
     YAW_DEG: { SE: 45, SW: -45, NE: 135, NW: -135 },
     /**
      * 換面向時從舊面向轉到新面向花幾秒（戰鬥時間；由換向的時刻導出，不累加）。模型瞬間轉 90～180 度很突兀。
-     * 0.12 秒和換向滯後（UNIT_SPRITE.facingHysteresisMs，120 ms）同量級：轉完之前不會再換一次向。
+     * 0.12 秒和換向滯後（UNIT_BODY.facingHysteresisMs，120 ms）同量級：轉完之前不會再換一次向。
      */
     TURN_S: 0.12,
     /**
@@ -1869,7 +1869,7 @@ export const R3D_BRIDGE = {
     DOWNSCALE_MIN_PIXELS: 65536,
     /** 來源圖已烘焙倍率與目標 sourceScale 比值的容差（依賴 VFX_PARTS.NORMALIZE.QUANTIZE_EPS）：差距在容差內視為已達目標倍率，不再縮圖 */
     DOWNSCALE_EPS: 1e-4,
-    /** 一個裁切狀態最多幾個半平面（和記錄畫布的上限一致：lighting/MaskRecorder 的 MAX_CLIP_PLANES） */
+    /** 一個裁切狀態最多幾個半平面（和記錄畫布的上限一致：bridge/MaskRecorder 的 MAX_CLIP_PLANES） */
     MAX_CLIP_PLANES: 12,
     /** 一次繪製最多綁幾張來源圖（WebGL2 保證片段著色器至少 16 個貼圖單元；橋的材質沒有別的貼圖） */
     BATCH_TEXTURES: 16,

@@ -32,7 +32,7 @@
 
 import { LIGHTING } from '../../../constants';
 import { createRawCanvas } from '../../graphics/CanvasUtils';
-import { bridgeLightContexts, partLightMark, planeMark, UNMARKED_PLANE } from '../bridge/PlaneMark';
+import { bridgeLightContexts, partLightMark, planeMark, UNMARKED_PLANE } from './PlaneMark';
 import type { PartLight } from '../vfxparts/PartSpec';
 
 /** 混合（只看 alpha）：OVER＝a + d(1 − a)、ADD＝min(1, a + d)、OUT＝d(1 − a) */

@@ -40,7 +40,7 @@ import {
 import { R3D_UNIT } from '../../../../constants/render3d';
 import { resolveBodyType } from '../../../../data/units/appearance/bodyTypes';
 import { projectionHeadHeight } from '../../../../data/units/appearance/projection';
-import type { UnitAnimName } from '../../../../data/units/appearance/selectSpriteFrame';
+import type { UnitAnimName } from '../../../../data/units/appearance/unitAnim';
 import { createUnitModelChoice, resolveUnitModel, type UnitModelChoice } from '../../../../data/units/appearance/unitModels';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Agent } from '../../../game';

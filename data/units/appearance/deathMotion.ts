@@ -9,7 +9,7 @@
  *  - 水平：指數衰減滑行（先快後慢，距離有上限）
  *  - 垂直：拋物線彈跳，每次彈跳高度依恢復係數遞減，彈跳次數用盡後貼地
  */
-import { DEATH_KNOCKBACK, PHYSICS, UNIT_SPRITE } from '../../../constants';
+import { DEATH_KNOCKBACK, PHYSICS, UNIT_BODY } from '../../../constants';
 import type { Agent } from '../../../types';
 
 /** 死亡淡出時間差下限（秒，避免除以零） */
@@ -20,7 +20,7 @@ const MIN_FADE_SPAN_S = 0.01;
  * 姿勢（UnitPose）與屍體腳下的光（UnitPools）都讀這裡，不各自算。
  */
 export interface DeathFade {
-    /** 倒下動畫（UNIT_SPRITE.deathFallDuration）的進度 0→1 */
+    /** 倒下動畫（UNIT_BODY.deathFallDuration）的進度 0→1 */
     fall: number;
     /** 本體不透明度：倒下播完、且剩 deathFadeDuration 時才從 1 降到 0 */
     alpha: number;
@@ -29,15 +29,15 @@ export interface DeathFade {
 }
 
 export function computeDeathFade(deathTimer: number, duration: number, out: DeathFade = { fall: 0, alpha: 1, sink: 0 }): DeathFade {
-    const fallTime = UNIT_SPRITE.deathFallDuration;
-    const fadeStart = Math.max(fallTime, duration - UNIT_SPRITE.deathFadeDuration);
+    const fallTime = UNIT_BODY.deathFallDuration;
+    const fadeStart = Math.max(fallTime, duration - UNIT_BODY.deathFadeDuration);
     out.fall = Math.min(1, Math.max(0, deathTimer) / fallTime);
     out.alpha = 1;
     out.sink = 0;
     if (deathTimer > fadeStart) {
         const fadeProg = Math.min(1.0, (deathTimer - fadeStart) / Math.max(MIN_FADE_SPAN_S, duration - fadeStart));
         out.alpha = 1.0 - fadeProg;
-        out.sink = fadeProg * UNIT_SPRITE.deathSinkDistance;
+        out.sink = fadeProg * UNIT_BODY.deathSinkDistance;
     }
     return out;
 }

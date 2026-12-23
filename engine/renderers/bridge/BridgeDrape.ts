@@ -28,7 +28,7 @@ import { GROUND_DRAPE, HEX_SIZE, ISO_SCALE_Y } from '../../../constants';
 import { HexGeometry } from '../../graphics/utils/HexGeometry';
 import type { DrapeMemberInfo, GroundDrapeLayer } from '../GroundDrape';
 import type { RenderOp } from '../RenderList';
-import { convexPlanes, MAX_CLIP_PLANES, NO_CLIP, type MaskRecorder, type RecordedBlit } from '../lighting/MaskRecorder';
+import { convexPlanes, MAX_CLIP_PLANES, NO_CLIP, type MaskRecorder, type RecordedBlit } from './MaskRecorder';
 import type { EventLightCandidates } from './EventLightCandidates';
 import {
     BRIDGE_PLANE_FLOATS, BridgeBlend, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, bridgeBlendOf,

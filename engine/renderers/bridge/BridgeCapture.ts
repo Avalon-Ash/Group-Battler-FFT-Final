@@ -5,7 +5,7 @@
 // ║        （2D 世界座標、平面標記、所屬的段）。               ║
 // ║  上游：RenderPipeline.bridgeInputs（這一幀排好的 op、單位  ║
 // ║        快照、狀態零件層、單位的繪製入口）；記錄畫布是      ║
-// ║        lighting/MaskRecorder。                             ║
+// ║        bridge/MaskRecorder。                               ║
 // ║  下游：engine/render3d/bridge（只吃紀錄）。                ║
 // ║  [ARCH] 這個檔只由 Render3D（延後載入）與工具 import：     ║
 // ║  進入點不 import 它。                                      ║
@@ -41,7 +41,7 @@ import {
     type BridgePlaneKind, type BridgeSegmentKind,
 } from './BridgeFrame';
 import { BRIDGE_IDENTITY, BridgeDrape, isDrawableImage } from './BridgeDrape';
-import { MaskRecorder, NO_CLIP } from '../lighting/MaskRecorder';
+import { MaskRecorder, NO_CLIP } from './MaskRecorder';
 import { RenderDispatcher } from '../RenderDispatcher';
 import { RenderOpType } from '../RenderList';
 import { HazardPainter } from '../grid/painters/HazardPainter';

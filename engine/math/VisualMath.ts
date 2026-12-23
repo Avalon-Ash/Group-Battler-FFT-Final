@@ -2,7 +2,7 @@
 // ║  VisualMath — 視覺錨點 SSOT                               ║
 // ║  職責：腳下地面高度、投影中心（發射點＝受擊點）、漂浮位移   ║
 // ║  投影中心的高度由 data/units/appearance/projection.ts 從    ║
-// ║  UNIT_SPRITE 的角色高度推導（模擬端不依賴模型載入）。       ║
+// ║  UNIT_BODY 的角色高度推導（模擬端不依賴模型載入）。         ║
 // ║  [ARCH] 繪製／特效／HUD 一律從這裡取，不得自己用           ║
 // ║  getTerrainHeight(agent.q, agent.r) 重算。規則與用途表見   ║
 // ║  engine/renderers/RenderSpec.ts §4、§5。                   ║
@@ -157,7 +157,7 @@ export class VisualMath {
 
     /**
      * SSOT：投影中心的世界座標——發射點、受擊點、核心寶石都是這一點。
-     * 高度＝腳下地面 + physics.z + projectionCenterHeight(體型)（從 UNIT_SPRITE 的角色高度推導，不依賴模型載入）。
+     * 高度＝腳下地面 + physics.z + projectionCenterHeight(體型)（從 UNIT_BODY 的角色高度推導，不依賴模型載入）。
      */
     public static projectionCenterAt(x: number, y: number, groundH: number, physicsZ: number, body: BodyTypeId): Point3D {
         return { x, y, z: groundH + physicsZ + projectionCenterHeight(body) };

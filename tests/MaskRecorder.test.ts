@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convexPlanes, MaskBlend, maskBlendOf, PLANE_FLOATS } from '../engine/renderers/lighting/MaskRecorder';
+import { convexPlanes, MaskBlend, maskBlendOf, PLANE_FLOATS } from '../engine/renderers/bridge/MaskRecorder';
 
 // MaskRecorder（ADR 0034）：記錄畫布把裁切換成半平面、把 Canvas 2D 的混合換成三種 alpha 規則。
 // 記不下來的（凹多邊形、其他混合）要回報，不可默默照畫。
@@ -74,7 +74,7 @@ describe('MaskRecorder', () => {
         const realDocument = (globalThis as { document?: unknown }).document;
         (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => fake }) };
         try {
-            const { MaskRecorder, NO_CLIP } = await import('../engine/renderers/lighting/MaskRecorder');
+            const { MaskRecorder, NO_CLIP } = await import('../engine/renderers/bridge/MaskRecorder');
             const rec = new MaskRecorder();
             const img = { width: 8, height: 8 } as unknown as CanvasImageSource;
             const c = rec.begin({ a: 2, b: 0, c: 0, d: 2, e: 10, f: 20 } as DOMMatrixReadOnly, 0.5, 'destination-out');
@@ -130,7 +130,7 @@ describe('MaskRecorder', () => {
         const realDocument = (globalThis as { document?: unknown }).document;
         (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => fake }) };
         try {
-            const { MaskRecorder, NO_CLIP, MAX_CLIP_PLANES } = await import('../engine/renderers/lighting/MaskRecorder');
+            const { MaskRecorder, NO_CLIP, MAX_CLIP_PLANES } = await import('../engine/renderers/bridge/MaskRecorder');
             const rec = new MaskRecorder();
             const img = { width: 8, height: 8 } as unknown as CanvasImageSource;
             const planesAt = (clip: number) => {
@@ -210,7 +210,7 @@ describe('MaskRecorder', () => {
         const realDocument = (globalThis as { document?: unknown }).document;
         (globalThis as { document?: unknown }).document = { createElement: () => canvas };
         try {
-            const { MaskRecorder, MAX_PENDING_NATIVE_SAVES } = await import('../engine/renderers/lighting/MaskRecorder');
+            const { MaskRecorder, MAX_PENDING_NATIVE_SAVES } = await import('../engine/renderers/bridge/MaskRecorder');
             const rec = new MaskRecorder();
             const img = { width: 8, height: 8 } as unknown as CanvasImageSource;
             const SAVES = 100;
@@ -233,7 +233,7 @@ describe('MaskRecorder', () => {
         const realDocument = (globalThis as { document?: unknown }).document;
         (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => fake }) };
         try {
-            const { MaskRecorder } = await import('../engine/renderers/lighting/MaskRecorder');
+            const { MaskRecorder } = await import('../engine/renderers/bridge/MaskRecorder');
             const rec = new MaskRecorder();
             const base = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly;
             const c = rec.begin(base, 1, 'source-over');

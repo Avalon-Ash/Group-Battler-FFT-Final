@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { BRIDGE_PLANE_FLOATS } from '../engine/renderers/bridge/BridgeFrame';
 import { CLIP_EMPTY, DRAPE_HEX_PLANES, pruneClipPlanes, writeDrapeHexClip } from '../engine/renderers/bridge/BridgeDrape';
-import { MAX_CLIP_PLANES } from '../engine/renderers/lighting/MaskRecorder';
+import { MAX_CLIP_PLANES } from '../engine/renderers/bridge/MaskRecorder';
 import type { HexLayout } from '../types';
 
 const HEX_R = 48.5;

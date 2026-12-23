@@ -8,7 +8,7 @@ import { computeUnitPose, createUnitPose } from '../engine/render3d/scene/units/
 import { UnitFrameStore, type UnitFrame } from '../engine/renderers/frame/UnitFrame';
 import { Agent } from '../engine/core/Agent';
 import { type MapConfig } from '../engine/utils';
-import { UNIT_BODY_MOTION, UNIT_SCALE, UNIT_SPRITE } from '../constants';
+import { UNIT_BODY_MOTION, UNIT_SCALE, UNIT_BODY } from '../constants';
 import { R3D_UNIT } from '../constants/render3d';
 import { AnimState, MovementType, Team } from '../types';
 import * as bodyMotion from '../data/units/appearance/bodyMotion';
@@ -57,7 +57,7 @@ describe('待機浮動與出生下落：只動模型本體（bodyLiftPx），腳
     it('出生中：模型從上方落下（bodyLiftPx 比沒出生時高）、不透明度小於 1；出生完回到 1', () => {
         const a = idle();
         const base = poseAt(a, 0);
-        a.spawnTimer = UNIT_SPRITE.spawnDuration * 0.9;
+        a.spawnTimer = UNIT_BODY.spawnDuration * 0.9;
         const spawning = poseAt(a, 0);
         expect(spawning.bodyLiftPx).toBeGreaterThan(base.bodyLiftPx + 1);
         expect(spawning.alpha).toBeLessThan(1);

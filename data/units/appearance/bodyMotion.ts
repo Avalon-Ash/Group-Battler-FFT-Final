@@ -5,7 +5,7 @@
 // ║  [ARCH] 只讀這一幀的模擬欄位與戰鬥時間，沒有跨幀狀態。    ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { UNIT_BODY_MOTION, UNIT_SPRITE, VFX_PARAM } from '../../../constants';
+import { UNIT_BODY_MOTION, UNIT_BODY, VFX_PARAM } from '../../../constants';
 import { AnimState, MovementType } from '../../../types';
 import { STATUS_ART } from '../../vfx/statusArt';
 
@@ -43,7 +43,7 @@ export interface SpawnMotion {
 /** 出生下落與淡入（spawnTimer <= 0 時回傳 { dropOffset: 0, alpha: 1 }） */
 export function unitSpawnMotion(spawnTimer: number, out: SpawnMotion = { dropOffset: 0, alpha: 1 }): SpawnMotion {
     if (spawnTimer > 0) {
-        const progress = 1 - (spawnTimer / UNIT_SPRITE.spawnDuration);
+        const progress = 1 - (spawnTimer / UNIT_BODY.spawnDuration);
         const eased = 1 - Math.pow(1 - progress, UNIT_BODY_MOTION.spawnEasePow);
         out.dropOffset = (1 - eased) * UNIT_BODY_MOTION.spawnDrop;
         out.alpha = eased;

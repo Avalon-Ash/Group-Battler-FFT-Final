@@ -12,8 +12,8 @@ import { VisualMath } from '../engine/math/VisualMath';
 import { Agent } from '../engine/core/Agent';
 import { HexUtils, type MapConfig } from '../engine/utils';
 import { computeDeathFade, deathKnockOffset } from '../data/units/appearance/deathMotion';
-import { getAgentPhaseOffset } from '../data/units/appearance/selectSpriteFrame';
-import { UNIT_SPRITE } from '../constants';
+import { getAgentPhaseOffset } from '../data/units/appearance/unitAnim';
+import { UNIT_BODY } from '../constants';
 import { R3D_SPACE, R3D_UNIT } from '../constants/render3d';
 import { ActionState, AnimState, Role, Team } from '../types';
 
@@ -111,7 +111,7 @@ describe('單位姿勢：computeUnitPose', () => {
 
     it('受擊：動作進度與閃白都讀 hitFlashTimer', () => {
         const a = new Agent('hit', Team.BLUE, 0, 0, CFG);
-        a.view.hitFlashTimer = UNIT_SPRITE.hitFlashDuration * 0.6;
+        a.view.hitFlashTimer = UNIT_BODY.hitFlashDuration * 0.6;
         const p = computeUnitPose(frameOf(a), T, createUnitPose());
         expect(p.anim).toBe('hit');
         expect(p.progress).toBeCloseTo(0.4, 6);
@@ -176,7 +176,7 @@ describe('單位姿勢：computeUnitPose', () => {
         expect(early.airPx).toBeCloseTo(lift, 9);
         expect(early.flash).toBe(0);
 
-        a.deathTimer = a.DEATH_ANIM_DURATION - UNIT_SPRITE.deathFadeDuration / 2;
+        a.deathTimer = a.DEATH_ANIM_DURATION - UNIT_BODY.deathFadeDuration / 2;
         const late = computeUnitPose(frameOf(a), T, createUnitPose());
         const lateFade = computeDeathFade(a.deathTimer, a.DEATH_ANIM_DURATION);
         expect(late.progress).toBe(1);

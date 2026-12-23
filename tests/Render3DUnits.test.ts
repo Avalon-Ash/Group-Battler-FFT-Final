@@ -23,10 +23,10 @@ import { Agent } from '../engine/core/Agent';
 import type { MapConfig } from '../engine/utils';
 import { projectionHeadHeight } from '../data/units/appearance/projection';
 import { resolveBodyType } from '../data/units/appearance/bodyTypes';
-import type { UnitAnimName } from '../data/units/appearance/selectSpriteFrame';
+import type { UnitAnimName } from '../data/units/appearance/unitAnim';
 import { resolveUnitModel } from '../data/units/appearance/unitModels';
 import { FACTION_TINT } from '../data/units/factionTint';
-import { UNIT_SPRITE } from '../constants';
+import { UNIT_BODY } from '../constants';
 import { R3D_SPACE, R3D_STENCIL, R3D_UNIT } from '../constants/render3d';
 import { AnimState, Role, Team } from '../types';
 
@@ -220,7 +220,7 @@ describe('單位場景層 UnitLayer', () => {
         const walk = agent('walk', Team.BLUE, 1, 0);
         walk.animState = AnimState.MOVE;
         const hit = agent('hit', Team.BLUE, 2, 1);
-        hit.view.hitFlashTimer = UNIT_SPRITE.hitFlashDuration * 0.75;
+        hit.view.hitFlashTimer = UNIT_BODY.hitFlashDuration * 0.75;
         const { source } = fakeSource(ALL_FILES);
         const layer = new UnitLayer(source);
         const { list, frames } = opsFor([idle, walk, hit]);
@@ -251,7 +251,7 @@ describe('單位場景層 UnitLayer', () => {
         const first = tipY(layer, a);
         // 往後播很久、中間換成受擊再換回來
         layer.sync(opsFor([a], 9.9).list);
-        a.view.hitFlashTimer = UNIT_SPRITE.hitFlashDuration;
+        a.view.hitFlashTimer = UNIT_BODY.hitFlashDuration;
         layer.sync(opsFor([a], 10).list);
         expect(Math.floor(tipY(layer, a) / 10) * 10).toBe(ANIMS.hit.base);
         a.view.hitFlashTimer = 0;
@@ -262,10 +262,10 @@ describe('單位場景層 UnitLayer', () => {
     it('材質每隻各一份（貼圖共用）：屍體淡出只動自己；受擊閃白加在自發光上', () => {
         const fading = agent('fading', Team.RED, 0, 0);
         fading.hp = 0;
-        fading.deathTimer = fading.DEATH_ANIM_DURATION - UNIT_SPRITE.deathFadeDuration / 2;
+        fading.deathTimer = fading.DEATH_ANIM_DURATION - UNIT_BODY.deathFadeDuration / 2;
         const healthy = agent('healthy', Team.RED, 1, 0);
         const flashing = agent('flashing', Team.RED, 2, 1);
-        flashing.view.hitFlashTimer = UNIT_SPRITE.hitFlashDuration * 0.5;
+        flashing.view.hitFlashTimer = UNIT_BODY.hitFlashDuration * 0.5;
         const { source, prototypes } = fakeSource(ALL_FILES);
         const layer = new UnitLayer(source);
         const { list, frames } = opsFor([fading, healthy, flashing]);
@@ -354,7 +354,7 @@ describe('單位場景層 UnitLayer', () => {
         layer.sync(opsFor([a]).list);
         expect(material.version, '活著的每一幀不重編').toBe(opaqueVersion);
         a.hp = 0;
-        a.deathTimer = a.DEATH_ANIM_DURATION - UNIT_SPRITE.deathFadeDuration / 2;
+        a.deathTimer = a.DEATH_ANIM_DURATION - UNIT_BODY.deathFadeDuration / 2;
         layer.sync(opsFor([a]).list);
         expect(meshOf(layer, a).material, '同一隻、同一份材質').toBe(material);
         expect(material.transparent).toBe(true);

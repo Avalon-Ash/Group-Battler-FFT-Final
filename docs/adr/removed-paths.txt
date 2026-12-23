@@ -2,6 +2,7 @@
 # 2.5D 的檔案最後存在於提交 3a53503f（本機標籤 archive/last-25d，2026-12-23）。
 data/terrain/align25.ts
 data/terrain/biomePalette.ts
+data/units/appearance/selectSpriteFrame.ts
 docs/plans/render-arch/benchmark/board_current_vs_cinderwatch.jpg
 docs/plans/render-arch/diag/r1-scenario-e.mjs
 docs/plans/render-arch/look/r13/board_obstacle_ground_v2.jpg
@@ -18,6 +19,7 @@ engine/renderers/grid/TerrainTextureStore.ts
 engine/renderers/lighting/GeoMaskGpu.ts
 engine/renderers/lighting/LightingGate.ts
 engine/renderers/lighting/LightingPass.ts
+engine/renderers/lighting/MaskRecorder.ts
 engine/renderers/lighting/PartLightSink.ts
 engine/renderers/lighting/shaders.ts
 engine/renderers/ult/ContactBurst.ts

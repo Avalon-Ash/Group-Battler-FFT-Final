@@ -171,10 +171,6 @@ export class GameRenderer {
         this.sequences.clear();
     }
 
-
-    
-    public getTerrainHeight(q: number, r: number, engine: GameEngine): number { return this.grid.getTerrainHeight(q, r, engine); }
-    
     public getHexAtScreenPoint(
         canvasX: number, 
         canvasY: number, 
@@ -260,10 +256,6 @@ export class GameRenderer {
         this.visualSystem.flush(events, this.boundEngine, this.vfx, this.hud, this.grid, this.camera, this.sequences);
     }
 
-    public processEventsWithEngine(events: GameEvent[], engine: GameEngine): void { 
-        this.visualSystem.flush(events, engine, this.vfx, this.hud, this.grid, this.camera, this.sequences); 
-    }
-    
     /** 3D 世界的 GL 畫布放進這個元素（疊在主畫布下面）；元素被拿掉時傳 null */
     public attachWorldHost(el: HTMLElement | null): void {
         setRender3DHost(el);

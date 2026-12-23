@@ -9,7 +9,7 @@
 // ║        glb 裡實際有的 clip，漂掉就紅。                     ║
 // ║        羊由 tools/assets/blender/export_sheep_glb.py 匯出。║
 // ║  [ARCH] 「現在是哪個動作」不在這裡判：selectUnitAnim       ║
-// ║  （selectSpriteFrame.ts）。沒有 cast 的職業由它退回 attack。║
+// ║  （unitAnim.ts）。沒有 cast 的職業由它退回 attack。         ║
 // ║  [ARCH] 沒有匯出檔的體型照 BODY_TYPE_PROFILE 的 fallback   ║
 // ║  鏈退回，並回報 bodyFallback（探針計數）。換色相的陣營外觀   ║
 // ║  用皮膚陣營的模型。一般模型按頭頂高度縮放、可換陣營色。     ║
@@ -18,7 +18,7 @@
 
 import { Role, Team, type BodyTypeId, type FactionLook, type SpecialVisualStatus } from '../../../types';
 import { BODY_TYPE_PROFILE, resolveBodyType } from './bodyTypes';
-import type { UnitAnimName } from './selectSpriteFrame';
+import type { UnitAnimName } from './unitAnim';
 
 /** 模型檔所在的目錄（BASE_URL 之下） */
 export const UNIT_MODEL_DIR = 'assets/units3d/';

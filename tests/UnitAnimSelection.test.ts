@@ -4,9 +4,9 @@ import { Team, Role, ActionState, Skill } from '../types';
 import { MapConfig } from '../engine/utils';
 import {
     selectUnitAnim,
-    selectSpriteDirection,
+    selectUnitDirection,
     getAgentPhaseOffset
-} from '../data/units/appearance/selectSpriteFrame';
+} from '../data/units/appearance/unitAnim';
 import { computeDeathFade } from '../data/units/appearance/deathMotion';
 
 const dummyConfig: MapConfig = {
@@ -129,7 +129,7 @@ describe('unit animation and facing selection', () => {
             target.py = agent.py + 40;
             agent.target = target;
 
-            const dir = selectSpriteDirection(agent, 0);
+            const dir = selectUnitDirection(agent, 0);
             expect(dir).toBe('SE');
         });
 
@@ -138,7 +138,7 @@ describe('unit animation and facing selection', () => {
             target.py = agent.py - 40;
             agent.target = target;
 
-            const dir = selectSpriteDirection(agent, 0.5);
+            const dir = selectUnitDirection(agent, 0.5);
             expect(dir).toBe('NE');
         });
 
@@ -147,7 +147,7 @@ describe('unit animation and facing selection', () => {
             target.py = agent.py + 40;
             agent.target = target;
 
-            const dir = selectSpriteDirection(agent, 1.0);
+            const dir = selectUnitDirection(agent, 1.0);
             expect(dir).toBe('SW');
         });
 
@@ -156,7 +156,7 @@ describe('unit animation and facing selection', () => {
             target.py = agent.py - 40;
             agent.target = target;
 
-            const dir = selectSpriteDirection(agent, 1.5);
+            const dir = selectUnitDirection(agent, 1.5);
             expect(dir).toBe('NW');
         });
 
@@ -164,12 +164,12 @@ describe('unit animation and facing selection', () => {
             agent.facing = 1;
             target.py = agent.py + 40;
             agent.target = target;
-            const initialDir = selectSpriteDirection(agent, 2.0);
+            const initialDir = selectUnitDirection(agent, 2.0);
             expect(initialDir).toBe('SE');
 
             // Move target very slightly above agent, within 6px threshold
             target.py = agent.py - 2;
-            const debouncedDir = selectSpriteDirection(agent, 2.05); // only 50ms later
+            const debouncedDir = selectUnitDirection(agent, 2.05); // only 50ms later
             expect(debouncedDir).toBe('SE'); // preserves SE
         });
     });

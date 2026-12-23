@@ -57,7 +57,7 @@ export const CORE_VISUAL = {
      */
     projectedCastGlow: 0.28,
     projectedCastGlowPulse: 0.07,
-    /** 受擊閃光期間額外加的光暈強度（乘上 hitFlashTimer／UNIT_SPRITE.hitFlashDuration） */
+    /** 受擊閃光期間額外加的光暈強度（乘上 hitFlashTimer／UNIT_BODY.hitFlashDuration） */
     hitGlow: 0.6,
     /** 投影成形後核心畫在角色後面（不蓋住臉），光暈放大這個倍率，才能從角色輪廓邊緣透出來 */
     behindGlowScale: 1.6,
@@ -145,8 +145,8 @@ export const SHIELD_VISUAL = {
 /** 棋座貼圖的半邊長（px，UNIT_SCALE 前）：烘焙的畫布邊長是它的兩倍，貼的時候對齊中心 */
 export const PEDESTAL_HALF_PX = 64;
 
-/** 單位本體的尺寸與計時（名字沿用精靈時代；3D 模型、錨點與模擬端都讀它） */
-export const UNIT_SPRITE = {
+/** 單位本體的尺寸與計時（3D 模型、錨點與模擬端都讀它） */
+export const UNIT_BODY = {
     /** 站姿從腳底到頭頂的高度（世界像素；體型倍率見 BODY_TYPE_PROFILE） */
     targetHeightCanvasUnits: 59,
     /** 腳底離棋座地面的高度（目前直接站在地面上；投影中心＝此值＋頭頂高度 × centerFraction） */
@@ -177,7 +177,7 @@ export const UNIT_BODY_MOTION = {
     /** 奧義詠唱的脈動縮放（振幅、整段詠唱的脈動次數） */
     ultPulseAmp: 0.15,
     ultPulseCycles: 3,
-    /** 出生動畫的下落距離（px，負值＝從上方落下；長度見 UNIT_SPRITE.spawnDuration）與緩出次方 */
+    /** 出生動畫的下落距離（px，負值＝從上方落下；長度見 UNIT_BODY.spawnDuration）與緩出次方 */
     spawnDrop: -40,
     spawnEasePow: 3,
     /**

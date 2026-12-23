@@ -9,7 +9,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { AnimationClip, MeshToonMaterial, Object3D } from 'three';
-import type { UnitAnimName } from '../../../../data/units/appearance/selectSpriteFrame';
+import type { UnitAnimName } from '../../../../data/units/appearance/unitAnim';
 
 export interface UnitPrototype {
     /** 原型的根：底下是骨架與合併好的 SkinnedMesh（合併成功時只有一個）。模型空間：腳底在原點、面向 +Z */

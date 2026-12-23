@@ -63,7 +63,7 @@
 ## 3.5 3D 怎麼畫這些零件（ADR 0038、0039、0059、0060）
 
 - 奧義與換新的小招直接跑即時特效（`engine/render3d/fx/LiveUlts.ts`），不經下面的橋。
-- 其餘零件照原樣在記錄畫布 `engine/renderers/lighting/MaskRecorder.ts` 上跑一次，畫家橋（`engine/renderers/bridge/`、`engine/render3d/bridge/`）把記下的每次貼圖變成場景裡的四邊形。記不下來的繪製（凹多邊形、其他混合、漸層填色）會計數，`tools/ui-e2e/runtime-smoke.mjs` 看到就紅：painter 新用到的 Canvas 2D 呼叫要 `MaskRecorder` 認得。
+- 其餘零件照原樣在記錄畫布 `engine/renderers/bridge/MaskRecorder.ts` 上跑一次，畫家橋（`engine/renderers/bridge/`、`engine/render3d/bridge/`）把記下的每次貼圖變成場景裡的四邊形。記不下來的繪製（凹多邊形、其他混合、漸層填色）會計數，`tools/ui-e2e/runtime-smoke.mjs` 看到就紅：painter 新用到的 Canvas 2D 呼叫要 `MaskRecorder` 認得。
 
 ## 4. 操作與驗證命令入口
 

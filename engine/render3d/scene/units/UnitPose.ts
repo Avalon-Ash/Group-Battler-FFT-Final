@@ -7,13 +7,13 @@
 // ║  狀態：暫停、倍速、seek、回放都對得上，截圖可重現。        ║
 // ║  動作不用 mixer 累加時間，也不做交叉淡入。                 ║
 // ║  奧義直傷讀 UltContact（腳底支點，seek 清空）。            ║
-// ║  面向：selectSpriteDirection 自己記著上次              ║
+// ║  面向：selectUnitDirection 自己記著上次                ║
 // ║  換向的時間（南北向 120 ms 的滯後、死亡後鎖定），所以      ║
 // ║  seek 之後的頭 120 ms 面向可能和連續播到那裡時不同         ║
 // ║  （要改就改那一個函式）。                                  ║
 // ║  [ARCH] 判定都讀既有的正本，不另寫一份：                   ║
 // ║    哪個動作 → selectUnitAnim；                             ║
-// ║    面向 → selectSpriteDirection（四個方向、含滯後與死亡    ║
+// ║    面向 → selectUnitDirection（四個方向、含滯後與死亡      ║
 // ║           鎖定），再查 R3D_UNIT.YAW_DEG；                  ║
 // ║    死亡倒下、淡出、下沉 → computeDeathFade；               ║
 // ║    擊飛彈跳的離地高度 → deathKnockOffset                   ║
@@ -24,12 +24,12 @@
 // ║  [ARCH] 純繪製動態（待機浮動、高速前傾、奧義脈動、出生     ║
 // ║  下落、墜落翻滾與縮小、受擊位移 visualOffset、暈眩搖晃）   ║
 // ║  的公式正本在 data/units/appearance/bodyMotion.ts；         ║
-// ║  換向由 selectSpriteDirection                              ║
+// ║  換向由 selectUnitDirection                                ║
 // ║  的舊面向與換向時刻在 R3D_UNIT.TURN_S 秒內走最短弧導出。   ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { ultFeelStore } from '../../../presentation/vfx/UltFeelStore';
-import { UNIT_SCALE, UNIT_SPRITE } from '../../../../constants';
+import { UNIT_SCALE, UNIT_BODY } from '../../../../constants';
 import { R3D_UNIT } from '../../../../constants/render3d';
 import {
     unitBodyBob,
@@ -47,11 +47,11 @@ import { unitFallAlpha, unitFallProgress } from '../../../../data/units/appearan
 import {
     getAgentPhaseOffset,
     getSpriteDirectionState,
-    selectSpriteDirection,
+    selectUnitDirection,
     selectUnitAnim,
     type UnitAnimName,
     type UnitAnimSelection,
-} from '../../../../data/units/appearance/selectSpriteFrame';
+} from '../../../../data/units/appearance/unitAnim';
 import { UNIT_MODEL_CLIPS } from '../../../../data/units/appearance/unitModels';
 import type { Agent } from '../../../core/Agent';
 import type { UnitFrame } from '../../../renderers/frame/UnitFrame';
@@ -98,7 +98,7 @@ const spawnScratch: SpawnMotion = { dropOffset: 0, alpha: 1 };
 const stunScratch: StunMotion = { rollRad: 0, scaleY: 1 };
 
 function computeSmoothedYaw(agent: Agent, t: number): number {
-    const dir = selectSpriteDirection(agent, t);
+    const dir = selectUnitDirection(agent, t);
     const toYaw = R3D_UNIT.YAW_DEG[dir] * DEG_TO_RAD;
     const state = getSpriteDirectionState(agent);
     if (!state || state.prevDir === state.dir || !(R3D_UNIT.TURN_S > 0)) return toYaw;
@@ -128,7 +128,7 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
     const sel = selectUnitAnim(agent, UNIT_MODEL_CLIPS[agent.role].cast !== undefined, animScratch);
     out.anim = sel.anim;
     out.yawRad = computeSmoothedYaw(agent, t);
-    out.flash = Math.min(1, Math.max(0, agent.view.hitFlashTimer / UNIT_SPRITE.hitFlashDuration));
+    out.flash = Math.min(1, Math.max(0, agent.view.hitFlashTimer / UNIT_BODY.hitFlashDuration));
     out.visible = frame.visible && !agent.banished;
 
     if (sel.anim === 'death') {

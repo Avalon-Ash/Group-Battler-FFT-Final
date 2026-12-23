@@ -1,5 +1,5 @@
 /**
- * selectSpriteFrame — 單位現在做哪個動作、面向哪一邊（純函式，SSOT）
+ * unitAnim — 單位現在做哪個動作、面向哪一邊（純函式，SSOT）
  * -----------------------------------------------------------------------------
  *  - 動作只由 selectUnitAnim 判定，優先序：死亡 > 受擊 > 施法/攻擊 > 移動(walk) > idle；沒有 cast 動作時退回 attack
  *  - 面向：依 agent.facing（+1 右、-1 左）與垂直相對方向選 SE/SW/NE/NW；
@@ -9,7 +9,7 @@
  */
 
 /** 選動作與面向的參數 */
-const SPRITE_FRAME_PARAM = {
+const ANIM_SELECT = {
     /** 方向遲滯距離（px） */
     DIRECTION_THRESHOLD_PX: 6,
     /** 受擊選格計時門檻（秒） */
@@ -18,26 +18,26 @@ const SPRITE_FRAME_PARAM = {
 
 import { Agent } from '../../../engine/core/Agent';
 import { AnimState, ActionState, Role } from '../../../types';
-import { UNIT_SPRITE } from '../../../constants';
+import { UNIT_BODY } from '../../../constants';
 import { getCastProgress } from '../../../engine/renderers/units/utils';
 
-export type SpriteDirection = 'SE' | 'SW' | 'NE' | 'NW';
+export type UnitDirection = 'SE' | 'SW' | 'NE' | 'NW';
 
 export interface SpriteDirectionState {
-    readonly dir: SpriteDirection;
-    readonly prevDir: SpriteDirection;
+    readonly dir: UnitDirection;
+    readonly prevDir: UnitDirection;
     readonly lastSwitchTime: number;
 }
 
 // 避免 Agent 污染之外部方向狀態暫存（WeakMap 自動 GC）
 interface DirState {
-    dir: SpriteDirection;
-    prevDir: SpriteDirection;
+    dir: UnitDirection;
+    prevDir: UnitDirection;
     lastSwitchTime: number;
 }
 const agentDirMap = new WeakMap<Agent, DirState>();
 
-/** 讀取 selectSpriteDirection 記下的面向狀態（含舊面向與上次換向時刻，供 3D 轉向平滑導出用） */
+/** 讀取 selectUnitDirection 記下的面向狀態（含舊面向與上次換向時刻，供 3D 轉向平滑導出用） */
 export function getSpriteDirectionState(agent: Agent): SpriteDirectionState | undefined {
     return agentDirMap.get(agent);
 }
@@ -56,11 +56,11 @@ export function getAgentPhaseOffset(agentId: string): number {
 /**
  * 依據水平面向與垂直目標/路徑判斷原生四向（SE / SW / NE / NW）
  */
-export function selectSpriteDirection(
+export function selectUnitDirection(
     agent: Agent,
     currentTime: number = 0,
-    hysteresisThresholdPx: number = SPRITE_FRAME_PARAM.DIRECTION_THRESHOLD_PX
-): SpriteDirection {
+    hysteresisThresholdPx: number = ANIM_SELECT.DIRECTION_THRESHOLD_PX
+): UnitDirection {
     const isFacingEast = agent.facing > 0;
     let wantsNorth = false;
 
@@ -70,7 +70,7 @@ export function selectSpriteDirection(
     if (isDying) {
         const held = agentDirMap.get(agent);
         if (held) return held.dir;
-        const dir: SpriteDirection = isFacingEast ? 'SE' : 'SW';
+        const dir: UnitDirection = isFacingEast ? 'SE' : 'SW';
         agentDirMap.set(agent, { dir, prevDir: dir, lastSwitchTime: currentTime });
         return dir;
     }
@@ -95,7 +95,7 @@ export function selectSpriteDirection(
     }
 
     // 3. 滯後（Hysteresis）防抖檢驗
-    const desiredDir: SpriteDirection = isFacingEast
+    const desiredDir: UnitDirection = isFacingEast
         ? (wantsNorth ? 'NE' : 'SE')
         : (wantsNorth ? 'NW' : 'SW');
 
@@ -105,7 +105,7 @@ export function selectSpriteDirection(
         return desiredDir;
     }
 
-    const hysteresisSec = UNIT_SPRITE.facingHysteresisMs / 1000;
+    const hysteresisSec = UNIT_BODY.facingHysteresisMs / 1000;
     const isHorizontalFlip = (state.dir.endsWith('E') && !desiredDir.endsWith('E')) ||
                              (state.dir.endsWith('W') && !desiredDir.endsWith('W'));
 
@@ -155,9 +155,9 @@ export function selectUnitAnim(agent: Agent, hasCastAnim?: boolean, out?: UnitAn
     if (isDead) return writeAnim(out, 'death', null);
 
     // 優先序 2：受擊（hitFlashTimer 從 hitFlashDuration 倒數至 0）
-    const isHit = agent.view.hitFlashTimer > SPRITE_FRAME_PARAM.HIT_THRESHOLD_S || agent.animState === AnimState.HIT;
+    const isHit = agent.view.hitFlashTimer > ANIM_SELECT.HIT_THRESHOLD_S || agent.animState === AnimState.HIT;
     if (isHit) {
-        return writeAnim(out, 'hit', Math.max(0, Math.min(1, 1 - (agent.view.hitFlashTimer / UNIT_SPRITE.hitFlashDuration))));
+        return writeAnim(out, 'hit', Math.max(0, Math.min(1, 1 - (agent.view.hitFlashTimer / UNIT_BODY.hitFlashDuration))));
     }
 
     // 優先序 3：施法或攻擊
