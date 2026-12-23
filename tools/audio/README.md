@@ -19,7 +19,7 @@ http://localhost:3000/tools/audio/preview.html
 
 ### Features
 1. **Interactive Cue Audition**:
-   - Audition all combat, magic, environment, and UI cues with real CC0 sound assets.
+   - Audition all combat, magic, environment, and UI cues with the real sound assets.
    - Audition individual file variants (`.ogg` / `.wav`) to hear variations.
    - Audition the procedural `Synth` fallback tone for each cue to verify graceful degradation when assets are unavailable.
 2. **Gain & Bus Calibration**:

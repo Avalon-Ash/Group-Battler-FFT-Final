@@ -1913,7 +1913,7 @@ export const R3D_LOAD = {
     PEAK_BYTES_DESKTOP: 640 * 1024 * 1024,
     /**
      * 單一單位模型（glb）在 process 期間的暫存估計（位元組）：
-     * 依賴匯出管線（tools/assets/units/pack.mjs，單檔 0.7～0.9 MB）與單位圖集解碼
+     * 依賴匯出管線（tools/assets/units/pack.mjs，單檔約 0.5 MB）與單位圖集解碼
      * （512×512 RGBA＝1 MiB）。原本照 1024 圖集、2.1 MB 的檔估的值，現在偏寬，沒有調小。
      */
     UNIT_MODEL_TRANSIENT_BYTES: 12 * 1024 * 1024,
@@ -1924,7 +1924,7 @@ export const R3D_LOAD = {
     GATE_TIMEOUT_MS: 15000,
     /**
      * 單位模型自己的上限（毫秒）：缺了就只看得到血條和棋座，比多等一下難看，所以等得比別的久。
-     * 依賴：二十一個模型壓縮後約 5 MB，1 Mbps 要 40 秒，再留解碼。
+     * 依賴：二十一個模型實際下載約 5.9 MB，1 Mbps 要 47 秒，再留解碼。
      */
     UNIT_GATE_TIMEOUT_MS: 60000,
     /** 暖機送出去之後，最多再等顯示卡多久才開門（毫秒）；4070 上約 1 秒 */
