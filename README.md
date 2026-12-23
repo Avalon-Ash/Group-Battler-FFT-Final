@@ -2,51 +2,69 @@
 
 # TACTICAL.OS
 
-**A self-running hex tactics simulator in the browser, built by a game designer to test combat design.**
+### Two AI armies. 170 skills. An island that keeps falling into the clouds.
+
+<a href="https://avalon-ash.github.io/Group-Battler-FFT-Final/"><img src="docs/readme/hero.webp" alt="A floating ice island drops its outer ring, then blood moons, meteors and a giant red eye go off in three battles" width="100%"></a>
+
+[![Watch a battle](https://img.shields.io/badge/▶_WATCH_A_BATTLE-5fd7e6?style=for-the-badge&labelColor=0d1117)](https://avalon-ash.github.io/Group-Battler-FFT-Final/)
+
+**A browser sandbox for testing combat design: two AI teams fight, and you change the numbers while they do.**
+
+No install, no account. Desktop or phone, with WebGL 2. Parts of the interface are in Traditional Chinese.
 
 **English** · [繁體中文](README.zh-TW.md)
 
-[![Open it online](https://img.shields.io/badge/Open-GitHub%20Pages-2ea44f?logo=github&logoColor=white)](https://avalon-ash.github.io/Group-Battler-FFT-Final/)
-
-![A battle in the forest](docs/readme/hero.jpg)
-
 </div>
 
-## What it is
+Open the page and a fight is already running. Every unit picks its own targets, decides when to spend its ultimate, and gets off ground that is about to fall. The camera finds the action on its own. The 3D is drawn live with three.js.
 
-TACTICAL.OS is a combat engine for a hex-grid auto-battler. Set up a battlefield, change the numbers, let two AI teams fight, and see whether the result matches the design.
+## 50 ultimates
 
-It runs entirely in the browser: no install, no account, no backend. Open it and a showcase battle is already playing.
+<img src="docs/readme/ultimates.webp" alt="Six of the ultimates, side by side" width="100%">
 
-**[Open it here](https://avalon-ash.github.io/Group-Battler-FFT-Final/)** on a desktop or a phone. It needs a browser with WebGL 2.
+<sub>Top row, the blue army (Lionheart): oath sword, stopped time, arcane vortex. Bottom row, the red army (Ashen Legion): meteor, blood moon, pillar of fire.</sub>
 
-<div align="center">
+## The ground runs out
 
-<img src="docs/readme/battle-ice.jpg" alt="A battle on the ice field" width="64%"> <img src="docs/readme/phone-1.jpg" alt="Phone, portrait" width="17%"> <img src="docs/readme/phone-2.jpg" alt="Phone, portrait" width="17%">
+<img src="docs/readme/collapse.webp" alt="A forest island losing its outer rings while two teams fight on it" width="100%">
 
-</div>
+<sub>Sped up here. You can change the interval or switch it off.</sub>
 
-## Modes
+By default the outer ring breaks away every ten seconds, taking anyone still standing on it. Put three or more teams on the island and it becomes a battle royale.
 
-| Mode | What happens |
-| :-- | :-- |
-| **Showcase** | Starts on load. AI teams fight on a generated map, as two sides or a battle royale, while an automatic director picks the lead unit and frames the shot. |
-| **Editor** | It opens with a line-up already dealt; clear the board to place your own. Place units and obstacles, choose the terrain and hex orientation, then start. |
-| **PLAY** | Pick a class and four skills and control one hero; everyone else runs on AI. It is there to check that the same fight works from a player's seat. |
-| **Shrinking zone** | A rule that is on by default and can be switched off: the map collapses from the edge inward, and units standing on a falling tile drop out. With three or more teams it becomes a battle royale. |
-| **Replay** | Every match records its starting snapshot, seed, and orders. The editor's result screen can play it again or save it to a file, and the menu loads a saved file. |
+## Twenty fighters, two armies
 
-## Tools for the designer
+<img src="docs/readme/cast.webp" alt="All twenty characters: Lionheart in blue on top, the Ashen Legion in red below" width="100%">
 
-- **Unit inspector**: change the HP, MP, class, body type, and four skill slots of any unit.
-- **Skill database**: edit any skill and the running battle uses it at once. New battlefields keep the change; restarting the same battle goes back to the numbers it started with.
-- **Behavior tree viewer**: see a unit's current AI mode, why it switched, and which nodes are running.
-- **Combat log**: every event with its time, filtered by type and side, with JSON export.
-- **Playback**: pause, or run at 0.1× to 5× speed.
+Tank, warrior, ranger, mage, support, with a man and a woman in each. Each one began as a character sheet, which was turned into a 3D model and then projected back onto that model as its texture.
 
-## Classes and skills
+## Change the rules mid-fight
 
-There are **170 skills**: two factions × five classes, each with basic, active, ultimate, and mobility skills. Every unit carries four.
+<img src="docs/readme/editor.webp" alt="Editing an ultimate's numbers while the battle runs behind the window" width="100%">
+
+Does a combat design hold up? Change a number while the battle is running and the next cast uses it.
+
+- **Edit any skill.** Power, cast time, cost, cooldown, status effects.
+- **See why it did that.** A unit's behavior tree shows what it is doing and which condition made it switch.
+- **Run it again.** Save a match and replay it later: same seed, same orders, same fight.
+- **Slow it down.** Anywhere from 0.1× to 5×, or paused.
+- **Play it yourself.** Take control of one unit and see how the same fight feels from the inside.
+
+All 170 skills share one format, from a basic swing to the blood moon: a list of actions triggered on cast, on impact, on each hit, and at the end. The battlefield is yours too: five terrains, your own obstacles, your own line-up.
+
+## Built by a designer and AI agents
+
+A game designer directs the project: sets the data structures and system boundaries, and judges the combat by watching it run. AI agents write the code. Two checks catch it when they break something:
+
+- 180 seeded battles whose results must match the recorded ones exactly
+- a pixel-by-pixel comparison of seven 3D scenes
+
+The rules the agents work under are in [`AGENTS.md`](AGENTS.md). The 67 design decisions so far are [written down](docs/adr/README.md), including the ones that were later reversed.
+
+## Under the hood
+
+<details>
+<summary><b>Classes</b></summary>
 
 | Class | Role | Signature mechanics |
 | :-- | :-- | :-- |
@@ -56,23 +74,36 @@ There are **170 skills**: two factions × five classes, each with basic, active,
 | MAGE | Burst magic | Area skills, chain bounce, swap, fear, polymorph |
 | SUPPORT | Healing | Heal, shield, invulnerability, dispel |
 
-A skill is a list of actions fired at four moments: cast, impact, each hit, and end. There are 9 elements and 17 kinds of status effect.
+Each class has basic, active, ultimate, and mobility skills in both armies. Every unit carries four. There are 9 elements and 17 kinds of status effect.
 
-## Tech
+</details>
+
+<details>
+<summary><b>Tech</b></summary>
 
 | Layer | What it uses |
 | :-- | :-- |
 | App | React 19, TypeScript, Vite |
-| Rendering | three.js: five terrains with their own light and weather, shadows, ambient occlusion, bloom, and color grading |
-| Units | 20 characters drawn as concept sheets, turned into meshes, painted from the drawings, and skinned in Blender |
+| Rendering | three.js on WebGL 2: five terrains with their own light and weather, shadows, ambient occlusion, bloom, and color grading |
 | Effects | Most ultimates and some of the other skills run live on the GPU; the rest is mostly procedural parts, baked the first time they are needed and cached |
+| Units | Meshes made from the character sheets, painted from the drawings, and skinned in Blender |
 | Simulation | Plain-data units and seeded randomness, so a replay gives the same fight every time |
-| Tests | Vitest, Playwright UI tests, a pixel comparison of the 3D scene, and a balance fingerprint over 180 simulated battles |
-| Deploy | GitHub Pages |
+| Tests | Vitest, Playwright UI tests, the 3D pixel comparison, and the 180-battle fingerprint |
 
-Everything borrowed is listed in [CREDITS.md](CREDITS.md).
+</details>
 
-## Run it locally
+<details>
+<summary><b>How the code is organized</b></summary>
+
+- **One source of truth.** Unit state lives in `Agent` as plain data. Rendering and UI read it; the UI writes only through `UICommandSystem`.
+- **One writer per field.** Each state field is owned by one system. To change another system's state, call its API.
+- **One coordinate protocol.** `engine/renderers/RenderSpec.ts` defines layer order, sort keys, and anchor points for everything drawn.
+- **Director and camera are separate.** One decides who to frame, the other moves smoothly.
+
+</details>
+
+<details>
+<summary><b>Run it locally</b></summary>
 
 ```bash
 npm install
@@ -86,22 +117,11 @@ Needs Node 22 (22.12 or later) or 24. The full `npm test` also needs Windows and
 
 URL flags: `?perf` shows the performance HUD, `?mute` turns audio off.
 
-## Architecture in brief
+</details>
 
-- **One source of truth.** Unit state lives in `Agent` as plain data. Rendering and UI read it; the UI writes only through `UICommandSystem`.
-- **One writer per field.** Each state field is owned by one system. To change another system's state, call its API.
-- **One coordinate protocol.** `engine/renderers/RenderSpec.ts` defines layer order, sort keys, and anchor points for everything drawn.
-- **Director and camera are separate.** One decides who to frame, the other moves smoothly.
+## Credits and license
 
-Decisions, including the ones that were later reversed, are recorded in [`docs/adr/`](docs/adr/README.md).
-
-## How it was built
-
-A game designer directs the project and AI agents write the code. The designer defines the data structures and system boundaries, agents implement them, and the simulator is the test of whether the combat feels right. The rules the agents work under are in [`AGENTS.md`](AGENTS.md).
-
-## License
-
-All rights reserved; see [LICENSE](LICENSE). Third-party assets and libraries keep their own licenses.
+Everything borrowed is listed in [CREDITS.md](CREDITS.md). The project itself is all rights reserved; see [LICENSE](LICENSE). Third-party assets and libraries keep their own licenses.
 
 <div align="center">
 <sub>Designed & Directed by Avalon-Ash</sub>
