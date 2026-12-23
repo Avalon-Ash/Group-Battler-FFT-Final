@@ -19,6 +19,14 @@ export const UI_WINDOW = {
     HANDLE_INNER_PX_COARSE: 12,
     TOUCH_TARGET_MIN_PX: 44,
     MAXIMIZE_MARGIN: 12,
+    /** 程式排視窗位置時（placeWindow），和其他視窗、操作列之間留多少（px） */
+    PLACE_GAP_PX: 8,
+    /** 程式排的位置不高過這條線：地圖工具列那一排（UI_PIN.TOOLBAR_MARGIN 40＋高 46＋間隔 8）留空。展示模式沒有工具列，但那時開的視窗會跟著進手動模式 */
+    PLACE_TOP_PX: 94,
+    /** 標題列高：ToolWindow 的 h-10 是 40，檢查器是 --ui-status-action 的 44，取大的 */
+    TITLE_BAR_PX: 44,
+    /** 操作列停在同一個位置這麼久才重排視窗（ms，windowStore.makeWay）：延遲載入、還沒定位的中間畫面不算。要短於介面的輪詢間隔 1000 / UI_SETTINGS.SNAPSHOT_HZ */
+    LAYOUT_SETTLE_MS: 80,
     MIN_WIDTH: 260,
     MIN_HEIGHT: 160,
     /** 手機版面（視窗變底部面板）：寬度不超過 SHEET_BREAKPOINT，或橫放而且高度不超過 SHEET_LANDSCAPE_MAX_HEIGHT（大手機橫放寬 932，也是手機）。
@@ -125,10 +133,6 @@ export const PLAY_PARAM = {
 export const GAME_APP_PARAM = {
     /** 編輯器預設生命（HP） */
     DEFAULT_HP: 600,
-    /** 編輯器預設地圖寬（格） */
-    DEFAULT_MAP_W: 12,
-    /** 編輯器預設地圖高（格） */
-    DEFAULT_MAP_H: 8,
     /** 展示地圖寬下限（格） */
     SHOWCASE_MIN_W: 10,
     /** 展示地圖高下限（格） */
@@ -194,12 +198,13 @@ export const GAME_CANVAS_PARAM = {
     DRAG_ALPHA: 0.9,
 } as const;
 
-/** 具名參數：保持原值與運算次序。 */
-export const INSPECTOR_PARAM = {
-    /** 滾動摩擦係數（比例） */
-    SCROLL_FRICTION: 0.95,
-    /** 日誌自動滾動距離門檻（px） */
-    LOG_AUTO_SCROLL_PX: 200,
+/** COMBAT LOGS 的清單（LogTab） */
+export const LOG_LIST_PARAM = {
+    /** 還沒量到之前先當一列這麼高（px） */
+    ROW_ESTIMATE_PX: 65,
+    ROW_GAP_PX: 8,
+    /** 畫面外多畫幾列：手指甩動時才不會先看到空白 */
+    OVERSCAN: 6,
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */

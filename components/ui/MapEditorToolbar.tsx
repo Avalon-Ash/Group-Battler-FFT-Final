@@ -6,8 +6,8 @@ import { Icons } from './icons';
 import { UI_Z, UI_PIN } from '../../constants';
 import { IconButton, NumberInput, Segmented, Select } from './primitives';
 import { cn } from './primitives/cn';
+import { ROLE_OPTIONS } from '../../data/ui/labels/l3';
 import {
-    ROLE_OPTIONS,
     SPAWN_MODE_OPTIONS,
     BODY_TYPE_OPTIONS,
     LAYOUT_OPTIONS,
@@ -19,11 +19,6 @@ interface MapEditorToolbarProps {
     tool: ToolType;
     setTool: (t: ToolType) => void;
 
-    // Configs
-    mapW: number;
-    setMapW: (v: number) => void;
-    mapH: number;
-    setMapH: (v: number) => void;
     currentSceneId: string;
     onSetScene: (id: string) => void;
 
@@ -45,7 +40,7 @@ interface MapEditorToolbarProps {
     hexLayout: HexLayout;
     onSetLayout: (l: HexLayout) => void;
 
-    /** 清空：拿掉全部單位，留一張空戰場 */
+    /** 清空：只拿掉單位，地形與障礙物留著 */
     onClear: () => void;
 }
 
@@ -85,6 +80,7 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
     return (
         <div
             ref={ref}
+            data-window-avoid
             className="flex flex-col items-center gap-2"
             style={{ ...style, zIndex: UI_Z.HUD }}
             {...dragHandlers}
@@ -101,7 +97,7 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
                     className={`w-5 ${isCompact ? 'hidden' : 'flex'} items-center justify-center opacity-40 hover:opacity-80 transition-opacity pr-1 text-fg-muted border-r border-line-subtle/20`}
                     onPointerDown={dragHandlers.onPointerDown}
                 >
-                    <Icons.Menu className="h-4 w-4" />
+                    <Icons.Grip className="h-4 w-4" />
                 </div>
 
                 {/* 1. SELECT */}
@@ -221,7 +217,7 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
                             onValueChange={(r) => setDraftRole(r as Role)}
                             options={ROLE_OPTIONS}
                             size="sm"
-                            className="w-36"
+                            className="w-28"
                         />
                     )}
 

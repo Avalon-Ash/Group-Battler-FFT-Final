@@ -27,6 +27,7 @@ export const INSPECTOR_STATUS_TAG: Readonly<Record<InspectorStatusKind, { label:
     SILENCE: { label: '沉默', tone: 'neutral' },
 };
 
+/** 職業名稱的唯一一張表：選單、檢查器、技能庫、選主角都讀它 */
 export const ROLE_LABEL: Readonly<Record<Role, string>> = {
     [Role.TANK]: '坦克',
     [Role.WARRIOR]: '戰士',
@@ -35,13 +36,10 @@ export const ROLE_LABEL: Readonly<Record<Role, string>> = {
     [Role.SUPPORT]: '輔助',
 };
 
-export const ROLE_OPTIONS: { value: Role; label: string }[] = [
-    { value: Role.TANK, label: '坦克 TANK' },
-    { value: Role.WARRIOR, label: '戰士 WARRIOR' },
-    { value: Role.RANGER, label: '遊俠 RANGER' },
-    { value: Role.MAGE, label: '法師 MAGE' },
-    { value: Role.SUPPORT, label: '輔助 SUPPORT' },
-];
+/** 職業在選單裡的順序 */
+export const SKILL_ROLE_ORDER: readonly Role[] = [Role.TANK, Role.WARRIOR, Role.RANGER, Role.MAGE, Role.SUPPORT];
+
+export const ROLE_OPTIONS: { value: Role; label: string }[] = SKILL_ROLE_ORDER.map((role) => ({ value: role, label: ROLE_LABEL[role] }));
 
 export const BODY_TYPE_OPTIONS: { value: BodyTypeId; label: string }[] = (Object.keys(BODY_TYPE_PROFILE) as BodyTypeId[])
     .filter((id) => BODY_TYPE_PROFILE[id].enabled)
@@ -85,9 +83,6 @@ export const SKILL_TAG_TONE: Readonly<Record<Skill['tag'], LabelTone>> = {
     BASIC: 'neutral',
     MOBILITY: 'neutral',
 };
-
-/** 技能選單的職業分組順序。 */
-export const SKILL_ROLE_ORDER: readonly Role[] = [Role.TANK, Role.WARRIOR, Role.RANGER, Role.MAGE, Role.SUPPORT];
 
 /** 隊伍專屬技能在選單中的後綴。 */
 export const SKILL_TEAM_SUFFIX: Readonly<Record<Team, string>> = {

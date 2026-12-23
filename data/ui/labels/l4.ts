@@ -1,39 +1,20 @@
 import type { SegmentedOption } from '../../../components/ui/primitives';
 import type { SelectOption } from '../../../components/ui/primitives';
-import { Role } from '../../../types';
+import { ROLE_OPTIONS, SKILL_TAG_LABEL } from './l3';
 import { VFX_REGISTRY } from '../../vfx/VFXRegistry';
 import { PROJECTILE_VISUALS } from '../../vfx/projectile_visuals';
 
-export const ROLE_LABELS: Record<Role, string> = {
-    [Role.TANK]: '坦克',
-    [Role.WARRIOR]: '戰士',
-    [Role.RANGER]: '遊俠',
-    [Role.MAGE]: '法師',
-    [Role.SUPPORT]: '輔助',
-};
-
-export const TAG_LABELS: Record<string, string> = {
-    ULT: '奧義',
-    ACTIVE: '戰術',
-    MOBILITY: '機動',
-    BASIC: '普攻',
-};
-
 export const SKILL_DB_TYPE_OPTIONS: SegmentedOption[] = [
     { value: 'ALL', label: '全部' },
-    { value: 'BASIC', label: '普攻' },
-    { value: 'ACTIVE', label: '戰術' },
-    { value: 'ULT', label: '奧義' },
-    { value: 'MOBILITY', label: '機動' },
+    { value: 'BASIC', label: SKILL_TAG_LABEL.BASIC },
+    { value: 'ACTIVE', label: SKILL_TAG_LABEL.ACTIVE },
+    { value: 'ULT', label: SKILL_TAG_LABEL.ULT },
+    { value: 'MOBILITY', label: SKILL_TAG_LABEL.MOBILITY },
 ];
 
 export const SKILL_DB_ROLE_OPTIONS: SelectOption[] = [
     { value: 'ALL', label: '全部職業' },
-    { value: Role.TANK, label: '坦克' },
-    { value: Role.WARRIOR, label: '戰士' },
-    { value: Role.RANGER, label: '遊俠' },
-    { value: Role.MAGE, label: '法師' },
-    { value: Role.SUPPORT, label: '輔助' },
+    ...ROLE_OPTIONS,
 ];
 
 export const LOG_CATEGORY_OPTIONS: SegmentedOption[] = [

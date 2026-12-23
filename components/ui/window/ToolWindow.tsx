@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useSyncExternalStore } from 'react';
 import { WindowId, WindowRect } from '../../../types';
 import { UI_WINDOW } from '../../../constants';
 import { WINDOW_DEF_MAP } from '../../../data/ui/windows';
-import { useWindowState, useWindowActions, useTopmostOpenWindowId } from '../../../hooks/useWindowStore';
+import { useWindowState, useWindowActions } from '../../../hooks/useWindowStore';
 import { useWindowInteraction, ResizeDirection } from '../../../hooks/useWindowInteraction';
 import { VIEW_INSET_KIND } from '../../../hooks/useViewInsets';
 import { useCompactViewport } from '../../../hooks/useCompactViewport';
@@ -12,11 +12,10 @@ import { IconButton } from '../primitives/IconButton';
 
 export interface ToolWindowProps {
     id: WindowId;
-    title?: string;
+    /** 看得到的視窗裡最上層的那一個（RegisteredWindows） */
+    topmostId: WindowId | null;
     icon?: React.ReactNode;
     children: React.ReactNode;
-    headerActions?: React.ReactNode;
-    className?: string;
     /** Classes for the scrollable content body (defaults to padded). Pass e.g. `p-0` for edge-to-edge content. */
     contentClassName?: string;
     /** 浮動視窗不進畫面最底下這一段（px）；手機底部面板另外讓開（useViewInsets 量的 --ui-bar-inset） */
@@ -63,11 +62,9 @@ function useViewportSize(active: boolean): { width: number; height: number } {
 
 export const ToolWindow: React.FC<ToolWindowProps> = ({
     id,
-    title,
+    topmostId,
     icon,
     children,
-    headerActions,
-    className = '',
     contentClassName = 'p-3',
     bottomClear = 0,
     onClose,
@@ -75,7 +72,6 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
     const windowRef = useRef<HTMLDivElement | null>(null);
     const state = useWindowState(id);
     const actions = useWindowActions();
-    const topmostOpenId = useTopmostOpenWindowId();
     const isOpen = state?.isOpen ?? false;
     const isCoarsePointer = useSyncExternalStore(
         isOpen ? subscribeCoarsePointer : subscribeNothing,
@@ -84,7 +80,6 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
     );
 
     const def = WINDOW_DEF_MAP[id];
-    const displayTitle = title ?? def?.title ?? id;
     const minSize = def?.minSize;
     const viewport = useViewportSize(isOpen);
     const isNarrow = useCompactViewport();
@@ -127,7 +122,7 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
     }
 
     // Compact screen (useCompactViewport): only render the topmost open window as a bottom sheet.
-    if (isNarrow && id !== topmostOpenId) {
+    if (isNarrow && id !== topmostId) {
         return null;
     }
 
@@ -165,13 +160,13 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
             maxWidth: 'none',
             height: isCollapsed ? 'auto' : `${displayRect.height}px`,
             maxHeight: 'none',
-            zIndex: getWindowLayerZ(state, topmostOpenId),
+            zIndex: getWindowLayerZ(state, topmostId),
             pointerEvents: 'auto',
             transition: 'none',
         };
 
     // 材質分級（docs/DECISIONS.md「UI」）：只有桌機聚焦中的視窗用真模糊
-    const material = isNarrow || id !== topmostOpenId
+    const material = isNarrow || id !== topmostId
         ? 'shell-inactive'
         : isMaximized
             ? 'shell-maximized'
@@ -180,7 +175,7 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
     const handleInset = !isMaximized && !isNarrow && !isCoarsePointer ? UI_WINDOW.HANDLE_PX : 0;
     // 觸控把手跨在邊框上、大半在視窗外側，所以視窗本身不能裁切；內容區自己圓角裁切
     const handlesOutside = isCoarsePointer && !isMaximized && !isCollapsed && !isNarrow;
-    const windowClasses = `shell ${material} rounded-ui-window flex flex-col ${handlesOutside ? '' : 'overflow-hidden'} select-none ${className}`;
+    const windowClasses = `shell ${material} rounded-ui-window flex flex-col ${handlesOutside ? '' : 'overflow-hidden'} select-none`;
 
     return (
         <div
@@ -208,14 +203,12 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
                 <div className="flex items-center gap-2 overflow-hidden pointer-events-none">
                     {icon && <span className="text-accent-hover shrink-0">{icon}</span>}
                     <span className="ui-heading text-fg-primary truncate">
-                        {displayTitle}
+                        {def?.title ?? id}
                     </span>
                 </div>
 
                 {/* 疊在縮放把手之上：觸控的右上角把手 44 px，視窗貼右緣時會整塊蓋住關閉鈕 */}
                 <div className="relative flex items-center gap-1 shrink-0" style={{ zIndex: UI_WINDOW.HANDLE_Z_INDEX + 1 }} data-no-drag="true">
-                    {headerActions}
-
                     <IconButton
                         size="sm"
                         variant="ghost"

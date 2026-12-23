@@ -67,7 +67,8 @@ export class EngineViewTicker {
     }
 }
 
-const engineViewTicker = new EngineViewTicker();
+/** 全介面共用這一支計時器；不讀引擎、只要定時看一次的（WindowLayer）也掛在這裡 */
+export const engineViewTicker = new EngineViewTicker();
 
 /**
  * 立刻刷新所有 useEngineView（不等下一次輪詢）：UI 自己送完指令、或對局流程的階段變了（MATCH_PHASE）時呼叫，

@@ -29,10 +29,6 @@ export function rgbChannelsToHex(channels: string): string {
     return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
-function formatRgba(red: number, green: number, blue: number, alpha: number): string {
-    return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
-}
-
 /**
  * 材質（完整 CSS 值，輸出成 --mat-*）。分級規則見 docs/DECISIONS.md「UI」：
  * 外殼才有真模糊，內部元件只用半透明底、細邊框、頂部高光。
@@ -135,21 +131,14 @@ export const UI_TOKENS = {
         slot: '30 41 59',      // slate-800 (inner slots, tabs, chips)
         subtle: '51 65 85',    // slate-700 (card hover, active pill)
         dark: '0 0 0',         // black (overlays, deep backdrops)
-        card: '15 23 42',      // slate-900 (liquid-card body)
     },
     line: {
         subtle: '255 255 255', // white (used with /10, /20 opacity in liquid borders)
-        muted: '51 65 85',     // slate-700
         default: '71 85 105',  // slate-600
         accent: '6 182 212',   // cyan-500
-        danger: '239 68 68',   // red-500
-        warn: '245 158 11',    // amber-500
     },
     text: {
-        primary: '241 245 249', // slate-100
         base: '226 232 240',    // slate-200
-        muted: '148 163 184',   // slate-400
-        faint: '100 116 139',   // slate-500
         accent: '34 211 238',   // cyan-400
         danger: '248 113 113',  // red-400
         warn: '251 191 36',     // amber-400
@@ -157,24 +146,13 @@ export const UI_TOKENS = {
     accent: {
         DEFAULT: '103 217 232',
         hover: '131 227 239',
-        active: '76 197 214',
-        subtle: '103 232 249',  // cyan-300
-        faint: '165 243 252',   // cyan-200
     },
     danger: {
         DEFAULT: '239 68 68',  // red-500
         hover: '248 113 113',   // red-400
-        active: '220 38 38',    // red-600
-        subtle: '252 165 165',  // red-300
-        faint: '254 202 202',   // red-200
-        deep: '127 29 29',      // red-900
-        dark: '69 10 10',       // red-950
     },
     warn: {
         DEFAULT: '245 158 11', // amber-500
-        hover: '251 191 36',    // amber-400
-        active: '217 119 6',    // amber-600
-        subtle: '252 211 77',   // amber-300
     },
     success: {
         DEFAULT: '16 185 129', // emerald-500

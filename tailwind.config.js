@@ -48,21 +48,14 @@ export default {
           slot: 'rgb(var(--token-surface-slot) / <alpha-value>)',
           subtle: 'rgb(var(--token-surface-subtle) / <alpha-value>)',
           dark: 'rgb(var(--token-surface-dark) / <alpha-value>)',
-          card: 'rgb(var(--token-surface-card) / <alpha-value>)',
         },
         line: {
           subtle: 'rgb(var(--token-line-subtle) / <alpha-value>)',
-          muted: 'rgb(var(--token-line-muted) / <alpha-value>)',
           default: 'rgb(var(--token-line-default) / <alpha-value>)',
           accent: 'rgb(var(--token-line-accent) / <alpha-value>)',
-          danger: 'rgb(var(--token-line-danger) / <alpha-value>)',
-          warn: 'rgb(var(--token-line-warn) / <alpha-value>)',
         },
         text: {
-          primary: 'rgb(var(--token-text-primary) / <alpha-value>)',
           base: 'rgb(var(--token-text-base) / <alpha-value>)',
-          muted: 'rgb(var(--token-text-muted) / <alpha-value>)',
-          faint: 'rgb(var(--token-text-faint) / <alpha-value>)',
           accent: 'rgb(var(--token-text-accent) / <alpha-value>)',
           danger: 'rgb(var(--token-text-danger) / <alpha-value>)',
           warn: 'rgb(var(--token-text-warn) / <alpha-value>)',
@@ -70,24 +63,13 @@ export default {
         accent: {
           DEFAULT: 'rgb(var(--token-accent) / <alpha-value>)',
           hover: 'rgb(var(--token-accent-hover) / <alpha-value>)',
-          active: 'rgb(var(--token-accent-active) / <alpha-value>)',
-          subtle: 'rgb(var(--token-accent-subtle) / <alpha-value>)',
-          faint: 'rgb(var(--token-accent-faint) / <alpha-value>)',
         },
         danger: {
           DEFAULT: 'rgb(var(--token-danger) / <alpha-value>)',
           hover: 'rgb(var(--token-danger-hover) / <alpha-value>)',
-          active: 'rgb(var(--token-danger-active) / <alpha-value>)',
-          subtle: 'rgb(var(--token-danger-subtle) / <alpha-value>)',
-          faint: 'rgb(var(--token-danger-faint) / <alpha-value>)',
-          deep: 'rgb(var(--token-danger-deep) / <alpha-value>)',
-          dark: 'rgb(var(--token-danger-dark) / <alpha-value>)',
         },
         warn: {
           DEFAULT: 'rgb(var(--token-warn) / <alpha-value>)',
-          hover: 'rgb(var(--token-warn-hover) / <alpha-value>)',
-          active: 'rgb(var(--token-warn-active) / <alpha-value>)',
-          subtle: 'rgb(var(--token-warn-subtle) / <alpha-value>)',
         },
         success: {
           DEFAULT: 'rgb(var(--token-success) / <alpha-value>)',
@@ -107,7 +89,6 @@ export default {
         },
       },
       animation: {
-        'spin-slow': 'spin 8s linear infinite',
         'slide-left': 'slideLeft 0.3s cubic-bezier(0.16, 1, 0.3, 1) backwards',
       },
       keyframes: {

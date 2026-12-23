@@ -13,6 +13,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 import { GAME_APP_PARAM, UI_SETTINGS } from '../constants';
 import { selectionStore, usePrimarySelectedId, useWatchSelectedId } from './useSelection';
+import { clearUnits } from './clearUnits';
 import { getShowcasePrefs } from '../components/ui/showcase/showcasePrefs';
 import { useEngineView, refreshEngineViews } from './useEngineView';
 import { useRef, useState, useCallback, useEffect } from 'react';
@@ -206,7 +207,7 @@ export const useGameApp = () => {
         engineRef,
         state: {
             appMode: appModeOf(session), isShowcaseMode: session.isShowcase, isPlayMode: session.isPlay, playOutcome: playOutcome(session), isPlaying: session.isPlaying, winner: session.winner, winnerId: session.winnerId, winnerSide: session.winnerSide, battleSetup: session.battleSetup,
-            tool: editor.tool, selectedObstacle: editor.selectedObstacle, hpInput: editor.hpInput, mapW: board.mapW, mapH: board.mapH, currentSceneId: board.sceneId, spawnMode: editor.spawnMode, draftRole: editor.draftRole, draftBodyType: editor.draftBodyType, hexLayout: board.hexLayout,
+            tool: editor.tool, selectedObstacle: editor.selectedObstacle, hpInput: editor.hpInput, currentSceneId: board.sceneId, spawnMode: editor.spawnMode, draftRole: editor.draftRole, draftBodyType: editor.draftBodyType, hexLayout: board.hexLayout,
             selectedAgent: selectedAgentId ? (engineRef.current.agents.find((a) => a.id === selectedAgentId) ?? null) : null, showFactionWarning: hud.showFactionWarning, replayNotice: hud.replayNotice
         },
         setters: {
@@ -242,23 +243,16 @@ export const useGameApp = () => {
                     engine.matchFlow?.newBattlefield();
                 });
             },
-            /** 清空：停下、拿掉單位，同一個場景重生一張空戰場，等玩家自己佈陣 */
+            /** 清空：停下、拿掉單位；其餘留著，等玩家自己佈陣 */
             clearBoard: () => {
                 leaveReplay();
-                act((engine) => {
-                    engine.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
-                    engine.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });
-                });
+                act(clearUnits);
             },
             /** 從手動切進展示：沿用玩家目前的陣營設定開第一局，之後每局隨機 */
             startShowcase: () => {
                 leaveReplay();
                 act((engine) => engine.matchFlow?.setShowcase(true, 'KEEP_SETUP'));
             },
-            handleUpdateMapSize: (w: number, h: number) => act((engine) => {
-                engine.bus.emit('UI_COMMAND', { type: 'RANDOMIZE_MAP', w, h, randomizeScene: false });
-                engine.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });
-            }),
             handleUpdateLayout: (l: HexLayout) => act((engine) => {
                 engine.bus.emit('UI_COMMAND', { type: 'RANDOMIZE_MAP', layout: l, randomizeScene: false });
                 engine.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });

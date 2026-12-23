@@ -46,6 +46,7 @@ export const PlaybackHUD: React.FC<PlaybackHUDProps> = ({
         <div
             ref={ref}
             data-view-inset={hidden ? undefined : VIEW_INSET_KIND.BOTTOM_BAR}
+            data-window-avoid={hidden ? undefined : true}
             className={`transition-opacity duration-500 ${hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
             style={{ ...style, zIndex: UI_Z.HUD }}
             {...dragHandlers}
@@ -137,7 +138,7 @@ export const PlaybackHUD: React.FC<PlaybackHUDProps> = ({
                     className={`w-4 h-6 shrink-0 ${isCompact ? 'hidden' : 'flex'} items-center justify-center opacity-40 hover:opacity-80 transition-opacity cursor-grab active:cursor-grabbing text-fg-muted`}
                     aria-hidden="true"
                 >
-                    <Icons.Menu className="h-4 w-4" />
+                    <Icons.Grip className="h-4 w-4" />
                 </div>
             </div>
         </div>

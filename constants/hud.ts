@@ -17,6 +17,13 @@ export const HUD_ANCHOR = {
     textGap: 30,
 } as const;
 
+/** 戰場畫面上的標籤（FPS、DIRECTOR_CAM_FEED、TRK_ID、SUDDEN DEATH）：和介面標題同一套字，index.tsx 載入 400 與 700 兩種粗細 */
+export const HUD_LABEL_FONT = {
+    SMALL: '10px "JetBrains Mono", Consolas, monospace',
+    SMALL_BOLD: 'bold 10px "JetBrains Mono", Consolas, monospace',
+    ALERT: 'bold 14px "JetBrains Mono", Consolas, monospace',
+} as const;
+
 /** 戰鬥浮字的字級與版面（EventHUDMapper）；顏色在 DAMAGE_TEXT_COLORS */
 export const FLOATING_TEXT = {
     DEFAULT_COLOR: '#ffffff',

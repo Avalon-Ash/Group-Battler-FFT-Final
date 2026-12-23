@@ -138,6 +138,8 @@ try {
     await measureScenario('manual_idle', async (page) => {
         await page.getByText(START_TEXT).click();
         await page.waitForTimeout(600);
+        // START SIMULATION deals a line-up: clear it so the numbers stay comparable with the older empty-board runs.
+        await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true }));
     });
 } finally {
     await browser.close();

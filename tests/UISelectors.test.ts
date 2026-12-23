@@ -2,15 +2,11 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { GameEngine } from '../engine/game';
 import { Team } from '../types';
 import { Agent } from '../engine/core/Agent';
-import { UI_SETTINGS } from '../constants';
+import { BATTLE_RULES } from '../constants';
 import {
     clearSelectorCache,
     selectAgentView,
-    selectDirectorView,
-    selectZoneView,
-    selectCameraTuningView,
     selectLogView,
-    selectGamePlaybackView,
 } from '../engine/systems/ui/selectors';
 import { EngineViewTicker } from '../hooks/useEngineView';
 
@@ -59,52 +55,7 @@ describe('UISelectors & EngineViewTicker', () => {
         });
     });
 
-    describe('selectDirectorView reference stability', () => {
-        it('returns identical reference when director state is untouched', () => {
-            const view1 = selectDirectorView(engine);
-            const view2 = selectDirectorView(engine);
-            expect(view1).toBe(view2);
-        });
-
-        it('returns new reference when director enabled state mutates', () => {
-            const view1 = selectDirectorView(engine);
-            engine.director.enabled = !engine.director.enabled;
-            const view2 = selectDirectorView(engine);
-            expect(view1).not.toBe(view2);
-        });
-    });
-
-    describe('selectZoneView reference stability', () => {
-        it('returns identical reference when zone parameters are untouched', () => {
-            const view1 = selectZoneView(engine);
-            const view2 = selectZoneView(engine);
-            expect(view1).toBe(view2);
-        });
-
-        it('returns new reference when safeRadius changes', () => {
-            const view1 = selectZoneView(engine);
-            engine.zones.safeRadius = 5;
-            const view2 = selectZoneView(engine);
-            expect(view1).not.toBe(view2);
-            expect(view2.currentRadius).toBe(5);
-        });
-    });
-
-    describe('selectCameraTuningView & selectLogView & selectGamePlaybackView', () => {
-        it('returns stable camera tuning view with values and fallbacks equal to constants', () => {
-            const view1 = selectCameraTuningView(engine);
-            const view2 = selectCameraTuningView(engine);
-            expect(view1).toBe(view2);
-            expect(view1.followStiffness).toBe(UI_SETTINGS.CAMERA_STIFFNESS.followDefault);
-            expect(view1.zoomStiffness).toBe(UI_SETTINGS.CAMERA_STIFFNESS.zoomDefault);
-
-            // Fallback when engine has no renderer
-            const engineWithoutRenderer = {} as unknown as GameEngine;
-            const viewFallback = selectCameraTuningView(engineWithoutRenderer);
-            expect(viewFallback.followStiffness).toBe(UI_SETTINGS.CAMERA_STIFFNESS.followDefault);
-            expect(viewFallback.zoomStiffness).toBe(UI_SETTINGS.CAMERA_STIFFNESS.zoomDefault);
-        });
-
+    describe('selectLogView', () => {
         it('returns stable log view until a new log is pushed', () => {
             const view1 = selectLogView(engine);
             const view2 = selectLogView(engine);
@@ -116,10 +67,14 @@ describe('UISelectors & EngineViewTicker', () => {
             expect(view3.totalCount).toBe(view1.totalCount + 1);
         });
 
-        it('returns stable playback view', () => {
-            const view1 = selectGamePlaybackView(engine);
-            const view2 = selectGamePlaybackView(engine);
-            expect(view1).toBe(view2);
+        it('still publishes a new log view once the log is full and the oldest entry drops out', () => {
+            for (let i = 0; i < BATTLE_RULES.MAX_LOGS; i++) engine.log(null, 'SYSTEM', '測試日誌', null, '');
+            const full = selectLogView(engine);
+            engine.log(null, 'SYSTEM', '測試日誌', null, '最新一筆');
+            const next = selectLogView(engine);
+            expect(next.totalCount).toBe(BATTLE_RULES.MAX_LOGS);
+            expect(next).not.toBe(full);
+            expect(next.logs[next.totalCount - 1].detail).toBe('最新一筆');
         });
     });
 

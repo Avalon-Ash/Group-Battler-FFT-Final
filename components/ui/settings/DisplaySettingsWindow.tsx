@@ -7,16 +7,12 @@ import { DISPLAY_RELOAD_LOCKED } from '../../../data/ui/labels/l2';
 import { Icons } from '../icons';
 import { Card, SettingRow, Switch, Tag } from '../primitives';
 
-export interface DisplaySettingsWindowProps {
-    engine?: unknown;
-}
-
 /**
  * 畫面選項（ADR 0049）：項目、圖示、短標、要不要重載都讀 constants/displayOptions.ts 的正本表。
  * 寫入只走 SET_DISPLAY_OPTION；要重載的項目送出後重新載入頁面，所以 PLAY 進行中鎖住（重載會丟掉這一場）。
  * 被另一項蓋過、切了沒有作用的不列（overridingOption）。
  */
-export const DisplaySettingsWindow: React.FC<DisplaySettingsWindowProps> = () => {
+export const DisplaySettingsWindow: React.FC = () => {
     const view = useView(selectDisplaySettingsView);
     const { send } = useCommands();
     if (!view) return null;

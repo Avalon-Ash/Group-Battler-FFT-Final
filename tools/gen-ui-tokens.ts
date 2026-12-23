@@ -2,8 +2,6 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UI_GLASS_BLUR, UI_MATERIAL_TOKENS, UI_SCALE_TOKENS, UI_TOKENS } from '../data/ui/tokens';
-import { TEAM_COLORS } from '../constants';
-import { Team } from '../types';
 
 export function generateTokensCss(): string {
     const lines: string[] = [
@@ -31,14 +29,6 @@ export function generateTokensCss(): string {
     flatten(UI_TOKENS);
     flatten(UI_MATERIAL_TOKENS, '--mat');
     flatten(UI_SCALE_TOKENS, '--ui');
-
-    // Team metadata tokens (glow, border-radius) from TEAM_COLORS SSOT
-    lines.push('');
-    lines.push('  /* Team metadata from constants.ts TEAM_COLORS SSOT */');
-    lines.push(`  --token-team-blue-glow: ${TEAM_COLORS[Team.BLUE].glow};`);
-    lines.push(`  --token-team-blue-radius: ${TEAM_COLORS[Team.BLUE].borderRadius};`);
-    lines.push(`  --token-team-red-glow: ${TEAM_COLORS[Team.RED].glow};`);
-    lines.push(`  --token-team-red-radius: ${TEAM_COLORS[Team.RED].borderRadius};`);
 
     lines.push('}');
     lines.push('');

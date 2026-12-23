@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Role } from '../../../types';
 import { OBSTACLE_DB } from '../../obstacles';
 import { SCENE_DB } from '../../scenes';
 import { BODY_TYPE_PROFILE } from '../../units/appearance/bodyTypes';
@@ -18,14 +17,6 @@ export interface L1SelectOption {
     icon?: ReactNode;
     disabled?: boolean;
 }
-
-export const ROLE_OPTIONS: L1SelectOption[] = [
-    { value: Role.TANK, label: '坦克 (TANK)' },
-    { value: Role.WARRIOR, label: '戰士 (WARRIOR)' },
-    { value: Role.RANGER, label: '遊俠 (RANGER)' },
-    { value: Role.MAGE, label: '法師 (MAGE)' },
-    { value: Role.SUPPORT, label: '輔助 (SUPPORT)' },
-];
 
 export const SPAWN_MODE_OPTIONS: L1SegmentedOption[] = [
     { value: 'RANDOM', label: '隨機', title: '隨機職業配置' },
@@ -63,7 +54,9 @@ export const MENU_DOT_CLASSES = {
     inactive: 'rounded-ui-pill bg-line-default',
 } as const;
 
-export const MENU_SECTIONS = {
+export const MENU_TEXT = {
     windows: 'WINDOWS',
     actions: 'ACTIONS',
+    resetLayout: 'RESET LAYOUT',
+    loadReplay: 'LOAD REPLAY',
 } as const;

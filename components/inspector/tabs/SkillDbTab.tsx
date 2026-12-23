@@ -19,9 +19,8 @@ import {
 } from '../../ui/primitives';
 import { cn } from '../../ui/primitives/cn';
 import { Icons } from '../../ui/icons';
+import { ROLE_LABEL, SKILL_TAG_LABEL } from '../../../data/ui/labels/l3';
 import {
-    ROLE_LABELS,
-    TAG_LABELS,
     SKILL_DB_TYPE_OPTIONS,
     SKILL_DB_ROLE_OPTIONS,
     SKILL_EDIT_TAG_OPTIONS,
@@ -146,30 +145,24 @@ export const SkillDbTab: React.FC = () => {
     return (
         <div className="flex flex-col h-full bg-transparent overflow-hidden">
             {/* Header / Controls */}
-            <div className="p-4 border-b border-line-subtle/10 shrink-0 flex flex-wrap items-center gap-3">
-                <div className="flex grow justify-between items-center gap-3">
-                    <h2 className="ui-heading text-ui-title text-fg-primary">SKILL DATABASE</h2>
-                    <span className="font-mono text-ui-num text-fg-muted bg-surface-slot px-2 py-0.5 rounded-ui-tag border border-line-subtle/10">
-                        {filteredSkills.length} SKILLS
-                    </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    <Segmented
-                        ariaLabel="技能類型分類"
-                        value={dbTypeTab}
-                        onValueChange={(v) => setDbTypeTab(v as DbTypeTab)}
-                        options={SKILL_DB_TYPE_OPTIONS}
-                    />
-                    <Select
-                        ariaLabel="職業篩選"
-                        value={dbRoleFilter}
-                        onValueChange={(v) => setDbRoleFilter(v as Role | 'ALL')}
-                        options={SKILL_DB_ROLE_OPTIONS}
-                        size="sm"
-                        className="w-40"
-                    />
-                </div>
+            <div className="p-4 border-b border-line-subtle/10 shrink-0 flex flex-wrap items-center gap-2">
+                <Segmented
+                    ariaLabel="技能類型分類"
+                    value={dbTypeTab}
+                    onValueChange={(v) => setDbTypeTab(v as DbTypeTab)}
+                    options={SKILL_DB_TYPE_OPTIONS}
+                />
+                <Select
+                    ariaLabel="職業篩選"
+                    value={dbRoleFilter}
+                    onValueChange={(v) => setDbRoleFilter(v as Role | 'ALL')}
+                    options={SKILL_DB_ROLE_OPTIONS}
+                    size="sm"
+                    className="w-40"
+                />
+                <span className="ml-auto font-mono text-ui-num text-fg-muted bg-surface-slot px-2 py-0.5 rounded-ui-tag border border-line-subtle/10">
+                    {filteredSkills.length} SKILLS
+                </span>
             </div>
 
             {/* List Area with tanstack virtual */}
@@ -221,10 +214,10 @@ export const SkillDbTab: React.FC = () => {
                                             </div>
                                             <div className="flex items-center gap-2 mt-1">
                                                 <Tag tone="neutral">
-                                                    {ROLE_LABELS[skill.role] ?? skill.role}
+                                                    {ROLE_LABEL[skill.role]}
                                                 </Tag>
                                                 <Tag tone={skill.tag === 'ULT' ? 'accent' : 'neutral'}>
-                                                    {TAG_LABELS[skill.tag] ?? skill.tag}
+                                                    {SKILL_TAG_LABEL[skill.tag]}
                                                 </Tag>
                                             </div>
                                         </div>

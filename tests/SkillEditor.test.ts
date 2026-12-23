@@ -11,7 +11,6 @@ import {
     SkillEditableField,
     isSkillEditableField,
     validateSkillFieldValue,
-    isSkillFieldOptional,
     SKILL_TAG_OPTIONS,
     SKILL_TYPE_OPTIONS,
     SKILL_VISUAL_OPTIONS,

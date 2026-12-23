@@ -11,13 +11,11 @@ export interface NumberInputProps extends Omit<ComponentPropsWithoutRef<'span'>,
     step?: number;
     ariaLabel: string;
     disabled?: boolean;
-    /** data-testid 放在 input 上（外層 wrapper 的 data-testid 走一般屬性）。 */
-    inputTestId?: string;
 }
 
 /** 草稿與提交分離：輸入中只改草稿，Enter 或 blur 提交，Escape 還原。 */
 export const NumberInput = forwardRef<HTMLSpanElement, NumberInputProps>(function NumberInput(
-    { value, onCommit, min, max, step, ariaLabel, disabled, inputTestId, className, ...rest },
+    { value, onCommit, min, max, step, ariaLabel, disabled, className, ...rest },
     ref,
 ) {
     const [draft, setDraft] = useState<string | null>(null);
@@ -55,7 +53,6 @@ export const NumberInput = forwardRef<HTMLSpanElement, NumberInputProps>(functio
             <Input
                 type="text"
                 inputMode="decimal"
-                data-testid={inputTestId}
                 aria-label={ariaLabel}
                 disabled={disabled}
                 value={draft ?? String(value)}

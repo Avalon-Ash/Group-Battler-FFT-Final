@@ -5,7 +5,7 @@ import { UI_WINDOW } from '../../../constants';
 import { Icons } from '../icons';
 import { EmptyState } from '../primitives/EmptyState';
 import { useWindowStore } from '../../../hooks/useWindowStore';
-import { windowStore } from './windowStore';
+import { getTopmostWindow, windowStore } from './windowStore';
 
 /**
  * Window frame and bodies load on first open (U2): Showcase starts with all windows closed, so
@@ -100,6 +100,7 @@ export const RegisteredWindows: React.FC<{ onCloseInspector?: () => void; mode: 
     const activeDefs = filterWindowDefsByMode(WINDOW_DEFINITIONS, mode);
     const openDefs = activeDefs.filter((def) => windows[def.id]?.isOpen && Boolean(WINDOW_REGISTRY[def.id]));
     if (openDefs.length === 0) return null;
+    const topmostId = getTopmostWindow(windows, openDefs)?.id ?? null;
 
     return (
         <Suspense fallback={null}>
@@ -111,6 +112,7 @@ export const RegisteredWindows: React.FC<{ onCloseInspector?: () => void; mode: 
                         id={def.id}
                         icon={reg.icon}
                         contentClassName={reg.flush ? 'p-0' : 'p-3'}
+                        topmostId={topmostId}
                         bottomClear={mode === 'PLAY' ? UI_WINDOW.PLAY_BAR_CLEAR_PX : 0}
                         onClose={def.id === 'inspector' ? onCloseInspector : undefined}
                     >

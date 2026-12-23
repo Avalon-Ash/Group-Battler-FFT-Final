@@ -8,7 +8,7 @@ import { useCompactViewport } from '../../hooks/useCompactViewport';
 import { Button } from './primitives/Button';
 import { IconButton } from './primitives/IconButton';
 import { cn } from './primitives/cn';
-import { MENU_DOT_CLASSES, MENU_SECTIONS } from '../../data/ui/labels/l1';
+import { MENU_DOT_CLASSES, MENU_TEXT } from '../../data/ui/labels/l1';
 
 interface SystemMenuProps {
     /** 選一份回放檔來播（useGameApp） */
@@ -55,6 +55,7 @@ export const SystemMenu: React.FC<SystemMenuProps> = ({
             >
                 <IconButton
                     data-testid="system-menu-button"
+                    data-window-avoid
                     label={isOpen ? '關閉選單' : '開啟系統選單'}
                     variant={isOpen ? 'primary' : 'secondary'}
                     size="md"
@@ -76,7 +77,7 @@ export const SystemMenu: React.FC<SystemMenuProps> = ({
                         {registeredWindows.length > 0 && (
                             <>
                                 <div className="flex flex-col gap-0.5">
-                                    <span className="ui-heading px-3 py-1 text-fg-muted">{MENU_SECTIONS.windows}</span>
+                                    <span className="ui-heading px-3 py-1 text-fg-muted">{MENU_TEXT.windows}</span>
                                     {registeredWindows.map((win) => {
                                         const isWinOpen = windowStates[win.id]?.isOpen ?? false;
                                         return (
@@ -111,46 +112,27 @@ export const SystemMenu: React.FC<SystemMenuProps> = ({
 
                         {/* ACTIONS */}
                         <div className="flex flex-col gap-0.5">
-                            <span className="ui-heading px-3 py-1 text-fg-muted">{MENU_SECTIONS.actions}</span>
-                            <Button
-                                data-testid="menu-item-reset-layout"
-                                variant="ghost"
-                                size="auto"
-                                align="start"
-                                className="w-full gap-2.5 px-3 py-1.5 text-fg-secondary hover:text-fg-primary rounded-ui-control"
-                                onClick={() => {
-                                    windowActions.resetLayout();
-                                    setIsOpen(false);
-                                }}
-                            >
-                                <span className="w-4 h-4 flex items-center justify-center text-fg-muted shrink-0">
-                                    <Icons.Restart className="w-4 h-4" />
-                                </span>
-                                <div className="flex flex-col items-start text-left min-w-0">
-                                    <span className="font-bold truncate">重設版面</span>
-                                    <span className="font-mono text-ui-num text-fg-muted truncate">清除視窗位置記憶</span>
-                                </div>
-                            </Button>
-
-                            <Button
-                                data-testid="menu-item-load-replay"
-                                variant="ghost"
-                                size="auto"
-                                align="start"
-                                className="w-full gap-2.5 px-3 py-1.5 text-fg-secondary hover:text-fg-primary rounded-ui-control"
-                                onClick={() => {
-                                    onLoadReplay();
-                                    setIsOpen(false);
-                                }}
-                            >
-                                <span className="w-4 h-4 flex items-center justify-center text-fg-muted shrink-0">
-                                    <Icons.Open className="w-4 h-4" />
-                                </span>
-                                <div className="flex flex-col items-start text-left min-w-0">
-                                    <span className="font-bold truncate">載入回放</span>
-                                    <span className="font-mono text-ui-num text-fg-muted truncate">從頭播一份回放檔</span>
-                                </div>
-                            </Button>
+                            <span className="ui-heading px-3 py-1 text-fg-muted">{MENU_TEXT.actions}</span>
+                            {[
+                                { id: 'reset-layout', label: MENU_TEXT.resetLayout, Icon: Icons.Restart, run: windowActions.resetLayout },
+                                { id: 'load-replay', label: MENU_TEXT.loadReplay, Icon: Icons.Open, run: onLoadReplay },
+                            ].map(({ id, label, Icon, run }) => (
+                                <Button
+                                    key={id}
+                                    data-testid={`menu-item-${id}`}
+                                    variant="ghost"
+                                    size="sm"
+                                    align="start"
+                                    className="w-full gap-2.5 px-3 text-fg-secondary hover:text-fg-primary rounded-ui-control"
+                                    onClick={() => {
+                                        run();
+                                        setIsOpen(false);
+                                    }}
+                                >
+                                    <Icon className="h-4 w-4 shrink-0 text-fg-muted" />
+                                    <span className="ui-heading truncate">{label}</span>
+                                </Button>
+                            ))}
                         </div>
                     </div>
                 )}

@@ -45,6 +45,63 @@ export function clampRect(
 }
 
 /**
+ * 玩家還沒擺過的視窗打開時放哪：不壓到 blocked（別的視窗、操作列、入口鈕），先保住大小，再離預設位置最近。
+ * 擠到最小尺寸也放不下回傳 null。做法：障礙的邊兩兩相配列出所有空的矩形，逐個比。
+ */
+export function placeWindow(
+    def: Pick<WindowDef, 'defaultRect' | 'minSize'>,
+    viewport: { width: number; height: number },
+    blocked: readonly WindowRect[],
+    gap: number = UI_WINDOW.PLACE_GAP_PX,
+): WindowRect | null {
+    const { MAXIMIZE_MARGIN: margin, PLACE_TOP_PX: ceiling } = UI_WINDOW;
+    const want = def.defaultRect;
+    const walls = blocked.map((b) => ({ left: b.x - gap, top: b.y - gap, right: b.x + b.width + gap, bottom: b.y + b.height + gap }));
+    const edges = (min: number, max: number, wallEdges: number[]) => [min, max, ...wallEdges.filter((edge) => edge > min && edge < max)];
+    const xs = edges(margin, viewport.width - margin, walls.flatMap((w) => [w.left, w.right]));
+    const ys = edges(ceiling, viewport.height - margin, walls.flatMap((w) => [w.top, w.bottom]));
+
+    let best: WindowRect | null = null;
+    let bestSize = 0;
+    let bestDistance = Infinity;
+    for (const left of xs) for (const right of xs) {
+        if (right - left < def.minSize.width) continue;
+        for (const top of ys) for (const bottom of ys) {
+            if (bottom - top < def.minSize.height) continue;
+            if (walls.some((w) => w.left < right && w.right > left && w.top < bottom && w.bottom > top)) continue;
+            const width = Math.min(want.width, right - left);
+            const height = Math.min(want.height, bottom - top);
+            const x = Math.max(left, Math.min(want.x, right - width));
+            const y = Math.max(top, Math.min(want.y, bottom - height));
+            const distance = Math.hypot(x - want.x, y - want.y);
+            if (width * height < bestSize || (width * height === bestSize && distance >= bestDistance)) continue;
+            best = { x, y, width, height };
+            bestSize = width * height;
+            bestDistance = distance;
+        }
+    }
+    return best;
+}
+
+/** 視窗要讓開的東西：操作列、選單鈕、入口鈕、結算卡 */
+const controlRects = (): WindowRect[] => Array.from(document.querySelectorAll('[data-window-avoid]'), (el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { x, y, width, height };
+}).filter((r) => r.width > 0);
+
+const viewportSize = () => ({ width: window.innerWidth, height: window.innerHeight });
+
+/** 觸控的縮放把手伸到視窗外面，看不見但會吃掉點擊：間隔要放得下它 */
+const placeGap = (): number => window.matchMedia('(pointer: coarse)').matches
+    ? UI_WINDOW.HANDLE_PX_COARSE - UI_WINDOW.HANDLE_INNER_PX_COARSE
+    : UI_WINDOW.PLACE_GAP_PX;
+
+const titleBarOf = (rect: WindowRect): WindowRect => ({ ...rect, height: UI_WINDOW.TITLE_BAR_PX });
+
+const touches = (rect: WindowRect, others: readonly WindowRect[], gap: number): boolean => others.some((o) =>
+    rect.x < o.x + o.width + gap && o.x < rect.x + rect.width + gap && rect.y < o.y + o.height + gap && o.y < rect.y + rect.height + gap);
+
+/**
  * Rect a maximized window occupies for the given viewport (single source for the store and ToolWindow).
  */
 export function getMaximizedRect(viewport: { width: number; height: number }): WindowRect {
@@ -69,14 +126,16 @@ export function getWindowLayerZ(win: Pick<WindowState, 'id' | 'zIndex' | 'isMaxi
 }
 
 /**
- * The window Esc should restore: the topmost open window, when it is maximized.
+ * 最上層的視窗，只從 defs（這個模式看得到的）裡挑。別的模式開著沒關的不算：它看不見卻佔著最上層的話，
+ * 看得到的視窗會是沒聚焦的樣子，手機上整個不顯示，Esc 也還原不了最大化。
  */
-export function getTopmostMaximizedWindowId(windows: Partial<Record<string, WindowState>>): WindowId | null {
+export function getTopmostWindow(windows: Partial<Record<string, WindowState>>, defs: readonly Pick<WindowDef, 'id'>[]): WindowState | null {
     let top: WindowState | null = null;
-    for (const win of Object.values(windows)) {
+    for (const { id } of defs) {
+        const win = windows[id];
         if (win?.isOpen && (!top || win.zIndex > top.zIndex)) top = win;
     }
-    return top?.isMaximized ? top.id : null;
+    return top;
 }
 
 /**
@@ -96,6 +155,7 @@ export function serialize(windows: Record<string, WindowState>): string {
             max: false,
             open: win.isOpen,
             collapsed: win.isCollapsed,
+            auto: win.auto,
         };
     }
     return JSON.stringify(map);
@@ -138,18 +198,21 @@ export function restoreState(
             Number.isFinite(saved.h);
 
         if (isValid && saved) {
+            const rect = {
+                x: saved.x,
+                y: saved.y,
+                width: Math.max(def.minSize.width, saved.w),
+                height: Math.max(def.minSize.height, saved.h),
+            };
             result[def.id] = {
                 id: def.id,
                 isOpen: typeof saved.open === 'boolean' ? saved.open : false,
                 isCollapsed: typeof saved.collapsed === 'boolean' ? saved.collapsed : false,
                 isMaximized: typeof saved.max === 'boolean' ? saved.max : false,
-                rect: {
-                    x: saved.x,
-                    y: saved.y,
-                    width: Math.max(def.minSize.width, saved.w),
-                    height: Math.max(def.minSize.height, saved.h),
-                },
+                rect,
                 zIndex: initialZ++,
+                // 舊的存檔沒有 auto：位置還等於預設值就是沒動過
+                auto: typeof saved.auto === 'boolean' ? saved.auto : isSameRect(rect, def.defaultRect),
             };
         } else {
             result[def.id] = {
@@ -159,6 +222,7 @@ export function restoreState(
                 isMaximized: false,
                 rect: { ...def.defaultRect },
                 zIndex: initialZ++,
+                auto: true,
             };
         }
     }
@@ -197,6 +261,10 @@ export class WindowStore {
     private _zCounter: number = UI_Z.WINDOW_BASE;
     private _storage: StorageLike | null = null;
     private _saveTimer: ReturnType<typeof setTimeout> | null = null;
+    /** 現在的版面（操作列的位置＋看得到的視窗）、從什麼時候開始是這樣、有沒有排過（makeWay） */
+    private _layout = { key: '', since: 0, arranged: false };
+    /** 為了讓開操作列而挪走的視窗原本在哪：擋路的東西走了就搬回去 */
+    private _home: Map<string, WindowRect> = new Map();
 
     constructor(defs: WindowDef[] = [], storage?: StorageLike | null) {
         if (storage !== undefined) {
@@ -253,6 +321,9 @@ export class WindowStore {
     public open(id: WindowId): void {
         const win = this._windows[id];
         if (!win) return;
+        const def = this._defs.get(id);
+        if (!win.isOpen) this._home.delete(id);
+        if (!win.isOpen && win.auto && def) win.rect = this._place(win, def) ?? { ...def.defaultRect };
         win.isOpen = true;
         this._raise(win);
         this._notify();
@@ -292,10 +363,10 @@ export class WindowStore {
     public setRect(id: WindowId, partialRect: Partial<WindowRect>): void {
         const win = this._windows[id];
         if (!win) return;
-        win.rect = {
-            ...win.rect,
-            ...partialRect,
-        };
+        const next = { ...win.rect, ...partialRect };
+        // 只按一下標題列也會送一次同樣的位置，不算擺過
+        if (!isSameRect(next, win.rect)) win.auto = false;
+        win.rect = next;
         this._notify();
         this._scheduleSave();
     }
@@ -342,6 +413,64 @@ export class WindowStore {
         this._scheduleSave();
     }
 
+    /**
+     * 操作列換了位置（換模式、載入、工具列多一排、結算卡出來）：壓到它們的視窗重排，不擋了再搬回原位；玩家擺過的不動。
+     * WindowLayer 定時呼叫。沒有單一事件可聽：操作列延遲載入、先畫在角落下一幀才定位，所以等它們停住才排。
+     */
+    public makeWay(): void {
+        const shown = this._shown();
+        if (shown.length === 0) return;
+        const controls = controlRects();
+        const key = JSON.stringify([controls, shown.map((w) => w.id)]);
+        if (key !== this._layout.key) this._layout = { key, since: performance.now(), arranged: false };
+        if (this._layout.arranged || performance.now() - this._layout.since < UI_WINDOW.LAYOUT_SETTLE_MS) return;
+        this._layout.arranged = true;
+
+        const gap = placeGap();
+        for (const win of shown) {
+            const def = this._defs.get(win.id);
+            if (!def || !win.auto) continue;
+            const others = shown.filter((w) => w !== win).map((w) => this._displayed(w));
+            const home = this._home.get(win.id);
+            const at = win.prevRect ? 'prevRect' : 'rect';
+            if (home && !touches(home, [...controls, ...others], gap)) {
+                win[at] = home;
+                this._home.delete(win.id);
+            } else if (touches(this._displayed(win), controls, gap)) {
+                const rect = this._place(win, def);
+                if (!rect) continue;
+                this._home.set(win.id, home ?? win[at]!);
+                win[at] = rect;
+            }
+        }
+        this._notify();
+        this._scheduleSave();
+    }
+
+    /**
+     * 沒擺過的視窗放哪：讓開操作列和別的視窗；窗太多放不下就只讓開別的視窗的標題列（關閉鈕要按得到），再不行只讓開操作列。
+     * 手機一次只有一個底部面板，不排。
+     */
+    private _place(win: WindowState, def: WindowDef): WindowRect | null {
+        if (typeof document === 'undefined' || isCompactViewport()) return null;
+        const [viewport, controls, gap] = [viewportSize(), controlRects(), placeGap()];
+        const windows = this._shown().filter((w) => w !== win).map((w) => this._displayed(w));
+        return placeWindow(def, viewport, [...controls, ...windows], gap)
+            ?? placeWindow(def, viewport, [...controls, ...windows.map(titleBarOf)], gap)
+            ?? placeWindow(def, viewport, controls, gap);
+    }
+
+    /** 這個模式看得到的視窗（開著、畫在畫面上） */
+    private _shown(): WindowState[] {
+        return Array.from(document.querySelectorAll<HTMLElement>('[data-window-id]'), (el) => this._windows[el.dataset.windowId!]).filter((w) => w?.isOpen);
+    }
+
+    /** 視窗佔的位置：夾進畫面（同 ToolWindow），收合的只算標題列，最大化的算還原後的位置 */
+    private _displayed(win: WindowState): WindowRect {
+        const rect = clampRect(win.prevRect ?? win.rect, viewportSize(), this._defs.get(win.id)?.minSize);
+        return win.isCollapsed ? titleBarOf(rect) : rect;
+    }
+
     public resetLayout(): void {
         if (this._storage) {
             try {
@@ -360,6 +489,7 @@ export class WindowStore {
                 isMaximized: false,
                 rect: { ...def.defaultRect },
                 zIndex: z++,
+                auto: true,
             };
         }
         this._zCounter = z;

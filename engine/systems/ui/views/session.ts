@@ -54,10 +54,8 @@ export function appModeOf(view: SessionView): AppMode {
     return view.winner !== null ? 'GAME_OVER' : 'MANUAL';
 }
 
-/** 戰場的大小、佈局與場景（編輯面板顯示用）。 */
+/** 戰場的佈局與場景（編輯面板顯示用）。 */
 export interface BoardView {
-    readonly mapW: number;
-    readonly mapH: number;
     readonly hexLayout: HexLayout;
     readonly sceneId: string;
 }
@@ -65,15 +63,15 @@ export interface BoardView {
 const boardCache = new WeakMap<GameEngine, BoardView>();
 
 /**
- * 戰場設定給 UI 的投影：取代 useGameApp 裡跟著引擎同步的鏡像欄位（地圖寬高、佈局、場景）。
+ * 戰場設定給 UI 的投影：取代 useGameApp 裡跟著引擎同步的鏡像欄位（佈局、場景）。
  * 內容沒變時回傳同一個物件。
  */
 export function selectBoardView(engine: GameEngine): BoardView {
-    const { w, h, layout } = engine.mapConfig;
+    const { layout } = engine.mapConfig;
     const sceneId = engine.currentScene.id;
     const prev = boardCache.get(engine);
-    if (prev && prev.mapW === w && prev.mapH === h && prev.hexLayout === layout && prev.sceneId === sceneId) return prev;
-    const next: BoardView = { mapW: w, mapH: h, hexLayout: layout, sceneId };
+    if (prev && prev.hexLayout === layout && prev.sceneId === sceneId) return prev;
+    const next: BoardView = { hexLayout: layout, sceneId };
     boardCache.set(engine, next);
     return next;
 }

@@ -73,7 +73,7 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
     });
     
     const { pressedAgent, draggedObstacle, hoveredHexRef, refreshHover } = useGameInput({
-        canvasRef, engine, rendererRef: rendererRef as React.MutableRefObject<GameRenderer>, cameraRef: camera,
+        canvasRef, engine, rendererRef: rendererRef as React.MutableRefObject<GameRenderer>,
         tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent,
         onSelect, playPointerRef
     });
@@ -180,17 +180,25 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
     // 轉場階段由對局流程持有（契約 R2），這裡聽它公布的階段，不經 props。
     useEffect(() => {
         let cancel: (() => void) | null = null;
-        const onPhase = (data: { phase: MatchPhase }) => {
-            if (data.phase !== 'TRANSITION_IN') return;
+        const recenter = () => {
             cancel?.();
             cancel = recenterSoon();
         };
+        const onPhase = (data: { phase: MatchPhase }) => {
+            if (data.phase === 'TRANSITION_IN') recenter();
+        };
+        // 清盤會重設鏡頭；「清空戰場」不換地圖，靠這裡回到全圖。展示模式清盤那時正在退場，不動
+        const onClear = () => {
+            if (!isShowcaseMode) recenter();
+        };
         engine.bus.on('MATCH_PHASE', onPhase);
+        engine.bus.on('GAME_CLEAR', onClear);
         return () => {
             engine.bus.off('MATCH_PHASE', onPhase);
+            engine.bus.off('GAME_CLEAR', onClear);
             cancel?.();
         };
-    }, [engine, recenterSoon]);
+    }, [engine, isShowcaseMode, recenterSoon]);
 
     return (
         <div ref={wrapperRef} className="w-full h-full overflow-hidden relative grid bg-surface-base">

@@ -627,10 +627,8 @@ export type AppMode = 'SHOWCASE' | 'MANUAL' | 'GAME_OVER' | 'PLAY' | 'REPLAY' | 
 export interface WindowDef {
     id: WindowId;
     title: string;
-    icon?: string;
     defaultRect: WindowRect;
     minSize: { width: number; height: number };
-    kind?: 'window' | 'toolbar';
     /** 契約 U1：這個視窗在哪些模式可以開（例：結算畫面 GAME_OVER 只留戰鬥記錄）。目前模式由 appModeOf 給 */
     modes: readonly AppMode[];
 }
@@ -643,6 +641,8 @@ export interface WindowState {
     rect: WindowRect;
     prevRect?: WindowRect;
     zIndex: number;
+    /** 玩家沒拖過也沒縮放過：每次打開由程式排一個不壓到別人的位置（windowStore 的 placeWindow） */
+    auto?: boolean;
 }
 
 interface SerializedWindowState {
@@ -653,6 +653,7 @@ interface SerializedWindowState {
     max?: boolean;
     open?: boolean;
     collapsed?: boolean;
+    auto?: boolean;
 }
 
 export type SerializedWindowMap = Record<string, SerializedWindowState>;

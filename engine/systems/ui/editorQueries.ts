@@ -65,19 +65,6 @@ export function queryObstacleTypeAt(
 }
 
 /**
- * Checks whether hex (q, r) is blocked (out of bounds, obstacle, or occupied by another agent).
- */
-export function queryIsBlocked(
-    engine: GameEngine | null | undefined,
-    q: number,
-    r: number,
-    ignoreAgentId?: string | null
-): boolean {
-    if (!engine) return true;
-    return engine.isBlocked(q, r, ignoreAgentId ?? undefined);
-}
-
-/**
  * Returns the terrain height at hex (q, r).
  */
 export function queryTerrainHeight(
