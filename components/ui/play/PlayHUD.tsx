@@ -68,6 +68,8 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
         active: boolean;
     } | null>(null);
     const suppressClickRef = useRef(false);
+    /** 現在的焦點是滑鼠或手指點過去的（不是用 Tab 走過去的） */
+    const focusByPointerRef = useRef(false);
 
     const clearCastBlock = useCallback(() => {
         if (blockTimerRef.current !== null) {
@@ -189,11 +191,15 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
     };
 
     useEffect(() => {
+        const onPointerDown = () => { focusByPointerRef.current = true; };
         const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Tab') focusByPointerRef.current = false;
             const b = barRef.current;
             if (!b || e.repeat) return;
             const target = e.target as HTMLElement | null;
-            if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+            // 滑桿與開關（SETTINGS）：滑鼠點過、焦點還留在上面時快捷鍵照樣有效；用 Tab 走過去的才把按鍵留給它
+            const isControl = target instanceof HTMLInputElement && (target.type === 'range' || target.type === 'checkbox');
+            if (isControl ? !focusByPointerRef.current : target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
             const idx = SLOT_KEYS.indexOf(e.key);
             if (idx >= 0) {
                 const slot = b.slots[idx];
@@ -207,8 +213,11 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                 e.preventDefault();
             }
         };
+        // capture：工具視窗會擋下 pointerdown 的冒泡
+        window.addEventListener('pointerdown', onPointerDown, true);
         window.addEventListener('keydown', onKey);
         return () => {
+            window.removeEventListener('pointerdown', onPointerDown, true);
             window.removeEventListener('keydown', onKey);
         };
     }, [send, onTogglePause, pressSlot]);

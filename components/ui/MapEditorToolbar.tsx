@@ -44,6 +44,9 @@ interface MapEditorToolbarProps {
     // Layout Settings
     hexLayout: HexLayout;
     onSetLayout: (l: HexLayout) => void;
+
+    /** 清空：拿掉全部單位，留一張空戰場 */
+    onClear: () => void;
 }
 
 export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
@@ -64,6 +67,7 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
         setSelectedObstacle,
         hexLayout,
         onSetLayout,
+        onClear,
     } = props;
 
     const isCompact = useCompactViewport();
@@ -72,7 +76,7 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
     const { dragHandlers, style, isDragging } = useDraggable(ref, {
         anchor: 'top-center',
         margin: isCompact ? UI_PIN.TOOLBAR_MARGIN_COMPACT : UI_PIN.TOOLBAR_MARGIN,
-        storageKey: UI_PIN.STORAGE_KEYS.mapEditor,
+        storageKey: isCompact ? undefined : UI_PIN.STORAGE_KEYS.mapEditor,
     });
 
     const isUnitTool = tool === ToolType.ADD_BLUE || tool === ToolType.ADD_RED;
@@ -120,8 +124,8 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
                     variant={tool === ToolType.ADD_BLUE ? 'secondary' : 'ghost'}
                     size="sm"
                     className={cn(
-                        'rounded-ui-pill text-team-blue-primary',
-                        tool === ToolType.ADD_BLUE && 'border-team-blue-primary/60 bg-team-blue-primary/25',
+                        'rounded-ui-pill text-team-blue-primary hover:text-team-blue-primary',
+                        tool === ToolType.ADD_BLUE && 'border-team-blue-primary/60 bg-team-blue-primary/25 hover:border-team-blue-primary/60 hover:bg-team-blue-primary/25',
                     )}
                     onClick={() => setTool(ToolType.ADD_BLUE)}
                     onPointerDown={(e) => e.stopPropagation()}
@@ -135,8 +139,8 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
                     variant={tool === ToolType.ADD_RED ? 'secondary' : 'ghost'}
                     size="sm"
                     className={cn(
-                        'rounded-ui-pill text-team-red-primary',
-                        tool === ToolType.ADD_RED && 'border-team-red-primary/60 bg-team-red-primary/25',
+                        'rounded-ui-pill text-team-red-primary hover:text-team-red-primary',
+                        tool === ToolType.ADD_RED && 'border-team-red-primary/60 bg-team-red-primary/25 hover:border-team-red-primary/60 hover:bg-team-red-primary/25',
                     )}
                     onClick={() => setTool(ToolType.ADD_RED)}
                     onPointerDown={(e) => e.stopPropagation()}
@@ -168,6 +172,19 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
                     onPointerDown={(e) => e.stopPropagation()}
                 >
                     <Icons.Delete className="h-4 w-4" />
+                </IconButton>
+
+                {/* 6. CLEAR */}
+                <IconButton
+                    data-testid="toolbar-clear"
+                    label="清空戰場"
+                    variant="ghost"
+                    size="sm"
+                    className="rounded-ui-pill"
+                    onClick={onClear}
+                    onPointerDown={(e) => e.stopPropagation()}
+                >
+                    <Icons.Clear className="h-4 w-4" />
                 </IconButton>
             </div>
 

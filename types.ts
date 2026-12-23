@@ -607,15 +607,12 @@ export enum ToolType {
 export type WindowId =
     | 'logs'
     | 'db'
-    | 'vfxmap'
     | 'inspector'
     | 'behaviorTree'
-    | 'monitor'
     | 'directorSettings'
     | 'zoneSettings'
     | 'showcaseSettings'
-    | 'audioSettings'
-    | 'displaySettings';
+    | 'settings';
 
 export interface WindowRect {
     x: number;

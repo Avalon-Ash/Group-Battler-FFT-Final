@@ -38,14 +38,15 @@ export const PlaybackHUD: React.FC<PlaybackHUDProps> = ({
     const { dragHandlers, style, isDragging } = useDraggable(ref, {
         anchor: 'bottom-center',
         margin: UI_PANEL_PARAM.PLAYBACK_HUD_MARGIN,
-        storageKey: UI_PIN.STORAGE_KEYS.playback,
+        // 手機不記位置：轉向或換尺寸後一律回到原位，視窗才讓得開它
+        storageKey: isCompact ? undefined : UI_PIN.STORAGE_KEYS.playback,
     });
 
     return (
         <div
             ref={ref}
             data-view-inset={hidden ? undefined : VIEW_INSET_KIND.BOTTOM_BAR}
-            className={`transition-all duration-500 ${hidden ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0'}`}
+            className={`transition-opacity duration-500 ${hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
             style={{ ...style, zIndex: UI_Z.HUD }}
             {...dragHandlers}
         >

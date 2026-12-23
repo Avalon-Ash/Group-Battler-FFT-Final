@@ -1,6 +1,6 @@
 # TACTICAL.OS 系統架構白皮書
 
-本文描述現行程式的責任分工；系統選單會一起下載本白皮書與獨立座標規格，白皮書中的常數佔位符由匯出器於下載時解析。（`components/ui/SystemMenu.tsx`、`hooks/useGameApp.ts`、`engine/presentation/DesignExporter.ts`）
+本文描述現行程式的責任分工。匯出器會一起下載本白皮書與獨立座標規格，並在下載時解析白皮書中的常數佔位符；系統選單的入口 2026-12-23 先收起來，匯出的程式留著。（`hooks/useGameApp.ts`、`engine/presentation/DesignExporter.ts`）
 
 ## 1. 總覽與分層
 

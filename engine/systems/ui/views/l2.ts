@@ -22,12 +22,13 @@ const audioCaches = new WeakMap<GameEngine, CacheEntry<AudioSettingsViewModel>>(
 
 let displayCache: CacheEntry<DisplaySettingsViewModel> | null = null;
 
-/** 畫面選項（ADR 0049）：不是引擎狀態，讀 engine/settings/DisplayOptions；整頁共用一份快取 */
-export function selectDisplaySettingsView(_engine: GameEngine): DisplaySettingsViewModel {
+/** 畫面選項（ADR 0049）：值不是引擎狀態，讀 engine/settings/DisplayOptions；整頁共用一份快取 */
+export function selectDisplaySettingsView(engine: GameEngine): DisplaySettingsViewModel {
     const values = getDisplayOptions();
-    const signature = DISPLAY_OPTION_KEYS.map((k) => (values[k] ? 1 : 0)).join('');
+    const canReload = !(engine.matchFlow?.isPlay ?? false);
+    const signature = `${DISPLAY_OPTION_KEYS.map((k) => (values[k] ? 1 : 0)).join('')}|${canReload}`;
     if (displayCache && displayCache.signature === signature) return displayCache.view;
-    const view: DisplaySettingsViewModel = Object.freeze({ values });
+    const view: DisplaySettingsViewModel = Object.freeze({ values, canReload });
     displayCache = { signature, view };
     return view;
 }

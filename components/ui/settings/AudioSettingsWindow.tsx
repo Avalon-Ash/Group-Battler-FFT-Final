@@ -36,7 +36,7 @@ export const AudioSettingsWindow: React.FC<AudioSettingsWindowProps> = () => {
     const handleToggleAnnouncer = (enabled: boolean) => apply({ type: 'SET_AUDIO_ANNOUNCER', enabled });
 
     return (
-        <div data-testid="audio-settings-window" className="w-full max-w-2xl mx-auto p-4 flex flex-col gap-4 ui-scroll overflow-y-auto select-none">
+        <div data-testid="audio-settings-window" className="w-full max-w-2xl mx-auto p-4 flex flex-col gap-4">
             {isUrlMuted && (
                 <div
                     data-testid="url-muted-indicator"
@@ -85,7 +85,7 @@ export const AudioSettingsWindow: React.FC<AudioSettingsWindowProps> = () => {
                             label={label}
                             description={desc}
                         >
-                            <div className="flex items-center gap-2 w-48 max-w-full">
+                            <div className="flex items-center gap-2 w-36 max-w-full">
                                 <Slider
                                     value={val}
                                     onChange={(next) => handleVolumeChange(bus, next)}
@@ -94,6 +94,7 @@ export const AudioSettingsWindow: React.FC<AudioSettingsWindowProps> = () => {
                                     step={VOLUME_STEP}
                                     disabled={settings.muted}
                                     ariaLabel={label}
+                                    className="setting-slider"
                                     inputTestId={`slider-${bus}`}
                                 />
                                 <span className="w-10 text-right font-mono text-ui-num text-fg-secondary shrink-0">

@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════════════╗
 // ║  InspectorConstants — Inspector 的 AI 狀態與動作狀態顯示名稱      ║
-// ║  上游：UnitInspectorBody、DirectorMonitorHUD。                    ║
+// ║  上游：UnitInspectorBody。                                        ║
 // ║  技能編輯表單的欄位表在 tabs/SkillDbTab.tsx 的 FORM_GROUPS。       ║
 // ╚══════════════════════════════════════════════════════════════════╝
 

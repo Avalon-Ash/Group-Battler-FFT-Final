@@ -57,6 +57,15 @@ describe('補血飄字合併', () => {
         expect(texts().sort()).toEqual(['+35', '+25 MP', '10', '10', '+7'].sort());
     });
 
+    it('格擋、閃避沒有數值：只印字；帶數值的照舊「數字 字」，真的 0 也照印', () => {
+        const { send, texts } = setup();
+        send({ type: 'DAMAGE', text: 'BLOCK' });
+        send({ type: 'DAMAGE', text: 'MISS' });
+        send({ type: 'DAMAGE', text: 'ABSORB', value: -13 });
+        send({ type: 'DAMAGE', text: 'RECOIL', value: 0 });
+        expect(texts()).toEqual(['BLOCK', 'MISS', '13 吸收', '0 RECOIL']);
+    });
+
     it('數字消失後重新起算，物件池重用不帶舊值', () => {
         const { hud, send, wait, texts } = setup();
         send({ value: 30 });

@@ -6,7 +6,7 @@
  * React 把整棵子樹卸載再掛載；點擊要求按下與放開落在同一個 DOM 節點，節點一換就永遠點不到。
  *
  * 做法：每個畫面掛 MutationObserver，在 window-ms 內統計被移除的按鈕／輸入元件數（含子孫），
- * 換算成每秒次數；超過 FLAG_PER_SEC 列為問題。另外在觀賞模式設定視窗實際點每個分頁，確認切換成功。
+ * 換算成每秒次數；超過 FLAG_PER_SEC 列為問題。另外在 SETTINGS 視窗實際點每個分頁，確認切換成功。
  * 結果寫到 tools/ui-e2e/out/ui-remount/findings.json，非 0 問題時退出碼 1。
  */
 import { chromium } from 'playwright-core';
@@ -28,8 +28,8 @@ const OUT = join(here, 'out', 'ui-remount');
 mkdirSync(OUT, { recursive: true });
 
 const START_TEXT = 'START SIMULATION';
-const WINDOW_IDS = ['logs', 'db', 'vfxmap', 'monitor', 'directorSettings', 'zoneSettings', 'audioSettings'];
-const SHOWCASE_TABS = ['system', 'camera', 'visual', 'gameplay'];
+const WINDOW_IDS = ['logs', 'db', 'directorSettings', 'zoneSettings'];
+const SETTINGS_TABS = ['audio', 'display'];
 
 const launch = async () => {
     for (const channel of ['msedge', 'chrome']) {
@@ -87,8 +87,13 @@ try {
     await page.locator('[data-testid="system-menu-button"]').click();
     await page.locator('[data-testid="menu-item-showcaseSettings"]').click();
     await page.waitForTimeout(400);
-    for (const tab of SHOWCASE_TABS) {
-        const btn = page.locator(`[data-testid="showcase-tab-${tab}"]`);
+    await check('showcase-settings');
+    await page.locator('[data-window-btn="close"]').first().click();
+    await page.locator('[data-testid="system-menu-button"]').click();
+    await page.locator('[data-testid="menu-item-settings"]').click();
+    await page.waitForTimeout(400);
+    for (const tab of SETTINGS_TABS) {
+        const btn = page.locator(`[data-testid="settings-tab-${tab}"]`);
         let ok = false;
         try {
             await btn.click({ timeout: 2000 });
@@ -96,8 +101,8 @@ try {
             ok = await btn.evaluate((el) => el.closest('[role="tab"]')?.getAttribute('aria-selected') === 'true');
         } catch { ok = false; }
         report.tabClicks[tab] = ok;
-        if (!ok) report.problems.push({ surface: `showcase-tab-${tab}`, detail: 'click did not activate tab' });
-        await check(`showcase-settings/${tab}`);
+        if (!ok) report.problems.push({ surface: `settings-tab-${tab}`, detail: 'click did not activate tab' });
+        await check(`settings/${tab}`);
     }
     await page.locator('[data-window-btn="close"]').first().click().catch(() => {});
 

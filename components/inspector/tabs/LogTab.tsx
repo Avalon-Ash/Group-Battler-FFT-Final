@@ -185,8 +185,9 @@ export const LogTab: React.FC = () => {
 
     return (
         <div className="flex flex-col h-full bg-transparent overflow-hidden">
-            <div className="p-4 border-b border-line-subtle/10 shrink-0 space-y-3">
-                <div className="flex justify-between items-center">
+            {/* 寬的矮畫面（手機橫放）標題與篩選排成一列，清單才有高度 */}
+            <div className="p-4 border-b border-line-subtle/10 shrink-0 flex flex-wrap items-center gap-3">
+                <div className="flex grow justify-between items-center gap-3">
                     <div className="flex items-center gap-3">
                         <span className="w-2 h-2 rounded-ui-pill bg-success block" />
                         <h2 className="ui-heading text-ui-title text-fg-primary">COMBAT LOGS</h2>
