@@ -1373,7 +1373,9 @@ const runPhoneWindowsSuite = async () => {
         }
         await closeByTap('logs', 'after rotating');
 
-        // 連殺字：最長的一句放在畫面四個角落，量真正畫下去的範圍
+        // 連殺字：最長的一句放在畫面四個角落，量真正畫下去的範圍。先暫停：開打中真的連殺會把測試的這一句換掉
+        await page.tap(PLAY);
+        await page.waitForFunction(() => !window.__TACTICAL_ENGINE__.isRunning);
         const outside = await page.evaluate(async () => {
             const e = window.__TACTICAL_ENGINE__; const cam = e.renderer.camera;
             const canvas = [...document.querySelectorAll('canvas')].find((c) => c.getContext('2d')); const box = canvas.getBoundingClientRect();
@@ -1421,6 +1423,17 @@ const runHoverSuite = async () => {
         await page.waitForTimeout(250); // .ctl 的顏色過場 120 ms
         const got = await page.locator(sel).first().evaluate((el) => getComputedStyle(el).backgroundColor);
         ok(`hover: ${name}`, got === want, `${got} vs ${want}`);
+    }
+    // 選中的部署鈕用陣營色：滑過前後底色、旗子顏色都一樣
+    for (const title of ['部署藍軍 (帝國)', '部署紅軍 (誓約)']) {
+        const tool = page.locator(`[data-testid="map-toolbar"] button[title="${title}"]`);
+        const look = () => tool.evaluate((el) => { const c = getComputedStyle(el); return `${c.backgroundColor} ${c.borderTopColor} ${c.color}`; });
+        await tool.click();
+        await page.waitForTimeout(250);
+        const hovered = await look();
+        await page.mouse.move(720, 450);
+        await page.waitForTimeout(250);
+        ok(`hover: selected team tool ${title}`, hovered === await look() && !hovered.startsWith(greyHover), hovered);
     }
     await ctx.close();
 };
@@ -1987,7 +2000,7 @@ const runAudioSettingsSuite = async () => {
 
     // Verify ?mute indicator
     const mutedIndicator = page.locator('[data-testid="url-muted-indicator"]');
-    ok('audio settings: ?mute shows URL muted indicator', await mutedIndicator.isVisible());
+    ok('audio settings: ?mute shows URL muted indicator', await mutedIndicator.waitFor({ state: 'visible' }).then(() => true, () => false));
 
     // Verify audio system is not created in engine under ?mute
     const engineAudio = await page.evaluate(() => window.__TACTICAL_ENGINE__?.audio);

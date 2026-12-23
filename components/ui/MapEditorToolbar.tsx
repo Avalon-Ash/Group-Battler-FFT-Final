@@ -124,8 +124,8 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
                     variant={tool === ToolType.ADD_BLUE ? 'secondary' : 'ghost'}
                     size="sm"
                     className={cn(
-                        'rounded-ui-pill text-team-blue-primary',
-                        tool === ToolType.ADD_BLUE && 'border-team-blue-primary/60 bg-team-blue-primary/25',
+                        'rounded-ui-pill text-team-blue-primary hover:text-team-blue-primary',
+                        tool === ToolType.ADD_BLUE && 'border-team-blue-primary/60 bg-team-blue-primary/25 hover:border-team-blue-primary/60 hover:bg-team-blue-primary/25',
                     )}
                     onClick={() => setTool(ToolType.ADD_BLUE)}
                     onPointerDown={(e) => e.stopPropagation()}
@@ -139,8 +139,8 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
                     variant={tool === ToolType.ADD_RED ? 'secondary' : 'ghost'}
                     size="sm"
                     className={cn(
-                        'rounded-ui-pill text-team-red-primary',
-                        tool === ToolType.ADD_RED && 'border-team-red-primary/60 bg-team-red-primary/25',
+                        'rounded-ui-pill text-team-red-primary hover:text-team-red-primary',
+                        tool === ToolType.ADD_RED && 'border-team-red-primary/60 bg-team-red-primary/25 hover:border-team-red-primary/60 hover:bg-team-red-primary/25',
                     )}
                     onClick={() => setTool(ToolType.ADD_RED)}
                     onPointerDown={(e) => e.stopPropagation()}
