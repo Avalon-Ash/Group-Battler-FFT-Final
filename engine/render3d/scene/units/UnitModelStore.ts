@@ -327,6 +327,10 @@ export class UnitModelStore implements UnitModelSource {
                     merged.mesh.castShadow = true;
                     merged.mesh.receiveShadow = true;
                     merged.mesh.frustumCulled = false;
+                    // three 排序時要這顆球；沒給的話每隻複製出來的單位第一次畫都用 CPU 逐頂點算一次骨架（一隻約 10 毫秒）。
+                    // 只拿球心排遠近，用綁定姿勢的就夠；複製時會跟著帶走
+                    merged.mesh.geometry.computeBoundingSphere();
+                    merged.mesh.boundingSphere = merged.mesh.geometry.boundingSphere!.clone();
 
                     const clips: Partial<Record<UnitAnimName, AnimationClip>> = {};
                     for (const [anim, name] of Object.entries(spec.clips) as [UnitAnimName, string | undefined][]) {

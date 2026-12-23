@@ -10,7 +10,8 @@
 // ║        奧義（LiveUlts，編譯在它的 preload，這裡只先畫過）  ║
 // ║        以及後製合成鏈（泛光與色調映射）。                  ║
 // ║  [ARCH] 正式場景的 G2 背景一起編譯；G3 點光數在開門前固定。║
-// ║  上游：Render3D.preload() 在必備清單結算後呼叫。           ║
+// ║  上游：Render3D.preload() 呼叫兩次：第一隻單位到時、全部  ║
+// ║        好時（ADR 0067 第 6 條）。                          ║
 // ║  [ARCH] 異步編譯期（compileAsync）把暫時群組以 targetScene ║
 // ║  方式編譯而不掛進正式場景，避免與 rAF 繪製互搶；編譯完成後 ║
 // ║  在同一個同步回合內把暫時群組掛在畫面外（WARMUP_OFFSCREEN_Y║
@@ -114,6 +115,16 @@ function disposeSkeletons(root: Object3D): void {
     });
 }
 
+/** 什麼都還沒下載時就能先編的：場景自己的材質（天空、地塊、命中粒子）。最久的一支約 1 秒，和奧義一起編才不會排在後面 */
+export async function compileSceneShaders({ backend, scene, camera, terrain }: Pick<ShaderWarmupInputs, 'backend' | 'scene' | 'camera' | 'terrain'>): Promise<void> {
+    const restore = terrain.prepareWarmup();
+    try {
+        await backend.compileAsync(scene, camera);
+    } finally {
+        restore();
+    }
+}
+
 /** 預編譯戰鬥中會用到的全部著色器 program；回傳釋放保留材質的函式（於 Render3D.dispose 呼叫） */
 export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => void> {
     const { scene, camera, backend, lighting, terrain, bridge, trails, unitBatches, prototypes, markerGeometry, markerMaterial, cameraPlaced, liveUlts, obstacleWarmup } = inputs;
@@ -160,8 +171,7 @@ export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => v
         // 1. 平行編譯暫時群組（以 targetScene＝scene 的燈光與霧狀態）與場景中的地塊材質
         const restoreTerrainCompile = terrain.prepareWarmup();
         try {
-            await backend.compileAsync(scene, camera, warmupGroup);
-            await backend.compileAsync(scene, camera);
+            await Promise.all([backend.compileAsync(scene, camera, warmupGroup), backend.compileAsync(scene, camera)]);
         } finally {
             restoreTerrainCompile();
         }
