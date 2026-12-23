@@ -82,7 +82,7 @@ ACTS = {
     'MAGE': {
         'attack': [
             (0.50, {'turn': 26, 'lean': -7, 'look': 2, 'hips': (-0.02, 0.03, 0.02),
-                    'r': {'reach': (-0.50, 0.02, 1.32), 'pole': (-0.6, 1, -0.6), 'aim': (-0.10, 0.34, 1)}, 'l': RAISED}, 'out'),
+                    'r': {'reach': (-0.58, -0.10, 1.34), 'pole': (-0.6, 1, -0.6), 'aim': (-0.10, 0.30, 1)}, 'l': RAISED}, 'out'),
             (1.00, {'turn': -20, 'lean': 9, 'look': 0, 'hips': (0.0, -0.05, 0.03), 'feet': {'l': (0.17, 0.02, 16), 'r': (0.17, -0.03, 30)},
                     'r': {'reach': (-0.24, -0.66, 1.22), 'pole': (-1, 0.2, -0.8), 'aim': (0.02, -0.80, 0.62)}, 'l': {'upper': (30, -28), 'fore': (18, -4)}}, 'in'),
         ],
@@ -198,7 +198,7 @@ class Body:
         else:
             long = [(self.at[f'{x}.{s}'] - self.at[f'{y}.{s}']).length for x, y in (('lowerarm', 'upperarm'), ('wrist', 'lowerarm'))]
             palm, goal, upper, hand = self.palm[s] - self.at[f'wrist.{s}'], Vector(pose['reach']), chest @ down, Quaternion()
-            hand = pose.get('hand', hand)
+            hand = pose.get('was', pose.get('hand', hand))
             for _ in range(40):                                   # the shoulder comes along, and the hand turns with the arm unless it is given
                 start, shift = self.shoulder(s, chest, moved, upper)
                 line = goal - hand @ palm - start
@@ -245,10 +245,14 @@ class Body:
     def tilt(self, s, a, b, u, props):
         """Between two turns of a hand: the thing in it goes the short way from one direction to the other, whatever it rolls."""
         up, front = props[s]
-        aim = (a @ up).lerp(b @ up, u).normalized()
-        a, b = ((q @ up).rotation_difference(aim) @ q for q in (a, b))
-        was, want = (flat(q @ front, aim) for q in (a, b))
-        return Quaternion(aim, u * math.copysign(was.angle(want), was.cross(want).dot(aim))) @ a
+
+        def rolled(aim):
+            was, want = (flat((q @ up).rotation_difference(aim) @ q @ front, aim) for q in (a, b))
+            return math.copysign(was.angle(want), was.cross(want).dot(aim))
+
+        aim, whole = (a @ up).lerp(b @ up, u).normalized(), rolled(b @ up)
+        now = whole + (rolled(aim) - whole + math.pi) % (2 * math.pi) - math.pi      # half a turn is either way round: the same way all along
+        return Quaternion(aim, u * now) @ (a @ up).rotation_difference(aim) @ a
 
     def carried(self, s, pose, point):
         """Where a rest-pose point of the thing in that hand is in this pose."""
@@ -416,7 +420,7 @@ def act(body, stance, props, stood, keys, action, string):
     for s, _ in SIDES:
         if 'aim' in stance[s]:                                            # what it holds is carried to the first pose too
             asked[0] = {**asked[0], s: {**stance[s], **body.reached(s, stood)}}
-    off, before = {}, None
+    off, lately, before = {}, {}, None
     for when, change, ease in keys:
         pose = {**stance, **change}
         if change.get('r', {}).get('reach') == 'string':                  # the fingers find the string where the bow holds it
@@ -443,9 +447,12 @@ def act(body, stance, props, stood, keys, action, string):
                 between = {q: Vector(a[q]).lerp(Vector(b[q]), u) for q in ('reach', 'pole')}
                 if 'aim' in b:
                     between['hand'] = body.tilt(s, q0[f'hand.{s}'], q1[f'hand.{s}'], u, props)
+                    if s in lately:                                       # an arm folded tight has two ways to get there: stay with the last frame's
+                        between['was'] = lately[s]
                 if s not in off:
                     body.twist[s], off[s] = twists[k - 1][s], None
                 arm, shift = body.arm(s, sign, between, turned, props, moved=shifts['hips'])
+                lately[s] = arm[f'hand.{s}']
                 if off[s] is None:                                        # an arm said by its palm may be turned a little otherwise
                     off[s] = k, {q: q0[q] @ turn.inverted() for q, turn in arm.items()}
                 if off[s][0] == k:
