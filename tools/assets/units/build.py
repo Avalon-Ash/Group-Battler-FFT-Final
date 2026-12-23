@@ -25,13 +25,14 @@ from mathutils.kdtree import KDTree
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'blender')]
 import rig as rigging  # noqa: E402
+from grip import close  # noqa: E402
 from marks import BASE, EYES, FEATHERS, NECKS, marks_of  # noqa: E402
 from mesh import cap, components, decimate, face_normals, import_mesh, islands_of, mesh_object, neighbours, outside, vertex_normals  # noqa: E402
 from painting import MATERIALS, VIEWS, Camera, bend, box, fill, grow, hue, read_image, read_view, within  # noqa: E402
-from props import held_as, props_of  # noqa: E402
+from props import FISTS, held_as, props_of  # noqa: E402
 from role_cfg import ROLE_CFG  # noqa: E402
 from skin import BONES, fit_hands, four, heat_weights, lower_arms, off_arm, tidy, to_hand  # noqa: E402
-from stance import stand  # noqa: E402
+from stance import ARROW, STRING, stand  # noqa: E402
 
 TRIANGLES = 16000
 ATLAS, OVER = 512, 3    # baked OVER times larger, then averaged down
@@ -529,6 +530,63 @@ class Plume:
         return out, np.ones(len(p), bool)
 
 
+class Rod:
+    """A three-sided stick: stations (how far along, half its width, colour, material) between two points. No painting has it."""
+
+    def __init__(self, start, end, stations):
+        start, end = np.array(start, dtype=float), np.array(end, dtype=float)
+        self.start, along = start, end - start
+        self.length = np.linalg.norm(along)
+        self.along = along / self.length
+        side = np.cross(self.along, [0, 0, 1] if abs(self.along[2]) < 0.9 else [1, 0, 0])
+        side /= np.linalg.norm(side)
+        over = np.cross(self.along, side)
+        self.stations = stations
+        ring = np.array([np.cos(a) * side + np.sin(a) * over for a in np.radians((90, 210, 330))])
+        self.v = np.concatenate([start + self.along * x * self.length + ring * half for x, half, *_ in stations])
+        k = 3 * np.arange(len(stations) - 1)[:, None, None]
+        self.t = np.concatenate([(np.array([[a, b, b + 3], [a, b + 3, a + 3]]) + k).reshape(-1, 3) for a, b in ((0, 1), (1, 2), (2, 0))])
+        self.n = np.tile(ring, (len(stations), 1))
+        n, _ = face_normals(self.v, self.t)
+        if (n * self.n[self.t[:, 0]]).sum() < 0:
+            self.t, n = self.t[:, ::-1], -n
+        self.island = np.repeat(np.arange(3), 2 * (len(stations) - 1))
+        toward = np.array([VIEWS[k][1] for k in VIEWS] + [(0, 0, 1), (0, 0, -1)], dtype=float)
+        whole = np.array([n[self.island == i].sum(0) for i in range(3)])
+        self.lab = (whole @ toward.T).argmax(1)[self.island]
+        self.scale, self.touch, self.cams = np.full(len(self.t), 0.5), np.zeros(len(self.v)), {}
+
+    def colour(self, p, n, texel, touch):
+        x = (p - self.start) @ self.along / self.length
+        k = np.clip(np.searchsorted([q[0] for q in self.stations], x) - 1, 0, len(self.stations) - 2)
+        out = np.zeros((len(p), 3 + len(MATERIALS)))
+        out[:, :3] = np.array([q[2] for q in self.stations])[k]
+        out[np.arange(len(p)), 3 + np.array([list(MATERIALS).index(q[3]) for q in self.stations])[k]] = 1
+        return out, np.ones(len(p), bool)
+
+
+LINEN, WOOD, STEEL, DOWN = (0.86, 0.79, 0.62), (0.60, 0.40, 0.22), (0.74, 0.76, 0.80), (0.95, 0.91, 0.82)
+
+
+def archery(bow, spec):
+    """The generated string is stiff: off with it. In its place one that bends in the middle, and an arrow, both in the bow's own space."""
+    high, back = spec['height'], spec['string']
+    wood = ~((bow.v[bow.t][:, :, 1] > 0.104) & (np.abs(bow.v[bow.t][:, :, 2] / high - 0.5) < 0.4)).any(1)
+    bow.t, bow.is_head = bow.t[wood], bow.is_head[wood]
+    middle = np.array([0, back, spec['grip'] * high])
+    ends = [np.array([0, back, z * high]) for z in (0.07, 0.93)]
+    line = (0, 0.006, LINEN, 'hide'), (1, 0.006, LINEN, 'hide')
+    arrow = Rod(middle, middle - [0, 0.86, 0], ((0, 0.007, WOOD, 'hide'), (0.03, 0.03, DOWN, 'cloth'), (0.13, 0.026, WOOD, 'hide'), (0.14, 0.009, WOOD, 'hide'), (0.90, 0.009, STEEL, 'metal'), (0.905, 0.026, STEEL, 'metal'), (1, 0.001, STEEL, 'metal')))
+    arrow.bones = [ARROW] * len(arrow.v)
+    return middle, [arrow] + [bones(Rod(e, middle, line), ('handslot.l', STRING)) for e in ends]
+
+
+def bones(rod, names):
+    """Each end of it hangs on its own bone."""
+    rod.bones = [names[0]] * 3 + [names[1]] * 3
+    return rod
+
+
 def locks(hair, t, z):
     """Of everything coloured like hair (arrows have feathers too), what grows on the head."""
     label = components(t[hair[t].all(1)], len(z))
@@ -580,7 +638,6 @@ def build(characters_dir, src, out_dir, name):
     if made_of('skin')[(off < 0.05) & (past > 0.03)].mean() > 0.5:          # a bare hand resting on a bag
         cloth |= made_of('hide')
     rig = rigging.load(characters_dir, sorted(set(ROLE_CFG[role]['anims'].values())), mk)
-    stand(rig, name, {k: bpy.data.actions[clip] for k, clip in ROLE_CFG[role]['anims'].items()})
     pose, joints = lower_arms(rig, mk)
 
     def raised(v, w):
@@ -632,6 +689,12 @@ def build(characters_dir, src, out_dir, name):
     turn = lambda q, look: np.stack([q[:, 0], q[:, 1] * np.cos(look) + q[:, 2] * np.sin(look), q[:, 2] * np.cos(look) - q[:, 1] * np.sin(look)], -1)
     body.rest, body.rest_n = turn(body.rest - neck, look) * (1 + (HEAD_GROW - 1) * w[:, [BONES.index('head')]]) + neck, turn(body.rest_n, look)
     body.w = {b: w[:, k] for k, b in enumerate(BONES)}
+    palms, things, string = {}, {}, None
+    for spec in [*props_of(name), *({'hand': s, 'thick': 0.016, 'across': True} for s in FISTS.get(role, ''))]:
+        s = spec['hand']
+        if 'thick' in spec:                                       # `across` the fingers whatever way the thing itself hangs
+            axis = (0, -1, 0) if 'across' in spec else held_as(spec)[:, 2]
+            palms[s] = close(body.rest, body.rest_n, body.t, w[:, BONES.index(f'hand.{s}')] > 0.5, np.array(rig.data.bones[f'wrist.{s}'].head_local), 1 if s == 'l' else -1, spec['thick'], axis)
     body.cut(1.0)
     pieces = [body]
     if body.plume:
@@ -641,13 +704,23 @@ def build(characters_dir, src, out_dir, name):
     for spec in props_of(name):
         q = Piece(src, spec['name'], spec['height'])
         q.thin_out(q.shell[1][outside(*q.shell)], spec['triangles'])
+        parts = []
+        if 'string' in spec:
+            string, parts = archery(q, spec)
         q.cut(spec['texel'])
-        slot = f"handslot.{spec['hand']}"
+        s = spec['hand']
+        slot = f'handslot.{s}'
         r = held_as(spec)
-        q.rest = (q.v - [0, 0, spec['grip'] * spec['height']]) @ r.T + np.array(rig.data.bones[slot].head_local) + spec['at']
-        q.rest_n = q.n @ r.T
-        q.w = {slot: np.ones(len(q.v))}
-        pieces.append(q)
+        grip = palms[s] if 'thick' in spec else np.array(rig.data.bones[slot].head_local) + spec['at']
+        lay = lambda p: (p - [*spec.get('centre', (0, 0)), spec['grip'] * spec['height']]) @ r.T + grip
+        for part in (q, *parts):
+            part.rest, part.rest_n = lay(part.v), part.n @ r.T
+            names = getattr(part, 'bones', [slot] * len(part.v))
+            part.w = {b: np.array([k == b for k in names], dtype=float) for b in set(names)}
+            pieces.append(part)
+        things[s] = q.rest
+        string = lay(string) if parts else string
+    stand(rig, name, {k: bpy.data.actions[clip] for k, clip in ROLE_CFG[role]['anims'].items()}, palms, things, string)
 
     base = np.cumsum([0] + [len(q.v) for q in pieces])
     owner = np.concatenate([np.full(len(q.t), k) for k, q in enumerate(pieces)])

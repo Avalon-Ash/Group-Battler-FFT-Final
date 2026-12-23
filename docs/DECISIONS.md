@@ -27,6 +27,7 @@
 - 3D 單位由設定稿轉成模型，骨架與動作不變；一個材質用貼圖 alpha 與頂點色分出金屬、發光、皮革、頭髮、布（使用者 2026-12-22）：[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)
 - 開門前把顯示卡要準備的都做完：讀取畫面後面不畫 3D，暖機要走到實際的輸出狀態與 2D 畫法，等顯示卡做完才開門；帳本上限桌機 640 MB、手機 192 MB（2026-12-23）：[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)
 - 3D 單位的站姿照設定稿自己擺，KayKit 的動作搬到這個站姿上；換動作時舊姿勢在 0.04～0.16 秒內讓完（2026-12-23）：[ADR 0068](adr/0068-stances-from-the-paintings-and-short-blends.md)
+- 3D 單位的手握住握把；射箭與施法自己擺；動作在放出去那一刻到頂點；弦與箭掛在骨架多出來的兩根控制骨（2026-12-23）：[ADR 0069](adr/0069-hands-that-grip-and-shots-posed-by-hand.md)
 - 3D 紅色預警格保留偏粉的底色 `#ff6a58`（`constants/render3d.ts`；為了紅格對崖面亮度差 ≥ 15 從 `#ff2a1f` 提亮而來），熔岩上看起來偏粉也不調回偏紅（2026-12-10，使用者，上層主席轉述）。
 - 新渲染器的三類接法：地塊與單位在 3D 裡新寫；特效、格線標示、詠唱法陣等現有 painter 經「畫家橋」記錄後畫成有深度的 GL 四邊形；HUD 留在疊在上面的 2D 畫布。全部搬完再量，一定要上實機的只有兩個量測點（2026-11-30，使用者接受風險），詳見 [0038](adr/0038-painter-bridge-and-layer-split.md)。
 - 畫家橋的細節（修訂 0038 的後果段）：記錄器留在 Canvas 2D 那一側、輸出型別化的四邊形紀錄；貼地或直立用明確標記（`drawPart` 加 `ground`）；貼地鋪設逐成員逐格畫、不上傳離屏畫布；來源圖只在宣告的載入窗上傳；`screen` 用 screen 型係數（2026-11-30，量了五場：記不下來的繪製 0 類、零件圖一場 33～60 MB），詳見 [0039](adr/0039-painter-bridge-records-planes-and-sources.md)。
