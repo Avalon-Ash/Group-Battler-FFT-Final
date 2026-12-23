@@ -1,4 +1,4 @@
-import { Skill, SkillStatus, SpatialHazard, Team } from '../../types';
+import { Skill, SkillStatus, SpatialHazard, Team, type UICommand } from '../../types';
 import { actionsFromFlat, FLAT_SKILL_FIELDS, isFlatSkillField, readFlatFields, type SkillEffectKind } from '../skills/flatView';
 import { COMBAT_PARAM } from '../../constants';
 import { VFX_REGISTRY } from '../vfx/VFXRegistry';
@@ -160,6 +160,33 @@ export function buildSkillUpdate(skill: Skill, field: SkillEditableField, value:
     const normalized = normalizeSkillCast(tag, cast);
     if (normalized !== cast) patch.cast = normalized;
     return patch;
+}
+
+type SkillUpdate = Extract<UICommand, { type: 'UPDATE_SKILL' }>;
+
+/** 控制與效果的重填順序：先清空（一次清一格，後面的會遞補），再填種類與數值；「對自己」會換到另一份清單、改變順序，最後填、第二格先 */
+const FLAT_CLEAR: readonly SkillEditableField[] = ['ccType', 'ccType', 'effectType', 'effectType', 'hazardKind'];
+const FLAT_FILL: readonly SkillEditableField[] = [
+    'ccType', 'ccType2', 'ccDur', 'ccForce', 'ccDur2', 'ccForce2', 'ccSelf2', 'ccSelf',
+    'effectType', 'effectType2', 'effectVal', 'effectVal2', 'hazardKind', 'hazardDur',
+];
+
+/**
+ * 把 from 改成 to 要依序送的 UPDATE_SKILL（清空戰場還原地圖後，把戰鬥中改過的技能送回去）。
+ * 控制與效果欄位是動作清單的視圖，改一欄整份會重排：清單只要有一點不同就整組重填。
+ */
+export function skillUpdates(from: Skill, to: Skill): SkillUpdate[] {
+    const differs = (field: SkillEditableField) => readSkillField(from, field) !== readSkillField(to, field);
+    const update = (field: SkillEditableField, value: unknown): SkillUpdate => ({ type: 'UPDATE_SKILL', skillId: to.id, field, value: value as SkillUpdate['value'] });
+    const set = (field: SkillEditableField) => update(field, readSkillField(to, field));
+    const updates = SKILL_EDITABLE_FIELDS.filter((field) => !isFlatSkillField(field) && differs(field)).map(set);
+    const actions = (s: Skill) => JSON.stringify([s.onCast, s.onImpact, s.onHit, s.onEnd, s.intents]);
+    if (actions(from) === actions(to)) return updates;
+    return [
+        ...updates,
+        ...FLAT_CLEAR.map((field) => update(field, undefined)),
+        ...FLAT_FILL.map(set).filter(({ value }) => value !== undefined),
+    ];
 }
 
 /** 表單下拉選單的值 → UPDATE_SKILL 的值（布林欄位、隊伍、「無／任意」＝清掉） */

@@ -1,5 +1,5 @@
 import { Gamepad2, Camera, Contrast, Focus, Grid3x3, GripVertical, Monitor, Moon, Palette, Snowflake,
-    ArrowLeft, ArrowLeftRight, ArrowRight, Box, Check, ChevronDown, ChevronRight, Crosshair, Database, Diamond, Dices, Eraser, Flag, FolderOpen, GitBranch, GitFork, HeartPulse, ListOrdered, Map as MapIcon, Maximize2, Menu, Minimize2, MousePointer2, Pause, Play, RotateCcw, Save, ScrollText, Search, Settings, Shield, SkipBack, Swords, Trash2, TriangleAlert, Tv, Volume2, WandSparkles, X, Zap,
+    ArrowLeft, ArrowLeftRight, ArrowRight, Box, Check, ChevronDown, ChevronRight, Crosshair, Database, Diamond, Dices, Download, Eraser, Flag, FolderOpen, GitBranch, GitFork, HeartPulse, ListOrdered, Map as MapIcon, Maximize2, Menu, Minimize2, MousePointer2, Pause, Play, RotateCcw, Save, ScrollText, Search, Settings, Shield, SkipBack, Swords, Trash2, TriangleAlert, Tv, Volume2, WandSparkles, X, Zap,
 } from 'lucide-react';
 
 /** 全專案透過鍵名使用圖示；鍵名不可改，換圖只改右邊。 */
@@ -39,6 +39,8 @@ export const Icons = {
     Log: ScrollText,
     Database,
     Save,
+    /** 匯出紀錄；存回放用 Save，兩個會並排出現 */
+    Export: Download,
     Open: FolderOpen,
     Warning: TriangleAlert,
 

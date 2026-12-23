@@ -108,7 +108,7 @@ export const AudioSettingsWindow: React.FC = () => {
                     <div key={c.track} className="text-ui-label text-fg-secondary">
                         <a className="text-fg-primary underline" href={c.url} target="_blank" rel="noreferrer">{c.title}</a>
                         {` — ${c.author} · `}
-                        <a className="underline" href={LICENSE_URL[c.license]} target="_blank" rel="license noreferrer">{c.license}</a>
+                        <a className="whitespace-nowrap underline" href={LICENSE_URL[c.license]} target="_blank" rel="license noreferrer">{c.license}</a>
                         {c.adapted && '（已調整響度）'}
                     </div>
                 ))}

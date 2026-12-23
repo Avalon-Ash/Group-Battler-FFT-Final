@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
 import { useWindowActions, useWindowStore } from '../../../hooks/useWindowStore';
-import { getTopmostWindow } from './windowStore';
+import { getTopmostWindow, windowStore } from './windowStore';
 import { filterWindowDefsByMode } from './windowRegistry';
 import { WINDOW_DEFINITIONS } from '../../../data/ui/windows';
+import { engineViewTicker } from '../../../hooks/useEngineView';
 import type { AppMode } from '../../../types';
 
 export interface WindowLayerProps {
@@ -23,6 +24,8 @@ export const WindowLayer: React.FC<WindowLayerProps> = ({ mode, children }) => {
     const actions = useWindowActions();
     const top = getTopmostWindow(windows, filterWindowDefsByMode(WINDOW_DEFINITIONS, mode));
     const topmostMaximized = top?.isMaximized ? top.id : null;
+
+    useEffect(() => engineViewTicker.subscribe(() => windowStore.makeWay()), []);
 
     // 最大化視窗蓋過選單鈕，所以要有鍵盤退路：Esc 還原最上層的最大化視窗
     useEffect(() => {

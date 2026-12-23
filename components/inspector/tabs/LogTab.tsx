@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { LogEntry, Team } from '../../../types';
 import { Icons } from '../../ui/icons';
@@ -79,10 +79,27 @@ export const LogTab: React.FC = () => {
         getItemKey: useCallback((index: number) => rows[index].id, [rows]),
         anchorTo: 'end',
         followOnAppend: true,
-        scrollEndThreshold: LOG_LIST_PARAM.FOLLOW_WITHIN_PX,
     });
     // 打開、換篩選都從最新一筆開始
     useLayoutEffect(() => list.scrollToEnd(), [list, filterType, filterSource]);
+    // 視窗變窄、篩選折成兩行，清單就變矮、不在底部了：跟著走的要貼回去。往上捲過才算不跟
+    useEffect(() => {
+        const el = scrollRef.current;
+        if (!el) return;
+        let following = true;
+        let top = el.scrollTop;
+        const onScroll = () => {
+            following = list.isAtEnd() || (following && el.scrollTop >= top);
+            top = el.scrollTop;
+        };
+        const resized = new ResizeObserver(() => { if (following) list.scrollToEnd(); });
+        el.addEventListener('scroll', onScroll);
+        resized.observe(el);
+        return () => {
+            el.removeEventListener('scroll', onScroll);
+            resized.disconnect();
+        };
+    }, [list]);
 
     const downloadLogs = () => {
         const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(view?.logs ?? [], null, 2));
@@ -112,7 +129,7 @@ export const LogTab: React.FC = () => {
                         {rows.length} / {total}
                     </span>
                     <IconButton size="sm" label="匯出戰鬥日誌 JSON" onClick={downloadLogs}>
-                        <Icons.Save className="h-4 w-4" />
+                        <Icons.Export className="h-4 w-4" />
                     </IconButton>
                 </div>
             </div>

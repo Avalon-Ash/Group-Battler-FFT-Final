@@ -23,6 +23,10 @@ export const UI_WINDOW = {
     PLACE_GAP_PX: 8,
     /** 程式排的位置不高過這條線：地圖工具列那一排（UI_PIN.TOOLBAR_MARGIN 40＋高 46＋間隔 8）留空。展示模式沒有工具列，但那時開的視窗會跟著進手動模式 */
     PLACE_TOP_PX: 94,
+    /** 標題列高：ToolWindow 的 h-10 是 40，檢查器是 --ui-status-action 的 44，取大的 */
+    TITLE_BAR_PX: 44,
+    /** 操作列停在同一個位置這麼久才重排視窗（ms，windowStore.makeWay）：延遲載入、還沒定位的中間畫面不算。要短於介面的輪詢間隔 1000 / UI_SETTINGS.SNAPSHOT_HZ */
+    LAYOUT_SETTLE_MS: 80,
     MIN_WIDTH: 260,
     MIN_HEIGHT: 160,
     /** 手機版面（視窗變底部面板）：寬度不超過 SHEET_BREAKPOINT，或橫放而且高度不超過 SHEET_LANDSCAPE_MAX_HEIGHT（大手機橫放寬 932，也是手機）。
@@ -201,8 +205,6 @@ export const LOG_LIST_PARAM = {
     ROW_GAP_PX: 8,
     /** 畫面外多畫幾列：手指甩動時才不會先看到空白 */
     OVERSCAN: 6,
-    /** 離底這麼近算在底部，跟著新紀錄走（px）；要小於滑鼠滾一格的距離（約 100），往上捲一格就停 */
-    FOLLOW_WITHIN_PX: 24,
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */

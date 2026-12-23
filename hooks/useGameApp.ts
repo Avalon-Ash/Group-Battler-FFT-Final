@@ -13,6 +13,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 import { GAME_APP_PARAM, UI_SETTINGS } from '../constants';
 import { selectionStore, usePrimarySelectedId, useWatchSelectedId } from './useSelection';
+import { clearUnits } from './clearUnits';
 import { getShowcasePrefs } from '../components/ui/showcase/showcasePrefs';
 import { useEngineView, refreshEngineViews } from './useEngineView';
 import { useRef, useState, useCallback, useEffect } from 'react';
@@ -21,7 +22,6 @@ import { ToolType, Team, Role, HexLayout, BodyTypeId } from '../types';
 import type { PlayHero, UICommand } from '../types';
 // 佈陣流：種子都從它取，不碰模擬流（結果記在開戰快照裡，契約 S2）
 import { setupSeed } from '../engine/math/rng';
-import { HexUtils } from '../engine/utils';
 import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
 import { selectSessionView, selectBoardView, appModeOf, playOutcome } from '../engine/systems/ui/views/session';
 import { BUILD_ID, RULES_ID, exportReplay, startReplay, takeOver } from '../engine/core/Replay';
@@ -243,23 +243,10 @@ export const useGameApp = () => {
                     engine.matchFlow?.newBattlefield();
                 });
             },
-            /** 清空：停下、拿掉單位；地形和障礙物留著，等玩家自己佈陣 */
+            /** 清空：停下、拿掉單位；其餘留著，等玩家自己佈陣 */
             clearBoard: () => {
                 leaveReplay();
-                act((engine) => {
-                    const send = (cmd: UICommand) => engine.bus.emit('UI_COMMAND', cmd);
-                    send({ type: 'STOP_GAME' });
-                    const obstacles = [...engine.map.obstacles].map(([key, type]) => ({ ...HexUtils.parseKey(key), type }));
-                    // 縮圈塌掉的格子和上面的障礙物，只剩開戰快照裡有：先還原成開戰時的地圖
-                    const start = engine.commands.matchStart?.snapshot;
-                    if (start && start.tiles.length > engine.map.mapKeys.size) {
-                        obstacles.push(...start.obstacles.filter((o) => !engine.map.isValid(o.q, o.r)));
-                        send({ type: 'RESET_GAME' });
-                    }
-                    // 不重生地圖；CLEAR_BOARD 連障礙物一起清，照原樣擺回去
-                    send({ type: 'CLEAR_BOARD', keepScene: true, skipRebuild: true });
-                    for (const { q, r, type } of obstacles) send({ type: 'SET_OBSTACLE', q, r, obstacleType: type });
-                });
+                act(clearUnits);
             },
             /** 從手動切進展示：沿用玩家目前的陣營設定開第一局，之後每局隨機 */
             startShowcase: () => {

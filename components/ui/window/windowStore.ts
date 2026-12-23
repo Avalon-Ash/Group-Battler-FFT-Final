@@ -83,21 +83,23 @@ export function placeWindow(
     return best;
 }
 
-const rectsOf = (selector: string): WindowRect[] =>
-    Array.from(document.querySelectorAll(selector), (el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+/** 視窗要讓開的東西：操作列、選單鈕、入口鈕、結算卡 */
+const controlRects = (): WindowRect[] => Array.from(document.querySelectorAll('[data-window-avoid]'), (el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { x, y, width, height };
+}).filter((r) => r.width > 0);
 
-/**
- * 現在畫面上有什麼就讓開什麼：開著的視窗，和掛了 data-window-avoid 的東西（操作列、選單鈕、入口鈕、結算卡）。
- * 窗太多放不下時只讓開後者。手機一次只有一個底部面板，不用排。
- */
-function placeOnScreen(def: WindowDef): WindowRect | null {
-    if (typeof document === 'undefined' || isCompactViewport()) return null;
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    const controls = rectsOf('[data-window-avoid]');
-    // 觸控的縮放把手伸到視窗外面，看不見但會吃掉點擊：間隔要放得下它
-    const gap = window.matchMedia('(pointer: coarse)').matches ? UI_WINDOW.HANDLE_PX_COARSE - UI_WINDOW.HANDLE_INNER_PX_COARSE : UI_WINDOW.PLACE_GAP_PX;
-    return placeWindow(def, viewport, [...controls, ...rectsOf('[data-window-id]')], gap) ?? placeWindow(def, viewport, controls, gap);
-}
+const viewportSize = () => ({ width: window.innerWidth, height: window.innerHeight });
+
+/** 觸控的縮放把手伸到視窗外面，看不見但會吃掉點擊：間隔要放得下它 */
+const placeGap = (): number => window.matchMedia('(pointer: coarse)').matches
+    ? UI_WINDOW.HANDLE_PX_COARSE - UI_WINDOW.HANDLE_INNER_PX_COARSE
+    : UI_WINDOW.PLACE_GAP_PX;
+
+const titleBarOf = (rect: WindowRect): WindowRect => ({ ...rect, height: UI_WINDOW.TITLE_BAR_PX });
+
+const touches = (rect: WindowRect, others: readonly WindowRect[], gap: number): boolean => others.some((o) =>
+    rect.x < o.x + o.width + gap && o.x < rect.x + rect.width + gap && rect.y < o.y + o.height + gap && o.y < rect.y + rect.height + gap);
 
 /**
  * Rect a maximized window occupies for the given viewport (single source for the store and ToolWindow).
@@ -259,6 +261,10 @@ export class WindowStore {
     private _zCounter: number = UI_Z.WINDOW_BASE;
     private _storage: StorageLike | null = null;
     private _saveTimer: ReturnType<typeof setTimeout> | null = null;
+    /** 現在的版面（操作列的位置＋看得到的視窗）、從什麼時候開始是這樣、有沒有排過（makeWay） */
+    private _layout = { key: '', since: 0, arranged: false };
+    /** 為了讓開操作列而挪走的視窗原本在哪：擋路的東西走了就搬回去 */
+    private _home: Map<string, WindowRect> = new Map();
 
     constructor(defs: WindowDef[] = [], storage?: StorageLike | null) {
         if (storage !== undefined) {
@@ -316,7 +322,8 @@ export class WindowStore {
         const win = this._windows[id];
         if (!win) return;
         const def = this._defs.get(id);
-        if (!win.isOpen && win.auto && def) win.rect = placeOnScreen(def) ?? { ...def.defaultRect };
+        if (!win.isOpen) this._home.delete(id);
+        if (!win.isOpen && win.auto && def) win.rect = this._place(win, def) ?? { ...def.defaultRect };
         win.isOpen = true;
         this._raise(win);
         this._notify();
@@ -404,6 +411,64 @@ export class WindowStore {
         }
         this._notify();
         this._scheduleSave();
+    }
+
+    /**
+     * 操作列換了位置（換模式、載入、工具列多一排、結算卡出來）：壓到它們的視窗重排，不擋了再搬回原位；玩家擺過的不動。
+     * WindowLayer 定時呼叫。沒有單一事件可聽：操作列延遲載入、先畫在角落下一幀才定位，所以等它們停住才排。
+     */
+    public makeWay(): void {
+        const shown = this._shown();
+        if (shown.length === 0) return;
+        const controls = controlRects();
+        const key = JSON.stringify([controls, shown.map((w) => w.id)]);
+        if (key !== this._layout.key) this._layout = { key, since: performance.now(), arranged: false };
+        if (this._layout.arranged || performance.now() - this._layout.since < UI_WINDOW.LAYOUT_SETTLE_MS) return;
+        this._layout.arranged = true;
+
+        const gap = placeGap();
+        for (const win of shown) {
+            const def = this._defs.get(win.id);
+            if (!def || !win.auto) continue;
+            const others = shown.filter((w) => w !== win).map((w) => this._displayed(w));
+            const home = this._home.get(win.id);
+            const at = win.prevRect ? 'prevRect' : 'rect';
+            if (home && !touches(home, [...controls, ...others], gap)) {
+                win[at] = home;
+                this._home.delete(win.id);
+            } else if (touches(this._displayed(win), controls, gap)) {
+                const rect = this._place(win, def);
+                if (!rect) continue;
+                this._home.set(win.id, home ?? win[at]!);
+                win[at] = rect;
+            }
+        }
+        this._notify();
+        this._scheduleSave();
+    }
+
+    /**
+     * 沒擺過的視窗放哪：讓開操作列和別的視窗；窗太多放不下就只讓開別的視窗的標題列（關閉鈕要按得到），再不行只讓開操作列。
+     * 手機一次只有一個底部面板，不排。
+     */
+    private _place(win: WindowState, def: WindowDef): WindowRect | null {
+        if (typeof document === 'undefined' || isCompactViewport()) return null;
+        const [viewport, controls, gap] = [viewportSize(), controlRects(), placeGap()];
+        const windows = this._shown().filter((w) => w !== win).map((w) => this._displayed(w));
+        return placeWindow(def, viewport, [...controls, ...windows], gap)
+            ?? placeWindow(def, viewport, [...controls, ...windows.map(titleBarOf)], gap)
+            ?? placeWindow(def, viewport, controls, gap);
+    }
+
+    /** 這個模式看得到的視窗（開著、畫在畫面上） */
+    private _shown(): WindowState[] {
+        return Array.from(document.querySelectorAll<HTMLElement>('[data-window-id]'), (el) => this._windows[el.dataset.windowId!]).filter((w) => w?.isOpen);
+    }
+
+    /** 視窗佔的位置：夾進畫面（同 ToolWindow），收合的只算標題列，最大化的算還原後的位置 */
+    private _displayed(win: WindowState): WindowRect {
+        const rect = clampRect(win.prevRect ?? win.rect, viewportSize(), this._defs.get(win.id)?.minSize);
+        return win.isCollapsed ? titleBarOf(rect) : rect;
     }
 
     public resetLayout(): void {
