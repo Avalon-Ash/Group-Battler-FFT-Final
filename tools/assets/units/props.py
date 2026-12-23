@@ -14,7 +14,7 @@ SWORD = {'hand': 'r', 'turn': ((1, 0, 0), (0, 0, 1), (0, -1, 0)), 'spin': 40, 't
 BOW = {'hand': 'l', 'turn': ((0, 0, 1), (-1, 0, 0), (0, -1, 0)), 'thick': 0.042, 'centre': (0, -0.072), 'string': 0.122, 'grip': 0.5, 'triangles': 500, 'texel': 0.7}
 STAFF = {**SWORD, 'spin': 22, 'thick': 0.04, 'grip': 0.55, 'triangles': 800}
 # lies in the palm, its top on the thumb's side: an arm across the chest hugs it
-BOOK = {'hand': 'l', 'turn': ((-1, 0, 0), (0, 0, -1), (0, -1, 0)), 'at': (-0.02, 0, -0.07), 'grip': 0.45, 'triangles': 200, 'texel': 0.7}
+BOOK = {'hand': 'l', 'turn': ((-1, 0, 0), (0, 0, -1), (0, -1, 0)), 'at': (-0.02, 0, -0.07), 'grip': 0.45, 'triangles': 200, 'texel': 0.7, 'flat': True}
 PROPS = {
     'BLUE_TANK': [{**SHIELD, 'name': 'shield_blue', 'height': 1.02}, {**SWORD, 'name': 'sword_blue', 'height': 1.12}],
     'RED_TANK': [{**SHIELD, 'name': 'shield_red', 'height': 1.02}, {**SWORD, 'name': 'sword_red', 'height': 1.12}],

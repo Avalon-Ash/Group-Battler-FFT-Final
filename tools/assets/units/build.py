@@ -49,9 +49,9 @@ LINE_TEXEL = 300        # texels per unit when the hairline is decided
 TOUCH = 0.05            # skirt this close to a sleeve or a hand
 FAINT = 0.012           # how much the generator's own colour counts against a painting that looks straight at a spot (1)
 FAR = 0.6               # a painted colour this far (see hue) from what the generator's stands for hit the wrong part
-STRAY = 0.3             # paint borrowed for what an arm covers may differ this much in hue (see stuff) from what the generator has there
+STRAY = 0.15            # paint borrowed for what an arm covers may differ this much in hue (see stuff) from what the generator has there
 LENT = 0.05             # how much paint made up for what an arm covers counts against paint that is there
-SPECK = 0.25            # and where so much of the neighbourhood does, none of it is borrowed
+SPECK = 0.2             # and where so much of the neighbourhood does, none of it is borrowed
 ARM = 0.2               # what follows an arm this much is not what the arm covers
 ELBOW = 0.1             # nor is anything out there down to this far below an elbow, whatever it follows
 FRAY = 2                # rings of faces trimmed off a tear before it is closed
@@ -548,7 +548,7 @@ class Piece:
             paint = np.where(head[:, None], of_hair + (of_skin - of_hair) * line[:, None], c[:, :3])
             off = np.abs(hue(paint) - hue(self.ought[at, :3])).sum(1)
             tr = tr * np.where((line > 0.5) | stained, 1, np.clip((FAR - off) / (0.4 * FAR), 0, 1))
-            stray = (np.abs(stuff(c)[:, :2] - stuff(under)[:, :2]).sum(1) > STRAY) | (np.abs(c[:, hide] - under[:, hide]) > 0.5)      # a bag hangs there, not the coat
+            stray = (np.abs(stuff(c)[:, :2] - stuff(under)[:, :2]).sum(1) > STRAY) | (np.abs(c[:, hide] - under[:, hide]) > 0.5) | (c[:, :3].max(1) < 0.6 * under[:, :3].max(1))      # a bag hangs there, not the coat; and no shadow falls there
             bare = list(self.bare.values())[k] if self.bare else None
             lent = stained & bare.pick(bare.gone, p) if bare else np.zeros(len(p), bool)      # painted in here; what another painting shows outright comes first
             tr = np.where(lent, LENT * tr, tr)
@@ -811,6 +811,7 @@ def build(characters_dir, src, out_dir, name):
         pieces.append(q)
     for spec in props_of(name):
         q = Piece(src, spec['name'], spec['height'])
+        q.flat = 'flat' in spec
         q.thin_out(q.shell[1][outside(*q.shell)], spec['triangles'])
         parts = []
         if 'string' in spec:
@@ -850,6 +851,8 @@ def build(characters_dir, src, out_dir, name):
     colour, seen = np.zeros((len(p), 3 + len(MATERIALS))), np.zeros(len(p), bool)
     for k, q in enumerate(pieces):
         m = owner[f] == k
+        if getattr(q, 'flat', False):                             # the corners of a box look nowhere
+            n[m] = face_normals(v, t)[0][f[m]]
         colour[m], seen[m] = q.colour(p[m], n[m], texel, touch[m], part[m])
     share = dict(zip(MATERIALS, colour[:, 3:].T))
     colour[:, :3] = grade(colour[:, :3], share)
