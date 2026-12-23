@@ -17,7 +17,7 @@ export interface StorageLike {
 export function loadStoredPosition(
     storageKey: string | undefined,
     storage?: StorageLike
-): { x: number; y: number } | null {
+): { x: number; y: number; width?: number } | null {
     if (!storageKey) return null;
     try {
         const s = storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
@@ -26,7 +26,7 @@ export function loadStoredPosition(
         if (raw) {
             const parsed = JSON.parse(raw);
             if (typeof parsed?.x === 'number' && typeof parsed?.y === 'number') {
-                return { x: parsed.x, y: parsed.y };
+                return { x: parsed.x, y: parsed.y, width: typeof parsed.width === 'number' ? parsed.width : undefined };
             }
         }
     } catch {
@@ -37,7 +37,7 @@ export function loadStoredPosition(
 
 export function saveStoredPosition(
     storageKey: string | undefined,
-    pos: { x: number; y: number },
+    pos: { x: number; y: number; width?: number },
     storage?: StorageLike
 ): void {
     if (!storageKey) return;
@@ -80,6 +80,8 @@ export const useDraggable = (ref: React.RefObject<HTMLElement | null>, options: 
     const dragStartMouseRef = useRef({ x: 0, y: 0 });
     const dragStartElemRef = useRef({ x: 0, y: 0 });
     const currentPosRef = useRef(position);
+    /** 想放的位置（還沒夾進畫面），和當時的寬度 */
+    const wantedRef = useRef<{ x: number; y: number; width: number } | null>(null);
     const capturedTargetRef = useRef<Element | null>(null);
     const pointerIdRef = useRef<number | null>(null);
 
@@ -89,29 +91,31 @@ export const useDraggable = (ref: React.RefObject<HTMLElement | null>, options: 
         }
     }, [position, isDragging]);
 
-    const clampToScreen = useCallback(() => {
-        if (!ref.current) return;
+    /** 把想放的位置夾進畫面。置中的列寬度變了（選工具後多一排設定）以中心為準，剛按的按鈕才不會從手指底下移走 */
+    const settle = useCallback(() => {
         const el = ref.current;
+        const wanted = wantedRef.current;
+        if (!el || !wanted) return;
         const rect = el.getBoundingClientRect();
         if (rect.width === 0 && rect.height === 0) return;
 
         const vw = typeof window !== 'undefined' ? window.innerWidth : UI_PIN.FALLBACK_VIEWPORT.w;
         const vh = typeof window !== 'undefined' ? window.innerHeight : UI_PIN.FALLBACK_VIEWPORT.h;
-        const newX = currentPosRef.current.x;
-        const newY = currentPosRef.current.y;
+        const shift = anchor.includes('center') ? (wanted.width - rect.width) / 2 : 0;
 
         const clamped = clampToolbarPosition(
-            { x: newX, y: newY },
+            { x: wanted.x + shift, y: wanted.y },
             { width: rect.width, height: rect.height },
             { vw, vh },
             margin
         );
 
-        if (clamped.x !== newX || clamped.y !== newY) {
+        if (clamped.x !== currentPosRef.current.x || clamped.y !== currentPosRef.current.y) {
             currentPosRef.current = clamped;
+            el.style.transform = `translate3d(${clamped.x}px, ${clamped.y}px, 0)`; // 同一幀就到位，不等 React 重畫
             setPosition(clamped);
         }
-    }, [margin, ref]);
+    }, [anchor, margin, ref]);
 
     // 位置每次都從「拖過存下來的，沒有就用錨點」重新算，再夾進畫面；夾過的結果不存，手機轉向、視窗變回原來大小才回得來
     useEffect(() => {
@@ -141,15 +145,8 @@ export const useDraggable = (ref: React.RefObject<HTMLElement | null>, options: 
                 if (options.initialY !== undefined) y = options.initialY;
             }
 
-            const clamped = clampToolbarPosition(
-                { x, y },
-                { width: elementW, height: elementH },
-                { vw, vh },
-                margin
-            );
-
-            setPosition(clamped);
-            currentPosRef.current = clamped;
+            wantedRef.current = { x, y, width: loadedPos?.width ?? elementW };
+            settle();
         };
         const raf = requestAnimationFrame(place);
         window.addEventListener('resize', place);
@@ -157,17 +154,15 @@ export const useDraggable = (ref: React.RefObject<HTMLElement | null>, options: 
             cancelAnimationFrame(raf);
             window.removeEventListener('resize', place);
         };
-    }, [anchor, margin, options.initialX, options.initialY, ref, storageKey]);
+    }, [anchor, margin, options.initialX, options.initialY, ref, settle, storageKey]);
 
-    // Clamp on element resize or when shown
+    // Settle again on element resize or when shown
     useEffect(() => {
         if (!ref.current || typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(() => {
-            clampToScreen();
-        });
+        const observer = new ResizeObserver(settle);
         observer.observe(ref.current);
         return () => observer.disconnect();
-    }, [clampToScreen, ref]);
+    }, [settle, ref]);
 
     useLayoutEffect(() => {
         if (isDragging && ref.current) {
@@ -201,6 +196,7 @@ export const useDraggable = (ref: React.RefObject<HTMLElement | null>, options: 
             y: dragStartElemRef.current.y + dy
         };
         currentPosRef.current = newPos;
+        wantedRef.current = { ...newPos, width: ref.current.offsetWidth };
         ref.current.style.transform = `translate3d(${newPos.x}px, ${newPos.y}px, 0)`;
     };
 
@@ -218,9 +214,9 @@ export const useDraggable = (ref: React.RefObject<HTMLElement | null>, options: 
             }
             if (ref.current) ref.current.style.transition = '';
             setPosition(currentPosRef.current);
-            clampToScreen();
+            settle();
 
-            saveStoredPosition(storageKey, currentPosRef.current);
+            saveStoredPosition(storageKey, { ...currentPosRef.current, width: ref.current?.offsetWidth });
         }
     };
 

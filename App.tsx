@@ -109,19 +109,20 @@ function App() {
             onShowcase={actions.startShowcase}
         />
       </Suspense>
-      {/* 有勝方就收起選單：手動模式的結算畫面，以及展示模式從分出勝負到下一局開打之間 */}
-      {state.winner === null && (
+      {/* 有勝方就收起選單：手動模式的結算畫面，以及展示模式從分出勝負到下一局開打之間；PLAY 平手沒有勝方，結算也收 */}
+      {state.winner === null && state.playOutcome === null && (
           <SystemMenu 
               mode={state.appMode}
               onLoadReplay={actions.loadReplay}
           />
       )}
 
-      {/* Floating tool windows. RegisteredWindows keeps the windows whose modes include the current app mode. */}
+      {/* Floating tool windows. RegisteredWindows keeps the windows whose modes include the current app mode.
+          PLAY 的結算和手動模式的結算開同一組視窗（戰鬥記錄），appMode 這時仍是 PLAY */}
       <WindowLayer>
           <RegisteredWindows
               onCloseInspector={() => actions.handleSelectAgent(null)}
-              mode={state.appMode}
+              mode={state.playOutcome !== null ? 'GAME_OVER' : state.appMode}
           />
       </WindowLayer>
 

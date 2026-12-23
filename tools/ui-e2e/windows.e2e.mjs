@@ -1428,9 +1428,12 @@ const runHoverSuite = async () => {
     for (const title of ['部署藍軍 (帝國)', '部署紅軍 (誓約)']) {
         const tool = page.locator(`[data-testid="map-toolbar"] button[title="${title}"]`);
         const look = () => tool.evaluate((el) => { const c = getComputedStyle(el); return `${c.backgroundColor} ${c.borderTopColor} ${c.color}`; });
+        const left = (await tool.boundingBox()).x;
         await tool.click();
         await page.waitForTimeout(250);
         const hovered = await look();
+        const moved = (await tool.boundingBox()).x - left;
+        ok(`map toolbar: ${title} stays under the pointer when its settings open`, Math.abs(moved) <= 1, `moved ${moved}`);
         await page.mouse.move(720, 450);
         await page.waitForTimeout(250);
         ok(`hover: selected team tool ${title}`, hovered === await look() && !hovered.startsWith(greyHover), hovered);
@@ -2882,6 +2885,10 @@ const runPlaySuite = async () => {
         const resultIssues = await playLayoutIssues(page, '[data-testid="play-result"]');
         ok(`PLAY ${tag}: the result screen fits the viewport`, resultIssues.length === 0, resultIssues.slice(0, 4).join(' | '));
         ok(`PLAY ${tag}: the result screen shows an outcome`, ['WIN', 'LOSE', 'DRAW'].includes(await page.getAttribute('[data-testid="play-result"]', 'data-outcome')));
+        await page.click('[data-testid="play-result"] button:has-text("戰鬥記錄")');
+        const logsOpen = await page.locator('[data-window-id="logs"] [data-window-body]').waitFor({ state: 'visible' }).then(() => true, () => false);
+        await page.click('[data-window-id="logs"] [data-window-btn="close"]').catch(() => {});
+        ok(`PLAY ${tag}: the result screen opens COMBAT LOGS, and it closes again`, logsOpen && (await rectOf(page, 'logs')) === null, `opened ${logsOpen}`);
         await page.click('[data-testid="play-next-btn"]');
         await page.waitForSelector('[data-testid="play-hud"]');
         const again = await page.evaluate((s) => ({ isPlay: window.__TACTICAL_ENGINE__.matchFlow.isPlay, newSeed: window.__TACTICAL_ENGINE__.commands.matchStart?.seed !== s }), seed);

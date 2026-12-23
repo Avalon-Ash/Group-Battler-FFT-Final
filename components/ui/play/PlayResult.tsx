@@ -21,7 +21,7 @@ export const PlayResult: React.FC<PlayResultProps> = ({ outcome, isCompact, onNe
         data-testid="play-result"
         data-outcome={outcome}
         className="pointer-events-auto absolute inset-0 flex overflow-y-auto ui-scrim mat-blur"
-        style={{ zIndex: UI_Z.OVERLAY }}
+        style={{ zIndex: UI_Z.HUD }} // 在視窗之下：「戰鬥記錄」開的視窗要看得到、關得掉
     >
         <div className={cn('shell shell-window rounded-ui-window m-auto flex w-full max-w-sm flex-col items-center text-center', isCompact ? 'p-5 gap-3' : 'p-8 gap-5')}>
             <span className="ui-heading text-ui-label text-fg-muted block">{PLAY_TEXT.SETUP_KICKER}</span>

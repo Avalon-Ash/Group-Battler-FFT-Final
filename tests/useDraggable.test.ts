@@ -107,6 +107,13 @@ describe('useDraggable helpers (R4)', () => {
             expect(pos).toEqual({ x: 120, y: 240 });
         });
 
+        it('keeps the width the position was saved at (rows recentre on it); old saves have none', () => {
+            saveStoredPosition(testKey, { x: 120, y: 240, width: 300 }, mockStorage);
+            expect(loadStoredPosition(testKey, mockStorage)).toEqual({ x: 120, y: 240, width: 300 });
+            mockStorage.setItem(testKey, JSON.stringify({ x: 120, y: 240, width: 'bad' }));
+            expect(loadStoredPosition(testKey, mockStorage)?.width).toBeUndefined();
+        });
+
         it('falls back to null on corrupted JSON', () => {
             mockStorage.setItem(testKey, '{corrupted_json_string:::');
             const pos = loadStoredPosition(testKey, mockStorage);
