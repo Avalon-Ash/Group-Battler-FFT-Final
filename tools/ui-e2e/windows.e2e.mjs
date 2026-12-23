@@ -1474,6 +1474,20 @@ const runPhoneWindowsSuite = async () => {
             return bad;
         });
         ok(`phone ${tag}: kill banners stay inside the screen from every corner`, outside.length === 0, JSON.stringify(outside));
+
+        // 沒有單位就開始：提示不蓋住接下來要按的部署鈕與播放列
+        await page.tap('[data-testid="map-toolbar"] button[title="清空戰場"]');
+        await page.waitForFunction(() => window.__TACTICAL_ENGINE__.agents.length === 0);
+        await page.tap(PLAY);
+        const warning = page.getByText('DEPLOYMENT ERROR');
+        await warning.waitFor();
+        await page.waitForTimeout(500); // 滑入動畫
+        const hits = await warning.evaluate((el) => {
+            const w = el.closest('.shell').getBoundingClientRect();
+            return [...document.querySelectorAll('[data-window-avoid]')].map((c) => c.getBoundingClientRect()).filter((r) => r.left < w.right && w.left < r.right && r.top < w.bottom && w.top < r.bottom).length + (w.top < 0 || w.bottom > innerHeight ? 1 : 0);
+        });
+        ok(`phone ${tag}: the deployment warning is on screen and covers neither bar`, hits === 0, `${hits}`);
+        await page.screenshot({ path: join(OUT, `phone_${tag}_warning.png`) });
         await ctx.close();
     }
 };
@@ -1662,18 +1676,20 @@ const checkPlacementAcrossModes = async () => {
     ok('placement modes: and is back at its size and place for the next battle', back !== null && ['x', 'y', 'width', 'height'].every((k) => near(back[k], home[k], 1)), JSON.stringify([home, back]));
     await ctx.close();
 
-    // 拔掉的視窗、沒有 auto 欄位的舊存檔：開著的兩個以前疊在一起，也壓到播放列
-    const old = await newPage({ id: 'placement' });
-    await old.page.setViewportSize({ width: 1366, height: 640 });
-    await old.page.addInitScript(([k, v]) => localStorage.setItem(k, v), [STORAGE_KEY, JSON.stringify({ logs: { x: 40, y: 80, w: 640, h: 420, max: false, open: true, collapsed: false }, db: { x: 80, y: 80, w: 700, h: 500, max: false, open: true, collapsed: false } })]);
-    await enterManualMode(old.page);
-    await old.page.waitForTimeout(600);
-    const hits = await old.page.evaluate(() => {
-        const items = [...document.querySelectorAll('[data-window-id],[data-window-avoid]')].map((el) => ({ name: el.dataset.windowId ?? 'bar', r: el.getBoundingClientRect() })).filter((i) => i.r.width);
-        return { items: items.length, hits: items.flatMap((a, i) => items.slice(i + 1).filter((b) => a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom && b.r.top < a.r.bottom).map((b) => `${a.name}×${b.name}`)) };
-    });
-    ok('placement modes: windows open in an old layout are spread out when it loads', hits.items === 5 && hits.hits.length === 0, JSON.stringify(hits));
-    await old.ctx.close();
+    // 沒有 auto 欄位的舊存檔：開著的兩個以前疊在一起；小螢幕還壓到播放列，大螢幕只有彼此疊著
+    for (const [width, height] of [[1366, 640], [1920, 1080]]) {
+        const old = await newPage({ id: 'placement' });
+        await old.page.setViewportSize({ width, height });
+        await old.page.addInitScript(([k, v]) => localStorage.setItem(k, v), [STORAGE_KEY, JSON.stringify({ logs: { x: 40, y: 80, w: 640, h: 420, max: false, open: true, collapsed: false }, db: { x: 80, y: 80, w: 700, h: 500, max: false, open: true, collapsed: false } })]);
+        await enterManualMode(old.page);
+        await old.page.waitForTimeout(600);
+        const hits = await old.page.evaluate(() => {
+            const items = [...document.querySelectorAll('[data-window-id],[data-window-avoid]')].map((el) => ({ name: el.dataset.windowId ?? 'bar', r: el.getBoundingClientRect() })).filter((i) => i.r.width);
+            return { items: items.length, hits: items.flatMap((a, i) => items.slice(i + 1).filter((b) => a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom && b.r.top < a.r.bottom).map((b) => `${a.name}×${b.name}`)) };
+        });
+        ok(`placement modes: windows open in an old layout are spread out when it loads (${width}×${height})`, hits.items === 5 && hits.hits.length === 0, JSON.stringify(hits));
+        await old.ctx.close();
+    }
 };
 
 /** 觸控平板：縮放把手伸到視窗外 32 px，看不見但會吃掉點擊；預設位置要離操作列夠遠，每顆鈕整顆點得到 */
@@ -1696,9 +1712,45 @@ const checkTabletPlacement = async () => {
     }
     ok('placement tablet: no window, nor its invisible resize handles, takes taps from the bars', bad.length === 0, bad.join(' | '));
     await ctx.close();
+
+    // 結算卡兩邊放不下一個視窗：可以蓋到卡片，按鈕整顆要點得到（含看不見的縮放把手）
+    for (const [width, height] of [[1024, 768], [1180, 820]]) for (const play of [false, true]) {
+        const card = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+        const p = await card.newPage();
+        p.setDefaultTimeout(8000);
+        if (play) {
+            await p.goto(baseUrl, { waitUntil: 'networkidle' });
+            await openPlaySetup(p);
+            await p.tap('[data-testid="play-start-btn"]');
+            await p.waitForSelector('[data-testid="play-hud"]');
+        } else {
+            await enterManualMode(p);
+            await openViaMenu(p, 'logs');
+        }
+        await p.evaluate((start) => {
+            const e = window.__TACTICAL_ENGINE__;
+            const send = (cmd) => e.bus.emit('UI_COMMAND', cmd);
+            for (const a of e.agents) if (a.team === 1) send({ type: 'EDIT_AGENT', agentId: a.id, hp: 1 });
+            if (start) send({ type: 'START_GAME' });
+            send({ type: 'SET_TIME_SCALE', timeScale: 5 });
+        }, !play);
+        await p.waitForSelector(play ? '[data-testid="play-result"]' : '[data-testid="victory-replay-btn"]', { timeout: 60000 });
+        if (play) await p.tap('[data-testid="play-logs-btn"]');
+        await p.waitForSelector('[data-window-id="logs"]');
+        await p.waitForTimeout(1200);
+        const got = await p.evaluate(() => {
+            const buttons = [...document.querySelectorAll('[data-window-avoid] button')];
+            const covered = buttons.filter((el) => { const r = el.getBoundingClientRect(); for (let i = 1; i < 20; i++) for (let j = 1; j < 6; j++) if (document.elementFromPoint(r.x + r.width * i / 20, r.y + r.height * j / 6)?.closest('[data-window-id]')) return true; return false; });
+            const r = document.querySelector('[data-window-id="logs"]').getBoundingClientRect();
+            return { buttons: buttons.length, covered: covered.map((el) => el.textContent.trim()), logs: [r.x, r.y, r.width, r.height].map(Math.round) };
+        });
+        ok(`placement tablet ${width}×${height}: COMBAT LOGS covers no button of the ${play ? 'PLAY result' : 'result card'}`, got.buttons >= (play ? 3 : 5) && got.covered.length === 0, JSON.stringify(got));
+        await p.screenshot({ path: join(OUT, `tablet-${width}-${play ? 'play' : 'result'}-logs.png`) });
+        await card.close();
+    }
 };
 
-/** COMBAT LOGS：打開就在最新一筆並跟著走；往上捲就停在讀的那一筆，捲回底又跟；滿了之後照樣更新，DOM 只留看得到的幾列 */
+/** COMBAT LOGS：打開就在最新一筆並跟著走；往上捲清單就停住，捲回底補上新的又跟（開打時一直有新紀錄也捲得回來）；滿了之後照樣更新，DOM 只留看得到的幾列 */
 const runLogsSuite = async (touch) => {
     console.log(`\n── COMBAT LOGS follows the newest entry (${touch ? 'phone, finger' : 'desktop, wheel'})`);
     const ctx = await browser.newContext(touch ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1440, height: 900 } });
@@ -1723,7 +1775,8 @@ const runLogsSuite = async (touch) => {
         const box = list.getBoundingClientRect();
         const rows = [...list.querySelectorAll('[data-index]')].map((el) => ({ n: Number(el.textContent.match(/#(\d+)#/)?.[1] ?? 0), r: el.getBoundingClientRect() }));
         const seen = rows.filter(({ r }) => r.bottom > box.top + 1 && r.top < box.bottom - 1).sort((a, b) => a.r.top - b.r.top);
-        return { top: seen[0]?.n, topY: Math.round((seen[0]?.r.top ?? 0) - box.top), newest: seen.at(-1)?.n, below: Math.round(list.scrollHeight - list.scrollTop - list.clientHeight), rows: rows.length };
+        const [shown, total] = [...document.querySelectorAll('[data-window-id="logs"] span')].find((el) => /^\d+ \/ \d+$/.test(el.textContent)).textContent.split(' / ').map(Number);
+        return { top: seen[0]?.n, topY: Math.round((seen[0]?.r.top ?? 0) - box.top), newest: seen.at(-1)?.n, below: Math.round(list.scrollHeight - list.scrollTop - list.clientHeight), rows: rows.length, shown, total };
     });
     await write(200);
     await openViaMenu(page, 'logs');
@@ -1767,7 +1820,7 @@ const runLogsSuite = async (touch) => {
     const reading = await look();
     await write(4, 5);
     const stayed = await look();
-    ok('logs: a small scroll up stops following; the row being read does not move', reading.below > 24 && stayed.below > reading.below && stayed.top === reading.top && Math.abs(stayed.topY - reading.topY) <= 1, JSON.stringify({ reading, stayed }));
+    ok('logs: a small scroll up stops the list; the row being read does not move, the total keeps counting', reading.below > 24 && Math.abs(stayed.below - reading.below) <= 1 && stayed.top === reading.top && Math.abs(stayed.topY - reading.topY) <= 1 && stayed.shown === reading.shown && stayed.total === reading.total + 20, JSON.stringify({ reading, stayed }));
     await scroll(stayed.below + 500);
     // 開打時一直有新紀錄，慢慢往上捲（每秒約 120 px）不能被拉回最底
     await write(4, 3);
@@ -1794,10 +1847,30 @@ const runLogsSuite = async (touch) => {
     const pulled = await page.evaluate(() => { cancelAnimationFrame(window.__pullWatch); return window.__pulls; });
     const slowed = await look();
     ok('logs: a slow scroll up is never pulled back to the bottom', pulled === 0 && slowed.below > 100, JSON.stringify({ pulled, ...slowed }));
-    await scroll(slowed.below + 500);
-    await write(4, 3);
+    if (!touch) {
+        // 新紀錄和滾輪撞在同一幀：只捲一格也要停得住
+        const notches = [];
+        for (let i = 0; i < 12; i++) {
+            await scroll((await look()).below + 500);
+            await Promise.all([write(4, 4), page.waitForTimeout(100 + i * 11).then(() => page.mouse.wheel(0, -100))]);
+            notches.push((await look()).below);
+        }
+        ok('logs: one wheel notch up while entries keep coming is enough to stop', notches.every((below) => below >= 99), notches.join(' '));
+    }
+
+    // 停著讀的時候又多了 80 筆，而且一邊還在寫（每秒約 30 筆）：照一般速度往下捲要回得到最新一筆，之後又跟
+    await write(4, 20);
+    const back = { from: await look(), ms: 0 };
+    const writing = write(4, 45);
+    const started = Date.now();
+    while ((await look()).newest < written - 8 && Date.now() - started < 4500) {
+        if (touch) await scroll(300);
+        else { await page.mouse.wheel(0, 100); await page.waitForTimeout(60); }
+    }
+    back.ms = Date.now() - started;
+    await writing;
     const resumed = await look();
-    ok('logs: scrolling back to the bottom follows again', resumed.newest === written && resumed.below <= 1, JSON.stringify(resumed));
+    ok('logs: scrolling back down reaches the newest entry while new ones keep coming, and follows again', back.ms < 4500 && resumed.newest === written && resumed.below <= 1, JSON.stringify({ ...back, resumed }));
 
     await write(max);
     await write(4, 5);
@@ -1813,6 +1886,12 @@ const runLogsSuite = async (touch) => {
     await page.waitForTimeout(250);
     const filtered = await look();
     ok('logs: changing the filter jumps to its newest entry', filtered.below <= 1 && filtered.newest > written - 6, JSON.stringify({ written, ...filtered }));
+    // 停在舊紀錄時開打（引擎清掉紀錄）：舊的不能留在清單上
+    await scroll(-900);
+    await page.evaluate(() => { const { bus } = window.__TACTICAL_ENGINE__; bus.emit('UI_COMMAND', { type: 'START_GAME' }); bus.emit('UI_COMMAND', { type: 'STOP_GAME' }); });
+    await write(30);
+    const fresh = await look();
+    ok('logs: a new battle replaces the entries being read and is followed', fresh.newest > written - 3 && fresh.below <= 1 && fresh.total < 100, JSON.stringify({ written, ...fresh }));
     await ctx.close();
 };
 

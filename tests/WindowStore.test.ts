@@ -7,6 +7,7 @@ import {
     StorageLike,
     getWindowLayerZ,
     getTopmostWindow,
+    getEscTarget,
     placeWindow,
 } from '../components/ui/window/windowStore';
 import { WINDOW_DEFINITIONS } from '../data/ui/windows';
@@ -287,6 +288,16 @@ describe('WindowStore & Window Clamping/Restoration', () => {
             expect(getTopmostWindow(store.getState(), sampleDefs)?.id).toBe('logs');
             store.front('inspector');
             expect(getTopmostWindow(store.getState(), sampleDefs)).toMatchObject({ id: 'inspector', isMaximized: true });
+        });
+
+        it('Esc restores the maximized window only while it is on top', () => {
+            store.open('inspector');
+            store.maximize('inspector');
+            expect(getEscTarget(store.getState(), sampleDefs)).toBe('inspector');
+            store.open('logs');
+            expect(getEscTarget(store.getState(), sampleDefs)).toBeNull();
+            store.close('logs');
+            expect(getEscTarget(store.getState(), sampleDefs)).toBe('inspector');
         });
 
         it('leaves windows of another mode out of the topmost pick, even when they are open and higher', () => {

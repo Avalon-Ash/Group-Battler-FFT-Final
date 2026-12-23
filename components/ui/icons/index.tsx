@@ -1,5 +1,5 @@
 import { Gamepad2, Camera, Contrast, Focus, Grid3x3, GripVertical, Monitor, Moon, Palette, Snowflake,
-    ArrowLeft, ArrowLeftRight, ArrowRight, Box, Check, ChevronDown, ChevronRight, Crosshair, Database, Diamond, Dices, Download, Eraser, Flag, FolderOpen, GitBranch, GitFork, HeartPulse, ListOrdered, Map as MapIcon, Maximize2, Menu, Minimize2, MousePointer2, Pause, Play, RotateCcw, Save, ScrollText, Search, Settings, Shield, SkipBack, Swords, Trash2, TriangleAlert, Tv, Volume2, WandSparkles, X, Zap,
+    ArrowLeft, ArrowLeftRight, ArrowRight, Box, Check, ChevronDown, ChevronRight, Clapperboard, Crosshair, Database, Diamond, Dices, Download, Eraser, Flag, FolderOpen, GitBranch, GitFork, HeartPulse, ListOrdered, Map as MapIcon, Maximize2, Menu, Minimize2, MousePointer2, PanelsTopLeft, Pause, Play, RotateCcw, Save, ScrollText, Search, Settings, Shield, SkipBack, Swords, Trash2, TriangleAlert, Tv, Volume2, WandSparkles, X, Zap,
 } from 'lucide-react';
 
 /** 全專案透過鍵名使用圖示；鍵名不可改，換圖只改右邊。 */
@@ -28,6 +28,7 @@ export const Icons = {
     Rewind: SkipBack,
     Dice: Dices,
     TV: Tv,
+    Director: Clapperboard,
 
     // --- SYSTEM ---
     Close: X,
@@ -36,6 +37,8 @@ export const Icons = {
     Grip: GripVertical,
     Expand: Maximize2,
     Minimize: Minimize2,
+    /** 視窗版面 */
+    Layout: PanelsTopLeft,
     Log: ScrollText,
     Database,
     Save,

@@ -53,11 +53,12 @@ export function placeWindow(
     viewport: { width: number; height: number },
     blocked: readonly WindowRect[],
     gap: number = UI_WINDOW.PLACE_GAP_PX,
+    ceiling: number = UI_WINDOW.PLACE_TOP_PX,
 ): WindowRect | null {
-    const { MAXIMIZE_MARGIN: margin, PLACE_TOP_PX: ceiling } = UI_WINDOW;
+    const margin = UI_WINDOW.MAXIMIZE_MARGIN;
     const want = def.defaultRect;
     const walls = blocked.map((b) => ({ left: b.x - gap, top: b.y - gap, right: b.x + b.width + gap, bottom: b.y + b.height + gap }));
-    const edges = (min: number, max: number, wallEdges: number[]) => [min, max, ...wallEdges.filter((edge) => edge > min && edge < max)];
+    const edges = (min: number, max: number, wallEdges: number[]) => [...new Set([min, max, ...wallEdges.filter((edge) => edge > min && edge < max)])];
     const xs = edges(margin, viewport.width - margin, walls.flatMap((w) => [w.left, w.right]));
     const ys = edges(ceiling, viewport.height - margin, walls.flatMap((w) => [w.top, w.bottom]));
 
@@ -84,7 +85,11 @@ export function placeWindow(
 }
 
 /** 視窗要讓開的東西：操作列、選單鈕、入口鈕、結算卡 */
-const controlRects = (): WindowRect[] => Array.from(document.querySelectorAll('[data-window-avoid]'), (el) => {
+const CONTROLS = '[data-window-avoid]';
+/** 只算裡面按得到的 */
+const CONTROL_BUTTONS = 'button[data-window-avoid], [data-window-avoid] :is(button, input, [role="slider"])';
+
+const rectsOf = (selector: string): WindowRect[] => Array.from(document.querySelectorAll(selector), (el) => {
     const { x, y, width, height } = el.getBoundingClientRect();
     return { x, y, width, height };
 }).filter((r) => r.width > 0);
@@ -136,6 +141,12 @@ export function getTopmostWindow(windows: Partial<Record<string, WindowState>>, 
         if (win?.isOpen && (!top || win.zIndex > top.zIndex)) top = win;
     }
     return top;
+}
+
+/** Esc 要還原的視窗：只有最上層的那個、而且最大化著；被別的視窗蓋住的最大化視窗不動 */
+export function getEscTarget(windows: Partial<Record<string, WindowState>>, defs: readonly Pick<WindowDef, 'id'>[]): WindowId | null {
+    const top = getTopmostWindow(windows, defs);
+    return top?.isMaximized ? top.id : null;
 }
 
 /**
@@ -265,6 +276,8 @@ export class WindowStore {
     private _layout = { key: '', since: 0, arranged: false };
     /** 為了讓開操作列而挪走的視窗原本在哪：擋路的東西走了就搬回去 */
     private _home: Map<string, WindowRect> = new Map();
+    /** 載入時就開著、還沒排過的：舊存檔的預設位置彼此疊著，第一次排要散開（makeWay） */
+    private _unarranged: Set<string> = new Set();
 
     constructor(defs: WindowDef[] = [], storage?: StorageLike | null) {
         if (storage !== undefined) {
@@ -299,6 +312,7 @@ export class WindowStore {
         for (const [id, state] of Object.entries(restored)) {
             if (!this._windows[id]) {
                 this._windows[id] = state;
+                if (state.isOpen) this._unarranged.add(id);
             }
         }
 
@@ -415,12 +429,13 @@ export class WindowStore {
 
     /**
      * 操作列換了位置（換模式、載入、工具列多一排、結算卡出來）：壓到它們的視窗重排，不擋了再搬回原位；玩家擺過的不動。
+     * 載入時開著的視窗第一次出現，彼此疊著也重排。
      * WindowLayer 定時呼叫。沒有單一事件可聽：操作列延遲載入、先畫在角落下一幀才定位，所以等它們停住才排。
      */
     public makeWay(): void {
         const shown = this._shown();
         if (shown.length === 0) return;
-        const controls = controlRects();
+        const controls = rectsOf(CONTROLS);
         const key = JSON.stringify([controls, shown.map((w) => w.id)]);
         if (key !== this._layout.key) this._layout = { key, since: performance.now(), arranged: false };
         if (this._layout.arranged || performance.now() - this._layout.since < UI_WINDOW.LAYOUT_SETTLE_MS) return;
@@ -429,17 +444,19 @@ export class WindowStore {
         const gap = placeGap();
         for (const win of shown) {
             const def = this._defs.get(win.id);
+            const isFirst = this._unarranged.delete(win.id);
             if (!def || !win.auto) continue;
             const others = shown.filter((w) => w !== win).map((w) => this._displayed(w));
             const home = this._home.get(win.id);
             const at = win.prevRect ? 'prevRect' : 'rect';
+            const isBlocking = touches(this._displayed(win), controls, gap);
             if (home && !touches(home, [...controls, ...others], gap)) {
                 win[at] = home;
                 this._home.delete(win.id);
-            } else if (touches(this._displayed(win), controls, gap)) {
+            } else if (isBlocking || (isFirst && touches(this._displayed(win), others, 0))) {
                 const rect = this._place(win, def);
                 if (!rect) continue;
-                this._home.set(win.id, home ?? win[at]!);
+                if (isBlocking) this._home.set(win.id, home ?? win[at]!);
                 win[at] = rect;
             }
         }
@@ -449,15 +466,17 @@ export class WindowStore {
 
     /**
      * 沒擺過的視窗放哪：讓開操作列和別的視窗；窗太多放不下就只讓開別的視窗的標題列（關閉鈕要按得到），再不行只讓開操作列。
+     * 平板橫放時結算卡兩邊都放不下一個視窗：可以蓋到卡片、用到畫面最上緣，按鈕要露出來。
      * 手機一次只有一個底部面板，不排。
      */
     private _place(win: WindowState, def: WindowDef): WindowRect | null {
         if (typeof document === 'undefined' || isCompactViewport()) return null;
-        const [viewport, controls, gap] = [viewportSize(), controlRects(), placeGap()];
+        const [viewport, controls, gap] = [viewportSize(), rectsOf(CONTROLS), placeGap()];
         const windows = this._shown().filter((w) => w !== win).map((w) => this._displayed(w));
         return placeWindow(def, viewport, [...controls, ...windows], gap)
             ?? placeWindow(def, viewport, [...controls, ...windows.map(titleBarOf)], gap)
-            ?? placeWindow(def, viewport, controls, gap);
+            ?? placeWindow(def, viewport, controls, gap)
+            ?? placeWindow(def, viewport, rectsOf(CONTROL_BUTTONS), gap, UI_WINDOW.MAXIMIZE_MARGIN);
     }
 
     /** 這個模式看得到的視窗（開著、畫在畫面上） */

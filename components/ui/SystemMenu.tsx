@@ -114,7 +114,7 @@ export const SystemMenu: React.FC<SystemMenuProps> = ({
                         <div className="flex flex-col gap-0.5">
                             <span className="ui-heading px-3 py-1 text-fg-muted">{MENU_TEXT.actions}</span>
                             {[
-                                { id: 'reset-layout', label: MENU_TEXT.resetLayout, Icon: Icons.Restart, run: windowActions.resetLayout },
+                                { id: 'reset-layout', label: MENU_TEXT.resetLayout, Icon: Icons.Layout, run: windowActions.resetLayout },
                                 { id: 'load-replay', label: MENU_TEXT.loadReplay, Icon: Icons.Open, run: onLoadReplay },
                             ].map(({ id, label, Icon, run }) => (
                                 <Button

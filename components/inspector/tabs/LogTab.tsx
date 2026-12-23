@@ -1,4 +1,5 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { LogEntry, Team } from '../../../types';
 import { Icons } from '../../ui/icons';
@@ -59,6 +60,9 @@ function matches(log: LogEntry, type: FilterCategory, source: SourceCategory): b
     }
 }
 
+/** 不用 list.isAtEnd()：它自己的捲動監聽排在 onScroll 後面，問到的是上一個位置 */
+const isAtEnd = (el: HTMLElement): boolean => el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+
 export const LogTab: React.FC = () => {
     const view = useView(selectLogView);
     const [filterType, setFilterType] = useState<FilterCategory>('ALL');
@@ -66,9 +70,13 @@ export const LogTab: React.FC = () => {
 
     const total = view?.totalCount ?? 0;
     // 引擎就地改同一個陣列：有新紀錄時 view 才換一個物件，所以記在 view 上，不記在 logs 上
-    const rows = useMemo(() => (view?.logs ?? []).filter((log) => matches(log, filterType, filterSource)), [view, filterType, filterSource]);
+    const live = useMemo(() => (view?.logs ?? []).filter((log) => matches(log, filterType, filterSource)), [view, filterType, filterSource]);
+    // 停在底部就跟著最新一筆；往上捲，清單就停在那一刻，捲回底才補上新的又跟。
+    // 不停住的話，開打時清單每秒長兩、三千 px，往下捲追不上。換一場 logs 是新的陣列，停住的那份就作廢
+    const [held, setHeld] = useState<{ logs: readonly LogEntry[]; rows: LogEntry[] } | null>(null);
+    const reading = held !== null && held.logs === view?.logs;
+    const rows = reading ? held.rows : live;
 
-    // 停在底部就跟著最新一筆；往上捲就停在讀的那一筆（滿了之後最舊的被擠掉也一樣），捲回底又跟
     const scrollRef = useRef<HTMLDivElement>(null);
     const list = useVirtualizer({
         count: rows.length,
@@ -80,26 +88,41 @@ export const LogTab: React.FC = () => {
         anchorTo: 'end',
         followOnAppend: true,
     });
-    // 打開、換篩選都從最新一筆開始
-    useLayoutEffect(() => list.scrollToEnd(), [list, filterType, filterSource]);
-    // 視窗變窄、篩選折成兩行，清單就變矮、不在底部了：跟著走的要貼回去。往上捲過才算不跟
+    // 沒停住就一直在最新一筆。followOnAppend 只管本來就在底部的；打開、換篩選、捲回底一次補上一大段的由這裡貼到底
+    useLayoutEffect(() => { if (!reading && !list.isAtEnd()) list.scrollToEnd(); }, [list, rows, reading]);
+    // 視窗變窄、篩選折成兩行，清單就變矮，也要貼回去
     useEffect(() => {
         const el = scrollRef.current;
-        if (!el) return;
-        let following = true;
-        let top = el.scrollTop;
-        const onScroll = () => {
-            following = list.isAtEnd() || (following && el.scrollTop >= top);
-            top = el.scrollTop;
-        };
-        const resized = new ResizeObserver(() => { if (following) list.scrollToEnd(); });
-        el.addEventListener('scroll', onScroll);
+        if (reading || !el) return;
+        const resized = new ResizeObserver(() => { if (!list.isAtEnd()) list.scrollToEnd(); });
         resized.observe(el);
+        return () => resized.disconnect();
+    }, [list, reading]);
+    // 不在底部就停住。馬上生效（flushSync）：同一幀進來的新紀錄才不會先把人拉回底。
+    // 新的列量到高度之前會有一幀沒貼到底，也會停住；下一幀貼好就放開
+    const onScroll = ({ currentTarget: el }: React.UIEvent<HTMLDivElement>) => {
+        if (!reading && !isAtEnd(el) && view) flushSync(() => setHeld({ logs: view.logs, rows }));
+    };
+    // 捲到底、停下來了就放開。不聽 scrollend：WebKit 用滾輪捲到底不一定會發。
+    // 滑鼠還按著捲軸時先不放：清單一變長，捲軸會照新的長度換算，把人帶回幾千 px 之前。
+    // 按著沒有記在 state：按下去那一刻重畫，瀏覽器有時就抓不到捲軸。手指捲動時瀏覽器會送 pointercancel，不算按著
+    const isPressed = useRef(false);
+    const resumeAtEnd = () => { if (!isPressed.current && scrollRef.current && isAtEnd(scrollRef.current)) setHeld(null); };
+    useLayoutEffect(() => { if (reading && !list.isScrolling) resumeAtEnd(); });
+    useEffect(() => {
+        const release = () => { isPressed.current = false; resumeAtEnd(); };
+        window.addEventListener('pointerup', release);
+        window.addEventListener('pointercancel', release);
         return () => {
-            el.removeEventListener('scroll', onScroll);
-            resized.disconnect();
+            window.removeEventListener('pointerup', release);
+            window.removeEventListener('pointercancel', release);
         };
-    }, [list]);
+    }, []);
+    /** 換篩選就從最新一筆看起 */
+    const filterBy = <T,>(set: (value: T) => void) => (value: string) => {
+        set(value as T);
+        setHeld(null);
+    };
 
     const downloadLogs = () => {
         const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(view?.logs ?? [], null, 2));
@@ -115,13 +138,13 @@ export const LogTab: React.FC = () => {
                 <Segmented
                     ariaLabel="事件類別篩選"
                     value={filterType}
-                    onValueChange={(v) => setFilterType(v as FilterCategory)}
+                    onValueChange={filterBy(setFilterType)}
                     options={LOG_CATEGORY_OPTIONS}
                 />
                 <Segmented
                     ariaLabel="軍隊陣營篩選"
                     value={filterSource}
-                    onValueChange={(v) => setFilterSource(v as SourceCategory)}
+                    onValueChange={filterBy(setFilterSource)}
                     options={LOG_SOURCE_OPTIONS}
                 />
                 <div className="flex grow items-center justify-end gap-2">
@@ -134,7 +157,7 @@ export const LogTab: React.FC = () => {
                 </div>
             </div>
 
-            <div ref={scrollRef} data-testid="log-list" className="ui-scroll flex-1 p-4 select-text">
+            <div ref={scrollRef} onScroll={onScroll} onPointerDown={() => { isPressed.current = true; }} data-testid="log-list" className="ui-scroll flex-1 p-4 select-text">
                 {rows.length === 0 ? (
                     <EmptyState
                         icon={<Icons.Log className="h-8 w-8" />}
