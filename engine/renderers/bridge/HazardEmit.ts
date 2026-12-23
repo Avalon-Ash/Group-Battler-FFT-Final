@@ -117,7 +117,8 @@ export class HazardEmitter implements HazardSink {
             d = pl.sy * cos;
         }
         const q = out.next(pl.img);
-        q.sx = 0; q.sy = 0; q.sw = this.size.w; q.sh = this.size.h;
+        if (pl.srcW > 0) { q.sx = pl.srcX; q.sy = pl.srcY; q.sw = pl.srcW; q.sh = pl.srcH; }
+        else { q.sx = 0; q.sy = 0; q.sw = this.size.w; q.sh = this.size.h; }
         q.ox = a * pl.dx + c * pl.dy + pl.tx;
         q.oy = b * pl.dx + d * pl.dy + pl.ty;
         q.ux = a * pl.w;

@@ -36,6 +36,11 @@ export const VFX_PARTS = {
     FRAMES: { flame: 8, bolt: 3, beam: 4, film: 24 } as const,
     /** 身上狀態的循環連續圖每秒幾格（烘圖時定格數，tools/assets/vfx-film/bake.mjs 讀）；播放時再淡接 */
     FILM_LOOP_FPS: 30,
+    /**
+     * 循環連續圖的全部影格排成一張畫布。GAP：格與格之間的空隙（畫布像素）；線性取樣多碰半個像素，縮小看時反鋸齒的邊緣再往外取一點，
+     * st_* 每一格最外圈本來就透明，加上空隙就碰不到隔壁格。MAX_SIDE：單張的邊長上限（手機的貼圖限制）
+     */
+    FILM_SHEET: { GAP: 2, MAX_SIDE: 2048 } as const,
     /** 各品質階層影格係數 [Tier 0..3]；主形狀永遠保留，只減少影格 */
     TIER_FRAME_RATIO: [1, 1, 0.5, 0.5] as const,
     MIN_FRAMES: 2,

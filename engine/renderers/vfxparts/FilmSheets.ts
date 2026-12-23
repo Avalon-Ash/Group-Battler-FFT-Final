@@ -1,12 +1,15 @@
 /**
- * FilmSheets — 奧義與身上狀態的連續圖（零件 kind 'film'）的下載與切格
+ * FilmSheets — 奧義與身上狀態的連續圖（零件 kind 'film'）的下載、切格與排格
  * -----------------------------------------------------------------------------
  *  - 圖檔在 public/assets/vfx/<id>.webp，由 tools/assets/vfx-film/bake.mjs 產生；格子排法與尺寸在 filmManifest。
  *  - preloadFilm 只先抓壓縮檔（單位出場時呼叫）；解碼要等真的施放，解完由 VFXPartStore 切成影格、原圖立刻釋放，
  *    記憶體只算在零件快取裡。
+ *  - 循環的（身上的狀態）切完排回同一張畫布（filmSheet）：整圈只上傳一次，幾個單位播到不同格也是同一張貼圖。播一次的仍是一格一張。
  */
 
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
+import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
+import { assetUrl } from '../assetUrl';
 import type { PartBounds } from './PartSpec';
 
 /** 循環的連續圖一圈幾秒；播一次的（奧義）是 0 */
@@ -52,7 +55,7 @@ function track<T>(p: Promise<T>): Promise<T> {
 export function preloadFilm(id: VFXFilmId): Promise<Blob> {
     let file = files.get(id);
     if (!file) {
-        file = fetch(`${import.meta.env.BASE_URL}assets/vfx/${id}.webp`).then((r) => {
+        file = fetch(assetUrl(`assets/vfx/${id}.webp`)).then((r) => {
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
             return r.blob();
         });
@@ -72,6 +75,24 @@ export function decodeFilm(id: VFXFilmId, ready: (sheet: ImageBitmap) => void): 
         (e) => { decoding.delete(id); console.error(`[FilmSheets] 奧義連續圖 ${id} 載入失敗，這次施放只有地面特效`, e); },
     );
 }
+
+/** 一張循環連續圖排好的樣子：count 格、一列 cols 格，每格 w×h 個畫布像素，右邊與下面各留空隙；width、height 是整張 */
+export interface FilmSheet { count: number; cols: number; w: number; h: number; width: number; height: number }
+
+/** 排格：邊長不超過 MAX_SIDE、空著的格子最少的排法 */
+export function filmSheet(count: number, w: number, h: number): FilmSheet {
+    const { GAP, MAX_SIDE } = VFX_PARTS.FILM_SHEET;
+    const rows = (cols: number): number => Math.ceil(count / cols);
+    let best = Math.max(1, Math.min(count, Math.floor(MAX_SIDE / (w + GAP))));
+    for (let cols = best - 1; cols >= 1 && rows(cols) * (h + GAP) <= MAX_SIDE; cols--) {
+        if (cols * rows(cols) < best * rows(best)) best = cols;
+    }
+    return { count, cols: best, w, h, width: best * (w + GAP), height: rows(best) * (h + GAP) };
+}
+
+/** 第 i 格左上角在整張裡的位置（畫布像素） */
+export const filmCellX = (s: FilmSheet, i: number): number => (i % s.cols) * (s.w + VFX_PARTS.FILM_SHEET.GAP);
+export const filmCellY = (s: FilmSheet, i: number): number => Math.floor(i / s.cols) * (s.h + VFX_PARTS.FILM_SHEET.GAP);
 
 /** 把第 frame 格（共 frames 格；品質階層減格時取等距的格）畫進零件畫布，ctx 原點在錨點 */
 export function drawFilmFrame(ctx: CanvasRenderingContext2D, id: VFXFilmId, frame: number, frames: number, b: PartBounds, sheet: ImageBitmap | undefined): void {

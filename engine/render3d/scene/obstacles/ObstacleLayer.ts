@@ -58,7 +58,7 @@
 
 import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshDepthMaterial, MeshLambertMaterial, Quaternion, RGBADepthPacking, SRGBColorSpace, TextureLoader, Vector3, type Mesh, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { assetUrl } from '../../loading/assetUrl';
+import { assetUrl } from '../../../renderers/assetUrl';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BLOCK_HEIGHT, HEX_SIZE, OBSTACLE_SPRITE } from '../../../../constants';

@@ -54,7 +54,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { R3D_LOAD, R3D_UNIT } from '../../../../constants/render3d';
 import type { UnitAnimName } from '../../../../data/units/appearance/unitAnim';
 import { UNIT_MODEL_DIR, unitModelSpec } from '../../../../data/units/appearance/unitModels';
-import { assetUrl } from '../../loading/assetUrl';
+import { assetUrl } from '../../../renderers/assetUrl';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import type { LoadScheduler } from '../../loading/LoadScheduler';
 import { mergeUnit } from './UnitMerge';
