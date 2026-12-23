@@ -6,10 +6,10 @@
 ## 0. 下一棒從這裡開始
 
 - **單位站姿（12-23）**：20 隻的待機照設定稿自己擺，五職業各一種；走路、受擊、攻擊、詠唱都搬到新站姿上，換動作時有短暫過渡，整隻上下飄拿掉。順帶修了三隻的鞋頭破洞與兩隻紅隊法師走路裙擺爆尖刺。做法 [ADR 0068](adr/0068-stances-from-the-paintings-and-short-blends.md)，坑在 [unit-remodel](plans/unit-remodel.md#站姿12-23adr-0068)。改姿勢改 `tools/assets/units/stance.py`，試擺與進戰場拍圖的腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\stance\`。
-- **單位收尾（12-24）**：手真的握住東西；弓手會拉弓、法師與輔助的攻擊施法自己擺，頂點落在放出去那一刻；倒下時掉的東西躺平；遊俠羽毛、手壓過的灰斑、坦克袖角、三隻臉都修了。做法 [ADR 0069](adr/0069-hands-that-grip-and-shots-posed-by-hand.md)，坑在 [unit-remodel](plans/unit-remodel.md)「握住、拉弓、動作的時機」。
+- **單位收尾（12-24，已上線）**：手真的握住東西；弓手會拉弓、披風不被手臂扯開，法師與輔助的攻擊施法自己擺，頂點落在放出去那一刻；倒下時掉的東西躺平；遊俠羽毛、手壓過的灰斑、坦克袖角、三隻臉都修了。做法 [ADR 0069](adr/0069-hands-that-grip-and-shots-posed-by-hand.md)，坑在 [unit-remodel](plans/unit-remodel.md)「握住、拉弓、動作的時機」。
 - **下一包**：還沒定。
 - **大整理（12-23，已上線）**：20 隻單位重捏、拔掉 2.5D、載入提速、介面三段、文件；GitHub Pages、Cloud Run（`tactical-os-00043-v5c`）同版，GitHub 的 About 改成 3D。數字與沒驗的在 [cleanup-2026-12-23](plans/cleanup-2026-12-23.md)。最後一個有 2.5D 的版本是標籤 `archive/last-25d`（只在本機）。工作資料夾都拆了，單位的來源模型與工具在 `C:\Git\_asset_staging\units3d_src\`。
-- **README（12-23，已上線）**：中英整份重寫，動圖開場。單位外觀或姿勢大改後，`docs/readme/` 的全員圖與動圖要重錄：`readme.sh`（和上面站姿腳本同一個資料夾），參數照舊。
+- **README（12-23，已上線；圖 12-24 重錄）**：中英整份重寫，動圖開場。單位外觀或姿勢大改後，`docs/readme/` 的全員圖與動圖要重錄：`readme.sh`（和上面站姿腳本同一個資料夾），參數照舊。
 - **沒修掉的**：單位放大看的幾處小毛病、介面幾件小事，都在 [待辦](TODO.md)。真手機與真 Safari 沒驗。
 - **已定案，不重問**：擊殺播報維持自製語音「領主 4」（使用者 12-23「還是領主」）；架構輸出只藏入口、程式留著；git 歷史不動；Cloud Run 要使用者說了才動。
 
