@@ -136,6 +136,8 @@ interface BatchUniforms {
 class InstanceSet {
     public readonly geometry = new InstancedBufferGeometry();
     public count = 0;
+    /** 暖機中：場上還沒有單位也留一個實例，不然 three 直接不畫、驅動程式沒準備到（ADR 0067） */
+    public warm = false;
     private capacity = 0;
     private unit = new InstancedBufferAttribute(new Float32Array(0), UNIT_ATTR_SIZE);
     private tint = new InstancedBufferAttribute(new Float32Array(0), COLOR_ATTR_SIZE);
@@ -155,7 +157,7 @@ class InstanceSet {
     }
 
     public flush(): void {
-        this.geometry.instanceCount = this.count;
+        this.geometry.instanceCount = this.warm ? Math.max(1, this.count) : this.count;
         this.unit.needsUpdate = this.tint.needsUpdate = true;
     }
 
@@ -274,7 +276,8 @@ export class UnitBatches {
         const batch = this.batchOf(proto, source);
         const out: Mesh[] = [];
         for (const [set, from] of [[batch.body, batch.bodyMesh], [batch.xray, batch.xrayMesh]] as const) {
-            set.geometry.instanceCount = 1;
+            set.warm = true;
+            set.flush();
             const mesh = new Mesh(set.geometry, from.material);
             mesh.customDepthMaterial = from.customDepthMaterial;
             mesh.castShadow = from.castShadow;
@@ -288,8 +291,10 @@ export class UnitBatches {
 
     public endWarmup(): void {
         for (const batch of this.batches.values()) {
-            batch.body.geometry.instanceCount = batch.body.count;
-            batch.xray.geometry.instanceCount = batch.xray.count;
+            for (const set of [batch.body, batch.xray]) {
+                set.warm = false;
+                set.flush();
+            }
         }
     }
 

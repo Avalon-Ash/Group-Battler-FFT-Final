@@ -103,7 +103,7 @@
 - ReferenceIntegrity：阻擋新增查不到目標的字串鍵引用，基準只減不增。（`tests/ReferenceIntegrity.test.ts`）
 - AdrIndex：檢查架構決策紀錄的格式、取代鏈與索引。（`tests/AdrIndex.test.ts`、`tools/adr/check-adr.mjs`）
 - HarnessContract：檢查代理合約的 skill、子代理定義、hook 掛載、指令允許清單與環境事實格式。（`tests/HarnessContract.test.ts`）
-- 進入點預算：`npm run build` 在打包後檢查進入點與首屏載入大小，超過預算就失敗。（`package.json`、`tools/check-bundle-budget.mjs`）
+- 進入點預算：`npm run build` 在打包後檢查進入點，以及進入點加預載塊的大小，超過預算就失敗；開門前還要等的 3D 塊與奧義塊不在內。（`package.json`、`tools/check-bundle-budget.mjs`）
 
 ## 15. 導播與鏡頭
 

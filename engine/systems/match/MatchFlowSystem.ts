@@ -1,7 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  MatchFlowSystem — 對局流程（契約 R2）                     ║
 // ║  職責：管「一局接一局」：佈陣、開戰、結算停留、退場、換圖、 ║
-// ║        進場、等素材、生成。取代 useGameApp 裡的巢狀         ║
+// ║        進場、等幾幀、生成。取代 useGameApp 裡的巢狀         ║
 // ║        setTimeout，流程在無畫面下也能跑、能測。             ║
 // ║  上游：hooks/useGameLoop.ts（每個畫面 update 一次）、       ║
 // ║        hooks/useGameApp.ts（切展示模式、手動的隨機戰場）、   ║
@@ -86,7 +86,7 @@ export class MatchFlowSystem {
     private timed: TimedPhase | null = null;
     /** 目前這個階段已經過的毫秒（計時階段，或展示模式的結算停留） */
     private elapsedMs = 0;
-    /** 等素材階段已經過幾個畫面 */
+    /** SPAWN_WAIT 已經過幾個畫面 */
     private waitFrames = 0;
 
     /** 已排好、還沒放上場的陣容；空＝下次佈陣時重排 */
@@ -136,7 +136,7 @@ export class MatchFlowSystem {
         return this.playHero === null ? null : this.heroId;
     }
 
-    /** 渲染用的轉場階段：退場、進場以外都是 IDLE（等素材時畫面已經是 IDLE） */
+    /** 渲染用的轉場階段：退場、進場以外都是 IDLE（等幾幀時畫面已經是 IDLE） */
     public get transition(): 'IN' | 'OUT' | 'IDLE' {
         if (this.timed === 'TRANSITION_OUT') return 'OUT';
         return this.timed === 'TRANSITION_IN' ? 'IN' : 'IDLE';
@@ -340,7 +340,7 @@ export class MatchFlowSystem {
         this.send({ type: 'RANDOMIZE_MAP', w, h, layout });
     }
 
-    /** 把陣容放上場並開戰；預載清單清空。 */
+    /** 把陣容放上場並開戰。 */
     private spawnAndStart(): void {
         this.deal(this.rand);
         this.equipHero();

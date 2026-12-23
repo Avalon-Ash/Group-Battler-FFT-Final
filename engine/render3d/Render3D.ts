@@ -488,7 +488,7 @@ export class Render3D {
             // 準備著色器疊在下載單位的時間裡：場景的東西和第一隻單位一到就先暖機，全部單位共用同一批著色器。
             // 奧義的編譯也同時跑，載不到就播連續圖
             const units = this.unitModels.preload(manifest);
-            const unitsSettled = settleWithTimeout(units, R3D_LOAD.GATE_TIMEOUT_MS);
+            const unitsSettled = settleWithTimeout(units, R3D_LOAD.UNIT_GATE_TIMEOUT_MS);
             // 小物件的圖先好，暖機才編得到有貼圖的那支著色器；圖集卡住也照常開門（小物件不畫，載好後 revision 變了再建）
             const firstSettled = settleWithTimeout([units[0], obstacleSpriteStore.readyPromise, ...this.obstacleModels.preload(engine?.currentScene.textureType), ...this.terrain.preloadCover()], R3D_LOAD.GATE_TIMEOUT_MS);
             // 定好緩衝尺寸與來源圖倍率再送工作給顯示卡：改緩衝尺寸要等顯示卡把前面排的做完，排在後面就白等一秒。

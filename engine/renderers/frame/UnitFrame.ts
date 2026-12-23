@@ -36,6 +36,9 @@ import { AfterimageGhost, computeAfterimageGhosts, createGhostSlots } from "./Af
 
 export type UnitFramePhase = 'IN' | 'OUT' | 'IDLE';
 
+/** 編輯模式正被拖著走：投影不可見，只畫棋座與實體寶石（RenderSpec §4） */
+export const isDragPreview = (agent: Agent): boolean => agent.dragOverQ !== null || agent.dragOverR !== null;
+
 /**
  * [契約 R1] 兩個模擬 tick 之間的畫面插值。tick＝engine.state.time.tick；alpha＝遊戲迴圈的累加餘量／步長（0～1）。
  * 省略或 alpha 1＝畫最新狀態（工具、保真基準、暫停時）。腳點與腳下高度在算排序鍵之前插值；
@@ -228,7 +231,7 @@ export class UnitFrameStore {
     private updateAfterimages(f: MutableUnitFrame, time: number): void {
         const a = f.agent;
         if (f.isCorpse || a.fullyDead || !f.visible || a.banished ||
-            a.dragOverQ !== null || a.dragOverR !== null || a.view.visualStatus === 'POLYMORPH') {
+            isDragPreview(a) || a.view.visualStatus === 'POLYMORPH') {
             f.ghostCount = 0;
             this.afterimages.delete(a);
             return;
@@ -392,8 +395,8 @@ export class UnitFrameStore {
         }
 
         // 腳下地面高度的唯一定義在 VisualMath.getUnitGroundHeight（編輯模式拖曳預覽例外：直接取游標所在格）
-        const isDragPreview = agent.dragOverQ !== null || agent.dragOverR !== null;
-        let groundH = isDragPreview
+        const dragged = isDragPreview(agent);
+        let groundH = dragged
             ? renderHeightAt(agent.dragOverQ ?? agent.q, agent.dragOverR ?? agent.r)
             : VisualMath.getUnitGroundHeight(agent, renderHeightAt, mapConfig);
 
@@ -422,7 +425,7 @@ export class UnitFrameStore {
         // 畫面插值（契約 R1）：在排序鍵、腳下格、殘影之前把腳點與高度退回兩個 tick 之間，之後全部讀插值後的值。
         // 擊飛的屍體一起插值（滑行位移也是每 tick 才前進）；未擊飛的位置跟著平移同一段（轉場位移、血條錨點用）。
         if (step) {
-            const m = this.interpolate(agent, footX, footY, groundH, step, isDragPreview);
+            const m = this.interpolate(agent, footX, footY, groundH, step, dragged);
             baseX += m.x - footX;
             baseY += m.y - footY;
             footX = m.x;
@@ -461,7 +464,7 @@ export class UnitFrameStore {
         f.hudAnchorY = VisualMath.getEntityVisualY(baseY, groundH, 0, agent.physics.z, -hudBarHeight(resolveBodyType(agent)));
 
         // 衝刺／高速移動殘影：屍體與拖曳預覽沒有（屍體的位移是擊飛，不是衝刺）
-        const hasGhosts = !isCorpse && !isDragPreview && agent.trailHistory.length > 0;
+        const hasGhosts = !isCorpse && !dragged && agent.trailHistory.length > 0;
         f.ghostCount = hasGhosts
             ? computeAfterimageGhosts(f.ghosts, agent.trailHistory,
                 agent.physics.vx * agent.physics.vx + agent.physics.vy * agent.physics.vy,

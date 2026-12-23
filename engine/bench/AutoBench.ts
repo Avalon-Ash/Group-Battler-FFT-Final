@@ -66,6 +66,8 @@ interface R3DProbe {
     readonly state: string;
     readonly frames?: number;
     info?: () => R3DProbeInfo;
+    /** 世界閘門的進度；還沒開始載是 null */
+    load?: () => { state: string } | null;
     /** 每幀各段的平均耗時（毫秒；resetTiming 之後累計） */
     timing?: () => { captureMs: number; bridgeSyncMs: number; renderMs: number };
     resetTiming?: () => void;
@@ -96,7 +98,7 @@ const BYTES_PER_PIXEL = 4;
 const PROGRESS_UPDATE_MS = 200;
 /** 等待引擎與渲染器就緒的輪詢間隔（毫秒） */
 const READY_POLL_MS = 50;
-/** 等待引擎與渲染器就緒的上限（毫秒） */
+/** 等待引擎與渲染器就緒的上限（毫秒）；世界閘門還在載入的時間不算（它每一段有自己的上限） */
 const READY_TIMEOUT_MS = 30000;
 /** 秒轉分 */
 const SECONDS_PER_MINUTE = 60;
@@ -220,7 +222,7 @@ function formatDuration(seconds: number): string {
 
 function waitForReady(needEngine: boolean): Promise<GameEngine | null> {
     return new Promise((resolve, reject) => {
-        const deadline = Date.now() + READY_TIMEOUT_MS;
+        let deadline = Date.now() + READY_TIMEOUT_MS;
         const poll = () => {
             const canvas = document.querySelector('canvas');
             const canvasReady = canvas !== null && canvas.width > 0 && canvas.height > 0;
@@ -232,6 +234,7 @@ function waitForReady(needEngine: boolean): Promise<GameEngine | null> {
                 resolve(engine);
                 return;
             }
+            if (r3d?.load?.()?.state === 'loading') deadline = Date.now() + READY_TIMEOUT_MS;
             if (Date.now() >= deadline) {
                 reject(new Error(`AutoBench: timed out waiting for readiness (canvas=${canvasReady}, engine=${engineReady}, r3d=${r3dReady})`));
                 return;

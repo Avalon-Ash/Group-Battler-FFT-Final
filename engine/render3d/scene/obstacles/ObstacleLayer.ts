@@ -58,6 +58,7 @@
 
 import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshDepthMaterial, MeshLambertMaterial, Quaternion, RGBADepthPacking, SRGBColorSpace, TextureLoader, Vector3, type Mesh, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { assetUrl } from '../../loading/assetUrl';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BLOCK_HEIGHT, HEX_SIZE, OBSTACLE_SPRITE } from '../../../../constants';
@@ -413,7 +414,7 @@ export class ObstacleLayer {
     }
 
     private loadLeaves(): Promise<void> {
-        return this.leavesPromise ??= new TextureLoader().loadAsync(import.meta.env.BASE_URL + R3D_OBSTACLE.DIR + R3D_OBSTACLE.LEAVES.FILE).then((texture) => {
+        return this.leavesPromise ??= new TextureLoader().loadAsync(assetUrl(R3D_OBSTACLE.DIR + R3D_OBSTACLE.LEAVES.FILE)).then((texture) => {
             texture.colorSpace = SRGBColorSpace;
             texture.flipY = false;
             texture.anisotropy = R3D_OBSTACLE.LEAVES.ANISOTROPY;
@@ -456,7 +457,7 @@ export class ObstacleLayer {
         if (this.requested.has(key)) return;
         this.requested.set(key, new Promise<void>((resolve) => {
             this.loader.load(
-                `${import.meta.env.BASE_URL}${R3D_OBSTACLE.DIR}${file}`,
+                assetUrl(R3D_OBSTACLE.DIR + file),
                 (gltf) => {
                     this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1, shape.baked === true, PULSE_BY_FILE.get(file));
                     this.settled.add(key);

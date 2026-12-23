@@ -2,9 +2,13 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { autoReload } from './engine/render3d/Render3DGate';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-700.css';
 import './index.css';
+
+// 部署之後舊分頁要的分包已經不在了：重載拿新版，不然 React 會把整頁卸載
+window.addEventListener('vite:preloadError', () => autoReload());
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

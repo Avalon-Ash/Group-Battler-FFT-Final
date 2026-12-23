@@ -113,6 +113,19 @@ describe('UnitBatches', () => {
         expect(batches.group.children.length).toBe(0);
     });
 
+    it('暖機中場上沒有單位也留一個實例可畫；暖機後回到場上的隻數', () => {
+        const proto = prototypeOf();
+        const batches = new UnitBatches();
+        const warm = batches.warmupMeshes(proto);
+        expect(warm).toHaveLength(2);
+        sync(batches, []); // 暖機那次 render 會先觸發 scene.onBeforeRender
+        expect(warm.map((m) => geo(m).instanceCount)).toEqual([1, 1]);
+        batches.endWarmup();
+        expect(warm.map((m) => geo(m).instanceCount)).toEqual([0, 0]);
+        sync(batches, [itemOf(proto, 1), itemOf(proto, 2)]);
+        expect(warm.map((m) => geo(m).instanceCount)).toEqual([2, 0]);
+    });
+
     it('三個著色器的取代在現在這版 three 都找得到目標（找不到會丟例外）', () => {
         const proto = prototypeOf();
         const batches = new UnitBatches();

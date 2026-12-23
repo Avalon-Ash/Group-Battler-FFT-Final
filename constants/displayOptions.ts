@@ -71,14 +71,14 @@ export const DISPLAY_OPTION_KEYS = Object.keys(DISPLAY_OPTIONS) as DisplayOption
 export const DISPLAY_OPTIONS_STORAGE_KEY = 'tactical.displayOptions.v1';
 
 /**
- * 3D 開不起來時的處理（engine/render3d/Render3DGate）：建立失敗、context 遺失沒還原，先自動重載一次；再失敗、
+ * 3D 開不起來時的處理（engine/render3d/Render3DGate）：建立失敗、context 遺失沒還原，先自動重載一次；冷卻時間內再失敗、
  * 或沒有 WebGL2，顯示失敗畫面（index.html 的 #r3d-failure）。
  */
 export const R3D_FAILURE = {
-    /** 這個分頁已經自動重載過一次（sessionStorage） */
+    /** 這個分頁上次自動重載的時間（sessionStorage，epoch 毫秒） */
     SESSION_KEY: 'tactical.r3dRetried',
-    /** 世界開了又撐過這麼久才清掉上面的記號：每次一開起來就遺失 context 的裝置不會一直重載 */
-    STABLE_MS: 30000,
+    /** 自動重載之後這麼久以內不再自動重載：打一陣子就遺失 context 的裝置會看到失敗畫面，不會一直重載 */
+    RELOAD_COOLDOWN_MS: 10 * 60 * 1000,
     /** 失敗畫面上的錯誤訊息最多留幾個字：夠看出是哪一行丟的，又不會撐爆畫面 */
     DETAIL_MAX_CHARS: 300,
     /** context 遺失後等瀏覽器還原的時間；過了就當成失敗（手機切回 App 時通常 1 秒內還原） */

@@ -16,7 +16,10 @@ const DIST = join(ROOT, 'dist');
  * were removed (was 257,000; why the number moved before that is in this file's git log).
  */
 const MEASURED_ENTRY_GZIP = 219_744;
-/** Same measurement: entry + the vendor chunks index.html preloads (what a first visit downloads before the game starts). Was 341,749. */
+/**
+ * Same measurement: entry + the vendor chunks index.html preloads. NOT the lazy Render3D and ultimates chunks
+ * (about 620 kB gzip together), which the loading page also waits for: nothing caps those. Was 341,749.
+ */
 const MEASURED_INITIAL_GZIP = 295_994;
 /** Headroom over the measurement (open-case plan U2: measured value + 3%). Raising it needs a reason in WORKLOG. */
 const HEADROOM = 1.03;

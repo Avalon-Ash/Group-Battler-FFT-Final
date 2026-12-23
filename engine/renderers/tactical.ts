@@ -9,7 +9,7 @@ import { GridSystem } from "../systems/grid";
 import { HexUtils } from "../utils";
 import { TACTICAL_COLORS } from "../../constants";
 import { RenderStats } from "./RenderStats";
-import { getQualityTier } from "./RenderQuality";
+import { getQualityTier, getRenderDpr } from "./RenderQuality";
 import { UnitFrameStore } from "./frame/UnitFrame";
 import { Hex } from "../../types";
 import { RenderList } from "./RenderList";
@@ -260,10 +260,11 @@ export class TacticalRenderer {
                 ctx.fillStyle = TACTICAL_COLORS.SUDDEN_DEATH_ALERT; // red-500
                 ctx.font = 'bold 14px monospace';
                 ctx.textAlign = 'center';
-                ctx.fillText('⚠️ SUDDEN DEATH ⚠️', ctx.canvas.width / 2, TACTICAL_DRAW.SUDDEN_DEATH_TITLE_Y);
+                const centerX = ctx.canvas.width / getRenderDpr() / 2;
+                ctx.fillText('⚠️ SUDDEN DEATH ⚠️', centerX, TACTICAL_DRAW.SUDDEN_DEATH_TITLE_Y);
                 ctx.font = '10px monospace';
                 ctx.fillStyle = TACTICAL_COLORS.SUDDEN_DEATH_SUB;
-                ctx.fillText('DAMAGE UP / HEALING DOWN', ctx.canvas.width / 2, TACTICAL_DRAW.SUDDEN_DEATH_SUBTITLE_Y);
+                ctx.fillText('DAMAGE UP / HEALING DOWN', centerX, TACTICAL_DRAW.SUDDEN_DEATH_SUBTITLE_Y);
             }
         }
     }

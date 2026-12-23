@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DISPLAY_OPTIONS, DISPLAY_OPTION_KEYS, overridingOption, type DisplayOptionDef } from '../constants/displayOptions';
+import { DISPLAY_OPTIONS, DISPLAY_OPTION_KEYS, R3D_FAILURE, overridingOption, type DisplayOptionDef } from '../constants/displayOptions';
 import { parseDisplayQuery, parseStoredDisplayOptions, resolveDisplayOptions } from '../engine/settings/DisplayOptions';
 import { claimAutoReload } from '../engine/render3d/Render3DGate';
 
@@ -46,13 +48,28 @@ describe('畫面選項解析（ADR 0049）', () => {
 });
 
 describe('3D 開不起來：先自動重載一次', () => {
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
 
-    it('同一個分頁只重載一次', () => {
+    it('冷卻時間內只重載一次，中間 3D 正常開過也一樣；過了才能再重載', () => {
         const session = new Map<string, string>();
         vi.stubGlobal('window', { sessionStorage: { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => session.set(k, v) } });
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 23) });
         expect(claimAutoReload()).toBe(true);
         expect(claimAutoReload()).toBe(false);
+        vi.advanceTimersByTime(R3D_FAILURE.RELOAD_COOLDOWN_MS - 1);
+        expect(claimAutoReload()).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(claimAutoReload()).toBe(true);
+        expect(claimAutoReload()).toBe(false);
+    });
+
+    it('失敗畫面的標記和 Render3DGate 要填的欄位對得上', () => {
+        const html = readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+        const panel = /<div id="r3d-failure"[\s\S]*?<\/button>/.exec(html)?.[0] ?? '';
+        for (const part of ['class="rf-reason"', 'class="rf-detail"', '<button']) expect(panel).toContain(part);
     });
 
     it('記不住就不重載，免得一直重載', () => {
