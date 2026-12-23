@@ -16,7 +16,7 @@ from props import held_as, props_of
 
 PERIOD = 2.6            # seconds of one breath
 SIDES = (('l', 1), ('r', -1))
-BUSY = 30              # turned this far from the KayKit stance a limb is in the act, and does what the clip says
+WIND_UP = 0.3                           # of a blow: until then the stance turns into the clip's
 HELD = 0.5              # how much of the clip's motion the other arm takes part in
 ACTING = {'TANK': 'r', 'WARRIOR': 'lr'}      # arms that swing the blade; everything else stays with the stance
 SWING = ((0, 0), (0.35, 0.20), (0.74, 0.37), (1, 0.50))    # which part of that clip to show when: it hits half way through, the game at the end
@@ -121,11 +121,6 @@ def stance_of(name):
 TORSO = ('hips', 'spine', 'chest', 'head')
 STEPS = 24              # frames of a clip made here
 STRING, ARROW = 'handIK.l', 'handIK.r'      # controls of the KayKit rig that no skin hangs on
-
-
-def busy(angle):
-    x = min(1, math.degrees(angle) / BUSY)
-    return x * x * (3 - 2 * x)
 
 
 def arm_of(s):
@@ -445,13 +440,17 @@ def act(body, stance, props, stood, keys, action, string):
             (p, a), (q, b) = f0[s], f1[s]
             lift = min(0.07, 0.4 * (q - p).length) * math.sin(math.pi * u)
             feet[s] = p.lerp(q, u) + Vector((0, 0, lift)), a.slerp(b, u)
-        fast = max((2 * math.degrees(math.acos(min(1, abs(turned[b].normalized().dot(q.normalized()))))), b) for b, q in (before or turned).items() if b in chain)
-        if fast[0] > FLICK:
-            raise ValueError(f'{action.name} frame {f}: {fast[1]} turns {fast[0]:.0f} degrees at once')
-        before = dict(turned)
+        before = steady(action, f, before, turned)
         body.key(curves, f, legs(body, turned, shifts, feet), shifts)
     action.fcurves.clear()
     curves.write(action)
+
+
+def steady(action, f, before, turned):
+    fast = max((2 * math.degrees(math.acos(min(1, abs(turned[b].normalized().dot(q.normalized()))))), b) for b, q in (before or turned).items())
+    if fast[0] > FLICK:
+        raise ValueError(f'{action.name} frame {f}: {fast[1]} turns {fast[0]:.0f} degrees at once')
+    return dict(turned)
 
 
 def drop(body, seen, things, action):
@@ -517,21 +516,20 @@ def onto(body, stance, stood, start, seen, acting, action):
     """The clip's motion away from `start`, played from our stance."""
     _, was, lay = start
     stood, shifts, _ = stood
-    curves = Curves()
+    curves, before = Curves(), None
     for f, (_, turn, place) in enumerate(seen):
         turned = {b: turn[b] @ was[b].inverted() @ stood[b] for b in TORSO}
         if acting:                                                      # into a blow the whole body goes, and there it is the clip's
-            into = busy(max(was[b].rotation_difference(turn[b]).angle for b in TORSO[:3]))
+            into = EASE['smooth'](min(1, f / (len(seen) - 1) / WIND_UP))
             turned = {b: stood[b].slerp(turn[b], into) for b in TORSO}
         in_chest = lambda q, b: q['chest'].inverted() @ q[b]
         for s, _ in SIDES:
-            off = in_chest(was, f'upperarm.{s}').rotation_difference(in_chest(turn, f'upperarm.{s}')).angle
-            off = max(off, in_chest(was, f'lowerarm.{s}').rotation_difference(in_chest(turn, f'lowerarm.{s}')).angle)
-            taken = busy(off) if s in acting else 0
+            taken = into if s in acting else 0
             for b in arm_of(s):
                 along = Quaternion().slerp(in_chest(turn, b) @ in_chest(was, b).inverted(), HELD) @ in_chest(stood, b)
                 turned[b] = turned['chest'] @ along.slerp(in_chest(turn, b), taken)
         turned['root'] = Quaternion()                                   # some clips turn it as well
+        before = steady(action, f, before, turned) if acting else None
         moved = {**shifts, 'hips': shifts['hips'] + place['hips'] - lay['hips']}
         feet = {}
         for s, sign in SIDES:
