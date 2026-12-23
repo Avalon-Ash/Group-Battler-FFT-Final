@@ -146,8 +146,8 @@ export const SkillDbTab: React.FC = () => {
     return (
         <div className="flex flex-col h-full bg-transparent overflow-hidden">
             {/* Header / Controls */}
-            <div className="p-4 border-b border-line-subtle/10 shrink-0 space-y-3">
-                <div className="flex justify-between items-center">
+            <div className="p-4 border-b border-line-subtle/10 shrink-0 flex flex-wrap items-center gap-3">
+                <div className="flex grow justify-between items-center gap-3">
                     <h2 className="ui-heading text-ui-title text-fg-primary">SKILL DATABASE</h2>
                     <span className="font-mono text-ui-num text-fg-muted bg-surface-slot px-2 py-0.5 rounded-ui-tag border border-line-subtle/10">
                         {filteredSkills.length} SKILLS

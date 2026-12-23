@@ -1237,9 +1237,9 @@ const runBottomSheetSuite = async () => {
     // 2. Assert width = viewport width (390)
     ok('narrow screen: width equals viewport width', active && near(active.rect.width, 390, 2), `${active?.rect.width} vs 390`);
 
-    // 3. Assert bottom edge flush with viewport bottom (844)
-    // 手動模式底部面板要讓開播放列（index.css 的 --ui-sheet-bottom = 96px）
-    ok('narrow screen: bottom sheet stays clear of the playback bar', active && near(active.rect.bottom, 844 - 96, 2), `${active?.rect.bottom} vs 748`);
+    // 3. 底部面板停在播放列上面：和播放列實際的上緣比，不寫死數字
+    const barTop = await page.evaluate(() => document.querySelector('[data-testid="playback-hud"]').getBoundingClientRect().top);
+    ok('narrow screen: bottom sheet stays clear of the playback bar', active && active.rect.bottom <= barTop && active.rect.bottom > barTop - 24, `${active?.rect.bottom} vs bar ${barTop}`);
     await checkControlBars(page, 'phone');
 
     // 4. Assert height <= 72vh (844 * 0.72 = 607.68)
@@ -1271,6 +1271,157 @@ const runBottomSheetSuite = async () => {
     const logsRect = await rectOf(page, 'logs');
     ok('wide screen restore: logs window recovered desktop rect', logsRect && near(logsRect.width, 640, 2) && near(logsRect.height, 420, 2), JSON.stringify(logsRect));
 
+    await ctx.close();
+};
+
+/**
+ * 手機直橫兩向：每個視窗都用手指開、看得到內容、關得掉，而且不蓋住播放列；開關的觸控範圍 44 px；轉向後仍成立；連殺字不超出畫面。
+ * 視窗清單從 data/ui/windows.ts 讀，新增視窗自動納入。
+ */
+const PHONE_VIEWS = [['portrait', 390, 844], ['landscape', 844, 390]];
+/** 內容看得到的最小高度（px）：檢查器與 SETTINGS 量目前分頁露出來的高度，其餘量視窗內容區 */
+const PHONE_MIN_CONTENT_PX = 120;
+/** 量點不點得到：在元素裡取 9×9 個點，回傳點得到的比例；圓鈕（播放鍵）只取圓裡的點 */
+const hitShare = (page, sel, round = false) => page.evaluate(([s, isRound]) => {
+    const el = document.querySelector(s);
+    if (!el) return -1;
+    const r = el.getBoundingClientRect();
+    let hit = 0, n = 0;
+    for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) {
+        if (isRound && Math.hypot(i - 5, j - 5) > 4.5) continue;
+        n++;
+        const top = document.elementFromPoint(r.left + r.width * i / 10, r.top + r.height * j / 10);
+        if (top && el.contains(top)) hit++;
+    }
+    return hit / n;
+}, [sel, round]);
+const sheetLayout = (page, id) => page.evaluate((wid) => {
+    const win = document.querySelector(`[data-window-id="${wid}"]`);
+    const bar = document.querySelector('[data-testid="playback-hud"]').getBoundingClientRect();
+    const panel = win.querySelector('[role="tabpanel"][data-state="active"]') ?? win.querySelector('[data-window-body]');
+    const [w, p] = [win.getBoundingClientRect(), panel.getBoundingClientRect()];
+    return { top: Math.round(w.top), bottom: Math.round(w.bottom), barTop: Math.round(bar.top), barCenterX: Math.round(bar.left + bar.width / 2), content: Math.round(Math.min(p.bottom, w.bottom) - Math.max(p.top, w.top)) };
+}, id);
+
+const runPhoneWindowsSuite = async () => {
+    for (const [tag, width, height] of PHONE_VIEWS) {
+        console.log(`\n── Phone windows (${tag} ${width}×${height})`);
+        const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(8000);
+        page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message.slice(0, 300)));
+        const PLAY = '[data-testid="playback-play-btn"]';
+        const tapMenu = async (id) => { await page.tap('[data-testid="system-menu-button"]'); await page.tap(`[data-testid="menu-item-${id}"]`); await page.waitForSelector(`[data-window-id="${id}"] [data-window-body]`); await page.waitForTimeout(400); };
+        const idsFor = (mode) => page.evaluate(async (m) => (await import('/data/ui/windows.ts')).WINDOW_DEFINITIONS.filter((d) => d.modes.includes(m)).map((d) => d.id), mode);
+        /** 真的用手指點關閉鈕，再看視窗還在不在 */
+        const closeByTap = async (id, where) => {
+            const close = `[data-window-id="${id}"] [data-window-btn="close"]`;
+            const share = await hitShare(page, close);
+            await page.tap(close).catch(() => {});
+            await page.waitForTimeout(250);
+            ok(`phone ${tag} ${where} ${id}: the whole close button takes taps and closes the window`, share === 1 && (await rectOf(page, id)) === null, `hit ${share}`);
+        };
+        /** 開關：中心上下左右各 21 px 都要點得到同一個開關 */
+        let switches = 0;
+        const checkSwitches = async (id) => {
+            switches += await page.locator(`[data-window-id="${id}"] [role="switch"]`).count();
+            const bad = await page.evaluate((wid) => [...document.querySelectorAll(`[data-window-id="${wid}"] [role="switch"]`)].flatMap((el) => {
+                el.scrollIntoView({ block: 'center' });
+                const r = el.getBoundingClientRect(); const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+                const miss = [[0, -21], [0, 21], [-21, 0], [21, 0]].filter(([dx, dy]) => { const top = document.elementFromPoint(x + dx, y + dy); return !(top && (top === el || top.closest('label')?.control === el)); });
+                return miss.length ? [`${el.getAttribute('aria-label')} ${JSON.stringify(miss)}`] : [];
+            }), id);
+            ok(`phone ${tag} ${id}: every switch takes taps over 44 px`, bad.length === 0, bad.join('; '));
+        };
+
+        await page.goto(baseUrl, { waitUntil: 'networkidle' });
+        await page.waitForTimeout(600);
+        for (const id of await idsFor('SHOWCASE')) { await tapMenu(id); await closeByTap(id, 'showcase'); }
+
+        await page.tap('[data-testid="showcase-enter-btn"]');
+        await page.waitForSelector(PLAY);
+        await page.waitForTimeout(1200);
+        // 檢查器與行為樹要有選中的單位才有內容；點單位的路徑在 inspector-cmd 組，這裡直接用選取儲存
+        const pick = () => page.evaluate(async () => (await import('/hooks/useSelection.ts')).selectionStore.set([window.__TACTICAL_ENGINE__.agents[0].id]));
+        for (const id of await idsFor('MANUAL')) {
+            if (id === 'inspector') { await pick(); await page.waitForSelector('[data-window-id="inspector"] [role="tabpanel"]'); await page.waitForTimeout(400); }
+            else if (id === 'behaviorTree') { await pick(); await page.waitForSelector('[data-testid="inspector-open-bt"]'); await page.tap('[data-testid="inspector-open-bt"]'); await page.waitForSelector('[data-window-id="behaviorTree"] [data-window-body]'); await page.waitForTimeout(400); }
+            else await tapMenu(id);
+            const s = await sheetLayout(page, id);
+            const play = await hitShare(page, PLAY, true);
+            ok(`phone ${tag} ${id}: stays on screen, off the playback bar, and the whole play button takes taps`, s.top >= 0 && s.bottom <= s.barTop && play === 1, JSON.stringify({ ...s, play }));
+            ok(`phone ${tag} ${id}: at least ${PHONE_MIN_CONTENT_PX} px of content is visible`, s.content >= PHONE_MIN_CONTENT_PX, `${s.content}`);
+            await checkSwitches(id);
+            if (id === 'settings') { await page.tap('[data-testid="settings-tab-display"]'); await page.waitForTimeout(300); await checkSwitches(id); }
+            await page.screenshot({ path: join(OUT, `phone_${tag}_${id}.png`) });
+            await closeByTap(id, 'manual');
+            if (id === 'behaviorTree') await page.evaluate(async () => (await import('/hooks/useSelection.ts')).selectionStore.clear());
+        }
+
+        ok(`phone ${tag}: the switch check really found switches (probe check)`, switches >= 8, `${switches}`);
+
+        // 視窗開著按播放鍵真的會開打；再轉個方向，播放列回到正中、視窗仍然讓開它
+        await tapMenu('logs');
+        await page.tap(PLAY);
+        await page.waitForTimeout(300);
+        ok(`phone ${tag}: tapping play with a window open starts the battle`, await page.evaluate(() => window.__TACTICAL_ENGINE__.isRunning) === true);
+        for (const [w, h] of [[height, width], [width, height]]) {
+            await page.setViewportSize({ width: w, height: h });
+            await page.waitForTimeout(600);
+            const s = await sheetLayout(page, 'logs');
+            ok(`phone ${tag} rotated to ${w}×${h}: the bar re-centres and the window stays off it`, s.top >= 0 && s.bottom <= s.barTop && Math.abs(s.barCenterX - w / 2) <= 2, JSON.stringify(s));
+        }
+        await closeByTap('logs', 'after rotating');
+
+        // 連殺字：最長的一句放在畫面四個角落，量真正畫下去的範圍
+        const outside = await page.evaluate(async () => {
+            const e = window.__TACTICAL_ENGINE__; const cam = e.renderer.camera;
+            const canvas = [...document.querySelectorAll('canvas')].find((c) => c.getContext('2d')); const box = canvas.getBoundingClientRect();
+            const proto = CanvasRenderingContext2D.prototype; const stroke = proto.strokeText; const seen = [];
+            proto.strokeText = function (text, ...rest) {
+                if (text === 'QUADRA KILL') { const m = this.getTransform(); const half = this.measureText(text).width * m.a / 2; seen.push([m.e - half, this.canvas.width - m.e - half, m.f, this.canvas.height - m.f].map(Math.round)); }
+                return stroke.call(this, text, ...rest);
+            };
+            const bad = [];
+            for (const [fx, fy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+                seen.length = 0;
+                e.renderer.hud.addFloatingText((fx - 0.5) * box.width / cam.zoom + cam.x, (fy - 0.5) * box.height / cam.zoom + cam.y, 'QUADRA KILL', '#ffffff', 32, 'KILL_STREAK');
+                await new Promise((r) => setTimeout(r, 1200));
+                if (seen.length < 5 || seen.some((s) => s.some((v) => v < 0))) bad.push({ at: [fx, fy], frames: seen.length, worst: seen.find((s) => s.some((v) => v < 0)) });
+            }
+            proto.strokeText = stroke;
+            return bad;
+        });
+        ok(`phone ${tag}: kill banners stay inside the screen from every corner`, outside.length === 0, JSON.stringify(outside));
+        await ctx.close();
+    }
+};
+
+/** 主按鈕與選中的分頁：滑鼠移上去維持自己的顏色，不變成一般按鈕的灰；沒選中的照舊有滑過的底色 */
+const runHoverSuite = async () => {
+    console.log('\n── Button hover colours');
+    const { ctx, page } = await newPage({ id: 'logs' });
+    await enterManualMode(page);
+    await openViaMenu(page, 'logs');
+    await openViaMenu(page, 'zoneSettings');
+    const [primaryHover, on, greyHover] = await page.evaluate(() => ['--mat-primary-hover', '--mat-control-on-bg', '--mat-control-hover-bg'].map((v) => {
+        const el = document.body.appendChild(Object.assign(document.createElement('i'), { style: `background:var(${v})` }));
+        const c = getComputedStyle(el).backgroundColor; el.remove(); return c;
+    }));
+    const cases = [
+        ['play button', '[data-testid="playback-play-btn"]', primaryHover],
+        ['selected tool', '[data-testid="map-toolbar"] button[title="選取 / 移動"]', primaryHover],
+        ['primary button in a window', '[data-window-id="zoneSettings"] .ctl-primary', primaryHover],
+        ['selected filter', '[data-window-id="logs"] [role="radio"][data-state="on"]', on],
+        ['idle filter', '[data-window-id="logs"] [role="radio"][data-state="off"]', greyHover],
+        ['plain icon button', 'button[title="重新開始"]', greyHover],
+    ];
+    for (const [name, sel, want] of cases) {
+        await page.locator(sel).first().hover();
+        await page.waitForTimeout(250); // .ctl 的顏色過場 120 ms
+        const got = await page.locator(sel).first().evaluate((el) => getComputedStyle(el).backgroundColor);
+        ok(`hover: ${name}`, got === want, `${got} vs ${want}`);
+    }
     await ctx.close();
 };
 
@@ -2992,6 +3143,8 @@ try {
     if (!filterOnly || filterOnly.includes('showcase-pin')) await runShowcaseAndPinSuite();
     if (!filterOnly || filterOnly.includes('inspector-cmd')) await runInspectorCommandSuite();
     if (!filterOnly || filterOnly.includes('bottom-sheet')) await runBottomSheetSuite();
+    if (!filterOnly || filterOnly.includes('phone-windows')) await runPhoneWindowsSuite();
+    if (!filterOnly || filterOnly.includes('hover')) await runHoverSuite();
     if (!filterOnly || filterOnly.includes('touch-reduced-motion')) await runTouchTargetAndReducedMotionSuite();
     if (!filterOnly || filterOnly.includes('tablet-edge')) await runTabletEdgeSuite();
     if (!filterOnly || filterOnly.includes('touch-scroll')) await runTouchScrollSuite();

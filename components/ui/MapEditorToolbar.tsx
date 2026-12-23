@@ -76,7 +76,7 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
     const { dragHandlers, style, isDragging } = useDraggable(ref, {
         anchor: 'top-center',
         margin: isCompact ? UI_PIN.TOOLBAR_MARGIN_COMPACT : UI_PIN.TOOLBAR_MARGIN,
-        storageKey: UI_PIN.STORAGE_KEYS.mapEditor,
+        storageKey: isCompact ? undefined : UI_PIN.STORAGE_KEYS.mapEditor,
     });
 
     const isUnitTool = tool === ToolType.ADD_BLUE || tool === ToolType.ADD_RED;

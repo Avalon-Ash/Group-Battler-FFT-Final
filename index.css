@@ -20,6 +20,8 @@
     --team-border-radius: var(--token-team-red-radius);
   }
   :root {
+    /* 底部面板的上緣至少離畫面頂端這麼遠：讓開右上角的選單鈕（top-3 的 12 px＋44 px＋間隔） */
+    --ui-sheet-top: 64px;
     /* Mirrors UI_WINDOW.TOUCH_TARGET_MIN_PX (constants.ts). */
     --touch-target-min: 44px;
   }
@@ -71,12 +73,13 @@
     color: rgb(var(--token-fg-secondary));
     transition: background-color 120ms, border-color 120ms, color 120ms;
   }
-  .ctl:hover:not(:disabled):not([data-disabled]) {
+  /* :where 把「沒停用」的條件算 0 權重：主按鈕、選中狀態自己的滑過樣式才蓋得過這一條 */
+  .ctl:hover:where(:not(:disabled):not([data-disabled])) {
     background: var(--mat-control-hover-bg);
     border-color: var(--mat-control-hover-border);
     color: rgb(var(--token-fg-primary));
   }
-  .ctl:active:not(:disabled):not([data-disabled]) {
+  .ctl:active:where(:not(:disabled):not([data-disabled])) {
     background: var(--mat-control-press-bg);
     border-color: var(--mat-control-press-border);
     box-shadow: none;
@@ -782,20 +785,13 @@
 /* 結算畫面的底：戰鬥已結束，全螢幕模糊不影響操作 */
 .ui-scrim { background: rgba(0, 0, 0, 0.6); }
 
-/* 手機版面（和 hooks/useCompactViewport.ts 的 COMPACT_QUERY 同一個條件）：標題不能超出螢幕；底部面板要讓開播放列 */
+/* 手機版面（和 hooks/useCompactViewport.ts 的 COMPACT_QUERY 同一個條件）：標題不能超出螢幕 */
 @media (max-width: 900px), (max-height: 500px) and (orientation: landscape) {
   :root {
     --ui-font-hero: 40px;
     --ui-font-hero-lh: 44px;
     --ui-font-display: 32px;
     --ui-font-display-lh: 36px;
-  }
-  [data-hud='on'] {
-    --ui-sheet-bottom: calc(96px + env(safe-area-inset-bottom));
-  }
-  /* PLAY 的技能列：高度由 useViewInsets 量（展示模式沒有操作列，值是 0） */
-  [data-hud='off'] {
-    --ui-sheet-bottom: var(--ui-bar-inset, 0px);
   }
 }
 
@@ -818,6 +814,13 @@
     --ui-font-body: 14px;
     --ui-font-body-lh: 22px;
     --ui-scrollbar: 4px;
+  }
+  /* 開關外觀 40×24 不變；可按的範圍是外層 label 的 44×44，多出來的用負邊界收回，列高不變 */
+  .ui-switch {
+    justify-content: center;
+    min-width: var(--touch-target-min);
+    min-height: var(--touch-target-min);
+    margin: calc((24px - var(--touch-target-min)) / 2) calc((40px - var(--touch-target-min)) / 2);
   }
   [data-window-id] [data-window-titlebar="true"] {
     min-height: var(--touch-target-min);
@@ -872,13 +875,12 @@
   .status-effect-icon { width: var(--ui-status-icon-mobile); height: var(--ui-status-icon-mobile); }
 }
 
-@media (max-width: 900px), (max-height: 500px) and (orientation: landscape) {
-  [data-window-id="inspector"] { --ui-sheet-bottom: calc(var(--ui-status-sheet-bottom) + env(safe-area-inset-bottom)); }
-}
 @media (max-width: 900px) and (orientation: landscape), (max-height: 500px) and (orientation: landscape) {
-  /* 檢查器在矮畫面頂到上緣：標題列右邊讓開選單鈕（離邊 12＋寬 44＋間隔 8），關閉鈕才按得到 */
-  [data-window-id="inspector"] [data-window-titlebar] { padding-right: 64px; }
-  .inspector-status .inspector-header { padding-block: 0; }
+  /* 矮畫面的底部面板可以頂到上緣，和選單鈕（top-3）齊高：標題列右邊讓開選單鈕（離邊 12＋寬 44＋間隔 8），關閉鈕才按得到。
+     展示模式沒有操作列（--ui-bar-inset 是 0），面板到不了選單鈕的高度，不必讓 */
+  :root { --ui-sheet-top: 12px; }
+  [data-window-id] [data-window-titlebar] { padding-right: clamp(12px, var(--ui-bar-inset, 0px), 64px); }
+  .inspector-status .inspector-header { padding-block: 0; padding-right: 64px; }
   /* 高度不夠上下排：左欄血魔與操控，右欄整欄給分頁 */
   .inspector-status .inspector-content { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 3fr); align-items: start; padding: var(--ui-status-inset); gap: var(--ui-status-inset); }
   .inspector-status .inspector-tabs { grid-area: 1 / 2 / -1 / 3; height: 100%; gap: 0; padding-top: 0; }

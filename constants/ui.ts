@@ -25,9 +25,10 @@ export const UI_WINDOW = {
      *  條件組在 hooks/useCompactViewport.ts；index.css 的 @media 寫同一個條件（tests/CompactViewport.test.ts 對照） */
     SHEET_BREAKPOINT: 900,
     SHEET_LANDSCAPE_MAX_HEIGHT: 500,
+    /** 底部面板連同下面的操作列最多佔畫面高的百分比 */
     SHEET_MAX_VH: 72,
-    /** 底部面板的上緣至少離畫面頂端這麼遠（px）：讓開右上角的選單鈕（top-3 的 12 px＋44 px＋間隔），關閉鈕才按得到 */
-    SHEET_TOP_CLEAR_PX: 64,
+    /** 底部面板的下緣和操作列（播放列、PLAY 技能列）之間留多少（px） */
+    SHEET_BAR_GAP_PX: 8,
     /** PLAY 進行中，浮動視窗不進畫面最底下這一段（px），才不會蓋住技能列：滑鼠版技能列 82（--ui-play-slot、--ui-play-pad）＋離底 8＋間隔 6 */
     PLAY_BAR_CLEAR_PX: 96,
     /** Corner handle edge length = edge thickness * this factor. */

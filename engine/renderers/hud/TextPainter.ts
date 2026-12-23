@@ -34,6 +34,20 @@ function jitterHash(t: number): number {
     return Math.abs(Math.sin(t * TEXT_BREAK_JITTER.HASH_FREQ) * TEXT_BREAK_JITTER.HASH_SCALE) % 1;
 }
 
+/**
+ * 連殺字整條留在畫布裡：太寬就縮，太靠邊就往內推。
+ * m＝目前的變換（a 縮放、e／f 字中心的裝置像素）；w、h＝字最大時的寬高（世界單位）；回傳的位移也是世界單位。
+ */
+export function fitBanner(m: { a: number; e: number; f: number }, canvas: { width: number; height: number }, w: number, h: number) {
+    const pad = canvas.width * TEXT_ANIM.KILL_EDGE_PAD;
+    const scale = Math.min(1, (canvas.width - pad * 2) / (w * m.a));
+    const push = (at: number, size: number, limit: number) => {
+        const half = Math.min(limit / 2, size * scale * m.a / 2 + pad);
+        return (Math.min(Math.max(at, half), limit - half) - at) / m.a;
+    };
+    return { scale, dx: push(m.e, w, canvas.width), dy: push(m.f, h, canvas.height) };
+}
+
 export const TextPainter = {
     
     drawFloatingText(ctx: CanvasRenderingContext2D, hud: HUDSystem) {
@@ -81,9 +95,13 @@ export const TextPainter = {
             if (d.type === 'KILL_STREAK') {
                 const pop = Math.min(1, (1 - lifePct) * A.KILL_POP_SPEED);
                 const pulse = 1 + Math.sin(lifePct * A.KILL_PULSE_FREQ) * A.KILL_PULSE_AMP;
-                const scale = pop * pulse * A.KILL_SCALE;
-                ctx.scale(scale, scale);
                 ctx.font = fontFor('KILL', d.size);
+                if (d.cachedWidth === undefined) d.cachedWidth = ctx.measureText(d.text).width;
+                const peak = A.KILL_SCALE * (1 + A.KILL_PULSE_AMP);
+                const fit = fitBanner(ctx.getTransform(), ctx.canvas, (d.cachedWidth + A.KILL_STROKE_W) * peak, d.size * peak);
+                ctx.translate(fit.dx, fit.dy);
+                const scale = pop * pulse * A.KILL_SCALE * fit.scale;
+                ctx.scale(scale, scale);
 
                 ctx.lineWidth = A.KILL_STROKE_W;
                 ctx.lineJoin = 'round';

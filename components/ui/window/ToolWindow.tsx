@@ -19,7 +19,7 @@ export interface ToolWindowProps {
     className?: string;
     /** Classes for the scrollable content body (defaults to padded). Pass e.g. `p-0` for edge-to-edge content. */
     contentClassName?: string;
-    /** 浮動視窗不進畫面最底下這一段（px）；手機底部面板另外讓開（index.css 的 --ui-sheet-bottom） */
+    /** 浮動視窗不進畫面最底下這一段（px）；手機底部面板另外讓開（useViewInsets 量的 --ui-bar-inset） */
     bottomClear?: number;
     onClose?: () => void;
 }
@@ -140,20 +140,17 @@ export const ToolWindow: React.FC<ToolWindowProps> = ({
         s: area.height - (displayRect.y + (isCollapsed ? 0 : displayRect.height)),
     };
 
-    const maxSheetHeightPx = Math.round(viewport.height * (UI_WINDOW.SHEET_MAX_VH / 100));
     const windowStyle: React.CSSProperties = isNarrow
         ? {
             position: 'fixed',
             left: 0,
             right: 0,
-            bottom: 'var(--ui-sheet-bottom, 0px)',
+            bottom: 'var(--ui-bar-inset, 0px)',
             top: 'auto',
             width: `${viewport.width}px`,
             maxWidth: '100vw',
-            height: isCollapsed ? 'auto' : id === 'inspector'
-                ? `min(${Math.min(displayRect.height, maxSheetHeightPx)}px, calc(100dvh - var(--ui-sheet-bottom) - var(--ui-status-inset)))`
-                : `min(${Math.min(displayRect.height, maxSheetHeightPx)}px, calc(100dvh - var(--ui-sheet-bottom, 0px) - ${UI_WINDOW.SHEET_TOP_CLEAR_PX}px))`,
-            maxHeight: `${UI_WINDOW.SHEET_MAX_VH}vh`,
+            height: isCollapsed ? 'auto'
+                : `min(${displayRect.height}px, calc(${UI_WINDOW.SHEET_MAX_VH}vh + var(--ui-bar-inset, 0px)), calc(100dvh - var(--ui-bar-inset, 0px) - var(--ui-sheet-top)))`,
             zIndex: state.zIndex,
             pointerEvents: 'auto',
             transition: 'none',

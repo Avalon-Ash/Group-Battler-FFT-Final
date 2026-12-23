@@ -97,11 +97,10 @@ export class EventHUDMapper {
         let xOffset = 0;
 
         if (event.type === 'DAMAGE') {
-            const val = Math.abs(event.value || 0);
-            text = val.toString();
-            if (event.text) {
-                text = `${text} ${event.text === 'ABSORB' ? '吸收' : event.text}`;
-            }
+            const val = Math.abs(event.value || 0).toString();
+            const word = event.text === 'ABSORB' ? '吸收' : event.text;
+            // 格擋、閃避的事件沒有數值：只印字，不印 0
+            text = !word ? val : event.value === undefined ? word : `${val} ${word}`;
 
             // [業務規則] 傷害顯示優先級：ABSORB > DOT (毒) > CRIT (暴擊) > 預設
             const isCrit = event.crit === true;
