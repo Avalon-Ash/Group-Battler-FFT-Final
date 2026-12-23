@@ -123,6 +123,11 @@ EYES = {
 
 
 # the outline of a hat's feather in the left painting: the generator only makes tatters of one, so it is cut from there (build.Plume)
+# a bare neck in the same picture, where the shade under the chin was taken for the cloth around it
+NECKS = {
+    'blue_support_male': [(279, 420), (310, 422), (345, 418), (346, 433), (326, 450), (312, 465), (298, 450), (278, 434)],
+}
+
 FEATHERS = {
     'blue_ranger_female': [
         (128, 261), (128, 254), (135, 242), (144, 228), (146, 217), (149, 204), (154, 191), (162, 178), (171, 169), (169, 181),

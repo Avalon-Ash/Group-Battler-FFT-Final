@@ -157,8 +157,8 @@ def decimate(v, t, count, w=None):
     return compact(v, t) + tuple(x[np.unique(t)] for x in w)
 
 
-def cap(v, t):
-    """Triangles that close every hole in t: each rim gets the skin of least area."""
+def cap(v, t, wanted=lambda rim: True):
+    """Triangles that close the holes in t whose rim (vertex numbers, in order) is `wanted`: each gets the skin of least area."""
     a, b = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]).T
     key, back = a * len(v) + b, b * len(v) + a
     after = {}
@@ -174,7 +174,8 @@ def cap(v, t):
                 del after[i]
             if j in path:                                  # closed a loop; rims that touch in a point come apart here
                 k = path.index(j)
-                out += [[path[k:][q] for q in f] for f in span(v[path[k:]])]
+                rim = path[k:]
+                out += [[rim[q] for q in f] for f in span(v[rim])] if wanted(rim) else []
                 del path[k + 1:]
             else:
                 path.append(j)

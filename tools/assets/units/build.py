@@ -25,7 +25,7 @@ from mathutils.kdtree import KDTree
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'blender')]
 import rig as rigging  # noqa: E402
-from marks import BASE, EYES, FEATHERS, marks_of  # noqa: E402
+from marks import BASE, EYES, FEATHERS, NECKS, marks_of  # noqa: E402
 from mesh import cap, components, decimate, face_normals, import_mesh, islands_of, mesh_object, neighbours, outside, vertex_normals  # noqa: E402
 from painting import MATERIALS, VIEWS, Camera, bend, box, fill, grow, hue, read_image, read_view, within  # noqa: E402
 from props import props_of  # noqa: E402
@@ -47,6 +47,8 @@ FAINT = 0.012           # how much the generator's own colour counts against a p
 FAR = 0.6               # a painted colour this far (see hue) from what the generator's stands for hit the wrong part
 FRAY = 2                # rings of faces trimmed off a tear before it is closed
 RELAX, FACE_GRID = 400, 128
+PINHOLE = 0.6           # a hole in a face or a neck at most this long around is a mistake
+NECK, NECK_ROUND = 0.3, 1.3     # from the chin down to the collar; around the stump that is left of a neck in its collar
 LASH, SOCKET = 0.04, 0.08     # how far a painted-over lash stands off a face (a lock of hair stands further), how deep an eye is carved
 CONTACT = 0.35          # how dark the line between skin and hair is
 JAW = -0.5              # skin that looks down this much is under the chin
@@ -208,6 +210,9 @@ class Piece:
             eyes = front.pick(front.drawn, self.high_v) & front.sees(self.high_v, 0.05) & (self.high_n @ front.toward > 0.5)
             self.middle = np.array([0, np.median(self.high_v[eyes, 1]) + SKULL, np.median(self.high_v[eyes, 2])])       # a ponytail moves the box, not the head
             self.line = self.skin_line()
+            if name in NECKS:
+                neck = front.pick(within(NECKS[name], *np.meshgrid(np.arange(front.w) + 0.5, np.arange(front.h) + 0.5)), self.high_v) & front.sees(self.high_v, 0.05) & (self.high_v[:, 2] < BASE['chin'] + 0.03)
+                self.flesh[neck] = self.line[neck] = 1
             self.calm_face()
         self.rim = self.smooth(self.line, 3)
         kinds = self.ought[:, 3:].argmax(1)                          # speckles of ink in the generator's shadows
@@ -256,6 +261,12 @@ class Piece:
         """The mesh that ships: `triangles` faces out of the shell's t. Weights follow it down."""
         self.v, self.t, *w = decimate(self.shell[0], t, triangles, w)
         at = self.nearest(self.v)
+        # outside() may take a face tucked under a lock for lining, and thinned out the lock no longer hides the hole: the hood behind shows through
+        def pinhole(rim):
+            x, y, z = self.v[rim].mean(0)
+            around = np.linalg.norm(self.v[rim] - np.roll(self.v[rim], 1, axis=0), axis=1).sum()
+            return (self.line[at[rim]] > 0.5).any() and z > BASE['chin'] - NECK and around < (NECK_ROUND if z < BASE['chin'] and np.hypot(x, y) < 0.1 else PINHOLE)
+        self.t = np.concatenate([self.t, cap(self.v, self.t, pinhole)])
         own = vertex_normals(self.v, self.t)
         own = np.where(np.linalg.norm(own, axis=1, keepdims=True) > 0.5, own, self.high_n[at])
         self.own, self.touch = own, np.zeros(len(self.v))  # touch: 1 where an arm leaned on it, -1 on the arm
@@ -423,16 +434,17 @@ class Piece:
         hair, skin = FLESH
         for cam in self.cams.values():
             cam.prepare(texel)
-        flesh, line, rim, front = self.flesh[at] > 0.5, self.line[at], self.rim[at], self.cams['front']
-        for i in np.flatnonzero(flesh):                              # between the vertices, or the hairline is a saw
+        sure, line, rim, front = self.flesh[at], self.line[at], self.rim[at], self.cams['front']
+        for i in np.flatnonzero(sure > 0.1):                         # between the vertices, or the hairline and the edge of a hood are saws
             near = self.tree.find_n(p[i], 4)
             w = np.array([1 / (q[2] + 1e-5) for q in near])
             some = [q[1] for q in near]
-            line[i], rim[i] = w @ self.line[some] / w.sum(), w @ self.rim[some] / w.sum()
+            sure[i], line[i], rim[i] = [w @ x[some] / w.sum() for x in (self.flesh, self.line, self.rim)]
+        flesh = sure > 0.5
         line = np.clip((line - 0.4) / 0.2, 0, 1)
         n = np.where(line[:, None] > 0.5, self.broad[at], n)          # an eye runs on under the brow
         drawn = front.pick(front.drawn, p) & (n @ front.toward > 0.1) & (line > 0.5)
-        views = self.look(p, n, self.flesh[at])
+        views = self.look(p, n, sure)
         bare = np.concatenate([c[(tr > 0.3) & (c[:, skin] > 0.95), :3] for c, tr in views])
         tone = np.median(bare, axis=0) if len(bare) else np.zeros(3)
 
@@ -443,13 +455,14 @@ class Piece:
         base = self.ought[at].copy()
         head_of(base[:, 3:], flesh, line)
         base[flesh, :3] += (tone - base[flesh, :3]) * line[flesh, None]
+        neck = (np.abs(p[:, 0]) < 0.25) & (np.abs(p[:, 2] - BASE['chin'] + NECK / 2) < NECK / 2)
         acc, total, faced = base * FAINT, np.full(len(p), FAINT), 0
         for k, (cam, (c, tr)) in enumerate(zip(self.cams.values(), views)):
             both = np.maximum(c[:, hair] + c[:, skin], 1e-6)
             head = both > 0.5                                  # hair is only read from hair, skin from skin
             of_hair, of_skin = c[:, end:end + 3], c[:, end + 3:end + 6]
             edge = (n @ cam.toward < 0.55) & ((k > 0) | (p[:, 2] < BASE['chin'] + 0.06))      # not the corner of an eye
-            ink = (np.abs(of_skin - tone).sum(1) > 0.2) & (edge | (n[:, 2] < JAW))          # the line under the jaw
+            ink = (np.abs(of_skin - tone).sum(1) > 0.2) & (edge | (n[:, 2] < JAW) | neck)   # the line under the jaw, the shade it throws
             of_skin = np.where(ink[:, None], tone, of_skin)
             paint = np.where(head[:, None], of_hair + (of_skin - of_hair) * line[:, None], c[:, :3])
             off = np.abs(hue(paint) - hue(self.ought[at, :3])).sum(1)
