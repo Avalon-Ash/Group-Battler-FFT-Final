@@ -1333,6 +1333,23 @@ const runPhoneWindowsSuite = async () => {
             }), id);
             ok(`phone ${tag} ${id}: every switch takes taps over 44 px`, bad.length === 0, bad.join('; '));
         };
+        /** 上下相鄰的兩個開關：真的用手指點彼此靠近的那一緣（elementFromPoint 看不到瀏覽器把觸點吸到隔壁），只能切到自己 */
+        const tapSwitchEdges = async () => {
+            const pair = ['btn-mute-toggle', 'btn-announcer-toggle'].map((t) => page.locator(`[data-testid="${t}"]`));
+            const states = () => Promise.all(pair.map((s) => s.isChecked()));
+            const bad = [];
+            for (const [i, dy] of [[0, 21.5], [1, -21.5]]) {
+                const before = await states();
+                await pair[i].scrollIntoViewIfNeeded();
+                const box = await pair[i].boundingBox();
+                await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + dy);
+                await page.waitForTimeout(150);
+                const after = await states();
+                if (after[i] === before[i] || after[1 - i] !== before[1 - i]) bad.push({ i, dy, before, after });
+                await pair[i].setChecked(before[i]);
+            }
+            ok(`phone ${tag} settings: a finger on the edge between two switches flips only the one it touches`, bad.length === 0, JSON.stringify(bad));
+        };
 
         await page.goto(baseUrl, { waitUntil: 'networkidle' });
         await page.waitForTimeout(600);
@@ -1352,7 +1369,7 @@ const runPhoneWindowsSuite = async () => {
             ok(`phone ${tag} ${id}: stays on screen, off the playback bar, and the whole play button takes taps`, s.top >= 0 && s.bottom <= s.barTop && play === 1, JSON.stringify({ ...s, play }));
             ok(`phone ${tag} ${id}: at least ${PHONE_MIN_CONTENT_PX} px of content is visible`, s.content >= PHONE_MIN_CONTENT_PX, `${s.content}`);
             await checkSwitches(id);
-            if (id === 'settings') { await page.tap('[data-testid="settings-tab-display"]'); await page.waitForTimeout(300); await checkSwitches(id); }
+            if (id === 'settings') { await tapSwitchEdges(); await page.tap('[data-testid="settings-tab-display"]'); await page.waitForTimeout(300); await checkSwitches(id); }
             await page.screenshot({ path: join(OUT, `phone_${tag}_${id}.png`) });
             await closeByTap(id, 'manual');
             if (id === 'behaviorTree') await page.evaluate(async () => (await import('/hooks/useSelection.ts')).selectionStore.clear());
@@ -2889,6 +2906,8 @@ const runPlaySuite = async () => {
         const logsOpen = await page.locator('[data-window-id="logs"] [data-window-body]').waitFor({ state: 'visible' }).then(() => true, () => false);
         await page.click('[data-window-id="logs"] [data-window-btn="close"]').catch(() => {});
         ok(`PLAY ${tag}: the result screen opens COMBAT LOGS, and it closes again`, logsOpen && (await rectOf(page, 'logs')) === null, `opened ${logsOpen}`);
+        const nextShare = await hitShare(page, '[data-testid="play-next-btn"]');
+        ok(`PLAY ${tag}: with COMBAT LOGS closed, the whole next-battle button takes clicks`, nextShare === 1, `hit ${nextShare}`);
         // 開著紀錄視窗就按「再來一場」（手機上視窗蓋住一半按鈕，直接送 click）：下一次結算不能自己跳出來
         await page.click('[data-testid="play-result"] button:has-text("戰鬥記錄")');
         await page.waitForSelector('[data-window-id="logs"]');

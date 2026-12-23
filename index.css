@@ -807,6 +807,8 @@
 @media (pointer: coarse) {
   /* 觸控區維持 44px，但讓它和標題列重疊，設定列才不會被撐開 */
   .setting-slider { margin-block: -8px; }
+  /* 上下相鄰的兩列開關：可按範圍要隔 10 px，隔 9 px 以下 Chromium 會把靠邊的觸點吸到隔壁那個開關（gap-3 的列距只隔 6 px） */
+  .setting-row:has(.ui-switch) + .setting-row:has(.ui-switch) { margin-top: 4px; }
   :root {
     --mat-shell-window: rgba(16, 24, 38, 0.78);
     --ui-control-h: var(--touch-target-min);
