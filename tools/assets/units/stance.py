@@ -103,12 +103,13 @@ ACTS = {
             (1.00, {'turn': -20, 'lean': 8, 'look': 0, 'hips': (0.0, -0.05, 0.025), 'r': {'reach': (-0.30, -0.66, 1.28), 'pole': (-1, 0.2, -0.8), 'aim': (0, -0.40, 0.92)}}, 'in'),
         ],
         'cast': [
-            (0.30, {'turn': 6, 'lean': -5, 'look': 0, 'hips': (0.0, 0.01, 0.0), 'r': {'reach': (-0.46, -0.30, 1.62), 'pole': (-1, 0.3, -0.6), 'aim': (0.12, 0, 1)}}, 'smooth'),
-            (0.60, {'turn': 2, 'lean': -6, 'look': 0, 'hips': (0.0, 0.01, 0.012), 'r': {'reach': (-0.44, -0.32, 1.66), 'pole': (-1, 0.3, -0.6), 'aim': (-0.14, 0, 1)}}, 'smooth'),
-            (1.00, {'turn': -4, 'lean': -7, 'look': 0, 'hips': (0.0, 0.0, 0.0), 'r': {'reach': (-0.42, -0.36, 1.74), 'pole': (-1, 0.3, -0.5), 'aim': (0.05, -0.12, 1)}}, 'smooth'),
+            (0.30, {'turn': 6, 'lean': -5, 'look': 0, 'hips': (0.0, 0.01, 0.0), 'r': {'reach': (-0.58, -0.24, 1.60), 'pole': (-1, 0.3, -0.6), 'aim': (0.12, 0, 1)}}, 'smooth'),
+            (0.60, {'turn': 2, 'lean': -6, 'look': 0, 'hips': (0.0, 0.01, 0.012), 'r': {'reach': (-0.58, -0.24, 1.66), 'pole': (-1, 0.3, -0.6), 'aim': (-0.14, 0, 1)}}, 'smooth'),
+            (1.00, {'turn': -4, 'lean': -7, 'look': 0, 'hips': (0.0, 0.0, 0.0), 'r': {'reach': (-0.58, -0.26, 1.76), 'pole': (-1, 0.3, -0.5), 'aim': (0.05, -0.12, 1)}}, 'smooth'),
         ],
     },
 }
+FLICK = 75                              # degrees a joint may turn from one frame of a posed clip to the next: more is an arm that jumped
 EASE = {'smooth': lambda x: x * x * (3 - 2 * x), 'in': lambda x: x * x, 'out': lambda x: 1 - (1 - x) ** 2}
 
 
@@ -154,6 +155,7 @@ class Body:
         self.rest = {None: Quaternion()} | {b.name: b.matrix_local.to_quaternion() for b in rig.data.bones}
         self.parent = {b.name: b.parent.name if b.parent else None for b in rig.data.bones}
         self.palm = {s: Vector(palms.get(s, self.at[f'handslot.{s}'])) for s, _ in SIDES}
+        self.twist = {s: 0.0 for s, _ in SIDES}                    # of the hand about the forearm, the last time an arm was posed
 
     def key(self, curves, frame, turned, moved=None, known=None):
         """`turned` {bone: how far it is turned from rest, armature space}; other parents are in `known` or at rest."""
@@ -188,7 +190,8 @@ class Body:
         else:
             long = [(self.at[f'{x}.{s}'] - self.at[f'{y}.{s}']).length for x, y in (('lowerarm', 'upperarm'), ('wrist', 'lowerarm'))]
             palm, goal, upper, hand = self.palm[s] - self.at[f'wrist.{s}'], Vector(pose['reach']), chest @ down, Quaternion()
-            for _ in range(8):                                    # the hand turns with the arm, and the shoulder comes along
+            hand = pose.get('hand', hand)
+            for _ in range(40):                                   # the shoulder comes along, and the hand turns with the arm unless it is given
                 start, shift = self.shoulder(s, chest, moved, upper)
                 line = goal - hand @ palm - start
                 far = min(line.length, sum(long) * 0.998)
@@ -198,7 +201,11 @@ class Body:
                 fore = (line * far - upper * long[0]).normalized()
                 a = down.rotation_difference(upper) @ straight.rotation_difference(down)
                 b = upper.rotation_difference(fore) @ a
-                a, b, hand = self.hold(s, a, b, upper, fore, pose, props, ahead)
+                if 'hand' in pose:
+                    continue
+                turned = self.hold(s, a, b, upper, fore, pose, props, ahead)
+                hand = hand.slerp(turned[2], 0.5)                  # half way: all the way it swings to and fro
+            a, b, hand = self.share(s, a, b, upper, fore, hand, self.twist[s]) if 'hand' in pose else turned
         return dict(zip(arm_of(s), (a, b, b, hand, hand))), {f'upperarm.{s}': shift}
 
     def hold(self, s, a, b, upper, fore, pose, props, ahead):
@@ -208,23 +215,43 @@ class Body:
         up, front = props[s]
         aim = ahead @ Vector(pose['aim']).normalized()
         hand = (b @ up).rotation_difference(aim) @ b
+        if 'reach' in pose and 'face' not in pose:                 # the roll that bends the wrist least
+            was, want = flat(hand @ (self.at[f'wrist.{s}'] - self.at[f'lowerarm.{s}']), aim), flat(fore, aim)
+            hand = Quaternion(aim, math.copysign(was.angle(want), was.cross(want).dot(aim))) @ hand
         if 'face' in pose:
             was, want = (flat(v, aim) for v in (hand @ front, ahead @ Vector(pose['face'])))
             hand = Quaternion(aim, math.copysign(was.angle(want), was.cross(want).dot(aim))) @ hand
-        # the wrist only bends: what the hand is turned about the forearm the whole arm shares
+        return self.share(s, a, b, upper, fore, hand)
+
+    def share(self, s, a, b, upper, fore, hand, near=0.0):
+        """The wrist only bends: what the hand is turned about the forearm the whole arm shares. The turn is the one closest to `near`."""
         t = hand @ b.inverted()
         twist = 2 * math.atan2(Vector((t.x, t.y, t.z)).dot(fore), t.w)
-        twist = (twist + math.pi) % (2 * math.pi) - math.pi
+        twist = self.twist[s] = near + (twist - near + math.pi) % (2 * math.pi) - math.pi
         return Quaternion(upper, 0.6 * twist) @ a, Quaternion(fore, 0.9 * twist) @ b, hand
+
+    def tilt(self, s, a, b, u, props):
+        """Between two turns of a hand: the thing in it goes the short way from one direction to the other, whatever it rolls."""
+        up, front = props[s]
+        aim = (a @ up).lerp(b @ up, u).normalized()
+        a, b = ((q @ up).rotation_difference(aim) @ q for q in (a, b))
+        was, want = (flat(q @ front, aim) for q in (a, b))
+        return Quaternion(aim, u * math.copysign(was.angle(want), was.cross(want).dot(aim))) @ a
 
     def carried(self, s, pose, point):
         """Where a rest-pose point of the thing in that hand is in this pose."""
         turned, shifts, _ = pose
         spot = self.at['hips'] + shifts['hips']
-        chain = ['hips', 'spine', 'chest', f'upperarm.{s}', f'lowerarm.{s}', f'wrist.{s}', f'hand.{s}', f'handslot.{s}']
+        chain, joints = ['hips', 'spine', 'chest', f'upperarm.{s}', f'lowerarm.{s}', f'wrist.{s}', f'hand.{s}', f'handslot.{s}'], []
         for up, b in zip(chain, chain[1:]):
             spot = spot + turned[up] @ (self.at[b] - self.at[up] + shifts.get(b, Vector()))
-        return spot + turned[chain[-1]] @ (point - self.at[chain[-1]])
+            joints.append(spot)
+        return spot + turned[chain[-1]] @ (point - self.at[chain[-1]]), joints
+
+    def reached(self, s, pose):
+        """The same arm, said by where its palm is and which way its elbow points."""
+        palm, (_, _, shoulder, elbow, wrist, *_) = self.carried(s, pose, self.palm[s])
+        return {'reach': palm, 'pole': flat(elbow - shoulder, (wrist - shoulder).normalized())}
 
     def ankle(self, s, sign, foot):
         """Where a planted foot goes, and how it is turned."""
@@ -372,14 +399,20 @@ def at(seen, x):
 
 def act(body, stance, props, stood, keys, action, string):
     """From the stance through posed keys. In between every joint turns on its own; feet that move are lifted."""
-    poses, asked = [(0, *stood, 'smooth')], [stance]
+    poses, asked = [(0, *posed(body, stance, props), 'smooth')], [stance]
+    twists = [dict(body.twist)]
+    for s, _ in SIDES:
+        if 'aim' in stance[s]:                                            # what it holds is carried to the first pose too
+            asked[0] = {**asked[0], s: {**stance[s], **body.reached(s, stood)}}
+    off, before = {}, None
     for when, change, ease in keys:
         pose = {**stance, **change}
         if change.get('r', {}).get('reach') == 'string':                  # the fingers find the string where the bow holds it
             free = posed(body, {**pose, 'r': stance['r']}, props)
-            pose['r'] = {**pose['r'], 'reach': body.carried('l', free, string)}
+            pose['r'] = {**pose['r'], 'reach': body.carried('l', free, string)[0]}
         poses.append((when, *posed(body, pose, props), ease))
         asked.append(pose)
+        twists.append(dict(body.twist))
     curves = Curves()
     chain = [b for b in TORSO] + [b for s, _ in SIDES for b in arm_of(s)]
     for f in range(STEPS + 1):
@@ -394,9 +427,17 @@ def act(body, stance, props, stood, keys, action, string):
         shifts = {b: m0[b].lerp(m1[b], u) for b in m0}
         for s, sign in SIDES:                                             # from one place to the next a hand goes straight
             a, b = asked[k - 1][s], asked[k][s]
-            if 'reach' in a and 'reach' in b:
-                between = {q: tuple(np.asarray(a[q]) + (np.asarray(b[q]) - np.asarray(a[q])) * u) if q in a else b[q] for q in b}
+            if 'reach' in a and 'reach' in b and ('aim' in a) == ('aim' in b):
+                between = {q: Vector(a[q]).lerp(Vector(b[q]), u) for q in ('reach', 'pole')}
+                if 'aim' in b:
+                    between['hand'] = body.tilt(s, q0[f'hand.{s}'], q1[f'hand.{s}'], u, props)
+                if s not in off:
+                    body.twist[s], off[s] = twists[k - 1][s], None
                 arm, shift = body.arm(s, sign, between, turned, props, moved=shifts['hips'])
+                if off[s] is None:                                        # an arm said by its palm may be turned a little otherwise
+                    off[s] = k, {q: q0[q] @ turn.inverted() for q, turn in arm.items()}
+                if off[s][0] == k:
+                    arm = {q: off[s][1][q].slerp(Quaternion(), u) @ turn for q, turn in arm.items()}
                 turned |= arm
                 shifts |= shift
         feet = {}
@@ -404,6 +445,10 @@ def act(body, stance, props, stood, keys, action, string):
             (p, a), (q, b) = f0[s], f1[s]
             lift = min(0.07, 0.4 * (q - p).length) * math.sin(math.pi * u)
             feet[s] = p.lerp(q, u) + Vector((0, 0, lift)), a.slerp(b, u)
+        fast = max((2 * math.degrees(math.acos(min(1, abs(turned[b].normalized().dot(q.normalized()))))), b) for b, q in (before or turned).items() if b in chain)
+        if fast[0] > FLICK:
+            raise ValueError(f'{action.name} frame {f}: {fast[1]} turns {fast[0]:.0f} degrees at once')
+        before = dict(turned)
         body.key(curves, f, legs(body, turned, shifts, feet), shifts)
     action.fcurves.clear()
     curves.write(action)
