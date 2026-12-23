@@ -62,6 +62,8 @@ NECK, NECK_ROUND = 0.3, 1.3     # from the chin down to the collar; around the s
 LASH, SOCKET = 0.04, 0.08     # how far a painted-over lash stands off a face (a lock of hair stands further), how deep an eye is carved
 SWELL, TUCK = 0.004, 0.015     # how far a cheek may grow, and a brow go back under a lock
 FUSED, WIRE = 0.6, 0.9        # how much hair is around a lash carved on skin, around one strung across the eye
+SCRAP = 25              # so few points without skin on their own in a face are what is left of a brow
+BARE = 0.45             # a strip of hair carved on what is painted bare for this much of it is a brow, not the edge of a fringe
 CONTACT = 0.35          # how dark the line between skin and hair is
 JAW = -0.5              # skin that looks down this much is under the chin
 SKULL = 0.22            # from the eyes back to the middle of a head
@@ -188,13 +190,14 @@ def unwrap(v, t, lab, island, scale):
 
 def rasterise(uv, size, depth):
     """Triangle id and barycentrics of every covered texel. Row 0 is v = 0. Where an island folds over itself (a lock over the brow it
-    grows from) the nearer layer, by the depth of the corners, has the texel."""
-    tri, near = np.full((size, size), -1), np.full((size, size), -np.inf)
+    grows from) the nearer layer, by the depth of the corners, has the texel. Every triangle runs over its edge by a texel of the
+    atlas where nothing else is: a sliver without a texel of its own would show what is packed beside it."""
+    tri, near, reach = np.full((size, size), -1), np.full((size, size), -np.inf), np.full((size, size), float(OVER))
     bary = np.zeros((size, size, 3))
     q = uv * size - 0.5
     for k, (a, b, c) in enumerate(q):
-        x0, y0 = np.floor(np.minimum(np.minimum(a, b), c)).astype(int)
-        x1, y1 = np.ceil(np.maximum(np.maximum(a, b), c)).astype(int)
+        x0, y0 = np.floor(np.minimum(np.minimum(a, b), c)).astype(int) - OVER
+        x1, y1 = np.ceil(np.maximum(np.maximum(a, b), c)).astype(int) + OVER
         x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, size - 1), min(y1, size - 1)
         det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
         if abs(det) < 1e-9 or x1 < x0 or y1 < y0:
@@ -204,10 +207,13 @@ def rasterise(uv, size, depth):
         w2 = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det
         w0 = 1 - w1 - w2
         z = w0 * depth[k, 0] + w1 * depth[k, 1] + w2 * depth[k, 2]
-        hit = (w0 > -0.02) & (w1 > -0.02) & (w2 > -0.02) & (z > near[y0:y1 + 1, x0:x1 + 1])
-        near[y0:y1 + 1, x0:x1 + 1][hit] = z[hit]
-        tri[y0:y1 + 1, x0:x1 + 1][hit] = k
-        bary[y0:y1 + 1, x0:x1 + 1][hit] = np.stack([w0, w1, w2], -1)[hit]
+        off = np.max([-w * abs(det) / np.linalg.norm(e) for w, e in ((w0, c - b), (w1, a - c), (w2, b - a))], 0)
+        here = slice(y0, y1 + 1), slice(x0, x1 + 1)
+        in_ = (w0 > -0.02) & (w1 > -0.02) & (w2 > -0.02)
+        hit = np.where(in_, z > near[here], (near[here] == -np.inf) & (off < reach[here]))
+        near[here][hit & in_], reach[here][hit & ~in_], tri[here][hit] = z[hit & in_], off[hit & ~in_], k
+        w = np.clip(np.stack([w0, w1, w2], -1), 0, 1)
+        bary[here][hit] = (w / w.sum(-1, keepdims=True))[hit]
     return tri, bary
 
 
@@ -451,10 +457,21 @@ class Piece:
 
         d, own, r = field(skin & region & open_ & ~lids)(v)
         out, facing = own - r, (self.high_n * d).sum(1) > 0
-        lids &= front.sees(v, 0.1) & (ink | drawn) & (out < np.where(ink, SOCKET, np.where((hair > 0.5) & (dark > 0.35) | pale & (loose > FUSED), LASH / 2, LASH))) & (out > -SOCKET)      # what stands off further is a lock over the eye
-        black = drawn & (self.line < 0.5) & (not pale)               # half a brow painted and half of it carved is worse than either
-        label = components(self.high_t[black[self.high_t].all(1)], len(v))
-        lids &= ~black | (2 * np.bincount(label, lids & black & (out < LASH / 2), len(v)) > np.bincount(label, black, len(v)))[label]
+        most = lambda part, of, share=0.5: (np.bincount(label, part & of, len(v)) > share * np.bincount(label, of, len(v)))[label]
+        over = drawn & (self.line < 0.5)
+        label = components(self.high_t[over[self.high_t].all(1)], len(v))
+        ink &= (self.line > 0.5) | most(ink, over)                   # the dark flank of a lock, or its tip, is no lash
+        lids &= front.sees(v, 0.1) & (out > -SOCKET)
+        brow, tree = lids & (self.line < 0.5) & (loose < WIRE) & (np.abs(out) < LASH), BVHTree.FromPolygons(v.tolist(), self.high_t.tolist())
+        for i in np.flatnonzero(brow):                               # behind a lock there is air, behind a brow the head
+            brow[i] = tree.ray_cast(v[i] - d[i] * 0.001, -d[i], max(out[i], 0) + 0.01)[0] is None
+        lids &= (ink | drawn) & (out < np.where(ink, SOCKET, np.where((hair > 0.5) & (dark > 0.35) | pale & (loose > FUSED), LASH / 2, LASH)))      # what stands off further is a lock over the eye
+        lids &= pale | ~over | most(lids & (out < LASH / 2), over)   # half a brow painted and half of it carved is worse than either
+        label = components(self.high_t[brow[self.high_t].all(1)], len(v))
+        lids |= brow & most(drawn | front.pick(front.image[..., FLESH[1]] > 0.5, v), brow, BARE) & (np.bincount(label, brow & drawn, len(v)) > 0)[label]      # carved beside the painted one, on what is bare there
+        rest = ~skin & ~lids
+        label = components(self.high_t[rest[self.high_t].all(1)], len(v))
+        lids |= rest & region & ring & (np.abs(out) < SOCKET) & (np.bincount(label, rest, len(v)) < SCRAP)[label]      # and what is left of one: no hair grows there
         region &= open_ | facing & (out < LASH) & (out > -SOCKET) | ring & (hair < 0.5) & (out > 0) & (out < SOCKET)      # and the back of a lash
         self.high_t = self.high_t[~(lids & (loose > WIRE))[self.high_t].any(1)]                  # a lash strung across an eye like a wire: off; the paint has it
         self.flesh[lids], self.line[lids] = 1, 1
@@ -490,7 +507,7 @@ class Piece:
         self.high_v, self.high_n = out, vertex_normals(out, self.high_t)
         d, own = seen(out)[:2]
         inner = (out[:, 2] > BASE['chin']) & (own < SKULL + 0.12) & (self.line > 0.5) & ((self.high_n * d).sum(1) < 0) & ~face
-        self.tree = tree_of(out, np.flatnonzero(~inner))             # nobody asks the second skull
+        self.tree = tree_of(out, np.setdiff1d(self.high_t, np.flatnonzero(inner)))        # nobody asks the second skull, nor a point that lost its faces: it looks nowhere
         self.broad = self.flow()
 
     def colour(self, p, n, texel, touch, part):
