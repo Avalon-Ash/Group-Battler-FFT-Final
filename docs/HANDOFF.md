@@ -5,8 +5,8 @@
 
 ## 0. 下一棒從這裡開始
 
-- **大整理（12-23 使用者定案，一路做完再給他看）**：單位臉、拔 2.5D、3D 效能、UI、文件與 README。每一包的決定、數字與沒驗的在 [cleanup-2026-12-23](plans/cleanup-2026-12-23.md)；全部在 clone `C:\Git\_wt_units` 的 `feat/units-remodel`，等使用者看圖、同意合併與 push。
-- **合併後的收尾**：主資料夾先 `git fetch C:/Git/_wt_units tag archive/last-25d`（最後一個有 2.5D 的版本），再拆 `_wt_units`、`_wt_drop25`、`_wt_ui`、`.claude/worktrees/` 的 `devspeed` 與 `r3dbase`、`C:\Git\_ext\comfyui-pixal3d`，刪 `FOLDERS.md` 對應列。工作樹的 `node_modules` 都是連結，先 `cmd /c rmdir`。
+- **大整理（12-23 使用者定案，一路做完再給他看）**：單位臉、拔 2.5D、3D 效能、UI、文件與 README 都做完並驗收過，合在 `integration/final`（工作樹 `C:\Git\_wt_ui`，clone 是 `C:\Git\_wt_units`）。決定、數字與沒驗的在 [cleanup-2026-12-23](plans/cleanup-2026-12-23.md)。等使用者看圖、同意合併與 push。
+- **合併後的收尾**：主資料夾先 `git fetch C:/Git/_wt_units tag archive/last-25d`（最後一個有 2.5D 的版本），再拆 `_wt_drop25`、`_wt_ui`、`_wt_load`（三個都是 `_wt_units` 的工作樹，先拆）、`_wt_units`、`.claude/worktrees/` 的 `devspeed` 與 `r3dbase`、`C:\Git\_ext\comfyui-pixal3d`，刪 `FOLDERS.md` 對應列。工作樹的 `node_modules` 都是連結，先 `cmd /c rmdir`。
 - **已定案，不重問**：擊殺播報維持自製語音「領主 4」（使用者 12-23「還是領主」）；架構輸出只藏入口、程式留著；git 歷史不動；GitHub 的 About 說明與 Cloud Run 要使用者說了才動。
 
 ## 1. 現況
@@ -15,7 +15,7 @@
 - **單位**：20 隻由設定稿轉 3D（[unit-remodel](plans/unit-remodel.md)、[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)）。生成腳本與提示詞的備份在 `C:\Git\_asset_staging\units3d_src\pipeline\`。
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
-- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run 是 12-20 那版（`tactical-os-00042-x6l`，`https://tactical-os-450392589080.asia-east1.run.app`），只在使用者要求時部署；12-20 以前去過的瀏覽器要強制重新整理一次。
+- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run 是 12-20 那版（`tactical-os-00042-x6l`，`https://tactical-os-450392589080.asia-east1.run.app`），只在使用者要求時部署；那一版還公開著已移除的 7 個 Epic 播報音檔。重新部署前先清空 `deploy/cloudrun/dist`。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
@@ -41,11 +41,12 @@
 - 12-10：一次「3D 無法使用（init-failed）」，12-11 重開沒再發生。再碰到時失敗畫面會寫原因，截圖後查。
 - 12-15：3D 預設版長跑沒閃退、順。
 - 12-16（PLAY 試玩）：鏡頭跟隨框不該顯示；冷卻中的技能鈕不該能點；普攻改自動、點敵人就走過去打。都已改，見 play-feel §2.4。
-- 12-17 以後上線的（特效換新、地形重捏、天空與打光、打擊感）手機都沒驗。
+- 12-17 以後上線的（特效換新、地形重捏、天空與打光、打擊感）和大整理，手機都沒驗。
 
 ## 2. 等使用者回答
 
-（目前沒有。）
+- 大整理合併進 `main`、push。
+- 舊的 Cloud Run 要重新部署、停掉還是先放著。
 
 （手機比較即時奧義的方法在 [待辦](TODO.md)「實機確認」。）
 

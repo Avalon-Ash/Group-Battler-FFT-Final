@@ -75,5 +75,6 @@
 - 打擊感的後續（[ADR 0061](adr/0061-ultimate-contact-feedback.md)）：小招與普攻還沒做；奧義重擊聲 `ULT_IMPACT` 是用量測挑的，還沒有人聽過；天降奧義共用光爆仍讀改時間前的命中時刻（`data/vfx/SkillSequences.ts` 的 `hitBase`）。
 - 天降奧義的共用隕石（`HEAVEN_FALL` 動作與 `ownFallObject`）已經沒有招式用到，而且那段的高度算錯（少除 `ISO_SCALE_Y`）；下次動奧義時整段刪掉。
 - 手動模式打成平手沒有結算畫面（`components/GameCanvas.tsx` 的條件是 `winner !== null`），也就不能重播或存檔。
+- 介面剩下的小事（12-23 檢查列出、不擋）：1024～1180 px 寬時紀錄視窗會蓋到結算卡（按鈕按得到）；七個視窗全開會互疊；LAST STAND 橫幅的字型和其他橫幅不同。
 - 拔 2.5D 的後續：`Particle.color` 只寫不讀，拿掉會少抽一次亂數、混戰基準會變，下次要重錄時一起拿；障礙物的精靈圖（約 290 kB）與 `EnvironmentFactory` 的動畫只在模型還沒載好、載入失敗或編輯器拖曳預覽時用，要不要留另外決定。
 - 3D 視覺升級的後續（[ADR 0062](adr/0062-atmosphere-lighting-and-impact-reaction.md)）：手機實機量幀率（觸控裝置的遮蔽取樣 6、雲 3 層、粒子 1024）。
