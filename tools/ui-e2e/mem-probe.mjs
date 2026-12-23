@@ -1,4 +1,4 @@
-// iPhone 解析度（393×852、DPR 3）下的 2D 畫布、3D 貼圖帳本與 JS heap，新舊版 A/B 用。
+// iPhone 解析度（393×852、DPR 3）下的 2D 畫布、3D 貼圖帳本與 JS heap，前後版本 A/B 用。
 // 動到鏡頭縮放範圍或離屏畫布時跑（METHODOLOGY §4 第 13 條）：npm run perf:mem -- [秒數] [query]
 // 留在展示模式，一直有新局；沒有單位或頁面出錯就以退出碼 1 結束，那次的數字不算。
 // 找不到 Edge 時設 E2E_BROWSER_PATH。

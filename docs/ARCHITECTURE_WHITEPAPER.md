@@ -5,9 +5,8 @@
 ## 1. 總覽與分層
 
 - `GameEngine` 組合地圖、AI、移動、物理、戰鬥、狀態、縮圈及表現系統，並安排 tick 與生命週期；渲染入口由 `GameRenderer` 提供。（`engine/game.ts`、`engine/renderer.ts`）
-- 模擬系統計算戰場狀態，presentation 衍生動畫並將事件映射為 HUD、序列與特效，renderers 負責提交、排序及 Canvas 繪製。（`engine/game.ts`、`engine/presentation/AnimationSystem.ts`、`engine/presentation/VisualSystem.ts`、`engine/renderers/RenderPipeline.ts`）
+- 模擬系統計算戰場狀態，presentation 衍生動畫並將事件映射為 HUD、序列與特效，renderers 建每幀資料、排序，並提供特效、地面標示與 HUD 的畫法；世界由 render3d 畫。（`engine/game.ts`、`engine/presentation/AnimationSystem.ts`、`engine/presentation/VisualSystem.ts`、`engine/renderers/RenderPipeline.ts`、`engine/render3d/Render3D.ts`）
 - 世界由 three.js 即時 3D 渲染，畫在主畫布下面的 GL 畫布；主畫布是透明的，畫疊層與 HUD。3D 開不起來時（沒有 WebGL2、建立失敗、context 遺失不還原）不開打，顯示失敗畫面。畫面選項只定義在 `constants/displayOptions.ts`，由 `engine/settings/DisplayOptions.ts` 解析（網址 > 已存 > 預設）。（`engine/render3d/Render3D.ts`、`engine/render3d/Render3DGate.ts`、`engine/renderer.ts`、ADR 0037、0049）
-- 2.5D 管線（Canvas 2D 世界、WebGL2 打光）已經開不起來，程式分批刪除中；本文其他章節還有描述它的地方。
 - UI 的遊戲操作透過 `UI_COMMAND` 交給 `UICommandSystem`；拖曳預覽座標與 `GameCanvas` 綁定 renderer 是現存的直接寫入用途。（`types.ts`、`engine/systems/ui/UICommandSystem.ts`、`components/GameCanvas.tsx`）
 - 下載動作由 hook actions 傳入系統選單，元件不直接匯入匯出器。（`App.tsx`、`hooks/useGameApp.ts`、`components/ui/SystemMenu.tsx`）
 
@@ -21,7 +20,7 @@
 ## 3. SSOT 地圖
 
 - 全域型別入口為 `types.ts`，Agent、列舉及粒子細節分別在下列契約檔案。（`types.ts`、`engine/core/Agent.ts`、`engine/types/Enums.ts`、`types/VFXSchema.ts`）
-- `constants.ts` 只轉發領域常數：幾何、戰鬥、配色、單位、HUD、地形、VFX、UI、渲染、打光、音訊及 AI；新增參數應放入對應領域檔案。新渲染器的常數不經轉發檔，由使用端直接匯入。（`constants.ts`、`constants/render3d.ts`、`tests/ConstantsBarrel.test.ts`）
+- `constants.ts` 只轉發領域常數：幾何、戰鬥、配色、單位、HUD、地形、VFX、UI、渲染、打光、音訊及 AI；新增參數應放入對應領域檔案。渲染器的常數（`render3d.ts`）不經轉發檔，由使用端直接匯入。（`constants.ts`、`constants/render3d.ts`、`tests/ConstantsBarrel.test.ts`）
 - 技能、AI 樹、效果規則及陣營外觀由資料表供應，烘焙材質與 VFX 零件參數分開管理。（`skillDatabase.ts`、`data/ai_profiles.ts`、`data/status/effect_defs.ts`、`data/units/factionSkin.ts`、`data/vfx/materialConfig.ts`、`data/vfx/parts/partConfig.ts`）
 
 ## 4. 座標協議摘要
@@ -100,7 +99,7 @@
 - SimBusListeners：阻擋模擬層監聽 `UI_COMMAND` 以外的匯流排事件；例外清單列在測試裡，只減不增。（`tests/SimBusListeners.test.ts`）
 - UIBoundary：以只減不增基準阻擋 UI 直接寫入或呼叫引擎的次數增加。（`tests/UIBoundary.test.ts`）
 - UIAudit：UI 靜態稽核的違規數必須為零。（`tests/UIAudit.test.ts`、`tools/ui-e2e/ui-audit-static.mjs`）
-- Render3DContract：新渲染器的架構契約——圖形函式庫只准在列明的目錄匯入、座標換算只在 `WorldSpace`、不以 2D 畫布當貼圖來源。（`tests/Render3DContract.test.ts`、`engine/render3d/WorldSpace.ts`）
+- Render3DContract：渲染器的架構契約——圖形函式庫只准在列明的目錄匯入、座標換算只在 `WorldSpace`、不以 2D 畫布當貼圖來源。（`tests/Render3DContract.test.ts`、`engine/render3d/WorldSpace.ts`）
 - ReferenceIntegrity：阻擋新增查不到目標的字串鍵引用，基準只減不增。（`tests/ReferenceIntegrity.test.ts`）
 - AdrIndex：檢查架構決策紀錄的格式、取代鏈與索引。（`tests/AdrIndex.test.ts`、`tools/adr/check-adr.mjs`）
 - HarnessContract：檢查代理合約的 skill、子代理定義、hook 掛載、指令允許清單與環境事實格式。（`tests/HarnessContract.test.ts`）

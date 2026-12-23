@@ -3,7 +3,7 @@
 > 關聯文件：`docs/VFX_PIPELINE_MAP.md`（現行管線拓樸）、`docs/DECISIONS.md`（定案決策）、[交接](HANDOFF.md)（目前進度）、[待辦](TODO.md)（排程）。
 > 核心鐵律：渲染／座標工作同一時間只開一條；修改位置／高度／排序須同 commit 更新 `RenderSpec.ts` 與檔頭；保真基準重錄須附新舊差異圖與獨立 commit。
 >
-> **目前主線**：世界是全 3D 即時渲染（ADR 0037），2.5D 管線正在拔除（`docs/plans/cleanup-2026-12-23.md`）。下面各項是 Canvas 2D 時期的紀錄；其中打光（ADR 0029～0034）已經刪掉。
+> **目前主線**：世界是全 3D 即時渲染（ADR 0037），2.5D 管線已拔除（ADR 0066）。下面各項是 Canvas 2D 時期的紀錄；其中打光（ADR 0029～0034）已經刪掉。
 
 ## 1. 歷史階段完成狀態摘要（已落地並核對 source）
 
@@ -16,7 +16,7 @@
 | **O1–O4** | 場景障礙物 CC0 3D 預渲染 | ✅ KayKit 與 Kenney 模型於 Blender 離線渲染，`ObstacleSpriteStore` 依 manifest 錨點載入；`ad64afd`。 |
 | **T0–T5** | 地形調色盤、熔岩重繪、裝飾與天氣零件化 | ✅ 熔岩液面、地表小物件（`TERRAIN_AMBIENCE`）、PART 天氣粒子；`f312187`。地塊精靈與崖邊裝飾已隨 2.5D 刪除。 |
 | **UA / UF / MF** | 奧義時序反饋、命中光爆、近戰揮擊命中包 | ✅ `tests/UltSpec.test.ts`、`UltFeelStore` 命中局部光爆（`c7df349`）、`tests/MeleeFxSpec.test.ts`（`3c9d06f`）。 |
-| **打光（11-28～29）** | WebGL2 打光與後製通道、GL 遮罩、特效保色相、單位受光 | ✅ ADR 0029～0034；打光那組保真基準 `tools/ui-e2e/baseline/fidelity-lit/`；暫緩項目見 [待辦](TODO.md#等證據才動)。 |
+| **打光（11-28～29）** | WebGL2 打光與後製通道、GL 遮罩、特效保色相、單位受光 | ADR 0029～0034；已隨 2.5D 刪除，只剩單位腳前光、仿光效零件的光與特效保色相由 3D 沿用；暫緩項目見 [待辦](TODO.md#等證據才動)。 |
 
 ## 2. 有效未完成／待驗證事項
 

@@ -162,7 +162,7 @@ npm run perf:heavy -- --what=ios-sim -- node tools/ui-e2e/ios-sim.mjs --name <�
 
 **裝置設定檔**（2026-11-30 擷取）
 
-`tools/ui-e2e/ios-profile.json` 是使用者的 iPhone 14 Pro（Safari 27.2）用試作頁的「複製裝置能力」鈕擷取的：30 個 WebGL2 擴充、數值上限、著色器精度。有了它，模擬時 `getExtension`／`getParameter` 只回報這支手機有的。換手機或 iOS 大改版時重擷取一次、整檔換掉。
+`tools/ui-e2e/ios-profile.json` 是使用者的 iPhone 14 Pro（Safari 27.2）用試作頁的「複製裝置能力」鈕擷取的：30 個 WebGL2 擴充、數值上限、著色器精度。有了它，模擬時 `getExtension`／`getParameter` 只回報這支手機有的。換手機或 iOS 大改版時重擷取一次、整檔換掉（試作頁 2026-12-23 已刪；擷取程式 `proto3d/deviceCaps.ts` 在本機標籤 `archive/last-25d`）。
 
 裁剪後重跑的結果不變（試作頁綠、舊版紅），另外看到 three.js 會去要兩個這支手機沒有的擴充（要不到也能跑，實機已證實）：
 

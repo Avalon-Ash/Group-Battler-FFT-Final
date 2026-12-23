@@ -1,5 +1,5 @@
 /**
- * 新渲染器單位不被事件光洗白的檢查（npm run r3d:unit-washout）。
+ * 單位不被事件光洗白的檢查（npm run r3d:unit-washout）。
  *
  * 起因（2026-12-09 使用者回報「單位周圍發光過曝」）：事件光（R3D_EVENT_LIGHT）強度到 INTENSITY_MAX，
  * 光源離單位頭頂約一個場景單位，平方反比讓單位直接光衝到平常的幾十倍，整隻洗成白的。
@@ -7,7 +7,7 @@
  *
  * 情境：交付回放 public/replays/deliver-<地形>.json，走到 SCENES 的 tick 後暫停，鏡頭固定在原點 ZOOM，低環境光（預設）。
  * 同一頁、同一凍結幀，用 window.__R3D__.setUnitLightCap 切「沒上限」與「預設上限」各拍一張，只拍 GL 畫布、藏掉畫家橋
- * （量的是單位模型本身；特效貼圖的白另有 r3d:fxtone-check）。
+ * （量的是單位模型本身，不含特效貼圖）。
  *
  * 量法：每隻單位的框（腳底點往上 BOX.H、左右各 BOX.HALF_W，CSS 像素）裡，三通道都 > NEAR_WHITE 的像素比例；取各地形最大的那隻。
  * 判定：

@@ -1,4 +1,4 @@
-// 新渲染器的讀取頁、換頁釋放與單位圖集驗收（開案書 render-arch 的 loading §11；npm run r3d:boot-check）。任一條不成立就紅：
+// 讀取頁、換頁釋放與單位圖集驗收（開案書 render-arch 的 loading §11；npm run r3d:boot-check）。任一條不成立就紅：
 //   H 讀取頁（#boot-loading）：開門前蓋滿畫面、有進度數字；開門後看不到、不擋點擊；換場不再出現。
 //     讀取中（還沒開打）畫普通施法的環，不會烘出奧義的環。
 //   I 換頁釋放：pagehide（persisted 為 true）什麼都不動、畫面照跑；真的重新載入時，我們的 pagehide 之後全部 2D 畫布

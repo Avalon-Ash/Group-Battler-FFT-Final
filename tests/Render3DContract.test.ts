@@ -1,5 +1,5 @@
-// 新渲染器（engine/render3d/，ADR 0037）一路要守的四條，事後補不回來，所以用靜態檢查擋：
-//   1. three.js 與後製函式庫只准在 engine/render3d/、試作頁與建置工具 import。
+// 渲染器（engine/render3d/，ADR 0037）一路要守的四條，事後補不回來，所以用靜態檢查擋：
+//   1. three.js 與後製函式庫只准在 engine/render3d/ 與建置工具 import。
 //   2. 座標換算只在 WorldSpace：engine/render3d/ 其他檔案不得自己碰投影常數、格心換算、2D 的高度公式。
 //   3. 不得以 2D 畫布（或由畫布產生的 ImageBitmap）當貼圖來源；唯一的例外是畫家橋的貼圖快取（ADR 0039：
 //      來源圖只在宣告的載入窗、由這一個檔上傳）。地形手繪素材另由 TerrainTextures 從圖片建貼圖（ADR 0053），
@@ -14,15 +14,15 @@ import * as path from 'node:path';
 const ROOT = path.resolve(__dirname, '..');
 const R3D_DIR = 'engine/render3d/';
 const WORLD_SPACE = `${R3D_DIR}WorldSpace.ts`;
-/** 可以 import three 的地方：新渲染器、M0 試作頁（凍結的對照頁）、建置與量測工具 */
-const THREE_ALLOWED = [R3D_DIR, 'proto3d/', 'tools/'];
+/** 可以 import three 的地方：渲染器、建置與量測工具 */
+const THREE_ALLOWED = [R3D_DIR, 'tools/'];
 /** 會帶進 three.js 的套件名（import 來源的開頭） */
 const THREE_PACKAGES = /from\s+['"](three|postprocessing)(\/[^'"]*)?['"]|import\(\s*['"](three|postprocessing)(\/[^'"]*)?['"]\s*\)/;
 /** 座標換算的原料：出現在 WorldSpace 以外就是自己換算 */
 const SPACE_INGREDIENTS = /\b(ISO_SCALE_Y|ELEVATION_RAD|PX_PER_UNIT|getIsoVisualY)\b|\btoPx\s*\(|\bfromPx\s*\(/;
 /** 上傳計數器本身：它的工作就是辨認這些來源型別，不建立也不上傳 */
 const UPLOAD_DETECTOR = `${R3D_DIR}backend/UploadCounter.ts`;
-/** 畫家橋的貼圖快取：整個新渲染器唯一可以拿圖片或畫布建貼圖的檔（ADR 0039） */
+/** 畫家橋的貼圖快取：engine/render3d 唯一可以拿圖片或畫布建貼圖的檔（ADR 0039） */
 const BRIDGE_TEXTURES = `${R3D_DIR}bridge/BridgeTextures.ts`;
 /** 地形手繪貼圖入口（ADR 0053）：載入窗與帳本規則照畫家橋；只拿素材圖（Image），不拿畫布 */
 const TERRAIN_TEXTURES = `${R3D_DIR}scene/terrain/TerrainTextures.ts`;
@@ -39,8 +39,8 @@ const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '').repl
 const read = (f: string) => stripComments(readFileSync(path.join(ROOT, f), 'utf8'));
 const r3dFiles = tracked.filter((f) => f.startsWith(R3D_DIR));
 
-describe('新渲染器的架構契約（engine/render3d/）', () => {
-    it('掃得到新渲染器的檔案（檢查不是空過）', () => {
+describe('渲染器的架構契約（engine/render3d/）', () => {
+    it('掃得到渲染器的檔案（檢查不是空過）', () => {
         expect(r3dFiles).toContain(WORLD_SPACE);
         expect(r3dFiles.length).toBeGreaterThan(3);
     });
