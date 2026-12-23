@@ -32,7 +32,7 @@ from mesh import cap, components, decimate, face_normals, import_mesh, islands_o
 from painting import MATERIALS, VIEWS, Camera, bend, box, fill, grow, hue, stuff, read_image, read_view, within  # noqa: E402
 from props import FISTS, held_as, props_of  # noqa: E402
 from role_cfg import ROLE_CFG  # noqa: E402
-from skin import BONES, fit_hands, four, heat_weights, lower_arms, off_arm, on_back, tidy, to_hand  # noqa: E402
+from skin import BONES, fit_hands, four, heat_weights, lower_arms, off_arm, off_cloak, on_back, tidy, to_hand  # noqa: E402
 from stance import ARROW, STRING, stand  # noqa: E402
 
 TRIANGLES = 16000
@@ -51,9 +51,11 @@ FAINT = 0.012           # how much the generator's own colour counts against a p
 FAR = 0.6               # a painted colour this far (see hue) from what the generator's stands for hit the wrong part
 STRAY = 0.15            # paint borrowed for what an arm covers may differ this much in hue (see stuff) from what the generator has there
 LENT = 0.05             # how much paint made up for what an arm covers counts against paint that is there
+GLARE = 1.4             # nor is it this many times as light, unless it is the same cloth out of the shade
 SPECK = 0.2             # and where so much of the neighbourhood does, none of it is borrowed
 ARM = 0.2               # what follows an arm this much is not what the arm covers
 ELBOW = 0.1             # nor is anything out there down to this far below an elbow, whatever it follows
+LOOSE = 200             # faces, before thinning out: a piece smaller than this that comes off is dropped
 FRAY = 2                # rings of faces trimmed off a tear before it is closed
 RELAX, FACE_GRID = 400, 128
 PINHOLE = 0.6           # a hole in a face or a neck at most this long around is a mistake
@@ -569,11 +571,13 @@ class Piece:
             paint = np.where(head[:, None], of_hair + (of_skin - of_hair) * line[:, None], c[:, :3])
             off = np.abs(hue(paint) - hue(self.ought[at, :3])).sum(1)
             tr = tr * np.where((line > 0.5) | stained, 1, np.clip((FAR - off) / (0.4 * FAR), 0, 1))
-            stray = (np.abs(stuff(c)[:, :2] - stuff(under)[:, :2]).sum(1) > STRAY) | (np.abs(c[:, hide] - under[:, hide]) > 0.5)      # a bag hangs there, not the coat
+            tint = np.abs(stuff(c)[:, :2] - stuff(under)[:, :2]).sum(1)
+            light, was = c[:, :3].max(1), under[:, :3].max(1)
+            stray = (tint > STRAY) | ((tint > STRAY / 3) & (light > GLARE * was)) | (np.abs(c[:, hide] - under[:, hide]) > 0.5)      # a bag hangs there, not the coat
             bare = list(self.bare.values())[k] if self.bare else None
             lent = stained & bare.pick(bare.gone, p) if bare else np.zeros(len(p), bool)      # painted in here; what another painting shows outright comes first
             tr = np.where(lent, LENT * tr, tr)
-            stray = lent & ((around(stray) > SPECK) | (c[:, :3].max(1) < 0.6 * under[:, :3].max(1)))      # nor does the seam of a coat run down a leg
+            stray = lent & ((around(stray) > SPECK) | (light < 0.6 * was))      # nor does the seam of a coat run down a leg
             strayed |= stray & (tr > 0.05 * LENT)
             tr = tr * ~stray
             tr = tr * np.where(head, np.maximum(1 - np.abs(line - c[:, skin] / both), 0.02), 1)
@@ -772,6 +776,9 @@ def build(characters_dir, src, out_dir, name):
     fore = [BONES.index(f'{b}.{s}') for b in ('lowerarm', 'hand') for s in 'lr']
     w[bag, BONES.index('hips')] += w[np.ix_(bag, fore)].sum(1)                      # and the bag does not come off with it
     w[np.ix_(bag, fore)] = 0
+    cloak = np.zeros(len(v), bool)
+    if role == 'RANGER':
+        cloak[off_cloak(w, v, mk, cloth, hue(body.ought[body.nearest(v), :3]))] = True
     load = on_back(v, t, mk, hair | made_of('hair'))
     w[load, BONES.index('chest')] += w[load, BONES.index('head')]
     w[load, BONES.index('head')] = 0
@@ -783,12 +790,13 @@ def build(characters_dir, src, out_dir, name):
         up, _ = raised(v, w)
         arm = held(w)[t].sum(1)
         fused = (hair[t].sum(1) % 3 > 0) & (w[t][:, :, BONES.index('head')].min(1) < 0.3)              # hair stuck to a shoulder
+        fused |= cloak[t].sum(1) % 3 > 0                               # or a cloak to the sleeve it hangs beside
         whole = ((edge(up) < 2.2 * edge(v)) | (edge(up) < 0.03)).all(1) | (((arm == 0) | (arm == 3)) & ~fused)       # a cape may stretch
         label = components(t[whole], len(v))
         group = label[t[whole][:, 0]]
         names, count = np.unique(group, return_counts=True)
         if last:
-            whole[np.nonzero(whole)[0][~np.isin(group, names[count >= 200])]] = False
+            whole[np.nonzero(whole)[0][~np.isin(group, names[count >= LOOSE])]] = False
             for _ in range(FRAY):
                 torn = np.zeros(len(v), bool)
                 torn[t[~whole]] = True
@@ -800,7 +808,9 @@ def build(characters_dir, src, out_dir, name):
                     to_hand(w, v, some)
     t = np.concatenate([t[whole], cap(up, t[whole])])
     sleeves = tree_of(v[held(w)])
-    w = four(body.thin_out(t[outside(up, t)], TRIANGLES, w))
+    t = t[outside(up, t)]
+    piece = components(t, len(v))[t[:, 0]]
+    w = four(body.thin_out(t[np.bincount(piece)[piece] >= LOOSE], TRIANGLES, w))         # what hid a shred between cloak and sleeve is gone
     # what a hand rested on carries the hand's paint
     body.touch = np.array([-1 if mine else sleeves.find(p)[2] < TOUCH for p, mine in zip(body.v, held(w))], dtype=float)
     body.n = np.where(body.touch[:, None] > 0.5, body.own, body.n)

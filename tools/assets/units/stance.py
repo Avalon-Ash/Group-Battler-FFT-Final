@@ -18,6 +18,7 @@ PERIOD = 2.6            # seconds of one breath
 SIDES = (('l', 1), ('r', -1))
 HELD = 0.5              # how much of the clip's motion the other arm takes part in
 SPRAWL = {'WARRIOR': 18}       # who falls on the face: that clip leaves chest and head in the air by so many degrees
+STAFF, SWING = 1.5, 26   # a thing this long swings out so many degrees while its bearer falls
 SHRUG = (0.045, 0.03)   # a raised arm lifts the shoulder and brings it forward: a third of the way is the shoulder blade's
 REST_ARM = {'upper': (14, 4), 'fore': (10, 16)}
 
@@ -542,6 +543,9 @@ def drop(body, seen, things, action):
         for k, (f, turn, place) in enumerate(seen):
             u = EASE['smooth'](max(0.0, min(1.0, (k / last - 0.25) / 0.4)))
             q = Quaternion().slerp(flat_, u) @ turn[slot]
+            if np.ptp(points, axis=0).max() > STAFF:       # its foot swings clear of the robe that tips over it
+                out = (place[slot] - place['hips']) * Vector((1, 1, 0))
+                q = about(Vector((0, 0, -1)).cross(out), SWING * math.sin(math.pi * min(1.0, k / last / 0.6))) @ q
             low = (points @ np.array(q.to_matrix()).T)[:, 2].min() + place[slot].z - 0.006
             where = place[slot] - Vector((0, 0, low if low < 0 else low * u))
             hand = turn[f'hand.{s}']
@@ -563,10 +567,10 @@ def draw(body, actions, string, nocked):
             shot, soon = (k == 'attack' and (i + early) / (len(seen) - 1) >= nocked - 0.02 for early in (0, 1))
             line = (with_bow(body.palm['l']) - hand).normalized()                # the arrow waits there a frame early: between two places it would fly about
             for bone, turned, pulled in ((STRING, q, hand if shot else with_bow(string)), (ARROW, (q @ lies).rotation_difference(line) @ q if soon else q, hand if soon else with_bow(string))):
-                where = pulled + turned @ (body.at[bone] - string)
+                where = pulled + turned @ (body.at[bone] - string) * (bone == STRING or shot)       # unseen it waits on the string, or it would grow out of thin air
                 back = turn['root'].inverted()
                 body.key(curves, f, {bone: turned}, {bone: back @ (where - place['root']) - (body.at[bone] - body.at['root'])}, known=turn)
-            curves.add(ARROW, 'scale', f, Vector((1, 1, 1)) * (1.0 if shot else 0.0))
+            curves.add(ARROW, 'scale', f, Vector((1, 1, 1)) * (1.0 if shot else 0.001))        # at 0 the exporter loses which way it points
         curves.write(action)
 
 

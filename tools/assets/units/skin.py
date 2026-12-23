@@ -9,6 +9,7 @@ from mesh import apply, arrays, compact, components, mesh_object, vertex_normals
 
 ARM_REACH = 0.17        # cloth farther than this from the arm's line never follows the hand
 HAND_REACH = 0.13
+CLOAK = 0.25            # difference in hue within one
 PALM = 0.07             # this close to its axis it is hand, whatever the colour says
 CREASE = 60
 ZOOM = 20               # bone heat finds no solution on a figure only two units tall
@@ -216,6 +217,20 @@ def on_back(v, t, mk, hair):
     beside = (v[:, 2] > mk['chin'] - 0.2) & (np.hypot(v[:, 0], v[:, 1] - 0.02) > 0.28)
     up, down = walk(e, length, v[:, 2] > mk['chin'] + 0.3), walk(e, length, (v[:, 2] < mk['chin'] - 0.3) & ~hair)
     return beside & (up > 0.8) & (up > 2 * down)
+
+
+def off_cloak(w, v, mk, cloth, paint):
+    """A cloak hangs from the shoulders: the arm beside it does not spread it. It is all the cloth of the colour the back has (`paint`: hue), or nearer to that than to the sleeves'."""
+    back = cloth & (v[:, 1] > np.percentile(v[cloth, 1], 90)) & (v[:, 2] < mk['shoulder'][2])
+    far = lambda some: np.abs(paint - np.median(paint[some], axis=0)).sum(1)
+    sleeve = (w[:, [BONES.index(f'{b}.{s}') for b in ('lowerarm', 'hand') for s in 'lr']].sum(1) > 0.9) & (far(back) > CLOAK)
+    cloak = np.flatnonzero(cloth & (far(back) < far(sleeve)))
+    low = smooth_step(-v[cloak, 2], -mk['shoulder'][2], -mk['elbow'][2])
+    for b in (BONES.index(f'{b}.{s}') for b in ('upperarm', 'lowerarm', 'hand') for s in 'lr'):
+        stays = w[cloak, b] * (low if 'upper' in BONES[b] else 1)
+        w[cloak, b] -= stays
+        w[cloak, BONES.index('chest')] += stays
+    return cloak
 
 
 def tidy(w, v, mk, cloth, t):
