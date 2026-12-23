@@ -1,4 +1,4 @@
-// 新渲染器的單位擺位與姿勢（開案書 render-arch §5.1 第 3 步、RenderSpec §15「單位」）。不經 GL。
+// 單位的擺位與姿勢（開案書 render-arch §5.1 第 3 步、RenderSpec §15「單位」）。不經 GL。
 //   位置：WorldSpace.fromUnitFrame 把 UnitFrame 換成場景位置，投回螢幕＝Canvas 2D 畫腳底的那一點；
 //         和腳下那格的 TERRAIN op（fromTileOp）是同一把尺，轉場與漂浮時單位跟著地塊動。
 //   姿勢：computeUnitPose 只由這一幀的模擬狀態與戰鬥時間導出（沒有跨幀狀態）。

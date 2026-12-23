@@ -82,14 +82,6 @@ export function isMemoryConstrainedDevice(): boolean {
 }
 
 /**
- * 設定目前品質階層（若未釘死）
- */
-export function setQualityTier(tier: QualityTier): void {
-    if (activePinnedTier !== null) return;
-    activeQualityTier = Math.max(0, Math.min(3, tier)) as QualityTier;
-}
-
-/**
  * 強制設定模組內部階層（供測試與調度器同步使用）
  */
 export function forceSetQualityTier(tier: QualityTier): void {

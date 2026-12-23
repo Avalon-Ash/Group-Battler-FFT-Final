@@ -4,8 +4,6 @@
 // ║        骨頭上的剛性零件（武器、頭盔、披風），全部共用一個  ║
 // ║        材質與貼圖，所以可以併成一個 SkinnedMesh：一隻一個  ║
 // ║        draw call。                                         ║
-// ║  上游：從試作頁 proto3d/unitMerge.ts 搬來，這裡是正本      ║
-// ║        （描邊外殼 buildOutlineGeometry 不搬）。            ║
 // ║  [ARCH] 頂點色（匯出管線烘的遮蔽，COLOR_0）一併帶過來；    ║
 // ║  沒有頂點色的零件補白色（1＝不遮蔽），所以合併後每個網格    ║
 // ║  都有 color 屬性，單位材質（UnitMaterial）才不會讀到 0。    ║

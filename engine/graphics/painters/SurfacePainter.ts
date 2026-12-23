@@ -17,14 +17,6 @@ export function createLiquidPlacement(): LiquidPlacement {
 const LIQUID_PLACEMENT = createLiquidPlacement();
 
 export const SurfacePainter = {
-    resetLiquidStats() {
-        TerrainLoopAtlas.resetLiquid();
-    },
-
-    getLiquidStats() {
-        return TerrainLoopAtlas.getLiquidStats();
-    },
-
     /**
      * 液面：從循環影格快取取圖（顏色、layout、量化後 intensity、硬殼變體各一組，參數在 TERRAIN_LIQUID）。
      * 每次呼叫只做一次 drawImage；影格索引由 time 對週期取模決定，頭尾無縫銜接。

@@ -153,9 +153,4 @@ export const BarPainter = {
             }
         }
     },
-
-    /** 測試／工具用：丟掉 sprite 快取 */
-    reset(): void {
-        skins.clear();
-    },
 };

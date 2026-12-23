@@ -1,4 +1,4 @@
-// 新渲染器的座標契約 K2（docs/plans/render-arch.md §4.2、RenderSpec §15）：
+// 座標契約 K2（docs/plans/render-arch.md §4.2、RenderSpec §15）：
 // 3D 場景經正交相機投到主畫布的點，要和現有 Canvas 2D 的公式（CameraSystem.applyTransform ＋ VisualMath.getIsoVisualY）
 // 是同一個點（差 < R3D_SPACE.K2_TOLERANCE_PX）。這條成立，點選、HUD 錨點、導播、鏡頭平移縮放都不用改。
 import { describe, it, expect } from 'vitest';
@@ -139,7 +139,7 @@ describe('WorldSpace：3D 投影與 Canvas 2D 公式等價（K2）', () => {
         const up = WorldSpace.fromProjected(0, 0, BLOCK_HEIGHT, new Vector3());
         expect(right.x - origin.x).toBeCloseTo(WorldSpace.groundLength(HEX_SIZE), 9);
         expect(up.y - origin.y).toBeCloseTo(WorldSpace.heightLength(BLOCK_HEIGHT), 9);
-        // 一格的外接圓半徑是 1 個場景單位（試作頁的光與陰影參數以這個比例調的）
+        // 一格的外接圓半徑是 1 個場景單位（光與陰影參數以這個比例調的）
         expect(WorldSpace.groundLength(HEX_SIZE)).toBeCloseTo(1, 9);
     });
 

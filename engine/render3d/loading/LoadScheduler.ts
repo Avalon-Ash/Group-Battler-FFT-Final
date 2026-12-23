@@ -10,7 +10,7 @@
 // ║  （例如 context 還原後重抓圖集）由呼叫端先 forget(key)。   ║
 // ║  一件失敗不擋後面的（失敗計數，Promise 照樣 reject）。     ║
 // ║  順序先到先做。                                            ║
-// ║  [ARCH] 新渲染器裡所有非同步資產（單位模型）只經這裡載入； ║
+// ║  [ARCH] 所有非同步資產（單位模型）只經這裡載入；           ║
 // ║  tests/LoadReleaseContract.test.ts 擋繞過。                ║
 // ║  [ARCH] 驗收在 tests/LoadScheduler.test.ts。               ║
 // ╚══════════════════════════════════════════════════════════╝

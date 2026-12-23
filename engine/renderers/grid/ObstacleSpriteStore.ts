@@ -127,10 +127,6 @@ class ObstacleSpriteStoreImpl {
         }
     }
 
-    getManifest(): ObstacleManifest | null {
-        return this.manifest;
-    }
-
     get revision(): number {
         return this._revision;
     }

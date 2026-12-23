@@ -12,27 +12,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 
 /**
- * Measured right after the U2 split (WORKLOG §2 CF), gzip bytes of the entry chunk alone.
- * 2026-12-06: +4,000 (entry) / +3,500 (initial) for the map recipe generator (engine/systems/map/recipes, part of the
- * simulation core, cannot be lazy-loaded): entry measured 261,304 with it, 257.3 KB before.
- * 2026-12-07: +3,000 (entry) / +1,500 (initial) for the fragmented terrace (several plateaus, two exits per block,
- * per-wing balance checks in the same generator): entry measured 264,205, initial 388,190.
- * 2026-12-11: +100 (initial) for the decoupling pack: the entry now also exports FIELD_CENTER and the decor placement
- * functions (DecorPlacement) to the lazy Render3D chunk; initial measured 388,325 vs 388,301 before.
- * 2026-12-11: +100 (initial) for the 2.5D lava crust: the 2.5D tile painter (entry) asked the aligned ambience for
- * a rock color and crack painter (all removed with the 2.5D pipeline, 2026-12-23); initial measured 388,417.
- * 2026-12-15: +500 (initial) for the PLAY feel line, pack 1: camera safe frame (CameraSystem clamp, DirectorSystem
- * frame payload) and nearest-target casting (castTargeting, tapIntent). All of it is camera and input core that the
- * entry already owns; the drawn frame and its toggle stay in the lazy PLAY chunk. Initial measured 388,874 vs 388,4xx before.
- * 2026-12-16: +400 (measured value, +412 on the limit) for the PLAY feel line, remaining packs: continuing from mid-step on a
- * re-route (MovementSystem, MotionEngine), nearest-body picking (UnitPick), attack ring on hover (tapIntent, tactical),
- * remembered zoom getter. Simulation, input and camera core the entry already owns. Initial measured 389,331 vs 388,874 before.
- * 2026-12-19: initial lowered to the new measurement 341,749 (was 378,100): icons split out of vendor-ui, so radix/tanstack
- * (only used by lazy components) no longer block startup. The entry chunk did not change (264,370) and is now the tight one.
+ * Gzip bytes of the entry chunk alone, measured 2026-12-23 after the 2.5D renderer, its atlases and the prototype page
+ * were removed (was 257,000; why the number moved before that is in this file's git log).
  */
-const MEASURED_ENTRY_GZIP = 257_000;
-/** Same measurement: entry + the vendor chunks index.html preloads (what a first visit downloads before the game starts). */
-const MEASURED_INITIAL_GZIP = 341_749;
+const MEASURED_ENTRY_GZIP = 219_744;
+/** Same measurement: entry + the vendor chunks index.html preloads (what a first visit downloads before the game starts). Was 341,749. */
+const MEASURED_INITIAL_GZIP = 295_994;
 /** Headroom over the measurement (open-case plan U2: measured value + 3%). Raising it needs a reason in WORKLOG. */
 const HEADROOM = 1.03;
 export const BUDGET = {

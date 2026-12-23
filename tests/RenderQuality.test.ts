@@ -3,7 +3,6 @@ import {
     getRenderDpr,
     getTierScale,
     getQualityTier,
-    setQualityTier,
     forceSetQualityTier,
     setPinnedTier,
     createQualityGovernor,

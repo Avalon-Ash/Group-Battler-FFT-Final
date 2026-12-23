@@ -4,7 +4,7 @@
 // ║    的貼圖。一個路徑只建一張、只上傳一次。                  ║
 // ║  上游：呼叫端宣告這一場要哪些素材（require）；Render3D 給  ║
 // ║    upload（UploadCounter 的載入窗）與記憶體帳本。          ║
-// ║  [ARCH] 新渲染器裡拿影像建貼圖的只有畫家橋的 BridgeTextures║
+// ║  [ARCH] 拿影像建貼圖的只有畫家橋的 BridgeTextures          ║
 // ║    與這個檔（tests/Render3DContract.test.ts）。            ║
 // ║  [ARCH] 只在宣告時（換場）載入；圖到了在載入窗裡上傳，戰鬥 ║
 // ║    中不重傳。下一次宣告沒列到的素材釋放並從帳本扣掉。      ║

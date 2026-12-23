@@ -1,6 +1,6 @@
-// 新渲染器的單位小動態（視覺積壓 D1、D2；清單與檢視在 feat/r3d-bridge 分支的 render-arch 文件）：
-// 舊管線在 UnitBodyPainter 的局部變換（待機浮動、高速前傾、奧義脈動、出生下落、墜落翻滾縮小、受擊位移）
-// 要由 computeUnitPose 帶給 3D 模型；公式只有一份（data/units/appearance/bodyMotion.ts），兩邊都讀它。
+// 單位的小動態（視覺積壓 D1、D2；清單在 docs/plans/render-arch/visual-backlog.md）：
+// 待機浮動、高速前傾、奧義脈動、出生下落、墜落翻滾縮小、受擊位移由 computeUnitPose 帶給 3D 模型；
+// 公式只有一份（data/units/appearance/bodyMotion.ts）。
 // 轉向不再瞬間：換面向後 R3D_UNIT.TURN_S 秒內從舊面向轉到新面向（由換向時刻導出，不累加）。
 // 主席先寫的紅色驗收：實作者不得改這個檔（要改就停下回報）。
 import { describe, it, expect } from 'vitest';
@@ -31,7 +31,7 @@ function idle(id = 'U'): Agent {
 }
 
 describe('公式只有一份：data/units/appearance/bodyMotion.ts', () => {
-    it('匯出舊管線那幾個局部變換的純函式', () => {
+    it('匯出這幾個局部變換的純函式', () => {
         expect(Object.keys(bodyMotion).length).toBeGreaterThanOrEqual(4);
     });
 });

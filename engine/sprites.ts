@@ -15,7 +15,6 @@ import { EnvironmentFactory } from "./graphics/EnvironmentFactory";
 import { CoreFactory, CoreSprites } from "./graphics/units/CoreFactory";
 import { obstacleSpriteStore, ObstacleSprite } from "./renderers/grid/ObstacleSpriteStore";
 import { ENV_SPRITE } from "../constants";
-const cache: Map<string, any> = new Map();
 export interface UnitAssets {
     base: HTMLCanvasElement;
     /** 棋座核心（懸浮晶體）：本體＋光暈，位置見 VisualMath.getCoreAnchor */
@@ -40,7 +39,7 @@ export const SpriteManager = {
             : `${look.skinTeam}|${role}|${body}|${layout}|${look.hue}`;
         let assets = _tokenCache.get(key);
         if (!assets) {
-            const skin = getLookSkin(look, role, body);
+            const skin = getLookSkin(look, role);
             const team = look.skinTeam;
             const base = UnitFactory.generateTokenBase(skin, role, layout, {
                 pedestalTexture: factionTextureStore.getTexture(team, 'pedestalTexture', role, body),

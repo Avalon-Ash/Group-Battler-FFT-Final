@@ -108,16 +108,6 @@ export class RenderStatsCollector {
         this.subPhaseLatest.set(name, next);
     }
 
-    public getSubPhaseMs(name: string): number {
-        if (!this.enabled) return 0;
-        return this.subPhaseEma.get(name) ?? this.subPhaseLatest.get(name) ?? 0;
-    }
-
-    public getSubPhaseLatestMs(name: string): number {
-        if (!this.enabled) return 0;
-        return this.subPhaseLatest.get(name) ?? 0;
-    }
-
     public recordFrame(now: number, dt: number): void {
         if (!this.enabled) return;
         this.frameHistory.push({ t: now, dt });

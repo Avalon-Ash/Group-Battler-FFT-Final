@@ -255,7 +255,7 @@ export function computeUnitTrail(frame: UnitFrame, out: UnitTrailData): UnitTrai
 }
 
 /**
- * 新渲染器的衝刺拖曳光層：所有單位的光帶與起訖地面光環共用一個動態網格（一次繪製）。
+ * 衝刺拖曳光層：所有單位的光帶與起訖地面光環共用一個動態網格（一次繪製）。
  * 加法混合、深度測試開、深度寫入關；每幀原地重寫頂點緩衝，零每幀配置。
  */
 export class UnitTrail {

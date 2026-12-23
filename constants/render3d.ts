@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  constants/render3d — 新渲染器（engine/render3d/）的參數   ║
+// ║  constants/render3d — 渲染器（engine/render3d/）的參數     ║
 // ║  職責：場景比例、相機、陰影、後製、地塊、群系表（每個地形  ║
 // ║        的光、霧、曝光、地塊配色）的數值都在這裡命名        ║
 // ║        （ADR 0037、開案書 render-arch §4.4）。             ║
@@ -22,7 +22,7 @@ import { HEX_SIZE, ISO_SCALE_Y } from './geometry';
 
 /** 座標（engine/render3d/WorldSpace 是唯一的讀者） */
 export const R3D_SPACE = {
-    /** 1 個場景單位＝幾個世界像素。取六角外接圓半徑：一格的半徑是 1，試作頁調好的光與陰影偏移可以直接沿用 */
+    /** 1 個場景單位＝幾個世界像素。取六角外接圓半徑：一格的半徑是 1，光與陰影偏移都照這個比例調的 */
     PX_PER_UNIT: HEX_SIZE,
     /** 正交相機的仰角（弧度）：sin(仰角)＝ISO_SCALE_Y，地面前後方向在螢幕上才會壓成現有的比例 */
     ELEVATION_RAD: Math.asin(ISO_SCALE_Y),
@@ -109,11 +109,6 @@ export const R3D_POST = {
      */
     MSAA_SAMPLES_CONSTRAINED: 0,
 } as const;
-
-// 特效亮部保色相（開案書 docs/plans/render-arch/fx-tone.md）：開關、網址鍵（?fxtone=0 關）與預設值在畫面選項正本表
-// constants/displayOptions.ts 的 fxTone（ADR 0049）。預設開（使用者 2026-12-09）；當初預設關的理由是 P1 沒過停下條件
-// （彩度只往 2D 靠 0.013、最重回放每幀多畫平均 136 次）。
-// 執行時開關在 window.__R3D__.setFxTone（r3d:fxtone-check 在同一幀切換用）。
 
 /** Rec.709 的亮度權重（線性色）：降彩度時往同亮度的灰拉（障礙物模型、地表小物件共用） */
 export const R3D_LUMA_709 = [0.2126, 0.7152, 0.0722] as const;
@@ -254,7 +249,7 @@ export interface R3dFloorMaterial {
  * 跨格的低頻斑當池，池內換成熔體色並自發光，池邊一圈暗殼；池內兩層錯向漂移的 Voronoi 邊取 min 做亮網（假焦散），
  * 菲涅爾只加在池內的高光。時間是戰鬥秒數（暫停不動）。
  */
-export interface R3dMelt {
+interface R3dMelt {
     /** 覆蓋比例（0～1）與斑塊頻率（每場景單位） */
     COVER: number;
     FREQ: number;
@@ -277,7 +272,7 @@ export interface R3dMelt {
  * 土崖斷面（地板材質第二版，docs/plans/floor-material.md §8）：取代砌磚紋。
  * 側面底色與保底光改用這裡的顏色，不用群系表的 tileSide。
  */
-export interface R3dSoilSide {
+interface R3dSoilSide {
     /** 土的三層顏色：上、中、下（沿用 R3D_TILE.STRATA_ENDS 的層界） */
     SOIL: readonly [number, number, number];
     /** 側面保底光的顏色（取代群系表 sideFloor；乘光的氣氛檔位） */
@@ -709,7 +704,7 @@ export const R3D_GROUND_DECOR = {
  * 每格一個「佈景分數」＝雜湊雜訊 ＋ 崖腳 ＋ 鄰接障礙物 ＋ 路邊，取整數就是這格放幾個小物件（上限 MAX_COUNT）；
  * 中心留白（MAP_GENERATION.CLEAR_CENTER_RADIUS）、路格、障礙物格一律 0。
  * 崖腳＝有鄰格比這格高 R3D_OBSTACLE.RIDGE_DROP_TIERS 層以上（和障礙物的崖頂同一把尺）。
- * 沒登記的地形照舊版每格一套（groundDecorPlacements）。
+ * 沒登記的地形每個變體一套（groundDecorPlacements）。
  */
 export interface R3dDecorScatter {
     /** 一格最多幾個；SLOT_SCALES 的長度要 ≥ 它 */
@@ -1649,7 +1644,7 @@ function srgbPeak(hex: number): number {
  * 平常光（R3D_LIGHT_MOOD.NORMAL，低環境光只會往下乘）下，任一地形的日光加補光打在單位上的最亮通道照度
  * （兩盞同時正對的最壞情況；SceneLighting 的強度＝群系表強度 × R3D_LIGHT_LEVEL × 氣氛倍率）。
  */
-export const UNIT_NORMAL_DIRECT_MAX = Math.max(...Object.values(R3D_BIOMES).map((b) =>
+const UNIT_NORMAL_DIRECT_MAX = Math.max(...Object.values(R3D_BIOMES).map((b) =>
     b.sunIntensity * srgbPeak(b.sunColor) * R3D_LIGHT_MOOD.NORMAL.SUN
     + b.fillIntensity * srgbPeak(b.fillColor) * R3D_LIGHT_MOOD.NORMAL.FILL)) * R3D_LIGHT_LEVEL;
 
@@ -1904,7 +1899,7 @@ export const R3D_LOAD = {
     MAX_FETCH: 2,
     /**
      * 帳本的峰值上限（位元組）：沿用過關表「記憶體」列的換場峰值 192 MiB（MEASUREMENT.md §9 的 LIMITS），不新訂。
-     * 記的是新渲染器自己持有的 CPU 來源（零件畫布、解碼圖）與 GPU 副本（貼圖、renderbuffer）。
+     * 記的是渲染器自己持有的 CPU 來源（零件畫布、解碼圖）與 GPU 副本（貼圖、renderbuffer）。
      */
     PEAK_BYTES: 192 * 1024 * 1024,
     /**
@@ -1946,7 +1941,7 @@ export const R3D_STATS = {
 } as const;
 
 /**
- * 預設關的後製提案（last-mile §6，只出開關對照板）：P5 移軸景深（微縮模型感）、P7 全螢幕細網點。
+ * 後製的加料（last-mile 提案 P5、P7；畫面選項 tiltShift、halftone，預設開，ADR 0050）：移軸景深（微縮模型感）、全螢幕細網點。
  * 移軸用 postprocessing 內建的 TiltShiftEffect，網點是自寫的 HalftoneEffect，都併在泛光與色調映射同一個 EffectPass。
  */
 export const R3D_POST_PROPOSALS = {
@@ -1972,7 +1967,7 @@ export const R3D_POST_PROPOSALS = {
 } as const;
 
 /**
- * 提案 P6（預設關，畫面選項 ambientFall）：開啟時戰場上空飄落的小東西（AmbientFall）。一個 InstancedMesh、一次繪製。
+ * 戰場上空飄落的小東西（AmbientFall；last-mile 提案 P6，畫面選項 ambientFall，預設開）。一個 InstancedMesh、一次繪製。
  * 場景單位；speed 為負＝往上飄（熔岩的灰燼）。顏色是 sRGB 十六進位。
  */
 export const R3D_AMBIENT_FALL = {

@@ -23,9 +23,6 @@ export interface Point3D {
 }
 
 export class VisualMath {
-    public static readonly HORIZON_Y_PCT = VISUAL_MATH_PARAM.HORIZON_Y_PCT;
-    public static readonly PROJECTILE_HIT_TOLERANCE_SQ = VISUAL_MATH_PARAM.PROJECTILE_HIT_TOLERANCE_SQ;
-    
     // SSOT: Visual Layer Biases (Positive value = Shift Upwards visually)
     // Used to prevent Z-fighting on the ground plane.
     public static readonly Z_LAYERS = {

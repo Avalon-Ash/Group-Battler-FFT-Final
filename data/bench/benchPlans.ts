@@ -6,7 +6,7 @@
 // ║        由 npm run bench:record 產生（tools/replay/         ║
 // ║        record-bench.mjs），放在 public/replays/。          ║
 // ║  [ARCH] 回放檔記的是開戰快照＋種子＋指令：模擬規則改了     ║
-// ║  就要重錄（那時新舊量測不能直接比）。                      ║
+// ║  就要重錄（重錄前後的量測不能直接比）。                    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { QualityTier } from '../../engine/renderers/RenderQuality';
@@ -111,7 +111,7 @@ const POST_AB: readonly BenchGroup[] = [
 ];
 
 /**
- * 當掉分辨（2026-12-02，diag/post-iphone.md）：iPhone 上新渲染器的分頁在 post 劇本第 3、4 段各當過一次（第二次沒確認）。
+ * 當掉分辨（2026-12-02，diag/post-iphone.md）：iPhone 上的分頁在 post 劇本第 3、4 段各當過一次（第二次沒確認）。
  * soak：同一個分頁不重載，手機預設連跑 SOAK_SCALE 倍的量測秒數（預設 120 × 5 ＝ 10 分鐘）；
  * reload：同一個設定、每段 RELOAD_SCALE 倍秒數，重載 RELOAD_GROUPS 次。
  * soak 會當、reload 不會＝玩久了會當；reload 會當、soak 不會＝重載累積（量測工具的問題）。

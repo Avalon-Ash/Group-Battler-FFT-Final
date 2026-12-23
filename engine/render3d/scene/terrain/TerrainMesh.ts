@@ -23,7 +23,7 @@
 // ║  暗縫與崖邊效果的著色在 TerrainShading。instance 的顏色    ║
 // ║  ＝崩塌淡出 × 每格雜訊（格座標的雜湊，engine/math/hash）；  ║
 // ║  instance 屬性 aTile＝兩個地層交界的每柱抖動（同一個雜湊），║
-// ║  aTile.z 帶舊版變體（頂面圖樣用）；aTileDecor＝這格畫哪一組 ║
+// ║  aTile.z 帶變體（頂面圖樣用）；aTileDecor＝這格畫哪一組    ║
 // ║  小物件（GroundDecor.groundDecorField／變體；0＝不畫），   ║
 // ║  換地圖時算一次存成表，路格與障礙物格每幀即時遮成 0。      ║
 // ║  路格（MapSystem.roads）：instance 顏色再乘 roadTop÷tileTop ║
@@ -219,7 +219,7 @@ export class TerrainMesh {
     /** 每格的草量（地被層；格線著色器讀它淡化） */
     private coverAttr: InstancedBufferAttribute | null = null;
     private readonly coverTint = new Color();
-    /** 群落擺法的地形：tileKey → 小物件組；null＝照舊版每格變體 */
+    /** 群落擺法的地形：tileKey → 小物件組；null＝照每格的變體 */
     private decorField: Map<number, number> | null = null;
     /** 每根柱子六條邊的鄰格高度落差（場景單位；aDropA＝邊 0..2、aDropB＝邊 3..5）；跟著 mesh 一起重建 */
     private dropAAttr: InstancedBufferAttribute | null = null;

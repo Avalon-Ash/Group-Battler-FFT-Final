@@ -113,10 +113,6 @@ export const GRID_SPATIAL = {
 
 /** 具名參數：保持原值與運算次序。 */
 export const VISUAL_MATH_PARAM = {
-    /** 地平線垂直位置（畫面高度比例） */
-    HORIZON_Y_PCT: 0.62,
-    /** 投射物命中容許距離平方（px²） */
-    PROJECTILE_HIT_TOLERANCE_SQ: 900,
     /** 地面覆蓋層抬升（px） */
     LAYER_OVERLAY: 5,
     /** 陰影層抬升（px） */

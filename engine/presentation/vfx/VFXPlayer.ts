@@ -123,13 +123,8 @@ export class VFXPlayer {
             p.delay = rnd(config.delay);
             p.size = rnd(config.size) * scale;
             if (scale !== 1) p.fxScale = scale;
-            if (config.height !== undefined) p.height = rnd(config.height);
             p.color = colorOverride || pickColor(config.colors);
             p.type = config.particleType;
-            if (config.visualStyle) {
-                p.style = config.visualStyle;
-                p.visualStyle = config.visualStyle; // Ensure visualStyle is also set
-            }
             if (config.drag !== undefined) p.drag = config.drag;
             if (config.locked) p.locked = true;
             if (config.lockReason) p.lockReason = config.lockReason;

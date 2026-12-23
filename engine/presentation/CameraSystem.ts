@@ -171,7 +171,7 @@ export class CameraSystem {
 
     /**
      * 這一幀畫面中心對到的世界點（鏡頭位置加震動位移，世界像素）。
-     * 震動公式只在這裡：applyTransform（Canvas 2D）與新渲染器的相機（engine/render3d/WorldSpace）都讀它。
+     * 震動公式只在這裡：applyTransform（主畫布的疊層與 HUD）與場景相機（engine/render3d/WorldSpace）都讀它。
      */
     public getViewCenter(out: { x: number; y: number }): { x: number; y: number } {
         out.x = this.x;

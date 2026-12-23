@@ -190,9 +190,4 @@ export const UnitAuraPainter = {
             drawPart(ctx, pillar, x + verts[i].x, y - RING_LIFT + verts[i].y, { scaleY: sy, alpha });
         }
     },
-
-    /** 測試／工具用：丟掉解析快取 */
-    reset(): void {
-        cache.clear();
-    },
 };

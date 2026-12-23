@@ -16,13 +16,11 @@ export interface Particle {
     maxLife: number;
     color: string;
     size: number;
-    height?: number; 
     type: ParticleType;
     sx?: number; sy?: number; sz?: number; 
     tx?: number; ty?: number; tz?: number; 
     targetX?: number; 
     targetY?: number; 
-    targetZ?: number; 
     style?: string; 
     /** 整組特效的縮放（序列動作的 scale，VFXPlayer.play 設定）：零件繪製尺寸與生成散佈範圍都乘上它；未設＝1 */
     fxScale?: number;
@@ -40,17 +38,13 @@ export interface Particle {
     pIsUlt?: boolean;
     /** 生成這顆粒子的序列編號（SequenceSystem 寫入）：CAST_BREAK 取消該次詠唱序列、單體綁定跟隨目標用 */
     seqRun?: number;
-    visualStyle?: string;
     delay?: number;
     locked?: boolean; 
     lockReason?: 'BEAM' | 'HAZARD_FIELD';
     drag?: number;
     gravity?: number;   
     killAtTarget?: number; 
-    texture?: HTMLCanvasElement; 
     blendMode?: GlobalCompositeOperation; 
-    sortBias?: number; 
-    lastGroundHeight?: number; 
     hexKey?: string;
     /** 零件粒子的烘焙 sprite（生成時取一次，繪製時只 drawImage） */
     part?: PartSprite;
@@ -77,32 +71,26 @@ export class VFXStateManager {
             p.rotation = 0; p.vRotation = 0;
             p.life = 0; p.maxLife = 0;
             p.color = VFX_RENDER.DEBUG_DOT_COLOR; p.size = 0;
-            p.height = undefined;
             p.type = 'GENERIC_DEBUG'; 
             p.sx = undefined; p.sy = undefined; p.sz = undefined;
             p.tx = undefined; p.ty = undefined; p.tz = undefined;
             p.targetX = undefined;
             p.targetY = undefined;
-            p.targetZ = undefined;
-            p.texture = undefined;
             p.blendMode = undefined;
             p.style = undefined; 
             p.beamEnd = undefined;
             p.beamLance = undefined;
             p.fxScale = undefined;
             p.beamEndDy = undefined;
-            p.visualStyle = undefined;
             p.ownerId = undefined;
             p.pIsUlt = undefined;
             p.seqRun = undefined;
             p.delay = 0; 
             p.locked = false; 
             p.lockReason = undefined;
-            p.sortBias = 0; 
             p.drag = undefined; 
             p.gravity = undefined;
             p.killAtTarget = undefined; 
-            p.lastGroundHeight = undefined;
             p.hexKey = undefined;
             p.part = undefined;
             p.partAnim = undefined;
@@ -115,18 +103,16 @@ export class VFXStateManager {
             active: true,
             x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, 
             rotation: 0, vRotation: 0,
-            life: 0, maxLife: 0, color: VFX_RENDER.DEBUG_DOT_COLOR, size: 0, height: undefined, type: 'GENERIC_DEBUG',
+            life: 0, maxLife: 0, color: VFX_RENDER.DEBUG_DOT_COLOR, size: 0, type: 'GENERIC_DEBUG',
             delay: 0,
             locked: false,
             lockReason: undefined,
-            sortBias: 0,
             ownerId: undefined,
             hexKey: undefined
         };
     }
     public releaseParticle(p: Particle) {
         p.active = false;
-        p.texture = undefined;
         p.part = undefined;
         if (this.particlePool.length >= VFX_PARAM.MAX_POOL_SIZE) return;
         this.particlePool.push(p);

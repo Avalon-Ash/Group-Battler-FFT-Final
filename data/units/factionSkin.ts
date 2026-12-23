@@ -3,8 +3,8 @@
 // ║  FACTION_SKINS — 陣營外觀皮膚表（SSOT）                           ║
 // ║                                                                  ║
 // ║  單位身上所有「隨陣營改變」的視覺都從這張表解析：棋座（底座、      ║
-// ║  邊框、徽記）、職業圖示、精靈染色、投影常駐光、護盾描邊、血條、    ║
-// ║  死亡碎片。渲染器只讀 getFactionSkin()，不再自己判斷 Team。         ║
+// ║  邊框、徽記）與核心、職業圖示、血條、死亡碎片。渲染器只讀        ║
+// ║  getFactionSkin()，不再自己判斷 Team。                           ║
 // ║                                                                  ║
 // ║  貼圖槽（FactionTextureSlot）：先查                               ║
 // ║    public/assets/factions/manifest.json                          ║
@@ -137,7 +137,7 @@ export interface FactionSkin {
     classIcon: ClassIconSkin;
     core: CoreSkin;
     hud: { top: string; bottom: string; glow: string; border: string };
-    death: { style: DeathStyle; burstColor: string; shatterColors: string[]; spiritColor: string; bloodColor: string; ramps: DeathPartRamps };
+    death: { style: DeathStyle; burstColor: string; spiritColor: string; bloodColor: string; ramps: DeathPartRamps };
     /** 陣營主色：地面上標示陣營的底色讀它（GroundPriority、GridOverlays） */
     fallbackBodyColor: string;
 }
@@ -222,7 +222,7 @@ const ALL_ROLES: Role[] = [Role.TANK, Role.WARRIOR, Role.RANGER, Role.MAGE, Role
 const ALL_TEAMS: Team[] = [Team.BLUE, Team.RED];
 const ALL_BODY_TYPES = Object.keys(BODY_TYPE_PROFILE) as BodyTypeId[];
 
-function buildSkin(team: Team, role: Role, body: BodyTypeId): FactionSkin {
+function buildSkin(team: Team, role: Role): FactionSkin {
     const key = FACTION_KEY[team];
     const style = FACTION_STYLE[key];
     const roles = UNIT_APPEARANCE[team].roles;
@@ -263,7 +263,6 @@ function buildSkin(team: Team, role: Role, body: BodyTypeId): FactionSkin {
         death: {
             style: style.deathStyle,
             burstColor: fv.primaryColor,
-            shatterColors: fv.deathShatterColors,
             spiritColor: fv.deathSpiritColor,
             bloodColor: fv.deathBloodColor,
             ramps: style.deathRamps,
@@ -272,33 +271,28 @@ function buildSkin(team: Team, role: Role, body: BodyTypeId): FactionSkin {
     };
 }
 
-type SkinTable = Record<FactionKey, Record<Role, Record<BodyTypeId, FactionSkin>>>;
+type SkinTable = Record<FactionKey, Record<Role, FactionSkin>>;
 
 function buildSkinTable(): SkinTable {
     const table = {} as SkinTable;
     for (const team of ALL_TEAMS) {
-        const byRole = {} as Record<Role, Record<BodyTypeId, FactionSkin>>;
-        for (const role of ALL_ROLES) {
-            const byBody = {} as Record<BodyTypeId, FactionSkin>;
-            for (const body of ALL_BODY_TYPES) byBody[body] = buildSkin(team, role, body);
-            byRole[role] = byBody;
-        }
+        const byRole = {} as Record<Role, FactionSkin>;
+        for (const role of ALL_ROLES) byRole[role] = buildSkin(team, role);
         table[FACTION_KEY[team]] = byRole;
     }
     return table;
 }
 
-/** 預先解析好的 Team × Role × BodyType 皮膚（模組載入時建一次，查詢零配置） */
+/** 預先解析好的 Team × Role 皮膚（模組載入時建一次，查詢零配置） */
 export const FACTION_SKINS: SkinTable = buildSkinTable();
 
 /**
- * 查詢單位的陣營皮膚。查無（未知陣營／職業／體型）時依序退回預設，不會丟例外。
- * 只需要陣營層級欄位（血條、死亡特效）時可省略 role／body。
+ * 查詢單位的陣營皮膚。查無（未知陣營／職業）時依序退回預設，不會丟例外。
+ * 只需要陣營層級欄位（血條、死亡特效）時可省略 role。
  */
-export function getFactionSkin(team: Team, role: Role = Role.WARRIOR, body: BodyTypeId = 'MALE'): FactionSkin {
+export function getFactionSkin(team: Team, role: Role = Role.WARRIOR): FactionSkin {
     const byRole = FACTION_SKINS[FACTION_KEY[team]] ?? FACTION_SKINS.BLUE;
-    const byBody = byRole[role] ?? byRole[Role.WARRIOR];
-    return byBody[body] ?? byBody.MALE;
+    return byRole[role] ?? byRole[Role.WARRIOR];
 }
 
 // ─────────────────────────────────────────────────────────────

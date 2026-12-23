@@ -62,7 +62,7 @@ const POOL_SCALE = LIGHTING.UNIT_LIGHT.INTENSITY * R3D_UNIT_POOLS.GAIN * R3D_LIG
  * 單盞光源正下方（距離＝HEIGHT、法線正對光）的亮度，取最亮的光色分量；衰減式同 poolLightGlsl。
  * 多盞相加超過它之後才開始壓縮，單人時的亮心不受影響。
  */
-export const UNIT_POOL_PEAK = (() => {
+const UNIT_POOL_PEAK = (() => {
     const U0 = LIGHTING.UNIT_LIGHT;
     const t = (U0.HEIGHT * U0.HEIGHT) / (U0.RANGE * U0.RANGE);
     const fall = ((1 - t) * (1 - t)) / (1 + t / U0.KNEE);

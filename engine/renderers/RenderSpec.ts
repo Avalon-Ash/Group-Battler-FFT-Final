@@ -76,7 +76,7 @@ export class RenderSpec {
         s += "| VFXRenderer | VFX（立體罩子 dome、奧義連續圖 film） | max(AIR_SORT_BIAS, PartSprite.footReach × 縮放)：鍵＝貼地前緣，罩子前半面畫在它罩住的地面、單位與障礙物之前；3D 的鉛直面也站在這條線上（2026-12-19） |\n";
         s += "| VFXRenderer | BEAM（光束） | AIR_SORT_BIAS ＋ max(0, 終點螢幕 Y − 起點螢幕 Y)：以兩端中最靠前的足跡排序，整條畫在經過的地塊之後（2026-10-18） |\n";
         s += "| UnitSystem（值來自 UnitFrame） | UNIT、CORPSE | max(死區濾波後的腳點 Y, 排序用腳下格格心 Y) − 腳 Y：腳進入前方格時，排在該格地塊之後（排序用腳下格帶滯後與腳點死區，見下）。濾波使它可為 ≥ −SORT_DEADBAND_PX 的小負值，但鍵永遠不低於腳下格格心 |\n";
-        s += "| VFXRenderer | VFX (isGround) | gHalfH + VFX_RENDER.GROUND_SORT_BIAS（法陣前緣） |\n\n";
+        s += "| VFXRenderer | VFX (isGround) | 投影後半高 + VFX_RENDER.GROUND_SORT_BIAS（法陣前緣） |\n\n";
         s += "**排序用腳下格帶滯後**（UnitFrameStore 的視覺狀態：每個單位上一幀的排序格）：腳點原始所在格與記憶格不同時，\n";
         s += "新格在記憶格前方（格心 Y 較大）立即切換——腳壓在格界時排在前格，地塊遮擋永遠正確，排在後格則會被自己腳下的地塊蓋住（COORD-R1）；\n";
         s += "退回後格或同列側移時，只有「到新格格心的距離 + UNIT_FRAME.HEX_HYSTERESIS_PX < 到記憶格格心的距離」才切換（距離在未壓扁平面計算，dy 除以 ISO_SCALE_Y，與 HexUtils.fromPx 尺度一致，COORD-OSC-01），格界上的抖動因此收斂在前格；離記憶格超過一環（瞬移、擊飛）立即切換；\n";
@@ -145,7 +145,7 @@ export class RenderSpec {
         s += "| 受擊點／身體中心 | getUnitAnchor | ＝投影中心 |\n";
         s += "| 施法／投射物／光束起點 | getCoreAnchor | ＝投影中心（與受擊點同一點，沒有水平位移；飛行單位從身體中心發射，含 physics.z）。核心寶石投影成形後藏在這裡，所以「從核心出發」與「從投影中心出發」是同一件事 |\n";
         s += "| 投影中心（繪製） | getProjectionCenterY(腳底繪製 Y, physics.z, 體型) | 腳底繪製 Y − physics.z − projectionCenterHeight(體型)；UnitCorePainter 用，與上列同一個高度公式 |\n";
-        s += "| 血條錨點 | UnitFrame.hudAnchorY（hudBarHeight） | 腳底繪製 Y − physics.z − (頭頂高度 + HUD_ANCHOR.barHeadMargin)；血條上緣在錨點之上 5px。詠唱量表（GaugePainter）、狀態圖示列（StatusStripPainter：圖示底緣在血條外框頂端之上 HUD_STATUS_STRIP.ABOVE_BAR，相機縮小時依 stripScale 放大；有圖示列時詠唱量表往上讓位）與頭頂狀態圖示（錨點之下 HUD_ANCHOR.overheadBelowBar，落在頭頂上方）都掛在它上面 |\n";
+        s += "| 血條錨點 | UnitFrame.hudAnchorY（hudBarHeight） | 腳底繪製 Y − physics.z − (頭頂高度 + HUD_ANCHOR.barHeadMargin)；血條上緣在錨點之上 5px。詠唱量表（GaugePainter）、狀態圖示列（StatusStripPainter：圖示底緣在血條外框頂端之上 HUD_STATUS_STRIP.ABOVE_BAR，相機縮小時依 stripScale 放大；有圖示列時詠唱量表往上讓位）都掛在它上面 |\n";
         s += "| 狀態零件層（StatusPartPainter） | GROUND／BODY／HEAD 三種錨點（data/vfx/status_parts.ts） | 全部讀 UnitFrame 與 projection SSOT：GROUND＝floorY − physics.z（腳下，貼地層半徑 ≤ STATUS_PART_RENDER.GROUND_MAX_RADIUS，因為狀態在單位之後的總覽層繪製、不做 §9 鋪設，必須待在腳下那格）；BODY＝投影中心（floorY − physics.z − projectionCenterHeight）；HEAD＝頭頂（projectionTopHeight）+ STATUS_PART_RENDER.HEAD_MARGIN，頭頂標記擠在頭與血條之間。疊加規則：頭頂標記（HEAD 層）與腳下圈（flat 的 GROUND 層）每個單位各只畫優先序最高的那個狀態，其餘狀態只留身上（BODY／立體 GROUND）的零件，全部狀態另列在圖示列。繪製順序：GROUND → BODY → HEAD。層格式與繪製共用 PartLayerPainter（危害也用）。護盾由 ShieldPainter 畫連續圖 st_shield，原尺寸，底部＝腳底 |\n";
         s += "| 玩家單位標示（TacticalRenderer，契約 G3） | UnitFrame.footX／floorY／hudAnchorY；腳下那格＝agent.q／r | 腳下那格亮地塊光（GridRenderStrategy 寫 op.oLightCol／oLightInt，GridOverlays 的 LIGHT 層，優先序最低；UNIT_OUTLINE.TILE_LIGHT），不另畫圈。頭上箭頭：尖端在 hudAnchorY − TACTICAL_DRAW.PLAYER_ARROW_LIFT（開戰前只有核心時改用 floorY − PLAYER_ARROW_CORE_LIFT），畫在 HUD 之後（血條之上）。只讀 UnitFrame，不自己算高度；沒有玩家單位時不畫。輪廓光 UnitOutline：沿用本體的骨架與世界矩陣（§15），不進排序鍵。誰標示只看 outlineKindOf |\n";
         s += "| PLAY 瞄準目標圈（TacticalRenderer，P5） | UnitFrame.footX／floorY | engine.state.aim 有值時（aimedCast；PLAY 沒在瞄準時只圈游標格上的敵人），queryCastTargeting 的 unitIds 各畫一圈：中心 (footX, floorY)，半徑 TACTICAL_DRAW.AIM_RING_RADIUS、壓扁 DESTINATION_SQUASH，敵方 TARGET_ENEMY、友方 TARGET_ALLY；游標格（tapIntent.hoverHexOf＝點下去會施放的位置）上的那一個用 AIM_RING_FOCUS_WIDTH、不脈動；畫在 tactical overlay（血條之下）。只讀 UnitFrame |\n";
@@ -216,7 +216,7 @@ export class RenderSpec {
         s += "isGround 由 VFX_GROUND_TYPES 決定，是排序行為與 Painter 路徑的分類旗標。\n\n";
         s += "- isGround = true：subLayer 32，不套 z-boost；op.z = max(p.z + GROUND_Z_BIAS, GROUND_Z_BIAS)，\n";
         s += "  繪製位置再扣 GROUND_VISUAL_BIAS（只動 op.ty，不動排序用 op.y）。isGround 且\n";
-        s += "  gHalfH ≥ GROUND_DRAPE.MIN_HALF_H 的粒子不產生 op，走 §9 鋪設\n";
+        s += "  投影後半高 ≥ GROUND_DRAPE.MIN_HALF_H 的粒子不產生 op，走 §9 鋪設\n";
         s += "- isGround = false（空中特效、HEX_PRISM、護盾、平面空中 Billboard）：subLayer 50，sortBias = VFX_RENDER.AIR_SORT_BIAS（立體罩子用貼地前緣，§2），\n";
         s += "  z 不進排序鍵（z > 0 與 z == 0 同一規則；op.z 只用於 z > 600 的 +1e8 與繪製）\n\n";
 

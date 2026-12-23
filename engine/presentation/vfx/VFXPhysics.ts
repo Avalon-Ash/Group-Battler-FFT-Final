@@ -89,7 +89,5 @@ export class VFXPhysics {
                 p.vz = 0;
             }
         }
-
-        p.lastGroundHeight = currentGroundH;
     }
 }

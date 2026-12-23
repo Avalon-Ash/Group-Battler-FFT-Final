@@ -313,7 +313,7 @@ if (vObstacleBaked > 0.5) {
 }
 
 /** 帳本上的擁有者名：障礙物模型的幾何（常駐，不登記淘汰） */
-export const OBSTACLE_LEDGER_OWNER = 'obstacleModels';
+const OBSTACLE_LEDGER_OWNER = 'obstacleModels';
 
 /** 一份幾何佔多少位元組（各頂點屬性的陣列長度相加） */
 function geometryBytes(geometry: BufferGeometry): number {

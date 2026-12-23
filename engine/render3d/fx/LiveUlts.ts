@@ -7,7 +7,7 @@
 // ║        回放因此和其他特效一致。                            ║
 // ║  [ARCH] 參數（時間、大小、要藏的貼地網格）由               ║
 // ║        tools/assets/vfx-film/bake.mjs 算進 ults.json，和   ║
-// ║        2.5D 的連續圖同一份配方。                           ║
+// ║        當備援的連續圖同一份配方。                          ║
 // ║  [ARCH] 一顆粒子第一次出現時決定走即時或連續圖，播完前     ║
 // ║        不換；還沒編好或載入失敗的走連續圖（handles 回 false， ║
 // ║        畫家橋照舊記錄）。編好的那招不再載連續圖            ║
@@ -195,8 +195,8 @@ export class LiveUlts {
     public async preload(): Promise<void> {
         if (!this.enabled) return;
         try {
-            const [code, data] = await Promise.all([import('./eteru-ults'), import('./eteru-ults/ults.json')]);
-            this.vendor = { createVFX: code.createVFX, ults: data.default as unknown as Record<string, UltRecipe> };
+            const [createVFX, data] = await Promise.all([import('./eteru-ults').then((m) => m.createVFX), import('./eteru-ults/ults.json')]);
+            this.vendor = { createVFX, ults: data.default as unknown as Record<string, UltRecipe> };
         } catch (e) {
             console.error('[LiveUlts] 即時奧義載入失敗，改播連續圖', e);
             return;

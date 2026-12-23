@@ -56,7 +56,7 @@ const SOFT_BOUNDS = partBounds(SOFT_NORM);
 await partBakersReady;
 
 describe('VFXPartStore 受限裝置縮小烘焙（M1）', () => {
-    it('受限＋新渲染器設定倍率時，烘焙倍率等於設定的倍率，世界單位不變並登記來源倍率', () => {
+    it('受限裝置設定倍率時，烘焙倍率等於設定的倍率，世界單位不變並登記來源倍率', () => {
         const transforms: number[][] = [];
         const store = createVFXPartStore(makeFakeSurface(transforms), () => 0, true);
         const scale = 0.45;
@@ -93,7 +93,7 @@ describe('VFXPartStore 受限裝置縮小烘焙（M1）', () => {
         expect(getPartSourceScale(sprite.frames[0])).toBe(1);
     });
 
-    it('受限裝置未開新渲染器（未呼叫 setBakeScale）時，烘焙倍率與畫布尺寸維持原樣', () => {
+    it('受限裝置還沒呼叫 setBakeScale 時，烘焙倍率與畫布尺寸維持原樣', () => {
         const touch2d = createVFXPartStore(makeFakeSurface(), () => 0, true);
         expect(touch2d.bakeScale()).toBe(1);
         const sprite = touch2d.get(SHARP_SPEC);

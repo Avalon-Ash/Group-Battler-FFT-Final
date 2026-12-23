@@ -29,11 +29,5 @@ export function createUnitGradientCache(build: UnitGradientBuilder) {
             cache.set(color, grad);
             return grad;
         },
-        clear(): void {
-            cache.clear();
-        },
-        size(): number {
-            return cache.size;
-        },
     };
 }

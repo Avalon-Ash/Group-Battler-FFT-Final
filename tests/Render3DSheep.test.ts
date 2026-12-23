@@ -1,4 +1,4 @@
-// 變羊（新渲染器；RenderSpec §15「單位」）：本體換成型錄裡的羊模型，縮放、動作、換色都由型錄給；變回來、死亡時換回原本的模型。
+// 變羊（RenderSpec §15「單位」）：本體換成型錄裡的羊模型，縮放、動作、換色都由型錄給；變回來、死亡時換回原本的模型。
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';

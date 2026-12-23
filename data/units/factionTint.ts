@@ -3,17 +3,17 @@
 // ║  FACTION_TINT — 三個以上陣營時的外觀分配與換色規則（SSOT）         ║
 // ║                                                                  ║
 // ║  只有陣營數 ≥ FACTION_TINT.MIN_FACTIONS 才啟用；兩個陣營時每個單位  ║
-// ║  的 look 就是 { skinTeam: team, hue: null }，畫面與舊版完全相同。   ║
+// ║  的 look 就是 { skinTeam: team, hue: null }，不換色。               ║
 // ║  色票池＝藍原色、紅原色、HUES 各一；每局洗牌後依陣營序號分配，      ║
 // ║  陣營多過色票時重複（已知限制）。                                  ║
 // ║  換色規則：藍色範圍內（色相 SOURCE_HUE、飽和度 ≥ MIN_SATURATION）   ║
 // ║  的像素／色碼把色相換成目標色相，其餘（皮膚、頭髮、金屬、金邊）不動。║
 // ║  模型的像素由著色器換（UnitMaterial，同一組門檻）；皮膚色碼由        ║
-// ║  deriveTintedSkin 派生。陣營外觀唯一入口是 getAgentSkin(agent)。    ║
+// ║  getLookSkin 派生。陣營外觀唯一入口是 getAgentSkin(agent)。         ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
 import { Team } from '../../types';
-import type { Role, BodyTypeId, FactionLook } from '../../types';
+import type { Role, FactionLook } from '../../types';
 import { mulberry32, fnv1a32 } from '../../engine/math/hash';
 import { getFactionSkin } from './factionSkin';
 import type { FactionSkin } from './factionSkin';
@@ -145,18 +145,17 @@ const tintedSkinCache = new Map<string, FactionSkin>();
 export interface HasFactionLook {
     team: Team;
     role: Role;
-    bodyType?: BodyTypeId;
     look?: FactionLook;
 }
 
 /**
- * 查詢單位的陣營皮膚：沒有 look 或 hue 為 null 時就是 getFactionSkin(team, role, body) 原物件；
+ * 查詢單位的陣營皮膚：沒有 look 或 hue 為 null 時就是 getFactionSkin(team, role) 原物件；
  * 有 hue 時回傳派生並快取的換色版（色碼欄位換色，樣式 id、名稱不動）。
  */
-export function getLookSkin(look: FactionLook, role: Role, body: BodyTypeId): FactionSkin {
-    const base = getFactionSkin(look.skinTeam, role, body);
+export function getLookSkin(look: FactionLook, role: Role): FactionSkin {
+    const base = getFactionSkin(look.skinTeam, role);
     if (look.hue === null) return base;
-    const key = `${look.skinTeam}|${role}|${body}|${look.hue}`;
+    const key = `${look.skinTeam}|${role}|${look.hue}`;
     let skin = tintedSkinCache.get(key);
     if (!skin) {
         skin = { ...retintDeep(base, look.hue), hud: retintDeep(base.hud, look.hue, FACTION_TINT.HUD_SOURCE_HUE_MIN) };
@@ -167,5 +166,5 @@ export function getLookSkin(look: FactionLook, role: Role, body: BodyTypeId): Fa
 
 /** 陣營外觀的唯一入口：渲染端不再用 getFactionSkin(agent.team) */
 export function getAgentSkin(agent: HasFactionLook): FactionSkin {
-    return getLookSkin(agent.look ?? plainLook(agent.team), agent.role, agent.bodyType ?? 'MALE');
+    return getLookSkin(agent.look ?? plainLook(agent.team), agent.role);
 }

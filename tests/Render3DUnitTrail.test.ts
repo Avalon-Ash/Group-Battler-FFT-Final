@@ -1,4 +1,4 @@
-// 新渲染器的衝刺拖曳光（engine/render3d/scene/units/UnitTrail，純函式部分；不 import three）。
+// 衝刺拖曳光（engine/render3d/scene/units/UnitTrail，純函式部分；不 import three）。
 // 驗證：無 ghosts 回 0 點；有 ghosts 回 > 0 點、第一點在單位腳點附近、寬度與不透明度由頭到尾單調不增、
 // 起訖光環由同一份資料導出、停留淡出時光環比光帶更早結束、兩陣營顏色不同且取自 TEAM_COLORS、決定性一致。
 import { describe, it, expect } from 'vitest';

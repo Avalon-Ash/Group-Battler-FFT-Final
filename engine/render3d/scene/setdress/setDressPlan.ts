@@ -62,7 +62,7 @@ export interface SetDressSite {
 }
 
 /** 一個佈景物的位置：地面點（未投影）、地面高度 */
-export interface SetDressAnchor {
+interface SetDressAnchor {
     role: 'LANDMARK' | 'ISLET';
     x: number;
     y: number;
@@ -73,7 +73,7 @@ export interface SetDressAnchor {
 export type SetDressPlacement = 'BACK_SIDE' | 'BACK_BEHIND';
 
 /** 擺好的一塊：地面點（未投影）、底的高度，其餘照 R3dSetDressPiece（它的左右軸＝世界 x，前後軸＝世界 y 的反向） */
-export interface SetDressPlaced {
+interface SetDressPlaced {
     piece: R3dSetDressPiece;
     x: number;
     y: number;

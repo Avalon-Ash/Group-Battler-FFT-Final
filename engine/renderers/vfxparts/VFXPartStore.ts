@@ -13,7 +13,7 @@
  *  - 畫法（PartBakers）延後載入：partBakersReady 之前烘的是空白，載完清一次快取重烘。
  *  - 連續圖（零件 film）不烘焙：第一次取用先給一張 1×1 的空白並開始解碼，解完切成影格換進同一個條目（filmReady）。
  *  - 純衍生資源快取（不持遊戲狀態），可注入 createSurface 與 getTier 供測試。
- *  - 受限裝置開新渲染器時由 Render3D 經 setBakeScale 設定烘焙倍率；倍率改變時清空快取重烘，
+ *  - 受限裝置由 Render3D 經 setBakeScale 設定烘焙倍率；倍率改變時清空快取重烘，
  *    並在 sourceBakeScales 登記每張縮小畫布的倍率（getPartSourceScale 是唯一查詢點，畫家橋讀它以免重複縮圖）。
  *  - 烘出的每張畫布皆登記進 partCanvases（WeakSet），由 isPartCanvas 回答；畫家橋據此不因閒置丟掉零件貼圖，只跟著 onRelease。
  */
@@ -92,7 +92,7 @@ export function getPartSourceScale(image: CanvasImageSource): number {
 }
 
 /**
- * 新渲染器的記憶體帳本在零件快取這一側看到的介面（ADR 0041；實作是 engine/render3d/loading/LoadLedger）。
+ * 記憶體帳本在零件快取這一側看到的介面（ADR 0041；實作是 engine/render3d/loading/LoadLedger）。
  * 烘焙前 makeRoom(新零件的位元組)、烘完 add、淘汰或清空時 remove；owner 固定是 PART_LEDGER_OWNER。
  */
 export interface MemoryLedgerSink {
@@ -143,7 +143,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     const releaseListeners = new Set<PartReleaseListener>();
     let ledger: MemoryLedgerSink | null = null;
 
-    /** 延後釋放（新渲染器）：記錄端先記下來源圖、稍後才上傳，所以淘汰的畫布留到 flushReleased 才通知並歸零 */
+    /** 延後釋放：記錄端先記下來源圖、稍後才上傳，所以淘汰的畫布留到 flushReleased 才通知並歸零 */
     let deferRelease = false;
     const pending: HTMLCanvasElement[] = [];
 

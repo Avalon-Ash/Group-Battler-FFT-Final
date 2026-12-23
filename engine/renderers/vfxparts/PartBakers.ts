@@ -16,8 +16,6 @@ import type { HexLayout } from '../../../types';
 
 const TAU = Math.PI * 2;
 
-/** 六角形邊數（邊） */
-const HEX_SIDES = 6;
 /** 顱骨圓弧起始角比例（PI 乘數） */
 const SKULL_ARC_START = 0.85;
 /** 顱骨圓弧結束角比例（PI 乘數） */

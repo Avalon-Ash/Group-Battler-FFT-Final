@@ -59,8 +59,6 @@ export enum BridgeSegment {
     PEDESTAL,
     /** UNIT op 的核心寶石，壓在角色後面的那一層 */
     CORE_BEHIND,
-    /** 空段：身上的狀態已改由 STATUS 畫。render3d/bridge/BridgeGeometry 還列著它，要刪兩邊一起刪 */
-    UNIT_ATTACH,
     /** UNIT op 的核心寶石，角色前面的那一層 */
     CORE_FRONT,
     /** AURA op：施法光環（不含由貼地鋪設畫的詠唱環） */
@@ -73,7 +71,7 @@ export enum BridgeSegment {
     STATUS,
     /** 奧義命中光爆（UltWorldRenderer；逐顆，在狀態零件層之後） */
     ULT_IMPACT,
-    /** 貼地鋪設與懸空平面（GroundDrape 的成員；第二階段才接） */
+    /** 貼地鋪設與懸空平面（GroundDrape 的成員，由 BridgeDrape 記） */
     DRAPE,
 }
 export type BridgeSegmentKind = BridgeSegment;
@@ -86,7 +84,6 @@ export const BRIDGE_SEGMENT_PLANE: Readonly<Record<BridgeSegmentKind, BridgePlan
     [BridgeSegment.OBSTACLE]: BridgePlane.UPRIGHT,
     [BridgeSegment.PEDESTAL]: BridgePlane.GROUND,
     [BridgeSegment.CORE_BEHIND]: BridgePlane.UPRIGHT,
-    [BridgeSegment.UNIT_ATTACH]: BridgePlane.UPRIGHT,
     [BridgeSegment.CORE_FRONT]: BridgePlane.UPRIGHT,
     [BridgeSegment.AURA]: BridgePlane.UPRIGHT,
     [BridgeSegment.VFX]: BridgePlane.UPRIGHT,

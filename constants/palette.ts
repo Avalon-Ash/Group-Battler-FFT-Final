@@ -42,18 +42,11 @@ export const THEME_IMPERIAL = {
     primary: '#3b82f6',
     secondary: '#fde047',
     armorLight: '#f1f5f9',
-    armorDark: '#1e3a8a',
-    energy: '#60a5fa',
-    cape: 'rgba(30, 58, 138, 0.9)'
 };
 
 export const THEME_COVENANT = {
     primary: '#ef4444',
     secondary: '#fb923c',
-    armorDark: '#09090b',
-    armorBase: '#27272a',
-    accent: '#7f1d1d',
-    spike: '#18181b'
 };
 
 export const TEAM_COLORS = {
@@ -90,15 +83,9 @@ export const LOG_COLORS = {
 };
 
 export const PALETTE = {
-    UI_BG: '#020617',
-    UI_BORDER: '#1e293b',
     SHADOW: 'rgba(0, 0, 0, 0.6)',
     TEAMS: {
-        [Team.BLUE]: { main: '#2563eb', dark: '#1e3a8a', light: '#fbbf24', glow: 'rgba(59, 130, 246, 0.8)', accent: '#f8fafc' },
-        [Team.RED]: { main: '#dc2626', dark: '#450a0a', light: '#fca5a5', glow: 'rgba(220, 38, 38, 0.8)', accent: '#2d0a0a' }
-    },
-    DAMAGE: '#ffffff',
-    HEAL: '#10b981',
-    CRIT: '#ef4444',
-    MAGIC: '#8b5cf6'
+        [Team.BLUE]: { main: '#2563eb', light: '#fbbf24' },
+        [Team.RED]: { main: '#dc2626', light: '#fca5a5' }
+    }
 };

@@ -155,9 +155,9 @@ export class BridgeCapture {
                 const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
                 RenderDispatcher.dispatch(ctx, op, layout, t);
                 this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.OBSTACLE, op.y - op.ty, op.y + op.sortBias);
-            } else if (type === RenderOpType.UNIT || type === RenderOpType.CORPSE) {
+            } else if (type === RenderOpType.UNIT) {
                 const agent = op.agent;
-                if (!agent || agent.hp <= 0) continue;
+                if (!agent) continue;
                 const frame = op.unitFrame;
                 const groundY = frame ? frame.sortY - frame.drawY : op.y - op.ty;
                 const uprightY = frame ? frame.sortY + frame.sortBias : op.y + op.sortBias;

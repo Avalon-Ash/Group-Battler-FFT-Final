@@ -155,7 +155,6 @@ export const COMBAT_PARAM = {
     MELEE_RANGE: 1,
     /** 近戰普攻打不到（沒有同層可站鄰格或走不到）的目標扣分；不排除，自己有可用突進／拉取時不扣（2026-10-28） */
     MELEE_UNREACHABLE_PENALTY: 1500,
-    HIT_IMPULSE_MAX: 600,
     HIT_IMPULSE_MIN: 150,
     HIT_MEDIUM_THRESHOLD: 150,
     DR_RESET_TIME: 10.0,
@@ -173,9 +172,6 @@ export const COMBAT_PARAM = {
     GRAVITY_SPEED_REDUCTION: 0.3,
     ICE_SPEED_REDUCTION: 0.5,
     HIT_FLASH_DURATION: 0.1,
-    AI_CD_TOLERANCE: 0.01,
-    AI_PERCEPTION_BONUS_ULT: 5,
-    AI_PERCEPTION_BONUS_NORMAL: 2,
     AI_HEAL_HP_THRESHOLD: 0.95,
     /**
      * 奧義（tag ULT）的有效詠唱下限（秒，模擬時間）。預設資料與 UPDATE_SKILL 都以 data/ui/skillEditor.ts 的
@@ -185,7 +181,6 @@ export const COMBAT_PARAM = {
     ULT_MIN_CAST_SEC: 1.5,
     AI_SELF_BUFF_ENGAGE_DIST: 3,
     MOVE_SPEED_ULT: 1.3,
-    MOVE_SPEED_NORMAL: 1.0,
     CHASE_SPEED_ULT: 1.4,
     CHASE_SPEED_NORMAL: 1.1,
     HIT_FX_OFFSET: 8,
@@ -315,8 +310,6 @@ export const HIT_REACTION_RULES = {
 } as const;
 
 export const HAZARD_RULES = {
-    /** 危害預設持續時間（秒）。 */
-    DEFAULT_DURATION: 5,
     /** 危害區跳傷間隔（秒）。 */
     TICK_INTERVAL: 0.5,
     /** 技能範圍換算牽引像素半徑的倍率。 */

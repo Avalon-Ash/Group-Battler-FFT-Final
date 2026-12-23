@@ -14,7 +14,7 @@ import { RENDER_DISPATCH_PARAM, RENDER_LIST_PARAM } from '../../constants';
 import { Agent } from "../game";
 import type { UnitFrame } from "./frame/UnitFrame";
 import { Particle } from "../presentation/vfx/state";
-import { Projectile, Point, SpatialHazard, Team, ActiveZone } from "../../types";
+import { Point, SpatialHazard, Team, ActiveZone } from "../../types";
 
 export enum RenderOpType {
     TERRAIN,
@@ -53,8 +53,6 @@ export class RenderOp {
     unitFrame: UnitFrame | null = null;
     isGround: boolean = false;
     sortBias: number = 0; // 排序前緣偏移（RenderSpec §2）
-    /** 貼地 VFX 的投影後半寬／半高（前緣 sortBias 的來源；大型平貼特效已改鋪設，不進排序，RenderSpec §9） */
-    gHalfW: number = 0; gHalfH: number = 0;
     particle: Particle | null = null;
     vProgress: number = 0;
     pVisX: number = 0; pVisY: number = 0;
@@ -63,7 +61,6 @@ export class RenderOp {
     pIsUlt: boolean = false; pAngle: number = 0; pSpin: number = 0;
     pSpeed: number = 0;
     pTrail: Point[] = []; 
-    proj: Projectile | null = null;
     time: number = 0;
 
     public clear() {
@@ -75,7 +72,6 @@ export class RenderOp {
         this.agent = null;
         this.unitFrame = null;
         this.particle = null;
-        this.proj = null;
         this.pIsUlt = false;
         this.oRange = false;
         this.oHover = false;
@@ -89,7 +85,6 @@ export class RenderOp {
         this.oLightInt = 0;
         this.isGround = false;
         this.sortBias = 0;
-        this.gHalfW = 0; this.gHalfH = 0;
         // [PERF5] 重用自有陣列，不每幀配置；只有 ProjectilePartPainter 在同一幀內區域讀取
         this.pTrail.length = 0;
     }
@@ -122,7 +117,7 @@ export function terrainFallFade(z: number): number {
     return Math.max(0, 1.0 - (Math.abs(z) / RENDER_DISPATCH_PARAM.Z_FADE_DIST_PX));
 }
 
-/** 這一幀排好序的 op 的唯讀視圖：前 count 個有效。新渲染器（engine/render3d/）讀它，不改也不重排 */
+/** 這一幀排好序的 op 的唯讀視圖：前 count 個有效。engine/render3d/ 讀它，不改也不重排 */
 export interface RenderOpsView {
     readonly ops: readonly Readonly<RenderOp>[];
     readonly count: number;

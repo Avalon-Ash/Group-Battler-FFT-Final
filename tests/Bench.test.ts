@@ -136,7 +136,7 @@ describe('進度與回報 BenchPlan', () => {
         uploads: { steady: 3, steadyCanvas: 1 }, context: { lost: 0, restored: 0 }, ...over,
     });
     const env: BenchEnv = {
-        userAgent: 'UA/1.0 (iPhone; CPU iPhone OS 18_7)', query: '?r3d=1&bench=auto', renderer: 'active WebGLRenderer r187 | Apple GPU',
+        userAgent: 'UA/1.0 (iPhone; CPU iPhone OS 18_7)', query: '?mute&bench=auto', renderer: 'active WebGLRenderer r187 | Apple GPU',
         devicePixelRatio: 3, canvas: { width: 786, height: 1704 }, buffer: { width: 590, height: 1278 }, build: 'abc1234', rules: 'r9',
     };
 
@@ -212,9 +212,9 @@ describe('進度與回報 BenchPlan', () => {
     });
 
     it('網址參數：沒有 bench、或不是已知的劇本回 null；秒數可以覆寫，不合法就用預設', () => {
-        expect(parseBenchQuery('?r3d=1')).toBeNull();
+        expect(parseBenchQuery('?mute')).toBeNull();
         expect(parseBenchQuery('?bench=nope')).toBeNull();
-        expect(parseBenchQuery('?r3d=1&bench=auto')).toEqual({ plan: 'auto', warmS: BENCH_PARAM.WARM_S, measureS: BENCH_PARAM.MEASURE_S });
+        expect(parseBenchQuery('?mute&bench=auto')).toEqual({ plan: 'auto', warmS: BENCH_PARAM.WARM_S, measureS: BENCH_PARAM.MEASURE_S });
         expect(parseBenchQuery('?bench=auto&benchWarm=1&benchSec=3.5')).toEqual({ plan: 'auto', warmS: 1, measureS: 3.5 });
         expect(parseBenchQuery('?bench=auto&benchWarm=-2&benchSec=abc')).toEqual({ plan: 'auto', warmS: BENCH_PARAM.WARM_S, measureS: BENCH_PARAM.MEASURE_S });
     });

@@ -1,5 +1,5 @@
 // ADR 0041 L0 紅色驗收：零件快取「先淘汰再烘」、釋放時畫布歸零並通知、被淘汰但仍被持有的 sprite 照樣畫得出來、
-// 畫家橋隨來源釋放，以及新渲染器的非同步資產只經排程器（靜態檢查）。L1 實作。
+// 畫家橋隨來源釋放，以及非同步資產只經排程器（靜態檢查）。L1 實作。
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
@@ -209,7 +209,7 @@ describe('橋的貼圖：零件不因閒置丟，帳本要空間時丟沒在用�
     });
 });
 
-describe('新渲染器的載入只走排程器與帳本（靜態檢查，ADR 0041）', () => {
+describe('render3d 的載入只走排程器與帳本（靜態檢查，ADR 0041）', () => {
     const ROOT = path.resolve(__dirname, '..');
     const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
     const src = (f: string) => strip(readFileSync(path.join(ROOT, f), 'utf8'));

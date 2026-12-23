@@ -11,7 +11,7 @@ import { film } from "./ult_parts";
 // 小招（非奧義）換上參考包的連續圖（tools/assets/vfx-film，配方 recipes.mjs 的 wr_a3、wr_a4、sr_a3）。
 // 做法：主體換成 film，貼地的環、法陣、裂紋照舊由原資產的 PART_GROUND 零件畫（排序與六角骨架不變）。
 // film 的命中對齊資產時間 0（hitAt＝清單的 pre），所以貼地零件不必挪時間。
-// 3D 走即時運算（配方 live: true，參數在 engine/render3d/fx/eteru-ults/ults.json），2.5D 與備援走每秒 ≥ 60 格的連續圖。
+// 平常即時運算（配方 live: true，參數在 engine/render3d/fx/eteru-ults/ults.json），載不到或還沒編好時播每秒 ≥ 60 格的連續圖。
 // 兩種接法：
 //  1. 單招專用的新 FX（上面三個 _FILM／_ROAR／_TOTEM_FILM）：技能的 visualHitEffect 與 impactFx 指向新 id。
 //  2. FX_REPLACED：整個登記特效就地換掉（id 不變，共用它的招一起換，技能資料不動）。

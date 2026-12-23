@@ -15,7 +15,7 @@ describe('?bench=knobs', () => {
         expect(new Set(knobs.map((g) => g.replay))).toEqual(new Set(['bench-40-ult.json']));
         expect(knobs.every((g) => g.bridge === true)).toBe(true);
         expect(new Set(knobs.map((g) => g.pinTier)).size).toBe(1);
-        expect(parseBenchQuery('?r3d=1&bench=knobs')?.plan).toBe('knobs');
+        expect(parseBenchQuery('?mute&bench=knobs')?.plan).toBe('knobs');
     });
 
     it('每段最多動一個設定；兩個基準都不動', () => {

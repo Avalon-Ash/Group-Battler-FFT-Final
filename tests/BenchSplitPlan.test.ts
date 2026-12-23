@@ -14,6 +14,6 @@ describe('?bench=split', () => {
         expect(scale * scale).toBeLessThan(0.5);
         expect(new Set(split.map((g) => g.replay))).toEqual(new Set(['bench-40-ult.json']));
         expect(new Set(split.map((g) => g.pinTier)).size).toBe(1);
-        expect(parseBenchQuery('?r3d=1&bench=split')?.plan).toBe('split');
+        expect(parseBenchQuery('?mute&bench=split')?.plan).toBe('split');
     });
 });

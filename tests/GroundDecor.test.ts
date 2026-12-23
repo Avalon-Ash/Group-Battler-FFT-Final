@@ -1,7 +1,6 @@
 // G1：在 Node 驗證地表裝飾的資料、地塊實例共用與資源生命週期。
 import { BufferAttribute, InstancedMesh, Texture } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { R3D_GROUND_COVER } from '../constants/render3d';
 import { MATERIAL_CONFIG } from '../data/vfx/materialConfig';
 import { STATIC_DECOR_FRAME_STEP, TERRAIN_AMBIENCE } from '../data/vfx/terrainAmbience';
 import { variantFor } from '../engine/graphics/materials/NoiseLib';
@@ -90,7 +89,7 @@ describe('G1 地表裝飾', () => {
                 }),
             );
             expect(groundDecorPlacements(biome, variant)).toEqual(actual);
-            // 選圖和舊版同一條規則
+            // 選圖照 DecorPlacement 的規則
             expect(actual.map((p) => p.frame)).toEqual(Array.from({ length: expectedCount }, (_, i) => (detail.kind === 'GRASS'
                 ? detail.tufts[(i + variant) % detail.tufts.length].sprite - 1 + variant * detail.decor.frameStep + i
                 : variant + i * STATIC_DECOR_FRAME_STEP)));
@@ -171,7 +170,7 @@ describe('G1 地表裝飾', () => {
     });
 
     it('decor=0 取消物件與頂面細節的 variant 輸入', () => {
-        const terrain = new TerrainMesh('?r3d=1&decor=0', fakeSource());
+        const terrain = new TerrainMesh('?decor=0', fakeSource());
         terrain.setGroundDecor('ICE', fakeMap());
         terrain.sync(frame(1, 2), cfg, []);
         expect(decorMeshes(terrain)).toEqual([]);

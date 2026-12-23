@@ -1,10 +1,8 @@
 import { FactionAppearanceProfile } from './types';
-import { THEME_COVENANT } from '../../../constants';
-import { Role, Team } from '../../../types';
+import { Role } from '../../../types';
 
 const COMMON_COVENANT = {
   primaryColor: '#991b1b',    // Dried Blood (matching Factory)
-  secondaryColor: THEME_COVENANT.secondary, 
   highlightColor: '#c0392b',  // Crimson Specular Highlight
   innerRimColor: 'rgba(255, 160, 50, 0.30)',
   // 棋座邊框：焦黑鐵（與 Lionheart 的金邊區隔；餘燼色在 FACTION_SKINS 的 ember）
@@ -15,7 +13,6 @@ const COMMON_COVENANT = {
 };
 
 export const COVENANT_APPEARANCE: FactionAppearanceProfile = {
-  factionId: Team.RED,
   roles: {
     [Role.WARRIOR]: {
       ...COMMON_COVENANT,

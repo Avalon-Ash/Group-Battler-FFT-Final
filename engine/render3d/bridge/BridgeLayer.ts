@@ -15,14 +15,14 @@
 // ║    ADD    同 OVER 的混合狀態，加法來源 alpha＝0。         ║
 // ║           段色 → 特效權重 → HDR 疊光扣除，使用明確畫序。║
 // ║    SCREEN 來源 × 1 ＋ 目的 ×（1 − 來源色）                 ║
-// ║  [ARCH] 特效權重（ADR 0033 延伸到新渲染器）：HDR 緩衝的     ║
+// ║  [ARCH] 特效權重（ADR 0033 延伸到 3D）：HDR 緩衝的         ║
 // ║  alpha＝1 − 特效權重。有加法或 screen 的段（BridgeGeometry  ║
 // ║  .runHasFxBlend）在整層畫完後各多畫一次「只寫 alpha」：第二 ║
 // ║  個 Mesh（weightMesh）共用同一份幾何與 group，材質是         ║
 // ║  FX_WEIGHT 變體，顏色不動（來源 0、目的 1），alpha＝目的 ×  ║
 // ║  （1 − 權重）；做深度測試、不寫深度。色調映射（Backend）讀  ║
 // ║  扣光按移除比例減少這個權重，後製再依權重保色相。setFxWeight(false)＝這一  ║
-// ║  次不畫。多出的繪製次數＝fxBlendRuns()。                    ║
+// ║  次不畫。多出的繪製次數＝加法與 screen 的段數。            ║
 // ║  [ARCH] 裁切是每筆的頂點資料（BridgeGeometry，ADR 0042），  ║
 // ║  一段綁最多 BATCH_TEXTURES 張來源圖；沒用到的槽一律 null，  ║
 // ║  不留已釋放的貼圖。                                        ║
@@ -59,7 +59,6 @@ import { R3D_BRIDGE, R3D_STENCIL, R3D_UNIT } from '../../../constants/render3d';
 import type { BridgeFrame } from '../../renderers/bridge/BridgeFrame';
 import type { LookState } from '../lighting/BiomeLook';
 import { REVEAL_FRONT_MARGIN, REVEAL_MIN_OPACITY, RevealZones } from '../scene/units/RevealZones';
-import { WorldSpace } from '../WorldSpace';
 import type { AdditiveOverlap } from '../backend/AdditiveOverlap';
 import { BridgeGeometry } from './BridgeGeometry';
 import { BRIDGE_FRAGMENT_SHADER, BRIDGE_VERTEX_SHADER } from './bridgeShader';
@@ -314,11 +313,6 @@ export class BridgeLayer {
     public setFxWeight(enabled: boolean): void {
         this.fxWeightEnabled = enabled;
         this.weightMesh.visible = enabled && this.quadMesh.visible && this.fxBlendRunCount > 0;
-    }
-
-    /** 這一幀有加法或 screen 的段數（探針 window.__R3D__.fxBlendRuns；特效亮部保色相多出的繪製以它為上限） */
-    public fxBlendRuns(): number {
-        return this.fxBlendRunCount;
     }
 
     /**

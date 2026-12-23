@@ -18,7 +18,7 @@ const BYTE = 255;
 const BELL_CUT = 6;
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
-export const smooth = (a: number, b: number, v: number): number => {
+const smooth = (a: number, b: number, v: number): number => {
     const t = clamp01((v - a) / (b - a));
     return t * t * (3 - 2 * t);
 };
@@ -68,7 +68,7 @@ export function fieldNoise(u: number, v: number): number {
 }
 
 /** 一個位置的結果：tone＝亮階（0 暗部、0.5 主色、1 亮芯），alpha＝不透明度 */
-export interface FieldSample { tone: number; alpha: number }
+interface FieldSample { tone: number; alpha: number }
 type Shade = (x: number, y: number, out: FieldSample) => void;
 
 const rgb = (hex: string): number[] => hexToRgbChannels(hex).split(' ').map(Number);

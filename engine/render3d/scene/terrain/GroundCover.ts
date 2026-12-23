@@ -51,8 +51,8 @@ import { FX_POOL_GLSL } from '../../lighting/FxPools';
 import { SCORCH_GLSL } from '../../lighting/GroundScorch';
 import { isMemoryConstrainedDevice } from '../../../renderers/RenderQuality';
 
-export const GROUND_COVER_NAME = 'groundCover';
-export const GROUND_COVER_LEDGER_OWNER = 'groundCover';
+const GROUND_COVER_NAME = 'groundCover';
+const GROUND_COVER_LEDGER_OWNER = 'groundCover';
 /** 單位之後（0）、被擋住剪影（R3D_UNIT.XRAY_RENDER_ORDER＝2）之前：單位先寫好模板 */
 const COVER_RENDER_ORDER = 1;
 /** 探針：草量過半算草甸格 */
@@ -282,7 +282,6 @@ export class GroundCover {
     private group: Group | null = null;
     private meshes: CoverMesh[] = [];
     private config: R3dCoverBiome | null = null;
-    private biome: TerrainAmbienceBiome | null = null;
     private cells: readonly CoverCell[] = [];
     private heightPx: ((q: number, r: number) => number | undefined) | null = null;
     /** 生成實例時的版面（換版面重生） */
@@ -359,10 +358,7 @@ export class GroundCover {
         return this.material.map !== null && config.species.every((s) => this.bases.has(s.model));
     }
 
-    private failed = false;
-
     private fail(file: string): void {
-        this.failed = true;
         console.warn(`[r3d] ground cover asset ${file} failed`);
     }
 
@@ -387,7 +383,6 @@ export class GroundCover {
         const config = R3D_GROUND_COVER.BIOMES[biome];
         if (!config) return null;
         this.config = config;
-        this.biome = biome;
         this.tintColor.setRGB(config.GROUND_TINT[0], config.GROUND_TINT[1], config.GROUND_TINT[2]);
         this.cells = cells;
         this.heightPx = heightPx;
@@ -565,10 +560,6 @@ export class GroundCover {
         return this.group !== null;
     }
 
-    public get currentBiome(): TerrainAmbienceBiome | null {
-        return this.biome;
-    }
-
     /** 暖機用：佔位三角形、同一個材質、同樣受影不投影的實例。用完由呼叫端拿掉並 dispose 幾何 */
     public createWarmupMesh(): CoverMesh {
         const mesh = new CoverMesh(placeholderGeometry(), this.material, 1);
@@ -606,7 +597,6 @@ export class GroundCover {
         this.group?.removeFromParent();
         this.group = null;
         this.config = null;
-        this.biome = null;
         this.layout = null;
         this.items = new Map();
         this.shades = new Map();

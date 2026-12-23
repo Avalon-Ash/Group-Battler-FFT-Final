@@ -166,7 +166,7 @@ describe('BridgeGeometry：位置與平面', () => {
 
     it('推移照段：單位身上的前層與特效往鏡頭、核心的後層往後、障礙物與投射物不推', () => {
         const front = R3D_BRIDGE.UNIT_DEPTH_PX;
-        for (const s of [BridgeSegment.UNIT_ATTACH, BridgeSegment.CORE_FRONT, BridgeSegment.STATUS, BridgeSegment.AURA, BridgeSegment.VFX]) expect(uprightNudgePx(s), BridgeSegment[s]).toBe(front);
+        for (const s of [BridgeSegment.CORE_FRONT, BridgeSegment.STATUS, BridgeSegment.AURA, BridgeSegment.VFX]) expect(uprightNudgePx(s), BridgeSegment[s]).toBe(front);
         expect(uprightNudgePx(BridgeSegment.CORE_BEHIND)).toBe(-front);
         for (const s of [BridgeSegment.OBSTACLE, BridgeSegment.PROJECTILE, BridgeSegment.HAZARD, BridgeSegment.OVERLAY, BridgeSegment.TILE_OVERLAY, BridgeSegment.PEDESTAL, BridgeSegment.DRAPE]) expect(uprightNudgePx(s), BridgeSegment[s]).toBe(0);
     });
@@ -183,7 +183,6 @@ describe('BridgeGeometry：位置與平面', () => {
             return project(vertex(g, 0, 0).position).depth;
         };
         // 正規化深度：越小越近
-        expect(depthOf(BridgeSegment.UNIT_ATTACH)).toBeLessThan(axis);
         expect(depthOf(BridgeSegment.STATUS)).toBeLessThan(axis);
         expect(depthOf(BridgeSegment.CORE_BEHIND)).toBeGreaterThan(axis);
         expect(depthOf(BridgeSegment.OBSTACLE)).toBeCloseTo(axis, 9);

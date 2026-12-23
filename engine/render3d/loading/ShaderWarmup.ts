@@ -108,7 +108,7 @@ function disposeSkeletons(root: Object3D): void {
     });
 }
 
-/** 預編譯新渲染器戰鬥中會用到的全部著色器 program；回傳釋放保留材質的函式（於 Render3D.dispose 呼叫） */
+/** 預編譯戰鬥中會用到的全部著色器 program；回傳釋放保留材質的函式（於 Render3D.dispose 呼叫） */
 export async function warmupShaders(inputs: ShaderWarmupInputs): Promise<() => void> {
     const { scene, camera, backend, lighting, terrain, bridge, trails, unitBatches, prototypes, markerGeometry, markerMaterial, hasDrawnFrame, obstacleWarmup } = inputs;
 

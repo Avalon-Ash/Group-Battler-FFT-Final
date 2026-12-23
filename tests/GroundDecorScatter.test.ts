@@ -29,7 +29,7 @@ function desertMap(seed: number): DecorFieldMap {
 const maps = Array.from({ length: SEEDS }, (_, seed) => desertMap(seed + 1));
 
 describe('S1 群落與留白', () => {
-    it('沙漠有群落擺法；沒登記的地形照舊版（null）', () => {
+    it('沙漠有群落擺法；沒登記的地形照每格的變體（null）', () => {
         expect(R3D_DECOR_SCATTER.DESERT).toBeDefined();
         expect(groundDecorField('FOREST', maps[0])).toBeNull();
     });

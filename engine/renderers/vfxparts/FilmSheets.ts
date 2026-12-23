@@ -35,7 +35,10 @@ export function filmReplaced(id: VFXFilmId): boolean {
 const files = new Map<VFXFilmId, Promise<Blob>>();
 const inFlight = new Set<Promise<unknown>>();
 
-/** 抓檔與解碼都告一段落（成功或失敗）；量測工具在凍結畫面前等它，讓「已經過了真實時間」的畫面不被還沒解碼的圖弄空 */
+/**
+ * 抓檔與解碼都告一段落（成功或失敗）；量測工具在凍結畫面前等它，讓「已經過了真實時間」的畫面不被還沒解碼的圖弄空。
+ * @public tools/ui-e2e/r3d-fidelity.mjs 用網址匯入，knip 看不到
+ */
 export async function filmsSettled(): Promise<void> {
     while (inFlight.size) await Promise.allSettled([...inFlight]);
 }
