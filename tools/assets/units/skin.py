@@ -220,17 +220,18 @@ def on_back(v, t, mk, hair):
 
 
 def off_cloak(w, v, mk, cloth, paint):
-    """A cloak hangs from the shoulders: the arm beside it does not spread it. It is all the cloth of the colour the back has (`paint`: hue), or nearer to that than to the sleeves'."""
+    """A cloak hangs from the shoulders: the arm in front of it does not spread it. Returns what hangs free. It is all the cloth of the colour the back has (`paint`: hue), or nearer to that than to the sleeves'."""
     back = cloth & (v[:, 1] > np.percentile(v[cloth, 1], 90)) & (v[:, 2] < mk['shoulder'][2])
     far = lambda some: np.abs(paint - np.median(paint[some], axis=0)).sum(1)
     sleeve = (w[:, [BONES.index(f'{b}.{s}') for b in ('lowerarm', 'hand') for s in 'lr']].sum(1) > 0.9) & (far(back) > CLOAK)
     cloak = np.flatnonzero(cloth & (far(back) < far(sleeve)))
-    low = smooth_step(-v[cloak, 2], -mk['shoulder'][2], -mk['elbow'][2])
+    behind = smooth_step(v[cloak, 1], mk['shoulder'][1] - 0.04, mk['shoulder'][1] + 0.08)        # in front it lies on the shoulder and goes with it
+    low = behind * smooth_step(-v[cloak, 2], -mk['shoulder'][2], -mk['elbow'][2])
     for b in (BONES.index(f'{b}.{s}') for b in ('upperarm', 'lowerarm', 'hand') for s in 'lr'):
-        stays = w[cloak, b] * (low if 'upper' in BONES[b] else 1)
+        stays = w[cloak, b] * (low if 'upper' in BONES[b] else behind)
         w[cloak, b] -= stays
         w[cloak, BONES.index('chest')] += stays
-    return cloak
+    return cloak[low > 0.3]
 
 
 def tidy(w, v, mk, cloth, t):
