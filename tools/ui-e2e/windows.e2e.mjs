@@ -1674,6 +1674,19 @@ const checkPlacementAcrossModes = async () => {
     await page.waitForTimeout(1000);
     const back = await rectOf(page, 'logs');
     ok('placement modes: and is back at its size and place for the next battle', back !== null && ['x', 'y', 'width', 'height'].every((k) => near(back[k], home[k], 1)), JSON.stringify([home, back]));
+    await closeAll();
+
+    // 一步一步縮小瀏覽器：挪過一次的視窗要搬回原位之前，看的是夾進畫面後會畫在哪
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await openViaMenu(page, 'logs');
+    await openViaMenu(page, 'settings');
+    for (const width of [1366, 1024]) {
+        await page.setViewportSize({ width, height: 640 });
+        await page.waitForTimeout(1000);
+        await clear(`COMBAT LOGS and SETTINGS stay off the bars when the browser shrinks to ${width}×640`, BARS, 2);
+        const [logs, settings] = [await rectOf(page, 'logs'), await rectOf(page, 'settings')];
+        ok(`placement modes: and off each other at ${width}×640`, logs.x + logs.width <= settings.x || settings.x + settings.width <= logs.x, JSON.stringify([logs, settings]));
+    }
     await ctx.close();
 
     // 沒有 auto 欄位的舊存檔：開著的兩個以前疊在一起；小螢幕還壓到播放列，大螢幕只有彼此疊著

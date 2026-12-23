@@ -450,7 +450,8 @@ export class WindowStore {
             const home = this._home.get(win.id);
             const at = win.prevRect ? 'prevRect' : 'rect';
             const isBlocking = touches(this._displayed(win), controls, gap);
-            if (home && !touches(home, [...controls, ...others], gap)) {
+            // 原位在更大的畫面上：看夾進現在的畫面後會畫在哪
+            if (home && !touches(clampRect(home, viewportSize(), def.minSize), [...controls, ...others], gap)) {
                 win[at] = home;
                 this._home.delete(win.id);
             } else if (isBlocking || (isFirst && touches(this._displayed(win), others, 0))) {
