@@ -39,6 +39,7 @@ import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
 import { floatXorHash2 } from '../../../math/hash';
 import { computeEdgeDrops } from '../../../renderers/grid/GridCache';
 import type { MapConfig } from '../../../utils';
+import { assetUrl } from '../../loading/assetUrl';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { WorldSpace } from '../../WorldSpace';
 import { pullTowardLuma } from '../vertexColor';
@@ -322,7 +323,7 @@ export class GroundCover {
         if (this.loads) return this.loads;
         const models = new Promise<void>((resolve) => {
             this.loader.load(
-                `${import.meta.env.BASE_URL}${R3D_GROUND_COVER.DIR}${R3D_GROUND_COVER.MODEL_FILE}`,
+                assetUrl(R3D_GROUND_COVER.DIR + R3D_GROUND_COVER.MODEL_FILE),
                 (gltf) => {
                     gltf.scene.traverse((o) => {
                         const mesh = o as Mesh;

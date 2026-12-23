@@ -1,6 +1,6 @@
 // 讀取頁、換頁釋放與單位圖集驗收（開案書 render-arch 的 loading §11；npm run r3d:boot-check）。任一條不成立就紅：
 //   H 讀取頁（#boot-loading）：開門前蓋滿畫面、有進度數字；開門後看不到、不擋點擊；換場不再出現。
-//     讀取中（還沒開打）畫普通施法的環，不會烘出奧義的環。
+//     讀取中（還沒開打）畫普通施法的環，不會烘出奧義的環。暖機途中遺失 context，讀取頁蓋到還原為止。
 //   I 換頁釋放：pagehide（persisted 為 true）什麼都不動、畫面照跑；真的重新載入時，我們的 pagehide 之後全部 2D 畫布
 //     剩 ≤ LEFTOVER_MAX_BYTES、GL context 已遺失；重新載入後照常開門。
 //   J 單位圖集不留 CPU 副本：開門後活著的 ImageBitmap 是 0；context 遺失還原後，凍結的地塊加單位畫面和之前一樣。
@@ -20,9 +20,10 @@ const TOUCH_CONTEXT = { viewport: { width: 901, height: 633 }, deviceScaleFactor
 const QUERY = '?mute&quality=0';
 /** 以前 2.5D 的網址參數 */
 const RETIRED_QUERY = '?mute&quality=0&r3d=0&align25=0&lit=0';
-const OPEN_WAIT_MS = 60000;
-/** 不回的那一個模型檔：讓閘門停在讀取中 */
+/** 先不回的那一個模型檔：讓閘門停在讀取中 */
 const VICTIM = 'skin_red_mage_male.glb';
+/** 暖機途中遺失 context 後多久還原：比開門慢，又在 R3D_FAILURE.RESTORE_WAIT_MS 之內 */
+const LOADING_LOSS_MS = 4000;
 /** 讀取頁的元素與收掉的動畫時間 */
 const LOADING_ID = 'boot-loading';
 const LOADING_FADE_MS = 1500;
@@ -50,6 +51,8 @@ const failures = [];
 const { server, port } = await startServer(3249);
 /** 單位模型檔數：型錄的清單（載入流程的必備清單也是它） */
 const MODEL_FILES = (await server.ssrLoadModule('/data/units/appearance/unitModels.ts')).unitModelManifest().length;
+/** 等開門最多多久：單位模型的上限再多給一段 */
+const OPEN_WAIT_MS = (await server.ssrLoadModule('/constants/render3d.ts')).R3D_LOAD.UNIT_GATE_TIMEOUT_MS + 25000;
 const browser = await launchBrowser({ headed: false, unthrottled: false });
 const open = (page) => page.waitForFunction(() => window.__R3D__?.load?.()?.state === 'open', null, { timeout: OPEN_WAIT_MS, polling: 100 }).then(() => true).catch(() => false);
 /** 只留 GL 畫布再截（主畫布和它在同一個容器；小工具圖示也有 canvas，所以找容器裡有兩張以上的那一組） */
@@ -86,7 +89,9 @@ const url = (q) => `http://localhost:${port}/${q}`;
         const top = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
         return { exists: true, visible, blocks: Boolean(top && el.contains(top)), full: r.width >= innerWidth && r.height >= innerHeight, text: el.textContent ?? '' };
     }, LOADING_ID);
-    await page.route(`**/${VICTIM}`, () => {});
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(`**/${VICTIM}*`, async (r) => { await held; await r.continue(); });
     await page.goto(url(QUERY), { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__R3D__?.load?.()?.ready >= 5, null, { timeout: 30000, polling: 50 }).catch(() => {});
     const during = await shown();
@@ -103,8 +108,8 @@ const url = (q) => `http://localhost:${port}/${q}`;
         const ult = [...keys()].filter((k) => !before.has(k) && !basic.includes(k));
         return { basic, ult };
     });
-    await page.waitForTimeout(0);
-    await open(page); // 到逾時就開門
+    release();
+    await open(page);
     await page.waitForTimeout(LOADING_FADE_MS);
     const after = await shown();
     await page.evaluate(({ id, ms }) => {
@@ -134,6 +139,39 @@ const url = (q) => `http://localhost:${port}/${q}`;
     if (seenOnScene > 0) failures.push(`H: the loading page came back on a scene change (${seenOnScene} frames)`);
     if (aura.basic.length < 1) failures.push('H: the basic cast ring baked nothing (the check proves nothing)');
     if (aura.ult.length < 3) failures.push(`H: a basic cast already baked the ultimate rings (only ${aura.ult.length} new parts when the ultimate is drawn)`);
+}
+
+// H 讀取頁：模型齊了、還在暖機時遺失 context
+{
+    const ctx = await browser.newContext(TOUCH_CONTEXT);
+    const page = await ctx.newPage();
+    await page.addInitScript(({ id, ms }) => {
+        const seen = window.__LOSS__ = { lostAt: 0, restoredAt: 0, openAt: 0, closedAt: 0 };
+        let gl = null;
+        const watch = () => {
+            const r = window.__R3D__?.load?.();
+            if (!gl && r?.state === 'loading' && r.ready === r.required) {
+                gl = document.querySelector('canvas + div > canvas').getContext('webgl2').getExtension('WEBGL_lose_context');
+                gl.loseContext();
+                seen.lostAt = performance.now();
+                setTimeout(() => { seen.restoredAt = performance.now(); gl.restoreContext(); }, ms);
+            }
+            if (r?.state === 'open') seen.openAt ||= performance.now();
+            const page = document.getElementById(id);
+            if (gl && page && !page.hasAttribute('data-open')) { seen.closedAt = performance.now(); return; }
+            requestAnimationFrame(watch);
+        };
+        requestAnimationFrame(watch);
+    }, { id: LOADING_ID, ms: LOADING_LOSS_MS });
+    await page.goto(url(QUERY), { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__LOSS__.closedAt > 0, null, { timeout: OPEN_WAIT_MS }).catch(() => {});
+    const loss = await page.evaluate(() => window.__LOSS__);
+    const booted = await page.waitForFunction(() => window.__BOOT_SHOWCASE__ === true && window.__R3D__.frames > 0, null, { timeout: LOADING_LOSS_MS }).then(() => true).catch(() => false);
+    await ctx.close();
+    console.log(`[boot-check] H loss: ${JSON.stringify(loss)} booted ${booted}`);
+    if (!loss.lostAt || !(loss.openAt > 0 && loss.openAt < loss.restoredAt)) failures.push('H loss: the gate did not open while the context was lost (the check proves nothing)');
+    if (loss.closedAt < loss.restoredAt) failures.push(`H loss: the loading page closed ${Math.round(loss.restoredAt - loss.closedAt)} ms before the context came back`);
+    if (!booted) failures.push('H loss: the showcase did not start after the context came back');
 }
 
 // I 換頁釋放
@@ -235,7 +273,7 @@ const url = (q) => `http://localhost:${port}/${q}`;
     if (restored > DIFF_MAX_PCT) failures.push(`J: the picture differs after the context was restored (${restored.toFixed(3)}%)`);
     // 還原時抓不到圖：重試有限次，不會每一幀重抓
     let retries = 0;
-    await page.route('**/*.glb', (r) => { retries++; return r.abort(); });
+    await page.route('**/*.glb*', (r) => { retries++; return r.abort(); });
     await page.evaluate(() => window.__R3D__.simulateLoss());
     await page.waitForTimeout(RESTORE_SETTLE_MS);
     console.log(`[boot-check] J: model requests while the network is down after a restore: ${retries}`);
@@ -306,12 +344,9 @@ const url = (q) => `http://localhost:${port}/${q}`;
             await c.repair(page);
             await page.locator('#r3d-failure button').click();
             if (!(await open(page))) failures.push(`${label}: RELOAD did not bring 3D back after the fault was gone`);
-            const kept = () => page.evaluate(async () => { const { R3D_FAILURE: f } = await import('/constants/displayOptions.ts'); return { mark: sessionStorage.getItem(f.SESSION_KEY), stableMs: f.STABLE_MS }; });
-            const { mark, stableMs } = await kept();
-            await page.waitForTimeout(stableMs + 1000);
-            const settled = (await kept()).mark;
-            console.log(`[boot-check] ${label}: retry mark ${mark} right after reopening, ${settled} once stable`);
-            if (mark === null || settled !== null) failures.push(`${label}: the retry mark must stay until 3D has been up for ${stableMs} ms, then go (${mark} -> ${settled})`);
+            const age = await page.evaluate(async () => Date.now() - Number(sessionStorage.getItem((await import('/constants/displayOptions.ts')).R3D_FAILURE.SESSION_KEY)));
+            console.log(`[boot-check] ${label}: reloaded by itself ${age} ms ago`);
+            if (age > FAILURE_WAIT_MS) failures.push(`${label}: the time of the automatic reload was not kept (${age} ms ago)`);
         }
         await ctx.close();
     }

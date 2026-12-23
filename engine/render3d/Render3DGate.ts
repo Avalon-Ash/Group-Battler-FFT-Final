@@ -13,14 +13,15 @@
 // ║  [ARCH] 狀態寫在 window.__R3D__ 供量測工具讀。沒有 window  ║
 // ║         （node 測試、無頭工具）時什麼都不載。              ║
 // ║  [ARCH] 讀取頁一載入就顯示，隨 Render3D.load() 更新進度，  ║
-// ║         閘門打開或換成失敗畫面就關掉，之後不再開（換場不   ║
-// ║         出現）。                                           ║
+// ║         閘門打開（正在等 context 還原就等到還原）或換成失  ║
+// ║         敗畫面就關掉，之後不再開（換場不出現）。           ║
 // ║  [ARCH] 宿主的掛上與拿掉可以重入（React StrictMode 會     ║
 // ║         先清理再掛一次）：拿掉時不釋放渲染器。            ║
 // ║  [ARCH] 失敗處理（R3D_FAILURE）：沒有 WebGL2 直接顯示失敗  ║
 // ║         畫面（index.html 的 #r3d-failure）；建立失敗、     ║
-// ║         context 遺失沒還原，這個分頁先自動重載一次，再失敗 ║
-// ║         才顯示。記號在世界開了 STABLE_MS 之後才清掉。      ║
+// ║         context 遺失沒還原，這個分頁先自動重載一次，       ║
+// ║         RELOAD_COOLDOWN_MS 內再失敗才顯示。index.tsx 的    ║
+// ║         分包載不到（vite:preloadError）用同一次額度。      ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { R3D_FAILURE } from '../../constants/displayOptions';
@@ -40,6 +41,8 @@ let loadPromise: Promise<Render3D | null> = Promise.resolve(null);
 let readyPromise: Promise<WorldGateReport | null> | null = null;
 /** 已經判定 3D 開不起來（正要重載，或失敗畫面已經顯示） */
 let failed = false;
+/** 已經叫瀏覽器重載了，這一頁馬上要換掉 */
+let reloading = false;
 
 /** 錯誤訊息加堆疊（Safari 的堆疊不重複訊息），截在 DETAIL_MAX_CHARS */
 function describeError(e: unknown): string {
@@ -63,21 +66,25 @@ function report(state: string): void {
     (window as unknown as { __R3D__?: unknown }).__R3D__ = { state };
 }
 
-/** 記下「這個分頁自動重載過了」。回傳能不能重載：先前記過、或 sessionStorage 不能用（記不住就會一直重載）都不行 */
+/** 記下這次自動重載的時間。回傳能不能重載：冷卻時間內重載過、或 sessionStorage 不能用（記不住就會一直重載）都不行 */
 export function claimAutoReload(): boolean {
     try {
-        if (window.sessionStorage.getItem(R3D_FAILURE.SESSION_KEY) !== null) return false;
-        window.sessionStorage.setItem(R3D_FAILURE.SESSION_KEY, '1');
+        const last = Number(window.sessionStorage.getItem(R3D_FAILURE.SESSION_KEY));
+        if (Date.now() - last < R3D_FAILURE.RELOAD_COOLDOWN_MS) return false;
+        window.sessionStorage.setItem(R3D_FAILURE.SESSION_KEY, String(Date.now()));
         return true;
     } catch {
         return false;
     }
 }
 
-function clearAutoReload(): void {
-    try {
-        window.sessionStorage.removeItem(R3D_FAILURE.SESSION_KEY);
-    } catch { /* 沒有 sessionStorage：claimAutoReload 也不會重載 */ }
+/** 載入的東西壞了：能重載就重載。回傳有沒有在重載 */
+export function autoReload(): boolean {
+    if (!reloading && claimAutoReload()) {
+        reloading = true;
+        location.reload();
+    }
+    return reloading;
 }
 
 let closeLoading: () => void = () => undefined;
@@ -86,10 +93,7 @@ function fail(reason: R3dFailureReason, detail: string): void {
     failed = true;
     report(`failed ${reason} ${detail}`);
     // 沒有 WebGL2 重載也不會有；其他兩種多半是暫時的（下載中斷、切回 App 時記憶體不夠）
-    if (reason !== 'no-webgl2' && claimAutoReload()) {
-        location.reload();
-        return;
-    }
+    if (reason !== 'no-webgl2' && autoReload()) return;
     closeLoading();
     // 打到一半才遺失 context：停掉模擬與聲音，不在失敗畫面後面繼續打
     activeEngine.get()?.destroy();
@@ -129,7 +133,7 @@ function openLoading(): void {
             const pct = r.required > 0 ? Math.min(100, Math.round((r.ready / r.required) * 100)) : 0;
             if (bar) bar.style.width = `${pct}%`;
             if (num) num.textContent = r.required > 0 ? `${r.ready} / ${r.required} (${pct}%)` : `${pct}%`;
-            if (r.state === 'open') {
+            if (r.state === 'open' && !instance?.awaitingContext) {
                 closeLoading();
                 return;
             }
@@ -166,7 +170,6 @@ export function whenWorldReady(engine?: GameEngine): Promise<WorldGateReport | n
         while (instance?.awaitingContext && !failed) await new Promise((resolve) => setTimeout(resolve, CONTEXT_POLL_MS));
         if (!opened || failed) return null;
         closeLoading();
-        setTimeout(() => { if (!failed) clearAutoReload(); }, R3D_FAILURE.STABLE_MS);
         return opened;
     });
     return readyPromise;

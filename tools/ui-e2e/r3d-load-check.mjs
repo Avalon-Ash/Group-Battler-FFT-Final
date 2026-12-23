@@ -4,7 +4,7 @@
 //     開門後展示局自己開打（不按 START：那是進手動佈陣），BATTLE_MS 後戰鬥時間有走、three 的 program 數和開門時一樣
 //     （著色器暖機做完）、必備資產沒有再上傳、沒有頁面錯誤。
 //   B 一個模型 404：照樣開門（不逾時）、failed 1。
-//   C 一個模型永遠不回：到 GATE_TIMEOUT_MS 左右逾時開門。
+//   C 一個模型永遠不回：到 UNIT_GATE_TIMEOUT_MS 左右逾時開門。
 //   D 量測頁（?bench=auto）：開機不開展示局（window.__BOOT_SHOWCASE__ 不是 true），直接進回放。
 //   G 最重回放 CHURN_MS：沒有 0×0 的畫布上傳警告、零件淘汰數 ≤ 烘焙數 × CHURN_MAX_RATIO。
 //   F 換場先放後載（L3）：開門後強制換一個地形，SCENE_SETTLE_MS 後帳本的歷史峰值不得超過
@@ -21,7 +21,7 @@ const QUERY = `?${R3D_EXTRAS_OFF}&mute&quality=0`;
 const OPEN_WAIT_EXTRA_MS = 25000;
 /** 開打後觀察多久（毫秒）：涵蓋開局出生淡入、第一批技能與衝刺 */
 const BATTLE_MS = 15000;
-/** 逾時開門的容許範圍：比 GATE_TIMEOUT_MS 早不得超過 EARLY、晚不得超過 LATE */
+/** 逾時開門的容許範圍：比 UNIT_GATE_TIMEOUT_MS 早不得超過 EARLY、晚不得超過 LATE */
 const TIMEOUT_EARLY_MS = 500;
 const TIMEOUT_LATE_MS = 4000;
 /** 404 與永遠不回都拿這一個檔（型錄裡的檔名之一） */
@@ -49,16 +49,16 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
         if (t.startsWith('Failed to load resource')) return;
         errors.push(t);
     });
-    if (route) await page.route(`**/${VICTIM}`, route);
+    if (route) await page.route(`**/${VICTIM}*`, route); // 網址後面帶版本（assetUrl）
     await page.goto(`http://localhost:${port}/${query}`, { waitUntil: 'domcontentloaded' });
     const consts = await page.evaluate(async () => {
         const m = await import('/constants/render3d.ts');
-        return { gateTimeout: m.R3D_LOAD.GATE_TIMEOUT_MS, transient: m.R3D_LOAD.UNIT_MODEL_TRANSIENT_BYTES };
+        return { gateTimeout: m.R3D_LOAD.GATE_TIMEOUT_MS, unitTimeout: m.R3D_LOAD.UNIT_GATE_TIMEOUT_MS, transient: m.R3D_LOAD.UNIT_MODEL_TRANSIENT_BYTES };
     });
     const opened = await page.waitForFunction(() => {
         const r = window.__R3D__?.load?.();
         return r && r.state === 'open' ? r : null;
-    }, null, { timeout: consts.gateTimeout + OPEN_WAIT_EXTRA_MS, polling: 100 }).then((h) => h.jsonValue()).catch(() => null);
+    }, null, { timeout: consts.unitTimeout + OPEN_WAIT_EXTRA_MS, polling: 100 }).then((h) => h.jsonValue()).catch(() => null);
     if (!opened) failures.push(`${label}: gate never opened (load() = ${JSON.stringify(await page.evaluate(() => window.__R3D__?.load?.() ?? null))})`);
     return { ctx, page, errors, consts, report: opened };
 }
@@ -103,7 +103,7 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
     if (report) {
         console.log(`[load-check] C open: ${JSON.stringify(report)}`);
         if (!report.timedOut) failures.push('C: expected a timed-out open');
-        if (report.waitedMs < consts.gateTimeout - TIMEOUT_EARLY_MS || report.waitedMs > consts.gateTimeout + TIMEOUT_LATE_MS) failures.push(`C: opened after ${report.waitedMs} ms (timeout ${consts.gateTimeout})`);
+        if (report.waitedMs < consts.unitTimeout - TIMEOUT_EARLY_MS || report.waitedMs > consts.unitTimeout + TIMEOUT_LATE_MS) failures.push(`C: opened after ${report.waitedMs} ms (timeout ${consts.unitTimeout})`);
     }
     await ctx.close();
 }
