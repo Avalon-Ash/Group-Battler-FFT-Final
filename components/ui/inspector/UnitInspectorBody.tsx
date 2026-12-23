@@ -80,18 +80,16 @@ export const UnitInspectorBody: React.FC = () => {
     return (
         <div className="inspector-status flex h-full w-full min-h-0 flex-col select-none">
             {/* 標頭 (Header) */}
-            <div className="inspector-header flex shrink-0 items-center gap-3 border-b border-line-subtle/10 p-3">
+            <div className="inspector-header flex shrink-0 items-center gap-2 border-b border-line-subtle/10 p-3">
                 <div className={`well flex h-10 w-10 shrink-0 items-center justify-center ${TEAM_TEXT[view.teamTone]}`}>
                     {ROLE_ICON[view.role]}
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <div className="flex min-w-0 items-center gap-2">
-                        <span className={`truncate font-mono text-ui-title ${TEAM_TEXT[view.teamTone]}`}>{view.id}</span>
-                        {status?.relationLabel && <Tag data-testid="inspector-relation" tone="neutral">{status.relationLabel}</Tag>}
-                    </div>
+                    <span className={`truncate font-mono text-ui-title ${TEAM_TEXT[view.teamTone]}`}>{view.id}</span>
                     <div className="flex items-center gap-2">
                         <span className="ui-heading truncate text-fg-secondary">{ROLE_LABEL[view.role]}</span>
                         <Tag tone={view.teamTone}>{TEAM_CODE[view.teamTone]}</Tag>
+                        {status?.relationLabel && <Tag data-testid="inspector-relation" tone="neutral">{status.relationLabel}</Tag>}
                     </div>
                 </div>
                 <IconButton

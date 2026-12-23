@@ -45,6 +45,58 @@ export function clampRect(
 }
 
 /**
+ * 玩家還沒擺過的視窗打開時放哪：不壓到 blocked（別的視窗、操作列、入口鈕），先保住大小，再離預設位置最近。
+ * 擠到最小尺寸也放不下回傳 null。做法：障礙的邊兩兩相配列出所有空的矩形，逐個比。
+ */
+export function placeWindow(
+    def: Pick<WindowDef, 'defaultRect' | 'minSize'>,
+    viewport: { width: number; height: number },
+    blocked: readonly WindowRect[],
+): WindowRect | null {
+    const { MAXIMIZE_MARGIN: margin, PLACE_GAP_PX: gap, PLACE_TOP_PX: ceiling } = UI_WINDOW;
+    const want = def.defaultRect;
+    const walls = blocked.map((b) => ({ left: b.x - gap, top: b.y - gap, right: b.x + b.width + gap, bottom: b.y + b.height + gap }));
+    const edges = (min: number, max: number, wallEdges: number[]) => [min, max, ...wallEdges.filter((edge) => edge > min && edge < max)];
+    const xs = edges(margin, viewport.width - margin, walls.flatMap((w) => [w.left, w.right]));
+    const ys = edges(ceiling, viewport.height - margin, walls.flatMap((w) => [w.top, w.bottom]));
+
+    let best: WindowRect | null = null;
+    let bestSize = 0;
+    let bestDistance = Infinity;
+    for (const left of xs) for (const right of xs) {
+        if (right - left < def.minSize.width) continue;
+        for (const top of ys) for (const bottom of ys) {
+            if (bottom - top < def.minSize.height) continue;
+            if (walls.some((w) => w.left < right && w.right > left && w.top < bottom && w.bottom > top)) continue;
+            const width = Math.min(want.width, right - left);
+            const height = Math.min(want.height, bottom - top);
+            const x = Math.max(left, Math.min(want.x, right - width));
+            const y = Math.max(top, Math.min(want.y, bottom - height));
+            const distance = Math.hypot(x - want.x, y - want.y);
+            if (width * height < bestSize || (width * height === bestSize && distance >= bestDistance)) continue;
+            best = { x, y, width, height };
+            bestSize = width * height;
+            bestDistance = distance;
+        }
+    }
+    return best;
+}
+
+const rectsOf = (selector: string): WindowRect[] =>
+    Array.from(document.querySelectorAll(selector), (el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+
+/**
+ * 現在畫面上有什麼就讓開什麼：開著的視窗，和掛了 data-window-avoid 的東西（操作列、選單鈕、入口鈕、結算卡）。
+ * 窗太多放不下時只讓開後者。手機一次只有一個底部面板，不用排。
+ */
+function placeOnScreen(def: WindowDef): WindowRect | null {
+    if (typeof document === 'undefined' || isCompactViewport()) return null;
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    const controls = rectsOf('[data-window-avoid]');
+    return placeWindow(def, viewport, [...controls, ...rectsOf('[data-window-id]')]) ?? placeWindow(def, viewport, controls);
+}
+
+/**
  * Rect a maximized window occupies for the given viewport (single source for the store and ToolWindow).
  */
 export function getMaximizedRect(viewport: { width: number; height: number }): WindowRect {
@@ -69,14 +121,16 @@ export function getWindowLayerZ(win: Pick<WindowState, 'id' | 'zIndex' | 'isMaxi
 }
 
 /**
- * The window Esc should restore: the topmost open window, when it is maximized.
+ * 最上層的視窗，只從 defs（這個模式看得到的）裡挑。別的模式開著沒關的不算：它看不見卻佔著最上層的話，
+ * 看得到的視窗會是沒聚焦的樣子，手機上整個不顯示，Esc 也還原不了最大化。
  */
-export function getTopmostMaximizedWindowId(windows: Partial<Record<string, WindowState>>): WindowId | null {
+export function getTopmostWindow(windows: Partial<Record<string, WindowState>>, defs: readonly Pick<WindowDef, 'id'>[]): WindowState | null {
     let top: WindowState | null = null;
-    for (const win of Object.values(windows)) {
+    for (const { id } of defs) {
+        const win = windows[id];
         if (win?.isOpen && (!top || win.zIndex > top.zIndex)) top = win;
     }
-    return top?.isMaximized ? top.id : null;
+    return top;
 }
 
 /**
@@ -96,6 +150,7 @@ export function serialize(windows: Record<string, WindowState>): string {
             max: false,
             open: win.isOpen,
             collapsed: win.isCollapsed,
+            auto: win.auto,
         };
     }
     return JSON.stringify(map);
@@ -138,18 +193,21 @@ export function restoreState(
             Number.isFinite(saved.h);
 
         if (isValid && saved) {
+            const rect = {
+                x: saved.x,
+                y: saved.y,
+                width: Math.max(def.minSize.width, saved.w),
+                height: Math.max(def.minSize.height, saved.h),
+            };
             result[def.id] = {
                 id: def.id,
                 isOpen: typeof saved.open === 'boolean' ? saved.open : false,
                 isCollapsed: typeof saved.collapsed === 'boolean' ? saved.collapsed : false,
                 isMaximized: typeof saved.max === 'boolean' ? saved.max : false,
-                rect: {
-                    x: saved.x,
-                    y: saved.y,
-                    width: Math.max(def.minSize.width, saved.w),
-                    height: Math.max(def.minSize.height, saved.h),
-                },
+                rect,
                 zIndex: initialZ++,
+                // 舊的存檔沒有 auto：位置還等於預設值就是沒動過
+                auto: typeof saved.auto === 'boolean' ? saved.auto : isSameRect(rect, def.defaultRect),
             };
         } else {
             result[def.id] = {
@@ -159,6 +217,7 @@ export function restoreState(
                 isMaximized: false,
                 rect: { ...def.defaultRect },
                 zIndex: initialZ++,
+                auto: true,
             };
         }
     }
@@ -253,6 +312,8 @@ export class WindowStore {
     public open(id: WindowId): void {
         const win = this._windows[id];
         if (!win) return;
+        const def = this._defs.get(id);
+        if (!win.isOpen && win.auto && def) win.rect = placeOnScreen(def) ?? { ...def.defaultRect };
         win.isOpen = true;
         this._raise(win);
         this._notify();
@@ -292,10 +353,10 @@ export class WindowStore {
     public setRect(id: WindowId, partialRect: Partial<WindowRect>): void {
         const win = this._windows[id];
         if (!win) return;
-        win.rect = {
-            ...win.rect,
-            ...partialRect,
-        };
+        const next = { ...win.rect, ...partialRect };
+        // 只按一下標題列也會送一次同樣的位置，不算擺過
+        if (!isSameRect(next, win.rect)) win.auto = false;
+        win.rect = next;
         this._notify();
         this._scheduleSave();
     }
@@ -360,6 +421,7 @@ export class WindowStore {
                 isMaximized: false,
                 rect: { ...def.defaultRect },
                 zIndex: z++,
+                auto: true,
             };
         }
         this._zCounter = z;

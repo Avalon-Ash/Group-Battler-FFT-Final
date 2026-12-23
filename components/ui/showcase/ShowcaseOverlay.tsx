@@ -42,6 +42,7 @@ export const ShowcaseOverlay: React.FC<ShowcaseOverlayProps> = ({ onEnter, onPla
             <div className="hero-shade" style={{ zIndex: UI_Z.SHOWCASE }} aria-hidden />
             <div
                 data-testid="showcase-card"
+                data-window-avoid
                 data-layout={layout}
                 data-tone={isRoyale ? 'danger' : 'accent'}
                 hidden={isSettingsOpen && isCompactViewport}

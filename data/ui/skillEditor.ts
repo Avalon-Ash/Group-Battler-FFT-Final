@@ -173,10 +173,3 @@ export function skillSelectValue(field: SkillEditableField, raw: string): string
 export function readSkillField(skill: Skill, field: SkillEditableField): unknown {
     return isFlatSkillField(field) ? readFlatFields(skill)[field] : skill[field];
 }
-
-/**
- * 判定欄位是否為選填（選填在草稿為空時提交 undefined；必填在草稿為空時失焦還原）
- */
-export function isSkillFieldOptional(field: SkillEditableField): boolean {
-    return !SKILL_FIELD_RULES[field]?.required;
-}

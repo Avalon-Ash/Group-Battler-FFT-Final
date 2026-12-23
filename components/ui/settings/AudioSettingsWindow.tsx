@@ -10,13 +10,9 @@ import { Icons } from '../icons';
 import { Card, SettingRow, Slider, Switch } from '../primitives';
 import type { UICommand } from '../../../types';
 
-export interface AudioSettingsWindowProps {
-    engine?: unknown;
-}
-
 const VOLUME_STEP = 0.01;
 
-export const AudioSettingsWindow: React.FC<AudioSettingsWindowProps> = () => {
+export const AudioSettingsWindow: React.FC = () => {
     const settings = useView(selectAudioSettingsView);
     const { send } = useCommands();
 

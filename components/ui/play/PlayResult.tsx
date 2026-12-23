@@ -21,9 +21,10 @@ export const PlayResult: React.FC<PlayResultProps> = ({ outcome, isCompact, onNe
         data-testid="play-result"
         data-outcome={outcome}
         className="pointer-events-auto absolute inset-0 flex overflow-y-auto ui-scrim mat-blur"
-        style={{ zIndex: UI_Z.OVERLAY }}
+        // 在視窗之下：按「戰鬥記錄」開的視窗要蓋得過它
+        style={{ zIndex: UI_Z.HUD }}
     >
-        <div className={cn('shell shell-window rounded-ui-window m-auto flex w-full max-w-sm flex-col items-center text-center', isCompact ? 'p-5 gap-3' : 'p-8 gap-5')}>
+        <div data-window-avoid className={cn('shell shell-window rounded-ui-window m-auto flex w-full max-w-sm flex-col items-center text-center', isCompact ? 'p-5 gap-3' : 'p-8 gap-5')}>
             <span className="ui-heading text-ui-label text-fg-muted block">{PLAY_TEXT.SETUP_KICKER}</span>
             <h2 className={cn('ui-heading text-ui-display', TONE[outcome])}>{PLAY_OUTCOME_TITLE[outcome]}</h2>
             <div className="flex flex-col gap-3 w-full">
@@ -31,7 +32,7 @@ export const PlayResult: React.FC<PlayResultProps> = ({ outcome, isCompact, onNe
                     <Icons.Restart className="h-4 w-4" />
                     <span>{PLAY_TEXT.NEXT}</span>
                 </Button>
-                <Button variant="secondary" size={isCompact ? 'sm' : 'md'} onClick={onOpenLogs} className="w-full">
+                <Button data-testid="play-logs-btn" variant="secondary" size={isCompact ? 'sm' : 'md'} onClick={onOpenLogs} className="w-full">
                     <Icons.Log className="h-4 w-4" />
                     <span>{PLAY_TEXT.LOGS}</span>
                 </Button>

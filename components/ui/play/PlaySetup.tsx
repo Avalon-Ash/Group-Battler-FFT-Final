@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Role } from '../../../types';
 import type { PlayHero } from '../../../types';
 import { UI_Z } from '../../../constants';
-import { ROLE_LABEL, SKILL_TAG_LABEL } from '../../../data/ui/labels/l3';
+import { ROLE_OPTIONS, SKILL_TAG_LABEL } from '../../../data/ui/labels/l3';
 import { PLAY_TEXT } from '../../../data/ui/labels/play';
 import { playLoadoutOptions } from '../../../engine/systems/ui/views/play';
 import { selectSkillDbView } from '../../../engine/systems/ui/views/l4';
@@ -19,7 +19,6 @@ export interface PlaySetupProps {
     onCancel: () => void;
 }
 
-const ROLES: readonly Role[] = [Role.TANK, Role.WARRIOR, Role.RANGER, Role.MAGE, Role.SUPPORT];
 const ROLE_ICON: Readonly<Record<Role, React.ComponentType<{ className?: string }>>> = {
     [Role.TANK]: Icons.RoleTank,
     [Role.WARRIOR]: Icons.RoleWarrior,
@@ -73,9 +72,9 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
                     ariaLabel={PLAY_TEXT.ROLE_ARIA}
                     value={role}
                     onValueChange={(v) => { if (v) setRole(v as Role); }}
-                    options={ROLES.map((r) => {
-                        const Icon = ROLE_ICON[r];
-                        return { value: r, label: ROLE_LABEL[r], title: ROLE_LABEL[r], icon: <Icon className="play-role-icon h-4 w-4" />, testId: `play-role-${r}` };
+                    options={ROLE_OPTIONS.map(({ value, label }) => {
+                        const Icon = ROLE_ICON[value];
+                        return { value, label, title: label, icon: <Icon className="play-role-icon h-4 w-4" />, testId: `play-role-${value}` };
                     })}
                 />
 

@@ -21,6 +21,7 @@ import { ToolType, Team, Role, HexLayout, BodyTypeId } from '../types';
 import type { PlayHero, UICommand } from '../types';
 // 佈陣流：種子都從它取，不碰模擬流（結果記在開戰快照裡，契約 S2）
 import { setupSeed } from '../engine/math/rng';
+import { HexUtils } from '../engine/utils';
 import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
 import { selectSessionView, selectBoardView, appModeOf, playOutcome } from '../engine/systems/ui/views/session';
 import { BUILD_ID, RULES_ID, exportReplay, startReplay, takeOver } from '../engine/core/Replay';
@@ -206,7 +207,7 @@ export const useGameApp = () => {
         engineRef,
         state: {
             appMode: appModeOf(session), isShowcaseMode: session.isShowcase, isPlayMode: session.isPlay, playOutcome: playOutcome(session), isPlaying: session.isPlaying, winner: session.winner, winnerId: session.winnerId, winnerSide: session.winnerSide, battleSetup: session.battleSetup,
-            tool: editor.tool, selectedObstacle: editor.selectedObstacle, hpInput: editor.hpInput, mapW: board.mapW, mapH: board.mapH, currentSceneId: board.sceneId, spawnMode: editor.spawnMode, draftRole: editor.draftRole, draftBodyType: editor.draftBodyType, hexLayout: board.hexLayout,
+            tool: editor.tool, selectedObstacle: editor.selectedObstacle, hpInput: editor.hpInput, currentSceneId: board.sceneId, spawnMode: editor.spawnMode, draftRole: editor.draftRole, draftBodyType: editor.draftBodyType, hexLayout: board.hexLayout,
             selectedAgent: selectedAgentId ? (engineRef.current.agents.find((a) => a.id === selectedAgentId) ?? null) : null, showFactionWarning: hud.showFactionWarning, replayNotice: hud.replayNotice
         },
         setters: {
@@ -242,12 +243,22 @@ export const useGameApp = () => {
                     engine.matchFlow?.newBattlefield();
                 });
             },
-            /** 清空：停下、拿掉單位，同一個場景重生一張空戰場，等玩家自己佈陣 */
+            /** 清空：停下、拿掉單位；地形和障礙物留著，等玩家自己佈陣 */
             clearBoard: () => {
                 leaveReplay();
                 act((engine) => {
-                    engine.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
-                    engine.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });
+                    const send = (cmd: UICommand) => engine.bus.emit('UI_COMMAND', cmd);
+                    send({ type: 'STOP_GAME' });
+                    const obstacles = [...engine.map.obstacles].map(([key, type]) => ({ ...HexUtils.parseKey(key), type }));
+                    // 縮圈塌掉的格子和上面的障礙物，只剩開戰快照裡有：先還原成開戰時的地圖
+                    const start = engine.commands.matchStart?.snapshot;
+                    if (start && start.tiles.length > engine.map.mapKeys.size) {
+                        obstacles.push(...start.obstacles.filter((o) => !engine.map.isValid(o.q, o.r)));
+                        send({ type: 'RESET_GAME' });
+                    }
+                    // 不重生地圖；CLEAR_BOARD 連障礙物一起清，照原樣擺回去
+                    send({ type: 'CLEAR_BOARD', keepScene: true, skipRebuild: true });
+                    for (const { q, r, type } of obstacles) send({ type: 'SET_OBSTACLE', q, r, obstacleType: type });
                 });
             },
             /** 從手動切進展示：沿用玩家目前的陣營設定開第一局，之後每局隨機 */
@@ -255,10 +266,6 @@ export const useGameApp = () => {
                 leaveReplay();
                 act((engine) => engine.matchFlow?.setShowcase(true, 'KEEP_SETUP'));
             },
-            handleUpdateMapSize: (w: number, h: number) => act((engine) => {
-                engine.bus.emit('UI_COMMAND', { type: 'RANDOMIZE_MAP', w, h, randomizeScene: false });
-                engine.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });
-            }),
             handleUpdateLayout: (l: HexLayout) => act((engine) => {
                 engine.bus.emit('UI_COMMAND', { type: 'RANDOMIZE_MAP', layout: l, randomizeScene: false });
                 engine.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });

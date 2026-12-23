@@ -7,7 +7,7 @@ import { TACTICAL_DRAW } from "../../constants";
 import { Agent, GameEngine } from "../game";
 import { GridSystem } from "../systems/grid";
 import { HexUtils } from "../utils";
-import { TACTICAL_COLORS } from "../../constants";
+import { HUD_LABEL_FONT, TACTICAL_COLORS } from "../../constants";
 import { RenderStats } from "./RenderStats";
 import { getQualityTier } from "./RenderQuality";
 import { UnitFrameStore } from "./frame/UnitFrame";
@@ -227,7 +227,7 @@ export class TacticalRenderer {
         }
 
         ctx.fillStyle = TACTICAL_COLORS.DIRECTOR_TEXT;
-        ctx.font = 'bold 10px monospace';
+        ctx.font = HUD_LABEL_FONT.SMALL_BOLD;
         ctx.textAlign = 'left';
         ctx.fillText('DIRECTOR_CAM_FEED', pad + TACTICAL_DRAW.DIRECTOR_LABEL_X, pad + TACTICAL_DRAW.DIRECTOR_LABEL_Y);
         
@@ -239,7 +239,7 @@ export class TacticalRenderer {
 
     public drawDebug(ctx: CanvasRenderingContext2D, fps: number, engine: GameEngine): void {
         ctx.fillStyle = TACTICAL_COLORS.DEBUG_FPS; 
-        ctx.font = '10px monospace';
+        ctx.font = HUD_LABEL_FONT.SMALL;
         ctx.textAlign = 'left';
 
         if (!RenderStats.enabled) {
@@ -258,10 +258,10 @@ export class TacticalRenderer {
             const blink = Math.floor(performance.now() / TACTICAL_DRAW.SUDDEN_DEATH_BLINK_MS) % 2 === 0;
             if (blink) {
                 ctx.fillStyle = TACTICAL_COLORS.SUDDEN_DEATH_ALERT; // red-500
-                ctx.font = 'bold 14px monospace';
+                ctx.font = HUD_LABEL_FONT.ALERT;
                 ctx.textAlign = 'center';
                 ctx.fillText('⚠️ SUDDEN DEATH ⚠️', ctx.canvas.width / 2, TACTICAL_DRAW.SUDDEN_DEATH_TITLE_Y);
-                ctx.font = '10px monospace';
+                ctx.font = HUD_LABEL_FONT.SMALL;
                 ctx.fillStyle = TACTICAL_COLORS.SUDDEN_DEATH_SUB;
                 ctx.fillText('DAMAGE UP / HEALING DOWN', ctx.canvas.width / 2, TACTICAL_DRAW.SUDDEN_DEATH_SUBTITLE_Y);
             }

@@ -50,7 +50,14 @@ function App() {
     if (state.isShowcaseMode && isCompactViewport()) windowActions.close('settings');
   }, [state.isShowcaseMode, windowActions]);
 
+  // PLAY 裡只有結算按「戰鬥記錄」才開紀錄視窗：進結算前、離開結算時都關掉，免得它自己跳出來、或在手機上擋掉 SETTINGS
+  useEffect(() => {
+    if (state.isPlayMode) return () => windowActions.close('logs');
+  }, [state.isPlayMode, state.playOutcome, windowActions]);
+
   const isGameOver = state.appMode === 'GAME_OVER';
+  // PLAY 的結算和手動模式的結算開同一組視窗（戰鬥記錄）；appMode 這時仍是 PLAY
+  const windowMode = state.playOutcome !== null ? 'GAME_OVER' : state.appMode;
   const hideHUD = state.isShowcaseMode || isGameOver || state.isPlayMode;
 
   const handleEnterManualMode = () => {
@@ -109,19 +116,19 @@ function App() {
             onShowcase={actions.startShowcase}
         />
       </Suspense>
-      {/* 有勝方就收起選單：手動模式的結算畫面，以及展示模式從分出勝負到下一局開打之間 */}
-      {state.winner === null && (
+      {/* 有勝方就收起選單：手動模式的結算畫面，以及展示模式從分出勝負到下一局開打之間；PLAY 平手沒有勝方，結算也收 */}
+      {state.winner === null && state.playOutcome === null && (
           <SystemMenu 
               mode={state.appMode}
               onLoadReplay={actions.loadReplay}
           />
       )}
 
-      {/* Floating tool windows. RegisteredWindows keeps the windows whose modes include the current app mode. */}
-      <WindowLayer>
+      {/* Floating tool windows. RegisteredWindows keeps the windows whose modes include windowMode. */}
+      <WindowLayer mode={windowMode}>
           <RegisteredWindows
               onCloseInspector={() => actions.handleSelectAgent(null)}
-              mode={state.appMode}
+              mode={windowMode}
           />
       </WindowLayer>
 
@@ -155,8 +162,6 @@ function App() {
           <MapEditorToolbar 
               tool={state.tool}
               setTool={setters.setTool}
-              mapW={state.mapW} setMapW={(w) => actions.handleUpdateMapSize(w, state.mapH)}
-              mapH={state.mapH} setMapH={(h) => actions.handleUpdateMapSize(state.mapW, h)}
               currentSceneId={state.currentSceneId}
               onSetScene={actions.handleSetScene}
               spawnMode={state.spawnMode} setSpawnMode={setters.setSpawnMode}

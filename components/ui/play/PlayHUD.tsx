@@ -292,6 +292,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                     data-testid="play-hud"
                     onContextMenu={(e) => e.preventDefault()}
                     data-view-inset={VIEW_INSET_KIND.BOTTOM_BAR}
+                    data-window-avoid
                     className={cn('play-hud pointer-events-auto rounded-ui-window', shell)}
                 >
                     <div className="play-hud-meters">

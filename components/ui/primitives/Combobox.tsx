@@ -8,11 +8,6 @@ import type { SelectOption, SelectProps } from './Select';
 
 const SIDE_OFFSET_PX = 4;
 
-interface ComboboxProps extends SelectProps {
-    searchPlaceholder?: string;
-    emptyText?: string;
-}
-
 const labelText = (node: ReactNode): string => {
     if (typeof node === 'string' || typeof node === 'number') return String(node);
     if (Array.isArray(node)) return node.map(labelText).join('');
@@ -31,11 +26,8 @@ const stepEnabled = (list: SelectOption[], cur: number, dir: 1 | -1): number => 
     return -1;
 };
 
-export const Combobox = forwardRef<HTMLButtonElement, ComboboxProps>(function Combobox(
-    {
-        value, onValueChange, options, groups, placeholder, ariaLabel, size = 'md', disabled, className,
-        searchPlaceholder = COMBOBOX_TEXT.searchPlaceholder, emptyText = COMBOBOX_TEXT.empty, ...rest
-    },
+export const Combobox = forwardRef<HTMLButtonElement, SelectProps>(function Combobox(
+    { value, onValueChange, options, groups, placeholder, ariaLabel, size = 'md', disabled, className, ...rest },
     ref,
 ) {
     const [open, setOpen] = useState(false);
@@ -123,7 +115,7 @@ export const Combobox = forwardRef<HTMLButtonElement, ComboboxProps>(function Co
                         <input
                             ref={inputRef} type="text" role="combobox" autoComplete="off" spellCheck={false}
                             aria-expanded={open} aria-controls={listboxId} aria-autocomplete="list" aria-activedescendant={activeId} aria-label={ariaLabel}
-                            placeholder={searchPlaceholder} value={query}
+                            placeholder={COMBOBOX_TEXT.searchPlaceholder} value={query}
                             onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); }} onKeyDown={handleKeyDown}
                             className="well h-control-sm w-full min-w-0 px-3 text-ui-body placeholder:text-fg-muted"
                         />
@@ -137,7 +129,7 @@ export const Combobox = forwardRef<HTMLButtonElement, ComboboxProps>(function Co
                             </div>
                         ))}
                     </div>
-                    {flat.length === 0 && <div className="px-3 py-2 text-ui-body text-fg-muted">{emptyText}</div>}
+                    {flat.length === 0 && <div className="px-3 py-2 text-ui-body text-fg-muted">{COMBOBOX_TEXT.empty}</div>}
                 </Popover.Content>
             </Popover.Portal>
         </Popover.Root>

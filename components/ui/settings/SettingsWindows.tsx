@@ -15,10 +15,6 @@ import type {
 } from '../../../types/ui/l2';
 import { UI_SETTINGS, SHAKE_DIRECTOR_PARAM } from '../../../constants';
 
-export interface SettingsWindowProps {
-    engine?: unknown;
-}
-
 const DEFAULT_DIRECTOR_SETTINGS: DirectorSettingsViewModel = Object.freeze({
     directorEnabled: true,
     followStiffness: UI_SETTINGS.CAMERA_STIFFNESS.followDefault,
@@ -37,17 +33,17 @@ const DEFAULT_GAMEPLAY_SETTINGS: GameplaySettingsViewModel = Object.freeze({
     battleUnitsPerFaction: UI_SETTINGS.BATTLE_UNITS_PER_FACTION.default,
 });
 
-export function useDirectorSettingsValues(_engine?: unknown): DirectorSettingsViewModel {
+export function useDirectorSettingsValues(): DirectorSettingsViewModel {
     const view = useView(selectDirectorSettingsView);
     return view ?? DEFAULT_DIRECTOR_SETTINGS;
 }
 
-export function useGameplaySettingsValues(_engine?: unknown): GameplaySettingsViewModel {
+export function useGameplaySettingsValues(): GameplaySettingsViewModel {
     const view = useView(selectGameplaySettingsView);
     return view ?? DEFAULT_GAMEPLAY_SETTINGS;
 }
 
-export const DirectorSettingsWindow: React.FC<SettingsWindowProps> = () => {
+export const DirectorSettingsWindow: React.FC = () => {
     const values = useDirectorSettingsValues();
     const { send } = useCommands();
 
@@ -62,7 +58,7 @@ export const DirectorSettingsWindow: React.FC<SettingsWindowProps> = () => {
     );
 };
 
-export const GameplaySettingsWindow: React.FC<SettingsWindowProps> = () => {
+export const GameplaySettingsWindow: React.FC = () => {
     const values = useGameplaySettingsValues();
     const { send } = useCommands();
 

@@ -1,11 +1,7 @@
 import { GameEngine } from '../../game';
 import {
     AgentView,
-    DirectorView,
-    ZoneView,
-    CameraTuningView,
     LogView,
-    GamePlaybackView,
 } from '../../../types/UIViewModel';
 import { Skill } from '../../../types';
 import { UI_SETTINGS } from '../../../constants';
@@ -21,11 +17,7 @@ export interface BattleSetupView {
 }
 
 let agentViewCaches = new WeakMap<GameEngine, Map<string, AgentView>>();
-let directorViewCaches = new WeakMap<GameEngine, DirectorView>();
-let zoneViewCaches = new WeakMap<GameEngine, ZoneView>();
-let cameraTuningViewCaches = new WeakMap<GameEngine, CameraTuningView>();
 let logViewCaches = new WeakMap<GameEngine, LogView>();
-let playbackViewCaches = new WeakMap<GameEngine, GamePlaybackView>();
 let battleSetupViewCaches = new WeakMap<GameEngine, BattleSetupView>();
 
 /**
@@ -33,11 +25,7 @@ let battleSetupViewCaches = new WeakMap<GameEngine, BattleSetupView>();
  */
 export function clearSelectorCache(): void {
     agentViewCaches = new WeakMap();
-    directorViewCaches = new WeakMap();
-    zoneViewCaches = new WeakMap();
-    cameraTuningViewCaches = new WeakMap();
     logViewCaches = new WeakMap();
-    playbackViewCaches = new WeakMap();
     battleSetupViewCaches = new WeakMap();
 }
 
@@ -119,58 +107,6 @@ export function selectAgentView(
 }
 
 /**
- * Returns a stable read-only DirectorView snapshot.
- */
-export function selectDirectorView(engine: GameEngine): DirectorView {
-    const enabled = Boolean(engine.director.enabled);
-    const targetAgentId = engine.state.director.targetId;
-    const targetAgent = targetAgentId ? selectAgentView(engine, targetAgentId) : null;
-
-    return stableView(directorViewCaches, engine, {
-        enabled,
-        targetAgentId,
-        targetAgent,
-    });
-}
-
-/**
- * Returns a stable read-only ZoneView snapshot.
- */
-export function selectZoneView(engine: GameEngine): ZoneView {
-    const enabled = Boolean(engine.zoneConfig.enabled);
-    const currentRadius = engine.zones.safeRadius ?? engine.zoneConfig.initialRadius;
-    const initialRadius = engine.zoneConfig.initialRadius;
-    const shrinkInterval = engine.zoneConfig.shrinkInterval;
-    const minRadius = engine.zoneConfig.minRadius;
-    const nextShrinkCountdown = Math.max(0, Math.round(engine.zones.shrinkTimer ?? 0));
-    const isLastStand = Boolean(engine.state.isLastStand);
-
-    return stableView(zoneViewCaches, engine, {
-        enabled,
-        currentRadius,
-        initialRadius,
-        shrinkInterval,
-        minRadius,
-        nextShrinkCountdown,
-        isLastStand,
-    });
-}
-
-/**
- * Returns a stable read-only CameraTuningView snapshot.
- */
-export function selectCameraTuningView(engine: GameEngine): CameraTuningView {
-    const followStiffness = engine.renderer?.camera.followStiffness ?? UI_SETTINGS.CAMERA_STIFFNESS.followDefault;
-    const zoomStiffness = engine.renderer?.camera.zoomStiffness ?? UI_SETTINGS.CAMERA_STIFFNESS.zoomDefault;
-
-
-    return stableView(cameraTuningViewCaches, engine, {
-        followStiffness,
-        zoomStiffness,
-    });
-}
-
-/**
  * Returns a stable read-only snapshot of the battle setup (factions × units per faction).
  */
 export function selectBattleSetupView(engine: GameEngine): BattleSetupView {
@@ -200,25 +136,6 @@ export function selectLogView(engine: GameEngine): LogView {
     return stableView(logViewCaches, engine, {
         logs,
         totalCount,
-    });
-}
-
-
-/**
- * Returns a stable read-only GamePlaybackView snapshot.
- */
-export function selectGamePlaybackView(engine: GameEngine): GamePlaybackView {
-    const isRunning = engine.isRunning;
-    const timeScale = engine.state.time.timeScale;
-    const targetTimeScale = engine.state.time.targetTimeScale;
-    const turn = Math.floor(engine.state.time.battleTime);
-    const winner = engine.state.victory.winningTeam;
-
-    return stableView(playbackViewCaches, engine, {
-        isRunning,
-        timeScale,
-        targetTimeScale,
-        turn,
-        winner,
+        lastId: logs[totalCount - 1]?.id ?? null,
     });
 }

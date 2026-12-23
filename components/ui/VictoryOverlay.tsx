@@ -45,6 +45,7 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
             style={{ zIndex: UI_Z.OVERLAY }}
         >
             <div
+                data-window-avoid
                 className={cn(
                     'shell shell-window rounded-ui-window m-auto flex w-full max-w-lg flex-col items-center text-center',
                     isCompact ? 'p-5 gap-3' : 'p-8 gap-5',

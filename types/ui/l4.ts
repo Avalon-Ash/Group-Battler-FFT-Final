@@ -1,11 +1,6 @@
-import type { Skill, LogEntry } from '../../types';
+import type { Skill } from '../../types';
 
 export interface SkillDbView {
     readonly skills: readonly Skill[];
-    readonly totalCount: number;
-}
-
-interface L4LogView {
-    readonly logs: readonly LogEntry[];
     readonly totalCount: number;
 }

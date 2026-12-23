@@ -6,7 +6,6 @@ import {
     queryIsValidHex,
     queryHasObstacle,
     queryObstacleTypeAt,
-    queryIsBlocked,
     queryTerrainHeight,
     queryMapKeys,
     queryHexAtScreenPoint,
@@ -66,23 +65,6 @@ describe('EditorQueries', () => {
         });
     });
 
-    describe('queryIsBlocked', () => {
-        it('detects blocked hexes via obstacles and agents', () => {
-            expect(queryIsBlocked(engine, 0, 0)).toBe(false);
-
-            const agent = engine.addAgent(Team.BLUE, 0, 0, 500, Role.WARRIOR);
-            expect(queryIsBlocked(engine, 0, 0)).toBe(true);
-            // With ignoreAgentId
-            expect(queryIsBlocked(engine, 0, 0, agent?.id)).toBe(false);
-
-            engine.map.setObstacle(1, 0, 'WALL');
-            expect(queryIsBlocked(engine, 1, 0)).toBe(true);
-
-            // Null engine is always treated as blocked
-            expect(queryIsBlocked(null, 0, 0)).toBe(true);
-        });
-    });
-
     describe('queryTerrainHeight', () => {
         it('reads terrain height from map', () => {
             engine.map.setHeight('0,0', 3);
@@ -133,7 +115,6 @@ describe('EditorQueries', () => {
                 queryIsValidHex(engine, 0, 0);
                 queryHasObstacle(engine, 0, 0);
                 queryObstacleTypeAt(engine, 0, 0);
-                queryIsBlocked(engine, 0, 0);
                 queryTerrainHeight(engine, 0, 0);
                 queryMapKeys(engine);
                 queryHexToWorldSnap(engine, 0, 0);

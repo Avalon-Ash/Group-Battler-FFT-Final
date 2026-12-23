@@ -6,9 +6,11 @@ import {
     WindowStore,
     StorageLike,
     getWindowLayerZ,
-    getTopmostMaximizedWindowId,
+    getTopmostWindow,
+    placeWindow,
 } from '../components/ui/window/windowStore';
-import { WindowDef } from '../types';
+import { WINDOW_DEFINITIONS } from '../data/ui/windows';
+import { WindowDef, WindowRect } from '../types';
 import { UI_WINDOW, UI_Z } from '../constants';
 
 const sampleDefs: WindowDef[] = [
@@ -137,7 +139,6 @@ describe('WindowStore & Window Clamping/Restoration', () => {
         });
 
         it('已拿掉的視窗留在舊存檔裡：略過，其餘照樣還原，新的 SETTINGS 用預設位置', async () => {
-            const { WINDOW_DEFINITIONS } = await import('../data/ui/windows');
             const saved = { x: 60, y: 90, w: 700, h: 450, max: false, open: true, collapsed: false };
             const old = Object.fromEntries(['logs', 'vfxmap', 'monitor', 'audioSettings', 'displaySettings'].map((id) => [id, saved]));
             const state = restoreState(JSON.stringify(old), WINDOW_DEFINITIONS);
@@ -155,6 +156,47 @@ describe('WindowStore & Window Clamping/Restoration', () => {
             const parsed = JSON.parse(serializedStr);
             expect(parsed.logs.open).toBe(true);
             expect(parsed.logs.x).toBe(220);
+        });
+    });
+
+    describe('placeWindow', () => {
+        const overlaps = (a: WindowRect, b: WindowRect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+        /** 手動模式桌機版的地圖工具列、播放列、選單鈕（2026-12-23 在畫面上量的） */
+        const barsAt = (w: number, h: number): WindowRect[] => [
+            { x: w / 2 - 136, y: 40, width: 272, height: 46 },
+            { x: w / 2 - 156, y: h - 106, width: 312, height: 46 },
+            { x: w - 60, y: 24, width: 36, height: 36 },
+        ];
+        const manual = WINDOW_DEFINITIONS.filter((d) => d.modes.includes('MANUAL'));
+
+        it.each([[1366, 640], [1600, 900], [1920, 1080]])('%ix%i: any two windows open clear of each other and of the bars', (width, height) => {
+            const bars = barsAt(width, height);
+            for (const first of manual) for (const second of manual) {
+                if (first === second) continue;
+                const a = placeWindow(first, { width, height }, bars)!;
+                const b = placeWindow(second, { width, height }, [...bars, a])!;
+                for (const [def, rect, others] of [[first, a, bars], [second, b, [...bars, a]]] as const) {
+                    expect(others.some((o) => overlaps(rect, o)), `${def.id} after ${first.id}`).toBe(false);
+                    expect(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height).toBe(true);
+                    expect(rect.width >= def.minSize.width && rect.height >= def.minSize.height).toBe(true);
+                }
+            }
+        });
+
+        it('1920x1080: every manual window fits at once', () => {
+            const taken = barsAt(1920, 1080);
+            for (const def of manual) {
+                const rect = placeWindow(def, { width: 1920, height: 1080 }, taken);
+                expect(rect, def.id).not.toBeNull();
+                expect(taken.some((o) => overlaps(rect!, o))).toBe(false);
+                taken.push(rect!);
+            }
+        });
+
+        it('keeps the default spot (just below the toolbar row) when it is free, and gives up when only a sliver is left', () => {
+            const logs = manual.find((d) => d.id === 'logs')!;
+            expect(placeWindow(logs, { width: 1200, height: 800 }, [])).toEqual({ ...logs.defaultRect, y: UI_WINDOW.PLACE_TOP_PX });
+            expect(placeWindow(logs, { width: 1200, height: 800 }, [{ x: 0, y: 0, width: 1000, height: 800 }])).toBeNull();
         });
     });
 
@@ -242,21 +284,42 @@ describe('WindowStore & Window Clamping/Restoration', () => {
             const inspector = store.getWindow('inspector')!;
             const logs = store.getWindow('logs')!;
             expect(getWindowLayerZ(logs, 'logs')).toBeGreaterThan(getWindowLayerZ(inspector, 'logs'));
-            expect(getTopmostMaximizedWindowId(store.getState())).toBeNull();
+            expect(getTopmostWindow(store.getState(), sampleDefs)?.id).toBe('logs');
             store.front('inspector');
-            expect(getTopmostMaximizedWindowId(store.getState())).toBe('inspector');
+            expect(getTopmostWindow(store.getState(), sampleDefs)).toMatchObject({ id: 'inspector', isMaximized: true });
         });
 
-        it('finds the topmost maximized window for Esc restore', () => {
+        it('leaves windows of another mode out of the topmost pick, even when they are open and higher', () => {
+            const [logs, inspector] = sampleDefs;
             store.open('logs');
             store.open('inspector');
-            expect(getTopmostMaximizedWindowId(store.getState())).toBeNull();
-            store.maximize('logs');
-            store.maximize('inspector');
-            expect(getTopmostMaximizedWindowId(store.getState())).toBe('inspector');
-            // 還原後最上層不是最大化視窗，Esc 不該動到被蓋住的 logs
-            store.maximize('inspector');
-            expect(getTopmostMaximizedWindowId(store.getState())).toBeNull();
+            expect(getTopmostWindow(store.getState(), sampleDefs)?.id).toBe('inspector');
+            expect(getTopmostWindow(store.getState(), [logs])?.id).toBe('logs');
+            store.close('logs');
+            expect(getTopmostWindow(store.getState(), [logs])).toBeNull();
+            expect(getTopmostWindow(store.getState(), [inspector])?.id).toBe('inspector');
+        });
+
+        it('reads a layout saved before auto-placement: untouched default rects are free to place, moved ones stay', () => {
+            const at = (r: WindowRect) => ({ x: r.x, y: r.y, w: r.width, h: r.height, max: false, open: false, collapsed: false });
+            const [logs, inspector] = sampleDefs;
+            const state = restoreState(JSON.stringify({ logs: at(logs.defaultRect), inspector: at({ ...inspector.defaultRect, x: 7 }) }), sampleDefs);
+            expect([state.logs.auto, state.inspector.auto, state.inspector.rect.x]).toEqual([true, false, 7]);
+        });
+
+        it('treats a window as placed by the player only after its rect really changed', () => {
+            const rect = sampleDefs[0].defaultRect;
+            store.open('logs');
+            store.setRect('logs', { ...rect }); // 只按一下標題列
+            expect(store.getWindow('logs')?.auto).toBe(true);
+            store.setRect('logs', { x: rect.x + 90 });
+            store.close('logs');
+            store.open('logs');
+            expect(store.getWindow('logs')).toMatchObject({ auto: false, rect: { ...rect, x: rect.x + 90 } });
+            store.flushSave();
+            expect(new WindowStore(sampleDefs, storage).getWindow('logs')?.auto).toBe(false);
+            store.resetLayout();
+            expect(store.getWindow('logs')).toMatchObject({ auto: true, rect });
         });
 
         it('renumbers zIndex when reaching WINDOW_MAX without unbounded growth', () => {
@@ -371,7 +434,6 @@ describe('WindowStore & Window Clamping/Restoration', () => {
 
             // 結算畫面只留 modes 含 GAME_OVER 的視窗；正式表裡戰鬥記錄必須在內（結算鈕「戰鬥記錄」要能開）
             expect(filterWindowDefsByMode(testDefs, 'GAME_OVER')).toEqual([]);
-            const { WINDOW_DEFINITIONS } = await import('../data/ui/windows');
             expect(filterWindowDefsByMode(WINDOW_DEFINITIONS, 'GAME_OVER').map(d => d.id)).toEqual(['logs']);
         });
 

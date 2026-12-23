@@ -46,7 +46,6 @@ interface GameInputProps {
     canvasRef: MutableRefObject<HTMLCanvasElement | null>;
     engine: GameEngine;
     rendererRef: MutableRefObject<GameRenderer>;
-    cameraRef: MutableRefObject<{ x: number; y: number; zoom: number }>;
     tool: ToolType;
     selectedObstacle: string;
     hpInput: number;
@@ -78,7 +77,7 @@ export interface PlayPointerPort {
 const NO_ACTIVE_BUTTON = -1;
 
 export const useGameInput = (props: GameInputProps) => {
-    const { canvasRef, engine, rendererRef, cameraRef, tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent, onSelect, playPointerRef } = props;
+    const { canvasRef, engine, rendererRef, tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent, onSelect, playPointerRef } = props;
     const [pressedAgent, setPressedAgent] = useState<Agent | null>(null);
     const [draggedObstacle, setDraggedObstacle] = useState<DraggedObstacle | null>(null);
     const interactionMode = useRef<InteractionMode>('IDLE');

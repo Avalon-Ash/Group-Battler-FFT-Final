@@ -5,20 +5,6 @@
 @tailwind utilities;
 
 @layer base {
-  [data-team="blue"] {
-    --team-primary: rgb(var(--token-team-blue-primary));
-    --team-secondary: rgb(var(--token-team-blue-secondary));
-    --team-glow: var(--token-team-blue-glow);
-    --team-armor-light: rgb(var(--token-team-blue-armor-light));
-    --team-border-radius: var(--token-team-blue-radius);
-  }
-  [data-team="red"] {
-    --team-primary: rgb(var(--token-team-red-primary));
-    --team-secondary: rgb(var(--token-team-red-secondary));
-    --team-glow: var(--token-team-red-glow);
-    --team-armor-light: rgb(var(--token-team-red-armor-light));
-    --team-border-radius: var(--token-team-red-radius);
-  }
   :root {
     /* 底部面板的上緣至少離畫面頂端這麼遠：讓開右上角的選單鈕（top-3 的 12 px＋44 px＋間隔） */
     --ui-sheet-top: 64px;
@@ -826,14 +812,6 @@
     min-height: var(--touch-target-min);
   }
   [data-window-id] [data-no-drag="true"] button {
-    min-width: var(--touch-target-min);
-    min-height: var(--touch-target-min);
-  }
-  /* Opt-in: small chips, tabs and icon buttons grow to a finger-sized hit area on touch devices only. */
-  .touch-target {
-    min-height: var(--touch-target-min);
-  }
-  .touch-target-icon {
     min-width: var(--touch-target-min);
     min-height: var(--touch-target-min);
   }
