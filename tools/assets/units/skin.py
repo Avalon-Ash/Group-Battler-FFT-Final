@@ -226,7 +226,9 @@ def tidy(w, v, mk, cloth, t):
     warm = out[:, reach].sum(1) > out[:, lower].sum(1)
     hand = (past > 0.03) & (off < np.where(cloth, PALM, HAND_REACH))
     # a hanging sleeve and the skirt beside it are equally far from the bones; along the surface they are not
-    sleeve = hand | (warm & (past < 0) & (off < ARM_REACH / 2))
+    # outwards of the arm's line there is only arm: without those seeds a puffed sleeve was cut in two at the elbow, its upper half taken for the coat
+    outer = np.abs(v[:, 0]) > np.interp(-v[:, 2], *zip(*((-mk[k][2], mk[k][0]) for k in ('shoulder', 'elbow', 'wrist'))))
+    sleeve = hand | (warm & (past < 0) & ((off < ARM_REACH / 2) | (outer & (off < ARM_REACH))))
     skirt = ~sleeve & ((off > 2 * ARM_REACH) | (~warm & (np.abs(v[:, 0]) < 0.8 * mk['shoulder'][0])))
     length = effort(v, t, e)
     arm = walk(e, length, sleeve) < walk(e, length, skirt)
@@ -242,4 +244,9 @@ def tidy(w, v, mk, cloth, t):
     for b in (c['upperarm.l'], c['upperarm.r']):
         out[:, c['chest']] += out[:, b] * (1 - pull)
         out[:, b] *= pull
+    for s in 'lr':                                         # a cuff and a bracer go with the forearm or with the hand: with half of each a bent wrist pulls them flat
+        fore, palm = c[f'lowerarm.{s}'], c[f'hand.{s}']
+        both = out[:, fore] + out[:, palm]
+        out[:, palm] = both * smooth_step(out[:, palm] / np.maximum(both, 1e-6), 0.35, 0.65)
+        out[:, fore] = both - out[:, palm]
     return four(out)

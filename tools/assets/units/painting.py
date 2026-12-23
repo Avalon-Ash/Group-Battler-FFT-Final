@@ -1,4 +1,5 @@
 """The four paintings of a figure and what they say about a point on its surface. Offline, Blender 4.5."""
+import copy
 import os
 
 import bpy
@@ -34,6 +35,8 @@ SHADE = 0.05                    # share of the skin on a head: a shadow bigger t
 THROAT = 0.055                  # how far below the chin a head reaches
 SHEET = 1300                    # rows of a painting: the outlines in marks.py are pixels of it
 ALIGN = 430                     # rows of the picture a painting is bent on
+PATCH, LEVEL, GUIDE = 3, 4.0, 2.0    # see repaint: half a patch, in pixels of each size; how much a patch minds being moved up or down, and what it is a part of
+SHADOW = 0.02                   # how far the line around an arm and the shade it throws reach, in image heights
 BAND, INK = 0.008, 0.011        # how far off the borders of a material map may be; width of the line around a face; in image heights
 
 
@@ -74,7 +77,8 @@ def read_view(src, name, view, chin, eyes=()):
         level = (image @ tone) / (tone @ tone)                         # a hat's shadow: near the skin's own hue, only darker, and wide
         shade = face & head & (level < 0.92) & (level > 0.55) & (np.abs(image - level[..., None] * tone).sum(-1) < 0.34)
         wrong |= wide(shade, SHADE * (head & face).sum())
-        wrong |= face & (off > 0.12) & (y > top_ + (chin - 0.003) * tall) & (y < top_ + (chin + 0.085) * tall)      # the hatching on the throat
+        jaw = min([top_ + (chin - 0.003) * tall] + [max(q[1] for q in o) for o in eyes[2:]])
+        wrong |= face & (off > 0.12) & (y > jaw) & (y < top_ + (chin + 0.085) * tall)      # the line of the jaw and the hatching on the throat
         head &= face
         if head.any() and view in ('left', 'right'):                   # the profile's eye belongs to the front painting
             nose, nape = np.percentile(x[head], (1, 99) if view == 'left' else (99, 1))
@@ -177,6 +181,71 @@ def box(a, r):
         c = np.cumsum(np.concatenate([a[:1]] * (r + 1) + [a] + [a[-1:]] * r), axis=0)
         a = np.moveaxis((c[2 * r + 1:] - c[:-2 * r - 1]) / (2 * r + 1), 0, axis)
     return a
+
+
+def stuff(c):
+    """What a thing is, whatever light falls on it, from its colour and materials."""
+    kinds = [3 + list(MATERIALS).index(m) for m in ('metal', 'cloth')]
+    return np.concatenate([c[..., :2] / (c[..., :3].sum(-1, keepdims=True) + 0.02), c[..., kinds] / 4], -1)
+
+
+def repaint(picture, hole, good, guide):
+    """Paint over `hole` (the picture's first three channels are its colours): every pixel of it becomes a copy of the one in `good`
+    whose surroundings fit best, coarse to fine, so that folds, trim and quilting run on (PatchMatch). `guide`: what
+    belongs there, see stuff."""
+    (h, w), r, field, rng = hole.shape, PATCH, None, np.random.default_rng(1)
+    guide = GUIDE * np.where(hole[..., None], guide, stuff(picture))
+    pad = lambda q: np.lib.stride_tricks.sliding_window_view(np.pad(q, ((r, r), (r, r), (0, 0))), (2 * r + 1, 2 * r + 1), (0, 1))
+    for c, rounds in (16, 12), (8, 6), (4, 4):
+        hh, ww = h // c, w // c
+        cell = lambda q: q[:hh * c, :ww * c].reshape(hh, c, ww, c, -1).mean((1, 3))
+        gap, clean, look = cell(hole)[..., 0] > 0, cell(good)[..., 0] == 1, cell(picture[..., :3])
+        lends = deep(clean, r)
+        lends[:r], lends[-r:], lends[:, :r], lends[:, -r:] = False, False, False, False
+        of, to = np.argwhere(lends), np.argwhere(gap | grow(gap, r) & clean)
+        if not len(of):
+            continue
+        ty, tx = to.T
+        y, x = np.indices((hh, ww))
+        if field is None:
+            field = of[rng.integers(len(of), size=(hh, ww))] - np.stack([y, x], -1)
+            look = np.where(gap[..., None], fill(look, clean.astype(float)), look)
+        else:
+            field = 2 * field[np.minimum(y // 2, len(field) - 1), np.minimum(x // 2, field.shape[1] - 1)]
+            look = np.where(gap[..., None], look[np.clip(y + field[..., 0], 0, hh - 1), np.clip(x + field[..., 1], 0, ww - 1)], look)
+        look = np.concatenate([look, cell(guide), np.broadcast_to(LEVEL * np.arange(hh)[:, None, None] / hh, (hh, ww, 1))], -1).astype(np.float32)
+        weight = pad(np.where(gap, 0.3, clean)[..., None].astype(np.float32))[ty, tx]
+        for _ in range(rounds):
+            tiles, best = pad(look), np.full(len(to), np.inf)
+            want = tiles[ty, tx]
+
+            def offer(step):
+                qy, qx = np.clip(to + step, 0, (hh - 1, ww - 1)).T
+                miss = np.where(lends[qy, qx], ((tiles[qy, qx] - want) ** 2 * weight).sum((1, 2, 3)), np.inf)
+                m = miss < best
+                best[m] = miss[m]
+                field[ty[m], tx[m]] = np.stack([qy, qx], -1)[m] - to[m]
+
+            offer(field[ty, tx])
+            for _ in range(3):
+                for dy, dx in (0, 1), (1, 0), (0, -1), (-1, 0):        # what fits a neighbour, moved along
+                    offer(field[np.clip(ty + dy, 0, hh - 1), np.clip(tx + dx, 0, ww - 1)])
+                offer(of[rng.integers(len(of), size=len(to))] - to)
+                for reach in 16, 8, 4, 2, 1:
+                    offer(field[ty, tx] + rng.integers(-reach, reach + 1, to.shape))
+            total = np.zeros((hh + 2 * r, ww + 2 * r, 4))
+            step = field[ty, tx]
+            for a in range(-r, r + 1):
+                for b in range(-r, r + 1):
+                    near = np.exp(-(a * a + b * b) / r ** 2)
+                    total[ty + a + r, tx + b + r] += near * np.c_[look[ty + step[:, 0] + a, tx + step[:, 1] + b, :3], np.ones(len(to))]
+            total = total[r:-r, r:-r][gap]
+            look[gap, :3] = total[:, :3] / total[:, 3:]
+    y, x = np.nonzero(hole)
+    step = c * field[np.minimum(y // c, hh - 1), np.minimum(x // c, ww - 1)]
+    out = picture.copy()
+    out[y, x] = picture[np.clip(y + step[:, 0], 0, h - 1), np.clip(x + step[:, 1], 0, w - 1)]
+    return out
 
 
 def bend(a, u, y=None, x=None, points=False):
@@ -303,7 +372,46 @@ class Camera:
         miss = lambda q: round(float(np.abs(box(q, 1) - box(goal, 1))[..., :3].sum(-1)[(goal[..., 3] > 1) & (sure > 0)].mean()), 3)
         self.agree = miss(have), miss(bend(have, u))
         full = bend(u, None, np.clip(yy, 0, hh - 1), np.clip(xx, 0, ww - 1)) * c
+        self.bent = full
         self.image, self.drawn = bend(self.image, full), bend(self.drawn[..., None].astype(float), full)[..., 0] > 0.5
+
+    def splat(self, points):
+        """The pixels these points fall on."""
+        x, y, _ = self.project(points)
+        m = np.zeros((self.h, self.w), bool)
+        m[np.clip(y.astype(int), 0, self.h - 1), np.clip(x.astype(int), 0, self.w - 1)] = True
+        return m
+
+    def shade(self, arms):
+        """The part of the painting that shows an arm, the line around it or the shade it throws."""
+        m, r = self.splat(arms), round(SHADOW * self.h)
+        line, dim = grow(m, round(BAND * self.h)), grow(m, r)
+        line[r:] |= dim[:-r]                                           # light comes from above
+        line[2 * r:] |= dim[:-2 * r] & (self.image[2 * r:, :, 3 + list(MATERIALS).index('cloth')] > 0.5)      # and cloth is dim for longer
+        return line
+
+    def show(self, points, colours):
+        """A rough picture of these points."""
+        x, y, d = self.project(points)
+        c, near = 8, np.argsort(d)
+        j, i = np.clip((y[near] / c).astype(int), 0, self.h // c), np.clip((x[near] / c).astype(int), 0, self.w // c)
+        out, known = np.zeros((self.h // c + 1, self.w // c + 1, colours.shape[-1])), np.zeros((self.h // c + 1, self.w // c + 1))
+        out[j, i], known[j, i] = colours[near], 1
+        return fill(out, known).repeat(c, 0).repeat(c, 1)[:self.h, :self.w]
+
+    def without(self, fore, rest, others, guide):
+        """The same painting with the forearms taken off, and what was behind them painted in from around them and from the other
+        paintings, all of which know by now where they show arms (`limb`). `rest`: points on all else; `guide`: see repaint."""
+        cam, sheet = copy.copy(self), [self, *others]
+        cam.gone = self.shade(fore)
+        head = [3 + list(MATERIALS).index(m) for m in HEAD]
+        gold = lambda c: (c[..., 3 + list(MATERIALS).index('metal')] > 0.5) & (np.ptp(c[..., :3], -1) > 0.4 * c[..., :3].max(-1))       # there is only one buckle
+        good = [~q.limb & ~gold(q.image) & (q.image[..., head].sum(-1) < 0.5) & (q.image[..., 3:].sum(-1) > 0.5) for q in sheet]
+        hole = [cam.gone & deep(grow(self.splat(rest), 40), 34)] + [np.zeros((q.h, q.w), bool) for q in others]
+        guide = [guide] + [np.zeros((q.h, q.w, guide.shape[-1])) for q in others]
+        cam.image = repaint(*(np.concatenate(a, 1) for a in ([q.image for q in sheet], hole, good, guide)))[:, :self.w]
+        cam.depth_map(rest)
+        return cam
 
     def sample(self, p, n):
         """Colour, materials, hair and skin colour (see prepare) and trust (0..1) for points p with normals n."""
