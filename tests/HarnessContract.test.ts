@@ -119,14 +119,14 @@ describe('HarnessContract', () => {
         expect(fs.readdirSync(path.join(ROOT, '.agents/skills')).sort()).toEqual(fs.readdirSync(path.join(ROOT, '.claude/skills')).sort());
     });
 
-    it('.codex/config.toml 的預設模型與強度對齊 CLAUDE.md 派工表 Codex 那一列', () => {
-        const row = fs.readFileSync(path.join(ROOT, 'CLAUDE.md'), 'utf8').split(/\r?\n/).find(l => l.startsWith('| Codex'));
-        // 那一列的「實作 `<模型>`／<強度>」是預設檔位的出處
-        const tier = row?.match(/實作 `([\w.-]+)`／(\w+)/);
-        expect(tier, 'CLAUDE.md 派工表的 Codex 列找不到「實作 `模型`／強度」').toBeTruthy();
+    it('外派模型的型號只寫在全域 dispatch：CLAUDE.md、方法論與專案 skill 不寫死（使用者 2026-12-23）', () => {
+        const skills = path.join(ROOT, '.claude/skills');
+        const files = ['CLAUDE.md', 'docs/METHODOLOGY.md', ...fs.readdirSync(skills).map(n => `.claude/skills/${n}/SKILL.md`)];
+        const bad = files.flatMap(f => (fs.readFileSync(path.join(ROOT, f), 'utf8').match(/\b(?:gpt-\d[\w.-]*|gemini-[\w.-]*\d[\w.-]*|gemini-helium[\w-]*)/g) ?? []).map(m => `${f}: ${m}`));
+        expect(bad).toEqual([]);
+        // Codex 要有預設檔位，內容由主代理照 dispatch 填
         const config = fs.readFileSync(path.join(ROOT, '.codex/config.toml'), 'utf8');
-        const value = (key: string) => config.match(new RegExp(`^${key}\\s*=\\s*"([^"]+)"`, 'm'))?.[1];
-        expect([value('model'), value('model_reasoning_effort')]).toEqual([tier![1], tier![2]]);
+        for (const key of ['model', 'model_reasoning_effort']) expect(config).toMatch(new RegExp(`^${key}\\s*=\\s*"[^"]+"`, 'm'));
     });
 
     it('子代理定義鎖定模型，且不是 Opus', () => {

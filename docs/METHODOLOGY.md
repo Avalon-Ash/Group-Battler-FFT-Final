@@ -4,16 +4,16 @@
 
 ## 1. 省點數守則（使用者額度有限，最重要）
 - 使用者之前在 Antigravity 花了很多點數（含一次在 AI Studio 花了錢卻交出壞掉的畫面）。Claude Code 的主代理把工作壓到最小。
-- **分工**：長時間、機械性、無人值守的實作交給低階代理（agy：拆得開的由高階模型拆工、Gemini Helium 蜂群執行，拆不開的給 Gemini 4 Neon，雜事給 Helium，檔位在全域 `agy-call`；主代理用 agy 直接派，見 `agent-prompt` skill；不順利才改 IDE `/goal`）；主代理只做 ① 設計／寫提示詞 ② 審查 diff ③ 小修 ④ 本機驗證 ⑤ 合併。
-- **審查要便宜**：先 `git diff main...<branch> --stat`，只讀**程式碼**變更（`engine/`、`components/`、`data/`、`constants/`）；不整份讀 `docs/*REPORT*`（代理報告常誇大，只看數字表與回退指南）；用 `grep`／`Select-String` 抓關鍵字；每次只讀一小段。
-- **不要重複量測**；少截圖；回覆精簡；一次對話做完一輪就收。
+- **分工**：實作包派給誰照全域 `dispatch`，派法見 `agent-prompt` skill；主代理只做 ① 設計／寫提示詞 ② 審查 diff ③ 小修 ④ 本機驗證 ⑤ 合併。
+- **審查要便宜**：先 `git diff main...<branch> --stat`，只讀**程式碼**變更（`engine/`、`components/`、`data/`、`constants/`）；不整份讀 `docs/*REPORT*`（代理報告常誇大，只看改檔清單、自審、數字表與回退指南）；用 `grep`／`Select-String` 抓關鍵字；每次只讀一小段。
+- **不要重複量測**；回覆精簡。
 - 換班先讀交接、本檔與 `AGENTS.md`。依任務讀待辦。經過先查 `git log`，舊紀錄才查 [WORKLOG](archive/WORKLOG.md)。
 - 美術輪先走 [art-round 的定標關卡](../.claude/skills/art-round/SKILL.md#0-定標)。
 - **常駐文字與快取**：`CLAUDE.md`＋本檔＋`HANDOFF.md` 每一輪都重新計費（多半是快取重讀），只放每次都適用的規則；有觸發情境的寫成 skill，偶爾才查的放 `docs/PROJECT_MAP.md`。快取比對請求開頭（工具→系統提示→對話），所以合約、`.claude/settings*.json`、deny 清單在工作階段中途改，**下一個工作階段才生效**；改完別緊接 `--continue` 舊對話（會整段重寫快取），留到收尾再改。
 
 ## 2. 專案與紀律
 - **專案**：TACTICAL.OS（Vite + React 19 + TS + three.js 即時 3D、固定等距視角的六角戰棋）。遠端 `https://github.com/Avalon-Ash/Group-Battler-FFT-Final.git`（分支以 `git branch -r` 為準）。
-- **治理規則全在 `AGENTS.md`**：`Agent` 純資料（不加方法）、SSOT 在 `types.ts`／`constants/*.ts`／`data/**`、禁 `as any`、禁魔術數字／硬編碼顏色、tick／渲染迴圈禁 `console.log`、單次改動 ≤3 檔（超過先說明策略）、改完 `npm run lint`／`npm test`／`npm run build`，渲染變更再加 `npm run perf:guard`、渲染技術不設限（ADR 0036；渲染器的做法在 `docs/plans/render-arch.md`）、素材 URL 用 `import.meta.env.BASE_URL`、改別的系統的狀態呼叫擁有者的 API、`engine.bus` 只通知（模擬層不訂閱）、UI 只經 `UICommand` 寫入引擎。
+- **治理規則全在 `AGENTS.md`**：`Agent` 純資料（不加方法）、SSOT 在 `types.ts`／`constants/*.ts`／`data/**`、禁 `as any`、禁魔術數字／硬編碼顏色、tick／渲染迴圈禁 `console.log`、改完 `npm run lint`／`npm test`／`npm run build`，渲染變更再加 `npm run perf:guard`、渲染技術不設限（ADR 0036；渲染器的做法在 `docs/plans/render-arch.md`）、素材 URL 用 `import.meta.env.BASE_URL`、改別的系統的狀態呼叫擁有者的 API、`engine.bus` 只通知（模擬層不訂閱）、UI 只經 `UICommand` 寫入引擎。
 - **使用者機器**：Windows、RTX 4070、Ryzen 7800X3D；量測細節見 `docs/PROJECT_MAP.md` §2。
 - **環境陷阱**：見 §6 環境事實。
 
@@ -60,7 +60,7 @@
 - **退場**：被推翻（工具升級後不再發生、做法失效）就刪，不留「舊說法」。
 - **只收事實，不收結論**：不得寫「可略過／不必跑某檢查」「某事已完成」這類話，那會變成跳過驗證的藉口。`tests/HarnessContract.test.ts` 會檢查條數、日期與禁用詞。
 - 收尾時（`review-round`）看這一輪有沒有重複踩到的環境錯誤，有就補一條。
-- **歸屬**：跟這台 Windows 機器有關、與專案無關的事實（PowerShell 寫法、編碼、`git push` 輸出、CLI 路徑）寫在全域憲法 `~/.claude/CLAUDE.md` 的環境事實，這裡只收本專案的。雲端工作階段是 Linux，用不到機器事實。
+- **歸屬**：跟這台 Windows 機器有關、與專案無關的事實（PowerShell 寫法、編碼、`git push` 輸出、CLI 路徑）寫在全域 `windows-env` skill，這裡只收本專案的。雲端工作階段是 Linux，用不到機器事實。
 
 <!-- env-facts:start -->
 - 多數既有原始檔是 CRLF，編輯時保持原行尾；新檔寫 LF。（確認 2026-10-19）
@@ -72,6 +72,6 @@
 ## 7. 在 Claude Code 使用的注意
 - Claude Code 會自動讀根目錄 `CLAUDE.md`（主代理專用的精簡版，會載入 `HANDOFF.md` 與本檔；`AGENTS.md` 為審查時才讀的檢查清單）。子代理定義在 `.claude/agents/`（explorer／worker／reviewer，模型與強度寫在 frontmatter）。內建子代理不會讀 `CLAUDE.md`。
 - 使用者把這些指令檔統稱「合約」：主代理合約 `CLAUDE.md`、實作代理合約 `AGENTS.md` 與 `docs/*_AGENT_PROMPT.md`、子代理合約 `.claude/agents/*.md`、程序 `.claude/skills/*/SKILL.md`、強制規則 `tools/hooks/agent-guardrails.mjs`。
-- 推理強度上限 high；工作階段不能自己切換強度，需要時停下請使用者在 App 切。
+
 - 本機指令用 PowerShell 或 Git Bash；長時間指令以背景方式執行並等待完成，**不要輪詢**。
 - 沒有圖像生成工具時，改用現成素材與指令列（Blender、PIL、ffmpeg 已在本機）。
