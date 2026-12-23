@@ -70,7 +70,8 @@ page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Fa
 await page.addInitScript((cfg) => { window.__IOS_SIM_CONFIG__ = cfg; }, { profile });
 await page.addInitScript(shim);
 
-await page.goto(`http://localhost:${port}/?${R3D_EXTRAS_OFF}&quality=0&mute${opt('query', '').replaceAll(':', '=')}`, { waitUntil: 'networkidle' });
+// 天空的雲與島緣的落瀑照畫面時間一直流，凍住的畫面要先關掉它們才比得準
+await page.goto(`http://localhost:${port}/?${R3D_EXTRAS_OFF}&quality=0&mute&setdress=0&backdrop=0${opt('query', '').replaceAll(':', '=')}`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 30000 });
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 30000 }).catch(() => {});
 const gpuString = await page.evaluate(() => {
@@ -116,8 +117,8 @@ async function settle() {
 }
 async function shotGl(path) {
     await page.evaluate(() => {
-        const main = document.querySelector('canvas');
-        main.parentElement.querySelectorAll('canvas')[1].setAttribute('data-r3d-probe', '');
+        // 主畫布旁邊的宿主（components/GameCanvas）
+        document.querySelector('canvas + div > canvas').setAttribute('data-r3d-probe', '');
         const hide = document.createElement('style');
         hide.id = 'r3d-probe-hide';
         hide.textContent = 'body * { visibility: hidden !important; } canvas[data-r3d-probe] { visibility: visible !important; }';

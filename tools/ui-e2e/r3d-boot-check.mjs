@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { launchBrowser } from './lib/perf-common.mjs';
 import { startServer } from './lib/coord-probes.mjs';
+import { R3D_EXTRAS_OFF } from './lib/renderer-pin.mjs';
 
 /** 和 r3d-load-check 同一組條件（橫向、DPR 3、觸控：isMemoryConstrainedDevice 成立） */
 const TOUCH_CONTEXT = { viewport: { width: 901, height: 633 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true };
@@ -199,7 +200,8 @@ const url = (q) => `http://localhost:${port}/${q}`;
         const make = window.createImageBitmap;
         window.createImageBitmap = async (...a) => { const b = await make(...a); window.__BITMAPS__.push(b); return b; };
     });
-    await page.goto(url(QUERY), { waitUntil: 'domcontentloaded' });
+    // 天空的雲、島緣的落瀑與落葉照畫面時間一直動，凍住的畫面要先關掉它們才比得準；地被的圖集刻意留一份給還原重傳（GroundCover 檔頭），這裡只驗單位的
+    await page.goto(url(`${QUERY}&${R3D_EXTRAS_OFF}&setdress=0&backdrop=0&cover=0`), { waitUntil: 'domcontentloaded' });
     await open(page);
     await page.waitForTimeout(UNITS_SETTLE_MS);
     await page.evaluate(() => {
