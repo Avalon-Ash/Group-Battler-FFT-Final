@@ -10,8 +10,9 @@
 // ║        UnitModelStore 建、UnitLayer 每隻複製（複製要        ║
 // ║        經 cloneUnitMaterial：clone 不帶 onBeforeCompile）。  ║
 // ║  [ARCH] 底色貼圖的 alpha 是材質代碼（tools/assets/units/     ║
-// ║  painting.py）：1＝霧面、0.5＝全金屬、0＝全發光；讀完就設回  ║
-// ║  1，單位淡出仍只看材質的 opacity。金屬的反射是算出來的天空、 ║
+// ║  painting.py）：1＝霧面、0.5＝全金屬、0＝全發光；檔案裡存  ║
+// ║  成 128～255（Safari 會把 alpha 接近 0 的顏色弄黑），讀完就   ║
+// ║  設回 1，淡出仍只看材質的 opacity。金屬的反射是算出來的天空、║
 // ║  地平線暗帶與主光高光（METAL_*），不取環境貼圖。             ║
 // ║  [ARCH] 頂點色的綠＝1−柔高光、藍＝1−絨毛感（painting.py     ║
 // ║  MATERIALS）：皮革與頭髮有寬高光，布與毛在掠射角 ║
@@ -141,7 +142,7 @@ outgoingLight += uRimColor * ( uRimStrength * unitRim * unitSkyward * unitAo );
 outgoingLight += unitBase * ( uGlowGain * unitGlow );
 `;
 
-/** 取代 map_fragment：取樣一次、換色相，記下來給最低受光用 */
+/** 取代 map_fragment：取樣一次、換色相，記下來給最低受光用。alpha 是材質代碼，存在 128～255（pack.mjs 的 repaintAtlas：接近 0 的話 Safari 會把顏色弄黑） */
 const MAP_CHUNK = `
 vec3 unitBase = vec3( 1.0 );
 float unitMetalness = 0.0;
@@ -149,8 +150,9 @@ float unitGlow = 0.0;
 #ifdef USE_MAP
 vec4 unitTexel = texture2D( map, vMapUv );
 if ( UNIT_HUE >= 0.0 ) unitTexel.rgb = unitRetint( unitTexel.rgb, UNIT_HUE );
-unitMetalness = 1.0 - abs( unitTexel.a * 2.0 - 1.0 );
-unitGlow = saturate( 1.0 - unitTexel.a * 2.0 );
+float unitCode = saturate( unitTexel.a * 255.0 / 127.0 - 128.0 / 127.0 );
+unitMetalness = 1.0 - abs( unitCode * 2.0 - 1.0 );
+unitGlow = saturate( 1.0 - unitCode * 2.0 );
 unitTexel.a = 1.0;
 unitBase = unitTexel.rgb;
 diffuseColor *= unitTexel;

@@ -36,7 +36,7 @@
 3. **轉 3D**：Pixal3D（MIT）在本機跑，一隻約兩分鐘，只取造形與頂點色。
 4. **變成單位**：`tools/assets/units/build.py`。拿掉看不到的內側、減到約 16,000 面；四張原畫先彎到模型上再投影，生成器的顏色只補看不到的地方；材質分區寫進貼圖 alpha 與頂點色；用 Blender 的骨骼熱度算權重，再從 A 字站姿轉回 T 字，接上原本的 41 根骨頭與動作。每隻的身高與手臂關節位置在 `marks.py`，從正面圖讀。
 5. **手持物**：`props.py` 記每件的大小與握法，同樣的方法轉成 3D，掛在手的插槽。
-6. **打包**：`pack.mjs`：重取樣動作、頂點資料改存小整數（位置除外）、圖集轉 WebP。
+6. **打包**：`pack.mjs`：重取樣動作、頂點資料改存小整數（位置只去掉尾數）、圖集轉 WebP（材質 alpha 搬到 128～255）、網格用 meshopt 壓縮。
 
 程式都在 `tools/assets/units/`：`build.py` 是入口，`marks.py` 每隻的關節位置，`props.py` 手持物，`painting.py` 讀原畫與材質分區，`mesh.py` 去內層、減面、補洞，`skin.py` 姿勢與權重，`rig.py` 骨架與動作，`preview.py` 檢視圖，`pack.mjs` 打包；職業用哪些動作在 `tools/assets/blender/role_cfg.py`。
 

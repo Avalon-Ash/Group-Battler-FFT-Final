@@ -48,6 +48,7 @@ import {
     type Side,
     type Texture,
 } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { R3D_LOAD, R3D_UNIT } from '../../../../constants/render3d';
@@ -179,7 +180,7 @@ export class UnitModelStore implements UnitModelSource {
     private readonly uploadRestoredTexture: (texture: Texture) => void;
     private readonly scheduler: LoadScheduler;
     private readonly ledger: LoadLedger | null;
-    private readonly loader = new GLTFLoader();
+    private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     private readonly gradient = createToonGradient();
     private readonly entries = new Map<string, StoreEntry>();
     private atlasBytes = 0;

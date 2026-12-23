@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
+import sharp from 'sharp';
 import { UNIT_MODEL_CLIPS, UNIT_MODEL_DIR, UNIT_MODEL_FILES, resolveUnitModel, unitModelSpec } from '../data/units/appearance/unitModels';
 import { BODY_TYPE_PROFILE } from '../data/units/appearance/bodyTypes';
 import { Role, Team, type BodyTypeId } from '../types';
@@ -61,6 +62,19 @@ describe('3D 單位模型的型錄', () => {
                 }
             }
         }
+    });
+
+    it('圖集的材質 alpha 都在 128 以上：接近 0 的話 Safari 上傳時顏色會變黑（pack.mjs 的 repaintAtlas）', async () => {
+        const files = TEAMS.flatMap((t) => ROLES.flatMap((r) => Object.values(UNIT_MODEL_FILES[t][r]) as string[]));
+        await Promise.all(files.map(async (file) => {
+            const buf = readFileSync(path.join(ROOT, 'public', UNIT_MODEL_DIR, file));
+            const json = buf.readUInt32LE(12);
+            const doc = JSON.parse(buf.subarray(20, 20 + json).toString('utf8'));
+            const view = doc.bufferViews[doc.images[0].bufferView];
+            const start = 28 + json + (view.byteOffset ?? 0);
+            const { channels } = await sharp(buf.subarray(start, start + view.byteLength)).stats();
+            expect(channels[3].min, file).toBeGreaterThanOrEqual(128);
+        }));
     });
 
     it('型錄裡沒有的檔查不到', () => {
