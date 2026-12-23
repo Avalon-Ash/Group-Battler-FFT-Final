@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { useWindowActions, useWindowStore } from '../../../hooks/useWindowStore';
-import { getTopmostWindow, windowStore } from './windowStore';
+import { getEscTarget, windowStore } from './windowStore';
 import { filterWindowDefsByMode } from './windowRegistry';
 import { WINDOW_DEFINITIONS } from '../../../data/ui/windows';
 import { engineViewTicker } from '../../../hooks/useEngineView';
@@ -22,8 +22,7 @@ const TEXT_ENTRY_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 export const WindowLayer: React.FC<WindowLayerProps> = ({ mode, children }) => {
     const windows = useWindowStore();
     const actions = useWindowActions();
-    const top = getTopmostWindow(windows, filterWindowDefsByMode(WINDOW_DEFINITIONS, mode));
-    const topmostMaximized = top?.isMaximized ? top.id : null;
+    const topmostMaximized = getEscTarget(windows, filterWindowDefsByMode(WINDOW_DEFINITIONS, mode));
 
     useEffect(() => engineViewTicker.subscribe(() => windowStore.makeWay()), []);
 

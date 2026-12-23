@@ -65,7 +65,7 @@ const WINDOW_REGISTRY: Partial<Record<WindowId, WindowRegistration>> = {
         render: () => <BehaviorTreeWindow />,
     },
     directorSettings: {
-        icon: <Icons.TV className="w-4 h-4" />,
+        icon: <Icons.Director className="w-4 h-4" />,
         flush: true,
         render: () => <DirectorSettingsWindow />,
     },
