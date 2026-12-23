@@ -30,7 +30,7 @@ npm run perf:guard      # ＝ r3d:fidelity：五地形、一場凍住的混戰�
 - 只能在錄製它的顯示卡上比（`tools/ui-e2e/baseline/r3d-fidelity/meta.json`）。別台機器寫「畫面比對未驗（顯示卡不同）」，不改基準。
 - 不過而變動是預期的：**不准直接重錄**，改走 `rebaseline-fidelity` skill。
 - 它看不到的：動態（移動、施放的連續畫面）、手機解析度、有開關的功能。改到那些另外截連續格自己看。
-- 另外幾支照改動範圍跑：`npm run r3d:shots`（五地形截圖檢查，釘一般光）、`r3d:xray-check`、`r3d:load-check`、`r3d:unit-washout`（單位被光洗白的比例）、`r3d:nan-check`（掃鏡頭找整片黑的壞像素；改到著色器、法線或模型時跑）。目前已知紅的項目列在 `docs/HANDOFF.md` §1，新出現的紅才算這次引入。
+- 另外幾支照改動範圍跑：`npm run r3d:shots`（五地形截圖檢查，釘一般光）、`r3d:xray-check`、`r3d:load-check`、`r3d:boot-check`（失敗畫面與讀取頁；改到 `Render3DGate`、`index.html` 或 context 遺失的處理時跑）、`r3d:unit-washout`（單位被光洗白的比例）、`r3d:nan-check`（掃鏡頭找整片黑的壞像素；改到著色器、法線或模型時跑）。目前已知紅的項目列在 `docs/HANDOFF.md` §1，新出現的紅才算這次引入。
 - 幀時間量測（`perf:frames`）只在使用者主螢幕跑，雲端與副螢幕的數字不可信；桌機量測一律用 RTX 4070。
 
 ## 4. 動到位置／高度／排序／發射點時再加
