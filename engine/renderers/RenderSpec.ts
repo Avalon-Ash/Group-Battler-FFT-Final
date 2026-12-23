@@ -316,7 +316,7 @@ export class RenderSpec {
         s += "所以單位站在格心、沒離地時和那一格 TERRAIN op 的頂面中心是同一個場景點，轉場落下與漂浮時跟著地塊動。前後由深度決定，不看 §2 的 sortBias、腳下格滯後、腳點死區。\n";
         s += "姿勢（UnitPose.computeUnitPose）每幀由模擬狀態與戰鬥時間導出，自己沒有跨幀狀態（selectUnitDirection 記著上次換向的時間）：動作判定＝selectUnitAnim、面向＝selectUnitDirection 的四個方向查 R3D_UNIT.YAW_DEG、\n";
         s += "離地高度＝physics.z（屍體再加擊飛彈跳、減淡出下沉）、淡出＝computeDeathFade 與 unitFallAlpha。模型縮放讀型錄，scale 為 null 時先用 projectionHeadHeight 取頭頂高度，再以 WorldSpace.heightLength 換成場景高度，除以 R3D_UNIT.MODEL_HEAD_TOP。\n";
-        s += "血條錨點、點選身體框與障礙物淡出範圍沿用頭頂高度（§4）。換模型沿用腳底位置與面向。本體的局部位移用當下模型縮放的倒數換算。\n";
+        s += "拖曳預覽投影不可見（§4），不畫本體。血條錨點、點選身體框與障礙物淡出範圍沿用頭頂高度（§4）。換模型沿用腳底位置與面向。本體的局部位移用當下模型縮放的倒數換算。\n";
         s += "材質（UnitMaterial）：底色貼圖的 alpha 是材質代碼（1 霧面、0.5 金屬、0 發光；ADR 0065），讀完設回 1；glb 的頂點色 COLOR_0 紅＝遮蔽（乘在整個受光結果上，新單位是 1）、綠＝1−柔高光、藍＝1−絨毛感；視角掠射處朝天的一側加邊緣光、其餘壓暗。\n";
         s += "強度、冪次與顏色是 R3D_UNIT 的 AO_STRENGTH、RIM_STRENGTH、RIM_POWER、RIM_COLOR、INK_STRENGTH；只影響單位本體的亮度，不改位置、高度、排序與任何座標換算。型錄允許換色的模型才套用 FactionLook.hue。材質照 FACTION_TINT 的門檻換底色的色相，只改顏色。\n";
         s += "被擋住的剪影（UnitXray）：每隻活著的（hp > 0、沒 fullyDead、沒 outOfBounds；屍體沒有）單位多一個共用主網格幾何與骨架的剪影網格（掛在 UnitLayer.xrayGroup），單色（單位的陣營色 getAgentSkin(agent).pedestal.topBase 往白色混 R3D_UNIT.XRAY_TINT_WHITE_MIX；材質每個陣營色一個）、不透明度 R3D_UNIT.XRAY_ALPHA、不寫深度、深度測試反過來（比已有深度遠才畫；polygonOffset 往鏡頭 R3D_UNIT.XRAY_DEPTH_OFFSET_*），renderOrder R3D_UNIT.XRAY_RENDER_ORDER（橋之後）。模板緩衝（R3D_STENCIL）決定畫在哪：單位本體畫到的像素寫 UNIT；障礙物寫深度的段畫到的像素清回 NONE（它蓋住了單位）；剪影只畫 NONE 的像素、畫了加一（一個像素一層）。所以地塊柱與障礙物擋住的部分有剪影，沒被擋住的像素、單位自己擋自己、單位擋單位都沒有：深度測試本身就是精確判定，不另外預篩。「有沒有剪影」的單位條件只有 UnitXray.isOcclusionVisible 一處。驗收：npm run r3d:xray-check、tests/Render3DUnits.test.ts。\n";

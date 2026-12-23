@@ -63,7 +63,7 @@ export interface UnitLayerInfo {
     drawn: number;
     /** 模型還沒載好、這一幀沒畫的隻數 */
     pending: number;
-    /** pose.visible 是 false、不畫的隻數（放逐中、屍體淡完） */
+    /** pose.visible 是 false、不畫的隻數（放逐中、拖曳預覽、屍體淡完） */
     hidden: number;
     /** 要的體型沒有匯出檔、退回別的體型的隻數（畫了的才算） */
     bodyFallback: number;

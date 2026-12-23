@@ -70,7 +70,7 @@ export interface Backend {
     setFxTone(on: boolean): void;
     /** 整幀保色相曲線開不開（畫面選項 hueCurve，last-mile 提案 P1） */
     setHueCurve(on: boolean): void;
-    /** 移軸景深、網點開不開；設了就重建後製鏈 */
+    /** 移軸景深、網點開不開；有變才重建後製鏈 */
     setPostExtras(extras: PostExtras): void;
     /** 移軸清楚帶（P5）：中心與半寬（畫面高的一半＝1，向上為正）、模糊倍率（緩衝像素 ÷ CSS 像素）；沒開移軸時不做事 */
     setTiltBand(center: number, half: number, blurScale: number): void;
@@ -162,10 +162,24 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
     let passesFor: Scene | null = null;
     let extras: PostExtras = { tiltShift: false, halftone: false };
     let tilt: TiltShiftEffect | null = null;
-    const ensurePasses = (scene: Scene, camera: Camera) => {
-        if (passesFor === scene) return;
-        passesFor = scene;
+    /** 拆掉後製鏈並釋放它的緩衝。合成器的 removeAllPasses 不釋放；EffectPass.dispose 會連共用的效果一起釋放，所以先把它們拆下來 */
+    const dropPasses = (): void => {
+        const old = composer.passes;
         composer.removeAllPasses();
+        const shared: Effect[] = [shockwave, toneMapping, grade];
+        for (const pass of old) {
+            if (pass instanceof EffectPass) {
+                const own = pass as unknown as { effects: Effect[]; setEffects(effects: Effect[]): void };
+                own.setEffects(own.effects.filter((e) => !shared.includes(e)));
+            }
+            pass.dispose();
+        }
+    };
+    const ensurePasses = (scene: Scene, camera: Camera) => {
+        // context 遺失時合成器加不了 pass（讀不到 context 的屬性），還原後下一次再建
+        if (passesFor === scene || gl.isContextLost()) return;
+        passesFor = scene;
+        dropPasses();
         tilt = null;
         composer.addPass(new RenderPass(scene, camera));
         atmosphere = new AtmosphereEffect(camera as OrthographicCamera, isMemoryConstrainedDevice() ? R3D_ATMOSPHERE.AO_SAMPLES_CONSTRAINED : R3D_ATMOSPHERE.AO_SAMPLES);
@@ -277,6 +291,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             atmosphere?.setMist(mist, deep);
         },
         setPostExtras(next) {
+            if (next.tiltShift === extras.tiltShift && next.halftone === extras.halftone) return;
             extras = { ...next };
             passesFor = null;
         },

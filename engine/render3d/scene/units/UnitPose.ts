@@ -12,6 +12,7 @@
 // ║  seek 之後的頭 120 ms 面向可能和連續播到那裡時不同         ║
 // ║  （要改就改那一個函式）。                                  ║
 // ║  [ARCH] 判定都讀既有的正本，不另寫一份：                   ║
+// ║    拖曳預覽不畫本體 → isDragPreview（RenderSpec §4）；     ║
 // ║    哪個動作 → selectUnitAnim；                             ║
 // ║    面向 → selectUnitDirection（四個方向、含滯後與死亡      ║
 // ║           鎖定），再查 R3D_UNIT.YAW_DEG；                  ║
@@ -54,7 +55,7 @@ import {
 } from '../../../../data/units/appearance/unitAnim';
 import { UNIT_MODEL_CLIPS } from '../../../../data/units/appearance/unitModels';
 import type { Agent } from '../../../core/Agent';
-import type { UnitFrame } from '../../../renderers/frame/UnitFrame';
+import { isDragPreview, type UnitFrame } from '../../../renderers/frame/UnitFrame';
 import { StatusArtPainter } from '../../../renderers/status/painters/StatusArtPainter';
 
 export interface UnitPose {
@@ -129,7 +130,7 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
     out.anim = sel.anim;
     out.yawRad = computeSmoothedYaw(agent, t);
     out.flash = Math.min(1, Math.max(0, agent.view.hitFlashTimer / UNIT_BODY.hitFlashDuration));
-    out.visible = frame.visible && !agent.banished;
+    out.visible = frame.visible && !agent.banished && !isDragPreview(agent);
 
     if (sel.anim === 'death') {
         const fade = computeDeathFade(agent.deathTimer, agent.DEATH_ANIM_DURATION, fadeScratch);

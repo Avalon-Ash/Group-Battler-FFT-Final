@@ -21,6 +21,7 @@ import { CORE_VISUAL, UNIT_SCALE, UNIT_BODY } from "../../../../constants";
 import { SpriteManager } from "../../../sprites";
 import { resolveBodyType } from "../../../../data/units/appearance/bodyTypes";
 import { VisualMath } from "../../../math/VisualMath";
+import { isDragPreview } from "../../frame/UnitFrame";
 
 const TWO_PI = Math.PI * 2;
 /** 核心相位 Q 軸散列倍率 */
@@ -60,9 +61,8 @@ export const UnitCorePainter = {
         if (agent.hp <= 0 || agent.banished || agent.outOfBounds) return;
 
         const body = resolveBodyType(agent);
-        const isDragPreview = agent.dragOverQ !== null || agent.dragOverR !== null;
         let projected = 0;
-        if (!isDragPreview) {
+        if (!isDragPreview(agent)) {
             if (agent.spawnTimer > 0) {
                 // 出生：核心把角色投影出來——寶石從棋座升到投影中心（easeOutCubic）
                 const progress = 1 - Math.min(1, agent.spawnTimer / UNIT_BODY.spawnDuration);

@@ -242,8 +242,8 @@ export class LiveUlts {
     }
 
     /**
-     * 暖機：全部奧義完全透明地畫一次。編好的著色器第一次真的畫時驅動程式還要準備，不先畫過就會頓在第一次施放。
-     * 回傳還原函式。
+     * 暖機：每招的根節點打開、完全透明地畫一次，讓驅動程式先準備好。沒有先 update，所以 update 之後才顯示的網格
+     * （約三成著色器）不在內；4070 上量過，那些第一次畫不到 2 毫秒，不會頓。回傳還原函式。
      */
     public prepareWarmup(): () => void {
         const idle = this.slots.filter((s) => !s.root.visible);

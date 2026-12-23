@@ -188,10 +188,14 @@ describe('單位姿勢：computeUnitPose', () => {
         expect(computeUnitPose(frameOf(a), T, createUnitPose()).visible).toBe(false);
     });
 
-    it('不畫的情況：放逐中、出界、已回收', () => {
+    it('不畫的情況：放逐中、拖曳中、出界、已回收', () => {
         const banished = new Agent('b', Team.BLUE, 0, 0, CFG);
         banished.banished = true;
         expect(computeUnitPose(frameOf(banished), T, createUnitPose()).visible).toBe(false);
+        // 拖曳預覽：投影不可見，只剩棋座與實體寶石（RenderSpec §4）
+        const dragged = new Agent('d', Team.BLUE, 0, 0, CFG);
+        dragged.dragOverQ = dragged.dragOverR = 0;
+        expect(computeUnitPose(frameOf(dragged), T, createUnitPose()).visible).toBe(false);
         const out = new Agent('o', Team.BLUE, 0, 0, CFG);
         out.outOfBounds = true;
         expect(computeUnitPose(frameOf(out), T, createUnitPose()).visible).toBe(false);
