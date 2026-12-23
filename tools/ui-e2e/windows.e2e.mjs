@@ -1509,11 +1509,37 @@ const runPlacementSuite = async () => {
     }
 };
 
-/** COMBAT LOGS：打開就在最新一筆並跟著走；往上捲就停在讀的那一筆，捲回底又跟；滿了之後照樣更新，DOM 只留看得到的幾列 */
-const runLogsSuite = async () => {
-    console.log('\n── COMBAT LOGS follows the newest entry');
-    const { ctx, page } = await newPage({ id: 'logs-follow' });
+/** 觸控平板：縮放把手伸到視窗外 32 px，看不見但會吃掉點擊；預設位置要離操作列夠遠，每顆鈕整顆點得到 */
+const checkTabletPlacement = async () => {
+    console.log('\n── Default window positions (tablet, touch 1024×768)');
+    const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
     await enterManualMode(page);
+    const bad = [];
+    for (const id of await page.evaluate(async () => (await import('/data/ui/windows.ts')).WINDOW_DEFINITIONS.filter((d) => d.modes.includes('MANUAL')).map((d) => d.id))) {
+        await openViaMenu(page, id);
+        const blocked = await page.evaluate((wid) => [...document.querySelectorAll('[data-testid="playback-hud"] button, [data-testid="map-toolbar"] button')].filter((el) => {
+            const r = el.getBoundingClientRect();
+            return [[0.5, 0.05], [0.5, 0.95], [0.05, 0.5], [0.95, 0.5]].some(([fx, fy]) => document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy)?.closest(`[data-window-id="${wid}"]`));
+        }).map((el) => `${wid}: ${el.getAttribute('aria-label')}`), id);
+        bad.push(...blocked);
+        await page.tap(`[data-window-id="${id}"] [data-window-btn="close"]`);
+        await page.waitForTimeout(150);
+    }
+    ok('placement tablet: no window, nor its invisible resize handles, takes taps from the bars', bad.length === 0, bad.join(' | '));
+    await ctx.close();
+};
+
+/** COMBAT LOGS：打開就在最新一筆並跟著走；往上捲就停在讀的那一筆，捲回底又跟；滿了之後照樣更新，DOM 只留看得到的幾列 */
+const runLogsSuite = async (touch) => {
+    console.log(`\n── COMBAT LOGS follows the newest entry (${touch ? 'phone, finger' : 'desktop, wheel'})`);
+    const ctx = await browser.newContext(touch ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message.slice(0, 300)));
+    await enterManualMode(page);
+    const cdp = await ctx.newCDPSession(page);
     const max = await page.evaluate(async () => (await import('/constants/combat.ts')).BATTLE_RULES.MAX_LOGS);
     let written = 0;
     /** 分幾批寫，每批隔一次輪詢（10 Hz），和開打時一樣一直有新紀錄 */
@@ -1542,15 +1568,26 @@ const runLogsSuite = async () => {
     ok('logs: follows new entries', followed.newest === written && followed.below <= 1, JSON.stringify(followed));
 
     const box = await page.locator('[data-testid="log-list"]').boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.wheel(0, -100);
-    await page.waitForTimeout(300);
+    /** 往上（負）或往下捲：桌機用滾輪；手機用手指一段一段拖（每段不超過半個清單高） */
+    const scroll = async (dy) => {
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        if (!touch) { await page.mouse.move(x, y); await page.mouse.wheel(0, dy); }
+        const finger = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x, y: at }] });
+        const stroke = box.height * 0.45;
+        for (let left = touch ? Math.abs(dy) : 0; left > 0; left -= stroke) {
+            const by = -Math.sign(dy) * Math.min(stroke, left + 20); // 手指要先移過系統的起捲門檻
+            await finger('touchStart', y);
+            for (let step = 1; step <= 6; step++) { await finger('touchMove', y + by * step / 6); await page.waitForTimeout(8); }
+            await finger('touchEnd');
+        }
+        await page.waitForTimeout(400);
+    };
+    await scroll(-100);
     const reading = await look();
     await write(4, 5);
     const stayed = await look();
-    ok('logs: one wheel notch up stops following; the row being read does not move', reading.below > 24 && stayed.below > reading.below && stayed.top === reading.top && Math.abs(stayed.topY - reading.topY) <= 1, JSON.stringify({ reading, stayed }));
-    await page.mouse.wheel(0, 1e6);
-    await page.waitForTimeout(300);
+    ok('logs: a small scroll up stops following; the row being read does not move', reading.below > 24 && stayed.below > reading.below && stayed.top === reading.top && Math.abs(stayed.topY - reading.topY) <= 1, JSON.stringify({ reading, stayed }));
+    await scroll(stayed.below + 500);
     await write(4, 3);
     const resumed = await look();
     ok('logs: scrolling back to the bottom follows again', resumed.newest === written && resumed.below <= 1, JSON.stringify(resumed));
@@ -1560,8 +1597,7 @@ const runLogsSuite = async () => {
     const full = await look();
     ok(`logs: still follows once the log is full (${max})`, full.newest === written && full.below <= 1 && await page.evaluate(() => window.__TACTICAL_ENGINE__.logs.length) === max, JSON.stringify(full));
     ok('logs: only the rows around the view are in the DOM', full.rows > 0 && full.rows < 40, `${full.rows}`);
-    await page.mouse.wheel(0, -900);
-    await page.waitForTimeout(300);
+    await scroll(-900);
     const readingFull = await look();
     await write(4, 5);
     const stayedFull = await look();
@@ -1679,6 +1715,7 @@ const runTouchTargetAndReducedMotionSuite = async () => {
 };
 
 const runTabletEdgeSuite = async () => {
+    await checkTabletPlacement();
     console.log('\n── Tablet touch: window edge vs resize handle (U3)');
     const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
     await ctx.addInitScript(([k]) => { localStorage.removeItem(k); }, [STORAGE_KEY]);
@@ -3348,7 +3385,7 @@ try {
     if (!filterOnly || filterOnly.includes('bottom-sheet')) await runBottomSheetSuite();
     if (!filterOnly || filterOnly.includes('phone-windows')) await runPhoneWindowsSuite();
     if (!filterOnly || filterOnly.includes('placement')) await runPlacementSuite();
-    if (!filterOnly || filterOnly.includes('logs-follow')) await runLogsSuite();
+    if (!filterOnly || filterOnly.includes('logs-follow')) { await runLogsSuite(false); await runLogsSuite(true); }
     if (!filterOnly || filterOnly.includes('hover')) await runHoverSuite();
     if (!filterOnly || filterOnly.includes('touch-reduced-motion')) await runTouchTargetAndReducedMotionSuite();
     if (!filterOnly || filterOnly.includes('tablet-edge')) await runTabletEdgeSuite();

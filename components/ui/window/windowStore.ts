@@ -52,8 +52,9 @@ export function placeWindow(
     def: Pick<WindowDef, 'defaultRect' | 'minSize'>,
     viewport: { width: number; height: number },
     blocked: readonly WindowRect[],
+    gap: number = UI_WINDOW.PLACE_GAP_PX,
 ): WindowRect | null {
-    const { MAXIMIZE_MARGIN: margin, PLACE_GAP_PX: gap, PLACE_TOP_PX: ceiling } = UI_WINDOW;
+    const { MAXIMIZE_MARGIN: margin, PLACE_TOP_PX: ceiling } = UI_WINDOW;
     const want = def.defaultRect;
     const walls = blocked.map((b) => ({ left: b.x - gap, top: b.y - gap, right: b.x + b.width + gap, bottom: b.y + b.height + gap }));
     const edges = (min: number, max: number, wallEdges: number[]) => [min, max, ...wallEdges.filter((edge) => edge > min && edge < max)];
@@ -93,7 +94,9 @@ function placeOnScreen(def: WindowDef): WindowRect | null {
     if (typeof document === 'undefined' || isCompactViewport()) return null;
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     const controls = rectsOf('[data-window-avoid]');
-    return placeWindow(def, viewport, [...controls, ...rectsOf('[data-window-id]')]) ?? placeWindow(def, viewport, controls);
+    // 觸控的縮放把手伸到視窗外面，看不見但會吃掉點擊：間隔要放得下它
+    const gap = window.matchMedia('(pointer: coarse)').matches ? UI_WINDOW.HANDLE_PX_COARSE - UI_WINDOW.HANDLE_INNER_PX_COARSE : UI_WINDOW.PLACE_GAP_PX;
+    return placeWindow(def, viewport, [...controls, ...rectsOf('[data-window-id]')], gap) ?? placeWindow(def, viewport, controls, gap);
 }
 
 /**
