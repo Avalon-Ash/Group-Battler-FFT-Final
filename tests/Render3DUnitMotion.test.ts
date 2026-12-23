@@ -1,5 +1,5 @@
 // 單位的小動態（視覺積壓 D1、D2；清單在 docs/archive/plans/render-arch/visual-backlog.md）：
-// 待機浮動、高速前傾、奧義脈動、出生下落、墜落翻滾縮小、受擊位移由 computeUnitPose 帶給 3D 模型；
+// 高速前傾、奧義脈動、出生下落、墜落翻滾縮小、受擊位移由 computeUnitPose 帶給 3D 模型；
 // 公式只有一份（data/units/appearance/bodyMotion.ts）。
 // 轉向不再瞬間：換面向後 R3D_UNIT.TURN_S 秒內從舊面向轉到新面向（由換向時刻導出，不累加）。
 // 主席先寫的紅色驗收：實作者不得改這個檔（要改就停下回報）。
@@ -8,7 +8,7 @@ import { computeUnitPose, createUnitPose } from '../engine/render3d/scene/units/
 import { UnitFrameStore, type UnitFrame } from '../engine/renderers/frame/UnitFrame';
 import { Agent } from '../engine/core/Agent';
 import { type MapConfig } from '../engine/utils';
-import { UNIT_BODY_MOTION, UNIT_SCALE, UNIT_BODY } from '../constants';
+import { UNIT_BODY_MOTION, UNIT_BODY } from '../constants';
 import { R3D_UNIT } from '../constants/render3d';
 import { AnimState, MovementType, Team } from '../types';
 import * as bodyMotion from '../data/units/appearance/bodyMotion';
@@ -36,22 +36,13 @@ describe('公式只有一份：data/units/appearance/bodyMotion.ts', () => {
     });
 });
 
-describe('待機浮動與出生下落：只動模型本體（bodyLiftPx），腳底錨點 airPx 不動', () => {
-    it('地面單位：bodyLiftPx 隨時間變、振幅＝groundBob × UNIT_SCALE；airPx 仍是 physics.z', () => {
-        const a = idle();
-        const lifts = [0, 0.3, 0.6, 0.9, 1.2, 1.5].map((t) => poseAt(a, t));
-        for (const p of lifts) expect(p.airPx).toBe(0);
-        const vals = lifts.map((p) => p.bodyLiftPx);
-        expect(Math.max(...vals) - Math.min(...vals)).toBeGreaterThan(0.5);
-        for (const v of vals) expect(Math.abs(v)).toBeLessThanOrEqual(UNIT_BODY_MOTION.groundBob.amplitude * UNIT_SCALE + 1e-9);
-    });
-
-    it('飛行單位用 flyingBob', () => {
-        const a = idle();
-        a.movementType = MovementType.FLYING;
-        const vals = Array.from({ length: 40 }, (_, i) => poseAt(a, i * 0.05).bodyLiftPx);
-        expect(Math.max(...vals.map(Math.abs))).toBeLessThanOrEqual(UNIT_BODY_MOTION.flyingBob.amplitude * UNIT_SCALE + 1e-9);
-        expect(Math.max(...vals) - Math.min(...vals)).toBeGreaterThan(0.5);
+describe('出生下落：只動模型本體（bodyLiftPx），腳底錨點 airPx 不動', () => {
+    it('待機時整隻不上下飄（ADR 0068：呼吸在動作裡，腳踩著地），飛行單位也一樣', () => {
+        for (const type of [MovementType.GROUND, MovementType.FLYING]) {
+            const a = idle();
+            a.movementType = type;
+            for (const t of [0, 0.3, 0.9, 1.5]) expect(poseAt(a, t)).toMatchObject({ airPx: 0, bodyLiftPx: -0 });
+        }
     });
 
     it('出生中：模型從上方落下（bodyLiftPx 比沒出生時高）、不透明度小於 1；出生完回到 1', () => {

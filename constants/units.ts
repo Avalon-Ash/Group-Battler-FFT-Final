@@ -165,12 +165,9 @@ export const UNIT_BODY = {
 
 /**
  * 單位本體的純繪製動態（公式在 data/units/appearance/bodyMotion.ts，UnitPose 套用）：只在單位局部座標內套用，不寫 Agent、不進 UnitFrame 與排序鍵，
- * 發射點／受擊點（投影中心）不跟著浮動（RenderSpec §4）。
+ * 發射點／受擊點（投影中心）不跟著動（RenderSpec §4）。
  */
 export const UNIT_BODY_MOTION = {
-    /** 待機上下浮動：振幅（canvas 單位，UNIT_SCALE 之前）與角頻率（rad/s） */
-    groundBob: { amplitude: 3, freq: 2 },
-    flyingBob: { amplitude: 2, freq: 4 },
     /** 高速移動的前傾上限（弧度）；反向移動（煞車）時的倍率 */
     maxTilt: 0.5,
     brakeTiltMult: 1.5,

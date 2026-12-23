@@ -52,7 +52,31 @@ def lower_arms(rig, mk):
     return pose, joints
 
 
-def heat_weights(v, shell, joints, mk):
+def leg_weights(v, t, cloth, joints):
+    """Below the waist by position alone: a shoe belongs to its foot, the skirt swings with both thighs like a bell.
+
+    Never more than four bones at once, or `four` cuts the skirt in two down the middle.
+    """
+    hip, knee, ankle = (joints[f'{b}.l'][2] for b in ('upperleg', 'lowerleg', 'foot'))
+    x, z = v[:, 0], v[:, 2]
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    e = np.concatenate([e, e[:, ::-1]])
+    shoe = (~cloth & (z < ankle + 0.14)).astype(float)
+    for _ in range(10):                                    # the hem has specks of shoe in it, and the shoe of hem
+        shoe = (shoe + np.bincount(e[:, 0], shoe[e[:, 1]], len(v))) / (1 + np.bincount(e[:, 0], minlength=len(v)))
+    shoe = shoe > 0.5
+    leg = np.where(shoe, 1, 0.5 * smooth_step(-z, -hip, -knee))
+    left = np.where(shoe, x > 0, smooth_step(x, -0.3, 0.3))
+    foot = np.where(shoe, smooth_step(-z, -ankle - 0.05, -ankle + 0.03), 0)
+    w = np.zeros((len(v), len(BONES)))
+    w[:, BONES.index('hips')] = 1 - leg
+    for s, side in (('l', left), ('r', 1 - left)):
+        for b, share in (('upperleg', ~shoe), ('lowerleg', shoe * (1 - foot)), ('foot', foot)):
+            w[:, BONES.index(f'{b}.{s}')] = leg * side * share
+    return w
+
+
+def heat_weights(v, shell, joints, mk, cloth):
     """Blender's bone heat on a watertight stand-in for the closed shell, read back at v. Returns (len(v), len(BONES))."""
     arm = bpy.data.armatures.new('Heat')
     rig = bpy.data.objects.new('Heat', arm)
@@ -115,7 +139,12 @@ def heat_weights(v, shell, joints, mk):
     for i, p in enumerate(v):
         for _, k, d in tree.find_n(p, 4):
             out[i] += w[keep[k]] / (d + 1e-3)
-    return out / out.sum(1, keepdims=True)
+    out /= out.sum(1, keepdims=True)
+    legs = [b for b in BONES if b == 'hips' or 'leg' in b or b[:4] in ('foot', 'toes')]
+    if max(w[:, BONES.index(b)].max() for b in legs) < 0.5:             # a robe open below is hollow: its legs hang outside the solid and warm nothing
+        low = smooth_step(-v[:, 2], -joints['spine'][2], -joints['upperleg.l'][2])[:, None]
+        out = out * (1 - low) + leg_weights(v, shell[1], cloth, joints) * low
+    return out
 
 
 def four(w):

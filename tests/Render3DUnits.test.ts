@@ -242,7 +242,27 @@ describe('單位場景層 UnitLayer', () => {
         expect(tipY(layer, dead)).toBeCloseTo(ANIMS.death.base + R3D_UNIT.CLIP_END, 5);
     });
 
-    it('沒有跨幀狀態：換動作立刻是新動作；時間倒回去得到原來的姿勢', () => {
+    it('換動作時舊姿勢在 BLEND_S 內讓完：不跳、暫停停住、還在過渡又換也接得上；倒回去直接換', () => {
+        const a = agent('blend', Team.BLUE, 0, 0);
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        const at = (t: number) => { layer.sync(opsFor([a], t).list); return tipY(layer, a); };
+        const idle = at(3);
+        a.animState = AnimState.MOVE;
+        expect(at(3), '換的那一刻還是舊姿勢').toBeCloseTo(idle, 5);
+        const half = at(3 + R3D_UNIT.BLEND_S.walk / 2);
+        expect(half).toBeGreaterThan(idle + 2);
+        expect(half).toBeLessThan(ANIMS.walk.base);
+        expect(at(3 + R3D_UNIT.BLEND_S.walk / 2), '暫停').toBeCloseTo(half, 5);
+        a.view.hitFlashTimer = UNIT_BODY.hitFlashDuration;
+        expect(at(3 + R3D_UNIT.BLEND_S.walk / 2), '過渡到一半又換').toBeCloseTo(half, 5);
+        expect(at(3 + R3D_UNIT.BLEND_S.walk / 2 + R3D_UNIT.BLEND_S.hit)).toBeCloseTo(ANIMS.hit.base, 5);
+        a.view.hitFlashTimer = 0;
+        expect(at(2.5), '倒回去').toBeGreaterThanOrEqual(ANIMS.walk.base);
+        expect(at(2.5)).toBeLessThan(ANIMS.walk.base + 1);
+    });
+
+    it('隔得夠久才換動作就是新動作；時間倒回去得到原來的姿勢', () => {
         const a = agent('seek', Team.BLUE, 0, 0);
         a.animState = AnimState.MOVE;
         const { source } = fakeSource(ALL_FILES);

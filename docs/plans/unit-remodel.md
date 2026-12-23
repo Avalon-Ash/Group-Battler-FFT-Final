@@ -38,7 +38,7 @@
 5. **手持物**：`props.py` 記每件的大小與握法，同樣的方法轉成 3D，掛在手的插槽。
 6. **打包**：`pack.mjs`：重取樣動作、頂點資料改存小整數（位置只去掉尾數）、圖集轉 WebP（材質 alpha 搬到 128～255）、網格用 meshopt 壓縮。
 
-程式都在 `tools/assets/units/`：`build.py` 是入口，`marks.py` 每隻的關節位置，`props.py` 手持物，`painting.py` 讀原畫與材質分區，`mesh.py` 去內層、減面、補洞，`skin.py` 姿勢與權重，`rig.py` 骨架與動作，`preview.py` 檢視圖，`pack.mjs` 打包；職業用哪些動作在 `tools/assets/blender/role_cfg.py`。
+程式都在 `tools/assets/units/`：`build.py` 是入口，`marks.py` 每隻的關節位置，`props.py` 手持物，`painting.py` 讀原畫與材質分區，`mesh.py` 去內層、減面、補洞，`skin.py` 姿勢與權重，`rig.py` 骨架與動作，`stance.py` 站姿與動作怎麼搬過去，`preview.py` 檢視圖，`pack.mjs` 打包；職業用哪些動作在 `tools/assets/blender/role_cfg.py`。
 
 ### 踩過的坑
 
@@ -75,6 +75,16 @@
 - 每隻看正面、兩側 45 度、兩側純側面、俯角，一格至少 640 px；再看 `build.py` 出的檢視圖。
 
 試一次：`bash tools/ui-e2e/out/units/mv/quick.sh 單位…`（只出頭部、不含手持物，約 70 秒）；`full.sh` 是完整組裝加姿勢圖（六隻同時約 2.5 分）。這些腳本在本機、不進版控。
+
+### 站姿（12-23，[ADR 0068](../adr/0068-stances-from-the-paintings-and-short-blends.md)）
+
+使用者：「先修3D模型的待機，現在都是猩猩站姿」。標竿是設定稿自己的站姿（`art-source/units/concept/cast20.jpg`，使用者核准過的那張），五職業各一種，紅藍輔助因為拿的東西不同再分開。
+
+- 改姿勢改 `stance.py` 的 `STANCES`。先決定手上的東西朝哪（`aim`、`face`），手腕由它反推，扭轉分給前臂與上臂，手腕只留彎。
+- 腳用兩段骨頭反算，踝固定在地上，身體起伏時腳不滑。
+- KayKit 的動作會轉 `root`、也會移動上臂與大腿的起點；重寫一段動作時這些都要一起寫掉，否則整隻會多轉 25 度、一隻腳陷進地裡 0.03。
+- 開口的袍子是空心的，骨骼熱度解不到裡面的腿（兩隻紅隊法師整個下半身沒有腿的權重，一走路裙擺就爆尖刺）：這種改照位置分。每個頂點最多四根骨頭：分得太散時，中線兩側會各留下一條腿的骨頭，裙擺從正中裂開。
+- 從 KayKit 原檔重做，不能拿已經做好的 glb 再套一次站姿。
 
 ### 重做一隻的步驟
 

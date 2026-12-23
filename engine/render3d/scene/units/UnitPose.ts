@@ -5,7 +5,7 @@
 // ║        UnitLayer 照它擺模型，不自己讀 Agent 的計時器。     ║
 // ║  [ARCH] 由這一幀的模擬狀態與戰鬥時間導出，本檔沒有跨幀     ║
 // ║  狀態：暫停、倍速、seek、回放都對得上，截圖可重現。        ║
-// ║  動作不用 mixer 累加時間，也不做交叉淡入。                 ║
+// ║  動作不用 mixer 累加時間；換動作的過渡在 UnitLayer。       ║
 // ║  奧義直傷讀 UltContact（腳底支點，seek 清空）。            ║
 // ║  面向：selectUnitDirection 自己記著上次                ║
 // ║  換向的時間（南北向 120 ms 的滯後、死亡後鎖定），所以      ║
@@ -22,7 +22,7 @@
 // ║    墜落淡出 → unitFallProgress／unitFallAlpha。            ║
 // ║  [ARCH] 不 import three、不換算座標（位置由 UnitLayer 把   ║
 // ║  airPx 交給 WorldSpace.fromUnitFrame）；node 測試直接跑。  ║
-// ║  [ARCH] 純繪製動態（待機浮動、高速前傾、奧義脈動、出生     ║
+// ║  [ARCH] 純繪製動態（高速前傾、奧義脈動、出生               ║
 // ║  下落、墜落翻滾與縮小、受擊位移 visualOffset、暈眩搖晃）   ║
 // ║  的公式正本在 data/units/appearance/bodyMotion.ts；         ║
 // ║  換向由 selectUnitDirection                                ║
@@ -30,10 +30,9 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { ultFeelStore } from '../../../presentation/vfx/UltFeelStore';
-import { UNIT_SCALE, UNIT_BODY } from '../../../../constants';
+import { UNIT_BODY } from '../../../../constants';
 import { R3D_UNIT } from '../../../../constants/render3d';
 import {
-    unitBodyBob,
     unitFallScale,
     unitFallTumble,
     unitSpawnMotion,
@@ -75,7 +74,7 @@ export interface UnitPose {
     /** 受擊閃白 0～1（hitFlashTimer 佔 hitFlashDuration 的比例） */
     flash: number;
     // ── 純繪製的身體動態（公式的正本在 data/units/appearance/bodyMotion.ts）──
-    /** 只套在模型本體上的上下位移（世界像素，往上為正）：待機浮動加出生下落。影子、棋座、血條的錨點不跟著動（airPx 不含它） */
+    /** 只套在模型本體上的上下位移（世界像素，往上為正）：出生下落（待機的呼吸在動作裡，腳不離地）。影子、棋座、血條的錨點不跟著動（airPx 不含它） */
     bodyLiftPx: number;
     /** 高速移動的前傾（弧度，正＝朝面向前傾；反向移動、煞車時為負） */
     leanRad: number;
@@ -160,7 +159,7 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
     const spawn = unitSpawnMotion(agent.spawnTimer, spawnScratch);
     const fallAlpha = fall > 0 ? unitFallAlpha(fall) : 1;
     out.alpha = fallAlpha * Math.max(0, Math.min(1, spawn.alpha));
-    out.bodyLiftPx = -unitBodyBob(agent.movementType, t) * UNIT_SCALE - spawn.dropOffset;
+    out.bodyLiftPx = -spawn.dropOffset;
     out.leanRad = unitSpeedLean(agent.physics.vx, agent.physics.vy, agent.facing);
     out.scale = unitUltPulseScale(agent.animState, agent.castTimer, agent.castingAnimationTimer) * unitFallScale(fall);
     out.tumbleRad = unitFallTumble(fall, agent.facing);

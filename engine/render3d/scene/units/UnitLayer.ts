@@ -11,7 +11,9 @@
 // ║  [ARCH] 模型、縮放和換色讀型錄。縮放為 null 時按頭頂高度。   ║
 // ║  換模型重建本體，剪影、輪廓與合批跟著使用新的骨架。         ║
 // ║  [ARCH] 動作每幀照 pose 求值。缺 clip 時用待機循環時間。    ║
-// ║  mixer 不累加 dt、不做交叉淡入，暫停與回放才對得上。      ║
+// ║  mixer 不累加 dt。換動作時舊姿勢停在那一格，在              ║
+// ║  R3D_UNIT.BLEND_S 秒（戰鬥時間）內讓完；時間倒回就直接換，  ║
+// ║  暫停、倍速、回放因此對得上（ADR 0068）。                  ║
 // ║  [ARCH] sync 帶 RevealInput 時，每隻 isOcclusionVisible 的     ║
 // ║  單位把頭肩橢圓與腳下地面線收進 RevealZones（障礙物淡出）。    ║
 // ║  [ARCH] 被擋住的剪影（UnitXray）每隻一個網格，共用主網格的   ║
@@ -94,6 +96,12 @@ interface UnitInstance {
     xrayTeam: Agent['team'];
     xrayLook: Agent['look'];
     activeAction: AnimationAction | null;
+    /** 換動作那一刻每個動作佔幾成；過渡完是空的 */
+    readonly blend: Map<AnimationAction, number>;
+    /** 過渡從哪個戰鬥時間開始、要幾秒；animTime 是上一次畫的時刻 */
+    blendStart: number;
+    blendSeconds: number;
+    animTime: number;
     seen: number;
 }
 
@@ -211,7 +219,7 @@ export class UnitLayer implements UnitBatchSource {
             inst.body.rotation.set(pose.leanRad * R3D_UNIT.LEAN_GAIN + Math.abs(pose.tumbleRad), 0, pose.stunRollRad);
             inst.body.scale.set(pose.scale, pose.scale * pose.stunScaleY, pose.scale);
 
-            this.applyAnimation(inst, pose.anim, pose.progress, pose.loopTime);
+            this.applyAnimation(inst, pose.anim, pose.progress, pose.loopTime, op.time);
 
             inst.material.opacity = pose.alpha;
             // three 把「不透明」編進著色器（OPAQUE 會把 alpha 釘成 1）：切換時要 needsUpdate 才會換，否則淡出不會顯示
@@ -373,21 +381,36 @@ export class UnitLayer implements UnitBatchSource {
         for (const [name, clip] of Object.entries(prototype.clips) as [UnitAnimName, AnimationClip | undefined][]) {
             if (clip) actions[name] = mixer.clipAction(clip);
         }
-        return { file, prototype, root, body, material, mixer, actions, meshCount, batch, xray, outline: null, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, seen: this.syncGen };
+        return { file, prototype, root, body, material, mixer, actions, meshCount, batch, xray, outline: null, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, blend: new Map(), blendStart: 0, blendSeconds: 0, animTime: 0, seen: this.syncGen };
     }
 
-    private applyAnimation(inst: UnitInstance, anim: UnitAnimName, progress: number | null, loopTime: number): void {
+    private applyAnimation(inst: UnitInstance, anim: UnitAnimName, progress: number | null, loopTime: number, time: number): void {
         const requested = inst.actions[anim];
         const action = requested ?? inst.actions.idle ?? null;
-        if (inst.activeAction && inst.activeAction !== action) {
-            inst.activeAction.stop();
-            inst.activeAction = null;
-        }
         if (!action) return;
         if (inst.activeAction !== action) {
-            action.reset().play();
+            const old = inst.activeAction;
+            // 還在過渡就又換：從現在的混合比例接下去
+            if (old && inst.blend.size === 0) inst.blend.set(old, 1);
+            for (const from of inst.blend.keys()) inst.blend.set(from, from.getEffectiveWeight());
+            if (old && !inst.blend.has(action)) inst.blend.set(action, 0);
+            inst.blendStart = inst.animTime;             // 從上一次畫的時刻算：跳很遠之後才換就沒有過渡
+            inst.blendSeconds = R3D_UNIT.BLEND_S[anim];
+            if (!action.isRunning()) action.reset().play();
             inst.activeAction = action;
         }
+        if (inst.blend.size > 0) {
+            // 時間倒回（seek）：過渡沒有意義，直接換
+            const u = time < inst.animTime ? 1 : Math.min(1, (time - inst.blendStart) / inst.blendSeconds);
+            const eased = u * u * (3 - 2 * u);
+            for (const [from, share] of inst.blend) {
+                if (from === action) from.setEffectiveWeight(share + (1 - share) * eased);
+                else if (u >= 1) from.stop();
+                else from.setEffectiveWeight(share * (1 - eased));
+            }
+            if (u >= 1) inst.blend.clear();
+        }
+        inst.animTime = time;
         const duration = action.getClip().duration;
         if (duration > 0) {
             action.time = requested && progress !== null

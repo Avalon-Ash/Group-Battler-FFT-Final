@@ -28,9 +28,10 @@ import rig as rigging  # noqa: E402
 from marks import BASE, EYES, FEATHERS, NECKS, marks_of  # noqa: E402
 from mesh import cap, components, decimate, face_normals, import_mesh, islands_of, mesh_object, neighbours, outside, vertex_normals  # noqa: E402
 from painting import MATERIALS, VIEWS, Camera, bend, box, fill, grow, hue, read_image, read_view, within  # noqa: E402
-from props import props_of  # noqa: E402
+from props import held_as, props_of  # noqa: E402
 from role_cfg import ROLE_CFG  # noqa: E402
 from skin import BONES, fit_hands, four, heat_weights, lower_arms, off_arm, tidy, to_hand  # noqa: E402
+from stance import stand  # noqa: E402
 
 TRIANGLES = 16000
 ATLAS, OVER = 512, 3    # baked OVER times larger, then averaged down
@@ -579,6 +580,7 @@ def build(characters_dir, src, out_dir, name):
     if made_of('skin')[(off < 0.05) & (past > 0.03)].mean() > 0.5:          # a bare hand resting on a bag
         cloth |= made_of('hide')
     rig = rigging.load(characters_dir, sorted(set(ROLE_CFG[role]['anims'].values())), mk)
+    stand(rig, name, {k: bpy.data.actions[clip] for k, clip in ROLE_CFG[role]['anims'].items()})
     pose, joints = lower_arms(rig, mk)
 
     def raised(v, w):
@@ -586,7 +588,7 @@ def build(characters_dir, src, out_dir, name):
         inv = np.linalg.inv(np.einsum('vb,bij->vij', w, np.array([pose[b] for b in BONES])))
         return np.einsum('vij,vj->vi', inv[:, :3, :3], v) + inv[:, :3, 3], inv
 
-    w = tidy(heat_weights(v, body.shell, joints, mk), v, mk, cloth, t)
+    w = tidy(heat_weights(v, body.shell, joints, mk, cloth), v, mk, cloth, t)
     hair = locks(made_of('hair'), t, v[:, 2])
     w[hair] = 0                                            # a ponytail on a pauldron still belongs to the head
     w[hair, BONES.index('head')] = np.clip((v[hair, 2] - mk['chin']) / 0.5 + 1, 0.35, 1)
@@ -641,8 +643,7 @@ def build(characters_dir, src, out_dir, name):
         q.thin_out(q.shell[1][outside(*q.shell)], spec['triangles'])
         q.cut(spec['texel'])
         slot = f"handslot.{spec['hand']}"
-        a, b = np.radians(spec.get('tilt', 0)), np.radians(spec.get('spin', 0))
-        r = np.array([[np.cos(b), -np.sin(b), 0], [np.sin(b), np.cos(b), 0], [0, 0, 1]]) @ np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]]) @ np.array(spec['turn'], dtype=float).T
+        r = held_as(spec)
         q.rest = (q.v - [0, 0, spec['grip'] * spec['height']]) @ r.T + np.array(rig.data.bones[slot].head_local) + spec['at']
         q.rest_n = q.n @ r.T
         q.w = {slot: np.ones(len(q.v))}

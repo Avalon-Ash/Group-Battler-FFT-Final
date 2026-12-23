@@ -1,12 +1,12 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  bodyMotion — 單位本體的純繪製動態（公式的正本）           ║
-// ║  職責：待機浮動、高速前傾、奧義脈動、出生下落、墜落翻滾    ║
+// ║  職責：高速前傾、奧義脈動、出生下落、墜落翻滾              ║
 // ║        與縮小、暈眩搖晃的純函式。UnitPose 讀這裡。         ║
 // ║  [ARCH] 只讀這一幀的模擬欄位與戰鬥時間，沒有跨幀狀態。    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { UNIT_BODY_MOTION, UNIT_BODY, VFX_PARAM } from '../../../constants';
-import { AnimState, MovementType } from '../../../types';
+import { AnimState } from '../../../types';
 import { STATUS_ART } from '../../vfx/statusArt';
 
 /** 高速移動的前傾角（弧度，正＝朝面向前傾、負＝反向移動煞車，靜止為 0） */
@@ -18,12 +18,6 @@ export function unitSpeedLean(vx: number, vy: number, facing: number): number {
     const dot = dirX * facing;
     const tiltFactor = Math.min(1.0, speed / VFX_PARAM.SPEED_MAX_TILT_REF) * UNIT_BODY_MOTION.maxTilt;
     return dot > 0 ? tiltFactor : -tiltFactor * UNIT_BODY_MOTION.brakeTiltMult;
-}
-
-/** 待機上下浮動（局部畫布單位，未乘 UNIT_SCALE；往下為正，與 Canvas 2D translate Y 一致） */
-export function unitBodyBob(movementType: MovementType, t: number): number {
-    const bob = movementType === MovementType.FLYING ? UNIT_BODY_MOTION.flyingBob : UNIT_BODY_MOTION.groundBob;
-    return Math.sin(t * bob.freq) * bob.amplitude;
 }
 
 /** 奧義詠唱的脈動縮放倍率（非 CAST_ULT 回傳 1） */

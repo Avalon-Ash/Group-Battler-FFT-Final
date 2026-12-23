@@ -4,11 +4,13 @@ A prop is painted and generated standing up, facing -Y. `turn` maps its (right, 
 out, palms down), `tilt` then rolls it about the arm, `spin` about the vertical, `at` is the offset of the prop's `grip` (its own space, 0..1 of its height)
 from the hand slot.
 """
+import numpy as np
+
 SHIELD = {'hand': 'l', 'turn': ((0, 1, 0), (0, 0, -1), (-1, 0, 0)), 'tilt': 38, 'at': (0.02, -0.02, 0.07), 'grip': 0.52, 'triangles': 700, 'texel': 0.95}
 # held out in the rest pose the blade runs forward (-Y), its edge towards the knuckles
 SWORD = {'hand': 'r', 'turn': ((1, 0, 0), (0, 0, 1), (0, -1, 0)), 'spin': 40, 'at': (0, 0, 0), 'grip': 0.17, 'triangles': 420, 'texel': 0.7}
 # the wooden back of the bow looks along the arm, its upper end is on the thumb's side
-BOW = {'hand': 'l', 'turn': ((0, 0, 1), (-1, 0, 0), (0, -1, 0)), 'at': (0, 0, 0), 'grip': 0.5, 'triangles': 500, 'texel': 0.7}
+BOW = {'hand': 'l', 'turn': ((0, 0, 1), (-1, 0, 0), (0, -1, 0)), 'at': (-0.04, 0, 0), 'grip': 0.5, 'triangles': 500, 'texel': 0.7}
 # `spin` 90 lays a thing along the forearm: a hanging hand then holds it upright
 STAFF = {**SWORD, 'spin': 62, 'grip': 0.5, 'triangles': 800}
 BOOK = {**SHIELD, 'tilt': 0, 'at': (0.06, 0, -0.08), 'grip': 0.6, 'triangles': 200, 'texel': 0.7}
@@ -28,3 +30,11 @@ PROPS = {
 
 def props_of(name):
     return PROPS.get('_'.join(name.upper().split('_')[:2]), [])
+
+
+def held_as(spec):
+    """3x3: the prop's own (right, back, up) axes into the rest pose."""
+    a, b = np.radians(spec.get('tilt', 0)), np.radians(spec.get('spin', 0))
+    spin = np.array([[np.cos(b), -np.sin(b), 0], [np.sin(b), np.cos(b), 0], [0, 0, 1]])
+    tilt = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
+    return spin @ tilt @ np.array(spec['turn'], dtype=float).T

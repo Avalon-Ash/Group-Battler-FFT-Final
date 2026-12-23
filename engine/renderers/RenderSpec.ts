@@ -315,6 +315,7 @@ export class RenderSpec {
         s += "WorldSpace.fromUnitFrame(frame, 離地高度)：地面點＝(footX, footY)，腳底畫在 (footX, drawY − 離地高度)；它和 fromTileOp 都經 WorldSpace.fromDrawn（畫的 Y 與地面點的差全部算成高度），\n";
         s += "所以單位站在格心、沒離地時和那一格 TERRAIN op 的頂面中心是同一個場景點，轉場落下與漂浮時跟著地塊動。前後由深度決定，不看 §2 的 sortBias、腳下格滯後、腳點死區。\n";
         s += "姿勢（UnitPose.computeUnitPose）每幀由模擬狀態與戰鬥時間導出，自己沒有跨幀狀態（selectUnitDirection 記著上次換向的時間）：動作判定＝selectUnitAnim、面向＝selectUnitDirection 的四個方向查 R3D_UNIT.YAW_DEG、\n";
+        s += "換動作時舊姿勢停在那一格，在 R3D_UNIT.BLEND_S 秒（戰鬥時間）內讓完（UnitLayer，ADR 0068）；時間倒回就直接切。\n";
         s += "離地高度＝physics.z（屍體再加擊飛彈跳、減淡出下沉）、淡出＝computeDeathFade 與 unitFallAlpha。模型縮放讀型錄，scale 為 null 時先用 projectionHeadHeight 取頭頂高度，再以 WorldSpace.heightLength 換成場景高度，除以 R3D_UNIT.MODEL_HEAD_TOP。\n";
         s += "拖曳預覽投影不可見（§4），不畫本體。血條錨點、點選身體框與障礙物淡出範圍沿用頭頂高度（§4）。換模型沿用腳底位置與面向。本體的局部位移用當下模型縮放的倒數換算。\n";
         s += "材質（UnitMaterial）：底色貼圖的 alpha 是材質代碼（1 霧面、0.5 金屬、0 發光；ADR 0065），讀完設回 1；glb 的頂點色 COLOR_0 紅＝遮蔽（乘在整個受光結果上，新單位是 1）、綠＝1−柔高光、藍＝1−絨毛感；視角掠射處朝天的一側加邊緣光、其餘壓暗。\n";
