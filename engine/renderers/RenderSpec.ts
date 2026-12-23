@@ -283,7 +283,7 @@ export class RenderSpec {
         s += "## 13. 遮擋剪影 (Occlusion Silhouette)\n\n";
         s += "被地塊柱或障礙物擋住的單位補一層陣營色剪影：由深度測試判定，見 §15「單位」的 UnitXray。\n";
         s += "\n## 14. 身上的狀態（§4）\n\n";
-        s += "增減益與控制的身上特效是循環連續圖（零件 film，data/vfx/parts/filmManifest.ts 的 st_*，配方在 tools/assets/vfx-film/recipes.mjs），由 StatusPartPainter 在狀態零件層畫，錨點 GROUND＝腳底；繞到身後的那一半在烘焙時就被人形擋掉，所以整張畫在單位前面，不分前後帶、不新增 sortBias。護盾由 ShieldPainter 畫 st_shield，原尺寸、底部貼腳底。暈眩時本體另外繞腳底搖晃（data/vfx/statusArt.ts）。變羊時本體換成 3D 羊（§15「單位」）。時間只有 battleTime，暫停不流逝。\n";
+        s += "增減益與控制的身上特效是循環連續圖（零件 film，data/vfx/parts/filmManifest.ts 的 st_*，配方在 tools/assets/vfx-film/recipes.mjs），由 StatusPartPainter 在狀態零件層畫，錨點 GROUND＝腳底；繞到身後的那一半在烘焙時就被人形擋掉，所以整張畫在單位前面，不分前後帶、不新增 sortBias。一種狀態整圈的影格排在同一張貼圖（VFXPartStore 的 sheet，格與格之間留空隙），紀錄帶那一格的來源矩形；外框、錨點、淡接和一格一張時相同。護盾由 ShieldPainter 畫 st_shield，原尺寸、底部貼腳底。暈眩時本體另外繞腳底搖晃（data/vfx/statusArt.ts）。變羊時本體換成 3D 羊（§15「單位」）。時間只有 battleTime，暫停不流逝。\n";
         s += "\n## 15. 3D 渲染器的座標（engine/render3d/，ADR 0037）\n\n";
         s += "它把世界畫成 3D 場景：不透明物的前後由深度緩衝決定；§1 的層序與排序鍵、§2 的 sortBias、排序用腳下格與腳點死區決定畫家橋紀錄彼此的先後，和直立紀錄站的地面線（K3）。\n";
         s += "§3、§4 的高度、腳點、錨點、發射點（VisualMath、UnitFrame）這裡只讀，不自己算。\n\n";

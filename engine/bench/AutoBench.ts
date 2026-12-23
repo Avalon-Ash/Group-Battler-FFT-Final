@@ -98,7 +98,7 @@ const BYTES_PER_PIXEL = 4;
 const PROGRESS_UPDATE_MS = 200;
 /** 等待引擎與渲染器就緒的輪詢間隔（毫秒） */
 const READY_POLL_MS = 50;
-/** 等待引擎與渲染器就緒的上限（毫秒）；世界閘門還在載入的時間不算（它每一段有自己的上限） */
+/** 等待引擎與渲染器就緒的上限（毫秒）；世界閘門還在載入的時間不算：閘門的下載與等顯示卡有上限，著色器暖機沒有，卡在暖機時這裡也會一直等 */
 const READY_TIMEOUT_MS = 30000;
 /** 秒轉分 */
 const SECONDS_PER_MINUTE = 60;

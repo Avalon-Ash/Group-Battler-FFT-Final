@@ -11,7 +11,9 @@
  *    scaleY 只表示直立零件的拉長。零件光是不是貼地、畫家橋落在哪個平面，都讀這個標記。
  *  - 仿光效零件（PartSpec.partLight）畫在畫家橋的記錄畫布上時，drawPart 在同一筆貼圖附上它的光與錨點（partLightMark），貼圖照畫。
  *  - 畫法（PartBakers）延後載入：partBakersReady 之前烘的是空白，載完清一次快取重烘。
- *  - 連續圖（零件 film）不烘焙：第一次取用先給一張 1×1 的空白並開始解碼，解完切成影格換進同一個條目（filmReady）。
+ *  - 連續圖（零件 film）不烘焙：第一次取用先給一張 1×1 的空白並開始解碼，解完切成影格換掉留白的條目（filmReady）；已經切好的格數版本不動。
+ *  - 循環連續圖的一個格數版本只有一張畫布：frames 只有一張、sheet 是排法，取某一格＝那張圖的來源矩形（placePart 給 srcX/srcY/srcW/srcH）；
+ *    位元組、淘汰、onRelease 都以整張為單位。格數一律問 partFrameCount，不讀 frames.length。
  *  - 純衍生資源快取（不持遊戲狀態），可注入 createSurface 與 getTier 供測試。
  *  - 受限裝置由 Render3D 經 setBakeScale 設定烘焙倍率；倍率改變時清空快取重烘，
  *    並在 sourceBakeScales 登記每張縮小畫布的倍率（getPartSourceScale 是唯一查詢點，畫家橋讀它以免重複縮圖）。
@@ -21,7 +23,7 @@
 import { ISO_SCALE_Y } from '../../../constants';
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
-import { decodeFilm, filmReplaced, drawFilmFrame, filmLoop, isUltFilm } from './FilmSheets';
+import { decodeFilm, filmReplaced, drawFilmFrame, filmLoop, filmSheet, filmCellX, filmCellY, isUltFilm, type FilmSheet } from './FilmSheets';
 import { createCanvas } from '../../graphics/CanvasUtils';
 import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
 import { type PartSpec, type PartKind, type PartLight, normalizePartSpec, partKey, partBounds, partBlend, partBakeScale, partLight, frameCountForTier, baseFrameCount, emblemCounterRotation } from './PartSpec';
@@ -32,8 +34,10 @@ let bakePart: typeof import('./PartBakers').bakePart | null = null;
 let bakedBlank = false;
 
 export interface PartSprite {
-    /** 烘焙影格（靜態零件只有一張） */
+    /** 烘焙影格（靜態零件只有一張；有 sheet 時全部影格都在 frames[0]） */
     frames: HTMLCanvasElement[];
+    /** 循環連續圖的排法；沒有就是一格一張畫布 */
+    sheet?: FilmSheet | null;
     /** 世界單位尺寸與錨點 */
     width: number;
     height: number;
@@ -115,13 +119,18 @@ function partMetrics(n: PartSpec, frameCount: number, scaleMul: number) {
     const s = partBakeScale(n) * scaleMul;
     const pw = Math.max(1, Math.ceil(b.width * s));
     const ph = Math.max(1, Math.ceil(b.height * s));
-    return { b, s, pw, ph, bytes: pw * ph * BYTES_PER_PIXEL * frameCount };
+    const sheet = n.kind === 'film' && filmLoop(n.film) ? filmSheet(frameCount, pw, ph) : null;
+    return { b, s, pw, ph, sheet, bytes: (sheet ? sheet.width * sheet.height : pw * ph * frameCount) * BYTES_PER_PIXEL };
 }
 
 interface CacheEntry {
     sprite: PartSprite;
     /** 還活著的影格畫布；釋放（淘汰／清空／改倍率）後設為 null，不重複釋放 */
     frames: HTMLCanvasElement[] | null;
+    readonly sheet: FilmSheet | null;
+    readonly fps: number;
+    /** 連續圖還沒解碼，影格是一張空白 */
+    readonly waiting: boolean;
     readonly bytes: number;
 }
 
@@ -214,11 +223,11 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         clear();
     }
 
-    /** 連續圖解碼完成：丟掉先前留白的條目，持有中的 sprite 下次讀 frames 會重切；切完就釋放整張原圖 */
+    /** 連續圖解碼完成：丟掉先前留白的條目（別的格數版本已經切好的留著），持有中的 sprite 下次讀 frames 會重切；切完就釋放整張原圖 */
     function filmReady(id: VFXFilmId, sheet: ImageBitmap): void {
         filmSheets.set(id, sheet);
         for (const [key, entry] of Array.from(cache)) {
-            if (!key.includes(`film=${id}|`)) continue;
+            if (!entry.waiting || entry.sprite.filmId !== id) continue;
             cache.delete(key);
             releaseEntry(entry);
             void entry.sprite.frames;
@@ -230,29 +239,38 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     function bake(n: PartSpec, frameCount: number, key: string, emblemRotation: number, groundRotation: number, m: ReturnType<typeof partMetrics>): CacheEntry {
         const frames: HTMLCanvasElement[] = [];
         const waiting = n.kind === 'film' && !filmSheets.has(n.film);
-        for (let f = 0; f < (waiting ? 1 : frameCount); f++) {
-            const { canvas, ctx } = waiting ? createSurface(1, 1) : createSurface(m.pw, m.ph);
-            ctx.setTransform(m.s, 0, 0, m.s, m.b.anchorX * m.s, m.b.anchorY * m.s);
-            if (n.kind === 'film') drawFilmFrame(ctx, n.film, f, frameCount, m.b, filmSheets.get(n.film));
-            else if (bakePart) bakePart(ctx, n, f, frameCount, emblemRotation, m.s);
-            else bakedBlank = true;
+        const sheet = waiting ? null : m.sheet;
+        const addSurface = (w: number, h: number): CanvasRenderingContext2D => {
+            const { canvas, ctx } = createSurface(w, h);
             partCanvases.add(canvas);
             if (bakeScaleMul !== 1) bakedScales.set(canvas, bakeScaleMul);
             frames.push(canvas);
+            return ctx;
+        };
+        const sheetCtx = sheet ? addSurface(sheet.width, sheet.height) : null;
+        for (let f = 0; f < (waiting ? 1 : frameCount); f++) {
+            const ctx = sheetCtx ?? (waiting ? addSurface(1, 1) : addSurface(m.pw, m.ph));
+            // 格子的原點是整數像素，取樣位置和單獨一張相同，只差座標的四捨五入（每個色版最多 2）。先畫在暫存畫布再搬可以完全相同，但縮小烘焙時一種狀態多約 7 ms（4070）
+            const x = sheet ? filmCellX(sheet, f) : 0, y = sheet ? filmCellY(sheet, f) : 0;
+            ctx.setTransform(m.s, 0, 0, m.s, x + m.b.anchorX * m.s, y + m.b.anchorY * m.s);
+            if (n.kind === 'film') drawFilmFrame(ctx, n.film, f, frameCount, m.b, filmSheets.get(n.film));
+            else if (bakePart) bakePart(ctx, n, f, frameCount, emblemRotation, m.s);
+            else bakedBlank = true;
         }
-        if (waiting && !filmReplaced(n.film)) decodeFilm(n.film, (sheet) => filmReady(n.film, sheet));
+        if (waiting && !filmReplaced(n.film)) decodeFilm(n.film, (image) => filmReady(n.film, image));
         const loop = n.kind === 'film' ? filmLoop(n.film) : 0;
         const fps = loop ? frameCount / loop : basePartFps(n.kind) * (frameCount / baseFrameCount(n.kind));
-        const entry: CacheEntry = { sprite: null as unknown as PartSprite, frames, bytes: waiting ? BYTES_PER_PIXEL : m.bytes };
+        const entry: CacheEntry = { sprite: null as unknown as PartSprite, frames, sheet, fps, waiting, bytes: waiting ? BYTES_PER_PIXEL : m.bytes };
         let current = entry;
+        // 重取時品質階層可能已經變了：影格、排法、速率要出自同一個條目
+        const live = (): CacheEntry => current.frames ? current : (current = resolveEntry(n, groundRotation));
         const sprite: PartSprite = {
-            get frames(): HTMLCanvasElement[] {
-                if (!current.frames) current = resolveEntry(n, groundRotation);
-                return current.frames!;
-            },
+            get frames(): HTMLCanvasElement[] { return live().frames!; },
+            get sheet(): FilmSheet | null { return live().sheet; },
+            get fps(): number { return live().fps; },
             width: m.b.width, height: m.b.height, anchorX: m.b.anchorX, anchorY: m.b.anchorY,
             blend: partBlend(n), footReach: n.kind === 'dome' ? n.radius * ISO_SCALE_Y : n.kind === 'film' ? m.b.height - m.b.anchorY : undefined,
-            film: n.kind === 'film' && !loop ? VFX_FILMS[n.film].opacity : undefined, filmId: n.kind === 'film' ? n.film : undefined, light: partLight(n), fps, bytes: m.bytes, key,
+            film: n.kind === 'film' && !loop ? VFX_FILMS[n.film].opacity : undefined, filmId: n.kind === 'film' ? n.film : undefined, light: partLight(n), bytes: m.bytes, key,
         };
         entry.sprite = sprite;
         return entry;
@@ -326,12 +344,17 @@ export function warmFilms(ids: readonly VFXFilmId[], store: VFXPartStore = vfxPa
     for (const id of ids) if (!filmReplaced(id) && !filmLoop(id) && !isUltFilm(id)) store.get({ kind: 'film', film: id });
 }
 
+/** 這個零件有幾格 */
+export function partFrameCount(sprite: PartSprite): number {
+    return sprite.sheet?.count ?? sprite.frames.length;
+}
+
 /**
  * 依經過秒數選影格（循環）；預設用 sprite.fps，品質降階時循環週期不變。
  * 呼叫端應持有 get() 回傳的 sprite，不要每幀每粒子重新 get()（get 會量化參數並組快取鍵）。
  */
 export function partFrameAt(sprite: PartSprite, seconds: number, fps: number = sprite.fps): number {
-    const n = sprite.frames.length;
+    const n = partFrameCount(sprite);
     if (n <= 1 || fps <= 0) return 0;
     return ((Math.floor(seconds * fps) % n) + n) % n;
 }
@@ -356,7 +379,7 @@ export function drawFramePair(ctx: CanvasRenderingContext2D, sprite: PartSprite,
 
 /** 循環播放的零件：連續圖相鄰兩格淡接（最後一格接回第一格），其他零件照 partFrameAt 選一格 */
 export function drawPartLoop(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, seconds: number, opts: DrawPartOptions): void {
-    const n = sprite.frames.length;
+    const n = partFrameCount(sprite);
     if (!sprite.filmId || n <= 1) {
         opts.frame = partFrameAt(sprite, seconds);
         drawPart(ctx, sprite, x, y, opts);
@@ -380,9 +403,14 @@ export function setAdditiveGain(gain: number): void {
  * 一個零件實例怎麼畫的結果（placePart 填、drawPart 與直接提交共用）：
  * 變換＝平移 (tx, ty) → 垂直壓扁 sy → 旋轉 rot（Canvas 2D 的 translate、scale(1, sy)、rotate 順序），
  * 之後在原點畫 (dx, dy, w, h)。transformed＝false 時沒有任何變換呼叫（tx、ty 是 0，dx、dy 已是世界座標）。
+ * (srcX, srcY, srcW, srcH) 是 img 裡的來源矩形；srcW＝0 表示整張。
  */
 export interface PartPlacement {
     img: HTMLCanvasElement;
+    srcX: number;
+    srcY: number;
+    srcW: number;
+    srcH: number;
     alpha: number;
     blend: GlobalCompositeOperation;
     transformed: boolean;
@@ -397,7 +425,7 @@ export interface PartPlacement {
 }
 
 export function createPartPlacement(): PartPlacement {
-    return { img: null as unknown as HTMLCanvasElement, alpha: 1, blend: 'source-over', transformed: false, tx: 0, ty: 0, sy: 1, rot: 0, dx: 0, dy: 0, w: 0, h: 0 };
+    return { img: null as unknown as HTMLCanvasElement, srcX: 0, srcY: 0, srcW: 0, srcH: 0, alpha: 1, blend: 'source-over', transformed: false, tx: 0, ty: 0, sy: 1, rot: 0, dx: 0, dy: 0, w: 0, h: 0 };
 }
 
 /**
@@ -405,11 +433,17 @@ export function createPartPlacement(): PartPlacement {
  * @param prevAlpha 呼叫當下的 globalAlpha（直接提交給 1）
  */
 export function placePart(sprite: PartSprite, x: number, y: number, opts: DrawPartOptions, scale: number, prevAlpha: number, out: PartPlacement): boolean {
-    const n = sprite.frames.length;
+    const n = partFrameCount(sprite);
     const alpha = opts.alpha ?? 1;
     if (alpha <= 0 || scale <= 0) return false;
+    const frame = (((opts.frame ?? 0) % n) + n) % n;
     const blend = opts.blend ?? sprite.blend;
-    out.img = sprite.frames[(((opts.frame ?? 0) % n) + n) % n];
+    const sheet = sprite.sheet;
+    out.img = sprite.frames[sheet ? 0 : frame];
+    out.srcX = sheet ? filmCellX(sheet, frame) : 0;
+    out.srcY = sheet ? filmCellY(sheet, frame) : 0;
+    out.srcW = sheet ? sheet.w : 0;
+    out.srcH = sheet ? sheet.h : 0;
     out.blend = blend;
     out.alpha = prevAlpha * alpha * (blend === 'lighter' ? additiveGain : 1);
     out.w = sprite.width * scale;
@@ -433,6 +467,11 @@ export function placePart(sprite: PartSprite, x: number, y: number, opts: DrawPa
 }
 
 const PLACEMENT = createPartPlacement();
+
+function blit(ctx: CanvasRenderingContext2D, pl: PartPlacement): void {
+    if (pl.srcW > 0) ctx.drawImage(pl.img, pl.srcX, pl.srcY, pl.srcW, pl.srcH, pl.dx, pl.dy, pl.w, pl.h);
+    else ctx.drawImage(pl.img, pl.dx, pl.dy, pl.w, pl.h);
+}
 
 export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, opts: DrawPartOptions = {}): void {
     const scale = opts.scale ?? 1;
@@ -458,11 +497,9 @@ export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: n
             ctx.translate(pl.tx, pl.ty);
             if (pl.sy !== 1) ctx.scale(1, pl.sy);
             if (pl.rot) ctx.rotate(pl.rot);
-            ctx.drawImage(pl.img, pl.dx, pl.dy, pl.w, pl.h);
+            blit(ctx, pl);
             ctx.restore();
-        } else {
-            ctx.drawImage(pl.img, pl.dx, pl.dy, pl.w, pl.h);
-        }
+        } else blit(ctx, pl);
     } finally {
         if (markLight) partLightMark.light = null;
         planeMark.current = UNMARKED_PLANE;

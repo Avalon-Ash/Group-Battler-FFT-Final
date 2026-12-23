@@ -1,6 +1,6 @@
 import { Particle } from "../../state";
 import { VFX_PRESENTATION_PARAM } from "../../../../../constants";
-import { drawFramePair, drawPart, partFrameAt, type DrawPartOptions, type PartSprite } from "../../../../renderers/vfxparts/VFXPartStore";
+import { drawFramePair, drawPart, partFrameAt, partFrameCount, type DrawPartOptions, type PartSprite } from "../../../../renderers/vfxparts/VFXPartStore";
 import type { HexLayout } from "../../../../../types";
 import { VFX_PARTS } from "../../../../../data/vfx/parts/partConfig";
 import { HexGeometry } from "../../../../graphics/utils/HexGeometry";
@@ -96,7 +96,7 @@ const FILM_OPTS: DrawPartOptions = { frame: 0, scale: 1, alpha: 1 };
 
 /** 連續圖：整段壽命播一次，相鄰兩格淡接 */
 function drawFilm(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: number, y: number, t: number, scale: number, alpha: number): void {
-    const last = sprite.frames.length - 1;
+    const last = partFrameCount(sprite) - 1;
     const pos = Math.max(0, Math.min(last, t * (last + 1) - 0.5));
     const i = Math.floor(pos);
     FILM_OPTS.scale = scale;

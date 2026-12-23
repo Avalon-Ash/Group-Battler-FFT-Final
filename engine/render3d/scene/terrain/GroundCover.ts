@@ -39,7 +39,7 @@ import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
 import { floatXorHash2 } from '../../../math/hash';
 import { computeEdgeDrops } from '../../../renderers/grid/GridCache';
 import type { MapConfig } from '../../../utils';
-import { assetUrl } from '../../loading/assetUrl';
+import { assetUrl } from '../../../renderers/assetUrl';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { WorldSpace } from '../../WorldSpace';
 import { pullTowardLuma } from '../vertexColor';
