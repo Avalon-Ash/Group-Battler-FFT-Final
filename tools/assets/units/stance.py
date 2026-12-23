@@ -97,7 +97,19 @@ ACTS = {
                     'r': {'reach': (-0.30, -0.60, 1.30), 'pole': (-1, 0.2, -0.8), 'aim': (0.02, -0.62, 0.78)}, 'l': {'reach': (0.24, -0.66, 1.30), 'pole': (1, 0.2, -0.8)}}, 'in'),
         ],
     },
-    'SUPPORT': {
+    'BLUE_SUPPORT': {                                                      # rings the bell: its mouth points on from the arm
+        'attack': [
+            (0.45, {'turn': 20, 'lean': -5, 'look': 0, 'hips': (-0.01, 0.02, 0.012), 'r': {'reach': (-0.56, -0.02, 1.34), 'pole': (-0.6, 0.6, -1), 'aim': (0.80, -0.10, 0.45)}}, 'out'),
+            (1.00, {'turn': -20, 'lean': 8, 'look': 0, 'hips': (0.0, -0.05, 0.025), 'r': {'reach': (-0.28, -0.66, 1.18), 'pole': (-1, 0.2, -0.8), 'aim': (0.05, 0.80, 0.55)}}, 'in'),
+        ],
+        'cast': [
+            (0.32, {'turn': 6, 'lean': -4, 'look': 0, 'hips': (0.0, 0.01, 0.0), 'r': {'reach': (-0.70, -0.04, 1.62), 'pole': (-1, 0.2, -0.7), 'aim': (0.85, 0.10, -0.45)}}, 'smooth'),
+            (0.54, {'turn': 3, 'lean': -5, 'look': 0, 'hips': (0.0, 0.01, 0.010), 'r': {'reach': (-0.62, -0.06, 1.70), 'pole': (-1, 0.2, -0.7), 'aim': (-0.05, 0.10, -1)}}, 'smooth'),
+            (0.76, {'turn': 2, 'lean': -5, 'look': 0, 'hips': (0.0, 0.01, 0.0), 'r': {'reach': (-0.70, -0.04, 1.64), 'pole': (-1, 0.2, -0.7), 'aim': (0.85, 0.10, -0.45)}}, 'smooth'),
+            (1.00, {'turn': -4, 'lean': -6, 'look': 0, 'hips': (0.0, 0.0, 0.0), 'r': {'reach': (-0.60, -0.12, 1.74), 'pole': (-1, 0.2, -0.6), 'aim': (-0.05, 0.25, -1)}}, 'smooth'),
+        ],
+    },
+    'RED_SUPPORT': {
         'attack': [
             (0.45, {'turn': 18, 'lean': -5, 'look': 0, 'hips': (-0.01, 0.02, 0.012), 'r': {'reach': (-0.46, -0.02, 1.30), 'pole': (-0.8, 1, -0.6), 'aim': (-0.2, 0.1, 1)}}, 'out'),
             (1.00, {'turn': -20, 'lean': 8, 'look': 0, 'hips': (0.0, -0.05, 0.025), 'r': {'reach': (-0.30, -0.66, 1.28), 'pole': (-1, 0.2, -0.8), 'aim': (0, -0.40, 0.92)}}, 'in'),
@@ -109,6 +121,7 @@ ACTS = {
         ],
     },
 }
+WRIST = 60                              # degrees
 FLICK = 75                              # degrees a joint may turn from one frame of a posed clip to the next: more is an arm that jumped
 EASE = {'smooth': lambda x: x * x * (3 - 2 * x), 'in': lambda x: x * x, 'out': lambda x: 1 - (1 - x) ** 2}
 
@@ -196,11 +209,10 @@ class Body:
                 fore = (line * far - upper * long[0]).normalized()
                 a = down.rotation_difference(upper) @ straight.rotation_difference(down)
                 b = upper.rotation_difference(fore) @ a
-                if 'hand' in pose:
-                    continue
-                turned = self.hold(s, a, b, upper, fore, pose, props, ahead)
-                hand = hand.slerp(turned[2], 0.5)                  # half way: all the way it swings to and fro
-            a, b, hand = self.share(s, a, b, upper, fore, hand, self.twist[s]) if 'hand' in pose else turned
+                near = self.twist[s]
+                want = pose['hand'] if 'hand' in pose else self.hold(s, a, b, upper, fore, pose, props, ahead)[2]
+                hand = hand.slerp(self.spare(want, want @ straight, fore), 0.5)      # half way: all the way it swings to and fro
+            a, b, hand = self.share(s, a, b, upper, fore, hand, near if 'hand' in pose else 0)
         return dict(zip(arm_of(s), (a, b, b, hand, hand))), {f'upperarm.{s}': shift}
 
     def hold(self, s, a, b, upper, fore, pose, props, ahead):
@@ -217,6 +229,11 @@ class Body:
             was, want = (flat(v, aim) for v in (hand @ front, ahead @ Vector(pose['face'])))
             hand = Quaternion(aim, math.copysign(was.angle(want), was.cross(want).dot(aim))) @ hand
         return self.share(s, a, b, upper, fore, hand)
+
+    def spare(self, hand, along, fore):
+        """A wrist bends only so far; past that what the hand holds tips over."""
+        much = along.angle(fore) - math.radians(WRIST)
+        return Quaternion(along.cross(fore).normalized(), much) @ hand if much > 0 else hand
 
     def share(self, s, a, b, upper, fore, hand, near=0.0):
         """The wrist only bends: what the hand is turned about the forearm the whole arm shares. The turn is the one closest to `near`."""
@@ -334,7 +351,7 @@ def stand(rig, name, actions, palms={}, things={}, string=None):
     breathe(body, stance, props, actions['idle'])
     walk(body, stance, props, seen['walk'], actions['walk'])
     onto(body, stance, stood, seen['hit'][0], seen['hit'], '', actions['hit'])
-    acts = ACTS.get(role, {})
+    acts = ACTS.get(role) or ACTS.get(f'{team}_{role}', {})
     for k in ('attack', 'cast'):
         if k in acts:
             act(body, stance, props, stood, acts[k], actions[k], Vector(string) if string is not None else None)
