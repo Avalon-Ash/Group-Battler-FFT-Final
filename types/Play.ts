@@ -1,15 +1,17 @@
 // [契約 P1／P5] PLAY 模式的資料形狀（docs/plans/play-mode.md、ADR 0025）。
 // PLAY＝一隻主角由玩家操控、其他單位 AI；選主角 → 自動佈陣 → 開戰 → 結算 → 再來一場。
 
-import type { Role, SkillTeams } from '../types';
+import type { Role, SkillTeams, Team } from '../types';
 
 /**
  * 玩家選的主角。
+ * team：主角的陣營（決定外觀與能帶的技能）；省略＝Deployment.PLAY_DEFAULT_TEAM。
  * skillIds：四個技能槽（0 奧義、1 主動、2 普攻、3 機動，和 AgentManager 生成時同一個順序）；
  * 省略、或某一槽是 undefined＝照一般生成的隨機抽；null＝那一槽空著。
  */
 export interface PlayHero {
     readonly role: Role;
+    readonly team?: Team;
     readonly skillIds?: readonly (string | null | undefined)[];
 }
 

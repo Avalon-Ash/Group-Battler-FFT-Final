@@ -757,11 +757,12 @@
     display: grid;
     max-width: 760px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "head slots" "roles slots" "actions slots";
+    grid-template-areas: "head slots" "teams slots" "roles slots" "actions slots";
     align-items: center;
     column-gap: 24px
   }
   .play-setup-head { grid-area: head; }
+  .play-setup-teams { grid-area: teams; }
   .play-setup-roles { grid-area: roles; }
   .play-setup-slots { grid-area: slots; }
   .play-setup-actions { grid-area: actions; }

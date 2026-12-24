@@ -6,14 +6,14 @@
 // ║  上游：components/ui/play/PlaySetup.tsx（P4，docs/plans/   ║
 // ║        play-mode.md）。                                     ║
 // ║  [ARCH] 能帶哪些技能只看 SkillQueries.roleSkills（和生成   ║
-// ║  單位同一個判斷）；主角的隊伍讀 Deployment.PLAY_HERO_TEAM。 ║
+// ║  單位同一個判斷）。                                         ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import type { CastTargeting, Role, Skill } from '../../../../types';
+export { PLAY_DEFAULT_TEAM } from '../../match/Deployment';
+import type { CastTargeting, Role, Skill, Team } from '../../../../types';
 import type { GameEngine } from '../../../game';
 import { activationBlock, playerCastRefusal, type ActivationBlock } from '../../combat/SkillStateMachine';
 import { roleSkills, skillTeams, targetModeOf } from '../../../core/SkillQueries';
-import { PLAY_HERO_TEAM } from '../../match/Deployment';
 import { isCastTarget, nearestCastTarget } from '../castTargeting';
 import { SKILL_SLOT_TAGS } from '../../../../data/ui/labels/l3';
 
@@ -23,9 +23,9 @@ export interface PlayLoadoutSlot {
     readonly skills: readonly { readonly id: string; readonly name: string }[];
 }
 
-/** 主角這個職業每一槽可選的技能（依 SKILL_SLOT_TAGS 的槽位順序；資料庫順序）。 */
-export function playLoadoutOptions(db: readonly Skill[], role: Role): readonly PlayLoadoutSlot[] {
-    const own = roleSkills(db, role, PLAY_HERO_TEAM);
+/** 主角這個陣營、這個職業每一槽可選的技能（依 SKILL_SLOT_TAGS 的槽位順序；資料庫順序）。 */
+export function playLoadoutOptions(db: readonly Skill[], role: Role, team: Team): readonly PlayLoadoutSlot[] {
+    const own = roleSkills(db, role, team);
     return SKILL_SLOT_TAGS.map((tag, slot) => ({
         slot,
         tag,

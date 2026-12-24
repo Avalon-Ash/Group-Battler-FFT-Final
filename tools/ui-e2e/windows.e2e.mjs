@@ -3339,7 +3339,7 @@ const runPlaySuite = async () => {
             const hero = e.agents.find((a) => a.id === e.matchFlow.playHeroId);
             return { role: hero?.role, controller: hero?.controller, stance: hero?.stance, hud: document.querySelector('[data-hud]')?.getAttribute('data-hud') };
         });
-        ok(`PLAY ${tag}: the chosen hero is player-controlled and countering; tool bars hidden`, start.role === 'RANGER' && start.controller === 'PLAYER' && start.stance === 'COUNTER' && start.hud === 'off', JSON.stringify(start));
+        ok(`PLAY ${tag}: the chosen hero is player-controlled and holds its ground without orders; tool bars hidden`, start.role === 'RANGER' && start.controller === 'PLAYER' && start.stance === 'HOLD' && start.hud === 'off', JSON.stringify(start));
         await page.waitForTimeout(400);
         const hudBox = await page.locator('[data-testid="play-hud"]').boundingBox();
         const hudIssues = await playLayoutIssues(page, '[data-testid="play-hud"]');
