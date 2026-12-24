@@ -84,10 +84,16 @@ export const SKILL_TAG_TONE: Readonly<Record<Skill['tag'], LabelTone>> = {
     MOBILITY: 'neutral',
 };
 
+/** 兩隊的名稱 */
+export const TEAM_LABEL: Readonly<Record<Team, string>> = {
+    [Team.BLUE]: '藍軍',
+    [Team.RED]: '紅軍',
+};
+
 /** 隊伍專屬技能在選單中的後綴。 */
 export const SKILL_TEAM_SUFFIX: Readonly<Record<Team, string>> = {
-    [Team.BLUE]: '（藍軍）',
-    [Team.RED]: '（紅軍）',
+    [Team.BLUE]: `（${TEAM_LABEL[Team.BLUE]}）`,
+    [Team.RED]: `（${TEAM_LABEL[Team.RED]}）`,
 };
 
 export const SKILL_UNASSIGNED_LABEL = '未配置技能';

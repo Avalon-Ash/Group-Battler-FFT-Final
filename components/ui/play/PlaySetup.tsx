@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Role } from '../../../types';
+import { Role, Team } from '../../../types';
 import type { PlayHero } from '../../../types';
 import { UI_Z } from '../../../constants';
-import { ROLE_OPTIONS, SKILL_TAG_LABEL } from '../../../data/ui/labels/l3';
+import { ROLE_OPTIONS, SKILL_TAG_LABEL, TEAM_LABEL } from '../../../data/ui/labels/l3';
+import { TEAM_COLORS } from '../../../constants';
 import { PLAY_TEXT } from '../../../data/ui/labels/play';
-import { playLoadoutOptions } from '../../../engine/systems/ui/views/play';
+import { PLAY_DEFAULT_TEAM, playLoadoutOptions } from '../../../engine/systems/ui/views/play';
 import { selectSkillDbView } from '../../../engine/systems/ui/views/l4';
 import { useView } from '../../../hooks/useEnginePort';
 import { Button, Combobox, Segmented } from '../primitives';
@@ -12,7 +13,7 @@ import { Icons } from '../icons';
 import { cn } from '../primitives/cn';
 import { isCoarsePointer, readQuickCast, writeQuickCast, readShowSafeFrame, writeShowSafeFrame } from './playPrefs';
 
-/** 選主角畫面（PLAY P4，docs/plans/play-mode.md）：職業＋四個技能槽，「隨機」＝照一般生成抽。 */
+/** 選主角畫面（PLAY P4，docs/plans/play-mode.md）：陣營＋職業＋四個技能槽，「隨機」＝照一般生成抽。 */
 export interface PlaySetupProps {
     isCompact?: boolean;
     onStart: (hero: PlayHero) => void;
@@ -31,16 +32,19 @@ const RANDOM = '';
 
 export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCancel }) => {
     const db = useView(selectSkillDbView)?.skills;
+    const [team, setTeam] = useState<Team>(PLAY_DEFAULT_TEAM);
     const [role, setRole] = useState<Role>(Role.WARRIOR);
-    const [picks, setPicks] = useState<Readonly<Partial<Record<Role, readonly string[]>>>>({});
+    // 兩隊同職業能帶的技能不同：選過的技能照陣營＋職業各記一份
+    const [picks, setPicks] = useState<Readonly<Record<string, readonly string[]>>>({});
+    const pickKey = `${team}:${role}`;
     const [quickCast, setQuickCast] = useState<boolean>(() => readQuickCast());
-    const slots = useMemo(() => (db ? playLoadoutOptions(db, role) : []), [db, role]);
-    const chosen = picks[role] ?? slots.map(() => RANDOM);
+    const slots = useMemo(() => (db ? playLoadoutOptions(db, role, team) : []), [db, role, team]);
+    const chosen = picks[pickKey] ?? slots.map(() => RANDOM);
 
     const setSlot = (slot: number, value: string) => {
         const next = [...chosen];
         next[slot] = value;
-        setPicks((p) => ({ ...p, [role]: next }));
+        setPicks((p) => ({ ...p, [pickKey]: next }));
     };
     const [showSafeFrame, setShowSafeFrame] = useState<boolean>(() => readShowSafeFrame());
     const toggleSafeFrame = () => {
@@ -53,7 +57,7 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
         writeQuickCast(next);
         setQuickCast(next);
     };
-    const start = () => onStart({ role, skillIds: chosen.map((id) => (id === RANDOM ? undefined : id)) });
+    const start = () => onStart({ role, team, skillIds: chosen.map((id) => (id === RANDOM ? undefined : id)) });
 
     return (
         <div
@@ -66,6 +70,19 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
                     <span className="ui-heading text-ui-label text-fg-muted block">{PLAY_TEXT.SETUP_KICKER}</span>
                     <h2 className="ui-heading text-ui-title text-fg-primary">{PLAY_TEXT.SETUP_TITLE}</h2>
                 </header>
+
+                <Segmented
+                    className="play-setup-teams self-center"
+                    ariaLabel={PLAY_TEXT.TEAM_ARIA}
+                    value={String(team)}
+                    onValueChange={(v) => setTeam(Number(v) as Team)}
+                    options={[Team.BLUE, Team.RED].map((value) => ({
+                        value: String(value),
+                        label: TEAM_LABEL[value],
+                        icon: <span aria-hidden className="h-2 w-2 rounded-ui-pill" style={{ background: TEAM_COLORS[value].primary }} />,
+                        testId: `play-team-${value}`,
+                    }))}
+                />
 
                 <Segmented
                     className="play-setup-roles self-center"

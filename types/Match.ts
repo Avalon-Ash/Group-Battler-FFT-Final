@@ -73,6 +73,8 @@ export interface SessionView {
     readonly isPlay: boolean;
     /** [契約 P1] PLAY 模式的主角單位 id；不在 PLAY 或還沒生成是 null */
     readonly playHeroId: string | null;
+    /** 主角的陣營編號；不在 PLAY 是 null */
+    readonly playSide: number | null;
     readonly winner: Team | null;
     readonly winnerId: string | null;
     readonly winnerSide: number | null;

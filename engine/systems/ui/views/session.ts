@@ -1,7 +1,6 @@
 import type { GameEngine } from '../../../game';
 import type { AppMode, HexLayout, SessionView } from '../../../../types';
 import { enginePhase, liveResult, matchSetupOf } from '../../match/MatchFlowSystem';
-import { PLAY_HERO_SIDE } from '../../match/Deployment';
 
 const sessionCache = new WeakMap<GameEngine, SessionView>();
 
@@ -18,6 +17,7 @@ export function selectSessionView(engine: GameEngine): SessionView {
     const isShowcase = flow ? flow.isShowcase : false;
     const isPlay = flow ? flow.isPlay : false;
     const playHeroId = flow && isPlay ? flow.playHeroId : null;
+    const playSide = flow && isPlay ? flow.playSide : null;
     const winner = result ? result.winner : null;
     const winnerId = result ? result.winnerId : null;
     const winnerSide = result ? result.winnerSide : null;
@@ -30,6 +30,7 @@ export function selectSessionView(engine: GameEngine): SessionView {
         && prev.isShowcase === isShowcase
         && prev.isPlay === isPlay
         && prev.playHeroId === playHeroId
+        && prev.playSide === playSide
         && prev.winner === winner
         && prev.winnerId === winnerId
         && prev.winnerSide === winnerSide
@@ -39,7 +40,7 @@ export function selectSessionView(engine: GameEngine): SessionView {
         return prev;
     }
     // battleSetup 存自己的副本：引擎的設定物件會被原地覆寫（restoreMatch），直接拿來比永遠相等
-    const next: SessionView = { phase, isPlaying: engine.isRunning, isShowcase, isPlay, playHeroId, winner, winnerId, winnerSide, unitCount, battleSetup: { ...setup } };
+    const next: SessionView = { phase, isPlaying: engine.isRunning, isShowcase, isPlay, playHeroId, playSide, winner, winnerId, winnerSide, unitCount, battleSetup: { ...setup } };
     sessionCache.set(engine, next);
     return next;
 }
@@ -80,5 +81,5 @@ export function selectBoardView(engine: GameEngine): BoardView {
 export function playOutcome(view: SessionView): 'WIN' | 'LOSE' | 'DRAW' | null {
     if (!view.isPlay || view.phase !== 'RESULT_HOLD') return null;
     if (view.winnerSide === null) return 'DRAW';
-    return view.winnerSide === PLAY_HERO_SIDE ? 'WIN' : 'LOSE';
+    return view.winnerSide === view.playSide ? 'WIN' : 'LOSE';
 }

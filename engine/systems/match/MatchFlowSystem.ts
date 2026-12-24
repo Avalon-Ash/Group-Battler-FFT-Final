@@ -81,6 +81,7 @@ export class MatchFlowSystem {
     private playHero: PlayHero | null = null;
     /** PLAY 模式場上主角的單位 id（佈陣時記下） */
     private heroId: string | null = null;
+    private heroSide: number | null = null;
     /** 上次用 SET_SHOWCASE_MODE 公布的值（音訊在聽）；null＝還沒公布過 */
     private announcedShowcase: boolean | null = null;
     private timed: TimedPhase | null = null;
@@ -134,6 +135,11 @@ export class MatchFlowSystem {
     /** [契約 P1] 場上主角的單位 id；不在 PLAY 模式或還沒生成是 null */
     public get playHeroId(): string | null {
         return this.playHero === null ? null : this.heroId;
+    }
+
+    /** [契約 P1] 主角的陣營編號（勝負從它看）；主角陣亡後照舊。不在 PLAY 模式是 null */
+    public get playSide(): number | null {
+        return this.playHero === null ? null : this.heroSide;
     }
 
     /** 渲染用的轉場階段：退場、進場以外都是 IDLE（等幾幀時畫面已經是 IDLE） */
@@ -217,7 +223,7 @@ export class MatchFlowSystem {
 
     /**
      * 進入 PLAY 模式並開第一場：離開展示（不轉場），換一張戰場，照展示模式的規則排兩個陣營的陣容，
-     * 主角放在陣營 0（藍方）、職業與技能照 hero、交給玩家（SET_CONTROLLER），其餘單位 AI；然後開戰（START_GAME 帶 nextSeed）。
+     * 主角的陣營、職業與技能照 hero、交給玩家（SET_CONTROLLER），其餘單位 AI；然後開戰（START_GAME 帶 nextSeed）。
      * 佈陣用 Deployment，不另寫一份；寫入引擎一律送 UI_COMMAND。
      */
     public startPlay(hero: PlayHero): void {
@@ -257,8 +263,6 @@ export class MatchFlowSystem {
         const id = this.heroId;
         if (hero === null || id === null) return;
         this.send({ type: 'SET_CONTROLLER', agentId: id, controller: 'PLAYER' });
-        // PLAY 的主角沒有指令時反擊（使用者 11-23）；手動模式的玩家單位維持堅守
-        this.send({ type: 'SET_STANCE', agentId: id, stance: 'COUNTER' });
         hero.skillIds?.forEach((skillId, slot) => {
             if (skillId !== undefined) this.send({ type: 'SET_AGENT_SKILL', agentId: id, slot, skillId });
         });
@@ -355,7 +359,7 @@ export class MatchFlowSystem {
         this.rosterRound++;
         this.plannedSetup = { ...setup };
         this.roster = this.playHero
-            ? planPlayRoster(this.plannedSetup, this.rosterRound, this.lookSalt, this.playHero.role)
+            ? planPlayRoster(this.plannedSetup, this.rosterRound, this.lookSalt, this.playHero.role, this.playHero.team)
             : planRoster(this.plannedSetup, this.rosterRound, this.lookSalt);
     }
 
@@ -370,6 +374,7 @@ export class MatchFlowSystem {
         }
         const placed = deployRoster(engine, this.roster, this.plannedSetup, rand);
         const heroSlot = this.roster.find((s) => s.hero);
+        this.heroSide = heroSlot?.side ?? null;
         this.heroId = heroSlot ? placed.get(heroSlot) ?? null : null;
         this.dealtSetup = { ...this.plannedSetup };
     }

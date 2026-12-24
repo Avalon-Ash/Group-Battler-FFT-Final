@@ -33,7 +33,7 @@
                       │ 組裝層呼叫 engine.matchFlow.startPlay(hero)
                       ▼
             MatchFlowSystem（PLAY 分支；isPlay 從 startPlay 起成立）
-              Deployment 排陣容：主角在陣營 0、SET_CONTROLLER＝PLAYER、SET_AGENT_SKILL 照選的，其餘 AI
+              Deployment 排陣容：主角站在選的那一隊（`PlayHero.team`，不選是藍軍）、SET_CONTROLLER＝PLAYER、SET_AGENT_SKILL 照選的，其餘 AI
               → START_GAME（種子來自 nextSeed；開戰快照記下主角是玩家控制）
                       ▼
             戰鬥 HUD（React，延遲載入）
