@@ -9,7 +9,8 @@
 // ║  種類表的 model）與嵌在裡面的圖集（葉卡帶透明度）；可放的格 ║
 // ║  取 GroundDecor.groundCoverCells；TerrainMesh 在逐格迴圈裡給 ║
 // ║  每格的格頂位置（placeTile），崩塌中的格不給；單位腳點借     ║
-// ║  UnitPools.feet。                                            ║
+// ║  UnitPools.feet；打光設計有接地暗影的步驟（?lightv），       ║
+// ║  片段再乘 UnitPools 的 r3dContactShadow（和地面同一塊）。    ║
 // ║  [ARCH] 每個實例歸屬它站的那一格（高度一定對）。崖邊（往下落 ║
 // ║  差超過 EDGE_DROP_PX 的邊）那一側的點往格心縮。placeTile 回  ║
 // ║  這格的草量（0～1），TerrainMesh 拿去把頂面往草色靠、格線淡化。║
@@ -47,10 +48,13 @@ import type { CoverCellTraits } from './GroundDecor';
 import { hexEdges, tileCorners } from './tileCorners';
 import { rampHeightAt } from './tileRamp';
 import { GLOW_FALL_GLSL, type PoolUniforms } from './TerrainShading';
-import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL } from '../../lighting/UnitPools';
+import { UNIT_CONTACT_SHADOW, UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL } from '../../lighting/UnitPools';
 import { FX_POOL_GLSL } from '../../lighting/FxPools';
 import { SCORCH_GLSL } from '../../lighting/GroundScorch';
 import { isMemoryConstrainedDevice } from '../../../renderers/RenderQuality';
+
+/** 接地暗影的步驟（打光設計 ?lightv，UnitPools）：草和地面吃同一塊腳下暗影（越靠草根越暗）；其餘步驟是空字串，著色器不變 */
+const COVER_CONTACT_SHADOW = UNIT_CONTACT_SHADOW ? 'if (uPoolCount > 0) outgoingLight *= 1.0 - r3dContactShadow(vCoverWorld);\n' : '';
 
 const GROUND_COVER_NAME = 'groundCover';
 const GROUND_COVER_LEDGER_OWNER = 'groundCover';
@@ -240,7 +244,7 @@ ${UNIT_POOL_GLSL}${UNIT_POOL_CAPPED_GLSL}${FX_POOL_GLSL}${GLOW_FALL_GLSL}${pools
             .replace('#include <envmap_fragment>', `if (uCoverPoolGain > 0.0) {
     outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vCoverWorld, vec3(0.0, 1.0, 0.0)) + r3dFxPools(vCoverWorld, vec3(0.0, 1.0, 0.0))) * uCoverPoolGain;
 }
-#include <envmap_fragment>`)
+${COVER_CONTACT_SHADOW}#include <envmap_fragment>`)
             .replace('#include <color_fragment>', `#include <color_fragment>
     diffuseColor.rgb *= vCoverDim;${pools ? `
     if (uScorchCount > 0) diffuseColor.rgb *= r3dScorchMul(vCoverWorld);` : ''}`)

@@ -2,8 +2,11 @@
 // ║ EventLights — 把畫家橋的零件光聚成無影點光                ║
 // ║ [ARCH] 錨點與平面只經 WorldSpace。固定點光數量；每幀重用 ║
 // ║ 候選、聚團格及光槽，依距離續接並淡入淡出。               ║
-// ║ [ARCH] 照得到的距離、強度、往暖色混的比例乘上打光設計    ║
-// ║ 這一步的值（LightDesign；第 0 步都是原值）。             ║
+// ║ [ARCH] 打光設計的步驟（LightDesign；第 0 步都是原值）：  ║
+// ║ 照得到的距離乘 EVENT_DISTANCE、往暖色混的比例換成        ║
+// ║ EVENT_WARM_MIX；EVENT_POWER_FULL > 0 時每個零件的強度再  ║
+// ║ 乘「畫出來的半徑 × 不透明度 ÷ 它」（上限 1），又小又淡   ║
+// ║ 的零件（天氣的霧、孢子）不再靠強度下限各點一盞亮光。     ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Color, Group, PointLight, SRGBColorSpace, Vector3, type Scene } from 'three';
@@ -18,6 +21,7 @@ const separation = WorldSpace.groundLength(L.MIN_SEPARATION_PX);
 const reachSq = separation ** 2;
 const lift = WorldSpace.groundLength(L.HEIGHT_PX);
 const distance = WorldSpace.groundLength(L.DISTANCE_PX * lightDesign.EVENT_DISTANCE);
+const POWER_FULL = lightDesign.EVENT_POWER_FULL;
 const FREE = -1;
 const warm = new Color(...LIGHTING.UNIT_LIGHT.FALLBACK);
 
@@ -107,11 +111,13 @@ class EventLights {
         this.indices.fill(FREE);
         const pt = this.point;
         for (let i = 0; i < candidates.count; i++) {
-            const { x, y, planeY, ground, strength, color } = candidates.points[i];
+            const { x, y, planeY, ground, strength, color, radius, alpha } = candidates.points[i];
+            const weight = POWER_FULL > 0 ? strength * Math.min(1, (radius * alpha) / POWER_FULL) : strength;
+            if (!(weight > 0)) continue;
             if (ground) WorldSpace.fromGroundPlane(x, y, planeY, pt);
             else WorldSpace.fromUprightPlane(x, y, planeY, 0, pt);
             const bin = this.cellAt(Math.floor(pt.x / separation), Math.floor(pt.z / separation));
-            accumulate(bin, strength, pt.x, pt.y, pt.z, color[0], color[1], color[2]);
+            accumulate(bin, weight, pt.x, pt.y, pt.z, color[0], color[1], color[2]);
         }
     }
 
@@ -190,7 +196,7 @@ class EventLights {
         slot.position.copy(position);
         slot.position.y += lift;
         slot.color.setRGB(rgb.x, rgb.y, rgb.z, SRGBColorSpace).lerp(warm, lightDesign.EVENT_WARM_MIX);
-        slot.target = Math.min(L.INTENSITY_MAX, weight * L.INTENSITY_PER_STRENGTH) * lightDesign.EVENT_INTENSITY * R3D_LIGHT_LEVEL;
+        slot.target = Math.min(L.INTENSITY_MAX, weight * L.INTENSITY_PER_STRENGTH) * R3D_LIGHT_LEVEL;
         // 遠處新光只接已熄滅的槽，舊光在原地淡出。
         if (fresh) {
             slot.light.position.copy(slot.position);

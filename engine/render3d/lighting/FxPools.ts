@@ -19,8 +19,10 @@
 // ║    盞當軟門檻從每盞扣掉（尾端保護）。                       ║
 // ║  [ARCH] 只打在地形上、不多一次繪製；四盞點光（EventLights） ║
 // ║    照舊負責單位與障礙物。                                   ║
-// ║  [ARCH] 範圍、強度再乘打光設計這一步的倍率（LightDesign；   ║
-// ║    第 0 步是 1）。                                          ║
+// ║  [ARCH] 範圍與名目離地高度乘打光設計這一步的同一個倍率      ║
+// ║    （LightDesign.FX_POOL_RANGE；第 0 步是 1）：衰減只看      ║
+// ║    高度 ÷ 範圍，兩個一起縮，池心亮度不變、只是照得近。      ║
+// ║    FX_POOL_ALPHA_FULL > 0 時，不透明度低於它的零件光再減。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Vector3 } from 'three';
@@ -37,8 +39,9 @@ export const FX_POOL_GLSL = poolLightGlsl('r3dFxPools', 'uFx', F.MAX, true);
 const P = LIGHTING.PART_LIGHT;
 const mergeSq = WorldSpace.groundLength(F.MERGE_PX) ** 2;
 const absorbSq = WorldSpace.groundLength(F.ABSORB_PX) ** 2;
-const liftAir = WorldSpace.groundLength(P.HEIGHT_AIR);
-const liftGround = WorldSpace.groundLength(P.HEIGHT_GROUND);
+const liftAir = WorldSpace.groundLength(P.HEIGHT_AIR * lightDesign.FX_POOL_RANGE);
+const liftGround = WorldSpace.groundLength(P.HEIGHT_GROUND * lightDesign.FX_POOL_RANGE);
+const ALPHA_FULL = lightDesign.FX_POOL_ALPHA_FULL;
 
 function pool() {
     /** reach：光照得到的範圍（場景單位） */
@@ -87,7 +90,7 @@ export class FxPools {
         const floor = picked > F.MAX ? this.picked[F.MAX].power : 0;
         for (let i = 0; i < n; i++) {
             const p = this.picked[i];
-            const keep = (1 - floor / p.power) * P.INTENSITY * F.GAIN * lightDesign.FX_POOL_GAIN;
+            const keep = (1 - floor / p.power) * P.INTENSITY * F.GAIN;
             const o = i * UNIT_POOL_STRIDE;
             this.pos[o] = p.x;
             this.pos[o + 1] = p.lift;
@@ -118,8 +121,10 @@ export class FxPools {
                 if ((p.x - pt.x) ** 2 + (p.z - pt.z) ** 2 <= mergeSq) { to = p; break; }
             }
             if (!to) clear(to = this.cells[used++], pt.x, pt.z);
+            // 很淡的零件（打光設計的 FX_POOL_ALPHA_FULL；0＝不看）光再減：天氣的霧不照地面
+            const glow = ALPHA_FULL > 0 ? c.alpha * Math.min(1, c.alpha / ALPHA_FULL) : c.alpha;
             absorb(to, pt.x, pt.z, c.ground ? liftGround : liftAir, WorldSpace.groundLength(c.radius * P.RANGE_PER_RADIUS * lightDesign.FX_POOL_RANGE),
-                power, c.color[0] * c.alpha, c.color[1] * c.alpha, c.color[2] * c.alpha);
+                power, c.color[0] * glow, c.color[1] * glow, c.color[2] * glow);
         }
         return used;
     }

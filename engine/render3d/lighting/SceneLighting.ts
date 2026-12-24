@@ -11,8 +11,9 @@
 // ║  點，three 的 shadowmap_pars_fragment；半徑不增加成本）。   ║
 // ║  [ARCH] 陰影什麼時候更新由 Render3D 決定                   ║
 // ║        （Backend.requestShadowUpdate），這裡不自動更新。   ║
-// ║  [ARCH] 光的方向讀 LightDesign（?lightv 的那一步）；陰影   ║
-// ║        相機是包住戰場的方形，換方向不用改範圍。            ║
+// ║  [ARCH] 光的方向讀 LightDesign（?lightv 的那一步；主光只   ║
+// ║        轉方位、仰角不變）；陰影相機是包住戰場的方形，      ║
+// ║        換方向不用改範圍。                                  ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';

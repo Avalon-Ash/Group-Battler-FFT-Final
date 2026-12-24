@@ -12,7 +12,8 @@
 // ║    同一批單位、同一組 uniform 改裝接地暗影（腳底位置、      ║
 // ║    半徑、強度；contactShadowGlsl），單位不再加光：          ║
 // ║    r3dUnitPoolsCapped 回 0，地形另外乘 r3dContactShadow。   ║
-// ║    迴圈上限不變、每圈更便宜；feet 照舊給地被。              ║
+// ║    迴圈上限不變；feet 照舊給地被（地被也乘同一塊暗影）。    ║
+// ║    屍體的暗影跟著本體不透明度，光池跟著倒下進度。           ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Vector3 } from 'three';
@@ -65,6 +66,7 @@ vec3 ${fn}(vec3 P, vec3 N) {
  * 高度差超過 REACH_PX 的地面吃不到（站在高一階的單位不染矮一階的鄰格）。
  */
 export function contactShadowGlsl(fn: string, prefix: string, max: number, contact: R3dContactShadow): string {
+    // 式子改了，下面的 contactShadowAt 要一起改（tests/LightDesign 拿它驗衰減）
     return /* glsl */ `
 uniform vec4 ${prefix}Pos[${max}];
 uniform vec4 ${prefix}Col[${max}];
@@ -74,12 +76,32 @@ float ${fn}(vec3 P) {
     for (int i = 0; i < ${max}; i++) {
         if (i >= ${prefix}Count) break;
         vec3 d = P - ${prefix}Pos[i].xyz;
-        float t = max(0.0, 1.0 - dot(d.xz, d.xz) * ${prefix}Pos[i].w - abs(d.y) * ${(1 / WorldSpace.heightLength(contact.REACH_PX)).toFixed(4)});
+        float t = max(0.0, 1.0 - dot(d.xz, d.xz) * ${prefix}Pos[i].w - abs(d.y) * ${contactInvReach(contact).toFixed(4)});
         dark = max(dark, ${prefix}Col[i].x * t * t);
     }
     return dark;
 }
 `;
+}
+
+/** 1 ÷ 暗影在高度上吃得到的範圍（場景單位） */
+function contactInvReach(contact: R3dContactShadow): number {
+    return 1 / WorldSpace.heightLength(contact.REACH_PX);
+}
+
+/**
+ * contactShadowGlsl 同一條式子的 JS 版（測試與探針用）：pools 是 collect 裝好的那一份，回傳場景位置 (x, y, z) 的地面被壓暗的比例。
+ */
+export function contactShadowAt(pools: { pos: Float32Array; col: Float32Array; count: number }, x: number, y: number, z: number, contact: R3dContactShadow): number {
+    const invReach = contactInvReach(contact);
+    let dark = 0;
+    for (let i = 0; i < pools.count; i++) {
+        const o = i * UNIT_POOL_STRIDE;
+        const dx = x - pools.pos[o], dy = y - pools.pos[o + 1], dz = z - pools.pos[o + 2];
+        const t = Math.max(0, 1 - (dx * dx + dz * dz) * pools.pos[o + 3] - Math.abs(dy) * invReach);
+        dark = Math.max(dark, pools.col[o] * t * t);
+    }
+    return dark;
 }
 
 /** 這一頁的單位腳下是不是接地暗影（null＝暖色光池） */
@@ -145,7 +167,7 @@ export class UnitPools {
     private readonly fade: DeathFade = { fall: 0, alpha: 1, sink: 0 };
     private readonly foot = new Vector3();
 
-    /** 這一幀的光池（活著＝1，屍體跟著死亡動畫減弱；超過 MAX 的不畫）。接地暗影的步驟裝的是腳底位置、1 ÷ 半徑²、強度（離地越高越淡） */
+    /** 這一幀的光池（活著＝1，屍體跟著倒下的進度減弱；超過 MAX 的不畫）。接地暗影的步驟裝的是腳底位置、1 ÷ 半徑²、強度（離地越高越淡，屍體跟著不透明度） */
     public collect(frame: RenderOpsView): number {
         let n = 0;
         const range = WorldSpace.groundLength(U.RANGE);
@@ -154,7 +176,9 @@ export class UnitPools {
             if (op.type !== RenderOpType.UNIT && op.type !== RenderOpType.CORPSE) continue;
             const f = op.unitFrame;
             if (!f) continue;
-            const life = f.isCorpse ? 1 - computeDeathFade(f.agent.deathTimer, f.agent.DEATH_ANIM_DURATION, this.fade).fall : 1;
+            const fade = f.isCorpse ? computeDeathFade(f.agent.deathTimer, f.agent.DEATH_ANIM_DURATION, this.fade) : null;
+            // 光池跟著倒下的進度退掉；接地暗影跟著本體的不透明度（躺平的屍體在淡出之前還有影子）
+            const life = fade ? (CONTACT ? fade.alpha : 1 - fade.fall) : 1;
             if (life <= 0) continue;
             const p = WorldSpace.fromUnitFrame(f, 0, this.foot);
             this.feet[n * 2] = p.x;
