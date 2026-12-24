@@ -10,7 +10,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 import { ISO_SCALE_Y } from '../../../constants';
 import { followSeconds, releaseOf, releaseProgress, type Release, type SwingClock } from '../../../data/units/appearance/swing';
-import { BODY_REBOUND, HURT, type BodyBeat } from '../../../data/vfx/ult_contact';
+import { BODY_REBOUND, HURT, SHOVE_S, type BodyBeat } from '../../../data/vfx/ult_contact';
 import type { Agent, GameEvent, Skill } from '../../../types';
 import { partAnimEase } from './partAnimEase';
 
@@ -70,6 +70,9 @@ class SwingStore {
 
 export interface Blow { at: number; beat: BodyBeat; x: number; y: number; recoveryRate: number }
 
+/** 往地面哪個方向（世界像素座標的 x、未投影的 y） */
+interface Shove { at: number; x: number; y: number }
+
 export interface BodyReaction {
     /** 往哪邊倒、倒幾弧度：地面方向（世界像素座標的 x、未投影的 y）乘角度 */
     tiltX: number;
@@ -80,10 +83,12 @@ export interface BodyReaction {
 class BodyStore {
     private blows = new WeakMap<Agent, Blow>();
     private hurts = new WeakMap<Agent, number>();
+    private shoves = new WeakMap<Agent, Shove>();
+    private readonly shown = { progress: 0, x: 0, y: 0 };
 
     constructor(private readonly swings: SwingStore) {}
 
-    reset(): void { this.blows = new WeakMap(); this.hurts = new WeakMap(); }
+    reset(): void { this.blows = new WeakMap(); this.hurts = new WeakMap(); this.shoves = new WeakMap(); }
 
     blow(agent: Agent): Readonly<Blow> | undefined { return this.blows.get(agent); }
 
@@ -102,6 +107,22 @@ class BodyStore {
         const at = this.hurts.get(agent);
         if (at === undefined || t < at || t - at >= HURT.SECONDS) return null;
         return 1 - (1 - (t - at) / HURT.SECONDS) ** HURT.EASE;
+    }
+
+    /** 被推走或拉過來：格子已經換了，physics 還留著離新位置多遠，往回指的就是移動的方向 */
+    shoved(agent: Agent, now: number): void {
+        const x = -agent.physics.x, y = -agent.physics.y / ISO_SCALE_Y, far = Math.hypot(x, y);
+        if (far > 1) this.shoves.set(agent, { at: now, x: x / far, y: y / far });
+    }
+
+    /** 失衡到幾成、往地面哪個方向去；沒有就是 null。回傳的物件重用。 */
+    shove(agent: Agent, t: number): Readonly<{ progress: number; x: number; y: number }> | null {
+        const shove = this.shoves.get(agent);
+        if (!shove || t < shove.at || t - shove.at >= SHOVE_S) return null;
+        this.shown.progress = (t - shove.at) / SHOVE_S;
+        this.shown.x = shove.x;
+        this.shown.y = shove.y;
+        return this.shown;
     }
 
     /** 這一刻身體歪多少（腳底是支點）；沒有反應回 false，out 不動 */

@@ -24,7 +24,7 @@
 // ║  [ARCH] 不 import three、不換算座標（位置由 UnitLayer 把   ║
 // ║  airPx 交給 WorldSpace.fromUnitFrame）；node 測試直接跑。  ║
 // ║  [ARCH] 純繪製動態（高速前傾、奧義脈動、出生               ║
-// ║  下落、墜落翻滾與縮小、暈眩搖晃）                          ║
+// ║  下落、墜落翻滾與縮小）                                    ║
 // ║  的公式正本在 data/units/appearance/bodyMotion.ts；         ║
 // ║  換向由 selectUnitDirection                                ║
 // ║  的舊面向與換向時刻在 R3D_UNIT.TURN_S 秒內走最短弧導出。   ║
@@ -38,10 +38,8 @@ import {
     unitFallTumble,
     unitSpawnMotion,
     unitSpeedLean,
-    unitStunMotion,
     unitUltPulseScale,
     type SpawnMotion,
-    type StunMotion,
 } from '../../../../data/units/appearance/bodyMotion';
 import { computeDeathFade, deathKnockOffset, type DeathFade } from '../../../../data/units/appearance/deathMotion';
 import { unitFallAlpha, unitFallProgress } from '../../../../data/units/appearance/fallMotion';
@@ -58,7 +56,6 @@ import type { SwingClock } from '../../../../data/units/appearance/swing';
 import { UNIT_MODEL_CLIPS } from '../../../../data/units/appearance/unitModels';
 import type { Agent } from '../../../core/Agent';
 import { isDragPreview, type UnitFrame } from '../../../renderers/frame/UnitFrame';
-import { StatusArtPainter } from '../../../renderers/status/painters/StatusArtPainter';
 
 export interface UnitPose {
     /** 這一幀畫不畫本體 */
@@ -90,9 +87,6 @@ export interface UnitPose {
     scale: number;
     /** 墜落翻滾（弧度，朝面向） */
     tumbleRad: number;
-    /** 暈眩搖晃：繞腳底左右擺的角度（弧度）與高度壓縮（1＝不壓） */
-    stunRollRad: number;
-    stunScaleY: number;
     /** 挨打的反應：往被打的反方向倒（地面方向，腳底是支點），只套在模型本體上；沒有是全 0、scaleY 1 */
     readonly reaction: BodyReaction;
 }
@@ -100,10 +94,10 @@ export interface UnitPose {
 const DEG_TO_RAD = Math.PI / 180;
 const FULL_TURN = Math.PI * 2;
 const animScratch: UnitAnimSelection = { anim: 'idle', progress: null, released: false };
-const beatScratch: UnitBeatInput = { swing: null, hurt: null };
+const beatScratch: UnitBeatInput = { swing: null, hurt: null, shove: null };
+const shoveScratch = { progress: 0, ahead: false };
 const fadeScratch: DeathFade = { fall: 0, alpha: 1, sink: 0 };
 const spawnScratch: SpawnMotion = { dropOffset: 0, alpha: 1 };
-const stunScratch: StunMotion = { rollRad: 0, scaleY: 1 };
 
 function computeSmoothedYaw(agent: Agent, t: number): number {
     const dir = selectUnitDirection(agent, t);
@@ -127,7 +121,7 @@ function calm(r: BodyReaction): void {
 }
 
 export function createUnitPose(): UnitPose {
-    return { visible: false, anim: 'idle', progress: null, released: false, swinging: false, clock: { tau: 0, windup: 0, release: null }, loopTime: 0, airPx: 0, yawRad: 0, alpha: 1, flash: 0, bodyLiftPx: 0, leanRad: 0, scale: 1, tumbleRad: 0, stunRollRad: 0, stunScaleY: 1, reaction: { tiltX: 0, tiltY: 0, scaleY: 1 } };
+    return { visible: false, anim: 'idle', progress: null, released: false, swinging: false, clock: { tau: 0, windup: 0, release: null }, loopTime: 0, airPx: 0, yawRad: 0, alpha: 1, flash: 0, bodyLiftPx: 0, leanRad: 0, scale: 1, tumbleRad: 0, reaction: { tiltX: 0, tiltY: 0, scaleY: 1 } };
 }
 
 /**
@@ -140,6 +134,13 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
     // 型錄裡沒有 cast 的職業退回 attack（判定在 selectUnitAnim）
     beatScratch.swing = unitBeats.swings.at(agent, t);
     beatScratch.hurt = unitBeats.bodies.hurt(agent, t);
+    out.yawRad = computeSmoothedYaw(agent, t);
+    const shove = unitBeats.bodies.shove(agent, t);
+    if (shove) {
+        shoveScratch.progress = shove.progress;
+        shoveScratch.ahead = shove.x * Math.sin(out.yawRad) + shove.y * Math.cos(out.yawRad) > 0;      // 模型面對自己的 +Z
+    }
+    beatScratch.shove = shove && shoveScratch;
     const sel = selectUnitAnim(agent, UNIT_MODEL_CLIPS[agent.role].cast !== undefined, animScratch, beatScratch);
     out.anim = sel.anim;
     out.released = sel.released;
@@ -151,7 +152,6 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
         out.clock.release = null;
     }
     calm(out.reaction);
-    out.yawRad = computeSmoothedYaw(agent, t);
     out.flash = Math.min(1, Math.max(0, agent.view.hitFlashTimer / UNIT_BODY.hitFlashDuration));
     out.visible = frame.visible && !agent.banished && !isDragPreview(agent);
 
@@ -166,8 +166,6 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
         out.leanRad = 0;
         out.scale = 1;
         out.tumbleRad = 0;
-        out.stunRollRad = 0;
-        out.stunScaleY = 1;
         if (fade.alpha <= 0) out.visible = false;
         return out;
     }
@@ -184,9 +182,6 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
     out.leanRad = unitSpeedLean(agent.physics.vx, agent.physics.vy, agent.facing);
     out.scale = unitUltPulseScale(agent.animState, agent.castTimer, agent.castingAnimationTimer) * unitFallScale(fall);
     out.tumbleRad = unitFallTumble(fall, agent.facing);
-    const stun = unitStunMotion(StatusArtPainter.stunned(agent), t, stunScratch);
     unitBeats.bodies.react(agent, t, out.reaction);
-    out.stunRollRad = stun.rollRad;
-    out.stunScaleY = stun.scaleY;
     return out;
 }

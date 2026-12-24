@@ -1,14 +1,17 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Agent } from '../engine/core/Agent';
-import { Team, Role, ActionState, Skill } from '../types';
+import { AIState, Team, Role, ActionState, Skill } from '../types';
 import { MapConfig } from '../engine/utils';
 import {
     selectUnitAnim,
     selectUnitDirection,
-    getAgentPhaseOffset
+    getAgentPhaseOffset,
+    type UnitBeatInput
 } from '../data/units/appearance/unitAnim';
 import { windupProgress } from '../data/units/appearance/swing';
 import { computeDeathFade } from '../data/units/appearance/deathMotion';
+
+const none: UnitBeatInput = { swing: null, hurt: null, shove: null };
 
 const dummyConfig: MapConfig = {
     w: 10,
@@ -85,11 +88,51 @@ describe('unit animation and facing selection', () => {
             agent.isMoving = true;
             const clock = { tau: 0, windup: 1, release: null };
             const swing = { tag: 'BASIC' as const, progress: 0.7, recovering: false, clock };
-            expect(selectUnitAnim(agent, true, undefined, { swing, hurt: 0.2 })).toEqual({ anim: 'attack', progress: 0.7, released: true });
+            expect(selectUnitAnim(agent, true, undefined, { ...none, swing, hurt: 0.2 })).toEqual({ anim: 'attack', progress: 0.7, released: true });
             swing.recovering = true;
-            expect(selectUnitAnim(agent, true, undefined, { swing, hurt: null }).anim).toBe('walk');
+            expect(selectUnitAnim(agent, true, undefined, { ...none, swing }).anim).toBe('walk');
             agent.isMoving = false;
-            expect(selectUnitAnim(agent, true, undefined, { swing, hurt: 0.2 }).anim).toBe('attack');
+            expect(selectUnitAnim(agent, true, undefined, { ...none, swing, hurt: 0.2 }).anim).toBe('attack');
+        });
+
+        it('被控住的動作：冰凍 > 失衡 > 恐懼 > 暈眩，都蓋過揮到一半與受擊（ADR 0071）', () => {
+            agent.hp = 100;
+            const swing = { tag: 'BASIC' as const, progress: 0.7, recovering: false, clock: { tau: 0, windup: 1, release: null } };
+            const all = { swing, hurt: 0.2, shove: { progress: 0.4, ahead: false } };
+            agent.effects.STUN.remaining = 1;
+            const seen = (beats: UnitBeatInput) => selectUnitAnim(agent, true, undefined, beats);
+            expect(seen({ ...all, shove: null })).toEqual({ anim: 'stun', progress: null, released: false });
+            agent.effects.FEAR.remaining = 1;
+            expect(seen({ ...all, shove: null }).anim, '還沒跑起來').toBe('stun');
+            agent.isMoving = true;
+            expect(seen({ ...all, shove: null }).anim).toBe('flee');
+            expect(seen(all)).toEqual({ anim: 'pushed', progress: 0.4, released: false });
+            expect(seen({ ...all, shove: { progress: 0.4, ahead: true } }).anim, '往自己面對的方向去').toBe('pulled');
+            agent.view.visualStatus = 'FROZEN';
+            const held = seen(all).progress;
+            expect(seen({ ...all, shove: { progress: 0.9, ahead: true } }), '定在同一格').toEqual({ anim: 'pushed', progress: held, released: false });
+        });
+
+        it('控場結束後 AI 狀態還留在「被控中」：不算暈眩', () => {
+            agent.hp = 100;
+            agent.aiState = AIState.CC_INTERRUPTED;
+            expect(selectUnitAnim(agent).anim).toBe('idle');
+        });
+
+        it('出手中被推不換動作：模擬沒有打斷它', () => {
+            agent.hp = 100;
+            agent.castingSkillIdx = 0;
+            agent.castTimer = 0.5;
+            expect(selectUnitAnim(agent, true, undefined, { ...none, shove: { progress: 0.1, ahead: false } }).anim).toBe('cast');
+        });
+
+        it('定身只換待機：照樣能打、能放招', () => {
+            agent.hp = 100;
+            agent.effects.ROOT.remaining = 1;
+            expect(selectUnitAnim(agent)).toMatchObject({ anim: 'root', progress: null });
+            agent.castingSkillIdx = 0;
+            agent.castTimer = 0.5;
+            expect(selectUnitAnim(agent).anim).toBe('cast');
         });
 
         it('Priority 3: Cast / Attack takes precedence over move and idle', () => {

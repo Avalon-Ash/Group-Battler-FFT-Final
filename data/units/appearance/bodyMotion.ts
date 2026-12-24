@@ -1,13 +1,12 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  bodyMotion — 單位本體的純繪製動態（公式的正本）           ║
 // ║  職責：高速前傾、奧義脈動、出生下落、墜落翻滾              ║
-// ║        與縮小、暈眩搖晃的純函式。UnitPose 讀這裡。         ║
+// ║        與縮小的純函式。UnitPose 讀這裡。                   ║
 // ║  [ARCH] 只讀這一幀的模擬欄位與戰鬥時間，沒有跨幀狀態。    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { UNIT_BODY_MOTION, UNIT_BODY, VFX_PARAM } from '../../../constants';
 import { AnimState } from '../../../types';
-import { STATUS_ART } from '../../vfx/statusArt';
 
 /** 高速移動的前傾角（弧度，正＝朝面向前傾、負＝反向移動煞車，靜止為 0） */
 export function unitSpeedLean(vx: number, vy: number, facing: number): number {
@@ -56,23 +55,4 @@ export function unitFallTumble(fall: number, facing: number): number {
 /** 墜落縮小倍率（fall 為 unitFallProgress(z)；未墜落為 1） */
 export function unitFallScale(fall: number): number {
     return fall > 0 ? 1 - fall * UNIT_BODY_MOTION.fallShrink : 1;
-}
-
-export interface StunMotion {
-    /** 繞腳底左右搖晃角（弧度） */
-    rollRad: number;
-    /** 垂直壓縮倍率（1＝不壓） */
-    scaleY: number;
-}
-
-/** 暈眩搖晃：繞腳底左右擺角與垂直壓縮（未暈眩回傳 { rollRad: 0, scaleY: 1 }） */
-export function unitStunMotion(stunned: boolean, t: number, out: StunMotion = { rollRad: 0, scaleY: 1 }): StunMotion {
-    if (stunned) {
-        out.rollRad = Math.sin(t * Math.PI * 2) * STATUS_ART.stun.sway;
-        out.scaleY = STATUS_ART.stun.scaleY;
-    } else {
-        out.rollRad = 0;
-        out.scaleY = 1;
-    }
-    return out;
 }

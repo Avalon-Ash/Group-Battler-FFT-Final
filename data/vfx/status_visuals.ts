@@ -109,10 +109,6 @@ export const STATUS_VISUALS: Record<string, StatusVisualDef> = {
         id: 'CAST_ACTIVE', label: '',
         primaryColor: '#60a5fa',
     },
-    'CC_INTERRUPT': {
-        id: 'CC_INTERRUPT', label: '狀態',
-        primaryColor: '#facc15',
-    },
     'EVADING': {
         id: 'EVADING', label: '',
         primaryColor: '#fff',

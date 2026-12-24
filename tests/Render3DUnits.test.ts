@@ -50,6 +50,11 @@ const ANIMS: Record<UnitAnimName, { base: number; duration: number }> = {
     cast: { base: 40, duration: 2.0 },
     hit: { base: 50, duration: 0.5 },
     death: { base: 60, duration: 2.5 },
+    stun: { base: 70, duration: 1.5 },
+    pushed: { base: 80, duration: 0.5 },
+    pulled: { base: 90, duration: 0.5 },
+    root: { base: 100, duration: 1.4 },
+    flee: { base: 110, duration: 0.7 },
 };
 
 function fakePrototype(file: string, kept = 0): UnitPrototype {

@@ -239,7 +239,7 @@ export class UnitLayer implements UnitBatchSource {
             const invScale = 1 / scale;
             const { reaction } = pose;
             inst.body.position.set(0, WorldSpace.heightLength(pose.bodyLiftPx) * invScale, 0);
-            inst.body.rotation.set(pose.leanRad * R3D_UNIT.LEAN_GAIN + Math.abs(pose.tumbleRad), 0, pose.stunRollRad);
+            inst.body.rotation.set(pose.leanRad * R3D_UNIT.LEAN_GAIN + Math.abs(pose.tumbleRad), 0, 0);
             const tilt = Math.hypot(reaction.tiltX, reaction.tiltY);
             if (tilt > 0) {
                 // 世界的地面方向換到單位自己的方向（繞 Y 轉回 yaw）；朝 d 倒＝繞（上 × d）轉
@@ -249,7 +249,7 @@ export class UnitLayer implements UnitBatchSource {
             }
             // 壓扁時往旁邊鼓，體積不變
             const wide = pose.scale / Math.sqrt(reaction.scaleY);
-            inst.body.scale.set(wide, pose.scale * pose.stunScaleY * reaction.scaleY, wide);
+            inst.body.scale.set(wide, pose.scale * reaction.scaleY, wide);
 
             const arc = pose.swinging ? inst.arcs[pose.anim] : null;
             inst.swinging = !!arc;

@@ -138,11 +138,17 @@ export class VisualSystem {
 
             // 受擊反應不攔截原有 HIT / CRIT / MASSIVE 分級與中段震動。
             this.recordImpact(event, engine);
+            if (event.shoved) this.shove(event, engine);
             if (event.type === 'DAMAGE' && !event.text && (event.value ?? 0) > 0) unitBeats.swings.landed(event, engine.battleTime, engine.agents);
             if (event.type === 'DAMAGE' && !ultFeelStore.contact.hit(event, engine.battleTime, engine.agents)) this.recoil(event, engine);
             this.vfxMapper.process(event, engine, vfx, grid, impacts, sequences);
         });
         ultFeelStore.contact.flush(engine);
+    }
+
+    private shove(event: GameEvent, engine: GameEngine): void {
+        const target = engine.agents.find(a => a.id === event.targetId);
+        if (target) unitBeats.bodies.shoved(target, engine.battleTime);
     }
 
     /** 小招與普攻打到的人往後仰；剛挨過更重的一下就不換成輕的 */

@@ -47,15 +47,13 @@ export interface StatusPartSet {
     layers: readonly StatusPartLayer[];
     /** 沒有自己的零件層時，說明由誰負責（護盾幾何貼合、一次性事件、文字） */
     handledBy?: string;
-    /** 沿用另一個狀態的層（該狀態本身成立時不重複畫） */
-    alias?: StatusPartKey;
     note?: string;
 }
 
 export const STATUS_PART_KEYS = [
     'STUN', 'SILENCE', 'BANISH', 'ROOT', 'FEAR', 'TAUNT', 'BLIND', 'SHIELD', 'POISON', 'BURN', 'IMMUNE',
     'KNOCKBACK', 'PULL', 'REGEN', 'POLYMORPH', 'FROZEN', 'STASIS', 'VULNERABLE', 'HASTE', 'REFLECT', 'LIFESTEAL', 'SLOW',
-    'CAST_ULT', 'CAST_ACTIVE', 'CC_INTERRUPT', 'EVADING', 'INVINCIBLE', 'DEFAULT',
+    'CAST_ULT', 'CAST_ACTIVE', 'EVADING', 'INVINCIBLE', 'DEFAULT',
 ] as const;
 export type StatusPartKey = typeof STATUS_PART_KEYS[number];
 
@@ -253,10 +251,6 @@ export const STATUS_PARTS: Record<StatusPartKey, StatusPartSet> = {
             { spec: { kind: 'ring', radius: 24, thickness: 3, ramp: 'STATUS_SKY' }, anchor: 'GROUND', flat: true, spin: 0.8, alpha: 0.5 },
         ],
     },
-    CC_INTERRUPT: {
-        priority: 89, category: 'STATE', layers: [], alias: 'STUN',
-        note: '被打斷但暈眩計時器已歸零的瞬間沿用暈眩標記；暈眩成立時由 STUN 本身繪製。',
-    },
     EVADING: {
         priority: 5, category: 'STATE',
         layers: [
@@ -273,7 +267,7 @@ export const STATUS_PARTS: Record<StatusPartKey, StatusPartSet> = {
 
 /** 有零件層（或別名）的鍵，依優先序由高到低（StatusPartPainter 的繪製順序與截斷順序）。 */
 export const STATUS_PART_ORDER: readonly StatusPartKey[] = STATUS_PART_KEYS
-    .filter((k) => STATUS_PARTS[k].layers.length > 0 || STATUS_PARTS[k].alias)
+    .filter((k) => STATUS_PARTS[k].layers.length > 0)
     .slice()
     .sort((a, b) => STATUS_PARTS[b].priority - STATUS_PARTS[a].priority);
 

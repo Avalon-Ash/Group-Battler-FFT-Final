@@ -97,11 +97,10 @@ const FAMILIES: Record<string, () => string[]> = {
     'projectile.orphan': () => Object.keys(PROJECTILE_VISUALS).filter(k => !reachableProjectileKeys().has(k)).sort(),
 
     // ── 狀態 ───────────────────────────────────────────────────────────────
-    /** 每個 STATUS_VISUALS 鍵都要有 STATUS_PARTS（零件版狀態表）條目，反之亦然；別名必須指向存在的鍵。 */
+    /** 每個 STATUS_VISUALS 鍵都要有 STATUS_PARTS（零件版狀態表）條目，反之亦然。 */
     'status.parts': () => uniqSorted([
         ...Object.keys(STATUS_VISUALS).filter(k => !(k in STATUS_PARTS)).map(k => `visual-without-parts: ${k}`),
         ...Object.keys(STATUS_PARTS).filter(k => !(k in STATUS_VISUALS)).map(k => `parts-without-visual: ${k}`),
-        ...Object.entries(STATUS_PARTS).filter(([, v]) => v.alias && !(v.alias in STATUS_PARTS)).map(([k, v]) => `bad-alias: ${k} -> ${v.alias}`),
     ]),
     /** 每個非 NONE 的 SpecialVisualStatus 都該有 STATUS_VISUALS 條目（GridOverlays 以它查表）。 */
     'status.specialVisual': () => (Object.keys(SPECIAL_VISUALS) as SpecialVisualStatus[])

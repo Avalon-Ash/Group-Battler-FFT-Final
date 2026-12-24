@@ -34,7 +34,7 @@ describe('STATUS_PARTS table', () => {
     it('entries without layers say who handles them', () => {
         for (const key of STATUS_PART_KEYS) {
             const set = STATUS_PARTS[key];
-            if (set.layers.length === 0 && !set.alias) expect(set.handledBy, key).toBeTruthy();
+            if (set.layers.length === 0) expect(set.handledBy, key).toBeTruthy();
         }
     });
 
@@ -122,7 +122,7 @@ describe('isStatusActive', () => {
         for (const k of ['STUN', 'SILENCE', 'ROOT', 'FEAR', 'TAUNT', 'BLIND'] as const) expect(isStatusActive(k, a), k).toBe(true);
     });
 
-    it('frozen stun shows ice, not stun stars; interrupt alias only without stun', () => {
+    it('冰凍畫冰不畫暈眩標記；控場結束後 AI 狀態還留著時什麼控場標記都沒有', () => {
         const a = fresh();
         a.effects.STUN.remaining = 1;
         a.view.visualStatus = 'FROZEN';
@@ -130,9 +130,7 @@ describe('isStatusActive', () => {
         expect(isStatusActive('FROZEN', a)).toBe(true);
         const b = fresh();
         b.aiState = AIState.CC_INTERRUPTED;
-        expect(isStatusActive('CC_INTERRUPT', b)).toBe(true);
-        b.effects.STUN.remaining = 1;
-        expect(isStatusActive('CC_INTERRUPT', b)).toBe(false);
+        for (const key of STATUS_PART_ORDER) expect(isStatusActive(key, b), key).toBe(false);
     });
 
     it('DoT type, regen, vulnerable and casting states', () => {

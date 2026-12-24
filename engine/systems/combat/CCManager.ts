@@ -360,6 +360,7 @@ export const CCManager = {
                 statusResult: kind ? (changes === 0 ? 'UNCHANGED' : previousRemaining > 0 ? 'REFRESHED' : 'APPLIED') : undefined,
                 statusChanges: changes, statusNew: previousRemaining <= 0,
                 grantedAmount: type === 'SHIELD' ? amount : undefined,
+                shoved: (type === 'KNOCKBACK' || type === 'PULL') || undefined,
             });
             // STASIS has a separate live slot, written unconditionally by the BANISH branch.
             if (type === 'BANISH' && skill.specialVisualStatus === 'STASIS') {

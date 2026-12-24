@@ -372,6 +372,8 @@ export interface GameEvent {
     rate?: number;
     dotVariant?: DotVariant;
     hazardKind?: SpatialHazard['type'];
+    /** CC_APPLIED：這次把目標推開或拉過去，而且真的動了（表現層的失衡動作讀它） */
+    shoved?: boolean;
     feedbackKind?: 'IMMUNE' | 'INTERRUPTED' | 'CLEANSED' | 'REFLECT' | 'LIFESTEAL';
     statusReason?: 'DR';
 }

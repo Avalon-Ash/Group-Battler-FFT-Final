@@ -43,7 +43,7 @@ let resolvedTier = -1;
 const activeIdx = new Int16Array(ORDER_LEN);
 
 function layersOf(key: StatusPartKey): readonly StatusPartLayer[] {
-    return STATUS_PARTS[STATUS_PARTS[key].alias ?? key].layers;
+    return STATUS_PARTS[key].layers;
 }
 
 function resolveSet(orderIdx: number, team: number, layoutIdx: number): ResolvedLayer[] {
@@ -75,9 +75,6 @@ export const StatusPartPainter = {
         for (let i = 0; i < ORDER_LEN && nActive < maxSets; i++) {
             const key = STATUS_PART_ORDER[i];
             if (!isStatusActive(key, agent)) continue;
-            // 別名在原狀態成立時由原狀態自己畫
-            const alias = STATUS_PARTS[key].alias;
-            if (alias && isStatusActive(alias, agent)) continue;
             const layers = layersOf(key);
             for (let j = 0; j < layers.length; j++) {
                 const L = layers[j];

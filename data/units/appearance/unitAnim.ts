@@ -15,6 +15,8 @@ const ANIM_SELECT = {
     DIRECTION_THRESHOLD_PX: 6,
     /** 受擊選格計時門檻（秒） */
     HIT_THRESHOLD_S: 0.05,
+    /** 冰凍時停在被推開那個動作的幾成：腳張開、手甩出去，冰裡看得出是動到一半 */
+    FROZEN_AT: 0.4,
 } as const;
 
 import { Agent } from '../../../engine/core/Agent';
@@ -124,7 +126,7 @@ export function selectUnitDirection(
 }
 
 /** 單位的動作名（3D 模型的 clip 對應在 data/units/appearance/unitModels.ts） */
-export type UnitAnimName = 'idle' | 'walk' | 'attack' | 'cast' | 'hit' | 'death';
+export type UnitAnimName = 'idle' | 'walk' | 'attack' | 'cast' | 'hit' | 'death' | 'stun' | 'pushed' | 'pulled' | 'root' | 'flee';
 
 export interface UnitAnimSelection {
     anim: UnitAnimName;
@@ -142,6 +144,8 @@ export interface UnitBeatInput {
     swing: SwingView | null;
     /** 受擊動作播到幾成 */
     hurt: number | null;
+    /** 被推被拉：失衡的動作播到幾成；ahead＝往自己面對的方向去（被拉過去） */
+    shove: { progress: number; ahead: boolean } | null;
 }
 
 function writeAnim(out: UnitAnimSelection | undefined, anim: UnitAnimName, progress: number | null, released = false): UnitAnimSelection {
@@ -152,8 +156,9 @@ function writeAnim(out: UnitAnimSelection | undefined, anim: UnitAnimName, progr
 
 /**
  * selectUnitAnim — 單位這一刻在做哪個動作（唯一的判定）
- * 優先序：死亡 > 前搖 > 跟隨 > 受擊 > 移動 > 待機。只讀 Agent 與 beats，不看時間，沒有副作用。
- * 出手中被打不換成受擊動作（模擬也沒有打斷它），身體的後仰另外疊上去（UnitPose）。
+ * 優先序：死亡 > 冰凍 > 失衡（被推被拉）> 恐懼 > 暈眩 > 前搖 > 跟隨 > 受擊 > 移動 > 待機（定身時是掙扎）。只讀 Agent 與 beats，不看時間，沒有副作用。
+ * 出手中被打、被推都不換動作（模擬沒有打斷它），身體的後仰另外疊上去（UnitPose）。
+ * 定身的人照樣能打、能放招，所以只換待機（ADR 0071）。
  * @param hasCastAnim 有沒有 cast 專屬動作（沒有就退回 attack）；省略時照職業（MAGE、SUPPORT 有）
  */
 export function selectUnitAnim(agent: Agent, hasCastAnim?: boolean, out?: UnitAnimSelection, beats?: UnitBeatInput): UnitAnimSelection {
@@ -168,23 +173,31 @@ export function selectUnitAnim(agent: Agent, hasCastAnim?: boolean, out?: UnitAn
 
     const animOf = (tag: string | undefined): UnitAnimName => supportsCast && tag !== 'BASIC' ? 'cast' : 'attack';
 
-    // 優先序 2：前搖。actionState 停在 CASTING 但沒有在放招（等冷卻）不算
     const skill = agent.castingSkillIdx !== -1 ? agent.skills[agent.castingSkillIdx] : null;
-    if (skill) {
-        const total = Math.max(skill.cast, agent.castTimer);
-        return writeAnim(out, animOf(skill.tag), windupProgress(total - agent.castTimer, total));
-    }
-
     const isMoving = agent.animState === AnimState.MOVE ||
                      agent.isMoving ||
                      agent.actionState === ActionState.WALKING ||
                      agent.actionState === ActionState.EVADING;
 
-    // 優先序 3：放出去之後。什麼都不蓋它（被控住除外）；收刀時走路可以接手。挨打只有身體後仰，換成受擊動作會從跨步瞬間站直
+    // 優先序 2：被控住。冰凍與時停定在失衡的那一格，連呼吸都停
+    const { visualStatus } = agent.view;
+    if (visualStatus === 'FROZEN' || visualStatus === 'STASIS') return writeAnim(out, 'pushed', ANIM_SELECT.FROZEN_AT);
+    if (beats?.shove && !skill) return writeAnim(out, beats.shove.ahead ? 'pulled' : 'pushed', beats.shove.progress);
+    if (agent.effects.FEAR.remaining > 0) return writeAnim(out, isMoving ? 'flee' : 'stun', null);
+    // 只看計時：aiState 的 CC_INTERRUPTED 在控場結束後還會留著，人已經在出招了
+    if (agent.effects.STUN.remaining > 0) return writeAnim(out, 'stun', null);
+
+    // 優先序 3：前搖。actionState 停在 CASTING 但沒有在放招（等冷卻）不算
+    if (skill) {
+        const total = Math.max(skill.cast, agent.castTimer);
+        return writeAnim(out, animOf(skill.tag), windupProgress(total - agent.castTimer, total));
+    }
+
+    // 優先序 4：放出去之後。什麼都不蓋它（被控住除外）；收刀時走路可以接手。挨打只有身體後仰，換成受擊動作會從跨步瞬間站直
     const swing = agent.animState === AnimState.STUN ? null : beats?.swing ?? null;
     if (swing && (!swing.recovering || !isMoving)) return writeAnim(out, animOf(swing.tag), swing.progress, true);
 
-    // 優先序 4：受擊。沒有記到是誰打的（墜落、危險格、撞牆）就照閃白的計時器
+    // 優先序 5：受擊。沒有記到是誰打的（墜落、危險格、撞牆）就照閃白的計時器
     const hurt = beats?.hurt ?? null;
     if (hurt !== null) return writeAnim(out, 'hit', hurt);
     if (agent.view.hitFlashTimer > ANIM_SELECT.HIT_THRESHOLD_S || agent.animState === AnimState.HIT) {
@@ -193,6 +206,6 @@ export function selectUnitAnim(agent: Agent, hasCastAnim?: boolean, out?: UnitAn
 
     if (isMoving) return writeAnim(out, 'walk', null);
 
-    // 優先序 6：待機
-    return writeAnim(out, 'idle', null);
+    // 優先序 7：待機
+    return writeAnim(out, agent.effects.ROOT.remaining > 0 ? 'root' : 'idle', null);
 }

@@ -24,12 +24,15 @@ import type { UnitAnimName } from './unitAnim';
 export const UNIT_MODEL_DIR = 'assets/units3d/';
 
 /** 每個職業的動作 → glb 裡的 clip 名（role_cfg.py ROLE_CFG.anims 的鏡像）。沒列 cast 的職業施法時播 attack */
+/** 被控場時的動作：自己擺的，五個職業同名（role_cfg.py 的 CONTROL） */
+const CONTROL_CLIPS = { stun: 'Stunned', pushed: 'Pushed', pulled: 'Pulled', root: 'Rooted', flee: 'Fleeing' } as const;
+
 export const UNIT_MODEL_CLIPS: Record<Role, Readonly<Partial<Record<UnitAnimName, string>>>> = {
-    [Role.TANK]: { idle: 'Idle', walk: 'Walking_A', attack: '1H_Melee_Attack_Slice_Diagonal', hit: 'Hit_A', death: 'Death_A' },
-    [Role.WARRIOR]: { idle: '2H_Melee_Idle', walk: 'Walking_A', attack: '2H_Melee_Attack_Slice', hit: 'Hit_A', death: 'Death_B' },
-    [Role.RANGER]: { idle: 'Idle', walk: 'Walking_A', attack: '2H_Ranged_Shoot', hit: 'Hit_A', death: 'Death_A' },
-    [Role.MAGE]: { idle: 'Idle', walk: 'Walking_A', attack: 'Spellcast_Shoot', cast: 'Spellcasting', hit: 'Hit_A', death: 'Death_A' },
-    [Role.SUPPORT]: { idle: 'Idle', walk: 'Walking_A', attack: '1H_Ranged_Shoot', cast: 'Spellcast_Raise', hit: 'Hit_A', death: 'Death_A' },
+    [Role.TANK]: { idle: 'Idle', walk: 'Walking_A', attack: '1H_Melee_Attack_Slice_Diagonal', hit: 'Hit_A', death: 'Death_A', ...CONTROL_CLIPS },
+    [Role.WARRIOR]: { idle: '2H_Melee_Idle', walk: 'Walking_A', attack: '2H_Melee_Attack_Slice', hit: 'Hit_A', death: 'Death_B', ...CONTROL_CLIPS },
+    [Role.RANGER]: { idle: 'Idle', walk: 'Walking_A', attack: '2H_Ranged_Shoot', hit: 'Hit_A', death: 'Death_A', ...CONTROL_CLIPS },
+    [Role.MAGE]: { idle: 'Idle', walk: 'Walking_A', attack: 'Spellcast_Shoot', cast: 'Spellcasting', hit: 'Hit_A', death: 'Death_A', ...CONTROL_CLIPS },
+    [Role.SUPPORT]: { idle: 'Idle', walk: 'Walking_A', attack: '1H_Ranged_Shoot', cast: 'Spellcast_Raise', hit: 'Hit_A', death: 'Death_A', ...CONTROL_CLIPS },
 };
 
 /** 右手的東西揮動時留下光弧的職業：從握把到尖端的幾成開始亮（刀幾乎整把，法杖只有杖頭） */

@@ -36,6 +36,9 @@ export const BODY_REBOUND = { rebound: 0.13, settle: 0.15, overshoot: 0.2 } as c
 /** 受擊動作：全長幾秒、先快後慢的冪次；還沒演完又被打時從第幾秒接 */
 export const HURT = { SECONDS: 0.32, EASE: 1.7, AGAIN_S: 0.035 } as const;
 
+/** 被推被拉：失衡、滑行、站穩一共幾秒（模擬裡滑行的中位數 0.33 秒，剩下的是站穩） */
+export const SHOVE_S = 0.5;
+
 /** 小招與普攻打到身上的那一下；奧義走 openingBeat，持續傷害與落空沒有 */
 export function lesserBeat(event: GameEvent): BodyBeat | undefined {
     const { skill } = event;

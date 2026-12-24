@@ -23,6 +23,9 @@ function pythonAnims(): Record<string, Record<string, string>> {
         if (!(ROLES as string[]).includes(m[1])) continue;
         out[m[1]] = JSON.parse(m[2].replace(/'/g, '"'));
     }
+    // 五個職業共用的那張：被控場時的動作
+    const control = JSON.parse(/^CONTROL = (\{.*\})$/m.exec(whole)![1].replace(/'/g, '"')) as Record<string, string>;
+    for (const role of Object.keys(out)) Object.assign(out[role], control);
     return out;
 }
 

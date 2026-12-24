@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// [ARCH] §11: ultimate contact rotates/compresses the body about the existing stun pivot, without changing placement. Contact shards are GPU particles in the scene (ImpactFx).
+// [ARCH] §11: ultimate contact rotates/compresses the body about the feet, without changing placement. Contact shards are GPU particles in the scene (ImpactFx).
 // [ARCH] §3: capped corpse slide endpoint uses fixed initial velocity direction.
 // [ARCH] Section 12 also defines per-cell ground information priority.
 // [ARCH] §15: renderer (engine/render3d/) coordinate contract K1/K2/K3; depth orders opaque things, §1 and §2 order the painter bridge records.
