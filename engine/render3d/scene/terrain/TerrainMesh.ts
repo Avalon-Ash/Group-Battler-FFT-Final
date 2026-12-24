@@ -584,6 +584,8 @@ export class TerrainMesh {
         this.dropBAttr.setUsage(DynamicDrawUsage);
         geometry.setAttribute('aDropB', this.dropBAttr);
         this.mesh = new InstancedMesh(geometry, this.materials, this.capacity);
+        // 先建出實例色緩衝：重建後第一幀可能還沒有地塊要畫，沒有實例色的那一支著色器會在開門後才編（r3d:load-check）
+        this.mesh.setColorAt(0, this.tint.setScalar(1));
         this.mesh.count = 0;
         this.mesh.castShadow = true;
         this.mesh.receiveShadow = true;

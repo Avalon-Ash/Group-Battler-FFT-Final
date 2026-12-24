@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { Color, MeshLambertMaterial, PointLight, Scene, ShaderLib, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
-import { HEX_SIZE } from '../constants';
+import { Color, type InstancedMesh, MeshLambertMaterial, PointLight, Scene, ShaderLib, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../constants';
 import { LIGHTING } from '../constants/lighting';
-import { R3D_CONTACT_SHADOW as C, R3D_EVENT_LIGHT as L } from '../constants/render3d';
-import { computeDeathFade } from '../data/units/appearance/deathMotion';
+import { R3D_BIOMES, R3D_CONTACT_SHADOW as C, R3D_LUMA_709, R3D_OBSTACLE, R3D_SKY } from '../constants/render3d';
+import { computeDeathFade, computeDeathOffset } from '../data/units/appearance/deathMotion';
 import { CONTACT_SHADOW_GLSL, CONTACT_SHADOW_STRIDE, ContactShadows } from '../engine/render3d/lighting/ContactShadows';
 import { createEventLights } from '../engine/render3d/lighting/EventLights';
 import { GroundCover } from '../engine/render3d/scene/terrain/GroundCover';
+import { TerrainMesh } from '../engine/render3d/scene/terrain/TerrainMesh';
 import { TerrainShading } from '../engine/render3d/scene/terrain/TerrainShading';
 import { WorldSpace } from '../engine/render3d/WorldSpace';
 import { RenderOpType, type RenderOpsView } from '../engine/renderers/RenderList';
@@ -59,6 +60,12 @@ describe('接地暗影', () => {
         expect(strengthOf(unitOp(0, 0))).toBeCloseTo(C.STRENGTH, 6);
         for (const z of [C.LIFT_HALF_PX, -C.LIFT_HALF_PX]) expect(strengthOf(unitOp(0, 0, { z }))).toBeCloseTo(C.STRENGTH / 2, 6);
         expect(strengthOf(unitOp(0, 0, { z: -400 }))).toBeLessThan(C.STRENGTH * 0.1);
+        // 被打飛的屍體：彈起的高度在擊飛位移裡，不在 physics.z
+        const flung = unitOp(0, 0, { corpse: { deathTimer: 0.2, duration: 2 } });
+        (flung.unitFrame.agent as unknown as { ragdoll: object[] }).ragdoll = [{ id: 'torso', vx: 0, vy: 0, vz: 150 }];
+        const { lift } = computeDeathOffset(0, 0, 150, 0.2);
+        expect(lift).toBeGreaterThan(10);
+        expect(strengthOf(flung)).toBeCloseTo(C.STRENGTH * C.LIFT_HALF_PX / (C.LIFT_HALF_PX + lift), 5);
         const duration = 2;
         for (const deathTimer of [0.5, 1, 1.5, 1.9]) {
             const { alpha } = computeDeathFade(deathTimer, duration, { fall: 0, alpha: 1, sink: 0 });
@@ -79,8 +86,48 @@ describe('接地暗影', () => {
             expect(frag.indexOf(use), kind).toBeGreaterThan(frag.indexOf('uShadowFloor * diffuseColor.rgb'));
         }
         expect(patch('side')).not.toContain(use);
+        // 側面的保底乘底色一次就好：底色已含縫與牆腳的壓暗，再乘一次牆腳會黑成一塊
+        const side = patch('side');
+        expect(side).toContain('uSideFloor * diffuseColor.rgb * smoothstep(');
+        expect(side).not.toMatch(/uSideFloor[^;]*r3dSide(Seam|Foot)/);
         const cover = new GroundCover(null, shading.poolUniforms(), 1) as unknown as { material: MeshLambertMaterial };
         expect(patchedFragment(cover.material)).toContain(use);
+    });
+});
+
+describe('地形每幀收腳下暗影', () => {
+    it('TerrainMesh.sync 把這一幀的單位交給著色器（地形與地被共用同一份 uniform）', () => {
+        const terrain = new TerrainMesh('');
+        const { uFootCount, uFootPos } = (terrain as unknown as { shading: TerrainShading }).shading.poolUniforms();
+        terrain.sync(frameOf(unitOp(100, 50), unitOp(300, 80)), { w: 4, h: 4, offsetX: 0, offsetY: 0, layout: DEFAULT_HEX_LAYOUT }, []);
+        expect(uFootCount.value).toBe(2);
+        expect(uFootPos.value[3]).toBeCloseTo(C.STRENGTH, 6);
+        terrain.sync(frameOf(), { w: 4, h: 4, offsetX: 0, offsetY: 0, layout: DEFAULT_HEX_LAYOUT }, []);
+        expect(uFootCount.value).toBe(0);
+    });
+
+    it('地塊網格一建好就有實例色：還沒有地塊的那一幀不會編出另一支著色器', () => {
+        const terrain = new TerrainMesh('');
+        terrain.sync(frameOf(), { w: 4, h: 4, offsetX: 0, offsetY: 0, layout: DEFAULT_HEX_LAYOUT }, []);
+        expect((terrain as unknown as { mesh: InstancedMesh }).mesh.instanceColor).not.toBeNull();
+    });
+});
+
+describe('背景與發光物不搶戲', () => {
+    const luma = (hex: number) => { const c = new Color(hex); return c.r * R3D_LUMA_709[0] + c.g * R3D_LUMA_709[1] + c.b * R3D_LUMA_709[2]; };
+
+    it('天空最亮的雲比格線暗得多（格線是島上受光最亮的線）', () => {
+        for (const [biome, sky] of Object.entries(R3D_SKY)) {
+            const line = luma(R3D_BIOMES[biome as keyof typeof R3D_BIOMES].tileRim);
+            for (const key of ['deep', 'haze', 'cloudLit', 'cloudShade', 'glow'] as const) expect(luma(sky[key]) / line, `${biome} ${key}`).toBeLessThan(0.4);
+        }
+    });
+
+    it('只亮尖端的模型檔都是冰晶真的在用的檔', () => {
+        const spec = R3D_OBSTACLE.MODELS.ICE_CRYSTAL;
+        const used = new Set([spec.link, ...Object.values(spec.roles).flat()].map((s) => s?.file));
+        for (const file of R3D_OBSTACLE.GLOW_TIP.FILES) expect(used.has(file), file).toBe(true);
+        expect(R3D_OBSTACLE.GLOW_TIP.FROM).toBeGreaterThan(0);
     });
 });
 
@@ -105,8 +152,9 @@ describe('技能光', () => {
         expect(fire.r).toBeGreaterThan(fire.b * 2);
     });
 
-    it('小投射物（半徑 10）的光池也照得到地面：名目高度在範圍之內', () => {
+    it('特效光池只染旁邊一格半（半徑 32 的命中光暈）；小投射物（半徑 10）也照得到地面：名目高度在範圍之內', () => {
         const P = LIGHTING.PART_LIGHT;
+        expect(32 * P.RANGE_PER_RADIUS).toBeLessThan(HEX_SIZE * Math.sqrt(3) * 1.5);
         for (const height of [P.HEIGHT_AIR, P.HEIGHT_GROUND]) expect((height / (10 * P.RANGE_PER_RADIUS)) ** 2).toBeLessThan(0.5);
     });
 });

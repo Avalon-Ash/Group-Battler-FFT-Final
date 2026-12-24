@@ -14,7 +14,7 @@
 // ║  ISO_SCALE_Y 會一起動，K2 投影等價（RenderSpec §15）才成立。║
 // ║  [ARCH] 單位輪廓在剪影後畫，模板只用 OUTLINE 位元（§15）。 ║
 // ║  [ARCH] G1 小物件外形與頂面細節的 3D 參數也在這裡。       ║
-// ║  [ARCH] G2 背景的亮度上限與 G3 固定點光池的預算在此。    ║
+// ║  [ARCH] 固定點光池（事件光）的預算在此；天空比島暗（ADR 0072）。║
 // ╚══════════════════════════════════════════════════════════╝
 
 import type { SceneTheme, TerrainAmbienceBiome } from '../types';
@@ -79,7 +79,7 @@ export const R3D_EVENT_LIGHT = {
     MAX: 4,
     CANDIDATES_MAX: 512,
     MIN_SEPARATION_PX: HEX_SIZE * 2,
-    /** 兩個相鄰格心間距；衰減讓有效受光範圍略短於截斷距離。 */
+    /** 照得到約三格（相鄰格心間距的倍數）；衰減讓有效受光範圍略短於截斷距離。 */
     DISTANCE_PX: HEX_SIZE * Math.sqrt(3) * 3.2,
     HEIGHT_PX: 70,
     DECAY: 2,
@@ -276,7 +276,7 @@ interface R3dMelt {
 interface R3dSoilSide {
     /** 土的三層顏色：上、中、下（沿用 R3D_TILE.STRATA_ENDS 的層界） */
     SOIL: readonly [number, number, number];
-    /** 側面保底光的顏色（取代群系表 sideFloor；乘光的氣氛檔位） */
+    /** 側面保底的顏色（取代群系表 sideFloor；乘光的氣氛檔位）：底色是 SOIL 上層的地方至少這麼亮，縫與牆腳照底色的比例更暗 */
     SIDE_FLOOR: number;
     /** 側面三區的參數（頂緣草皮唇要留，砌縫與隅石關掉） */
     ZONES: R3dSideZones;
@@ -378,7 +378,7 @@ export const R3D_FLOOR_MATERIAL = {
             RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x7c6cac, 0x6a5a92, 0x524476],
-                SIDE_FLOOR: 0x3c3660,
+                SIDE_FLOOR: 0x484674,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.1, LIP_SOFT: 0.012, LIP_WOBBLE: 0.04, LIP_STRENGTH: 1 },
                 BAND: [0.22, 0.4, 0.3, 0.2],
                 GROOVE: [0.2, 3],
@@ -393,7 +393,7 @@ export const R3D_FLOOR_MATERIAL = {
         // 熔岩（floor-material §12）：頂面是冷卻的岩殼，板子放大到跨格（群系表 patScale），色塊分出黑殼與暖殼兩種大形；
         // 斷面是玄武岩層，越往下越暖（受熔岩烤），柱感照冰原的低值
         MAGMA: {
-            PAINT_SHADE: 0x302a30, PAINT_LIGHT: 0x5e4c48, PAINT_AMP: 1, PAINT_SCALE: 0.22, LEAF_AMP: 0, TEETH: [0.15, 4],
+            PAINT_SHADE: 0x30262f, PAINT_LIGHT: 0x5c4650, PAINT_AMP: 1, PAINT_SCALE: 0.22, LEAF_AMP: 0, TEETH: [0.15, 4],
             MELT: { COVER: 0.1, FREQ: 0.16, COLOR: 0xe04a18, GLOW: 0.04, NET_GLOW: 0.28, NET_FREQ: 0.7, NET_WIDTH: 0.09, NET_SPEED: 0.12, CRUST_WIDTH: 0.06, CRUST_DARK: 0.55, FRESNEL: 0.35 },
             RIM_DROP_FADE: 0.8,
             SIDE: {
@@ -554,6 +554,10 @@ export interface R3dObstacleSpec {
 const TREE_SPREAD = 1.6;
 /** tools/assets/scenery/make_scenery.py 產的模型：顏色畫在頂點上。LEAFY＝樹（明暗已畫好，不算每片葉子的受光） */
 const SCENERY = (name: string, heightPx: number, spread = 1): R3dObstacleShape => ({ file: `sc_${name}.glb`, heightPx, color: 0xffffff, paint: true, spread });
+/** 沙漠的岩柱：亮橘岩會蓋過單位的膚色與紅隊，壓暗、降彩度 */
+const DESERT_ROCK = (name: string, heightPx: number, spread?: number): R3dObstacleShape => ({ ...SCENERY(name, heightPx, spread), color: 0xc8bab4 });
+/** 冰晶：整叢亮面比單位亮，收一階 */
+const CRYSTAL = (name: string, heightPx: number, spread?: number): R3dObstacleShape => ({ ...SCENERY(name, heightPx, spread), color: 0xc4d0e0 });
 /** 冰原的大石：雪面吃暖色主光會變成全場最亮的米白，壓暗、偏冷 */
 const ICEBERG = (heightPx: number, spread: number): R3dObstacleShape => ({ ...SCENERY('iceberg', heightPx, spread), color: 0xa6b4cc });
 const LEAFY = (name: string, heightPx: number): R3dObstacleShape => ({ ...SCENERY(name, heightPx, TREE_SPREAD), baked: true });
@@ -629,12 +633,12 @@ export const R3D_OBSTACLE = {
     MODELS: {
         SANDSTONE: {
             settle: 0.35,
-            link: SCENERY('link_wall', 46),
+            link: DESERT_ROCK('link_wall', 46),
             roles: {
-                GATE: [SCENERY('hoodoo2', 88, 1.15), SCENERY('mesa', 46, 1.1), SCENERY('hoodoo', 108, 1.15)],
-                RIDGE: [SCENERY('hoodoo', 116, 1.2), SCENERY('mesa', 58, 1.25), SCENERY('hoodoo2', 92, 1.2)],
-                CLUMP: [SCENERY('mesa', 62, 1.3), SCENERY('hoodoo', 104, 1.2), SCENERY('hoodoo2', 84, 1.2)],
-                LONE: [LEAFY('acacia', 104), SCENERY('hoodoo', 112, 1.2), SCENERY('mesa', 54, 1.25)],
+                GATE: [DESERT_ROCK('hoodoo2', 88, 1.15), DESERT_ROCK('mesa', 46, 1.1), DESERT_ROCK('hoodoo', 108, 1.15)],
+                RIDGE: [DESERT_ROCK('hoodoo', 116, 1.2), DESERT_ROCK('mesa', 58, 1.25), DESERT_ROCK('hoodoo2', 92, 1.2)],
+                CLUMP: [DESERT_ROCK('mesa', 62, 1.3), DESERT_ROCK('hoodoo', 104, 1.2), DESERT_ROCK('hoodoo2', 84, 1.2)],
+                LONE: [LEAFY('acacia', 104), DESERT_ROCK('hoodoo', 112, 1.2), DESERT_ROCK('mesa', 54, 1.25)],
             },
         },
         TREE: {
@@ -649,12 +653,12 @@ export const R3D_OBSTACLE = {
         },
         ICE_CRYSTAL: {
             settle: ICE_SETTLE,
-            link: SCENERY('link_shards', 42),
+            link: CRYSTAL('link_shards', 42),
             roles: {
-                GATE: [SCENERY('crystal', 104, 1.2), ICEBERG(58, 1.15), SCENERY('crystal2', 82, 1.2)],
-                RIDGE: [SCENERY('crystal', 118, 1.25), SCENERY('crystal2', 92, 1.25), ICEBERG(66, 1.2)],
-                CLUMP: [SCENERY('crystal2', 88, 1.25), SCENERY('crystal', 108, 1.25), ICEBERG(62, 1.25)],
-                LONE: [LEAFY('snowspruce', 150), ICEBERG(64, 1.25), SCENERY('crystal', 112, 1.25)],
+                GATE: [CRYSTAL('crystal', 104, 1.2), ICEBERG(58, 1.15), CRYSTAL('crystal2', 82, 1.2)],
+                RIDGE: [CRYSTAL('crystal', 118, 1.25), CRYSTAL('crystal2', 92, 1.25), ICEBERG(66, 1.2)],
+                CLUMP: [CRYSTAL('crystal2', 88, 1.25), CRYSTAL('crystal', 108, 1.25), ICEBERG(62, 1.25)],
+                LONE: [LEAFY('snowspruce', 150), ICEBERG(64, 1.25), CRYSTAL('crystal', 112, 1.25)],
             },
         },
         OBSIDIAN_PILLAR: {
@@ -868,11 +872,11 @@ export const R3D_GROUND_COVER = {
                 { model: 'clover', height: 7, weight: 0.12, chroma: 1, tint: 0xffffff, gain: 0.85, sway: 0.06, face: true, center: true },
                 { model: 'daisy', height: 13, weight: 0.05, chroma: 1, tint: 0xffffff, gain: 0.72, sway: 0.12, face: true, center: true, cluster: 0x6f1 },
                 { model: 'bluebell', height: 12, weight: 0.045, chroma: 1, tint: 0xffffff, gain: 0.95, sway: 0.1, face: true, cluster: 0x6f3 },
-                { model: 'poppy', height: 14, weight: 0.022, chroma: 1, tint: 0xffffff, gain: 0.8, sway: 0.12, face: true, outer: true, cluster: 0x6f5 },
+                { model: 'poppy', height: 14, weight: 0.022, chroma: 0.65, tint: 0xffffff, gain: 0.7, sway: 0.12, face: true, outer: true, cluster: 0x6f5 },
                 { model: 'swordfern', height: 14, weight: 0.1, chroma: 1, tint: 0xdcf0a8, gain: 1.15, sway: 0.08, face: true, outer: true },
                 { model: 'ladyfern', height: 15, weight: 0.07, chroma: 1, tint: 0xdcf0a8, gain: 1.15, sway: 0.08, face: true, outer: true },
                 { model: 'bilberry', height: 13, weight: 0.03, chroma: 1, tint: 0xffffff, gain: 1.1, sway: 0.03, face: true, outer: true },
-                { model: 'agaric', height: 9, weight: 0.025, chroma: 1, tint: 0xffffff, gain: 1.15, sway: 0, face: true, cluster: 0x6f2 },
+                { model: 'agaric', height: 9, weight: 0.025, chroma: 0.65, tint: 0xffffff, gain: 0.95, sway: 0, face: true, cluster: 0x6f2 },
                 { model: 'pebble_a', height: 4, weight: 0.02, chroma: 0.2, tint: 0xd4dcec, gain: 1.5, sway: 0, center: true },
             ],
             fallback: 0,
@@ -930,11 +934,11 @@ export const R3D_GROUND_COVER = {
         // 熔岩：焦枝、餘燼石（發光）、黑曜碎片、焦草（頂面往焦黑靠）
         MAGMA: {
             species: [
-                { model: 'bloodgrass', height: 12, weight: 0.13, chroma: 0.7, tint: 0xffffff, gain: 0.45, sway: 0.12, face: true, glow: 0.05 },
+                { model: 'bloodgrass', height: 12, weight: 0.13, chroma: 0.45, tint: 0xffffff, gain: 0.42, sway: 0.12, face: true, glow: 0.03 },
                 { model: 'charbrush', height: 13, weight: 0.03, chroma: 0.25, tint: 0x9a7060, gain: 0.6, sway: 0.03, face: true, outer: true },
-                { model: 'fireweed', height: 15, weight: 0.02, chroma: 0.8, tint: 0xffa070, gain: 0.5, sway: 0.1, face: true, outer: true, cluster: 0x7f4 },
+                { model: 'fireweed', height: 15, weight: 0.02, chroma: 0.5, tint: 0xffa070, gain: 0.5, sway: 0.1, face: true, outer: true, cluster: 0x7f4 },
                 { model: 'twig', height: 9, weight: 0.1, chroma: 0.2, tint: 0x4a3830, gain: 0.8, sway: 0 },
-                { model: 'pebble_a', height: 3, weight: 0.07, chroma: 1, tint: 0xff8a40, gain: 1.0, sway: 0, glow: 0.35, center: true },
+                { model: 'pebble_a', height: 3, weight: 0.07, chroma: 1, tint: 0xc07048, gain: 1.0, sway: 0, glow: 0.25, center: true },
                 { model: 'crystal_bud', height: 8, weight: 0.12, chroma: 0.5, tint: 0x40304c, gain: 0.9, sway: 0, cluster: 0x7f2 },
                 { model: 'stone_round', height: 5, weight: 0.14, chroma: 0.2, tint: 0x5c5250, sway: 0, center: true },
             ],
@@ -1325,8 +1329,7 @@ export interface R3dLightMood {
     /** 外圈地塊自發光（格線、裂紋、側面縫）降到的倍率；1＝不降。範圍見 R3D_MOOD_GLOW_FALL */
     readonly OUTER_GLOW: number;
 }
-// LOW.SIDE_FLOOR 0.7→0.84（12-10，地板線 §14）：五地形盲評「背光崖太黑」。提亮放在出貨的低光檔，不改各地形的 SIDE_FLOOR：
-// r3d:shots 釘一般光量側面受光比，門檻在一般光下定（開案書 floor-material §14）
+// LOW.SIDE_FLOOR 0.7→0.84（12-10，地板線 §14）：五地形盲評「背光崖太黑」。各地形的 SIDE_FLOOR 在 ADR 0072 又提亮一次
 export const R3D_LIGHT_MOOD: { NORMAL: R3dLightMood; LOW: R3dLightMood } = {
     NORMAL: { HEMI: 1, FILL: 1, SUN: 1, SIDE_FLOOR: 1, SHADOW_FLOOR: 1, COVER_POOLS: 0, SCORCH: false, OUTER_GLOW: 1 },
     LOW: { HEMI: 0.7, FILL: 0.95, SUN: 1.3, SIDE_FLOOR: 0.84, SHADOW_FLOOR: 0.7, COVER_POOLS: 1, SCORCH: true, OUTER_GLOW: 0.4 },
@@ -1448,8 +1451,8 @@ export interface R3dBiome {
     /** 每格亮度的隨機幅度（±比例；整根柱子一起，頂面最看得出來）。2026-12-10 地板開案書 §9 第 7 條：五地形原 0.08～0.12 降到 0.02 */
     topJitter: number;
     /**
-     * 側面的保底亮度（顏色＝受光後的最低輸出，偏冷的暗色；不受影子影響，只讓位給更亮的受光結果）：
-     * 背光又在影子裡的側面不會掉到黑。往柱底（R3D_TILE.SIDE_FLOOR_FADE）與格縫處淡出，黑色只留在那兩處。黑色＝不保底。
+     * 側面的保底亮度（顏色＝底色是 tileSide 的地方受光後的最低輸出；不受影子影響，只讓位給更亮的受光結果）：
+     * 背光又在影子裡的側面不會掉到黑，磚縫、牆腳照底色的比例更暗。往柱底（R3D_TILE.SIDE_FLOOR_FADE）淡出。黑色＝不保底。
      */
     sideFloor: number;
     /**
@@ -1541,10 +1544,10 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         background: 0x0c0a1c,
         hemiSky: 0x74667a, hemiGround: 0xff9c1f, hemiIntensity: 1.7,
         sunColor: 0xffb488, sunIntensity: 4.4,
-        fillColor: 0xff5a2a, fillIntensity: 1.8,
+        fillColor: 0xd06a50, fillIntensity: 1.8,
         fogColor: 0x140e1c, fogFar: 0.5,
         exposure: 1.75,
-        tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
+        tileTop: 0x4a3c48, roadTop: 0x4a3c48, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
         // patScale 1.3→0.7（12-10 熔岩包）：岩殼板放大到跨格，不再每格一套小板（floor-material §12）
         tilePattern: 0x9a5a40, patScale: 0.7, patAmp: 0.88, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xc4b8b4, rimGlow: 0.75,
@@ -1703,7 +1706,7 @@ export const R3D_UNIT = {
      */
     DIRECT_LIGHT_CAP: UNIT_NORMAL_DIRECT_MAX * UNIT_LIGHT_CAP_MARGIN,
     /** 角色受光面的目標（主光強度 × 曝光）；地形的光比這個亮就照比例收 */
-    LIT_TARGET: 2.9,
+    LIT_TARGET: 3.2,
     /**
      * 頂點遮蔽的強度（0～1）：受光結果乘 mix(1, 烘進頂點色的遮蔽, 這個值)。0＝不吃遮蔽、1＝完全照烘的值。
      * 遮蔽由匯出管線寫進頂點色的紅（ADR 0065 起的單位是 1，明暗已畫在貼圖裡）；建議範圍 0.4～0.9，

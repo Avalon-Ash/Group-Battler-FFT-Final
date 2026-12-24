@@ -238,7 +238,7 @@ export interface PartLight {
 const CHANNEL_MAX = 255;
 
 /**
- * 「哪些零件是仿光效」唯一的定義（ADR 0031）：柔邊、加法、不是天氣色階（VFX_UNLIT_RAMPS）的 glow。打光開啟時 drawPart 把它們登記成光、不貼圖；
+ * 「哪些零件是仿光效」唯一的定義（ADR 0031）：柔邊、加法、不是天氣色階（VFX_UNLIT_RAMPS）的 glow。drawPart 照貼光暈圖，另外把它登記成光；
  * 其他零件回 null。顏色取色階 main（hexToRgbChannels 是全專案共用的 hex 解析），只在烘焙時算一次。
  */
 export function partLight(n: PartSpec): PartLight | null {

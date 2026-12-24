@@ -139,4 +139,8 @@ describe('FxPools', () => {
         const samples = [0.9, 0.95, 0.99, 1.01, 1.05, 1.1].map(run);
         for (let i = 1; i < samples.length; i++) expect(Math.abs(samples[i] - samples[i - 1])).toBeLessThan((F.MAX + 1) * perLight * 0.2);
     });
+
+    it('光永遠在受光點上方名目高度處：讀 Pos.y 當離地高度，不是場景 Y', () => {
+        expect(FX_POOL_GLSL).toContain('d.y = uFxPos[i].y;');
+    });
 });

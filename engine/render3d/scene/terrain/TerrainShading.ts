@@ -658,9 +658,9 @@ const CONTACT_SHADOW = /* glsl */ `
 if (uFootCount > 0) outgoingLight *= 1.0 - r3dContactShadow(vR3dPos);
 `;
 
-/** 側面的保底：和頂面一樣乘底色（uSideFloor＝保底色 ÷ 側面底色），背光的崖面仍讀得到磚縫與層次 */
+/** 側面的保底：乘底色（uSideFloor＝保底色 ÷ 側面底色），背光的崖面仍讀得到磚縫與層次。底色已含頂緣縫、牆腳的壓暗與淡出，這裡不再乘一次 */
 const SIDE_FLOOR = /* glsl */ `
-outgoingLight = max(outgoingLight, uSideFloor * diffuseColor.rgb * vR3dMeta.w * r3dSideSeam * r3dSideFoot * smoothstep(0.0, uSideFloorFade, vR3dMeta.z));
+outgoingLight = max(outgoingLight, uSideFloor * diffuseColor.rgb * smoothstep(0.0, uSideFloorFade, vR3dMeta.z));
 #include <envmap_fragment>
 `;
 

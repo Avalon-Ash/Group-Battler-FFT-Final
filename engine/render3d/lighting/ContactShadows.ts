@@ -9,13 +9,13 @@
 // ║  [ARCH] 只給地形頂面、格線與地被；側面不吃，單位身上的     ║
 // ║    亮度由單位材質負責。不多一次繪製（寫在地形材質裡）。     ║
 // ║  [ARCH] 離地（跳起、被打飛、往下掉都算）越遠越淡；屍體跟著 ║
-// ║    本體的不透明度，躺平的屍體在淡出之前還有影子。           ║
+// ║    本體的不透明度與彈起的高度，躺平後淡出之前還有影子。       ║
 // ║  feet 另外給地被（GroundCover）壓低腳下的草。               ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Vector3 } from 'three';
 import { R3D_CONTACT_SHADOW as C } from '../../../constants/render3d';
-import { computeDeathFade, type DeathFade } from '../../../data/units/appearance/deathMotion';
+import { computeDeathFade, deathKnockOffset, type DeathFade } from '../../../data/units/appearance/deathMotion';
 import { RenderOpType, type RenderOpsView } from '../../renderers/RenderList';
 import { WorldSpace } from '../WorldSpace';
 
@@ -64,6 +64,8 @@ export class ContactShadows {
             if (!f) continue;
             const life = f.isCorpse ? computeDeathFade(f.agent.deathTimer, f.agent.DEATH_ANIM_DURATION, this.fade).alpha : 1;
             if (life <= 0) continue;
+            // 屍體被打飛的高度不在 physics.z（死亡時歸零），在擊飛位移裡
+            const lift = Math.abs(f.agent.physics.z || 0) + (f.isCorpse ? deathKnockOffset(f.agent).lift : 0);
             const p = WorldSpace.fromUnitFrame(f, 0, this.foot);
             this.feet[n * 2] = p.x;
             this.feet[n * 2 + 1] = p.z;
@@ -71,7 +73,7 @@ export class ContactShadows {
             this.pos[o] = p.x;
             this.pos[o + 1] = p.y;
             this.pos[o + 2] = p.z;
-            this.pos[o + 3] = C.STRENGTH * life * C.LIFT_HALF_PX / (C.LIFT_HALF_PX + Math.abs(f.agent.physics.z));
+            this.pos[o + 3] = C.STRENGTH * life * C.LIFT_HALF_PX / (C.LIFT_HALF_PX + lift);
             n++;
         }
         this.count = n;
