@@ -60,18 +60,16 @@ describe('AgentView contract (PL4)', () => {
         // Mutate view fields
         agent.view.visualStatus = 'FROZEN';
         agent.view.hitFlashTimer = 0.15;
-        agent.view.visualOffset = { x: 3.5, y: -2.1 };
 
         resetAgent(agent, mapConfig);
 
         expect(agent.view.visualStatus).toBe('NONE');
         expect(agent.view.hitFlashTimer).toBe(0);
-        expect(agent.view.visualOffset).toEqual({ x: 0, y: 0 });
     });
 
-    it('view fields (visualStatus, hitFlashTimer, visualOffset) in simulation ONLY appear in ViewCommands.ts', () => {
+    it('view fields (visualStatus, hitFlashTimer) in simulation ONLY appear in ViewCommands.ts', () => {
         const simFiles = SIM_PATHS.flatMap(listTsFiles);
-        const VIEW_FIELD_RE = /\b(visualStatus|hitFlashTimer|visualOffset)\b/g;
+        const VIEW_FIELD_RE = /\b(visualStatus|hitFlashTimer)\b/g;
 
         const filesWithViewFields: string[] = [];
 

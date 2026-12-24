@@ -32,6 +32,9 @@ export const UNIT_MODEL_CLIPS: Record<Role, Readonly<Partial<Record<UnitAnimName
     [Role.SUPPORT]: { idle: 'Idle', walk: 'Walking_A', attack: '1H_Ranged_Shoot', cast: 'Spellcast_Raise', hit: 'Hit_A', death: 'Death_A' },
 };
 
+/** 右手的東西揮動時留下光弧的職業：從握把到尖端的幾成開始亮（刀幾乎整把，法杖只有杖頭） */
+export const BLADE_FROM: Readonly<Partial<Record<Role, number>>> = { [Role.TANK]: 0.25, [Role.WARRIOR]: 0.25, [Role.MAGE]: 0.72 };
+
 export interface UnitModelSpec {
     readonly clips: Readonly<Partial<Record<UnitAnimName, string>>>;
     /** null 用頭頂高度導出，數字直接用。 */

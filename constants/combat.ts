@@ -302,13 +302,6 @@ export const CC_RULES = {
     DR_IMMUNITY_THRESHOLD: 0.125,
 } as const;
 
-export const HIT_REACTION_RULES = {
-    /** 命中晃動幅度上限（像素）。 */
-    SHAKE_MAX: 12,
-    /** 傷害換算晃動幅度的除數（生命值／像素）。 */
-    DAMAGE_PER_SHAKE_PX: 8,
-} as const;
-
 export const HAZARD_RULES = {
     /** 危害區跳傷間隔（秒）。 */
     TICK_INTERVAL: 0.5,

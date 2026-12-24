@@ -18,9 +18,9 @@ import { runEndActions, runHitActions, runImpactActions } from "./SkillActions";
 import { PhysicsEngine } from "../../physics/PhysicsEngine";
 import { applyDirectDamage, applyHeal, applyLethal } from "./DirectDamage";
 import { lungeToward } from "../movement/MotionCommands";
-import { triggerHitFlash, triggerHitShake } from "../../core/ViewCommands";
+import { triggerHitFlash } from "../../core/ViewCommands";
 import { FACTION_VISUALS } from "../../../data/vfx/faction_visuals";
-import { COMBAT_PARAM, PHYSICS, VFX_PARAM, DAMAGE_TEXT_COLORS, EFFECT_LIMITS, HIT_REACTION_RULES, CC_RULES } from "../../../constants";
+import { COMBAT_PARAM, PHYSICS, VFX_PARAM, DAMAGE_TEXT_COLORS, EFFECT_LIMITS, CC_RULES } from "../../../constants";
 import { MultiHitScheduler } from "./MultiHitScheduler";
 import { castAim } from "./SkillStateMachine";
 import { random } from "../../math/rng";
@@ -274,10 +274,6 @@ export class SkillExecutor {
                 // SSOT: Trigger Animation System
                 if (!isHeal) {
                     triggerHitFlash(target, COMBAT_PARAM.HIT_FLASH_DURATION);
-                    
-                    // [NEW] Optical Shake Sync: Decoupled visual jitter
-                    const shakePower = Math.min(HIT_REACTION_RULES.SHAKE_MAX, finalDamage / HIT_REACTION_RULES.DAMAGE_PER_SHAKE_PX + 3);
-                    triggerHitShake(target, shakePower);
 
                     // [FIX] SSOT Grid Anchor Locking for Hit VFX
 

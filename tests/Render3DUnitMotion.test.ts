@@ -4,6 +4,7 @@
 // 轉向不再瞬間：換面向後 R3D_UNIT.TURN_S 秒內從舊面向轉到新面向（由換向時刻導出，不累加）。
 // 主席先寫的紅色驗收：實作者不得改這個檔（要改就停下回報）。
 import { describe, it, expect } from 'vitest';
+import { unitBeats } from '../engine/presentation/vfx/UnitBeats';
 import { computeUnitPose, createUnitPose } from '../engine/render3d/scene/units/UnitPose';
 import { UnitFrameStore, type UnitFrame } from '../engine/renderers/frame/UnitFrame';
 import { Agent } from '../engine/core/Agent';
@@ -109,13 +110,16 @@ describe('縮放：奧義脈動 × 墜落縮小；墜落翻滾', () => {
     });
 });
 
-describe('受擊位移只套在模型本體', () => {
-    it('offsetX／offsetY＝visualOffset；airPx 不變', () => {
+describe('挨打的反應只套在模型本體', () => {
+    it('往被打的反方向倒，airPx 不變；沒挨打時是全 0', () => {
         const a = idle();
-        a.view.visualOffset.x = 6; a.view.visualOffset.y = -4;
+        expect(poseAt(a, 0).reaction).toEqual({ tiltX: 0, tiltY: 0, scaleY: 1 });
+        a.facing = 1;
+        unitBeats.bodies.hit(a, undefined, { hold: 0.05, squash: 0.2, tilt: 0.3 }, 0);
         const p = poseAt(a, 0);
-        expect([p.offsetX, p.offsetY]).toEqual([6, -4]);
+        expect(p.reaction).toEqual({ tiltX: -0.3, tiltY: 0, scaleY: 0.8 });
         expect(p.airPx).toBe(0);
+        unitBeats.reset();
     });
 });
 

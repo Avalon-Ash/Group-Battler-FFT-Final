@@ -1,7 +1,8 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  UnitTrail — 衝刺拖曳光與起訖地面光環                      ║
+// ║  UnitTrail — 衝刺拖曳光、起訖地面光環與刀光                ║
 // ║  職責：沿衝刺路徑拉一條陣營色光帶（頭寬亮、尾窄淡），       ║
-// ║        起點與終點各一圈短暫的地面光環。                     ║
+// ║        起點與終點各一圈短暫的地面光環；揮刀時畫刀剛掃過的   ║
+// ║        那一片（ADR 0070）。                                 ║
 // ║  上游：RenderPipeline.worldOps 裡 UNIT op 的 UnitFrame     ║
 // ║        （ghosts／ghostCount，已含 AFTERIMAGE.LINGER_SEC    ║
 // ║        停留淡出，RenderSpec §10）；不新增模擬狀態。         ║
@@ -9,6 +10,9 @@
 // ║  、groundLength；RenderSpec §15），本檔不自己換算座標。     ║
 // ║  [ARCH] 陣營色只讀 constants/palette.ts 的 TEAM_COLORS；    ║
 // ║  光帶與光環參數只在 constants/render3d.ts 的 R3D_TRAIL。    ║
+// ║  [ARCH] 刀光的位置＝BladePath（動作本身的路）× UnitLayer    ║
+// ║  給的模型矩陣，往回取 BLADE.TAIL_S 秒；亮度看刀尖當時多快， ║
+// ║  所以不必知道現在是抬手還是揮擊。                           ║
 // ║  [ARCH] 純函式 computeUnitTrail 由 UnitFrame 導出點列與     ║
 // ║  起訖光環，無跨幀狀態；全部單位的光帶與光環共用一個動態網格 ║
 // ║  （一次繪製，加法混合、深度測試開、深度寫入關），每幀原地   ║
@@ -33,7 +37,10 @@ import { R3D_TRAIL } from '../../../../constants/render3d';
 import { Team } from '../../../../types';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
 import type { UnitFrame } from '../../../renderers/frame/UnitFrame';
+import { swingProgress } from '../../../../data/units/appearance/swing';
 import { WorldSpace } from '../../WorldSpace';
+import { bladeAt } from './BladePath';
+import type { UnitLayer, UnitSwing } from './UnitLayer';
 
 interface TrailRibbonPoint {
     x: number;
@@ -69,9 +76,12 @@ const COLOR_SIZE = 4;
 const KIND_SIZE = 1;
 const KIND_RIBBON = 0;
 const KIND_RING = 1;
+const KIND_BLADE = 2;
 const TANGENT_EPS = 1e-6;
 
 const pointScratch = new Vector3();
+const bladeBase = new Vector3();
+const bladeTip = new Vector3();
 
 /** 陣營色只讀 TEAM_COLORS；預先轉成線性 RGB 給頂點屬性，避免每幀解析色碼 */
 const TEAM_LINEAR_RGB: Readonly<Record<Team, Color>> = {
@@ -99,6 +109,7 @@ const TRAIL_FRAGMENT_SHADER = /* glsl */ `
 uniform float uGain;
 uniform float uCoreMix;
 uniform float uRingInner;
+uniform vec2 uBlade;
 
 varying vec2 vUv;
 varying vec4 vColor;
@@ -111,6 +122,11 @@ void main() {
         float across = clamp(1.0 - abs(vUv.x), 0.0, 1.0);
         mask = across * across;
         core = mask * mask;
+    } else if (vKind > 1.5) {
+        // 刀掃過的面：x 0＝刀根、1＝刀尖，越近刀尖越亮，尖端收邊
+        float x = vUv.x;
+        mask = x * x * (1.0 - smoothstep(0.93, 1.0, x));
+        core = smoothstep(0.45, 0.95, x) * uBlade.x / max(uCoreMix, 0.001);
     } else {
         float r = length(vUv);
         float mid = (uRingInner + 1.0) * 0.5;
@@ -121,6 +137,7 @@ void main() {
     float a = vColor.a * mask;
     if (a <= 0.001) discard;
     vec3 rgb = mix(vColor.rgb, vec3(1.0), core * uCoreMix) * uGain;
+    if (vKind > 1.5) rgb *= uBlade.y;
     gl_FragColor = vec4(rgb, a);
 }
 `;
@@ -290,6 +307,7 @@ export class UnitTrail {
                 uGain: { value: R3D_TRAIL.HDR_GAIN },
                 uCoreMix: { value: R3D_TRAIL.CORE_WHITE_MIX },
                 uRingInner: { value: R3D_TRAIL.RING_INNER_RATIO },
+                uBlade: { value: [R3D_TRAIL.BLADE.WHITE, R3D_TRAIL.BLADE.GAIN] },
             },
             transparent: true,
             depthTest: true,
@@ -316,9 +334,10 @@ export class UnitTrail {
         return mesh;
     }
 
-    /** 照這一幀的 worldOps 重寫所有衝刺單位的光帶與起訖光環頂點 */
-    public sync(frame: RenderOpsView): void {
+    /** 照這一幀的 worldOps 重寫所有衝刺單位的光帶與起訖光環頂點；swings 是正在揮刀的單位 */
+    public sync(frame: RenderOpsView, swings?: Pick<UnitLayer, 'forEachSwing'>): void {
         let quads = 0;
+        swings?.forEachSwing((swing) => { quads = this.writeBlade(quads, swing); });
 
         for (let i = 0; i < frame.count; i++) {
             const op = frame.ops[i];
@@ -404,6 +423,37 @@ export class UnitTrail {
         this.mesh.removeFromParent();
         this.geometry.dispose();
         this.material.dispose();
+    }
+
+    /** 刀剛掃過的那一片：從現在往回取 TAIL_S 秒，每一段的亮度看那時刀尖多快 */
+    private writeBlade(quads: number, swing: UnitSwing): number {
+        const B = R3D_TRAIL.BLADE, { clock, arc, matrix } = swing, rgb = TEAM_LINEAR_RGB[swing.agent.team] ?? TEAM_LINEAR_RGB[Team.BLUE], dt = B.TAIL_S / B.QUADS;
+        if (quads + B.QUADS > this.capacity) this.ensureCapacity(quads + B.QUADS, quads);
+        let bx = 0, by = 0, bz = 0, tx = 0, ty = 0, tz = 0, lit = 0;
+        for (let k = 0; k <= B.QUADS; k++) {
+            bladeAt(arc, swingProgress(clock.tau - k * dt, clock), bladeBase, bladeTip);
+            // 速度用模型空間量：和單位在畫面上多大、站在哪無關
+            const x = bladeTip.x, y = bladeTip.y, z = bladeTip.z;
+            bladeAt(arc, swingProgress(clock.tau - (k + 1) * dt, clock), pointScratch, bladeTip);
+            const speed = Math.hypot(x - bladeTip.x, y - bladeTip.y, z - bladeTip.z) / dt, g = Math.min(1, Math.max(0, (speed - B.SPEED[0]) / (B.SPEED[1] - B.SPEED[0])));
+            const now = B.ALPHA * g * g * (3 - 2 * g) * Math.pow(1 - k / B.QUADS, B.POWER);
+            bladeBase.applyMatrix4(matrix);
+            bladeTip.set(x, y, z).applyMatrix4(matrix);
+            if (k > 0 && lit + now > 0) {
+                this.writeQuad(
+                    quads++,
+                    bx, by, bz, 0, 0, rgb.r, rgb.g, rgb.b, lit,
+                    tx, ty, tz, 1, 0, rgb.r, rgb.g, rgb.b, lit,
+                    bladeTip.x, bladeTip.y, bladeTip.z, 1, 0, rgb.r, rgb.g, rgb.b, now,
+                    bladeBase.x, bladeBase.y, bladeBase.z, 0, 0, rgb.r, rgb.g, rgb.b, now,
+                    KIND_BLADE,
+                );
+            }
+            bx = bladeBase.x; by = bladeBase.y; bz = bladeBase.z;
+            tx = bladeTip.x; ty = bladeTip.y; tz = bladeTip.z;
+            lit = now;
+        }
+        return quads;
     }
 
     private writeRing(quadIndex: number, ring: TrailRing, cr: number, cg: number, cb: number): number {

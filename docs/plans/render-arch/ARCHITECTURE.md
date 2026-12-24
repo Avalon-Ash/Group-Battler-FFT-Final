@@ -137,7 +137,7 @@ K2 讓「2D 世界座標加高度」對應到唯一的 3D 點。記下的變換�
 | 死亡倒下、淡出、下沉 | painter 的變換 | 死亡 clip 的進度＝`computeDeathFade.fall`；材質不透明度；腳底高度減下沉 | 做了 |
 | 擊飛、跳躍 | painter 的變換 | `UnitFrame` 的腳點（已含屍體滑行）加 `physics.z`、屍體彈跳 | 做了 |
 | 掉出場外 | 翻滾、縮小、淡出 | 跟著 `physics.z` 往下掉、`unitFallAlpha` 淡出、`bodyMotion` 的翻滾與縮小 | 做了 |
-| 出生下落、待機浮動、高速前傾、奧義脈動、受擊位移（`visualOffset`）、暈眩搖晃 | `UnitBodyPainter` 裡的局部變換 | 抽成共用純函式 `data/units/appearance/bodyMotion.ts`（`UnitBodyPainter` 與 `UnitPose` 共用）；只套在模型本體，腳底錨點不動 | 做了 |
+| 出生下落、待機浮動、高速前傾、奧義脈動、受擊的後仰與彈開（`UnitBeats`）、暈眩搖晃 | `UnitBodyPainter` 裡的局部變換 | 抽成共用純函式 `data/units/appearance/bodyMotion.ts`（`UnitBodyPainter` 與 `UnitPose` 共用）；只套在模型本體，腳底錨點不動 | 做了 |
 | 影子 | 貼圖 | 真的陰影（模型投影也受影）；影子貼圖不搬 | 做了 |
 | 棋座 | 貼圖 | 走橋（§5.2 第 2 點，UNIT op 帶的棋座）；現在沒有棋座 | 第 4 步 |
 | 核心寶石、冰塊、護盾稜柱、狀態美術（藤蔓、火、暈星） | 貼圖或零件 | 走橋（直立或貼地），錨點讀 `UnitFrame` | 第 4 步 |

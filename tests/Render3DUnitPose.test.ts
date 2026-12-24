@@ -12,7 +12,9 @@ import { VisualMath } from '../engine/math/VisualMath';
 import { Agent } from '../engine/core/Agent';
 import { HexUtils, type MapConfig } from '../engine/utils';
 import { computeDeathFade, deathKnockOffset } from '../data/units/appearance/deathMotion';
+import { windupProgress } from '../data/units/appearance/swing';
 import { getAgentPhaseOffset } from '../data/units/appearance/unitAnim';
+import { DEFAULT_SKILL_DB } from '../skillDatabase';
 import { UNIT_BODY } from '../constants';
 import { R3D_SPACE, R3D_UNIT } from '../constants/render3d';
 import { ActionState, AnimState, Role, Team } from '../types';
@@ -121,15 +123,17 @@ describe('單位姿勢：computeUnitPose', () => {
     it('施法：有 cast clip 的職業播 cast，沒有的退回 attack', () => {
         const mage = new Agent('m', Team.BLUE, 0, 0, CFG);
         mage.role = Role.MAGE;
-        mage.actionState = ActionState.CASTING;
-        mage.castingAnimationTimer = 2; mage.castTimer = 0.5;
+        mage.skills = [{ ...DEFAULT_SKILL_DB.find((s) => s.tag === 'ACTIVE')!, cast: 2 }];
+        mage.castingSkillIdx = 0; mage.castTimer = 0.5;
         const p = computeUnitPose(frameOf(mage), T, createUnitPose());
         expect(p.anim).toBe('cast');
-        expect(p.progress).toBeCloseTo(0.75, 6);
+        expect(p.progress).toBeCloseTo(windupProgress(1.5, 2), 6);
+        mage.skills = [{ ...mage.skills[0]!, tag: 'BASIC' }];
+        expect(computeUnitPose(frameOf(mage), T, createUnitPose()).anim, '普攻揮杖，不是詠唱').toBe('attack');
         const tank = new Agent('t', Team.BLUE, 0, 0, CFG);
         tank.role = Role.TANK;
-        tank.actionState = ActionState.CASTING;
-        tank.castingAnimationTimer = 2; tank.castTimer = 0.5;
+        tank.skills = mage.skills;
+        tank.castingSkillIdx = 0; tank.castTimer = 0.5;
         expect(computeUnitPose(frameOf(tank), T, createUnitPose()).anim).toBe('attack');
     });
 

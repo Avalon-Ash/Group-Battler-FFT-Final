@@ -216,10 +216,6 @@ export const RENDER_LIST_PARAM = {
 
 /** 具名參數：保持原值與運算次序。 */
 export const ANIMATION_PARAM = {
-    /** 視覺偏移線性衰減率（每秒） */
-    OFFSET_DAMPING: 15,
-    /** 視覺偏移歸零門檻（px） */
-    OFFSET_SNAP_PX: 0.1,
     /** 受擊動畫切入計時門檻（秒） */
     HIT_THRESHOLD_S: 0.05,
 } as const;

@@ -28,7 +28,6 @@ export function createAgentView(): AgentView {
     return {
         visualStatus: 'NONE',
         hitFlashTimer: 0,
-        visualOffset: { x: 0, y: 0 },
         statusPresentation: {
             effects: {
                 STUN: createReceipt(),
@@ -58,8 +57,6 @@ export function createAgentView(): AgentView {
 export function resetAgentView(view: AgentView): void {
     view.visualStatus = 'NONE';
     view.hitFlashTimer = 0;
-    view.visualOffset.x = 0;
-    view.visualOffset.y = 0;
     for (const kind of EFFECT_KINDS) {
         const receipt = view.statusPresentation.effects[kind];
         resetOrigin(receipt.duration);
@@ -72,13 +69,8 @@ export function resetAgentView(view: AgentView): void {
     view.statusPresentation.feedback.removedMask = 0;
 }
 
-// [ARCH] hitFlashTimer / visualOffset 的寫入入口（STATE_OWNERSHIP_DESIGN P2）。
+// [ARCH] hitFlashTimer 的寫入入口（STATE_OWNERSHIP_DESIGN P2）。
 // 模擬層在受擊當下呼叫；由 AnimationSystem 負責衰減。
 export function triggerHitFlash(agent: Agent, duration: number): void {
     agent.view.hitFlashTimer = duration;
-}
-
-export function triggerHitShake(agent: Agent, power: number): void {
-    agent.view.visualOffset.x = (Math.random() - 0.5) * power;
-    agent.view.visualOffset.y = (Math.random() - 0.5) * power;
 }

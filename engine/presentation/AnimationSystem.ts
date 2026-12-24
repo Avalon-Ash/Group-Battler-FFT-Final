@@ -2,7 +2,7 @@
 // ║  AnimationSystem — 單位動畫狀態機                        ║
 // ║  職責：依 Agent 狀態推導 animState（DEAD／STUN／HIT／    ║
 // ║        ATTACK／CAST_ULT／MOVE／COMBAT_IDLE／IDLE），     ║
-// ║        衰減受擊閃光與視覺位移。                          ║
+// ║        衰減受擊閃光。                                    ║
 // ║  [ARCH] 逐 tick 的 animState 推導只在本檔，外部不得直改  ║
 // ║        （重設與開戰準備另會歸回 IDLE）。                 ║
 // ║  [ARCH] agent.view.visualStatus 逐 tick 只由本檔寫。     ║
@@ -20,14 +20,6 @@ export class AnimationSystem {
             // 1. Update Visual Timers
             if (agent.view.hitFlashTimer > 0) {
                 agent.view.hitFlashTimer -= dt;
-            }
-
-            // 1.1 Decay Visual Offset (Damping)
-            if (agent.view.visualOffset.x !== 0 || agent.view.visualOffset.y !== 0) {
-                agent.view.visualOffset.x *= (1 - ANIMATION_PARAM.OFFSET_DAMPING * dt);
-                agent.view.visualOffset.y *= (1 - ANIMATION_PARAM.OFFSET_DAMPING * dt);
-                if (Math.abs(agent.view.visualOffset.x) < ANIMATION_PARAM.OFFSET_SNAP_PX) agent.view.visualOffset.x = 0;
-                if (Math.abs(agent.view.visualOffset.y) < ANIMATION_PARAM.OFFSET_SNAP_PX) agent.view.visualOffset.y = 0;
             }
 
             // 2. Derive Animation State (Priority Based)

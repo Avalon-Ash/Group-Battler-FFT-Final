@@ -76,15 +76,11 @@ export const UnitCorePainter = {
         if (weight <= 0) return;
 
         const pz = isNaN(agent.physics?.z) ? 0 : agent.physics.z;
-        // 與模擬端同一個高度公式（ctx 原點＝腳底，所以 floor = 0）：不含受擊晃動，晃動在下面當純繪製位移加上去
+        // 與模擬端同一個高度公式（ctx 原點＝腳底，所以 floor = 0）
         const centerLift = -VisualMath.getProjectionCenterY(0, pz, body);
         const lift = lerp(CORE_VISUAL.hoverHeight, centerLift, projected);
 
         ctx.save();
-        if (projected > 0) {
-            // 投影跟著受擊晃動（UnitPose 以 visualOffset 平移模型）
-            ctx.translate(agent.view.visualOffset.x * projected, agent.view.visualOffset.y * projected);
-        }
         UnitCorePainter.drawCore(ctx, agent.look ?? agent.team, agent.role, body, layout, t, {
             casting: agent.castingSkillIdx !== -1,
             alpha: weight,

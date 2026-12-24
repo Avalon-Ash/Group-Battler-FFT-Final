@@ -14,6 +14,10 @@
 // ║  mixer 不累加 dt。換動作時舊姿勢停在那一格，在              ║
 // ║  R3D_UNIT.BLEND_S 秒（戰鬥時間）內讓完；時間倒回就直接換，  ║
 // ║  暫停、倍速、回放因此對得上（ADR 0068）。                  ║
+// ║  [ARCH] 前搖與放出去之後是同一個 clip 的前後兩半，各用一個 ║
+// ║  action（releases）：打到那一刻直接接手、不過渡；收刀途中  ║
+// ║  又起手才有東西可以過渡（ADR 0070）。                      ║
+// ║  [ARCH] 正在揮刀的單位由 forEachSwing 交給 UnitTrail 畫刀光。║
 // ║  [ARCH] sync 帶 RevealInput 時，每隻 isOcclusionVisible 的     ║
 // ║  單位把頭肩橢圓與腳下地面線收進 RevealZones（障礙物淡出）。    ║
 // ║  [ARCH] 被擋住的剪影（UnitXray）每隻一個網格，共用主網格的   ║
@@ -30,25 +34,30 @@
 
 import {
     AnimationAction,
-    type AnimationClip,
+    AnimationClip,
     AnimationMixer,
     Group,
     type Mesh,
     type MeshBasicMaterial,
     type MeshToonMaterial,
+    Matrix4,
     type Object3D,
+    Quaternion,
     type SkinnedMesh,
+    Vector3,
 } from 'three';
 import { R3D_UNIT } from '../../../../constants/render3d';
 import { resolveBodyType } from '../../../../data/units/appearance/bodyTypes';
 import { projectionHeadHeight } from '../../../../data/units/appearance/projection';
 import type { UnitAnimName } from '../../../../data/units/appearance/unitAnim';
-import { createUnitModelChoice, resolveUnitModel, type UnitModelChoice } from '../../../../data/units/appearance/unitModels';
+import type { SwingClock } from '../../../../data/units/appearance/swing';
+import { BLADE_FROM, createUnitModelChoice, resolveUnitModel, type UnitModelChoice } from '../../../../data/units/appearance/unitModels';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Agent } from '../../../game';
 import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList';
 import { outlineKindOf } from '../../../renderers/units/outlineKind';
 import { WorldSpace } from '../../WorldSpace';
+import { bladePathOf } from './BladePath';
 import { UNIT_NO_HUE, cloneUnitMaterial, setUnitHue } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
 import type { UnitBatchItem, UnitBatchSource } from './UnitBatches';
@@ -77,7 +86,21 @@ export interface UnitLayerInfo {
     keptParts: number;
 }
 
+/** 一隻這一幀在揮刀（物件重用，不要留著） */
+export interface UnitSwing {
+    readonly agent: Agent;
+    /** 刀在這個動作裡走過的路，模型空間（BladePath） */
+    arc: Float32Array;
+    /** 模型空間 → 場景 */
+    readonly matrix: Matrix4;
+    readonly clock: SwingClock;
+}
+
 interface UnitInstance {
+    /** 揮動會留下光弧的職業才有（arcs 是每個出手動作的路）；swinging 是這一幀有沒有在揮 */
+    readonly swing: UnitSwing | null;
+    readonly arcs: Partial<Record<UnitAnimName, Float32Array | null>>;
+    swinging: boolean;
     readonly file: string;
     readonly prototype: UnitPrototype;
     readonly root: Group;
@@ -85,6 +108,8 @@ interface UnitInstance {
     readonly material: MeshToonMaterial;
     readonly mixer: AnimationMixer;
     readonly actions: Partial<Record<UnitAnimName, AnimationAction>>;
+    /** 攻擊與施法放出去之後用的 action（共用同一份軌） */
+    readonly releases: Partial<Record<UnitAnimName, AnimationAction>>;
     readonly meshCount: number;
     /** 併成一個網格的單位交給 UnitBatches 的資料（物件重用）；沒併成就是 null，逐隻畫 */
     readonly batch: UnitBatchItem | null;
@@ -104,6 +129,11 @@ interface UnitInstance {
     animTime: number;
     seen: number;
 }
+
+/** 放出去之後要接手的動作 */
+const SWUNG = ['attack', 'cast'] as const satisfies readonly UnitAnimName[];
+const tiltAxis = new Vector3();
+const tiltTurn = new Quaternion();
 
 export class UnitLayer implements UnitBatchSource {
     /** 掛進場景的群組；底下每隻單位一個根（rootOf 回傳的那個） */
@@ -207,19 +237,31 @@ export class UnitLayer implements UnitBatchSource {
 
             // 純繪製身體動態只套在模型本體（inst.body）；腳底錨點（inst.root）、棋座、血條、點選框不動
             const invScale = 1 / scale;
-            const liftSceneY = WorldSpace.heightLength(pose.bodyLiftPx - pose.offsetY);
-            if (pose.offsetX !== 0) {
-                const shiftSceneX = WorldSpace.groundLength(pose.offsetX);
-                const cosY = Math.cos(pose.yawRad);
-                const sinY = Math.sin(pose.yawRad);
-                inst.body.position.set(shiftSceneX * cosY * invScale, liftSceneY * invScale, shiftSceneX * sinY * invScale);
-            } else {
-                inst.body.position.set(0, liftSceneY * invScale, 0);
-            }
+            const { reaction } = pose;
+            inst.body.position.set(0, WorldSpace.heightLength(pose.bodyLiftPx) * invScale, 0);
             inst.body.rotation.set(pose.leanRad * R3D_UNIT.LEAN_GAIN + Math.abs(pose.tumbleRad), 0, pose.stunRollRad);
-            inst.body.scale.set(pose.scale, pose.scale * pose.stunScaleY, pose.scale);
+            const tilt = Math.hypot(reaction.tiltX, reaction.tiltY);
+            if (tilt > 0) {
+                // 世界的地面方向換到單位自己的方向（繞 Y 轉回 yaw）；朝 d 倒＝繞（上 × d）轉
+                const cosY = Math.cos(pose.yawRad), sinY = Math.sin(pose.yawRad);
+                const dx = (reaction.tiltX * cosY - reaction.tiltY * sinY) / tilt, dz = (reaction.tiltX * sinY + reaction.tiltY * cosY) / tilt;
+                inst.body.quaternion.premultiply(tiltTurn.setFromAxisAngle(tiltAxis.set(dz, 0, -dx), tilt));
+            }
+            // 壓扁時往旁邊鼓，體積不變
+            const wide = pose.scale / Math.sqrt(reaction.scaleY);
+            inst.body.scale.set(wide, pose.scale * pose.stunScaleY * reaction.scaleY, wide);
 
-            this.applyAnimation(inst, pose.anim, pose.progress, pose.loopTime, op.time);
+            const arc = pose.swinging ? inst.arcs[pose.anim] : null;
+            inst.swinging = !!arc;
+            if (inst.swing && arc) {
+                inst.swing.arc = arc;
+                inst.root.updateMatrix();
+                inst.body.updateMatrix();
+                inst.swing.matrix.multiplyMatrices(inst.root.matrix, inst.body.matrix);
+                Object.assign(inst.swing.clock, pose.clock);
+            }
+
+            this.applyAnimation(inst, pose.anim, pose.released, pose.progress, pose.loopTime, op.time);
 
             inst.material.opacity = pose.alpha;
             // three 把「不透明」編進著色器（OPAQUE 會把 alpha 釘成 1）：切換時要 needsUpdate 才會換，否則淡出不會顯示
@@ -304,6 +346,13 @@ export class UnitLayer implements UnitBatchSource {
         }
     }
 
+    /** 逐一走過這一幀在揮刀的單位（刀光用） */
+    public forEachSwing(visit: (swing: UnitSwing) => void): void {
+        for (const inst of this.instances.values()) {
+            if (inst.swing && inst.swinging) visit(inst.swing);
+        }
+    }
+
     /** 逐一走過這一幀併成一個網格的單位（UnitBatches 合批用） */
     public forEachBatchable(visit: (item: UnitBatchItem) => void): void {
         for (const inst of this.instances.values()) {
@@ -381,15 +430,31 @@ export class UnitLayer implements UnitBatchSource {
         for (const [name, clip] of Object.entries(prototype.clips) as [UnitAnimName, AnimationClip | undefined][]) {
             if (clip) actions[name] = mixer.clipAction(clip);
         }
-        return { file, prototype, root, body, material, mixer, actions, meshCount, batch, xray, outline: null, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, blend: new Map(), blendStart: 0, blendSeconds: 0, animTime: 0, seen: this.syncGen };
+        const releases: Partial<Record<UnitAnimName, AnimationAction>> = {};
+        for (const name of SWUNG) {
+            const clip = prototype.clips[name];
+            if (clip) releases[name] = mixer.clipAction(new AnimationClip(`${clip.name}:release`, clip.duration, clip.tracks));
+        }
+        const from = BLADE_FROM[agent.role], arcs: UnitInstance['arcs'] = {};
+        if (from !== undefined) for (const name of SWUNG) arcs[name] = bladePathOf(prototype, name, from);
+        const arc = arcs.attack;
+        const swing: UnitSwing | null = arc ? { agent, arc, matrix: new Matrix4(), clock: { tau: 0, windup: 0, release: null } } : null;
+        return { swing, arcs, swinging: false, file, prototype, root, body, material, mixer, actions, releases, meshCount, batch, xray, outline: null, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, blend: new Map(), blendStart: 0, blendSeconds: 0, animTime: 0, seen: this.syncGen };
     }
 
-    private applyAnimation(inst: UnitInstance, anim: UnitAnimName, progress: number | null, loopTime: number, time: number): void {
-        const requested = inst.actions[anim];
+    private applyAnimation(inst: UnitInstance, anim: UnitAnimName, released: boolean, progress: number | null, loopTime: number, time: number): void {
+        const requested = (released ? inst.releases : inst.actions)[anim];
         const action = requested ?? inst.actions.idle ?? null;
         if (!action) return;
         if (inst.activeAction !== action) {
-            const old = inst.activeAction;
+            const windup = released && inst.activeAction === inst.actions[anim] ? inst.activeAction : null;
+            if (windup) {
+                // 打到的那一刻：同一個 clip 往下播，前搖還沒過渡完的也在這裡到位
+                for (const from of inst.blend.keys()) from.stop();
+                inst.blend.clear();
+                windup.stop();
+            }
+            const old = windup ? null : inst.activeAction;
             // 還在過渡就又換：從現在的混合比例接下去
             if (old && inst.blend.size === 0) inst.blend.set(old, 1);
             for (const from of inst.blend.keys()) inst.blend.set(from, from.getEffectiveWeight());
@@ -397,6 +462,7 @@ export class UnitLayer implements UnitBatchSource {
             inst.blendStart = inst.animTime;             // 從上一次畫的時刻算：跳很遠之後才換就沒有過渡
             inst.blendSeconds = R3D_UNIT.BLEND_S[anim];
             if (!action.isRunning()) action.reset().play();
+            if (windup) action.setEffectiveWeight(1);    // 上一次讓給別的動作時留在 0
             inst.activeAction = action;
         }
         if (inst.blend.size > 0) {

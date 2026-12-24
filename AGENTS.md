@@ -16,7 +16,7 @@
    - **No coupling — one rule, one place**: a concept's properties (material, state, setting, rule) are defined in exactly one table or module; everything else reads it. If the same judgement appears in two or more places, centralise it instead of branching on ids or strings in each place. This includes test and demo fixtures: names, models and values that can change are taken from the source table (e.g. a function that builds fixtures from config), not hardcoded in each test.
    - **Animation derivation**: visual/animation states are derived at the end of each tick in `AnimationSystem` (`engine/presentation/`).
    - **Status effects**: all control / over-time effects live in `agent.effects` (fixed slots, `engine/core/Effects.ts`); their rules (polarity, hard CC, cleanses) are data in `data/status/effect_defs.ts`. Add an effect by adding a kind + def, not new `xxxTimer` fields (`tests/EffectFieldsRatchet.test.ts`).
-   - **Visual fields**: `agent.view` (`visualStatus`, `hitFlashTimer`, `visualOffset`) is written only by presentation code and `engine/core/ViewCommands.ts` (`triggerHitFlash`, `triggerHitShake`); simulation code calls those commands.
+   - **Visual fields**: `agent.view` (`visualStatus`, `hitFlashTimer`) is written only by presentation code and `engine/core/ViewCommands.ts` (`triggerHitFlash`); simulation code calls those commands.
 
 2. **Facade and barrel files**:
    - **Facades** (public API / lifecycle orchestration): `engine/renderer.ts`, `engine/game.ts`, `engine/systems/grid.ts`, `engine/systems/map.ts`. Do not modify them unless the task explicitly changes a public signature or the tick order.

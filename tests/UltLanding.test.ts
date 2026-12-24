@@ -7,6 +7,7 @@ import { HUDSystem } from '../engine/presentation/hud';
 import { CameraSystem } from '../engine/presentation/CameraSystem';
 import { SequenceSystem } from '../engine/presentation/visuals/SequenceSystem';
 import { ultFeelStore } from '../engine/presentation/vfx/UltFeelStore';
+import { unitBeats } from '../engine/presentation/vfx/UnitBeats';
 import { GridSystem } from '../engine/systems/grid';
 import { SkillExecutor } from '../engine/systems/combat/SkillExecutor';
 import { UnitFrameStore } from '../engine/renderers/frame/UnitFrame';
@@ -90,6 +91,7 @@ function battle(id: string, result: 'MISS' | 'ABSORB' | 'HIT' = 'HIT') {
 afterEach(() => {
     resetRandomSource();
     ultFeelStore.reset();
+    unitBeats.reset();
 });
 
 describe('VisualSystem 奧義事件接線', () => {
@@ -104,7 +106,7 @@ describe('VisualSystem 奧義事件接線', () => {
         expect(b.events.filter(e => e.type === 'DAMAGE' && e.text === result)).toHaveLength(8);
         expect(b.ult()).toEqual([[expect.closeTo(91 / 60, 6), 'ULT', 0.67]]);
         expect(b.dst.hp).toBe(99999);
-        expect(b.pose().stunScaleY).toBe(1);
+        expect(b.pose().reaction.scaleY).toBe(1);
         b.engine.clear();
     });
 
@@ -116,7 +118,7 @@ describe('VisualSystem 奧義事件接線', () => {
         expect(b.events.filter(e => e.type === 'DAMAGE' && e.text === 'ABSORB')).toHaveLength(1);
         expect(b.ult()).toEqual([[expect.closeTo(116 / 60, 6), 'ULT', 0.7]]);
         expect(b.shakes).toContain(0.7);
-        expect(b.pose().stunScaleY).toBe(1);
+        expect(b.pose().reaction.scaleY).toBe(1);
         b.engine.clear();
     });
 
@@ -134,16 +136,16 @@ describe('VisualSystem 奧義事件接線', () => {
     it('首段後下一 tick 普攻照原閃白，八段保留一般 HIT 及兩次 ULT', () => {
         const b = battle('wb_u4');
         b.advance(91);
-        expect(b.pose().stunScaleY).toBeCloseTo(0.74);
+        expect(b.pose().reaction.scaleY).toBeCloseTo(0.74);
         b.advance(1);
         new SkillExecutor().resolveHit(b.src, b.dst, findSkill('wb_b1'), undefined, b.engine, false);
         b.flush();
         expect(b.events.some(e => e.type === 'DAMAGE' && e.skill?.tag === 'BASIC')).toBe(true);
         expect(b.pose().flash).toBeCloseTo(2 / 3, 6);
         b.advance(19);
-        expect(b.pose().stunScaleY).toBeCloseTo(1, 3);
+        expect(b.pose().reaction.scaleY).toBeCloseTo(1, 3);
         b.advance(1);
-        expect(b.pose().stunScaleY).toBeCloseTo(0.66);
+        expect(b.pose().reaction.scaleY).toBeCloseTo(0.66);
         expect(b.ult().map(i => i[2])).toEqual([0.67, 0.69]);
         expect(b.impacts.filter(i => i[1] === 'HIT')).toHaveLength(9);
         b.engine.clear();

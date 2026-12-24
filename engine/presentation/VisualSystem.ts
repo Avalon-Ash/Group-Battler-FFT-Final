@@ -25,6 +25,8 @@
 // ╚══════════════════════════════════════════════════════════════════╝
 
 import { ultFeelStore } from "./vfx/UltFeelStore";
+import { unitBeats } from "./vfx/UnitBeats";
+import { CONTACT, lesserBeat } from "../../data/vfx/ult_contact";
 import { StatusPresentationSystem } from "./StatusPresentationSystem";
 import { GameEngine } from "../game";
 import { Agent, GameEvent } from "../../types";
@@ -79,12 +81,16 @@ export class VisualSystem {
         _camera: CameraSystem,
         sequences: SequenceSystem
     ) {
-        for (const a of engine.agents) if (!this.filmsPrepared.has(a)) { this.filmsPrepared.add(a); UnitVFXHandler.prepareFilms(a, engine); }
+        for (const a of engine.agents) {
+            if (!this.filmsPrepared.has(a)) { this.filmsPrepared.add(a); UnitVFXHandler.prepareFilms(a, engine); }
+            if (a.castingSkillIdx !== -1) unitBeats.swings.drop(a);
+        }
         if (events.length === 0) return;
         const impacts = this.getImpactSink(engine);
         events.forEach(event => {
             StatusPresentationSystem.process(event, engine.agents);
             if (event.type === 'STATUS_OBSERVATION') return;
+            unitBeats.swings.released(event, engine.battleTime, engine.agents);
             this.hudMapper.process(event, engine, hud, grid, impacts);
             if (event.type === 'CAST_FINISH' || event.type === 'PROJECTILE_HIT' || event.type === 'IMPACT_AOE') {
                 ultFeelStore.contact.landed(event, engine.battleTime);
@@ -132,10 +138,21 @@ export class VisualSystem {
 
             // 受擊反應不攔截原有 HIT / CRIT / MASSIVE 分級與中段震動。
             this.recordImpact(event, engine);
-            if (event.type === 'DAMAGE') ultFeelStore.contact.hit(event, engine.battleTime, engine.agents);
+            if (event.type === 'DAMAGE' && !event.text && (event.value ?? 0) > 0) unitBeats.swings.landed(event, engine.battleTime, engine.agents);
+            if (event.type === 'DAMAGE' && !ultFeelStore.contact.hit(event, engine.battleTime, engine.agents)) this.recoil(event, engine);
             this.vfxMapper.process(event, engine, vfx, grid, impacts, sequences);
         });
         ultFeelStore.contact.flush(engine);
+    }
+
+    /** 小招與普攻打到的人往後彈；剛挨過更重的一下就不換成輕的 */
+    private recoil(event: GameEvent, engine: GameEngine): void {
+        const beat = lesserBeat(event);
+        const target = beat && engine.agents.find(a => a.id === event.targetId);
+        if (!beat || !target) return;
+        const last = unitBeats.bodies.blow(target);
+        if (last && engine.battleTime - last.at < CONTACT.bodyGap && last.beat.squash >= beat.squash) return;
+        unitBeats.bodies.hit(target, engine.agents.find(a => a.id === event.sourceId), beat, engine.battleTime);
     }
 
     /** 場景反應的紀錄：每次扣血一筆，小招的範圍命中一筆（奧義的重音由 UltContact 記） */

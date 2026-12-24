@@ -7,6 +7,7 @@ import {
     selectUnitDirection,
     getAgentPhaseOffset
 } from '../data/units/appearance/unitAnim';
+import { windupProgress } from '../data/units/appearance/swing';
 import { computeDeathFade } from '../data/units/appearance/deathMotion';
 
 const dummyConfig: MapConfig = {
@@ -52,7 +53,7 @@ describe('unit animation and facing selection', () => {
             agent.hp = 0;
             agent.deathTimer = 0.375; // 50% of the 0.75s fall
 
-            expect(selectUnitAnim(agent)).toEqual({ anim: 'death', progress: null });
+            expect(selectUnitAnim(agent)).toMatchObject({ anim: 'death', progress: null });
             expect(computeDeathFade(agent.deathTimer, agent.DEATH_ANIM_DURATION).fall).toBeCloseTo(0.5, 9);
         });
 
@@ -60,15 +61,35 @@ describe('unit animation and facing selection', () => {
             expect(computeDeathFade(2.0, agent.DEATH_ANIM_DURATION).fall).toBe(1);
         });
 
-        it('Priority 2: Hit reaction takes precedence over cast, attack, walk and idle', () => {
+        it('受擊蓋過走路與待機，但不蓋正在出手的動作（ADR 0070）', () => {
             agent.hp = 100;
             agent.view.hitFlashTimer = 0.12;
-            agent.castingSkillIdx = 0;
             agent.isMoving = true;
-
             const result = selectUnitAnim(agent);
             expect(result.anim).toBe('hit');
             expect(result.progress).toBeCloseTo(1 - 0.12 / 0.15, 9);
+
+            agent.castingSkillIdx = 0;
+            agent.castTimer = 0.5;
+            expect(selectUnitAnim(agent).anim).toBe('cast');
+        });
+
+        it('兩次出手之間站著：actionState 停在 CASTING 也不空揮', () => {
+            agent.hp = 100;
+            agent.actionState = ActionState.CASTING;
+            expect(selectUnitAnim(agent)).toMatchObject({ anim: 'idle', progress: null });
+        });
+
+        it('放出去之後走路、受擊都不蓋；收刀時只讓走路', () => {
+            agent.hp = 100;
+            agent.isMoving = true;
+            const clock = { tau: 0, windup: 1, release: null };
+            const swing = { tag: 'BASIC' as const, progress: 0.7, recovering: false, clock };
+            expect(selectUnitAnim(agent, true, undefined, { swing, hurt: 0.2 })).toEqual({ anim: 'attack', progress: 0.7, released: true });
+            swing.recovering = true;
+            expect(selectUnitAnim(agent, true, undefined, { swing, hurt: null }).anim).toBe('walk');
+            agent.isMoving = false;
+            expect(selectUnitAnim(agent, true, undefined, { swing, hurt: 0.2 }).anim).toBe('attack');
         });
 
         it('Priority 3: Cast / Attack takes precedence over move and idle', () => {
@@ -80,7 +101,7 @@ describe('unit animation and facing selection', () => {
 
             const result = selectUnitAnim(agent);
             expect(result.anim).toBe('cast');
-            expect(result.progress).toBeCloseTo(0.5, 9);
+            expect(result.progress).toBeCloseTo(windupProgress(0.5, 1), 9);
         });
 
         it('Cast falls back to attack when unit lacks cast animation', () => {
@@ -92,7 +113,7 @@ describe('unit animation and facing selection', () => {
 
             const result = selectUnitAnim(agent, false);
             expect(result.anim).toBe('attack');
-            expect(result.progress).toBeCloseTo(0.5, 9);
+            expect(result.progress).toBeCloseTo(windupProgress(0.5, 1), 9);
         });
 
         it('Priority 4: Walk takes precedence over idle', () => {
@@ -101,7 +122,7 @@ describe('unit animation and facing selection', () => {
             agent.castingSkillIdx = -1;
             agent.isMoving = true;
 
-            expect(selectUnitAnim(agent)).toEqual({ anim: 'walk', progress: null });
+            expect(selectUnitAnim(agent)).toMatchObject({ anim: 'walk', progress: null });
         });
 
         it('Priority 5: Idle when no active action or movement', () => {
@@ -111,7 +132,7 @@ describe('unit animation and facing selection', () => {
             agent.isMoving = false;
             agent.actionState = ActionState.IDLE;
 
-            expect(selectUnitAnim(agent)).toEqual({ anim: 'idle', progress: null });
+            expect(selectUnitAnim(agent)).toMatchObject({ anim: 'idle', progress: null });
         });
     });
 

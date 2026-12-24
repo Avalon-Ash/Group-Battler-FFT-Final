@@ -1677,8 +1677,8 @@ export const R3D_UNIT = {
     /** 一次性動作最多播到 clip 長度的這個比例（到 1 會繞回第一格） */
     CLIP_END: 0.999,
     /**
-     * 換到這個動作時，舊姿勢在幾秒內讓完（戰鬥時間，ADR 0068）。受擊全長只露出 0.1 秒（UNIT_BODY.hitFlashDuration 減
-     * unitAnim 的 HIT_THRESHOLD_S），攻擊最短 0.2 秒，所以它們要短；回到待機可以慢。
+     * 換到這個動作時，舊姿勢在幾秒內讓完（戰鬥時間，ADR 0068）。受擊要一下就縮起來（HURT.SECONDS 是 0.32 秒，
+     * 前三分之一最快），攻擊最短 0.2 秒，所以它們要短；回到待機可以慢。前搖接放出去之後不過渡（ADR 0070）。
      */
     BLEND_S: { idle: 0.16, walk: 0.12, attack: 0.08, cast: 0.12, hit: 0.04, death: 0.08 },
     /** 受光色帶：法線與光的夾角從背光到正對光，等距取樣、線性內插（ADR 0065：手繪感的柔明暗交界，不是三階平塗） */
@@ -1806,8 +1806,15 @@ export const R3D_TRAIL = {
     CORE_WHITE_MIX: 0.35,
     /** 排在畫家橋（renderOrder 0，障礙物寫深度）之後、被擋住剪影（R3D_UNIT.XRAY_RENDER_ORDER＝2）之前 */
     RENDER_ORDER: 1,
-    /** 動態頂點緩衝的初始與每次擴充容量（四邊形數；每隻衝刺單位最多 AFTERIMAGE.MAX_GHOSTS＋2 個） */
+    /** 動態頂點緩衝的初始與每次擴充容量（四邊形數；每隻衝刺單位最多 AFTERIMAGE.MAX_GHOSTS＋2 個，揮刀的再加 BLADE.QUADS） */
     CAPACITY_STEP: 64,
+    /**
+     * 刀光（ADR 0070）：刀掃過的面，跟著刀走。TAIL_S：留住前幾秒（戰鬥時間）的弧；QUADS：分幾段；
+     * STEPS：每個模型的每個出手動作取樣幾格。從刀的幾成開始亮看 unitModels 的 BLADE_FROM。刀尖每秒走不到 SPEED[0] 個模型單位（單位高 2.2）看不見、到 SPEED[1] 全亮，
+     * 所以抬手、定住、收刀自然沒有刀光。ALPHA、POWER：頭端多亮、往尾巴多快暗。WHITE：刀尖那一側往白色混幾成；
+     * GAIN：在 HDR_GAIN 之外再乘多少（草地與沙地很亮，照拖曳光的亮度看不出來）
+     */
+    BLADE: { TAIL_S: 0.1, QUADS: 16, STEPS: 90, SPEED: [6, 17], ALPHA: 1, POWER: 1, WHITE: 0.8, GAIN: 2.4 },
 } as const;
 
 /**

@@ -641,7 +641,7 @@ export class Render3D {
         if (this.units.outlineGroup.children.length > 0) {
             this.units.setOutlineCanvasSize(lW, lH);
         }
-        this.trails.sync(pipeline.worldOps);
+        this.trails.sync(pipeline.worldOps, this.units);
         const timed = this.timingEnabled;
         const tCapture = timed ? performance.now() : 0;
         let tBridge = tCapture;

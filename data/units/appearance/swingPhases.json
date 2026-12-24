@@ -1,0 +1,7 @@
+{
+  "raise": { "frames": 10, "seconds": 0.26 },
+  "hold": { "frames": 5 },
+  "strike": { "frames": 10, "seconds": 0.1 },
+  "follow": { "frames": 8, "seconds": 0.13 },
+  "recover": { "frames": 12, "seconds": 0.34 }
+}

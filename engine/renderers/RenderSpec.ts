@@ -164,7 +164,7 @@ export class RenderSpec {
         s += "讀不到每幀快照，用上表的模擬高度函式。\n\n";
         s += "**核心寶石（UnitCorePainter）**：投影可見（活著、出生動畫結束、非拖曳預覽）時畫在投影中心的 BEHIND 層：**直立面往後推（§15 的推移），被角色擋住、不蓋住臉**，\n";
         s += "光暈放大 CORE_VISUAL.behindGlowScale 從角色輪廓邊緣透出：平時很淡（projectedGlow），施法（projectedCastGlow）與受擊（hitGlow × hitFlashTimer 比例）時亮起；\n";
-        s += "位置＝getProjectionCenterY，再加純繪製位移（受擊晃動 visualOffset），跟著 physics.z 與 §5 漂浮（單位整體一起浮）。只改遮擋與外觀，發射點／受擊點不變。\n";
+        s += "位置＝getProjectionCenterY（不跟挨打的後仰），跟著 physics.z 與 §5 漂浮（單位整體一起浮）。只改遮擋與外觀，發射點／受擊點不變。\n";
         s += "投影不可見（編輯模式拖曳預覽、放置幽靈、出生前）維持實體寶石，懸在棋座上（CORE_VISUAL.hoverHeight），走 FRONT 層（直立面往鏡頭推，在角色前面）；出生動畫期間依 spawnTimer 從棋座升到投影中心，FRONT 淡出、BEHIND 淡入。\n\n";
         s += "高度有兩種：模擬高度 engine.getTerrainHeight（物理、AI、事件）與繪製用高度（RenderPipeline 傳給各繪製端的 getTerrainHeight，\n";
         s += "＝模擬高度 − 該格漂浮位移）。單位、屍體、狀態、HUD、貼地特效用繪製用高度；模擬端永遠不讀繪製用高度。\n\n";
@@ -264,7 +264,8 @@ export class RenderSpec {
         s += "- 條件：物理速度 > VFX_PARAM.SPEED_TILT_THRESHOLD；屍體、拖曳預覽、放逐、變羊沒有殘影；距離本體不到 AFTERIMAGE.MIN_SEPARATION_PX 的點省略。\n";
         s += "- 停留：UnitFrameStore 以單位物件為鍵保存最後一組殘影的世界 x、繪製 Y（已扣該點繪製高度）、z 與原 alpha；高速期間峰值 ≥ AFTERIMAGE.LINGER_MIN_PEAK_SPEED 才在降速後停留 AFTERIMAGE.LINGER_SEC，依 battleTime 線性淡出，暫停不流逝。\n";
         s += "  停留每幀只減目前 footX／floorY 轉成局部偏移，不再重取地形高度，故殘影固定在原路徑。仍跟隨單位 op 排序及轉場；新高速軌跡取代舊記憶，死亡、移除、隱藏、放逐、拖曳或變羊清除記憶。槽位每單位初次高速時配置並重用，無每幀新增殘影物件；一般移動與近戰前衝不延長。\n";
-        s += "- 繪製：UnitTrail 沿 ghosts 拉一條陣營色（TEAM_COLORS）光帶，頭寬亮、尾窄淡，起點與終點各一圈地面光環；整條隨 ghosts[0].alpha ÷ AFTERIMAGE.ALPHA_NEAREST 淡出。位置只經 WorldSpace，參數在 R3D_TRAIL。\n\n";
+        s += "- 繪製：UnitTrail 沿 ghosts 拉一條陣營色（TEAM_COLORS）光帶，頭寬亮、尾窄淡，起點與終點各一圈地面光環；整條隨 ghosts[0].alpha ÷ AFTERIMAGE.ALPHA_NEAREST 淡出。位置只經 WorldSpace，參數在 R3D_TRAIL。\n";
+        s += "- 刀光（ADR 0070）和拖曳光同一個網格：刀根與刀尖的位置＝BladePath（攻擊動作取樣，模型空間）× UnitLayer 給的模型矩陣，往回取 R3D_TRAIL.BLADE.TAIL_S 秒。它跟著模型本體（含挨打的後仰）。\n\n";
 
         s += "## 11. 奧義專屬演出層 (Ultimate Feel Layers)\n\n";
         s += "奧義主特效的爆點對齊傷害那一刻，由連續圖配方的 hit 決定（tools/assets/vfx-film/recipes.mjs），執行期不調它的不透明度。UnitPose 將受擊回彈與暈眩共用腳底支點，重音用原輪廓通道描暗邊，玩家金邊優先，不改地塊光。UnitFrame、排序、點選、發射與受擊點不變。同一批事件的多次落地由 UltContact.flush 取最大值，當下經 DirectorSystem.flushShake 只震一次。受擊破片是場景裡的 GPU 粒子（ImpactFx，§15「大氣與命中反應」）。\n";
@@ -316,6 +317,8 @@ export class RenderSpec {
         s += "所以單位站在格心、沒離地時和那一格 TERRAIN op 的頂面中心是同一個場景點，轉場落下與漂浮時跟著地塊動。前後由深度決定，不看 §2 的 sortBias、腳下格滯後、腳點死區。\n";
         s += "姿勢（UnitPose.computeUnitPose）每幀由模擬狀態與戰鬥時間導出，自己沒有跨幀狀態（selectUnitDirection 記著上次換向的時間）：動作判定＝selectUnitAnim、面向＝selectUnitDirection 的四個方向查 R3D_UNIT.YAW_DEG、\n";
         s += "換動作時舊姿勢停在那一格，在 R3D_UNIT.BLEND_S 秒（戰鬥時間）內讓完（UnitLayer，ADR 0068）；時間倒回就直接切。\n";
+        s += "出手的快慢（ADR 0070）：前搖與放出去之後各佔攻擊 clip 的前後兩半，換算在 data/units/appearance/swing.ts；打到的那一格永遠是前搖走完那一刻。放出去之後的跟隨、挨打的後仰由 UnitBeats 記時刻，UnitPose 每幀導出。\n";
+        s += "挨打的反應（UnitPose.reaction）是地面方向 (x, 未投影 y) 的傾角，UnitLayer 繞腳底套在模型本體上（投出來的影子跟著歪）：腳、腳底錨點、棋座、血條、受擊點都不動。\n";
         s += "離地高度＝physics.z（屍體再加擊飛彈跳、減淡出下沉）、淡出＝computeDeathFade 與 unitFallAlpha。模型縮放讀型錄，scale 為 null 時先用 projectionHeadHeight 取頭頂高度，再以 WorldSpace.heightLength 換成場景高度，除以 R3D_UNIT.MODEL_HEAD_TOP。\n";
         s += "拖曳預覽投影不可見（§4），不畫本體。血條錨點、點選身體框與障礙物淡出範圍沿用頭頂高度（§4）。換模型沿用腳底位置與面向。本體的局部位移用當下模型縮放的倒數換算。\n";
         s += "材質（UnitMaterial）：底色貼圖的 alpha 是材質代碼（1 霧面、0.5 金屬、0 發光；ADR 0065），讀完設回 1；glb 的頂點色 COLOR_0 紅＝遮蔽（乘在整個受光結果上，新單位是 1）、綠＝1−柔高光、藍＝1−絨毛感；視角掠射處朝天的一側加邊緣光、其餘壓暗。\n";

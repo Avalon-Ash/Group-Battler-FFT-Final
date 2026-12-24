@@ -177,18 +177,6 @@ describe('變羊：UnitLayer', () => {
         expect(layer.group.children.length, '舊的要拿掉').toBe(1);
     });
 
-    it('受擊位移照羊的縮放換算：畫面上移動的距離和原本一樣', () => {
-        const layer = makeLayer();
-        const a = unit('a', 0);
-        a.view.visualOffset.y = -12;
-        const bodyWorldY = () => { const root = layer.rootOf(a)!; return root.children[0].position.y * root.scale.y; };
-        sync(layer, [a]);
-        const before = bodyWorldY();
-        a.view.visualStatus = 'POLYMORPH';
-        sync(layer, [a]);
-        expect(bodyWorldY()).toBeCloseTo(before, 10);
-    });
-
     it('羊沒有的動作播待機，而且照循環時間播（一次性動作的進度不會讓待機頓住或倒轉）', () => {
         const layer = makeLayer();
         const a = unit('a', 0);

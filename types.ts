@@ -58,7 +58,6 @@ export type SpecialVisualStatus = 'NONE' | 'FROZEN' | 'POLYMORPH' | 'STASIS' | '
 export interface AgentView {
     visualStatus: SpecialVisualStatus;
     hitFlashTimer: number;
-    visualOffset: Point;
     /** Fixed receipts; runtime writer: StatusPresentationSystem; lifecycle: ViewCommands. */
     statusPresentation: StatusPresentation;
 }

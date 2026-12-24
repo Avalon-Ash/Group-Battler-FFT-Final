@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
-import { CONTACT } from '../data/vfx/ult_contact';
+import { BODY_REBOUND, CONTACT } from '../data/vfx/ult_contact';
 import { GAME_LOOP_PARAM } from '../constants';
 import { GameEngine, type Agent } from '../engine/game';
 import { createGameEvent } from '../engine/events/GameEventPool';
@@ -8,6 +8,7 @@ import { hitOffsets } from '../engine/math/HitCadence';
 import { random, resetRandomSource } from '../engine/math/rng';
 import { SkillExecutor } from '../engine/systems/combat/SkillExecutor';
 import { ultFeelStore } from '../engine/presentation/vfx/UltFeelStore';
+import { unitBeats } from '../engine/presentation/vfx/UnitBeats';
 import { outlineKindOf } from '../engine/renderers/units/outlineKind';
 import { Team, type GameEvent, type Skill } from '../types';
 
@@ -50,12 +51,14 @@ function arrange() {
 }
 
 function pose(a: Agent, t: number) {
-    const out = { scaleY: 1, rollRad: 0 };
-    impact.apply(a, t, out);
+    const out = { ...CALM };
+    unitBeats.bodies.react(a, t, out);
     return out;
 }
+const CALM = { tiltX: 0, tiltY: 0, scaleY: 1 };
 afterEach(() => {
     ultFeelStore.reset();
+    unitBeats.reset();
     resetRandomSource();
 });
 
@@ -133,11 +136,12 @@ describe('奧義命中', () => {
             else expect(p.scaleY).toBeGreaterThan(1 - CONTACT.crush.squash);
         }
         expect(shakes).toEqual([CONTACT.crush.shake]);
-        expect(pose(dst, hold + CONTACT.rebound + CONTACT.settle + dt)).toEqual({ scaleY: 1, rollRad: 0 });
+        expect(pose(dst, hold + BODY_REBOUND.rebound + BODY_REBOUND.settle + dt)).toEqual(CALM);
         expect(outlineKindOf(dst, CONTACT.outline)).toBeNull();
         ultFeelStore.reset();
+        unitBeats.reset();
         expect(outlineKindOf(dst, 0)).toBeNull();
-        expect(pose(dst, 0)).toEqual({ scaleY: 1, rollRad: 0 });
+        expect(pose(dst, 0)).toEqual(CALM);
         engine.clear();
     });
 
@@ -153,6 +157,18 @@ describe('奧義命中', () => {
         expect(pose(dst, 0).scaleY).toBeCloseTo(1 - CONTACT.crush.squash);
         engine.director.update(engine, dt);
         expect(shakes).toEqual([CONTACT.crush.shake]);
+        engine.clear();
+    });
+
+    it('剛挨過普攻不會吃掉奧義的重音（這一局先前中過奧義也一樣）', () => {
+        const { engine, src, dst, damage } = arrange();
+        impact.start(src.id, meteor.id);
+        impact.hit(damage(meteor), 0, engine.agents);
+        unitBeats.bodies.hit(dst, src, { hold: 0.035, squash: 0.09, tilt: 0.17 }, 20);
+        impact.start(src.id, meteor.id);
+        expect(impact.hit(damage(meteor), 20.1, engine.agents)).toBe(true);
+        expect(pose(dst, 20.1).scaleY).toBeCloseTo(1 - CONTACT.crush.squash);
+        expect(outlineKindOf(dst, 20.1)).toBe('CONTACT');
         engine.clear();
     });
 
