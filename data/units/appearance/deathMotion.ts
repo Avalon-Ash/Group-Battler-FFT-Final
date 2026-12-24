@@ -109,7 +109,8 @@ export interface DeathGroundQuery {
 /**
  * 屍體腳下的地面高度（純函式，渲染層無狀態）。
  * 擊飛滑行的終點是繪製位移，物理不知道屍體移動了。屍體滑到的格子：
- *  - 有地面：高度跟著該格地面（較高／較低都一樣）
+ *  - 有地面：從死亡那一格的高度，跟著滑行進度平滑過渡到停下那一格的高度。中途經過哪幾格不看：
+ *    沿著鋸齒狀的格界滑時，腳點會在高低兩格之間來回，照腳點取高度屍體就上下閃（使用者 2026-12-25）
  *  - 已塌陷（虛空）：從滑出地塊的那一刻起以重力墜落（`PHYSICS.GRAVITY`），回收仍走原本的死亡計時
  * 滑出地塊的時間用滑行軌跡以固定間隔取樣求得；只要軌跡曾經過虛空就視為已掉落。
  */
@@ -137,6 +138,14 @@ export function computeDeathGround(
         }
     }
     const o = computeDeathOffset(vx, vy, vz, t);
+    const rest = computeDeathOffset(vx, vy, vz, Infinity);
+    const from = q.hexAt(baseX, baseY), to = q.hexAt(baseX + rest.x, baseY + rest.y);
+    if (q.hasGround(from.q, from.r) && q.hasGround(to.q, to.r)) {
+        const slide = Math.hypot(rest.x, rest.y);
+        const p = slide > 0 ? Math.min(1, Math.hypot(o.x, o.y) / slide) : 1;
+        const h0 = q.heightAt(from.q, from.r), h1 = q.heightAt(to.q, to.r);
+        return { height: h0 + (h1 - h0) * p * p * (3 - 2 * p), fellAt: null };
+    }
     const hex = q.hexAt(baseX + o.x, baseY + o.y);
     if (q.hasGround(hex.q, hex.r)) return { height: q.heightAt(hex.q, hex.r), fellAt: null };
     const fall = Math.max(0, t - end);
