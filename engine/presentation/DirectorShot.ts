@@ -150,14 +150,15 @@ export class CameraWindow {
         this.y = null;
     }
 
-    public update(fx: number, fy: number, zoom: number, W: number, H: number): { x: number; y: number } {
+    /** scale＝視窗大小的倍率（玩家主角用 PLAYER_WINDOW_SCALE） */
+    public update(fx: number, fy: number, zoom: number, W: number, H: number, scale = 1): { x: number; y: number } {
         if (this.x === null || this.y === null) {
             this.x = fx;
             this.y = fy;
             return { x: this.x, y: this.y };
         }
 
-        const shortSide = Math.min(W, H);
+        const shortSide = Math.min(W, H) * scale;
         const halfW = (DIRECTOR_PARAM.WINDOW_X * shortSide) / zoom;
         const halfH = (DIRECTOR_PARAM.WINDOW_Y * shortSide) / zoom;
 

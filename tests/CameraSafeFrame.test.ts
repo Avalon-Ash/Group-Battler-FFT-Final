@@ -57,6 +57,24 @@ describe('CameraSystem 安全框', () => {
         for (let i = 0; i < 120; i++) { cam.update(1 / 60); expect(inside(cam, far)).toBe(true); }
     });
 
+    it('手動放大、縮小之後，主角在螢幕上的位置和導播算的一樣（不會被推到框邊）', () => {
+        const f = frame(1000, 500, -80);
+        const wanted = { dx: 60, dy: 40 };
+        for (const manual of [null, 2, 0.5]) {
+            const cam = new CameraSystem();
+            cam.snapTo(1000, 500, 0.8);
+            cam.setSafeFrame(f);
+            if (manual !== null) cam.applyZoom(manual);
+            for (let i = 0; i < 600; i++) {
+                cam.setDirectorTarget(f.x - (wanted.dx + f.shiftX) / 0.8, f.y - (wanted.dy + f.shiftY) / 0.8, 0.8);
+                cam.update(1 / 60);
+            }
+            const o = offset(cam, f);
+            expect(o.dx, `zoom ${manual}`).toBeCloseTo(wanted.dx, 0);
+            expect(o.dy, `zoom ${manual}`).toBeCloseTo(wanted.dy, 0);
+        }
+    });
+
     it('沒有安全框時不限制；reset 清掉安全框', () => {
         const cam = new CameraSystem();
         cam.snapTo(0, 0, 1);
@@ -100,6 +118,36 @@ describe('PLAY：導播帶安全框、技能鈕連點兩下、技能鈕亮暗', 
             expect(settledZoom(watch, 393, 659)).toBeCloseTo(DIRECTOR_CLOSE.MIN_ZOOM, 5);
         } finally {
             setDirectorFraming(false);
+        }
+    });
+
+    it('主角站到島的哪一邊，都留在畫面中央那一塊，鏡頭往島心讓；換目標不改縮放', () => {
+        const { e, hero } = play();
+        e.screenW = 1280;
+        e.screenH = 720;
+        const { x: mx, y: my } = HexUtils.toPx(Math.floor((e.mapConfig.w - 1) / 2), Math.floor((e.mapConfig.h - 1) / 2), e.mapConfig);
+        let last = { x: 0, y: 0, zoom: 1 };
+        let safe: CameraSafeFrame | undefined;
+        e.bus.on('CAMERA_MOVE', (f) => { last = f; safe = f.safe; });
+        const settle = () => { for (let i = 0; i < 300; i++) e.director.update(e, 1 / 60); };
+        const C = DIRECTOR_PARAM.PLAYER_CENTER;
+        for (const [dx, dy] of [[600, 0], [-600, 0], [0, 500], [0, -500], [0, 0]]) {
+            hero.px = mx + dx;
+            hero.py = my + dy;
+            settle();
+            const offX = (safe!.x - last.x) * last.zoom - safe!.shiftX, offY = (safe!.y - last.y) * last.zoom - safe!.shiftY;
+            // 中央區＝往島心讓的上限＋縮小後的鏡頭視窗
+            const slack = 720 * DIRECTOR_PARAM.WINDOW_Y * DIRECTOR_PARAM.PLAYER_WINDOW_SCALE;
+            expect(Math.abs(offX), `${dx},${dy}`).toBeLessThanOrEqual(640 * C.X + slack + 1e-6);
+            expect(Math.abs(offY), `${dx},${dy}`).toBeLessThanOrEqual(360 * C.Y + slack + 1e-6);
+            if (dx) expect(Math.sign(offX)).toBe(Math.sign(dx));
+            if (dx) expect(Math.abs(offX)).toBeGreaterThan(640 * C.X * 0.5);
+        }
+        const zoom = last.zoom;
+        for (const foe of e.agents.filter((a) => a.side !== hero.side)) {
+            hero.target = foe;
+            settle();
+            expect(last.zoom).toBeCloseTo(zoom, 6);
         }
     });
 
