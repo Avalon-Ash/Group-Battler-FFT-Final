@@ -16,8 +16,8 @@ import type { SpatialHazard } from '../../types';
 export type HazardType = SpatialHazard['type'];
 
 export interface HazardVisualDef {
-    /** 液面底：地形液面的循環影格快取（TerrainLoopAtlas），time × speed 播放 */
-    liquid?: { color: string; intensity: number; speed: number };
+    /** 液面底：地形液面的循環影格快取（TerrainLoopAtlas），time × speed 播放；alpha＝整片的不透明度 */
+    liquid?: { color: string; intensity: number; speed: number; alpha: number };
     /** 每格的零件層（錨點＝格子頂面中心） */
     layers: readonly PartLayer[];
     /** 只畫在危害中心格（SpatialHazard.centerQ／centerR）的零件層：例如重力漩渦 */
@@ -36,13 +36,14 @@ export const HAZARD_RENDER = {
 } as const;
 
 export const HAZARD_VISUALS: Record<HazardType, HazardVisualDef> = {
-    /** 熔岩：液面＋發光裂紋＋地面光＋竄起的火舌與餘燼。火舌用一般混合：加法疊在藍色地面上，紅色外焰會變紫 */
+    /** 熔岩：液面＋發光裂紋＋地面光＋竄起的火舌與餘燼。火舌用一般混合：加法疊在藍色地面上，紅色外焰會變紫。
+     * 火場一次蓋十幾格：底要透得出地面與格線，火舌要矮、要透，站在裡面的單位才看得到（使用者 2026-12-25：整個戰場都會被蓋掉） */
     FIRE: {
-        liquid: { color: '#ea580c', intensity: 1, speed: 3 },
+        liquid: { color: '#ea580c', intensity: 1, speed: 3, alpha: 0.5 },
         layers: [
             { spec: { kind: 'glow', radius: 40, ramp: 'ASH_FIRE' }, flat: true, alpha: 0.28, pulse: { amp: 0.06, hz: 1.2 } },
-            { spec: { kind: 'rays', radius: 32, count: 7, ramp: 'ASH_FIRE', lengthJitter: 0.75, seed: 1 }, flat: true, alpha: 0.7 },
-            { spec: { kind: 'flame', height: 38, ramp: 'ASH_FIRE', jagged: true }, count: 3, orbitRadius: 14, rise: { height: 14, period: 1.1 }, alpha: 0.9, blend: 'source-over' },
+            { spec: { kind: 'rays', radius: 32, count: 7, ramp: 'ASH_FIRE', lengthJitter: 0.75, seed: 1 }, flat: true, alpha: 0.45 },
+            { spec: { kind: 'flame', height: 26, ramp: 'ASH_FIRE', jagged: true }, count: 2, orbitRadius: 20, rise: { height: 8, period: 1.1 }, alpha: 0.55, blend: 'source-over' },
             { spec: { kind: 'glow', radius: 3, ramp: 'ASH_FIRE', hard: true }, count: 4, orbitRadius: 20, rise: { height: 46, period: 1.6 }, alpha: 0.9, decor: true },
         ],
         spawnVfx: 'FX_HIT_RED_MAGMA',
