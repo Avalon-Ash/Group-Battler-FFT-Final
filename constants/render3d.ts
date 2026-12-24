@@ -1546,8 +1546,8 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.75,
         tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
         // patScale 1.3→0.7（12-10 熔岩包）：岩殼板放大到跨格，不再每格一套小板（floor-material §12）
-        tilePattern: 0x8c5038, patScale: 0.7, patAmp: 0.7, patCells: 0.8, patGrain: 0.06,
-        tileRim: 0xc4b8b4, rimGlow: 0.6,
+        tilePattern: 0x9a5a40, patScale: 0.7, patAmp: 0.88, patCells: 0.8, patGrain: 0.06,
+        tileRim: 0xc4b8b4, rimGlow: 0.75,
         topJitter: 0.02,
         sideFloor: 0x4a2220, shadowFloor: 0x8078a0, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x541a06, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
