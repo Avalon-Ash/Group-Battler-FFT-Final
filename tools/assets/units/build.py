@@ -843,7 +843,8 @@ def build(characters_dir, src, out_dir, name):
         if wide:                                           # or that sleeve to the coat, from the armpit down
             fused |= (limb(w)[t].sum(1) % 3 > 0) & (under_arm(v, mk)[t].max(1) > 0)
         whole = ((edge(up) < 2.2 * edge(v)) | (edge(up) < 0.03)).all(1) | (((arm == 0) | (arm == 3)) & ~fused)       # a cape may stretch
-        whole &= (load[t].sum(1) % 3 == 0) | (w[t][:, :, BONES.index('head')].max(1) < 0.5)            # arrows in a pigtail: the head turns, they do not
+        if name in ARROWS:                                 # out of the pigtail: the head turns, they do not
+            whole &= (load[t].sum(1) % 3 == 0) | (w[t][:, :, BONES.index('head')].max(1) < 0.5)
         label = components(t[whole], len(v))
         group = label[t[whole][:, 0]]
         names, count = np.unique(group, return_counts=True)

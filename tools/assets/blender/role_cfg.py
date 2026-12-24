@@ -2,6 +2,9 @@
 tests/UnitModelCatalog.test.ts.
 """
 
+# What a unit does while something else has control of it: posed from scratch in ../units/stance.py, the same names for every role.
+CONTROL = {'stun': 'Stunned', 'pushed': 'Pushed', 'pulled': 'Pulled', 'root': 'Rooted', 'flee': 'Fleeing'}
+
 ROLE_CFG = {
     'TANK': {
         'anims': {'idle': 'Idle', 'walk': 'Walking_A', 'attack': '1H_Melee_Attack_Slice_Diagonal',

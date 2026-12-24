@@ -25,6 +25,20 @@ async function repaintAtlas(bytes) {
     return sharp(data, { raw: info }).webp(WEBP).toBuffer();
 }
 
+/** 從頭到尾都等於骨頭預設姿勢的軌：播放器沒有軌時用的就是預設姿勢，拿掉畫面一樣。一個動作 123 條裡約一百條是這種，檔頭佔掉四成 */
+const STILL = 1e-5;
+function dropStillTracks(doc) {
+    for (const clip of doc.getRoot().listAnimations()) for (const channel of clip.listChannels()) {
+        const node = channel.getTargetNode(), path = channel.getTargetPath(), sampler = channel.getSampler();
+        const rest = { translation: () => node.getTranslation(), rotation: () => node.getRotation(), scale: () => node.getScale() }[path]();
+        const keys = sampler.getOutput(), key = [];
+        const same = (sign) => { for (let i = 0; i < keys.getCount(); i++) if (keys.getElement(i, key).some((v, k) => Math.abs(sign * v - rest[k]) > STILL)) return false; return true; };
+        if (!same(1) && !(path === 'rotation' && same(-1))) continue;
+        channel.dispose();
+        if (!clip.listChannels().some((c) => c.getSampler() === sampler)) sampler.dispose();
+    }
+}
+
 function roundPositions(doc) {
     for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
         const position = prim.getAttribute('POSITION');
@@ -42,6 +56,7 @@ for (const file of readdirSync(from).filter((f) => /^skin_.*\.glb$/.test(f))) {
     for (const t of root.listTextures()) t.setImage(await repaintAtlas(t.getImage())).setMimeType('image/webp');
     doc.createExtension(EXTTextureWebP).setRequired(true);
     await doc.transform(prune(), dedup(), resample());
+    dropStillTracks(doc);
     // 重取樣後要重讀一次檔，去重才有效（不重讀檔案大三倍，實測）
     const packed = await io.readBinary(await io.writeBinary(doc));
     packed.createExtension(KHRMeshQuantization).setRequired(true);      // quantize() 只在位置也量化時才自己宣告

@@ -15,6 +15,7 @@ import numpy as np
 from mathutils import Quaternion, Vector
 
 from props import held_as, props_of
+from role_cfg import CONTROL
 
 PERIOD = 2.6            # seconds of one breath
 SIDES = (('l', 1), ('r', -1))
@@ -225,6 +226,88 @@ LET_GO = sum(FRAMES[k] for k in ('raise', 'hold', 'strike'))       # the frame a
 LEAD = {'root': 0, 'hips': 2.5, 'spine': 2.0, 'chest': 1.4, 'head': 0.5, 'feet': 2.5, 'aim': -0.4}
 # Sleeve and side are one skin and no bone takes up a twist: what the hand turns about the forearm goes mostly into forearm and wrist
 TWIST = {'upper': 0.2, 'fore': 0.72, 'most': 30}
+
+
+# Under somebody else's control. Seen from far off these have to differ in outline from the stance and from each other, and to be
+# read within a few frames: most stuns last half a second, a push a third of one.
+# nod, loll: the head tips forward, and over to the side
+LIMP = {'upper': (14, 6), 'fore': (6, 10)}
+FLAILED = {'upper': (52, 62), 'fore': (34, 78)}         # the arms stay where the body was
+DRAGGED = {'upper': (50, -58), 'fore': (36, -40)}
+COVER = {'upper': (30, 96), 'fore': (-34, 168)}         # a hand over the head
+STUNNED_S, ROOTED_S, SHOVED_S, HASTE = 1.5, 1.4, 0.5, 1.45
+
+
+def loose(stance, s, arm, much, droop=0.0, clear=0):
+    """That arm on its way to `arm`; one that holds something goes only part of it, `clear` of the body by so many degrees, and the thing sinks."""
+    own = stance[s]
+    if 'hugged' in own:
+        return own
+    staff = own.get('aim', (0, 0, 0))[2] >= 0.9 and 'face' not in own      # a hand that sinks would lay it on the ground
+    k = much * (0.12 if staff and droop else 0.45 if 'aim' in own else 1)
+    out = {**own, **{q: tuple(a + (b - a) * k for a, b in zip(own[q], arm[q])) for q in ('upper', 'fore')}}
+    if 'aim' in own:
+        out['upper'] = (out['upper'][0] + clear, out['upper'][1])
+    if staff and clear and not droop:                                    # out from under the brim of a hat
+        out['aim'] = (own['aim'][0] - 0.55, own['aim'][1] - 0.15, 1)
+    if staff and droop:                                                  # the body sinks, the grip does not
+        out['upper'], out['fore'] = (out['upper'][0], out['upper'][1] + 26), (out['fore'][0], out['fore'][1] + 24)
+    if 'aim' in own and droop:
+        x, y, z = own['aim']
+        out['aim'] = (x - 0.2 * droop, y - 0.4 * droop, z) if staff else (x, y - droop, z - 0.35 * droop)
+    return out
+
+
+def stunned(stance, u):
+    """Out on its feet: the knees give, arms hang, the head rolls round."""
+    a = 2 * math.pi * u
+    lean = 21 + 7 * math.sin(a)
+    hang = {'upper': (LIMP['upper'][0], lean + 6 * math.sin(a - 0.9)), 'fore': (LIMP['fore'][0], lean + 10 * math.sin(a - 1.4))}
+    return {'turn': 0.4 * stance['turn'] + 10 * math.sin(a + 0.6), 'lean': lean, 'look': 12 * math.sin(a - 0.4), 'nod': 13 + 11 * math.sin(a), 'loll': 24 * math.cos(a),
+            'hips': (0.075 * math.cos(a), 0.03 + 0.02 * math.sin(a), 0.115 + 0.02 * math.sin(2 * a)),
+            'feet': {s: (x + 0.03, f, out + 6) for s, (x, f, out) in stance['feet'].items()}, **{s: loose(stance, s, hang, 1, 0.3, 14) for s, _ in SIDES}}
+
+
+def rooted(stance, u):
+    """The feet will not come: it pulls to one side, then to the other."""
+    side = math.sin(2 * math.pi * u)
+    pull = abs(side) ** 0.7
+    brace = {'upper': (46, 18), 'fore': (30, 34)}
+    return {'turn': 30 * side, 'lean': 26 - 22 * pull, 'look': -18 * side, 'nod': 28 - 14 * pull, 'loll': 8 * side,
+            'hips': (0.10 * side, -0.02, 0.13 - 0.12 * pull), 'feet': stance['feet'], **{s: loose(stance, s, brace, 1) for s, _ in SIDES}}
+
+
+def shoved(first, then):
+    """Off its balance, then sliding to a stop on spread feet, then home."""
+    def pose(stance, u):
+        ways = [{'nod': 0, 'loll': 0, **{k: stance[k] for k in ('turn', 'lean', 'look', 'hips', 'feet', 'l', 'r')}}]
+        for change in (first, then):
+            arm = change['arms']
+            ways.append({**ways[0], **{k: v for k, v in change.items() if k != 'arms'}, **{s: loose(stance, s, arm, 1) for s, _ in SIDES}})
+        home, off, slide = ways
+        if u < 0.2:
+            return off
+        return mixed(off, slide, SMOOTH((u - 0.2) / 0.3)) if u < 0.5 else mixed(slide, home, SMOOTH((u - 0.5) / 0.5))
+    return pose
+
+
+def mixed(a, b, u):
+    if isinstance(a, dict):
+        return {k: mixed(a[k], b[k], u) for k in a}
+    return tuple(mixed(p, q, u) for p, q in zip(a, b)) if isinstance(a, tuple) else a if isinstance(a, bool) else a + (b - a) * u
+
+
+SPREAD = {'l': (0.27, 0.17, 20), 'r': (0.27, -0.17, 44)}
+HELPLESS = {
+    'stun': (STUNNED_S, stunned),
+    'root': (ROOTED_S, rooted),
+    # the hips go first, arms and legs come after
+    'pushed': (SHOVED_S, shoved({'turn': 0, 'lean': 46, 'look': 0, 'nod': -4, 'hips': (0, 0.20, 0.09), 'feet': {'l': (0.20, 0.24, 14), 'r': (0.20, 0.10, 22)}, 'arms': FLAILED},
+                                {'turn': -18, 'lean': 34, 'look': 8, 'nod': -18, 'hips': (0, 0.08, 0.17), 'feet': SPREAD, 'arms': {'upper': (62, 26), 'fore': (46, 40)}})),
+    # hooked by the chest
+    'pulled': (SHOVED_S, shoved({'turn': 0, 'lean': -20, 'look': 0, 'nod': -24, 'hips': (0, -0.19, 0.06), 'feet': {'l': (0.18, -0.08, 12), 'r': (0.18, -0.24, 24)}, 'arms': DRAGGED},
+                                {'turn': 14, 'lean': 40, 'look': -6, 'nod': -8, 'hips': (0, -0.12, 0.16), 'feet': {'l': (0.24, 0.22, 16), 'r': (0.24, -0.16, 40)}, 'arms': {'upper': (60, 44), 'fore': (44, 50)}})),
+}
 
 
 def stance_of(name):
@@ -481,6 +564,13 @@ def stand(rig, name, actions, palms={}, things={}, string=None):
     for k in ('attack', 'cast'):
         if k in actions:
             act(body, stance, props, stood, acts[k], actions[k], Vector(string) if string is not None else None)
+    for k, clip in CONTROL.items():                                       # not in the KayKit file: made here
+        if k not in actions:
+            actions[k] = actions['idle'].copy()
+            actions[k].name = clip
+    for k, (seconds, pose) in HELPLESS.items():
+        helpless(body, stance, props, things, seconds, pose, actions[k])
+    walk(body, {**stance, **{s: loose(stance, s, COVER, 1, clear=12) for s, _ in SIDES}}, props, seen['walk'], actions['flee'], HASTE)
     if role in SPRAWL:
         sprawl(body, seen['death'], SPRAWL[role], actions['death'])
         seen['death'] = play(body, actions['death'])
@@ -496,7 +586,7 @@ def posed(body, stance, props, breath=0.0, late=0.0):
     hips = about((0, 0, 1), stance['turn'] * 0.4)
     spine = hips @ about((0, 0, 1), stance['turn'] * 0.3) @ about((1, 0, 0), stance['lean'] * 0.5)
     chest = spine @ about((0, 0, 1), stance['turn'] * 0.3) @ about((1, 0, 0), stance['lean'] * 0.5 - 2.4 * breath)
-    turned = {'root': Quaternion(), 'hips': hips, 'spine': spine, 'chest': chest, 'head': about((0, 0, 1), stance['look']) @ about((1, 0, 0), 1.2 * late)}
+    turned = {'root': Quaternion(), 'hips': hips, 'spine': spine, 'chest': chest, 'head': about((0, 0, 1), stance['look']) @ about((0, 1, 0), stance.get('loll', 0)) @ about((1, 0, 0), stance.get('nod', 0) + 1.2 * late)}
     shifts = {'hips': moved}
     for s, sign in SIDES:
         pose = stance[s] if 'reach' in stance[s] else {**stance[s], 'upper': (stance[s]['upper'][0] + 2.0 * late, stance[s]['upper'][1])}
@@ -523,6 +613,23 @@ def breathe(body, stance, props, action):
     for f in range(steps + 1):
         phase = 2 * math.pi * f / steps
         turned, shifts, feet = posed(body, stance, props, math.sin(phase), math.sin(phase - 0.7))       # arms and head follow the chest
+        body.key(curves, f, legs(body, turned, shifts, feet), shifts)
+    action.fcurves.clear()
+    curves.write(action)
+
+
+def helpless(body, stance, props, things, seconds, pose, action):
+    curves, steps = Curves(), round(seconds * bpy.context.scene.render.fps)
+    upright = posed(body, stance, props)[0]['chest'].inverted()
+    for f in sorted({*range(0, steps + 1, 3 if seconds > 1 else 1), steps}):      # the slow ones need no key in every frame
+        now = {**stance, **pose(stance, f / steps)}
+        for s, _ in SIDES:
+            if 'hugged' in stance[s]:
+                turn = posed(body, now, props)[0]['chest'] @ upright
+                now[s] = {**now[s], **{q: tuple(turn @ Vector(stance[s][q])) for q in ('aim', 'face')}}
+        turned, shifts, feet = posed(body, now, props)
+        for s, points in things.items():
+            body.lift(s, turned, shifts, np.asarray(points))
         body.key(curves, f, legs(body, turned, shifts, feet), shifts)
     action.fcurves.clear()
     curves.write(action)
@@ -684,19 +791,28 @@ def draw(body, actions, string):
         curves.write(action)
 
 
-def walk(body, stance, props, seen, action):
-    """Its legs, our arms: they swing as far as the things in them allow."""
+def walk(body, stance, props, seen, action, haste=None):
+    """Its legs, our arms: they swing as far as the things in them allow. In `haste` (how much faster) it runs bent, head down."""
+    if haste:
+        steps, bow = round((len(seen) - 1) / haste), {'spine': 10, 'chest': 22, 'head': 26}
+        seen = [seen[round(i * (len(seen) - 1) / steps)] for i in range(steps + 1)]
+        seen = [(i, {**turn, **{b: about((1, 0, 0), much) @ turn[b] for b, much in bow.items()}}, place) for i, (_, turn, place) in enumerate(seen)]
     ahead = []
     for f, turn, _ in seen:
         d = {s: turn['chest'].inverted() @ (turn[f'upperarm.{s}'] @ Vector((sign, 0, 0))) for s, sign in SIDES}
         ahead.append({s: math.degrees(math.atan2(-v.y, -v.z)) for s, v in d.items()})
     middle = {s: sum(a[s] for a in ahead) / len(ahead) for s, _ in SIDES}
     curves = Curves()
-    for (f, turn, _), now in zip(seen, ahead):
+    for (f, turn, place), now in zip(seen, ahead):
         turned = {}
         for s, sign in SIDES:
-            turned |= body.arm(s, sign, {**stance[s], **stance[s].get('stride', {})}, turn, props, (now[s] - middle[s]) * stance[s]['swing'])[0]
-        body.key(curves, f, turned, known=turn)
+            own = {**stance[s], **(stance[s].get('stride', {}) if not haste else {})}
+            if haste and 'hugged' in own:
+                own |= {q: turn['chest'] @ Vector(own[q]) for q in ('aim', 'face')}
+            turned |= body.arm(s, sign, own, turn, props, (now[s] - middle[s]) * stance[s]['swing'])[0]
+        body.key(curves, f, {**turn, **turned} if haste else turned, {'hips': place['hips'] - body.at['hips']} if haste else None, known=turn)
+    if haste:
+        action.fcurves.clear()
     curves.write(action)
 
 
