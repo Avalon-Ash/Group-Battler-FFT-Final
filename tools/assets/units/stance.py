@@ -1,12 +1,14 @@
 """How each role stands and carries its things, and the KayKit clips moved onto that stance (offline, Blender 4.5).
 
 Those clips are made for a barrel of a body: arms held well clear of it, knees bent. The stances follow the approved
-paintings (art-source/units/concept/cast20.jpg). The idle is ours; the walk keeps its legs; a blow taken and the swing of a
-blade are the clip's own motion played from our stance; shots and spells are posed here (ACTS), key by key. The game lets go
-of a blow at the very end of its clip, so that is where it lands. Angles are degrees, lengths model units, the figure faces
--Y, its left is +X.
+paintings (art-source/units/concept/cast20.jpg). The idle is ours; the walk keeps its legs; a blow taken is the clip's own
+motion played from our stance; blows, shots and spells are posed here (ACTS). How they are paced follows the KayKit swings: up
+fast, nearly still, down in three frames, nearly still again, back slowly. Angles are degrees, lengths model units, the figure
+faces -Y, its left is +X.
 """
+import json
 import math
+import os
 
 import bpy
 import numpy as np
@@ -25,6 +27,7 @@ REST_ARM = {'upper': (14, 4), 'fore': (10, 16)}
 # upper, fore: which way that half of the arm points, (out to the side, forward); hanging straight down is (0, 0)
 # aim: where the long side of the held thing points (x, y, z); face: where its front looks
 # stride: what of that is different on the move, so nothing drags or cuts a knee
+# hugged: held against the chest, turns with it when a blow turns the body
 # feet: ankle (sideways from the middle, forward) and how far the toes turn out; swing: how much the arm takes part in the walk
 STANCES = {
     'TANK': {
@@ -37,7 +40,7 @@ STANCES = {
         'hips': (-0.025, 0.0, 0.016), 'turn': 10, 'lean': 2, 'look': -6,
         'feet': {'l': (0.23, 0.09, 18), 'r': (0.21, -0.07, 28)},
         'l': {**REST_ARM, 'swing': 0.8},
-        'r': {'upper': (20, 4), 'fore': (6, 40), 'aim': (0.48, -0.54, -0.52), 'swing': 0.35,
+        'r': {'upper': (23, 4), 'fore': (8, 40), 'aim': (0.48, -0.54, -0.52), 'swing': 0.35,
               'stride': {'upper': (22, 2), 'fore': (12, 44), 'aim': (0.22, -0.82, -0.36)}},
     },
     'RANGER': {
@@ -55,7 +58,7 @@ STANCES = {
     'BLUE_SUPPORT': {
         'hips': (0.0, 0.0, 0.006), 'turn': 0, 'lean': 1, 'look': 0,
         'feet': {'l': (0.16, 0.02, 14), 'r': (0.16, -0.02, 18)},
-        'l': {'upper': (20, 48), 'fore': (-46, 84), 'aim': (0.14, 0.16, 1), 'face': (0.1, -1, 0), 'swing': 0.1},
+        'l': {'upper': (20, 48), 'fore': (-46, 84), 'aim': (0.14, 0.16, 1), 'face': (0.1, -1, 0), 'swing': 0.1, 'hugged': True},
         'r': {'upper': (24, 2), 'fore': (18, 20), 'aim': (0.06, 0, 1), 'swing': 0.25, 'stride': {'upper': (28, 2), 'fore': (22, 16)}},
     },
     'RED_SUPPORT': {
@@ -66,103 +69,162 @@ STANCES = {
     },
 }
 
-# [(when, what differs from the stance, how it gets there)]. reach: where the grip of that hand goes; pole: which way its elbow points
-RAISED = {'upper': (24, 40), 'fore': (6, 60)}
+# One blow is five phases (data/units/appearance/swingPhases.json: how many frames each has here, how long it lasts in the game).
+# Each phase is the poses it goes through, the last one is where it ends; `recover` ends in the stance. What is not said is the stance's.
+# The game holds `hold` for as long as the windup needs, plays `strike` in a tenth of a second, and lets go at its end.
+# at: how far through its phase a pose is passed (evenly, if not said)
+# reach: where the grip of that hand goes; pole: which way its elbow points
+GUARD = {'upper': (36, 42), 'fore': (12, 62)}          # the free arm: out in front while the body winds up, thrown back by the blow
+FLUNG = {'upper': (46, -34), 'fore': (34, 0)}
+SWEPT = {'upper': (52, -46), 'fore': (40, -10)}
 AIMED = {'turn': -62, 'lean': 0, 'look': -4, 'hips': (0.02, 0.0, 0.03), 'feet': {'l': (0.11, 0.19, 6), 'r': (0.17, -0.17, 68)}}
-THRUST = {'reach': (-0.36, -0.64, 1.20), 'pole': (-1, 0.2, -0.8), 'aim': (0.34, -0.78, 0.52)}       # the foot of the staff goes past the hip
-PASSING = (0.80, {'turn': 0, 'lean': 1, 'look': 0, 'hips': (-0.01, -0.02, 0.022), 'r': {'reach': (-0.58, -0.46, 1.20), 'pole': (-1, 0.4, -0.8), 'aim': (-0.12, -0.26, 1)}, 'l': {'upper': (28, 6), 'fore': (12, 26)}}, 'smooth')
+BOW = {'pole': (1, 0, -0.6), 'aim': (-0.16, 0, 1), 'face': (0, -1, 0)}
+
+
+# The sword arm as the blow lands, past it, and coming home. A little across, or the camera looks along the blade
+SWUNG = ({'reach': (-0.20, -0.74, 1.04), 'pole': (-1, 0.2, -0.6), 'aim': (0.26, -0.94, -0.18)},
+         {'reach': (0.16, -0.60, 0.70), 'pole': (-0.8, 0.0, -0.8), 'aim': (0.74, -0.46, -0.48)},
+         {'reach': (-0.06, -0.62, 0.74), 'pole': (-0.9, 0.2, -0.7), 'aim': (0.52, -0.66, -0.52)})
+# A tank's sword lies slanted in the fist (props.py, spin): with the elbow low no wrist could point it at anybody
+CHOPPED = ({'reach': (-0.20, -0.66, 0.98), 'pole': (-1, -0.4, 0.4), 'aim': (-0.10, -0.95, -0.22)},
+           {'reach': (0.06, -0.52, 0.80), 'pole': (-1, -0.4, 0.4), 'aim': (0.50, -0.75, -0.42)},
+           {'reach': (-0.14, -0.54, 0.80), 'pole': (-1, -0.2, 0.0), 'aim': (0.30, -0.80, -0.46)})
+
+
+def swing(back, step, low, deep, arm=SWUNG):
+    """A blade over the shoulder and down across the body. back: how far the body turns away; step: of the front foot; low: how far
+    it sinks; deep: how far the blow bows it. A turn below 0 takes the sword arm back, above 0 brings it through."""
+    plant = {'r': (0.22, -0.17, 40)}
+    return {
+        'raise': [
+            {'at': 0.6, 'turn': -0.4 * back, 'lean': -2, 'look': 0, 'hips': (-0.02, 0.06, 0.02), 'r': {'reach': (-0.64, -0.26, 1.18), 'pole': (-0.9, 0.5, -0.8), 'aim': (-0.62, -0.30, 0.74)}, 'l': GUARD},
+            {'turn': -0.8 * back, 'lean': -6, 'look': 0, 'hips': (-0.03, 0.12, 0.02), 'feet': {'l': (0.20, 0.0, 14), **plant},
+             'r': {'reach': (-0.63, 0.03, 1.42), 'pole': (-0.8, 0.7, -0.6), 'aim': (-0.38, 0.54, 0.76)}, 'l': GUARD}],
+        'hold': [
+            {'turn': -1.08 * back, 'lean': -13, 'look': 0, 'hips': (-0.03, 0.22, 0.075), 'feet': {'l': (0.20, 0.0, 14), **plant},
+             'r': {'reach': (-0.58, 0.17, 1.49), 'pole': (-0.8, 0.7, -0.6), 'aim': (-0.22, 0.90, 0.42)}, 'l': GUARD}],
+        'strike': [
+            {'turn': -0.2 * back, 'lean': 1, 'look': 0, 'hips': (-0.01, -0.03, 0.05), 'feet': {'l': (0.21, 0.24, 14), **plant},
+             'r': {'reach': (-0.54, -0.34, 1.52), 'pole': (-1, 0.3, -0.6), 'aim': (-0.34, -0.22, 0.92)}, 'l': {'upper': (40, 6), 'fore': (22, 30)}},
+            {'turn': 0.5 * back, 'lean': 0.7 * deep, 'look': 0, 'hips': (0.0, -0.19, 0.6 * low), 'feet': {'l': (0.22, step, 16), **plant},
+             'r': arm[0], 'l': FLUNG}],
+        'follow': [
+            {'turn': back, 'lean': deep, 'look': -6, 'hips': (0.02, -0.24, low), 'feet': {'l': (0.22, step, 16), **plant},
+             'r': arm[1], 'l': SWEPT}],
+        'recover': [
+            {'turn': 0.7 * back, 'lean': 0.7 * deep, 'look': -4, 'hips': (0.01, -0.18, 0.7 * low), 'feet': {'l': (0.22, step, 16), **plant},
+             'r': arm[2], 'l': FLUNG}],
+    }
+
+
+def thrust(back, wide):
+    """A staff drawn back over the shoulder and brought down, head first: the forearm slopes down to the hand, or the wrist could not. wide: how far off the head it is raised (a hat takes room)."""
+    plant = {'r': (0.18, -0.13, 32)}
+    ahead = {'pole': (-1, 0.1, 0.7)}
+    return {
+        'raise': [
+            {'turn': -back, 'lean': -8, 'look': 2, 'hips': (-0.02, 0.10, 0.02), 'feet': {'l': (0.17, 0.02, 14), **plant},
+             'r': {'reach': (-0.56 - wide, 0.04, 1.26), 'pole': (-0.6, 1, -0.6), 'aim': (-0.10 - wide, 0.34, 1)}, 'l': GUARD}],
+        'hold': [
+            {'turn': -1.35 * back, 'lean': -14, 'look': 2, 'hips': (-0.02, 0.18, 0.055), 'feet': {'l': (0.17, 0.02, 14), **plant},
+             'r': {'reach': (-0.56 - wide, 0.10, 1.28), 'pole': (-0.6, 1, -0.6), 'aim': (-0.10 - wide, 0.50, 1)}, 'l': GUARD}],
+        'strike': [
+            {'turn': 0, 'lean': 0, 'look': 0, 'hips': (-0.01, -0.03, 0.03), 'feet': {'l': (0.18, 0.18, 14), **plant},
+             'r': {'reach': (-0.56 - 0.5 * wide, -0.42, 1.26), 'pole': (-1, 0.4, -0.2), 'aim': (-0.10, -0.24, 1)}, 'l': {'upper': (36, 6), 'fore': (14, 26)}},
+            {'turn': 0.8 * back, 'lean': 11, 'look': 0, 'hips': (0.0, -0.15, 0.05), 'feet': {'l': (0.18, 0.26, 16), **plant},
+             'r': {'reach': (-0.38, -0.66, 1.06), **ahead, 'aim': (0.06, -0.80, 0.60)}, 'l': FLUNG}],
+        'follow': [
+            {'turn': 1.4 * back, 'lean': 17, 'look': -4, 'hips': (0.01, -0.21, 0.08), 'feet': {'l': (0.18, 0.26, 16), **plant},
+             'r': {'reach': (-0.32, -0.66, 0.90), **ahead, 'aim': (0.10, -0.96, 0.26)}, 'l': SWEPT}],
+        'recover': [
+            {'turn': 0.8 * back, 'lean': 10, 'look': -2, 'hips': (0.0, -0.13, 0.05), 'feet': {'l': (0.18, 0.26, 16), **plant},
+             'r': {'reach': (-0.40, -0.60, 0.98), 'pole': (-1, 0.3, 0.1), 'aim': (0.02, -0.55, 0.84)}, 'l': FLUNG}],
+    }
+
+
+def conjure(wide):
+    """A staff lifted with both arms and brought down at the enemy."""
+    plant = {'r': (0.18, -0.10, 28)}
+    open_, given = {'reach': (0.44, -0.40, 1.34), 'pole': (1, 0.4, -0.8)}, {'reach': (0.26, -0.72, 1.24), 'pole': (1, 0.2, -0.8)}
+    return {
+        'raise': [
+            {'turn': -14, 'lean': -8, 'look': 0, 'hips': (0.0, 0.08, 0.0), 'feet': {'l': (0.17, 0.02, 14), **plant},
+             'r': {'reach': (-0.46 - wide, -0.20, 1.46 - 0.9 * wide), 'pole': (-1, 0.4, -0.7), 'aim': (-0.10 - wide, 0.10, 1)}, 'l': open_}],
+        'hold': [
+            {'turn': -26, 'lean': -15, 'look': 0, 'hips': (0.0, 0.17, 0.04), 'feet': {'l': (0.17, 0.02, 14), **plant},
+             'r': {'reach': (-0.48 - wide, -0.10, 1.50 - 0.9 * wide), 'pole': (-1, 0.4, -0.7), 'aim': (-0.12 - wide, 0.30, 1)}, 'l': {**open_, 'reach': (0.50, -0.30, 1.38)}}],
+        'strike': [
+            {'turn': 18, 'lean': 12, 'look': 0, 'hips': (0.0, -0.13, 0.05), 'feet': {'l': (0.18, 0.22, 16), **plant},
+             'r': {'reach': (-0.38, -0.64, 1.08), 'pole': (-1, 0.1, 0.7), 'aim': (0.06, -0.80, 0.60)}, 'l': given}],
+        'follow': [
+            {'turn': 28, 'lean': 19, 'look': -2, 'hips': (0.0, -0.19, 0.08), 'feet': {'l': (0.18, 0.22, 16), **plant},
+             'r': {'reach': (-0.32, -0.66, 0.92), 'pole': (-1, 0.1, 0.7), 'aim': (0.10, -0.96, 0.26)}, 'l': {**given, 'reach': (0.34, -0.72, 1.10)}}],
+        'recover': [
+            {'turn': 14, 'lean': 10, 'look': 0, 'hips': (0.0, -0.11, 0.05), 'feet': {'l': (0.18, 0.22, 16), **plant},
+             'r': {'reach': (-0.40, -0.58, 0.98), 'pole': (-1, 0.3, 0.1), 'aim': (0.02, -0.52, 0.86)}, 'l': {**given, 'reach': (0.36, -0.60, 1.08)}}],
+    }
+
+
 ACTS = {
-    'RANGER': {'attack': [                                                 # the arrow goes on in front of the belly; then the body turns away under it
-        (0.32, {'turn': -10, 'lean': 4, 'look': 0, 'hips': (0.01, 0.0, 0.02), 'feet': {'l': (0.15, 0.13, 10), 'r': (0.18, -0.11, 46)},
-                'l': {'reach': (0.03, -0.60, 1.10), 'pole': (1, 0.2, -0.8), 'aim': (-0.30, 0, 1), 'face': (0, -1, 0)},
-                'r': {'reach': 'string', 'pole': (-1, 0.3, -0.7)}}, 'out'),
-        (0.82, {**AIMED, 'l': {'reach': (-0.03, -0.90, 1.38), 'pole': (1, 0, -0.6), 'aim': (-0.16, 0, 1), 'face': (0, -1, 0)},
-                'r': {'reach': (-0.17, -0.20, 1.40), 'pole': (-1, 0.7, 0.15)}}, 'smooth'),
-        (1.00, {**AIMED, 'lean': -2, 'l': {'reach': (-0.03, -0.91, 1.385), 'pole': (1, 0, -0.6), 'aim': (-0.16, 0, 1), 'face': (0, -1, 0)},
-                'r': {'reach': (-0.18, -0.175, 1.405), 'pole': (-1, 0.7, 0.2)}}, 'smooth'),
-    ]},
-    'TANK': {'attack': [                                                   # over the shoulder and down, clear of the body and of the shield
-        (0.22, {'turn': 10, 'lean': -2, 'look': 0, 'hips': (0.0, 0.01, 0.012), 'r': {'reach': (-0.60, -0.28, 1.22), 'pole': (-0.9, 0.5, -0.8), 'aim': (-0.60, -0.40, 0.70)}}, 'smooth'),
-        (0.50, {'turn': 24, 'lean': -6, 'look': 0, 'hips': (-0.01, 0.03, 0.015), 'r': {'reach': (-0.58, -0.02, 1.52), 'pole': (-0.8, 0.6, -0.7), 'aim': (-0.20, 0.72, 0.66)}}, 'out'),
-        (0.78, {'turn': 4, 'lean': 2, 'look': 0, 'hips': (0.0, -0.02, 0.02), 'r': {'reach': (-0.46, -0.40, 1.54), 'pole': (-1, 0.3, -0.7), 'aim': (-0.10, -0.16, 1)}}, 'smooth'),
-        (1.00, {'turn': -24, 'lean': 13, 'look': 0, 'hips': (0.0, -0.08, 0.05), 'feet': {'l': (0.20, 0.15, 14), 'r': (0.20, -0.10, 30)},
-                'r': {'reach': (-0.34, -0.50, 0.80), 'pole': (-1, 0.5, 0.3), 'aim': (0.06, -0.92, -0.34)}}, 'in'),
-    ]},
-    'WARRIOR': {'attack': [
-        (0.24, {'turn': 16, 'lean': -3, 'look': 0, 'hips': (-0.02, 0.01, 0.016), 'l': {'upper': (24, 24), 'fore': (10, 44)},
-                'r': {'reach': (-0.60, -0.28, 1.20), 'pole': (-0.9, 0.5, -0.8), 'aim': (-0.60, -0.40, 0.70)}}, 'smooth'),
-        (0.52, {'turn': 32, 'lean': -8, 'look': 0, 'hips': (-0.02, 0.04, 0.02), 'l': {'upper': (30, 34), 'fore': (10, 50)},
-                'r': {'reach': (-0.56, 0.06, 1.50), 'pole': (-0.7, 0.7, -0.7), 'aim': (-0.24, 0.76, 0.58)}}, 'out'),
-        (0.80, {'turn': 4, 'lean': 4, 'look': 0, 'hips': (0.0, -0.03, 0.04), 'l': {'upper': (36, 6), 'fore': (24, 30)},
-                'r': {'reach': (-0.42, -0.42, 1.56), 'pole': (-1, 0.3, -0.7), 'aim': (-0.06, -0.20, 1)}}, 'smooth'),
-        (1.00, {'turn': -30, 'lean': 18, 'look': 0, 'hips': (0.0, -0.12, 0.08), 'feet': {'l': (0.22, 0.22, 16), 'r': (0.21, -0.14, 36)}, 'l': {'upper': (40, -20), 'fore': (30, 6)},
-                'r': {'reach': (-0.18, -0.72, 0.98), 'pole': (-1, 0.2, -0.7), 'aim': (0.08, -0.92, -0.34)}}, 'in'),
-    ]},
-    'MAGE': {
-        'attack': [
-            (0.50, {'turn': 26, 'lean': -7, 'look': 2, 'hips': (-0.02, 0.03, 0.02),
-                    'r': {'reach': (-0.58, -0.10, 1.34), 'pole': (-0.6, 1, -0.6), 'aim': (-0.10, 0.30, 1)}, 'l': RAISED}, 'out'),
-            PASSING,
-            (1.00, {'turn': -20, 'lean': 9, 'look': 0, 'hips': (0.0, -0.05, 0.03), 'feet': {'l': (0.17, 0.02, 16), 'r': (0.17, -0.03, 30)},
-                    'r': THRUST, 'l': {'upper': (30, -28), 'fore': (18, -4)}}, 'in'),
-        ],
-        'cast': [
-            (0.28, {'turn': 8, 'lean': -6, 'look': 0, 'hips': (0.0, 0.02, 0.0),
-                    'r': {'reach': (-0.44, -0.24, 1.46), 'pole': (-1, 0.4, -0.7), 'aim': (-0.06, 0.04, 1)}, 'l': {'reach': (0.36, -0.48, 1.30), 'pole': (1, 0.4, -0.8)}}, 'smooth'),
-            (0.58, {'turn': 4, 'lean': -7, 'look': 0, 'hips': (0.0, 0.02, 0.012),
-                    'r': {'reach': (-0.45, -0.25, 1.49), 'pole': (-1, 0.4, -0.7), 'aim': (0.05, -0.06, 1)}, 'l': {'reach': (0.40, -0.50, 1.36), 'pole': (1, 0.4, -0.8)}}, 'smooth'),
-            (0.86, {'turn': 12, 'lean': -8, 'look': 0, 'hips': (0.0, 0.03, 0.0),
-                    'r': {'reach': (-0.46, -0.16, 1.52), 'pole': (-1, 0.4, -0.7), 'aim': (-0.08, 0.16, 1)}, 'l': {'reach': (0.36, -0.44, 1.34), 'pole': (1, 0.4, -0.8)}}, 'smooth'),
-            (1.00, {'turn': -12, 'lean': 7, 'look': 0, 'hips': (0.0, -0.04, 0.03),
-                    'r': {**THRUST, 'reach': (-0.38, -0.60, 1.28)}, 'l': {'reach': (0.24, -0.66, 1.30), 'pole': (1, 0.2, -0.8)}}, 'in'),
-        ],
-    },
-    'BLUE_MAGE': {                                                         # out where the brim of the hat ends
-        'attack': [
-            (0.50, {'turn': 26, 'lean': -7, 'look': 2, 'hips': (-0.02, 0.03, 0.02),
-                    'r': {'reach': (-0.74, -0.14, 1.20), 'pole': (-0.6, 1, -0.6), 'aim': (-0.42, 0.18, 1)}, 'l': RAISED}, 'out'),
-            PASSING,
-            (1.00, {'turn': -20, 'lean': 9, 'look': 0, 'hips': (0.0, -0.05, 0.03), 'feet': {'l': (0.17, 0.02, 16), 'r': (0.17, -0.03, 30)},
-                    'r': THRUST, 'l': {'upper': (30, -28), 'fore': (18, -4)}}, 'in'),
-        ],
-        'cast': [
-            (0.28, {'turn': 8, 'lean': -4, 'look': 0, 'hips': (0.0, 0.02, 0.0),
-                    'r': {'reach': (-0.64, -0.48, 1.14), 'pole': (-1, 0.4, -0.7), 'aim': (-0.20, -0.26, 1)}, 'l': {'reach': (0.36, -0.48, 1.30), 'pole': (1, 0.4, -0.8)}}, 'smooth'),
-            (0.58, {'turn': 4, 'lean': -5, 'look': 0, 'hips': (0.0, 0.02, 0.012),
-                    'r': {'reach': (-0.62, -0.50, 1.20), 'pole': (-1, 0.4, -0.7), 'aim': (-0.12, -0.32, 1)}, 'l': {'reach': (0.40, -0.50, 1.36), 'pole': (1, 0.4, -0.8)}}, 'smooth'),
-            (0.86, {'turn': 12, 'lean': -5, 'look': 0, 'hips': (0.0, 0.03, 0.0),
-                    'r': {'reach': (-0.70, -0.38, 1.18), 'pole': (-1, 0.4, -0.7), 'aim': (-0.28, -0.20, 1)}, 'l': {'reach': (0.36, -0.44, 1.34), 'pole': (1, 0.4, -0.8)}}, 'smooth'),
-            (1.00, {'turn': -12, 'lean': 7, 'look': 0, 'hips': (0.0, -0.04, 0.03),
-                    'r': {**THRUST, 'reach': (-0.38, -0.60, 1.24)}, 'l': {'reach': (0.24, -0.66, 1.30), 'pole': (1, 0.2, -0.8)}}, 'in'),
-        ],
-    },
+    'TANK': {'attack': swing(36, 0.30, 0.10, 18, CHOPPED)},
+    'WARRIOR': {'attack': swing(48, 0.32, 0.12, 21)},
+    'RANGER': {'attack': {                                                 # the arrow goes on in front of the belly; then the body turns away under it
+        'raise': [
+            {'turn': -10, 'lean': 4, 'look': 0, 'hips': (0.01, 0.0, 0.02), 'feet': {'l': (0.15, 0.13, 10), 'r': (0.18, -0.11, 46)},
+             'l': {'reach': (0.03, -0.60, 1.10), 'pole': (1, 0.2, -0.8), 'aim': (-0.30, 0, 1), 'face': (0, -1, 0)}, 'r': {'reach': 'string', 'pole': (-1, 0.3, -0.7)}},
+            {**AIMED, 'l': {**BOW, 'reach': (-0.03, -0.90, 1.38)}, 'r': {'reach': (-0.17, -0.22, 1.40), 'pole': (-1, 0.7, 0.15)}}],
+        'hold': [{**AIMED, 'turn': -66, 'lean': -4, 'hips': (0.03, 0.03, 0.045), 'l': {**BOW, 'reach': (-0.03, -0.91, 1.385)}, 'r': {'reach': (-0.18, -0.185, 1.405), 'pole': (-1, 0.7, 0.2)}}],
+        'strike': [{**AIMED, 'turn': -67, 'lean': -6, 'hips': (0.03, 0.04, 0.05), 'l': {**BOW, 'reach': (-0.03, -0.91, 1.39)}, 'r': {'reach': (-0.19, -0.165, 1.41), 'pole': (-1, 0.7, 0.2)}}],
+        'follow': [{**AIMED, 'turn': -74, 'lean': -15, 'hips': (0.05, 0.13, 0.04), 'l': {**BOW, 'reach': (-0.05, -0.93, 1.34), 'aim': (-0.10, -0.34, 1)},
+                    'r': {'reach': (-0.42, 0.16, 1.40), 'pole': (-1, 0.4, -0.2)}}],
+        'recover': [{**AIMED, 'turn': -52, 'lean': -6, 'hips': (0.03, 0.06, 0.03), 'l': {**BOW, 'reach': (0.02, -0.80, 1.24), 'aim': (-0.12, -0.16, 1)}, 'r': {'reach': (-0.52, 0.06, 1.12), 'pole': (-0.8, 0.8, -0.4)}}],
+    }},
+    'MAGE': {'attack': thrust(24, 0.0), 'cast': conjure(0.0)},
+    'BLUE_MAGE': {'attack': thrust(24, 0.16), 'cast': conjure(0.18)},      # out where the brim of the hat ends
     'BLUE_SUPPORT': {                                                      # rings the bell: its mouth points on from the arm
-        'attack': [
-            (0.45, {'turn': 20, 'lean': -5, 'look': 0, 'hips': (-0.01, 0.02, 0.012), 'r': {'reach': (-0.70, -0.12, 1.26), 'pole': (-0.6, 0.6, -1), 'aim': (0.80, -0.10, 0.45)}}, 'out'),
-            (1.00, {'turn': -10, 'lean': 8, 'look': 0, 'hips': (0.0, -0.05, 0.025), 'r': {'reach': (-0.50, -0.62, 1.14), 'pole': (-1, 0.2, -0.8), 'aim': (0.05, 0.80, 0.55)}}, 'in'),
-        ],
-        'cast': [
-            (0.32, {'turn': 6, 'lean': -4, 'look': 0, 'hips': (0.0, 0.01, 0.0), 'r': {'reach': (-0.70, -0.04, 1.62), 'pole': (-1, 0.2, -0.7), 'aim': (0.85, 0.10, -0.45)}}, 'smooth'),
-            (0.54, {'turn': 3, 'lean': -5, 'look': 0, 'hips': (0.0, 0.01, 0.010), 'r': {'reach': (-0.62, -0.06, 1.70), 'pole': (-1, 0.2, -0.7), 'aim': (-0.05, 0.10, -1)}}, 'smooth'),
-            (0.76, {'turn': 2, 'lean': -5, 'look': 0, 'hips': (0.0, 0.01, 0.0), 'r': {'reach': (-0.70, -0.04, 1.64), 'pole': (-1, 0.2, -0.7), 'aim': (0.85, 0.10, -0.45)}}, 'smooth'),
-            (1.00, {'turn': -4, 'lean': -6, 'look': 0, 'hips': (0.0, 0.0, 0.0), 'r': {'reach': (-0.60, -0.12, 1.74), 'pole': (-1, 0.2, -0.6), 'aim': (-0.05, 0.25, -1)}}, 'smooth'),
-        ],
+        'attack': {
+            'raise': [{'turn': -28, 'lean': -7, 'look': 0, 'hips': (-0.02, 0.10, 0.01), 'r': {'reach': (-0.70, 0.04, 1.22), 'pole': (-0.6, 0.8, -0.9), 'aim': (0.45, -0.10, 0.85)}}],
+            'hold': [{'turn': -42, 'lean': -13, 'look': 0, 'hips': (-0.02, 0.16, 0.05), 'r': {'reach': (-0.64, 0.18, 1.28), 'pole': (-0.6, 0.8, -0.9), 'aim': (0.36, -0.30, 0.88)}}],
+            'strike': [{'turn': 18, 'lean': 10, 'look': 0, 'hips': (0.0, -0.12, 0.03), 'feet': {'l': (0.17, 0.18, 14), 'r': (0.17, -0.08, 22)}, 'r': {'reach': (-0.44, -0.70, 1.16), 'pole': (-1, 0.2, -0.8), 'aim': (0.05, 0.72, 0.62)}}],
+            'follow': [{'turn': 30, 'lean': 16, 'look': -4, 'hips': (0.0, -0.17, 0.05), 'feet': {'l': (0.17, 0.18, 14), 'r': (0.17, -0.08, 22)}, 'r': {'reach': (-0.28, -0.72, 0.98), 'pole': (-1, 0.2, -0.8), 'aim': (0.05, 0.95, 0.25)}}],
+            'recover': [{'turn': 14, 'lean': 8, 'look': 0, 'hips': (0.0, -0.09, 0.03), 'feet': {'l': (0.17, 0.18, 14), 'r': (0.17, -0.08, 22)}, 'r': {'reach': (-0.44, -0.56, 0.96), 'pole': (-1, 0.2, -0.8), 'aim': (0.05, 0.50, 0.80)}}],
+        },
+        'cast': {
+            'raise': [{'turn': -10, 'lean': 6, 'look': 0, 'hips': (0.0, -0.04, 0.05), 'r': {'reach': (-0.60, -0.38, 0.96), 'pole': (-1, 0.4, -0.7), 'aim': (0.04, 0.26, 0.96)}}],
+            'hold': [{'turn': -18, 'lean': 12, 'look': 0, 'hips': (0.0, -0.05, 0.12), 'r': {'reach': (-0.62, -0.24, 0.86), 'pole': (-1, 0.4, -0.7), 'aim': (0.04, 0.36, 0.93)}}],
+            'strike': [{'turn': 6, 'lean': -6, 'look': 0, 'hips': (0.0, 0.02, -0.01), 'r': {'reach': (-0.62, -0.46, 1.52), 'pole': (-1, 0.2, -0.7), 'aim': (0.30, -0.45, 0.84)}}],
+            'follow': [{'turn': 12, 'lean': -11, 'look': 0, 'hips': (0.0, 0.05, -0.015), 'r': {'reach': (-0.60, -0.40, 1.60), 'pole': (-1, 0.2, -0.7), 'aim': (0.55, -0.62, 0.55)}}],
+            'recover': [{'turn': 6, 'lean': -5, 'look': 0, 'hips': (0.0, 0.02, 0.0), 'r': {'reach': (-0.62, -0.44, 1.32), 'pole': (-1, 0.2, -0.7), 'aim': (0.30, -0.36, 0.88)}}],
+        },
     },
     'RED_SUPPORT': {
-        'attack': [
-            (0.45, {'turn': 18, 'lean': -5, 'look': 0, 'hips': (-0.01, 0.02, 0.012), 'r': {'reach': (-0.46, -0.02, 1.30), 'pole': (-0.8, 1, -0.6), 'aim': (-0.2, 0.1, 1)}}, 'out'),
-            (1.00, {'turn': -20, 'lean': 8, 'look': 0, 'hips': (0.0, -0.05, 0.025), 'r': {'reach': (-0.30, -0.66, 1.28), 'pole': (-1, 0.2, -0.8), 'aim': (0, -0.40, 0.92)}}, 'in'),
-        ],
-        'cast': [
-            (0.30, {'turn': 6, 'lean': -5, 'look': 0, 'hips': (0.0, 0.01, 0.0), 'r': {'reach': (-0.58, -0.24, 1.60), 'pole': (-1, 0.3, -0.6), 'aim': (0.12, 0, 1)}}, 'smooth'),
-            (0.60, {'turn': 2, 'lean': -6, 'look': 0, 'hips': (0.0, 0.01, 0.012), 'r': {'reach': (-0.58, -0.24, 1.66), 'pole': (-1, 0.3, -0.6), 'aim': (-0.14, 0, 1)}}, 'smooth'),
-            (1.00, {'turn': -4, 'lean': -7, 'look': 0, 'hips': (0.0, 0.0, 0.0), 'r': {'reach': (-0.58, -0.26, 1.76), 'pole': (-1, 0.3, -0.5), 'aim': (0.05, -0.12, 1)}}, 'smooth'),
-        ],
+        'attack': {
+            'raise': [{'turn': -28, 'lean': -7, 'look': 0, 'hips': (-0.02, 0.10, 0.01), 'l': GUARD, 'r': {'reach': (-0.62, 0.04, 1.28), 'pole': (-0.8, 1, -0.6), 'aim': (-0.2, 0.1, 1)}}],
+            'hold': [{'turn': -42, 'lean': -13, 'look': 0, 'hips': (-0.02, 0.16, 0.05), 'l': GUARD, 'r': {'reach': (-0.60, 0.18, 1.34), 'pole': (-0.8, 1, -0.6), 'aim': (-0.2, 0.34, 1)}}],
+            'strike': [{'turn': 20, 'lean': 11, 'look': 0, 'hips': (0.0, -0.12, 0.03), 'feet': {'l': (0.18, 0.20, 14), 'r': (0.18, -0.08, 24)}, 'l': FLUNG, 'r': {'reach': (-0.28, -0.72, 1.26), 'pole': (-1, 0.2, -0.8), 'aim': (0, -0.50, 0.86)}}],
+            'follow': [{'turn': 32, 'lean': 17, 'look': -4, 'hips': (0.0, -0.17, 0.05), 'feet': {'l': (0.18, 0.20, 14), 'r': (0.18, -0.08, 24)}, 'l': SWEPT, 'r': {'reach': (-0.16, -0.76, 1.12), 'pole': (-1, 0.2, -0.8), 'aim': (0, -0.80, 0.60)}}],
+            'recover': [{'turn': 16, 'lean': 9, 'look': 0, 'hips': (0.0, -0.09, 0.03), 'feet': {'l': (0.18, 0.20, 14), 'r': (0.18, -0.08, 24)}, 'l': FLUNG, 'r': {'reach': (-0.30, -0.62, 1.06), 'pole': (-1, 0.2, -0.8), 'aim': (0, -0.30, 0.95)}}],
+        },
+        'cast': {
+            'raise': [{'turn': -12, 'lean': 7, 'look': 0, 'hips': (0.0, -0.04, 0.06), 'r': {'reach': (-0.44, -0.44, 0.98), 'pole': (-1, 0.4, -0.7), 'aim': (0, 0.1, 1)}, 'l': {'upper': (30, 26), 'fore': (0, 70)}}],
+            'hold': [{'turn': -20, 'lean': 13, 'look': 0, 'hips': (0.0, -0.05, 0.13), 'r': {'reach': (-0.46, -0.32, 0.90), 'pole': (-1, 0.4, -0.7), 'aim': (0, 0.16, 1)}, 'l': {'upper': (30, 30), 'fore': (-6, 78)}}],
+            'strike': [{'turn': 6, 'lean': -6, 'look': 0, 'hips': (0.0, 0.02, -0.01), 'r': {'reach': (-0.50, -0.46, 1.52), 'pole': (-1, 0.2, -0.7), 'aim': (0.05, -0.20, 1)}, 'l': {'upper': (44, -6), 'fore': (40, 20)}}],
+            'follow': [{'turn': 12, 'lean': -11, 'look': 0, 'hips': (0.0, 0.05, -0.015), 'r': {'reach': (-0.50, -0.42, 1.60), 'pole': (-1, 0.2, -0.7), 'aim': (0.10, -0.30, 1)}, 'l': {'upper': (52, -16), 'fore': (52, 6)}}],
+            'recover': [{'turn': 6, 'lean': -5, 'look': 0, 'hips': (0.0, 0.02, 0.0), 'r': {'reach': (-0.46, -0.48, 1.36), 'pole': (-1, 0.2, -0.7), 'aim': (0, -0.10, 1)}, 'l': {'upper': (32, -4), 'fore': (30, 16)}}],
+        },
     },
 }
 WRIST = 60                              # degrees
 FLICK = 75                              # degrees a joint may turn from one frame of a posed clip to the next: more is an arm that jumped
-EASE = {'smooth': lambda x: x * x * (3 - 2 * x), 'in': lambda x: x * x, 'out': lambda x: 1 - (1 - x) ** 2}
+SMOOTH = lambda x: x * x * (3 - 2 * x)
+EASE = {'raise': lambda x: SMOOTH(x ** 0.75), 'hold': lambda x: x, 'strike': lambda x: x ** 2.8, 'follow': lambda x: 1 - (1 - x) ** 2.6, 'recover': SMOOTH}
+with open(os.path.join(os.path.dirname(__file__), '../../../data/units/appearance/swingPhases.json'), encoding='utf-8') as _f:
+    FRAMES = {k: v['frames'] for k, v in json.load(_f).items()}
+LET_GO = sum(FRAMES[k] for k in ('raise', 'hold', 'strike'))       # the frame a blow lands on
+# frames ahead of the arm (a blow starts in the hips), and behind it
+LEAD = {'root': 0, 'hips': 2.5, 'spine': 2.0, 'chest': 1.4, 'head': 0.5, 'feet': 2.5, 'aim': -0.4}
+# Sleeve and side are one skin and no bone takes up a twist: what the hand turns about the forearm goes mostly into forearm and wrist
+TWIST = {'upper': 0.2, 'fore': 0.72, 'most': 30}
 
 
 def stance_of(name):
@@ -171,7 +233,7 @@ def stance_of(name):
 
 
 TORSO = ('hips', 'spine', 'chest', 'head')
-STEPS = 24              # frames of a clip made here
+NOCKED = 0.4             # of the raise: the string is in the fingers
 STRING, ARROW = 'handIK.l', 'handIK.r'      # controls of the KayKit rig that no skin hangs on
 
 
@@ -214,8 +276,14 @@ class Body:
             curves.add(bone, 'rotation_quaternion', frame, local.inverted() @ pose)
             curves.add(bone, 'location', frame, self.rest[bone].inverted() @ (moved or {}).get(bone, Vector()))      # zeros too: the old clip had some
 
-    def shoulder(self, s, chest, moved, upper):
+    def around_shoulder(self, s, turned, moved, pose):
+        """(direction, distance) of the hand from its shoulder in a posed key."""
+        line = Vector(pose['reach']) - self.shoulder(s, turned['chest'], moved, turned[f'upperarm.{s}'] @ Vector((dict(SIDES)[s], 0, 0)), turned)[0]
+        return line.normalized(), line.length
+
+    def shoulder(self, s, chest, moved, upper, torso=None):
         """Where the arm starts, and how far the shoulder came along."""
+        self.around = torso or self.around
         raised = max(0.0, min(1.0, (math.degrees((chest.inverted() @ upper).angle(Vector((0, 0, -1)))) - 35) / 75))
         shrug = Vector((0, -SHRUG[1] * raised, SHRUG[0] * raised))
         at = self.at['hips'] + moved
@@ -279,7 +347,8 @@ class Body:
         t = hand @ b.inverted()
         twist = 2 * math.atan2(Vector((t.x, t.y, t.z)).dot(fore), t.w)
         twist = self.twist[s] = near + (twist - near + math.pi) % (2 * math.pi) - math.pi
-        return Quaternion(upper, 0.6 * twist) @ a, Quaternion(fore, 0.9 * twist) @ b, hand
+        most = math.radians(TWIST['most'])
+        return Quaternion(upper, max(-most, min(most, TWIST['upper'] * twist))) @ a, Quaternion(fore, TWIST['fore'] * twist) @ b, hand
 
     def tilt(self, s, a, b, u, props):
         """Between two turns of a hand: the thing in it goes the short way from one direction to the other, whatever it rolls."""
@@ -406,7 +475,8 @@ def stand(rig, name, actions, palms={}, things={}, string=None):
     stood = posed(body, stance, props)
     breathe(body, stance, props, actions['idle'])
     walk(body, stance, props, seen['walk'], actions['walk'])
-    onto(body, stance, stood, seen['hit'], things, actions['hit'])
+    carry = {**stance, **{s: {**stance[s], **stance[s].get('stride', {})} for s, _ in SIDES}}
+    onto(body, stance, stood, posed(body, carry, props)[0], seen['hit'], things, actions['hit'])
     acts = ACTS.get(f'{team}_{role}') or ACTS[role]
     for k in ('attack', 'cast'):
         if k in actions:
@@ -416,7 +486,7 @@ def stand(rig, name, actions, palms={}, things={}, string=None):
         seen['death'] = play(body, actions['death'])
     drop(body, seen['death'], things, actions['death'])
     if string is not None:
-        draw(body, actions, Vector(string), acts['attack'][0][0])
+        draw(body, actions, Vector(string))
 
 
 def posed(body, stance, props, breath=0.0, late=0.0):
@@ -458,55 +528,95 @@ def breathe(body, stance, props, action):
     curves.write(action)
 
 
-def act(body, stance, props, stood, keys, action, string):
-    """From the stance through posed keys. In between every joint turns on its own; feet that move are lifted."""
-    poses, asked = [(0, *posed(body, stance, props), 'smooth')], [stance]
+def act(body, stance, props, stood, phases, action, string):
+    """From the stance through posed keys and back. Every joint turns on its own time (LEAD); hands swing about their shoulders;
+    feet that move are lifted."""
+    poses, asked, when = [posed(body, stance, props)], [stance], [0.0]
     twists = [dict(body.twist)]
     for s, _ in SIDES:
         if 'aim' in stance[s]:                                            # what it holds is carried to the first pose too
             asked[0] = {**asked[0], s: {**stance[s], **body.reached(s, stood)}}
-    off, lately, before = {}, {}, None
-    for when, change, ease in keys:
-        pose = {**stance, **change}
-        if change.get('r', {}).get('reach') == 'string':                  # the fingers find the string where the bow holds it
-            free = posed(body, {**pose, 'r': stance['r']}, props)
-            pose['r'] = {**pose['r'], 'reach': body.carried('l', free, string)[0]}
-        poses.append((when, *posed(body, pose, props), ease))
-        asked.append(pose)
-        twists.append(dict(body.twist))
-    curves = Curves()
-    chain = [b for b in TORSO] + [b for s, _ in SIDES for b in arm_of(s)]
-    for f in range(STEPS + 1):
-        x = f / STEPS
-        k = next(i for i in range(1, len(poses)) if x <= poses[i][0] + 1e-6)
-        (t0, q0, m0, f0, _), (t1, q1, m1, f1, ease) = poses[k - 1], poses[k]
-        u = EASE[ease]((x - t0) / (t1 - t0))
-        turned = {'root': Quaternion()}
-        for b in chain:
-            up = body.parent[b]
+    begins, at = {}, 0
+    for name, count in FRAMES.items():
+        begins[name] = at, len(poses) - 1
+        through = [*phases[name], None] if name == 'recover' else phases[name]
+        for change in through:
+            if change is None:
+                poses.append(poses[0]), asked.append(asked[0]), twists.append(twists[0])
+                continue
+            pose = {**stance, **change}
+            for s, _ in SIDES:
+                if 'hugged' in stance[s] and s not in change:
+                    turn = posed(body, pose, props)[0]['chest'] @ poses[0][0]['chest'].inverted()
+                    pose[s] = {**stance[s], **{q: turn @ Vector(stance[s][q]) for q in ('aim', 'face')}}
+            if change.get('r', {}).get('reach') == 'string':              # the fingers find the string where the bow holds it
+                free = posed(body, {**pose, 'r': stance['r']}, props)
+                pose['r'] = {**pose['r'], 'reach': body.carried('l', free, string)[0]}
+            poses.append(posed(body, pose, props))
+            asked.append(pose)
+            twists.append(dict(body.twist))
+        at += count
+    names, total = list(FRAMES), at
+    marks = {n: [0.0, *(c.get('at', (i + 1) / (len(phases[n]) + (n == 'recover'))) for i, c in enumerate(phases[n])), *([1.0] if n == 'recover' else [])] for n in names}
+
+    def spot(f):
+        """Between which two keys frame f is, and how far."""
+        f = max(0.0, min(total, f))
+        name = next(n for n in reversed(names) if f >= begins[n][0])
+        first, key = begins[name]
+        u, stops = EASE[name](min(1.0, (f - first) / FRAMES[name])), marks[name]
+        k = next(i for i in range(len(stops) - 1) if u <= stops[i + 1] + 1e-9)
+        return key + k, (u - stops[k]) / (stops[k + 1] - stops[k])
+
+    starts = [{s: body.around_shoulder(s, q, m['hips'], a[s]) if 'reach' in a[s] else None for s, _ in SIDES} for (q, m, _), a in zip(poses, asked)]
+    curves, before, lately, off = Curves(), None, {}, {}
+    for f in range(total + 1):
+        # while a bow is drawn nothing runs ahead: the fingers have to be on the string in the frame it goes with them
+        ahead = 0 if string is not None and f < begins['strike'][0] else min(1.0, f / 5, (total - f) / 5)
+        own = lambda part: spot(f + LEAD[part] * ahead)
+        turned, shifts = {'root': Quaternion()}, {}
+        for b in TORSO:
+            k, u = own(b)
+            (q0, m0, _), (q1, m1, _), up = poses[k], poses[k + 1], body.parent[b]
             turned[b] = turned[up] @ (q0[up].inverted() @ q0[b]).slerp(q1[up].inverted() @ q1[b], u)
-        shifts = {b: m0[b].lerp(m1[b], u) for b in m0}
-        for s, sign in SIDES:                                             # from one place to the next a hand goes straight
-            a, b = asked[k - 1][s], asked[k][s]
+            if b == 'hips':
+                shifts['hips'] = m0['hips'].lerp(m1['hips'], u)
+        k, u = own('root')
+        (q0, m0, _), (q1, m1, _) = poses[k], poses[k + 1]
+        for s, sign in SIDES:
+            a, b = asked[k][s], asked[k + 1][s]
             if 'reach' in a and 'reach' in b and ('aim' in a) == ('aim' in b):
-                between = {q: Vector(a[q]).lerp(Vector(b[q]), u) for q in ('reach', 'pole')}
+                (d0, r0), (d1, r1) = starts[k][s], starts[k + 1][s]
+                way = Quaternion().slerp(d0.rotation_difference(d1), u) @ d0
+                start = body.shoulder(s, turned['chest'], shifts['hips'], way, turned)[0]
+                between = {'reach': start + way * (r0 + (r1 - r0) * u), 'pole': Vector(a['pole']).lerp(Vector(b['pole']), u)}
                 if 'aim' in b:
-                    between['hand'] = body.tilt(s, q0[f'hand.{s}'], q1[f'hand.{s}'], u, props)
-                    if s in lately:                                       # an arm folded tight has two ways to get there: stay with the last frame's
-                        between['was'] = lately[s]
-                if s not in off:
-                    body.twist[s], off[s] = twists[k - 1][s], None
+                    i, v = own('aim')
+                    if 'aim' in asked[i][s] and 'aim' in asked[i + 1][s]:
+                        between['hand'] = body.tilt(s, poses[i][0][f'hand.{s}'], poses[i + 1][0][f'hand.{s}'], v, props)
+                if s in lately:                                           # an arm folded tight has two ways to get there: stay with the last frame's
+                    between['was'] = lately[s]
+                else:
+                    body.twist[s] = twists[k][s]
                 arm, shift = body.arm(s, sign, between, turned, props, moved=shifts['hips'])
-                lately[s] = arm[f'hand.{s}']
-                if off[s] is None:                                        # an arm said by its palm may be turned a little otherwise
-                    off[s] = k, {q: q0[q] @ turn.inverted() for q, turn in arm.items()}
-                if off[s][0] == k:
-                    arm = {q: off[s][1][q].slerp(Quaternion(), u) @ turn for q, turn in arm.items()}
-                turned |= arm
-                shifts |= shift
+                if f == 0:                                                # an arm said by its palm is turned a little otherwise than the stance has it
+                    off[s] = {q: q0[q] @ turn.inverted() for q, turn in arm.items()}
+                near = 1 - u if k == 0 else u if k + 2 == len(poses) else 0
+                if near and s in off:
+                    arm = {q: Quaternion().slerp(off[s][q], near) @ turn for q, turn in arm.items()}
+            else:                                                         # every joint on its own
+                arm = {}
+                for b in arm_of(s):
+                    up = body.parent[b]
+                    arm[b] = {**turned, **arm}[up] @ (q0[up].inverted() @ q0[b]).slerp(q1[up].inverted() @ q1[b], u)
+                shift = {f'upperarm.{s}': m0[f'upperarm.{s}'].lerp(m1[f'upperarm.{s}'], u)}
+            lately[s] = arm[f'hand.{s}']
+            turned |= arm
+            shifts |= shift
+        k, u = own('feet')
         feet = {}
         for s, _ in SIDES:
-            (p, a), (q, b) = f0[s], f1[s]
+            (p, a), (q, b) = poses[k][2][s], poses[k + 1][2][s]
             lift = min(0.07, 0.4 * (q - p).length) * math.sin(math.pi * u)
             feet[s] = p.lerp(q, u) + Vector((0, 0, lift)), a.slerp(b, u)
         before = steady(action, f, before, turned)
@@ -526,7 +636,7 @@ def sprawl(body, seen, degrees, action):
     """Lays the upper body down once it has fallen."""
     curves = Curves()
     for k, (f, turn, _) in enumerate(seen):
-        u = EASE['smooth'](max(0.0, min(1.0, (k / (len(seen) - 1) - 0.5) / 0.2)))
+        u = SMOOTH(max(0.0, min(1.0, (k / (len(seen) - 1) - 0.5) / 0.2)))
         body.key(curves, f, {'spine': about((1, 0, 0), degrees * u) @ turn['spine']}, known=turn)
     curves.write(action)
 
@@ -541,7 +651,7 @@ def drop(body, seen, things, action):
         up = end @ thin
         flat_ = up.rotation_difference(Vector((0, 0, math.copysign(1, up.z))))
         for k, (f, turn, place) in enumerate(seen):
-            u = EASE['smooth'](max(0.0, min(1.0, (k / last - 0.25) / 0.4)))
+            u = SMOOTH(max(0.0, min(1.0, (k / last - 0.25) / 0.4)))
             q = Quaternion().slerp(flat_, u) @ turn[slot]
             if np.ptp(points, axis=0).max() > STAFF:       # its foot swings clear of the robe that tips over it
                 out = (place[slot] - place['hips']) * Vector((1, 1, 0))
@@ -554,7 +664,7 @@ def drop(body, seen, things, action):
     curves.write(action)
 
 
-def draw(body, actions, string, nocked):
+def draw(body, actions, string):
     """The string and the arrow hang on two bones the skeleton has to spare: they go with the bow, but while it is drawn with the other hand."""
     lies = (body.palm['l'] - string).normalized()                  # which way the arrow points at rest
     for k, action in actions.items():
@@ -564,7 +674,7 @@ def draw(body, actions, string, nocked):
             q = turn['handslot.l']
             with_bow = lambda p: place['handslot.l'] + q @ (p - body.at['handslot.l'])
             hand = place['hand.r'] + turn['hand.r'] @ (body.palm['r'] - body.at['hand.r'])
-            shot, soon = (k == 'attack' and (i + early) / (len(seen) - 1) >= nocked - 0.02 for early in (0, 1))
+            shot, soon = (k == 'attack' and FRAMES['raise'] * NOCKED <= i + early and i <= LET_GO for early in (0, 1))
             line = (with_bow(body.palm['l']) - hand).normalized()                # the arrow waits there a frame early: between two places it would fly about
             for bone, turned, pulled in ((STRING, q, hand if shot else with_bow(string)), (ARROW, (q @ lies).rotation_difference(line) @ q if soon else q, hand if soon else with_bow(string))):
                 where = pulled + turned @ (body.at[bone] - string) * (bone == STRING or shot)       # unseen it waits on the string, or it would grow out of thin air
@@ -590,17 +700,18 @@ def walk(body, stance, props, seen, action):
     curves.write(action)
 
 
-def onto(body, stance, stood, seen, things, action):
-    """The clip's motion away from where it starts, played from our stance."""
+def onto(body, stance, stood, carried, seen, things, action):
+    """The clip's motion away from where it starts, played from our stance; `carried`: how the arms are held meanwhile."""
     _, was, lay = seen[0]
     stood, shifts, _ = stood
     curves = Curves()
     for f, (_, turn, place) in enumerate(seen):
         turned = {b: turn[b] @ was[b].inverted() @ stood[b] for b in TORSO}
-        in_chest = lambda q, b: q['chest'].inverted() @ q[b]
+        in_chest, last = lambda q, b: q['chest'].inverted() @ q[b], len(seen) - 1
+        away = SMOOTH(min(1.0, 5 * f / last, 2.5 * (last - f) / last))
         for s, _ in SIDES:
             for b in arm_of(s):
-                turned[b] = turned['chest'] @ Quaternion().slerp(in_chest(turn, b) @ in_chest(was, b).inverted(), HELD) @ in_chest(stood, b)
+                turned[b] = turned['chest'] @ Quaternion().slerp(in_chest(turn, b) @ in_chest(was, b).inverted(), HELD) @ in_chest(stood, b).slerp(in_chest(carried, b), away)
         turned['root'] = Quaternion()                                   # some clips turn it as well
         moved = {**shifts, 'hips': shifts['hips'] + place['hips'] - lay['hips']}
         for s, points in things.items():

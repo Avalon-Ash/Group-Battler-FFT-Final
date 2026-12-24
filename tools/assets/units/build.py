@@ -49,6 +49,10 @@ LINE_TEXEL = 300        # texels per unit when the hairline is decided
 TOUCH = 0.05            # skirt this close to a sleeve or a hand
 FAINT = 0.012           # how much the generator's own colour counts against a painting that looks straight at a spot (1)
 FAR = 0.6               # a painted colour this far (see hue) from what the generator's stands for hit the wrong part
+ALIKE = 0.12            # cloth this close in hue (see stuff) is the same cloth in more or less light
+PALE = 0.34             # white cloth, in the light or not; on a coloured one the shade does not look like dirt
+DARK = 0.4              # darker than this is dark cloth (what a tank wears under the plates), not white cloth in the shade
+PATCHY, SHADY = 0.07, 0.86      # a patch is this wide, and in the shade when it has less than this share of the light
 STRAY = 0.15            # paint borrowed for what an arm covers may differ this much in hue (see stuff) from what the generator has there
 LENT = 0.05             # how much paint made up for what an arm covers counts against paint that is there
 GLARE = 1.4             # nor is it this many times as light, unless it is the same cloth out of the shade
@@ -516,6 +520,22 @@ class Piece:
         self.tree = tree_of(out, np.setdiff1d(self.high_t, np.flatnonzero(inner)))        # nobody asks the second skull, nor a point that lost its faces: it looks nowhere
         self.broad = self.flow()
 
+    @staticmethod
+    def unshade(p, c, pale):
+        """What to multiply a pale sleeve's colours by. Hanging down, its inside lies in the shade of cape and body, in the paintings too; lifted,
+        that is a grey patch. Patches (not folds) darker than the rest of the same cloth come up to it."""
+        some = np.random.default_rng(1).permutation(len(p))[:3000]
+        q, rgb, what = p[some], c[some, :3], stuff(c[some])[:, :2]
+        same = np.abs(what[:, None] - what[None]).sum(-1) < ALIKE
+        near = same & pale[some] & (np.linalg.norm(q[:, None] - q[None], axis=-1) < PATCHY)
+        near |= np.eye(len(q), dtype=bool)
+        here = near @ rgb / near.sum(1, keepdims=True)
+        lit = here.sum(1)
+        fair = np.array([np.median(here[m & (lit >= np.quantile(lit[m], 0.6))], axis=0) for m in same & (pale[some] | np.eye(len(q), dtype=bool))])
+        up = np.where((pale[some] & (lit < SHADY * fair.sum(1)))[:, None], fair / np.maximum(here, 0.02), 1)
+        tree = tree_of(q, np.flatnonzero(pale[some]))
+        return np.array([up[[k[1] for k in tree.find_n(x, 6)]].mean(0) for x in p])
+
     def colour(self, p, n, texel, touch, part):
         """Paint and material at points p. Everything starts as what the generator's colour stands for; the straighter a painting
         looks at a spot, the more of it is that painting, unless it shows the wrong part there."""
@@ -604,6 +624,12 @@ class Piece:
                 some, w = lender[[q[1] for q in near]], np.array([1 / (q[2] + 0.01) ** 2 for q in near])
                 w = w * (out[some, :3].sum(1) >= np.median(out[some, :3].sum(1)))              # not the shade and the line around the hand
                 out[i] = w @ out[some] / w.sum()
+        light = out[:, :3].max(1)
+        pale = (light - out[:, :3].min(1) < PALE * light) & (light > DARK) & (out[:, 2] < 1.08 * out[:, 0])      # bluer is the gloss on a blue cape
+        # the brim of a wide hat counts as arm, it reaches past the shoulder
+        sleeve = np.flatnonzero((touch < -0.5) & ~flesh & (p[:, 2] < BASE['chin']) & (out[:, 3 + list(MATERIALS).index('cloth')] > 0.5 * out[:, 3:].sum(1)))
+        if len(sleeve) > 1000:
+            out[sleeve, :3] *= np.where(pale[sleeve, None], self.unshade(p[sleeve], out[sleeve], pale[sleeve]), 1)
         out[:, 3:] /= np.maximum(out[:, 3:].sum(1, keepdims=True), 1e-6)
         out[:, :3] *= 1 - CONTACT * (4 * rim * (1 - rim) * flesh * ~drawn)[:, None]      # drawn in every painting
         return out, total > 2 * FAINT
