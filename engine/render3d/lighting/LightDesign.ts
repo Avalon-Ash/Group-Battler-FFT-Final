@@ -71,14 +71,6 @@ export function skyOf(design: R3dLightDesign): Record<BiomeKey, R3dSky> {
     return { ...R3D_SKY, ...design.SKY };
 }
 
-/** 很淡的零件算多少光（R3dLightDesign.FAINT_ALPHA）：不透明度在下限以下 0、上限以上 1，中間平滑；沒有設門檻時一律 1 */
-export function faintGate(alpha: number, design: R3dLightDesign = lightDesign): number {
-    const gate = design.FAINT_ALPHA;
-    if (!gate) return 1;
-    const t = Math.min(1, Math.max(0, (alpha - gate[0]) / (gate[1] - gate[0])));
-    return t * t * (3 - 2 * t);
-}
-
 /** 這一頁的打光設計、群系表、天空表 */
 export const lightDesign = resolveLightDesign(typeof location === 'undefined' ? '' : location.search);
 export const lookBiomes = biomesOf(lightDesign);

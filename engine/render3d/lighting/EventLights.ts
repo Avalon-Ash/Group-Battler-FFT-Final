@@ -4,10 +4,7 @@
 // ║ 候選、聚團格及光槽，依距離續接並淡入淡出。               ║
 // ║ [ARCH] 打光設計的步驟（LightDesign；第 0 步都是原值）：  ║
 // ║ 照得到的距離乘 EVENT_DISTANCE、往暖色混的比例換成        ║
-// ║ EVENT_WARM_MIX；EVENT_POWER_FULL > 0 時每個零件的強度再  ║
-// ║ 乘「畫出來的半徑 × 不透明度 ÷ 它」（上限 1），又小又淡   ║
-// ║ 的零件（天氣的孢子）不再靠強度下限各點一盞亮光；很淡的   ║
-// ║ 零件（FAINT_ALPHA 以下，天氣的霧）不算光（faintGate）。   ║
+// ║ EVENT_WARM_MIX。                                         ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Color, Group, PointLight, SRGBColorSpace, Vector3, type Scene } from 'three';
@@ -16,13 +13,12 @@ import { R3D_EVENT_LIGHT as L, R3D_LIGHT_LEVEL } from '../../../constants/render
 import { imulMix3 } from '../../math/hash';
 import { EventLightCandidates } from '../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../WorldSpace';
-import { faintGate, lightDesign } from './LightDesign';
+import { lightDesign } from './LightDesign';
 
 const separation = WorldSpace.groundLength(L.MIN_SEPARATION_PX);
 const reachSq = separation ** 2;
 const lift = WorldSpace.groundLength(L.HEIGHT_PX);
 const distance = WorldSpace.groundLength(L.DISTANCE_PX * lightDesign.EVENT_DISTANCE);
-const POWER_FULL = lightDesign.EVENT_POWER_FULL;
 const FREE = -1;
 const warm = new Color(...LIGHTING.UNIT_LIGHT.FALLBACK);
 
@@ -112,13 +108,11 @@ class EventLights {
         this.indices.fill(FREE);
         const pt = this.point;
         for (let i = 0; i < candidates.count; i++) {
-            const { x, y, planeY, ground, strength, color, radius, alpha } = candidates.points[i];
-            const weight = (POWER_FULL > 0 ? strength * Math.min(1, (radius * alpha) / POWER_FULL) : strength) * faintGate(alpha);
-            if (!(weight > 0)) continue;
+            const { x, y, planeY, ground, strength, color } = candidates.points[i];
             if (ground) WorldSpace.fromGroundPlane(x, y, planeY, pt);
             else WorldSpace.fromUprightPlane(x, y, planeY, 0, pt);
             const bin = this.cellAt(Math.floor(pt.x / separation), Math.floor(pt.z / separation));
-            accumulate(bin, weight, pt.x, pt.y, pt.z, color[0], color[1], color[2]);
+            accumulate(bin, strength, pt.x, pt.y, pt.z, color[0], color[1], color[2]);
         }
     }
 

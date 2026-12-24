@@ -9,7 +9,7 @@ import { offsetMulberry32 } from '../../math/hash';
 
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
-import { VFX_RAMPS, VFX_SOLID_RAMPS, type VFXRampId, type VFXNeutralId } from '../../../data/vfx/parts/vfxPalette';
+import { VFX_RAMPS, VFX_SOLID_RAMPS, VFX_UNLIT_RAMPS, type VFXRampId, type VFXNeutralId } from '../../../data/vfx/parts/vfxPalette';
 import { hexToRgbChannels } from '../../../data/ui/tokens';
 import { ISO_SCALE_Y } from '../../../constants';
 import type { HexLayout } from '../../../types';
@@ -238,11 +238,11 @@ export interface PartLight {
 const CHANNEL_MAX = 255;
 
 /**
- * 「哪些零件是仿光效」唯一的定義（ADR 0031）：柔邊、加法的 glow。打光開啟時 drawPart 把它們登記成光、不貼圖；
+ * 「哪些零件是仿光效」唯一的定義（ADR 0031）：柔邊、加法、不是天氣色階（VFX_UNLIT_RAMPS）的 glow。打光開啟時 drawPart 把它們登記成光、不貼圖；
  * 其他零件回 null。顏色取色階 main（hexToRgbChannels 是全專案共用的 hex 解析），只在烘焙時算一次。
  */
 export function partLight(n: PartSpec): PartLight | null {
-    if (n.kind !== 'glow' || n.hard || partBlend(n) !== 'lighter') return null;
+    if (n.kind !== 'glow' || n.hard || partBlend(n) !== 'lighter' || VFX_UNLIT_RAMPS.includes(n.ramp)) return null;
     const [r, g, b] = hexToRgbChannels(VFX_RAMPS[n.ramp].main).split(' ').map((c) => Number(c) / CHANNEL_MAX);
     return { radius: n.radius, color: [r, g, b] };
 }

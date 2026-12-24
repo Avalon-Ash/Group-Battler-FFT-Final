@@ -6,7 +6,7 @@ import {
     R3D_UNIT_POOLS, type R3dBiome, type R3dLightDesign, type R3dLightMood,
 } from '../constants/render3d';
 import { computeDeathFade } from '../data/units/appearance/deathMotion';
-import { biomesOf, faintGate, lightDesign, lookBiomes, resolveLightDesign, sideFloorOf, skyOf } from '../engine/render3d/lighting/LightDesign';
+import { biomesOf, lightDesign, lookBiomes, resolveLightDesign, sideFloorOf, skyOf } from '../engine/render3d/lighting/LightDesign';
 import { contactShadowGlsl, UNIT_CONTACT_SHADOW, UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL, UNIT_POOL_STRIDE, UnitPools } from '../engine/render3d/lighting/UnitPools';
 import { TerrainShading } from '../engine/render3d/scene/terrain/TerrainShading';
 import { WorldSpace } from '../engine/render3d/WorldSpace';
@@ -77,8 +77,6 @@ describe('LightDesign（?lightv）', () => {
         expect(NOW.SUN_DIR).toBe(R3D_LIGHT_DIR.SUN);
         expect(NOW.FILL_DIR).toBe(R3D_LIGHT_DIR.FILL);
         expect([NOW.EVENT_DISTANCE, NOW.FX_POOL_RANGE, NOW.RIM_GLOW_SHADOW]).toEqual([1, 1, 1]);
-        expect([NOW.EVENT_POWER_FULL, NOW.FAINT_ALPHA]).toEqual([0, null]);
-        for (const alpha of [0, 0.05, 0.5, 1]) expect(faintGate(alpha, NOW)).toBe(1);
         expect(NOW.EVENT_WARM_MIX).toBe(R3D_EVENT_LIGHT.WARM_MIX);
         expect(biomesOf(NOW)).toBe(R3D_BIOMES);
         expect(skyOf(NOW)).toEqual(R3D_SKY);
@@ -291,7 +289,7 @@ describe('LightDesign（?lightv）', () => {
         expect(patchedFragment(new before.TerrainShading(1), 'rim')).not.toContain('r3dSunSeen');
     });
 
-    it('接線：技能光收小的步驟，事件點光的距離用該步的值、又小又淡的零件光弱很多；光池範圍與名目高度一起縮、池心亮度不變、很淡的零件不照地面', async () => {
+    it('接線：技能光收小的步驟，事件點光的距離用該步的值；光池範圍與名目高度一起縮、池心亮度不變', async () => {
         const step = stepWith((s) => s.EVENT_DISTANCE !== 1);
         const design = STEPS[step];
         const [events, fx] = await atStep(step, async () => [await import('../engine/render3d/lighting/EventLights'), await import('../engine/render3d/lighting/FxPools')] as const);
@@ -315,17 +313,6 @@ describe('LightDesign（?lightv）', () => {
         expect(design.EVENT_WARM_MIX).toBeLessThan(L.WARM_MIX);
         const big = brightest(1, 1);
         expect(big).toBeGreaterThan(0);
-        // 天氣的霧：半徑大、不透明度 0.05～0.16，整片不算光；孢子：半徑 4、不透明度 0.55，不到滿強度的三成；不透明的小特效不受不透明度門檻影響
-        const [faintFrom, faintTo] = design.FAINT_ALPHA!;
-        for (const alpha of [0.05, 0.16]) {
-            expect(alpha).toBeLessThan(faintFrom);
-            expect(faintGate(alpha, design)).toBe(0);
-            expect(brightest(1.5, alpha)).toBe(0);
-        }
-        expect(faintGate(faintTo, design)).toBe(1);
-        expect(faintGate(1, design)).toBe(1);
-        expect(faintGate((faintFrom + faintTo) / 2, design)).toBeCloseTo(0.5, 6);
-        expect(brightest(4 / 48, 0.55)).toBeLessThan(big * 0.3);
 
         const P = LIGHTING.PART_LIGHT;
         const poolOf = (radius: number, alpha: number, ground: boolean) => {
@@ -347,8 +334,5 @@ describe('LightDesign（?lightv）', () => {
             expect(pool.color, `r=${radius}`).toBeCloseTo((0.5 + 0.25 + 1) * P.INTENSITY * R3D_FX_POOLS.GAIN, 5);
         }
         expect(centre(P.HEIGHT_AIR, 10 * P.RANGE_PER_RADIUS)).toBeGreaterThan(0);
-        // 很淡的零件（天氣的霧，不透明度 0.16 以下）：光池沒有光；門檻以上照不透明度等比例
-        expect(poolOf(60, 0.16, false).color).toBe(0);
-        expect(poolOf(60, 0.6, false).color).toBeCloseTo(poolOf(60, 1, false).color * 0.6, 5);
     });
 });

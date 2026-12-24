@@ -22,7 +22,6 @@
 // ║  [ARCH] 範圍與名目離地高度乘打光設計這一步的同一個倍率      ║
 // ║    （LightDesign.FX_POOL_RANGE；第 0 步是 1）：衰減只看      ║
 // ║    高度 ÷ 範圍，兩個一起縮，池心亮度不變、只是照得近。      ║
-// ║    很淡的零件（FAINT_ALPHA 以下）不照地面（faintGate）。    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Vector3 } from 'three';
@@ -30,7 +29,7 @@ import { LIGHTING } from '../../../constants/lighting';
 import { R3D_FX_POOLS as F } from '../../../constants/render3d';
 import type { EventLightCandidates } from '../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../WorldSpace';
-import { faintGate, lightDesign } from './LightDesign';
+import { lightDesign } from './LightDesign';
 import { poolLightGlsl, UNIT_POOL_STRIDE } from './UnitPools';
 
 /** 地形著色器裡的特效光池函式 r3dFxPools（uniform 前綴 uFx；Pos.y 是名目離地高度） */
@@ -120,10 +119,8 @@ export class FxPools {
                 if ((p.x - pt.x) ** 2 + (p.z - pt.z) ** 2 <= mergeSq) { to = p; break; }
             }
             if (!to) clear(to = this.cells[used++], pt.x, pt.z);
-            // 很淡的零件不照地面（打光設計的 FAINT_ALPHA；沒設門檻時 faintGate 是 1）：天氣的霧
-            const glow = c.alpha * faintGate(c.alpha);
             absorb(to, pt.x, pt.z, c.ground ? liftGround : liftAir, WorldSpace.groundLength(c.radius * P.RANGE_PER_RADIUS * lightDesign.FX_POOL_RANGE),
-                power, c.color[0] * glow, c.color[1] * glow, c.color[2] * glow);
+                power, c.color[0] * c.alpha, c.color[1] * c.alpha, c.color[2] * c.alpha);
         }
         return used;
     }
