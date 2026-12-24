@@ -124,8 +124,12 @@ export class CameraSystem {
         this.directorZoom = this.clampZoom(zoom);
         // 只有在非手動模式下，導播系統才能控制目標點
         if (this.manualOverrideTimer <= 0) {
-            this.targetX = x;
-            this.targetY = y;
+            // 導播給的位置是照它自己的倍率算的（讓開 UI 的位移、離主角多遠都除過 zoom）。使用者自己縮放時照實際倍率換算，
+            // 主角在螢幕上的位置才不變；不換的話放大兩倍，主角就偏兩倍，被推到框邊
+            const f = this.safeFrame;
+            const k = f && this.manualZoom && this.zoom > 0 ? zoom / this.zoom : 1;
+            this.targetX = f && k !== 1 ? f.x + (x - f.x) * k : x;
+            this.targetY = f && k !== 1 ? f.y + (y - f.y) * k : y;
             if (!this.manualZoom) {
                 this.targetZoom = this.directorZoom;
             }

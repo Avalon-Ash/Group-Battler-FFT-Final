@@ -10,7 +10,8 @@
 // ║  主角失效立刻換。計分在 DirectorRoster，取景在            ║
 // ║  DirectorFight／DirectorShot；鏡頭只收 CAMERA_MOVE。     ║
 // ║  玩家操控的單位（契約 G3）優先當主角，不看排分：玩家要   ║
-// ║  一直看得到自己控的那一隻，四周留 PLAYER_VIEW_RADIUS_PX。 ║
+// ║  一直看得到自己控的那一隻，四周固定留 PLAYER_VIEW_RADIUS_PX║
+// ║  （不跟著目標拉遠拉近）；PLAY 在島邊往島心讓 PLAYER_CENTER。║
 // ║  被放逐時鏡頭留在原地；取景高度扣腳下地面（RenderSpec）。 ║
 // ║  [ARCH] 契約 R3：取景縮放、死區與焦點位移皆依              ║
 // ║  effectiveViewport(screenW, screenH, viewInsets) 計算，   ║
@@ -202,6 +203,12 @@ export class DirectorSystem {
         }
     }
 
+    /** 地圖中央那一格的世界座標 */
+    private mapCenter(engine: GameEngine): { x: number; y: number } {
+        const { w, h } = engine.mapConfig;
+        return HexUtils.toPx(Math.floor((w - 1) / 2), Math.floor((h - 1) / 2), engine.mapConfig);
+    }
+
     private buildFrame(engine: GameEngine, anchorId: string | null, dt: number): EventMap['CAMERA_MOVE'] {
         const eligibleCount = engine.agents.reduce((n, a) => n + (this.isEligible(engine, a) ? 1 : 0), 0);
         if (eligibleCount < this.eligibleCount) this.shot.releaseHold();
@@ -239,18 +246,13 @@ export class DirectorSystem {
         let members: ShotMember[] = [];
         const followsPlayer = anchor !== undefined && anchor.controller === 'PLAYER';
         if (followsPlayer) {
-            // 玩家主角：開戰就跟著它（不先看全場），而且它永遠在畫面正中央。四個權重 0 的點把畫面撐開：
-            // 至少看得到四周 PLAYER_VIEW_RADIUS_PX；它的目標比較遠就撐到框得進目標（最多到遠景）。
+            // 玩家主角：開戰就跟著它（不先看全場）。四個權重 0 的點把畫面撐開到四周 PLAYER_VIEW_RADIUS_PX；
+            // 這個範圍固定，不看它現在打誰：跟著目標拉遠拉近，每換一個目標鏡頭就晃一次（使用者 2026-12-25）。
             const ax = anchor.px + anchor.physics.x;
             // 畫面上的位置要扣腳下的地形高度（RenderSpec：getUnitGroundHeight），不扣的話站高地會偏到畫面上緣
             const ay = VisualMath.getVisualBodyCenterY(anchor.py + anchor.physics.y, anchor.physics.z)
                 - VisualMath.getUnitGroundHeight(anchor, (q, r) => engine.getTerrainHeight(q, r), engine.mapConfig);
-            let r: number = DIRECTOR_PARAM.PLAYER_VIEW_RADIUS_PX;
-            const target = anchor.target;
-            if (target && this.isEligible(engine, target)) {
-                const reach = Math.hypot(target.px - anchor.px, target.py - anchor.py) + DIRECTOR_PARAM.UNIT_MARGIN_PX;
-                r = Math.min(Math.max(r, reach), DIRECTOR_PARAM.SHOT_RADIUS_PX.WIDE);
-            }
+            const r = DIRECTOR_PARAM.PLAYER_VIEW_RADIUS_PX;
             members = [
                 { x: ax, y: ay, weight: DIRECTOR_PARAM.ANCHOR_WEIGHT },
                 { x: ax - r, y: ay, weight: 0 }, { x: ax + r, y: ay, weight: 0 }, { x: ax, y: ay - r, weight: 0 }, { x: ax, y: ay + r, weight: 0 },
@@ -278,9 +280,7 @@ export class DirectorSystem {
         let rawFocusY: number;
         let zoom: number;
         if (ext === null) {
-            const centerQ = Math.floor((engine.mapConfig.w - 1) / 2);
-            const centerR = Math.floor((engine.mapConfig.h - 1) / 2);
-            const centerPx = HexUtils.toPx(centerQ, centerR, engine.mapConfig);
+            const centerPx = this.mapCenter(engine);
             rawFocusX = centerPx.x;
             rawFocusY = centerPx.y;
             zoom = this.shot.zoom;
@@ -288,12 +288,20 @@ export class DirectorSystem {
             rawFocusX = ext.cx;
             rawFocusY = ext.cy;
             zoom = this.shot.update(ext, vp.w, vp.h, dt);
+            if (followsPlayer && engine.matchFlow?.isPlay === true) {
+                // 往島心讓：離島心越遠讓越多，主角仍留在畫面中央那一塊
+                const { PULL, X, Y } = DIRECTOR_PARAM.PLAYER_CENTER;
+                const center = this.mapCenter(engine);
+                const maxX = (vp.w / 2) * X / zoom, maxY = (vp.h / 2) * Y / zoom;
+                rawFocusX += Math.max(-maxX, Math.min(maxX, (center.x - rawFocusX) * PULL));
+                rawFocusY += Math.max(-maxY, Math.min(maxY, (center.y - rawFocusY) * PULL));
+            }
         }
 
         // 6. 平滑焦點與視窗死區；最後將鏡頭目標依有效區域中心位移（除以 zoom 換算成世界座標）
         const focus = this.blend.apply(rawFocusX, rawFocusY, dt);
         this.lastFocus = focus;
-        const p = this.window.update(focus.x, focus.y, zoom, vp.w, vp.h);
+        const p = this.window.update(focus.x, focus.y, zoom, vp.w, vp.h, followsPlayer ? DIRECTOR_PARAM.PLAYER_WINDOW_SCALE : 1);
         const frame = { x: p.x - vp.shiftX / zoom, y: p.y - vp.shiftY / zoom, zoom };
         if (!followsPlayer || engine.matchFlow?.isPlay !== true) return frame;
         // PLAY 模式主角（members[0]）的安全框：鏡頭保證它的身體中心不離開（手動拖鏡頭與縮放也擋）；手動模式的玩家操控不鎖鏡頭
