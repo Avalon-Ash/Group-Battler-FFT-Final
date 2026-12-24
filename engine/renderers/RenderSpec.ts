@@ -116,7 +116,7 @@ export class RenderSpec {
         s += "單位（UnitFrame 計算，UnitSystem 提交；見 §4）：\n";
         s += "  op.tx = px + physics.x（屍體再加擊飛滑行 x）\n";
         s += "  op.y  = py + physics.y + transitionOffset（屍體再加擊飛滑行 y）＝腳點，排序用\n  屍體滑行達 MAX_SLIDE 後，computeDeathOffset 以固定初速方向求封頂終點；不得從每幀滑行向量重新正規化，避免格界末位誤差造成腳下高度翻轉。\n";
-        s += "  op.ty = op.y − 腳下地面高度（§4 getUnitGroundHeight；屍體用 computeDeathGround）\n";
+        s += "  op.ty = op.y − 腳下地面高度（§4 getUnitGroundHeight；屍體用 computeDeathGround：從死亡那格的高度跟著滑行進度平滑過渡到停下那格，不看中途腳點落在哪一格）\n";
         s += "  physics.z（跳躍、飛行）在繪製時再往上扣，不進 op.y。換格或位移讓腳下地面高度改變時，腳底世界高度（腳下地面高度 + physics.z）必須連續：\n";
         s += "  換格時 MapSystem.updateAgentPosition 經 PhysicsEngine.absorbGroundShift 吸收；位移中腳點跨出較高格時由 PhysicsEngine.stepPhysics 把落差轉入 physics.z 自然落下\n";
         s += "  （吸收量以安全落地速度為上限，地形落差不造成墜落傷害）；上坡突進由 MotionCommands.dashTo 給足以越過高差的起跳速度。\n";

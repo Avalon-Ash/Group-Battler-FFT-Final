@@ -6,6 +6,7 @@ import { Agent } from '../engine/core/Agent';
 import type { GameEngine } from '../engine/game';
 import { Team } from '../types';
 import { DEATH_KNOCKBACK, DEFAULT_HEX_LAYOUT } from '../constants';
+import { HexUtils } from '../engine/utils';
 
 const MAP = { w: 12, h: 8, offsetX: 0, offsetY: 0, layout: DEFAULT_HEX_LAYOUT };
 
@@ -93,7 +94,27 @@ describe('computeDeathGround (corpse slide vs. collapsed tiles)', () => {
         expect(stay).toEqual({ height: 48, fellAt: null });
         const toHigher = computeDeathGround(-10, 0, -150, 0, 0, 3, query);
         expect(toHigher.fellAt).toBeNull();
-        expect(toHigher.height).toBe(72);
+        expect(toHigher.height).toBeCloseTo(72, 3);
+    });
+
+    it('沿著有高低差的格界滑：高度只往一個方向走，不會上下來回（照腳點取高度就會）', () => {
+        const tiles = {
+            hexAt: (x: number, y: number) => HexUtils.fromPx(x, y, MAP),
+            hasGround: () => true,
+            heightAt: (q: number, r: number) => (((q % 2) + 2) % 2 === ((r % 2) + 2) % 2 ? 96 : 48),
+        };
+        /** 高度走勢換了幾次方向 */
+        const turns = (h: number[]) => h.slice(1).map((v, i) => Math.sign(v - h[i])).filter((s) => s !== 0).reduce((n, s, i, a) => n + (i > 0 && s !== a[i - 1] ? 1 : 0), 0);
+        let naiveTurns = 0;
+        for (let k = 0; k < 24; k++) for (let start = 0; start < 6; start++) {
+            const a = (k / 24) * Math.PI * 2, vx = Math.cos(a) * 400, vy = Math.sin(a) * 400, x = start * 13, y = start * 9;
+            const times = Array.from({ length: 120 }, (_, i) => i / 60);
+            const height = times.map((t) => computeDeathGround(x, y, vx, vy, 0, t, tiles).height);
+            expect(turns(height), `方向 ${k} 起點 ${start}`).toBe(0);
+            for (let i = 1; i < height.length; i++) expect(Math.abs(height[i] - height[i - 1])).toBeLessThan(48 / 2);
+            naiveTurns += turns(times.map((t) => { const o = computeDeathOffset(vx, vy, 0, t), c = tiles.hexAt(x + o.x, y + o.y); return tiles.heightAt(c.q, c.r); }));
+        }
+        expect(naiveTurns).toBeGreaterThan(0);
     });
 
     it('falls from the moment the slide leaves the tiles and keeps falling', () => {
