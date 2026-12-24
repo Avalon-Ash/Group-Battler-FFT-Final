@@ -9,7 +9,8 @@
 - **單位收尾（12-24，已上線）**：手真的握住東西；弓手會拉弓、披風不被手臂扯開，法師與輔助的攻擊施法自己擺；倒下時掉的東西躺平；遊俠羽毛、手壓過的灰斑、坦克袖角、三隻臉都修了。做法 [ADR 0069](adr/0069-hands-that-grip-and-shots-posed-by-hand.md)，坑在 [unit-remodel](plans/unit-remodel.md)「握住、拉弓、動作的時機」。
 - **打擊感（12-24，已上線）**：使用者說「動作都是等速所以打擊感很慘」。原因是兩次出手之間單位一直空揮（佔 45% 的時間），揮擊又跟著前搖拉長，打完沒有收尾。現在是快抬、定住、0.1 秒揮下去、停一下、揮過頭再收；挨打的人往後仰；刀和杖頭有光弧；五職業的攻擊施法重擺，肩膀不再拉成硬板。做法 [ADR 0070](adr/0070-strikes-keep-their-own-time.md)，坑在 [unit-remodel](plans/unit-remodel.md)「揮擊的快慢與肩膀」。快慢改 `data/units/appearance/swingPhases.json`，姿勢改 `stance.py` 的 `ACTS`；逐格錄影、新舊並排、量測的腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\feel\`。
 - **弓手腋下與箭筒（12-24，已上線）**：拉弓時手臂底下那片布沒了，箭筒跟著背不跟手臂，紅隊女弓手的箭不再黏著馬尾。只重做四隻弓手，其他職業的模型沒動。做法與坑在 [unit-remodel](plans/unit-remodel.md)「弓手的腋下與箭筒」，腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\feel\arm\`。
-- **下一包**：單位被控場時沒有相對的動作，要補（使用者 12-24）；現況與可借的動作寫在 [待辦](TODO.md)「3D 單位」第一條，先定哪幾種控場各自一個動作。沒有在跑的代理、工作樹或背景行程。
+- **被控場的動作（12-24，分支 `feat/cc-motions`）**：使用者說「被cc時候沒有相對動作要補一下」。暈眩、被推被拉、定身、恐懼各有動作，冰凍定格；沉默、致盲、嘲諷、緩速只有特效。順帶修掉沒被暈卻掛著暈眩標記、整隻搖晃的舊毛病（AI 狀態殘留）。20 隻用 `build.py` 重組，模型檔變小。做法 [ADR 0071](adr/0071-what-a-controlled-unit-does.md)，坑在 [unit-remodel](plans/unit-remodel.md)「被控住的動作」。
+- **下一包**：還沒定，等使用者說；能開工的都在 [待辦](TODO.md)。沒有在跑的代理、工作樹或背景行程。
 - **大整理（12-23，已上線）**：20 隻單位重捏、拔掉 2.5D、載入提速、介面三段、文件；GitHub 的 About 改成 3D。數字與沒驗的在 [cleanup-2026-12-23](plans/cleanup-2026-12-23.md)。最後一個有 2.5D 的版本是標籤 `archive/last-25d`（只在本機）。工作資料夾都拆了，單位的來源模型與工具在 `C:\Git\_asset_staging\units3d_src\`。
 - **README（12-23，已上線；圖 12-24 重錄）**：中英整份重寫，動圖開場。單位外觀或姿勢大改後，`docs/readme/` 的全員圖與動圖要重錄：`readme.sh`（和上面站姿腳本同一個資料夾），參數照舊。
 - **沒修掉的**：單位放大看的幾處小毛病、介面幾件小事，都在 [待辦](TODO.md)。真手機與真 Safari 沒驗。
@@ -21,7 +22,7 @@
 - **單位**：20 隻由設定稿轉 3D（[unit-remodel](plans/unit-remodel.md)、[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)）。生成腳本與提示詞的備份在 `C:\Git\_asset_staging\units3d_src\pipeline\`。
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
-- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）12-24 使用者說了才換，停在 `tactical-os-00044-cbt`（程式與素材到 `739cd72c`），比 GitHub Pages 舊：沒有打擊感與弓手這兩包；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
+- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）12-24 使用者說了才換，停在 `tactical-os-00044-cbt`（程式與素材到 `739cd72c`），比 GitHub Pages 舊：沒有打擊感、弓手與控場動作這三包；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
