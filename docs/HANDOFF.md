@@ -6,7 +6,8 @@
 ## 0. 下一棒從這裡開始
 
 - **單位站姿（12-23）**：20 隻的待機照設定稿自己擺，五職業各一種；走路、受擊、攻擊、詠唱都搬到新站姿上，換動作時有短暫過渡，整隻上下飄拿掉。順帶修了三隻的鞋頭破洞與兩隻紅隊法師走路裙擺爆尖刺。做法 [ADR 0068](adr/0068-stances-from-the-paintings-and-short-blends.md)，坑在 [unit-remodel](plans/unit-remodel.md#站姿12-23adr-0068)。改姿勢改 `tools/assets/units/stance.py`，試擺與進戰場拍圖的腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\stance\`。
-- **單位收尾（12-24，已上線）**：手真的握住東西；弓手會拉弓、披風不被手臂扯開，法師與輔助的攻擊施法自己擺，頂點落在放出去那一刻；倒下時掉的東西躺平；遊俠羽毛、手壓過的灰斑、坦克袖角、三隻臉都修了。做法 [ADR 0069](adr/0069-hands-that-grip-and-shots-posed-by-hand.md)，坑在 [unit-remodel](plans/unit-remodel.md)「握住、拉弓、動作的時機」。
+- **單位收尾（12-24，已上線）**：手真的握住東西；弓手會拉弓、披風不被手臂扯開，法師與輔助的攻擊施法自己擺；倒下時掉的東西躺平；遊俠羽毛、手壓過的灰斑、坦克袖角、三隻臉都修了。做法 [ADR 0069](adr/0069-hands-that-grip-and-shots-posed-by-hand.md)，坑在 [unit-remodel](plans/unit-remodel.md)「握住、拉弓、動作的時機」。
+- **打擊感（12-24，分支 `feat/hit-feel`）**：使用者說「動作都是等速所以打擊感很慘」。原因是兩次出手之間單位一直空揮（佔 45% 的時間），揮擊又跟著前搖拉長，打完沒有收尾。現在是快抬、定住、0.1 秒揮下去、停一下、揮過頭再收；挨打的人往後仰；刀和杖頭有光弧；五職業的攻擊施法重擺，肩膀不再拉成硬板。做法 [ADR 0070](adr/0070-strikes-keep-their-own-time.md)，坑在 [unit-remodel](plans/unit-remodel.md)「揮擊的快慢與肩膀」。快慢改 `data/units/appearance/swingPhases.json`，姿勢改 `stance.py` 的 `ACTS`；逐格錄影、新舊並排、量測的腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\feel\`。
 - **下一包**：還沒定，等使用者說；能開工的都在 [待辦](TODO.md)。沒有在跑的代理、工作樹或背景行程。
 - **大整理（12-23，已上線）**：20 隻單位重捏、拔掉 2.5D、載入提速、介面三段、文件；GitHub 的 About 改成 3D。數字與沒驗的在 [cleanup-2026-12-23](plans/cleanup-2026-12-23.md)。最後一個有 2.5D 的版本是標籤 `archive/last-25d`（只在本機）。工作資料夾都拆了，單位的來源模型與工具在 `C:\Git\_asset_staging\units3d_src\`。
 - **README（12-23，已上線；圖 12-24 重錄）**：中英整份重寫，動圖開場。單位外觀或姿勢大改後，`docs/readme/` 的全員圖與動圖要重錄：`readme.sh`（和上面站姿腳本同一個資料夾），參數照舊。

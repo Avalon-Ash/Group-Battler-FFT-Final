@@ -22,6 +22,7 @@
 - 3D 的奧義主體即時運算（跟畫面同幀率），連續圖只當備援；身上狀態的循環圖每秒 30 格加淡接（使用者 2026-12-20，修訂 0058 第 2 條）：[ADR 0059](adr/0059-live-ultimates-in-3d.md)
 - 小招與命中特效換成參考包的：3D 即時運算，連續圖只當備援；逐個比，誰好看誰贏，效能不當否決理由（使用者 2026-12-20，修訂 0058 第 4 條）：[ADR 0060](adr/0060-live-skills-and-60fps-films.md)
 - 直傷奧義的命中回饋只動表現層，停頓只在受擊者身上、不停全場（使用者 2026-12-22 採用）：[ADR 0061](adr/0061-ultimate-contact-feedback.md)
+- 揮擊固定 0.1 秒、打到後有停頓與跟隨、出手中不被受擊動作蓋掉、兩次出手之間不空揮（使用者 2026-12-24「動作都是等速所以打擊感很慘」）：[ADR 0070](adr/0070-strikes-keep-their-own-time.md)
 - 3D 的天空、大氣、打光與命中時的場景反應重做；背景一律冷色、背景亮度上限取消（使用者 2026-12-22 授權）：[ADR 0062](adr/0062-atmosphere-lighting-and-impact-reaction.md)
 - 3D 地形有斜坡（只是外觀）、障礙物連成片、樹與地被由 TreeGen 烘焙；岩地格與碎石墩取消（使用者 2026-12-22，修訂 0045 接地的前兩件）：[ADR 0063](adr/0063-slopes-linked-scenery-and-treegen-plants.md)
 - 3D 單位由設定稿轉成模型，骨架與動作不變；一個材質用貼圖 alpha 與頂點色分出金屬、發光、皮革、頭髮、布（使用者 2026-12-22）：[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)
