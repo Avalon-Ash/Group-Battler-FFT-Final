@@ -61,8 +61,8 @@ vec3 ${fn}(vec3 P, vec3 N) {
 
 /**
  * 接地暗影（R3dLightDesign.CONTACT）：每隻單位腳下一塊圓形暗影，回傳地面出射光要壓掉的比例（0～1；P＝場景位置）。
- * 沿用光池的 uniform 陣列與迴圈上限（Pos＝腳底的場景位置＋1 ÷ 半徑²，Col.x＝這一隻的強度）；每圈一個點積、沒有除法與開根號，
- * 比 poolLightGlsl 的一圈便宜。多隻取最暗的一塊、不相加：擠在一起時不會黑成一片，也不會連成一片。
+ * 沿用光池的 uniform 陣列與迴圈上限（Pos＝腳底的場景位置＋1 ÷ 半徑²，Col.x＝這一隻的強度）；每圈一個點積、沒有除法與開根號。
+ * 圈數和光池一樣多（範圍外的單位照樣跑一圈），整體成本沒有量過。多隻取最暗的一塊、不相加：擠在一起時不會黑成一片，也不會連成一片。
  * 高度差超過 REACH_PX 的地面吃不到（站在高一階的單位不染矮一階的鄰格）。
  */
 export function contactShadowGlsl(fn: string, prefix: string, max: number, contact: R3dContactShadow): string {

@@ -5,8 +5,9 @@
 // ║  上游：R3D_LIGHT_DESIGN、R3D_BIOMES、R3D_SKY。             ║
 // ║  [ARCH] 讀的人（SceneLighting、UnitPools、FxPools、        ║
 // ║    EventLights、BiomeLook、Backdrop3D、TerrainShading、    ║
-// ║    Render3D）只收解析好的值，不自己看網址；群系表與天空    ║
-// ║    經 lookBiomes／lookSky 讀，不直接讀 R3D_BIOMES／R3D_SKY。║
+// ║    GroundCover 經 UnitPools、Render3D）只收解析好的值，    ║
+// ║    不自己看網址；群系表與天空經 lookBiomes／lookSky 讀，   ║
+// ║    崖面保底經 sideFloorOf，不直接讀原表。                  ║
 // ║  [ARCH] 補光換了方向或顏色、而那一步沒有直接給強度時，    ║
 // ║    強度照「補光照在頂面的亮度不變」重算（biomesOf）：主光  ║
 // ║    只轉方位、天光不動，所以每一步頂面的總照度和現在相同。  ║
