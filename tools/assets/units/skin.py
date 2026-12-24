@@ -280,7 +280,7 @@ def tidy(w, v, mk, cloth, t, wide=False):
     pull *= np.where(arm, 1, smooth_step(v[:, 2], mk['elbow'][2] - 0.05, mk['elbow'][2] + 0.15))    # and the skirt beside the elbow
     if wide:
         low = under_arm(v, mk)
-        strapped = smooth_step(v[:, 1], mk['shoulder'][1] + BACK, mk['shoulder'][1] + BACK + 0.05) * ~cloth
+        strapped = smooth_step(v[:, 1], mk['shoulder'][1] + BACK / 2, mk['shoulder'][1] + BACK) * ~cloth
         pull = np.where(arm, np.maximum(pull, low), pull * (1 - low) * (1 - strapped))
         mine = np.where(v[:, 0] > 0, c['upperarm.l'], c['upperarm.r'])
         some = np.flatnonzero(arm)
