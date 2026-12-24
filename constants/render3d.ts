@@ -1998,6 +1998,91 @@ export const R3D_POST_PROPOSALS = {
  * 戰場上空飄落的小東西（AmbientFall；last-mile 提案 P6，畫面選項 ambientFall，預設開）。一個 InstancedMesh、一次繪製。
  * 場景單位；speed 為負＝往上飄（熔岩的灰燼）。顏色是 sRGB 十六進位。
  */
+/** 小骷髏的零件（頭顱半徑約 1，臉朝 +Z）：hole 是眼窩、鼻孔、牙縫；mirror 左右各一個（x、tilt 反過來） */
+interface SkullPart {
+    shape: 'ball' | 'tube' | 'cone' | 'box';
+    dims: readonly number[];
+    at: readonly [number, number, number];
+    size: readonly [number, number, number];
+    tilt: number;
+    hole: boolean;
+    mirror: boolean;
+}
+const SKULL_PARTS: readonly SkullPart[] = [
+    { shape: 'ball', dims: [1, 20, 14], at: [0, 0.3, 0], size: [0.98, 0.88, 1], tilt: 0, hole: false, mirror: false },            // 頭顱
+    { shape: 'tube', dims: [0.62, 0.5, 0.75, 14], at: [0, -0.62, 0.18], size: [1, 1, 0.85], tilt: 0, hole: false, mirror: false }, // 上下顎
+    { shape: 'ball', dims: [0.3, 10, 8], at: [0.66, -0.2, 0.5], size: [0.9, 0.7, 0.8], tilt: 0, hole: false, mirror: true },       // 顴骨
+    { shape: 'ball', dims: [0.33, 12, 10], at: [0.4, 0.08, 0.78], size: [1, 1.05, 0.5], tilt: 0.25, hole: true, mirror: true },    // 眼窩
+    { shape: 'cone', dims: [0.13, 0.24, 3], at: [0, -0.28, 0.93], size: [1, 1, 0.5], tilt: 0, hole: true, mirror: false },         // 鼻孔
+    { shape: 'box', dims: [0.035, 0.34, 0.1], at: [0.09, -0.82, 0.68], size: [1, 1, 1], tilt: 0, hole: true, mirror: true },       // 牙縫
+    { shape: 'box', dims: [0.035, 0.34, 0.1], at: [0.27, -0.82, 0.68], size: [1, 1, 1], tilt: 0, hole: true, mirror: true },
+];
+
+/** 頭頂的立體標記（HeadMarks）：暈眩的星星、恐懼的骷髏 */
+export const R3D_HEAD_MARK = {
+    /** 同時最多幾隻有標記（緩衝長度） */
+    MAX_UNITS: 64,
+    /** 在單位的剪影與輪廓之後：標記寫深度，排在前面會被當成擋住單位的東西 */
+    RENDER_ORDER: R3D_UNIT.OUTLINE_GLOW_RENDER_ORDER + 1,
+    /** 頂點多半跟著頭骨（權重總和）才算頭；頭頂取這些頂點高度的第幾分位 */
+    HEAD_OWNED: 0.6,
+    TOP_QUANTILE: 0.98,
+    /** 剩下的時間少於持續時間的這個比例時縮小。開頭不長大：每一刻都被重新套上的控場會一直停在 0 */
+    SHRINK: 0.08,
+    /** 血條容器的下緣在血條錨點（HUD_ANCHOR.barHeadMargin）下面多少（px） */
+    BAR_BELOW_ANCHOR_PX: 12,
+    /** 烘進頂點色的光從哪裡來（標記自己的座標：右、上、朝鏡頭） */
+    LIGHT: [-0.45, 0.75, 0.5],
+    /** 暈眩 */
+    STARS: {
+        COUNT: 3,
+        POINTS: 5,
+        /** 外接圓半徑、繞行半徑、離頭頂多高、上下起伏（px） */
+        SIZE_PX: 6.2,
+        ORBIT_PX: 12,
+        LIFT_PX: 6,
+        WAVE_PX: 0.8,
+        /** 繞行、自轉、左右擺（弧度／秒）；擺多大、往後仰多少（弧度） */
+        SPEED: 4.2,
+        SPIN: 1.6,
+        YAW_SPEED: 3,
+        YAW_RAD: 0.6,
+        PITCH_RAD: 0.15,
+        /** 凹角的半徑、尖頂的高度（外接圓半徑的倍數） */
+        INNER: 0.46,
+        RIDGE: 0.5,
+        INK_SCALE: 1.24,
+        LIT: '#fff07a',
+        DARK: '#f0a800',
+        INK: '#3d1f04',
+        /** 拖在後面的光：多長（弧度）、多厚（px，中線到邊）、尾端收尖與淡出的次方 */
+        TRAIL: { ARC_RAD: 1.8, HALF_PX: 3.2, STEPS: 28, TAPER: 0.7, FADE: 1.3, COLOR: '#ffe98a' },
+    },
+    /** 恐懼 */
+    SKULL: {
+        PARTS: SKULL_PARTS,
+        SIZE_PX: 6,
+        LIFT_PX: 11,
+        TOWARD_CAMERA_PX: 20,
+        /** 浮動、發抖（px，弧度／秒） */
+        BOB_PX: 1.4,
+        BOB_SPEED: 3.2,
+        SHIVER_PX: 0.35,
+        SHIVER_SPEED: 23,
+        /** 左右看、歪頭（弧度，弧度／秒） */
+        YAW_RAD: 0.45,
+        YAW_SPEED: 1.7,
+        ROLL_RAD: 0.12,
+        ROLL_SPEED: 2.3,
+        PITCH_RAD: 0.12,
+        INK_SCALE: 1.09,
+        LIT: '#e2d6fa',
+        DARK: '#8a70c4',
+        HOLE: '#2b1160',
+        INK: '#24103f',
+    },
+} as const;
+
 export const R3D_AMBIENT_FALL = {
     /** 實例上限（緩衝長度） */
     MAX: 160,

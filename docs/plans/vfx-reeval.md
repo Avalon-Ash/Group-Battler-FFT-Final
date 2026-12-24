@@ -146,12 +146,12 @@
 
 ## 單位身上的增減益換新（使用者 2026-12-20 要求）
 
-20 種都從參考包挑現成的，改成該狀態的色帶後算成循環圖（[ADR 0058](../adr/0058-ultimates-play-prebaked-films.md)）。一個單位最多同時畫兩組，控制優先。循環圖每秒 30 格，相鄰兩格淡接（ADR 0059）。
+19 種都從參考包挑現成的，改成該狀態的色帶後算成循環圖（[ADR 0058](../adr/0058-ultimates-play-prebaked-films.md)）。一個單位最多同時畫兩組，控制優先。循環圖每秒 30 格，相鄰兩格淡接（ADR 0059）。
 
 | 狀態 | 換成 | 狀態 | 換成 |
 | :-- | :-- | :-- | :-- |
-| 暈眩 | Paralysis #907＋三顆六角星 | 沉默 | Silenced #913 |
-| 恐懼 | Curse of Weakness #760 | 嘲諷 | Battle rage crimson #2594 |
+| 暈眩 | Paralysis #907＋頭上三顆立體星星（12-24） | 沉默 | Silenced #913 |
+| 恐懼 | 頭上的立體小骷髏（12-24，原本是 Curse of Weakness #760） | 嘲諷 | Battle rage crimson #2594 |
 | 禁錮 | Entangling Vines #564 | 凍結 | Frozen #904 |
 | 凝滯 | Time Barrier #848 | 放逐 | Ghost Form #829 |
 | 變羊 | Blessing amethyst #2585（羊保留） | 致盲 | Veil of Blindness #791 |

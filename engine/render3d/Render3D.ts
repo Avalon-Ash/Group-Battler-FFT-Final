@@ -99,6 +99,7 @@ import { UnitLayer, type UnitLayerInfo } from './scene/units/UnitLayer';
 import { setUnitExposure, unitShading } from './scene/units/UnitMaterial';
 import { UnitModelStore } from './scene/units/UnitModelStore';
 import { UnitTrail } from './scene/units/UnitTrail';
+import { HeadMarks } from './scene/units/HeadMarks';
 import { WorldSpace } from './WorldSpace';
 
 /** 對位標記的位置：投影後的世界座標（px、py）與高度（世界像素） */
@@ -237,6 +238,7 @@ export class Render3D {
     private readonly units: UnitLayer;
     private readonly unitBatches = new UnitBatches();
     private readonly trails = new UnitTrail();
+    private readonly headMarks: HeadMarks;
     private readonly liveUlts: LiveUlts;
     private readonly impactFx: ImpactFx;
     private readonly mist = new Color();
@@ -400,6 +402,7 @@ export class Render3D {
         });
         this.liveUlts = new LiveUlts(this.scene, this.camera, this.backend, this.ledger, typeof location === 'undefined' ? '' : location.search);
         this.impactFx = new ImpactFx(this.scene);
+        this.headMarks = new HeadMarks(this.scene);
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
         this.scene.add(this.lighting.group, this.terrain.group, this.obstacleModels.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
@@ -452,6 +455,7 @@ export class Render3D {
         this.terrain.dispose();
         this.obstacleModels.dispose();
         this.trails.dispose();
+        this.headMarks.dispose();
         this.liveUlts.dispose();
         this.impactFx.dispose();
         this.units.dispose();
@@ -642,6 +646,7 @@ export class Render3D {
             this.units.setOutlineCanvasSize(lW, lH);
         }
         this.trails.sync(pipeline.worldOps, this.units);
+        this.headMarks.sync(this.units, this.camera, battleTime);
         const timed = this.timingEnabled;
         const tCapture = timed ? performance.now() : 0;
         let tBridge = tCapture;

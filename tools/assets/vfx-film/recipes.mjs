@@ -81,7 +81,6 @@ export const FILMS = {
     // 身上的增減益（循環；顏色照 vfxPalette 的 STATUS_* 色帶）
     st_stun: { fx: 907, size: 84, loop: 1.2, px: 144, colors: ['#a16207', '#facc15', '#fffbeb'], opts: { density: 2, volume: 2 }, from: 0.1, to: 0.9 },
     st_silence: { fx: 913, size: 78, loop: 1.8, px: 144, colors: ['#3730a3', '#818cf8', '#ede9fe'], from: 0.3, to: 0.6 },
-    st_fear: { fx: 760, size: 70, loop: 1.8, px: 144, colors: ['#1c0a3a', '#7c3aed', '#ddd0ff'], body: 0, from: 0.3, to: 0.6 },
     st_taunt: { fx: 2594, size: 96, loop: 1.8, px: 144, colors: ['#7f1d1d', '#ef4444', '#fecaca'], from: 0.25, to: 0.7, ground: true },
     st_root: { fx: 564, size: 80, loop: 1.8, px: 144, colors: ['#3b2a10', '#65a30d', '#d9f99d'], body: 6, from: 0.3, to: 0.5 },
     st_frozen: { fx: 904, size: 92, loop: 1.8, px: 144, colors: ['#0e7490', '#67e8f9', '#ffffff'], from: 0.3, to: 0.6 },

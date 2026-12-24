@@ -53,16 +53,16 @@ describe('STATUS_PARTS table', () => {
         }
     });
 
-    it('hard CCs have layers and pairwise-distinct silhouettes', () => {
-        const sig = (key: (typeof STATUS_PART_KEYS)[number]) => JSON.stringify(STATUS_PARTS[key].layers.map((l) => {
+    it('hard CCs have layers or a head mark, and pairwise-distinct silhouettes', () => {
+        const sig = (key: (typeof STATUS_PART_KEYS)[number]) => JSON.stringify([STATUS_PARTS[key].headMark, ...STATUS_PARTS[key].layers.map((l) => {
             const s = l.spec as { kind: string; ramp?: string; film?: string; shape?: string };
             return [l.anchor, l.flat ?? false, s.kind, s.film ?? s.shape ?? '', s.ramp ?? ''];
-        }));
+        })]);
         const hard = STATUS_PART_KEYS.filter((k) => STATUS_PARTS[k].category === 'HARD_CC');
         expect(hard.length).toBeGreaterThanOrEqual(9);
         const seen = new Map<string, string>();
         for (const key of hard) {
-            expect(STATUS_PARTS[key].layers.length, key).toBeGreaterThan(0);
+            expect(STATUS_PARTS[key].layers.length > 0 || !!STATUS_PARTS[key].headMark, key).toBe(true);
             const s = sig(key);
             expect(seen.get(s), `${key} duplicates ${seen.get(s)}`).toBeUndefined();
             seen.set(s, key);

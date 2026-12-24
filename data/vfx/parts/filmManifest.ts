@@ -44,7 +44,6 @@ export const VFX_FILMS = {
     "st_banish": {"width":96,"height":91.8,"anchorY":70.3,"frames":54,"cols":8,"fw":144,"fh":138,"opacity":0.4,"pre":0,"post":0,"loop":1.8},
     "st_blind": {"width":60,"height":78.7,"anchorY":73.3,"frames":54,"cols":9,"fw":110,"fh":144,"opacity":0.77,"pre":0,"post":0,"loop":1.8},
     "st_burn": {"width":62,"height":94.7,"anchorY":78.8,"frames":54,"cols":10,"fw":94,"fh":144,"opacity":0.87,"pre":0,"post":0,"loop":1.8},
-    "st_fear": {"width":70,"height":73.4,"anchorY":64.5,"frames":54,"cols":8,"fw":137,"fh":144,"opacity":0.64,"pre":0,"post":0,"loop":1.8},
     "st_frozen": {"width":92,"height":114.6,"anchorY":95.1,"frames":54,"cols":9,"fw":116,"fh":144,"opacity":0.88,"pre":0,"post":0,"loop":1.8},
     "st_haste": {"width":92,"height":109.8,"anchorY":85.3,"frames":54,"cols":9,"fw":121,"fh":144,"opacity":0.66,"pre":0,"post":0,"loop":1.8},
     "st_invincible": {"width":104,"height":109.8,"anchorY":86.7,"frames":54,"cols":8,"fw":136,"fh":144,"opacity":0.68,"pre":0,"post":0,"loop":1.8},

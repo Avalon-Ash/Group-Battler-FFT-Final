@@ -11,7 +11,8 @@ import { AIState } from "../../../types";
 import { castingAiState } from "../../core/AgentDerived";
 import { isPersistentStatusActive, statusProgress } from '../../core/StatusQueries';
 import { STATUS_DISPLAY, type StatusDisplayKey } from '../../../data/status/status_display';
-import type { StatusPartKey } from "../../../data/vfx/status_parts";
+import { HEAD_MARK_ORDER, type StatusPartKey } from "../../../data/vfx/status_parts";
+import { unitFallProgress } from "../../../data/units/appearance/fallMotion";
 
 /** 持續狀態由 neutral query 統一判斷；施法／AI 提示維持原 API。 */
 export function statusFraction(key: StatusPartKey, a: Agent): number {
@@ -38,4 +39,11 @@ export function isStatusVisible(key: StatusPartKey, a: Agent): boolean {
         case 'INVINCIBLE': return a.view.visualStatus === 'INVINCIBLE';
         default: return isStatusActive(key, a);
     }
+}
+
+/** 這隻單位頭頂要放哪個狀態的標記（優先序最高的那一個）；倒下、出界、放逐、墜落中沒有 */
+export function headMarkOf(a: Agent): StatusPartKey | null {
+    if (a.hp <= 0 || a.fullyDead || a.outOfBounds || a.banished || unitFallProgress(a.physics.z) > 0) return null;
+    for (const key of HEAD_MARK_ORDER) if (isStatusVisible(key, a)) return key;
+    return null;
 }

@@ -4,10 +4,11 @@
 // ║        以及狀態圖示列（HUD）用的小圖示零件與分類            ║
 // ║  [ARCH] 錨點定義見 engine/renderers/RenderSpec.ts §4：       ║
 // ║  GROUND＝腳下（UnitFrame.floorY − physics.z）、              ║
-// ║  BODY＝投影中心、HEAD＝頭頂 + HEAD_MARGIN。座標一律讀       ║
+// ║  BODY＝投影中心。座標一律讀                                 ║
 // ║  UnitFrame，這裡只有相對偏移（px，canvas 單位）。            ║
-// ║  疊加規則（StatusPartPainter 實作）：頭頂標記（HEAD 層）與   ║
-// ║  腳下圈（flat 的 GROUND 層）每個單位各只畫優先序最高的那一個  ║
+// ║  頭頂標記（headMark）是 3D 場景裡的小模型，HeadMarks 畫。    ║
+// ║  疊加規則：頭頂標記（headMarkOf）與腳下圈（flat 的 GROUND     ║
+// ║  層，StatusPartPainter）每個單位各只畫優先序最高的那一個      ║
 // ║  狀態；其餘狀態只留身上（BODY／立體 GROUND）的小零件；全部    ║
 // ║  狀態另由圖示列列出。配色依控制種類（MMO／FFT 慣例），用       ║
 // ║  vfxPalette 的 STATUS_* 色帶，不借陣營色帶（LION_／ASH_）。   ║
@@ -18,7 +19,9 @@
 import type { PartLayer } from './parts/partLayer';
 import type { PartSpec } from '../../engine/renderers/vfxparts/PartSpec';
 
-export type StatusAnchor = 'GROUND' | 'BODY' | 'HEAD';
+export type StatusAnchor = 'GROUND' | 'BODY';
+/** 頭頂的立體標記：繞著頭轉的星星、浮在頭上的骷髏 */
+type HeadMark = 'stars' | 'skull';
 
 /** 狀態零件層＝共用零件層（data/vfx/parts/partLayer.ts）＋掛在單位的哪個錨點 */
 export interface StatusPartLayer extends PartLayer {
@@ -45,6 +48,7 @@ export interface StatusPartSet {
     /** 圖示列的圖示（有 icon 的狀態都會列在圖示列：減益在左、增益在右） */
     icon?: readonly StatusIconPart[];
     layers: readonly StatusPartLayer[];
+    headMark?: HeadMark;
     /** 沒有自己的零件層時，說明由誰負責（護盾幾何貼合、一次性事件、文字） */
     handledBy?: string;
     note?: string;
@@ -59,8 +63,6 @@ export type StatusPartKey = typeof STATUS_PART_KEYS[number];
 
 /** 繪製參數（不是零件外形）。 */
 export const STATUS_PART_RENDER = {
-    /** 頭頂標記中心離頭頂的間距（px）。血條在頭頂之上 HUD_ANCHOR.barHeadMargin，標記要擠在頭與血條之間（暈眩星繞頭，FFT 式），所以間距很小 */
-    HEAD_MARGIN: 4,
     /** 腳下層相對腳底繪製 Y 的偏移（px，正為往下） */
     GROUND_BIAS: 0,
     /** 貼地零件的半徑上限（px）：狀態在總覽層（單位之後）繪製，不做鋪設，所以必須待在腳下那格內 */
@@ -73,14 +75,14 @@ export const STATUS_PART_RENDER = {
 
 export const STATUS_PARTS: Record<StatusPartKey, StatusPartSet> = {
     // ── 硬控：各有獨立剪影與色相（MMO／FFT 慣例）──────────────────────────
-    /** 暈眩（金黃）：身上竄電光，頭上三顆六角星繞行（經典「轉圈圈」） */
+    /** 暈眩（金黃）：身上竄電光，三顆星星繞著頭轉 */
     STUN: {
         priority: 90, category: 'HARD_CC',
         icon: [{ spec: { kind: 'ring', radius: 8, thickness: 2, ramp: 'STATUS_GOLD' } }, { spec: { kind: 'shard', size: 6, shape: 'hex', ramp: 'STATUS_GOLD' }, scale: 0.8 }],
         layers: [
             { spec: { kind: 'film', film: 'st_stun' }, anchor: 'GROUND' },
-            { spec: { kind: 'shard', size: 8, shape: 'hex', ramp: 'STATUS_GOLD' }, anchor: 'HEAD', count: 3, orbitRadius: 16, orbitSpeed: 4.5, lift: -6, alpha: 1, blend: 'source-over' },
         ],
+        headMark: 'stars',
     },
     /** 沉默（藍紫）：身後一面封咒的符文盤 */
     SILENCE: {
@@ -106,13 +108,11 @@ export const STATUS_PARTS: Record<StatusPartKey, StatusPartSet> = {
             { spec: { kind: 'film', film: 'st_root' }, anchor: 'GROUND' },
         ],
     },
-    /** 恐懼（暗紫）：骷髏符文罩在身上 */
+    /** 恐懼（暗紫）：頭上浮著小骷髏，身體露出來看得到縮頭逃跑 */
     FEAR: {
         priority: 75, category: 'HARD_CC',
         icon: [{ spec: { kind: 'sigil', radius: 6, emblem: 'hornSkull', ramp: 'STATUS_DREAD' } }],
-        layers: [
-            { spec: { kind: 'film', film: 'st_fear' }, anchor: 'GROUND', lift: 6, alpha: 0.85 },
-        ],
+        layers: [], headMark: 'skull', handledBy: 'HeadMarks（頭頂的骷髏）',
     },
     /** 嘲諷（紅）：腳下竄起一圈赤焰 */
     TAUNT: {
@@ -269,6 +269,11 @@ export const STATUS_PARTS: Record<StatusPartKey, StatusPartSet> = {
 export const STATUS_PART_ORDER: readonly StatusPartKey[] = STATUS_PART_KEYS
     .filter((k) => STATUS_PARTS[k].layers.length > 0)
     .slice()
+    .sort((a, b) => STATUS_PARTS[b].priority - STATUS_PARTS[a].priority);
+
+/** 有頭頂標記的鍵，依優先序由高到低 */
+export const HEAD_MARK_ORDER: readonly StatusPartKey[] = STATUS_PART_KEYS
+    .filter((k) => STATUS_PARTS[k].headMark)
     .sort((a, b) => STATUS_PARTS[b].priority - STATUS_PARTS[a].priority);
 
 /**

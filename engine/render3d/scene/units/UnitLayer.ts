@@ -58,6 +58,7 @@ import { RenderOpType, type RenderOpsView } from '../../../renderers/RenderList'
 import { outlineKindOf } from '../../../renderers/units/outlineKind';
 import { WorldSpace } from '../../WorldSpace';
 import { bladePathOf } from './BladePath';
+import { HEAD_BONE, headTopOf } from './HeadPoint';
 import { UNIT_NO_HUE, cloneUnitMaterial, setUnitHue } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
 import type { UnitBatchItem, UnitBatchSource } from './UnitBatches';
@@ -111,6 +112,8 @@ interface UnitInstance {
     /** 攻擊與施法放出去之後用的 action（共用同一份軌） */
     readonly releases: Partial<Record<UnitAnimName, AnimationAction>>;
     readonly meshCount: number;
+    /** 頭骨與頭頂在它座標裡的高度（HeadPoint）；沒有頭骨是 null */
+    readonly head: { bone: Object3D; top: number } | null;
     /** 併成一個網格的單位交給 UnitBatches 的資料（物件重用）；沒併成就是 null，逐隻畫 */
     readonly batch: UnitBatchItem | null;
     /** 被擋住時畫的剪影網格（UnitXray）；開關由 UnitLayer 依「活著」與全場開關設 */
@@ -339,6 +342,15 @@ export class UnitLayer implements UnitBatchSource {
         return this.instances.get(agent)?.root ?? null;
     }
 
+    /** 這一幀頭頂在場景的哪裡（跟著動作走，HeadMarks 用）；沒畫、沒有頭骨回 false */
+    public headTop(agent: Agent, out: Vector3): boolean {
+        const head = this.instances.get(agent)?.head;
+        if (!head) return false;
+        head.bone.updateWorldMatrix(true, false);
+        out.set(0, head.top, 0).applyMatrix4(head.bone.matrixWorld);
+        return true;
+    }
+
     /** 逐一走過這一幀畫了的單位（探針把每隻的腳底投到畫布上用） */
     public forEach(visit: (agent: Agent, root: Object3D) => void): void {
         for (const [agent, inst] of this.instances) {
@@ -439,7 +451,8 @@ export class UnitLayer implements UnitBatchSource {
         if (from !== undefined) for (const name of SWUNG) arcs[name] = bladePathOf(prototype, name, from);
         const arc = arcs.attack;
         const swing: UnitSwing | null = arc ? { agent, arc, matrix: new Matrix4(), clock: { tau: 0, windup: 0, release: null } } : null;
-        return { swing, arcs, swinging: false, file, prototype, root, body, material, mixer, actions, releases, meshCount, batch, xray, outline: null, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, blend: new Map(), blendStart: 0, blendSeconds: 0, animTime: 0, seen: this.syncGen };
+        const bone = body.getObjectByName(HEAD_BONE), top = headTopOf(prototype), head = bone && top !== null ? { bone, top } : null;
+        return { swing, head, arcs, swinging: false, file, prototype, root, body, material, mixer, actions, releases, meshCount, batch, xray, outline: null, xrayCss, xrayTeam: agent.team, xrayLook: agent.look, activeAction: null, blend: new Map(), blendStart: 0, blendSeconds: 0, animTime: 0, seen: this.syncGen };
     }
 
     private applyAnimation(inst: UnitInstance, anim: UnitAnimName, released: boolean, progress: number | null, loopTime: number, time: number): void {
