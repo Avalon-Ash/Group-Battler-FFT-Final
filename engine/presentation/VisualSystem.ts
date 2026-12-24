@@ -145,7 +145,7 @@ export class VisualSystem {
         ultFeelStore.contact.flush(engine);
     }
 
-    /** 小招與普攻打到的人往後彈；剛挨過更重的一下就不換成輕的 */
+    /** 小招與普攻打到的人往後仰；剛挨過更重的一下就不換成輕的 */
     private recoil(event: GameEvent, engine: GameEngine): void {
         const beat = lesserBeat(event);
         const target = beat && engine.agents.find(a => a.id === event.targetId);

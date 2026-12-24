@@ -13,6 +13,10 @@ import { UnitLayer } from '../engine/render3d/scene/units/UnitLayer';
 import { createXrayMaterial, xrayCssColor } from '../engine/render3d/scene/units/UnitXray';
 import { mergeUnit } from '../engine/render3d/scene/units/UnitMerge';
 import type { UnitModelSource, UnitPrototype } from '../engine/render3d/scene/units/UnitModelSource';
+import { SWING } from '../data/units/appearance/swing';
+import { createGameEvent } from '../engine/events/GameEventPool';
+import { unitBeats } from '../engine/presentation/vfx/UnitBeats';
+import { DEFAULT_SKILL_DB } from '../skillDatabase';
 import { computeUnitPose, createUnitPose } from '../engine/render3d/scene/units/UnitPose';
 import { WorldSpace } from '../engine/render3d/WorldSpace';
 import { RenderList, RenderOpType } from '../engine/renderers/RenderList';
@@ -260,6 +264,30 @@ describe('單位場景層 UnitLayer', () => {
         a.view.hitFlashTimer = 0;
         expect(at(2.5), '倒回去').toBeGreaterThanOrEqual(ANIMS.walk.base);
         expect(at(2.5)).toBeLessThan(ANIMS.walk.base + 1);
+    });
+
+    it('打到那一刻接著同一個動作往下播，不過渡；第二次揮也一樣（權重不能留在上次讓完的 0）', () => {
+        const a = agent('swing', Team.BLUE, 0, 0);
+        const slash = DEFAULT_SKILL_DB.find((s) => s.id === 'wb_b1')!;
+        a.skills = [slash];
+        const { source } = fakeSource(ALL_FILES);
+        const layer = new UnitLayer(source);
+        const at = (t: number) => { layer.sync(opsFor([a], t).list); return tipY(layer, a); };
+        for (const start of [3, 6]) {
+            at(start);
+            a.castingSkillIdx = 0;
+            for (let t = 0; t < slash.cast; t += 0.02) { a.castTimer = slash.cast - t; at(start + t); }
+            const hit = start + slash.cast;
+            a.castingSkillIdx = -1; a.castTimer = 0;
+            unitBeats.swings.released(createGameEvent('VISUAL_BEAM', { x: 0, y: 0 }, { sourceId: a.id, skill: slash }), hit, [a]);
+            expect(at(hit), `第 ${start === 3 ? 1 : 2} 次`).toBeCloseTo(ANIMS.attack.base + SWING.CONTACT, 4);
+            const later = at(hit + 0.1);
+            expect(later).toBeGreaterThan(ANIMS.attack.base + SWING.CONTACT);
+            expect(later).toBeLessThan(ANIMS.attack.base + 1);
+            for (let t = 0.1; t < 1.5; t += 0.05) at(hit + t);
+            expect(at(hit + 1.5), '收完站好').toBeLessThan(ANIMS.idle.base + 1);
+        }
+        unitBeats.reset();
     });
 
     it('隔得夠久才換動作就是新動作；時間倒回去得到原來的姿勢', () => {
