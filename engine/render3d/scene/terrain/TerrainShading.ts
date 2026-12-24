@@ -658,8 +658,9 @@ const CONTACT_SHADOW = /* glsl */ `
 if (uFootCount > 0) outgoingLight *= 1.0 - r3dContactShadow(vR3dPos);
 `;
 
+/** 側面的保底：和頂面一樣乘底色（uSideFloor＝保底色 ÷ 側面底色），背光的崖面仍讀得到磚縫與層次 */
 const SIDE_FLOOR = /* glsl */ `
-outgoingLight = max(outgoingLight, uSideFloor * vR3dMeta.w * r3dSideSeam * r3dSideFoot * smoothstep(0.0, uSideFloorFade, vR3dMeta.z));
+outgoingLight = max(outgoingLight, uSideFloor * diffuseColor.rgb * vR3dMeta.w * r3dSideSeam * r3dSideFoot * smoothstep(0.0, uSideFloorFade, vR3dMeta.z));
 #include <envmap_fragment>
 `;
 
@@ -1197,7 +1198,7 @@ export class TerrainShading {
         u.uPatAmp.value = look.patAmp;
         u.uPatCells.value = look.patCells;
         u.uPatGrain.value = look.patGrain;
-        u.uSideFloor.value.copy(look.sideFloor).multiplyScalar(this.mood.SIDE_FLOOR);
+        ratio(u.uSideFloor.value, this.floorShade.copy(look.sideFloor).multiplyScalar(this.mood.SIDE_FLOOR), look.tileSide);
         u.uShadowFloor.value.copy(look.shadowFloor).multiplyScalar(this.mood.SHADOW_FLOOR);
         u.uFrostColor.value.copy(look.frostColor);
         u.uFrostSide.value = look.frostSide;
@@ -1218,7 +1219,7 @@ export class TerrainShading {
             ratio(u.uSoilTint.value, this.floorShade.setHex(top), look.tileSide);
             ratio(u.uTintMid.value, this.floorShade.setHex(mid), this.floorLight.setHex(top));
             ratio(u.uTintLow.value, this.floorShade.setHex(low), this.floorLight.setHex(top));
-            u.uSideFloor.value.setHex(soil.SIDE_FLOOR).multiplyScalar(this.mood.SIDE_FLOOR);
+            ratio(u.uSideFloor.value, this.floorShade.setHex(soil.SIDE_FLOOR).multiplyScalar(this.mood.SIDE_FLOOR), this.floorLight.setHex(top));
             // 土層（BAND）就是斷面的層線：群系表的岩層橫紋 strataLines 是同一個概念，斷面接手時關掉，不疊兩套
             u.uStrataLines.value = 0;
         }

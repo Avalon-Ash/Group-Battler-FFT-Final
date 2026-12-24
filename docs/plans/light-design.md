@@ -105,3 +105,10 @@
 - 五個地形都查：紅隊的深色底座會不會融進暗地。
 
 做完：五地形對照板（線上版對新版：擠在一起、同一格混戰、手機兩張）→ 盲評 → ADR（推翻 0062 第 2、4 條裡森林天空與單位光池的部分、0049／0050 低環境光說明、12-08 的光池上限）→ 七個保真基準取證後獨立重錄 → `r3d:load-check`、`fpspair.mjs` 量幀率 → 對照板給使用者看，卡片分兩題問合併與 push。
+
+## 10. 第三輪做到哪（2026-12-24 夜，Opus 主席）
+
+- 已提交：天氣零件不發光（`9b8c024d`）；第二步收成預設、刪開關與舊路（`d04978a4`，和收之前的 `?lightv=2` 同一格混戰差 0 像素）；森林缺陷與其餘四個地形的第一版（下一筆）。
+- 側面保底改成乘底色（`TerrainShading` 的 `SIDE_FLOOR`）：固定顏色的保底一墊亮就把磚縫抹平。
+- 對照圖：線上版 `out/light/live/live_<地形>_{crowd,pcrowd,battle,pbattle}.png`（備份在 `_asset_staging`），新版 `out/light/shots/c7_*`（混戰）、`c6_*`（擠在一起，熔岩裂紋與虛空天空在 c7 又動過）、森林 `c5_`。`runshots.mjs set` 可用 `TAG`、`BIOMES`、`ONLY=crowd,battle…` 挑。
+- 還沒做：`r3d:floor-readability` 五個地形（各三次）、smoke、盲評、ADR 0072、基準重錄、`r3d:load-check`、幀率、對照板與卡片。

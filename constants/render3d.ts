@@ -80,7 +80,7 @@ export const R3D_EVENT_LIGHT = {
     CANDIDATES_MAX: 512,
     MIN_SEPARATION_PX: HEX_SIZE * 2,
     /** 兩個相鄰格心間距；衰減讓有效受光範圍略短於截斷距離。 */
-    DISTANCE_PX: HEX_SIZE * Math.sqrt(3) * 4.5 * 0.55,
+    DISTANCE_PX: HEX_SIZE * Math.sqrt(3) * 3.2,
     HEIGHT_PX: 70,
     DECAY: 2,
     /** 光變亮要快（命中閃光只有 0.1 秒），變暗慢慢退 */
@@ -320,7 +320,7 @@ export const R3D_FLOOR_MATERIAL = {
             RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x886650, 0x865e46, 0x7e5640],
-                SIDE_FLOOR: 0x3e2f22,
+                SIDE_FLOOR: 0x5a4430,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.18, LIP_SOFT: 0.012, LIP_WOBBLE: 0.08, LIP_STRENGTH: 1 },
                 BAND: [0.26, 0.3, 0.45, 0.22],
                 GROOVE: [0.2, 4],
@@ -340,7 +340,7 @@ export const R3D_FLOOR_MATERIAL = {
             RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x826e4c, 0x7c6244, 0x705844],
-                SIDE_FLOOR: 0x3e3022,
+                SIDE_FLOOR: 0x54422e,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.15, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
                 BAND: [0.2, 0.32, 0.35, 0.16],
                 GROOVE: [0.12, 3],
@@ -358,7 +358,7 @@ export const R3D_FLOOR_MATERIAL = {
             RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x5e74a0, 0x4e6692, 0x40547c],
-                SIDE_FLOOR: 0x2a3650,
+                SIDE_FLOOR: 0x3c465c,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.12, LIP_SOFT: 0.012, LIP_WOBBLE: 0.05, LIP_STRENGTH: 1 },
                 BAND: [0.15, 0.36, 0.25, 0.2],
                 GROOVE: [0.15, 3],
@@ -378,7 +378,7 @@ export const R3D_FLOOR_MATERIAL = {
             RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x7c6cac, 0x6a5a92, 0x524476],
-                SIDE_FLOOR: 0x262240,
+                SIDE_FLOOR: 0x3c3660,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.1, LIP_SOFT: 0.012, LIP_WOBBLE: 0.04, LIP_STRENGTH: 1 },
                 BAND: [0.22, 0.4, 0.3, 0.2],
                 GROOVE: [0.2, 3],
@@ -398,7 +398,7 @@ export const R3D_FLOOR_MATERIAL = {
             RIM_DROP_FADE: 0.8,
             SIDE: {
                 SOIL: [0x5c4844, 0x4e3a36, 0x5c3426],
-                SIDE_FLOOR: 0x2a1a1c,
+                SIDE_FLOOR: 0x48322c,
                 ZONES: { COURSE: 10, BLOCK: 10, STAGGER: 0, JOINT: 0, JOINT_H: 0, JOINT_V: 0, JITTER: 0, QUOIN_LIFT: 0, LIP: 0.08, LIP_SOFT: 0.012, LIP_WOBBLE: 0.04, LIP_STRENGTH: 1 },
                 BAND: [0.2, 0.32, 0.35, 0.15],
                 GROOVE: [0.2, 3],
@@ -554,6 +554,8 @@ export interface R3dObstacleSpec {
 const TREE_SPREAD = 1.6;
 /** tools/assets/scenery/make_scenery.py 產的模型：顏色畫在頂點上。LEAFY＝樹（明暗已畫好，不算每片葉子的受光） */
 const SCENERY = (name: string, heightPx: number, spread = 1): R3dObstacleShape => ({ file: `sc_${name}.glb`, heightPx, color: 0xffffff, paint: true, spread });
+/** 冰原的大石：雪面吃暖色主光會變成全場最亮的米白，壓暗、偏冷 */
+const ICEBERG = (heightPx: number, spread: number): R3dObstacleShape => ({ ...SCENERY('iceberg', heightPx, spread), color: 0xa6b4cc });
 const LEAFY = (name: string, heightPx: number): R3dObstacleShape => ({ ...SCENERY(name, heightPx, TREE_SPREAD), baked: true });
 /** 楓樹壓暗一階：全圖最豔的一棵，不搶單位，也讓樹後的藍色剪影比它亮 */
 const MAPLE = (heightPx: number): R3dObstacleShape => ({ ...LEAFY('maple', heightPx), color: 0xd8d0c8 });
@@ -607,6 +609,8 @@ export const R3D_OBSTACLE = {
     FOOT_FADE: 0.3,
     /** 發光部位（模型檔的 _GLOW）的自發光＝該處底色 × _GLOW × 這個倍率；不吃光照，暗場景裡也亮 */
     GLOW_STRENGTH: 0.6,
+    /** 這幾個模型檔的發光只留尖端：從模型高度的 FROM（比例）起、到頂才滿。整根都亮時冰晶是全場最亮的一塊，蓋過單位（ADR 0072） */
+    GLOW_TIP: { FILES: ['sc_crystal.glb', 'sc_crystal2.glb', 'sc_link_shards.glb'] as readonly string[], FROM: 0.35 },
     /**
      * baked 造形（明暗烘在頂點色，造形標 baked）的直射光：當作 N·L＝這個值，不看面法線。TreeGen 的葉片卡法線各朝各的，
      * 算 N·L 會碎成雜訊；完全不吃光又在夜景裡比單位亮（2026-12-17 對照板）。環境光照舊。
@@ -647,10 +651,10 @@ export const R3D_OBSTACLE = {
             settle: ICE_SETTLE,
             link: SCENERY('link_shards', 42),
             roles: {
-                GATE: [SCENERY('crystal', 104, 1.2), SCENERY('iceberg', 58, 1.15), SCENERY('crystal2', 82, 1.2)],
-                RIDGE: [SCENERY('crystal', 118, 1.25), SCENERY('crystal2', 92, 1.25), SCENERY('iceberg', 66, 1.2)],
-                CLUMP: [SCENERY('crystal2', 88, 1.25), SCENERY('crystal', 108, 1.25), SCENERY('iceberg', 62, 1.25)],
-                LONE: [LEAFY('snowspruce', 150), SCENERY('iceberg', 64, 1.25), SCENERY('crystal', 112, 1.25)],
+                GATE: [SCENERY('crystal', 104, 1.2), ICEBERG(58, 1.15), SCENERY('crystal2', 82, 1.2)],
+                RIDGE: [SCENERY('crystal', 118, 1.25), SCENERY('crystal2', 92, 1.25), ICEBERG(66, 1.2)],
+                CLUMP: [SCENERY('crystal2', 88, 1.25), SCENERY('crystal', 108, 1.25), ICEBERG(62, 1.25)],
+                LONE: [LEAFY('snowspruce', 150), ICEBERG(64, 1.25), SCENERY('crystal', 112, 1.25)],
             },
         },
         OBSIDIAN_PILLAR: {
@@ -926,11 +930,11 @@ export const R3D_GROUND_COVER = {
         // 熔岩：焦枝、餘燼石（發光）、黑曜碎片、焦草（頂面往焦黑靠）
         MAGMA: {
             species: [
-                { model: 'bloodgrass', height: 12, weight: 0.13, chroma: 1, tint: 0xffffff, gain: 0.6, sway: 0.12, face: true, glow: 0.05 },
+                { model: 'bloodgrass', height: 12, weight: 0.13, chroma: 0.7, tint: 0xffffff, gain: 0.45, sway: 0.12, face: true, glow: 0.05 },
                 { model: 'charbrush', height: 13, weight: 0.03, chroma: 0.25, tint: 0x9a7060, gain: 0.6, sway: 0.03, face: true, outer: true },
-                { model: 'fireweed', height: 15, weight: 0.02, chroma: 1, tint: 0xffa070, gain: 0.6, sway: 0.1, face: true, outer: true, cluster: 0x7f4 },
+                { model: 'fireweed', height: 15, weight: 0.02, chroma: 0.8, tint: 0xffa070, gain: 0.5, sway: 0.1, face: true, outer: true, cluster: 0x7f4 },
                 { model: 'twig', height: 9, weight: 0.1, chroma: 0.2, tint: 0x4a3830, gain: 0.8, sway: 0 },
-                { model: 'pebble_a', height: 3, weight: 0.07, chroma: 1, tint: 0xff8a40, gain: 1.1, sway: 0, glow: 0.6, center: true },
+                { model: 'pebble_a', height: 3, weight: 0.07, chroma: 1, tint: 0xff8a40, gain: 1.0, sway: 0, glow: 0.35, center: true },
                 { model: 'crystal_bud', height: 8, weight: 0.12, chroma: 0.5, tint: 0x40304c, gain: 0.9, sway: 0, cluster: 0x7f2 },
                 { model: 'stone_round', height: 5, weight: 0.14, chroma: 0.2, tint: 0x5c5250, sway: 0, center: true },
             ],
@@ -1287,7 +1291,7 @@ export const R3D_CONTACT_SHADOW = {
     /** 暗影半徑（地面長度）：腳底最暗，到這個距離是 0。留在底座邊緣，相鄰兩隻的不相連 */
     RADIUS_PX: CELL_PX * 0.32,
     /** 腳底壓暗的比例（0～1，乘在地面出射光上） */
-    STRENGTH: 0.75,
+    STRENGTH: 0.6,
     /** 地面比腳底高或低這麼多（高度）就吃不到暗影 */
     REACH_PX: 14,
     /** 單位離地（physics.z，往上往下都算）這麼遠時暗影剩一半 */
@@ -1517,7 +1521,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tilePattern: 0x6c7856, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
         tileRim: 0xf0f6cc, rimGlow: 0.45, // 格線：12-10 地板材質把頂面墊亮後提亮（原 0x8c9c7c、0.08），開案書 floor-material §3 格線下限
         topJitter: 0.02,
-        sideFloor: 0x192722, shadowFloor: 0x6e8794, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+        sideFloor: 0x192722, shadowFloor: 0x7890a0, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
     ICE: {
         background: 0x14161c,
@@ -1542,24 +1546,24 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.75,
         tileTop: 0x4a4044, roadTop: 0x4a4044, tileSide: 0x5f4340, tileSideMid: 0x5e2e24, tileSideLow: 0x703220,
         // patScale 1.3→0.7（12-10 熔岩包）：岩殼板放大到跨格，不再每格一套小板（floor-material §12）
-        tilePattern: 0xa8603e, patScale: 0.7, patAmp: 0.9, patCells: 0.8, patGrain: 0.06,
+        tilePattern: 0x8c5038, patScale: 0.7, patAmp: 0.7, patCells: 0.8, patGrain: 0.06,
         tileRim: 0xc4b8b4, rimGlow: 0.6,
         topJitter: 0.02,
-        sideFloor: 0x4a2220, shadowFloor: 0x8078a0, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x6e260a, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+        sideFloor: 0x4a2220, shadowFloor: 0x8078a0, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.5, crackGlow: 0x541a06, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
     DESERT: {
         background: 0x0a1a3c,
-        hemiSky: 0x8c96c0, hemiGround: 0x976d49, hemiIntensity: 1.05,
+        hemiSky: 0x9a90b4, hemiGround: 0x976d49, hemiIntensity: 1.05,
         sunColor: 0xffb878, sunIntensity: 2.9,
         fillColor: 0x6a5a8c, fillIntensity: 0.88,
         fogColor: 0x141c2e, fogFar: 0.45,
         exposure: 1.4,
-        tileTop: 0x6b6e54, roadTop: 0x857f72, tileSide: 0x5e584a, tileSideMid: 0x4c4840, tileSideLow: 0x3e3c42,
+        tileTop: 0x6b6e54, roadTop: 0x7a735e, tileSide: 0x5e584a, tileSideMid: 0x4c4840, tileSideLow: 0x3e3c42,
         tilePattern: 0x85856a, patScale: 1.2, patAmp: 0.6, patCells: 0, patGrain: 0.08,
         tileRim: 0xf0ecc8, rimGlow: 0.42, // 格線：12-10 地板材質沙漠包提亮（原 0xa2a084、0.05；改前量 19.7 沒過下限 30），開案書 floor-material §3
         // top2Cover 0.4→0（12-10 沙漠包）：石板斑和地板材質的色塊是同一件事（跨格第二材質），頂面大形只留色塊一層（floor-material §10）
         topJitter: 0.02,
-        sideFloor: 0x30231d, shadowFloor: 0x6e7798, frostColor: 0x948a6c, frostSide: 0.5, frostPatch: 0, frostLip: 0.25, cliffLip: 0.4, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90, top2: 0x847f70, top2Cover: 0, top2Scale: 0.35, strataLines: 0.35,
+        sideFloor: 0x30231d, shadowFloor: 0x82728e, frostColor: 0x948a6c, frostSide: 0.5, frostPatch: 0, frostLip: 0.25, cliffLip: 0.25, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xa89a90, top2: 0x847f70, top2Cover: 0, top2Scale: 0.35, strataLines: 0.35,
     },
 };
 
@@ -1575,15 +1579,15 @@ export interface R3dSky {
 }
 export const R3D_SKY: Record<SceneTheme['textureType'], R3dSky> = {
     // 島在深藍的夜空前是暖的：雲和霞光都比受光的島暗（ADR 0072）
-    FOREST: { deep: 0x07141f, haze: 0x2b4455, cloudLit: 0x566a7a, cloudShade: 0x172a3a, glow: 0x3a3044, sky: [0.45, 0.6, 0, 0] },
+    FOREST: { deep: 0x07141f, haze: 0x1e3444, cloudLit: 0x3e5262, cloudShade: 0x132432, glow: 0x322a3c, sky: [0.45, 0.6, 0, 0] },
     // 沙漠傍晚：紫色的低空、金色的雲邊
-    DESERT: { deep: 0x2a2450, haze: 0xb8776a, cloudLit: 0xffc48a, cloudShade: 0x5a4470, glow: 0xb4602c, sky: [0.42, 0.25, 0, 0] },
+    DESERT: { deep: 0x1c1838, haze: 0x54384a, cloudLit: 0x7a5a58, cloudShade: 0x32284a, glow: 0x5c3428, sky: [0.42, 0.35, 0, 0] },
     // 極夜：星、極光、藍灰的雲海
-    ICE: { deep: 0x081426, haze: 0x2a4a68, cloudLit: 0x9cc4dc, cloudShade: 0x1c3450, glow: 0x24506c, sky: [0.46, 0.9, 0.55, 0] },
+    ICE: { deep: 0x081426, haze: 0x1c3448, cloudLit: 0x4c6a80, cloudShade: 0x14283c, glow: 0x1a3a4e, sky: [0.46, 0.9, 0.35, 0] },
     // 火山：黑煙被底下的岩漿映紅
     MAGMA: { deep: 0x1c0a10, haze: 0x3a2028, cloudLit: 0x8a5344, cloudShade: 0x160c14, glow: 0x5c2410, sky: [0.62, 0.15, 0, 0.32] },
     // 虛空：星雲
-    VOID: { deep: 0x0b0820, haze: 0x3b2a6c, cloudLit: 0x9a72d8, cloudShade: 0x1a2458, glow: 0x3c2c90, sky: [0.44, 1.2, 0.16, 0] },
+    VOID: { deep: 0x0b0820, haze: 0x2c2154, cloudLit: 0x6c50a4, cloudShade: 0x161e48, glow: 0x2e2270, sky: [0.44, 1.2, 0.16, 0] },
 };
 
 /** 環境遮蔽與高度霧（AtmosphereEffect）。長度與高度是場景單位（1＝HEX_SIZE 世界像素） */
@@ -2105,7 +2109,7 @@ export const R3D_AMBIENT_FALL = {
     /** 畫在特效之前、單位之後（同障礙物的透明批次） */
     RENDER_ORDER: 0,
     BIOMES: {
-        FOREST: { count: 120, color: 0xf3e6ea, glow: 0.35, speed: 0.45, sway: 0.35, spin: 2.2, size: 0.22, aspect: 0.7 },
+        FOREST: { count: 90, color: 0xe6cfd2, glow: 0.15, speed: 0.45, sway: 0.35, spin: 2.2, size: 0.13, aspect: 0.7 },
         DESERT: { count: 80, color: 0xd9c49a, glow: 0.1, speed: 0.6, sway: 0.6, spin: 1.2, size: 0.12, aspect: 1 },
         ICE: { count: 160, color: 0xf4f8ff, glow: 0.5, speed: 0.55, sway: 0.25, spin: 1.0, size: 0.15, aspect: 1 },
         MAGMA: { count: 110, color: 0xff8a3a, glow: 1.4, speed: -0.5, sway: 0.2, spin: 0.8, size: 0.1, aspect: 1 },

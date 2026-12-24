@@ -95,8 +95,8 @@ describe('技能光', () => {
         return lights.sort((a, b) => b.intensity - a.intensity)[0];
     };
 
-    it('只染旁邊：點光照不到三格外', () => {
-        expect(lit('ASH_FIRE').distance).toBeLessThanOrEqual(WorldSpace.groundLength(HEX_SIZE * Math.sqrt(3) * 3));
+    it('只染旁邊：點光照不到三格半外', () => {
+        expect(lit('ASH_FIRE').distance).toBeLessThanOrEqual(WorldSpace.groundLength(HEX_SIZE * Math.sqrt(3) * 3.5));
     });
 
     it('留著自己的顏色：冰的光是冷的、火的光是暖的', () => {
