@@ -7,8 +7,8 @@
 
 - **單位站姿（12-23）**：20 隻的待機照設定稿自己擺，五職業各一種；走路、受擊、攻擊、詠唱都搬到新站姿上，換動作時有短暫過渡，整隻上下飄拿掉。順帶修了三隻的鞋頭破洞與兩隻紅隊法師走路裙擺爆尖刺。做法 [ADR 0068](adr/0068-stances-from-the-paintings-and-short-blends.md)，坑在 [unit-remodel](plans/unit-remodel.md#站姿12-23adr-0068)。改姿勢改 `tools/assets/units/stance.py`，試擺與進戰場拍圖的腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\stance\`。
 - **單位收尾（12-24，已上線）**：手真的握住東西；弓手會拉弓、披風不被手臂扯開，法師與輔助的攻擊施法自己擺；倒下時掉的東西躺平；遊俠羽毛、手壓過的灰斑、坦克袖角、三隻臉都修了。做法 [ADR 0069](adr/0069-hands-that-grip-and-shots-posed-by-hand.md)，坑在 [unit-remodel](plans/unit-remodel.md)「握住、拉弓、動作的時機」。
-- **打擊感（12-24，分支 `feat/hit-feel`）**：使用者說「動作都是等速所以打擊感很慘」。原因是兩次出手之間單位一直空揮（佔 45% 的時間），揮擊又跟著前搖拉長，打完沒有收尾。現在是快抬、定住、0.1 秒揮下去、停一下、揮過頭再收；挨打的人往後仰；刀和杖頭有光弧；五職業的攻擊施法重擺，肩膀不再拉成硬板。做法 [ADR 0070](adr/0070-strikes-keep-their-own-time.md)，坑在 [unit-remodel](plans/unit-remodel.md)「揮擊的快慢與肩膀」。快慢改 `data/units/appearance/swingPhases.json`，姿勢改 `stance.py` 的 `ACTS`；逐格錄影、新舊並排、量測的腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\feel\`。
-- **下一包**：還沒定，等使用者說；能開工的都在 [待辦](TODO.md)。沒有在跑的代理、工作樹或背景行程。
+- **打擊感（12-24，已上線）**：使用者說「動作都是等速所以打擊感很慘」。原因是兩次出手之間單位一直空揮（佔 45% 的時間），揮擊又跟著前搖拉長，打完沒有收尾。現在是快抬、定住、0.1 秒揮下去、停一下、揮過頭再收；挨打的人往後仰；刀和杖頭有光弧；五職業的攻擊施法重擺，肩膀不再拉成硬板。做法 [ADR 0070](adr/0070-strikes-keep-their-own-time.md)，坑在 [unit-remodel](plans/unit-remodel.md)「揮擊的快慢與肩膀」。快慢改 `data/units/appearance/swingPhases.json`，姿勢改 `stance.py` 的 `ACTS`；逐格錄影、新舊並排、量測的腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\feel\`。
+- **下一包**：四隻弓手拉滿弓時腋下拉成一片，把黏住的腋下切開、重做四隻（使用者 12-24 選「合併，弓手之後修」）；其他能開工的都在 [待辦](TODO.md)。沒有在跑的代理、工作樹或背景行程。
 - **大整理（12-23，已上線）**：20 隻單位重捏、拔掉 2.5D、載入提速、介面三段、文件；GitHub 的 About 改成 3D。數字與沒驗的在 [cleanup-2026-12-23](plans/cleanup-2026-12-23.md)。最後一個有 2.5D 的版本是標籤 `archive/last-25d`（只在本機）。工作資料夾都拆了，單位的來源模型與工具在 `C:\Git\_asset_staging\units3d_src\`。
 - **README（12-23，已上線；圖 12-24 重錄）**：中英整份重寫，動圖開場。單位外觀或姿勢大改後，`docs/readme/` 的全員圖與動圖要重錄：`readme.sh`（和上面站姿腳本同一個資料夾），參數照舊。
 - **沒修掉的**：單位放大看的幾處小毛病、介面幾件小事，都在 [待辦](TODO.md)。真手機與真 Safari 沒驗。
@@ -24,7 +24,7 @@
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
-- **量測**：`r3d:load-check` 要跑約 2 分 20 秒，丟背景跑；時限設太短會把瀏覽器砍掉，印出來像分頁當掉（12-23 誤記過一次）。每包跑一次 lint、test、build、`runtime-smoke`；桌機的量測、算圖只用 RTX 4070。重量測只在階段結尾跑，跑的時候不改原始碼（熱重載會讓結果全 0）。
+- **量測**：`r3d:load-check` 要跑約 2 分 20 秒，丟背景跑；時限設太短會把瀏覽器砍掉，印出來像分頁當掉（12-23 誤記過一次）。每包跑一次 lint、test、build、`runtime-smoke`；桌機的量測、算圖只用 RTX 4070（`r3d:bench-gate` 預設是內顯，要加 `--gpu=high`）。別的工作階段在用機器時，前後交替量的幀率不能信，改用 `C:\Git\_asset_staging\units3d_src\pipeline\feel\fpspair.mjs` 兩版同時跑。重量測只在階段結尾跑，跑的時候不改原始碼（熱重載會讓結果全 0）。
 
 ### 已知紅（不擋）
 
