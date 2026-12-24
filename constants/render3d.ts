@@ -1614,8 +1614,12 @@ export interface R3dLightDesign {
     readonly EVENT_POWER_FULL: number;
     /** 特效光池的範圍乘多少（LIGHTING.PART_LIGHT.RANGE_PER_RADIUS）；光源的名目離地高度跟著乘同一個數，池心亮度不變 */
     readonly FX_POOL_RANGE: number;
-    /** 特效光池：零件畫出來的不透明度到這個值才算滿，以下光再等比例減（很淡的零件不照地面）；0＝照舊（光只照不透明度本身減） */
-    readonly FX_POOL_ALPHA_FULL: number;
+    /**
+     * 很淡的零件不發光（事件點光與特效光池共用，LightDesign.faintGate）：零件畫出來的不透明度在第一個值以下完全不算光、
+     * 到第二個值才算滿，中間平滑接上。null＝照舊（不看）。擋的是天氣的霧（不透明度 0.04～0.16、半徑 40～90）：
+     * 它一次好幾片疊在一起，只照大小 × 不透明度減還是會聚成一盞強度 45 的光。
+     */
+    readonly FAINT_ALPHA: readonly [number, number] | null;
     /** 主光被擋住的地方，格線的自發光留多少（1＝不看影子、照舊；0＝影子裡完全不發光，格線只是被照暗的面） */
     readonly RIM_GLOW_SHADOW: number;
     /**
@@ -1646,7 +1650,7 @@ const LIGHT_DESIGN_NOW: R3dLightDesign = {
     EVENT_WARM_MIX: R3D_EVENT_LIGHT.WARM_MIX,
     EVENT_POWER_FULL: 0,
     FX_POOL_RANGE: 1,
-    FX_POOL_ALPHA_FULL: 0,
+    FAINT_ALPHA: null,
     RIM_GLOW_SHADOW: 1,
     BIOMES: {},
     SKY: {},
@@ -1664,8 +1668,9 @@ const LIGHT_DESIGN_GROUNDED: R3dLightDesign = {
 
 /**
  * 第 2 步「主從」（不移太陽）：技能光只染技能旁邊——事件點光的距離 4.5 格 → 約 2.5 格、光色往暖色混 0.5 → 0.15、
- * 強度跟著零件的大小 × 不透明度、特效光池範圍 ×0.6、很淡的零件不照地面。天氣的霧（半徑 40～70、不透明度 0.04～0.07）與孢子
- * （半徑 4～5）原本各有一盞強度 10 上下的點光和一塊綠色光池，沒有人的地方也亮一片；這一步之後剩不到 3。
+ * 強度跟著零件的大小 × 不透明度、特效光池範圍 ×0.6、很淡的零件不發光。天氣的霧（半徑 40～90、不透明度 0.04～0.16）與孢子
+ * （半徑 4～6）是有 partLight 的零件，原本靠強度下限各點一盞事件點光、再加一塊綠色光池，沒有人的地方也亮一片（混戰那一格
+ * 七片霧聚成強度 45 的一盞）；霧由 FAINT_ALPHA 擋掉，孢子由 EVENT_POWER_FULL 壓到一成以下。
  * 森林的天空壓到比受光的島暗。
  */
 const LIGHT_DESIGN_RANKED: R3dLightDesign = {
@@ -1674,7 +1679,7 @@ const LIGHT_DESIGN_RANKED: R3dLightDesign = {
     EVENT_WARM_MIX: 0.15,
     EVENT_POWER_FULL: 30,
     FX_POOL_RANGE: 0.6,
-    FX_POOL_ALPHA_FULL: 0.25,
+    FAINT_ALPHA: [0.18, 0.45],
     SKY: { FOREST: { deep: 0x07141f, haze: 0x2b4455, cloudLit: 0x566a7a, cloudShade: 0x172a3a, glow: 0x3a3044, sky: [0.45, 0.6, 0, 0] } },
 };
 

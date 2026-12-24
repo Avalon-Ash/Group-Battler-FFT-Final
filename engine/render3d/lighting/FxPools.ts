@@ -22,7 +22,7 @@
 // ║  [ARCH] 範圍與名目離地高度乘打光設計這一步的同一個倍率      ║
 // ║    （LightDesign.FX_POOL_RANGE；第 0 步是 1）：衰減只看      ║
 // ║    高度 ÷ 範圍，兩個一起縮，池心亮度不變、只是照得近。      ║
-// ║    FX_POOL_ALPHA_FULL > 0 時，不透明度低於它的零件光再減。  ║
+// ║    很淡的零件（FAINT_ALPHA 以下）不照地面（faintGate）。    ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Vector3 } from 'three';
@@ -30,7 +30,7 @@ import { LIGHTING } from '../../../constants/lighting';
 import { R3D_FX_POOLS as F } from '../../../constants/render3d';
 import type { EventLightCandidates } from '../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../WorldSpace';
-import { lightDesign } from './LightDesign';
+import { faintGate, lightDesign } from './LightDesign';
 import { poolLightGlsl, UNIT_POOL_STRIDE } from './UnitPools';
 
 /** 地形著色器裡的特效光池函式 r3dFxPools（uniform 前綴 uFx；Pos.y 是名目離地高度） */
@@ -41,7 +41,6 @@ const mergeSq = WorldSpace.groundLength(F.MERGE_PX) ** 2;
 const absorbSq = WorldSpace.groundLength(F.ABSORB_PX) ** 2;
 const liftAir = WorldSpace.groundLength(P.HEIGHT_AIR * lightDesign.FX_POOL_RANGE);
 const liftGround = WorldSpace.groundLength(P.HEIGHT_GROUND * lightDesign.FX_POOL_RANGE);
-const ALPHA_FULL = lightDesign.FX_POOL_ALPHA_FULL;
 
 function pool() {
     /** reach：光照得到的範圍（場景單位） */
@@ -121,8 +120,8 @@ export class FxPools {
                 if ((p.x - pt.x) ** 2 + (p.z - pt.z) ** 2 <= mergeSq) { to = p; break; }
             }
             if (!to) clear(to = this.cells[used++], pt.x, pt.z);
-            // 很淡的零件（打光設計的 FX_POOL_ALPHA_FULL；0＝不看）光再減：天氣的霧不照地面
-            const glow = ALPHA_FULL > 0 ? c.alpha * Math.min(1, c.alpha / ALPHA_FULL) : c.alpha;
+            // 很淡的零件不照地面（打光設計的 FAINT_ALPHA；沒設門檻時 faintGate 是 1）：天氣的霧
+            const glow = c.alpha * faintGate(c.alpha);
             absorb(to, pt.x, pt.z, c.ground ? liftGround : liftAir, WorldSpace.groundLength(c.radius * P.RANGE_PER_RADIUS * lightDesign.FX_POOL_RANGE),
                 power, c.color[0] * glow, c.color[1] * glow, c.color[2] * glow);
         }
