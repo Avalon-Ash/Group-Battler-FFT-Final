@@ -1519,7 +1519,7 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         exposure: 1.35,
         tileTop: 0x4a5e46, roadTop: 0x4a5e46, tileSide: 0x64564a, tileSideMid: 0x524840, tileSideLow: 0x423e42,
         tilePattern: 0x6c7856, patScale: 1.8, patAmp: 0.9, patCells: 0, patGrain: 0.12,
-        tileRim: 0xf0f6cc, rimGlow: 0.45, // 格線：12-10 地板材質把頂面墊亮後提亮（原 0x8c9c7c、0.08），開案書 floor-material §3 格線下限
+        tileRim: 0xf0f6cc, rimGlow: 0.5, // 格線：12-10 地板材質把頂面墊亮後提亮（原 0x8c9c7c、0.08），開案書 floor-material §3 格線下限
         topJitter: 0.02,
         sideFloor: 0x192722, shadowFloor: 0x7890a0, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.35, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
