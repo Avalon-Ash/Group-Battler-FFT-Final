@@ -15,6 +15,9 @@
 // ║        ⑩ ?light=low 的外圈降光（GLOW_FALL_GLSL，地被共用）。 ║
 // ║        ⑪ 手繪色塊三階＋暗斑深邊、無地被格的葉形筆觸、頂緣  ║
 // ║        鋸齒草唇（docs/plans/floor-material.md；R3D_PAINT）。 ║
+// ║        ⑫ 接地暗影（打光設計 ?lightv 有 CONTACT 的步驟）：    ║
+// ║        頂面與格線在保底之後乘 r3dContactShadow，單位光池    ║
+// ║        那一項拿掉（UnitPools）；側面不吃。                  ║
 // ║  上游：群系表經 BiomeLook → TerrainMesh.setLook 送來的值；   ║
 // ║        形狀的參數在 constants/render3d.ts 的 R3D_TILE。     ║
 // ║  [ARCH] 受光仍是 three 的 Lambert（法線、主光、陰影、霧都    ║
@@ -31,13 +34,14 @@
 
 import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial, type Texture } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_DIR, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, type R3dRelief, R3D_RAMP, R3D_MOOD_GLOW_FALL, R3D_SCORCH, R3D_SHADOW, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, type R3dRelief, R3D_RAMP, R3D_MOOD_GLOW_FALL, R3D_SCORCH, R3D_SHADOW, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { GRASS_DETAIL, ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
 import { RAMP_GLSL, RAMP_NORMAL_VERTEX } from './tileRamp';
 import { WorldSpace } from '../../WorldSpace';
-import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL, UNIT_POOL_HEIGHT_SCALE, UNIT_POOL_STRIDE, type UnitPools } from '../../lighting/UnitPools';
+import { lightDesign } from '../../lighting/LightDesign';
+import { UNIT_CONTACT_SHADOW, UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL, UNIT_POOL_HEIGHT_SCALE, UNIT_POOL_STRIDE, type UnitPools } from '../../lighting/UnitPools';
 import { FX_POOL_GLSL, type FxPools } from '../../lighting/FxPools';
 import { SCORCH_GLSL, SCORCH_STRIDE, type GroundScorch } from '../../lighting/GroundScorch';
 import { LIGHTING } from '../../../../constants/lighting';
@@ -637,12 +641,27 @@ diffuseColor.rgb *= r3dScorchK;
 `;
 
 /** 單位腳前的光池與特效光池：乘底色加進出射光（法線取幾何的面法線；格線材質的 normal 會往上拉，所以讀 vNormal） */
-const UNIT_POOLS = /* glsl */ `
+const POOL_LIGHT = /* glsl */ `
 if (uPoolCount > 0 || uFxCount > 0) {
     vec3 r3dPoolN = transformNormalByInverseViewMatrix(normalize(vNormal), viewMatrix);
     outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vR3dPos, r3dPoolN) + r3dFxPools(vR3dPos, r3dPoolN)) * vR3dMeta.w;
 }
-{
+`;
+
+/** 接地暗影的步驟（UNIT_CONTACT_SHADOW）：單位不加光，只剩特效光池那一圈 */
+const POOL_LIGHT_FX_ONLY = /* glsl */ `
+if (uFxCount > 0) {
+    vec3 r3dPoolN = transformNormalByInverseViewMatrix(normalize(vNormal), viewMatrix);
+    outgoingLight += diffuseColor.rgb * r3dFxPools(vR3dPos, r3dPoolN) * vR3dMeta.w;
+}
+`;
+
+/** 接地暗影：乘在保底之後的出射光上（影子裡也看得到腳下那一塊；乘法，不會變負）。只給頂面與格線 */
+const CONTACT_SHADOW = /* glsl */ `
+if (uPoolCount > 0) outgoingLight *= 1.0 - r3dContactShadow(vR3dPos);
+`;
+
+const UNIT_POOLS = (UNIT_CONTACT_SHADOW ? POOL_LIGHT_FX_ONLY : POOL_LIGHT) + /* glsl */ `{
     // 地面受光的保色相壓縮（R3D_GROUND_LIGHT_CAP）：最亮的色頻超過 KNEE 後等比壓，三個色頻一起縮，色相不變；
     // 技能光池與事件點光疊在亮沙上不再被色調映射推成近白
     float r3dLitMax = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
@@ -1112,8 +1131,8 @@ export class TerrainShading {
         u.uSoilGroove.value.set(floor?.SIDE?.GROOVE[0] ?? 0, floor?.SIDE?.GROOVE[1] ?? 1);
         u.uSoilCorner.value.set(floor?.SIDE?.CORNER[0] ?? 0, floor?.SIDE?.CORNER[1] ?? 1, floor?.SIDE?.COLUMN_JITTER ?? 0);
         const face = floor?.SIDE?.FACE;
-        // 面光順著主光的水平方向：受光那面亮、背光那面暗（R3D_LIGHT_DIR 是場景座標，地塊局部平面同軸）
-        const [sunX, , sunZ] = R3D_LIGHT_DIR.SUN;
+        // 面光順著主光的水平方向：受光那面亮、背光那面暗（打光設計這一步的主光方向，場景座標，地塊局部平面同軸）
+        const [sunX, , sunZ] = lightDesign.SUN_DIR;
         const sunLen = Math.hypot(sunX, sunZ);
         u.uSoilFace.value.set(sunX / sunLen, sunZ / sunLen, face ?? 0, floor?.SIDE?.FACE_ROUND ?? 0);
         const mass = floor?.SIDE?.MASS;
@@ -1165,9 +1184,9 @@ export class TerrainShading {
             if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE).replace('#include <normal_fragment_begin>', RIM_NORMAL);
             if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE).replace('#include <normal_fragment_begin>', TOP_NORMAL);
             if (kind === 'side') frag = frag.replace('#include <emissivemap_fragment>', SIDE_EMISSIVE).replace('#include <normal_fragment_begin>', SIDE_NORMAL);
-            frag = frag.replace('#include <envmap_fragment>', kind === 'top'
+            frag = frag.replace('#include <envmap_fragment>', (kind === 'top'
                 ? SCORCH + UNIT_POOLS + SCORCH_FLOOR + SHADOW_FLOOR
-                : UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR));
+                : UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR)) + (UNIT_CONTACT_SHADOW && kind !== 'side' ? CONTACT_SHADOW : ''));
             shader.fragmentShader = frag;
         };
         const cacheKey = `r3dTile:${kind}`;

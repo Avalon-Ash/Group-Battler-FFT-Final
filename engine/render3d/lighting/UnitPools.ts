@@ -8,14 +8,20 @@
 // ║  [ARCH] 衰減公式只有 poolLightGlsl 一份，FxPools 共用。     ║
 // ║  [ARCH] 只打在地形上：單位身上的亮度由單位材質負責，        ║
 // ║    不多一次繪製（寫在地形材質裡）。                         ║
+// ║  [ARCH] 打光設計有 CONTACT 的步驟（LightDesign，?lightv）：  ║
+// ║    同一批單位、同一組 uniform 改裝接地暗影（腳底位置、      ║
+// ║    半徑、強度；contactShadowGlsl），單位不再加光：          ║
+// ║    r3dUnitPoolsCapped 回 0，地形另外乘 r3dContactShadow。   ║
+// ║    迴圈上限不變、每圈更便宜；feet 照舊給地被。              ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Vector3 } from 'three';
 import { LIGHTING } from '../../../constants/lighting';
-import { R3D_LIGHT_LEVEL, R3D_UNIT_POOLS } from '../../../constants/render3d';
+import { R3D_LIGHT_LEVEL, R3D_UNIT_POOLS, type R3dContactShadow } from '../../../constants/render3d';
 import { computeDeathFade, type DeathFade } from '../../../data/units/appearance/deathMotion';
 import { RenderOpType, type RenderOpsView } from '../../renderers/RenderList';
 import { WorldSpace } from '../WorldSpace';
+import { lightDesign } from './LightDesign';
 
 /** 每盞光兩組 vec4：位置＋範圍（場景單位）、光色（已乘強度與死亡淡出）＋未用 */
 export const UNIT_POOL_STRIDE = 4;
@@ -52,8 +58,40 @@ vec3 ${fn}(vec3 P, vec3 N) {
 `;
 }
 
-/** 單位光池的著色器函式 r3dUnitPools（uniform 前綴 uPool） */
-export const UNIT_POOL_GLSL = poolLightGlsl('r3dUnitPools', 'uPool', R3D_UNIT_POOLS.MAX, false);
+/**
+ * 接地暗影（R3dLightDesign.CONTACT）：每隻單位腳下一塊圓形暗影，回傳地面出射光要壓掉的比例（0～1；P＝場景位置）。
+ * 沿用光池的 uniform 陣列與迴圈上限（Pos＝腳底的場景位置＋1 ÷ 半徑²，Col.x＝這一隻的強度）；每圈一個點積、沒有除法與開根號，
+ * 比 poolLightGlsl 的一圈便宜。多隻取最暗的一塊、不相加：擠在一起時不會黑成一片，也不會連成一片。
+ * 高度差超過 REACH_PX 的地面吃不到（站在高一階的單位不染矮一階的鄰格）。
+ */
+export function contactShadowGlsl(fn: string, prefix: string, max: number, contact: R3dContactShadow): string {
+    return /* glsl */ `
+uniform vec4 ${prefix}Pos[${max}];
+uniform vec4 ${prefix}Col[${max}];
+uniform int ${prefix}Count;
+float ${fn}(vec3 P) {
+    float dark = 0.0;
+    for (int i = 0; i < ${max}; i++) {
+        if (i >= ${prefix}Count) break;
+        vec3 d = P - ${prefix}Pos[i].xyz;
+        float t = max(0.0, 1.0 - dot(d.xz, d.xz) * ${prefix}Pos[i].w - abs(d.y) * ${(1 / WorldSpace.heightLength(contact.REACH_PX)).toFixed(4)});
+        dark = max(dark, ${prefix}Col[i].x * t * t);
+    }
+    return dark;
+}
+`;
+}
+
+/** 這一頁的單位腳下是不是接地暗影（null＝暖色光池） */
+const CONTACT = lightDesign.CONTACT;
+
+/** 地形著色器要不要乘 r3dContactShadow（UNIT_POOL_GLSL 這時定義的是它，不是 r3dUnitPools） */
+export const UNIT_CONTACT_SHADOW = CONTACT !== null;
+
+/** 單位光池的著色器函式 r3dUnitPools（uniform 前綴 uPool）；接地暗影的步驟換成 r3dContactShadow（同一組 uniform） */
+export const UNIT_POOL_GLSL = CONTACT
+    ? contactShadowGlsl('r3dContactShadow', 'uPool', R3D_UNIT_POOLS.MAX, CONTACT)
+    : poolLightGlsl('r3dUnitPools', 'uPool', R3D_UNIT_POOLS.MAX, false);
 
 /** 單盞的光色倍率（光色 × 這個數＝uPoolCol） */
 const POOL_SCALE = LIGHTING.UNIT_LIGHT.INTENSITY * R3D_UNIT_POOLS.GAIN * R3D_LIGHT_LEVEL;
@@ -76,8 +114,11 @@ const POOL_SUM_MAX = UNIT_POOL_PEAK * R3D_UNIT_POOLS.SUM_HEADROOM;
 /**
  * 加上限的單位光池 r3dUnitPoolsCapped：超過單盞亮心（UNIT_POOL_PEAK）的部分依最大分量等比壓縮，
  * 以指數曲線趨近 POOL_SUM_MAX（不逐通道壓，暖色不往黃白偏）。只套單位光池，特效光池不受影響。
+ * 接地暗影的步驟單位不加光：同名函式回 0（地被 GroundCover 照舊呼叫它，不必知道是哪一步）。
  */
-export const UNIT_POOL_CAPPED_GLSL = /* glsl */ `
+export const UNIT_POOL_CAPPED_GLSL = CONTACT ? /* glsl */ `
+vec3 r3dUnitPoolsCapped(vec3 P, vec3 N) { return vec3(0.0); }
+` : /* glsl */ `
 vec3 r3dUnitPoolsCapped(vec3 P, vec3 N) {
     vec3 s = r3dUnitPools(P, N);
     float m = max(max(s.r, s.g), s.b);
@@ -91,6 +132,9 @@ vec3 r3dUnitPoolsCapped(vec3 P, vec3 N) {
 /** 從腳底換到光源位置：往上 HEIGHT＋空中高度、往鏡頭 FRONT（世界像素） */
 const U = LIGHTING.UNIT_LIGHT;
 
+/** 接地暗影的 1 ÷ 半徑²（場景單位） */
+const CONTACT_INV_R2 = CONTACT ? 1 / WorldSpace.groundLength(CONTACT.RADIUS_PX) ** 2 : 0;
+
 export class UnitPools {
     /** uPoolPos、uPoolCol 的內容（three 的 uniform 陣列用 Vector4 也可，這裡直接給平鋪的 Float32Array） */
     public readonly pos = new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE);
@@ -101,7 +145,7 @@ export class UnitPools {
     private readonly fade: DeathFade = { fall: 0, alpha: 1, sink: 0 };
     private readonly foot = new Vector3();
 
-    /** 這一幀的光池（活著＝1，屍體跟著死亡動畫減弱；超過 MAX 的不畫） */
+    /** 這一幀的光池（活著＝1，屍體跟著死亡動畫減弱；超過 MAX 的不畫）。接地暗影的步驟裝的是腳底位置、1 ÷ 半徑²、強度（離地越高越淡） */
     public collect(frame: RenderOpsView): number {
         let n = 0;
         const range = WorldSpace.groundLength(U.RANGE);
@@ -116,6 +160,15 @@ export class UnitPools {
             this.feet[n * 2] = p.x;
             this.feet[n * 2 + 1] = p.z;
             const o = n * UNIT_POOL_STRIDE;
+            if (CONTACT) {
+                this.pos[o] = p.x;
+                this.pos[o + 1] = p.y;
+                this.pos[o + 2] = p.z;
+                this.pos[o + 3] = CONTACT_INV_R2;
+                this.col[o] = CONTACT.STRENGTH * life * CONTACT.LIFT_HALF_PX / (CONTACT.LIFT_HALF_PX + Math.max(0, f.agent.physics.z));
+                n++;
+                continue;
+            }
             this.pos[o] = p.x;
             this.pos[o + 1] = p.y + WorldSpace.heightLength(U.HEIGHT + f.agent.physics.z);
             this.pos[o + 2] = p.z + WorldSpace.groundLength(U.FRONT);

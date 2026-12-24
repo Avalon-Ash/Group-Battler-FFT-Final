@@ -1584,6 +1584,91 @@ export const R3D_SKY: Record<SceneTheme['textureType'], R3dSky> = {
     VOID: { deep: 0x0b0820, haze: 0x3b2a6c, cloudLit: 0x9a72d8, cloudShade: 0x1a2458, glow: 0x3c2c90, sky: [0.44, 1.2, 0.16, 0] },
 };
 
+/** 單位腳下的接地暗影（R3dLightDesign.CONTACT；engine/render3d/lighting/UnitPools 的 contactShadowGlsl）。長度是世界像素 */
+export interface R3dContactShadow {
+    /** 暗影半徑（地面長度）：腳底最暗，到這個距離是 0 */
+    readonly RADIUS_PX: number;
+    /** 腳底壓暗的比例（0～1，乘在地面出射光上）；多隻取最暗的一塊、不相加 */
+    readonly STRENGTH: number;
+    /** 地面比腳底高或低這麼多（高度）就吃不到暗影：站在高一階的單位不會把矮一階的鄰格染暗 */
+    readonly REACH_PX: number;
+    /** 單位離地（physics.z）這麼高時暗影剩一半 */
+    readonly LIFT_HALF_PX: number;
+}
+
+/** 打光設計的一步（R3D_LIGHT_DESIGN.STEPS 的一列）：只列和「現在」不同的做法，讀的人拿整列 */
+export interface R3dLightDesign {
+    /** 單位腳下：null＝暖色光池（LIGHTING.UNIT_LIGHT）；有值＝換成接地暗影，單位不再把地面打亮 */
+    readonly CONTACT: R3dContactShadow | null;
+    /** 主光、補光的方向（指向光源；同 R3D_LIGHT_DIR 的座標） */
+    readonly SUN_DIR: readonly [number, number, number];
+    readonly FILL_DIR: readonly [number, number, number];
+    /** 事件點光：照得到的距離、強度各乘多少（R3D_EVENT_LIGHT.DISTANCE_PX、INTENSITY_*），以及光色往暖色混的比例 */
+    readonly EVENT_DISTANCE: number;
+    readonly EVENT_INTENSITY: number;
+    readonly EVENT_WARM_MIX: number;
+    /** 特效光池：範圍、強度各乘多少（LIGHTING.PART_LIGHT.RANGE_PER_RADIUS、R3D_FX_POOLS.GAIN） */
+    readonly FX_POOL_RANGE: number;
+    readonly FX_POOL_GAIN: number;
+    /** 這一步換掉的群系表欄位與天空；沒列的地形、沒列的欄位照 R3D_BIOMES／R3D_SKY */
+    readonly BIOMES: Readonly<Partial<Record<SceneTheme['textureType'], Readonly<Partial<R3dBiome>>>>>;
+    readonly SKY: Readonly<Partial<Record<SceneTheme['textureType'], R3dSky>>>;
+}
+
+/** 第 0 步＝現在的畫面：每一欄都指回原本的常數（倍率是 1），所以 ?lightv 沒寫時著色器與數值逐位元不變 */
+const LIGHT_DESIGN_NOW: R3dLightDesign = {
+    CONTACT: null,
+    SUN_DIR: R3D_LIGHT_DIR.SUN,
+    FILL_DIR: R3D_LIGHT_DIR.FILL,
+    EVENT_DISTANCE: 1,
+    EVENT_INTENSITY: 1,
+    EVENT_WARM_MIX: R3D_EVENT_LIGHT.WARM_MIX,
+    FX_POOL_RANGE: 1,
+    FX_POOL_GAIN: 1,
+    BIOMES: {},
+    SKY: {},
+};
+
+/** 第 1 步「接地」：腳下的暖光換成一小塊暗影。只有這一項，五個地形都套用 */
+const LIGHT_DESIGN_GROUNDED: R3dLightDesign = {
+    ...LIGHT_DESIGN_NOW,
+    CONTACT: { RADIUS_PX: HEX_SIZE * 0.7, STRENGTH: 0.65, REACH_PX: 14, LIFT_HALF_PX: 30 },
+};
+
+/**
+ * 第 2 步「方向」：太陽移到左後上方，落影往鏡頭與右邊落、看得見；補光換到鏡頭這一側，只墊背光的崖面。
+ * 森林的主光強度照頂面受光的餘弦補回來（頂面受光量和第 1 步一樣，tests/LightDesign 守門），其餘地形先只換方向。
+ */
+const LIGHT_DESIGN_DIRECTED: R3dLightDesign = {
+    ...LIGHT_DESIGN_GROUNDED,
+    SUN_DIR: [-0.8, 0.6, -0.06],
+    FILL_DIR: [0.5, 0.3, 0.65],
+    BIOMES: { FOREST: { sunIntensity: 3.7, fillColor: 0x7f8ea0, fillIntensity: 1.8 } },
+};
+
+/**
+ * 第 3 步「主從」：技能光只染技能旁邊（事件點光與特效光池的範圍收小、不再把暖色混進每一種光色）；
+ * 森林的格線不自己發光（影子裡跟著暗）；森林的天空壓到比受光的島暗。
+ */
+const LIGHT_DESIGN_RANKED: R3dLightDesign = {
+    ...LIGHT_DESIGN_DIRECTED,
+    EVENT_DISTANCE: 0.55,
+    EVENT_WARM_MIX: 0.15,
+    FX_POOL_RANGE: 0.6,
+    BIOMES: { FOREST: { ...LIGHT_DESIGN_DIRECTED.BIOMES.FOREST, rimGlow: 0.14 } },
+    SKY: { FOREST: { deep: 0x07141f, haze: 0x2b4455, cloudLit: 0x566a7a, cloudShade: 0x172a3a, glow: 0x3a3044, sky: [0.45, 0.6, 0, 0] } },
+};
+
+/**
+ * 打光設計的步驟（docs/plans/light-design.md）：網址 ?lightv=1..3，後一步包含前一步；沒寫＝第 0 步＝現在的畫面。
+ * 唯一的解析點是 engine/render3d/lighting/LightDesign.ts。使用者選定之後，那一步變成預設、舊路與這個旗標拿掉。
+ * 這一輪只定森林的調子；其餘四個地形在第 1～3 步只吃到不分地形的那幾項（接地暗影、光的方向、技能光範圍）。
+ */
+export const R3D_LIGHT_DESIGN = {
+    QUERY_KEY: 'lightv',
+    STEPS: [LIGHT_DESIGN_NOW, LIGHT_DESIGN_GROUNDED, LIGHT_DESIGN_DIRECTED, LIGHT_DESIGN_RANKED] as readonly R3dLightDesign[],
+} as const;
+
 /** 環境遮蔽與高度霧（AtmosphereEffect）。長度與高度是場景單位（1＝HEX_SIZE 世界像素） */
 export const R3D_ATMOSPHERE = {
     AO_SAMPLES: 10, AO_SAMPLES_CONSTRAINED: 6,

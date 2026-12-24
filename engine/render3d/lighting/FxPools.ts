@@ -19,6 +19,8 @@
 // ║    盞當軟門檻從每盞扣掉（尾端保護）。                       ║
 // ║  [ARCH] 只打在地形上、不多一次繪製；四盞點光（EventLights） ║
 // ║    照舊負責單位與障礙物。                                   ║
+// ║  [ARCH] 範圍、強度再乘打光設計這一步的倍率（LightDesign；   ║
+// ║    第 0 步是 1）。                                          ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Vector3 } from 'three';
@@ -26,6 +28,7 @@ import { LIGHTING } from '../../../constants/lighting';
 import { R3D_FX_POOLS as F } from '../../../constants/render3d';
 import type { EventLightCandidates } from '../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../WorldSpace';
+import { lightDesign } from './LightDesign';
 import { poolLightGlsl, UNIT_POOL_STRIDE } from './UnitPools';
 
 /** 地形著色器裡的特效光池函式 r3dFxPools（uniform 前綴 uFx；Pos.y 是名目離地高度） */
@@ -84,7 +87,7 @@ export class FxPools {
         const floor = picked > F.MAX ? this.picked[F.MAX].power : 0;
         for (let i = 0; i < n; i++) {
             const p = this.picked[i];
-            const keep = (1 - floor / p.power) * P.INTENSITY * F.GAIN;
+            const keep = (1 - floor / p.power) * P.INTENSITY * F.GAIN * lightDesign.FX_POOL_GAIN;
             const o = i * UNIT_POOL_STRIDE;
             this.pos[o] = p.x;
             this.pos[o + 1] = p.lift;
@@ -115,7 +118,7 @@ export class FxPools {
                 if ((p.x - pt.x) ** 2 + (p.z - pt.z) ** 2 <= mergeSq) { to = p; break; }
             }
             if (!to) clear(to = this.cells[used++], pt.x, pt.z);
-            absorb(to, pt.x, pt.z, c.ground ? liftGround : liftAir, WorldSpace.groundLength(c.radius * P.RANGE_PER_RADIUS),
+            absorb(to, pt.x, pt.z, c.ground ? liftGround : liftAir, WorldSpace.groundLength(c.radius * P.RANGE_PER_RADIUS * lightDesign.FX_POOL_RANGE),
                 power, c.color[0] * c.alpha, c.color[1] * c.alpha, c.color[2] * c.alpha);
         }
         return used;

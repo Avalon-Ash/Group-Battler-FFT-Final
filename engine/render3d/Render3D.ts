@@ -54,7 +54,7 @@ import { Color, Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, Spher
 import { RENDER_QUALITY } from '../../constants';
 import { R3D_FAILURE, overridingOption, type DisplayOptionValues } from '../../constants/displayOptions';
 import { getDisplayOptions, onDisplayOptionsChange } from '../settings/DisplayOptions';
-import { R3D_ATMOSPHERE, R3D_BIOMES, R3D_BRIDGE, R3D_GRADE, R3D_SKY, R3D_LOAD, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
+import { R3D_ATMOSPHERE, R3D_BRIDGE, R3D_GRADE, R3D_LOAD, R3D_MARKER, R3D_POST_PROPOSALS, R3D_RESOLUTION, R3D_STATS, R3D_TILE } from '../../constants/render3d';
 import { unitModelManifest } from '../../data/units/appearance/unitModels';
 import type { Hex } from '../../types';
 import { LiveUlts } from './fx/LiveUlts';
@@ -79,6 +79,7 @@ import { BridgeLayer, type BridgeLayerInfo } from './bridge/BridgeLayer';
 import { BRIDGE_LEDGER_OWNER, BridgeTextures, type BridgeTextureStats } from './bridge/BridgeTextures';
 import { BiomeLook } from './lighting/BiomeLook';
 import { createEventLights } from './lighting/EventLights';
+import { lookBiomes, lookSky } from './lighting/LightDesign';
 import { readLightMood } from './lighting/LightMood';
 import { createAmbientFall } from './scene/AmbientFall';
 import { setDirectorFraming } from '../presentation/DirectorShot';
@@ -610,10 +611,10 @@ export class Render3D {
         this.backdrop?.setSize(lW, lH);
         this.backdrop?.setView(this.camera.position.x, this.camera.position.z, realTime);
         const biome = engine.currentScene.textureType;
-        this.mistDeep.set(R3D_SKY[biome].deep);
-        this.mist.copy(this.mistDeep).lerp(this.mistHaze.set(R3D_SKY[biome].haze), R3D_ATMOSPHERE.MIST_HAZE);
+        this.mistDeep.set(lookSky[biome].deep);
+        this.mist.copy(this.mistDeep).lerp(this.mistHaze.set(lookSky[biome].haze), R3D_ATMOSPHERE.MIST_HAZE);
         this.backend.setLook(R3D_GRADE[biome], this.mist, this.mistDeep);
-        setUnitExposure(this.lighting.sun.intensity * R3D_BIOMES[biome].exposure);
+        setUnitExposure(this.lighting.sun.intensity * lookBiomes[biome].exposure);
         this.lastRealTime = realTime;
         if (!this.sized && main.style.width) {
             this.sized = true;
@@ -654,7 +655,7 @@ export class Render3D {
         // 橋關掉時整段跳過：記錄端 capture、橋的 sync 與提交都不跑（不是只把那一層藏起來）
         if (this.bridgeEnabled) {
             this.liveUlts.sync(pipeline.worldOps);
-            this.impactFx.setGround(R3D_BIOMES[engine.currentScene.textureType].tileSide);
+            this.impactFx.setGround(lookBiomes[engine.currentScene.textureType].tileSide);
             this.impactFx.sync(battleTime);
             const capture = this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame);
             if (timed) tBridge = performance.now();
