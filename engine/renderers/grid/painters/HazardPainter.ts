@@ -94,7 +94,7 @@ export const HazardPainter = {
 
         if (def.liquid) {
             sink.liquid(x, drawY + VisualMath.Z_LAYERS.LIQUID_OFFSET, def.liquid.color, t * def.liquid.speed, def.liquid.intensity, layout,
-                variantFor(q, r, TERRAIN_LIQUID.variants), tileHash01(q, r, TERRAIN_LIQUID.crust.seed), fade, groundPriority.at(q, r).hazard);
+                variantFor(q, r, TERRAIN_LIQUID.variants), tileHash01(q, r, TERRAIN_LIQUID.crust.seed), fade * def.liquid.alpha, groundPriority.at(q, r).hazard);
         }
 
         const set = resolve(type, layout);
