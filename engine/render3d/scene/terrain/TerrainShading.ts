@@ -17,7 +17,8 @@
 // ║        鋸齒草唇（docs/plans/floor-material.md；R3D_PAINT）。 ║
 // ║        ⑫ 接地暗影（打光設計 ?lightv 有 CONTACT 的步驟）：    ║
 // ║        頂面與格線在保底之後乘 r3dContactShadow，單位光池    ║
-// ║        那一項拿掉（UnitPools）；側面不吃。                  ║
+// ║        那一項拿掉（UnitPools）；側面不吃。⑬ 同一組步驟的    ║
+// ║        RIM_GLOW_SHADOW：格線的自發光在主光被擋處扣掉。      ║
 // ║  上游：群系表經 BiomeLook → TerrainMesh.setLook 送來的值；   ║
 // ║        形狀的參數在 constants/render3d.ts 的 R3D_TILE。     ║
 // ║  [ARCH] 受光仍是 three 的 Lambert（法線、主光、陰影、霧都    ║
@@ -34,7 +35,7 @@
 
 import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial, type Texture } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, type R3dRelief, R3D_RAMP, R3D_MOOD_GLOW_FALL, R3D_SCORCH, R3D_SHADOW, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_DESIGN, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, type R3dRelief, R3D_RAMP, R3D_MOOD_GLOW_FALL, R3D_SCORCH, R3D_SHADOW, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
 import { GRASS_DETAIL, ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
@@ -656,6 +657,26 @@ if (uFxCount > 0) {
 }
 `;
 
+/**
+ * 格線的自發光跟著主光（R3dLightDesign.RIM_GLOW_SHADOW < 1 的步驟；只有格線材質）：直接光換回照度、扣掉補光那一份，
+ * 剩下的對「沒被擋的主光」的比例＝主光露出多少；露得少的地方把自發光扣到只剩 RIM_GLOW_SHADOW。不另取陰影圖、沒有新的 uniform。
+ * 主光是 directionalLights[0]（唯一投影的光排第一，UnitMaterial 同一個前提），補光是 [1]；事件點光算在「露出」裡（火旁邊的格線照樣亮）。
+ * 背向主光的倒角本來就照不到主光，不當成在影子裡。放在光池與保底之前：影子裡的格線仍有影內保底。
+ */
+const RIM_GLOW_LIT = lightDesign.RIM_GLOW_SHADOW < 1 ? /* glsl */ `
+#if NUM_DIR_LIGHTS > 1
+{
+    float r3dSunFacing = dot(normal, directionalLights[0].direction);
+    vec3 r3dSunFull = directionalLights[0].color * saturate(r3dSunFacing);
+    vec3 r3dFillFull = directionalLights[1].color * saturate(dot(normal, directionalLights[1].direction));
+    vec3 r3dDirect = reflectedLight.directDiffuse / max(diffuseColor.rgb * RECIPROCAL_PI, vec3(1e-4));
+    float r3dOpen = saturate(dot(r3dDirect - r3dFillFull, vec3(1.0)) / max(dot(r3dSunFull, vec3(1.0)), 1e-3));
+    r3dOpen = mix(1.0, r3dOpen, smoothstep(0.0, ${R3D_LIGHT_DESIGN.RIM_SUN_FACING_FULL.toFixed(3)}, r3dSunFacing));
+    outgoingLight -= totalEmissiveRadiance * ((1.0 - r3dOpen) * ${(1 - lightDesign.RIM_GLOW_SHADOW).toFixed(3)});
+}
+#endif
+` : '';
+
 /** 接地暗影：乘在保底之後的出射光上（影子裡也看得到腳下那一塊；乘法，不會變負）。只給頂面與格線 */
 const CONTACT_SHADOW = /* glsl */ `
 if (uPoolCount > 0) outgoingLight *= 1.0 - r3dContactShadow(vR3dPos);
@@ -1186,7 +1207,7 @@ export class TerrainShading {
             if (kind === 'side') frag = frag.replace('#include <emissivemap_fragment>', SIDE_EMISSIVE).replace('#include <normal_fragment_begin>', SIDE_NORMAL);
             frag = frag.replace('#include <envmap_fragment>', (kind === 'top'
                 ? SCORCH + UNIT_POOLS + SCORCH_FLOOR + SHADOW_FLOOR
-                : UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR)) + (UNIT_CONTACT_SHADOW && kind !== 'side' ? CONTACT_SHADOW : ''));
+                : (kind === 'rim' ? RIM_GLOW_LIT : '') + UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR)) + (UNIT_CONTACT_SHADOW && kind !== 'side' ? CONTACT_SHADOW : ''));
             shader.fragmentShader = frag;
         };
         const cacheKey = `r3dTile:${kind}`;

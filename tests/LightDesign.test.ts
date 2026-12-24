@@ -32,7 +32,7 @@ describe('LightDesign（?lightv）', () => {
         expect(NOW.CONTACT).toBeNull();
         expect(NOW.SUN_DIR).toBe(R3D_LIGHT_DIR.SUN);
         expect(NOW.FILL_DIR).toBe(R3D_LIGHT_DIR.FILL);
-        expect([NOW.EVENT_DISTANCE, NOW.EVENT_INTENSITY, NOW.FX_POOL_RANGE, NOW.FX_POOL_GAIN]).toEqual([1, 1, 1, 1]);
+        expect([NOW.EVENT_DISTANCE, NOW.EVENT_INTENSITY, NOW.FX_POOL_RANGE, NOW.FX_POOL_GAIN, NOW.RIM_GLOW_SHADOW]).toEqual([1, 1, 1, 1, 1]);
         expect(NOW.EVENT_WARM_MIX).toBe(R3D_EVENT_LIGHT.WARM_MIX);
         expect(biomesOf(NOW)).toBe(R3D_BIOMES);
         expect(skyOf(NOW)).toEqual(R3D_SKY);

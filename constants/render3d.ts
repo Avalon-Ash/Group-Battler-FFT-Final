@@ -1610,6 +1610,8 @@ export interface R3dLightDesign {
     /** 特效光池：範圍、強度各乘多少（LIGHTING.PART_LIGHT.RANGE_PER_RADIUS、R3D_FX_POOLS.GAIN） */
     readonly FX_POOL_RANGE: number;
     readonly FX_POOL_GAIN: number;
+    /** 主光被擋住的地方，格線的自發光留多少（1＝不看影子、照舊；0＝影子裡完全不發光，格線只是被照暗的面） */
+    readonly RIM_GLOW_SHADOW: number;
     /** 這一步換掉的群系表欄位與天空；沒列的地形、沒列的欄位照 R3D_BIOMES／R3D_SKY */
     readonly BIOMES: Readonly<Partial<Record<SceneTheme['textureType'], Readonly<Partial<R3dBiome>>>>>;
     readonly SKY: Readonly<Partial<Record<SceneTheme['textureType'], R3dSky>>>;
@@ -1625,6 +1627,7 @@ const LIGHT_DESIGN_NOW: R3dLightDesign = {
     EVENT_WARM_MIX: R3D_EVENT_LIGHT.WARM_MIX,
     FX_POOL_RANGE: 1,
     FX_POOL_GAIN: 1,
+    RIM_GLOW_SHADOW: 1,
     BIOMES: {},
     SKY: {},
 };
@@ -1637,25 +1640,27 @@ const LIGHT_DESIGN_GROUNDED: R3dLightDesign = {
 
 /**
  * 第 2 步「方向」：太陽移到左後上方，落影往鏡頭與右邊落、看得見；補光換到鏡頭這一側，只墊背光的崖面。
- * 森林的主光強度照頂面受光的餘弦補回來（頂面受光量和第 1 步一樣，tests/LightDesign 守門），其餘地形先只換方向。
+ * 森林的主光強度照頂面受光的餘弦補回來（3.1 → 3.6，頂面的主光照度和現在一樣，tests/LightDesign 守門）；補光加強（0.88 → 3.0、
+ * 顏色換成偏冷的灰藍），背光的崖面與單位正面靠它。其餘地形先只換方向。
+ * 量過沒用所以沒做：主光再加 8%、格線自發光加到 0.8、補光 1.8 → 3.0，格線量尺（r3d:floor-readability）都只動 0.3～0.8。
  */
 const LIGHT_DESIGN_DIRECTED: R3dLightDesign = {
     ...LIGHT_DESIGN_GROUNDED,
-    SUN_DIR: [-0.8, 0.6, -0.06],
+    SUN_DIR: [-0.76, 0.65, -0.05],
     FILL_DIR: [0.5, 0.3, 0.65],
-    BIOMES: { FOREST: { sunIntensity: 3.7, fillColor: 0x7f8ea0, fillIntensity: 1.8 } },
+    BIOMES: { FOREST: { sunIntensity: 3.6, fillColor: 0x7f8ea0, fillIntensity: 3.0 } },
 };
 
 /**
  * 第 3 步「主從」：技能光只染技能旁邊（事件點光與特效光池的範圍收小、不再把暖色混進每一種光色）；
- * 森林的格線不自己發光（影子裡跟著暗）；森林的天空壓到比受光的島暗。
+ * 格線的自發光跟著主光（影子裡只留 RIM_GLOW_SHADOW，受光處照舊，可讀性的量尺不變）；森林的天空壓到比受光的島暗。
  */
 const LIGHT_DESIGN_RANKED: R3dLightDesign = {
     ...LIGHT_DESIGN_DIRECTED,
     EVENT_DISTANCE: 0.55,
     EVENT_WARM_MIX: 0.15,
     FX_POOL_RANGE: 0.6,
-    BIOMES: { FOREST: { ...LIGHT_DESIGN_DIRECTED.BIOMES.FOREST, rimGlow: 0.14 } },
+    RIM_GLOW_SHADOW: 0.15,
     SKY: { FOREST: { deep: 0x07141f, haze: 0x2b4455, cloudLit: 0x566a7a, cloudShade: 0x172a3a, glow: 0x3a3044, sky: [0.45, 0.6, 0, 0] } },
 };
 
@@ -1666,6 +1671,8 @@ const LIGHT_DESIGN_RANKED: R3dLightDesign = {
  */
 export const R3D_LIGHT_DESIGN = {
     QUERY_KEY: 'lightv',
+    /** 格線自發光跟著主光（RIM_GLOW_SHADOW）：倒角法線與主光方向的餘弦到這個值以上才完全照「主光露出多少」扣；背向主光的倒角不扣 */
+    RIM_SUN_FACING_FULL: 0.15,
     STEPS: [LIGHT_DESIGN_NOW, LIGHT_DESIGN_GROUNDED, LIGHT_DESIGN_DIRECTED, LIGHT_DESIGN_RANKED] as readonly R3dLightDesign[],
 } as const;
 
