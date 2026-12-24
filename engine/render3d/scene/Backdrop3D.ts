@@ -2,17 +2,15 @@
 // ║ Backdrop3D — 島外的天空與雲海（RenderSpec §15）             ║
 // ║ [ARCH] 單一全螢幕三角形，深度 1，不透明物件都畫完才畫      ║
 // ║ （被島擋住的像素不算），跟 WorldGate 暖機。                ║
-// ║ 顏色取 R3D_SKY（經 LightDesign.lookSky：打光設計這一步換   ║
-// ║ 掉的天空已併進去），和 BiomeLook 用同一段過渡。            ║
+// ║ 顏色取 R3D_SKY，和 BiomeLook 用同一段過渡。                ║
 // ║ 不吃霧、不寫深度或模板、不進陰影圖。                     ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BufferGeometry, Color, Float32BufferAttribute, Mesh, ShaderMaterial, Vector2, Vector4, type Scene } from 'three';
-import { R3D_BACKDROP } from '../../../constants/render3d';
+import { R3D_BACKDROP, R3D_SKY } from '../../../constants/render3d';
 import type { SceneTheme } from '../../../types';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import { advanceBiomeBlend, easeBiomeBlend } from '../lighting/BiomeLook';
-import { lookSky } from '../lighting/LightDesign';
 import { backdropFragment, backdropVertex } from './backdropShader';
 
 const KEYS = ['deep', 'haze', 'cloudLit', 'cloudShade', 'glow'] as const;
@@ -73,7 +71,7 @@ class Backdrop3D {
         if (this.theme !== theme) {
             this.blend = !this.theme || snap ? 1 : 0;
             this.theme = theme;
-            const next = lookSky[theme.textureType];
+            const next = R3D_SKY[theme.textureType];
             for (const key of KEYS) {
                 this.from[key].copy(this.current[key]);
                 this.to[key].set(next[key]);

@@ -3,7 +3,6 @@ import { Vector3 } from 'three';
 import { LIGHTING } from '../constants/lighting';
 import { R3D_EVENT_LIGHT, R3D_FX_POOLS as F } from '../constants/render3d';
 import { FX_POOL_GLSL, FxPools } from '../engine/render3d/lighting/FxPools';
-import { UNIT_POOL_GLSL } from '../engine/render3d/lighting/UnitPools';
 import { WorldSpace } from '../engine/render3d/WorldSpace';
 import { EventLightCandidates } from '../engine/renderers/bridge/EventLightCandidates';
 import type { PartLight } from '../engine/renderers/vfxparts/PartSpec';
@@ -139,12 +138,5 @@ describe('FxPools', () => {
         // 離門檻較遠時，輸出隨強度單調變化而不跳
         const samples = [0.9, 0.95, 0.99, 1.01, 1.05, 1.1].map(run);
         for (let i = 1; i < samples.length; i++) expect(Math.abs(samples[i] - samples[i - 1])).toBeLessThan((F.MAX + 1) * perLight * 0.2);
-    });
-
-    it('exposes the GLSL functions and no HeightScale uniform on the fixed-lift variant', () => {
-        expect(UNIT_POOL_GLSL).toContain('r3dUnitPools');
-        expect(FX_POOL_GLSL).toContain('r3dFxPools');
-        expect(UNIT_POOL_GLSL).toContain('HeightScale');
-        expect(FX_POOL_GLSL).not.toContain('HeightScale');
     });
 });

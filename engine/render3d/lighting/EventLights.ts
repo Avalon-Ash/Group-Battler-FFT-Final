@@ -2,25 +2,20 @@
 // ║ EventLights — 把畫家橋的零件光聚成無影點光                ║
 // ║ [ARCH] 錨點與平面只經 WorldSpace。固定點光數量；每幀重用 ║
 // ║ 候選、聚團格及光槽，依距離續接並淡入淡出。               ║
-// ║ [ARCH] 打光設計的步驟（LightDesign；第 0 步都是原值）：  ║
-// ║ 照得到的距離乘 EVENT_DISTANCE、往暖色混的比例換成        ║
-// ║ EVENT_WARM_MIX。                                         ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Color, Group, PointLight, SRGBColorSpace, Vector3, type Scene } from 'three';
-import { LIGHTING } from '../../../constants/lighting';
 import { R3D_EVENT_LIGHT as L, R3D_LIGHT_LEVEL } from '../../../constants/render3d';
 import { imulMix3 } from '../../math/hash';
 import { EventLightCandidates } from '../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../WorldSpace';
-import { lightDesign } from './LightDesign';
 
 const separation = WorldSpace.groundLength(L.MIN_SEPARATION_PX);
 const reachSq = separation ** 2;
 const lift = WorldSpace.groundLength(L.HEIGHT_PX);
-const distance = WorldSpace.groundLength(L.DISTANCE_PX * lightDesign.EVENT_DISTANCE);
+const distance = WorldSpace.groundLength(L.DISTANCE_PX);
 const FREE = -1;
-const warm = new Color(...LIGHTING.UNIT_LIGHT.FALLBACK);
+const warm = new Color(...L.WARM);
 
 function cluster() {
     return { cellX: 0, cellZ: 0, weight: 0, position: new Vector3(), rgb: new Vector3() };
@@ -190,7 +185,7 @@ class EventLights {
         this.claimed[slotIndex] = 1;
         slot.position.copy(position);
         slot.position.y += lift;
-        slot.color.setRGB(rgb.x, rgb.y, rgb.z, SRGBColorSpace).lerp(warm, lightDesign.EVENT_WARM_MIX);
+        slot.color.setRGB(rgb.x, rgb.y, rgb.z, SRGBColorSpace).lerp(warm, L.WARM_MIX);
         slot.target = Math.min(L.INTENSITY_MAX, weight * L.INTENSITY_PER_STRENGTH) * R3D_LIGHT_LEVEL;
         // 遠處新光只接已熄滅的槽，舊光在原地淡出。
         if (fresh) {

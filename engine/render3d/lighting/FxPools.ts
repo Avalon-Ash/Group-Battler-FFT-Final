@@ -4,8 +4,7 @@
 // ║    照仿光效零件的規則（LIGHTING.PART_LIGHT：範圍＝半徑      ║
 // ║    × RANGE_PER_RADIUS、強度＝主色 × 不透明度 × INTENSITY、  ║
 // ║    名目離地高度 HEIGHT_AIR／HEIGHT_GROUND、膝點 KNEE）算出   ║
-// ║    光池，交給地形著色器（衰減式和 UnitPools 共用            ║
-// ║    poolLightGlsl）。fft-anchor 包 4。                       ║
+// ║    光池，交給地形與地被的著色器。fft-anchor 包 4。          ║
 // ║  上游：EventLightCandidates（BridgeCapture／BridgeDrape／   ║
 // ║    HazardEmit 填）、R3D_FX_POOLS、WorldSpace。              ║
 // ║  [ARCH] 位置只取換算後的地面 xz（WorldSpace.fromGroundPlane ║
@@ -19,9 +18,6 @@
 // ║    盞當軟門檻從每盞扣掉（尾端保護）。                       ║
 // ║  [ARCH] 只打在地形上、不多一次繪製；四盞點光（EventLights） ║
 // ║    照舊負責單位與障礙物。                                   ║
-// ║  [ARCH] 範圍與名目離地高度乘打光設計這一步的同一個倍率      ║
-// ║    （LightDesign.FX_POOL_RANGE；第 0 步是 1）：衰減只看      ║
-// ║    高度 ÷ 範圍，兩個一起縮，池心亮度不變、只是照得近。      ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Vector3 } from 'three';
@@ -29,17 +25,38 @@ import { LIGHTING } from '../../../constants/lighting';
 import { R3D_FX_POOLS as F } from '../../../constants/render3d';
 import type { EventLightCandidates } from '../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../WorldSpace';
-import { lightDesign } from './LightDesign';
-import { poolLightGlsl, UNIT_POOL_STRIDE } from './UnitPools';
 
-/** 地形著色器裡的特效光池函式 r3dFxPools（uniform 前綴 uFx；Pos.y 是名目離地高度） */
-export const FX_POOL_GLSL = poolLightGlsl('r3dFxPools', 'uFx', F.MAX, true);
+/** 每盞光兩組 vec4：位置（y＝名目離地高度）＋範圍（場景單位）、光色（已乘強度）＋未用 */
+export const FX_POOL_STRIDE = 4;
+
+/** 著色器裡的特效光池函式 r3dFxPools（P＝場景位置，N＝表面法線，回傳要乘上底色的光；光永遠在受光點上方 Pos.y 這麼高） */
+export const FX_POOL_GLSL = /* glsl */ `
+uniform vec4 uFxPos[${F.MAX}];
+uniform vec4 uFxCol[${F.MAX}];
+uniform int uFxCount;
+uniform float uFxKnee;
+vec3 r3dFxPools(vec3 P, vec3 N) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < ${F.MAX}; i++) {
+        if (i >= uFxCount) break;
+        vec3 d = uFxPos[i].xyz - P;
+        d.y = uFxPos[i].y;
+        float dist2 = dot(d, d), r2 = uFxPos[i].w * uFxPos[i].w;
+        float fall = max(0.0, 1.0 - dist2 / r2);
+        if (fall <= 0.0) continue;
+        fall = fall * fall / (1.0 + dist2 / (r2 * uFxKnee));
+        float ndl = max(dot(N, d * inversesqrt(max(dist2, 1e-6))), 0.0);
+        sum += uFxCol[i].rgb * (ndl * fall);
+    }
+    return sum;
+}
+`;
 
 const P = LIGHTING.PART_LIGHT;
 const mergeSq = WorldSpace.groundLength(F.MERGE_PX) ** 2;
 const absorbSq = WorldSpace.groundLength(F.ABSORB_PX) ** 2;
-const liftAir = WorldSpace.groundLength(P.HEIGHT_AIR * lightDesign.FX_POOL_RANGE);
-const liftGround = WorldSpace.groundLength(P.HEIGHT_GROUND * lightDesign.FX_POOL_RANGE);
+const liftAir = WorldSpace.groundLength(P.HEIGHT_AIR);
+const liftGround = WorldSpace.groundLength(P.HEIGHT_GROUND);
 
 function pool() {
     /** reach：光照得到的範圍（場景單位） */
@@ -65,8 +82,8 @@ function clear(p: Pool, x: number, z: number): void {
 }
 
 export class FxPools {
-    public readonly pos = new Float32Array(F.MAX * UNIT_POOL_STRIDE);
-    public readonly col = new Float32Array(F.MAX * UNIT_POOL_STRIDE);
+    public readonly pos = new Float32Array(F.MAX * FX_POOL_STRIDE);
+    public readonly col = new Float32Array(F.MAX * FX_POOL_STRIDE);
     public count = 0;
     /** 併格後的格 */
     private readonly cells: Pool[];
@@ -89,7 +106,7 @@ export class FxPools {
         for (let i = 0; i < n; i++) {
             const p = this.picked[i];
             const keep = (1 - floor / p.power) * P.INTENSITY * F.GAIN;
-            const o = i * UNIT_POOL_STRIDE;
+            const o = i * FX_POOL_STRIDE;
             this.pos[o] = p.x;
             this.pos[o + 1] = p.lift;
             this.pos[o + 2] = p.z;
@@ -119,7 +136,7 @@ export class FxPools {
                 if ((p.x - pt.x) ** 2 + (p.z - pt.z) ** 2 <= mergeSq) { to = p; break; }
             }
             if (!to) clear(to = this.cells[used++], pt.x, pt.z);
-            absorb(to, pt.x, pt.z, c.ground ? liftGround : liftAir, WorldSpace.groundLength(c.radius * P.RANGE_PER_RADIUS * lightDesign.FX_POOL_RANGE),
+            absorb(to, pt.x, pt.z, c.ground ? liftGround : liftAir, WorldSpace.groundLength(c.radius * P.RANGE_PER_RADIUS),
                 power, c.color[0] * c.alpha, c.color[1] * c.alpha, c.color[2] * c.alpha);
         }
         return used;

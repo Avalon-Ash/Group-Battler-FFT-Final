@@ -5,26 +5,21 @@
 // ║        這裡不讀群系表。                                    ║
 // ║  [ARCH] 光的氣氛檔位（LightMood，?light=low）的倍率乘在    ║
 // ║        輸出上，不改 BiomeLook 內插中的值（否則換地形時疊乘）。║
-// ║  單位、特效的光池在 UnitPools、FxPools，不在這裡。         ║
+// ║  特效光池在 FxPools、腳下暗影在 ContactShadows，不在這裡。║
 // ║  [ARCH] 陰影圖：受限裝置 MAP_SIZE、桌機 MAP_SIZE_DESKTOP；  ║
 // ║  PCF 取樣圓盤半徑各自 RADIUS、RADIUS_DESKTOP（取樣數固定 5 ║
 // ║  點，three 的 shadowmap_pars_fragment；半徑不增加成本）。   ║
 // ║  [ARCH] 陰影什麼時候更新由 Render3D 決定                   ║
 // ║        （Backend.requestShadowUpdate），這裡不自動更新。   ║
-// ║  [ARCH] 光的方向讀 LightDesign（?lightv 的那一步；主光只   ║
-// ║        轉方位、仰角不變）；陰影相機是包住戰場的方形，      ║
-// ║        換方向不用改範圍。                                  ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';
-import { R3D_LIGHT_LEVEL, R3D_LIGHT_MOOD, R3D_SHADOW, type R3dLightMood } from '../../../constants/render3d';
+import { R3D_LIGHT_DIR, R3D_LIGHT_LEVEL, R3D_LIGHT_MOOD, R3D_SHADOW, type R3dLightMood } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import type { LookState } from './BiomeLook';
-import { lightDesign } from './LightDesign';
 
-/** 主光、補光的方向：打光設計這一步的值（第 0 步＝R3D_LIGHT_DIR） */
-const SUN_DIR = new Vector3(...lightDesign.SUN_DIR).normalize();
-const FILL_DIR = new Vector3(...lightDesign.FILL_DIR).normalize();
+const SUN_DIR = new Vector3(...R3D_LIGHT_DIR.SUN).normalize();
+const FILL_DIR = new Vector3(...R3D_LIGHT_DIR.FILL).normalize();
 
 export class SceneLighting {
     public readonly group = new Group();

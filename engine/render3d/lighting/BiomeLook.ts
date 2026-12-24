@@ -6,9 +6,7 @@
 // ║        （BridgeLayer）；換地形時                            ║
 // ║        整組一起內插（R3D_BIOME_PARAM.BLEND_S）；第一次、   ║
 // ║        以及轉場中換的（黑幕蓋著，看不到舊的樣子）直接套用。║
-// ║  上游：constants/render3d.ts 的 R3D_BIOMES（唯一來源），   ║
-// ║        經 LightDesign.lookBiomes（打光設計這一步換掉的欄  ║
-// ║        位已併進去；第 0 步就是 R3D_BIOMES）。              ║
+// ║  上游：constants/render3d.ts 的 R3D_BIOMES（唯一來源）。   ║
 // ║  [ARCH] 外觀的數值只從這裡流出去：SceneLighting、          ║
 // ║  TerrainMesh、Backend、場景的背景與霧都不自己讀群系表。    ║
 // ║  之後的單位最低受光、點光池、特效增益也接在這裡（第 6 步）。║
@@ -18,10 +16,9 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Color, Fog, type Scene } from 'three';
-import { R3D_BIOME_PARAM, R3D_FOG, type R3dBiome } from '../../../constants/render3d';
+import { R3D_BIOMES, R3D_BIOME_PARAM, R3D_FOG, type R3dBiome } from '../../../constants/render3d';
 import type { SceneTheme } from '../../../types';
 import { WorldSpace } from '../WorldSpace';
-import { lookBiomes } from './LightDesign';
 
 type BiomeKey = SceneTheme['textureType'];
 
@@ -92,12 +89,12 @@ export class BiomeLook {
     public update(key: BiomeKey, dtS: number, snap: boolean): void {
         if (this.key === key && this.blend >= 1) return;
         if (this.key === null || (snap && this.key !== key)) {
-            load(this.to, lookBiomes[key]);
+            load(this.to, R3D_BIOMES[key]);
             this.blend = 1;
         } else if (this.key !== key) {
             for (const k of COLOR_KEYS) this.from[k].copy(this.current[k]);
             for (const k of NUMBER_KEYS) this.from[k] = this.current[k];
-            load(this.to, lookBiomes[key]);
+            load(this.to, R3D_BIOMES[key]);
             this.blend = 0;
         } else {
             this.blend = advanceBiomeBlend(this.blend, dtS);
