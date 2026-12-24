@@ -27,12 +27,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'blender')]
 import rig as rigging  # noqa: E402
 from grip import close  # noqa: E402
-from marks import BASE, EYES, FEATHERS, NECKS, marks_of  # noqa: E402
+from marks import ARROWS, BASE, EYES, FEATHERS, NECKS, marks_of  # noqa: E402
 from mesh import cap, components, decimate, face_normals, import_mesh, islands_of, mesh_object, neighbours, outside, vertex_normals  # noqa: E402
 from painting import MATERIALS, VIEWS, Camera, bend, box, fill, grow, hue, stuff, read_image, read_view, within  # noqa: E402
 from props import FISTS, held_as, props_of  # noqa: E402
 from role_cfg import ROLE_CFG  # noqa: E402
-from skin import BONES, fit_hands, four, heat_weights, lower_arms, off_arm, off_cloak, on_back, tidy, to_hand  # noqa: E402
+from skin import BACK, BONES, CLOAK, PIT, fit_hands, four, heat_weights, lower_arms, off_arm, off_cloak, on_back, tidy, to_hand, under_arm  # noqa: E402
 from stance import ARROW, STRING, stand  # noqa: E402
 
 TRIANGLES = 16000
@@ -57,6 +57,10 @@ STRAY = 0.15            # paint borrowed for what an arm covers may differ this 
 LENT = 0.05             # how much paint made up for what an arm covers counts against paint that is there
 GLARE = 1.4             # nor is it this many times as light, unless it is the same cloth out of the shade
 SPECK = 0.2             # and where so much of the neighbourhood does, none of it is borrowed
+TRIM = 0.2              # paint this far from a coat's own is something else on it
+CHEST = 0.18            # the front of the coat, which no arm covers, is this wide to either side
+SLIT = 0.6              # around a hole that a cut under the arm may leave
+HIDDEN = 10             # so much that a face with one such corner is mostly hidden
 ARM = 0.2               # what follows an arm this much is not what the arm covers
 ELBOW = 0.1             # nor is anything out there down to this far below an elbow, whatever it follows
 LOOSE = 200             # faces, before thinning out: a piece smaller than this that comes off is dropped
@@ -301,8 +305,8 @@ class Piece:
             cam.image[over] = fill(cam.image, (blue & ~over).astype(float))[over]
         return sheet
 
-    def thin_out(self, t, triangles, w=None):
-        """The mesh that ships: `triangles` faces out of the shell's t. Weights follow it down."""
+    def thin_out(self, t, triangles, w=None, mend=lambda p: False):
+        """The mesh that ships: `triangles` faces out of the shell's t. Weights follow it down. `mend`: which small holes to close, by their middle."""
         line = self.line[self.nearest(self.shell[0])][:, None]
         self.v, self.t, w = decimate(self.shell[0], t, triangles, np.hstack([line, 1 - line] + ([] if w is None else [w])))
         self.part, w = w[:, 0] / w[:, :2].sum(1), w[:, 2:] / np.maximum(w[:, 2:].sum(1, keepdims=True), 1e-6)      # 1 on skin, 0 off it, like the line
@@ -314,11 +318,13 @@ class Piece:
         def pinhole(rim):
             x, y, z = self.v[rim].mean(0)
             around = np.linalg.norm(self.v[rim] - np.roll(self.v[rim], 1, axis=0), axis=1).sum()
+            if mend((x, y, z)):
+                return around < SLIT
             return (self.line[at[rim]] > 0.5).any() and z > BASE['chin'] - NECK and around < (NECK_ROUND if z < BASE['chin'] and np.hypot(x, y) < 0.1 else PINHOLE)
         self.t = np.concatenate([self.t, cap(self.v, self.t, pinhole)])
         own = vertex_normals(self.v, self.t)
         own = np.where(np.linalg.norm(own, axis=1, keepdims=True) > 0.5, own, self.high_n[at])
-        self.own, self.touch = own, np.zeros(len(self.v))  # touch: 1 where an arm leaned on it, -1 on the arm
+        self.own, self.touch = own, np.zeros(len(self.v))  # touch: HIDDEN where an arm covers it in every painting, 1 where one leaned on it, -1 on the arm
         skin = self.line[at, None] > 0.5                   # light must not find facets on a face
         n = np.where(skin, self.broad[at], self.high_n[at] * 0.75 + own * 0.25)
         n = np.where(((n * own).sum(1) > np.where(skin[:, 0], 0, 0.3))[:, None], n, own)       # the closest point of a sheet may be its lining
@@ -565,6 +571,7 @@ class Piece:
             n = np.where((under & (n @ cam.toward < 0))[:, None], -n, n)        # where a hand was fused to a skirt its lining shows
         if self.bare:
             views = [(np.where(beside[:, None], b, a), np.where(beside, tb, ta)) for (a, ta), (b, tb) in zip(views, self.look(p, n, sure, self.bare))]
+        views = [(c, tr * (touch < 1.5)) for c, tr in views]
         bare = np.concatenate([c[(tr > 0.3) & (c[:, skin] > 0.95), :3] for c, tr in views])
         tone = np.median(bare, axis=0) if len(bare) else np.zeros(3)
 
@@ -615,6 +622,17 @@ class Piece:
         out = acc / total[:, None]
         # where no painting looks there either, the cloth around it runs on
         leaned = stained & (total < 1e-4) & ~strayed
+        behind = leaned & (touch > 1.5)
+        if behind.any():                                       # behind an upper arm: more of the same coat, not of its trim or the scarf over it
+            low, high = p[behind].min(0), p[behind].max(0)
+            coat = np.flatnonzero((np.abs(touch) < 0.5) & ~flesh & (np.abs(p[:, 0]) < CHEST) & (p[:, 1] < high[1]) & (p[:, 2] > low[2]) & (p[:, 2] < high[2]))[::4]
+            coat = coat[np.abs(out[coat, :3] - np.median(out[coat, :3], axis=0)).sum(1) < TRIM]
+            tree = tree_of(p[coat])
+            for i in np.flatnonzero(behind):
+                near = tree.find_n(p[i], 48)
+                w = np.array([1 / (q[2] + 0.02) for q in near])
+                out[i] = w @ out[coat[[q[1] for q in near]]] / w.sum()
+        leaned &= ~behind
         lender = np.flatnonzero(~leaned & (touch > -0.5) & ~flesh)
         if leaned.any() and len(lender):
             lender = lender[::8] if len(lender) > 1000 else lender
@@ -794,7 +812,8 @@ def build(characters_dir, src, out_dir, name):
         inv = np.linalg.inv(np.einsum('vb,bij->vij', w, np.array([pose[b] for b in BONES])))
         return np.einsum('vij,vj->vi', inv[:, :3, :3], v) + inv[:, :3, 3], inv
 
-    w = tidy(heat_weights(v, body.shell, joints, mk, cloth), v, mk, cloth, t)
+    wide = role == 'RANGER'                                # nobody else lifts an arm out to the side
+    w = tidy(heat_weights(v, body.shell, joints, mk, cloth), v, mk, cloth, t, wide)
     hair = locks(made_of('hair'), t, v[:, 2])
     w[hair] = 0                                            # a ponytail on a pauldron still belongs to the head
     w[hair, BONES.index('head')] = np.clip((v[hair, 2] - mk['chin']) / 0.5 + 1, 0.35, 1)
@@ -803,13 +822,17 @@ def build(characters_dir, src, out_dir, name):
     w[bag, BONES.index('hips')] += w[np.ix_(bag, fore)].sum(1)                      # and the bag does not come off with it
     w[np.ix_(bag, fore)] = 0
     cloak = np.zeros(len(v), bool)
-    if role == 'RANGER':
+    if wide:
         cloak[off_cloak(w, v, mk, cloth, hue(body.ought[body.nearest(v), :3]))] = True
     load = on_back(v, t, mk, hair | made_of('hair'))
+    if name in ARROWS:
+        back = body.cams['back']
+        load |= back.pick(within(ARROWS[name], *np.meshgrid(np.arange(back.w) + 0.5, np.arange(back.h) + 0.5)), v) & (v[:, 1] > mk['shoulder'][1] + BACK)
     w[load, BONES.index('chest')] += w[load, BONES.index('head')]
     w[load, BONES.index('head')] = 0
     # the generator fuses what touches (a glove on a skirt); once the arm lifts those faces would span the gap
     held = lambda q: q[:, [BONES.index(f'{b}.{s}') for b in ('lowerarm', 'hand') for s in 'lr']].sum(1) > 0.5
+    limb = lambda q: q[:, [BONES.index(f'{b}.{s}') for b in ('upperarm', 'lowerarm', 'hand') for s in 'lr']].sum(1) > 0.5
     edge = lambda q: np.linalg.norm(q[t] - q[np.roll(t, 1, axis=1)], axis=2)
     off, past = off_arm(v, mk)
     for last in (False, True):
@@ -817,7 +840,10 @@ def build(characters_dir, src, out_dir, name):
         arm = held(w)[t].sum(1)
         fused = (hair[t].sum(1) % 3 > 0) & (w[t][:, :, BONES.index('head')].min(1) < 0.3)              # hair stuck to a shoulder
         fused |= cloak[t].sum(1) % 3 > 0                               # or a cloak to the sleeve it hangs beside
+        if wide:                                           # or that sleeve to the coat, from the armpit down
+            fused |= (limb(w)[t].sum(1) % 3 > 0) & (under_arm(v, mk)[t].max(1) > 0)
         whole = ((edge(up) < 2.2 * edge(v)) | (edge(up) < 0.03)).all(1) | (((arm == 0) | (arm == 3)) & ~fused)       # a cape may stretch
+        whole &= (load[t].sum(1) % 3 == 0) | (w[t][:, :, BONES.index('head')].max(1) < 0.5)            # arrows in a pigtail: the head turns, they do not
         label = components(t[whole], len(v))
         group = label[t[whole][:, 0]]
         names, count = np.unique(group, return_counts=True)
@@ -836,13 +862,22 @@ def build(characters_dir, src, out_dir, name):
     sleeves = tree_of(v[held(w)])
     t = t[outside(up, t)]
     piece = components(t, len(v))[t[:, 0]]
-    w = four(body.thin_out(t[np.bincount(piece)[piece] >= LOOSE], TRIANGLES, w))         # what hid a shred between cloak and sleeve is gone
+    beside = lambda p: wide and CHEST / 2 < abs(p[0]) < mk['shoulder'][0] + 0.05 and abs(p[1] - mk['shoulder'][1]) < 2 * BACK and mk['elbow'][2] - 0.05 < p[2] < mk['shoulder'][2]
+    w = four(body.thin_out(t[np.bincount(piece)[piece] >= LOOSE], TRIANGLES, w, beside))         # what hid a shred between cloak and sleeve is gone
     # what a hand rested on carries the hand's paint
     body.touch = np.array([-1 if mine else sleeves.find(p)[2] < TOUCH for p, mine in zip(body.v, held(w))], dtype=float)
     body.n = np.where(body.touch[:, None] > 0.5, body.own, body.n)
     arm = w[:, [BONES.index(f'{b}.{s}') for b in ('upperarm', 'lowerarm', 'hand') for s in 'lr']].sum(1) > ARM
     arm |= (np.abs(body.v[:, 0]) > mk['shoulder'][0]) & (body.v[:, 2] > mk['elbow'][2] - ELBOW)
     body.touch[arm] = -1
+    if wide:                                               # the side of the coat behind the upper arm is in no painting
+        x, y, z = body.v.T
+        chest, paint = (z > mk['elbow'][2]) & (z < mk['shoulder'][2] - PIT + 0.05) & (y < mk['shoulder'][1] + BACK) & ~limb(w), body.ought[body.nearest(body.v), :3]
+        coat = np.median(hue(paint[chest & (np.abs(x) < CHEST)]), axis=0)
+        side = np.flatnonzero(chest & (body.own[:, 0] * np.sign(x) > 0) & (np.abs(x) > CHEST) & (np.abs(hue(paint) - coat).sum(1) < CLOAK))
+        faces, on_arm = BVHTree.FromPolygons(body.v.tolist(), body.t.tolist()), limb(w)[body.t].all(1)
+        met = [faces.ray_cast(body.v[i] + [np.sign(x[i]) * 0.01, 0, 0], (np.sign(x[i]), 0, 0))[2] for i in side]
+        body.touch[side[[f is not None and on_arm[f] for f in met]]] = HIDDEN
     body.lift_arms(arm, held(w))
     body.is_head = (w[body.t][:, :, BONES.index('head')].mean(1) > 0.5) * (1 + (body.part[body.t].mean(1) > 0.5))      # 2 on its skin: a brow next to a lock in one island bleeds into its edge
     body.rest, inv = raised(body.v, w)

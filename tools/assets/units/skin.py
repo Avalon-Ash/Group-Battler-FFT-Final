@@ -12,6 +12,8 @@ HAND_REACH = 0.13
 CLOAK = 0.25            # difference in hue within one
 PALM = 0.07             # this close to its axis it is hand, whatever the colour says
 CREASE = 60
+PIT = 0.1               # the armpit lies this far below the shoulder joint
+BACK = 0.1              # and what lies this far behind it, and is no cloth, is strapped to the back
 ZOOM = 20               # bone heat finds no solution on a figure only two units tall
 BONES = ['hips', 'spine', 'chest', 'head'] + [f'{b}.{s}' for s in 'lr' for b in ('upperarm', 'lowerarm', 'hand', 'upperleg', 'lowerleg', 'foot', 'toes')]
 
@@ -234,8 +236,17 @@ def off_cloak(w, v, mk, cloth, paint):
     return cloak[low > 0.3]
 
 
-def tidy(w, v, mk, cloth, t):
-    """What heat cannot know: the head is one solid piece down to the chin, an arm never pulls the skirt or the collar."""
+def under_arm(v, mk):
+    """From the armpit down, between the arm and the body. Farther out and back a cape lies over the sleeve and goes with the shoulder."""
+    x, y, z = mk['shoulder']
+    return smooth_step(-v[:, 2], PIT - z, PIT + 0.05 - z) * smooth_step(-v[:, 1], -y - BACK, -y - BACK / 2) * smooth_step(-np.abs(v[:, 0]), -0.95 * x, -0.8 * x)
+
+
+def tidy(w, v, mk, cloth, t, wide=False):
+    """What heat cannot know: the head is one solid piece down to the chin, an arm never pulls the skirt or the collar.
+
+    `wide`: these arms are lifted out to the side. Below the armpit the whole sleeve goes with the arm, its inner side too, and nothing of the coat does; nor does the quiver behind it.
+    """
     c = {b: i for i, b in enumerate(BONES)}
     head = smooth_step(w[:, c['head']], 0.35, 0.65)
     head = np.maximum(head, smooth_step(v[:, 2], mk['chin'] - 0.02, mk['chin'] + 0.05) * (np.abs(v[:, 0]) < mk['head_half']))
@@ -267,6 +278,14 @@ def tidy(w, v, mk, cloth, t):
     out[np.ix_(arm, lower)] = 0
     pull = smooth_step(np.abs(v[:, 0]), 0.5 * mk['shoulder'][0], 0.95 * mk['shoulder'][0])       # a lifted arm leaves the collar alone
     pull *= np.where(arm, 1, smooth_step(v[:, 2], mk['elbow'][2] - 0.05, mk['elbow'][2] + 0.15))    # and the skirt beside the elbow
+    if wide:
+        low = under_arm(v, mk)
+        strapped = smooth_step(v[:, 1], mk['shoulder'][1] + BACK, mk['shoulder'][1] + BACK + 0.05) * ~cloth
+        pull = np.where(arm, np.maximum(pull, low), pull * (1 - low) * (1 - strapped))
+        mine = np.where(v[:, 0] > 0, c['upperarm.l'], c['upperarm.r'])
+        some = np.flatnonzero(arm)
+        out[some, mine[some]] += out[some, c['chest']] * low[some]
+        out[some, c['chest']] *= 1 - low[some]
     for b in (c['upperarm.l'], c['upperarm.r']):
         out[:, c['chest']] += out[:, b] * (1 - pull)
         out[:, b] *= pull
