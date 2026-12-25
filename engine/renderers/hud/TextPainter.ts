@@ -33,9 +33,9 @@ const revealGradients = createUnitGradientCache((ctx, color) => {
  * 招式名的字：烘一次、之後只貼圖。這些字每幀都在縮放，直接 fillText 的話瀏覽器每幀重描一次中文字形
  * （40 隻加奧義時每幀約 2 毫秒，ADR 0084）。
  */
-function drawBakedText(ctx: CanvasRenderingContext2D, text: string, font: string, size: number, color: string, scale: number, x = 0, y = 0): void {
+function drawBakedText(ctx: CanvasRenderingContext2D, text: string, font: string, size: number, color: string, scale: number): void {
     const s = GlowTextCache.getText(text, font, size, color, color, 0, scale);
-    ctx.drawImage(s.canvas, x + s.x, y + s.y, s.w, s.h);
+    ctx.drawImage(s.canvas, s.x, s.y, s.w, s.h);
 }
 
 /** 確定性雜湊 [0,1)：依文字存活時間（與 TEXT_BREAK_JITTER 同一個式子），取代每幀 Math.random */
@@ -167,17 +167,21 @@ export const TextPainter = {
 
                     } else {
                         // --- 中斷演出：投影失真（ART_SPEC §13）---
-                        // 陣營色錯位抖動，確定性雜湊（依存活時間），不每幀呼叫 Math.random
+                        // 陣營色錯位抖動，確定性雜湊（依存活時間），不每幀呼叫 Math.random。
+                        // 少見又一閃就過，而且正在放大：直接描字才銳利
+                        ctx.font = shoutFont;
                         const J = TEXT_BREAK_JITTER;
                         const h1 = jitterHash(d.time);
                         const h2 = jitterHash(d.time + 1);
                         ctx.globalAlpha = lifePct;
                         ctx.save();
                         ctx.globalCompositeOperation = 'lighter';
-                        drawBakedText(ctx, d.text, shoutFont, d.size, d.color, glowScale, (h1 - 0.5) * J.X, (h2 - 0.5) * J.Y);
-                        drawBakedText(ctx, d.text, shoutFont, d.size, d.color, glowScale, (h2 - 0.5) * J.X, (h1 - 0.5) * J.Y);
+                        ctx.fillStyle = d.color;
+                        ctx.fillText(d.text, (h1 - 0.5) * J.X, (h2 - 0.5) * J.Y);
+                        ctx.fillText(d.text, (h2 - 0.5) * J.X, (h1 - 0.5) * J.Y);
                         ctx.restore();
-                        drawBakedText(ctx, d.text, shoutFont, d.size, TEXT_PAINTER_COLORS.WHITE, glowScale);
+                        ctx.fillStyle = TEXT_PAINTER_COLORS.WHITE;
+                        ctx.fillText(d.text, 0, 0);
                     }
 
                 } else {

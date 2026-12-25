@@ -118,13 +118,13 @@ export type PartReleaseListener = (image: PartImage) => void;
 const BYTES_PER_PIXEL = 4;
 
 /** 烘焙尺寸與位元組（先淘汰判斷與實際建畫布共用這一份，不寫兩處） */
-function partMetrics(n: PartSpec, frameCount: number, scaleMul: number) {
+function partMetrics(n: PartSpec, frameCount: number, scaleMul: number, constrained: boolean) {
     const b = partBounds(n);
     const s = partBakeScale(n) * scaleMul;
     const pw = Math.max(1, Math.ceil(b.width * s));
     const ph = Math.max(1, Math.ceil(b.height * s));
-    /** 連續圖照原尺寸、原格數：解碼好的整張直接用 */
-    const direct = n.kind === 'film' && scaleMul === 1 && frameCount === VFX_FILMS[n.film].frames;
+    /** 連續圖照原尺寸、原格數：解碼好的整張直接用。手機（記憶體受限）還沒在實機驗過，照舊切成畫布 */
+    const direct = n.kind === 'film' && !constrained && scaleMul === 1 && frameCount === VFX_FILMS[n.film].frames;
     const sheet = n.kind !== 'film' ? null : direct ? filmSource(n.film) : filmLoop(n.film) ? filmSheet(frameCount, pw, ph) : null;
     return { b, s, pw, ph, direct, sheet, bytes: (sheet ? sheet.width * sheet.height : pw * ph * frameCount) * BYTES_PER_PIXEL };
 }
@@ -305,7 +305,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         }
         stats.misses++;
         missesByKind[n.kind] = (missesByKind[n.kind] ?? 0) + 1;
-        const m = partMetrics(n, frameCount, bakeScaleMul);
+        const m = partMetrics(n, frameCount, bakeScaleMul, constrained);
         const maxEntries = bakeScaleMul < 1 ? VFX_PARTS.SCALED_BAKE_MAX_ENTRIES : VFX_PARTS.MAX_ENTRIES_BY_TIER[limitTier];
         const maxBytes = VFX_PARTS.MAX_BYTES_BY_TIER[limitTier];
         while (cache.size > 0 && (cache.size + 1 > maxEntries || bytes + m.bytes > maxBytes)) {
