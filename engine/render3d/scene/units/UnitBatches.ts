@@ -39,6 +39,7 @@ import {
 } from 'three';
 import { R3D_UNIT } from '../../../../constants/render3d';
 import { cloneUnitMaterial } from './UnitMaterial';
+import { shareDetail } from './UnitLod';
 import type { UnitPrototype } from './UnitModelSource';
 import { createXrayMaterial } from './UnitXray';
 import { uploadIfChanged } from '../instanceUpload';
@@ -146,6 +147,7 @@ class InstanceSet {
     constructor(source: BufferGeometry) {
         this.geometry.setIndex(source.getIndex());
         for (const [name, attr] of Object.entries(source.attributes)) this.geometry.setAttribute(name, attr);
+        shareDetail(this.geometry, source);
         this.grow(R3D_UNIT.BATCH_CAPACITY_STEP);
         this.geometry.instanceCount = 0;
     }
@@ -217,6 +219,7 @@ function createBatch(proto: UnitPrototype, source: SkinnedMesh, bones: { value: 
     const bodyMesh = new Mesh(body.geometry, bodyMaterial);
     bodyMesh.customDepthMaterial = depth;
     bodyMesh.castShadow = bodyMesh.receiveShadow = true;
+    proto.detail?.castWithShadowLevel(bodyMesh);
     const xrayMesh = new Mesh(xray.geometry, xrayMaterial);
     xrayMesh.renderOrder = R3D_UNIT.XRAY_RENDER_ORDER;
     for (const mesh of [bodyMesh, xrayMesh]) {

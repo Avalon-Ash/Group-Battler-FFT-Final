@@ -44,6 +44,12 @@ export class SceneLighting {
         this.group.add(this.hemi, sun, sun.target, this.fill, this.fill.target);
     }
 
+    /** 場景的 1 單位在影子圖上是幾個像素 */
+    public get shadowPxPerUnit(): number {
+        const { camera, mapSize } = this.sun.shadow;
+        return mapSize.x / (camera.right - camera.left);
+    }
+
     /** 光的氣氛檔位（建構後設一次；下一次 setLook 起生效） */
     public setMood(mood: R3dLightMood): void {
         this.mood = mood;

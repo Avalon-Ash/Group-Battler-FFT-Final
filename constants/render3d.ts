@@ -1665,6 +1665,11 @@ const UNIT_LIGHT_CAP_MARGIN = 1.25;
 export const R3D_UNIT = {
     /** 網址參數：1＝用減面版的單位（手機版）、0＝用原檔；沒寫＝受限裝置（觸控）用減面版。實機對照用（docs/plans/phone-perf.md） */
     LITE_QUERY_KEY: 'unitlite',
+    /**
+     * 細節層級（UnitLod）：挑的那一級和原檔的誤差在畫面上最多幾個像素。誤差是減面工具算的「形狀＋法線＋貼圖座標」加權值，
+     * 只看形狀約是它的三分之一，所以 3 大約是輪廓差 1 個像素。
+     */
+    LOD_ERROR_PX: 3,
     /** 合批的實例容量一次長多少隻（UnitBatches） */
     BATCH_CAPACITY_STEP: 16,
     /**

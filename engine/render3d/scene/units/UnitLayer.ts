@@ -187,8 +187,9 @@ export class UnitLayer implements UnitBatchSource {
     /**
      * 照這一幀的 op 更新場景：逐一讀 UNIT／CORPSE op（op.unitFrame、op.time），其餘型別跳過。
      * reveal 不是 null 時，順便把每隻有剪影的單位的頭肩範圍收進 reveal.zones（障礙物局部淡出用）。
+     * viewPx、shadowPx：場景的 1 單位在畫面緩衝、影子圖上各是幾個像素，用來挑細節層級（UnitLod；沒給＝最細）。
      */
-    public sync(frame: RenderOpsView, reveal: RevealInput | null = null): void {
+    public sync(frame: RenderOpsView, reveal: RevealInput | null = null, viewPx = Infinity, shadowPx = Infinity): void {
         const gen = ++this.syncGen;
         let ops = 0;
         let drawn = 0;
@@ -237,6 +238,7 @@ export class UnitLayer implements UnitBatchSource {
             const headHeight = projectionHeadHeight(resolveBodyType(agent));
             const scale = choice.spec.scale ?? WorldSpace.heightLength(headHeight) / R3D_UNIT.MODEL_HEAD_TOP;
             inst.root.scale.setScalar(scale);
+            proto.detail?.select(viewPx * scale, shadowPx * scale);
 
             // 純繪製身體動態只套在模型本體（inst.body）；腳底錨點（inst.root）、棋座、血條、點選框不動
             const invScale = 1 / scale;

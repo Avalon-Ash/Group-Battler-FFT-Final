@@ -28,7 +28,7 @@
 - 打光每盞只做一件事：單位腳下是暗影不是光、會照亮地面的只有技能與危害且只亮在旁邊、天氣不是光、天空比島暗（使用者 2026-12-24「光效沒有設計 就亂照」；森林三步選第二步，不移太陽）：[ADR 0072](adr/0072-every-light-has-one-job.md)
 - 觸控裝置載入減面版的單位（一隻約 4500 個三角形，骨架動作圖集同原檔），重做單位後要重跑 `lite.mjs`（使用者 2026-12-25 的 iPhone 掉到 20 FPS）：[ADR 0073](adr/0073-touch-devices-load-lite-units.md)
 - 效能目標（使用者 2026-12-25）：桌機 240 FPS（一幀 4.1 毫秒）、手機要順；走 LOD 與正確的繪圖寫法兩條路。
-- 每格地面只算照得到的光（[ADR 0077](adr/0077-each-tile-lists-the-lights-that-reach-it.md)）；特效四邊形沒互相蓋到的重排成批（[ADR 0078](adr/0078-effect-quads-are-reordered-into-batches.md)）；特效直接寫成四邊形，不經真的 2D 畫布（[ADR 0079](adr/0079-effects-write-quads-directly.md)）。
+- 每格地面只算照得到的光（[ADR 0077](adr/0077-each-tile-lists-the-lights-that-reach-it.md)）；特效四邊形沒互相蓋到的重排成批（[ADR 0078](adr/0078-effect-quads-are-reordered-into-batches.md)）；特效直接寫成四邊形，不經真的 2D 畫布（[ADR 0079](adr/0079-effects-write-quads-directly.md)）；單位照螢幕上的大小挑細節（[ADR 0080](adr/0080-units-pick-detail-by-screen-size.md)）。
 - 沒變的東西不重畫、不重送：不動的影子存一份貼回、實例資料經 `uploadIfChanged`、後製直接讀場景深度（2026-12-25，[ADR 0076](adr/0076-what-did-not-change-is-not-redrawn.md)）。
 - 特效層的索引建好就不改，只因為程式比較短；「不改寫索引、不用 `flat`」的規則實機驗過沒有用，撤回（2026-12-25，[ADR 0075](adr/0075-withdraw-the-index-and-flat-rules.md) 取代 [0074](adr/0074-the-bridge-index-never-changes.md)）。
 - 3D 地形有斜坡（只是外觀）、障礙物連成片、樹與地被由 TreeGen 烘焙；岩地格與碎石墩取消（使用者 2026-12-22，修訂 0045 接地的前兩件）：[ADR 0063](adr/0063-slopes-linked-scenery-and-treegen-plants.md)

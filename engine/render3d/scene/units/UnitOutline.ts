@@ -24,6 +24,7 @@ import {
 import { UNIT_OUTLINE, UNIT_OUTLINE_SAMPLES } from '../../../../constants/hud';
 import { R3D_STENCIL, R3D_UNIT } from '../../../../constants/render3d';
 import type { outlineKindOf } from '../../../renderers/units/outlineKind';
+import { shareDetail } from './UnitLod';
 
 type OutlineKind = NonNullable<ReturnType<typeof outlineKindOf>>;
 
@@ -114,7 +115,7 @@ export class UnitOutline {
         for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
         geometry.morphAttributes = source.morphAttributes;
         geometry.morphTargetsRelative = source.morphTargetsRelative;
-        geometry.setDrawRange(source.drawRange.start, source.drawRange.count);
+        shareDetail(geometry, source);
         geometry.instanceCount = UNIT_OUTLINE_SAMPLES;
         this.expandedGeometries.set(source, geometry);
         return geometry;

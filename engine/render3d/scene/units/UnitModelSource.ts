@@ -10,6 +10,7 @@
 
 import type { AnimationClip, MeshToonMaterial, Object3D } from 'three';
 import type { UnitAnimName } from '../../../../data/units/appearance/unitAnim';
+import type { UnitDetail } from './UnitLod';
 
 export interface UnitPrototype {
     /** 原型的根：底下是骨架與合併好的 SkinnedMesh（合併成功時只有一個）。模型空間：腳底在原點、面向 +Z */
@@ -21,6 +22,8 @@ export interface UnitPrototype {
     /** 合併時留下沒併的零件數（0＝整隻是一個網格） */
     readonly kept: number;
     readonly triangles: number;
+    /** 細節層級；沒有＝只有一級 */
+    readonly detail?: UnitDetail;
 }
 
 export interface UnitModelSource {

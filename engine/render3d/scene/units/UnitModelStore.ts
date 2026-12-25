@@ -58,6 +58,7 @@ import { assetUrl } from '../../../renderers/assetUrl';
 import { isMemoryConstrainedDevice } from '../../../renderers/RenderQuality';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import type { LoadScheduler } from '../../loading/LoadScheduler';
+import { loadUnitDetail } from './UnitLod';
 import { mergeUnit } from './UnitMerge';
 import { applyUnitShading } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
@@ -339,6 +340,7 @@ export class UnitModelStore implements UnitModelSource {
                     // 只拿球心排遠近，用綁定姿勢的就夠；複製時會跟著帶走
                     merged.mesh.geometry.computeBoundingSphere();
                     merged.mesh.boundingSphere = merged.mesh.geometry.boundingSphere!.clone();
+                    const detail = await loadUnitDetail(merged.mesh.geometry, gltf.parser);
 
                     const clips: Partial<Record<UnitAnimName, AnimationClip>> = {};
                     for (const [anim, name] of Object.entries(spec.clips) as [UnitAnimName, string | undefined][]) {
@@ -367,6 +369,7 @@ export class UnitModelStore implements UnitModelSource {
                         material,
                         kept: merged.kept,
                         triangles: merged.triangles,
+                        detail,
                     } satisfies UnitPrototype;
                 },
             });
