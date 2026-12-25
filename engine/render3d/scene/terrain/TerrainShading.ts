@@ -23,8 +23,8 @@
 // ║  走原本的路），這裡只改 diffuseColor、格線的自發光與輸出的   ║
 // ║  下限（側面 sideFloor、頂面與格線 shadowFloor；都只是      ║
 // ║  max，亮處不動、亮度預算不變）；                            ║
-// ║  位置規則不動（RenderSpec §15「地塊」）。圖樣不取樣任何      ║
-// ║  貼圖：沒有貼圖上傳、不用 2D 畫布（tests/Render3DContract）。║
+// ║  位置規則不動（RenderSpec §15「地塊」）。圖樣的亂數查  ║
+// ║  NoiseTable 的表，不用 2D 畫布（tests/Render3DContract）。  ║
 // ║  [ARCH] aTile.xy 是層界抖動，z 的絕對值提供 G1 變體；      ║
 // ║  紋路在格頂局部座標取樣。六向鄰格落差                       ║
 // ║  走 aDropA／aDropB（TerrainMesh 由 GridCache.computeEdgeDrops ║
@@ -37,6 +37,7 @@ import { R3D_CONTACT_SHADOW, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_DIR, R3D_
 import { GRASS_DETAIL, ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
+import { createNoiseTables, NOISE_GLSL } from './NoiseTable';
 import { RAMP_GLSL, RAMP_NORMAL_VERTEX } from './tileRamp';
 import { WorldSpace } from '../../WorldSpace';
 import { CONTACT_SHADOW_GLSL, CONTACT_SHADOW_STRIDE, type ContactShadows } from '../../lighting/ContactShadows';
@@ -323,37 +324,7 @@ uniform float uCliffAo;
 uniform float uCliffFootDepth;
 uniform float uTopAoFrom;
 
-float r3dHash(vec2 p) {
-    vec3 q = fract(vec3(p.xyx) * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-}
-float r3dValueNoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(r3dHash(i), r3dHash(i + vec2(1.0, 0.0)), f.x),
-               mix(r3dHash(i + vec2(0.0, 1.0)), r3dHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float r3dBlotch(vec2 p) {
-    return 0.6 * r3dValueNoise(p) + 0.4 * r3dValueNoise(p * 2.07 + 17.3);
-}
-// 到最近兩個格點的距離差（Voronoi 的邊上接近 0）：裂紋線與裂紋中線都由它切出來
-float r3dCrackDist(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    float d1 = 8.0;
-    float d2 = 8.0;
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            vec2 g = vec2(float(x), float(y));
-            vec2 o = vec2(r3dHash(i + g), r3dHash(i + g + 57.3));
-            float d = length(g + o - f);
-            if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
-        }
-    }
-    return d2 - d1;
-}
+${NOISE_GLSL}
 // 累積單條邊對頂面這一點的崖唇霜、崖邊亮邊（鄰格較低 d > 0）與牆腳接觸暗部（鄰格較高 d < 0）
 void r3dAccumEdge(vec2 p, vec2 n, float d, float noiseShift, inout float frostLip, inout float cliffLip, inout float topAo) {
     float prox = clamp(dot(p, n) * uTopEdgeScale, 0.0, 1.0);
@@ -779,6 +750,8 @@ if (uReliefMore.z > 0.0) {
 /** 三個材質共用的 uniform（值只在 setLook、setEdgeNormals 與建構時寫） */
 type Uniform<T> = { value: T };
 interface TileUniforms {
+    uNoiseCorners: Uniform<Texture>;
+    uNoiseCells: Uniform<Texture>;
     uRelief: Uniform<Vector4>;
     uReliefMore: Uniform<Vector3>;
     uRimY: Uniform<number>;
@@ -922,7 +895,10 @@ export class TerrainShading {
     /** @param rimY 單位柱裡格線外緣的高度（負值，頂面在 0）：層深從這裡算起 */
     constructor(rimY: number) {
         const pixel = WorldSpace.fromProjected(1, 1, 0, new Vector3());
+        const noise = createNoiseTables();
         this.uniforms = {
+            uNoiseCorners: { value: noise.corners },
+            uNoiseCells: { value: noise.cells },
             uRimY: { value: rimY },
             uApothem: { value: DEFAULT_APOTHEM },
             uRelief: { value: new Vector4(1, 1, 0, 0) },
