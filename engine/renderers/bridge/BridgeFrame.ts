@@ -4,8 +4,8 @@
 // ║        都無關的純資料：來源圖與來源矩形、在 2D 世界座標    ║
 // ║        裡的平行四邊形、不透明度、染色、混合、裁切、        ║
 // ║        平面標記與它的參數。                                ║
-// ║  上游：BridgeCapture（Canvas 2D 那一側：讓現有的 painter   ║
-// ║        在記錄畫布上跑，把記到的換成這些紀錄）。            ║
+// ║  上游：BridgeCapture（讓現有的 painter 用 MaskRecorder 這支║
+// ║        畫筆跑一次，畫筆把每一筆直接寫成這些紀錄）。        ║
 // ║  下游：engine/render3d/bridge（只吃這份紀錄，不碰 2D       ║
 // ║        context、不 import painter）。                      ║
 // ║  [ARCH] 座標是「2D 世界座標」：和 painter 畫的時候同一個   ║
@@ -93,10 +93,26 @@ export const BRIDGE_SEGMENT_PLANE: Readonly<Record<BridgeSegmentKind, BridgePlan
     [BridgeSegment.DRAPE]: BridgePlane.GROUND,
 };
 
+/** 來源圖的原始像素寬：圖片用 naturalWidth、影片用 videoWidth，其餘（畫布、點陣圖）用 width；還沒載完或被釋放的是 0 */
+export function imageWidth(image: CanvasImageSource): number {
+    const i = image as { naturalWidth?: number; videoWidth?: number; width?: unknown };
+    const w = i.naturalWidth ?? i.videoWidth ?? i.width;
+    return typeof w === 'number' ? w : 0;
+}
+
+/** 來源圖的原始像素高，規則同 imageWidth */
+export function imageHeight(image: CanvasImageSource): number {
+    const i = image as { naturalHeight?: number; videoHeight?: number; height?: unknown };
+    const h = i.naturalHeight ?? i.videoHeight ?? i.height;
+    return typeof h === 'number' ? h : 0;
+}
+
 /** 一筆貼圖。平行四邊形：來源矩形的 (u, v)∈[0,1]² 對到 2D 世界座標 (ox＋u·ux＋v·vx, oy＋u·uy＋v·vy) */
 export interface BridgeQuad {
     /** 來源圖（畫布或圖片）。純色填色用共用的白色來源圖，顏色在 r、g、b */
     image: CanvasImageSource;
+    /** 來源圖的原始寬高（next 寫；3D 那一側不必再問一次瀏覽器） */
+    imageW: number; imageH: number;
     /** 來源矩形（來源圖的像素；整張圖時已經填成 0、0、寬、高） */
     sx: number; sy: number; sw: number; sh: number;
     ox: number; oy: number;
@@ -132,7 +148,7 @@ export interface BridgeFrameStats {
 }
 
 const createQuad = (image: CanvasImageSource): BridgeQuad => ({
-    image, sx: 0, sy: 0, sw: 0, sh: 0, ox: 0, oy: 0, ux: 0, uy: 0, vx: 0, vy: 0, alpha: 1, r: 1, g: 1, b: 1,
+    image, imageW: 0, imageH: 0, sx: 0, sy: 0, sw: 0, sh: 0, ox: 0, oy: 0, ux: 0, uy: 0, vx: 0, vy: 0, alpha: 1, r: 1, g: 1, b: 1,
     blend: BridgeBlend.OVER, plane: BridgePlane.UPRIGHT, planeY: 0, segment: BridgeSegment.VFX, clip: NO_BRIDGE_CLIP,
 });
 
@@ -166,8 +182,8 @@ export class BridgeFrame {
         s.nonBlit = s.badClip = s.badBlend = s.badState = 0;
     }
 
-    /** 拿下一筆來填（欄位是上一幀留下的值，呼叫端要每一欄都寫） */
-    public next(image: CanvasImageSource): BridgeQuad {
+    /** 拿下一筆來填（其他欄位是上一幀留下的值，呼叫端要每一欄都寫）；已經讀過圖的寬高就一起給 */
+    public next(image: CanvasImageSource, w = imageWidth(image), h = imageHeight(image)): BridgeQuad {
         let q = this.pool[this.n];
         if (!q) {
             q = createQuad(image);
@@ -175,6 +191,8 @@ export class BridgeFrame {
         }
         this.n++;
         q.image = image;
+        q.imageW = w;
+        q.imageH = h;
         return q;
     }
 

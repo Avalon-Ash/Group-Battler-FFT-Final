@@ -25,10 +25,9 @@ import {
 } from '../vfxparts/VFXPartStore';
 import type { HazardSink } from '../grid/painters/HazardPainter';
 import {
-    BRIDGE_SEGMENT_PLANE, BridgeBlend, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, bridgeBlendOf,
+    BRIDGE_SEGMENT_PLANE, BridgeBlend, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, bridgeBlendOf, imageHeight, imageWidth,
     type BridgeFrame, type BridgePlaneKind,
 } from './BridgeFrame';
-import { isDrawableImage } from './BridgeDrape';
 import type { EventLightCandidates } from './EventLightCandidates';
 
 /** 危害直出的模式：ON＝直出（預設）、OFF＝走記錄畫布（對照組）、CHECK＝兩條路都跑逐筆比對（留下記錄畫布那一份） */
@@ -79,7 +78,6 @@ export class HazardEmitter implements HazardSink {
     private lights: EventLightCandidates | null = null;
     private readonly placement: PartPlacement = createPartPlacement();
     private readonly liquidP = createLiquidPlacement();
-    private readonly size = { w: 0, h: 0 };
 
     /** 之後的紀錄寫進 out（HAZARD 段）；planeY 的兩個值同 BridgeCapture.flush（貼地、直立） */
     public begin(out: BridgeFrame, groundPlaneY: number, uprightPlaneY: number, lights: EventLightCandidates | null = null): void {
@@ -100,7 +98,8 @@ export class HazardEmitter implements HazardSink {
             out.stats.badBlend++;
             return;
         }
-        if (!isDrawableImage(pl.img, this.size)) return;
+        const iw = imageWidth(pl.img), ih = imageHeight(pl.img);
+        if (!(iw > 0 && ih > 0)) return;
 
         const ground = opts.ground === true;
         const plane: BridgePlaneKind = ground ? BridgePlane.GROUND : BridgePlane.UPRIGHT;
@@ -116,9 +115,9 @@ export class HazardEmitter implements HazardSink {
             c = -sin;
             d = pl.sy * cos;
         }
-        const q = out.next(pl.img);
+        const q = out.next(pl.img, iw, ih);
         if (pl.srcW > 0) { q.sx = pl.srcX; q.sy = pl.srcY; q.sw = pl.srcW; q.sh = pl.srcH; }
-        else { q.sx = 0; q.sy = 0; q.sw = this.size.w; q.sh = this.size.h; }
+        else { q.sx = 0; q.sy = 0; q.sw = iw; q.sh = ih; }
         q.ox = a * pl.dx + c * pl.dy + pl.tx;
         q.oy = b * pl.dx + d * pl.dy + pl.ty;
         q.ux = a * pl.w;
@@ -140,12 +139,13 @@ export class HazardEmitter implements HazardSink {
         const out = this.out;
         if (!out) return;
         const alpha = fade * priority;
-        // 舊路徑（MaskRecorder.drawState）alpha <= 0 不記錄
+        // 畫筆那條路（MaskRecorder.blendFor）alpha <= 0 不記錄
         if (alpha <= 0) return;
         const p = this.liquidP;
         SurfacePainter.liquidPlacement(x, y, color, time, intensity, layout, variant, phase, p);
-        if (!isDrawableImage(p.sheet, this.size)) return;
-        const q = out.next(p.sheet);
+        const iw = imageWidth(p.sheet), ih = imageHeight(p.sheet);
+        if (!(iw > 0 && ih > 0)) return;
+        const q = out.next(p.sheet, iw, ih);
         q.sx = p.sx; q.sy = p.sy; q.sw = p.sw; q.sh = p.sh;
         q.ox = p.dx;
         q.oy = p.dy;

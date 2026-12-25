@@ -43,7 +43,7 @@ import { cropToClip, createCropRange } from './BridgeCrop';
 import { BOX_SIZE, BridgeOrder, bridgeWritesDepth, writeBox } from './BridgeOrder';
 import {
     BRIDGE_CLIP_GROUP_SIZES, BRIDGE_CLIP_INSIDE, BRIDGE_INDICES_PER_QUAD, BRIDGE_QUAD_INDICES,
-    BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD, getBridgeImageHeight, getBridgeImageWidth,
+    BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD,
 } from './bridgeShared';
 
 /** 裁切後的一筆：平行四邊形與來源矩形（BridgeQuad 的同名欄位）各在第幾個 */
@@ -141,7 +141,7 @@ export class BridgeGeometry {
      * 頂點屬性（每個頂點）：position（3，場景座標）、uv（2）、color（4：r、g、b、不透明度）、world（2：2D 世界座標，
      * 著色器用它算障礙物淡出）。索引：每筆 0-1-2、0-2-3；頂點順序：(u,v)＝(0,0)、(1,0)、(1,1)、(0,1)。
      * uv：來源圖左上角是 (0,0)（貼圖不翻轉）：(sx ÷ 圖寬, sy ÷ 圖高) 起、(sw ÷ 圖寬, sh ÷ 圖高) 寬高。
-     * 圖的寬高：圖片用 naturalWidth／naturalHeight，其餘用 width／height。
+     * 圖的寬高是紀錄帶著的（BridgeQuad.imageW、imageH）。
      */
     public readonly geometry = new BufferGeometry();
 
@@ -303,10 +303,8 @@ export class BridgeGeometry {
                 posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
             }
 
-            const imgW = getBridgeImageWidth(q.image);
-            const imgH = getBridgeImageHeight(q.image);
-            const invW = imgW > 0 ? 1 / imgW : 0;
-            const invH = imgH > 0 ? 1 / imgH : 0;
+            const invW = q.imageW > 0 ? 1 / q.imageW : 0;
+            const invH = q.imageH > 0 ? 1 / q.imageH : 0;
             const u0 = qsx * invW;
             const v0 = qsy * invH;
             const u1 = (qsx + qsw) * invW;

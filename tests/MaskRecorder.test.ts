@@ -1,8 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import { convexPlanes, MaskBlend, maskBlendOf, PLANE_FLOATS } from '../engine/renderers/bridge/MaskRecorder';
+import { describe, expect, it, vi } from 'vitest';
+import { convexPlanes, MAX_CLIP_PLANES, MaskRecorder, NO_FLOOR } from '../engine/renderers/bridge/MaskRecorder';
+import {
+    BRIDGE_PLANE_FLOATS as PLANE_FLOATS, BridgeBlend, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, type BridgeQuad,
+} from '../engine/renderers/bridge/BridgeFrame';
+import { planeMark, UNMARKED_PLANE } from '../engine/renderers/bridge/PlaneMark';
 
-// MaskRecorder（ADR 0034）：記錄畫布把裁切換成半平面、把 Canvas 2D 的混合換成三種 alpha 規則。
-// 記不下來的（凹多邊形、其他混合）要回報，不可默默照畫。
+// MaskRecorder（ADR 0040、0079）：長得像 Canvas 2D 的畫筆，每一筆直接寫成 BridgeFrame 的四邊形。
+// 記不下來的（凹多邊形、曲線、其他混合）要計數，不可默默照畫。node 沒有畫布：純色來源圖與認顏色用的 context 給假的。
+vi.mock('../engine/graphics/CanvasUtils', async (original) => ({
+    ...await original<typeof import('../engine/graphics/CanvasUtils')>(),
+    createRawCanvas: () => { const ctx = { fillStyle: '', fillRect() { /* 純色來源圖 */ } }; return { width: 4, height: 4, getContext: () => ctx }; },
+}));
 
 const inside = (pl: Float32Array, n: number, x: number, y: number): boolean => {
     for (let i = 0; i < n; i++) {
@@ -36,213 +44,172 @@ describe('convexPlanes', () => {
     });
 });
 
-describe('maskBlendOf', () => {
-    it('lighter＝相加、destination-out＝挖洞、source-over 與 blend mode＝a + d(1 − a)、其他記不下來', () => {
-        expect(maskBlendOf('lighter')).toBe(MaskBlend.ADD);
-        expect(maskBlendOf('destination-out')).toBe(MaskBlend.OUT);
-        for (const op of ['source-over', 'screen', 'multiply', 'overlay']) expect(maskBlendOf(op)).toBe(MaskBlend.OVER);
-        for (const op of ['copy', 'source-in', 'destination-in', 'xor', 'destination-over']) expect(maskBlendOf(op)).toBeNull();
-    });
-});
+const img = { width: 8, height: 6 } as unknown as CanvasImageSource;
+const GROUND_Y = 11, UPRIGHT_Y = 22;
 
-// 記錄畫布本身：假 context 只追蹤變換與狀態（原生的 save／restore／getTransform），其餘方法由 MaskRecorder 換掉
-interface M { a: number; b: number; c: number; d: number; e: number; f: number }
-function fakeCtx() {
-    let m: M = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
-    const stack: { m: M; alpha: number; op: string }[] = [];
-    const ctx = {
-        globalAlpha: 1, globalCompositeOperation: 'source-over', filter: 'none', shadowBlur: 0, shadowColor: 'rgba(0, 0, 0, 0)',
-        shadowOffsetX: 0, shadowOffsetY: 0,
-        fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineJoin: 'miter', miterLimit: 10,
-        dash: [] as number[],
-        getLineDash: (): number[] => ctx.dash,
-        setLineDash: (d: number[]): void => { ctx.dash = d; },
-        // 純色來源圖在 MaskRecorder 換掉方法之前畫（假 context 共用同一個物件）
-        fillRect() { /* 純色來源圖 */ },
-        setTransform(a: number, b: number, c: number, d: number, e: number, f: number) { m = { a, b, c, d, e, f }; },
-        getTransform: () => ({ ...m }),
-        translate(x: number, y: number) { m = { ...m, e: m.a * x + m.c * y + m.e, f: m.b * x + m.d * y + m.f }; },
-        save() { stack.push({ m, alpha: ctx.globalAlpha, op: ctx.globalCompositeOperation }); },
-        restore() { const s = stack.pop(); if (s) { m = s.m; ctx.globalAlpha = s.alpha; ctx.globalCompositeOperation = s.op; } },
-    };
-    return ctx;
+/** 用一支畫筆畫一段，回寫出來的紀錄 */
+function draw(paint: (c: CanvasRenderingContext2D) => void, opts: { segment?: BridgeSegment; floor?: number; blend?: GlobalCompositeOperation; override?: BridgeQuad['blend'] } = {}): BridgeFrame {
+    const out = new BridgeFrame();
+    paint(new MaskRecorder().begin(out, opts.segment ?? BridgeSegment.VFX, opts.floor ?? NO_FLOOR, GROUND_Y, UPRIGHT_Y, null, opts.blend, opts.override));
+    return out;
 }
+const geometry = (q: BridgeQuad): number[] => [q.ox, q.oy, q.ux, q.uy, q.vx, q.vy].map(v => Math.round(v * 1e6) / 1e6 + 0);
+/** 這一點到那一筆裁切的最小帶號距離（> 0＝在裡面） */
+function depthIn(f: BridgeFrame, q: BridgeQuad, x: number, y: number): number {
+    const c = f.clipAt(q.clip);
+    let min = Infinity;
+    for (let i = 0; i < c.count; i++) {
+        const o = c.start + i * PLANE_FLOATS;
+        min = Math.min(min, c.planes[o] * x + c.planes[o + 1] * y + c.planes[o + 2]);
+    }
+    return min;
+}
+const square = (c: CanvasRenderingContext2D, a: number, b: number): void => {
+    c.beginPath(); c.moveTo(a, a); c.lineTo(b, a); c.lineTo(b, b); c.lineTo(a, b); c.closePath();
+};
 
 describe('MaskRecorder', () => {
-    it('drawImage 記下變換、不透明度、混合與裁切；save／restore 收回裁切；非 drawImage 的繪製計數不畫', async () => {
-        const fake = fakeCtx();
-        const realDocument = (globalThis as { document?: unknown }).document;
-        (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => fake }) };
-        try {
-            const { MaskRecorder, NO_CLIP } = await import('../engine/renderers/bridge/MaskRecorder');
-            const rec = new MaskRecorder();
-            const img = { width: 8, height: 8 } as unknown as CanvasImageSource;
-            const c = rec.begin({ a: 2, b: 0, c: 0, d: 2, e: 10, f: 20 } as DOMMatrixReadOnly, 0.5, 'destination-out');
-            c.save();
-            c.translate(1, 1);
-            c.beginPath();
-            c.rect(0, 0, 4, 4);
-            c.clip();
+    it('drawImage 的三種寫法都直接寫成四邊形：來源矩形、變換後的平行四邊形、不透明度、混合、段', () => {
+        const f = draw((c) => {
+            c.setTransform(2, 0, 0, 2, 10, 20);
+            c.globalAlpha = 0.5;
+            c.drawImage(img, 3, 4);
             c.globalCompositeOperation = 'lighter';
-            c.drawImage(img, 0, 0, 4, 4);
+            c.drawImage(img, 0, 0, 4, 5);
+            c.globalCompositeOperation = 'screen';
+            c.drawImage(img, 1, 2, 3, 4, 5, 6, 7, 9);
+        }, { segment: BridgeSegment.PROJECTILE });
+        expect(f.count).toBe(3);
+        const [a, b, c] = [f.at(0), f.at(1), f.at(2)];
+        expect([a, b, c].map(geometry)).toEqual([[16, 28, 16, 0, 0, 12], [10, 20, 8, 0, 0, 10], [20, 32, 14, 0, 0, 18]]);
+        expect([a.sx, a.sy, a.sw, a.sh]).toEqual([0, 0, 8, 6]);
+        expect([c.sx, c.sy, c.sw, c.sh]).toEqual([1, 2, 3, 4]);
+        expect([a.blend, b.blend, c.blend]).toEqual([BridgeBlend.OVER, BridgeBlend.ADD, BridgeBlend.SCREEN]);
+        for (const q of [a, b, c]) {
+            expect([q.imageW, q.imageH, q.alpha, q.r, q.g, q.b, q.clip, q.segment]).toEqual([8, 6, 0.5, 1, 1, 1, NO_BRIDGE_CLIP, BridgeSegment.PROJECTILE]);
+        }
+    });
+
+    it('變換照 Canvas 2D 的定義累積：scale、rotate、transform、setTransform、save／restore', () => {
+        const T = (fn: (c: CanvasRenderingContext2D) => void): number[] => geometry(draw((c) => { fn(c); c.drawImage(img, 0, 0, 1, 1); }).at(0));
+        expect(T((c) => { c.translate(3, 4); c.scale(2, 3); c.translate(1, 1); })).toEqual([5, 7, 2, 0, 0, 3]);
+        expect(T((c) => { c.rotate(Math.PI / 2); c.translate(1, 0); })).toEqual([0, 1, 0, 1, -1, 0]);
+        expect(T((c) => { c.save(); c.scale(5, 5); c.restore(); c.translate(1, 2); })).toEqual([1, 2, 1, 0, 0, 1]);
+        expect(T((c) => { c.translate(9, 9); c.setTransform(2, 0, 0, 2, 10, 20); c.transform(1, 0, 0, 1, 3, 4); })).toEqual([16, 28, 2, 0, 0, 2]);
+        expect(T((c) => { c.translate(9, 9); c.resetTransform(); })).toEqual([0, 0, 1, 0, 0, 1]);
+        expect(T((c) => { c.restore(); c.translate(1, 1); })).toEqual([1, 1, 1, 0, 0, 1]);
+    });
+
+    it('狀態照 Canvas 2D 的規則：globalAlpha 範圍外的值忽略；save／restore 收回樣式與裁切；begin 從預設開始', () => {
+        const f = draw((c) => {
+            c.globalAlpha = 0.5;
+            c.globalAlpha = 1.4; c.globalAlpha = -1; c.globalAlpha = Number.NaN;
+            c.drawImage(img, 0, 0);
+            c.save();
+            square(c, 0, 4); c.clip();
+            c.globalAlpha = 0.25; c.globalCompositeOperation = 'lighter';
+            c.drawImage(img, 0, 0);
             c.restore();
-            c.drawImage(img, 1, 2, 3, 4, 5, 6, 7, 8);
-            c.fillRect(0, 0, 1, 1);
-            expect(rec.end()).toBe(2);
-            const a = rec.at(0), b = rec.at(1);
-            expect([a.e, a.f, a.alpha, a.blend]).toEqual([12, 22, 0.5, MaskBlend.ADD]);
-            expect(rec.isWhole(a)).toBe(true);
-            expect(a.clip).not.toBe(NO_CLIP);
-            const p = rec.clipPlanes(a.clip);
-            expect(p.count).toBe(4);
-            // 裁切在裝置像素：(12, 22)～(20, 30)
-            const at = (x: number, y: number) => [0, 1, 2, 3].every(i => p.planes[p.start + i * 3] * x + p.planes[p.start + i * 3 + 1] * y + p.planes[p.start + i * 3 + 2] >= 0);
-            expect(at(16, 26)).toBe(true);
-            expect(at(21, 26)).toBe(false);
-            expect([b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh, b.blend, b.clip]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, MaskBlend.OUT, NO_CLIP]);
-            expect(rec.stats.nonBlit).toBe(1);
-            // 變換照 Canvas 2D 的定義累積（記錄畫布自己算，不讀原生 getTransform）：scale、rotate、setTransform
-            const T = (fn: () => void): number[] => {
-                rec.begin({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly, 1, 'source-over');
-                fn();
-                c.drawImage(img, 0, 0, 1, 1);
-                rec.end();
-                const r = rec.at(0);
-                return [r.a, r.b, r.c, r.d, r.e, r.f].map(v => Math.round(v * 1e6) / 1e6 + 0);
-            };
-            expect(T(() => { c.translate(3, 4); c.scale(2, 3); c.translate(1, 1); })).toEqual([2, 0, 0, 3, 5, 7]);
-            expect(T(() => { c.rotate(Math.PI / 2); c.translate(1, 0); })).toEqual([0, 1, -1, 0, 0, 1]);
-            expect(T(() => { c.save(); c.scale(5, 5); c.restore(); c.translate(1, 2); })).toEqual([1, 0, 0, 1, 1, 2]);
-            expect(T(() => { c.translate(9, 9); c.setTransform(2, 0, 0, 2, 10, 20); c.transform(1, 0, 0, 1, 3, 4); })).toEqual([2, 0, 0, 2, 16, 28]);
-            expect(T(() => { c.translate(9, 9); c.resetTransform(); })).toEqual([1, 0, 0, 1, 0, 0]);
-            // 曲線裁切記不下來
-            c.beginPath();
-            (c as unknown as { arc: () => void }).arc();
-            c.clip();
-            expect(rec.stats.badClip).toBe(1);
-        } finally {
-            (globalThis as { document?: unknown }).document = realDocument;
-        }
+            c.drawImage(img, 0, 0);
+            c.globalAlpha = 0;
+            c.drawImage(img, 0, 0);
+        });
+        expect(f.count).toBe(3);
+        expect([0, 1, 2].map(i => [f.at(i).alpha, f.at(i).blend, f.at(i).clip !== NO_BRIDGE_CLIP])).toEqual([
+            [0.5, BridgeBlend.OVER, false], [0.25, BridgeBlend.ADD, true], [0.5, BridgeBlend.OVER, false],
+        ]);
+        const rec = new MaskRecorder();
+        const c = rec.begin(new BridgeFrame(), BridgeSegment.VFX, NO_FLOOR, 0, 0, null);
+        c.lineWidth = 9; c.lineJoin = 'round'; c.miterLimit = 2; c.setLineDash([3, 4]); c.globalAlpha = 0.1; c.translate(5, 5); c.save();
+        const next = new BridgeFrame();
+        const d = rec.begin(next, BridgeSegment.VFX, NO_FLOOR, 0, 0, null, 'lighter');
+        expect([d.lineWidth, d.lineJoin, d.miterLimit, d.getLineDash(), d.globalAlpha]).toEqual([1, 'miter', 10, [], 1]);
+        d.drawImage(img, 0, 0);
+        expect([next.at(0).ox, next.at(0).blend]).toEqual([0, BridgeBlend.ADD]);
     });
 
-    it('玩法標示（S3）：純色凸多邊形 fill、封閉凸多邊形 stroke、三參數 drawImage 都記得下來；漸層與開放路徑計數不畫', async () => {
-        const fake = fakeCtx();
-        const realDocument = (globalThis as { document?: unknown }).document;
-        (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => fake }) };
-        try {
-            const { MaskRecorder, NO_CLIP, MAX_CLIP_PLANES } = await import('../engine/renderers/bridge/MaskRecorder');
-            const rec = new MaskRecorder();
-            const img = { width: 8, height: 8 } as unknown as CanvasImageSource;
-            const planesAt = (clip: number) => {
-                const p = rec.clipPlanes(clip);
-                return (x: number, y: number) => {
-                    let cov = 1;
-                    for (let i = 0; i < p.count; i++) {
-                        const o = p.start + i * 3;
-                        cov = Math.min(cov, p.planes[o] * x + p.planes[o + 1] * y + p.planes[o + 2]);
-                    }
-                    return cov;
-                };
-            };
-            // fill：變換 ×2，正方形 (1,1)～(3,3) → 裝置 (2,2)～(6,6)；alpha＝globalAlpha × 顏色 alpha
-            const c = rec.begin({ a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 } as DOMMatrixReadOnly, 0.5, 'source-over');
+    it('裁切寫成半平面：同一個裁切共用一份，沒用到的不寫進紀錄', () => {
+        const f = draw((c) => {
+            c.save(); square(c, 50, 60); c.clip(); c.restore();
+            c.translate(10, 20);
+            c.beginPath(); c.rect(0, 0, 8, 8); c.clip();
+            c.drawImage(img, 0, 0);
+            c.drawImage(img, 1, 1);
+        });
+        expect([f.at(0).clip, f.at(1).clip]).toEqual([0, 0]);
+        expect(f.clipCountOf(0)).toBe(4);
+        expect(depthIn(f, f.at(0), 14, 24)).toBeCloseTo(4);
+        expect(depthIn(f, f.at(0), 19, 24)).toBeCloseTo(-1);
+    });
+
+    it('平面：drawPart 標的優先，沒標的吃那一段的預設；單位身上的貼地零件畫多高水平面就多高', () => {
+        const mark = (plane: number, segment: BridgeSegment, floor?: number): number[] => {
+            planeMark.current = plane;
+            const q = draw((c) => c.drawImage(img, 0, 90, 8, 10), { segment, floor }).at(0);
+            planeMark.current = UNMARKED_PLANE;
+            return [q.plane, q.planeY];
+        };
+        expect(mark(UNMARKED_PLANE, BridgeSegment.VFX)).toEqual([BridgePlane.UPRIGHT, UPRIGHT_Y]);
+        expect(mark(UNMARKED_PLANE, BridgeSegment.PEDESTAL)).toEqual([BridgePlane.GROUND, GROUND_Y]);
+        expect(mark(BridgePlane.GROUND, BridgeSegment.VFX)).toEqual([BridgePlane.GROUND, GROUND_Y]);
+        // 四邊形中心在繪製 Y＝95；腳底在 100 → 高 5
+        expect(mark(BridgePlane.GROUND, BridgeSegment.STATUS, 100)).toEqual([BridgePlane.GROUND, GROUND_Y + 5]);
+        expect(mark(BridgePlane.GROUND, BridgeSegment.STATUS, 80)).toEqual([BridgePlane.GROUND, GROUND_Y]);
+    });
+
+    it('純色凸多邊形 fill：純白來源圖貼在外框、裁成那個多邊形，顏色與它自己的不透明度分開記', () => {
+        const f = draw((c) => {
+            c.scale(2, 2);
+            c.globalAlpha = 0.5;
             c.fillStyle = 'rgba(10, 20, 30, 0.4)';
-            c.beginPath(); c.moveTo(1, 1); c.lineTo(3, 1); c.lineTo(3, 3); c.lineTo(1, 3); c.closePath();
+            square(c, 1, 3);
             c.fill();
-            // 漸層、開放路徑的描邊記不下來
-            (c as unknown as { fillStyle: unknown }).fillStyle = {};
-            c.fill();
-            c.strokeStyle = '#ffffff';
-            c.beginPath(); c.moveTo(1, 1); c.lineTo(3, 1); c.lineTo(3, 3);
-            c.stroke();
-            expect(rec.stats.nonBlit).toBe(2);
-            expect(rec.end()).toBe(1);
-            const f = rec.at(0);
-            expect(f.alpha).toBeCloseTo(0.2);
-            expect([f.a, f.b, f.c, f.d, f.e, f.f]).toEqual([1, 0, 0, 1, 0, 0]);
-            expect(f.dx).toBeLessThan(2); expect(f.dx + f.dw).toBeGreaterThan(6);
-            const inF = planesAt(f.clip);
-            expect(inF(4, 4)).toBeGreaterThan(0);
-            expect(inF(7, 4)).toBeLessThan(0);
-
-            // stroke：正方形 (0,0)～(10,10)、線寬 2 → 4 塊梯形；邊上的點在恰好一塊裡面，正中央與線外都不在
-            const s = rec.begin({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly, 1, 'source-over');
-            s.strokeStyle = '#ffffff';
-            s.lineWidth = 2;
-            s.beginPath(); s.moveTo(0, 0); s.lineTo(10, 0); s.lineTo(10, 10); s.lineTo(0, 10); s.closePath();
-            s.stroke();
-            expect(rec.end()).toBe(4);
-            const pieces = [0, 1, 2, 3].map(i => planesAt(rec.at(i).clip));
-            const hits = (x: number, y: number) => pieces.filter(p => p(x, y) > 0).length;
-            expect(hits(5, 0.5)).toBe(1);
-            expect(hits(10.5, 5)).toBe(1);
-            expect(hits(0.3, 0.6)).toBe(1);
-            expect(hits(5, 5)).toBe(0);
-            expect(hits(5, -1.5)).toBe(0);
-
-            // 三參數 drawImage＝原尺寸；矩形裁切 4 ＋ 八邊形填色 8 ＝ MAX_CLIP_PLANES 以內
-            const d = rec.begin({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly, 1, 'destination-out');
-            d.drawImage(img, 3, 4);
-            d.save();
-            d.beginPath(); d.rect(0, 0, 10, 10); d.clip();
-            d.beginPath();
-            for (let i = 0; i < 8; i++) d.lineTo(5 + 4 * Math.cos(i * Math.PI / 4), 5 + 4 * Math.sin(i * Math.PI / 4));
-            d.closePath();
-            d.fill();
-            d.restore();
-            expect(rec.end()).toBe(2);
-            expect(rec.isNatural(rec.at(0))).toBe(true);
-            expect([rec.at(0).dx, rec.at(0).dy, rec.at(1).blend]).toEqual([3, 4, MaskBlend.OUT]);
-            expect(rec.at(1).clip).not.toBe(NO_CLIP);
-            expect(rec.clipPlanes(rec.at(1).clip).count).toBe(12);
-            expect(MAX_CLIP_PLANES).toBeGreaterThanOrEqual(12);
-        } finally {
-            (globalThis as { document?: unknown }).document = realDocument;
-        }
+        });
+        const q = f.at(0);
+        expect(q.alpha).toBeCloseTo(0.2);
+        expect([q.r, q.g, q.b].map(v => Math.round(v * 255))).toEqual([10, 20, 30]);
+        expect(q.ox).toBeLessThan(2); expect(q.ox + q.ux).toBeGreaterThan(6);
+        expect(depthIn(f, q, 4, 4)).toBeGreaterThan(0);
+        expect(depthIn(f, q, 7, 4)).toBeLessThan(0);
     });
 
-    it('原生 save 累積到上限就在 begin 清空記錄畫布（沒人顯示的畫布會一直累積指令）；清空後照常記錄', async () => {
-        const fake = fakeCtx();
-        let pending = 0, most = 0, resets = 0;
-        const nativeSave = fake.save;
-        fake.save = () => { most = Math.max(most, ++pending); nativeSave(); };
-        const canvas = { getContext: () => fake, height: 1, get width() { return 1; }, set width(_w: number) { if (pending > 0) resets++; pending = 0; } };
-        const realDocument = (globalThis as { document?: unknown }).document;
-        (globalThis as { document?: unknown }).document = { createElement: () => canvas };
-        try {
-            const { MaskRecorder, MAX_PENDING_NATIVE_SAVES } = await import('../engine/renderers/bridge/MaskRecorder');
-            const rec = new MaskRecorder();
-            const img = { width: 8, height: 8 } as unknown as CanvasImageSource;
-            const SAVES = 100;
-            for (let n = 0; n < MAX_PENDING_NATIVE_SAVES * 3; n += SAVES) {
-                const c = rec.begin({ a: 1, b: 0, c: 0, d: 1, e: 7, f: 0 } as DOMMatrixReadOnly, 0.5, 'lighter');
-                for (let i = 0; i < SAVES; i++) { c.save(); c.translate(1, 0); c.restore(); }
-                c.drawImage(img, 0, 0);
-                expect(rec.end()).toBe(1);
-                expect([rec.at(0).e, rec.at(0).alpha, rec.at(0).blend]).toEqual([7, 0.5, MaskBlend.ADD]);
-            }
-            expect(resets).toBeGreaterThanOrEqual(2);
-            expect(most).toBeLessThan(MAX_PENDING_NATIVE_SAVES + SAVES);
-        } finally {
-            (globalThis as { document?: unknown }).document = realDocument;
-        }
+    it('封閉凸多邊形 stroke：每條邊一塊梯形，線上的點恰好在一塊裡，正中央與線外都不在', () => {
+        const f = draw((c) => { c.strokeStyle = '#ffffff'; c.lineWidth = 2; square(c, 0, 10); c.stroke(); });
+        expect(f.count).toBe(4);
+        const hits = (x: number, y: number): number => [0, 1, 2, 3].filter(i => depthIn(f, f.at(i), x, y) > 0).length;
+        for (const [x, y] of [[5, 0.5], [10.5, 5], [0.3, 0.6]]) expect(hits(x, y)).toBe(1);
+        expect(hits(5, 5)).toBe(0);
+        expect(hits(5, -1.5)).toBe(0);
     });
 
-    it('begin 從預設的描邊狀態開始，不沿用上一次記錄留下的', async () => {
-        const fake = fakeCtx();
-        const realDocument = (globalThis as { document?: unknown }).document;
-        (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => fake }) };
-        try {
-            const { MaskRecorder } = await import('../engine/renderers/bridge/MaskRecorder');
-            const rec = new MaskRecorder();
-            const base = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly;
-            const c = rec.begin(base, 1, 'source-over');
-            c.lineWidth = 9; c.lineJoin = 'round'; c.miterLimit = 2; c.setLineDash([3, 4]);
-            rec.end();
-            const d = rec.begin(base, 1, 'source-over');
-            expect([d.lineWidth, d.lineJoin, d.miterLimit, d.getLineDash()]).toEqual([1, 'miter', 10, []]);
-        } finally {
-            (globalThis as { document?: unknown }).document = realDocument;
-        }
+    it('矩形裁切 4 ＋ 八邊形填色 8 在 MAX_CLIP_PLANES 以內', () => {
+        const f = draw((c) => {
+            c.beginPath(); c.rect(0, 0, 10, 10); c.clip();
+            c.beginPath();
+            for (let i = 0; i < 8; i++) c.lineTo(5 + 4 * Math.cos(i * Math.PI / 4), 5 + 4 * Math.sin(i * Math.PI / 4));
+            c.closePath();
+            c.fill();
+        });
+        expect(f.clipCountOf(f.at(0).clip)).toBe(MAX_CLIP_PLANES);
+    });
+
+    it('成員混合蓋過每一筆自己的混合', () => {
+        const f = draw((c) => { c.drawImage(img, 0, 0); c.globalCompositeOperation = 'lighter'; c.drawImage(img, 0, 0); }, { blend: 'screen', override: BridgeBlend.SCREEN });
+        expect([f.at(0).blend, f.at(1).blend]).toEqual([BridgeBlend.SCREEN, BridgeBlend.SCREEN]);
+    });
+
+    it('記不下來的計數、不畫：文字、漸層、開放路徑、曲線、凹多邊形、其他混合、濾鏡；沒有尺寸的圖略過', () => {
+        const stats = (paint: (c: CanvasRenderingContext2D) => void): number[] => {
+            const f = draw(paint);
+            return [f.count, f.stats.nonBlit, f.stats.badClip, f.stats.badBlend, f.stats.badState];
+        };
+        expect(stats((c) => { c.fillRect(0, 0, 1, 1); c.fillText('a', 0, 0); })).toEqual([0, 2, 0, 0, 0]);
+        expect(stats((c) => { (c as { fillStyle: unknown }).fillStyle = {}; square(c, 0, 4); c.fill(); })).toEqual([0, 1, 0, 0, 0]);
+        expect(stats((c) => { c.beginPath(); c.moveTo(1, 1); c.lineTo(3, 1); c.lineTo(3, 3); c.stroke(); })).toEqual([0, 1, 0, 0, 0]);
+        expect(stats((c) => { c.beginPath(); c.arc(0, 0, 5, 0, 1); c.clip(); })).toEqual([0, 0, 1, 0, 0]);
+        expect(stats((c) => { c.beginPath(); for (const [x, y] of [[0, 0], [10, 0], [5, 2], [10, 5], [0, 5]]) c.lineTo(x, y); c.fill(); })).toEqual([0, 0, 1, 0, 0]);
+        expect(stats((c) => { c.globalCompositeOperation = 'multiply'; c.drawImage(img, 0, 0); })).toEqual([0, 0, 0, 1, 0]);
+        expect(stats((c) => { c.filter = 'blur(2px)'; c.drawImage(img, 0, 0); })).toEqual([1, 0, 0, 0, 1]);
+        expect(stats((c) => c.drawImage({ width: 0, height: 0 } as unknown as CanvasImageSource, 0, 0))).toEqual([0, 0, 0, 0, 0]);
     });
 });

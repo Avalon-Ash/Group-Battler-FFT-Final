@@ -40,7 +40,7 @@ import { R3D_BRIDGE } from '../../../constants/render3d';
 import { createRawCanvas } from '../../graphics/CanvasUtils';
 import { getPartSourceScale, isPartCanvas } from '../../renderers/vfxparts/VFXPartStore';
 import type { LoadLedger } from '../loading/LoadLedger';
-import { getBridgeImageHeight, getBridgeImageWidth } from './bridgeShared';
+import { imageHeight, imageWidth } from '../../renderers/bridge/BridgeFrame';
 
 const BYTES_PER_PIXEL = 4;
 /** 畫家橋貼圖在帳本裡的擁有者名稱（ADR 0041） */
@@ -126,8 +126,8 @@ export class BridgeTextures {
             return existing.texture;
         }
 
-        const srcW = getBridgeImageWidth(image);
-        const srcH = getBridgeImageHeight(image);
+        const srcW = imageWidth(image);
+        const srcH = imageHeight(image);
         const scaled = this.downscale(image, srcW, srcH);
         const texW = scaled ? scaled.width : srcW;
         const texH = scaled ? scaled.height : srcH;

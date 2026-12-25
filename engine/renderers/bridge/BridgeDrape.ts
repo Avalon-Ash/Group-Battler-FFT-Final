@@ -6,8 +6,8 @@
 // ║        一格的六角；懸空平面（詠唱環）整個成員一組，不裁。  ║
 // ║  上游：BridgeCapture 記完一格 TERRAIN op 的格線標示之後    ║
 // ║        呼叫。                                              ║
-// ║  [ARCH] 成員的畫法只跑一次：每個成員每幀在 MaskRecorder    ║
-// ║  上畫一次（原點＝成員中心），紀錄留在這個檔的暫存裡，      ║
+// ║  [ARCH] 成員的畫法只跑一次：每個成員每幀用 MaskRecorder    ║
+// ║  畫一次（原點＝成員中心），寫進這個檔自己的 local 紀錄，    ║
 // ║  逐格只複製紀錄、加位移與裁切；不逐格重跑 painter。        ║
 // ║  [ARCH] 裁切在片段著色器算，不合成離屏圖。                 ║
 // ║  [ARCH] 每筆紀錄的混合：成員的混合是 screen 或 lighter 時  ║
@@ -28,12 +28,9 @@ import { GROUND_DRAPE, HEX_SIZE, ISO_SCALE_Y } from '../../../constants';
 import { HexGeometry } from '../../graphics/utils/HexGeometry';
 import type { DrapeMemberInfo, GroundDrapeLayer } from '../GroundDrape';
 import type { RenderOp } from '../RenderList';
-import { convexPlanes, MAX_CLIP_PLANES, NO_CLIP, type MaskRecorder, type RecordedBlit } from './MaskRecorder';
-import type { EventLightCandidates } from './EventLightCandidates';
-import {
-    BRIDGE_PLANE_FLOATS, BridgeBlend, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, bridgeBlendOf,
-    type BridgeBlendKind, type BridgeFrame,
-} from './BridgeFrame';
+import type { PartLight } from '../vfxparts/PartSpec';
+import { convexPlanes, MAX_CLIP_PLANES, NO_FLOOR, type MaskRecorder, type PartLightSink } from './MaskRecorder';
+import { BRIDGE_PLANE_FLOATS, BridgeBlend, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, bridgeBlendOf, type BridgeQuad } from './BridgeFrame';
 
 /** 一格的六角裁切有幾個半平面 */
 export const DRAPE_HEX_PLANES = 6;
@@ -43,41 +40,6 @@ const DRAPE_HEX_FLOATS = DRAPE_HEX_PLANES * BRIDGE_PLANE_FLOATS;
 const DRAPE_HEX_RADIUS = HEX_SIZE + GROUND_DRAPE.CLIP_EXPAND_PX;
 /** 單格鋪設六角在 Y 方向的半高（世界 px，含 ISO_SCALE_Y 壓扁） */
 const TILE_HEX_HALF_H = DRAPE_HEX_RADIUS * ISO_SCALE_Y;
-/** 成員自有裁切半平面暫存的起始容量（半平面數；不夠就加倍） */
-const INITIAL_MEMBER_PLANES = 24;
-
-/** 世界座標單位矩陣（記錄畫布起始變換，不含鏡頭；BridgeCapture 與 BridgeDrape 共用） */
-export const BRIDGE_IDENTITY = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as DOMMatrixReadOnly;
-
-/** 讀取來源圖的原始寬高（圖片用 naturalWidth／naturalHeight，畫布與其他用 width／height），寫進 out 不配置 */
-/** 這張來源圖現在畫不畫得出來：寬高是 0（還沒載完的圖片、被釋放的畫布）就畫不出來，Canvas 2D 的 drawImage 也是略過 */
-export function isDrawableImage(img: CanvasImageSource, scratch: { w: number; h: number }): boolean {
-    readImageSize(img, scratch);
-    return scratch.w > 0 && scratch.h > 0;
-}
-
-function readImageSize(img: CanvasImageSource, out: { w: number; h: number }): void {
-    if (typeof HTMLImageElement !== 'undefined' && img instanceof HTMLImageElement) {
-        out.w = img.naturalWidth;
-        out.h = img.naturalHeight;
-        return;
-    }
-    if (typeof HTMLVideoElement !== 'undefined' && img instanceof HTMLVideoElement) {
-        out.w = img.videoWidth;
-        out.h = img.videoHeight;
-        return;
-    }
-    if ('width' in img && 'height' in img) {
-        const w = img.width;
-        const h = img.height;
-        out.w = typeof w === 'number' ? w : w.baseVal.value;
-        out.h = typeof h === 'number' ? h : h.baseVal.value;
-        return;
-    }
-    out.w = 0;
-    out.h = 0;
-}
-
 function buildUnitHexPlanes(layout: HexLayout): Float32Array {
     const verts = HexGeometry.getVertices(1, true, layout);
     const pts = new Float64Array(DRAPE_HEX_PLANES * 2);
@@ -159,24 +121,13 @@ export function pruneClipPlanes(
     return kept;
 }
 
-/** 單一成員在原點記下的一筆四邊形（每幀重用物件池） */
-interface CapturedQuad {
-    image: CanvasImageSource;
-    sx: number; sy: number; sw: number; sh: number;
-    ox: number; oy: number;
-    ux: number; uy: number;
-    vx: number; vy: number;
+/** local 的一筆另外要記的：外框（逐格先粗略剔除）與零件光（逐格貼出去時才收；null＝沒有或收過了） */
+interface QuadExtra {
     minX: number; maxX: number; minY: number; maxY: number;
-    alpha: number;
-    r: number; g: number; b: number;
-    blend: BridgeBlendKind;
-    light: RecordedBlit['light'];
+    light: PartLight | null;
     lightU: number;
     lightV: number;
     lightScale: number;
-    /** 成員自帶裁切在 memberPlanes 的浮點數起點；clipCount === 0 表示無裁切 */
-    clipStart: number;
-    clipCount: number;
 }
 
 /** 本幀已記錄的一個 GroundDrapeLayer 成員（每幀重用物件池） */
@@ -193,15 +144,6 @@ interface CapturedMember {
     emitted: boolean;
 }
 
-function createCapturedQuad(image: CanvasImageSource): CapturedQuad {
-    return {
-        image, sx: 0, sy: 0, sw: 0, sh: 0, ox: 0, oy: 0, ux: 0, uy: 0, vx: 0, vy: 0,
-        minX: 0, maxX: 0, minY: 0, maxY: 0, alpha: 1, r: 1, g: 1, b: 1,
-        blend: BridgeBlend.OVER, clipStart: 0, clipCount: 0,
-        light: null, lightU: 0, lightV: 0, lightScale: 0,
-    };
-}
-
 function createCapturedMember(): CapturedMember {
     return {
         entryIndex: 0, x: 0, footY: 0, planeZ: NaN, ownQ: 0, ownR: 0,
@@ -210,122 +152,68 @@ function createCapturedMember(): CapturedMember {
 }
 
 /**
- * 畫家橋記錄端的貼地鋪設（ADR 0039）：每幀 prepare 把 GroundDrapeLayer 的每個成員在 MaskRecorder 上畫一次，
- * 記成原點局部四邊形；onTile 逐格複製、加位移與六角裁切（貼頂面）或在施法者格 emit（懸空平面）；
+ * 畫家橋記錄端的貼地鋪設（ADR 0039）：每幀 prepare 把 GroundDrapeLayer 的每個成員用 MaskRecorder 畫一次，
+ * 寫成原點局部四邊形；onTile 逐格複製、加位移與六角裁切（貼頂面）或在施法者格 emit（懸空平面）；
  * flushRemaining 在 op 迴圈後補 emit 沒遇到施法者格的懸空平面。
  */
 export class BridgeDrape {
     private readonly members: CapturedMember[] = [];
     private memberCount = 0;
-    private readonly quads: CapturedQuad[] = [];
-    private quadCount = 0;
-    private memberPlanes = new Float32Array(INITIAL_MEMBER_PLANES * BRIDGE_PLANE_FLOATS);
-    private memberPlaneFloats = 0;
+    /** 每個成員在自己原點畫一次的紀錄（members 的 quadStart、quadCount 指到這裡） */
+    private readonly local = new BridgeFrame();
+    private readonly extras: QuadExtra[] = [];
+    /** 畫成員時收到的零件光先記在那一筆上 */
+    private readonly holdLight: PartLightSink = {
+        addQuad: (_out, _q, light, u, v, scale) => {
+            const e = this.extra(this.local.count - 1);
+            e.light = light; e.lightU = u; e.lightV = v; e.lightScale = scale;
+            return true;
+        },
+    };
     private hasSurface = false;
     private pendingRaised = 0;
     private readonly clipScratch = new Float32Array((DRAPE_HEX_PLANES + MAX_CLIP_PLANES) * BRIDGE_PLANE_FLOATS);
-    private readonly imgSize = { w: 0, h: 0 };
     private readonly memberInfo: DrapeMemberInfo = {
         x: 0, footY: 0, planeZ: NaN, ownQ: 0, ownR: 0, blend: 'source-over',
     };
 
-    /** 本幀開始時把 GroundDrapeLayer 每個成員在 MaskRecorder 上畫一次並存成局部四邊形 */
+    private extra(i: number): QuadExtra {
+        return this.extras[i] ??= { minX: 0, maxX: 0, minY: 0, maxY: 0, light: null, lightU: 0, lightV: 0, lightScale: 0 };
+    }
+
+    /** 本幀開始時把 GroundDrapeLayer 每個成員用 MaskRecorder 畫一次，存成局部四邊形 */
     public prepare(drape: GroundDrapeLayer, rec: MaskRecorder, layout: HexLayout, t: number, out: BridgeFrame): void {
+        const local = this.local;
+        for (let i = 0; i < local.count; i++) this.extras[i].light = null;
+        local.reset();
         this.memberCount = 0;
-        this.quadCount = 0;
-        this.memberPlaneFloats = 0;
         this.hasSurface = false;
         this.pendingRaised = 0;
 
         const total = drape.size;
-        if (total === 0) return;
-
         const info = this.memberInfo;
-        const size = this.imgSize;
 
         for (let i = 0; i < total; i++) {
             if (!drape.readMember(i, info)) continue;
             const isRaised = !Number.isNaN(info.planeZ);
-            const initBlend: GlobalCompositeOperation = isRaised ? 'source-over' : info.blend;
-            const ctx = rec.begin(BRIDGE_IDENTITY, 1, initBlend);
-            drape.paintEntry(i, ctx, layout, t);
-            const n = rec.end();
-            if (n === 0) continue;
-
             const memberBlend = bridgeBlendOf(info.blend);
-            const overrideBlend = memberBlend === BridgeBlend.SCREEN || memberBlend === BridgeBlend.ADD ? memberBlend : null;
-            const quadStart = this.quadCount;
-
-            for (let j = 0; j < n; j++) {
-                const b = rec.at(j);
-                const blend = memberBlend === null
-                    ? null
-                    : (overrideBlend !== null ? overrideBlend : bridgeBlendOf(b.compositeOp));
-                if (blend === null) {
-                    out.stats.badBlend++;
-                    continue;
-                }
-
-                const whole = rec.isWhole(b);
-                const natural = rec.isNatural(b);
-                if (!isDrawableImage(b.image, size)) continue;
-                const sx = whole ? 0 : b.sx;
-                const sy = whole ? 0 : b.sy;
-                const sw = whole ? size.w : b.sw;
-                const sh = whole ? size.h : b.sh;
-                const dw = natural ? size.w : b.dw;
-                const dh = natural ? size.h : b.dh;
-
-                const ox = b.a * b.dx + b.c * b.dy + b.e;
-                const oy = b.b * b.dx + b.d * b.dy + b.f;
-                const ux = b.a * dw;
-                const uy = b.b * dw;
-                const vx = b.c * dh;
-                const vy = b.d * dh;
-
-                let clipStart = 0;
-                let clipCount = 0;
-                if (b.clip !== NO_CLIP) {
-                    clipCount = rec.clipPlaneCount(b.clip);
-                    const floats = clipCount * BRIDGE_PLANE_FLOATS;
-                    if (this.memberPlaneFloats + floats > this.memberPlanes.length) {
-                        const grown = new Float32Array(Math.max(this.memberPlanes.length * 2, this.memberPlaneFloats + floats));
-                        grown.set(this.memberPlanes);
-                        this.memberPlanes = grown;
-                    }
-                    const srcBuf = rec.clipPlaneBuffer();
-                    const srcOff = rec.clipPlaneStart(b.clip);
-                    clipStart = this.memberPlaneFloats;
-                    for (let k = 0; k < floats; k++) this.memberPlanes[clipStart + k] = srcBuf[srcOff + k];
-                    this.memberPlaneFloats += floats;
-                }
-
-                let q = this.quads[this.quadCount];
-                if (!q) {
-                    q = createCapturedQuad(b.image);
-                    this.quads.push(q);
-                }
-                this.quadCount++;
-                q.image = b.image;
-                q.sx = sx; q.sy = sy; q.sw = sw; q.sh = sh;
-                q.ox = ox; q.oy = oy; q.ux = ux; q.uy = uy; q.vx = vx; q.vy = vy;
-                q.minX = ox + Math.min(0, ux) + Math.min(0, vx);
-                q.maxX = ox + Math.max(0, ux) + Math.max(0, vx);
-                q.minY = oy + Math.min(0, uy) + Math.min(0, vy);
-                q.maxY = oy + Math.max(0, uy) + Math.max(0, vy);
-                q.alpha = b.alpha;
-                q.r = b.cr; q.g = b.cg; q.b = b.cb;
-                q.blend = blend;
-                q.clipStart = clipStart;
-                q.clipCount = clipCount;
-                q.light = b.light;
-                q.lightU = b.lightU;
-                q.lightV = b.lightV;
-                q.lightScale = b.lightScale;
+            if (memberBlend === null) {
+                out.stats.badBlend++;
+                continue;
             }
-
-            const quadCount = this.quadCount - quadStart;
+            const quadStart = local.count;
+            const ctx = rec.begin(local, BridgeSegment.DRAPE, NO_FLOOR, 0, 0, this.holdLight,
+                isRaised ? 'source-over' : info.blend, memberBlend === BridgeBlend.OVER ? null : memberBlend);
+            drape.paintEntry(i, ctx, layout, t);
+            const quadCount = local.count - quadStart;
             if (quadCount === 0) continue;
+            for (let k = quadStart; k < local.count; k++) {
+                const q = local.at(k), e = this.extra(k);
+                e.minX = q.ox + Math.min(0, q.ux) + Math.min(0, q.vx);
+                e.maxX = q.ox + Math.max(0, q.ux) + Math.max(0, q.vx);
+                e.minY = q.oy + Math.min(0, q.uy) + Math.min(0, q.vy);
+                e.maxY = q.oy + Math.max(0, q.uy) + Math.max(0, q.vy);
+            }
 
             let mem = this.members[this.memberCount];
             if (!mem) {
@@ -346,13 +234,17 @@ export class BridgeDrape {
             if (isRaised) this.pendingRaised++;
             else this.hasSurface = true;
         }
+        out.stats.nonBlit += local.stats.nonBlit;
+        out.stats.badClip += local.stats.badClip;
+        out.stats.badBlend += local.stats.badBlend;
+        out.stats.badState += local.stats.badState;
     }
 
     /**
      * TERRAIN op 畫完格線標示之後呼叫：對蓋到這一格的貼頂面成員 emit 貼地四邊形（裁成這一格的六角），
      * 並對腳下是這一格的懸空平面成員 emit 整個平面（不裁切）。掉落中的地塊（op.z < 0）不畫。
      */
-    public onTile(drape: GroundDrapeLayer, op: RenderOp, layout: HexLayout, out: BridgeFrame, lights: EventLightCandidates | null = null): void {
+    public onTile(drape: GroundDrapeLayer, op: RenderOp, layout: HexLayout, out: BridgeFrame, lights: PartLightSink | null = null): void {
         if (this.memberCount === 0 || op.z < 0) return;
 
         const tileCx = op.tx;
@@ -377,16 +269,17 @@ export class BridgeDrape {
                 const qEnd = mem.quadStart + mem.quadCount;
 
                 for (let qi = mem.quadStart; qi < qEnd; qi++) {
-                    const mq = this.quads[qi];
+                    const box = this.extras[qi];
                     if (
-                        mq.maxX + shiftX < hexMinX || mq.minX + shiftX > hexMaxX ||
-                        mq.maxY + shiftY < hexMinY || mq.minY + shiftY > hexMaxY
+                        box.maxX + shiftX < hexMinX || box.minX + shiftX > hexMaxX ||
+                        box.maxY + shiftY < hexMinY || box.minY + shiftY > hexMaxY
                     ) {
                         continue;
                     }
 
+                    const mq = this.local.at(qi);
                     let clipId: number;
-                    if (mq.clipCount === 0) {
+                    if (mq.clip === NO_BRIDGE_CLIP) {
                         if (tileClipId === NO_BRIDGE_CLIP) {
                             if (!tileClipWritten) {
                                 writeDrapeHexClip(this.clipScratch, 0, tileCx, tileCy, DRAPE_HEX_RADIUS, layout);
@@ -400,8 +293,7 @@ export class BridgeDrape {
                             writeDrapeHexClip(this.clipScratch, 0, tileCx, tileCy, DRAPE_HEX_RADIUS, layout);
                             tileClipWritten = true;
                         }
-                        this.copyShiftedPlanes(mq.clipStart, mq.clipCount, DRAPE_HEX_FLOATS, shiftX, shiftY);
-                        let totalPlanes = DRAPE_HEX_PLANES + mq.clipCount;
+                        let totalPlanes = DRAPE_HEX_PLANES + this.copyShiftedPlanes(mq.clip, DRAPE_HEX_FLOATS, shiftX, shiftY);
                         if (totalPlanes > MAX_CLIP_PLANES) {
                             // 邊太多：去掉切不到這一塊的邊（不改畫面）；去完還放不下才算記不下來
                             totalPlanes = pruneClipPlanes(this.clipScratch, DRAPE_HEX_PLANES, totalPlanes, mq, shiftX, shiftY);
@@ -415,7 +307,7 @@ export class BridgeDrape {
                         clipId = totalPlanes > 0 ? out.addClip(this.clipScratch, 0, totalPlanes) : NO_BRIDGE_CLIP;
                     }
 
-                    this.emitQuad(mq, shiftX, shiftY, planeY, clipId, out, lights);
+                    this.emitQuad(qi, shiftX, shiftY, planeY, clipId, out, lights);
                 }
             }
         }
@@ -432,7 +324,7 @@ export class BridgeDrape {
     }
 
     /** op 迴圈結束後呼叫：把施法者腳下格不在本幀 TERRAIN op（畫面外或掉落中）的懸空平面補 emit */
-    public flushRemaining(out: BridgeFrame, lights: EventLightCandidates | null = null): void {
+    public flushRemaining(out: BridgeFrame, lights: PartLightSink | null = null): void {
         if (this.pendingRaised === 0) return;
         for (let m = 0; m < this.memberCount; m++) {
             const mem = this.members[m];
@@ -440,29 +332,24 @@ export class BridgeDrape {
         }
     }
 
-    private emitRaised(mem: CapturedMember, out: BridgeFrame, lights: EventLightCandidates | null): void {
+    private emitRaised(mem: CapturedMember, out: BridgeFrame, lights: PartLightSink | null): void {
         mem.emitted = true;
         this.pendingRaised--;
         const shiftX = mem.x;
         const shiftY = mem.footY - mem.planeZ;
         const qEnd = mem.quadStart + mem.quadCount;
         for (let qi = mem.quadStart; qi < qEnd; qi++) {
-            const mq = this.quads[qi];
-            let clipId = NO_BRIDGE_CLIP;
-            if (mq.clipCount > 0) {
-                if (mq.clipCount > MAX_CLIP_PLANES) {
-                    out.stats.badClip++;
-                    continue;
-                }
-                this.copyShiftedPlanes(mq.clipStart, mq.clipCount, 0, shiftX, shiftY);
-                clipId = out.addClip(this.clipScratch, 0, mq.clipCount);
-            }
-            this.emitQuad(mq, shiftX, shiftY, mem.planeZ, clipId, out, lights);
+            const { clip } = this.local.at(qi);
+            const clipId = clip === NO_BRIDGE_CLIP ? NO_BRIDGE_CLIP : out.addClip(this.clipScratch, 0, this.copyShiftedPlanes(clip, 0, shiftX, shiftY));
+            this.emitQuad(qi, shiftX, shiftY, mem.planeZ, clipId, out, lights);
         }
     }
 
-    private copyShiftedPlanes(srcStart: number, count: number, dstStart: number, shiftX: number, shiftY: number): void {
-        const src = this.memberPlanes;
+    /** local 的裁切狀態 clip 平移後寫進 clipScratch[dstStart..]，回半平面數 */
+    private copyShiftedPlanes(clip: number, dstStart: number, shiftX: number, shiftY: number): number {
+        const src = this.local.clipPlaneBuffer();
+        const srcStart = this.local.clipStartOf(clip);
+        const count = this.local.clipCountOf(clip);
         const dst = this.clipScratch;
         for (let p = 0; p < count; p++) {
             const s = srcStart + p * BRIDGE_PLANE_FLOATS;
@@ -473,10 +360,12 @@ export class BridgeDrape {
             dst[d + 1] = ny;
             dst[d + 2] = src[s + 2] - (nx * shiftX + ny * shiftY);
         }
+        return count;
     }
 
-    private emitQuad(mq: CapturedQuad, shiftX: number, shiftY: number, planeY: number, clipId: number, out: BridgeFrame, lights: EventLightCandidates | null): void {
-        const q = out.next(mq.image);
+    private emitQuad(index: number, shiftX: number, shiftY: number, planeY: number, clipId: number, out: BridgeFrame, lights: PartLightSink | null): void {
+        const mq: BridgeQuad = this.local.at(index);
+        const q = out.next(mq.image, mq.imageW, mq.imageH);
         q.sx = mq.sx; q.sy = mq.sy; q.sw = mq.sw; q.sh = mq.sh;
         q.ox = mq.ox + shiftX; q.oy = mq.oy + shiftY;
         q.ux = mq.ux; q.uy = mq.uy;
@@ -488,6 +377,7 @@ export class BridgeDrape {
         q.planeY = planeY;
         q.segment = BridgeSegment.DRAPE;
         q.clip = clipId;
-        if (mq.light && lights?.addQuad(out, q, mq.light, mq.lightU, mq.lightV, mq.lightScale)) mq.light = null;
+        const e = this.extras[index];
+        if (e.light && lights?.addQuad(out, q, e.light, e.lightU, e.lightV, e.lightScale)) e.light = null;
     }
 }

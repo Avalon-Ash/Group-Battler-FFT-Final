@@ -1,11 +1,10 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  BridgeCapture — 畫家橋的記錄端（ADR 0038、0039）          ║
-// ║  職責：讓現有的 painter 在記錄畫布上照原樣跑一次，把記到   ║
-// ║        的每一筆貼圖與純色填色寫成 BridgeFrame 的紀錄       ║
+// ║  職責：照這一幀排好的順序，把每個 op 交給它的 painter，用   ║
+// ║        同一支畫筆（MaskRecorder）直接寫進 BridgeFrame      ║
 // ║        （2D 世界座標、平面標記、所屬的段）。               ║
 // ║  上游：RenderPipeline.bridgeInputs（這一幀排好的 op、單位  ║
-// ║        快照、狀態零件層、單位的繪製入口）；記錄畫布是      ║
-// ║        bridge/MaskRecorder。                               ║
+// ║        快照、狀態零件層、單位的繪製入口）。                ║
 // ║  下游：engine/render3d/bridge（只吃紀錄）。                ║
 // ║  [ARCH] 這個檔只由 Render3D（延後載入）與工具 import：     ║
 // ║  進入點不 import 它。                                      ║
@@ -17,17 +16,13 @@
 // ║  op 時於 op 迴圈結束後補 emit 懸空平面。                   ║
 // ║  [ARCH] 棋座（PEDESTAL）的水平面＝腳下高度，不推算。       ║
 // ║  [ARCH] 單位身上的貼地零件可以浮在空中（護盾的環、頭頂的   ║
-// ║  光圈）：它畫在腳底上方多高，水平面就在地面上方多高        ║
-// ║  （planeY＝腳下高度＋max(0, 腳底的繪製 Y − 四邊形中心的    ║
-// ║  繪製 Y)）。這是從位置推的近似：環的中心在單位軸線上時     ║
-// ║  是對的；繞著單位轉的小零件會把前後的偏移當成高低。要      ║
-// ║  精確得讓 drawPart 自己帶高度，還沒做。                    ║
+// ║  光圈）：給畫筆 floorDrawY，高度的推算在 MaskRecorder。    ║
 // ║  [ARCH] 奧義命中光爆（ULT_IMPACT）最後逐顆記：加法直立面，  ║
 // ║  planeY＝地面 Y＋這一顆的半徑（整顆在命中點前面，下半截     ║
 // ║  不會被自己腳下的地面切掉；前方的高地塊仍會擋住它）。       ║
 // ║  [ARCH] 不對齊裝置像素：記錄的座標是 op 的原始畫點。       ║
 // ║  [ARCH] 危害區直出（HazardEmit，seams.md 包 1）：HAZARD op ║
-// ║  不經記錄畫布，用 HazardPainter.layout 直接寫進同一個      ║
+// ║  不經畫筆，用 HazardPainter.layout 直接寫進同一個      ║
 // ║  frame 的同一個位置（op 迴圈裡）；層序＝RenderList 的序。  ║
 // ║  setHazardMode 切換（OFF 照舊記錄；CHECK 兩條都跑比對）。  ║
 // ║  [ARCH] 事件光只觀察同一批已記錄的 PartSpec 光源，沿用   ║
@@ -37,11 +32,10 @@
 import type { HexLayout } from '../../../types';
 import type { BridgeInputs } from '../RenderPipeline';
 import {
-    BRIDGE_SEGMENT_PLANE, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, bridgeBlendOf,
-    type BridgePlaneKind, type BridgeSegmentKind,
+    BridgeFrame, BridgeSegment,
 } from './BridgeFrame';
-import { BRIDGE_IDENTITY, BridgeDrape, isDrawableImage } from './BridgeDrape';
-import { MaskRecorder, NO_CLIP } from './MaskRecorder';
+import { BridgeDrape } from './BridgeDrape';
+import { MaskRecorder, NO_FLOOR } from './MaskRecorder';
 import { RenderDispatcher } from '../RenderDispatcher';
 import { RenderOpType } from '../RenderList';
 import { HazardPainter } from '../grid/painters/HazardPainter';
@@ -53,29 +47,21 @@ import { GridOverlays } from '../grid/GridOverlays';
 import type { Particle } from '../../presentation/vfx/state';
 import type { EventLightCandidates } from './EventLightCandidates';
 
-/** 這一段不屬於任何單位（flush 的 floorDrawY） */
-const NO_FLOOR = Number.NEGATIVE_INFINITY;
-/** 平行四邊形的中心＝原點加兩條邊各一半 */
-const HALF = 0.5;
-
 export class BridgeCapture {
     private recorder: MaskRecorder | null = null;
     private readonly drape = new BridgeDrape();
-    /** 同一次 begin／end 內，MaskRecorder 裁切序號 → BridgeFrame 裁切序號（去重、重用陣列） */
-    private readonly clipMap: number[] = [];
-    private readonly imgSize = { w: 0, h: 0 };
     private readonly hazardEmitter = new HazardEmitter();
     private hazardMode: HazardDirectModeKind = HazardDirectMode.ON;
     private obstacleSkip: ((type: string) => boolean) | null = null;
     private particleSkip: ((p: Particle) => boolean) | null = null;
-    /** CHECK 模式下直出那一份的暫存 frame（和記錄畫布那份比對，用完即丟） */
+    /** CHECK 模式下直出那一份的暫存 frame（和畫筆那份比對，用完即丟） */
     private hazardScratch: BridgeFrame | null = null;
 
     constructor(private readonly lights: EventLightCandidates | null = null) {}
     /** CHECK 模式的累計比對結果 */
     public readonly hazardCheck: HazardCheckStats = createHazardCheckStats();
 
-    /** 危害區怎麼記：ON＝直出、OFF＝記錄畫布、CHECK＝兩條都跑比對（紀錄照記錄畫布） */
+    /** 危害區怎麼記：ON＝直出、OFF＝經畫筆、CHECK＝兩條都跑比對（紀錄照畫筆那份） */
     public setHazardMode(mode: HazardDirectModeKind): void {
         this.hazardMode = mode;
     }
@@ -104,12 +90,8 @@ export class BridgeCapture {
     public capture(inputs: BridgeInputs, layout: HexLayout, t: number, out: BridgeFrame): BridgeFrame {
         out.reset();
         this.lights?.reset();
-        const rec = this.recorder ?? (this.recorder = new MaskRecorder(this.lights !== null));
-        const st = rec.stats;
-        const prevNonBlit = st.nonBlit;
-        const prevBadClip = st.badClip;
-        const prevBadBlend = st.badBlend;
-        const prevBadState = st.badState;
+        const rec = this.recorder ??= new MaskRecorder();
+        const lights = this.lights;
 
         const { ops, units, drape } = inputs;
         this.drape.prepare(drape, rec, layout, t, out);
@@ -119,16 +101,14 @@ export class BridgeCapture {
             if (type === RenderOpType.TERRAIN) {
                 if (op.z < 0) continue;
                 if (op.oStatus || op.oDanger || op.oHasUnit || (op.oLightCol && op.oLightInt > 0)) {
-                    const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
+                    const ctx = rec.begin(out, BridgeSegment.TILE_OVERLAY, NO_FLOOR, op.y - (op.ty - op.th), op.y + op.sortBias, lights);
                     GridOverlays.drawOverlays(ctx, op.tx, op.ty, op.th, op.tsize, op.oStatus, op.oDanger, op.oLightCol, op.oLightInt,
                         false, '', false, false, false, op.oHasUnit, op.tq, op.tr, op.time, layout);
-                    this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.TILE_OVERLAY, op.y - (op.ty - op.th), op.y + op.sortBias);
                 }
                 this.drape.onTile(drape, op, layout, out, this.lights);
             } else if (type === RenderOpType.OVERLAY) {
-                const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
+                const ctx = rec.begin(out, BridgeSegment.OVERLAY, NO_FLOOR, op.y - (op.ty - op.th), op.y + op.sortBias, lights);
                 RenderDispatcher.dispatch(ctx, op, layout, t);
-                this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.OVERLAY, op.y - (op.ty - op.th), op.y + op.sortBias);
             } else if (type === RenderOpType.HAZARD) {
                 if (!op.oHazard) continue;
                 const groundY = op.y - op.ty;
@@ -140,9 +120,7 @@ export class BridgeCapture {
                     continue;
                 }
                 const l0 = out.count;
-                const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
-                RenderDispatcher.dispatch(ctx, op, layout, t);
-                this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.HAZARD, groundY, uprightY);
+                RenderDispatcher.dispatch(rec.begin(out, BridgeSegment.HAZARD, NO_FLOOR, groundY, uprightY, lights), op, layout, t);
                 if (this.hazardMode === HazardDirectMode.CHECK) {
                     const scratch = this.hazardScratch ?? (this.hazardScratch = new BridgeFrame());
                     scratch.reset();
@@ -152,9 +130,7 @@ export class BridgeCapture {
                 }
             } else if (type === RenderOpType.OBSTACLE) {
                 if (this.obstacleSkip?.(op.ttype)) continue;
-                const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
-                RenderDispatcher.dispatch(ctx, op, layout, t);
-                this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.OBSTACLE, op.y - op.ty, op.y + op.sortBias);
+                RenderDispatcher.dispatch(rec.begin(out, BridgeSegment.OBSTACLE, NO_FLOOR, op.y - op.ty, op.y + op.sortBias, lights), op, layout, t);
             } else if (type === RenderOpType.UNIT) {
                 const agent = op.agent;
                 if (!agent) continue;
@@ -163,30 +139,23 @@ export class BridgeCapture {
                 const uprightY = frame ? frame.sortY + frame.sortBias : op.y + op.sortBias;
                 const floorY = frame ? frame.drawY : op.ty;
 
-                units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'PEDESTAL', agent, op.tx, op.ty, op.time, layout);
+                const part = (segment: BridgeSegment, floor: number, name: 'PEDESTAL' | 'CORE_BEHIND' | 'CORE_FRONT'): void =>
+                    units.drawBridgePart(rec.begin(out, segment, floor, groundY, uprightY, lights), name, agent, op.tx, op.ty, op.time, layout);
                 // 棋座貼在腳下那一格的地面：不套「懸空的貼地零件」的高度推算（它的圖畫在腳底上方幾 px，推算會把它抬到小腿）
-                this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.PEDESTAL, groundY, uprightY);
-
-                units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'CORE_BEHIND', agent, op.tx, op.ty, op.time, layout);
-                this.flush(rec, rec.end(), out, floorY, BridgeSegment.CORE_BEHIND, groundY, uprightY);
-
-                units.drawBridgePart(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), 'CORE_FRONT', agent, op.tx, op.ty, op.time, layout);
-                this.flush(rec, rec.end(), out, floorY, BridgeSegment.CORE_FRONT, groundY, uprightY);
+                part(BridgeSegment.PEDESTAL, NO_FLOOR, 'PEDESTAL');
+                part(BridgeSegment.CORE_BEHIND, floorY, 'CORE_BEHIND');
+                part(BridgeSegment.CORE_FRONT, floorY, 'CORE_FRONT');
             } else if (type === RenderOpType.AURA) {
                 if (!op.agent) continue;
                 const frame = op.unitFrame;
                 const groundY = frame ? frame.sortY - frame.drawY : op.y - op.ty;
-                units.drawAura(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), op.agent, op.tx, op.ty, op.time, layout);
-                this.flush(rec, rec.end(), out, frame ? frame.drawY : op.ty, BridgeSegment.AURA, groundY, op.y + op.sortBias);
+                units.drawAura(rec.begin(out, BridgeSegment.AURA, frame ? frame.drawY : op.ty, groundY, op.y + op.sortBias, lights),
+                    op.agent, op.tx, op.ty, op.time, layout);
             } else if (type === RenderOpType.VFX) {
                 if (!op.particle || this.particleSkip?.(op.particle)) continue;
-                const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
-                RenderDispatcher.dispatch(ctx, op, layout, t);
-                this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.VFX, op.y - op.ty, op.y + op.sortBias);
+                RenderDispatcher.dispatch(rec.begin(out, BridgeSegment.VFX, NO_FLOOR, op.y - op.ty, op.y + op.sortBias, lights), op, layout, t);
             } else if (type === RenderOpType.PROJECTILE) {
-                const ctx = rec.begin(BRIDGE_IDENTITY, 1, 'source-over');
-                RenderDispatcher.dispatch(ctx, op, layout, t);
-                this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.PROJECTILE, op.y - op.pVisY, op.y + op.sortBias);
+                RenderDispatcher.dispatch(rec.begin(out, BridgeSegment.PROJECTILE, NO_FLOOR, op.y - op.pVisY, op.y + op.sortBias, lights), op, layout, t);
             }
         }
         this.drape.flushRemaining(out, this.lights);
@@ -198,97 +167,15 @@ export class BridgeCapture {
             const frame = list[i];
             const groundY = frame.sortY - frame.drawY;
             const uprightY = frame.sortY + frame.sortBias;
-            status.drawUnit(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), frame, t, layout, tileValid);
-            this.flush(rec, rec.end(), out, frame.floorY, BridgeSegment.STATUS, groundY, uprightY);
+            status.drawUnit(rec.begin(out, BridgeSegment.STATUS, frame.floorY, groundY, uprightY, lights), frame, t, layout, tileValid);
         }
 
         const { ultWorld } = inputs;
         const impacts = ultWorld.activeImpacts(t);
         for (let i = 0; i < impacts.length; i++) {
             const imp = impacts[i];
-            ultWorld.drawImpact(rec.begin(BRIDGE_IDENTITY, 1, 'source-over'), imp, t);
-            this.flush(rec, rec.end(), out, NO_FLOOR, BridgeSegment.ULT_IMPACT, 0, imp.y + ultWorld.impactRadius(imp, t));
+            ultWorld.drawImpact(rec.begin(out, BridgeSegment.ULT_IMPACT, NO_FLOOR, 0, imp.y + ultWorld.impactRadius(imp, t), lights), imp, t);
         }
-
-        out.stats.nonBlit += st.nonBlit - prevNonBlit;
-        out.stats.badClip += st.badClip - prevBadClip;
-        out.stats.badBlend += st.badBlend - prevBadBlend;
-        out.stats.badState += st.badState - prevBadState;
         return out;
-    }
-
-    /**
-     * 把 MaskRecorder 剛記下的 n 筆換成 BridgeFrame 的四邊形紀錄。
-     * @param floorDrawY 所屬單位腳底的繪製 Y（單位身上的段）；不屬於單位的段傳 NO_FLOOR
-     */
-    private flush(
-        rec: MaskRecorder,
-        n: number,
-        out: BridgeFrame,
-        floorDrawY: number,
-        segment: BridgeSegmentKind,
-        groundPlaneY: number,
-        uprightPlaneY: number
-    ): void {
-        if (n === 0) return;
-        const clipStates = rec.clipStateCount;
-        const clipMap = this.clipMap;
-        if (clipMap.length < clipStates) clipMap.length = clipStates;
-        for (let c = 0; c < clipStates; c++) clipMap[c] = NO_BRIDGE_CLIP;
-
-        const defaultPlane = BRIDGE_SEGMENT_PLANE[segment];
-        const size = this.imgSize;
-
-        for (let i = 0; i < n; i++) {
-            const b = rec.at(i);
-            const blend = bridgeBlendOf(b.compositeOp);
-            if (blend === null) {
-                out.stats.badBlend++;
-                continue;
-            }
-
-            const whole = rec.isWhole(b);
-            const natural = rec.isNatural(b);
-            if (!isDrawableImage(b.image, size)) continue;
-            const sx = whole ? 0 : b.sx;
-            const sy = whole ? 0 : b.sy;
-            const sw = whole ? size.w : b.sw;
-            const sh = whole ? size.h : b.sh;
-            const dw = natural ? size.w : b.dw;
-            const dh = natural ? size.h : b.dh;
-
-            let clipId = NO_BRIDGE_CLIP;
-            if (b.clip !== NO_CLIP) {
-                clipId = clipMap[b.clip];
-                if (clipId === NO_BRIDGE_CLIP) {
-                    clipId = out.addClip(rec.clipPlaneBuffer(), rec.clipPlaneStart(b.clip), rec.clipPlaneCount(b.clip));
-                    clipMap[b.clip] = clipId;
-                }
-            }
-
-            const plane: BridgePlaneKind = b.plane === BridgePlane.GROUND || b.plane === BridgePlane.UPRIGHT
-                ? b.plane
-                : defaultPlane;
-
-            const q = out.next(b.image);
-            q.sx = sx; q.sy = sy; q.sw = sw; q.sh = sh;
-            q.ox = b.a * b.dx + b.c * b.dy + b.e;
-            q.oy = b.b * b.dx + b.d * b.dy + b.f;
-            q.ux = b.a * dw;
-            q.uy = b.b * dw;
-            q.vx = b.c * dh;
-            q.vy = b.d * dh;
-            q.alpha = b.alpha;
-            q.r = b.cr; q.g = b.cg; q.b = b.cb;
-            q.blend = blend;
-            q.plane = plane;
-            if (plane !== BridgePlane.GROUND) q.planeY = uprightPlaneY;
-            // 單位身上浮在空中的貼地零件：畫在腳底上方多高，水平面就高多少（檔頭）
-            else if (floorDrawY === NO_FLOOR) q.planeY = groundPlaneY;
-            else q.planeY = groundPlaneY + Math.max(0, floorDrawY - (q.oy + (q.uy + q.vy) * HALF));
-            q.segment = segment;
-            q.clip = clipId;
-            if (b.light) this.lights?.addQuad(out, q, b.light, b.lightU, b.lightV, b.lightScale);
-        }
     }
 }

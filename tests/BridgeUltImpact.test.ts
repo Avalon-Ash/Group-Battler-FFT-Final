@@ -8,31 +8,10 @@ import { ultFeelStore } from '../engine/presentation/vfx/UltFeelStore';
 import { ULT_FEEL } from '../constants';
 import { Team, type HexLayout } from '../types';
 
-// node 沒有 canvas：烘焙用的畫布給假的；記錄畫布只追蹤變換與狀態（同 MaskRecorder.test.ts 的假 context），其餘方法由 MaskRecorder 換掉
-const { fakeCtx } = vi.hoisted(() => ({
-    fakeCtx() {
-        let m = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
-        const stack: { m: typeof m; alpha: number; op: string }[] = [];
-        const ctx = {
-            globalAlpha: 1, globalCompositeOperation: 'source-over', filter: 'none', shadowBlur: 0, shadowColor: 'rgba(0, 0, 0, 0)',
-            shadowOffsetX: 0, shadowOffsetY: 0,
-            fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineJoin: 'miter', miterLimit: 10,
-            getLineDash: (): number[] => [],
-            setLineDash: (): void => { /* 假 context 不記虛線 */ },
-            fillRect() { /* 純色來源圖 */ },
-            setTransform(a: number, b: number, c: number, d: number, e: number, f: number) { m = { a, b, c, d, e, f }; },
-            getTransform: () => ({ ...m }),
-            translate(x: number, y: number) { m = { ...m, e: m.a * x + m.c * y + m.e, f: m.b * x + m.d * y + m.f }; },
-            save() { stack.push({ m, alpha: ctx.globalAlpha, op: ctx.globalCompositeOperation }); },
-            restore() { const s = stack.pop(); if (s) { m = s.m; ctx.globalAlpha = s.alpha; ctx.globalCompositeOperation = s.op; } },
-        };
-        return ctx;
-    },
-}));
-
+// node 沒有 canvas：烘焙用的畫布與畫筆的純色來源圖給假的
 vi.mock('../engine/graphics/CanvasUtils', async (original) => ({
     ...await original<typeof import('../engine/graphics/CanvasUtils')>(),
-    createRawCanvas: () => { const ctx = fakeCtx(); return { width: 0, height: 0, getContext: () => ctx }; },
+    createRawCanvas: () => ({ width: 0, height: 0, getContext: () => ({ fillRect() { /* 純色來源圖 */ } }) }),
     createCanvas: (width: number, height: number) => ({ canvas: { width, height }, ctx: {} }),
 }));
 
