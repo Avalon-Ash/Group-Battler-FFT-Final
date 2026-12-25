@@ -84,11 +84,9 @@ function clearMaps(mat: ShaderMaterial): void {
     (mat.uniforms.maps.value as (Texture | null)[]).fill(null);
 }
 
-const search = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+const OLD_SEND = typeof location !== 'undefined' && new URLSearchParams(location.search).get(R3D_BRIDGE.OLD_SEND_QUERY_KEY) === '1';
 const SHADER_DEFINES = {
-    BATCH_TEXTURES: R3D_BRIDGE.BATCH_TEXTURES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES,
-    ...(search.get(R3D_BRIDGE.SHADE_QUERY_KEY) === '0' && { NO_SHADE: 1 }),
-    ...(search.get(R3D_BRIDGE.RASTER_QUERY_KEY) === '0' && { NO_RASTER: 1 }),
+    BATCH_TEXTURES: R3D_BRIDGE.BATCH_TEXTURES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES, ...(OLD_SEND && { FLAT_TAG: 1 }),
 };
 
 
@@ -246,6 +244,7 @@ export class BridgeLayer {
     public sync(frame: BridgeFrame, cropMarginPx: number | null = null): void {
         this.textures.beginFrame();
         this.geom.build(frame, cropMarginPx);
+        if (OLD_SEND) this.geom.resendIndex();
 
         const runCount = this.geom.runCount;
         this.stats.quads = this.geom.quadCount;

@@ -21,9 +21,10 @@
 // ║  函數），不改位置、順序、混合、顏色、段；紀錄（BridgeFrame）║
 // ║  不變，著色器照舊算反鋸齒。大圖被一格六角裁切時不再整張    ║
 // ║  光柵化 N 次。                                             ║
-// ║  [ARCH] 實體頂點依裁切面數排列，索引仍照原畫序。各裁切    ║
-// ║  緩衝只寫入並上傳會用到它的連續前綴。其餘屬性與索引      ║
-// ║  上傳本幀的有效前綴；首次建立或 GL 還原由 three 上傳整份。║
+// ║  [ARCH] 頂點照畫的順序放，索引固定不動（ADR 0074）：每幀  ║
+// ║  改寫的索引在 iPhone 上要等顯示卡。屬性上傳本幀的有效前綴，║
+// ║  裁切各組送到最後一筆用到它的為止；首次建立或 GL 還原由    ║
+// ║  three 上傳整份。                                          ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InterleavedBuffer, InterleavedBufferAttribute, Vector3 } from 'three';
@@ -42,7 +43,7 @@ import { WorldSpace } from '../WorldSpace';
 import { cropToClip, createCropRange } from './BridgeCrop';
 import {
     BRIDGE_CLIP_GROUP_SIZES, BRIDGE_CLIP_INSIDE, BRIDGE_INDICES_PER_QUAD, BRIDGE_QUAD_INDICES,
-    BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD, BridgeClipSlots, getBridgeImageHeight, getBridgeImageWidth,
+    BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD, getBridgeImageHeight, getBridgeImageWidth,
 } from './bridgeShared';
 
 const POS_SIZE = 3;
@@ -162,14 +163,13 @@ export class BridgeGeometry {
     private posArr = new Float32Array(0);
     private surfaceArr = new Float32Array(0);
     private tagArr = new Uint8Array(0);
-    private indices: Uint16Array | Uint32Array = new Uint16Array(0);
     private posUpload!: BridgeUploadPrefix;
     private surfaceUpload!: BridgeUploadPrefix;
     private tagUpload!: BridgeUploadPrefix;
-    private indexUpload!: BridgeUploadPrefix;
     private readonly clipArrs: Float32Array[] = [];
     private readonly clipUploads: BridgeUploadPrefix[] = [];
-    private readonly clipSlots = new BridgeClipSlots();
+    /** 各裁切組要送到第幾筆（這一幀最後一筆用到這組的＋1） */
+    private readonly clipEnds = BRIDGE_CLIP_GROUP_SIZES.map(() => 0);
     private slotToQuad = new Uint32Array(0);
     /** 排 screen 用：一張來源圖在這一串裡的序號、每筆的序號、計數 */
     private readonly imageRank = new Map<CanvasImageSource, number>();
@@ -238,12 +238,10 @@ export class BridgeGeometry {
         this.fillOrder(frame, count);
         const order = this.slotToQuad;
         const tagArr = this.tagArr;
-        const indices = this.indices;
-        const clipSlots = this.clipSlots;
-        clipSlots.build(frame, order);
+        const clipEnds = this.clipEnds;
+        clipEnds.fill(0);
 
         let curRun: BridgeRun | null = null;
-        let iOff = 0;
 
         for (let i = 0; i < count; i++) {
             const q = frame.at(order[i]);
@@ -271,8 +269,7 @@ export class BridgeGeometry {
                 slot = slotOf(run, q.image);
             }
             curRun.count++;
-            const vertex = clipSlots.slots[i] * VERTS_PER_QUAD;
-            for (let k = 0; k < BRIDGE_INDICES_PER_QUAD; k++) indices[iOff++] = vertex + BRIDGE_QUAD_INDICES[k];
+            const vertex = i * VERTS_PER_QUAD;
             let pOff = vertex * POS_SIZE;
 
             let qox = q.ox;
@@ -360,7 +357,8 @@ export class BridgeGeometry {
             surfaceArr[sOff] = u0; surfaceArr[sOff + 1] = v1;
             surfaceArr[sOff + WORLD_OFFSET] = x3; surfaceArr[sOff + WORLD_OFFSET + 1] = y3;
 
-            const groups = this.writeClip(frame, q.clip, clipSlots.counts[i], vertex, x0, y0, x1, y1, x2, y2, x3, y3);
+            const groups = this.writeClip(frame, q.clip, vertex, x0, y0, x1, y1, x2, y2, x3, y3);
+            for (let k = 0; k < groups; k++) clipEnds[k] = i + 1;
             const isAdd = q.blend === BridgeBlend.ADD ? 1 : 0;
             this.additive ||= isAdd === 1;
             if (isAdd === 1 || screen) this.runFxBlend[this.runsCount - 1] = true;
@@ -382,14 +380,18 @@ export class BridgeGeometry {
         this.posUpload.mark(activeVerts * POS_SIZE);
         this.surfaceUpload.mark(activeVerts * SURFACE_STRIDE);
         this.tagUpload.mark(activeVerts * TAG_SIZE);
-        this.indexUpload.mark(iOff);
-        let plane = 0;
-        for (let group = 0; group < BRIDGE_CLIP_GROUP_SIZES.length; group++) {
-            const size = BRIDGE_CLIP_GROUP_SIZES[group];
-            this.clipUploads[group].mark(clipSlots.prefix[plane] * VERTS_PER_QUAD * size);
-            plane += size;
+        for (let group = 0; group < clipEnds.length; group++) {
+            this.clipUploads[group].mark(clipEnds[group] * VERTS_PER_QUAD * BRIDGE_CLIP_GROUP_SIZES[group]);
         }
-        this.geometry.setDrawRange(0, iOff);
+        this.geometry.setDrawRange(0, count * BRIDGE_INDICES_PER_QUAD);
+    }
+
+    /** 實機對照用（R3D_BRIDGE.OLD_SEND_QUERY_KEY）：照 ADR 0074 之前，每幀重送這一幀的索引 */
+    public resendIndex(): void {
+        const index = this.geometry.getIndex()!;
+        index.clearUpdateRanges();
+        index.addUpdateRange(0, this.quads * BRIDGE_INDICES_PER_QUAD);
+        index.needsUpdate = this.quads > 0;
     }
 
     public dispose(): void {
@@ -439,8 +441,9 @@ export class BridgeGeometry {
     }
 
     /** 四個角到裁切每條半平面的距離，維持原本的 Float32 捨入與內插。 */
-    private writeClip(frame: BridgeFrame, clip: number, count: number, vertex: number, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): number {
-        if (count === 0) return 0;
+    private writeClip(frame: BridgeFrame, clip: number, vertex: number, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): number {
+        if (clip === NO_BRIDGE_CLIP) return 0;
+        const count = Math.min(frame.clipCountOf(clip), R3D_BRIDGE.MAX_CLIP_PLANES);
         const planes = frame.clipPlaneBuffer();
         const start = frame.clipStartOf(clip);
         let p = 0;
@@ -475,14 +478,12 @@ export class BridgeGeometry {
         this.slotToQuad = new Uint32Array(nextCap);
         this.ranks = new Uint32Array(nextCap);
         this.rankStart = new Uint32Array(nextCap);
-        this.clipSlots.reserve(nextCap);
     }
 
     /** 暖機沿用正式屬性格式；四個頂點在原點，專門編譯材質。 */
     public static createWarmupGeometry(): BufferGeometry {
         const bridge = new BridgeGeometry();
         bridge.allocate(1);
-        bridge.indices.set(BRIDGE_QUAD_INDICES);
         bridge.geometry.setDrawRange(0, BRIDGE_INDICES_PER_QUAD);
         return bridge.geometry;
     }
@@ -506,11 +507,12 @@ export class BridgeGeometry {
             this.clipArrs[group] = array;
             this.clipUploads[group] = this.setAttribute(`clip${group}`, array, size);
         }
-        const indices = capacity * BRIDGE_INDICES_PER_QUAD;
-        this.indices = verts <= UINT16_RESTART_INDEX ? new Uint16Array(indices) : new Uint32Array(indices);
-        const index = new BufferAttribute(this.indices, INDEX_SIZE);
-        this.indexUpload = new BridgeUploadPrefix(index);
-        this.geometry.setIndex(index);
+        // 索引建一次就不再改（ADR 0074）：每幀改寫的索引，iPhone 上第一次繪製前要等顯示卡做完
+        const indices = new (verts <= UINT16_RESTART_INDEX ? Uint16Array : Uint32Array)(capacity * BRIDGE_INDICES_PER_QUAD);
+        for (let i = 0; i < indices.length; i++) {
+            indices[i] = Math.floor(i / BRIDGE_INDICES_PER_QUAD) * VERTS_PER_QUAD + BRIDGE_QUAD_INDICES[i % BRIDGE_INDICES_PER_QUAD];
+        }
+        this.geometry.setIndex(new BufferAttribute(indices, INDEX_SIZE));
     }
 
     private setAttribute(name: string, array: Float32Array | Uint8Array, itemSize: number): BridgeUploadPrefix {

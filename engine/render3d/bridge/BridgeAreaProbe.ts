@@ -13,14 +13,14 @@
 // ║        不進入口 bundle）；tools/ui-e2e/r3d-drape-clip.mjs。 ║
 // ║  [ARCH] 面積由螢幕座標算：2D 世界到緩衝像素是一個仿射      ║
 // ║  （正交相機，RenderSpec §15 K2），drawn 則直接把幾何的     ║
-// ║  場景座標經相機投影，頂點存放順序由 BridgeClipSlots 共用。 ║
+// ║  場景座標經相機投影，頂點照畫的順序存放。                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Vector3, type OrthographicCamera } from 'three';
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import { BridgeSegment, NO_BRIDGE_CLIP, type BridgeFrame } from '../../renderers/bridge/BridgeFrame';
 import { cropToClip, createCropRange } from './BridgeCrop';
-import { BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD, BridgeClipSlots } from './bridgeShared';
+import { BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD } from './bridgeShared';
 
 /** 2D 世界點 (x, y) → 緩衝像素：bx＝ox＋ax·x＋bx2·y，by＝oy＋ay·x＋by2·y */
 interface WorldToBuffer {
@@ -131,9 +131,6 @@ export function measureBridgeAreas(input: BridgeAreaInput): BridgeAreaReport {
     const screen = bufferW * bufferH;
     // 還沒有任何四邊形寫過幾何（沒有 position 屬性）或緩衝尺寸為 0：沒東西可量，回空表
     if (!positions || !(screen > 0)) return { bufferW, bufferH, rows: [], total };
-    const clipSlots = new BridgeClipSlots();
-    clipSlots.reserve(frame.count);
-    clipSlots.build(frame, order);
 
     /** 平行四邊形 o＋s·u＋t·v 的 (s, t) 子矩形 [s0,s1]×[t0,t1] → quadBuf 四個角（緩衝像素） */
     const setSub = (ox: number, oy: number, ux: number, uy: number, vx: number, vy: number, s0: number, s1: number, t0: number, t1: number): void => {
@@ -184,7 +181,7 @@ export function measureBridgeAreas(input: BridgeAreaInput): BridgeAreaReport {
         }
 
         for (let k = 0; k < VERTS_PER_QUAD; k++) {
-            const base = (clipSlots.slots[i] * VERTS_PER_QUAD + k) * 3;
+            const base = (i * VERTS_PER_QUAD + k) * 3;
             corner.set(positions[base], positions[base + 1], positions[base + 2]).project(camera);
             quadBuf[k * 2] = (corner.x + 1) / 2 * bufferW;
             quadBuf[k * 2 + 1] = (1 - corner.y) / 2 * bufferH;

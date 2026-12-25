@@ -2,6 +2,8 @@
 //   BridgeGeometry：一幀的紀錄 → 頂點與分段。四邊形在螢幕上的位置只由紀錄的平行四邊形決定（K2），平面只決定深度。
 //   BridgeTextures：一張來源圖一張貼圖、只上傳一次、閒置太久就釋放。
 //   BridgeLayer：每一段一個 group 與材質（一組貼圖、混合），先後＝紀錄的順序。
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
     ClampToEdgeWrapping, Color, CustomBlending, LinearFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera,
@@ -357,8 +359,10 @@ function clipDistance(g: BridgeGeometry, quad: number, corner: number, plane: nu
 
 describe('BridgeGeometry：頂點上傳', () => {
     const fullBytesPerQuad = 396;
-    const bytesWithoutClip = 204;
-    const bytesWithSixPlanes = 300;
+    // 索引不重送，只有第一次在 fullBytesPerQuad 裡
+    const bytesWithoutClip = 192;
+    const bytesWithSixPlanes = 288;
+    const bytesWithAllPlanes = 384;
 
     it('只送有效前綴；縮小時不送尾端，用量再增加時送出新資料', () => {
         const g = new BridgeGeometry();
@@ -377,7 +381,7 @@ describe('BridgeGeometry：頂點上傳', () => {
         add(frame, { ox: 200 });
         g.build(frame);
         expect(pos.updateRanges[0]).toBe(range);
-        expect(gpu.sync(g)).toEqual({ bytes: bytesWithoutClip, partial: 4 });
+        expect(gpu.sync(g)).toEqual({ bytes: bytesWithoutClip, partial: 3 });
         expect(gpu.data(pos)[0]).toBe(pos.getX(0));
         expect(gpu.data(pos)[tail]).toBe(oldTail);
 
@@ -388,7 +392,7 @@ describe('BridgeGeometry：頂點上傳', () => {
         add(frame, { ox: 300 });
         g.build(frame);
         expect(pos.updateRanges[0]).toBe(range);
-        expect(gpu.sync(g)).toEqual({ bytes: 2 * bytesWithoutClip, partial: 4 });
+        expect(gpu.sync(g)).toEqual({ bytes: 2 * bytesWithoutClip, partial: 3 });
         expect(pos.getX(VERTS_PER_QUAD)).not.toBe(oldTail);
         expect(gpu.data(pos)[tail]).toBe(pos.getX(VERTS_PER_QUAD));
     });
@@ -419,7 +423,34 @@ describe('BridgeGeometry：頂點上傳', () => {
         expect(restored.sync(g)).toEqual(full);
         expect(restored.data(pos)[tail]).toBe(pos.getX(tailVertex));
         g.build(frame);
-        expect(restored.sync(g)).toEqual({ bytes: count * bytesWithoutClip, partial: 4 });
+        expect(restored.sync(g)).toEqual({ bytes: count * bytesWithoutClip, partial: 3 });
+    });
+
+    // iPhone 的 WebGL（ANGLE → Metal）：改寫過的索引，第一次繪製前 CPU 要等顯示卡；flat 變數讓每次繪製都先改寫索引（ADR 0074）
+    it('索引建好就不再改：換順序、換裁切、增減筆數都不重送；3D 的著色器不宣告 flat、索引不做部分更新', () => {
+        const g = new BridgeGeometry();
+        const frame = new BridgeFrame();
+        add(frame);
+        g.build(frame);
+        const index = g.geometry.getIndex()!;
+        const { version } = index;
+        const before = Array.from(index.array);
+        for (let n = 1; n <= 5; n++) {
+            frame.reset();
+            for (let i = 0; i < n; i++) add(frame, { image: i % 2 ? IMG_A : IMG_B, blend: BridgeBlend.SCREEN, clip: i % 2 ? frame.addClip([1, 0, n], 0, 1) : NO_BRIDGE_CLIP });
+            g.build(frame);
+        }
+        expect(g.geometry.getIndex()).toBe(index);
+        expect(index.version).toBe(version);
+        expect(Array.from(index.array)).toEqual(before);
+
+        const root = join(process.cwd(), 'engine', 'render3d');
+        const sources = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(ts|js)$/.test(f))
+            .map((f) => ({ file: f.replaceAll('\\', '/'), text: readFileSync(join(root, f), 'utf8') }));
+        const using = (pattern: RegExp) => sources.filter((s) => pattern.test(s.text)).map((s) => s.file);
+        // 各自唯一一處是實機對照舊送法用的（R3D_BRIDGE.OLD_SEND_QUERY_KEY）
+        expect(using(/^\s*flat\s+(varying|in|out)\b/m)).toEqual(['bridge/bridgeShader.ts']);
+        expect(using(/\bindex\.addUpdateRange\(/)).toEqual(['bridge/BridgeGeometry.ts']);
     });
 
     it('按裁切面數只送用到的組；縮小、跳過繪製、再擴大都不讀上一幀的距離', () => {
@@ -437,7 +468,7 @@ describe('BridgeGeometry：頂點上傳', () => {
         writeFrame(R3D_BRIDGE.MAX_CLIP_PLANES, -50);
         gpu.sync(g);
         writeFrame(6, -70);
-        expect(gpu.sync(g)).toEqual({ bytes: bytesWithoutClip + bytesWithSixPlanes, partial: 6 });
+        expect(gpu.sync(g)).toEqual({ bytes: 2 * bytesWithSixPlanes, partial: 5 });
         expect(vertex(g, 0, 0).world[0]).toBe(11);
         expect(vertex(g, 1, 0).world[0]).toBe(22);
         expect(clipDistance(g, 0, 0, 0)).toBe(1e6);
@@ -448,12 +479,12 @@ describe('BridgeGeometry：頂點上傳', () => {
         frame.reset();
         add(frame);
         g.build(frame);
-        expect(gpu.sync(g)).toEqual({ bytes: bytesWithoutClip, partial: 4 });
+        expect(gpu.sync(g)).toEqual({ bytes: bytesWithoutClip, partial: 3 });
 
         writeFrame(R3D_BRIDGE.MAX_CLIP_PLANES, -120);
-        expect(gpu.sync(g)).toEqual({ bytes: bytesWithoutClip + fullBytesPerQuad, partial: 8 });
+        expect(gpu.sync(g)).toEqual({ bytes: 2 * bytesWithAllPlanes, partial: 7 });
         const last = g.geometry.getAttribute('clip3') as BufferAttribute;
-        expect(gpu.data(last)[0]).toBe(-48);
+        expect(gpu.data(last)[VERTS_PER_QUAD * last.itemSize]).toBe(-48);
     });
 
     it('所有裁切面數都維持原畫序、頂點對應與 Float32 距離', () => {

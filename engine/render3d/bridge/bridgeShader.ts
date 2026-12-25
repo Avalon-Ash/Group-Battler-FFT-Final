@@ -55,6 +55,18 @@ const clipVaryings = Array.from({ length: clipComponents.length / CLIP_COMPONENT
     return `vClip${i} = vec4(${clipComponents.slice(start, start + CLIP_COMPONENTS.length).join(', ')});`;
 }).join('\n    ');
 
+/**
+ * 貼圖槽與加法旗標：四個角同值，所以照常內插再四捨五入，不宣告 flat。flat 在 Metal（iPhone）上每次繪製都要先改寫索引（ADR 0074）。
+ * FLAT_TAG 只給實機對照（R3D_BRIDGE.OLD_SEND_QUERY_KEY）。
+ */
+const TAG_VARYING = `#ifdef FLAT_TAG
+#define TAG_TYPE ivec2
+flat varying ivec2 vTag;
+#else
+#define TAG_TYPE vec2
+varying vec2 vTag;
+#endif`;
+
 export const BRIDGE_VERTEX_SHADER = /* glsl */ `
 attribute vec4 color;
 attribute vec2 world;
@@ -68,7 +80,7 @@ varying float vGroundZ;
 varying vec4 vClip0;
 varying vec4 vClip1;
 varying vec4 vClip2;
-flat varying ivec2 vTag;
+${TAG_VARYING}
 
 // 紀錄的顏色是 sRGB 編碼值（CSS 色）；場景緩衝是線性色
 vec3 srgbToLinear(vec3 c) {
@@ -82,11 +94,8 @@ void main() {
     vGroundZ = position.z;
     ${clipGroups}
     ${clipVaryings}
-    vTag = ivec2(tag.xy);
+    vTag = TAG_TYPE(tag.xy);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-#ifdef NO_RASTER
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-#endif
 }
 `;
 
@@ -120,7 +129,7 @@ varying float vGroundZ;
 varying vec4 vClip0;
 varying vec4 vClip1;
 varying vec4 vClip2;
-flat varying ivec2 vTag;
+${TAG_VARYING}
 
 float clipCoverage(vec4 d) {
     vec4 edge = clamp(d / max(fwidth(d), vec4(CLIP_MIN_WIDTH)) + 0.5, 0.0, 1.0);
@@ -133,13 +142,7 @@ vec4 sampleMap(int slot, vec2 p) {
 }
 
 void main() {
-#ifdef NO_SHADE
-    gl_FragColor = vec4(0.0);
-#ifndef FX_WEIGHT
-    lightRemaining = vec4(0.0);
-#endif
-    return;
-#endif
+    ivec2 tag = ivec2(vec2(vTag) + 0.5);
     float coverage = clipCoverage(vClip0) * clipCoverage(vClip1) * clipCoverage(vClip2);
     if (coverage <= 0.0) discard;
     float fade = 1.0;
@@ -150,10 +153,10 @@ void main() {
         float inFront = step(revealGroundZ[i] + revealMargin, vGroundZ);
         fade = min(fade, mix(1.0, revealMin, inside * inFront));
     }
-    vec4 t = sampleMap(vTag.x, vUv);
+    vec4 t = sampleMap(tag.x, vUv);
     float alpha = t.a * vColor.a * coverage * fade;
     if (alpha < alphaCut) discard;
-    bool add = vTag.y == 1;
+    bool add = tag.y == 1;
     vec4 shaded = vec4(t.rgb * vColor.rgb * runTint * vColor.a * (add ? addGain : 1.0), add ? 0.0 : t.a * vColor.a) * coverage * fade;
 #ifdef FX_WEIGHT
     float weight = (add || fxAll > 0.5) ? clamp(max(shaded.r, max(shaded.g, shaded.b)), 0.0, 1.0) : 0.0;

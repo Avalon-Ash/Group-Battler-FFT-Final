@@ -98,13 +98,13 @@ describe('?bench=parts（逐項關掉）', () => {
     });
 });
 
-describe('?bench=fx（特效層拆四塊）', () => {
-    it('同一段回放、同一階畫質；每組最多一個旗標，旗標名和引擎讀的是同一個；基準在頭、中、尾', () => {
+describe('?bench=fx（特效層的新舊送法）', () => {
+    it('同一段回放、同一階畫質；新舊交替、尾端再一次新的；舊的旗標名和引擎讀的是同一個；解析度那兩組用新送法', () => {
         const fx: readonly BenchGroup[] = BENCH_PLANS.fx;
-        expect(new Set(fx.map((g) => `${g.replay} ${g.pinTier}`)).size).toBe(1);
-        const base = fx.map((g) => g.bridge === true && !g.query);
-        expect([base[0], base[3], base[6], base.filter(Boolean).length]).toEqual([true, true, true, 3]);
-        expect(fx.flatMap((g) => Object.keys(g.query ?? {}))).toEqual([R3D_BRIDGE.OVERLAP_QUERY_KEY, R3D_BRIDGE.SHADE_QUERY_KEY, R3D_BRIDGE.RASTER_QUERY_KEY]);
+        expect(new Set(fx.map((g) => `${g.replay} ${g.pinTier} ${g.bridge}`)).size).toBe(1);
+        const kind = (g: BenchGroup) => (g.query ? JSON.stringify(g.query) : g.worldDpr ? 'res' : 'new');
+        const old = JSON.stringify({ [R3D_BRIDGE.OLD_SEND_QUERY_KEY]: '1' });
+        expect(fx.map(kind)).toEqual(['new', old, 'new', old, 'res', 'res', 'new']);
     });
 });
 
