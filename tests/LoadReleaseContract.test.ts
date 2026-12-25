@@ -9,7 +9,7 @@ import { R3D_BRIDGE } from '../constants/render3d';
 import { LoadLedger } from '../engine/render3d/loading/LoadLedger';
 import { BridgeTextures } from '../engine/render3d/bridge/BridgeTextures';
 import type { PartSpec } from '../engine/renderers/vfxparts/PartSpec';
-import { createVFXPartStore, isPartCanvas, PART_LEDGER_OWNER, type MemoryLedgerSink } from '../engine/renderers/vfxparts/VFXPartStore';
+import { createVFXPartStore, isPartCanvas, PART_LEDGER_OWNER, type MemoryLedgerSink, type PartImage } from '../engine/renderers/vfxparts/VFXPartStore';
 
 const BYTES_PER_PIXEL = 4;
 /** 最重回放的零件工作集（data/vfx/parts/partConfig.ts 的 R1 註解） */
@@ -53,7 +53,7 @@ describe('VFXPartStore 先淘汰再烘、釋放即歸零（ADR 0041）', () => {
     it('淘汰、clear、setBakeScale 釋放的每張畫布都歸零，而且各通知一次', () => {
         const surf = makeTrackedSurface();
         const store = createVFXPartStore(surf.factory, () => 0, true);
-        const released: HTMLCanvasElement[] = [];
+        const released: PartImage[] = [];
         store.onRelease((c) => released.push(c));
         for (let i = 0; i < 400 && store.stats().evictions < 3; i++) store.get(bigGlow(i));
         store.setBakeScale(0.5);
@@ -113,7 +113,7 @@ describe('這一幀用到的圖，這一幀結束前不歸零（ADR 0041 第 4 �
     it('開了延後釋放：淘汰當下畫布還在、還沒通知；flushReleased 才通知並歸零，各一次', () => {
         const surf = makeTrackedSurface();
         const store = createVFXPartStore(surf.factory, () => 0, true);
-        const released: HTMLCanvasElement[] = [];
+        const released: PartImage[] = [];
         store.onRelease((c) => released.push(c));
         store.setDeferRelease(true);
         const recorded = store.get(bigGlow(0)).frames[0]; // 記錄端這一幀記下的來源圖

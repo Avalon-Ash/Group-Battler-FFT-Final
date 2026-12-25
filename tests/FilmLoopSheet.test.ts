@@ -1,14 +1,17 @@
+import sharp from 'sharp';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { VFX_FILMS, type VFXFilmId } from '../data/vfx/parts/filmManifest';
 import { VFX_PARTS } from '../data/vfx/parts/partConfig';
-import { filmLoop, filmSheet, filmsSettled } from '../engine/renderers/vfxparts/FilmSheets';
+import { filmCellX, filmCellY, filmLoop, filmSheet, filmSource, filmsSettled } from '../engine/renderers/vfxparts/FilmSheets';
 import { frameCountForTier } from '../engine/renderers/vfxparts/PartSpec';
 import { BUILD_ID } from '../engine/core/Replay';
-import { createPartPlacement, createVFXPartStore, drawPart, drawPartLoop, isPartCanvas, partFrameAt, PART_LEDGER_OWNER, placePart, type PartSprite } from '../engine/renderers/vfxparts/VFXPartStore';
+import { createPartPlacement, createVFXPartStore, drawPart, drawPartLoop, isPartCanvas, partFrameAt, PART_LEDGER_OWNER, partFrameCount, placePart, type PartImage, type PartSprite } from '../engine/renderers/vfxparts/VFXPartStore';
 
-// 循環連續圖的一個格數版本只烘一張畫布，取某一格＝那張圖的來源矩形。
+// 照原尺寸、原格數播的連續圖直接用解碼好的整張；減格或縮小的循環圖烘成一張畫布。兩種都是取某一格＝那張圖的來源矩形。
 const LOOPS = (Object.keys(VFX_FILMS) as VFXFilmId[]).filter((id) => filmLoop(id) > 0);
 const { GAP, MAX_SIDE } = VFX_PARTS.FILM_SHEET;
+/** 邊緣最多可以有多不透明（0～255）：看不出來 */
+const EDGE_ALPHA_MAX = 2;
 
 /** 記下每一格畫到畫布的哪裡（setTransform 的平移＋目的矩形左上角） */
 interface Cut { canvas: HTMLCanvasElement; x: number; y: number }
@@ -28,8 +31,12 @@ function recorder() {
 const settle = async (): Promise<void> => { await filmsSettled(); await new Promise((r) => setTimeout(r, 0)); };
 
 beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, blob: async () => new Blob() })));
-    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close() {} })));
+    // 假的 blob 就是檔名，解碼出來的圖照清單的大小；close 之後寬高歸零，和瀏覽器一樣
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, blob: async () => /(\w+)\.webp/.exec(url)![1] })));
+    vi.stubGlobal('createImageBitmap', vi.fn(async (id: VFXFilmId) => {
+        const { width, height } = filmSource(id);
+        return { width, height, close() { this.width = this.height = 0; } };
+    }));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -48,8 +55,44 @@ describe('循環連續圖排成一張', () => {
         }
     });
 
-    it('烘的時候畫到哪，畫的時候就從哪取；格序和減格前的時間對得上', async () => {
-        for (const tier of [0, 2]) {
+    it('原尺寸、原格數：解碼好的整張直接當來源，不畫任何畫布；播一次的也一樣', async () => {
+        for (const id of ['st_burn', 'fx_active_blue_radiant_burst'] as const) {
+            const { cuts, surface } = recorder();
+            const store = createVFXPartStore(surface, () => 0);
+            const sprite = store.get({ kind: 'film', film: id });
+            await settle();
+            const f = VFX_FILMS[id];
+            expect(sprite.frames).toHaveLength(1);
+            expect('close' in sprite.frames[0]).toBe(true);
+            expect(isPartCanvas(sprite.frames[0])).toBe(true);
+            expect(partFrameCount(sprite)).toBe(f.frames);
+            expect(cuts).toEqual([]);
+            const at = createPartPlacement();
+            for (let i = 0; i < f.frames; i++) {
+                placePart(sprite, 0, 0, { frame: i }, 1, 1, at);
+                expect([at.srcX, at.srcY, at.srcW, at.srcH]).toEqual([(i % f.cols) * f.fw, Math.floor(i / f.cols) * f.fh, f.fw, f.fh]);
+                expect(at.srcY + at.srcH).toBeLessThanOrEqual(sprite.frames[0].height);
+            }
+        }
+    });
+
+    it('每張原圖的大小和清單對得上，而且每一格的邊緣都是透明的（格子緊鄰，取樣才不會沾到隔壁格）', async () => {
+        await Promise.all((Object.keys(VFX_FILMS) as VFXFilmId[]).map(async (id) => {
+            const { data, info } = await sharp(`public/assets/vfx/${id}.webp`).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+            const s = filmSource(id);
+            expect([info.width, info.height], id).toEqual([s.width, s.height]);
+            let edge = 0;
+            for (let i = 0; i < s.count; i++) {
+                const x = filmCellX(s, i), y = filmCellY(s, i);
+                for (let k = 0; k < s.w; k++) edge = Math.max(edge, data[y * info.width + x + k], data[(y + s.h - 1) * info.width + x + k]);
+                for (let k = 0; k < s.h; k++) edge = Math.max(edge, data[(y + k) * info.width + x], data[(y + k) * info.width + x + s.w - 1]);
+            }
+            expect(edge, id).toBeLessThanOrEqual(EDGE_ALPHA_MAX);
+        }));
+    }, 30_000);
+
+    it('減格時：烘的時候畫到哪，畫的時候就從哪取；格序和減格前的時間對得上', async () => {
+        for (const tier of [2, 3]) {
             const { cuts, surface } = recorder();
             const store = createVFXPartStore(surface, () => tier);
             const sprite = store.get({ kind: 'film', film: 'st_burn' });
@@ -115,7 +158,7 @@ describe('釋放與格數版本', () => {
         expect(store.bytes()).toBe(canvas.width * canvas.height * 4);
         expect(sprite.bytes).toBe(store.bytes());
         expect(book[PART_LEDGER_OWNER]).toBe(store.bytes());
-        const released: HTMLCanvasElement[] = [];
+        const released: PartImage[] = [];
         store.onRelease((c) => released.push(c));
         store.clear();
         store.clear();
@@ -130,7 +173,7 @@ describe('釋放與格數版本', () => {
         const held = store.get(spec);
         await settle();
         const canvas = held.frames[0];
-        const released: HTMLCanvasElement[] = [];
+        const released: PartImage[] = [];
         store.onRelease((c) => released.push(c));
 
         tier = 2;
