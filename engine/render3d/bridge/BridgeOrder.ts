@@ -15,10 +15,25 @@ import { BridgeBlend, BridgeSegment, type BridgeFrame, type BridgeQuad } from '.
 /** 一格多大（2D 世界 px）、遮罩幾欄（32 的倍數）幾列（2 的次方）：1280 × 768 px 內不繞回 */
 const CELL_W = 10, CELL_H = 8;
 const COLS = 128, ROWS = 96;
-const WORDS_PER_ROW = COLS / 32;
+/** 一個字（Uint32）放幾欄 */
+const WORD_BITS = 32;
+const WORDS_PER_ROW = COLS / WORD_BITS;
+const ALL_COLUMNS = 0xffffffff;
+/** 批次遮罩一次至少配幾批 */
+const MIN_BATCHES = 16;
 const WORDS = WORDS_PER_ROW * ROWS;
-/** 每筆外框幾個數：左、上、右、下 */
-export const BOX_SIZE = 4;
+/** 每筆外框：左、上、右、下各在第幾個 */
+const BOX = { LEFT: 0, TOP: 1, RIGHT: 2, BOTTOM: 3 } as const;
+export const BOX_SIZE = Object.keys(BOX).length;
+
+/** 寫第 i 筆的外框（2D 世界座標） */
+export function writeBox(boxes: Float64Array, i: number, left: number, top: number, right: number, bottom: number): void {
+    const o = i * BOX_SIZE;
+    boxes[o + BOX.LEFT] = left;
+    boxes[o + BOX.TOP] = top;
+    boxes[o + BOX.RIGHT] = right;
+    boxes[o + BOX.BOTTOM] = bottom;
+}
 
 /** 這筆寫不寫深度：障礙物的不透明度混合才寫（單位被它擋住的部分才有深度可比） */
 export function bridgeWritesDepth(q: Pick<BridgeQuad, 'segment' | 'blend'>): boolean {
@@ -73,7 +88,7 @@ export class BridgeOrder {
                 batch.images.length = 0;
                 batch.head = batch.tail = -1;
                 if (this.masks.length < used * WORDS) {
-                    const grown = new Uint32Array(Math.max(used * 2, 16) * WORDS);
+                    const grown = new Uint32Array(Math.max(used * 2, MIN_BATCHES) * WORDS);
                     grown.set(this.masks);
                     this.masks = grown;
                 }
@@ -98,17 +113,18 @@ export class BridgeOrder {
     private cover(boxes: Float64Array, o: number): void {
         const { rowBits } = this;
         rowBits.fill(0);
-        const c0 = Math.floor(boxes[o] / CELL_W), c1 = Math.floor(boxes[o + 2] / CELL_W);
-        const r0 = Math.floor(boxes[o + 1] / CELL_H), r1 = Math.floor(boxes[o + 3] / CELL_H);
+        const left = boxes[o + BOX.LEFT], top = boxes[o + BOX.TOP], right = boxes[o + BOX.RIGHT], bottom = boxes[o + BOX.BOTTOM];
+        const c0 = Math.floor(left / CELL_W), c1 = Math.floor(right / CELL_W);
+        const r0 = Math.floor(top / CELL_H), r1 = Math.floor(bottom / CELL_H);
         this.rowFrom = r0;
-        this.rowCount = boxes[o] === boxes[o + 2] || boxes[o + 1] === boxes[o + 3] ? 0 : Math.min(ROWS, r1 - r0 + 1);
+        this.rowCount = left === right || top === bottom ? 0 : Math.min(ROWS, r1 - r0 + 1);
         if (c1 - c0 + 1 >= COLS) {
-            rowBits.fill(0xffffffff);
+            rowBits.fill(ALL_COLUMNS);
             return;
         }
         for (let c = c0; c <= c1; c++) {
             const col = ((c % COLS) + COLS) % COLS;
-            rowBits[col >> 5] |= 1 << (col & 31);
+            rowBits[Math.floor(col / WORD_BITS)] |= 1 << (col % WORD_BITS);
         }
     }
 

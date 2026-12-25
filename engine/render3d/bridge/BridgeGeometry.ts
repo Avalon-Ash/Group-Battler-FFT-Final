@@ -40,14 +40,15 @@ import {
 } from '../../renderers/bridge/BridgeFrame';
 import { WorldSpace } from '../WorldSpace';
 import { cropToClip, createCropRange } from './BridgeCrop';
-import { BOX_SIZE, BridgeOrder, bridgeWritesDepth } from './BridgeOrder';
+import { BOX_SIZE, BridgeOrder, bridgeWritesDepth, writeBox } from './BridgeOrder';
 import {
     BRIDGE_CLIP_GROUP_SIZES, BRIDGE_CLIP_INSIDE, BRIDGE_INDICES_PER_QUAD, BRIDGE_QUAD_INDICES,
     BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD, getBridgeImageHeight, getBridgeImageWidth,
 } from './bridgeShared';
 
-/** 裁切後的一筆：ox、oy、ux、uy、vx、vy、sx、sy、sw、sh */
-const RECT_SIZE = 10;
+/** 裁切後的一筆：平行四邊形與來源矩形（BridgeQuad 的同名欄位）各在第幾個 */
+const RECT = { OX: 0, OY: 1, UX: 2, UY: 3, VX: 4, VY: 5, SX: 6, SY: 7, SW: 8, SH: 9 } as const;
+const RECT_SIZE = Object.keys(RECT).length;
 const POS_SIZE = 3;
 const UV_SIZE = 2;
 const COLOR_SIZE = 4;
@@ -268,11 +269,11 @@ export class BridgeGeometry {
             let pOff = vertex * POS_SIZE;
 
             const at = order[i] * RECT_SIZE;
-            const qux = rects[at + 2], quy = rects[at + 3], qvx = rects[at + 4], qvy = rects[at + 5];
-            const qsx = rects[at + 6], qsy = rects[at + 7], qsw = rects[at + 8], qsh = rects[at + 9];
+            const qux = rects[at + RECT.UX], quy = rects[at + RECT.UY], qvx = rects[at + RECT.VX], qvy = rects[at + RECT.VY];
+            const qsx = rects[at + RECT.SX], qsy = rects[at + RECT.SY], qsw = rects[at + RECT.SW], qsh = rects[at + RECT.SH];
 
-            const x0 = rects[at];
-            const y0 = rects[at + 1];
+            const x0 = rects[at + RECT.OX];
+            const y0 = rects[at + RECT.OY];
             const x1 = x0 + qux;
             const y1 = y0 + quy;
             const x2 = x1 + qvx;
@@ -387,13 +388,11 @@ export class BridgeGeometry {
                 }
             }
             const o = i * RECT_SIZE;
-            rects[o] = ox; rects[o + 1] = oy; rects[o + 2] = ux; rects[o + 3] = uy; rects[o + 4] = vx; rects[o + 5] = vy;
-            rects[o + 6] = sx; rects[o + 7] = sy; rects[o + 8] = sw; rects[o + 9] = sh;
-            const b = i * BOX_SIZE;
-            boxes[b] = ox + Math.min(0, ux) + Math.min(0, vx);
-            boxes[b + 1] = oy + Math.min(0, uy) + Math.min(0, vy);
-            boxes[b + 2] = ox + Math.max(0, ux) + Math.max(0, vx);
-            boxes[b + 3] = oy + Math.max(0, uy) + Math.max(0, vy);
+            rects[o + RECT.OX] = ox; rects[o + RECT.OY] = oy; rects[o + RECT.UX] = ux; rects[o + RECT.UY] = uy; rects[o + RECT.VX] = vx; rects[o + RECT.VY] = vy;
+            rects[o + RECT.SX] = sx; rects[o + RECT.SY] = sy; rects[o + RECT.SW] = sw; rects[o + RECT.SH] = sh;
+            const left = ox + Math.min(0, ux) + Math.min(0, vx), top = oy + Math.min(0, uy) + Math.min(0, vy);
+            const right = ox + Math.max(0, ux) + Math.max(0, vx), bottom = oy + Math.max(0, uy) + Math.max(0, vy);
+            writeBox(boxes, i, left, top, right, bottom);
         }
     }
 

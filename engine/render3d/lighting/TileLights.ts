@@ -29,6 +29,8 @@ export const TILE_FEET: ListFormat = { words: ['vR3dCover.y', 'vR3dCover.z'], pe
 /** 光池名單的實例屬性 */
 export const TILE_POOLS_ATTR = 'aTilePools';
 
+/** 實例矩陣（column-major）一筆的長度，與位移的 x、z 在第幾個 */
+const MATRIX_SIZE = 16, MATRIX_X = 12, MATRIX_Z = 14;
 const FOOT_REACH = WorldSpace.groundLength(R3D_CONTACT_SHADOW.RADIUS_PX);
 const emptyOf = (f: ListFormat): number => (1 << f.bits) - 1;
 
@@ -81,11 +83,11 @@ function pack(f: ListFormat, out: Float32Array, row: number, x: number, z: numbe
  */
 export function listPools(out: Float32Array, matrices: ArrayLike<number>, tiles: number, radius: number, pos: Float32Array, count: number): void {
     const reach = (i: number): number => pos[i * FX_POOL_STRIDE + 3];
-    for (let t = 0; t < tiles; t++) pack(TILE_POOLS, out, t, matrices[t * 16 + 12], matrices[t * 16 + 14], radius, pos, FX_POOL_STRIDE, count, reach);
+    for (let t = 0; t < tiles; t++) pack(TILE_POOLS, out, t, matrices[t * MATRIX_SIZE + MATRIX_X], matrices[t * MATRIX_SIZE + MATRIX_Z], radius, pos, FX_POOL_STRIDE, count, reach);
 }
 
 /** 這一幀每格的腳點名單 */
 export function listFeet(out: Float32Array, matrices: ArrayLike<number>, tiles: number, radius: number, pos: Float32Array, count: number): void {
     const reach = (): number => FOOT_REACH;
-    for (let t = 0; t < tiles; t++) pack(TILE_FEET, out, t, matrices[t * 16 + 12], matrices[t * 16 + 14], radius, pos, CONTACT_SHADOW_STRIDE, count, reach);
+    for (let t = 0; t < tiles; t++) pack(TILE_FEET, out, t, matrices[t * MATRIX_SIZE + MATRIX_X], matrices[t * MATRIX_SIZE + MATRIX_Z], radius, pos, CONTACT_SHADOW_STRIDE, count, reach);
 }

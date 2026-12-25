@@ -9,6 +9,7 @@ import { createEventLights } from '../engine/render3d/lighting/EventLights';
 import { GroundCover } from '../engine/render3d/scene/terrain/GroundCover';
 import { TerrainMesh } from '../engine/render3d/scene/terrain/TerrainMesh';
 import { TerrainShading } from '../engine/render3d/scene/terrain/TerrainShading';
+import { TILE_LIGHTS_FRAGMENT } from '../engine/render3d/lighting/TileLights';
 import { WorldSpace } from '../engine/render3d/WorldSpace';
 import { RenderOpType, type RenderOpsView } from '../engine/renderers/RenderList';
 import { normalizePartSpec, partLight } from '../engine/renderers/vfxparts/PartSpec';
@@ -43,7 +44,8 @@ describe('接地暗影', () => {
         const [, ground, height] = /float t = max\(0\.0, 1\.0 - dot\(d\.xz, d\.xz\) \* ([\d.]+) - abs\(d\.y\) \* ([\d.]+)\);/.exec(CONTACT_SHADOW_GLSL)!;
         expect(Number(ground) * WorldSpace.groundLength(C.RADIUS_PX) ** 2).toBeCloseTo(1, 3);
         expect(Number(height) * WorldSpace.heightLength(C.REACH_PX)).toBeCloseTo(1, 3);
-        expect(CONTACT_SHADOW_GLSL).toContain('dark = max(dark, uFootPos[i].w * t * t);');
+        expect(CONTACT_SHADOW_GLSL).toContain('return uFootPos[i].w * t * t;');
+        for (const glsl of [CONTACT_SHADOW_GLSL, TILE_LIGHTS_FRAGMENT]) expect(glsl).toContain('dark = max(dark, r3dFoot(i, P));');
         expect(CONTACT_SHADOW_GLSL).toContain(`i < ${C.MAX}`);
     });
 
@@ -80,18 +82,19 @@ describe('接地暗影', () => {
             shading.patch(material, kind);
             return patchedFragment(material);
         };
-        const use = 'outgoingLight *= 1.0 - r3dContactShadow(';
+        // 地塊只查踩著那一格的單位（TileLights），地被全查：同一個單塊函式
+        const use = 'outgoingLight *= 1.0 - r3dTileFeet(', useAll = 'outgoingLight *= 1.0 - r3dContactShadow(';
         for (const kind of ['top', 'rim'] as const) {
             const frag = patch(kind);
             expect(frag.indexOf(use), kind).toBeGreaterThan(frag.indexOf('uShadowFloor * diffuseColor.rgb'));
         }
-        expect(patch('side')).not.toContain(use);
+        for (const any of [use, useAll]) expect(patch('side')).not.toContain(any);
         // 側面的保底乘底色一次就好：底色已含縫與牆腳的壓暗，再乘一次牆腳會黑成一塊
         const side = patch('side');
         expect(side).toContain('uSideFloor * diffuseColor.rgb * smoothstep(');
         expect(side).not.toMatch(/uSideFloor[^;]*r3dSide(Seam|Foot)/);
         const cover = new GroundCover(null, shading.poolUniforms(), 1) as unknown as { material: MeshLambertMaterial };
-        expect(patchedFragment(cover.material)).toContain(use);
+        expect(patchedFragment(cover.material)).toContain(useAll);
     });
 });
 
