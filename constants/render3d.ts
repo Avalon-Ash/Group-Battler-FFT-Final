@@ -1857,8 +1857,6 @@ export const R3D_BRIDGE = {
      * 沒設或 1＝直出；0＝走記錄畫布（對照組）；check＝兩條路都跑、逐筆比對（留下記錄畫布那一份）。
      */
     HAZARD_DIRECT_QUERY_KEY: 'hazdirect',
-    /** 網址參數：1＝照舊每幀重送索引、著色器用 flat（ADR 0074 之前的送法；實機對照 ?bench=fx 用），畫面相同 */
-    OLD_SEND_QUERY_KEY: 'fxold',
     /** 貼地的四邊形比所屬的地面高多少（世界像素）：和地塊頂面共面會互搶深度 */
     GROUND_LIFT_PX: 1,
     /**

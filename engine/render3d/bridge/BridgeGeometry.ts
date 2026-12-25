@@ -21,8 +21,7 @@
 // ║  函數），不改位置、順序、混合、顏色、段；紀錄（BridgeFrame）║
 // ║  不變，著色器照舊算反鋸齒。大圖被一格六角裁切時不再整張    ║
 // ║  光柵化 N 次。                                             ║
-// ║  [ARCH] 頂點照畫的順序放，索引固定不動（ADR 0074）：每幀  ║
-// ║  改寫的索引在 iPhone 上要等顯示卡。屬性上傳本幀的有效前綴，║
+// ║  [ARCH] 頂點照畫的順序放，索引固定。屬性上傳本幀的有效前綴，║
 // ║  裁切各組送到最後一筆用到它的為止；首次建立或 GL 還原由    ║
 // ║  three 上傳整份。                                          ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -386,14 +385,6 @@ export class BridgeGeometry {
         this.geometry.setDrawRange(0, count * BRIDGE_INDICES_PER_QUAD);
     }
 
-    /** 實機對照用（R3D_BRIDGE.OLD_SEND_QUERY_KEY）：照 ADR 0074 之前，每幀重送這一幀的索引 */
-    public resendIndex(): void {
-        const index = this.geometry.getIndex()!;
-        index.clearUpdateRanges();
-        index.addUpdateRange(0, this.quads * BRIDGE_INDICES_PER_QUAD);
-        index.needsUpdate = this.quads > 0;
-    }
-
     public dispose(): void {
         this.geometry.dispose();
         this.runs.length = 0;
@@ -507,7 +498,7 @@ export class BridgeGeometry {
             this.clipArrs[group] = array;
             this.clipUploads[group] = this.setAttribute(`clip${group}`, array, size);
         }
-        // 索引建一次就不再改（ADR 0074）：每幀改寫的索引，iPhone 上第一次繪製前要等顯示卡做完
+        // 頂點照畫的順序放，所以索引建一次就不再改
         const indices = new (verts <= UINT16_RESTART_INDEX ? Uint16Array : Uint32Array)(capacity * BRIDGE_INDICES_PER_QUAD);
         for (let i = 0; i < indices.length; i++) {
             indices[i] = Math.floor(i / BRIDGE_INDICES_PER_QUAD) * VERTS_PER_QUAD + BRIDGE_QUAD_INDICES[i % BRIDGE_INDICES_PER_QUAD];

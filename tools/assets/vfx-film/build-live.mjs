@@ -26,11 +26,7 @@ const only = { name: 'only-used-packs', setup(b) {
 } };
 const r = await build({ stdin: { contents: "export {createVFX} from './src/engine/engine.js'", resolveDir: ETERU }, bundle: true, format: 'esm', minify: true, external: ['three'], write: false, plugins: [only], logLevel: 'warning',
     banner: { js: `/*! Eteru-ThreeJS-VFX ${COMMIT} | SPDX-License-Identifier: Apache-2.0 | Modified: bundled subset for TACTICAL.OS, see ${LICENSES}/LICENSE and NOTICE */` } });
-// 索引只送前半段的兩處改成整份重送：部分更新在 iPhone 上要等顯示卡（ADR 0074）
-let partial = 0;
-const code = r.outputFiles[0].text.replace(/(\w+)\.index\.clearUpdateRanges\(\),\1\.index\.addUpdateRange\([^)]*\),/g, () => { partial++; return ''; });
-if (partial !== 2) throw new Error(`索引的部分更新找到 ${partial} 處，應該是 2`);
-writeFileSync(join(OUT, 'index.js'), code);
+writeFileSync(join(OUT, 'index.js'), r.outputFiles[0].contents);
 mkdirSync(join(ROOT, 'public', LICENSES), { recursive: true });
 for (const f of ['LICENSE', 'NOTICE']) copyFileSync(join(ETERU, f), join(ROOT, 'public', LICENSES, f));
-console.log('packs', packs.map((m) => m[1]).join(' '), `${(code.length / 1024).toFixed(0)} kB`);
+console.log('packs', packs.map((m) => m[1]).join(' '), `${(r.outputFiles[0].contents.length / 1024).toFixed(0)} kB`);

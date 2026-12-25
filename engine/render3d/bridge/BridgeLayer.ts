@@ -84,10 +84,7 @@ function clearMaps(mat: ShaderMaterial): void {
     (mat.uniforms.maps.value as (Texture | null)[]).fill(null);
 }
 
-const OLD_SEND = typeof location !== 'undefined' && new URLSearchParams(location.search).get(R3D_BRIDGE.OLD_SEND_QUERY_KEY) === '1';
-const SHADER_DEFINES = {
-    BATCH_TEXTURES: R3D_BRIDGE.BATCH_TEXTURES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES, ...(OLD_SEND && { FLAT_TAG: 1 }),
-};
+const SHADER_DEFINES = { BATCH_TEXTURES: R3D_BRIDGE.BATCH_TEXTURES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES };
 
 
 /** 障礙物以外的段不染色 */
@@ -244,7 +241,6 @@ export class BridgeLayer {
     public sync(frame: BridgeFrame, cropMarginPx: number | null = null): void {
         this.textures.beginFrame();
         this.geom.build(frame, cropMarginPx);
-        if (OLD_SEND) this.geom.resendIndex();
 
         const runCount = this.geom.runCount;
         this.stats.quads = this.geom.quadCount;
@@ -307,6 +303,11 @@ export class BridgeLayer {
         if (this.overlapMesh) this.overlapMesh.visible = this.geom.hasAdditive;
         this.weightMesh.visible = this.fxWeightEnabled && this.fxBlendRunCount > 0;
         this.textures.endFrame();
+    }
+
+    /** 顯示卡那一側畫不畫（量測用，Render3D.setLayerVisible）：記錄與 sync 照跑。用圖層遮罩，sync 每幀會改 visible */
+    public setDrawn(drawn: boolean): void {
+        this.group.traverse((o) => { o.layers.mask = drawn ? 1 : 0; });
     }
 
     public info(): BridgeLayerInfo {

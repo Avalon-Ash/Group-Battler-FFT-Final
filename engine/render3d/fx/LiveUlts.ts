@@ -175,6 +175,11 @@ export class LiveUlts {
         slot.root.scale.setScalar(WorldSpace.groundLength(recipe.px * PartPainter.scaleAt(p, progress)));
     }
 
+    /** 畫不畫（量測用，Render3D.setLayerVisible）：計算照跑 */
+    public setDrawn(drawn: boolean): void {
+        this.group.visible = drawn;
+    }
+
     /** 正在播的特效把光打在地面、單位與岩壁上（顏色＝配方的主色；命中那一刻最亮）。畫家橋收完零件光之後呼叫 */
     public emitLights(candidates: EventLightCandidates): void {
         for (const s of this.slots) {

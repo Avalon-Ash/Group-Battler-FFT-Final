@@ -40,6 +40,8 @@ export interface BenchGroupDetail {
     buffer: { min: BenchSize; max: BenchSize } | null;
     /** 量測結束時的畫質階層 */
     qualityTier: number;
+    /** 戰鬥第幾秒、那一秒平均每幀幾毫秒 */
+    battleSeconds?: { at: number; meanMs: number }[];
     /** 場上存活的單位數：量測開始與結束時各讀一次（單位數欄位 units 是回放開局的總數，量測期間會陣亡，存活數才會變） */
     alive?: { start: number; end: number };
     /** 這一組實際的場景緩衝設定（從 __R3D__.info() 讀）；舊結果沒有 */
@@ -167,6 +169,7 @@ function formatDetailLines(detail: BenchGroupDetail): string[] {
         `  buffer during measure: ${b ? `min ${formatSize(b.min)} / max ${formatSize(b.max)}` : NA_TEXT}`,
     ];
     if (detail.gl) lines.push(`  scene buffer: ${detail.gl.sceneFormat} | MSAA ${detail.gl.msaa} | bloom ${detail.gl.bloom ? 'on' : 'off'} | world DPR cap ${detail.gl.worldMaxDpr}`);
+    if (detail.battleSeconds) lines.push(`  ms by battle second: ${detail.battleSeconds.map((s) => `${s.at}:${Math.round(s.meanMs)}`).join(' ')}`);
     const bt = detail.bridgeTextures;
     if (bt) lines.push(`  bridge textures: end ${bt.textures} (${(bt.bytes / BENCH_PARAM.BYTES_PER_MB).toFixed(TIMING_DECIMALS)} MB) | peak ${(bt.peakBytes / BENCH_PARAM.BYTES_PER_MB).toFixed(TIMING_DECIMALS)} MB`);
     const au = detail.audio;

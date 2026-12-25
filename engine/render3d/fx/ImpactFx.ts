@@ -141,6 +141,7 @@ export class ImpactFx {
     private readonly capacity = isMemoryConstrainedDevice() ? F.CAPACITY_CONSTRAINED : F.CAPACITY;
     private readonly data: InstancedBufferAttribute[];
     private readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+    private drawn = true;
     private readonly live: Live[] = [];
     private readonly waves: ScreenWave[] = [];
     private readonly rand = createRandomStream(F.SEED);
@@ -195,7 +196,12 @@ export class ImpactFx {
             if (age > F.WAVE.LIFE || age < 0) this.live.splice(i, 1);
         }
         this.mesh.material.uniforms.uTime.value = time;
-        this.mesh.visible = time < this.until;
+        this.mesh.visible = this.drawn && time < this.until;
+    }
+
+    /** 畫不畫（量測用，Render3D.setLayerVisible）：碎石、火花與折射波；發的光照舊 */
+    public setDrawn(drawn: boolean): void {
+        this.drawn = drawn;
     }
 
     /** 戰鬥時間倒退（重開一局、回放往回拉）：粒子的出生時刻不再對得上，全部丟掉 */
@@ -217,6 +223,7 @@ export class ImpactFx {
 
     /** 這一刻的衝擊波（畫面座標）；最強的幾道 */
     public screenWaves(time: number, camera: OrthographicCamera): readonly ScreenWave[] {
+        if (!this.drawn) return [];
         this.waves.length = 0;
         const W = F.WAVE;
         const height = camera.top - camera.bottom;

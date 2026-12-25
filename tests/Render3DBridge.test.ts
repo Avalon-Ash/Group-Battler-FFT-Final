@@ -2,8 +2,6 @@
 //   BridgeGeometry：一幀的紀錄 → 頂點與分段。四邊形在螢幕上的位置只由紀錄的平行四邊形決定（K2），平面只決定深度。
 //   BridgeTextures：一張來源圖一張貼圖、只上傳一次、閒置太久就釋放。
 //   BridgeLayer：每一段一個 group 與材質（一組貼圖、混合），先後＝紀錄的順序。
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
     ClampToEdgeWrapping, Color, CustomBlending, LinearFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera,
@@ -426,8 +424,7 @@ describe('BridgeGeometry：頂點上傳', () => {
         expect(restored.sync(g)).toEqual({ bytes: count * bytesWithoutClip, partial: 3 });
     });
 
-    // iPhone 的 WebGL（ANGLE → Metal）：改寫過的索引，第一次繪製前 CPU 要等顯示卡；flat 變數讓每次繪製都先改寫索引（ADR 0074）
-    it('索引建好就不再改：換順序、換裁切、增減筆數都不重送；3D 的著色器不宣告 flat、索引不做部分更新', () => {
+    it('索引建好就不再改：換順序、換裁切、增減筆數都不重送', () => {
         const g = new BridgeGeometry();
         const frame = new BridgeFrame();
         add(frame);
@@ -443,14 +440,6 @@ describe('BridgeGeometry：頂點上傳', () => {
         expect(g.geometry.getIndex()).toBe(index);
         expect(index.version).toBe(version);
         expect(Array.from(index.array)).toEqual(before);
-
-        const root = join(process.cwd(), 'engine', 'render3d');
-        const sources = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(ts|js)$/.test(f))
-            .map((f) => ({ file: f.replaceAll('\\', '/'), text: readFileSync(join(root, f), 'utf8') }));
-        const using = (pattern: RegExp) => sources.filter((s) => pattern.test(s.text)).map((s) => s.file);
-        // 各自唯一一處是實機對照舊送法用的（R3D_BRIDGE.OLD_SEND_QUERY_KEY）
-        expect(using(/^\s*flat\s+(varying|in|out)\b/m)).toEqual(['bridge/bridgeShader.ts']);
-        expect(using(/\bindex\.addUpdateRange\(/)).toEqual(['bridge/BridgeGeometry.ts']);
     });
 
     it('按裁切面數只送用到的組；縮小、跳過繪製、再擴大都不讀上一幀的距離', () => {

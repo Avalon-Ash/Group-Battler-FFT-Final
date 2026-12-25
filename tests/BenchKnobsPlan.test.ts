@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { BENCH_PLANS, type BenchGroup } from '../data/bench/benchPlans';
 import { groupBackendKnobs, groupQueryUrl, loadBenchState, markGroupStarted, parseBenchQuery, serializeBackendKnobs } from '../engine/bench/BenchPlan';
 import { readBackendKnobs } from '../engine/render3d/backend/BackendKnobs';
-import { R3D_BRIDGE, R3D_POST, R3D_RESOLUTION } from '../constants/render3d';
+import { R3D_POST, R3D_RESOLUTION } from '../constants/render3d';
 
 const KNOB_KEYS = ['msaa', 'sceneHdr', 'worldDpr', 'bufferScale'] as const;
 
@@ -98,13 +98,11 @@ describe('?bench=parts（逐項關掉）', () => {
     });
 });
 
-describe('?bench=fx（特效層的新舊送法）', () => {
-    it('同一段回放、同一階畫質；新舊交替、尾端再一次新的；舊的旗標名和引擎讀的是同一個；解析度那兩組用新送法', () => {
+describe('?bench=fx（特效逐樣藏）', () => {
+    it('同一段回放、同一階畫質；基準在頭、中、尾；每樣單獨藏一次，再一起藏，最後才是整個關', () => {
         const fx: readonly BenchGroup[] = BENCH_PLANS.fx;
-        expect(new Set(fx.map((g) => `${g.replay} ${g.pinTier} ${g.bridge}`)).size).toBe(1);
-        const kind = (g: BenchGroup) => (g.query ? JSON.stringify(g.query) : g.worldDpr ? 'res' : 'new');
-        const old = JSON.stringify({ [R3D_BRIDGE.OLD_SEND_QUERY_KEY]: '1' });
-        expect(fx.map(kind)).toEqual(['new', old, 'new', old, 'res', 'res', 'new']);
+        expect(new Set(fx.map((g) => `${g.replay} ${g.pinTier}`)).size).toBe(1);
+        expect(fx.map((g) => (g.bridge === false ? 'off' : (g.hide ?? []).join('+')))).toEqual(['', 'ults', 'bridge', 'impact', '', 'ults+bridge+impact', 'off', '']);
     });
 });
 

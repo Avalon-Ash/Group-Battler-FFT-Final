@@ -73,6 +73,8 @@ interface R3DProbe {
     resetTiming?: () => void;
     /** 畫家橋整個跑不跑（Render3D 探針） */
     setBridgeEnabled?: (enabled: boolean) => void;
+    /** 單獨不畫某一層（Render3D 探針） */
+    setLayerVisible?: (layer: string, visible: boolean) => void;
     /** 3D 場景緩衝倍率（Render3D 探針） */
     setBufferScale?: (scale: number) => void;
     /** 受限裝置的世界 DPR 上限（Render3D 探針） */
@@ -380,6 +382,10 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
         r3d.setBridgeEnabled(group.bridge);
     }
 
+    for (const layer of group.hide ?? []) {
+        if (!r3d || typeof r3d.setLayerVisible !== 'function') throw new Error('AutoBench: this group hides a layer, but the renderer probe cannot');
+        r3d.setLayerVisible(layer, false);
+    }
     if (group.worldDpr !== undefined) {
         if (!r3d || typeof r3d.setWorldMaxDpr !== 'function') throw new Error('AutoBench: this group sets the world DPR cap, but the renderer probe cannot');
         r3d.setWorldMaxDpr(group.worldDpr);
@@ -421,6 +427,8 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
     const callSamples: number[] = [];
     const triSamples: number[] = [];
     const quadSamples: number[] = [];
+    /** 戰鬥第幾秒 → 那一秒的幀數與總毫秒：同一份回放可以跨組逐秒對照 */
+    const battleSeconds = new Map<number, { frames: number; ms: number }>();
     /** 量測期間 GL 緩衝尺寸的最小與最大（以像素數比；每秒取樣一次） */
     let bufferMin: BenchSize | null = null;
     let bufferMax: BenchSize | null = null;
@@ -499,6 +507,13 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
         }
 
         if (prevFrameMs > 0) {
+            if (phase === 'measuring') {
+                const at = Math.floor(engine.battleTime);
+                const sec = battleSeconds.get(at) ?? { frames: 0, ms: 0 };
+                sec.frames++;
+                sec.ms += nowMs - prevFrameMs;
+                battleSeconds.set(at, sec);
+            }
             trailFrames++;
             trailMaxMs = Math.max(trailMaxMs, nowMs - prevFrameMs);
         } else {
@@ -548,6 +563,7 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
                 : null;
             const timing = r3d?.timing?.();
             const detail: BenchGroupDetail = {
+                battleSeconds: [...battleSeconds].map(([at, s]) => ({ at, meanMs: s.ms / s.frames })),
                 bridge: r3d ? group.bridge !== false : null,
                 r3dTiming: timing ? { captureMs: timing.captureMs, bridgeSyncMs: timing.bridgeSyncMs, renderMs: timing.renderMs } : null,
                 loop: { simMs: loopTiming.read().simMs, drawMs: loopTiming.read().drawMs },

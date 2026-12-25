@@ -20,7 +20,7 @@ export interface BenchGroup {
     replay: string;
     /** 這份回放的單位數（回報與驗收用） */
     units: number;
-    /** 畫家橋（記錄端 capture、橋的 sync 與提交）這一組開不開；沒寫＝開。關的時候單位、陰影、打光、後製、模擬、HUD 疊層照跑 */
+    /** 畫家橋（記錄端 capture、橋的 sync 與提交）這一組開不開，即時奧義、命中特效與它們的光也跟著停；沒寫＝開。關的時候單位、陰影、打光、後製、模擬、HUD 疊層照跑 */
     bridge?: boolean;
     /** 這一組把畫質階層釘在哪一階（RenderQuality 的 0～3）；沒寫＝不動（網址的 ?quality 或自適應） */
     pinTier?: QualityTier;
@@ -43,6 +43,8 @@ export interface BenchGroup {
     shadows?: boolean;
     /** 建立時的旋鈕：false＝後製不加大氣（遮蔽取樣與高度霧）；沒寫＝開 */
     atmosphere?: boolean;
+    /** 這一組不畫哪幾樣特效（只停顯示卡那一側，其餘照跑；Render3D.setLayerVisible） */
+    hide?: readonly ('bridge' | 'ults' | 'impact')[];
     /** 介面的毛玻璃（backdrop-filter）；false＝這一組整頁拿掉；沒寫＝照舊 */
     uiBlur?: boolean;
     /** 這一組要的網址旗標（鍵＝值；AutoBench 改網址再載入）；同一份劇本別組用到、這一組沒寫的旗標會拿掉 */
@@ -190,17 +192,19 @@ const PARTS_AB: readonly BenchGroup[] = [
 ];
 
 /**
- * 特效層的新舊送法（?bench=fx，2026-12-25，ADR 0074、docs/plans/phone-perf.md §8）：新舊交替抵銷發熱。
- * 後兩組看省下來的能不能換世界解析度與反鋸齒（方塊感）。
+ * 特效逐樣藏（?bench=fx，2026-12-25，docs/plans/phone-perf.md §9）：bridge: false 其實連即時奧義、命中火花、衝擊波、事件光一起停，
+ * 之前把省下的全算在畫家橋頭上。這裡每樣只停顯示卡那一側，模擬、記錄與發的光照跑；最後一組是原本的整個關。
+ * 基準放頭、中、尾；回報的逐秒毫秒可以同一秒對照。
  */
 const FX_AB: readonly BenchGroup[] = [
-    { ...PARTS_COMMON, id: 'fx-new-1', label: 'phone defaults, fixed index buffer (1st)' },
-    { ...PARTS_COMMON, id: 'fx-old-1', label: 'old way: index buffer rewritten every frame, flat varying (1st)', query: { fxold: '1' } },
-    { ...PARTS_COMMON, id: 'fx-new-2', label: 'fixed index buffer (2nd)' },
-    { ...PARTS_COMMON, id: 'fx-old-2', label: 'old way (2nd)', query: { fxold: '1' } },
-    { ...PARTS_COMMON, id: 'fx-res-1.5', label: 'fixed index buffer, world DPR cap 1.5', worldDpr: 1.5 },
-    { ...PARTS_COMMON, id: 'fx-res-1.5-msaa-2', label: 'fixed index buffer, world DPR cap 1.5, MSAA 2 samples', worldDpr: 1.5, msaa: 2 },
-    { ...PARTS_COMMON, id: 'fx-new-3', label: 'fixed index buffer (3rd, drift check)' },
+    { ...PARTS_COMMON, id: 'fx-base-1', label: 'baseline (phone defaults) 1st' },
+    { ...PARTS_COMMON, id: 'fx-no-ults', label: 'live 3D ultimates and skill effects hidden', hide: ['ults'] },
+    { ...PARTS_COMMON, id: 'fx-no-bridge', label: 'painter bridge hidden (still recorded)', hide: ['bridge'] },
+    { ...PARTS_COMMON, id: 'fx-no-impact', label: 'hit sparks, debris and shockwaves hidden', hide: ['impact'] },
+    { ...PARTS_COMMON, id: 'fx-base-2', label: 'baseline again (2nd)' },
+    { ...PARTS_COMMON, id: 'fx-none-drawn', label: 'all three hidden, still simulated and recorded', hide: ['ults', 'bridge', 'impact'] },
+    { ...PARTS_COMMON, id: 'fx-all-off', label: 'all three off entirely (old bridge OFF switch)', bridge: false },
+    { ...PARTS_COMMON, id: 'fx-base-3', label: 'baseline again (3rd, drift check)' },
 ];
 
 /** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */

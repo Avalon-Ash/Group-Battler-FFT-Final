@@ -170,7 +170,7 @@ interface Render3DProbe {
     /** 單柱影緣探針：固定地形，暫停裂光與地面小物，參考張只關主光投影。 */
     setShadowEdgeProbe(mode: 'shadow' | 'reference' | 'off'): void;
     /** 整層畫不畫（r3d:fidelity 用它確認障礙物與單位真的在畫面裡）；預設都畫 */
-    setLayerVisible(layer: 'obstacles' | 'units', visible: boolean): void;
+    setLayerVisible(layer: 'obstacles' | 'units' | 'bridge' | 'ults' | 'impact', visible: boolean): void;
     /** 畫家橋整個跑不跑：關＝跳過記錄端 capture、橋的 sync 與提交（和 setBridgeVisible 不同，那個記錄照跑）；量測關橋上限用，預設開 */
     setBridgeEnabled(enabled: boolean): void;
     /** 3D 場景緩衝的寬高再乘這個倍率（量測像素量 vs 繪製成本用，預設 1）；只動緩衝，不動特效密度、零件尺寸級、橋的四邊形或畫質階層 */
@@ -843,6 +843,10 @@ export class Render3D {
                 this.lighting.sun.castShadow = mode !== 'reference';
             },
             setLayerVisible: (layer, visible) => {
+                // 只停顯示卡那一側，記錄、同步與它們發的光照舊（setBridgeEnabled 會連即時奧義、命中特效、事件光一起停）
+                if (layer === 'bridge') return this.bridge.setDrawn(visible);
+                if (layer === 'ults') return this.liveUlts.setDrawn(visible);
+                if (layer === 'impact') return this.impactFx.setDrawn(visible);
                 const groups = layer === 'obstacles' ? [this.obstacleModels.group]
                     : [this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group];
                 for (const g of groups) g.visible = visible;
