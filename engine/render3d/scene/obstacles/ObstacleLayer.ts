@@ -621,6 +621,8 @@ export class ObstacleLayer {
         }
         for (const m of this.models.values()) {
             m.mesh.count = m.count;
+            // 數量 0 的批次 three 照樣設著色器、送參數，還會讓共用的材質來回重算（ADR 0084）
+            m.mesh.visible = m.count > 0;
             uploadIfChanged(m.mesh.instanceMatrix, m.count);
             if (m.mesh.instanceColor) uploadIfChanged(m.mesh.instanceColor, m.count);
         }

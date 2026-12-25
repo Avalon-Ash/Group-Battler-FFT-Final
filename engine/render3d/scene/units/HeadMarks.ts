@@ -108,7 +108,7 @@ function trailGeometry(): BufferGeometry {
 
 export class HeadMarks {
     private readonly solid = new MeshBasicMaterial({ vertexColors: true, transparent: true });
-    private readonly light = new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
+    private readonly light = new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, blending: AdditiveBlending });
     public readonly stars = this.mesh(starGeometry(), this.solid, M.STARS.COUNT, 0);
     public readonly skulls = this.mesh(skullGeometry(), this.solid, 1, 0);
     public readonly trails = this.mesh(trailGeometry(), this.light, M.STARS.COUNT, 1);
@@ -138,7 +138,10 @@ export class HeadMarks {
         this.toCamera.set(0, 0, 1).applyQuaternion(camera.quaternion);
         this.screenUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
         units.forEach(this.place);
-        for (const mesh of this.all) if (mesh.count > 0) uploadIfChanged(mesh.instanceMatrix, mesh.count);
+        for (const mesh of this.all) {
+            mesh.visible = mesh.count > 0;
+            if (mesh.visible) uploadIfChanged(mesh.instanceMatrix, mesh.count);
+        }
     }
 
     public dispose(): void {

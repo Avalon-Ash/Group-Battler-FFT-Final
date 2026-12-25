@@ -32,7 +32,8 @@ export class AmbientFall {
     private biome: BiomeKey | null = null;
 
     constructor(scene: Scene) {
-        const material = new MeshLambertMaterial({ side: DoubleSide, transparent: true, depthWrite: false, opacity: F.OPACITY });
+        // 又透明又雙面的內建材質 three 預設畫兩次、每次都重算著色器設定；這是薄片，一次就夠（ADR 0084）
+        const material = new MeshLambertMaterial({ side: DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false, opacity: F.OPACITY });
         this.mesh = new InstancedMesh(new PlaneGeometry(1, 1), material, F.MAX);
         // 先建出實例色緩衝：暖機時編到的就是有實例色的那一支，開門後不會因為第一次 setColorAt 重編
         this.mesh.setColorAt(0, this.color.setRGB(1, 1, 1));
@@ -51,6 +52,7 @@ export class AmbientFall {
         const cfg = F.BIOMES[biome];
         if (!cfg || radius <= 0) {
             this.mesh.count = 0;
+            this.mesh.visible = false;
             return;
         }
         if (this.biome !== biome) {
@@ -78,6 +80,7 @@ export class AmbientFall {
             this.mesh.setColorAt(i, this.color);
         }
         this.mesh.count = n;
+        this.mesh.visible = n > 0;
         this.mesh.instanceMatrix.needsUpdate = true;
         if (this.mesh.instanceColor) uploadIfChanged(this.mesh.instanceColor, n);
     }
