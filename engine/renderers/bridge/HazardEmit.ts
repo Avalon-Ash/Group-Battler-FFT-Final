@@ -1,15 +1,15 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  HazardEmit — 危害區直出（開案書 render-arch/seams.md 包 1）║
-// ║  職責：HAZARD op 不經記錄畫布（MaskRecorder），直接用 painter ║
+// ║  職責：HAZARD op 不經記錄畫筆（MaskRecorder），直接用 painter ║
 // ║        共用的版面算法（HazardPainter.layout、drawPart 的      ║
 // ║        placePart、液面的 liquidPlacement）寫成 BridgeFrame 的 ║
-// ║        紀錄。檢查模式再和記錄畫布那條路逐筆比對。            ║
+// ║        紀錄。檢查模式再和記錄畫筆那條路逐筆比對。            ║
 // ║  上游：BridgeCapture（HAZARD op）。                          ║
-// ║  下游：BridgeFrame（和記錄畫布路徑寫同一種紀錄、寫進同一個   ║
+// ║  下游：BridgeFrame（和記錄畫筆路徑寫同一種紀錄、寫進同一個   ║
 // ║        frame 的同一個位置，所以橋那一側完全不知道差別）。    ║
 // ║  [ARCH] 層序：直出的紀錄寫在 HAZARD op 在 RenderList 的位置  ║
 // ║  （橋→火→橋保持交錯）；不另開 frame、不整層先畫或後畫。     ║
-// ║  [ARCH] 每個欄位和 BridgeCapture.flush 從記錄畫布換出來的    ║
+// ║  [ARCH] 每個欄位和 記錄畫筆（MaskRecorder）寫出來的          ║
 // ║  同一筆逐項相等：座標＝平移、垂直壓扁、旋轉的矩陣乘 (dx, dy)； ║
 // ║  整張圖的來源矩形；平面＝drawPart 的 ground 標記（液面沒有    ║
 // ║  標記，吃 HAZARD 段的預設）；planeY 的規則同 flush（貼地＝     ║
@@ -30,11 +30,11 @@ import {
 } from './BridgeFrame';
 import type { EventLightCandidates } from './EventLightCandidates';
 
-/** 危害直出的模式：ON＝直出（預設）、OFF＝走記錄畫布（對照組）、CHECK＝兩條路都跑逐筆比對（留下記錄畫布那一份） */
+/** 危害直出的模式：ON＝直出（預設）、OFF＝走記錄畫筆（對照組）、CHECK＝兩條路都跑逐筆比對（留下記錄畫筆那一份） */
 export const HazardDirectMode = { ON: 0, OFF: 1, CHECK: 2 } as const;
 export type HazardDirectModeKind = typeof HazardDirectMode[keyof typeof HazardDirectMode];
 
-/** 網址的 hazdirect 參數 → 模式（沒設或 1＝直出、0＝記錄畫布、check＝比對） */
+/** 網址的 hazdirect 參數 → 模式（沒設或 1＝直出、0＝記錄畫筆、check＝比對） */
 export function readHazardDirectMode(search: string): HazardDirectModeKind {
     const raw = new URLSearchParams(search).get(R3D_BRIDGE.HAZARD_DIRECT_QUERY_KEY);
     if (raw === '0') return HazardDirectMode.OFF;

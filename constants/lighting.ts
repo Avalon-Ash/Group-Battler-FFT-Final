@@ -1,7 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  constants/lighting.ts — 局部光與特效色調的參數 SSOT       ║
 // ║  讀取者：engine/render3d 的特效光池（FxPools）、色調映射   ║
-// ║  （FxToneMapping），以及畫家橋的記錄畫布（MaskRecorder）。 ║
+// ║  （FxToneMapping），以及畫家橋的記錄畫筆（MaskRecorder）。 ║
 // ║  長度單位是「世界像素」（相機縮放前，與 HexUtils.toPx 同   ║
 // ║  一把尺），換成場景單位只經 WorldSpace。顏色是線性 RGB。    ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -26,7 +26,7 @@ export const LIGHTING = {
     },
 
     /**
-     * 記錄畫布（MaskRecorder）的顏色：純色來源圖（全白不透明，填色、描邊貼它再乘不透明度）與每次記錄起點的
+     * 記錄畫筆（MaskRecorder）的顏色：純色來源圖（全白不透明，填色、描邊貼它再乘不透明度）與每次記錄起點的
      * 填色、描邊（Canvas 2D 的預設黑，只有 alpha 有意義）。
      */
     MASK_SOLID: '#ffffff',

@@ -168,7 +168,7 @@ export const PartPainter = {
         const sy = (p.size / quantizeSize(p.size)) * widthMul;
         const tile = sprite.width;
         const h = sprite.height * sy;
-        // 淡出最後一刻收窄到 0：裁切形狀變成一條線，畫布畫不出東西、記錄畫布也記不下來（會變成沒裁切）
+        // 淡出最後一刻收窄到 0：裁切形狀變成一條線，畫布畫不出東西、記錄畫筆也記不下來（會變成沒裁切）
         if (h < VFX_PARTS.BEAM.MIN_HEIGHT_PX) return;
         const top = -sprite.anchorY * sy;
         const img = sprite.frames[partFrameAt(sprite, p.maxLife - p.life)];

@@ -39,7 +39,7 @@ import {
     type BridgeSegmentKind,
 } from '../../renderers/bridge/BridgeFrame';
 import { WorldSpace } from '../WorldSpace';
-import { cropToClip, createCropRange } from './BridgeCrop';
+import { clipBounds, createCropRange, cropToBox, cropToClip } from './BridgeCrop';
 import { BOX_SIZE, BridgeOrder, bridgeWritesDepth, writeBox } from './BridgeOrder';
 import {
     BRIDGE_CLIP_GROUP_SIZES, BRIDGE_CLIP_INSIDE, BRIDGE_INDICES_PER_QUAD, BRIDGE_QUAD_INDICES,
@@ -173,6 +173,8 @@ export class BridgeGeometry {
 
     private readonly cornerPos = new Vector3();
     private readonly crop = createCropRange();
+    /** 每個裁切狀態的外框（BOX_SIZE 個數一個；NaN＝這一幀還沒算） */
+    private clipBoxes = new Float64Array(0);
 
     /** 這一幀寫了幾筆四邊形 */
     public get quadCount(): number {
@@ -362,11 +364,17 @@ export class BridgeGeometry {
     /** 每筆先縮到裁切區域的外框（build 的 cropMarginPx），算好外框給 BridgeOrder；整筆在裁切外的是零面積 */
     private cropAll(frame: BridgeFrame, count: number, cropMarginPx: number | null): void {
         const { rects, boxes, crop } = this;
+        if (this.clipBoxes.length < frame.clipStateCount * BOX_SIZE) this.clipBoxes = new Float64Array(frame.clipStateCount * BOX_SIZE * 2);
+        const clipBoxes = this.clipBoxes.fill(Number.NaN);
+        const planes = frame.clipPlaneBuffer();
         for (let i = 0; i < count; i++) {
             const q = frame.at(i);
             let { ox, oy, ux, uy, vx, vy, sx, sy, sw, sh } = q;
             if (cropMarginPx !== null && q.clip !== NO_BRIDGE_CLIP) {
-                if (cropToClip(ox, oy, ux, uy, vx, vy, frame.clipPlaneBuffer(), frame.clipStartOf(q.clip), frame.clipCountOf(q.clip), cropMarginPx, crop)) {
+                const start = frame.clipStartOf(q.clip), sides = frame.clipCountOf(q.clip), at = q.clip * BOX_SIZE;
+                const straight = uy === 0 && vx === 0 && ux > 0 && vy > 0;
+                if (straight && Number.isNaN(clipBoxes[at])) clipBounds(planes, start, sides, cropMarginPx, clipBoxes, at);
+                if (straight ? cropToBox(ox, oy, ux, vy, clipBoxes, at, crop) : cropToClip(ox, oy, ux, uy, vx, vy, planes, start, sides, cropMarginPx, crop)) {
                     const ds = crop.s1 - crop.s0;
                     const dt = crop.t1 - crop.t0;
                     ox = q.ox + crop.s0 * q.ux + crop.t0 * q.vx;

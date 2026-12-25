@@ -5,7 +5,7 @@
 //   3. BridgeGeometry：收縮前後，同一個 2D 世界點的 UV 與 world 屬性逐點相同（四個角的仿射對應）；沒給 margin 或沒有裁切＝逐位元不變；
 //   4. 只用前 MAX_CLIP_PLANES 個半平面（著色器也只套這些）。
 import { describe, it, expect } from 'vitest';
-import { cropToClip, createCropRange } from '../engine/render3d/bridge/BridgeCrop';
+import { clipBounds, createCropRange, cropToBox, cropToClip } from '../engine/render3d/bridge/BridgeCrop';
 import { BridgeGeometry } from '../engine/render3d/bridge/BridgeGeometry';
 import { BRIDGE_INDICES_PER_QUAD } from '../engine/render3d/bridge/bridgeShared';
 import { BridgeBlend, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP } from '../engine/renderers/bridge/BridgeFrame';
@@ -135,6 +135,29 @@ describe('BridgeCrop.cropToClip', () => {
         planes.push(1, 0, -1e6);
         const range = createCropRange();
         expect(cropToClip(0, 0, 100, 0, 0, 100, planes, 0, planes.length / 3, MARGIN_PX, range)).toBe(true);
+    });
+});
+
+describe('BridgeCrop.cropToBox（正擺的四邊形用共用的外框）', () => {
+    it('範圍一定包住 cropToClip 的範圍；兩邊都說有重疊或只有外框那邊說有', () => {
+        const rng = createRandomStream(SEED);
+        const box = new Float64Array(4), loose = createCropRange(), exact = createCropRange();
+        let both = 0;
+        for (let i = 0; i < CASES; i++) {
+            const planes = hexPlanes(rng() * 200 - 100, rng() * 200 - 100, HEX_RADIUS, 0.5);
+            const ox = rng() * 200 - 150, oy = rng() * 200 - 150, ux = 5 + rng() * 200, vy = 5 + rng() * 200;
+            clipBounds(planes, 0, HEX_SIDES, MARGIN_PX, box, 0);
+            const some = cropToClip(ox, oy, ux, 0, 0, vy, planes, 0, HEX_SIDES, MARGIN_PX, exact);
+            const boxed = cropToBox(ox, oy, ux, vy, box, 0, loose);
+            if (!some) continue;
+            expect(boxed).toBe(true);
+            both++;
+            expect(loose.s0).toBeLessThanOrEqual(exact.s0 + EPS);
+            expect(loose.s1).toBeGreaterThanOrEqual(exact.s1 - EPS);
+            expect(loose.t0).toBeLessThanOrEqual(exact.t0 + EPS);
+            expect(loose.t1).toBeGreaterThanOrEqual(exact.t1 - EPS);
+        }
+        expect(both).toBeGreaterThan(CASES / 4);
     });
 });
 

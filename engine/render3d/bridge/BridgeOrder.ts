@@ -12,12 +12,13 @@
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import { BridgeBlend, BridgeSegment, type BridgeFrame, type BridgeQuad } from '../../renderers/bridge/BridgeFrame';
 
-/** 一格多大（2D 世界 px）、遮罩幾欄（32 的倍數）幾列（2 的次方）：1280 × 768 px 內不繞回 */
+/** 一格多大（2D 世界 px）、遮罩幾欄幾列（都是 2 的次方，繞回用位元與）：1280 × 1024 px 內不繞回 */
 const CELL_W = 10, CELL_H = 8;
-const COLS = 128, ROWS = 96;
-/** 一個字（Uint32）放幾欄 */
-const WORD_BITS = 32;
-const WORDS_PER_ROW = COLS / WORD_BITS;
+const COLS = 128, ROWS = 128;
+/** 一個字（Uint32）放 2^WORD_SHIFT 欄 */
+const WORD_SHIFT = 5;
+const WORD_MASK = (1 << WORD_SHIFT) - 1;
+const WORDS_PER_ROW = COLS >> WORD_SHIFT;
 const ALL_COLUMNS = 0xffffffff;
 /** 批次遮罩一次至少配幾批 */
 const MIN_BATCHES = 16;
@@ -53,10 +54,11 @@ export class BridgeOrder {
     private masks = new Uint32Array(0);
     /** 同一批裡的下一筆（−1＝沒有） */
     private next = new Int32Array(0);
-    /** 這一筆蓋到的格：每列用到的字與位元 */
+    /** 這一筆蓋到的格：蓋到的字在遮罩一批裡的位置與位元（前 coverCount 個） */
+    private readonly coverAt = new Uint16Array(WORDS);
+    private readonly coverBits = new Uint32Array(WORDS);
     private readonly rowBits = new Uint32Array(WORDS_PER_ROW);
-    private rowFrom = 0;
-    private rowCount = 0;
+    private coverCount = 0;
 
     /**
      * @param boxes 每筆在 2D 世界座標的外框（BOX_SIZE 個數一筆；寬或高是 0＝不畫任何像素）
@@ -109,41 +111,43 @@ export class BridgeOrder {
         }
     }
 
-    /** 算出這筆外框蓋到哪些格（列的起點與數量、每列的位元） */
+    /** 算出這筆外框蓋到哪些格；多數只有幾十 px 寬，一列只碰一兩個字 */
     private cover(boxes: Float64Array, o: number): void {
-        const { rowBits } = this;
-        rowBits.fill(0);
+        const { rowBits, coverAt, coverBits } = this;
         const left = boxes[o + BOX.LEFT], top = boxes[o + BOX.TOP], right = boxes[o + BOX.RIGHT], bottom = boxes[o + BOX.BOTTOM];
         const c0 = Math.floor(left / CELL_W), c1 = Math.floor(right / CELL_W);
         const r0 = Math.floor(top / CELL_H), r1 = Math.floor(bottom / CELL_H);
-        this.rowFrom = r0;
-        this.rowCount = left === right || top === bottom ? 0 : Math.min(ROWS, r1 - r0 + 1);
-        if (c1 - c0 + 1 >= COLS) {
-            rowBits.fill(ALL_COLUMNS);
-            return;
+        this.coverCount = 0;
+        if (left === right || top === bottom) return;
+        const all = c1 - c0 + 1 >= COLS;
+        for (let w = 0; w < WORDS_PER_ROW; w++) rowBits[w] = all ? ALL_COLUMNS : 0;
+        if (!all) for (let c = c0; c <= c1; c++) {
+            const col = c & (COLS - 1);
+            rowBits[col >> WORD_SHIFT] |= 1 << (col & WORD_MASK);
         }
-        for (let c = c0; c <= c1; c++) {
-            const col = ((c % COLS) + COLS) % COLS;
-            rowBits[Math.floor(col / WORD_BITS)] |= 1 << (col % WORD_BITS);
+        const last = Math.min(r1, r0 + ROWS - 1);
+        let n = 0;
+        for (let w = 0; w < WORDS_PER_ROW; w++) {
+            const bits = rowBits[w];
+            if (bits === 0) continue;
+            for (let r = r0; r <= last; r++) {
+                coverAt[n] = (r & (ROWS - 1)) * WORDS_PER_ROW + w;
+                coverBits[n++] = bits;
+            }
         }
+        this.coverCount = n;
     }
 
     private overlaps(batch: number): boolean {
-        const { masks, rowBits } = this;
+        const { masks, coverAt, coverBits, coverCount } = this;
         const base = batch * WORDS;
-        for (let k = 0; k < this.rowCount; k++) {
-            const row = base + ((((this.rowFrom + k) % ROWS) + ROWS) % ROWS) * WORDS_PER_ROW;
-            for (let w = 0; w < WORDS_PER_ROW; w++) if ((masks[row + w] & rowBits[w]) !== 0) return true;
-        }
+        for (let k = 0; k < coverCount; k++) if ((masks[base + coverAt[k]] & coverBits[k]) !== 0) return true;
         return false;
     }
 
     private mark(batch: number): void {
-        const { masks, rowBits } = this;
+        const { masks, coverAt, coverBits, coverCount } = this;
         const base = batch * WORDS;
-        for (let k = 0; k < this.rowCount; k++) {
-            const row = base + ((((this.rowFrom + k) % ROWS) + ROWS) % ROWS) * WORDS_PER_ROW;
-            for (let w = 0; w < WORDS_PER_ROW; w++) masks[row + w] |= rowBits[w];
-        }
+        for (let k = 0; k < coverCount; k++) masks[base + coverAt[k]] |= coverBits[k];
     }
 }

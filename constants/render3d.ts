@@ -1855,8 +1855,8 @@ export const R3D_MARKER = {
  */
 export const R3D_BRIDGE = {
     /**
-     * 網址參數：危害區直出（HAZARD op 不經記錄畫布，直接用共用的版面算法寫紀錄；seams.md 包 1）。
-     * 沒設或 1＝直出；0＝走記錄畫布（對照組）；check＝兩條路都跑、逐筆比對（留下記錄畫布那一份）。
+     * 網址參數：危害區直出（HAZARD op 不經記錄畫筆，直接用共用的版面算法寫紀錄；seams.md 包 1）。
+     * 沒設或 1＝直出；0＝走記錄畫筆（對照組）；check＝兩條路都跑、逐筆比對（留下記錄畫筆那一份）。
      */
     HAZARD_DIRECT_QUERY_KEY: 'hazdirect',
     /** 貼地的四邊形比所屬的地面高多少（世界像素）：和地塊頂面共面會互搶深度 */
@@ -1894,7 +1894,7 @@ export const R3D_BRIDGE = {
     DOWNSCALE_MIN_PIXELS: 65536,
     /** 來源圖已烘焙倍率與目標 sourceScale 比值的容差（依賴 VFX_PARTS.NORMALIZE.QUANTIZE_EPS）：差距在容差內視為已達目標倍率，不再縮圖 */
     DOWNSCALE_EPS: 1e-4,
-    /** 一個裁切狀態最多幾個半平面（和記錄畫布的上限一致：bridge/MaskRecorder 的 MAX_CLIP_PLANES） */
+    /** 一個裁切狀態最多幾個半平面（和記錄畫筆的上限一致：bridge/MaskRecorder 的 MAX_CLIP_PLANES） */
     MAX_CLIP_PLANES: 12,
     /** 一次繪製最多綁幾張來源圖（WebGL2 保證片段著色器至少 16 個貼圖單元；橋的材質沒有別的貼圖） */
     BATCH_TEXTURES: 16,

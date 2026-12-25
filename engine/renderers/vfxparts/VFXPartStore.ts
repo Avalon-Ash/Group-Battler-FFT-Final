@@ -9,7 +9,7 @@
  *  - drawPart：執行期只用 drawImage／globalAlpha／globalCompositeOperation／平移縮放旋轉。
  *  - 貼地或直立由 DrawPartOptions.ground 明確標記（ADR 0039）：貼地零件的壓扁（ISO_SCALE_Y）由它導出；
  *    scaleY 只表示直立零件的拉長。零件光是不是貼地、畫家橋落在哪個平面，都讀這個標記。
- *  - 仿光效零件（PartSpec.partLight）畫在畫家橋的記錄畫布上時，drawPart 在同一筆貼圖附上它的光與錨點（partLightMark），貼圖照畫。
+ *  - 仿光效零件（PartSpec.partLight）畫在畫家橋的記錄畫筆上時，drawPart 在同一筆貼圖附上它的光與錨點（partLightMark），貼圖照畫。
  *  - 畫法（PartBakers）延後載入：partBakersReady 之前烘的是空白，載完清一次快取重烘。
  *  - 連續圖（零件 film）不烘焙：第一次取用先給一張 1×1 的空白並開始解碼，解完切成影格換掉留白的條目（filmReady）；已經切好的格數版本不動。
  *  - 循環連續圖的一個格數版本只有一張畫布：frames 只有一張、sheet 是排法，取某一格＝那張圖的來源矩形（placePart 給 srcX/srcY/srcW/srcH）；
@@ -482,7 +482,7 @@ export function drawPart(ctx: CanvasRenderingContext2D, sprite: PartSprite, x: n
     if (!placePart(sprite, x, y, opts, scale, prevAlpha, pl)) return;
     ctx.globalAlpha = pl.alpha;
     ctx.globalCompositeOperation = pl.blend;
-    // 貼圖的這一刻標明平面（記錄畫布讀它，ADR 0039）；貼完清掉
+    // 貼圖的這一刻標明平面（記錄畫筆讀它，ADR 0039）；貼完清掉
     planeMark.current = opts.ground ? BridgePlane.GROUND : BridgePlane.UPRIGHT;
     const markLight = sprite.light && bridgeLightContexts.has(ctx);
     if (markLight) {

@@ -58,13 +58,13 @@
 ## 3. 取樣品質與對齊規範
 
 - **取樣**：零件圖在 3D 裡是貼圖，用線性過濾、不產生 mipmap（`engine/render3d/bridge/BridgeTextures.ts`）。一次性烘焙的畫布（`CanvasUtils.createCanvas`）`imageSmoothingQuality` 用 `high`（`RenderSpec.ts` §3）；主畫布只畫疊層與 HUD，不另外設。
-- **像素對齊**：繪製點不對齊裝置像素；記錄畫布收到的是原始的世界座標，投影交給場景相機（`RenderSpec.ts` §3、§15）。
+- **像素對齊**：繪製點不對齊裝置像素；記錄畫筆收到的是原始的世界座標，投影交給場景相機（`RenderSpec.ts` §3、§15）。
 - **生物群系增益**：加法零件乘群系增益 `VFX_BIOME_GAIN`（ICE 0.77、DESERT 0.94，RenderPipeline 每幀依場景設定），防止亮底發白。
 
 ## 3.5 3D 怎麼畫這些零件（ADR 0038、0039、0059、0060）
 
 - 奧義與換新的小招直接跑即時特效（`engine/render3d/fx/LiveUlts.ts`），不經下面的橋。
-- 其餘零件照原樣在記錄畫布 `engine/renderers/bridge/MaskRecorder.ts` 上跑一次（危害區由 `engine/renderers/bridge/HazardEmit.ts` 直接寫紀錄），畫家橋（`engine/renderers/bridge/`、`engine/render3d/bridge/`）把記下的每次貼圖變成場景裡的四邊形。記不下來的繪製（凹多邊形、其他混合、漸層填色）會計數，`tools/ui-e2e/runtime-smoke.mjs` 看到就紅：painter 新用到的 Canvas 2D 呼叫要 `MaskRecorder` 認得。
+- 其餘零件照原樣在記錄畫筆 `engine/renderers/bridge/MaskRecorder.ts` 上跑一次（危害區由 `engine/renderers/bridge/HazardEmit.ts` 直接寫紀錄），畫家橋（`engine/renderers/bridge/`、`engine/render3d/bridge/`）把記下的每次貼圖變成場景裡的四邊形。記不下來的繪製（凹多邊形、其他混合、漸層填色）會計數，`tools/ui-e2e/runtime-smoke.mjs` 看到就紅：painter 新用到的 Canvas 2D 呼叫要 `MaskRecorder` 認得。
 
 ## 4. 操作與驗證命令入口
 

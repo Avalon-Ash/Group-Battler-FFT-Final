@@ -2,7 +2,7 @@
 // ║  RenderDispatcher — 一個 RenderOp 對應哪個 painter          ║
 // ║  職責：把 op 交給對應的 painter，畫在 op 的繪製點          ║
 // ║        （op.tx、op.ty）。                                   ║
-// ║  上游：bridge/BridgeCapture 逐個 op 呼叫，ctx 是記錄畫布   ║
+// ║  上游：bridge/BridgeCapture 逐個 op 呼叫，ctx 是記錄畫筆   ║
 // ║        （ADR 0039）。                                       ║
 // ║  [ARCH] TERRAIN 不在這裡：地塊由 render3d 的 TerrainMesh    ║
 // ║  畫，它的疊層與貼地鋪設由 BridgeCapture 直接記。UNIT、      ║

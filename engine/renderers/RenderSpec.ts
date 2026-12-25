@@ -131,7 +131,7 @@ export class RenderSpec {
         s += "發射端只能用 engine/events/EventPos.ts 的 unitEventPos／hexEventPos／pointEventPos 建構（§4），不手寫 pos 字面量。\n";
         s += "視覺端一律以 sourceId／targetId 經 §4 的 SSOT 函式解析活著的單位；單位已死／出局時才用 pos，\n";
         s += "並只加身體中心偏移，不再加地形高度（EventVFXMapper.resolvePoint）。\n\n";
-        s += "op.tx／op.ty 不對齊裝置像素：painter 畫在記錄畫布上，紀錄是原始的世界座標，投影交給場景相機（§15）。一次性烘焙畫布（CanvasUtils.createCanvas）的 imageSmoothingQuality 用 high。\n\n";
+        s += "op.tx／op.ty 不對齊裝置像素：painter 畫在記錄畫筆上，紀錄是原始的世界座標，投影交給場景相機（§15）。一次性烘焙畫布（CanvasUtils.createCanvas）的 imageSmoothingQuality 用 high。\n\n";
 
         s += "--- \n\n";
 
@@ -334,13 +334,13 @@ export class RenderSpec {
         s += "單位測試見 tests/Render3DUnitPose.test.ts、tests/Render3DUnits.test.ts、tests/UnitModelCatalog.test.ts 和 tests/Render3DSheep.test.ts。實跑對位用 runtime-smoke。\n\n";
         s += "**天空雲海**（Backdrop3D）：一個全螢幕三角形，深度 1，排在不透明物件之後畫（被島擋住的像素不算）；不吃霧、不寫深度或模板、不進陰影圖。顏色讀 R3D_SKY，沿用 BiomeLook 的內插；鏡頭移動只有視差。隨世界場景過 WorldGate 暖機。\n";
         s += "**大氣與命中反應**（ADR 0062）：AtmosphereEffect 從深度算環境遮蔽與高度霧，不改任何位置；ImpactFx 的起點是事件座標（投影後 x、y＋世界高度 z，經 WorldSpace.fromProjected），粒子有深度測試、落到起點的地面高度就停；ShockwaveEffect 只折射世界那一層，HUD 不動。\n";
-        s += "**畫家橋**（ADR 0038、0039）：特效、格線標示、危害區、棋座、核心、狀態外觀，和沒有模型可用的障礙物精靈，沿用原本的 painter。記錄端（engine/renderers/bridge/BridgeCapture）讓 painter 在記錄畫布上跑（危害區由 HazardEmit 用同一份版面算法直接寫紀錄，?hazdirect=0 才走記錄畫布；LiveUlts 接手的連續圖、ObstacleLayer 接手的障礙物不記），\n";
+        s += "**畫家橋**（ADR 0038、0039）：特效、格線標示、危害區、棋座、核心、狀態外觀，和沒有模型可用的障礙物精靈，沿用原本的 painter。記錄端（engine/renderers/bridge/BridgeCapture）讓 painter 在記錄畫筆上跑（危害區由 HazardEmit 用同一份版面算法直接寫紀錄，?hazdirect=0 才走記錄畫筆；LiveUlts 接手的連續圖、ObstacleLayer 接手的障礙物不記），\n";
         s += "每一筆貼圖寫成紀錄（BridgeFrame）：2D 世界座標的平行四邊形（和 painter 畫的同一個座標系，不含鏡頭、不對齊裝置像素）、平面標記、planeY、所屬的段。\n";
         s += "3D 那一側（engine/render3d/bridge）只吃紀錄：貼地的角＝WorldSpace.fromGroundPlane(x, 繪製 Y, planeY ＋ R3D_BRIDGE.GROUND_LIFT_PX)，planeY＝所屬地面的高度（單位身上浮在空中的貼地零件再加它離腳底的高度）；直立的角＝WorldSpace.fromUprightPlane(x, 繪製 Y, planeY, 推移)，\n";
         s += "planeY＝所屬 op 的排序鍵（op.y ＋ op.sortBias，§2 的鍵在這裡變成鉛直面站的那條地面線），推移照段（BridgeGeometry.uprightNudgePx）：AURA、VFX、STATUS、ULT_IMPACT、CORE_FRONT 往鏡頭 R3D_BRIDGE.UNIT_DEPTH_PX，CORE_BEHIND 往後同樣多，其餘 0。兩者投回螢幕都是 (x, 繪製 Y)：planeY 與推移只決定深度，不決定位置。\n";
         s += "平面是明確標記不照形狀猜：drawPart 的 ground（engine/renderers/bridge/PlaneMark）蓋過段的預設（BRIDGE_SEGMENT_PLANE）。四邊形做深度測試，彼此的先後＝紀錄的順序＝RenderList 的順序，最後接狀態零件層與奧義命中光爆（K3）；只有障礙物（OBSTACLE 段）的不透明度混合（OVER）那幾段寫深度（片段不透明度 < R3D_BRIDGE.OBSTACLE_ALPHA_CUT 丟掉），其餘段（含障礙物的加法疊層）都不寫（BridgeGeometry 的 bridgeWritesDepth，寫不寫也是切段的條件之一）。障礙物寫深度是為了讓單位被它擋住的部分有深度可比（單位的剪影）；它之後才畫的透明四邊形（特效、棋座）因此被擋在它後面，和它們的直立面位置一致。同組透明網格依 R3D_BRIDGE 的畫序畫：畫家橋段色、特效權重、HDR 疊光扣除；扣光只讀當幀疊光，依扣除比例減少特效權重，暖機群組不畫扣光。\n";
         s += "障礙物的受光色：寫深度的障礙物段乘群系表的 obstacleTint（BridgeLayer.setLook；其他段乘白色），只改顏色。值由 BiomeLook 內插，目前只有沙漠不是白色。驗收：tests/Render3DBridge.test.ts。\n";
-        s += "- 貼地鋪設與懸空平面（DRAPE 段，engine/renderers/bridge/BridgeDrape）：GroundDrapeLayer 的每個成員每幀只在記錄畫布上畫一次（原點＝成員中心），不合成離屏圖。\n";
+        s += "- 貼地鋪設與懸空平面（DRAPE 段，engine/renderers/bridge/BridgeDrape）：GroundDrapeLayer 的每個成員每幀只在記錄畫筆上畫一次（原點＝成員中心），不合成離屏圖。\n";
         s += "  貼頂面的成員：對每個蓋到的 TERRAIN op（掉落中的不畫；接在格線標示之後）複製紀錄，位置加 (成員 x, 成員足跡 Y − planeY)，plane＝GROUND、planeY＝op.y −（op.ty − op.th），裁成那一格頂面的六角（writeDrapeHexClip，半徑 DRAPE_HEX_RADIUS）。\n";
         s += "  懸空平面（詠唱環）：整個成員在施法者腳下那格的 TERRAIN op 記一次（那格這一幀沒有 op 就在最後補），planeY＝planeZ、不裁切；被較高的地塊與單位擋住交給深度測試。\n";
         s += "- 奧義命中光爆（ULT_IMPACT 段，UltWorldRenderer.drawImpact）：狀態零件層之後逐顆記，加法、UPRIGHT，planeY＝imp.y＋這一顆這一刻的半徑；畫在 (imp.x, imp.y − imp.z)。\n";

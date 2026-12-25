@@ -23,6 +23,39 @@ import { BRIDGE_PLANE_FLOATS } from '../../renderers/bridge/BridgeFrame';
 /** 多邊形頂點數的上限：單位正方形 4 個，每個半平面最多多一個 */
 const MAX_POLY_VERTS = 4 + R3D_BRIDGE.MAX_CLIP_PLANES;
 
+/** 算裁切區域本身的外框時，起點用這麼大的正方形（2D 世界 px，邊長的一半；比任何戰場都大） */
+const WORLD_HALF = 1e5;
+
+/**
+ * planes[start ..] 的 count 個半平面圍出的區域（外擴 margin）的外框，寫進 out[at..at+3]：左、上、右、下；沒有區域時右 < 左。
+ * 同一格的裁切很多筆共用，先算一次；正擺的四邊形拿它相交就好（cropToBox）。
+ */
+export function clipBounds(planes: ArrayLike<number>, start: number, count: number, margin: number, out: Float64Array, at: number): void {
+    const size = WORLD_HALF * 2;
+    const n = clipSquare(-WORLD_HALF, -WORLD_HALF, size, 0, 0, size, planes, start, Math.min(count, R3D_BRIDGE.MAX_CLIP_PLANES), margin);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+        const x = clipped[i * 2] * size - WORLD_HALF, y = clipped[i * 2 + 1] * size - WORLD_HALF;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+    }
+    out[at] = x0; out[at + 1] = y0; out[at + 2] = x1; out[at + 3] = y1;
+}
+
+/**
+ * 正擺的四邊形（ux、vy > 0，沒有旋轉）對裁切外框（clipBounds）取範圍，寫進 out。比 cropToClip 寬鬆：四邊形只碰到外框的角落時會多留一點，
+ * 多留的由著色器丟掉。回傳 false＝沒有重疊。
+ */
+export function cropToBox(ox: number, oy: number, ux: number, vy: number, box: Float64Array, at: number, out: CropRange): boolean {
+    out.s0 = Math.max(0, (box[at] - ox) / ux);
+    out.s1 = Math.min(1, (box[at + 2] - ox) / ux);
+    out.t0 = Math.max(0, (box[at + 1] - oy) / vy);
+    out.t1 = Math.min(1, (box[at + 3] - oy) / vy);
+    return out.s0 < out.s1 && out.t0 < out.t1;
+}
+
 export interface CropRange {
     /** 裁切區域（外擴 margin）在 (s, t) 的外框，已夾在 [0, 1] */
     s0: number;
@@ -90,7 +123,7 @@ function clipSquare(
         const a = nx * ux + ny * uy;
         const b = nx * vx + ny * vy;
         // 外擴 margin 世界 px：半平面的距離是 |n|·px（描邊接角的分角線乘了 HARD_EDGE，不是單位法向量）
-        const c = nx * ox + ny * oy + planes[base + 2] + margin * Math.hypot(nx, ny);
+        const c = nx * ox + ny * oy + planes[base + 2] + margin * Math.sqrt(nx * nx + ny * ny);
         n = clipPoly(src, n, a, b, c, dst);
         const t = src;
         src = dst;

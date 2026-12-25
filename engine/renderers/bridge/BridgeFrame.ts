@@ -229,6 +229,11 @@ export class BridgeFrame {
         return this.clipCount[i];
     }
 
+    /** 這一幀有幾個裁切狀態 */
+    public get clipStateCount(): number {
+        return this.clipStart.length;
+    }
+
     /** 裁切狀態 i 的半平面：planes[start .. start＋count × BRIDGE_PLANE_FLOATS) */
     public clipAt(i: number): { planes: Float32Array; start: number; count: number } {
         return { planes: this.planes, start: this.clipStart[i], count: this.clipCount[i] };
