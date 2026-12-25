@@ -189,6 +189,20 @@ const PARTS_AB: readonly BenchGroup[] = [
     { ...PARTS_COMMON, id: 'parts-base-2', label: 'baseline again (2nd, drift check)' },
 ];
 
+/**
+ * 特效層拆四塊（?bench=fx，2026-12-25，docs/plans/phone-perf.md §7）：關掉畫家橋省 7.7 ms，但不知道貴在哪。
+ * 三個旗標各拿掉一塊；基準放頭、中、尾三次抵銷發熱。
+ */
+const FX_AB: readonly BenchGroup[] = [
+    { ...PARTS_COMMON, id: 'fx-base-1', label: 'baseline (phone defaults) 1st' },
+    { ...PARTS_COMMON, id: 'fx-overlap-off', label: 'no second attachment (overlap glow compression OFF)', query: { fxoverlap: '0' } },
+    { ...PARTS_COMMON, id: 'fx-shade-off', label: 'same pixels and blending, no shading', query: { fxshade: '0' } },
+    { ...PARTS_COMMON, id: 'fx-base-2', label: 'baseline again (2nd)' },
+    { ...PARTS_COMMON, id: 'fx-raster-off', label: 'same data and draw calls, no pixels', query: { fxraster: '0' } },
+    { ...PARTS_COMMON, id: 'fx-bridge-off', label: 'painter bridge OFF', bridge: false },
+    { ...PARTS_COMMON, id: 'fx-base-3', label: 'baseline again (3rd, drift check)' },
+];
+
 /** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */
 export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     auto: POINT_A,
@@ -199,6 +213,7 @@ export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     post: POST_AB,
     phone: PHONE_AB,
     parts: PARTS_AB,
+    fx: FX_AB,
     soak: SOAK_AB,
     'soak-ab': SOAK_VARIANTS,
     reload: RELOAD_AB,

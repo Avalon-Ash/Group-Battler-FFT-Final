@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { BENCH_PLANS, type BenchGroup } from '../data/bench/benchPlans';
 import { groupBackendKnobs, groupQueryUrl, loadBenchState, markGroupStarted, parseBenchQuery, serializeBackendKnobs } from '../engine/bench/BenchPlan';
 import { readBackendKnobs } from '../engine/render3d/backend/BackendKnobs';
-import { R3D_POST, R3D_RESOLUTION } from '../constants/render3d';
+import { R3D_BRIDGE, R3D_POST, R3D_RESOLUTION } from '../constants/render3d';
 
 const KNOB_KEYS = ['msaa', 'sceneHdr', 'worldDpr', 'bufferScale'] as const;
 
@@ -95,6 +95,16 @@ describe('?bench=parts（逐項關掉）', () => {
         const lights = parts.find((g) => g.query?.evlights === '0' && Object.keys(g.query).length === 1)!;
         expect(groupQueryUrl(href, parts, lights)).toBeNull();
         expect(groupQueryUrl('https://x.test/?bench=auto', BENCH_PLANS.auto, BENCH_PLANS.auto[0])).toBeNull();
+    });
+});
+
+describe('?bench=fx（特效層拆四塊）', () => {
+    it('同一段回放、同一階畫質；每組最多一個旗標，旗標名和引擎讀的是同一個；基準在頭、中、尾', () => {
+        const fx: readonly BenchGroup[] = BENCH_PLANS.fx;
+        expect(new Set(fx.map((g) => `${g.replay} ${g.pinTier}`)).size).toBe(1);
+        const base = fx.map((g) => g.bridge === true && !g.query);
+        expect([base[0], base[3], base[6], base.filter(Boolean).length]).toEqual([true, true, true, 3]);
+        expect(fx.flatMap((g) => Object.keys(g.query ?? {}))).toEqual([R3D_BRIDGE.OVERLAP_QUERY_KEY, R3D_BRIDGE.SHADE_QUERY_KEY, R3D_BRIDGE.RASTER_QUERY_KEY]);
     });
 });
 

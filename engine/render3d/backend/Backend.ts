@@ -25,7 +25,7 @@
 
 import { BufferGeometry, Float32BufferAttribute, HalfFloatType, Mesh, NoToneMapping, PCFShadowMap, REVISION, Scene, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type Color, type DirectionalLight, type Material, type OrthographicCamera, type Object3D, type Texture } from 'three';
 import { BloomEffect, EffectAttribute, EffectComposer, EffectPass, KernelSize, RenderPass, TiltShiftEffect, type Effect, type Pass } from 'postprocessing';
-import { R3D_ATMOSPHERE, R3D_POST, R3D_POST_PROPOSALS, type R3dGrade } from '../../../constants/render3d';
+import { R3D_ATMOSPHERE, R3D_BRIDGE, R3D_POST, R3D_POST_PROPOSALS, type R3dGrade } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
 import { AdditiveOverlap } from './AdditiveOverlap';
 import type { BackendKnobs } from './BackendKnobs';
@@ -143,7 +143,8 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
     const msaa = knobs.msaa ?? (isMemoryConstrainedDevice() ? R3D_POST.MSAA_SAMPLES_CONSTRAINED : R3D_POST.MSAA_SAMPLES);
     const bloomOn = knobs.bloom !== false;
     // 8-bit 不存帶符號的疊光矩；隱式 resolve 不拆附件，維持原合成與多重取樣。
-    const additiveOverlap = hdr && (msaa === 0 || !gl.getExtension('WEBGL_multisampled_render_to_texture'))
+    const overlapOn = new URLSearchParams(location.search).get(R3D_BRIDGE.OVERLAP_QUERY_KEY) !== '0';
+    const additiveOverlap = overlapOn && hdr && (msaa === 0 || !gl.getExtension('WEBGL_multisampled_render_to_texture'))
         ? new AdditiveOverlap(renderer) : null;
     const composer = new EffectComposer(renderer, {
         frameBufferType: hdr ? HalfFloatType : UnsignedByteType,

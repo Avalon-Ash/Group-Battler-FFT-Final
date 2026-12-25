@@ -84,6 +84,9 @@ void main() {
     ${clipVaryings}
     vTag = ivec2(tag.xy);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+#ifdef NO_RASTER
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+#endif
 }
 `;
 
@@ -130,6 +133,13 @@ vec4 sampleMap(int slot, vec2 p) {
 }
 
 void main() {
+#ifdef NO_SHADE
+    gl_FragColor = vec4(0.0);
+#ifndef FX_WEIGHT
+    lightRemaining = vec4(0.0);
+#endif
+    return;
+#endif
     float coverage = clipCoverage(vClip0) * clipCoverage(vClip1) * clipCoverage(vClip2);
     if (coverage <= 0.0) discard;
     float fade = 1.0;

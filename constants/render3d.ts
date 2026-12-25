@@ -1857,6 +1857,13 @@ export const R3D_BRIDGE = {
      * 沒設或 1＝直出；0＝走記錄畫布（對照組）；check＝兩條路都跑、逐筆比對（留下記錄畫布那一份）。
      */
     HAZARD_DIRECT_QUERY_KEY: 'hazdirect',
+    /**
+     * 網址參數（實機量測 ?bench=fx 用，畫面會不對）：0＝拿掉特效層的一塊成本，其餘照做。
+     * OVERLAP＝疊光的第二張附件；SHADE＝片段的著色計算（照樣塗像素與混合）；RASTER＝塗像素（資料照送、繪製照叫）。
+     */
+    OVERLAP_QUERY_KEY: 'fxoverlap',
+    SHADE_QUERY_KEY: 'fxshade',
+    RASTER_QUERY_KEY: 'fxraster',
     /** 貼地的四邊形比所屬的地面高多少（世界像素）：和地塊頂面共面會互搶深度 */
     GROUND_LIFT_PX: 1,
     /**

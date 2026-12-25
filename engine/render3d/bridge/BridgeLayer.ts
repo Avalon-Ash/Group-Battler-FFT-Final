@@ -84,7 +84,12 @@ function clearMaps(mat: ShaderMaterial): void {
     (mat.uniforms.maps.value as (Texture | null)[]).fill(null);
 }
 
-const SHADER_DEFINES = { BATCH_TEXTURES: R3D_BRIDGE.BATCH_TEXTURES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES };
+const search = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+const SHADER_DEFINES = {
+    BATCH_TEXTURES: R3D_BRIDGE.BATCH_TEXTURES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES,
+    ...(search.get(R3D_BRIDGE.SHADE_QUERY_KEY) === '0' && { NO_SHADE: 1 }),
+    ...(search.get(R3D_BRIDGE.RASTER_QUERY_KEY) === '0' && { NO_RASTER: 1 }),
+};
 
 
 /** 障礙物以外的段不染色 */
