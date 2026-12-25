@@ -152,7 +152,10 @@ export class LiveUlts {
         // 同一招同時有第二個：再建一份（著色器和第一份共用，不編譯），之後重複使用
         // shortcut: 同時數量不設上限，20 人混戰量到最多 8 招；要支援更大的場面時再加上限與退路
         const free = same.find((s) => !s.owner) ?? (same.length > 0 ? this.show(this.build(film)) : null);
-        if (free) free.owner = p;
+        if (free) {
+            free.owner = p;
+            this.group.add(free.root);
+        }
         this.casts[free ? 'live' : 'film']++;
         claim = { slot: free, film, seen: this.tick };
         this.claims.set(p, claim);
@@ -188,9 +191,11 @@ export class LiveUlts {
         }
     }
 
+    /** 沒在播的不留在場景樹：three 每幀會更新整棵樹的世界矩陣，看不見的也算 */
     private release(slot: Slot): void {
         slot.owner = null;
         slot.root.visible = false;
+        slot.root.removeFromParent();
     }
 
     /**
@@ -222,10 +227,9 @@ export class LiveUlts {
         return slot;
     }
 
-    /** 掛進場景（先不顯示）、記帳，從此可以用 */
+    /** 記帳，從此可以用（播的時候才掛進場景，claim） */
     private show(slot: Slot): Slot {
         slot.root.visible = false;
-        this.group.add(slot.root);
         const bytes = slot.fx.estimateBytes();
         this.ledger.add(LEDGER_OWNER, bytes);
         this.ledgerBytes += bytes;
@@ -252,8 +256,8 @@ export class LiveUlts {
      */
     public prepareWarmup(): () => void {
         const idle = this.slots.filter((s) => !s.root.visible);
-        for (const s of idle) { s.root.visible = true; s.fade.value = 0; }
-        return () => { for (const s of idle) s.root.visible = false; };
+        for (const s of idle) { this.group.add(s.root); s.root.visible = true; s.fade.value = 0; }
+        return () => { for (const s of idle) { s.root.visible = false; s.root.removeFromParent(); } };
     }
 
     private drop(slot: Slot): void {
