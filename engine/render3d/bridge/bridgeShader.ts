@@ -110,12 +110,14 @@ uniform vec3 runTint;
 uniform float alphaCut;
 // 局部淡出：這一幀有幾個單位的頭肩橢圓（0＝這一段不淡出）、每個橢圓（xy 中心、zw 半寬半高，2D 世界 px）、
 // 單位的地面線（場景 Z）、淡出到最低時的不透明度倍數、橢圓內全淡的半徑比例、要比單位近多少才算擋在前面（場景單位）
+#ifdef REVEAL
 uniform int revealCount;
 uniform vec4 revealZones[MAX_REVEAL_ZONES];
 uniform float revealGroundZ[MAX_REVEAL_ZONES];
 uniform float revealMin;
 uniform float revealCore;
 uniform float revealMargin;
+#endif
 
 varying vec2 vUv;
 varying vec4 vColor;
@@ -142,6 +144,7 @@ void main() {
     float coverage = clipCoverage(vClip0) * clipCoverage(vClip1) * clipCoverage(vClip2);
     if (coverage <= 0.0) discard;
     float fade = 1.0;
+#ifdef REVEAL
     for (int i = 0; i < MAX_REVEAL_ZONES; i++) {
         if (i >= revealCount) break;
         vec4 zone = revealZones[i];
@@ -149,6 +152,7 @@ void main() {
         float inFront = step(revealGroundZ[i] + revealMargin, vGroundZ);
         fade = min(fade, mix(1.0, revealMin, inside * inFront));
     }
+#endif
     vec4 t = sampleMap(tag.x, vUv);
     float alpha = t.a * vColor.a * coverage * fade;
     if (alpha < alphaCut) discard;

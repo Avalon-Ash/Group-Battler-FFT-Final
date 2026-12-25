@@ -84,7 +84,9 @@ function clearMaps(mat: ShaderMaterial): void {
     (mat.uniforms.maps.value as (Texture | null)[]).fill(null);
 }
 
-const SHADER_DEFINES = { BATCH_TEXTURES: R3D_BRIDGE.BATCH_TEXTURES, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES };
+const SHADER_DEFINES = { BATCH_TEXTURES: R3D_BRIDGE.BATCH_TEXTURES };
+/** 寫深度的段（障礙物）才有局部淡出：three 每一段都重送陣列參數，其他段帶著它是白送 */
+const REVEAL_DEFINES = { ...SHADER_DEFINES, REVEAL: 1, MAX_REVEAL_ZONES: R3D_UNIT.REVEAL_MAX_ZONES };
 
 
 /** 障礙物以外的段不染色 */
@@ -96,11 +98,11 @@ interface GeometryGroup {
     materialIndex: number;
 }
 
-function createBridgeMaterial(zones: RevealZones, quads: BridgeGeometry['uniforms']): ShaderMaterial {
+function createBridgeMaterial(zones: RevealZones, quads: BridgeGeometry['uniforms'], writesDepth: boolean): ShaderMaterial {
     return new ShaderMaterial({
         vertexShader: BRIDGE_VERTEX_SHADER,
         fragmentShader: BRIDGE_FRAGMENT_SHADER,
-        defines: SHADER_DEFINES,
+        defines: writesDepth ? REVEAL_DEFINES : SHADER_DEFINES,
         uniforms: {
             ...quads,
             maps: { value: new Array<Texture | null>(R3D_BRIDGE.BATCH_TEXTURES).fill(null) },
@@ -108,13 +110,15 @@ function createBridgeMaterial(zones: RevealZones, quads: BridgeGeometry['uniform
             fxAll: { value: 0 },
             alphaCut: { value: 0 },
             runTint: { value: new Color(1, 1, 1) },
-            // 淡出的範圍與地面線直接用 RevealZones 的陣列（同一份參照，UnitLayer 每幀寫、這裡不複製）
-            revealCount: { value: 0 },
-            revealZones: { value: zones.ellipses },
-            revealGroundZ: { value: zones.groundZ },
-            revealMin: { value: REVEAL_MIN_OPACITY },
-            revealCore: { value: R3D_UNIT.REVEAL_CORE_RATIO },
-            revealMargin: { value: REVEAL_FRONT_MARGIN },
+            ...(writesDepth && {
+                // 淡出的範圍與地面線直接用 RevealZones 的陣列（同一份參照，UnitLayer 每幀寫、這裡不複製）
+                revealCount: { value: 0 },
+                revealZones: { value: zones.ellipses },
+                revealGroundZ: { value: zones.groundZ },
+                revealMin: { value: REVEAL_MIN_OPACITY },
+                revealCore: { value: R3D_UNIT.REVEAL_CORE_RATIO },
+                revealMargin: { value: REVEAL_FRONT_MARGIN },
+            }),
         },
         transparent: true,
         depthTest: true,
@@ -139,7 +143,7 @@ function createBridgeMaterial(zones: RevealZones, quads: BridgeGeometry['uniform
  * maps 直接用同一段顏色材質的貼圖槽陣列（同一份參照，不複製）。
  */
 function createWeightMaterial(maps: (Texture | null)[], zones: RevealZones, quads: BridgeGeometry['uniforms']): ShaderMaterial {
-    const mat = createBridgeMaterial(zones, quads);
+    const mat = createBridgeMaterial(zones, quads, false);
     mat.defines = { ...SHADER_DEFINES, FX_WEIGHT: 1 };
     mat.uniforms.maps.value = maps;
     mat.blendSrc = ZeroFactor;
@@ -168,7 +172,10 @@ export class BridgeLayer {
     private readonly textures: BridgeTextures;
     private readonly reveal: RevealZones;
     private readonly geom = new BridgeGeometry();
+    /** 第 i 段現在用的材質；寫深度與不寫的是兩支著色器，各有一排備著 */
     private readonly materials: ShaderMaterial[] = [];
+    private readonly plainMaterials: ShaderMaterial[] = [];
+    private readonly depthMaterials: ShaderMaterial[] = [];
     private readonly groupPool: GeometryGroup[] = [];
     private readonly quadMesh: Mesh;
     private readonly overlapMesh: Mesh | undefined;
@@ -279,13 +286,12 @@ export class BridgeLayer {
             grp.materialIndex = i;
             groups[i] = grp;
 
-            let mat = this.materials[i];
-            if (!mat) {
-                mat = createBridgeMaterial(this.reveal, this.geom.uniforms);
-                this.materials.push(mat);
-            }
-
             const writesDepth = this.geom.runWritesDepth(i);
+            const mat = (writesDepth ? this.depthMaterials : this.plainMaterials)[i] ??= createBridgeMaterial(this.reveal, this.geom.uniforms, writesDepth);
+            if (this.materials[i] !== mat) {
+                if (this.materials[i]) clearMaps(this.materials[i]);
+                this.materials[i] = mat;
+            }
             applyRunState(mat, run.screen, writesDepth);
             const maps = mat.uniforms.maps.value as (Texture | null)[];
             for (let k = 0; k < maps.length; k++) {
@@ -294,7 +300,7 @@ export class BridgeLayer {
             }
             // 局部淡出只在障礙物那幾段（單位被它們擋住才需要露出來）
             (mat.uniforms.runTint.value as Color).copy(writesDepth ? this.obstacleTint : UNTINTED);
-            mat.uniforms.revealCount.value = writesDepth ? this.reveal.count : 0;
+            if (writesDepth) mat.uniforms.revealCount.value = this.reveal.count;
 
             // 每一段都配一個（three 編譯與收集時不接受空格）；沒有特效的段隱藏＝不畫
             let weight = this.weightMaterials[i];
@@ -302,6 +308,7 @@ export class BridgeLayer {
                 weight = createWeightMaterial(maps, this.reveal, this.geom.uniforms);
                 this.weightMaterials.push(weight);
             }
+            weight.uniforms.maps.value = maps;
             weight.visible = fxBlend;
             weight.uniforms.fxAll.value = run.screen ? 1 : 0;
         }
@@ -366,7 +373,7 @@ export class BridgeLayer {
         }
         const mats: ShaderMaterial[] = [];
         for (const variant of variants) {
-            const mat = createBridgeMaterial(this.reveal, warm.uniforms);
+            const mat = createBridgeMaterial(this.reveal, warm.uniforms, variant.writesDepth);
             applyRunState(mat, variant.screen, variant.writesDepth);
             (mat.uniforms.maps.value as (Texture | null)[]).fill(dummyTexture);
             mats.push(mat);
@@ -421,10 +428,11 @@ export class BridgeLayer {
         // maps 是顏色材質的陣列，下面清；這裡只釋放材質本身
         for (const weight of this.weightMaterials) weight.dispose();
         this.weightMaterials.length = 0;
-        for (const mat of this.materials) {
-            clearMaps(mat);
-            mat.dispose();
+        for (const pool of [this.plainMaterials, this.depthMaterials]) {
+            for (const mat of pool) mat?.dispose();
+            pool.length = 0;
         }
+        for (const mat of this.materials) clearMaps(mat);
         this.materials.length = 0;
         this.groupPool.length = 0;
         this.fxBlendRunCount = 0;

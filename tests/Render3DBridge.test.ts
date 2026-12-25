@@ -536,15 +536,16 @@ describe('BridgeLayer 的障礙物局部淡出（RevealZones）', () => {
         add(frame, { image: IMG_A, segment: BridgeSegment.VFX, blend: BridgeBlend.OVER });
         l.sync(frame);
         const mats = l.mesh.material as ShaderMaterial[];
-        expect(mats.map((m) => m.uniforms.revealCount.value)).toEqual([2, 0]);
-        for (const m of mats) {
-            expect(m.uniforms.revealZones.value).toBe(zones.ellipses);
-            expect(m.uniforms.revealGroundZ.value).toBe(zones.groundZ);
-            expect(m.uniforms.revealMin.value).toBeLessThan(R3D_BRIDGE.OBSTACLE_ALPHA_CUT);
-        }
+        expect(mats[0].uniforms.revealCount.value).toBe(2);
+        expect(mats[0].uniforms.revealZones.value).toBe(zones.ellipses);
+        expect(mats[0].uniforms.revealGroundZ.value).toBe(zones.groundZ);
+        expect(mats[0].uniforms.revealMin.value).toBeLessThan(R3D_BRIDGE.OBSTACLE_ALPHA_CUT);
+        // 其他段連參數都不帶：three 每段都會重送陣列
+        expect(Object.keys(mats[1].uniforms).filter((k) => k.startsWith('reveal'))).toEqual([]);
+        expect(mats[1].defines).not.toHaveProperty('REVEAL');
         zones.begin();
         l.sync(frame);
-        expect(mats.map((m) => m.uniforms.revealCount.value)).toEqual([0, 0]);
+        expect(mats[0].uniforms.revealCount.value).toBe(0);
     });
 });
 
