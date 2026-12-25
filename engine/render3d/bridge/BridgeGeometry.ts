@@ -6,8 +6,8 @@
 // ║  [ARCH] 切段（ADR 0042）：只在「是不是 screen、寫不寫深度」 ║
 // ║  改變或來源圖超過 R3D_BRIDGE.BATCH_TEXTURES 張時切；裁切   ║
 // ║  是頂點屬性（到每條半平面的距離），貼圖槽與加法是 tag。    ║
-// ║  先後＝紀錄的順序，唯一例外：連續的 screen 互換先後結果不  ║
-// ║  變，照來源圖排在一起（drawOrder 是畫的次序 → 紀錄）。     ║
+// ║  先後由 BridgeOrder 重排：不影響任何像素的才對調          ║
+// ║  （drawOrder 是畫的次序 → 紀錄）。                         ║
 // ║  上游：engine/renderers/bridge/BridgeFrame（純資料）。     ║
 // ║  [ARCH] 座標只經 WorldSpace：貼地的角＝fromGroundPlane     ║
 // ║  （高度＝planeY＋R3D_BRIDGE.GROUND_LIFT_PX）；直立的角＝   ║
@@ -40,11 +40,14 @@ import {
 } from '../../renderers/bridge/BridgeFrame';
 import { WorldSpace } from '../WorldSpace';
 import { cropToClip, createCropRange } from './BridgeCrop';
+import { BOX_SIZE, BridgeOrder, bridgeWritesDepth } from './BridgeOrder';
 import {
     BRIDGE_CLIP_GROUP_SIZES, BRIDGE_CLIP_INSIDE, BRIDGE_INDICES_PER_QUAD, BRIDGE_QUAD_INDICES,
     BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD, getBridgeImageHeight, getBridgeImageWidth,
 } from './bridgeShared';
 
+/** 裁切後的一筆：ox、oy、ux、uy、vx、vy、sx、sy、sw、sh */
+const RECT_SIZE = 10;
 const POS_SIZE = 3;
 const UV_SIZE = 2;
 const COLOR_SIZE = 4;
@@ -85,14 +88,6 @@ export interface BridgeRun {
     /** 來源圖，索引＝頂點 tag 的槽號；有效的是前 imageCount 張（陣列重用） */
     images: CanvasImageSource[];
     imageCount: number;
-}
-
-/**
- * 這個四邊形寫不寫深度：障礙物（OBSTACLE）的不透明度混合（OVER）才寫。單位被它擋住的部分才有深度可比（剪影）；
- * 障礙物的加法疊層、其他段（特效、棋座、標示）一律不寫，維持 K3 的「透明物不寫深度」。
- */
-function bridgeWritesDepth(segment: BridgeSegmentKind, blend: BridgeBlendKind): boolean {
-    return segment === BridgeSegment.OBSTACLE && blend === BridgeBlend.OVER;
 }
 
 /**
@@ -170,10 +165,10 @@ export class BridgeGeometry {
     /** 各裁切組要送到第幾筆（這一幀最後一筆用到這組的＋1） */
     private readonly clipEnds = BRIDGE_CLIP_GROUP_SIZES.map(() => 0);
     private slotToQuad = new Uint32Array(0);
-    /** 排 screen 用：一張來源圖在這一串裡的序號、每筆的序號、計數 */
-    private readonly imageRank = new Map<CanvasImageSource, number>();
-    private ranks = new Uint32Array(0);
-    private rankStart = new Uint32Array(0);
+    private readonly order = new BridgeOrder();
+    /** 每筆裁切後的平行四邊形（RECT_SIZE 個數一筆）與它的外框 */
+    private rects = new Float64Array(0);
+    private boxes = new Float64Array(0);
 
     private readonly cornerPos = new Vector3();
     private readonly crop = createCropRange();
@@ -234,8 +229,9 @@ export class BridgeGeometry {
         const surfaceArr = this.surfaceArr;
         const pt = this.cornerPos;
 
-        this.fillOrder(frame, count);
-        const order = this.slotToQuad;
+        this.cropAll(frame, count, cropMarginPx);
+        const { rects, slotToQuad: order } = this;
+        this.order.arrange(frame, count, this.boxes, order);
         const tagArr = this.tagArr;
         const clipEnds = this.clipEnds;
         clipEnds.fill(0);
@@ -245,7 +241,7 @@ export class BridgeGeometry {
         for (let i = 0; i < count; i++) {
             const q = frame.at(order[i]);
 
-            const depthWrite = bridgeWritesDepth(q.segment, q.blend);
+            const depthWrite = bridgeWritesDepth(q);
             const screen = q.blend === BridgeBlend.SCREEN;
             let slot = -1;
             if (curRun && curRun.screen === screen && this.runDepth[this.runsCount - 1] === depthWrite) {
@@ -271,40 +267,12 @@ export class BridgeGeometry {
             const vertex = i * VERTS_PER_QUAD;
             let pOff = vertex * POS_SIZE;
 
-            let qox = q.ox;
-            let qoy = q.oy;
-            let qux = q.ux;
-            let quy = q.uy;
-            let qvx = q.vx;
-            let qvy = q.vy;
-            let qsx = q.sx;
-            let qsy = q.sy;
-            let qsw = q.sw;
-            let qsh = q.sh;
-            if (cropMarginPx !== null && q.clip !== NO_BRIDGE_CLIP) {
-                const crop = this.crop;
-                if (cropToClip(qox, qoy, qux, quy, qvx, qvy, frame.clipPlaneBuffer(), frame.clipStartOf(q.clip), frame.clipCountOf(q.clip), cropMarginPx, crop)) {
-                    const ds = crop.s1 - crop.s0;
-                    const dt = crop.t1 - crop.t0;
-                    qox = q.ox + crop.s0 * q.ux + crop.t0 * q.vx;
-                    qoy = q.oy + crop.s0 * q.uy + crop.t0 * q.vy;
-                    qux = q.ux * ds;
-                    quy = q.uy * ds;
-                    qvx = q.vx * dt;
-                    qvy = q.vy * dt;
-                    qsx = q.sx + crop.s0 * q.sw;
-                    qsy = q.sy + crop.t0 * q.sh;
-                    qsw = q.sw * ds;
-                    qsh = q.sh * dt;
-                } else {
-                    // 整筆都在裁切之外：寫成零面積（一筆都不少，段與索引照舊），不光柵化任何像素
-                    qux = quy = qvx = qvy = 0;
-                    qsw = qsh = 0;
-                }
-            }
+            const at = order[i] * RECT_SIZE;
+            const qux = rects[at + 2], quy = rects[at + 3], qvx = rects[at + 4], qvy = rects[at + 5];
+            const qsx = rects[at + 6], qsy = rects[at + 7], qsw = rects[at + 8], qsh = rects[at + 9];
 
-            const x0 = qox;
-            const y0 = qoy;
+            const x0 = rects[at];
+            const y0 = rects[at + 1];
             const x1 = x0 + qux;
             const y1 = y0 + quy;
             const x2 = x1 + qvx;
@@ -392,43 +360,41 @@ export class BridgeGeometry {
         this.runsCount = 0;
     }
 
-    /** 畫的順序：照紀錄，只有連續的 screen 那一串照來源圖第一次出現的先後排在一起（計數排序，同圖保持原先後） */
-    private fillOrder(frame: BridgeFrame, count: number): void {
-        const order = this.slotToQuad;
-        const ranks = this.ranks;
-        const starts = this.rankStart;
-        const rankOf = this.imageRank;
-        let i = 0;
-        while (i < count) {
-            if (frame.at(i).blend !== BridgeBlend.SCREEN) {
-                order[i] = i;
-                i++;
-                continue;
-            }
-            rankOf.clear();
-            let end = i;
-            while (end < count && frame.at(end).blend === BridgeBlend.SCREEN) {
-                const image = frame.at(end).image;
-                let rank = rankOf.get(image);
-                if (rank === undefined) {
-                    rank = rankOf.size;
-                    rankOf.set(image, rank);
-                    starts[rank] = 0;
+    /** 每筆先縮到裁切區域的外框（build 的 cropMarginPx），算好外框給 BridgeOrder；整筆在裁切外的是零面積 */
+    private cropAll(frame: BridgeFrame, count: number, cropMarginPx: number | null): void {
+        const { rects, boxes, crop } = this;
+        for (let i = 0; i < count; i++) {
+            const q = frame.at(i);
+            let { ox, oy, ux, uy, vx, vy, sx, sy, sw, sh } = q;
+            if (cropMarginPx !== null && q.clip !== NO_BRIDGE_CLIP) {
+                if (cropToClip(ox, oy, ux, uy, vx, vy, frame.clipPlaneBuffer(), frame.clipStartOf(q.clip), frame.clipCountOf(q.clip), cropMarginPx, crop)) {
+                    const ds = crop.s1 - crop.s0;
+                    const dt = crop.t1 - crop.t0;
+                    ox = q.ox + crop.s0 * q.ux + crop.t0 * q.vx;
+                    oy = q.oy + crop.s0 * q.uy + crop.t0 * q.vy;
+                    ux = q.ux * ds;
+                    uy = q.uy * ds;
+                    vx = q.vx * dt;
+                    vy = q.vy * dt;
+                    sx = q.sx + crop.s0 * q.sw;
+                    sy = q.sy + crop.t0 * q.sh;
+                    sw = q.sw * ds;
+                    sh = q.sh * dt;
+                } else {
+                    // 整筆都在裁切之外：寫成零面積（一筆都不少，段與索引照舊），不光柵化任何像素
+                    ux = uy = vx = vy = 0;
+                    sw = sh = 0;
                 }
-                ranks[end] = rank;
-                starts[rank]++;
-                end++;
             }
-            let at = i;
-            for (let r = 0; r < rankOf.size; r++) {
-                const size = starts[r];
-                starts[r] = at;
-                at += size;
-            }
-            for (let k = i; k < end; k++) order[starts[ranks[k]]++] = k;
-            i = end;
+            const o = i * RECT_SIZE;
+            rects[o] = ox; rects[o + 1] = oy; rects[o + 2] = ux; rects[o + 3] = uy; rects[o + 4] = vx; rects[o + 5] = vy;
+            rects[o + 6] = sx; rects[o + 7] = sy; rects[o + 8] = sw; rects[o + 9] = sh;
+            const b = i * BOX_SIZE;
+            boxes[b] = ox + Math.min(0, ux) + Math.min(0, vx);
+            boxes[b + 1] = oy + Math.min(0, uy) + Math.min(0, vy);
+            boxes[b + 2] = ox + Math.max(0, ux) + Math.max(0, vx);
+            boxes[b + 3] = oy + Math.max(0, uy) + Math.max(0, vy);
         }
-        rankOf.clear();
     }
 
     /** 四個角到裁切每條半平面的距離，維持原本的 Float32 捨入與內插。 */
@@ -467,8 +433,8 @@ export class BridgeGeometry {
         const nextCap = Math.ceil(needed / R3D_BRIDGE.CAPACITY_STEP) * R3D_BRIDGE.CAPACITY_STEP;
         this.allocate(nextCap);
         this.slotToQuad = new Uint32Array(nextCap);
-        this.ranks = new Uint32Array(nextCap);
-        this.rankStart = new Uint32Array(nextCap);
+        this.rects = new Float64Array(nextCap * RECT_SIZE);
+        this.boxes = new Float64Array(nextCap * BOX_SIZE);
     }
 
     /** 暖機沿用正式屬性格式；四個頂點在原點，專門編譯材質。 */

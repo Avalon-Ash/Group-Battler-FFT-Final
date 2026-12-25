@@ -277,18 +277,19 @@ describe('BridgeGeometry：屬性與分段', () => {
         expect(runsOf(g).map((r) => [r.start, r.count, r.images.length])).toEqual([[0, n, n], [n, 1, 1]]);
     });
 
-    it('連續的 screen 可以換先後（結果和先後無關）：照來源圖排在一起；別的混合一筆都不動', () => {
+    it('沒有互相蓋到的，同一種混合併成一批；蓋到的照紀錄的先後（BridgeOrder）', () => {
         const frame = new BridgeFrame();
-        add(frame, { image: IMG_A, blend: BridgeBlend.OVER, ox: 1 });
-        add(frame, { image: IMG_A, blend: BridgeBlend.SCREEN, ox: 2 });
-        add(frame, { image: IMG_B, blend: BridgeBlend.SCREEN, ox: 3 });
-        add(frame, { image: IMG_A, blend: BridgeBlend.SCREEN, ox: 4 });
-        add(frame, { image: IMG_B, blend: BridgeBlend.ADD, ox: 5 });
-        add(frame, { image: IMG_A, blend: BridgeBlend.OVER, ox: 6 });
+        for (let i = 0; i < 6; i++) add(frame, { image: IMG_A, blend: i % 2 ? BridgeBlend.SCREEN : BridgeBlend.OVER, ox: i * 200 });
         const g = new BridgeGeometry();
         g.build(frame);
-        expect([0, 1, 2, 3, 4, 5].map((i) => vertex(g, i, 0).world[0])).toEqual([1, 2, 4, 3, 5, 6]);
-        expect(Array.from(g.drawOrder().subarray(0, 6))).toEqual([0, 1, 3, 2, 4, 5]);
+        expect(Array.from(g.drawOrder().subarray(0, 6))).toEqual([0, 2, 4, 1, 3, 5]);
+        expect(runsOf(g).map((r) => [r.count, r.screen])).toEqual([[3, false], [3, true]]);
+        expect([0, 1, 2, 3, 4, 5].map((i) => vertex(g, i, 0).world[0])).toEqual([0, 400, 800, 200, 600, 1000]);
+
+        frame.reset();
+        for (let i = 0; i < 6; i++) add(frame, { image: IMG_A, blend: i % 2 ? BridgeBlend.SCREEN : BridgeBlend.OVER, ox: i });
+        g.build(frame);
+        expect(Array.from(g.drawOrder().subarray(0, 6))).toEqual([0, 1, 2, 3, 4, 5]);
     });
 
     it('裁切是每個頂點到每條半平面的距離；沒用到的半平面永遠在裡面', () => {
