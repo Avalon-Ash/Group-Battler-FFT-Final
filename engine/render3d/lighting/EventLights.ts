@@ -5,7 +5,6 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { Color, Group, PointLight, SRGBColorSpace, Vector3, type Scene } from 'three';
-import { LIGHTING } from '../../../constants/lighting';
 import { R3D_EVENT_LIGHT as L, R3D_LIGHT_LEVEL } from '../../../constants/render3d';
 import { imulMix3 } from '../../math/hash';
 import { EventLightCandidates } from '../../renderers/bridge/EventLightCandidates';
@@ -16,7 +15,7 @@ const reachSq = separation ** 2;
 const lift = WorldSpace.groundLength(L.HEIGHT_PX);
 const distance = WorldSpace.groundLength(L.DISTANCE_PX);
 const FREE = -1;
-const warm = new Color(...LIGHTING.UNIT_LIGHT.FALLBACK);
+const warm = new Color(...L.WARM);
 
 function cluster() {
     return { cellX: 0, cellZ: 0, weight: 0, position: new Vector3(), rgb: new Vector3() };

@@ -70,6 +70,14 @@ export type VFXRampId = keyof typeof VFX_RAMPS;
  */
 export const VFX_SOLID_RAMPS: readonly VFXRampId[] = ['ASH_BLOOD', 'ASH_POISON', 'ASH_VOID', 'STATUS_DREAD'];
 
+/**
+ * 天氣與地圖氛圍的色階（data/vfx/terrainAmbience.ts 只用這些）：看得到、不照亮別的東西（PartSpec.partLight 不算光）。
+ * 霧、孢子、火星整場都在，算光的話沒有人的地方也亮一片，還會佔掉技能光的名額。
+ */
+export const VFX_UNLIT_RAMPS: readonly VFXRampId[] = [
+    'WEATHER_SNOW', 'WEATHER_EMBER', 'WEATHER_SPORE', 'WEATHER_SPORE_VIOLET', 'WEATHER_SAND', 'WEATHER_VOID', 'WEATHER_MIST', 'WEATHER_SUN',
+];
+
 /** 中性色：只用於碎屑與煙（ART_SPEC §3.2 規則）。 */
 export const VFX_NEUTRALS = {
     STEEL: '#cbd5e1',

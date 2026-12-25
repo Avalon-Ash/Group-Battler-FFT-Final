@@ -39,7 +39,7 @@
 
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Texture } from 'three';
 import { DEFAULT_HEX_LAYOUT, HEX_SIZE } from '../../../../constants';
-import { R3D_EVENT_LIGHT, R3D_FLOOR_MATERIAL, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_RELIEF, R3D_SCORCH, R3D_SIDE_ZONES, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_EVENT_LIGHT, R3D_FLOOR_MATERIAL, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_GROUND_DECOR, R3D_RELIEF, R3D_SCORCH, R3D_SIDE_ZONES, R3D_TILE } from '../../../../constants/render3d';
 import { MATERIAL_CONFIG } from '../../../../data/vfx/materialConfig';
 import { TERRAIN_AMBIENCE } from '../../../../data/vfx/terrainAmbience';
 import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
@@ -50,7 +50,7 @@ import { RenderOpType, terrainFallFade, type RenderOpsView } from '../../../rend
 import type { MapSystem } from '../../../systems/map';
 import { HexUtils, type MapConfig } from '../../../utils';
 import type { LookState } from '../../lighting/BiomeLook';
-import { UnitPools } from '../../lighting/UnitPools';
+import { ContactShadows } from '../../lighting/ContactShadows';
 import { FxPools } from '../../lighting/FxPools';
 import { GroundScorch, SCORCH_STRIDE, type ScorchHazard } from '../../lighting/GroundScorch';
 import type { TerrainTextures } from './TerrainTextures';
@@ -198,8 +198,8 @@ export class TerrainMesh {
     private meltOn = true;
     /** 島底收成鐘形（R3D_TILE.BELL_*；?bell=0 關） */
     private bellOn = true;
-    /** 單位腳前的光池（?pools=0 時 null，著色器迴圈數為 0） */
-    private readonly pools: UnitPools | null;
+    /** 單位腳下的接地暗影 */
+    private readonly contacts = new ContactShadows();
     /** 特效光照在地面上（?fxpools=0 時 null，著色器迴圈數為 0） */
     private readonly fxPools: FxPools | null;
     /** 火場焦痕（光的氣氛檔 SCORCH 開著時；3D 預設的低光檔開） */
@@ -263,7 +263,6 @@ export class TerrainMesh {
      * @param ledger 地被層模型的記憶體帳本
      */
     constructor(search = '', decorSource: GroundDecorSource | null = null, ledger: LoadLedger | null = null) {
-        this.pools = new URLSearchParams(search).get(R3D_UNIT_POOLS.QUERY_KEY) === '0' ? null : new UnitPools();
         this.fxPools = new URLSearchParams(search).get(R3D_FX_POOLS.QUERY_KEY) === '0' ? null : new FxPools(R3D_EVENT_LIGHT.CANDIDATES_MAX);
         this.decor = !decorSource || new URLSearchParams(search).get(R3D_GROUND_DECOR.QUERY_KEY) === '0' ? null : new GroundDecor(decorSource);
         this.sideZonesOn = new URLSearchParams(search).get(R3D_SIDE_ZONES.QUERY_KEY) !== '0';
@@ -483,10 +482,8 @@ export class TerrainMesh {
      * @param tiles GridCache.tileList：只用來量戰場範圍（轉場中 op 會變少，範圍不該跟著跳）
      */
     public sync(frame: RenderOpsView, mapConfig: MapConfig, tiles: readonly CachedTile[]): void {
-        if (this.pools) {
-            this.pools.collect(frame);
-            this.shading.setUnitPools(this.pools);
-        }
+        this.contacts.collect(frame);
+        this.shading.setContactShadows(this.contacts);
         const layout = mapConfig.layout;
         this.topYByKey.clear();
         this.topY = 0;
@@ -506,7 +503,7 @@ export class TerrainMesh {
         }
         const mesh = this.mesh;
         if (!mesh) return;
-        this.cover?.begin(this.coverTime, this.pools?.feet ?? null, this.pools?.count ?? 0, mapConfig);
+        this.cover?.begin(this.coverTime, this.contacts.feet, this.contacts.count, mapConfig);
         let drawn = 0;
         for (let i = 0; i < frame.count; i++) {
             const op = frame.ops[i];
@@ -587,6 +584,8 @@ export class TerrainMesh {
         this.dropBAttr.setUsage(DynamicDrawUsage);
         geometry.setAttribute('aDropB', this.dropBAttr);
         this.mesh = new InstancedMesh(geometry, this.materials, this.capacity);
+        // 先建出實例色緩衝：重建後第一幀可能還沒有地塊要畫，沒有實例色的那一支著色器會在開門後才編（r3d:load-check）
+        this.mesh.setColorAt(0, this.tint.setScalar(1));
         this.mesh.count = 0;
         this.mesh.castShadow = true;
         this.mesh.receiveShadow = true;

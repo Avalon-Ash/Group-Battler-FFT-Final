@@ -15,6 +15,8 @@
 // ║        ⑩ ?light=low 的外圈降光（GLOW_FALL_GLSL，地被共用）。 ║
 // ║        ⑪ 手繪色塊三階＋暗斑深邊、無地被格的葉形筆觸、頂緣  ║
 // ║        鋸齒草唇（docs/plans/floor-material.md；R3D_PAINT）。 ║
+// ║        ⑫ 接地暗影（ContactShadows）：頂面與格線在保底之後    ║
+// ║        乘 r3dContactShadow；側面不吃。                       ║
 // ║  上游：群系表經 BiomeLook → TerrainMesh.setLook 送來的值；   ║
 // ║        形狀的參數在 constants/render3d.ts 的 R3D_TILE。     ║
 // ║  [ARCH] 受光仍是 three 的 Lambert（法線、主光、陰影、霧都    ║
@@ -31,14 +33,14 @@
 
 import { Color, Vector2, Vector3, Vector4, type Material, type MeshLambertMaterial, type Texture } from 'three';
 import { HEX_SIZE } from '../../../../constants';
-import { R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_DIR, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, type R3dRelief, R3D_RAMP, R3D_MOOD_GLOW_FALL, R3D_SCORCH, R3D_SHADOW, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE, R3D_UNIT_POOLS } from '../../../../constants/render3d';
+import { R3D_CONTACT_SHADOW, R3D_FX_POOLS, R3D_GROUND_COVER, R3D_LIGHT_DIR, R3D_LIGHT_MOOD, R3D_PAINT, type R3dFloorMaterial, type R3dRelief, R3D_RAMP, R3D_MOOD_GLOW_FALL, R3D_SCORCH, R3D_SHADOW, type R3dLightMood, R3D_SIDE_ZONES, type R3dSideZones, R3D_GROUND_DECOR, R3D_GROUND_LIGHT_CAP, R3D_TILE } from '../../../../constants/render3d';
 import { GRASS_DETAIL, ICE_SHEEN, SAND_RIPPLES, VOID_RUNES } from '../../../../data/vfx/terrainAmbience';
 import type { TerrainAmbienceEntry } from '../../../../types';
 import type { LookState } from '../../lighting/BiomeLook';
 import { RAMP_GLSL, RAMP_NORMAL_VERTEX } from './tileRamp';
 import { WorldSpace } from '../../WorldSpace';
-import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL, UNIT_POOL_HEIGHT_SCALE, UNIT_POOL_STRIDE, type UnitPools } from '../../lighting/UnitPools';
-import { FX_POOL_GLSL, type FxPools } from '../../lighting/FxPools';
+import { CONTACT_SHADOW_GLSL, CONTACT_SHADOW_STRIDE, type ContactShadows } from '../../lighting/ContactShadows';
+import { FX_POOL_GLSL, FX_POOL_STRIDE, type FxPools } from '../../lighting/FxPools';
 import { SCORCH_GLSL, SCORCH_STRIDE, type GroundScorch } from '../../lighting/GroundScorch';
 import { LIGHTING } from '../../../../constants/lighting';
 
@@ -225,8 +227,7 @@ float r3dGlowFall(vec3 p) {
 const COMMON_FRAGMENT = /* glsl */ `
 #include <common>
 varying float vR3dRamp;
-${UNIT_POOL_GLSL}
-${UNIT_POOL_CAPPED_GLSL}
+${CONTACT_SHADOW_GLSL}
 ${FX_POOL_GLSL}
 varying vec3 vR3dPos;
 varying vec4 vR3dLocal;
@@ -636,11 +637,11 @@ const SCORCH_FLOOR = /* glsl */ `
 diffuseColor.rgb *= r3dScorchK;
 `;
 
-/** 單位腳前的光池與特效光池：乘底色加進出射光（法線取幾何的面法線；格線材質的 normal 會往上拉，所以讀 vNormal） */
-const UNIT_POOLS = /* glsl */ `
-if (uPoolCount > 0 || uFxCount > 0) {
+/** 特效光池：乘底色加進出射光（法線取幾何的面法線；格線材質的 normal 會往上拉，所以讀 vNormal） */
+const FX_POOLS = /* glsl */ `
+if (uFxCount > 0) {
     vec3 r3dPoolN = transformNormalByInverseViewMatrix(normalize(vNormal), viewMatrix);
-    outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vR3dPos, r3dPoolN) + r3dFxPools(vR3dPos, r3dPoolN)) * vR3dMeta.w;
+    outgoingLight += diffuseColor.rgb * r3dFxPools(vR3dPos, r3dPoolN) * vR3dMeta.w;
 }
 {
     // 地面受光的保色相壓縮（R3D_GROUND_LIGHT_CAP）：最亮的色頻超過 KNEE 後等比壓，三個色頻一起縮，色相不變；
@@ -652,8 +653,14 @@ if (uPoolCount > 0 || uFxCount > 0) {
 }
 `;
 
+/** 接地暗影：乘在保底之後的出射光上（影子裡也看得到腳下那一塊；乘法，不會變負）。只給頂面與格線 */
+const CONTACT_SHADOW = /* glsl */ `
+if (uFootCount > 0) outgoingLight *= 1.0 - r3dContactShadow(vR3dPos);
+`;
+
+/** 側面的保底：乘底色（uSideFloor＝保底色 ÷ 側面底色），背光的崖面仍讀得到磚縫與層次。底色已含頂緣縫、牆腳的壓暗與淡出，這裡不再乘一次 */
 const SIDE_FLOOR = /* glsl */ `
-outgoingLight = max(outgoingLight, uSideFloor * vR3dMeta.w * r3dSideSeam * r3dSideFoot * smoothstep(0.0, uSideFloorFade, vR3dMeta.z));
+outgoingLight = max(outgoingLight, uSideFloor * diffuseColor.rgb * smoothstep(0.0, uSideFloorFade, vR3dMeta.z));
 #include <envmap_fragment>
 `;
 
@@ -861,11 +868,8 @@ interface TileUniforms {
     uGroundPixel: Uniform<Vector2>;
     uGroundSandPhases: Uniform<readonly number[]>;
     uGroundRuneMask: Uniform<number[]>;
-    uPoolPos: Uniform<Float32Array>;
-    uPoolCol: Uniform<Float32Array>;
-    uPoolCount: Uniform<number>;
-    uPoolKnee: Uniform<number>;
-    uPoolHeightScale: Uniform<number>;
+    uFootPos: Uniform<Float32Array>;
+    uFootCount: Uniform<number>;
     uFxPos: Uniform<Float32Array>;
     uFxCol: Uniform<Float32Array>;
     uFxCount: Uniform<number>;
@@ -875,8 +879,8 @@ interface TileUniforms {
     uScorchTex: Uniform<Texture | null>;
 }
 
-/** 光池的 uniform（TerrainShading.poolUniforms） */
-export type PoolUniforms = Pick<TileUniforms, 'uPoolPos' | 'uPoolCol' | 'uPoolCount' | 'uPoolKnee' | 'uPoolHeightScale' | 'uFxPos' | 'uFxCol' | 'uFxCount' | 'uFxKnee' | 'uGlowFall' | 'uGlowFallMin' | 'uScorchPos' | 'uScorchCount' | 'uScorchTex'>;
+/** 接地暗影、特效光池與焦痕的 uniform（TerrainShading.poolUniforms） */
+export type PoolUniforms = Pick<TileUniforms, 'uFootPos' | 'uFootCount' | 'uFxPos' | 'uFxCol' | 'uFxCount' | 'uFxKnee' | 'uGlowFall' | 'uGlowFallMin' | 'uScorchPos' | 'uScorchCount' | 'uScorchTex'>;
 
 /** 分量相除（顏色比例）：out＝num ÷ den，den 太小時用下限 */
 function ratio(out: Color, num: Color, den: Color): void {
@@ -1007,13 +1011,10 @@ export class TerrainShading {
             uGroundPixel: { value: new Vector2(pixel.x, pixel.z) },
             uGroundSandPhases: { value: SAND_RIPPLES.variantPhases },
             uGroundRuneMask: { value: VOID_RUNES.variantMask.map(Number) },
-            uPoolPos: { value: new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE) },
-            uPoolCol: { value: new Float32Array(R3D_UNIT_POOLS.MAX * UNIT_POOL_STRIDE) },
-            uPoolCount: { value: 0 },
-            uPoolKnee: { value: LIGHTING.UNIT_LIGHT.KNEE },
-            uPoolHeightScale: { value: UNIT_POOL_HEIGHT_SCALE },
-            uFxPos: { value: new Float32Array(R3D_FX_POOLS.MAX * UNIT_POOL_STRIDE) },
-            uFxCol: { value: new Float32Array(R3D_FX_POOLS.MAX * UNIT_POOL_STRIDE) },
+            uFootPos: { value: new Float32Array(R3D_CONTACT_SHADOW.MAX * CONTACT_SHADOW_STRIDE) },
+            uFootCount: { value: 0 },
+            uFxPos: { value: new Float32Array(R3D_FX_POOLS.MAX * FX_POOL_STRIDE) },
+            uFxCol: { value: new Float32Array(R3D_FX_POOLS.MAX * FX_POOL_STRIDE) },
             uFxCount: { value: 0 },
             uFxKnee: { value: LIGHTING.PART_LIGHT.KNEE },
             uScorchPos: { value: new Float32Array(R3D_SCORCH.MAX * SCORCH_STRIDE) },
@@ -1022,11 +1023,10 @@ export class TerrainShading {
         };
     }
 
-    /** 這一幀的單位光池（UnitPools.collect 之後；陣列是同一份，只換數量） */
-    public setUnitPools(pools: UnitPools): void {
-        this.uniforms.uPoolPos.value = pools.pos;
-        this.uniforms.uPoolCol.value = pools.col;
-        this.uniforms.uPoolCount.value = pools.count;
+    /** 這一幀的接地暗影（ContactShadows.collect 之後；陣列是同一份，只換數量） */
+    public setContactShadows(contacts: ContactShadows): void {
+        this.uniforms.uFootPos.value = contacts.pos;
+        this.uniforms.uFootCount.value = contacts.count;
     }
 
     /** 這一幀的特效光池（FxPools.collect 之後；陣列是同一份，只換數量） */
@@ -1036,11 +1036,11 @@ export class TerrainShading {
         this.uniforms.uFxCount.value = pools.count;
     }
 
-    /** 單位光池、特效光池與焦痕的 uniform（地被層 GroundCover 共用同一份物件，數值每幀只在這裡寫一次） */
+    /** 接地暗影、特效光池與焦痕的 uniform（地被層 GroundCover 共用同一份物件，數值每幀只在這裡寫一次） */
     public poolUniforms(): PoolUniforms {
         const u = this.uniforms;
         return {
-            uPoolPos: u.uPoolPos, uPoolCol: u.uPoolCol, uPoolCount: u.uPoolCount, uPoolKnee: u.uPoolKnee, uPoolHeightScale: u.uPoolHeightScale,
+            uFootPos: u.uFootPos, uFootCount: u.uFootCount,
             uFxPos: u.uFxPos, uFxCol: u.uFxCol, uFxCount: u.uFxCount, uFxKnee: u.uFxKnee,
             uGlowFall: u.uGlowFall, uGlowFallMin: u.uGlowFallMin,
             uScorchPos: u.uScorchPos, uScorchCount: u.uScorchCount, uScorchTex: u.uScorchTex,
@@ -1165,9 +1165,8 @@ export class TerrainShading {
             if (kind === 'rim') frag = frag.replace('#include <emissivemap_fragment>', RIM_EMISSIVE).replace('#include <normal_fragment_begin>', RIM_NORMAL);
             if (kind === 'top') frag = frag.replace('#include <emissivemap_fragment>', TOP_EMISSIVE).replace('#include <normal_fragment_begin>', TOP_NORMAL);
             if (kind === 'side') frag = frag.replace('#include <emissivemap_fragment>', SIDE_EMISSIVE).replace('#include <normal_fragment_begin>', SIDE_NORMAL);
-            frag = frag.replace('#include <envmap_fragment>', kind === 'top'
-                ? SCORCH + UNIT_POOLS + SCORCH_FLOOR + SHADOW_FLOOR
-                : UNIT_POOLS + (kind === 'side' ? SIDE_FLOOR : SHADOW_FLOOR));
+            frag = frag.replace('#include <envmap_fragment>', kind === 'side' ? FX_POOLS + SIDE_FLOOR
+                : (kind === 'top' ? SCORCH + FX_POOLS + SCORCH_FLOOR : FX_POOLS) + SHADOW_FLOOR + CONTACT_SHADOW);
             shader.fragmentShader = frag;
         };
         const cacheKey = `r3dTile:${kind}`;
@@ -1199,7 +1198,7 @@ export class TerrainShading {
         u.uPatAmp.value = look.patAmp;
         u.uPatCells.value = look.patCells;
         u.uPatGrain.value = look.patGrain;
-        u.uSideFloor.value.copy(look.sideFloor).multiplyScalar(this.mood.SIDE_FLOOR);
+        ratio(u.uSideFloor.value, this.floorShade.copy(look.sideFloor).multiplyScalar(this.mood.SIDE_FLOOR), look.tileSide);
         u.uShadowFloor.value.copy(look.shadowFloor).multiplyScalar(this.mood.SHADOW_FLOOR);
         u.uFrostColor.value.copy(look.frostColor);
         u.uFrostSide.value = look.frostSide;
@@ -1220,7 +1219,7 @@ export class TerrainShading {
             ratio(u.uSoilTint.value, this.floorShade.setHex(top), look.tileSide);
             ratio(u.uTintMid.value, this.floorShade.setHex(mid), this.floorLight.setHex(top));
             ratio(u.uTintLow.value, this.floorShade.setHex(low), this.floorLight.setHex(top));
-            u.uSideFloor.value.setHex(soil.SIDE_FLOOR).multiplyScalar(this.mood.SIDE_FLOOR);
+            ratio(u.uSideFloor.value, this.floorShade.setHex(soil.SIDE_FLOOR).multiplyScalar(this.mood.SIDE_FLOOR), this.floorLight.setHex(top));
             // 土層（BAND）就是斷面的層線：群系表的岩層橫紋 strataLines 是同一個概念，斷面接手時關掉，不疊兩套
             u.uStrataLines.value = 0;
         }

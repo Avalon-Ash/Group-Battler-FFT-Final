@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { partLight, type PartSpec } from '../engine/renderers/vfxparts/PartSpec';
 import { createVFXPartStore, drawPart } from '../engine/renderers/vfxparts/VFXPartStore';
 import { bridgeLightContexts, partLightMark } from '../engine/renderers/bridge/PlaneMark';
-import { VFX_RAMPS, VFX_SOLID_RAMPS, type VFXRampId } from '../data/vfx/parts/vfxPalette';
+import { VFX_RAMPS, VFX_SOLID_RAMPS, VFX_UNLIT_RAMPS, type VFXRampId } from '../data/vfx/parts/vfxPalette';
+import { BIOME_ATMOSPHERE, WEATHER_AMBIENCE } from '../data/vfx/terrainAmbience';
 import { hexToRgbChannels } from '../data/ui/tokens';
 import { VFX_PARTS } from '../data/vfx/parts/partConfig';
 
 // ADR 0031：「哪些零件是仿光效」只在 PartSpec.partLight。
 
-const lightRamp = (Object.keys(VFX_RAMPS) as VFXRampId[]).find((r) => !VFX_SOLID_RAMPS.includes(r)) as VFXRampId;
+const lightRamp = (Object.keys(VFX_RAMPS) as VFXRampId[]).find((r) => !VFX_SOLID_RAMPS.includes(r) && !VFX_UNLIT_RAMPS.includes(r)) as VFXRampId;
 const solidRamp = VFX_SOLID_RAMPS[0];
 
 /** 烘焙用的假畫布：只要呼叫不出錯 */
@@ -33,6 +34,12 @@ describe('partLight：仿光效零件只定義在零件表一處', () => {
             { kind: 'rays', radius: 30, count: 8, ramp: lightRamp },
         ];
         for (const n of others) expect(partLight(n)).toBeNull();
+    });
+
+    it('天氣與地圖氛圍的零件都不是光（霧、孢子、火星整場都在，不該照亮地面）', () => {
+        const parts = [...Object.values(WEATHER_AMBIENCE), ...Object.values(BIOME_ATMOSPHERE).flat()].flatMap((layer) => layer.parts);
+        expect(parts.some((p) => p.kind === 'glow' && !p.hard)).toBe(true);
+        for (const p of parts) expect(partLight(p), JSON.stringify(p)).toBeNull();
     });
 
     it('烘好的 sprite 帶著光，半徑是量化後的零件半徑（painter 的 scale 把它縮回實際大小）', () => {

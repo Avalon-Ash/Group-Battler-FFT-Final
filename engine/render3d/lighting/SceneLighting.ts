@@ -5,7 +5,7 @@
 // ║        這裡不讀群系表。                                    ║
 // ║  [ARCH] 光的氣氛檔位（LightMood，?light=low）的倍率乘在    ║
 // ║        輸出上，不改 BiomeLook 內插中的值（否則換地形時疊乘）。║
-// ║  單位、特效的光池在 UnitPools、FxPools，不在這裡。         ║
+// ║  特效光池在 FxPools、腳下暗影在 ContactShadows，不在這裡。║
 // ║  [ARCH] 陰影圖：受限裝置 MAP_SIZE、桌機 MAP_SIZE_DESKTOP；  ║
 // ║  PCF 取樣圓盤半徑各自 RADIUS、RADIUS_DESKTOP（取樣數固定 5 ║
 // ║  點，three 的 shadowmap_pars_fragment；半徑不增加成本）。   ║

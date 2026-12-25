@@ -9,7 +9,8 @@
 // ║  種類表的 model）與嵌在裡面的圖集（葉卡帶透明度）；可放的格 ║
 // ║  取 GroundDecor.groundCoverCells；TerrainMesh 在逐格迴圈裡給 ║
 // ║  每格的格頂位置（placeTile），崩塌中的格不給；單位腳點借     ║
-// ║  UnitPools.feet。                                            ║
+// ║  ContactShadows.feet，片段再乘同一份 r3dContactShadow（和    ║
+// ║  地面同一塊腳下暗影）。                                      ║
 // ║  [ARCH] 每個實例歸屬它站的那一格（高度一定對）。崖邊（往下落 ║
 // ║  差超過 EDGE_DROP_PX 的邊）那一側的點往格心縮。placeTile 回  ║
 // ║  這格的草量（0～1），TerrainMesh 拿去把頂面往草色靠、格線淡化。║
@@ -34,7 +35,7 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshLambertMaterial, NotEqualStencilFunc, Quaternion, Vector2, Vector3, type Mesh, type MeshStandardMaterial, type Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HEX_SIZE, MAP_GENERATION } from '../../../../constants';
-import { R3D_GROUND_COVER, R3D_STENCIL, R3D_UNIT_POOLS, type R3dCoverBiome, type R3dCoverSpecies } from '../../../../constants/render3d';
+import { R3D_CONTACT_SHADOW, R3D_GROUND_COVER, R3D_STENCIL, type R3dCoverBiome, type R3dCoverSpecies } from '../../../../constants/render3d';
 import type { HexLayout, TerrainAmbienceBiome } from '../../../../types';
 import { floatXorHash2 } from '../../../math/hash';
 import { computeEdgeDrops } from '../../../renderers/grid/GridCache';
@@ -47,7 +48,7 @@ import type { CoverCellTraits } from './GroundDecor';
 import { hexEdges, tileCorners } from './tileCorners';
 import { rampHeightAt } from './tileRamp';
 import { GLOW_FALL_GLSL, type PoolUniforms } from './TerrainShading';
-import { UNIT_POOL_CAPPED_GLSL, UNIT_POOL_GLSL } from '../../lighting/UnitPools';
+import { CONTACT_SHADOW_GLSL } from '../../lighting/ContactShadows';
 import { FX_POOL_GLSL } from '../../lighting/FxPools';
 import { SCORCH_GLSL } from '../../lighting/GroundScorch';
 import { isMemoryConstrainedDevice } from '../../../renderers/RenderQuality';
@@ -206,7 +207,7 @@ varying float vCoverGlow;
 varying float vCoverDim;
 varying vec3 vCoverWorld;
 uniform float uCoverTime;
-uniform vec2 uCoverFeet[${R3D_UNIT_POOLS.MAX}];
+uniform vec2 uCoverFeet[${R3D_CONTACT_SHADOW.MAX}];
 uniform int uCoverFeetCount;`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
     vCoverGlow = ${COVER_GLOW_ATTR};
@@ -216,7 +217,7 @@ uniform int uCoverFeetCount;`)
     vec2 coverOrigin = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
 #endif
     float coverSquash = 1.0;
-    for (int i = 0; i < ${R3D_UNIT_POOLS.MAX}; i++) {
+    for (int i = 0; i < ${R3D_CONTACT_SHADOW.MAX}; i++) {
         if (i >= uCoverFeetCount) break;
         float d = distance(coverOrigin, uCoverFeet[i]);
         coverSquash = min(coverSquash, mix(${glsl(C.SQUASH)}, 1.0, smoothstep(${glsl(squashIn)}, ${glsl(squashOut)}, d)));
@@ -236,10 +237,11 @@ varying float vCoverGlow;
 varying float vCoverDim;
 varying vec3 vCoverWorld;
 uniform float uCoverPoolGain;
-${UNIT_POOL_GLSL}${UNIT_POOL_CAPPED_GLSL}${FX_POOL_GLSL}${GLOW_FALL_GLSL}${pools ? SCORCH_GLSL : ''}`)
+${CONTACT_SHADOW_GLSL}${FX_POOL_GLSL}${GLOW_FALL_GLSL}${pools ? SCORCH_GLSL : ''}`)
             .replace('#include <envmap_fragment>', `if (uCoverPoolGain > 0.0) {
-    outgoingLight += diffuseColor.rgb * (r3dUnitPoolsCapped(vCoverWorld, vec3(0.0, 1.0, 0.0)) + r3dFxPools(vCoverWorld, vec3(0.0, 1.0, 0.0))) * uCoverPoolGain;
+    outgoingLight += diffuseColor.rgb * r3dFxPools(vCoverWorld, vec3(0.0, 1.0, 0.0)) * uCoverPoolGain;
 }
+if (uFootCount > 0) outgoingLight *= 1.0 - r3dContactShadow(vCoverWorld);
 #include <envmap_fragment>`)
             .replace('#include <color_fragment>', `#include <color_fragment>
     diffuseColor.rgb *= vCoverDim;${pools ? `
@@ -269,7 +271,7 @@ class CoverMesh extends InstancedMesh<BufferGeometry, MeshLambertMaterial> {
 export class GroundCover {
     private readonly uniforms: CoverUniforms = {
         uCoverTime: { value: 0 },
-        uCoverFeet: { value: Array.from({ length: R3D_UNIT_POOLS.MAX }, () => new Vector2()) },
+        uCoverFeet: { value: Array.from({ length: R3D_CONTACT_SHADOW.MAX }, () => new Vector2()) },
         uCoverFeetCount: { value: 0 },
         uCoverPoolGain: { value: 0 },
     };
@@ -395,7 +397,7 @@ export class GroundCover {
     /** 每幀開頭：時間與單位腳點；第一次（或換版面）生成實例 */
     public begin(battleTime: number, feet: Float32Array | null, feetCount: number, mapConfig: MapConfig): void {
         this.uniforms.uCoverTime.value = battleTime;
-        const n = feet ? Math.min(feetCount, R3D_UNIT_POOLS.MAX) : 0;
+        const n = feet ? Math.min(feetCount, R3D_CONTACT_SHADOW.MAX) : 0;
         for (let i = 0; i < n && feet; i++) this.uniforms.uCoverFeet.value[i].set(feet[i * 2], feet[i * 2 + 1]);
         this.uniforms.uCoverFeetCount.value = n;
         if (this.group && this.config && this.layout !== mapConfig.layout) this.generate(this.config, mapConfig);

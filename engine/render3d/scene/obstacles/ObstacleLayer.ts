@@ -56,7 +56,7 @@
 // ║  InstancedMesh，不讀 op、不沉不歪。                        ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, MeshDepthMaterial, MeshLambertMaterial, Quaternion, RGBADepthPacking, SRGBColorSpace, TextureLoader, Vector3, type Mesh, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, MathUtils, Matrix4, MeshDepthMaterial, MeshLambertMaterial, Quaternion, RGBADepthPacking, SRGBColorSpace, TextureLoader, Vector3, type Mesh, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { assetUrl } from '../../../renderers/assetUrl';
 import type { LoadLedger } from '../../loading/LoadLedger';
@@ -149,7 +149,8 @@ function withoutSlivers(geometry: BufferGeometry): BufferGeometry {
     return kept.length === pos.count ? geometry : geometry.setIndex(kept).toNonIndexed();
 }
 
-function normalise(parts: BufferGeometry[]): { geometry: BufferGeometry; halfWidth: number } | null {
+/** tipGlow＝發光只留尖端（R3D_OBSTACLE.GLOW_TIP） */
+function normalise(parts: BufferGeometry[], tipGlow: boolean): { geometry: BufferGeometry; halfWidth: number } | null {
     const joined = mergeGeometries(parts, false);
     if (!joined) return null;
     const merged = withoutSlivers(joined);
@@ -169,6 +170,7 @@ function normalise(parts: BufferGeometry[]): { geometry: BufferGeometry; halfWid
     const color = merged.getAttribute('color');
     const glow = merged.getAttribute(GLOW_ATTRIBUTE);
     for (let i = 0; i < pos.count; i++) {
+        if (tipGlow) glow.setX(i, glow.getX(i) * MathUtils.smoothstep(pos.getY(i), R3D_OBSTACLE.GLOW_TIP.FROM, 1));
         const up = Math.min(1, pos.getY(i) / R3D_OBSTACLE.FOOT_FADE);
         // 發光的面不壓暗（熔岩底帶就在最底下）
         const shade = Math.max(glow.getX(i), R3D_OBSTACLE.FOOT_SHADE + (1 - R3D_OBSTACLE.FOOT_SHADE) * up);
@@ -459,7 +461,7 @@ export class ObstacleLayer {
             this.loader.load(
                 assetUrl(R3D_OBSTACLE.DIR + file),
                 (gltf) => {
-                    this.accept(key, gltf, shape.paint === true, shape.chroma ?? 1, shape.baked === true, PULSE_BY_FILE.get(file));
+                    this.accept(key, file, gltf, shape.paint === true, shape.chroma ?? 1, shape.baked === true, PULSE_BY_FILE.get(file));
                     this.settled.add(key);
                     resolve();
                 },
@@ -473,7 +475,7 @@ export class ObstacleLayer {
         }));
     }
 
-    private accept(file: string, gltf: GLTF, paint: boolean, chroma: number, baked: boolean, pulse: { omega: number; amp: number } | undefined): void {
+    private accept(file: string, source: string, gltf: GLTF, paint: boolean, chroma: number, baked: boolean, pulse: { omega: number; amp: number } | undefined): void {
         gltf.scene.updateMatrixWorld(true);
         const parts: BufferGeometry[] = [];
         gltf.scene.traverse((o) => {
@@ -509,7 +511,7 @@ export class ObstacleLayer {
             g.setAttribute(PULSE_ATTRIBUTE, new BufferAttribute(pulseAttr, 2));
             parts.push(g);
         });
-        const model = parts.length ? normalise(parts) : null;
+        const model = parts.length ? normalise(parts, R3D_OBSTACLE.GLOW_TIP.FILES.includes(source)) : null;
         for (const g of parts) g.dispose();
         if (!model) {
             this.fail(file, 'no geometry');

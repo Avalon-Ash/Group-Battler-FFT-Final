@@ -4,8 +4,7 @@
 // ║    照仿光效零件的規則（LIGHTING.PART_LIGHT：範圍＝半徑      ║
 // ║    × RANGE_PER_RADIUS、強度＝主色 × 不透明度 × INTENSITY、  ║
 // ║    名目離地高度 HEIGHT_AIR／HEIGHT_GROUND、膝點 KNEE）算出   ║
-// ║    光池，交給地形著色器（衰減式和 UnitPools 共用            ║
-// ║    poolLightGlsl）。fft-anchor 包 4。                       ║
+// ║    光池，交給地形與地被的著色器。fft-anchor 包 4。          ║
 // ║  上游：EventLightCandidates（BridgeCapture／BridgeDrape／   ║
 // ║    HazardEmit 填）、R3D_FX_POOLS、WorldSpace。              ║
 // ║  [ARCH] 位置只取換算後的地面 xz（WorldSpace.fromGroundPlane ║
@@ -26,10 +25,32 @@ import { LIGHTING } from '../../../constants/lighting';
 import { R3D_FX_POOLS as F } from '../../../constants/render3d';
 import type { EventLightCandidates } from '../../renderers/bridge/EventLightCandidates';
 import { WorldSpace } from '../WorldSpace';
-import { poolLightGlsl, UNIT_POOL_STRIDE } from './UnitPools';
 
-/** 地形著色器裡的特效光池函式 r3dFxPools（uniform 前綴 uFx；Pos.y 是名目離地高度） */
-export const FX_POOL_GLSL = poolLightGlsl('r3dFxPools', 'uFx', F.MAX, true);
+/** 每盞光兩組 vec4：位置（y＝名目離地高度）＋範圍（場景單位）、光色（已乘強度）＋未用 */
+export const FX_POOL_STRIDE = 4;
+
+/** 著色器裡的特效光池函式 r3dFxPools（P＝場景位置，N＝表面法線，回傳要乘上底色的光；光永遠在受光點上方 Pos.y 這麼高） */
+export const FX_POOL_GLSL = /* glsl */ `
+uniform vec4 uFxPos[${F.MAX}];
+uniform vec4 uFxCol[${F.MAX}];
+uniform int uFxCount;
+uniform float uFxKnee;
+vec3 r3dFxPools(vec3 P, vec3 N) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < ${F.MAX}; i++) {
+        if (i >= uFxCount) break;
+        vec3 d = uFxPos[i].xyz - P;
+        d.y = uFxPos[i].y;
+        float dist2 = dot(d, d), r2 = uFxPos[i].w * uFxPos[i].w;
+        float fall = max(0.0, 1.0 - dist2 / r2);
+        if (fall <= 0.0) continue;
+        fall = fall * fall / (1.0 + dist2 / (r2 * uFxKnee));
+        float ndl = max(dot(N, d * inversesqrt(max(dist2, 1e-6))), 0.0);
+        sum += uFxCol[i].rgb * (ndl * fall);
+    }
+    return sum;
+}
+`;
 
 const P = LIGHTING.PART_LIGHT;
 const mergeSq = WorldSpace.groundLength(F.MERGE_PX) ** 2;
@@ -61,8 +82,8 @@ function clear(p: Pool, x: number, z: number): void {
 }
 
 export class FxPools {
-    public readonly pos = new Float32Array(F.MAX * UNIT_POOL_STRIDE);
-    public readonly col = new Float32Array(F.MAX * UNIT_POOL_STRIDE);
+    public readonly pos = new Float32Array(F.MAX * FX_POOL_STRIDE);
+    public readonly col = new Float32Array(F.MAX * FX_POOL_STRIDE);
     public count = 0;
     /** 併格後的格 */
     private readonly cells: Pool[];
@@ -85,7 +106,7 @@ export class FxPools {
         for (let i = 0; i < n; i++) {
             const p = this.picked[i];
             const keep = (1 - floor / p.power) * P.INTENSITY * F.GAIN;
-            const o = i * UNIT_POOL_STRIDE;
+            const o = i * FX_POOL_STRIDE;
             this.pos[o] = p.x;
             this.pos[o + 1] = p.lift;
             this.pos[o + 2] = p.z;
