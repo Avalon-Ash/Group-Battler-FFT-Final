@@ -16,13 +16,16 @@ const SIZE = 256;
 const CHANNELS = 4;
 /** 裂紋每格第二個亂數的座標偏移（特徵點的 y） */
 const SECOND = 57.3;
+/** 雜湊的兩個常數（Dave Hoskins 的 hash12），這裡與著色器共用 */
+const HASH_STEP = 0.1031;
+const HASH_MIX = 33.33;
 const f32 = Math.fround;
 
 /** 和 NOISE_GLSL 的 r3dHash 逐步相同 */
 export function terrainHash(x: number, y: number): number {
     const fract = (v: number): number => f32(v - Math.floor(v));
-    let a = fract(f32(x * f32(0.1031))), b = fract(f32(y * f32(0.1031))), c = a;
-    const k = f32(33.33);
+    const step = f32(HASH_STEP), k = f32(HASH_MIX);
+    let a = fract(f32(x * step)), b = fract(f32(y * step)), c = a;
     const d = f32(f32(f32(a * f32(b + k)) + f32(b * f32(c + k))) + f32(c * f32(a + k)));
     a = f32(a + d); b = f32(b + d); c = f32(c + d);
     return fract(f32(f32(a + b) * c));
@@ -54,8 +57,8 @@ uniform highp sampler2D uNoiseCorners;
 uniform highp sampler2D uNoiseCells;
 // 只給「不在格點上」的種子用（每格、每塊一個數）；格點的查表
 float r3dHash(vec2 p) {
-    vec3 q = fract(vec3(p.xyx) * 0.1031);
-    q += dot(q, q.yzx + 33.33);
+    vec3 q = fract(vec3(p.xyx) * ${HASH_STEP});
+    q += dot(q, q.yzx + ${HASH_MIX});
     return fract((q.x + q.y) * q.z);
 }
 float r3dValueNoise(vec2 p) {
