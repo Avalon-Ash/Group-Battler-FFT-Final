@@ -86,9 +86,8 @@ export interface BridgeRun {
     count: number;
     /** true＝screen；false＝不透明度混合與加法（同一個混合狀態，加法輸出的 alpha 是 0） */
     screen: boolean;
-    /** 來源圖，索引＝頂點 tag 的槽號；有效的是前 imageCount 張（陣列重用） */
-    images: CanvasImageSource[];
-    imageCount: number;
+    /** 來源圖，索引＝tag 的槽號。這一段沒用到的槽留著前面幾段的圖（不必重綁），這一幀還沒放過的是 null */
+    images: (CanvasImageSource | null)[];
 }
 
 /**
@@ -98,16 +97,6 @@ export interface BridgeRun {
  */
 export function uprightNudgePx(segment: BridgeSegmentKind): number {
     return UPRIGHT_NUDGE_PX[segment];
-}
-
-/** 這張圖在這一段的槽號；還沒有就加進去，滿了回 -1 */
-function slotOf(run: BridgeRun, image: CanvasImageSource): number {
-    for (let k = run.imageCount - 1; k >= 0; k--) {
-        if (run.images[k] === image) return k;
-    }
-    if (run.imageCount >= R3D_BRIDGE.BATCH_TEXTURES) return -1;
-    run.images[run.imageCount] = image;
-    return run.imageCount++;
 }
 
 export class BridgeGeometry {
@@ -131,6 +120,9 @@ export class BridgeGeometry {
     private texels = 0;
     private slotToQuad = new Uint32Array(0);
     private readonly order = new BridgeOrder();
+    /** 貼圖槽現在放哪張圖、最近被第幾段用到（每幀清空） */
+    private readonly slotImages: (CanvasImageSource | null)[] = new Array<null>(R3D_BRIDGE.BATCH_TEXTURES).fill(null);
+    private readonly slotRun = new Int32Array(R3D_BRIDGE.BATCH_TEXTURES);
     /** 每筆裁切後的平行四邊形（RECT_SIZE 個數一筆）與它的外框 */
     private rects = new Float64Array(0);
     private boxes = new Float64Array(0);
@@ -198,6 +190,8 @@ export class BridgeGeometry {
         this.writePlanes(frame, count * QUAD_TEXELS);
         const { data } = this;
 
+        this.slotImages.fill(null);
+        this.slotRun.fill(0);
         let curRun: BridgeRun | null = null;
 
         for (let i = 0; i < count; i++) {
@@ -207,23 +201,23 @@ export class BridgeGeometry {
             const screen = q.blend === BridgeBlend.SCREEN;
             let slot = -1;
             if (curRun && curRun.screen === screen && this.runDepth[this.runsCount - 1] === depthWrite) {
-                slot = slotOf(curRun, q.image);
+                slot = this.slotOf(q.image);
             }
             if (curRun === null || slot < 0) {
+                this.keepSlots(curRun);
                 let run: BridgeRun | undefined = this.runs[this.runsCount];
                 if (!run) {
-                    run = { start: i, count: 0, screen, images: [], imageCount: 0 };
+                    run = { start: i, count: 0, screen, images: [] };
                     this.runs.push(run);
                 }
                 run.start = i;
                 run.count = 0;
                 run.screen = screen;
-                run.imageCount = 0;
                 this.runDepth[this.runsCount] = depthWrite;
                 this.runFxBlend[this.runsCount] = false;
                 curRun = run;
                 this.runsCount++;
-                slot = slotOf(run, q.image);
+                slot = this.slotOf(q.image);
             }
             curRun.count++;
             const isAdd = q.blend === BridgeBlend.ADD;
@@ -248,8 +242,31 @@ export class BridgeGeometry {
                 : (count * QUAD_TEXELS + frame.clipStartOf(q.clip) / BRIDGE_PLANE_FLOATS) * CLIP_SIDES + Math.min(frame.clipCountOf(q.clip), R3D_BRIDGE.MAX_CLIP_PLANES);
         }
 
+        this.keepSlots(curRun);
         this.upload();
         this.geometry.setDrawRange(0, count * BRIDGE_INDICES_PER_QUAD);
+    }
+
+    /** 這張圖在現在這一段的槽號：已經在槽裡就沿用，否則換掉最久沒用到的；這一段把每個槽都用滿了回 -1 */
+    private slotOf(image: CanvasImageSource): number {
+        const { slotImages, slotRun, runsCount } = this;
+        let oldest = -1;
+        for (let k = 0; k < slotImages.length; k++) {
+            if (slotImages[k] === image) {
+                slotRun[k] = runsCount;
+                return k;
+            }
+            if (slotRun[k] !== runsCount && (oldest < 0 || slotRun[k] < slotRun[oldest])) oldest = k;
+        }
+        if (oldest >= 0) {
+            slotImages[oldest] = image;
+            slotRun[oldest] = runsCount;
+        }
+        return oldest;
+    }
+
+    private keepSlots(run: BridgeRun | null): void {
+        if (run) for (let k = 0; k < this.slotImages.length; k++) run.images[k] = this.slotImages[k];
     }
 
     /** 第 i 筆第 c 個角的 2D 世界座標，和著色器同一個算法（量測與測試讀） */

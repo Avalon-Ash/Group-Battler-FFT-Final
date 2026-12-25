@@ -209,7 +209,7 @@ describe('BridgeGeometry：屬性與分段', () => {
 
     const runsOf = (g: BridgeGeometry) => Array.from({ length: g.runCount }, (_, i) => {
         const r = g.runAt(i);
-        return { start: r.start, count: r.count, screen: r.screen, images: r.images.slice(0, r.imageCount) };
+        return { start: r.start, count: r.count, screen: r.screen, images: r.images.filter((image) => image !== null) };
     });
     const tag = (g: BridgeGeometry, quad: number) => [record(g, quad).slot, Number(record(g, quad).add)];
 
@@ -225,10 +225,11 @@ describe('BridgeGeometry：屬性與分段', () => {
         g.build(frame);
         expect(runsOf(g)).toEqual([
             { start: 0, count: 3, screen: false, images: [IMG_A, IMG_B] },
-            { start: 3, count: 1, screen: true, images: [IMG_B] },
-            { start: 4, count: 1, screen: false, images: [IMG_A] },
+            { start: 3, count: 1, screen: true, images: [IMG_A, IMG_B] },
+            { start: 4, count: 1, screen: false, images: [IMG_A, IMG_B] },
         ]);
-        expect([0, 1, 2, 3, 4].map((i) => tag(g, i))).toEqual([[0, 0], [1, 0], [0, 1], [0, 0], [0, 0]]);
+        // 換段後槽號沿用，不重綁
+        expect([0, 1, 2, 3, 4].map((i) => tag(g, i))).toEqual([[0, 0], [1, 0], [0, 1], [1, 0], [0, 0]]);
     });
 
     it('一段最多 BATCH_TEXTURES 張來源圖，超過就換段', () => {
@@ -237,7 +238,20 @@ describe('BridgeGeometry：屬性與分段', () => {
         for (let i = 0; i <= n; i++) add(frame, { image: fakeImage(8, 8) });
         const g = new BridgeGeometry();
         g.build(frame);
-        expect(runsOf(g).map((r) => [r.start, r.count, r.images.length])).toEqual([[0, n, n], [n, 1, 1]]);
+        expect(runsOf(g).map((r) => [r.start, r.count, r.images.length])).toEqual([[0, n, n], [n, 1, n]]);
+    });
+
+    it('很多段、很多張圖：每一筆的槽在它那一段裡放的就是它的圖；換掉的是最久沒用到的', () => {
+        const frame = new BridgeFrame();
+        const images = Array.from({ length: R3D_BRIDGE.BATCH_TEXTURES * 2 }, () => fakeImage(8, 8));
+        for (let i = 0; i < 400; i++) add(frame, { image: images[(i * 7 + (i >> 4)) % images.length], blend: (i >> 2) % 2 ? BridgeBlend.SCREEN : BridgeBlend.OVER });
+        const g = new BridgeGeometry();
+        g.build(frame);
+        expect(g.runCount).toBeGreaterThan(20);
+        for (let r = 0; r < g.runCount; r++) {
+            const run = g.runAt(r);
+            for (let i = run.start; i < run.start + run.count; i++) expect(run.images[record(g, i).slot]).toBe(frame.at(g.drawOrder()[i]).image);
+        }
     });
 
     it('沒有互相蓋到的，同一種混合併成一批；蓋到的照紀錄的先後（BridgeOrder）', () => {
@@ -452,7 +466,7 @@ describe('BridgeLayer', () => {
         ]);
         const want = [
             { images: [IMG_A, IMG_B], dst: OneMinusSrcAlphaFactor },
-            { images: [IMG_B], dst: OneMinusSrcColorFactor },
+            { images: [IMG_A, IMG_B], dst: OneMinusSrcColorFactor },
         ];
         want.forEach((w, i) => {
             const m = materials(l)[i];

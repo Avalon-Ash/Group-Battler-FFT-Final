@@ -23,9 +23,9 @@
 // ║  （1 − 權重）；做深度測試、不寫深度。色調映射（Backend）讀  ║
 // ║  扣光按移除比例減少這個權重，後製再依權重保色相。setFxWeight(false)＝這一  ║
 // ║  次不畫。多出的繪製次數＝加法與 screen 的段數。            ║
-// ║  [ARCH] 裁切是每筆的頂點資料（BridgeGeometry，ADR 0042），  ║
-// ║  一段綁最多 BATCH_TEXTURES 張來源圖；沒用到的槽一律 null，  ║
-// ║  不留已釋放的貼圖。                                        ║
+// ║  [ARCH] 裁切是每筆的資料（BridgeGeometry，ADR 0083），      ║
+// ║  一段綁最多 BATCH_TEXTURES 張來源圖；沒用到的槽留著這一幀前 ║
+// ║  面幾段的圖，不重綁；每幀重算，不留已釋放的貼圖。          ║
 // ║  [ARCH] 障礙物那幾段多一件事：單位頭肩範圍內、擋在單位前面的 ║
 // ║  片段局部淡出（RevealZones，著色器 bridgeShader）；淡出用    ║
 // ║  uniform 做，不多切段、不多一次繪製；淡出到門檻以下的片段    ║
@@ -288,7 +288,10 @@ export class BridgeLayer {
             const writesDepth = this.geom.runWritesDepth(i);
             applyRunState(mat, run.screen, writesDepth);
             const maps = mat.uniforms.maps.value as (Texture | null)[];
-            for (let k = 0; k < maps.length; k++) maps[k] = k < run.imageCount ? this.textures.get(run.images[k]) : null;
+            for (let k = 0; k < maps.length; k++) {
+                const image = run.images[k];
+                maps[k] = image && this.textures.get(image);
+            }
             // 局部淡出只在障礙物那幾段（單位被它們擋住才需要露出來）
             (mat.uniforms.runTint.value as Color).copy(writesDepth ? this.obstacleTint : UNTINTED);
             mat.uniforms.revealCount.value = writesDepth ? this.reveal.count : 0;
