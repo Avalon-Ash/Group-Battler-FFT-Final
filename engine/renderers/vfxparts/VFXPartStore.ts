@@ -11,8 +11,9 @@
  *    scaleY 只表示直立零件的拉長。零件光是不是貼地、畫家橋落在哪個平面，都讀這個標記。
  *  - 仿光效零件（PartSpec.partLight）畫在畫家橋的記錄畫筆上時，drawPart 在同一筆貼圖附上它的光與錨點（partLightMark），貼圖照畫。
  *  - 畫法（PartBakers）延後載入：partBakersReady 之前烘的是空白，載完清一次快取重烘。
- *  - 連續圖（零件 film）不烘焙：第一次取用先給一張 1×1 的空白並開始解碼，解完切成影格換掉留白的條目（filmReady）；已經切好的格數版本不動。
- *  - 循環連續圖的一個格數版本只有一張畫布：frames 只有一張、sheet 是排法，取某一格＝那張圖的來源矩形（placePart 給 srcX/srcY/srcW/srcH）；
+ *  - 連續圖（零件 film）不烘焙：第一次取用先給一張 1×1 的空白並開始解碼，解完換掉留白的條目（filmReady）；已經做好的格數版本不動。
+ *  - 連續圖照原尺寸、原格數播時，解碼好的整張圖（ImageBitmap）直接當來源，不經 2D 畫布；要縮小或減格才切成畫布（ADR 0084）。
+ *  - 有 sheet 的（原圖直接用的、循環的）只有一張圖：sheet 是排法，取某一格＝那張圖的來源矩形（placePart 給 srcX/srcY/srcW/srcH）；
  *    位元組、淘汰、onRelease 都以整張為單位。格數一律問 partFrameCount，不讀 frames.length。
  *  - 純衍生資源快取（不持遊戲狀態），可注入 createSurface 與 getTier 供測試。
  *  - 受限裝置由 Render3D 經 setBakeScale 設定烘焙倍率；倍率改變時清空快取重烘，
@@ -23,7 +24,7 @@
 import { ISO_SCALE_Y } from '../../../constants';
 import { VFX_PARTS } from '../../../data/vfx/parts/partConfig';
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
-import { decodeFilm, filmReplaced, drawFilmFrame, filmLoop, filmSheet, filmCellX, filmCellY, isUltFilm, type FilmSheet } from './FilmSheets';
+import { decodeFilm, filmReplaced, drawFilmFrame, filmLoop, filmSheet, filmSource, filmCellX, filmCellY, isUltFilm, type FilmSheet } from './FilmSheets';
 import { createCanvas } from '../../graphics/CanvasUtils';
 import { getQualityTier, isMemoryConstrainedDevice } from '../RenderQuality';
 import { type PartSpec, type PartKind, type PartLight, normalizePartSpec, partKey, partBounds, partBlend, partBakeScale, partLight, frameCountForTier, baseFrameCount, emblemCounterRotation } from './PartSpec';
@@ -33,10 +34,13 @@ import { BridgePlane, UNMARKED_PLANE, bridgeLightContexts, partLightMark, planeM
 let bakePart: typeof import('./PartBakers').bakePart | null = null;
 let bakedBlank = false;
 
+/** 零件的來源圖：烘出來的畫布，或直接拿來用的連續圖原圖 */
+export type PartImage = HTMLCanvasElement | ImageBitmap;
+
 export interface PartSprite {
-    /** 烘焙影格（靜態零件只有一張；有 sheet 時全部影格都在 frames[0]） */
-    frames: HTMLCanvasElement[];
-    /** 循環連續圖的排法；沒有就是一格一張畫布 */
+    /** 影格（靜態零件只有一張；有 sheet 時全部影格都在 frames[0]） */
+    frames: PartImage[];
+    /** 連續圖的排法；沒有就是一格一張畫布 */
     sheet?: FilmSheet | null;
     /** 世界單位尺寸與錨點 */
     width: number;
@@ -87,7 +91,7 @@ function basePartFps(kind: PartKind): number {
 
 /** 畫布烘焙時套用的倍率（1 不登記）；「來源圖已是什麼倍率」的唯一來源，畫家橋讀它以免重複縮圖 */
 const bakedScales = new WeakMap<CanvasImageSource, number>();
-/** 零件快取烘出的畫布集合（弱參照，不延長壽命）；isPartCanvas 的唯一真相 */
+/** 零件快取擁有的來源圖（弱參照，不延長壽命）；isPartCanvas 的唯一真相 */
 const partCanvases = new WeakSet<CanvasImageSource>();
 
 /** 查詢來源圖烘焙時套用的解析度倍率（1＝原倍率；VFXPartStore 縮小烘焙的畫布回當時倍率） */
@@ -109,7 +113,7 @@ export interface MemoryLedgerSink {
 export const PART_LEDGER_OWNER = 'vfxParts';
 
 /** 零件畫布被釋放（淘汰、清空、改倍率）時通知的對象；畫家橋用它立刻丟掉對應的貼圖（ADR 0041） */
-export type PartReleaseListener = (canvas: HTMLCanvasElement) => void;
+export type PartReleaseListener = (image: PartImage) => void;
 
 const BYTES_PER_PIXEL = 4;
 
@@ -119,14 +123,16 @@ function partMetrics(n: PartSpec, frameCount: number, scaleMul: number) {
     const s = partBakeScale(n) * scaleMul;
     const pw = Math.max(1, Math.ceil(b.width * s));
     const ph = Math.max(1, Math.ceil(b.height * s));
-    const sheet = n.kind === 'film' && filmLoop(n.film) ? filmSheet(frameCount, pw, ph) : null;
-    return { b, s, pw, ph, sheet, bytes: (sheet ? sheet.width * sheet.height : pw * ph * frameCount) * BYTES_PER_PIXEL };
+    /** 連續圖照原尺寸、原格數：解碼好的整張直接用 */
+    const direct = n.kind === 'film' && scaleMul === 1 && frameCount === VFX_FILMS[n.film].frames;
+    const sheet = n.kind !== 'film' ? null : direct ? filmSource(n.film) : filmLoop(n.film) ? filmSheet(frameCount, pw, ph) : null;
+    return { b, s, pw, ph, direct, sheet, bytes: (sheet ? sheet.width * sheet.height : pw * ph * frameCount) * BYTES_PER_PIXEL };
 }
 
 interface CacheEntry {
     sprite: PartSprite;
-    /** 還活著的影格畫布；釋放（淘汰／清空／改倍率）後設為 null，不重複釋放 */
-    frames: HTMLCanvasElement[] | null;
+    /** 還活著的影格；釋放（淘汰／清空／改倍率）後設為 null，不重複釋放 */
+    frames: PartImage[] | null;
     readonly sheet: FilmSheet | null;
     readonly fps: number;
     /** 連續圖還沒解碼，影格是一張空白 */
@@ -147,23 +153,24 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     const evictionsByKind: Record<string, number> = {};
     let bytes = 0;
     let bakeScaleMul = 1;
-    /** 解碼好、正要切格的連續圖（只在 filmReady 那一刻有值） */
+    /** 解碼好、還沒有條目收下的連續圖（只在 filmReady 那一刻有值） */
     const filmSheets = new Map<VFXFilmId, ImageBitmap>();
     const releaseListeners = new Set<PartReleaseListener>();
     let ledger: MemoryLedgerSink | null = null;
 
-    /** 延後釋放：記錄端先記下來源圖、稍後才上傳，所以淘汰的畫布留到 flushReleased 才通知並歸零 */
+    /** 延後釋放：記錄端先記下來源圖、稍後才上傳，所以淘汰的來源圖留到 flushReleased 才通知並釋放 */
     let deferRelease = false;
-    const pending: HTMLCanvasElement[] = [];
+    const pending: PartImage[] = [];
 
-    function releaseCanvas(c: HTMLCanvasElement): void {
-        for (const listener of releaseListeners) listener(c);
-        c.width = 0;
-        c.height = 0;
+    function releaseImage(image: PartImage): void {
+        for (const listener of releaseListeners) listener(image);
+        if ('close' in image) return image.close();
+        image.width = 0;
+        image.height = 0;
     }
 
     function flushReleased(): void {
-        for (let i = 0; i < pending.length; i++) releaseCanvas(pending[i]);
+        for (let i = 0; i < pending.length; i++) releaseImage(pending[i]);
         pending.length = 0;
     }
 
@@ -175,7 +182,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         ledger?.remove(PART_LEDGER_OWNER, entry.bytes);
         for (let i = 0; i < fs.length; i++) {
             if (deferRelease) pending.push(fs[i]);
-            else releaseCanvas(fs[i]);
+            else releaseImage(fs[i]);
         }
     }
 
@@ -223,7 +230,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         clear();
     }
 
-    /** 連續圖解碼完成：丟掉先前留白的條目（別的格數版本已經切好的留著），持有中的 sprite 下次讀 frames 會重切；切完就釋放整張原圖 */
+    /** 連續圖解碼完成：丟掉先前留白的條目（別的格數版本已經做好的留著），持有中的 sprite 下次讀 frames 會重做；沒有條目直接收下整張原圖就釋放它 */
     function filmReady(id: VFXFilmId, sheet: ImageBitmap): void {
         filmSheets.set(id, sheet);
         for (const [key, entry] of Array.from(cache)) {
@@ -232,14 +239,21 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
             releaseEntry(entry);
             void entry.sprite.frames;
         }
-        filmSheets.delete(id);
-        sheet.close();
+        if (filmSheets.delete(id)) sheet.close();
     }
 
     function bake(n: PartSpec, frameCount: number, key: string, emblemRotation: number, groundRotation: number, m: ReturnType<typeof partMetrics>): CacheEntry {
-        const frames: HTMLCanvasElement[] = [];
-        const waiting = n.kind === 'film' && !filmSheets.has(n.film);
+        const frames: PartImage[] = [];
+        const film = n.kind === 'film' ? filmSheets.get(n.film) : undefined;
+        const waiting = n.kind === 'film' && !film;
         const sheet = waiting ? null : m.sheet;
+        const direct = m.direct && !!film;
+        if (direct && n.kind === 'film') {
+            // 這個條目收下原圖：之後由零件快取釋放，別的格數版本要用就再解碼一次
+            filmSheets.delete(n.film);
+            partCanvases.add(film);
+            frames.push(film);
+        }
         const addSurface = (w: number, h: number): CanvasRenderingContext2D => {
             const { canvas, ctx } = createSurface(w, h);
             partCanvases.add(canvas);
@@ -247,13 +261,13 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
             frames.push(canvas);
             return ctx;
         };
-        const sheetCtx = sheet ? addSurface(sheet.width, sheet.height) : null;
-        for (let f = 0; f < (waiting ? 1 : frameCount); f++) {
+        const sheetCtx = sheet && !direct ? addSurface(sheet.width, sheet.height) : null;
+        for (let f = 0; f < (direct ? 0 : waiting ? 1 : frameCount); f++) {
             const ctx = sheetCtx ?? (waiting ? addSurface(1, 1) : addSurface(m.pw, m.ph));
             // 格子的原點是整數像素，取樣位置和單獨一張相同，只差座標的四捨五入（每個色版最多 2）。先畫在暫存畫布再搬可以完全相同，但縮小烘焙時一種狀態多約 7 ms（4070）
             const x = sheet ? filmCellX(sheet, f) : 0, y = sheet ? filmCellY(sheet, f) : 0;
             ctx.setTransform(m.s, 0, 0, m.s, x + m.b.anchorX * m.s, y + m.b.anchorY * m.s);
-            if (n.kind === 'film') drawFilmFrame(ctx, n.film, f, frameCount, m.b, filmSheets.get(n.film));
+            if (n.kind === 'film') drawFilmFrame(ctx, n.film, f, frameCount, m.b, film);
             else if (bakePart) bakePart(ctx, n, f, frameCount, emblemRotation, m.s);
             else bakedBlank = true;
         }
@@ -265,7 +279,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         // 重取時品質階層可能已經變了：影格、排法、速率要出自同一個條目
         const live = (): CacheEntry => current.frames ? current : (current = resolveEntry(n, groundRotation));
         const sprite: PartSprite = {
-            get frames(): HTMLCanvasElement[] { return live().frames!; },
+            get frames(): PartImage[] { return live().frames!; },
             get sheet(): FilmSheet | null { return live().sheet; },
             get fps(): number { return live().fps; },
             width: m.b.width, height: m.b.height, anchorX: m.b.anchorX, anchorY: m.b.anchorY,
@@ -406,7 +420,7 @@ export function setAdditiveGain(gain: number): void {
  * (srcX, srcY, srcW, srcH) 是 img 裡的來源矩形；srcW＝0 表示整張。
  */
 export interface PartPlacement {
-    img: HTMLCanvasElement;
+    img: PartImage;
     srcX: number;
     srcY: number;
     srcW: number;

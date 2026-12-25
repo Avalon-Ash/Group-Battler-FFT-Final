@@ -29,6 +29,15 @@ const revealGradients = createUnitGradientCache((ctx, color) => {
     return grad;
 });
 
+/**
+ * 招式名的字：烘一次、之後只貼圖。這些字每幀都在縮放，直接 fillText 的話瀏覽器每幀重描一次中文字形
+ * （40 隻加奧義時每幀約 2 毫秒，ADR 0084）。
+ */
+function drawBakedText(ctx: CanvasRenderingContext2D, text: string, font: string, size: number, color: string, scale: number, x = 0, y = 0): void {
+    const s = GlowTextCache.getText(text, font, size, color, color, 0, scale);
+    ctx.drawImage(s.canvas, x + s.x, y + s.y, s.w, s.h);
+}
+
 /** 確定性雜湊 [0,1)：依文字存活時間（與 TEXT_BREAK_JITTER 同一個式子），取代每幀 Math.random */
 function jitterHash(t: number): number {
     return Math.abs(Math.sin(t * TEXT_BREAK_JITTER.HASH_FREQ) * TEXT_BREAK_JITTER.HASH_SCALE) % 1;
@@ -123,8 +132,6 @@ export const TextPainter = {
                 const halfW = w / 2;
                 const halfH = h / 2;
 
-                ctx.font = shoutFont;
-
                 if (d.isUlt && !d.isShattered) {
                     const pulse = 1 + Math.sin(d.time * A.ULT_PULSE_FREQ) * A.ULT_PULSE_AMP;
                     ctx.scale(pulse, pulse);
@@ -147,8 +154,7 @@ export const TextPainter = {
                             const glowText = GlowTextCache.getText(d.text, shoutFont, d.size, TEXT_PAINTER_COLORS.WHITE, d.color, successBlur, glowScale);
                             ctx.drawImage(glowText.canvas, glowText.x, glowText.y, glowText.w, glowText.h);
                         } else {
-                            ctx.fillStyle = TEXT_PAINTER_COLORS.WHITE;
-                            ctx.fillText(d.text, 0, 0);
+                            drawBakedText(ctx, d.text, shoutFont, d.size, TEXT_PAINTER_COLORS.WHITE, glowScale);
                         }
 
                         // 2. 輕量化的橫向擴散線條
@@ -168,12 +174,10 @@ export const TextPainter = {
                         ctx.globalAlpha = lifePct;
                         ctx.save();
                         ctx.globalCompositeOperation = 'lighter';
-                        ctx.fillStyle = d.color;
-                        ctx.fillText(d.text, (h1 - 0.5) * J.X, (h2 - 0.5) * J.Y);
-                        ctx.fillText(d.text, (h2 - 0.5) * J.X, (h1 - 0.5) * J.Y);
+                        drawBakedText(ctx, d.text, shoutFont, d.size, d.color, glowScale, (h1 - 0.5) * J.X, (h2 - 0.5) * J.Y);
+                        drawBakedText(ctx, d.text, shoutFont, d.size, d.color, glowScale, (h2 - 0.5) * J.X, (h1 - 0.5) * J.Y);
                         ctx.restore();
-                        ctx.fillStyle = TEXT_PAINTER_COLORS.WHITE;
-                        ctx.fillText(d.text, 0, 0);
+                        drawBakedText(ctx, d.text, shoutFont, d.size, TEXT_PAINTER_COLORS.WHITE, glowScale);
                     }
 
                 } else {
@@ -205,9 +209,8 @@ export const TextPainter = {
                     const progress = Math.min(1.0, d.time / d.totalDuration);
                     
                     // 幽靈文字 (底色)
-                    ctx.fillStyle = d.color;
                     ctx.globalAlpha = A.GHOST_ALPHA;
-                    ctx.fillText(d.text, 0, 0);
+                    drawBakedText(ctx, d.text, shoutFont, d.size, d.color, glowScale);
 
                     if (progress > 0) {
                         ctx.save();

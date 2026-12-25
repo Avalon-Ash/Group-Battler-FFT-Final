@@ -27,7 +27,7 @@ const TEXT_PX = 20;
 const HALF = 0.5;
 
 /** @param upload 把畫布送上顯示卡（瀏覽器這時才真的畫它） */
-export function warmupCanvas2D(mapConfig: MapConfig, upload: (canvas: HTMLCanvasElement) => void): void {
+export function warmupCanvas2D(mapConfig: MapConfig, upload: (image: CanvasImageSource) => void): void {
     for (const spec of Object.values(PART_SAMPLES)) upload(vfxPartStore.get(spec).frames[0]);
     // 全部職業的棋座與核心：順便就是開戰要用的那一批
     for (const team of [Team.BLUE, Team.RED]) for (const role of Object.values(Role)) for (const body of Object.keys(BODY_TYPE_PROFILE) as BodyTypeId[]) {
