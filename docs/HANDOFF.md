@@ -25,7 +25,7 @@
 - **單位**：20 隻由設定稿轉 3D（[unit-remodel](plans/unit-remodel.md)、[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)）。生成腳本與提示詞的備份在 `C:\Git\_asset_staging\units3d_src\pipeline\`。
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
-- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-25 晚上他同意後更新（`7c9b623d`，和 GitHub Pages 同版）；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
+- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-25 晚上他同意後更新（`160caeb2`，和 GitHub Pages 同版）；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
