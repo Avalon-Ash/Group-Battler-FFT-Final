@@ -83,6 +83,15 @@ for (const byRole of Object.values(UNIT_MODEL_FILES)) {
         }
     }
 }
+/** 有減面版的檔（tools/assets/units/lite.mjs 從同名原檔產生，放在 LITE_DIR）：二十隻單位；外觀替換（羊）本來就小，沒有 */
+const LITE_DIR = 'lite/';
+const LITE_FILES: ReadonlySet<string> = new Set(MODEL_SPECS_BY_FILE.keys());
+
+/** 模型檔的路徑（BASE_URL 之下）。lite＝手機版：骨架、動作、圖集都一樣，三角形約四分之一 */
+export function unitModelPath(file: string, lite: boolean): string {
+    return UNIT_MODEL_DIR + (lite && LITE_FILES.has(file) ? LITE_DIR : '') + file;
+}
+
 for (const swap of Object.values(UNIT_BODY_SWAPS)) MODEL_SPECS_BY_FILE.set(swap.file, swap.spec);
 
 /** 型錄裡的所有模型檔（去重、排序）：載入流程的必備清單由它導出（ADR 0041） */

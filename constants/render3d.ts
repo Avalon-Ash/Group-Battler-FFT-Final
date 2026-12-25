@@ -1661,6 +1661,8 @@ const UNIT_NORMAL_DIRECT_MAX = Math.max(...Object.values(R3D_BIOMES).map((b) =>
 const UNIT_LIGHT_CAP_MARGIN = 1.25;
 
 export const R3D_UNIT = {
+    /** 網址參數：1＝用減面版的單位（手機版）、0＝用原檔；沒寫＝受限裝置（觸控）用減面版。實機對照用（docs/plans/phone-perf.md） */
+    LITE_QUERY_KEY: 'unitlite',
     /** 合批的實例容量一次長多少隻（UnitBatches） */
     BATCH_CAPACITY_STEP: 16,
     /**

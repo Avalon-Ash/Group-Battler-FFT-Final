@@ -53,8 +53,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { R3D_LOAD, R3D_UNIT } from '../../../../constants/render3d';
 import type { UnitAnimName } from '../../../../data/units/appearance/unitAnim';
-import { UNIT_MODEL_DIR, unitModelSpec } from '../../../../data/units/appearance/unitModels';
+import { UNIT_MODEL_DIR, unitModelPath, unitModelSpec } from '../../../../data/units/appearance/unitModels';
 import { assetUrl } from '../../../renderers/assetUrl';
+import { isMemoryConstrainedDevice } from '../../../renderers/RenderQuality';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import type { LoadScheduler } from '../../loading/LoadScheduler';
 import { mergeUnit } from './UnitMerge';
@@ -62,6 +63,11 @@ import { applyUnitShading } from './UnitMaterial';
 import type { UnitModelSource, UnitPrototype } from './UnitModelSource';
 
 const BYTES_PER_PIXEL = 4;
+/** 用減面版的單位（R3D_UNIT.LITE_QUERY_KEY；一頁只看一次） */
+const LITE = (() => {
+    const flag = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(R3D_UNIT.LITE_QUERY_KEY);
+    return flag === null ? isMemoryConstrainedDevice() : flag === '1';
+})();
 /** 單位模型圖集在帳本裡的擁有者名稱（ADR 0041） */
 const UNIT_ATLAS_LEDGER_OWNER = 'unitAtlases';
 
@@ -295,7 +301,7 @@ export class UnitModelStore implements UnitModelSource {
             const spec = unitModelSpec(file);
             if (!spec) throw new Error('not in the unit model catalog');
             const baseDir = `${import.meta.env.BASE_URL}${UNIT_MODEL_DIR}`;
-            const url = assetUrl(UNIT_MODEL_DIR + file);
+            const url = assetUrl(unitModelPath(file, LITE));
             const prototype = await this.scheduler.run({
                 key: `unit:${file}`,
                 transientBytes: R3D_LOAD.UNIT_MODEL_TRANSIENT_BYTES,
@@ -378,7 +384,7 @@ export class UnitModelStore implements UnitModelSource {
         entry.tries++;
         const gen = this.contextGen;
         const baseDir = `${import.meta.env.BASE_URL}${UNIT_MODEL_DIR}`;
-        const url = assetUrl(UNIT_MODEL_DIR + file);
+        const url = assetUrl(unitModelPath(file, LITE));
         const key = `unit-atlas:${file}`;
         try {
             this.scheduler.forget(key);

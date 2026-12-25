@@ -26,6 +26,7 @@
 - 揮擊固定 0.1 秒、打到後有停頓與跟隨、出手中不被受擊動作蓋掉、兩次出手之間不空揮（使用者 2026-12-24「動作都是等速所以打擊感很慘」）：[ADR 0070](adr/0070-strikes-keep-their-own-time.md)
 - 3D 的天空、大氣、打光與命中時的場景反應重做；背景一律冷色、背景亮度上限取消（使用者 2026-12-22 授權）：[ADR 0062](adr/0062-atmosphere-lighting-and-impact-reaction.md)
 - 打光每盞只做一件事：單位腳下是暗影不是光、會照亮地面的只有技能與危害且只亮在旁邊、天氣不是光、天空比島暗（使用者 2026-12-24「光效沒有設計 就亂照」；森林三步選第二步，不移太陽）：[ADR 0072](adr/0072-every-light-has-one-job.md)
+- 觸控裝置載入減面版的單位（一隻約 4500 個三角形，骨架動作圖集同原檔），重做單位後要重跑 `lite.mjs`（使用者 2026-12-25 的 iPhone 掉到 20 FPS）：[ADR 0073](adr/0073-touch-devices-load-lite-units.md)
 - 3D 地形有斜坡（只是外觀）、障礙物連成片、樹與地被由 TreeGen 烘焙；岩地格與碎石墩取消（使用者 2026-12-22，修訂 0045 接地的前兩件）：[ADR 0063](adr/0063-slopes-linked-scenery-and-treegen-plants.md)
 - 3D 單位由設定稿轉成模型，骨架與動作不變；一個材質用貼圖 alpha 與頂點色分出金屬、發光、皮革、頭髮、布（使用者 2026-12-22）：[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)
 - 開門前把顯示卡要準備的都做完：讀取畫面後面不畫 3D，暖機要走到實際的輸出狀態與 2D 畫法，等顯示卡做完才開門；帳本上限桌機 640 MB、手機 192 MB（2026-12-23）：[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)

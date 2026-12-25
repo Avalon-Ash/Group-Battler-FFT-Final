@@ -137,6 +137,20 @@ const SOAK_VARIANTS: readonly BenchGroup[] = [
     { ...KNOBS_COMMON, id: 'soak-bridge-off', label: 'painter bridge OFF', measureScale: SOAK_SCALE, mute: false, bridge: false },
 ];
 
+/**
+ * 減面版單位之後的手機劇本（?bench=phone，2026-12-25，docs/plans/phone-perf.md）：先看減面救回多少（20、40 隻，和同一天的 ?bench=auto 比），
+ * 再看世界解析度與反鋸齒能拉到哪裡（20 隻是平常的場面）。頭尾各一次基準看漂移。
+ */
+const PHONE_COMMON = { replay: 'bench-20.json', units: 20, bridge: true, pinTier: BRIDGE_AB_PIN_TIER } as const;
+const PHONE_AB: readonly BenchGroup[] = [
+    { ...PHONE_COMMON, id: 'phone-base-1', label: '20 units, lite models, phone defaults (world DPR cap 0.9, MSAA off) 1st' },
+    { ...PHONE_COMMON, id: 'phone-40', label: '40 units, lite models, phone defaults', replay: 'bench-40.json', units: 40 },
+    { ...PHONE_COMMON, id: 'phone-res-1.5', label: '20 units, world DPR cap 1.5', worldDpr: 1.5 },
+    { ...PHONE_COMMON, id: 'phone-res-1.5-msaa-2', label: '20 units, world DPR cap 1.5, MSAA 2 samples', worldDpr: 1.5, msaa: 2 },
+    { ...PHONE_COMMON, id: 'phone-res-2', label: '20 units, world DPR cap 2', worldDpr: 2 },
+    { ...PHONE_COMMON, id: 'phone-base-2', label: 'baseline again (2nd, drift check)' },
+];
+
 /** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */
 export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     auto: POINT_A,
@@ -145,6 +159,7 @@ export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     split: SPLIT_AB,
     knobs: KNOBS_AB,
     post: POST_AB,
+    phone: PHONE_AB,
     soak: SOAK_AB,
     'soak-ab': SOAK_VARIANTS,
     reload: RELOAD_AB,

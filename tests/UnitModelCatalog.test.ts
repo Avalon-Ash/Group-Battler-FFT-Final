@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import sharp from 'sharp';
-import { UNIT_MODEL_CLIPS, UNIT_MODEL_DIR, UNIT_MODEL_FILES, resolveUnitModel, unitModelSpec } from '../data/units/appearance/unitModels';
+import { UNIT_MODEL_CLIPS, UNIT_MODEL_DIR, UNIT_MODEL_FILES, resolveUnitModel, unitModelPath, unitModelSpec } from '../data/units/appearance/unitModels';
 import { BODY_TYPE_PROFILE } from '../data/units/appearance/bodyTypes';
 import { Role, Team, type BodyTypeId } from '../types';
 
@@ -28,6 +28,9 @@ function pythonAnims(): Record<string, Record<string, string>> {
     for (const role of Object.keys(out)) Object.assign(out[role], control);
     return out;
 }
+
+/** 減面版一隻的三角形上限：2026-12-10（iPhone 還穩 60 FPS）的中位數 */
+const LITE_TRIANGLES_MAX = 5512;
 
 /** glb 的 JSON chunk 裡有哪些動作 */
 function glbClipNames(file: string): string[] {
@@ -78,6 +81,29 @@ describe('3D 單位模型的型錄', () => {
             const { channels } = await sharp(buf.subarray(start, start + view.byteLength)).stats();
             expect(channels[3].min, file).toBeGreaterThanOrEqual(128);
         }));
+    });
+
+    it('手機的減面版：二十隻都有，骨架、動作、圖集和原檔一樣，三角形不超過重捏前的量', () => {
+        const read = (file: string) => {
+            const buf = readFileSync(path.join(ROOT, 'public', file)), length = buf.readUInt32LE(12);
+            const doc = JSON.parse(buf.subarray(20, 20 + length).toString('utf8'));
+            const image = doc.bufferViews[doc.images[0].bufferView];
+            return {
+                joints: doc.skins[0].joints.map((n: number) => doc.nodes[n].name),
+                clips: doc.animations.map((a: { name: string; channels: unknown[] }) => `${a.name}:${a.channels.length}`),
+                atlas: image.byteLength,
+                triangles: doc.meshes.flatMap((m: { primitives: { indices: number }[] }) => m.primitives).reduce((n: number, p: { indices: number }) => n + doc.accessors[p.indices].count / 3, 0),
+            };
+        };
+        const files = TEAMS.flatMap((t) => ROLES.flatMap((r) => Object.values(UNIT_MODEL_FILES[t][r]) as string[]));
+        expect(files).toHaveLength(20);
+        for (const file of files) {
+            const full = read(unitModelPath(file, false)), lite = read(unitModelPath(file, true));
+            // 重做單位後忘了重跑 lite.mjs，這裡會不一樣
+            expect({ joints: lite.joints, clips: lite.clips, atlas: lite.atlas }, file).toEqual({ joints: full.joints, clips: full.clips, atlas: full.atlas });
+            expect(lite.triangles, file).toBeLessThanOrEqual(LITE_TRIANGLES_MAX);
+        }
+        expect(unitModelPath('sheep.glb', true)).toBe(unitModelPath('sheep.glb', false));
     });
 
     it('型錄裡沒有的檔查不到', () => {
