@@ -16,7 +16,7 @@
 // ║        ⑪ 手繪色塊三階＋暗斑深邊、無地被格的葉形筆觸、頂緣  ║
 // ║        鋸齒草唇（docs/plans/floor-material.md；R3D_PAINT）。 ║
 // ║        ⑫ 接地暗影（ContactShadows）：頂面與格線在保底之後    ║
-// ║        乘 r3dContactShadow；側面不吃。                       ║
+// ║        乘 r3dTileFeet；側面不吃。                            ║
 // ║  上游：群系表經 BiomeLook → TerrainMesh.setLook 送來的值；   ║
 // ║        形狀的參數在 constants/render3d.ts 的 R3D_TILE。     ║
 // ║  [ARCH] 受光仍是 three 的 Lambert（法線、主光、陰影、霧都    ║
@@ -41,6 +41,7 @@ import { RAMP_GLSL, RAMP_NORMAL_VERTEX } from './tileRamp';
 import { WorldSpace } from '../../WorldSpace';
 import { CONTACT_SHADOW_GLSL, CONTACT_SHADOW_STRIDE, type ContactShadows } from '../../lighting/ContactShadows';
 import { FX_POOL_GLSL, FX_POOL_STRIDE, type FxPools } from '../../lighting/FxPools';
+import { TILE_LIGHTS_FRAGMENT, TILE_POOLS_ATTR } from '../../lighting/TileLights';
 import { SCORCH_GLSL, SCORCH_STRIDE, type GroundScorch } from '../../lighting/GroundScorch';
 import { LIGHTING } from '../../../../constants/lighting';
 
@@ -159,19 +160,20 @@ vec3 r3dGroundDetail(vec3 base, vec2 local, int variant) {
 }
 `;
 
-/** 每格草量的 instance 屬性（TerrainMesh 寫、格線片段讀） */
+/** 每格的 instance 屬性（TerrainMesh 寫）：x＝草量（頂面、格線片段讀），y、z＝踩著這格的單位名單（TileLights） */
 export const TILE_COVER_ATTR = 'aTileCover';
 
 const COMMON_VERTEX = /* glsl */ `
 #include <common>
 attribute vec3 aTile;
-attribute float aEdge;
-attribute float aFace;
+attribute vec2 aEdgeFace;
 attribute vec3 aDropA;
 attribute vec3 aDropB;
-attribute float ${TILE_COVER_ATTR};
+attribute vec3 ${TILE_COVER_ATTR};
+attribute vec4 ${TILE_POOLS_ATTR};
 uniform float uRimY;
-varying float vR3dCover;
+varying vec3 vR3dCover;
+varying vec4 vTilePools;
 varying vec3 vR3dPos;
 varying vec4 vR3dLocal;
 varying vec4 vR3dMeta;
@@ -185,13 +187,14 @@ const BEGIN_VERTEX = /* glsl */ `
 #include <begin_vertex>
 transformed = r3dRampPos;
 vR3dPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+float aFace = aEdgeFace.y;
 float r3dSideDrop = aFace < 0.5 ? aDropA.x
     : aFace < 1.5 ? aDropA.y
     : aFace < 2.5 ? aDropA.z
     : aFace < 3.5 ? aDropB.x
     : aFace < 4.5 ? aDropB.y
     : aDropB.z;
-vR3dLocal = vec4(transformed.xz, aEdge, r3dSideDrop);
+vR3dLocal = vec4(transformed.xz, aEdgeFace.x, r3dSideDrop);
 #ifdef USE_INSTANCING_COLOR
 float r3dFade = instanceColor.r;
 #else
@@ -205,6 +208,7 @@ vR3dMeta = vec4(
 );
 vR3dTile = aTile;
 vR3dCover = ${TILE_COVER_ATTR};
+vTilePools = ${TILE_POOLS_ATTR};
 vR3dDropA = aDropA;
 vR3dDropB = aDropB;
 `;
@@ -229,6 +233,9 @@ const COMMON_FRAGMENT = /* glsl */ `
 varying float vR3dRamp;
 ${CONTACT_SHADOW_GLSL}
 ${FX_POOL_GLSL}
+// x＝這格的草量；y、z＝踩著這格的單位（TileLights）
+varying vec3 vR3dCover;
+${TILE_LIGHTS_FRAGMENT}
 varying vec3 vR3dPos;
 varying vec4 vR3dLocal;
 varying vec4 vR3dMeta;
@@ -248,7 +255,6 @@ uniform float uRimCoverFade;
 uniform float uRimCoverFadeCenter;
 uniform vec3 uRimToTop;
 uniform float uRimDropFade;
-varying float vR3dCover;
 uniform vec3 uPatTint;
 uniform float uPatScale;
 uniform float uPatAmp;
@@ -273,7 +279,7 @@ uniform vec2 uSoilCap;
 uniform vec4 uSoilCapColor;
 ${GLOW_FALL_GLSL}
 // 草甸格的格線淡化量（草量 × RIM_FADE；內圈換 RIM_FADE_CENTER）
-float r3dRimFade(vec3 p) { return vR3dCover * mix(uRimCoverFadeCenter, uRimCoverFade, r3dOuterT(p)); }
+float r3dRimFade(vec3 p) { return vR3dCover.x * mix(uRimCoverFadeCenter, uRimCoverFade, r3dOuterT(p)); }
 uniform vec2 uZoneQuoin;
 uniform vec3 uSideToTop;
 uniform vec3 uShadowFloor;
@@ -423,7 +429,7 @@ float r3dMeltNet = 0.0;
     vec3 r3dPreDetail = diffuseColor.rgb;
     diffuseColor.rgb = r3dGroundDetail(diffuseColor.rgb, vR3dLocal.xy, variant);
     if (uLeafAmp > 0.0) {
-        float leafAmt = uLeafAmp * (1.0 - clamp(vR3dCover, 0.0, 1.0)) * (1.0 - r3dDirt);
+        float leafAmt = uLeafAmp * (1.0 - clamp(vR3dCover.x, 0.0, 1.0)) * (1.0 - r3dDirt);
         if (leafAmt > 0.0) {
             r3dLeaves(vR3dLocal.xy, r3dHash(vR3dTile.xy * 113.0 + vR3dTile.z), leafAmt,
                 r3dPrePaint * uPaintLight * ${glslFloat(R3D_PAINT.LEAF_LIFT)}, r3dPrePaint * uPaintShade * ${glslFloat(1 - R3D_PAINT.BEAD_DARK)}, diffuseColor.rgb);
@@ -641,7 +647,7 @@ diffuseColor.rgb *= r3dScorchK;
 const FX_POOLS = /* glsl */ `
 if (uFxCount > 0) {
     vec3 r3dPoolN = transformNormalByInverseViewMatrix(normalize(vNormal), viewMatrix);
-    outgoingLight += diffuseColor.rgb * r3dFxPools(vR3dPos, r3dPoolN) * vR3dMeta.w;
+    outgoingLight += diffuseColor.rgb * r3dTilePools(vR3dPos, r3dPoolN) * vR3dMeta.w;
 }
 {
     // 地面受光的保色相壓縮（R3D_GROUND_LIGHT_CAP）：最亮的色頻超過 KNEE 後等比壓，三個色頻一起縮，色相不變；
@@ -655,7 +661,7 @@ if (uFxCount > 0) {
 
 /** 接地暗影：乘在保底之後的出射光上（影子裡也看得到腳下那一塊；乘法，不會變負）。只給頂面與格線 */
 const CONTACT_SHADOW = /* glsl */ `
-if (uFootCount > 0) outgoingLight *= 1.0 - r3dContactShadow(vR3dPos);
+if (uFootCount > 0) outgoingLight *= 1.0 - r3dTileFeet(vR3dPos);
 `;
 
 /** 側面的保底：乘底色（uSideFloor＝保底色 ÷ 側面底色），背光的崖面仍讀得到磚縫與層次。底色已含頂緣縫、牆腳的壓暗與淡出，這裡不再乘一次 */

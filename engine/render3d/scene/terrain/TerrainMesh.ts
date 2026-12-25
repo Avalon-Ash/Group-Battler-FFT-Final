@@ -64,6 +64,7 @@ import { hexEdges, tileCorners, type PrismEdge } from './tileCorners';
 import { rampVertices } from './tileRamp';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import { uploadIfChanged } from '../instanceUpload';
+import { listFeet, listPools, TILE_FEET, TILE_POOLS, TILE_POOLS_ATTR } from '../../lighting/TileLights';
 
 /** 不乘色（地被底色內插的另一端） */
 const NO_TINT = new Color(1, 1, 1);
@@ -102,7 +103,7 @@ function tileKey(q: number, r: number): number {
  * 單位六角柱：頂面在 y＝0，底在 y＝−1（柱深由 instance 的 Y 縮放決定）。
  * 頂面內縮到 TOP_INSET（中心的頂點色 1、邊上 TOP_EDGE_SHADE），外圈一圈往下斜的倒角當格線（自己一個材質）；
  * 側面的頂點色由上到下從 SIDE_TOP_SHADE 降到 SIDE_BOTTOM_SHADE（烘進頂點的接觸遮蔽）。
- * 頂點屬性 aEdge：倒角內緣 0、外緣 1（格線外側的暗縫用），其餘都是 0；aFace：所屬邊索引 0..5（側面與倒角讀對應鄰格落差）。
+ * 頂點屬性 aEdgeFace（x＝aEdge、y＝第幾面）的 aEdge：倒角內緣 0、外緣 1（格線外側的暗縫用），其餘都是 0；aFace：所屬邊索引 0..5（側面與倒角讀對應鄰格落差）。
  * 倒角的落差寫在單位柱裡，會跟著柱深縮放：以最淺的柱深（BASE_DEPTH）為準是 RIM_DROP，高台的倒角略深。
  */
 function buildPrism(layout: HexLayout): { geometry: BufferGeometry; edges: PrismEdge[] } {
@@ -169,10 +170,10 @@ function buildPrism(layout: HexLayout): { geometry: BufferGeometry; edges: Prism
     geometry.setAttribute('position', new Float32BufferAttribute(positions, VERTEX_SIZE));
     geometry.setAttribute('normal', new Float32BufferAttribute(normals, VERTEX_SIZE));
     geometry.setAttribute('color', new Float32BufferAttribute(colors, VERTEX_SIZE));
-    geometry.setAttribute('aEdge', new Float32BufferAttribute(edgeness, 1));
+    // 併成一個：地塊的屬性剛好用到 WebGL 的上限 16 個
+    geometry.setAttribute('aEdgeFace', new Float32BufferAttribute(edgeness.flatMap((edge, i) => [edge, faces[i]]), 2));
     while (ramp.length < positions.length) ramp.push(0, 0, 0);
     geometry.setAttribute('aRamp', new Float32BufferAttribute(ramp, VERTEX_SIZE));
-    geometry.setAttribute('aFace', new Float32BufferAttribute(faces, 1));
     geometry.addGroup(0, topVertices, TOP);
     geometry.addGroup(topVertices, rimEnd - topVertices, RIM);
     geometry.addGroup(rimEnd, positions.length / VERTEX_SIZE - rimEnd, SIDE);
@@ -227,6 +228,10 @@ export class TerrainMesh {
     private dropBAttr: InstancedBufferAttribute | null = null;
     /** 每格亮度雜訊的幅度（±比例；乘在 instance 的顏色上，整根柱子一起）；BiomeLook 給 */
     private jitter = 0;
+    /** 每格照得到的光池（TileLights） */
+    private poolsAttr: InstancedBufferAttribute | null = null;
+    /** 一格的外接半徑（場景單位） */
+    private tileRadius = 0;
     private mesh: InstancedMesh | null = null;
     private capacity = 0;
     private layout: HexLayout | null = null;
@@ -437,6 +442,9 @@ export class TerrainMesh {
         if (!this.fxPools) return;
         this.fxPools.collect(candidates);
         this.shading.setFxPools(this.fxPools);
+        if (!this.mesh || !this.poolsAttr) return;
+        listPools(this.poolsAttr.array as Float32Array, this.mesh.instanceMatrix.array, this.drawn, this.tileRadius, this.fxPools.pos, this.fxPools.count);
+        uploadIfChanged(this.poolsAttr, this.drawn);
     }
 
     /** 投影的地塊網格（StaticShadows 決定重畫或貼回） */
@@ -550,6 +558,7 @@ export class TerrainMesh {
         }
         mesh.count = drawn;
         this.drawn = drawn;
+        if (this.coverAttr) listFeet(this.coverAttr.array as Float32Array, mesh.instanceMatrix.array, drawn, this.tileRadius, this.contacts.pos, this.contacts.count);
         for (const attr of [mesh.instanceMatrix, mesh.instanceColor, this.tileAttr, this.decorAttr, this.coverAttr, this.dropAAttr, this.dropBAttr]) {
             if (attr) uploadIfChanged(attr, drawn);
         }
@@ -576,7 +585,7 @@ export class TerrainMesh {
         this.decorAttr = new InstancedBufferAttribute(new Float32Array(this.capacity), 1);
         this.decorAttr.setUsage(DynamicDrawUsage);
         geometry.setAttribute(DECOR_TILE_ATTR, this.decorAttr);
-        this.coverAttr = new InstancedBufferAttribute(new Float32Array(this.capacity), 1);
+        this.coverAttr = new InstancedBufferAttribute(new Float32Array(this.capacity * TILE_FEET.stride), TILE_FEET.stride);
         this.coverAttr.setUsage(DynamicDrawUsage);
         geometry.setAttribute(TILE_COVER_ATTR, this.coverAttr);
         this.dropAAttr = new InstancedBufferAttribute(new Float32Array(this.capacity * DROP_ATTR_SIZE), DROP_ATTR_SIZE);
@@ -585,6 +594,11 @@ export class TerrainMesh {
         this.dropBAttr = new InstancedBufferAttribute(new Float32Array(this.capacity * DROP_ATTR_SIZE), DROP_ATTR_SIZE);
         this.dropBAttr.setUsage(DynamicDrawUsage);
         geometry.setAttribute('aDropB', this.dropBAttr);
+        this.poolsAttr = new InstancedBufferAttribute(new Float32Array(this.capacity * TILE_POOLS.stride), TILE_POOLS.stride).setUsage(DynamicDrawUsage);
+        geometry.setAttribute(TILE_POOLS_ATTR, this.poolsAttr);
+        const at = geometry.getAttribute('position');
+        this.tileRadius = 0;
+        for (let i = 0; i < at.count; i++) this.tileRadius = Math.max(this.tileRadius, Math.hypot(at.getX(i), at.getZ(i)));
         this.mesh = new InstancedMesh(geometry, this.materials, this.capacity);
         // 先建出實例色緩衝：重建後第一幀可能還沒有地塊要畫，沒有實例色的那一支著色器會在開門後才編（r3d:load-check）
         this.mesh.setColorAt(0, this.tint.setScalar(1));

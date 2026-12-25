@@ -35,18 +35,21 @@ uniform vec4 uFxPos[${F.MAX}];
 uniform vec4 uFxCol[${F.MAX}];
 uniform int uFxCount;
 uniform float uFxKnee;
+vec3 r3dFxPool(int i, vec3 P, vec3 N) {
+    vec3 d = uFxPos[i].xyz - P;
+    d.y = uFxPos[i].y;
+    float dist2 = dot(d, d), r2 = uFxPos[i].w * uFxPos[i].w;
+    float fall = max(0.0, 1.0 - dist2 / r2);
+    if (fall <= 0.0) return vec3(0.0);
+    fall = fall * fall / (1.0 + dist2 / (r2 * uFxKnee));
+    float ndl = max(dot(N, d * inversesqrt(max(dist2, 1e-6))), 0.0);
+    return uFxCol[i].rgb * (ndl * fall);
+}
 vec3 r3dFxPools(vec3 P, vec3 N) {
     vec3 sum = vec3(0.0);
     for (int i = 0; i < ${F.MAX}; i++) {
         if (i >= uFxCount) break;
-        vec3 d = uFxPos[i].xyz - P;
-        d.y = uFxPos[i].y;
-        float dist2 = dot(d, d), r2 = uFxPos[i].w * uFxPos[i].w;
-        float fall = max(0.0, 1.0 - dist2 / r2);
-        if (fall <= 0.0) continue;
-        fall = fall * fall / (1.0 + dist2 / (r2 * uFxKnee));
-        float ndl = max(dot(N, d * inversesqrt(max(dist2, 1e-6))), 0.0);
-        sum += uFxCol[i].rgb * (ndl * fall);
+        sum += r3dFxPool(i, P, N);
     }
     return sum;
 }

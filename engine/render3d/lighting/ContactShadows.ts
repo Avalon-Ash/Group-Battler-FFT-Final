@@ -33,13 +33,16 @@ const invReach = 1 / WorldSpace.heightLength(C.REACH_PX);
 export const CONTACT_SHADOW_GLSL = /* glsl */ `
 uniform vec4 uFootPos[${C.MAX}];
 uniform int uFootCount;
+float r3dFoot(int i, vec3 P) {
+    vec3 d = P - uFootPos[i].xyz;
+    float t = max(0.0, 1.0 - dot(d.xz, d.xz) * ${invRadiusSq.toFixed(4)} - abs(d.y) * ${invReach.toFixed(4)});
+    return uFootPos[i].w * t * t;
+}
 float r3dContactShadow(vec3 P) {
     float dark = 0.0;
     for (int i = 0; i < ${C.MAX}; i++) {
         if (i >= uFootCount) break;
-        vec3 d = P - uFootPos[i].xyz;
-        float t = max(0.0, 1.0 - dot(d.xz, d.xz) * ${invRadiusSq.toFixed(4)} - abs(d.y) * ${invReach.toFixed(4)});
-        dark = max(dark, uFootPos[i].w * t * t);
+        dark = max(dark, r3dFoot(i, P));
     }
     return dark;
 }
