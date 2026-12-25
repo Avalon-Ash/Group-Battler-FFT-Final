@@ -1,9 +1,10 @@
 // 載入閘門驗收（ADR 0041 第 7 條，L2；npm run r3d:load-check）。
-// 受限裝置條件（觸控、DPR 3）跑四種情況，任一條不成立就紅：
+// 受限裝置條件（觸控、DPR 3）跑幾種情況，任一條不成立就紅：
 //   A 正常：必備清單（全部單位模型）載完才開門、開門時戰鬥時間 0、帳本峰值減常駐 ≤ 一件模型的暫存；
 //     開門後展示局自己開打（不按 START：那是進手動佈陣），BATTLE_MS 後戰鬥時間有走、three 的 program 數和開門時一樣
 //     （著色器暖機做完）、必備資產沒有再上傳、沒有頁面錯誤。
 //   B 一個模型 404：照樣開門（不逾時）、failed 1。
+//   E 一個模型第一次回 503、之後正常：自己再抓，全部到齊、failed 0。
 //   C 一個模型永遠不回：到 UNIT_GATE_TIMEOUT_MS 左右逾時開門。
 //   D 量測頁（?bench=auto）：開機不開展示局（window.__BOOT_SHOWCASE__ 不是 true），直接進回放。
 //   G 最重回放 CHURN_MS：沒有 0×0 的畫布上傳警告、零件淘汰數 ≤ 烘焙數 × CHURN_MAX_RATIO。
@@ -93,6 +94,17 @@ async function openPage(label, { query = QUERY, route = null } = {}) {
         console.log(`[load-check] B open: ${JSON.stringify(report)}`);
         if (report.failed !== 1 || report.timedOut) failures.push(`B: expected failed 1 without timeout, got failed ${report.failed} timedOut ${report.timedOut}`);
         if (report.waitedMs >= consts.gateTimeout) failures.push(`B: waited ${report.waitedMs} ms (a failed load should not hold the gate until the timeout)`);
+    }
+    await ctx.close();
+}
+
+// E 一個模型第一次回 503
+{
+    let requests = 0;
+    const { ctx, report } = await openPage('E 503 once', { route: (r) => (requests++ === 0 ? r.fulfill({ status: 503, body: '' }) : r.continue()) });
+    if (report) {
+        console.log(`[load-check] E open after ${requests} requests: ${JSON.stringify(report)}`);
+        if (report.ready !== report.required || report.failed !== 0 || report.timedOut) failures.push(`E: expected all ${report.required} ready after a retry, got ready ${report.ready} failed ${report.failed} timedOut ${report.timedOut}`);
     }
     await ctx.close();
 }

@@ -1961,6 +1961,9 @@ export const R3D_LOAD = {
     UNIT_GATE_TIMEOUT_MS: 60000,
     /** 暖機送出去之後，最多再等顯示卡多久才開門（毫秒）；4070 上約 1 秒 */
     GPU_IDLE_TIMEOUT_MS: 5000,
+    /** 一個檔最多抓幾次（伺服器忙或斷線時才再抓，fetchBytes）；第一次再抓前等多久（毫秒），之後每次加倍 */
+    FETCH_TRIES: 4,
+    FETCH_RETRY_MS: 500,
     /** context 還原後每個單位圖集最多重抓幾次（網路斷了就停，下一次還原再從頭算） */
     ATLAS_RESTORE_TRIES: 3,
 } as const;

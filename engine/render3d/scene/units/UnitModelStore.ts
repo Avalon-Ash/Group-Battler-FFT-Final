@@ -56,6 +56,7 @@ import type { UnitAnimName } from '../../../../data/units/appearance/unitAnim';
 import { UNIT_MODEL_DIR, unitModelPath, unitModelSpec } from '../../../../data/units/appearance/unitModels';
 import { assetUrl } from '../../../renderers/assetUrl';
 import { isMemoryConstrainedDevice } from '../../../renderers/RenderQuality';
+import { fetchBytes } from '../../loading/fetchBytes';
 import type { LoadLedger } from '../../loading/LoadLedger';
 import type { LoadScheduler } from '../../loading/LoadScheduler';
 import { loadUnitDetail } from './UnitLod';
@@ -306,11 +307,7 @@ export class UnitModelStore implements UnitModelSource {
             const prototype = await this.scheduler.run({
                 key: `unit:${file}`,
                 transientBytes: R3D_LOAD.UNIT_MODEL_TRANSIENT_BYTES,
-                fetch: async () => {
-                    const res = await fetch(url);
-                    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
-                    return res.arrayBuffer();
-                },
+                fetch: () => fetchBytes(url),
                 process: async (buffer) => {
                     const gltf = await this.loader.parseAsync(buffer, baseDir);
                     const root = cloneSkinned(gltf.scene);
@@ -394,11 +391,7 @@ export class UnitModelStore implements UnitModelSource {
             await this.scheduler.run({
                 key,
                 transientBytes: R3D_LOAD.UNIT_MODEL_TRANSIENT_BYTES,
-                fetch: async () => {
-                    const res = await fetch(url);
-                    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
-                    return res.arrayBuffer();
-                },
+                fetch: () => fetchBytes(url),
                 process: async (buffer) => {
                     if (this.disposed || gen !== this.contextGen) return;
                     const gltf = await this.loader.parseAsync(buffer, baseDir);
