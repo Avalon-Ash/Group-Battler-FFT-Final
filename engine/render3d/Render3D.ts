@@ -50,7 +50,7 @@
 // ║  照 engine.currentScene.textureType 套用。                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Color, Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type Texture } from 'three';
+import { Color, Group, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, SphereGeometry, Vector3, type InstancedMesh, type Texture } from 'three';
 import { RENDER_QUALITY } from '../../constants';
 import { R3D_FAILURE, overridingOption, type DisplayOptionValues } from '../../constants/displayOptions';
 import { getDisplayOptions, onDisplayOptionsChange } from '../settings/DisplayOptions';
@@ -83,6 +83,7 @@ import { readLightMood } from './lighting/LightMood';
 import { createAmbientFall } from './scene/AmbientFall';
 import { setDirectorFraming } from '../presentation/DirectorShot';
 import { SceneLighting } from './lighting/SceneLighting';
+import { StaticShadows } from './lighting/StaticShadows';
 import { LoadLedger, type LedgerStats } from './loading/LoadLedger';
 import { LoadScheduler } from './loading/LoadScheduler';
 import { warmupCanvas2D } from './loading/CanvasWarmup';
@@ -228,6 +229,9 @@ export class Render3D {
     private readonly scene = new Scene();
     private readonly camera = new OrthographicCamera();
     private readonly lighting = new SceneLighting();
+    private readonly staticShadows = new StaticShadows(this.lighting.sun);
+    /** 不動的投影物（每幀重填，不重配） */
+    private readonly casters: InstancedMesh[] = [];
     private readonly terrain = new TerrainMesh(typeof location === 'undefined' ? '' : location.search, {
         frames: obstacleSpriteStore,
         textureOf: (image) => this.bridgeTextures.get(image),
@@ -358,6 +362,7 @@ export class Render3D {
         this.backend = createBackend(this.canvas, () => {
             this.uploads.noteRestore();
             this.bridgeTextures.invalidate();
+            this.staticShadows.invalidate();
             this.unitModels.invalidateAtlases();
             const cover = this.terrain.coverTexture();
             if (cover) this.backend.uploadTexture(cover);
@@ -405,7 +410,7 @@ export class Render3D {
         this.headMarks = new HeadMarks(this.scene);
         // 標記排進透明那一批、renderOrder 比橋大：畫在橋的四邊形之後，不會被蓋住
         this.markers.renderOrder = 1;
-        this.scene.add(this.lighting.group, this.terrain.group, this.obstacleModels.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
+        this.scene.add(this.lighting.group, this.terrain.group, this.obstacleModels.group, this.staticShadows.group, this.units.group, this.units.xrayGroup, this.units.outlineGroup, this.unitBatches.group, this.bridge.group, this.trails.group, this.markers);
         // 世界矩陣更新完、還沒收集要畫的物件的那一刻：骨頭的矩陣是這一幀的
         this.scene.onBeforeRender = () => this.unitBatches.sync(this.units);
         this.bridgeCapture.setHazardMode(readHazardDirectMode(search));
@@ -453,6 +458,7 @@ export class Render3D {
         this.bridgeTextures.dispose();
         this.terrainTextures.dispose();
         this.terrain.dispose();
+        this.staticShadows.dispose();
         this.obstacleModels.dispose();
         this.trails.dispose();
         this.headMarks.dispose();
@@ -678,6 +684,10 @@ export class Render3D {
         if (this.tiltShift) this.fitTiltBand();
         // 閘門沒開時讀取畫面蓋著：資料照樣同步（零件烘好、貼圖傳好），不畫。第一次畫由 warmupShaders 做
         if (this.gateOpen) {
+            this.casters.length = 0;
+            this.terrain.collectCasters(this.casters);
+            this.obstacleModels.collectCasters(this.casters);
+            this.staticShadows.update(this.casters, this.obstacleModels.swayClock);
             this.backend.requestShadowUpdate(this.lighting.sun);
             this.backend.setWaves(this.impactFx.screenWaves(battleTime, this.camera));
             this.lastInfo = this.backend.render(this.scene, this.camera);

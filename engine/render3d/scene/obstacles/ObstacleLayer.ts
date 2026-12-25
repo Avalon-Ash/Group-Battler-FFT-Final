@@ -73,6 +73,7 @@ import { WorldSpace } from '../../WorldSpace';
 import { REVEAL_FRONT_MARGIN, REVEAL_MIN_OPACITY, RevealZones } from '../units/RevealZones';
 import { obstacleRole, pickObstacle, type ObstaclePick, type ObstacleSurroundings } from './obstacleRole';
 import { pullTowardLuma } from '../vertexColor';
+import { uploadIfChanged } from '../instanceUpload';
 
 type ObstacleMap = Pick<MapSystem, 'generation' | 'obstacles' | 'roads' | 'hasObstacle' | 'heightMap'>;
 
@@ -81,6 +82,8 @@ interface Model {
     mesh: InstancedMesh;
     halfWidth: number;
     count: number;
+    /** 帶葉子（會搖，影子跟著動） */
+    leafy: boolean;
 }
 
 /** 一種障礙物用到的所有模型檔（各角色的造形＋連接件） */
@@ -478,6 +481,7 @@ export class ObstacleLayer {
     private accept(file: string, source: string, gltf: GLTF, paint: boolean, chroma: number, baked: boolean, pulse: { omega: number; amp: number } | undefined): void {
         gltf.scene.updateMatrixWorld(true);
         const parts: BufferGeometry[] = [];
+        let leafy = false;
         gltf.scene.traverse((o) => {
             const mesh = o as Mesh;
             if (!mesh.isMesh) return;
@@ -485,6 +489,7 @@ export class ObstacleLayer {
             const own = paint ? g.getAttribute('color') : undefined;
             const ownGlow = g.getAttribute(GLOW_SOURCE_ATTRIBUTE);
             const ownLeaf = g.getAttribute(LEAF_SOURCE_ATTRIBUTE);
+            leafy ||= ownLeaf !== undefined;
             for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
             g.applyMatrix4(mesh.matrixWorld);
             // 每個頂點先帶上這一塊的顏色：保留原色就取檔案的頂點色 × 材質色，否則白（之後只吃 instance 顏色）
@@ -520,7 +525,7 @@ export class ObstacleLayer {
         const bytes = geometryBytes(model.geometry);
         this.ledger?.add(OBSTACLE_LEDGER_OWNER, bytes);
         this.ledgerBytes += bytes;
-        this.models.set(file, { mesh: this.build(model.geometry, INITIAL_CAPACITY), halfWidth: model.halfWidth, count: 0 });
+        this.models.set(file, { mesh: this.build(model.geometry, INITIAL_CAPACITY), halfWidth: model.halfWidth, count: 0, leafy });
         this.refreshReady();
     }
 
@@ -616,9 +621,20 @@ export class ObstacleLayer {
         }
         for (const m of this.models.values()) {
             m.mesh.count = m.count;
-            m.mesh.instanceMatrix.needsUpdate = true;
-            if (m.mesh.instanceColor) m.mesh.instanceColor.needsUpdate = true;
+            uploadIfChanged(m.mesh.instanceMatrix, m.count);
+            if (m.mesh.instanceColor) uploadIfChanged(m.mesh.instanceColor, m.count);
         }
+    }
+
+    /** 這一幀投影的模型（StaticShadows 決定重畫或貼回） */
+    public collectCasters(out: InstancedMesh[]): void {
+        for (const m of this.models.values()) out.push(m.mesh);
+    }
+
+    /** 影子會跟著搖的時鐘：場上有帶葉子的模型才走，否則固定 */
+    public get swayClock(): number {
+        for (const m of this.models.values()) if (m.leafy && m.count > 0) return this.time.value;
+        return 0;
     }
 
     /** 發光脈動的時鐘（畫面時間，秒；暫停時照跳，和落瀑一樣） */

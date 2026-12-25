@@ -181,7 +181,10 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
         passesFor = scene;
         dropPasses();
         tilt = null;
-        composer.addPass(new RenderPass(scene, camera));
+        const scenePass = new RenderPass(scene, camera);
+        // 場景有底色（BiomeLook 的 scene.background），three 畫場景前自己會整張清一次：合成器那次是白做的，陰影圖夾在中間還會多開一個 pass
+        scenePass.clear = false;
+        composer.addPass(scenePass);
         atmosphere = new AtmosphereEffect(camera as OrthographicCamera, isMemoryConstrainedDevice() ? R3D_ATMOSPHERE.AO_SAMPLES_CONSTRAINED : R3D_ATMOSPHERE.AO_SAMPLES);
         if (look) atmosphere.setMist(look.mist, look.deep);
         const effects: Effect[] = [shockwave];
@@ -206,7 +209,14 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             const D = R3D_POST_PROPOSALS.DOTS;
             effects.push(new HalftoneEffect(D.CELL_PX, D.ANGLE, D.STRENGTH, D.MAX_RADIUS, D.SOFT));
         }
-        composer.addPass(new EffectPass(camera, ...effects));
+        const effectPass = new EffectPass(camera, ...effects);
+        composer.addPass(effectPass);
+        // 後製只讀深度、直接畫到螢幕，不會寫回場景緩衝：讀場景自己的那張，不用每幀整張複製一份（ADR 0076）
+        const depth = composer.inputBuffer.depthTexture;
+        if (depth && composer.passes.length === 2) {
+            effectPass.setDepthTexture(depth);
+            scenePass.needsDepthBlit = false;
+        }
     };
 
     /** 後製鏈的著色器不在場景裡，另外送編：中間步驟寫線性的緩衝，最後一步寫螢幕，色彩空間不同就是不同的 program */

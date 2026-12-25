@@ -52,6 +52,7 @@ import { CONTACT_SHADOW_GLSL } from '../../lighting/ContactShadows';
 import { FX_POOL_GLSL } from '../../lighting/FxPools';
 import { SCORCH_GLSL } from '../../lighting/GroundScorch';
 import { isMemoryConstrainedDevice } from '../../../renderers/RenderQuality';
+import { uploadIfChanged } from '../instanceUpload';
 
 const GROUND_COVER_NAME = 'groundCover';
 const GROUND_COVER_LEDGER_OWNER = 'groundCover';
@@ -538,23 +539,13 @@ export class GroundCover {
     }
 
     public end(): void {
-        let upload = this.written;
         this.meshes.forEach((mesh, k) => {
-            if (mesh.count !== this.drawn[k]) upload = true;
+            const more = this.drawn[k] > mesh.count;
             mesh.count = this.drawn[k];
+            if (!this.written && !more) return;
+            uploadIfChanged(mesh.instanceMatrix, mesh.count);
+            if (mesh.instanceColor) uploadIfChanged(mesh.instanceColor, mesh.count);
         });
-        if (upload) {
-            for (const mesh of this.meshes) {
-                mesh.instanceMatrix.clearUpdateRanges();
-                mesh.instanceMatrix.addUpdateRange(0, mesh.count * MATRIX_SIZE);
-                mesh.instanceMatrix.needsUpdate = true;
-                if (mesh.instanceColor) {
-                    mesh.instanceColor.clearUpdateRanges();
-                    mesh.instanceColor.addUpdateRange(0, mesh.count * COLOR_SIZE);
-                    mesh.instanceColor.needsUpdate = true;
-                }
-            }
-        }
         this.written = false;
         this.forceWrite = false;
     }

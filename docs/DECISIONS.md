@@ -27,6 +27,7 @@
 - 3D 的天空、大氣、打光與命中時的場景反應重做；背景一律冷色、背景亮度上限取消（使用者 2026-12-22 授權）：[ADR 0062](adr/0062-atmosphere-lighting-and-impact-reaction.md)
 - 打光每盞只做一件事：單位腳下是暗影不是光、會照亮地面的只有技能與危害且只亮在旁邊、天氣不是光、天空比島暗（使用者 2026-12-24「光效沒有設計 就亂照」；森林三步選第二步，不移太陽）：[ADR 0072](adr/0072-every-light-has-one-job.md)
 - 觸控裝置載入減面版的單位（一隻約 4500 個三角形，骨架動作圖集同原檔），重做單位後要重跑 `lite.mjs`（使用者 2026-12-25 的 iPhone 掉到 20 FPS）：[ADR 0073](adr/0073-touch-devices-load-lite-units.md)
+- 沒變的東西不重畫、不重送：不動的影子存一份貼回、實例資料經 `uploadIfChanged`、後製直接讀場景深度（2026-12-25，[ADR 0076](adr/0076-what-did-not-change-is-not-redrawn.md)）。
 - 特效層的索引建好就不改，只因為程式比較短；「不改寫索引、不用 `flat`」的規則實機驗過沒有用，撤回（2026-12-25，[ADR 0075](adr/0075-withdraw-the-index-and-flat-rules.md) 取代 [0074](adr/0074-the-bridge-index-never-changes.md)）。
 - 3D 地形有斜坡（只是外觀）、障礙物連成片、樹與地被由 TreeGen 烘焙；岩地格與碎石墩取消（使用者 2026-12-22，修訂 0045 接地的前兩件）：[ADR 0063](adr/0063-slopes-linked-scenery-and-treegen-plants.md)
 - 3D 單位由設定稿轉成模型，骨架與動作不變；一個材質用貼圖 alpha 與頂點色分出金屬、發光、皮革、頭髮、布（使用者 2026-12-22）：[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)

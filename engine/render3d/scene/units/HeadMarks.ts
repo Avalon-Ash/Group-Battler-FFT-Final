@@ -26,6 +26,7 @@ import type { Agent } from '../../../game';
 import { headMarkOf, statusFraction } from '../../../renderers/status/StatusActivity';
 import { WorldSpace } from '../../WorldSpace';
 import type { UnitLayer } from './UnitLayer';
+import { uploadIfChanged } from '../instanceUpload';
 
 const TAU = Math.PI * 2;
 const LIGHT = new Vector3(...M.LIGHT).normalize();
@@ -137,7 +138,7 @@ export class HeadMarks {
         this.toCamera.set(0, 0, 1).applyQuaternion(camera.quaternion);
         this.screenUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
         units.forEach(this.place);
-        for (const mesh of this.all) if (mesh.count > 0) mesh.instanceMatrix.needsUpdate = true;
+        for (const mesh of this.all) if (mesh.count > 0) uploadIfChanged(mesh.instanceMatrix, mesh.count);
     }
 
     public dispose(): void {

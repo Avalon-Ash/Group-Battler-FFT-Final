@@ -41,6 +41,7 @@ import { R3D_UNIT } from '../../../../constants/render3d';
 import { cloneUnitMaterial } from './UnitMaterial';
 import type { UnitPrototype } from './UnitModelSource';
 import { createXrayMaterial } from './UnitXray';
+import { uploadIfChanged } from '../instanceUpload';
 
 /** 一隻可以合批的單位（UnitLayer 每幀給；物件重用，不要留著） */
 export interface UnitBatchItem {
@@ -158,7 +159,8 @@ class InstanceSet {
 
     public flush(): void {
         this.geometry.instanceCount = this.warm ? Math.max(1, this.count) : this.count;
-        this.unit.needsUpdate = this.tint.needsUpdate = true;
+        uploadIfChanged(this.unit, this.count);
+        uploadIfChanged(this.tint, this.count);
     }
 
     private grow(next: number): void {

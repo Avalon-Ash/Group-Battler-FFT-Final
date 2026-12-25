@@ -13,6 +13,7 @@ import { Color, DoubleSide, InstancedMesh, Matrix4, MeshLambertMaterial, PlaneGe
 import { R3D_AMBIENT_FALL as F } from '../../../constants/render3d';
 import type { SceneTheme } from '../../../types';
 import { floatXorHash2 } from '../../math/hash';
+import { uploadIfChanged } from './instanceUpload';
 
 type BiomeKey = SceneTheme['textureType'];
 
@@ -78,6 +79,6 @@ export class AmbientFall {
         }
         this.mesh.count = n;
         this.mesh.instanceMatrix.needsUpdate = true;
-        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+        if (this.mesh.instanceColor) uploadIfChanged(this.mesh.instanceColor, n);
     }
 }

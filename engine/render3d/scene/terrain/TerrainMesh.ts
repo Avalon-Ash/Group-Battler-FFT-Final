@@ -63,6 +63,7 @@ import { TerrainShading, TILE_COVER_ATTR } from './TerrainShading';
 import { hexEdges, tileCorners, type PrismEdge } from './tileCorners';
 import { rampVertices } from './tileRamp';
 import type { LoadLedger } from '../../loading/LoadLedger';
+import { uploadIfChanged } from '../instanceUpload';
 
 /** 不乘色（地被底色內插的另一端） */
 const NO_TINT = new Color(1, 1, 1);
@@ -438,6 +439,11 @@ export class TerrainMesh {
         this.shading.setFxPools(this.fxPools);
     }
 
+    /** 投影的地塊網格（StaticShadows 決定重畫或貼回） */
+    public collectCasters(out: InstancedMesh[]): void {
+        if (this.mesh) out.push(this.mesh);
+    }
+
     /** 焦痕的痕貼圖從這裡載（Render3D 建好 upload 之後接上；ADR 0053） */
     public attachTextures(textures: TerrainTextures): void {
         this.textures = textures;
@@ -544,13 +550,9 @@ export class TerrainMesh {
         }
         mesh.count = drawn;
         this.drawn = drawn;
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        if (this.tileAttr) this.tileAttr.needsUpdate = true;
-        if (this.decorAttr) this.decorAttr.needsUpdate = true;
-        if (this.coverAttr) this.coverAttr.needsUpdate = true;
-        if (this.dropAAttr) this.dropAAttr.needsUpdate = true;
-        if (this.dropBAttr) this.dropBAttr.needsUpdate = true;
+        for (const attr of [mesh.instanceMatrix, mesh.instanceColor, this.tileAttr, this.decorAttr, this.coverAttr, this.dropAAttr, this.dropBAttr]) {
+            if (attr) uploadIfChanged(attr, drawn);
+        }
         if (this.decorAttr) this.decor?.syncFrom(mesh, this.decorAttr);
         this.cover?.end();
         if (this.boundsOf !== tiles) this.measure(tiles);
