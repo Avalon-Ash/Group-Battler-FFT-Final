@@ -127,7 +127,7 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
     // 反鋸齒由合成器的多重取樣緩衝做，畫布本身不開
     const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false });
     renderer.setPixelRatio(1);
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = knobs.shadows !== false;
     renderer.shadowMap.type = PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.info.autoReset = false;
@@ -200,7 +200,8 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             effects.push(tilt);
         }
         // 大氣排在移軸景深後面：景深會換掉整個顏色，排前面的話模糊的地方就沒有霧（另開一步在內顯上多 11 ms）
-        effects.push(atmosphere, toneMapping, grade);
+        if (knobs.atmosphere !== false) effects.push(atmosphere);
+        effects.push(toneMapping, grade);
         if (extras.halftone) {
             const D = R3D_POST_PROPOSALS.DOTS;
             effects.push(new HalftoneEffect(D.CELL_PX, D.ANGLE, D.STRENGTH, D.MAX_RADIUS, D.SOFT));

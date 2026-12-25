@@ -39,6 +39,14 @@ export interface BenchGroup {
     measureScale?: number;
     /** 受限裝置的世界 DPR 上限（覆寫 R3D_RESOLUTION.WORLD_MAX_DPR_CONSTRAINED；sourceScale 跟著變）；沒寫＝預設。非受限裝置無作用 */
     worldDpr?: number;
+    /** 建立時的旋鈕：false＝不畫也不取樣陰影；沒寫＝開 */
+    shadows?: boolean;
+    /** 建立時的旋鈕：false＝後製不加大氣（遮蔽取樣與高度霧）；沒寫＝開 */
+    atmosphere?: boolean;
+    /** 介面的毛玻璃（backdrop-filter）；false＝這一組整頁拿掉；沒寫＝照舊 */
+    uiBlur?: boolean;
+    /** 這一組要的網址旗標（鍵＝值；AutoBench 改網址再載入）；同一份劇本別組用到、這一組沒寫的旗標會拿掉 */
+    query?: Readonly<Record<string, string>>;
     /** 這一組開不開聲音：true＝靜音、false＝有聲（AutoBench 改網址的 mute 參數再載入）；沒寫＝照網址 */
     mute?: boolean;
 }
@@ -151,6 +159,36 @@ const PHONE_AB: readonly BenchGroup[] = [
     { ...PHONE_COMMON, id: 'phone-base-2', label: 'baseline again (2nd, drift check)' },
 ];
 
+/**
+ * 逐項關掉（?bench=parts，2026-12-25，docs/plans/phone-perf.md）：減面砍掉六成三角形只快一到兩成，主因不是三角形。
+ * 同一段 40 隻的回放，每組只拿掉一樣，看每一樣各佔多少；all-off 把能關的都關，剩下的是地形、單位與瀏覽器合成的底。
+ * 畫質釘在同一階（tier-3 那組除外：看疊層畫布的解析度與特效數量佔多少）。
+ */
+const PARTS_COMMON = { replay: 'bench-40.json', units: 40, bridge: true, pinTier: BRIDGE_AB_PIN_TIER } as const;
+const PARTS_NO_EXTRAS = { tilt: '0', dots: '0', fall: '0' } as const;
+const PARTS_NO_LIGHTS = { evlights: '0' } as const;
+const PARTS_PLAIN_GROUND = { floor: '0', sides: '0', cover: '0', decor: '0', scorch: '0' } as const;
+const PARTS_NO_SCENERY = { backdrop: '0', setdress: '0' } as const;
+const PARTS_AB: readonly BenchGroup[] = [
+    { ...PARTS_COMMON, id: 'parts-base-1', label: 'baseline (phone defaults) 1st' },
+    { ...PARTS_COMMON, id: 'parts-tier-3', label: 'quality tier 3 (overlay canvas DPR 1, fewer effects)', pinTier: 3 },
+    { ...PARTS_COMMON, id: 'parts-pixels-half', label: 'scene buffer x0.5 (a quarter of the pixels)', bufferScale: 0.5 },
+    { ...PARTS_COMMON, id: 'parts-bridge-off', label: 'painter bridge OFF (effects, rings, hazards)', bridge: false },
+    { ...PARTS_COMMON, id: 'parts-ui-blur-off', label: 'UI backdrop blur OFF', uiBlur: false },
+    { ...PARTS_COMMON, id: 'parts-shadow-off', label: 'shadows OFF (map pass and sampling)', shadows: false },
+    { ...PARTS_COMMON, id: 'parts-atmosphere-off', label: 'AO and height mist OFF', atmosphere: false },
+    { ...PARTS_COMMON, id: 'parts-bloom-off', label: 'bloom OFF', bloom: false },
+    { ...PARTS_COMMON, id: 'parts-extras-off', label: 'tilt shift, halftone, falling particles OFF', query: PARTS_NO_EXTRAS },
+    { ...PARTS_COMMON, id: 'parts-lights-off', label: 'event lights and effect pools OFF', query: PARTS_NO_LIGHTS },
+    { ...PARTS_COMMON, id: 'parts-ground-plain', label: 'painted floor, cliff bricks, ground cover OFF', query: PARTS_PLAIN_GROUND },
+    { ...PARTS_COMMON, id: 'parts-scenery-off', label: 'sky and island-edge scenery OFF', query: PARTS_NO_SCENERY },
+    {
+        ...PARTS_COMMON, id: 'parts-all-off', label: 'everything above OFF at once', pinTier: 3, bufferScale: 0.5, bridge: false, uiBlur: false, shadows: false, atmosphere: false, bloom: false,
+        query: { ...PARTS_NO_EXTRAS, ...PARTS_NO_LIGHTS, ...PARTS_PLAIN_GROUND, ...PARTS_NO_SCENERY },
+    },
+    { ...PARTS_COMMON, id: 'parts-base-2', label: 'baseline again (2nd, drift check)' },
+];
+
 /** 網址 ?bench=<鍵>。量測點 B 的長跑與換場那一組之後再加 */
 export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     auto: POINT_A,
@@ -160,6 +198,7 @@ export const BENCH_PLANS: Readonly<Record<string, readonly BenchGroup[]>> = {
     knobs: KNOBS_AB,
     post: POST_AB,
     phone: PHONE_AB,
+    parts: PARTS_AB,
     soak: SOAK_AB,
     'soak-ab': SOAK_VARIANTS,
     reload: RELOAD_AB,

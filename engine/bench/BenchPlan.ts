@@ -180,7 +180,23 @@ export function groupBackendKnobs(group: BenchGroup): BackendKnobs {
     if (group.msaa !== undefined) knobs.msaa = group.msaa;
     if (group.sceneHdr !== undefined) knobs.hdr = group.sceneHdr;
     if (group.bloom !== undefined) knobs.bloom = group.bloom;
+    if (group.shadows !== undefined) knobs.shadows = group.shadows;
+    if (group.atmosphere !== undefined) knobs.atmosphere = group.atmosphere;
     return knobs;
+}
+
+/** 這一組開始前網址該長怎樣：整份劇本用到的旗標裡，這一組要的設好、其餘拿掉。和現在一樣就回 null */
+export function groupQueryUrl(href: string, groups: readonly BenchGroup[], group: BenchGroup): string | null {
+    const url = new URL(href);
+    let changed = false;
+    for (const key of new Set(groups.flatMap((g) => Object.keys(g.query ?? {})))) {
+        const want = group.query?.[key] ?? null;
+        if (url.searchParams.get(key) === want) continue;
+        if (want === null) url.searchParams.delete(key);
+        else url.searchParams.set(key, want);
+        changed = true;
+    }
+    return changed ? url.href : null;
 }
 
 /** 旋鈕存進 sessionStorage 的字串；沒有任何旋鈕是空字串（＝不存） */

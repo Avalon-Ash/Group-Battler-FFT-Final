@@ -17,6 +17,10 @@ export interface BackendKnobs {
     hdr?: boolean;
     /** false＝不加泛光（色調映射照做）；沒寫＝開 */
     bloom?: boolean;
+    /** false＝不畫也不取樣陰影；沒寫＝開 */
+    shadows?: boolean;
+    /** false＝後製不加大氣（遮蔽、高度霧）；沒寫＝開 */
+    atmosphere?: boolean;
 }
 
 export function readBackendKnobs(): BackendKnobs {

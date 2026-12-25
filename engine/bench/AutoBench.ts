@@ -28,7 +28,7 @@ import { fetchPublicReplay } from '../presentation/ReplayIO';
 import { loopTiming } from '../core/LoopTiming';
 import { getQualityTier, getRenderDpr, setPinnedTier } from '../renderers/RenderQuality';
 import {
-    extendTrail, formatBenchReport, groupBackendKnobs, loadBenchState, markGroupStarted, nextBenchGroup, parseBenchQuery, recordBenchResult, resolveCrashedStart, saveBenchState, serializeBackendKnobs,
+    extendTrail, formatBenchReport, groupBackendKnobs, groupQueryUrl, loadBenchState, markGroupStarted, nextBenchGroup, parseBenchQuery, recordBenchResult, resolveCrashedStart, saveBenchState, serializeBackendKnobs,
     type BenchEnv, type BenchGroupDetail, type BenchGroupResult, type BenchQuery, type BenchSize, type BenchState, type BenchTrail,
 } from './BenchPlan';
 import type { BackendKnobs } from '../render3d/backend/BackendKnobs';
@@ -385,6 +385,12 @@ async function runGroup(query: BenchQuery, state: BenchState, groups: readonly B
         r3d.setWorldMaxDpr(group.worldDpr);
     }
 
+    // 每組都會重載頁面，加了不必還原
+    if (group.uiBlur === false) {
+        const style = document.createElement('style');
+        style.textContent = '*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}';
+        document.head.appendChild(style);
+    }
     if (group.bufferScale !== undefined) {
         if (!r3d || typeof r3d.setBufferScale !== 'function') throw new Error('AutoBench: this group scales the GL buffer, but the renderer probe cannot');
         r3d.setBufferScale(group.bufferScale);
@@ -651,6 +657,11 @@ export function startAutoBench(): void {
     const nextGroup = nextBenchGroup(state, groups);
     if (syncBackendKnobs(nextGroup ? groupBackendKnobs(nextGroup) : {})) return;
     if (syncMute(nextGroup)) return;
+    const groupUrl = nextGroup ? groupQueryUrl(window.location.href, groups, nextGroup) : null;
+    if (groupUrl !== null) {
+        window.location.replace(groupUrl);
+        return;
+    }
     if (nextGroup) saveBenchState(window.sessionStorage, markGroupStarted(state));
     const task = nextGroup ? runGroup(query, state, groups, nextGroup) : showReport(state, groups);
     void task.catch((err: unknown) => {

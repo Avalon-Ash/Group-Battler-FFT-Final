@@ -1,7 +1,7 @@
 // 旋鈕劇本（?bench=knobs）：每段只動一個設定；建立時旋鈕的序列化；預設不作用。
 import { describe, it, expect } from 'vitest';
 import { BENCH_PLANS, type BenchGroup } from '../data/bench/benchPlans';
-import { groupBackendKnobs, loadBenchState, markGroupStarted, parseBenchQuery, serializeBackendKnobs } from '../engine/bench/BenchPlan';
+import { groupBackendKnobs, groupQueryUrl, loadBenchState, markGroupStarted, parseBenchQuery, serializeBackendKnobs } from '../engine/bench/BenchPlan';
 import { readBackendKnobs } from '../engine/render3d/backend/BackendKnobs';
 import { R3D_POST, R3D_RESOLUTION } from '../constants/render3d';
 
@@ -68,6 +68,33 @@ describe('?bench=post（後製與反鋸齒）', () => {
 
     it('泛光關是建立時旋鈕：只有那一段存 {"bloom":false}', () => {
         expect(post.map((g) => serializeBackendKnobs(groupBackendKnobs(g)))).toEqual(['', '{"bloom":false}', `{"msaa":${post[2].msaa}}`, '', '']);
+    });
+});
+
+describe('?bench=parts（逐項關掉）', () => {
+    const parts: readonly BenchGroup[] = BENCH_PLANS.parts;
+    const SWITCHES = ['bufferScale', 'uiBlur', 'shadows', 'atmosphere', 'bloom', 'query'] as const;
+    const touched = (g: BenchGroup) => [...SWITCHES.filter((k) => g[k] !== undefined), ...(g.bridge ? [] : ['bridge']), ...(g.pinTier === 0 ? [] : ['pinTier'])];
+
+    it('同一段回放；頭尾是基準，中間每組只動一樣，最後一組全關', () => {
+        expect(new Set(parts.map((g) => g.replay)).size).toBe(1);
+        expect([touched(parts[0]), touched(parts[parts.length - 1])]).toEqual([[], []]);
+        const all = parts[parts.length - 2];
+        for (const g of parts.slice(1, -2)) expect(touched(g), g.id).toHaveLength(1);
+        expect(touched(all).sort()).toEqual([...SWITCHES, 'bridge', 'pinTier'].sort());
+        // 全關那組要的旗標＝前面各組要的合起來
+        expect(all.query).toEqual(Object.assign({}, ...parts.slice(1, -2).map((g) => g.query)));
+    });
+
+    it('網址旗標跟著組走：要的設好、別組留下的拿掉、不相干的不動；一樣就不重載', () => {
+        const href = 'https://x.test/?bench=parts&mute&evlights=0';
+        const plain = groupQueryUrl(href, parts, parts[0]);
+        expect(new URL(plain!).searchParams.has('evlights')).toBe(false);
+        expect(new URL(plain!).searchParams.has('mute')).toBe(true);
+        expect(groupQueryUrl(plain!, parts, parts[0])).toBeNull();
+        const lights = parts.find((g) => g.query?.evlights === '0' && Object.keys(g.query).length === 1)!;
+        expect(groupQueryUrl(href, parts, lights)).toBeNull();
+        expect(groupQueryUrl('https://x.test/?bench=auto', BENCH_PLANS.auto, BENCH_PLANS.auto[0])).toBeNull();
     });
 });
 
