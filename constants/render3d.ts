@@ -2140,6 +2140,8 @@ export const R3D_LIVE_ULT = {
     /** 參考包的細節級別（0 最細～3）；觸控裝置降一級 */
     LOD: 0,
     LOD_CONSTRAINED: 1,
+    /** 火焰體積先畫進多高的圖（像素，VolumePass）；畫面比這矮就照原尺寸 */
+    VOLUME_MAX_HEIGHT: 720,
     /** 亮部超過 1 多少（泛光門檻 R3D_POST.BLOOM_THRESHOLD 1.2）：起手、命中那一刻、之後；命中的那一份照 FALL_S 退 */
     HOT: { WINDUP: 0, PEAK: 1.3, REST: 0.12, FALL_S: 0.11 },
     /** 特效自己發的光：半徑＝畫面寬 × 比例（世界像素），亮度分起手、命中、之後 */

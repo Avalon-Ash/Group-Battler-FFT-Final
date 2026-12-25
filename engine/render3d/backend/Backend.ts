@@ -23,7 +23,7 @@
 // ║  dispose 時移除監聽並經 WEBGL_lose_context 主動還回系統。  ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { BufferGeometry, Float32BufferAttribute, HalfFloatType, Mesh, NoToneMapping, PCFShadowMap, REVISION, Scene, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type Color, type DirectionalLight, type Material, type OrthographicCamera, type Object3D, type Texture } from 'three';
+import { BufferGeometry, Float32BufferAttribute, HalfFloatType, Mesh, NoToneMapping, PCFShadowMap, REVISION, Scene, SRGBColorSpace, UnsignedByteType, WebGLRenderer, type Camera, type Color, type DirectionalLight, type Material, type OrthographicCamera, type Object3D, type Texture, type WebGLRenderTarget } from 'three';
 import { BloomEffect, EffectAttribute, EffectComposer, EffectPass, KernelSize, RenderPass, TiltShiftEffect, type Effect, type Pass } from 'postprocessing';
 import { R3D_ATMOSPHERE, R3D_POST, R3D_POST_PROPOSALS, type R3dGrade } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
@@ -79,6 +79,8 @@ export interface Backend {
     /** 這個地形的調色與霧色 */
     setLook(grade: R3dGrade, mist: Color, deep: Color): void;
     render(scene: Scene, camera: Camera): FrameInfo;
+    /** 在 render 之前把一個小場景畫進 target（先清成透明） */
+    renderInto(target: WebGLRenderTarget, scene: Scene, camera: Camera): void;
     /** 著色器暖機（ADR 0041 第 7 條）：以合成器場景緩衝的色彩空間平行編譯 target（省略＝整個 scene）的材質 */
     compileAsync(scene: Scene, camera: Camera, target?: Object3D): Promise<void>;
     /** 暖機用單幀提交（走陰影圖與完整後製鏈，確保陰影與泛光／色調映射 program 在開門前都已編譯） */
@@ -313,6 +315,16 @@ export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void,
             if (additiveOverlap) additiveOverlap.uniforms.overlapReady.value = 0;
             composer.render();
             return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+        },
+        renderInto(target, scene, camera) {
+            if (disposed) return;
+            const prev = renderer.getRenderTarget(), alpha = renderer.getClearAlpha();
+            renderer.setRenderTarget(target);
+            renderer.setClearAlpha(0);
+            renderer.clear(true, false, false);
+            renderer.render(scene, camera);
+            renderer.setClearAlpha(alpha);
+            renderer.setRenderTarget(prev);
         },
         async compileAsync(scene, camera, target) {
             if (disposed) return;

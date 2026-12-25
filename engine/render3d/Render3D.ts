@@ -691,6 +691,7 @@ export class Render3D {
             this.staticShadows.update(this.casters, this.obstacleModels.swayClock);
             this.backend.requestShadowUpdate(this.lighting.sun);
             this.backend.setWaves(this.impactFx.screenWaves(battleTime, this.camera));
+            this.liveUlts.drawVolumes(this.bufferW, this.bufferH);
             this.lastInfo = this.backend.render(this.scene, this.camera);
         }
         // 這一幀的貼圖都畫完了，才丟掉這段期間淘汰的零件圖（連同橋的貼圖）

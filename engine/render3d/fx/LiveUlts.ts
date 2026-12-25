@@ -18,7 +18,7 @@
 // ║        剪影之前。                                          ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { AddEquation, AdditiveBlending, Color, CustomBlending, Group, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor, Vector3, ZeroFactor, type Camera, type Object3D, type Scene, type ShaderMaterial } from 'three';
+import { AddEquation, AdditiveBlending, BoxGeometry, Color, CustomBlending, Group, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor, Vector3, ZeroFactor, type Camera, type Mesh, type Object3D, type Scene, type ShaderMaterial } from 'three';
 import { R3D_LIVE_ULT } from '../../../constants/render3d';
 import { VFX_FILMS, type VFXFilmId } from '../../../data/vfx/parts/filmManifest';
 import type { Particle } from '../../presentation/vfx/state';
@@ -33,11 +33,12 @@ import type { EteruEffect } from './eteru-ults';
 import type { Backend } from '../backend/Backend';
 import type { LoadLedger } from '../loading/LoadLedger';
 import { WorldSpace } from '../WorldSpace';
+import { VolumePass } from './VolumePass';
 
 const LEDGER_OWNER = 'live-ults';
 
 interface UltRecipe { cfg: object; from: number; hit: number; to: number; px: number; hidden: number[]; /** 特效水平位移（特效單位）：連續圖把畫面中線對在亮部中心的招才有 */ ox?: number }
-interface Slot { id: VFXFilmId; fx: EteruEffect; root: Group; fade: { value: number }; hot: { value: number }; light: PartLight; glow: number; lightRadius: number; at: Vector3; ready: boolean; owner: Particle | null }
+interface Slot { id: VFXFilmId; fx: EteruEffect; root: Group; volumes: VolumePass[]; fade: { value: number }; hot: { value: number }; light: PartLight; glow: number; lightRadius: number; at: Vector3; ready: boolean; owner: Particle | null }
 interface Claim { slot: Slot | null; film: VFXFilmId; seen: number }
 type Vendor = { createVFX: typeof import('./eteru-ults').createVFX; ults: Record<string, UltRecipe> };
 
@@ -178,6 +179,13 @@ export class LiveUlts {
         slot.root.scale.setScalar(WorldSpace.groundLength(recipe.px * PartPainter.scaleAt(p, progress)));
     }
 
+    /** 主畫面之前：在播的火焰體積先畫進小圖（VolumePass） */
+    public drawVolumes(width: number, height: number): void {
+        for (const s of this.slots) {
+            if (s.owner || s.root.parent) for (const v of s.volumes) v.draw(this.backend, this.camera, width, height);
+        }
+    }
+
     /** 畫不畫（量測用，Render3D.setLayerVisible）：計算照跑 */
     public setDrawn(drawn: boolean): void {
         this.group.visible = drawn;
@@ -222,8 +230,13 @@ export class LiveUlts {
         root.add(fx.group);
         fx.group.position.x = recipe.ox ?? 0;
         const main = new Color((recipe.cfg as { colors: string[] }).colors[1]).convertLinearToSRGB();
-        const slot: Slot = { id, fx, root, fade: { value: 1 }, hot: { value: 0 }, light: { radius: 1, color: [main.r, main.g, main.b] }, glow: 0, lightRadius: 0, at: new Vector3(), ready: false, owner: null };
+        const slot: Slot = { id, fx, root, volumes: [], fade: { value: 1 }, hot: { value: 0 }, light: { radius: 1, color: [main.r, main.g, main.b] }, glow: 0, lightRadius: 0, at: new Vector3(), ready: false, owner: null };
         adapt(fx.group, recipe.hidden, slot.fade, slot.hot);
+        // 參考包的火焰體積（inferno.js）：一個方盒，片段沿視線取樣 flowTex
+        fx.group.traverse((o) => {
+            const mesh = o as Mesh;
+            if (mesh.isMesh && mesh.geometry instanceof BoxGeometry && (mesh.material as ShaderMaterial).uniforms?.flowTex) slot.volumes.push(new VolumePass(mesh));
+        });
         return slot;
     }
 
@@ -241,7 +254,7 @@ export class LiveUlts {
     private async prepare(id: VFXFilmId): Promise<void> {
         const slot = this.build(id);
         try {
-            await this.backend.compileAsync(this.scene, this.camera, slot.root);
+            await Promise.all([this.backend.compileAsync(this.scene, this.camera, slot.root), ...slot.volumes.map((v) => v.compile(this.backend, this.scene, this.camera))]);
             if (this.disposed) return this.drop(slot);
             this.show(slot);
             setFilmReplaced(id, true);
@@ -257,11 +270,13 @@ export class LiveUlts {
     public prepareWarmup(): () => void {
         const idle = this.slots.filter((s) => !s.root.visible);
         for (const s of idle) { this.group.add(s.root); s.root.visible = true; s.fade.value = 0; }
+        this.drawVolumes(1, 1);
         return () => { for (const s of idle) { s.root.visible = false; s.root.removeFromParent(); } };
     }
 
     private drop(slot: Slot): void {
         slot.fx.dispose();
+        for (const v of slot.volumes) v.dispose();
         slot.root.removeFromParent();
     }
 
