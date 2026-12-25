@@ -96,12 +96,13 @@ interface GeometryGroup {
     materialIndex: number;
 }
 
-function createBridgeMaterial(zones: RevealZones): ShaderMaterial {
+function createBridgeMaterial(zones: RevealZones, quads: BridgeGeometry['uniforms']): ShaderMaterial {
     return new ShaderMaterial({
         vertexShader: BRIDGE_VERTEX_SHADER,
         fragmentShader: BRIDGE_FRAGMENT_SHADER,
         defines: SHADER_DEFINES,
         uniforms: {
+            ...quads,
             maps: { value: new Array<Texture | null>(R3D_BRIDGE.BATCH_TEXTURES).fill(null) },
             addGain: { value: R3D_BRIDGE.ADD_GAIN },
             fxAll: { value: 0 },
@@ -137,8 +138,8 @@ function createBridgeMaterial(zones: RevealZones): ShaderMaterial {
  * 特效權重那一次繪製的材質（著色器的 FX_WEIGHT 變體）：顏色不動、緩衝的 alpha 乘上（1 − 權重）。
  * maps 直接用同一段顏色材質的貼圖槽陣列（同一份參照，不複製）。
  */
-function createWeightMaterial(maps: (Texture | null)[], zones: RevealZones): ShaderMaterial {
-    const mat = createBridgeMaterial(zones);
+function createWeightMaterial(maps: (Texture | null)[], zones: RevealZones, quads: BridgeGeometry['uniforms']): ShaderMaterial {
+    const mat = createBridgeMaterial(zones, quads);
     mat.defines = { ...SHADER_DEFINES, FX_WEIGHT: 1 };
     mat.uniforms.maps.value = maps;
     mat.blendSrc = ZeroFactor;
@@ -228,6 +229,16 @@ export class BridgeLayer {
         this.obstacleTint.copy(look.obstacleTint);
     }
 
+    /** context 還原後呼叫 */
+    public invalidate(): void {
+        this.geom.invalidate();
+    }
+
+    /** 畫的第 i 筆第 c 個角的 2D 世界座標（量測探針讀） */
+    public corner(i: number, c: number): { x: number; y: number } {
+        return this.geom.corner(i, c);
+    }
+
     /** 畫的第 i 筆是紀錄的第幾筆（BridgeGeometry.drawOrder；量測探針讀） */
     public drawOrder(): Uint32Array {
         return this.geom.drawOrder();
@@ -270,7 +281,7 @@ export class BridgeLayer {
 
             let mat = this.materials[i];
             if (!mat) {
-                mat = createBridgeMaterial(this.reveal);
+                mat = createBridgeMaterial(this.reveal, this.geom.uniforms);
                 this.materials.push(mat);
             }
 
@@ -285,7 +296,7 @@ export class BridgeLayer {
             // 每一段都配一個（three 編譯與收集時不接受空格）；沒有特效的段隱藏＝不畫
             let weight = this.weightMaterials[i];
             if (!weight) {
-                weight = createWeightMaterial(maps, this.reveal);
+                weight = createWeightMaterial(maps, this.reveal, this.geom.uniforms);
                 this.weightMaterials.push(weight);
             }
             weight.visible = fxBlend;
@@ -342,7 +353,8 @@ export class BridgeLayer {
      */
     public createWarmup(dummyTexture: Texture): { group: Group; disposeGeometry: () => void; disposeMaterials: () => void } {
         const group = new Group();
-        const geo = BridgeGeometry.createWarmupGeometry();
+        const warm = BridgeGeometry.createWarmup();
+        const geo = warm.geometry;
 
         // 每種混合狀態 × 寫不寫深度都建一個（段的狀態由 applyRunState 設，和 sync 同一份）
         const variants: { screen: boolean; writesDepth: boolean }[] = [];
@@ -351,7 +363,7 @@ export class BridgeLayer {
         }
         const mats: ShaderMaterial[] = [];
         for (const variant of variants) {
-            const mat = createBridgeMaterial(this.reveal);
+            const mat = createBridgeMaterial(this.reveal, warm.uniforms);
             applyRunState(mat, variant.screen, variant.writesDepth);
             (mat.uniforms.maps.value as (Texture | null)[]).fill(dummyTexture);
             mats.push(mat);
@@ -375,7 +387,7 @@ export class BridgeLayer {
             group.add(settle);
         }
         // 特效權重變體（一支 program；混合狀態不進編譯鍵）
-        const weight = createWeightMaterial(new Array<Texture | null>(R3D_BRIDGE.BATCH_TEXTURES).fill(dummyTexture), this.reveal);
+        const weight = createWeightMaterial(new Array<Texture | null>(R3D_BRIDGE.BATCH_TEXTURES).fill(dummyTexture), this.reveal, warm.uniforms);
         mats.push(weight);
         const weightMesh = new Mesh(geo, weight);
         weightMesh.frustumCulled = false;
@@ -384,7 +396,7 @@ export class BridgeLayer {
             group,
             disposeGeometry: () => {
                 group.clear();
-                geo.dispose();
+                warm.dispose();
                 for (const mat of mats) {
                     clearMaps(mat);
                 }

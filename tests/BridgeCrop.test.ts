@@ -175,10 +175,12 @@ describe('BridgeGeometry.build 的收縮（cropMarginPx）', () => {
         return frame;
     }
 
-    const vertexAttr = (g: BridgeGeometry, name: string, quad: number, corner: number, size: number): number[] => {
-        const a = g.geometry.getAttribute(name);
-        const vertex = g.geometry.getIndex()!.getX(quad * BRIDGE_INDICES_PER_QUAD) + corner;
-        return Array.from({ length: size }, (_, k) => a.getComponent(vertex, k));
+    /** 第 quad 筆第 corner 個角的 world 或 uv（照資料貼圖的欄位算，和頂點著色器同式） */
+    const vertexAttr = (g: BridgeGeometry, name: 'world' | 'uv', quad: number, corner: number): number[] => {
+        if (name === 'world') return Object.values(g.corner(quad, corner));
+        const d = (g.uniforms.uQuads.value!.image as { data: Float32Array }).data.subarray(quad * 16, quad * 16 + 16);
+        const s = corner === 1 || corner === 2 ? 1 : 0, t = corner >= 2 ? 1 : 0;
+        return [d[8] + s * d[10], d[9] + t * d[11]];
     };
 
     it('收縮後每個角的 world 與 uv 仍是原四邊形上同一個仿射函數（同一個 2D 世界點取到同一個來源座標）', () => {
@@ -192,14 +194,14 @@ describe('BridgeGeometry.build 的收縮（cropMarginPx）', () => {
         const det = q.ux * q.vy - q.uy * q.vx;
         let smaller = false;
         for (let corner = 0; corner < 4; corner++) {
-            const [wx, wy] = vertexAttr(cropped, 'world', 0, corner, 2);
-            const [u, v] = vertexAttr(cropped, 'uv', 0, corner, 2);
+            const [wx, wy] = vertexAttr(cropped, 'world', 0, corner);
+            const [u, v] = vertexAttr(cropped, 'uv', 0, corner);
             // 原四邊形上這個世界點的 (s, t) 與它的來源座標
             const s = ((wx - q.ox) * q.vy - (wy - q.oy) * q.vx) / det;
             const t = (q.ux * (wy - q.oy) - q.uy * (wx - q.ox)) / det;
             expect(u * 512).toBeCloseTo(q.sx + s * q.sw, 2);
             expect(v * 256).toBeCloseTo(q.sy + t * q.sh, 2);
-            const [fx, fy] = vertexAttr(full, 'world', 0, corner, 2);
+            const [fx, fy] = vertexAttr(full, 'world', 0, corner);
             if (Math.hypot(wx - fx, wy - fy) > F32_EPS) smaller = true;
         }
         expect(smaller).toBe(true);
@@ -218,14 +220,13 @@ describe('BridgeGeometry.build 的收縮（cropMarginPx）', () => {
         on.build(frame, MARGIN_PX);
         expect(on.quadCount).toBe(off.quadCount);
         expect(on.runCount).toBe(off.runCount);
-        for (const name of ['position', 'uv', 'world', 'color']) {
-            const size = name === 'position' ? 3 : name === 'color' ? 4 : 2;
-            for (let c = 0; c < 4; c++) expect(vertexAttr(on, name, 1, c, size)).toEqual(vertexAttr(off, name, 1, c, size));
+        for (const name of ['uv', 'world'] as const) {
+            for (let c = 0; c < 4; c++) expect(vertexAttr(on, name, 1, c)).toEqual(vertexAttr(off, name, 1, c));
         }
         // 預設（沒給 margin）等於關
         const dflt = new BridgeGeometry();
         dflt.build(frame);
-        for (let c = 0; c < 4; c++) expect(vertexAttr(dflt, 'world', 0, c, 2)).toEqual(vertexAttr(off, 'world', 0, c, 2));
+        for (let c = 0; c < 4; c++) expect(vertexAttr(dflt, 'world', 0, c)).toEqual(vertexAttr(off, 'world', 0, c));
     });
 
     it('整筆在裁切之外：寫成零面積（四個角同一點），不少一筆', () => {
@@ -233,7 +234,7 @@ describe('BridgeGeometry.build 的收縮（cropMarginPx）', () => {
         const g = new BridgeGeometry();
         g.build(frame, MARGIN_PX);
         expect(g.quadCount).toBe(1);
-        const p0 = vertexAttr(g, 'world', 0, 0, 2);
-        for (let c = 1; c < 4; c++) expect(vertexAttr(g, 'world', 0, c, 2)).toEqual(p0);
+        const p0 = vertexAttr(g, 'world', 0, 0);
+        for (let c = 1; c < 4; c++) expect(vertexAttr(g, 'world', 0, c)).toEqual(p0);
     });
 });

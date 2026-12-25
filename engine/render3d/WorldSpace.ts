@@ -36,6 +36,13 @@ const UNIT = 1 / R3D_SPACE.PX_PER_UNIT;
 const SIN_ELEVATION = Math.sin(R3D_SPACE.ELEVATION_RAD);
 const COS_ELEVATION = Math.cos(R3D_SPACE.ELEVATION_RAD);
 
+/** 著色器版的 fromProjected：p＝(px, py)，h＝高度（世界像素）→ 場景位置 */
+export const PROJECTED_GLSL = /* glsl */ `
+vec3 r3dFromProjected(vec2 p, float h) {
+    return vec3(p.x, h, p.y) * vec3(${UNIT.toExponential()}, ${(UNIT / COS_ELEVATION).toExponential()}, ${(UNIT / ISO_SCALE_Y).toExponential()});
+}
+`;
+
 const focus = new Vector3();
 const projected = new Vector3();
 
@@ -139,7 +146,12 @@ export const WorldSpace = {
      * @param nudgeGroundPx 沿地面推多少（未投影的世界像素，往鏡頭為正）
      */
     fromUprightPlane(px: number, drawnY: number, linePy: number, nudgeGroundPx: number, out: Vector3): Vector3 {
-        return WorldSpace.fromDrawn(px, linePy + nudgeGroundPx * ISO_SCALE_Y, drawnY, out);
+        return WorldSpace.fromDrawn(px, WorldSpace.uprightLine(linePy, nudgeGroundPx), drawnY, out);
+    },
+
+    /** 直立面推移後的地面線（世界 Y，投影後）；畫家橋的著色器拿它當 fromProjected 的 py，高度＝它減繪製 Y */
+    uprightLine(linePy: number, nudgeGroundPx: number): number {
+        return linePy + nudgeGroundPx * ISO_SCALE_Y;
     },
 
     /**

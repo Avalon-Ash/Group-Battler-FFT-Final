@@ -1902,7 +1902,7 @@ export const R3D_BRIDGE = {
     /** 一個裁切狀態最多幾個半平面（和記錄畫筆的上限一致：bridge/MaskRecorder 的 MAX_CLIP_PLANES） */
     MAX_CLIP_PLANES: 12,
     /** 一次繪製最多綁幾張來源圖（WebGL2 保證片段著色器至少 16 個貼圖單元；橋的材質沒有別的貼圖） */
-    BATCH_TEXTURES: 16,
+    BATCH_TEXTURES: 15,
     /**
      * 帶裁切的四邊形（鋪設、危害區的逐格六角）在 BridgeGeometry 收縮到「裁切區域的外框」時，外框往外多留多少個
      * 場景緩衝像素（換成 2D 世界 px 再乘：1 ÷（鏡頭縮放 × 世界解析度）個世界 px 是一個緩衝像素）。
@@ -1917,6 +1917,8 @@ export const R3D_BRIDGE = {
      * 單位被它擋住的部分才有深度可比（剪影）。soft 邊緣的半透明像素只混色、不寫深度。
      */
     OBSTACLE_ALPHA_CUT: 0.5,
+    /** 四邊形的資料貼圖一次多配幾倍（筆數每幀在變，免得一直換大張） */
+    DATA_HEADROOM: 1.5,
 } as const;
 
 /**

@@ -362,6 +362,7 @@ export class Render3D {
         this.backend = createBackend(this.canvas, () => {
             this.uploads.noteRestore();
             this.bridgeTextures.invalidate();
+            this.bridge.invalidate();
             this.staticShadows.invalidate();
             this.unitModels.invalidateAtlases();
             const cover = this.terrain.coverTexture();
@@ -888,8 +889,7 @@ export class Render3D {
                 return measureBridgeAreas({
                     frame: this.bridgeFrame,
                     order: this.bridge.drawOrder(),
-                    positions: this.bridge.mesh.geometry.getAttribute('position')?.array ?? null,
-                    camera: this.camera,
+                    corner: (i, c) => this.bridge.corner(i, c),
                     bufferW: this.bufferW,
                     bufferH: this.bufferH,
                     toBuffer: { ox: o.x * kx, oy: o.y * ky, ax: (ex.x - o.x) * kx, ay: (ex.y - o.y) * ky, bx: (ey.x - o.x) * kx, by: (ey.y - o.y) * ky },

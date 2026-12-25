@@ -1,18 +1,17 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║  BridgeGeometry — 畫家橋：一幀的紀錄 → 頂點（ADR 0039）    ║
-// ║  職責：把 BridgeFrame 的每一筆四邊形寫進一個動態的         ║
-// ║        BufferGeometry（每筆 4 個頂點、6 個索引），並把     ║
-// ║        連續而且 GL 狀態相同的切成一段（run，一段一次繪製）。║
+// ║  BridgeGeometry — 畫家橋：一幀的紀錄 → 資料貼圖（ADR 0083）║
+// ║  職責：把 BridgeFrame 的每一筆四邊形寫成資料貼圖裡的四格   ║
+// ║        （QUAD_TEXELS），四個角由頂點著色器算；並把連續而且 ║
+// ║        GL 狀態相同的切成一段（run，一段一次繪製）。        ║
 // ║  [ARCH] 切段（ADR 0042）：只在「是不是 screen、寫不寫深度」 ║
 // ║  改變或來源圖超過 R3D_BRIDGE.BATCH_TEXTURES 張時切；裁切   ║
-// ║  是頂點屬性（到每條半平面的距離），貼圖槽與加法是 tag。    ║
+// ║  是每筆的資料，貼圖槽與加法是 tag。                        ║
 // ║  先後由 BridgeOrder 重排：不影響任何像素的才對調          ║
 // ║  （drawOrder 是畫的次序 → 紀錄）。                         ║
 // ║  上游：engine/renderers/bridge/BridgeFrame（純資料）。     ║
-// ║  [ARCH] 座標只經 WorldSpace：貼地的角＝fromGroundPlane     ║
-// ║  （高度＝planeY＋R3D_BRIDGE.GROUND_LIFT_PX）；直立的角＝   ║
-// ║  fromUprightPlane（地面線＝planeY，推移照段：見            ║
-// ║  uprightNudgePx）。本檔不自己換算。                        ║
+// ║  [ARCH] 場景座標的換算只在 WorldSpace（PROJECTED_GLSL）：   ║
+// ║  這裡存 2D 世界座標與一個平面高度（貼地＝planeY＋           ║
+// ║  R3D_BRIDGE.GROUND_LIFT_PX；直立＝地面線 planeY 加推移）。  ║
 // ║  [ARCH] 不碰 2D context、不 import painter；不建立也不上傳 ║
 // ║  貼圖（那是 BridgeTextures）。node 測試直接跑。            ║
 // ║  [ARCH] 帶裁切的筆（貼地鋪設逐格六角、危害區）build 給    ║
@@ -21,12 +20,12 @@
 // ║  函數），不改位置、順序、混合、顏色、段；紀錄（BridgeFrame）║
 // ║  不變，著色器照舊算反鋸齒。大圖被一格六角裁切時不再整張    ║
 // ║  光柵化 N 次。                                             ║
-// ║  [ARCH] 頂點照畫的順序放，索引固定。屬性上傳本幀的有效前綴，║
-// ║  裁切各組送到最後一筆用到它的為止；首次建立或 GL 還原由    ║
-// ║  three 上傳整份。                                          ║
+// ║  [ARCH] 頂點與索引是固定的（第幾筆、哪個角），不重送；每幀 ║
+// ║  只送資料貼圖用到的那幾列：先是照畫的順序排的四邊形，      ║
+// ║  後面接裁切的半平面（每條一格，同一個裁切只存一份）。      ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InterleavedBuffer, InterleavedBufferAttribute, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import {
     BRIDGE_PLANE_FLOATS,
@@ -41,26 +40,27 @@ import {
 import { WorldSpace } from '../WorldSpace';
 import { clipBounds, createCropRange, cropToBox, cropToClip } from './BridgeCrop';
 import { BOX_SIZE, BridgeOrder, bridgeWritesDepth, writeBox } from './BridgeOrder';
-import {
-    BRIDGE_CLIP_GROUP_SIZES, BRIDGE_CLIP_INSIDE, BRIDGE_INDICES_PER_QUAD, BRIDGE_QUAD_INDICES,
-    BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD,
-} from './bridgeShared';
+import { BRIDGE_INDICES_PER_QUAD, BRIDGE_QUAD_INDICES, BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD } from './bridgeShared';
 
 /** 裁切後的一筆：平行四邊形與來源矩形（BridgeQuad 的同名欄位）各在第幾個 */
 const RECT = { OX: 0, OY: 1, UX: 2, UY: 3, VX: 4, VY: 5, SX: 6, SY: 7, SW: 8, SH: 9 } as const;
 const RECT_SIZE = Object.keys(RECT).length;
-const POS_SIZE = 3;
-const UV_SIZE = 2;
-const COLOR_SIZE = 4;
-const WORLD_SIZE = 2;
-const COLOR_OFFSET = UV_SIZE;
-const WORLD_OFFSET = COLOR_OFFSET + COLOR_SIZE;
-const SURFACE_STRIDE = WORLD_OFFSET + WORLD_SIZE;
+const TEXEL_FLOATS = 4;
+/** 資料貼圖一列幾格（4 的倍數，一筆不跨列） */
+export const DATA_TEX_WIDTH = 1024;
+/** 一筆四格，每格四個數：平行四邊形前四個；後兩個、平面高度、是不是貼地；來源矩形（UV 的起點與寬高）；顏色（三個位元組併成一個整數）、不透明度、tag、裁切 */
+export const QUAD_TEXELS = 4;
+const QUAD = { OX: 0, OY: 1, UX: 2, UY: 3, VX: 4, VY: 5, PLANE: 6, GROUND: 7, U: 8, V: 9, DU: 10, DV: 11, RGB: 12, ALPHA: 13, TAG: 14, CLIP: 15 } as const;
+const QUAD_FLOATS = QUAD_TEXELS * TEXEL_FLOATS;
+/** tag＝貼圖槽號，加法再加這個數 */
+export const TAG_ADD = 64;
+/** 裁切＝第一條半平面在第幾格 × 這個數 ＋ 有幾條（0＝沒有） */
+export const CLIP_SIDES = 16;
+const BYTE = 256, BYTE_MAX = 255;
+/** 固定的頂點：第幾筆、s、t（四個角 (0,0)、(1,0)、(1,1)、(0,1)） */
+const VERTEX_SIZE = 3;
+const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 const INDEX_SIZE = 1;
-/** tag：貼圖槽號、是不是加法（0／1）、有效裁切組數，各一個位元組。第四個是補位：步距要是 4 的倍數，Metal 才不用每幀另轉一份。 */
-const TAG_FIELDS = 3;
-const VERTEX_STRIDE_ALIGN = 4;
-const TAG_SIZE = Math.ceil(TAG_FIELDS / VERTEX_STRIDE_ALIGN) * VERTEX_STRIDE_ALIGN;
 /** WebGL2 保留全 1 的索引作 primitive restart。 */
 const UINT16_RESTART_INDEX = 0xffff;
 
@@ -110,40 +110,11 @@ function slotOf(run: BridgeRun, image: CanvasImageSource): number {
     return run.imageCount++;
 }
 
-/** 容量長大時才建立範圍；three 上傳後會清空 updateRanges。 */
-class BridgeUploadPrefix {
-    private readonly activeRange = { start: 0, count: 0 };
-    private uploadedVersion = 0;
-
-    constructor(private readonly buffer: BufferAttribute | InterleavedBuffer) {
-        buffer.setUsage(DynamicDrawUsage).onUpload(() => {
-            this.uploadedVersion = buffer.version;
-            buffer.clearUpdateRanges();
-        });
-    }
-
-    public mark(components: number): void {
-        const buffer = this.buffer;
-        if (components === 0) {
-            // 這份幾何只有一個 renderer；取消未繪製幀留下的上傳要求。
-            buffer.version = this.uploadedVersion;
-            buffer.clearUpdateRanges();
-            return;
-        }
-        this.activeRange.count = components;
-        buffer.updateRanges[0] = this.activeRange;
-        buffer.needsUpdate = true;
-    }
-}
-
 export class BridgeGeometry {
-    /**
-     * 頂點屬性（每個頂點）：position（3，場景座標）、uv（2）、color（4：r、g、b、不透明度）、world（2：2D 世界座標，
-     * 著色器用它算障礙物淡出）。索引：每筆 0-1-2、0-2-3；頂點順序：(u,v)＝(0,0)、(1,0)、(1,1)、(0,1)。
-     * uv：來源圖左上角是 (0,0)（貼圖不翻轉）：(sx ÷ 圖寬, sy ÷ 圖高) 起、(sw ÷ 圖寬, sh ÷ 圖高) 寬高。
-     * 圖的寬高是紀錄帶著的（BridgeQuad.imageW、imageH）。
-     */
+    /** 固定的頂點與索引；每筆 0-1-2、0-2-3 */
     public readonly geometry = new BufferGeometry();
+    /** 材質讀的資料貼圖（容量長大會換一張，所以材質要共用這個物件） */
+    public readonly uniforms: { uQuads: { value: DataTexture | null } } = { uQuads: { value: null } };
 
     private capacity = 0;
     private quads = 0;
@@ -155,23 +126,15 @@ export class BridgeGeometry {
     /** 每一段有沒有加法或 screen 的四邊形（和 runs 同一個索引；特效亮部保色相要多寫權重的就是這些段） */
     private readonly runFxBlend: boolean[] = [];
 
-    private posArr = new Float32Array(0);
-    private surfaceArr = new Float32Array(0);
-    private tagArr = new Uint8Array(0);
-    private posUpload!: BridgeUploadPrefix;
-    private surfaceUpload!: BridgeUploadPrefix;
-    private tagUpload!: BridgeUploadPrefix;
-    private readonly clipArrs: Float32Array[] = [];
-    private readonly clipUploads: BridgeUploadPrefix[] = [];
-    /** 各裁切組要送到第幾筆（這一幀最後一筆用到這組的＋1） */
-    private readonly clipEnds = BRIDGE_CLIP_GROUP_SIZES.map(() => 0);
+    private data = new Float32Array(0);
+    /** 這一幀寫了幾格（四邊形加裁切） */
+    private texels = 0;
     private slotToQuad = new Uint32Array(0);
     private readonly order = new BridgeOrder();
     /** 每筆裁切後的平行四邊形（RECT_SIZE 個數一筆）與它的外框 */
     private rects = new Float64Array(0);
     private boxes = new Float64Array(0);
 
-    private readonly cornerPos = new Vector3();
     private readonly crop = createCropRange();
     /** 每個裁切狀態的外框（BOX_SIZE 個數一個；NaN＝這一幀還沒算） */
     private clipBoxes = new Float64Array(0);
@@ -210,8 +173,8 @@ export class BridgeGeometry {
     }
 
     /**
-     * 把這一幀的紀錄寫進頂點緩衝並切段。容量不夠時以 R3D_BRIDGE.CAPACITY_STEP 為單位長大（換新的屬性陣列）；
-     * 夠的時候原地覆寫、只標本幀的上傳範圍，不配置。寫完 geometry 的 drawRange＝這一幀的索引數。
+     * 把這一幀的紀錄寫進資料貼圖並切段。筆數不夠時以 R3D_BRIDGE.CAPACITY_STEP 為單位長大；
+     * 夠的時候原地覆寫、只送用到的列，不配置。寫完 geometry 的 drawRange＝這一幀的索引數。
      * cropMarginPx 不是 null 時，帶裁切的四邊形收縮到裁切區域的外框（外擴 cropMarginPx 個 2D 世界 px；BridgeCrop）：
      * 位置、UV、紀錄都不變，只是不再整張光柵化再由著色器丟掉；null＝照原來的整張。
      */
@@ -220,6 +183,7 @@ export class BridgeGeometry {
         this.quads = count;
         this.additive = false;
         this.runsCount = 0;
+        this.texels = 0;
         if (count === 0) {
             this.geometry.setDrawRange(0, 0);
             return;
@@ -228,16 +192,11 @@ export class BridgeGeometry {
             this.grow(count);
         }
 
-        const posArr = this.posArr;
-        const surfaceArr = this.surfaceArr;
-        const pt = this.cornerPos;
-
         this.cropAll(frame, count, cropMarginPx);
         const { rects, slotToQuad: order } = this;
         this.order.arrange(frame, count, this.boxes, order);
-        const tagArr = this.tagArr;
-        const clipEnds = this.clipEnds;
-        clipEnds.fill(0);
+        this.writePlanes(frame, count * QUAD_TEXELS);
+        const { data } = this;
 
         let curRun: BridgeRun | null = null;
 
@@ -267,95 +226,41 @@ export class BridgeGeometry {
                 slot = slotOf(run, q.image);
             }
             curRun.count++;
-            const vertex = i * VERTS_PER_QUAD;
-            let pOff = vertex * POS_SIZE;
+            const isAdd = q.blend === BridgeBlend.ADD;
+            this.additive ||= isAdd;
+            if (isAdd || screen) this.runFxBlend[this.runsCount - 1] = true;
 
-            const at = order[i] * RECT_SIZE;
-            const qux = rects[at + RECT.UX], quy = rects[at + RECT.UY], qvx = rects[at + RECT.VX], qvy = rects[at + RECT.VY];
-            const qsx = rects[at + RECT.SX], qsy = rects[at + RECT.SY], qsw = rects[at + RECT.SW], qsh = rects[at + RECT.SH];
-
-            const x0 = rects[at + RECT.OX];
-            const y0 = rects[at + RECT.OY];
-            const x1 = x0 + qux;
-            const y1 = y0 + quy;
-            const x2 = x1 + qvx;
-            const y2 = y1 + qvy;
-            const x3 = x0 + qvx;
-            const y3 = y0 + qvy;
-
-            if (q.plane === BridgePlane.GROUND) {
-                const heightPx = q.planeY + R3D_BRIDGE.GROUND_LIFT_PX;
-                WorldSpace.fromGroundPlane(x0, y0, heightPx, pt);
-                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
-                WorldSpace.fromGroundPlane(x1, y1, heightPx, pt);
-                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
-                WorldSpace.fromGroundPlane(x2, y2, heightPx, pt);
-                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
-                WorldSpace.fromGroundPlane(x3, y3, heightPx, pt);
-                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
-            } else {
-                const nudge = UPRIGHT_NUDGE_PX[q.segment];
-                WorldSpace.fromUprightPlane(x0, y0, q.planeY, nudge, pt);
-                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
-                WorldSpace.fromUprightPlane(x1, y1, q.planeY, nudge, pt);
-                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
-                WorldSpace.fromUprightPlane(x2, y2, q.planeY, nudge, pt);
-                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
-                WorldSpace.fromUprightPlane(x3, y3, q.planeY, nudge, pt);
-                posArr[pOff++] = pt.x; posArr[pOff++] = pt.y; posArr[pOff++] = pt.z;
-            }
-
+            const at = order[i] * RECT_SIZE, o = i * QUAD_FLOATS;
+            for (let k = RECT.OX; k <= RECT.VY; k++) data[o + k] = rects[at + k];
+            const ground = q.plane === BridgePlane.GROUND;
+            data[o + QUAD.PLANE] = ground ? q.planeY + R3D_BRIDGE.GROUND_LIFT_PX : WorldSpace.uprightLine(q.planeY, UPRIGHT_NUDGE_PX[q.segment]);
+            data[o + QUAD.GROUND] = ground ? 1 : 0;
             const invW = q.imageW > 0 ? 1 / q.imageW : 0;
             const invH = q.imageH > 0 ? 1 / q.imageH : 0;
-            const u0 = qsx * invW;
-            const v0 = qsy * invH;
-            const u1 = (qsx + qsw) * invW;
-            const v1 = (qsy + qsh) * invH;
-
-            let sOff = vertex * SURFACE_STRIDE;
-            surfaceArr[sOff] = u0; surfaceArr[sOff + 1] = v0;
-            surfaceArr[sOff + WORLD_OFFSET] = x0; surfaceArr[sOff + WORLD_OFFSET + 1] = y0;
-            sOff += SURFACE_STRIDE;
-            surfaceArr[sOff] = u1; surfaceArr[sOff + 1] = v0;
-            surfaceArr[sOff + WORLD_OFFSET] = x1; surfaceArr[sOff + WORLD_OFFSET + 1] = y1;
-            sOff += SURFACE_STRIDE;
-            surfaceArr[sOff] = u1; surfaceArr[sOff + 1] = v1;
-            surfaceArr[sOff + WORLD_OFFSET] = x2; surfaceArr[sOff + WORLD_OFFSET + 1] = y2;
-            sOff += SURFACE_STRIDE;
-            surfaceArr[sOff] = u0; surfaceArr[sOff + 1] = v1;
-            surfaceArr[sOff + WORLD_OFFSET] = x3; surfaceArr[sOff + WORLD_OFFSET + 1] = y3;
-
-            const groups = this.writeClip(frame, q.clip, vertex, x0, y0, x1, y1, x2, y2, x3, y3);
-            for (let k = 0; k < groups; k++) clipEnds[k] = i + 1;
-            const isAdd = q.blend === BridgeBlend.ADD ? 1 : 0;
-            this.additive ||= isAdd === 1;
-            if (isAdd === 1 || screen) this.runFxBlend[this.runsCount - 1] = true;
-            sOff = vertex * SURFACE_STRIDE + COLOR_OFFSET;
-            let tagOff = vertex * TAG_SIZE;
-            for (let v = 0; v < VERTS_PER_QUAD; v++, sOff += SURFACE_STRIDE) {
-                surfaceArr[sOff] = q.r;
-                surfaceArr[sOff + 1] = q.g;
-                surfaceArr[sOff + 2] = q.b;
-                surfaceArr[sOff + 3] = q.alpha;
-                tagArr[tagOff] = slot;
-                tagArr[tagOff + 1] = isAdd;
-                tagArr[tagOff + 2] = groups;
-                tagOff += TAG_SIZE;
-            }
+            data[o + QUAD.U] = rects[at + RECT.SX] * invW;
+            data[o + QUAD.V] = rects[at + RECT.SY] * invH;
+            data[o + QUAD.DU] = rects[at + RECT.SW] * invW;
+            data[o + QUAD.DV] = rects[at + RECT.SH] * invH;
+            data[o + QUAD.RGB] = (Math.round(q.r * BYTE_MAX) * BYTE + Math.round(q.g * BYTE_MAX)) * BYTE + Math.round(q.b * BYTE_MAX);
+            data[o + QUAD.ALPHA] = q.alpha;
+            data[o + QUAD.TAG] = isAdd ? slot + TAG_ADD : slot;
+            data[o + QUAD.CLIP] = q.clip === NO_BRIDGE_CLIP ? 0
+                : (count * QUAD_TEXELS + frame.clipStartOf(q.clip) / BRIDGE_PLANE_FLOATS) * CLIP_SIDES + Math.min(frame.clipCountOf(q.clip), R3D_BRIDGE.MAX_CLIP_PLANES);
         }
 
-        const activeVerts = count * VERTS_PER_QUAD;
-        this.posUpload.mark(activeVerts * POS_SIZE);
-        this.surfaceUpload.mark(activeVerts * SURFACE_STRIDE);
-        this.tagUpload.mark(activeVerts * TAG_SIZE);
-        for (let group = 0; group < clipEnds.length; group++) {
-            this.clipUploads[group].mark(clipEnds[group] * VERTS_PER_QUAD * BRIDGE_CLIP_GROUP_SIZES[group]);
-        }
+        this.upload();
         this.geometry.setDrawRange(0, count * BRIDGE_INDICES_PER_QUAD);
+    }
+
+    /** 第 i 筆第 c 個角的 2D 世界座標，和著色器同一個算法（量測與測試讀） */
+    public corner(i: number, c: number): { x: number; y: number } {
+        const d = this.data, o = i * QUAD_FLOATS, [s, t] = CORNERS[c];
+        return { x: d[o + QUAD.OX] + s * d[o + QUAD.UX] + t * d[o + QUAD.VX], y: d[o + QUAD.OY] + s * d[o + QUAD.UY] + t * d[o + QUAD.VY] };
     }
 
     public dispose(): void {
         this.geometry.dispose();
+        this.uniforms.uQuads.value?.dispose();
         this.runs.length = 0;
         this.quads = 0;
         this.runsCount = 0;
@@ -402,34 +307,52 @@ export class BridgeGeometry {
         }
     }
 
-    /** 四個角到裁切每條半平面的距離，維持原本的 Float32 捨入與內插。 */
-    private writeClip(frame: BridgeFrame, clip: number, vertex: number, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): number {
-        if (clip === NO_BRIDGE_CLIP) return 0;
-        const count = Math.min(frame.clipCountOf(clip), R3D_BRIDGE.MAX_CLIP_PLANES);
-        const planes = frame.clipPlaneBuffer();
-        const start = frame.clipStartOf(clip);
-        let p = 0;
-        let group = 0;
-        for (; p < count; group++) {
-            const size = BRIDGE_CLIP_GROUP_SIZES[group];
-            const arr = this.clipArrs[group];
-            for (let k = 0; k < size; k++, p++) {
-                const o = vertex * size + k;
-                if (p >= count) {
-                    for (let v = 0; v < VERTS_PER_QUAD; v++) arr[o + v * size] = BRIDGE_CLIP_INSIDE;
-                    continue;
-                }
-                const base = start + p * BRIDGE_PLANE_FLOATS;
-                const nx = planes[base];
-                const ny = planes[base + 1];
-                const c = planes[base + 2];
-                arr[o] = nx * x0 + ny * y0 + c;
-                arr[o + size] = nx * x1 + ny * y1 + c;
-                arr[o + size * 2] = nx * x2 + ny * y2 + c;
-                arr[o + size * 3] = nx * x3 + ny * y3 + c;
+    /** 這一幀的裁切半平面接在四邊形後面，一條一格 */
+    private writePlanes(frame: BridgeFrame, from: number): void {
+        const states = frame.clipStateCount;
+        const planes = states === 0 ? 0 : (frame.clipStartOf(states - 1) / BRIDGE_PLANE_FLOATS + frame.clipCountOf(states - 1));
+        this.texels = from + planes;
+        this.reserve(this.texels);
+        const { data } = this, src = frame.clipPlaneBuffer();
+        for (let i = 0, o = from * TEXEL_FLOATS, k = 0; i < planes; i++, o += TEXEL_FLOATS, k += BRIDGE_PLANE_FLOATS) {
+            data[o] = src[k];
+            data[o + 1] = src[k + 1];
+            data[o + 2] = src[k + 2];
+        }
+    }
+
+    /** 資料貼圖放得下這麼多格；不夠就換一張大的（先前寫的不留，每幀都重寫） */
+    private reserve(texels: number): void {
+        if (texels * TEXEL_FLOATS <= this.data.length) return;
+        const rows = Math.ceil(texels / DATA_TEX_WIDTH * R3D_BRIDGE.DATA_HEADROOM);
+        this.data = new Float32Array(rows * DATA_TEX_WIDTH * TEXEL_FLOATS);
+        this.uniforms.uQuads.value?.dispose();
+        const texture = new DataTexture(this.data, DATA_TEX_WIDTH, rows, RGBAFormat, FloatType);
+        texture.minFilter = texture.magFilter = NearestFilter;
+        this.uniforms.uQuads.value = texture;
+    }
+
+    /**
+     * 一次只交用到的那幾列。不用 three 的部分更新：它每一列都把整塊資料交出去再跳過前面，WebKit 可能整塊搬。
+     * 第一次要交整張（顯示卡那邊照它的高度配置），所以 context 還原後要重建（invalidate）。
+     */
+    private upload(): void {
+        const texture = this.uniforms.uQuads.value!;
+        if (texture.version > 0) {
+            const rows = Math.ceil(this.texels / DATA_TEX_WIDTH), { image } = texture;
+            if (image.height !== rows) {
+                image.height = rows;
+                image.data = this.data.subarray(0, rows * DATA_TEX_WIDTH * TEXEL_FLOATS);
             }
         }
-        return group;
+        texture.needsUpdate = true;
+    }
+
+    /** context 還原後呼叫：下一次 build 重建資料貼圖 */
+    public invalidate(): void {
+        this.uniforms.uQuads.value?.dispose();
+        this.uniforms.uQuads.value = null;
+        this.data = new Float32Array(0);
     }
 
     private grow(needed: number): void {
@@ -442,44 +365,30 @@ export class BridgeGeometry {
         this.boxes = new Float64Array(nextCap * BOX_SIZE);
     }
 
-    /** 暖機沿用正式屬性格式；四個頂點在原點，專門編譯材質。 */
-    public static createWarmupGeometry(): BufferGeometry {
+    /** 暖機：一筆零面積的四邊形，專門編譯材質 */
+    public static createWarmup(): BridgeGeometry {
         const bridge = new BridgeGeometry();
         bridge.allocate(1);
+        bridge.texels = QUAD_TEXELS;
+        bridge.reserve(QUAD_TEXELS);
+        bridge.upload();
         bridge.geometry.setDrawRange(0, BRIDGE_INDICES_PER_QUAD);
-        return bridge.geometry;
+        return bridge;
     }
 
     private allocate(capacity: number): void {
         this.capacity = capacity;
         const verts = capacity * VERTS_PER_QUAD;
-        this.posArr = new Float32Array(verts * POS_SIZE);
-        this.posUpload = this.setAttribute('position', this.posArr, POS_SIZE);
-        this.surfaceArr = new Float32Array(verts * SURFACE_STRIDE);
-        const surface = new InterleavedBuffer(this.surfaceArr, SURFACE_STRIDE);
-        this.surfaceUpload = new BridgeUploadPrefix(surface);
-        this.geometry.setAttribute('uv', new InterleavedBufferAttribute(surface, UV_SIZE, 0));
-        this.geometry.setAttribute('color', new InterleavedBufferAttribute(surface, COLOR_SIZE, COLOR_OFFSET));
-        this.geometry.setAttribute('world', new InterleavedBufferAttribute(surface, WORLD_SIZE, WORLD_OFFSET));
-        this.tagArr = new Uint8Array(verts * TAG_SIZE);
-        this.tagUpload = this.setAttribute('tag', this.tagArr, TAG_SIZE);
-        for (let group = 0; group < BRIDGE_CLIP_GROUP_SIZES.length; group++) {
-            const size = BRIDGE_CLIP_GROUP_SIZES[group];
-            const array = new Float32Array(verts * size);
-            this.clipArrs[group] = array;
-            this.clipUploads[group] = this.setAttribute(`clip${group}`, array, size);
+        const fixed = new Float32Array(verts * VERTEX_SIZE);
+        for (let v = 0; v < verts; v++) {
+            const [s, t] = CORNERS[v % VERTS_PER_QUAD];
+            fixed.set([Math.floor(v / VERTS_PER_QUAD), s, t], v * VERTEX_SIZE);
         }
-        // 頂點照畫的順序放，所以索引建一次就不再改
+        this.geometry.setAttribute('position', new BufferAttribute(fixed, VERTEX_SIZE));
         const indices = new (verts <= UINT16_RESTART_INDEX ? Uint16Array : Uint32Array)(capacity * BRIDGE_INDICES_PER_QUAD);
         for (let i = 0; i < indices.length; i++) {
             indices[i] = Math.floor(i / BRIDGE_INDICES_PER_QUAD) * VERTS_PER_QUAD + BRIDGE_QUAD_INDICES[i % BRIDGE_INDICES_PER_QUAD];
         }
         this.geometry.setIndex(new BufferAttribute(indices, INDEX_SIZE));
-    }
-
-    private setAttribute(name: string, array: Float32Array | Uint8Array, itemSize: number): BridgeUploadPrefix {
-        const attribute = new BufferAttribute(array, itemSize);
-        this.geometry.setAttribute(name, attribute);
-        return new BridgeUploadPrefix(attribute);
     }
 }

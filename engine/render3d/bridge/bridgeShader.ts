@@ -1,7 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  bridgeShader — 畫家橋四邊形的頂點與片段著色器（ADR 0039）  ║
-// ║  職責：把 BridgeGeometry 產出的場景座標、UV、染色與 2D     ║
-// ║        世界座標畫進線性 HDR 緩衝；在片段著色器裡對         ║
+// ║  職責：頂點照「第幾筆、哪個角」從 BridgeGeometry 的資料貼圖 ║
+// ║        算出場景座標、UV、染色與裁切距離，畫進線性 HDR 緩衝；在片段著色器裡對         ║
 // ║        裁切的半平面做每條邊一像素寬的反鋸齒；寫深度的     ║
 // ║        段（障礙物）在單位的頭肩範圍內局部淡出。            ║
 // ║  下游：BridgeLayer（所有段共用同一份原始碼，three 共用     ║
@@ -18,8 +18,8 @@
 // ║  特效權重＝加法或 screen 片段預乘後的最大通道（截在 0～1），  ║
 // ║  不透明度混合的片段是 0。混合狀態由 BridgeLayer 設成只把     ║
 // ║  緩衝的 alpha 乘上（1 − 權重）。fxAll＝整段都是 screen。     ║
-// ║  [ARCH] 頂點還原 3 個 vec4 的裁切距離；沒有上傳的組由原   ║
-// ║  缺省距離補齊，內插與反鋸齒照舊。discard 在               ║
+// ║  [ARCH] 裁切：頂點查資料貼圖裡這一筆的半平面，算出最多 12  ║
+// ║  個距離放進 3 個 vec4，沒用到的給很大的值；discard 在      ║
 // ║  fwidth 之後。MAX_REVEAL_ZONES 經 defines 由 R3D_UNIT 傳入。║
 // ║  [ARCH] 局部淡出（RenderSpec §15「單位」）：片段的 2D 世界   ║
 // ║  座標在某隻單位的頭肩橢圓內，而且片段所在的地面線（頂點的   ║
@@ -32,7 +32,8 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { R3D_BRIDGE } from '../../../constants/render3d';
-import { BRIDGE_CLIP_GROUP_SIZES, BRIDGE_CLIP_INSIDE } from './bridgeShared';
+import { PROJECTED_GLSL } from '../WorldSpace';
+import { CLIP_SIDES, DATA_TEX_WIDTH, QUAD_TEXELS, TAG_ADD } from './BridgeGeometry';
 
 /** 依槽號取樣的二分分支（葉子是常數索引） */
 function sampleChain(lo: number = 0, hi: number = R3D_BRIDGE.BATCH_TEXTURES): string {
@@ -41,25 +42,16 @@ function sampleChain(lo: number = 0, hi: number = R3D_BRIDGE.BATCH_TEXTURES): st
     return `if (slot < ${mid}) { ${sampleChain(lo, mid)} } else { ${sampleChain(mid, hi)} }`;
 }
 
-/** 由緩衝的分組還原成片段著色器原本的 vec4；缺席組不讀舊資料。 */
+/** 沒用到的半平面距離（2D 世界 px），片段著色器算出的覆蓋率是 1 */
+const CLIP_INSIDE = 1e6;
 const CLIP_COMPONENTS = 'xyzw';
-const clipAttributes = BRIDGE_CLIP_GROUP_SIZES.map((size, i) => `attribute vec${size} clip${i};`).join('\n');
-const clipGroups = BRIDGE_CLIP_GROUP_SIZES.map((size, i) =>
-    `vec${size} group${i} = tag.z > ${i}.0 ? clip${i} : vec${size}(${BRIDGE_CLIP_INSIDE.toFixed(1)});`,
-).join('\n    ');
-const clipComponents = BRIDGE_CLIP_GROUP_SIZES.flatMap((size, i) =>
-    Array.from(CLIP_COMPONENTS.slice(0, size), (component) => `group${i}.${component}`),
-);
-const clipVaryings = Array.from({ length: clipComponents.length / CLIP_COMPONENTS.length }, (_, i) => {
-    const start = i * CLIP_COMPONENTS.length;
-    return `vClip${i} = vec4(${clipComponents.slice(start, start + CLIP_COMPONENTS.length).join(', ')});`;
-}).join('\n    ');
+/** 第 i 條半平面的距離寫進 vClip0..2 的哪一個分量 */
+const clipDistances = Array.from({ length: R3D_BRIDGE.MAX_CLIP_PLANES }, (_, i) =>
+    `if (sides > ${i}) vClip${Math.floor(i / CLIP_COMPONENTS.length)}.${CLIP_COMPONENTS[i % CLIP_COMPONENTS.length]} = dot(quadTexel(plane + ${i}).xyz, at);`).join('\n        ');
 
 export const BRIDGE_VERTEX_SHADER = /* glsl */ `
-attribute vec4 color;
-attribute vec2 world;
-attribute vec4 tag;
-${clipAttributes}
+// position＝第幾筆、s、t
+uniform highp sampler2D uQuads;
 
 varying vec2 vUv;
 varying vec4 vColor;
@@ -75,15 +67,30 @@ vec3 srgbToLinear(vec3 c) {
     return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 
+vec4 quadTexel(int i) {
+    return texelFetch(uQuads, ivec2(i % ${DATA_TEX_WIDTH}, i / ${DATA_TEX_WIDTH}), 0);
+}
+${PROJECTED_GLSL}
 void main() {
-    vUv = uv;
-    vColor = vec4(srgbToLinear(color.rgb), color.a);
-    vWorld = world;
-    vGroundZ = position.z;
-    ${clipGroups}
-    ${clipVaryings}
-    vTag = tag.xy;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    int first = int(position.x) * ${QUAD_TEXELS};
+    vec4 a = quadTexel(first), b = quadTexel(first + 1), c = quadTexel(first + 2), d = quadTexel(first + 3);
+    vec2 w = a.xy + position.y * a.zw + position.z * b.xy;
+    vUv = c.xy + position.yz * c.zw;
+    vWorld = w;
+    vec3 rgb = vec3(floor(d.x / 65536.0), mod(floor(d.x / 256.0), 256.0), mod(d.x, 256.0)) / 255.0;
+    vColor = vec4(srgbToLinear(rgb), d.y);
+    vTag = d.z >= ${TAG_ADD}.0 ? vec2(d.z - ${TAG_ADD}.0, 1.0) : vec2(d.z, 0.0);
+    // 貼地：高度固定，地面點在畫的 Y 下方那麼多；直立：地面線固定，高度是地面線減畫的 Y
+    vec3 scene = b.w > 0.5 ? r3dFromProjected(vec2(w.x, w.y + b.z), b.z) : r3dFromProjected(vec2(w.x, b.z), b.z - w.y);
+    vGroundZ = scene.z;
+    vClip0 = vClip1 = vClip2 = vec4(${CLIP_INSIDE.toFixed(1)});
+    int clip = int(d.w);
+    if (clip > 0) {
+        int plane = clip / ${CLIP_SIDES}, sides = clip % ${CLIP_SIDES};
+        vec3 at = vec3(w, 1.0);
+        ${clipDistances}
+    }
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(scene, 1.0);
 }
 `;
 

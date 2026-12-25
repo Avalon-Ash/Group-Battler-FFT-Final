@@ -16,7 +16,6 @@
 // ║  場景座標經相機投影，頂點照畫的順序存放。                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { Vector3, type OrthographicCamera } from 'three';
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import { BridgeSegment, NO_BRIDGE_CLIP, type BridgeFrame } from '../../renderers/bridge/BridgeFrame';
 import { cropToClip, createCropRange } from './BridgeCrop';
@@ -33,9 +32,8 @@ export interface BridgeAreaInput {
     frame: BridgeFrame;
     /** 畫的第 i 筆是紀錄的第幾筆（BridgeGeometry.drawOrder）。 */
     order: Uint32Array;
-    /** BridgeGeometry 的 position 屬性（槽依裁切面數排列）。 */
-    positions: ArrayLike<number> | null;
-    camera: OrthographicCamera;
+    /** 畫的第 i 筆第 c 個角的 2D 世界座標（BridgeGeometry.corner）。 */
+    corner: (i: number, c: number) => { x: number; y: number };
     bufferW: number;
     bufferH: number;
     toBuffer: WorldToBuffer;
@@ -67,7 +65,6 @@ const SCREEN_EDGES = 4;
 const MAX_VERTS = VERTS_PER_QUAD + R3D_BRIDGE.MAX_CLIP_PLANES + SCREEN_EDGES;
 const polyA = new Float64Array(MAX_VERTS * 2);
 const polyB = new Float64Array(MAX_VERTS * 2);
-const corner = new Vector3();
 
 /** 多邊形 src[0..n) 對一條軸對齊的邊裁切（axis 0＝x、1＝y；keepGreater＝保留大於 bound 的那一側） */
 function clipAxis(src: Float64Array, n: number, axis: number, bound: number, keepGreater: boolean, dst: Float64Array): number {
@@ -124,13 +121,13 @@ function emptyRow(segment: string): BridgeAreaRow {
 }
 
 export function measureBridgeAreas(input: BridgeAreaInput): BridgeAreaReport {
-    const { frame, positions, order, camera, bufferW, bufferH, toBuffer: m, marginPx } = input;
+    const { frame, corner, order, bufferW, bufferH, toBuffer: m, marginPx } = input;
     const rows = new Map<number, BridgeAreaRow>();
     const total = emptyRow('TOTAL');
     const range = createCropRange();
     const screen = bufferW * bufferH;
     // 還沒有任何四邊形寫過幾何（沒有 position 屬性）或緩衝尺寸為 0：沒東西可量，回空表
-    if (!positions || !(screen > 0)) return { bufferW, bufferH, rows: [], total };
+    if (!(screen > 0)) return { bufferW, bufferH, rows: [], total };
 
     /** 平行四邊形 o＋s·u＋t·v 的 (s, t) 子矩形 [s0,s1]×[t0,t1] → quadBuf 四個角（緩衝像素） */
     const setSub = (ox: number, oy: number, ux: number, uy: number, vx: number, vy: number, s0: number, s1: number, t0: number, t1: number): void => {
@@ -181,10 +178,9 @@ export function measureBridgeAreas(input: BridgeAreaInput): BridgeAreaReport {
         }
 
         for (let k = 0; k < VERTS_PER_QUAD; k++) {
-            const base = (i * VERTS_PER_QUAD + k) * 3;
-            corner.set(positions[base], positions[base + 1], positions[base + 2]).project(camera);
-            quadBuf[k * 2] = (corner.x + 1) / 2 * bufferW;
-            quadBuf[k * 2 + 1] = (1 - corner.y) / 2 * bufferH;
+            const { x, y } = corner(i, k);
+            quadBuf[k * 2] = m.ox + m.ax * x + m.bx * y;
+            quadBuf[k * 2 + 1] = m.oy + m.ay * x + m.by * y;
         }
         const drawn = areaOnScreen(quadBuf, 4, bufferW, bufferH) / screen;
 
