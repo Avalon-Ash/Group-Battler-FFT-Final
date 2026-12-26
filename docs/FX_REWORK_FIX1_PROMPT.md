@@ -7,16 +7,20 @@
 
 ## 要改成
 **固定的層，一層畫完再畫下一層**，不再有跨資料的逐格交錯：
-1. 沿用的下層：`TILE_OVERLAY`
+1. 沿用：`TILE_OVERLAY`
 2. 鋪設：每一段材質只畫一次，用實例涵蓋它碰到的全部格
-3. 沿用的上層：`OVERLAY`、`HAZARD`、`PROJECTILE`（照 `RenderList` 的子層序，彼此先後由 `BridgeOrder` 照舊處理）
-4. 每幀的：其餘全部（地面 VFX、光環、棋座、核心、空中 VFX、狀態、奧義命中；懸空的詠唱環留在它現在的相對位置）
+3. 沿用：`HAZARD`
+4. 每幀的地面部分：地面 VFX、光環（`SUB_LAYER` 在 `OVERLAY` 之下的）
+5. 沿用：`OVERLAY`
+6. 每幀的其餘：棋座、核心、空中 VFX、狀態、奧義命中、投射物（投射物永遠在最上面，數量少，不沿用，搬回每幀這一份）
+
+懸空的詠唱環留在它現在的相對位置。同一格內誰蓋誰以 `engine/renderers/RenderList.ts` 的 `SUB_LAYER` 與 `RenderSpec` §2 為準；上面的分層和它們不合時，照它們改分層，並在回報裡寫明。
 
 理由：不同格的頂面在畫面上不重疊，高低格的遮擋由深度測試處理（地形與單位先寫好深度），所以同一格裡的先後對了就夠。直立的火焰和別格的粒子之間會有少數先後不同，可以接受；同一格內誰蓋誰不能變。每一層內部照舊用 `BridgeOrder` 重排成批。
 
-因此 `BridgeSequence`、`bridgeTransparentSort`、`schedule` 這一套應該可以刪掉，用 three 的 `renderOrder` 分層就好（`FX_WEIGHT_ORDER`、`ADD_OVERLAP_ORDER` 的相對位置要維持）。沿用的上下兩層各一份幾何，或一份幾何兩段範圍，你選簡單的。每幀那一份不必再依區間切開。
+因此 `BridgeSequence`、`bridgeTransparentSort`、`schedule` 這一套應該可以刪掉，用 three 的 `renderOrder` 分層就好（`FX_WEIGHT_ORDER`、`ADD_OVERLAP_ORDER` 的相對位置要維持）。沿用與每幀的各分幾段，用幾份幾何或一份幾何的幾段範圍，你選簡單的；段數是固定的，不隨格數成長。
 
-`AdditiveOverlap` 的接上與拆下要包住這四層的全部色彩繪製，只接一次、拆一次。
+`AdditiveOverlap` 的接上與拆下要包住全部這幾層的色彩繪製，只接一次、拆一次。
 
 ## 也請檢查
 - `BridgeReuse.update` 每幀把每個 op 的欄位都讀一遍比對。沒走步的幀如果能用便宜的條件先判斷就先判斷；要全比才安全的留著，寫一行為什麼。
