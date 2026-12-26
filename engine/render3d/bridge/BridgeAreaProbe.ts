@@ -7,7 +7,7 @@
 // ║          after   收縮到裁切區域外框（BridgeCrop，目前的外擴） ║
 // ║          visible 裁切區域本身（不外擴；片段著色器真正留下的  ║
 // ║                  上限，沒有計入貼圖透明的部分）             ║
-// ║          drawn   實際寫進頂點緩衝的那一幀幾何（目前的模式） ║
+// ║          drawn   實際交給光柵化的幾何（涵蓋 GPU 鋪設） ║
 // ║        四種都先對緩衝矩形裁切（畫面外不光柵化）。          ║
 // ║  上游：Render3D 探針 bridgeAreas()（動態載入的 chunk，      ║
 // ║        不進入口 bundle）；tools/ui-e2e/r3d-drape-clip.mjs。 ║
@@ -17,7 +17,11 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { R3D_BRIDGE } from '../../../constants/render3d';
-import { BridgeSegment, NO_BRIDGE_CLIP, type BridgeFrame } from '../../renderers/bridge/BridgeFrame';
+import type { HexLayout } from '../../../types';
+import type { BridgeCapture } from '../../renderers/bridge/BridgeCapture';
+import { DRAPE_HEX_HALF_H, DRAPE_HEX_PLANES, DRAPE_HEX_RADIUS, drapePlaneY, writeDrapeHexClip } from '../../renderers/bridge/BridgeDrape';
+import { WorldSpace } from '../WorldSpace';
+import { BRIDGE_PLANE_FLOATS, BridgeSegment, NO_BRIDGE_CLIP, type BridgeFrame } from '../../renderers/bridge/BridgeFrame';
 import { cropToClip, createCropRange } from './BridgeCrop';
 import { BRIDGE_VERTICES_PER_QUAD as VERTS_PER_QUAD } from './bridgeShared';
 
@@ -62,7 +66,7 @@ export interface BridgeAreaReport {
 /** 對緩衝矩形裁切時多邊形最多再多幾個頂點（每條邊最多多一個） */
 const SCREEN_EDGES = 4;
 /** 多邊形頂點數上限：四邊形（可再被裁切半平面各多一個）再被緩衝矩形的四條邊各多一個 */
-const MAX_VERTS = VERTS_PER_QUAD + R3D_BRIDGE.MAX_CLIP_PLANES + SCREEN_EDGES;
+const MAX_VERTS = VERTS_PER_QUAD + R3D_BRIDGE.MAX_CLIP_PLANES + DRAPE_HEX_PLANES + SCREEN_EDGES;
 const polyA = new Float64Array(MAX_VERTS * 2);
 const polyB = new Float64Array(MAX_VERTS * 2);
 
@@ -195,4 +199,89 @@ export function measureBridgeAreas(input: BridgeAreaInput): BridgeAreaReport {
     }
 
     return { bufferW, bufferH, rows: [...rows.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]), total };
+}
+
+/** 只在量測探針被呼叫時展開實例，以舊面積欄位比較 GPU 的矩形與實際裁切範圍。 */
+export function measureBridgeSurface(input: BridgeAreaInput, capture: BridgeCapture, layout: HexLayout,
+    drawnMargin: number, report: BridgeAreaReport): void {
+    const { bufferW, bufferH, toBuffer: m, marginPx } = input;
+    const screen = bufferW * bufferH;
+    if (!(screen > 0)) return;
+    const row = report.rows.find(r => r.segment === 'DRAPE') ?? emptyRow('DRAPE');
+    if (!report.rows.includes(row)) report.rows.push(row);
+    const planes = new Float32Array((R3D_BRIDGE.MAX_CLIP_PLANES + DRAPE_HEX_PLANES) * BRIDGE_PLANE_FLOATS);
+    const range = createCropRange();
+    const src = capture.surface.clipPlaneBuffer();
+    const { sequence, surface } = capture;
+    const put = (buf: Float64Array, k: number, x: number, y: number): void => {
+        buf[k * 2] = m.ox + m.ax * x + m.bx * y;
+        buf[k * 2 + 1] = m.oy + m.ay * x + m.by * y;
+    };
+    const rect = (l: number, t: number, r: number, b: number): number => {
+        if (l >= r || t >= b) return 0;
+        put(quadBuf, 0, l, t); put(quadBuf, 1, r, t); put(quadBuf, 2, r, b); put(quadBuf, 3, l, b);
+        return areaOnScreen(quadBuf, 4, bufferW, bufferH) / screen;
+    };
+    for (let i = 0; i < sequence.count; i++) {
+        const span = sequence.at(i), tile = span.tile;
+        if (!tile) continue;
+        const planeY = drapePlaneY(tile), cx = tile.tx, cy = tile.ty - tile.th;
+        writeDrapeHexClip(planes, 0, cx, cy, DRAPE_HEX_RADIUS, layout);
+        for (let j = span.start; j < span.end; j++) {
+            const q = surface.at(j), member = capture.surfaceMembers[j];
+            const dx = cx - member.x, dy = WorldSpace.unprojectFootDeltaY(tile.y - member.footY);
+            const reach = member.reach + tile.tsize;
+            if (dx * dx + dy * dy > reach * reach || q.ux * q.vy === q.uy * q.vx) continue;
+            const y = q.oy - planeY;
+            const l = q.ox + Math.min(0, q.ux) + Math.min(0, q.vx);
+            const t = y + Math.min(0, q.uy) + Math.min(0, q.vy);
+            const r = q.ox + Math.max(0, q.ux) + Math.max(0, q.vx);
+            const b = y + Math.max(0, q.uy) + Math.max(0, q.vy);
+            if (r < cx - DRAPE_HEX_RADIUS || l > cx + DRAPE_HEX_RADIUS ||
+                b < cy - DRAPE_HEX_HALF_H || t > cy + DRAPE_HEX_HALF_H) continue;
+            let count = DRAPE_HEX_PLANES;
+            if (q.clip !== NO_BRIDGE_CLIP) {
+                const start = surface.clipStartOf(q.clip), n = surface.clipCountOf(q.clip);
+                for (let k = 0; k < n; k++) {
+                    const at = start + k * BRIDGE_PLANE_FLOATS, dst = count++ * BRIDGE_PLANE_FLOATS;
+                    planes[dst] = src[at];
+                    planes[dst + 1] = src[at + 1];
+                    planes[dst + 2] = src[at + 2] + src[at + 1] * planeY;
+                }
+            }
+            put(quadBuf, 0, q.ox, y);
+            put(quadBuf, 1, q.ox + q.ux, y + q.uy);
+            put(quadBuf, 2, q.ox + q.ux + q.vx, y + q.uy + q.vy);
+            put(quadBuf, 3, q.ox + q.vx, y + q.vy);
+            const before = areaOnScreen(quadBuf, 4, bufferW, bufferH) / screen;
+            cropToClip(q.ox, y, q.ux, q.uy, q.vx, q.vy, planes, 0, count, marginPx, range, true, DRAPE_HEX_PLANES);
+            for (let k = 0; k < range.polyCount; k++) {
+                const u = range.poly[k * 2], v = range.poly[k * 2 + 1];
+                put(polyBuf, k, q.ox + u * q.ux + v * q.vx, y + u * q.uy + v * q.vy);
+            }
+            const visible = areaOnScreen(polyBuf, range.polyCount, bufferW, bufferH) / screen;
+            const clippedBox = (expand: number) => rect(Math.max(l, cx - DRAPE_HEX_RADIUS - expand),
+                Math.max(t, cy - DRAPE_HEX_HALF_H - expand), Math.min(r, cx + DRAPE_HEX_RADIUS + expand),
+                Math.min(b, cy + DRAPE_HEX_HALF_H + expand));
+            const after = clippedBox(marginPx), drawn = clippedBox(drawnMargin);
+            for (const item of [row, report.total]) {
+                item.quads++; item.clipped++; item.before += before;
+                item.after += after; item.visible += visible; item.drawn += drawn;
+            }
+        }
+    }
+}
+
+export function mergeBridgeAreas(dst: BridgeAreaReport, src: BridgeAreaReport): void {
+    for (const row of src.rows) {
+        const target = dst.rows.find(r => r.segment === row.segment);
+        if (target) addArea(target, row);
+        else dst.rows.push(row);
+    }
+    addArea(dst.total, src.total);
+}
+
+function addArea(target: BridgeAreaRow, row: BridgeAreaRow): void {
+    target.quads += row.quads; target.clipped += row.clipped; target.before += row.before;
+    target.after += row.after; target.visible += row.visible; target.drawn += row.drawn;
 }

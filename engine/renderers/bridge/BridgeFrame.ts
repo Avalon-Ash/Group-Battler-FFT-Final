@@ -23,7 +23,7 @@
 // ║  [ARCH] 螢幕上的位置只由平行四邊形決定，和 planeY 無關     ║
 // ║  （正交相機）：planeY 錯只會錯遮擋，不會錯位置。           ║
 // ║  [ARCH] 每幀重用同一批物件（pool），紀錄在下一次 reset     ║
-// ║  之前有效。                                                ║
+// ║  之前有效；跨幀紀錄只在對應資料失效時 reset。                                                ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { BridgePlane, type BridgePlaneKind } from './PlaneMark';

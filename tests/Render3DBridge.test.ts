@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     ClampToEdgeWrapping, Color, CustomBlending, LinearFilter, OneFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera,
-    SRGBColorSpace, Vector3, type BufferAttribute, type WebGLRenderer, type ShaderMaterial, type Texture,
+    SRGBColorSpace, ShaderMaterial, Texture, Vector3, type BufferAttribute, type WebGLRenderer,
 } from 'three';
 import { BridgeGeometry, CLIP_SIDES, DATA_TEX_WIDTH, TAG_ADD, uprightNudgePx } from '../engine/render3d/bridge/BridgeGeometry';
 import { BridgeTextures } from '../engine/render3d/bridge/BridgeTextures';
@@ -458,7 +458,7 @@ describe('BridgeLayer', () => {
         add(frame, { image: IMG_B, blend: BridgeBlend.SCREEN });
         l.sync(frame);
         expect(l.info()).toEqual({ quads: 3, runs: 2, nonBlit: 0, badClip: 0, badBlend: 0, badState: 0 });
-        expect(l.group.children).toContain(l.mesh);
+        expect(l.group.getObjectById(l.mesh.id)).toBe(l.mesh);
         expect(l.mesh.visible).toBe(true);
         expect(l.mesh.frustumCulled).toBe(false);
         expect(l.mesh.geometry.groups.map((g) => [g.start, g.count, g.materialIndex])).toEqual([
@@ -579,8 +579,11 @@ describe('BridgeLayer 的加法疊光附件（AdditiveOverlap；森林疊白第�
 
     it('畫序：段色 → 特效權重 → 疊光扣除，都排在下一個整數序之前', () => {
         const l = withOverlap();
-        const [quad, weight, loss] = l.group.children;
-        expect(l.group.children.length).toBe(3);
+        const [live, retained, drape, loss] = l.group.children;
+        const [quad, weight] = live.children;
+        for (const lane of [live, retained, drape]) {
+            expect(lane.children.map(mesh => mesh.renderOrder)).toEqual([0, R3D_BRIDGE.FX_WEIGHT_ORDER]);
+        }
         expect(quad).toBe(l.mesh);
         expect(quad.renderOrder).toBe(0);
         expect(weight.renderOrder).toBe(R3D_BRIDGE.FX_WEIGHT_ORDER);
@@ -590,9 +593,25 @@ describe('BridgeLayer 的加法疊光附件（AdditiveOverlap；森林疊白第�
         expect(loss.renderOrder).toBeLessThan(1);
     });
 
+    it('暖機提交一般與 GPU 鋪設的色彩和 FX_WEIGHT 變體', () => {
+        const l = withOverlap();
+        const warm = l.createWarmup(new Texture());
+        const variants = new Set<string>();
+        warm.group.traverse(node => {
+            if (!('material' in node) || !(node.material instanceof ShaderMaterial)) return;
+            const flags = node.material.defines;
+            if (!flags?.BATCH_TEXTURES) return;
+            variants.add(`${flags.DRAPE_SURFACE ?? 0}/${flags.FX_WEIGHT ?? 0}`);
+        });
+        expect([...variants].sort()).toEqual(['0/0', '0/1', '1/0', '1/1']);
+        warm.disposeGeometry();
+        warm.disposeMaterials();
+        l.dispose();
+    });
+
     it('hasAdditive：這一幀有加法混合的四邊形才畫扣除那一次；每幀重算，空的一幀關掉', () => {
         const l = withOverlap();
-        const loss = l.group.children[2];
+        const loss = l.group.children.at(-1)!;
         expect(loss.visible).toBe(false);
         const plain = new BridgeFrame();
         add(plain);
@@ -613,6 +632,6 @@ describe('BridgeLayer 的加法疊光附件（AdditiveOverlap；森林疊白第�
 
     it('沒給附件（8-bit 路徑）就沒有扣除那一次', () => {
         const l = new BridgeLayer(new BridgeTextures(() => { /* 不經 GL */ }));
-        expect(l.group.children.length).toBe(2);
+        expect(l.group.children.map(batch => batch.children.length)).toEqual([2, 2, 2]);
     });
 });

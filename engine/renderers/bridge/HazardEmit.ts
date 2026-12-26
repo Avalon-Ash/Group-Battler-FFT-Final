@@ -6,7 +6,7 @@
 // ║        紀錄。檢查模式再和記錄畫筆那條路逐筆比對。            ║
 // ║  上游：BridgeCapture（HAZARD op）。                          ║
 // ║  下游：BridgeFrame（和記錄畫筆路徑寫同一種紀錄、寫進同一個   ║
-// ║        frame 的同一個位置，所以橋那一側完全不知道差別）。    ║
+// ║        frame 的同一段的位置，所以橋那一側完全不知道差別）。    ║
 // ║  [ARCH] 層序：直出的紀錄寫在 HAZARD op 在 RenderList 的位置  ║
 // ║  （橋→火→橋保持交錯）；不另開 frame、不整層先畫或後畫。     ║
 // ║  [ARCH] 每個欄位和 記錄畫筆（MaskRecorder）寫出來的          ║
@@ -75,12 +75,12 @@ export class HazardEmitter implements HazardSink {
     private out: BridgeFrame | null = null;
     private groundPlaneY = 0;
     private uprightPlaneY = 0;
-    private lights: EventLightCandidates | null = null;
+    private lights: Pick<EventLightCandidates, 'add'> | null = null;
     private readonly placement: PartPlacement = createPartPlacement();
     private readonly liquidP = createLiquidPlacement();
 
     /** 之後的紀錄寫進 out（HAZARD 段）；planeY 的兩個值同 BridgeCapture.flush（貼地、直立） */
-    public begin(out: BridgeFrame, groundPlaneY: number, uprightPlaneY: number, lights: EventLightCandidates | null = null): void {
+    public begin(out: BridgeFrame, groundPlaneY: number, uprightPlaneY: number, lights: Pick<EventLightCandidates, 'add'> | null = null): void {
         this.out = out;
         this.groundPlaneY = groundPlaneY;
         this.uprightPlaneY = uprightPlaneY;

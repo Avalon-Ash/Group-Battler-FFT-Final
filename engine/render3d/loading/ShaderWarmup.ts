@@ -5,7 +5,7 @@
 // ║        透明與透明（出生／屍體淡出）卡通材質與骨架陰影、    ║
 // ║        單位剪影（UnitXray）、主角輪廓（UnitOutline，§15）、 ║
 // ║        單位合批（UnitBatches）、衝刺拖曳光（UnitTrail）、  ║
-// ║        畫家橋各種混合與寫深度段（BridgeLayer）、障礙物真模 ║
+// ║        畫家橋各種混合、寫深度與 GPU 鋪設（BridgeLayer）、障礙物真模 ║
 // ║        型（ObstacleLayer，開關開著才有）、對位標記球、即時 ║
 // ║        奧義（LiveUlts，編譯在它的 preload，這裡只先畫過）  ║
 // ║        以及後製合成鏈（泛光與色調映射）。                  ║

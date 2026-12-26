@@ -36,8 +36,11 @@ const UNIT = 1 / R3D_SPACE.PX_PER_UNIT;
 const SIN_ELEVATION = Math.sin(R3D_SPACE.ELEVATION_RAD);
 const COS_ELEVATION = Math.cos(R3D_SPACE.ELEVATION_RAD);
 
-/** 著色器版的 fromProjected：p＝(px, py)，h＝高度（世界像素）→ 場景位置 */
+/** 著色器版的 fromProjected 與足跡差值去投影：p＝(px, py)，h＝高度（世界像素）→ 場景位置 */
 export const PROJECTED_GLSL = /* glsl */ `
+vec2 r3dUnprojectFootDelta(vec2 delta) {
+    return delta / vec2(1.0, ${ISO_SCALE_Y.toExponential()});
+}
 vec3 r3dFromProjected(vec2 p, float h) {
     return vec3(p.x, h, p.y) * vec3(${UNIT.toExponential()}, ${(UNIT / COS_ELEVATION).toExponential()}, ${(UNIT / ISO_SCALE_Y).toExponential()});
 }
@@ -47,6 +50,9 @@ const focus = new Vector3();
 const projected = new Vector3();
 
 export const WorldSpace = {
+    /** 投影平面的足跡 Y 差值換成未投影的世界像素。 */
+    unprojectFootDeltaY(py: number): number { return py / ISO_SCALE_Y; },
+
     /** 地面上的長度（世界像素，X 方向或未投影的前後方向）→ 場景單位 */
     groundLength(px: number): number {
         return px * UNIT;

@@ -12,7 +12,7 @@
 // ║  [ARCH] 一段可以有多張來源圖（ADR 0042）：頂點 tag 帶貼圖槽 ║
 // ║  與加法；取樣用 textureLod 0（貼圖沒有 mip），所以分支裡    ║
 // ║  取樣不靠導數。加法與 OVER 共用混合狀態，加法 alpha 是 0。║
-// ║  輔色附件同時累積加法光，供 AdditiveOverlap 合成。         ║
+// ║  貼地變體反算成員 UV，和一般變體共用混合輸出。輔色附件同時累積加法光，供 AdditiveOverlap 合成。         ║
 // ║  [ARCH] 特效權重變體（define FX_WEIGHT，ADR 0033 延伸到新   ║
 // ║  渲染器）：同一份原始碼，顏色輸出 0、alpha 輸出這個片段的    ║
 // ║  特效權重＝加法或 screen 片段預乘後的最大通道（截在 0～1），  ║
@@ -31,6 +31,7 @@
 // ║  所以 position.z 就是場景 Z。                              ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { DRAPE_HEX_HALF_H, DRAPE_HEX_PLANES, DRAPE_HEX_RADIUS } from '../../renderers/bridge/BridgeDrape';
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import { PROJECTED_GLSL } from '../WorldSpace';
 import { CLIP_SIDES, DATA_TEX_WIDTH, QUAD_TEXELS, TAG_ADD } from './BridgeGeometry';
@@ -52,6 +53,16 @@ const clipDistances = Array.from({ length: R3D_BRIDGE.MAX_CLIP_PLANES }, (_, i) 
 export const BRIDGE_VERTEX_SHADER = /* glsl */ `
 // position＝第幾筆、s、t
 uniform highp sampler2D uQuads;
+#ifdef DRAPE_SURFACE
+// x、頂面繪製 y、高度、格半徑（coversTile）。
+uniform int uDrapeTileStart;
+uniform vec3 uDrapeHex[${DRAPE_HEX_PLANES}];
+uniform vec2 uDrapeMargin;
+uniform int uDrapeMeta;
+varying vec2 vDrapeUv;
+varying vec4 vHexA;
+varying vec2 vHexB;
+#endif
 
 varying vec2 vUv;
 varying vec4 vColor;
@@ -75,7 +86,40 @@ void main() {
     int first = int(position.x) * ${QUAD_TEXELS};
     vec4 a = quadTexel(first), b = quadTexel(first + 1), c = quadTexel(first + 2), d = quadTexel(first + 3);
     vec2 w = a.xy + position.y * a.zw + position.z * b.xy;
-    vUv = c.xy + position.yz * c.zw;
+    vec2 st = position.yz;
+    vec2 atClip = w;
+#ifdef DRAPE_SURFACE
+    vec4 tile = quadTexel(uDrapeTileStart + gl_InstanceID);
+    vec3 member = quadTexel(uDrapeMeta + int(position.x)).xyz;
+    vec2 foot = tile.xy + vec2(0.0, tile.z);
+    vec2 distance = r3dUnprojectFootDelta(foot - member.xy);
+    float reach = member.z + tile.w;
+    float determinant = a.z * b.y - a.w * b.x;
+    // 退化或未涵蓋這格：整片移出裁切空間，不做除法。
+    if (determinant == 0.0 || dot(distance, distance) > reach * reach) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+    vec2 extent = vec2(float(${DRAPE_HEX_RADIUS}), float(${DRAPE_HEX_HALF_H}));
+    vec2 quadMin = a.xy + min(vec2(0.0), a.zw) + min(vec2(0.0), b.xy);
+    vec2 quadMax = a.xy + max(vec2(0.0), a.zw) + max(vec2(0.0), b.xy);
+    if (any(lessThan(quadMax, foot - extent)) || any(greaterThan(quadMin, foot + extent))) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+    vec2 low = max(quadMin, foot - extent - uDrapeMargin);
+    vec2 high = min(quadMax, foot + extent + uDrapeMargin);
+    atClip = mix(low, high, position.yz);
+    vec2 delta = atClip - a.xy;
+    st = vec2(delta.x * b.y - delta.y * b.x, a.z * delta.y - a.w * delta.x) / determinant;
+    vDrapeUv = st;
+    vec3 hexAt = vec3(atClip - foot, 1.0);
+    vHexA = vec4(dot(uDrapeHex[0], hexAt), dot(uDrapeHex[1], hexAt), dot(uDrapeHex[2], hexAt), dot(uDrapeHex[3], hexAt));
+    vHexB = vec2(dot(uDrapeHex[4], hexAt), dot(uDrapeHex[5], hexAt));
+    w = atClip - vec2(0.0, tile.z);
+    b.z = tile.z + float(${R3D_BRIDGE.GROUND_LIFT_PX});
+#endif
+    vUv = c.xy + st * c.zw;
     vWorld = w;
     vec3 rgb = vec3(floor(d.x / 65536.0), mod(floor(d.x / 256.0), 256.0), mod(d.x, 256.0)) / 255.0;
     vColor = vec4(srgbToLinear(rgb), d.y);
@@ -87,7 +131,7 @@ void main() {
     int clip = int(d.w);
     if (clip > 0) {
         int plane = clip / ${CLIP_SIDES}, sides = clip % ${CLIP_SIDES};
-        vec3 at = vec3(w, 1.0);
+        vec3 at = vec3(atClip, 1.0);
         ${clipDistances}
     }
     gl_Position = projectionMatrix * modelViewMatrix * vec4(scene, 1.0);
@@ -126,6 +170,11 @@ varying float vGroundZ;
 varying vec4 vClip0;
 varying vec4 vClip1;
 varying vec4 vClip2;
+#ifdef DRAPE_SURFACE
+varying vec2 vDrapeUv;
+varying vec4 vHexA;
+varying vec2 vHexB;
+#endif
 // 貼圖槽、是不是加法：四個角同值，內插後四捨五入
 varying vec2 vTag;
 
@@ -142,6 +191,10 @@ vec4 sampleMap(int slot, vec2 p) {
 void main() {
     ivec2 tag = ivec2(vTag + 0.5);
     float coverage = clipCoverage(vClip0) * clipCoverage(vClip1) * clipCoverage(vClip2);
+#ifdef DRAPE_SURFACE
+    coverage *= clipCoverage(vHexA) * clipCoverage(vec4(vHexB, vec2(${CLIP_INSIDE.toFixed(1)})));
+    if (any(lessThan(vDrapeUv, vec2(0.0))) || any(greaterThan(vDrapeUv, vec2(1.0)))) discard;
+#endif
     if (coverage <= 0.0) discard;
     float fade = 1.0;
 #ifdef REVEAL

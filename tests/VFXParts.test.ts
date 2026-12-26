@@ -64,6 +64,31 @@ const ALL_SPECS: PartSpec[] = [
 // 畫法延後載入；沒等它，烘焙測試只會畫到空白
 await partBakersReady;
 
+describe('retained bridge source', () => {
+    it('keeps an evicted source alive across flushes until its last retained reader leaves', () => {
+        const store = createVFXPartStore(fakeSurface);
+        const image = store.get(ALL_SPECS[0]).frames[0];
+        store.retainSource(image);
+        store.retainSource(image);
+        store.setDeferRelease(true);
+        const released = vi.fn();
+        store.onRelease(released);
+        void store.get(ALL_SPECS[1]).frames;
+        expect(store.evictBytes(1)).toBeGreaterThan(0);
+        store.flushReleased();
+        expect(image.width).toBeGreaterThan(0);
+        expect(released).not.toHaveBeenCalled();
+        store.unretainSource(image);
+        store.setDeferRelease(false);
+        expect(released).not.toHaveBeenCalled();
+        store.unretainSource(image);
+        store.flushReleased();
+        store.flushReleased();
+        expect(image.width).toBe(0);
+        expect(released).toHaveBeenCalledExactlyOnceWith(image);
+    });
+});
+
 describe('VFX part palette', () => {
     it('every ramp and neutral is a #rrggbb color', () => {
         for (const ramp of Object.values(VFX_RAMPS)) {

@@ -61,12 +61,13 @@ export class RenderPipeline {
     private hud = new HUDRenderer();
     private ultWorld = new UltWorldRenderer();
     private renderList = new RenderList();
-    /** 本幀貼地鋪設特效（VFXRenderer 登記、BridgeDrape 逐格記錄；RenderSpec §9） */
+    /** 本幀貼地鋪設特效（VFXRenderer 登記、BridgeDrape 記錄成員；RenderSpec §9） */
     private groundDrape = new GroundDrapeLayer();
     /** 每幀單位快照；唯一寫入者是 build（prepareWorld），其餘只讀 */
     private frames = new UnitFrameStore();
     /** 屍體擊飛滑出已塌陷地塊就墜落用；與 _cachedTerrainH 同生命週期 */
     private _hasGround: ((q: number, r: number) => boolean) | null = null;
+    private bridgeView: (Omit<BridgeInputs, 'isTileValid'> & { isTileValid: BridgeInputs['isTileValid'] }) | null = null;
     private _isTileValid: ((q: number, r: number) => boolean) | null = null;
 
     // [FIX] 避免每幀重建 closure，只在 engine 實例變更時重建
@@ -174,16 +175,20 @@ export class RenderPipeline {
      * 畫家橋（engine/renderers/bridge/BridgeCapture，和 Render3D 一起延後載入）要的這一幀的東西：prepareWorld 排好的 op、
      * 單位快照、這一幀登記好的貼地鋪設、狀態零件層、單位的繪製入口、格子還在不在。唯讀；下一次 prepareWorld 會覆寫。
      */
+    public get isTransitioning(): boolean { return this.transitionPhase !== 'IDLE'; }
+
     public bridgeInputs(): BridgeInputs {
-        return {
+        const inputs = this.bridgeView ??= {
             ops: this.renderList,
             frames: this.frames,
             drape: this.groundDrape,
             status: this.renderer.statusOrchestrator,
             ultWorld: this.ultWorld,
             units: this.renderer.unit,
-            isTileValid: this._isTileValid,
+            isTileValid: null,
         };
+        inputs.isTileValid = this._isTileValid;
+        return inputs;
     }
 
     /**

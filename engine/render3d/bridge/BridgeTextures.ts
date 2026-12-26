@@ -85,6 +85,7 @@ export class BridgeTextures {
     private scratchCtx: CanvasRenderingContext2D | null = null;
     private readonly cache = new Map<CanvasImageSource, TextureEntry>();
     private frame = 0;
+    public retainedSources: ReadonlySet<CanvasImageSource> | null = null;
     private totalBytes = 0;
     private uploads = 0;
     private evictions = 0;
@@ -153,10 +154,10 @@ export class BridgeTextures {
         return texture;
     }
 
-    /** 一幀結束：非零件來源連續 R3D_BRIDGE.TEXTURE_IDLE_FRAMES 幀沒用到就 dispose 並從快取拿掉；零件畫布只隨 onRelease／evictBytes 釋放 */
+    /** 一幀結束：非零件來源連續 R3D_BRIDGE.TEXTURE_IDLE_FRAMES 幀沒用到就 dispose 並從快取拿掉；零件畫布只隨 onRelease／evictBytes 釋放；跨幀紀錄使用中的貼圖保留 */
     public endFrame(): void {
         for (const [image, entry] of this.cache) {
-            if (isPartCanvas(image)) continue;
+            if (isPartCanvas(image) || this.retainedSources?.has(image)) continue;
             if (this.frame - entry.lastFrame >= R3D_BRIDGE.TEXTURE_IDLE_FRAMES) {
                 this.evictEntry(image, entry);
             }
@@ -179,7 +180,7 @@ export class BridgeTextures {
         let freed = 0;
         for (const [image, entry] of this.cache) {
             if (freed >= needBytes) break;
-            if (entry.lastFrame === this.frame) continue;
+            if (entry.lastFrame === this.frame || this.retainedSources?.has(image)) continue;
             this.evictEntry(image, entry);
             freed += entry.bytes;
         }

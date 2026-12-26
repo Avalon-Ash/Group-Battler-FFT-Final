@@ -2,7 +2,7 @@
 // ║  GroundDrape — 貼地鋪設的登記表（FFT 風格：法陣鋪在每格頂面）║
 // ║  職責：本幀的大型平貼特效（法陣、震波、施法預警、詠唱環）  ║
 // ║        不進 RenderList 排序，登記在這裡；BridgeDrape 讀它，║
-// ║        把每個成員記成貼合各格頂面的四邊形。這裡不畫也不    ║
+// ║        每個成員只記一次，由顯示卡鋪到各格。這裡不畫也不    ║
 // ║        裁切。                                              ║
 // ║  上游：VFXRenderer（粒子）、UnitRenderSystem（施法 AOE     ║
 // ║        預警、詠唱環）每幀登記；RenderPipeline 每幀 begin。 ║
@@ -16,8 +16,7 @@
 import type { Particle } from "../presentation/vfx/state";
 import type { HexLayout } from "../../types";
 import { ParticleRenderer } from "../presentation/vfx/renderers/ParticleRenderer";
-import { GROUND_DRAPE, ISO_SCALE_Y } from "../../constants";
-import type { RenderOp } from "./RenderList";
+import { GROUND_DRAPE } from "../../constants";
 import type { Agent } from "../core/Agent";
 
 /** 以單位為參數、畫在原點（特效中心＝地平面）的貼地繪製函式。必須是靜態函式參考（不每幀建立閉包）。 */
@@ -35,6 +34,7 @@ export interface DrapeMemberInfo {
     ownQ: number;
     ownR: number;
     blend: GlobalCompositeOperation;
+    reach: number;
 }
 
 interface DrapeEntry extends DrapeMemberInfo {
@@ -42,8 +42,6 @@ interface DrapeEntry extends DrapeMemberInfo {
     /** 非粒子的鋪設來源（與 p 擇一） */
     painter: DrapePainter | null;
     painterAgent: Agent | null;
-    /** 未投影的涵蓋半徑（已乘 REACH_MARGIN）：判斷哪些格被蓋到；懸空平面不逐格判斷，是 0 */
-    reach: number;
     progress: number;
 }
 
@@ -75,17 +73,8 @@ export class GroundDrapeLayer {
         out.ownQ = e.ownQ;
         out.ownR = e.ownR;
         out.blend = e.blend;
+        out.reach = e.reach;
         return true;
-    }
-
-    /** 第 index 個成員是否蓋到這一格 */
-    public coversTile(index: number, op: RenderOp): boolean {
-        if (index < 0 || index >= this.count) return false;
-        const e = this.entries[index];
-        const dx = op.tx - e.x;
-        const dy = (op.y - e.footY) / ISO_SCALE_Y;
-        const reach = e.reach + op.tsize;
-        return dx * dx + dy * dy <= reach * reach;
     }
 
     /** 把第 index 個成員畫在給定的 ctx 原點（原點＝成員中心） */

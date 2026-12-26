@@ -1,15 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GroundDrapeLayer, type DrapeMemberInfo } from '../engine/renderers/GroundDrape';
-import { GROUND_DRAPE, HEX_SIZE, ISO_SCALE_Y } from '../constants';
-import type { RenderOp } from '../engine/renderers/RenderList';
+import { GROUND_DRAPE } from '../constants';
 import type { Agent } from '../engine/core/Agent';
 import type { Particle } from '../engine/presentation/vfx/state';
 
 const agent = {} as Agent;
 const HALF_W = 100;
-const REACH = HALF_W * GROUND_DRAPE.REACH_MARGIN + HEX_SIZE;
-const tileAt = (tx: number, y: number) => ({ tx, y, tsize: HEX_SIZE }) as unknown as RenderOp;
-const blank = (): DrapeMemberInfo => ({ x: 0, footY: 0, planeZ: 0, ownQ: 0, ownR: 0, blend: 'copy' });
+const REACH = HALF_W * GROUND_DRAPE.REACH_MARGIN;
+const blank = (): DrapeMemberInfo => ({ x: 0, footY: 0, planeZ: 0, ownQ: 0, ownR: 0, blend: 'copy', reach: 0 });
 
 function read(layer: GroundDrapeLayer, index: number): DrapeMemberInfo {
     const out = blank();
@@ -25,9 +23,9 @@ describe('GroundDrapeLayer（貼地鋪設的登記表）', () => {
         layer.addPainted(vi.fn(), agent, 3, 4, HALF_W);
         layer.addPlane(vi.fn(), agent, 5, 6, 40, 7, 8);
         expect(layer.size).toBe(3);
-        expect(read(layer, 0)).toEqual({ x: 1, footY: 2, planeZ: NaN, ownQ: 0, ownR: 0, blend: 'lighter' });
-        expect(read(layer, 1)).toEqual({ x: 3, footY: 4, planeZ: NaN, ownQ: 0, ownR: 0, blend: GROUND_DRAPE.PAINTER_BLEND });
-        expect(read(layer, 2)).toEqual({ x: 5, footY: 6, planeZ: 40, ownQ: 7, ownR: 8, blend: GROUND_DRAPE.PLANE_BLEND });
+        expect(read(layer, 0)).toEqual({ x: 1, footY: 2, planeZ: NaN, ownQ: 0, ownR: 0, blend: 'lighter', reach: REACH });
+        expect(read(layer, 1)).toEqual({ x: 3, footY: 4, planeZ: NaN, ownQ: 0, ownR: 0, blend: GROUND_DRAPE.PAINTER_BLEND, reach: REACH });
+        expect(read(layer, 2)).toEqual({ x: 5, footY: 6, planeZ: 40, ownQ: 7, ownR: 8, blend: GROUND_DRAPE.PLANE_BLEND, reach: 0 });
         expect(layer.readMember(3, blank())).toBe(false);
     });
 
@@ -46,14 +44,4 @@ describe('GroundDrapeLayer（貼地鋪設的登記表）', () => {
         expect(flat).toHaveBeenCalledOnce();
     });
 
-    it('蓋到哪些格：未投影距離在「範圍 × REACH_MARGIN ＋ 格半徑」以內', () => {
-        const layer = new GroundDrapeLayer();
-        layer.begin();
-        layer.addPainted(vi.fn(), agent, 10, 20, HALF_W);
-        expect(layer.coversTile(0, tileAt(10 + REACH - 1, 20))).toBe(true);
-        expect(layer.coversTile(0, tileAt(10 + REACH + 1, 20))).toBe(false);
-        expect(layer.coversTile(0, tileAt(10, 20 + (REACH - 1) * ISO_SCALE_Y))).toBe(true);
-        expect(layer.coversTile(0, tileAt(10, 20 + (REACH + 1) * ISO_SCALE_Y))).toBe(false);
-        expect(layer.coversTile(1, tileAt(10, 20))).toBe(false);
-    });
 });

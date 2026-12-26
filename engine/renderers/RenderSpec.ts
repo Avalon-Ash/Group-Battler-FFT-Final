@@ -8,7 +8,7 @@
 // [ARCH] §15: ground cover (GroundCover, last-mile 4a v3, ?cover=0 off) replaces the decor sprites on biomes in R3D_GROUND_COVER.BIOMES once its models and atlas are preloaded (public/assets/cover3d, camera-facing plant cards baked from TreeGen by tools/assets/scenery/bake_cover.mjs, ADR 0063), one InstancedMesh per species sharing one material; every instance belongs to the tile it stands on and sits on that tile's top from WorldSpace.fromTileOp (standing tiles only, collapsing tiles drop theirs); points cover the whole hex, a world-space noise picks meadow vs bare, cliff-edge sides are inset; eligible tiles from GroundDecor.groundCoverCells; each tile's cover amount tints its top toward GROUND_TINT and fades its rim lines (aTileCover, colour only); writes depth but never over unit-stencil pixels (no silhouette), renderOrder between units and xray; instances on a slope sit at rampHeightAt (same formula as the shader); wind and unit-foot squash change shape only, never the tile anchor, height or order.
 // [ARCH] §15: live ultimates (fx/LiveUlts, ADR 0059): a VFX op whose part is a film with a live recipe (ultimates and some small skills, ADR 0060) is drawn as a real 3D effect instead of a bridge record. Anchor = WorldSpace.fromDrawn(op.tx, op.y + op.sortBias, op.ty): same screen position and front ground line as the film billboard; scale, fade and progress come from the particle; renderOrder sits after bridge add-overlap and before xray; colour only, never writes HDR alpha.
 // [ARCH] §15: painter bridge records are 2D-world parallelograms + explicit plane marks; WorldSpace.fromGroundPlane / fromUprightPlane decide depth only.
-// [ARCH] §15: clipped bridge quads (drape per-tile hex, hazard) are shrunk to the bounding box of their clip region in BridgeGeometry (BridgeCrop, margin = R3D_BRIDGE.CROP_MARGIN_BUFFER_PX buffer px); only the rasterised extent changes, uv/world stay the same affine function of the original quad, records/order/blend/colour untouched, the shader still anti-aliases every clip edge.
+// [ARCH] §15: BridgeGeometry/BridgeCrop bounds ordinary clipped quads (e.g. hazards). The drape vertex program bounds tile instances on the GPU. Both use the crop margin in buffer pixels and preserve the affine UV mapping.
 // [ARCH] §15: 3D units read UNIT/CORPSE ops (op.unitFrame); WorldSpace.fromUnitFrame shares fromDrawn with tiles; pose is derived per frame (UnitPose), no cross-frame animation state.
 // [ARCH] §15: occlusion silhouette in the new renderer (UnitXray): reversed depth test + stencil, tinted with the unit's faction colour; only OBSTACLE OVER bridge runs write depth; brightness/colour only, never position, height or order.
 // [ARCH] §15：主角輪廓用獨立模板位元，在剪影後畫。外擴只用投影後的 CSS 像素。
@@ -239,7 +239,7 @@ export class RenderSpec {
         s += "所以它不再是 RenderList 的 op，而是和 FFT 的範圍標記一樣**鋪在它蓋到的每一格頂面**：\n\n";
         s += "- 登記：VFXRenderer.submitRenderables 對符合條件的粒子呼叫 GroundDrapeLayer.add（engine/renderers/GroundDrape.ts，每幀 begin，登記項池化）。它只是登記表，不畫。\n";
         s += "  條件：isGround（§7）且投影後半高 ≥ GROUND_DRAPE.MIN_HALF_H。其餘貼地特效維持 §1 的 VFX (isGround) op。\n";
-        s += "- 繪製：BridgeDrape 在每個 TERRAIN op 的格線標示之後，把蓋到這一格的成員（足跡座標判斷）記成貼在該格頂面的四邊形，\n";
+        s += "- 繪製：BridgeDrape 每幀記成員一次，BridgeLayer 在每個 TERRAIN op 的格線標示之後，由頂點著色器將蓋到這一格的成員（足跡座標判斷）貼在該格頂面，\n";
         s += "  裁成該格頂面的六角（格半徑 + CLIP_EXPAND_PX，相鄰格重疊避免接縫；裁切在片段著色器算），特效的地平面貼在該格頂面：\n";
         s += "  y = 特效足跡 Y（含轉場位移）+ 該格漂浮位移（TERRAIN op.ty − op.y）− 該格高度（op.th）。所以橫跨不同高度的法陣在每格各自貼合頂面，VOID／MAGMA 跟著地塊浮動。紀錄的細節見 §15「畫家橋」。\n";
         s += "- 掉落中的地塊（op.z < 0）不畫鋪設特效。\n";
@@ -340,8 +340,9 @@ export class RenderSpec {
         s += "planeY＝所屬 op 的排序鍵（op.y ＋ op.sortBias，§2 的鍵在這裡變成鉛直面站的那條地面線），推移照段（BridgeGeometry.uprightNudgePx）：AURA、VFX、STATUS、ULT_IMPACT、CORE_FRONT 往鏡頭 R3D_BRIDGE.UNIT_DEPTH_PX，CORE_BEHIND 往後同樣多，其餘 0。兩者投回螢幕都是 (x, 繪製 Y)：planeY 與推移只決定深度，不決定位置。\n";
         s += "平面是明確標記不照形狀猜：drawPart 的 ground（engine/renderers/bridge/PlaneMark）蓋過段的預設（BRIDGE_SEGMENT_PLANE）。四邊形做深度測試，彼此的先後＝紀錄的順序＝RenderList 的順序，最後接狀態零件層與奧義命中光爆（K3）；只有障礙物（OBSTACLE 段）的不透明度混合（OVER）那幾段寫深度（片段不透明度 < R3D_BRIDGE.OBSTACLE_ALPHA_CUT 丟掉），其餘段（含障礙物的加法疊層）都不寫（BridgeGeometry 的 bridgeWritesDepth，寫不寫也是切段的條件之一）。障礙物寫深度是為了讓單位被它擋住的部分有深度可比（單位的剪影）；它之後才畫的透明四邊形（特效、棋座）因此被擋在它後面，和它們的直立面位置一致。同組透明網格依 R3D_BRIDGE 的畫序畫：畫家橋段色、特效權重、HDR 疊光扣除；扣光只讀當幀疊光，依扣除比例減少特效權重，暖機群組不畫扣光。\n";
         s += "障礙物的受光色：寫深度的障礙物段乘群系表的 obstacleTint（BridgeLayer.setLook；其他段乘白色），只改顏色。值由 BiomeLook 內插，目前只有沙漠不是白色。驗收：tests/Render3DBridge.test.ts。\n";
+        s += "- 危害、格線標示、投射物的紀錄與資料貼圖可跨幀沿用。BridgeSequence 保留它們與每幀紀錄交錯的畫序。\n";
         s += "- 貼地鋪設與懸空平面（DRAPE 段，engine/renderers/bridge/BridgeDrape）：GroundDrapeLayer 的每個成員每幀只在記錄畫筆上畫一次（原點＝成員中心），不合成離屏圖。\n";
-        s += "  貼頂面的成員：對每個蓋到的 TERRAIN op（掉落中的不畫；接在格線標示之後）複製紀錄，位置加 (成員 x, 成員足跡 Y − planeY)，plane＝GROUND、planeY＝op.y −（op.ty − op.th），裁成那一格頂面的六角（writeDrapeHexClip，半徑 DRAPE_HEX_RADIUS）。\n";
+        s += "  貼頂面的成員：著色器讀取成員及 TERRAIN op（掉落中的不畫；接在格線標示之後），位置加 (成員 x, 成員足跡 Y − planeY)，plane＝GROUND、planeY＝op.y −（op.ty − op.th），裁成那一格頂面的六角（writeDrapeHexClip，半徑 DRAPE_HEX_RADIUS）。\n";
         s += "  懸空平面（詠唱環）：整個成員在施法者腳下那格的 TERRAIN op 記一次（那格這一幀沒有 op 就在最後補），planeY＝planeZ、不裁切；被較高的地塊與單位擋住交給深度測試。\n";
         s += "- 奧義命中光爆（ULT_IMPACT 段，UltWorldRenderer.drawImpact）：狀態零件層之後逐顆記，加法、UPRIGHT，planeY＝imp.y＋這一顆這一刻的半徑；畫在 (imp.x, imp.y − imp.z)。\n";
         s += "- 來源圖的解析度：世界解析度比主畫布低時（受限裝置），像素數到 R3D_BRIDGE.DOWNSCALE_MIN_PIXELS 的來源圖先縮到世界解析度再上傳（engine/render3d/bridge/BridgeTextures）。\n";

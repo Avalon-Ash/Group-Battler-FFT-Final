@@ -39,7 +39,7 @@
 // ║  單位（UNIT／CORPSE op，UnitLayer＋UnitModelStore＋衝刺    ║
 // ║  拖曳光 UnitTrail）、畫家橋（ADR 0039：BridgeCapture 把    ║
 // ║  特效、格線標示、棋座、核心、狀態外觀、障礙物記成紀錄，    ║
-// ║  BridgeLayer 畫成有深度的四邊形）。橋的來源圖只在第一次    ║
+// ║  BridgeLayer 沿用沒變的紀錄，鋪設由 GPU 展開）。橋的來源圖只在第一次    ║
 // ║  用到時、包在載入窗裡上傳。                                ║
 // ║  [ARCH] 單位的頭肩淡出範圍（RevealZones）由 UnitLayer.sync    ║
 // ║  每幀填、BridgeLayer 的著色器讀；探針 setRevealVisible 只給    ║
@@ -75,6 +75,7 @@ import { createBackend, type Backend, type FrameInfo } from './backend/Backend';
 import { readBackendKnobs } from './backend/BackendKnobs';
 import { installUploadCounter, type UploadCounter, type UploadCounts } from './backend/UploadCounter';
 import type { BridgeAreaReport } from './bridge/BridgeAreaProbe';
+import { BridgeReuse } from '../renderers/bridge/BridgeReuse';
 import { BridgeLayer, type BridgeLayerInfo } from './bridge/BridgeLayer';
 import { BRIDGE_LEDGER_OWNER, BridgeTextures, type BridgeTextureStats } from './bridge/BridgeTextures';
 import { BiomeLook } from './lighting/BiomeLook';
@@ -253,6 +254,8 @@ export class Render3D {
     private timingEnabled = false;
     private readonly timingSum = { frames: 0, captureMs: 0, bridgeSyncMs: 0, renderMs: 0 };
     private readonly bridgeFrame = new BridgeFrame();
+    private readonly bridgeReuse = new BridgeReuse();
+    private bridgeLayout: GameEngine['mapConfig']['layout'] = 'FLAT';
     private readonly bridgeTextures: BridgeTextures;
     private readonly terrainTextures: TerrainTextures;
     private readonly bridge: BridgeLayer;
@@ -445,6 +448,7 @@ export class Render3D {
         }
         this.disposeWarmupMaterials?.();
         this.disposeWarmupMaterials = null;
+        this.bridgeCapture.invalidate();
         vfxPartStore.setDeferRelease(false);
         this.unbindPartRelease();
         this.unbindDisplayOptions();
@@ -664,10 +668,14 @@ export class Render3D {
             this.liveUlts.sync(pipeline.worldOps);
             this.impactFx.setGround(R3D_BIOMES[engine.currentScene.textureType].tileSide);
             this.impactFx.sync(battleTime);
-            const capture = this.bridgeCapture.capture(pipeline.bridgeInputs(), engine.mapConfig.layout, battleTime, this.bridgeFrame);
-            if (timed) tBridge = performance.now();
             this.bridgeCropMarginPx = this.bridgeCropMarginBufferPx * (lW / renderer.camera.zoom) / this.bufferW;
-            this.bridge.sync(capture, this.bridgeCrop ? this.bridgeCropMarginPx : null);
+            const crop = this.bridgeCrop ? this.bridgeCropMarginPx : null;
+            const inputs = pipeline.bridgeInputs(), layout = this.bridgeLayout = engine.mapConfig.layout;
+            const reuse = this.bridgeReuse.update(engine, inputs.ops, battleTime, hoveredHex, highlight,
+                pipeline.isTransitioning, renderer.camera.zoom, crop, this.sourceScale);
+            const capture = this.bridgeCapture.capture(inputs, layout, battleTime, this.bridgeFrame, reuse);
+            if (timed) tBridge = performance.now();
+            this.bridge.sync(capture, crop, this.bridgeCapture, layout);
             if (timed) tSync = performance.now();
         }
         if (this.eventLights) {
@@ -880,21 +888,26 @@ export class Render3D {
                 this.bridgeCropMarginBufferPx = marginBufferPx ?? R3D_BRIDGE.CROP_MARGIN_BUFFER_PX;
             },
             bridgeAreas: async () => {
-                const { measureBridgeAreas } = await import('./bridge/BridgeAreaProbe');
+                const { measureBridgeAreas, measureBridgeSurface, mergeBridgeAreas } = await import('./bridge/BridgeAreaProbe');
                 const kx = this.bufferW / this.logicalW;
                 const ky = this.bufferH / this.logicalH;
                 const o = WorldSpace.toCanvas(WorldSpace.fromProjected(0, 0, 0, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 });
                 const ex = WorldSpace.toCanvas(WorldSpace.fromProjected(1, 0, 0, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 });
                 const ey = WorldSpace.toCanvas(WorldSpace.fromProjected(0, 1, 0, this.scratch), this.camera, this.logicalW, this.logicalH, { x: 0, y: 0, depth: 0 });
-                return measureBridgeAreas({
+                const input = {
                     frame: this.bridgeFrame,
                     order: this.bridge.drawOrder(),
-                    corner: (i, c) => this.bridge.corner(i, c),
+                    corner: (i: number, c: number) => this.bridge.corner(i, c),
                     bufferW: this.bufferW,
                     bufferH: this.bufferH,
                     toBuffer: { ox: o.x * kx, oy: o.y * ky, ax: (ex.x - o.x) * kx, ay: (ex.y - o.y) * ky, bx: (ey.x - o.x) * kx, by: (ey.y - o.y) * ky },
                     marginPx: this.bridgeCropMarginPx,
-                });
+                };
+                const report = measureBridgeAreas(input);
+                mergeBridgeAreas(report, measureBridgeAreas({ ...input, frame: this.bridgeCapture.retained,
+                    order: this.bridge.drawOrder(true), corner: (i, c) => this.bridge.corner(i, c, true) }));
+                measureBridgeSurface(input, this.bridgeCapture, this.bridgeLayout, this.bridgeCrop ? this.bridgeCropMarginPx : 0, report);
+                return report;
             },
             setXrayVisible: (visible) => {
                 this.units.setXrayEnabled(visible);

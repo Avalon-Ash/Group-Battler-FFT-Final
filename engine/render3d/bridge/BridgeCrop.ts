@@ -17,11 +17,12 @@
 // ║  跑。                                                       ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { DRAPE_HEX_PLANES } from '../../renderers/bridge/BridgeDrape';
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import { BRIDGE_PLANE_FLOATS } from '../../renderers/bridge/BridgeFrame';
 
 /** 多邊形頂點數的上限：單位正方形 4 個，每個半平面最多多一個 */
-const MAX_POLY_VERTS = 4 + R3D_BRIDGE.MAX_CLIP_PLANES;
+const MAX_POLY_VERTS = 4 + R3D_BRIDGE.MAX_CLIP_PLANES + DRAPE_HEX_PLANES;
 
 /** 算裁切區域本身的外框時，起點用這麼大的正方形（2D 世界 px，邊長的一半；比任何戰場都大） */
 const WORLD_HALF = 1e5;
@@ -136,13 +137,13 @@ function clipSquare(
 /**
  * 四邊形 (ox, oy)＋s·(ux, uy)＋t·(vx, vy) 對 planes[start ..] 的 count 個半平面（nx·x＋ny·y＋c ≥ 0 是裡面，
  * 2D 世界 px）裁切，外框外擴 margin（世界 px），寫進 out。回傳 false＝外擴後也沒有任何可見範圍（整筆可以不畫）。
- * count 超過 R3D_BRIDGE.MAX_CLIP_PLANES 的部分不算（著色器也不套）。wantPoly＝true 才另外填不外擴的多邊形（量測用）。
+ * 探針可另外帶鋪設六角的半平面；一般 count 超過 R3D_BRIDGE.MAX_CLIP_PLANES 的部分不算（著色器也不套）。wantPoly＝true 才另外填不外擴的多邊形（量測用）。
  */
 export function cropToClip(
     ox: number, oy: number, ux: number, uy: number, vx: number, vy: number,
-    planes: ArrayLike<number>, start: number, count: number, margin: number, out: CropRange, wantPoly = false,
+    planes: ArrayLike<number>, start: number, count: number, margin: number, out: CropRange, wantPoly = false, hexPlanes = 0,
 ): boolean {
-    const used = Math.min(count, R3D_BRIDGE.MAX_CLIP_PLANES);
+    const used = Math.min(count, R3D_BRIDGE.MAX_CLIP_PLANES + hexPlanes);
     if (wantPoly) {
         // 先算不外擴的（暫存陣列會被下一次 clipSquare 覆寫，先複製出來）
         const tightN = clipSquare(ox, oy, ux, uy, vx, vy, planes, start, used, 0);

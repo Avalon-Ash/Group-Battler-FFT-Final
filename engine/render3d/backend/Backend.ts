@@ -19,6 +19,7 @@
 // ║  pixelRatio 固定 1：和主畫布同一組整數，不各自取整。       ║
 // ║  [ARCH] HDR 緩衝用半浮點；拿不到附件就退 8 位元            ║
 // ║  （使用者的 iPhone 沒有 EXT_float_blend，不能用 32 位元）。║
+// ║  [ARCH] 透明排序讓橋的三份幾何共用同一個畫序。           ║
 // ║  [ARCH] context 遺失由 WebGLRenderer 自己復原，這裡只計數；║
 // ║  dispose 時移除監聽並經 WEBGL_lose_context 主動還回系統。  ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -27,6 +28,7 @@ import { BufferGeometry, Float32BufferAttribute, HalfFloatType, Mesh, NoToneMapp
 import { BloomEffect, EffectAttribute, EffectComposer, EffectPass, KernelSize, RenderPass, TiltShiftEffect, type Effect, type Pass } from 'postprocessing';
 import { R3D_ATMOSPHERE, R3D_POST, R3D_POST_PROPOSALS, type R3dGrade } from '../../../constants/render3d';
 import { isMemoryConstrainedDevice } from '../../renderers/RenderQuality';
+import { bridgeTransparentSort } from '../bridge/BridgeLayer';
 import { AdditiveOverlap } from './AdditiveOverlap';
 import type { BackendKnobs } from './BackendKnobs';
 import { FxToneMapping } from './FxToneMapping';
@@ -128,6 +130,7 @@ function gpuString(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
 export function createBackend(canvas: HTMLCanvasElement, onRestored: () => void, knobs: BackendKnobs = {}): Backend {
     // 反鋸齒由合成器的多重取樣緩衝做，畫布本身不開
     const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false });
+    renderer.setTransparentSort(bridgeTransparentSort);
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = knobs.shadows !== false;
     renderer.shadowMap.type = PCFShadowMap;

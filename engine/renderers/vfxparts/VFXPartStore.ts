@@ -158,9 +158,11 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     const releaseListeners = new Set<PartReleaseListener>();
     let ledger: MemoryLedgerSink | null = null;
 
-    /** 延後釋放：記錄端先記下來源圖、稍後才上傳，所以淘汰的來源圖留到 flushReleased 才通知並釋放 */
+    /** 延後釋放：記錄端先記下來源圖、稍後才上傳，所以淘汰的來源圖留到 flushReleased 且沒有跨幀引用才通知並釋放 */
     let deferRelease = false;
     const pending: PartImage[] = [];
+    const retained = new WeakMap<CanvasImageSource, number>();
+    let sourceRevision = 0;
 
     function releaseImage(image: PartImage): void {
         for (const listener of releaseListeners) listener(image);
@@ -170,8 +172,13 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     }
 
     function flushReleased(): void {
-        for (let i = 0; i < pending.length; i++) releaseImage(pending[i]);
-        pending.length = 0;
+        let kept = 0;
+        for (let i = 0; i < pending.length; i++) {
+            const image = pending[i];
+            if (retained.has(image)) pending[kept++] = image;
+            else releaseImage(image);
+        }
+        pending.length = kept;
     }
 
     function releaseEntry(entry: CacheEntry): void {
@@ -181,7 +188,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         bytes -= entry.bytes;
         ledger?.remove(PART_LEDGER_OWNER, entry.bytes);
         for (let i = 0; i < fs.length; i++) {
-            if (deferRelease) pending.push(fs[i]);
+            if (deferRelease || retained.has(fs[i])) pending.push(fs[i]);
             else releaseImage(fs[i]);
         }
     }
@@ -210,6 +217,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
     }
 
     function clear(): void {
+        sourceRevision++;
         const entries = Array.from(cache.values());
         cache.clear();
         for (let i = 0; i < entries.length; i++) releaseEntry(entries[i]);
@@ -232,6 +240,7 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
 
     /** 連續圖解碼完成：丟掉先前留白的條目（別的格數版本已經做好的留著），持有中的 sprite 下次讀 frames 會重做；沒有條目直接收下整張原圖就釋放它 */
     function filmReady(id: VFXFilmId, sheet: ImageBitmap): void {
+        sourceRevision++;
         filmSheets.set(id, sheet);
         for (const [key, entry] of Array.from(cache)) {
             if (!entry.waiting || entry.sprite.filmId !== id) continue;
@@ -341,6 +350,15 @@ export function createVFXPartStore(createSurface: PartSurfaceFactory = createCan
         /** 開關延後釋放；關掉時把還排著的立刻釋放 */
         setDeferRelease: (on: boolean): void => { deferRelease = on; if (!on) flushReleased(); },
         flushReleased,
+        sourceRevision: (): number => sourceRevision,
+        retainSource(image: CanvasImageSource): void {
+            retained.set(image, (retained.get(image) ?? 0) + 1);
+        },
+        unretainSource(image: CanvasImageSource): void {
+            const count = retained.get(image);
+            if (count === 1) retained.delete(image);
+            else if (count !== undefined) retained.set(image, count - 1);
+        },
         evictBytes,
         setBakeScale,
         clear,
