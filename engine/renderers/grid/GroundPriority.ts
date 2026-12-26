@@ -1,8 +1,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║ GroundPriority — 一格只畫一種底（ADR 0085）                ║
 // ║ 職責：每格記下有哪幾種貼地的東西，回答「最高的是哪一種」。 ║
-// ║ 上游：GridRenderStrategy 寫旗標；GroundDrapeLayer 補上      ║
-// ║ 技能圖案蓋住的格。                                         ║
+// ║ 上游：GridRenderStrategy 寫旗標。                           ║
 // ║ [ARCH] painters 只問 topAt／drapeAt，不自己判斷別層；       ║
 // ║ 直立的火焰、煙、冰晶不受限；不改座標（§12）。               ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -11,7 +10,7 @@ import { getAgentSkin } from '../../../data/units/factionTint';
 import { castAim } from '../../systems/combat/SkillStateMachine';
 
 /** 位元由小到大＝優先權由高到低：最低的那個位元就是這一格唯一畫的種類 */
-export const GroundFlag = { LastStand: 1, Warning: 2, Cast: 4, Pattern: 8, Hazard: 16, Status: 32, Zone: 64, Light: 128 } as const;
+export const GroundFlag = { LastStand: 1, Warning: 2, Cast: 4, Hazard: 8, Status: 16, Zone: 32, Light: 64 } as const;
 const F = GroundFlag;
 
 /** 優先權最高的種類（GroundFlag 的一個值）；0＝這一格沒有東西 */
@@ -66,14 +65,11 @@ class GroundPriorityTable {
     }
     flagsAt(q: number, r: number): number { return this.flags[this.index(q, r)] ?? 0; }
     topAt(q: number, r: number): number { return topGround(this.flagsAt(q, r)); }
-    /**
-     * 有詠唱底色的格不再鋪圖案；詠唱圖案自己的格（Cast 但沒有底色，isCasterCenteredTelegraph）只鋪詠唱圖案。
-     * 圖案只擦到邊的格（沒有 Pattern）遇到危害或狀態就讓給它們。
-     */
+    /** 技能圖案（法陣、震波）不帶資訊，只鋪在空的格；詠唱圖案另外能鋪在自己的格（Cast 但沒有底色，isCasterCenteredTelegraph） */
     drapeAt(q: number, r: number): DrapeAccessKind {
-        const top = this.topAt(q, r);
-        if (top === F.Cast) return this.castColorAt(q, r) === undefined ? DrapeAccess.CAST_ONLY : DrapeAccess.NONE;
-        return top === F.LastStand || top === F.Warning || top === F.Hazard || top === F.Status ? DrapeAccess.NONE : DrapeAccess.ANY;
+        const flags = this.flagsAt(q, r);
+        if (flags === 0) return DrapeAccess.ANY;
+        return topGround(flags) === F.Cast && this.castColorAt(q, r) === undefined ? DrapeAccess.CAST_ONLY : DrapeAccess.NONE;
     }
     addCast(q: number, r: number, agent: Agent): void {
         const i = this.index(q, r);

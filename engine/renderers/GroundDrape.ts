@@ -16,9 +16,7 @@
 import type { Particle } from "../presentation/vfx/state";
 import type { HexLayout } from "../../types";
 import { ParticleRenderer } from "../presentation/vfx/renderers/ParticleRenderer";
-import { GROUND_DRAPE, ISO_SCALE_Y } from "../../constants";
-import { groundPriority, GroundFlag } from "./grid/GroundPriority";
-import { RenderOpType, type RenderList } from "./RenderList";
+import { GROUND_DRAPE } from "../../constants";
 import type { Agent } from "../core/Agent";
 
 /** 以單位為參數、畫在原點（特效中心＝地平面）的貼地繪製函式。必須是靜態函式參考（不每幀建立閉包）。 */
@@ -66,27 +64,6 @@ export class GroundDrapeLayer {
     }
 
     public get size(): number { return this.count; }
-
-    /**
-     * 全部登記完之後呼叫一次：格心在技能圖案裡的格算被它蓋住（GroundFlag.Pattern），
-     * 再把每一格能鋪什麼寫進 TERRAIN op（RenderSpec §12）。
-     */
-    public resolveTiles(ops: RenderList): void {
-        if (this.count === 0) return;
-        for (let i = 0; i < ops.count; i++) {
-            const op = ops.ops[i];
-            if (op.type !== RenderOpType.TERRAIN || op.z < 0) continue;
-            for (let k = 0; k < this.count; k++) {
-                const e = this.entries[k];
-                if (!e.p) continue;
-                const dx = op.tx - e.x, dy = (op.y - e.footY) / ISO_SCALE_Y, half = e.reach / GROUND_DRAPE.REACH_MARGIN;
-                if (dx * dx + dy * dy > half * half) continue;
-                groundPriority.mark(op.tq, op.tr, GroundFlag.Pattern);
-                break;
-            }
-            op.oDrape = groundPriority.drapeAt(op.tq, op.tr);
-        }
-    }
 
     /** 讀第 index 個成員的資料（填進呼叫端暫存 out，不配置）；超出範圍回傳 false */
     public readMember(index: number, out: DrapeMemberInfo): boolean {

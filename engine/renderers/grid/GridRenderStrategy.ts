@@ -162,6 +162,7 @@ export class GridRenderStrategy {
                 (isWarning ? F.Warning : 0) | (isLastStand ? F.LastStand : 0) | (base ? F.Hazard : 0) |
                 (status?.floorColor ? F.Status : 0) | (zoneShown ? F.Zone : 0) |
                 (op.oLightCol && op.oLightInt > 0 ? F.Light : 0));
+            op.oDrape = groundPriority.drapeAt(q, r);
 
             op.oHasUnit = !engine.isRunning && this._unitPresence.has(key);
             op.time = globalTime;

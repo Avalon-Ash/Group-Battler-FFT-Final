@@ -43,7 +43,7 @@ export class RenderOp {
     oHazard: SpatialHazard | undefined;
     /** HAZARD：同格幾個危害裡由它當底（GridRenderStrategy.topHazard） */
     oHazardBase: boolean = false;
-    /** TERRAIN：貼地鋪設在這一格能畫什麼（GroundDrapeLayer.resolveTiles） */
+    /** TERRAIN：貼地鋪設在這一格能畫什麼（GroundPriority.drapeAt） */
     oDrape: DrapeAccessKind = DrapeAccess.ANY;
     oLightCol: string | null = null;
     oLightInt: number = 0;
