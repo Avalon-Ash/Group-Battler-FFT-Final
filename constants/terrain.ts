@@ -25,8 +25,6 @@ export const TACTICAL_COLORS = {
  * FREQ 是 rad/s，脈動值 pulse ∈ [0, 1]，ALPHA＝BASE＋pulse×PULSE。
  */
 export const GRID_OVERLAY = {
-    /** Ground fill priority (RenderSpec section 12); same-rank zone wins over light. */
-    PRIORITY: { CAST_DIM: 0.35, HAZARD_DIM: 0.5, STATUS_DIM: 0.25, WARNING_FILL_MAX: 0.55 },
     LAST_STAND: { LIFT: 2, FREQ: 15, RADIUS: 0.98, FILL: '#c084fc', FILL_ALPHA: 0.2, FILL_PULSE: 0.3, STROKE: '#f0abfc', LINE_W: 1.5, LINE_PULSE: 1.5, STROKE_ALPHA: 0.4, STROKE_PULSE: 0.4 },
     /** 地格狀態底色（STATUS_VISUALS.floorColor）缺不透明度時的預設 */
     STATUS_FLOOR_ALPHA: 0.4,
@@ -43,9 +41,9 @@ export const GRID_OVERLAY = {
      * 預警格（下一次縮圈那一圈）：暗紅薄底＋亮的內緣光，格子一眼看得出，彩度讓給單位（last-mile 包 1）；盲評兩次說難讀後薄底加厚、
      * 脈動下限拉高，再加一圈深色外框（OUTLINE，畫在底色外緣 TILE.FILL_RADIUS；寬 OUTLINE_W px）把紅格從暖土崖上切出來。
      * 紅格對受光崖面的亮度差下限 15（npm run r3d:floor-readability；使用者 12-10 定）：底色 #ff6a58 連跑兩次量到 22.0、23.0
-     * （#ff5a48 是 16.6～19.8，餘裕不夠）。底色透明度被 PRIORITY.WARNING_FILL_MAX 封住，所以動顏色的明度，不動透明度。
+     * （#ff5a48 是 16.6～19.8，餘裕不夠）。底色透明度 0.55 是使用者 2026-10-27 看圖選的，要調就動顏色的明度。
      */
-    WARNING: { FREQ: 5, ALPHA_MIN: 0.7, ALPHA_PULSE: 0.3, FILL: '#ff6a58', EDGE: '#ffb0a6', FILL_ALPHA: 0.8, EDGE_ALPHA: 1, CORE_ALPHA: 0.6, OUTLINE: '#1a0806', OUTLINE_W: 4 },
+    WARNING: { FREQ: 5, ALPHA_MIN: 0.7, ALPHA_PULSE: 0.3, FILL: '#ff6a58', EDGE: '#ffb0a6', FILL_ALPHA: 0.55, EDGE_ALPHA: 1, CORE_ALPHA: 0.6, OUTLINE: '#1a0806', OUTLINE_W: 4 },
     /** 射程（只描格邊）與施法範圍（詠唱預警、PLAY 範圍預覽：底色＋格邊，施法者陣營色）。CAST_BLEND＝施法範圍的混合方式：
      *  screen 在亮色地面（冰原、沙漠）上同色系會被洗掉看不見（2026-11-24 PLAY 截圖），所以施法範圍用一般疊加，射程維持 screen */
     RANGE: { FILL_ALPHA: 0.35, EDGE_ALPHA: 0.55, CORE_ALPHA: 0.3, CAST_BLEND: 'source-over' as GlobalCompositeOperation },

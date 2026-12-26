@@ -11,7 +11,7 @@
 import { GameEngine, Agent } from "../../game";
 import { GridCache } from "./GridCache";
 import { RenderList, RenderOpType } from "../RenderList";
-import { Hex, Skill } from "../../../types";
+import { Hex, Skill, SpatialHazard } from "../../../types";
 import { HEX_SIZE, ISO_SCALE_Y, ZONE_RENDER, GRID_TRANSITION_PARAM, UNIT_OUTLINE } from "../../../constants";
 import { HexUtils } from "../../utils";
 import { VisualMath } from "../../math/VisualMath";
@@ -21,6 +21,18 @@ import { HAZARD_VISUALS } from '../../../data/vfx/hazard_visuals';
 import { STATUS_VISUALS } from '../../../data/vfx/status_visuals';
 import { aimedCast } from '../../systems/ui/castTargeting';
 import { outlineKindOf } from '../units/outlineKind';
+
+/** 同一格有好幾個危害時誰當底：中心圖案在這格的先，再看剩多久，平手取先來的。給 type 就只比那一種 */
+function topHazard(list: readonly SpatialHazard[], q: number, r: number, type?: SpatialHazard['type']): SpatialHazard | undefined {
+    let best: SpatialHazard | undefined, bestRank = -Infinity;
+    for (const h of list) {
+        if (type !== undefined && h.type !== type) continue;
+        const centered = h.centerQ === q && h.centerR === r && HAZARD_VISUALS[h.type].centerLayers !== undefined;
+        const rank = centered ? Infinity : h.duration;
+        if (best === undefined || rank > bestRank) { best = h; bestRank = rank; }
+    }
+    return best;
+}
 
 export class GridRenderStrategy {
     private _unitPresence = new Set<string>();
@@ -60,11 +72,14 @@ export class GridRenderStrategy {
                 // Check for casting AOE to highlight
                 if (a.castingSkillIdx !== -1 && a.currentTelegraph) {
                     const skill = a.skills[a.castingSkillIdx];
-                    if (skill && !isCasterCenteredTelegraph(a, skill)) {
+                    if (skill) {
+                        // 腳下的範圍由詠唱圖案表示：佔住這些格，但不上底色
+                        const pattern = isCasterCenteredTelegraph(a, skill);
                         const telegraph = a.currentTelegraph;
                         for (let i = 0; i < telegraph.length; i++) {
                             const c = telegraph[i];
-                            groundPriority.addCast(c.q, c.r, a);
+                            if (pattern) groundPriority.mark(c.q, c.r, F.Cast);
+                            else groundPriority.addCast(c.q, c.r, a);
                         }
                     }
                 }
@@ -106,15 +121,17 @@ export class GridRenderStrategy {
             }
 
             const hazardsAtTile = engine.getSpatialHazardsAt(q, r);
-            let hasLiquid = false;
+            const base = topHazard(hazardsAtTile, q, r);
             for (const h of hazardsAtTile) {
-                if (HAZARD_VISUALS[h.type].liquid) hasLiquid = true;
+                // 同一種危害疊在同一格只畫一份
+                if (topHazard(hazardsAtTile, q, r, h.type) !== h) continue;
                 const hOp = renderList.next();
                 hOp.type = RenderOpType.HAZARD;
                 hOp.tq = q; hOp.tr = r; hOp.th = tile.h;
                 hOp.tx = px; hOp.ty = visualSurfaceY + bob; 
                 hOp.y = visualBaseY; // 同上：危害不再因格高排到站在其上的單位之後（DEPTH_ORDER_FINDINGS §1-2）
                 hOp.oHazard = h;
+                hOp.oHazardBase = h === base;
                 hOp.time = globalTime;
             }
 
@@ -137,15 +154,14 @@ export class GridRenderStrategy {
             const isWarning = engine.map.warningTiles.has(key);
             const isLastStand = engine.state.isLastStand && engine.state.finalHex?.q === q && engine.state.finalHex?.r === r;
 
-            // Fill the shared budget before any op is drawn. Only actual zone fills participate.
+            // 先寫好每格有哪些種類，畫的時候才問最高的是哪一種
             const zone = op.oDanger;
-            const zoneFill = zone && (HexUtils.dist(tile, zone) < zone.progress * (zone.radius + ZONE_RENDER.WAVE_OVERSHOOT));
+            const zoneShown = zone && (HexUtils.dist(tile, zone) < zone.progress * (zone.radius + ZONE_RENDER.WAVE_OVERSHOOT) + ZONE_RENDER.WAVE_WIDTH);
             const status = op.oStatus ? STATUS_VISUALS[op.oStatus] : undefined;
-            groundPriority.set(q, r,
-                (isWarning ? F.Warning : 0) | (isLastStand ? F.LastStand : 0) |
-                (isCastAOE ? F.Cast : 0) | (hasLiquid ? F.Hazard : 0) |
-                (status?.floorColor ? F.Status : 0) | (zoneFill ? F.Zone : 0) |
-                (op.oLightCol && op.oLightInt > 0 ? F.Light : 0) | (isHoverRange ? F.Range : 0));
+            groundPriority.mark(q, r,
+                (isWarning ? F.Warning : 0) | (isLastStand ? F.LastStand : 0) | (base ? F.Hazard : 0) |
+                (status?.floorColor ? F.Status : 0) | (zoneShown ? F.Zone : 0) |
+                (op.oLightCol && op.oLightInt > 0 ? F.Light : 0));
 
             op.oHasUnit = !engine.isRunning && this._unitPresence.has(key);
             op.time = globalTime;
@@ -161,7 +177,7 @@ export class GridRenderStrategy {
                 // 舊的半格前緣 sortBias 會蓋住同格的障礙物（拿掉障礙物 h*0.7 加成後才顯現，DEPTH_ORDER_FINDINGS）。
                 overlayOp.sortBias = 0;
                 overlayOp.tsize = HEX_SIZE;
-                overlayOp.oRange = isHoverRange || isCastAOE;
+                overlayOp.oRange = isHoverRange;
                 overlayOp.oRangeCol = rangeSkill?.color || '';
                 overlayOp.oHover = isHover;
                 overlayOp.oWarning = isWarning;

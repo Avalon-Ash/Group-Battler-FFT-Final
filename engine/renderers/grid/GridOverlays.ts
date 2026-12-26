@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// [ARCH] Upstream GroundPriority: fill budgets only; zone color uses the same faction skin as castColorAt.
+// [ARCH] 一格只畫 GroundPriority.topAt 的那一種（§12）；射程與滑過只有格邊，不佔種類。區域色和 castColorAt 用同一份陣營色。
 // ║  GridOverlays — 地格疊層（背水一戰、地格狀態底色、區域、光源、║
 // ║  預警、射程、滑過），逐格向量六角                            ║
 // ║  [ARCH] 錨點＝getIsoVisualY(baseY, h) 再 applyLayerBias       ║
@@ -17,7 +17,7 @@ import { VisualMath } from "../../math/VisualMath";
 import { GRID_OVERLAY } from "../../../constants";
 import { SoftTile, type SoftTileLook } from "./SoftTile";
 
-import { groundPriority } from './GroundPriority';
+import { groundPriority, GroundFlag as F } from './GroundPriority';
 
 const LOOK: SoftTileLook = { fill: '', edge: '', fillAlpha: 0, edgeAlpha: 0, coreAlpha: 0 };
 
@@ -48,17 +48,18 @@ export const GridOverlays = {
     ) {
         // SSOT: Calculate surface Y via projection formula
         const G = GRID_OVERLAY;
-        const layers = groundPriority.at(q, r);
+        const top = groundPriority.topAt(q, r);
+        const castColor = groundPriority.castColorAt(q, r);
         const visualSurfaceY = VisualMath.getIsoVisualY(baseY, height);
         const drawY = VisualMath.applyLayerBias(visualSurfaceY, 'OVERLAY');
 
-        if (isLastStand) {
+        if (isLastStand && top === F.LastStand) {
             ctx.save();
             const L = G.LAST_STAND;
             ctx.translate(x, drawY - L.LIFT);
             const pulse = (Math.sin(globalTime * L.FREQ) + 1) / 2;
             ctx.fillStyle = L.FILL;
-            ctx.globalAlpha = (L.FILL_ALPHA + pulse * L.FILL_PULSE) * layers.lastStand;
+            ctx.globalAlpha = L.FILL_ALPHA + pulse * L.FILL_PULSE;
             HexGeometry.traceHex(ctx, 0, 0, size * L.RADIUS, true, layout);
             ctx.fill();
 
@@ -70,20 +71,20 @@ export const GridOverlays = {
             ctx.restore();
         }
 
-        if (specialStatus && specialStatus !== 'NONE') {
+        if (specialStatus && top === F.Status) {
             const def = STATUS_VISUALS[specialStatus];
             if (def && def.floorColor) {
                 ctx.save();
                 ctx.translate(x, drawY);
                 ctx.fillStyle = def.floorColor;
-                ctx.globalAlpha = (def.floorOpacity || G.STATUS_FLOOR_ALPHA) * layers.status;
+                ctx.globalAlpha = def.floorOpacity || G.STATUS_FLOOR_ALPHA;
                 HexGeometry.traceHex(ctx, 0, 0, size, true, layout);
                 ctx.fill();
                 ctx.restore();
             }
         }
 
-        if (zoneInfo) {
+        if (zoneInfo && top === F.Zone) {
             const dist = HexUtils.dist({q, r}, {q: zoneInfo.q, r: zoneInfo.r});
             ZoneRenderer.drawTileZoneEffect(
                 ctx, x, drawY - G.ZONE_LIFT, size,
@@ -91,11 +92,11 @@ export const GridOverlays = {
                 zoneInfo.radius,
                 getFactionSkin(zoneInfo.team).fallbackBodyColor,
                 zoneInfo.progress,
-                layout, layers.zone
+                layout
             );
         }
 
-        if (lightColor && lightIntensity > 0 && layers.light > 0) {
+        if (lightColor && lightIntensity > 0 && top === F.Light) {
             ctx.save();
             ctx.translate(x, drawY);
             ctx.globalCompositeOperation = 'screen'; 
@@ -106,20 +107,19 @@ export const GridOverlays = {
             ctx.restore();
         }
 
-        if (isRange || isHover || hasUnit || isWarning) {
+        if (isRange || isHover || hasUnit || isWarning || castColor) {
             ctx.save();
             // 預警／射程／滑過再多抬 MARK_LIFT，保證蓋在地格底色之上
             const overlayY = drawY - G.MARK_LIFT;
             ctx.translate(x, overlayY); 
             
-            if (isWarning) {
+            if (isWarning && top === F.Warning) {
                 const W = G.WARNING;
                 const pulse = (Math.sin(globalTime * W.FREQ) + 1) / 2;
                 ctx.globalAlpha = W.ALPHA_MIN + pulse * W.ALPHA_PULSE;
-                drawTile(ctx, W.FILL, W.EDGE, Math.min(W.FILL_ALPHA, G.PRIORITY.WARNING_FILL_MAX) * layers.warning, W.EDGE_ALPHA, W.CORE_ALPHA, size, layout);
+                drawTile(ctx, W.FILL, W.EDGE, W.FILL_ALPHA, W.EDGE_ALPHA, W.CORE_ALPHA, size, layout);
                 // 深色外框：紅格的外緣和下方的崖拉開明度差
                 ctx.save();
-                ctx.globalAlpha *= layers.warning;
                 ctx.strokeStyle = W.OUTLINE;
                 ctx.lineWidth = W.OUTLINE_W;
                 HexGeometry.traceHex(ctx, 0, 0, size * G.TILE.FILL_RADIUS, true, layout);
@@ -127,20 +127,15 @@ export const GridOverlays = {
                 ctx.restore();
             }
 
-            ctx.globalCompositeOperation = 'screen';
             ctx.globalAlpha = 1;
-            if (isRange) {
-                const R = G.RANGE;
-                const castColor = groundPriority.castColorAt(q, r);
-                if (castColor && layers.cast > 0) {
-                    ctx.globalCompositeOperation = R.CAST_BLEND;
-                    ctx.globalAlpha = layers.cast;
-                    drawTile(ctx, castColor, castColor, R.FILL_ALPHA, R.EDGE_ALPHA, R.CORE_ALPHA, size, layout);
-                    ctx.globalAlpha = 1;
-                    ctx.globalCompositeOperation = 'screen';
-                }
-                if (layers.range > 0) drawTile(ctx, rangeColor, rangeColor, 0, R.EDGE_ALPHA, R.CORE_ALPHA, size, layout);
+            const R = G.RANGE;
+            if (castColor && top === F.Cast) {
+                ctx.globalCompositeOperation = R.CAST_BLEND;
+                drawTile(ctx, castColor, castColor, R.FILL_ALPHA, R.EDGE_ALPHA, R.CORE_ALPHA, size, layout);
             }
+            ctx.globalCompositeOperation = 'screen';
+            // 射程的格邊讓給施法範圍：PLAY 瞄準時範圍預覽一定落在射程裡，兩種格邊疊在一起會洗成白色
+            if (isRange && !castColor) drawTile(ctx, rangeColor, rangeColor, 0, R.EDGE_ALPHA, R.CORE_ALPHA, size, layout);
             if (isHover) {
                 const H = G.HOVER;
                 drawTile(ctx, H.STROKE, H.STROKE, H.FILL_ALPHA, H.EDGE_ALPHA, H.CORE_ALPHA, size, layout);

@@ -1,46 +1,25 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║ GroundPriority — 逐格地面資訊倍率與重用索引表              ║
-// ║ 職責：純函式解析填色優先序；上游 GridRenderStrategy 每幀寫 ║
-// ║ [ARCH] painters 只讀倍率／逐格施法色；不改座標（§12）。     ║
+// ║ GroundPriority — 一格只畫一種底（ADR 0085）                ║
+// ║ 職責：每格記下有哪幾種貼地的東西，回答「最高的是哪一種」。 ║
+// ║ 上游：GridRenderStrategy 寫旗標；GroundDrapeLayer 補上      ║
+// ║ 技能圖案蓋住的格。                                         ║
+// ║ [ARCH] painters 只問 topAt／drapeAt，不自己判斷別層；       ║
+// ║ 直立的火焰、煙、冰晶不受限；不改座標（§12）。               ║
 // ╚══════════════════════════════════════════════════════════╝
-import { GRID_OVERLAY } from '../../../constants';
 import type { Agent, Hex, Skill } from '../../../types';
 import { getAgentSkin } from '../../../data/units/factionTint';
 import { castAim } from '../../systems/combat/SkillStateMachine';
 
-export const GroundFlag = { Warning: 1, LastStand: 2, Cast: 4, Hazard: 8, Status: 16, Zone: 32, Light: 64, Range: 128 } as const;
-export interface GroundLayers {
-    readonly range: number;
-    readonly urgent: number;
-    readonly warning: number;
-    readonly lastStand: number;
-    readonly cast: number;
-    readonly hazard: number;
-    readonly status: number;
-    readonly zone: number;
-    readonly light: number;
-}
+/** 位元由小到大＝優先權由高到低：最低的那個位元就是這一格唯一畫的種類 */
+export const GroundFlag = { LastStand: 1, Warning: 2, Cast: 4, Pattern: 8, Hazard: 16, Status: 32, Zone: 64, Light: 128 } as const;
 const F = GroundFlag;
-const P = GRID_OVERLAY.PRIORITY;
-// 全組合在模組載入時解析一次；每幀純查表，不配置倍率物件。
-const layers: readonly GroundLayers[] = Array.from({ length: F.Range * 2 }, (_, flags) => {
-    const urgent = !!(flags & (F.Warning | F.LastStand));
-    const cast = !!(flags & F.Cast), hazard = !!(flags & F.Hazard), status = !!(flags & F.Status);
-    const higherThanZone = urgent || cast || hazard || status;
-    return Object.freeze({
-        // 射程只描格邊；同格有施法範圍時讓給範圍（兩者都是 screen 疊加的格邊，疊在一起會洗成白色、分不出來，PLAY 瞄準時範圍預覽一定落在射程裡）
-        range: flags & F.Range ? (cast ? 0 : 1) : 0,
-        urgent: urgent ? 1 : 0,
-        warning: flags & F.Warning ? (flags & F.LastStand ? 0 : 1) : 0,
-        lastStand: flags & F.LastStand ? 1 : 0,
-        cast: cast ? (urgent ? P.CAST_DIM : 1) : 0,
-        hazard: hazard ? (urgent || cast ? P.HAZARD_DIM : 1) : 0,
-        status: status ? (urgent || cast || hazard ? P.STATUS_DIM : 1) : 0,
-        zone: flags & F.Zone ? (higherThanZone ? 0 : 1) : 0,
-        light: flags & F.Light ? (higherThanZone || (flags & F.Zone) ? 0 : 1) : 0,
-    });
-});
-export function resolveGroundLayers(flags: number): GroundLayers { return layers[flags]; }
+
+/** 優先權最高的種類（GroundFlag 的一個值）；0＝這一格沒有東西 */
+export function topGround(flags: number): number { return flags & -flags; }
+
+/** 貼地鋪設在一格能畫什麼：都不畫、只有詠唱圖案、都可以 */
+export const DrapeAccess = { NONE: 0, CAST_ONLY: 1, ANY: 2 } as const;
+export type DrapeAccessKind = typeof DrapeAccess[keyof typeof DrapeAccess];
 
 /** Telegraph 是完整、未裁切的 AOE 圓之有效格；中心取座標平均不能處理地圖邊界。
  *  改用包圍範圍中點也不可靠；明確目標（與建立 telegraph 相同來源）為中心 SSOT。
@@ -80,15 +59,27 @@ class GroundPriorityTable {
         const x = q - this.minQ, y = r - this.minR;
         return x >= 0 && x < this.width && y >= 0 && y < this.height ? y * this.width + x : -1;
     }
-    set(q: number, r: number, flags: number): void {
+    /** 補上旗標（begin 之後是 0） */
+    mark(q: number, r: number, flags: number): void {
         const i = this.index(q, r);
-        if (i >= 0) this.flags[i] = flags;
+        if (i >= 0) this.flags[i] |= flags;
     }
     flagsAt(q: number, r: number): number { return this.flags[this.index(q, r)] ?? 0; }
-    at(q: number, r: number): GroundLayers { return resolveGroundLayers(this.flagsAt(q, r)); }
+    topAt(q: number, r: number): number { return topGround(this.flagsAt(q, r)); }
+    /**
+     * 有詠唱底色的格不再鋪圖案；詠唱圖案自己的格（Cast 但沒有底色，isCasterCenteredTelegraph）只鋪詠唱圖案。
+     * 圖案只擦到邊的格（沒有 Pattern）遇到危害或狀態就讓給它們。
+     */
+    drapeAt(q: number, r: number): DrapeAccessKind {
+        const top = this.topAt(q, r);
+        if (top === F.Cast) return this.castColorAt(q, r) === undefined ? DrapeAccess.CAST_ONLY : DrapeAccess.NONE;
+        return top === F.LastStand || top === F.Warning || top === F.Hazard || top === F.Status ? DrapeAccess.NONE : DrapeAccess.ANY;
+    }
     addCast(q: number, r: number, agent: Agent): void {
         const i = this.index(q, r);
-        if (i >= 0 && this.colors[i] === undefined) this.colors[i] = getAgentSkin(agent).fallbackBodyColor;
+        if (i < 0) return;
+        this.flags[i] |= F.Cast;
+        if (this.colors[i] === undefined) this.colors[i] = getAgentSkin(agent).fallbackBodyColor;
     }
     castColorAt(q: number, r: number): string | undefined { return this.colors[this.index(q, r)]; }
 }

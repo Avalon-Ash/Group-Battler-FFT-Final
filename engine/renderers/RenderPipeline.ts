@@ -232,6 +232,7 @@ export class RenderPipeline {
         this._viewportScratch.camera = camera;
         this.renderer.vfxRenderer.submitRenderables(this.renderList, engine, this.renderer.vfx, this.groundDrape, terrainH, engine.mapConfig, this.transitionT, this.transitionPhase, this._viewportScratch);
         this.renderer.unit.submitRenderables(this.renderList, this.frames, t, this.groundDrape);
+        this.groundDrape.resolveTiles(this.renderList);
         this.renderList.sort();
     }
 }

@@ -5,6 +5,7 @@
 // ║ [ARCH] 事件光依原四邊形錨點找第一個保留該點的頂面。     ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { DrapeAccess } from '../grid/GroundPriority';
 import type { HexLayout } from '../../../types';
 import { GROUND_DRAPE, HEX_SIZE, ISO_SCALE_Y } from '../../../constants';
 import { HexGeometry } from '../../graphics/utils/HexGeometry';
@@ -97,7 +98,7 @@ export class BridgeDrape {
             return true;
         },
     };
-    private readonly info: DrapeMemberInfo = { x: 0, footY: 0, planeZ: NaN, ownQ: 0, ownR: 0, blend: 'source-over', reach: 0 };
+    private readonly info: DrapeMemberInfo = { x: 0, footY: 0, planeZ: NaN, ownQ: 0, ownR: 0, blend: 'source-over', reach: 0, cast: false };
     private readonly clipScratch = new Float32Array(MAX_CLIP_PLANES * BRIDGE_PLANE_FLOATS);
     private readonly hex = new Float32Array(DRAPE_HEX_FLOATS);
     private readonly buckets = new Map<number, number>();
@@ -155,7 +156,7 @@ export class BridgeDrape {
                 q.clip = this.shiftClip(frame, q.clip, info.x, shiftY, frame);
                 if (!raised) {
                     const m = this.members[k] ??= { ...info };
-                    m.x = info.x; m.footY = info.footY; m.reach = info.reach;
+                    m.x = info.x; m.footY = info.footY; m.reach = info.reach; m.cast = info.cast;
                 }
             }
         }
@@ -174,12 +175,13 @@ export class BridgeDrape {
         lights: EventLightCandidates | null): void {
         if (op.z < 0) return;
         const padY = op.tsize * ISO_SCALE_Y;
-        if (op.tx + op.tsize >= this.minX && op.tx - op.tsize <= this.maxX &&
+        if (op.oDrape !== DrapeAccess.NONE && op.tx + op.tsize >= this.minX && op.tx - op.tsize <= this.maxX &&
             op.y + padY >= this.minY && op.y - padY <= this.maxY) {
             this.tiles.push(op);
             if (lights) {
                 const planeY = drapePlaneY(op);
                 for (let i = this.lightHead[index] ?? -1; i >= 0; i = this.nextLight[i]) {
+                    if (op.oDrape === DrapeAccess.CAST_ONLY && !this.members[i].cast) continue;
                     const a = this.surfaceAnchors[i], q = this.surface.at(i);
                     lights.add(anchorX(q, a), anchorY(q, a) - planeY, planeY, true, a.light!, a.scale, q.alpha);
                 }

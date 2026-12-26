@@ -78,11 +78,11 @@ export class BridgeReuse {
             this.read(op.y); this.read(op.z); this.read(op.tx); this.read(op.ty); this.read(op.th);
             this.read(op.sortBias);
             this.read(op.tq); this.read(op.tr); this.read(op.tsize);
-            this.read(groundPriority.flagsAt(op.tq, op.tr));
+            this.read(groundPriority.topAt(op.tq, op.tr));
             this.read(groundPriority.castColorAt(op.tq, op.tr));
             if (op.type === RenderOpType.HAZARD) {
                 const hazard = op.oHazard;
-                this.read(hazard?.type); this.read(hazard?.duration);
+                this.read(hazard?.type); this.read(hazard?.duration); this.read(op.oHazardBase);
                 this.read(hazard?.centerQ); this.read(hazard?.centerR);
             } else if (op.type === RenderOpType.OVERLAY) {
                 this.read(op.oRange); this.read(op.oRangeCol); this.read(op.oHover);

@@ -273,12 +273,14 @@ export class RenderSpec {
         s += "- 奧義命中光爆（UltWorldRenderer）：表現層狀態，世界座標，由畫家橋記成直立面（§15 的 ULT_IMPACT 段）。奧義名稱沿用施法者頭頂的喊招文字。畫面橫幅與詠唱暗場＋聚光都已於 2026-10-21 依使用者回饋移除：詠唱短於 5 秒不得加全畫面亮度變化（來不及聚焦，只會亮暗交替）。\n\n";
         s += "--- \n\n";
 
-        s += "## 12. Per-cell ground information priority\n\n";
-        s += "GridRenderStrategy is the sole writer: begin clears reusable Uint8Array flags and per-cell casting colors before submit. Capacity grows only when map bounds grow. GridOverlays and HazardPainter read resolveGroundLayers; ZoneRenderer receives its fill multiplier. No coordinate or layer-order change.\n";
-        s += "| Rank | Ground fill | When a higher rank is present |\n|---|---|---|\n| 1 | Shrink warning, final cell / last stand | Warning fill capped at WARNING_FILL_MAX (0.55); border pulse unchanged |\n| 2 | Telegraph | x0.35 |\n| 3 | Hazard liquid base | x0.5; smoke and part layers unchanged |\n| 4 | Unit status floor | x0.25 |\n| 5 | Zone inside tint, tile light | Hidden |\n";
-        s += "Ties: last stand wins over warning fill (both keep borders); zone tint wins over light. Player hover and range are border-only and unrestricted, except that a range border yields to a cast footprint on the same cell (PLAY aim preview sits inside the range wash). Cast footprints blend with GRID_OVERLAY.RANGE.CAST_BLEND. AOE ground patterns and skill effects remain unrestricted. Parameter SSOT: GRID_OVERLAY.PRIORITY.\n";
+        s += "## 12. 一格只畫一種底（ADR 0085）\n\n";
+        s += "同一格貼地的東西互斥，只畫優先權最高的那一種。GroundPriority 每格記下有哪幾種（GroundFlag，位元由小到大＝優先權由高到低），topAt 回答最高的那一種；painters 只問它。GridRenderStrategy 寫旗標，GroundDrapeLayer.resolveTiles 在全部登記完後補上技能圖案。不改座標與層序。\n";
+        s += "| 優先 | 種類 | 畫的人 |\n|---|---|---|\n| 1 | 最終格（LastStand） | GridOverlays |\n| 2 | 縮圈警告（Warning） | GridOverlays |\n| 3 | 詠唱範圍（Cast）：底色，或施法者腳下的詠唱圖案 | GridOverlays、§9 鋪設 |\n| 4 | 技能貼地圖案（Pattern）：法陣、震波 | §9 鋪設 |\n| 5 | 危害的底（Hazard）：液面、貼地的層、冰封的矮冰塊 | HazardPainter |\n| 6 | 單位狀態底色（Status） | GridOverlays |\n| 7 | 區域底色與波紋（Zone） | ZoneRenderer |\n| 8 | 主角腳下的地塊光（Light） | GridOverlays |\n";
+        s += "不受限：危害直立的火焰、煙、冰晶；射程與滑過的格邊（射程讓給有詠唱底色的格）；半高不到 GROUND_DRAPE.MIN_HALF_H 的小型貼地特效；懸空的詠唱環；單位腳下的棋座與狀態圈。\n";
+        s += "技能圖案：格心在圖案裡才算被它蓋住；只擦到邊的格，有危害或狀態就讓給它們。鋪設能畫什麼寫在 TERRAIN op 的 oDrape（DrapeAccess）。同種的圖案彼此照舊疊加。\n";
+        s += "同格幾個危害：同一種只畫剩最久的一份；不同種只有一個當底（中心圖案在這格的先，再看剩多久），直立的部分各畫各的。\n";
         s += "Shrink warning look (GRID_OVERLAY.WARNING): translucent red fill plus bright inner edge plus a dark outline at the fill radius, so the cell separates from warm cliffs.\n";
-        s += "Deduplication: for aoeRadius > 0, compare the telegraph target center (targetHex, otherwise castAim: castTarget then target, otherwise caster; same source as CombatSystem) with caster q,r. If equal, omit the whole telegraph tint, preserving the existing caster-centered AOE ground indicator. Targeted AOE elsewhere retains its telegraph.\n";
+        s += "Deduplication: for aoeRadius > 0, compare the telegraph target center (targetHex, otherwise castAim: castTarget then target, otherwise caster; same source as CombatSystem) with caster q,r. If equal, omit the whole telegraph tint but keep the cells marked Cast, so only the caster-centered AOE ground indicator draws there. Targeted AOE elsewhere retains its telegraph.\n";
         s += "Per-cell casting color: getAgentSkin(agent).fallbackBodyColor; first caster in agents order wins overlap deterministically.\n\n";
 
         s += "## 13. 遮擋剪影 (Occlusion Silhouette)\n\n";

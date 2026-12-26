@@ -7,7 +7,7 @@ import type { Particle } from '../engine/presentation/vfx/state';
 const agent = {} as Agent;
 const HALF_W = 100;
 const REACH = HALF_W * GROUND_DRAPE.REACH_MARGIN;
-const blank = (): DrapeMemberInfo => ({ x: 0, footY: 0, planeZ: 0, ownQ: 0, ownR: 0, blend: 'copy', reach: 0 });
+const blank = (): DrapeMemberInfo => ({ x: 0, footY: 0, planeZ: 0, ownQ: 0, ownR: 0, blend: 'copy', reach: 0, cast: false });
 
 function read(layer: GroundDrapeLayer, index: number): DrapeMemberInfo {
     const out = blank();
@@ -23,9 +23,9 @@ describe('GroundDrapeLayer（貼地鋪設的登記表）', () => {
         layer.addPainted(vi.fn(), agent, 3, 4, HALF_W);
         layer.addPlane(vi.fn(), agent, 5, 6, 40, 7, 8);
         expect(layer.size).toBe(3);
-        expect(read(layer, 0)).toEqual({ x: 1, footY: 2, planeZ: NaN, ownQ: 0, ownR: 0, blend: 'lighter', reach: REACH });
-        expect(read(layer, 1)).toEqual({ x: 3, footY: 4, planeZ: NaN, ownQ: 0, ownR: 0, blend: GROUND_DRAPE.PAINTER_BLEND, reach: REACH });
-        expect(read(layer, 2)).toEqual({ x: 5, footY: 6, planeZ: 40, ownQ: 7, ownR: 8, blend: GROUND_DRAPE.PLANE_BLEND, reach: 0 });
+        expect(read(layer, 0)).toEqual({ x: 1, footY: 2, planeZ: NaN, ownQ: 0, ownR: 0, blend: 'lighter', reach: REACH, cast: false });
+        expect(read(layer, 1)).toEqual({ x: 3, footY: 4, planeZ: NaN, ownQ: 0, ownR: 0, blend: GROUND_DRAPE.PAINTER_BLEND, reach: REACH, cast: true });
+        expect(read(layer, 2)).toEqual({ x: 5, footY: 6, planeZ: 40, ownQ: 7, ownR: 8, blend: GROUND_DRAPE.PLANE_BLEND, reach: 0, cast: false });
         expect(layer.readMember(3, blank())).toBe(false);
     });
 

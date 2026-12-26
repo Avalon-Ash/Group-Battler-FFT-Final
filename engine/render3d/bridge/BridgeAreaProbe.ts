@@ -16,6 +16,7 @@
 // ║  場景座標經相機投影，頂點照畫的順序存放。                 ║
 // ╚══════════════════════════════════════════════════════════╝
 
+import { DrapeAccess } from '../../renderers/grid/GroundPriority';
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import type { HexLayout } from '../../../types';
 import type { BridgeCapture } from '../../renderers/bridge/BridgeCapture';
@@ -232,6 +233,7 @@ function measureBridgeSurface(input: BridgeAreaViewport, capture: BridgeCapture,
         writeDrapeHexClip(planes, 0, cx, cy, DRAPE_HEX_RADIUS, layout);
         for (let j = 0; j < surface.count; j++) {
             const q = surface.at(j), member = capture.surfaceMembers[j];
+            if (tile.oDrape === DrapeAccess.CAST_ONLY && !member.cast) continue;
             const dx = cx - member.x, dy = WorldSpace.unprojectFootDeltaY(tile.y - member.footY);
             const reach = member.reach + tile.tsize;
             if (dx * dx + dy * dy > reach * reach || q.ux * q.vy === q.uy * q.vx) continue;

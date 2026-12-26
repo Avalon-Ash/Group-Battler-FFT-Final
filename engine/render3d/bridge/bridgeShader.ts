@@ -32,6 +32,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { DRAPE_HEX_HALF_H, DRAPE_HEX_PLANES, DRAPE_HEX_RADIUS } from '../../renderers/bridge/BridgeDrape';
+import { HEX_SIZE } from '../../../constants';
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import { PROJECTED_GLSL } from '../WorldSpace';
 import { CLIP_SIDES, DATA_TEX_WIDTH, QUAD_TEXELS, TAG_ADD } from './BridgeGeometry';
@@ -90,13 +91,14 @@ void main() {
     vec2 atClip = w;
 #ifdef DRAPE_SURFACE
     vec4 tile = quadTexel(uDrapeTileStart + gl_InstanceID);
-    vec3 member = quadTexel(uDrapeMeta + int(position.x)).xyz;
+    vec4 member = quadTexel(uDrapeMeta + int(position.x));
     vec2 foot = tile.xy + vec2(0.0, tile.z);
     vec2 distance = r3dUnprojectFootDelta(foot - member.xy);
-    float reach = member.z + tile.w;
+    float reach = member.z + float(${HEX_SIZE});
     float determinant = a.z * b.y - a.w * b.x;
     // 退化或未涵蓋這格：整片移出裁切空間，不做除法。
-    if (determinant == 0.0 || dot(distance, distance) > reach * reach) {
+    // tile.w＝這格只准詠唱圖案，member.w＝這個成員是詠唱圖案。
+    if (determinant == 0.0 || tile.w > member.w || dot(distance, distance) > reach * reach) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
     }

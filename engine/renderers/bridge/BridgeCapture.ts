@@ -222,7 +222,7 @@ export class BridgeCapture {
             const uprightY = op.y + op.sortBias;
             if (this.hazardMode === HazardDirectMode.ON) {
                 this.hazardEmitter.begin(out, groundY, uprightY, lights);
-                HazardPainter.layout(this.hazardEmitter, op.tx, op.ty, op.oHazard, op.tq, op.tr, op.time, layout);
+                HazardPainter.layout(this.hazardEmitter, op.tx, op.ty, op.oHazard, op.tq, op.tr, op.time, layout, op.oHazardBase);
                 return;
             }
             const l0 = out.count;
@@ -231,7 +231,7 @@ export class BridgeCapture {
                 const scratch = this.hazardScratch ?? (this.hazardScratch = new BridgeFrame());
                 scratch.reset();
                 this.hazardEmitter.begin(scratch, groundY, uprightY);
-                HazardPainter.layout(this.hazardEmitter, op.tx, op.ty, op.oHazard, op.tq, op.tr, op.time, layout);
+                HazardPainter.layout(this.hazardEmitter, op.tx, op.ty, op.oHazard, op.tq, op.tr, op.time, layout, op.oHazardBase);
                 compareQuadRanges(this.hazardCheck, out, l0, out.count, scratch, 0, scratch.count, `HAZARD ${op.oHazard.type} (${op.tq},${op.tr})`);
             }
         }

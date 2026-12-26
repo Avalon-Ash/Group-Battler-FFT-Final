@@ -135,12 +135,11 @@ export class HazardEmitter implements HazardSink {
     }
 
     /** 液面底（HazardSink）：吃 HAZARD 段的預設平面，混合是 source-over */
-    public liquid(x: number, y: number, color: string, time: number, intensity: number, layout: HexLayout, variant: number, phase: number, fade: number, priority: number): void {
+    public liquid(x: number, y: number, color: string, time: number, intensity: number, layout: HexLayout, variant: number, phase: number, fade: number): void {
         const out = this.out;
         if (!out) return;
-        const alpha = fade * priority;
         // 畫筆那條路（MaskRecorder.blendFor）alpha <= 0 不記錄
-        if (alpha <= 0) return;
+        if (fade <= 0) return;
         const p = this.liquidP;
         SurfacePainter.liquidPlacement(x, y, color, time, intensity, layout, variant, phase, p);
         const iw = imageWidth(p.sheet), ih = imageHeight(p.sheet);
@@ -153,7 +152,7 @@ export class HazardEmitter implements HazardSink {
         q.uy = 0;
         q.vx = 0;
         q.vy = p.dh;
-        q.alpha = alpha;
+        q.alpha = fade;
         q.r = WHITE; q.g = WHITE; q.b = WHITE;
         q.blend = BridgeBlend.OVER;
         q.plane = BRIDGE_SEGMENT_PLANE[HAZARD_SEGMENT];
