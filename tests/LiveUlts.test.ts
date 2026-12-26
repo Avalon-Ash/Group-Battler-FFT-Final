@@ -1,11 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { Group, InstancedMesh, OrthographicCamera, Scene } from 'three';
 import { VFX_FILMS, type VFXFilmId } from '../data/vfx/parts/filmManifest';
 import { film } from '../data/vfx/registry/ult_parts';
 import { hitOffset } from '../engine/math/HitCadence';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
 import { FILMS } from '../tools/assets/vfx-film/recipes.mjs';
 import ults from '../engine/render3d/fx/eteru-ults/ults.json';
-import { liveUltSeconds } from '../engine/render3d/fx/LiveUlts';
+import { LiveUlts, liveUltSeconds } from '../engine/render3d/fx/LiveUlts';
+import type { Backend } from '../engine/render3d/backend/Backend';
+import { LoadLedger } from '../engine/render3d/loading/LoadLedger';
+import { createVFX as legacyVFX } from '../engine/render3d/fx/eteru-ults';
+import { createVFX as atlasVFX } from '../engine/render3d/fx/eteru-ults/atlas';
+
+vi.mock('../engine/render3d/fx/eteru-ults', () => ({
+    createVFX: vi.fn(() => ({ group: new Group(), update() {}, estimateBytes: () => 0, dispose() {} })),
+}));
+vi.mock('../engine/render3d/fx/eteru-ults/atlas', { spy: true });
 
 describe('3D 即時奧義（ADR 0059）', () => {
     const recipes = ults as unknown as Record<string, { from: number; hit: number; to: number; px: number }>;
@@ -14,6 +24,34 @@ describe('3D 即時奧義（ADR 0059）', () => {
         const films = Object.keys(VFX_FILMS), live = Object.keys(recipes);
         expect(films.filter((id) => /^\w\w_u\d$/.test(id)).filter((id) => !live.includes(id))).toEqual([]);
         expect(live.filter((id) => !films.includes(id) || id.startsWith('st_'))).toEqual([]);
+    });
+
+    it('預載兩包並編譯清單中的每一招，暖機實際啟用 Slagfall 的網格', async () => {
+        const scene = new Scene();
+        const compileAsync = vi.fn(async () => {});
+        const live = new LiveUlts(scene, new OrthographicCamera(), { compileAsync } as unknown as Backend, new LoadLedger(Infinity), '');
+        try {
+            await live.preload();
+            expect(live.stats().names.sort()).toEqual(Object.keys(ults).sort());
+            expect(compileAsync).toHaveBeenCalledTimes(Object.keys(ults).length);
+            expect(vi.mocked(atlasVFX).mock.calls.map(([cfg]) => cfg)).toEqual([expect.objectContaining({ id: FILMS.mr_u1.fx })]);
+            const oldIds = Object.entries(ults).filter(([id]) => id !== 'mr_u1').map(([, recipe]) => recipe.cfg.id);
+            expect(vi.mocked(legacyVFX).mock.calls.map(([cfg]) => (cfg as { id: number }).id).sort()).toEqual(oldIds.sort());
+            expect(ults.mr_u1.hit / ults.mr_u1.cfg.duration).toBeCloseTo(FILMS.mr_u1.hit);
+
+            const restore = live.prepareWarmup();
+            try {
+                const meshes: string[] = [];
+                scene.traverseVisible((o) => {
+                    if (o instanceof InstancedMesh && o.count > 0) meshes.push(o.name);
+                });
+                expect(meshes.sort()).toEqual(['Filaments', 'Medium', 'rock']);
+            } finally {
+                restore();
+            }
+        } finally {
+            live.dispose();
+        }
     });
 
     it('開頭、命中、結尾對到原特效的同一刻', () => {

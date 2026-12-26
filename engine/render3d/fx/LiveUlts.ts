@@ -37,10 +37,14 @@ import { VolumePass } from './VolumePass';
 
 const LEDGER_OWNER = 'live-ults';
 
-interface UltRecipe { cfg: object; from: number; hit: number; to: number; px: number; hidden: number[]; /** 特效水平位移（特效單位）：連續圖把畫面中線對在亮部中心的招才有 */ ox?: number }
-interface Slot { id: VFXFilmId; fx: EteruEffect; root: Group; volumes: VolumePass[]; fade: { value: number }; hot: { value: number }; light: PartLight; glow: number; lightRadius: number; at: Vector3; ready: boolean; owner: Particle | null }
+interface UltRecipe { source?: keyof typeof ULT_BUNDLES; cfg: object; from: number; hit: number; to: number; px: number; hidden: number[]; /** 特效水平位移（特效單位）：連續圖把畫面中線對在亮部中心的招才有 */ ox?: number }
+interface Slot { id: VFXFilmId; recipe: UltRecipe; createVFX: CreateVFX; fx: EteruEffect; root: Group; volumes: VolumePass[]; fade: { value: number }; hot: { value: number }; light: PartLight; glow: number; lightRadius: number; at: Vector3; ready: boolean; owner: Particle | null }
 interface Claim { slot: Slot | null; film: VFXFilmId; seen: number }
-type Vendor = { createVFX: typeof import('./eteru-ults').createVFX; ults: Record<string, UltRecipe> };
+type CreateVFX = typeof import('./eteru-ults').createVFX;
+const ULT_BUNDLES = {
+    legacy: () => import('./eteru-ults'),
+    atlas: () => import('./eteru-ults/atlas'),
+};
 
 /** 命中前後各自線性對應到原特效的時間（和烘連續圖時取格的公式相同） */
 export function liveUltSeconds(id: VFXFilmId, r: Pick<UltRecipe, 'from' | 'hit' | 'to'>, progress: number): number {
@@ -103,7 +107,6 @@ export class LiveUlts {
     private readonly constrained = isMemoryConstrainedDevice();
     private readonly enabled: boolean;
     private ledgerBytes = 0;
-    private vendor: Vendor | null = null;
     private tick = 0;
     /** 累計幾次施放走即時、幾次退回連續圖（量測讀） */
     private readonly casts = { live: 0, film: 0 };
@@ -152,7 +155,8 @@ export class LiveUlts {
         const same = this.slots.filter((s) => s.id === film && s.ready);
         // 同一招同時有第二個：再建一份（著色器和第一份共用，不編譯），之後重複使用
         // shortcut: 同時數量不設上限，20 人混戰量到最多 8 招；要支援更大的場面時再加上限與退路
-        const free = same.find((s) => !s.owner) ?? (same.length > 0 ? this.show(this.build(film)) : null);
+        const first = same[0];
+        const free = same.find((s) => !s.owner) ?? (first ? this.show(this.build(film, first.recipe, first.createVFX)) : null);
         if (free) {
             free.owner = p;
             this.group.add(free.root);
@@ -164,7 +168,7 @@ export class LiveUlts {
     }
 
     private place(slot: Slot, p: Particle, progress: number, x: number, groundY: number, drawnY: number): void {
-        const recipe = this.vendor!.ults[slot.id];
+        const { recipe } = slot;
         slot.fade.value = partEnvelope(p.partAnim, progress);
         const { pre, post, width } = VFX_FILMS[slot.id];
         const since = progress * (pre + post) - pre, H = R3D_LIVE_ULT.HOT, G = R3D_LIVE_ULT.LIGHT;
@@ -213,24 +217,31 @@ export class LiveUlts {
     public async preload(): Promise<void> {
         if (!this.enabled) return;
         try {
-            const [createVFX, data] = await Promise.all([import('./eteru-ults').then((m) => m.createVFX), import('./eteru-ults/ults.json')]);
-            this.vendor = { createVFX, ults: data.default as unknown as Record<string, UltRecipe> };
+            const { default: data } = await import('./eteru-ults/ults.json');
+            const recipes = Object.entries(data as Record<string, UltRecipe>);
+            await Promise.all(Object.entries(ULT_BUNDLES).map(async ([key, load]) => {
+                const entries = recipes.filter(([, recipe]) => (recipe.source ?? 'legacy') === key);
+                if (!entries.length || this.disposed) return;
+                try {
+                    const { createVFX } = await load();
+                    if (this.disposed) return;
+                    await Promise.all(entries.map(([id, recipe]) => this.prepare(id as VFXFilmId, recipe, createVFX)));
+                } catch (e) {
+                    console.error(`[LiveUlts] ${key} 載入失敗，改播連續圖`, e);
+                }
+            }));
         } catch (e) {
             console.error('[LiveUlts] 即時奧義載入失敗，改播連續圖', e);
-            return;
         }
-        if (this.disposed) return;
-        await Promise.all(Object.keys(this.vendor.ults).map((id) => this.prepare(id as VFXFilmId)));
     }
 
-    private build(id: VFXFilmId): Slot {
-        const recipe = this.vendor!.ults[id];
-        const fx = this.vendor!.createVFX({ ...recipe.cfg, lod: this.constrained ? R3D_LIVE_ULT.LOD_CONSTRAINED : R3D_LIVE_ULT.LOD });
+    private build(id: VFXFilmId, recipe: UltRecipe, createVFX: CreateVFX): Slot {
+        const fx = createVFX({ ...recipe.cfg, lod: this.constrained ? R3D_LIVE_ULT.LOD_CONSTRAINED : R3D_LIVE_ULT.LOD });
         const root = new Group();
         root.add(fx.group);
         fx.group.position.x = recipe.ox ?? 0;
         const main = new Color((recipe.cfg as { colors: string[] }).colors[1]).convertLinearToSRGB();
-        const slot: Slot = { id, fx, root, volumes: [], fade: { value: 1 }, hot: { value: 0 }, light: { radius: 1, color: [main.r, main.g, main.b] }, glow: 0, lightRadius: 0, at: new Vector3(), ready: false, owner: null };
+        const slot: Slot = { id, recipe, createVFX, fx, root, volumes: [], fade: { value: 1 }, hot: { value: 0 }, light: { radius: 1, color: [main.r, main.g, main.b] }, glow: 0, lightRadius: 0, at: new Vector3(), ready: false, owner: null };
         adapt(fx.group, recipe.hidden, slot.fade, slot.hot);
         // 參考包的火焰體積（inferno.js）：一個方盒，片段沿視線取樣 flowTex
         fx.group.traverse((o) => {
@@ -251,25 +262,33 @@ export class LiveUlts {
         return slot;
     }
 
-    private async prepare(id: VFXFilmId): Promise<void> {
-        const slot = this.build(id);
+    private async prepare(id: VFXFilmId, recipe: UltRecipe, createVFX: CreateVFX): Promise<void> {
+        let slot: Slot | undefined;
         try {
+            slot = this.build(id, recipe, createVFX);
             await Promise.all([this.backend.compileAsync(this.scene, this.camera, slot.root), ...slot.volumes.map((v) => v.compile(this.backend, this.scene, this.camera))]);
             if (this.disposed) return this.drop(slot);
             this.show(slot);
             setFilmReplaced(id, true);
         } catch (e) {
+            if (slot) this.drop(slot);
             console.error(`[LiveUlts] ${id} 編譯失敗，改播連續圖`, e);
         }
     }
 
     /**
-     * 暖機：每招的根節點打開、完全透明地畫一次，讓驅動程式先準備好。沒有先 update，所以 update 之後才顯示的網格
-     * （約三成著色器）不在內；4070 上量過，那些第一次畫不到 2 毫秒，不會頓。回傳還原函式。
+     * 暖機：每招的根節點打開、完全透明地畫一次，讓驅動程式先準備好。
+     * 舊包沿用初始畫面，Atlas 取落地後的畫面。回傳還原函式。
      */
     public prepareWarmup(): () => void {
         const idle = this.slots.filter((s) => !s.root.visible);
-        for (const s of idle) { this.group.add(s.root); s.root.visible = true; s.fade.value = 0; }
+        for (const s of idle) {
+            // Atlas 在第 0 秒的實例數為 0，取落地後一格，把岩塊、火線與煙體積都送進實際繪製。
+            if (s.recipe.source === 'atlas') s.fx.update((s.recipe.hit + s.recipe.to) / 2);
+            this.group.add(s.root);
+            s.root.visible = true;
+            s.fade.value = 0;
+        }
         this.drawVolumes(1, 1);
         return () => { for (const s of idle) { s.root.visible = false; s.root.removeFromParent(); } };
     }
