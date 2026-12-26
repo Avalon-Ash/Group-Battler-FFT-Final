@@ -100,7 +100,7 @@ const found = await page.evaluate(async ({ REPLAY, MIN_QUADS, FIND_TIMEOUT_MS })
         if (q >= MIN_QUADS) break;
         if (performance.now() - t0 > FIND_TIMEOUT_MS) return { ok: false, best };
     }
-    e.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
+    e.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', auto: false });
     e.state.time.timeScale = 0;
     e.state.time.targetTimeScale = 0;
     return { ok: true, best, tick: e.state.time.tick, units: e.agents.length };

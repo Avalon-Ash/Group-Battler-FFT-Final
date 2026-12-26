@@ -379,15 +379,8 @@ export interface GameEvent {
 }
 
 /** 導播景別：特寫、中景、全景（DIRECTOR_PARAM.SHOT_RADIUS_PX） */
-export type ShotSize = 'CLOSE' | 'MID' | 'WIDE';
 
-/** 導播取景的一個成員：世界座標與權重 */
-export interface ShotMember { x: number; y: number; weight: number; }
-
-/** 取景範圍：加權重心，以及從重心到最遠成員邊緣的半寬、半高（含 UNIT_MARGIN_PX） */
-export interface ShotExtent { cx: number; cy: number; halfW: number; halfH: number; }
-
-/** 鏡頭衝擊種類。MINOR（一般命中等）在非導演焦點單位上會打折；其餘不打折（SHAKE_DIRECTOR_PARAM） */
+/** 鏡頭衝擊種類。MINOR（一般命中等）在非導演焦點單位上會打折；其餘不打折（CAMERA_SHAKE） */
 export type ImpactKind =
     | 'HIT' | 'CRIT' | 'MASSIVE' | 'PROJECTILE' | 'AOE' | 'SACRIFICE' | 'DEATH'
     | 'CAST_BREAK' | 'CAST_BREAK_ULT' | 'KILL_STREAK' | 'ULT' | 'FALL' | 'KNOCKBACK' | 'DASH';
@@ -450,10 +443,9 @@ export interface EventMap {
 }
 
 export type UICommand =
-    | { type: 'SET_DIRECTOR_ENABLED'; enabled: boolean }
-    | { type: 'SET_CAMERA_TUNING'; followStiffness?: number; zoomStiffness?: number }
+    /** 使用者的鏡頭參數（定義在 constants/camera.ts 的 CAMERA_USER）；只送要改的欄位 */
+    | { type: 'SET_CAMERA_USER'; auto?: boolean; closeness?: number; follow?: number; shake?: number }
     /** 鏡頭震動調整（DirectorSystem 的 ShakeDirector）。strength 0＝不震 */
-    | { type: 'SET_SHAKE_TUNING'; strength?: number; offFocusScale?: number; maxTrauma?: number }
     | { type: 'SET_ZONE_CONFIG'; config: Partial<ZoneConfig> }
     | { type: 'SET_BATTLE_SETUP'; setup: Partial<BattleSetup> }
     | { type: 'APPLY_BATTLE_SETUP' }
@@ -506,9 +498,7 @@ export type UICommand =
  * 其餘 UICommand 都是 GameCommand：戰鬥中排到 tick 開頭套用並記錄（engine/core/CommandQueue.ts，執行期清單 VIEW_COMMAND_TYPES 要和這裡一致）。
  */
 export type ViewCommand = Extract<UICommand, { type:
-    | 'SET_DIRECTOR_ENABLED'
-    | 'SET_CAMERA_TUNING'
-    | 'SET_SHAKE_TUNING'
+    | 'SET_CAMERA_USER'
     | 'SET_WATCH_AGENT'
     | 'CAMERA_ZOOM'
     | 'CAMERA_RESET_ZOOM'

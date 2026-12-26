@@ -102,7 +102,7 @@ describe('奧義命中', () => {
 
     it('同格多招只送一次最大衝擊，關閉震動後仍有局部反應，玩家金邊優先', () => {
         const { engine, src, dst, other, damage, flush, impulses, shakes } = arrange();
-        engine.bus.emit('UI_COMMAND', { type: 'SET_SHAKE_TUNING', strength: 0 });
+        engine.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', shake: 0 });
         impact.start(src.id, storm.id);
         impact.start(other.id, meteor.id);
         for (const hit of [damage(storm), damage(storm, src, other), damage(meteor, other, src)]) {

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { DIRECTOR_PARAM, TACTICAL_COLORS, UI_SETTINGS, UI_Z } from '../../../constants';
+import { CAMERA_PLAYER, TACTICAL_COLORS, UI_SETTINGS, UI_Z } from '../../../constants';
 import type { PlayPointerPort } from '../../../hooks/useGameInput';
 import { SKILL_TAG_LABEL } from '../../../data/ui/labels/l3';
 import { PLAY_TEXT, skillShortLabel } from '../../../data/ui/labels/play';
@@ -282,7 +282,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                         data-testid="play-safe-frame"
                         aria-hidden
                         className="rounded-ui-control border border-dashed border-fg-muted opacity-50"
-                        style={{ width: `${DIRECTOR_PARAM.PLAYER_SAFE_FRAME.X * 100}%`, height: `${DIRECTOR_PARAM.PLAYER_SAFE_FRAME.Y * 100}%` }}
+                        style={{ width: `${CAMERA_PLAYER.SAFE_FRAME.X * 100}%`, height: `${CAMERA_PLAYER.SAFE_FRAME.Y * 100}%` }}
                     />
                 </div>
             )}

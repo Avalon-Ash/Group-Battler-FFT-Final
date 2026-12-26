@@ -244,7 +244,7 @@ const url = (q) => `http://localhost:${port}/${q}`;
     await page.waitForTimeout(UNITS_SETTLE_MS);
     await page.evaluate(() => {
         const e = window.__TACTICAL_ENGINE__;
-        e.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
+        e.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', auto: false });
         e.isRunning = false;
         window.__R3D__.setBridgeVisible(false);
     });

@@ -15,9 +15,7 @@ import type { ReplaySession } from './Replay';
 
 /** 只影響畫面與聲音的指令。必須和 types.ts 的 ViewCommand 完全相同（tests/CommandQueue.test.ts 做型別檢查）。 */
 export const VIEW_COMMAND_TYPES = [
-    'SET_DIRECTOR_ENABLED',
-    'SET_CAMERA_TUNING',
-    'SET_SHAKE_TUNING',
+    'SET_CAMERA_USER',
     'SET_WATCH_AGENT',
     'CAMERA_ZOOM',
     'CAMERA_RESET_ZOOM',

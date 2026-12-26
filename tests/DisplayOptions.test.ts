@@ -26,7 +26,7 @@ describe('畫面選項解析（ADR 0049）', () => {
             expect(parseDisplayQuery(`?${def.query}=${def.on}`)[key]).toBe(true);
             for (const off of def.off) expect(parseDisplayQuery(`?${def.query}=${off}`)[key]).toBe(false);
         }
-        expect(parseDisplayQuery(`?${DISPLAY_OPTIONS.camClose.query}=wide`).camClose).toBeUndefined();
+        expect(parseDisplayQuery(`?${DISPLAY_OPTIONS.tiltShift.query}=wide`).tiltShift).toBeUndefined();
     });
 
     it('以前切到 2.5D 的網址與已存設定不影響現在的選項', () => {
@@ -81,10 +81,10 @@ describe('3D 開不起來：先自動重載一次', () => {
 describe('工具的畫面加料開關（tools/ui-e2e/lib/renderer-pin.mjs）', () => {
     it('3D 加料關閉串的鍵和正本表一致，關的值是正本表認得的', async () => {
         const pin = await import('../tools/ui-e2e/lib/renderer-pin.mjs');
-        const extras = [DISPLAY_OPTIONS.camClose, DISPLAY_OPTIONS.tiltShift, DISPLAY_OPTIONS.ambientFall, DISPLAY_OPTIONS.halftone];
+        const extras = [DISPLAY_OPTIONS.tiltShift, DISPLAY_OPTIONS.ambientFall, DISPLAY_OPTIONS.halftone];
         expect([...pin.R3D_EXTRAS_OFF_KEYS].sort()).toEqual(extras.map((d) => d.query).sort());
         const off = resolveDisplayOptions(`?${pin.R3D_EXTRAS_OFF}`, {});
-        expect([off.camClose, off.tiltShift, off.ambientFall, off.halftone]).toEqual([false, false, false, false]);
+        expect([off.tiltShift, off.ambientFall, off.halftone]).toEqual([false, false, false]);
     });
 
     it('overriddenBy 指向表裡的鍵；hueCurve 開著時 fxTone 被蓋過', () => {

@@ -135,7 +135,7 @@ async function shoot(browser, url, scene) {
             window.__uuidDraws++;
             return crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
         };
-        e.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
+        e.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', auto: false });
         if (scene.hero === undefined) {
             e.commands.attachReplay(null);
             restoreMatch(e, file.start.snapshot);

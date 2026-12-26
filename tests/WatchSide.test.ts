@@ -35,7 +35,7 @@ describe('DirectorSystem watch side (kill announcer filter)', () => {
 
     it('director off: the side of the clicked unit; nothing clicked means no watch side', () => {
         engine.state.director.targetId = blue.id;
-        engine.director.enabled = false;
+        engine.director.user.auto = false;
         expect(engine.director.getWatchSide(engine)).toBeNull();
         engine.bus.emit('UI_COMMAND', { type: 'SET_WATCH_AGENT', agentId: red.id });
         expect(engine.director.getWatchSide(engine)).toBe(red.side);
@@ -46,7 +46,7 @@ describe('DirectorSystem watch side (kill announcer filter)', () => {
     it('update publishes WATCH_SIDE only when it changes', () => {
         const published: (number | null)[] = [];
         engine.bus.on('WATCH_SIDE', d => published.push(d.side));
-        engine.director.enabled = false;
+        engine.director.user.auto = false;
         engine.bus.emit('UI_COMMAND', { type: 'SET_WATCH_AGENT', agentId: red.id });
         engine.director.update(engine, 0.016);
         engine.director.update(engine, 0.016);

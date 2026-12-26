@@ -1,4 +1,4 @@
-import { UI_SETTINGS } from '../../constants';
+import { CAMERA_USER, UI_SETTINGS } from '../../constants';
 import { UICommand } from '../../types';
 
 type SettingFieldKind = 'heading' | 'toggle' | 'slider' | 'action';
@@ -39,83 +39,15 @@ interface ActionSettingField extends BaseSettingField {
 
 export type SettingField = HeadingSettingField | ToggleSettingField | SliderSettingField | ActionSettingField;
 
+const percent = (val: number) => `${Math.round(val * 100)}%`;
+
+/** 使用者的鏡頭參數：字、範圍、步幅都讀 CAMERA_USER，這裡只決定順序與顯示格式 */
 export const DIRECTOR_SETTINGS_SCHEMA: SettingField[] = [
     { id: 'headingDirector', label: 'DIRECTOR', kind: 'heading' },
-    {
-        id: 'directorEnabled',
-        label: '自動運鏡狀態',
-        kind: 'toggle',
-        createCommand: (enabled: boolean): UICommand => ({
-            type: 'SET_DIRECTOR_ENABLED',
-            enabled,
-        }),
-    },
-    {
-        id: 'followStiffness',
-        label: '追蹤力度',
-        kind: 'slider',
-        min: UI_SETTINGS.CAMERA_STIFFNESS.min,
-        max: UI_SETTINGS.CAMERA_STIFFNESS.sliderMax,
-        step: UI_SETTINGS.CAMERA_STIFFNESS.step,
-        format: (val: number) => val.toFixed(1),
-        createCommand: (followStiffness: number): UICommand => ({
-            type: 'SET_CAMERA_TUNING',
-            followStiffness,
-        }),
-    },
-    {
-        id: 'zoomStiffness',
-        label: '縮放阻尼',
-        kind: 'slider',
-        min: UI_SETTINGS.CAMERA_STIFFNESS.min,
-        max: UI_SETTINGS.CAMERA_STIFFNESS.sliderMax,
-        step: UI_SETTINGS.CAMERA_STIFFNESS.step,
-        format: (val: number) => val.toFixed(1),
-        createCommand: (zoomStiffness: number): UICommand => ({
-            type: 'SET_CAMERA_TUNING',
-            zoomStiffness,
-        }),
-    },
-    { id: 'headingShake', label: 'CAMERA SHAKE', kind: 'heading' },
-    {
-        id: 'shakeStrength',
-        label: '鏡頭震動強度（0＝關）',
-        kind: 'slider',
-        min: UI_SETTINGS.SHAKE_STRENGTH.min,
-        max: UI_SETTINGS.SHAKE_STRENGTH.max,
-        step: UI_SETTINGS.SHAKE_STRENGTH.step,
-        format: (val: number) => `${Math.round(val * 100)}%`,
-        createCommand: (strength: number): UICommand => ({
-            type: 'SET_SHAKE_TUNING',
-            strength,
-        }),
-    },
-    {
-        id: 'shakeOffFocus',
-        label: '非焦點單位震動比例',
-        kind: 'slider',
-        min: UI_SETTINGS.SHAKE_OFF_FOCUS.min,
-        max: UI_SETTINGS.SHAKE_OFF_FOCUS.max,
-        step: UI_SETTINGS.SHAKE_OFF_FOCUS.step,
-        format: (val: number) => `${Math.round(val * 100)}%`,
-        createCommand: (offFocusScale: number): UICommand => ({
-            type: 'SET_SHAKE_TUNING',
-            offFocusScale,
-        }),
-    },
-    {
-        id: 'shakeMax',
-        label: '震動上限',
-        kind: 'slider',
-        min: UI_SETTINGS.SHAKE_MAX.min,
-        max: UI_SETTINGS.SHAKE_MAX.max,
-        step: UI_SETTINGS.SHAKE_MAX.step,
-        format: (val: number) => `${Math.round(val * 100)}%`,
-        createCommand: (maxTrauma: number): UICommand => ({
-            type: 'SET_SHAKE_TUNING',
-            maxTrauma,
-        }),
-    },
+    { id: 'auto', label: CAMERA_USER.auto.label, kind: 'toggle', createCommand: (auto) => ({ type: 'SET_CAMERA_USER', auto }) },
+    { id: 'closeness', kind: 'slider', ...CAMERA_USER.closeness, format: percent, createCommand: (closeness) => ({ type: 'SET_CAMERA_USER', closeness }) },
+    { id: 'follow', kind: 'slider', ...CAMERA_USER.follow, format: (val) => val.toFixed(1), createCommand: (follow) => ({ type: 'SET_CAMERA_USER', follow }) },
+    { id: 'shake', kind: 'slider', ...CAMERA_USER.shake, format: percent, createCommand: (shake) => ({ type: 'SET_CAMERA_USER', shake }) },
 ];
 
 export const ZONE_SETTINGS_SCHEMA: SettingField[] = [

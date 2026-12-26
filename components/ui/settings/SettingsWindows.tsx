@@ -13,16 +13,10 @@ import type {
     DirectorSettingsViewModel,
     GameplaySettingsViewModel,
 } from '../../../types/ui/l2';
-import { UI_SETTINGS, SHAKE_DIRECTOR_PARAM } from '../../../constants';
+import { UI_SETTINGS } from '../../../constants';
+import { cameraUserDefaults } from '../../../engine/settings/cameraUser';
 
-const DEFAULT_DIRECTOR_SETTINGS: DirectorSettingsViewModel = Object.freeze({
-    directorEnabled: true,
-    followStiffness: UI_SETTINGS.CAMERA_STIFFNESS.followDefault,
-    zoomStiffness: UI_SETTINGS.CAMERA_STIFFNESS.zoomDefault,
-    shakeStrength: SHAKE_DIRECTOR_PARAM.DEFAULT_STRENGTH,
-    shakeOffFocus: SHAKE_DIRECTOR_PARAM.OFF_FOCUS_SCALE,
-    shakeMax: SHAKE_DIRECTOR_PARAM.MAX_TRAUMA,
-});
+const DEFAULT_DIRECTOR_SETTINGS: DirectorSettingsViewModel = Object.freeze(cameraUserDefaults());
 
 const DEFAULT_GAMEPLAY_SETTINGS: GameplaySettingsViewModel = Object.freeze({
     zoneEnabled: true,

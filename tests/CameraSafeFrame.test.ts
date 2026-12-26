@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CameraSystem } from '../engine/presentation/CameraSystem';
-import { DIRECTOR_CLOSE, DIRECTOR_PARAM, SKILL_SLOTS } from '../constants';
+import { CAMERA_PLAYER, GAME_CAMERA_FIT, SKILL_SLOTS } from '../constants';
 import type { CameraSafeFrame } from '../types';
 import { GameEngine } from '../engine/game';
 import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
@@ -12,15 +12,14 @@ import { selectHeroBar } from '../engine/systems/ui/views/play';
 import { HexUtils } from '../engine/utils';
 import { skillTeams, targetModeOf } from '../engine/core/SkillQueries';
 import { effectiveViewport } from '../engine/presentation/ViewInsets';
-import { setDirectorFraming } from '../engine/presentation/DirectorShot';
 
 /** 玩家單位的安全框（使用者 2026-12-15）：單位在畫面上不離開框，手動拖鏡頭、縮放、平滑落後都一樣。 */
 describe('CameraSystem 安全框', () => {
     const VIEW = { w: 1280, h: 720 };
     const frame = (x: number, y: number, shiftY = 0): CameraSafeFrame => ({
         x, y,
-        halfW: (VIEW.w / 2) * DIRECTOR_PARAM.PLAYER_SAFE_FRAME.X,
-        halfH: (VIEW.h / 2) * DIRECTOR_PARAM.PLAYER_SAFE_FRAME.Y,
+        halfW: (VIEW.w / 2) * CAMERA_PLAYER.SAFE_FRAME.X,
+        halfH: (VIEW.h / 2) * CAMERA_PLAYER.SAFE_FRAME.Y,
         shiftX: 0, shiftY,
     });
     /** 那個世界點在畫面上離有效區域中心多遠（螢幕 px） */
@@ -99,7 +98,7 @@ describe('PLAY：導播帶安全框、技能鈕連點兩下、技能鈕亮暗', 
         return { e, hero };
     };
 
-    it('直向畫面的 PLAY 放寬縮放下限，橫向與觀看模式照舊', () => {
+    it('直向畫面的 PLAY 放寬縮放下限，橫向照舊；觀戰看全場', () => {
         const settledZoom = (e: GameEngine, width: number, height: number) => {
             // 無畫面測試沒有渲染器，SET_VIEWPORT 沒人接，直接設尺寸
             e.screenW = width;
@@ -109,16 +108,12 @@ describe('PLAY：導播帶安全框、技能鈕連點兩下、技能鈕亮暗', 
             for (let i = 0; i < 240; i++) e.tick(1 / 60);
             return zoom;
         };
-        setDirectorFraming(true);
-        try {
-            expect(settledZoom(play().e, 393, 659)).toBeCloseTo(DIRECTOR_CLOSE.PLAY_PORTRAIT_MIN_ZOOM, 5);
-            expect(settledZoom(play().e, 659, 393)).toBeCloseTo(DIRECTOR_CLOSE.MIN_ZOOM, 5);
-            const watch = buildBattle('TEAMS', 41);
-            emit(watch, { type: 'START_GAME', seed: 1 });
-            expect(settledZoom(watch, 393, 659)).toBeCloseTo(DIRECTOR_CLOSE.MIN_ZOOM, 5);
-        } finally {
-            setDirectorFraming(false);
-        }
+        expect(settledZoom(play().e, 393, 659)).toBeCloseTo(CAMERA_PLAYER.PORTRAIT_MIN_ZOOM, 5);
+        expect(settledZoom(play().e, 659, 393)).toBeCloseTo(CAMERA_PLAYER.MIN_ZOOM, 5);
+        // 觀戰看全場：直向手機放不下全島，停在全島取景的下限
+        const watch = buildBattle('TEAMS', 41);
+        emit(watch, { type: 'START_GAME', seed: 1 });
+        expect(settledZoom(watch, 393, 659)).toBeCloseTo(GAME_CAMERA_FIT.MIN_ZOOM, 5);
     });
 
     it('主角站到島的哪一邊，都留在畫面中央那一塊，鏡頭往島心讓；換目標不改縮放', () => {
@@ -130,14 +125,14 @@ describe('PLAY：導播帶安全框、技能鈕連點兩下、技能鈕亮暗', 
         let safe: CameraSafeFrame | undefined;
         e.bus.on('CAMERA_MOVE', (f) => { last = f; safe = f.safe; });
         const settle = () => { for (let i = 0; i < 300; i++) e.director.update(e, 1 / 60); };
-        const C = DIRECTOR_PARAM.PLAYER_CENTER;
+        const C = CAMERA_PLAYER.CENTER;
         for (const [dx, dy] of [[600, 0], [-600, 0], [0, 500], [0, -500], [0, 0]]) {
             hero.px = mx + dx;
             hero.py = my + dy;
             settle();
             const offX = (safe!.x - last.x) * last.zoom - safe!.shiftX, offY = (safe!.y - last.y) * last.zoom - safe!.shiftY;
             // 中央區＝往島心讓的上限＋縮小後的鏡頭視窗
-            const slack = 720 * DIRECTOR_PARAM.WINDOW_Y * DIRECTOR_PARAM.PLAYER_WINDOW_SCALE;
+            const slack = 720 * CAMERA_PLAYER.WINDOW_Y;
             expect(Math.abs(offX), `${dx},${dy}`).toBeLessThanOrEqual(640 * C.X + slack + 1e-6);
             expect(Math.abs(offY), `${dx},${dy}`).toBeLessThanOrEqual(360 * C.Y + slack + 1e-6);
             if (dx) expect(Math.sign(offX)).toBe(Math.sign(dx));
@@ -164,8 +159,8 @@ describe('PLAY：導播帶安全框、技能鈕連點兩下、技能鈕亮暗', 
         expect(last?.x).toBeCloseTo(hero.px + hero.physics.x, 6);
         const vp = effectiveViewport(e.screenW, e.screenH, e.director.viewInsets);
         expect(e.director.viewInsets.bottom).toBe(120);
-        expect(last?.halfW).toBeCloseTo((vp.w / 2) * DIRECTOR_PARAM.PLAYER_SAFE_FRAME.X, 6);
-        expect(last?.halfH).toBeCloseTo((vp.h / 2) * DIRECTOR_PARAM.PLAYER_SAFE_FRAME.Y, 6);
+        expect(last?.halfW).toBeCloseTo((vp.w / 2) * CAMERA_PLAYER.SAFE_FRAME.X, 6);
+        expect(last?.halfH).toBeCloseTo((vp.h / 2) * CAMERA_PLAYER.SAFE_FRAME.Y, 6);
         expect(last?.shiftY).toBeCloseTo(-60, 6);
 
         const manual = buildBattle('TEAMS', 41);

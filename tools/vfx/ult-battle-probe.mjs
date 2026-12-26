@@ -81,7 +81,7 @@ try {
         const cmd = (c) => e.bus.emit('UI_COMMAND', c);
         cmd({ type: 'STOP_GAME' });
         cmd({ type: 'CLEAR_BOARD', keepScene: true });
-        cmd({ type: 'SET_DIRECTOR_ENABLED', enabled: false });
+        cmd({ type: 'SET_CAMERA_USER', auto: false });
         cmd({ type: 'SET_ZONE_CONFIG', config: { enabled: false } });
 
         const { DAMAGE_TEXT_COLORS } = await import('/constants.ts');

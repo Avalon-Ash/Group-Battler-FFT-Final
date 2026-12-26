@@ -25,7 +25,7 @@ export interface DisplayOptionDef {
     /** 切換後要重新載入頁面才生效 */
     readonly reload: boolean;
     /** 面板圖示（components/ui/icons 的 Icons 鍵）、英文短標、一行說明 */
-    readonly icon: 'LowLight' | 'CloseCam' | 'TiltShift' | 'Particles' | 'Halftone' | 'HueCurve' | 'FxTone';
+    readonly icon: 'LowLight' | 'TiltShift' | 'Particles' | 'Halftone' | 'HueCurve' | 'FxTone';
     /** 另一個選項開著時這個沒有作用（面板顯示停用、渲染器不套用）；值是 DISPLAY_OPTIONS 的鍵 */
     readonly overriddenBy?: string;
     readonly label: string;
@@ -38,8 +38,7 @@ const OFF_VALUES = ['0', 'false'] as const;
 export const DISPLAY_OPTIONS = {
     /** 低環境光（R3D_LIGHT_MOOD.LOW）：地面退暗、技能光與單位跳出來；3D 預設開（ADR 0049）。地被光池與焦痕在建構時決定，所以要重載 */
     lowLight: { query: 'light', on: 'low', off: OFF_VALUES, default: true, reload: true, icon: 'LowLight', label: 'LOW LIGHT', hint: '地面退暗，技能光與單位更突出' },
-    /** 導播鏡頭拉近（DIRECTOR_CLOSE）。這一項到 halftone 是 last-mile 提案 P2、P5～P7，使用者 12-09 定為預設開（ADR 0050） */
-    camClose: { query: 'cam', on: 'close', off: OFF_VALUES, default: true, reload: false, icon: 'CloseCam', label: 'CLOSE CAM', hint: '導播鏡頭拉近' },
+    /** 這一項到 halftone 是 last-mile 提案 P5～P7，使用者 12-09 定為預設開（ADR 0050）。P2 鏡頭拉近改成使用者參數「鏡頭遠近」（constants/camera.ts） */
     /** 移軸景深（R3D_POST_PROPOSALS.TILT） */
     tiltShift: { query: 'tilt', on: '1', off: OFF_VALUES, default: true, reload: false, icon: 'TiltShift', label: 'TILT SHIFT', hint: '島外模糊的移軸景深' },
     /** 飄落粒子（R3D_AMBIENT_FALL）；場景物件在建構時建立，所以要重載 */

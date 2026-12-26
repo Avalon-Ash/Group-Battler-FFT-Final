@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CameraSystem } from '../engine/presentation/CameraSystem';
-import { UI_SETTINGS } from '../constants';
+import { CAMERA_ZOOM } from '../constants';
 
 describe('R6 camera zoom ownership', () => {
     it('keeps manual zoom beyond five seconds while the director can pan, then releases on reset', () => {
@@ -43,13 +43,13 @@ describe('R6 camera zoom ownership', () => {
     it('clamps manual and snapped values to shared bounds', () => {
         const camera = new CameraSystem();
         camera.snapTo(0, 0, 99);
-        expect(camera.zoom).toBe(UI_SETTINGS.CAMERA_ZOOM.max);
+        expect(camera.zoom).toBe(CAMERA_ZOOM.max);
         camera.applyZoom(0.01);
-        expect(camera.getTargetZoom()).toBe(UI_SETTINGS.CAMERA_ZOOM.min);
+        expect(camera.getTargetZoom()).toBe(CAMERA_ZOOM.min);
         camera.applyZoom(99);
-        expect(camera.getTargetZoom()).toBe(UI_SETTINGS.CAMERA_ZOOM.max);
+        expect(camera.getTargetZoom()).toBe(CAMERA_ZOOM.max);
         camera.applyZoom(NaN);
-        expect(camera.getTargetZoom()).toBe(UI_SETTINGS.CAMERA_ZOOM.max);
+        expect(camera.getTargetZoom()).toBe(CAMERA_ZOOM.max);
     });
 
     it('the director zoom reaches the camera target with no dead zone: shot sizes already keep it still', () => {

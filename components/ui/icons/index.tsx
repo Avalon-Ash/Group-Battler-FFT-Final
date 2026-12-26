@@ -64,7 +64,6 @@ export const Icons = {
     // --- 畫面選項（constants/displayOptions.ts 的 icon 欄） ---
     Display: Monitor,
     LowLight: Moon,
-    CloseCam: Camera,
     TiltShift: Focus,
     Particles: Snowflake,
     Halftone: Grid3x3,

@@ -104,20 +104,13 @@ export class GameRenderer {
     }
 
     private handleUICommand = (cmd: UICommand) => {
-        if (cmd.type === 'SET_CAMERA_TUNING') {
-            if (typeof cmd.followStiffness === 'number' && Number.isFinite(cmd.followStiffness)) {
-                this.camera.followStiffness = Math.max(UI_SETTINGS.CAMERA_STIFFNESS.min, Math.min(UI_SETTINGS.CAMERA_STIFFNESS.max, cmd.followStiffness));
-            }
-            if (typeof cmd.zoomStiffness === 'number' && Number.isFinite(cmd.zoomStiffness)) {
-                this.camera.zoomStiffness = Math.max(UI_SETTINGS.CAMERA_STIFFNESS.min, Math.min(UI_SETTINGS.CAMERA_STIFFNESS.max, cmd.zoomStiffness));
-            }
+        if (cmd.type === 'SET_CAMERA_USER') {
+            // 自動運鏡關掉就不再送 CAMERA_MOVE：安全框不留在舊位置把鏡頭鎖住
+            if (cmd.auto === false) this.camera.setSafeFrame(null);
         } else if (cmd.type === 'CAMERA_ZOOM') {
             if (typeof cmd.zoom === 'number' && Number.isFinite(cmd.zoom)) {
                 this.camera.applyZoom(cmd.zoom);
             }
-        } else if (cmd.type === 'SET_DIRECTOR_ENABLED') {
-            // 導播關掉就不再送 CAMERA_MOVE：安全框不留在舊位置把鏡頭鎖住
-            if (!cmd.enabled) this.camera.setSafeFrame(null);
         } else if (cmd.type === 'CAMERA_RESET_ZOOM') {
             this.camera.resetZoomControl();
         } else if (cmd.type === 'CAMERA_PAN') {
@@ -194,7 +187,7 @@ export class GameRenderer {
         this.pipeline.setTransitionPhase(engine.matchFlow?.transition ?? 'IDLE');
 
         // 1. Camera Update (Always RealTime for smoothness)
-        this.camera.update(dt);
+        this.camera.update(dt, this.boundEngine?.director.user.follow);
         
         if (externalCameraRef?.current) {
             externalCameraRef.current.x = this.camera.x;

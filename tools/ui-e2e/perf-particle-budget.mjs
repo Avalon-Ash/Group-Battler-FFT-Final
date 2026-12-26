@@ -54,7 +54,7 @@ async function runUlts(page, hard) {
         if (e.currentScene?.id !== 'DESERT') { e.currentScene = SCENE_DB.find((x) => x.id === 'DESERT'); e.map.rebuildMap(e); }
         cmd({ type: 'STOP_GAME' }); // 還在跑的話，清場與擺位會排到下一拍
         cmd({ type: 'CLEAR_BOARD', keepScene: true });
-        cmd({ type: 'SET_DIRECTOR_ENABLED', enabled: false });
+        cmd({ type: 'SET_CAMERA_USER', auto: false });
         cmd({ type: 'SET_ZONE_CONFIG', config: { enabled: false } });
         const free = (q, r) => e.isValid(q, r) && !e.hasObstacle(q, r);
         const ring = [];

@@ -1,3 +1,4 @@
+import { CAMERA_USER } from '../constants';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { GameEngine } from '../engine/game';
 import { Role, Team } from '../types';
@@ -14,13 +15,24 @@ describe('UICommandSystem', () => {
         engine = new GameEngine({ audio: false });
     });
 
-    describe('SET_DIRECTOR_ENABLED', () => {
-        it('toggles director enabled flag', () => {
-            engine.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
-            expect(engine.director.enabled).toBe(false);
+    describe('SET_CAMERA_USER', () => {
+        it('starts from the CAMERA_USER defaults and changes only the fields given', () => {
+            const { user } = engine.director;
+            for (const key of Object.keys(CAMERA_USER) as (keyof typeof CAMERA_USER)[]) expect(user[key]).toBe(CAMERA_USER[key].default);
+            engine.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', auto: false, closeness: 1.2 });
+            expect(user).toEqual({ auto: false, closeness: 1.2, follow: CAMERA_USER.follow.default, shake: CAMERA_USER.shake.default });
+        });
 
-            engine.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: true });
-            expect(engine.director.enabled).toBe(true);
+        it('clamps to the declared range and ignores values that are not numbers', () => {
+            const { user } = engine.director;
+            for (const key of ['closeness', 'follow', 'shake'] as const) {
+                engine.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', [key]: 999 });
+                expect(user[key]).toBe(CAMERA_USER[key].max);
+                engine.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', [key]: -999 });
+                expect(user[key]).toBe(CAMERA_USER[key].min);
+                engine.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', [key]: NaN });
+                expect(user[key]).toBe(CAMERA_USER[key].min);
+            }
         });
     });
 

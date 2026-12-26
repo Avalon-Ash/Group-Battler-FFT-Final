@@ -516,18 +516,18 @@ const runSchemaFormSuite = async () => {
 
     // 2. directorSettings: initial followStiffness matches engine and is NOT 3.5
     await openViaMenu(page, 'directorSettings');
-    const engFollow = await page.evaluate(() => window.__TACTICAL_ENGINE__.renderer.camera.followStiffness);
-    const uiFollow = await page.locator('[data-testid="setting-slider-followStiffness"]').inputValue();
+    const engFollow = await page.evaluate(() => window.__TACTICAL_ENGINE__.director.user.follow);
+    const uiFollow = await page.locator('[data-testid="setting-slider-follow"]').inputValue();
     ok('directorSettings: initial followStiffness matches engine (not 3.5)', Math.abs(Number(uiFollow) - engFollow) < 0.05 && Math.abs(Number(uiFollow) - 3.5) > 0.05, `${uiFollow} vs ${engFollow}`);
 
     // Drag followStiffness slider
-    const followBox = await page.locator('[data-testid="setting-slider-followStiffness"]').boundingBox();
+    const followBox = await page.locator('[data-testid="setting-slider-follow"]').boundingBox();
     await page.mouse.move(followBox.x + followBox.width * 0.2, followBox.y + followBox.height / 2);
     await page.mouse.down();
     await page.mouse.move(followBox.x + followBox.width * 0.8, followBox.y + followBox.height / 2, { steps: 5 });
     await page.mouse.up();
     await page.waitForTimeout(300);
-    const engFollowAfter = await page.evaluate(() => window.__TACTICAL_ENGINE__.renderer.camera.followStiffness);
+    const engFollowAfter = await page.evaluate(() => window.__TACTICAL_ENGINE__.director.user.follow);
     ok('directorSettings: slider updates engine followStiffness within clamp range', engFollowAfter >= 0.1 && engFollowAfter <= 5.0 && Math.abs(engFollowAfter - engFollow) > 0.5, String(engFollowAfter));
 
     // Close directorSettings
@@ -572,7 +572,7 @@ const runShowcaseAndPinSuite = async () => {
     const showcaseState = () => page.evaluate(() => {
         const e = window.__TACTICAL_ENGINE__;
         return {
-            director: e.director.enabled,
+            director: e.director.user.auto,
             speed: e.state.time.targetTimeScale,
             directorUi: document.querySelector('[data-testid="showcase-toggle-director"]').checked,
             speedUi: Number(document.querySelector('[data-testid="showcase-slider-timescale"]').value),
@@ -2500,10 +2500,10 @@ const runDisplaySettingsSuite = async () => {
     ok('display settings: one row per option that has an effect', rows.join() === expected.join(), rows.join());
     ok('display settings: FX COLOR is not listed while HUE CURVE is on', !rows.includes('fxTone') && rows.includes('hueCurve'), rows.join());
 
-    const camToggle = page.locator('[data-testid="display-toggle-camClose"]');
-    ok('display settings: a row can be switched', await camToggle.isEnabled() && await camToggle.isChecked());
-    await camToggle.uncheck();
-    ok('display settings: switching CLOSE CAM applies at once', await page.evaluate(async () => (await import('/engine/settings/DisplayOptions.ts')).getDisplayOptions().camClose) === false && !(await camToggle.isChecked()));
+    const tiltToggle = page.locator('[data-testid="display-toggle-tiltShift"]');
+    ok('display settings: a row can be switched', await tiltToggle.isEnabled() && await tiltToggle.isChecked());
+    await tiltToggle.uncheck();
+    ok('display settings: switching TILT SHIFT applies at once', await page.evaluate(async () => (await import('/engine/settings/DisplayOptions.ts')).getDisplayOptions().tiltShift) === false && !(await tiltToggle.isChecked()));
     await page.locator('[data-testid="display-toggle-hueCurve"]').uncheck();
     ok('display settings: FX COLOR appears once HUE CURVE is off', (await rowKeys()).includes('fxTone'));
 

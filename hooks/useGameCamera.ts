@@ -1,10 +1,9 @@
 
 import { useRef, useCallback } from 'react';
 import { GameEngine } from '../engine/game';
-import { HexUtils } from '../engine/utils';
-import { BLOCK_HEIGHT, HEX_SIZE, GAME_CAMERA_FIT } from '../constants';
 import { effectiveViewport } from '../engine/presentation/ViewInsets';
-import { queryMapKeys, queryTerrainHeight, queryCameraTargetZoom } from '../engine/systems/ui/editorQueries';
+import { landBox, landFrame } from '../engine/presentation/cameraFraming';
+import { queryCameraTargetZoom } from '../engine/systems/ui/editorQueries';
 
 /**
  * 攝像機座標映射鉤子 v29.0
@@ -19,44 +18,16 @@ export const useGameCamera = (engine: GameEngine) => {
 
         engine.bus.emit('UI_COMMAND', { type: 'SET_VIEWPORT', width, height });
 
-        const mapConfig = engine.mapConfig;
-        let minX = Infinity, maxX = -Infinity;
-        let minY = Infinity, maxY = -Infinity;
-        let validTiles = 0;
-
-        queryMapKeys(engine).forEach(k => {
-            const [q, r] = k.split(',').map(Number);
-            const p = HexUtils.toPx(q, r, mapConfig);
-            const h = queryTerrainHeight(engine, q, r);
-            const topY = p.y - h;
-
-            if (p.x < minX) minX = p.x;
-            if (p.x > maxX) maxX = p.x;
-            if (topY < minY) minY = topY;
-            if (topY > maxY) maxY = topY;
-            
-            validTiles++;
-        });
-
-        if (validTiles === 0) return;
-
-        const visualCenterX = (minX + maxX) / 2;
-        const visualCenterY = (minY + maxY) / 2;
-
-        let offsetY = mapConfig.layout === 'FLAT' ? BLOCK_HEIGHT * GAME_CAMERA_FIT.FLAT_OFFSET_BLOCKS : BLOCK_HEIGHT * GAME_CAMERA_FIT.POINTY_OFFSET_BLOCKS;
-
-        const mapWidth = maxX - minX;
-        const mapHeight = maxY - minY;
-        const paddedW = mapWidth + HEX_SIZE * GAME_CAMERA_FIT.PAD_HEXES;
-        const paddedH = mapHeight + HEX_SIZE * GAME_CAMERA_FIT.PAD_HEXES;
-
+        const box = landBox(engine);
+        if (!box) return;
         const vp = effectiveViewport(width, height, engine.director.viewInsets);
-        const targetZoom = Math.max(GAME_CAMERA_FIT.MIN_ZOOM, Math.min(GAME_CAMERA_FIT.MAX_ZOOM, Math.min(vp.w / paddedW, vp.h / paddedH)));
+        const land = landFrame(box, engine.mapConfig.layout, vp.w, vp.h);
+        const zoom = land.zoom * engine.director.user.closeness;
 
-        camera.current.x = visualCenterX - vp.shiftX / targetZoom;
-        camera.current.y = visualCenterY + offsetY - vp.shiftY / targetZoom;
-        camera.current.zoom = targetZoom;
-        
+        camera.current.x = land.x - vp.shiftX / zoom;
+        camera.current.y = land.y - vp.shiftY / zoom;
+        camera.current.zoom = zoom;
+
         // 同步至物理系統
         engine.bus.emit('UI_COMMAND', {
             type: 'CAMERA_SNAP',

@@ -4,7 +4,7 @@
 // ║  [ARCH] 內容沒變時回傳同一個物件，避免無限重繪             ║
 // ╚══════════════════════════════════════════════════════════╝
 import type { GameEngine } from '../../../game';
-import { UI_SETTINGS, SHAKE_DIRECTOR_PARAM } from '../../../../constants';
+import { UI_SETTINGS } from '../../../../constants';
 import { querySpawnableHexes } from '../editorQueries';
 import { loadAudioSettings } from '../../../audio/audioSettings';
 import type { AudioSettingsViewModel, DirectorSettingsViewModel, DisplaySettingsViewModel, GameplaySettingsViewModel } from '../../../../types/ui/l2';
@@ -45,28 +45,12 @@ export function selectAudioSettingsView(engine: GameEngine): AudioSettingsViewMo
 }
 
 export function selectDirectorSettingsView(engine: GameEngine): DirectorSettingsViewModel {
-    const directorEnabled = engine.director?.enabled ?? true;
-    const followStiffness = engine.renderer?.camera?.followStiffness ?? UI_SETTINGS.CAMERA_STIFFNESS.followDefault;
-    const zoomStiffness = engine.renderer?.camera?.zoomStiffness ?? UI_SETTINGS.CAMERA_STIFFNESS.zoomDefault;
-    const shakeTuning = engine.director?.getShakeTuning?.();
-    const shakeStrength = shakeTuning?.strength ?? SHAKE_DIRECTOR_PARAM.DEFAULT_STRENGTH;
-    const shakeOffFocus = shakeTuning?.offFocusScale ?? SHAKE_DIRECTOR_PARAM.OFF_FOCUS_SCALE;
-    const shakeMax = shakeTuning?.maxTrauma ?? SHAKE_DIRECTOR_PARAM.MAX_TRAUMA;
-
-    const signature = `${directorEnabled}|${followStiffness}|${zoomStiffness}|${shakeStrength}|${shakeOffFocus}|${shakeMax}`;
+    const user = engine.director.user;
+    const signature = Object.values(user).join('|');
     const cached = directorCaches.get(engine);
-    if (cached && cached.signature === signature) {
-        return cached.view;
-    }
+    if (cached && cached.signature === signature) return cached.view;
 
-    const view: DirectorSettingsViewModel = Object.freeze({
-        directorEnabled,
-        followStiffness,
-        zoomStiffness,
-        shakeStrength,
-        shakeOffFocus,
-        shakeMax,
-    });
+    const view: DirectorSettingsViewModel = Object.freeze({ ...user });
     directorCaches.set(engine, { signature, view });
     return view;
 }

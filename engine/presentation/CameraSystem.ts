@@ -2,11 +2,12 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  CameraSystem — 鏡頭控制系統                             ║
 // ║  職責：viewport 平移、縮放、目標追蹤、跟隨平滑           ║
-// ║  取景在 DirectorFight／DirectorShot，這裡只追導播目標    ║
+// ║  取景在 DirectorSystem，這裡只追它給的目標；參數在         ║
+// ║  constants/camera.ts。                                     ║
 // ║  [ARCH] 震動位移只有 getViewCenter 一個出口（RenderSpec §15）║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { UI_SETTINGS, CAMERA_PARAM, CAMERA_SHAKE_PARAM } from '../../constants';
+import { CAMERA_MANUAL_HOLD_S, CAMERA_SHAKE, CAMERA_USER, CAMERA_ZOOM } from '../../constants';
 import type { Camera, CameraSafeFrame } from '../../types';
 
 export type { Camera };
@@ -30,7 +31,7 @@ export class CameraSystem {
     public getManualZoom(): number | null { return this.manualZoom ? this.targetZoom : null; }
 
     private clampZoom(zoom: number): number {
-        return Math.max(UI_SETTINGS.CAMERA_ZOOM.min, Math.min(UI_SETTINGS.CAMERA_ZOOM.max, zoom));
+        return Math.max(CAMERA_ZOOM.min, Math.min(CAMERA_ZOOM.max, zoom));
     }
 
     public resetZoomControl(): void {
@@ -38,12 +39,6 @@ export class CameraSystem {
         this.targetZoom = this.directorZoom;
     }
 
-    // Physics Parameters (Exposed for UI)
-    // Lower stiffness = Heavier, slower camera (Cinematic)
-    // Higher stiffness = Snappy, responsive camera (Arcade)
-    public followStiffness: number = UI_SETTINGS.CAMERA_STIFFNESS.followDefault;
-    public zoomStiffness: number = UI_SETTINGS.CAMERA_STIFFNESS.zoomDefault;
-    
     // Mode Control
     private manualOverrideTimer: number = 0; // 手動操作後的冷卻時間
 
@@ -71,7 +66,6 @@ export class CameraSystem {
 
     private trauma: number = 0;
     private shakeTime: number = 0;
-    private readonly DECAY_RATE = CAMERA_PARAM.SHAKE_DECAY_RATE;
 
     constructor() {}
 
@@ -99,7 +93,7 @@ export class CameraSystem {
 
     // 當玩家拖曳畫面時呼叫
     public applyPanOffset(dx: number, dy: number) {
-        this.manualOverrideTimer = 2.0; // 手動操作後，暫停導播 2 秒
+        this.manualOverrideTimer = CAMERA_MANUAL_HOLD_S;
 
         const factor = 1.0 / this.zoom;
         const worldDx = dx * factor;
@@ -144,11 +138,12 @@ export class CameraSystem {
         return this.trauma;
     }
 
-    public update(dt: number) {
+    /** follow＝使用者參數「跟隨速度」（CAMERA_USER.follow，每秒）；平移與縮放用同一個，路徑才不會歪 */
+    public update(dt: number, follow: number = CAMERA_USER.follow.default) {
         this.shakeTime += dt;
         // 1. Trauma Decay
         if (this.trauma > 0) {
-            this.trauma = Math.max(0, this.trauma - dt * this.DECAY_RATE);
+            this.trauma = Math.max(0, this.trauma - dt * CAMERA_SHAKE.DECAY_RATE);
         }
 
         // 2. Manual Timer Decay
@@ -161,13 +156,12 @@ export class CameraSystem {
         // 這保證了 Frame Rate 獨立性且極度平滑
 
         // Position Smoothing
-        // 使用 this.followStiffness 參數控制速度
-        const panFactor = 1.0 - Math.exp(-this.followStiffness * dt);
+        const panFactor = 1.0 - Math.exp(-follow * dt);
         this.x += (this.targetX - this.x) * panFactor;
         this.y += (this.targetY - this.y) * panFactor;
 
-        // Zoom Smoothing (Slower)
-        const stiffness = this.manualZoom ? UI_SETTINGS.CAMERA_ZOOM.manualStiffness : this.zoomStiffness;
+        // Zoom Smoothing
+        const stiffness = this.manualZoom ? CAMERA_ZOOM.manualStiffness : follow;
         const zoomFactor = 1.0 - Math.exp(-stiffness * dt);
         this.zoom += (this.targetZoom - this.zoom) * zoomFactor;
         this.constrainToSafeFrame();
@@ -182,10 +176,10 @@ export class CameraSystem {
         out.y = this.y;
         if (this.trauma > 0) {
             const p = this.trauma * this.trauma;
-            const maxShake = CAMERA_PARAM.MAX_SHAKE_PX * this.zoom; 
+            const maxShake = CAMERA_SHAKE.MAX_PX * this.zoom; 
 
-            out.x += Math.sin(this.shakeTime * CAMERA_SHAKE_PARAM.FREQ_X) * maxShake * p;
-            out.y += Math.sin(this.shakeTime * CAMERA_SHAKE_PARAM.FREQ_Y + CAMERA_SHAKE_PARAM.PHASE_Y) * maxShake * p;
+            out.x += Math.sin(this.shakeTime * CAMERA_SHAKE.FREQ_X) * maxShake * p;
+            out.y += Math.sin(this.shakeTime * CAMERA_SHAKE.FREQ_Y + CAMERA_SHAKE.PHASE_Y) * maxShake * p;
         }
         return out;
     }

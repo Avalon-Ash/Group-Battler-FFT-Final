@@ -94,8 +94,8 @@ describe('契約 S3 回放與 undo', () => {
         expect(unit.maxHp).not.toBe(777);
         expect(battleLogOf(b).some((r) => r.cmd.type === 'EDIT_AGENT' && r.tick < 120)).toBe(false);
         // 畫面指令照常
-        emit(b, { type: 'SET_DIRECTOR_ENABLED', enabled: false });
-        expect(b.director.enabled).toBe(false);
+        emit(b, { type: 'SET_CAMERA_USER', auto: false });
+        expect(b.director.user.auto).toBe(false);
 
         takeOver(b, session);
         expect(session.active).toBe(false);

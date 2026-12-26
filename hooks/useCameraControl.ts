@@ -1,6 +1,6 @@
 import { useEffect, useRef, MutableRefObject } from 'react';
 import type { GameEngine } from '../engine/game';
-import { UI_SETTINGS } from '../constants';
+import { CAMERA_ZOOM } from '../constants';
 
 interface CameraControlProps {
     canvasRef: MutableRefObject<HTMLCanvasElement | null>;
@@ -10,7 +10,7 @@ interface CameraControlProps {
 
 /** Wheel delta modes are normalized to pixels; trackpads keep their continuous magnitude. */
 export function wheelZoomFactor(deltaY: number, deltaMode: number): number {
-    const config = UI_SETTINGS.CAMERA_ZOOM;
+    const config = CAMERA_ZOOM;
     const pixels = deltaY * (deltaMode === 1 ? config.linePixels : deltaMode === 2 ? config.pagePixels : 1);
     return Math.exp(-pixels * Math.log(config.wheelFactor) / config.wheelPixels);
 }
@@ -22,7 +22,7 @@ export const useCameraControl = ({ canvasRef, onZoom, engine }: CameraControlPro
     useEffect(() => {
         const cvs = canvasRef.current;
         if (!cvs) return;
-        const config = UI_SETTINGS.CAMERA_ZOOM;
+        const config = CAMERA_ZOOM;
         let tap: { x: number; y: number; time: number } | null = null;
         let lastTap: { x: number; y: number; time: number } | null = null;
         // PLAY 模式連點兩下是連續下令，不交還導播；縮放用滾輪／捏合自己調

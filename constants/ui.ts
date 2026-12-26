@@ -76,12 +76,10 @@ export const UI_Z = {
 
 /**
  * UI ↔ Engine tunable ranges (SSOT). Shared by UICommandSystem (clamping),
- * the renderer (camera tuning) and the settings schema / sliders.
+ * and the settings schema / sliders. 鏡頭的在 constants/camera.ts。
  */
 export const UI_SETTINGS = {
     SNAPSHOT_HZ: 10,
-    /** 2026-10-28：手動倍率與導播子範圍、輸入步幅共用 SSOT。100px 或一格滾輪 = 1.15 倍。 */
-    CAMERA_ZOOM: {"min":0.4,"max":3,"directorMin":0.45,"directorMax":2.2,"wheelFactor":1.15,"wheelPixels":100,"linePixels":16,"pagePixels":800,"manualStiffness":18,"doubleTapMs":300,"tapMaxMs":250,"tapDistance":24},
     ZONE_INITIAL_RADIUS: { min: 3, max: 20, default: 8, step: 1 },
     ZONE_SHRINK_INTERVAL: { min: 1, max: 60, default: 15, step: 1 },
     ZONE_MIN_RADIUS: { min: 0, max: 10, default: 1, step: 1 },
@@ -91,11 +89,6 @@ export const UI_SETTINGS = {
     BATTLE_UNITS_PER_FACTION: { min: 1, max: 40, default: 5, step: 1 },
     /** 開局總人數硬上限（人，效能）；總池＝min(本張地圖可出生格數 − 1, 這個值) */
     BATTLE_MAX_UNITS: 40,
-    CAMERA_STIFFNESS: { min: 0.1, max: 20, followDefault: 3, zoomDefault: 4, step: 0.1, sliderMax: 5.0 },
-    /** 鏡頭震動滑桿範圍（預設值在 SHAKE_DIRECTOR_PARAM） */
-    SHAKE_STRENGTH: { min: 0, max: 1.5, step: 0.05 },
-    SHAKE_OFF_FOCUS: { min: 0, max: 1, step: 0.05 },
-    SHAKE_MAX: { min: 0.1, max: 1, step: 0.05 },
     TIME_SCALE: { min: 0.1, max: 5.0, default: 1.0, step: 0.1 },
     MAP_WIDTH: { min: 6, max: 24, default: 12, step: 1 },
     MAP_HEIGHT: { min: 6, max: 24, default: 8, step: 1 },
@@ -239,16 +232,3 @@ export const GAME_LOOP_PARAM = {
     MAX_TICKS_PER_FRAME: 15,
 } as const;
 
-/** 具名參數：保持原值與運算次序。 */
-export const GAME_CAMERA_FIT = {
-    /** 平頂六角對齊地塊偏移（格高） */
-    FLAT_OFFSET_BLOCKS: 1.5,
-    /** 尖頂六角對齊地塊偏移（格高） */
-    POINTY_OFFSET_BLOCKS: 0.5,
-    /** 鏡頭適配縮放下限（倍） */
-    MIN_ZOOM: 0.7,
-    /** 鏡頭適配縮放上限（倍） */
-    MAX_ZOOM: 1.3,
-    /** 適配時格子範圍外圍的填充（HEX_SIZE 的倍數，寬高各加這麼多；島緣佈景 setDressPlan 也照它判斷哪一軸有空） */
-    PAD_HEXES: 3,
-} as const;

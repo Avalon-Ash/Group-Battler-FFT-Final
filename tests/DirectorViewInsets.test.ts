@@ -3,7 +3,7 @@ import { GameEngine } from '../engine/game';
 import { VisualMath } from '../engine/math/VisualMath';
 import { effectiveViewport, type ViewInsets } from '../engine/presentation/ViewInsets';
 import { computeViewInsets, VIEW_INSET_KIND } from '../hooks/useViewInsets';
-import { DIRECTOR_PARAM } from '../constants';
+import { CAMERA_PLAYER } from '../constants';
 import { Role, Team } from '../types';
 import { buildBattle, emit, runTicks } from './contracts/simState';
 
@@ -38,46 +38,27 @@ describe('契約 R3 導播避讓底部 UI', () => {
 
         const vp = effectiveViewport(PHONE_VIEWPORT.width, PHONE_VIEWPORT.height, BOTTOM_INSETS);
         const effectiveCenterY = PHONE_VIEWPORT.height / 2 + vp.shiftY;
-        const centerBandHalfPx = DIRECTOR_PARAM.WINDOW_Y * Math.min(vp.w, vp.h);
+        const centerBandHalfPx = CAMERA_PLAYER.WINDOW_Y * Math.min(vp.w, vp.h);
 
-        const heroWorldY = VisualMath.getVisualBodyCenterY(hero.py + hero.physics.y, hero.physics.z);
+        const heroWorldY = VisualMath.getVisualBodyCenterY(hero.py + hero.physics.y, hero.physics.z)
+            - VisualMath.getUnitGroundHeight(hero, (q, r) => e.getTerrainHeight(q, r), e.mapConfig);
         const heroScreenY = worldToScreenY(heroWorldY, frame.y, frame.zoom, PHONE_VIEWPORT.height);
 
         expect(Math.abs(heroScreenY - effectiveCenterY)).toBeLessThanOrEqual(centerBandHalfPx);
         expect(heroScreenY).toBeLessThan(PHONE_VIEWPORT.height / 2);
     }, 60000);
 
-    it('200 px 底部 inset 時，一般 AI 導播的主角也落在有效區域中央帶內，且即時跟隨 inset 變化', () => {
+    it('200 px 底部 inset 時，觀戰的全景也以有效區域為中心', () => {
         const engine = new GameEngine({ audio: false });
-        engine.map.obstacles.clear();
-        engine.map.obstaclesHash.clear();
         emit(engine, { type: 'SET_VIEWPORT', width: PHONE_VIEWPORT.width, height: PHONE_VIEWPORT.height });
-
-        const hero = engine.agentManager.addAgent(engine, Team.BLUE, 0, 0, 200, Role.WARRIOR)!;
-        expect(hero).toBeTruthy();
-        engine.state.director.targetId = hero.id;
-        engine.state.director.focusTimer = 10;
-
-        let frame: { x: number; y: number; zoom: number } | null = null;
-        engine.bus.on('CAMERA_MOVE', (f) => { frame = { x: f.x, y: f.y, zoom: f.zoom }; });
-
-        // 先以 0 inset 建立初始視窗狀態，再套用 200 px 底部 inset：視窗死區不應吞掉位移
+        const frames: { y: number; zoom: number }[] = [];
+        engine.bus.on('CAMERA_MOVE', (f) => { frames.push({ y: f.y, zoom: f.zoom }); });
         engine.director.update(engine, 1 / 60);
-        expect(frame).not.toBeNull();
-        const heroWorldY = VisualMath.getVisualBodyCenterY(hero.py + hero.physics.y, hero.physics.z);
-        const unshiftedScreenY = worldToScreenY(heroWorldY, frame!.y, frame!.zoom, PHONE_VIEWPORT.height);
-        expect(unshiftedScreenY).toBeCloseTo(PHONE_VIEWPORT.height / 2, 4);
-
         emit(engine, { type: 'SET_VIEW_INSETS', ...BOTTOM_INSETS });
         engine.director.update(engine, 1 / 60);
-
-        const vp = effectiveViewport(PHONE_VIEWPORT.width, PHONE_VIEWPORT.height, BOTTOM_INSETS);
-        const effectiveCenterY = PHONE_VIEWPORT.height / 2 + vp.shiftY;
-        const centerBandHalfPx = DIRECTOR_PARAM.WINDOW_Y * Math.min(vp.w, vp.h);
-        const shiftedScreenY = worldToScreenY(heroWorldY, frame!.y, frame!.zoom, PHONE_VIEWPORT.height);
-
-        expect(Math.abs(shiftedScreenY - effectiveCenterY)).toBeLessThanOrEqual(centerBandHalfPx);
-        expect(shiftedScreenY).toBeCloseTo(effectiveCenterY, 4);
+        const [before, after] = frames;
+        // 同一個世界點往上移半個面板高
+        expect(worldToScreenY(before.y, after.y, after.zoom, PHONE_VIEWPORT.height)).toBeCloseTo(PHONE_VIEWPORT.height / 2 - BOTTOM_INSET_PX / 2, 4);
     });
 
     it('computeViewInsets 取底部面板與下方播放列的最大遮擋高度，忽略上方播放列與空尺寸', () => {

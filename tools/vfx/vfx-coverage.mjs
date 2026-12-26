@@ -193,7 +193,7 @@ try {
             window.__cov.label = 'SETUP';
             cmd({ type: 'STOP_GAME' });
             cmd({ type: 'CLEAR_BOARD', keepScene: true });
-            cmd({ type: 'SET_DIRECTOR_ENABLED', enabled: false });
+            cmd({ type: 'SET_CAMERA_USER', auto: false });
             cmd({ type: 'SET_ZONE_CONFIG', config: { enabled: false } });
             e.renderer.vfx.reset();
             const skill = e.skillDB.find((s) => s.id === skillId);

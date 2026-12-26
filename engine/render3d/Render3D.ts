@@ -82,7 +82,6 @@ import { BiomeLook } from './lighting/BiomeLook';
 import { createEventLights } from './lighting/EventLights';
 import { readLightMood } from './lighting/LightMood';
 import { createAmbientFall } from './scene/AmbientFall';
-import { setDirectorFraming } from '../presentation/DirectorShot';
 import { SceneLighting } from './lighting/SceneLighting';
 import { StaticShadows } from './lighting/StaticShadows';
 import { LoadLedger, type LedgerStats } from './loading/LoadLedger';
@@ -429,7 +428,6 @@ export class Render3D {
     /** 不必重載的畫面選項（DISPLAY_OPTIONS 的 reload: false）：開場與每次切換各套一次 */
     private applyDisplayOptions(values: Readonly<DisplayOptionValues>): void {
         this.tiltShift = values.tiltShift;
-        setDirectorFraming(values.camClose);
         this.backend.setPostExtras({ tiltShift: values.tiltShift, halftone: values.halftone });
         this.backend.setHueCurve(values.hueCurve);
         // 特效亮部保色相：橋寫不寫特效權重、色調映射讀不讀它，兩邊一起換。整幀保色相開著時權重沒有作用，都關
@@ -441,8 +439,6 @@ export class Render3D {
     public dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
-        // 導播的拉近下限是模組層級的設定：卸載後回到預設
-        setDirectorFraming(false);
         if (typeof window !== 'undefined') {
             window.removeEventListener('pagehide', this.handlePageHide);
         }

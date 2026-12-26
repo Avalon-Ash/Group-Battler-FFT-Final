@@ -104,7 +104,7 @@ try {
             e.map.rebuildMap(e);
         }
         cmd({ type: 'CLEAR_BOARD', keepScene: true });
-        cmd({ type: 'SET_DIRECTOR_ENABLED', enabled: false });
+        cmd({ type: 'SET_CAMERA_USER', auto: false });
         cmd({ type: 'SET_ZONE_CONFIG', config: { enabled: false } });
         // 兩個不動的單位放在地圖角落，讓戰鬥時鐘照常前進（停止狀態下特效不會更新）
         const types = await import('/types.ts');

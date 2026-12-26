@@ -66,7 +66,7 @@ export class GameEngine implements SpatialProvider {
     private _entityCounter: number = 0;
 
     public state = {
-        director: { focusTimer: 0, targetId: null as string | null },
+        director: { targetId: null as string | null },
         spatialHazards: [] as SpatialHazard[],
         victory: { victoryTimer: 0, winningTeam: null as Team | null, winnerId: null as string | null, isFinishing: false },
         /** tick：已跑完的 tick 數（唯一寫入者 TimeSystem.tick；restart／clear 歸零），指令紀錄用它定位 */

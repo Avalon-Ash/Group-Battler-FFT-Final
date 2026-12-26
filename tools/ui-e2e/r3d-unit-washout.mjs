@@ -99,7 +99,7 @@ try {
         const state = await page.evaluate(async ({ tick, ZOOM, RUN_FRAMES_MAX, SETTLE_FRAMES }) => {
             const e = window.__TACTICAL_ENGINE__;
             const raf = () => new Promise((r) => requestAnimationFrame(r));
-            e.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
+            e.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', auto: false });
             const hold = () => { const c = e.renderer.camera; c.targetZoom = c.zoom = ZOOM; c.x = c.targetX = 0; c.y = c.targetY = 0; };
             let n = 0;
             while (e.state.time.tick < tick && n++ < RUN_FRAMES_MAX) { await raf(); hold(); }

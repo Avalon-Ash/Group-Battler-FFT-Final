@@ -55,7 +55,7 @@ try {
                 result.badFrames++;
                 result.first ??= { tick, camera: { x, y, zoom }, pixel: [(at >> 2) % width, Math.floor((at >> 2) / width)] };
             };
-            engine.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
+            engine.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', auto: false });
             for (let i = 0; i < FRAMES; i++) {
                 const camera = engine.renderer.camera;
                 const t = i / 60;

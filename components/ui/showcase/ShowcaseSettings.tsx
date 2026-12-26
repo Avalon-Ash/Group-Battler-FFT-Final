@@ -21,7 +21,7 @@ const LAYOUT_OPTIONS: { value: LayoutPreset; label: string; testId: string }[] =
  */
 export const ShowcaseSettings: React.FC = () => {
     const { layout, speed } = useShowcasePrefs();
-    const { directorEnabled } = useDirectorSettingsValues();
+    const { auto } = useDirectorSettingsValues();
     const speedRange = UI_SETTINGS.TIME_SCALE;
     const { send } = useCommands();
 
@@ -34,10 +34,10 @@ export const ShowcaseSettings: React.FC = () => {
     return (
         <div className="w-full max-w-2xl mx-auto p-3 flex flex-col gap-3 select-none">
             <Card className="flex flex-col gap-3 p-3">
-                <SettingRow label="自動鏡頭" description="導播自己找戰況拍">
+                <SettingRow label="自動鏡頭" description="平常看全場，奧義才推近">
                     <Switch
-                        checked={directorEnabled}
-                        onChange={(enabled) => apply({ type: 'SET_DIRECTOR_ENABLED', enabled })}
+                        checked={auto}
+                        onChange={(next) => apply({ type: 'SET_CAMERA_USER', auto: next })}
                         ariaLabel="自動鏡頭"
                         inputTestId="showcase-toggle-director"
                     />

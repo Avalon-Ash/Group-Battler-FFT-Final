@@ -85,7 +85,7 @@ const samples = await page.evaluate(async ({ REPLAY, SCAN_MS }) => {
     const loaded = await fetchPublicReplay(REPLAY);
     e.matchFlow?.setShowcase(false);
     startReplay(e, loaded.file);
-    e.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
+    e.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', auto: false });
     const out = [];
     let n = 0;
     let lastTick = -1;

@@ -65,7 +65,7 @@ async function floatSetup(page, biome) {
         e.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
         e.bus.emit('UI_COMMAND', { type: 'RANDOMIZE_MAP', w: 10, h: 7, layout: 'FLAT', sceneId: biome, randomizeScene: false });
         e.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });
-        e.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
+        e.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', auto: false });
         const valid = [...e.mapKeys].map((k) => { const [q, r] = k.split(',').map(Number); return { q, r }; })
             .filter((h) => !e.hasObstacle(h.q, h.r) && HexUtils.dist({ q: 0, r: 0 }, h) < 4);
         const roles = [Role.TANK, Role.WARRIOR, Role.RANGER];
@@ -231,7 +231,7 @@ export async function setupBattle(page, { biome, seed }) {
         e.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
         e.bus.emit('UI_COMMAND', { type: 'RANDOMIZE_MAP', w: 12, h: 10, layout: Math.random() > 0.5 ? 'FLAT' : 'POINTY', sceneId: biome, randomizeScene: false });
         e.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });
-        e.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
+        e.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', auto: false });
         const valid = [...e.mapKeys].map((k) => { const [q, r] = k.split(',').map(Number); return { q, r }; })
             .filter((h) => !e.hasObstacle(h.q, h.r) && HexUtils.dist({ q: 0, r: 0 }, h) <= 5);
         valid.sort((a, b) => a.q - b.q || a.r - b.r);

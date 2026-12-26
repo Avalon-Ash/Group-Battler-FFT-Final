@@ -6,54 +6,20 @@ import {
     ToggleSettingField,
     SliderSettingField,
 } from '../data/ui/settingsSchema';
-import { UI_SETTINGS } from '../constants';
+import { CAMERA_USER, UI_SETTINGS } from '../constants';
 
 describe('settingsSchema SSOT (E4)', () => {
     describe('DIRECTOR_SETTINGS_SCHEMA', () => {
-        it('has valid directorEnabled toggle field', () => {
-            const field = DIRECTOR_SETTINGS_SCHEMA.find((f) => f.id === 'directorEnabled') as ToggleSettingField;
-            expect(field).toBeDefined();
-            expect(field.kind).toBe('toggle');
-            expect(field.createCommand(true)).toEqual({
-                type: 'SET_DIRECTOR_ENABLED',
-                enabled: true,
-            });
-            expect(field.createCommand(false)).toEqual({
-                type: 'SET_DIRECTOR_ENABLED',
-                enabled: false,
-            });
-        });
-
-        it('has valid camera stiffness slider fields bounded by UI_SETTINGS', () => {
-            const follow = DIRECTOR_SETTINGS_SCHEMA.find((f) => f.id === 'followStiffness') as SliderSettingField;
-            expect(follow).toBeDefined();
-            expect(follow.kind).toBe('slider');
-            expect(follow.min).toBe(UI_SETTINGS.CAMERA_STIFFNESS.min);
-            expect(follow.max).toBe(UI_SETTINGS.CAMERA_STIFFNESS.sliderMax);
-            expect(follow.createCommand(1.2)).toEqual({
-                type: 'SET_CAMERA_TUNING',
-                followStiffness: 1.2,
-            });
-
-            const zoom = DIRECTOR_SETTINGS_SCHEMA.find((f) => f.id === 'zoomStiffness') as SliderSettingField;
-            expect(zoom).toBeDefined();
-            expect(zoom.kind).toBe('slider');
-            expect(zoom.createCommand(2.5)).toEqual({
-                type: 'SET_CAMERA_TUNING',
-                zoomStiffness: 2.5,
-            });
-        });
-
-        it('groups fields under headings: director first, shake last', () => {
-            const kinds = DIRECTOR_SETTINGS_SCHEMA.map((f) => `${f.kind}:${f.id}`);
-            expect(kinds[0]).toBe('heading:headingDirector');
-            const shakeAt = kinds.indexOf('heading:headingShake');
-            expect(shakeAt).toBeGreaterThan(0);
-            expect(DIRECTOR_SETTINGS_SCHEMA.slice(shakeAt + 1).map((f) => f.id)).toEqual([
-                'shakeStrength',
-                'shakeOffFocus',
-                'shakeMax',
-            ]);
+        it('lists exactly the user parameters of CAMERA_USER, each writing its own field', () => {
+            const fields = DIRECTOR_SETTINGS_SCHEMA.filter((f) => f.kind !== 'heading');
+            expect(fields.map((f) => f.id)).toEqual(Object.keys(CAMERA_USER));
+            const auto = fields[0] as ToggleSettingField;
+            expect(auto.createCommand(false)).toEqual({ type: 'SET_CAMERA_USER', auto: false });
+            for (const field of fields.slice(1) as SliderSettingField[]) {
+                const def = CAMERA_USER[field.id as 'closeness' | 'follow' | 'shake'];
+                expect([field.kind, field.label, field.min, field.max, field.step]).toEqual(['slider', def.label, def.min, def.max, def.step]);
+                expect(field.createCommand(1.2)).toEqual({ type: 'SET_CAMERA_USER', [field.id]: 1.2 });
+            }
         });
     });
 

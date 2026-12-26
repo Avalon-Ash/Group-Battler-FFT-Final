@@ -9,7 +9,7 @@ import { VisualMath } from '../engine/math/VisualMath';
 import { PointerProjector } from '../engine/math/PointerProjector';
 import { HexUtils, type MapConfig } from '../engine/utils';
 import { createRandomStream } from '../engine/math/rng';
-import { BLOCK_HEIGHT, GRID_TRANSITION_PARAM, HEX_SIZE, ISO_SCALE_Y, UI_SETTINGS } from '../constants';
+import { BLOCK_HEIGHT, GRID_TRANSITION_PARAM, HEX_SIZE, ISO_SCALE_Y, CAMERA_ZOOM } from '../constants';
 import { R3D_SPACE } from '../constants/render3d';
 import type { HexLayout } from '../types';
 
@@ -56,7 +56,7 @@ describe('WorldSpace：3D 投影與 Canvas 2D 公式等價（K2）', () => {
             const height = Math.round(between(0, MAX_TIERS)) * BLOCK_HEIGHT + between(0, MAX_AIR_PX);
 
             const cam = new CameraSystem();
-            cam.snapTo(between(-800, 800), between(-400, 400), between(UI_SETTINGS.CAMERA_ZOOM.min, UI_SETTINGS.CAMERA_ZOOM.max));
+            cam.snapTo(between(-800, 800), between(-400, 400), between(CAMERA_ZOOM.min, CAMERA_ZOOM.max));
             // 一半的樣本帶震動：震動位移也要一致
             if (i % 2 === 1) {
                 cam.addTrauma(between(0.2, 1));
@@ -110,7 +110,7 @@ describe('WorldSpace：3D 投影與 Canvas 2D 公式等價（K2）', () => {
             const shift = i % 4 === 0 ? 0 : between(-TILE_SHIFT_PX, TILE_SHIFT_PX);
             const drawY = cell.y + shift;
 
-            const view = { x: between(-800, 800), y: between(-400, 400), zoom: between(UI_SETTINGS.CAMERA_ZOOM.min, UI_SETTINGS.CAMERA_ZOOM.max) };
+            const view = { x: between(-800, 800), y: between(-400, 400), zoom: between(CAMERA_ZOOM.min, CAMERA_ZOOM.max) };
             WorldSpace.placeCamera(camera3, view.x, view.y, view.zoom, lW, lH);
             // 頂面投回螢幕要在 (op.tx, op.ty − op.th)（RenderSpec §15）
             const expected = PointerProjector.worldToCanvas(cell.x, VisualMath.getIsoVisualY(drawY, th), lW, lH, view);

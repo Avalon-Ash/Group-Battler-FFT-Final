@@ -79,7 +79,7 @@ const setup = await page.evaluate(async ({ MAP, SEED, BIOME, OBSTACLE_TYPE, HAZA
     e.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
     e.bus.emit('UI_COMMAND', { type: 'RANDOMIZE_MAP', w: MAP.w, h: MAP.h, layout: 'FLAT', sceneId: BIOME, randomizeScene: false });
     e.bus.emit('UI_COMMAND', { type: 'CLEAR_BOARD', keepScene: true });
-    e.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
+    e.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', auto: false });
     e.battleTime = 0;
     await frame(); await frame();
     const cache = e.renderer.tactical.gridCache;

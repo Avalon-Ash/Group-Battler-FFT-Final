@@ -1,93 +1,70 @@
-
 // ╔══════════════════════════════════════════════════════════╗
-// ║  DirectorSystem — 戰鬥演出導演                           ║
-// ║  職責：從排分清單選主角、決定取景群組成員、算鏡頭目標      ║
+// ║  DirectorSystem — 自動運鏡（ADR 0086）                     ║
+// ║  職責：決定鏡頭現在看什麼，每 tick 發一次 CAMERA_MOVE。    ║
+// ║  兩種鏡頭：有玩家操控的單位就跟著它（followPlayer）；      ║
+// ║  沒有就站定看全場（SpectatorRig），奧義才推近。            ║
+// ║  使用者參數（CAMERA_USER）的值存在 user，唯一寫入口是      ║
+// ║  UICommandSystem 的 SET_CAMERA_USER → applyCameraUser。    ║
 // ║  觀看陣營 getWatchSide：擊殺播報與連殺字只給這個陣營      ║
 // ║  [ARCH] 奧義直傷重音在當次視覺事件送完就消耗震動，         ║
 // ║  不重跑導播決策。其他衝擊仍隨 update 消耗。               ║
-// ║  [ARCH] targetId 只在 update 開頭改，擊殺不切鏡           ║
-// ║  [ARCH] 主角是榜首：要贏過黏著分、至少看滿最短時間才換，  ║
-// ║  主角失效立刻換。計分在 DirectorRoster，取景在            ║
-// ║  DirectorFight／DirectorShot；鏡頭只收 CAMERA_MOVE。     ║
-// ║  玩家操控的單位（契約 G3）優先當主角，不看排分：玩家要   ║
-// ║  一直看得到自己控的那一隻，四周固定留 PLAYER_VIEW_RADIUS_PX║
-// ║  （不跟著目標拉遠拉近）；PLAY 在島邊往島心讓 PLAYER_CENTER。║
-// ║  被放逐時鏡頭留在原地；取景高度扣腳下地面（RenderSpec）。 ║
-// ║  [ARCH] 契約 R3：取景縮放、死區與焦點位移皆依              ║
-// ║  effectiveViewport(screenW, screenH, viewInsets) 計算，   ║
-// ║  主角落在未被 UI 蓋住的有效區域中央。                      ║
+// ║  [ARCH] targetId 只在 update 改，擊殺不換主角。            ║
+// ║  [ARCH] 契約 R3：取景依 effectiveViewport（扣掉被 UI 蓋住  ║
+// ║  的四邊），看的東西落在有效區域中央。                      ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { GameEngine, Agent } from "../game";
 import { HexUtils } from "../utils";
-import type { CameraSafeFrame, EventMap, ShotMember } from "../../types";
-import { DirectorFight } from "./DirectorFight";
-import { CameraWindow, FocusBlend, ShotZoomController, measureMembers, setPlayPortrait } from "./DirectorShot";
-import { DirectorRoster } from "./DirectorRoster";
-import { DIRECTOR_PARAM, SHAKE_DIRECTOR_PARAM } from "../../constants";
-import { ShakeDirector } from "./ShakeDirector";
+import type { CameraSafeFrame, EventMap } from "../../types";
+import { CAMERA_FALL_DEPTH, CAMERA_PLAYER, CAMERA_SHAKE, CAMERA_SPECTATE, HEX_SIZE, ISO_SCALE_Y, type CameraUserValues } from "../../constants";
+import { castAim } from "../systems/combat/SkillStateMachine";
 import { VisualMath } from "../math/VisualMath";
-import { effectiveViewport, type ViewInsets } from "./ViewInsets";
+import { boxOf, landBox, landFrame, type Box, type ShotFrame } from "./cameraFraming";
+import { cameraUserDefaults } from "../settings/cameraUser";
+import { CameraWindow } from "./CameraWindow";
+import { ShakeDirector } from "./ShakeDirector";
+import { SpectatorRig, type RigView } from "./SpectatorRig";
+import { effectiveViewport, type EffectiveViewport, type ViewInsets } from "./ViewInsets";
+
+/** 相鄰兩格中心的距離（未投影 px） */
+const HEX_STEP = HEX_SIZE * Math.sqrt(3);
 
 export class DirectorSystem {
-    // Controls
-    public enabled: boolean = true;
+    /** 使用者參數的現值（CAMERA_USER）；只經 SET_CAMERA_USER 改 */
+    public readonly user: CameraUserValues = cameraUserDefaults();
     /** [契約 R3] 畫面四邊被 UI 蓋住的寬度（CSS px）。唯一寫入者 UICommandSystem（SET_VIEW_INSETS） */
     public viewInsets: ViewInsets = { top: 0, right: 0, bottom: 0, left: 0 };
     public shakeDirector = new ShakeDirector();
 
-    public setShakeTuning(t: { strength?: number; offFocusScale?: number; maxTrauma?: number }): void {
-        this.shakeDirector.setTuning(t);
-    }
-
-    public getShakeTuning(): { strength: number; offFocusScale: number; maxTrauma: number } {
-        return {
-            strength: this.shakeDirector.strength,
-            offFocusScale: this.shakeDirector.offFocusScale,
-            maxTrauma: this.shakeDirector.maxTrauma,
-        };
-    }
-
-    // State
-    private roster = new DirectorRoster();
-    private fight = new DirectorFight();
-    private shot = new ShotZoomController();
+    private rig = new SpectatorRig();
     private window = new CameraWindow();
-    private blend = new FocusBlend();
-    private engaged: boolean = false;
-    private framedAnchorId: string | null = null;
-    private lastFocus: { x: number; y: number } | null = null;
-    /** 上一個 tick 能上鏡的人數；變少代表有人倒下 */
-    private eligibleCount = 0;
+    /** 正在跟的玩家單位；null＝觀戰 */
+    private followedId: string | null = null;
+    private last: ShotFrame | null = null;
+    private land: { key: number; box: Box | null } = { key: NaN, box: null };
 
-    public reset(engine: GameEngine) {
-        const ds = engine.state.director;
-        ds.targetId = null;
-        ds.focusTimer = 0;
-        this.roster.reset();
-        this.fight.reset();
-        this.shot.reset();
-        this.window.reset();
-        this.blend.reset();
-        this.engaged = false;
-        this.framedAnchorId = null;
-        this.lastFocus = null;
-        this.eligibleCount = 0;
-        this.shakeDirector.reset();
-        this.publishedWatchSide = undefined;
-        // Keep enabled state as is
-    }
-
-    /** 導播關閉時的觀看陣營：玩家點選的單位（UICommand SET_WATCH_AGENT） */
+    /** 自動運鏡關閉時的觀看陣營：玩家點選的單位（UICommand SET_WATCH_AGENT） */
     private pickedSide: number | null = null;
     /** 玩家點選的單位（同一個指令）：場上有多個玩家操控的單位時，鏡頭優先跟它 */
     private pickedId: string | null = null;
     /** 上次發出的 WATCH_SIDE；undefined＝還沒發過 */
     private publishedWatchSide: number | null | undefined = undefined;
 
+    public reset(engine: GameEngine) {
+        engine.state.director.targetId = null;
+        this.rig.reset();
+        this.window.reset();
+        this.followedId = null;
+        this.last = null;
+        this.land.key = NaN;
+        this.shakeDirector.reset();
+        this.publishedWatchSide = undefined;
+        // user 是使用者的設定，重開局不動
+    }
+
     public bind(engine: GameEngine) {
         engine.bus.on('CAMERA_IMPACT', (data) => {
-            this.shakeDirector.report(data, engine.state.director.targetId);
+            this.shakeDirector.report(data, this.followedId ?? this.rig.ultId);
         });
     }
 
@@ -96,23 +73,12 @@ export class DirectorSystem {
         this.pickedSide = side;
     }
 
-    /** 鏡頭要跟的玩家單位：玩家操控、在場上（被放逐也算，鏡頭留在原地等它回來）；有好幾個時優先點選中的那一個。沒有回 undefined */
-    private playerAnchor(engine: GameEngine): Agent | undefined {
-        let first: Agent | undefined;
-        for (const a of engine.agents) {
-            if (a.controller !== 'PLAYER' || !this.isOnField(engine, a)) continue;
-            if (a.id === this.pickedId) return a;
-            first ??= a;
-        }
-        return first;
-    }
-
     /**
-     * 觀看陣營：導播開著看導播目標的陣營，關著看玩家點選的單位；都沒有回 null（不播）。
-     * 擊殺不切鏡，所以同一個 tick 稍後讀到的仍是擊殺發生前的目標。
+     * 觀看陣營：自動運鏡開著看主角的陣營，關著看玩家點選的單位；都沒有回 null（不播）。
+     * 擊殺不換主角，所以同一個 tick 稍後讀到的仍是擊殺發生前的主角。
      */
     public getWatchSide(engine: GameEngine): number | null {
-        if (!this.enabled) return this.pickedSide;
+        if (!this.user.auto) return this.pickedSide;
         const id = engine.state.director.targetId;
         const target = id ? engine.agents.find(a => a.id === id) : undefined;
         return target ? target.side : null;
@@ -127,27 +93,27 @@ export class DirectorSystem {
     }
 
     public flushShake(engine: GameEngine) {
-        const shake = this.shakeDirector.consume();
-        if (shake >= SHAKE_DIRECTOR_PARAM.MIN_OUTPUT) {
+        const shake = this.shakeDirector.consume(this.user.shake);
+        if (shake >= CAMERA_SHAKE.MIN_OUTPUT) {
             engine.bus.emit('CAMERA_SHAKE', { intensity: shake });
         }
     }
 
     public update(engine: GameEngine, dt: number) {
         this.flushShake(engine);
-        if (!this.enabled) {
-            this.publishWatchSide(engine);
-            return;
+        if (this.user.auto) {
+            const vp = effectiveViewport(engine.screenW, engine.screenH, this.viewInsets);
+            const player = this.playerAnchor(engine);
+            const move = player ? this.followPlayer(engine, player, vp) : this.spectate(engine, vp, dt);
+            this.last = { x: move.x + vp.shiftX / move.zoom, y: move.y + vp.shiftY / move.zoom, zoom: move.zoom };
+            engine.bus.emit('CAMERA_MOVE', move);
         }
-
-        const ds = engine.state.director;
-        const isEligible = (a: Agent) => this.isEligible(engine, a);
-        this.roster.update(engine.agents, dt, isEligible);
-        this.decideTarget(engine, ds, dt);
         this.publishWatchSide(engine);
+    }
 
-        const frame = this.buildFrame(engine, ds.targetId, dt);
-        engine.bus.emit('CAMERA_MOVE', frame);
+    /** 活著、在場上、沒有正在墜落（避免鏡頭被帶走） */
+    private isOnField(engine: GameEngine, a: Agent): boolean {
+        return a.hp > 0 && !a.outOfBounds && a.physics.z >= -CAMERA_FALL_DEPTH && engine.isValid(a.q, a.r);
     }
 
     /** 能上鏡：在場上，而且沒被放逐（看不到） */
@@ -155,164 +121,120 @@ export class DirectorSystem {
         return !a.banished && this.isOnField(engine, a);
     }
 
-    /** 活著、在場上、沒有正在墜落（避免鏡頭被帶走） */
-    private isOnField(engine: GameEngine, a: Agent): boolean {
-        return a.hp > 0 && !a.outOfBounds
-            && a.physics.z >= -DIRECTOR_PARAM.FALL_DEPTH && engine.isValid(a.q, a.r);
+    /** 身體中心在畫面上的世界位置：要扣腳下的地形高度（RenderSpec：getUnitGroundHeight），不扣的話站高地會偏到畫面上緣 */
+    private bodyPoint(engine: GameEngine, a: Agent): { x: number; y: number } {
+        return {
+            x: a.px + a.physics.x,
+            y: VisualMath.getVisualBodyCenterY(a.py + a.physics.y, a.physics.z)
+                - VisualMath.getUnitGroundHeight(a, (q, r) => engine.getTerrainHeight(q, r), engine.mapConfig),
+        };
     }
 
-    private decideTarget(engine: GameEngine, ds: GameEngine['state']['director'], dt: number) {
-        if (ds.focusTimer > 0) ds.focusTimer -= dt;
+    // ── 跟著玩家的單位（契約 G3）────────────────────────────────
 
-        // 玩家操控的單位優先當主角（契約 G3）：不看排分、不等最短時間，別處的奧義也不搶鏡
-        const player = this.playerAnchor(engine);
-        if (player) {
-            if (ds.targetId !== player.id) {
-                ds.targetId = player.id;
-                ds.focusTimer = DIRECTOR_PARAM.MIN_HOLD_S;
-            }
-            return;
+    /** 鏡頭要跟的玩家單位：玩家操控、在場上（被放逐也算，鏡頭留在原地等它回來）；有好幾個時優先點選中的那一個 */
+    private playerAnchor(engine: GameEngine): Agent | undefined {
+        let first: Agent | undefined;
+        for (const a of engine.agents) {
+            if (a.controller !== 'PLAYER' || !this.isOnField(engine, a)) continue;
+            if (a.id === this.pickedId) return a;
+            first ??= a;
         }
-
-        const current = ds.targetId ? engine.agents.find(a => a.id === ds.targetId) : undefined;
-        const top = this.roster.ranked[0];
-
-        if (!current || !this.isEligible(engine, current)) {
-            // 主角倒下時接它正在打的人，鏡頭留在同一場架；榜上沒人（大家都在發呆）時隨便一個能上鏡的，觀看陣營才有值
-            const opponent = current?.target && this.isEligible(engine, current.target) ? current.target : undefined;
-            const next = opponent ?? top?.agent ?? engine.agents.find(a => this.isEligible(engine, a));
-            ds.targetId = next ? next.id : null;
-            ds.focusTimer = DIRECTOR_PARAM.MIN_HOLD_S;
-            return;
-        }
-
-        if (!top || top.agent === current) return;
-
-        if (ds.focusTimer > 0) {
-            const skill = top.agent.castingSkillIdx !== -1 ? top.agent.skills[top.agent.castingSkillIdx] : undefined;
-            const isUlt = skill?.tag === 'ULT';
-            const heldEnoughForUlt = (DIRECTOR_PARAM.MIN_HOLD_S - ds.focusTimer) >= DIRECTOR_PARAM.ULT_CUT_HOLD_S;
-            if (!isUlt || !heldEnoughForUlt) {
-                return;
-            }
-        }
-
-        if (top.score >= this.roster.scoreOf(current.id) + DIRECTOR_PARAM.STICKY_SCORE) {
-            ds.targetId = top.agent.id;
-            ds.focusTimer = DIRECTOR_PARAM.MIN_HOLD_S;
-        }
+        return first;
     }
 
-    /** 地圖中央那一格的世界座標 */
-    private mapCenter(engine: GameEngine): { x: number; y: number } {
-        const { w, h } = engine.mapConfig;
-        return HexUtils.toPx(Math.floor((w - 1) / 2), Math.floor((h - 1) / 2), engine.mapConfig);
-    }
-
-    private buildFrame(engine: GameEngine, anchorId: string | null, dt: number): EventMap['CAMERA_MOVE'] {
-        const eligibleCount = engine.agents.reduce((n, a) => n + (this.isEligible(engine, a) ? 1 : 0), 0);
-        if (eligibleCount < this.eligibleCount) this.shot.releaseHold();
-        this.eligibleCount = eligibleCount;
-
-        // 1. 第一次接戰
-        if (!this.engaged) {
-            let hasAction = false;
-            for (const a of engine.agents) {
-                if (this.isEligible(engine, a) && (a.castingSkillIdx !== -1 || a.view.hitFlashTimer > 0)) {
-                    hasAction = true;
-                    break;
-                }
-            }
-            if (hasAction) {
-                this.engaged = true;
-                if (this.lastFocus !== null) {
-                    this.blend.begin(this.lastFocus.x, this.lastFocus.y);
-                }
-            }
+    /** 主角在中央，四周固定留 VIEW_RADIUS_PX：不看它現在打誰，跟著目標拉遠拉近會一直晃（使用者 2026-12-25） */
+    private followPlayer(engine: GameEngine, hero: Agent, vp: EffectiveViewport): EventMap['CAMERA_MOVE'] {
+        const P = CAMERA_PLAYER;
+        if (this.followedId !== hero.id) {
+            this.followedId = hero.id;
+            this.window.reset();
         }
+        engine.state.director.targetId = hero.id;
 
-        // 2. 換主角
-        const anchor = anchorId ? engine.agents.find(a => a.id === anchorId) : undefined;
-        const currentAnchorId = anchor ? anchor.id : null;
-        if (currentAnchorId !== this.framedAnchorId) {
-            this.fight.reset();
-            if (this.framedAnchorId !== null && this.lastFocus !== null) {
-                this.blend.begin(this.lastFocus.x, this.lastFocus.y);
-            }
-            this.framedAnchorId = currentAnchorId;
+        const isPlay = engine.matchFlow?.isPlay === true;
+        const at = this.bodyPoint(engine, hero);
+        const half = Math.min(vp.w, vp.h) / 2;
+        const fit = half / ((P.VIEW_RADIUS_PX + CAMERA_SPECTATE.UNIT_MARGIN_PX) * P.FRAME_PADDING);
+        const floor = isPlay && engine.screenW < engine.screenH ? P.PORTRAIT_MIN_ZOOM : P.MIN_ZOOM;
+        const zoom = Math.max(floor, Math.min(P.MAX_ZOOM, half / P.MAX_RADIUS_PX, fit));
+
+        const focus = { ...at };
+        if (isPlay) {
+            // 往島心讓：離島心越遠讓越多，主角仍留在畫面中央那一塊
+            const { w, h } = engine.mapConfig;
+            const center = HexUtils.toPx(Math.floor((w - 1) / 2), Math.floor((h - 1) / 2), engine.mapConfig);
+            const maxX = (vp.w / 2) * P.CENTER.X / zoom, maxY = (vp.h / 2) * P.CENTER.Y / zoom;
+            focus.x += Math.max(-maxX, Math.min(maxX, (center.x - at.x) * P.CENTER.PULL));
+            focus.y += Math.max(-maxY, Math.min(maxY, (center.y - at.y) * P.CENTER.PULL));
         }
-
-        // 3. 成員
-        let members: ShotMember[] = [];
-        const followsPlayer = anchor !== undefined && anchor.controller === 'PLAYER';
-        if (followsPlayer) {
-            // 玩家主角：開戰就跟著它（不先看全場）。四個權重 0 的點把畫面撐開到四周 PLAYER_VIEW_RADIUS_PX；
-            // 這個範圍固定，不看它現在打誰：跟著目標拉遠拉近，每換一個目標鏡頭就晃一次（使用者 2026-12-25）。
-            const ax = anchor.px + anchor.physics.x;
-            // 畫面上的位置要扣腳下的地形高度（RenderSpec：getUnitGroundHeight），不扣的話站高地會偏到畫面上緣
-            const ay = VisualMath.getVisualBodyCenterY(anchor.py + anchor.physics.y, anchor.physics.z)
-                - VisualMath.getUnitGroundHeight(anchor, (q, r) => engine.getTerrainHeight(q, r), engine.mapConfig);
-            const r = DIRECTOR_PARAM.PLAYER_VIEW_RADIUS_PX;
-            members = [
-                { x: ax, y: ay, weight: DIRECTOR_PARAM.ANCHOR_WEIGHT },
-                { x: ax - r, y: ay, weight: 0 }, { x: ax + r, y: ay, weight: 0 }, { x: ax, y: ay - r, weight: 0 }, { x: ax, y: ay + r, weight: 0 },
-            ];
-        } else if (!this.engaged) {
-            for (const a of engine.agents) {
-                if (!this.isEligible(engine, a)) continue;
-                members.push({
-                    x: a.px + a.physics.x,
-                    y: VisualMath.getVisualBodyCenterY(a.py + a.physics.y, a.physics.z),
-                    weight: (anchor && a === anchor) ? DIRECTOR_PARAM.ANCHOR_WEIGHT : DIRECTOR_PARAM.RELATED_WEIGHT,
-                });
-            }
-        } else if (anchor) {
-            members = this.fight.collect(anchor, engine.agents, (a) => this.isEligible(engine, a), dt);
-        }
-
-        // 4. measureMembers
-        const ext = measureMembers(members);
-
-        // 5. 焦點與縮放（契約 R3：以扣掉被 UI 蓋住四邊後的有效區域取景）
-        const vp = effectiveViewport(engine.screenW, engine.screenH, this.viewInsets);
-        setPlayPortrait(engine.matchFlow?.isPlay === true && engine.screenW < engine.screenH);
-        let rawFocusX: number;
-        let rawFocusY: number;
-        let zoom: number;
-        if (ext === null) {
-            const centerPx = this.mapCenter(engine);
-            rawFocusX = centerPx.x;
-            rawFocusY = centerPx.y;
-            zoom = this.shot.zoom;
-        } else {
-            rawFocusX = ext.cx;
-            rawFocusY = ext.cy;
-            zoom = this.shot.update(ext, vp.w, vp.h, dt);
-            if (followsPlayer && engine.matchFlow?.isPlay === true) {
-                // 往島心讓：離島心越遠讓越多，主角仍留在畫面中央那一塊
-                const { PULL, X, Y } = DIRECTOR_PARAM.PLAYER_CENTER;
-                const center = this.mapCenter(engine);
-                const maxX = (vp.w / 2) * X / zoom, maxY = (vp.h / 2) * Y / zoom;
-                rawFocusX += Math.max(-maxX, Math.min(maxX, (center.x - rawFocusX) * PULL));
-                rawFocusY += Math.max(-maxY, Math.min(maxY, (center.y - rawFocusY) * PULL));
-            }
-        }
-
-        // 6. 平滑焦點與視窗死區；最後將鏡頭目標依有效區域中心位移（除以 zoom 換算成世界座標）
-        const focus = this.blend.apply(rawFocusX, rawFocusY, dt);
-        this.lastFocus = focus;
-        const p = this.window.update(focus.x, focus.y, zoom, vp.w, vp.h, followsPlayer ? DIRECTOR_PARAM.PLAYER_WINDOW_SCALE : 1);
+        const p = this.window.update(focus.x, focus.y, zoom, vp.w, vp.h);
         const frame = { x: p.x - vp.shiftX / zoom, y: p.y - vp.shiftY / zoom, zoom };
-        if (!followsPlayer || engine.matchFlow?.isPlay !== true) return frame;
-        // PLAY 模式主角（members[0]）的安全框：鏡頭保證它的身體中心不離開（手動拖鏡頭與縮放也擋）；手動模式的玩家操控不鎖鏡頭
+        if (!isPlay) return frame;
+        // PLAY 的安全框：鏡頭保證它的身體中心不離開（手動拖鏡頭與縮放也擋）；手動模式的玩家操控不鎖鏡頭
         const safe: CameraSafeFrame = {
-            x: members[0].x,
-            y: members[0].y,
-            halfW: (vp.w / 2) * DIRECTOR_PARAM.PLAYER_SAFE_FRAME.X,
-            halfH: (vp.h / 2) * DIRECTOR_PARAM.PLAYER_SAFE_FRAME.Y,
+            x: at.x,
+            y: at.y,
+            halfW: (vp.w / 2) * P.SAFE_FRAME.X,
+            halfH: (vp.h / 2) * P.SAFE_FRAME.Y,
             shiftX: vp.shiftX,
             shiftY: vp.shiftY,
         };
         return { ...frame, safe };
+    }
+
+    // ── 觀戰 ────────────────────────────────────────────────────
+
+    private spectate(engine: GameEngine, vp: EffectiveViewport, dt: number): EventMap['CAMERA_MOVE'] {
+        if (this.followedId !== null) {
+            // 玩家的單位倒下、改成觀戰：從現在的位置退回全景
+            this.followedId = null;
+            this.rig.reset(this.last);
+        }
+        const alive = engine.agents.filter(a => this.isEligible(engine, a));
+        const view: RigView = { w: vp.w, h: vp.h, closeness: this.user.closeness };
+        if (this.rig.readyForUlt) this.offerUlt(engine, alive, view);
+        this.keepSubject(engine, alive);
+
+        if (this.land.key !== engine.mapVersion) this.land = { key: engine.mapVersion, box: landBox(engine) };
+        const units = boxOf(alive.map(a => this.bodyPoint(engine, a)), CAMERA_SPECTATE.UNIT_MARGIN_PX);
+        const box = this.land.box ?? units ?? { minX: -HEX_SIZE, maxX: HEX_SIZE, minY: -HEX_SIZE, maxY: HEX_SIZE };
+        const f = this.rig.update(dt, landFrame(box, engine.mapConfig.layout, vp.w, vp.h), units, view, engine.map.generation);
+        return { x: f.x - vp.shiftX / f.zoom, y: f.y - vp.shiftY / f.zoom, zoom: f.zoom };
+    }
+
+    /** 正在詠唱的奧義裡，打到最多人的那一招推近看 */
+    private offerUlt(engine: GameEngine, alive: readonly Agent[], view: RigView): void {
+        const S = CAMERA_SPECTATE;
+        let best: { caster: Agent; center: { q: number; r: number }; radius: number; hits: number } | null = null;
+        for (const caster of alive) {
+            const skill = caster.castingSkillIdx !== -1 ? caster.skills[caster.castingSkillIdx] : undefined;
+            if (skill?.tag !== 'ULT') continue;
+            const center = caster.targetHex ?? castAim(caster) ?? caster;
+            const radius = skill.aoeRadius ?? 0;
+            const hits = alive.reduce((n, a) => n + (a !== caster && HexUtils.dist(a, center) <= radius ? 1 : 0), 0);
+            if (hits < S.ULT_MIN_HITS && alive.length > S.ULT_FEW_ALIVE) continue;
+            if (!best || hits > best.hits) best = { caster, center, radius, hits };
+        }
+        if (!best) return;
+        const { caster, center, radius } = best;
+        const at = HexUtils.toPx(center.q, center.r, engine.mapConfig);
+        const y = at.y - engine.getTerrainHeight(center.q, center.r);
+        const reach = radius * HEX_STEP;
+        const box = boxOf([
+            this.bodyPoint(engine, caster),
+            { x: at.x - reach, y: y - reach * ISO_SCALE_Y },
+            { x: at.x + reach, y: y + reach * ISO_SCALE_Y },
+        ], S.UNIT_MARGIN_PX);
+        if (box && this.rig.pushIn(caster.id, box, caster.castTimer, view)) engine.state.director.targetId = caster.id;
+    }
+
+    /** 主角（擊殺播報看哪一隊）：推近過的施法者留著，倒下才換成它正在打的人 */
+    private keepSubject(engine: GameEngine, alive: readonly Agent[]): void {
+        const ds = engine.state.director;
+        const current = ds.targetId ? engine.agents.find(a => a.id === ds.targetId) : undefined;
+        if (current && alive.includes(current)) return;
+        const opponent = current?.target && alive.includes(current.target) ? current.target : undefined;
+        ds.targetId = (opponent ?? alive[0])?.id ?? null;
     }
 }

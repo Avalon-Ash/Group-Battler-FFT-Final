@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { MutableRefObject } from 'react';
 import { GameEngine } from '../engine/game';
 import { GameRenderer } from '../engine/renderer';
-import { UI_SETTINGS } from '../constants';
+import { CAMERA_ZOOM } from '../constants';
 import { useCameraControl, wheelZoomFactor } from '../hooks/useCameraControl';
 import { useGameCamera } from '../hooks/useGameCamera';
 import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
@@ -22,7 +22,7 @@ afterEach(() => { for (const cleanup of lifecycle.cleanups.splice(0)) cleanup();
 
 describe('R6 zoom inputs', () => {
     it('normalizes wheel modes, preserves trackpad magnitude, and gives reciprocal steps', () => {
-        const c = UI_SETTINGS.CAMERA_ZOOM;
+        const c = CAMERA_ZOOM;
         expect(wheelZoomFactor(-c.wheelPixels, 0)).toBeCloseTo(c.wheelFactor);
         expect(wheelZoomFactor(c.wheelPixels, 0)).toBeCloseTo(1 / c.wheelFactor);
         expect(wheelZoomFactor(-c.wheelPixels / c.linePixels, 1)).toBeCloseTo(c.wheelFactor);

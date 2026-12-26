@@ -71,7 +71,7 @@ async function openAt(browser, port, tick, query) {
             const raf = () => new Promise((r) => requestAnimationFrame(r));
             const hold = () => { const c = e.renderer.camera; c.targetZoom = c.zoom = zoom; c.x = c.targetX = 0; c.y = c.targetY = 0; };
             const t = e.state.time;
-            e.bus.emit('UI_COMMAND', { type: 'SET_DIRECTOR_ENABLED', enabled: false });
+            e.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', auto: false });
             let n = 0;
             while (t.tick < tick && n++ < 20000) { await raf(); hold(); }
             if (advanceMs > 0) { t.timeScale = t.targetTimeScale = 1; const end = performance.now() + advanceMs; while (performance.now() < end) { await raf(); hold(); } }

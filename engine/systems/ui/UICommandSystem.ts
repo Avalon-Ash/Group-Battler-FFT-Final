@@ -1,3 +1,4 @@
+import { applyCameraUser } from '../../settings/cameraUser';
 import { GameEngine } from '../../game';
 import { UICommand, Role, Team } from '../../../types';
 import type { GameCommand, Order } from '../../../types';
@@ -113,17 +114,8 @@ export class UICommandSystem {
 
     private apply(cmd: UICommand): void {
         switch (cmd.type) {
-            case 'SET_SHAKE_TUNING': {
-                this.engine.director.setShakeTuning({
-                    strength: cmd.strength,
-                    offFocusScale: cmd.offFocusScale,
-                    maxTrauma: cmd.maxTrauma,
-                });
-                break;
-            }
-
-            case 'SET_DIRECTOR_ENABLED': {
-                this.engine.director.enabled = Boolean(cmd.enabled);
+            case 'SET_CAMERA_USER': {
+                applyCameraUser(this.engine.director.user, cmd);
                 break;
             }
 
@@ -286,11 +278,6 @@ export class UICommandSystem {
                         UI_SETTINGS.TIME_SCALE
                     );
                 }
-                break;
-            }
-
-            case 'SET_CAMERA_TUNING': {
-                // Handled in GameRenderer via UI_COMMAND event subscription
                 break;
             }
 
