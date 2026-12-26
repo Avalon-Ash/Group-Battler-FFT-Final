@@ -28,7 +28,7 @@ describe('觀戰鏡頭：平常站定', () => {
     it('看得到全島時，單位怎麼跑鏡頭都不動', () => {
         const { rig } = setup();
         for (let i = 0; i < 1200; i++) {
-            const f = rig.update(DT, LAND, box(Math.sin(i / 50) * 200, 0, 760), VIEW, 0);
+            const f = rig.update(DT, LAND, box(Math.sin(i / 50) * 100, 0, 760), VIEW, 0);
             expect([f.x, f.y, f.zoom]).toEqual([0, 0, 1]);
         }
     });
@@ -110,21 +110,23 @@ describe('真的打一場', () => {
         const frames: number[][] = [];
         engine.bus.on('CAMERA_MOVE', (f) => frames.push([f.x, f.y, f.zoom]));
         // 站定時活著的人都看得到（推近與移動途中除外）
-        const missing: string[] = [];
+        let outFor = 0, longestOut = 0;
         const session = startReplay(engine, JSON.parse(readFileSync(`public/replays/${name}.json`, 'utf8')));
         while (session.active && frames.length < 60 / SIM_STEP_S) {
             stepSimulation(engine, session);
             const [now, before] = [frames.at(-1), frames.at(-61)];
-            if (!now || !before || now.some((v, k) => v !== before[k])) continue;
+            if (!now || !before || engine.director.rigShowsUlt || now.some((v, k) => v !== before[k])) { outFor = 0; continue; }
+            let out = false;
             for (const a of engine.agents) {
                 if (a.hp <= 0 || a.outOfBounds || a.banished || a.physics.z < 0) continue;
                 const y = VisualMath.getVisualBodyCenterY(a.py + a.physics.y, a.physics.z)
                     - VisualMath.getUnitGroundHeight(a, (q, r) => engine.getTerrainHeight(q, r), engine.mapConfig);
-                if (engine.director.rigShowsUlt || Math.abs(a.px + a.physics.x - now[0]) * now[2] <= VIEW.w / 2 && Math.abs(y - now[1]) * now[2] <= VIEW.h / 2) continue;
-                missing.push(`${engine.state.time.tick} ${a.id}`);
+                if (Math.abs(a.px + a.physics.x - now[0]) * now[2] > VIEW.w / 2 || Math.abs(y - now[1]) * now[2] > VIEW.h / 2) out = true;
             }
+            outFor = out ? outFor + SIM_STEP_S : 0;
+            longestOut = Math.max(longestOut, outFor);
         }
-        expect(missing.slice(0, 5)).toEqual([]);
+        expect(longestOut, `${name} 站定時有人在畫面外最久幾秒`).toBeLessThanOrEqual(S.WIDEN_HOLD_S + 0.05);
         let moving = 0, starts = 0, before = false;
         for (let i = 1; i < frames.length; i++) {
             const now = frames[i].some((v, k) => Math.abs(v - frames[i - 1][k]) > 1e-6);

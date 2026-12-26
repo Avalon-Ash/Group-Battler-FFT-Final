@@ -18,6 +18,12 @@ export interface RigView {
     closeness: number;
 }
 
+/** 每隻單位的身體都在這個畫面裡（units 的外框含 UNIT_MARGIN_PX 的邊，這裡扣掉） */
+function shows(f: ShotFrame, units: Box, view: RigView): boolean {
+    const halfW = view.w / 2 / f.zoom + S.UNIT_MARGIN_PX, halfH = view.h / 2 / f.zoom + S.UNIT_MARGIN_PX;
+    return units.minX >= f.x - halfW && units.maxX <= f.x + halfW && units.minY >= f.y - halfH && units.maxY <= f.y + halfH;
+}
+
 export class SpectatorRig {
     private current: ShotFrame | null = null;
     /** 站定的全景 */
@@ -92,7 +98,8 @@ export class SpectatorRig {
             }
         } else if (!this.move) {
             this.still += dt;
-            this.widenFor = want.zoom < this.home.zoom * S.WIDEN_RATIO ? this.widenFor + dt : 0;
+            // 有人在畫面外，而且換一個全景就看得到（直向手機放不下時不算）
+            this.widenFor = units && !shows(this.home, units, view) && shows(want, units, view) ? this.widenFor + dt : 0;
             const drifted = Math.abs(want.x - this.home.x) * this.home.zoom > view.w * S.DRIFT
                 || Math.abs(want.y - this.home.y) * this.home.zoom > view.h * S.DRIFT;
             if (this.widenFor >= S.WIDEN_HOLD_S
