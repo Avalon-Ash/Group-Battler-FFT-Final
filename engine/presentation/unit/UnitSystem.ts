@@ -25,7 +25,6 @@ import { UnitFrameStore } from "../../renderers/frame/UnitFrame";
 import { pickUnitFrame } from "../../renderers/frame/UnitPick";
 import { UnitPedestalPainter } from "../../renderers/units/painters/UnitPedestalPainter";
 import { UnitCorePainter } from "../../renderers/units/painters/UnitCorePainter";
-import { UnitIndicatorPainter } from "../../renderers/units/painters/UnitIndicatorPainter";
 import { UnitAuraPainter } from "../../renderers/units/painters/UnitAuraPainter";
 import { unitFallProgress, unitFallAlpha } from "../../../data/units/appearance/fallMotion";
 import { HexLayout } from "../../../types";
@@ -100,10 +99,6 @@ export class UnitRenderSystem {
                     drape.addPlane(UnitAuraPainter.drawRings, agent, f.footX, f.sortY,
                         f.groundH + UnitAuraPainter.RING_LIFT, f.hexUnderFoot.q, f.hexUnderFoot.r);
                 }
-
-                // AOE 地面預警：鋪在施法者腳下附近的每一格頂面（足跡 Y＝含轉場、不含高度與漂浮，BridgeDrape 貼合各格）
-                const aoeR = drape && f.agent.hp > 0 ? UnitRenderSystem.aoeIndicatorRadius(agent) : 0;
-                if (aoeR > 0 && drape) drape.addPainted(UnitRenderSystem.paintAoeIndicator, agent, f.footX, f.sortY, aoeR * (1 + GROUND_DRAPE.AOE_INDICATOR_PAD));
             }
         }
     }
@@ -169,18 +164,4 @@ export class UnitRenderSystem {
         ctx.restore();
     }
 
-    /** 施法中的 AOE 地面預警半徑（像素）；不是 AOE 回傳 0 */
-    private static aoeIndicatorRadius(agent: Agent): number {
-        const skill = agent.castingSkillIdx !== -1 ? agent.skills[agent.castingSkillIdx] : undefined;
-        if (!skill || skill.type !== 'AOE') return 0;
-        return Math.max(1, skill.aoeRadius || 1) * HEX_SIZE;
-    }
-
-    /** GroundDrapeLayer 的繪製函式：在原點（施法者腳下地平面）畫 AOE 預警。靜態參考，不每幀建立閉包。 */
-    public static paintAoeIndicator(ctx: CanvasRenderingContext2D, agent: Agent, t: number, layout: HexLayout): void {
-        const skill = agent.castingSkillIdx !== -1 ? agent.skills[agent.castingSkillIdx] : undefined;
-        if (!skill || skill.type !== 'AOE') return;
-        const progress = 1 - (agent.castTimer / skill.cast);
-        UnitIndicatorPainter.drawAoeIndicator(ctx, skill, agent.team, t, progress, layout);
-    }
 }

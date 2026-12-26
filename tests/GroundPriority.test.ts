@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DrapeAccess, GroundFlag as F, groundPriority, isCasterCenteredTelegraph, topGround } from '../engine/renderers/grid/GroundPriority';
+import { GroundFlag as F, groundPriority, topGround } from '../engine/renderers/grid/GroundPriority';
 import { Agent } from '../engine/core/Agent';
 import { Team, type Skill, type SpatialHazard } from '../types';
 import { getFactionSkin } from '../data/units/factionSkin';
@@ -21,24 +21,10 @@ function stubCanvas(): void {
 describe('ground fill priority', () => {
     afterEach(() => vi.unstubAllGlobals());
     it('keeps exactly one kind per cell, in the approved order, for every combination', () => {
-        const order = [F.LastStand, F.Warning, F.Cast, F.Hazard, F.Status, F.Zone, F.Light];
-        for (let flags = 0; flags < 128; flags++) {
+        const order = [F.LastStand, F.Warning, F.Cast, F.Hazard, F.Status, F.Light];
+        for (let flags = 0; flags < 64; flags++) {
             expect(topGround(flags), `flags=${flags}`).toBe(order.find(k => flags & k) ?? 0);
         }
-    });
-    it('lets skill patterns only on empty cells, and the cast pattern on its own cells', () => {
-        const tile = new Agent('a', Team.BLUE, 0, 0, config);
-        const access = (flags: number, color = false) => {
-            groundPriority.begin([tile]);
-            if (color) groundPriority.addCast(0, 0, tile);
-            groundPriority.mark(0, 0, flags);
-            return groundPriority.drapeAt(0, 0);
-        };
-        expect(access(0)).toBe(DrapeAccess.ANY);
-        for (const flag of [F.LastStand, F.Warning, F.Hazard, F.Status, F.Zone, F.Light]) expect(access(flag)).toBe(DrapeAccess.NONE);
-        expect(access(F.Warning | F.Cast)).toBe(DrapeAccess.NONE);
-        expect(access(F.Cast | F.Hazard)).toBe(DrapeAccess.CAST_ONLY);
-        expect(access(0, true)).toBe(DrapeAccess.NONE);
     });
     it('a covered cell draws no hazard base but keeps the standing flames', () => {
         stubCanvas();
@@ -60,29 +46,22 @@ describe('ground fill priority', () => {
         expect(count(F.Hazard | F.Cast)).toEqual(bare);
         expect(count(F.Hazard, false)).toEqual(bare);
     });
-    it('deduplicates caster centered positive-radius AOE, retaining targeted AOE', () => {
-        const a = new Agent('a', Team.BLUE, 0, 0, config);
-        expect(isCasterCenteredTelegraph(a, skill)).toBe(true);
-        a.targetHex = { q: 1, r: 0 };
-        expect(isCasterCenteredTelegraph(a, skill)).toBe(false);
-        a.targetHex = { q: 0, r: 0 };
-        expect(isCasterCenteredTelegraph(a, { ...skill, aoeRadius: 0 })).toBe(false);
-    });
     it('keeps faction colors per cell, first caster wins, and clears stale cells', () => {
         const blue = new Agent('b', Team.BLUE, 0, 0, config);
         const red = new Agent('r', Team.RED, 1, 0, config);
         const tiles = [blue, red];
         groundPriority.begin(tiles);
-        groundPriority.addCast(0, 0, blue);
-        groundPriority.addCast(0, 0, red);
-        groundPriority.addCast(1, 0, red);
+        groundPriority.addCast(0, 0, blue, false);
+        groundPriority.addCast(0, 0, red, true);
+        groundPriority.addCast(1, 0, red, true);
         expect(groundPriority.castColorAt(0, 0)).toBe(getFactionSkin(Team.BLUE).fallbackBodyColor);
         expect(groundPriority.castColorAt(1, 0)).toBe(getFactionSkin(Team.RED).fallbackBodyColor);
+        expect([groundPriority.castFilledAt(0, 0), groundPriority.castFilledAt(1, 0)]).toEqual([false, true]);
         groundPriority.begin([red]);
         expect(groundPriority.flagsAt(0, 0)).toBe(0);
         expect(groundPriority.castColorAt(1, 0)).toBeUndefined();
     });
-    it('submits real per-cell budgets and omits only caster-centered telegraphs', () => {
+    it('marks every kind on the real cell and fills a telegraph as the cast progresses', () => {
         const engine = new GameEngine({ audio: false });
         const cache = new GridCache();
         cache.ensure(engine);
@@ -104,10 +83,12 @@ describe('ground fill priority', () => {
         // 同一種危害只留一份（剩最久的），不同種各畫各的，只有一個當底
         const hazards = list.ops.slice(0, list.count).filter(op => op.type === RenderOpType.HAZARD && op.tq === tile.q && op.tr === tile.r);
         expect(hazards.map(op => [op.oHazard?.id, op.oHazardBase])).toEqual([['fire', true], ['poison', false]]);
-        a.targetHex = { q: a.q, r: a.r };
-        list.reset();
-        strategy.submit(cache, list, engine, null, 0, 'IDLE', 0);
-        expect(groundPriority.flagsAt(tile.q, tile.r)).toBe(F.Warning | F.Cast | F.Hazard | F.Status);
-        expect(groundPriority.castColorAt(tile.q, tile.r)).toBeUndefined();
+        // 中心在隔壁一格：剛開始詠唱只有框，進度到了才填滿
+        for (const [left, filled] of [[skill.cast, false], [0, true]] as const) {
+            a.castTimer = left;
+            list.reset();
+            strategy.submit(cache, list, engine, null, 0, 'IDLE', 0);
+            expect(groundPriority.castFilledAt(tile.q, tile.r), `castTimer=${left}`).toBe(filled);
+        }
     });
 });

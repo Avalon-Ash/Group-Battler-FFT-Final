@@ -7,7 +7,7 @@ import type { Particle } from '../engine/presentation/vfx/state';
 const agent = {} as Agent;
 const HALF_W = 100;
 const REACH = HALF_W * GROUND_DRAPE.REACH_MARGIN;
-const blank = (): DrapeMemberInfo => ({ x: 0, footY: 0, planeZ: 0, ownQ: 0, ownR: 0, blend: 'copy', reach: 0, cast: false });
+const blank = (): DrapeMemberInfo => ({ x: 0, footY: 0, planeZ: 0, ownQ: 0, ownR: 0, blend: 'copy', reach: 0 });
 
 function read(layer: GroundDrapeLayer, index: number): DrapeMemberInfo {
     const out = blank();
@@ -16,32 +16,26 @@ function read(layer: GroundDrapeLayer, index: number): DrapeMemberInfo {
 }
 
 describe('GroundDrapeLayer（貼地鋪設的登記表）', () => {
-    it('粒子帶自己的混合、繪製函式用 screen；懸空平面帶高度與施法者格', () => {
+    it('粒子帶自己的混合；懸空平面帶高度與施法者格', () => {
         const layer = new GroundDrapeLayer();
         layer.begin();
         layer.add({ blendMode: 'lighter' } as Particle, 1, 2, HALF_W, 0.5);
-        layer.addPainted(vi.fn(), agent, 3, 4, HALF_W);
         layer.addPlane(vi.fn(), agent, 5, 6, 40, 7, 8);
-        expect(layer.size).toBe(3);
-        expect(read(layer, 0)).toEqual({ x: 1, footY: 2, planeZ: NaN, ownQ: 0, ownR: 0, blend: 'lighter', reach: REACH, cast: false });
-        expect(read(layer, 1)).toEqual({ x: 3, footY: 4, planeZ: NaN, ownQ: 0, ownR: 0, blend: GROUND_DRAPE.PAINTER_BLEND, reach: REACH, cast: true });
-        expect(read(layer, 2)).toEqual({ x: 5, footY: 6, planeZ: 40, ownQ: 7, ownR: 8, blend: GROUND_DRAPE.PLANE_BLEND, reach: 0, cast: false });
-        expect(layer.readMember(3, blank())).toBe(false);
+        expect(layer.size).toBe(2);
+        expect(read(layer, 0)).toEqual({ x: 1, footY: 2, planeZ: NaN, ownQ: 0, ownR: 0, blend: 'lighter', reach: REACH });
+        expect(read(layer, 1)).toEqual({ x: 5, footY: 6, planeZ: 40, ownQ: 7, ownR: 8, blend: GROUND_DRAPE.PLANE_BLEND, reach: 0 });
+        expect(layer.readMember(2, blank())).toBe(false);
     });
 
     it('重用的登記項不留上一幀的來源、高度與範圍', () => {
         const layer = new GroundDrapeLayer();
         const plane = vi.fn();
-        const flat = vi.fn();
         layer.begin();
         layer.addPlane(plane, agent, 5, 6, 40, 7, 8);
         layer.begin();
         expect(layer.size).toBe(0);
-        layer.addPainted(flat, agent, 0, 0, HALF_W);
-        expect(read(layer, 0).planeZ).toBeNaN();
-        layer.paintEntry(0, {} as CanvasRenderingContext2D, 'FLAT', 1);
-        expect(plane).not.toHaveBeenCalled();
-        expect(flat).toHaveBeenCalledOnce();
+        layer.add({} as Particle, 0, 0, HALF_W, 0);
+        expect(read(layer, 0)).toEqual({ x: 0, footY: 0, planeZ: NaN, ownQ: 0, ownR: 0, blend: GROUND_DRAPE.PAINTER_BLEND, reach: REACH });
     });
 
 });

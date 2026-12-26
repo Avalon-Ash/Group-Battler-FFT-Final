@@ -33,7 +33,7 @@ export class RenderDispatcher {
         switch (op.type) {
             case RenderOpType.OVERLAY:
                 // Draw indicators (range, hover, warning, last stand)
-                GridOverlays.drawOverlays(ctx, x, y, op.th, op.tsize, undefined, undefined, null, 0, op.oRange, op.oRangeCol, op.oHover, op.oWarning, op.oLastStand, false, op.tq, op.tr, op.time, layout);
+                GridOverlays.drawOverlays(ctx, x, y, op.th, op.tsize, undefined, null, 0, op.oRange, op.oRangeCol, op.oHover, op.oWarning, op.oLastStand, false, op.tq, op.tr, op.time, layout);
                 break;
 
             case RenderOpType.HAZARD: 

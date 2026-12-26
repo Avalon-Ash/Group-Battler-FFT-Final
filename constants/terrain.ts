@@ -28,7 +28,6 @@ export const GRID_OVERLAY = {
     LAST_STAND: { LIFT: 2, FREQ: 15, RADIUS: 0.98, FILL: '#c084fc', FILL_ALPHA: 0.2, FILL_PULSE: 0.3, STROKE: '#f0abfc', LINE_W: 1.5, LINE_PULSE: 1.5, STROKE_ALPHA: 0.4, STROKE_PULSE: 0.4 },
     /** 地格狀態底色（STATUS_VISUALS.floorColor）缺不透明度時的預設 */
     STATUS_FLOOR_ALPHA: 0.4,
-    ZONE_LIFT: 1,
     /** 地格光源（lightColor）：screen 疊加，不透明度＝min(MAX_ALPHA, intensity × GAIN) */
     LIGHT: { MAX_ALPHA: 0.5, GAIN: 0.4 },
     /** 預警／射程／滑過的疊層再往上 LIFT px */
@@ -47,29 +46,11 @@ export const GRID_OVERLAY = {
     /** 射程（只描格邊）與施法範圍（詠唱預警、PLAY 範圍預覽：底色＋格邊，施法者陣營色）。CAST_BLEND＝施法範圍的混合方式：
      *  screen 在亮色地面（冰原、沙漠）上同色系會被洗掉看不見（2026-11-24 PLAY 截圖），所以施法範圍用一般疊加，射程維持 screen */
     RANGE: { FILL_ALPHA: 0.35, EDGE_ALPHA: 0.55, CORE_ALPHA: 0.3, CAST_BLEND: 'source-over' as GlobalCompositeOperation },
+    /** 詠唱進度填到第幾格：進度 ×（半徑＋這個值），落地前就填滿 */
+    CAST_FILL_OVERSHOOT: 0.5,
     HOVER: { STROKE: '#ffffff', FILL_ALPHA: 0, EDGE_ALPHA: 0.6, CORE_ALPHA: 0.55 },
     /** 柔光格烘焙：倍率、底色與內緣半徑（格半徑比例）、內緣光線寬與模糊（px）、芯線寬、畫布邊距（px） */
     TILE: { BAKE_SCALE: 2, FILL_RADIUS: 0.95, EDGE_RADIUS: 0.86, EDGE_W: 3, EDGE_BLUR: 2.5, CORE_W: 0.8, PAD: 6 },
-} as const;
-
-/**
- * 地格區域效果（ZoneRenderer，GridOverlays 呼叫）：波紋從中心擴張到 zoneRadius＋WAVE_OVERSHOOT 格，
- * 寬 WAVE_WIDTH 格；兩方均依詠唱進度擴張並使用施法者陣營色。2026-10-19 波紋與邊界改成柔光格（SoftTile，GRID_OVERLAY.TILE），
- * 不再逐格描實線雙環與虛線：波紋＝內緣光 WAVE_EDGE_ALPHA＋芯線 WAVE_CORE_ALPHA，整格不透明度＝波紋強度、放大 1＋強度×WAVE_SCALE_GROW。
- */
-export const ZONE_RENDER = {
-    WAVE_OVERSHOOT: 0.5,
-    WAVE_WIDTH: 1.5,
-    MIN_WAVE: 0.05,
-    INSIDE_ALPHA: 0.12,
-    FILL_RADIUS: 0.95,
-    WAVE_EDGE_ALPHA: 0.6,
-    WAVE_CORE_ALPHA: 0.25,
-    WAVE_SCALE_GROW: 0.08,
-    /** 距邊界不到 BORDER_BAND 格算邊界格；兩方共用邊界格的內緣光與芯線 */
-    BORDER_BAND: 0.5,
-    BORDER_EDGE_ALPHA: 0.35,
-    BORDER_CORE_ALPHA: 0.2,
 } as const;
 
 export const ENV_SPRITE = {

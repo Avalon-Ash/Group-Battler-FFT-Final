@@ -82,12 +82,10 @@ export const CAST_RING = {
 export const GROUND_DRAPE = {
     /** 投影後半高 ≥ 此值才鋪設；更小的平貼特效維持一般貼地 op（前緣排序） */
     MIN_HALF_H: 20,
-    /** 非粒子鋪設（施法 AOE 預警等繪製函式）的混合模式 */
+    /** 粒子沒指定混合模式時用的 */
     PAINTER_BLEND: 'screen' as GlobalCompositeOperation,
     /** 懸空平面（詠唱法陣）的混合模式：與 CAST_RING.BLEND 一致（2026-10-19 法陣改成發光線條，screen） */
     PLANE_BLEND: 'screen' as GlobalCompositeOperation,
-    /** 施法 AOE 預警的涵蓋半徑額外加的格數比例（描邊光暈超出幾何半徑的部分） */
-    AOE_INDICATOR_PAD: 0.15,
     /** 判斷哪些格被蓋到時，特效半徑的放大倍率（涵蓋光暈／描邊超出 size 的部分） */
     REACH_MARGIN: 1.15,
     /** 頂面裁切六邊形比格子外擴的像素：相鄰格的裁切重疊，接縫不露底 */
@@ -180,22 +178,6 @@ export const DEATH_VFX = {
     SPARK_SIZE_MIN: 6,
     SPARK_SIZE_RANGE: 6,
     SPARK_GRAVITY: 900,
-} as const;
-
-/**
- * 施法 AOE 地面預警（UnitIndicatorPainter，零件、只經 GroundDrape 鋪設）：範圍＝aoeRadius 格，隨詠唱進度從中心擴張。
- * 2026-10-19：實線六角雙環改成 magicCircle 外層（光暈圓盤＋雙環＋符文，陣營樣式），慢轉、律動放慢；底下仍墊一層範圍光。
- * 不透明度＝ALPHA＋sin(t×PULSE_FREQ)×PULSE_AMP，各零件再乘自己的倍率；光暈半徑＝範圍×GLOW_RADIUS_MUL。
- */
-export const AOE_INDICATOR = {
-    ALPHA: 0.5,
-    PULSE_AMP: 0.08,
-    PULSE_FREQ: 3,
-    GLOW_RADIUS_MUL: 1.4,
-    GLOW_ALPHA_MUL: 0.5,
-    CIRCLE_ALPHA_MUL: 1,
-    /** 法陣旋轉速度（rad/s） */
-    ROT_SPEED: 0.2,
 } as const;
 
 /**

@@ -1,18 +1,15 @@
 // ╔══════════════════════════════════════════════════════════╗
-// [ARCH] 一格只畫 GroundPriority.topAt 的那一種（§12）；射程與滑過只有格邊，不佔種類。區域色和 castColorAt 用同一份陣營色。
-// ║  GridOverlays — 地格疊層（背水一戰、地格狀態底色、區域、光源、║
+// [ARCH] 一格只畫 GroundPriority.topAt 的那一種（§12）；射程與滑過只有格邊，不佔種類。
+// ║  GridOverlays — 地格疊層（背水一戰、地格狀態底色、光源、      ║
 // ║  預警、射程、滑過），逐格向量六角                            ║
 // ║  [ARCH] 錨點＝getIsoVisualY(baseY, h) 再 applyLayerBias       ║
 // ║  'OVERLAY'（RenderSpec §2、§3）；參數 GRID_OVERLAY。          ║
 // ║  預警／射程／滑過是預烘焙的柔光格（SoftTile），不逐格描實線。║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { getFactionSkin } from '../../../data/units/factionSkin';
-import { ZoneRenderer } from "./ZoneRenderer";
 import { HexGeometry } from "../../graphics/utils/HexGeometry";
-import { HexLayout, ActiveZone } from "../../../types";
+import { HexLayout } from "../../../types";
 import { STATUS_VISUALS } from "../../../data/vfx/status_visuals";
-import { HexUtils } from "../../utils";
 import { VisualMath } from "../../math/VisualMath";
 import { GRID_OVERLAY } from "../../../constants";
 import { SoftTile, type SoftTileLook } from "./SoftTile";
@@ -33,7 +30,6 @@ export const GridOverlays = {
         height: number,
         size: number,
         specialStatus: string | undefined, 
-        zoneInfo: ActiveZone | undefined,    
         lightColor: string | null,
         lightIntensity: number,
         isRange: boolean,
@@ -84,18 +80,6 @@ export const GridOverlays = {
             }
         }
 
-        if (zoneInfo && top === F.Zone) {
-            const dist = HexUtils.dist({q, r}, {q: zoneInfo.q, r: zoneInfo.r});
-            ZoneRenderer.drawTileZoneEffect(
-                ctx, x, drawY - G.ZONE_LIFT, size,
-                dist,
-                zoneInfo.radius,
-                getFactionSkin(zoneInfo.team).fallbackBodyColor,
-                zoneInfo.progress,
-                layout
-            );
-        }
-
         if (lightColor && lightIntensity > 0 && top === F.Light) {
             ctx.save();
             ctx.translate(x, drawY);
@@ -131,7 +115,7 @@ export const GridOverlays = {
             const R = G.RANGE;
             if (castColor && top === F.Cast) {
                 ctx.globalCompositeOperation = R.CAST_BLEND;
-                drawTile(ctx, castColor, castColor, R.FILL_ALPHA, R.EDGE_ALPHA, R.CORE_ALPHA, size, layout);
+                drawTile(ctx, castColor, castColor, groundPriority.castFilledAt(q, r) ? R.FILL_ALPHA : 0, R.EDGE_ALPHA, R.CORE_ALPHA, size, layout);
             }
             ctx.globalCompositeOperation = 'screen';
             // 射程的格邊讓給施法範圍：PLAY 瞄準時範圍預覽一定落在射程裡，兩種格邊疊在一起會洗成白色

@@ -210,7 +210,7 @@ export class BridgeCapture {
         const type = op.type;
         if (type === RenderOpType.TERRAIN) {
             const ctx = rec.begin(this.tileOverlays, BridgeSegment.TILE_OVERLAY, NO_FLOOR, op.y - (op.ty - op.th), op.y + op.sortBias, lights);
-            GridOverlays.drawOverlays(ctx, op.tx, op.ty, op.th, op.tsize, op.oStatus, op.oDanger, op.oLightCol, op.oLightInt,
+            GridOverlays.drawOverlays(ctx, op.tx, op.ty, op.th, op.tsize, op.oStatus, op.oLightCol, op.oLightInt,
                 false, '', false, false, false, op.oHasUnit, op.tq, op.tr, op.time, layout);
         } else if (type === RenderOpType.OVERLAY) {
             const ctx = rec.begin(this.overlays, BridgeSegment.OVERLAY, NO_FLOOR, op.y - (op.ty - op.th), op.y + op.sortBias, lights);

@@ -12,11 +12,12 @@ import { GameEngine, Agent } from "../../game";
 import { GridCache } from "./GridCache";
 import { RenderList, RenderOpType } from "../RenderList";
 import { Hex, Skill, SpatialHazard } from "../../../types";
-import { HEX_SIZE, ISO_SCALE_Y, ZONE_RENDER, GRID_TRANSITION_PARAM, UNIT_OUTLINE } from "../../../constants";
+import { HEX_SIZE, ISO_SCALE_Y, GRID_OVERLAY, GRID_TRANSITION_PARAM, UNIT_OUTLINE } from "../../../constants";
 import { HexUtils } from "../../utils";
 import { VisualMath } from "../../math/VisualMath";
 
-import { groundPriority, GroundFlag as F, isCasterCenteredTelegraph } from './GroundPriority';
+import { groundPriority, GroundFlag as F } from './GroundPriority';
+import { castAim } from '../../systems/combat/SkillStateMachine';
 import { HAZARD_VISUALS } from '../../../data/vfx/hazard_visuals';
 import { STATUS_VISUALS } from '../../../data/vfx/status_visuals';
 import { aimedCast } from '../../systems/ui/castTargeting';
@@ -73,14 +74,12 @@ export class GridRenderStrategy {
                 if (a.castingSkillIdx !== -1 && a.currentTelegraph) {
                     const skill = a.skills[a.castingSkillIdx];
                     if (skill) {
-                        // 腳下的範圍由詠唱圖案表示：佔住這些格，但不上底色
-                        const pattern = isCasterCenteredTelegraph(a, skill);
-                        const telegraph = a.currentTelegraph;
-                        for (let i = 0; i < telegraph.length; i++) {
-                            const c = telegraph[i];
-                            if (pattern) groundPriority.mark(c.q, c.r, F.Cast);
-                            else groundPriority.addCast(c.q, c.r, a);
-                        }
+                        // 格框＝會打到的範圍，填滿＝詠唱進度從中心擴張到了（AOE；其他招式一開始就填滿）。
+                        // 中心和 CombatSystem 建立 telegraph 讀同一個來源：地面格優先，否則是施法瞄準的單位（castAim，契約 G2）
+                        const center = a.targetHex ?? castAim(a) ?? a;
+                        const reach = skill.type === 'AOE'
+                            ? (1 - a.castTimer / skill.cast) * (Math.max(1, skill.aoeRadius ?? 1) + GRID_OVERLAY.CAST_FILL_OVERSHOOT) : Infinity;
+                        for (const c of a.currentTelegraph) groundPriority.addCast(c.q, c.r, a, HexUtils.dist(center, c) <= reach);
                     }
                 }
             }
@@ -93,7 +92,7 @@ export class GridRenderStrategy {
         const rangeOwner = aimed ? aimed.hero : null;
         if (aimed && hoveredHex && aimed.skill.type === 'AOE') {
             for (const c of engine.movement.targeting.getImpactArea(aimed.hero, hoveredHex, aimed.skill, engine)) {
-                groundPriority.addCast(c.q, c.r, aimed.hero);
+                groundPriority.addCast(c.q, c.r, aimed.hero, true);
             }
         }
 
@@ -145,7 +144,6 @@ export class GridRenderStrategy {
             // 主角腳下那格的地塊光（UNIT_OUTLINE.TILE_LIGHT；GridOverlays 的 LIGHT 層，優先序最低）
             const marker = this._markerTiles.get(key);
             if (marker) { op.oLightCol = UNIT_OUTLINE[marker].COLOR; op.oLightInt = UNIT_OUTLINE[marker].TILE_LIGHT; }
-            op.oDanger = engine.zones.getZoneAt(q, r); 
             
             // Mix player hover range and AI casting AOE
             const isHoverRange = this.checkIsRange(q, r, h, rangeSkill, rangeOwner, engine);
@@ -155,14 +153,13 @@ export class GridRenderStrategy {
             const isLastStand = engine.state.isLastStand && engine.state.finalHex?.q === q && engine.state.finalHex?.r === r;
 
             // 先寫好每格有哪些種類，畫的時候才問最高的是哪一種
-            const zone = op.oDanger;
-            const zoneShown = zone && (HexUtils.dist(tile, zone) < zone.progress * (zone.radius + ZONE_RENDER.WAVE_OVERSHOOT) + ZONE_RENDER.WAVE_WIDTH);
             const status = op.oStatus ? STATUS_VISUALS[op.oStatus] : undefined;
             groundPriority.mark(q, r,
                 (isWarning ? F.Warning : 0) | (isLastStand ? F.LastStand : 0) | (base ? F.Hazard : 0) |
-                (status?.floorColor ? F.Status : 0) | (zoneShown ? F.Zone : 0) |
+                (status?.floorColor ? F.Status : 0) |
                 (op.oLightCol && op.oLightInt > 0 ? F.Light : 0));
-            op.oDrape = groundPriority.drapeAt(q, r);
+            // 技能圖案（法陣、震波）不帶資訊，只鋪在空的格
+            op.oDrape = groundPriority.flagsAt(q, r) === 0;
 
             op.oHasUnit = !engine.isRunning && this._unitPresence.has(key);
             op.time = globalTime;
@@ -207,7 +204,6 @@ export class GridRenderStrategy {
             op.z = z; // Negative Z indicates falling and used to darken it (terrainFallFade)
             op.tsize = HEX_SIZE; op.ttype = scene.textureType;
             op.oStatus = undefined;
-            op.oDanger = undefined; 
             op.oRange = false;
             op.oHover = false;
             op.oWarning = false;

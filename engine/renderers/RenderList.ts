@@ -13,9 +13,8 @@ import { RENDER_DISPATCH_PARAM, RENDER_LIST_PARAM } from '../../constants';
 
 import { Agent } from "../game";
 import type { UnitFrame } from "./frame/UnitFrame";
-import { DrapeAccess, type DrapeAccessKind } from "./grid/GroundPriority";
 import { Particle } from "../presentation/vfx/state";
-import { Point, SpatialHazard, Team, ActiveZone } from "../../types";
+import { Point, SpatialHazard, Team } from "../../types";
 
 export enum RenderOpType {
     TERRAIN,
@@ -39,12 +38,11 @@ export class RenderOp {
     tq: number = 0; tr: number = 0;
     ttype: string = '';
     oStatus: string | undefined;
-    oDanger: ActiveZone | undefined;
     oHazard: SpatialHazard | undefined;
     /** HAZARD：同格幾個危害裡由它當底（GridRenderStrategy.topHazard） */
     oHazardBase: boolean = false;
-    /** TERRAIN：貼地鋪設在這一格能畫什麼（GroundPriority.drapeAt） */
-    oDrape: DrapeAccessKind = DrapeAccess.ANY;
+    /** TERRAIN：這一格鋪不鋪技能圖案（空的格才鋪，RenderSpec §12） */
+    oDrape: boolean = true;
     oLightCol: string | null = null;
     oLightInt: number = 0;
     oRange: boolean = false;
@@ -85,8 +83,7 @@ export class RenderOp {
         this.oStatus = undefined;
         this.oHazard = undefined;
         this.oHazardBase = false;
-        this.oDrape = DrapeAccess.ANY;
-        this.oDanger = undefined;
+        this.oDrape = true;
         // 地塊光（主角腳下那格）：池子裡的 op 會被拿去畫別的格，不重設就整片亮（WORKLOG §2 DG）
         this.oLightCol = null;
         this.oLightInt = 0;

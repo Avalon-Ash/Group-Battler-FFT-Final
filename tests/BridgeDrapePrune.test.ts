@@ -56,7 +56,7 @@ describe('GPU drape data contract', () => {
                 sx: 20, sy: 40, sw: 180, sh: 80,
                 r: 17 / 255, g: 92 / 255, b: 196 / 255,
             });
-            info.push({ x: 0, footY: 0, planeZ: NaN, ownQ: 0, ownR: 0, reach: 160, blend: 'source-over', cast: false });
+            info.push({ x: 0, footY: 0, planeZ: NaN, ownQ: 0, ownR: 0, reach: 160, blend: 'source-over' });
         }
         geom.build(frame, null, info);
         expect(geom.quadCount).toBe(frame.count);

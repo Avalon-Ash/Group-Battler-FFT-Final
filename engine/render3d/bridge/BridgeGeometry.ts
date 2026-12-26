@@ -25,7 +25,6 @@
 // ║  後面接裁切的半平面（每條一格，同一個裁切只存一份）。      ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import { DrapeAccess } from '../../renderers/grid/GroundPriority';
 import { BufferAttribute, BufferGeometry, DataTexture, FloatType, InstancedBufferGeometry, NearestFilter, RGBAFormat, Sphere, Vector3 } from 'three';
 import { R3D_BRIDGE } from '../../../constants/render3d';
 import {
@@ -249,7 +248,6 @@ export class BridgeGeometry {
                 data[meta] = m.x;
                 data[meta + 1] = m.footY;
                 data[meta + 2] = m.reach;
-                data[meta + 3] = m.cast ? 1 : 0;
             }
             const invW = q.imageW > 0 ? 1 / q.imageW : 0;
             const invH = q.imageH > 0 ? 1 / q.imageH : 0;
@@ -368,7 +366,7 @@ export class BridgeGeometry {
             this.data[offset] = tile.tx;
             this.data[offset + 1] = tile.ty - tile.th;
             this.data[offset + 2] = drapePlaneY(tile);
-            this.data[offset + 3] = tile.oDrape === DrapeAccess.CAST_ONLY ? 1 : 0;
+            this.data[offset + 3] = tile.tsize;
         }
     }
 

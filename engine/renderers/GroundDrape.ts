@@ -35,8 +35,6 @@ export interface DrapeMemberInfo {
     ownR: number;
     blend: GlobalCompositeOperation;
     reach: number;
-    /** 施法範圍的圖案（addPainted）：和詠唱同一級，其他是技能圖案 */
-    cast: boolean;
 }
 
 interface DrapeEntry extends DrapeMemberInfo {
@@ -50,7 +48,7 @@ interface DrapeEntry extends DrapeMemberInfo {
 function createEntry(): DrapeEntry {
     return {
         p: null, painter: null, painterAgent: null, x: 0, footY: 0, planeZ: NaN, ownQ: 0, ownR: 0,
-        blend: GROUND_DRAPE.PAINTER_BLEND, reach: 0, cast: false, progress: 0,
+        blend: GROUND_DRAPE.PAINTER_BLEND, reach: 0, progress: 0,
     };
 }
 
@@ -76,7 +74,6 @@ export class GroundDrapeLayer {
         out.ownR = e.ownR;
         out.blend = e.blend;
         out.reach = e.reach;
-        out.cast = e.cast;
         return true;
     }
 
@@ -95,15 +92,6 @@ export class GroundDrapeLayer {
         e.blend = p.blendMode || GROUND_DRAPE.PAINTER_BLEND;
         e.reach = halfW * GROUND_DRAPE.REACH_MARGIN;
         e.progress = progress;
-    }
-
-    /** 非粒子的貼地繪製（例：施法 AOE 預警）。painter 在原點畫出整個圖形。 */
-    public addPainted(painter: DrapePainter, agent: Agent, x: number, footY: number, halfW: number): void {
-        const e = this.next(x, footY);
-        e.painter = painter;
-        e.painterAgent = agent;
-        e.cast = true;
-        e.reach = halfW * GROUND_DRAPE.REACH_MARGIN;
     }
 
     /**
@@ -134,7 +122,6 @@ export class GroundDrapeLayer {
         e.ownR = 0;
         e.blend = GROUND_DRAPE.PAINTER_BLEND;
         e.reach = 0;
-        e.cast = false;
         e.progress = 0;
         return e;
     }

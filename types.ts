@@ -836,12 +836,4 @@ export interface WeatherBoundsConfig {
     zSpread: number;
 }
 
-export interface ActiveZone {
-    q: number;
-    r: number;
-    radius: number;
-    color: string;
-    progress: number;
-    team: Team;
-}
 

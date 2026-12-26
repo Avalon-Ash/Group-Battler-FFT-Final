@@ -156,7 +156,7 @@ describe('structured drape submission', () => {
         const f = fixture();
         const drape = new GroundDrapeLayer();
         const paint = (ctx: CanvasRenderingContext2D) => ctx.drawImage(img, -180, -180, 360, 360);
-        drape.addPainted(paint, f.agent as unknown as Agent, 0, 0, 160);
+        drape.add({} as Particle, 0, 0, 160, 0.5);
         drape.add({ blendMode: 'lighter' } as Particle, 8, 0, 160, 0.5);
         vi.spyOn(drape, 'paintEntry').mockImplementation((_index, ctx) => paint(ctx));
         const capture = new BridgeCapture();
@@ -197,8 +197,9 @@ describe('structured drape submission', () => {
         const agent = { ...f.agent, id: 'u0001' } as unknown as Agent;
         const drape = new GroundDrapeLayer();
         const paint = vi.fn((ctx: CanvasRenderingContext2D) => ctx.drawImage(img, -8, -8));
-        drape.addPainted(paint, agent, 0, 0, 100);
+        drape.add({} as Particle, 0, 0, 100, 0);
         drape.addPlane(paint, agent, 0, 0, 2, 0, 0);
+        vi.spyOn(drape, 'paintEntry').mockImplementation((_index, ctx) => paint(ctx));
         const capture = new BridgeCapture();
         capture.setHazardMode(HazardDirectMode.OFF);
         const overlap = new AdditiveOverlap({ getContext: () => ({}) } as unknown as WebGLRenderer);

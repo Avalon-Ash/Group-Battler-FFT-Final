@@ -15,7 +15,7 @@ import { vfxPartStore } from '../vfxparts/VFXPartStore';
 export function isRetainedOp(op: Readonly<RenderOp>): boolean {
     switch (op.type) {
         case RenderOpType.TERRAIN:
-            return op.z >= 0 && !!(op.oStatus || op.oDanger || op.oHasUnit || (op.oLightCol && op.oLightInt > 0));
+            return op.z >= 0 && !!(op.oStatus || op.oHasUnit || (op.oLightCol && op.oLightInt > 0));
         case RenderOpType.HAZARD:
             return !!op.oHazard;
         case RenderOpType.OVERLAY:
@@ -79,7 +79,7 @@ export class BridgeReuse {
             this.read(op.sortBias);
             this.read(op.tq); this.read(op.tr); this.read(op.tsize);
             this.read(groundPriority.topAt(op.tq, op.tr));
-            this.read(groundPriority.castColorAt(op.tq, op.tr));
+            this.read(groundPriority.castColorAt(op.tq, op.tr)); this.read(groundPriority.castFilledAt(op.tq, op.tr));
             if (op.type === RenderOpType.HAZARD) {
                 const hazard = op.oHazard;
                 this.read(hazard?.type); this.read(hazard?.duration); this.read(op.oHazardBase);
@@ -89,9 +89,6 @@ export class BridgeReuse {
                 this.read(op.oWarning); this.read(op.oLastStand);
             } else {
                 this.read(op.oStatus); this.read(op.oHasUnit); this.read(op.oLightCol); this.read(op.oLightInt);
-                const zone = op.oDanger;
-                this.read(zone?.q); this.read(zone?.r); this.read(zone?.progress);
-                this.read(zone?.radius); this.read(zone?.team);
             }
         }
         const sameLength = this.length === previousLength;

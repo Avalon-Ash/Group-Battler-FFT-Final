@@ -51,7 +51,7 @@ export class RenderSpec {
 
         s += "| RenderOpType     | subLayer | 描述 |\n";
         s += "|------------------|----------|------|\n";
-        s += "| TERRAIN          | 10       | 地塊（TerrainMesh 讀這個 op 畫）＋狀態／區域／地塊光（§12 優先序）＋貼地鋪設特效（§9，不是獨立 op） |\n";
+        s += "| TERRAIN          | 10       | 地塊（TerrainMesh 讀這個 op 畫）＋狀態與地塊光（§12 優先序）＋貼地鋪設特效（§9，不是獨立 op） |\n";
         s += "| HAZARD           | 30       | 持續性空間危害（熔岩、毒沼、冰封、重力場；HazardPainter 零件層，錨點＝格子頂面中心，flat 層 ≤ HAZARD_RENDER.FLAT_MAX_RADIUS） |\n";
         s += "| VFX (isGround)   | 32       | 小型平貼特效（PART_GROUND）；大型平貼特效改走 §9 |\n";
         s += "| AURA             | 38       | 詠唱光環的直立部分（上升光點、能量柱）；水平的環走 §9 懸空平面 |\n";
@@ -243,7 +243,6 @@ export class RenderSpec {
         s += "  裁成該格頂面的六角（格半徑 + CLIP_EXPAND_PX，相鄰格重疊避免接縫；裁切在片段著色器算），特效的地平面貼在該格頂面：\n";
         s += "  y = 特效足跡 Y（含轉場位移）+ 該格漂浮位移（TERRAIN op.ty − op.y）− 該格高度（op.th）。所以橫跨不同高度的法陣在每格各自貼合頂面，VOID／MAGMA 跟著地塊浮動。紀錄的細節見 §15「畫家橋」。\n";
         s += "- 掉落中的地塊（op.z < 0）不畫鋪設特效。\n";
-        s += "- 非粒子鋪設：施法 AOE 地面預警（UnitRenderSystem.paintAoeIndicator，GroundDrapeLayer.addPainted）和粒子走同一條路，逐格貼在頂面；\n";
         s += "- 懸空平面（GroundDrapeLayer.addPlane，planeZ＝腳下繪製高度＋UnitAuraPainter.RING_LIFT）：詠唱法陣（magicCircle 零件）、奧義聖域、AOE 擴張波紋是腰部高度的水平面，\n";
         s += "  以 screen 混合（GROUND_DRAPE.PLANE_BLEND；CAST_RING.BLEND 同值），\n";
         s += "  整個平面記一次、不逐格裁切；高過平面的地塊與單位擋住它，交給深度測試。\n";
@@ -275,12 +274,12 @@ export class RenderSpec {
 
         s += "## 12. 一格只畫一種底（ADR 0085）\n\n";
         s += "同一格貼地的東西互斥，只畫優先權最高的那一種。GroundPriority 每格記下有哪幾種（GroundFlag，位元由小到大＝優先權由高到低），topAt 回答最高的那一種；painters 只問它。GridRenderStrategy 是唯一的寫入者。不改座標與層序。\n";
-        s += "| 優先 | 種類 | 畫的人 |\n|---|---|---|\n| 1 | 最終格（LastStand） | GridOverlays |\n| 2 | 縮圈警告（Warning） | GridOverlays |\n| 3 | 詠唱範圍（Cast）：底色，或施法者腳下的詠唱圖案 | GridOverlays、§9 鋪設 |\n| 4 | 危害的底（Hazard）：液面、貼地的層、冰封的矮冰塊 | HazardPainter |\n| 5 | 單位狀態底色（Status） | GridOverlays |\n| 6 | 區域底色與波紋（Zone） | ZoneRenderer |\n| 7 | 主角腳下的地塊光（Light） | GridOverlays |\n| 8 | 技能貼地圖案：法陣、震波（不帶資訊，只鋪在空的格） | §9 鋪設 |\n";
+        s += "| 優先 | 種類 | 畫的人 |\n|---|---|---|\n| 1 | 最終格（LastStand） | GridOverlays |\n| 2 | 縮圈警告（Warning） | GridOverlays |\n| 3 | 詠唱範圍（Cast）：陣營色的格框＝會打到，填滿＝詠唱進度從中心到了 | GridOverlays |\n| 4 | 危害的底（Hazard）：液面、貼地的層、冰封的矮冰塊 | HazardPainter |\n| 5 | 單位狀態底色（Status） | GridOverlays |\n| 6 | 主角腳下的地塊光（Light） | GridOverlays |\n| 7 | 技能貼地圖案：法陣、震波（不帶資訊，只鋪在空的格） | §9 鋪設 |\n";
         s += "不受限：危害直立的火焰、煙、冰晶；射程與滑過的格邊（射程讓給有詠唱底色的格）；半高不到 GROUND_DRAPE.MIN_HALF_H 的小型貼地特效；懸空的詠唱環；單位腳下的棋座與狀態圈。\n";
-        s += "鋪設在一格能畫什麼寫在 TERRAIN op 的 oDrape（DrapeAccess）。同種的圖案彼此照舊疊加。\n";
+        s += "這一格鋪不鋪圖案寫在 TERRAIN op 的 oDrape。圖案彼此照舊疊加。\n";
         s += "同格幾個危害：同一種只畫剩最久的一份；不同種只有一個當底（中心圖案在這格的先，再看剩多久），直立的部分各畫各的。\n";
         s += "Shrink warning look (GRID_OVERLAY.WARNING): translucent red fill plus bright inner edge plus a dark outline at the fill radius, so the cell separates from warm cliffs.\n";
-        s += "Deduplication: for aoeRadius > 0, compare the telegraph target center (targetHex, otherwise castAim: castTarget then target, otherwise caster; same source as CombatSystem) with caster q,r. If equal, omit the whole telegraph tint but keep the cells marked Cast, so only the caster-centered AOE ground indicator draws there. Targeted AOE elsewhere retains its telegraph.\n";
+        s += "詠唱範圍只有一種表示：所有 telegraph 格都上陣營色；AOE 的填滿半徑＝進度 ×（aoeRadius＋GRID_OVERLAY.CAST_FILL_OVERSHOOT），中心和 CombatSystem 同一個來源（targetHex，否則 castAim，否則施法者）。\n";
         s += "Per-cell casting color: getAgentSkin(agent).fallbackBodyColor; first caster in agents order wins overlap deterministically.\n\n";
 
         s += "## 13. 遮擋剪影 (Occlusion Silhouette)\n\n";

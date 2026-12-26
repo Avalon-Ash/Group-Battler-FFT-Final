@@ -9,19 +9,15 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 import { GameEngine } from "../game";
-import { ActiveZone } from "../../types";
 import { applyLethal } from "./combat/DirectDamage";
 import { PhysicsEngine } from "../physics/PhysicsEngine";
 import { clearBanishedFlag } from "./status/ControlSystem";
-import { castAim } from "./combat/SkillStateMachine";
 import { HexUtils } from "../utils";
 import { ISO_SCALE_Y, PHYSICS, ZONE } from "../../constants";
 import { random } from "../math/rng";
 
-export type { ActiveZone };
 
 export class ZoneSystem {
-    public activeZones: ActiveZone[] = [];
     public safeRadius: number = ZONE.INITIAL_SAFE_RADIUS;
     public shrinkTimer: number = 0;
     public collapsingTiles: Map<string, { z: number, speed: number, q: number, r: number, h: number }> = new Map();
@@ -37,7 +33,6 @@ export class ZoneSystem {
     }
 
     public update(dt: number, engine: GameEngine) {
-        this.activeZones = [];
         
         // Battle Royale Shrink Logic
         if (engine.zoneConfig.enabled) {
@@ -151,37 +146,6 @@ export class ZoneSystem {
                 this.collapsingTiles.delete(key);
             }
         }
-
-        // Pre-process Unit Zones
-        for (const a of engine.agents) {
-            if (a.hp <= 0 || a.banished) continue;
-            
-            if (a.effects.STUN.remaining <= 0 && a.effects.SILENCE.remaining <= 0 && a.castingSkillIdx !== -1) {
-                const s = a.skills[a.castingSkillIdx];
-                if (s && s.type === 'AOE') {
-                    let tq = a.q, tr = a.r;
-                    if (a.targetHex) { tq = a.targetHex.q; tr = a.targetHex.r; }
-                    else {
-                        const aim = castAim(a);
-                        if (aim) { tq = aim.q; tr = aim.r; }
-                    }
-                    
-                    const progress = 1 - (a.castTimer / s.cast);
-                    const radius = (s.aoeRadius || 1);
-                    
-                    // Both teams share progress-driven waves; presentation resolves the caster faction color.
-                    const team = a.team;
-
-                    this.activeZones.push({ 
-                        q: tq, r: tr, 
-                        radius, 
-                        color: s.color, 
-                        progress,
-                        team
-                    });
-                }
-            }
-        }
     }
 
     public reset(engine?: GameEngine) {
@@ -191,7 +155,6 @@ export class ZoneSystem {
         this.currentShrinkLevel = 0;
         this.maxDepth = 0;
         this.tileDepths.clear();
-        this.activeZones = [];
         if (engine) engine.map.warningTiles.clear();
         this.collapsingTiles.clear();
         this.warningLevel = null;
@@ -362,16 +325,5 @@ export class ZoneSystem {
             }
         }
         return depths;
-    }
-
-    public getZoneAt(q: number, r: number): ActiveZone | undefined {
-        // Linear scan is fine for < 20 zones usually
-        for (const zone of this.activeZones) {
-            const dist = HexUtils.dist({q, r}, {q: zone.q, r: zone.r});
-            if (dist <= zone.radius) {
-                return zone;
-            }
-        }
-        return undefined;
     }
 }
