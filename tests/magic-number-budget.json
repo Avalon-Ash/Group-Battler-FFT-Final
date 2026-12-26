@@ -1,6 +1,6 @@
 {
   "engine/game.ts": 2,
-  "engine/renderers/grid/GroundPriority.ts": 4,
+  "engine/renderers/grid/GroundPriority.ts": 2,
   "engine/renderers/grid/TerrainLoopAtlas.ts": 1,
   "engine/renderers/vfxparts/PartBakers.ts": 2
 }
