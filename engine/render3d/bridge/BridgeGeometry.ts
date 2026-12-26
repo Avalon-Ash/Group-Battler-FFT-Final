@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║  BridgeGeometry — 畫家橋：一幀的紀錄 → 資料貼圖（ADR 0083）║
-// ║  職責：把 BridgeFrame 的每一筆四邊形寫成資料貼圖裡的四格   ║
+// ║  職責：把同層 BridgeFrame 的每一筆四邊形寫成資料貼圖裡的四格   ║
 // ║        （QUAD_TEXELS），四個角由頂點著色器算；並把連續而且 ║
 // ║        GL 狀態相同的切成一段（run，一段一次繪製）。        ║
 // ║  [ARCH] 切段（ADR 0042）：只在「是不是 screen、寫不寫深度」 ║
@@ -21,7 +21,7 @@
 // ║  不變，著色器照舊算反鋸齒。大圖被一格六角裁切時不再整張    ║
 // ║  光柵化 N 次。                                             ║
 // ║  [ARCH] 頂點與索引是固定的（第幾筆、哪個角），不重送；每幀 ║
-// ║  只送資料貼圖用到的那幾列（鋪設另帶成員與格高）：先是照畫的順序排的四邊形，      ║
+// ║  只送資料貼圖用到的那幾列（鋪設各批共用成員與格高）：先是照畫的順序排的四邊形，      ║
 // ║  後面接裁切的半平面（每條一格，同一個裁切只存一份）。      ║
 // ╚══════════════════════════════════════════════════════════╝
 
@@ -182,8 +182,8 @@ export class BridgeGeometry {
      * 位置、UV、紀錄都不變，只是不再整張光柵化再由著色器丟掉；null＝照原來的整張。
      */
     public build(frame: BridgeFrame, cropMarginPx: number | null = null,
-        ranges: readonly number[] | null = null, surface: readonly DrapeMemberInfo[] | null = null,
-        tiles?: readonly Readonly<RenderOp>[]): void {
+        surface: readonly DrapeMemberInfo[] | null = null, tiles?: readonly Readonly<RenderOp>[]): void {
+        if (this.geometry instanceof InstancedBufferGeometry) this.geometry.instanceCount = tiles?.length ?? 0;
         const count = frame.count;
         this.quads = count;
         this.additive = false;
@@ -199,17 +199,7 @@ export class BridgeGeometry {
 
         this.cropAll(frame, count, cropMarginPx);
         const { rects, slotToQuad: order } = this;
-        if (surface || ranges?.length === 0) {
-            for (let i = 0; i < count; i++) order[i] = i;
-        } else if (ranges) {
-            let from = 0;
-            for (let i = 0; i < ranges.length; i++) {
-                this.order.arrange(frame, ranges[i], this.boxes, order, from);
-                from = ranges[i];
-            }
-        } else {
-            this.order.arrange(frame, count, this.boxes, order);
-        }
+        this.order.arrange(frame, count, this.boxes, order);
         this.writePlanes(frame, count * QUAD_TEXELS, surface ? count : 0, tiles?.length ?? 0);
         if (tiles) this.writeTiles(tiles);
         const { data } = this;

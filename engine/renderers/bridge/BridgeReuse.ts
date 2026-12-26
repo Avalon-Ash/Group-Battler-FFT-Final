@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════╗
-// ║ BridgeReuse — 危害、格子標示與投射物的跨幀簽章            ║
+// ║ BridgeReuse — 危害與格子標示的跨幀簽章            ║
 // ║ 上游 RenderPipeline / RenderList；下游 BridgeCapture。   ║
 // ║ [ARCH] 比較 painter 讀到的值，包含逐格共享的填色優先序。  ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -19,7 +19,6 @@ export function isRetainedOp(op: Readonly<RenderOp>): boolean {
         case RenderOpType.HAZARD:
             return !!op.oHazard;
         case RenderOpType.OVERLAY:
-        case RenderOpType.PROJECTILE:
             return true;
         default:
             return false;
@@ -46,6 +45,10 @@ export class BridgeReuse {
     /** true 表示可直接沿用。編輯、佈陣、暫停、轉場走保守的重建路徑。 */
     public update(engine: GameEngine, ops: RenderOpsView, time: number, hover: Hex | null,
         highlight: Agent | null, transitioning: boolean, zoom: number, crop: number | null, sourceScale: number): boolean {
+        if (!engine.isRunning || engine.timeScale <= 0 || transitioning || engine.agents.some(isDragPreview)) {
+            this.invalidate();
+            return false;
+        }
         const previousLength = this.values.length;
         this.changed = false;
         this.length = 0;
@@ -62,26 +65,18 @@ export class BridgeReuse {
         this.read(getQualityTier()); this.read(vfxPartStore.sourceRevision());
 
         this.read(engine.agents.length);
-        let dragging = false;
         for (const agent of engine.agents) {
             this.read(agent.id); this.read(agent.q); this.read(agent.r);
             this.read(agent.controller); this.read(agent.order);
-            if (isDragPreview(agent)) dragging = true;
         }
 
+        // RenderList 的 op 會原地覆寫，同 tick 的格子優先序與屬性也可能改變，須比對實際 painter 輸入。
         for (let i = 0; i < ops.count; i++) {
             const op = ops.ops[i];
             if (!isRetainedOp(op)) continue;
             this.read(op.type); this.read(op.time);
             this.read(op.y); this.read(op.z); this.read(op.tx); this.read(op.ty); this.read(op.th);
             this.read(op.sortBias);
-            if (op.type === RenderOpType.PROJECTILE) {
-                this.read(op.pVisX); this.read(op.pVisY); this.read(op.pLookKey); this.read(op.pTeam);
-                this.read(op.pIsUlt); this.read(op.pAngle); this.read(op.pSpin); this.read(op.pSpeed);
-                this.read(op.pTrail.length);
-                for (const point of op.pTrail) { this.read(point.x); this.read(point.y); }
-                continue;
-            }
             this.read(op.tq); this.read(op.tr); this.read(op.tsize);
             this.read(groundPriority.flagsAt(op.tq, op.tr));
             this.read(groundPriority.castColorAt(op.tq, op.tr));
@@ -101,6 +96,6 @@ export class BridgeReuse {
         }
         const sameLength = this.length === previousLength;
         this.values.length = this.length;
-        return sameLength && !this.changed && engine.isRunning && engine.timeScale > 0 && !transitioning && !dragging;
+        return sameLength && !this.changed;
     }
 }

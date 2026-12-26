@@ -1,6 +1,6 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║ BridgeDrape — 貼地鋪設成員各記一次（RenderSpec §9、§15）   ║
-// ║ 上游 GroundDrapeLayer；下游 BridgeLayer 逐格指定平面。    ║
+// ║ 上游 GroundDrapeLayer；下游 BridgeLayer 送頂面實例。    ║
 // ║ [ARCH] 貼頂面在 GPU 裁六角，懸空平面仍走一般四邊形。     ║
 // ║ [ARCH] 事件光依原四邊形錨點找第一個保留該點的頂面。     ║
 // ╚══════════════════════════════════════════════════════════╝
@@ -13,7 +13,6 @@ import { RenderOpType, type RenderOp, type RenderOpsView } from '../RenderList';
 import type { PartLight } from '../vfxparts/PartSpec';
 import { convexPlanes, MAX_CLIP_PLANES, NO_FLOOR, type MaskRecorder, type PartLightSink } from './MaskRecorder';
 import { BRIDGE_PLANE_FLOATS, BridgeBlend, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, bridgeBlendOf, type BridgeQuad } from './BridgeFrame';
-import type { BridgeSequence } from './BridgeSequence';
 import type { EventLightCandidates } from './EventLightCandidates';
 
 /** 一格的六角裁切有幾個半平面 */
@@ -80,6 +79,7 @@ export function drapePlaneY(op: Readonly<RenderOp>): number {
 
 export class BridgeDrape {
     public readonly surface = new BridgeFrame();
+    public readonly tiles: Readonly<RenderOp>[] = [];
     /** 每筆表面的成員足跡與 reach，由 BridgeGeometry 送給 GPU。 */
     public readonly members: DrapeMemberInfo[] = [];
     private readonly raised = new BridgeFrame();
@@ -115,6 +115,7 @@ export class BridgeDrape {
         for (const a of this.surfaceAnchors) if (a) a.light = null;
         for (const a of this.raisedAnchors) if (a) a.light = null;
         this.surface.reset();
+        this.tiles.length = 0;
         this.raised.reset();
         this.raisedCount = 0;
         this.minX = this.minY = Infinity;
@@ -159,7 +160,7 @@ export class BridgeDrape {
             }
         }
         for (const key of STATS) {
-            out.stats[key] += this.raised.stats[key] + this.surface.stats[key];
+            out.stats[key] += this.raised.stats[key];
         }
         this.lightHead.length = 0;
         if (lights && this.surfaceAnchors.some(hasLight)) {
@@ -169,13 +170,13 @@ export class BridgeDrape {
         }
     }
 
-    public onTile(op: Readonly<RenderOp>, index: number, out: BridgeFrame, sequence: BridgeSequence,
+    public onTile(op: Readonly<RenderOp>, index: number, out: BridgeFrame,
         lights: EventLightCandidates | null): void {
         if (op.z < 0) return;
         const padY = op.tsize * ISO_SCALE_Y;
         if (op.tx + op.tsize >= this.minX && op.tx - op.tsize <= this.maxX &&
             op.y + padY >= this.minY && op.y - padY <= this.maxY) {
-            sequence.add(this.surface, 0, this.surface.count, op);
+            this.tiles.push(op);
             if (lights) {
                 const planeY = drapePlaneY(op);
                 for (let i = this.lightHead[index] ?? -1; i >= 0; i = this.nextLight[i]) {

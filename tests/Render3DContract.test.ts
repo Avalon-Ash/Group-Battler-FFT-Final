@@ -8,7 +8,7 @@
 // 基準都是空的：有違反就紅，沒有豁免清單。
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 const ROOT = path.resolve(__dirname, '..');
@@ -33,6 +33,8 @@ const IMAGE_TEXTURE = /\bnew\s+(Canvas)?Texture\s*\(/;
 
 const tracked = execFileSync('git', ['-c', `safe.directory=${ROOT.replace(/\\/g, '/')}`, 'ls-files', '--cached', '--others', '--exclude-standard', '--', '*.ts', '*.tsx', '*.mjs'], { cwd: ROOT, encoding: 'utf8' })
     .split(/\r?\n/).filter(Boolean)
+    // 工作樹刪除的檔在暫存前仍列於 --cached；現存與未追蹤的程式照常接受檢查。
+    .filter((f) => existsSync(path.join(ROOT, f)))
     .filter((f) => !f.startsWith('tests/') && !f.startsWith('.claude/') && !f.startsWith('.agent/'));
 
 const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');

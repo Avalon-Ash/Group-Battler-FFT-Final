@@ -239,7 +239,7 @@ export class RenderSpec {
         s += "所以它不再是 RenderList 的 op，而是和 FFT 的範圍標記一樣**鋪在它蓋到的每一格頂面**：\n\n";
         s += "- 登記：VFXRenderer.submitRenderables 對符合條件的粒子呼叫 GroundDrapeLayer.add（engine/renderers/GroundDrape.ts，每幀 begin，登記項池化）。它只是登記表，不畫。\n";
         s += "  條件：isGround（§7）且投影後半高 ≥ GROUND_DRAPE.MIN_HALF_H。其餘貼地特效維持 §1 的 VFX (isGround) op。\n";
-        s += "- 繪製：BridgeDrape 每幀記成員一次，BridgeLayer 在每個 TERRAIN op 的格線標示之後，由頂點著色器將蓋到這一格的成員（足跡座標判斷）貼在該格頂面，\n";
+        s += "- 繪製：BridgeDrape 每幀記成員一次，BridgeLayer 在 TERRAIN 格線標示層之後，由頂點著色器將蓋到這一格的成員（足跡座標判斷）貼在該格頂面，\n";
         s += "  裁成該格頂面的六角（格半徑 + CLIP_EXPAND_PX，相鄰格重疊避免接縫；裁切在片段著色器算），特效的地平面貼在該格頂面：\n";
         s += "  y = 特效足跡 Y（含轉場位移）+ 該格漂浮位移（TERRAIN op.ty − op.y）− 該格高度（op.th）。所以橫跨不同高度的法陣在每格各自貼合頂面，VOID／MAGMA 跟著地塊浮動。紀錄的細節見 §15「畫家橋」。\n";
         s += "- 掉落中的地塊（op.z < 0）不畫鋪設特效。\n";
@@ -338,9 +338,9 @@ export class RenderSpec {
         s += "每一筆貼圖寫成紀錄（BridgeFrame）：2D 世界座標的平行四邊形（和 painter 畫的同一個座標系，不含鏡頭、不對齊裝置像素）、平面標記、planeY、所屬的段。\n";
         s += "3D 那一側（engine/render3d/bridge）只吃紀錄：貼地的角＝WorldSpace.fromGroundPlane(x, 繪製 Y, planeY ＋ R3D_BRIDGE.GROUND_LIFT_PX)，planeY＝所屬地面的高度（單位身上浮在空中的貼地零件再加它離腳底的高度）；直立的角＝WorldSpace.fromUprightPlane(x, 繪製 Y, planeY, 推移)，\n";
         s += "planeY＝所屬 op 的排序鍵（op.y ＋ op.sortBias，§2 的鍵在這裡變成鉛直面站的那條地面線），推移照段（BridgeGeometry.uprightNudgePx）：AURA、VFX、STATUS、ULT_IMPACT、CORE_FRONT 往鏡頭 R3D_BRIDGE.UNIT_DEPTH_PX，CORE_BEHIND 往後同樣多，其餘 0。兩者投回螢幕都是 (x, 繪製 Y)：planeY 與推移只決定深度，不決定位置。\n";
-        s += "平面是明確標記不照形狀猜：drawPart 的 ground（engine/renderers/bridge/PlaneMark）蓋過段的預設（BRIDGE_SEGMENT_PLANE）。四邊形做深度測試，彼此的先後＝紀錄的順序＝RenderList 的順序，最後接狀態零件層與奧義命中光爆（K3）；只有障礙物（OBSTACLE 段）的不透明度混合（OVER）那幾段寫深度（片段不透明度 < R3D_BRIDGE.OBSTACLE_ALPHA_CUT 丟掉），其餘段（含障礙物的加法疊層）都不寫（BridgeGeometry 的 bridgeWritesDepth，寫不寫也是切段的條件之一）。障礙物寫深度是為了讓單位被它擋住的部分有深度可比（單位的剪影）；它之後才畫的透明四邊形（特效、棋座）因此被擋在它後面，和它們的直立面位置一致。同組透明網格依 R3D_BRIDGE 的畫序畫：畫家橋段色、特效權重、HDR 疊光扣除；扣光只讀當幀疊光，依扣除比例減少特效權重，暖機群組不畫扣光。\n";
+        s += "平面是明確標記不照形狀猜：drawPart 的 ground（engine/renderers/bridge/PlaneMark）蓋過段的預設（BRIDGE_SEGMENT_PLANE）。四邊形做深度測試，BridgeCapture 依 RenderList 順序記錄，BridgeLayer 依固定層提交，同層由 BridgeOrder 合批，狀態零件與奧義命中光爆仍接在 op 紀錄之後（K3）；只有障礙物（OBSTACLE 段）的不透明度混合（OVER）那幾段寫深度（片段不透明度 < R3D_BRIDGE.OBSTACLE_ALPHA_CUT 丟掉），其餘段（含障礙物的加法疊層）都不寫（BridgeGeometry 的 bridgeWritesDepth，寫不寫也是切段的條件之一）。障礙物寫深度是為了讓單位被它擋住的部分有深度可比（單位的剪影）；它之後才畫的透明四邊形（特效、棋座）因此被擋在它後面，和它們的直立面位置一致。同組透明網格依 R3D_BRIDGE 的畫序畫：畫家橋段色、特效權重、HDR 疊光扣除；扣光只讀當幀疊光，依扣除比例減少特效權重，暖機群組不畫扣光。\n";
         s += "障礙物的受光色：寫深度的障礙物段乘群系表的 obstacleTint（BridgeLayer.setLook；其他段乘白色），只改顏色。值由 BiomeLook 內插，目前只有沙漠不是白色。驗收：tests/Render3DBridge.test.ts。\n";
-        s += "- 危害、格線標示、投射物的紀錄與資料貼圖可跨幀沿用。BridgeSequence 保留它們與每幀紀錄交錯的畫序。\n";
+        s += "- BridgeCapture 將危害與格線標示的紀錄跨幀沿用，投射物每幀記錄。BridgeLayer 依 §2、§9 負責固定繪製層：地格底色、頂面鋪設與懸空環、危害、地面 VFX 與 AURA、格線疊層、其餘每幀紀錄。鋪設由顯示卡依實例索引讀頂面。\n";
         s += "- 貼地鋪設與懸空平面（DRAPE 段，engine/renderers/bridge/BridgeDrape）：GroundDrapeLayer 的每個成員每幀只在記錄畫筆上畫一次（原點＝成員中心），不合成離屏圖。\n";
         s += "  貼頂面的成員：著色器讀取成員及 TERRAIN op（掉落中的不畫；接在格線標示之後），位置加 (成員 x, 成員足跡 Y − planeY)，plane＝GROUND、planeY＝op.y −（op.ty − op.th），裁成那一格頂面的六角（writeDrapeHexClip，半徑 DRAPE_HEX_RADIUS）。\n";
         s += "  懸空平面（詠唱環）：整個成員在施法者腳下那格的 TERRAIN op 記一次（那格這一幀沒有 op 就在最後補），planeY＝planeZ、不裁切；被較高的地塊與單位擋住交給深度測試。\n";

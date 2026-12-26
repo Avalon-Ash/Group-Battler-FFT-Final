@@ -58,12 +58,12 @@ describe('GPU drape data contract', () => {
             });
             info.push({ x: 0, footY: 0, planeZ: NaN, ownQ: 0, ownR: 0, reach: 160, blend: 'source-over' });
         }
-        geom.build(frame, null, null, info);
+        geom.build(frame, null, info);
         expect(geom.quadCount).toBe(frame.count);
         expect(geom.drapeMeta.value).toBe(frame.count * QUAD_TEXELS);
         const packed = geom.uniforms.uQuads.value!.image.data as Float32Array;
         for (let i = 0; i < frame.count; i++) {
-            const q = frame.at(i);
+            const q = frame.at(geom.drawOrder()[i]);
             const run = Array.from({ length: geom.runCount }, (_, k) => geom.runAt(k))
                 .find(r => i >= r.start && i < r.start + r.count)!;
             const at = i * QUAD_TEXELS * 4;
@@ -74,7 +74,7 @@ describe('GPU drape data contract', () => {
             expect(alpha).toBeCloseTo(q.alpha, 6);
 
             const det = ux * vy - uy * vx;
-            if (i % 4 === 0) {
+            if (q.vx === 0 && q.vy === 0) {
                 expect(det).toBe(0);
                 continue;
             }

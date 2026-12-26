@@ -49,7 +49,7 @@ interface Batch {
     tail: number;
 }
 
-/** 重排只在同一個畫序區間內進行（BridgeSequence）。 */
+/** 每個 BridgeFrame 是一層，重排只在該層內進行。 */
 export class BridgeOrder {
     private readonly batches: Batch[] = [];
     private masks = new Uint32Array(0);
@@ -62,15 +62,14 @@ export class BridgeOrder {
     private coverCount = 0;
 
     /**
-     * [from, count) 是可在內部安全合批的區間；不跨其他資料緩衝的畫序。
      * @param boxes 每筆在 2D 世界座標的外框（BOX_SIZE 個數一筆；寬或高是 0＝不畫任何像素）
      * @param order 寫出：第 i 個畫的是紀錄的第幾筆
      */
-    public arrange(frame: BridgeFrame, count: number, boxes: Float64Array, order: Uint32Array, from = 0): void {
+    public arrange(frame: BridgeFrame, count: number, boxes: Float64Array, order: Uint32Array): void {
         if (this.next.length < count) this.next = new Int32Array(order.length);
         const { batches, next } = this;
         let used = 0;
-        for (let i = from; i < count; i++) {
+        for (let i = 0; i < count; i++) {
             const q = frame.at(i);
             const screen = q.blend === BridgeBlend.SCREEN;
             const depth = bridgeWritesDepth(q);
@@ -106,7 +105,7 @@ export class BridgeOrder {
             next[i] = -1;
             this.mark(pick);
         }
-        let at = from;
+        let at = 0;
         for (let b = 0; b < used; b++) {
             for (let i = batches[b].head; i >= 0; i = next[i]) order[at++] = i;
             batches[b].images.length = 0;

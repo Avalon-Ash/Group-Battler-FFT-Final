@@ -579,17 +579,17 @@ describe('BridgeLayer 的加法疊光附件（AdditiveOverlap；森林疊白第�
 
     it('畫序：段色 → 特效權重 → 疊光扣除，都排在下一個整數序之前', () => {
         const l = withOverlap();
-        const [live, retained, drape, loss] = l.group.children;
-        const [quad, weight] = live.children;
-        for (const lane of [live, retained, drape]) {
-            expect(lane.children.map(mesh => mesh.renderOrder)).toEqual([0, R3D_BRIDGE.FX_WEIGHT_ORDER]);
+        const loss = l.group.children.at(-1)!;
+        const colors = l.group.children.slice(0, -1).map(lane => lane.children[0].renderOrder);
+        for (const lane of l.group.children.slice(0, -1)) {
+            const [quad, weight] = lane.children;
+            expect(quad.renderOrder).toBeGreaterThan(0);
+            expect(quad.renderOrder).toBeLessThan(R3D_BRIDGE.FX_WEIGHT_ORDER);
+            expect(weight.renderOrder).toBe(R3D_BRIDGE.FX_WEIGHT_ORDER);
         }
-        expect(quad).toBe(l.mesh);
-        expect(quad.renderOrder).toBe(0);
-        expect(weight.renderOrder).toBe(R3D_BRIDGE.FX_WEIGHT_ORDER);
+        expect(colors).toEqual([...new Set(colors)].sort((a, b) => a - b));
         expect(loss.renderOrder).toBe(R3D_BRIDGE.ADD_OVERLAP_ORDER);
-        expect(quad.renderOrder).toBeLessThan(weight.renderOrder);
-        expect(weight.renderOrder).toBeLessThan(loss.renderOrder);
+        expect(R3D_BRIDGE.FX_WEIGHT_ORDER).toBeLessThan(loss.renderOrder);
         expect(loss.renderOrder).toBeLessThan(1);
     });
 
@@ -632,6 +632,6 @@ describe('BridgeLayer 的加法疊光附件（AdditiveOverlap；森林疊白第�
 
     it('沒給附件（8-bit 路徑）就沒有扣除那一次', () => {
         const l = new BridgeLayer(new BridgeTextures(() => { /* 不經 GL */ }));
-        expect(l.group.children.map(batch => batch.children.length)).toEqual([2, 2, 2]);
+        expect(l.group.children.map(batch => batch.children.length)).toEqual([2, 2, 2, 2, 2, 2, 2]);
     });
 });

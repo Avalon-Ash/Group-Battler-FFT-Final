@@ -32,18 +32,23 @@ interface WorldToBuffer {
     bx: number; by: number;
 }
 
-export interface BridgeAreaInput {
+export interface BridgeAreaSource {
     frame: BridgeFrame;
     /** 畫的第 i 筆是紀錄的第幾筆（BridgeGeometry.drawOrder）。 */
     order: Uint32Array;
     /** 畫的第 i 筆第 c 個角的 2D 世界座標（BridgeGeometry.corner）。 */
     corner: (i: number, c: number) => { x: number; y: number };
+}
+
+interface BridgeAreaViewport {
     bufferW: number;
     bufferH: number;
     toBuffer: WorldToBuffer;
     /** 「收縮後」那一欄用的外擴（2D 世界 px） */
     marginPx: number;
 }
+
+export interface BridgeAreaInput extends BridgeAreaSource, BridgeAreaViewport {}
 
 interface BridgeAreaRow {
     segment: string;
@@ -202,17 +207,17 @@ export function measureBridgeAreas(input: BridgeAreaInput): BridgeAreaReport {
 }
 
 /** 只在量測探針被呼叫時展開實例，以舊面積欄位比較 GPU 的矩形與實際裁切範圍。 */
-export function measureBridgeSurface(input: BridgeAreaInput, capture: BridgeCapture, layout: HexLayout,
+function measureBridgeSurface(input: BridgeAreaViewport, capture: BridgeCapture, layout: HexLayout,
     drawnMargin: number, report: BridgeAreaReport): void {
     const { bufferW, bufferH, toBuffer: m, marginPx } = input;
     const screen = bufferW * bufferH;
-    if (!(screen > 0)) return;
+    if (!(screen > 0) || capture.surfaceTiles.length === 0) return;
     const row = report.rows.find(r => r.segment === 'DRAPE') ?? emptyRow('DRAPE');
     if (!report.rows.includes(row)) report.rows.push(row);
     const planes = new Float32Array((R3D_BRIDGE.MAX_CLIP_PLANES + DRAPE_HEX_PLANES) * BRIDGE_PLANE_FLOATS);
     const range = createCropRange();
     const src = capture.surface.clipPlaneBuffer();
-    const { sequence, surface } = capture;
+    const { surface, surfaceTiles } = capture;
     const put = (buf: Float64Array, k: number, x: number, y: number): void => {
         buf[k * 2] = m.ox + m.ax * x + m.bx * y;
         buf[k * 2 + 1] = m.oy + m.ay * x + m.by * y;
@@ -222,12 +227,10 @@ export function measureBridgeSurface(input: BridgeAreaInput, capture: BridgeCapt
         put(quadBuf, 0, l, t); put(quadBuf, 1, r, t); put(quadBuf, 2, r, b); put(quadBuf, 3, l, b);
         return areaOnScreen(quadBuf, 4, bufferW, bufferH) / screen;
     };
-    for (let i = 0; i < sequence.count; i++) {
-        const span = sequence.at(i), tile = span.tile;
-        if (!tile) continue;
+    for (const tile of surfaceTiles) {
         const planeY = drapePlaneY(tile), cx = tile.tx, cy = tile.ty - tile.th;
         writeDrapeHexClip(planes, 0, cx, cy, DRAPE_HEX_RADIUS, layout);
-        for (let j = span.start; j < span.end; j++) {
+        for (let j = 0; j < surface.count; j++) {
             const q = surface.at(j), member = capture.surfaceMembers[j];
             const dx = cx - member.x, dy = WorldSpace.unprojectFootDeltaY(tile.y - member.footY);
             const reach = member.reach + tile.tsize;
@@ -272,7 +275,7 @@ export function measureBridgeSurface(input: BridgeAreaInput, capture: BridgeCapt
     }
 }
 
-export function mergeBridgeAreas(dst: BridgeAreaReport, src: BridgeAreaReport): void {
+function mergeBridgeAreas(dst: BridgeAreaReport, src: BridgeAreaReport): void {
     for (const row of src.rows) {
         const target = dst.rows.find(r => r.segment === row.segment);
         if (target) addArea(target, row);
@@ -284,4 +287,13 @@ export function mergeBridgeAreas(dst: BridgeAreaReport, src: BridgeAreaReport): 
 function addArea(target: BridgeAreaRow, row: BridgeAreaRow): void {
     target.quads += row.quads; target.clipped += row.clipped; target.before += row.before;
     target.after += row.after; target.visible += row.visible; target.drawn += row.drawn;
+}
+
+/** 同一視角的各層合併成既有的面積報告。 */
+export function measureBridgeLayers(input: BridgeAreaViewport, sources: readonly BridgeAreaSource[],
+    capture: BridgeCapture | null, layout: HexLayout, drawnMargin: number): BridgeAreaReport {
+    const report: BridgeAreaReport = { bufferW: input.bufferW, bufferH: input.bufferH, rows: [], total: emptyRow('TOTAL') };
+    for (const source of sources) mergeBridgeAreas(report, measureBridgeAreas({ ...input, ...source }));
+    if (capture) measureBridgeSurface(input, capture, layout, drawnMargin, report);
+    return report;
 }
