@@ -50,6 +50,9 @@ export class DirectorSystem {
     /** 上次發出的 WATCH_SIDE；undefined＝還沒發過 */
     private publishedWatchSide: number | null | undefined = undefined;
 
+    /** 正推近看一招奧義（這時不保證看得到所有人） */
+    public get rigShowsUlt(): boolean { return this.rig.ultId !== null; }
+
     public reset(engine: GameEngine) {
         engine.state.director.targetId = null;
         this.rig.reset();

@@ -79,7 +79,7 @@
 - [ ] **行為樹編輯器 G5 手動模式加復原按鈕、突進落點算瞬移**（使用者 12-08 答「要」「算瞬移」；[G5](plans/optimization-2026-11.md#g5-行為編輯器)，開始條件：G5 開工）。
 - 小招換新的後續（[ADR 0060](adr/0060-live-skills-and-60fps-films.md)）：手機尺寸記憶體帳峰值 91～93 MB、離 96 MB 上限剩 3～5 MB，再加即時特效前先省（同種特效共用幾何、不顯示時釋放）；即時小招讓混戰繪製次數多約 55 次，可試同一招合併繪製。危險格生成的特效還沒進戰場比。
 - 打擊感的後續（[ADR 0061](adr/0061-ultimate-contact-feedback.md)）：小招與普攻 12-24 做了（[ADR 0070](adr/0070-strikes-keep-their-own-time.md)），受擊聲與命中停頓的長短還沒有人玩過調；奧義重擊聲 `ULT_IMPACT` 是用量測挑的，還沒有人聽過；天降奧義共用光爆仍讀改時間前的命中時刻（`data/vfx/SkillSequences.ts` 的 `hitBase`）。
-- **毀滅隕石 `mr_u1` 換表現**（使用者 2026-12-26：「隕石那個奧義有沒有其他選擇？現在的有點微妙」）。現在是特效庫 #2779 Meteor Heart 的 24 格連續圖（`data/vfx/registry/ult_parts_red.ts`）。做法：從特效庫 `C:\Git\_ext\sunnev-eteru-threejs-vfx` 與即時 3D 做法挑 3～4 個候選，在真戰場的大小並排給他選，選定才換。
+- **毀滅隕石 `mr_u1` 換表現**（使用者 2026-12-26：「隕石那個奧義有沒有其他選擇？現在的有點微妙」）。現在是特效庫 #2779 Meteor Heart（`engine/render3d/fx/eteru-ults/ults.json` 即時算、手機用 `filmManifest` 的連續圖）。庫在 `C:\Git\_refs\sunnev-eteru-threejs-vfx-2026.12.7`，`ids.lock.json` 裡隕石、彗星、撞擊類有 304 支：先看 `giant-meteor`（411）、`meteor-shower`（82、410）、`collision-of-ashes`（1501）。做法：挑 3～4 個在真戰場的大小並排給他選，選定才換；`rb_u2` 已經用了 1525 的隕石雨，別選太像的。
 - 天降奧義的共用隕石（`HEAVEN_FALL` 動作與 `ownFallObject`）已經沒有招式用到，而且那段的高度算錯（少除 `ISO_SCALE_Y`）；下次動奧義時整段刪掉。
 - 手動模式打成平手沒有結算畫面（`components/GameCanvas.tsx` 的條件是 `winner !== null`），也就不能重播或存檔。
 - 介面剩下的小事（12-23 檢查列出、不擋）：1024～1180 px 寬時紀錄視窗會蓋到結算卡（按鈕按得到）；七個視窗全開會互疊；LAST STAND 橫幅的字型和其他橫幅不同。

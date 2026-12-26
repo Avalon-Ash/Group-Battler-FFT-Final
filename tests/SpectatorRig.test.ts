@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { CAMERA_SPECTATE as S } from '../constants';
 import { GameEngine } from '../engine/game';
 import { SIM_STEP_S, startReplay, stepSimulation } from '../engine/core/Replay';
+import { VisualMath } from '../engine/math/VisualMath';
 import { SpectatorRig } from '../engine/presentation/SpectatorRig';
 import type { Box, LandFrame, ShotFrame } from '../engine/presentation/cameraFraming';
 
@@ -108,8 +109,22 @@ describe('真的打一場', () => {
         engine.screenH = VIEW.h;
         const frames: number[][] = [];
         engine.bus.on('CAMERA_MOVE', (f) => frames.push([f.x, f.y, f.zoom]));
+        // 站定時活著的人都看得到（推近與移動途中除外）
+        const missing: string[] = [];
         const session = startReplay(engine, JSON.parse(readFileSync(`public/replays/${name}.json`, 'utf8')));
-        while (session.active && frames.length < 60 / SIM_STEP_S) stepSimulation(engine, session);
+        while (session.active && frames.length < 60 / SIM_STEP_S) {
+            stepSimulation(engine, session);
+            const [now, before] = [frames.at(-1), frames.at(-61)];
+            if (!now || !before || now.some((v, k) => v !== before[k])) continue;
+            for (const a of engine.agents) {
+                if (a.hp <= 0 || a.outOfBounds || a.banished || a.physics.z < 0) continue;
+                const y = VisualMath.getVisualBodyCenterY(a.py + a.physics.y, a.physics.z)
+                    - VisualMath.getUnitGroundHeight(a, (q, r) => engine.getTerrainHeight(q, r), engine.mapConfig);
+                if (engine.director.rigShowsUlt || Math.abs(a.px + a.physics.x - now[0]) * now[2] <= VIEW.w / 2 && Math.abs(y - now[1]) * now[2] <= VIEW.h / 2) continue;
+                missing.push(`${engine.state.time.tick} ${a.id}`);
+            }
+        }
+        expect(missing.slice(0, 5)).toEqual([]);
         let moving = 0, starts = 0, before = false;
         for (let i = 1; i < frames.length; i++) {
             const now = frames[i].some((v, k) => Math.abs(v - frames[i - 1][k]) > 1e-6);
