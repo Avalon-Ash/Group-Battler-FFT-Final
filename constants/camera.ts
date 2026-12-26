@@ -26,6 +26,13 @@ export interface CameraUserValues {
     shake: number;
 }
 
+export const CAMERA_USER_DEFAULTS: Readonly<CameraUserValues> = {
+    auto: CAMERA_USER.auto.default,
+    closeness: CAMERA_USER.closeness.default,
+    follow: CAMERA_USER.follow.default,
+    shake: CAMERA_USER.shake.default,
+};
+
 // ── 內部設計值 ────────────────────────────────────────────────
 
 /** 倍率的硬範圍，與滾輪、觸控的輸入步幅（100 px 或一格滾輪＝1.15 倍） */

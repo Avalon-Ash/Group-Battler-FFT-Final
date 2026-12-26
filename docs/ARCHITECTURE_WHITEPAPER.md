@@ -107,9 +107,9 @@
 
 ## 15. 導播與鏡頭
 
-- 排分清單依單位正在做的事給分並隨時間衰減，榜首要贏過黏著分、看滿最短時間才換主角，主角失效立刻換；玩家操控的單位優先當主角；計分不看 ID、職業或陣列順序。（`engine/presentation/DirectorRoster.ts`、`engine/presentation/DirectorSystem.ts`）
-- 交戰後鏡頭只框主角和它的目標，打主角的人與別處的奧義都不算；舊目標多留一下，死了立刻離開。接觸前框全場；主角是玩家單位時以它為中心、固定視野半徑，目標較遠才撐大。（`engine/presentation/DirectorFight.ts`、`engine/presentation/DirectorSystem.ts`）
-- 取景範圍換算成特寫、中景、全景三種景別，以遲滯與最短停留防抖，再經鏡頭視窗死區與焦點平滑轉場；純計算，不依賴引擎與繪製管線。參數在 `DIRECTOR_PARAM`。（`engine/presentation/DirectorShot.ts`、`constants/render.ts`）
+- 觀戰時鏡頭平常站定看全場，每次移動只有一個理由：重要奧義推近一次再退回、人變少所以拉近、有人跑出畫面所以拉遠；目標在起步時定死，不追著人跑（[ADR 0086](adr/0086-the-camera-stands-still.md)）。（`engine/presentation/SpectatorRig.ts`、`engine/presentation/cameraFraming.ts`）
+- 有玩家操控的單位時鏡頭跟著它，以它為中心、固定視野半徑；PLAY 模式另有安全框。（`engine/presentation/DirectorSystem.ts`、`engine/presentation/CameraWindow.ts`）
+- 鏡頭的參數全部在 `constants/camera.ts`：上半是使用者能調的（`CAMERA_USER`），下半是內部設計值。使用者的值只經 `SET_CAMERA_USER` 改。（`constants/camera.ts`、`engine/settings/cameraUser.ts`）
 - 導播只決定目標，透過 `CAMERA_MOVE` 交給鏡頭；鏡頭負責平移、縮放與跟隨平滑。（`engine/presentation/CameraSystem.ts`）
 
 ## 16. 對局流程、回放與玩家操控

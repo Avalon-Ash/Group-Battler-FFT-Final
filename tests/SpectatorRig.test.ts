@@ -79,6 +79,14 @@ describe('觀戰鏡頭：奧義推近', () => {
         expect(rig.pushIn('b', box(0, 0, 200), 0.6, VIEW)).toBe(true);
     });
 
+    it('推近只裁切全景：島邊的奧義也不會拍到全景以外', () => {
+        const { rig, run } = setup();
+        expect(rig.pushIn('a', box(-900, 600, 200), 1, VIEW)).toBe(true);
+        const f = run(1).at(-1)!;
+        expect(f.x - VIEW.w / 2 / f.zoom).toBeGreaterThanOrEqual(-VIEW.w / 2 - 1e-6);
+        expect(f.y + VIEW.h / 2 / f.zoom).toBeLessThanOrEqual(VIEW.h / 2 + 1e-6);
+    });
+
     it('範圍大到推不近的奧義不推', () => {
         const { rig } = setup();
         expect(rig.pushIn('a', box(0, 0, 720), 0.6, VIEW)).toBe(false);

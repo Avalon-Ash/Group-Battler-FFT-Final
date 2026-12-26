@@ -13,10 +13,7 @@ import type {
     DirectorSettingsViewModel,
     GameplaySettingsViewModel,
 } from '../../../types/ui/l2';
-import { UI_SETTINGS } from '../../../constants';
-import { cameraUserDefaults } from '../../../engine/settings/cameraUser';
-
-const DEFAULT_DIRECTOR_SETTINGS: DirectorSettingsViewModel = Object.freeze(cameraUserDefaults());
+import { CAMERA_USER_DEFAULTS, UI_SETTINGS } from '../../../constants';
 
 const DEFAULT_GAMEPLAY_SETTINGS: GameplaySettingsViewModel = Object.freeze({
     zoneEnabled: true,
@@ -29,7 +26,7 @@ const DEFAULT_GAMEPLAY_SETTINGS: GameplaySettingsViewModel = Object.freeze({
 
 export function useDirectorSettingsValues(): DirectorSettingsViewModel {
     const view = useView(selectDirectorSettingsView);
-    return view ?? DEFAULT_DIRECTOR_SETTINGS;
+    return view ?? CAMERA_USER_DEFAULTS;
 }
 
 export function useGameplaySettingsValues(): GameplaySettingsViewModel {

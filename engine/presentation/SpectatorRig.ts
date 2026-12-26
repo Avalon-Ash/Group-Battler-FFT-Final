@@ -56,7 +56,14 @@ export class SpectatorRig {
         const push = fit.zoom / this.home.zoom;
         if (push < S.ULT_PUSH_MIN) return false;
         this.ult = { id, left: Math.max(S.ULT_IN_S, holdS) + S.ULT_AFTER_S };
-        this.start({ x: fit.x, y: fit.y, zoom: this.home.zoom * Math.min(S.ULT_PUSH_MAX, push) }, S.ULT_IN_S);
+        // 推近是全景裡的一塊裁切：不會拍到全景以外的地方（島外的懸崖），平移也短
+        const { home } = this, zoom = home.zoom * Math.min(S.ULT_PUSH_MAX, push);
+        const dx = (view.w / 2) * (1 / home.zoom - 1 / zoom), dy = (view.h / 2) * (1 / home.zoom - 1 / zoom);
+        this.start({
+            x: Math.max(home.x - dx, Math.min(home.x + dx, fit.x)),
+            y: Math.max(home.y - dy, Math.min(home.y + dy, fit.y)),
+            zoom,
+        }, S.ULT_IN_S);
         return true;
     }
 
