@@ -514,21 +514,22 @@ const runSchemaFormSuite = async () => {
     await page.locator(`[data-window-id="zoneSettings"] button[title="${CLOSE_TITLE}"]`).click();
     await page.waitForTimeout(300);
 
-    // 2. directorSettings: initial followStiffness matches engine and is NOT 3.5
+    // 2. directorSettings: initial follow speed matches engine and is NOT 3.5
     await openViaMenu(page, 'directorSettings');
     const engFollow = await page.evaluate(() => window.__TACTICAL_ENGINE__.director.user.follow);
     const uiFollow = await page.locator('[data-testid="setting-slider-follow"]').inputValue();
-    ok('directorSettings: initial followStiffness matches engine (not 3.5)', Math.abs(Number(uiFollow) - engFollow) < 0.05 && Math.abs(Number(uiFollow) - 3.5) > 0.05, `${uiFollow} vs ${engFollow}`);
+    ok('directorSettings: initial follow speed matches engine (not 3.5)', Math.abs(Number(uiFollow) - engFollow) < 0.05 && Math.abs(Number(uiFollow) - 3.5) > 0.05, `${uiFollow} vs ${engFollow}`);
 
-    // Drag followStiffness slider
+    // Drag follow speed slider
     const followBox = await page.locator('[data-testid="setting-slider-follow"]').boundingBox();
     await page.mouse.move(followBox.x + followBox.width * 0.2, followBox.y + followBox.height / 2);
     await page.mouse.down();
     await page.mouse.move(followBox.x + followBox.width * 0.8, followBox.y + followBox.height / 2, { steps: 5 });
     await page.mouse.up();
     await page.waitForTimeout(300);
+    const followRange = await page.evaluate(async () => (await import('/constants/camera.ts')).CAMERA_USER.follow);
     const engFollowAfter = await page.evaluate(() => window.__TACTICAL_ENGINE__.director.user.follow);
-    ok('directorSettings: slider updates engine followStiffness within clamp range', engFollowAfter >= 0.1 && engFollowAfter <= 5.0 && Math.abs(engFollowAfter - engFollow) > 0.5, String(engFollowAfter));
+    ok('directorSettings: slider updates engine follow speed within clamp range', engFollowAfter >= followRange.min && engFollowAfter <= followRange.max && Math.abs(engFollowAfter - engFollow) > 0.5, String(engFollowAfter));
 
     // Close directorSettings
     await page.locator(`[data-window-id="directorSettings"] button[title="${CLOSE_TITLE}"]`).click();
