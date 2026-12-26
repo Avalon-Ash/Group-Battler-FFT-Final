@@ -42,12 +42,11 @@ export type SettingField = HeadingSettingField | ToggleSettingField | SliderSett
 const percent = (val: number) => `${Math.round(val * 100)}%`;
 
 /** 使用者的鏡頭參數：字、範圍、步幅都讀 CAMERA_USER，這裡只決定順序與顯示格式 */
-export const DIRECTOR_SETTINGS_SCHEMA: SettingField[] = [
-    { id: 'headingDirector', label: 'DIRECTOR', kind: 'heading' },
-    { id: 'auto', label: CAMERA_USER.auto.label, kind: 'toggle', createCommand: (auto) => ({ type: 'SET_CAMERA_USER', auto }) },
-    { id: 'closeness', kind: 'slider', ...CAMERA_USER.closeness, format: percent, createCommand: (closeness) => ({ type: 'SET_CAMERA_USER', closeness }) },
-    { id: 'follow', kind: 'slider', ...CAMERA_USER.follow, format: (val) => val.toFixed(1), createCommand: (follow) => ({ type: 'SET_CAMERA_USER', follow }) },
-    { id: 'shake', kind: 'slider', ...CAMERA_USER.shake, format: percent, createCommand: (shake) => ({ type: 'SET_CAMERA_USER', shake }) },
+export const CAMERA_SETTINGS_SCHEMA: SettingField[] = [
+    { id: 'auto', label: CAMERA_USER.auto.label, description: CAMERA_USER.auto.hint, kind: 'toggle', createCommand: (auto) => ({ type: 'SET_CAMERA_USER', auto }) },
+    { id: 'closeness', kind: 'slider', ...CAMERA_USER.closeness, description: CAMERA_USER.closeness.hint, format: percent, createCommand: (closeness) => ({ type: 'SET_CAMERA_USER', closeness }) },
+    { id: 'follow', kind: 'slider', ...CAMERA_USER.follow, description: CAMERA_USER.follow.hint, format: (val) => val.toFixed(1), createCommand: (follow) => ({ type: 'SET_CAMERA_USER', follow }) },
+    { id: 'shake', kind: 'slider', ...CAMERA_USER.shake, description: CAMERA_USER.shake.hint, format: percent, createCommand: (shake) => ({ type: 'SET_CAMERA_USER', shake }) },
 ];
 
 export const ZONE_SETTINGS_SCHEMA: SettingField[] = [

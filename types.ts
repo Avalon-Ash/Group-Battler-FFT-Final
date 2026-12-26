@@ -600,7 +600,6 @@ export type WindowId =
     | 'db'
     | 'inspector'
     | 'behaviorTree'
-    | 'directorSettings'
     | 'zoneSettings'
     | 'showcaseSettings'
     | 'settings';

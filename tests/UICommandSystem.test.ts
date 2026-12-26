@@ -1,5 +1,5 @@
-import { CAMERA_USER } from '../constants';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { CAMERA_USER, CAMERA_USER_DEFAULTS, CAMERA_USER_STORAGE_KEY } from '../constants';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { GameEngine } from '../engine/game';
 import { Role, Team } from '../types';
 import { UI_SETTINGS } from '../constants';
@@ -33,6 +33,26 @@ describe('UICommandSystem', () => {
                 engine.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', [key]: NaN });
                 expect(user[key]).toBe(CAMERA_USER[key].min);
             }
+        });
+    });
+
+    describe('使用者鏡頭參數的存檔', () => {
+        const store = new Map<string, string>();
+        const open = () => new GameEngine({ audio: false }).director.user;
+        beforeEach(() => {
+            store.clear();
+            vi.stubGlobal('window', { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } } });
+        });
+        afterEach(() => vi.unstubAllGlobals());
+
+        it('下次開啟時還在；存壞的、超出範圍的不會帶進來', () => {
+            const first = new GameEngine({ audio: false });
+            first.bus.emit('UI_COMMAND', { type: 'SET_CAMERA_USER', closeness: 1.3, auto: false });
+            expect(open()).toEqual({ ...CAMERA_USER_DEFAULTS, closeness: 1.3, auto: false });
+            store.set(CAMERA_USER_STORAGE_KEY, '{"closeness":99,"follow":"fast"}');
+            expect(open()).toEqual({ ...CAMERA_USER_DEFAULTS, closeness: CAMERA_USER.closeness.max });
+            store.set(CAMERA_USER_STORAGE_KEY, 'not json');
+            expect(open()).toEqual(CAMERA_USER_DEFAULTS);
         });
     });
 

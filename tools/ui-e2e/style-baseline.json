@@ -49,16 +49,6 @@
     "borderRadius": "16px",
     "fontSize": "16px"
   },
-  "window_director_settings": {
-    "color": "rgb(205, 213, 224)",
-    "backgroundColor": "rgb(20, 28, 41)",
-    "borderTopColor": "rgba(220, 235, 255, 0.18)",
-    "boxShadow": "rgba(255, 255, 255, 0.06) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.36) 0px 12px 32px 0px, rgba(0, 0, 0, 0.24) 0px 2px 8px 0px",
-    "backdropFilter": "none",
-    "opacity": "1",
-    "borderRadius": "16px",
-    "fontSize": "16px"
-  },
   "window_zone_settings": {
     "color": "rgb(205, 213, 224)",
     "backgroundColor": "rgba(16, 24, 38, 0.82)",

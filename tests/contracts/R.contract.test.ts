@@ -190,10 +190,9 @@ describe('契約 U1 視窗 modes', () => {
         db: ['MANUAL'],
         inspector: ['MANUAL'],
         behaviorTree: ['MANUAL'],
-        directorSettings: ['MANUAL'],
         zoneSettings: ['MANUAL'],
         showcaseSettings: ['SHOWCASE'],
-        /** 聲音與畫面選項合成一個（使用者 2026-12-23），PLAY 也能開；沒有舊布林 */
+        /** 聲音、畫面、鏡頭合成一個（使用者 2026-12-23、12-26；DIRECTOR SETTINGS 併進來），PLAY 也能開；沒有舊布林 */
         settings: ['SHOWCASE', 'MANUAL', 'PLAY'],
     };
 

@@ -16,7 +16,8 @@
 import { GameEngine, Agent } from "../game";
 import { HexUtils } from "../utils";
 import type { CameraSafeFrame, EventMap } from "../../types";
-import { CAMERA_FALL_DEPTH, CAMERA_PLAYER, CAMERA_SHAKE, CAMERA_SPECTATE, CAMERA_USER_DEFAULTS, HEX_SIZE, ISO_SCALE_Y, type CameraUserValues } from "../../constants";
+import { CAMERA_FALL_DEPTH, CAMERA_PLAYER, CAMERA_SHAKE, CAMERA_SPECTATE, HEX_SIZE, ISO_SCALE_Y, type CameraUserValues } from "../../constants";
+import { readCameraUser } from "../settings/cameraUser";
 import { castAim } from "../systems/combat/SkillStateMachine";
 import { VisualMath } from "../math/VisualMath";
 import { boxOf, landBox, landFrame, type Box, type ShotFrame } from "./cameraFraming";
@@ -30,7 +31,7 @@ const HEX_STEP = HEX_SIZE * Math.sqrt(3);
 
 export class DirectorSystem {
     /** 使用者參數的現值（CAMERA_USER）；只經 SET_CAMERA_USER 改 */
-    public readonly user: CameraUserValues = { ...CAMERA_USER_DEFAULTS };
+    public readonly user: CameraUserValues = readCameraUser();
     /** [契約 R3] 畫面四邊被 UI 蓋住的寬度（CSS px）。唯一寫入者 UICommandSystem（SET_VIEW_INSETS） */
     public viewInsets: ViewInsets = { top: 0, right: 0, bottom: 0, left: 0 };
     public shakeDirector = new ShakeDirector();

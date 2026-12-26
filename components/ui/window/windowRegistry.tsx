@@ -16,7 +16,6 @@ import { getTopmostWindow, windowStore } from './windowStore';
 const ToolWindow = React.lazy(() => import('./ToolWindow').then((m) => ({ default: m.ToolWindow })));
 const LogTab = React.lazy(() => import('../../inspector/tabs/LogTab').then((m) => ({ default: m.LogTab })));
 const SkillDbTab = React.lazy(() => import('../../inspector/tabs/SkillDbTab').then((m) => ({ default: m.SkillDbTab })));
-const DirectorSettingsWindow = React.lazy(() => import('../settings/SettingsWindows').then((m) => ({ default: m.DirectorSettingsWindow })));
 const GameplaySettingsWindow = React.lazy(() => import('../settings/SettingsWindows').then((m) => ({ default: m.GameplaySettingsWindow })));
 const ShowcaseSettings = React.lazy(() => import('../showcase/ShowcaseSettings').then((m) => ({ default: m.ShowcaseSettings })));
 const SettingsWindow = React.lazy(() => import('../settings/SettingsWindow').then((m) => ({ default: m.SettingsWindow })));
@@ -63,11 +62,6 @@ const WINDOW_REGISTRY: Partial<Record<WindowId, WindowRegistration>> = {
         icon: <Icons.Tree className="w-4 h-4" />,
         flush: true,
         render: () => <BehaviorTreeWindow />,
-    },
-    directorSettings: {
-        icon: <Icons.Director className="w-4 h-4" />,
-        flush: true,
-        render: () => <DirectorSettingsWindow />,
     },
     zoneSettings: {
         icon: <Icons.Map className="w-4 h-4" />,

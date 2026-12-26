@@ -28,7 +28,7 @@ const OUT = join(here, 'out', 'ui-remount');
 mkdirSync(OUT, { recursive: true });
 
 const START_TEXT = 'START SIMULATION';
-const WINDOW_IDS = ['logs', 'db', 'directorSettings', 'zoneSettings'];
+const WINDOW_IDS = ['logs', 'db', 'settings', 'zoneSettings'];
 const SETTINGS_TABS = ['audio', 'display'];
 
 const launch = async () => {

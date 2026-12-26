@@ -1,10 +1,9 @@
 import React from 'react';
-import { useDirectorSettingsValues } from '../settings/SettingsWindows';
 import { useCommands } from '../../../hooks/useEnginePort';
 import { refreshEngineViews } from '../../../hooks/useEngineView';
 import { UI_SETTINGS } from '../../../constants';
 import { setShowcasePrefs, useShowcasePrefs, type LayoutPreset } from './showcasePrefs';
-import { Button, Card, SectionHeading, SettingRow, Slider, Switch } from '../primitives';
+import { Button, Card, SectionHeading, Slider } from '../primitives';
 import type { UICommand } from '../../../types';
 
 const LAYOUT_OPTIONS: { value: LayoutPreset; label: string; testId: string }[] = [
@@ -15,13 +14,12 @@ const LAYOUT_OPTIONS: { value: LayoutPreset; label: string; testId: string }[] =
 ];
 
 /**
- * 展示模式的面板：自動鏡頭、輪播速度、標題版位，各只有一個開關。
+ * 展示模式的面板：輪播速度、標題版位，各只有一個開關。
  * 速度顯示玩家選的值、每一局都套用（showcasePrefs）；引擎自己的倍率在結算慢動作與換局時會變。
- * 鏡頭細調與玩法（陣營、縮圈）在手動模式的 DIRECTOR SETTINGS、GAMEPLAY，這裡不重複。
+ * 鏡頭在 SETTINGS 的 CAMERA 頁，玩法（陣營、縮圈）在手動模式的 GAMEPLAY，這裡不重複。
  */
 export const ShowcaseSettings: React.FC = () => {
     const { layout, speed } = useShowcasePrefs();
-    const { auto } = useDirectorSettingsValues();
     const speedRange = UI_SETTINGS.TIME_SCALE;
     const { send } = useCommands();
 
@@ -34,15 +32,7 @@ export const ShowcaseSettings: React.FC = () => {
     return (
         <div className="w-full max-w-2xl mx-auto p-3 flex flex-col gap-3 select-none">
             <Card className="flex flex-col gap-3 p-3">
-                <SettingRow label="自動鏡頭" description="平常看全場，奧義才推近">
-                    <Switch
-                        checked={auto}
-                        onChange={(next) => apply({ type: 'SET_CAMERA_USER', auto: next })}
-                        ariaLabel="自動鏡頭"
-                        inputTestId="showcase-toggle-director"
-                    />
-                </SettingRow>
-                {/* 滑桿自己一行（和 DIRECTOR SETTINGS 同一種排法）：存過的窄視窗也不會折行 */}
+                {/* 滑桿自己一行（和 SETTINGS 同一種排法）：存過的窄視窗也不會折行 */}
                 <div className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2">
                         <div className="text-ui-body text-fg-primary">輪播速度</div>

@@ -36,7 +36,6 @@ const CLOSE_TITLE = '\u95dc\u9589\u8996\u7a97';
 const SUITES = [
     { id: 'logs' },
     { id: 'db' },
-    { id: 'directorSettings' },
     { id: 'zoneSettings' },
     { id: 'showcaseSettings' },
     { id: 'settings' },
@@ -303,18 +302,18 @@ const runSuite = async (suite) => {
 
 const runMultiWindow = async () => {
     console.log('\n── multi-window');
-    const { ctx, page } = await newPage({ id: 'directorSettings', seed: { x: 100, y: 80, w: 720, h: 520 } });
+    const { ctx, page } = await newPage({ id: 'settings', seed: { x: 100, y: 80, w: 720, h: 520 } });
     await enterManualMode(page);
     await openViaMenu(page, 'logs');
     await openViaMenu(page, 'db');
 
-    const [logs, db, director] = await Promise.all(['logs', 'db', 'directorSettings'].map((id) => rectOf(page, id)));
+    const [logs, db, director] = await Promise.all(['logs', 'db', 'settings'].map((id) => rectOf(page, id)));
     ok('three windows open at the same time', !!logs && !!db && !!director);
     if (!logs || !db || !director) { await ctx.close(); return; }
     await page.screenshot({ path: join(OUT, 'multi_1_three_windows.png') });
 
     // Press on the title bar of the window that is currently underneath -> it must come to front.
-    const lowest = [['logs', logs], ['db', db], ['directorSettings', director]].sort((a, b) => a[1].z - b[1].z)[0];
+    const lowest = [['logs', logs], ['db', db], ['settings', director]].sort((a, b) => a[1].z - b[1].z)[0];
     // Find a point on the lowest window's title bar that no other window covers.
     const pt = await page.evaluate((wid) => {
         const e = document.querySelector(`[data-window-id=${wid}]`);
@@ -332,9 +331,9 @@ const runMultiWindow = async () => {
     await page.mouse.move(pt.x, pt.y);
     await page.mouse.down();
     await page.mouse.up();
-    const after = await Promise.all(['logs', 'db', 'directorSettings'].map((id) => rectOf(page, id)));
+    const after = await Promise.all(['logs', 'db', 'settings'].map((id) => rectOf(page, id)));
     const maxZ = Math.max(...after.map((r) => r.z));
-    const lowestAfter = after[['logs', 'db', 'directorSettings'].indexOf(lowest[0])];
+    const lowestAfter = after[['logs', 'db', 'settings'].indexOf(lowest[0])];
     ok(`pressing the title bar raises the window (${lowest[0]})`, lowestAfter.z === maxZ);
 
     // Click-through: a point outside every window and bar must hit the game canvas.
@@ -358,7 +357,7 @@ const runToolMenuSuite = async () => {
     await page.locator('[data-testid="system-menu-button"]').click();
     await page.waitForTimeout(300);
 
-    const manualWindowIds = ['logs', 'db', 'directorSettings', 'zoneSettings', 'inspector'];
+    const manualWindowIds = ['logs', 'db', 'zoneSettings', 'inspector'];
     for (const wid of manualWindowIds) {
         const item = page.locator(`[data-testid="menu-item-${wid}"]`);
         ok(`menu item exists: ${wid}`, await item.isVisible());
@@ -479,7 +478,7 @@ const runToolMenuSuite = async () => {
 };
 
 const runSchemaFormSuite = async () => {
-    console.log('\n── SchemaForm -> Engine (zoneSettings & directorSettings)');
+    console.log('\n── SchemaForm -> Engine (zoneSettings & camera settings)');
     const { ctx, page } = await newPage({ id: 'schemaform' });
     await enterManualMode(page);
 
@@ -514,11 +513,12 @@ const runSchemaFormSuite = async () => {
     await page.locator(`[data-window-id="zoneSettings"] button[title="${CLOSE_TITLE}"]`).click();
     await page.waitForTimeout(300);
 
-    // 2. directorSettings: initial follow speed matches engine and is NOT 3.5
-    await openViaMenu(page, 'directorSettings');
+    // 2. SETTINGS 的 CAMERA 頁: initial follow speed matches engine and is NOT 3.5
+    await openViaMenu(page, 'settings');
+    await page.locator('[data-testid="settings-tab-camera"]').click();
     const engFollow = await page.evaluate(() => window.__TACTICAL_ENGINE__.director.user.follow);
     const uiFollow = await page.locator('[data-testid="setting-slider-follow"]').inputValue();
-    ok('directorSettings: initial follow speed matches engine (not 3.5)', Math.abs(Number(uiFollow) - engFollow) < 0.05 && Math.abs(Number(uiFollow) - 3.5) > 0.05, `${uiFollow} vs ${engFollow}`);
+    ok('camera settings: initial follow speed matches engine (not 3.5)', Math.abs(Number(uiFollow) - engFollow) < 0.05 && Math.abs(Number(uiFollow) - 3.5) > 0.05, `${uiFollow} vs ${engFollow}`);
 
     // Drag follow speed slider
     const followBox = await page.locator('[data-testid="setting-slider-follow"]').boundingBox();
@@ -529,10 +529,12 @@ const runSchemaFormSuite = async () => {
     await page.waitForTimeout(300);
     const followRange = await page.evaluate(async () => (await import('/constants/camera.ts')).CAMERA_USER.follow);
     const engFollowAfter = await page.evaluate(() => window.__TACTICAL_ENGINE__.director.user.follow);
-    ok('directorSettings: slider updates engine follow speed within clamp range', engFollowAfter >= followRange.min && engFollowAfter <= followRange.max && Math.abs(engFollowAfter - engFollow) > 0.5, String(engFollowAfter));
+    ok('camera settings: slider updates engine follow speed within clamp range', engFollowAfter >= followRange.min && engFollowAfter <= followRange.max && Math.abs(engFollowAfter - engFollow) > 0.5, String(engFollowAfter));
 
-    // Close directorSettings
-    await page.locator(`[data-window-id="directorSettings"] button[title="${CLOSE_TITLE}"]`).click();
+    ok('camera settings: the value is stored for the next visit', await page.evaluate(async () => JSON.parse(localStorage.getItem((await import('/constants/camera.ts')).CAMERA_USER_STORAGE_KEY)).follow) === engFollowAfter);
+
+    // Close settings
+    await page.locator(`[data-window-id="settings"] button[title="${CLOSE_TITLE}"]`).click();
     await page.waitForTimeout(300);
 
     await ctx.close();
@@ -575,19 +577,12 @@ const runShowcaseAndPinSuite = async () => {
         return {
             director: e.director.user.auto,
             speed: e.state.time.targetTimeScale,
-            directorUi: document.querySelector('[data-testid="showcase-toggle-director"]').checked,
             speedUi: Number(document.querySelector('[data-testid="showcase-slider-timescale"]').value),
             layout: document.querySelector('[data-testid="showcase-card"]').dataset.layout,
         };
     });
     const sc0 = await showcaseState();
-    ok('showcase settings: shows the real state on open', sc0.director === true && sc0.directorUi === true && near(sc0.speedUi, sc0.speed, 0.01), JSON.stringify(sc0));
-    await page.locator('[data-testid="showcase-toggle-director"]').click();
-    const sc1 = await showcaseState();
-    ok('showcase settings: the camera switch turns only the auto camera off', !sc1.director && !sc1.directorUi && sc1.layout === sc0.layout, JSON.stringify(sc1));
-    await page.locator('[data-testid="showcase-toggle-director"]').click();
-    const sc2 = await showcaseState();
-    ok('showcase settings: switching back restores the auto camera', sc2.director && sc2.directorUi, JSON.stringify(sc2));
+    ok('showcase settings: shows the real state on open', near(sc0.speedUi, sc0.speed, 0.01), JSON.stringify(sc0));
     await page.locator('[data-testid="showcase-slider-timescale"]').fill('2');
     const sc3 = await showcaseState();
     ok('showcase settings: the speed slider sets the simulation speed', near(sc3.speed, 2, 0.01) && near(sc3.speedUi, 2, 0.01), JSON.stringify(sc3));
@@ -1097,7 +1092,6 @@ const TARGET_ELEMENTS_MANUAL = [
     { id: 'window_logs_close_btn', selector: '[data-window-id="logs"] button[title="\u95dc\u9589\u8996\u7a97"]' },
     { id: 'window_logs_collapse_btn', selector: '[data-window-id="logs"] button[title="\u6536\u5408\u8996\u7a97"]' },
     { id: 'window_db', selector: '[data-window-id="db"]' },
-    { id: 'window_director_settings', selector: '[data-window-id="directorSettings"]' },
     { id: 'window_zone_settings', selector: '[data-window-id="zoneSettings"]' },
     { id: 'slider_zone_radius', selector: '[data-testid="setting-slider-initialRadius"]' },
     { id: 'toggle_zone_enabled', selector: '[data-testid="setting-toggle-zoneEnabled"]' },
@@ -1185,7 +1179,6 @@ const runStyleSnapshotSuite = async () => {
     // 2. Open needed windows via menu
     await openViaMenu(page, 'logs');
     await openViaMenu(page, 'db');
-    await openViaMenu(page, 'directorSettings');
     await openViaMenu(page, 'zoneSettings');
 
     // 3. Keep SystemMenu open so menu items are in DOM
@@ -1292,9 +1285,9 @@ const runBottomSheetSuite = async () => {
     await enterManualMode(page);
     await page.waitForTimeout(400);
 
-    // Open 3 windows via SystemMenu: logs, directorSettings, zoneSettings
+    // Open 3 windows via SystemMenu: logs, settings, zoneSettings
     await openViaMenu(page, 'logs');
-    await openViaMenu(page, 'directorSettings');
+    await openViaMenu(page, 'settings');
     await openViaMenu(page, 'zoneSettings');
     await page.waitForTimeout(400);
 

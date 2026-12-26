@@ -4,10 +4,10 @@
 // ║  [ARCH] 內容沒變時回傳同一個物件，避免無限重繪             ║
 // ╚══════════════════════════════════════════════════════════╝
 import type { GameEngine } from '../../../game';
-import { UI_SETTINGS } from '../../../../constants';
+import { type CameraUserValues, UI_SETTINGS } from '../../../../constants';
 import { querySpawnableHexes } from '../editorQueries';
 import { loadAudioSettings } from '../../../audio/audioSettings';
-import type { AudioSettingsViewModel, DirectorSettingsViewModel, DisplaySettingsViewModel, GameplaySettingsViewModel } from '../../../../types/ui/l2';
+import type { AudioSettingsViewModel, DisplaySettingsViewModel, GameplaySettingsViewModel } from '../../../../types/ui/l2';
 import { DISPLAY_OPTION_KEYS } from '../../../../constants/displayOptions';
 import { getDisplayOptions } from '../../../settings/DisplayOptions';
 
@@ -16,7 +16,7 @@ interface CacheEntry<T> {
     view: T;
 }
 
-const directorCaches = new WeakMap<GameEngine, CacheEntry<DirectorSettingsViewModel>>();
+const cameraCaches = new WeakMap<GameEngine, CacheEntry<Readonly<CameraUserValues>>>();
 const gameplayCaches = new WeakMap<GameEngine, CacheEntry<GameplaySettingsViewModel>>();
 const audioCaches = new WeakMap<GameEngine, CacheEntry<AudioSettingsViewModel>>();
 
@@ -44,14 +44,14 @@ export function selectAudioSettingsView(engine: GameEngine): AudioSettingsViewMo
     return view;
 }
 
-export function selectDirectorSettingsView(engine: GameEngine): DirectorSettingsViewModel {
+export function selectCameraSettingsView(engine: GameEngine): Readonly<CameraUserValues> {
     const user = engine.director.user;
     const signature = Object.values(user).join('|');
-    const cached = directorCaches.get(engine);
+    const cached = cameraCaches.get(engine);
     if (cached && cached.signature === signature) return cached.view;
 
-    const view: DirectorSettingsViewModel = Object.freeze({ ...user });
-    directorCaches.set(engine, { signature, view });
+    const view: Readonly<CameraUserValues> = Object.freeze({ ...user });
+    cameraCaches.set(engine, { signature, view });
     return view;
 }
 

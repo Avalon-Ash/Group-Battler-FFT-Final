@@ -2,7 +2,7 @@
 // ║  camera — 鏡頭的全部參數（ADR 0086）                       ║
 // ║  上半：使用者能調的（CAMERA_USER）。範圍、預設、設定視窗   ║
 // ║  的字只在這裡；值存在 DirectorSystem.user，只經指令        ║
-// ║  SET_CAMERA_USER 改，夾範圍只在 applyCameraUser。          ║
+// ║  SET_CAMERA_USER 改，夾範圍與存檔只在 settings/cameraUser。║
 // ║  下半：內部設計值，使用者看不到。                          ║
 // ╚══════════════════════════════════════════════════════════╝
 
@@ -10,14 +10,17 @@
 
 /** 欄位 id＝SET_CAMERA_USER 的欄位名＝設定視窗的欄位 id */
 export const CAMERA_USER = {
-    auto: { label: '自動運鏡', default: true },
+    auto: { label: '自動運鏡', hint: '平常看全場，奧義才推近', default: true },
     /** 觀戰全景的倍率：1＝剛好看到全場；大於 1 會切掉外圍，鏡頭改以單位為中心 */
-    closeness: { label: '鏡頭遠近', default: 1, min: 0.8, max: 1.6, step: 0.05 },
+    closeness: { label: '鏡頭遠近', hint: '觀戰時。100% 剛好看到全場', default: 1, min: 0.8, max: 1.6, step: 0.05 },
     /** 鏡頭追上目標位置的速度（每秒；越小越慢越重） */
-    follow: { label: '跟隨速度', default: 3, min: 0.5, max: 8, step: 0.1 },
+    follow: { label: '跟隨速度', hint: '越小越慢越穩', default: 3, min: 0.5, max: 8, step: 0.1 },
     /** 震動倍率，0＝不震 */
-    shake: { label: '震動強度', default: 1, min: 0, max: 1.5, step: 0.05 },
+    shake: { label: '震動強度', hint: '0% 不震', default: 1, min: 0, max: 1.5, step: 0.05 },
 } as const;
+
+/** localStorage 的鍵 */
+export const CAMERA_USER_STORAGE_KEY = 'tactical_camera';
 
 export interface CameraUserValues {
     auto: boolean;

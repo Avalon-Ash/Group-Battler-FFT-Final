@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-    DIRECTOR_SETTINGS_SCHEMA,
+    CAMERA_SETTINGS_SCHEMA,
     ZONE_SETTINGS_SCHEMA,
     GAMEPLAY_SETTINGS_SCHEMA,
     ToggleSettingField,
@@ -9,9 +9,9 @@ import {
 import { CAMERA_USER, UI_SETTINGS } from '../constants';
 
 describe('settingsSchema SSOT (E4)', () => {
-    describe('DIRECTOR_SETTINGS_SCHEMA', () => {
+    describe('CAMERA_SETTINGS_SCHEMA', () => {
         it('lists exactly the user parameters of CAMERA_USER, each writing its own field', () => {
-            const fields = DIRECTOR_SETTINGS_SCHEMA.filter((f) => f.kind !== 'heading');
+            const fields = CAMERA_SETTINGS_SCHEMA.filter((f) => f.kind !== 'heading');
             expect(fields.map((f) => f.id)).toEqual(Object.keys(CAMERA_USER));
             const auto = fields[0] as ToggleSettingField;
             expect(auto.createCommand(false)).toEqual({ type: 'SET_CAMERA_USER', auto: false });

@@ -30,13 +30,6 @@ export const WINDOW_DEFINITIONS: WindowDef[] = [
         modes: ['MANUAL'],
     },
     {
-        id: 'directorSettings',
-        title: 'DIRECTOR SETTINGS',
-        defaultRect: { x: 780, y: 120, width: 300, height: 380 },
-        minSize: { width: 280, height: 260 },
-        modes: ['MANUAL'],
-    },
-    {
         id: 'zoneSettings',
         title: 'GAMEPLAY',
         defaultRect: { x: 780, y: 140, width: 300, height: 520 },
