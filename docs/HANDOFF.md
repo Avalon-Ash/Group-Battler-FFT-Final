@@ -60,7 +60,7 @@
 
 ## 2. 等使用者回答
 
-- 桌機還要不要往下做：特效隔幀更新的試作做好了（本機分支 `exp/fx-split`），單獨開只快 2～7%，要先減像素成本才有用（[phone-perf §13](plans/phone-perf.md) 末段）。
+- 特效重做要不要照 [effects-rework](plans/effects-rework.md) 開始（12-26 研究完，還沒動手；不換 WebGPU、不換引擎）。
 
 已答、不重問：舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
 
