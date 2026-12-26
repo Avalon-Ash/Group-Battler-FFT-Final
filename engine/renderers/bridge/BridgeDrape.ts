@@ -174,9 +174,10 @@ export class BridgeDrape {
         lights: EventLightCandidates | null): void {
         if (op.z < 0) return;
         const padY = op.tsize * ISO_SCALE_Y;
-        if (op.oDrape && op.tx + op.tsize >= this.minX && op.tx - op.tsize <= this.maxX &&
+        if (op.tx + op.tsize >= this.minX && op.tx - op.tsize <= this.maxX &&
             op.y + padY >= this.minY && op.y - padY <= this.maxY) {
-            this.tiles.push(op);
+            // 圖案讓出這一格，光照舊：光不是貼地的圖層（ADR 0085）
+            if (op.oDrape) this.tiles.push(op);
             if (lights) {
                 const planeY = drapePlaneY(op);
                 for (let i = this.lightHead[index] ?? -1; i >= 0; i = this.nextLight[i]) {

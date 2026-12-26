@@ -277,7 +277,7 @@ export class RenderSpec {
         s += "| 優先 | 種類 | 畫的人 |\n|---|---|---|\n| 1 | 最終格（LastStand） | GridOverlays |\n| 2 | 縮圈警告（Warning） | GridOverlays |\n| 3 | 詠唱範圍（Cast）：陣營色的格框＝會打到，填滿＝詠唱進度從中心到了 | GridOverlays |\n| 4 | 危害的底（Hazard）：液面、貼地的層、冰封的矮冰塊 | HazardPainter |\n| 5 | 單位狀態底色（Status） | GridOverlays |\n| 6 | 主角腳下的地塊光（Light） | GridOverlays |\n| 7 | 技能貼地圖案：法陣、震波（不帶資訊，只鋪在空的格） | §9 鋪設 |\n";
         s += "不受限：危害直立的火焰、煙、冰晶；射程與滑過的格邊（射程讓給有詠唱底色的格）；半高不到 GROUND_DRAPE.MIN_HALF_H 的小型貼地特效；懸空的詠唱環；單位腳下的棋座與狀態圈。\n";
         s += "這一格鋪不鋪圖案寫在 TERRAIN op 的 oDrape。圖案彼此照舊疊加。\n";
-        s += "同格幾個危害：同一種只畫剩最久的一份；不同種只有一個當底（中心圖案在這格的先，再看剩多久），直立的部分各畫各的。\n";
+        s += "光不受限：讓出格子的圖案與危害的底照舊送事件光。同格幾個危害：同一種只畫剩最久的一份；不同種只有一個當底（中心圖案在這格的先，再看剩多久），直立的部分各畫各的。\n";
         s += "Shrink warning look (GRID_OVERLAY.WARNING): translucent red fill plus bright inner edge plus a dark outline at the fill radius, so the cell separates from warm cliffs.\n";
         s += "詠唱範圍只有一種表示：所有 telegraph 格都上陣營色；AOE 的填滿半徑＝進度 ×（aoeRadius＋GRID_OVERLAY.CAST_FILL_OVERSHOOT），中心和 CombatSystem 同一個來源（targetHex，否則 castAim，否則施法者）。\n";
         s += "Per-cell casting color: getAgentSkin(agent).fallbackBodyColor; first caster in agents order wins overlap deterministically.\n\n";

@@ -7,6 +7,8 @@ import { GameEngine } from '../engine/game';
 import { GridRenderStrategy } from '../engine/renderers/grid/GridRenderStrategy';
 import { GridCache } from '../engine/renderers/grid/GridCache';
 import { RenderList, RenderOpType } from '../engine/renderers/RenderList';
+import { HazardEmitter } from '../engine/renderers/bridge/HazardEmit';
+import { BridgeFrame } from '../engine/renderers/bridge/BridgeFrame';
 import { HazardPainter } from '../engine/renderers/grid/painters/HazardPainter';
 
 const config = { w: 12, h: 8, offsetX: 0, offsetY: 0, layout: 'FLAT' as const };
@@ -45,6 +47,18 @@ describe('ground fill priority', () => {
         expect(alone.standing).toBeGreaterThan(0);
         expect(count(F.Hazard | F.Cast)).toEqual(bare);
         expect(count(F.Hazard, false)).toEqual(bare);
+        // 底讓出去，照亮旁邊的光還在
+        const lit = (flags: number) => {
+            groundPriority.begin([tile]);
+            groundPriority.mark(0, 0, flags);
+            const add = vi.fn();
+            const emitter = new HazardEmitter();
+            emitter.begin(new BridgeFrame(), 0, 0, { add });
+            HazardPainter.layout(emitter, 0, 0, hazard, 0, 0, 0, 'FLAT', true);
+            return add.mock.calls;
+        };
+        expect(lit(F.Hazard).length).toBeGreaterThan(0);
+        expect(lit(F.Hazard | F.Cast)).toEqual(lit(F.Hazard));
     });
     it('keeps faction colors per cell, first caster wins, and clears stale cells', () => {
         const blue = new Agent('b', Team.BLUE, 0, 0, config);

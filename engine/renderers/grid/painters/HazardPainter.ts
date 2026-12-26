@@ -49,6 +49,8 @@ function resolve(type: HazardType, layout: HexLayout): ResolvedHazard {
 
 /** 一格危害展開出來的每一個東西的去處 */
 export interface HazardSink extends PartInstanceSink {
+    /** 底讓給別的種類時，它的零件只送光、不畫 */
+    lightOnly?: PartInstanceSink;
     /**
      * 液面底（一次一張循環影格）。實際不透明度＝呼叫端當下的 globalAlpha × fade（Canvas 2D 照這個乘；直接提交的 globalAlpha 是 1）。
      * 其餘參數同 SurfacePainter.drawLiquid
@@ -79,8 +81,8 @@ function isTileBase(layer: ResolvedPartLayer['layer']): boolean {
 function layoutLayers(sink: HazardSink, list: ResolvedPartLayer[], x: number, y: number, t: number, align: number, fade: number, cutDecor: boolean, base: boolean): void {
     for (let i = 0; i < list.length; i++) {
         if (cutDecor && list[i].layer.decor) continue;
-        if (!base && isTileBase(list[i].layer)) continue;
-        layoutPartLayer(sink, list[i], x, y, t, align, fade);
+        const to = base || !isTileBase(list[i].layer) ? sink : sink.lightOnly;
+        if (to) layoutPartLayer(to, list[i], x, y, t, align, fade);
     }
 }
 

@@ -24,6 +24,7 @@ import {
     createPartPlacement, placePart, type DrawPartOptions, type PartPlacement, type PartSprite,
 } from '../vfxparts/VFXPartStore';
 import type { HazardSink } from '../grid/painters/HazardPainter';
+import type { PartInstanceSink } from '../vfxparts/PartLayerPainter';
 import {
     BRIDGE_SEGMENT_PLANE, BridgeBlend, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP, bridgeBlendOf, imageHeight, imageWidth,
     type BridgeFrame, type BridgePlaneKind,
@@ -86,6 +87,15 @@ export class HazardEmitter implements HazardSink {
         this.uprightPlaneY = uprightPlaneY;
         this.lights = lights;
     }
+
+    /** 只送光（HazardSink.lightOnly）：和 part 送的是同一筆 */
+    public readonly lightOnly: PartInstanceSink = {
+        part: (sprite, x, y, opts) => {
+            if (!sprite.light || !placePart(sprite, x, y, opts, opts.scale ?? 1, 1, this.placement)) return;
+            const ground = opts.ground === true;
+            this.lights?.add(x, y, ground ? this.groundPlaneY : this.uprightPlaneY, ground, sprite.light, opts.scale ?? 1, this.placement.alpha);
+        },
+    };
 
     /** 一個零件實例（HazardSink／PartInstanceSink） */
     public part(sprite: PartSprite, x: number, y: number, opts: DrawPartOptions): void {
