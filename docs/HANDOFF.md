@@ -1,28 +1,30 @@
 # 交接
 
-> 更新 2026-12-26。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
-> 舊的各包經過：[12-17～12-22](archive/HANDOFF-2026-12-22.md)、[12-09～12-16](archive/HANDOFF-2026-12-16.md)，查舊案才讀。
+> 更新 2026-12-27。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
+> 舊的各包經過：[12-23～12-26](archive/HANDOFF-2026-12-27.md)、[12-17～12-22](archive/HANDOFF-2026-12-22.md)、[12-09～12-16](archive/HANDOFF-2026-12-16.md)，查舊案才讀。
 
 ## 0. 下一棒從這裡開始
 
-- **單位站姿（12-23）**：20 隻的待機照設定稿自己擺，五職業各一種；走路、受擊、攻擊、詠唱都搬到新站姿上，換動作時有短暫過渡，整隻上下飄拿掉。順帶修了三隻的鞋頭破洞與兩隻紅隊法師走路裙擺爆尖刺。做法 [ADR 0068](adr/0068-stances-from-the-paintings-and-short-blends.md)，坑在 [unit-remodel](plans/unit-remodel.md#站姿12-23adr-0068)。改姿勢改 `tools/assets/units/stance.py`，試擺與進戰場拍圖的腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\stance\`。
-- **單位收尾（12-24，已上線）**：手真的握住東西；弓手會拉弓、披風不被手臂扯開，法師與輔助的攻擊施法自己擺；倒下時掉的東西躺平；遊俠羽毛、手壓過的灰斑、坦克袖角、三隻臉都修了。做法 [ADR 0069](adr/0069-hands-that-grip-and-shots-posed-by-hand.md)，坑在 [unit-remodel](plans/unit-remodel.md)「握住、拉弓、動作的時機」。
-- **打擊感（12-24，已上線）**：使用者說「動作都是等速所以打擊感很慘」。原因是兩次出手之間單位一直空揮（佔 45% 的時間），揮擊又跟著前搖拉長，打完沒有收尾。現在是快抬、定住、0.1 秒揮下去、停一下、揮過頭再收；挨打的人往後仰；刀和杖頭有光弧；五職業的攻擊施法重擺，肩膀不再拉成硬板。做法 [ADR 0070](adr/0070-strikes-keep-their-own-time.md)，坑在 [unit-remodel](plans/unit-remodel.md)「揮擊的快慢與肩膀」。快慢改 `data/units/appearance/swingPhases.json`，姿勢改 `stance.py` 的 `ACTS`；逐格錄影、新舊並排、量測的腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\feel\`。
-- **弓手腋下與箭筒（12-24，已上線）**：拉弓時手臂底下那片布沒了，箭筒跟著背不跟手臂，紅隊女弓手的箭不再黏著馬尾。只重做四隻弓手，其他職業的模型沒動。做法與坑在 [unit-remodel](plans/unit-remodel.md)「弓手的腋下與箭筒」，腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\feel\arm\`。
-- **被控場的動作（12-24，已上線）**：使用者說「被cc時候沒有相對動作要補一下」。暈眩、被推被拉、定身、恐懼各有動作，冰凍定格；沉默、致盲、嘲諷、緩速只有特效。順帶修掉沒被暈卻掛著暈眩標記、整隻搖晃的舊毛病（AI 狀態殘留）。20 隻用 `build.py` 重組，模型檔變小。做法 [ADR 0071](adr/0071-what-a-controlled-unit-does.md)，坑在 [unit-remodel](plans/unit-remodel.md)「被控住的動作」。
-- **頭頂標記（12-24，已上線）**：使用者說「暈眩的那三顆水煮蛋真的不適合新模型」。暈眩換成三顆立體星星繞著頭轉，恐懼換成頭上的小骷髏、身體完整露出來，都跟著頭走。程式在 `engine/render3d/scene/units/HeadMarks.ts`，大小與顏色在 `constants/render3d.ts` 的 `R3D_HEAD_MARK`；在真戰場逐格存圖、做對照圖的腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\marks\`（要在 repo 根目錄執行，不然樣式表是空的）。
-- **打光重新設計（12-25，已上線）**：單位腳下的暖光換成接地暗影、技能光只染旁邊、天空比島暗、背光崖看得到磚縫；熔岩地面改冷紫灰。做法 [ADR 0072](adr/0072-every-light-has-one-job.md)，量測與踩過的坑在 [light-design](plans/light-design.md)。探針在 `C:\Git\_asset_staging\units3d_src\pipeline\light\`（要放到 repo 的 `tools/ui-e2e/out/light/` 執行）。沒驗真手機；手機的方塊感不是這包的事。
-- **PLAY 試玩回饋（12-25，已上線）**：主角留在鏡頭中央區、可選陣營、沒有指令時不自己追人、火場透明、屍體不在格界上下閃。經過在 [play-feel §2.5](plans/play-feel.md)。
-- **效能（12-25，都已上線，`160caeb2`）**：使用者的目標是「fps240」、手機要順，做法是「Lod和原生圖像引擎要正確」，過時的寫法直接重構。桌機（4070、1440p）20 隻 210、40 隻 177、40 隻＋奧義 116 FPS；iPhone 40 隻＋奧義 18～21 → 29～31，特效全關 60。**動效能前先讀 [成果與踩過的坑](plans/perf-lessons-2026-12-25.md)**，逐步數字在 [phone-perf](plans/phone-perf.md) §11、§12，做法在 ADR 0073～0083，還差的在 [待辦](TODO.md)「效能」。使用者不要一輪一輪跑手機，整批改完才請他量一次。量測工具在 `tools/ui-e2e/out/phone/`（不進版控）。
-- **觀戰鏡頭整修（12-26，已上線）**：使用者說「看不出取鏡邏輯只覺得晃來晃去」「用ssot去區分使用者參數」。平常站定看全場，重要奧義才推近一次；鏡頭參數全在 `constants/camera.ts`，使用者能調四項（SETTINGS 的 CAMERA 頁，三種模式都有，會存檔）。做法 [ADR 0086](adr/0086-the-camera-stands-still.md)。錄影片與量晃動的腳本在 `tools/ui-e2e/out/camera/`（`film.mjs`、`path.test.ts`，不進版控）。真手機沒驗。
-- **一格只畫一種（12-26，已上線）**：使用者說「每個網格上面的層應該是互斥不應該是堆疊」，選「火焰毒煙留著」。貼地的東西照優先權只畫最高的，詠唱範圍合併成「格框是範圍、填滿是進度」。40 隻 221 → 242、40 隻＋奧義 152 → 176 FPS。做法 [ADR 0085](adr/0085-one-ground-kind-per-hex.md)。
-- **桌機往 240（12-26，已上線）**：招式名不再每幀重描中文字形、動畫圖整張直接上傳、空批次不送繪。20 隻 275 → 300、40 隻 202 → 217、40 隻＋奧義 116 → 146 FPS。之後的兩個試作（特效隔幀更新、小圖併大圖）桌機沒有明顯變快，留在本機分支 `exp/*`，沒有上線。做法 [ADR 0084](adr/0084-do-it-once-and-keep-it.md)，數字與下一步在 [phone-perf §13](plans/phone-perf.md)。手機沒量。
-- **模型下載重試（12-25，已上線）**：伺服器忙或斷線會自己再抓，最多 4 次（`fetchBytes`）；之前失敗一次，那個單位整場只剩血條和棋座。
-- **順序（使用者 12-25 定的）**：打光（完）→ 手機變慢與方塊感（變慢做了大半，方塊感等幀率有餘裕才調）→ 列舊截圖清單給合約總管（完）。
-- **大整理（12-23，已上線）**：20 隻單位重捏、拔掉 2.5D、載入提速、介面三段、文件；GitHub 的 About 改成 3D。數字與沒驗的在 [cleanup-2026-12-23](plans/cleanup-2026-12-23.md)。最後一個有 2.5D 的版本是標籤 `archive/last-25d`（只在本機）。工作資料夾都拆了，單位的來源模型與工具在 `C:\Git\_asset_staging\units3d_src\`。
-- **README（12-23，已上線；圖 12-24 重錄）**：中英整份重寫，動圖開場。單位外觀或姿勢大改後，`docs/readme/` 的全員圖與動圖要重錄：`readme.sh`（和上面站姿腳本同一個資料夾），參數照舊。
-- **沒修掉的**：單位放大看的幾處小毛病、介面幾件小事，都在 [待辦](TODO.md)。真手機與真 Safari 沒驗。
-- **已定案，不重問**：擊殺播報維持自製語音「領主 4」（使用者 12-23「還是領主」）；架構輸出只藏入口、程式留著；git 歷史不動；Cloud Run 要使用者說了才動，問上線時順便問它。
+兩件進行中，都還沒進 `main`、線上版沒動。機器時段是第 24 段 12-28 06:00～07:30（使用者 12-27 23:15 重排；前面提早收工會提前），用 `node C:/Git/_contracts/tools/wait-turn.mjs FFT` 等；輪到前不開瀏覽器、不跑整套測試與建置。兩件都要開瀏覽器，先做隕石。
+
+### A. 毀滅隕石換成 #4911 slagfall（使用者自己從特效庫選的）
+- clone `C:\Git\_wt_slagfall`、分支 `feat/meteor-slagfall`。即時 3D 版已接好，新版特效庫另外打一包，其他 56 支一個位元組沒變。程式 12-27 審過，沒問題。交辦在 `C:\Git\_wt_slagfall\docs\SLAGFALL_AGENT_PROMPT.md`，Codex 回報在 `tools/ui-e2e/out/research/slagfall-report.md`。
+- 還差：① `node tools/assets/vfx-film/bake.mjs mr_u1` 烘手機用的連續圖；② 進真戰場看連續畫面：落地（配方 `hit` 0.42，特效原始資料標的 Contact）對不對準傷害、大小、會不會和 `rb_u2`、`rr_u3` 撞臉；③ 完整測試、建置、`runtime-smoke`、`r3d:load-check`、`r3d:fidelity`；④ 新舊並排傳給使用者，再用卡片問合併、push、Cloud Run。拍圖用 `tools/ui-e2e/out/phone/side.mjs`。收尾：刪交辦、素材帳（已補一列）、拆 clone 與 `_contracts/FOLDERS.md` 那列。
+
+### B. 音效混音（使用者 12-26：「視覺目前75分音效40分不到，想想辦法」；方向厚重寫實、以 DOTA 2 為標準，只學做法）
+- 量到的主因（40 隻混戰離線算成音檔）：每秒 36.5 個音效；大招落地比同時的其他聲音小約 8 dB，97% 被蓋掉；60～250 Hz 佔 45% 能量，所以糊。
+- 不加新素材的新混音，離線原型已達標：主要大招大 12～13 dB、限幅最多壓 2 dB、整體響度不變、每秒 24 個。腳本與資料在 `tools/ui-e2e/out/audio/`（`cues.test.ts` 錄音效清單、`mix.py` 舊混音、`new.py` 新混音，在該資料夾執行；`now-*.wav`、`new-*.wav` 可直接聽）。
+- 引擎實作在 clone `C:\Git\_wt_audio`、分支 `feat/audio-mix`（Codex 寫的，**還沒審、沒聽**）。交辦 `C:\Git\_wt_audio\docs\AUDIO_MIX_AGENT_PROMPT.md`，回報 `tools/ui-e2e/out/audio/codex-report.md`。審的時候先看：聲部名額改成算到音檔播完（原型是 0.35 秒），會不會丟掉太多聲音；介面音與播報的音量不能變。
+- 還差：① 審程式；② 用 `OfflineAudioContext` 跑同一場，確認引擎也有大 12～13 dB、限幅 2 dB 內；③ 錄同畫面的新舊影片（`tools/ui-e2e/out/camera/film.mjs` 錄畫面，再把兩版聲音配上去），自己審過才給使用者聽；④ 寫 ADR 0087。
+- 沒查到的：Valve 沒公開 DOTA 2 的混音做法，也還沒量過它的實戰聲音。參考的是 DICE 的 HDR 音訊（[投影片](https://www.slideshare.net/slideshow/adaptive-mixing-in-frostbite/3128152)）、Riot 團戰混音、[撞擊音分層](https://violetrecording.com/how-to-make-impact-sounds/)。要用 Gemini 聽音檔先問使用者。之後的步驟（奧義分組配音、補元素與環境音）在 [待辦](TODO.md)。
+
+### 已上線（12-23～12-26，細節看 ADR；完整經過在 [封存的交接](archive/HANDOFF-2026-12-27.md)）
+- **鏡頭**：觀戰站定看全場、奧義才推近；參數全在 `constants/camera.ts`，使用者四項在 SETTINGS 的 CAMERA 頁（[ADR 0086](adr/0086-the-camera-stands-still.md)）。直向手機站定時約三成的人在畫面外。
+- **地面**：一格只畫一種貼地的東西（[ADR 0085](adr/0085-one-ground-kind-per-hex.md)）。
+- **效能**：桌機 20 隻 331、40 隻 240、40 隻＋奧義 182 FPS；加奧義卡在主程式，減像素查過不做。動效能前先讀 [成果與坑](plans/perf-lessons-2026-12-25.md) 和 [phone-perf §13、§14](plans/phone-perf.md)。
+- **單位**：站姿、握持、打擊節奏、控場動作、頭頂標記（ADR 0068～0071）；坑在 [unit-remodel](plans/unit-remodel.md)，腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\`。單位外觀大改後，`docs/readme/` 的圖要用 `readme.sh` 重錄。
+- **打光**（[ADR 0072](adr/0072-every-light-has-one-job.md)、[light-design](plans/light-design.md)）、**PLAY 回饋**（[play-feel §2.5](plans/play-feel.md)）、**大整理**（[cleanup-2026-12-23](plans/cleanup-2026-12-23.md)；最後一個有 2.5D 的版本是本機標籤 `archive/last-25d`）。
+- **已定案，不重問**：擊殺播報維持自製語音「領主 4」；架構輸出只藏入口、程式留著；git 歷史不動；Cloud Run 要使用者點頭，問上線時同一張卡片問。
 
 ## 1. 現況
 
@@ -30,8 +32,9 @@
 - **單位**：20 隻由設定稿轉 3D（[unit-remodel](plans/unit-remodel.md)、[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)）。生成腳本與提示詞的備份在 `C:\Git\_asset_staging\units3d_src\pipeline\`。
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
-- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-25 晚上他同意後更新（`160caeb2`；GitHub Pages 之後只多了文件提交，遊戲內容一樣）；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
+- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-26 起和 GitHub Pages 同一版（`7796fed0`）；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。
+- **本機分支**：`exp/fx-split`、`exp/bridge-pages` 是沒採用的效能試作，留著給手機那包用。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
 - **量測**：`r3d:load-check` 要跑約 2 分 20 秒，丟背景跑；時限設太短會把瀏覽器砍掉，印出來像分頁當掉（12-23 誤記過一次）。每包跑一次 lint、test、build、`runtime-smoke`；桌機的量測、算圖只用 RTX 4070（`r3d:bench-gate` 預設是內顯，要加 `--gpu=high`）。別的工作階段在用機器時，前後交替量的幀率不能信，改用 `C:\Git\_asset_staging\units3d_src\pipeline\feel\fpspair.mjs` 兩版同時跑。重量測只在階段結尾跑，跑的時候不改原始碼（熱重載會讓結果全 0）。
@@ -63,12 +66,8 @@
 ## 2. 等使用者回答
 
 - 目前沒有。
-
-已答、不重問：舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
-
-（手機比較即時奧義的方法在 [待辦](TODO.md)「實機確認」。）
-
-知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣，而且不跳「舊規則」提示；存過 Quick Cast 的瀏覽器照舊值。
+- 已答、不重問：舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
+- 知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣，而且不跳「舊規則」提示；存過 Quick Cast 的瀏覽器照舊值。
 
 ## 3. 常用指令
 
