@@ -86,6 +86,7 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
     let audioSystem: AudioSystem;
     /** 戰場現況的替身：存活數由各測試自己扣；鏡頭固定把世界 X 0..1200 對到整個畫面寬 */
     let alive: number;
+    let sceneId: string;
 
     beforeEach(() => {
         vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));
@@ -97,7 +98,8 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
             forceMute: false
         });
         alive = 10;
-        const field = { aliveCount: () => alive, screenRatioX: (worldX: number) => worldX / 1200, bodyTypeOf: (id: string): BodyTypeId => (id === 'f1' ? 'FEMALE' : 'MALE') };
+        sceneId = SCENE_DB[0].id;
+        const field = { sceneId: () => sceneId, aliveCount: () => alive, screenRatioX: (worldX: number) => worldX / 1200, bodyTypeOf: (id: string): BodyTypeId => (id === 'f1' ? 'FEMALE' : 'MALE') };
         audioSystem = new AudioSystem(bus, { audioEngine, field });
         // 既有測試針對手動（非展示）模式
         bus.emit('UI_COMMAND', { type: 'SET_SHOWCASE_MODE', enabled: false });
@@ -200,18 +202,28 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         } as GameEvent);
         expect(playCueSpy).toHaveBeenCalledWith('CC_STUN', expect.anything());
 
-        // RUMBLE 只跟 ULT／FALL／KNOCKBACK／DASH 衝擊（ShakeDirector 收歸後，CAMERA_SHAKE 只驅動鏡頭）
+        // RUMBLE 只跟 FALL／KNOCKBACK／DASH 衝擊（ShakeDirector 收歸後，CAMERA_SHAKE 只驅動鏡頭）
         bus.emit('CAMERA_IMPACT', { kind: 'HIT', intensity: 0.5 });
         expect(playCueSpy).not.toHaveBeenCalledWith('RUMBLE', expect.anything());
         bus.emit('CAMERA_SHAKE', { intensity: 0.5 });
         expect(playCueSpy).not.toHaveBeenCalledWith('RUMBLE', expect.anything());
         bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: 0.5 });
-        expect(playCueSpy).toHaveBeenCalledWith('RUMBLE', expect.objectContaining({ intensity: 1.0 }));
-        expect(playCueSpy).toHaveBeenCalledWith('ULT_IMPACT', expect.anything());
+        expect(playCueSpy).not.toHaveBeenCalledWith('RUMBLE', expect.anything());
+        expect(playCueSpy).toHaveBeenCalledWith('ULT_IMPACT', { intensity: 1.0 });
         playCueSpy.mockClear();
         bus.emit('CAMERA_IMPACT', { kind: 'KNOCKBACK', intensity: 0.5 });
         expect(playCueSpy).toHaveBeenCalledWith('RUMBLE', expect.anything());
         expect(playCueSpy).not.toHaveBeenCalledWith('ULT_IMPACT', expect.anything());
+    });
+
+    it('updates reverb when the map changes and uses the start event scene for battle', () => {
+        const setScene = vi.spyOn(audioEngine, 'setScene');
+        sceneId = SCENE_DB[1].id;
+        bus.emit('ENV_UPDATE', {});
+        expect(setScene).toHaveBeenLastCalledWith(sceneId);
+        const startScene = SCENE_DB[2].id;
+        bus.emit('GAME_START', { sceneId: startScene });
+        expect(setScene).toHaveBeenLastCalledWith(startScene);
     });
 
     it('GAME_START picks the battle track of the scene (per-map BGM channel)', () => {

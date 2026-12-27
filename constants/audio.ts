@@ -6,11 +6,50 @@
 /** 重擊音效門檻：暴擊或單次傷害 ≥ 此值播 HIT_HEAVY（AudioSystem） */
 export const AUDIO_HEAVY_HIT_DAMAGE = 80;
 
+const PROTECTED_VOICE_CAP = 24;
+
+export const AUDIO_TIERS = {
+    LEAD:      { bus: 'sfx', targetDb: -12, maxVoices: 2, highpassHz: 30, reverbSend: 0.20, duck: false },
+    HEAVY:     { bus: 'sfx', targetDb: -19, maxVoices: 4, highpassHz: 60, reverbSend: 0.18, duck: true },
+    MID:       { bus: 'sfx', targetDb: -22, maxVoices: 4, highpassHz: 160, reverbSend: 0.12, duck: true },
+    LIGHT:     { bus: 'sfx', targetDb: -25, maxVoices: 4, highpassHz: 220, reverbSend: 0, duck: true },
+    UI_CLICK:  { bus: 'ui', legacyGain: 0.45, maxVoices: PROTECTED_VOICE_CAP, highpassHz: 0, reverbSend: 0, duck: false },
+    UI_HOVER:  { bus: 'ui', legacyGain: 0.30, maxVoices: PROTECTED_VOICE_CAP, highpassHz: 0, reverbSend: 0, duck: false },
+    UI_START:  { bus: 'ui', legacyGain: 0.75, maxVoices: PROTECTED_VOICE_CAP, highpassHz: 0, reverbSend: 0, duck: false },
+    VICTORY:   { bus: 'ui', legacyGain: 0.85, maxVoices: PROTECTED_VOICE_CAP, highpassHz: 0, reverbSend: 0, duck: false },
+    DEFEAT:    { bus: 'ui', legacyGain: 0.80, maxVoices: PROTECTED_VOICE_CAP, highpassHz: 0, reverbSend: 0, duck: false },
+    ANNOUNCER: { bus: 'sfx', legacyGain: 0.90, maxVoices: 1, highpassHz: 0, reverbSend: 0, duck: false },
+} as const;
+
+export type AudioTier = keyof typeof AUDIO_TIERS;
+
+export const AUDIO_MIX = {
+    rmsWindowS: 0.15,
+    levelFloor: 0.0001,
+    voicePeakDb: -7,
+    minIntensity: 0.75,
+    maxIntensity: 1.25,
+    secondaryLeadDb: -6,
+    leadGapS: 0.8,
+    duck: { battleDb: -9, musicDb: -6, attackS: 0.01, holdUntilS: 0.25, releaseTauS: 0.3, endS: 1.6, stepS: 0.05 },
+    sub: { gainDb: -14, durationS: 0.45, startHz: 70, endHz: 38, sweepTauS: 0.08, decayTauS: 0.16, fadeInS: 0.004, fadeOutS: 0.01 },
+    reverb: { seed: 7, highpassHz: 180, sendHighpassHz: 200, swapFadeS: 0.04 },
+    limiter: { thresholdDb: -1.5, ratio: 20, kneeDb: 0, attackS: 0.003, releaseS: 0.05 },
+} as const;
+
+export const AUDIO_REVERB_DEFAULT = { durationS: 1.1, decayTauS: 0.22, lowpassHz: 3200 };
+export const AUDIO_REVERB_BY_SCENE: Readonly<Partial<Record<string, typeof AUDIO_REVERB_DEFAULT>>> = {
+    VOID: AUDIO_REVERB_DEFAULT,
+    FOREST: { durationS: 0.65, decayTauS: 0.13, lowpassHz: 2400 },
+    ICE: { durationS: 1.35, decayTauS: 0.27, lowpassHz: 4800 },
+    MAGMA: { durationS: 0.95, decayTauS: 0.19, lowpassHz: 2800 },
+    DESERT: { durationS: 0.55, decayTauS: 0.11, lowpassHz: 3800 },
+};
+
 /**
  * 音訊系統參數 SSOT
  */
 export const AUDIO = {
-    MAX_VOICES: 24,
     CUE_THROTTLE_MS: 50,
     DEFAULT_MASTER_VOLUME: 0.8,
     DEFAULT_MUSIC_VOLUME: 0.6,

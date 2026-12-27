@@ -1,6 +1,7 @@
 import { CUE_TABLE, CueId, CueDef } from '../../data/audio/cues';
-import { AUDIO } from '../../constants';
+import { AUDIO, AUDIO_TIERS } from '../../constants';
 import { createSynthBuffer, AudioPRNG } from '../../engine/audio/Synth';
+import { cueGain } from '../../engine/audio/cueLevel';
 import { MUSIC_TABLE, TrackId } from '../../data/audio/music';
 
 interface FileResult {
@@ -236,14 +237,15 @@ class AudioPreviewHarness {
             const card = document.createElement('div');
             card.className = 'cue-card';
 
-            const busBadgeClass = def.bus === 'ui' ? 'badge-ui' : 'badge-sfx';
+            const tier = AUDIO_TIERS[def.tier];
+            const busBadgeClass = tier.bus === 'ui' ? 'badge-ui' : 'badge-sfx';
 
             card.innerHTML = `
                 <div class="cue-header">
                     <span class="cue-title">${cueId}</span>
                     <div class="badges">
-                        <span class="badge ${busBadgeClass}">${def.bus}</span>
-                        <span class="badge badge-prio">Prio ${def.priority}</span>
+                        <span class="badge ${busBadgeClass}">${tier.bus}</span>
+                        <span class="badge badge-prio">${def.tier}</span>
                         <span class="badge badge-prio">${def.throttleMs ?? AUDIO.CUE_THROTTLE_MS}ms</span>
                     </div>
                 </div>
@@ -251,7 +253,7 @@ class AudioPreviewHarness {
                     <button class="btn btn-primary" data-play-cue="${cueId}">Play Cue</button>
                     <button class="btn btn-synth" data-play-synth="${cueId}">Synth Fallback</button>
                     <span style="font-size: 11px; color: var(--text-muted); font-family: monospace;">
-                        Gain: ${def.gain.toFixed(2)}
+                        ${'targetDb' in tier ? `RMS ${tier.targetDb} dBFS` : `Gain: ${tier.legacyGain.toFixed(2)}`}
                     </span>
                 </div>
                 <div class="files-list">
@@ -335,7 +337,8 @@ class AudioPreviewHarness {
         }
 
         if (!buffer) {
-            buffer = createSynthBuffer(ctx, def.synth!, this.prng);
+            if (!def.synth) return;
+            buffer = createSynthBuffer(ctx, def.synth, this.prng);
         }
 
         const source = ctx.createBufferSource();
@@ -348,29 +351,31 @@ class AudioPreviewHarness {
         }
 
         const voiceGain = ctx.createGain();
-        voiceGain.gain.setValueAtTime(def.gain, ctx.currentTime);
+        const gain = cueGain(buffer, def.tier);
+        voiceGain.gain.setValueAtTime(gain, ctx.currentTime);
 
-        const busGain = def.bus === 'ui' ? this.uiGain : this.sfxGain;
+        const busGain = AUDIO_TIERS[def.tier].bus === 'ui' ? this.uiGain : this.sfxGain;
         source.connect(voiceGain);
         voiceGain.connect(busGain ?? ctx.destination);
 
         source.start(0);
-        this.log(`Playing cue: ${cueId} (gain=${def.gain.toFixed(2)}, jitter=±${jitter})`);
+        this.log(`Playing cue: ${cueId} (gain=${gain.toFixed(2)}, jitter=±${jitter})`);
     }
 
     public playSynth(cueId: CueId): void {
         const ctx = this.ensureContext();
         const def = CUE_TABLE[cueId];
-        if (!def) return;
+        if (!def?.synth) return;
 
-        const buffer = createSynthBuffer(ctx, def.synth!, this.prng);
+        const buffer = createSynthBuffer(ctx, def.synth, this.prng);
         const source = ctx.createBufferSource();
         source.buffer = buffer;
 
         const voiceGain = ctx.createGain();
-        voiceGain.gain.setValueAtTime(def.gain, ctx.currentTime);
+        const gain = cueGain(buffer, def.tier);
+        voiceGain.gain.setValueAtTime(gain, ctx.currentTime);
 
-        const busGain = def.bus === 'ui' ? this.uiGain : this.sfxGain;
+        const busGain = AUDIO_TIERS[def.tier].bus === 'ui' ? this.uiGain : this.sfxGain;
         source.connect(voiceGain);
         voiceGain.connect(busGain ?? ctx.destination);
 

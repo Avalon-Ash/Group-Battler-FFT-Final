@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
-import { AUDIO, AUDIO_ASSET_RETRY } from '../constants';
+import { AUDIO, AUDIO_ASSET_RETRY, AUDIO_MIX, AUDIO_TIERS, AUDIO_REVERB_BY_SCENE } from '../constants';
 import {
     AudioEngine,
     acquireSharedAudioEngine,
@@ -7,11 +7,13 @@ import {
     getSharedAudioEngineOwnerCount,
     peekSharedAudioEngine
 } from '../engine/audio/AudioEngine';
+import { CUE_TABLE, type CueId } from '../data/audio/cues';
+import { cueGain, dbGain, measureCueLevel } from '../engine/audio/cueLevel';
 import { MUSIC_TABLE, type TrackId } from '../data/audio/music';
 import { AudioPRNG, createSynthBuffer, clearSynthCache } from '../engine/audio/Synth';
 
 // Mock Web Audio Context & Nodes
-function createMockAudioContext() {
+function createMockAudioContext({ offline = false, effects = false } = {}) {
     let currentTime = 0;
     let state: AudioContextState = 'suspended';
 
@@ -21,6 +23,7 @@ function createMockAudioContext() {
                 value: 1,
                 setValueAtTime: vi.fn(function (val: number) { this.value = val; }),
                 linearRampToValueAtTime: vi.fn(function (val: number) { this.value = val; }),
+                exponentialRampToValueAtTime: vi.fn(function (val: number) { this.value = val; }),
                 cancelScheduledValues: vi.fn(),
             },
             connect: vi.fn(),
@@ -46,13 +49,13 @@ function createMockAudioContext() {
     };
 
     const createMockBuffer = (channels: number, length: number, sampleRate: number): AudioBuffer => {
-        const channelData = new Float32Array(length);
+        const channelData = Array.from({ length: channels }, () => new Float32Array(length));
         return {
             numberOfChannels: channels,
             length,
             sampleRate,
             duration: length / sampleRate,
-            getChannelData: () => channelData,
+            getChannelData: (channel: number) => channelData[channel],
             copyFromChannel: vi.fn(),
             copyToChannel: vi.fn()
         } as unknown as AudioBuffer;
@@ -79,13 +82,26 @@ function createMockAudioContext() {
         createBufferSource: vi.fn(createMockBufferSource),
         createBuffer: vi.fn(createMockBuffer),
         createStereoPanner: vi.fn(createMockStereoPanner),
-        resume: vi.fn(async () => { state = 'running'; }),
-        suspend: vi.fn(async () => { state = 'suspended'; }),
-        close: vi.fn(async () => { state = 'closed'; }),
+        ...(offline ? { startRendering: vi.fn() } : {
+            resume: vi.fn(async () => { state = 'running'; }),
+            suspend: vi.fn(async () => { state = 'suspended'; }),
+            close: vi.fn(async () => { state = 'closed'; }),
+        }),
         decodeAudioData: vi.fn(async () => createMockBuffer(1, 4410, 44100))
-    } as unknown as AudioContext;
-
-    return { ctx, getMockState: () => state, setTime: (t: number) => { currentTime = t; } };
+    };
+    const node = () => ({ connect: vi.fn(), disconnect: vi.fn() });
+    const createBiquadFilter = vi.fn(() => ({ ...node(), type: 'lowpass', frequency: { value: 0 }, Q: { value: 0 } }));
+    const createConvolver = vi.fn(() => ({ ...node(), normalize: true, buffer: null as AudioBuffer | null }));
+    const createDynamicsCompressor = vi.fn(() => ({
+        ...node(), threshold: { value: 0 }, ratio: { value: 0 }, knee: { value: 0 }, attack: { value: 0 }, release: { value: 0 },
+    }));
+    const raw = ctx;
+    if (effects) Object.assign(raw, { createBiquadFilter, createConvolver, createDynamicsCompressor });
+    const gains = () => raw.createGain.mock.results.map(r => r.value);
+    const sources = () => raw.createBufferSource.mock.results.map(r => r.value);
+    return { ctx: raw as unknown as AudioContext, gains, sources, createMockBuffer,
+        createBiquadFilter, createConvolver, createDynamicsCompressor,
+        decode: raw.decodeAudioData, getMockState: () => state, setTime: (t: number) => { currentTime = t; } };
 }
 
 describe('AudioPRNG (Deterministic Non-Math.random RNG)', () => {
@@ -123,6 +139,45 @@ describe('AudioPRNG (Deterministic Non-Math.random RNG)', () => {
         expect(mathRandomSpy).not.toHaveBeenCalled();
 
         mathRandomSpy.mockRestore();
+    });
+});
+
+describe('Cue mix levels', () => {
+    it('assigns a configured tier to every cue and preserves non-combat gain', () => {
+        for (const cue of Object.values(CUE_TABLE)) {
+            expect(AUDIO_TIERS[cue.tier]).toBeDefined();
+            expect(cue).not.toHaveProperty('gain');
+            expect(cue).not.toHaveProperty('priority');
+        }
+        const expected = {
+            UI_CLICK: 0.45, UI_HOVER: 0.30, UI_START: 0.75, VICTORY: 0.85, DEFEAT: 0.80,
+            KILL_SPREE_1: 0.90, KILL_SPREE_2: 0.90, KILL_SPREE_3: 0.90, KILL_SPREE_4: 0.90,
+            KILL_SPREE_5: 0.90, KILL_SPREE_6: 0.90, KILL_SPREE_7: 0.90,
+        } as const;
+        const buffer = createMockAudioContext().createMockBuffer(1, 150, 1000);
+        for (const [id, gain] of Object.entries(expected)) {
+            const profile = AUDIO_TIERS[CUE_TABLE[id as CueId].tier];
+            expect({ highpassHz: profile.highpassHz, duck: profile.duck, reverbSend: profile.reverbSend })
+                .toEqual({ highpassHz: 0, duck: false, reverbSend: 0 });
+            expect(cueGain(buffer, CUE_TABLE[id as CueId].tier, 1.02)).toBeCloseTo(gain * 1.02);
+        }
+    });
+
+    it('uses the loudest 150 ms from both channels, caches it, and limits sample peaks', () => {
+        const { createMockBuffer } = createMockAudioContext();
+        const buffer = createMockBuffer(2, 500, 1000);
+        buffer.getChannelData(0).fill(0.06, 350);
+        buffer.getChannelData(1).fill(0.08, 350);
+        const level = measureCueLevel(buffer);
+        expect(level.rms).toBeCloseTo(Math.sqrt((0.06 ** 2 + 0.08 ** 2) / 2));
+        expect(level.peak).toBeCloseTo(0.08);
+        expect(measureCueLevel(buffer)).toBe(level);
+        expect(cueGain(buffer, 'MID') * level.rms).toBeCloseTo(dbGain(-22));
+
+        const spike = createMockBuffer(1, 150, 1000);
+        spike.getChannelData(0)[149] = 1;
+        expect(cueGain(spike, 'LEAD', 1.25)).toBeCloseTo(dbGain(-7));
+        expect(cueGain(spike, 'LEAD', 1.25, true)).toBeCloseTo(dbGain(-13));
     });
 });
 
@@ -183,20 +238,145 @@ describe('AudioEngine', () => {
         expect(second).toBe(false);
     });
 
-    it('enforces voice pool limit of AUDIO.MAX_VOICES and preempts lower priority voices', () => {
-        const { ctx } = createMockAudioContext();
-        const engine = new AudioEngine({ audioContext: ctx, skipUrlCheck: true, forceMute: false });
+    it('keeps the already-playing voices of a full tier and admits other tiers', async () => {
+        const { ctx, sources, setTime, decode, createMockBuffer } = createMockAudioContext();
+        const engine = new AudioEngine({ audioContext: ctx });
+        decode.mockResolvedValue(createMockBuffer(1, ctx.sampleRate, ctx.sampleRate));
+        const lightCues = (Object.keys(CUE_TABLE) as CueId[]).filter(id => CUE_TABLE[id].tier === 'LIGHT');
+        await Promise.all(lightCues.map(id => engine.loadBuffer(CUE_TABLE[id].files[0])));
         engine.unlock();
+        expect(lightCues).toHaveLength(AUDIO_TIERS.LIGHT.maxVoices);
+        for (const id of lightCues) expect(engine.playCue(id)).toBe(true);
+        setTime(0.2);
+        expect(engine.playCue(lightCues[0])).toBe(false);
+        expect(sources()).toHaveLength(AUDIO_TIERS.LIGHT.maxVoices);
+        for (const source of sources()) expect(source.stop).not.toHaveBeenCalled();
+        expect(engine.playCue('HIT_HEAVY')).toBe(true);
+        setTime(1.2);
+        expect(engine.playCue(lightCues[0])).toBe(true);
+        engine.destroy();
+    });
 
-        const playedList: boolean[] = [];
-        for (let i = 0; i < AUDIO.MAX_VOICES; i++) {
-            const p = engine.playCue('UI_CLICK');
-            playedList.push(p);
+    it('ducks combat and music on the context clock, with no duck or sub for a secondary lead', async () => {
+        const { ctx, gains, sources, setTime, decode, createMockBuffer } = createMockAudioContext({ offline: true });
+        const engine = new AudioEngine({ audioContext: ctx });
+        const buffer = createMockBuffer(1, 150, 1000);
+        buffer.getChannelData(0)[0] = 1;
+        decode.mockResolvedValue(buffer);
+        await engine.loadBuffer(CUE_TABLE.ULT_IMPACT.files[0]);
+        const [master, music, sfx, ui, musicDuck, heavyDuck, midDuck, lightDuck] = gains();
+        const battleDucks = [heavyDuck, midDuck, lightDuck];
+
+        expect(engine.playCue('ULT_IMPACT')).toBe(true);
+        const sub = sources()[1];
+        expect(sub.buffer?.duration).toBeCloseTo(0.45);
+        expect(sub.connect).toHaveBeenCalledWith(sfx);
+        expect(gains().at(-1)?.gain.setValueAtTime).toHaveBeenCalledWith(dbGain(-7), 0);
+        for (const { gain } of battleDucks) {
+            expect(gain.exponentialRampToValueAtTime).toHaveBeenCalledWith(dbGain(-9), 0.01);
+            expect(gain.setValueAtTime).toHaveBeenCalledWith(dbGain(-9), 0.25);
+            expect(gain.exponentialRampToValueAtTime).toHaveBeenLastCalledWith(1, 1.6);
         }
+        expect(musicDuck.gain.exponentialRampToValueAtTime).toHaveBeenCalledWith(dbGain(-6), 0.01);
+        expect(musicDuck.connect).toHaveBeenCalledWith(music);
 
-        // Even under voice stress, high priority VICTORY cue (priority 10) can preempt low priority
-        const victoryPlayed = engine.playCue('VICTORY');
-        expect(victoryPlayed).toBe(true);
+        const secondAt = 0.05;
+        setTime(secondAt);
+        expect(engine.playCue('ULT_IMPACT')).toBe(true);
+        expect(sources()).toHaveLength(3);
+        expect(gains().at(-1)?.gain.setValueAtTime).toHaveBeenCalledWith(dbGain(-7) * dbGain(-6), secondAt);
+        for (const { gain } of [...battleDucks, musicDuck]) expect(gain.cancelScheduledValues).toHaveBeenCalledTimes(1);
+        expect(engine.playCue('ULT_IMPACT')).toBe(false);
+        expect(engine.playCue('UI_CLICK')).toBe(true);
+        expect(gains().at(-1)?.connect).toHaveBeenCalledWith(ui);
+
+        engine.setVolume('music', 0.4);
+        engine.setVolume('sfx', 0.5);
+        expect(music.gain.setValueAtTime).toHaveBeenLastCalledWith(0.4 ** 2, secondAt);
+        expect(sfx.gain.setValueAtTime).toHaveBeenLastCalledWith(0.5 ** 2, secondAt);
+
+        setTime(AUDIO_MIX.leadGapS);
+        expect(engine.playCue('ULT_IMPACT')).toBe(true);
+        expect(sources()).toHaveLength(6);
+        expect(musicDuck.gain.cancelScheduledValues).toHaveBeenCalledTimes(2);
+        expect(music.gain.value).toBe(0.4 ** 2);
+        expect(sfx.gain.value).toBe(0.5 ** 2);
+        expect(ui.gain.value).toBe(AUDIO.DEFAULT_UI_VOLUME ** 2);
+        expect(master.gain.value).toBe(AUDIO.DEFAULT_MASTER_VOLUME ** 2);
+        engine.destroy();
+    });
+
+    it('keeps offline crossfades on the audio clock and routes result music around ducking', async () => {
+        const { ctx, gains, sources, setTime } = createMockAudioContext({ offline: true });
+        const engine = new AudioEngine({ audioContext: ctx });
+        const [, music, , , duck] = gains();
+
+        engine.playMusic('BATTLE_NORMAL', 0.2);
+        await flush();
+        const battle = sources()[0];
+        expect(gains().at(-1)?.connect).toHaveBeenCalledWith(duck);
+        setTime(1);
+        engine.playMusic('VICTORY_STING', 0.2);
+        await flush();
+        expect(gains().at(-1)?.connect).toHaveBeenCalledWith(music);
+        expect(battle.stop).toHaveBeenCalledWith(1.2);
+        expect(battle.disconnect).not.toHaveBeenCalled();
+        expect(engine.getFadingMusicSourceCount()).toBe(1);
+        setTime(1.2);
+        battle.onended?.();
+        expect(battle.disconnect).toHaveBeenCalledTimes(1);
+        expect(engine.getFadingMusicSourceCount()).toBe(0);
+        engine.destroy();
+    });
+
+    it('routes dry sound to the destination when convolver and compressor are unavailable', () => {
+        const { ctx, gains, sources } = createMockAudioContext({ offline: true });
+        const engine = new AudioEngine({ audioContext: ctx });
+        const [master, , sfx, , , , , light] = gains();
+        expect(engine.playCue('HIT_LIGHT')).toBe(true);
+        const voice = gains().at(-1)!;
+        expect(sources()[0].connect).toHaveBeenCalledWith(voice);
+        expect(voice.gain.value).toBeGreaterThan(0);
+        expect(voice.connect).toHaveBeenCalledWith(light);
+        expect(light.connect).toHaveBeenCalledWith(sfx);
+        expect(sfx.connect).toHaveBeenCalledWith(master);
+        expect(master.connect).toHaveBeenCalledWith(ctx.destination);
+        engine.destroy();
+    });
+
+    it('reuses one deterministic convolver, fades before the map swap, and limits the whole mix', () => {
+        const mock = createMockAudioContext({ offline: true, effects: true });
+        const { ctx, createConvolver, createDynamicsCompressor, gains, sources, setTime } = mock;
+        const engine = new AudioEngine({ audioContext: ctx });
+        const convolver = createConvolver.mock.results[0].value;
+        const compressor = createDynamicsCompressor.mock.results[0].value;
+        const wet = convolver.connect.mock.calls[0][0];
+        const initial = convolver.buffer;
+        expect(initial?.duration).toBeCloseTo(AUDIO_REVERB_BY_SCENE.VOID!.durationS);
+        expect(convolver.normalize).toBe(false);
+        expect(gains()[0].connect).toHaveBeenCalledWith(compressor);
+        expect(compressor.threshold.value).toBe(-1.5);
+        expect(compressor.connect).toHaveBeenCalledWith(ctx.destination);
+
+        setTime(1);
+        engine.setScene('ICE');
+        expect(convolver.buffer).toBe(initial);
+        expect(wet.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 1 + AUDIO_MIX.reverb.swapFadeS);
+        engine.setScene('DESERT');
+        expect(sources()).toHaveLength(1);
+        setTime(1.05);
+        sources()[0].onended?.();
+        expect(convolver.buffer?.duration).toBeCloseTo(AUDIO_REVERB_BY_SCENE.DESERT!.durationS);
+        expect(wet.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(1, 1.05 + AUDIO_MIX.reverb.swapFadeS);
+        expect(createConvolver).toHaveBeenCalledTimes(1);
+
+        const replay = createMockAudioContext({ offline: true, effects: true });
+        const replayEngine = new AudioEngine({ audioContext: replay.ctx });
+        replayEngine.setScene('DESERT');
+        const impulse = replay.createConvolver.mock.results[0].value.buffer;
+        expect(impulse?.getChannelData(0)).toEqual(convolver.buffer?.getChannelData(0));
+        engine.destroy();
+        replayEngine.destroy();
     });
 
     it('applies perceptual dB curve on volume changes', () => {

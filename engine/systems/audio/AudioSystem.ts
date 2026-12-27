@@ -50,6 +50,7 @@ export class AudioSystem {
             this.usesSharedEngine = true;
         }
         this.bindEvents();
+        this.audioEngine.setScene(this.field.sceneId());
 
         // 預設為展示模式（與 UI session 初始狀態一致）：氛圍 BGM + 壓低的 SFX
         this.audioEngine.setShowcaseMix(true);
@@ -95,6 +96,7 @@ export class AudioSystem {
         this.subscribe('GAME_START', (data?: { sceneId?: string } | void) => {
             this.isBattleActive = true;
             this.isTenseActive = false;
+            this.audioEngine.setScene((data && data.sceneId) || this.field.sceneId());
             if (this.isShowcase) {
                 this.audioEngine.playMusic('SHOWCASE_AMBIENT', AUDIO.BGM_CROSSFADE_SEC);
                 return;
@@ -123,6 +125,7 @@ export class AudioSystem {
         });
 
         this.subscribe('ENV_UPDATE', () => {
+            this.audioEngine.setScene(this.field.sceneId());
             // 換場（只有玩家的 RANDOMIZE_MAP 會觸發）一律切回氛圍曲，結算曲不跨場延續
             if (!this.isBattleActive) {
                 this.audioEngine.playMusic('SHOWCASE_AMBIENT', AUDIO.BGM_CROSSFADE_SEC);
@@ -132,8 +135,7 @@ export class AudioSystem {
         this.subscribe('CAMERA_IMPACT', (data) => {
             if (data.kind === 'ULT' || data.kind === 'FALL' || data.kind === 'KNOCKBACK' || data.kind === 'DASH') {
                 const intensity = Math.min(AUDIO_EVENT_PARAM.SHAKE_MAX_GAIN, Math.max(AUDIO_EVENT_PARAM.SHAKE_MIN_GAIN, data.intensity * AUDIO_EVENT_PARAM.SHAKE_GAIN_MULT));
-                this.audioEngine.playCue('RUMBLE', { intensity });
-                if (data.kind === 'ULT') this.audioEngine.playCue('ULT_IMPACT', { intensity });
+                this.audioEngine.playCue(data.kind === 'ULT' ? 'ULT_IMPACT' : 'RUMBLE', { intensity });
             }
         });
 
