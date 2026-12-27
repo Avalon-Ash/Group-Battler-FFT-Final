@@ -16,6 +16,8 @@ interface ActiveVoice {
     gain: GainNode;
     panner?: StereoPannerNode;
     tier: CueDef['tier'];
+    /** 佔住層級名額到什麼時候 */
+    holdUntil: number;
     endTime: number;
 }
 
@@ -314,10 +316,13 @@ export class AudioEngine implements AudioControls {
         const exclusive = cueDef.exclusive;
         const current = exclusive && this.exclusiveVoices.get(exclusive.group);
         if (exclusive && current && current.voice.endTime > now && exclusive.rank <= current.rank) return false;
-        if (!exclusive) {
+        const isLead = cueDef.tier === 'LEAD';
+        const secondaryLead = isLead && this.mix.isSecondaryLead(now);
+        // 主要大招一定要響，不受名額限制
+        if (!exclusive && (!isLead || secondaryLead)) {
             let occupied = 0;
             for (const voice of this.activeVoices) {
-                if (voice.tier === cueDef.tier && voice.endTime > now) occupied++;
+                if (voice.tier === cueDef.tier && voice.holdUntil > now) occupied++;
             }
             if (occupied >= tier.maxVoices) return false;
         }
@@ -350,9 +355,6 @@ export class AudioEngine implements AudioControls {
             const weight = 'targetDb' in tier
                 ? Math.min(AUDIO_MIX.maxIntensity, Math.max(AUDIO_MIX.minIntensity, intensity))
                 : intensity;
-            const isLead = cueDef.tier === 'LEAD';
-            const secondaryLead = isLead && this.mix.isSecondaryLead(now);
-            voiceGain.gain.setValueAtTime(cueGain(buffer, cueDef.tier, (1 + volumeJitter) * weight, secondaryLead), now);
 
             // 聲像處理（Stereo Panner）
             let panner: StereoPannerNode | undefined;
@@ -367,12 +369,16 @@ export class AudioEngine implements AudioControls {
                 source.connect(voiceGain);
                 voiceGain.connect(busGainNode);
             }
+            // 單聲道經過 StereoPanner 會少 3 dB（等功率），雙聲道不會；補回來，兩種檔案才對得上同一個目標響度
+            const panLoss = panner && 'targetDb' in tier && buffer.numberOfChannels === 1 ? Math.SQRT2 : 1;
+            voiceGain.gain.setValueAtTime(cueGain(buffer, cueDef.tier, (1 + volumeJitter) * weight, secondaryLead) * panLoss, now);
 
             const voice: ActiveVoice = {
                 source,
                 gain: voiceGain,
                 panner,
                 tier: cueDef.tier,
+                holdUntil: now + AUDIO_MIX.voiceHoldS,
                 endTime: now + buffer.duration / source.playbackRate.value
             };
 

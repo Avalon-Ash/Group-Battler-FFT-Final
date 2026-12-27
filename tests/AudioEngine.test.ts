@@ -238,7 +238,7 @@ describe('AudioEngine', () => {
         expect(second).toBe(false);
     });
 
-    it('keeps the already-playing voices of a full tier and admits other tiers', async () => {
+    it('admits a full tier again once the onsets have passed, without cutting long tails', async () => {
         const { ctx, sources, setTime, decode, createMockBuffer } = createMockAudioContext();
         const engine = new AudioEngine({ audioContext: ctx });
         decode.mockResolvedValue(createMockBuffer(1, ctx.sampleRate, ctx.sampleRate));
@@ -252,8 +252,9 @@ describe('AudioEngine', () => {
         expect(sources()).toHaveLength(AUDIO_TIERS.LIGHT.maxVoices);
         for (const source of sources()) expect(source.stop).not.toHaveBeenCalled();
         expect(engine.playCue('HIT_HEAVY')).toBe(true);
-        setTime(1.2);
+        setTime(AUDIO_MIX.voiceHoldS + 0.01);
         expect(engine.playCue(lightCues[0])).toBe(true);
+        for (const source of sources()) expect(source.stop).not.toHaveBeenCalled();
         engine.destroy();
     });
 
@@ -306,6 +307,41 @@ describe('AudioEngine', () => {
         engine.destroy();
     });
 
+    it('always plays a primary lead, even when secondary leads fill the tier', () => {
+        const { ctx, setTime } = createMockAudioContext({ offline: true });
+        const engine = new AudioEngine({ audioContext: ctx });
+        expect(engine.playCue('ULT_IMPACT')).toBe(true);
+        for (const at of [0.5, 0.6]) {
+            setTime(at);
+            expect(engine.playCue('ULT_IMPACT')).toBe(true);
+        }
+        setTime(0.7);
+        expect(engine.playCue('ULT_IMPACT')).toBe(false);
+        setTime(AUDIO_MIX.leadGapS);
+        expect(engine.playCue('ULT_IMPACT')).toBe(true);
+        engine.destroy();
+    });
+
+    it('makes up the 3 dB a mono file loses in the stereo panner, for combat cues only', async () => {
+        const { ctx, gains, decode, createMockBuffer } = createMockAudioContext({ offline: true });
+        const gainOf = async (channels: number, id: CueId, x?: number) => {
+            const buffer = createMockBuffer(channels, 150, 1000);
+            for (let c = 0; c < channels; c++) buffer.getChannelData(c).fill(0.1);
+            decode.mockResolvedValue(buffer);
+            const e = new AudioEngine({ audioContext: ctx });
+            e.setAnnouncerEnabled(true);
+            await Promise.all(CUE_TABLE[id].files.map(f => e.loadBuffer(f)));
+            expect(e.playCue(id, { x })).toBe(true);
+            const value = gains().at(-1)!.gain.value;
+            e.destroy();
+            return value;
+        };
+        const mono = await gainOf(1, 'SLASH');
+        expect(await gainOf(1, 'SLASH', 0.5)).toBeCloseTo(mono * Math.SQRT2);
+        expect(await gainOf(2, 'SLASH', 0.5)).toBeCloseTo(mono);
+        expect(await gainOf(1, 'KILL_SPREE_1', 0.5)).toBeCloseTo(await gainOf(1, 'KILL_SPREE_1'));
+    });
+
     it('keeps offline crossfades on the audio clock and routes result music around ducking', async () => {
         const { ctx, gains, sources, setTime } = createMockAudioContext({ offline: true });
         const engine = new AudioEngine({ audioContext: ctx });
@@ -356,7 +392,10 @@ describe('AudioEngine', () => {
         expect(convolver.normalize).toBe(false);
         expect(gains()[0].connect).toHaveBeenCalledWith(compressor);
         expect(compressor.threshold.value).toBe(-1.5);
-        expect(compressor.connect).toHaveBeenCalledWith(ctx.destination);
+        // 限幅器自動補的增益要扣掉：滿刻度壓 1.425 dB，規範補它的 0.6 倍
+        const trim = compressor.connect.mock.calls[0][0];
+        expect(20 * Math.log10(trim.gain.value)).toBeCloseTo(-0.855);
+        expect(trim.connect).toHaveBeenCalledWith(ctx.destination);
 
         setTime(1);
         engine.setScene('ICE');

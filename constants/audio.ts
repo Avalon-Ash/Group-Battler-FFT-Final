@@ -27,6 +27,8 @@ export const AUDIO_MIX = {
     rmsWindowS: 0.15,
     levelFloor: 0.0001,
     voicePeakDb: -7,
+    /** 一聲佔住層級名額多久（秒）：會互相蓋掉的是起音，尾音不佔，否則長檔會讓後面的重擊與死亡沒聲音 */
+    voiceHoldS: 0.35,
     minIntensity: 0.75,
     maxIntensity: 1.25,
     secondaryLeadDb: -6,

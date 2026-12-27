@@ -119,8 +119,15 @@ export class AudioMix {
         ui: GainNode,
     ) {
         this.output = this.createLimiter() ?? master;
-        if (this.output !== master) master.connect(this.output);
-        this.output.connect(ctx.destination);
+        if (this.output !== master) {
+            master.connect(this.output);
+            // DynamicsCompressor 會自動補增益（Web Audio 規範：滿刻度增益倒數的 0.6 次方），扣回去音量才和沒有限幅時一樣
+            const { thresholdDb, ratio } = AUDIO_MIX.limiter;
+            const trim = ctx.createGain();
+            trim.gain.value = dbGain(0.6 * thresholdDb * (1 - 1 / ratio));
+            this.output.connect(trim);
+            trim.connect(ctx.destination);
+        } else master.connect(ctx.destination);
 
         this.musicInput = ctx.createGain();
         this.musicInput.connect(music);
