@@ -36,7 +36,8 @@ export const AUDIO_MIX = {
     duck: { battleDb: -9, musicDb: -6, attackS: 0.01, holdUntilS: 0.25, releaseTauS: 0.3, endS: 1.6, stepS: 0.05 },
     sub: { gainDb: -14, durationS: 0.45, startHz: 70, endHz: 38, sweepTauS: 0.08, decayTauS: 0.16, fadeInS: 0.004, fadeOutS: 0.01 },
     reverb: { seed: 7, highpassHz: 180, sendHighpassHz: 200, swapFadeS: 0.04 },
-    limiter: { thresholdDb: -1.5, ratio: 20, kneeDb: 0, attackS: 0.003, releaseS: 0.05 },
+    /** makeupPower：DynamicsCompressor 會自動補「滿刻度增益倒數的這個次方」（Web Audio 規範定的 0.6），AudioMix 扣回去 */
+    limiter: { thresholdDb: -1.5, ratio: 20, kneeDb: 0, attackS: 0.003, releaseS: 0.05, makeupPower: 0.6 },
 } as const;
 
 export const AUDIO_REVERB_DEFAULT = { durationS: 1.1, decayTauS: 0.22, lowpassHz: 3200 };

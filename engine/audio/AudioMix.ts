@@ -121,10 +121,10 @@ export class AudioMix {
         this.output = this.createLimiter() ?? master;
         if (this.output !== master) {
             master.connect(this.output);
-            // DynamicsCompressor 會自動補增益（Web Audio 規範：滿刻度增益倒數的 0.6 次方），扣回去音量才和沒有限幅時一樣
-            const { thresholdDb, ratio } = AUDIO_MIX.limiter;
+            // 限幅器自動補的增益扣回去，音量才和沒有限幅時一樣
+            const { thresholdDb, ratio, makeupPower } = AUDIO_MIX.limiter;
             const trim = ctx.createGain();
-            trim.gain.value = dbGain(0.6 * thresholdDb * (1 - 1 / ratio));
+            trim.gain.value = dbGain(makeupPower * thresholdDb * (1 - 1 / ratio));
             this.output.connect(trim);
             trim.connect(ctx.destination);
         } else master.connect(ctx.destination);

@@ -1,5 +1,6 @@
 import { KILL_SPREE_CUE_BY_TIER } from '../../../data/audio/cues';
 import { AUDIO_EVENT_PARAM, AUDIO, AUDIO_HEAVY_HIT_DAMAGE } from '../../../constants';
+import { ULT_SEQUENCE } from '../../../data/vfx/ult_visuals';
 import { GameEvent, Team, UICommand } from '../../../types';
 import {
     AudioEngine,
@@ -135,7 +136,9 @@ export class AudioSystem {
         this.subscribe('CAMERA_IMPACT', (data) => {
             if (data.kind === 'ULT' || data.kind === 'FALL' || data.kind === 'KNOCKBACK' || data.kind === 'DASH') {
                 const intensity = Math.min(AUDIO_EVENT_PARAM.SHAKE_MAX_GAIN, Math.max(AUDIO_EVENT_PARAM.SHAKE_MIN_GAIN, data.intensity * AUDIO_EVENT_PARAM.SHAKE_GAIN_MULT));
-                this.audioEngine.playCue(data.kind === 'ULT' ? 'ULT_IMPACT' : 'RUMBLE', { intensity });
+                // 小招與多段領域的餘震也用 ULT 送，但都低於奧義落地的震動下限：播轟隆，不搶奧義的位置
+                const isUltLanding = data.kind === 'ULT' && data.intensity >= ULT_SEQUENCE.MIN_SHAKE;
+                this.audioEngine.playCue(isUltLanding ? 'ULT_IMPACT' : 'RUMBLE', { intensity });
             }
         });
 

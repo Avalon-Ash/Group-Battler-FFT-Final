@@ -7,6 +7,10 @@ import { EventBus } from '../engine/events/EventBus';
 import { Team, GameEvent, BodyTypeId } from '../types';
 import { MUSIC_TABLE, SCENE_BATTLE_TRACK, battleTrackForScene } from '../data/audio/music';
 import { SCENE_DB } from '../data/scenes';
+import { DEFAULT_SKILL_DB } from '../skillDatabase';
+import { SKILL_SEQUENCES } from '../data/vfx/SkillSequences';
+import { openingBeat } from '../data/vfx/ult_contact';
+import { ULT_SEQUENCE } from '../data/vfx/ult_visuals';
 
 function createMockAudioContext() {
     let currentTime = 0;
@@ -207,13 +211,27 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         expect(playCueSpy).not.toHaveBeenCalledWith('RUMBLE', expect.anything());
         bus.emit('CAMERA_SHAKE', { intensity: 0.5 });
         expect(playCueSpy).not.toHaveBeenCalledWith('RUMBLE', expect.anything());
-        bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: 0.5 });
+        bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: 0.7 });
         expect(playCueSpy).not.toHaveBeenCalledWith('RUMBLE', expect.anything());
-        expect(playCueSpy).toHaveBeenCalledWith('ULT_IMPACT', { intensity: 1.0 });
+        expect(playCueSpy).toHaveBeenCalledWith('ULT_IMPACT', { intensity: 1.4 });
         playCueSpy.mockClear();
         bus.emit('CAMERA_IMPACT', { kind: 'KNOCKBACK', intensity: 0.5 });
         expect(playCueSpy).toHaveBeenCalledWith('RUMBLE', expect.anything());
         expect(playCueSpy).not.toHaveBeenCalledWith('ULT_IMPACT', expect.anything());
+    });
+
+    it('keeps the ultimate impact for ultimates: small skills shake below the landing floor and rumble instead', () => {
+        const playCueSpy = vi.spyOn(audioEngine, 'playCue');
+        for (const skill of DEFAULT_SKILL_DB) {
+            const sequence = SKILL_SEQUENCES[skill.id];
+            const shakes = [...(sequence?.actions ?? []), ...(sequence?.impact?.actions ?? [])].flatMap(a => a.type === 'SHAKE' ? [a.shakeIntensity ?? 0] : []);
+            const strongest = Math.max(0, openingBeat(skill)?.shake ?? 0, ...shakes);
+            expect(strongest >= ULT_SEQUENCE.MIN_SHAKE, `${skill.id} ${strongest}`).toBe(skill.tag === 'ULT');
+        }
+        bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: ULT_SEQUENCE.MIN_SHAKE - 0.01 });
+        expect(playCueSpy).toHaveBeenLastCalledWith('RUMBLE', expect.anything());
+        bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: ULT_SEQUENCE.MIN_SHAKE });
+        expect(playCueSpy).toHaveBeenLastCalledWith('ULT_IMPACT', expect.anything());
     });
 
     it('updates reverb when the map changes and uses the start event scene for battle', () => {
