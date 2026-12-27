@@ -44,7 +44,7 @@ async function withBrowser(ref, configs, run) {
     await new Promise((r) => server.once('listening', r));
     let browser;
     try {
-        browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-gpu-rasterization', '--ignore-gpu-blocklist'] });
+        browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--force_high_performance_gpu'] });
         const page = await browser.newPage();
         page.on('pageerror', (e) => console.error('[page]', String(e).slice(0, 300)));
         page.setDefaultTimeout(180000);
