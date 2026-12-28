@@ -10,10 +10,11 @@ const PROTECTED_VOICE_CAP = 24;
 
 /** targetDb、AUDIO_MIX 的 voicePeakDb 與 sub.gainDb 都是玩家用預設音量時聽到的分貝（engine/audio/cueLevel.ts 依預設音量換算） */
 export const AUDIO_TIERS = {
-    LEAD:      { bus: 'sfx', targetDb: -12, maxVoices: 2, highpassHz: 30, reverbSend: 0.20, duck: false },
-    HEAVY:     { bus: 'sfx', targetDb: -19, maxVoices: 4, highpassHz: 60, reverbSend: 0.18, duck: true },
-    MID:       { bus: 'sfx', targetDb: -22, maxVoices: 4, highpassHz: 160, reverbSend: 0.12, duck: true },
-    LIGHT:     { bus: 'sfx', targetDb: -25, maxVoices: 4, highpassHz: 220, reverbSend: 0, duck: true },
+    LEAD:      { bus: 'sfx', targetDb: -12, maxVoices: 2, highpassHz: 30, reverbSend: 0.14, duck: false },
+    HEAVY:     { bus: 'sfx', targetDb: -18, maxVoices: 4, highpassHz: 60, reverbSend: 0.18, duck: true },
+    // 留下弓臂、刀身與法術的中低頻，最低一層留給重擊和奧義。
+    MID:       { bus: 'sfx', targetDb: -23, maxVoices: 4, highpassHz: 85, reverbSend: 0.08, duck: true },
+    LIGHT:     { bus: 'sfx', targetDb: -26.5, maxVoices: 4, highpassHz: 105, reverbSend: 0, duck: true },
     UI_CLICK:  { bus: 'ui', legacyGain: 0.45, maxVoices: PROTECTED_VOICE_CAP, highpassHz: 0, reverbSend: 0, duck: false },
     UI_HOVER:  { bus: 'ui', legacyGain: 0.30, maxVoices: PROTECTED_VOICE_CAP, highpassHz: 0, reverbSend: 0, duck: false },
     UI_START:  { bus: 'ui', legacyGain: 0.75, maxVoices: PROTECTED_VOICE_CAP, highpassHz: 0, reverbSend: 0, duck: false },
@@ -131,6 +132,8 @@ export const AUDIO_EVENT_PARAM = {
     CHARGE_S: 1.45,
     /** 施法音效強度（倍） */
     CAST_GAIN: 0.8,
+    /** 奧義蓄力：畫面上東西正往下掉，要比小招聽得清楚 */
+    CHARGE_GAIN: 1.2,
     /** 重擊音量上限（倍） */
     HEAVY_MAX_GAIN: 1.4,
     /** 重擊音量下限（倍） */

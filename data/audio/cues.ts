@@ -57,6 +57,7 @@ export type CueId =
     | 'ULT_QUAKE'
     | 'ULT_BLADE'
     | 'CHARGE_FIRE'
+    | 'CHARGE_METEOR'
     | 'CHARGE_ICE'
     | 'CHARGE_LIGHTNING'
     | 'CHARGE_HOLY'
@@ -86,6 +87,10 @@ export interface CueDef {
     tier: AudioTier;
     throttleMs?: number;
     pitchJitter?: number;
+    /** 治療與獻祭仍讓其他聲音退開，但不加落地的低音衝擊。 */
+    subImpact?: boolean;
+    /** 密集的兵器聲，在至少兩個版本已載入時不連續抽到同一檔。 */
+    varyTakes?: boolean;
     /** 檔案缺失或尚未載入時的程序化合成後備；省略則該次靜音 */
     synth?: SynthId;
     /** 互斥群組：同群組同一時間只播一條；rank 較高的打斷正在播的，相同或較低的丟掉 */
@@ -123,8 +128,9 @@ function ultCueDef(name: string): CueDef {
 }
 
 /** 奧義蓄力：1.45 秒往上爬，最高點貼著落地，所以音高不抖（抖了長度會變） */
+// 檔案尚未載入時，用 FIRE 的氣流代替 HEAL 的琶音。
 function chargeCueDef(name: string): CueDef {
-    return { files: [`assets/audio/sfx/charge_${name}.ogg`], tier: 'MID', throttleMs: 100, pitchJitter: 0, synth: 'HEAL' };
+    return { files: [`assets/audio/sfx/charge_${name}.ogg`], tier: 'MID', throttleMs: 100, pitchJitter: 0, synth: 'FIRE' };
 }
 
 function smallCueDef(name: string, count: number, synth: SynthId): CueDef {
@@ -143,6 +149,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
     KILL_SPREE_6: killSpreeCue(6),
     KILL_SPREE_7: killSpreeCue(7),
     HIT_LIGHT: {
+        varyTakes: true,
         files: [
             'assets/audio/sfx/hit_light_1.ogg',
             'assets/audio/sfx/hit_light_2.ogg',
@@ -155,6 +162,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         synth: 'HIT_LIGHT'
     },
     HIT_HEAVY: {
+        varyTakes: true,
         files: [
             'assets/audio/sfx/hit_heavy_1.ogg',
             'assets/audio/sfx/hit_heavy_2.ogg',
@@ -167,6 +175,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         synth: 'HIT_HEAVY'
     },
     SLASH: {
+        varyTakes: true,
         files: [
             'assets/audio/sfx/slash_1.ogg',
             'assets/audio/sfx/slash_2.ogg',
@@ -179,6 +188,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         synth: 'SLASH'
     },
     BOW: {
+        varyTakes: true,
         files: [
             'assets/audio/sfx/bow_1.ogg',
             'assets/audio/sfx/bow_2.ogg',
@@ -198,7 +208,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         tier: 'MID',
         throttleMs: 100,
         pitchJitter: AUDIO.PITCH_JITTER,
-        synth: 'HEAL'
+        synth: 'FIRE'
     },
     MAGIC_FIRE: {
         files: [
@@ -220,7 +230,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         tier: 'MID',
         throttleMs: 90,
         pitchJitter: AUDIO.PITCH_JITTER,
-        synth: 'ICE'
+        synth: 'HIT_LIGHT'
     },
     MAGIC_HEAL: {
         files: [
@@ -231,7 +241,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         tier: 'LIGHT',
         throttleMs: 120,
         pitchJitter: AUDIO.PITCH_JITTER,
-        synth: 'HEAL'
+        synth: 'FIRE'
     },
     DEATH: {
         files: [
@@ -264,7 +274,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         tier: 'MID',
         throttleMs: 100,
         pitchJitter: AUDIO.PITCH_JITTER,
-        synth: 'SPAWN'
+        synth: 'FIRE'
     },
     COLLAPSE: {
         files: [
@@ -294,16 +304,17 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
     ULT_ICE: ultCueDef('ice'),
     ULT_LIGHTNING: ultCueDef('lightning'),
     ULT_HOLY: ultCueDef('holy'),
-    ULT_BLESS: ultCueDef('bless'),
+    ULT_BLESS: { ...ultCueDef('bless'), subImpact: false, synth: 'FIRE' },
     ULT_ARCANE: ultCueDef('arcane'),
     ULT_VOID: ultCueDef('void'),
     ULT_BLOOD: ultCueDef('blood'),
-    ULT_PACT: ultCueDef('pact'),
+    ULT_PACT: { ...ultCueDef('pact'), subImpact: false, synth: 'FIRE' },
     ULT_POISON: ultCueDef('poison'),
     ULT_QUAKE: ultCueDef('quake'),
-    // 檔案本身就是八刀加收尾（0.35 秒）：同一招的最後一段不再疊一次
-    ULT_BLADE: { ...ultCueDef('blade'), throttleMs: 500 },
+    // 第一檔八刀、第二檔八箭，固定速率讓第八段貼齊 0.35 秒。
+    ULT_BLADE: { ...ultCueDef('blade'), pitchJitter: 0, throttleMs: 500 },
     CHARGE_FIRE: chargeCueDef('fire'),
+    CHARGE_METEOR: chargeCueDef('meteor'),
     CHARGE_ICE: chargeCueDef('ice'),
     CHARGE_LIGHTNING: chargeCueDef('lightning'),
     CHARGE_HOLY: chargeCueDef('holy'),
@@ -313,13 +324,13 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
     CHARGE_POISON: chargeCueDef('poison'),
     CHARGE_PHYSICAL: chargeCueDef('physical'),
     MAGIC_LIGHTNING: smallCueDef('magic_lightning', 3, 'HIT_HEAVY'),
-    MAGIC_HOLY: smallCueDef('magic_holy', 3, 'HEAL'),
-    MAGIC_DARK: smallCueDef('magic_dark', 3, 'HEAL'),
-    MAGIC_POISON: smallCueDef('magic_poison', 3, 'HEAL'),
-    MAGIC_ARCANE: smallCueDef('magic_arcane', 3, 'HEAL'),
+    MAGIC_HOLY: smallCueDef('magic_holy', 3, 'FIRE'),
+    MAGIC_DARK: smallCueDef('magic_dark', 3, 'FIRE'),
+    MAGIC_POISON: smallCueDef('magic_poison', 3, 'FIRE'),
+    MAGIC_ARCANE: smallCueDef('magic_arcane', 3, 'FIRE'),
     WIND: smallCueDef('wind', 3, 'SLASH'),
-    SHIELD: smallCueDef('shield', 3, 'HIT_HEAVY'),
-    CAST_DARK: smallCueDef('cast_dark', 2, 'HEAL'),
+    SHIELD: { ...smallCueDef('shield', 3, 'HIT_HEAVY'), varyTakes: true },
+    CAST_DARK: smallCueDef('cast_dark', 2, 'FIRE'),
     IMPACT_GROUND: {
         files: [
             'assets/audio/sfx/impact_ground_1.ogg',
@@ -340,7 +351,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         tier: 'MID',
         throttleMs: 100,
         pitchJitter: AUDIO.PITCH_JITTER,
-        synth: 'STUN'
+        synth: 'HIT_HEAVY'
     },
     UI_CLICK: {
         files: [

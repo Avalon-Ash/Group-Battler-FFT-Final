@@ -13,7 +13,7 @@ import { isWatchedSide } from '../../core/Allegiance';
 import { WINNER_TO_VICTORY_TRACK, battleTrackForScene } from '../../../data/audio/music';
 import { ultImpactDelay } from '../../math/UltFall';
 import type { AudioField } from './audioField';
-import { areaCue, castCue, hazardCue, projectileCue, statusCue, ultCue } from './skillCues';
+import { areaCue, castCue, hazardCue, projectileCue, statusCue, ultCue, ultVariant } from './skillCues';
 
 /**
  * AudioSystem — 音訊系統控制器（事件驅動橋接器）
@@ -140,7 +140,9 @@ export class AudioSystem {
                 const intensity = Math.min(AUDIO_EVENT_PARAM.SHAKE_MAX_GAIN, Math.max(AUDIO_EVENT_PARAM.SHAKE_MIN_GAIN, data.intensity * AUDIO_EVENT_PARAM.SHAKE_GAIN_MULT));
                 // 小招與多段領域的餘震也用 ULT 送，但都低於奧義落地的震動下限：播轟隆，不搶奧義的位置
                 const isUltLanding = data.kind === 'ULT' && data.intensity >= ULT_SEQUENCE.MIN_SHAKE;
-                this.audioEngine.playCue(isUltLanding ? ultCue(data.skillId) : 'RUMBLE', { intensity });
+                const variant = isUltLanding ? ultVariant(data.skillId) : undefined;
+                this.audioEngine.playCue(isUltLanding ? ultCue(data.skillId) : 'RUMBLE',
+                    variant === undefined ? { intensity } : { intensity, variant });
             }
         });
 
@@ -243,6 +245,7 @@ export class AudioSystem {
             case 'CAST_START': {
                 cueOpts.intensity = AUDIO_EVENT_PARAM.CAST_GAIN;
                 if (evt.skill?.tag === 'ULT') {
+                    cueOpts.intensity = AUDIO_EVENT_PARAM.CHARGE_GAIN;
                     cueOpts.owner = evt.sourceId;
                     cueOpts.delayS = (evt.skill.cast ?? 0) + ultImpactDelay(evt.skill.id) - AUDIO_EVENT_PARAM.CHARGE_S;
                 }

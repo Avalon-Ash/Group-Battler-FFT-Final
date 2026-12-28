@@ -7,13 +7,14 @@
 
 沒有進行中的包，排程看 [待辦](TODO.md)。開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
-- **音效的量法**：腳本在 `tools/ui-e2e/out/audio/` 與 `audio2/`（不進版控；`audio2/` 有逐類拆能量、各組相似度、手機喇叭模擬、逐招示範影片）。`record.mjs` 真跑一場、記下叫了哪些音效並錄影格；`offline.mjs` 把清單送進新舊兩版引擎算成音檔；`measure.py` 量大招比別人大多少、限幅、響度、頻段。**舊版的清單要用舊程式錄**，拿新程式的清單算舊版會漏掉東西。`live.mjs` 查真頁面有沒有出聲。
+- **音效的量法**：腳本在 `tools/ui-e2e/out/audio/` 與 `audio2/`（不進版控；`audio2/` 有逐類拆能量、各組相似度、手機喇叭模擬、逐招示範影片）。`record.mjs` 真跑一場、記下叫了哪些音效並錄影格；`offline.mjs` 把清單送進新舊兩版引擎算成音檔；`measure.py` 量大招比別人大多少、限幅、響度、頻段。**舊版的清單要用舊程式錄**，拿新程式的清單算舊版會漏掉東西。`live.mjs` 查真頁面有沒有出聲。`audio2/round.sh` 一次重產、重算、量完；`tonal.py`、`feel.py` 量像不像樂器，`strip.py` 把畫面連續格和聲譜對著排。`record.mjs` 的重播名要帶 `.json`。**低頻占比不能當「有沒有重量」的驗收**：12-28 那版數字全過，使用者仍說沒重量。
 - 戰鬥音不用 SFX Kit；要用 Gemini 聽音檔先問使用者；Valve 沒公開 DOTA 2 的混音做法，也還沒量過它的實戰聲音。
 - 奧義換特效的量法：`tools/ui-e2e/out/ult-impact/burst.mjs`（單招連拍，12-28 修好）、`tools/ui-e2e/out/phone/side2.mjs`（固定重播的指定格，`Q='&ults=0'` 看連續圖備援版）。
 
 ### 已上線（12-23～12-28，細節看 ADR；完整經過在 [封存的交接](archive/HANDOFF-2026-12-27.md)）
 - **音效混音**（12-28）：分層、大招落地時其他聲音讓位，參數在 `constants/audio.ts`（[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）。
-- **奧義各有聲音**（12-28）：13 組落地、9 種蓄力，小招、狀態、危險區照元素，五張地圖有環境音；規則在 `skillCues.ts`，音檔由 `tools/assets/audio/build_sfx.py` 產生（[ADR 0088](adr/0088-each-ultimate-sounds-like-its-element.md)）。手機沒實聽。
+- **戰鬥音重做**（12-28）：Codex 重做一輪、主席補低頻，使用者選定；不用鐘與琶音、長度跟著畫面收、隕石與光劍落地前聽得到下墜（[ADR 0089](adr/0089-battle-sounds-carry-no-pitch.md)）。
+- **奧義各有聲音**（12-28）：13 組落地、10 種蓄力，小招、狀態、危險區照元素，五張地圖有環境音；規則在 `skillCues.ts`，音檔由 `tools/assets/audio/build_sfx.py` 產生（[ADR 0088](adr/0088-each-ultimate-sounds-like-its-element.md)）。手機沒實聽。
 - **毀滅隕石**（12-28）：換成特效庫 #4911 slagfall，即時版另外打一包（`eteru-ults/atlas.js`）。
 - **鏡頭**：觀戰站定看全場、奧義才推近；參數全在 `constants/camera.ts`，使用者四項在 SETTINGS 的 CAMERA 頁（[ADR 0086](adr/0086-the-camera-stands-still.md)）。直向手機站定時約三成的人在畫面外。
 - **地面**：一格只畫一種貼地的東西（[ADR 0085](adr/0085-one-ground-kind-per-hex.md)）。

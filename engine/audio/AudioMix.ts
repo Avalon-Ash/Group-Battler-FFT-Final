@@ -167,11 +167,12 @@ export class AudioMix {
         return now < this.lastLead + AUDIO_MIX.leadGapS;
     }
 
-    playLead(now: number): void {
+    playLead(now: number, subImpact = true): void {
         const { battleDb, musicDb } = AUDIO_MIX.duck;
         for (const duck of this.battleDucks) scheduleDuck(duck.gain, battleDb, now, this.lastLead);
         scheduleDuck(this.musicInput.gain, musicDb, now, this.lastLead);
         this.lastLead = now;
+        if (!subImpact) return;
 
         const source = this.ctx.createBufferSource();
         source.buffer = this.subBuffer ??= createSub(this.ctx);

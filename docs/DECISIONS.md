@@ -31,6 +31,7 @@
 - 每格地面只算照得到的光（[ADR 0077](adr/0077-each-tile-lists-the-lights-that-reach-it.md)）；特效四邊形沒互相蓋到的重排成批（[ADR 0078](adr/0078-effect-quads-are-reordered-into-batches.md)）；特效直接寫成四邊形，不經真的 2D 畫布（[ADR 0079](adr/0079-effects-write-quads-directly.md)）；單位照螢幕上的大小挑細節（[ADR 0080](adr/0080-units-pick-detail-by-screen-size.md)）；地形雜訊查表（[ADR 0081](adr/0081-terrain-noise-is-looked-up.md)）；體積特效先畫進小圖（[ADR 0082](adr/0082-volume-effects-render-small.md)）；特效四邊形一片一份資料（[ADR 0083](adr/0083-one-record-per-effect-quad.md)）。
 - 音效照重要程度分層，大招落地時其他聲音讓位；音量由目標響度算，不再每個音效各寫一個（2026-12-28 使用者聽過同意，[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）。
 - 每招奧義的聲音照技能資料配（13 組落地、9 種蓄力），小招、狀態、危險區照元素出聲，五張地圖各有環境音（2026-12-28 使用者同意開工，[ADR 0088](adr/0088-each-ultimate-sounds-like-its-element.md)）。
+- 戰鬥音不疊有音高的合成聲（鐘、鈴、琶音），長度跟著畫面收，從天上掉的東西落地前就聽得到（2026-12-28 使用者選補強版，[ADR 0089](adr/0089-battle-sounds-carry-no-pitch.md)）。
 - 觀戰鏡頭平常站定看全場，重要奧義才推近一次；鏡頭參數集中在 `constants/camera.ts`，使用者能調四項：自動運鏡、遠近、跟隨速度、震動強度（2026-12-26 使用者，[ADR 0086](adr/0086-the-camera-stands-still.md)）。取代下面 2026-11-04 的「鏡頭只框主角和它的目標、三種景別」與 0050 的 P2 鏡頭拉近。
 - 一格只畫一種貼地的東西，照優先權取最高的，立起來的火焰毒煙照畫；特效沒變就沿用、照固定幾層畫（2026-12-26，[ADR 0085](adr/0085-one-ground-kind-per-hex.md)）。
 - 每幀重做的事做一次留著用：會縮放的字烘成貼圖、動畫圖整張直接當來源（電腦）、數量 0 的批次藏起來、又透明又雙面的內建材質只畫一次（2026-12-26，[ADR 0084](adr/0084-do-it-once-and-keep-it.md)）。

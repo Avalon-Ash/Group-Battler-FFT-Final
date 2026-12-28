@@ -12,6 +12,7 @@ export interface PlayCueOptions {
     intensity?: number; // 音量強弱加權（預設 1.0）
     tier?: AudioTier; // 換一層播（普攻的法術彈和弓箭同樣輕）；沒給就用 Cue 表的
     owner?: string; // 誰的聲音：stopOwned 用它提早收掉（詠唱被打斷）
+    variant?: number; // 指定 Cue 檔案索引，沒指定時隨機選
     delayS?: number; // 晚幾秒開始；負的是跳過檔案開頭那幾秒
 }
 
@@ -128,6 +129,7 @@ export class AudioEngine implements AudioControls {
     private prng: AudioPRNG;
     private bufferCache: Map<string, AudioBuffer> = new Map();
     private warnedAssets: Set<string> = new Set();
+    private readonly lastTake = new WeakMap<CueDef, string>();
     private lastCuePlayTime: Map<CueId, number> = new Map();
     /** 互斥群組（CueDef.exclusive）目前正在播的那一條；同群組同一時間只有一條 */
     private exclusiveVoices: Map<string, { voice: ActiveVoice; rank: number }> = new Map();
@@ -345,7 +347,7 @@ export class AudioEngine implements AudioControls {
         }
 
         // 取得 AudioBuffer（實體檔快取或合成後備）
-        const buffer = this.resolveBufferForCue(cueDef);
+        const buffer = this.resolveBufferForCue(cueDef, opts?.variant);
         if (!buffer) return false;
 
         // 確定要播才打斷同群組的低階那一條（缺檔時不打斷）
@@ -412,7 +414,7 @@ export class AudioEngine implements AudioControls {
                 this.releaseVoice(voice);
             };
 
-            if (isLead && !secondaryLead) this.mix.playLead(now);
+            if (isLead && !secondaryLead) this.mix.playLead(now, cueDef.subImpact);
             return true;
         } catch (err: unknown) {
             this.handleAudioException('playCue', err);
@@ -1065,18 +1067,25 @@ export class AudioEngine implements AudioControls {
     }
 
     /** 解析 Cue 的 AudioBuffer（檔案缺失或尚未載入時回退至合成後備，合成結果依 synth id 快取） */
-    private resolveBufferForCue(cueDef: CueDef): AudioBuffer | null {
+    private resolveBufferForCue(cueDef: CueDef, variant?: number): AudioBuffer | null {
         if (!this.ctx) return null;
 
-        // 若有實體音效檔案且已在快取中，隨機選取變體
-        if (cueDef.files.length > 0) {
-            const cachedFiles = cueDef.files.filter(f => this.bufferCache.has(f));
+        // 指定兵器時，還沒載入就用合成後備，避免把八箭播成八刀。
+        const files = variant === undefined ? cueDef.files : cueDef.files.slice(variant, variant + 1);
+        if (files.length > 0) {
+            const cachedFiles = files.filter(f => this.bufferCache.has(f));
             if (cachedFiles.length > 0) {
-                const pickIndex = Math.floor(this.prng.range(0, cachedFiles.length));
-                return this.bufferCache.get(cachedFiles[pickIndex])!;
+                if (cueDef.varyTakes && cachedFiles.length > 1) {
+                    const previous = this.lastTake.get(cueDef);
+                    const index = previous === undefined ? -1 : cachedFiles.indexOf(previous);
+                    if (index >= 0) cachedFiles.splice(index, 1);
+                }
+                const file = cachedFiles[Math.floor(this.prng.range(0, cachedFiles.length))];
+                if (cueDef.varyTakes) this.lastTake.set(cueDef, file);
+                return this.bufferCache.get(file)!;
             }
             // 尚未載入：觸發背景載入，本次先用合成後備
-            for (const f of cueDef.files) {
+            for (const f of files) {
                 if (this.canAttemptAsset(f)) void this.loadBuffer(f);
             }
         }
