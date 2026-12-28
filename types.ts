@@ -355,6 +355,8 @@ export interface GameEvent {
     absorbed?: number;
     /** DAMAGE：本次是暴擊（DamageCalculator 的結果；浮字字級與重擊音效讀它） */
     crit?: boolean;
+    /** DAMAGE：打在盾上（坦克的減傷）。同一擊的「吸收」與扣血都帶，受擊聲讀它 */
+    blocked?: boolean;
     /** CAST_BREAK：被中斷的 AOE 技能預警範圍（中斷當下的 telegraph），供崩解特效逐格播放 */
     hexes?: readonly Hex[];
     /** Status receipt scalars: copied before pooled events are released. */

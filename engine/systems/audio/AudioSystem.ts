@@ -13,7 +13,7 @@ import { isWatchedSide } from '../../core/Allegiance';
 import { WINNER_TO_VICTORY_TRACK, battleTrackForScene } from '../../../data/audio/music';
 import { ultImpactDelay } from '../../math/UltFall';
 import type { AudioField } from './audioField';
-import { areaCue, castCue, hazardCue, hitCues, isStruck, projectileCue, statusCue, ultCue, ultVariant } from './skillCues';
+import { areaCue, castCue, hazardCue, hitCues, isSpell, isStruck, projectileCue, statusCue, ultCue, ultVariant } from './skillCues';
 
 /**
  * AudioSystem — 音訊系統控制器（事件驅動橋接器）
@@ -176,7 +176,7 @@ export class AudioSystem {
         });
 
         this.subscribe('KILL', ({ killerId }) => {
-            this.audioEngine.playCue(hitCues(this.field.roleOf(killerId)).heavy, { tier: 'HEAVY', intensity: AUDIO_EVENT_PARAM.KILL_GAIN });
+            this.audioEngine.playCue(hitCues({ role: this.field.roleOf(killerId) }).heavy, { tier: 'HEAVY', intensity: AUDIO_EVENT_PARAM.KILL_GAIN });
         });
 
         this.subscribe('UI_COMMAND', (cmd: UICommand) => {
@@ -220,14 +220,17 @@ export class AudioSystem {
             case 'DAMAGE': {
                 if (!isStruck(evt)) break;
                 const val = evt.value ?? 0;
-                // 砍在護盾上的「吸收」不帶招式，改查打人的是誰
-                const cues = hitCues(evt.text === 'ABSORB' ? this.field.roleOf(evt.sourceId ?? '') : evt.skill?.role);
+                // 打在護盾上的「吸收」不帶招式，改查打人的是誰
+                const by = evt.text === 'ABSORB' ? { role: this.field.roleOf(evt.sourceId ?? ''), element: evt.element } : evt.skill ?? {};
+                const cues = hitCues(by, evt.blocked);
                 if (evt.crit === true || val >= AUDIO_HEAVY_HIT_DAMAGE) {
                     cueOpts.intensity = Math.min(AUDIO_EVENT_PARAM.HEAVY_MAX_GAIN, Math.max(AUDIO_EVENT_PARAM.HEAVY_MIN_GAIN, val / AUDIO_EVENT_PARAM.HEAVY_DAMAGE_SCALE));
-                    cueOpts.tier = 'HEAVY';      // 箭的輕重是同一組檔
+                    // 箭、盾與法術的輕重是同一組檔。法術奧義的爆炸就是落地聲，每個人身上那一下不能再搶它；被盾擋下的比打在身上輕一級
+                    cueOpts.tier = evt.skill?.tag === 'ULT' && isSpell(evt.skill) ? 'LIGHT' : evt.blocked ? 'MID' : 'HEAVY';
                     this.audioEngine.playCue(cues.heavy, cueOpts);
                 } else {
                     cueOpts.intensity = Math.min(AUDIO_EVENT_PARAM.LIGHT_MAX_GAIN, Math.max(AUDIO_EVENT_PARAM.LIGHT_MIN_GAIN, val / AUDIO_EVENT_PARAM.LIGHT_DAMAGE_SCALE));
+                    cueOpts.tier = 'LIGHT';
                     this.audioEngine.playCue(cues.light, cueOpts);
                 }
                 break;

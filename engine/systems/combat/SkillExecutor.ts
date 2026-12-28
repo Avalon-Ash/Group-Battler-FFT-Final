@@ -212,6 +212,8 @@ export class SkillExecutor {
                 value: -Math.floor(result.shieldAbsorb), 
                 color: DAMAGE_TEXT_COLORS.ABSORB, 
                 text: "ABSORB",
+                element: skill.element,
+                blocked: result.isBlock,
                 sourceId: source.id,
                 targetId: target.id
             });
@@ -261,6 +263,7 @@ export class SkillExecutor {
                 value: finalDamage, 
                 absorbed: result.shieldAbsorb > 0 ? Math.floor(result.shieldAbsorb) : undefined,
                 crit: !isHeal && result.isCrit,
+                blocked: result.isBlock,
                 color,
                 skill,
                 targetId: target.id,

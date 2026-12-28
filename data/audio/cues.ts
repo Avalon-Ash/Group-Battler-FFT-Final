@@ -35,6 +35,8 @@ export type CueId =
     | 'HIT_ARROW'
     | 'CUT_LIGHT'
     | 'CUT_HEAVY'
+    | 'BLOCK'
+    | 'BLOCK_ARROW'
     | 'SLASH'
     | 'BOW'
     | 'SPELL_CAST'
@@ -181,6 +183,9 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
     CUT_LIGHT: { varyTakes: true, files: files('cut_light', 4), tier: 'LIGHT', throttleMs: AUDIO.CUE_THROTTLE_MS, pitchJitter: AUDIO.PITCH_JITTER, synth: 'SLASH' },
     CUT_HEAVY: { varyTakes: true, files: files('cut_heavy', 4), tier: 'HEAVY', throttleMs: 60, pitchJitter: AUDIO.PITCH_JITTER, synth: 'SLASH' },
     HIT_ARROW: { varyTakes: true, files: files('hit_arrow', 3), tier: 'LIGHT', throttleMs: AUDIO.CUE_THROTTLE_MS, pitchJitter: AUDIO.PITCH_JITTER, synth: 'HIT_LIGHT' },
+    // 打在坦克的木盾上：低沉的悶響，沒有金屬餘音
+    BLOCK: { varyTakes: true, files: files('block', 4), tier: 'LIGHT', throttleMs: AUDIO.CUE_THROTTLE_MS, pitchJitter: AUDIO.PITCH_JITTER, synth: 'HIT_HEAVY' },
+    BLOCK_ARROW: { varyTakes: true, files: files('block_arrow', 3), tier: 'LIGHT', throttleMs: AUDIO.CUE_THROTTLE_MS, pitchJitter: AUDIO.PITCH_JITTER, synth: 'HIT_LIGHT' },
     SLASH: {
         varyTakes: true,
         files: [

@@ -49,6 +49,17 @@
     "assets/audio/sfx/hit_arrow_2.ogg",
     "assets/audio/sfx/hit_arrow_3.ogg"
   ],
+  "BLOCK": [
+    "assets/audio/sfx/block_1.ogg",
+    "assets/audio/sfx/block_2.ogg",
+    "assets/audio/sfx/block_3.ogg",
+    "assets/audio/sfx/block_4.ogg"
+  ],
+  "BLOCK_ARROW": [
+    "assets/audio/sfx/block_arrow_1.ogg",
+    "assets/audio/sfx/block_arrow_2.ogg",
+    "assets/audio/sfx/block_arrow_3.ogg"
+  ],
   "SLASH": [
     "assets/audio/sfx/slash_1.ogg",
     "assets/audio/sfx/slash_2.ogg",
