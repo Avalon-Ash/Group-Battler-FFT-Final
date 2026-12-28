@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-**下一包還沒挑。** 不必等使用者就能開工的：`r3d:shots` 的門檻照現在的畫面重訂、介面剩下的小事、虛空格線偏弱、守衛 hook 去重（都在 [待辦](TODO.md)）。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
+**12-29 換班，接手後先待機，等使用者說做哪一包。** 做法已定、他點了就能開工的：介面剩下的兩件小事（手機的紀錄面板蓋住結算卡、PLAY 瞄準提示蓋住 SUDDEN DEATH；上一棒建議先做第一件）、虛空格線偏弱、`r3d:shots` 的門檻照現在的畫面重訂、守衛 hook 去重（都在 [待辦](TODO.md)）。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
 
 開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
@@ -13,7 +13,7 @@
 - 戰鬥音不用 SFX Kit；要用 Gemini 聽音檔先問使用者；Valve 沒公開 DOTA 2 的混音做法，也還沒量過它的實戰聲音。
 - 奧義換特效的量法：`tools/ui-e2e/out/ult-impact/burst.mjs`（單招連拍，12-28 修好）、`tools/ui-e2e/out/phone/side2.mjs`（固定重播的指定格，`Q='&ults=0'` 看連續圖備援版）。
 
-### 已上線（12-23～12-28，細節看 ADR；完整經過在 [封存的交接](archive/HANDOFF-2026-12-27.md)）
+### 已上線（12-23～12-29，細節看 ADR；完整經過在 [封存的交接](archive/HANDOFF-2026-12-27.md)）
 - **手動模式的平手結算**（12-28）：平手也有結算卡（DRAW），能回放、存檔、看紀錄、再戰；「打完了」看 `appModeOf` 的 `GAME_OVER`，不看有沒有勝方。窄畫面的結算卡往右讓給紀錄視窗，視窗開多了一起縮小（`windowStore` 的 `placeAll`），LAST STAND 橫幅和其他橫幅同一套字。真手機沒驗。PLAY 的結算卡也會讓位，SUDDEN DEATH 與 LAST STAND 不再疊字、不被工具列蓋住（工具列用 `SET_TOP_BAR` 回報位置，鏡頭不讀它）。
 - **爆炸回響與格擋聲**（12-28）：爆炸的檔案帶 1～3 秒尾音，法術出手是氣流、打中才炸，打在坦克盾上是木盾的悶響；奧義詠唱不再越唱越高（使用者說太卡通）（[ADR 0091](adr/0091-explosions-ring-out.md)）。每種尾音的長度與大小在 `build_sfx.py` 的 `TAILS`；量測在 `tools/ui-e2e/out/tail/`：`loop.sh` 重算混戰、`heard.py` 量尾音聽不聽得到、`land.py` 比每檔落地音量、`mem.mjs` 量解碼記憶體、`rise.py` 看整段音高有沒有往上爬。手機沒實聽。
 - **近戰受擊聲**（12-28）：受擊照打人的武器分成切開、箭釘入、鈍響，揮刀的風聲跟著刀光，跳血不再出受擊聲（[ADR 0090](adr/0090-a-hit-sounds-like-the-weapon.md)）。單招示範與量測在 `tools/ui-e2e/out/blade/`：`strikes.mjs` 錄劍、斧、弓、法術各幾下，`pair.py` 數聽得到的砍中有幾次帶風聲，`film.py` 組新舊對照影片。
@@ -33,11 +33,11 @@
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
 - **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-28 起和 GitHub Pages 同一版；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
-- **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。`C:\Git\_wt_heavy-sfx` 的內容已在 `main`、忽略檔也查過，等 Codex 背景服務（12-28 時 PID 42380，不是我們能結束的）結束就拆，連登記列一起刪。
+- **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。`C:\Git\_wt_heavy-sfx` 的內容已在 `main`、忽略檔也查過，等 Codex 背景服務（12-29 時還在，PID 42380，不是我們能結束的）結束就拆，連登記列一起刪。
 - **本機分支**：`exp/fx-split`、`exp/bridge-pages` 是沒採用的效能試作，留著給手機那包用。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
-- **量測**：`r3d:load-check` 要跑約 2 分 20 秒，丟背景跑；時限設太短會把瀏覽器砍掉，印出來像分頁當掉（12-23 誤記過一次）。每包跑一次 lint、test、build、`runtime-smoke`；桌機的量測、算圖只用 RTX 4070（`r3d:bench-gate` 預設是內顯，要加 `--gpu=high`）。別的工作階段在用機器時，前後交替量的幀率不能信，改用 `C:\Git\_asset_staging\units3d_src\pipeline\feel\fpspair.mjs` 兩版同時跑。重量測只在階段結尾跑，跑的時候不改原始碼（熱重載會讓結果全 0）。
+- **量測**：`r3d:load-check` 要跑約 2 分 20 秒，丟背景跑；時限設太短會把瀏覽器砍掉，印出來像分頁當掉（12-23 誤記過一次）。每包跑一次 lint、test、build、`runtime-smoke`；電腦忙時整套測試一次跑一半（`npx vitest run --shard=1/2`，再 `2/2`），兩半同時跑會冒 5 秒逾時的假紅；正式網址沒有 `__TACTICAL_ENGINE__`，要照玩家操作驗（範本 `tools/ui-e2e/out/banner-room/live2.mjs`、`live3.mjs`）；桌機的量測、算圖只用 RTX 4070（`r3d:bench-gate` 預設是內顯，要加 `--gpu=high`）。別的工作階段在用機器時，前後交替量的幀率不能信，改用 `C:\Git\_asset_staging\units3d_src\pipeline\feel\fpspair.mjs` 兩版同時跑。重量測只在階段結尾跑，跑的時候不改原始碼（熱重載會讓結果全 0）。
 
 ### 已知紅（不擋）
 
