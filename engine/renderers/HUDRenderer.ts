@@ -1,9 +1,7 @@
 
-// ╔══════════════════════════════════════════════════════════╗
-// ║  HUDRenderer — 血條、狀態圖示列、詠唱量表、浮動文字、       ║
-// ║  上緣的戰況警告（位置由 hud/alertLayout.ts 決定）           ║
-// ║  [ARCH] 座標規則見 engine/renderers/RenderSpec.ts §3、§4。   ║
-// ╚══════════════════════════════════════════════════════════╝
+// HUDRenderer — 血條、狀態圖示列、詠唱量表、浮動文字、
+// 上緣的戰況警告（位置由 hud/alertLayout.ts 決定）
+// [ARCH] 座標規則見 engine/renderers/RenderSpec.ts §3、§4。
 
 import { Agent } from "../game";
 import { HUDSystem } from "../presentation/hud";

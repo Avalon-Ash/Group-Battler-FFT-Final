@@ -1,12 +1,10 @@
-// ╔══════════════════════════════════════════════════════════╗
-// ║  alertLayout — 畫面上緣正中央的戰況警告放哪一個、放哪裡     ║
-// ║  職責：SUDDEN DEATH 與 LAST STAND 共用一個位置（後者蓋過    ║
-// ║        前者），避開地圖工具列；窄畫面把放不下的字縮小。     ║
-// ║  上游：RenderPipeline（選警告）、HUDRenderer（照著畫）；    ║
-// ║  導播框的標籤（TacticalRenderer）會避開回傳的範圍。         ║
-// ║  [ARCH] 純計算。文字內容與預設高度在 BATTLE_ALERT，工具列   ║
-// ║  的位置由 UI 用 SET_TOP_BAR 回報（DirectorSystem.topBar）。 ║
-// ╚══════════════════════════════════════════════════════════╝
+// alertLayout — 畫面上緣正中央的戰況警告放哪一個、放哪裡
+// 職責：SUDDEN DEATH 與 LAST STAND 共用一個位置（後者蓋過
+//       前者），避開地圖工具列；窄畫面把放不下的字縮小。
+// 上游：RenderPipeline（選警告）、HUDRenderer（照著畫）；
+// 導播框的標籤（TacticalRenderer）會避開回傳的範圍。
+// [ARCH] 純計算。文字內容與預設高度在 BATTLE_ALERT，工具列
+// 的位置由 UI 用 SET_TOP_BAR 回報（DirectorSystem.topBar）。
 
 import { alertFont, BATTLE_ALERT, BATTLE_RULES } from '../../../constants';
 import { overlaps, type ScreenRect } from '../../math/insets';

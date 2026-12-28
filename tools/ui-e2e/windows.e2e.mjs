@@ -1872,6 +1872,11 @@ const runTopBarSuite = async () => {
     await page.mouse.up();
     const dragged = await check('after the player drags it');
     ok('topbar: the drag moved it', dragged.left < tall.left - 100, JSON.stringify({ tall, dragged }));
+    await page.setViewportSize({ width: 700, height: 420 });
+    const small = await check('after the window shrinks');
+    ok('topbar: the smaller window moved it', small.left < dragged.left - 10, JSON.stringify({ dragged, small }));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await check('after the window grows back');
     await page.evaluate(() => window.__TACTICAL_ENGINE__.matchFlow.startPlay({ role: 'RANGER' }));
     await page.waitForSelector('[data-testid="map-toolbar"]', { state: 'detached' });
     ok('topbar: nothing is reported once the toolbar is gone', await page.evaluate(() => window.__TACTICAL_ENGINE__.director.topBar === null), '');

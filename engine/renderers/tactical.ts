@@ -1,8 +1,6 @@
 import { TACTICAL_DRAW } from "../../constants";
-// ╔══════════════════════════════════════════════════════════╗
-// ║  TacticalRenderer — 選取單位的路徑／目標連線、導播框、除錯  ║
-// ║  [ARCH] 座標規則見 engine/renderers/RenderSpec.ts §3、§4。   ║
-// ╚══════════════════════════════════════════════════════════╝
+// TacticalRenderer — 選取單位的路徑／目標連線、導播框、除錯
+// [ARCH] 座標規則見 engine/renderers/RenderSpec.ts §3、§4。
 
 import { Agent, GameEngine } from "../game";
 import { GridSystem } from "../systems/grid";

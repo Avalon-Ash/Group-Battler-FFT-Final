@@ -1,15 +1,13 @@
 
-// ╔══════════════════════════════════════════════════════════╗
-// ║  [CONTRACT] 全域型別主契約 — 所有系統的型別定義從這裡找 ║
-// ║                                                          ║
-// ║  補充型別位置：                                          ║
-// ║  → VFX 粒子 Schema（Particle、Decal 詳細欄位）          ║
-// ║    → types/VFXSchema.ts                                 ║
-// ║                                                          ║
-// ║  新增型別規則：                                          ║
-// ║  → Agent 型別 → engine/core/Agent.ts（此處為 type-only re-export）║
-// ║  → Enum（Role、Team、AnimState 等）→ engine/types/Enums.ts         ║
-// ╚══════════════════════════════════════════════════════════╝
+// [CONTRACT] 全域型別主契約 — 所有系統的型別定義從這裡找
+//
+// 補充型別位置：
+// → VFX 粒子 Schema（Particle、Decal 詳細欄位）
+//   → types/VFXSchema.ts
+//
+// 新增型別規則：
+// → Agent 型別 → engine/core/Agent.ts（此處為 type-only re-export）
+// → Enum（Role、Team、AnimState 等）→ engine/types/Enums.ts
 
 import { Team, Role, MovementType, ActionState, AnimState, AIState } from './engine/types/Enums';
 import type { SkillEditableField } from './data/ui/skillEditor';
@@ -600,9 +598,7 @@ export enum ToolType {
     DELETE = 'DELETE'
 }
 
-// ══════════════════════════════════════════════════════════════
 // UI Window System Types (SSOT)
-// ══════════════════════════════════════════════════════════════
 
 export type WindowId =
     | 'logs'
@@ -657,9 +653,7 @@ interface SerializedWindowState {
 
 export type SerializedWindowMap = Record<string, SerializedWindowState>;
 
-// ══════════════════════════════════════════════════════════════
 // Unit Appearance & Body Types (SSOT)
-// ══════════════════════════════════════════════════════════════
 
 export type BodyTypeId = 'MALE' | 'FEMALE';
 
@@ -671,9 +665,7 @@ export interface BodyTypeProfile {
 }
 
 
-// ══════════════════════════════════════════════════════════════
 // Terrain Ambience (R2): 地表細節 / 液面循環 / 天氣粒子設定型別（資料在 data/vfx/terrainAmbience.ts）
-// ══════════════════════════════════════════════════════════════
 
 export type TerrainAmbienceBiome = 'VOID' | 'FOREST' | 'ICE' | 'MAGMA' | 'DESERT';
 export type AmbienceWeatherType = 'SNOW' | 'ASH' | 'EMBER' | 'SPORES' | 'SAND' | 'VOID';
