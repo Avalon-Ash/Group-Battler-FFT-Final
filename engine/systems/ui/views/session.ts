@@ -47,12 +47,12 @@ export function selectSessionView(engine: GameEngine): SessionView {
 
 /**
  * [契約 U1] 目前的應用模式：決定哪些視窗可用（WindowDef.modes）、要不要收起操作列。
- * 展示模式優先；PLAY 模式含它自己的結算（[契約 P1]）；手動模式分出勝方＝結算畫面。AppMode 的 REPLAY、EDIT 目前不會從這裡回傳。
+ * 展示模式優先；PLAY 模式含它自己的結算（[契約 P1]）；手動模式打完了＝結算畫面，平手也是（winner 是 null，不能拿它判斷）。AppMode 的 REPLAY、EDIT 目前不會從這裡回傳。
  */
 export function appModeOf(view: SessionView): AppMode {
     if (view.isShowcase) return 'SHOWCASE';
     if (view.isPlay) return 'PLAY';
-    return view.winner !== null ? 'GAME_OVER' : 'MANUAL';
+    return view.phase === 'RESULT_HOLD' ? 'GAME_OVER' : 'MANUAL';
 }
 
 /** 戰場的佈局與場景（編輯面板顯示用）。 */

@@ -25,6 +25,8 @@ interface GameCanvasProps {
     isShowcaseMode: boolean; 
     /** PLAY 模式有自己的結算畫面（App 畫 PlayResult），這裡不畫手動的勝利畫面 */
     isPlayMode?: boolean;
+    /** 手動模式打完了，要畫結算（appModeOf）；平手時 winner 是 null，所以不能只看 winner */
+    isGameOver: boolean;
     spawnMode: 'RANDOM' | 'DRAFT';
     draftRole: Role; 
     draftBodyType?: BodyTypeId;
@@ -48,9 +50,11 @@ interface GameCanvasProps {
 const GameCanvas: React.FC<GameCanvasProps> = (props) => {
     const { 
         engine, tool, selectedObstacle, hpInput, selectedAgent, 
-        isShowcaseMode, isPlayMode, spawnMode, draftRole, draftBodyType, onSelect, winner, winnerId, winnerSide, battleSetup, rematch, nextLevel, onOpenLogs, onReplay, onSaveReplay, playPointerRef 
+        isShowcaseMode, isPlayMode, isGameOver, spawnMode, draftRole, draftBodyType, onSelect, winner, winnerId, winnerSide, battleSetup, rematch, nextLevel, onOpenLogs, onReplay, onSaveReplay, playPointerRef 
     } = props;
     const isCompact = useCompactViewport();
+    /** 這一場打完了（展示模式含換場期間）：盤面不收編輯 */
+    const isOver = isGameOver || winner !== null;
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const wrapperRef = useRef<HTMLDivElement>(null);
     const rendererRef = useRef<GameRenderer | null>(null);
@@ -74,7 +78,7 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
     
     const { pressedAgent, draggedObstacle, hoveredHexRef, refreshHover } = useGameInput({
         canvasRef, engine, rendererRef: rendererRef as React.MutableRefObject<GameRenderer>,
-        tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent,
+        tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, isOver, selectedAgent,
         onSelect, playPointerRef
     });
 
@@ -102,7 +106,7 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
 
         // 放置預覽：放置工具啟用時，游標所在的空格顯示「實體」（棋座＋核心），角色投影放下後才出現
         const isPlaceTool = tool === ToolType.ADD_BLUE || tool === ToolType.ADD_RED;
-        if (isPlaceTool && !engine.isRunning && winner === null && currentHoverHex && canvasRef.current
+        if (isPlaceTool && !engine.isRunning && !isOver && currentHoverHex && canvasRef.current
             && !engine.getAgentAt(currentHoverHex.q, currentHoverHex.r)
             && !engine.hasObstacle(currentHoverHex.q, currentHoverHex.r)) {
             const { x, y, zoom: camZoom } = camera.current;
@@ -147,7 +151,7 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
             else ctx.drawImage(sprite.image, px - sprite.anchorX, visualY - sprite.anchorY - liftOffset, sprite.width, sprite.height);
             ctx.restore();
         }
-    }, [engine, pressedAgent, selectedAgent, hoveredHexRef, refreshHover, draggedObstacle, camera, tool, spawnMode, draftRole, draftBodyType, winner]);
+    }, [engine, pressedAgent, selectedAgent, hoveredHexRef, refreshHover, draggedObstacle, camera, tool, spawnMode, draftRole, draftBodyType, isOver]);
 
     const handleResize = useCallback((w: number, h: number) => {
         // 戰鬥中尺寸變了（手機工具列收合、旋轉）交給導播重新取景，不瞬間跳回全圖
@@ -217,7 +221,7 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
               DOM 順序在主畫布之後：工具抓第一張 canvas 仍是主畫布。
             */}
             <div ref={attachWorldHost} className="col-start-1 row-start-1 overflow-hidden" />
-            {winner !== null && !isShowcaseMode && !isPlayMode && (
+            {isGameOver && (
                 <VictoryOverlay
                     winner={winner}
                     winnerId={winnerId}

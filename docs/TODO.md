@@ -81,7 +81,6 @@
 - 打擊感的後續（[ADR 0061](adr/0061-ultimate-contact-feedback.md)）：小招與普攻 12-24 做了（[ADR 0070](adr/0070-strikes-keep-their-own-time.md)），受擊聲與命中停頓的長短還沒有人玩過調；天降奧義共用光爆仍讀改時間前的命中時刻（`data/vfx/SkillSequences.ts` 的 `hitBase`）。
 - 音效還沒做的（[ADR 0089](adr/0089-battle-sounds-carry-no-pitch.md)）：手機喇叭與 Safari 沒實聽；落地聲最接近的是雷和秘術、聖光和劍刃，使用者覺得分不出來再拉開。法師擊殺那一聲仍是鈍響（擊殺事件不知道是哪一招）。
 - 天降奧義的共用隕石（`HEAVEN_FALL` 動作與 `ownFallObject`）已經沒有招式用到，而且那段的高度算錯（少除 `ISO_SCALE_Y`）；下次動奧義時整段刪掉。
-- 手動模式打成平手沒有結算畫面（`components/GameCanvas.tsx` 的條件是 `winner !== null`），也就不能重播或存檔。
-- 介面剩下的小事（12-23 檢查列出、不擋）：1024～1180 px 寬時紀錄視窗會蓋到結算卡（按鈕按得到）；七個視窗全開會互疊；LAST STAND 橫幅的字型和其他橫幅不同。
+- 介面剩下的小事（12-28 做平手結算時看到，沒動）：PLAY 的結算卡在 1024～1143 px 寬時仍會被紀錄視窗蓋到（按鈕按得到；手動的已經會往右讓，做法在 `VictoryOverlay` 的 `Side`，PLAY 照搬就好）；LAST STAND 橫幅和 SUDDEN DEATH 警告畫在同一個高度，字會疊在一起（285 場有 6 場出現 LAST STAND，5 場在第 60 秒，SUDDEN DEATH 正好也從那時開始閃）；手動模式的工具列蓋住 LAST STAND 的副標。
 - 拔 2.5D 的後續：`Particle.color` 只寫不讀，拿掉會少抽一次亂數、混戰基準會變，下次要重錄時一起拿；障礙物的精靈圖（約 290 kB）與 `EnvironmentFactory` 的動畫只在模型還沒載好、載入失敗或編輯器拖曳預覽時用，要不要留另外決定。
 - 3D 視覺升級的後續（[ADR 0062](adr/0062-atmosphere-lighting-and-impact-reaction.md)）：手機實機量幀率（觸控裝置的遮蔽取樣 6、雲 3 層、粒子 1024）。

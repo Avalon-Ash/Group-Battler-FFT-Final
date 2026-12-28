@@ -1543,9 +1543,30 @@ const runPlacementSuite = async () => {
             if (r.open !== 2 || r.items !== 5 || r.hits.length) bad.push({ a, b, ...r });
         }
         ok(`placement ${tag}: any two manual windows stay off each other and off the bars`, bad.length === 0, JSON.stringify(bad.slice(0, 3)));
-        if (tag === 'full-hd') {
+        if (tag !== 'laptop') {
             const all = await overlapsOf(manual);
             ok(`placement ${tag}: all ${manual.length} manual windows fit side by side`, all.open === manual.length && all.hits.length === 0, JSON.stringify(all));
+        }
+        // 最後一個放不下，大家一起縮小；關掉它就回到原來的大小與位置
+        if (tag === 'desktop') {
+            const layout = () => page.evaluate(() => JSON.stringify([...document.querySelectorAll('[data-window-id]')].map((el) => { const r = el.getBoundingClientRect(); return [el.dataset.windowId, r.x, r.y, r.width, r.height].join(' '); }).sort()));
+            const toggle = (id, on) => page.evaluate(async ([wid, open]) => { const { windowStore } = await import('/components/ui/window/windowStore.ts'); if (open) windowStore.open(wid); else windowStore.close(wid); }, [id, on]);
+            for (const id of manual.slice(0, -1)) await toggle(id, true);
+            await page.waitForTimeout(600);
+            const before = await layout();
+            await toggle(manual.at(-1), true);
+            await page.waitForTimeout(600);
+            const squeezed = await layout();
+            for (const id of manual) await toggle(id, true);
+            await page.waitForTimeout(600);
+            const again = await layout();
+            ok(`placement ${tag}: picking a window that is already open moves nothing`, again === squeezed, JSON.stringify({ squeezed, again }));
+            await toggle(manual.at(-1), false);
+            await page.waitForTimeout(600);
+            const after = await layout();
+            ok(`placement ${tag}: windows that shrank to make room grow back when the last one closes`, before !== after ? false : !squeezed.includes(before.slice(1, -1)), JSON.stringify({ before, squeezed, after }));
+            for (const id of manual) await toggle(id, false);
+            await page.waitForTimeout(200);
         }
         // 放不下的尺寸會疊，但標題列要露出來：每一顆關閉鈕都按得到
         const buried = await page.evaluate(async (ids) => {
@@ -1737,7 +1758,7 @@ const checkTabletPlacement = async () => {
     ok('placement tablet: no window, nor its invisible resize handles, takes taps from the bars', bad.length === 0, bad.join(' | '));
     await ctx.close();
 
-    // 結算卡兩邊放不下一個視窗：可以蓋到卡片，按鈕整顆要點得到（含看不見的縮放把手）
+    // 結算卡兩邊放不下一個視窗：手動的卡片會往右讓，整張不被蓋到；PLAY 的卡片不動，可以蓋到，但按鈕整顆要點得到（含看不見的縮放把手）
     for (const [width, height] of [[1024, 768], [1180, 820]]) for (const play of [false, true]) {
         const card = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
         const p = await card.newPage();
@@ -1766,12 +1787,51 @@ const checkTabletPlacement = async () => {
             const buttons = [...document.querySelectorAll('[data-window-avoid] button')];
             const covered = buttons.filter((el) => { const r = el.getBoundingClientRect(); for (let i = 1; i < 20; i++) for (let j = 1; j < 6; j++) if (document.elementFromPoint(r.x + r.width * i / 20, r.y + r.height * j / 6)?.closest('[data-window-id]')) return true; return false; });
             const r = document.querySelector('[data-window-id="logs"]').getBoundingClientRect();
-            return { buttons: buttons.length, covered: covered.map((el) => el.textContent.trim()), logs: [r.x, r.y, r.width, r.height].map(Math.round) };
+            const c = buttons[0].closest('[data-window-avoid]').getBoundingClientRect();
+            return { buttons: buttons.length, covered: covered.map((el) => el.textContent.trim()), logs: [r.x, r.y, r.width, r.height].map(Math.round), card: [c.x, c.y, c.width, c.height].map(Math.round), beside: r.right <= c.left && c.right <= innerWidth };
         });
+        if (!play) ok(`placement tablet ${width}×${height}: the result card stands beside COMBAT LOGS, not under it`, got.beside, JSON.stringify(got));
         ok(`placement tablet ${width}×${height}: COMBAT LOGS covers no button of the ${play ? 'PLAY result' : 'result card'}`, got.buttons >= (play ? 3 : 5) && got.covered.length === 0, JSON.stringify(got));
         await p.screenshot({ path: join(OUT, `tablet-${width}-${play ? 'play' : 'result'}-logs.png`) });
         await card.close();
     }
+};
+
+/** 手動模式打成平手：有結算卡、操作列與選單收起來；回放會再打成平手，再戰一局會開打 */
+const runDrawSuite = async () => {
+    console.log('\n── Manual battle that ends in a draw');
+    const { ctx, page } = await newPage({ id: 'draw' });
+    await enterManualMode(page);
+    const CARD = '[data-testid="victory-replay-btn"]';
+    await page.evaluate(() => {
+        const send = (cmd) => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', cmd);
+        send({ type: 'START_GAME' });
+        for (const a of window.__TACTICAL_ENGINE__.agents) send({ type: 'EDIT_AGENT', agentId: a.id, hp: 0 });
+    });
+    const look = async () => {
+        await page.waitForSelector(CARD, { timeout: 15000 });
+        await page.waitForTimeout(300);
+        return page.evaluate((sel) => ({
+            title: document.querySelector(sel).closest('[data-window-avoid]').querySelector('h2').textContent,
+            winner: window.__TACTICAL_ENGINE__.state.victory.winningTeam,
+            menu: document.querySelectorAll('[data-testid="system-menu-button"]').length,
+            toolbar: document.querySelectorAll('[data-testid="map-toolbar"]').length,
+            canPlay: !document.querySelector('[data-testid="playback-play-btn"]').disabled,
+        }), CARD);
+    };
+    const isDraw = (got) => JSON.stringify(got) === JSON.stringify({ title: 'DRAW', winner: null, menu: 0, toolbar: 0, canPlay: false });
+    const first = await look();
+    ok('draw: the result card says DRAW and the editing bars are gone', isDraw(first), JSON.stringify(first));
+    await page.click(CARD);
+    await page.waitForSelector(CARD, { state: 'detached' });
+    const replayed = await look();
+    ok('draw: the replay ends in the same draw and brings the card back', isDraw(replayed), JSON.stringify(replayed));
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-testid="victory-save-replay-btn"]')]);
+    ok('draw: the replay can be saved', /\.json$/.test(file.suggestedFilename()), file.suggestedFilename());
+    await page.getByText('再戰一局').click();
+    await page.waitForSelector(CARD, { state: 'detached' });
+    ok('draw: rematch starts a new battle', await page.evaluate(() => window.__TACTICAL_ENGINE__.isRunning), '');
+    await ctx.close();
 };
 
 /** COMBAT LOGS：打開就在最新一筆並跟著走；往上捲清單就停住，捲回底補上新的又跟（開打時一直有新紀錄也捲得回來）；滿了之後照樣更新，DOM 只留看得到的幾列 */
@@ -3698,6 +3758,7 @@ try {
     if (!filterOnly || filterOnly.includes('bottom-sheet')) await runBottomSheetSuite();
     if (!filterOnly || filterOnly.includes('phone-windows')) await runPhoneWindowsSuite();
     if (!filterOnly || filterOnly.includes('placement')) { await runPlacementSuite(); await checkPlacementAcrossModes(); }
+    if (!filterOnly || filterOnly.includes('draw')) await runDrawSuite();
     if (!filterOnly || filterOnly.includes('logs-follow')) { await runLogsSuite(false); await runLogsSuite(true); }
     if (!filterOnly || filterOnly.includes('hover')) await runHoverSuite();
     if (!filterOnly || filterOnly.includes('touch-reduced-motion')) await runTouchTargetAndReducedMotionSuite();

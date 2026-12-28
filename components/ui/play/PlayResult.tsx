@@ -3,7 +3,8 @@ import { UI_Z } from '../../../constants';
 import { Button } from '../primitives';
 import { Icons } from '../icons';
 import { cn } from '../primitives/cn';
-import { PLAY_OUTCOME_TITLE, PLAY_TEXT } from '../../../data/ui/labels/play';
+import { PLAY_TEXT } from '../../../data/ui/labels/play';
+import { OUTCOME_TITLE, OUTCOME_TONE } from '../../../data/ui/labels/outcome';
 
 /** PLAY 的結算（P4）：從主角陣營看勝負；再來一場（同一個主角設定）或回主畫面。 */
 export interface PlayResultProps {
@@ -13,8 +14,6 @@ export interface PlayResultProps {
     onMenu: () => void;
     onOpenLogs: () => void;
 }
-
-const TONE: Readonly<Record<PlayResultProps['outcome'], string>> = { WIN: 'text-accent', LOSE: 'text-danger', DRAW: 'text-fg-primary' };
 
 export const PlayResult: React.FC<PlayResultProps> = ({ outcome, isCompact, onNext, onMenu, onOpenLogs }) => (
     <div
@@ -26,7 +25,7 @@ export const PlayResult: React.FC<PlayResultProps> = ({ outcome, isCompact, onNe
     >
         <div data-window-avoid className={cn('shell shell-window rounded-ui-window m-auto flex w-full max-w-sm flex-col items-center text-center', isCompact ? 'p-5 gap-3' : 'p-8 gap-5')}>
             <span className="ui-heading text-ui-label text-fg-muted block">{PLAY_TEXT.SETUP_KICKER}</span>
-            <h2 className={cn('ui-heading text-ui-display', TONE[outcome])}>{PLAY_OUTCOME_TITLE[outcome]}</h2>
+            <h2 className={cn('ui-heading text-ui-display', OUTCOME_TONE[outcome])}>{OUTCOME_TITLE[outcome]}</h2>
             <div className="flex flex-col gap-3 w-full">
                 <Button data-testid="play-next-btn" variant="primary" size={isCompact ? 'sm' : 'md'} onClick={onNext} className="w-full">
                     <Icons.Restart className="h-4 w-4" />

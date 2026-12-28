@@ -1,13 +1,18 @@
 import React from 'react';
 import { BattleSetup, Team } from '../../types';
 import { getFactionSkin } from '../../data/units/factionSkin';
-import { UI_Z } from '../../constants';
+import { OUTCOME_TITLE, OUTCOME_TONE } from '../../data/ui/labels/outcome';
+import { UI_WINDOW, UI_Z } from '../../constants';
+import { WINDOW_DEF_MAP } from '../../data/ui/windows';
+import { useWindowState } from '../../hooks/useWindowStore';
+import { roomFor } from './window/windowStore';
 import { Button } from './primitives/Button';
 import { Icons } from './icons';
 import { cn } from './primitives/cn';
 
 export interface VictoryOverlayProps {
-    winner: Team;
+    /** null＝平手（場上沒有人活著） */
+    winner: Team | null;
     winnerId?: string | null;
     winnerSide?: number | null;
     battleSetup?: BattleSetup;
@@ -21,6 +26,9 @@ export interface VictoryOverlayProps {
     onSaveReplay: () => void;
 }
 
+/** 卡片兩側的空位：平分剩下的寬度，但各有下限。左邊的下限放得下紀錄視窗，所以寬的畫面卡片照舊置中，窄的才往右站 */
+const Side: React.FC<{ minWidth: number }> = ({ minWidth }) => <div className="grow shrink-0 basis-0" style={{ minWidth }} />;
+
 export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
     winner,
     winnerId,
@@ -33,7 +41,11 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
     onReplay,
     onSaveReplay,
 }) => {
-    const winnerName = !battleSetup || battleSetup.factions === 2
+    const isLogsOpen = useWindowState('logs')?.isOpen ?? false;
+    /** 紀錄視窗開著就讓位給它。手機的視窗是底部面板，不讓 */
+    const isAside = isLogsOpen && !isCompact;
+    const isDraw = winner === null;
+    const winnerName = isDraw ? OUTCOME_TITLE.DRAW : !battleSetup || battleSetup.factions === 2
         ? getFactionSkin(winner).name
         : battleSetup.unitsPerFaction === 1
             ? (winnerId ? `最後倖存者 (${winnerId})` : '最後倖存者')
@@ -44,6 +56,7 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
             className="pointer-events-auto absolute inset-0 flex overflow-y-auto ui-scrim mat-blur"
             style={{ zIndex: UI_Z.OVERLAY }}
         >
+            {isAside && <Side minWidth={roomFor(WINDOW_DEF_MAP.logs)} />}
             <div
                 data-window-avoid
                 className={cn(
@@ -51,7 +64,7 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
                     isCompact ? 'p-5 gap-3' : 'p-8 gap-5',
                 )}
             >
-                {(!battleSetup || battleSetup.factions === 2) && (
+                {!isDraw && (!battleSetup || battleSetup.factions === 2) && (
                     <img
                         src={`${import.meta.env.BASE_URL}assets/ui/victory-${winner === Team.BLUE ? 'blue' : 'red'}.webp`}
                         alt=""
@@ -65,14 +78,16 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
                     <h2
                         className={cn(
                             'ui-heading text-ui-display',
-                            winner === Team.BLUE ? 'text-accent' : 'text-danger',
+                            isDraw ? OUTCOME_TONE.DRAW : winner === Team.BLUE ? 'text-accent' : 'text-danger',
                         )}
                     >
                         {winnerName}
                     </h2>
-                    <h3 className="ui-heading text-ui-title text-fg-primary">
-                        VICTORY
-                    </h3>
+                    {!isDraw && (
+                        <h3 className="ui-heading text-ui-title text-fg-primary">
+                            VICTORY
+                        </h3>
+                    )}
                 </div>
 
                 <div className={cn('h-px w-24 mx-auto bg-line-subtle/20 rounded-ui-pill', isCompact ? 'mb-2' : 'mb-4')} />
@@ -127,6 +142,7 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
                     </Button>
                 </div>
             </div>
+            {isAside && <Side minWidth={UI_WINDOW.MAXIMIZE_MARGIN} />}
         </div>
     );
 };

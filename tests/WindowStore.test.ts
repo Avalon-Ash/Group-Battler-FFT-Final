@@ -8,6 +8,7 @@ import {
     getWindowLayerZ,
     getTopmostWindow,
     getEscTarget,
+    placeAll,
     placeWindow,
 } from '../components/ui/window/windowStore';
 import { WINDOW_DEFINITIONS } from '../data/ui/windows';
@@ -192,6 +193,20 @@ describe('WindowStore & Window Clamping/Restoration', () => {
                 expect(taken.some((o) => overlaps(rect!, o))).toBe(false);
                 taken.push(rect!);
             }
+        });
+
+        it('1440x900: every manual window fits once they shrink together, and none goes under its minimum size', () => {
+            const bars = barsAt(1440, 900);
+            const rects = placeAll(manual, { width: 1440, height: 900 }, bars)!;
+            expect(rects).toHaveLength(manual.length);
+            rects.forEach((rect, i) => {
+                expect([...bars, ...rects.slice(i + 1)].some((o) => overlaps(rect, o)), manual[i].id).toBe(false);
+                expect(rect.width >= manual[i].minSize.width && rect.height >= manual[i].minSize.height, manual[i].id).toBe(true);
+            });
+        });
+
+        it('1366x640: there is no room for all of them even at minimum size, so nothing is moved', () => {
+            expect(placeAll(manual, { width: 1366, height: 640 }, barsAt(1366, 640))).toBeNull();
         });
 
         it('keeps the default spot (just below the toolbar row) when it is free, and gives up when only a sliver is left', () => {

@@ -84,6 +84,29 @@ export function placeWindow(
     return best;
 }
 
+/**
+ * 一次排好幾個視窗：大家一起縮小，縮到彼此不壓、也不壓 blocked 為止，盡量少縮。全部擠到最小還放不下回傳 null。
+ */
+export function placeAll(
+    defs: readonly Pick<WindowDef, 'defaultRect' | 'minSize'>[],
+    viewport: { width: number; height: number },
+    blocked: readonly WindowRect[],
+    gap: number = UI_WINDOW.PLACE_GAP_PX,
+): WindowRect[] | null {
+    const between = (min: number, max: number, share: number) => Math.round(min + (max - min) * share);
+    for (const share of UI_WINDOW.PLACE_SHRINK_STEPS) {
+        const placed: WindowRect[] = [];
+        for (const { defaultRect: want, minSize } of defs) {
+            const size = { width: between(minSize.width, want.width, share), height: between(minSize.height, want.height, share) };
+            const rect = placeWindow({ defaultRect: { ...want, ...size }, minSize }, viewport, [...blocked, ...placed], gap);
+            if (!rect) break;
+            placed.push(rect);
+        }
+        if (placed.length === defs.length) return placed;
+    }
+    return null;
+}
+
 /** 視窗要讓開的東西：操作列、選單鈕、入口鈕、結算卡 */
 const CONTROLS = '[data-window-avoid]';
 /** 只算裡面按得到的 */
@@ -100,6 +123,9 @@ const viewportSize = () => ({ width: window.innerWidth, height: window.innerHeig
 const placeGap = (): number => window.matchMedia('(pointer: coarse)').matches
     ? UI_WINDOW.HANDLE_PX_COARSE - UI_WINDOW.HANDLE_INNER_PX_COARSE
     : UI_WINDOW.PLACE_GAP_PX;
+
+/** 畫面左邊放得下這個視窗（擠到最小寬）要留多寬：結算卡兩側都不夠時照它往右讓 */
+export const roomFor = (def: Pick<WindowDef, 'minSize'>): number => UI_WINDOW.MAXIMIZE_MARGIN + def.minSize.width + placeGap();
 
 const titleBarOf = (rect: WindowRect): WindowRect => ({ ...rect, height: UI_WINDOW.TITLE_BAR_PX });
 
@@ -274,7 +300,7 @@ export class WindowStore {
     private _saveTimer: ReturnType<typeof setTimeout> | null = null;
     /** 現在的版面（操作列的位置＋看得到的視窗）、從什麼時候開始是這樣、有沒有排過（makeWay） */
     private _layout = { key: '', since: 0, arranged: false };
-    /** 為了讓開操作列而挪走的視窗原本在哪：擋路的東西走了就搬回去 */
+    /** 為了讓開操作列、或一起縮小（_squeeze）而挪走的視窗原本在哪：擋路的東西走了就搬回去 */
     private _home: Map<string, WindowRect> = new Map();
     /** 載入時就開著、還沒排過的：舊存檔的預設位置彼此疊著，第一次排要散開（makeWay） */
     private _unarranged: Set<string> = new Set();
@@ -336,12 +362,21 @@ export class WindowStore {
         const win = this._windows[id];
         if (!win) return;
         const def = this._defs.get(id);
+        // 已經開著的只提到最前面，不重排
+        const isPlacing = !win.isOpen && win.auto && def !== undefined;
         if (!win.isOpen) this._home.delete(id);
-        if (!win.isOpen && win.auto && def) win.rect = this._place(win, def) ?? { ...def.defaultRect };
+        if (isPlacing) win.rect = this._place(win, def) ?? { ...def.defaultRect };
         win.isOpen = true;
         this._raise(win);
         this._notify();
         this._scheduleSave();
+        // 視窗一開，結算卡會往旁邊讓（VictoryOverlay）：React 這時才排進微工作，等它畫完、上螢幕之前再排一次，視窗才不會先閃在別處
+        if (isPlacing) queueMicrotask(() => {
+            const rect = win.isOpen && win.auto ? this._place(win, def) : null;
+            if (!rect || isSameRect(rect, win.rect)) return;
+            win.rect = rect;
+            this._notify();
+        });
     }
 
     public close(id: WindowId): void {
@@ -442,6 +477,7 @@ export class WindowStore {
         this._layout.arranged = true;
 
         const gap = placeGap();
+        this._goHomeTogether(shown, controls, gap);
         for (const win of shown) {
             const def = this._defs.get(win.id);
             const isFirst = this._unarranged.delete(win.id);
@@ -465,8 +501,34 @@ export class WindowStore {
         this._scheduleSave();
     }
 
+    /** 一起縮小過的視窗，擠的人走了就一起回到原來的大小與位置（一個一個試會被還沒回去的擋住） */
+    private _goHomeTogether(shown: readonly WindowState[], controls: readonly WindowRect[], gap: number): void {
+        const moved = shown.filter((w) => w.auto && this._home.has(w.id));
+        if (moved.length === 0) return;
+        const rects = shown.map((w) => (moved.includes(w) ? clampRect(this._home.get(w.id)!, viewportSize(), this._defs.get(w.id)?.minSize) : this._displayed(w)));
+        if (rects.some((r, i) => touches(r, controls, gap) || touches(r, rects.slice(i + 1), gap))) return;
+        for (const win of moved) {
+            win[win.prevRect ? 'prevRect' : 'rect'] = this._home.get(win.id)!;
+            this._home.delete(win.id);
+        }
+    }
+
+    /** 放不下時把沒擺過的視窗連同 win 一起縮小重排，回傳 win 的位置；別的視窗記下原位，之後搬得回去。最小尺寸也放不下就不動、回傳 null */
+    private _squeeze(win: WindowState, def: WindowDef, controls: readonly WindowRect[], gap: number): WindowRect | null {
+        const others = this._shown().filter((w) => w !== win);
+        const movable = others.filter((w) => w.auto && !w.isMaximized && !w.isCollapsed && this._defs.has(w.id));
+        const fixed = others.filter((w) => !movable.includes(w)).map((w) => this._displayed(w));
+        const rects = placeAll([...movable.map((w) => this._defs.get(w.id)!), def], viewportSize(), [...controls, ...fixed], gap);
+        if (!rects) return null;
+        movable.forEach((w, i) => {
+            if (!this._home.has(w.id)) this._home.set(w.id, w.rect);
+            w.rect = rects[i];
+        });
+        return rects[movable.length];
+    }
+
     /**
-     * 沒擺過的視窗放哪：讓開操作列和別的視窗；窗太多放不下就只讓開別的視窗的標題列（關閉鈕要按得到），再不行只讓開操作列。
+     * 沒擺過的視窗放哪：讓開操作列和別的視窗；放不下就大家一起縮小；再不行只讓開別的視窗的標題列（關閉鈕要按得到），最後只讓開操作列。
      * 平板橫放時結算卡兩邊都放不下一個視窗：可以蓋到卡片、用到畫面最上緣，按鈕要露出來。
      * 手機一次只有一個底部面板，不排。
      */
@@ -475,6 +537,7 @@ export class WindowStore {
         const [viewport, controls, gap] = [viewportSize(), rectsOf(CONTROLS), placeGap()];
         const windows = this._shown().filter((w) => w !== win).map((w) => this._displayed(w));
         return placeWindow(def, viewport, [...controls, ...windows], gap)
+            ?? this._squeeze(win, def, controls, gap)
             ?? placeWindow(def, viewport, [...controls, ...windows.map(titleBarOf)], gap)
             ?? placeWindow(def, viewport, controls, gap)
             ?? placeWindow(def, viewport, rectsOf(CONTROL_BUTTONS), gap, UI_WINDOW.MAXIMIZE_MARGIN);

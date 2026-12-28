@@ -17,11 +17,14 @@ export const HUD_ANCHOR = {
     textGap: 30,
 } as const;
 
-/** 戰場畫面上的標籤（FPS、DIRECTOR_CAM_FEED、TRK_ID、SUDDEN DEATH）：和介面標題同一套字，index.tsx 載入 400 與 700 兩種粗細 */
+/** 戰場畫面上的標籤與橫幅用的字：和介面標題同一套，index.tsx 只載入 400 與 700 兩種粗細，沒有斜體 */
+const HUD_LABEL_FAMILY = '"JetBrains Mono", Consolas, monospace';
+
+/** 戰場畫面上的標籤（FPS、DIRECTOR_CAM_FEED、TRK_ID、SUDDEN DEATH）；LAST STAND 的在 LAST_STAND_BANNER */
 export const HUD_LABEL_FONT = {
-    SMALL: '10px "JetBrains Mono", Consolas, monospace',
-    SMALL_BOLD: 'bold 10px "JetBrains Mono", Consolas, monospace',
-    ALERT: 'bold 14px "JetBrains Mono", Consolas, monospace',
+    SMALL: `10px ${HUD_LABEL_FAMILY}`,
+    SMALL_BOLD: `bold 10px ${HUD_LABEL_FAMILY}`,
+    ALERT: `bold 14px ${HUD_LABEL_FAMILY}`,
 } as const;
 
 /** 戰鬥浮字的字級與版面（EventHUDMapper）；顏色在 DAMAGE_TEXT_COLORS */
@@ -167,15 +170,15 @@ export const LAST_STAND_BANNER = {
     BANNER_H: 40,
     BANNER_TOP: 'rgba(15, 23, 42, 0.9)',
     BANNER_BOTTOM: 'rgba(15, 23, 42, 0)',
-    TITLE: 'L A S T   S T A N D',
+    TITLE: 'LAST STAND',
     TITLE_SIZE: 28,
-    TITLE_FONT: '900 italic 28px "Arial Black", sans-serif',
+    TITLE_FONT: `bold 28px ${HUD_LABEL_FAMILY}`,
     TITLE_Y: 34,
     TITLE_STROKE: '#000',
     TITLE_STROKE_W: 4,
     TITLE_GLOW_BLUR: 10,
     SUBTITLE: 'ALL DEFENSES COLLAPSED • HEALING DISABLED',
-    SUBTITLE_FONT: 'bold 12px "Segoe UI", sans-serif',
+    SUBTITLE_FONT: `bold 12px ${HUD_LABEL_FAMILY}`,
     SUBTITLE_COLOR: '#cbd5e1',
     SUBTITLE_Y: 61,
 } as const;

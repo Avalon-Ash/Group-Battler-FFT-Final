@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { GameEngine } from '../engine/game';
 import { MatchFlowSystem } from '../engine/systems/match/MatchFlowSystem';
-import { selectSessionView } from '../engine/systems/ui/views/session';
+import { appModeOf, selectSessionView } from '../engine/systems/ui/views/session';
 import { SIM_STEP_S } from '../engine/core/Replay';
 import { GAME_APP_PARAM } from '../constants';
 import type { MatchPhase, UICommand } from '../types';
@@ -108,6 +108,26 @@ describe('MatchFlowSystem', () => {
         expect(flow.phase).toBe('RESULT_HOLD');
         expect(e.agents.length).toBeGreaterThan(0);
         expect(starts).toBe(0);
+    }, 60000);
+
+    it('手動模式打成平手也進結算畫面；結算慢動作中按暫停還不算打完；重開就離開結算', () => {
+        const { e, flow } = make();
+        const mode = () => appModeOf(selectSessionView(e));
+        flow.newBattlefield();
+        expect(mode()).toBe('MANUAL');
+        e.bus.emit('UI_COMMAND', { type: 'START_GAME' });
+        finish(e, true);
+        runUntil(e, flow, () => e.state.victory.isFinishing);
+        e.bus.emit('UI_COMMAND', { type: 'STOP_GAME' });
+        expect(mode()).toBe('MANUAL');
+
+        e.bus.emit('UI_COMMAND', { type: 'START_GAME' });
+        runUntil(e, flow, () => flow.phase === 'RESULT_HOLD');
+        expect(selectSessionView(e).winner).toBeNull();
+        expect(mode()).toBe('GAME_OVER');
+
+        e.bus.emit('UI_COMMAND', { type: 'RESET_GAME' });
+        expect(mode()).toBe('MANUAL');
     }, 60000);
 
     it('重開之後立刻讀（還沒 update）就沒有上一場的勝方', () => {

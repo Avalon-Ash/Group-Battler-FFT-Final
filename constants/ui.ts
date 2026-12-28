@@ -23,6 +23,8 @@ export const UI_WINDOW = {
     PLACE_GAP_PX: 8,
     /** 程式排的位置不高過這條線：地圖工具列那一排（UI_PIN.TOOLBAR_MARGIN 40＋高 46＋間隔 8）留空。展示模式沒有工具列，但那時開的視窗會跟著進手動模式 */
     PLACE_TOP_PX: 94,
+    /** 視窗太多放不下時一起縮小重排（placeAll）：依序試預設與最小尺寸之間的這幾個比例，1＝預設、0＝最小，第一個放得下的就用 */
+    PLACE_SHRINK_STEPS: [0.75, 0.5, 0.25, 0],
     /** 標題列高：ToolWindow 的 h-10 是 40，檢查器是 --ui-status-action 的 44，取大的 */
     TITLE_BAR_PX: 44,
     /** 操作列停在同一個位置這麼久才重排視窗（ms，windowStore.makeWay）：延遲載入、還沒定位的中間畫面不算。要短於介面的輪詢間隔 1000 / UI_SETTINGS.SNAPSHOT_HZ */

@@ -56,6 +56,8 @@ function App() {
   }, [state.isPlayMode, state.playOutcome, windowActions]);
 
   const isGameOver = state.appMode === 'GAME_OVER';
+  /** 結算中：手動與 PLAY 看有沒有打完（平手沒有勝方），展示模式從分出勝負到下一局開打 */
+  const isOver = isGameOver || state.winner !== null || state.playOutcome !== null;
   // PLAY 的結算和手動模式的結算開同一組視窗（戰鬥記錄）；appMode 這時仍是 PLAY
   const windowMode = state.playOutcome !== null ? 'GAME_OVER' : state.appMode;
   const hideHUD = state.isShowcaseMode || isGameOver || state.isPlayMode;
@@ -109,15 +111,14 @@ function App() {
         <PlaybackHUD
             hidden={hideHUD}
             isPlaying={state.isPlaying}
-            winner={state.winner}
+            isOver={isOver}
             onTogglePlay={actions.togglePlay}
             onRestart={actions.handleReset}
             onRandom={actions.handleRandomBattlefield}
             onShowcase={actions.startShowcase}
         />
       </Suspense>
-      {/* 有勝方就收起選單：手動模式的結算畫面，以及展示模式從分出勝負到下一局開打之間；PLAY 平手沒有勝方，結算也收 */}
-      {state.winner === null && state.playOutcome === null && (
+      {!isOver && (
           <SystemMenu 
               mode={state.appMode}
               onLoadReplay={actions.loadReplay}
@@ -141,6 +142,7 @@ function App() {
                 selectedAgent={state.selectedAgent}
                 isShowcaseMode={state.isShowcaseMode}
                 isPlayMode={state.isPlayMode}
+                isGameOver={isGameOver}
                 spawnMode={state.spawnMode}
                 draftRole={state.draftRole}
                 draftBodyType={state.draftBodyType}
