@@ -1,5 +1,4 @@
 import React, { useRef } from 'react';
-import type { Team } from '../../types';
 import { useDraggable } from '../../hooks/useDraggable';
 import { useCompactViewport } from '../../hooks/useCompactViewport';
 import { VIEW_INSET_KIND } from '../../hooks/useViewInsets';
@@ -13,7 +12,8 @@ import { cn } from './primitives/cn';
 interface PlaybackHUDProps {
     hidden: boolean;
     isPlaying: boolean;
-    winner: Team | null;
+    /** 這一場打完了（含平手）：播放鍵停用 */
+    isOver: boolean;
     onTogglePlay: () => void;
     onRestart: () => void;
     onRandom: () => void;
@@ -23,7 +23,7 @@ interface PlaybackHUDProps {
 export const PlaybackHUD: React.FC<PlaybackHUDProps> = ({
     hidden,
     isPlaying,
-    winner,
+    isOver,
     onTogglePlay,
     onRestart,
     onRandom,
@@ -70,7 +70,7 @@ export const PlaybackHUD: React.FC<PlaybackHUDProps> = ({
                         onTogglePlay();
                     }}
                     onPointerDown={(e) => e.stopPropagation()}
-                    disabled={winner !== null}
+                    disabled={isOver}
                 >
                     {isPlaying ? <Icons.Pause className="h-4 w-4" /> : <Icons.Play className="h-4 w-4" />}
                 </IconButton>

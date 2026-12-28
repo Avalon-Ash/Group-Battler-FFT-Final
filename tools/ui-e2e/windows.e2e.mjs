@@ -1816,9 +1816,10 @@ const runDrawSuite = async () => {
             winner: window.__TACTICAL_ENGINE__.state.victory.winningTeam,
             menu: document.querySelectorAll('[data-testid="system-menu-button"]').length,
             toolbar: document.querySelectorAll('[data-testid="map-toolbar"]').length,
+            canPlay: !document.querySelector('[data-testid="playback-play-btn"]').disabled,
         }), CARD);
     };
-    const isDraw = (got) => JSON.stringify(got) === JSON.stringify({ title: 'DRAW', winner: null, menu: 0, toolbar: 0 });
+    const isDraw = (got) => JSON.stringify(got) === JSON.stringify({ title: 'DRAW', winner: null, menu: 0, toolbar: 0, canPlay: false });
     const first = await look();
     ok('draw: the result card says DRAW and the editing bars are gone', isDraw(first), JSON.stringify(first));
     await page.click(CARD);
