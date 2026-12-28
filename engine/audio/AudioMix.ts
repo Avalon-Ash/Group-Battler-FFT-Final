@@ -1,6 +1,6 @@
 import { AUDIO_MIX, AUDIO_REVERB_BY_SCENE, AUDIO_REVERB_DEFAULT, AUDIO_TIERS, type AudioTier } from '../../constants';
 import { createRandomStream } from '../math/rng';
-import { dbGain } from './cueLevel';
+import { DB_PER_DECADE, dbGain } from './cueLevel';
 
 type ReverbProfile = typeof AUDIO_REVERB_DEFAULT;
 
@@ -9,7 +9,7 @@ function highpass(ctx: BaseAudioContext, hz: number): BiquadFilterNode {
     filter.type = 'highpass';
     filter.frequency.value = hz;
     // Web Audio expresses low/high-pass Q in dB.
-    filter.Q.value = 20 * Math.log10(Math.SQRT1_2);
+    filter.Q.value = DB_PER_DECADE * Math.log10(Math.SQRT1_2);
     return filter;
 }
 
@@ -19,8 +19,8 @@ function filterImpulse(samples: Float32Array, hz: number, rate: number, high: bo
     const cos = Math.cos(angle);
     const alpha = Math.sin(angle) * Math.SQRT1_2;
     const b0 = (1 + (high ? cos : -cos)) / 2 / (1 + alpha);
-    const b1 = (high ? -2 : 2) * b0;
-    const a1 = -2 * cos / (1 + alpha);
+    const b1 = 2 * (high ? -b0 : b0);
+    const a1 = -(2 * cos) / (1 + alpha);
     const a2 = (1 - alpha) / (1 + alpha);
     let z1 = 0;
     let z2 = 0;
@@ -40,7 +40,7 @@ function createImpulse(ctx: BaseAudioContext, profile: ReverbProfile): AudioBuff
     for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
         const samples = buffer.getChannelData(channel);
         for (let i = 0; i < samples.length; i++) {
-            const gaussian = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+            const gaussian = Math.sqrt(-(2 * Math.log(1 - random()))) * Math.cos(2 * Math.PI * random());
             samples[i] = gaussian * Math.exp(-i / sampleRate / profile.decayTauS);
         }
         filterImpulse(samples, AUDIO_MIX.reverb.highpassHz, sampleRate, true);

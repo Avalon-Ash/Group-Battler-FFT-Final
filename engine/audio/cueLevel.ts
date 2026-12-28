@@ -1,6 +1,8 @@
 import { AUDIO_MIX, AUDIO_TIERS, type AudioTier } from '../../constants';
 
 type CueLevel = { rms: number; peak: number };
+/** 振幅每差十倍是幾分貝 */
+export const DB_PER_DECADE = 20;
 const levels = new WeakMap<AudioBuffer, CueLevel>();
 
 export function measureCueLevel(buffer: AudioBuffer): CueLevel {
@@ -29,7 +31,7 @@ export function measureCueLevel(buffer: AudioBuffer): CueLevel {
 }
 
 export function dbGain(db: number): number {
-    return 10 ** (db / 20);
+    return 10 ** (db / DB_PER_DECADE);
 }
 
 export function cueGain(buffer: AudioBuffer, tier: AudioTier, variation = 1, secondaryLead = false): number {
