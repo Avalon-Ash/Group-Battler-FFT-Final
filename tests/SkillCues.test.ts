@@ -27,7 +27,9 @@ describe('skillCues', () => {
         ['mb_u3', 'ULT_ARCANE'], ['tr_u4', 'ULT_VOID'], ['sr_u3', 'ULT_VOID'],
     ])('%s lands as %s', (id, cue) => expect(ultCue(id)).toBe(cue));
 
-    it('the sword storm and the arrow volley keep their own take', () => {
+    it('the meteor falls with its own sound, and the sword storm and the arrow volley keep their own take', () => {
+        expect(castCue(skill('mr_u1'))).toBe('CHARGE_METEOR');
+        expect(castCue(skill('rr_u3'))).toBe('CHARGE_FIRE');
         const takes = ['wb_u4', 'rb_u5'].map(id => CUE_TABLE[ultCue(id)].files[ultVariant(id)!]);
         expect(takes).toEqual(['assets/audio/sfx/ult_blade_1.ogg', 'assets/audio/sfx/ult_blade_2.ogg']);
         expect(ultVariant('mr_u1')).toBeUndefined();

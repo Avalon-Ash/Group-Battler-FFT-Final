@@ -28,8 +28,8 @@ const ELEMENT_CUES: Readonly<Record<Element, ElementCues>> = {
 const DARK: ReadonlySet<Element> = new Set<Element>(['VOID', 'BLOOD', 'POISON']);
 
 /** 元素推不出來的：隕石比一般的火重得多；兩招連砍連射的節奏就是聲音本身 */
-const ULT_OWN: Readonly<Partial<Record<string, { cue: CueId; variant?: number }>>> = {
-    mr_u1: { cue: 'ULT_METEOR' },
+const ULT_OWN: Readonly<Partial<Record<string, { cue: CueId; charge?: CueId; variant?: number }>>> = {
+    mr_u1: { cue: 'ULT_METEOR', charge: 'CHARGE_METEOR' },
     wb_u4: { cue: 'ULT_BLADE', variant: 0 },
     rb_u5: { cue: 'ULT_BLADE', variant: 1 },
 };
@@ -76,7 +76,7 @@ export function ultCue(skillId: string | undefined): CueId {
 
 export function castCue(skill: Partial<Skill> | undefined): CueId {
     const cues = ELEMENT_CUES[elementOf(skill)];
-    return skill?.tag === 'ULT' ? cues.charge : cues.cast;
+    return skill?.tag === 'ULT' ? ULT_OWN[skill.id ?? '']?.charge ?? cues.charge : cues.cast;
 }
 
 export function projectileCue(skill: Partial<Skill> | undefined): CueId {

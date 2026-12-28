@@ -86,9 +86,10 @@ def mix(length, *layers):
     return y
 
 
-def master(x, crest, hp, tail):
-    """短窗軟限幅。留住瞬態，避免把密集小招壓成一整片；峰值預留 Vorbis 編碼餘量。"""
+def master(x, crest, hp, tail, edge=0):
+    """短窗軟限幅。留住瞬態，避免把密集小招壓成一整片；峰值預留 Vorbis 編碼餘量。edge 是 4.5 kHz 以上多亮幾分貝：刃口、碎裂的清楚度"""
     x = filt(x, hp, 13500)
+    if edge: x = x + (db(edge) - 1) * filt(x, 4500, None, 1)
     x /= np.abs(x).max()
     # 引擎取全檔最響 150 ms，單聲峰值上限 −7 dB。
     for drive in np.geomspace(.6, 9, 32):
@@ -151,6 +152,9 @@ def crack(i): return load(f'Break_0{i}')
 def crunch(i): return load(f'explosion_crunch_00{i}')
 def blast(i): return load(f'BlastImpact_0{i}')
 def spell(kind, i): return load(f'{kind} Spell Impact {i}_')
+# 重量用錄音裡真的低頻：重砲的短促一頂給近戰，低頻爆炸給奧義落地
+def kick(i, length=.22): return strike(load(f'HeavyShot_0{i}'), length, 0, 38, 190)
+def boom(i, length): return strike(load(f'low_frequency_explosion_00{i}'), length, 0, 34, 150)
 
 
 def steel(i, length=.15, semis=-7):
@@ -227,13 +231,13 @@ def combat(name, v):
         skin = strike(punch(k, False), .081, [-4, 1, -6, -2][k], 92)
         edge = [lambda: steel(4, .078), lambda: wet(1, .08), lambda: steel(3, .08, -5),
                 lambda: strike(crack(1), .075, -2, 420, 3200)][k]()
-        return mix(.215, (0, 0, skin), (.004, -5, edge),
+        return mix(.215, (0, 0, skin), (0, -1, kick(1 + k % 3, .12)), (.004, -3, edge),
                    (0, -2, burst(s, .13, .028, 106, 245)),
                    (.009, -5, strike(crack(1 + k % 2), .135, -3, 340, 1900)))
     if name == 'hit_heavy':
         # 先破甲，再傳到身體；第二、四種偏入肉。用實錄低中頻取代持續的低音音符。
         edge = steel([0, 4, 2, 5][k], .12, -10) if k % 2 == 0 else wet(k, .14)
-        return mix(.335, (.005, 0, strike(punch(v), .29, [-2, 0, -1, -3][k], 63)),
+        return mix(.335, (0, 4, kick(1 + k % 3)), (.005, 0, strike(punch(v), .29, [-2, 0, -1, -3][k], 63)),
                    (0, -2, strike(crack(1 + k % 2), .14, -v, 225, 2600)),
                    (.009, -6, edge), (.023, -7, strike(crunch([2, 1, 0, 3][k]), .24, -3, 90, 780)))
     if name == 'slash':
@@ -245,7 +249,7 @@ def combat(name, v):
                    (.055, -6, arrow(k)))
     if name == 'shield':
         # 盾面接住，短促的扣鎖隨後合上。
-        return mix(.34, (0, 0, strike(punch([2, 3, 1][k]), .26, 2, 84)),
+        return mix(.34, (0, 1, kick(v, .18)), (0, 0, strike(punch([2, 3, 1][k]), .26, 2, 84)),
                    (0, -3, steel([0, 2, 4][k], .14, -11)), (.054, -6, steel(3, .086, -5-k)),
                    (.012, -4, rush(s, .28, 780, 200, .035, .85)))
     if name == 'cc_stun':
@@ -323,7 +327,7 @@ SMALLS = {'magic_fire': 3, 'magic_ice': 3, 'magic_heal': 3, 'magic_lightning': 3
 
 
 # ---------- 蓄力：由檔尾回推，詠唱較短時引擎跳過檔頭 ----------
-CHARGES = ['fire', 'ice', 'lightning', 'holy', 'arcane', 'void', 'blood', 'poison', 'physical']
+CHARGES = ['fire', 'ice', 'lightning', 'holy', 'arcane', 'void', 'blood', 'poison', 'physical', 'meteor']
 CHARGE_S = 1.45
 
 
@@ -342,6 +346,10 @@ def charge(name):
     if name == 'fire':
         parts = [(.66, -4, strike(spell('Fire', 5), .66, -3, 88, 1800)[::-1]),
                  (.24, 0, flame(11, .24)[::-1]), (.25, -11, forks(12, .25, 24))]
+    elif name == 'meteor':
+        # 巨石燒著往下掉：呼嘯由高往低、越近越響，底下的隆隆聲跟著起來。
+        parts = [(1.1, 0, rush(15, 1.1, 1700, 260, .45, .02)), (1.0, -3, burst(16, 1.0, 9, 60, 190) * np.linspace(0, 1, SR)),
+                 (.95, -2, flame(17, .95)[::-1])]
     elif name == 'ice':
         parts = [(.48, -5, scatter(spell('Ice', 1), 21, .48, 14, 1350, 6800)[::-1]),
                  (.29, 0, rush(22, .29, 440, 1450, .2, .28))]
@@ -350,7 +358,7 @@ def charge(name):
                  (.18, -1, rush(32, .18, 1800, 250, .105, .38))]
     elif name == 'holy':
         # 光劍和祝福共用，只有一層輕的金屬摩擦，主體是下行的風柱。
-        parts = [(.62, -8, steel(5, .39, -13)[::-1]), (.58, -2, rush(41, .58, 1450, 305, .49, .15)),
+        parts = [(.62, -8, steel(5, .39, -13)[::-1]), (.78, 0, rush(41, .78, 1450, 305, .34, .08)),
                  (.21, 0, strike(spell('Wind', 3), .21, 1, 105, 980)[::-1])]
     elif name == 'arcane':
         parts = [(.44, -4, forks(51, .44, 42)[::-1]), (.4, 0, rush(52, .4, 260, 1800, .35, .11))]
@@ -375,7 +383,8 @@ def charge(name):
     y = mix(s, (0, -9, bed), *((s-before, gain, x) for before, gain, x in parts))
     # 保住天降預告的第一下，最後 160 ms 逐步把重心帶回落地前。
     t = np.arange(len(y)) / SR
-    return fade(y, 1.18, .023) * (.58 + .42 * np.clip((t - (s - .16)) / .13, 0, 1))
+    # 光劍和隕石很早就看得到在往下掉，聲音跟著早點起來
+    return fade(y, {'meteor': .5, 'holy': .75}.get(name, 1.18), .023) * (.58 + .42 * np.clip((t - (s - .16)) / .13, 0, 1))
 
 
 # ---------- 奧義：零點是傷害，攻擊的超低頻由引擎另補 ----------
@@ -383,6 +392,8 @@ ULTS = ['fire', 'meteor', 'ice', 'lightning', 'holy', 'bless', 'arcane', 'void',
         'blood', 'pact', 'poison', 'quake', 'blade']
 
 
+# 落地最底下那一下比主體大幾分貝；祝福和血契沒有打人，不墊
+BOOM_DB = {'meteor': 6, 'quake': 6, 'fire': 3, 'lightning': 3, 'holy': 4, 'void': 3, 'ice': 2, 'blood': 2, 'poison': 2, 'arcane': 2, 'blade': 1}
 BLADE_STEP_S = .05
 BLADE_ACCENTS = (0, -5, -3, -6, -2, -4, -5, 0)
 
@@ -393,7 +404,9 @@ def vortex_phase(t):
 
 def landing(name, v):
     """低頻固定在中央。兩耳加減同一份高頻動作，手機合成單聲道時能還原原音。"""
-    mid = master(ult(name, v), 7.6, 39, .14)
+    x = ult(name, v)
+    if name in BOOM_DB: x = mix(len(x) / SR, (0, 0, x), (0, BOOM_DB[name], boom(0 if name in ('meteor', 'quake') else v - 1, min(.95, len(x) / SR))))
+    mid = master(x, 7.6, 34, .14, 9)
     t = np.arange(len(mid)) / SR
     motion = filt(mid, 530, 8700)
     if name in ('arcane', 'blood'):
@@ -605,10 +618,10 @@ def main():
     LIB, OUT = sys.argv[1], sys.argv[2]; want = tuple(sys.argv[3:]); os.makedirs(OUT, exist_ok=True)
     jobs = [(f'ult_{n}_{v}', lambda n=n, v=v: landing(n, v), 5)
             for n in ULTS for v in (1, 2)]
-    jobs += [(f'charge_{n}', lambda n=n: master(charge(n), 10, 76, .014), 4) for n in CHARGES]
-    jobs += [(f'{n}_{v}', lambda n=n, v=v: master(combat(n, v), 11, 59, .062), 5)
+    jobs += [(f'charge_{n}', lambda n=n: master(charge(n), 10, 60, .014, 5), 4) for n in CHARGES]
+    jobs += [(f'{n}_{v}', lambda n=n, v=v: master(combat(n, v), 11, 38, .062, 7), 5)
              for n, count in COMBAT.items() for v in range(1, count + 1)]
-    jobs += [(f'{n}_{v}', lambda n=n, v=v: master(small(n, v), 10, 85, .08), 4)
+    jobs += [(f'{n}_{v}', lambda n=n, v=v: master(small(n, v), 10, 85, .08, 6), 4)
              for n, count in SMALLS.items() for v in range(1, count + 1)]
     # 環境音左右同一個增益；−26 dB 只是檔案本身的響度，遊戲裡多大聲由 constants/audio.ts 定
     jobs += [(f'amb_{n}', lambda n=n: (lambda y: y / np.sqrt((y ** 2).mean()) * db(-26))(np.stack([filt(np.tile(ambience(n, c), 2), 30)[LOOP_S * SR:] for c in (0, 1)])), 3) for n in AMBIENCES]

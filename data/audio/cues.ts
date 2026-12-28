@@ -57,6 +57,7 @@ export type CueId =
     | 'ULT_QUAKE'
     | 'ULT_BLADE'
     | 'CHARGE_FIRE'
+    | 'CHARGE_METEOR'
     | 'CHARGE_ICE'
     | 'CHARGE_LIGHTNING'
     | 'CHARGE_HOLY'
@@ -313,6 +314,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
     // 第一檔八刀、第二檔八箭，固定速率讓第八段貼齊 0.35 秒。
     ULT_BLADE: { ...ultCueDef('blade'), pitchJitter: 0, throttleMs: 500 },
     CHARGE_FIRE: chargeCueDef('fire'),
+    CHARGE_METEOR: chargeCueDef('meteor'),
     CHARGE_ICE: chargeCueDef('ice'),
     CHARGE_LIGHTNING: chargeCueDef('lightning'),
     CHARGE_HOLY: chargeCueDef('holy'),

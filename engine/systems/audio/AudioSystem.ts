@@ -245,6 +245,7 @@ export class AudioSystem {
             case 'CAST_START': {
                 cueOpts.intensity = AUDIO_EVENT_PARAM.CAST_GAIN;
                 if (evt.skill?.tag === 'ULT') {
+                    cueOpts.intensity = AUDIO_EVENT_PARAM.CHARGE_GAIN;
                     cueOpts.owner = evt.sourceId;
                     cueOpts.delayS = (evt.skill.cast ?? 0) + ultImpactDelay(evt.skill.id) - AUDIO_EVENT_PARAM.CHARGE_S;
                 }

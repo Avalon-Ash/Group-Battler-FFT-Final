@@ -140,6 +140,9 @@
     "assets/audio/sfx/ult_blade_1.ogg",
     "assets/audio/sfx/ult_blade_2.ogg"
   ],
+  "CHARGE_METEOR": [
+    "assets/audio/sfx/charge_meteor.ogg"
+  ],
   "CHARGE_FIRE": [
     "assets/audio/sfx/charge_fire.ogg"
   ],
