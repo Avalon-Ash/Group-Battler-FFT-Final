@@ -52,7 +52,8 @@ interface GameInputProps {
     spawnMode: 'RANDOM' | 'DRAFT';
     draftRole: Role;
     draftBodyType?: BodyTypeId;
-    winner: Team | null;
+    /** 這一場打完了：盤面不收編輯 */
+    isOver: boolean;
     /** 目前選取的單位：它是玩家控制的話，點擊會變成指令（契約 G3） */
     selectedAgent: Agent | null;
     onSelect: (a: Agent | null) => void;
@@ -77,7 +78,7 @@ export interface PlayPointerPort {
 const NO_ACTIVE_BUTTON = -1;
 
 export const useGameInput = (props: GameInputProps) => {
-    const { canvasRef, engine, rendererRef, tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent, onSelect, playPointerRef } = props;
+    const { canvasRef, engine, rendererRef, tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, isOver, selectedAgent, onSelect, playPointerRef } = props;
     const [pressedAgent, setPressedAgent] = useState<Agent | null>(null);
     const [draggedObstacle, setDraggedObstacle] = useState<DraggedObstacle | null>(null);
     const interactionMode = useRef<InteractionMode>('IDLE');
@@ -94,8 +95,8 @@ export const useGameInput = (props: GameInputProps) => {
     const lastHoverPointerRef = useRef<PointerSample | null>(null);
     const activePointers = useRef<Map<number, { x: number; y: number }>>(new Map());
     const cachedRectRef = useRef<DOMRect | null>(null);
-    const configRef = useRef({ tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent });
-    useEffect(() => { configRef.current = { tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent }; }, [tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, winner, selectedAgent]);
+    const configRef = useRef({ tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, isOver, selectedAgent });
+    useEffect(() => { configRef.current = { tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, isOver, selectedAgent }; }, [tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, isOver, selectedAgent]);
     
     const getHexFromEvent = (clientX: number, clientY: number) => {
         const cvs = canvasRef.current;
@@ -422,8 +423,8 @@ export const useGameInput = (props: GameInputProps) => {
         else activePointers.current.delete(e.pointerId);
     };
     const executePaintAction = (h: Hex) => {
-        const { tool, winner, selectedObstacle, spawnMode, draftRole, draftBodyType, hpInput } = configRef.current;
-        if (engine.isRunning || winner !== null) return;
+        const { tool, isOver, selectedObstacle, spawnMode, draftRole, draftBodyType, hpInput } = configRef.current;
+        if (engine.isRunning || isOver) return;
         const k = HexUtils.key(h);
         if (lastPaintHex.current === k) return; 
         lastPaintHex.current = k;

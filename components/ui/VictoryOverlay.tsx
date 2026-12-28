@@ -1,13 +1,15 @@
 import React from 'react';
 import { BattleSetup, Team } from '../../types';
 import { getFactionSkin } from '../../data/units/factionSkin';
+import { OUTCOME_TITLE, OUTCOME_TONE } from '../../data/ui/labels/outcome';
 import { UI_Z } from '../../constants';
 import { Button } from './primitives/Button';
 import { Icons } from './icons';
 import { cn } from './primitives/cn';
 
 export interface VictoryOverlayProps {
-    winner: Team;
+    /** null＝平手（場上沒有人活著） */
+    winner: Team | null;
     winnerId?: string | null;
     winnerSide?: number | null;
     battleSetup?: BattleSetup;
@@ -33,7 +35,8 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
     onReplay,
     onSaveReplay,
 }) => {
-    const winnerName = !battleSetup || battleSetup.factions === 2
+    const isDraw = winner === null;
+    const winnerName = isDraw ? OUTCOME_TITLE.DRAW : !battleSetup || battleSetup.factions === 2
         ? getFactionSkin(winner).name
         : battleSetup.unitsPerFaction === 1
             ? (winnerId ? `最後倖存者 (${winnerId})` : '最後倖存者')
@@ -51,7 +54,7 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
                     isCompact ? 'p-5 gap-3' : 'p-8 gap-5',
                 )}
             >
-                {(!battleSetup || battleSetup.factions === 2) && (
+                {!isDraw && (!battleSetup || battleSetup.factions === 2) && (
                     <img
                         src={`${import.meta.env.BASE_URL}assets/ui/victory-${winner === Team.BLUE ? 'blue' : 'red'}.webp`}
                         alt=""
@@ -65,14 +68,16 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
                     <h2
                         className={cn(
                             'ui-heading text-ui-display',
-                            winner === Team.BLUE ? 'text-accent' : 'text-danger',
+                            isDraw ? OUTCOME_TONE.DRAW : winner === Team.BLUE ? 'text-accent' : 'text-danger',
                         )}
                     >
                         {winnerName}
                     </h2>
-                    <h3 className="ui-heading text-ui-title text-fg-primary">
-                        VICTORY
-                    </h3>
+                    {!isDraw && (
+                        <h3 className="ui-heading text-ui-title text-fg-primary">
+                            VICTORY
+                        </h3>
+                    )}
                 </div>
 
                 <div className={cn('h-px w-24 mx-auto bg-line-subtle/20 rounded-ui-pill', isCompact ? 'mb-2' : 'mb-4')} />

@@ -116,8 +116,8 @@ function App() {
             onShowcase={actions.startShowcase}
         />
       </Suspense>
-      {/* 有勝方就收起選單：手動模式的結算畫面，以及展示模式從分出勝負到下一局開打之間；PLAY 平手沒有勝方，結算也收 */}
-      {state.winner === null && state.playOutcome === null && (
+      {/* 結算時收起選單：手動與 PLAY 看有沒有打完（平手沒有勝方），展示模式從分出勝負收到下一局開打 */}
+      {!isGameOver && state.winner === null && state.playOutcome === null && (
           <SystemMenu 
               mode={state.appMode}
               onLoadReplay={actions.loadReplay}
@@ -141,6 +141,7 @@ function App() {
                 selectedAgent={state.selectedAgent}
                 isShowcaseMode={state.isShowcaseMode}
                 isPlayMode={state.isPlayMode}
+                isGameOver={isGameOver}
                 spawnMode={state.spawnMode}
                 draftRole={state.draftRole}
                 draftBodyType={state.draftBodyType}

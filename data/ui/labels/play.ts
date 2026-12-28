@@ -36,8 +36,6 @@ export const PLAY_TEXT = {
     SAFE_FRAME_HINT: '顯示鏡頭跟隨框：主角不會離開這個框',
 } as const;
 
-export const PLAY_OUTCOME_TITLE = { WIN: 'VICTORY', LOSE: 'DEFEAT', DRAW: 'DRAW' } as const;
-
 /** 技能鈕上的縮寫字數（使用者 2026-11-24：圖示常常長一樣，鈕上加縮寫）；觸控鈕 48 px 寬、--ui-font-num 11 px，兩個字放得下 */
 export const SKILL_SHORT_LABEL_LENGTH = 2;
 /** 預設規則（skillShortLabel）會撞名或不成詞時的例外；tests/SkillShortLabel.test.ts 擋住同一個主角身上撞名 */
