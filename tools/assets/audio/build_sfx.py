@@ -412,7 +412,7 @@ def small(name, v):
                    (0, -6, forks(s, .14, 23)), (.017, -4, burst(s+1, .25, .06, 110, 260)))
     if name == 'magic_holy':
         return mix(.39, (0, 0, strike(spell('Wind', [3, 2, 5][k]), .31, 5, 115, 1100)),
-                   (0, -6, steel([4, 5, 1][k], .095, -10)), (.015, -4, rush(s, .36, 1500, 560, .043)))
+                   (0, -6, steel([4, 5, 1][k], .095, -10)), (.015, -4, rush(s, .36, 590, 2100, .043)))
     if name == 'magic_dark':
         return mix(.44, (0, 0, strike(spell('Wind', [1, 3, 5][k]), .39, -5, 85, 730)),
                    (0, -3, rush(s, .38, 730, 130)), (.025, -8, wet(k, .18)))
@@ -487,7 +487,7 @@ def charge(name):
         'meteor': lambda: [(0, sustain(after('Fire', 2, .3, 2.6), seed + 1, s, -5, 90, 1500)), (-4, gather(after('Earth', 1, .1, 1.4), seed + 2, s, 18, 260, 2600, .09))],
         'ice': lambda: [(-9, sustain(after('Ice', 3), seed + 1, s, -7, 120, 900)), (0, gather(after('Ice', 1, .05), seed + 2, s, 30, 400, 3600, .075))],
         'lightning': lambda: [(-6, sustain(after('Lightning', 1, .5, 2.9), seed + 1, s, -3, 60, 500)), (2, gather(after('Lightning', 4, .02, 1.2), seed + 2, s, 22, 900, 7500, .045))],
-        'holy': lambda: [(0, sustain(after('Wind', 3), seed + 1, s, 2, 380, 2600)), (-9, gather(steel(5, .3, -13), seed + 2, s, 9, 600, 4200, .09))],
+        'holy': lambda: [(0, sustain(after('Wind', 3), seed + 1, s, 2, 420, 1900)), (-9, gather(steel(5, .3, -13), seed + 2, s, 9, 600, 4200, .09))],
         'arcane': lambda: [(-5, sustain(after('Wind', 5), seed + 1, s, -6, 110, 700)), (0, gather(after('Wind', 4, .05), seed + 2, s, 15, 420, 2800, .13))],
         'void': lambda: [(0, sustain(seg(load('fs_251759'), .5, 2.7), seed + 1, s, -7, 60, 700)), (-6, gather(after('Wind', 2, .1), seed + 2, s, 12, 200, 1500, .11))],
         'blood': lambda: [(-6, sustain(after('Water', 3), seed + 1, s, -9, 80, 600)), (0, gather(wet(1, .5), seed + 2, s, 12, 160, 1300, .13))],
@@ -497,7 +497,8 @@ def charge(name):
     y = mix(s, (0, -14 if name == 'holy' else -3, rumble), *((0, gain, x) for gain, x in layers)) * surges(seed + 3, s)
     # 看得到東西從天上掉的才有呼嘯，而且是往下的；物理多幾聲出力
     if name == 'meteor': y = mix(s, (0, 0, y), (.35, -2, rush(15, 1.1, 1300, 230, .45, .02)))
-    if name == 'holy': y = mix(s, (0, 0, y), (.67, -2, rush(41, .78, 2300, 620, .34, .08)))
+    # 聖光這條十一招共用，只有光劍真的掉下來，所以壓低壓輕，別讓整段聽起來變亮
+    if name == 'holy': y = mix(s, (0, 0, y), (.67, -7, rush(41, .78, 900, 280, .34, .08)))
     if name == 'physical': y = mix(s, (0, 0, y), (s - .79, -6, ranks()))
     return fade(y, .12, .023)
 
@@ -577,7 +578,7 @@ def ult(name, v):
         return mix(.72, (0, 0, strike(punch([2, 4][k]), .34, -2)),
                    (0, -1, strike(crack(v), .31, -5, 125, 2300)),
                    (0, -4, steel([0, 2][k], .19, -12)), (.021, -5, steel([1, 5][k], .24, -6)),
-                   (.033, -3, rush(s, .49, 1700, 420, .046)),
+                   (.033, -3, rush(s, .49, 405, 1880, .046)),
                    (.155, -9, scatter(load('draw_knife3'), s+1, .45, 24, 1350, 7000, .032)))
     if name == 'bless':
         # 由胸腔向外吐氣，綠環展開時第二層浮起，光柱最後收細。氣流由高往低沉下來，不往上掃
@@ -599,20 +600,20 @@ def ult(name, v):
         return mix(1.45, (0, 0, strike(load(f'GravityBomb_0{v}'), .54, 0, 49, 1050)),
                    (0, -1, rush(s, .54, 950, 93, .006, .84)),
                    (.032, -3, strike(spell('Wind', [4, 1][k]), .85, -4, 77, 510)),
-                   (.014, -5, rush(s+1, 1.28, 760, 260, .036, .82) * spin),
+                   (.014, -5, rush(s+1, 1.28, 280, 860, .036, .82) * spin),
                    (.033, -13, forks(s+2, 1.28, 95) * spin),
                    (.57, -11, rush(s+3, .82, 400, 84, .084)))
     if name == 'blood':
         return mix(.63, (0, 0, strike(punch([1, 4][k]), .29, -3)),
-                   (0, -3, steel([5, 1][k], .16, -10)), (0, -3, rush(s, .42, 1500, 360, .022, .88)),
+                   (0, -3, steel([5, 1][k], .16, -10)), (0, -3, rush(s, .42, 310, 1910, .022, .88)),
                    (.009, -2, strike(spell('Water', [3, 1][k]), .37, -8, 95, 1230)),
                    (.027, -5, wet(k)), (.109, -10, scatter(load('slime_001'), s+1, .39, 12, 360, 2400)))
     if name == 'pact':
         beat = strike(punch([2, 3][k]), .24, -3, 57, 265)
         return mix(.82, (0, -1, fade(beat, .011, .16)), (.012, -2, wet(k)),
                    (0, -3, fade(strike(spell('Water', [2, 5][k]), .51, -8, 93, 890), .016, .31)),
-                   (.026, -4, rush(s+1, .35, 980, 360, .052, .81)),
-                   (.194, -6, pitch(beat, -3)), (.093, -5, rush(s, .685, 760, 230, .136, .79)))
+                   (.026, -4, rush(s+1, .35, 390, 1260, .052, .81)),
+                   (.194, -6, pitch(beat, -3)), (.093, -5, rush(s, .685, 265, 1050, .136, .79)))
     if name == 'poison':
         return mix(.91, (0, 0, strike(spell('Water', [5, 3][k]), .61, -6, 59, 4200)),
                    (0, -2, strike(crunch([0, 1][k]), .32, -2, 74, 670)),
