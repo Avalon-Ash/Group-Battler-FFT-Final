@@ -1,15 +1,13 @@
 
-// ╔══════════════════════════════════════════════════════════╗
-// ║  [CONTRACT] 全域型別主契約 — 所有系統的型別定義從這裡找 ║
-// ║                                                          ║
-// ║  補充型別位置：                                          ║
-// ║  → VFX 粒子 Schema（Particle、Decal 詳細欄位）          ║
-// ║    → types/VFXSchema.ts                                 ║
-// ║                                                          ║
-// ║  新增型別規則：                                          ║
-// ║  → Agent 型別 → engine/core/Agent.ts（此處為 type-only re-export）║
-// ║  → Enum（Role、Team、AnimState 等）→ engine/types/Enums.ts         ║
-// ╚══════════════════════════════════════════════════════════╝
+// [CONTRACT] 全域型別主契約 — 所有系統的型別定義從這裡找
+//
+// 補充型別位置：
+// → VFX 粒子 Schema（Particle、Decal 詳細欄位）
+//   → types/VFXSchema.ts
+//
+// 新增型別規則：
+// → Agent 型別 → engine/core/Agent.ts（此處為 type-only re-export）
+// → Enum（Role、Team、AnimState 等）→ engine/types/Enums.ts
 
 import { Team, Role, MovementType, ActionState, AnimState, AIState } from './engine/types/Enums';
 import type { SkillEditableField } from './data/ui/skillEditor';
@@ -493,6 +491,8 @@ export type UICommand =
     | { type: 'SET_VIEWPORT'; width: number; height: number }
     /** 契約 R3：畫面四邊被 UI 蓋住的寬度（CSS px）；導播與置中用扣掉它之後的有效區域 */
     | { type: 'SET_VIEW_INSETS'; top: number; right: number; bottom: number; left: number }
+    /** 地圖工具列在畫布上的位置（CSS px）；null＝沒有工具列。畫布上緣的警告會避開它，鏡頭不受影響 */
+    | { type: 'SET_TOP_BAR'; bar: { left: number; top: number; right: number; bottom: number } | null }
     | { type: 'SET_AUDIO_VOLUME'; bus: 'master' | 'music' | 'sfx' | 'ui'; volume: number }
     | { type: 'SET_AUDIO_MUTED'; muted: boolean }
     | { type: 'SET_AUDIO_ANNOUNCER'; enabled: boolean }
@@ -512,6 +512,7 @@ export type ViewCommand = Extract<UICommand, { type:
     | 'CAMERA_SNAP'
     | 'SET_VIEWPORT'
     | 'SET_VIEW_INSETS'
+    | 'SET_TOP_BAR'
     | 'SET_AUDIO_VOLUME'
     | 'SET_AUDIO_MUTED'
     | 'SET_AUDIO_ANNOUNCER'
@@ -597,9 +598,7 @@ export enum ToolType {
     DELETE = 'DELETE'
 }
 
-// ══════════════════════════════════════════════════════════════
 // UI Window System Types (SSOT)
-// ══════════════════════════════════════════════════════════════
 
 export type WindowId =
     | 'logs'
@@ -654,9 +653,7 @@ interface SerializedWindowState {
 
 export type SerializedWindowMap = Record<string, SerializedWindowState>;
 
-// ══════════════════════════════════════════════════════════════
 // Unit Appearance & Body Types (SSOT)
-// ══════════════════════════════════════════════════════════════
 
 export type BodyTypeId = 'MALE' | 'FEMALE';
 
@@ -668,9 +665,7 @@ export interface BodyTypeProfile {
 }
 
 
-// ══════════════════════════════════════════════════════════════
 // Terrain Ambience (R2): 地表細節 / 液面循環 / 天氣粒子設定型別（資料在 data/vfx/terrainAmbience.ts）
-// ══════════════════════════════════════════════════════════════
 
 export type TerrainAmbienceBiome = 'VOID' | 'FOREST' | 'ICE' | 'MAGMA' | 'DESERT';
 export type AmbienceWeatherType = 'SNOW' | 'ASH' | 'EMBER' | 'SPORES' | 'SAND' | 'VOID';

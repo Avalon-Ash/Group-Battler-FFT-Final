@@ -3,7 +3,7 @@ import { Agent } from "../../game";
 import { findHitAction, hasHitAction, hasStatusIn, sumHitActionValue } from "../../core/SkillQueries";
 import type { SkillStatus } from "../../../types";
 import { Skill, Role, DamageChannel } from "../../../types";
-import { COMBAT_PARAM, EFFECT_LIMITS, DAMAGE_RULES } from "../../../constants";
+import { BATTLE_RULES, COMBAT_PARAM, EFFECT_LIMITS, DAMAGE_RULES } from "../../../constants";
 import { random } from "../../math/rng";
 import { absorbWithShield } from "./DirectDamage";
 import { sameSide } from '../../core/Allegiance';
@@ -82,10 +82,9 @@ export class DamageCalculator {
         let healMultiplier = 1.0;
         
         // --- SUDDEN DEATH MECHANIC ---
-        // After 60 seconds, damage ramps up and healing ramps down to prevent stalemates
-        const SUDDEN_DEATH_START = 60;
-        if (battleTime > SUDDEN_DEATH_START) {
-            const overtime = battleTime - SUDDEN_DEATH_START;
+        // Past SUDDEN_DEATH_START_S, damage ramps up and healing ramps down to prevent stalemates
+        if (battleTime > BATTLE_RULES.SUDDEN_DEATH_START_S) {
+            const overtime = battleTime - BATTLE_RULES.SUDDEN_DEATH_START_S;
             if (isHeal) {
                 // Healing decays by 5% per second, down to 10%
                 healMultiplier = Math.max(DAMAGE_RULES.MIN_HEAL_MULTIPLIER, 1.0 - (overtime * DAMAGE_RULES.OVERTIME_HEAL_DECAY));

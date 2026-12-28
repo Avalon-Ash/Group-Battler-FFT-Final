@@ -1,17 +1,15 @@
-// ╔══════════════════════════════════════════════════════════╗
-// ║  DirectorSystem — 自動運鏡（ADR 0086）                     ║
-// ║  職責：決定鏡頭現在看什麼，每 tick 發一次 CAMERA_MOVE。    ║
-// ║  兩種鏡頭：有玩家操控的單位就跟著它（followPlayer）；      ║
-// ║  沒有就站定看全場（SpectatorRig），奧義才推近。            ║
-// ║  使用者參數（CAMERA_USER）的值存在 user，唯一寫入口是      ║
-// ║  UICommandSystem 的 SET_CAMERA_USER → applyCameraUser。    ║
-// ║  觀看陣營 getWatchSide：擊殺播報與連殺字只給這個陣營      ║
-// ║  [ARCH] 奧義直傷重音在當次視覺事件送完就消耗震動，         ║
-// ║  不重跑導播決策。其他衝擊仍隨 update 消耗。               ║
-// ║  [ARCH] targetId 只在 update 改，擊殺不換主角。            ║
-// ║  [ARCH] 契約 R3：取景依 effectiveViewport（扣掉被 UI 蓋住  ║
-// ║  的四邊），看的東西落在有效區域中央。                      ║
-// ╚══════════════════════════════════════════════════════════╝
+// DirectorSystem — 自動運鏡（ADR 0086）
+// 職責：決定鏡頭現在看什麼，每 tick 發一次 CAMERA_MOVE。
+// 兩種鏡頭：有玩家操控的單位就跟著它（followPlayer）；
+// 沒有就站定看全場（SpectatorRig），奧義才推近。
+// 使用者參數（CAMERA_USER）的值存在 user，唯一寫入口是
+// UICommandSystem 的 SET_CAMERA_USER → applyCameraUser。
+// 觀看陣營 getWatchSide：擊殺播報與連殺字只給這個陣營
+// [ARCH] 奧義直傷重音在當次視覺事件送完就消耗震動，
+// 不重跑導播決策。其他衝擊仍隨 update 消耗。
+// [ARCH] targetId 只在 update 改，擊殺不換主角。
+// [ARCH] 契約 R3：取景依 effectiveViewport（扣掉被 UI 蓋住
+// 的四邊），看的東西落在有效區域中央。
 
 import { GameEngine, Agent } from "../game";
 import { HexUtils } from "../utils";
@@ -25,6 +23,7 @@ import { CameraWindow } from "./CameraWindow";
 import { ShakeDirector } from "./ShakeDirector";
 import { SpectatorRig, type RigView } from "./SpectatorRig";
 import { effectiveViewport, type EffectiveViewport, type ViewInsets } from "./ViewInsets";
+import type { ScreenRect } from "../math/insets";
 
 /** 相鄰兩格中心的距離（未投影 px） */
 const HEX_STEP = HEX_SIZE * Math.sqrt(3);
@@ -34,6 +33,8 @@ export class DirectorSystem {
     public readonly user: CameraUserValues = readCameraUser();
     /** [契約 R3] 畫面四邊被 UI 蓋住的寬度（CSS px）。唯一寫入者 UICommandSystem（SET_VIEW_INSETS） */
     public viewInsets: ViewInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+    /** 地圖工具列在畫面上的位置；沒有工具列是 null。只給畫布上緣的警告讓位（HUDRenderer），不參與取景。唯一寫入者 UICommandSystem（SET_TOP_BAR） */
+    public topBar: ScreenRect | null = null;
     public shakeDirector = new ShakeDirector();
 
     private rig = new SpectatorRig();
@@ -133,7 +134,7 @@ export class DirectorSystem {
         };
     }
 
-    // ── 跟著玩家的單位（契約 G3）────────────────────────────────
+    // 跟著玩家的單位（契約 G3）
 
     /** 鏡頭要跟的玩家單位：玩家操控、在場上（被放逐也算，鏡頭留在原地等它回來）；有好幾個時優先點選中的那一個 */
     private playerAnchor(engine: GameEngine): Agent | undefined {
@@ -186,7 +187,7 @@ export class DirectorSystem {
         return { ...frame, safe };
     }
 
-    // ── 觀戰 ────────────────────────────────────────────────────
+    // 觀戰 
 
     private spectate(engine: GameEngine, vp: EffectiveViewport, dt: number): EventMap['CAMERA_MOVE'] {
         if (this.followedId !== null) {

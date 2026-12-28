@@ -1,6 +1,6 @@
 # 交接
 
-> 更新 2026-12-28。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
+> 更新 2026-12-29。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
 > 舊的各包經過：[12-23～12-26](archive/HANDOFF-2026-12-27.md)、[12-17～12-22](archive/HANDOFF-2026-12-22.md)、[12-09～12-16](archive/HANDOFF-2026-12-16.md)，查舊案才讀。
 
 ## 0. 下一棒從這裡開始
@@ -14,7 +14,7 @@
 - 奧義換特效的量法：`tools/ui-e2e/out/ult-impact/burst.mjs`（單招連拍，12-28 修好）、`tools/ui-e2e/out/phone/side2.mjs`（固定重播的指定格，`Q='&ults=0'` 看連續圖備援版）。
 
 ### 已上線（12-23～12-28，細節看 ADR；完整經過在 [封存的交接](archive/HANDOFF-2026-12-27.md)）
-- **手動模式的平手結算**（12-28）：平手也有結算卡（DRAW），能回放、存檔、看紀錄、再戰；「打完了」看 `appModeOf` 的 `GAME_OVER`，不看有沒有勝方。窄畫面的結算卡往右讓給紀錄視窗，視窗開多了一起縮小（`windowStore` 的 `placeAll`），LAST STAND 橫幅和其他橫幅同一套字。真手機沒驗。
+- **手動模式的平手結算**（12-28）：平手也有結算卡（DRAW），能回放、存檔、看紀錄、再戰；「打完了」看 `appModeOf` 的 `GAME_OVER`，不看有沒有勝方。窄畫面的結算卡往右讓給紀錄視窗，視窗開多了一起縮小（`windowStore` 的 `placeAll`），LAST STAND 橫幅和其他橫幅同一套字。真手機沒驗。PLAY 的結算卡也會讓位，SUDDEN DEATH 與 LAST STAND 不再疊字、不被工具列蓋住（工具列用 `SET_TOP_BAR` 回報位置，鏡頭不讀它）。
 - **爆炸回響與格擋聲**（12-28）：爆炸的檔案帶 1～3 秒尾音，法術出手是氣流、打中才炸，打在坦克盾上是木盾的悶響；奧義詠唱不再越唱越高（使用者說太卡通）（[ADR 0091](adr/0091-explosions-ring-out.md)）。每種尾音的長度與大小在 `build_sfx.py` 的 `TAILS`；量測在 `tools/ui-e2e/out/tail/`：`loop.sh` 重算混戰、`heard.py` 量尾音聽不聽得到、`land.py` 比每檔落地音量、`mem.mjs` 量解碼記憶體、`rise.py` 看整段音高有沒有往上爬。手機沒實聽。
 - **近戰受擊聲**（12-28）：受擊照打人的武器分成切開、箭釘入、鈍響，揮刀的風聲跟著刀光，跳血不再出受擊聲（[ADR 0090](adr/0090-a-hit-sounds-like-the-weapon.md)）。單招示範與量測在 `tools/ui-e2e/out/blade/`：`strikes.mjs` 錄劍、斧、弓、法術各幾下，`pair.py` 數聽得到的砍中有幾次帶風聲，`film.py` 組新舊對照影片。
 - **戰鬥音重做**（12-28）：Codex 重做一輪、主席補低頻，使用者選定；不用鐘與琶音、長度跟著畫面收、隕石與光劍落地前聽得到下墜（[ADR 0089](adr/0089-battle-sounds-carry-no-pitch.md)）。 分層與大招讓位的參數在 `constants/audio.ts`（[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）。
@@ -66,7 +66,7 @@
 
 ## 2. 等使用者回答
 
-- 目前沒有。
+- `feat/result-banner-room`（工作樹 `C:\Git\_wt_gb_banner`）：PLAY 結算卡讓位、SUDDEN DEATH 與 LAST STAND 不疊字。12-29 做完驗完，等他答合併、push、Cloud Run；回 `main` 就拆工作樹、刪登記列。
 - 已答、不重問：舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
 - 知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣，而且不跳「舊規則」提示；存過 Quick Cast 的瀏覽器照舊值。
 

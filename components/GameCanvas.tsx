@@ -1,11 +1,10 @@
 
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useRef, useEffect, useCallback } from 'react';
 import { Agent, GameEngine } from '../engine/game';
 import { GameRenderer } from '../engine/renderer';
 import { SpriteManager } from '../engine/sprites';
 import { VisualMath } from '../engine/math/VisualMath';
 import { Team, ToolType, Role, BodyTypeId, BattleSetup, MatchPhase } from '../types';
-import { VictoryOverlay } from './ui/VictoryOverlay';
 import { useGameLoop } from '../hooks/useGameLoop';
 import { useGameCamera } from '../hooks/useGameCamera';
 import { useGameInput, type PlayPointerPort } from '../hooks/useGameInput';
@@ -16,6 +15,11 @@ import { GAME_CANVAS_PARAM } from '../constants';
 import { getRenderDpr } from '../engine/renderers/RenderQuality';
 import { PedestalGhostPainter } from '../engine/renderers/units/painters/PedestalGhostPainter';
 import { HexUtils } from '../engine/utils';
+
+// 手動模式的結算卡：首屏的展示模式用不到，延遲載入讓出進入點預算
+const loadVictoryOverlay = () => import('./ui/VictoryOverlay');
+const VictoryOverlay = lazy(() => loadVictoryOverlay().then((m) => ({ default: m.VictoryOverlay })));
+
 interface GameCanvasProps {
     engine: GameEngine;
     tool: ToolType;
@@ -70,6 +74,8 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
 
     const { camera, centerCamera, zoom } = useGameCamera(engine);
     useViewInsets(wrapperRef, engine);
+    // 進手動模式就先抓結算卡，打完當下不用等
+    useEffect(() => { if (!isShowcaseMode && !isPlayMode) loadVictoryOverlay().catch(() => {}); }, [isShowcaseMode, isPlayMode]);
     useCameraControl({
         canvasRef, 
         onZoom: zoom,
@@ -222,18 +228,20 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
             */}
             <div ref={attachWorldHost} className="col-start-1 row-start-1 overflow-hidden" />
             {isGameOver && (
-                <VictoryOverlay
-                    winner={winner}
-                    winnerId={winnerId}
-                    winnerSide={winnerSide}
-                    battleSetup={battleSetup}
-                    isCompact={isCompact}
-                    nextLevel={nextLevel}
-                    onOpenLogs={onOpenLogs}
-                    rematch={rematch}
-                    onReplay={onReplay}
-                    onSaveReplay={onSaveReplay}
-                />
+                <Suspense fallback={null}>
+                    <VictoryOverlay
+                        winner={winner}
+                        winnerId={winnerId}
+                        winnerSide={winnerSide}
+                        battleSetup={battleSetup}
+                        isCompact={isCompact}
+                        nextLevel={nextLevel}
+                        onOpenLogs={onOpenLogs}
+                        rematch={rematch}
+                        onReplay={onReplay}
+                        onSaveReplay={onSaveReplay}
+                    />
+                </Suspense>
             )}
         </div>
     );

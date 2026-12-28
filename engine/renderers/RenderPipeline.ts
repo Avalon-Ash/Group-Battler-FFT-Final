@@ -1,29 +1,28 @@
-// ╔══════════════════════════════════════════════════════════╗
-// ║  RenderPipeline — 每幀的世界資料、疊層與 HUD               ║
-// ║  職責：prepareWorld 建這一幀的 UnitFrame 與排好序的        ║
-// ║        RenderList（只建資料，不畫）；drawOverlays 畫世界   ║
-// ║        之上的疊層與 HUD；drawBlackout 畫轉場黑幕。         ║
-// ║  上游：engine/render3d/Render3D 每幀依序呼叫，中間由它畫   ║
-// ║        3D 場景（RenderSpec §15）；Facade 每幀呼叫 update。 ║
-// ║  [ARCH] 座標協議見 engine/renderers/RenderSpec.ts §4、§5、§11。║
-// ║  建立「繪製用地面高度」＝模擬高度－該格漂浮位移，傳給特效與 ║
-// ║  UnitFrameStore；單位、HUD、狀態、選取連線都讀 UnitFrame。 ║
-// ║  模擬端永遠不讀繪製用高度。每幀 begin 貼地鋪設層（§9），    ║
-// ║  VFXRenderer 登記、BridgeDrape 記錄。                       ║
-// ║  轉場進度 T：進場在 TRANSITION_IN_MS − SETTLE 走到 1，IDLE  ║
-// ║  邊界不跳變。                                              ║
-// ║  轉場黑幕：最上層、只在轉場中（OUT 漸黑、IN 漸亮）。         ║
-// ║  [ARCH] worldOps：prepareWorld 排好的 op 的唯讀視圖；3D     ║
-// ║  的地塊讀 TERRAIN op（位置、轉場、漂浮、崩塌）。            ║
-// ║  [ARCH] window.__ASSETS_READY__：畫家橋會畫到的圖集          ║
-// ║  （obstacleSpriteStore）載完設 true，量測工具等它。          ║
-// ╚══════════════════════════════════════════════════════════╝
+// RenderPipeline — 每幀的世界資料、疊層與 HUD
+// 職責：prepareWorld 建這一幀的 UnitFrame 與排好序的
+//       RenderList（只建資料，不畫）；drawOverlays 畫世界
+//       之上的疊層與 HUD；drawBlackout 畫轉場黑幕。
+// 上游：engine/render3d/Render3D 每幀依序呼叫，中間由它畫
+//       3D 場景（RenderSpec §15）；Facade 每幀呼叫 update。
+// [ARCH] 座標協議見 engine/renderers/RenderSpec.ts §4、§5、§11。
+// 建立「繪製用地面高度」＝模擬高度－該格漂浮位移，傳給特效與
+// UnitFrameStore；單位、HUD、狀態、選取連線都讀 UnitFrame。
+// 模擬端永遠不讀繪製用高度。每幀 begin 貼地鋪設層（§9），
+// VFXRenderer 登記、BridgeDrape 記錄。
+// 轉場進度 T：進場在 TRANSITION_IN_MS − SETTLE 走到 1，IDLE
+// 邊界不跳變。
+// 轉場黑幕：最上層、只在轉場中（OUT 漸黑、IN 漸亮）。
+// [ARCH] worldOps：prepareWorld 排好的 op 的唯讀視圖；3D
+// 的地塊讀 TERRAIN op（位置、轉場、漂浮、崩塌）。
+// [ARCH] window.__ASSETS_READY__：畫家橋會畫到的圖集
+// （obstacleSpriteStore）載完設 true，量測工具等它。
 
 import { Agent, GameEngine } from "../game";
 import { Camera, GameRenderer } from "../renderer"; 
 import { Hex } from "../../types";
 import { TacticalRenderer } from "./tactical";
 import { HUDRenderer } from "./HUDRenderer";
+import { activeAlert } from "./hud/alertLayout";
 import { UnitFrameStore, type FrameInterpolation } from "./frame/UnitFrame";
 import { RenderList, type RenderOpsView } from "./RenderList";
 import { GroundDrapeLayer } from "./GroundDrape";
@@ -147,17 +146,17 @@ export class RenderPipeline {
         ctx.save();
         this.renderer.camera.applyTransform(ctx, lW, lH);
         this.tactical.drawOverlay(ctx, engine, highlight, this.renderer.grid, realTime, this.frames, hoveredHex);
-        this.hud.draw(ctx, this.renderer.hud, this.frames, highlight, battleTime, engine.state.isLastStand);
+        const alertBox = this.hud.draw(ctx, this.renderer.hud, this.frames, highlight, battleTime, activeAlert(engine.state.isLastStand, engine.battleTime), engine.director.topBar);
         // 玩家單位頭上的箭頭畫在血條之上（契約 G3）；沒有玩家單位時不畫任何東西
         this.tactical.drawPlayerArrows(ctx, engine, realTime, this.frames);
         ctx.restore(); 
 
         // 導播攝影機框（DIRECTOR_CAM_FEED、TRK_ID）是展示與手動觀戰的裝飾；PLAY 有自己的 HUD，不畫
         if (engine.directorTargetId && !engine.matchFlow?.isPlay) {
-            this.tactical.drawHUD(ctx, engine, lW, lH, camera, realTime);
+            this.tactical.drawHUD(ctx, engine, lW, lH, realTime, alertBox);
         }
         RenderStats.end('overlay+hud');
-        this.tactical.drawDebug(ctx, fps, engine);
+        this.tactical.drawDebug(ctx, fps);
     }
 
     /** 轉場黑幕（最上層、只在轉場中） */

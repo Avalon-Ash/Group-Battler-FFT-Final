@@ -1,7 +1,5 @@
-// ╔══════════════════════════════════════════════════════════╗
-// ║  constants/terrain.ts — 地格疊層、液面與障礙物常數 SSOT      ║
-// ║  職責：定義戰術疊層色、地格覆蓋、液面烘焙與障礙物            ║
-// ╚══════════════════════════════════════════════════════════╝
+// constants/terrain.ts — 地格疊層、液面與障礙物常數 SSOT
+// 職責：定義戰術疊層色、地格覆蓋、液面烘焙與障礙物
 
 // SSOT: Tactical and Debug Overlay Colors
 export const TACTICAL_COLORS = {
@@ -16,8 +14,6 @@ export const TACTICAL_COLORS = {
     DIRECTOR_REC: '#ef4444',
     DIRECTOR_TEXT: 'rgba(255, 255, 255, 0.8)',
     DEBUG_FPS: 'rgba(255, 255, 255, 0.5)',
-    SUDDEN_DEATH_ALERT: 'rgba(239, 68, 68, 0.8)',
-    SUDDEN_DEATH_SUB: 'rgba(255, 255, 255, 0.6)'
 };
 
 /**

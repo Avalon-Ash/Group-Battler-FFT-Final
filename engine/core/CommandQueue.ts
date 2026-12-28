@@ -1,14 +1,12 @@
-// ╔══════════════════════════════════════════════════════════╗
-// ║  CommandQueue — 遊戲指令的佇列與紀錄（回放、undo 的地基）   ║
-// ║  職責：戰鬥進行中收到的 GameCommand 先排隊，到下一個 tick   ║
-// ║        開頭才依序套用；每個套用過的指令連同當時的 tick 編號 ║
-// ║        記進 log。同種子＋同一份 log＝同一場戰鬥。            ║
-// ║  上游：UICommandSystem（唯一的 enqueue／record 呼叫者）、    ║
-// ║        GameEngine.tick（每 tick 開頭 flush）。               ║
-// ║  [ARCH] ViewCommand（只影響畫面與聲音）不進佇列也不進 log。 ║
-// ║  IMMEDIATE_GAME_COMMANDS 是「戰鬥中也立即套用」的例外：停機、 ║
-// ║  倍率（固定步長後不影響模擬）、只對下一場生效的設定。          ║
-// ╚══════════════════════════════════════════════════════════╝
+// CommandQueue — 遊戲指令的佇列與紀錄（回放、undo 的地基）
+// 職責：戰鬥進行中收到的 GameCommand 先排隊，到下一個 tick
+//       開頭才依序套用；每個套用過的指令連同當時的 tick 編號
+//       記進 log。同種子＋同一份 log＝同一場戰鬥。
+// 上游：UICommandSystem（唯一的 enqueue／record 呼叫者）、
+//       GameEngine.tick（每 tick 開頭 flush）。
+// [ARCH] ViewCommand（只影響畫面與聲音）不進佇列也不進 log。
+// IMMEDIATE_GAME_COMMANDS 是「戰鬥中也立即套用」的例外：停機、
+// 倍率（固定步長後不影響模擬）、只對下一場生效的設定。
 
 import type { GameCommand, UICommand, ViewCommand, MatchStart } from '../../types';
 import type { ReplaySession } from './Replay';
@@ -23,6 +21,7 @@ export const VIEW_COMMAND_TYPES = [
     'CAMERA_SNAP',
     'SET_VIEWPORT',
     'SET_VIEW_INSETS',
+    'SET_TOP_BAR',
     'SET_AUDIO_VOLUME',
     'SET_AUDIO_MUTED',
     'SET_AUDIO_ANNOUNCER',
