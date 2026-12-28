@@ -79,6 +79,7 @@
 ## 13. 音訊
 
 - AudioSystem 訂閱遊戲事件及 UI 音訊命令，橋接共享 AudioEngine；戰鬥曲依場景選擇，播報與效果 cue 來自音訊資料表。（`engine/systems/audio/AudioSystem.ts`、`engine/audio/AudioEngine.ts`、`data/audio/music.ts`、`data/audio/cues.ts`）
+- 音效依 `AUDIO_TIERS` 分層，由 `AudioMix` 接匯流排、大招讓位、殘響與限幅；增益由檔案響度與目標響度算出。（`engine/audio/AudioMix.ts`、`engine/audio/cueLevel.ts`、[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）
 - 音訊事件參數與音量相關預設由音訊常數供應。（`constants/audio.ts`、`engine/systems/audio/AudioSystem.ts`）
 - 每次手勢都會檢查 context，沒在跑就再試；被打斷、回到頁面、`pageshow`、解除靜音也會試著喚醒，頁面隱藏時不喚醒。失焦淡掉的總音量在回到頁面或手勢時恢復；context 沒在跑時音效直接丟棄。（`engine/audio/AudioEngine.ts`、`tests/AudioWake.test.ts`）
 
