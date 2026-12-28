@@ -14,13 +14,13 @@
 - 奧義換特效的量法：`tools/ui-e2e/out/ult-impact/burst.mjs`（單招連拍，12-28 修好）、`tools/ui-e2e/out/phone/side2.mjs`（固定重播的指定格，`Q='&ults=0'` 看連續圖備援版）。
 
 ### 已上線（12-23～12-28，細節看 ADR；完整經過在 [封存的交接](archive/HANDOFF-2026-12-27.md)）
+- **手動模式的平手結算**（12-28）：平手也有結算卡（DRAW），能回放、存檔、看紀錄、再戰；「打完了」看 `appModeOf` 的 `GAME_OVER`，不看有沒有勝方。窄畫面的結算卡往右讓給紀錄視窗，視窗開多了一起縮小（`windowStore` 的 `placeAll`），LAST STAND 橫幅和其他橫幅同一套字。真手機沒驗。
 - **爆炸回響與格擋聲**（12-28）：爆炸的檔案帶 1～3 秒尾音，法術出手是氣流、打中才炸，打在坦克盾上是木盾的悶響；奧義詠唱不再越唱越高（使用者說太卡通）（[ADR 0091](adr/0091-explosions-ring-out.md)）。每種尾音的長度與大小在 `build_sfx.py` 的 `TAILS`；量測在 `tools/ui-e2e/out/tail/`：`loop.sh` 重算混戰、`heard.py` 量尾音聽不聽得到、`land.py` 比每檔落地音量、`mem.mjs` 量解碼記憶體、`rise.py` 看整段音高有沒有往上爬。手機沒實聽。
 - **近戰受擊聲**（12-28）：受擊照打人的武器分成切開、箭釘入、鈍響，揮刀的風聲跟著刀光，跳血不再出受擊聲（[ADR 0090](adr/0090-a-hit-sounds-like-the-weapon.md)）。單招示範與量測在 `tools/ui-e2e/out/blade/`：`strikes.mjs` 錄劍、斧、弓、法術各幾下，`pair.py` 數聽得到的砍中有幾次帶風聲，`film.py` 組新舊對照影片。
 - **戰鬥音重做**（12-28）：Codex 重做一輪、主席補低頻，使用者選定；不用鐘與琶音、長度跟著畫面收、隕石與光劍落地前聽得到下墜（[ADR 0089](adr/0089-battle-sounds-carry-no-pitch.md)）。 分層與大招讓位的參數在 `constants/audio.ts`（[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）。
 - **奧義各有聲音**（12-28）：13 組落地、10 種蓄力，小招、狀態、危險區照元素，五張地圖有環境音；規則在 `skillCues.ts`，音檔由 `tools/assets/audio/build_sfx.py` 產生（[ADR 0088](adr/0088-each-ultimate-sounds-like-its-element.md)）。手機沒實聽。
 - **毀滅隕石**（12-28）：換成特效庫 #4911 slagfall，即時版另外打一包（`eteru-ults/atlas.js`）。
-- **鏡頭**：觀戰站定看全場、奧義才推近；參數全在 `constants/camera.ts`，使用者四項在 SETTINGS 的 CAMERA 頁（[ADR 0086](adr/0086-the-camera-stands-still.md)）。直向手機站定時約三成的人在畫面外。
-- **地面**：一格只畫一種貼地的東西（[ADR 0085](adr/0085-one-ground-kind-per-hex.md)）。
+- **鏡頭**：觀戰站定看全場、奧義才推近；參數全在 `constants/camera.ts`，使用者四項在 SETTINGS 的 CAMERA 頁（[ADR 0086](adr/0086-the-camera-stands-still.md)）。直向手機站定時約三成的人在畫面外。**地面**：一格只畫一種貼地的東西（[ADR 0085](adr/0085-one-ground-kind-per-hex.md)）。
 - **效能**：桌機 20 隻 331、40 隻 240、40 隻＋奧義 182 FPS；加奧義卡在主程式，減像素查過不做。動效能前先讀 [成果與坑](plans/perf-lessons-2026-12-25.md) 和 [phone-perf §13、§14](plans/phone-perf.md)。
 - **單位**：站姿、握持、打擊節奏、控場動作、頭頂標記（ADR 0068～0071）；坑在 [unit-remodel](plans/unit-remodel.md)，腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\`。單位外觀大改後，`docs/readme/` 的圖要用 `readme.sh` 重錄。
 - **打光**（[ADR 0072](adr/0072-every-light-has-one-job.md)、[light-design](plans/light-design.md)）、**PLAY 回饋**（[play-feel §2.5](plans/play-feel.md)）、**大整理**（[cleanup-2026-12-23](plans/cleanup-2026-12-23.md)；最後一個有 2.5D 的版本是本機標籤 `archive/last-25d`）。
@@ -45,7 +45,7 @@
 - `r3d:unit-washout`：時紅時綠，紅在「沒上限時應該洗白」的前提；「有上限時不洗白」每次都過。
 - `r3d:xray-check`：約六成機會差 1 px。沒被擋住的單位腳邊剛好長草時，鞋底漏出 1 px 剪影；地被關掉（`cover=0`）就不紅。
 - `r3d:bench-gate` 繪製次數超過門檻，只當警示（ADR 0052）。
-- `e2e:ui` 的 `logs-follow`：手機手指捲動那段紅 3 條（紀錄滿 5,000 筆後、換篩選、換一場），12-28 `main` 上一樣紅，原因沒查。
+- `e2e:ui` 的 `logs-follow`：手機手指捲動那段每次紅 2～3 條，舊版也一樣。量到放手後清單偶爾還在滑（12 次有 1 次），檢查沒等它停就讀數字；紀錄滿 5,000 筆後那幾條是不是同一個原因還沒查。
 - 滿載偶發、單獨跑過：`AgentRunner`、`SetDress`、`StatusResume`、`HarnessContract` 的迴圈守衛。
 
 ### 提案沒做
@@ -66,7 +66,7 @@
 
 ## 2. 等使用者回答
 
-- `feat/manual-draw`（工作樹 `C:\Git\_wt_gb_draw`）：手動模式平手的結算畫面、結算卡讓位給紀錄視窗、視窗開多了一起縮小、LAST STAND 橫幅換字型。12-28 做完驗完，等他答合併、push、Cloud Run；回 `main` 就拆工作樹、刪登記列。
+- 目前沒有。
 - 已答、不重問：舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
 - 知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣，而且不跳「舊規則」提示；存過 Quick Cast 的瀏覽器照舊值。
 
