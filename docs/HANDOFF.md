@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-**下一包：平手沒有結算畫面，加介面三件小事**（12-28 換班時挑的，使用者要主席自己挑）。手動模式打成平手時 `winner` 是 `null`，`components/GameCanvas.tsx` 的條件是 `winner !== null`，所以沒有結算卡，也不能重播或存檔；`VictoryOverlay` 的 `winner` 型別也只收有勝方的。PLAY 的平手已經有畫面（`PlayResult` 的 `DRAW`），文字與語氣照它。小事在 [待辦](TODO.md) 的「介面剩下的小事」。做完把待辦那兩條刪掉。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
+**下一包還沒挑。** 不必等使用者就能開工的：README 動圖照新打光重錄、`r3d:shots` 的門檻照現在的畫面重訂、介面剩下的小事、虛空格線偏弱、守衛 hook 去重（都在 [待辦](TODO.md)）。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
 
 開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
@@ -45,6 +45,7 @@
 - `r3d:unit-washout`：時紅時綠，紅在「沒上限時應該洗白」的前提；「有上限時不洗白」每次都過。
 - `r3d:xray-check`：約六成機會差 1 px。沒被擋住的單位腳邊剛好長草時，鞋底漏出 1 px 剪影；地被關掉（`cover=0`）就不紅。
 - `r3d:bench-gate` 繪製次數超過門檻，只當警示（ADR 0052）。
+- `e2e:ui` 的 `logs-follow`：手機手指捲動那段紅 3 條（紀錄滿 5,000 筆後、換篩選、換一場），12-28 `main` 上一樣紅，原因沒查。
 - 滿載偶發、單獨跑過：`AgentRunner`、`SetDress`、`StatusResume`、`HarnessContract` 的迴圈守衛。
 
 ### 提案沒做
@@ -65,7 +66,7 @@
 
 ## 2. 等使用者回答
 
-- 目前沒有。
+- `feat/manual-draw`（工作樹 `C:\Git\_wt_gb_draw`）：手動模式平手的結算畫面、結算卡讓位給紀錄視窗、視窗開多了一起縮小、LAST STAND 橫幅換字型。12-28 做完驗完，等他答合併、push、Cloud Run；回 `main` 就拆工作樹、刪登記列。
 - 已答、不重問：舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
 - 知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣，而且不跳「舊規則」提示；存過 Quick Cast 的瀏覽器照舊值。
 
