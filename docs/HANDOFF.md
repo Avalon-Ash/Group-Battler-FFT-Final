@@ -66,7 +66,7 @@
 
 ## 2. 等使用者回答
 
-- README 動圖重錄（分支 `docs/readme-reshoot`）：合併與 push。
+- 目前沒有。
 - 已答、不重問：舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
 - 知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣，而且不跳「舊規則」提示；存過 Quick Cast 的瀏覽器照舊值。
 
