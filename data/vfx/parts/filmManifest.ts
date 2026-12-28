@@ -18,7 +18,7 @@ export const VFX_FILMS = {
     "mb_u2": {"width":380,"height":324,"anchorY":246,"frames":24,"cols":5,"fw":288,"fh":246,"opacity":0.47,"pre":1.4,"post":0.7},
     "mb_u3": {"width":300,"height":210.2,"anchorY":158.3,"frames":24,"cols":5,"fw":288,"fh":202,"opacity":0.91,"pre":1.35,"post":0.95},
     "mb_u4": {"width":300,"height":292.7,"anchorY":245.1,"frames":24,"cols":5,"fw":288,"fh":281,"opacity":0.49,"pre":0.8,"post":1.4},
-    "mr_u1": {"width":400,"height":412.8,"anchorY":310.6,"frames":24,"cols":5,"fw":279,"fh":288,"opacity":0.73,"pre":1.3,"post":0.7},
+    "mr_u1": {"width":400,"height":416.3,"anchorY":332.7,"frames":24,"cols":5,"fw":277,"fh":288,"opacity":0.89,"pre":1.3,"post":0.7},
     "mr_u3": {"width":310,"height":256.8,"anchorY":181.6,"frames":24,"cols":5,"fw":288,"fh":239,"opacity":0.64,"pre":1.3,"post":0.8},
     "mr_u4": {"width":440,"height":369.6,"anchorY":294.8,"frames":24,"cols":5,"fw":288,"fh":242,"opacity":0.71,"pre":1.3,"post":0.8},
     "mr_u5": {"width":260,"height":267.1,"anchorY":205.6,"frames":24,"cols":5,"fw":280,"fh":288,"opacity":0.74,"pre":1.1,"post":0.9},
