@@ -1,4 +1,4 @@
-import { AUDIO } from '../../constants';
+import { AUDIO, type AudioTier } from '../../constants';
 
 export type AudioBusType = 'master' | 'music' | 'sfx' | 'ui';
 
@@ -54,10 +54,8 @@ export type CueId =
 
 export interface CueDef {
     files: string[];
-    bus: AudioBusType;
-    gain: number;
+    tier: AudioTier;
     throttleMs?: number;
-    priority: number; // 1 (low) - 10 (high)
     pitchJitter?: number;
     /** 檔案缺失或尚未載入時的程序化合成後備；省略則該次靜音 */
     synth?: SynthId;
@@ -82,9 +80,7 @@ export const KILL_SPREE_CUE_BY_TIER: Readonly<Partial<Record<number, CueId>>> = 
 function killSpreeCue(tier: number): CueDef {
     return {
         files: [`assets/audio/voice/kill_${tier}.ogg`],
-        bus: 'sfx',
-        gain: 0.9,
-        priority: 9,
+        tier: 'ANNOUNCER',
         exclusive: { group: 'ANNOUNCER', rank: tier }
     };
 }
@@ -107,10 +103,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/hit_light_3.ogg',
             'assets/audio/sfx/hit_light_4.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.44, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
+        tier: 'LIGHT',
         throttleMs: AUDIO.CUE_THROTTLE_MS,
-        priority: 4,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'HIT_LIGHT'
     },
@@ -121,10 +115,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/hit_heavy_3.ogg',
             'assets/audio/sfx/hit_heavy_4.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.50, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
+        tier: 'HEAVY',
         throttleMs: 60,
-        priority: 7,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'HIT_HEAVY'
     },
@@ -135,10 +127,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/slash_3.ogg',
             'assets/audio/sfx/slash_4.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.57, // 12-18 換戰鬥音包，對齊舊檔響度（見 docs/ASSET_LEDGER.md §1）
+        tier: 'LIGHT',
         throttleMs: 70,
-        priority: 3,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'SLASH'
     },
@@ -148,10 +138,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/bow_2.ogg',
             'assets/audio/sfx/bow_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.90, // 12-18 換戰鬥音包，對齊舊檔響度（見 docs/ASSET_LEDGER.md §1）
+        tier: 'LIGHT',
         throttleMs: 80,
-        priority: 4,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'BOW'
     },
@@ -161,10 +149,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/spell_cast_2.ogg',
             'assets/audio/sfx/spell_cast_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.75,
+        tier: 'MID',
         throttleMs: 100,
-        priority: 5,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'HEAL'
     },
@@ -174,10 +160,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/magic_fire_2.ogg',
             'assets/audio/sfx/magic_fire_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.22, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
+        tier: 'MID',
         throttleMs: 90,
-        priority: 6,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'FIRE'
     },
@@ -187,10 +171,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/magic_ice_2.ogg',
             'assets/audio/sfx/magic_ice_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.25, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
+        tier: 'MID',
         throttleMs: 90,
-        priority: 6,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'ICE'
     },
@@ -200,10 +182,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/magic_heal_2.ogg',
             'assets/audio/sfx/magic_heal_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.44, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
+        tier: 'LIGHT',
         throttleMs: 120,
-        priority: 6,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'HEAL'
     },
@@ -213,10 +193,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/death_2.ogg',
             'assets/audio/sfx/death_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.95, // 12-18 換戰鬥音包，對齊舊檔響度（見 docs/ASSET_LEDGER.md §1）
+        tier: 'HEAVY',
         throttleMs: 100,
-        priority: 8,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'DEATH'
     },
@@ -226,10 +204,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/death_f_2.ogg',
             'assets/audio/sfx/death_f_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 1.0, // 12-18 換戰鬥音包，對齊舊檔響度（見 docs/ASSET_LEDGER.md §1）
+        tier: 'HEAVY',
         throttleMs: 100,
-        priority: 8,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'DEATH'
     },
@@ -239,10 +215,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/spawn_2.ogg',
             'assets/audio/sfx/spawn_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.65,
+        tier: 'MID',
         throttleMs: 100,
-        priority: 4,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'SPAWN'
     },
@@ -252,10 +226,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/collapse_2.ogg',
             'assets/audio/sfx/collapse_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.90,
+        tier: 'HEAVY',
         throttleMs: 150,
-        priority: 8,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'COLLAPSE'
     },
@@ -265,10 +237,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/rumble_2.ogg',
             'assets/audio/sfx/rumble_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.80,
+        tier: 'HEAVY',
         throttleMs: 200,
-        priority: 6,
         pitchJitter: 0.04,
         synth: 'RUMBLE'
     },
@@ -278,10 +248,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/ult_impact_2.ogg',
             'assets/audio/sfx/ult_impact_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 1.0, // 檔案本身最響 150 ms RMS 約 -14 dBFS、峰值 -5.8；與 RUMBLE 同時播（見 docs/ASSET_LEDGER.md §1）
-        throttleMs: 200,
-        priority: 7,
+        tier: 'LEAD',
+        throttleMs: 0,
         pitchJitter: 0.04,
         synth: 'HIT_HEAVY'
     },
@@ -291,10 +259,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/impact_ground_2.ogg',
             'assets/audio/sfx/impact_ground_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.20, // 12-18 換戰鬥音包，對齊目標響度（見 docs/ASSET_LEDGER.md §1）
+        tier: 'HEAVY',
         throttleMs: 120,
-        priority: 7,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'COLLAPSE'
     },
@@ -304,10 +270,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/cc_stun_2.ogg',
             'assets/audio/sfx/cc_stun_3.ogg'
         ],
-        bus: 'sfx',
-        gain: 0.75,
+        tier: 'MID',
         throttleMs: 100,
-        priority: 6,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'STUN'
     },
@@ -317,10 +281,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/ui_click_2.ogg',
             'assets/audio/sfx/ui_click_3.ogg'
         ],
-        bus: 'ui',
-        gain: 0.45,
+        tier: 'UI_CLICK',
         throttleMs: 40,
-        priority: 5,
         pitchJitter: 0.04,
         synth: 'UI_CLICK'
     },
@@ -330,10 +292,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/ui_hover_2.ogg',
             'assets/audio/sfx/ui_hover_3.ogg'
         ],
-        bus: 'ui',
-        gain: 0.30,
+        tier: 'UI_HOVER',
         throttleMs: 50,
-        priority: 2,
         pitchJitter: 0.02,
         synth: 'UI_HOVER'
     },
@@ -342,10 +302,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/ui_start_1.ogg',
             'assets/audio/sfx/ui_start_2.ogg'
         ],
-        bus: 'ui',
-        gain: 0.75,
+        tier: 'UI_START',
         throttleMs: 300,
-        priority: 9,
         pitchJitter: 0.02,
         synth: 'UI_START'
     },
@@ -353,10 +311,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         files: [
             'assets/audio/sfx/victory_1.ogg'
         ],
-        bus: 'ui',
-        gain: 0.85,
+        tier: 'VICTORY',
         throttleMs: 500,
-        priority: 10,
         pitchJitter: 0.0,
         synth: 'VICTORY'
     },
@@ -365,10 +321,8 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/defeat_1.ogg',
             'assets/audio/sfx/defeat_2.ogg'
         ],
-        bus: 'ui',
-        gain: 0.80,
+        tier: 'DEFEAT',
         throttleMs: 500,
-        priority: 10,
         pitchJitter: 0.0,
         synth: 'DEFEAT'
     }
