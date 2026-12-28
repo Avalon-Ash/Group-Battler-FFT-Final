@@ -6,7 +6,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import PHASES from '../data/units/appearance/swingPhases.json';
-import { SWING, followSeconds, releaseOf, releaseProgress, swingProgress, windupProgress } from '../data/units/appearance/swing';
+import { SWING, followSeconds, releaseOf, releaseProgress, strikeSeconds, swingProgress, windupProgress } from '../data/units/appearance/swing';
 import { UNIT_MODEL_CLIPS, UNIT_MODEL_DIR, UNIT_MODEL_FILES } from '../data/units/appearance/unitModels';
 import { lesserBeat } from '../data/vfx/ult_contact';
 import { createGameEvent } from '../engine/events/GameEventPool';
@@ -83,6 +83,32 @@ describe('放出去之後', () => {
         a.castingSkillIdx = -1;
         expect(unitBeats.swings.at(a, 1.5)).toBeNull();
         engine.clear();
+    });
+
+    it('坦克與戰士的刀開始往下揮時報一次，剛好在打到之前一下；丟出去的、射出去的和被打斷的不報', () => {
+        const swings = (id: string, breakAt = Infinity) => {
+            const s = skill(id), engine = new GameEngine({ audio: false }), at: number[] = [];
+            const src = engine.agentManager.addAgent(engine, s.team ?? Team.BLUE, 0, 0, 999, s.role)!;
+            const sequences = new SequenceSystem(), vfx = new VFXSystem();
+            src.skills = [s, null, null];
+            src.castingSkillIdx = 0;
+            engine.bus.on('BLADE_SWUNG', (e) => { expect(e.skill).toBe(s); at.push(src.castTimer); });
+            for (src.castTimer = s.cast; src.castTimer > 0; src.castTimer -= 1 / 60) {
+                if (s.cast - src.castTimer > breakAt) src.castingSkillIdx = -1;
+                sequences.update(engine, vfx);
+            }
+            engine.clear();
+            unitBeats.reset();
+            return at;
+        };
+        for (const id of ['wb_b4', 'wb_b1', 'tr_b1', 'wr_a2']) {
+            const at = swings(id), strike = strikeSeconds(skill(id).cast);
+            expect(at, id).toHaveLength(1);
+            expect(at[0], id).toBeLessThanOrEqual(strike);
+            expect(at[0], id).toBeGreaterThan(strike - 1 / 60 - 1e-9);
+        }
+        for (const id of ['wr_b2', 'rb_b1', 'mb_b1']) expect(swings(id), id).toEqual([]);
+        expect(swings('tr_b1', 0.2)).toEqual([]);
     });
 
     it('每一招（五職業，普攻也算）走完前搖都剛好記到一次放出去；被打斷的不記', () => {

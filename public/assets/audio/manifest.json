@@ -32,6 +32,23 @@
     "assets/audio/sfx/hit_heavy_3.ogg",
     "assets/audio/sfx/hit_heavy_4.ogg"
   ],
+  "CUT_LIGHT": [
+    "assets/audio/sfx/cut_light_1.ogg",
+    "assets/audio/sfx/cut_light_2.ogg",
+    "assets/audio/sfx/cut_light_3.ogg",
+    "assets/audio/sfx/cut_light_4.ogg"
+  ],
+  "CUT_HEAVY": [
+    "assets/audio/sfx/cut_heavy_1.ogg",
+    "assets/audio/sfx/cut_heavy_2.ogg",
+    "assets/audio/sfx/cut_heavy_3.ogg",
+    "assets/audio/sfx/cut_heavy_4.ogg"
+  ],
+  "HIT_ARROW": [
+    "assets/audio/sfx/hit_arrow_1.ogg",
+    "assets/audio/sfx/hit_arrow_2.ogg",
+    "assets/audio/sfx/hit_arrow_3.ogg"
+  ],
   "SLASH": [
     "assets/audio/sfx/slash_1.ogg",
     "assets/audio/sfx/slash_2.ogg",

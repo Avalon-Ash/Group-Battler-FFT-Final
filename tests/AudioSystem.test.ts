@@ -5,7 +5,7 @@ import { GameEngine } from '../engine/game';
 import { AudioEngine } from '../engine/audio/AudioEngine';
 import { AudioSystem } from '../engine/systems/audio/AudioSystem';
 import { EventBus } from '../engine/events/EventBus';
-import { Team, GameEvent, BodyTypeId } from '../types';
+import { Team, GameEvent, BodyTypeId, Role, Skill } from '../types';
 import { MUSIC_TABLE, SCENE_AMBIENCE, SCENE_BATTLE_TRACK, battleTrackForScene } from '../data/audio/music';
 import { SCENE_DB } from '../data/scenes';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
@@ -104,7 +104,7 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         });
         alive = 10;
         sceneId = SCENE_DB[0].id;
-        const field = { sceneId: () => sceneId, aliveCount: () => alive, screenRatioX: (worldX: number) => worldX / 1200, bodyTypeOf: (id: string): BodyTypeId => (id === 'f1' ? 'FEMALE' : 'MALE') };
+        const field = { sceneId: () => sceneId, aliveCount: () => alive, screenRatioX: (worldX: number) => worldX / 1200, bodyTypeOf: (id: string): BodyTypeId => (id === 'f1' ? 'FEMALE' : 'MALE'), roleOf: (id: string) => ({ tank: Role.TANK, archer: Role.RANGER, mage: Role.MAGE } as Record<string, Role>)[id] };
         audioSystem = new AudioSystem(bus, { audioEngine, field });
         // 既有測試針對手動（非展示）模式
         bus.emit('UI_COMMAND', { type: 'SET_SHOWCASE_MODE', enabled: false });
@@ -154,6 +154,42 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         } as GameEvent);
 
         expect(playCueSpy).toHaveBeenCalledWith('HIT_HEAVY', expect.objectContaining({ x: 0.75 }));
+    });
+
+    it('a hit sounds like what the attacker holds: blades cut, arrows stick, spells thud', () => {
+        audioEngine.unlock();
+        const playCueSpy = vi.spyOn(audioEngine, 'playCue');
+        const hit = (role: Role, value: number) => bus.emit('GAME_EVENT', { type: 'DAMAGE', pos: { x: 600, y: 300 }, value, skill: { role }, sourceId: 'a' } as GameEvent);
+        for (const role of [Role.TANK, Role.WARRIOR, Role.RANGER, Role.MAGE]) { hit(role, 20); hit(role, 200); }
+        expect(playCueSpy.mock.calls.map((c) => c[0])).toEqual(['CUT_LIGHT', 'CUT_HEAVY', 'CUT_LIGHT', 'CUT_HEAVY', 'HIT_ARROW', 'HIT_ARROW', 'HIT_LIGHT', 'HIT_HEAVY']);
+        expect(playCueSpy.mock.calls[5][1]).toMatchObject({ tier: 'HEAVY' });
+        playCueSpy.mockClear();
+        for (const killerId of ['tank', 'archer', 'mage', 'gone']) bus.emit('KILL', { killerId, victimId: 'v' });
+        expect(playCueSpy.mock.calls.map((c) => c[0])).toEqual(['CUT_HEAVY', 'HIT_ARROW', 'HIT_HEAVY', 'HIT_HEAVY']);
+    });
+
+    it('nothing struck the body, nothing thuds: poison, burning, standing in fire and side numbers stay silent', () => {
+        audioEngine.unlock();
+        const playCueSpy = vi.spyOn(audioEngine, 'playCue');
+        const damage = (e: Partial<GameEvent>) => bus.emit('GAME_EVENT', { type: 'DAMAGE', pos: { x: 600, y: 300 }, value: 20, ...e } as GameEvent);
+        damage({ periodicKind: 'DOT', value: -20 }); damage({ periodicKind: 'HAZARD', value: -20 }); damage({ periodicKind: 'DOT', text: 'ABSORB', value: -20 });
+        for (const text of ['MISS', 'BLOCK', '反傷', 'RECOIL', 'BURN']) damage({ text });
+        bus.emit('GAME_EVENT', { type: 'PROJECTILE_HIT', pos: { x: 600, y: 300 }, skill: { role: Role.MAGE } } as GameEvent);
+        expect(playCueSpy).not.toHaveBeenCalled();
+        damage({ text: 'ABSORB', sourceId: 'mage' });
+        damage({ text: 'ABSORB', sourceId: 'tank' });
+        damage({ text: '撞擊', sourceId: 'tank' });
+        expect(playCueSpy.mock.calls.map((c) => c[0])).toEqual(['HIT_LIGHT', 'CUT_LIGHT', 'HIT_LIGHT']);
+    });
+
+    it('a swinging blade whooshes, except under an ultimate that has its own charge', () => {
+        audioEngine.unlock();
+        const playCueSpy = vi.spyOn(audioEngine, 'playCue');
+        const swung = (tag: Skill['tag']) => bus.emit('BLADE_SWUNG', { skill: { tag } as Skill, worldX: 300 });
+        swung('ULT');
+        expect(playCueSpy).not.toHaveBeenCalled();
+        swung('BASIC');
+        expect(playCueSpy).toHaveBeenCalledWith('SLASH', { x: 0.25, intensity: AUDIO_EVENT_PARAM.SWING_GAIN });
     });
 
     it.each([1, 2, 3, 4, 5, 6, 7] as const)('maps KILL_SPREE value %s to KILL_SPREE_%s and preserves pan', value => {
@@ -243,7 +279,7 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         expect(stop).toHaveBeenCalledTimes(1);
         send('CAST_BREAK', 'mr_u1');
         expect(stop).toHaveBeenCalledTimes(2);
-        expect(lead('tb_a3')).not.toHaveProperty('owner');
+        expect(lead('mr_a2')).not.toHaveProperty('owner');
         send('PROJECTILE_SPAWN', 'mb_b2');
         expect(playCueSpy).toHaveBeenLastCalledWith('MAGIC_LIGHTNING', expect.objectContaining({ tier: 'LIGHT' }));
     });

@@ -13,7 +13,7 @@ import { isWatchedSide } from '../../core/Allegiance';
 import { WINNER_TO_VICTORY_TRACK, battleTrackForScene } from '../../../data/audio/music';
 import { ultImpactDelay } from '../../math/UltFall';
 import type { AudioField } from './audioField';
-import { areaCue, castCue, hazardCue, projectileCue, statusCue, ultCue, ultVariant } from './skillCues';
+import { areaCue, castCue, hazardCue, hitCues, isStruck, projectileCue, statusCue, ultCue, ultVariant } from './skillCues';
 
 /**
  * AudioSystem — 音訊系統控制器（事件驅動橋接器）
@@ -170,8 +170,13 @@ export class AudioSystem {
             }
         });
 
-        this.subscribe('KILL', () => {
-            this.audioEngine.playCue('HIT_HEAVY', { intensity: AUDIO_EVENT_PARAM.KILL_GAIN });
+        this.subscribe('BLADE_SWUNG', ({ skill, worldX }) => {
+            if (skill.tag === 'ULT') return;        // 奧義有自己的蓄力聲接到落地
+            this.audioEngine.playCue('SLASH', { x: this.panOf(worldX), intensity: AUDIO_EVENT_PARAM.SWING_GAIN });
+        });
+
+        this.subscribe('KILL', ({ killerId }) => {
+            this.audioEngine.playCue(hitCues(this.field.roleOf(killerId)).heavy, { tier: 'HEAVY', intensity: AUDIO_EVENT_PARAM.KILL_GAIN });
         });
 
         this.subscribe('UI_COMMAND', (cmd: UICommand) => {
@@ -213,19 +218,17 @@ export class AudioSystem {
             }
 
             case 'DAMAGE': {
+                if (!isStruck(evt)) break;
                 const val = evt.value ?? 0;
-                const isCrit = evt.crit === true || val >= AUDIO_HEAVY_HIT_DAMAGE;
-                const isMissOrBlock = evt.text === 'MISS' || evt.text === 'BLOCK';
-
-                if (isMissOrBlock) {
-                    cueOpts.intensity = AUDIO_EVENT_PARAM.MISS_GAIN;
-                    this.audioEngine.playCue('SLASH', cueOpts);
-                } else if (isCrit) {
+                // 砍在護盾上的「吸收」不帶招式，改查打人的是誰
+                const cues = hitCues(evt.text === 'ABSORB' ? this.field.roleOf(evt.sourceId ?? '') : evt.skill?.role);
+                if (evt.crit === true || val >= AUDIO_HEAVY_HIT_DAMAGE) {
                     cueOpts.intensity = Math.min(AUDIO_EVENT_PARAM.HEAVY_MAX_GAIN, Math.max(AUDIO_EVENT_PARAM.HEAVY_MIN_GAIN, val / AUDIO_EVENT_PARAM.HEAVY_DAMAGE_SCALE));
-                    this.audioEngine.playCue('HIT_HEAVY', cueOpts);
+                    cueOpts.tier = 'HEAVY';      // 箭的輕重是同一組檔
+                    this.audioEngine.playCue(cues.heavy, cueOpts);
                 } else {
                     cueOpts.intensity = Math.min(AUDIO_EVENT_PARAM.LIGHT_MAX_GAIN, Math.max(AUDIO_EVENT_PARAM.LIGHT_MIN_GAIN, val / AUDIO_EVENT_PARAM.LIGHT_DAMAGE_SCALE));
-                    this.audioEngine.playCue('HIT_LIGHT', cueOpts);
+                    this.audioEngine.playCue(cues.light, cueOpts);
                 }
                 break;
             }
@@ -249,7 +252,8 @@ export class AudioSystem {
                     cueOpts.owner = evt.sourceId;
                     cueOpts.delayS = (evt.skill.cast ?? 0) + ultImpactDelay(evt.skill.id) - AUDIO_EVENT_PARAM.CHARGE_S;
                 }
-                this.audioEngine.playCue(castCue(evt.skill), cueOpts);
+                const cue = castCue(evt.skill);
+                if (cue) this.audioEngine.playCue(cue, cueOpts);
                 break;
             }
 
@@ -268,11 +272,6 @@ export class AudioSystem {
             case 'PROJECTILE_SPAWN': {
                 if (evt.skill?.tag === 'BASIC') cueOpts.tier = 'LIGHT';     // 普攻連發，不佔法術與蓄力的名額
                 this.audioEngine.playCue(projectileCue(evt.skill), cueOpts);
-                break;
-            }
-
-            case 'PROJECTILE_HIT': {
-                this.audioEngine.playCue('HIT_LIGHT', cueOpts);
                 break;
             }
 

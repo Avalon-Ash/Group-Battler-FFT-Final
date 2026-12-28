@@ -244,7 +244,7 @@ describe('AudioEngine', () => {
         const { ctx, sources, setTime, decode, createMockBuffer } = createMockAudioContext();
         const engine = new AudioEngine({ audioContext: ctx });
         decode.mockResolvedValue(createMockBuffer(1, ctx.sampleRate, ctx.sampleRate));
-        const lightCues = (Object.keys(CUE_TABLE) as CueId[]).filter(id => CUE_TABLE[id].tier === 'LIGHT');
+        const lightCues = (Object.keys(CUE_TABLE) as CueId[]).filter(id => CUE_TABLE[id].tier === 'LIGHT').slice(0, AUDIO_TIERS.LIGHT.maxVoices);
         await Promise.all(lightCues.map(id => engine.loadBuffer(CUE_TABLE[id].files[0])));
         engine.unlock();
         expect(lightCues).toHaveLength(AUDIO_TIERS.LIGHT.maxVoices);

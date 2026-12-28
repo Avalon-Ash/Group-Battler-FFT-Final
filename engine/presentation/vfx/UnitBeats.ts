@@ -9,8 +9,9 @@
 // ║  就當沒發生。VFXSystem.reset 清空（ADR 0061、0070）。      ║
 // ╚══════════════════════════════════════════════════════════╝
 import { ISO_SCALE_Y } from '../../../constants';
-import { followSeconds, releaseOf, releaseProgress, type Release, type SwingClock } from '../../../data/units/appearance/swing';
+import { followSeconds, releaseOf, releaseProgress, strikeSeconds, swingsBlade, type Release, type SwingClock } from '../../../data/units/appearance/swing';
 import { BODY_REBOUND, HURT, SHOVE_S, type BodyBeat } from '../../../data/vfx/ult_contact';
+import type { GameEngine } from '../../game';
 import type { Agent, GameEvent, Skill } from '../../../types';
 import { partAnimEase } from './partAnimEase';
 
@@ -27,9 +28,27 @@ export interface SwingView {
 
 class SwingStore {
     private swings = new WeakMap<Agent, Swing>();
+    private striking = new WeakSet<Agent>();
     private readonly shown: { -readonly [K in keyof SwingView]: SwingView[K] } = { progress: 0, recovering: false, clock: { tau: 0, windup: 0, release: null } };
 
-    reset(): void { this.swings = new WeakMap(); }
+    reset(): void { this.swings = new WeakMap(); this.striking = new WeakSet(); }
+
+    /** 每畫一幀呼叫：誰的刀剛開始往下揮，就在匯流排報一次（破風聲） */
+    announce(engine: Pick<GameEngine, 'agents' | 'bus'>): void {
+        for (const agent of engine.agents) {
+            const skill = this.struck(agent);
+            if (skill) engine.bus.emit('BLADE_SWUNG', { skill, worldX: agent.px });
+        }
+    }
+
+    /** 剛開始揮的那一招；一次出手只回傳一次 */
+    private struck(agent: Agent): Skill | null {
+        const skill = agent.castingSkillIdx === -1 ? null : agent.skills[agent.castingSkillIdx];
+        if (!skill || agent.castTimer > strikeSeconds(skill.cast ?? 0)) { this.striking.delete(agent); return null; }
+        if (this.striking.has(agent) || !swingsBlade(skill)) return null;
+        this.striking.add(agent);
+        return skill;
+    }
 
     /** 放出去的事件：普攻只有光束或飛行物事件，其他招有 CAST_FINISH。同一次施放收到兩個事件時同一刻寫同一筆。 */
     released(event: GameEvent, now: number, agents: readonly Agent[]): void {

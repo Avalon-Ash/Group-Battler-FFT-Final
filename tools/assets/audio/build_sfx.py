@@ -218,6 +218,38 @@ def wet(i, length=.25):
 
 
 # ---------- 肉搏、兵器、地面 ----------
+def shear(i, length, semis=0, lo=700, hi=11000):
+    """刀刃劃過去：割皮、快抽刀的摩擦聲，寬頻、沒有金屬共鳴。從最響處起，直接收掉。"""
+    name, a = [('knife_slice2', .014), ('knife_slice_', .2), ('draw_knife1', .13),
+               ('knife_slice2', .245), ('draw_knife2', .085), ('knife_slice_', .045)][i]
+    x = pitch(seg(load(name), a, a + .22), semis)
+    return fade(filt(seg(x, 0, length), lo, hi), .0007, length * .75)
+
+
+def rip(seed, length, lo=500, hi=5200):
+    """皮與布被扯開：羽片摩擦切成密集小段，越後面越疏。"""
+    return scatter(seg(load('Arrow Fletching'), 9.05, 9.9), seed, length, int(length * 190), lo, hi, .022)
+
+
+def cut(v, heavy):
+    """劍與斧砍中：先聽到刃切進去，再撕開，重量晚十幾毫秒才墊上來。重量先到就會變成拳頭。"""
+    k = v - 1; s = 420 + 19 * v + 100 * heavy
+    if heavy:
+        x = mix(.37, (0, 0, shear([0, 2, 5, 4][k], .11, [-5, -8, -4, -9][k])),
+                (.012, 0, shear([1, 3, 1, 3][k], .15, [-9, -7, -11, -10][k], 420)),
+                (.02, -4, rip(s, .24)), (.026, -9, wet([1, 3, 2, 0][k], .13)),
+                (.016, -1, strike(crack(1 + k % 2), .13, -5, 190, 1900)),
+                (.018, 4, burst(s, .24, .055, 70, 210)), (.014, 1, burst(s + 7, .16, .036, 210, 620)))
+    else:
+        x = mix(.24, (0, 0, shear([0, 5, 4, 2][k], .07, [-2, -4, -5, -3][k])),
+                (.008, -1, shear([3, 1, 3, 1][k], .1, [-4, -6, -8, -3][k], 520)),
+                (.014, -5, rip(s, .15)), (.02, -11, wet([0, 2, 1, 3][k], .09)),
+                (.012, 1, burst(s, .13, .03, 90, 250)), (.01, -1, burst(s + 7, .1, .024, 250, 700)))
+    # 亮的那一段很快收掉，後半只剩撕開和重量；一路亮到底會像撕紙
+    bright = filt(x, 2600); t = np.arange(len(x)) / SR
+    return x - bright * (1 - np.exp(-t / (.075 if heavy else .05)))
+
+
 def arrow(i):
     start = [1.54, 2.20, 2.83][i]
     flight = seg(load('Scythian Recurve Heavy Arrow Pass.wav'), start, start + .25)
@@ -240,9 +272,15 @@ def combat(name, v):
         return mix(.335, (0, 4, kick(1 + k % 3)), (.005, 0, strike(punch(v), .29, [-2, 0, -1, -3][k], 63)),
                    (0, -2, strike(crack(1 + k % 2), .14, -v, 225, 2600)),
                    (.009, -6, edge), (.023, -7, strike(crunch([2, 1, 0, 3][k]), .24, -3, 90, 780)))
+    if name.startswith('cut_'): return cut(v, name == 'cut_heavy')
+    if name == 'hit_arrow':
+        # 箭頭釘進皮甲：一聲又短又實的悶響，刃口只有一點。
+        return mix(.17, (0, 0, strike(crack(1 + k % 2), .075, [1, 3, 2][k], 330, 3900)),
+                   (0, -3, shear([0, 5, 0][k], .035, [2, 4, -1][k], 1100)),
+                   (.004, -2, burst(s, .09, .018, 105, 300)), (.012, -13, wet(k, .06)))
     if name == 'slash':
-        # 閃避和出手也共用這個音，只有刀風與刃口，撞擊交給命中。
-        return mix(.29, (0, 0, swing(k)), (.017, -3, rush(s, .24, [950, 610, 1250, 830][k], 205, .054, .72)),
+        # 刀往下揮就響，比打到早 0.1 秒：只有刀風與刃口，低頻留給打中那一下，不然會先悶一聲。
+        return mix(.29, (0, 0, filt(swing(k), 240)), (.017, -3, rush(s, .24, [950, 610, 1250, 830][k], 240, .054, .72)),
                    (.043, -10, steel([4, 1, 5, 2][k], .11, [-3, -12, -5, -8][k])))
     if name == 'bow':
         return mix(.38, (0, -2, bow(k)), (.003, 0, burst(s, .19, .042, 135, 420)),
@@ -271,7 +309,7 @@ def combat(name, v):
     raise KeyError(name)
 
 
-COMBAT = {'hit_light': 4, 'hit_heavy': 4, 'slash': 4, 'bow': 3, 'shield': 3, 'cc_stun': 3,
+COMBAT = {'hit_light': 4, 'hit_heavy': 4, 'cut_light': 4, 'cut_heavy': 4, 'hit_arrow': 3, 'slash': 4, 'bow': 3, 'shield': 3, 'cc_stun': 3,
           'impact_ground': 3, 'rumble': 3, 'collapse': 3}
 
 
@@ -619,7 +657,7 @@ def main():
     jobs = [(f'ult_{n}_{v}', lambda n=n, v=v: landing(n, v), 5)
             for n in ULTS for v in (1, 2)]
     jobs += [(f'charge_{n}', lambda n=n: master(charge(n), 10, 60, .014, 5), 4) for n in CHARGES]
-    jobs += [(f'{n}_{v}', lambda n=n, v=v: master(combat(n, v), 11, 38, .062, 7), 5)
+    jobs += [(f'{n}_{v}', lambda n=n, v=v: master(combat(n, v), 11, 38, .062, 2 if n.startswith('cut_') else 7), 5)
              for n, count in COMBAT.items() for v in range(1, count + 1)]
     jobs += [(f'{n}_{v}', lambda n=n, v=v: master(small(n, v), 10, 85, .08, 6), 4)
              for n, count in SMALLS.items() for v in range(1, count + 1)]

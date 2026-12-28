@@ -32,6 +32,9 @@ export type CueId =
     | 'KILL_SPREE_7'
     | 'HIT_LIGHT'
     | 'HIT_HEAVY'
+    | 'HIT_ARROW'
+    | 'CUT_LIGHT'
+    | 'CUT_HEAVY'
     | 'SLASH'
     | 'BOW'
     | 'SPELL_CAST'
@@ -174,6 +177,10 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'HIT_HEAVY'
     },
+    // 劍與斧砍中：切開的那一下在前面，重量墊在後面（tools/assets/audio/build_sfx.py 的 cut）
+    CUT_LIGHT: { varyTakes: true, files: files('cut_light', 4), tier: 'LIGHT', throttleMs: AUDIO.CUE_THROTTLE_MS, pitchJitter: AUDIO.PITCH_JITTER, synth: 'SLASH' },
+    CUT_HEAVY: { varyTakes: true, files: files('cut_heavy', 4), tier: 'HEAVY', throttleMs: 60, pitchJitter: AUDIO.PITCH_JITTER, synth: 'SLASH' },
+    HIT_ARROW: { varyTakes: true, files: files('hit_arrow', 3), tier: 'LIGHT', throttleMs: AUDIO.CUE_THROTTLE_MS, pitchJitter: AUDIO.PITCH_JITTER, synth: 'HIT_LIGHT' },
     SLASH: {
         varyTakes: true,
         files: [
@@ -182,7 +189,7 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
             'assets/audio/sfx/slash_3.ogg',
             'assets/audio/sfx/slash_4.ogg'
         ],
-        tier: 'LIGHT',
+        tier: 'MID',
         throttleMs: 70,
         pitchJitter: AUDIO.PITCH_JITTER,
         synth: 'SLASH'
