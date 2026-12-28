@@ -72,14 +72,6 @@ export class VisualSystem {
         return sink;
     }
 
-    /** 每畫一幀看誰的刀開始往下揮。flush 只在有事件的那一格才跑，靠它會等到打中才出聲 */
-    public watchSwings(engine: GameEngine): void {
-        for (const a of engine.agents) {
-            const swung = unitBeats.swings.struck(a);
-            if (swung) engine.bus.emit('BLADE_SWUNG', { skill: swung, worldX: a.px });
-        }
-    }
-
     public flush(
         events: GameEvent[], 
         engine: GameEngine, 

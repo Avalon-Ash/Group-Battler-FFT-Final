@@ -89,13 +89,13 @@ describe('放出去之後', () => {
         const swings = (id: string, breakAt = Infinity) => {
             const s = skill(id), engine = new GameEngine({ audio: false }), at: number[] = [];
             const src = engine.agentManager.addAgent(engine, s.team ?? Team.BLUE, 0, 0, 999, s.role)!;
-            const visuals = new VisualSystem();
+            const sequences = new SequenceSystem(), vfx = new VFXSystem();
             src.skills = [s, null, null];
             src.castingSkillIdx = 0;
             engine.bus.on('BLADE_SWUNG', (e) => { expect(e.skill).toBe(s); at.push(src.castTimer); });
             for (src.castTimer = s.cast; src.castTimer > 0; src.castTimer -= 1 / 60) {
                 if (s.cast - src.castTimer > breakAt) src.castingSkillIdx = -1;
-                visuals.watchSwings(engine);
+                sequences.update(engine, vfx);
             }
             engine.clear();
             unitBeats.reset();

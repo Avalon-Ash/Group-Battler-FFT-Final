@@ -23,6 +23,7 @@ import { METEOR_PARTS, METEOR_NEUTRAL, METEOR_SIZE, METEOR_SHADOW_ANIM } from ".
 
 import { HexUtils, MapConfig } from "../../utils";
 import { ultFeelStore } from "../vfx/UltFeelStore";
+import { unitBeats } from "../vfx/UnitBeats";
 
 export interface SequenceRunOptions {
     targetId?: string;
@@ -258,6 +259,8 @@ export class SequenceSystem {
         }
         // 延遲落地也可能完全沒有事件（單體目標已離場）。
         ultFeelStore.contact.flush(engine);
+        // 刀往下揮也沒有事件，要每幀看；放在 VisualSystem.flush 會等到打中才出聲
+        unitBeats.swings.announce(engine);
     }
 
     private teamOf(sourceId: string | undefined, engine: GameEngine): Team | undefined {

@@ -220,7 +220,8 @@ export class AudioSystem {
             case 'DAMAGE': {
                 if (!isStruck(evt)) break;
                 const val = evt.value ?? 0;
-                const cues = hitCues(evt.skill?.role);
+                // 砍在護盾上的「吸收」不帶招式，改查打人的是誰
+                const cues = hitCues(evt.text === 'ABSORB' ? this.field.roleOf(evt.sourceId ?? '') : evt.skill?.role);
                 if (evt.crit === true || val >= AUDIO_HEAVY_HIT_DAMAGE) {
                     cueOpts.intensity = Math.min(AUDIO_EVENT_PARAM.HEAVY_MAX_GAIN, Math.max(AUDIO_EVENT_PARAM.HEAVY_MIN_GAIN, val / AUDIO_EVENT_PARAM.HEAVY_DAMAGE_SCALE));
                     cueOpts.tier = 'HEAVY';      // 箭的輕重是同一組檔

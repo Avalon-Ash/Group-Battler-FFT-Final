@@ -176,9 +176,10 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         for (const text of ['MISS', 'BLOCK', '反傷', 'RECOIL', 'BURN']) damage({ text });
         bus.emit('GAME_EVENT', { type: 'PROJECTILE_HIT', pos: { x: 600, y: 300 }, skill: { role: Role.MAGE } } as GameEvent);
         expect(playCueSpy).not.toHaveBeenCalled();
-        damage({ text: 'ABSORB' });
-        damage({ text: '撞擊' });
-        expect(playCueSpy.mock.calls.map((c) => c[0])).toEqual(['HIT_LIGHT', 'HIT_LIGHT']);
+        damage({ text: 'ABSORB', sourceId: 'mage' });
+        damage({ text: 'ABSORB', sourceId: 'tank' });
+        damage({ text: '撞擊', sourceId: 'tank' });
+        expect(playCueSpy.mock.calls.map((c) => c[0])).toEqual(['HIT_LIGHT', 'CUT_LIGHT', 'HIT_LIGHT']);
     });
 
     it('a swinging blade whooshes, except under an ultimate that has its own charge', () => {
