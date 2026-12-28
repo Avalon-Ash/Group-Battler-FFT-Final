@@ -460,11 +460,11 @@ def sustain(x, seed, length, semis=0, lo=60, hi=2400):
 
 
 def gather(x, seed, length, count, lo, hi, size=.06):
-    """同一材質的碎裂聲，越接近落地越密。每一片都是正著放的實錄"""
+    """同一材質的碎裂聲，越接近落地越密，也越低沉。只變密不變低的話，亮的那層會越來越蓋過底，聽起來就是音高往上爬"""
     r = rng(seed); pieces = []
-    for at in np.sort(r.power(1.9, count)) * (length - size):
-        start = int(r.uniform(0, .8) * (len(x) - size * SR)); part = fade(pitch(x[start:start + int(size * SR)], r.uniform(-7, 3)), .001, size * .7)
-        pieces.append((at, r.uniform(-9, 0), part))
+    for at in np.append(0, np.sort(r.power(1.6, count - 1))) * (length - size):
+        start = int(r.uniform(0, .8) * (len(x) - size * SR)); part = fade(pitch(x[start:start + int(size * SR)], r.uniform(-4, 4) - 10 * at / length), .001, size * .7)
+        pieces.append((at, r.uniform(-7, 0) - 5 * at / length, part))
     return filt(mix(length, *pieces), lo, hi)
 
 

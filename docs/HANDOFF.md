@@ -14,7 +14,7 @@
 - 奧義換特效的量法：`tools/ui-e2e/out/ult-impact/burst.mjs`（單招連拍，12-28 修好）、`tools/ui-e2e/out/phone/side2.mjs`（固定重播的指定格，`Q='&ults=0'` 看連續圖備援版）。
 
 ### 已上線（12-23～12-28，細節看 ADR；完整經過在 [封存的交接](archive/HANDOFF-2026-12-27.md)）
-- **爆炸回響與格擋聲**（12-28）：爆炸的檔案帶 1～3 秒尾音，法術出手是氣流、打中才炸，打在坦克盾上是木盾的悶響；奧義詠唱不再越唱越高（使用者說太卡通）（[ADR 0091](adr/0091-explosions-ring-out.md)）。每種尾音的長度與大小在 `build_sfx.py` 的 `TAILS`；量測在 `tools/ui-e2e/out/tail/`：`loop.sh` 重算混戰、`heard.py` 量尾音聽不聽得到、`land.py` 比每檔落地音量、`mem.mjs` 量解碼記憶體、`centre.py` 看音高有沒有往上爬。手機沒實聽。
+- **爆炸回響與格擋聲**（12-28）：爆炸的檔案帶 1～3 秒尾音，法術出手是氣流、打中才炸，打在坦克盾上是木盾的悶響；奧義詠唱不再越唱越高（使用者說太卡通）（[ADR 0091](adr/0091-explosions-ring-out.md)）。每種尾音的長度與大小在 `build_sfx.py` 的 `TAILS`；量測在 `tools/ui-e2e/out/tail/`：`loop.sh` 重算混戰、`heard.py` 量尾音聽不聽得到、`land.py` 比每檔落地音量、`mem.mjs` 量解碼記憶體、`rise.py` 看整段音高有沒有往上爬。手機沒實聽。
 - **近戰受擊聲**（12-28）：受擊照打人的武器分成切開、箭釘入、鈍響，揮刀的風聲跟著刀光，跳血不再出受擊聲（[ADR 0090](adr/0090-a-hit-sounds-like-the-weapon.md)）。單招示範與量測在 `tools/ui-e2e/out/blade/`：`strikes.mjs` 錄劍、斧、弓、法術各幾下，`pair.py` 數聽得到的砍中有幾次帶風聲，`film.py` 組新舊對照影片。
 - **戰鬥音重做**（12-28）：Codex 重做一輪、主席補低頻，使用者選定；不用鐘與琶音、長度跟著畫面收、隕石與光劍落地前聽得到下墜（[ADR 0089](adr/0089-battle-sounds-carry-no-pitch.md)）。 分層與大招讓位的參數在 `constants/audio.ts`（[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）。
 - **奧義各有聲音**（12-28）：13 組落地、10 種蓄力，小招、狀態、危險區照元素，五張地圖有環境音；規則在 `skillCues.ts`，音檔由 `tools/assets/audio/build_sfx.py` 產生（[ADR 0088](adr/0088-each-ultimate-sounds-like-its-element.md)）。手機沒實聽。
