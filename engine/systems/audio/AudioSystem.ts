@@ -11,7 +11,9 @@ import {
 import { EventBus } from '../../events/EventBus';
 import { isWatchedSide } from '../../core/Allegiance';
 import { WINNER_TO_VICTORY_TRACK, battleTrackForScene } from '../../../data/audio/music';
+import { ultImpactDelay } from '../../math/UltFall';
 import type { AudioField } from './audioField';
+import { areaCue, castCue, hazardCue, projectileCue, statusCue, ultCue } from './skillCues';
 
 /**
  * AudioSystem — 音訊系統控制器（事件驅動橋接器）
@@ -138,7 +140,7 @@ export class AudioSystem {
                 const intensity = Math.min(AUDIO_EVENT_PARAM.SHAKE_MAX_GAIN, Math.max(AUDIO_EVENT_PARAM.SHAKE_MIN_GAIN, data.intensity * AUDIO_EVENT_PARAM.SHAKE_GAIN_MULT));
                 // 小招與多段領域的餘震也用 ULT 送，但都低於奧義落地的震動下限：播轟隆，不搶奧義的位置
                 const isUltLanding = data.kind === 'ULT' && data.intensity >= ULT_SEQUENCE.MIN_SHAKE;
-                this.audioEngine.playCue(isUltLanding ? 'ULT_IMPACT' : 'RUMBLE', { intensity });
+                this.audioEngine.playCue(isUltLanding ? ultCue(data.skillId) : 'RUMBLE', { intensity });
             }
         });
 
@@ -233,25 +235,36 @@ export class AudioSystem {
             }
 
             case 'CC_APPLIED': {
-                this.audioEngine.playCue('CC_STUN', cueOpts);
+                const cue = statusCue(evt);
+                if (cue) this.audioEngine.playCue(cue, cueOpts);
                 break;
             }
 
             case 'CAST_START': {
                 cueOpts.intensity = AUDIO_EVENT_PARAM.CAST_GAIN;
-                this.audioEngine.playCue('SPELL_CAST', cueOpts);
+                if (evt.skill?.tag === 'ULT') {
+                    cueOpts.owner = evt.sourceId;
+                    cueOpts.delayS = (evt.skill.cast ?? 0) + ultImpactDelay(evt.skill.id) - AUDIO_EVENT_PARAM.CHARGE_S;
+                }
+                this.audioEngine.playCue(castCue(evt.skill), cueOpts);
+                break;
+            }
+
+            case 'CAST_FINISH': {
+                // 天降類出手後東西還在往下掉，蓄力響到落地
+                if (evt.sourceId && ultImpactDelay(evt.skill?.id) === 0) this.audioEngine.stopOwned(evt.sourceId);
+                break;
+            }
+
+            case 'CAST_BREAK':
+            case 'CAST_CANCEL': {
+                if (evt.sourceId) this.audioEngine.stopOwned(evt.sourceId);
                 break;
             }
 
             case 'PROJECTILE_SPAWN': {
-                const skillType = evt.skill?.element || evt.skill?.type;
-                if (skillType === 'FIRE') {
-                    this.audioEngine.playCue('MAGIC_FIRE', cueOpts);
-                } else if (skillType === 'ICE') {
-                    this.audioEngine.playCue('MAGIC_ICE', cueOpts);
-                } else {
-                    this.audioEngine.playCue('BOW', cueOpts);
-                }
+                if (evt.skill?.tag === 'BASIC') cueOpts.tier = 'LIGHT';     // 普攻連發，不佔法術與蓄力的名額
+                this.audioEngine.playCue(projectileCue(evt.skill), cueOpts);
                 break;
             }
 
@@ -261,6 +274,7 @@ export class AudioSystem {
             }
 
             case 'DEATH': {
+                if (evt.targetId) this.audioEngine.stopOwned(evt.targetId);
                 this.audioEngine.playCue(evt.targetId && this.field.bodyTypeOf(evt.targetId) === 'FEMALE' ? 'DEATH_FEMALE' : 'DEATH', cueOpts);
                 break;
             }
@@ -272,12 +286,13 @@ export class AudioSystem {
 
             case 'IMPACT_AOE': {
                 cueOpts.intensity = AUDIO_EVENT_PARAM.AOE_GAIN;
-                this.audioEngine.playCue('COLLAPSE', cueOpts);
+                const cue = areaCue(evt.skill);
+                if (cue) this.audioEngine.playCue(cue, cueOpts);
                 break;
             }
 
             case 'HAZARD_SPAWN': {
-                this.audioEngine.playCue('MAGIC_FIRE', cueOpts);
+                this.audioEngine.playCue(hazardCue(evt.hazardKind), cueOpts);
                 break;
             }
 

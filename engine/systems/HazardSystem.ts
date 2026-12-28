@@ -71,6 +71,7 @@ export class HazardSystem {
                 sourceId: hazard.sourceId,
                 targetId: hazard.id,
                 text: `FX_HAZARD_FIELD_${hazard.type}`,
+                hazardKind: hazard.type,
                 color: hazard.color
             });
         });

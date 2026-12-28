@@ -390,6 +390,8 @@ export interface CameraImpact {
     kind: ImpactKind;
     intensity: number;
     targetId?: string;
+    /** kind 是 ULT 時：落地的是哪一招（落地聲照它配） */
+    skillId?: string;
 }
 
 /** AI 模式：狀態拓樸的節點（data/ai_profiles.ts 的 AI_MODE_GRAPH）。只由 ModeMachine 寫入 */

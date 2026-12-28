@@ -35,6 +35,7 @@ export class UltContact {
     private lastShake = -Infinity;
     private pending = 0;
     private focus?: string;
+    private landing?: string;
 
     constructor(private readonly impacts: ImpactStore) {}
 
@@ -45,6 +46,7 @@ export class UltContact {
         this.lastShake = -Infinity;
         this.pending = 0;
         this.focus = undefined;
+        this.landing = undefined;
     }
 
     start(source: string, skillId: string) {
@@ -80,13 +82,14 @@ export class UltContact {
     private open(cast: Cast, now: number, intensity: number, targetId?: string) {
         if (cast.origin !== undefined) return;
         cast.origin = now;
-        this.accent(intensity, targetId);
+        this.accent(intensity, cast.skillId, targetId);
     }
 
-    private accent(intensity: number, targetId?: string) {
+    private accent(intensity: number, skillId: string, targetId?: string) {
         if (intensity > this.pending) {
             this.pending = intensity;
             this.focus = targetId;
+            this.landing = skillId;
         }
     }
 
@@ -100,13 +103,14 @@ export class UltContact {
             this.open(fall.cast, engine.battleTime, fall.intensity);
         }
         if (this.pending && engine.battleTime - this.lastShake >= C.cameraGap) {
-            engine.bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: this.pending, targetId: this.focus });
+            engine.bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: this.pending, targetId: this.focus, skillId: this.landing });
             // director.update 在傷害之前。這批事件已全部送完，當下消耗，不等下一個 tick。
             engine.director.flushShake(engine);
             this.lastShake = engine.battleTime;
         }
         this.pending = 0;
         this.focus = undefined;
+        this.landing = undefined;
     }
 
     /** 投射物可能先送傷害再送 PROJECTILE_HIT，兩個入口共用同一次落地。 */
@@ -128,7 +132,7 @@ export class UltContact {
         const last = now >= end - COMBAT_PARAM.HIT_TIME_EPSILON_S && cast.finished === undefined;
         if (last) {
             cast.finished = now;
-            this.accent(C.finish.shake, targetId);
+            this.accent(C.finish.shake, cast.skillId, targetId);
             if (hits) this.strike(cast, now, skill);
         }
         const target = agents.find(a => a.id === targetId);

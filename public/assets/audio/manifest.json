@@ -88,10 +88,123 @@
     "assets/audio/sfx/rumble_2.ogg",
     "assets/audio/sfx/rumble_3.ogg"
   ],
-  "ULT_IMPACT": [
-    "assets/audio/sfx/ult_impact_1.ogg",
-    "assets/audio/sfx/ult_impact_2.ogg",
-    "assets/audio/sfx/ult_impact_3.ogg"
+  "ULT_FIRE": [
+    "assets/audio/sfx/ult_fire_1.ogg",
+    "assets/audio/sfx/ult_fire_2.ogg"
+  ],
+  "ULT_METEOR": [
+    "assets/audio/sfx/ult_meteor_1.ogg",
+    "assets/audio/sfx/ult_meteor_2.ogg"
+  ],
+  "ULT_ICE": [
+    "assets/audio/sfx/ult_ice_1.ogg",
+    "assets/audio/sfx/ult_ice_2.ogg"
+  ],
+  "ULT_LIGHTNING": [
+    "assets/audio/sfx/ult_lightning_1.ogg",
+    "assets/audio/sfx/ult_lightning_2.ogg"
+  ],
+  "ULT_HOLY": [
+    "assets/audio/sfx/ult_holy_1.ogg",
+    "assets/audio/sfx/ult_holy_2.ogg"
+  ],
+  "ULT_BLESS": [
+    "assets/audio/sfx/ult_bless_1.ogg",
+    "assets/audio/sfx/ult_bless_2.ogg"
+  ],
+  "ULT_ARCANE": [
+    "assets/audio/sfx/ult_arcane_1.ogg",
+    "assets/audio/sfx/ult_arcane_2.ogg"
+  ],
+  "ULT_VOID": [
+    "assets/audio/sfx/ult_void_1.ogg",
+    "assets/audio/sfx/ult_void_2.ogg"
+  ],
+  "ULT_BLOOD": [
+    "assets/audio/sfx/ult_blood_1.ogg",
+    "assets/audio/sfx/ult_blood_2.ogg"
+  ],
+  "ULT_PACT": [
+    "assets/audio/sfx/ult_pact_1.ogg",
+    "assets/audio/sfx/ult_pact_2.ogg"
+  ],
+  "ULT_POISON": [
+    "assets/audio/sfx/ult_poison_1.ogg",
+    "assets/audio/sfx/ult_poison_2.ogg"
+  ],
+  "ULT_QUAKE": [
+    "assets/audio/sfx/ult_quake_1.ogg",
+    "assets/audio/sfx/ult_quake_2.ogg"
+  ],
+  "ULT_BLADE": [
+    "assets/audio/sfx/ult_blade_1.ogg",
+    "assets/audio/sfx/ult_blade_2.ogg"
+  ],
+  "CHARGE_FIRE": [
+    "assets/audio/sfx/charge_fire.ogg"
+  ],
+  "CHARGE_ICE": [
+    "assets/audio/sfx/charge_ice.ogg"
+  ],
+  "CHARGE_LIGHTNING": [
+    "assets/audio/sfx/charge_lightning.ogg"
+  ],
+  "CHARGE_HOLY": [
+    "assets/audio/sfx/charge_holy.ogg"
+  ],
+  "CHARGE_ARCANE": [
+    "assets/audio/sfx/charge_arcane.ogg"
+  ],
+  "CHARGE_VOID": [
+    "assets/audio/sfx/charge_void.ogg"
+  ],
+  "CHARGE_BLOOD": [
+    "assets/audio/sfx/charge_blood.ogg"
+  ],
+  "CHARGE_POISON": [
+    "assets/audio/sfx/charge_poison.ogg"
+  ],
+  "CHARGE_PHYSICAL": [
+    "assets/audio/sfx/charge_physical.ogg"
+  ],
+  "MAGIC_LIGHTNING": [
+    "assets/audio/sfx/magic_lightning_1.ogg",
+    "assets/audio/sfx/magic_lightning_2.ogg",
+    "assets/audio/sfx/magic_lightning_3.ogg"
+  ],
+  "MAGIC_HOLY": [
+    "assets/audio/sfx/magic_holy_1.ogg",
+    "assets/audio/sfx/magic_holy_2.ogg",
+    "assets/audio/sfx/magic_holy_3.ogg"
+  ],
+  "MAGIC_DARK": [
+    "assets/audio/sfx/magic_dark_1.ogg",
+    "assets/audio/sfx/magic_dark_2.ogg",
+    "assets/audio/sfx/magic_dark_3.ogg"
+  ],
+  "MAGIC_POISON": [
+    "assets/audio/sfx/magic_poison_1.ogg",
+    "assets/audio/sfx/magic_poison_2.ogg",
+    "assets/audio/sfx/magic_poison_3.ogg"
+  ],
+  "MAGIC_ARCANE": [
+    "assets/audio/sfx/magic_arcane_1.ogg",
+    "assets/audio/sfx/magic_arcane_2.ogg",
+    "assets/audio/sfx/magic_arcane_3.ogg"
+  ],
+  "WIND": [
+    "assets/audio/sfx/wind_1.ogg",
+    "assets/audio/sfx/wind_2.ogg",
+    "assets/audio/sfx/wind_3.ogg"
+  ],
+  "SHIELD": [
+    "assets/audio/sfx/shield_1.ogg",
+    "assets/audio/sfx/shield_2.ogg",
+    "assets/audio/sfx/shield_3.ogg"
+  ],
+  "CAST_DARK": [
+    "assets/audio/sfx/cast_dark_1.ogg",
+    "assets/audio/sfx/cast_dark_2.ogg"
   ],
   "IMPACT_GROUND": [
     "assets/audio/sfx/impact_ground_1.ogg",
@@ -123,6 +236,13 @@
   "DEFEAT": [
     "assets/audio/sfx/defeat_1.ogg",
     "assets/audio/sfx/defeat_2.ogg"
+  ],
+  "AMBIENCE": [
+    "assets/audio/ambience/amb_void.ogg",
+    "assets/audio/ambience/amb_forest.ogg",
+    "assets/audio/ambience/amb_ice.ogg",
+    "assets/audio/ambience/amb_magma.ogg",
+    "assets/audio/ambience/amb_desert.ogg"
   ],
   "music": {
     "SHOWCASE_AMBIENT": [

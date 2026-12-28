@@ -106,7 +106,7 @@ describe('AudioSystem wired to a GameEngine', () => {
         });
 
         it('a cast plays SPELL_CAST once, at the cast gain', () => {
-            const skill = engine.skillDB[0];
+            const skill = engine.skillDB.find((s) => s.id === 'mb_a1')!;
             // CombatSystem 起手時兩個事件一起發：匯流排通知，以及 tick 結尾送出的 GAME_EVENT
             engine.bus.emit('CAST_START', { sourceId: 'a', skill });
             engine.bus.emit('GAME_EVENT', { type: 'CAST_START', pos: { x: 0, y: 0 }, skill, sourceId: 'a' });

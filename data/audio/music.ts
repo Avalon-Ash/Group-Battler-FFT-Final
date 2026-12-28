@@ -131,6 +131,15 @@ export const SCENE_BATTLE_TRACK: Readonly<Record<string, TrackId>> = {
     DESERT: 'BATTLE_DESERT',
 };
 
+/** 場景 → 環境音循環（全部是程式合成的，tools/assets/audio/build_sfx.py） */
+export const SCENE_AMBIENCE: Readonly<Record<string, string | undefined>> = {
+    VOID: 'assets/audio/ambience/amb_void.ogg',
+    FOREST: 'assets/audio/ambience/amb_forest.ogg',
+    ICE: 'assets/audio/ambience/amb_ice.ogg',
+    MAGMA: 'assets/audio/ambience/amb_magma.ogg',
+    DESERT: 'assets/audio/ambience/amb_desert.ogg',
+};
+
 export function battleTrackForScene(sceneId: string | undefined): TrackId {
     return (sceneId && SCENE_BATTLE_TRACK[sceneId]) || 'BATTLE_NORMAL';
 }

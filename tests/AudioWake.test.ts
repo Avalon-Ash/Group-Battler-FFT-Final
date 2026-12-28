@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine } from '../engine/audio/AudioEngine';
 import { clearSynthCache } from '../engine/audio/Synth';
-import { AUDIO_ENGINE_PARAM } from '../constants';
+import { AUDIO, AUDIO_ENGINE_PARAM } from '../constants';
 
 type CtxState = AudioContextState | 'interrupted';
 
@@ -84,6 +84,21 @@ describe('Audio wake', () => {
     afterEach(() => {
         for (const e of engines.splice(0)) e.destroy();
         vi.unstubAllGlobals();
+    });
+
+    it('opens at the capped sample rate only when the device runs higher (decoded size follows it)', () => {
+        for (const [device, rates] of [[AUDIO.MAX_SAMPLE_RATE, [undefined]], [192000, [undefined, AUDIO.MAX_SAMPLE_RATE]]] as const) {
+            const opened: { asked?: number; ctx: AudioContext }[] = [];
+            Object.assign(win, { AudioContext: function (options?: AudioContextOptions) {
+                const ctx = Object.assign(createCtx().ctx, { sampleRate: options?.sampleRate ?? device });
+                opened.push({ asked: options?.sampleRate, ctx });
+                return ctx;
+            } });
+            engines.push(new AudioEngine({ skipUrlCheck: true, forceMute: false }));
+            expect(opened.map((o) => o.asked)).toEqual(rates);
+            expect(opened.filter((o) => o.ctx.state !== 'closed')).toHaveLength(1);
+            expect(engines.at(-1)?.getMemoryInfo()?.sampleRate).toBe(AUDIO.MAX_SAMPLE_RATE);
+        }
     });
 
     describe('gestures', () => {

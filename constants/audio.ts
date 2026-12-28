@@ -50,6 +50,9 @@ export const AUDIO_REVERB_BY_SCENE: Readonly<Partial<Record<string, typeof AUDIO
     DESERT: { durationS: 0.55, decayTauS: 0.11, lowpassHz: 3800 },
 };
 
+/** 地圖環境音：fileDb 是檔案本身的平均響度（tools/assets/audio/build_sfx.py），levelDb 是預設音量時聽到的 */
+export const AUDIO_AMBIENCE = { fileDb: -26, levelDb: -34, fadeS: 2 } as const;
+
 /**
  * 音訊系統參數 SSOT
  */
@@ -71,7 +74,9 @@ export const AUDIO = {
     STORAGE_KEY: 'tactical_audio_settings',
     QUERY_MUTE_KEY: 'mute',
     VOLUME_CURVE_EXPONENT: 2,
-    SAMPLE_RATE: 44100
+    SAMPLE_RATE: 44100,
+    /** 解碼後的大小跟著取樣率走，192 kHz 的音效裝置會用到四倍記憶體；高過這個就改用它開（再高的部分人耳聽不到） */
+    MAX_SAMPLE_RATE: 48000
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */
@@ -86,6 +91,8 @@ export const AUDIO_ENGINE_PARAM = {
     FADE_CLEANUP_MARGIN_MS: 50,
     /** 留在記憶體的最近循環曲數（首）：一場用到該圖戰鬥曲＋緊張曲 */
     RECENT_LOOP_TRACKS: 2,
+    /** 蓄力聲提早收掉時的淡出（秒）：短到像被切斷，長到不爆音 */
+    OWNED_FADE_S: 0.06,
     /** 視窗焦點變動淡化長度（秒） */
     FOCUS_FADE_S: 0.5,
     /** 會試著喚醒音訊的手勢事件。觸控的 pointerdown 不算使用者手勢，pointerup、touchend、click 才算（HTML 規範） */
@@ -120,6 +127,8 @@ export const AUDIO_EVENT_PARAM = {
     LAST_STAND_GAIN: 1.4,
     /** 擊殺音效強度（倍） */
     KILL_GAIN: 1.2,
+    /** 蓄力檔的長度（秒，build_sfx.py 的 charge）：詠唱比它長就晚一點開始、比它短就從中間播，最高點都貼著落地 */
+    CHARGE_S: 1.45,
     /** 施法音效強度（倍） */
     CAST_GAIN: 0.8,
     /** 重擊音量上限（倍） */
