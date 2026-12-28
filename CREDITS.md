@@ -18,6 +18,11 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
   - *Source*: [OpenGameArt.org](https://opengameart.org/content/medieval-sound-effects-weapon-textures)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 
+- **marchelonia, PixelsphereStudios, misosound, unfa, Nox_Sound**
+  - *Sounds*: Sword hitting a shield; Shield / sword hits; BOOMING PUNCHY EXPLOSION; Tank Explosion; Explosion_Debris_Short_Stereo (shield knocks and explosion tails since 2026-12-28)
+  - *Source*: Freesound [588277](https://freesound.org/s/588277/), [182112](https://freesound.org/s/182112/), [251759](https://freesound.org/s/251759/), [231765](https://freesound.org/s/231765/), [560510](https://freesound.org/s/560510/)
+  - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
+
 - **HaelDB**
   - *Pack*: Male Grunt/Yelling sounds (male death voices since 2026-12-18)
   - *Source*: [OpenGameArt.org](https://opengameart.org/content/male-gruntyelling-sounds)

@@ -156,7 +156,7 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         expect(playCueSpy).toHaveBeenCalledWith('HIT_HEAVY', expect.objectContaining({ x: 0.75 }));
     });
 
-    it('a hit sounds like what the attacker holds: blades cut, arrows stick, spells thud', () => {
+    it('a hit sounds like what the attacker holds: blades cut, arrows stick, bare force thuds', () => {
         audioEngine.unlock();
         const playCueSpy = vi.spyOn(audioEngine, 'playCue');
         const hit = (role: Role, value: number) => bus.emit('GAME_EVENT', { type: 'DAMAGE', pos: { x: 600, y: 300 }, value, skill: { role }, sourceId: 'a' } as GameEvent);
@@ -166,6 +166,24 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         playCueSpy.mockClear();
         for (const killerId of ['tank', 'archer', 'mage', 'gone']) bus.emit('KILL', { killerId, victimId: 'v' });
         expect(playCueSpy.mock.calls.map((c) => c[0])).toEqual(['CUT_HEAVY', 'HIT_ARROW', 'HIT_HEAVY', 'HIT_HEAVY']);
+    });
+
+    it('a blocked hit knocks on the shield one step lighter, whether it costs health or only the barrier', () => {
+        audioEngine.unlock();
+        const playCueSpy = vi.spyOn(audioEngine, 'playCue');
+        const hit = (e: Partial<GameEvent>) => { bus.emit('GAME_EVENT', { type: 'DAMAGE', pos: { x: 600, y: 300 }, value: 200, blocked: true, ...e } as GameEvent); return playCueSpy.mock.lastCall!; };
+        expect(hit({ skill: { role: Role.WARRIOR } })).toMatchObject(['BLOCK', { tier: 'MID' }]);
+        expect(hit({ skill: { role: Role.RANGER }, value: 20 })).toMatchObject(['BLOCK_ARROW', { tier: 'LIGHT' }]);
+        expect(hit({ text: 'ABSORB', sourceId: 'tank', value: -20 })[0]).toBe('BLOCK');
+        expect(hit({ text: 'ABSORB', sourceId: 'mage', element: 'FIRE', value: -20 })[0]).toBe('MAGIC_FIRE');
+    });
+
+    it('a spell ultimate already exploded where it landed, so each victim only adds a light burst', () => {
+        audioEngine.unlock();
+        const playCueSpy = vi.spyOn(audioEngine, 'playCue');
+        const hit = (tag: Skill['tag'], role: Role) => bus.emit('GAME_EVENT', { type: 'DAMAGE', pos: { x: 600, y: 300 }, value: 300, skill: { role, tag, element: 'FIRE' } } as GameEvent);
+        hit('ULT', Role.MAGE); hit('ACTIVE', Role.MAGE); hit('ULT', Role.WARRIOR);
+        expect(playCueSpy.mock.calls.map(([id, o]) => [id, o?.tier])).toEqual([['MAGIC_FIRE', 'LIGHT'], ['MAGIC_FIRE', 'HEAVY'], ['CUT_HEAVY', 'HEAVY']]);
     });
 
     it('nothing struck the body, nothing thuds: poison, burning, standing in fire and side numbers stay silent', () => {
@@ -281,7 +299,7 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         expect(stop).toHaveBeenCalledTimes(2);
         expect(lead('mr_a2')).not.toHaveProperty('owner');
         send('PROJECTILE_SPAWN', 'mb_b2');
-        expect(playCueSpy).toHaveBeenLastCalledWith('MAGIC_LIGHTNING', expect.objectContaining({ tier: 'LIGHT' }));
+        expect(playCueSpy).toHaveBeenLastCalledWith('SPELL_CAST', expect.objectContaining({ tier: 'LIGHT' }));
     });
 
     it('keeps the ultimate impact for ultimates: small skills shake below the landing floor and rumble instead', () => {

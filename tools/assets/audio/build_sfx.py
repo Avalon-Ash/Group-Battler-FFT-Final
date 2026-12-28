@@ -14,14 +14,15 @@ LEDGER = []
 # 合集檔名尾巴的來源代號（音源庫的 LICENSES.txt），全部 CC0 1.0
 PACKS = {'s01': "CoMiGo's Bleeps and Bloops", 's02': 'Kenney Impact Sounds', 's03': 'Kenney RPG Audio', 's04': 'Kenney Sci-fi Sounds',
          's06': 'lentikula Basic Spell Impacts', 's07': 'lentikula Druid Spell Impacts', None: 'Still North Media – Medieval Sound Effects – Weapon Textures'}
+FREESOUND = {'fs_588277': 'marchelonia', 'fs_182112': 'PixelsphereStudios', 'fs_251759': 'misosound', 'fs_231765': 'unfa', 'fs_560510': 'Nox_Sound'}
 
 
 # ---------- 讀檔與基本處理 ----------
 # 只索引已核對 CC0 的素材包，不掃音源庫其他目錄。
 @lru_cache(None)
 def sources(lib):
-    return sorted(p for pack in ('untamedpixels_150_combat', 'stillnorth_medieval_weapon_textures', 'haeldb_male_grunts')
-                  for p in glob.glob(os.path.join(lib, pack, '**', '*.wav'), recursive=True))
+    return sorted(p for pack in ('untamedpixels_150_combat', 'stillnorth_medieval_weapon_textures', 'haeldb_male_grunts', 'freesound_cc0_2026-12-28')
+                  for p in glob.glob(os.path.join(lib, pack, '**', '*.*'), recursive=True) if p.endswith(('.wav', '.ogg')))
 
 
 def load(name):
@@ -177,6 +178,12 @@ def bow(i):
     return strike(seg(load(name + ' Shoot'), peak - .09, peak + .29), .29, [-5, -3, -8][i], 180, 5600)
 
 
+def knock(i, length, semis, lo, hi):
+    """劍打在盾上的實錄：短、寬頻，沒有餘音"""
+    at = [9.04, 14.0, 17.81, 2.46, 21.9][i]
+    return strike(seg(load('fs_588277'), at, at + .3), length, semis, lo, hi)
+
+
 def scatter(x, seed, length, count, lo, hi, size=.05):
     """同一材質的隨機小段。後半段落得較疏，速度與大小不一，沒有固定共鳴。"""
     r = rng(seed); pieces = []
@@ -215,6 +222,53 @@ def forks(seed, length, count):
 def wet(i, length=.25):
     start = [.55, 1.42, 2.6, 3.53][i]
     return fade(filt(pitch(seg(load('slime_001'), start, start + length), -6), 180, 1600), .006, length * .7)
+
+
+# ---------- 爆炸的尾音 ----------
+# 真的爆炸亮的那一段很快收掉，低的還滾 1～3 秒；只留撞擊聽起來像氣球破掉。
+# 名稱 → 全長秒數、尾音到頂時比撞擊小幾分貝（之後直線退到 TAIL_END）、滾動降幾個半音、碎石多大聲（和滾動比，None 是沒有）
+TAIL_END = -28
+TAILS = {'meteor': (3.0, -4, -5, -3), 'quake': (2.7, -4, -3, -1), 'fire': (2.4, -4, -1, -8), 'lightning': (2.7, -4, -2, None),
+         'holy': (2.1, -6, 0, -7), 'void': (2.4, -6, -6, None), 'ice': (2.2, -7, 1, -6), 'arcane': (1.9, -6, 1, None),
+         'poison': (1.8, -8, -3, None), 'blood': (1.5, -9, -4, None),
+         # 小招與落地一秒來好幾次，尾音短而低，疊起來才不會糊成一片
+         'magic_fire': (1.2, -8, 2, None), 'magic_lightning': (1.2, -8, 2, None), 'magic_ice': (1.0, -11, 4, None), 'magic_arcane': (1.0, -9, 3, None),
+         'magic_holy': (1.0, -10, 3, None), 'magic_dark': (1.1, -9, -1, None), 'magic_poison': (.9, -12, 1, None),
+         'impact_ground': (1.2, -8, 1, -5), 'rumble': (1.2, -8, -1, None), 'collapse': (1.7, -7, -1, -3)}
+
+
+def echo(x, seed, length, tau):
+    """這一聲自己在戰場上的回響：先是幾道疏密不一的反射，後面越來越暗。等距的反射會聽成金屬聲，所以間隔用亂數"""
+    r = rng(seed); t = t_(length); ir = filt(r.standard_normal(len(t)), 45, 900) * np.exp(-t / tau) + .6 * filt(r.standard_normal(len(t)), 900, 3200) * np.exp(-t / (tau * .35))
+    ir *= np.clip(t / .05, 0, 1); ir /= np.sqrt((ir ** 2).sum())
+    for at in np.cumsum(r.uniform(.045, .13, 5)): ir[int(at * SR)] += r.choice([-1, 1]) * .5 * np.exp(-at / tau)
+    return signal.fftconvolve(x, ir)[:len(t)]
+
+
+def roll(name, v, length, semis):
+    """低沉的滾動。雷用雷聲本身，其他用森林裡實錄的爆炸，墊一層更低的長尾。"""
+    if name.endswith('lightning'): x = filt(pitch(seg(load('Lightning Spell Impact 1_'), .5, 3.6), semis), 55, 1100)
+    else: x = filt(pitch(seg(load('fs_251759'), .16 + .05 * v, 2.9), semis - v), 45, 1500)
+    return mix(length, (0, 0, x), (0, -3, filt(pitch(load('fs_231765'), semis + 2 * v), 40, 240)))
+
+
+def stones(v, length):
+    a, b = [(3.2, 7.4), (8.2, 10.8)][v % 2]
+    return filt(seg(load('fs_560510'), a, min(b, a + length)), 480, 5200)
+
+
+def tail(x, name, v):
+    """接在壓縮之後：先接再壓，尾音會被一起推亮。撞擊過了才進來（引擎用最響的 0.15 秒定音量，尾音擠進去整招會變小聲），之後每 0.25 秒的響度照直線往下退，主體收掉時才不會有斷崖"""
+    if name not in TAILS: return x
+    length, level, semis, debris = TAILS[name]; t = t_(length); hit = loudest(x, .06); top = min(.36, length * .2)
+    layers = [(0, 0, echo(x, 70 + v + len(name), length, length * .16)), (0, -1, roll(name, v, length, semis))]
+    if debris is not None: layers.append((.1, debris, stones(v, length - .1)))
+    y = mix(length, *layers); w = int(.25 * SR)
+    level_now = np.sqrt(signal.fftconvolve(np.pad(y ** 2, w, mode='reflect'), np.ones(w) / w, 'same')[w:-w].clip(1e-9))
+    y *= hit * db(level + (TAIL_END - level) * (t - top) / (length - top)) / level_now * np.clip((t - top * .5) / (top * .5), 0, 1)
+    dark = filt(y, None, 700); y = dark + (y - dark) * np.exp(-t / (length * .3))
+    body = np.pad(x, (0, max(0, len(y) - len(x)))); room = np.abs(x).max() * 1.0001 - np.abs(body)
+    return body + room * np.tanh(fade(y, .001, length * .3) / room)      # 尾音只用主體剩下的空間：峰值變高，引擎會把整招壓小聲
 
 
 # ---------- 肉搏、兵器、地面 ----------
@@ -278,6 +332,24 @@ def combat(name, v):
         return mix(.17, (0, 0, strike(crack(1 + k % 2), .075, [1, 3, 2][k], 330, 3900)),
                    (0, -3, shear([0, 5, 0][k], .035, [2, 4, -1][k], 1100)),
                    (.004, -2, burst(s, .09, .018, 105, 300)), (.012, -13, wet(k, .06)))
+    if name == 'block':
+        # 盾是木板包鐵框：木頭悶響，盾往回撞到手臂再悶一聲；那第二下是混戰裡和「砍中」分得開的地方。鐵框只跟著震一下，不留金屬餘音。
+        at = [.1, .6, 1.37, 1.83][k]
+        rim = strike(seg(load('fs_182112'), at, at + .14), .05, -5, 600, 3800)
+        back = [.098, .108, .092, .115][k]
+        return mix(.36, (0, 0, knock(k, .1, [-7, -9, -6, -10][k], 150, 3000)),
+                   (0, 4, strike(crack(1 + k % 2), .1, [-9, -7, -11, -8][k], 190, 950)),
+                   (.002, 2, burst(s, .1, .03, 85, 230)), (.01, -11, rim),
+                   (back, -2, strike(crack(2 - k % 2), .16, -11 - k, 150, 800)),
+                   (back, -9, knock((k + 2) % 5, .07, -11, 200, 1800)),
+                   (back, -4, burst(s + 1, .14, .036, 80, 210)))
+    if name == 'block_arrow':
+        # 箭釘進盾板：比打在身上硬，箭桿跟著顫幾下，越顫越小。
+        step = [.036, .032, .04][k]
+        shaft = [(.052 + step * j, -7 - 3 * j, strike(crack(1 + (k + j) % 2), .055, [-5, -3, -7][k] - .5 * j, 220, 1500)) for j in range(6)]
+        return mix(.33, (0, 0, knock(k + 1, .06, [-3, -5, -2][k], 260, 3000)),
+                   (0, 3, strike(crack(1 + k % 2), .06, [-4, -6, -8][k], 230, 1400)),
+                   (.002, 0, burst(s, .08, .02, 110, 300)), *shaft)
     if name == 'slash':
         # 刀往下揮就響，比打到早 0.1 秒：只有刀風與刃口，低頻留給打中那一下，不然會先悶一聲。
         return mix(.29, (0, 0, filt(swing(k), 240)), (.017, -3, rush(s, .24, [950, 610, 1250, 830][k], 240, .054, .72)),
@@ -309,7 +381,7 @@ def combat(name, v):
     raise KeyError(name)
 
 
-COMBAT = {'hit_light': 4, 'hit_heavy': 4, 'cut_light': 4, 'cut_heavy': 4, 'hit_arrow': 3, 'slash': 4, 'bow': 3, 'shield': 3, 'cc_stun': 3,
+COMBAT = {'hit_light': 4, 'hit_heavy': 4, 'cut_light': 4, 'cut_heavy': 4, 'hit_arrow': 3, 'block': 4, 'block_arrow': 3, 'slash': 4, 'bow': 3, 'shield': 3, 'cc_stun': 3,
           'impact_ground': 3, 'rumble': 3, 'collapse': 3}
 
 
@@ -457,10 +529,12 @@ def landing(name, v):
         # 落地後，反射聲隨爆開的碎屑向外展開。
         spread = np.clip((t - .02) / .16, 0, 1)
         side = spread * .23 * (np.roll(motion, int(.012*SR)) - np.roll(motion, int(.019*SR)))
+    whole = tail(mid, name, v); rest = whole - np.pad(mid, (0, len(whole) - len(mid)))
+    side = np.pad(side, (0, len(whole) - len(side))) + .45 * (np.roll(rest, int(.011*SR)) - np.roll(rest, int(.023*SR)))      # 尾音往兩邊散開
     # 左右差太大的瞬態會讓單聲峰值限制壓低整招。只在峰值附近縮窄，保留中間的重量。
-    room = db(-5.3) - np.abs(mid)
+    room = db(-5.3) - np.abs(whole)
     side = room * np.tanh(side / room)
-    return np.stack([mid - side, mid + side])
+    return np.stack([whole - side, whole + side])
 
 
 def ult(name, v):
@@ -645,6 +719,7 @@ def write(name, x, quality):
     code = lambda f: (re.search(r'_(s\d\d)\.wav$', f) or [None, None])[1]
     def credit(f):
         if f.startswith('3grunt'): return 'HaelDB – Male Grunt/Yelling sounds'
+        if f.startswith('fs_'): return f'Freesound {f[3:-4]} – {FREESOUND[f[:-4]]}'
         return PACKS[code(f)]
     layers = '＋'.join(f'{f}（{credit(f)}）' for f in sorted(src)) or '沒有取樣，全部合成'
     folder, cue = ('ambience', 'AMBIENCE') if name.startswith('amb_') else ('sfx', re.sub(r'_\d$', '', name).upper())
@@ -657,9 +732,9 @@ def main():
     jobs = [(f'ult_{n}_{v}', lambda n=n, v=v: landing(n, v), 5)
             for n in ULTS for v in (1, 2)]
     jobs += [(f'charge_{n}', lambda n=n: master(charge(n), 10, 60, .014, 5), 4) for n in CHARGES]
-    jobs += [(f'{n}_{v}', lambda n=n, v=v: master(combat(n, v), 11, 38, .062, 2 if n.startswith('cut_') else 7), 5)
+    jobs += [(f'{n}_{v}', lambda n=n, v=v: tail(master(combat(n, v), 11, 38, .062, 2 if n.startswith('cut_') else 0 if n.startswith('block') else 7), n, v), 5)
              for n, count in COMBAT.items() for v in range(1, count + 1)]
-    jobs += [(f'{n}_{v}', lambda n=n, v=v: master(small(n, v), 10, 85, .08, 6), 4)
+    jobs += [(f'{n}_{v}', lambda n=n, v=v: tail(master(small(n, v), 10, 85, .08, 6), n, v), 4)
              for n, count in SMALLS.items() for v in range(1, count + 1)]
     # 環境音左右同一個增益；−26 dB 只是檔案本身的響度，遊戲裡多大聲由 constants/audio.ts 定
     jobs += [(f'amb_{n}', lambda n=n: (lambda y: y / np.sqrt((y ** 2).mean()) * db(-26))(np.stack([filt(np.tile(ambience(n, c), 2), 30)[LOOP_S * SR:] for c in (0, 1)])), 3) for n in AMBIENCES]

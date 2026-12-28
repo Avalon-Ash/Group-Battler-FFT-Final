@@ -81,7 +81,8 @@
 - AudioSystem 訂閱遊戲事件及 UI 音訊命令，橋接共享 AudioEngine；戰鬥曲依場景選擇，播報與效果 cue 來自音訊資料表。（`engine/systems/audio/AudioSystem.ts`、`engine/audio/AudioEngine.ts`、`data/audio/music.ts`、`data/audio/cues.ts`）
 - 音效依 `AUDIO_TIERS` 分層，由 `AudioMix` 接匯流排、大招讓位、殘響與限幅；增益由檔案響度與目標響度算出。（`engine/audio/AudioMix.ts`、`engine/audio/cueLevel.ts`、[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）
 - 奧義、小招、投射物、狀態與危險區播哪個聲音由技能資料推，規則在 `skillCues.ts`；地圖環境音由 `Ambience` 循環，只留正在播的那一條。（`engine/systems/audio/skillCues.ts`、`engine/audio/Ambience.ts`、[ADR 0088](adr/0088-each-ultimate-sounds-like-its-element.md)、[ADR 0089](adr/0089-battle-sounds-carry-no-pitch.md)）
-- 受擊聲照打人的職業分（`hitCues`）；揮刀的風聲由表現層在刀開始往下揮的那一幀發 `BLADE_SWUNG`，音效只聽。（`engine/presentation/vfx/UnitBeats.ts`、[ADR 0090](adr/0090-a-hit-sounds-like-the-weapon.md)）
+- 受擊聲照打人的職業分（`hitCues`），打在盾上另有聲音，由模擬在傷害事件標 `blocked`；法術出手只有氣流，打中才炸開。爆炸的尾音在 `build_sfx.py` 疊進檔案。（[ADR 0091](adr/0091-explosions-ring-out.md)）
+- 揮刀的風聲由表現層在刀開始往下揮的那一幀發 `BLADE_SWUNG`，音效只聽。（`engine/presentation/vfx/UnitBeats.ts`、[ADR 0090](adr/0090-a-hit-sounds-like-the-weapon.md)）
 - 音訊事件參數與音量相關預設由音訊常數供應。（`constants/audio.ts`、`engine/systems/audio/AudioSystem.ts`）
 - 每次手勢都會檢查 context，沒在跑就再試；被打斷、回到頁面、`pageshow`、解除靜音也會試著喚醒，頁面隱藏時不喚醒。失焦淡掉的總音量在回到頁面或手勢時恢復；context 沒在跑時音效直接丟棄。（`engine/audio/AudioEngine.ts`、`tests/AudioWake.test.ts`）
 

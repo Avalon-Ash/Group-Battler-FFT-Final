@@ -10,7 +10,7 @@ import { EFFECT_DEFS } from '../../../data/status/effect_defs';
 import { Role, type EffectKind, type GameEvent, type Skill, type SpatialHazard } from '../../../types';
 
 type Element = NonNullable<Skill['element']>;
-/** ult：奧義落地；charge：奧義詠唱；cast：小招起手；small：小招出手、命中範圍與狀態 */
+/** ult：奧義落地；charge：奧義詠唱；cast：小招起手與出手；small：小招炸開、命中範圍與狀態 */
 interface ElementCues { ult: CueId; charge: CueId; cast?: CueId; small: CueId }
 
 const ELEMENT_CUES: Readonly<Record<Element, ElementCues>> = {
@@ -80,10 +80,10 @@ export function castCue(skill: Partial<Skill> | undefined): CueId | undefined {
     return skill?.tag === 'ULT' ? ULT_OWN[skill.id ?? '']?.charge ?? cues.charge : cues.cast;
 }
 
+/** 出手只有氣流或弓弦，爆炸留到打中那一刻（hitCues） */
 export function projectileCue(skill: Partial<Skill> | undefined): CueId {
     const element = elementOf(skill);
-    if (skill?.role === 'RANGER' && (skill.tag === 'BASIC' || element === 'PHYSICAL')) return 'BOW';
-    return element === 'PHYSICAL' ? 'SLASH' : ELEMENT_CUES[element].small;
+    return skill?.role === 'RANGER' ? 'BOW' : ELEMENT_CUES[element].cast ?? 'SLASH';
 }
 
 interface HitCues { light: CueId; heavy: CueId }
@@ -93,12 +93,28 @@ const HIT_CUES: Readonly<Partial<Record<Role, HitCues>>> = {
     [Role.TANK]: BLADE_HIT, [Role.WARRIOR]: BLADE_HIT, [Role.RANGER]: { light: 'HIT_ARROW', heavy: 'HIT_ARROW' },
 };
 
-/** 受擊照打人的那一隻手上拿什麼：劍與斧是切開，箭是釘進去，法術與撞擊是鈍的。看職業不看招名（盾擊、頭槌畫面上也是揮刀） */
-export function hitCues(role: Role | undefined): HitCues {
+type HitBy = Pick<Partial<Skill>, 'role' | 'tag' | 'element'>;
+
+/** 打中時會炸開的：法師與牧師的元素招，加上弓手的主動技（爆彈與法球） */
+export function isSpell({ role, tag, element = 'PHYSICAL' }: HitBy): boolean {
+    return element !== 'PHYSICAL' && (role === 'MAGE' || role === 'SUPPORT' || (role === 'RANGER' && tag === 'ACTIVE'));
+}
+
+const BLOCK_CUES: Readonly<Partial<Record<Role, CueId>>> = { [Role.TANK]: 'BLOCK', [Role.WARRIOR]: 'BLOCK', [Role.RANGER]: 'BLOCK_ARROW' };
+
+/**
+ * 受擊照打人的那一隻手上拿什麼：劍與斧是切開，箭是釘進去，法術是那個元素炸開，撞擊是鈍的。看職業不看招名（盾擊、頭槌畫面上也是揮刀）。
+ * 打在盾上換成盾的聲音；法術炸在盾上和炸在身上一樣。
+ */
+export function hitCues(by: HitBy, blocked = false): HitCues {
+    const { role } = by;
+    if (isSpell(by)) { const { small } = ELEMENT_CUES[elementOf(by)]; return { light: small, heavy: small }; }
+    const onShield = blocked && role && BLOCK_CUES[role];
+    if (onShield) return { light: onShield, heavy: onShield };
     return (role && HIT_CUES[role]) ?? BLUNT_HIT;
 }
 
-/** 跟著別的聲音一起跳的數字，自己不出聲：格擋與閃避（揮刀已經聽得到）、反傷、反噬、燃魔 */
+/** 跟著別的聲音一起跳的數字，自己不出聲：格擋（聲音跟著同一擊的扣血或吸收）、閃避（揮刀已經聽得到）、反傷、反噬、燃魔 */
 const QUIET_NUMBERS: ReadonlySet<string> = new Set(['MISS', 'BLOCK', '反傷', 'RECOIL', 'BURN']);
 
 /** 這次扣血有沒有東西真的打到身上。中毒、著火、踩在危險區只是跳血，不出受擊聲 */
