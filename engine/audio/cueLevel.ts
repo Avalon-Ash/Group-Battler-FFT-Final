@@ -1,8 +1,10 @@
-import { AUDIO_MIX, AUDIO_TIERS, type AudioTier } from '../../constants';
+import { AUDIO, AUDIO_MIX, AUDIO_TIERS, type AudioTier } from '../../constants';
 
 type CueLevel = { rms: number; peak: number };
 /** 振幅每差十倍是幾分貝 */
 export const DB_PER_DECADE = 20;
+/** 戰鬥音的目標響度是「玩家用預設音量聽到的」：後面還會乘預設的主音量與音效音量，這裡先除回來 */
+const DEFAULT_SFX_GAIN = (AUDIO.DEFAULT_MASTER_VOLUME * AUDIO.DEFAULT_SFX_VOLUME) ** AUDIO.VOLUME_CURVE_EXPONENT;
 const levels = new WeakMap<AudioBuffer, CueLevel>();
 
 export function measureCueLevel(buffer: AudioBuffer): CueLevel {
@@ -34,11 +36,16 @@ export function dbGain(db: number): number {
     return 10 ** (db / DB_PER_DECADE);
 }
 
+/** 預設音量下聽到這個分貝，節點要給多少增益 */
+export function battleGain(db: number): number {
+    return dbGain(db) / DEFAULT_SFX_GAIN;
+}
+
 export function cueGain(buffer: AudioBuffer, tier: AudioTier, variation = 1, secondaryLead = false): number {
     const profile = AUDIO_TIERS[tier];
     if ('legacyGain' in profile) return Math.max(0, profile.legacyGain * variation);
     const { rms, peak } = measureCueLevel(buffer);
-    const target = dbGain(profile.targetDb) * variation / Math.max(AUDIO_MIX.levelFloor, rms);
-    const ceiling = dbGain(AUDIO_MIX.voicePeakDb) / Math.max(AUDIO_MIX.levelFloor, peak);
+    const target = battleGain(profile.targetDb) * variation / Math.max(AUDIO_MIX.levelFloor, rms);
+    const ceiling = battleGain(AUDIO_MIX.voicePeakDb) / Math.max(AUDIO_MIX.levelFloor, peak);
     return Math.min(target, ceiling) * (secondaryLead ? dbGain(AUDIO_MIX.secondaryLeadDb) : 1);
 }

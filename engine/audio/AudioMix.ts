@@ -1,6 +1,6 @@
 import { AUDIO_MIX, AUDIO_REVERB_BY_SCENE, AUDIO_REVERB_DEFAULT, AUDIO_TIERS, type AudioTier } from '../../constants';
 import { createRandomStream } from '../math/rng';
-import { DB_PER_DECADE, dbGain } from './cueLevel';
+import { battleGain, DB_PER_DECADE, dbGain } from './cueLevel';
 
 type ReverbProfile = typeof AUDIO_REVERB_DEFAULT;
 
@@ -58,7 +58,7 @@ function createSub(ctx: BaseAudioContext): AudioBuffer {
     const { sampleRate } = ctx;
     const buffer = ctx.createBuffer(1, Math.floor(sub.durationS * sampleRate), sampleRate);
     const samples = buffer.getChannelData(0);
-    const gain = dbGain(sub.gainDb);
+    const gain = battleGain(sub.gainDb);
     let phase = 0;
     for (let i = 0; i < samples.length; i++) {
         const t = i / sampleRate;

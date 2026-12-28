@@ -8,7 +8,7 @@ import {
     peekSharedAudioEngine
 } from '../engine/audio/AudioEngine';
 import { CUE_TABLE, type CueId } from '../data/audio/cues';
-import { cueGain, dbGain, measureCueLevel } from '../engine/audio/cueLevel';
+import { battleGain, cueGain, dbGain, measureCueLevel } from '../engine/audio/cueLevel';
 import { MUSIC_TABLE, type TrackId } from '../data/audio/music';
 import { AudioPRNG, createSynthBuffer, clearSynthCache } from '../engine/audio/Synth';
 
@@ -168,16 +168,18 @@ describe('Cue mix levels', () => {
         const buffer = createMockBuffer(2, 500, 1000);
         buffer.getChannelData(0).fill(0.06, 350);
         buffer.getChannelData(1).fill(0.08, 350);
+        // 玩家用預設音量時聽到的增益
+        const heard = (gain: number) => gain * AUDIO.DEFAULT_MASTER_VOLUME ** 2 * AUDIO.DEFAULT_SFX_VOLUME ** 2;
         const level = measureCueLevel(buffer);
         expect(level.rms).toBeCloseTo(Math.sqrt((0.06 ** 2 + 0.08 ** 2) / 2));
         expect(level.peak).toBeCloseTo(0.08);
         expect(measureCueLevel(buffer)).toBe(level);
-        expect(cueGain(buffer, 'MID') * level.rms).toBeCloseTo(dbGain(-22));
+        expect(heard(cueGain(buffer, 'MID')) * level.rms).toBeCloseTo(dbGain(-22));
 
         const spike = createMockBuffer(1, 150, 1000);
         spike.getChannelData(0)[149] = 1;
-        expect(cueGain(spike, 'LEAD', 1.25)).toBeCloseTo(dbGain(-7));
-        expect(cueGain(spike, 'LEAD', 1.25, true)).toBeCloseTo(dbGain(-13));
+        expect(heard(cueGain(spike, 'LEAD', 1.25))).toBeCloseTo(dbGain(-7));
+        expect(heard(cueGain(spike, 'LEAD', 1.25, true))).toBeCloseTo(dbGain(-13));
     });
 });
 
@@ -272,10 +274,10 @@ describe('AudioEngine', () => {
         const sub = sources()[1];
         expect(sub.buffer?.duration).toBeCloseTo(0.45);
         expect(sub.connect).toHaveBeenCalledWith(sfx);
-        expect(gains().at(-1)?.gain.setValueAtTime).toHaveBeenCalledWith(dbGain(-7), 0);
+        expect(gains().at(-1)?.gain.setValueAtTime).toHaveBeenCalledWith(battleGain(AUDIO_MIX.voicePeakDb), 0);
         for (const { gain } of battleDucks) {
-            expect(gain.exponentialRampToValueAtTime).toHaveBeenCalledWith(dbGain(-9), 0.01);
-            expect(gain.setValueAtTime).toHaveBeenCalledWith(dbGain(-9), 0.25);
+            expect(gain.exponentialRampToValueAtTime).toHaveBeenCalledWith(dbGain(AUDIO_MIX.duck.battleDb), 0.01);
+            expect(gain.setValueAtTime).toHaveBeenCalledWith(dbGain(AUDIO_MIX.duck.battleDb), 0.25);
             expect(gain.exponentialRampToValueAtTime).toHaveBeenLastCalledWith(1, 1.6);
         }
         expect(musicDuck.gain.exponentialRampToValueAtTime).toHaveBeenCalledWith(dbGain(-6), 0.01);
@@ -285,7 +287,7 @@ describe('AudioEngine', () => {
         setTime(secondAt);
         expect(engine.playCue('ULT_IMPACT')).toBe(true);
         expect(sources()).toHaveLength(3);
-        expect(gains().at(-1)?.gain.setValueAtTime).toHaveBeenCalledWith(dbGain(-7) * dbGain(-6), secondAt);
+        expect(gains().at(-1)?.gain.setValueAtTime).toHaveBeenCalledWith(battleGain(AUDIO_MIX.voicePeakDb) * dbGain(AUDIO_MIX.secondaryLeadDb), secondAt);
         for (const { gain } of [...battleDucks, musicDuck]) expect(gain.cancelScheduledValues).toHaveBeenCalledTimes(1);
         expect(engine.playCue('ULT_IMPACT')).toBe(false);
         expect(engine.playCue('UI_CLICK')).toBe(true);

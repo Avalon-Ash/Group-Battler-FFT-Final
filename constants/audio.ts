@@ -8,6 +8,7 @@ export const AUDIO_HEAVY_HIT_DAMAGE = 80;
 
 const PROTECTED_VOICE_CAP = 24;
 
+/** targetDb、AUDIO_MIX 的 voicePeakDb 與 sub.gainDb 都是玩家用預設音量時聽到的分貝（engine/audio/cueLevel.ts 依預設音量換算） */
 export const AUDIO_TIERS = {
     LEAD:      { bus: 'sfx', targetDb: -12, maxVoices: 2, highpassHz: 30, reverbSend: 0.20, duck: false },
     HEAVY:     { bus: 'sfx', targetDb: -19, maxVoices: 4, highpassHz: 60, reverbSend: 0.18, duck: true },
@@ -33,7 +34,7 @@ export const AUDIO_MIX = {
     maxIntensity: 1.25,
     secondaryLeadDb: -6,
     leadGapS: 0.8,
-    duck: { battleDb: -9, musicDb: -6, attackS: 0.01, holdUntilS: 0.25, releaseTauS: 0.3, endS: 1.6, stepS: 0.05 },
+    duck: { battleDb: -10, musicDb: -6, attackS: 0.01, holdUntilS: 0.25, releaseTauS: 0.3, endS: 1.6, stepS: 0.05 },
     sub: { gainDb: -14, durationS: 0.45, startHz: 70, endHz: 38, sweepTauS: 0.08, decayTauS: 0.16, fadeInS: 0.004, fadeOutS: 0.01 },
     reverb: { seed: 7, highpassHz: 180, sendHighpassHz: 200, swapFadeS: 0.04 },
     /** makeupPower：DynamicsCompressor 會自動補「滿刻度增益倒數的這個次方」（Web Audio 規範定的 0.6），AudioMix 扣回去 */

@@ -45,7 +45,8 @@ const NORMALIZED_FILES = new Set(Object.values(CUE_TABLE)
     .filter(def => 'targetDb' in AUDIO_TIERS[def.tier]).flatMap(def => def.files));
 
 function isRealtimeContext(ctx: BaseAudioContext): ctx is AudioContext {
-    return 'close' in ctx;
+    // 不看 close：Edge 159 起離線的也有
+    return !('startRendering' in ctx);
 }
 /** 只有音樂會用到的檔案（和音效共用的不能從快取拿掉） */
 const MUSIC_ONLY_FILES = Object.values(MUSIC_TABLE).flatMap(def => def.files).filter(f => !CUE_FILES.has(f));
