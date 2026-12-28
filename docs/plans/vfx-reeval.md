@@ -119,7 +119,7 @@
 | 血腥旋風 `wr_u2` | #412 Fire Tornado | 惡魔降臨 `wr_u3` | #433 Wings of Fire |
 | 千刃魔相 `wr_u4` | #1537 Arsenal of Ashes | 毀滅重擊 `wr_u5` | #416 Inner Combustion |
 | 焦土衝擊 `rr_u2` | #402 Fireball Detonation | 煉獄火雨 `rr_u3` | #2223 Meteor Cascade · Blaze |
-| 末日審判 `rr_u5` | #1729 Apotheosis of Ashes | 毀滅隕石 `mr_u1` | #2779 Meteor Heart |
+| 末日審判 `rr_u5` | #1729 Apotheosis of Ashes | 毀滅隕石 `mr_u1` | #4911 Slagfall（2026-12-28 使用者改選，原 #2779） |
 | 時間凝結 `mr_u3` | #1638 Hourglass of Night | 末世毒雨 `mr_u4` | #2226 Meteor Cascade · Venom |
 | 靈魂爆燃 `mr_u5` | #1717 Heart of Ashes | 靈魂連結 `sr_u1` | #4749 Six poles |
 | 鮮血契約 `sr_u2` | #641 Blood Nova | 靈魂放逐 `sr_u3` | #794 Shadow Passage |

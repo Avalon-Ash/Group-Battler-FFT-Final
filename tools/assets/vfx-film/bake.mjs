@@ -1,8 +1,8 @@
 /**
  * 把參考包的現成特效離線算成奧義連續圖（零件 kind 'film'）。
  *   node tools/assets/vfx-film/bake.mjs [奧義 id,…]        不寫 id＝全部
- *   node tools/assets/vfx-film/bake.mjs --live             只重算即時播放的清單（engine/render3d/fx/eteru-ults/ults.json），不重烘圖
- * 需要：本機參考包（ETERU_DIR，預設 C:/Git/_refs/sunnev-eteru-threejs-vfx，含 node_modules）、Edge。
+ *   node tools/assets/vfx-film/bake.mjs --live [奧義 id,…] 只重算即時清單；有離線畫框的配方只讀目錄
+ * 需要：配方指定的本機參考包與 three（references.mjs）；量測畫框與烘圖用 Edge。
  * 產出：public/assets/vfx/<id>.webp（影格排成一張）、data/vfx/parts/filmManifest.ts、
  *       tools/ui-e2e/out/films/<id>.png（審圖用的連續格，不進版控）。
  * 視角是遊戲的等距俯角（asin(ISO_SCALE_Y)）；每格在黑底與白底各畫一次，反推出透明度與顏色。
@@ -10,42 +10,50 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, normalize, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { chromium } from 'playwright-core';
-import sharp from 'sharp';
+import { join, normalize } from 'node:path';
 import { FILMS } from './recipes.mjs';
+import { ROOT, LIVE_DIR, catalog, filmModule, referenceOf } from './references.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const ETERU = process.env.ETERU_DIR ?? 'C:/Git/_refs/sunnev-eteru-threejs-vfx';
-const THREE_DIR = join(ETERU, 'node_modules/three');
-const OUT = join(ROOT, 'public/assets/vfx'), REVIEW = join(ROOT, 'tools/ui-e2e/out/films'), MANIFEST = join(ROOT, 'data/vfx/parts/filmManifest.ts'), LIVE = join(ROOT, 'engine/render3d/fx/eteru-ults/ults.json');
+const OUT = join(ROOT, 'public/assets/vfx'), REVIEW = join(ROOT, 'tools/ui-e2e/out/films'), MANIFEST = join(ROOT, 'data/vfx/parts/filmManifest.ts'), LIVE = join(LIVE_DIR, 'ults.json');
 const ISO_SCALE_Y = 0.5; // constants/geometry.ts
 const framesOf = (r) => r.frames ?? (r.loop ? Math.round(r.loop * 30 /* VFX_PARTS.FILM_LOOP_FPS */) : 24 /* VFX_PARTS.FRAMES.film */); // frames：配方指定（小招要每秒 ≥ 60 格）
 const MAX_SIDE = 288, MARGIN = 0.02;
 
 const liveOnly = process.argv[2] === '--live', isUlt = (id) => /^\w\w_u\d$/.test(id), inLive = (id) => isUlt(id) || !!FILMS[id].live; // 即時清單（ults.json）：奧義，加上配方標 live 的小招；狀態只走連續圖
-const want = liveOnly ? Object.keys(FILMS).filter(inLive) : process.argv[2]?.split(',') ?? Object.keys(FILMS);
-const from = (p) => import(pathToFileURL(join(ETERU, p)).href);
-const { effects } = await from('src/catalog/collection.js');
+const requested = process.argv[liveOnly ? 3 : 2];
+const want = requested?.split(',') ?? Object.keys(FILMS).filter((id) => !liveOnly || inLive(id));
+const refs = new Map();
+for (const id of want) {
+    if (!FILMS[id] || (liveOnly && !inLive(id))) throw new Error(`找不到配方 ${id}`);
+    const ref = referenceOf(FILMS[id].source);
+    const ids = refs.get(ref) ?? [];
+    ids.push(id);
+    refs.set(ref, ids);
+}
 const NEUTRAL = { style: 'cinematic', wind: 0, gusts: 0, direction: 0, girth: 1, stretch: 1, volume: 1, parallax: 1, density: 1, scale: 1, rate: 1, turbulence: 1, height: 0, main: true };
-const { renderModule } = await from('src/export/module.js');
-const { makeTemplate } = await from('scripts/assets.mjs');
-const moduleText = renderModule(await makeTemplate(), NEUTRAL);
-
-const server = http.createServer(async (req, res) => {
-    const url = decodeURIComponent(req.url.split('?')[0]);
-    if (url === '/') { res.setHeader('content-type', 'text/html'); return res.end('<!doctype html><script type="importmap">{"imports":{"three":"/three/build/three.module.js"}}</script><body></body>'); }
-    res.setHeader('content-type', 'text/javascript');
-    if (url === '/eteru.mjs') return res.end(moduleText);
-    try { res.end(await readFile(join(THREE_DIR, normalize(url.replace('/three/', ''))))); } catch { res.statusCode = 404; res.end(); }
-}).listen(0, '127.0.0.1');
-await new Promise((r) => server.once('listening', r));
-const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-gpu-rasterization', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage();
-page.on('pageerror', (e) => console.error('[page]', String(e).slice(0, 300)));
-page.setDefaultTimeout(180000);
-await page.goto(`http://127.0.0.1:${server.address().port}/`);
+async function withBrowser(ref, configs, run) {
+    const { chromium } = await import('playwright-core');
+    const moduleText = await filmModule(ref, configs, NEUTRAL);
+    const server = http.createServer(async (req, res) => {
+        const url = decodeURIComponent(req.url.split('?')[0]);
+        if (url === '/') { res.setHeader('content-type', 'text/html'); return res.end('<!doctype html><script type="importmap">{"imports":{"three":"/three/build/three.module.js"}}</script><body></body>'); }
+        res.setHeader('content-type', 'text/javascript');
+        if (url === '/eteru.mjs') return res.end(moduleText);
+        try { res.end(await readFile(join(ref.three, normalize(url.replace('/three/', ''))))); } catch { res.statusCode = 404; res.end(); }
+    }).listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    let browser;
+    try {
+        browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--force_high_performance_gpu'] });
+        const page = await browser.newPage();
+        page.on('pageerror', (e) => console.error('[page]', String(e).slice(0, 300)));
+        page.setDefaultTimeout(180000);
+        await page.goto(`http://127.0.0.1:${server.address().port}/`);
+        await run(page);
+    } finally {
+        try { await browser?.close(); } finally { server.close(); }
+    }
+}
 
 /** 在頁面裡算一個特效的全部影格；回傳外框（特效單位）與一張影格排好的 PNG */
 async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN, liveOnly }) {
@@ -55,7 +63,7 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN, liveO
     const gl = renderer.getContext();
     const scene = new T.Scene();
     scene.add(new T.HemisphereLight(0xffffff, 0x888888, 2));
-    const fx = E.createEffect(cfg);
+    const fx = (E.createEffect ?? E.createVFX)(cfg);
     scene.add(fx.group);
     const r = { ...recipe }, total = r.pre + r.post;
     const at = (i) => { // 第 i 格（取格子中點）對應到原特效的時間
@@ -149,16 +157,23 @@ async function film({ cfg, r: recipe, isoScaleY, FRAMES, MAX_SIDE, MARGIN, liveO
     return { png: sheet.toDataURL('image/png'), odd, W, H, lo, fw, fh, cols, cx, hidden, dur: fx.duration, hit: r.hit, opacity: sum ? sq / sum : 0 };
 }
 
-mkdirSync(OUT, { recursive: true }); mkdirSync(REVIEW, { recursive: true });
+if (!liveOnly) {
+    mkdirSync(OUT, { recursive: true });
+    mkdirSync(REVIEW, { recursive: true });
+}
+function writeArtifact(file, content) {
+    const crlf = existsSync(file) && readFileSync(file, 'utf8').includes('\r\n');
+    writeFileSync(file, crlf ? content.replaceAll('\n', '\r\n') : content);
+}
+
 const live = existsSync(LIVE) ? JSON.parse(readFileSync(LIVE, 'utf8')) : {};
 const manifest = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8').match(/= (\{[\s\S]*\}) as const/)[1]) : {};
-for (const id of want) {
-    const r = { body: 15, tall: 70, ...FILMS[id] }, base = effects.find((e) => e.id === r.fx);
-    const cfg = { ...NEUTRAL, ...base, seed: r.fx, repeat: false, loop: false, ...(r.colors ? { colors: r.colors } : {}), ...r.opts };
-    const f = await page.evaluate(film, { cfg, r, isoScaleY: ISO_SCALE_Y, FRAMES: framesOf(r), MAX_SIDE, MARGIN, liveOnly });
-    // 3D 即時播放同一個特效要的參數：時間用秒（from→hit 播 pre 秒、hit→to 播 post 秒）、一個特效單位幾個世界像素、要藏的貼地網格（走訪序號）
-    if (inLive(id)) live[id] = { cfg, from: r.from * f.dur, hit: f.hit * f.dur, to: r.to * f.dur, px: r.size / f.W, hidden: f.hidden, ...(f.cx ? { ox: -f.cx } : {}) }; // ox：連續圖的畫面中線對在亮部中心時，即時版把特效往反方向挪同樣的量
-    if (liveOnly) { console.log(id, `#${r.fx} ${base.kind}`, '藏掉貼地', f.hidden.length); continue; }
+const sharp = liveOnly ? null : (await import('sharp')).default;
+
+async function save({ id, r, cfg }, f) {
+    // 3D 數值用秒與世界像素；連續圖以亮部置中時，即時版也平移同樣的量。
+    if (inLive(id)) live[id] = { cfg, from: r.from * f.dur, hit: f.hit * f.dur, to: r.to * f.dur, px: r.size / f.W, hidden: f.hidden, ...(f.cx ? { ox: -f.cx } : {}), ...(r.source ? { source: r.source } : {}) };
+    if (liveOnly) { console.log(id, `#${r.fx} ${cfg.kind}`, '藏掉貼地', f.hidden.length); return; }
     const png = Buffer.from(f.png.split(',')[1], 'base64');
     const webp = await sharp(png).webp({ quality: 62, alphaQuality: 70, effort: 6 }).toBuffer();
     writeFileSync(join(OUT, `${id}.webp`), webp);
@@ -167,14 +182,38 @@ for (const id of want) {
     manifest[id] = { width: round(r.size), height: round(f.H * px), anchorY: round((f.H + f.lo) * px), frames: framesOf(r), cols: f.cols, fw: f.fw, fh: f.fh, opacity: Math.round(f.opacity * 100) / 100, pre: r.pre ?? 0, post: r.post ?? 0, ...(r.loop ? { loop: r.loop } : {}) };
     const meta = await sharp(png).metadata();
     await sharp({ create: { width: meta.width, height: meta.height, channels: 3, background: '#4a5a3c' } }).composite([{ input: png }]).png().toFile(join(REVIEW, `${id}.png`));
-    console.log(id, `#${r.fx} ${base.short}`, `${f.fw}x${f.fh}`, `${(webp.length / 1024).toFixed(0)} kB`, '爆點', f.hit?.toFixed(2) ?? '循環', `${f.dur.toFixed(1)}s`, '藏掉貼地', f.hidden.length, f.odd?.length ? `警告：非 ShaderMaterial ${[...new Set(f.odd)]}` : '');
+    console.log(id, `#${r.fx} ${cfg.short}`, `${f.fw}x${f.fh}`, `${(webp.length / 1024).toFixed(0)} kB`, '爆點', f.hit?.toFixed(2) ?? '循環', `${f.dur.toFixed(1)}s`, '藏掉貼地', f.hidden.length, f.odd?.length ? `警告：非 ShaderMaterial ${[...new Set(f.odd)]}` : '');
 }
-for (const k of Object.keys(manifest)) if (!FILMS[k]) { delete manifest[k]; rmSync(join(OUT, `${k}.webp`), { force: true }); }
-for (const k of Object.keys(live)) if (!FILMS[k]) delete live[k];
-writeFileSync(LIVE, `{\n${Object.entries(live).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `"${k}": ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
-if (liveOnly) { await browser.close(); server.close(); process.exit(0); }
+for (const [ref, ids] of refs) {
+    const { effects } = await catalog(ref);
+    const measure = [];
+    for (const id of ids) {
+        const r = { body: 15, tall: 70, ...FILMS[id] };
+        const base = effects.find((e) => e.id === r.fx);
+        if (!base) throw new Error(`${id} 在 ${ref.dir} 找不到 #${r.fx}`);
+        const cfg = { ...NEUTRAL, ...base, seed: r.fx, repeat: false, loop: false, ...(r.colors ? { colors: r.colors } : {}), ...r.opts };
+        const entry = { id, r, cfg };
+        if (liveOnly && r.liveWidth && r.hit !== undefined && r.ground && !r.center) {
+            await save(entry, { dur: cfg.duration / (cfg.rate * cfg.energy), hit: r.hit, W: r.liveWidth, hidden: [] });
+        } else measure.push(entry);
+    }
+    if (measure.length) await withBrowser(ref, measure.map(({ cfg }) => cfg), async (page) => {
+        for (const entry of measure) {
+            const { cfg, r } = entry;
+            const f = await page.evaluate(film, { cfg, r, isoScaleY: ISO_SCALE_Y, FRAMES: framesOf(r), MAX_SIDE, MARGIN, liveOnly });
+            await save(entry, f);
+        }
+    });
+}
+
+if (!requested) {
+    if (!liveOnly) for (const k of Object.keys(manifest)) if (!FILMS[k]) { delete manifest[k]; rmSync(join(OUT, `${k}.webp`), { force: true }); }
+    for (const k of Object.keys(live)) if (!FILMS[k]) delete live[k];
+}
+writeArtifact(LIVE, `{\n${Object.entries(live).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `"${k}": ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
+if (liveOnly) process.exit(0);
 const lines = Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `    "${k}": ${JSON.stringify(v)}`);
-writeFileSync(MANIFEST, `/**
+writeArtifact(MANIFEST, `/**
  * 奧義連續圖的清單（零件 kind 'film'）。由 tools/assets/vfx-film/bake.mjs 產生，不手改；配方在同資料夾的 recipes.mjs。
  * width／height／anchorY：世界像素外框與地面中心；frames／cols／fw／fh：影格排法；
  * opacity：平均不透明度；pre／post：命中前後各播幾秒；loop：循環一圈幾秒（身上的狀態，有它就不看 pre／post）。
@@ -183,4 +222,3 @@ export const VFX_FILMS = {\n${lines.join(',\n')}\n} as const;
 
 export type VFXFilmId = keyof typeof VFX_FILMS;
 `);
-await browser.close(); server.close(); process.exit(0);

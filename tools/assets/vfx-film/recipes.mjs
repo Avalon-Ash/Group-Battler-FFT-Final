@@ -6,6 +6,7 @@
  *  loop＝循環一圈幾秒（身上的狀態，取 from～to 這段、首尾淡接，錨點是單位腳底，身後那一半會被人形擋住）；
  *  body＝人形的半徑（世界像素，0＝不擋，整個蓋在單位前面）；px＝影格邊長；half／top＝裁切上限（特效單位）；opts＝特效本身的參數（density、volume…）；
  *  ground＝true 保留貼地網格（預設藏掉，貼地的環與法陣由遊戲自己畫）；tail＝裁切時每邊可捨掉的亮度比例。
+ *  source＝參考包與 three 的版本（references.mjs）；liveWidth＝可離線使用的對稱畫框寬（特效單位），正常烘圖仍量測實際畫面。
  */
 const GOLD = ['#8a5a12', '#fcd34d', '#fffbeb'], BLUE = ['#123a9c', '#3fa9ff', '#e6f7ff'], ARCANE = ['#3a1f9e', '#7c6bff', '#ece4ff'];
 const ICE = ['#2a6fc0', '#8fe3ff', '#ffffff'], TEAL = ['#0c5c66', '#3fe0d0', '#f0fffb'];
@@ -53,7 +54,9 @@ export const FILMS = {
     rr_u2: { fx: 402, size: 440, from: 0, hit: 0.04, to: 0.95, pre: 0.05, post: 1.05 },
     rr_u3: { fx: 2223, size: 480, from: 0.03, hit: 0.17, to: 0.95, pre: 0.3, post: 0.99 },
     rr_u5: { fx: 1729, size: 300, from: 0.12, hit: 0.39, to: 0.9, pre: 1, post: 0.92 },
-    mr_u1: { fx: 2779, size: 400, from: 0.05, hit: 0.567, to: 0.85, pre: 1.3, post: 0.7 },
+    // Slagfall：impactsData 的 0.42 是 Contact，atlasTime 保留這個時點，impactsSky 在這裡結束下墜並開始噴發碎屑。
+    // Atlas 同一批網格混合空中與地面實例，保留整批。離線畫框取兩種 LOD 的最大水平半徑 4.08，加上烘圖留邊 0.32。
+    mr_u1: { fx: 4911, source: 'atlas', size: 400, colors: ['#682619', '#e85a23', '#ffcc78'], from: 0.05, hit: 0.42, to: 0.93, pre: 1.3, post: 0.7, ground: true, liveWidth: 8.8 },
     mr_u3: { fx: 1638, size: 310, colors: VOID, from: 0.2, hit: 0.685, to: 0.95, pre: 1.3, post: 0.8 },
     mr_u4: { fx: 2226, size: 440, from: 0.02, hit: 0.61, to: 0.98, pre: 1.3, post: 0.8 },
     mr_u5: { fx: 1717, size: 260, colors: VOID, from: 0.2, hit: 0.575, to: 0.9, pre: 1.1, post: 0.9 },
