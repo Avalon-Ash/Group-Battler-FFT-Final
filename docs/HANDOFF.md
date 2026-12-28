@@ -5,15 +5,19 @@
 
 ## 0. 下一棒從這裡開始
 
-沒有進行中的包，排程看 [待辦](TODO.md)。開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
+**下一包：近戰受擊聲。** 使用者 12-28 聽完上線版：「平平大家都拿劍/斧 為何受擊是被敲到感覺XD?」（也是「聲音和畫面對不上」的一種）。已查到的原因：
+- 受擊只看傷害大小分輕重兩種，不看拿什麼武器（`AudioSystem.ts` 的 `DAMAGE`）；兩種的主體都是**拳擊**錄音（`build_sfx.py` 的 `punch`），上線那版又在底下墊了重砲錄音，重擊七成五的能量在 250 Hz 以下，4 kHz 以上不到 1%。刀刃的錄音 4 kHz 以上占六到七成。
+- 揮刀聲 `SLASH` 只在閃避、格擋和物理小招施放時播，**砍中時沒有揮刀聲**，畫面上有刀光、耳朵只有悶響。
+- 做法、素材與界線在 [待辦「近戰受擊聲」](TODO.md#近戰受擊聲下一包)，還沒動工。
+
+其他排程看 [待辦](TODO.md)。開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
 - **音效的量法**：腳本在 `tools/ui-e2e/out/audio/` 與 `audio2/`（不進版控；`audio2/` 有逐類拆能量、各組相似度、手機喇叭模擬、逐招示範影片）。`record.mjs` 真跑一場、記下叫了哪些音效並錄影格；`offline.mjs` 把清單送進新舊兩版引擎算成音檔；`measure.py` 量大招比別人大多少、限幅、響度、頻段。**舊版的清單要用舊程式錄**，拿新程式的清單算舊版會漏掉東西。`live.mjs` 查真頁面有沒有出聲。`audio2/round.sh` 一次重產、重算、量完；`tonal.py`、`feel.py` 量像不像樂器，`strip.py` 把畫面連續格和聲譜對著排。`record.mjs` 的重播名要帶 `.json`。**低頻占比不能當「有沒有重量」的驗收**：12-28 那版數字全過，使用者仍說沒重量。
 - 戰鬥音不用 SFX Kit；要用 Gemini 聽音檔先問使用者；Valve 沒公開 DOTA 2 的混音做法，也還沒量過它的實戰聲音。
 - 奧義換特效的量法：`tools/ui-e2e/out/ult-impact/burst.mjs`（單招連拍，12-28 修好）、`tools/ui-e2e/out/phone/side2.mjs`（固定重播的指定格，`Q='&ults=0'` 看連續圖備援版）。
 
 ### 已上線（12-23～12-28，細節看 ADR；完整經過在 [封存的交接](archive/HANDOFF-2026-12-27.md)）
-- **音效混音**（12-28）：分層、大招落地時其他聲音讓位，參數在 `constants/audio.ts`（[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）。
-- **戰鬥音重做**（12-28）：Codex 重做一輪、主席補低頻，使用者選定；不用鐘與琶音、長度跟著畫面收、隕石與光劍落地前聽得到下墜（[ADR 0089](adr/0089-battle-sounds-carry-no-pitch.md)）。
+- **戰鬥音重做**（12-28）：Codex 重做一輪、主席補低頻，使用者選定；不用鐘與琶音、長度跟著畫面收、隕石與光劍落地前聽得到下墜（[ADR 0089](adr/0089-battle-sounds-carry-no-pitch.md)）。 分層與大招讓位的參數在 `constants/audio.ts`（[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）。
 - **奧義各有聲音**（12-28）：13 組落地、10 種蓄力，小招、狀態、危險區照元素，五張地圖有環境音；規則在 `skillCues.ts`，音檔由 `tools/assets/audio/build_sfx.py` 產生（[ADR 0088](adr/0088-each-ultimate-sounds-like-its-element.md)）。手機沒實聽。
 - **毀滅隕石**（12-28）：換成特效庫 #4911 slagfall，即時版另外打一包（`eteru-ults/atlas.js`）。
 - **鏡頭**：觀戰站定看全場、奧義才推近；參數全在 `constants/camera.ts`，使用者四項在 SETTINGS 的 CAMERA 頁（[ADR 0086](adr/0086-the-camera-stands-still.md)）。直向手機站定時約三成的人在畫面外。
@@ -30,7 +34,7 @@
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
 - **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-28 起和 GitHub Pages 同一版；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
-- **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。
+- **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。`C:\Git\_wt_heavy-sfx` 的內容已在 `main`，等 Codex 背景服務（12-28 時 PID 42380）結束就拆，連登記列一起刪。
 - **本機分支**：`exp/fx-split`、`exp/bridge-pages` 是沒採用的效能試作，留著給手機那包用。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
