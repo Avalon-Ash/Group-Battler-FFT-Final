@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-**沒有指定的下一包。** 使用者 12-28 說的「格擋分開做、爆炸像氣球爆掉」已做完（下面「爆炸回響與格擋聲」），他聽了還有意見就先處理那個，否則從 [待辦](TODO.md) 挑。
+**下一包：平手沒有結算畫面，加介面三件小事**（12-28 換班時挑的，使用者要主席自己挑）。手動模式打成平手時 `winner` 是 `null`，`components/GameCanvas.tsx` 的條件是 `winner !== null`，所以沒有結算卡，也不能重播或存檔；`VictoryOverlay` 的 `winner` 型別也只收有勝方的。PLAY 的平手已經有畫面（`PlayResult` 的 `DRAW`），文字與語氣照它。小事在 [待辦](TODO.md) 的「介面剩下的小事」。做完把待辦那兩條刪掉。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
 
 開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
@@ -33,7 +33,7 @@
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
 - **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-28 起和 GitHub Pages 同一版；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
-- **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。`C:\Git\_wt_heavy-sfx` 的內容已在 `main`，等 Codex 背景服務（12-28 時 PID 42380）結束就拆，連登記列一起刪。
+- **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。`C:\Git\_wt_heavy-sfx` 的內容已在 `main`、忽略檔也查過，等 Codex 背景服務（12-28 時 PID 42380，不是我們能結束的）結束就拆，連登記列一起刪。
 - **本機分支**：`exp/fx-split`、`exp/bridge-pages` 是沒採用的效能試作，留著給手機那包用。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
