@@ -1,14 +1,18 @@
-import { AUDIO_ENGINE_PARAM, AUDIO, AUDIO_ASSET_RETRY, AUDIO_MIX, AUDIO_TIERS } from '../../constants';
+import { AUDIO_ENGINE_PARAM, AUDIO, AUDIO_ASSET_RETRY, AUDIO_MIX, AUDIO_TIERS, type AudioTier } from '../../constants';
 import { CueDef, CueId, CUE_TABLE, AudioBusType } from '../../data/audio/cues';
-import { TrackId, MUSIC_TABLE } from '../../data/audio/music';
+import { TrackId, MUSIC_TABLE, SCENE_AMBIENCE } from '../../data/audio/music';
 import { AudioPRNG, createSynthBuffer } from './Synth';
 import { AudioSettings, AudioControls, clampVolume, loadAudioSettings, saveAudioSettings } from './audioSettings';
+import { Ambience } from './Ambience';
 import { AudioMix } from './AudioMix';
 import { cueGain, measureCueLevel } from './cueLevel';
 
 export interface PlayCueOptions {
     x?: number; // 左右聲像位置：螢幕 X 比例 0..1（0 左緣、1 右緣）；沒給就不偏左右
     intensity?: number; // 音量強弱加權（預設 1.0）
+    tier?: AudioTier; // 換一層播（普攻的法術彈和弓箭同樣輕）；沒給就用 Cue 表的
+    owner?: string; // 誰的聲音：stopOwned 用它提早收掉（詠唱被打斷）
+    delayS?: number; // 晚幾秒開始；負的是跳過檔案開頭那幾秒
 }
 
 interface ActiveVoice {
@@ -19,6 +23,7 @@ interface ActiveVoice {
     /** 佔住層級名額到什麼時候 */
     holdUntil: number;
     endTime: number;
+    owner?: string;
 }
 
 interface CurrentMusicTrack {
@@ -109,6 +114,8 @@ export function peekSharedAudioEngine(): AudioEngine | null {
 export class AudioEngine implements AudioControls {
     private ctx: BaseAudioContext | null = null;
     private mix: AudioMix | null = null;
+    private ambience: Ambience | null = null;
+    private sceneId?: string;
     private masterGain: GainNode | null = null;
     private musicGain: GainNode | null = null;
     private sfxGain: GainNode | null = null;
@@ -233,6 +240,14 @@ export class AudioEngine implements AudioControls {
     /** 依場景切換戰鬥音效的空間。 */
     public setScene(sceneId?: string): void {
         this.mix?.setScene(sceneId);
+        this.sceneId = sceneId;
+        if (this.hasPreloaded) this.applyAmbience();
+    }
+
+    private applyAmbience(): void {
+        void this.ambience?.set(this.sceneId ? SCENE_AMBIENCE[this.sceneId] : undefined).catch((err: unknown) => {
+            this.handleAudioException('ambience', err);
+        });
     }
 
     /** 擊殺播報開關並持久化 */
@@ -313,17 +328,18 @@ export class AudioEngine implements AudioControls {
         }
 
         // 層級滿時保留正在播的聲音；播報沿用高階替換低階的規則。
-        const tier = AUDIO_TIERS[cueDef.tier];
+        const tierId = opts?.tier ?? cueDef.tier;
+        const tier = AUDIO_TIERS[tierId];
         const exclusive = cueDef.exclusive;
         const current = exclusive && this.exclusiveVoices.get(exclusive.group);
         if (exclusive && current && current.voice.endTime > now && exclusive.rank <= current.rank) return false;
-        const isLead = cueDef.tier === 'LEAD';
+        const isLead = tierId === 'LEAD';
         const secondaryLead = isLead && this.mix.isSecondaryLead(now);
         // 主要大招一定要響，不受名額限制
         if (!exclusive && (!isLead || secondaryLead)) {
             let occupied = 0;
             for (const voice of this.activeVoices) {
-                if (voice.tier === cueDef.tier && voice.holdUntil > now) occupied++;
+                if (voice.tier === tierId && voice.holdUntil > now) occupied++;
             }
             if (occupied >= tier.maxVoices) return false;
         }
@@ -335,7 +351,7 @@ export class AudioEngine implements AudioControls {
         // 確定要播才打斷同群組的低階那一條（缺檔時不打斷）
         if (exclusive) this.stopExclusiveVoice(exclusive.group);
 
-        const busGainNode = this.mix.input(cueDef.tier);
+        const busGainNode = this.mix.input(tierId);
         if (!busGainNode) return false;
 
         try {
@@ -372,18 +388,22 @@ export class AudioEngine implements AudioControls {
             }
             // 單聲道經過 StereoPanner 會少 3 dB（等功率），雙聲道不會；補回來，兩種檔案才對得上同一個目標響度
             const panLoss = panner && 'targetDb' in tier && buffer.numberOfChannels === 1 ? Math.SQRT2 : 1;
-            voiceGain.gain.setValueAtTime(cueGain(buffer, cueDef.tier, (1 + volumeJitter) * weight, secondaryLead) * panLoss, now);
+            voiceGain.gain.setValueAtTime(cueGain(buffer, tierId, (1 + volumeJitter) * weight, secondaryLead) * panLoss, now);
 
+            const delay = opts?.delayS ?? 0;
+            const startAt = now + Math.max(0, delay);
+            const skipped = Math.min(buffer.duration, Math.max(0, -delay));
             const voice: ActiveVoice = {
                 source,
                 gain: voiceGain,
                 panner,
-                tier: cueDef.tier,
-                holdUntil: now + AUDIO_MIX.voiceHoldS,
-                endTime: now + buffer.duration / source.playbackRate.value
+                tier: tierId,
+                holdUntil: startAt + AUDIO_MIX.voiceHoldS,
+                endTime: startAt + (buffer.duration - skipped) / source.playbackRate.value,
+                owner: opts?.owner
             };
 
-            source.start(now);
+            source.start(startAt, skipped);
             this.activeVoices.push(voice);
             this.lastCuePlayTime.set(cueId, nowMs);
             if (exclusive) this.exclusiveVoices.set(exclusive.group, { voice, rank: exclusive.rank });
@@ -397,6 +417,25 @@ export class AudioEngine implements AudioControls {
         } catch (err: unknown) {
             this.handleAudioException('playCue', err);
             return false;
+        }
+    }
+
+    /** 收掉某個單位還在響的蓄力聲（出手、被打斷、死亡） */
+    public stopOwned(owner: string): void {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        for (const voice of this.activeVoices) {
+            if (voice.owner !== owner) continue;
+            voice.owner = undefined;
+            try {
+                const { gain } = voice.gain;
+                gain.cancelScheduledValues(now);
+                gain.setValueAtTime(gain.value, now);
+                gain.linearRampToValueAtTime(AUDIO_ENGINE_PARAM.SILENT_GAIN, now + AUDIO_ENGINE_PARAM.OWNED_FADE_S);
+                voice.source.stop(now + AUDIO_ENGINE_PARAM.OWNED_FADE_S);
+            } catch (err: unknown) {
+                this.handleAudioException('stopOwned', err);
+            }
         }
     }
 
@@ -734,6 +773,8 @@ export class AudioEngine implements AudioControls {
         this.activeVoices.length = 0;
         this.exclusiveVoices.clear();
 
+        this.ambience?.destroy();
+        this.ambience = null;
         this.mix?.destroy();
         this.mix = null;
         if (this.ctx && isRealtimeContext(this.ctx) && this.ctx.state !== 'closed') {
@@ -773,6 +814,7 @@ export class AudioEngine implements AudioControls {
         const ambientFile = MUSIC_TABLE[RESTING_TRACK].files[0];
         const ambientLoad = ambientFile ? this.loadBuffer(ambientFile) : Promise.resolve(null);
         void ambientLoad.then(() => loadSfxBatched());
+        this.applyAmbience();
     }
 
     // =========================================================================
@@ -804,6 +846,7 @@ export class AudioEngine implements AudioControls {
         this.uiGain.connect(this.masterGain);
         this.mix = new AudioMix(this.ctx, this.masterGain, this.musicGain, this.sfxGain, this.uiGain);
         this.mix.setScene();
+        this.ambience = new Ambience(this.ctx, this.mix.ambienceInput, (file) => this.loadBuffer(file), (file) => { this.bufferCache.delete(file); });
 
         this.applyBusGains();
 

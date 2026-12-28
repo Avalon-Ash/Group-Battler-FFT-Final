@@ -97,6 +97,8 @@ function scheduleDuck(gain: AudioParam, depth: number, now: number, previous: nu
 /** Shared DSP buses. The engine's player-controlled volumes sit downstream of them. */
 export class AudioMix {
     readonly musicInput: GainNode;
+    /** 環境音走音效音量，大招落地時跟著戰鬥音讓位 */
+    readonly ambienceInput: GainNode;
     private readonly tierInputs = new Map<AudioTier, AudioNode>();
     private readonly battleDucks: GainNode[] = [];
     private readonly output: AudioNode;
@@ -131,6 +133,9 @@ export class AudioMix {
 
         this.musicInput = ctx.createGain();
         this.musicInput.connect(music);
+        this.ambienceInput = ctx.createGain();
+        this.ambienceInput.connect(sfx);
+        this.battleDucks.push(this.ambienceInput);
         const canFilter = typeof ctx.createBiquadFilter === 'function';
         this.subInput = canFilter ? highpass(ctx, AUDIO_TIERS.LEAD.highpassHz) : sfx;
         if (this.subInput !== sfx) this.subInput.connect(sfx);

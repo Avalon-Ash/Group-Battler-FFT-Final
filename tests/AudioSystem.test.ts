@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { AUDIO } from '../constants';
+import { AUDIO, AUDIO_EVENT_PARAM } from '../constants';
+import { ultImpactDelay } from '../engine/math/UltFall';
 import { GameEngine } from '../engine/game';
 import { AudioEngine } from '../engine/audio/AudioEngine';
 import { AudioSystem } from '../engine/systems/audio/AudioSystem';
 import { EventBus } from '../engine/events/EventBus';
 import { Team, GameEvent, BodyTypeId } from '../types';
-import { MUSIC_TABLE, SCENE_BATTLE_TRACK, battleTrackForScene } from '../data/audio/music';
+import { MUSIC_TABLE, SCENE_AMBIENCE, SCENE_BATTLE_TRACK, battleTrackForScene } from '../data/audio/music';
 import { SCENE_DB } from '../data/scenes';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
 import { SKILL_SEQUENCES } from '../data/vfx/SkillSequences';
@@ -202,7 +203,9 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
 
         bus.emit('GAME_EVENT', {
             type: 'CC_APPLIED',
-            pos: { x: 400, y: 200 }
+            pos: { x: 400, y: 200 },
+            effectKind: 'STUN',
+            statusNew: true
         } as GameEvent);
         expect(playCueSpy).toHaveBeenCalledWith('CC_STUN', expect.anything());
 
@@ -213,11 +216,36 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         expect(playCueSpy).not.toHaveBeenCalledWith('RUMBLE', expect.anything());
         bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: 0.7 });
         expect(playCueSpy).not.toHaveBeenCalledWith('RUMBLE', expect.anything());
-        expect(playCueSpy).toHaveBeenCalledWith('ULT_IMPACT', { intensity: 1.4 });
+        expect(playCueSpy).toHaveBeenCalledWith('ULT_QUAKE', { intensity: 1.4 });
+        bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: 0.7, skillId: 'mr_u1' });
+        expect(playCueSpy).toHaveBeenLastCalledWith('ULT_METEOR', { intensity: 1.4 });
         playCueSpy.mockClear();
         bus.emit('CAMERA_IMPACT', { kind: 'KNOCKBACK', intensity: 0.5 });
         expect(playCueSpy).toHaveBeenCalledWith('RUMBLE', expect.anything());
-        expect(playCueSpy).not.toHaveBeenCalledWith('ULT_IMPACT', expect.anything());
+        expect(playCueSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('an ultimate charges up to its landing, and stops with the cast unless something is still falling', () => {
+        const playCueSpy = vi.spyOn(audioEngine, 'playCue');
+        const stop = vi.spyOn(audioEngine, 'stopOwned');
+        const send = (type: GameEvent['type'], id: string) =>
+            bus.emit('GAME_EVENT', { type, pos: { x: 600, y: 300 }, sourceId: 'caster', skill: DEFAULT_SKILL_DB.find(s => s.id === id) } as GameEvent);
+        const lead = (id: string) => {
+            send('CAST_START', id);
+            return playCueSpy.mock.lastCall![1]!;
+        };
+        expect(lead('tb_u4')).toMatchObject({ owner: 'caster', delayS: expect.closeTo(1.5 - AUDIO_EVENT_PARAM.CHARGE_S) });
+        expect(playCueSpy).toHaveBeenLastCalledWith('CHARGE_PHYSICAL', expect.anything());
+        send('CAST_FINISH', 'tb_u4');
+        expect(stop).toHaveBeenCalledExactlyOnceWith('caster');
+        expect(lead('mr_u1').delayS).toBeCloseTo(1.5 + ultImpactDelay('mr_u1') - AUDIO_EVENT_PARAM.CHARGE_S);
+        send('CAST_FINISH', 'mr_u1');
+        expect(stop).toHaveBeenCalledTimes(1);
+        send('CAST_BREAK', 'mr_u1');
+        expect(stop).toHaveBeenCalledTimes(2);
+        expect(lead('tb_a3')).not.toHaveProperty('owner');
+        send('PROJECTILE_SPAWN', 'mb_b2');
+        expect(playCueSpy).toHaveBeenLastCalledWith('MAGIC_LIGHTNING', expect.objectContaining({ tier: 'LIGHT' }));
     });
 
     it('keeps the ultimate impact for ultimates: small skills shake below the landing floor and rumble instead', () => {
@@ -231,7 +259,7 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: ULT_SEQUENCE.MIN_SHAKE - 0.01 });
         expect(playCueSpy).toHaveBeenLastCalledWith('RUMBLE', expect.anything());
         bus.emit('CAMERA_IMPACT', { kind: 'ULT', intensity: ULT_SEQUENCE.MIN_SHAKE });
-        expect(playCueSpy).toHaveBeenLastCalledWith('ULT_IMPACT', expect.anything());
+        expect(playCueSpy).toHaveBeenLastCalledWith('ULT_QUAKE', expect.anything());
     });
 
     it('updates reverb when the map changes and uses the start event scene for battle', () => {
@@ -259,6 +287,7 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
             expect(SCENE_BATTLE_TRACK[scene.id]).toBe(track);
             expect(MUSIC_TABLE[track].files.length).toBeGreaterThan(0);
             expect(MUSIC_TABLE[track].loop).toBe(true);
+            expect(SCENE_AMBIENCE[scene.id], `${scene.id} ambience`).toBeDefined();
         }
     });
 

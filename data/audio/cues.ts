@@ -43,7 +43,36 @@ export type CueId =
     | 'SPAWN'
     | 'COLLAPSE'
     | 'RUMBLE'
-    | 'ULT_IMPACT'
+    | 'ULT_FIRE'
+    | 'ULT_METEOR'
+    | 'ULT_ICE'
+    | 'ULT_LIGHTNING'
+    | 'ULT_HOLY'
+    | 'ULT_BLESS'
+    | 'ULT_ARCANE'
+    | 'ULT_VOID'
+    | 'ULT_BLOOD'
+    | 'ULT_PACT'
+    | 'ULT_POISON'
+    | 'ULT_QUAKE'
+    | 'ULT_BLADE'
+    | 'CHARGE_FIRE'
+    | 'CHARGE_ICE'
+    | 'CHARGE_LIGHTNING'
+    | 'CHARGE_HOLY'
+    | 'CHARGE_ARCANE'
+    | 'CHARGE_VOID'
+    | 'CHARGE_BLOOD'
+    | 'CHARGE_POISON'
+    | 'CHARGE_PHYSICAL'
+    | 'MAGIC_LIGHTNING'
+    | 'MAGIC_HOLY'
+    | 'MAGIC_DARK'
+    | 'MAGIC_POISON'
+    | 'MAGIC_ARCANE'
+    | 'WIND'
+    | 'SHIELD'
+    | 'CAST_DARK'
     | 'IMPACT_GROUND'
     | 'CC_STUN'
     | 'UI_CLICK'
@@ -83,6 +112,23 @@ function killSpreeCue(tier: number): CueDef {
         tier: 'ANNOUNCER',
         exclusive: { group: 'ANNOUNCER', rank: tier }
     };
+}
+
+function files(name: string, count: number): string[] {
+    return Array.from({ length: count }, (_, i) => `assets/audio/sfx/${name}_${i + 1}.ogg`);
+}
+
+function ultCueDef(name: string): CueDef {
+    return { files: files(`ult_${name}`, 2), tier: 'LEAD', throttleMs: 0, pitchJitter: 0.04, synth: 'HIT_HEAVY' };
+}
+
+/** 奧義蓄力：1.45 秒往上爬，最高點貼著落地，所以音高不抖（抖了長度會變） */
+function chargeCueDef(name: string): CueDef {
+    return { files: [`assets/audio/sfx/charge_${name}.ogg`], tier: 'MID', throttleMs: 100, pitchJitter: 0, synth: 'HEAL' };
+}
+
+function smallCueDef(name: string, count: number, synth: SynthId): CueDef {
+    return { files: files(name, count), tier: 'MID', throttleMs: 90, pitchJitter: AUDIO.PITCH_JITTER, synth };
 }
 
 /**
@@ -242,17 +288,38 @@ export const CUE_TABLE: Record<CueId, CueDef> = {
         pitchJitter: 0.04,
         synth: 'RUMBLE'
     },
-    ULT_IMPACT: {
-        files: [
-            'assets/audio/sfx/ult_impact_1.ogg',
-            'assets/audio/sfx/ult_impact_2.ogg',
-            'assets/audio/sfx/ult_impact_3.ogg'
-        ],
-        tier: 'LEAD',
-        throttleMs: 0,
-        pitchJitter: 0.04,
-        synth: 'HIT_HEAVY'
-    },
+    // 落地和餘韻在同一個檔：分開播的話，餘韻會被自己這一下的讓位壓掉
+    ULT_FIRE: ultCueDef('fire'),
+    ULT_METEOR: ultCueDef('meteor'),
+    ULT_ICE: ultCueDef('ice'),
+    ULT_LIGHTNING: ultCueDef('lightning'),
+    ULT_HOLY: ultCueDef('holy'),
+    ULT_BLESS: ultCueDef('bless'),
+    ULT_ARCANE: ultCueDef('arcane'),
+    ULT_VOID: ultCueDef('void'),
+    ULT_BLOOD: ultCueDef('blood'),
+    ULT_PACT: ultCueDef('pact'),
+    ULT_POISON: ultCueDef('poison'),
+    ULT_QUAKE: ultCueDef('quake'),
+    // 檔案本身就是八刀加收尾（0.35 秒）：同一招的最後一段不再疊一次
+    ULT_BLADE: { ...ultCueDef('blade'), throttleMs: 500 },
+    CHARGE_FIRE: chargeCueDef('fire'),
+    CHARGE_ICE: chargeCueDef('ice'),
+    CHARGE_LIGHTNING: chargeCueDef('lightning'),
+    CHARGE_HOLY: chargeCueDef('holy'),
+    CHARGE_ARCANE: chargeCueDef('arcane'),
+    CHARGE_VOID: chargeCueDef('void'),
+    CHARGE_BLOOD: chargeCueDef('blood'),
+    CHARGE_POISON: chargeCueDef('poison'),
+    CHARGE_PHYSICAL: chargeCueDef('physical'),
+    MAGIC_LIGHTNING: smallCueDef('magic_lightning', 3, 'HIT_HEAVY'),
+    MAGIC_HOLY: smallCueDef('magic_holy', 3, 'HEAL'),
+    MAGIC_DARK: smallCueDef('magic_dark', 3, 'HEAL'),
+    MAGIC_POISON: smallCueDef('magic_poison', 3, 'HEAL'),
+    MAGIC_ARCANE: smallCueDef('magic_arcane', 3, 'HEAL'),
+    WIND: smallCueDef('wind', 3, 'SLASH'),
+    SHIELD: smallCueDef('shield', 3, 'HIT_HEAVY'),
+    CAST_DARK: smallCueDef('cast_dark', 2, 'HEAL'),
     IMPACT_GROUND: {
         files: [
             'assets/audio/sfx/impact_ground_1.ogg',

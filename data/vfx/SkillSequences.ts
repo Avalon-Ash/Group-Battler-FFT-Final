@@ -239,7 +239,7 @@ function fillFactionDefaults(prefix: string, primary: string, secondary: string,
             const hitActions = impactTimed ? impactActions : actions;
             const hitBase = impactTimed ? 0 : hitAt;
             const stageShake = (amount: number, delay = hitAt, timeline = actions) => {
-                if (!direct) timeline.push({ type: 'SHAKE', shakeIntensity: Math.max(U.MIN_SHAKE, amount), delay });
+                if (!direct) timeline.push({ type: 'SHAKE', shakeIntensity: Math.max(U.MIN_SHAKE, amount), delay, skillId: ultId });
             };
 
             switch (ultConfig.archetype) {

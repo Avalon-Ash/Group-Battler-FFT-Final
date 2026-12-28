@@ -39,7 +39,7 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 
 - **Kenney (Kenney.nl)**
-  - *Packs*: RPG Audio (50 RPG Sound Effects), Interface Sounds (100 OGG), Impact Sounds (hits since 2026-12-18)
+  - *Packs*: RPG Audio (50 RPG Sound Effects), Interface Sounds (100 OGG), Impact Sounds (hits since 2026-12-18), Sci-fi Sounds (explosions and slime in the ultimates)
   - *Source*: [kenney.nl](https://kenney.nl) / [OpenGameArt.org](https://opengameart.org/users/kenney)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 
@@ -49,8 +49,13 @@ We gratefully acknowledge the creators whose work powers our audio and visual si
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 
 - **Cosmo Myzrail Gorynych (CoMiGo)**
-  - *Pack*: CoMiGo's Bleeps and Bloops (the heavy hit of an ultimate)
+  - *Pack*: CoMiGo's Bleeps and Bloops (breaking glass in the ice ultimates)
   - *Source*: [comigo.itch.io](https://comigo.itch.io/bleeps-n-bloops)
+  - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
+
+- **TACTICAL.OS mix**
+  - *Use*: ultimate, charge and element sounds, layered from the lentikula, Kenney and CoMiGo files above plus synthesis; the five map ambiences are fully synthesised
+  - *Source*: `tools/assets/audio/build_sfx.py` (every layer is listed in `docs/ASSET_LEDGER.md`)
   - *License*: Creative Commons CC0 1.0 Universal (Public Domain)
 
 - **cynicmusic**

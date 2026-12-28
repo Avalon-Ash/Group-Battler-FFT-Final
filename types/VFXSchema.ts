@@ -28,6 +28,7 @@ export interface VFXAction {
     duration?: number;
     height?: number;       // For HeavenFall or Pillars
     shakeIntensity?: number;
+    skillId?: string;      // SHAKE：奧義落地的是哪一招（跟著 CAMERA_IMPACT 送出，落地聲照它配）
     scatterRings?: number; // C: 落點散布外圈半徑（AOE STORM 散布用，0 或未設＝無散布）
     scatterIndex?: number; // C: 散布序號（0 <= k < scatterCount）
     scatterCount?: number; // C: 散布總擊數

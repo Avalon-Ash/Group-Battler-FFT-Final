@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
-import { AUDIO, AUDIO_ASSET_RETRY, AUDIO_MIX, AUDIO_TIERS, AUDIO_REVERB_BY_SCENE } from '../constants';
+import { AUDIO, AUDIO_AMBIENCE, AUDIO_ASSET_RETRY, AUDIO_ENGINE_PARAM, AUDIO_MIX, AUDIO_TIERS, AUDIO_REVERB_BY_SCENE } from '../constants';
 import {
     AudioEngine,
     acquireSharedAudioEngine,
@@ -9,7 +9,7 @@ import {
 } from '../engine/audio/AudioEngine';
 import { CUE_TABLE, type CueId } from '../data/audio/cues';
 import { battleGain, cueGain, dbGain, measureCueLevel } from '../engine/audio/cueLevel';
-import { MUSIC_TABLE, type TrackId } from '../data/audio/music';
+import { MUSIC_TABLE, SCENE_AMBIENCE, type TrackId } from '../data/audio/music';
 import { AudioPRNG, createSynthBuffer, clearSynthCache } from '../engine/audio/Synth';
 
 // Mock Web Audio Context & Nodes
@@ -266,11 +266,11 @@ describe('AudioEngine', () => {
         const buffer = createMockBuffer(1, 150, 1000);
         buffer.getChannelData(0)[0] = 1;
         decode.mockResolvedValue(buffer);
-        await engine.loadBuffer(CUE_TABLE.ULT_IMPACT.files[0]);
-        const [master, music, sfx, ui, musicDuck, heavyDuck, midDuck, lightDuck] = gains();
-        const battleDucks = [heavyDuck, midDuck, lightDuck];
+        await engine.loadBuffer(CUE_TABLE.ULT_FIRE.files[0]);
+        const [master, music, sfx, ui, musicDuck, ambienceDuck, heavyDuck, midDuck, lightDuck] = gains();
+        const battleDucks = [ambienceDuck, heavyDuck, midDuck, lightDuck];
 
-        expect(engine.playCue('ULT_IMPACT')).toBe(true);
+        expect(engine.playCue('ULT_FIRE')).toBe(true);
         const sub = sources()[1];
         expect(sub.buffer?.duration).toBeCloseTo(0.45);
         expect(sub.connect).toHaveBeenCalledWith(sfx);
@@ -285,11 +285,11 @@ describe('AudioEngine', () => {
 
         const secondAt = 0.05;
         setTime(secondAt);
-        expect(engine.playCue('ULT_IMPACT')).toBe(true);
+        expect(engine.playCue('ULT_FIRE')).toBe(true);
         expect(sources()).toHaveLength(3);
         expect(gains().at(-1)?.gain.setValueAtTime).toHaveBeenCalledWith(battleGain(AUDIO_MIX.voicePeakDb) * dbGain(AUDIO_MIX.secondaryLeadDb), secondAt);
         for (const { gain } of [...battleDucks, musicDuck]) expect(gain.cancelScheduledValues).toHaveBeenCalledTimes(1);
-        expect(engine.playCue('ULT_IMPACT')).toBe(false);
+        expect(engine.playCue('ULT_FIRE')).toBe(false);
         expect(engine.playCue('UI_CLICK')).toBe(true);
         expect(gains().at(-1)?.connect).toHaveBeenCalledWith(ui);
 
@@ -299,7 +299,7 @@ describe('AudioEngine', () => {
         expect(sfx.gain.setValueAtTime).toHaveBeenLastCalledWith(0.5 ** 2, secondAt);
 
         setTime(AUDIO_MIX.leadGapS);
-        expect(engine.playCue('ULT_IMPACT')).toBe(true);
+        expect(engine.playCue('ULT_FIRE')).toBe(true);
         expect(sources()).toHaveLength(6);
         expect(musicDuck.gain.cancelScheduledValues).toHaveBeenCalledTimes(2);
         expect(music.gain.value).toBe(0.4 ** 2);
@@ -312,16 +312,55 @@ describe('AudioEngine', () => {
     it('always plays a primary lead, even when secondary leads fill the tier', () => {
         const { ctx, setTime } = createMockAudioContext({ offline: true });
         const engine = new AudioEngine({ audioContext: ctx });
-        expect(engine.playCue('ULT_IMPACT')).toBe(true);
+        expect(engine.playCue('ULT_FIRE')).toBe(true);
         for (const at of [0.5, 0.6]) {
             setTime(at);
-            expect(engine.playCue('ULT_IMPACT')).toBe(true);
+            expect(engine.playCue('ULT_FIRE')).toBe(true);
         }
         setTime(0.7);
-        expect(engine.playCue('ULT_IMPACT')).toBe(false);
+        expect(engine.playCue('ULT_FIRE')).toBe(false);
         setTime(AUDIO_MIX.leadGapS);
-        expect(engine.playCue('ULT_IMPACT')).toBe(true);
+        expect(engine.playCue('ULT_FIRE')).toBe(true);
         engine.destroy();
+    });
+
+    it('starts a charge late or partway in so it ends on the landing, and fades out only its owner', async () => {
+        const { ctx, gains, sources, setTime, decode, createMockBuffer } = createMockAudioContext({ offline: true });
+        const engine = new AudioEngine({ audioContext: ctx });
+        decode.mockResolvedValue(createMockBuffer(1, 1450, 1000));
+        for (const id of ['CHARGE_FIRE', 'CHARGE_ICE'] as const) await engine.loadBuffer(CUE_TABLE[id].files[0]);
+        engine.playCue('CHARGE_FIRE', { owner: 'a', delayS: 0.3 });
+        engine.playCue('CHARGE_ICE', { owner: 'b', delayS: -0.5 });
+        expect(sources()[0].start).toHaveBeenCalledWith(0.3, 0);
+        expect(sources()[1].start).toHaveBeenCalledWith(0, 0.5);
+        setTime(1);
+        engine.stopOwned('a');
+        expect(sources()[0].stop).toHaveBeenCalledWith(1 + AUDIO_ENGINE_PARAM.OWNED_FADE_S);
+        expect(sources()[1].stop).not.toHaveBeenCalled();
+        expect(gains().at(-1)?.gain.linearRampToValueAtTime).not.toHaveBeenCalled();
+        engine.destroy();
+    });
+
+    it('loops one map ambience at a time, keeps only its buffer, and ignores a map left before it loaded', async () => {
+        const { ctx, sources } = createMockAudioContext({ offline: true });
+        const engine = new AudioEngine({ audioContext: ctx });
+        engine.setScene('ICE');
+        engine.setScene('MAGMA');
+        await flush();
+        const beds = () => sources().filter(s => s.loop);
+        expect(beds()).toHaveLength(1);
+        engine.setScene('MAGMA');
+        await flush();
+        expect(beds()).toHaveLength(1);
+        engine.setScene('DESERT');
+        await flush();
+        expect(beds()).toHaveLength(2);
+        expect(beds()[0].stop).toHaveBeenCalledWith(AUDIO_AMBIENCE.fadeS);
+        beds()[0].onended?.();
+        const kept = (scene: string) => (engine as unknown as { bufferCache: Map<string, AudioBuffer> }).bufferCache.has(SCENE_AMBIENCE[scene]!);
+        expect(['ICE', 'MAGMA', 'DESERT'].map(kept)).toEqual([false, false, true]);
+        engine.destroy();
+        expect(beds()[1].stop).toHaveBeenCalled();
     });
 
     it('makes up the 3 dB a mono file loses in the stereo panner, for combat cues only', async () => {
@@ -370,7 +409,7 @@ describe('AudioEngine', () => {
     it('routes dry sound to the destination when convolver and compressor are unavailable', () => {
         const { ctx, gains, sources } = createMockAudioContext({ offline: true });
         const engine = new AudioEngine({ audioContext: ctx });
-        const [master, , sfx, , , , , light] = gains();
+        const [master, , sfx, , , , , , light] = gains();
         expect(engine.playCue('HIT_LIGHT')).toBe(true);
         const voice = gains().at(-1)!;
         expect(sources()[0].connect).toHaveBeenCalledWith(voice);
