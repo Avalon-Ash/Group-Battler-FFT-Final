@@ -335,8 +335,8 @@ export class AudioEngine implements AudioControls {
         if (exclusive && current && current.voice.endTime > now && exclusive.rank <= current.rank) return false;
         const isLead = tierId === 'LEAD';
         const secondaryLead = isLead && this.mix.isSecondaryLead(now);
-        // 主要大招一定要響，不受名額限制
-        if (!exclusive && (!isLead || secondaryLead)) {
+        // 主要大招與蓄力（有 owner，一個施法者一條）一定要響，不受名額限制
+        if (!exclusive && !opts?.owner && (!isLead || secondaryLead)) {
             let occupied = 0;
             for (const voice of this.activeVoices) {
                 if (voice.tier === tierId && voice.holdUntil > now) occupied++;

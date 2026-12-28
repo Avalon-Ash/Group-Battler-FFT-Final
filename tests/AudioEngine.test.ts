@@ -341,6 +341,16 @@ describe('AudioEngine', () => {
         engine.destroy();
     });
 
+    it('plays a charge even when small skills fill the tier, and still caps the small skills', () => {
+        const { ctx } = createMockAudioContext({ offline: true });
+        const engine = new AudioEngine({ audioContext: ctx });
+        const small = (['MAGIC_FIRE', 'MAGIC_ICE', 'MAGIC_HOLY', 'MAGIC_DARK', 'MAGIC_POISON', 'MAGIC_ARCANE'] as const).map(id => engine.playCue(id));
+        expect(small.filter(Boolean)).toHaveLength(AUDIO_TIERS.MID.maxVoices);
+        expect(engine.playCue('CHARGE_FIRE', { owner: 'a' })).toBe(true);
+        expect(engine.playCue('WIND')).toBe(false);
+        engine.destroy();
+    });
+
     it('loops one map ambience at a time, keeps only its buffer, and ignores a map left before it loaded', async () => {
         const { ctx, sources } = createMockAudioContext({ offline: true });
         const engine = new AudioEngine({ audioContext: ctx });
