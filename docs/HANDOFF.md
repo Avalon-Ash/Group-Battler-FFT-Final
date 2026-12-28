@@ -1,24 +1,19 @@
 # 交接
 
-> 更新 2026-12-27。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
+> 更新 2026-12-28。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
 > 舊的各包經過：[12-23～12-26](archive/HANDOFF-2026-12-27.md)、[12-17～12-22](archive/HANDOFF-2026-12-22.md)、[12-09～12-16](archive/HANDOFF-2026-12-16.md)，查舊案才讀。
 
 ## 0. 下一棒從這裡開始
 
-兩件進行中，都還沒進 `main`、線上版沒動。機器時段是第 24 段 12-28 06:00～07:30（使用者 12-27 23:15 重排；前面提早收工會提前），用 `node C:/Git/_contracts/tools/wait-turn.mjs FFT` 等；輪到前不開瀏覽器、不跑整套測試與建置。兩件都要開瀏覽器，先做隕石。
+沒有進行中的包。下一件是音效第二步：各奧義配不同的聲音、補元素音與環境音（[待辦](TODO.md)）。開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
-### A. 毀滅隕石換成 #4911 slagfall（使用者自己從特效庫選的）
-- clone `C:\Git\_wt_slagfall`、分支 `feat/meteor-slagfall`。即時 3D 版已接好，新版特效庫另外打一包，其他 56 支一個位元組沒變。程式 12-27 審過，沒問題。交辦在 `C:\Git\_wt_slagfall\docs\SLAGFALL_AGENT_PROMPT.md`，Codex 回報在 `tools/ui-e2e/out/research/slagfall-report.md`。
-- 還差：① `node tools/assets/vfx-film/bake.mjs mr_u1` 烘手機用的連續圖；② 進真戰場看連續畫面：落地（配方 `hit` 0.42，特效原始資料標的 Contact）對不對準傷害、大小、會不會和 `rb_u2`、`rr_u3` 撞臉；③ 完整測試、建置、`runtime-smoke`、`r3d:load-check`、`r3d:fidelity`；④ 新舊並排傳給使用者，再用卡片問合併、push、Cloud Run。拍圖用 `tools/ui-e2e/out/phone/side.mjs`。收尾：刪交辦、素材帳（已補一列）、拆 clone 與 `_contracts/FOLDERS.md` 那列。
+- **音效的量法**：腳本在 `tools/ui-e2e/out/audio/`（不進版控）。`record.mjs` 真跑一場、記下叫了哪些音效並錄影格；`offline.mjs` 把清單送進新舊兩版引擎算成音檔；`measure.py` 量大招比別人大多少、限幅、響度、頻段。**舊版的清單要用舊程式錄**，拿新程式的清單算舊版會漏掉東西。`live.mjs` 查真頁面有沒有出聲。
+- 戰鬥音不用 SFX Kit；要用 Gemini 聽音檔先問使用者；Valve 沒公開 DOTA 2 的混音做法，也還沒量過它的實戰聲音。
+- 奧義換特效的量法：`tools/ui-e2e/out/ult-impact/burst.mjs`（單招連拍，12-28 修好）、`tools/ui-e2e/out/phone/side2.mjs`（固定重播的指定格，`Q='&ults=0'` 看連續圖備援版）。
 
-### B. 音效混音（使用者 12-26：「視覺目前75分音效40分不到，想想辦法」；方向厚重寫實、以 DOTA 2 為標準，只學做法）
-- 量到的主因（40 隻混戰離線算成音檔）：每秒 36.5 個音效；大招落地比同時的其他聲音小約 8 dB，97% 被蓋掉；60～250 Hz 佔 45% 能量，所以糊。
-- 不加新素材的新混音，離線原型已達標：主要大招大 12～13 dB、限幅最多壓 2 dB、整體響度不變、每秒 24 個。腳本與資料在 `tools/ui-e2e/out/audio/`（`cues.test.ts` 錄音效清單、`mix.py` 舊混音、`new.py` 新混音，在該資料夾執行；`now-*.wav`、`new-*.wav` 可直接聽）。
-- 引擎實作在 clone `C:\Git\_wt_audio`、分支 `feat/audio-mix`（Codex 寫的，**還沒審、沒聽**）。交辦 `C:\Git\_wt_audio\docs\AUDIO_MIX_AGENT_PROMPT.md`，回報 `tools/ui-e2e/out/audio/codex-report.md`。審的時候先看：聲部名額改成算到音檔播完（原型是 0.35 秒），會不會丟掉太多聲音；介面音與播報的音量不能變。
-- 還差：① 審程式；② 用 `OfflineAudioContext` 跑同一場，確認引擎也有大 12～13 dB、限幅 2 dB 內；③ 錄同畫面的新舊影片（`tools/ui-e2e/out/camera/film.mjs` 錄畫面，再把兩版聲音配上去），自己審過才給使用者聽；④ 寫 ADR 0087。
-- 沒查到的：Valve 沒公開 DOTA 2 的混音做法，也還沒量過它的實戰聲音。參考的是 DICE 的 HDR 音訊（[投影片](https://www.slideshare.net/slideshow/adaptive-mixing-in-frostbite/3128152)）、Riot 團戰混音、[撞擊音分層](https://violetrecording.com/how-to-make-impact-sounds/)。要用 Gemini 聽音檔先問使用者。之後的步驟（奧義分組配音、補元素與環境音）在 [待辦](TODO.md)。
-
-### 已上線（12-23～12-26，細節看 ADR；完整經過在 [封存的交接](archive/HANDOFF-2026-12-27.md)）
+### 已上線（12-23～12-28，細節看 ADR；完整經過在 [封存的交接](archive/HANDOFF-2026-12-27.md)）
+- **音效混音**（12-28）：分層、大招落地時其他聲音讓位，參數在 `constants/audio.ts`（[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）。素材沒換。
+- **毀滅隕石**（12-28）：換成特效庫 #4911 slagfall，即時版另外打一包（`eteru-ults/atlas.js`）。
 - **鏡頭**：觀戰站定看全場、奧義才推近；參數全在 `constants/camera.ts`，使用者四項在 SETTINGS 的 CAMERA 頁（[ADR 0086](adr/0086-the-camera-stands-still.md)）。直向手機站定時約三成的人在畫面外。
 - **地面**：一格只畫一種貼地的東西（[ADR 0085](adr/0085-one-ground-kind-per-hex.md)）。
 - **效能**：桌機 20 隻 331、40 隻 240、40 隻＋奧義 182 FPS；加奧義卡在主程式，減像素查過不做。動效能前先讀 [成果與坑](plans/perf-lessons-2026-12-25.md) 和 [phone-perf §13、§14](plans/phone-perf.md)。
@@ -32,7 +27,7 @@
 - **單位**：20 隻由設定稿轉 3D（[unit-remodel](plans/unit-remodel.md)、[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)）。生成腳本與提示詞的備份在 `C:\Git\_asset_staging\units3d_src\pipeline\`。
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
-- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-26 起和 GitHub Pages 同一版（`7796fed0`）；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
+- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-28 起和 GitHub Pages 同一版；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。
 - **本機分支**：`exp/fx-split`、`exp/bridge-pages` 是沒採用的效能試作，留著給手機那包用。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
@@ -61,7 +56,7 @@
 - 12-16（PLAY 試玩）：鏡頭跟隨框不該顯示；冷卻中的技能鈕不該能點；普攻改自動、點敵人就走過去打。都已改，見 play-feel §2.4。
 - 12-25 00:08（截圖，冰原、三隊各 6 隻、線上版）：FPS 約 20，自動降到最低的第 3 級；使用者：「又被降級對吧」。12-09 是穩 60。畫面的方塊感不是降級，是手機的世界一律只算 0.9 倍、沒有反鋸齒（`R3D_RESOLUTION`、`R3D_POST`，12-01 為了幀率定的）。
 - 12-25 傍晚（`?bench=bridge`，建置 `032a0f8`，40 隻＋奧義）：特效開 30.7、29.1 FPS（上一版 17.9、21.0），特效全關 59.9。之後的 ADR 0083 還沒量。
-- 12-17 以後上線的（特效換新、地形重捏、天空與打光、打擊感）和大整理，手機都沒驗。
+- 12-17 以後上線的（特效換新、地形重捏、天空與打光、打擊感、新混音）和大整理，手機都沒驗。
 
 ## 2. 等使用者回答
 
