@@ -28,7 +28,15 @@ const ELEMENT_CUES: Readonly<Record<Element, ElementCues>> = {
 const DARK: ReadonlySet<Element> = new Set<Element>(['VOID', 'BLOOD', 'POISON']);
 
 /** 元素推不出來的：隕石比一般的火重得多；兩招連砍連射的節奏就是聲音本身 */
-const ULT_OWN: Readonly<Record<string, CueId>> = { mr_u1: 'ULT_METEOR', wb_u4: 'ULT_BLADE', rb_u5: 'ULT_BLADE' };
+const ULT_OWN: Readonly<Partial<Record<string, { cue: CueId; variant?: number }>>> = {
+    mr_u1: { cue: 'ULT_METEOR' },
+    wb_u4: { cue: 'ULT_BLADE', variant: 0 },
+    rb_u5: { cue: 'ULT_BLADE', variant: 1 },
+};
+
+export function ultVariant(skillId: string | undefined): number | undefined {
+    return skillId ? ULT_OWN[skillId]?.variant : undefined;
+}
 
 const HAZARD_CUES: Readonly<Record<SpatialHazard['type'], CueId>> = {
     POISON: 'MAGIC_POISON', FIRE: 'MAGIC_FIRE', ICE: 'MAGIC_ICE', GRAVITY: 'MAGIC_DARK', GENERIC: 'MAGIC_ARCANE',
@@ -59,7 +67,8 @@ function helps(skill: Skill): boolean {
 export function ultCue(skillId: string | undefined): CueId {
     const skill = skillId ? byId.get(skillId) : undefined;
     if (!skill) return ELEMENT_CUES.PHYSICAL.ult;
-    if (ULT_OWN[skill.id]) return ULT_OWN[skill.id];
+    const own = ULT_OWN[skill.id];
+    if (own) return own.cue;
     const element = elementOf(skill);
     if (helps(skill)) return DARK.has(element) ? 'ULT_PACT' : 'ULT_BLESS';
     return ELEMENT_CUES[element].ult;

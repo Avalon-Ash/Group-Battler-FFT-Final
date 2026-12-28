@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { CUE_TABLE } from '../data/audio/cues';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
 import type { GameEvent } from '../types';
-import { areaCue, castCue, hazardCue, projectileCue, statusCue, ultCue } from '../engine/systems/audio/skillCues';
+import { areaCue, castCue, hazardCue, projectileCue, statusCue, ultCue, ultVariant } from '../engine/systems/audio/skillCues';
 
 const skill = (id: string) => DEFAULT_SKILL_DB.find(s => s.id === id)!;
 const status = (patch: Partial<GameEvent>) => statusCue({ type: 'CC_APPLIED', pos: { x: 0, y: 0 }, ...patch });
@@ -26,6 +26,12 @@ describe('skillCues', () => {
         // 威力 0 但衝著敵人來的不是祝福
         ['mb_u3', 'ULT_ARCANE'], ['tr_u4', 'ULT_VOID'], ['sr_u3', 'ULT_VOID'],
     ])('%s lands as %s', (id, cue) => expect(ultCue(id)).toBe(cue));
+
+    it('the sword storm and the arrow volley keep their own take', () => {
+        const takes = ['wb_u4', 'rb_u5'].map(id => CUE_TABLE[ultCue(id)].files[ultVariant(id)!]);
+        expect(takes).toEqual(['assets/audio/sfx/ult_blade_1.ogg', 'assets/audio/sfx/ult_blade_2.ogg']);
+        expect(ultVariant('mr_u1')).toBeUndefined();
+    });
 
     it('small skills sound like their element, and blue-team tech lightning on support skills sounds holy', () => {
         expect(projectileCue(skill('mb_b2'))).toBe('MAGIC_LIGHTNING');

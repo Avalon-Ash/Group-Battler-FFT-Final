@@ -174,7 +174,7 @@ describe('Cue mix levels', () => {
         expect(level.rms).toBeCloseTo(Math.sqrt((0.06 ** 2 + 0.08 ** 2) / 2));
         expect(level.peak).toBeCloseTo(0.08);
         expect(measureCueLevel(buffer)).toBe(level);
-        expect(heard(cueGain(buffer, 'MID')) * level.rms).toBeCloseTo(dbGain(-22));
+        expect(heard(cueGain(buffer, 'MID')) * level.rms).toBeCloseTo(dbGain(AUDIO_TIERS.MID.targetDb));
 
         const spike = createMockBuffer(1, 150, 1000);
         spike.getChannelData(0)[149] = 1;
