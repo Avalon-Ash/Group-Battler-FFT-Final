@@ -162,36 +162,45 @@ def ult(name, v):
     k = v - 1; s = 10 * v
     if name == 'fire':       # 火球炸開，後面一口熱浪和劈啪
         roar = air(s, 2, [1300, 1050][k], [190, 160][k]) * np.exp(-t_(2) / .55) * (1 + .5 * filt(rng(s).standard_normal(2 * SR), None, 14) / .02).clip(.2, 2)
-        return mix(2.3, (0, 0, hit(spell('Fire', [2, 5][k]), 2.1, .8)), (0, -4, hit(crunch([3, 1][k]))), (0, -1, roar), (0, -5, thump(.5, 130, 52)), (.03, -5, pings(s, 2.1, 260, 1100, 6500, .0025, .55)), (0, -6, burst(s, .4, .06, 500, 6000)))
+        return mix(2.3, (0, 0, hit(spell('Fire', [2, 5][k]), 2.1, .8)), (0, -4, hit(crunch([3, 1][k]))), (0, 1, roar), (0, -1, thump(.5, 130, 48)), (.03, -2, pings(s, 2.1, 260, 1100, 6500, .0025, .55)), (0, -3, burst(s, .4, .06, 500, 6000)))
     if name == 'meteor':     # 地面被砸開：更低、更長、石頭往外噴
         return mix(3.0, (0, 1, hit(crunch(4), 1.9, .8)), (0, 0, hit(load('low_frequency_explosion_000'), 1.7, .8)), (0, -2, hit(spell('Earth', [1, 3][k]), 2.4, .9)), (0, -5, hit(spell('Fire', [1, 3][k]), 2.2, .9)), (0, -5, burst(s, .5, .05, 300, 5000)), (.18, -8, pings(s, 2.7, 120, 160, 1100, .014, .7)), (.05, -5, burst(s + 1, 2.8, .8, 35, 140)), (0, 1, thump(1.2, 95, 32, .07, .42)))
     if name == 'ice':        # 冰塊裂開：玻璃和冰渣在上面，底下一聲悶響
-        return mix(2.0, (0, 0, hit(spell('Ice', [3, 4][k]), 1.9, .7)), (0, -2, pitch(hit(load(f'BreakGlass_0{v}')), -5)), (.03, -5, pitch(hit(load(f'BreakGlass_0{3 - k}')), -9)), (0, -5, pings(s, 1.8, 130, 2200, 9000, .018, .3)), (0, -3, hit(punch(k))), (0, -8, burst(s, .3, .03, 2500, 14000)))
+        return mix(2.0, (0, 0, hit(spell('Ice', [3, 4][k]), 1.9, .7)), (0, -2, pitch(hit(load(f'BreakGlass_0{v}')), -5)), (.03, -5, pitch(hit(load(f'BreakGlass_0{3 - k}')), -9)), (0, -5, pings(s, 1.8, 130, 2200, 9000, .018, .3)), (0, 0, hit(punch(k))), (0, -2, thump(.4, 120, 50)), (0, -8, burst(s, .3, .03, 2500, 14000)))
     if name == 'lightning':  # 先劈再滾
-        return mix(2.6, (0, 0, thunder(s)), (0, 0, hit(spell('Lightning', [4, 2][k]), 2.4, .9)), (0, -5, hit(crunch([1, 3][k]))), (0, -5, burst(s + 1, .12, .012, 1500, 15000)))
+        return mix(2.6, (0, 0, thunder(s)), (0, 0, hit(spell('Lightning', [4, 2][k]), 2.4, .9)), (0, -5, hit(crunch([1, 3][k]))), (0, 0, burst(s + 1, .12, .012, 1500, 15000)))
     if name == 'holy':       # 大鐘被砸了一下，光往外散
-        return mix(2.8, (0, 1, bell([293.7, 261.6][k], 2.7, 1, s)), (0, -5, bell([146.8, 130.8][k], 2.7, 1.1, s + 1)), (0, 0, hit(spell('Healing', [14, 13][k]), 1.7, .8)), (0, -6, hit(crunch(1), .9, .5)), (0, -3, thump(.5, 130, 52)), (.02, -8, pings(s, 2.4, 90, 2500, 8000, .05, .5)))
+        return mix(2.8, (0, 1, bell([293.7, 261.6][k], 2.7, 1, s)), (0, -5, bell([146.8, 130.8][k], 2.7, 1.1, s + 1)), (0, 0, hit(spell('Healing', [14, 13][k]), 1.7, .8)), (0, -5, hit(crunch(1), .9, .5)), (0, 3, thump(.5, 125, 46)), (.02, -8, pings(s, 2.4, 90, 2500, 8000, .05, .5)))
     if name == 'bless':      # 沒有撞擊：柔的鐘和往上亮起來的氣
-        return mix(2.6, (0, 0, bell([392, 349.2][k], 2.5, .9, s, .012)), (.05, -6, bell([587.3, 523.3][k], 2.3, .8, s + 1, .02)), (0, -2, fade(spell('Healing', [9, 7][k])[int(.12 * SR):], .02, .8)), (0, -9, fade(pitch(spell('Wind', [5, 2][k])[int(.1 * SR):], 5), .03, .9)), (0, -8, thump(.5, 105, 65, .05, .2)))
+        return mix(2.6, (0, 0, bell([392, 349.2][k], 2.5, .9, s, .012)), (.05, -6, bell([587.3, 523.3][k], 2.3, .8, s + 1, .02)), (0, -2, fade(spell('Healing', [9, 7][k])[int(.12 * SR):], .02, .8)), (0, -9, fade(pitch(spell('Wind', [5, 2][k])[int(.1 * SR):], 5), .03, .9)), (0, 1, thump(.6, 100, 58, .05, .2)))
     if name == 'arcane':     # 能量放出來：中頻的共鳴「嗡」加一層水晶
         w = np.sin(2 * np.pi * 5.5 * t_(2.2)) * .25 + 1
-        return mix(2.3, (0, -3, hit(spell('Water', [5, 2][k]), 1.5, .7)), (0, 1, bell([311, 277][k], 2.2, .6, s) * w), (0, -1, bell([466, 415][k], 2.2, .45, s + 1) * w), (0, -4, hit(punch(k + 3))), (.02, -7, pings(s, 2, 90, 1200, 4200, .035, .4)), (0, -3, thump(.5, 160, 62)))
+        return mix(2.3, (0, -3, hit(spell('Water', [5, 2][k]), 1.5, .7)), (0, 1, bell([311, 277][k], 2.2, .6, s) * w), (0, -1, bell([466, 415][k], 2.2, .45, s + 1) * w), (0, 0, hit(punch(k + 3))), (.02, -7, pings(s, 2, 90, 1200, 4200, .035, .4)), (0, 3, thump(.5, 150, 52)))
     if name == 'void':       # 往內塌：全部是暗的，頻率往下掉
         return mix(2.8, (0, 0, filt(pitch(hit(spell('Wind', [4, 1][k]), 1.6, .8), -7), None, 900)), (0, -4, hit(crunch(4), 1.2, .8)), (0, -1, thump(1.6, 190, 33, .3, .5)), (0, 0, air(s, 2, [1500, 1250][k], 75) * np.exp(-t_(2) / .75)), (.1, -5, bell([73.4, 65.4][k], 2.6, 1.1, s, .15)), (.04, -6, filt(pitch(hit(spell('Water', [1, 4][k]), 1.2, .6), -12), 90, 1300)), (0, -9, burst(s, .5, .1, 200, 1800)))
     if name == 'blood':      # 重砍入肉：刀鋒、悶響、濕的
-        return mix(1.7, (0, 0, hit(punch([1, 4][k]))), (0, -2, hit(load(['knife_slice2', 'knife_slice_'][k]))), (.02, 0, pitch(hit(spell('Water', [3, 1][k]), .8, .4), -8)), (.05, -4, pitch(seg(load('slime_001'), 1.0 + k, 2.1 + k), -7)), (0, -3, thump(.5, 105, 44)), (0, -8, burst(s, .2, .025, 700, 5000)))
+        return mix(1.7, (0, 0, hit(punch([1, 4][k]))), (0, -2, hit(load(['knife_slice2', 'knife_slice_'][k]))), (.02, 3, pitch(hit(spell('Water', [3, 1][k]), .8, .4), -8)), (.03, 0, pitch(seg(load('slime_001'), 1.0 + k, 2.1 + k), -7)), (0, -3, thump(.5, 105, 44)), (0, -8, burst(s, .2, .025, 700, 5000)))
     if name == 'pact':       # 兩下心跳加一口低的氣：不是攻擊
         beat = hit(punch([2, 0][k]))
         return mix(2.3, (0, 0, beat), (0, -3, thump(.5, 80, 46, .06, .2)), (.27, -4, pitch(beat, -2)), (.27, -7, thump(.5, 74, 42, .06, .2)), (.02, -6, filt(pitch(hit(spell('Wind', [2, 5][k]), 1.4, .8), -5), 120, 1500)), (.05, -8, pitch(seg(load('slime_001'), .5 + k, 1.6 + k), -9)), (0, -10, bell([146.8, 130.8][k], 2, .7, s, .03)))
     if name == 'poison':     # 一大灘潑開，冒泡和嘶嘶聲留著
-        return mix(2.5, (0, 0, hit(spell('Water', [5, 3][k]), 1.7, .7)), (0, -4, hit(spell('Plant', [1, 3][k]), 1.4, .6)), (.06, -4, bubbles(s, 2.3, 90, 260, 1500, .02)), (0, -5, pitch(seg(load('slime_001'), .4 + k, 2.2 + k), -4)), (.03, -13, burst(s, 2.2, .7, 3500, 9000)), (0, -4, hit(punch(k + 2))))
+        return mix(2.5, (0, 0, hit(spell('Water', [5, 3][k]), 1.7, .7)), (0, -4, hit(spell('Plant', [1, 3][k]), 1.4, .6)), (.06, -4, bubbles(s, 2.3, 90, 260, 1500, .02)), (0, -5, pitch(seg(load('slime_001'), .4 + k, 2.2 + k), -4)), (.03, -13, burst(s, 2.2, .7, 3500, 9000)), (0, 0, hit(punch(k + 2))), (0, 1, thump(.5, 120, 48)))
     if name == 'quake':      # 石頭：撞擊、碎裂、掉下來
-        return mix(2.3, (0, -2, hit(spell('Earth', [2, 4][k]), 1.1, .6)), (0, 1, hit(punch(k))), (0, -4, hit(crunch(0))), (0, -3, thump(.4, 105, 44, .04, .12)), *[(at, g, pings(s + i, .5, 40, 220, 2000, .009, .05)) for i, (at, g) in enumerate(((.02, -1), (.16, -3), (.31, -4), (.5, -7), (.74, -10)))], (0, -4, burst(s, .25, .03, 400, 5000)), (.05, -6, burst(s + 9, 1.8, .4, 35, 170)))
+        return mix(2.3, (0, -2, hit(spell('Earth', [2, 4][k]), 1.1, .6)), (0, 1, hit(punch(k))), (0, -4, hit(crunch(0))), (0, 1, thump(.4, 105, 44, .04, .12)), *[(at, g, pings(s + i, .5, 40, 220, 2000, .009, .05)) for i, (at, g) in enumerate(((.02, -1), (.16, -3), (.31, -4), (.5, -7), (.74, -10)))], (0, -4, burst(s, .25, .03, 400, 5000)), (.05, -6, burst(s + 9, 1.8, .4, 35, 170)))
     if name == 'blade':      # 連砍：間隔和技能的 0.05 秒一樣，最後一下帶金屬餘音
         r = rng(s); knives = [hit(load('knife_slice2'), .2, .12), hit(load('knife_slice_'), .2, .12), hit(load('draw_knife1'), .25, .15)]
         cuts = [(i * .05 + (r.uniform(0, .008) if i else 0), -5 - (i % 3), pitch(knives[i % 3], r.uniform(-5, 2))) for i in range(8)]
-        return mix(1.7, (0, -1, hit(punch([3, 1][k]))), *cuts, (.35, 0, hit(punch([4, 2][k]))), (.35, -6, bell([620, 560][k], 1.3, .25, s)), (.2, -5, hit(load('impact_punch_medium_004'))), (.35, -6, thump(.4, 110, 48)))
+        return mix(1.7, (0, 1, hit(punch([3, 1][k]))), *cuts, (.35, 0, hit(punch([4, 2][k]))), (.35, -6, bell([620, 560][k], 1.3, .25, s)), (.2, -5, hit(load('impact_punch_medium_004'))), (.35, 1, thump(.4, 110, 46)))
     raise KeyError(name)
+
+
+# 主體響完才開始收的時間（秒）：連砍的最後一下、心跳的第二下比較晚
+HOLD_S = {'blade': .5, 'pact': .42}
+
+
+def settle(x, hold, floor=-10, tau=.1):
+    """主體過後餘韻先退 floor 分貝再自然散掉。混戰每秒一招，餘韻太響會一招接一招把空檔填滿，下一招就沒有重量"""
+    return x * (db(floor) + (1 - db(floor)) * np.exp(-np.maximum(np.arange(len(x)) / SR - hold, 0) / tau))
 
 
 ULTS = ['fire', 'meteor', 'ice', 'lightning', 'holy', 'bless', 'arcane', 'void', 'blood', 'pact', 'poison', 'quake', 'blade']
@@ -320,9 +329,9 @@ def write(name, x, quality):
 def main():
     global LIB, OUT
     LIB, OUT = sys.argv[1], sys.argv[2]; want = tuple(sys.argv[3:]); os.makedirs(OUT, exist_ok=True)
-    jobs = [(f'ult_{n}_{v}', lambda n=n, v=v: master(ult(n, v), tail=.6), 5) for n in ULTS for v in (1, 2)]
+    jobs = [(f'ult_{n}_{v}', lambda n=n, v=v: settle(master(ult(n, v), tail=.6), HOLD_S.get(n, .15)), 5) for n in ULTS for v in (1, 2)]
     jobs += [(f'charge_{n}', lambda n=n: master(charge(n), crest=9, tail=.01, head=.05), 4) for n in CHARGES]
-    jobs += [(f'{n}_{v}', lambda n=n, v=v: master(small(n, v), crest=9, tail=.25), 4) for n, c in SMALLS.items() for v in range(1, c + 1)]
+    jobs += [(f'{n}_{v}', lambda n=n, v=v: settle(master(small(n, v), crest=9, tail=.25), .3 if n == 'cast_dark' else .12), 4) for n, c in SMALLS.items() for v in range(1, c + 1)]
     # 環境音左右同一個增益；−26 dB 只是檔案本身的響度，遊戲裡多大聲由 constants/audio.ts 定
     jobs += [(f'amb_{n}', lambda n=n: (lambda y: y / np.sqrt((y ** 2).mean()) * db(-26))(np.stack([filt(np.tile(ambience(n, c), 2), 30)[LOOP_S * SR:] for c in (0, 1)])), 3) for n in AMBIENCES]
     for name, make, q in jobs:

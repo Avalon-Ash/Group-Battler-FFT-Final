@@ -74,7 +74,9 @@ export const AUDIO = {
     STORAGE_KEY: 'tactical_audio_settings',
     QUERY_MUTE_KEY: 'mute',
     VOLUME_CURVE_EXPONENT: 2,
-    SAMPLE_RATE: 44100
+    SAMPLE_RATE: 44100,
+    /** 解碼後的大小跟著取樣率走，192 kHz 的音效裝置會用到四倍記憶體；高過這個就改用它開（再高的部分人耳聽不到） */
+    MAX_SAMPLE_RATE: 48000
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */

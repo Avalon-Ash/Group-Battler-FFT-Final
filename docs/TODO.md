@@ -78,8 +78,8 @@
 
 - [ ] **行為樹編輯器 G5 手動模式加復原按鈕、突進落點算瞬移**（使用者 12-08 答「要」「算瞬移」；[G5](plans/optimization-2026-11.md#g5-行為編輯器)，開始條件：G5 開工）。
 - 小招換新的後續（[ADR 0060](adr/0060-live-skills-and-60fps-films.md)）：手機尺寸記憶體帳峰值 91～93 MB、離 96 MB 上限剩 3～5 MB，再加即時特效前先省（同種特效共用幾何、不顯示時釋放）；即時小招讓混戰繪製次數多約 55 次，可試同一招合併繪製。危險格生成的特效還沒進戰場比。
-- 打擊感的後續（[ADR 0061](adr/0061-ultimate-contact-feedback.md)）：小招與普攻 12-24 做了（[ADR 0070](adr/0070-strikes-keep-their-own-time.md)），受擊聲與命中停頓的長短還沒有人玩過調；奧義重擊聲 `ULT_IMPACT` 是用量測挑的，還沒有人聽過；天降奧義共用光爆仍讀改時間前的命中時刻（`data/vfx/SkillSequences.ts` 的 `hitBase`）。
-- **音效第二、三步**（使用者 2026-12-26；方向厚重寫實、以 DOTA 2 為標準；第一步混音 12-28 上線，[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）。可以開工。① 44 招奧義現在共用 `ult_impact` 三個變體，照元素與輕重分約 12 組，每組蓄力、落地、餘韻三層。② 補雷、聖、暗、毒、風、護盾，和五張地圖的環境音。③ 對錯音的事件：詠唱不分招式同一組、所有控場都播暈眩、毒池播火聲、範圍攻擊借用地塊崩塌。素材先用 `C:\Git\_asset_staging\audio_sfx`（約 440 個檔，遊戲用了 62 個），記素材帳；戰鬥音不用 SFX Kit。
+- 打擊感的後續（[ADR 0061](adr/0061-ultimate-contact-feedback.md)）：小招與普攻 12-24 做了（[ADR 0070](adr/0070-strikes-keep-their-own-time.md)），受擊聲與命中停頓的長短還沒有人玩過調；天降奧義共用光爆仍讀改時間前的命中時刻（`data/vfx/SkillSequences.ts` 的 `hitBase`）。
+- 音效還沒做的（[ADR 0088](adr/0088-each-ultimate-sounds-like-its-element.md)）：手機喇叭與 Safari 沒實聽；石頭與隕石、火與血的落地聲最接近，使用者覺得分不出來再拉開。
 - 天降奧義的共用隕石（`HEAVEN_FALL` 動作與 `ownFallObject`）已經沒有招式用到，而且那段的高度算錯（少除 `ISO_SCALE_Y`）；下次動奧義時整段刪掉。
 - 手動模式打成平手沒有結算畫面（`components/GameCanvas.tsx` 的條件是 `winner !== null`），也就不能重播或存檔。
 - 介面剩下的小事（12-23 檢查列出、不擋）：1024～1180 px 寬時紀錄視窗會蓋到結算卡（按鈕按得到）；七個視窗全開會互疊；LAST STAND 橫幅的字型和其他橫幅不同。

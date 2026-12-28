@@ -827,7 +827,13 @@ export class AudioEngine implements AudioControls {
         } else if (typeof window !== 'undefined') {
             const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
             if (AudioCtxClass) {
-                this.ctx = new AudioCtxClass();
+                const ctx = new AudioCtxClass();
+                if (ctx.sampleRate > AUDIO.MAX_SAMPLE_RATE) {
+                    void ctx.close();
+                    this.ctx = new AudioCtxClass({ sampleRate: AUDIO.MAX_SAMPLE_RATE });
+                } else {
+                    this.ctx = ctx;
+                }
             }
         }
 
