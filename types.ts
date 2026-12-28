@@ -438,6 +438,8 @@ export interface EventMap {
     AGENT_DIED: { agent: Agent; groundZ: number; impactX: number; impactY: number };
     KILL: { killerId: string; victimId: string };
     CAST_START: { sourceId: string; skill: Skill };
+    /** 畫面上刀開始往下揮（打到之前一下），表現層發，音訊播破風 */
+    BLADE_SWUNG: { skill: Skill; worldX: number };
     /** 遊戲核心視覺/音訊事件通道 */
     GAME_EVENT: GameEvent;
     /** UI 唯一寫入事件閘門，由 UICommandSystem 處理 */

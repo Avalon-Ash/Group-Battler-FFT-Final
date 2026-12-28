@@ -32,10 +32,20 @@ export const SWING = {
     FLURRY: { BACK: 5, MIN_BEAT_S: 0.1, OUT: 0.35, RETURN: 0.4 },
 } as const;
 
+/** 前搖全長 total 秒時，最後幾秒是揮擊（刀光與破風聲從這裡開始） */
+export function strikeSeconds(total: number): number {
+    return Math.min(strike.seconds, total * SWING.STRIKE_SHARE);
+}
+
+/** 這一招會揮刀：坦克與戰士、沒有飛行物。不看射程：突進的射程很長，全場法術的射程是 0 */
+export function swingsBlade(skill: Partial<Pick<Skill, 'role' | 'projectileSpeed'>>): boolean {
+    return (skill.role === Role.TANK || skill.role === Role.WARRIOR) && !(skill.projectileSpeed ?? 0);
+}
+
 /** 前搖走了 elapsed 秒（全長 total）時，clip 播到幾成。elapsed＝total 時剛好是打到的那一格。 */
 export function windupProgress(elapsed: number, total: number): number {
     if (!(total > 0) || elapsed >= total) return SWING.CONTACT;
-    const strikeS = Math.min(strike.seconds, total * SWING.STRIKE_SHARE);
+    const strikeS = strikeSeconds(total);
     const before = total - strikeS;
     const raiseS = Math.min(before, Math.max(raise.seconds, before * SWING.RAISE_SHARE));
     const t = Math.max(0, elapsed);
@@ -52,12 +62,11 @@ export interface Release {
     span: number;
 }
 
-/** landed：近戰真的打到人了（落空不停頓）。近戰看職業與有沒有飛行物，不看射程：突進的射程很長，全場法術的射程是 0 */
+/** landed：近戰真的打到人了（落空不停頓） */
 export function releaseOf(skill: Partial<Pick<Skill, 'tag' | 'role' | 'projectileSpeed' | 'hits'>>, landed: boolean): Release {
-    const melee = (skill.role === Role.TANK || skill.role === Role.WARRIOR) && !(skill.projectileSpeed ?? 0);
     const gap = skill.hits ? skill.hits.interval : 0;
     const beat = gap > 0 ? gap * Math.max(1, Math.ceil(SWING.FLURRY.MIN_BEAT_S / gap - 1e-9)) : 0;
-    return { stop: landed && melee ? SWING.STOP_S[skill.tag ?? 'BASIC'] : 0, beat, span: beat > 0 && skill.hits ? Math.floor((skill.hits.count - 1) * gap / beat + 1e-9) * beat : 0 };
+    return { stop: landed && swingsBlade(skill) ? SWING.STOP_S[skill.tag ?? 'BASIC'] : 0, beat, span: beat > 0 && skill.hits ? Math.floor((skill.hits.count - 1) * gap / beat + 1e-9) * beat : 0 };
 }
 
 /** 揮到底要幾秒（連打與停頓算在內）；這之前不讓走路蓋掉 */

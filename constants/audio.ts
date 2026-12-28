@@ -150,8 +150,8 @@ export const AUDIO_EVENT_PARAM = {
     AOE_GAIN: 1.2,
     /** 地面衝擊音效強度（倍） */
     GROUND_GAIN: 1.1,
-    /** 閃避格擋音效強度（倍） */
-    MISS_GAIN: 0.5,
+    /** 揮刀的破風：墊在受擊前面，不搶切開的那一下 */
+    SWING_GAIN: 0.8,
     /** 緊張音樂切入的存活數上限（人） */
     TENSE_AGENT_COUNT: 4,
     /** 開場氛圍音樂淡化長度（秒） */

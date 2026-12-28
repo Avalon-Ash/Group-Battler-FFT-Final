@@ -203,6 +203,7 @@ export class GameRenderer {
 
         // 3. Sequence System (Logic Driven)
         this.sequences.update(engine, this.vfx);
+        this.visualSystem.watchSwings(engine);
 
         // 4. Render Pipeline (Transitions)
         this.pipeline.update(dt, interpAlpha);

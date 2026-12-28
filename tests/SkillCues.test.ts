@@ -44,6 +44,7 @@ describe('skillCues', () => {
         expect(areaCue(skill('mr_a2'))).toBe('MAGIC_DARK');
         expect(areaCue(skill('tb_a3'))).toBe('IMPACT_GROUND');
         expect(castCue(skill('mr_a2'))).toBe('CAST_DARK');
+        expect(castCue(skill('wb_a4'))).toBeUndefined();        // 刀的破風在揮下去那一刻，不在起手
         expect(hazardCue('POISON')).toBe('MAGIC_POISON');
         expect(hazardCue('FIRE')).toBe('MAGIC_FIRE');
     });
