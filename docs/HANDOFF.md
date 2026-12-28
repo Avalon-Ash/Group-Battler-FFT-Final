@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-**下一包還沒挑。** 不必等使用者就能開工的：README 動圖照新打光重錄、`r3d:shots` 的門檻照現在的畫面重訂、介面剩下的小事、虛空格線偏弱、守衛 hook 去重（都在 [待辦](TODO.md)）。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
+**下一包還沒挑。** 不必等使用者就能開工的：`r3d:shots` 的門檻照現在的畫面重訂、介面剩下的小事、虛空格線偏弱、守衛 hook 去重（都在 [待辦](TODO.md)）。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
 
 開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
@@ -22,7 +22,7 @@
 - **毀滅隕石**（12-28）：換成特效庫 #4911 slagfall，即時版另外打一包（`eteru-ults/atlas.js`）。
 - **鏡頭**：觀戰站定看全場、奧義才推近；參數全在 `constants/camera.ts`，使用者四項在 SETTINGS 的 CAMERA 頁（[ADR 0086](adr/0086-the-camera-stands-still.md)）。直向手機站定時約三成的人在畫面外。**地面**：一格只畫一種貼地的東西（[ADR 0085](adr/0085-one-ground-kind-per-hex.md)）。
 - **效能**：桌機 20 隻 331、40 隻 240、40 隻＋奧義 182 FPS；加奧義卡在主程式，減像素查過不做。動效能前先讀 [成果與坑](plans/perf-lessons-2026-12-25.md) 和 [phone-perf §13、§14](plans/phone-perf.md)。
-- **單位**：站姿、握持、打擊節奏、控場動作、頭頂標記（ADR 0068～0071）；坑在 [unit-remodel](plans/unit-remodel.md)，腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\`。單位外觀大改後，`docs/readme/` 的圖要用 `readme.sh` 重錄。
+- **單位**：站姿、握持、打擊節奏、控場動作、頭頂標記（ADR 0068～0071）；坑在 [unit-remodel](plans/unit-remodel.md)，腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\`。單位外觀、打光或鏡頭大改後，`docs/readme/` 的圖要用 `readme.sh` 重錄（12-29 錄過一次；片段與起訖寫在腳本開頭，`strip.py` 排連續格）。
 - **打光**（[ADR 0072](adr/0072-every-light-has-one-job.md)、[light-design](plans/light-design.md)）、**PLAY 回饋**（[play-feel §2.5](plans/play-feel.md)）、**大整理**（[cleanup-2026-12-23](plans/cleanup-2026-12-23.md)；最後一個有 2.5D 的版本是本機標籤 `archive/last-25d`）。
 - **已定案，不重問**：擊殺播報維持自製語音「領主 4」；架構輸出只藏入口、程式留著；git 歷史不動；Cloud Run 要使用者點頭，問上線時同一張卡片問。
 

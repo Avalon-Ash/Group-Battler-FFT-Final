@@ -4,7 +4,7 @@
 
 ### 兩隊 AI、170 招，在一座邊打邊崩的雲海浮島上開戰。
 
-<a href="https://avalon-ash.github.io/Group-Battler-FFT-Final/"><img src="docs/readme/hero.webp" alt="冰原浮島掉下最外圈，接著是三場戰鬥裡的血月、隕石與紅色巨眼" width="100%"></a>
+<a href="https://avalon-ash.github.io/Group-Battler-FFT-Final/"><img src="docs/readme/hero.webp" alt="冰原浮島掉下最外圈，接著是三場戰鬥裡的血月、隕石、紅色巨眼與金色護罩" width="100%"></a>
 
 [![看一場戰鬥](https://img.shields.io/badge/▶_看一場戰鬥-5fd7e6?style=for-the-badge&labelColor=0d1117)](https://avalon-ash.github.io/Group-Battler-FFT-Final/)
 
@@ -16,7 +16,7 @@
 
 </div>
 
-打開網頁，戰鬥已經在打了。每個單位自己挑目標、自己決定什麼時候放奧義，腳下快塌了會自己跑，鏡頭也會自己去找精彩的地方拍。3D 畫面用 three.js 即時算出來。
+打開網頁，戰鬥已經在打了。每個單位自己挑目標、自己決定什麼時候放奧義，腳下快塌了會自己跑，鏡頭平常看著全場，有大招才推近。3D 畫面用 three.js 即時算出來。
 
 ## 50 招奧義
 
@@ -59,7 +59,7 @@
 - 180 場固定種子的戰鬥，結果要和先前記錄的一模一樣
 - 7 個 3D 場景逐像素比對
 
-代理遵守的規則寫在 [`AGENTS.md`](AGENTS.md)。到目前為止的 67 份設計決策也都[留著紀錄](docs/adr/README.md)，包括後來推翻的。
+代理遵守的規則寫在 [`AGENTS.md`](AGENTS.md)。到目前為止的 90 多份設計決策也都[留著紀錄](docs/adr/README.md)，包括後來推翻的。
 
 ## 想看細節的話
 
@@ -98,7 +98,7 @@
 - **單一真相來源**：單位狀態放在 `Agent`，是純資料。渲染與介面只讀；介面只經 `UICommandSystem` 寫入。
 - **一個欄位一個寫入者**：每個狀態欄位只屬於一個系統。要改別的系統的狀態，呼叫它開的 API。
 - **一份座標協議**：`engine/renderers/RenderSpec.ts` 定義所有繪製物的層序、排序鍵與錨點。
-- **導播與鏡頭分開**：一個決定拍誰，一個負責平滑移動。
+- **導播與鏡頭分開**：一個決定拍哪裡，一個負責平滑移動。
 
 </details>
 
