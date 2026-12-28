@@ -101,6 +101,9 @@ const placeGap = (): number => window.matchMedia('(pointer: coarse)').matches
     ? UI_WINDOW.HANDLE_PX_COARSE - UI_WINDOW.HANDLE_INNER_PX_COARSE
     : UI_WINDOW.PLACE_GAP_PX;
 
+/** 畫面左邊放得下這個視窗（擠到最小寬）要留多寬：結算卡兩側都不夠時照它往右讓 */
+export const roomFor = (def: Pick<WindowDef, 'minSize'>): number => UI_WINDOW.MAXIMIZE_MARGIN + def.minSize.width + placeGap();
+
 const titleBarOf = (rect: WindowRect): WindowRect => ({ ...rect, height: UI_WINDOW.TITLE_BAR_PX });
 
 const touches = (rect: WindowRect, others: readonly WindowRect[], gap: number): boolean => others.some((o) =>
@@ -342,6 +345,13 @@ export class WindowStore {
         this._raise(win);
         this._notify();
         this._scheduleSave();
+        // 視窗一開，結算卡會往旁邊讓（VictoryOverlay）：React 這時才排進微工作，等它畫完、上螢幕之前再排一次，視窗才不會先閃在別處
+        if (win.auto && def) queueMicrotask(() => {
+            const rect = win.isOpen && win.auto ? this._place(win, def) : null;
+            if (!rect || isSameRect(rect, win.rect)) return;
+            win.rect = rect;
+            this._notify();
+        });
     }
 
     public close(id: WindowId): void {

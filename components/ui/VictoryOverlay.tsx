@@ -2,7 +2,10 @@ import React from 'react';
 import { BattleSetup, Team } from '../../types';
 import { getFactionSkin } from '../../data/units/factionSkin';
 import { OUTCOME_TITLE, OUTCOME_TONE } from '../../data/ui/labels/outcome';
-import { UI_Z } from '../../constants';
+import { UI_WINDOW, UI_Z } from '../../constants';
+import { WINDOW_DEF_MAP } from '../../data/ui/windows';
+import { useWindowState } from '../../hooks/useWindowStore';
+import { roomFor } from './window/windowStore';
 import { Button } from './primitives/Button';
 import { Icons } from './icons';
 import { cn } from './primitives/cn';
@@ -23,6 +26,9 @@ export interface VictoryOverlayProps {
     onSaveReplay: () => void;
 }
 
+/** 卡片兩側的空位：平分剩下的寬度，但各有下限。左邊的下限放得下紀錄視窗，所以寬的畫面卡片照舊置中，窄的才往右站 */
+const Side: React.FC<{ minWidth: number }> = ({ minWidth }) => <div className="grow shrink-0 basis-0" style={{ minWidth }} />;
+
 export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
     winner,
     winnerId,
@@ -35,6 +41,9 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
     onReplay,
     onSaveReplay,
 }) => {
+    const isLogsOpen = useWindowState('logs')?.isOpen ?? false;
+    /** 紀錄視窗開著就讓位給它。手機的視窗是底部面板，不讓 */
+    const isAside = isLogsOpen && !isCompact;
     const isDraw = winner === null;
     const winnerName = isDraw ? OUTCOME_TITLE.DRAW : !battleSetup || battleSetup.factions === 2
         ? getFactionSkin(winner).name
@@ -47,6 +56,7 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
             className="pointer-events-auto absolute inset-0 flex overflow-y-auto ui-scrim mat-blur"
             style={{ zIndex: UI_Z.OVERLAY }}
         >
+            {isAside && <Side minWidth={roomFor(WINDOW_DEF_MAP.logs)} />}
             <div
                 data-window-avoid
                 className={cn(
@@ -132,6 +142,7 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
                     </Button>
                 </div>
             </div>
+            {isAside && <Side minWidth={UI_WINDOW.MAXIMIZE_MARGIN} />}
         </div>
     );
 };

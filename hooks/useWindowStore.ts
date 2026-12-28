@@ -18,6 +18,7 @@ export function useWindowStore(): Record<string, WindowState> {
 export function useWindowState(id: WindowId): WindowState | undefined {
     return useSyncExternalStore(
         (onStoreChange) => windowStore.subscribe(onStoreChange),
+        () => windowStore.getWindow(id),
         () => windowStore.getWindow(id)
     );
 }
