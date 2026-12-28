@@ -1557,6 +1557,10 @@ const runPlacementSuite = async () => {
             await toggle(manual.at(-1), true);
             await page.waitForTimeout(600);
             const squeezed = await layout();
+            for (const id of manual) await toggle(id, true);
+            await page.waitForTimeout(600);
+            const again = await layout();
+            ok(`placement ${tag}: picking a window that is already open moves nothing`, again === squeezed, JSON.stringify({ squeezed, again }));
             await toggle(manual.at(-1), false);
             await page.waitForTimeout(600);
             const after = await layout();

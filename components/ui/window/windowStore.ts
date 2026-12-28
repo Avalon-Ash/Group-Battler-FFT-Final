@@ -362,14 +362,16 @@ export class WindowStore {
         const win = this._windows[id];
         if (!win) return;
         const def = this._defs.get(id);
+        // 已經開著的只提到最前面，不重排
+        const isPlacing = !win.isOpen && win.auto && def !== undefined;
         if (!win.isOpen) this._home.delete(id);
-        if (!win.isOpen && win.auto && def) win.rect = this._place(win, def) ?? { ...def.defaultRect };
+        if (isPlacing) win.rect = this._place(win, def) ?? { ...def.defaultRect };
         win.isOpen = true;
         this._raise(win);
         this._notify();
         this._scheduleSave();
         // 視窗一開，結算卡會往旁邊讓（VictoryOverlay）：React 這時才排進微工作，等它畫完、上螢幕之前再排一次，視窗才不會先閃在別處
-        if (win.auto && def) queueMicrotask(() => {
+        if (isPlacing) queueMicrotask(() => {
             const rect = win.isOpen && win.auto ? this._place(win, def) : null;
             if (!rect || isSameRect(rect, win.rect)) return;
             win.rect = rect;
