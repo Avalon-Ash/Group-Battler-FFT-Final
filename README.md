@@ -4,7 +4,7 @@
 
 ### Two AI armies. 170 skills. An island that keeps falling into the clouds.
 
-<a href="https://avalon-ash.github.io/Group-Battler-FFT-Final/"><img src="docs/readme/hero.webp" alt="A floating ice island drops its outer ring, then blood moons, meteors and a giant red eye go off in three battles" width="100%"></a>
+<a href="https://avalon-ash.github.io/Group-Battler-FFT-Final/"><img src="docs/readme/hero.webp" alt="A floating ice island drops its outer ring, then blood moons, a meteor, a giant red eye and a golden dome go off in three battles" width="100%"></a>
 
 [![Watch a battle](https://img.shields.io/badge/▶_WATCH_A_BATTLE-5fd7e6?style=for-the-badge&labelColor=0d1117)](https://avalon-ash.github.io/Group-Battler-FFT-Final/)
 
@@ -16,7 +16,7 @@ No install, no account. Desktop or phone, with WebGL 2. Parts of the interface a
 
 </div>
 
-Open the page and a fight is already running. Every unit picks its own targets, decides when to spend its ultimate, and gets off ground that is about to fall. The camera finds the action on its own. The 3D is drawn live with three.js.
+Open the page and a fight is already running. Every unit picks its own targets, decides when to spend its ultimate, and gets off ground that is about to fall. The camera watches the whole fight and pushes in for the big ultimates. The 3D is drawn live with three.js.
 
 ## 50 ultimates
 
@@ -59,7 +59,7 @@ A game designer directs the project: sets the data structures and system boundar
 - 180 seeded battles whose results must match the recorded ones exactly
 - a pixel-by-pixel comparison of seven 3D scenes
 
-The rules the agents work under are in [`AGENTS.md`](AGENTS.md). The 67 design decisions so far are [written down](docs/adr/README.md), including the ones that were later reversed.
+The rules the agents work under are in [`AGENTS.md`](AGENTS.md). The 90-odd design decisions so far are [written down](docs/adr/README.md), including the ones that were later reversed.
 
 ## Under the hood
 
@@ -98,7 +98,7 @@ Each class has basic, active, ultimate, and mobility skills in both armies. Ever
 - **One source of truth.** Unit state lives in `Agent` as plain data. Rendering and UI read it; the UI writes only through `UICommandSystem`.
 - **One writer per field.** Each state field is owned by one system. To change another system's state, call its API.
 - **One coordinate protocol.** `engine/renderers/RenderSpec.ts` defines layer order, sort keys, and anchor points for everything drawn.
-- **Director and camera are separate.** One decides who to frame, the other moves smoothly.
+- **Director and camera are separate.** One decides what to frame, the other moves smoothly.
 
 </details>
 
