@@ -16,8 +16,6 @@ export const TACTICAL_COLORS = {
     DIRECTOR_REC: '#ef4444',
     DIRECTOR_TEXT: 'rgba(255, 255, 255, 0.8)',
     DEBUG_FPS: 'rgba(255, 255, 255, 0.5)',
-    SUDDEN_DEATH_ALERT: 'rgba(239, 68, 68, 0.8)',
-    SUDDEN_DEATH_SUB: 'rgba(255, 255, 255, 0.6)'
 };
 
 /**

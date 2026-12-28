@@ -7,7 +7,7 @@ import { UI_SETTINGS } from '../../../constants';
 import { HexUtils } from '../../utils';
 import { SCENE_DB } from '../../../data/scenes';
 import { AgentManager } from '../agentManager';
-import { sanitizeInsets } from '../../math/insets';
+import { sanitizeInsets, sanitizeRect } from '../../math/insets';
 import { saveAgentState } from '../../core/AgentLifecycle';
 import { buildSkillUpdate, isSkillEditableField } from '../../../data/ui/skillEditor';
 import { querySpawnableHexes } from './editorQueries';
@@ -478,6 +478,11 @@ export class UICommandSystem {
             // [契約 R3] 導播避讓：四邊被 UI 蓋住的寬度（負數與非有限值清成 0），唯一寫入處
             case 'SET_VIEW_INSETS':
                 this.engine.director.viewInsets = sanitizeInsets(cmd);
+                break;
+
+            // 工具列的位置：畫布上緣的警告（SUDDEN DEATH、LAST STAND）讓位用，不影響取景
+            case 'SET_TOP_BAR':
+                this.engine.director.topBar = sanitizeRect(cmd.bar);
                 break;
 
             // [契約 P2] 選目標：engine.state.aim 的唯一寫入者（ADR 0025）。只收玩家單位、有技能的槽，其他一律當取消

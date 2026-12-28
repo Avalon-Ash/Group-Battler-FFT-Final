@@ -354,6 +354,8 @@ export const BATTLE_RULES = {
     TIME_SCALE_SNAP_THRESHOLD: 0.01,
     /** 時間流速向目標內插速率（每秒）。 */
     TIME_SCALE_BLEND_RATE: 5,
+    /** SUDDEN DEATH：開戰超過這麼久，傷害逐秒增加、治療逐秒減少，畫面同時出警告（s）。 */
+    SUDDEN_DEATH_START_S: 60,
 } as const;
 
 export const MOVEMENT_RULES = {

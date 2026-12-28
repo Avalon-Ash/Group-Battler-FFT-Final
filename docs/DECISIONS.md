@@ -151,6 +151,7 @@
 - 層級照 `UI_Z`：展示 < HUD < 視窗 < 選單 < 最大化視窗 < 全螢幕覆蓋 < 彈出層。只有最上層視窗能用最大化層，否則最大化的檢查器會蓋住從它開的行為樹。`WindowLayer` 用 `display: contents`，不自成 stacking context。
 - 行為樹是獨立視窗，手動開、跟著選取走；取消選取時保留視窗顯示空狀態。
 - 2026-12-28：視窗放不下時，玩家還沒擺過的一起縮小重排（`placeAll`），關掉幾個就回到原來的大小；玩家拖過的不動。連最小尺寸都放不下才疊，標題列要露出來。手動的結算卡在窄畫面往右站，讓位給紀錄視窗。
+- 2026-12-28：畫面上緣的戰況警告一次只出一個，LAST STAND 蓋過 SUDDEN DEATH（那時治療已經全停，手機上也放不下兩個）。預設在最上緣，會壓到地圖工具列才排到它下面；壓到導播框的標籤時標籤不畫。排版在 `engine/renderers/hud/alertLayout.ts`。
 - UI 狀態歸屬與依賴邊界：版面／選取留 UI store、倍率單源在引擎，匯入邊界經 `hooks/useEnginePort`／`hooks/adapters`／`GameCanvas`，詳見 [0013](adr/0013-ui-pure-projection-and-boundaries.md)。
 - 標題全用英文大寫等寬（JetBrains Mono），不用中文（使用者：中文不好看）；中文內文用系統字型，font stack 要列中文字型，否則 Windows 退回細明體。
 - 操作列（播放列、工具列）純圖示、單列，不放可見文字（使用者 2026-11-05：文字佔位、面板不夠就拉伸，每次改版都回來）。說明放 `aria-label`／`title`，數值讀數可以留，放不下時縮滑桿。由 `ui-audit-static` 的 `CONTROL_BAR_FILES` 與 `windows.e2e` 的 `checkControlBars` 擋住，新增操作列要一起加進去。例外：PLAY 技能鈕每顆下面放兩字縮寫（使用者 2026-11-24：很多招共用同一個圖示，分不出來；規則在 `data/ui/labels/play.ts` 的 `skillShortLabel`，`tests/SkillShortLabel.test.ts` 擋同一個主角身上撞名）。

@@ -25,6 +25,7 @@ import { CameraWindow } from "./CameraWindow";
 import { ShakeDirector } from "./ShakeDirector";
 import { SpectatorRig, type RigView } from "./SpectatorRig";
 import { effectiveViewport, type EffectiveViewport, type ViewInsets } from "./ViewInsets";
+import type { ScreenRect } from "../math/insets";
 
 /** 相鄰兩格中心的距離（未投影 px） */
 const HEX_STEP = HEX_SIZE * Math.sqrt(3);
@@ -34,6 +35,8 @@ export class DirectorSystem {
     public readonly user: CameraUserValues = readCameraUser();
     /** [契約 R3] 畫面四邊被 UI 蓋住的寬度（CSS px）。唯一寫入者 UICommandSystem（SET_VIEW_INSETS） */
     public viewInsets: ViewInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+    /** 地圖工具列在畫面上的位置；沒有工具列是 null。只給畫布上緣的警告讓位（HUDRenderer），不參與取景。唯一寫入者 UICommandSystem（SET_TOP_BAR） */
+    public topBar: ScreenRect | null = null;
     public shakeDirector = new ShakeDirector();
 
     private rig = new SpectatorRig();

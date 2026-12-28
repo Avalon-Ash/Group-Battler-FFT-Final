@@ -1831,6 +1831,50 @@ const runDrawSuite = async () => {
     await page.getByText('再戰一局').click();
     await page.waitForSelector(CARD, { state: 'detached' });
     ok('draw: rematch starts a new battle', await page.evaluate(() => window.__TACTICAL_ENGINE__.isRunning), '');
+
+    // PLAY 的結算卡：平板寬度開戰鬥記錄時站到旁邊去
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.evaluate(() => {
+        const e = window.__TACTICAL_ENGINE__;
+        e.matchFlow.startPlay({ role: 'RANGER' });
+        for (const a of e.agents) e.bus.emit('UI_COMMAND', { type: 'EDIT_AGENT', agentId: a.id, hp: 0 });
+    });
+    await page.click('[data-testid="play-logs-btn"]', { timeout: 15000 });
+    await page.waitForSelector('[data-window-id="logs"]');
+    await page.waitForTimeout(600);
+    const [logs, card] = await page.evaluate(() => ['[data-window-id="logs"]', '[data-testid="play-result"] [data-window-avoid]'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { left: r.left, right: r.right }; }));
+    ok('draw: the PLAY result card stands beside COMBAT LOGS at 1024 px', logs.right <= card.left, JSON.stringify({ logs, card }));
+    await ctx.close();
+};
+
+/** 畫布上緣的警告（SUDDEN DEATH、LAST STAND）靠工具列回報的位置讓位：回報的要和畫面上的一樣（排版本身在 tests/AlertLayout.test.ts） */
+const runTopBarSuite = async () => {
+    console.log('\n── The toolbar tells the canvas where it is');
+    const { ctx, page } = await newPage({ id: 'topbar' });
+    await enterManualMode(page);
+    const check = async (name) => {
+        await page.waitForTimeout(400);
+        const got = await page.evaluate(() => {
+            const r = document.querySelector('[data-testid="map-toolbar"]').parentElement.getBoundingClientRect();
+            return { told: window.__TACTICAL_ENGINE__.director.topBar, seen: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } };
+        });
+        ok(`topbar: ${name}`, got.told !== null && Object.keys(got.seen).every((k) => near(got.told[k], got.seen[k], 1)), JSON.stringify(got));
+        return got.seen;
+    };
+    const plain = await check('at its default place');
+    await page.locator('[data-testid="map-toolbar"] button[title="部署藍軍 (帝國)"]').click();
+    const tall = await check('with the deploy settings row');
+    ok('topbar: the settings row made it taller', tall.bottom > plain.bottom + 20, JSON.stringify({ plain, tall }));
+    const grip = await page.locator('[data-testid="map-toolbar"] > div').first().boundingBox();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x - 200, grip.y + 90, { steps: 5 });
+    await page.mouse.up();
+    const dragged = await check('after the player drags it');
+    ok('topbar: the drag moved it', dragged.left < tall.left - 100, JSON.stringify({ tall, dragged }));
+    await page.evaluate(() => window.__TACTICAL_ENGINE__.matchFlow.startPlay({ role: 'RANGER' }));
+    await page.waitForSelector('[data-testid="map-toolbar"]', { state: 'detached' });
+    ok('topbar: nothing is reported once the toolbar is gone', await page.evaluate(() => window.__TACTICAL_ENGINE__.director.topBar === null), '');
     await ctx.close();
 };
 
@@ -3759,6 +3803,7 @@ try {
     if (!filterOnly || filterOnly.includes('phone-windows')) await runPhoneWindowsSuite();
     if (!filterOnly || filterOnly.includes('placement')) { await runPlacementSuite(); await checkPlacementAcrossModes(); }
     if (!filterOnly || filterOnly.includes('draw')) await runDrawSuite();
+    if (!filterOnly || filterOnly.includes('topbar')) await runTopBarSuite();
     if (!filterOnly || filterOnly.includes('logs-follow')) { await runLogsSuite(false); await runLogsSuite(true); }
     if (!filterOnly || filterOnly.includes('hover')) await runHoverSuite();
     if (!filterOnly || filterOnly.includes('touch-reduced-motion')) await runTouchTargetAndReducedMotionSuite();

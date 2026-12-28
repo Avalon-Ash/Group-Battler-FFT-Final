@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { ToolType, Role, HexLayout, BodyTypeId } from '../../types';
 import { useDraggable } from '../../hooks/useDraggable';
 import { useCompactViewport } from '../../hooks/useCompactViewport';
+import { useTopBarReport } from '../../hooks/useTopBarReport';
 import { Icons } from './icons';
 import { UI_Z, UI_PIN } from '../../constants';
 import { IconButton, NumberInput, Segmented, Select } from './primitives';
@@ -68,11 +69,12 @@ export const MapEditorToolbar: React.FC<MapEditorToolbarProps> = (props) => {
     const isCompact = useCompactViewport();
 
     const ref = useRef<HTMLDivElement>(null);
-    const { dragHandlers, style, isDragging } = useDraggable(ref, {
+    const { position, dragHandlers, style, isDragging } = useDraggable(ref, {
         anchor: 'top-center',
         margin: isCompact ? UI_PIN.TOOLBAR_MARGIN_COMPACT : UI_PIN.TOOLBAR_MARGIN,
         storageKey: isCompact ? undefined : UI_PIN.STORAGE_KEYS.mapEditor,
     });
+    useTopBarReport(ref, position);
 
     const isUnitTool = tool === ToolType.ADD_BLUE || tool === ToolType.ADD_RED;
     const isObstacleTool = tool === ToolType.OBSTACLE;

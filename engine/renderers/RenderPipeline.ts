@@ -24,6 +24,7 @@ import { Camera, GameRenderer } from "../renderer";
 import { Hex } from "../../types";
 import { TacticalRenderer } from "./tactical";
 import { HUDRenderer } from "./HUDRenderer";
+import { activeAlert } from "./hud/alertLayout";
 import { UnitFrameStore, type FrameInterpolation } from "./frame/UnitFrame";
 import { RenderList, type RenderOpsView } from "./RenderList";
 import { GroundDrapeLayer } from "./GroundDrape";
@@ -147,17 +148,17 @@ export class RenderPipeline {
         ctx.save();
         this.renderer.camera.applyTransform(ctx, lW, lH);
         this.tactical.drawOverlay(ctx, engine, highlight, this.renderer.grid, realTime, this.frames, hoveredHex);
-        this.hud.draw(ctx, this.renderer.hud, this.frames, highlight, battleTime, engine.state.isLastStand);
+        const alertBox = this.hud.draw(ctx, this.renderer.hud, this.frames, highlight, battleTime, activeAlert(engine.state.isLastStand, engine.battleTime), engine.director.topBar);
         // 玩家單位頭上的箭頭畫在血條之上（契約 G3）；沒有玩家單位時不畫任何東西
         this.tactical.drawPlayerArrows(ctx, engine, realTime, this.frames);
         ctx.restore(); 
 
         // 導播攝影機框（DIRECTOR_CAM_FEED、TRK_ID）是展示與手動觀戰的裝飾；PLAY 有自己的 HUD，不畫
         if (engine.directorTargetId && !engine.matchFlow?.isPlay) {
-            this.tactical.drawHUD(ctx, engine, lW, lH, camera, realTime);
+            this.tactical.drawHUD(ctx, engine, lW, lH, realTime, alertBox);
         }
         RenderStats.end('overlay+hud');
-        this.tactical.drawDebug(ctx, fps, engine);
+        this.tactical.drawDebug(ctx, fps);
     }
 
     /** 轉場黑幕（最上層、只在轉場中） */

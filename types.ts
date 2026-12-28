@@ -493,6 +493,8 @@ export type UICommand =
     | { type: 'SET_VIEWPORT'; width: number; height: number }
     /** 契約 R3：畫面四邊被 UI 蓋住的寬度（CSS px）；導播與置中用扣掉它之後的有效區域 */
     | { type: 'SET_VIEW_INSETS'; top: number; right: number; bottom: number; left: number }
+    /** 地圖工具列在畫布上的位置（CSS px）；null＝沒有工具列。畫布上緣的警告會避開它，鏡頭不受影響 */
+    | { type: 'SET_TOP_BAR'; bar: { left: number; top: number; right: number; bottom: number } | null }
     | { type: 'SET_AUDIO_VOLUME'; bus: 'master' | 'music' | 'sfx' | 'ui'; volume: number }
     | { type: 'SET_AUDIO_MUTED'; muted: boolean }
     | { type: 'SET_AUDIO_ANNOUNCER'; enabled: boolean }
@@ -512,6 +514,7 @@ export type ViewCommand = Extract<UICommand, { type:
     | 'CAMERA_SNAP'
     | 'SET_VIEWPORT'
     | 'SET_VIEW_INSETS'
+    | 'SET_TOP_BAR'
     | 'SET_AUDIO_VOLUME'
     | 'SET_AUDIO_MUTED'
     | 'SET_AUDIO_ANNOUNCER'

@@ -15,6 +15,23 @@ export interface ViewInsets {
     left: number;
 }
 
+/** 螢幕上一塊矩形的四邊座標（CSS px，原點在畫布左上角） */
+export interface ScreenRect {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+
+export const overlaps = (a: ScreenRect, b: ScreenRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** 不是有限值、或沒有面積的矩形當作沒有（規則只在這裡；SET_TOP_BAR 存值時經過它） */
+export function sanitizeRect(rect: ScreenRect | null): ScreenRect | null {
+    if (!rect) return null;
+    const { left, top, right, bottom } = rect;
+    return [left, top, right, bottom].every(Number.isFinite) && right > left && bottom > top ? { left, top, right, bottom } : null;
+}
+
 const cleanInset = (v: number): number => (Number.isFinite(v) && v > 0 ? v : 0);
 
 /** 負數或非有限的 inset 當 0（規則只在這裡；SET_VIEW_INSETS 存值與取景都經過它） */

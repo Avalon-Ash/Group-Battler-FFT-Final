@@ -20,12 +20,14 @@ export const HUD_ANCHOR = {
 /** 戰場畫面上的標籤與橫幅用的字：和介面標題同一套，index.tsx 只載入 400 與 700 兩種粗細，沒有斜體 */
 const HUD_LABEL_FAMILY = '"JetBrains Mono", Consolas, monospace';
 
-/** 戰場畫面上的標籤（FPS、DIRECTOR_CAM_FEED、TRK_ID、SUDDEN DEATH）；LAST STAND 的在 LAST_STAND_BANNER */
+/** 戰場畫面上的標籤（FPS、DIRECTOR_CAM_FEED、TRK_ID）；SUDDEN DEATH 與 LAST STAND 的在 BATTLE_ALERT */
 export const HUD_LABEL_FONT = {
     SMALL: `10px ${HUD_LABEL_FAMILY}`,
     SMALL_BOLD: `bold 10px ${HUD_LABEL_FAMILY}`,
-    ALERT: `bold 14px ${HUD_LABEL_FAMILY}`,
 } as const;
+
+/** 警告的字：字級由版面決定（窄畫面會縮），所以是函式 */
+export const alertFont = (px: number, isBold: boolean): string => `${isBold ? 'bold ' : ''}${px}px ${HUD_LABEL_FAMILY}`;
 
 /** 戰鬥浮字的字級與版面（EventHUDMapper）；顏色在 DAMAGE_TEXT_COLORS */
 export const FLOATING_TEXT = {
@@ -160,7 +162,35 @@ export const HUD_STATUS_STRIP = {
     SWEEP: 'rgba(0, 0, 0, 0.6)',
 } as const;
 
-/** 背水一戰橫幅（HUDRenderer）：螢幕座標（CSS px） */
+/**
+ * 畫面上緣正中央的戰況警告（HUDRenderer 畫，排版在 renderers/hud/alertLayout.ts）。同一時間只有一個：LAST STAND 蓋過 SUDDEN DEATH。
+ * 螢幕座標（CSS px）；TOP～BOTTOM 是兩行字佔的高度，Y 是文字中線。
+ */
+export const BATTLE_ALERT = {
+    /** 一行字的左右各留這麼寬給 FPS 與選單鈕（手機的鈕 44＋離邊 12＋間隔 4），放不下就縮小 */
+    SIDE_CLEAR: 60,
+    /** 會壓到地圖工具列時排到它下面，隔這麼遠 */
+    BAR_GAP: 12,
+    SUDDEN_DEATH: {
+        TOP: 19,
+        BOTTOM: 46,
+        TITLE: { TEXT: '⚠️ SUDDEN DEATH ⚠️', PX: 14, IS_BOLD: true, Y: 26, COLOR: '#ef4444' },
+        SUBTITLE: { TEXT: 'DAMAGE UP / HEALING DOWN', PX: 10, IS_BOLD: false, Y: 42, COLOR: '#cbd5e1' },
+    },
+    LAST_STAND: {
+        TOP: 21,
+        BOTTOM: 66,
+        TITLE: { TEXT: 'LAST STAND', PX: 28, IS_BOLD: true, Y: 34, COLOR: '#ef4444' },
+        SUBTITLE: { TEXT: 'ALL DEFENSES COLLAPSED • HEALING DISABLED', PX: 12, IS_BOLD: true, Y: 61, COLOR: '#cbd5e1' },
+    },
+    /** 字的描邊：工具列在上面時，字會落在地形上 */
+    OUTLINE: 'rgba(0, 0, 0, 0.75)',
+    OUTLINE_W: 3,
+    /** SUDDEN DEATH 閃爍的半週期（ms） */
+    BLINK_MS: 500,
+} as const;
+
+/** 背水一戰的畫面效果（HUDRenderer）：邊緣脈動、頂端底色、標題描邊與光暈。字與位置在 BATTLE_ALERT */
 export const LAST_STAND_BANNER = {
     COLOR: '#ef4444',
     PULSE_FREQ: 4,
@@ -170,17 +200,9 @@ export const LAST_STAND_BANNER = {
     BANNER_H: 40,
     BANNER_TOP: 'rgba(15, 23, 42, 0.9)',
     BANNER_BOTTOM: 'rgba(15, 23, 42, 0)',
-    TITLE: 'LAST STAND',
-    TITLE_SIZE: 28,
-    TITLE_FONT: `bold 28px ${HUD_LABEL_FAMILY}`,
-    TITLE_Y: 34,
     TITLE_STROKE: '#000',
     TITLE_STROKE_W: 4,
     TITLE_GLOW_BLUR: 10,
-    SUBTITLE: 'ALL DEFENSES COLLAPSED • HEALING DISABLED',
-    SUBTITLE_FONT: `bold 12px ${HUD_LABEL_FAMILY}`,
-    SUBTITLE_COLOR: '#cbd5e1',
-    SUBTITLE_Y: 61,
 } as const;
 
 /**
@@ -364,12 +386,6 @@ export const TACTICAL_DRAW = {
     DEBUG_SUMMARY_Y: 32,
     /** 尖峰摘要縱向位置（px） */
     DEBUG_SPIKE_Y: 44,
-    /** 驟死警告閃爍半週期（ms） */
-    SUDDEN_DEATH_BLINK_MS: 500,
-    /** 驟死警告標題縱向位置（px） */
-    SUDDEN_DEATH_TITLE_Y: 30,
-    /** 驟死警告副標題縱向位置（px） */
-    SUDDEN_DEATH_SUBTITLE_Y: 45,
 } as const;
 
 /** 程序繪製參數：保留原始數值與運算次序。 */

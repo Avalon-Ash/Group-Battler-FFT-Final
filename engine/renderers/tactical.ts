@@ -12,6 +12,7 @@ import { RenderStats } from "./RenderStats";
 import { getQualityTier, getRenderDpr } from "./RenderQuality";
 import { UnitFrameStore } from "./frame/UnitFrame";
 import { Hex } from "../../types";
+import { overlaps, type ScreenRect } from "../math/insets";
 import { RenderList } from "./RenderList";
 import { GridRenderStrategy } from "./grid/GridRenderStrategy";
 import { GridCache } from "./grid/GridCache";
@@ -23,6 +24,8 @@ export interface RenderCamera {
     y: number;
     zoom: number;
 }
+
+const DIRECTOR_LABEL = 'DIRECTOR_CAM_FEED';
 
 export class TacticalRenderer {
     public gridStrategy = new GridRenderStrategy();
@@ -178,7 +181,8 @@ export class TacticalRenderer {
     /**
      * Draws cinematic HUD elements when director target is active
      */
-    public drawHUD(ctx: CanvasRenderingContext2D, engine: GameEngine, width: number, height: number, camera: RenderCamera, globalTime: number): void {
+    /** @param alertBox 上緣警告佔的範圍：窄畫面會壓到左上的標籤，這時標籤和錄影點不畫 */
+    public drawHUD(ctx: CanvasRenderingContext2D, engine: GameEngine, width: number, height: number, globalTime: number, alertBox: ScreenRect | null): void {
         if (!engine.directorTargetId) return;
 
         ctx.save();
@@ -218,18 +222,20 @@ export class TacticalRenderer {
         ctx.lineTo(width - pad, height - pad - cornerSize);
         ctx.stroke();
 
-        const blink = Math.floor(globalTime * 2) % 2 === 0;
-        if (blink) {
+        ctx.font = HUD_LABEL_FONT.SMALL_BOLD;
+        const recY = pad + TACTICAL_DRAW.REC_OFFSET_Y;
+        const label = { left: pad, top: recY - TACTICAL_DRAW.REC_RADIUS, right: pad + TACTICAL_DRAW.DIRECTOR_LABEL_X + ctx.measureText(DIRECTOR_LABEL).width, bottom: recY + TACTICAL_DRAW.REC_RADIUS };
+        const isLabelShown = !alertBox || !overlaps(label, alertBox);
+        if (isLabelShown && Math.floor(globalTime * 2) % 2 === 0) {
             ctx.fillStyle = TACTICAL_COLORS.DIRECTOR_REC;
             ctx.beginPath();
-            ctx.arc(pad + TACTICAL_DRAW.REC_OFFSET_X, pad + TACTICAL_DRAW.REC_OFFSET_Y, TACTICAL_DRAW.REC_RADIUS, 0, Math.PI * 2);
+            ctx.arc(pad + TACTICAL_DRAW.REC_OFFSET_X, recY, TACTICAL_DRAW.REC_RADIUS, 0, Math.PI * 2);
             ctx.fill();
         }
 
         ctx.fillStyle = TACTICAL_COLORS.DIRECTOR_TEXT;
-        ctx.font = HUD_LABEL_FONT.SMALL_BOLD;
         ctx.textAlign = 'left';
-        ctx.fillText('DIRECTOR_CAM_FEED', pad + TACTICAL_DRAW.DIRECTOR_LABEL_X, pad + TACTICAL_DRAW.DIRECTOR_LABEL_Y);
+        if (isLabelShown) ctx.fillText(DIRECTOR_LABEL, pad + TACTICAL_DRAW.DIRECTOR_LABEL_X, pad + TACTICAL_DRAW.DIRECTOR_LABEL_Y);
         
         ctx.textAlign = 'right';
         ctx.fillText(`TRK_ID: ${engine.directorTargetId}`, width - pad - TACTICAL_DRAW.TRACK_LABEL_INSET, height - pad - 10);
@@ -237,7 +243,7 @@ export class TacticalRenderer {
         ctx.restore();
     }
 
-    public drawDebug(ctx: CanvasRenderingContext2D, fps: number, engine: GameEngine): void {
+    public drawDebug(ctx: CanvasRenderingContext2D, fps: number): void {
         ctx.fillStyle = TACTICAL_COLORS.DEBUG_FPS; 
         ctx.font = HUD_LABEL_FONT.SMALL;
         ctx.textAlign = 'left';
@@ -251,21 +257,6 @@ export class TacticalRenderer {
             const text = summary ? `${summary} | tier:${getQualityTier()}` : `tier:${getQualityTier()}`;
             ctx.fillText(text, 10, TACTICAL_DRAW.DEBUG_SUMMARY_Y);
             ctx.fillText(RenderStats.formatSpikeSummary(), 10, TACTICAL_DRAW.DEBUG_SPIKE_Y);
-        }
-
-        // SUDDEN DEATH WARNING
-        if (engine.battleTime > 60) {
-            const blink = Math.floor(performance.now() / TACTICAL_DRAW.SUDDEN_DEATH_BLINK_MS) % 2 === 0;
-            if (blink) {
-                ctx.fillStyle = TACTICAL_COLORS.SUDDEN_DEATH_ALERT; // red-500
-                ctx.font = HUD_LABEL_FONT.ALERT;
-                ctx.textAlign = 'center';
-                const centerX = ctx.canvas.width / getRenderDpr() / 2;
-                ctx.fillText('⚠️ SUDDEN DEATH ⚠️', centerX, TACTICAL_DRAW.SUDDEN_DEATH_TITLE_Y);
-                ctx.font = HUD_LABEL_FONT.SMALL;
-                ctx.fillStyle = TACTICAL_COLORS.SUDDEN_DEATH_SUB;
-                ctx.fillText('DAMAGE UP / HEALING DOWN', centerX, TACTICAL_DRAW.SUDDEN_DEATH_SUBTITLE_Y);
-            }
         }
     }
 }
