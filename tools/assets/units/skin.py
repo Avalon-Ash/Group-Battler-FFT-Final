@@ -14,6 +14,8 @@ PALM = 0.07             # this close to its axis it is hand, whatever the colour
 CREASE = 60
 PIT = 0.1               # the armpit lies this far below the shoulder joint
 BACK = 0.1              # and what lies this far behind it, and is no cloth, is strapped to the back
+NAPE = (-0.03, 0.10)    # from the chin: below this a braid lies on the back, above it the head holds it
+BRAID_EVEN = 0.05       # the back is averaged over this much height, so that the braid does not take on its creases
 ZOOM = 20               # bone heat finds no solution on a figure only two units tall
 BONES = ['hips', 'spine', 'chest', 'head'] + [f'{b}.{s}' for s in 'lr' for b in ('upperarm', 'lowerarm', 'hand', 'upperleg', 'lowerleg', 'foot', 'toes')]
 
@@ -234,6 +236,17 @@ def off_cloak(w, v, mk, cloth, paint):
         w[cloak, b] -= stays
         w[cloak, BONES.index('chest')] += stays
     return cloak[low > 0.3]
+
+
+def down_the_back(w, v, braid, back, chin):
+    """Below the nape a braid goes with the back it lies on, not with the head: leaning forward with the head held up would press it into the clothes."""
+    trunk = [BONES.index(b) for b in ('hips', 'spine', 'chest')]
+    near = np.exp(-((v[braid, 2][:, None] - v[back, 2]) / BRAID_EVEN) ** 2)
+    lies = near @ w[np.ix_(back, trunk)]
+    head = smooth_step(v[braid, 2] - chin, *NAPE)
+    w[braid] = 0
+    w[np.ix_(braid, trunk)] = lies / lies.sum(1, keepdims=True) * (1 - head)[:, None]
+    w[braid, BONES.index('head')] = head
 
 
 def under_arm(v, mk):
