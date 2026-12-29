@@ -377,7 +377,7 @@ export const R3D_FLOOR_MATERIAL = {
         VOID: {
             PAINT_SHADE: 0x2e2c5a, PAINT_LIGHT: 0x6e6898, PAINT_AMP: 1, PAINT_SCALE: 0.18, LEAF_AMP: 0, TEETH: [0.15, 4],
             DIRT: [0x6e6c90, 0.12, 0.1],
-            RIM_DROP_FADE: 0.8,
+            RIM_DROP_FADE: 0.88, // 比其他地形高：格線色淡，崖邊倒角要多收一點才不會讀成白頂緣
             SIDE: {
                 SOIL: [0x7c6cac, 0x6a5a92, 0x524476],
                 SIDE_FLOOR: 0x484674,
@@ -705,7 +705,8 @@ export const R3D_GROUND_DECOR = {
         ICE_SHEEN_ALPHA: 0.04,
         ICE_SHEEN_CENTER: 0.51,
         ICE_SHEEN_WIDTH_SCALE: 0.25,
-        RUNE_CONTRAST: 1.4,
+        /** 虛空「+」刻紋的濃度倍率。顏色是群系表的 tileRim：格線換淡時這裡要跟著降，刻紋才不會比格線搶 */
+        RUNE_CONTRAST: 0.76,
         MIN_AA_PX: 0.08,
     },
 } as const;
@@ -1511,9 +1512,11 @@ export const R3D_BIOMES: Record<SceneTheme['textureType'], R3dBiome> = {
         tileTop: 0x505474, roadTop: 0x505474, tileSide: 0x484a6c, tileSideMid: 0x5a5a88, tileSideLow: 0x34344c,
         // patAmp 0.45→0.2（12-10 虛空包）：v6 否決「地面反差太高蓋過字與格線」，大形交給地板材質的色塊（floor-material §11）
         tilePattern: 0x2a2648, patScale: 0.9, patAmp: 0.5, patCells: 0.8, patGrain: 0.07,
-        tileRim: 0x9aa4e0, rimGlow: 0.25,
+        // 格線要和紫色的地分得開，靠淡、不靠亮：飽和的藍先撞上 R3D_GROUND_LIGHT_CAP，加的自發光一半以上被壓掉。
+        // 崖邊與刻紋也用這個顏色，改它時 cliffLip、RIM_DROP_FADE（R3D_FLOOR_MATERIAL.VOID）、RUNE_CONTRAST 要一起補回
+        tileRim: 0xc8d0f4, rimGlow: 0.15,
         topJitter: 0.02,
-        sideFloor: 0x1c1c2c, shadowFloor: 0x777b9c, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.45, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
+        sideFloor: 0x1c1c2c, shadowFloor: 0x777b9c, frostColor: 0x000000, frostSide: 0, frostPatch: 0, frostLip: 0, cliffLip: 0.24, cliffAo: 0.55, crackGlow: 0x000000, obstacleTint: 0xffffff, top2: 0xffffff, top2Cover: 0, top2Scale: 0.5, strataLines: 0,
     },
     FOREST: {
         background: 0x0a1830,
