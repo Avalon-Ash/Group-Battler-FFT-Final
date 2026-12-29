@@ -1859,16 +1859,17 @@ const runResultSheetSuite = async () => {
         page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message.slice(0, 300)));
         return { ctx, page };
     };
+    const killReds = (page) => page.evaluate(() => {
+        const e = window.__TACTICAL_ENGINE__;
+        for (const a of e.agents) if (a.team === 1) e.bus.emit('UI_COMMAND', { type: 'EDIT_AGENT', agentId: a.id, hp: 0 });
+    });
     const finish = async (page, kind) => {
         if (kind === 'play') {
             await openPlaySetup(page);
             await page.tap('[data-testid="play-start-btn"]');
             await page.waitForSelector('[data-testid="play-hud"]');
         } else await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'START_GAME' }));
-        await page.evaluate(() => {
-            const e = window.__TACTICAL_ENGINE__;
-            for (const a of e.agents) if (a.team === 1) e.bus.emit('UI_COMMAND', { type: 'EDIT_AGENT', agentId: a.id, hp: 0 });
-        });
+        await killReds(page);
         await page.waitForSelector(CARD[kind]);
         await page.waitForTimeout(500);
     };
@@ -1916,6 +1917,17 @@ const runResultSheetSuite = async () => {
         await page.waitForTimeout(300);
         const back = await look(page, kind);
         ok(`${tag}: closing the sheet puts the card back where it was`, JSON.stringify(back) === JSON.stringify(closed), JSON.stringify({ closed, back }));
+        if (kind === 'play') {
+            // 開著紀錄再來一場：下一張結算卡沒有面板，不能還是收緊的樣子
+            await pressLogs(page, kind);
+            await page.tap('[data-testid="play-next-btn"]');
+            await page.waitForSelector('[data-testid="play-hud"]');
+            await killReds(page);
+            await page.waitForSelector(CARD.play);
+            await page.waitForTimeout(500);
+            const next = await look(page, kind);
+            ok(`${tag}: after the next battle the card is its normal self, with no sheet`, JSON.stringify(next) === JSON.stringify(closed), JSON.stringify({ closed, next }));
+        }
         await ctx.close();
     }));
 
