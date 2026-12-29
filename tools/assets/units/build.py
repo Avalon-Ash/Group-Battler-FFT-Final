@@ -27,12 +27,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'blender')]
 import rig as rigging  # noqa: E402
 from grip import close  # noqa: E402
-from marks import ARROWS, BASE, EYES, FEATHERS, NECKS, marks_of  # noqa: E402
+from marks import ARROWS, BASE, BRAIDS, EYES, FEATHERS, NECKS, marks_of  # noqa: E402
 from mesh import cap, components, decimate, face_normals, import_mesh, islands_of, mesh_object, neighbours, outside, vertex_normals  # noqa: E402
 from painting import MATERIALS, VIEWS, Camera, bend, box, fill, grow, hue, stuff, read_image, read_view, within  # noqa: E402
 from props import FISTS, held_as, props_of  # noqa: E402
 from role_cfg import ROLE_CFG  # noqa: E402
-from skin import BACK, BONES, CLOAK, PIT, fit_hands, four, heat_weights, lower_arms, off_arm, off_cloak, on_back, tidy, to_hand, under_arm  # noqa: E402
+from skin import BACK, BONES, CLOAK, PIT, down_the_back, fit_hands, four, heat_weights, lower_arms, off_arm, off_cloak, on_back, tidy, to_hand, under_arm  # noqa: E402
 from stance import ARROW, STRING, stand  # noqa: E402
 
 TRIANGLES = 16000
@@ -825,9 +825,13 @@ def build(characters_dir, src, out_dir, name):
     if wide:
         cloak[off_cloak(w, v, mk, cloth, hue(body.ought[body.nearest(v), :3]))] = True
     load = on_back(v, t, mk, hair | made_of('hair'))
+    back = body.cams['back']
+    outlined = lambda line: back.pick(within(line, *np.meshgrid(np.arange(back.w) + 0.5, np.arange(back.h) + 0.5)), v)
+    behind = v[:, 1] > mk['shoulder'][1]
     if name in ARROWS:
-        back = body.cams['back']
-        load |= back.pick(within(ARROWS[name], *np.meshgrid(np.arange(back.w) + 0.5, np.arange(back.h) + 0.5)), v) & (v[:, 1] > mk['shoulder'][1] + BACK)
+        load |= outlined(ARROWS[name]) & (v[:, 1] > mk['shoulder'][1] + BACK)
+    if name in BRAIDS:
+        down_the_back(w, v, np.flatnonzero(outlined(BRAIDS[name]) & behind & ~cloth), np.flatnonzero(cloth & behind & (np.abs(v[:, 0]) < CHEST)), mk['chin'])
     w[load, BONES.index('chest')] += w[load, BONES.index('head')]
     w[load, BONES.index('head')] = 0
     # the generator fuses what touches (a glove on a skirt); once the arm lifts those faces would span the gap

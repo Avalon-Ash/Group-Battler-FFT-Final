@@ -22,7 +22,7 @@
 - **毀滅隕石**（12-28）：換成特效庫 #4911 slagfall，即時版另外打一包（`eteru-ults/atlas.js`）。
 - **鏡頭**：觀戰站定看全場、奧義才推近；參數全在 `constants/camera.ts`，使用者四項在 SETTINGS 的 CAMERA 頁（[ADR 0086](adr/0086-the-camera-stands-still.md)）。直向手機站定時約三成的人在畫面外。**地面**：一格只畫一種貼地的東西（[ADR 0085](adr/0085-one-ground-kind-per-hex.md)）。
 - **效能**：桌機 20 隻 331、40 隻 240、40 隻＋奧義 182 FPS；加奧義卡在主程式，減像素查過不做。動效能前先讀 [成果與坑](plans/perf-lessons-2026-12-25.md) 和 [phone-perf §13、§14](plans/phone-perf.md)。
-- **單位**：站姿、握持、打擊節奏、控場動作、頭頂標記（ADR 0068～0071）；坑在 [unit-remodel](plans/unit-remodel.md)，腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\`。單位外觀、打光或鏡頭大改後，`docs/readme/` 的圖要用 `readme.sh` 重錄（12-29 錄過一次；片段與起訖寫在腳本開頭，`strip.py` 排連續格）。
+- **單位**：站姿、握持、打擊節奏、控場動作、頭頂標記（ADR 0068～0071）；藍隊男輔助的辮子改跟著背走，被擊退、被拉走不再陷進衣服（12-30）；量造形與動作破綻用 `pipeline\model-check\`（說明在 `pipeline\README.md` 最後一段）；坑在 [unit-remodel](plans/unit-remodel.md)，腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\`。單位外觀、打光或鏡頭大改後，`docs/readme/` 的圖要用 `readme.sh` 重錄（12-29 錄過一次；片段與起訖寫在腳本開頭，`strip.py` 排連續格）。
 - **打光**（[ADR 0072](adr/0072-every-light-has-one-job.md)、[light-design](plans/light-design.md)）、**PLAY 回饋**（[play-feel §2.5](plans/play-feel.md)）、**大整理**（[cleanup-2026-12-23](plans/cleanup-2026-12-23.md)；最後一個有 2.5D 的版本是本機標籤 `archive/last-25d`）。
 - **已定案，不重問**：擊殺播報維持自製語音「領主 4」；架構輸出只藏入口、程式留著；git 歷史不動；Cloud Run 要使用者點頭，問上線時同一張卡片問。
 
@@ -66,8 +66,8 @@
 
 ## 2. 等使用者回答
 
-- 要不要修兩處 12-30 量模型時找到的破綻（都只在一瞬間、拉近才明顯）：藍隊男輔助被擊退時辮子下半截陷進衣服；藍隊男弓手放箭時衣褲從披風戳出兩小塊。要重組模型（`build.py`）加渲染驗證。量法、結果與腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\README.md` 的 `model-check` 段，其餘 18 隻和量過的 16 種場景物件沒找到新的；羊、地被和其他場景物件沒看。
-- 已答、不重問：舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
+- 目前沒有。
+- 已答、不重問：藍隊男弓手放箭約 0.08 秒衣褲從披風戳出兩小塊，先不修（12-30 卡片只選辮子）；舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
 - 知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣，而且不跳「舊規則」提示；存過 Quick Cast 的瀏覽器照舊值。
 
 ## 3. 常用指令
