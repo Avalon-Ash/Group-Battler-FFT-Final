@@ -9,6 +9,7 @@ Standalone tools for making and checking art assets. Nothing here runs in the ga
 | `blender/` | Obstacle sprites, the polymorph sheep, cover decimation; see `tools/assets/blender/README.md` |
 | `vfx-film/` | Effect film sheets |
 | `scorch/` | The scorch mark texture |
+| `app-icon/build.py` | The browser-tab and home-screen icons in `public/`, cut from the unit concept painting |
 | `gen-skill-glyphs.mjs`, `status-icons.py` | UI glyphs and status icons |
 
 ## Art Candidate Board (`art-board.py`)
