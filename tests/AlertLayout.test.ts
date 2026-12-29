@@ -5,6 +5,7 @@ import type { UICommand } from '../types';
 import { activeAlert, layoutAlert, type BattleAlertKind } from '../engine/renderers/hud/alertLayout';
 import type { ScreenRect } from '../engine/math/insets';
 import { GameEngine } from '../engine/game';
+import { selectHintTop } from '../hooks/adapters/battleAlert';
 
 /** 等寬字：一個字 0.6 個字級寬 */
 const widthOf = (text: string, font: string) => text.length * 0.6 * Number(/(\d+)px/.exec(font)![1]);
@@ -49,6 +50,15 @@ describe('戰況警告', () => {
                 expect(boxOf(kind, cw, topBar).shift).toBe(0);
             }
         });
+    });
+
+    it('PLAY 的提示排在警告下面，沒有警告時留在原位', () => {
+        const e = new GameEngine({ audio: false });
+        const during = (isLastStand: boolean, battleTime: number) => { e.state.isLastStand = isLastStand; e.state.time.battleTime = battleTime; return selectHintTop(e); };
+        const start = BATTLE_RULES.SUDDEN_DEATH_START_S;
+        expect(during(false, start)).toBeNull();
+        expect(during(false, start + 1)).toBeGreaterThan(boxOf('SUDDEN_DEATH', 390, null).bottom);
+        expect(during(true, start + 1)).toBeGreaterThan(boxOf('LAST_STAND', 390, null).bottom);
     });
 
     it('SET_TOP_BAR 只記工具列的位置，不動鏡頭用的邊；壞的矩形當作沒有', () => {

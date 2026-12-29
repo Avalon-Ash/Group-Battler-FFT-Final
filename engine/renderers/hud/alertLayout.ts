@@ -36,7 +36,7 @@ export function layoutAlert(kind: BattleAlertKind, canvasWidth: number, topBar: 
     const half = Math.max(title.width, subtitle.width) / 2;
     const box = { left: canvasWidth / 2 - half, right: canvasWidth / 2 + half, top: spec.TOP, bottom: spec.BOTTOM };
     // 工具列上面放得下就留在原位，會壓到才排到它下面
-    const shift = topBar && overlaps(box, topBar) ? topBar.bottom + BATTLE_ALERT.BAR_GAP - box.top : 0;
+    const shift = topBar && overlaps(box, topBar) ? topBar.bottom + BATTLE_ALERT.UI_GAP - box.top : 0;
     box.top += shift;
     box.bottom += shift;
     return { title: { px: title.px, y: spec.TITLE.Y + shift }, subtitle: { px: subtitle.px, y: spec.SUBTITLE.Y + shift }, box };

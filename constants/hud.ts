@@ -167,8 +167,8 @@ export const HUD_STATUS_STRIP = {
 export const BATTLE_ALERT = {
     /** 一行字的左右各留這麼寬給 FPS 與選單鈕（手機的鈕 44＋離邊 12＋間隔 4），放不下就縮小 */
     SIDE_CLEAR: 60,
-    /** 會壓到地圖工具列時排到它下面，隔這麼遠 */
-    BAR_GAP: 12,
+    /** 警告與介面上下相鄰時隔這麼遠：警告排到地圖工具列下面，PLAY 的提示排到警告下面 */
+    UI_GAP: 12,
     SUDDEN_DEATH: {
         TOP: 19,
         BOTTOM: 46,

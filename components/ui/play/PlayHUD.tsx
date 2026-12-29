@@ -7,6 +7,7 @@ import { selectHeroBar, selectManualZoom, type HeroBarView, type HeroSkillSlotVi
 import { useCommands, useView } from '../../../hooks/useEnginePort';
 import { useCompactViewport } from '../../../hooks/useCompactViewport';
 import { VIEW_INSET_KIND } from '../../../hooks/useViewInsets';
+import { selectHintTop } from '../../../hooks/adapters/battleAlert';
 import { IconButton, Meter, Segmented } from '../primitives';
 import { Icons } from '../icons';
 import { SkillIcon } from '../../inspector/parts/SkillIcon';
@@ -54,6 +55,7 @@ const slotTitle = (s: HeroSkillSlotView, pos: number): string => `${SKILL_TAG_LA
 
 export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPointerRef }) => {
     const bar = useView(selectHeroBar);
+    const hintTop = useView(selectHintTop);
     const { send } = useCommands();
     const isCompact = useCompactViewport();
     const barRef = useRef<HeroBarView | null>(bar);
@@ -251,7 +253,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
     return (
         <>
             {(aimed || shownBlock) && (
-                <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-2 p-4" style={{ zIndex: UI_Z.HUD }}>
+                <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-2 p-4" style={{ zIndex: UI_Z.HUD, paddingTop: hintTop ?? undefined }}>
                     {aimed && (
                         <div data-testid="play-aim-hint" className={cn('rounded-ui-pill flex items-center gap-2 py-1 pl-3 pr-1 text-ui-label text-fg-secondary', shell)}>
                             <span className="text-fg-primary">{aimed.name}</span>
