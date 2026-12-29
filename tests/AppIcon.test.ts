@@ -8,29 +8,29 @@ const APPLE_TOUCH_SIZE = 180;
 
 interface ManifestIcon { src: string; sizes: string; purpose: string }
 
-/** PNG ªº IHDR ©T©w¦bÀÉÀY¡G¼e¦b²Ä 16 ¦ì¤¸²Õ¡B°ª¦b²Ä 20¡BÃC¦â«¬§O¦b²Ä 25¡]4 »P 6 ±a³z©ú¡^ */
+/** PNG çš„ IHDR å›ºå®šåœ¨æª”é ­ï¼šå¯¬åœ¨ç¬¬ 16 ä½å…ƒçµ„ã€é«˜åœ¨ç¬¬ 20ã€é¡è‰²åž‹åˆ¥åœ¨ç¬¬ 25ï¼ˆ4 èˆ‡ 6 å¸¶é€æ˜Žï¼‰ */
 function png(file: string): { sizes: string; hasAlpha: boolean } {
     const bytes = readFileSync(resolve(PUBLIC, file));
     return { sizes: `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`, hasAlpha: [4, 6].includes(bytes[25]) };
 }
 
-describe('¤À­¶»P¤â¾÷¥Dµe­±ªº¹Ï¥Ü', () => {
+describe('åˆ†é èˆ‡æ‰‹æ©Ÿä¸»ç•«é¢çš„åœ–ç¤º', () => {
     const html = readFileSync(resolve(ROOT, 'index.html'), 'utf8');
     const linked = [...html.matchAll(/<link rel="(icon|apple-touch-icon|manifest)" href="\/([^"]+)"/g)];
 
-    it('ºô­¶«ü¨ìªº¹Ï¥ÜÀÉ³£¦b', () => {
-        expect(linked.map(([, rel]) => rel)).toEqual(['icon', 'icon', 'apple-touch-icon', 'manifest']);
+    it('ç¶²é æŒ‡åˆ°çš„åœ–ç¤ºæª”éƒ½åœ¨', () => {
+        expect(linked.map(([, rel]) => rel)).toEqual(['icon', 'apple-touch-icon', 'manifest']);
         expect(linked.filter(([, , file]) => !existsSync(resolve(PUBLIC, file)))).toEqual([]);
     });
 
-    it('manifest ªº¹Ï¥Ü¸ô®|¬O¬Û¹ïªº¡]GitHub Pages ¦b¤l¸ô®|¡^¡A¤Ø¤o©MÀÉ®×¤@­P', () => {
+    it('manifest çš„åœ–ç¤ºè·¯å¾‘æ˜¯ç›¸å°çš„ï¼ˆGitHub Pages åœ¨å­è·¯å¾‘ï¼‰ï¼Œå°ºå¯¸å’Œæª”æ¡ˆä¸€è‡´', () => {
         const manifest: { start_url: string; icons: ManifestIcon[] } = JSON.parse(readFileSync(resolve(PUBLIC, 'manifest.json'), 'utf8'));
         expect([manifest.start_url, ...manifest.icons.map((icon) => icon.src)].filter((url) => /^(\/|https?:)/.test(url))).toEqual([]);
         expect(manifest.icons.map((icon) => png(icon.src).sizes)).toEqual(manifest.icons.map((icon) => icon.sizes));
         expect(manifest.icons.map((icon) => icon.purpose)).toContain('maskable');
     });
 
-    it('iPhone ¥Dµe­±¹Ï¤£³z©ú¡]³z©ú³B iOS ·|ÅÜ¶Â¡^', () => {
+    it('iPhone ä¸»ç•«é¢åœ–ä¸é€æ˜Žï¼ˆé€æ˜Žè™• iOS æœƒè®Šé»‘ï¼‰', () => {
         expect(png('apple-touch-icon.png')).toEqual({ sizes: `${APPLE_TOUCH_SIZE}x${APPLE_TOUCH_SIZE}`, hasAlpha: false });
     });
 });
