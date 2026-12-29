@@ -45,14 +45,14 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
 
     return (
         <div
-            className="pointer-events-auto absolute inset-0 flex overflow-y-auto ui-scrim mat-blur"
+            className="pointer-events-auto absolute inset-0 ui-scrim mat-blur"
             style={{ zIndex: UI_Z.OVERLAY }}
         >
             <BesideLogs isCompact={isCompact}>
                 <div
                     data-window-avoid
                     className={cn(
-                        'shell shell-window rounded-ui-window m-auto flex w-full max-w-lg flex-col items-center text-center',
+                        'result-card shell shell-window rounded-ui-window m-auto flex w-full max-w-lg flex-col items-center text-center',
                         isCompact ? 'p-5 gap-3' : 'p-8 gap-5',
                     )}
                 >
@@ -60,10 +60,10 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
                         <img
                             src={`${import.meta.env.BASE_URL}assets/ui/victory-${winner === Team.BLUE ? 'blue' : 'red'}.webp`}
                             alt=""
-                            className={cn('animate-bounce-in [@media(max-height:480px)]:hidden', isCompact ? 'h-24 w-24' : 'h-40 w-40')}
+                            className={cn('result-art animate-bounce-in [@media(max-height:480px)]:hidden', isCompact ? 'h-24 w-24' : 'h-40 w-40')}
                         />
                     )}
-                    <div className={isCompact ? 'space-y-1' : 'space-y-2'}>
+                    <div className={cn('result-title', isCompact ? 'space-y-1' : 'space-y-2')}>
                         <span className="ui-heading text-ui-label text-fg-muted block">
                             SIMULATION COMPLETE
                         </span>
@@ -82,9 +82,9 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
                         )}
                     </div>
 
-                    <div className={cn('h-px w-24 mx-auto bg-line-subtle/20 rounded-ui-pill', isCompact ? 'mb-2' : 'mb-4')} />
+                    <div className={cn('result-art h-px w-24 mx-auto bg-line-subtle/20 rounded-ui-pill', isCompact ? 'mb-2' : 'mb-4')} />
 
-                    <div className="flex flex-col gap-3 w-full">
+                    <div className="result-actions flex flex-col gap-3 w-full">
                         <Button
                             variant="primary"
                             size={isCompact ? 'sm' : 'md'}

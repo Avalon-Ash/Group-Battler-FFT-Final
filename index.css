@@ -772,6 +772,31 @@
 /* 結算畫面的底：戰鬥已結束，全螢幕模糊不影響操作 */
 .ui-scrim { background: rgba(0, 0, 0, 0.6); }
 
+/* 手機開著戰鬥記錄時的結算卡（BesideLogs）：捲動區只到面板上緣，剩下的高度放不下整張卡片就收緊。
+   門檻量的是捲動區的高，不是螢幕：最高的卡片（手動、有勝方）533px */
+.result-above-sheet { bottom: var(--ui-bottom-inset, 0px); container-type: size; }
+@container (max-height: 540px) {
+  /* 只移出版面、不用 display: none：關掉面板時進場動畫才不會重播 */
+  .result-above-sheet .result-art { position: absolute; visibility: hidden; }
+  .result-above-sheet .result-card { padding: 12px; gap: 8px; }
+  .result-above-sheet .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .result-above-sheet .result-actions > :first-child { grid-column: 1 / -1; }
+}
+/* 直拿的小手機：標題縮成一行 */
+@container (max-height: 280px) {
+  .result-above-sheet .result-card { padding: 8px; }
+  .result-above-sheet .result-title { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+  .result-above-sheet .result-title > * { margin: 0; }
+  .result-above-sheet .result-card span.ui-heading { display: none; }
+  .result-above-sheet .result-card h2 { font-size: var(--ui-font-title); line-height: var(--ui-font-title-lh); }
+}
+/* 橫拿的手機只剩一百多 px：按鈕排成一列 */
+@container (max-height: 180px) and (min-width: 560px) {
+  .result-above-sheet .result-card { max-width: none; }
+  .result-above-sheet .result-actions { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .result-above-sheet .result-actions > :first-child { grid-column: auto; }
+}
+
 /* 手機版面（和 hooks/useCompactViewport.ts 的 COMPACT_QUERY 同一個條件）：標題不能超出螢幕 */
 @media (max-width: 900px), (max-height: 500px) and (orientation: landscape) {
   :root {

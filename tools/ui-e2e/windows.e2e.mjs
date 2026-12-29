@@ -1847,6 +1847,140 @@ const runDrawSuite = async () => {
     await ctx.close();
 };
 
+/** 手機開著戰鬥記錄的結算卡：面板貼底，卡片要整張待在面板上面，按鈕不必關面板就按得到 */
+const runResultSheetSuite = async () => {
+    console.log('\n── Result card above the COMBAT LOGS sheet (phone)');
+    const LOGS = '[data-window-id="logs"]';
+    const CARD = { manual: '[data-window-avoid]:has([data-testid="victory-replay-btn"])', play: '[data-testid="play-result"] [data-window-avoid]' };
+    const open = async (width, height) => {
+        const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(15000);
+        page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message.slice(0, 300)));
+        return { ctx, page };
+    };
+    const killReds = (page) => page.evaluate(() => {
+        const e = window.__TACTICAL_ENGINE__;
+        for (const a of e.agents) if (a.team === 1) e.bus.emit('UI_COMMAND', { type: 'EDIT_AGENT', agentId: a.id, hp: 0 });
+    });
+    const finish = async (page, kind) => {
+        if (kind === 'play') {
+            await openPlaySetup(page);
+            await page.tap('[data-testid="play-start-btn"]');
+            await page.waitForSelector('[data-testid="play-hud"]');
+        } else await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'START_GAME' }));
+        await killReds(page);
+        await page.waitForSelector(CARD[kind]);
+        await page.waitForTimeout(500);
+    };
+    const look = (page, kind) => page.evaluate(([cardSel, logsSel]) => {
+        const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => Math.round(v * 10) / 10); };
+        const card = document.querySelector(cardSel);
+        const logs = document.querySelector(logsSel);
+        const hidden = [...card.querySelectorAll('button')].filter((b) => {
+            const r = b.getBoundingClientRect();
+            for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) if (!b.contains(document.elementFromPoint(r.left + r.width * i / 10, r.top + r.height * j / 10))) return true;
+            return r.height < 44 || b.scrollWidth > b.clientWidth;
+        });
+        return { card: box(card), logs: logs && box(logs), hidden: hidden.map((b) => b.textContent.trim()) };
+    }, [CARD[kind], LOGS]);
+    const pressLogs = async (page, kind) => {
+        await page.locator(`${CARD[kind]} button`).filter({ hasText: '戰鬥記錄' }).tap();
+        await page.waitForSelector(LOGS);
+        await page.waitForTimeout(300);
+    };
+    const isClear = (got) => got.hidden.length === 0 && got.card[1] >= 0 && got.card[3] <= got.logs[1];
+
+    const eachSize = [[360, 640], [390, 844], [768, 1024], [667, 375], [844, 390]].flatMap(([w, h]) => ['manual', 'play'].map((kind) => async () => {
+        const { ctx, page } = await open(w, h);
+        const tag = `result sheet ${w}×${h} ${kind}`;
+        if (kind === 'manual') await enterManualMode(page); else await page.goto(baseUrl, { waitUntil: 'networkidle' });
+        await finish(page, kind);
+        const closed = await look(page, kind);
+        await pressLogs(page, kind);
+        const opened = await look(page, kind);
+        ok(`${tag}: the whole card sits above the sheet and every button takes taps`, isClear(opened), JSON.stringify(opened));
+        await page.screenshot({ path: join(OUT, `result-sheet-${w}-${kind}.png`) });
+        await page.tap(`${LOGS} [data-window-btn="collapse"]`);
+        await page.waitForTimeout(300);
+        const collapsed = await look(page, kind);
+        ok(`${tag}: with the sheet folded the card has the rest of the screen`, isClear(collapsed) && collapsed.card[3] - collapsed.card[1] >= opened.card[3] - opened.card[1], JSON.stringify(collapsed));
+        await page.tap(`${LOGS} [data-window-btn="collapse"]`);
+        await page.setViewportSize({ width: h, height: w });
+        await page.waitForTimeout(500);
+        const turned = await look(page, kind);
+        ok(`${tag}: turning the phone keeps every button in reach`, turned.hidden.length === 0, JSON.stringify(turned));
+        await page.setViewportSize({ width: w, height: h });
+        await page.waitForTimeout(500);
+        await page.tap(`${LOGS} [data-window-btn="close"]`);
+        await page.waitForSelector(LOGS, { state: 'detached' });
+        await page.waitForTimeout(300);
+        const back = await look(page, kind);
+        ok(`${tag}: closing the sheet puts the card back where it was`, JSON.stringify(back) === JSON.stringify(closed), JSON.stringify({ closed, back }));
+        if (kind === 'play') {
+            // 開著紀錄再來一場：下一張結算卡沒有面板，不能還是收緊的樣子
+            await pressLogs(page, kind);
+            await page.tap('[data-testid="play-next-btn"]');
+            await page.waitForSelector('[data-testid="play-hud"]');
+            await killReds(page);
+            await page.waitForSelector(CARD.play);
+            await page.waitForTimeout(500);
+            const next = await look(page, kind);
+            ok(`${tag}: after the next battle the card is its normal self, with no sheet`, JSON.stringify(next) === JSON.stringify(closed), JSON.stringify({ closed, next }));
+        }
+        await ctx.close();
+    }));
+
+    // 面板開著打完：播放列收起來、面板往下掉，卡片第一次畫出來就要在最後的位置
+    const openedBefore = async () => {
+        const { ctx, page } = await open(390, 844);
+        await enterManualMode(page);
+        await openViaMenu(page, 'logs');
+        await page.waitForSelector(LOGS);
+        await page.evaluate((sel) => {
+            window.__seen = [];
+            const watch = () => {
+                const card = document.querySelector(sel);
+                if (card) { const at = Math.round(card.getBoundingClientRect().top); if (window.__seen.at(-1) !== at) window.__seen.push(at); }
+                requestAnimationFrame(watch);
+            };
+            watch();
+        }, CARD.manual);
+        await finish(page, 'manual');
+        const got = await look(page, 'manual');
+        ok('result sheet: logs already open when the battle ends: the card is clear of the sheet', isClear(got), JSON.stringify(got));
+        ok('result sheet: logs already open when the battle ends: the card does not jump', (await page.evaluate(() => window.__seen)).length === 1, JSON.stringify(await page.evaluate(() => window.__seen)));
+        await ctx.close();
+    };
+
+    // 很矮的手機連收緊的卡片都放不下：用手指捲得到最後一顆，按下去有反應
+    const tooShort = async () => {
+        const { ctx, page } = await open(320, 480);
+        await enterManualMode(page);
+        await finish(page, 'manual');
+        await pressLogs(page, 'manual');
+        const { card, logs } = await look(page, 'manual');
+        const cdp = await ctx.newCDPSession(page);
+        const strip = logs[1];
+        for (let n = 0; n < 8; n++) {
+            await touchSend(cdp, 'touchStart', [{ x: 160, y: strip * 0.85 }]);
+            await touchMoveAll(cdp, [{ x: 160, y: strip * 0.85 }], [{ x: 160, y: strip * 0.15 }]);
+            await touchSend(cdp, 'touchEnd', []);
+            await page.waitForTimeout(150);
+        }
+        const rematch = page.locator(`${CARD.manual} button`).filter({ hasText: '再戰一局' });
+        const at = await rematch.boundingBox();
+        ok('result sheet 320×480: the card is taller than the room above the sheet (probe premise)', card[3] - card[1] > strip, JSON.stringify({ card, strip }));
+        ok('result sheet 320×480: a finger scrolls to the last button', at.y >= 0 && at.y + at.height <= strip, JSON.stringify({ at, strip }));
+        await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+        ok('result sheet 320×480: and it works', await page.waitForFunction(() => window.__TACTICAL_ENGINE__.isRunning, null, { timeout: 3000 }).then(() => true, () => false));
+        await ctx.close();
+    };
+
+    const queue = [...eachSize, openedBefore, tooShort];
+    await Promise.all(Array.from({ length: 4 }, async () => { for (let job = queue.shift(); job; job = queue.shift()) await job(); }));
+};
+
 /** 畫布上緣的警告（SUDDEN DEATH、LAST STAND）靠工具列回報的位置讓位：回報的要和畫面上的一樣（排版本身在 tests/AlertLayout.test.ts） */
 const runTopBarSuite = async () => {
     console.log('\n── The toolbar tells the canvas where it is');
@@ -3808,6 +3942,7 @@ try {
     if (!filterOnly || filterOnly.includes('phone-windows')) await runPhoneWindowsSuite();
     if (!filterOnly || filterOnly.includes('placement')) { await runPlacementSuite(); await checkPlacementAcrossModes(); }
     if (!filterOnly || filterOnly.includes('draw')) await runDrawSuite();
+    if (!filterOnly || filterOnly.includes('result-sheet')) await runResultSheetSuite();
     if (!filterOnly || filterOnly.includes('topbar')) await runTopBarSuite();
     if (!filterOnly || filterOnly.includes('logs-follow')) { await runLogsSuite(false); await runLogsSuite(true); }
     if (!filterOnly || filterOnly.includes('hover')) await runHoverSuite();

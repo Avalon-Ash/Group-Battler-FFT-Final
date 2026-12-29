@@ -1,12 +1,6 @@
-// ╔══════════════════════════════════════════════════════════╗
-// ║  useViewInsets — 窄螢幕底部 UI 遮擋量測（契約 R3）         ║
-// ║  職責：唯一量測底部面板（ToolWindow）與播放列（PlaybackHUD）║
-// ║        蓋住畫布容器高度的模組；值變更時透過 UI_COMMAND     ║
-// ║        送出 SET_VIEW_INSETS。操作列佔的高度（含間隔）另外  ║
-// ║        寫進 CSS 變數 --ui-bar-inset，底部面板的下緣讀它。  ║
-// ║  [ARCH] 只在 GameCanvas 掛一次。不是手機版面（COMPACT_QUERY）║
-// ║  浮動視窗不算遮擋，直接送全 0 且不掛觀察器。                ║
-// ╚══════════════════════════════════════════════════════════╝
+// 手機版面底部 UI 遮擋的唯一量測處（契約 R3）：底部面板（ToolWindow）與播放列（PlaybackHUD）蓋住畫布多高。
+// 鏡頭讀 SET_VIEW_INSETS，介面讀兩個 CSS 變數（BAR_INSET_VAR、BOTTOM_INSET_VAR）。
+// 只在 GameCanvas 掛一次。不是手機版面（COMPACT_QUERY）時浮動視窗不算遮擋，直接送全 0 且不掛觀察器。
 
 import { useEffect, useRef, type RefObject } from 'react';
 import type { GameEngine } from '../engine/game';
@@ -22,6 +16,8 @@ export const VIEW_INSET_KIND = {
 
 /** 底部面板的下緣要離畫布下緣多遠（CSS px）：操作列蓋住的高度＋間隔；沒有操作列是 0。ToolWindow 與 index.css 讀它 */
 const BAR_INSET_VAR = '--ui-bar-inset';
+/** 底部面板與操作列合起來蓋住畫布多高（CSS px），都沒有是 0。index.css 的 .result-above-sheet 讀它 */
+const BOTTOM_INSET_VAR = '--ui-bottom-inset';
 
 const VIEW_INSET_ATTR = 'data-view-inset';
 const VIEW_INSET_SELECTOR = `[${VIEW_INSET_ATTR}]`;
@@ -168,17 +164,25 @@ export function useViewInsets(containerRef: RefObject<HTMLElement | null>, engin
             const els = Array.from(document.querySelectorAll(VIEW_INSET_SELECTOR));
             syncObservers(els);
 
-            const samples: InsetOccluderSample[] = [];
-            for (const el of els) {
-                const attr = el.getAttribute(VIEW_INSET_ATTR);
-                if (attr !== VIEW_INSET_KIND.BOTTOM_SHEET && attr !== VIEW_INSET_KIND.BOTTOM_BAR) continue;
-                samples.push({ kind: attr, rect: el.getBoundingClientRect() });
-            }
+            const sample = () => {
+                const found: InsetOccluderSample[] = [];
+                for (const el of els) {
+                    const attr = el.getAttribute(VIEW_INSET_ATTR);
+                    if (attr !== VIEW_INSET_KIND.BOTTOM_SHEET && attr !== VIEW_INSET_KIND.BOTTOM_BAR) continue;
+                    found.push({ kind: attr, rect: el.getBoundingClientRect() });
+                }
+                return found;
+            };
+            const samples = sample();
             const hostRect = host.getBoundingClientRect();
             emitIfChanged(computeViewInsets(hostRect, samples));
             const bars = samples.filter((s) => s.kind === VIEW_INSET_KIND.BOTTOM_BAR);
             const bar = computeViewInsets(hostRect, bars).bottom;
-            document.documentElement.style.setProperty(BAR_INSET_VAR, `${bar > 0 ? bar + UI_WINDOW.SHEET_BAR_GAP_PX : 0}px`);
+            const rootStyle = document.documentElement.style;
+            rootStyle.setProperty(BAR_INSET_VAR, `${bar > 0 ? bar + UI_WINDOW.SHEET_BAR_GAP_PX : 0}px`);
+            // 面板的下緣跟著上一行的變數走，寫完再量才是它現在的位置
+            const settled = sample();
+            rootStyle.setProperty(BOTTOM_INSET_VAR, `${computeViewInsets(hostRect, settled).bottom}px`);
         };
 
         const scheduleMeasure = () => {
