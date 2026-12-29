@@ -2017,6 +2017,90 @@ const runTopBarSuite = async () => {
     await ctx.close();
 };
 
+/** PLAY 上緣的提示（瞄準、放不出來）與畫布上的戰況警告不疊字：警告不動，提示讓到它下面，沒有警告時回原位。警告的位置量畫布真的畫出來的字 */
+const runAimHintSuite = async () => {
+    console.log('\n── PLAY hints stay clear of the battle alerts');
+    const HINT = 'play-aim-hint', BLOCK = 'play-cast-block', BLOCKED_SLOT = 0;
+    await Promise.all([[1440, 900, false], [390, 844, true], [844, 390, true], [320, 480, true]].map(async ([w, h, touch]) => {
+        const tag = `aim-hint ${w}x${h}`;
+        const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(20000);
+        page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message.slice(0, 300)));
+        await page.addInitScript(() => {
+            window.__ALERTS__ = {};
+            const stroke = CanvasRenderingContext2D.prototype.strokeText;
+            CanvasRenderingContext2D.prototype.strokeText = function (text, x, y) {
+                if (/^LAST STAND$|SUDDEN DEATH|DAMAGE UP|ALL DEFENSES/.test(text)) {
+                    const box = this.canvas.getBoundingClientRect(), css = box.width / this.canvas.width, m = this.getTransform(), t = this.measureText(text);
+                    const px = (v) => box.left + (m.a * v + m.e) * css, py = (v) => box.top + (m.d * v + m.f) * css;
+                    window.__ALERTS__[text] = { left: px(x - t.actualBoundingBoxLeft), right: px(x + t.actualBoundingBoxRight), top: py(y - t.actualBoundingBoxAscent), bottom: py(y + t.actualBoundingBoxDescent) };
+                }
+                return stroke.apply(this, arguments);
+            };
+        });
+        await page.goto(baseUrl, { waitUntil: 'load' });
+        await openPlaySetup(page);
+        await page.click('[data-testid="play-role-RANGER"]');
+        await page.click('[data-testid="play-start-btn"]');
+        await page.waitForSelector('[data-testid="play-hud"]');
+        await page.evaluate((ms) => setInterval(() => { for (const a of window.__TACTICAL_ENGINE__.agents) if (a.hp > 0) a.hp = a.maxHp; }, ms), HERO_TOPUP_MS);
+        /** 換到某種戰況，等警告閃過一輪（亮的那拍才有字） */
+        const setAlert = async (isLastStand, battleTime) => {
+            await page.evaluate(([last, t]) => { const { state } = window.__TACTICAL_ENGINE__; state.isLastStand = last; state.time.battleTime = t; window.__ALERTS__ = {}; }, [isLastStand, battleTime]);
+            await page.waitForTimeout(1100);
+        };
+        const setAim = async (on) => {
+            if (on) await readyAimSlot(page);
+            await page.evaluate((slot) => { const e = window.__TACTICAL_ENGINE__; e.bus.emit('UI_COMMAND', { type: 'SET_AIM', aim: slot === null ? null : { agentId: e.matchFlow.playHeroId, slot, slowmo: false } }); }, on ? K3_AIM_SLOT : null);
+            await page.waitForSelector(`[data-testid="${HINT}"]`, { state: on ? 'visible' : 'detached' });
+        };
+        const pressBlocked = async () => {
+            await page.evaluate((slot) => { const e = window.__TACTICAL_ENGINE__; e.agents.find((a) => a.id === e.matchFlow.playHeroId).curCDs[slot] = 60; }, BLOCKED_SLOT);
+            await page.waitForTimeout(K3_READY_MS);
+            await page.click(`[data-testid="play-skill-${BLOCKED_SLOT}"]`);
+            await page.waitForSelector(`[data-testid="${BLOCK}"]`);
+        };
+        const look = () => page.evaluate((ids) => {
+            const box = (id) => { const r = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect(); return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null; };
+            return { hints: Object.fromEntries(ids.map((id) => [id, box(id)])), solid: { ...window.__ALERTS__, menu: box('system-menu-button'), skills: box('play-hud') } };
+        }, [HINT, BLOCK]);
+        const hits = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        const check = (name, got, shown, texts) => {
+            const boxes = shown.map((id) => [id, got.hints[id]]);
+            const drawn = Object.keys(got.solid).length - 2;
+            const issues = boxes.flatMap(([id, r]) => !r ? [`${id} missing`] : [
+                ...Object.entries(got.solid).filter(([, o]) => hits(r, o)).map(([what]) => `${id} covers ${what}`),
+                ...(r.left < 0 || r.right > w || r.top < 0 ? [`${id} off screen`] : []),
+            ]);
+            ok(`${tag}: ${name}`, drawn === texts && issues.length === 0, JSON.stringify({ drawn, issues, ...got.hints }));
+        };
+
+        await setAim(true);
+        const home = (await look()).hints[HINT];
+        for (const [name, last, t] of [['SUDDEN DEATH', false, 61], ['LAST STAND', true, 62]]) {
+            await setAlert(last, t);
+            check(`${name} stays readable while aiming`, await look(), [HINT], 2);
+            await pressBlocked();
+            check(`${name} stays readable with both hints up`, await look(), [HINT, BLOCK], 2);
+            const tops = new Set();
+            for (let i = 0; i < 12; i++) { tops.add((await look()).hints[HINT]?.top); await page.waitForTimeout(100); }
+            ok(`${tag}: the hint holds still while ${name} is up`, tops.size === 1, JSON.stringify([...tops]));
+            await page.screenshot({ path: join(OUT, `aim-hint-${w}-${last ? 'last' : 'sudden'}.png`) });
+            await page.waitForSelector(`[data-testid="${BLOCK}"]`, { state: 'detached' });
+            await setAim(false);
+            await pressBlocked();
+            check(`${name} stays readable with only the cooldown hint up`, await look(), [BLOCK], 2);
+            await setAim(true);
+        }
+        await setAlert(false, 10);
+        const back = await look();
+        check('no alert, nothing covered', back, [HINT], 0);
+        ok(`${tag}: without an alert the hint sits at the top edge`, near(home.top, 16, 1) && near(back.hints[HINT].top, home.top, 1), JSON.stringify({ home, back: back.hints[HINT] }));
+        await ctx.close();
+    }));
+};
+
 /** COMBAT LOGS：打開就在最新一筆並跟著走；往上捲清單就停住，捲回底補上新的又跟（開打時一直有新紀錄也捲得回來）；滿了之後照樣更新，DOM 只留看得到的幾列 */
 const runLogsSuite = async (touch) => {
     console.log(`\n── COMBAT LOGS follows the newest entry (${touch ? 'phone, finger' : 'desktop, wheel'})`);
@@ -3944,6 +4028,7 @@ try {
     if (!filterOnly || filterOnly.includes('draw')) await runDrawSuite();
     if (!filterOnly || filterOnly.includes('result-sheet')) await runResultSheetSuite();
     if (!filterOnly || filterOnly.includes('topbar')) await runTopBarSuite();
+    if (!filterOnly || filterOnly.includes('aim-hint')) await runAimHintSuite();
     if (!filterOnly || filterOnly.includes('logs-follow')) { await runLogsSuite(false); await runLogsSuite(true); }
     if (!filterOnly || filterOnly.includes('hover')) await runHoverSuite();
     if (!filterOnly || filterOnly.includes('touch-reduced-motion')) await runTouchTargetAndReducedMotionSuite();
