@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-**12-29 換班，接手後先待機，等使用者說做哪一包。** 做法已定、他點了就能開工的：介面剩下的兩件小事（手機的紀錄面板蓋住結算卡、PLAY 瞄準提示蓋住 SUDDEN DEATH；上一棒建議先做第一件）、虛空格線偏弱、`r3d:shots` 的門檻照現在的畫面重訂、守衛 hook 去重（都在 [待辦](TODO.md)）。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
+**手機的結算卡讓開戰鬥紀錄面板做完了（12-29），接著待機，等使用者說做哪一包。** 做法已定、他點了就能開工的：介面剩下的一件小事（PLAY 瞄準提示蓋住 SUDDEN DEATH）、虛空格線偏弱、`r3d:shots` 的門檻照現在的畫面重訂、守衛 hook 去重（都在 [待辦](TODO.md)）。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
 
 開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
@@ -14,7 +14,7 @@
 - 奧義換特效的量法：`tools/ui-e2e/out/ult-impact/burst.mjs`（單招連拍，12-28 修好）、`tools/ui-e2e/out/phone/side2.mjs`（固定重播的指定格，`Q='&ults=0'` 看連續圖備援版）。
 
 ### 已上線（12-23～12-29，細節看 ADR；完整經過在 [封存的交接](archive/HANDOFF-2026-12-27.md)）
-- **手動模式的平手結算**（12-28）：平手也有結算卡（DRAW），能回放、存檔、看紀錄、再戰；「打完了」看 `appModeOf` 的 `GAME_OVER`，不看有沒有勝方。窄畫面的結算卡往右讓給紀錄視窗，視窗開多了一起縮小（`windowStore` 的 `placeAll`），LAST STAND 橫幅和其他橫幅同一套字。真手機沒驗。PLAY 的結算卡也會讓位，SUDDEN DEATH 與 LAST STAND 不再疊字、不被工具列蓋住（工具列用 `SET_TOP_BAR` 回報位置，鏡頭不讀它）。
+- **手動模式的平手結算**（12-28）：平手也有結算卡（DRAW），能回放、存檔、看紀錄、再戰；「打完了」看 `appModeOf` 的 `GAME_OVER`，不看有沒有勝方。窄畫面的結算卡往右讓給紀錄視窗；手機的紀錄是底部面板，卡片整張待在它上面，放不下就收緊成兩欄或一列（12-29，`index.css` 的 `.result-above-sheet`；高度讀 `useViewInsets` 寫的 `--ui-bottom-inset`，檢查是 `e2e:ui` 的 `result-sheet` 組），視窗開多了一起縮小（`windowStore` 的 `placeAll`），LAST STAND 橫幅和其他橫幅同一套字。真手機沒驗。PLAY 的結算卡也會讓位，SUDDEN DEATH 與 LAST STAND 不再疊字、不被工具列蓋住（工具列用 `SET_TOP_BAR` 回報位置，鏡頭不讀它）。
 - **爆炸回響與格擋聲**（12-28）：爆炸的檔案帶 1～3 秒尾音，法術出手是氣流、打中才炸，打在坦克盾上是木盾的悶響；奧義詠唱不再越唱越高（使用者說太卡通）（[ADR 0091](adr/0091-explosions-ring-out.md)）。每種尾音的長度與大小在 `build_sfx.py` 的 `TAILS`；量測在 `tools/ui-e2e/out/tail/`：`loop.sh` 重算混戰、`heard.py` 量尾音聽不聽得到、`land.py` 比每檔落地音量、`mem.mjs` 量解碼記憶體、`rise.py` 看整段音高有沒有往上爬。手機沒實聽。
 - **近戰受擊聲**（12-28）：受擊照打人的武器分成切開、箭釘入、鈍響，揮刀的風聲跟著刀光，跳血不再出受擊聲（[ADR 0090](adr/0090-a-hit-sounds-like-the-weapon.md)）。單招示範與量測在 `tools/ui-e2e/out/blade/`：`strikes.mjs` 錄劍、斧、弓、法術各幾下，`pair.py` 數聽得到的砍中有幾次帶風聲，`film.py` 組新舊對照影片。
 - **戰鬥音重做**（12-28）：Codex 重做一輪、主席補低頻，使用者選定；不用鐘與琶音、長度跟著畫面收、隕石與光劍落地前聽得到下墜（[ADR 0089](adr/0089-battle-sounds-carry-no-pitch.md)）。 分層與大招讓位的參數在 `constants/audio.ts`（[ADR 0087](adr/0087-ultimates-are-heard-over-the-fight.md)）。
