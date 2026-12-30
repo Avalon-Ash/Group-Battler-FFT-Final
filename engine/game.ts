@@ -16,7 +16,7 @@
 import { factorySkills } from "./core/MatchSnapshot";
 import type { MatchFlowSystem } from "./systems/match/MatchFlowSystem";
 import { SCENE_DB } from "../data/scenes";
-import { LogEntry, NodeState, Role, Skill, Team, Projectile, GameEvent, GameEventType, AnimState, SceneTheme, Hex, MovementType, LogActionType, GlobalSessionState, ZoneConfig, BattleSetup, ActionState, SpatialHazard, SpatialProvider, Point, AimState } from "../types";
+import { LogEntry, NodeState, Role, Skill, Team, Projectile, GameEvent, GameEventType, SceneTheme, Hex, MovementType, LogActionType, GlobalSessionState, ZoneConfig, BattleSetup, SpatialHazard, SpatialProvider, Point, AimState } from "../types";
 import { HexUtils, MapConfig } from "./utils";
 import { AUDIO, BT_RULES, DEFAULT_HEX_LAYOUT, DEFAULT_ZONE_CONFIG, SCREEN_CONSTANTS, UI_SETTINGS } from "../constants";
 import { Agent } from "./core/Agent";

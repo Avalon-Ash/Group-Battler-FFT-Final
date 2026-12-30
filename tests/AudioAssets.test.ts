@@ -5,7 +5,6 @@ import { execFileSync } from 'child_process';
 import { CUE_TABLE, CueId } from '../data/audio/cues';
 
 const MANIFEST_PATH = path.resolve(__dirname, '../public/assets/audio/manifest.json');
-const AUDIO_ROOT = path.resolve(__dirname, '../public/assets/audio');
 const MAX_AUDIO_BUDGET_BYTES = 25 * 1024 * 1024; // 25 MB
 
 describe('Audio Assets & Manifest (S1a)', () => {

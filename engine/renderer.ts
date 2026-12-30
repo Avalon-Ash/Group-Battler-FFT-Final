@@ -10,7 +10,6 @@
 
 import { Agent, GameEngine } from "./game";
 import { Hex, GameEvent, EventMap, UICommand } from "../types";
-import { UI_SETTINGS } from "../constants";
 import { UnitShatter } from "./presentation/visuals/effects/UnitShatter";
 import { GridSystem } from "./systems/grid";
 import { VFXSystem } from "./presentation/vfx";

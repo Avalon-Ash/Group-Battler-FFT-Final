@@ -10,7 +10,6 @@
 // ║         跨局狀態（落下中奧義、多段排程、投射物）一律在    ║
 // ║         reset 清掉。                                      ║
 // ╚══════════════════════════════════════════════════════════╝
-import { COMBAT_PARAM, CAST_RULES } from '../../../constants';
 import { activationBlock, beginWindup, cancelWindup, castAim, commitSkill, extendInterruptLockout } from "./SkillStateMachine";
 import { announcesCast } from "../../core/SkillQueries";
 import { Agent, GameEngine } from "../../game";

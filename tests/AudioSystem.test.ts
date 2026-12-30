@@ -88,7 +88,6 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
     let bus: EventBus;
     let mockCtx: ReturnType<typeof createMockAudioContext>;
     let audioEngine: AudioEngine;
-    let audioSystem: AudioSystem;
     /** 戰場現況的替身：存活數由各測試自己扣；鏡頭固定把世界 X 0..1200 對到整個畫面寬 */
     let alive: number;
     let sceneId: string;
@@ -105,7 +104,7 @@ describe('AudioSystem (Event-to-Cue Bridge)', () => {
         alive = 10;
         sceneId = SCENE_DB[0].id;
         const field = { sceneId: () => sceneId, aliveCount: () => alive, screenRatioX: (worldX: number) => worldX / 1200, bodyTypeOf: (id: string): BodyTypeId => (id === 'f1' ? 'FEMALE' : 'MALE'), roleOf: (id: string) => ({ tank: Role.TANK, archer: Role.RANGER, mage: Role.MAGE } as Record<string, Role>)[id] };
-        audioSystem = new AudioSystem(bus, { audioEngine, field });
+        new AudioSystem(bus, { audioEngine, field });
         // 既有測試針對手動（非展示）模式
         bus.emit('UI_COMMAND', { type: 'SET_SHOWCASE_MODE', enabled: false });
     });

@@ -64,7 +64,7 @@ describe('接地暗影', () => {
         expect(strengthOf(unitOp(0, 0, { z: -400 }))).toBeLessThan(C.STRENGTH * 0.1);
         // 被打飛的屍體：彈起的高度在擊飛位移裡，不在 physics.z
         const flung = unitOp(0, 0, { corpse: { deathTimer: 0.2, duration: 2 } });
-        (flung.unitFrame.agent as unknown as { ragdoll: object[] }).ragdoll = [{ id: 'torso', vx: 0, vy: 0, vz: 150 }];
+        Object.assign(flung.unitFrame.agent, { deathLaunch: { vx: 0, vy: 0, vz: 150 } });
         const { lift } = computeDeathOffset(0, 0, 150, 0.2);
         expect(lift).toBeGreaterThan(10);
         expect(strengthOf(flung)).toBeCloseTo(C.STRENGTH * C.LIFT_HALF_PX / (C.LIFT_HALF_PX + lift), 5);

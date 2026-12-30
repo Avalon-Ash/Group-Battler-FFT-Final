@@ -3,7 +3,7 @@
 // ║  AgentManager — 單位生命週期管理                         ║
 // ║  職責：addAgent / handleDeadState / updateDeathState      ║
 // ║  [ARCH] deathTimer 由此累計，deathMotion.ts 導出死亡動畫  ║
-// ║  ragdoll 快照由此建立，deathMotion.ts 取軀幹初速         ║
+// ║  deathLaunch（擊飛初速）由此建立，deathMotion.ts 讀它     ║
 // ╚══════════════════════════════════════════════════════════╝
 
 import { GameEngine } from "../game";           // GameEngine 仍從 game.ts 取（避免循環依賴）
@@ -12,8 +12,7 @@ import { Agent } from "../core/Agent";
 import { Role, Team, Skill, BodyTypeId, AnimState, ActionState, FactionLook } from "../../types";            // [ARCH] Agent 型別契約統一從 types.ts 取
 import { UNIT_DB } from "../../data/units";
 import { FACTION_VISUALS } from "../../data/vfx/faction_visuals";
-import { RagdollFactory } from "./unit/RagdollFactory";
-import { AGENT_CONSTANTS, ROYALE_RULES } from "../../constants";
+import { AGENT_CONSTANTS, PHYSICS, ROYALE_RULES } from "../../constants";
 import { random } from "../math/rng";
 import { pickBodyType } from "../../data/units/appearance/bodyTypes";
 import { unitEventPos } from "../events/EventPos";
@@ -216,8 +215,12 @@ export class AgentManager {
             impactY = Math.sin(angle) * IMPACT_STRENGTH * AGENT_CONSTANTS.RANDOM_DEATH_IMPACT_FACTOR;
         }
         
-        // [ARCH] 建立 Ragdoll 初始骨骼快照：deathKnockOffset 讀軀幹初速，結合 deathTimer 推導死亡擊飛位移（渲染層無狀態）。
-        a.ragdoll = RagdollFactory.createFromAgent(a, impactX, impactY);
+        // [ARCH] deathKnockOffset 讀這組初速，結合 deathTimer 推導死亡擊飛位移（渲染層無狀態）。
+        a.deathLaunch = {
+            vx: impactX * PHYSICS.DEATH_LAUNCH_IMPACT_SHARE,
+            vy: impactY * PHYSICS.DEATH_LAUNCH_IMPACT_SHARE,
+            vz: PHYSICS.DEATH_LAUNCH_SPEED_Z,
+        };
 
         engine.bus.emit('AGENT_DIED', { agent: a, groundZ, impactX, impactY });
         // SSOT: AnimationSystem will see hp <= 0 and set AnimState.DEAD

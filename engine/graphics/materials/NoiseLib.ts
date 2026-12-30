@@ -94,7 +94,6 @@ export function getGrainTile(cfg: SurfaceGrainConfig, variant: number, size: num
         persistence: cfg.persistence,
         lacunarity: cfg.lacunarity,
         threshold: 0,
-        softness: 0,
     };
 
     for (let y = 0; y < size; y++) {

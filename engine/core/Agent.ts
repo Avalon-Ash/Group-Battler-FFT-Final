@@ -6,7 +6,6 @@ import { Skill, Hex, BodyTypeId, EffectSlots, SpecialVisualStatus, AgentView, Fa
 import type { ControllerKind, Order, Stance } from "../../types";
 import { Team, Role, MovementType, AnimState, AIState, ActionState } from "../types/Enums";
 import type { AIMode } from "../../types";
-import { RagdollBone } from "../types/ragdoll";
 import { HexUtils, MapConfig } from "../utils";
 import { BTNode } from "../behaviorTree";
 import { AGENT_CONSTANTS } from "../../constants";
@@ -112,7 +111,8 @@ export class Agent {
     public deathTimer: number = 0;
     public readonly DEATH_ANIM_DURATION = AGENT_CONSTANTS.DEATH_ANIM_DURATION;
     public fullyDead: boolean = false;
-    public ragdoll: RagdollBone[] | null = null; // [ARCH] null = 未啟動，死亡時由 AgentManager 初始化
+    /** 死亡那一刻的擊飛初速（像素／秒），AgentManager 寫入；null＝沒死 */
+    public deathLaunch: { vx: number; vy: number; vz: number } | null = null;
     public animState: AnimState = AnimState.IDLE;
     public lastHitDamage: number = 0;
     public lastHitSourceId: string | null = null;

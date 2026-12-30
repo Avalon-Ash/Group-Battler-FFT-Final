@@ -8,7 +8,6 @@
 // ║         UNIT_DB（不寫死 jump）；分翼共用 GAME_APP_PARAM。 ║
 // ╚══════════════════════════════════════════════════════════╝
 
-import type { Hex } from '../../../../types';
 import { MovementType } from '../../../../types';
 import type { MapPlan, MapPlanInput } from '../../../../types/MapPlan';
 import type { RandomSource } from '../../../math/rng';
@@ -275,7 +274,7 @@ function planHeights(island: IslandData, radius: number, rand: RandomSource): Ma
 /** 長相類的不變量（起伏、崖的數量、兩翼對等、障礙物分布）：構造保證不了，不過就重抽。走得通與路的規則在 tryPlanTerrace 裡把關。 */
 function validatePlan(plan: MapPlan, island: IslandData, radius: number): boolean {
     const { tiles, neighbors } = island;
-    const { tiers, roads, obstacles, anchors } = plan;
+    const { tiers, obstacles, anchors } = plan;
     const gap = GAME_APP_PARAM.TEAMS_SPLIT_GAP_Q;
     const wingSum = [0, 0];
     const wingCount = [0, 0];

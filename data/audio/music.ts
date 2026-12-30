@@ -21,7 +21,6 @@ export interface MusicTrackDef {
     loopStart?: number;
     loopEnd?: number;
     volume: number;
-    synthPadRootFreq?: number;
 }
 
 /**
@@ -33,92 +32,80 @@ export const MUSIC_TABLE: Record<TrackId, MusicTrackDef> = {
         title: 'Soliloquy (Ambient Title)',
         files: ['assets/audio/music/soliloquy.ogg'],
         loop: true,
-        volume: 0.65,
-        synthPadRootFreq: 220.0 // A3
+        volume: 0.65
     },
     BATTLE_NORMAL: {
         id: 'BATTLE_NORMAL',
         title: 'Battle Music (Encounter)',
         files: ['assets/audio/music/battle_normal.ogg'],
         loop: true,
-        volume: 0.70,
-        synthPadRootFreq: 174.61 // F3
+        volume: 0.70
     },
     /**
      * 各地圖的戰鬥曲（2026-10-19 換成各圖專屬曲，來源與授權見 docs/ASSET_LEDGER.md、CREDITS.md；響度對齊約 −11 LUFS）。
-     * synthPadRootFreq 是檔案載入失敗時的合成墊音根音，各圖錯開。
      */
     BATTLE_VOID: {
         id: 'BATTLE_VOID',
         title: 'Galactic Temple (Void battle)',
         files: ['assets/audio/music/battle_void.ogg'],
         loop: true,
-        volume: 0.70,
-        synthPadRootFreq: 138.59 // C#3
+        volume: 0.70
     },
     BATTLE_FOREST: {
         id: 'BATTLE_FOREST',
         title: 'Beautiful Forest [Orchestra] (Forest battle)',
         files: ['assets/audio/music/battle_forest.ogg'],
         loop: true,
-        volume: 0.70,
-        synthPadRootFreq: 196.00 // G3
+        volume: 0.70
     },
     BATTLE_ICE: {
         id: 'BATTLE_ICE',
         title: 'Icy Realm - Seven and Eight (Ice battle)',
         files: ['assets/audio/music/battle_ice.ogg'],
         loop: true,
-        volume: 0.70,
-        synthPadRootFreq: 220.00 // A3
+        volume: 0.70
     },
     BATTLE_MAGMA: {
         id: 'BATTLE_MAGMA',
         title: 'Lava Area Theme - LavaLand One Loop (Magma battle)',
         files: ['assets/audio/music/battle_magma.ogg'],
         loop: true,
-        volume: 0.70,
-        synthPadRootFreq: 146.83 // D3
+        volume: 0.70
     },
     BATTLE_DESERT: {
         id: 'BATTLE_DESERT',
         title: 'Fantasy Music - The Eternal Sands (Desert battle)',
         files: ['assets/audio/music/battle_desert.ogg'],
         loop: true,
-        volume: 0.70,
-        synthPadRootFreq: 164.81 // E3
+        volume: 0.70
     },
     BATTLE_TENSE: {
         id: 'BATTLE_TENSE',
         title: 'Tiny Swords Duel (Tense Climax)',
         files: ['assets/audio/music/battle_tense.ogg'],
         loop: true,
-        volume: 0.75,
-        synthPadRootFreq: 146.83 // D3
+        volume: 0.75
     },
     VICTORY_STING: {
         id: 'VICTORY_STING',
         title: 'Victory Fanfare Short',
         files: ['assets/audio/music/victory_sting.ogg'],
         loop: false,
-        volume: 0.85,
-        synthPadRootFreq: 261.63 // C4
+        volume: 0.85
     },
     VICTORY_RED_STING: {
         id: 'VICTORY_RED_STING',
         title: 'Orcs Victorious 2024 (Red victory)',
         files: ['assets/audio/music/victory_red_dark.ogg'],
         loop: false,
-        volume: 0.80,
-        synthPadRootFreq: 196.00 // G3
+        volume: 0.80
     },
     DEFEAT_STING: {
         id: 'DEFEAT_STING',
         title: 'Game Over - Repeating Dream',
         files: ['assets/audio/music/defeat_sting.ogg'],
         loop: false,
-        volume: 0.80,
-        synthPadRootFreq: 196.00 // G3
+        volume: 0.80
     }
 };
 

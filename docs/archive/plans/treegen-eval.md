@@ -1,6 +1,6 @@
 # TreeGen Studio 評估（森林的樹與石頭形狀）
 
-> 12-22 起：樹與地被全部改用 TreeGen 新流程烘，見 [ADR 0063](../adr/0063-slopes-linked-scenery-and-treegen-plants.md)；下面的五棵地標已被取代。
+> 12-22 起：樹與地被全部改用 TreeGen 新流程烘，見 [ADR 0063](../../adr/0063-slopes-linked-scenery-and-treegen-plants.md)；下面的五棵地標已被取代。
 
 > 2026-12-15，主席只讀評估；沒裝套件、沒匯出任何模型、沒改程式。**使用者 12-15 卡片選「不採用」**，待辦那一列已刪。
 

@@ -10,12 +10,10 @@ import { HexUtils } from "../../utils";
 import { SkillExecutor } from "./SkillExecutor";
 import { isSkillTarget } from "../../core/SkillQueries";
 import { runEndActions, runImpactActions } from "./SkillActions";
-import { HazardManager } from "./HazardManager";
 import { castAim } from "./SkillStateMachine";
 import { ISO_SCALE_Y, COMBAT_PARAM, PROJECTILE_RULES } from "../../../constants";
 import { random } from "../../math/rng";
 import { unitEventPos, pointEventPos } from "../../events/EventPos";
-import { sameSide } from '../../core/Allegiance';
 
 export class ProjectileSystem {
   private pool: Projectile[] = [];
@@ -229,7 +227,6 @@ export class ProjectileSystem {
     return {
       id: "",
       active: false,
-      createdAt: 0,
       lifespan: 0,
       x: 0,
       y: 0,

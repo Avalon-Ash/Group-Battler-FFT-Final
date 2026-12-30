@@ -9,7 +9,6 @@ import { HexUtils } from '../engine/utils';
 import { BLOCK_HEIGHT, FORCED_MOVE } from '../constants';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
 import { CCManager } from '../engine/systems/combat/CCManager';
-import { SkillExecutor } from '../engine/systems/combat/SkillExecutor';
 import { resolveForcedMove, planDashPath, computeImpactDamage } from '../engine/systems/combat/ForcedMove';
 import { canStepUp } from '../engine/math/ClimbRule';
 import { actionsFromFlat, readFlatFields } from '../data/skills/flatView';
@@ -35,11 +34,6 @@ describe('ForcedMove', () => {
         return a;
     }
     const setHeight = (q: number, tiers: number) => engine.map.heightMap.set(HexUtils.key({ q, r: 0 }), tiers * BLOCK_HEIGHT);
-    const dirPlusQ = () => {
-        const a = HexUtils.toPx(0, 0, engine.mapConfig);
-        const b = HexUtils.toPx(1, 0, engine.mapConfig);
-        return { x: b.x - a.x, y: b.y - a.y };
-    };
     /** 從目標左邊一格往右推 */
     const push = (src: Agent, tgt: Agent, force: number, type: 'KNOCKBACK' | 'PULL' = 'KNOCKBACK') => {
         const o = HexUtils.toPx(tgt.q - 1, 0, engine.mapConfig);

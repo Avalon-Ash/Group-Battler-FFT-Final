@@ -21,13 +21,11 @@ export interface NoiseFieldConfig {
     lacunarity: number;
     /** 遮罩裁切門檻，低於此值視為透明 */
     threshold: number;
-    /** 門檻邊緣的軟化寬度（0 = 硬邊） */
-    softness: number;
 }
 
 export interface SurfaceGrainConfig {
     enabled: boolean;
-    /** fbm 設定（threshold/softness 在灰階顆粒模式下不使用裁切，僅控制對比） */
+    /** fbm 設定（threshold 在灰階顆粒模式下不使用裁切，僅控制對比） */
     octaves: number;
     frequency: number;
     persistence: number;

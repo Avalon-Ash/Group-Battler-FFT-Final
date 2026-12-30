@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FX_REPLACED } from '../data/vfx/registry/skill_films';
 import { VFX_FILMS } from '../data/vfx/parts/filmManifest';
-import { VFX_REGISTRY } from '../data/vfx/VFXRegistry';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
 import { fxFilmIds, skillFilmIds } from '../data/vfx/skillFilmIds';
 import ults from '../engine/render3d/fx/eteru-ults/ults.json';

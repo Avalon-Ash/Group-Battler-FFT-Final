@@ -60,11 +60,6 @@ export class AudioSystem {
         this.audioEngine.playMusic('SHOWCASE_AMBIENT', AUDIO_EVENT_PARAM.INITIAL_FADE_S);
     }
 
-    /** 取得此 AudioSystem 的擁有者 Token */
-    public getOwnerToken(): symbol {
-        return this.ownerToken;
-    }
-
     /** 取得底層 AudioEngine 實例（供 UI 設定或測試使用） */
     public getEngine(): AudioEngine {
         return this.audioEngine;

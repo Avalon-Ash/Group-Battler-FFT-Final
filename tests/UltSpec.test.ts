@@ -14,7 +14,7 @@ import { VFX_REGISTRY } from '../data/vfx/VFXRegistry';
 import { HexUtils } from '../engine/utils';
 import { HEX_SIZE } from '../constants';
 import type { Skill, MapConfig } from '../types';
-import type { VFXAsset, EmitterConfig } from '../types/VFXSchema';
+import type { EmitterConfig } from '../types/VFXSchema';
 import type { PartSpec } from '../engine/renderers/vfxparts/PartSpec';
 
 /** 擴張的環：格框 ring 或衝擊波 wave（2026-12-19 起奧義的擴張環改用 wave，規則不變） */

@@ -77,7 +77,6 @@ describe('SequenceTargetBinding (F02)', () => {
             const target = engine.agents[1];
             const initialAnchor = VisualMath.getUnitAnchor(target, engine);
 
-            const dispatchedTargets: Point3D[] = [];
             const testAction: VFXAction = { type: 'BEAM', style: 'GENERIC_BEAM', delay: 0.3 };
             const sequence: VFXSequence = { id: 'test_seq', actions: [testAction] };
 

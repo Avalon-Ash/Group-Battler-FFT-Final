@@ -26,6 +26,7 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "strictNullChecks": true,
+    "noUnusedLocals": true,
     "incremental": true,
     "tsBuildInfoFile": "./tools/ui-e2e/out/tsconfig.tsbuildinfo"
   },
