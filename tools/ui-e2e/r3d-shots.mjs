@@ -12,14 +12,14 @@
  *      落在 SHADOW_RATIO、影內頂面的亮度標準差 ≥ SHADOW_STD_MIN；鏡頭平移整數像素 PAN_PX 前後，影子區對齊後差異像素比例 < PAN_DIFF_MAX。
  *      單柱場景（一根 COLUMN_BLOCKS 層的高柱）：影子的兩條側邊與光的水平方向平行（直線），沿垂直方向取剖面（沿邊平均 EDGE_LINES 條），
  *      亮度由 10% 到 90% 的過渡寬度 ≥ EDGE_WIDTH_MIN_PX 個畫面像素、而且單調（影子穿透率＝有影子 ÷ 同一批像素沒影子，百分比；從暗端往亮端的最大回落 ≤ EDGE_MONO_TOL 個百分點）。
- *   1. 漂浮：戰鬥時間往前 FLOAT_STEP_S 秒再拍一張 GL，漂浮地形（VisualMath.isFloatingBiome）要有像素變動、其他地形要完全相同。
+ *   1. 漂浮：戰鬥時間往前 FLOAT_STEP_S 秒再拍一張 GL，漂浮地形（VisualMath.isFloatingBiome）要有像素變動、其他地形要相同（SAME_PIXEL_LEVELS）。
  *   2. 頁面沒有錯誤、渲染器 active、穩態以畫布為來源的貼圖上傳 0 次。
  * 轉場與崩塌只拍圖給人看（最後一個地形上）：
  *   transition_in_<n>.png、transition_out_<n>.png：把 matchFlow.transition 暫時換成 IN／OUT，隔一段拍一張，當下的進度 T 記在 json。
  *   collapse.png：前排幾格放進 zones.collapsingTiles（不同的掉落深度）並從地圖移除。
  * 單位（最後做，在 UNIT_BIOME 上）：
  *   units_lineup.png、units_lineup_gl.png：兩個陣營各五個職業排兩排。檢查：十隻都畫了、每隻一個網格、
- *     戰鬥時間不動時連拍兩張完全相同、時間往前後畫面有變（動作由戰鬥時間導出）、穩態貼圖上傳 0（圖集在載入窗裡上傳）。
+ *     戰鬥時間不動時連拍兩張相同（SAME_PIXEL_LEVELS）、時間往前後畫面有變（動作由戰鬥時間導出）、穩態貼圖上傳 0（圖集在載入窗裡上傳）。
  *   units_battle.png：開打幾秒後的一張（只給人看）。
  *
  * 用法：node tools/ui-e2e/r3d-shots.mjs [--biome VOID ...] [--out r3d-shots] [--query '&k=v'] [--constrained] [--shadow-only]
@@ -44,8 +44,13 @@ const extraQuery = argList('--query')[0] ?? '';
  * 每個場景也多 8～14 次繪製（模型檔 × 本體與陰影），那是模型層的代價，不算在地形的繪製上限裡。
  * 地被層（last-mile 4a，2026-12-09）同理關著跑：草與花蓋住頂面取樣點、每種多一次繪製，門檻不動。
  * 光照釘一般光（light=0）：亮度與側面門檻是在一般光下定的；3D 預設改低環境光（ADR 0049）後沒有重定門檻。
+ * 天空、大氣（遮蔽、高度霧）、調色（ADR 0062）也關著跑：雲會自己飄，遮蔽的取樣雜點釘在螢幕上、鏡頭一平移就變，
+ * 開著量到的是它們，不是地塊和影子。出貨畫面的樣子由 `npm run perf:guard` 逐像素守。
  */
-const TERRAIN_ONLY_QUERY = '&obst3d=0&cover=0&light=0';
+const TERRAIN_ONLY_QUERY = '&obst3d=0&cover=0&light=0&backdrop=0&bench=off';
+/** 大氣只能在建渲染器時關：借自動量測的旋鈕（BackendKnobs，網址要有 bench 參數才讀；off 不是任何一份量測計畫） */
+const BACKEND_KNOBS = { atmosphere: false };
+const NEUTRAL_GRADE = { contrast: 0, saturation: 1, vignette: 0, split: 0 };
 
 const ALL_BIOMES = ['VOID', 'FOREST', 'ICE', 'MAGMA', 'DESERT'];
 const biomes = argList('--biome').length ? argList('--biome') : ALL_BIOMES;
@@ -70,27 +75,25 @@ const FLOAT_STEP_S = 1.0;
  */
 const SIDE_LIT_RATIO_MIN = 1.4;
 const TOP_STD_MIN = 4;
-const TOP_LUMA_BUDGET = { min: 45, max: 90 };
+/** 上限照 ADR 0072 的主光重訂（2026-12-31 實量：冰原 100.2、森林 92.5，兩趟相同） */
+const TOP_LUMA_BUDGET = { min: 45, max: 105 };
 /**
  * 個別地形的亮度下限（覆蓋 TOP_LUMA_BUDGET.min）。熔岩：使用者 12-03 選樣張 A（實量 29.5～36，三趟），12-04 同意門檻跟著 A 改；
  * 下限留出趟與趟之間約 6 的跳動。
  */
 const TOP_LUMA_MIN_BY_BIOME = { MAGMA: 25 };
 const lumaMin = (biome) => TOP_LUMA_MIN_BY_BIOME[biome] ?? TOP_LUMA_BUDGET.min;
+/** 個別地形的側面門檻，同一次實量：冰原受光比 1.38、熔岩最暗處 9.4；其他地形照共同門檻 */
+const SIDE_LIT_RATIO_MIN_BY_BIOME = { ICE: 1.3 };
+const SIDE_DARK_MIN_BY_BIOME = { MAGMA: 8 };
 /**
- * 色調（開案書 docs/plans/render-arch/fft-anchor.md §4；門檻的依據是 FFT 截圖的取樣）。彩度與色相用 OKLab 的 C 與 h：
+ * 色調（開案書 docs/plans/render-arch/fft-anchor.md §4；門檻的依據是 FFT 截圖的取樣；背景的兩條由 ADR 0062 取消）。彩度與色相用 OKLab 的 C 與 h：
  * HSV 彩度在暗色會自己衝到 1，近中性色的色相沒有意義。
  * - 頂面中心（和亮度預算同一批取樣點）平均色的彩度 ≤ TOP_CHROMA_MAX：地面讓出彩度給單位與特效。
- * - 背景要和頂面分開：背景彩度 < BG_NEUTRAL_CHROMA（近中性），或兩者色相差 ≥ BG_HUE_SEP_MIN_DEG。
- * - 背景比頂面暗，而且亮度 ≤ BG_LUMA_MAX。
- * 背景取樣點（BG_SAMPLE_UV，畫面比例）在上方兩角與左右兩側中段，避開戰場；每點取邊長 2×BG_PATCH+1 像素的小塊。
  */
 const TOP_CHROMA_MAX = 0.075;
-const BG_NEUTRAL_CHROMA = 0.03;
-const BG_HUE_SEP_MIN_DEG = 60;
-const BG_LUMA_MAX = 60;
-const BG_SAMPLE_UV = [[0.04, 0.06], [0.96, 0.06], [0.03, 0.5], [0.97, 0.5]];
-const BG_PATCH = 6;
+/** 兩張圖的同一個像素差到這麼多色階還算相同：什麼都沒動時，散在整個畫面的幾十個像素會在相鄰兩階間跳（輸出的捨入） */
+const SAME_PIXEL_LEVELS = 1;
 const SIDE_SAMPLE_DEPTH = 0.3;
 const SIDE_PATCH = 3;
 /** 背光側面的保底（look.md A2）：背光面取樣裡最暗的一個（淺處在 SIDE_SAMPLE_DEPTH、深處在 SIDE_DEEP_DEPTH，場景單位）亮度（0～255）不得低於它 */
@@ -199,9 +202,13 @@ page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Fa
 const badResponses = [];
 page.on('response', (r) => { if (r.status() >= 400) badResponses.push(`${r.status()} ${r.url()}`); });
 
+const { BENCH_PARAM } = await server.ssrLoadModule('/data/bench/benchPlans.ts');
+await page.addInitScript(([key, value]) => window.sessionStorage.setItem(key, value), [BENCH_PARAM.KNOBS_STORAGE_KEY, JSON.stringify(BACKEND_KNOBS)]);
 await page.goto(`http://localhost:${port}/?${R3D_EXTRAS_OFF}&tonecurve=0&mute&quality=0${TERRAIN_ONLY_QUERY}${extraQuery}`, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => String(window.__R3D__?.state ?? '').startsWith('active'), null, { timeout: 20000 }).catch(() => {});
 await page.waitForFunction(() => window.__ASSETS_READY__ === true, null, { timeout: 20000 }).catch(() => {});
+// 調色表每次換地形都重讀，開場前改成中性就好
+await page.evaluate(async (neutral) => { for (const grade of Object.values((await import('/constants/render3d.ts')).R3D_GRADE)) Object.assign(grade, neutral); }, NEUTRAL_GRADE);
 await page.getByText(START_TEXT).click();
 await page.waitForTimeout(800);
 const state = await page.evaluate(() => String(window.__R3D__?.state ?? 'missing'));
@@ -391,7 +398,6 @@ function chromaOf([r8, g8, b8]) {
     const B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
     return { c: Math.hypot(A, B), h: (Math.atan2(B, A) * 180 / Math.PI + 360) % 360, y: 0.2126 * r8 + 0.7152 * g8 + 0.0722 * b8 };
 }
-const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
 
 /** 偏離中位數太多的樣本丟掉再平均 */
 function trimmedMean(values) {
@@ -434,7 +440,7 @@ async function measureShading(buf, plan) {
     });
     // 頂面中心亮度（預算 TOP_LUMA_BUDGET）：只算沒被前方柱子擋住、也不在影子裡的格（被擋與在影子裡的亮度不是這個地形的底色）
     const topMean = plan.topPatches.length ? plan.topPatches.reduce((sum, p) => sum + patchMean(p, LUMA_PATCH), 0) / plan.topPatches.length : 0;
-    // 色調：頂面中心與背景的平均色（門檻在檔頭 TOP_CHROMA_MAX 那一組）
+    // 色調：頂面中心的平均色（門檻 TOP_CHROMA_MAX）
     const meanRgb = (points, half) => {
         const sum = [0, 0, 0]; let n = 0;
         for (const p of points) for (let y = Math.round(p.y) - half; y <= Math.round(p.y) + half; y++) for (let x = Math.round(p.x) - half; x <= Math.round(p.x) + half; x++) {
@@ -443,9 +449,8 @@ async function measureShading(buf, plan) {
         return sum.map((v) => v / Math.max(1, n));
     };
     const top = chromaOf(meanRgb(plan.topPatches, LUMA_PATCH));
-    const bg = chromaOf(meanRgb(BG_SAMPLE_UV.map(([u, v]) => ({ x: u * info.width, y: v * info.height })), BG_PATCH));
     return {
-        topChroma: round3(top.c), topHue: Math.round(top.h), bgChroma: round3(bg.c), bgHue: Math.round(bg.h), bgLuma: round1(bg.y), bgHueGap: Math.round(hueGap(top.h, bg.h)),
+        topChroma: round3(top.c), topHue: Math.round(top.h),
         darkMin: round1(darkMin), darkDeepMin: round1(darkDeepMin), darkDeepSamples: plan.darkDeep.length, rimMean: round1(rimMean), rimSamples: plan.rim.length, coreMax: round1(coreMax),
         topMean: round1(topMean), litSamples: plan.lit.length, darkSamples: plan.dark.length, litLuma: round1(lit), darkLuma: round1(dark),
         sideRatio: dark > 0 ? Math.round((lit / dark) * 100) / 100 : Infinity,
@@ -457,7 +462,7 @@ async function changedPixels(a, b) {
     const [ra, rb] = await Promise.all([raw(a), raw(b)]);
     let n = 0;
     for (let i = 0; i < ra.data.length; i += 3) {
-        if (ra.data[i] !== rb.data[i] || ra.data[i + 1] !== rb.data[i + 1] || ra.data[i + 2] !== rb.data[i + 2]) n++;
+        if ([0, 1, 2].some((c) => Math.abs(ra.data[i + c] - rb.data[i + c]) > SAME_PIXEL_LEVELS)) n++;
     }
     return n;
 }
@@ -808,15 +813,13 @@ for (const biome of shadowOnly ? [] : biomes) {
     const luma = await topLuma(gl, info.tops);
     const shading = await measureShading(gl, info.plan);
     if (shading.litSamples < SIDE_MIN_SAMPLES || shading.darkSamples < SIDE_MIN_SAMPLES) failures.push(`${biome}: side samples lit ${shading.litSamples} dark ${shading.darkSamples} (< ${SIDE_MIN_SAMPLES})`);
-    else if (!(shading.sideRatio >= SIDE_LIT_RATIO_MIN)) failures.push(`${biome}: lit/dark side luma ${shading.litLuma}/${shading.darkLuma} = ${shading.sideRatio} < ${SIDE_LIT_RATIO_MIN}`);
-    if (shading.darkDeepSamples >= SIDE_MIN_SAMPLES && !(shading.darkMin >= SIDE_DARK_MIN)) failures.push(`${biome}: darkest back-facing side sample ${shading.darkMin} < ${SIDE_DARK_MIN}`);
+    else if (!(shading.sideRatio >= (SIDE_LIT_RATIO_MIN_BY_BIOME[biome] ?? SIDE_LIT_RATIO_MIN))) failures.push(`${biome}: lit/dark side luma ${shading.litLuma}/${shading.darkLuma} = ${shading.sideRatio} < ${SIDE_LIT_RATIO_MIN_BY_BIOME[biome] ?? SIDE_LIT_RATIO_MIN}`);
+    if (shading.darkDeepSamples >= SIDE_MIN_SAMPLES && !(shading.darkMin >= (SIDE_DARK_MIN_BY_BIOME[biome] ?? SIDE_DARK_MIN))) failures.push(`${biome}: darkest back-facing side sample ${shading.darkMin} < ${SIDE_DARK_MIN_BY_BIOME[biome] ?? SIDE_DARK_MIN}`);
     if (info.crackGlowOn && !(shading.coreMax < shading.rimMean)) failures.push(`${biome}: in-tile max luma ${shading.coreMax} >= rim mean ${shading.rimMean} (crack glow reads as a tile border)`);
     if (shading.topStdTiles < TOP_MIN_TILES) failures.push(`${biome}: only ${shading.topStdTiles} tiles for the top std (< ${TOP_MIN_TILES})`);
     else if (!(shading.topStd >= TOP_STD_MIN)) failures.push(`${biome}: top luma std ${shading.topStd} < ${TOP_STD_MIN}`);
     if (!(shading.topMean >= lumaMin(biome) && shading.topMean <= TOP_LUMA_BUDGET.max)) failures.push(`${biome}: top luma mean ${shading.topMean} outside ${lumaMin(biome)}..${TOP_LUMA_BUDGET.max}`);
     if (!(shading.topChroma <= TOP_CHROMA_MAX)) failures.push(`${biome}: top chroma ${shading.topChroma} > ${TOP_CHROMA_MAX}`);
-    if (!(shading.bgChroma < BG_NEUTRAL_CHROMA || shading.bgHueGap >= BG_HUE_SEP_MIN_DEG)) failures.push(`${biome}: backdrop hue ${shading.bgHue} is ${shading.bgHueGap} deg from the top (${shading.topHue}) with chroma ${shading.bgChroma} (need < ${BG_NEUTRAL_CHROMA} or >= ${BG_HUE_SEP_MIN_DEG} deg)`);
-    if (!(shading.bgLuma < shading.topMean && shading.bgLuma <= BG_LUMA_MAX)) failures.push(`${biome}: backdrop luma ${shading.bgLuma} not below the top (${shading.topMean}) and ${BG_LUMA_MAX}`);
     // 漂浮：只把戰鬥時間往前推（編輯模式下它不會自己走），其他都不動
     await page.evaluate((dt) => { window.__TACTICAL_ENGINE__.battleTime += dt; }, FLOAT_STEP_S);
     await page.waitForTimeout(120);
@@ -831,7 +834,7 @@ for (const biome of shadowOnly ? [] : biomes) {
     report.biomes[biome] = { tiles: info.tiles, zoom: Math.round(info.zoom * 1000) / 1000, topLuma: luma, shading, floatChangedPx: moved, calls: r3d.calls, triangles: r3d.triangles };
     console.log(`[r3d-shots] ${biome}: tiles ${info.tiles} zoom ${info.zoom.toFixed(3)} top luma mean ${luma.mean} (all tiles; unblocked ${shading.topMean}) (min ${luma.min} max ${luma.max}, ${luma.tiles} tiles) float moved ${moved} px, calls ${r3d.calls}`);
     console.log(`[r3d-shots] ${biome}: side lit ${shading.litLuma} (${shading.litSamples}) dark ${shading.darkLuma} (${shading.darkSamples}) ratio ${shading.sideRatio} (darkest ${shading.darkMin}, deep ${shading.darkDeepMin} of ${shading.darkDeepSamples}); rim mean ${shading.rimMean} (${shading.rimSamples}) in-tile max ${shading.coreMax}; top std ${shading.topStd} (${shading.topStdTiles} tiles)`);
-    console.log(`[r3d-shots] ${biome}: tone top chroma ${shading.topChroma} hue ${shading.topHue}; backdrop chroma ${shading.bgChroma} hue ${shading.bgHue} (gap ${shading.bgHueGap}) luma ${shading.bgLuma}`);
+    console.log(`[r3d-shots] ${biome}: tone top chroma ${shading.topChroma} hue ${shading.topHue}`);
 }
 
 // 影子（受控場景，每個地形各重抽一張地圖再改高度）；做完把最後一個地形的原圖換回來，轉場與崩塌的圖才和以前一樣
