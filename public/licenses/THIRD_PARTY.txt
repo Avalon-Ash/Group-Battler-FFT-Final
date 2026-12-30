@@ -630,8 +630,8 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 ================================================================================
-react 19.3.0 (MIT)
-react-dom 19.3.0 (MIT)
+react 19.3.1 (MIT)
+react-dom 19.3.1 (MIT)
 scheduler 0.28.0 (MIT)
 ================================================================================
 
