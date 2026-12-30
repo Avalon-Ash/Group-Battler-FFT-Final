@@ -75,14 +75,16 @@ const FLOAT_STEP_S = 1.0;
  */
 const SIDE_LIT_RATIO_MIN = 1.4;
 const TOP_STD_MIN = 4;
-/** 上限照 ADR 0072 的主光重訂（2026-12-31 實量：冰原 100.2、森林 92.5，兩趟相同） */
-const TOP_LUMA_BUDGET = { min: 45, max: 105 };
+const TOP_LUMA_BUDGET = { min: 45, max: 90 };
 /**
  * 個別地形的亮度下限（覆蓋 TOP_LUMA_BUDGET.min）。熔岩：使用者 12-03 選樣張 A（實量 29.5～36，三趟），12-04 同意門檻跟著 A 改；
  * 下限留出趟與趟之間約 6 的跳動。
  */
 const TOP_LUMA_MIN_BY_BIOME = { MAGMA: 25 };
 const lumaMin = (biome) => TOP_LUMA_MIN_BY_BIOME[biome] ?? TOP_LUMA_BUDGET.min;
+/** 個別地形的亮度上限，照 ADR 0072 的主光重訂（2026-12-31 實量：冰原 100.2、森林 92.5，兩趟相同）；其他地形照共同門檻 */
+const TOP_LUMA_MAX_BY_BIOME = { ICE: 105, FOREST: 97 };
+const lumaMax = (biome) => TOP_LUMA_MAX_BY_BIOME[biome] ?? TOP_LUMA_BUDGET.max;
 /** 個別地形的側面門檻，同一次實量：冰原受光比 1.38、熔岩最暗處 9.4；其他地形照共同門檻 */
 const SIDE_LIT_RATIO_MIN_BY_BIOME = { ICE: 1.3 };
 const SIDE_DARK_MIN_BY_BIOME = { MAGMA: 8 };
@@ -706,7 +708,7 @@ async function checkShadow(biome) {
         if (!(result.ratio >= SHADOW_RATIO.min && result.ratio <= SHADOW_RATIO.max)) failures.push(`${biome}: shadow/lit top luma ${result.shadowLuma}/${result.litLuma} = ${result.ratio} outside ${SHADOW_RATIO.min}..${SHADOW_RATIO.max}`);
         if (!(result.shadowStd >= SHADOW_STD_MIN)) failures.push(`${biome}: top luma std inside shadow ${result.shadowStd} < ${SHADOW_STD_MIN}`);
     }
-    if (!(litMean >= lumaMin(biome) && litMean <= TOP_LUMA_BUDGET.max)) failures.push(`${biome}: lit flat top luma ${result.litLuma} outside ${lumaMin(biome)}..${TOP_LUMA_BUDGET.max}`);
+    if (!(litMean >= lumaMin(biome) && litMean <= lumaMax(biome))) failures.push(`${biome}: lit flat top luma ${result.litLuma} outside ${lumaMin(biome)}..${lumaMax(biome)}`);
     result.calls = (await page.evaluate(() => window.__R3D__.info())).calls;
     const shadowBudget = await callBudget(biome);
     if (result.calls > shadowBudget) failures.push(`${biome}: shadow scene ${result.calls} draw calls > ${shadowBudget}`);
@@ -818,7 +820,7 @@ for (const biome of shadowOnly ? [] : biomes) {
     if (info.crackGlowOn && !(shading.coreMax < shading.rimMean)) failures.push(`${biome}: in-tile max luma ${shading.coreMax} >= rim mean ${shading.rimMean} (crack glow reads as a tile border)`);
     if (shading.topStdTiles < TOP_MIN_TILES) failures.push(`${biome}: only ${shading.topStdTiles} tiles for the top std (< ${TOP_MIN_TILES})`);
     else if (!(shading.topStd >= TOP_STD_MIN)) failures.push(`${biome}: top luma std ${shading.topStd} < ${TOP_STD_MIN}`);
-    if (!(shading.topMean >= lumaMin(biome) && shading.topMean <= TOP_LUMA_BUDGET.max)) failures.push(`${biome}: top luma mean ${shading.topMean} outside ${lumaMin(biome)}..${TOP_LUMA_BUDGET.max}`);
+    if (!(shading.topMean >= lumaMin(biome) && shading.topMean <= lumaMax(biome))) failures.push(`${biome}: top luma mean ${shading.topMean} outside ${lumaMin(biome)}..${lumaMax(biome)}`);
     if (!(shading.topChroma <= TOP_CHROMA_MAX)) failures.push(`${biome}: top chroma ${shading.topChroma} > ${TOP_CHROMA_MAX}`);
     // 漂浮：只把戰鬥時間往前推（編輯模式下它不會自己走），其他都不動
     await page.evaluate((dt) => { window.__TACTICAL_ENGINE__.battleTime += dt; }, FLOAT_STEP_S);

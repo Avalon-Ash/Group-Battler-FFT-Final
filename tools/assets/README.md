@@ -17,7 +17,7 @@ Standalone tools for making and checking art assets. Nothing here runs in the ga
 Pastes candidate images onto real game captures at their on-screen height, plus a grayscale cell and a nearest-neighbor zoom per candidate. Used by the `art-round` skill for the hero-asset gate. Exit 1 when a candidate has no transparent pixel (baked background).
 
 ### Command:
-Run `npm run r3d:shots` first to make the backgrounds (terrain only: obstacle models and ground cover are off).
+Run `npm run r3d:shots` first to make the backgrounds (terrain only: obstacle models, ground cover, sky, haze and colour grading are off, so the ground is plainer than in the shipped game).
 
 ```bash
 python tools/assets/art-board.py <candidate.png ...> --bg tools/ui-e2e/out/r3d-shots/FOREST.png tools/ui-e2e/out/r3d-shots/MAGMA.png --height 43 --out tools/ui-e2e/out/board.png
