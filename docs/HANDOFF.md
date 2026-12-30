@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-**網頁分頁與手機主畫面有圖示了（12-29，藍紅法師對峙，`tools/assets/app-icon/build.py` 一次重產全部尺寸），接著待機，等使用者說做哪一包。** 做法已定、他點了就能開工的：`r3d:shots` 的門檻照現在的畫面重訂、格線量尺改量線上、守衛 hook 去重（都在 [待辦](TODO.md)）。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
+**沒有進行中的工作，待機，等使用者說做哪一包（12-30 下午換班，使用者說「讓所有都換班吧」）。** 手上沒有任何有效的合併、push、Cloud Run、刪除或花費同意，下一包都要重新用卡片問（三題分開）；沒有開著的卡片、沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。沒 push 的提交看 `git log origin/main..main`，下次問上線時一起問。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。 做法已定、他點了就能開工的：`r3d:shots` 的門檻照現在的畫面重訂、格線量尺改量線上、守衛 hook 去重（都在 [待辦](TODO.md)）。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
 
 開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
@@ -22,7 +22,7 @@
 - **毀滅隕石**（12-28）：換成特效庫 #4911 slagfall，即時版另外打一包（`eteru-ults/atlas.js`）。
 - **鏡頭**：觀戰站定看全場、奧義才推近；參數全在 `constants/camera.ts`，使用者四項在 SETTINGS 的 CAMERA 頁（[ADR 0086](adr/0086-the-camera-stands-still.md)）。直向手機站定時約三成的人在畫面外。**地面**：一格只畫一種貼地的東西（[ADR 0085](adr/0085-one-ground-kind-per-hex.md)）。
 - **效能**：桌機 20 隻 331、40 隻 240、40 隻＋奧義 182 FPS；加奧義卡在主程式，減像素查過不做。動效能前先讀 [成果與坑](plans/perf-lessons-2026-12-25.md) 和 [phone-perf §13、§14](plans/phone-perf.md)。
-- **單位**：站姿、握持、打擊節奏、控場動作、頭頂標記（ADR 0068～0071）；藍隊男輔助的辮子改跟著背走，被擊退、被拉走不再陷進衣服（12-30）；量造形與動作破綻用 `pipeline\model-check\`（說明在 `pipeline\README.md` 最後一段）；坑在 [unit-remodel](plans/unit-remodel.md)，腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\`。單位外觀、打光或鏡頭大改後，`docs/readme/` 的圖要用 `readme.sh` 重錄（12-29 錄過一次；片段與起訖寫在腳本開頭，`strip.py` 排連續格）。
+- **單位**：站姿、握持、打擊節奏、控場動作、頭頂標記（ADR 0068～0071）；藍隊男輔助的辮子改跟著背走，被擊退、被拉走不再陷進衣服（12-30）；量造形與動作破綻用 `pipeline\model-check\`（說明與 12-30 夜間重掃 20 隻的結果在 `pipeline\README.md` 最後一段：沒有要修的；手機版模型沒重掃）；坑在 [unit-remodel](plans/unit-remodel.md)，腳本在 `C:\Git\_asset_staging\units3d_src\pipeline\`。單位外觀、打光或鏡頭大改後，`docs/readme/` 的圖要用 `readme.sh` 重錄（12-29 錄過一次；片段與起訖寫在腳本開頭，`strip.py` 排連續格）。
 - **打光**（[ADR 0072](adr/0072-every-light-has-one-job.md)、[light-design](plans/light-design.md)）、**PLAY 回饋**（[play-feel §2.5](plans/play-feel.md)）、**大整理**（[cleanup-2026-12-23](plans/cleanup-2026-12-23.md)；最後一個有 2.5D 的版本是本機標籤 `archive/last-25d`）。
 - **已定案，不重問**：擊殺播報維持自製語音「領主 4」；架構輸出只藏入口、程式留著；git 歷史不動；Cloud Run 要使用者點頭，問上線時同一張卡片問。
 
@@ -33,7 +33,7 @@
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
 - **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-28 起和 GitHub Pages 同一版；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
-- **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。`C:\Git\_wt_heavy-sfx` 的內容已在 `main`、忽略檔也查過，等 Codex 背景服務（12-29 時還在，PID 42380，不是我們能結束的）結束就拆，連登記列一起刪。
+- **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。
 - **本機分支**：`exp/fx-split`、`exp/bridge-pages` 是沒採用的效能試作，留著給手機那包用。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
 - **PLAY 回饋來了先讀**：[play-feel](plans/play-feel.md) §2.2、§2.3、§3 與 [ADR 0056](adr/0056-play-moba-mouse-and-touch-only-slowmo.md)。先重現，再分成缺陷、設計改動、調校；沒有證據的修正不做。
@@ -67,7 +67,7 @@
 ## 2. 等使用者回答
 
 - 目前沒有。
-- 已答、不重問：藍隊男弓手放箭約 0.08 秒衣褲從披風戳出兩小塊，先不修（12-30 卡片只選辮子）；舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
+- 已答、不重問：藍隊男弓手放箭約 0.08 秒衣褲從披風戳出兩小塊，先不修（12-30 卡片只選辮子；同一件披風在暈、逃跑時下緣有一塊顏色略深的補丁，還沒回真戰場確認）；舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
 - 知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣，而且不跳「舊規則」提示；存過 Quick Cast 的瀏覽器照舊值。
 
 ## 3. 常用指令
