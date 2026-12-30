@@ -40,7 +40,6 @@ const ULT_ARCHETYPE_PARAM = {
 
 import { VFXSequence, VFXAction } from "../../types/VFXSchema";
 import { Team } from "../../types";
-import { ULT_FALL } from "../../constants";
 import { DEFAULT_SKILL_DB } from "../../skillDatabase";
 import { openingBeat } from "./ult_contact";
 import { ULT_VISUALS, ultImpactDelay } from "./ult_visuals";
@@ -245,14 +244,8 @@ function fillFactionDefaults(prefix: string, primary: string, secondary: string,
             switch (ultConfig.archetype) {
                 case 'HEAVEN_FALL': {
                     // 傷害在詠唱結束後再等 ultImpactDelay（等待＋落下時間）才結算；序列命中＝那一刻（VisualSystem 依同一值排起點）。
-                    // 一般版：序列從詠唱結束開始，物體落下、資產提早 HIT_LEAD 播；充能式：資產從詠唱開始，物體在詠唱結束（CHARGED_HIT_AT）才開始落
-                    const fall = ULT_FALL[ultId];
-                    const impactDelay = ultImpactDelay(ultId);
-                    const fallStart = ultConfig.charged ? U.CHARGED_HIT_AT : 0;
-                    hitAt = fallStart + impactDelay;
-                    if (!ultConfig.ownFallObject) {
-                        actions.push({ type: 'HEAVEN_FALL', style: 'METEOR', color: ultConfig.primaryColor, height: fall.height, scale: ultConfig.scale, delay: fallStart + (fall.delay ?? 0) });
-                    }
+                    // 落下物由資產自己畫，在命中那一刻落地。一般版：序列從詠唱結束開始，資產提早 HIT_LEAD 播；充能式：資產從詠唱開始
+                    hitAt = (ultConfig.charged ? U.CHARGED_HIT_AT : 0) + ultImpactDelay(ultId);
                     actions.push({ type: 'PARTICLE', id: ultFx, scale: fxScale, delay: ultConfig.charged ? 0 : Math.max(0, hitAt - U.HIT_LEAD) });
                     stageShake(ultConfig.scale);
                     actions.push({ type: 'GRID_PULSE', color: ultConfig.secondaryColor, scale: pulse(ultConfig.scale * ULT_ARCHETYPE_PARAM.FALL_PULSE_MULT), delay: hitAt + ULT_ARCHETYPE_PARAM.PULSE_DELAY_S });

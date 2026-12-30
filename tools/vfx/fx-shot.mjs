@@ -4,7 +4,6 @@
  * --body：列出的鍵在身體高度播放（命中、治療、出手類）；其餘貼地播放（格子脈衝類）。
  *   光束：--keys=BEAM:DEATH_RAY:RED,BEAM:LIGHTNING_BEAM:BLUE（樣式:陣營，固定在身體高度往右下打）。
  *   死亡碎裂：--keys=DEATH:BLUE,DEATH:RED（直接呼叫 UnitShatter.spawn）。
- *   隕石：--keys=FALL:BLUE,FALL:RED（直接跑 HEAVEN_FALL METEOR 動作，高度 FALL_H）。
  *   投射物：--keys=PROJ:PROJ_BLUE_ORB:BLUE,PROJ:ARROW:RED（外觀鍵:陣營）。地圖中央放一對藍紅單位（相距 PROJ_COLS 欄），
  *     施法者對另一方發射一發 power 0 的投射物（速度 PROJ_SPEED，可入鏡）；建議 --t=0.08,0.16,0.24,0.32,0.4。
  *   詠唱：--keys=CAST:tb_u3,CAST:tr_a3（技能 id）。同一對單位，技能所屬陣營的單位對另一方開始詠唱（詠唱環、聖域、光點、能量柱）；
@@ -37,10 +36,6 @@ const CROP = { w: 220, h: 200 };
 /** 光束模式：終點相對起點的螢幕偏移（world px），截圖範圍改用 BEAM_CROP */
 const BEAM_DX = 150, BEAM_DY = 60;
 const BEAM_CROP = { w: 420, h: 240 };
-/** 隕石模式（FALL:<陣營>）：落下高度（world px）與截圖範圍（直向） */
-const FALL_H = 160;
-const FALL_CROP = { w: 300, h: 420 };
-const FALL_ZOOM = 1.0;
 /** 死亡碎裂模式（DEATH:<陣營>）的截圖範圍 */
 const DEATH_CROP = { w: 320, h: 260 };
 /** 投射物模式（PROJ:<外觀鍵>:<陣營>）：兩單位相距的欄數、投射物速度、截圖範圍 */
@@ -170,8 +165,7 @@ try {
             : key === 'SHIELD:RED' ? spot.foe : spot;
         const pairDist = spot.foe ? Math.hypot(spot.foe.x - spot.x, spot.foe.y - spot.y) : 1;
         const statusTauntZoom = Math.min(1.4, (STATUS_TAUNT_CROP.w - 110) / Math.max(1, pairDist));
-        const zoom = key.startsWith('FALL:') ? FALL_ZOOM
-            : isProj ? PROJ_ZOOM
+        const zoom = isProj ? PROJ_ZOOM
             : isHazard ? HAZARD_ZOOM
             : isStatusTaunt ? statusTauntZoom
             : isStatusHaste ? STATUS_HASTE_ZOOM
@@ -181,10 +175,9 @@ try {
             : isStatusTaunt ? { x: 480 - STATUS_TAUNT_CROP.w / 2, y: 300 - STATUS_TAUNT_CROP.h * 0.72, width: STATUS_TAUNT_CROP.w, height: STATUS_TAUNT_CROP.h }
             : isStatusHaste ? { x: 480 - STATUS_HASTE_CROP.w / 2, y: 300 - STATUS_HASTE_CROP.h * 0.72, width: STATUS_HASTE_CROP.w, height: STATUS_HASTE_CROP.h }
             : key.startsWith('DEATH:') ? { x: 480 - DEATH_CROP.w / 2, y: 300 - DEATH_CROP.h * 0.7, width: DEATH_CROP.w, height: DEATH_CROP.h }
-            : key.startsWith('FALL:') ? { x: 480 - FALL_CROP.w / 2, y: 300 - FALL_CROP.h * 0.75, width: FALL_CROP.w, height: FALL_CROP.h }
             : isBeam ? { x: 480 - 60, y: 300 - 140, width: BEAM_CROP.w, height: BEAM_CROP.h }
             : { x: 480 - CROP.w / 2, y: 300 - CROP.h * 0.7, width: CROP.w, height: CROP.h };
-        await page.evaluate(async ({ key, spot, cam, lift, isBeam, beamDx, beamDy, fallH, projSpeed, zoom }) => {
+        await page.evaluate(async ({ key, spot, cam, lift, isBeam, beamDx, beamDy, projSpeed, zoom }) => {
             const e = window.__TACTICAL_ENGINE__;
             e.renderer.vfx.reset();
             e.renderer.camera.snapTo(cam.x, cam.y - cam.gz, zoom);
@@ -277,13 +270,6 @@ try {
                 const { UnitShatter } = await import('/engine/presentation/visuals/effects/UnitShatter.ts');
                 const team = key.split(':')[1] === 'RED' ? types.Team.RED : types.Team.BLUE;
                 UnitShatter.spawn(e.renderer.vfx, { team, px: spot.x, py: spot.y, physics: { z: spot.gz } }, spot.gz, 0, 0);
-            } else if (key.startsWith('FALL:')) {
-                // FALL:<BLUE|RED>：直接跑一個 HEAVEN_FALL（METEOR）序列動作，高度壓低到能入鏡
-                const types = await import('/types.ts');
-                const { SequenceSystem } = await import('/engine/presentation/visuals/SequenceSystem.ts');
-                const team = key.split(':')[1] === 'RED' ? types.Team.RED : types.Team.BLUE;
-                const src = e.agents.find((a) => a.team === team);
-                new SequenceSystem().run({ id: 'fx-shot', actions: [{ type: 'HEAVEN_FALL', style: 'METEOR', height: fallH, scale: 1.8, color: '#fbbf24' }] }, { x: spot.x, y: spot.y, z: spot.gz }, e, e.renderer.vfx, src?.id);
             } else if (isBeam) {
                 // BEAM:<樣式>:<BLUE|RED>：從格子中心（身體高度）往右下打一條 0.4 秒的光束（螢幕座標，同 SequenceSystem）
                 const [, style, team] = key.split(':');
@@ -293,7 +279,7 @@ try {
             } else {
                 e.renderer.vfx.playEffect(key, spot.x, spot.y, spot.gz + lift, undefined, spot.gz);
             }
-        }, { key, spot, cam, lift: bodyKeys.has(key) || isBeam ? BODY_LIFT : 0, isBeam, beamDx: BEAM_DX, beamDy: BEAM_DY, fallH: FALL_H, projSpeed: PROJ_SPEED, zoom });
+        }, { key, spot, cam, lift: bodyKeys.has(key) || isBeam ? BODY_LIFT : 0, isBeam, beamDx: BEAM_DX, beamDy: BEAM_DY, projSpeed: PROJ_SPEED, zoom });
         let tPrev = 0;
         for (const t of SAMPLE_T) {
             await page.evaluate(({ n, cam, zoom }) => {

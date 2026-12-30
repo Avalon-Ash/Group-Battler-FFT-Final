@@ -381,12 +381,6 @@ export const VFX_SEQUENCE = {
     BEAM_DURATION: 0.4,
     /** 序列震動缺省強度（比例） */
     SHAKE_INTENSITY: 0.3,
-    /** 天降物缺省起始高度（px） */
-    FALL_HEIGHT: 1200,
-    /** 天降物缺省尺寸倍率（倍） */
-    FALL_SCALE: 1.8,
-    /** 天降物基準尺寸（px） */
-    FALL_SIZE: 80,
 } as const;
 
 /** VFX_RUNTIME：保留既有視覺參數值。 */

@@ -149,8 +149,6 @@ export function evaluateUlt(id: string): UltEvalResult {
         } else if (act.type === 'BEAM') {
             const beamEnd = actDelay + (act.duration ?? 0.8);
             if (beamEnd > seqTotalDuration) seqTotalDuration = beamEnd;
-        } else if (act.type === 'HEAVEN_FALL') {
-            if (hitAt! > seqTotalDuration) seqTotalDuration = hitAt!;
         } else if (act.type === 'SHAKE') {
             const shakeEnd = actDelay + 0.4;
             if (shakeEnd > seqTotalDuration) seqTotalDuration = shakeEnd;
