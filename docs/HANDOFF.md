@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-**大掃除做完，在主資料夾的分支 `chore/sweep-1230`，等使用者答合併、push、Cloud Run 與舊截圖（見 §2）。** 使用者 12-30 晚上：「妳先整理REPO大掃除沒用的拆掉刪掉，落後的補齊。」做了什麼看 `git log main..chore/sweep-1230`；大版套件沒升，排在 [待辦](TODO.md)。沒 push 的提交看 `git log origin/main..main`，問上線時一起問。沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
+**沒有進行中的工作，待機，等使用者說做哪一包。** 大掃除（使用者 12-30 晚上：「妳先整理REPO大掃除沒用的拆掉刪掉，落後的補齊。」）12-31 合併、push，Cloud Run 一起更新，四題都是使用者用卡片同意的；做了什麼看 `git log --grep=sweep-1230` 那個合併。大版套件沒升，排在 [待辦](TODO.md)。手上沒有剩下的合併、push、Cloud Run、刪除或花費同意，下一包重新用卡片問。沒 push 的提交看 `git log origin/main..main`。沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
 
 開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
@@ -32,7 +32,7 @@
 - **單位**：20 隻由設定稿轉 3D（[unit-remodel](plans/unit-remodel.md)、[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)）。生成腳本與提示詞的備份在 `C:\Git\_asset_staging\units3d_src\pipeline\`。
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
-- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-28 起和 GitHub Pages 同一版；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
+- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-31 起和 GitHub Pages 同一版；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。
 - **本機分支**：`exp/fx-split`、`exp/bridge-pages` 是沒採用的效能試作，留著給手機那包用。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
@@ -65,9 +65,8 @@
 
 ## 2. 等使用者回答
 
-- `chore/sweep-1230` 合併進 `main`、push、更新 Cloud Run，三題分開。
-- `tools/ui-e2e/out/` 的舊截圖與錄影（約 4.1 GB，不進版控，刪了拍不回一樣的）刪不刪；逐檔清單在同資料夾的 `CLEANUP-2026-12-31.txt`（`shots` 類）。文件、腳本、模型管線與音效線要用的（`keptMedia`）不在內。
-- 已答、不重問：藍隊男弓手放箭約 0.08 秒衣褲從披風戳出兩小塊，先不修（12-30 卡片只選辮子；同一件披風在暈、逃跑時下緣有一塊顏色略深的補丁，還沒回真戰場確認）；舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）。
+- 目前沒有。
+- 已答、不重問：藍隊男弓手放箭約 0.08 秒衣褲從披風戳出兩小塊，先不修（12-30 卡片只選辮子；同一件披風在暈、逃跑時下緣有一塊顏色略深的補丁，還沒回真戰場確認）；舊截圖 12-25 刪 915 張，留 58 張（`tools/ui-e2e/out/` 的 `c2-boards`、`art-round/desert-target`，和文件點名的對照圖、盲評板）；12-31 再刪 4,845 張（約 4.1 GB，清單在 `out/CLEANUP-2026-12-31.txt`）。
 - 知情項：手動縮放過一次，PLAY 就不再回到自動縮放；改版前錄的 PLAY 回放可能走樣，而且不跳「舊規則」提示；存過 Quick Cast 的瀏覽器照舊值。
 
 ## 3. 常用指令
