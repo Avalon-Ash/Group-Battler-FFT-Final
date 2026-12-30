@@ -33,17 +33,21 @@ const PULSE_STEP_MS = 230;
 const BOX = { CELL_X: 0.8, CELL_Y: 0.5, DEEP: [1.1, 2.6] };
 /**
  * 格線對兩側頂面的亮度差下限，依地形各自定（上層主席 2026-12-10 裁定，開案書 floor-material §3）：
- * 不低於「該地形上線版 − 連跑雜訊」，最高 GRID_CAP（森林定的 30：上線版高於它的地形，新版到 30 就夠讀，不要求追平）。
- * 上線版＝main 396bfcb3 用這把尺量的值（森林取 #7 之前 ?floor=0 兩次的低值 32.5）；雜訊＝森林同設定連跑的差 2.4。
+ * 不低於「該地形上線版 − 連跑雜訊」，最高 GRID_CAP（森林的下限：格線比森林亮的地形，到森林的程度就夠讀，不要求追平）。
+ * 上線版＝main 7f72e7c1 用這把尺（取線上最亮一排）量兩次的低值；同設定連跑最多差 1.8，雜訊沿用舊尺的 2.4。
  * 動到上線版的格線時重量這張表。
  */
-const GRID_SHIPPED = { FOREST: 32.5, DESERT: 25.0, ICE: 58.0, MAGMA: 16.5, VOID: 8.6 };
+const GRID_SHIPPED = { FOREST: 63.7, DESERT: 50.5, ICE: 46.2, MAGMA: 76.4, VOID: 72.6 };
 const GRID_NOISE = 2.4;
-const GRID_CAP = 30;
+const GRID_CAP = GRID_SHIPPED.FOREST - GRID_NOISE;
 const GRID_MIN_DELTA = Math.min(GRID_CAP, (GRID_SHIPPED[SCENE] ?? GRID_CAP + GRID_NOISE) - GRID_NOISE);
 /** 前方鄰格要比它低多少（以 h 為單位）才算底下有崖面 */
 const DROP_MIN = 1.2;
-const LINE = { HALF: 1, SIDE_FROM: 4, SIDE_TO: 7, ALONG: 5 };
+/**
+ * 格線取樣（px）：線畫在頂面倒角上，離兩格交界的中縫 0～3 px（虛空、熔岩在 2～3，中縫本身是暗的），
+ * 所以在 ±REACH 裡一排一排量、取最亮那排；頂面取線與倒角之外的 SIDE_FROM～SIDE_TO。每排沿邊方向 ±ALONG 取中位。
+ */
+const LINE = { REACH: 3, SIDE_FROM: 6, SIDE_TO: 9, ALONG: 5 };
 /** 全島入鏡（1600×900）的縮放，同 tools/ui-e2e/out 的對照板 */
 const VIEW = { W: 1600, H: 900, ZOOM: 0.8 };
 
@@ -134,7 +138,7 @@ function redContrast(img, geo) {
     return { n: side['-1'].length + side['1'].length, left, right, delta: Math.min(left, right), cell: median(cells), cliffL: median(cliffs['-1']), cliffR: median(cliffs['1']) };
 }
 
-/** 格線：沿格心到鄰格格心的方向取剖面，邊在正中間。線帶取中點 ±LINE.HALF px，兩側取 LINE.SIDE_FROM～SIDE_TO px；沿邊方向平均 ±LINE.ALONG px */
+/** 格線：沿格心到鄰格格心的方向取剖面，邊在正中間（取樣範圍見 LINE） */
 function gridContrast(img, geo) {
     const { h, pairDx } = geo;
     const rows = [], ls = [], ss = [];
@@ -148,13 +152,12 @@ function gridContrast(img, geo) {
             // 鄰格方向的垂直方向：在等距壓縮前的世界平面轉 90°，再壓回螢幕（ISO 0.5：世界 y＝螢幕 y × 2）
             const ex = 2 * vy, ey = -vx / 2, el = Math.hypot(ex, ey), e = [ex / el, ey / el];
             const mx = c.x + vx / 2, my = c.y + h;
+            const row = (d) => Array.from({ length: 2 * LINE.ALONG + 1 }, (_, k) => k - LINE.ALONG).map((s) => at(mx + e[0] * s + u[0] * d, my + e[1] * s + u[1] * d)).filter(Number.isFinite);
             const line = [], side = [];
-            for (let s = -LINE.ALONG; s <= LINE.ALONG; s++) {
-                for (let d = -LINE.HALF; d <= LINE.HALF; d++) line.push(at(mx + e[0] * s + u[0] * d, my + e[1] * s + u[1] * d));
-                for (let d = LINE.SIDE_FROM; d <= LINE.SIDE_TO; d++) for (const g of [-1, 1]) side.push(at(mx + e[0] * s + u[0] * d * g, my + e[1] * s + u[1] * d * g));
-            }
-            const L = median(line.filter(Number.isFinite)), S = median(side.filter(Number.isFinite));
-            if (Number.isFinite(L) && Number.isFinite(S)) { rows.push(Math.abs(L - S)); ls.push(L); ss.push(S); }
+            for (let d = -LINE.REACH; d <= LINE.REACH; d++) line.push(median(row(d)));
+            for (let d = LINE.SIDE_FROM; d <= LINE.SIDE_TO; d++) side.push(...row(d), ...row(-d));
+            const L = Math.max(...line), S = median(side);
+            if (Number.isFinite(L) && Number.isFinite(S)) { rows.push(L - S); ls.push(L); ss.push(S); }
         }
     }
     return { n: rows.length, delta: median(rows), line: median(ls), side: median(ss) };

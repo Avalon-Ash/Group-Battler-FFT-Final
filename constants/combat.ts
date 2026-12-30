@@ -49,42 +49,10 @@ export const PHYSICS = {
     GROUND_SNAP_Z: -0.5,
     /** 允許向格心漂移的水平速度平方上限（平方像素／平方秒）。 */
     DRIFT_MAX_SPEED_SQ: 5000,
-    /** 軀幹初始相對高度（像素）。 */
-    RAGDOLL_TORSO_HEIGHT: 20,
-    /** 軀幹初始上拋速度（像素／秒）。 */
-    RAGDOLL_TORSO_VERTICAL_SPEED: 150,
-    /** 頭部初始相對高度（像素）。 */
-    RAGDOLL_HEAD_HEIGHT: 35,
-    /** 頭部水平衝擊速度倍率。 */
-    RAGDOLL_HEAD_IMPACT_FACTOR: 0.4,
-    /** 頭部初始上拋速度（像素／秒）。 */
-    RAGDOLL_HEAD_VERTICAL_SPEED: 200,
-    /** 頭部骨骼半徑（像素）。 */
-    RAGDOLL_HEAD_RADIUS: 7,
-    /** 手臂初始相對高度（像素）。 */
-    RAGDOLL_ARM_HEIGHT: 18,
-    /** 左臂水平衝擊速度倍率。 */
-    RAGDOLL_LEFT_ARM_IMPACT_FACTOR: 0.7,
-    /** 左臂初始上拋速度（像素／秒）。 */
-    RAGDOLL_LEFT_ARM_VERTICAL_SPEED: 120,
-    /** 四肢骨骼半徑（像素）。 */
-    RAGDOLL_LIMB_RADIUS: 5,
-    /** 右臂水平衝擊速度倍率。 */
-    RAGDOLL_RIGHT_ARM_IMPACT_FACTOR: 0.3,
-    /** 右臂初始上拋速度（像素／秒）。 */
-    RAGDOLL_RIGHT_ARM_VERTICAL_SPEED: 130,
-    /** 腿部初始水平位置偏移量（像素）。 */
-    RAGDOLL_LEG_X_OFFSET: 6,
-    /** 腿部初始縱向位置偏移量（像素）。 */
-    RAGDOLL_LEG_Y_OFFSET: 8,
-    /** 腿部初始相對高度（像素）。 */
-    RAGDOLL_LEG_HEIGHT: 8,
-    /** 左腿水平衝擊速度倍率。 */
-    RAGDOLL_LEFT_LEG_IMPACT_FACTOR: 0.6,
-    /** 左腿初始上拋速度（像素／秒）。 */
-    RAGDOLL_LEFT_LEG_VERTICAL_SPEED: 80,
-    /** 右腿水平衝擊速度倍率。 */
-    RAGDOLL_RIGHT_LEG_IMPACT_FACTOR: 0.4,
+    /** 死亡擊飛的水平初速＝衝擊力 × 這個比例。 */
+    DEATH_LAUNCH_IMPACT_SHARE: 0.5,
+    /** 死亡擊飛的初始上拋速度（像素／秒）。 */
+    DEATH_LAUNCH_SPEED_Z: 150,
     GRAVITY: 3500,
     SAFE_FALL_VELOCITY: 1000,
     FATAL_FALL_VELOCITY: 3000,
@@ -223,8 +191,6 @@ export const AGENT_CONSTANTS = {
     DEFAULT_AI_UPDATE_INTERVAL: 0.08,
     AI_UPDATE_INTERVAL_JITTER: 0.02,
     DEATH_ANIM_DURATION: 5.5,
-    /** RagdollBone.color 佔位色。單位是 3D 模型，此值僅滿足型別契約。*/
-    RAGDOLL_BONE_PLACEHOLDER_COLOR: '#ffffff',
     AI_UPDATE_INTERVAL_BY_ROLE: {
         TANK: 0.08,
         WARRIOR: 0.06,

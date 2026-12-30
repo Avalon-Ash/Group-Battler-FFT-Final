@@ -11,7 +11,7 @@ import { HexUtils } from "../utils";
 import { BLOCK_HEIGHT, COMBAT_PARAM, TARGET_RULES } from "../../constants";
 import { Pathfinder } from "./Pathfinder";
 import { OBSTACLE_DB } from "../../data/obstacles";
-import { canStepUp, jumpLayers } from "../math/ClimbRule";
+import { jumpLayers } from "../math/ClimbRule";
 import { isGroundMeleeRange } from "./MeleeAttack";
 import { sameSide } from '../core/Allegiance';
 import { hazardTolerable } from './HazardRisk';

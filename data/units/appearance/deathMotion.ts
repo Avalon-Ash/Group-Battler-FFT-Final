@@ -4,7 +4,7 @@
 // ╚══════════════════════════════════════════════════════════╝
 /**
  * 死亡擊飛位移（純函式）。
- * 渲染器無狀態：位移完全由「死亡後經過時間 t」與 Ragdoll 軀幹的初速（impact 方向）決定，
+ * 渲染器無狀態：位移完全由「死亡後經過時間 t」與擊飛初速（impact 方向）決定，
  * 不需任何額外的狀態或物理積分。
  *  - 水平：指數衰減滑行（先快後慢，距離有上限）
  *  - 垂直：拋物線彈跳，每次彈跳高度依恢復係數遞減，彈跳次數用盡後貼地
@@ -85,10 +85,9 @@ export function computeDeathOffset(vx: number, vy: number, vz: number, t: number
     return { x, y, lift: Math.max(0, lift) };
 }
 
-/** Ragdoll 軀幹初速（擊飛滑行的唯一輸入；死亡那一刻的快照，AgentManager 建立） */
+/** 擊飛初速（擊飛滑行的唯一輸入；死亡那一刻的快照，AgentManager 建立） */
 export function deathKnockVelocity(agent: Agent): { vx: number; vy: number; vz: number } {
-    const torso = agent.ragdoll?.find((bone) => bone.id === 'torso');
-    return torso ? { vx: torso.vx, vy: torso.vy, vz: torso.vz } : { vx: 0, vy: 0, vz: 0 };
+    return agent.deathLaunch ?? { vx: 0, vy: 0, vz: 0 };
 }
 
 /** 屍體這一刻的擊飛位移：x／y 由 UnitFrame 併入腳點與深度排序，lift 由 UnitPose 抬模型 */

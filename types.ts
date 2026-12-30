@@ -269,7 +269,6 @@ export interface SpatialProvider {
 export interface Projectile {
     id: string;
     active: boolean; 
-    createdAt: number; 
     lifespan: number; 
 
     // SSOT: 3D Logic Position
@@ -547,7 +546,6 @@ export interface UnitStats {
 export interface ObstacleDef {
     id: string;
     name: string;
-    blocksVision: boolean;
     blocksMovement: boolean;
     blocksFlying?: boolean; 
 }

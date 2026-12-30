@@ -153,7 +153,7 @@ describe('retained bridge', () => {
 
 describe('structured drape submission', () => {
     it('keeps draw runs bounded when mixed terrain doubles', () => {
-        const f = fixture();
+        fixture();
         const drape = new GroundDrapeLayer();
         const paint = (ctx: CanvasRenderingContext2D) => ctx.drawImage(img, -180, -180, 360, 360);
         drape.add({} as Particle, 0, 0, 160, 0.5);

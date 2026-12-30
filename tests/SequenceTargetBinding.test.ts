@@ -77,7 +77,6 @@ describe('SequenceTargetBinding (F02)', () => {
             const target = engine.agents[1];
             const initialAnchor = VisualMath.getUnitAnchor(target, engine);
 
-            const dispatchedTargets: Point3D[] = [];
             const testAction: VFXAction = { type: 'BEAM', style: 'GENERIC_BEAM', delay: 0.3 };
             const sequence: VFXSequence = { id: 'test_seq', actions: [testAction] };
 
@@ -681,7 +680,7 @@ describe('SequenceTargetBinding (F02)', () => {
             const caster = engine.agents[0];
             const target = engine.agents[1];
 
-            // tr_u1 是天降類（ultImpactDelay > 0）但落下物畫在資產裡（ownFallObject），序列沒有 HEAVEN_FALL 動作
+            // tr_u1 是天降類（ultImpactDelay > 0），落下物畫在資產裡
             expect(SKILL_SEQUENCES['tr_u1']).toBeDefined();
             expect(ultImpactDelay('tr_u1')).toBeGreaterThan(0);
 

@@ -2153,8 +2153,18 @@ const runLogsSuite = async (touch) => {
     }
 
     const box = await page.locator('[data-testid="log-list"]').boundingBox();
-    /** 往上（負）或往下捲：桌機用滾輪；手機用手指一段一段拖（每段不超過半個清單高） */
-    const scroll = async (dy) => {
+    /** 等清單真的停住：放手後慣性偶爾還在滑，太早讀會把滑動當成跳動。連續 5 次（每次 50 ms）最上面那列沒動才算停 */
+    const settle = async () => {
+        let [last, still] = ['', 0];
+        for (const end = Date.now() + 2000; still < 5 && Date.now() < end;) {
+            const { top, topY } = await look();
+            still = last === `${top}:${topY}` ? still + 1 : 0;
+            last = `${top}:${topY}`;
+            await page.waitForTimeout(50);
+        }
+    };
+    /** 往上（負）或往下捲：桌機用滾輪；手機用手指一段一段拖（每段不超過半個清單高）。一邊還在寫紀錄時清單不會停，傳 settled＝false */
+    const scroll = async (dy, settled = true) => {
         const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
         if (!touch) { await page.mouse.move(x, y); await page.mouse.wheel(0, dy); }
         const finger = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x, y: at }] });
@@ -2166,6 +2176,7 @@ const runLogsSuite = async (touch) => {
             await finger('touchEnd');
         }
         await page.waitForTimeout(400);
+        if (settled) await settle();
     };
     await scroll(-100);
     const reading = await look();
@@ -2215,7 +2226,7 @@ const runLogsSuite = async (touch) => {
     const writing = write(4, 45);
     const started = Date.now();
     while ((await look()).newest < written - 8 && Date.now() - started < 4500) {
-        if (touch) await scroll(300);
+        if (touch) await scroll(300, false);
         else { await page.mouse.wheel(0, 100); await page.waitForTimeout(60); }
     }
     back.ms = Date.now() - started;

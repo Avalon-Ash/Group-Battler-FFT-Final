@@ -16,10 +16,8 @@ import { SkillExecutor } from '../engine/systems/combat/SkillExecutor';
 import { CooldownSystem } from '../engine/systems/status/CooldownSystem';
 import { MotionEngine } from '../engine/systems/movement/MotionEngine';
 import { EffectSystem } from '../engine/systems/status/EffectSystem';
-import { applyDirectDamage } from '../engine/systems/combat/DirectDamage';
 import { DamageCalculator } from '../engine/systems/combat/DamageCalculator';
 import { setRandomSource, resetRandomSource } from '../engine/math/rng';
-import { COMBAT_PARAM } from '../constants';
 import { flatSkill } from './helpers/flatSkill';
 
 const HP = 500;

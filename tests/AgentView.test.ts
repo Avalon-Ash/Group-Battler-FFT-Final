@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Agent } from '../engine/core/Agent';
 import { resetAgent } from '../engine/core/AgentLifecycle';
-import { Team, Role } from '../types';
+import { Team } from '../types';
 import { DEFAULT_HEX_LAYOUT } from '../constants';
 
 const ROOT = path.resolve(__dirname, '..');

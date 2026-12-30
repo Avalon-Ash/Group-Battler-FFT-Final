@@ -15,11 +15,9 @@ import { VFXSystem } from "../vfx";
 import { Point3D } from "../../math/VisualMath";
 import { VFXSequence, VFXAction } from "../../../types/VFXSchema";
 import { VisualMath } from "../../math/VisualMath";
-import { COMBAT_PARAM, ISO_SCALE_Y, PHYSICS, ULT_FEEL, VFX_SEQUENCE, VFX_PRESENTATION_PARAM } from "../../../constants";
+import { COMBAT_PARAM, ISO_SCALE_Y, ULT_FEEL, VFX_SEQUENCE } from "../../../constants";
 import { Agent, Team } from "../../../types";
 import { Particle } from "../vfx/state";
-import { vfxPartStore } from "../../renderers/vfxparts/VFXPartStore";
-import { METEOR_PARTS, METEOR_NEUTRAL, METEOR_SIZE, METEOR_SHADOW_ANIM } from "../../../data/vfx/registry/shared_parts";
 
 import { HexUtils, MapConfig } from "../../utils";
 import { ultFeelStore } from "../vfx/UltFeelStore";
@@ -273,7 +271,7 @@ export class SequenceSystem {
     ) {
         const firstNew = vfx.state.particles.length;
         this.dispatchAction(action, target, source, vfx, engine, sourceId);
-        // 這次派發新增的粒子都接在 particles 尾端（VFXPlayer、playBeam、HEAVEN_FALL 都是 push）
+        // 這次派發新增的粒子都接在 particles 尾端（VFXPlayer、playBeam 都是 push）
         const particles = vfx.state.particles;
         const follows = binding !== undefined && !binding.locked;
         for (let i = firstNew; i < particles.length; i++) {
@@ -327,43 +325,6 @@ export class SequenceSystem {
                 // 依施法者陣營選格子脈衝；曾用 action.color 是否含 '#3b' 判斷，29 個藍方技能播成紅色
                 vfx.playEffect(this.teamOf(sourceId, engine) === Team.BLUE ? 'FX_GRID_IMPACT_BLUE' : 'FX_GRID_IMPACT_RED', target.x, target.y, groundZ + VisualMath.Z_LAYERS.HAZARD, action.color, groundZ, undefined, undefined, action.scale ?? 1);
                 break;
-            case 'HEAVEN_FALL': {
-                const h = action.height || VFX_SEQUENCE.FALL_HEIGHT;
-                const life = Math.sqrt((2 * h) / PHYSICS.GRAVITY) + METEOR_SIZE.FALL_PAD;
-                const size = (action.scale || VFX_SEQUENCE.FALL_SCALE) * VFX_SEQUENCE.FALL_SIZE;
-                const spawn = (): Particle => {
-                    const p = vfx.state.getParticle();
-                    p.x = target.x; p.y = target.y; p.z = target.z + h;
-                    p.vz = 0;
-                    p.life = life; p.maxLife = life;
-                    p.color = action.color || VFX_PRESENTATION_PARAM.FALLBACK_WHITE;
-                    p.size = size;
-                    p.locked = false;
-                    p.pIsUlt = true;
-                    vfx.state.particles.push(p);
-                    return p;
-                };
-                // 隕石零件（data/vfx/registry/shared_parts.ts）：岩塊＋光暈兩顆 PART_DEBRIS 同步自由落體。
-                // 序列只產生 METEOR 樣式；查不到施法者陣營時用中性色階。
-                const team = this.teamOf(sourceId, engine);
-                const m = team !== undefined ? METEOR_PARTS[team] : METEOR_NEUTRAL;
-                const rock = spawn();
-                rock.type = 'PART_DEBRIS';
-                rock.part = vfxPartStore.get({ kind: 'shard', size: size * METEOR_SIZE.ROCK, shape: 'rock', ramp: m.rockRamp, seed: METEOR_SIZE.SEED });
-                rock.vRotation = METEOR_SIZE.SPIN[0] + Math.random() * (METEOR_SIZE.SPIN[1] - METEOR_SIZE.SPIN[0]);
-                const glow = spawn();
-                glow.type = 'PART_DEBRIS';
-                glow.part = vfxPartStore.get({ kind: 'glow', radius: size * METEOR_SIZE.GLOW, ramp: m.glowRamp });
-                // 落點影子：貼地、不動，壽命＝墜落時間，越接近落地越大越深（讓玩家看得出會砸在哪）
-                const shadow = spawn();
-                shadow.type = 'PART_GROUND';
-                shadow.z = groundZ;
-                shadow.locked = true;
-                shadow.life = shadow.maxLife = life - METEOR_SIZE.FALL_PAD;
-                shadow.part = vfxPartStore.get({ kind: 'smoke', radius: size * METEOR_SIZE.SHADOW, color: 'CHAR', roughness: METEOR_SIZE.SHADOW_ROUGHNESS, seed: METEOR_SIZE.SEED });
-                shadow.partAnim = METEOR_SHADOW_ANIM;
-                break;
-            }
             case 'ULT_IMPACT':
                 ultFeelStore.recordImpact(
                     target.x,

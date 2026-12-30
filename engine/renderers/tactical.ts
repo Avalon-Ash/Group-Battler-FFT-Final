@@ -7,7 +7,7 @@ import { GridSystem } from "../systems/grid";
 import { HexUtils } from "../utils";
 import { HUD_LABEL_FONT, TACTICAL_COLORS } from "../../constants";
 import { RenderStats } from "./RenderStats";
-import { getQualityTier, getRenderDpr } from "./RenderQuality";
+import { getQualityTier } from "./RenderQuality";
 import { UnitFrameStore } from "./frame/UnitFrame";
 import { Hex } from "../../types";
 import { overlaps, type ScreenRect } from "../math/insets";
@@ -16,12 +16,6 @@ import { GridRenderStrategy } from "./grid/GridRenderStrategy";
 import { GridCache } from "./grid/GridCache";
 import { sameSide } from '../core/Allegiance';
 import { aimedCast } from '../systems/ui/castTargeting';
-
-export interface RenderCamera {
-    x: number;
-    y: number;
-    zoom: number;
-}
 
 const DIRECTOR_LABEL = 'DIRECTOR_CAM_FEED';
 

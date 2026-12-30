@@ -19,8 +19,7 @@ const MR_U1_IMPACT = chargedImpactAt('mr_u1');
 // 奧義特效（零件版）— 灰燼（RED）
 // 依 ult_parts.ts 的兩個樣板：起手（紋章法陣）→ 命中（主爆發＋衝擊環）→ 餘韻，總長 ≤ 2 s。
 // 灰燼：深紅／火／骨／深淵；角骷髏／倒三角紋章；衝擊環斷裂（roughness）。
-// HEAVEN_FALL 類（SkillSequences 先畫落體，命中時才播本特效）：落體本身就是起手，
-// 所以這類的爆發在 delay 0，紋章改為命中後烙下的餘韻。
+// HEAVEN_FALL 類：落體由本特效自己畫，落地那一刻才爆發（命中時刻見 SkillSequences 的 hitAt）。
 // ==========================================
 
 export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
@@ -97,7 +96,7 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
     },
 
     // mr_u1 毀滅隕石（範圍 2 暈眩，充能式天降：傷害＝MR_U1_IMPACT＝詠唱結束＋落下時間）：
-    // 詠唱中落點角骷髏印記 → 熔岩岩塊拖著火尾從高空砸下（資產自己畫，ownFallObject）→
+    // 詠唱中落點角骷髏印記 → 熔岩岩塊拖著火尾從高空砸下（資產自己畫）→
     // 落地：碎裂環擴張＋熔岩碎石＋坑沿火舌（隕石是自然物，用岩塊與火，不放大白光球）
     'FX_ULT_RED_METEOR_IMPACT': {
         id: 'FX_ULT_RED_METEOR_IMPACT',
@@ -137,7 +136,7 @@ export const ULT_PART_VFX_RED: Record<string, VFXAsset> = {
     // sr_u4 猩紅血月（全隊吸血＋持續回血，充能式天降時序：生效＝SR_U4_IMPACT＝詠唱結束＋落下時間，玩法不變）：
     // 詠唱中角骷髏法陣展開、多面蝕月從施法者頭頂升起（暗芯、左上月牙紅緣、日冕）→
     // 生效：月亮一閃、月華光點往下灑 → 血光滴從四周往上流回月亮。
-    // 不是落石，序列不另生共用隕石（ownFallObject）；增益技：主爆發是空中的月閃，不是向外擴張的地面衝擊環（C7）。
+    // 不是落石；增益技：主爆發是空中的月閃，不是向外擴張的地面衝擊環（C7）。
     // 只畫既有的吸血與回血，不代表新增增益。
     'FX_ULT_RED_BLOOD_MOON': {
         id: 'FX_ULT_RED_BLOOD_MOON',

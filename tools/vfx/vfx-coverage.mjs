@@ -134,7 +134,7 @@ try {
         };
         const { VFXSystem } = await import('/engine/presentation/vfx/VFXSystem.ts');
         // 來源標記：playEffect／playBeam 新推進 particles 的粒子記下來源；池化重用時由 getParticle 清掉舊標記。
-        // 沒有標記的粒子＝不經登記表直接生成（HEAVEN_FALL、UnitShatter 碎片、天氣等）。
+        // 沒有標記的粒子＝不經登記表直接生成（UnitShatter 碎片、天氣等）。
         const tagNew = (sys, n0, src) => { const ps = sys.state.particles; for (let i = n0; i < ps.length; i++) ps[i].__src = src; };
         const pe = VFXSystem.prototype.playEffect;
         VFXSystem.prototype.playEffect = function (id, ...a) { inc(bucket().fx, id); const n0 = this.state.particles.length; const r = pe.call(this, id, ...a); tagNew(this, n0, `fx:${id}`); return r; };

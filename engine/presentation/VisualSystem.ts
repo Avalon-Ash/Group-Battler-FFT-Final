@@ -7,8 +7,7 @@
 // ║  [ARCH] 遵守 RenderSpec §4.1 目標錨點採樣時點規則：             ║
 // ║    CAST_START 僅當單體有詠唱非投射物且目標仍在集合時傳遞綁定選項 ║
 // ║    （targetId, lockAt）；AOE／投射物／天降類／無有效目標維持靜態快照 ║
-// ║    天降類＝序列有 HEAVEN_FALL 動作或 ultImpactDelay > 0           ║
-// ║    （ownFallObject 的天降招落下物畫在資產裡，序列沒有該動作）      ║
+// ║    天降類＝ultImpactDelay > 0（落下物畫在資產裡）                 ║
 // ║    CAST_START 一律標 castRun：CAST_BREAK 只清掉那次詠唱序列        ║
 // ║  [ARCH] 施放編號交給 UltContact 辨識實際命中的主特效。           ║
 // ║  [ARCH] 投射物多段奧義（序列有 impact）：命中動作不在施放序列裡，  ║
@@ -113,7 +112,6 @@ export class VisualSystem {
                         event.skill.type === 'SINGLE' &&
                         (event.skill.cast || 0) > 0 &&
                         (!event.skill.projectileSpeed || event.skill.projectileSpeed <= 0) &&
-                        sequence.actions.every(a => a.type !== 'HEAVEN_FALL') &&
                         ultImpactDelay(event.skill.id) === 0 &&
                         Boolean(event.targetId && engine.agents.some(a => a.id === event.targetId));
 

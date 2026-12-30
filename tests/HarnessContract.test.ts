@@ -15,6 +15,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
+import { pathToFileURL } from 'url';
 
 const ROOT = path.resolve(__dirname, '..');
 const HOOK = path.join(ROOT, 'tools/hooks/agent-guardrails.mjs');
@@ -340,6 +341,43 @@ describe('HarnessContract', () => {
             expect(bash('git.exe -C C:/Git/x worktree remove --force ../wt').permissionDecision).toBe('deny');
             expect(bash('git worktree remove .claude/worktrees/agent-x').permissionDecision).toBeUndefined();
             expect(bash('git commit -m "deny git worktree remove --force"').permissionDecision).toBeUndefined();
+        });
+
+        it('不加 --force 也不准移除 node_modules 是 junction 的工作樹；真目錄或沒有的放行', () => {
+            const fx = npmFixture();
+            try {
+                expect(bash(`git worktree remove ${quoted(fx.outside)}`, fx.base).permissionDecision).toBe('deny');
+                expect(bash('cd _wt_real && git worktree remove ../_wt_linked', fx.base).permissionDecision).toBe('deny');
+                expect(bash(`git worktree remove ${quoted(fx.real)}`, fx.base).permissionDecision).toBeUndefined();
+                expect(bash('git worktree remove .claude/worktrees/bare', fx.base).permissionDecision).toBeUndefined();
+            } finally {
+                fx.cleanup();
+            }
+        });
+
+        // Codex 與雲端只有 repo 這份；全域檔只在使用者的機器上，讀不到就略過
+        const GLOBAL_GUARD = path.join(os.homedir(), '.claude/hooks/one-way-guard.mjs');
+        it.skipIf(!fs.existsSync(GLOBAL_GUARD))('退不回來的指令：repo 這份和全域守衛判斷相同', async () => {
+            const load = (file: string) => import(/* @vite-ignore */ pathToFileURL(file).href);
+            const [ours, theirs] = [await load(path.join(ROOT, 'tools/hooks/one-way-door.mjs')), await load(GLOBAL_GUARD)];
+            const fx = npmFixture();
+            const commands = [
+                'git push', 'git push origin main', 'git push --force', 'git push -ff', 'git push --tags', 'git push --all', 'git push --mirror',
+                'git push origin :old', 'git push origin "+main"', 'git push --delete origin old', 'git push --prune origin',
+                'git.exe -c "user.name=a b" push -f', '& "C:\\Program Files\\Git\\cmd\\git.exe" push --force', 'git -C "C:/a b" push --force', 'echo "git push --force"',
+                'git worktree remove --force x', 'git -c k="a b" worktree remove -f x', 'git worktree remove _wt_linked', 'git worktree remove _wt_real', 'git -C _wt_real worktree remove ../_wt_linked',
+                'cd _wt_linked && npm ci', 'cd _wt_real && npm ci', 'npm --prefix _wt_linked install', 'cd _wt_linked; "C:/Program Files/nodejs/npm.cmd" ci', 'cd _wt_linked && cmd /c pnpm i', 'cd _wt_linked && npm run test',
+            ];
+            try {
+                const judge = (guard: typeof ours) => commands.map((c) => [c, ...[guard.destructivePushReason(c), guard.worktreeForceReason(c), guard.worktreeLinkedReason(c, fx.base), guard.npmOnLinkedModules(c, fx.base)].map(Boolean)]);
+                expect(judge(ours)).toEqual(judge(theirs));
+                // 例子表本身有擋的也有放行的，不然兩份都壞掉也會相等
+                const stopped = judge(ours).filter((row) => row.slice(1).some(Boolean)).length;
+                expect(stopped).toBeGreaterThan(commands.length / 2);
+                expect(stopped).toBeLessThan(commands.length);
+            } finally {
+                fx.cleanup();
+            }
         });
 
         it('迴圈守衛：同一個失敗第 3 次換假設、第 5 次回頭檢查前提；不同錯誤分開算；同指令成功就清掉', () => {

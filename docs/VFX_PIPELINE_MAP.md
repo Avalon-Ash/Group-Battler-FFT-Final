@@ -13,7 +13,6 @@
   │         ├─ PARTICLE   ──► VFXSystem.playEffect(id)（掛零件）
   │         ├─ BEAM       ──► VFXSystem.playBeam(style)（掛光束零件，依陣營色階）
   │         ├─ GRID_PULSE ──► VFXSystem.playEffect（依 teamOf 選 FX_GRID_IMPACT_BLUE 或 RED）
-  │         ├─ HEAVEN_FALL──► 生成兩顆同步自由落體 PART_DEBRIS（rock＋glow）＋貼地 PART_GROUND shadow（目前的天降奧義都由資產自己畫落下物，沒有序列排這個動作）
   │         ├─ SHAKE      ──► engine.bus.emit('CAMERA_IMPACT')（DirectorSystem 彙整後才發 CAMERA_SHAKE）
   │         └─ ULT_IMPACT ──► UltFeelStore.recordImpact（奧義命中光爆）
  │

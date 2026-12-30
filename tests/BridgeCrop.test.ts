@@ -7,7 +7,6 @@
 import { describe, it, expect } from 'vitest';
 import { clipBounds, createCropRange, cropToBox, cropToClip } from '../engine/render3d/bridge/BridgeCrop';
 import { BridgeGeometry } from '../engine/render3d/bridge/BridgeGeometry';
-import { BRIDGE_INDICES_PER_QUAD } from '../engine/render3d/bridge/bridgeShared';
 import { BridgeBlend, BridgeFrame, BridgePlane, BridgeSegment, NO_BRIDGE_CLIP } from '../engine/renderers/bridge/BridgeFrame';
 import { R3D_BRIDGE } from '../constants/render3d';
 import { createRandomStream } from '../engine/math/rng';

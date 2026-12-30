@@ -32,7 +32,6 @@ export class VisualMath {
         SHADOW: VISUAL_MATH_PARAM.LAYER_SHADOW,       // Shadows on top of overlays
         DECAL: 2,        // 地面衝擊（SequenceSystem 的落點高度）
         AURA: VISUAL_MATH_PARAM.LAYER_AURA,       // Unit Auras (just below decals to blend?) or slightly above
-        UNIT_FEET: 0,
         LIQUID_OFFSET: 1
     };
 

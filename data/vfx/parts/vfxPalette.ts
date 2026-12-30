@@ -81,7 +81,6 @@ export const VFX_UNLIT_RAMPS: readonly VFXRampId[] = [
 /** 中性色：只用於碎屑與煙（ART_SPEC §3.2 規則）。 */
 export const VFX_NEUTRALS = {
     STEEL: '#cbd5e1',
-    BONE: '#e7e5e4',
     ASH: '#57534e',
     CHAR: '#1c1917',
     DUST: '#a8a29e',

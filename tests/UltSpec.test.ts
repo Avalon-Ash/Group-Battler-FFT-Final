@@ -14,7 +14,7 @@ import { VFX_REGISTRY } from '../data/vfx/VFXRegistry';
 import { HexUtils } from '../engine/utils';
 import { HEX_SIZE } from '../constants';
 import type { Skill, MapConfig } from '../types';
-import type { VFXAsset, EmitterConfig } from '../types/VFXSchema';
+import type { EmitterConfig } from '../types/VFXSchema';
 import type { PartSpec } from '../engine/renderers/vfxparts/PartSpec';
 
 /** 擴張的環：格框 ring 或衝擊波 wave（2026-12-19 起奧義的擴張環改用 wave，規則不變） */
@@ -149,8 +149,6 @@ export function evaluateUlt(id: string): UltEvalResult {
         } else if (act.type === 'BEAM') {
             const beamEnd = actDelay + (act.duration ?? 0.8);
             if (beamEnd > seqTotalDuration) seqTotalDuration = beamEnd;
-        } else if (act.type === 'HEAVEN_FALL') {
-            if (hitAt! > seqTotalDuration) seqTotalDuration = hitAt!;
         } else if (act.type === 'SHAKE') {
             const shakeEnd = actDelay + 0.4;
             if (shakeEnd > seqTotalDuration) seqTotalDuration = shakeEnd;

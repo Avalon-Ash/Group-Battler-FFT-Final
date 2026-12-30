@@ -20,7 +20,7 @@ import { applyDirectDamage, applyHeal, applyLethal } from "./DirectDamage";
 import { lungeToward } from "../movement/MotionCommands";
 import { triggerHitFlash } from "../../core/ViewCommands";
 import { FACTION_VISUALS } from "../../../data/vfx/faction_visuals";
-import { COMBAT_PARAM, PHYSICS, VFX_PARAM, DAMAGE_TEXT_COLORS, EFFECT_LIMITS, CC_RULES } from "../../../constants";
+import { COMBAT_PARAM, PHYSICS, DAMAGE_TEXT_COLORS, EFFECT_LIMITS } from "../../../constants";
 import { MultiHitScheduler } from "./MultiHitScheduler";
 import { castAim } from "./SkillStateMachine";
 import { random } from "../../math/rng";

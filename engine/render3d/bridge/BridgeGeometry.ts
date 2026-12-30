@@ -33,7 +33,6 @@ import {
     BridgePlane,
     BridgeSegment,
     NO_BRIDGE_CLIP,
-    type BridgeBlendKind,
     type BridgeFrame,
     type BridgeSegmentKind,
 } from '../../renderers/bridge/BridgeFrame';

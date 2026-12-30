@@ -42,7 +42,8 @@ export function impactColor(skill: { id?: string; color?: string }): string {
 }
 
 type UltArchetype = 
-    | 'HEAVEN_FALL'   // Object falls from sky -> Impact (Meteor, Nuke)
+    /** 天降：落下物由資產自己畫（零件＋rise 高度關鍵影格），在命中那一刻落地 */
+    | 'HEAVEN_FALL'
     | 'SANCTUARY'     // Ring of pillars/beams around center
     | 'DOMAIN'        // Giant sphere/zone covering area
     | 'BEAM_SNIPE'    // Line from source to target (Railgun)
@@ -66,8 +67,6 @@ export interface UltVisualDef {
     hitFx?: string;
     /** 充能式（ULT-V01）：資產時間軸從詠唱開始排到 ULT_SEQUENCE.CHARGED_HIT_AT 命中，不再只播最後 HIT_LEAD 秒 */
     charged?: boolean;
-    /** HEAVEN_FALL：落下物由資產自己畫（零件＋rise 高度關鍵影格，在命中那一刻落地），序列不另生共用隕石 */
-    ownFallObject?: boolean;
 }
 
 /** 天降類不在這裡宣告：落下是模擬行為（結算延遲），只列在 constants 的 ULT_FALL，下面據此標成 HEAVEN_FALL。 */
@@ -82,7 +81,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
     // tb_u2: 王者之風 -> 全場六邊形脈衝
     'tb_u2': { charged: true, archetype: 'DOMAIN', primaryColor: '#fcd34d', secondaryColor: '#fffbeb', scale: 2.5, vfxOverride: 'FX_ULT_BLUE_KINGS_BLESSING' },
     // tb_u3: 絕對防禦 -> 天降巨大六邊形光盾 (Monolith)
-    'tb_u3': { charged: true, ownFallObject: true, primaryColor: '#60a5fa', secondaryColor: '#3b82f6', scale: 1.8, vfxOverride: 'FX_ULT_BLUE_AEGIS_IMPACT' },
+    'tb_u3': { charged: true, primaryColor: '#60a5fa', secondaryColor: '#3b82f6', scale: 1.8, vfxOverride: 'FX_ULT_BLUE_AEGIS_IMPACT' },
     // tb_u4: 泰坦降臨 -> 六邊形地裂
     'tb_u4': { charged: true, archetype: 'INSTANT_IMPACT', primaryColor: '#d97706', secondaryColor: '#fcd34d', scale: 1.6, vfxOverride: 'FX_ULT_BLUE_TITAN_SMASH' },
     // tb_u5: 鋼鐵長城 -> 巨型全息網格
@@ -90,7 +89,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
 
     // --- WARRIOR (Thunder/Blade) ---
     // wb_u1: 雷霆之怒 -> 天降雷霆六邊柱
-    'wb_u1': { charged: true, ownFallObject: true, primaryColor: '#3b82f6', secondaryColor: '#22d3ee', scale: 1.4, vfxOverride: 'FX_ULT_BLUE_THUNDER_SLAM' },
+    'wb_u1': { charged: true, primaryColor: '#3b82f6', secondaryColor: '#22d3ee', scale: 1.4, vfxOverride: 'FX_ULT_BLUE_THUNDER_SLAM' },
     // wb_u2: 破曉聖擊 -> 擴散的六邊形光爆
     'wb_u2': { charged: true, archetype: 'INSTANT_IMPACT', primaryColor: '#fef3c7', secondaryColor: '#f59e0b', scale: 1.8, vfxOverride: 'FX_ULT_BLUE_DAYBREAK' },
     // wb_u3: 誓約勝利 -> 光片聚成獅翼聖劍、在目標上空抬起，再重刃砸落插地（充能式，ULT-V01 代表作）
@@ -102,11 +101,11 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
 
     // --- RANGER (Ice/Sniper) ---
     // rb_u1: 極地冰河 -> 天降巨大冰晶六邊體
-    'rb_u1': { charged: true, ownFallObject: true, primaryColor: '#bae6fd', secondaryColor: '#fff', scale: 1.6, vfxOverride: 'FX_ULT_BLUE_GLACIAL_BURST' },
+    'rb_u1': { charged: true, primaryColor: '#bae6fd', secondaryColor: '#fff', scale: 1.6, vfxOverride: 'FX_ULT_BLUE_GLACIAL_BURST' },
     // rb_u2: 星辰墜落 -> 六邊形流星雨
     'rb_u2': { charged: true, archetype: 'STORM', primaryColor: '#fcd34d', secondaryColor: '#fff', scale: 1.0, vfxOverride: 'FX_ULT_BLUE_STARFALL', windupFx: 'FX_ULT_BLUE_STARFALL_WINDUP' },
     // rb_u3: 穿日神矢 -> 衛星離子砲 (垂直巨型六邊柱)
-    'rb_u3': { charged: true, ownFallObject: true, primaryColor: '#06b6d4', secondaryColor: '#22d3ee', scale: 1.8, vfxOverride: 'FX_ULT_BLUE_ORBITAL_BEAM' },
+    'rb_u3': { charged: true, primaryColor: '#06b6d4', secondaryColor: '#22d3ee', scale: 1.8, vfxOverride: 'FX_ULT_BLUE_ORBITAL_BEAM' },
     // rb_u4: 絕對封鎖 -> 六邊形牢籠
     'rb_u4': { charged: true, archetype: 'DOMAIN', primaryColor: '#7c3aed', secondaryColor: '#8b5cf6', scale: 1.4, vfxOverride: 'FX_ULT_BLUE_LOCKDOWN' },
     // rb_u5: 疾風百矢 -> 自身周圍的高頻六邊形火花
@@ -128,7 +127,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
     // sb_u1: 神聖干涉 -> 無敵六邊形結界
     'sb_u1': { charged: true, archetype: 'SANCTUARY', primaryColor: '#fef3c7', secondaryColor: '#fbbf24', scale: 1.6, count: 4, vfxOverride: 'FX_ULT_BLUE_INTERVENTION' },
     // sb_u2: 復活之光 -> 天降重生光柱
-    'sb_u2': { charged: true, ownFallObject: true, primaryColor: '#86efac', secondaryColor: '#fff', scale: 1.4, vfxOverride: 'FX_ULT_BLUE_RESURRECTION' },
+    'sb_u2': { charged: true, primaryColor: '#86efac', secondaryColor: '#fff', scale: 1.4, vfxOverride: 'FX_ULT_BLUE_RESURRECTION' },
     // sb_u3: 英勇讚美 -> 上升的音波紋
     'sb_u3': { charged: true, archetype: 'STORM', primaryColor: '#3b82f6', secondaryColor: '#fff', scale: 1.0, vfxOverride: 'FX_ULT_BLUE_HYMN', windupFx: 'FX_ULT_BLUE_HYMN_WINDUP' },
     // sb_u4: 神之怒火 -> 天譴
@@ -140,7 +139,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
 
     // --- TANK (Blood/Undead) ---
     // tr_u1: 處決斷頭台 -> 巨大的紅色斷頭台刃 (Vertical Slash)
-    'tr_u1': { charged: true, ownFallObject: true, primaryColor: '#7f1d1d', secondaryColor: '#000', scale: 1.5, vfxOverride: 'FX_ULT_RED_GUILLOTINE_IMPACT' },
+    'tr_u1': { charged: true, primaryColor: '#7f1d1d', secondaryColor: '#000', scale: 1.5, vfxOverride: 'FX_ULT_RED_GUILLOTINE_IMPACT' },
     // tr_u2: 亡靈瘟疫 -> 擴散的綠色毒霧領域
     'tr_u2': { charged: true, archetype: 'DOMAIN', primaryColor: '#3f6212', secondaryColor: '#a3e635', scale: 1.8, vfxOverride: 'FX_ULT_RED_PLAGUE' },
     // tr_u3: 不朽屍王 -> 血色晶體護甲
@@ -166,7 +165,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
     // rr_u1: 灰燼穿心 -> 黑色電磁砲
     'rr_u1': { charged: true, archetype: 'BEAM_SNIPE', primaryColor: '#ea580c', secondaryColor: '#ef4444', scale: 3.5, beamStyle: 'PIERCE', vfxOverride: 'FX_ULT_RED_RAILGUN' },
     // rr_u2: 焦土衝擊 -> 核彈 (完美的 Heaven Fall)
-    'rr_u2': { primaryColor: '#ef4444', secondaryColor: '#f97316', scale: 2.0, vfxOverride: 'FX_ULT_RED_NUKE_FLASH', charged: true, ownFallObject: true },
+    'rr_u2': { primaryColor: '#ef4444', secondaryColor: '#f97316', scale: 2.0, vfxOverride: 'FX_ULT_RED_NUKE_FLASH', charged: true },
     // rr_u3: 煉獄火雨 -> 燃燒彈幕
     'rr_u3': { charged: true, archetype: 'STORM', primaryColor: '#f87171', secondaryColor: '#ea580c', scale: 1.0, vfxOverride: 'FX_ULT_RED_INFERNO', windupFx: 'FX_ULT_RED_INFERNO_WINDUP' },
     // rr_u4: 血腥獵殺 -> 鎖定標記 (Beam Snap)
@@ -183,7 +182,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
 
     // --- MAGE (Fel/Void) ---
     // mr_u1: 毀滅隕石 -> 召喚巨大隕石 (Heaven Fall)
-    'mr_u1': { contact: 'crush', charged: true, ownFallObject: true, primaryColor: '#f97316', secondaryColor: '#7c2d12', scale: 2.0, vfxOverride: 'FX_ULT_RED_METEOR_IMPACT' },
+    'mr_u1': { contact: 'crush', charged: true, primaryColor: '#f97316', secondaryColor: '#7c2d12', scale: 2.0, vfxOverride: 'FX_ULT_RED_METEOR_IMPACT' },
     // mr_u2: 死亡一指 -> 紅色死光
     'mr_u2': { charged: true, archetype: 'BEAM_SNIPE', primaryColor: '#dc2626', secondaryColor: '#7f1d1d', scale: 2.0, beamStyle: 'BLOOD_LINK', vfxOverride: 'FX_ULT_RED_DEATH_FINGER' },
     // mr_u3: 虛空降臨 -> 虛空傳送門 (Domain)
@@ -201,7 +200,7 @@ const ULT_VISUAL_ENTRIES: Record<string, UltVisualEntry> = {
     // sr_u3: 群體恐慌 -> 混亂迷霧
     'sr_u3': { charged: true, archetype: 'DOMAIN', primaryColor: '#4c1d95', secondaryColor: '#a78bfa', scale: 1.0, vfxOverride: 'FX_ULT_RED_VOODOO' },
     // sr_u4: 猩紅血月 -> 升起的紅月 (使用 Giant Hex 模擬月亮)
-    'sr_u4': { primaryColor: '#be123c', secondaryColor: '#991b1b', scale: 2.0, vfxOverride: 'FX_ULT_RED_BLOOD_MOON', charged: true, ownFallObject: true },
+    'sr_u4': { primaryColor: '#be123c', secondaryColor: '#991b1b', scale: 2.0, vfxOverride: 'FX_ULT_RED_BLOOD_MOON', charged: true },
     // sr_u5: 惡靈附身 -> 附身儀式
     'sr_u5': { charged: true, archetype: 'DOMAIN', primaryColor: '#7f1d1d', secondaryColor: '#000', scale: 1.2, vfxOverride: 'FX_ULT_RED_POSSESSION' },
 };

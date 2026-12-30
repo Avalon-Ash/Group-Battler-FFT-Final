@@ -26,7 +26,7 @@ export function saveAgentState(agent: Agent): void {
         role: agent.role,
         bodyType: agent.bodyType
     };
-    agent.ragdoll = null;
+    agent.deathLaunch = null;
 }
 
 export function resetAgent(agent: Agent, config: MapConfig): void {
@@ -75,7 +75,7 @@ export function resetAgent(agent: Agent, config: MapConfig): void {
     agent.deathTimer = 0;
     agent.deadLogged = false;
     agent.fullyDead = false;
-    agent.ragdoll = null;
+    agent.deathLaunch = null;
     agent.animState = AnimState.IDLE;
     agent.spawnTimer = 0.5;
     agent._interruptCooldown = 0;

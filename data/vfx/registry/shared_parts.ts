@@ -1,11 +1,9 @@
-import { VFXAsset, type PartAnim } from "../../../types/VFXSchema";
-import type { VFXRampId } from "../parts/vfxPalette";
-import { Team } from "../../../types";
+import { VFXAsset } from "../../../types/VFXSchema";
 import { part } from "./ult_parts";
 import { flash, spray, groundRing, debris, puff } from "./basic_parts";
 
 // ==========================================
-// 共用特效（零件版）：格子脈衝、出手閃光、治療、吸血、瞬移、燒魔；以及奧義 HEAVEN_FALL 的隕石。
+// 共用特效（零件版）：格子脈衝、出手閃光、治療、吸血、瞬移、燒魔。
 // 原本是 shared.ts 的 GRID_FIELD／GLOW／SPARK／PILLAR／SPIKE 舊粒子（V3 已刪）。
 // 零件的顏色在烘焙時由 ramp 決定，不吃 colorOverride：需要分陣營的拆成 _BLUE／_RED 兩個鍵，由呼叫端依施法者陣營選。
 // 尺寸參考：HEX_SIZE = 48。
@@ -188,15 +186,6 @@ export const SHARED_PART_VFX: Record<string, VFXAsset> = {
 };
 
 /**
- * 奧義 HEAVEN_FALL（style METEOR）的隕石：SequenceSystem 直接生成兩顆同步自由落體的 PART_DEBRIS
- * （岩塊在下層、光暈在上層），因為落下時間由每個奧義的高度決定，無法寫成固定壽命的登記資產。
- * 尺寸以粒子 size（原 ROCK 看板大小）的比例給出；色階依施法者陣營。
- */
-export const METEOR_PARTS: Record<Team, { rockRamp: VFXRampId; glowRamp: VFXRampId }> = {
-    [Team.BLUE]: { rockRamp: 'LION_HOLY', glowRamp: 'LION_HOLY' },
-    [Team.RED]: { rockRamp: 'ASH_PHYSICAL', glowRamp: 'ASH_FIRE' },
-};
-/**
  * 死亡碎裂（UnitShatter）的零件動畫與尺寸比例：粒子仍由 UnitShatter 逐顆生成（保留受擊方向噴濺與預算降階），
  * 外形換成零件；色階來自 factionSkin 的 death.ramps。
  */
@@ -213,24 +202,3 @@ export const DEATH_PARTS = {
     /** 血滴（BLOOD_SPRAY）：droplet 大小＝粒子 size */
     BLOOD_ANIM: { fadeOut: 0.4 },
 } as const;
-
-/** 施法者已不存在（查不到陣營）時的隕石色階 */
-export const METEOR_NEUTRAL: { rockRamp: VFXRampId; glowRamp: VFXRampId } = { rockRamp: 'STATUS_SLATE', glowRamp: 'STATUS_SLATE' };
-
-export const METEOR_SIZE = {
-    /** 岩塊 shard size（半徑）＝粒子 size × ROCK */
-    ROCK: 0.32,
-    /** 光暈半徑＝粒子 size × GLOW */
-    GLOW: 0.5,
-    /** 岩塊自轉速度範圍（rad/s） */
-    SPIN: [-3, 3] as const,
-    SEED: 5,
-    /** 落點影子（貼地煙零件，深色一般混合）：半徑＝粒子 size × SHADOW，隨墜落從 SHADOW_FROM 長到 1 並加深 */
-    SHADOW: 0.6,
-    SHADOW_ROUGHNESS: 0.25,
-    /** 粒子壽命＝自由落體時間＋FALL_PAD（秒；影子壽命＝自由落體時間，落地那一刻消失） */
-    FALL_PAD: 0.1,
-};
-
-/** 隕石落點影子的零件動畫：越接近落地越大、越深（慢起快收），落地瞬間由命中特效接手 */
-export const METEOR_SHADOW_ANIM: PartAnim = { scaleFrom: 0.25, scaleTo: 1, ease: 'in', fadeIn: 0.6, alpha: 0.75 };

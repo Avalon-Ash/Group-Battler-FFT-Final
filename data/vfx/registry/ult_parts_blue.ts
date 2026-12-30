@@ -29,8 +29,7 @@ const MB_U1_COLLAPSE = MB_U1_LAST_HIT + MB_U1.COLLAPSE_LAG;
 // 奧義特效（零件版）— 獅心（BLUE）
 // 依 ult_parts.ts 的兩個樣板：起手（紋章法陣）→ 命中（主爆發＋衝擊環）→ 餘韻，總長 ≤ 2 s。
 // 獅心：金白、乾淨、對稱；日輪／獅盾紋章；環與碎片為正六角。
-// HEAVEN_FALL 類（SkillSequences 先畫落體，命中時才播本特效）：落體本身就是起手，
-// 所以這類的爆發在 delay 0，紋章改為命中後烙下的餘韻。
+// HEAVEN_FALL 類：落體由本特效自己畫，落地那一刻才爆發（命中時刻見 SkillSequences 的 hitAt）。
 // ==========================================
 
 export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
@@ -73,7 +72,7 @@ export const ULT_PART_VFX_BLUE: Record<string, VFXAsset> = {
     },
     // wb_u1 雷霆之怒（範圍 3 暈眩，充能式天降：傷害＝WB_U1_IMPACT＝詠唱結束＋落下時間）：
     // 詠唱中分叉聖雷一道道劈向目標上空的匯聚點、雷核漸大 → 詠唱結束後雷核砸落 →
-    // 落地：主雷劈下、衝擊環擴張、電火花沿地面四竄。雷核由資產自己畫（ownFallObject），不掉共用岩塊。
+    // 落地：主雷劈下、衝擊環擴張、電火花沿地面四竄。雷核由資產自己畫。
     'FX_ULT_BLUE_THUNDER_SLAM': {
         id: 'FX_ULT_BLUE_THUNDER_SLAM',
         emitters: [

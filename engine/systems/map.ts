@@ -71,7 +71,6 @@ export class MapSystem {
     }
     public getTerrainHeight(q: number, r: number): number { return this.heightMap.get(HexUtils.key({q, r})) || 0; }
     public getHeightByKey(key: string): number { return this.heightMap.get(key) || 0; }
-    public getMapKeys(): Set<string> { return this.mapKeys; }
     public isValid(q: number, r: number) { return this.validHashes.has(HexUtils.hash(q, r)); }
     public isValidHash(h: number) { return this.validHashes.has(h); }
     public resetData() {

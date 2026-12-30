@@ -14,7 +14,6 @@ type VFXActionType =
     | 'BEAM'        // Draw a line/laser
     | 'SHAKE'       // Camera trauma
     | 'GRID_PULSE'  // Floor ripple
-    | 'HEAVEN_FALL' // High-altitude impact object
     | 'WAIT'        // Delay next action
     | 'ULT_IMPACT'; // Impact burst for ultimates (UF)
 
@@ -26,7 +25,6 @@ export interface VFXAction {
     color?: string;        // Optional override
     scale?: number;        
     duration?: number;
-    height?: number;       // For HeavenFall or Pillars
     shakeIntensity?: number;
     skillId?: string;      // SHAKE：奧義落地的是哪一招（跟著 CAMERA_IMPACT 送出，落地聲照它配）
     scatterRings?: number; // C: 落點散布外圈半徑（AOE STORM 散布用，0 或未設＝無散布）

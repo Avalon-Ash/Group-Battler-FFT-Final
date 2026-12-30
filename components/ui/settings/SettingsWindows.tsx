@@ -26,7 +26,7 @@ const DEFAULT_GAMEPLAY_SETTINGS: GameplaySettingsViewModel = Object.freeze({
     battleUnitsPerFaction: UI_SETTINGS.BATTLE_UNITS_PER_FACTION.default,
 });
 
-export function useGameplaySettingsValues(): GameplaySettingsViewModel {
+function useGameplaySettingsValues(): GameplaySettingsViewModel {
     const view = useView(selectGameplaySettingsView);
     return view ?? DEFAULT_GAMEPLAY_SETTINGS;
 }

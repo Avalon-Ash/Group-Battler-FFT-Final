@@ -13,6 +13,9 @@
  * 2. No npm install/ci/uninstall/update where the target folder's node_modules really is a
  *    junction (fs.lstatSync; the target follows cd and --prefix): worktrees often link it to the
  *    main checkout, so npm would rewrite the shared folder. A real directory is allowed.
+ *    `git worktree remove` is denied with --force, and without it when the target's node_modules is a
+ *    junction: git follows the link and deletes the main checkout's packages.
+ *    Rules 2 and 4 live in one-way-door.mjs, kept equal to the user-level guard.
  * 3. (Removed) requireRenderSpec hard-deny was retired to avoid false-positive blocking on
  *    non-2D / 3D rendering tasks; post-edit render reminders (5) remain active.
  * 4. Destructive `git push` (force, --all/--mirror/--tags, deleting a branch) asks the user.
@@ -44,32 +47,10 @@
  * Behaviour is covered by tests/HarnessContract.test.ts (runs this script with sample payloads).
  */
 import { createHash } from 'node:crypto';
-import { readFileSync, existsSync, writeFileSync, appendFileSync, lstatSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, appendFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-
-// 只認「指令位置」上的指令（開頭或 ; & | ( 換行之後），避免把字串／文件內容裡的字樣誤判
-const AT_CMD = '(^\\s*|[;&|(\\n]\\s*)';
-
-/** 破壞性 push（強推、整批推 tag／分支、刪遠端分支）→ 回傳詢問理由；一般 push 回傳 null */
-// git 與子指令之間的全域旗標：-C <路徑，可加引號>、-c <設定>、--xxx（2026-12-14 從全域 one-way-guard 移植：git.exe、-c、加引號的 -C 會漏判）
-const GIT_HEAD = String.raw`git(?:\.exe)?(?:\s+(?:-C\s+(?:"[^"]*"|'[^']*'|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?))*\s+`;
-const unquote = a => a.replace(/^["']+|["']+$/g, '');
-
-function destructivePushReason(cmd) {
-    const re = new RegExp(`${AT_CMD}${GIT_HEAD}push(?![\\w-])([^;&|\\n]*)`, 'gi');
-    for (const m of cmd.matchAll(re)) {
-        const args = m[2].trim().split(/\s+/).filter(Boolean).map(unquote);
-        const destructive = args.some(a =>
-            /^--(force|force-with-lease|force-if-includes|all|mirror|tags|delete|prune)(=.*)?$/.test(a)
-            || /^-[a-zA-Z]*[fd]$/.test(a)
-            || a.startsWith('+') || a.startsWith(':'));
-        if (destructive) {
-            return '破壞性 git push（強推、--all／--mirror／--tags、刪除或修剪遠端分支）需要使用者明確同意；遠端是使用者的作品，回退成本由他承擔。';
-        }
-    }
-    return null;
-}
+import { join } from 'node:path';
+import { destructivePushReason, npmOnLinkedModules, worktreeForceReason, worktreeLinkedReason } from './one-way-door.mjs';
 
 // Codex（GPT）額度：使用者是 ChatGPT Plus，池很小；選哪個模型與強度看全域 dispatch 順位表與 codex-call skill
 const CODEX_TIERS = '選法（全域 dispatch 順位表）：最難的美術定調、UIUX 定調 gpt-6.3-astra（只做定調那一輪；看圖審查先給 agy Neon、Fable API）；整包實作 gpt-6.2-sol；大量讀檔與摘要 gpt-6-luna。Codex 一次只跑 1 包，派之前用 quota skill 查額度。';
@@ -137,51 +118,6 @@ function dueRenderReminders(filePaths, sessionId) {
         due.push(reminder);
     }
     return due.join('\n');
-}
-
-// ── 工作樹的 npm 安裝 ──────────────────────────────────────────────
-// 指向主資料夾的 junction 上跑 npm 安裝類指令，改寫的是共用的套件；真目錄（獨立 clone 複製的）不擋。
-const NPM_PREFIX_ARG = String.raw`--prefix(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"']+))`;
-const NPM_MUTATING = new RegExp(String.raw`^\s*(?:cmd(?:\.exe)?\s+\/c\s+)?(?:npm|pnpm|yarn)(?:\.cmd)?(?:\s+(?:${NPM_PREFIX_ARG}|-[\w-]+(?:=\S+)?))*\s+(?:install|i|ci|add|uninstall|remove|rm|update|up|upgrade|prune|dedupe)\b`, 'i');
-const CHANGE_DIR = /^\s*(?:cd|chdir|pushd|sl|Set-Location|Push-Location)(?![\w-])\s+(?:\/d\s+)?(?:-(?:LiteralPath|Path)\s+)?(?:"([^"]*)"|'([^']*)'|([^\s"'<>)]+))/i;
-
-/** 相對路徑接在 base 後面；Windows 上把 Git Bash 的 /c/... 轉成 c:/... */
-function resolveDir(base, target) {
-    const t = process.platform === 'win32' ? target.replace(/^\/([a-zA-Z])(?=\/|$)/, '$1:/') : target;
-    return resolve(base, t);
-}
-
-function isDirectory(dir) {
-    try { return statSync(dir).isDirectory(); } catch { return false; }
-}
-
-/** npm 沒給 --prefix 時的作用資料夾：往上找第一個有 package.json 或 node_modules 的 */
-function npmPrefix(dir) {
-    for (let d = dir; ; d = dirname(d)) {
-        if (existsSync(join(d, 'package.json')) || existsSync(join(d, 'node_modules'))) return d;
-        if (dirname(d) === d) return dir;
-    }
-}
-
-/**
- * 指令裡的 npm 安裝類呼叫，作用資料夾的 node_modules 是 junction（POSIX 上是 symlink）就回傳那個路徑，否則 null。
- * 依序追蹤 cd；目標不是現存資料夾（變數、打錯）時維持原資料夾：真的 shell 裡 cd 失敗也停在原地。
- */
-function npmOnLinkedModules(cmd, cwd) {
-    let dir = resolveDir(process.cwd(), cwd || '.');
-    for (const seg of cmd.split(/[;&|(\n]/)) {
-        const cd = seg.match(CHANGE_DIR);
-        if (cd) {
-            const next = resolveDir(dir, cd[1] ?? cd[2] ?? cd[3]);
-            if (isDirectory(next)) dir = next;
-            continue;
-        }
-        if (!NPM_MUTATING.test(seg)) continue;
-        const prefix = seg.match(new RegExp(String.raw`\s${NPM_PREFIX_ARG}`));
-        const modules = join(prefix ? resolveDir(dir, prefix[1] ?? prefix[2] ?? prefix[3]) : npmPrefix(dir), 'node_modules');
-        try { if (lstatSync(modules).isSymbolicLink()) return modules; } catch { /* 沒有 node_modules：不是共用的 */ }
-    }
-    return null;
 }
 
 // ── 迴圈守衛（借自 microsoft/TokenEconomizer 的 loop guard）──────────────
@@ -351,10 +287,8 @@ function main() {
         if (linked) {
             deny(`不可在這裡執行 npm install/ci/uninstall：${linked} 是 junction（指向共用的套件資料夾），會改寫共用的套件。需要套件時停下並回報主代理。`);
         }
-        // 2026-10-29：--force 跟著工作樹裡的 node_modules junction 刪掉了主資料夾的套件
-        if (new RegExp(`${AT_CMD}${GIT_HEAD}worktree\\s+remove\\b[^;&|\\n]*(\\s--force\\b|\\s-f+\\b)`, 'i').test(cmd)) {
-            deny('不可 git worktree remove --force：工作樹的 node_modules 是指向主資料夾的 junction，--force 會順著刪掉共用套件。先 cmd /c rmdir <工作樹>\\node_modules 拆掉 junction，再不加 --force 移除。');
-        }
+        const worktree = worktreeForceReason(cmd) ?? worktreeLinkedReason(cmd, String(payload.cwd || ''));
+        if (worktree) deny(worktree);
         const codex = codexCommandReason(cmd);
         if (codex) deny(codex);
         const push = destructivePushReason(cmd);

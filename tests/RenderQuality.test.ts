@@ -7,7 +7,6 @@ import {
     setPinnedTier,
     createQualityGovernor,
 } from '../engine/renderers/RenderQuality';
-import { RENDER_QUALITY } from '../constants';
 
 describe('RenderQuality & createQualityGovernor', () => {
     const originalWindow = globalThis.window;

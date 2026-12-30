@@ -170,13 +170,13 @@ export class RenderSpec {
         s += "＝模擬高度 − 該格漂浮位移）。單位、屍體、狀態、HUD、貼地特效用繪製用高度；模擬端永遠不讀繪製用高度。\n\n";
 
         s += "### 4.1 目標錨點採樣與時點協議 (Target Anchor Sampling & Timing Protocol)\n\n";
-        s += "- **CAST_START 單體序列動態目標綁定**：僅限 `skill.type === 'SINGLE'`、`cast > 0`、`projectileSpeed <= 0` 或缺席、非天降類（序列無 `HEAVEN_FALL` 動作，且 `ultImpactDelay(skill.id) === 0`；ownFallObject 的天降招落下物畫在資產裡、序列沒有該動作，仍屬天降類）且 `targetId` 指向現有單位的施法事件啟用動態綁定。\n";
+        s += "- **CAST_START 單體序列動態目標綁定**：僅限 `skill.type === 'SINGLE'`、`cast > 0`、`projectileSpeed <= 0` 或缺席、非天降類（`ultImpactDelay(skill.id) === 0`；天降類的落下物畫在資產裡）且 `targetId` 指向現有單位的施法事件啟用動態綁定。\n";
         s += "- **取樣與鎖定邊界**：\n";
         s += "  - 詠唱期間（`battleTime < lockAt`，其中 `lockAt = battleTime + skill.cast`）：每次 `SequenceSystem.update` 在派發前以 `VisualMath.getUnitAnchor(target, engine)` 動態更新目標錨點（含地形高度與物理位移）。\n";
         s += "  - 結算幀（首次 `battleTime >= lockAt`）：取當幀錨點後永久鎖定（`binding.locked = true`）；後續同序列餘波動作使用鎖定快照，不追隨移動。\n";
         s += "  - 已生成的粒子：鎖定前由綁定序列派發出的粒子（充能式奧義在詠唱開始就生成全部粒子，命中發射器靠粒子 delay 倒數）每幀隨錨點平移（x、y 跟錨點，高度只補目標腳下地面的高低差；光束不動），鎖定後留在鎖定位置。\n";
         s += "  - 目標邊界：目標該幀被命中致死但在 `engine.agents` 中時仍可取錨點；目標移出集合則沿用最後有效快照。\n";
-        s += "  - 排除對象：AOE 地面目標模式、正速度投射物、天降類（HEAVEN_FALL 動作或 ultImpactDelay > 0）與無有效目標者維持靜態快照。\n";
+        s += "  - 排除對象：AOE 地面目標模式、正速度投射物、天降類（ultImpactDelay > 0）與無有效目標者維持靜態快照。\n";
         s += "- **多段命中的落點時點**：畫面落點的時間與傷害同一刻——第 i 段＝第 0 段時刻＋`hitOffset(skill.hits, i)`（`engine/math/HitCadence.ts`，MultiHitScheduler 與 SkillSequences 共用的唯一偏移來源）。一般多段奧義排在施放序列（第 0 段＝hitAt）；投射物多段奧義（`VFXSequence.impact`，目前 rb_u5）排在 impact 時間軸，由 VisualSystem 在 PROJECTILE_HIT 事件起算（第 0 段＝抵達那一刻），綁定被打中的目標（`targetId`、`lockAt＝抵達＋最後一個動作的 delay`）：落點取樣與鎖定規則同上，已生成的落點粒子跟隨目標平移到最後一段，之後定在原地。\n";
         s += "- **詠唱取消**：每次 `SequenceSystem.run` 有編號，派發出的粒子記 `seqRun`。CAST_START 的序列（`castRun`）被 CAST_BREAK 或 CAST_CANCEL 取消時，清掉該施法者全部的待派發動作（含更早的序列）與該次序列已生成的粒子；更早序列已生成的粒子不受影響。\n\n";
 

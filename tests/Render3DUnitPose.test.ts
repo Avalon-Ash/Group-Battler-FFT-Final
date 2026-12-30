@@ -17,7 +17,7 @@ import { getAgentPhaseOffset } from '../data/units/appearance/unitAnim';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
 import { UNIT_BODY } from '../constants';
 import { R3D_SPACE, R3D_UNIT } from '../constants/render3d';
-import { ActionState, AnimState, Role, Team } from '../types';
+import { AnimState, Role, Team } from '../types';
 
 const CFG: MapConfig = { w: 10, h: 10, offsetX: 40, offsetY: -25, layout: 'FLAT' };
 const VIEW = { x: 60, y: -10, zoom: 1.3 };
@@ -166,7 +166,7 @@ describe('單位姿勢：computeUnitPose', () => {
     it('死亡：倒下進度、淡出、下沉讀 computeDeathFade；彈跳高度讀擊飛位移；淡完就不畫', () => {
         const a = new Agent('d', Team.RED, 0, 0, CFG);
         a.hp = 0;
-        a.ragdoll = [{ id: 'torso', x: 0, y: 0, z: 0, vx: 120, vy: 0, vz: 260, angle: 0, vAngle: 0 }] as never;
+        a.deathLaunch = { vx: 120, vy: 0, vz: 260 };
         a.deathTimer = 0.2;
         const f = frameOf(a);
         expect(f.isCorpse).toBe(true);

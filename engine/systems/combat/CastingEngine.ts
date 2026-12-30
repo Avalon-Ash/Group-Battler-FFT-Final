@@ -9,7 +9,6 @@
 import { Agent, GameEngine } from "../../game";
 import { isActionBlocked } from "../../core/Effects";
 import { advanceWindup, applyInterruptPenalty, castAim, endWindup } from "./SkillStateMachine";
-import { CAST_LOCKOUT, CAST_RULES } from "../../../constants";
 import { unitEventPos } from "../../events/EventPos";
 import { createGameEvent } from "../../events/GameEventPool";
 

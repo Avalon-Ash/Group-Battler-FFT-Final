@@ -28,7 +28,7 @@ import { UnitCorePainter } from "../../renderers/units/painters/UnitCorePainter"
 import { UnitAuraPainter } from "../../renderers/units/painters/UnitAuraPainter";
 import { unitFallProgress, unitFallAlpha } from "../../../data/units/appearance/fallMotion";
 import { HexLayout } from "../../../types";
-import { VFX_RENDER, HEX_SIZE, GROUND_DRAPE } from "../../../constants";
+import { VFX_RENDER } from "../../../constants";
 import type { GroundDrapeLayer } from "../../renderers/GroundDrape";
 
 export class UnitRenderSystem {

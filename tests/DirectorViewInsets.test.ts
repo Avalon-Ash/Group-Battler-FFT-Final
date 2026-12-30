@@ -4,7 +4,6 @@ import { VisualMath } from '../engine/math/VisualMath';
 import { effectiveViewport, type ViewInsets } from '../engine/presentation/ViewInsets';
 import { computeViewInsets, VIEW_INSET_KIND } from '../hooks/useViewInsets';
 import { CAMERA_PLAYER } from '../constants';
-import { Role, Team } from '../types';
 import { buildBattle, emit, runTicks } from './contracts/simState';
 
 const PHONE_VIEWPORT = { width: 390, height: 844 } as const;
