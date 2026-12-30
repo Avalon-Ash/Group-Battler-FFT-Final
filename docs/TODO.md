@@ -14,7 +14,6 @@
 | :-- | :-- | :-- |
 | 美術輪：熔岩、沙漠、森林疊白（12-11～12 三班） | 剩熔池分支在 `C:\Git\_wt_lava-top`（沙漠舊分支 12-15 已刪）。12-12 第四班：森林第四版已合併（`197eb1fc`）；合併後小單 12-15 查完（結論在 [封存交接 12-16](archive/HANDOFF-2026-12-16.md) §2；飄落花瓣與疊光同畫序、8-bit 與隱式 resolve 路徑仍是舊疊白，都不動）。熔池 v9（`feat/melt-v2` `dcb202e9`）：四件程式項與測試已補、開熔池的影／光比 0.651→0.519（選址改動順帶，不穩），但 Gemini 單張評審沒比 v6 好（主從退、池上格線被吃），沒跑第二位評審與 Fable 終審；使用者 12-13 定先放著不合併（預設關、分支留著）。沙漠 v7 已合併（12-14，`6bbc5367`）。最新方向看 clone `tools/ui-e2e/out/melt-v7/FABLE_REVIEW.txt`（熔池外觀退回 v6、主從從池外下手）。盲評量尺：每位評審三次取中位已採用（板內雜訊壓下來了），同圖跨板仍差很多，之後一律每張圖單獨評。熔池再動時的方向：**熔池** `feat/melt-v2`：選址已做（`MeltPoolLayout`，池跟地圖走）；外觀要岸殼比地面暗、拿掉每格暗框 `GRID_SHADE`、池內浮殼＋亮縫、色相避開紅色警告格；障礙變動不能重抽池位。竹林古道參考（`C:\Git\_art_study\bamboo-lane-unity.md` §3）還沒做。走 `art-round`，盲評過才進。 | 熔池：使用者說要再動時。 |
 | 用 `game-feel`、`realtime-rendering` skill | _art_study 分析線 12-13 交來（使用者核可的計畫），12-13 起已是全域 skill（用 Skill 工具載入；草稿 12-15 已刪）。`game-feel`：打擊停頓、創傷值震動、與幀率無關的鏡頭平滑、緩動、擠壓伸展、指令排隊，數字標出處等級；查證報告 `C:\Git\_art_study\skills\_research\game-feel.md` §14 是本專案現況（`CameraSystem` trauma² 雙正弦、沒有 hitstop 只有 `timeScale` 混合、`partAnimEase` 三曲線、`CommandQueue`），沒有建議改法。`realtime-rendering`：看 `references/post-color-aa.md`（兩套後製庫色調映射規則相反、composer MSAA、描邊四種做法，`UnitOutline.ts` 是第四種）與 `references/perf-geometry.md`。版本事實：postprocessing 6.39.6 只支援 three < 0.188，升 three 前先查；它沒有 GTAO、SSR、N8AO。 | PLAY 手感線開工前讀 `game-feel`；動後製或升 three 前讀 `realtime-rendering`。第二期（12-15 已落地成全域；沒實跑過畫面）：動單位動畫混合、骨架烘貼圖、音效定位前讀 `game-feel` 的 references/animation.md、audio.md；動森林草樹霧、後製前讀 `realtime-rendering` 的 references/world-fx.md、surface-detail.md、post-color-aa.md。 |
-| 守衛 hook 去重（_art_study 分析線 12-12 提案） | `tools/hooks/agent-guardrails.mjs` 的破壞性 push、`worktree remove --force`、npm 在 junction 三條，改 import 全域 `~/.claude/hooks/one-way-guard.mjs` 的匯出函式；Codex／雲端讀不到全域檔，找不到時退回 repo 副本或加兩份一致測試。證明：`HarnessContract` 的 push／worktree／npm 例子全過。順帶補缺口：不加 `--force` 的 `git worktree remove` 碰到 junction 也會刪主資料夾套件。參考 `C:\Git\_art_study\ai-work-rules-gap.md` §4、§6。 12-15 Fable 主席看過：全域檔的 `worktreeForceReason` 也沒擋不加 `--force` 的情況，缺口要先在全域檔（合約總管）補；repo 副本是給 Codex／雲端用的，不能直接刪，做法傾向「兩份一致測試」。 | 不急，排隊。 |
 | 介面音改用 SFX Kit（使用者 2026-12-18：戰鬥音留舊包） | 只考慮 UI_CLICK、UI_START（UI_HOVER 程式沒在播）。一次一個 cue，試聽頁用遊戲裡的實際 gain 播（`tools/ui-e2e/out/sfx-audition/build.mjs` 要改），使用者聽過說要換才用 `sfx-use` 放進 repo、記素材帳。 | 使用者有空試聽時。 |
 
 ## 3D 渲染
@@ -22,7 +21,7 @@
 | 做什麼 | 做法 | 開始條件 |
 | :-- | :-- | :-- |
 | 熔池（熔岩液面） | 預設關、`?melt=1` 開。v9（分支 `feat/melt-v2` `dcb202e9`）使用者 12-13 定先放著不合併；見最上表。 | 美術輪（見最上表）。 |
-| 已知待修（3D） | 繪製次數閘門（門檻 140，`r3d:bench-gate`）。`r3d:shots` 的門檻是舊打光的，照 ADR 0062 之後的畫面重訂，或只留影內比、平移影子這類不看顏色的項目。液面提案（新繪製與半透明著色器）。 | 有空檔時。 |
+| 已知待修（3D） | 繪製次數閘門（門檻 140，`r3d:bench-gate`）。液面提案（新繪製與半透明著色器）。 | 有空檔時。 |
 | 效能：40 隻加奧義到 240（桌機） | 現在約 176 FPS，瓶頸在主程式（[phone-perf §14](plans/phone-perf.md)）。減像素不做：像素砍掉四分之三也只到 189。 | 使用者要再往上推時。 |
 | 效能：iPhone 特效全開到 60 FPS | 一幀約 33 毫秒，主程式只佔約 10，其餘花在哪裡沒有證據。ADR 0083～0085 還沒在手機上量。`exp/bridge-pages`（指令少四成）可以一起做成開關，一次量完。 | 使用者有空量一次手機。 |
 | 手機的方塊感 | 世界解析度 0.9 倍、沒有反鋸齒（`R3D_RESOLUTION`、`R3D_POST`）。調到 1.5 會當掉。 | 手機幀率有餘裕。 |
@@ -73,7 +72,7 @@
 
 ## 低優先技術債（不擋主線）
 
-- [ ] **格線量尺在虛空量到暗縫**（12-29）：`r3d:floor-readability` 取兩格交界正中間 ±1 px，那裡是倒角外緣的暗縫，虛空的線在上下約 3 px。12-29 把線調淡，線上亮了 32，量尺只動 0.3，格線變弱它也抓不到。要改成取線上最亮的一排，五地形的下限一起重量。經過看 [floor-material §11.5](plans/floor-material.md)。
+- [ ] **大版套件遷移**（12-31 大掃除查過）：vite 6→8（連帶 plugin-react 6、esbuild 0.28）、tailwind 3→4、TypeScript 5.8→7、fontsource 6、lucide-react 1.97。一次換一個，換完跑整套測試、`e2e:ui` 樣式基準與 `perf:guard`，畫面有差就退回、不重錄。lucide 新版重畫了 atom 等圖示、改了 link-2 與 shield-alert 的名字，要連 `skill_glyphs.json` 重產並看過圖。three 0.188 要等 postprocessing 支援（6.39.6 只到 0.187）。`@types/node` 跟著執行環境留在 22。
 
 - [ ] **行為樹編輯器 G5 手動模式加復原按鈕、突進落點算瞬移**（使用者 12-08 答「要」「算瞬移」；[G5](plans/optimization-2026-11.md#g5-行為編輯器)，開始條件：G5 開工）。
 - 小招換新的後續（[ADR 0060](adr/0060-live-skills-and-60fps-films.md)）：手機尺寸記憶體帳峰值 91～93 MB、離 96 MB 上限剩 3～5 MB，再加即時特效前先省（同種特效共用幾何、不顯示時釋放）；即時小招讓混戰繪製次數多約 55 次，可試同一招合併繪製。危險格生成的特效還沒進戰場比。
