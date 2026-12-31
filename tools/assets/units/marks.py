@@ -165,5 +165,26 @@ FEATHERS = {
 }
 
 
+# Where the generator squared off a shoulder the painting slopes: how far it comes down at each x, read off the outline of the front painting
+SLOPES = {
+    'blue_warrior_female': ((-0.40, 0), (-0.34, 0.02), (-0.28, 0.028), (-0.24, 0.045), (-0.175, 0.022), (-0.10, 0)),
+}
+
+# How far the body stands in front of the middle of its bounding box: a ponytail, a cape or a quiver moves the box, not the body, and the
+# bones would stand behind the back. Read off five places against the tanks: face, belly, elbow, forearm and heel agree within 0.03, so less than that is not listed
+AHEAD = {
+    'blue_warrior_female': 0.17,
+    'blue_ranger_male': 0.06,
+    'blue_ranger_female': 0.06,
+    'blue_support_female': 0.04,
+    'red_tank_female': 0.03,
+    'red_warrior_female': 0.045,
+    'red_ranger_male': 0.05,
+    'red_ranger_female': 0.08,
+    'red_mage_male': 0.065,
+    'red_mage_female': 0.08,
+}
+
+
 def marks_of(name):
-    return {**BASE, **UNITS[name]}
+    return {**BASE, 'ahead': AHEAD.get(name, 0.0), **UNITS[name]}
