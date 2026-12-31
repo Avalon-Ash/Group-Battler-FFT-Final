@@ -2155,3 +2155,28 @@ export const R3D_LIVE_ULT = {
     /** 特效自己發的光：半徑＝畫面寬 × 比例（世界像素），亮度分起手、命中、之後 */
     LIGHT: { RADIUS_OF_WIDTH: 0.1, HEIGHT_PX: 30, WINDUP: [0.12, 0.3], PEAK: 0.8, REST: 0.4 },
 } as const;
+
+/** 選主角畫面的 3D 角色（engine/render3d/preview/HeroStage.ts）。長度是模型單位：腳底到頭頂 R3D_UNIT.MODEL_HEAD_TOP */
+export const R3D_HERO_STAGE = {
+    /** 用哪個地形的光色與曝光 */
+    BIOME: 'FOREST',
+    /** 畫布至少要裝下的高與寬：法師帽、舉著的法杖與兩人並排都要在裡面 */
+    HEIGHT: 3.1,
+    WIDTH: 3.15,
+    /** 腳底離畫布下緣 */
+    FOOT_ROOM: 0.32,
+    /** 鏡頭往下看幾度（戰場是固定的高俯角，這裡要看得到臉） */
+    PITCH_DEG: 10,
+    LIGHT_DISTANCE: 10,
+    /** 前後兩隻站哪裡、轉幾度 */
+    FRONT: { x: 0.62, z: 0.5, yawDeg: -12 },
+    BACK: { x: -0.66, z: -0.6, yawDeg: 14 },
+    /** 後面那隻的待機錯開幾秒，兩人才不會同步呼吸 */
+    IDLE_OFFSET_S: 0.9,
+    SHADOW_MAP: 1024,
+    /** 影子比較往外推多少（模型單位）：不夠的話臉上會出現一圈圈的自我遮擋紋 */
+    SHADOW_BIAS: -0.004,
+    SHADOW_NORMAL_BIAS: 0.04,
+    SHADOW_OPACITY: 0.35,
+    MAX_PIXEL_RATIO: 2,
+} as const;

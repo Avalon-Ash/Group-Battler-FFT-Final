@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Role, Team } from '../../../types';
 import type { BodyTypeId, PlayHero } from '../../../types';
 import { Popover } from 'radix-ui';
@@ -10,7 +10,9 @@ import { PLAY_TEXT } from '../../../data/ui/labels/play';
 import { PLAY_DEFAULT_TEAM, playLoadoutOptions } from '../../../engine/systems/ui/views/play';
 import { selectSkillDbView } from '../../../engine/systems/ui/views/l4';
 import { useView } from '../../../hooks/useEnginePort';
-import { heroFacePath, heroFigurePath } from '../../../data/ui/heroArt';
+import { useHeroStage } from '../../../hooks/useHeroStage';
+import { heroFacePath } from '../../../data/ui/heroArt';
+import { UNIT_MODEL_FILES } from '../../../data/units/appearance/unitModels';
 import { BODY_TYPE_PROFILE } from '../../../data/units/appearance/bodyTypes';
 import { Button, IconButton, Segmented } from '../primitives';
 import { SkillIcon } from '../../inspector/parts/SkillIcon';
@@ -18,7 +20,7 @@ import { Icons } from '../icons';
 import { isCoarsePointer, readQuickCast, writeQuickCast, readShowSafeFrame, writeShowSafeFrame } from './playPrefs';
 
 /**
- * 選主角畫面（PLAY P4，docs/plans/play-mode.md；排版是使用者 2027-01-01 選的 MOBA 版）：主角站一邊、下面一排頭像換職業；
+ * 選主角畫面（PLAY P4，docs/plans/play-mode.md；排版是使用者 2027-01-01 選的 MOBA 版）：主角站一邊（戰場上的 3D 模型，播待機）、下面一排頭像換職業；
  * 四類技能各一列圖示，骰子＝隨機（照一般生成抽）；說明一次只顯示一招；開戰鈕固定在右下（直拿在最底下）。
  * 其他設定收在右上角的選項鈕。排法在 index.css 的 .play-setup，data-compact 是手機版面。
  */
@@ -55,6 +57,9 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
     const shownTip = shownSlot?.skills.find((k) => k.id === shown.id)?.tip;
     /** 每一列都用同樣的欄數，圖示上下才對得齊 */
     const columns = Math.max(0, ...slots.map((s) => s.skills.length)) + 1;
+    const stage = useRef<HTMLDivElement>(null);
+    const models = BODIES.map((body) => UNIT_MODEL_FILES[team][role][body]).filter((file) => file !== undefined);
+    const stageReady = useHeroStage(stage, models);
     const art = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 
     const setSlot = (slot: number, value: string) => {
@@ -144,9 +149,7 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
                 </Popover.Root>
             </header>
 
-            <div aria-hidden className="play-setup-stage">
-                {BODIES.map((body) => <img key={body} src={art(heroFigurePath(team, role, body))} alt="" draggable={false} />)}
-            </div>
+            <div ref={stage} aria-hidden data-testid="play-setup-stage" data-ready={stageReady} className="play-setup-stage" />
 
             <div role="group" aria-label={PLAY_TEXT.ROLE_ARIA} className="play-setup-roles">
                 {ROLE_OPTIONS.map(({ value, label }) => (

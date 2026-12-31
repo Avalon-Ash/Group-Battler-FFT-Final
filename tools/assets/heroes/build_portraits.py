@@ -1,4 +1,4 @@
-"""角色原畫：設定稿正面圖（白底）→ 去背全身與方形頭像，寫進 public/assets/ui/heroes/。
+"""角色頭像：設定稿正面圖（白底）→ 去背的方形頭像，寫進 public/assets/ui/heroes/。
 用法：python tools/assets/heroes/build_portraits.py [設定稿資料夾]
 來源只讀。輸出檔名的規則在 data/ui/heroArt.ts。
 """
@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[3]
 SRC = Path(sys.argv[1] if len(sys.argv) > 1 else 'C:/Git/_asset_staging/units3d_src')
 OUT = ROOT / 'public/assets/ui/heroes'
 KEY = (255, 0, 255)
-FIGURE_PX = 900
 POCKET_WHITE = 253
 FACE_PX = 256
 # 頭像：邊長佔全身高的比例；上緣從哪裡開始（帽子高的往下移，臉才在中間）
@@ -55,6 +54,4 @@ for team in ('blue', 'red'):
             top = round(im.height * FACE_TOP.get(role, FACE_TOP_DEFAULT))
             left = head_center(im, top, side) - side // 2
             im.crop((left, top, left + side, top + side)).resize((FACE_PX, FACE_PX), Image.LANCZOS).save(OUT / f'{name}_face.webp', quality=84)
-            im.thumbnail((FIGURE_PX, FIGURE_PX), Image.LANCZOS)
-            im.save(OUT / f'{name}.webp', quality=86)
             print(name, im.size)

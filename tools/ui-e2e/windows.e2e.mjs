@@ -3717,6 +3717,8 @@ const runPlaySuite = async () => {
             return s.bottom <= innerHeight && start.contains(document.elementFromPoint(s.x + s.width / 2, s.y + s.height / 2));
         }));
         ok(`PLAY ${tag}: picking a skill describes it, and start stays in view and clickable`, picked.length === 4 && picked.every(Boolean) && startShown.every(Boolean), JSON.stringify({ picked, startShown }));
+        const heroStage = page.locator('[data-testid="play-setup-stage"][data-ready="true"] canvas');
+        ok(`PLAY ${tag}: hero setup shows the 3D hero models`, await heroStage.waitFor({ timeout: 10000 }).then(() => true, () => false));
         const setupText = await smallText(page, '[data-testid="play-setup"]');
         ok(`PLAY ${tag}: hero setup has no text under ${PLAY_MIN_FONT_PX}px`, setupText.length === 0, setupText.join(' | '));
         await page.click('[data-testid="play-role-RANGER"]');
@@ -3734,6 +3736,7 @@ const runPlaySuite = async () => {
         const hudIssues = await playLayoutIssues(page, '[data-testid="play-hud"]');
         ok(`PLAY ${tag}: HUD fits inside the viewport, no clipped skill labels`, !!hudBox && hudIssues.length === 0, hudIssues.slice(0, 4).join(' | '));
         ok(`PLAY ${tag}: HUD takes at most ${PLAY_HUD_MAX_HEIGHT_SHARE * 100}% of the height`, !!hudBox && hudBox.height <= viewport.height * PLAY_HUD_MAX_HEIGHT_SHARE, JSON.stringify(hudBox));
+        ok(`PLAY ${tag}: the hero model canvas is gone once the match starts`, await page.locator('[data-testid="play-setup-stage"] canvas').count() === 0);
         // 手機的技能鈕繞著右下角、超出上面那一塊的高度：另外量外殼與按鈕實際蓋住的面積
         const covered = await page.evaluate(() => [...document.querySelectorAll('[data-testid="play-hud"].shell, [data-testid="play-hud"] .shell, [data-testid="play-hud"]:not(.shell) button')]
             .reduce((sum, el) => { const r = el.getBoundingClientRect(); return sum + r.width * r.height; }, 0) / (innerWidth * innerHeight));
