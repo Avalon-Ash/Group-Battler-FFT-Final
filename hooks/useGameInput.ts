@@ -140,6 +140,7 @@ export const useGameInput = (props: GameInputProps) => {
     const wasAimingRef = useRef(false);
     const heldMoveRef = useRef<'OFF' | 'AFTER_DRAG' | 'ON'>('OFF');
     const heldMoveAtRef = useRef(0);
+    const stopHeldMove = () => { heldMoveRef.current = 'OFF'; };
     /** 按住右鍵時每幀呼叫：游標不動、鏡頭或主角在動時目的地也要跟著換 */
     const followHeldPointer = () => {
         const p = lastHoverPointerRef.current;
@@ -274,6 +275,8 @@ export const useGameInput = (props: GameInputProps) => {
         if (!cvs) return;
         const prev = activePointers.current.get(e.pointerId);
         if (prev) activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        // 放開的事件沒收到（按著時切走視窗）：已經沒有按鍵按著，就不再跟著游標走
+        if (e.buttons === 0) stopHeldMove();
         const chord = mouseChordChange(e.pointerType, e.button, e.buttons);
         if (chord !== null) { handleMouseChord(e, chord); return; }
         if (interactionMode.current === 'TWO_FINGER_PAN') {
@@ -422,7 +425,7 @@ export const useGameInput = (props: GameInputProps) => {
     };
     const resetGesture = () => {
         interactionMode.current = 'IDLE';
-        heldMoveRef.current = 'OFF';
+        stopHeldMove();
         activeGestureRef.current = 'IGNORE';
         activeButtonRef.current = NO_ACTIVE_BUTTON;
         pressedAgentRef.current = null; setPressedAgent(null);
@@ -537,12 +540,14 @@ export const useGameInput = (props: GameInputProps) => {
         cvs.addEventListener('pointermove', handlePointerMove);
         cvs.addEventListener('pointerup', handlePointerUp);
         cvs.addEventListener('pointercancel', handlePointerUp);
+        window.addEventListener('blur', stopHeldMove);
         return () => {
             cvs.removeEventListener('pointerleave', handlePointerLeave);
             cvs.removeEventListener('pointerdown', handlePointerDown);
             cvs.removeEventListener('pointermove', handlePointerMove);
             cvs.removeEventListener('pointerup', handlePointerUp);
             cvs.removeEventListener('pointercancel', handlePointerUp);
+            window.removeEventListener('blur', stopHeldMove);
         };
     }, []);
     return { hoveredHexRef, orderPingRef, refreshHover, pressedAgent, draggedObstacle };

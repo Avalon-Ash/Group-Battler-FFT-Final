@@ -526,8 +526,11 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
         if (a.q === order.q && a.r === order.r) {
             // 走到目的地的那個 tick 就已經停了；還在走＝正要離開這一格時改點這一格，停在原處
             if (a.isMoving) holdPosition(a, engine);
-            clearOrder(a);
-            return NodeState.SUCCESS;
+            // 身體已經過了半格時 holdPosition 把他算到下一格：指令留著，往下走回點的那一格
+            if (a.q === order.q && a.r === order.r) {
+                clearOrder(a);
+                return NodeState.SUCCESS;
+            }
         }
         // 正在前搖：放完再走
         if (a.castingSkillIdx !== -1) return NodeState.RUNNING;

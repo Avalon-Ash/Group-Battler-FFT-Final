@@ -748,9 +748,18 @@
   }
 }
 
-/* PLAY 選主角（components/ui/play/PlaySetup.tsx）：窄畫面職業只放文字；手機橫向改兩欄，開戰鈕不必捲動 */
+/* PLAY 選主角（components/ui/play/PlaySetup.tsx）：窄畫面職業只放文字；手機橫向改兩欄。
+   挑了技能就多出說明，整張會比手機螢幕高：按鈕列黏在底部，開戰鈕不必捲動 */
 @media (max-width: 480px) {
   .play-role-icon { display: none; }
+  .play-setup-actions {
+    position: sticky;
+    bottom: 0;
+    margin: 0 -20px -20px;
+    padding: 12px 20px max(20px, env(safe-area-inset-bottom));
+    border-radius: 0 0 var(--ui-radius-window) var(--ui-radius-window);
+    background: var(--mat-solid-inactive)
+  }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .play-setup-panel {
@@ -765,7 +774,7 @@
   .play-setup-teams { grid-area: teams; }
   .play-setup-roles { grid-area: roles; }
   .play-setup-slots { grid-area: slots; }
-  .play-setup-actions { grid-area: actions; }
+  .play-setup-actions { grid-area: actions; position: sticky; bottom: 12px; }
   .play-role-icon { display: none; }
 }
 

@@ -3662,6 +3662,18 @@ const runPlaySuite = async () => {
         const setupIssues = await playLayoutIssues(page, '[data-testid="play-setup"]');
         if (setupIssues.length) await page.screenshot({ path: join(OUT, `play-setup-${tag}.png`) });
         ok(`PLAY ${tag}: hero setup fits the viewport without scrolling (start button visible)`, setupIssues.length === 0, setupIssues.slice(0, 4).join(' | '));
+        // 挑了技能就多出說明，整張可能比畫面高：可以捲，但開戰鈕要一直在畫面內、點得到
+        for (const slot of await page.locator('[data-testid^="play-slot-"]:not([data-testid^="play-slot-tip-"])').all()) {
+            await slot.click();
+            await page.getByRole('option').nth(1).click();
+        }
+        const startShown = await page.evaluate(() => [0, innerHeight * 9].map((top) => {
+            document.querySelector('[data-testid="play-setup"]').scrollTop = top;
+            const start = document.querySelector('[data-testid="play-start-btn"]'), s = start.getBoundingClientRect();
+            return s.bottom <= innerHeight && start.contains(document.elementFromPoint(s.x + s.width / 2, s.y + s.height / 2));
+        }));
+        const tips = await page.locator('[data-testid^="play-slot-tip-"]').count();
+        ok(`PLAY ${tag}: start stays in view and clickable with all four skills described`, tips === 4 && startShown.every(Boolean), JSON.stringify({ tips, startShown }));
         await page.click('[data-testid="play-role-RANGER"]');
         await page.click('[data-testid="play-start-btn"]');
         await page.waitForSelector('[data-testid="play-hud"]');
