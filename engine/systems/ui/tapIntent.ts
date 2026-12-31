@@ -213,6 +213,19 @@ export function resolveTap(engine: GameEngine, selected: Agent | null, hex: Hex 
 }
 
 /**
+ * PLAY 滑鼠按住右鍵不放：主角持續往游標那一格走（使用者 2026-12-31）。每隔 GAME_INPUT_PARAM.HELD_MOVE_INTERVAL_MS 問一次。
+ * 只會是移動或不動作：游標滑過敵人不改成攻擊（要攻擊就放開再點）。已經在往那一格走、已經站在那一格、
+ * 正在放技能或技能指令還沒放出去時不動作，所以按著右鍵按技能鍵不會取消技能，放完接著走。
+ */
+export function resolveHeldMove(engine: GameEngine, selected: Agent | null, hex: Hex | null): TapIntent {
+    if (!engine.isRunning || engine.state.aim !== null || hex === null || !canTakeOrders(engine, selected)) return { kind: 'NONE' };
+    const order = selected.order;
+    if (order?.type === 'CAST' || (selected.castingSkillIdx !== -1 && selected.skills[selected.castingSkillIdx]?.tag !== 'BASIC')) return { kind: 'NONE' };
+    if (order?.type === 'MOVE' ? order.q === hex.q && order.r === hex.r : selected.q === hex.q && selected.r === hex.r) return { kind: 'NONE' };
+    return resolveTap(engine, selected, hex, null);
+}
+
+/**
  * Quick Cast（ADR 0026 K3）：按技能鍵時直接對游標下施放；不修改 engine.state.aim。
  * 與瞄準中的 resolveTap 共用 resolveAimCast；不能接指令的單位回 NONE。
  */

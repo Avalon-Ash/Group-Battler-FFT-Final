@@ -216,6 +216,8 @@ export const GAME_INPUT_PARAM = {
     DRAG_DRIFT_TOUCH_PX: 18,
     /** 滑鼠拖曳判定漂移門檻（px） */
     DRAG_DRIFT_MOUSE_PX: 8,
+    /** PLAY 按住右鍵走路時，最快多久換一次目的地（ms）：每次換都會進指令紀錄，不必每幀送 */
+    HELD_MOVE_INTERVAL_MS: 80,
     /** 單位可點範圍（UnitPick）：身體框半寬 ÷ 身體框高（腳底到血條錨點）。依賴：精靈大致的寬高比 */
     PICK_HALF_WIDTH_RATIO: 0.35,
     /** 單位可點範圍向外多擴的螢幕像素（滑鼠，準） */
