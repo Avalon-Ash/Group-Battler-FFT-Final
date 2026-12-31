@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-**沒有進行中的工作，待機，等使用者說做哪一包。** 大掃除（使用者 12-30 晚上：「妳先整理REPO大掃除沒用的拆掉刪掉，落後的補齊。」）12-31 合併、push，Cloud Run 一起更新，四題都是使用者用卡片同意的；做了什麼看 `git log --grep=sweep-1230` 那個合併。大版套件沒升，排在 [待辦](TODO.md)。手上沒有剩下的合併、push、Cloud Run、刪除或花費同意，下一包重新用卡片問。沒 push 的提交看 `git log origin/main..main`。沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
+**PLAY 跟手三步與技能說明做完，在分支 `claude/project-thread-fyvixl`，等使用者同意合併與 push**（[play-feel §2.6](plans/play-feel.md)）。雲端做的，`perf:guard` 與真機幀率還沒在 RTX 4070 上跑。上線後等使用者從三種走路速度挑一種，再把選項收掉。 大掃除（使用者 12-30 晚上：「妳先整理REPO大掃除沒用的拆掉刪掉，落後的補齊。」）12-31 合併、push，Cloud Run 一起更新，四題都是使用者用卡片同意的；做了什麼看 `git log --grep=sweep-1230` 那個合併。大版套件沒升，排在 [待辦](TODO.md)。手上沒有剩下的合併、push、Cloud Run、刪除或花費同意，下一包重新用卡片問。沒 push 的提交看 `git log origin/main..main`。沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
 
 開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
