@@ -1,13 +1,13 @@
 # 交接
 
-> 更新 2026-12-31。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
+> 更新 2027-01-01。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
 > 舊的各包經過：[12-23～12-26](archive/HANDOFF-2026-12-27.md)、[12-17～12-22](archive/HANDOFF-2026-12-22.md)、[12-09～12-16](archive/HANDOFF-2026-12-16.md)，查舊案才讀。
 
 ## 0. 下一棒從這裡開始
 
-**PLAY 跟手三步與技能說明 12-31 合併上線**（使用者用卡片同意；[play-feel §2.6](plans/play-feel.md)）。`perf:guard`、`runtime-smoke`、整套測試在 RTX 4070 上都過；手感、落點圈與手機還沒有人實玩看過。等使用者從三種走路速度挑一種，再把選項收成一個值。Cloud Run 沒更新，還是前一版。 大掃除（使用者 12-30 晚上：「妳先整理REPO大掃除沒用的拆掉刪掉，落後的補齊。」）12-31 合併、push，Cloud Run 一起更新，四題都是使用者用卡片同意的；做了什麼看 `git log --grep=sweep-1230` 那個合併。大版套件沒升，排在 [待辦](TODO.md)。手上沒有剩下的合併、push、Cloud Run、刪除或花費同意，下一包重新用卡片問。沒 push 的提交看 `git log origin/main..main`。沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
+**PLAY 跟手三步與技能說明 12-31 已上線**；1-1 使用者要主席審這批遠端更新，找到五個小問題，修在本機分支 `fix/play-followup-0101`（點回剛離開的格、右鍵漏收放開、補血沒寫治療量、小手機開戰鈕被擠出畫面、兩處說明文字；[play-feel §2.6](plans/play-feel.md)），等使用者點頭才合併、push。落點圈、按住跟著走、技能說明主席已看過實跑畫面。等使用者從三種走路速度挑一種，再收成一個值。Cloud Run 還是 12-31 大掃除那版，不含 PLAY 跟手。
 
-開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
+12-30 大掃除已合併、push、更新 Cloud Run（`git log --grep=sweep-1230`）；大版套件沒升，排在 [待辦](TODO.md)。手上沒有剩下的合併、push、Cloud Run、刪除或花費同意，下一包重新用卡片問。沒 push 的提交看 `git log origin/main..main`。沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
 - **音效的量法**：腳本在 `tools/ui-e2e/out/audio/` 與 `audio2/`（不進版控；`audio2/` 有逐類拆能量、各組相似度、手機喇叭模擬、逐招示範影片）。`record.mjs` 真跑一場、記下叫了哪些音效並錄影格；`offline.mjs` 把清單送進新舊兩版引擎算成音檔；`measure.py` 量大招比別人大多少、限幅、響度、頻段。**舊版的清單要用舊程式錄**，拿新程式的清單算舊版會漏掉東西。`live.mjs` 查真頁面有沒有出聲。`audio2/round.sh` 一次重產、重算、量完；`tonal.py`、`feel.py` 量像不像樂器，`strip.py` 把畫面連續格和聲譜對著排。`record.mjs` 的重播名要帶 `.json`。**低頻占比不能當「有沒有重量」的驗收**：12-28 那版數字全過，使用者仍說沒重量。
 - 戰鬥音不用 SFX Kit；要用 Gemini 聽音檔先問使用者；Valve 沒公開 DOTA 2 的混音做法，也還沒量過它的實戰聲音。
