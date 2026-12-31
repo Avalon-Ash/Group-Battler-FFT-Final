@@ -748,7 +748,18 @@
   }
 }
 
-/* PLAY 選主角（components/ui/play/PlaySetup.tsx）：窄畫面職業只放文字；手機橫向改兩欄，開戰鈕不必捲動 */
+/* PLAY 選主角（components/ui/play/PlaySetup.tsx）。挑了技能就多出說明，整張會比手機或矮的筆電視窗高：
+   按鈕列黏在底部，開戰鈕不必捲動。內距 --play-setup-pad 由元件依尺寸給，按鈕列用它鋪滿到卡片邊緣 */
+.play-setup-panel { padding: var(--play-setup-pad); }
+.play-setup-actions {
+  position: sticky;
+  bottom: 0;
+  margin: 0 calc(-1 * var(--play-setup-pad)) calc(-1 * var(--play-setup-pad));
+  padding: 12px var(--play-setup-pad) max(var(--play-setup-pad), env(safe-area-inset-bottom));
+  border-radius: 0 0 var(--ui-radius-window) var(--ui-radius-window);
+  background: var(--mat-solid-inactive);
+}
+/* 窄畫面職業只放文字；手機橫向改兩欄 */
 @media (max-width: 480px) {
   .play-role-icon { display: none; }
 }
@@ -765,7 +776,7 @@
   .play-setup-teams { grid-area: teams; }
   .play-setup-roles { grid-area: roles; }
   .play-setup-slots { grid-area: slots; }
-  .play-setup-actions { grid-area: actions; }
+  .play-setup-actions { grid-area: actions; bottom: 12px; margin: 0; padding: 0; background: none; }
   .play-role-icon { display: none; }
 }
 

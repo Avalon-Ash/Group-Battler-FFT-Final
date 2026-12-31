@@ -8,7 +8,7 @@ export interface SkillTip {
     readonly desc: string;
     /** 附帶的狀態，例如「暈眩 1.5 秒」 */
     readonly effects: readonly string[];
-    /** 例如「威力 150」「冷卻 7s」；是 0 的不列 */
+    /** 例如「威力 150」「冷卻 7s」；是 0 的不列。威力是負的就是補血，寫成「治療 400」 */
     readonly stats: readonly string[];
 }
 
@@ -30,6 +30,7 @@ export function skillTip(skill: Skill): SkillTip {
         desc: skill.desc ?? '',
         effects: [...new Set(statuses.map(statusText))],
         stats: [
+            ...(skill.power < 0 ? [`治療 ${-skill.power}`] : []),
             ...SKILL_STAT_FIELDS.filter((f) => skill[f.key] > 0).map((f) => `${f.label} ${skill[f.key]}${f.suffix}`),
             ...(skill.type === 'AOE' && skill.aoeRadius ? [`範圍 ${skill.aoeRadius}`] : []),
         ],

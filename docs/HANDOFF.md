@@ -1,13 +1,13 @@
 # 交接
 
-> 更新 2026-12-31。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
+> 更新 2027-01-01。上限 80 行，只放現況與等使用者回答的事；排程看 [待辦](TODO.md)，經過看 `git log`。
 > 舊的各包經過：[12-23～12-26](archive/HANDOFF-2026-12-27.md)、[12-17～12-22](archive/HANDOFF-2026-12-22.md)、[12-09～12-16](archive/HANDOFF-2026-12-16.md)，查舊案才讀。
 
 ## 0. 下一棒從這裡開始
 
-**PLAY 跟手三步與技能說明 12-31 合併上線**（使用者用卡片同意；[play-feel §2.6](plans/play-feel.md)）。`perf:guard`、`runtime-smoke`、整套測試在 RTX 4070 上都過；手感、落點圈與手機還沒有人實玩看過。等使用者從三種走路速度挑一種，再把選項收成一個值。Cloud Run 沒更新，還是前一版。 大掃除（使用者 12-30 晚上：「妳先整理REPO大掃除沒用的拆掉刪掉，落後的補齊。」）12-31 合併、push，Cloud Run 一起更新，四題都是使用者用卡片同意的；做了什麼看 `git log --grep=sweep-1230` 那個合併。大版套件沒升，排在 [待辦](TODO.md)。手上沒有剩下的合併、push、Cloud Run、刪除或花費同意，下一包重新用卡片問。沒 push 的提交看 `git log origin/main..main`。沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
+**PLAY 跟手三步與技能說明 12-31 上線，審查後的補修 1-1 上線**（合併、push、Cloud Run 三題使用者都用卡片同意；[play-feel §2.6](plans/play-feel.md)）：點回剛離開的格會走回去、切走視窗不再一直跑、補血寫治療量、開戰鈕留在畫面內。等使用者從三種走路速度挑一種，再收成一個值。技能敘述的用字排在 [待辦](TODO.md)。
 
-開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
+12-30 大掃除已合併、push、更新 Cloud Run（`git log --grep=sweep-1230`）；大版套件沒升，排在 [待辦](TODO.md)。手上沒有剩下的合併、push、Cloud Run、刪除或花費同意，下一包重新用卡片問。沒 push 的提交看 `git log origin/main..main`。沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
 - **音效的量法**：腳本在 `tools/ui-e2e/out/audio/` 與 `audio2/`（不進版控；`audio2/` 有逐類拆能量、各組相似度、手機喇叭模擬、逐招示範影片）。`record.mjs` 真跑一場、記下叫了哪些音效並錄影格；`offline.mjs` 把清單送進新舊兩版引擎算成音檔；`measure.py` 量大招比別人大多少、限幅、響度、頻段。**舊版的清單要用舊程式錄**，拿新程式的清單算舊版會漏掉東西。`live.mjs` 查真頁面有沒有出聲。`audio2/round.sh` 一次重產、重算、量完；`tonal.py`、`feel.py` 量像不像樂器，`strip.py` 把畫面連續格和聲譜對著排。`record.mjs` 的重播名要帶 `.json`。**低頻占比不能當「有沒有重量」的驗收**：12-28 那版數字全過，使用者仍說沒重量。
 - 戰鬥音不用 SFX Kit；要用 Gemini 聽音檔先問使用者；Valve 沒公開 DOTA 2 的混音做法，也還沒量過它的實戰聲音。
@@ -32,7 +32,7 @@
 - **單位**：20 隻由設定稿轉 3D（[unit-remodel](plans/unit-remodel.md)、[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)）。生成腳本與提示詞的備份在 `C:\Git\_asset_staging\units3d_src\pipeline\`。
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
-- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-31 大掃除後更新過一次，不含 PLAY 跟手那包；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
+- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，1-1 更新過，和 `main` 同一版；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。
 - **本機分支**：`exp/fx-split`、`exp/bridge-pages` 是沒採用的效能試作，留著給手機那包用。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。

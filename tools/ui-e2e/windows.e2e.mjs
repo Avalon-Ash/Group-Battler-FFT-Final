@@ -3144,6 +3144,33 @@ const keepHeroAlive = (page) => page.evaluate((ms) => {
 const stopKeepingHeroAlive = (page) => page.evaluate(() => clearInterval(window.__E2E_HERO_TOPUP__));
 const isOrder = (t) => typeof t === 'string' && t.startsWith('ORDER_');
 
+/** 按住右鍵繞畫面中央一圈的半徑（px）與停的點數：每點停得比 HELD_MOVE_INTERVAL_MS（80 ms）久，才輪得到下一筆指令 */
+const HELD_SWEEP_RADIUS_PX = 150;
+const HELD_SWEEP_POINTS = 8;
+const HELD_SWEEP_PAUSE_MS = 110;
+/** 對戰進行中按住右鍵，主角跟著游標換目的地；切走視窗（收不到放開）之後游標再動也不下令 */
+const runHeldMoveCheck = async (page, tag) => {
+    if (!(await playStateNow(page)).running) await page.keyboard.press(' ');
+    await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_AIM', aim: null }));
+    const { width, height } = page.viewportSize();
+    const sweep = async () => {
+        await takeSent(page);
+        for (let i = 0; i < HELD_SWEEP_POINTS; i++) {
+            const a = (i / HELD_SWEEP_POINTS) * Math.PI * 2;
+            await page.mouse.move(width / 2 + Math.cos(a) * HELD_SWEEP_RADIUS_PX, height / 2 + Math.sin(a) * HELD_SWEEP_RADIUS_PX);
+            await page.waitForTimeout(HELD_SWEEP_PAUSE_MS);
+        }
+        return (await takeSent(page)).filter((c) => c.type === 'ORDER_MOVE').length;
+    };
+    await page.mouse.move(width / 2 + HELD_SWEEP_RADIUS_PX, height / 2);
+    await page.mouse.down({ button: 'right' });
+    const held = await sweep();
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    const afterBlur = await sweep();
+    await page.mouse.up({ button: 'right' });
+    ok(`PLAY ${tag}: holding the right button keeps ordering toward the cursor, and losing window focus stops it`,
+        held >= 2 && afterBlur === 0, JSON.stringify({ held, afterBlur, state: held >= 2 ? undefined : await playStateNow(page) }));
+};
 const runPlayMouseChecks = async (page, tag) => {
     await page.keyboard.press(' ');
     await page.waitForTimeout(K3_SETTLE_MS);
@@ -3662,6 +3689,18 @@ const runPlaySuite = async () => {
         const setupIssues = await playLayoutIssues(page, '[data-testid="play-setup"]');
         if (setupIssues.length) await page.screenshot({ path: join(OUT, `play-setup-${tag}.png`) });
         ok(`PLAY ${tag}: hero setup fits the viewport without scrolling (start button visible)`, setupIssues.length === 0, setupIssues.slice(0, 4).join(' | '));
+        // 挑了技能就多出說明，整張可能比畫面高：可以捲，但開戰鈕要一直在畫面內、點得到
+        for (const slot of await page.locator('[data-testid^="play-slot-"]:not([data-testid^="play-slot-tip-"])').all()) {
+            await slot.click();
+            await page.getByRole('option').nth(1).click();
+        }
+        const startShown = await page.evaluate(() => [0, innerHeight * 9].map((top) => {
+            document.querySelector('[data-testid="play-setup"]').scrollTop = top;
+            const start = document.querySelector('[data-testid="play-start-btn"]'), s = start.getBoundingClientRect();
+            return s.bottom <= innerHeight && start.contains(document.elementFromPoint(s.x + s.width / 2, s.y + s.height / 2));
+        }));
+        const tips = await page.locator('[data-testid^="play-slot-tip-"]').count();
+        ok(`PLAY ${tag}: start stays in view and clickable with all four skills described`, tips === 4 && startShown.every(Boolean), JSON.stringify({ tips, startShown }));
         await page.click('[data-testid="play-role-RANGER"]');
         await page.click('[data-testid="play-start-btn"]');
         await page.waitForSelector('[data-testid="play-hud"]');
@@ -3736,7 +3775,10 @@ const runPlaySuite = async () => {
         await page.waitForTimeout(200);
         const resumed = await page.evaluate(() => window.__TACTICAL_ENGINE__.isRunning);
         ok(`PLAY ${tag}: pause (space / button) pauses and resumes`, paused && resumed, JSON.stringify({ paused, resumed }));
-        if (!touch) await runPlayMouseChecks(page, tag);
+        if (!touch) {
+            await runPlayMouseChecks(page, tag);
+            await runHeldMoveCheck(page, tag);
+        }
         await runPlaySettingsCheck(page, tag, touch);
         await stopKeepingHeroAlive(page);
 
