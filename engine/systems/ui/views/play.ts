@@ -10,18 +10,19 @@
 // ╚══════════════════════════════════════════════════════════╝
 
 export { PLAY_DEFAULT_TEAM } from '../../match/Deployment';
-import type { CastTargeting, Role, Skill, Team } from '../../../../types';
+import type { BodyTypeId, CastTargeting, Role, Skill, Team } from '../../../../types';
 import type { GameEngine } from '../../../game';
 import { activationBlock, playerCastRefusal, type ActivationBlock } from '../../combat/SkillStateMachine';
 import { roleSkills, skillTeams, targetModeOf } from '../../../core/SkillQueries';
 import { isCastTarget, nearestCastTarget } from '../castTargeting';
 import { SKILL_SLOT_TAGS } from '../../../../data/ui/labels/l3';
+import { resolveBodyType } from '../../../../data/units/appearance/bodyTypes';
 import { skillTip, type SkillTip } from '../../../../data/ui/labels/skillTip';
 
 export interface PlayLoadoutSlot {
     readonly slot: number;
     readonly tag: Skill['tag'];
-    readonly skills: readonly { readonly id: string; readonly name: string; readonly tip: SkillTip }[];
+    readonly skills: readonly (Pick<Skill, 'id' | 'name' | 'visual' | 'color'> & { readonly tip: SkillTip })[];
 }
 
 /** 主角這個陣營、這個職業每一槽可選的技能（依 SKILL_SLOT_TAGS 的槽位順序；資料庫順序）。 */
@@ -30,7 +31,7 @@ export function playLoadoutOptions(db: readonly Skill[], role: Role, team: Team)
     return SKILL_SLOT_TAGS.map((tag, slot) => ({
         slot,
         tag,
-        skills: own.filter((s) => s.tag === tag).map((s) => ({ id: s.id, name: s.name, tip: skillTip(s) })),
+        skills: own.filter((s) => s.tag === tag).map((s) => ({ id: s.id, name: s.name, visual: s.visual, color: s.color, tip: skillTip(s) })),
     }));
 }
 
@@ -56,6 +57,12 @@ export interface HeroSkillSlotView {
     readonly targetInRange: boolean;
     /** 冷卻剩幾成（0＝好了、1＝剛放） */
     readonly cooldownFrac: number;
+    /** 冷卻還剩幾秒（無條件進位；0＝好了） */
+    readonly cooldownSec: number;
+    /** 施放要多少魔力 */
+    readonly cost: number;
+    /** 還差多少魔力（0＝夠） */
+    readonly manaShort: number;
     /** 技能圖示（SkillIcon 讀這兩個；HUD 技能鈕只放圖示，名稱放提示） */
     readonly visual: Skill['visual'];
     readonly color: string;
@@ -65,8 +72,15 @@ export interface HeroSkillSlotView {
 export interface HeroBarView {
     readonly heroId: string;
     readonly alive: boolean;
-    readonly hpFrac: number;
-    readonly mpFrac: number;
+    /** 頭像用 */
+    readonly role: Role;
+    readonly team: Team;
+    readonly bodyType: BodyTypeId;
+    /** 整數；活著至少是 1 */
+    readonly hp: number;
+    readonly maxHp: number;
+    readonly mp: number;
+    readonly maxMp: number;
     readonly slots: readonly HeroSkillSlotView[];
     readonly aimSlot: number | null;
     readonly isRunning: boolean;
@@ -76,7 +90,7 @@ export interface HeroBarView {
 /** 使用者自己調的鏡頭縮放；還由導播控制（沒調過、剛重置）是 null。PlayHUD 用它記住與還原縮放 */
 export const selectManualZoom = (engine: GameEngine): number | null => engine.renderer?.camera?.getManualZoom() ?? null;
 
-/** 數值變化小於這個量就當沒變（HUD 不用每個 tick 重繪；冷卻條與血條的解析度） */
+/** 數值變化小於這個量就當沒變（HUD 不用每個 tick 重繪；冷卻條的解析度） */
 const BAR_RESOLUTION = 0.02;
 const quantize = (x: number) => Math.round(x / BAR_RESOLUTION) * BAR_RESOLUTION;
 const heroBarCache = new WeakMap<GameEngine, { key: string; view: HeroBarView }>();
@@ -96,15 +110,21 @@ export function selectHeroBar(engine: GameEngine): HeroBarView | null {
         const refusal = engine.battleStarted ? playerCastRefusal(hero, slot) : null;
         const mode = targetModeOf(skill);
         const targetInRange = mode !== 'UNIT' || isCastTarget(engine, hero, slot, hero) || nearestCastTarget(engine, hero, slot)?.inRange === true;
-        const cooldownFrac = skill.cd > 0 ? quantize(Math.min(1, Math.max(0, (hero.curCDs[slot] || 0) / skill.cd))) : 0;
-        slots.push({ slot, skillId: skill.id, name: skill.name, tag: skill.tag, tip: skillTip(skill), mode, teams: skillTeams(skill), block, refusal, targetInRange, cooldownFrac, visual: skill.visual, color: skill.color });
+        const cooldown = Math.max(0, hero.curCDs[slot] || 0);
+        const cooldownFrac = skill.cd > 0 ? quantize(Math.min(1, cooldown / skill.cd)) : 0;
+        slots.push({ slot, skillId: skill.id, name: skill.name, tag: skill.tag, tip: skillTip(skill), mode, teams: skillTeams(skill), block, refusal, targetInRange, cooldownFrac, cooldownSec: Math.ceil(cooldown), cost: skill.cost, manaShort: Math.max(0, Math.ceil(skill.cost - hero.mp)), visual: skill.visual, color: skill.color });
     });
     const aim = engine.state.aim;
     const view: HeroBarView = {
         heroId: hero.id,
         alive,
-        hpFrac: quantize(hero.maxHp > 0 ? Math.max(0, hero.hp) / hero.maxHp : 0),
-        mpFrac: quantize(hero.maxMp > 0 ? hero.mp / hero.maxMp : 0),
+        role: hero.role,
+        team: hero.team,
+        bodyType: resolveBodyType(hero),
+        hp: Math.ceil(Math.max(0, hero.hp)),
+        maxHp: Math.round(hero.maxHp),
+        mp: Math.floor(Math.max(0, hero.mp)),
+        maxMp: Math.round(hero.maxMp),
         slots,
         aimSlot: aim && aim.agentId === hero.id ? aim.slot : null,
         isRunning: engine.isRunning,

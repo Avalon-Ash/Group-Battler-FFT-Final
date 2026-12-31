@@ -287,12 +287,13 @@ class Camera:
         ys, xs = np.nonzero(ink)
         self.k = (ys.max() - ys.min() + 1) / height
         self.cx, self.cy, self.persp = (xs.min() + xs.max() + 1) / 2, ys.max() + 1.0, 0.0
+        self.ahead = 0.0                                   # the box is what a painting was framed by: points come in as far back as the body was moved in it (marks.AHEAD)
         self.fit(ink, points)
         self.depth_map(points)
 
     def project(self, p):
         """Pixel column, pixel row, depth (larger = nearer)."""
-        x, z, d = p @ self.right, p[..., 2], p @ self.toward
+        x, z, d = p @ self.right - self.ahead * self.right[1], p[..., 2], p @ self.toward - self.ahead * self.toward[1]
         k = self.k / (1 - d * self.persp)
         return self.cx + x * k, self.cy - self.height / 2 * self.k - (z - self.height / 2) * k, d
 

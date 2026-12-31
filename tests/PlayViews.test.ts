@@ -54,6 +54,16 @@ describe('PLAY 的 UI 投影', () => {
         expect(bar.alive).toBe(true);
         expect(bar.slots.length).toBeGreaterThan(0);
         expect(selectHeroBar(e)).toBe(bar);
+        // 血條、魔條、技能鈕上的數字
+        const hero0 = e.agents.find((a) => a.id === bar.heroId)!;
+        expect(bar).toMatchObject({ role: hero0.role, team: hero0.team, bodyType: hero0.bodyType, hp: Math.ceil(hero0.hp), maxHp: Math.round(hero0.maxHp), mp: Math.floor(hero0.mp) });
+        const first = bar.slots[0];
+        const mp0 = hero0.mp;
+        hero0.curCDs[first.slot] = 3.2;
+        hero0.mp = 0;
+        expect(selectHeroBar(e)?.slots[0]).toMatchObject({ cooldownSec: 4, cost: first.cost, manaShort: first.cost });
+        hero0.curCDs[first.slot] = 0;
+        hero0.mp = mp0;
         // 技能列的選目標方式與對象要和戰場上用的那一份一致
         const me = e.agents.find((a) => a.id === bar.heroId);
         if (!me) throw new Error('沒有主角');

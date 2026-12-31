@@ -8,7 +8,8 @@ import { useCommands, useView } from '../../../hooks/useEnginePort';
 import { useCompactViewport } from '../../../hooks/useCompactViewport';
 import { VIEW_INSET_KIND } from '../../../hooks/useViewInsets';
 import { selectHintTop } from '../../../hooks/adapters/battleAlert';
-import { IconButton, Meter, Segmented, Tooltip } from '../primitives';
+import { heroFacePath } from '../../../data/ui/heroArt';
+import { IconButton, Segmented, Tooltip } from '../primitives';
 import { SkillTipBody } from './SkillTipBody';
 import { Icons } from '../icons';
 import { SkillIcon } from '../../inspector/parts/SkillIcon';
@@ -22,8 +23,10 @@ import { isCoarsePointer, readPlayZoom, readQuickCast, readShowSafeFrame, writeP
  * 透過 playPointerRef.hoverAt 更新預覽，放開由 dropSkill 決定施放／留在瞄準／取消，拖回按鈕取消），與點鈕切換
  * 瞄準並存。Esc、右鍵（useGameInput）或瞄準提示上的取消鈕取消。
  * 「能不能放」「能點誰」都讀引擎的投影（selectHeroBar），這裡不判斷。
- * 版面：單列（技能鈕只放圖示，名稱在 title 與瞄準提示）；尺寸讀 --ui-play-* token，排法在 index.css 的 .play-hud。
- * 手機（useCompactViewport，和工具視窗變底部面板同一個斷點）用純色外殼，不模糊。
+ * 版面（使用者 2027-01-01 選的 MOBA 版）：桌機合成一塊貼在底部正中間，頭像｜技能在血條與魔條上面｜停下與暫停。
+ * 手機（useCompactViewport）拆開：頭像與血魔條在左下（純色外殼），技能繞著右下角、奧義最大，暫停在右上選單旁。
+ * .play-hud 在手機只有左下那一塊的高度，技能往上超出它；鏡頭與底部面板讀的遮擋也只算那一塊。
+ * 排法在 index.css 的 .play-hud，尺寸讀 --ui-play-* token。
  */
 export interface PlayHUDProps {
     onTogglePause: () => void;
@@ -55,6 +58,14 @@ const CAST_BLOCK_LABEL: Readonly<Record<CastBlockReason, string>> = {
 };
 
 const slotTitle = (s: HeroSkillSlotView, pos: number): string => `${SKILL_TAG_LABEL[s.tag]}：${s.name}（${SLOT_KEYS[pos]}）`;
+
+/** 血條、魔條：數字寫在條上 */
+const VitalBar: React.FC<{ value: number; max: number; kind: 'hp' | 'mp'; label: string }> = ({ value, max, kind, label }) => (
+    <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} className={`play-vital play-vital-${kind}`}>
+        <span aria-hidden className="play-vital-fill" style={{ width: `${max > 0 ? Math.min(1, value / max) * 100 : 0}%` }} />
+        <span className="play-vital-text">{value} / {max}</span>
+    </div>
+);
 
 export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPointerRef }) => {
     const bar = useView(selectHeroBar);
@@ -258,7 +269,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
             {(aimed || shownBlock) && (
                 <div className={cn('pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-2 py-4', isCompact ? 'px-14' : 'px-4')} style={{ zIndex: UI_Z.HUD, paddingTop: hintTop ?? undefined }}>
                     {aimed && (
-                        <div data-testid="play-aim-hint" className={cn('rounded-ui-window flex items-center gap-2 py-1 pl-3 pr-1 text-ui-label text-fg-secondary', shell)}>
+                        <div data-testid="play-aim-hint" className={cn('play-type rounded-ui-window flex items-center gap-2 py-1 pl-3 pr-1 text-ui-label text-fg-secondary', shell)}>
                             <SkillTipBody tip={aimed.tip} showName />
                             <span className="shrink-0">{isCoarsePointer() ? PLAY_TEXT.AIM_HINT_TOUCH : `${PLAY_TEXT.AIM_HINT_TOUCH} · ${PLAY_TEXT.AIM_HINT_KEYS}`}</span>
                             <IconButton
@@ -274,7 +285,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                         </div>
                     )}
                     {shownBlock && (
-                        <div data-testid="play-cast-block" role="status" className={cn('rounded-ui-pill flex items-center gap-2 px-3 py-1 text-ui-label text-fg-secondary', shell)}>
+                        <div data-testid="play-cast-block" role="status" className={cn('play-type rounded-ui-pill flex items-center gap-2 px-3 py-1 text-ui-label text-fg-secondary', shell)}>
                             <span className="text-fg-primary">{shownBlock.name}</span>
                             <span>{CAST_BLOCK_LABEL[shownBlock.reason]}</span>
                         </div>
@@ -291,24 +302,29 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                     />
                 </div>
             )}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-2" style={{ zIndex: UI_Z.HUD }}>
+            <div className="play-hud-dock pointer-events-none absolute inset-x-0 bottom-0 flex justify-center" data-compact={isCompact} style={{ zIndex: UI_Z.HUD }}>
                 <div
                     ref={hudRef}
                     data-testid="play-hud"
                     onContextMenu={(e) => e.preventDefault()}
                     data-view-inset={VIEW_INSET_KIND.BOTTOM_BAR}
                     data-window-avoid
-                    className={cn('play-hud pointer-events-auto rounded-ui-window', shell)}
+                    className={cn('play-hud play-type', !isCompact && 'pointer-events-auto shell shell-hud mat-blur')}
                 >
-                    <div className="play-hud-meters">
-                        <Meter value={bar.hpFrac} max={1} tone="success" size="sm" aria-label={PLAY_TEXT.HP_ARIA} />
-                        <Meter value={bar.mpFrac} max={1} tone="accent" size="sm" aria-label={PLAY_TEXT.MP_ARIA} />
+                    <div className={cn('play-hud-hero', isCompact && 'pointer-events-auto rounded-ui-window shell shell-inactive')}>
+                        <img src={`${import.meta.env.BASE_URL}${heroFacePath(bar.team, bar.role, bar.bodyType)}`} alt="" className="play-hud-face" draggable={false} />
+                        <div className="play-hud-meters">
+                            <VitalBar value={bar.hp} max={bar.maxHp} kind="hp" label={PLAY_TEXT.HP_ARIA} />
+                            <VitalBar value={bar.mp} max={bar.maxMp} kind="mp" label={PLAY_TEXT.MP_ARIA} />
+                        </div>
                     </div>
 
                     {bar.alive ? (
                         <div className="play-hud-slots">
                             {bar.slots.map((s, pos) => {
+                                const noMana = s.refusal === 'MANA';
                                 const unavailable = s.refusal !== null || (s.block !== null && s.block !== 'COOLDOWN' && s.block !== 'BUSY' && s.block !== 'RECOVERY');
+                                const look = s.cooldownSec > 0 ? 'cooldown' : noMana ? 'mana' : unavailable ? 'off' : s.targetInRange ? 'ready' : 'far';
                                 return (
                                     <Tooltip key={s.slot} content={<SkillTipBody tip={s.tip} showName />} delayDuration={SKILL_TIP_DELAY_MS}>
                                     <IconButton
@@ -317,29 +333,37 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                                         data-block={s.block ?? 'READY'}
                                         label={slotTitle(s, pos)}
                                         size="auto"
-                                        variant={bar.aimSlot === s.slot ? 'primary' : 'secondary'}
+                                        variant="ghost"
+                                        aria-pressed={bar.aimSlot === s.slot}
                                         onPointerDown={(e) => onSlotPointerDown(s, e)}
                                         onPointerMove={onSlotPointerMove}
                                         onPointerUp={onSlotPointerUp}
                                         onPointerCancel={onSlotPointerCancel}
                                         onClick={(e) => onSlotClick(s, e)}
                                         data-in-range={s.targetInRange}
-                                        className={cn('play-slot', unavailable && 'opacity-50', !unavailable && !s.targetInRange && 'grayscale opacity-70')}
+                                        data-look={look}
+                                        data-ult={s.tag === 'ULT'}
+                                        className="play-slot pointer-events-auto"
                                     >
-                                        <SkillIcon skill={{ id: s.skillId, name: s.name, visual: s.visual, color: s.color }} className="play-slot-icon" data-testid={`play-skill-icon-${s.slot}`} />
-                                        <span data-testid={`play-skill-label-${s.slot}`} className="play-slot-label text-ui-num">{skillShortLabel({ id: s.skillId, name: s.name })}</span>
-                                        {s.cooldownFrac > 0 && (
-                                            <span aria-hidden className="play-slot-cooldown" style={{ height: `${s.cooldownFrac * 100}%` }} />
-                                        )}
-                                        <span aria-hidden data-testid={`play-skill-mark-${s.slot}`} data-teams={s.teams} className="play-slot-mark" style={{ backgroundColor: TEAM_MARK_COLOR[s.teams] }} />
-                                        <span aria-hidden className="play-slot-key font-mono text-ui-label">{SLOT_KEYS[pos]}</span>
+                                        <span className="play-slot-face">
+                                            <SkillIcon skill={{ id: s.skillId, name: s.name, visual: s.visual, color: s.color }} className="play-slot-icon" data-testid={`play-skill-icon-${s.slot}`} />
+                                            {s.cooldownFrac > 0 && (
+                                                <span aria-hidden className="play-slot-cooldown" style={{ '--play-cd': `${(1 - s.cooldownFrac) * 100}%` } as React.CSSProperties} />
+                                            )}
+                                            {s.cooldownSec > 0 && <span className="play-slot-num font-mono">{s.cooldownSec}</span>}
+                                            {look === 'mana' && isCompact && <span className="play-slot-short">{PLAY_TEXT.MANA_SHORT} {s.manaShort}</span>}
+                                            <span aria-hidden data-testid={`play-skill-mark-${s.slot}`} data-teams={s.teams} className="play-slot-mark" style={{ backgroundColor: TEAM_MARK_COLOR[s.teams] }} />
+                                            {!isCompact && <span aria-hidden className="play-slot-key font-mono">{SLOT_KEYS[pos]}</span>}
+                                            {!isCompact && s.cost > 0 && s.cooldownSec === 0 && <span aria-hidden className="play-slot-cost font-mono">{s.cost}</span>}
+                                        </span>
+                                        <span data-testid={`play-skill-label-${s.slot}`} className="play-slot-label">{skillShortLabel({ id: s.skillId, name: s.name })}</span>
                                     </IconButton>
                                     </Tooltip>
                                 );
                             })}
                         </div>
                     ) : (
-                        <div data-testid="play-spectate" className="play-hud-slots items-center">
+                        <div data-testid="play-spectate" className={cn('play-hud-slots play-hud-spectate pointer-events-auto', isCompact && 'rounded-ui-window shell shell-inactive')}>
                             <span className="text-ui-label text-fg-muted">{PLAY_TEXT.SPECTATING}</span>
                             <Segmented
                                 ariaLabel={PLAY_TEXT.SPECTATE_SPEED_ARIA}
@@ -350,12 +374,12 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                         </div>
                     )}
 
-                    <div className="play-hud-sys">
+                    <div className="play-hud-sys pointer-events-auto">
                         <IconButton
-                            data-testid="play-pause-btn"
+                            data-testid="play-pause-btn" className="play-hud-pause"
                             label={bar.isRunning ? PLAY_TEXT.PAUSE : PLAY_TEXT.RESUME}
                             size="sm"
-                            variant="ghost"
+                            variant="secondary"
                             onClick={onTogglePause}
                         >
                             {bar.isRunning ? <Icons.Pause className="h-4 w-4" /> : <Icons.Play className="h-4 w-4" />}
@@ -363,17 +387,18 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                         {bar.alive && (
                             <IconButton
                                 data-testid="play-stop-btn"
+                                className="play-hud-stop"
                                 label={PLAY_TEXT.STOP}
                                 size="sm"
-                                variant="ghost"
+                                variant="secondary"
                                 onClick={() => send({ type: 'ORDER_STOP', agentId: bar.heroId })}
                             >
-                                <Icons.Close className="h-4 w-4" />
+                                <Icons.Stop className="h-4 w-4" />
                             </IconButton>
                         )}
                         {/* 暫停時與觀戰時才出現：戰鬥中不會誤按而丟掉這一場 */}
                         {(!bar.isRunning || !bar.alive) && (
-                            <IconButton data-testid="play-exit-btn" label={PLAY_TEXT.EXIT} size="sm" variant="ghost" onClick={onExit}>
+                            <IconButton data-testid="play-exit-btn" className="play-hud-exit" label={PLAY_TEXT.EXIT} size="sm" variant="secondary" onClick={onExit}>
                                 <Icons.DirectionLeft className="h-4 w-4" />
                             </IconButton>
                         )}

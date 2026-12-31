@@ -99,12 +99,22 @@
   --ui-status-progress: 2px;
   --ui-status-action: 44px;
   --ui-scrollbar: 8px;
-  --ui-play-slot: 56px;
-  --ui-play-slot-touch: 48px;
-  --ui-play-slot-icon: 28px;
-  --ui-play-meter: 112px;
+  --ui-play-font: 14px;
+  --ui-play-font-lh: 18px;
+  --ui-play-slot: 60px;
+  --ui-play-slot-touch: 56px;
+  --ui-play-slot-ult: 76px;
+  --ui-play-slot-row: 44px;
+  --ui-play-bar: 16px;
+  --ui-play-meter: 252px;
+  --ui-play-face: 122px;
+  --ui-play-face-touch: 44px;
+  --ui-play-status: 196px;
+  --ui-play-status-wide: 250px;
   --ui-play-gap: 8px;
-  --ui-play-pad: 8px;
+  --ui-play-pad: 10px;
+  --ui-play-pick: 64px;
+  --ui-play-pick-touch: 44px;
 }
 
 .mat-blur {

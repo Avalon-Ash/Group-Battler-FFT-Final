@@ -27,12 +27,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'blender')]
 import rig as rigging  # noqa: E402
 from grip import close  # noqa: E402
-from marks import ARROWS, BASE, BRAIDS, EYES, FEATHERS, NECKS, marks_of  # noqa: E402
+from marks import ARROWS, BASE, BRAIDS, EYES, FEATHERS, NECKS, SLOPES, marks_of  # noqa: E402
 from mesh import cap, components, decimate, face_normals, import_mesh, islands_of, mesh_object, neighbours, outside, vertex_normals  # noqa: E402
 from painting import MATERIALS, VIEWS, Camera, bend, box, fill, grow, hue, stuff, read_image, read_view, within  # noqa: E402
 from props import FISTS, held_as, props_of  # noqa: E402
 from role_cfg import ROLE_CFG  # noqa: E402
-from skin import BACK, BONES, CLOAK, PIT, down_the_back, fit_hands, four, heat_weights, lower_arms, off_arm, off_cloak, on_back, tidy, to_hand, under_arm  # noqa: E402
+from skin import BACK, BONES, CLOAK, PIT, down_the_back, fit_hands, four, heat_weights, lower_arms, off_arm, off_cloak, on_back, smooth_step, tidy, to_hand, under_arm  # noqa: E402
 from stance import ARROW, STRING, stand  # noqa: E402
 
 TRIANGLES = 16000
@@ -232,12 +232,18 @@ def rasterise(uv, size, depth):
 class Piece:
     """The body or one held prop: its low mesh, where its texels look for colour, and its place in the rest pose."""
 
-    def __init__(self, src, name, height, brim=9.0, body=False):
+    def __init__(self, src, name, height, brim=9.0, body=False, ahead=0.0):
         self.high_v, self.high_t, self.high_c = import_mesh(os.path.join(src, name + '.glb'), height)
+        if body and name in SLOPES:
+            x, y, z = self.high_v.T
+            self.high_v[:, 2] -= np.interp(x, *zip(*SLOPES[name])) * smooth_step(z, 1.28, 1.42) * (z < BASE['chin']) * smooth_step(-y, -0.02, 0)         # not the hair behind it
         self.high_n = vertex_normals(self.high_v, self.high_t)
         self.broad = self.flow()
         self.brim = brim
         self.cams = {k: Camera(k, read_view(src, name, k, 1 - BASE['chin'] / height if body else -1, EYES.get(name, ()) if k == 'front' else ()), self.high_v, height) for k in VIEWS}
+        self.high_v[:, 1] += ahead                                   # over its bones, once the paintings are fitted to the box
+        for cam in self.cams.values():
+            cam.ahead = ahead
         self.tree = tree_of(self.high_v)
         self.read()
         self.align()
@@ -664,7 +670,7 @@ class Plume:
         points, _, faces, *_ = delaunay_2d_cdt([tuple(q) for q in np.concatenate([corners, inner])], [], [list(range(len(corners)))], 1, 1e-4)
         q = np.array([tuple(p) for p in points])
         # what the painting sees of the hat behind every point: the surface to lie on
-        hat, sight = BVHTree.FromPolygons(v.tolist(), t.tolist()), lambda d: np.stack([np.full(len(q), d), (q[:, 0] - cam.cx) * (1 - d * cam.persp) / cam.k,
+        hat, sight = BVHTree.FromPolygons(v.tolist(), t.tolist()), lambda d: np.stack([np.full(len(q), d), (q[:, 0] - cam.cx) * (1 - d * cam.persp) / cam.k + cam.ahead,
             cam.height / 2 - (q[:, 1] - cam.cy + cam.height / 2 * cam.k) * (1 - d * cam.persp) / cam.k], -1)
         hits = [hat.ray_cast(a, b - a)[0] for a, b in zip(sight(1.0), sight(0.0))]
         under = np.array([-9.0 if h is None else h[0] for h in hits])
@@ -681,7 +687,7 @@ class Plume:
             lift, sail = np.where(root, need, np.maximum(around(lift), need)), np.where(np.arange(len(q)) < len(corners), 0, around(sail) + 1)
         depth += lift + SPREAD * back * (back / back.max()) ** 0.3 + CAMBER * sail / sail.max()
         k = cam.k / (1 - depth * cam.persp)
-        self.v = np.stack([depth, (q[:, 0] - cam.cx) / k, cam.height / 2 - (q[:, 1] - cam.cy + cam.height / 2 * cam.k) / k], -1)
+        self.v = np.stack([depth, (q[:, 0] - cam.cx) / k + cam.ahead, cam.height / 2 - (q[:, 1] - cam.cy + cam.height / 2 * cam.k) / k], -1)
         self.t = np.array([f for f in faces if len(f) == 3])
         n, _ = face_normals(self.v, self.t)
         self.t[n[:, 0] < 0] = self.t[n[:, 0] < 0][:, ::-1]
@@ -796,7 +802,7 @@ def build(characters_dir, src, out_dir, name):
     began = time.time()
     _, role, _ = name.upper().split('_')
     mk = marks_of(name)
-    body = Piece(src, name, mk['height'], mk['brim'], body=True)
+    body = Piece(src, name, mk['height'], mk['brim'], body=True, ahead=mk['ahead'])
     v, t = body.shell
     made_of = lambda *m: body.by_colour([3 + list(MATERIALS).index(k) for k in m])[body.nearest(v)] > 0.6
     cloth = made_of('cloth')
@@ -813,7 +819,11 @@ def build(characters_dir, src, out_dir, name):
         return np.einsum('vij,vj->vi', inv[:, :3, :3], v) + inv[:, :3, 3], inv
 
     wide = role == 'RANGER'                                # nobody else lifts an arm out to the side
-    w = tidy(heat_weights(v, body.shell, joints, mk, cloth), v, mk, cloth, t, wide)
+    # which cloth goes with an archer's arm was tuned while the body stood `ahead` of the bones: it is sorted there, and turned about the joints where they are
+    shift = np.array([0, mk['ahead'] if wide else 0, 0])
+    q = v - shift
+    mq = fit_hands(q, cloth, mk)
+    w = tidy(heat_weights(q, (q, t), lower_arms(rig, mq)[1], mq, cloth), q, mq, cloth, t, wide)
     hair = locks(made_of('hair'), t, v[:, 2])
     w[hair] = 0                                            # a ponytail on a pauldron still belongs to the head
     w[hair, BONES.index('head')] = np.clip((v[hair, 2] - mk['chin']) / 0.5 + 1, 0.35, 1)
@@ -823,13 +833,13 @@ def build(characters_dir, src, out_dir, name):
     w[np.ix_(bag, fore)] = 0
     cloak = np.zeros(len(v), bool)
     if wide:
-        cloak[off_cloak(w, v, mk, cloth, hue(body.ought[body.nearest(v), :3]))] = True
-    load = on_back(v, t, mk, hair | made_of('hair'))
+        cloak[off_cloak(w, q, mq, cloth, hue(body.ought[body.nearest(v), :3]))] = True
+    load = on_back(q, t, mq, hair | made_of('hair'))
     back = body.cams['back']
     outlined = lambda line: back.pick(within(line, *np.meshgrid(np.arange(back.w) + 0.5, np.arange(back.h) + 0.5)), v)
-    behind = v[:, 1] > mk['shoulder'][1]
+    behind = q[:, 1] > mk['shoulder'][1]
     if name in ARROWS:
-        load |= outlined(ARROWS[name]) & (v[:, 1] > mk['shoulder'][1] + BACK)
+        load |= outlined(ARROWS[name]) & (q[:, 1] > mk['shoulder'][1] + BACK)
     if name in BRAIDS:
         down_the_back(w, v, np.flatnonzero(outlined(BRAIDS[name]) & behind & ~cloth), np.flatnonzero(cloth & behind & (np.abs(v[:, 0]) < CHEST)), mk['chin'])
     w[load, BONES.index('chest')] += w[load, BONES.index('head')]
@@ -845,7 +855,7 @@ def build(characters_dir, src, out_dir, name):
         fused = (hair[t].sum(1) % 3 > 0) & (w[t][:, :, BONES.index('head')].min(1) < 0.3)              # hair stuck to a shoulder
         fused |= cloak[t].sum(1) % 3 > 0                               # or a cloak to the sleeve it hangs beside
         if wide:                                           # or that sleeve to the coat, from the armpit down
-            fused |= (limb(w)[t].sum(1) % 3 > 0) & (under_arm(v, mk)[t].max(1) > 0)
+            fused |= (limb(w)[t].sum(1) % 3 > 0) & (under_arm(q, mq)[t].max(1) > 0)
         whole = ((edge(up) < 2.2 * edge(v)) | (edge(up) < 0.03)).all(1) | (((arm == 0) | (arm == 3)) & ~fused)       # a cape may stretch
         if name in ARROWS:                                 # out of the pigtail: the head turns, they do not
             whole &= (load[t].sum(1) % 3 == 0) | (w[t][:, :, BONES.index('head')].max(1) < 0.5)
@@ -867,7 +877,7 @@ def build(characters_dir, src, out_dir, name):
     sleeves = tree_of(v[held(w)])
     t = t[outside(up, t)]
     piece = components(t, len(v))[t[:, 0]]
-    beside = lambda p: wide and CHEST / 2 < abs(p[0]) < mk['shoulder'][0] + 0.05 and abs(p[1] - mk['shoulder'][1]) < 2 * BACK and mk['elbow'][2] - 0.05 < p[2] < mk['shoulder'][2]
+    beside = lambda p: wide and CHEST / 2 < abs(p[0]) < mk['shoulder'][0] + 0.05 and abs(p[1] - shift[1] - mk['shoulder'][1]) < 2 * BACK and mk['elbow'][2] - 0.05 < p[2] < mk['shoulder'][2]
     w = four(body.thin_out(t[np.bincount(piece)[piece] >= LOOSE], TRIANGLES, w, beside))         # what hid a shred between cloak and sleeve is gone
     # what a hand rested on carries the hand's paint
     body.touch = np.array([-1 if mine else sleeves.find(p)[2] < TOUCH for p, mine in zip(body.v, held(w))], dtype=float)
@@ -876,7 +886,7 @@ def build(characters_dir, src, out_dir, name):
     arm |= (np.abs(body.v[:, 0]) > mk['shoulder'][0]) & (body.v[:, 2] > mk['elbow'][2] - ELBOW)
     body.touch[arm] = -1
     if wide:                                               # the side of the coat behind the upper arm is in no painting
-        x, y, z = body.v.T
+        x, y, z = (body.v - shift).T
         chest, paint = (z > mk['elbow'][2]) & (z < mk['shoulder'][2] - PIT + 0.05) & (y < mk['shoulder'][1] + BACK) & ~limb(w), body.ought[body.nearest(body.v), :3]
         coat = np.median(hue(paint[chest & (np.abs(x) < CHEST)]), axis=0)
         side = np.flatnonzero(chest & (body.own[:, 0] * np.sign(x) > 0) & (np.abs(x) > CHEST) & (np.abs(hue(paint) - coat).sum(1) < CLOAK))

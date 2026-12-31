@@ -112,10 +112,19 @@ export const UI_SCALE_TOKENS = {
     status: { row: '48px', rowMobile: '56px', icon: '24px', iconMobile: '32px', time: '56px', timeFont: '14px', inset: '8px', progress: '2px', action: '44px' },
     scrollbar: '8px',
     /**
-     * PLAY 戰鬥 HUD：技能鈕邊長（觸控版改讀 slotTouch，index.css 的 coarse 媒體查詢；不小於 44 的觸控下限）、
-     * 鈕上的技能圖示邊長（下面留一行 --ui-font-num 給兩字縮寫：slotIcon＋numLh ≤ slotTouch）、血魔條欄寬、鈕與鈕的間距、外框內距。手機橫向 HUD 高＝slotTouch＋2×pad，要留在可視高度的 22% 內（e2e PLAY_HUD_MAX_HEIGHT_SHARE）。
+     * PLAY 選主角與戰鬥技能列（index.css 的 .play-type、.play-hud、.play-setup）。
+     * font：這兩個畫面最小的字級（.play-type 把 --ui-font-num／label／body 都換成它）。
+     * 桌機技能列高 146＝框 2＋pad×2＋slot＋2＋fontLh＋gap＋bar×2＋4：改了要跟著改 UI_WINDOW.PLAY_BAR_CLEAR_PX。
+     * 手機：slotUlt（奧義）與 slotTouch 繞著右下角；開著底部面板時全部排成一列、縮成 slotRow（不小於 44 的觸控下限）。
+     * pick、pickTouch：選主角畫面技能圖示的邊長。
      */
-    play: { slot: '56px', slotTouch: '48px', slotIcon: '28px', meter: '112px', gap: '8px', pad: '8px' },
+    play: {
+        font: '14px', fontLh: '18px',
+        slot: '60px', slotTouch: '56px', slotUlt: '76px', slotRow: '44px',
+        bar: '16px', meter: '252px', face: '122px', faceTouch: '44px', status: '196px', statusWide: '250px',
+        gap: '8px', pad: '10px',
+        pick: '64px', pickTouch: '44px',
+    },
 } as const;
 
 export const UI_TOKENS = {

@@ -23,7 +23,7 @@ import { Agent } from '../../../engine/core/Agent';
 import { AnimState, ActionState, Role } from '../../../types';
 import { UNIT_BODY } from '../../../constants';
 import type { SwingView } from '../../../engine/presentation/vfx/UnitBeats';
-import { windupProgress } from './swing';
+import { swingAnimOf, windupProgress } from './swing';
 
 export type UnitDirection = 'SE' | 'SW' | 'NE' | 'NW';
 
@@ -171,8 +171,6 @@ export function selectUnitAnim(agent: Agent, hasCastAnim?: boolean, out?: UnitAn
     const isDead = agent.hp <= 0 || agent.animState === AnimState.DEAD || agent.fullyDead || agent.deathTimer > 0;
     if (isDead) return writeAnim(out, 'death', null);
 
-    const animOf = (tag: string | undefined): UnitAnimName => supportsCast && tag !== 'BASIC' ? 'cast' : 'attack';
-
     const skill = agent.castingSkillIdx !== -1 ? agent.skills[agent.castingSkillIdx] : null;
     const isMoving = agent.animState === AnimState.MOVE ||
                      agent.isMoving ||
@@ -190,12 +188,12 @@ export function selectUnitAnim(agent: Agent, hasCastAnim?: boolean, out?: UnitAn
     // 優先序 3：前搖。actionState 停在 CASTING 但沒有在放招（等冷卻）不算
     if (skill) {
         const total = Math.max(skill.cast, agent.castTimer);
-        return writeAnim(out, animOf(skill.tag), windupProgress(total - agent.castTimer, total));
+        return writeAnim(out, swingAnimOf(skill.tag, supportsCast), windupProgress(total - agent.castTimer, total));
     }
 
     // 優先序 4：放出去之後。什麼都不蓋它（被控住除外）；收刀時走路可以接手。挨打只有身體後仰，換成受擊動作會從跨步瞬間站直
     const swing = agent.animState === AnimState.STUN ? null : beats?.swing ?? null;
-    if (swing && (!swing.recovering || !isMoving)) return writeAnim(out, animOf(swing.tag), swing.progress, true);
+    if (swing && (!swing.recovering || !isMoving)) return writeAnim(out, swingAnimOf(swing.tag, supportsCast), swing.progress, true);
 
     // 優先序 5：受擊。沒有記到是誰打的（墜落、危險格、撞牆）就照閃白的計時器
     const hurt = beats?.hurt ?? null;
