@@ -405,6 +405,8 @@ export type AIMode = 'DEAD' | 'CONTROLLED' | 'ACQUIRE' | 'ENGAGE' | 'FIGHT' | 'R
 export interface BattleSetup {
     factions: number;
     unitsPerFaction: number;
+    /** 全場走路速度的倍率（只有 PLAY 會設）；沒寫＝1。進開戰快照，回放才會一樣 */
+    pace?: number;
 }
 
 export interface EventMap {

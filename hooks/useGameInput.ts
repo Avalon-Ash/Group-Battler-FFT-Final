@@ -3,7 +3,7 @@
 // ║  useGameInput — 畫布指標輸入分派（契約 G3、ADR 0026 K3/K4）║
 // ║  職責：收畫布 pointer 事件，照 tapIntent.pointerGesture／   ║
 // ║        multiPointerGesture 分派手勢（PLAY 滑鼠照 ADR 0056： ║
-// ║        右鍵按下下令、瞄準中右鍵取消、左鍵瞄準中施放否則拖   ║
+// ║        右鍵按下下令、按住跟著走、瞄準中右鍵取消、左鍵瞄準中施放否則拖   ║
 // ║        鏡頭、中鍵拖鏡頭；PLAY 觸控單指放開下令、兩指中點   ║
 // ║        平移鏡頭、第二指取消單指指令；其餘                  ║
 // ║        照舊放開才判斷；觸控兩指在所有模式都平移鏡頭，編輯模式║
@@ -28,7 +28,9 @@ import {
     queryWorldAtScreenPoint,
 } from '../engine/systems/ui/editorQueries';
 import { pickAgentAt } from './pickAgentAt';
-import { pointerGesture, multiPointerGesture, dragAbortCommand, resolveTap, resolveQuickCast, resolveSkillRepress, resolveSkillDrop, hoverHexOf, isPastDragSlop, type DragInProgress, type PointerGesture, type SkillDropIntent, type TapIntent, mouseChordChange, heldMouseButtons } from '../engine/systems/ui/tapIntent';
+import type { OrderPing } from '../engine/renderers/OrderPing';
+import { GAME_INPUT_PARAM } from '../constants';
+import { pointerGesture, multiPointerGesture, dragAbortCommand, resolveTap, resolveHeldMove, resolveQuickCast, resolveSkillRepress, resolveSkillDrop, hoverHexOf, isPastDragSlop, type DragInProgress, type PointerGesture, type SkillDropIntent, type TapIntent, mouseChordChange, heldMouseButtons } from '../engine/systems/ui/tapIntent';
 
 /** 編輯模式拖曳中的障礙物（pointerdown 建立，pointermove 補齊投影欄位）。 */
 export interface DraggedObstacle {
@@ -136,14 +138,35 @@ export const useGameInput = (props: GameInputProps) => {
      * 穩定的函式（和事件處理一樣只讀 ref），交給每幀迴圈不會換手。
      */
     const wasAimingRef = useRef(false);
+    const heldMoveRef = useRef<'OFF' | 'AFTER_DRAG' | 'ON'>('OFF');
+    const heldMoveAtRef = useRef(0);
+    /** 按住右鍵時每幀呼叫：游標不動、鏡頭或主角在動時目的地也要跟著換 */
+    const followHeldPointer = () => {
+        const p = lastHoverPointerRef.current;
+        if (interactionMode.current !== 'ORDERED' || heldMoveRef.current !== 'ON' || !p) return;
+        const now = performance.now();
+        if (now - heldMoveAtRef.current < GAME_INPUT_PARAM.HELD_MOVE_INTERVAL_MS) return;
+        const intent = resolveHeldMove(engine, configRef.current.selectedAgent, getHexFromEvent(p.clientX, p.clientY));
+        if (intent.kind !== 'ORDER') return;
+        heldMoveAtRef.current = now;
+        engine.bus.emit('UI_COMMAND', intent.command);
+    };
     const refreshHover = useCallback(() => {
         const aiming = engine.state.aim !== null;
         if ((aiming || wasAimingRef.current || engine.matchFlow?.isPlay) && lastHoverPointerRef.current) resolveHover(lastHoverPointerRef.current);
         wasAimingRef.current = aiming;
+        followHeldPointer();
     }, []);
 
+    /** 最近一次點下移動或攻擊的落點提示（GameCanvas 畫） */
+    const orderPingRef = useRef<OrderPing | null>(null);
     const dispatchTapIntent = (intent: TapIntent) => {
-        if (intent.kind === 'ORDER') engine.bus.emit('UI_COMMAND', intent.command);
+        if (intent.kind === 'ORDER') {
+            const cmd = intent.command;
+            engine.bus.emit('UI_COMMAND', cmd);
+            if (cmd.type === 'ORDER_MOVE') orderPingRef.current = { at: performance.now(), q: cmd.q, r: cmd.r, targetId: null };
+            else if (cmd.type === 'ORDER_ATTACK') orderPingRef.current = { at: performance.now(), q: 0, r: 0, targetId: cmd.targetId };
+        }
         else if (intent.kind === 'SELECT') onSelect(intent.agent);
     };
 
@@ -223,7 +246,13 @@ export const useGameInput = (props: GameInputProps) => {
 
         if (gesture === 'ORDER_ON_DOWN') {
             trackHover(e);
-            if (allowOrder) dispatchTapIntent(resolveTap(engine, configRef.current.selectedAgent, h, agent ?? null));
+            const isAimed = engine.state.aim !== null;
+            const intent = resolveTap(engine, configRef.current.selectedAgent, h, agent ?? null);
+            if (allowOrder) dispatchTapIntent(intent);
+            // 按住不放就持續跟著游標走；按在敵人身上的那一下是攻擊，拖開了才改成走路
+            const isAttack = intent.kind === 'ORDER' && intent.command.type === 'ORDER_ATTACK';
+            heldMoveRef.current = isAimed || !allowOrder ? 'OFF' : isAttack ? 'AFTER_DRAG' : 'ON';
+            heldMoveAtRef.current = performance.now();
             interactionMode.current = 'ORDERED';
             return;
         }
@@ -293,6 +322,7 @@ export const useGameInput = (props: GameInputProps) => {
                 interactionMode.current = 'PAN';
             }
         }
+        if (heldMoveRef.current === 'AFTER_DRAG' && pressStartPos.current && isPastDragSlop(sx - pressStartPos.current.x, sy - pressStartPos.current.y, e.pointerType)) heldMoveRef.current = 'ON';
         if (interactionMode.current === 'PAN') { 
             // 如果玩家手動拖曳，通知 CameraSystem 暫停自動導播 (D12: 透過 UICommand 派發)
             engine.bus.emit('UI_COMMAND', { type: 'CAMERA_PAN', dx, dy });
@@ -392,6 +422,7 @@ export const useGameInput = (props: GameInputProps) => {
     };
     const resetGesture = () => {
         interactionMode.current = 'IDLE';
+        heldMoveRef.current = 'OFF';
         activeGestureRef.current = 'IGNORE';
         activeButtonRef.current = NO_ACTIVE_BUTTON;
         pressedAgentRef.current = null; setPressedAgent(null);
@@ -514,5 +545,5 @@ export const useGameInput = (props: GameInputProps) => {
             cvs.removeEventListener('pointercancel', handlePointerUp);
         };
     }, []);
-    return { hoveredHexRef, refreshHover, pressedAgent, draggedObstacle };
+    return { hoveredHexRef, orderPingRef, refreshHover, pressedAgent, draggedObstacle };
 };

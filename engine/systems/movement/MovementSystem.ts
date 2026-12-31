@@ -13,7 +13,9 @@ import { Pathfinder } from "../../ai/Pathfinder";
 import { isGroundMeleeRange, isMeleeAttackCell } from "../../ai/MeleeAttack";
 import { TargetingSystem } from "../../ai/TargetingSystem";
 import { MotionEngine } from "./MotionEngine";
-import { stopMovement } from "./MotionCommands";
+import { holdPosition, stopMovement } from "./MotionCommands";
+import { PhysicsEngine } from "../../physics/PhysicsEngine";
+import { VisualMath } from "../../math/VisualMath";
 import { StackingResolver } from "./StackingResolver";
 import type { GameEngine } from "../../game";
 import { getHazardSpeedMult } from "../HazardSystem";
@@ -82,18 +84,24 @@ export class MovementSystem {
     private takePath(a: Agent, path: Hex[], spatial: SpatialProvider): void {
         const next = path[0];
         const prev = a.path[0];
-        if (!a.isMoving) {
-            a.isMoving = true;
-            a.moveProgress = 0;
-            a.stepFrom = null;
-        } else if (a.controller === 'PLAYER' && prev && (prev.q !== next.q || prev.r !== next.r)) {
-            const cfg = spatial.getMapConfig();
+        const isPlayer = a.controller === 'PLAYER';
+        const cfg = spatial.getMapConfig();
+        const heightAt = (q: number, r: number) => spatial.getTerrainHeight(q, r);
+        const groundBefore = isPlayer ? VisualMath.getUnitGroundHeight(a, heightAt, cfg) : 0;
+        // 玩家單位停在格子之間（或還在漂回格心）時起步，也從現在的位置出發
+        const fromHere = isPlayer && (!a.isMoving || !prev || prev.q !== next.q || prev.r !== next.r);
+        if (fromHere) {
             const c = HexUtils.toPx(a.q, a.r, cfg), n = HexUtils.toPx(next.q, next.r, cfg);
             a.stepFrom = { x: a.px, y: a.py };
             a.moveProgress = 1 - Math.hypot(n.x - a.px, n.y - a.py) / Math.hypot(n.x - c.x, n.y - c.y);
+        } else if (!a.isMoving) {
+            a.moveProgress = 0;
+            a.stepFrom = null;
         }
+        a.isMoving = true;
         a.path = path;
         a.trajectory = path;
+        if (fromHere) PhysicsEngine.absorbGroundShift(a, groundBefore - VisualMath.getUnitGroundHeight(a, heightAt, cfg));
     }
 
     /** 脫困：朝鄰格走一步，不檢查爬升（只有 UNSTICK 用；一般移動一律走尋路）。 */
@@ -129,7 +137,7 @@ export class MovementSystem {
 
         // 1. 如果已經在射程內，停止移動並返回成功 (使用與 AI 相同的容差)
         if (distToTarget <= effRange + COMBAT_PARAM.RANGE_TOLERANCE) {
-            if (a.isMoving) stopMovement(a);
+            if (a.isMoving) holdPosition(a, spatial);
             return NodeState.SUCCESS;
         }
 

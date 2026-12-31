@@ -16,11 +16,12 @@ import { activationBlock, playerCastRefusal, type ActivationBlock } from '../../
 import { roleSkills, skillTeams, targetModeOf } from '../../../core/SkillQueries';
 import { isCastTarget, nearestCastTarget } from '../castTargeting';
 import { SKILL_SLOT_TAGS } from '../../../../data/ui/labels/l3';
+import { skillTip, type SkillTip } from '../../../../data/ui/labels/skillTip';
 
 export interface PlayLoadoutSlot {
     readonly slot: number;
     readonly tag: Skill['tag'];
-    readonly skills: readonly { readonly id: string; readonly name: string }[];
+    readonly skills: readonly { readonly id: string; readonly name: string; readonly tip: SkillTip }[];
 }
 
 /** 主角這個陣營、這個職業每一槽可選的技能（依 SKILL_SLOT_TAGS 的槽位順序；資料庫順序）。 */
@@ -29,7 +30,7 @@ export function playLoadoutOptions(db: readonly Skill[], role: Role, team: Team)
     return SKILL_SLOT_TAGS.map((tag, slot) => ({
         slot,
         tag,
-        skills: own.filter((s) => s.tag === tag).map((s) => ({ id: s.id, name: s.name })),
+        skills: own.filter((s) => s.tag === tag).map((s) => ({ id: s.id, name: s.name, tip: skillTip(s) })),
     }));
 }
 
@@ -41,6 +42,8 @@ export interface HeroSkillSlotView {
     readonly skillId: string;
     readonly name: string;
     readonly tag: Skill['tag'];
+    /** 技能說明：滑過技能鈕、瞄準中顯示 */
+    readonly tip: SkillTip;
     /** 選目標方式（SkillQueries.targetModeOf） */
     readonly mode: CastTargeting['mode'];
     /** 對誰有效（SkillQueries.skillTeams）：HUD 的對象標記讀它 */
@@ -94,7 +97,7 @@ export function selectHeroBar(engine: GameEngine): HeroBarView | null {
         const mode = targetModeOf(skill);
         const targetInRange = mode !== 'UNIT' || isCastTarget(engine, hero, slot, hero) || nearestCastTarget(engine, hero, slot)?.inRange === true;
         const cooldownFrac = skill.cd > 0 ? quantize(Math.min(1, Math.max(0, (hero.curCDs[slot] || 0) / skill.cd))) : 0;
-        slots.push({ slot, skillId: skill.id, name: skill.name, tag: skill.tag, mode, teams: skillTeams(skill), block, refusal, targetInRange, cooldownFrac, visual: skill.visual, color: skill.color });
+        slots.push({ slot, skillId: skill.id, name: skill.name, tag: skill.tag, tip: skillTip(skill), mode, teams: skillTeams(skill), block, refusal, targetInRange, cooldownFrac, visual: skill.visual, color: skill.color });
     });
     const aim = engine.state.aim;
     const view: HeroBarView = {

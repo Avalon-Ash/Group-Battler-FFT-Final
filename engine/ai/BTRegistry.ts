@@ -7,7 +7,7 @@ import type { Agent, GameEngine } from "../game";
 import { NodeState, AIState, MovementType, ActionState, Hex, Skill } from "../../types";
 import { HexUtils } from "../utils";
 import { HEX_SIZE, CAST_LOCKOUT, BT_RULES, COMBAT_PARAM, TARGET_RULES, PLAY_PARAM, SKILL_SLOTS } from "../../constants";
-import { stopMovement } from "../systems/movement/MotionCommands";
+import { holdPosition } from "../systems/movement/MotionCommands";
 import { isActionBlocked, isIncapacitated } from "../core/Effects";
 import { planDashLanding, planRetreatLanding } from "../systems/combat/LandingPlanner";
 import { activationBlock, aimCastAt, castAim } from "../systems/combat/SkillStateMachine";
@@ -448,7 +448,7 @@ function strikeOrChase(a: Agent, engine: GameEngine, target: Agent, basicIdx: nu
     aimCastAt(a, null);
     a.targetHex = null;
     if (castIfAble(a, engine, basicIdx) === NodeState.RUNNING) {
-        if (a.isMoving) stopMovement(a);
+        if (a.isMoving) holdPosition(a, engine);
         return NodeState.RUNNING;
     }
     BTActions["ChaseTarget"](a, engine, { slot: basicIdx });
@@ -456,9 +456,9 @@ function strikeOrChase(a: Agent, engine: GameEngine, target: Agent, basicIdx: nu
 }
 
 /** 原地等：不走、不出手（正在前搖就讓它走完） */
-function standBy(a: Agent): NodeState {
+function standBy(a: Agent, engine: GameEngine): NodeState {
     if (a.castingSkillIdx === -1) {
-        if (a.isMoving) stopMovement(a);
+        if (a.isMoving) holdPosition(a, engine);
         a.aiState = AIState.WAITING;
         a.actionState = ActionState.IDLE;
     }
@@ -500,17 +500,17 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
      */
     "HoldGround": (a, engine) => {
         const basicIdx = a.skills.findIndex(s => s?.tag === 'BASIC');
-        if (basicIdx < 0 || (a.castingSkillIdx !== -1 && a.castingSkillIdx !== basicIdx)) return standBy(a);
-        if (a.isMoving) stopMovement(a);
+        if (basicIdx < 0 || (a.castingSkillIdx !== -1 && a.castingSkillIdx !== basicIdx)) return standBy(a, engine);
+        if (a.isMoving) holdPosition(a, engine);
         const keep = a.target !== null && isLiveEnemy(a, a.target, engine) && BTConditions["TargetInBasicRange"](a, engine, {});
         if (!keep) {
             const near = enemyInReach(a, engine);
-            if (!near) return standBy(a);
+            if (!near) return standBy(a, engine);
             lockTarget(a, near, engine);
         }
         aimCastAt(a, null);
         a.targetHex = null;
-        return castIfAble(a, engine, basicIdx) === NodeState.RUNNING ? NodeState.RUNNING : standBy(a);
+        return castIfAble(a, engine, basicIdx) === NodeState.RUNNING ? NodeState.RUNNING : standBy(a, engine);
     },
     /**
      * 執行移動：走到指定格，到了就清掉指令。被定身、走不到（含目的地被佔著）時回 FAILURE（先照堅守做），指令留著，每個 tick 重試。
@@ -524,8 +524,8 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
             return NodeState.FAILURE;
         }
         if (a.q === order.q && a.r === order.r) {
-            // 邏輯格已經到了、最後一步還在走：等它走完
-            if (a.isMoving) return NodeState.RUNNING;
+            // 走到目的地的那個 tick 就已經停了；還在走＝正要離開這一格時改點這一格，停在原處
+            if (a.isMoving) holdPosition(a, engine);
             clearOrder(a);
             return NodeState.SUCCESS;
         }
@@ -597,16 +597,16 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
             a.targetHex = { q: a.q, r: a.r };
         } else if (!BTConditions["FindOptimalTarget"](a, engine, { slot })) {
             // 這招現在沒有值得放的對象（例如身邊沒有敵人的範圍技）：等
-            return standBy(a);
+            return standBy(a, engine);
         }
 
         if (castIfAble(a, engine, slot) === NodeState.RUNNING) {
-            if (a.isMoving) stopMovement(a);
+            if (a.isMoving) holdPosition(a, engine);
             return NodeState.RUNNING;
         }
         // 還不能放（冷卻、魔力）或不在射程內：先靠近到射程內，就位後原地等
         if (BTActions["MoveToOptimal"](a, engine, { slot }) === NodeState.RUNNING) return NodeState.RUNNING;
-        return standBy(a);
+        return standBy(a, engine);
     },
 
     "Wait": (a, engine, args) => {
@@ -627,7 +627,7 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
         }
         a.aiState = AIState.IDLE;
         a.actionState = ActionState.IDLE;
-        if (a.isMoving) stopMovement(a);
+        if (a.isMoving) holdPosition(a, engine);
         return NodeState.SUCCESS;
     },
     "EscapeWarning": (a, engine) => {
@@ -969,7 +969,7 @@ export const BTActions: Record<BTActionKey, BTActionFn> = {
         const near = enemyInReach(a, engine);
         if (!near) return NodeState.FAILURE;
         lockTarget(a, near, engine);
-        if (a.isMoving) stopMovement(a);
+        if (a.isMoving) holdPosition(a, engine);
         return NodeState.RUNNING;
     },
     /**

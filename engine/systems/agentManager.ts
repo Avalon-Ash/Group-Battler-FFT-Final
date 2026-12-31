@@ -49,10 +49,10 @@ export class AgentManager {
      * 由職業導出、開戰快照不存的欄位（移速、移動類型、跳躍、重量）。職業→數值只在這裡對應：
      * 生成（applyRoleStats）與 EDIT_AGENT 換職業共用，換職業後還原快照才會和現場一致（契約 S2）。
      */
-    public static applyRoleMotion(agent: Agent) {
+    public static applyRoleMotion(agent: Agent, setup?: GameEngine['battleSetup']) {
         const stats = UNIT_DB[agent.role];
         if (!stats) return;
-        agent.moveSpeed = stats.moveSpeed;
+        agent.moveSpeed = stats.moveSpeed * (setup?.pace ?? 1);
         agent.movementType = stats.movementType;
         agent.jump = stats.jump;
         agent.weight = stats.weight;
@@ -73,7 +73,7 @@ export class AgentManager {
         agent.hp = agent.hp > 0 ? Math.max(1, hp) : 0;
         agent.maxMp = stats.maxMp;
         agent.mp = Math.round(agent.maxMp * mpRatio);
-        AgentManager.applyRoleMotion(agent);
+        AgentManager.applyRoleMotion(agent, engine.battleSetup);
     }
 
     /** 換控制者（契約 G3）後重建這個單位的 AI：圖由控制者決定（AISystem.buildAI）。開戰前不用，開戰時 prepareForBattle 會建 */
@@ -81,13 +81,13 @@ export class AgentManager {
         agent.bt = engine.ai.buildAI(agent, engine);
     }
 
-    public static applyRoleStats(agent: Agent, hpOverride?: number, applyJitter: boolean = false) {
+    public static applyRoleStats(agent: Agent, hpOverride?: number, applyJitter: boolean = false, setup?: GameEngine['battleSetup']) {
         const stats = UNIT_DB[agent.role];
         if (stats) {
             agent.maxHp = hpOverride || stats.maxHp;
             agent.hp = agent.maxHp;
             agent.maxMp = stats.maxMp;
-            AgentManager.applyRoleMotion(agent);
+            AgentManager.applyRoleMotion(agent, setup);
         }
 
         if (applyJitter) {
@@ -114,7 +114,7 @@ export class AgentManager {
         }
         
         a.bodyType = bodyTypeOverride ?? pickBodyType(a.id, this.matchSalt);
-        AgentManager.applyRoleStats(a, hpOverride ?? AgentManager.spawnHp(a.role, engine), false);
+        AgentManager.applyRoleStats(a, hpOverride ?? AgentManager.spawnHp(a.role, engine), false, engine.battleSetup);
 
         const validSkills = roleSkills(engine.skillDB, a.role, team);
         const rndS = (ar: Skill[]) => ar.length > 0 ? ar[Math.floor(random() * ar.length)].id : null;

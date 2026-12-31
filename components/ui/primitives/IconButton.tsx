@@ -5,12 +5,14 @@ import { cn } from './cn';
 export interface IconButtonProps extends Omit<ComponentPropsWithoutRef<'button'>, 'aria-label' | 'title'> {
     /** 必填：同時寫進 aria-label 與 title。 */
     label: string;
+    /** 外面包了 Tooltip：不再寫 title，免得瀏覽器自己的提示疊上來。 */
+    hasTooltip?: boolean;
     variant?: ButtonVariant;
     size?: ButtonSize;
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-    { label, variant, size, className, type = 'button', children, ...rest },
+    { label, hasTooltip = false, variant, size, className, type = 'button', children, ...rest },
     ref,
 ) {
     return (
@@ -18,7 +20,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
             ref={ref}
             type={type}
             aria-label={label}
-            title={label}
+            title={hasTooltip ? undefined : label}
             className={cn(buttonVariants({ variant, size, square: true }), className)}
             {...rest}
         >

@@ -252,7 +252,7 @@ export class MatchFlowSystem {
         this.resetTimers();
         this.rand = createRandomStream(this.deps.nextSeed());
         this.dealMap();
-        this.send({ type: 'SET_BATTLE_SETUP', setup: { factions: PLAY_PARAM.FACTIONS, unitsPerFaction: PLAY_PARAM.UNITS_PER_SIDE } });
+        this.send({ type: 'SET_BATTLE_SETUP', setup: { factions: PLAY_PARAM.FACTIONS, unitsPerFaction: PLAY_PARAM.UNITS_PER_SIDE, pace: this.playHero?.pace ?? 1 } });
         this.roster = [];
         this.spawnAndStart();
     }

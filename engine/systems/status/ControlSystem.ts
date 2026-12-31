@@ -3,7 +3,7 @@ import { CONTROL_RULES, COMBAT_PARAM } from '../../../constants';
 import { Agent, GameEngine } from "../../game";
 import { HexUtils } from "../../utils";
 import { random } from "../../math/rng";
-import { stopMovement } from "../movement/MotionCommands";
+import { holdPosition } from "../movement/MotionCommands";
 import { EFFECT_KINDS, isIncapacitated } from "../../core/Effects";
 import { DR_CATEGORY_KINDS } from "../../../data/status/effect_defs";
 import type { DRCategory } from "../../../data/status/effect_defs";
@@ -73,7 +73,7 @@ export class ControlSystem {
         // State Logic: Banishment
         if (agent.effects.BANISH.remaining > 0) {
             syncBanished(agent);
-            if (agent.isMoving || agent.path.length > 0) stopMovement(agent);
+            if (agent.isMoving || agent.path.length > 0) holdPosition(agent, engine);
             return; 
         } else {
             if (agent.banished) {
@@ -88,14 +88,14 @@ export class ControlSystem {
 
         // State Logic: Stun
         if (agent.effects.STUN.remaining > 0) {
-            if (agent.isMoving || agent.path.length > 0) stopMovement(agent);
+            if (agent.isMoving || agent.path.length > 0) holdPosition(agent, engine);
         } else if (agent.ccVisual === 'FROZEN') {
             agent.ccVisual = 'NONE';
         }
 
         // State Logic: Root and Fear combined
         if (agent.effects.ROOT.remaining > 0 || isIncapacitated(agent)) {
-            if (agent.isMoving || agent.path.length > 0) stopMovement(agent);
+            if (agent.isMoving || agent.path.length > 0) holdPosition(agent, engine);
         }
 
         if (agent.fearMoveTimer > 0) agent.fearMoveTimer = Math.max(0, agent.fearMoveTimer - dt);

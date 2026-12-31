@@ -352,6 +352,11 @@ export const TACTICAL_DRAW = {
     AIM_RING_PULSE_SPEED: 4,
     /** 游標下、點下去會打到的那一個目標圈線寬（px；比 AIM_RING_WIDTH 粗，不脈動） */
     AIM_RING_FOCUS_WIDTH: 6,
+    /** 下令當下的落點提示：從大圈收到小圈，持續多久（ms）、起訖半寬（px，畫時套 DESTINATION_SQUASH）、線寬（px） */
+    ORDER_PING_MS: 380,
+    ORDER_PING_FROM: 40,
+    ORDER_PING_TO: 10,
+    ORDER_PING_WIDTH: 4,
     /** 既有目標連線離地高度（px） */
     TARGET_LIFT: 30,
     /** 目標連線實色起點（比例） */

@@ -15,6 +15,7 @@ import { GAME_CANVAS_PARAM } from '../constants';
 import { getRenderDpr } from '../engine/renderers/RenderQuality';
 import { PedestalGhostPainter } from '../engine/renderers/units/painters/PedestalGhostPainter';
 import { HexUtils } from '../engine/utils';
+import { drawOrderPing } from '../engine/renderers/OrderPing';
 
 // 手動模式的結算卡：首屏的展示模式用不到，延遲載入讓出進入點預算
 const loadVictoryOverlay = () => import('./ui/VictoryOverlay');
@@ -82,7 +83,7 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
         engine 
     });
     
-    const { pressedAgent, draggedObstacle, hoveredHexRef, refreshHover } = useGameInput({
+    const { pressedAgent, draggedObstacle, hoveredHexRef, orderPingRef, refreshHover } = useGameInput({
         canvasRef, engine, rendererRef: rendererRef as React.MutableRefObject<GameRenderer>,
         tool, selectedObstacle, hpInput, spawnMode, draftRole, draftBodyType, isOver, selectedAgent,
         onSelect, playPointerRef
@@ -109,6 +110,19 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
             engine.battleTime,
             realTime
         );
+
+        const ping = orderPingRef.current;
+        if (ping && canvasRef.current) {
+            const { x, y, zoom: camZoom } = camera.current;
+            const dpr = getRenderDpr();
+            ctx.save();
+            ctx.scale(dpr, dpr);
+            ctx.translate(canvasRef.current.width / dpr / 2, canvasRef.current.height / dpr / 2);
+            ctx.scale(camZoom, camZoom);
+            ctx.translate(-x, -y);
+            drawOrderPing(ctx, engine, ping, performance.now());
+            ctx.restore();
+        }
 
         // 放置預覽：放置工具啟用時，游標所在的空格顯示「實體」（棋座＋核心），角色投影放下後才出現
         const isPlaceTool = tool === ToolType.ADD_BLUE || tool === ToolType.ADD_RED;
@@ -157,7 +171,7 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
             else ctx.drawImage(sprite.image, px - sprite.anchorX, visualY - sprite.anchorY - liftOffset, sprite.width, sprite.height);
             ctx.restore();
         }
-    }, [engine, pressedAgent, selectedAgent, hoveredHexRef, refreshHover, draggedObstacle, camera, tool, spawnMode, draftRole, draftBodyType, isOver]);
+    }, [engine, pressedAgent, selectedAgent, hoveredHexRef, orderPingRef, refreshHover, draggedObstacle, camera, tool, spawnMode, draftRole, draftBodyType, isOver]);
 
     const handleResize = useCallback((w: number, h: number) => {
         // 戰鬥中尺寸變了（手機工具列收合、旋轉）交給導播重新取景，不瞬間跳回全圖

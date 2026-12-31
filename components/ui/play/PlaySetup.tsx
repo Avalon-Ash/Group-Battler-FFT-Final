@@ -3,7 +3,8 @@ import { Role, Team } from '../../../types';
 import type { PlayHero } from '../../../types';
 import { UI_Z } from '../../../constants';
 import { ROLE_OPTIONS, SKILL_TAG_LABEL, TEAM_LABEL } from '../../../data/ui/labels/l3';
-import { TEAM_COLORS } from '../../../constants';
+import { PLAY_PARAM, TEAM_COLORS } from '../../../constants';
+import { SkillTipBody } from './SkillTipBody';
 import { PLAY_TEXT } from '../../../data/ui/labels/play';
 import { PLAY_DEFAULT_TEAM, playLoadoutOptions } from '../../../engine/systems/ui/views/play';
 import { selectSkillDbView } from '../../../engine/systems/ui/views/l4';
@@ -11,7 +12,7 @@ import { useView } from '../../../hooks/useEnginePort';
 import { Button, Combobox, Segmented } from '../primitives';
 import { Icons } from '../icons';
 import { cn } from '../primitives/cn';
-import { isCoarsePointer, readQuickCast, writeQuickCast, readShowSafeFrame, writeShowSafeFrame } from './playPrefs';
+import { isCoarsePointer, readPace, writePace, readQuickCast, writeQuickCast, readShowSafeFrame, writeShowSafeFrame } from './playPrefs';
 
 /** 選主角畫面（PLAY P4，docs/plans/play-mode.md）：陣營＋職業＋四個技能槽，「隨機」＝照一般生成抽。 */
 export interface PlaySetupProps {
@@ -37,6 +38,7 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
     // 兩隊同職業能帶的技能不同：選過的技能照陣營＋職業各記一份
     const [picks, setPicks] = useState<Readonly<Record<string, readonly string[]>>>({});
     const pickKey = `${team}:${role}`;
+    const [pace, setPace] = useState<number>(() => readPace());
     const [quickCast, setQuickCast] = useState<boolean>(() => readQuickCast());
     const slots = useMemo(() => (db ? playLoadoutOptions(db, role, team) : []), [db, role, team]);
     const chosen = picks[pickKey] ?? slots.map(() => RANDOM);
@@ -57,7 +59,7 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
         writeQuickCast(next);
         setQuickCast(next);
     };
-    const start = () => onStart({ role, team, skillIds: chosen.map((id) => (id === RANDOM ? undefined : id)) });
+    const start = () => onStart({ role, team, pace, skillIds: chosen.map((id) => (id === RANDOM ? undefined : id)) });
 
     return (
         <div
@@ -96,8 +98,11 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
                 />
 
                 <div className="play-setup-slots flex flex-col gap-2">
-                    {slots.map((s) => (
-                        <label key={s.slot} className="flex items-center gap-3">
+                    {slots.map((s) => {
+                        const tip = s.skills.find((k) => k.id === chosen[s.slot])?.tip;
+                        return (
+                        <div key={s.slot} className="flex flex-col gap-1">
+                        <label className="flex items-center gap-3">
                             <span className="w-16 shrink-0 text-ui-label text-fg-muted">{SKILL_TAG_LABEL[s.tag]}</span>
                             <Combobox
                                 data-testid={`play-slot-${s.slot}`}
@@ -109,7 +114,23 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
                                 className="min-w-0 flex-1"
                             />
                         </label>
-                    ))}
+                        {tip && <div data-testid={`play-slot-tip-${s.slot}`} className="pl-20"><SkillTipBody tip={tip} /></div>}
+                        </div>
+                        );
+                    })}
+                </div>
+
+                <div className="play-setup-prefs flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <span className="ui-heading text-ui-label text-fg-primary block">{PLAY_TEXT.PACE}</span>
+                        <span className="text-ui-label text-fg-muted block">{PLAY_TEXT.PACE_HINT}</span>
+                    </div>
+                    <Segmented
+                        ariaLabel={PLAY_TEXT.PACE_HINT}
+                        value={String(pace)}
+                        onValueChange={(v) => { setPace(Number(v)); writePace(Number(v)); }}
+                        options={PLAY_PARAM.PACES.map((p, i) => ({ value: String(p), label: PLAY_TEXT.PACE_LABELS[i], testId: `play-pace-${p}` }))}
+                    />
                 </div>
 
                 {!isCoarsePointer() && (

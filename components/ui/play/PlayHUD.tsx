@@ -8,7 +8,8 @@ import { useCommands, useView } from '../../../hooks/useEnginePort';
 import { useCompactViewport } from '../../../hooks/useCompactViewport';
 import { VIEW_INSET_KIND } from '../../../hooks/useViewInsets';
 import { selectHintTop } from '../../../hooks/adapters/battleAlert';
-import { IconButton, Meter, Segmented } from '../primitives';
+import { IconButton, Meter, Segmented, Tooltip } from '../primitives';
+import { SkillTipBody } from './SkillTipBody';
 import { Icons } from '../icons';
 import { SkillIcon } from '../../inspector/parts/SkillIcon';
 import { cn } from '../primitives/cn';
@@ -45,6 +46,8 @@ const TEAM_MARK_COLOR: Readonly<Record<HeroSkillSlotView['teams'], string>> = {
 
 /** 技能因冷卻或魔力不足無法施放時，提示條顯示的毫秒數（ADR 0026） */
 const CAST_BLOCK_HINT_MS = 1500;
+/** 滑過技能鈕多久後出現說明（ms） */
+const SKILL_TIP_DELAY_MS = 150;
 type CastBlockReason = 'COOLDOWN' | 'MANA';
 const CAST_BLOCK_LABEL: Readonly<Record<CastBlockReason, string>> = {
     COOLDOWN: PLAY_TEXT.CAST_BLOCK_COOLDOWN,
@@ -253,11 +256,11 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
     return (
         <>
             {(aimed || shownBlock) && (
-                <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-2 p-4" style={{ zIndex: UI_Z.HUD, paddingTop: hintTop ?? undefined }}>
+                <div className={cn('pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-2 py-4', isCompact ? 'px-14' : 'px-4')} style={{ zIndex: UI_Z.HUD, paddingTop: hintTop ?? undefined }}>
                     {aimed && (
-                        <div data-testid="play-aim-hint" className={cn('rounded-ui-pill flex items-center gap-2 py-1 pl-3 pr-1 text-ui-label text-fg-secondary', shell)}>
-                            <span className="text-fg-primary">{aimed.name}</span>
-                            <span>{isCoarsePointer() ? PLAY_TEXT.AIM_HINT_TOUCH : `${PLAY_TEXT.AIM_HINT_TOUCH} · ${PLAY_TEXT.AIM_HINT_KEYS}`}</span>
+                        <div data-testid="play-aim-hint" className={cn('rounded-ui-window flex items-center gap-2 py-1 pl-3 pr-1 text-ui-label text-fg-secondary', shell)}>
+                            <SkillTipBody tip={aimed.tip} showName />
+                            <span className="shrink-0">{isCoarsePointer() ? PLAY_TEXT.AIM_HINT_TOUCH : `${PLAY_TEXT.AIM_HINT_TOUCH} · ${PLAY_TEXT.AIM_HINT_KEYS}`}</span>
                             <IconButton
                                 data-testid="play-aim-cancel"
                                 className="pointer-events-auto"
@@ -307,8 +310,9 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                             {bar.slots.map((s, pos) => {
                                 const unavailable = s.refusal !== null || (s.block !== null && s.block !== 'COOLDOWN' && s.block !== 'BUSY' && s.block !== 'RECOVERY');
                                 return (
+                                    <Tooltip key={s.slot} content={<SkillTipBody tip={s.tip} showName />} delayDuration={SKILL_TIP_DELAY_MS}>
                                     <IconButton
-                                        key={s.slot}
+                                        hasTooltip
                                         data-testid={`play-skill-${s.slot}`}
                                         data-block={s.block ?? 'READY'}
                                         label={slotTitle(s, pos)}
@@ -330,6 +334,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                                         <span aria-hidden data-testid={`play-skill-mark-${s.slot}`} data-teams={s.teams} className="play-slot-mark" style={{ backgroundColor: TEAM_MARK_COLOR[s.teams] }} />
                                         <span aria-hidden className="play-slot-key font-mono text-ui-label">{SLOT_KEYS[pos]}</span>
                                     </IconButton>
+                                    </Tooltip>
                                 );
                             })}
                         </div>

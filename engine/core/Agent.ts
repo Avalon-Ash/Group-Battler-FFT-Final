@@ -52,7 +52,10 @@ export class Agent {
     public path: Hex[] = [];
     public trajectory: Hex[] = [];
     public moveProgress: number = 0;
-    /** 走到半格時換路的起點（當時的 px／py）；null＝這一步從目前格心出發。寫入者：移動域（MovementSystem 設、MotionEngine 清） */
+    /**
+     * 走路中：半格換路的起點（當時的 px／py），null＝這一步從目前格心出發。沒在走：停在格子之間的站位（只有玩家單位），null＝站在格心。
+     * 寫入者：移動域（MovementSystem、MotionCommands 設，MotionEngine 清）
+     */
     public stepFrom: { x: number; y: number } | null = null;
     public stuckTicks: number = 0;
     public facing: number = 1;

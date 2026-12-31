@@ -53,6 +53,7 @@ import {
     type UnitBeatInput,
 } from '../../../../data/units/appearance/unitAnim';
 import type { SwingClock } from '../../../../data/units/appearance/swing';
+import { UNIT_DB } from '../../../../data/units';
 import { UNIT_MODEL_CLIPS } from '../../../../data/units/appearance/unitModels';
 import type { Agent } from '../../../core/Agent';
 import { isDragPreview, type UnitFrame } from '../../../renderers/frame/UnitFrame';
@@ -172,7 +173,9 @@ export function computeUnitPose(frame: UnitFrame, t: number, out: UnitPose): Uni
 
     out.progress = sel.progress;
     // 循環的待機與走路依單位錯開相位
-    out.loopTime = (t + getAgentPhaseOffset(agent.id)) * R3D_UNIT.LOOP_RATE;
+    // PLAY 的走路速度倍率整場固定，腳步照同一個倍率加快，腳才不會滑
+    const stride = sel.anim === 'walk' ? agent.moveSpeed / UNIT_DB[agent.role].moveSpeed : 1;
+    out.loopTime = (t + getAgentPhaseOffset(agent.id)) * R3D_UNIT.LOOP_RATE * stride;
     out.airPx = z;
     const fall = unitFallProgress(z);
     const spawn = unitSpawnMotion(agent.spawnTimer, spawnScratch);

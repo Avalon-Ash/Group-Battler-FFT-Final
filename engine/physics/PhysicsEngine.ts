@@ -19,6 +19,15 @@ const MAX_SUBSTEP = 0.016;
  * [OWNER] Agent.physics 的位置與積分（z／vz 的直接改寫只在這裡）。
  * 其他模組只能：① 對速度／偏移做 +=／-=（衝量、牽引、瞬移補償），② 呼叫下列寫入 API。
  */
+/** 沒在走的單位該站的位置：格心；玩家單位停在格子之間時是停下的地方（MotionCommands.holdPosition），被推到別格就失效。 */
+function restingPoint(a: Agent, cfg: GameEngine['mapConfig']): { x: number; y: number } {
+    if (a.stepFrom && a.controller === 'PLAYER') {
+        const h = HexUtils.fromPx(a.stepFrom.x, a.stepFrom.y, cfg);
+        if (h.q === a.q && h.r === a.r) return a.stepFrom;
+    }
+    return HexUtils.toPx(a.q, a.r, cfg);
+}
+
 export class PhysicsEngine {
     /** 失去地面而墜落（縮圈）：從地面高度起往下掉，之後由積分與虛空判定處理。 */
     public static startVoidFall(agent: Agent) {
@@ -191,7 +200,7 @@ export class PhysicsEngine {
         }
 
         if (!a.isMoving) {
-            const targetPos = HexUtils.toPx(a.q, a.r, engine.mapConfig);
+            const targetPos = restingPoint(a, engine.mapConfig);
             const dx = targetPos.x - a.px, dy = targetPos.y - a.py;
             const distSq = dx*dx + dy*dy;
             const speedSq = a.physics.vx * a.physics.vx + a.physics.vy * a.physics.vy;

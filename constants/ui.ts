@@ -122,6 +122,9 @@ export const PLAY_PARAM = {
     COUNTER_LEASH_HEX: 8,
     /** PLAY 兩邊的血量倍率（使用者 2026-12-19）：只拉長玩家操控的場次，展示與平衡模擬不受影響；量測在 docs/plans/playtest-audit-2026-12-18.md F1 */
     HP_SCALE: 2,
+    /** 選主角畫面的走路速度（全場單位一起乘，追擊與逃跑的相對快慢不變）；使用者 2026-12-31 要 2～3 種試玩挑選，定案後收成一個值 */
+    PACES: [1, 1.3, 1.6],
+    DEFAULT_PACE: 1.3,
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */
@@ -216,6 +219,8 @@ export const GAME_INPUT_PARAM = {
     DRAG_DRIFT_TOUCH_PX: 18,
     /** 滑鼠拖曳判定漂移門檻（px） */
     DRAG_DRIFT_MOUSE_PX: 8,
+    /** PLAY 按住右鍵走路時，最快多久換一次目的地（ms）：每次換都會進指令紀錄，不必每幀送 */
+    HELD_MOVE_INTERVAL_MS: 80,
     /** 單位可點範圍（UnitPick）：身體框半寬 ÷ 身體框高（腳底到血條錨點）。依賴：精靈大致的寬高比 */
     PICK_HALF_WIDTH_RATIO: 0.35,
     /** 單位可點範圍向外多擴的螢幕像素（滑鼠，準） */
