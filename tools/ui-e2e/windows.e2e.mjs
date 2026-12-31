@@ -2932,6 +2932,13 @@ const PLAY_VIEWS = [
 ];
 /** 戰鬥 HUD 最多佔可視高度的比例（手機橫向 361 px → 79 px） */
 const PLAY_HUD_MAX_HEIGHT_SHARE = 0.22;
+/** 技能列的外殼與按鈕合起來最多蓋住畫面的比例 */
+const PLAY_HUD_MAX_AREA_SHARE = 0.15;
+/** 選主角與技能列最小的字（使用者的最小字級） */
+const PLAY_MIN_FONT_PX = 14;
+const smallText = (page, root) => page.evaluate(([sel, min]) => [...document.querySelectorAll(`${sel} *`)]
+    .filter((el) => el.getClientRects().length > 0 && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(el).fontSize) < min)
+    .map((el) => `${el.textContent.trim().slice(0, 12)} ${getComputedStyle(el).fontSize}`), [root, PLAY_MIN_FONT_PX]);
 
 /**
  * PLAY 畫面的版面檢查：所有 play-* 元素（含按鈕、選單）四邊都在可視區內、沒有橫向捲動、文字沒有被截斷（scrollWidth > clientWidth）。
@@ -3345,6 +3352,7 @@ const runPlayMouseChecks = async (page, tag) => {
  */
 const runPlayQuickCastCheck = async (page, tag) => {
     await openPlaySetup(page);
+    await page.click('[data-testid="play-options-btn"]');
     const toggle = page.locator('[data-testid="play-quickcast-toggle"]');
     const before = await toggle.count() === 1 ? await toggle.getAttribute('aria-pressed') : null;
     ok(`PLAY ${tag} K3: hero setup has a Quick Cast toggle, on by default`, before === 'true', String(before));
@@ -3379,6 +3387,7 @@ const runPlayQuickCastCheck = async (page, tag) => {
     await page.click('[data-testid="play-menu-btn"]');
     await page.waitForSelector('[data-testid="showcase-card"]');
     await openPlaySetup(page);
+    await page.click('[data-testid="play-options-btn"]');
     const kept = await toggle.getAttribute('aria-pressed');
     ok(`PLAY ${tag} K3: the Quick Cast setting is remembered`, kept === 'false', String(kept));
     await toggle.click();
@@ -3695,18 +3704,21 @@ const runPlaySuite = async () => {
         const setupIssues = await playLayoutIssues(page, '[data-testid="play-setup"]');
         if (setupIssues.length) await page.screenshot({ path: join(OUT, `play-setup-${tag}.png`) });
         ok(`PLAY ${tag}: hero setup fits the viewport without scrolling (start button visible)`, setupIssues.length === 0, setupIssues.slice(0, 4).join(' | '));
-        // 挑了技能就多出說明，整張可能比畫面高：可以捲，但開戰鈕要一直在畫面內、點得到
-        for (const slot of await page.locator('[data-testid^="play-slot-"]:not([data-testid^="play-slot-tip-"])').all()) {
-            await slot.click();
-            await page.getByRole('option').nth(1).click();
+        // 每一類都挑一招：說明換成那一招；頁面捲到哪裡，開戰鈕都要在畫面內、點得到
+        const picked = [];
+        for (const row of await page.locator('[data-testid^="play-slot-"][role="group"]').all()) {
+            const pick = row.locator('button').nth(1);
+            await pick.click();
+            picked.push(await pick.getAttribute('aria-pressed') === 'true' && (await page.locator('[data-testid="play-slot-tip"]').innerText()).includes(await pick.getAttribute('aria-label')));
         }
         const startShown = await page.evaluate(() => [0, innerHeight * 9].map((top) => {
             document.querySelector('[data-testid="play-setup"]').scrollTop = top;
             const start = document.querySelector('[data-testid="play-start-btn"]'), s = start.getBoundingClientRect();
             return s.bottom <= innerHeight && start.contains(document.elementFromPoint(s.x + s.width / 2, s.y + s.height / 2));
         }));
-        const tips = await page.locator('[data-testid^="play-slot-tip-"]').count();
-        ok(`PLAY ${tag}: start stays in view and clickable with all four skills described`, tips === 4 && startShown.every(Boolean), JSON.stringify({ tips, startShown }));
+        ok(`PLAY ${tag}: picking a skill describes it, and start stays in view and clickable`, picked.length === 4 && picked.every(Boolean) && startShown.every(Boolean), JSON.stringify({ picked, startShown }));
+        const setupText = await smallText(page, '[data-testid="play-setup"]');
+        ok(`PLAY ${tag}: hero setup has no text under ${PLAY_MIN_FONT_PX}px`, setupText.length === 0, setupText.join(' | '));
         await page.click('[data-testid="play-role-RANGER"]');
         await page.click('[data-testid="play-start-btn"]');
         await page.waitForSelector('[data-testid="play-hud"]');
@@ -3722,6 +3734,14 @@ const runPlaySuite = async () => {
         const hudIssues = await playLayoutIssues(page, '[data-testid="play-hud"]');
         ok(`PLAY ${tag}: HUD fits inside the viewport, no clipped skill labels`, !!hudBox && hudIssues.length === 0, hudIssues.slice(0, 4).join(' | '));
         ok(`PLAY ${tag}: HUD takes at most ${PLAY_HUD_MAX_HEIGHT_SHARE * 100}% of the height`, !!hudBox && hudBox.height <= viewport.height * PLAY_HUD_MAX_HEIGHT_SHARE, JSON.stringify(hudBox));
+        // 手機的技能鈕繞著右下角、超出上面那一塊的高度：另外量外殼與按鈕實際蓋住的面積
+        const covered = await page.evaluate(() => [...document.querySelectorAll('[data-testid="play-hud"].shell, [data-testid="play-hud"] .shell, [data-testid="play-hud"]:not(.shell) button')]
+            .reduce((sum, el) => { const r = el.getBoundingClientRect(); return sum + r.width * r.height; }, 0) / (innerWidth * innerHeight));
+        ok(`PLAY ${tag}: HUD covers at most ${PLAY_HUD_MAX_AREA_SHARE * 100}% of the screen`, covered > 0 && covered <= PLAY_HUD_MAX_AREA_SHARE, covered.toFixed(3));
+        const hudText = await smallText(page, '[data-testid="play-hud"]');
+        ok(`PLAY ${tag}: HUD has no text under ${PLAY_MIN_FONT_PX}px`, hudText.length === 0, hudText.join(' | '));
+        const vitals = await page.locator('[data-testid="play-hud"] [role="meter"]').allInnerTexts();
+        ok(`PLAY ${tag}: health and mana are written on their bars`, vitals.length === 2 && vitals.every((t) => /^\d+ \/ \d+$/.test(t.trim())), JSON.stringify(vitals));
         const skillIcons = await page.locator('[data-testid^="play-skill-icon-"]').count();
         ok(`PLAY ${tag}: skill buttons show the skill icons (no basic-attack button)`, skillIcons === 3, String(skillIcons));
         const shortLabels = await page.locator(`[data-testid^="play-skill-label-"]`).allInnerTexts();

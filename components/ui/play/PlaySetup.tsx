@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Role, Team } from '../../../types';
-import type { PlayHero } from '../../../types';
+import type { BodyTypeId, PlayHero } from '../../../types';
+import { Popover } from 'radix-ui';
 import { UI_Z } from '../../../constants';
 import { ROLE_OPTIONS, SKILL_TAG_LABEL, TEAM_LABEL } from '../../../data/ui/labels/l3';
 import { TEAM_COLORS } from '../../../constants';
@@ -9,25 +10,29 @@ import { PLAY_TEXT } from '../../../data/ui/labels/play';
 import { PLAY_DEFAULT_TEAM, playLoadoutOptions } from '../../../engine/systems/ui/views/play';
 import { selectSkillDbView } from '../../../engine/systems/ui/views/l4';
 import { useView } from '../../../hooks/useEnginePort';
-import { Button, Combobox, Segmented } from '../primitives';
+import { heroFacePath, heroFigurePath } from '../../../data/ui/heroArt';
+import { BODY_TYPE_PROFILE } from '../../../data/units/appearance/bodyTypes';
+import { Button, IconButton, Segmented } from '../primitives';
+import { SkillIcon } from '../../inspector/parts/SkillIcon';
 import { Icons } from '../icons';
-import { cn } from '../primitives/cn';
 import { isCoarsePointer, readQuickCast, writeQuickCast, readShowSafeFrame, writeShowSafeFrame } from './playPrefs';
 
-/** 選主角畫面（PLAY P4，docs/plans/play-mode.md）：陣營＋職業＋四個技能槽，「隨機」＝照一般生成抽。 */
+/**
+ * 選主角畫面（PLAY P4，docs/plans/play-mode.md；排版是使用者 2027-01-01 選的 MOBA 版）：主角站一邊、下面一排頭像換職業；
+ * 四類技能各一列圖示，骰子＝隨機（照一般生成抽）；說明一次只顯示一招；開戰鈕固定在右下（直拿在最底下）。
+ * 其他設定收在右上角的選項鈕。排法在 index.css 的 .play-setup，data-compact 是手機版面。
+ */
 export interface PlaySetupProps {
     isCompact?: boolean;
     onStart: (hero: PlayHero) => void;
     onCancel: () => void;
 }
 
-const ROLE_ICON: Readonly<Record<Role, React.ComponentType<{ className?: string }>>> = {
-    [Role.TANK]: Icons.RoleTank,
-    [Role.WARRIOR]: Icons.RoleWarrior,
-    [Role.RANGER]: Icons.RoleRanger,
-    [Role.MAGE]: Icons.RoleMage,
-    [Role.SUPPORT]: Icons.RoleSupport,
-};
+/** 性別是開場隨機抽的，兩個都畫；第一個站後面 */
+const BODIES = (Object.keys(BODY_TYPE_PROFILE) as BodyTypeId[]).filter((b) => BODY_TYPE_PROFILE[b].enabled);
+/** 職業頭像用哪一個性別 */
+const FACE_BODY: BodyTypeId = 'FEMALE';
+const POPOVER_GAP_PX = 8;
 /** 技能槽的「隨機」選項值（PlayHero.skillIds 該槽為 undefined） */
 const RANDOM = '';
 
@@ -42,9 +47,20 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
     const slots = useMemo(() => (db ? playLoadoutOptions(db, role, team) : []), [db, role, team]);
     const chosen = picks[pickKey] ?? slots.map(() => RANDOM);
 
+    /** 說明顯示哪一格：最後點的那一列；滑鼠移到圖示上時先看那一招 */
+    const [focusSlot, setFocusSlot] = useState(0);
+    const [preview, setPreview] = useState<{ readonly slot: number; readonly id: string } | null>(null);
+    const shown = preview ?? { slot: focusSlot, id: chosen[focusSlot] ?? RANDOM };
+    const shownSlot = slots.find((s) => s.slot === shown.slot);
+    const shownTip = shownSlot?.skills.find((k) => k.id === shown.id)?.tip;
+    /** 每一列都用同樣的欄數，圖示上下才對得齊 */
+    const columns = Math.max(0, ...slots.map((s) => s.skills.length)) + 1;
+    const art = (path: string) => `${import.meta.env.BASE_URL}${path}`;
+
     const setSlot = (slot: number, value: string) => {
         const next = [...chosen];
         next[slot] = value;
+        setFocusSlot(slot);
         setPicks((p) => ({ ...p, [pickKey]: next }));
     };
     const [showSafeFrame, setShowSafeFrame] = useState<boolean>(() => readShowSafeFrame());
@@ -60,20 +76,49 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
     };
     const start = () => onStart({ role, team, skillIds: chosen.map((id) => (id === RANDOM ? undefined : id)) });
 
+    const option = (slot: number, id: string, label: string, icon: React.ReactNode) => (
+        <IconButton
+            key={id}
+            data-testid={`play-slot-${slot}-${id || 'random'}`}
+            label={label}
+            size="auto"
+            variant="ghost"
+            aria-pressed={(chosen[slot] ?? RANDOM) === id}
+            className="play-pick"
+            onClick={() => setSlot(slot, id)}
+            onPointerEnter={(e) => { if (e.pointerType === 'mouse') setPreview({ slot, id }); }}
+            onPointerLeave={() => setPreview(null)}
+        >
+            {icon}
+        </IconButton>
+    );
+
+    const toggleRow = (testId: string, label: string, hint: string, on: boolean, toggle: () => void) => (
+        <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+                <span className="ui-heading text-ui-label text-fg-primary block">{label}</span>
+                <span className="text-ui-label text-fg-muted block">{hint}</span>
+            </div>
+            <Button data-testid={testId} aria-label={label} aria-pressed={on} variant={on ? 'primary' : 'secondary'} onClick={toggle}>
+                <span>{on ? PLAY_TEXT.QUICK_CAST_ON : PLAY_TEXT.QUICK_CAST_OFF}</span>
+            </Button>
+        </div>
+    );
+
     return (
         <div
             data-testid="play-setup"
-            className="pointer-events-auto absolute inset-0 flex overflow-y-auto ui-scrim mat-blur"
+            data-compact={isCompact === true}
+            className="play-setup play-type pointer-events-auto absolute inset-0 overflow-y-auto mat-blur"
             style={{ zIndex: UI_Z.OVERLAY }}
         >
-            <div className={cn('play-setup-panel shell shell-window rounded-ui-window m-auto flex w-full max-w-lg flex-col', isCompact ? '[--play-setup-pad:20px] gap-3' : '[--play-setup-pad:32px] gap-5')}>
-                <header className="play-setup-head space-y-1 text-center">
-                    <span className="ui-heading text-ui-label text-fg-muted block">{PLAY_TEXT.SETUP_KICKER}</span>
-                    <h2 className="ui-heading text-ui-title text-fg-primary">{PLAY_TEXT.SETUP_TITLE}</h2>
-                </header>
-
+            <header className="play-setup-head">
+                <IconButton data-testid="play-cancel-btn" label={PLAY_TEXT.CANCEL} onClick={onCancel}>
+                    <Icons.DirectionLeft className="h-5 w-5" />
+                </IconButton>
+                <h2 className="play-setup-title ui-heading text-ui-title text-fg-primary">{PLAY_TEXT.SETUP_TITLE}</h2>
                 <Segmented
-                    className="play-setup-teams self-center"
+                    className="ml-auto"
                     ariaLabel={PLAY_TEXT.TEAM_ARIA}
                     value={String(team)}
                     onValueChange={(v) => setTeam(Number(v) as Team)}
@@ -84,89 +129,56 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
                         testId: `play-team-${value}`,
                     }))}
                 />
+                <Popover.Root>
+                    <Popover.Trigger asChild>
+                        <IconButton data-testid="play-options-btn" label={PLAY_TEXT.OPTIONS}>
+                            <Icons.Options className="h-5 w-5" />
+                        </IconButton>
+                    </Popover.Trigger>
+                    <Popover.Portal>
+                        <Popover.Content align="end" sideOffset={POPOVER_GAP_PX} collisionPadding={POPOVER_GAP_PX} className="play-type shell shell-popover mat-blur rounded-ui-card flex w-80 flex-col gap-3 p-4" style={{ zIndex: UI_Z.POPOVER, maxWidth: 'var(--radix-popover-content-available-width)' }}>
+                            {!isCoarsePointer() && toggleRow('play-quickcast-toggle', PLAY_TEXT.QUICK_CAST, PLAY_TEXT.QUICK_CAST_HINT, quickCast, toggleQuickCast)}
+                            {toggleRow('play-safeframe-toggle', PLAY_TEXT.SAFE_FRAME, PLAY_TEXT.SAFE_FRAME_HINT, showSafeFrame, toggleSafeFrame)}
+                        </Popover.Content>
+                    </Popover.Portal>
+                </Popover.Root>
+            </header>
 
-                <Segmented
-                    className="play-setup-roles self-center"
-                    ariaLabel={PLAY_TEXT.ROLE_ARIA}
-                    value={role}
-                    onValueChange={(v) => { if (v) setRole(v as Role); }}
-                    options={ROLE_OPTIONS.map(({ value, label }) => {
-                        const Icon = ROLE_ICON[value];
-                        return { value, label, title: label, icon: <Icon className="play-role-icon h-4 w-4" />, testId: `play-role-${value}` };
-                    })}
-                />
+            <div aria-hidden className="play-setup-stage">
+                {BODIES.map((body) => <img key={body} src={art(heroFigurePath(team, role, body))} alt="" draggable={false} />)}
+            </div>
 
-                <div className="play-setup-slots flex flex-col gap-2">
-                    {slots.map((s) => {
-                        const tip = s.skills.find((k) => k.id === chosen[s.slot])?.tip;
-                        return (
-                        <div key={s.slot} className="flex flex-col gap-1">
-                        <label className="flex items-center gap-3">
-                            <span className="w-16 shrink-0 text-ui-label text-fg-muted">{SKILL_TAG_LABEL[s.tag]}</span>
-                            <Combobox
-                                data-testid={`play-slot-${s.slot}`}
-                                ariaLabel={`${SKILL_TAG_LABEL[s.tag]}技能`}
-                                value={chosen[s.slot] ?? RANDOM}
-                                onValueChange={(v) => setSlot(s.slot, v)}
-                                options={[{ value: RANDOM, label: PLAY_TEXT.RANDOM }, ...s.skills.map((k) => ({ value: k.id, label: k.name }))]}
-                                size={isCompact ? 'sm' : 'md'}
-                                className="min-w-0 flex-1"
-                            />
-                        </label>
-                        {tip && <div data-testid={`play-slot-tip-${s.slot}`} className="pl-20"><SkillTipBody tip={tip} /></div>}
-                        </div>
-                        );
-                    })}
-                </div>
+            <div role="group" aria-label={PLAY_TEXT.ROLE_ARIA} className="play-setup-roles">
+                {ROLE_OPTIONS.map(({ value, label }) => (
+                    <Button key={value} data-testid={`play-role-${value}`} size="auto" variant="ghost" aria-pressed={role === value} className="play-role" onClick={() => setRole(value)}>
+                        <img src={art(heroFacePath(team, value, FACE_BODY))} alt="" draggable={false} className="play-role-face" />
+                        <span>{label}</span>
+                    </Button>
+                ))}
+            </div>
 
-                {!isCoarsePointer() && (
-                    <div className="play-setup-prefs flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                            <span className="ui-heading text-ui-label text-fg-primary block">{PLAY_TEXT.QUICK_CAST}</span>
-                            <span className="text-ui-label text-fg-muted block">{PLAY_TEXT.QUICK_CAST_HINT}</span>
-                        </div>
-                        <Button
-                            data-testid="play-quickcast-toggle"
-                            aria-label={PLAY_TEXT.QUICK_CAST}
-                            aria-pressed={quickCast}
-                            variant={quickCast ? 'primary' : 'secondary'}
-                            size={isCompact ? 'sm' : 'md'}
-                            onClick={toggleQuickCast}
-                        >
-                            <span>{quickCast ? PLAY_TEXT.QUICK_CAST_ON : PLAY_TEXT.QUICK_CAST_OFF}</span>
-                        </Button>
+            <div className="play-setup-slots" style={{ '--play-columns': columns } as React.CSSProperties}>
+                {slots.map((s) => (
+                    <div key={s.slot} role="group" aria-label={`${SKILL_TAG_LABEL[s.tag]}技能`} data-testid={`play-slot-${s.slot}`} data-focus={shown.slot === s.slot} className="play-setup-row">
+                        <span className="play-setup-tag">{SKILL_TAG_LABEL[s.tag]}</span>
+                        {option(s.slot, RANDOM, PLAY_TEXT.RANDOM, <Icons.Dice className="play-pick-dice" />)}
+                        {s.skills.map((k) => option(s.slot, k.id, k.name, <SkillIcon skill={k} className="play-pick-icon h-full w-full" />))}
                     </div>
-                )}
+                ))}
+            </div>
 
-                <div className="play-setup-prefs flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                        <span className="ui-heading text-ui-label text-fg-primary block">{PLAY_TEXT.SAFE_FRAME}</span>
-                        <span className="text-ui-label text-fg-muted block">{PLAY_TEXT.SAFE_FRAME_HINT}</span>
-                    </div>
-                    <Button
-                        data-testid="play-safeframe-toggle"
-                        aria-label={PLAY_TEXT.SAFE_FRAME}
-                        aria-pressed={showSafeFrame}
-                        variant={showSafeFrame ? 'primary' : 'secondary'}
-                        size={isCompact ? 'sm' : 'md'}
-                        onClick={toggleSafeFrame}
-                    >
-                        <span>{showSafeFrame ? PLAY_TEXT.QUICK_CAST_ON : PLAY_TEXT.QUICK_CAST_OFF}</span>
-                    </Button>
-                </div>
+            <div data-testid="play-slot-tip" className="play-setup-tip">
+                <span className="text-ui-title font-bold text-fg-primary">{shownTip?.name ?? PLAY_TEXT.RANDOM}</span>
+                {shownSlot && <span className="ml-2 text-ui-label text-fg-muted">{SKILL_TAG_LABEL[shownSlot.tag]}</span>}
+                {shownTip ? <SkillTipBody tip={shownTip} /> : <span className="text-ui-label text-fg-muted block">{PLAY_TEXT.RANDOM_HINT}</span>}
+            </div>
 
-                <div className="play-setup-actions flex gap-3">
-                    <Button data-testid="play-cancel-btn" variant="secondary" size={isCompact ? 'sm' : 'md'} onClick={onCancel} className="flex-1">
-                        <Icons.Close className="h-4 w-4" />
-                        <span>{PLAY_TEXT.CANCEL}</span>
-                    </Button>
-                    <Button data-testid="play-start-btn" variant="primary" size={isCompact ? 'sm' : 'md'} onClick={start} className="flex-1">
-                        <Icons.Play className="h-4 w-4" />
-                        <span>{PLAY_TEXT.START}</span>
-                    </Button>
-                </div>
+            <div className="play-setup-actions">
+                <Button data-testid="play-start-btn" variant="primary" size="auto" onClick={start} className="play-setup-start">
+                    <Icons.Play className="h-5 w-5" />
+                    <span>{PLAY_TEXT.START}</span>
+                </Button>
             </div>
         </div>
     );
 };
-

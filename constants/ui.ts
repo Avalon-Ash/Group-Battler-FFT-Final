@@ -39,8 +39,8 @@ export const UI_WINDOW = {
     SHEET_MAX_VH: 72,
     /** 底部面板的下緣和操作列（播放列、PLAY 技能列）之間留多少（px） */
     SHEET_BAR_GAP_PX: 8,
-    /** PLAY 進行中，浮動視窗不進畫面最底下這一段（px），才不會蓋住技能列：滑鼠版技能列 82（--ui-play-slot、--ui-play-pad）＋離底 8＋間隔 6 */
-    PLAY_BAR_CLEAR_PX: 96,
+    /** PLAY 進行中，浮動視窗不進畫面最底下這一段（px），才不會蓋住技能列：滑鼠版技能列高 146（算法在 data/ui/tokens.ts 的 play）＋間隔 6 */
+    PLAY_BAR_CLEAR_PX: 152,
     /** Corner handle edge length = edge thickness * this factor. */
     HANDLE_CORNER_FACTOR: 2,
     /** Resize handles sit above window content (z-order inside the window's own stacking context). */

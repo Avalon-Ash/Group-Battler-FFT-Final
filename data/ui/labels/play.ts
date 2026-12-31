@@ -6,6 +6,8 @@ export const PLAY_TEXT = {
     TEAM_ARIA: '主角陣營',
     ROLE_ARIA: '主角職業',
     RANDOM: '隨機',
+    RANDOM_HINT: '開戰時從這一類抽一招',
+    OPTIONS: '操作與顯示選項',
     CANCEL: '返回',
     START: '開戰',
     NEXT: '再來一場',
@@ -26,6 +28,8 @@ export const PLAY_TEXT = {
     /** 技能因冷卻或魔力不足無法施放的原因提示（ADR 0026） */
     CAST_BLOCK_COOLDOWN: '冷卻中',
     CAST_BLOCK_MANA: '魔力不足',
+    /** 技能鈕上，後面接還差多少魔力 */
+    MANA_SHORT: '缺',
     /** Quick Cast 設定（ADR 0026 K3） */
     QUICK_CAST: 'QUICK CAST',
     QUICK_CAST_HINT: '按技能鍵直接對游標下施放',
@@ -36,7 +40,7 @@ export const PLAY_TEXT = {
     SAFE_FRAME_HINT: '顯示鏡頭跟隨框：主角不會離開這個框',
 } as const;
 
-/** 技能鈕上的縮寫字數（使用者 2026-11-24：圖示常常長一樣，鈕上加縮寫）；觸控鈕 48 px 寬、--ui-font-num 11 px，兩個字放得下 */
+/** 技能鈕上的縮寫字數（使用者 2026-11-24：圖示常常長一樣，鈕上加縮寫）；字級是 --ui-play-font，兩個字放得下 */
 export const SKILL_SHORT_LABEL_LENGTH = 2;
 /** 預設規則（skillShortLabel）會撞名或不成詞時的例外；tests/SkillShortLabel.test.ts 擋住同一個主角身上撞名 */
 const SKILL_SHORT_LABEL_OVERRIDE: Readonly<Record<string, string>> = {

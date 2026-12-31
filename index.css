@@ -716,68 +716,195 @@
 .skill-glyph { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; background: color-mix(in srgb, var(--skill-color) 55%, rgb(var(--token-surface-dark))); border: 1px solid var(--skill-color); }
 .skill-glyph-svg { width: 64%; height: 64%; fill: none; stroke: rgb(var(--token-fg-primary)); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
 
-/* PLAY 戰鬥 HUD（components/ui/play/PlayHUD.tsx）：一列＝血魔條、四個技能鈕（只放圖示）、暫停與停下。尺寸都讀 --ui-play-* */
-.play-hud {
-  display: grid;
-  grid-template-columns: var(--ui-play-meter) auto auto;
-  grid-template-areas: "meters slots sys";
-  align-items: center;
-  gap: var(--ui-play-gap);
-  padding: var(--ui-play-pad);
-  max-width: 100%
-}
-.play-hud-meters { grid-area: meters; display: flex; flex-direction: column; gap: var(--ui-play-gap); }
-.play-hud-slots { grid-area: slots; display: flex; gap: var(--ui-play-gap); }
-.play-hud-sys { grid-area: sys; display: flex; flex-direction: column; gap: var(--ui-play-gap); }
-.play-slot { position: relative; overflow: hidden; width: var(--ui-play-slot); height: var(--ui-play-slot); flex-direction: column; gap: 0; touch-action: none; }
-.play-slot-icon { width: var(--ui-play-slot-icon); height: var(--ui-play-slot-icon); }
-.play-slot-label { position: relative; color: rgb(var(--token-fg-primary)); white-space: nowrap; }
-.play-slot-cooldown { position: absolute; inset-inline: 0; bottom: 0; background: rgb(var(--token-surface-base) / .6); }
-.play-slot-mark { position: absolute; inset-inline: 0; top: 0; height: 3px; }
-.play-slot-key { position: absolute; left: 4px; top: 4px; line-height: 1; color: rgb(var(--token-fg-primary)); text-shadow: 0 1px 2px rgb(var(--token-surface-base)); }
-@media (pointer: coarse) {
-  :root { --ui-play-slot: var(--ui-play-slot-touch); }
-  /* 觸控鈕 44 px：直排會比技能鈕高，改橫排 */
-  .play-hud-sys { flex-direction: row; }
-}
-/* 手機直向：血魔條放到上面一整列，下面一列放鈕 */
-@media (max-width: 480px) {
-  .play-hud {
-    grid-template-columns: auto auto;
-    grid-template-areas: "meters meters" "slots sys";
-  }
+/* PLAY 的選主角與戰鬥技能列：最小字級 --ui-play-font，把裡面用到的小字級整組換掉（共用元件也跟著） */
+.play-type {
+  --ui-font-num: var(--ui-play-font);
+  --ui-font-num-lh: var(--ui-play-font-lh);
+  --ui-font-label: var(--ui-play-font);
+  --ui-font-label-lh: var(--ui-play-font-lh);
+  --ui-font-body: var(--ui-play-font);
+  --ui-font-body-lh: var(--ui-play-font-lh);
+  font-size: var(--ui-play-font);
+  line-height: var(--ui-play-font-lh);
 }
 
-/* PLAY 選主角（components/ui/play/PlaySetup.tsx）。挑了技能就多出說明，整張會比手機或矮的筆電視窗高：
-   按鈕列黏在底部，開戰鈕不必捲動。內距 --play-setup-pad 由元件依尺寸給，按鈕列用它鋪滿到卡片邊緣 */
-.play-setup-panel { padding: var(--play-setup-pad); }
-.play-setup-actions {
-  position: sticky;
-  bottom: 0;
-  margin: 0 calc(-1 * var(--play-setup-pad)) calc(-1 * var(--play-setup-pad));
-  padding: 12px var(--play-setup-pad) max(var(--play-setup-pad), env(safe-area-inset-bottom));
-  border-radius: 0 0 var(--ui-radius-window) var(--ui-radius-window);
-  background: var(--mat-solid-inactive);
+/* PLAY 戰鬥技能列（components/ui/play/PlayHUD.tsx）：桌機一塊貼底置中，頭像｜技能在上、血魔條在下｜停下與暫停 */
+.play-hud {
+  display: grid;
+  grid-template-columns: auto minmax(var(--ui-play-meter), auto) auto;
+  grid-template-areas: "face slots sys" "face meters sys";
+  align-items: center;
+  gap: var(--ui-play-gap) calc(var(--ui-play-gap) * 2);
+  padding: var(--ui-play-pad);
+  border-bottom: 0;
+  border-radius: var(--ui-radius-window) var(--ui-radius-window) 0 0;
 }
-/* 窄畫面職業只放文字；手機橫向改兩欄 */
+.play-hud-hero { display: contents; }
+.play-hud-face { grid-area: face; width: var(--ui-play-face); height: var(--ui-play-face); border-radius: var(--ui-radius-control); background: rgb(var(--token-surface-dark) / .4); }
+.play-hud-meters { grid-area: meters; display: flex; flex-direction: column; gap: 4px; }
+.play-hud-slots { grid-area: slots; display: flex; justify-content: space-between; gap: var(--ui-play-gap); }
+.play-hud-spectate { align-items: center; color: rgb(var(--token-fg-muted)); }
+.play-hud-sys { grid-area: sys; display: flex; flex-direction: column; gap: var(--ui-play-gap); }
+
+.play-vital { position: relative; overflow: hidden; height: var(--ui-play-bar); border-radius: var(--ui-radius-tag); background: rgb(var(--token-surface-dark) / .6); }
+.play-vital-fill { position: absolute; inset-block: 0; left: 0; }
+/* 比主色深一階：白字壓在上面才讀得清楚 */
+.play-vital-hp .play-vital-fill { background: color-mix(in srgb, rgb(var(--token-success)) 72%, rgb(var(--token-surface-dark))); }
+.play-vital-mp .play-vital-fill { background: color-mix(in srgb, rgb(var(--token-team-blue-primary)) 80%, rgb(var(--token-surface-dark))); }
+.play-vital-text { position: absolute; inset: 0; text-align: center; font-weight: 700; line-height: var(--ui-play-bar); white-space: nowrap; color: rgb(var(--token-fg-primary)); text-shadow: 0 1px 2px rgb(var(--token-surface-dark)); }
+
+/* 技能鈕：外觀都畫在 .play-slot-face，按鈕本身透明 */
+button.play-slot, button.play-slot:hover, button.play-slot:active { position: relative; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none; box-shadow: none; touch-action: none; }
+.play-slot-face { position: relative; display: block; overflow: hidden; width: var(--ui-play-slot); height: var(--ui-play-slot); border-radius: var(--ui-radius-control); outline: 1px solid var(--mat-shell-border); outline-offset: 0; }
+.play-slot-icon { width: 100%; height: 100%; border-radius: 0; }
+.play-slot-icon .skill-glyph-svg { width: 52%; height: 52%; }
+.play-slot-label { color: rgb(var(--token-fg-primary)); font-weight: 600; white-space: nowrap; }
+.play-slot-mark { position: absolute; inset-inline: 0; top: 0; height: 3px; }
+.play-slot-key, .play-slot-cost, .play-slot-num, .play-slot-short { position: absolute; font-weight: 700; color: rgb(var(--token-fg-primary)); text-shadow: 0 0 3px rgb(var(--token-surface-dark)), 0 0 3px rgb(var(--token-surface-dark)); }
+.play-slot-key { left: 4px; top: 4px; line-height: 1; }
+.play-slot-cost { right: 4px; bottom: 3px; line-height: 1; }
+.play-slot-num { inset: 0; display: grid; place-items: center; font-size: 24px; }
+.play-slot-short { inset: 0; display: grid; place-items: center; }
+/* 冷卻：扇形從 12 點順時針揭開 */
+.play-slot-cooldown { position: absolute; inset: 0; background: conic-gradient(transparent 0 var(--play-cd), rgb(var(--token-surface-dark) / .55) var(--play-cd)); }
+.play-slot[data-look='ready'] .play-slot-face { outline: 2px solid rgb(var(--token-accent)); }
+.play-slot:hover .play-slot-face { outline-color: rgb(var(--token-fg-primary)); }
+.play-slot[aria-pressed='true'] .play-slot-face { outline: 3px solid rgb(var(--token-fg-primary)); box-shadow: 0 0 16px 4px rgb(var(--token-accent) / .7); }
+.play-slot[data-look='cooldown'] .play-slot-icon, .play-slot[data-look='off'] .play-slot-icon { filter: brightness(.45); }
+.play-slot[data-look='far'] .play-slot-icon { filter: grayscale(.8) brightness(.75); }
+/* 魔力不足：整顆轉藍，和冷卻的變黑分得開 */
+.play-slot[data-look='mana'] .play-slot-icon { filter: grayscale(1) brightness(.6); }
+.play-slot[data-look='mana'] .play-slot-face::after { content: ''; position: absolute; inset: 0; background: rgb(var(--token-team-blue-primary) / .4); pointer-events: none; }
+.play-slot[data-look='mana'] :is(.play-slot-cost, .play-slot-short, .play-slot-key) { z-index: 1; }
+
+/* 手機：頭像與血魔條在左下，技能繞著右下角，奧義最大；位置從螢幕右下角往內量 */
+.play-hud-dock[data-compact='true'] { padding: 8px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+[data-compact='true'] > .play-hud { position: relative; display: flex; width: 100%; padding: 0; gap: var(--ui-play-gap); }
+[data-compact='true'] .play-hud-hero { display: flex; align-items: center; gap: var(--ui-play-gap); width: var(--ui-play-status); padding: 7px; }
+[data-compact='true'] .play-hud-face { width: var(--ui-play-face-touch); height: var(--ui-play-face-touch); }
+[data-compact='true'] .play-hud-meters { flex: 1; min-width: 0; }
+[data-compact='true'] .play-slot-face { width: var(--ui-play-slot-touch); height: var(--ui-play-slot-touch); border-radius: var(--ui-radius-pill); }
+[data-compact='true'] .play-slot[data-ult='true'] .play-slot-face { width: var(--ui-play-slot-ult); height: var(--ui-play-slot-ult); }
+[data-compact='true'] .play-slot-label { position: absolute; left: 50%; bottom: -9px; padding-inline: 7px; transform: translateX(-50%); border-radius: var(--ui-radius-pill); background: var(--mat-solid-inactive); }
+[data-compact='true'] .play-hud-slots { display: contents; }
+[data-compact='true'] .play-hud-slots > .play-slot { position: absolute; }
+[data-compact='true'] .play-hud-slots > .play-slot:nth-child(1) { right: 6px; bottom: 10px; }
+[data-compact='true'] .play-hud-slots > .play-slot:nth-child(2) { right: 96px; bottom: 8px; }
+[data-compact='true'] .play-hud-slots > .play-slot:nth-child(3) { right: 68px; bottom: 92px; }
+[data-compact='true'] .play-hud-slots > .play-slot:nth-child(4) { right: 4px; bottom: 156px; }
+[data-compact='true'] .play-hud-spectate { position: absolute; left: 0; bottom: calc(100% + var(--ui-play-gap)); display: flex; padding: 6px 6px 6px 12px; }
+/* 停下在奧義上面；暫停與離開在右上選單鈕下面 */
+[data-compact='true'] .play-hud-sys { display: contents; }
+[data-compact='true'] .play-hud-stop { position: absolute; right: 4px; bottom: 104px; }
+[data-compact='true'] :is(.play-hud-pause, .play-hud-exit) { position: fixed; right: 12px; background: var(--mat-solid-inactive); }
+[data-compact='true'] .play-hud-stop { background: var(--mat-solid-inactive); }
+[data-compact='true'] .play-hud-pause { top: 64px; }
+[data-compact='true'] .play-hud-exit { top: 116px; }
+@media (orientation: landscape) {
+  [data-compact='true'] .play-hud-hero { width: var(--ui-play-status-wide); }
+}
+/* 最窄的手機：左下這塊讓開技能（第二顆的左緣離右邊 152），只留血魔條 */
+@media (max-width: 360px) {
+  [data-compact='true'] .play-hud-hero { width: calc(100% - 160px); }
+  [data-compact='true'] .play-hud-face { display: none; }
+}
+/* 開著底部面板（SETTINGS）：全部排成一列，面板才有高度，技能鈕也不會被蓋住 */
+body:has([data-view-inset='bottom']) [data-compact='true'] > .play-hud { justify-content: flex-end; align-items: center; gap: 5px; }
+body:has([data-view-inset='bottom']) [data-compact='true'] :is(.play-hud-slots, .play-hud-sys) { position: static; display: flex; flex-direction: row; gap: 5px; }
+body:has([data-view-inset='bottom']) [data-compact='true'] :is(.play-hud-slots > .play-slot:nth-child(n), .play-hud-stop, .play-hud-pause, .play-hud-exit) { position: relative; inset: auto; }
+body:has([data-view-inset='bottom']) [data-compact='true'] .play-slot .play-slot-face { width: var(--ui-play-slot-row); height: var(--ui-play-slot-row); }
+body:has([data-view-inset='bottom']) [data-compact='true'] .play-slot-label { display: none; }
+body:has([data-view-inset='bottom']) [data-compact='true'] .play-hud-hero { margin-right: auto; }
 @media (max-width: 480px) {
-  .play-role-icon { display: none; }
+  body:has([data-view-inset='bottom']) [data-compact='true'] .play-hud-hero { display: none; }
 }
+
+/* PLAY 選主角（components/ui/play/PlaySetup.tsx）：左邊主角與職業頭像，右邊技能、說明、開戰；手機直拿疊成一欄 */
+.play-setup {
+  --play-pick-size: var(--ui-play-pick);
+  --play-role-size: 72px;
+  --play-setup-pad: 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "head head" "stage ." "stage slots" "stage tip" "stage ." "stage ." "roles start";
+  gap: 16px clamp(24px, 5vw, 72px);
+  padding: var(--play-setup-pad) max(var(--play-setup-pad), calc(50% - 640px));
+  background: radial-gradient(ellipse 38% 50% at 27% 50%, rgb(var(--token-accent) / .12), transparent), rgb(var(--token-surface-base) / .82);
+}
+.play-setup-head { grid-area: head; display: flex; align-items: center; gap: 12px; }
+.play-setup-stage { grid-area: stage; display: flex; align-items: flex-end; justify-content: center; min-height: 0; }
+.play-setup-stage img { height: 0; min-height: min(100%, 560px); min-width: 0; object-fit: contain; object-position: bottom; filter: drop-shadow(0 8px 16px rgb(var(--token-surface-dark) / .6)); }
+/* 兩個並排、後面那個小一點暗一點，稍微重疊 */
+.play-setup-stage img:first-child:not(:last-child) { min-height: min(88%, 493px); margin-right: -4%; filter: brightness(.6); }
+.play-setup-stage img:last-child { position: relative; }
+.play-setup-roles { grid-area: roles; display: flex; justify-content: center; gap: 16px; }
+button.play-role { flex-direction: column; gap: 4px; min-width: 44px; padding: 0; border: 0; background: none; font-weight: 400; color: rgb(var(--token-fg-muted)); }
+.play-role-face { width: var(--play-role-size); height: var(--play-role-size); border-radius: var(--ui-radius-pill); background: rgb(var(--token-surface-panel)); outline: 2px solid var(--mat-shell-border); filter: brightness(.7); }
+button.play-role:hover, button.play-role[aria-pressed='true'] { color: rgb(var(--token-fg-primary)); }
+button.play-role[aria-pressed='true'] { font-weight: 700; }
+.play-role:hover .play-role-face { filter: none; }
+.play-role[aria-pressed='true'] .play-role-face { outline-color: rgb(var(--token-accent)); box-shadow: 0 0 14px rgb(var(--token-accent) / .5); filter: none; }
+
+.play-setup-slots { grid-area: slots; display: flex; flex-direction: column; gap: 18px; }
+/* 欄數由元件給（技能最多的那一類＋骰子）：放不下時每一列一起縮，上下照樣對齊 */
+.play-setup-row { display: grid; grid-template-columns: auto repeat(var(--play-columns), minmax(0, var(--play-pick-size))); justify-content: start; align-items: center; gap: 12px; }
+.play-setup-tag { width: 40px; white-space: nowrap; color: rgb(var(--token-fg-muted)); }
+.play-setup-row[data-focus='true'] .play-setup-tag { font-weight: 700; color: rgb(var(--token-fg-primary)); }
+button.play-pick { width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--ui-radius-card); }
+.play-pick-icon { border-radius: var(--ui-radius-card); }
+.play-pick-icon .skill-glyph-svg { width: 52%; height: 52%; }
+.play-pick-dice { width: 40%; height: 40%; }
+.play-pick:has(.play-pick-dice) { outline: 1px dashed rgb(var(--token-fg-muted)); outline-offset: -1px; }
+.play-pick:not([aria-pressed='true']) .play-pick-icon { opacity: .6; }
+.play-pick:hover .play-pick-icon { opacity: 1; }
+button.play-pick[aria-pressed='true'] { outline: 3px solid rgb(var(--token-accent)); outline-offset: 0; color: rgb(var(--token-fg-primary)); box-shadow: 0 0 12px rgb(var(--token-accent) / .4); }
+
+/* 高度固定留給最長的說明，換招時下面不跳 */
+.play-setup-tip { grid-area: tip; min-height: 92px; padding-left: 12px; border-left: 3px solid rgb(var(--token-accent)); }
+.play-setup-tip > .play-type { max-width: none; }
+.play-setup-actions { grid-area: start; align-self: end; justify-self: end; }
+button.play-setup-start { min-width: 220px; min-height: 60px; font-size: 20px; }
+
+/* 矮的筆電視窗：圖示與間距縮小，整頁不必捲 */
+@media (max-height: 760px) {
+  .play-setup { --play-pick-size: 52px; --play-role-size: 56px; --play-setup-pad: 16px; row-gap: 8px; }
+  .play-setup-slots { gap: 10px; }
+}
+
+.play-setup[data-compact='true'] {
+  --play-pick-size: var(--ui-play-pick-touch);
+  --play-role-size: 46px;
+  --play-setup-pad: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(72px, 1fr) auto auto auto auto;
+  grid-template-areas: "head" "stage" "roles" "slots" "tip" "start";
+  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+}
+.play-setup[data-compact='true'] .play-setup-title { display: none; }
+.play-setup[data-compact='true'] .play-setup-roles { justify-content: space-around; gap: 4px; }
+.play-setup[data-compact='true'] .play-setup-slots { gap: 6px; }
+.play-setup[data-compact='true'] .play-setup-row { gap: 7px; }
+.play-setup[data-compact='true'] .play-setup-tag { width: 32px; }
+/* 很矮的手機整頁可以捲，開戰鈕黏在底部 */
+.play-setup[data-compact='true'] .play-setup-actions { position: sticky; bottom: 0; align-self: end; justify-self: stretch; margin-inline: -12px; padding: 8px 12px max(12px, env(safe-area-inset-bottom)); background: var(--mat-solid-inactive); }
+.play-setup[data-compact='true'] .play-setup-start { width: 100%; min-width: 0; min-height: 48px; font-size: 18px; }
 @media (max-height: 500px) and (orientation: landscape) {
-  .play-setup-panel {
-    display: grid;
-    max-width: 760px;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "head slots" "teams slots" "roles slots" "actions slots";
-    align-items: center;
-    column-gap: 24px
+  .play-setup[data-compact='true'] {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "head head" "stage slots" "roles tip";
+    gap: 6px 16px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
-  .play-setup-head { grid-area: head; }
-  .play-setup-teams { grid-area: teams; }
-  .play-setup-roles { grid-area: roles; }
-  .play-setup-slots { grid-area: slots; }
-  .play-setup-actions { grid-area: actions; bottom: 12px; margin: 0; padding: 0; background: none; }
-  .play-role-icon { display: none; }
+  .play-setup[data-compact='true'] .play-setup-title { display: block; }
+  .play-setup[data-compact='true'] .play-setup-roles { align-self: end; }
+  .play-setup[data-compact='true'] .play-setup-slots { gap: 4px; }
+  .play-setup[data-compact='true'] .play-setup-tip { min-height: 0; margin-right: 116px; overflow-y: auto; }
+  .play-setup[data-compact='true'] .play-setup-actions { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); margin: 0; padding: 0; background: none; }
+  .play-setup[data-compact='true'] .play-setup-start { width: 104px; min-height: 60px; }
 }
 
 /* 結算畫面的底：戰鬥已結束，全螢幕模糊不影響操作 */

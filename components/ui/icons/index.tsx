@@ -1,5 +1,5 @@
 import { Gamepad2, Contrast, Focus, Grid3x3, GripVertical, Monitor, Moon, Palette, Snowflake,
-    ArrowLeft, ArrowLeftRight, ArrowRight, Box, Check, ChevronDown, ChevronRight, Crosshair, Database, Diamond, Dices, Download, Eraser, Flag, FolderOpen, GitBranch, GitFork, HeartPulse, ListOrdered, Map as MapIcon, Maximize2, Menu, Minimize2, MousePointer2, PanelsTopLeft, Pause, Play, RotateCcw, Save, ScrollText, Search, Settings, Shield, SkipBack, Swords, Trash2, TriangleAlert, Tv, Volume2, WandSparkles, X, Zap,
+    ArrowLeft, ArrowLeftRight, ArrowRight, Box, Check, ChevronDown, ChevronRight, Crosshair, Database, Diamond, Dices, Download, Eraser, Flag, FolderOpen, GitBranch, GitFork, HeartPulse, ListOrdered, Map as MapIcon, Maximize2, Menu, Minimize2, MousePointer2, PanelsTopLeft, Pause, Play, RotateCcw, Save, ScrollText, Search, Settings, Shield, SkipBack, SlidersHorizontal, Square, Swords, Trash2, TriangleAlert, Tv, Volume2, WandSparkles, X, Zap,
 } from 'lucide-react';
 
 /** 全專案透過鍵名使用圖示；鍵名不可改，換圖只改右邊。 */
@@ -22,6 +22,7 @@ export const Icons = {
     // --- PLAYBACK ---
     Play,
     Pause,
+    Stop: Square,
     Restart: RotateCcw,
     /** 主畫面入口在「模擬／PLAY」之間切換 */
     Swap: ArrowLeftRight,
@@ -68,6 +69,7 @@ export const Icons = {
     Halftone: Grid3x3,
     HueCurve: Contrast,
     FxTone: Palette,
+    Options: SlidersHorizontal,
     DirectionLeft: ArrowLeft,
     DirectionRight: ArrowRight,
 };
