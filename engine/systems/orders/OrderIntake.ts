@@ -14,13 +14,13 @@
 import type { GameEngine } from '../../game';
 import type { Agent, Order } from '../../../types';
 import { issueOrder, clearOrder, orderInterrupts } from '../../core/Orders';
-import { stopMovement } from '../movement/MotionCommands';
+import { holdPosition } from '../movement/MotionCommands';
 
 /** 套用一道已驗證的指令（null＝停止）：依 Orders.orderInterrupts 統一處理打斷與立即換路（ADR 0026）。 */
 export function applyOrder(engine: GameEngine, agent: Agent, order: Order | null): void {
     const effect = orderInterrupts(agent, order);
     if (effect.cancelWindup) engine.combat.cancelCast(agent, engine);
-    if (effect.stopMove && agent.isMoving) stopMovement(agent);
+    if (effect.stopMove && agent.isMoving) holdPosition(agent, engine);
     if (effect.repath) engine.movement.allowImmediateRepath(agent);
     if (order === null) {
         clearOrder(agent);

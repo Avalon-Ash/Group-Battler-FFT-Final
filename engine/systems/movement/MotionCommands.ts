@@ -16,14 +16,41 @@
 
 import type { Agent } from "../../core/Agent";
 import type { GameEngine } from "../../game";
+import type { SpatialProvider } from "../../../types";
 import { HexUtils } from "../../utils";
+import { VisualMath } from "../../math/VisualMath";
 import { PHYSICS } from "../../../constants";
 import { PhysicsEngine } from "../../physics/PhysicsEngine";
 
-/** 停止移動：isMoving = false，path 換成新的空陣列；trajectory 保留給預覽與投射物。 */
+/** 停止移動：isMoving = false，path 換成新的空陣列；trajectory 保留給預覽與投射物。之後由 PhysicsEngine 漂回格心。 */
 export function stopMovement(agent: Agent): void {
     agent.isMoving = false;
     agent.path = [];
+    agent.stepFrom = null;
+}
+
+/**
+ * 單位自己停下（下令停止、到位出招、被定住）。玩家單位走到半格時留在現在的位置，不退回格心（2026-12-31 量到退中位 41 px，玩起來像被拉走）；
+ * 已經走過一半、下一格空著就算站到下一格，所以站位一定在自己的邏輯格裡。下一格被佔著、AI 單位：和 stopMovement 一樣。
+ * 被強制位移（擊退、換位、擠出）不走這裡，那些要漂到新格的格心。
+ */
+export function holdPosition(agent: Agent, spatial: SpatialProvider): void {
+    if (agent.controller !== 'PLAYER' || !agent.isMoving || agent.path.length === 0) {
+        if (agent.isMoving || agent.path.length > 0) stopMovement(agent);
+        return;
+    }
+    const cfg = spatial.getMapConfig();
+    const under = HexUtils.fromPx(agent.px, agent.py, cfg);
+    const next = agent.path[0];
+    if (under.q === next.q && under.r === next.r && spatial.isValid(next.q, next.r) && !spatial.isBlocked(next.q, next.r, agent.id, agent.movementType)) {
+        spatial.updateAgentPosition(agent, next.q, next.r);
+    }
+    const heightAt = (q: number, r: number) => spatial.getTerrainHeight(q, r);
+    const before = VisualMath.getUnitGroundHeight(agent, heightAt, cfg);
+    stopMovement(agent);
+    if (under.q === agent.q && under.r === agent.r) agent.stepFrom = { x: agent.px, y: agent.py };
+    // 上坡走到一半停下：腳下高度從過渡值變回這一格的高度，差值交給 physics.z 落下
+    PhysicsEngine.absorbGroundShift(agent, before - VisualMath.getUnitGroundHeight(agent, heightAt, cfg));
 }
 
 /**
