@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-**PLAY 跟手三步與技能說明 12-31 上線，審查後的補修 1-1 上線**（合併、push、Cloud Run 三題使用者都用卡片同意；[play-feel §2.6](plans/play-feel.md)）：點回剛離開的格會走回去、切走視窗不再一直跑、補血寫治療量、開戰鈕留在畫面內。等使用者從三種走路速度挑一種，再收成一個值。技能敘述的用字排在 [待辦](TODO.md)。
+**PLAY 跟手三步與技能說明 12-31 上線，審查後的補修 1-1 上線**（合併、push、Cloud Run 三題使用者都用卡片同意；[play-feel §2.6](plans/play-feel.md)）：點回剛離開的格會走回去、切走視窗不再一直跑、補血寫治療量、開戰鈕留在畫面內。走路速度使用者 1-1 選定「快」（1.3 倍，只在 PLAY），選項已拿掉。技能敘述的用字排在 [待辦](TODO.md)。
 
 12-30 大掃除已合併、push、更新 Cloud Run（`git log --grep=sweep-1230`）；大版套件沒升，排在 [待辦](TODO.md)。手上沒有剩下的合併、push、Cloud Run、刪除或花費同意，下一包重新用卡片問。沒 push 的提交看 `git log origin/main..main`。沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 

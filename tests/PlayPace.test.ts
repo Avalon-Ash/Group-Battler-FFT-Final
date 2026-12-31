@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { UNIT_DB } from '../data/units';
+import { PLAY_PARAM } from '../constants';
 import { DEFAULT_SKILL_DB } from '../skillDatabase';
 import { skillTip } from '../data/ui/labels/skillTip';
 import { captureMatch, restoreMatch } from '../engine/core/MatchSnapshot';
@@ -33,14 +34,14 @@ describe('PLAY 走路速度倍率', () => {
         let seed = 700;
         const flow = new MatchFlowSystem(e, { nextSeed: () => seed++ });
         const paces = () => new Set(e.agents.map((a) => +(a.moveSpeed / UNIT_DB[a.role].moveSpeed).toFixed(3)));
-        flow.startPlay({ role: Role.WARRIOR, pace: 1.6 });
-        expect(paces()).toEqual(new Set([1.6]));
+        flow.startPlay({ role: Role.WARRIOR });
+        expect(paces()).toEqual(new Set([PLAY_PARAM.PACE]));
         flow.nextPlayMatch();
-        expect(paces()).toEqual(new Set([1.6]));
+        expect(paces()).toEqual(new Set([PLAY_PARAM.PACE]));
         flow.exitPlay();
         expect(paces()).toEqual(new Set([1]));
 
-        flow.startPlay({ role: Role.WARRIOR, pace: 1.6 });
+        flow.startPlay({ role: Role.WARRIOR });
         flow.setShowcase(false);
         flow.newBattlefield(true);
         expect(paces()).toEqual(new Set([1]));

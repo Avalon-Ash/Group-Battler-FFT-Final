@@ -1,5 +1,3 @@
-import { PLAY_PARAM } from '../../../constants';
-
 /**
  * PLAY 模式本機偏好（ADR 0026 K3）：只被延遲載入的 PlaySetup／PlayHUD 引用，不進進入點。
  * 鍵名常數集中於此唯一擁有者。
@@ -51,12 +49,6 @@ const readBool = (key: string, fallback: boolean): boolean => {
 
 export const readQuickCast = (): boolean => readBool('quickCast', DEFAULT_QUICK_CAST);
 export const writeQuickCast = (quickCast: boolean): void => writePref('quickCast', quickCast);
-/** 選主角畫面挑的走路速度倍率；沒挑過、或存的值已經不在選項裡就用預設 */
-export const readPace = (): number => {
-    const v = readPrefs().pace;
-    return PLAY_PARAM.PACES.find((p) => p === v) ?? PLAY_PARAM.DEFAULT_PACE;
-};
-export const writePace = (pace: number): void => writePref('pace', pace);
 export const readShowSafeFrame = (): boolean => readBool('showSafeFrame', DEFAULT_SHOW_SAFE_FRAME);
 export const writeShowSafeFrame = (show: boolean): void => writePref('showSafeFrame', show);
 /** PLAY 記住的鏡頭縮放（使用者 2026-12-15：「記住我調的距離」）；沒調過是 null。範圍由 CameraSystem 夾 */

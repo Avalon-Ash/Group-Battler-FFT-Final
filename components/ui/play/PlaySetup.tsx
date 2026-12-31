@@ -3,7 +3,7 @@ import { Role, Team } from '../../../types';
 import type { PlayHero } from '../../../types';
 import { UI_Z } from '../../../constants';
 import { ROLE_OPTIONS, SKILL_TAG_LABEL, TEAM_LABEL } from '../../../data/ui/labels/l3';
-import { PLAY_PARAM, TEAM_COLORS } from '../../../constants';
+import { TEAM_COLORS } from '../../../constants';
 import { SkillTipBody } from './SkillTipBody';
 import { PLAY_TEXT } from '../../../data/ui/labels/play';
 import { PLAY_DEFAULT_TEAM, playLoadoutOptions } from '../../../engine/systems/ui/views/play';
@@ -12,7 +12,7 @@ import { useView } from '../../../hooks/useEnginePort';
 import { Button, Combobox, Segmented } from '../primitives';
 import { Icons } from '../icons';
 import { cn } from '../primitives/cn';
-import { isCoarsePointer, readPace, writePace, readQuickCast, writeQuickCast, readShowSafeFrame, writeShowSafeFrame } from './playPrefs';
+import { isCoarsePointer, readQuickCast, writeQuickCast, readShowSafeFrame, writeShowSafeFrame } from './playPrefs';
 
 /** 選主角畫面（PLAY P4，docs/plans/play-mode.md）：陣營＋職業＋四個技能槽，「隨機」＝照一般生成抽。 */
 export interface PlaySetupProps {
@@ -38,7 +38,6 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
     // 兩隊同職業能帶的技能不同：選過的技能照陣營＋職業各記一份
     const [picks, setPicks] = useState<Readonly<Record<string, readonly string[]>>>({});
     const pickKey = `${team}:${role}`;
-    const [pace, setPace] = useState<number>(() => readPace());
     const [quickCast, setQuickCast] = useState<boolean>(() => readQuickCast());
     const slots = useMemo(() => (db ? playLoadoutOptions(db, role, team) : []), [db, role, team]);
     const chosen = picks[pickKey] ?? slots.map(() => RANDOM);
@@ -59,7 +58,7 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
         writeQuickCast(next);
         setQuickCast(next);
     };
-    const start = () => onStart({ role, team, pace, skillIds: chosen.map((id) => (id === RANDOM ? undefined : id)) });
+    const start = () => onStart({ role, team, skillIds: chosen.map((id) => (id === RANDOM ? undefined : id)) });
 
     return (
         <div
@@ -118,19 +117,6 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
                         </div>
                         );
                     })}
-                </div>
-
-                <div className="play-setup-prefs flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                        <span className="ui-heading text-ui-label text-fg-primary block">{PLAY_TEXT.PACE}</span>
-                        <span className="text-ui-label text-fg-muted block">{PLAY_TEXT.PACE_HINT}</span>
-                    </div>
-                    <Segmented
-                        ariaLabel={PLAY_TEXT.PACE_HINT}
-                        value={String(pace)}
-                        onValueChange={(v) => { setPace(Number(v)); writePace(Number(v)); }}
-                        options={PLAY_PARAM.PACES.map((p, i) => ({ value: String(p), label: PLAY_TEXT.PACE_LABELS[i], testId: `play-pace-${p}` }))}
-                    />
                 </div>
 
                 {!isCoarsePointer() && (
