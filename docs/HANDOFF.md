@@ -5,7 +5,7 @@
 
 ## 0. 下一棒從這裡開始
 
-**PLAY 跟手三步與技能說明做完，在分支 `claude/project-thread-fyvixl`，等使用者同意合併與 push**（[play-feel §2.6](plans/play-feel.md)）。雲端做的，`perf:guard` 與真機幀率還沒在 RTX 4070 上跑。上線後等使用者從三種走路速度挑一種，再把選項收掉。 大掃除（使用者 12-30 晚上：「妳先整理REPO大掃除沒用的拆掉刪掉，落後的補齊。」）12-31 合併、push，Cloud Run 一起更新，四題都是使用者用卡片同意的；做了什麼看 `git log --grep=sweep-1230` 那個合併。大版套件沒升，排在 [待辦](TODO.md)。手上沒有剩下的合併、push、Cloud Run、刪除或花費同意，下一包重新用卡片問。沒 push 的提交看 `git log origin/main..main`。沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
+**PLAY 跟手三步與技能說明 12-31 合併上線**（使用者用卡片同意；[play-feel §2.6](plans/play-feel.md)）。`perf:guard`、`runtime-smoke`、整套測試在 RTX 4070 上都過；手感、落點圈與手機還沒有人實玩看過。等使用者從三種走路速度挑一種，再把選項收成一個值。Cloud Run 沒更新，還是前一版。 大掃除（使用者 12-30 晚上：「妳先整理REPO大掃除沒用的拆掉刪掉，落後的補齊。」）12-31 合併、push，Cloud Run 一起更新，四題都是使用者用卡片同意的；做了什麼看 `git log --grep=sweep-1230` 那個合併。大版套件沒升，排在 [待辦](TODO.md)。手上沒有剩下的合併、push、Cloud Run、刪除或花費同意，下一包重新用卡片問。沒 push 的提交看 `git log origin/main..main`。沒有背景行程，自己開的工作樹都拆了（熔池那份 clone 照留，見 §1）。網頁分頁與手機主畫面的圖示用 `tools/assets/app-icon/build.py` 一次重產全部尺寸。使用者若對剛上線的音效有意見（詠唱、爆炸、格擋），先處理那個。
 
 開瀏覽器量測、整套測試與建置要先排機器時段（`node C:/Git/_contracts/tools/wait-turn.mjs FFT`）。
 
@@ -32,7 +32,7 @@
 - **單位**：20 隻由設定稿轉 3D（[unit-remodel](plans/unit-remodel.md)、[ADR 0065](adr/0065-units-from-paintings-and-material-zones.md)）。生成腳本與提示詞的備份在 `C:\Git\_asset_staging\units3d_src\pipeline\`。
 - **畫面基準**：`npm run perf:guard`（＝`r3d:fidelity`）七個場景逐像素比，只在錄製它的 RTX 4070 上有效（[MEASUREMENT §11](plans/render-arch/MEASUREMENT.md)）。
 - **載入與開戰**：顯示卡要準備的都在讀取畫面後面做完才開門（[ADR 0067](adr/0067-finish-gpu-preparation-before-the-gate-opens.md)）。新增特效零件種類、混合或 2D 畫法時，暖機要跟著補。
-- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-31 起和 GitHub Pages 同一版；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
+- **部署**：`main` push 後 GitHub Pages 自動部署，要看部署結果再打開網頁，不能只看 push 成功。Cloud Run（`https://tactical-os-450392589080.asia-east1.run.app`）是使用者履歷上放的連結，12-31 大掃除後更新過一次，不含 PLAY 跟手那包；平常只在他要求時部署，部署前先清空 `deploy/cloudrun/dist`，指令在主代理記憶「Cloud Run 只在要求時部署」。
 - **還留著的分支與資料夾**：熔池 `feat/melt-v2`，最新的是 clone `C:\Git\_wt_lava-top` 裡的 v9（`dcb202e9`），沒 push；主資料夾同名分支停在第三版。使用者 12-13 定先放著，分支和 clone 都不要刪。接回來時要補型別。
 - **本機分支**：`exp/fx-split`、`exp/bridge-pages` 是沒採用的效能試作，留著給手機那包用。
 - **未提交變更**：主資料夾的 `.codex/config.toml`（`threejs-devtools` 的 MCP 設定）與 `.agent/` 不是本線的，別收進提交。
