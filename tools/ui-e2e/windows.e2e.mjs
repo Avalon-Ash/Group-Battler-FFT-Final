@@ -3144,6 +3144,33 @@ const keepHeroAlive = (page) => page.evaluate((ms) => {
 const stopKeepingHeroAlive = (page) => page.evaluate(() => clearInterval(window.__E2E_HERO_TOPUP__));
 const isOrder = (t) => typeof t === 'string' && t.startsWith('ORDER_');
 
+/** 按住右鍵繞畫面中央一圈的半徑（px）與停的點數：每點停得比 HELD_MOVE_INTERVAL_MS（80 ms）久，才輪得到下一筆指令 */
+const HELD_SWEEP_RADIUS_PX = 150;
+const HELD_SWEEP_POINTS = 8;
+const HELD_SWEEP_PAUSE_MS = 110;
+/** 對戰進行中按住右鍵，主角跟著游標換目的地；切走視窗（收不到放開）之後游標再動也不下令 */
+const runHeldMoveCheck = async (page, tag) => {
+    if (!(await playStateNow(page)).running) await page.keyboard.press(' ');
+    await page.evaluate(() => window.__TACTICAL_ENGINE__.bus.emit('UI_COMMAND', { type: 'SET_AIM', aim: null }));
+    const { width, height } = page.viewportSize();
+    const sweep = async () => {
+        await takeSent(page);
+        for (let i = 0; i < HELD_SWEEP_POINTS; i++) {
+            const a = (i / HELD_SWEEP_POINTS) * Math.PI * 2;
+            await page.mouse.move(width / 2 + Math.cos(a) * HELD_SWEEP_RADIUS_PX, height / 2 + Math.sin(a) * HELD_SWEEP_RADIUS_PX);
+            await page.waitForTimeout(HELD_SWEEP_PAUSE_MS);
+        }
+        return (await takeSent(page)).filter((c) => c.type === 'ORDER_MOVE').length;
+    };
+    await page.mouse.move(width / 2 + HELD_SWEEP_RADIUS_PX, height / 2);
+    await page.mouse.down({ button: 'right' });
+    const held = await sweep();
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    const afterBlur = await sweep();
+    await page.mouse.up({ button: 'right' });
+    ok(`PLAY ${tag}: holding the right button keeps ordering toward the cursor, and losing window focus stops it`,
+        held >= 2 && afterBlur === 0, JSON.stringify({ held, afterBlur, state: held >= 2 ? undefined : await playStateNow(page) }));
+};
 const runPlayMouseChecks = async (page, tag) => {
     await page.keyboard.press(' ');
     await page.waitForTimeout(K3_SETTLE_MS);
@@ -3748,7 +3775,10 @@ const runPlaySuite = async () => {
         await page.waitForTimeout(200);
         const resumed = await page.evaluate(() => window.__TACTICAL_ENGINE__.isRunning);
         ok(`PLAY ${tag}: pause (space / button) pauses and resumes`, paused && resumed, JSON.stringify({ paused, resumed }));
-        if (!touch) await runPlayMouseChecks(page, tag);
+        if (!touch) {
+            await runPlayMouseChecks(page, tag);
+            await runHeldMoveCheck(page, tag);
+        }
         await runPlaySettingsCheck(page, tag, touch);
         await stopKeepingHeroAlive(page);
 

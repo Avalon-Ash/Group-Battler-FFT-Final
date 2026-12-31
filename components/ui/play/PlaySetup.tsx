@@ -67,7 +67,7 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
             className="pointer-events-auto absolute inset-0 flex overflow-y-auto ui-scrim mat-blur"
             style={{ zIndex: UI_Z.OVERLAY }}
         >
-            <div className={cn('play-setup-panel shell shell-window rounded-ui-window m-auto flex w-full max-w-lg flex-col', isCompact ? 'p-5 gap-3' : 'p-8 gap-5')}>
+            <div className={cn('play-setup-panel shell shell-window rounded-ui-window m-auto flex w-full max-w-lg flex-col', isCompact ? '[--play-setup-pad:20px] gap-3' : '[--play-setup-pad:32px] gap-5')}>
                 <header className="play-setup-head space-y-1 text-center">
                     <span className="ui-heading text-ui-label text-fg-muted block">{PLAY_TEXT.SETUP_KICKER}</span>
                     <h2 className="ui-heading text-ui-title text-fg-primary">{PLAY_TEXT.SETUP_TITLE}</h2>
