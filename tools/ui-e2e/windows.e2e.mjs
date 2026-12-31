@@ -2044,7 +2044,13 @@ const runAimHintSuite = async () => {
         await page.click('[data-testid="play-role-RANGER"]');
         await page.click('[data-testid="play-start-btn"]');
         await page.waitForSelector('[data-testid="play-hud"]');
-        await page.evaluate((ms) => setInterval(() => { for (const a of window.__TACTICAL_ENGINE__.agents) if (a.hp > 0) a.hp = a.maxHp; }, ms), HERO_TOPUP_MS);
+        // 主角倒下就沒有技能列，後面全部失去前提：LAST STAND 是三倍傷害，滿血也會被一次打死，所以血量上限一起放大；場地不縮，才不會掉下去
+        await page.evaluate((ms) => {
+            const e = window.__TACTICAL_ENGINE__;
+            e.zoneConfig.enabled = false;
+            for (const a of e.agents) a.maxHp *= 50;
+            setInterval(() => { for (const a of e.agents) if (a.hp > 0) a.hp = a.maxHp; }, ms);
+        }, HERO_TOPUP_MS);
         /** 換到某種戰況，等警告閃過一輪（亮的那拍才有字） */
         const setAlert = async (isLastStand, battleTime) => {
             await page.evaluate(([last, t]) => { const { state } = window.__TACTICAL_ENGINE__; state.isLastStand = last; state.time.battleTime = t; window.__ALERTS__ = {}; }, [isLastStand, battleTime]);
