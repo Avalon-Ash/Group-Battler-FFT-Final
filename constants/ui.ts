@@ -122,6 +122,9 @@ export const PLAY_PARAM = {
     COUNTER_LEASH_HEX: 8,
     /** PLAY 兩邊的血量倍率（使用者 2026-12-19）：只拉長玩家操控的場次，展示與平衡模擬不受影響；量測在 docs/plans/playtest-audit-2026-12-18.md F1 */
     HP_SCALE: 2,
+    /** 選主角畫面的走路速度（全場單位一起乘，追擊與逃跑的相對快慢不變）；使用者 2026-12-31 要 2～3 種試玩挑選，定案後收成一個值 */
+    PACES: [1, 1.3, 1.6],
+    DEFAULT_PACE: 1.3,
 } as const;
 
 /** 具名參數：保持原值與運算次序。 */

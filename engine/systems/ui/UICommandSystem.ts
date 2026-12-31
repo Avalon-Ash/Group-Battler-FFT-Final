@@ -157,6 +157,9 @@ export class UICommandSystem {
             case 'SET_BATTLE_SETUP': {
                 if (!cmd.setup || typeof cmd.setup !== 'object') break;
                 const setup = this.engine.battleSetup;
+                // 沒帶就回到原速：離開 PLAY 時送來的設定不帶這一項
+                if (isFiniteNumber(cmd.setup.pace) && cmd.setup.pace > 0) setup.pace = cmd.setup.pace;
+                else delete setup.pace;
                 const pool = Math.min(querySpawnableHexes(this.engine).length - 1, UI_SETTINGS.BATTLE_MAX_UNITS);
                 if (isFiniteNumber(cmd.setup.factions)) {
                     setup.factions = Math.round(cmd.setup.factions);

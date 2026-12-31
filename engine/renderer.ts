@@ -186,7 +186,7 @@ export class GameRenderer {
         this.pipeline.setTransitionPhase(engine.matchFlow?.transition ?? 'IDLE');
 
         // 1. Camera Update (Always RealTime for smoothness)
-        this.camera.update(dt, this.boundEngine?.director.user.follow);
+        this.camera.update(dt, this.boundEngine?.director.followSpeed(this.boundEngine));
         
         if (externalCameraRef?.current) {
             externalCameraRef.current.x = this.camera.x;

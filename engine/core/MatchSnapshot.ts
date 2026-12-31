@@ -91,6 +91,7 @@ export function restoreMatch(engine: GameEngine, snapshot: MatchSnapshot): void 
     // 設定物件原地覆寫：畫面與面板可能持有同一個物件
     Object.assign(engine.mapConfig, snapshot.mapConfig);
     Object.assign(engine.zoneConfig, snapshot.zoneConfig);
+    delete engine.battleSetup.pace; // 快照沒寫就是原速，不沿用現場的
     Object.assign(engine.battleSetup, snapshot.battleSetup);
     engine.currentScene = scene;
 

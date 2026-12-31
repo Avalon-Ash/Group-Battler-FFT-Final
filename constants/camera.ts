@@ -105,6 +105,8 @@ export const CAMERA_PLAYER = {
     MAX_ZOOM: 2.2,
     /** 取景留白（倍） */
     FRAME_PADDING: 1.15,
+    /** PLAY 的鏡頭跟隨速度＝使用者的「跟隨速度」× 這個值：觀戰要穩，自己操控時落後太多會覺得拖著走 */
+    FOLLOW_BOOST: 2,
     /** 視窗死區的半寬、半高（畫面短邊的比例）：主角在框內鏡頭不動；半高較大，跳躍、擊飛時不點頭 */
     WINDOW_X: 0.036,
     WINDOW_Y: 0.06,

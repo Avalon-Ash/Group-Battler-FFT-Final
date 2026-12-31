@@ -136,6 +136,11 @@ export class DirectorSystem {
 
     // 跟著玩家的單位（契約 G3）
 
+    /** 鏡頭追目標的速度（每秒）：PLAY 跟著主角時比觀戰快 */
+    public followSpeed(engine: GameEngine): number {
+        return this.user.follow * (engine.matchFlow?.isPlay && this.followedId !== null ? CAMERA_PLAYER.FOLLOW_BOOST : 1);
+    }
+
     /** 鏡頭要跟的玩家單位：玩家操控、在場上（被放逐也算，鏡頭留在原地等它回來）；有好幾個時優先點選中的那一個 */
     private playerAnchor(engine: GameEngine): Agent | undefined {
         let first: Agent | undefined;
