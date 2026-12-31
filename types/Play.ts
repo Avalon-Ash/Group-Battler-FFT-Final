@@ -13,8 +13,6 @@ export interface PlayHero {
     readonly role: Role;
     readonly team?: Team;
     readonly skillIds?: readonly (string | null | undefined)[];
-    /** 全場走路速度的倍率（PLAY_PARAM.PACES）；省略＝1 */
-    readonly pace?: number;
 }
 
 /**
