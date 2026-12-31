@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { HeroStage } from '../engine/render3d/preview/HeroStage';
+import type { Skill } from '../types';
 
-/** 在 host 裡放 3D 角色（型錄檔名，前面的站後面）。回傳第一批角色出來了沒有；開不起來就一直是 false，其餘介面照常用 */
-export function useHeroStage(host: RefObject<HTMLElement | null>, files: readonly string[]): boolean {
+export interface HeroStageView {
+    /** 第一批角色出來了沒有；開不起來就一直是 false，其餘介面照常用 */
+    readonly ready: boolean;
+    /** 演一次這一招的出手動作 */
+    readonly play: (skill: Skill) => void;
+}
+
+/** 在 host 裡放 3D 角色（型錄檔名，前面的站後面） */
+export function useHeroStage(host: RefObject<HTMLElement | null>, files: readonly string[]): HeroStageView {
     const stage = useRef<HeroStage | null>(null);
     const wanted = useRef(files);
     const [ready, setReady] = useState(false);
@@ -29,5 +37,6 @@ export function useHeroStage(host: RefObject<HTMLElement | null>, files: readonl
         // eslint-disable-next-line react-hooks/exhaustive-deps -- key 就是 files 的內容
     }, [key]);
 
-    return ready;
+    const play = useCallback((skill: Skill) => stage.current?.play(skill), []);
+    return { ready, play };
 }

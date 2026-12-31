@@ -42,6 +42,11 @@ export function swingsBlade(skill: Partial<Pick<Skill, 'role' | 'projectileSpeed
     return (skill.role === Role.TANK || skill.role === Role.WARRIOR) && !(skill.projectileSpeed ?? 0);
 }
 
+/** 出手用哪個動作：普攻揮武器，其他招施法；模型沒有施法動作的職業都揮武器 */
+export function swingAnimOf(tag: Skill['tag'] | undefined, hasCastAnim: boolean): 'attack' | 'cast' {
+    return hasCastAnim && tag !== 'BASIC' ? 'cast' : 'attack';
+}
+
 /** 前搖走了 elapsed 秒（全長 total）時，clip 播到幾成。elapsed＝total 時剛好是打到的那一格。 */
 export function windupProgress(elapsed: number, total: number): number {
     if (!(total > 0) || elapsed >= total) return SWING.CONTACT;

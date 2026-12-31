@@ -1,25 +1,28 @@
 /**
- * HeroStage — 選主角畫面的 3D 角色：和戰場同一批模型、材質與待機動作，畫在自己的小畫布上。
+ * HeroStage — 選主角畫面的 3D 角色：和戰場同一批模型、材質與動作（HeroActor），畫在自己的小畫布上。
  * 自己一份 WebGL context（戰場那份的畫布在這個畫面後面、而且被模糊），關掉畫面就整個釋放。
  * 光用 R3D_HERO_STAGE.BIOME 那個地形的日光與曝光，不跟著後面的戰場變。
  */
 import {
-    ACESFilmicToneMapping, AnimationMixer, Color, DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, OrthographicCamera,
+    ACESFilmicToneMapping, Color, DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, OrthographicCamera,
     PCFShadowMap, PlaneGeometry, Scene, ShadowMaterial, Vector3, WebGLRenderer,
 } from 'three';
-import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { R3D_BIOMES, R3D_HERO_STAGE as S, R3D_LIGHT_DIR, R3D_LIGHT_LEVEL, R3D_LOAD, R3D_UNIT } from '../../../constants/render3d';
+import type { Skill } from '../../../types';
 import { LoadScheduler } from '../loading/LoadScheduler';
 import { unitShading } from '../scene/units/UnitMaterial';
 import { UnitModelStore } from '../scene/units/UnitModelStore';
+import { HeroActor } from './HeroActor';
 
 export interface HeroStage {
     /** 換成這幾隻（型錄檔名，前面的站後面）；全部載好才換，換好回 true，載入失敗或被下一次取代回 false */
     show(files: readonly string[]): Promise<boolean>;
+    /** 站前面的演一次這一招的出手動作，演完回待機。後面的不跟著揮：兩人靠得近，武器會穿到對方身上 */
+    play(skill: Skill): void;
     dispose(): void;
 }
 
-/** @param still 不播待機，停在第一格（系統設定減少動態時） */
+/** @param still 不播動作，停在待機第一格（系統設定減少動態時） */
 export function createHeroStage(host: HTMLElement, still: boolean): HeroStage {
     const canvas = document.createElement('canvas');
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: false });
@@ -57,12 +60,13 @@ export function createHeroStage(host: HTMLElement, still: boolean): HeroStage {
     camera.near = 0;
     camera.far = S.LIGHT_DISTANCE * 2;
     const resize = (): void => {
-        const w = host.clientWidth, h = host.clientHeight;
-        if (!w || !h) return;
+        // 人站好時照外框的大小擺；畫布比外框大（index.css），揮起來的武器伸出外框也不會被切掉
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        if (!w || !h || !host.clientHeight) return;
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, S.MAX_PIXEL_RATIO));
-        renderer.setSize(w, h);
+        renderer.setSize(w, h, false);
         // 高和寬都要放得下，腳底貼近畫布下緣
-        const unit = Math.max(S.HEIGHT / h, S.WIDTH / w);
+        const unit = Math.max(S.HEIGHT / host.clientHeight, S.WIDTH / host.clientWidth);
         camera.left = -unit * w / 2;
         camera.right = unit * w / 2;
         camera.bottom = -S.FOOT_ROOM;
@@ -75,12 +79,12 @@ export function createHeroStage(host: HTMLElement, still: boolean): HeroStage {
     const store = new UnitModelStore((texture) => renderer.initTexture(texture), new LoadScheduler({ maxFetch: R3D_LOAD.MAX_FETCH, ledger: null }));
     const cast = new Group();
     scene.add(cast);
-    let mixers: AnimationMixer[] = [];
+    let actors: HeroActor[] = [];
     let request = 0;
     let frame = 0;
 
     const draw = (timeMs: number): void => {
-        mixers.forEach((mixer, i) => mixer.setTime(still ? 0 : timeMs / 1000 * R3D_UNIT.LOOP_RATE + i * S.IDLE_OFFSET_S));
+        for (const actor of actors) actor.update(still ? 0 : timeMs / 1000);
         // 單位的曝光是戰場共用的一格 uniform：畫這一張時換成自己的，畫完還回去
         const world = unitShading.expose.value;
         unitShading.expose.value = expose;
@@ -101,21 +105,21 @@ export function createHeroStage(host: HTMLElement, still: boolean): HeroStage {
             const mine = ++request;
             const prototypes = await Promise.all(store.preload(files)).catch(() => null);
             if (!prototypes || mine !== request) return false;
-            for (const mixer of mixers) mixer.stopAllAction();
+            for (const actor of actors) actor.dispose();
             cast.clear();
-            mixers = prototypes.map((prototype, i) => {
-                const body = cloneSkinned(prototype.root);
-                const front = i === prototypes.length - 1;
-                const spot = front ? S.FRONT : S.BACK;
-                body.position.set(spot.x, 0, spot.z);
-                body.rotation.y = MathUtils.degToRad(spot.yawDeg);
-                cast.add(body);
-                const mixer = new AnimationMixer(body);
-                if (prototype.clips.idle) mixer.clipAction(prototype.clips.idle).play();
-                return mixer;
+            actors = prototypes.map((prototype, i) => {
+                const actor = new HeroActor(prototype, still ? 0 : i * S.IDLE_OFFSET_S);
+                const spot = i === prototypes.length - 1 ? S.FRONT : S.BACK;
+                actor.body.position.set(spot.x, 0, spot.z);
+                actor.body.rotation.y = MathUtils.degToRad(spot.yawDeg);
+                cast.add(actor.body);
+                return actor;
             });
             draw(performance.now());
             return true;
+        },
+        play(skill) {
+            if (!still) actors.at(-1)?.play(skill, performance.now() / 1000);
         },
         dispose() {
             request++;

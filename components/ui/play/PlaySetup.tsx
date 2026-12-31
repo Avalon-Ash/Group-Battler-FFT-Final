@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Role, Team } from '../../../types';
 import type { BodyTypeId, PlayHero } from '../../../types';
 import { Popover } from 'radix-ui';
@@ -20,7 +20,7 @@ import { Icons } from '../icons';
 import { isCoarsePointer, readQuickCast, writeQuickCast, readShowSafeFrame, writeShowSafeFrame } from './playPrefs';
 
 /**
- * 選主角畫面（PLAY P4，docs/plans/play-mode.md；排版是使用者 2027-01-01 選的 MOBA 版）：主角站一邊（戰場上的 3D 模型，播待機）、下面一排頭像換職業；
+ * 選主角畫面（PLAY P4，docs/plans/play-mode.md；排版是使用者 2027-01-01 選的 MOBA 版）：主角站一邊（戰場上的 3D 模型，播待機；看哪一招就演那一招的出手動作）、下面一排頭像換職業；
  * 四類技能各一列圖示，骰子＝隨機（照一般生成抽）；說明一次只顯示一招；開戰鈕固定在右下（直拿在最底下）。
  * 其他設定收在右上角的選項鈕。排法在 index.css 的 .play-setup，data-compact 是手機版面。
  */
@@ -35,6 +35,8 @@ const BODIES = (Object.keys(BODY_TYPE_PROFILE) as BodyTypeId[]).filter((b) => BO
 /** 職業頭像用哪一個性別 */
 const FACE_BODY: BodyTypeId = 'FEMALE';
 const POPOVER_GAP_PX = 8;
+/** 滑鼠停在技能圖示上多久才演那一招 */
+const ACT_DWELL_MS = 180;
 /** 技能槽的「隨機」選項值（PlayHero.skillIds 該槽為 undefined） */
 const RANDOM = '';
 
@@ -59,8 +61,25 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
     const columns = Math.max(0, ...slots.map((s) => s.skills.length)) + 1;
     const stage = useRef<HTMLDivElement>(null);
     const models = BODIES.map((body) => UNIT_MODEL_FILES[team][role][body]).filter((file) => file !== undefined);
-    const stageReady = useHeroStage(stage, models);
+    const hero = useHeroStage(stage, models);
     const art = (path: string) => `${import.meta.env.BASE_URL}${path}`;
+
+    const act = (id: string) => {
+        const skill = db?.find((s) => s.id === id);
+        if (skill) hero.play(skill);
+    };
+    /** 滑鼠停在圖示上一下才演，掃過一排不會每招都抽一下 */
+    const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
+    useEffect(() => () => clearTimeout(dwell.current), []);
+    const look = (slot: number, id: string) => {
+        setPreview({ slot, id });
+        clearTimeout(dwell.current);
+        dwell.current = setTimeout(() => act(id), ACT_DWELL_MS);
+    };
+    const unlook = () => {
+        setPreview(null);
+        clearTimeout(dwell.current);
+    };
 
     const setSlot = (slot: number, value: string) => {
         const next = [...chosen];
@@ -90,9 +109,9 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
             variant="ghost"
             aria-pressed={(chosen[slot] ?? RANDOM) === id}
             className="play-pick"
-            onClick={() => setSlot(slot, id)}
-            onPointerEnter={(e) => { if (e.pointerType === 'mouse') setPreview({ slot, id }); }}
-            onPointerLeave={() => setPreview(null)}
+            onClick={() => { clearTimeout(dwell.current); setSlot(slot, id); act(id); }}
+            onPointerEnter={(e) => { if (e.pointerType === 'mouse') look(slot, id); }}
+            onPointerLeave={unlook}
         >
             {icon}
         </IconButton>
@@ -149,7 +168,7 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
                 </Popover.Root>
             </header>
 
-            <div ref={stage} aria-hidden data-testid="play-setup-stage" data-ready={stageReady} className="play-setup-stage" />
+            <div ref={stage} aria-hidden data-testid="play-setup-stage" data-ready={hero.ready} className="play-setup-stage" />
 
             <div role="group" aria-label={PLAY_TEXT.ROLE_ARIA} className="play-setup-roles">
                 {ROLE_OPTIONS.map(({ value, label }) => (

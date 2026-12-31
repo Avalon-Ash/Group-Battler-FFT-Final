@@ -835,7 +835,7 @@ body:has([data-view-inset='bottom']) [data-compact='true'] .play-hud-hero { marg
 .play-setup-head { grid-area: head; display: flex; align-items: center; gap: 12px; }
 .play-setup-stage { grid-area: stage; position: relative; align-self: end; height: 100%; max-height: 620px; min-height: 0; min-width: 0; }
 /* 畫布自己照外框的大小畫（HeroStage）；不佔位置，免得回頭撐大外框。右緣淡出：影子往右拖，不留一條直切邊 */
-.play-setup-stage canvas { position: absolute; inset: 0; opacity: 0; transition: opacity 160ms; mask-image: linear-gradient(90deg, #000 88%, transparent); }
+.play-setup-stage canvas { position: absolute; z-index: -1; right: 0; bottom: 0; width: 100%; height: calc(100% + 72px); opacity: 0; transition: opacity 160ms; mask-image: linear-gradient(90deg, #000 88%, transparent); }
 .play-setup-stage[data-ready='true'] canvas { opacity: 1; }
 .play-setup-roles { grid-area: roles; display: flex; justify-content: center; gap: 16px; }
 button.play-role { flex-direction: column; gap: 4px; min-width: 44px; padding: 0; border: 0; background: none; font-weight: 400; color: rgb(var(--token-fg-muted)); }
