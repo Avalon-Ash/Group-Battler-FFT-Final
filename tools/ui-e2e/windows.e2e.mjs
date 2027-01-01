@@ -3597,6 +3597,16 @@ const runPlayTouchChecks = async (page, tag) => {
         ok(`PLAY ${tag} K4: dragging a skill button out and back onto it cancels: no cast, not aiming`,
             !back.some((c) => c.type === 'ORDER_CAST') && afterBack === null, JSON.stringify({ back, afterBack }));
 
+        // 按住不動：出現這一招的說明；放開不出招、不進瞄準
+        await touchSend(cdp, 'touchStart', [b]);
+        await page.waitForSelector('.play-held-tip', { timeout: 2000 }).catch(() => undefined);
+        const heldText = await page.locator('.play-held-tip').textContent({ timeout: 500 }).catch(() => '');
+        await touchSend(cdp, 'touchEnd', []);
+        await settle();
+        const held = { text: heldText, sent: await takeSent(page), aim: await readAim(page), left: await page.locator('.play-held-tip').count() };
+        ok(`PLAY ${tag} K4: holding a skill button shows what it does, and letting go neither casts nor aims`,
+            held.text.length > 0 && !held.sent.some((c) => c.type === 'ORDER_CAST') && held.aim === null && held.left === 0, JSON.stringify(held));
+
         // 原地輕點技能鈕：照舊進入瞄準（點鈕再點目標仍可用）
         await touchSend(cdp, 'touchStart', [b]);
         await touchSend(cdp, 'touchEnd', []);

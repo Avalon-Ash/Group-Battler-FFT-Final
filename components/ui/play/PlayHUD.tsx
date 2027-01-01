@@ -347,13 +347,13 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                     />
                 </div>
             )}
-            <div className="play-hud-dock pointer-events-none absolute inset-x-0 bottom-0 flex justify-center" data-compact={isCompact} style={{ zIndex: UI_Z.HUD }}>
+            {/* 視窗讓開整條，不只中間這塊：PLAY 的視窗不進畫面最底下這一段（PLAY_BAR_CLEAR_PX），排到技能列旁邊會被往上推去蓋住選單鈕 */}
+            <div data-window-avoid className="play-hud-dock pointer-events-none absolute inset-x-0 bottom-0 flex justify-center" data-compact={isCompact} style={{ zIndex: UI_Z.HUD }}>
                 <div
                     ref={hudRef}
                     data-testid="play-hud"
                     onContextMenu={(e) => e.preventDefault()}
                     data-view-inset={VIEW_INSET_KIND.BOTTOM_BAR}
-                    data-window-avoid
                     className={cn('play-hud play-type', !isCompact && 'pointer-events-auto shell')}
                 >
                     <div className={cn('play-hud-hero', isCompact && 'pointer-events-auto rounded-ui-window shell shell-inactive')}>
