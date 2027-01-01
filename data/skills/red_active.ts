@@ -5,7 +5,7 @@ export const RED_ACTIVE: Skill[] = [
     // --- TANK ---
     {
         id: 'tr_a1', role: Role.TANK, team: Team.RED, tag: 'ACTIVE',
-        name: '腐蝕血霧', desc: '噴吐血霧使周圍敵人易傷並持續流血',
+        name: '腐蝕血霧', desc: '噴出血霧，讓身邊的敵人持續掉血，受到的傷害也會增加',
         range: 0, cast: 0.4, cd: 8.0, cost: 35, gain: 0,
         type: 'AOE', aoeRadius: 2, power: 110, color: '#7f1d1d', visual: 'SMASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_FEL_SPLASH', element: 'POISON',
@@ -13,7 +13,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'tr_a2', role: Role.TANK, team: Team.RED, tag: 'ACTIVE',
-        name: '血腥挑釁', desc: '強迫周圍敵人攻擊自己',
+        name: '血腥挑釁', desc: '激怒身邊的敵人，逼他們攻擊自己，同時獲得護盾',
         range: 0, cast: 0.2, cd: 7.5, cost: 35, gain: 0,
         type: 'AOE', aoeRadius: 2, power: 70, color: '#ef4444', visual: 'SMASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_WAR_STOMP', element: 'PHYSICAL',
@@ -22,7 +22,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'tr_a3', role: Role.TANK, team: Team.RED, tag: 'ACTIVE',
-        name: '戰爭踐踏', desc: '周圍暈眩',
+        name: '戰爭踐踏', desc: '用力踏地，打暈緊貼在身邊的敵人',
         range: 0, cast: 0.4, cd: 8.0, cost: 40, gain: 0,
         type: 'AOE', aoeRadius: 1, power: 130, color: '#450a0a', visual: 'SMASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_WAR_STOMP', element: 'PHYSICAL',
@@ -30,7 +30,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'tr_a4', role: Role.TANK, team: Team.RED, tag: 'ACTIVE',
-        name: '鮮血護盾', desc: '生命護盾',
+        name: '鮮血護盾', desc: '替自己加上厚重的護盾',
         range: 0, cast: 0.3, cd: 10.0, cost: 35, gain: 0,
         type: 'SINGLE', power: 0, color: '#ef4444', visual: 'SMASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_BLOOD_BARRIER', element: 'BLOOD',
@@ -38,7 +38,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'tr_a5', role: Role.TANK, team: Team.RED, tag: 'ACTIVE',
-        name: '靈魂吞噬', desc: '近身吸血',
+        name: '靈魂吞噬', desc: '攻擊身旁的一名敵人，造成多少傷害，自己就回多少血',
         range: 1, cast: 0.4, cd: 7.0, cost: 35, gain: 0,
         type: 'SINGLE', power: 150, color: '#be123c', visual: 'SMASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_BLOOD_RAGE', element: 'BLOOD',
@@ -48,7 +48,7 @@ export const RED_ACTIVE: Skill[] = [
     // --- WARRIOR (Enhanced Gap Closers) ---
     {
         id: 'wr_a1', role: Role.WARRIOR, team: Team.RED, tag: 'ACTIVE',
-        name: '旋風斬', desc: '吸血AOE',
+        name: '旋風斬', desc: '揮武器轉一圈，砍中緊貼在身邊的所有敵人，並依造成的傷害替自己回血',
         range: 0, cast: 0.4, cd: 5.5, cost: 35, gain: 0,
         type: 'AOE', aoeRadius: 1, power: 130, color: '#ef4444', visual: 'SLASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_WHIRLWIND', element: 'PHYSICAL',
@@ -56,7 +56,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'wr_a2', role: Role.WARRIOR, team: Team.RED, tag: 'ACTIVE',
-        name: '斷筋打擊', desc: '重擊定身',
+        name: '斷筋打擊', desc: '重擊敵人的腳，把他定在原地',
         range: 1, cast: 0.4, cd: 7.0, cost: 30, gain: 0,
         type: 'SINGLE', power: 150, color: '#450a0a', visual: 'SMASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_HAMSTRING_STRIKE', element: 'PHYSICAL',
@@ -64,7 +64,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'wr_a3', role: Role.WARRIOR, team: Team.RED, tag: 'ACTIVE',
-        name: '鮮血怒吼', desc: '震懾周圍敵人使其易傷並吸取生命',
+        name: '鮮血怒吼', desc: '大聲怒吼，傷害身邊的敵人並替自己回血，他們受到的傷害也會增加',
         range: 0, cast: 0.3, cd: 7.5, cost: 35, gain: 0,
         type: 'AOE', aoeRadius: 2, power: 145, color: '#b91c1c', visual: 'SMASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_BLOOD_ROAR', element: 'BLOOD',
@@ -72,7 +72,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'wr_a4', role: Role.WARRIOR, team: Team.RED, tag: 'ACTIVE',
-        name: '殘忍處決', desc: '斬殺傷害',
+        name: '殘忍處決', desc: '重擊一名敵人，敵人快倒下時傷害更高',
         range: 1, cast: 0.4, cd: 7.0, cost: 35, gain: 0,
         type: 'SINGLE', power: 250, color: '#7f1d1d', visual: 'SLASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_EXECUTE_SLASH_FILM', element: 'BLOOD',
@@ -80,7 +80,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'wr_a5', role: Role.WARRIOR, team: Team.RED, tag: 'ACTIVE',
-        name: '嗜血狂熱', desc: '攻速吸血',
+        name: '嗜血狂熱', desc: '進入狂熱狀態，自己獲得加速，造成傷害時還會回血',
         range: 0, cast: 0.2, cd: 10.0, cost: 35, gain: 0,
         type: 'SINGLE', power: 0, color: '#ef4444', visual: 'SMASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_BLOOD_RAGE', element: 'BLOOD',
@@ -90,7 +90,7 @@ export const RED_ACTIVE: Skill[] = [
     // --- RANGER ---
     {
         id: 'rr_a1', role: Role.RANGER, team: Team.RED, tag: 'ACTIVE',
-        name: '燃燒爆彈', desc: '範圍DoT',
+        name: '燃燒爆彈', desc: '丟出燃燒彈，讓一小圈敵人著火，持續掉血，地面也會燒一陣子',
         range: 7, cast: 0.7, cd: 8.5, cost: 40, gain: 0,
         type: 'AOE', aoeRadius: 1, power: 75, color: '#f97316', visual: 'BOMB', projectileSpeed: 900,
         element: 'FIRE',
@@ -100,7 +100,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'rr_a2', role: Role.RANGER, team: Team.RED, tag: 'ACTIVE',
-        name: '碎甲重矢', desc: '射出重型穿甲箭使目標易傷並流血',
+        name: '碎甲重矢', desc: '射出重箭，讓敵人持續掉血，受到的傷害也會增加',
         range: 7, cast: 0.4, cd: 7.5, cost: 35, gain: 0,
         type: 'SINGLE', power: 190, color: '#ea580c', visual: 'BOLT', projectileSpeed: 1600,
         visualHitEffect: 'FX_HIT_RED_HEAVY', visualProjectileEffect: 'PROJ_RED_HEAVY_BOLT', element: 'PHYSICAL',
@@ -108,7 +108,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'rr_a3', role: Role.RANGER, team: Team.RED, tag: 'ACTIVE',
-        name: '荊棘獵網', desc: '拋出帶刺獵網定身目標並造成流血',
+        name: '荊棘獵網', desc: '丟出帶刺的網子，把敵人定在原地，並讓他持續掉血',
         range: 7, cast: 0.4, cd: 8.5, cost: 35, gain: 0,
         type: 'SINGLE', power: 140, color: '#78350f', visual: 'BOLT', projectileSpeed: 1300,
         visualHitEffect: 'FX_HIT_RED_PHYSICAL', element: 'PHYSICAL',
@@ -116,7 +116,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'rr_a4', role: Role.RANGER, team: Team.RED, tag: 'ACTIVE',
-        name: '毒煙暗箭', desc: '致盲目標',
+        name: '毒煙暗箭', desc: '射出毒煙箭，讓敵人看不清楚，攻擊常常落空',
         range: 7, cast: 0.5, cd: 8.5, cost: 35, gain: 0,
         type: 'SINGLE', power: 110, color: '#a3e635', visual: 'ARROW', projectileSpeed: 1300,
         visualHitEffect: 'FX_HIT_RED_FEL', visualProjectileEffect: 'ARROW', element: 'POISON',
@@ -124,7 +124,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'rr_a5', role: Role.RANGER, team: Team.RED, tag: 'ACTIVE',
-        name: '遠程狙殺', desc: '超遠傷害',
+        name: '遠程狙殺', desc: '瞄準很久後，從極遠處射出威力很強的一箭',
         range: 9, cast: 1.2, cd: 11.0, cost: 45, gain: 0,
         type: 'SINGLE', power: 380, color: '#000000', visual: 'BOLT', projectileSpeed: 3000,
         visualHitEffect: 'FX_HIT_RED_HEAVY', visualProjectileEffect: 'PROJ_RED_HEAVY_BOLT', element: 'PHYSICAL'
@@ -133,7 +133,7 @@ export const RED_ACTIVE: Skill[] = [
     // --- MAGE ---
     {
         id: 'mr_a1', role: Role.MAGE, team: Team.RED, tag: 'ACTIVE',
-        name: '靈魂腐化', desc: '強力DoT',
+        name: '靈魂腐化', desc: '腐化一名敵人，讓他持續掉大量的血',
         range: 6, cast: 0.5, cd: 6.5, cost: 35, gain: 0,
         type: 'SINGLE', power: 100, color: '#a3e635', visual: 'BOLT', projectileSpeed: 900,
         visualHitEffect: 'FX_ACTIVE_RED_FEL_SPLASH', visualProjectileEffect: 'PROJ_RED_CHAOS_ORB', element: 'POISON',
@@ -141,7 +141,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'mr_a2', role: Role.MAGE, team: Team.RED, tag: 'ACTIVE',
-        name: '暗影之怒', desc: '範圍恐懼',
+        name: '暗影之怒', desc: '放出暗影，讓一小圈敵人嚇得到處逃跑，腳步變慢，期間不能攻擊或放技能',
         range: 6, cast: 0.7, cd: 8.5, cost: 45, gain: 0,
         type: 'AOE', aoeRadius: 1, power: 145, color: '#581c87', visual: 'SMASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_SHADOW_SCREAM', element: 'VOID',
@@ -150,7 +150,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'mr_a3', role: Role.MAGE, team: Team.RED, tag: 'ACTIVE',
-        name: '邪能變形', desc: '將目標變為羊形，無法行動',
+        name: '邪能變形', desc: '把一名敵人變成羊，期間不能移動、攻擊或放技能',
         range: 6, cast: 0.7, cd: 10.0, cost: 45, gain: 0,
         type: 'SINGLE', power: 110, color: '#fbcfe8', visual: 'BEAM', projectileSpeed: 0,
         specialVisualStatus: 'POLYMORPH',
@@ -159,7 +159,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'mr_a4', role: Role.MAGE, team: Team.RED, tag: 'ACTIVE',
-        name: '裂甲詛咒', desc: '使目標進入虛弱狀態',
+        name: '裂甲詛咒', desc: '詛咒一名敵人，讓他受到的傷害增加',
         range: 6, cast: 0.5, cd: 7.5, cost: 35, gain: 0,
         type: 'SINGLE', power: 105, color: '#ef4444', visual: 'BOLT', projectileSpeed: 900,
         visualHitEffect: 'FX_HIT_RED_SHADOW', element: 'VOID',
@@ -167,7 +167,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'mr_a5', role: Role.MAGE, team: Team.RED, tag: 'ACTIVE',
-        name: '鮮血分流', desc: '回魔傷害',
+        name: '鮮血分流', desc: '攻擊一名敵人，不消耗魔力，還會回復自己的魔力',
         range: 6, cast: 0.4, cd: 7.5, cost: 0, gain: 28,
         type: 'SINGLE', power: 90, color: '#be123c', visual: 'BEAM', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_BLOOD_RAGE', element: 'BLOOD'
@@ -176,7 +176,7 @@ export const RED_ACTIVE: Skill[] = [
     // --- SUPPORT ---
     {
         id: 'sr_a1', role: Role.SUPPORT, team: Team.RED, tag: 'ACTIVE',
-        name: '生命轉移', desc: '損血補隊友',
+        name: '生命轉移', desc: '消耗自己一些血，替一名隊友或自己補血，還會回復自己的魔力',
         range: 6, cast: 0.5, cd: 5.0, cost: 0, gain: 30,
         type: 'SINGLE', power: -390, color: '#be123c', visual: 'BOLT', projectileSpeed: 950,
         visualHitEffect: 'FX_HIT_RED_BLOOD', visualProjectileEffect: 'PROJ_RED_BLOOD_MOTE', element: 'BLOOD',
@@ -184,7 +184,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'sr_a2', role: Role.SUPPORT, team: Team.RED, tag: 'ACTIVE',
-        name: '邪能護盾', desc: '單體護盾',
+        name: '邪能護盾', desc: '替一名隊友或自己加上護盾',
         range: 6, cast: 0.5, cd: 7.5, cost: 30, gain: 0,
         type: 'SINGLE', power: 0, color: '#a3e635', visual: 'BEAM', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_FEL_SPLASH', element: 'POISON',
@@ -192,7 +192,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'sr_a3', role: Role.SUPPORT, team: Team.RED, tag: 'ACTIVE',
-        name: '治療圖騰', desc: '範圍回血',
+        name: '治療圖騰', desc: '立起圖騰，替身邊的隊友和自己補血，之後還會持續回血',
         range: 0, cast: 0.7, cd: 9.0, cost: 40, gain: 0,
         type: 'AOE', aoeRadius: 2, power: -160, color: '#84cc16', visual: 'SMASH', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_BLOOD_TOTEM_FILM', element: 'BLOOD',
@@ -200,7 +200,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'sr_a4', role: Role.SUPPORT, team: Team.RED, tag: 'ACTIVE',
-        name: '衰朽詛咒', desc: '範圍虛弱',
+        name: '衰朽詛咒', desc: '詛咒一小圈敵人，打掉一些魔力，讓他們受到的傷害增加；地面會把敵人往中心拉，並讓他們變慢',
         range: 6, cast: 0.7, cd: 11.0, cost: 40, gain: 0,
         type: 'AOE', aoeRadius: 1, power: 50, color: '#581c87', visual: 'SMASH', projectileSpeed: 0,
         visualHitEffect: 'FX_HIT_RED_SHADOW', element: 'VOID',
@@ -209,7 +209,7 @@ export const RED_ACTIVE: Skill[] = [
     },
     {
         id: 'sr_a5', role: Role.SUPPORT, team: Team.RED, tag: 'ACTIVE',
-        name: '黑暗犧牲', desc: '自殘大補',
+        name: '黑暗犧牲', desc: '消耗自己較多的血，替一名隊友或自己補大量的血，還會回復自己的魔力',
         range: 6, cast: 0.5, cd: 9.0, cost: 0, gain: 40,
         type: 'SINGLE', power: -560, color: '#991b1b', visual: 'BEAM', projectileSpeed: 0,
         visualHitEffect: 'FX_ACTIVE_RED_BLOOD_RAGE', element: 'BLOOD',

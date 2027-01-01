@@ -57,6 +57,15 @@ describe('技能說明', () => {
         }
     });
 
+    it('敘述是給玩家看的：不寫開發用語', () => {
+        for (const s of DEFAULT_SKILL_DB) expect(s.desc, s.id).not.toMatch(/[A-Za-z]|單體|群體|高傷|微暈|才放/);
+    });
+
+    it('陷阱踩到才觸發的狀態也列出來', () => {
+        const trap = DEFAULT_SKILL_DB.find((s) => s.id === 'rb_a4')!;
+        expect(skillTip(trap).effects).toContain('踩到：禁錮定身 2.5 秒');
+    });
+
     it('補血的招寫出治療量，不寫成威力', () => {
         const heals = DEFAULT_SKILL_DB.filter((s) => s.power < 0);
         expect(heals.length).toBeGreaterThan(0);
