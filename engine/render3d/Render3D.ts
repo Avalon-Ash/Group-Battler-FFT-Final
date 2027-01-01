@@ -62,6 +62,7 @@ import { ImpactFx } from './fx/ImpactFx';
 import type { Agent, GameEngine } from '../game';
 import { createRawCanvas, releaseAllCanvases } from '../graphics/CanvasUtils';
 import type { Camera, GameRenderer } from '../renderer';
+import { BarPainter } from '../renderers/hud/BarPainter';
 import { BridgeCapture } from '../renderers/bridge/BridgeCapture';
 import { BridgeFrame } from '../renderers/bridge/BridgeFrame';
 import { readHazardDirectMode, type HazardCheckStats, type HazardDirectModeKind } from '../renderers/bridge/HazardEmit';
@@ -344,6 +345,7 @@ export class Render3D {
     private readonly handleContextRestored = (): void => {
         if (this.lossTimer !== null) clearTimeout(this.lossTimer);
         this.lossTimer = null;
+        BarPainter.dropSkins();
     };
     /** context 遺失了、還在等還原 */
     public get awaitingContext(): boolean {

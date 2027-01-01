@@ -1,11 +1,9 @@
-// ╔══════════════════════════════════════════════════════════╗
-// ║  BarPainter — 單位頭頂的血條／護盾／魔力／詠唱條            ║
-// ║  職責：繪製單位頭頂的血條、護盾、魔力條與詠唱條。            ║
-// ║  上游：HUDRenderer（傳入 UnitFrame.footX／hudAnchorY）。    ║
-// ║  [ARCH] 座標規則見 RenderSpec §3、§4（錨點＝投影頭頂上方）。  ║
-// ║  填色條是預烘焙 sprite（漸層＋光暈＋高光，依顏色、高度、裝置  ║
-// ║  縮放快取），每幀只切片 drawImage；不建立漸層、不設 shadowBlur。║
-// ╚══════════════════════════════════════════════════════════╝
+/**
+ * BarPainter — 單位頭頂的血條、護盾、魔力條與詠唱條。座標規則見 RenderSpec §3、§4（錨點＝投影頭頂上方）；
+ * HUDRenderer 傳入 UnitFrame.footX／hudAnchorY。
+ * 填色條是預先畫好的小圖（漸層＋光暈＋高光，依顏色、高度、裝置縮放快取），每幀只切片 drawImage，不建立漸層、不設 shadowBlur。
+ * 手機系統可能把小圖的內容收走而不通知（2027-01-01 真手機：血條只剩黑底）：每隔 REFRESH_MS 原地重畫。
+ */
 
 import { Agent } from "../../game";
 import { HUD_COLORS, HUD_BAR, RENDER_HOTSPOT_CACHE } from "../../../constants";
@@ -17,17 +15,33 @@ interface BarSkin {
     /** 使用者座標的光暈留白（sprite 左上角相對填色區左上角的偏移） */
     pad: number;
     scale: number;
+    /** 原地重畫；畫布已經壞掉（畫不進去）回 false */
+    paint: () => boolean;
+    paintedAt: number;
 }
+
+/** 小圖多久原地重畫一次（ms） */
+const REFRESH_MS = 1000;
 
 /** skins[top 色][高度 × 1000 + 縮放 × 100]：每幀不組合字串鍵 */
 const skins = new Map<string, Map<number, BarSkin>>();
+
+/** 丟掉全部小圖，下一次用到時重建 */
+function dropSkins(): void {
+    skins.clear();
+}
 
 function barSkin(top: string, bottom: string, glow: string, h: number, scale: number): BarSkin {
     let perColor = skins.get(top);
     if (!perColor) { perColor = new Map(); skins.set(top, perColor); }
     const key = h * 1000 + Math.round(scale * 100);
     const hit = perColor.get(key);
-    if (hit) return hit;
+    const now = performance.now();
+    if (hit) {
+        if (now - hit.paintedAt <= REFRESH_MS) return hit;
+        hit.paintedAt = now;
+        if (hit.paint()) return hit;
+    }
     const B = HUD_BAR;
     const blur = B.FILL_GLOW_BLUR;
     const padDev = Math.ceil(blur * RENDER_HOTSPOT_CACHE.GLOW_PAD_PER_BLUR);
@@ -38,18 +52,25 @@ function barSkin(top: string, bottom: string, glow: string, h: number, scale: nu
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, top);
     grad.addColorStop(1, bottom);
-    ctx.fillStyle = grad;
-    ctx.shadowColor = glow;
-    ctx.shadowBlur = blur;
-    ctx.beginPath();
-    ctx.roundRect(0, 0, w, h, B.FILL_CORNER);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = HUD_COLORS.GLOSS_HIGHLIGHT;
-    ctx.beginPath();
-    ctx.roundRect(0, 0, w, h * B.GLOSS_RATIO, B.FILL_CORNER);
-    ctx.fill();
-    const skin = { canvas, pad: padDev / scale, scale };
+    const paint = () => {
+        // 舊版 Safari 沒有 isContextLost
+        if (ctx.isContextLost?.()) return false;
+        ctx.clearRect(-padDev / scale, -padDev / scale, canvas.width / scale, canvas.height / scale);
+        ctx.fillStyle = grad;
+        ctx.shadowColor = glow;
+        ctx.shadowBlur = blur;
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, B.FILL_CORNER);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = HUD_COLORS.GLOSS_HIGHLIGHT;
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h * B.GLOSS_RATIO, B.FILL_CORNER);
+        ctx.fill();
+        return true;
+    };
+    paint();
+    const skin: BarSkin = { canvas, pad: padDev / scale, scale, paint, paintedAt: now };
     perColor.set(key, skin);
     return skin;
 }
@@ -62,6 +83,8 @@ function drawSkin(ctx: CanvasRenderingContext2D, skin: BarSkin, x: number, y: nu
 }
 
 export const BarPainter = {
+    dropSkins,
+
     /** @param devScale 裝置縮放（quantizeDeviceScale，HUDRenderer 每幀算一次） */
     drawUnitBars(ctx: CanvasRenderingContext2D, agent: Agent, x: number, y: number, isSelected: boolean, devScale: number = 1) {
         const B = HUD_BAR;
