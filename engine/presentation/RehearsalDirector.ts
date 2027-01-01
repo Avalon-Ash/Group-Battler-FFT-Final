@@ -39,9 +39,9 @@ const REHEARSAL_CAM = {
     CLOSE_UNTIL_CAST_RATIO: 0.5,
     /** 開場比該停的倍率寬一點，邊演邊推進去 */
     OPENING_ZOOM: 0.86,
-    /** 命中後框住主角與目標，最多比全景推近這麼多倍 */
+    /** 命中後貼著場上的人框，最多比全景推近這麼多倍 */
     IMPACT_PUSH_MAX: 1.3,
-    /** 大範圍的爆發先看完整圈，隔一下再推進去看誰中了 */
+    /** 大範圍的爆發先看完整圈，最後一下打完隔一會再推進去看誰中了 */
     LARGE_AOE_PUSH_MAX: 1.8,
     LARGE_AOE_WAIT_S: 0.3,
     IMPACT_MARGIN_X: 44,
@@ -172,11 +172,11 @@ export function createRehearsalCamera(engine: GameEngine, cast: RehearsalCast, r
         if (engine.battleTime < closeUntil) return { shot: fit(closeBox, REHEARSAL_CAM.MAX_CLOSE_ZOOM), smoothS: REHEARSAL_CAM.CLOSE_SMOOTH_S };
         growByUnits(engine, box);
         const shot = fit(box, REHEARSAL_CAM.MAX_ACTION_ZOOM);
-        const pushAt = cast.impactTime + (largeAoe ? REHEARSAL_CAM.LARGE_AOE_WAIT_S : 0);
+        const pushAt = largeAoe ? cast.impactEndTime + REHEARSAL_CAM.LARGE_AOE_WAIT_S : cast.impactTime;
         if (reducedMotion || pushesAway || engine.battleTime < pushAt) return { shot, smoothS: REHEARSAL_CAM.ACTION_SMOOTH_S };
         const hit = emptyBox();
         for (const a of engine.agents) {
-            if (a.banished || !(a.id === cast.heroId || a.id === cast.primaryTargetId || (largeAoe && cast.targetIds.includes(a.id)))) continue;
+            if (a.hp <= 0 || a.banished || a.outOfBounds) continue;
             growBox(hit, bodyPoint(engine, a), REHEARSAL_CAM.IMPACT_MARGIN_X, REHEARSAL_CAM.UNIT_HEADROOM_PX, REHEARSAL_CAM.UNIT_FOOTROOM_PX);
         }
         if (hit.minX === Infinity) return { shot, smoothS: REHEARSAL_CAM.ACTION_SMOOTH_S };

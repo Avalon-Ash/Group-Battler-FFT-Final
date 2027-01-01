@@ -175,17 +175,23 @@ describe('PlayRehearsal', () => {
         }
         return { zooms, lost };
     };
-    const onPhone = () => {
+    /** 三種版面實際量到的戰場視窗（px） */
+    const WINDOWS = {
+        '手機直拿': { w: 393, h: 740, insets: { top: 64, right: 12, bottom: 456, left: 12 } },
+        '手機橫拿': { w: 852, h: 360, insets: { top: 58, right: 464, bottom: 80, left: 8 } },
+        '桌機': { w: 1440, h: 810, insets: { top: 92, right: 703, bottom: 146, left: 80 } },
+    } as const;
+    const arena = (at: keyof typeof WINDOWS) => {
         const engine = new GameEngine({ audio: false });
-        engine.screenW = 393;
-        engine.screenH = 740;
-        engine.bus.emit('UI_COMMAND', { type: 'SET_VIEW_INSETS', top: 64, right: 14, bottom: 461, left: 14 });
+        engine.screenW = WINDOWS[at].w;
+        engine.screenH = WINDOWS[at].h;
+        engine.bus.emit('UI_COMMAND', { type: 'SET_VIEW_INSETS', ...WINDOWS[at].insets });
         enterRehearsalArena(engine, Role.MAGE, Team.BLUE, 'FEMALE');
         return engine;
     };
 
-    it('keeps the hero in the window for the whole cast of every skill, and the target once it is hit', () => {
-        const engine = onPhone();
+    it.each(Object.keys(WINDOWS) as (keyof typeof WINDOWS)[])('%s: keeps the hero in the window for the whole cast of every skill, and the target once it is hit', (at) => {
+        const engine = arena(at);
         const lost: string[] = [];
         for (const team of TEAMS) for (const role of ROLES) for (const skill of roleSkills(engine.skillDB, role, team)) {
             lost.push(...film(engine, role, team, skill, false).lost.slice(0, 1));
@@ -194,7 +200,7 @@ describe('PlayRehearsal', () => {
     });
 
     it('opens an ultimate close on the hero and pulls back; with reduced motion the camera never pushes in', () => {
-        const engine = onPhone();
+        const engine = arena('手機直拿');
         const ult = roleSkills(engine.skillDB, Role.MAGE, Team.BLUE).find((s) => s.tag === 'ULT')!;
         const { zooms } = film(engine, Role.MAGE, Team.BLUE, ult, false);
         expect(Math.max(...zooms) / Math.min(...zooms)).toBeGreaterThan(1.5);
