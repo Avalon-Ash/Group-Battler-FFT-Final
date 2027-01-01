@@ -5,7 +5,7 @@ export const RED_ULT: Skill[] = [
     // --- TANK ---
     {
         id: 'tr_u1', role: Role.TANK, team: Team.RED, tag: 'ULT',
-        name: '處決斷頭台', desc: '近身斬殺',
+        name: '處決斷頭台', desc: '對近處的一名敵人揮下斷頭台，敵人快倒下時傷害更高',
         range: 2, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 650, color: '#7f1d1d',
         visual: 'SLASH', projectileSpeed: 0,
@@ -14,7 +14,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'tr_u2', role: Role.TANK, team: Team.RED, tag: 'ULT',
-        name: '亡靈瘟疫', desc: '周圍持續腐化',
+        name: '亡靈瘟疫', desc: '在身邊散布瘟疫，讓一大圈敵人持續掉大量的血，地面也會留下毒',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 3, power: 200, color: '#a3e635',
         visual: 'SMASH', projectileSpeed: 0,
@@ -24,7 +24,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'tr_u3', role: Role.TANK, team: Team.RED, tag: 'ULT',
-        name: '不朽屍王', desc: '巨量護盾',
+        name: '不朽屍王', desc: '替自己加上極厚的護盾',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 0, color: '#16a34a',
         visual: 'SMASH', projectileSpeed: 0,
@@ -33,7 +33,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'tr_u4', role: Role.TANK, team: Team.RED, tag: 'ULT',
-        name: '永恆夢魘', desc: '全場恐懼',
+        name: '永恆夢魘', desc: '讓周圍大範圍的敵人嚇得到處逃跑，腳步變慢，期間不能攻擊或放技能',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 8, power: 0, color: '#581c87',
         visual: 'SMASH', projectileSpeed: 0,
@@ -43,7 +43,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'tr_u5', role: Role.TANK, team: Team.RED, tag: 'ULT',
-        name: '鮮血之牆', desc: '群體護盾',
+        name: '鮮血之牆', desc: '替身邊一大圈隊友和自己加上護盾',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 4, power: 0, color: '#991b1b',
         visual: 'SMASH', projectileSpeed: 0,
@@ -54,7 +54,7 @@ export const RED_ULT: Skill[] = [
     // --- WARRIOR ---
     {
         id: 'wr_u1', role: Role.WARRIOR, team: Team.RED, tag: 'ULT',
-        name: '諸神黃昏', desc: '近身爆發',
+        name: '諸神黃昏', desc: '對近處的一名敵人揮出威力極強的一擊',
         range: 2, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 1000, color: '#ea580c',
         visual: 'SMASH', projectileSpeed: 0,
@@ -62,7 +62,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'wr_u2', role: Role.WARRIOR, team: Team.RED, tag: 'ULT',
-        name: '血腥旋風', desc: '移動吸血AOE',
+        name: '血腥旋風', desc: '高速旋轉，連續砍中身邊一大圈敵人，造成多少傷害，自己就回多少血',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 3, power: 480, color: '#dc2626',
         visual: 'SLASH', projectileSpeed: 0,
@@ -72,7 +72,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'wr_u3', role: Role.WARRIOR, team: Team.RED, tag: 'ULT',
-        name: '惡魔降臨', desc: '單體攻速吸血',
+        name: '惡魔降臨', desc: '變成惡魔，自己長時間大幅加速，造成多少傷害就回多少血',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 0, color: '#b91c1c',
         visual: 'SMASH', projectileSpeed: 0,
@@ -81,7 +81,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'wr_u4', role: Role.WARRIOR, team: Team.RED, tag: 'ULT',
-        name: '千刃魔相', desc: '變身恐懼',
+        name: '千刃魔相', desc: '召喚千刃，連續砍中身邊一大圈敵人，讓他們嚇得到處逃跑，腳步變慢',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 3, power: 520, color: '#000000',
         visual: 'SMASH', projectileSpeed: 0,
@@ -92,7 +92,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'wr_u5', role: Role.WARRIOR, team: Team.RED, tag: 'ULT',
-        name: '毀滅重擊', desc: '範圍擊退',
+        name: '毀滅重擊', desc: '重擊地面，重創身邊一大圈敵人，並把他們推開',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 4, power: 650, color: '#450a0a',
         visual: 'SMASH', projectileSpeed: 0,
@@ -104,7 +104,7 @@ export const RED_ULT: Skill[] = [
     // --- RANGER ---
     {
         id: 'rr_u1', role: Role.RANGER, team: Team.RED, tag: 'ULT',
-        name: '灰燼穿心', desc: '貫穿斬殺',
+        name: '灰燼穿心', desc: '射出威力極強的一箭，傷害會穿過護盾；敵人快倒下時傷害更高',
         range: 10, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 1000, color: '#000000',
         visual: 'BOLT', projectileSpeed: 0,
@@ -114,7 +114,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'rr_u2', role: Role.RANGER, team: Team.RED, tag: 'ULT',
-        name: '焦土衝擊', desc: '大範圍擊退',
+        name: '焦土衝擊', desc: '在遠處引爆大爆炸，把一大片敵人炸開，地面也會燒一陣子',
         range: 7, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 3, power: 620, color: '#ef4444',
         visual: 'BOMB', projectileSpeed: 0,
@@ -125,7 +125,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'rr_u3', role: Role.RANGER, team: Team.RED, tag: 'ULT',
-        name: '煉獄火雨', desc: '全場火雨',
+        name: '煉獄火雨', desc: '對周圍大範圍降下火雨，讓敵人持續掉血，地面也會燒一陣子',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 8, power: 370, color: '#ea580c',
         visual: 'ARROW', projectileSpeed: 0,
@@ -137,7 +137,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'rr_u4', role: Role.RANGER, team: Team.RED, tag: 'ULT',
-        name: '血腥獵殺', desc: '鎖定秒殺',
+        name: '血腥獵殺', desc: '鎖定一名敵人，射出傷害最高的一箭',
         range: 10, cast: 1.5, cd: 5.0, cost: 75, gain: 0,
         type: 'SINGLE', power: 1800, color: '#7f1d1d',
         visual: 'BOLT', projectileSpeed: 0,
@@ -146,7 +146,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'rr_u5', role: Role.RANGER, team: Team.RED, tag: 'ULT',
-        name: '末日審判', desc: '範圍恐懼',
+        name: '末日審判', desc: '連續轟炸遠處一圈敵人，讓他們嚇得到處逃跑，腳步變慢',
         range: 8, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 2, power: 450, color: '#581c87',
         visual: 'BOMB', projectileSpeed: 0,
@@ -159,7 +159,7 @@ export const RED_ULT: Skill[] = [
     // --- MAGE ---
     {
         id: 'mr_u1', role: Role.MAGE, team: Team.RED, tag: 'ULT',
-        name: '毀滅隕石', desc: '延遲高傷',
+        name: '毀滅隕石', desc: '召喚隕石砸向遠處，重創一圈敵人並把他們打暈，地面也會短暫起火',
         range: 8, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 2, power: 1000, color: '#f97316',
         visual: 'FIREBALL', projectileSpeed: 0,
@@ -170,7 +170,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'mr_u2', role: Role.MAGE, team: Team.RED, tag: 'ULT',
-        name: '死亡宣告', desc: '單體秒殺技',
+        name: '死亡宣告', desc: '對一名敵人下達死亡宣告，造成極高的傷害',
         range: 8, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 1500, color: '#be123c',
         visual: 'BEAM', projectileSpeed: 0,
@@ -179,7 +179,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'mr_u3', role: Role.MAGE, team: Team.RED, tag: 'ULT',
-        name: '時間凝結', desc: '將目標凝滯於時間中',
+        name: '時間凝結', desc: '重創一名敵人，再把他凍結在時間裡；期間不能行動，也不會受傷或被補血',
         range: 7, cast: 1.5, cd: 5.0, cost: 80, gain: 0,
         type: 'SINGLE', power: 1000, color: '#fef08a', visual: 'BEAM', projectileSpeed: 0,
         specialVisualStatus: 'STASIS',
@@ -189,7 +189,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'mr_u4', role: Role.MAGE, team: Team.RED, tag: 'ULT',
-        name: '末世毒雨', desc: '全場毒雨',
+        name: '末世毒雨', desc: '對周圍大範圍降下毒雨，讓敵人持續掉血，地面也會留下毒',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 10, power: 250, color: '#a3e635',
         visual: 'SMASH', projectileSpeed: 0,
@@ -199,7 +199,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'mr_u5', role: Role.MAGE, team: Team.RED, tag: 'ULT',
-        name: '靈魂爆燃', desc: '連鎖爆炸',
+        name: '靈魂爆燃', desc: '在遠處引發連環爆炸，還會再波及附近的敵人，地面也會燒一陣子',
         range: 8, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 2, power: 500, color: '#dc2626',
         visual: 'FIREBALL', projectileSpeed: 0, element: 'FIRE',
@@ -212,7 +212,7 @@ export const RED_ULT: Skill[] = [
     // --- SUPPORT ---
     {
         id: 'sr_u1', role: Role.SUPPORT, team: Team.RED, tag: 'ULT',
-        name: '靈魂連結', desc: '群體禁錮',
+        name: '靈魂連結', desc: '傷害身邊一大圈敵人，把他們定在原地，並讓他們短時間放不出技能',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 4, power: 280, color: '#581c87',
         visual: 'SMASH', projectileSpeed: 0,
@@ -222,7 +222,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'sr_u2', role: Role.SUPPORT, team: Team.RED, tag: 'ULT',
-        name: '鮮血契約', desc: '範圍大補',
+        name: '鮮血契約', desc: '替周圍大範圍的隊友和自己補極大量的血，每補到一個人，自己就會扣一些血',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 8, power: -1500, color: '#dc2626',
         visual: 'SMASH', projectileSpeed: 0,
@@ -231,7 +231,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'sr_u3', role: Role.SUPPORT, team: Team.RED, tag: 'ULT',
-        name: '靈魂放逐', desc: '將目標逐出戰場短暫消失',
+        name: '靈魂放逐', desc: '讓一名敵人暫時從戰場上消失；期間不能行動，也不會受傷或被補血',
         range: 8, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 0, color: '#c084fc', visual: 'BEAM', projectileSpeed: 0,
         visualHitEffect: 'FX_ULT_RED_VOID_PORTAL', element: 'VOID',
@@ -239,7 +239,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'sr_u4', role: Role.SUPPORT, team: Team.RED, tag: 'ULT',
-        name: '猩紅血月', desc: '全隊吸血',
+        name: '猩紅血月', desc: '讓周圍大範圍的隊友和自己持續回血，造成傷害時也會回血',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 10, power: 0, color: '#be123c',
         visual: 'SMASH', projectileSpeed: 0,
@@ -248,7 +248,7 @@ export const RED_ULT: Skill[] = [
     },
     {
         id: 'sr_u5', role: Role.SUPPORT, team: Team.RED, tag: 'ULT',
-        name: '惡靈附身', desc: '單體強化',
+        name: '惡靈附身', desc: '替一名隊友或自己補大量的血，並加上護盾',
         range: 7, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: -940, color: '#7f1d1d',
         visual: 'BEAM', projectileSpeed: 0,

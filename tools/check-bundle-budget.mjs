@@ -14,8 +14,9 @@ const DIST = join(ROOT, 'dist');
 /**
  * Gzip bytes of the entry chunk alone, measured 2026-12-23 after the 2.5D renderer, its atlases and the prototype page
  * were removed (was 257,000; why the number moved before that is in this file's git log).
+ * 2027-01-01: +2,100 for the 170 skill descriptions rewritten as full sentences for players (225.2 -> 227.4 kB, text only).
  */
-const MEASURED_ENTRY_GZIP = 219_744;
+const MEASURED_ENTRY_GZIP = 221_844;
 /**
  * Same measurement: entry + the vendor chunks index.html preloads. NOT the lazy Render3D and ultimates chunks
  * (about 620 kB gzip together), which the loading page also waits for: nothing caps those. Was 341,749.

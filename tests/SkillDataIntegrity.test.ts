@@ -47,7 +47,7 @@ const KEYWORD_MAP: readonly { kw: string; effects: readonly string[] }[] = [
     { kw: '易傷', effects: ['VULNERABLE'] },
     { kw: '擊退', effects: ['KNOCKBACK'] },
     { kw: '牽引', effects: ['PULL'] },
-    { kw: '護盾', effects: ['SHIELD'] },
+    { kw: '護盾', effects: ['SHIELD', 'PIERCE', 'BREAK_SHIELD'] },
     { kw: '吸血', effects: ['VAMP', 'LIFESTEAL'] },
     { kw: '加速', effects: ['HASTE'] },
     { kw: '攻速', effects: ['HASTE'] },
@@ -168,12 +168,12 @@ export function collectSkillIntegrityViolations(skills: readonly Skill[] = DEFAU
         }
 
         const desc = raw.desc ?? '';
-        // 機率、隨機包住的狀態也算這招有
+        // 機率、隨機包住的狀態也算這招有；穿盾、碎盾會在敘述提到護盾
         const nested = (actions: readonly HitAction[]): string[] => actions.flatMap((a) => {
             if (a.action === 'STATUS') return [a.status];
             if (a.action === 'CHANCE') return nested(a.then);
             if (a.action === 'RANDOM_OF') return nested(a.options);
-            return [];
+            return [a.action];
         });
         const rawEffects: (string | undefined)[] = [flat.ccType, flat.ccType2, flat.effectType, flat.effectType2, ...nested(raw.onHit ?? [])];
         const activeEffects = new Set<string>(
