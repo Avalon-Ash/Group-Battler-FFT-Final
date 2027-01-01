@@ -85,6 +85,12 @@ export const UI_MATERIAL_TOKENS = {
         fg: '#ffb4bc',
         border: 'rgba(255, 143, 154, 0.45)',
     },
+    play: {
+        ink: '#0a1221', slate: '#1d3049', rim: '#647990',
+        gold: '#ffda90', bronze: '#ad793d', ivory: '#fff3ca', onGold: '#34200e',
+        sky: '#194365', haze: '#78d8e5', rock: '#152841',
+        hp: '#117555', hpTrack: '#1d403e', mp: '#2059ac', mpTrack: '#243d68',
+    },
     focus: '#67d9e8',
     scrollThumb: 'rgba(166, 178, 194, 0.40)',
     scrollThumbHover: 'rgba(166, 178, 194, 0.65)',
@@ -121,9 +127,13 @@ export const UI_SCALE_TOKENS = {
     play: {
         font: '14px', fontLh: '18px',
         slot: '60px', slotTouch: '56px', slotUlt: '76px', slotRow: '44px',
-        bar: '16px', meter: '252px', face: '122px', faceTouch: '44px', status: '196px', statusWide: '250px',
-        gap: '8px', pad: '10px',
-        pick: '64px', pickTouch: '44px',
+        bar: '16px', meter: '252px', face: '96px', faceTouch: '44px', status: '196px', statusWide: '250px',
+        rule: '1px', edge: '2px', tight: '4px', inset: '6px', gap: '8px', pad: '10px', gutter: '12px', space: '16px',
+        title: '24px', actionFont: '20px', action: '60px', actionTouch: '48px',
+        pick: '64px', pickTouch: '44px', pickSmall: '52px', portrait: '72px', badge: '16px',
+        layout: '1280px', stage: '620px', stageMin: '96px', detail: '100px', detailTouch: '84px',
+        barTouch: '20px', crown: '20px', slotRise: '30px', slotOffset: '64px',
+        gem: 'polygon(0 12%, 12% 0, 88% 0, 100% 12%, 100% 88%, 88% 100%, 12% 100%, 0 88%)',
     },
 } as const;
 

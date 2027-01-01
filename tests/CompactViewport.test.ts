@@ -7,7 +7,9 @@ import { COMPACT_QUERY } from '../hooks/useCompactViewport';
 describe('手機版面的條件', () => {
     it('index.css 每個用到這個寬度的 @media 都和 COMPACT_QUERY 同一個條件', () => {
         const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
-        const queries = [...css.matchAll(/@media ([^{]+) \{/g)].map((m) => m[1]).filter((q) => q.includes(`max-width: ${UI_WINDOW.SHEET_BREAKPOINT}px`));
+        // 選主角是自己排版的整頁，不和底部面板共用條件（矮的桌機視窗也走它的手機排法）
+        const queries = [...css.matchAll(/@media ([^{]+) \{\s*([^{]+)\{/g)].filter(([, , selector]) => !selector.startsWith('.play-setup'))
+            .map((m) => m[1]).filter((q) => q.includes(`max-width: ${UI_WINDOW.SHEET_BREAKPOINT}px`));
         expect(queries.length).toBeGreaterThan(0);
         // 只在橫放時套用的那一段：同一個條件加上 orientation
         const landscapeOnly = COMPACT_QUERY.replace(',', ' and (orientation: landscape),');

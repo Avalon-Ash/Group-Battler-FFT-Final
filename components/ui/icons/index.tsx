@@ -1,4 +1,4 @@
-import { Gamepad2, Contrast, Focus, Grid3x3, GripVertical, Monitor, Moon, Palette, Snowflake,
+import { Crown, Droplet, Heart, Lock, Gamepad2, Contrast, Focus, Grid3x3, GripVertical, Monitor, Moon, Palette, Snowflake,
     ArrowLeft, ArrowLeftRight, ArrowRight, Box, Check, ChevronDown, ChevronRight, Crosshair, Database, Diamond, Dices, Download, Eraser, Flag, FolderOpen, GitBranch, GitFork, HeartPulse, ListOrdered, Map as MapIcon, Maximize2, Menu, Minimize2, MousePointer2, PanelsTopLeft, Pause, Play, RotateCcw, Save, ScrollText, Search, Settings, Shield, SkipBack, SlidersHorizontal, Square, Swords, Trash2, TriangleAlert, Tv, Volume2, WandSparkles, X, Zap,
 } from 'lucide-react';
 
@@ -28,6 +28,10 @@ export const Icons = {
     Swap: ArrowLeftRight,
     Rewind: SkipBack,
     Dice: Dices,
+    Crown,
+    Droplet,
+    Heart,
+    Lock,
     TV: Tv,
 
     // --- SYSTEM ---

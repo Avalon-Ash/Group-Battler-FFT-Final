@@ -18,13 +18,13 @@ import { isCoarsePointer, readPlayZoom, readQuickCast, readShowSafeFrame, writeP
 
 /**
  * PLAY 戰鬥 HUD（P5，docs/plans/play-mode.md；ADR 0026 K3、K4、0056）：主角的技能鈕（普攻沒有按鈕；快捷鍵 1～3 照位置）、停止（S）、
- * 暫停（空白鍵）；主角倒下後改成觀戰（可加速）。按技能：射程 0 的直接放；Quick Cast 開著時鍵盤快捷鍵優先對
+ * 暫停（空白鍵）；主角倒下後改成觀戰（可加速）。觸控長按看說明，放開不出招。按技能：射程 0 的直接放；Quick Cast 開著時鍵盤快捷鍵優先對
  * 游標下施放，沒有合法目標再進入瞄準（SET_AIM）；非 SELF 且未被拒收的槽也可從技能鈕拖到戰場放開施放（拖曳中
  * 透過 playPointerRef.hoverAt 更新預覽，放開由 dropSkill 決定施放／留在瞄準／取消，拖回按鈕取消），與點鈕切換
  * 瞄準並存。Esc、右鍵（useGameInput）或瞄準提示上的取消鈕取消。
  * 「能不能放」「能點誰」都讀引擎的投影（selectHeroBar），這裡不判斷。
  * 版面（使用者 2027-01-01 選的 MOBA 版）：桌機合成一塊貼在底部正中間，頭像｜技能在血條與魔條上面｜停下與暫停。
- * 手機（useCompactViewport）拆開：頭像與血魔條在左下（純色外殼），技能繞著右下角、奧義最大，暫停在右上選單旁。
+ * 手機（useCompactViewport）拆開：頭像與血魔條在左下（純色外殼），操作列在血魔條上方，技能繞著右下角、奧義最大。
  * .play-hud 在手機只有左下那一塊的高度，技能往上超出它；鏡頭與底部面板讀的遮擋也只算那一塊。
  * 排法在 index.css 的 .play-hud，尺寸讀 --ui-play-* token。
  */
@@ -51,6 +51,7 @@ const TEAM_MARK_COLOR: Readonly<Record<HeroSkillSlotView['teams'], string>> = {
 const CAST_BLOCK_HINT_MS = 1500;
 /** 滑過技能鈕多久後出現說明（ms） */
 const SKILL_TIP_DELAY_MS = 150;
+const TOUCH_HOLD_MS = 420;
 type CastBlockReason = 'COOLDOWN' | 'MANA';
 const CAST_BLOCK_LABEL: Readonly<Record<CastBlockReason, string>> = {
     COOLDOWN: PLAY_TEXT.CAST_BLOCK_COOLDOWN,
@@ -63,6 +64,7 @@ const slotTitle = (s: HeroSkillSlotView, pos: number): string => `${SKILL_TAG_LA
 const VitalBar: React.FC<{ value: number; max: number; kind: 'hp' | 'mp'; label: string }> = ({ value, max, kind, label }) => (
     <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} className={`play-vital play-vital-${kind}`}>
         <span aria-hidden className="play-vital-fill" style={{ width: `${max > 0 ? Math.min(1, value / max) * 100 : 0}%` }} />
+        {kind === 'hp' ? <Icons.Heart aria-hidden /> : <Icons.Droplet aria-hidden />}
         <span className="play-vital-text">{value} / {max}</span>
     </div>
 );
@@ -82,7 +84,15 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
         startX: number;
         startY: number;
         active: boolean;
+        inspecting: boolean;
+        canDrag: boolean;
     } | null>(null);
+    const holdTimer = useRef<number | undefined>(undefined);
+    const [heldSlot, setHeldSlot] = useState<number | null>(null);
+    const endHold = () => {
+        window.clearTimeout(holdTimer.current);
+        setHeldSlot(null);
+    };
     const suppressClickRef = useRef(false);
     /** 現在的焦點是滑鼠或手指點過去的（不是用 Tab 走過去的） */
     const focusByPointerRef = useRef(false);
@@ -105,12 +115,21 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
     }, []);
 
     useEffect(() => () => {
+        window.clearTimeout(holdTimer.current);
         if (blockTimerRef.current !== null) window.clearTimeout(blockTimerRef.current);
         if (dragRef.current) {
             dragRef.current = null;
             playPointerRef?.current?.hoverAt(null);
         }
     }, [playPointerRef]);
+
+    useEffect(() => {
+        if (bar?.alive || !dragRef.current) return;
+        window.clearTimeout(holdTimer.current);
+        setHeldSlot(null);
+        dragRef.current = null;
+        playPointerRef?.current?.hoverAt(null);
+    }, [bar?.alive, playPointerRef]);
 
     const pressSlot = useCallback((slot: HeroSkillSlotView, fromKeyboard: boolean, pointerType?: string) => {
         const b = barRef.current;
@@ -148,9 +167,18 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
         if (!b || !b.alive) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         suppressClickRef.current = false;
-        if (s.refusal !== null || s.mode === 'SELF' || dragRef.current !== null) return;
-        dragRef.current = { pointerId: e.pointerId, slot: s, startX: e.clientX, startY: e.clientY, active: false };
+        const canDrag = s.refusal === null && s.mode !== 'SELF';
+        if (dragRef.current || (e.pointerType !== 'touch' && !canDrag)) return;
+        const drag = { pointerId: e.pointerId, slot: s, startX: e.clientX, startY: e.clientY, canDrag, active: false, inspecting: false };
+        dragRef.current = drag;
         e.currentTarget.setPointerCapture(e.pointerId);
+        // 不能拖曳的技能也能長按看說明。開始滑動後交還給原本的瞄準流程。
+        if (e.pointerType === 'touch') {
+            holdTimer.current = window.setTimeout(() => {
+                drag.inspecting = true;
+                setHeldSlot(s.slot);
+            }, TOUCH_HOLD_MS);
+        }
     };
 
     const onSlotPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -158,6 +186,7 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
         if (!drag || drag.pointerId !== e.pointerId) return;
         const b = barRef.current;
         if (!b || !b.alive) {
+            endHold();
             dragRef.current = null;
             playPointerRef?.current?.hoverAt(null);
             return;
@@ -165,6 +194,11 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
         if (!drag.active) {
             // 開始拖了沒由輸入埠回答（規則在 tapIntent.isPastDragSlop）；埠還沒填就當還沒開始拖
             if (!playPointerRef?.current?.isPastDragSlop(e.clientX - drag.startX, e.clientY - drag.startY, e.pointerType)) return;
+            endHold();
+            if (!drag.canDrag) {
+                drag.inspecting = true;
+                return;
+            }
             drag.active = true;
             clearCastBlock();
             send({ type: 'SET_AIM', aim: { agentId: b.heroId, slot: drag.slot.slot, slowmo: e.pointerType === 'touch' } });
@@ -177,7 +211,10 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
         if (!drag || drag.pointerId !== e.pointerId) return;
         dragRef.current = null;
         if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+        endHold();
+        if (!drag.inspecting && !drag.canDrag) return;
         suppressClickRef.current = true;
+        if (drag.inspecting && !drag.active) return;
         if (!drag.active) {
             const latest = barRef.current?.slots.find((x) => x.slot === drag.slot.slot) ?? drag.slot;
             pressSlot(latest, false, e.pointerType);
@@ -194,6 +231,8 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
         if (!drag || drag.pointerId !== e.pointerId) return;
         dragRef.current = null;
         if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+        endHold();
+        if (!drag.canDrag) return;
         send({ type: 'SET_AIM', aim: null });
         playPointerRef?.current?.hoverAt(null);
     };
@@ -261,15 +300,21 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
 
     if (!bar) return null;
     const aimed = bar.aimSlot !== null ? bar.slots.find((s) => s.slot === bar.aimSlot) ?? null : null;
-    const shownBlock = bar.alive ? castBlock : null;
+    const held = bar.alive ? bar.slots.find((s) => s.slot === heldSlot) : undefined;
+    const shownBlock = bar.alive && !held ? castBlock : null;
     const shell = isCompact ? 'shell shell-inactive' : 'shell shell-hud mat-blur';
 
     return (
         <>
-            {(aimed || shownBlock) && (
-                <div className={cn('pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-2 py-4', isCompact ? 'px-14' : 'px-4')} style={{ zIndex: UI_Z.HUD, paddingTop: hintTop ?? undefined }}>
-                    {aimed && (
-                        <div data-testid="play-aim-hint" className={cn('play-type rounded-ui-window flex items-center gap-2 py-1 pl-3 pr-1 text-ui-label text-fg-secondary', shell)}>
+            {(held || aimed || shownBlock) && (
+                <div className={cn('pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-2 py-4', isCompact ? 'play-hints-touch' : 'px-4')} style={{ zIndex: UI_Z.HUD, paddingTop: hintTop ?? undefined }}>
+                    {held && (
+                        <div className={cn('play-type play-held-tip rounded-ui-control p-3', shell)}>
+                            <SkillTipBody tip={held.tip} showName />
+                        </div>
+                    )}
+                    {aimed && !held && (
+                        <div data-testid="play-aim-hint" className={cn('play-type play-aim rounded-ui-window flex items-center gap-2 py-1 pl-3 pr-1 text-ui-label text-fg-secondary', shell)}>
                             <SkillTipBody tip={aimed.tip} showName />
                             <span className="shrink-0">{isCoarsePointer() ? PLAY_TEXT.AIM_HINT_TOUCH : `${PLAY_TEXT.AIM_HINT_TOUCH} · ${PLAY_TEXT.AIM_HINT_KEYS}`}</span>
                             <IconButton
@@ -302,14 +347,14 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                     />
                 </div>
             )}
-            <div className="play-hud-dock pointer-events-none absolute inset-x-0 bottom-0 flex justify-center" data-compact={isCompact} style={{ zIndex: UI_Z.HUD }}>
+            {/* 視窗讓開整條，不只中間這塊：PLAY 的視窗不進畫面最底下這一段（PLAY_BAR_CLEAR_PX），排到技能列旁邊會被往上推去蓋住選單鈕 */}
+            <div data-window-avoid className="play-hud-dock pointer-events-none absolute inset-x-0 bottom-0 flex justify-center" data-compact={isCompact} style={{ zIndex: UI_Z.HUD }}>
                 <div
                     ref={hudRef}
                     data-testid="play-hud"
                     onContextMenu={(e) => e.preventDefault()}
                     data-view-inset={VIEW_INSET_KIND.BOTTOM_BAR}
-                    data-window-avoid
-                    className={cn('play-hud play-type', !isCompact && 'pointer-events-auto shell shell-hud mat-blur')}
+                    className={cn('play-hud play-type', !isCompact && 'pointer-events-auto shell')}
                 >
                     <div className={cn('play-hud-hero', isCompact && 'pointer-events-auto rounded-ui-window shell shell-inactive')}>
                         <img src={`${import.meta.env.BASE_URL}${heroFacePath(bar.team, bar.role, bar.bodyType)}`} alt="" className="play-hud-face" draggable={false} />
@@ -351,11 +396,13 @@ export const PlayHUD: React.FC<PlayHUDProps> = ({ onTogglePause, onExit, playPoi
                                                 <span aria-hidden className="play-slot-cooldown" style={{ '--play-cd': `${(1 - s.cooldownFrac) * 100}%` } as React.CSSProperties} />
                                             )}
                                             {s.cooldownSec > 0 && <span className="play-slot-num font-mono">{s.cooldownSec}</span>}
-                                            {look === 'mana' && isCompact && <span className="play-slot-short">{PLAY_TEXT.MANA_SHORT} {s.manaShort}</span>}
+                                            {look === 'off' && <Icons.Lock aria-hidden className="play-slot-lock" />}
+                                            {look === 'mana' && <span className="play-slot-short">{PLAY_TEXT.MANA_SHORT} {s.manaShort}</span>}
                                             <span aria-hidden data-testid={`play-skill-mark-${s.slot}`} data-teams={s.teams} className="play-slot-mark" style={{ backgroundColor: TEAM_MARK_COLOR[s.teams] }} />
                                             {!isCompact && <span aria-hidden className="play-slot-key font-mono">{SLOT_KEYS[pos]}</span>}
                                             {!isCompact && s.cost > 0 && s.cooldownSec === 0 && <span aria-hidden className="play-slot-cost font-mono">{s.cost}</span>}
                                         </span>
+                                        {s.tag === 'ULT' && <Icons.Crown aria-hidden className="play-slot-crown" />}
                                         <span data-testid={`play-skill-label-${s.slot}`} className="play-slot-label">{skillShortLabel({ id: s.skillId, name: s.name })}</span>
                                     </IconButton>
                                     </Tooltip>

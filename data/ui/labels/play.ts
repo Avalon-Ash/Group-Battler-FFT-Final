@@ -3,6 +3,7 @@
 export const PLAY_TEXT = {
     SETUP_KICKER: 'PLAY',
     SETUP_TITLE: 'SELECT HERO',
+    SKILLS: 'SKILL SET',
     TEAM_ARIA: '主角陣營',
     ROLE_ARIA: '主角職業',
     RANDOM: '隨機',
