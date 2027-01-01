@@ -96,6 +96,7 @@ export function useViewInsets(containerRef: RefObject<HTMLElement | null>, engin
 
     useEffect(() => {
         const emitIfChanged = (next: ViewInsets) => {
+            if (engine.isRehearsal) return;
             if (insetsEqual(lastSentRef.current, next)) return;
             lastSentRef.current = next;
             engine.bus.emit('UI_COMMAND', { type: 'SET_VIEW_INSETS', ...next });

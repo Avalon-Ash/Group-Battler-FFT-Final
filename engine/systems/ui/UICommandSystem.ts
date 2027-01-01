@@ -89,7 +89,9 @@ export class UICommandSystem {
         const applied: GameCommand = cmd.type === 'START_GAME' && cmd.seed === undefined && this.startsNewMatch()
             ? { ...cmd, seed: freshSeed() }
             : cmd;
-        this.engine.commands.record(this.engine.state.time.tick, applied);
+        if (!this.engine.isRehearsal && applied.type !== 'SET_REHEARSAL_MODE') {
+            this.engine.commands.record(this.engine.state.time.tick, applied);
+        }
         this.apply(applied);
     }
 
@@ -214,6 +216,9 @@ export class UICommandSystem {
                     if (agent.mp > agent.maxMp) {
                         agent.mp = agent.maxMp;
                     }
+                }
+                if (typeof cmd.mp === 'number' && Number.isFinite(cmd.mp)) {
+                    agent.mp = Math.max(0, Math.min(agent.maxMp, Math.round(cmd.mp)));
                 }
                 if (cmd.bodyType) {
                     agent.bodyType = cmd.bodyType;
@@ -399,7 +404,9 @@ export class UICommandSystem {
                     const seed = (cmd.seed ?? freshSeed()) >>> 0;
                     // 上一場的瞄準不帶進新的一場（ADR 0025）
                     this.engine.state.aim = null;
-                    this.engine.commands.beginMatch({ snapshot: captureMatch(this.engine), seed });
+                    if (!this.engine.isRehearsal) {
+                        this.engine.commands.beginMatch({ snapshot: captureMatch(this.engine), seed });
+                    }
                     this.engine.agentManager.matchSalt = seed;
                     this.engine.seedSimulation(seed);
                 }
@@ -563,6 +570,11 @@ export class UICommandSystem {
                 applyOrder(this.engine, agent, order);
                 // 施放指令成立＝這次瞄準結束（ADR 0025：state.aim 只在這裡寫）
                 if (this.engine.state.aim?.agentId === agent.id) this.engine.state.aim = null;
+                break;
+            }
+
+            case 'SET_REHEARSAL_MODE': {
+                this.engine.isRehearsal = Boolean(cmd.enabled);
                 break;
             }
 

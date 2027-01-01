@@ -35,6 +35,7 @@ export class AudioSystem {
     private isBattleActive: boolean = false;
     private isTenseActive: boolean = false;
     private isShowcase: boolean = true;
+    private isRehearsal: boolean = false;
     /** 觀看陣營（DirectorSystem 的 WATCH_SIDE）；擊殺播報只播這個陣營，null＝不播 */
     private watchSide: number | null = null;
 
@@ -95,7 +96,7 @@ export class AudioSystem {
             this.isBattleActive = true;
             this.isTenseActive = false;
             this.audioEngine.setScene((data && data.sceneId) || this.field.sceneId());
-            if (this.isShowcase) {
+            if (this.isShowcase || this.isRehearsal) {
                 this.audioEngine.playMusic('SHOWCASE_AMBIENT', AUDIO.BGM_CROSSFADE_SEC);
                 return;
             }
@@ -180,8 +181,13 @@ export class AudioSystem {
                 this.setShowcaseMode(cmd.enabled);
                 return;
             }
+            if (cmd.type === 'SET_REHEARSAL_MODE') {
+                this.isRehearsal = cmd.enabled;
+                this.audioEngine.setShowcaseMix(this.isShowcase && !this.isRehearsal);
+                return;
+            }
             // 回放快轉時匯流排只放行 UI_COMMAND（給模擬層套用紀錄），那不是使用者按的，不出聲
-            if (this.isShowcase || this.bus.muted) return;
+            if (this.isShowcase || this.isRehearsal || this.bus.muted) return;
             if (cmd.type === 'START_GAME') {
                 this.audioEngine.playCue('UI_START');
             } else if (cmd.type === 'RESET_GAME' || cmd.type === 'CLEAR_BOARD') {
@@ -193,7 +199,7 @@ export class AudioSystem {
     /** 展示模式：僅播放氛圍 BGM、壓低 SFX，不播戰鬥曲與結算曲（展示會不斷循環） */
     private setShowcaseMode(enabled: boolean): void {
         this.isShowcase = enabled;
-        this.audioEngine.setShowcaseMix(enabled);
+        this.audioEngine.setShowcaseMix(enabled && !this.isRehearsal);
         if (enabled) {
             this.isBattleActive = false;
             this.isTenseActive = false;

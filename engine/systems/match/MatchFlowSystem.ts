@@ -274,6 +274,7 @@ export class MatchFlowSystem {
 
     /** 每個畫面呼叫一次；realDt 是真實經過的秒數。一次最多前進一個階段。 */
     public update(realDt: number): void {
+        if (this.engine.isRehearsal) return;
         // 分頁回到前景的那一幀可能隔了好幾秒：設上限，轉場不會被一口氣跳過
         const dtMs = Math.min(realDt * MS_PER_S, GAME_APP_PARAM.FLOW_MAX_FRAME_MS);
         switch (this.phase) {

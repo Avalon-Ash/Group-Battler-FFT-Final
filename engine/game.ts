@@ -108,6 +108,8 @@ export class GameEngine implements SpatialProvider {
     public get vfx() { return this.renderer?.vfx; }
 
     public isRunning: boolean = false;
+    /** 選主角技能試演中（唯一寫入者 UICommandSystem 的 SET_REHEARSAL_MODE）：不判勝負、不縮圈、不播報、不寫戰績與回放 */
+    public isRehearsal: boolean = false;
     public mapVersion: number = 0; 
     
     public screenAspect: number = SCREEN_CONSTANTS.DEFAULT_ASPECT;
@@ -360,13 +362,15 @@ export class GameEngine implements SpatialProvider {
         this.timeSystem.update(dt, this);
         // 回放快轉（匯流排靜音）時不跑導播、不送表現層事件；快轉結束由表現層重新同步一次（engine/core/Replay.ts）
         if (!this.fastForwarding) this.director.update(this, dt);
-        this.zones.update(dt, this); 
-        if (this.victorySystem.check(this)) {
-            this.victorySystem.updateFinishing(dt, this);
-            this.updateEntities(dt);
-            this.flushVisualEvents();
-            this.timeSystem.tick(dt, this); // D13: battleTime advances AFTER all systems (matches the old external `battleTime += sdt`)
-            return;
+        if (!this.isRehearsal) {
+            this.zones.update(dt, this); 
+            if (this.victorySystem.check(this)) {
+                this.victorySystem.updateFinishing(dt, this);
+                this.updateEntities(dt);
+                this.flushVisualEvents();
+                this.timeSystem.tick(dt, this); // D13: battleTime advances AFTER all systems (matches the old external `battleTime += sdt`)
+                return;
+            }
         }
         this.updateEntities(dt);
         this.flushVisualEvents();
@@ -422,7 +426,8 @@ export class GameEngine implements SpatialProvider {
                 continue;
             }
             // 有指令的玩家單位每個 tick 都決策（契約 G3）：到了、目標沒了都要當下反應；AI 單位沒有指令，照決策間隔走
-            if (a.bt && (a.aiUpdateTimer <= 0 || a.forceAiUpdate || a.order !== null)) {
+            // 試演中只有正在執行指令的主角跑決策：木樁不還手、主角放完也不自動接普攻
+            if (a.bt && (!this.isRehearsal || a.order !== null) && (a.aiUpdateTimer <= 0 || a.forceAiUpdate || a.order !== null)) {
                 const inDanger = this.isWarningTile(HexUtils.key(a));
                 // 只在剛被縮圈預警叫醒時記一次（forceAiUpdate），不是每次決策都記
                 if (inDanger && a.forceAiUpdate) {
@@ -439,13 +444,14 @@ export class GameEngine implements SpatialProvider {
         this.hazardSystem.update(dt, this); 
 
         this.movement.resolveStacking(this, this);
-        this.announcer.update(dt, this);
+        if (!this.isRehearsal) this.announcer.update(dt, this);
         
         // SSOT Enforcement: Animation state is derived last
         this.animation.update(dt, this);
     }
     
     public log(agent: Agent | null, type: LogActionType, actionName: string, targetInfo: string | null, detail: string = '') {
+        if (this.isRehearsal) return;
         this.logger.log(this.battleTime, this.battleTime * 10, agent, type, actionName, targetInfo, detail);
     }
 

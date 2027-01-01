@@ -1,9 +1,13 @@
 import { GameEngine } from "../../game";
 import { MapSystem } from "../map";
 import { SCENE_DB } from "../../../data/scenes";
-import { BLOCK_HEIGHT, MAP_GENERATION } from "../../../constants";
+import { BLOCK_HEIGHT, FIELD_CENTER, MAP_GENERATION } from "../../../constants";
+import { HexUtils } from "../../utils";
 import { random } from "../../math/rng";
 import { pickMapRecipe, planMap } from "./recipes/planMap";
+
+/** 試演場地中央保留平坦、無樹石的半徑（格） */
+const REHEARSAL_ARENA_CLEAR = { FLAT_RADIUS: 4, OBSTACLE_RADIUS: 5, FRONT_HALF_Q: 3 } as const;
 
 export class MapGenerator {
     public static randomize(system: MapSystem, engine: GameEngine) {
@@ -44,7 +48,8 @@ export class MapGenerator {
         plan.tiers.forEach((tier, key) => {
             const [q, r] = key.split(',').map(Number);
             system.registerTile(q, r);
-            system.setHeight(key, tier * BLOCK_HEIGHT);
+            const flat = engine.isRehearsal && HexUtils.dist({ q, r }, FIELD_CENTER) <= REHEARSAL_ARENA_CLEAR.FLAT_RADIUS;
+            system.setHeight(key, (flat ? 0 : tier) * BLOCK_HEIGHT);
         });
 
         plan.roads.forEach((key) => {
@@ -55,6 +60,7 @@ export class MapGenerator {
         plan.obstacles.forEach((key) => {
             const [q, r] = key.split(',').map(Number);
             if (engine.getAgentAt(q, r)) return;
+            if (engine.isRehearsal && (HexUtils.dist({ q, r }, FIELD_CENTER) <= REHEARSAL_ARENA_CLEAR.OBSTACLE_RADIUS || (r > 0 && Math.abs(q) <= REHEARSAL_ARENA_CLEAR.FRONT_HALF_Q))) return;
             system.setObstacle(q, r, obstacleType);
         });
 

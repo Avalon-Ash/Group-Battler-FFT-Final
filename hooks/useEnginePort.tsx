@@ -27,3 +27,8 @@ export function useViewOf<A, T>(selector: (engine: GameEngine, arg: A) => T, arg
 export function useCommands() {
     return useEngineCommands(useContext(EngineContext));
 }
+
+/** 僅給 hooks/* 裡需要直接協調引擎流程的 hook（如選主角試演）用；components 仍一律走 useView／useCommands。 */
+export function useEngineInstance(): GameEngine | null {
+    return useContext(EngineContext);
+}

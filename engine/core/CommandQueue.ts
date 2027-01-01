@@ -39,6 +39,7 @@ const IMMEDIATE_GAME_COMMANDS: ReadonlySet<GameCommand['type']> = new Set<GameCo
     'SET_TIME_SCALE',
     'SET_BATTLE_SETUP',
     'SET_SHOWCASE_MODE',
+    'SET_REHEARSAL_MODE',
 ]);
 
 /**
@@ -51,6 +52,7 @@ const SIM_NEUTRAL_COMMANDS: ReadonlySet<GameCommand['type']> = new Set<GameComma
     'START_GAME',
     'SET_TIME_SCALE',
     'SET_SHOWCASE_MODE',
+    'SET_REHEARSAL_MODE',
 ]);
 
 export function isSimNeutral(cmd: GameCommand): boolean {

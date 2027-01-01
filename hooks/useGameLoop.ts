@@ -86,6 +86,10 @@ export const useGameLoop = (
         let frameCount = 0;
         let lastFpsTime = 0;
         let lastDpr = getRenderDpr();
+        // 試演待機（舞台蓋在主畫布上面、模擬停著）：同步幾幀讓 3D 場景備妥後停畫，避免手機同時跑兩張 3D 畫布
+        let idleRehearsalFrames = 0;
+        let lastRehearsalSig = '';
+        const REHEARSAL_WARM_FRAMES = 3;
 
         const loop = (t: number) => {
             if (!isMountedRef.current) return;
@@ -155,15 +159,28 @@ export const useGameLoop = (
             
             // 畫面插值（契約 R1）：累加餘量／步長＝這一幀落在最後一個 tick 之後多遠。沒在跑或暫停時畫最新狀態（1）
             const interpAlpha = engine.isRunning && effectiveTimeScale(engine.state) > 0 ? acc / step : 1;
-            // Renderer update now handles time splitting internally using Engine state
-            const drawStart = timing ? performance.now() : 0;
-            rendererRef.current.update(dt / 1000, engine, cameraRef, interpAlpha);
-            drawCallbackRef.current(ctx, fpsRef.current);
-            const drawEnd = performance.now();
-            if (timing) loopTiming.addFrame(drawStart - simStart, drawEnd - drawStart);
+            const rehearsalIdle = engine.isRehearsal && !engine.isRunning;
+            if (rehearsalIdle) {
+                const sig = `${engine.mapVersion}:${engine.agents.length}:${engine.agents[0]?.role ?? ''}:${engine.agents[0]?.team ?? ''}`;
+                if (sig !== lastRehearsalSig) {
+                    lastRehearsalSig = sig;
+                    idleRehearsalFrames = 0;
+                }
+            } else {
+                idleRehearsalFrames = 0;
+            }
+            if (!rehearsalIdle || idleRehearsalFrames < REHEARSAL_WARM_FRAMES) {
+                if (rehearsalIdle) idleRehearsalFrames++;
+                // Renderer update now handles time splitting internally using Engine state
+                const drawStart = timing ? performance.now() : 0;
+                rendererRef.current.update(dt / 1000, engine, cameraRef, interpAlpha);
+                drawCallbackRef.current(ctx, fpsRef.current);
+                const drawEnd = performance.now();
+                if (timing) loopTiming.addFrame(drawStart - simStart, drawEnd - drawStart);
 
-            if (dt > 0 && (typeof document === 'undefined' || !document.hidden)) {
-                getDefaultQualityGovernor().feedFrame(dt, undefined, drawEnd - workStart);
+                if (dt > 0 && (typeof document === 'undefined' || !document.hidden)) {
+                    getDefaultQualityGovernor().feedFrame(dt, undefined, drawEnd - workStart);
+                }
             }
 
             frameRef.current = requestAnimationFrame(loop);

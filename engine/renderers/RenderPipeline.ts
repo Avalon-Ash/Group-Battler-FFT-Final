@@ -151,8 +151,8 @@ export class RenderPipeline {
         this.tactical.drawPlayerArrows(ctx, engine, realTime, this.frames);
         ctx.restore(); 
 
-        // 導播攝影機框（DIRECTOR_CAM_FEED、TRK_ID）是展示與手動觀戰的裝飾；PLAY 有自己的 HUD，不畫
-        if (engine.directorTargetId && !engine.matchFlow?.isPlay) {
+        // 導播攝影機框（DIRECTOR_CAM_FEED、TRK_ID）是展示與手動觀戰的裝飾；PLAY 與試演不畫
+        if (engine.directorTargetId && !engine.matchFlow?.isPlay && !engine.isRehearsal) {
             this.tactical.drawHUD(ctx, engine, lW, lH, realTime, alertBox);
         }
         RenderStats.end('overlay+hud');
