@@ -964,8 +964,57 @@ body:has([data-view-inset='bottom']) [data-compact='true'] .play-hud-hero { marg
   max-height: 100dvh;
   padding: max(var(--play-pad), env(safe-area-inset-top)) max(var(--play-margin), env(safe-area-inset-right))
     max(var(--play-pad), env(safe-area-inset-bottom)) max(var(--play-margin), env(safe-area-inset-left));
-  background: radial-gradient(ellipse at 21% 40%, var(--mat-play-sky), transparent 55%),
+  --play-setup-bg: radial-gradient(ellipse at 21% 40%, var(--mat-play-sky), transparent 55%),
     linear-gradient(120deg, var(--mat-play-ink) 55%, var(--mat-play-slate));
+}
+.play-setup::before, .play-setup::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: var(--play-setup-bg);
+}
+.play-setup::before { z-index: -2; }
+.play-setup::after { z-index: -1; opacity: 1; }
+/* 試演的戰場視窗：背景挖一個和舞台同大的洞，四角和技能鈕一樣切掉 */
+.play-setup {
+  --cut: var(--ui-play-space);
+  --hole: var(--rehearsal-l, 0px) calc(var(--rehearsal-t, 0px) + var(--cut)),
+    calc(var(--rehearsal-l, 0px) + var(--cut)) var(--rehearsal-t, 0px),
+    calc(var(--rehearsal-r, 0px) - var(--cut)) var(--rehearsal-t, 0px),
+    var(--rehearsal-r, 0px) calc(var(--rehearsal-t, 0px) + var(--cut)),
+    var(--rehearsal-r, 0px) calc(var(--rehearsal-b, 0px) - var(--cut)),
+    calc(var(--rehearsal-r, 0px) - var(--cut)) var(--rehearsal-b, 0px),
+    calc(var(--rehearsal-l, 0px) + var(--cut)) var(--rehearsal-b, 0px),
+    var(--rehearsal-l, 0px) calc(var(--rehearsal-b, 0px) - var(--cut)),
+    var(--rehearsal-l, 0px) calc(var(--rehearsal-t, 0px) + var(--cut));
+}
+.play-setup[data-rehearsal-window='true']::before { clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--hole), 0 0); }
+.play-setup[data-rehearsal-window='true']::after { clip-path: polygon(var(--hole)); }
+.play-rehearsal-frame {
+  position: fixed;
+  left: var(--rehearsal-l, 0px);
+  top: var(--rehearsal-t, 0px);
+  width: calc(var(--rehearsal-r, 0px) - var(--rehearsal-l, 0px));
+  height: calc(var(--rehearsal-b, 0px) - var(--rehearsal-t, 0px));
+  pointer-events: none;
+  opacity: 0;
+}
+.play-rehearsal-frame::before, .play-rehearsal-frame::after { content: ''; position: absolute; inset: 0; }
+/* 邊緣壓暗，戰場和介面才接得起來 */
+.play-rehearsal-frame::before { background: radial-gradient(ellipse farthest-corner, transparent 62%, var(--mat-play-ink)); clip-path: polygon(0 var(--cut), var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
+.play-rehearsal-frame::after {
+  --in: var(--ui-play-edge);
+  --in-cut: calc(var(--cut) + var(--ui-play-rule));
+  background: linear-gradient(var(--mat-play-gold), var(--mat-play-bronze));
+  clip-path: polygon(evenodd,
+    0 var(--cut), var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut),
+    var(--in) var(--in-cut), var(--in-cut) var(--in), calc(100% - var(--in-cut)) var(--in), calc(100% - var(--in)) var(--in-cut), calc(100% - var(--in)) calc(100% - var(--in-cut)), calc(100% - var(--in-cut)) calc(100% - var(--in)), var(--in-cut) calc(100% - var(--in)), var(--in) calc(100% - var(--in-cut)), var(--in) var(--in-cut), 0 var(--cut));
+}
+.play-setup[data-rehearsing='true'] .play-rehearsal-frame { opacity: 1; }
+.play-setup[data-rehearsing='true']::after,
+.play-setup[data-rehearsing='true'] .play-setup-stage {
+  opacity: 0;
 }
 .play-setup-head {
   grid-area: head;
@@ -1054,6 +1103,7 @@ body:has([data-view-inset='bottom']) [data-compact='true'] .play-hud-hero { marg
 }
 @media (prefers-reduced-motion: no-preference) {
   .play-setup-stage canvas { transition: opacity 160ms; }
+  .play-setup::after, .play-setup-stage, .play-rehearsal-frame { transition: opacity 180ms; }
 }
 .play-setup-stage[data-ready='true'] canvas { opacity: 1; }
 .play-setup-roles { grid-area: roles; display: flex; justify-content: space-evenly; }
@@ -1229,7 +1279,7 @@ button.play-setup-start:active:not(:disabled) { background: var(--mat-play-gold)
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(var(--ui-play-stage-min), 1fr) auto auto var(--play-detail) auto;
     grid-template-areas: "head" "stage" "roles" "slots" "tip" "start";
-    background: radial-gradient(ellipse 88% 48% at 50% 27%, var(--mat-play-sky), transparent), var(--mat-play-ink);
+    --play-setup-bg: radial-gradient(ellipse 88% 48% at 50% 27%, var(--mat-play-sky), transparent), var(--mat-play-ink);
   }
   .play-setup-head { gap: var(--ui-play-inset); }
   .play-setup-title { font-size: var(--ui-font-title); }

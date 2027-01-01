@@ -105,6 +105,7 @@ export class DirectorSystem {
 
     public update(engine: GameEngine, dt: number) {
         this.flushShake(engine);
+        if (engine.isRehearsal) return;
         if (this.user.auto) {
             const vp = effectiveViewport(engine.screenW, engine.screenH, this.viewInsets);
             const player = this.playerAnchor(engine);

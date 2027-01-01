@@ -11,6 +11,7 @@ import { PLAY_DEFAULT_TEAM, playLoadoutOptions } from '../../../engine/systems/u
 import { selectSkillDbView } from '../../../engine/systems/ui/views/l4';
 import { useView } from '../../../hooks/useEnginePort';
 import { useHeroStage } from '../../../hooks/useHeroStage';
+import { usePlayRehearsal } from '../../../hooks/usePlayRehearsal';
 import { heroFacePath } from '../../../data/ui/heroArt';
 import { UNIT_MODEL_FILES } from '../../../data/units/appearance/unitModels';
 import { BODY_TYPE_PROFILE } from '../../../data/units/appearance/bodyTypes';
@@ -59,12 +60,16 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
     const shownTip = shownSlot?.skills.find((k) => k.id === shown.id)?.tip;
     /** 每一列都用同樣的欄數，圖示上下才對得齊 */
     const columns = Math.max(0, ...slots.map((s) => s.skills.length)) + 1;
+    const setup = useRef<HTMLDivElement>(null);
     const stage = useRef<HTMLDivElement>(null);
     const models = BODIES.map((body) => UNIT_MODEL_FILES[team][role][body]).filter((file) => file !== undefined);
     const hero = useHeroStage(stage, models);
+    const heroBody = BODIES[BODIES.length - 1] ?? FACE_BODY;
+    const rehearsal = usePlayRehearsal(setup, stage, role, team, heroBody, hero.setPaused);
     const art = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 
-    const act = (id: string) => {
+    const actStage = (id: string) => {
+        if (rehearsal.rehearsing) return;
         const skill = db?.find((s) => s.id === id);
         if (skill) hero.play(skill);
     };
@@ -74,7 +79,7 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
     const look = (slot: number, id: string) => {
         setPreview({ slot, id });
         clearTimeout(dwell.current);
-        dwell.current = setTimeout(() => act(id), ACT_DWELL_MS);
+        dwell.current = setTimeout(() => actStage(id), ACT_DWELL_MS);
     };
     const unlook = () => {
         setPreview(null);
@@ -98,7 +103,8 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
         writeQuickCast(next);
         setQuickCast(next);
     };
-    const start = () => onStart({ role, team, skillIds: chosen.map((id) => (id === RANDOM ? undefined : id)) });
+    const cancel = () => { rehearsal.exit(); onCancel(); };
+    const start = () => { rehearsal.exit(); onStart({ role, team, skillIds: chosen.map((id) => (id === RANDOM ? undefined : id)) }); };
 
     const option = (slot: number, id: string, label: string, icon: React.ReactNode) => {
         const selected = (chosen[slot] ?? RANDOM) === id;
@@ -111,7 +117,16 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
                 variant="ghost"
                 aria-pressed={selected}
                 className="play-pick"
-                onClick={() => { clearTimeout(dwell.current); setSlot(slot, id); act(id); }}
+                onClick={() => {
+                    clearTimeout(dwell.current);
+                    setSlot(slot, id);
+                    if (id === RANDOM) {
+                        rehearsal.stop();
+                    } else {
+                        const skill = db?.find((s) => s.id === id);
+                        if (skill) rehearsal.play(skill);
+                    }
+                }}
                 onPointerEnter={(e) => { if (e.pointerType === 'mouse') look(slot, id); }}
                 onPointerLeave={unlook}
             >
@@ -135,13 +150,16 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
 
     return (
         <div
+            ref={setup}
             data-testid="play-setup"
             data-compact={isCompact === true}
+            data-rehearsing={rehearsal.rehearsing}
+            data-rehearsal-window={rehearsal.windowOpen}
             className="play-setup play-type pointer-events-auto absolute inset-0 overflow-y-auto"
             style={{ zIndex: UI_Z.OVERLAY }}
         >
             <header className="play-setup-head">
-                <IconButton data-testid="play-cancel-btn" label={PLAY_TEXT.CANCEL} onClick={onCancel}>
+                <IconButton data-testid="play-cancel-btn" label={PLAY_TEXT.CANCEL} onClick={cancel}>
                     <Icons.DirectionLeft className="h-5 w-5" />
                 </IconButton>
                 <h2 className="play-setup-title ui-heading">{PLAY_TEXT.SETUP_TITLE}</h2>
@@ -175,6 +193,8 @@ export const PlaySetup: React.FC<PlaySetupProps> = ({ isCompact, onStart, onCanc
             <div ref={stage} aria-hidden data-testid="play-setup-stage" data-ready={hero.ready} className="play-setup-stage">
                 <HeroBackdrop />
             </div>
+
+            <div aria-hidden className="play-rehearsal-frame" />
 
             <div role="group" aria-label={PLAY_TEXT.ROLE_ARIA} className="play-setup-roles">
                 {ROLE_OPTIONS.map(({ value, label }) => (

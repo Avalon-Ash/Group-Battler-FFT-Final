@@ -121,7 +121,7 @@ export const useGameApp = () => {
         };
         // 清盤會把倍率歸 1：展示模式每一局開打時換回玩家選的輪播速度（從別的模式切進來的第一局也算，MATCH_PHASE 那時不一定會變）
         const onStart = () => {
-            if (engine.matchFlow?.isShowcase) engine.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: getShowcasePrefs().speed });
+            if (engine.matchFlow?.isShowcase && !engine.isRehearsal) engine.bus.emit('UI_COMMAND', { type: 'SET_TIME_SCALE', timeScale: getShowcasePrefs().speed });
         };
         engine.bus.on('GAME_START', onStart);
         engine.bus.on('MATCH_PHASE', refreshEngineViews);
@@ -235,6 +235,8 @@ export const useGameApp = () => {
             }),
             /** 離開 PLAY 回主畫面（展示模式） */
             exitPlay: () => act((engine) => engine.matchFlow?.exitPlay()),
+            /** 離開選主角畫面回展示模式：重開一場乾淨的展示局 */
+            resumeShowcase: () => act((engine) => engine.matchFlow?.setShowcase(true)),
             /** 回到手動：停下、還原玩家自己的陣營設定，發一組陣容等玩家按開始（空棋盤按 clearBoard） */
             enterManualMode: () => {
                 leaveReplay();

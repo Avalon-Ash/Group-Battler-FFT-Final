@@ -175,7 +175,7 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
 
     const handleResize = useCallback((w: number, h: number) => {
         // 戰鬥中尺寸變了（手機工具列收合、旋轉）交給導播重新取景，不瞬間跳回全圖
-        if (w > 0 && h > 0 && !engine.isRunning) {
+        if (w > 0 && h > 0 && !engine.isRunning && !engine.isRehearsal) {
             centerCamera(w, h);
         }
     }, [centerCamera, engine]);
@@ -193,10 +193,10 @@ const GameCanvas: React.FC<GameCanvasProps> = (props) => {
     // 置中鏡頭（等版面穩定後）：地圖大小變了、切換展示／手動時
     const recenterSoon = useCallback(() => {
         const t = setTimeout(() => {
-            if (wrapperRef.current) centerCamera(wrapperRef.current.clientWidth, wrapperRef.current.clientHeight);
+            if (wrapperRef.current && !engine.isRehearsal) centerCamera(wrapperRef.current.clientWidth, wrapperRef.current.clientHeight);
         }, GAME_CANVAS_PARAM.RECENTER_DELAY_MS);
         return () => clearTimeout(t);
-    }, [centerCamera]);
+    }, [centerCamera, engine]);
 
     useEffect(() => recenterSoon(), [engine.mapConfig.w, engine.mapConfig.h, isShowcaseMode, recenterSoon]);
 

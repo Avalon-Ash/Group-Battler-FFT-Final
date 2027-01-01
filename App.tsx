@@ -78,18 +78,21 @@ function App() {
       )}
       
       {state.isShowcaseMode && (
-        <ShowcaseOverlay 
-            onEnter={handleEnterManualMode}
-            onPlay={() => setPlaySetupOpen(true)}
-            battleSetup={state.battleSetup}
-        />
+        // 選主角時藏起來但不卸下：返回時入口還停在 PLAY
+        <div className={playSetupOpen ? 'hidden' : 'contents'}>
+          <ShowcaseOverlay 
+              onEnter={handleEnterManualMode}
+              onPlay={() => setPlaySetupOpen(true)}
+              battleSetup={state.battleSetup}
+          />
+        </div>
       )}
 
       <Suspense fallback={null}>
         {playSetupOpen && state.isShowcaseMode && (
           <PlaySetup
             isCompact={isCompact}
-            onCancel={() => setPlaySetupOpen(false)}
+            onCancel={() => { setPlaySetupOpen(false); actions.resumeShowcase(); }}
             onStart={(hero) => { setPlaySetupOpen(false); actions.startPlay(hero); }}
           />
         )}
@@ -118,7 +121,7 @@ function App() {
             onShowcase={actions.startShowcase}
         />
       </Suspense>
-      {!isOver && (
+      {!isOver && !playSetupOpen && (
           <SystemMenu 
               mode={state.appMode}
               onLoadReplay={actions.loadReplay}

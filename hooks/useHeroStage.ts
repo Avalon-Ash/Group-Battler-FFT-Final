@@ -7,12 +7,15 @@ export interface HeroStageView {
     readonly ready: boolean;
     /** 演一次這一招的出手動作 */
     readonly play: (skill: Skill) => void;
+    /** 隱藏舞台時暫停小畫布重繪，回到舞台時恢復 */
+    readonly setPaused: (paused: boolean) => void;
 }
 
 /** 在 host 裡放 3D 角色（型錄檔名，前面的站後面） */
 export function useHeroStage(host: RefObject<HTMLElement | null>, files: readonly string[]): HeroStageView {
     const stage = useRef<HeroStage | null>(null);
     const wanted = useRef(files);
+    const pausedRef = useRef(false);
     const [ready, setReady] = useState(false);
     const key = files.join();
 
@@ -22,6 +25,7 @@ export function useHeroStage(host: RefObject<HTMLElement | null>, files: readonl
         void import('../engine/render3d/preview/HeroStage').then(async ({ createHeroStage }) => {
             if (gone || !host.current) return;
             stage.current = createHeroStage(host.current, matchMedia('(prefers-reduced-motion: reduce)').matches);
+            if (pausedRef.current) stage.current.setPaused(true);
             if (await stage.current.show(wanted.current) && !gone) setReady(true);
         }).catch((error: unknown) => console.warn('[useHeroStage]', error));
         return () => {
@@ -38,5 +42,9 @@ export function useHeroStage(host: RefObject<HTMLElement | null>, files: readonl
     }, [key]);
 
     const play = useCallback((skill: Skill) => stage.current?.play(skill), []);
-    return { ready, play };
+    const setPaused = useCallback((paused: boolean) => {
+        pausedRef.current = paused;
+        stage.current?.setPaused(paused);
+    }, []);
+    return { ready, play, setPaused };
 }

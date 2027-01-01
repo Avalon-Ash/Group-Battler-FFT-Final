@@ -19,6 +19,8 @@ export interface HeroStage {
     show(files: readonly string[]): Promise<boolean>;
     /** 站前面的演一次這一招的出手動作，演完回待機。後面的不跟著揮：兩人靠得近，武器會穿到對方身上 */
     play(skill: Skill): void;
+    /** 舞台被隱藏（例如切去真戰場試演）時暫停繪製，避免手機同時跑兩張 3D 畫布 */
+    setPaused(paused: boolean): void;
     dispose(): void;
 }
 
@@ -82,6 +84,7 @@ export function createHeroStage(host: HTMLElement, still: boolean): HeroStage {
     let actors: HeroActor[] = [];
     let request = 0;
     let frame = 0;
+    let paused = false;
 
     const draw = (timeMs: number): void => {
         for (const actor of actors) actor.update(still ? 0 : timeMs / 1000);
@@ -92,10 +95,11 @@ export function createHeroStage(host: HTMLElement, still: boolean): HeroStage {
         unitShading.expose.value = world;
     };
     const loop = (timeMs: number): void => {
+        if (paused) { frame = 0; return; }
         draw(timeMs);
         frame = requestAnimationFrame(loop);
     };
-    const observer = new ResizeObserver(() => { resize(); draw(performance.now()); });
+    const observer = new ResizeObserver(() => { resize(); if (!paused) draw(performance.now()); });
     observer.observe(host);
     resize();
     if (!still) frame = requestAnimationFrame(loop);
@@ -115,11 +119,22 @@ export function createHeroStage(host: HTMLElement, still: boolean): HeroStage {
                 cast.add(actor.body);
                 return actor;
             });
-            draw(performance.now());
+            if (!paused) draw(performance.now());
             return true;
         },
         play(skill) {
-            if (!still) actors.at(-1)?.play(skill, performance.now() / 1000);
+            if (!still && !paused) actors.at(-1)?.play(skill, performance.now() / 1000);
+        },
+        setPaused(next) {
+            if (paused === next) return;
+            paused = next;
+            if (paused) {
+                cancelAnimationFrame(frame);
+                frame = 0;
+            } else {
+                draw(performance.now());
+                if (!still && frame === 0) frame = requestAnimationFrame(loop);
+            }
         },
         dispose() {
             request++;
