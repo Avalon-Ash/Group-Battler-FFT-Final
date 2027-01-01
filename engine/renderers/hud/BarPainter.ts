@@ -1,11 +1,9 @@
-// ╔══════════════════════════════════════════════════════════╗
-// ║  BarPainter — 單位頭頂的血條／護盾／魔力／詠唱條            ║
-// ║  職責：繪製單位頭頂的血條、護盾、魔力條與詠唱條。            ║
-// ║  上游：HUDRenderer（傳入 UnitFrame.footX／hudAnchorY）。    ║
-// ║  [ARCH] 座標規則見 RenderSpec §3、§4（錨點＝投影頭頂上方）。  ║
-// ║  填色條是預烘焙 sprite（漸層＋光暈＋高光，依顏色、高度、裝置  ║
-// ║  縮放快取），每幀只切片 drawImage；不建立漸層、不設 shadowBlur。║
-// ╚══════════════════════════════════════════════════════════╝
+/**
+ * BarPainter — 單位頭頂的血條、護盾、魔力條與詠唱條。座標規則見 RenderSpec §3、§4（錨點＝投影頭頂上方）；
+ * HUDRenderer 傳入 UnitFrame.footX／hudAnchorY。
+ * 填色條是預先畫好的小圖（漸層＋光暈＋高光，依顏色、高度、裝置縮放快取），每幀只切片 drawImage，不建立漸層、不設 shadowBlur。
+ * 小圖畫一次用到底，手機系統可能把它的內容收走而不通知：底下永遠先墊一層純色，回到頁面與 3D 畫面還原時重畫。
+ */
 
 import { Agent } from "../../game";
 import { HUD_COLORS, HUD_BAR, RENDER_HOTSPOT_CACHE } from "../../../constants";
@@ -17,10 +15,28 @@ interface BarSkin {
     /** 使用者座標的光暈留白（sprite 左上角相對填色區左上角的偏移） */
     pad: number;
     scale: number;
+    /** 墊在小圖底下的純色 */
+    base: string;
 }
+
+/** 純色比填色區往內縮多少：小圖還在時完全被蓋住，邊緣不會疊兩次反鋸齒 */
+const BASE_INSET = 0.5;
 
 /** skins[top 色][高度 × 1000 + 縮放 × 100]：每幀不組合字串鍵 */
 const skins = new Map<string, Map<number, BarSkin>>();
+
+/** 丟掉全部小圖，下一次用到時重畫 */
+function dropSkins(): void {
+    skins.clear();
+}
+
+let isWatchingPage = false;
+/** 切到別的 App 再回來，小圖的內容可能已經不在 */
+function watchPageReturn(): void {
+    if (isWatchingPage || typeof document === 'undefined') return;
+    isWatchingPage = true;
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) dropSkins(); });
+}
 
 function barSkin(top: string, bottom: string, glow: string, h: number, scale: number): BarSkin {
     let perColor = skins.get(top);
@@ -28,6 +44,7 @@ function barSkin(top: string, bottom: string, glow: string, h: number, scale: nu
     const key = h * 1000 + Math.round(scale * 100);
     const hit = perColor.get(key);
     if (hit) return hit;
+    watchPageReturn();
     const B = HUD_BAR;
     const blur = B.FILL_GLOW_BLUR;
     const padDev = Math.ceil(blur * RENDER_HOTSPOT_CACHE.GLOW_PAD_PER_BLUR);
@@ -49,19 +66,23 @@ function barSkin(top: string, bottom: string, glow: string, h: number, scale: nu
     ctx.beginPath();
     ctx.roundRect(0, 0, w, h * B.GLOSS_RATIO, B.FILL_CORNER);
     ctx.fill();
-    const skin = { canvas, pad: padDev / scale, scale };
+    const skin = { canvas, pad: padDev / scale, scale, base: top };
     perColor.set(key, skin);
     return skin;
 }
 
-/** 從 sprite 左側切出 fillW 寬（含左側光暈留白）畫在 (x, y) */
-function drawSkin(ctx: CanvasRenderingContext2D, skin: BarSkin, x: number, y: number, fillW: number): void {
+/** 從 sprite 左側切出 fillW 寬（含左側光暈留白）畫在 (x, y)；h 是填色區的高 */
+function drawSkin(ctx: CanvasRenderingContext2D, skin: BarSkin, x: number, y: number, fillW: number, h: number): void {
+    ctx.fillStyle = skin.base;
+    ctx.fillRect(x + BASE_INSET, y + BASE_INSET, Math.max(0, fillW - BASE_INSET * 2), h - BASE_INSET * 2);
     const c = skin.canvas;
     const sw = Math.min(c.width, Math.ceil((skin.pad + fillW) * skin.scale));
     ctx.drawImage(c, 0, 0, sw, c.height, x - skin.pad, y - skin.pad, sw / skin.scale, c.height / skin.scale);
 }
 
 export const BarPainter = {
+    dropSkins,
+
     /** @param devScale 裝置縮放（quantizeDeviceScale，HUDRenderer 每幀算一次） */
     drawUnitBars(ctx: CanvasRenderingContext2D, agent: Agent, x: number, y: number, isSelected: boolean, devScale: number = 1) {
         const B = HUD_BAR;
@@ -101,7 +122,7 @@ export const BarPainter = {
         const hpPct = Math.max(0, agent.hp / agent.maxHp);
         ctx.fillStyle = HUD_COLORS.SLOT_BG;
         ctx.fillRect(barX, barY, contentW, hpHeight);
-        if (hpPct > B.MIN_PCT) drawSkin(ctx, barSkin(hudSkin.top, hudSkin.bottom, hudSkin.glow, hpHeight, devScale), barX, barY, Math.max(1, contentW * hpPct));
+        if (hpPct > B.MIN_PCT) drawSkin(ctx, barSkin(hudSkin.top, hudSkin.bottom, hudSkin.glow, hpHeight, devScale), barX, barY, Math.max(1, contentW * hpPct), hpHeight);
 
         // 護盾：接在血量後面，可超出空槽 SHIELD_OVERFLOW
         const shieldPct = Math.max(0, agent.shield / agent.maxHp);
@@ -110,7 +131,7 @@ export const BarPainter = {
             const shieldW = contentW * Math.min(shieldPct, 1 - hpPct + B.SHIELD_OVERFLOW);
             if (shieldW > B.MIN_SHIELD_W) {
                 const S = HUD_COLORS.SHIELD;
-                drawSkin(ctx, barSkin(S.top, S.bottom, S.glow, hpHeight, devScale), shieldStartX, barY, shieldW);
+                drawSkin(ctx, barSkin(S.top, S.bottom, S.glow, hpHeight, devScale), shieldStartX, barY, shieldW, hpHeight);
                 ctx.strokeStyle = S.seam;
                 ctx.lineWidth = 1;
                 ctx.beginPath();
@@ -130,7 +151,7 @@ export const BarPainter = {
             const mpY = barY + hpHeight + gap;
             ctx.fillStyle = HUD_COLORS.SLOT_BG;
             ctx.fillRect(barX, mpY, contentW, mpHeight);
-            if (mpPct > B.MIN_PCT) drawSkin(ctx, barSkin(HUD_COLORS.MP.top, HUD_COLORS.MP.bottom, HUD_COLORS.MP.glow, mpHeight, devScale), barX, mpY, Math.max(1, contentW * mpPct));
+            if (mpPct > B.MIN_PCT) drawSkin(ctx, barSkin(HUD_COLORS.MP.top, HUD_COLORS.MP.bottom, HUD_COLORS.MP.glow, mpHeight, devScale), barX, mpY, Math.max(1, contentW * mpPct), mpHeight);
         }
 
         // 詠唱條（剩餘時間）
