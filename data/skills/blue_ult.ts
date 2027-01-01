@@ -5,7 +5,7 @@ export const BLUE_ULT: Skill[] = [
     // --- TANK ---
     {
         id: 'tb_u1', role: Role.TANK, team: Team.BLUE, tag: 'ULT',
-        name: '聖光結界', desc: '範圍暈眩',
+        name: '聖光結界', desc: '展開聖光，重創身邊一大圈敵人，並把他們打暈',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 3, power: 300, color: '#f59e0b',
         visual: 'SMASH', projectileSpeed: 0,
@@ -14,7 +14,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'tb_u2', role: Role.TANK, team: Team.BLUE, tag: 'ULT',
-        name: '王者之風', desc: '全場嘲諷與護盾',
+        name: '王者之風', desc: '強迫周圍大範圍的敵人攻擊自己，並替範圍內的隊友和自己加上護盾',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 10, power: 0, color: '#fbbf24',
         visual: 'SMASH', projectileSpeed: 0,
@@ -23,7 +23,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'tb_u3', role: Role.TANK, team: Team.BLUE, tag: 'ULT',
-        name: '絕對防禦', desc: '天降神盾',
+        name: '絕對防禦', desc: '召喚神盾從天而降，傷害身邊的敵人並把他們推開，自己獲得護盾',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 4, power: 450, color: '#3b82f6',
         visual: 'SMASH', projectileSpeed: 0,
@@ -34,7 +34,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'tb_u4', role: Role.TANK, team: Team.BLUE, tag: 'ULT',
-        name: '泰坦降臨', desc: '躍入敵陣重擊',
+        name: '泰坦降臨', desc: '跳進敵人之中重擊地面，打暈落點附近的敵人',
         range: 5, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 2, power: 520, color: '#fcd34d',
         visual: 'SMASH', projectileSpeed: 0,
@@ -45,7 +45,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'tb_u5', role: Role.TANK, team: Team.BLUE, tag: 'ULT',
-        name: '鋼鐵長城', desc: '全隊護盾',
+        name: '鋼鐵長城', desc: '替周圍大範圍的隊友和自己加上厚重的護盾',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 10, power: 0, color: '#60a5fa',
         visual: 'SMASH', projectileSpeed: 0,
@@ -56,7 +56,7 @@ export const BLUE_ULT: Skill[] = [
     // --- WARRIOR ---
     {
         id: 'wb_u1', role: Role.WARRIOR, team: Team.BLUE, tag: 'ULT',
-        name: '雷霆之怒', desc: '跳躍轟炸',
+        name: '雷霆之怒', desc: '瞬移到目標身旁引爆雷電，打暈周圍的敵人',
         range: 7, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 3, power: 550, color: '#3b82f6',
         visual: 'SMASH', projectileSpeed: 0,
@@ -67,7 +67,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'wb_u2', role: Role.WARRIOR, team: Team.BLUE, tag: 'ULT',
-        name: '破曉聖擊', desc: '範圍高傷',
+        name: '破曉聖擊', desc: '揮出巨大的聖光斬擊，重創身邊一大圈敵人',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 4, power: 650, color: '#f59e0b',
         visual: 'SMASH', projectileSpeed: 0,
@@ -75,7 +75,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'wb_u3', role: Role.WARRIOR, team: Team.BLUE, tag: 'ULT',
-        name: '誓約勝利', desc: '單體斬殺',
+        name: '誓約勝利', desc: '對一名敵人揮出致命一劍，敵人快倒下時傷害更高',
         range: 3, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 600, color: '#facc15',
         visual: 'SLASH', projectileSpeed: 0,
@@ -85,7 +85,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'wb_u4', role: Role.WARRIOR, team: Team.BLUE, tag: 'ULT',
-        name: '劍刃風暴', desc: '連續劍舞',
+        name: '劍刃風暴', desc: '高速舞劍，連續砍中身邊一大圈敵人',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 3, power: 700, color: '#60a5fa',
         visual: 'SLASH', projectileSpeed: 0,
@@ -94,7 +94,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'wb_u5', role: Role.WARRIOR, team: Team.BLUE, tag: 'ULT',
-        name: '光速斬擊', desc: '瞬移斬擊',
+        name: '光速斬擊', desc: '瞬移到遠處的敵人身旁，揮出威力極強的一劍，並把他打暈',
         range: 9, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 900, color: '#e0f2fe',
         visual: 'BEAM', projectileSpeed: 0,
@@ -107,7 +107,7 @@ export const BLUE_ULT: Skill[] = [
     // --- RANGER ---
     {
         id: 'rb_u1', role: Role.RANGER, team: Team.BLUE, tag: 'ULT',
-        name: '極地冰河', desc: '單體凍結',
+        name: '極地冰河', desc: '從極遠處射出冰箭，重創一名敵人並把他凍住，讓他暫時不能動',
         range: 15, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 650, color: '#60a5fa',
         visual: 'SMASH', projectileSpeed: 0,
@@ -118,7 +118,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'rb_u2', role: Role.RANGER, team: Team.BLUE, tag: 'ULT',
-        name: '星辰墜落', desc: '隨機箭雨',
+        name: '星辰墜落', desc: '召喚箭雨，連續打中周圍大範圍的敵人',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 10, power: 440, color: '#fcd34d',
         visual: 'ARROW', projectileSpeed: 0,
@@ -127,7 +127,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'rb_u3', role: Role.RANGER, team: Team.BLUE, tag: 'ULT',
-        name: '穿日神矢', desc: '單體毀滅',
+        name: '穿日神矢', desc: '從極遠處射出威力極強的一箭，重創一名敵人',
         range: 20, cast: 2.0, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 1350, color: '#22d3ee',
         visual: 'SMASH', projectileSpeed: 0,
@@ -136,7 +136,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'rb_u4', role: Role.RANGER, team: Team.BLUE, tag: 'ULT',
-        name: '六芒封鎖', desc: '區域禁錮',
+        name: '六芒封鎖', desc: '在遠處展開封鎖陣，傷害一大片敵人，並把他們定在原地',
         range: 10, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 4, power: 395, color: '#8b5cf6',
         visual: 'BOMB', projectileSpeed: 0,
@@ -145,7 +145,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'rb_u5', role: Role.RANGER, team: Team.BLUE, tag: 'ULT',
-        name: '疾風百矢', desc: '極速連射',
+        name: '疾風百矢', desc: '對一名敵人快速連射，總傷害極高',
         range: 10, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: 1000, color: '#ffffff',
         visual: 'BOLT', projectileSpeed: 2500,
@@ -156,7 +156,7 @@ export const BLUE_ULT: Skill[] = [
     // --- MAGE ---
     {
         id: 'mb_u1', role: Role.MAGE, team: Team.BLUE, tag: 'ULT',
-        name: '奧術漩渦', desc: '牽引AOE',
+        name: '奧術漩渦', desc: '在遠處製造漩渦，把敵人往中心拉，持續造成傷害並讓他們走得變慢',
         range: 8, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 3, power: 400, color: '#0f172a',
         visual: 'SMASH', projectileSpeed: 0,
@@ -169,7 +169,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'mb_u2', role: Role.MAGE, team: Team.BLUE, tag: 'ULT',
-        name: '絕對零度', desc: '大範圍凍結',
+        name: '絕對零度', desc: '冰封遠處一大片區域，裡面的敵人會受傷並被凍住，暫時不能動',
         range: 10, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 3, power: 380, color: '#bfdbfe',
         visual: 'SMASH', projectileSpeed: 0,
@@ -180,7 +180,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'mb_u3', role: Role.MAGE, team: Team.BLUE, tag: 'ULT',
-        name: '時間停止', desc: '全場靜止，至少兩人才放',
+        name: '時間停止', desc: '讓周圍大範圍的敵人停住不動，時間很長，但不會造成傷害',
         range: 0, cast: 1.5, cd: 5.0, cost: 85, gain: 0,
         type: 'AOE', aoeRadius: 10, power: 0, color: '#fef08a',
         visual: 'SMASH', projectileSpeed: 0,
@@ -190,7 +190,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'mb_u4', role: Role.MAGE, team: Team.BLUE, tag: 'ULT',
-        name: '奧術洪流', desc: '奧術彈幕',
+        name: '奧術洪流', desc: '對遠處一大片區域連續轟炸',
         range: 10, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 5, power: 605, color: '#a855f7',
         visual: 'BOLT', projectileSpeed: 0,
@@ -199,7 +199,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'mb_u5', role: Role.MAGE, team: Team.BLUE, tag: 'ULT',
-        name: '聚輝光柱', desc: '巨型魔能光束',
+        name: '聚輝光柱', desc: '召喚巨大的光柱，重創目標和他旁邊的敵人',
         range: 12, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 1, power: 920, color: '#60a5fa',
         visual: 'BEAM', projectileSpeed: 0,
@@ -209,7 +209,7 @@ export const BLUE_ULT: Skill[] = [
     // --- SUPPORT ---
     {
         id: 'sb_u1', role: Role.SUPPORT, team: Team.BLUE, tag: 'ULT',
-        name: '神聖干涉', desc: '單體無敵',
+        name: '神聖干涉', desc: '替一名隊友或自己補大量的血，並有一段時間無敵，不會受傷',
         range: 8, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'SINGLE', power: -800, color: '#fef08a',
         visual: 'SMASH', projectileSpeed: 0,
@@ -219,7 +219,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'sb_u2', role: Role.SUPPORT, team: Team.BLUE, tag: 'ULT',
-        name: '復活之光', desc: '大範圍治療',
+        name: '復活之光', desc: '替身邊一大圈隊友和自己補大量的血',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 6, power: -900, color: '#86efac',
         visual: 'SMASH', projectileSpeed: 0,
@@ -227,7 +227,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'sb_u3', role: Role.SUPPORT, team: Team.BLUE, tag: 'ULT',
-        name: '英勇讚美', desc: '全隊治療與護盾',
+        name: '英勇讚美', desc: '替周圍大範圍的隊友和自己分多次補血，並加上護盾',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 10, power: -400, color: '#3b82f6',
         visual: 'SMASH', projectileSpeed: 0,
@@ -237,7 +237,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'sb_u4', role: Role.SUPPORT, team: Team.BLUE, tag: 'ULT',
-        name: '神之怒火', desc: '範圍轟炸',
+        name: '神之怒火', desc: '降下聖光，重創身邊一大圈敵人，並把他們打暈',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 4, power: 500, color: '#fcd34d',
         visual: 'SMASH', projectileSpeed: 0,
@@ -246,7 +246,7 @@ export const BLUE_ULT: Skill[] = [
     },
     {
         id: 'sb_u5', role: Role.SUPPORT, team: Team.BLUE, tag: 'ULT',
-        name: '寧靜之雨', desc: '持續治療',
+        name: '寧靜之雨', desc: '替身邊一大圈隊友和自己補血，之後還會持續回血',
         range: 0, cast: 1.5, cd: 5.0, cost: 100, gain: 0,
         type: 'AOE', aoeRadius: 5, power: -550, color: '#86efac',
         visual: 'SMASH', projectileSpeed: 0,

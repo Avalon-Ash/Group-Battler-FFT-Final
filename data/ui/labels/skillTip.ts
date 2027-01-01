@@ -22,13 +22,14 @@ function statusText({ status, duration, force }: StatusAction): string {
     return duration ? `${name} ${duration} 秒` : name;
 }
 
-/** 直接附帶的狀態（陷阱走進去才觸發的、機率觸發的寫在敘述裡，不混進來） */
+/** 直接附帶的狀態，加上陷阱踩到才觸發的（前面標「踩到」）；機率觸發的寫在敘述裡，不混進來 */
 export function skillTip(skill: Skill): SkillTip {
     const statuses = [...(skill.onHit ?? []), ...(skill.onEnd ?? [])].filter((a): a is StatusAction => a.action === 'STATUS');
+    const traps = (skill.onImpact ?? []).flatMap((a) => a.onEnter ?? []);
     return {
         name: skill.name,
         desc: skill.desc ?? '',
-        effects: [...new Set(statuses.map(statusText))],
+        effects: [...new Set([...statuses.map(statusText), ...traps.map((a) => `踩到：${statusText(a)}`)])],
         stats: [
             ...(skill.power < 0 ? [`治療 ${-skill.power}`] : []),
             ...SKILL_STAT_FIELDS.filter((f) => skill[f.key] > 0).map((f) => `${f.label} ${skill[f.key]}${f.suffix}`),
